@@ -1,0 +1,386 @@
+# load の後の Content Directory の登録の実測 — S4-4a
+
+## 0. メタデータ
+
+このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
+
+- type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4 を 3 行に分けた最初の行 S4-4a。分け方は §2.8）
+- status: `A`（A3 の統合案。未凍結）
+- branch: `claude/on-demand-content-registration`（PR の base は `develop`）
+- implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28）
+- implementation head commit: `未固定`
+- A3 凍結記録: 未凍結
+- risk: `high`（製品 code は変えない。program の行の指定が `high`。結論が S4-4b の形（Play の途中で directory を足すか）を決める。Phase D まで test の制約の無い asmdef を 1 つ project に戻す。§3）
+- owner: root（依頼者）
+- created: 2026-11-28
+- expires: 2026-12-31、または Phase D で harvest・削除した時点
+- harvest to: [実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（新しい節「load の後の登録（Editor、6000.6.9f1）」、「測り直し」に harness の commit、上書きの節の「測っていないもの」の「Scene を load した後に上書きを登録する順」の語）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の「時点」と「測った設定」（実測の在処を足す。**禁止は解かない**。解くのは製品の口で確かめる S4-4b）、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4a の行と S4-4b への移送。実験の code は製品に残さず git 履歴に置く（S2-0b・S2-1・S4-0 と同じ）
+- Phase A snapshot の取得案内・状態: 該当なし（機械向けの期待値・照合 script は無い。§5。レビューの入力は本書と base の code だけ）
+- Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
+- 引継ぎ票:
+  - 次の Phase・役割: A3（owner の凍結の判断）。
+  - 次の作業: Draft PR での外部計画レビューと owner の凍結の判断（§2.11 の D-1〜D-4 を含む）。凍結の後に Phase B。
+  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
+  - 必要な権限: 読み取りだけ（Unity、資格情報、network は要らない）。
+  - 停止規則: §2.6。凍結の前に Phase B を始めない。
+  - 引き渡さないもの: なし。
+
+### 実測の方法
+
+- base `3b79733b` の code と文書を読み、`wc -l` と `grep` で確かめた。過去の spike の harness は `git show <commit>:<path>` で読んだ（S2-1 の `a304963b`、S4-0 の `b101b382`）。Unity は起動していない。
+
+## 1. 目的と対象外
+
+- 目的: Editor の Play で、1 つの Content Directory（A）から最初の Scene と asset を load して保持したまま、2 つ目の directory（B）を登録した時に、(1) 既に載せた A の物が、B の登録・B から載せた物・B の解除で壊れないか、(2) B を登録した後の要求が、どちらの directory の版と実体になるか、(3) B から載せた物の component に正しい class と値が付くか、を Unity 6000.6.9f1 の実測だけで確かめる。その結果から、owner と要求の時点の install と登録（S4-4b）の A1 が、Play の途中で directory を足す形を取れるか、取れるならどの解除の規則が要るか、取れないなら登録を Play の始まりに限る形にするかを、実装の前に決められるようにする。
+- 利用者: OSMFramework の開発者（S4-4b で要求の時点の install と登録を設計する owner と、それを実装する人）。本スライスに実行時の利用者の操作は無い。
+- 対象外（所有する後続は §2.7）:
+  - 製品の登録の口（`ContentDirectorySession`・`ContentDirectoryLayers`・`ContentRevisionGate`・`AssetManagement`）に、Play の途中で層を足すこと。13 章の「時点」の禁止を解くこと。本スライスは製品 code を変えない。測るのは Unity の native の登録の答えで、製品の口を通した確認は S4-4b が持つ。
+  - 登録の寿命（Play に入る時の domain reload、Play の間の script の compile で session が失われた後、reload の後の OS の lease の file handle）。S4-4c（§2.8）。
+  - 初回要求の install の合流・cancel・進捗・timeout（program §9 の G25、R2 の M-02）、要求をまたぐ pin と revision の一貫、`IContentProvider.Id` / `SourceKind` の getter の契約、片方の directory の file が disk から消えた時の読み先、load の途中に登録すること。S4-4b。
+  - Player。Player での要求時解決は program §10 の U10 で対象外なので、Play の途中の登録を Player で使う製品の経路は無い。
+  - Domain Reload を有効にした Play。1 つの round を 1 つの process の最初の Play で行うので、round の中の答えは reload の設定に依らない見込みだが、測らない。
+  - 3 つ以上の directory、archive、Scene に置いた prefab instance・sprite atlas・audio、GPU 側の資源の重複、性能と所要（record に残るが判断に使わない）。
+- 現況（base `3b79733b`）:
+
+| 事実 | 出所 |
+|---|---|
+| 13 章の「時点」: 両方の登録を、最初の Scene と asset の load より前に終える（load の後の登録は未測定のため禁止）。層は登録の口の引数だけで決まり、session に層を足す・外す member は無い | `unity/Assets/Docs/Architecture/13-resource-system.md:132` |
+| 13 章の「解除」: 途中の解除と base を先に解除する順は禁止（後から登録した側の解除が、先に登録した側から載せた物を Error なしに壊した実測がある） | 同 `:152` |
+| 実測: 同じ file を持つ 2 つの directory を load の前に両方登録した時、先に登録した側から `Loadable` で載せた物は、後から登録した側の解除の直後（同じ frame）に `== null` になった。Error・Exception は無かった | `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md:45` |
+| 実測: 同じ id で中身の違う file を持つ 2 つの directory を base → 上書きの順に load の前に登録すると、どちらの root の id から要求しても上書きの版が出て、base だけにある Scene の直接参照は base の版、script の顔ぶれが違っても class は正しく、実体の数は共通物と編集した物が 2 つずつ、寿命は解除まで無傷だった（6000.6.9f1 で測り直して同じ） | 同 `:56-60`、`:167` |
+| 実測で測っていないもの（上書きの節）: 「Scene を load した後に上書きを登録する順」「Play の途中の上書きの解除」 | 同 `:65` |
+| 製品の 1 つの session が層（base と任意の上書き 1 つ）を持ち、層は作った後に足せず外せない。`AssetManagement` は 2 件目の session を拒む | `Scripts/Runtime/BuildContent/ContentDirectorySession.cs:126-149`（501 行）、`ContentDirectoryLayers.cs:14-17`（276 行）、`Scripts/Runtime/AssetManagement/AssetManagement.ContentDirectory.cs:20-25`（178 行） |
+| gate は process に登録を 1 件だけ予約し、層ごとに OS の read lease を取る | `Scripts/Runtime/BuildContent/ContentRevisionGate.cs:89-137`（303 行）、`RevisionProcessLease.cs:44-79`（129 行） |
+| native の口は Unity の公開 API だけを呼ぶ（`ContentLoadManager.RegisterContentDirectory`・`GetRootAssets`・`UnregisterContentDirectory`、`Loadable<T>.LoadAsync`・`Release`、`SceneManager.LoadSceneAsync(LoadableSceneId, …)`・`UnloadSceneAsync`）。internal で、test の assembly から呼べる | `Scripts/Runtime/BuildContent/UnityContentDirectoryBackend.cs:15-33`（133 行） |
+| 起動は directory を UICommon と SceneResourceMap より前に登録し（Editor の directory Play と遊べる Player）、その 2 つを content から読んで Play の間保持する | `Scripts/Runtime/Bootstrap/AbstractApplicationInitializer.cs:359-394`・`832-869`（1,486 行）、`04-app-startup.md:229-239` |
+| 前例の harness（S2-1、commit `a304963b`）: `Tests/Editor/Spikes/OverlayRegistration/` の `OverlayFixture.cs`（285 行。固定 GUID の v1・v2 の fixture）、`OverlayBuilds.cs`（493 行。2 回の build、棚卸し、前提 P1〜P3）、`OverlayRounds.cs`（746 行。round を 1 つずつ新しい Play で行う `[UnityTest][Explicit]`、Domain Reload 無効を確かめて止める）、`OverlayVerdict.cs`（511 行）、`OverlayVerdictTests.cs`（403 行）と、test の制約の無い asmdef の `Tests/Spikes/OverlayProbes/`（probe 3 つ）。補助の判定 code は、対照の順の class を上書きの版が出る前提で読む既知の誤りを持つ | `git show a304963b --stat`、実測の事実 `:314-328` |
+| 検証の基盤: driver が import するのは `tools/Harness/Scenario.psm1`（839 行）だけ。`Invoke-ScenarioTests` は checkout の `run-tests.ps1` を子の `pwsh` で起動し、実行件数と今回の step を確かめ、run-tests の起動では process を止めない（実機で通した (a) の操作）。driver の構文の走査は `tools/Harness/tests/ScenarioDriver.Tests.ps1:284-286` の列に driver を足して行う | `tools/Harness/Scenario.psm1:653-681`・`836-839`、`tools/Harness/README.md:141-174` |
+| 製品の上書きの登録の test（参考。本スライスは変えない）: `SampleGame/Tests/Editor/Build/OverlayRegistrationIntegrationTests.cs`（392 行）、`OneStarMaker/Tests/Editor/Build/OverlayRegistrationFixture.cs`（274 行）、`ContentDirectorySessionTests.cs`（763 行） | `wc -l` |
+
+  - Unity 上では何も実行していない。
+- UC ごとの利用者の入力: `なし`（開発時の宣言も実行時の操作も無い）。
+- 自己点検: 目的は「実装の前に決められるようにする」で、利用者の入力を求めない。本スライスが作る物は spike の harness と driver だけで、Phase D に消す（§4）。
+
+## 2. 意思決定と受け入れ境界
+
+### 2.1 用語
+
+- **A / B:** fixture の source を v1 の状態で build した directory が A。続けて source を v2 に変え、一部の root（`SceneEdit`、`EditedTex`）と B にだけある root（`SceneLate`）を build した directory が B。A と B は同じ `Library` で build する。B の root は製品の上書きの記録（`OverlayBase`）を持たない（製品の口を通さないので要らない）。
+- **先の登録 / 後の登録:** load の前に A と B を両方登録する順（A → B）が先の登録で、S2-1 の主の順と同じ形。A の Scene と asset を load して保持した後に B を登録するのが後の登録で、本スライスが測る形。
+- **round:** Unity の process 1 つが、その process の最初の Play で行う、登録・load・観測・解除の 1 組。round の種類は 5 つ（§2.2）。
+- **record:** round ごとに、その process が自分で書く JSONL の file 1 つ（行ごとに flush し、書いた時刻を持つ）。開始行（先頭）と終了行がある。
+- **版:** `SceneEdit` は root の GameObject の名前（v1 は `Marker_v1`、v2 は `Marker_v2`）、`EditedTex` は pixel の sha256（v1 と v2 で違う単色）、`SceneLate` は root の名前 `Late_v2`。load は成功したが v1 でも v2 でもない時は「どの版でもない」。
+- **正しい class:** 決めた GameObject の `GetComponents<Component>()` に `== null` が無く、fixture が付けた順の期待の列と、長さ・位置ごとの class の完全名・probe の値（`JsonUtility.ToJson` で読む `_tag`・`_value`。全ての probe の component で互いに違える）が一致すること。
+- **実体の数:** load の結果から参照をたどって集めた、相異なる `EntityId`（`EntityId.ToULong(GetEntityId())`）の個数。`Resources.FindObjectsOfTypeAll` の同名・同型の列挙と照合する。
+- **壊れた:** 保持している物が、`== null` になる、texture の pixel の sha256・material の `mainTexture`・`shader`・Renderer の `sharedMaterial`・component の列（class と値、Missing の位置）が **その物を load した直後の値から変わる**、のどれか。偽 null は `== null` で判定する。
+- **確認点:** round の中で、保持している全ての物を「壊れた」の項目で読む時点。
+- **既載の物:** 後の登録の round で、B を登録する前に A から載せて保持している物。
+- **単独の基準:** A だけ・B だけを登録した round が、fixture の定義どおりに読めること。読み方と数え方が成り立つことの確認に使う。
+- **対照:** 先の登録の round。後の登録の答えを、同じ harness・同じ fixture の先の登録の答えと比べるために置く。
+
+### 2.2 このスライスが答える問い
+
+- このスライスが答える問い: A の Scene と asset を load して保持した後に B を登録した Editor の Play で、既に載せた A の物が B の登録・B から載せた物・B の解除で壊れず、B から載せた物に正しい class と値が付くか。B を登録した後の要求はどちらの版と実体になるか。
+- 成果の範囲: 結論は「この PC、Unity 6000.6.9f1、Active Build Target は StandaloneWindows64 の Player、Enter Play Mode は Domain Reload 無効、`run-tests.ps1` の batch（`-nographics`）、loose file、合成 fixture 1 つ、A と B を同じ `Library` で build、製品の口と検証を通さない native の登録」に限る。record の先頭に書く。言えるのは「測った範囲でこう振る舞った」までで、仕組みの推測は事実と分けて書く。
+- round の種類（どれも 3 つの process で 1 回ずつ。計 15 の process）:
+
+| round | 登録と操作の列 |
+|---|---|
+| `AloneA` | A を登録 → `SceneKeep`・`SceneEdit`（v1）を load、`EditedTex`・`SharedPrefab` を `Loadable` で load → 確認点 → unload と load し直し・`UnloadUnusedAssets` → 確認点 → 全て離して A を解除 |
+| `AloneB` | B を登録 → `SceneEdit`（v2）・`SceneLate` を load、`EditedTex` を load → 確認点 → 全て離して B を解除 |
+| `Control`（対照） | A → B を登録 → `AloneA` と同じ load と、`SceneLate` の load、`EditedTex` を両方の root の id から load → 確認点 → unload と load し直し → 確認点 → 全て離して B → A の順に解除 |
+| `LateKeep` | A を登録 → L0（`AloneA` と同じ load。保持する）→ 確認点 C0 → **B を登録** → 確認点 C1 → L3（`EditedTex` を A の root の id と B の root の id から load、`SceneEdit` の 2 つ目を A の id と B の id から additive に load、`SceneLate` を load）→ 確認点 C2 → L5（`SceneEdit` の全ての copy の unload、L3 で得た `EditedTex` の handle の解放、`UnloadUnusedAssets`、`EditedTex` を A の id から load し直す）→ 確認点 C3 → 全て離して B → A の順に解除 |
+| `LateDrop` | A を登録 → L0（保持する）→ C0 → **B を登録** → C1 → `EditedTex` を A の id から load して保持、`SceneLate` と B の id の `EditedTex` を load → B から載せた物（`SceneLate`、B の id の `EditedTex`）を全て離す → **B を解除**（A の物は保持したまま）→ 確認点 C4 → A の id から `SceneEdit` と `EditedTex` を load し直す → 確認点 → 全て離して A を解除 |
+
+- どうすればこの問いに誤った答えを出せるか（C と C' はこれを探す）:
+  - (a) 危険な条件が fixture に入っていない（script をまとめた file が A と B でたまたま同じ中身になる、編集したはずの file が同じ bytes になる、`SceneLate` が A にも入る）。前提 P1〜P3・P5（§2.4 の AC1）で確かめ、満たさなければ未判定。
+  - (b) 「後の登録」のつもりで、B の登録が L0 の load より前に走る（record の操作の行の順を round の定義と照合する。違えば未判定）。
+  - (c) 前の Play が読んだ物が残った状態で測る（Domain Reload 無効の Play では残りうる）。1 つの process は 1 つの round だけを行い、record の先頭に、その process の Play の回数（harness の static の数で 1）を書く。1 でなければその record は未判定。
+  - (d) 製品の起動が directory を登録する・fixture の名前の物を載せる（前提 P0: 最初の登録の前に native の登録の一覧が 0 件、fixture の名前の物が 0 件）。登録の一覧は、round の code が Unity の公開 API `ContentLoadManager.GetContentDirectories()` を直接呼んで読み（製品の `UnityContentDirectoryBackend` は一覧を返さない。既存の `OverlayRegistrationIntegrationTests.cs:66` と同じ読み方）、件数と各 handle の root の `BuildIdentity` を record に書く。自分が持つ handle の数で代えない。
+  - (l) 同じ Scene の id の copy が 2 つ以上 load された時、別の copy を観測・unload する（製品の backend は load の後に `GetSceneByLoadableSceneId` で Scene を引くので、copy を要求ごとに見分けない。`UnityContentDirectoryBackend.cs:49-56`）。Scene の load は round の code が `SceneManager.LoadSceneAsync(LoadableSceneId, additive)` を 1 つずつ順に呼び、呼ぶ前と完了した後の `SceneManager` の Scene の一覧（`Scene.handle`）の差から新しい copy を 1 つ決めて保持し、unload もその `Scene` で行う。差がちょうど 1 つでなければ harness の失敗（未判定）。製品の backend を使うのは登録・root の取得・解除と `Loadable` の load だけにする。意図して unload した copy は所有の終わりとして、以後の確認点の対象から外す。
+  - (e) 保持の仕方の誤りで「壊れた」を作る（確認点まで参照を保持する）。`?.`・`is null` で偽 null を見落とす。
+  - (f) Missing の component が列から落ちて見えない（`GetComponents<Component>()` の長さと `== null` を数え、script の無いことを言う log の行も数える）。
+  - (g) 落ちた・途中で切れた record の、切れる前の行だけで肯定の答えを出す（終了行の無い record からは、§2.5 の「答えにできる失敗」の条件で否定の答えだけを出す）。
+  - (h) 否定の結果を harness の失敗として未判定に落とす（B の登録の失敗、B の後の load の失敗、壊れた、Error は、単独の基準と対照が成り立っていれば答えに入れる）。
+  - (i) 対照が実測の事実と違うのに、後の登録の差を後の登録のせいにする（対照が実測の事実を再現しない時は未判定）。
+  - (j) Unity の Error・Exception を握りつぶす（log の捕捉は `LogType.Log` も残して発生順を保ち、段に結びつけて record に書く。S2-0b の教訓）。
+  - (k) B が書いた補助の判定 code の誤りを答えにする（判定 C は record の観測の行から自分で読む。§5）。前例の `OverlayVerdict` の誤り（対照の順の class を上書きの版の前提で読む）を写す。
+
+### 2.3 進める最低条件
+
+**不変条件（起きてはいけないこと）**
+
+| ID | 守る主張 | 主張を崩しうる経路と、探索した境界 |
+|---|---|---|
+| N1 | 答えは、P1〜P3・P5 が登録の前の record で成り立ち、round が読んだ 2 つの directory が第 1 process の build の出力と digest で同じだと照合できた実行からだけ出す | (1) A と B の component の型の集合が同じになり、script をまとめた file が同じ bytes になる（probe の 3 型で差を作り P1 で確かめる）。(2) v2 への書き換えが import されず B に v1 の file が入る（P2）。(3) 共通物が他の asset と同じ file に入り bytes が変わる（P3）。(4) layout を名前で引いて別の asset の file を見る（固定 GUID と local id）。(5) A と B の root を同じ asset の書き換えで作り、A の handle が B の root を返す（root は別の固定 GUID の asset にし、handle ごとの `BuildIdentity` を照合する）。(6) 前の実行の出力を登録する（実行 id ごとの外部 root と、round の開始時の digest の照合）。探索した境界: S2-0b・S2-1・S4-0 の harness と実測。未確認: `SceneLate` を足した fixture で、P1〜P3 が S2-1 と同じく成り立つか（AC1 が確かめる） |
+| N2 | 答えは、round の process 自身がその process の最初の Play で書いた record の生の値と、その process の Unity の log だけから出す。否定の結果と観測できなかった結果を、未判定や肯定に読まない | (1) Domain Reload 無効で、前の Play の物が残る（1 process 1 round と Play の回数の記録）。(2) 製品の起動が directory を登録する（P0）。(3) 落ちた round の切れる前の行で肯定する（§2.5 の「答えにできる失敗」）。(4) 対照の不一致を見ずに差を帰す（AC3 を先に満たす）。(5) 補助の判定 code の誤り（判定 C の offline の読み。§5）。(6) log の取りこぼし（`LogType.Log` を含む全件を発生順に記録）。(7) 観測できなかった物を「無傷」に数える（操作の失敗か切れ目の後の物は「観測できなかった」と書き、無傷に数えない）。探索した境界: S2-1・S4-0 の判定の語と「誤った答えの出し方」の一覧。未確認: `-nographics` の batch で、後の登録の後の `GetPixels32` が読めること（単独の基準が先に確かめる） |
+| N3 | Phase B の commit が変える file は §3 の file と本書・program だけで、製品の code・設定・tracked の asset を変えず、実験の asset・process を repo と PC に残さない | (1) fixture の folder（`Assets/` の下）と `.meta` の残り（marker で所有を示し、第 1 process の終わりに消す。marker の無い folder には触れない）。(2) Active Build Target や Enter Play Mode の設定を harness が変える（変えずに、違えば止める）。(3) Unity の起動が tracked の file（URP の global settings など）を書き換える（基盤が case の前後の `git status` を残し、書き換えがあれば止まる）。(4) Unity の process の残り（基盤の台帳と終了の確認）。(5) probe の asmdef が Phase D まで SampleGame の Player の compile に入る（probe は `[RuntimeInitializeOnLoadMethod]` を持たない `MonoBehaviour` だけで、SampleGame の Scene からは参照されない）。範囲: git が追跡する file、fixture の folder、外部 root の外。`Library` の cache は対象にしない |
+
+**成立条件（起きなければならないこと）**
+
+| ID | 条件 |
+|---|---|
+| E1 | 準備: A と B を build でき、P1〜P3・P5 と、build の設定と出力の棚卸し（名前・size・sha256）と digest が record にある |
+| E2 | 基準: `AloneA`・`AloneB`・`Control` の round が 3 つの process ずつ record にあり、単独の基準と対照が成り立つ（AC2、AC3） |
+| E3 | 答え: `LateKeep`・`LateDrop` の round が 3 つの process ずつ record にあり（終了行まで、または「答えにできる失敗」の条件を満たす所まで）、§2.5 のスパイクの答えが一意に読める |
+
+### 2.4 受け入れ条件
+
+- **AC1（E1・N1）準備:** 第 1 process（`LateBuilds.FirstProcess`）が、fixture を固定 GUID で作り、A（v1 の全ての root）と B（v2 の `SceneEdit`・`EditedTex` と `SceneLate`）を build し、両方の出力の棚卸しと `ContentLayout.json` から次を登録の前に record に書く。P1: MonoScript をまとめた file が両方にあり id が同じで sha256 が違い、layout の `SourceAssets` は A に `ProbeBaseOnly`・`ProbeBoth` があって `ProbeOverlayOnly` が無く、B に `ProbeOverlayOnly`・`ProbeBoth` があって `ProbeBaseOnly` が無い（path は script の `.meta` の GUID と結びつけて照合）。P2: `SceneEdit` と `EditedTex` の file が両方にあり id が同じで sha256 が違う。P3: `SharedTex`・`SharedMat`・`SharedShader`・`EditedMat` の file が両方にあり名前と sha256 が同じ。P5: `SceneLate` の file が B にだけあり、A の layout の source に `SceneLate` が無い。終わりに fixture の folder を消し、process の後の `git status --porcelain` が process の前と同じ。folder を消せなかった時は、record にその行を書いて test を失敗にし、基盤の `after.*` に残った差分で checkout は戻されずに隔離される（後続の round を走らせない）。P1〜P5 の判定は `LateVerdict` の純粋な関数が、record に書いた棚卸しと layout の生の値から決める。検証: record の `first-facts` の行と、基盤の `before.*`・`after.*` の原出力。不合格の例: P2 が偽（v2 の書き換えが import されていない）→ 未判定で B へ戻す。
+- **AC2（E2・N2）単独の基準:** `AloneA` と `AloneB` の 3 つの process の全てで、終了行があり、操作が全て成功し、round の段（最初の登録の開始行から終了行まで）の Error・Exception が 0 件で、版・class の列と値・pixel・実体の数（各物 1。参照をたどった集合と列挙の集合が一致）・確認点の壊れた項目が fixture の定義と一致し、process の間で観測の行が一致する。検証: record の観測の行。不合格の例: `AloneB` で `SceneLate` の `ProbeOverlayOnly` の位置が Missing → 未判定（B の build か probe の asmdef の問題）。
+- **AC3（E2・N2）対照:** `Control` の 3 つの process の全てで、AC2 と同じ成立に加えて、実測の事実（`CONTENT_DIRECTORY_BUILD_FACTS.md:56-60`）を再現する。`SceneEdit` と `EditedTex` はどちらの root の id から要求しても v2、2 つの root の id は等しく、両方の root から load した `EditedTex` は同じ `EntityId`、`SceneKeep` の Renderer が直接参照する `EditedMat` の `mainTexture` は v1、class は全て正しい、実体の数は `SharedTex`・`SharedMat`・`SharedShader`・`EditedMat`・`EditedTex` が 2 つずつ、`KeepTex`・`SharedPrefab` が 1 つずつ（`SceneLate` を載せた時点の数は record に残し、再現の条件にしない）、寿命は無傷、終わりの解除の後に登録が 0 件。検証: record。不合格の例: `EditedTex` が A の root の id から v1 → 未判定（harness の問題でないと B が確かめた時は、6000.6.9f1 の対照の答えが変わったという事実として owner へ返す）。
+- **AC4（E3・N2）後の登録（保持したまま）:** `LateKeep` の 3 つの process の全てで、record に、登録の順（A の登録の結果の行が L0 の最初の load の開始行より前、B の登録の開始行が C0 の行より後）、L0 の各物の load の直後の値（`EntityId`、版、class の列、pixel）、B の登録の結果（handle の有効、例外、登録の一覧の件数、handle ごとの root の `BuildIdentity`）、C1・C2・C3 の壊れた項目、L3 と L5 の各要求の結果（版、`EntityId`、既載の物と同じ `EntityId` か、class の列）、終わりの B → A の解除の結果と登録の一覧の件数、段ごとの Error・Exception がある。または、§2.5 の「答えにできる失敗」の条件を満たす所まである。検証: record。合格の例: B の登録の後に A の id から `EditedTex` を load して、既載の v1 と別の `EntityId` で v2 が出た（Q2 は「後勝ち」と読める）。不合格の例: B の登録の開始行が L0 の最初の load の開始行より前にある → その record は未判定。
+- **AC5（E3・N2）後の登録の途中の解除:** `LateDrop` の 3 つの process の全てで、record に、C1 の壊れた項目、B から載せた物を全て離した時点の行、B の解除の結果、C4 の壊れた項目（既載の物と、B の登録の後に A の id から載せた物を分けて）、B の解除の後に A の id から load し直した物の版と class、終わりの A の解除の結果がある。または「答えにできる失敗」の条件を満たす所まである。検証: record。
+- **AC6（N2）判定の語の写像:** 補助の判定 code（`LateVerdict`）の単体 test（Unity を使わない合成の record）が、次を §2.5 のとおりに写す: B の登録の例外 → 「途中で足せない（登録できない）」、B の登録の開始行の後で切れた record（先頭・P0・A の登録の成功があり、単独の基準が成り立つ）→ 「途中で足せない（落ちた）」、B の登録の開始行より前で切れた record → 未判定、止める直前の 60 秒に行が増えている record → 未判定、対照の不一致 → 未判定、C4 だけが壊れた → 「途中で足せるが、外すのは終わりだけ」、主の round の process の間の観測の違い → 答えに印が付く、Play の回数が 1 でない record → 未判定、操作の失敗の後の物 → 「観測できなかった」で「無傷」に数えない。終了行のある record で、必須の観測の行（確認点 C0〜C4、Q2 の各要求、Q3 の class の列、Q4 の計数、登録の一覧）が欠けている・重複している・round の定義と順が逆である・未知の値を持つ → その record は未判定で、欠けた値を既定値（`false`、空の配列、0）で埋めて Q1〜Q5 の肯定（無傷・正しい・収まる）や答え 1・2 にしない（問ごとに 1 件以上の合成の record で固定する）。検証: `OneStarMaker.Tests.Editor.Spikes.LateRegistration.LateVerdictTests` の XML。この test は harness の写像を守るだけで、判定 C の読みの代わりではない（§5）。
+- **AC7（N2）Play の条件:** 全ての round の record の先頭に、Domain Reload 無効が真、Active Build Target が StandaloneWindows64 の Player、その process の Play の回数が 1、run id と head が第 1 process と同じ、round の開始時に取り直した 2 つの directory の digest が第 1 process の値と同じ、が書かれている。どれかが違う record は未判定。検証: record の先頭。
+- **AC8（N3）残さない:** Phase B の commit が変える file が §3 の file と本書・program の §8・§9.1 だけである（`git diff --stat <implementation base> <implementation head>`。Phase A の commit が変えた本書と program は除いて読む）。測定の run の全ての case で、基盤の `after.*` の `git status --porcelain` が空で、基盤の台帳に終了を確かめていない Unity の process が無い。検証: `git diff --stat` と run の root の原出力。不合格の例: `ProjectSettings/EditorBuildSettings.asset` が diff に出る。
+- **AC9（N3）基盤の境界:** driver（`tools/s44a-late-registration.ps1`）が `Scenario.psm1` だけを import し、`ScenarioDriver.Tests.ps1` の走査の列に足して `Get-DriverScanFindings` が 0 件、`-DryRun` が Unity を起動せずに case の列（`Builds`、15 の round、`Verdict`）を順に通す。検証: `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1` の結果。
+- **AC10（全体）全 EditMode 回帰:** GO 候補 head で `pwsh tools/run-tests.ps1` の XML の failed 0 と root result `Passed`。ただし (1) に当たる failure は数えない（(1) に当たるのは、`<failure><message>` が `Directory.Move`・`Access to the path`・`is denied` の 3 つを全て含む物だけで、test の名前と message を判定の記録に挙げる。(1) で落ちた test が spike の test なら受容しない）。(1) を除いて failed が 1 件でもあれば不合格で、その時 root result は見ない。XML と `step.json` は証拠に残す。既知の受容（最初から書く）: (1) content build の staging の `Directory.Move` の access denied（`<failure><message>` に `Directory.Move`・`Access to the path`・`is denied`。落ちる test は run ごとに変わる）、(2) `-nographics` の VFX の Inconclusive で `step.json` が `failed` になること、(3) XML の完成の後の Unity の終了 stall（`tools/Harness/README.md` の停止規則）。spike の `[Explicit]` の test は回帰に入らず、`LateVerdictTests` は入る。
+
+### 2.5 各問の答え、スパイクの答え、判定定義
+
+- **各問の答え（主の round の観測から機械的に決める）:**
+  - **Q1 既載の無傷（`LateKeep` の C1・C2・C3、`LateDrop` の C1）:** **無傷**（全ての確認点で既載の物が壊れていない）/ **壊れた**（どの確認点のどの物の、どの項目か）。
+  - **Q2 後の要求の版（`LateKeep` の L3。`EditedTex` と `SceneEdit` のそれぞれに付ける）:** **後勝ち**（A の id から要求しても B の id から要求しても v2）/ **root で分かれる**（A の id からは v1、B の id からは v2）/ **既載が返る**（`EditedTex` で、既載の v1 と同じ `EntityId` が返る）/ **不成立**（B の id から v2 が出ない、どの版でもない、load の失敗）。あわせて L5 の load し直しの版（v2 / v1 / どの版でもない）と、L3 で得た物と既載の物の `EntityId` が同じかを書く。
+  - **Q3 class（`LateKeep` の B の id の `SceneEdit` の copy と `SceneLate`、C1・C2 の `SharedPrefab`、`LateDrop` の B の解除の後に load し直した物）:** **正しい** / **誤り**（当たった位置と型。`ProbeOverlayOnly` の位置だけが Missing かを分けて書く）。
+  - **Q4 実体の数（`LateKeep` の C2）:** **収まる** / **超える**。各物の相異なる `EntityId` を、その round で物を載せた経路（record の load の行。`SceneKeep` の直接参照、`SceneEdit` の各 copy の直接参照、`SceneLate` の直接参照、`Loadable` の各要求）に対応付ける。「収まる」は、全ての `EntityId` がどれかの経路に対応付けられ、各物の数が、その物を載せた経路が指す directory と版の組の数以下であること。経路の組は fixture の参照の図（§2.1 の fixture と §2.2 の操作の列）から round ごとに導き、`LateKeep` の C2 では `SharedTex`・`SharedMat`・`SharedShader`・`EditedMat` が 2 以下（A の Scene の直接参照、B の Scene の直接参照）、`EditedTex` が 3 以下（既載の `Loadable` の v1、`SceneKeep` の直接参照の v1、v2）、`KeepTex`・`SharedPrefab` が 1 になる。どの経路にも対応付けられない `EntityId` が 1 つでもあれば「超える」。参照をたどった数と列挙の数が違う物は多い方で読む。後の登録では対照と違う数になりうる（それが問いの一部）ので、対照との違いは全て挙げるが、違いだけでは「超える」にしない。対照の数は AC3 が完全一致で見る。
+  - **Q5 途中の解除（`LateDrop` の C4）:** **無傷** / **壊れた**（既載の物と、B の登録の後に A の id から載せた物を分けて書く）。あわせて B の解除の後に A の id から load し直した物の版と class を書く。
+  - **X 段の Error・Exception:** 主の round の段（最初の登録の開始行から終了行まで）の Unity の Error・Exception の件数。Warning は数えず全件を添える。
+- **スパイクの答え（主の round だけから決める。process ごとに答えが違う時は最も悪い物を採る。良い順に 1 → 2 → 3）:**
+  1. **途中で足せて、途中で外せる:** 6 つの process の全てで、操作の失敗が無く、X が 0 件、Q1 無傷、Q2 がどの物も不成立でない、Q3 正しい、Q4 収まる、Q5 無傷。
+  2. **途中で足せるが、外すのは終わりだけ:** 1 に当たらず、Q5 が壊れた（または `LateDrop` の B の解除の失敗）の他は 1 の条件を満たし、`LateKeep` の終わりの B → A の解除（全て離した後）が成功して登録が 0 件。
+  3. **途中で足せない:** 1 にも 2 にも当たらない。Q1 壊れた、Q2 不成立、Q3 誤り、Q4 超える、X が 1 件以上、`LateKeep` の操作の失敗、「答えにできる失敗」のどれかが 1 つの process にでもある時である。どの process のどの問・どの操作がどう外れたかと、その log を添える。
+  - **印「process の間で観測が違う」:** 主の round で、同じ round の 3 つの process の観測の行（版、`EntityId` が既載と同じか、class の列と値、数、確認点ごとの壊れた項目、操作の成否、段の Error・Exception の件数）が一致しない時、答えがどれでも付け、違った観測ごとに 3 つの値を並べる。`EntityId` の値そのもの、時刻、pid は比べない。
+  - 答えには Q2 の値（物ごと）を必ず添える。Q2 は答えの番号を決めないが、S4-4b の設計を変える（下の表）。
+- **判定定義（合否は「答えが証拠付きで出たか」で決め、答えの向きは合否に使わない）:**
+  - **未判定（結論を出さない）:** A か B を build できない。P1〜P3・P5 のどれかが成り立たない。round の開始時の digest が第 1 process と違う。record の先頭が AC7 を満たさない。P0 が成り立たない。開始行の無い record がある。単独の基準（AC2）か対照（AC3）が成り立たない。登録の順が round の定義と違う。成功した登録の handle の `BuildIdentity` がその directory の build の物と違う。主の round の A の登録（最初の登録）が失敗した。主の round で操作の失敗も無いのに終了行が無く、「答えにできる失敗」の条件を満たさない。load の操作が全て成功しているのに実体の数が 0 の物がある。harness・fixture・環境の問題は B へ戻し、Unity の挙動が定義した語で読めない時は Phase A へ戻す。
+  - **答えにできる失敗:** 主の round で、(A) B の登録かそれより後の操作の失敗が record にある、(B) 終了行が無く、最後の行が B の登録の開始行かそれより後である（process が落ちた・止めた）、のどちらかが起きた時、次が全て成り立てば答え 3（登録できない / load できない / 解除できない / 落ちた / 終わらない）で、未判定ではない。条件: (1) その record に先頭、成り立った P0、A の登録の成功の行がある。(2) 単独の基準と対照が成り立っている。(3) (B) で「終わらない」と答えるのは、止める直前の 60 秒の間に record の行が増えていない時だけ（行が増え続けたまま止めた時は未判定で、B が harness の上限を見直す）。失敗した操作の行、その段の log、最後の行を添える。
+  - **GO（答えが出た）:** 未判定に当たらず、record からスパイクの答え（1 / 2 / 3）が一意に読める。読めた Q1〜Q5 と X を全て書く。操作の失敗か record の切れ目の後で観測できなかった物は「観測できなかった（どの操作の後か）」と書く。
+  - CONDITIONAL ACCEPT と NO-GO は使わない。答え 3 は GO の一形である。
+  - **test の合否と判定は別である。** round の test が assert するのは harness の成立（開始行と終了行の記録、後始末、log の購読の復元）だけで、答えの向きは assert しない。XML の failed 0 は「harness が最後まで動いた」だけを意味する。終了行の後の process の終わり方（終了 code、終わらない）は答えにも基準にも使わず、記録して添える。
+- **S4-4b の設計への写し（判定ではない。結論に添えて owner へ渡す。当たった行を全て書く）:**
+
+| 答え・観測 | S4-4b |
+|---|---|
+| 1、Q2 が後勝ち | Play の途中で層を足す形を取れる。足した層は以後の新しい load に効くが、既載の物は版を変えない（同じ Play に 2 つの版が出る）。S4-4b の A1 は、足す directory が登録中の content と同じ id を持つ時に許すか、record がどう言うかを決める。13 章の「時点」の禁止は S4-4b が製品の口で確かめてから、測った形の範囲で解く |
+| 1、Q2 が root で分かれる | 同上。ただし native の id の解決は root（directory）で分かれるので、S4-4b の層の解決と id による影の規則（13 章「id による影」）を、後から足した層に合わせて見直す |
+| Q2 に既載が返るがある | 後から足した directory は、既に載った id を置き換えない。S4-4b は、足す directory を登録中の content と id が重ならない物（重なるのは同じ bytes の共通物だけ）に限るか、重なる要求を拒むかを決める（owner へ返す） |
+| 2 | 途中で足せるが、足した層は Play の終わりまで保持し、全て離してから逆順に解除する（今の上書きの解除の契約と同じ形）。Play の途中で層を外す・cache から消す経路を作らない |
+| 3（Q3 の `ProbeOverlayOnly` の Missing だけが原因で、他は 1 か 2 の条件を満たす） | 後から足した directory の新しい script の型は、既に読んだ script の file から解決される見込み（推測）。S4-4b は、足す directory の script の型を登録中の content の型に限るか、途中で足すのをやめるかを決める（owner へ返す） |
+| 3（それ以外） | Play の途中に登録しない。要求の時点の install（取得と検証と install）は Play の間にしてよいが、登録は次の Play の始まり（Play の入口の transaction のやり直しか、入口の先読み（S4-3c））に限る形を S4-4b の A1 の既定にする。13 章の禁止は残す。方向は owner が裁定する |
+| 印「process の間で観測が違う」 | S4-4b を自動では始めない。揺れた観測と常に同じだった観測を添えて owner へ返す |
+| 未判定（単独の基準か対照が成り立たない） | 後の登録に固有でない問題である。harness の誤りでないことを B が確かめた上で Phase A へ戻し、owner へ返す |
+
+### 2.6 停止規則、例外承認、決定記録
+
+- 停止規則: 進める最低条件（N1〜N3、E1〜E3、AC1〜AC10）を満たし、問いに致命的な反証がなければ GO で終了する。最低条件未達（未判定を含む）のまま終了しない。
+- A3 後の例外承認: なし
+- 決定記録: なし
+
+### 2.7 ここでは答えない問いと所有する後続
+
+program §8 の「S4-0 の A1 が振り分けた入力」の **S4-4** の項目と、S4-1a の (5)、S4-3a の HANDOFF が S4-4 へ送った項目の振り分け。中身は元の箇所を正とする。
+
+| 入力 | 行き先 |
+|---|---|
+| 最初の Scene と asset の load の後に directory を登録した時の実測（program の行の A1 の最初の gate） | **S4-4a（本書）** |
+| 要求の時点の install と登録（S3-1 から）、初回要求の install の合流・cancel・進捗・timeout（G25、R2 の M-02）、IoStore OnDemand（実行中の install）の類似事例 | S4-4b |
+| 要求をまたぐ pin と revision の一貫、`IContentProvider.Id` / `SourceKind` の getter の契約（resolver は probe ごとに 1 回ずつ読む。`ContentResolver.cs:51-52`）、片方の directory の file が disk から消えた時の読み先（S4-3a の HANDOFF が S4-4 へ送った 3 項目） | S4-4b（file が消えた時の読み先を測るかは S4-4b の A1 が決める） |
+| load の途中（発行済みの native の処理がある間）に登録すること | S4-4b（本書の round は、登録の時点で発行済みの処理を持たない） |
+| Play の間の script の compile で session が失われた後の扱い、製品が解除し損ねた native の登録を Play に入る時の reload が消すか、reload の後の OS の lease の file handle（S3-2・S3-4b から） | S4-4c（§2.8） |
+| UICommon と map を content から読んだ後の起動の失敗で、後始末の close が生きている token のために失敗する境界（S4-1a の (5)） | S4-4b の入力のまま。本書の round は製品の session を使わず、この境界に触れない。本書の答えを「同じ process の中で登録を解いて再試行できる」ことへ広げない |
+| 後の登録を Player で測ること、Domain Reload 有効の Play | 所有なし（Player での要求時解決は U10 で対象外。要る時に owner が行を置く） |
+
+### 2.8 スライス分割の判断（A1 の終わり）
+
+program の行 S4-4 を 3 行に分ける。program §8 の S4-4 の行を S4-4a・S4-4b・S4-4c に置き換えた（owner は A3 の凍結で承認する。§2.11）。
+
+| 行 | 答える問い | 開始条件 |
+|---|---|---|
+| S4-4a（本書。spike） | §2.2 | なし（製品 code を変えないので S4-3b〜d と並行できる） |
+| S4-4c（spike。HANDOFF 名は A1 で決める） | 製品が解除し損ねた native の登録と OS の lease の file handle が、Play に入る時の domain reload と Play の間の script の compile の後に何を残し、次の Play の登録が成り立つか | なし（S4-3 にも S4-4a にも依らない。今ある Editor の上書きの Play に関わる） |
+| S4-4b（製品） | 要求の時点の install と登録（起動の順序を含む）を、13 章の登録の契約を弱めずに持てるか（program の元の問い） | S4-4a と S4-4c の Phase D、S4-3b〜d の Phase D の後に A1 を始める |
+
+- 契機 2（独立して失敗しうる未知が複数）: 後の登録（本書）と登録の寿命（S4-4c）は、どちらも 13 章が未測定のため禁止・保留している事実だが、失敗の仕方が独立している（片方が成り立たなくても、もう片方の答えは変わらない）。harness の形も違う。本書は `run-tests.ps1` の batch の `[UnityTest]` が Play に入って round を行う形で、基盤の (a) の操作（`Invoke-ScenarioTests`）だけで足りる。S4-4c は Play の間に script を compile させ、domain reload をまたいで Editor を読み直し、別の process から lock の file を開いて確かめる形で、窓のある Editor と基盤の (b) の拡張点（Play 中の操作、reload をまたいだ `eval` の読み直し、Editor の再起動、OS の handle の観測）の実の使い方が要る。1 つの spike に束ねると、片方の harness の不成立がもう片方の答えを未判定にする。S4-4c の答えは今ある上書きの Play（`ContentDirectoryLayers` の巻き戻しの再試行の前提。`ContentDirectoryLayers.cs:26-28`）にも効くので、S4-4b を待たずに始められるようにする。
+- 契機 1（独立した変更理由の混在）: 製品の行（S4-4b）の設計は、本書の答えで分岐する（§2.5 の表）。答えの前に製品の契約を凍結すると、途中で足す形と始まりに限る形の両方を設計することになる。spike を先に分ける（S4-0 → S4-2 と同じ形）。
+- 契機 3（別の問いの判定に使う受け入れ条件）: 本書の AC はどれも §2.2 の問いの判定に使う。対照（AC3）は後の登録の差を帰すための基準で、別の問いではない。
+- 製品の行の名前は S4-4b のままにした（進行役の見立てと同じ）。寿命の spike を S4-4c にしたので、記号の順と着手の順は一致しない（S4-4c は S4-4b より先に始めてよい）。
+
+### 2.9 他の行との境界と前提
+
+- **前提にする他の行の契約:** なし。本書は製品の口・取得・Play の入口を使わず、S4-3b〜d の merge に依らない。
+- **Phase B が変える file:** §3 の file だけ。製品の code は 0 件。他の行と共有する file は `tools/Harness/tests/ScenarioDriver.Tests.ps1` の 1 つで、変えるのは driver の構文の走査の列（`:284-286` の `foreach ($driver in @(...))`）に本書の driver を足すことと、`-DryRun` の case の順を確かめる test 1 つを足すことだけ。S4-3b〜d も同じ列に自分の driver を足しうるので、後の merge の側が列を合わせる。
+- **基盤（§9.1）:** 使うのは (a) の操作（checkout の用意と事前確認、`Invoke-ScenarioTests`、run ごとの外部 root、証拠の退避、停止規則）だけで、基盤を変えない。§9.1 の利用者表の S4-4 の行を、S4-4a・S4-4c・S4-4b の 3 行に分けた（S4-4b の行は S4-4b の A3 で確かめ直す）。
+- **S4-4c との関係:** S4-4c の拡張点の実の使い方（reload をまたいだ `eval`）は S4-3c も使う。先に merge した行が実装し、後の行は base を取り直す。本書は関わらない。
+- **延期中の 2 文書:** `BUILDSYSTEM_STANDALONE_ENTRY.md` §0「延期と再開」と `RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md` は、再開を「S4-4 の Phase D の後」と書く。行を分けたので、どの行の Phase D かを owner が決める（§2.11）。本書はこの 2 文書を変えない。
+
+### 2.10 本文へ転記した実装制約
+
+- 新規・編集する Unity 側の `.cs` は先頭に `#nullable enable` を置く。`record` を使わない。
+- Editor の code（`UnityEditor`）は Editor の asmdef（`OneStarMaker.Tests.Editor`）に置く。probe の asmdef は `UnityEditor` を参照しない。
+- 製品の公開 API を足さない（spike の型は internal か test の class。例外は build に入れるための probe の public な `MonoBehaviour` 3 型で、spike の間だけある）。log の抽象を公開面に出さない。
+- 破棄されうる `UnityEngine.Object` は `== null` / `!= null` で判定し、`?.`・`??`・`is null`・`ReferenceEquals` を使わない。
+- test で `Task.Delay` / `Thread.Sleep` を使わない。待ちは Unity の操作の完了（`AsyncOperation`、`UniTask`）と frame で行う。
+- asmdef の参照を足さない。probe の asmdef は参照 0 で、test の asmdef から参照しない（fixture は `.meta` の GUID から `MonoScript` を引いて component を付ける。S2-1 と同じ）。asmdef を 1 つ project に足すこと自体は設計判断なので、§3 に理由を書き、Phase D で消す。
+- 参照 0 を削除理由にしない（Phase D の削除の理由は「spike の code を製品に残さない」）。
+- path は `tools/path-budget.json` の予算（repo 相対で 150 文字）に従う。§3 の最長の path は 98 文字（probe の asmdef の `.meta`）。
+- 依存は Game → Framework の一方向。spike の code は `OneStarMaker/Tests/` と `tools/` に置き、SampleGame を参照しない。
+- driver は `tools/Harness/Scenario.psm1` だけを import し、process の起動と終了・checkout の確認と復元・証拠の退避・patch の適用・削除を自分で書かない。
+- Unity の終了 stall: process の自然な終了を合否に使わない。答えは XML と record で読み、stall の時は `tools/Harness/README.md` の停止規則に従う。
+
+### 2.11 owner の裁定を待つ項目と、決定済みの項目
+
+**owner の裁定を待つ項目**
+
+| ID | 項目 | 担当の案 |
+|---|---|---|
+| D-1 | program の行 S4-4 を S4-4a（後の登録の spike）・S4-4c（登録の寿命の spike）・S4-4b（製品）に分け、行の gate の「A1 の最初の gate」を S4-4a に、「登録の寿命の未測定」を S4-4c に送ること | 分ける（§2.8） |
+| D-2 | program の行の開始条件「S4-3 の後」を、S4-4b だけに掛かると読むこと（S4-4a と S4-4c は S4-3b〜d と並行してよい） | そう読む。どちらも製品 code を変えず、取得と Play の入口に触れない |
+| D-3 | 延期中の `BUILDSYSTEM_STANDALONE_ENTRY` と `CONTENT_DIRECTORY_STARTUP` の再開の条件「S4-4 の Phase D の後」を、S4-4b の Phase D と読むこと | そう読む。起動・登録・寿命の契約を変えるのは S4-4b で、spike は契約を変えない |
+| D-4 | 目的・利用者の 2 欄の文言（新規。A2 の前の owner の承認は無い） | A3 で確かめる |
+
+**決定済みの項目（担当が決めた。理由つき）**
+
+- 測るのは Editor の Play だけ。Player での要求時解決は U10 で対象外で、Play の途中の登録を Player で使う製品の経路が無い。
+- harness は S2-1（`a304963b`）の fixture・build・round の形を写し、probe の asmdef（`Tests/Spikes/OverlayProbes/`）は同じ path・同じ GUID で戻す。fixture には B にだけある root `SceneLate` を足す。要求の時点の install が足すのは、登録中の content に無い root を持つ directory だからである。判定の写像は写さずに書き直す（前例の既知の誤りを避ける）。
+- 各 round を 3 つの process で行う（S4-0 と同じ。1 回の観測で答えない）。
+- driver は検証の基盤の上に書く（program §9.1 の境界）。基盤の (a) の操作で足り、基盤を変えない。
+- 判定 C の照合は offline 実行（§5）。高コスト証拠は無い（Player の build も人の観察も無く、測定の run は同じ head で取り直せる）。
+- 全 EditMode 回帰を判定必須に含める（spike が test の制約の無い asmdef と、回帰に入る判定の単体 test を足すため）。
+
+### 2.12 未決事項
+
+- なし（owner の裁定は §2.11）。
+
+## 3. 責務マップ
+
+新規の file は全て spike の code で、Phase D に消す（git 履歴に残し、実測の事実の「測り直し」から commit で指す）。既存の共有の file（`ScenarioDriver.Tests.ps1`）は消さず、本スライスが足した走査の列の 1 項目と専用の test だけを取り除く（file を古い版へ戻さない。他の行の変更を保つ）。製品の file は 0 件。新しい型の namespace は `OneStarMaker.Tests.Editor.Spikes.LateRegistration`（test の asmdef の root namespace の下。`-Filter` の名前と揃える）。戻す probe は `a304963b` の namespace と GUID のまま（fixture は GUID で引くので、変えると P1 の照合の前提が変わる）。製品の公開 API は足さない。例外は、content の component として build に入れるために public にする probe の `MonoBehaviour` 3 型で、spike の間だけある。
+
+| file（新規。行数は予想） | 責務（1 文） | 変更理由 | 所有者・寿命 | 依存 | 公開面 | テスト境界 | 配置の理由 |
+|---|---|---|---|---|---|---|---|
+| `unity/Assets/OneStarMaker/Tests/Editor/Spikes/LateRegistration/LateFixture.cs`（約 320） | 固定 GUID の v1・v2 の fixture（S2-1 の fixture と `SceneLate`）を marker 付きで作り、消す | fixture の形 | 第 1 process の中だけ。終わりに消す | `UnityEditor`、probe の `.meta` の GUID | internal | 第 1 process（AC1） | Editor の asset 操作なので Editor の test の asmdef |
+| `.../LateRegistration/LateBuilds.cs`（約 400） | 第 1 process: A と B の build と、棚卸し・layout の生の値の取得、digest、`first-facts` の書き込み | build の操作 | 外部 root の出力。Phase D で消す | `BuildPipeline`、`LateFixture`、`LateVerdict`（前提の判定） | internal、`[Test][Explicit]` 1 つ | AC1 | 同上 |
+| `.../LateRegistration/LateRounds.cs`（約 750） | 5 種の round を 1 process 1 round で行い、生の値と log を record に書く（判定しない） | round の操作の列と観測の取得 | round の Play の中。cleanup で native の登録を全て解除し、自分で load した Scene の copy を unload する | `UnityContentDirectoryBackend`（internal。登録・root・解除・`Loadable`）、`ContentLoadManager.GetContentDirectories`・`SceneManager`（Unity の公開 API）、test framework | internal、`[UnityTest][Explicit]` 5 つ | AC2〜AC5・AC7 | Play の往復は test framework、登録は Runtime の native の口を無改変で使う |
+| `.../LateRegistration/LateVerdict.cs`（約 550） | 生の値から、前提 P1〜P3・P5、確認点の「壊れた」（load の直後の値との比較）、Q1〜Q5・X・答え・未判定を決める補助の写像 | 判定の語 | 純粋な関数 | なし（Unity を使わない） | internal | AC6（前提と「壊れた」の判定も合成の値で test する） | 取得した値から決める判定は Unity の操作と独立に変わるので round と build の code から分け、Unity なしで test する |
+| `.../LateRegistration/LateVerdictTests.cs`（約 350） | 合成の record で写像を固定する | 同上 | — | `LateVerdict` | test | 全 EditMode 回帰に入る | 同上 |
+| `unity/Assets/OneStarMaker/Tests/Spikes/OverlayProbes/`（asmdef と probe 3 つ。`a304963b` から同じ path・GUID で戻す。約 60） | content の component の class を見分ける probe | なし（戻すだけ） | Phase D まで project にある | 参照 0 | public の `MonoBehaviour` 3 つ | AC1〜AC3 の P1 と class | probe は test の制約の無い asmdef でないと content の build の script に入らない（実測の事実 `:314`）。新しい asmdef は spike の間だけで、asmdef の参照は足さない |
+| `tools/s44a-late-registration.ps1`（約 130） | 基盤の上の driver: `Builds`、15 の round、`Verdict` の case を `Invoke-ScenarioTests` で 1 つずつ走らせ、record を証拠に退避する | case の列 | run の root と外部 root（基盤が所有） | `Scenario.psm1` だけ | `-RunId`・`-Only`・`-DryRun` | AC9 | 既存の driver（`tools/s42-player-overlay.ps1`、`tools/s43a-local-origin.ps1`）と同じ置き場 |
+| `tools/Harness/tests/ScenarioDriver.Tests.ps1`（今 459 行、+約 20） | 走査の列に driver を足し、`-DryRun` の case の順を確かめる | 基盤の境界の検査 | — | — | — | AC9 | 既存の driver の検査と同じ file |
+
+- 行数の警報: `LateRounds.cs`（約 750）と `LateVerdict.cs`（約 550）が 500 行を超えうる。`LateRounds.cs` は **分けない。** 残る責務は「Unity の操作をして生の値と log を record に書く」で、操作の列・値の取得・JSONL の書き込み・log の購読は、同じ依存（Unity の Play と native の口）・同じ寿命（1 回の Play）・同じ test の方法（Unity の process での実行）を持つ。前提と「壊れた」の判定は値だけから決まり独立に変わるので `LateVerdict.cs` へ移した（A2 の G-1）。record と log の購読を別の具象型に分けるのは、round の code と別に直す必要が Phase B で出た時だけにする（interface・port は作らない）。`LateVerdict.cs` も **分けない**（判定の語の 1 つの変更理由で、純粋な関数だけ）。既存の共有の file `ScenarioDriver.Tests.ps1` は 459 → 約 479 行（約 4%）で警報に当たらない。
+- 新しい公開 API: なし。asmdef の参照の追加: なし。新しい asmdef: probe の 1 つ（spike の間だけ）。状態の一覧の変更: なし（`SceneState` に触れない）。
+
+## 4. 実装計画
+
+- 変更対象: §3 の file。
+- 順序:
+  1. `a304963b` から S2-1 の harness を読み、probe の asmdef を同じ path・GUID で戻す。fixture・build・round の code を `LateRegistration/` に写し、名前と record の置き場（外部 root。driver が環境変数で渡す）を変え、fixture に `SceneLate` を足す。
+  2. `LateVerdict` と `LateVerdictTests` を先に書く（AC6 の写像）。
+  3. 5 種の round を書く。round は開始時に AC7 の条件を record に書き、満たさなければ止める。登録の一覧は `ContentLoadManager.GetContentDirectories()` で読み、Scene の copy は §2.2 の (l) のとおり round の code が 1 つずつ load して見分ける。
+  4. driver を書き、走査の列に足し、`-DryRun` と offline test を通す。
+  5. B の session で `LateVerdictTests` と、`Builds` と各 round を 1 回ずつ走らせて harness の成立を確かめる（判定の入力にしない）。
+  6. 全 EditMode 回帰。
+- Phase B から Phase A へ差し戻す条件: 製品の code・設定・asmdef の参照の変更が要る。round の操作の列を §2.2 から変えないと測れない（例: 後の登録の前に保持した物を離さないと B を登録できない）。判定の語（§2.1・§2.5）で Unity の挙動が読めない。
+- 対象外を守る方法: 製品の file を開かない（`git diff --stat` が §3 の file だけ）。round は `UnityContentDirectoryBackend` を無改変で 2 つ持ち、`ContentDirectorySession`・`ContentRevisionGate`・`AssetManagement` を呼ばない。
+- Phase D: harvest の後、spike の新規 file（§3）と、`ScenarioDriver.Tests.ps1` に本書が足した走査の列の 1 項目と専用の test と、本書を消す commit を切り、`git diff --stat <implementation base> <その commit>` が文書（実測の事実、13 章、program）だけであることを確かめる。
+
+## 5. テストとレビュー計画
+
+- 単体テスト: `LateVerdictTests`（AC6）。
+- 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.Editor.Spikes.LateRegistration.LateVerdictTests`。harness の確認は driver の `-Only <case>`。
+- 判定必須テスト（GO 候補 head）: (1) driver の測定の run 1 回（`Builds`、15 の round、`Verdict`）。(2) `LateVerdictTests`。(3) 全 EditMode 回帰（AC10）。(4) `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1`（AC9）。(5) `pwsh -NoProfile -File tools/docs-audit.ps1` と `pwsh -NoProfile -File tools/contract-audit.ps1`。
+- 全 EditMode 回帰の適用除外: なし
+- 統合・Unity テスト: 上の (1) と (3)。
+- 操作・実行時・目視条件の検証経路:
+  - **担当:** 判定 C の実行担当（B の session ではない。B の session が取った record は判定の入力にしない）。
+  - **環境・初期状態:** この PC。全ての Unity Editor を閉じる。検証用の checkout は基盤が `<主の worktree の親>\osm-v\s44a-X` に GO 候補 head で用意する（無ければ作る）。前の run の外部 root が残っていてもよい（run id で分かれる）。
+  - **操作:** `pwsh tools/s44a-late-registration.ps1 -RunId <id>`（GO 候補 head の checkout で）。driver は `Builds`（`LateBuilds.FirstProcess`、`-ExpectedTotal 1`）→ 15 の round（`LateRounds.<round>$` を 1 つずつ、各 `-ExpectedTotal 1`）→ `Verdict`（`LateVerdictTests` と、record を読む補助の判定）の順に、それぞれ別の Unity process で走らせ、各 case の後に record を `evidence/<case>/<試行>/` へ退避する。Unity が XML を書いた後に終わらない時は `tools/Harness/README.md` の停止規則で止め、基盤が隔離した checkout を `scenario-checkout.ps1 -Operation release` で戻して、`-Only <残りの case>` で続ける。
+  - **観測と合否:** run の root の `driver.jsonl`（`case-end` の `base` が `ok`）、各 case の `base/` の原出力（`git status`、step、XML）、`evidence/` の record。合否は §2.4 と §2.5 で、判定 C が record の観測の行から自分で読む。補助の判定の行は参考にする。
+  - **保存と受け渡し:** run の root（`driver.jsonl`、`base/`、`evidence/`）を判定 C の evidence bundle に収め、C' の blind bundle には record・XML・原出力と本書の §2 だけを入れる（判定 C の所見を入れない）。
+- 未知の操作経路の疎通結果と、必要な検証支援・確認地点: なし（基盤を通した `run-tests.ps1` の起動は S4-2 の driver と `scenario-editor-smoke.ps1` で実機で通した。`run-tests.ps1` の batch で `[UnityTest]` が Play に入る round は S2-1 と S4-0 の Editor の対照の形で通っている）。
+- 人間の判断が必要な条件: なし
+- 高コスト証拠: なし
+- 判定 C の照合 script の方式: **判定 C の offline 実行。** 判定 C の担当が、evidence bundle の record の複製に対して自分の環境で照合を書いて走らせる（資格情報・network に届かない環境。record は JSONL の file だけ）。期待値の導出の規則: 版・class の列と値・pixel は fixture の定義（§2.1。`LateFixture` の定数ではなく本書の語から）、対照の期待は実測の事実の `:56-60`、Q4 の上限は §2.5 の表。合成の fixture は判定 C が自分で作る（B の `LateVerdictTests` の fixture を使い回さない）。
+- 機械検査: `tools/docs-audit.ps1`、`tools/contract-audit.ps1`（`#nullable enable`、`record` の禁止、path 予算）、`ScenarioDriver.Tests.ps1` の走査。
+- A0/A1 主担当・モデル・ベンダー: Claude Code の subagent（Anthropic、Claude Opus 5.5）。行の境界と制約の決定・A3 の統合の確認は進行役の session（Anthropic、Claude Fable 5.2）。
+- C' 用に予約した担当・モデル・ベンダー: Anthropic と OpenAI 以外の系列（候補は xAI の Grok。Google の系列は使えない）。
+- 独立性の強化条件を満たせない場合の理由: Phase A に Anthropic（主担当・統合）と OpenAI（A2 の 3 件）を使った。C' 用に xAI の Grok を残しているので、今のところ満たせる。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+- A2 独立レビューごとの観点・担当・モデル・ベンダー、入力版（3 件とも新しい session で、互いの指摘を見せていない。2026-11-28）:
+  - 目的レビュー（P）: OpenAI の Codex CLI、`gpt-5.6-luna`、effort `medium`、空の directory。入力は §1 の目的と利用者の欄の原文だけ（sha256 `9ddab2a872615b7392143d2d75c2ef47cbc7f0f2800f1af1ad1ef0e7f4282000`）。
+  - アーキテクチャゲート（G）: OpenAI の Codex CLI、`gpt-6-astra`、effort `high`（risk `high`）。固定 base `3b79733b5c43ac0a9ef71393d6df831b5c1fe415` の clean な detached checkout と、A1 初稿の copy（sha256 `4bbf301eee6568f404aee7d3f901b9606b551c046ae79f84104275a1542d842f`）。
+  - 不変条件・受け入れ条件・検証経路（V）: OpenAI の Codex CLI、`gpt-5.6-luna`、effort `medium`。入力は G と同じ。
+- 指摘と採否:
+
+| ID | 重さ（担当の申告） | 要旨 | 採否 | 理由と反映 |
+|---|---|---|---|---|
+| P（問い 1・2） | — | 保証すべき物（A の保持、後の要求の版と実体、B の物の class、実装前に決められる証拠）と、作らない物（利用者の操作、Play の途中に足す実装、汎用の解除機構、結果から決める規則の先取り） | 採用（変更なし） | 初稿の §1〜§2.5 と一致した。初稿に無い保証、初稿が作る要らない物の指摘は無かった。目的・利用者の文言を問う指摘も無い |
+| G-1 | 要修正 | `LateBuilds`・`LateRounds` に、値から決まる判定（前提、壊れた）が混ざり、非分割の根拠が弱い | 採用（一部） | 前提 P1〜P5 と「壊れた」の判定を `LateVerdict` の純粋な関数へ移し、round と build は操作と生の値の取得だけにした（§3、AC1、AC6）。record と log の購読を別の型に分けるのは、要る時だけにした（同じ依存・寿命・test の方法なので） |
+| G-2 | 要修正 | 同じ Scene の id の copy を要求ごとに誰が見分け、所有するかが無い（製品の backend は `GetSceneByLoadableSceneId` で引く） | 採用 | Scene は round の code が 1 つずつ load し、`Scene.handle` の一覧の差で copy を決めて保持・unload し、差が 1 つでなければ未判定にした。unload した copy は確認点から外す（§2.2 の (l)、§3、§4） |
+| G-3 | 要修正 | Phase D で「§3 の全てを消す」と、共有の `ScenarioDriver.Tests.ps1` が両立しない | 採用 | 新規 file は消し、共有の file は本書が足した 1 項目と専用の test だけを取り除くと書いた（§3、§4） |
+| G-4 | 提案 | namespace の理由、public の probe と「公開 API なし」の関係、共有の file の増分の警報 | 採用 | §3 の冒頭と行数の警報、§2.10 に書いた |
+| V-1 | 阻害 | P0 と登録の一覧の件数を読む API が計画に無い（製品の backend は一覧を返さない） | 採用 | round の code が `ContentLoadManager.GetContentDirectories()` を直接呼ぶと書いた（§2.2 の (d)、§3、§4）。test の asmdef は既に `Unity.Loading` を使う前例（S2-1）があり、asmdef の参照は足さない |
+| V-2 | 要修正 | Q4 の上限が余計な複製を見逃し、対照と同じ誤りも見逃す | 採用（一部） | 各 `EntityId` を record の load の経路に対応付け、対応付けられない物があれば「超える」にし、上限は fixture の参照の図から導くと書いた（§2.5）。後の登録の正確な数は問いの答えなので完全一致にはしない。対照（AC3）は今も完全一致で見る |
+| V-3 | 要修正 | AC10 の「failed 0」と既知の受容 (1) が両立しない | 採用 | (1) に当たる failure の条件（message の 3 語）を書き、それを除いた failed が 0、spike の test は受容しない、と書いた（AC10）。(2) は `step.json` の話で XML の合否に関わらない |
+| V-4 | 要修正 | 終了行のある record で観測の行が欠けた・重複した・順が逆の時に、既定値で肯定に落ちる道 | 採用 | AC6 に、その record を未判定にし、問ごとに合成の record で固定すると書いた |
+| V（N3 の補足） | — | fixture の folder を消せない時の止まり方 | 採用 | AC1 に、test の失敗と基盤の隔離で後続の round を走らせないと書いた |
+
+- A3 統合担当・モデル・採否: Claude Code の subagent（Anthropic、Claude Opus 5.5）が上の表のとおり統合した。採否の確認は進行役の session（Anthropic、Claude Fable 5.2）と owner。目的・利用者の 2 欄は変えていないので、目的レビューのやり直しは要らない。V-1・V-2・G-2 は受け入れ条件と責務マップを変えたが、指摘した観点の中の直しで新しい設計判断を足していないので、A2 の再レビューは行わない（外部計画レビューで確かめる）。
+
+## 6. Phase B 実装結果
+
+- 実装:
+- HANDOFF との差:
+- 未実行:
+- implementation head commit:
+- Phase B 担当・モデル・ベンダー:
+
+### 動作確認
+
+- 対象 head:
+- 条件ごとの実行担当・環境・実行したコマンド:
+- 生の観測（出力、事前・事後の観測。合否は書かない）と保存先・状態:
+- 検証経路の期待と違う観測と、B への差し戻し:
+- `未実施` の条件と理由・担当:
+
+## 7. Phase C
+
+- 種別:
+- 使用したevidence bundle の取得案内・状態:
+- 構造適合:
+- 現在の問いを阻害する findings:
+- 後続スライスへ移送する findings:
+- 実行したテストコマンドと `-Filter`、対象を選んだ理由:
+- テスト結果（XML 上の実行テスト名と件数）:
+- 判定必須のうち未実行:
+- 重い検証を発見段階で限定実行した場合の理由と範囲:
+- 未確認事項:
+- 担当・モデル:
+
+## 8. Phase C'
+
+- 担当方式:
+- 種別と巡:
+- 受け取った決定記録の版:
+- 使用したblind audit bundle の取得案内・状態:
+- 確認範囲・方法:
+- 判定:
+- 現在の問いを阻害する findings:
+- 後続スライスへ移送する findings:
+- 残存リスク:
+- 監査できなかった範囲:
+- 独立性:
+- 発見 C / 判定 C 結論の事前閲覧・設計実装への関与:
+- 担当・モデル:
+
+## 9. Phase D
+
+- C / C' の突合:
+- マージ判断:
+- 必要なEvidenceの保存・取得・必須内容の閲覧確認:
+- 取得案内の引渡し確認:
+- harvest:
+- 削除確認:
+- 通常のtask終了・後始末の状態と未完了事項:
