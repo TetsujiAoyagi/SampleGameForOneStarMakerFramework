@@ -5,9 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`
-- status: `A`（**A3 凍結済み**。次は Phase B）
+- status: `B`（**Phase B 完了**。次は発見 C）
 - 位置付け: 小計画 [STREAMING_POLICY_BENCHMARK.md](STREAMING_POLICY_BENCHMARK.md) §4 の S-9a-1。6 本のうちの最初の 1 本
 - 版の経緯:
+  - 2026-11-28 Phase B 完了。§3 の 2 file を実装し、Editor で compile を確かめた（§6）。Unity テストは未実行
   - 2026-11-27 A1 初稿（S-9a を 1 スライスで行う初稿を owner が「大きい」と判断し、小スライスに分けた後の 1 本目）
   - 2026-11-27 **A3 凍結**（owner）。凍結前再レビュー（入力は head `b85d4872`）を反映した版を凍結した（§5.1）
   - 2026-11-27 A3 統合案の改訂 4。凍結前の実行検証レビュー（入力は head `60cc4b06`）を反映した（§5.1）。模型の動きは変えず、AC の漏れを埋めた
@@ -18,7 +19,7 @@
   - 2026-11-27 A3 統合案。A2 の 2 件（アーキテクチャゲート、目的レビュー）の採否を §5.1 に記録し、模型の定義と受け入れ条件を改めた
 - branch: `claude/s9a-policy-benchmark-handoff-qbq8fq`（`origin/develop` の `61b60e63` から切った計画ブランチ。PR の base は `develop`）
 - implementation base commit: `61b60e635a59c35730f39ebac52a7482eb278f43`
-- implementation head commit: 未固定
+- implementation head commit: `1a453eac05a83cc01c8a9d84c9d795b1bde16853`
 - A3 凍結記録: 承認者 owner（root）。日付 2026-11-27。対象 revision 1（この記録を含む commit が A3 凍結版）。根拠: Draft PR #218 の外部計画レビュー 3 巡（最後の判定は「新たな blocker なし。Python の実行検証の結論の扱いを直してから凍結を推奨」）を反映した後の、owner の凍結の指示
 - risk: `low`（test の code だけ。Runtime、公開 API、asmdef を変えない）
 - owner: root（依頼者）
@@ -26,15 +27,16 @@
 - expires: 2026-12-31、または置換 revision
 - harvest to: 無し（test の道具で、恒久の設計判断を持たない）。模型の定義は小計画 §5.1 に残り、S-9a-3 の測定記録と一緒に `docs/streaming/STREAMING_CURRENT_SPEC.md` §6 へ移る
 - Phase A snapshot の取得案内・状態: 未生成（Git 外の補助 file、機械向けの期待値、照合 script が無いので、凍結版は commit だけで固定する。C' 用の入力は Phase C が同じ commit から作る）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 未生成（実装は commit だけで固定する。発見 C は implementation head の commit を読む）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割と作業: Phase B（実装）。§3 の 2 file を作り、Editor で compile を確かめ、§6 と本票を書いて終える。Unity テストは実行しない。
-  - 次の担当が読む範囲: 既定どおり §0〜§5（§5.1 の採否の記録は読まなくてよい。定義と AC は §2 が正本）。
-  - 引き継ぐ commit: この票を含む commit（A3 凍結版）。SHA は tree の外（PR の状態ブロック）で渡す。
-  - 必要な権限: Phase B は Unity Editor での compile 確認、Phase C は Unity EditMode テストの実行が要る。Cloud では Unity を動かさない。
-  - 停止規則: §2 の定義どおりに作れない時、asmdef の参照か Runtime の変更が要る時は止めて Phase A へ返す。oracle や runner を作り始めたら止まる。
+  - 次の Phase・役割と作業: 発見 C（一次レビュー）。implementation head の差分を §2 の定義・AC・「定義と確認の対応」の表と突き合わせ、構造レビューの項目（任意の Tick へ飛ぶ口が無い、`priority` を読まない、持たない物、全件を走査・整列しない、buffer を伸ばさない、履歴を溜めない、戻り値の view の再利用と読み取り専用）を code で判定する。起点 filter と全 EditMode 回帰は §5 に従う。動作確認は `対象なし`（§5）なので挟まない。
+  - 次の担当が読む範囲: 既定どおり §0〜§8（§5.1 の採否の記録は読まなくてよい。定義と AC は §2 が正本、実装との差は §6）。
+  - 凍結した Phase A の revision と implementation base / head: 上の `implementation base commit` / `implementation head commit` 行のとおり。本票は implementation head とは別の記録 commit にある（implementation head から本票の commit までの差分は本書だけ）。引き継ぐ commit の SHA は tree の外（起動指示と PR の状態ブロック）で渡す。
+  - 入力の取得案内: なし（Phase A snapshot、Phase B result snapshot、evidence bundle、C' blind bundle は上の欄のとおり未生成。evidence bundle は Phase C が作る）。
+  - 必要な権限: Phase C は Unity EditMode テストの実行（`pwsh tools/run-tests.ps1`）が要る。Phase B が compile 確認のために開いた Editor は B の出口で閉じた。Cloud では Unity を動かさない。
+  - 停止規則: §2 の判定定義と §5 の「本スライスと関係の無い test が落ちた時」に従う。oracle や runner を作り始めたら止まる。
   - 引き渡さないもの: 発見 C・判定 C の所見を C' へ渡さない。
 
 ## 1. 目的と対象外
@@ -291,7 +293,20 @@
 
 ## 6. Phase B 実装結果
 
-未着手
+- implementation head: `1a453eac05a83cc01c8a9d84c9d795b1bde16853`（§0 の欄と同じ）。`git diff --name-status <A3 凍結 commit> <implementation head>` は §3 の 5 file の追加だけ（`Benchmark.meta`、2 file とそれぞれの `.meta`）。`.meta` は Editor が作った物である。
+- 実装した物:
+  - `StreamingBenchmarkBackend.cs`（`internal sealed`、`ISceneStreamingBackend`）: §2 の模型。id ごとの状態（ロード済み、保留中の Add / Remove の completion source、保留中の Add の期限）は構築時の列の添字で配列に持ち、identity から添字への索引を構築時に作る。保留は「期限 → 要求の順の列」の辞書で持ち、`AdvanceTick()` はその Tick の列だけを取り出して配送する（全件を走査・整列しない）。空になった列は使い回す。戻り値は候補数の 2 倍で確保した buffer の読み取り専用の view で、毎回同じ instance を返す。完了は pool しない `UniTaskCompletionSource`。配送中の印は `finally` で外す。
+  - `StreamingBenchmarkBackendTests.cs`: 19 method（`TestCase` / `TestCaseSource` の case を展開すると 28 case）。全て同期の `[Test]`。継続は `ObserveAddCompletionAsync` と同じ形（task を 1 回だけ await する `async UniTaskVoid`）で付け、継続の中では Assert せず値を記録して `AdvanceTick()` の後に確かめる。名前の接頭辞は `AC1_`〜`AC7_`、`AC9_`、`AC10_`。AC2 は `AC2a_`、`AC2b_`（`TestCase` で Remove の期限が Add より前の場合と等しい場合）、`AC2c_`、`AC2d_` に分けた。
+- HANDOFF との差（どれも §2 の定義を変えない実装詳細）:
+  - 公開面の名前: 読み口は `CurrentTick`、`PendingAddCount`、`PendingRemoveCount`、`LoadedCount`、`PeekLoaded(id)`、`HasPendingAdd(id)`、`HasPendingRemove(id)`。計数は `IsLoadedCallCount`、`AddRequestCount`、`RemoveRequestCount`、`DuplicateAddCount`（種類 (1)）、`DuplicateRemoveOnPendingRemoveCount`（(2)）、`DuplicateRemoveOnUnloadedCount`（(3)）。戻り値の要素は入れ子の `Completion`（`CompletionKind` と id）。file を増やさないため型は backend の中に入れ子にした。
+  - 構築の例外: 列が null なら `ArgumentNullException`、遅延が負なら `ArgumentOutOfRangeException`（どちらも `ArgumentException` の派生）。test は派生を許す `Assert.Catch<ArgumentException>` で確かめる。
+  - Tick と計数の型は `long`（長い測定で桁あふれしないため）。
+  - test の追加: AC9 に「列に無い id での再入」の case を足した（§2 の再入の行の括弧書き）。AC6 の列には保留中の Add への Remove と duplicate の Add を 1 件ずつ入れ、期限 4 の配送を `Add:c3, Remove:c1, Add:c0, Add:c2, Remove:c2` で確かめる。
+- 新しい事実: なし（分類の対象なし）。UniTask の継続が同期に走る事は compile の段では確かめられないので、AC1・AC2・AC6・AC9 の Phase C の実行で確かめる。
+- compile 確認: Phase B の worktree の `unity/` を Unity 6000.6.9f1 で開き（`unity open`。Library は新規 import）、`tools/unity-editor.cmd` の `recompile_status`（`compilationFailed: false`）と `eval`（`EditorUtility.scriptCompilationFailed` = false、`OneStarMaker.Tests` に 2 型が載っている、`LogEntries` の error 0）で確かめた。Console の warning 142 件は既存で、Editor.log に新しい 2 file の名前は出ていない（警告も error も無い）。Editor が開いた時に書き換えた `unity/Assets/Settings/UniversalRenderPipelineGlobalSettings.asset` は範囲外なので戻し、commit していない。
+- 機械検査: `pwsh tools/contract-audit.ps1` は errors=0 warnings=0。`pwsh tools/docs-audit.ps1` は errors=0、warnings=1（`docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md` の harvest の頃合い。本スライスと無関係の既存の警告）。
+- 未実行: Unity テスト（起点 filter、全 EditMode 回帰とも。Phase C の担当）。AC11 は未判定。
+- 行数: `StreamingBenchmarkBackend.cs` 416 行、`StreamingBenchmarkBackendTests.cs` 562 行、合計 978 行（見込みは約 260 + 約 270）。1 file 300 行超と合計 500 行超の両方に当たる。理由: backend は寿命・順序・失敗境界の契約を残したコメント（`//` 71 行と XML doc）と、配送の view の型で増えた（コメント・空行・括弧だけの行を除くと 185 行）。test は AC の case を §2 の文どおりに 1 件ずつ書き（AC4 の 7 種類と遅延 0、AC10 の 6 呼び出し × 3 種類の id と構築 7 種類など）、各 case で状態・計数・継続の中の観測を全て確かめるので増えた。責務は backend と test の 2 つのままで、分割は §2 の「スライス分割の判断」どおり行わない。
 
 ### 動作確認
 
