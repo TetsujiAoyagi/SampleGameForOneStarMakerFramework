@@ -25,6 +25,11 @@
   - 必要な権限: Unity Editor（batch の `run-tests.ps1` と、基盤が起こす窓のある Editor）、検証用の checkout の操作（基盤の `scenario-checkout.ps1`）、user の `EditorPrefs` の 1 つの値（`ScriptCompilationDuringPlay`）の読み書き。資格情報・network・Artifact Storage は要らない。
   - 停止規則: Build の batch の Unity が XML の完成の後に終わらない時は `tools/Harness/README.md` の停止規則で止める（Phase B の Build で 3 回出た。§6）。driver は `-Only` の値を配列で受けるので、`pwsh -File` ではなく PowerShell の中から `& ./tools/s44c-registration-lifetime.ps1 -RunId <id> -Only A,B` で呼ぶ。
   - 引き渡さないもの: なし。
+  - Phase C 系の進め方（進行役、2026-11-30）: 動作確認・発見 C・判定 C（実行担当と判断担当を別の session にする）・C' は、進行役が非対話の CLI の新しい session として順に起こす。範囲は C' までで、Phase D は owner の戻りを待つ。owner は不在で、質問・承認に答えられない。各担当は確認を求めず、§2.6 の停止規則か B・A への差し戻しの条件に当たったら、理由を自分の Phase 欄に書いて commit して終える。他の session・subagent の担当を起こさない（Phase の受け渡しは進行役が行う）。push と PR の状態ブロックの更新は進行役が行う。
+    - 独立性: 動作確認・発見 C・判定 C は B と同じ model（Anthropic、Claude Opus 5.5）の新しい session で行い、各 Phase 欄の担当に「独立性制約あり（B と同じ model、owner 受容）」と書く。C' は §5 の予約の順（Codex → Grok → Anthropic の別 session）で、進行役が起動の前に使えるかを確かめて選ぶ。
+    - 権限: owner は進行役への依頼で本書の §0 に従って進めることを指示した。各票の「必要な権限」の範囲（Unity の batch・窓のある Editor・driver・検証用の checkout の操作・`ScriptCompilationDuringPlay` の読み書き、判定 C の evidence bundle の Artifact Storage の通常操作）は、各担当が session ごとの許可を取り直さずに行う。範囲の外（資格情報の登録、外部への配布、製品の code・設定・asmdef の参照の変更）は行わずに止める。
+    - 長い Unity の run（driver の測定、全 EditMode 回帰）は、担当が `Start-Process` で切り離して起こし、10 分以内の前景の確かめを繰り返して待つ（turn を終えると担当の session が終わるため）。終了 stall は `tools/Harness/README.md` の停止規則で止め、止めた run も XML と record が揃っていれば証拠として扱う。
+    - 各 Phase の出口では、§0 の status と引継ぎ票を次の担当向けに書き換え、HANDOFF だけの記録 commit を切る（implementation head の欄は SHA のまま。B への差し戻しで code を直した時を除く）。
 
 ### 実測の方法
 
