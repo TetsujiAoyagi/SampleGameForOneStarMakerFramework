@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3b。分け方は §2.5）
-- status: `Phase B 完了（発見 C からの差し戻し 3 巡目）・発見 C の再レビュー待ち`（§6「発見 C からの差し戻し（3 巡目）」）
+- status: `発見 C（2 回目）完了・阻害する finding なし・判定 C 待ち`（§7「発見 C（2 回目）」）
 - branch: `claude/lan-content-origin`（PR の base は `develop`）
 - implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28、PR #219 の merge）
 - implementation head commit: `d4efe16bc842af4923a2d913bf855e5cc0d35e95`
@@ -20,13 +20,13 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（2 回目。3 巡目の差し戻しの後の再レビュー）。
-  - 次の作業: implementation base から head の完全 diff を、§7 の C1 が直ったかを含めてレビューする。B の 3 巡目の差分は `ContentOriginBlockingTests.cs` の test の組み方だけで（§6「発見 C からの差し戻し（3 巡目）」）、製品の code・tools・`.meta` は変えていないので、動作確認の再実行は要らない（票の前の版の指示）。
+  - 次の Phase・役割: 判定 C（GO 候補 head は implementation head `d4efe16b`）。
+  - 次の作業: §5 の判定必須テスト（起点 filter の全て、最終の全 EditMode 回帰（AC17）、pwsh の 3 つの test、E 系列 L1〜L6、機械検査）を GO 候補 head で揃え、§2.7 で判定する。§6 の動作確認と B・発見 C の XML は判定の証拠ではない（判定 C が取り直す）。evidence bundle を作り、C' の blind bundle は判定 C の後に同じ commit から作る。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
   - 読む範囲: 既定（Phase C は §0〜§8）。
-  - 必要な権限: Unity の EditMode の test（`run-tests.ps1`。Editor は閉じる。sandbox 外）を走らせる場合。資格情報は要らない。使い回す checkout Y には run `oc3` の選んだ base の記録が残っている（E 系列を走らせる担当が checkout の外へ退避する。S0 が止まる）。
-  - 停止規則: §2.7、§4 の差し戻し条件。Unity の終了 stall は Harness README の停止規則に従う。B と発見 C の往復の上限は 4 巡で、3 巡目まで使った。
-  - 引き渡さないもの: なし（C' の blind 入力の規則は Phase C の後に適用する）。
+  - 必要な権限: Unity の EditMode の test（`run-tests.ps1`。Editor は閉じる。sandbox 外）と E 系列の driver（Unity と模擬の server を起動する。sandbox 外）。資格情報は要らない。使い回す checkout Y（`osm-v\s43b-Y`）には run `oc3` の選んだ base の記録が残っているので、E 系列の前に checkout の外へ退避する（残っていると S0 が止まる）。
+  - 停止規則: §2.7、§4 の差し戻し条件。Unity の終了 stall は Harness README の停止規則に従う。B と発見 C の往復の上限は 4 巡で、3 巡目まで使った（判定 C の差し戻しで B へ戻すと 4 巡目）。
+  - 引き渡さないもの: なし（C' の blind 入力の規則は判定 C の後に適用する）。
 
 ### 実測の方法
 
@@ -629,6 +629,26 @@ driver `tools/s43b-lan-origin.ps1`（scenario `s43b`、checkout X と Y。引数
 - 重い検証を発見段階で限定実行した場合の理由と範囲: 全 EditMode 回帰を 1 回走らせた（引継ぎ票の指示。差し戻しの決定はこの XML による）。
 - 未確認事項: E 系列の GO 候補 head での観測（§6 の動作確認の 3 回の観測は判定の証拠ではない）。Editor の窓での compile 確認。
 - 担当・モデル（実行担当を判断担当と分けた場合は両方）: Claude Code の session（Anthropic、Claude Opus 5.5）が判断と実行を兼ねた。B・動作確認と同じ model の別 session で、独立性の制約がある（owner 受容。進行役の起動指示）。
+
+### 発見 C（2 回目）
+
+- 種別（発見 / 判定）: 発見 C（2 回目。3 巡目の差し戻しの後の再レビュー。2026-11-29）。対象は implementation base `3b79733b` から head `d4efe16b` の完全 diff（引き継いだ commit `b0710191`。head からの差分は本書だけで、`unity/`・`tools/` は head と同じ）。結論: 現在の問いを阻害する finding なし。C1 は直った。GO の判定はしない（判定 C へ渡す）。
+- 使用したevidence bundle の取得案内・状態（§0と同じ案内）: 未生成（固定した commit の diff を worktree で直接読んだ。B の全回帰の原記録はこの worktree の `TestResults/` にだけあり、未保存）。
+- C1 の確かめ: 3 巡目の差分（`eef3c0f9..d4efe16b`）は `ContentOriginBlockingTests.cs` の +10 −4 だけ。`Assert.Ignore` と `[Values(false, true)] bool fromMainThread` を外し、thread pool から呼ぶ 7 case と、main thread から呼ぶ最後より前の stream の破棄の 1 case（別の test）が同じ private の本体 `CancelBeforeTheLastPoint` を通る。本体の手順と assert は前と同じ。AC6 の F7 の範囲（(i)(ii) の main thread の 2 case と最後の点より前の `Dispose` の main thread の 1 case）は保たれた。B の全回帰の XML（`TestResults/3d522fbe-…/results.xml`。新しい test 名を含むので修正後の tree の run）を読み直した: root result `Passed`、total 2819、passed 2759、failed 0、inconclusive 25（全て `SampleGame.Tests.Rendering.Vfx`）、skipped 35（全て `Explicit`）、`label="Ignored"` の test-case 0、`ContentOriginBlockingTests` 16 case 全て Passed。
+- 構造適合: 1 回目の記録のまま（3 巡目は §3 の test の file だけを変えた。AC18）。完全 diff の file の一覧は 1 回目と同じ 37 file（§3 の file・その `.meta`・本書・program の Phase A の変更・`tools/s43b-lan-server.Tests.ps1`）。
+- 製品の code の読み直し（1 回目と独立に、完全 diff の Runtime と SampleGame の code を読んだ。tools の driver・server は動作確認の 3 回の観測と offline test に依り、行ごとには読み直していない）: `ContentOriginCallScope`（thread pool の呼び出し、scope の token と取消の予約（R-2）、打ち切った open の数の戻し、stream の数が 0 になってからの取得口の破棄、`WaitForCaller` の取消での打ち切り）、guard（自分の buffer で受けて写す（N1）、証拠 (i)(ii)、進捗を証拠 (ii) と同じ点で数える）、`HttpContentArtifactSource`（応答と無通信の期限を待ちの関数で測る、`HttpClient.Timeout` は無限、短い body と `Content-Length` なしは `TransportFailure`）、`ContentOrigins.Http`（照会ごとの取得口と「stream → 取得口」の順、404 は `Missing`、他は `Unreadable`、head の読みの途中の失敗は `Unavailable`）、調停の進捗の overload、launcher（main thread の snapshot、`Admit`、`Task.Run`、結果の後の処理と `IsRunning` を下ろす順、古い操作の進捗で新しい値を上書きしない）、`ContentOriginSettings`（壊れた URL は LAN を足さず注意に出す）、`PlayEntryInterceptor.SelectUnlessAcquiring`。凍結済みの決定（D-3〜D-11）・不変条件との食い違いは見つからなかった。呼び手の取消の thread で走る callback は scope の予約と待ちの解きだけで、HTTP の取得口の `token.Register(response.Dispose)` は scope の token に付く（R-2）。
+- 現在の問いを阻害する findings（違反する凍結済み条件 / 常時契約を併記）: なし。
+- 後続スライスへ移送する findings（違反根拠なし。現スライスを広げない）:
+  - T1（S4-4 へ）: 1 回目の記録のまま。
+  - **T2（S4-4 へ）:** guard の open（最初の `OpenArtifacts` を含む）と read は、scope の打ち切りの `OperationCanceledException` を、その呼び出しに渡された token が取り消されている時だけ取消として通し、それ以外は取得元の失敗 (i) として記録する。scope は guard の constructor の token（調停の token）の取消でも打ち切るので、2 つの token が違う呼び手では、調停の取消が証拠 (i) に読まれうる。今の製品の経路は調停が installer と guard に同じ token を渡すので当たらない。S4-4 が guard を別の token の組で使うなら、2 つの token のどちらの取消も取消として扱う必要がある。
+- 実行したテストコマンドと `-Filter`、対象を選んだ理由:
+  - 機械: `pwsh -NoProfile -File tools/contract-audit.ps1`（違反なし）、`pwsh -NoProfile -File tools/docs-audit.ps1`（検査 1・2 違反なし。警告 2 件は他の HANDOFF の既存の物）。
+  - pwsh: `tools/Harness/tests/Scenario.Tests.ps1`、`tools/Harness/Tests/ScenarioDriver.Tests.ps1`、`tools/s43b-lan-server.Tests.ps1`（それぞれ `pwsh -NoProfile -File`）。
+  - Unity: 走らせていない。理由: 3 巡目の差分は test の 1 file の組み方だけで、その確かめに要るのは全回帰の XML の root result と件数であり、B が同じ tree で走らせた全回帰の XML を読んで確かめた。判定必須の全回帰は判定 C が GO 候補 head で取り直す。
+- テスト結果: pwsh 25 件 0 失敗、17 件 0 失敗、6 件 0 失敗。Unity は上の B の XML の読み直しだけ。
+- 判定必須のうち未実行: 全て（発見 C は判定をしない。判定 C が GO 候補 head で揃える）。
+- 未確認事項: E 系列の GO 候補 head での観測。Editor の窓での compile 確認。tools の driver・server の行ごとの読み直し。
+- 担当・モデル（実行担当を判断担当と分けた場合は両方）: Claude Code の session（Anthropic、Claude Opus 5.5）が判断と実行を兼ねた。B・動作確認・発見 C（1 回目）と同じ model の別 session で、独立性の制約がある（owner 受容。進行役の起動指示）。
 
 ## 8. Phase C'
 
