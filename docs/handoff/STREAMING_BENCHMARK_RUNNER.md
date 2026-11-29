@@ -9,8 +9,8 @@
 - A3 凍結記録: owner が 2026-11-29 に PR #229 revision 2 の外部レビューを踏まえ「Blockerなし、凍結」と指示。Q1〜Q4 を下記のとおり反映した revision 3 を凍結。
 - risk: normal。owner: root。created: 2026-11-29。expires: 2026-12-31 または置換 revision。
 - harvest to: `docs/handoff/STREAMING_POLICY_BENCHMARK.md` §4・§5（次スライスへの契約）。
-- Phase A snapshot / B result: ローカル固定済み（未昇格）。動作確認担当が取得・閲覧済み（manifest 検証 passed、Phase A の handoff.md は凍結 commit の HANDOFF と一致）。動作確認の生記録: ローカル固定済み（未昇格）、取得案内は同一 PC の次担当へ非公開で引き渡す（受取側の取得・閲覧は未確認）。判定 evidence / C' blind bundle: 未生成。
-- 引継ぎ票: 次は発見 C。読む範囲は既定。implementation head の差分を Phase A の責務マップと受け入れ条件に照らして確認し、§5 の差し戻し起点 filter から Unity テストを実行する。権限は作業 checkout の読取、ローカル Unity（Editor を閉じてから `run-tests.ps1`）、Artifact Storage の通常操作。実行前に Harness README の native stall 停止規則を読む。動作確認の結果は「なし」（未実施なし）、生記録は §6 と取得案内。この観測は B 以外の実行担当が implementation head で取ったもの。Phase A snapshot・B result・動作確認の取得案内は同一 PC の次担当へ非公開で引き渡す。C′ に発見 C・判定 C の所見を渡さない。判定 evidence と C′ blind bundle は未生成。引き継ぐ commit SHA は票の外で渡す。
+- Phase A snapshot / B result: ローカル固定済み（未昇格）。動作確認担当が取得・閲覧済み（manifest 検証 passed、Phase A の handoff.md は凍結 commit の HANDOFF と一致）。動作確認の生記録: 訂正版 r2 をローカル固定済み（未昇格）、取得案内は同一 PC の次担当へ非公開で引き渡す（受取側の取得・閲覧は未確認）。最初の r1 は環境の記述に誤りがあり、保持したまま r2 で置き換えた（r1 の取得案内に置換先を明記）。判定 evidence / C' blind bundle: 未生成。
+- 引継ぎ票: 次は発見 C。読む範囲は既定。implementation head の差分を Phase A の責務マップと受け入れ条件に照らして確認し、§5 の差し戻し起点 filter から Unity テストを実行する。権限は作業 checkout の読取、ローカル Unity（Editor を閉じてから `run-tests.ps1`）、Artifact Storage の通常操作。実行前に Harness README の native stall 停止規則を読む。動作確認の結果は「なし」（未実施なし）、生記録は §6 と訂正版 r2 の取得案内（r1 の環境の記述は使わない）。§6 の並走の不確かさを確認する。この観測は B 以外の実行担当が implementation head で取ったもの。Phase A snapshot・B result・動作確認の取得案内は同一 PC の次担当へ非公開で引き渡す。C′ に発見 C・判定 C の所見を渡さない。判定 evidence と C′ blind bundle は未生成。引き継ぐ commit SHA は票の外で渡す。
 
 ## 1. 目的と対象外
 
@@ -87,6 +87,7 @@
 - Editor 6000.6.9f1: 最終ソースで recompile は up_to_date、recompile_status は failed=false / compilationFailed=false / errors=[]。console ground truth は compiling=false、compilationFailed=false、consoleErrors=0。dirty な Scene と asset はなく、今回起動した Editor の終了と lockfile 消滅を確認した。初回の LFS pointer 由来の compile error は対象 DLL の LFS 復元後に解消。
 - `contract-audit`: errors=0 / warnings=0。`docs-audit`: errors=0、他 HANDOFF の既存警告 2 件。Unity test・Build は未実行（Phase C）。
 - 動作確認（Phase B の後）: 未実施は `なし`。B 以外の新 session の実行担当が implementation head で 1 回実行。この worktree の Editor 6000.6.9f1 を起動し、`tools/unity-editor.cmd eval` で `StreamingBenchmarkRunner`（実 `WorldStreamingController` + `StreamingBenchmarkBackend`）に AC1 第1列（1 候補、Add 3 / Remove 1、maxInFlight 1、Tick 0〜2 内・3〜4 外）を流し、Metrics を窓 [3,4]・停止 3 で集計した。Unity test runner・batch test・Build は使っていない。生の観測: Tick 0 Q で A Add pending（Add 累計 1）、Tick 3 配送 Add:A・P loaded・Q で Remove pending（Remove 累計 1）、Tick 4 配送 Remove:A・P/Q とも未ロードで両 pending 0、duplicate 3 種は全 Tick 0。Metrics は Valid、Convergence 1、StaleCompleted 1、MaxStaleTicks 1、WindowComplete。凍結 AC1 第1列・AC4 第1列の手表、および head の test 定数との差は無し。事後に dirty asset・Scene は無く、Editor の終了と lockfile 消滅、`git status` 空を確認。合否は Phase C が判定する。
+- 動作確認の訂正: 最初の記録（r1）の「起動時に Unity process 無し」「別 process は終了後に出現」は誤り。別 checkout（s44c、別 project path）の EditMode batch test（2026-11-30 07:16:06 +09:00 起動）が先に稼働しており、本担当の Editor（07:16:54 起動）と並走した。起動直前の process 確認は出力が残っておらず、不在の根拠にならない。観測値は r1 と同じ生出力で、Unity は再実行していない。実行担当のモデルは Claude Opus 5.5（`claude-opus-5-5`）。不確かさ: 測定は Editor 内の純 C# で Tick は呼び出しで進むため、並走が値を変える経路は見当たらないが未確認。本担当の Editor が s44c の batch test の所要・結果へ与えた影響も未確認。同じ project・lockfile・TestResults の共有は無い。他 process には触れていない。
 - B result は同一 PC の Artifact Storage にローカル固定済み、非公開の取得案内を用意した。次担当の取得・閲覧は未確認。Phase A snapshot も同様にローカル固定済み。判定 evidence と C′ blind bundle は未生成。
 
 ## 7. Phase C
