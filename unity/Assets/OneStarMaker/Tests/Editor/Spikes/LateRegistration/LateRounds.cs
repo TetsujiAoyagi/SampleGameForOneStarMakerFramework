@@ -429,6 +429,7 @@ namespace OneStarMaker.Tests.Editor.Spikes.LateRegistration
                     Write("checkpoint", ("key", step.ObservationKey), ("name", step.Label), ("observed", false), ("unobservedAfter", _stoppedAfter));
                     return;
                 }
+                ReadBegin(step);
                 var items = _held.Select(h =>
                 {
                     var now = h.IsScene || h.Step.Item == E.SharedPrefab ? ObjectSnapshot(h.IsScene ? h.Root : h.Asset as GameObject) : TextureSnapshot(h.Asset as Texture2D);
@@ -441,8 +442,22 @@ namespace OneStarMaker.Tests.Editor.Spikes.LateRegistration
                         ["broken"] = LateVerdict.BrokenItems(h.LoadSnapshot, now),
                     };
                 }).ToList();
+                var directories = Native("listing", step.ObservationKey, Listing);
                 Write("checkpoint", ("key", step.ObservationKey), ("name", step.Label), ("observed", true), ("items", items), ("dropped", _dropped.ToList()),
-                    ("directories", Listing()));
+                    ("directories", directories));
+            }
+
+            // 確認点・計数・id の読みの前に書く行と、読みの中の native の root の取得（登録の一覧の読みと GetRoots）の前後に書く行
+            // （HANDOFF §2.5 の T2 の段落、発見 C の C-1）。読みの中で止まった record の最後の行から、native の呼び出しの中か、
+            // harness の確認点の読みの中かを区別できるようにする。操作（op-begin と op-end の間）の中の native の呼び出しは op-begin が覆うので書かない。
+            // どちらの行も key を持たない（補助の判定の必須の行・未知の行の照合に入れない）。
+            private void ReadBegin(RoundStep step) => Write("read-begin", ("read", step.Kind), ("name", step.Label));
+
+            private T Native<T>(string call, string where, Func<T> read)
+            {
+                Write("native-begin", ("call", call), ("in", where));
+                try { return read(); }
+                finally { Write("native-end", ("call", call), ("in", where)); }
             }
 
             // 実体の数（HANDOFF §2.1「実体の数」、Q4）。保持している物から参照をたどった EntityId と、その経路（保持している物の label）と、
@@ -455,6 +470,7 @@ namespace OneStarMaker.Tests.Editor.Spikes.LateRegistration
                     Write("counts", ("key", step.ObservationKey), ("name", step.Label), ("observed", false), ("unobservedAfter", _stoppedAfter));
                     return;
                 }
+                ReadBegin(step);
                 var reached = E.Counted.ToDictionary(x => x, _ => new List<object?>());
                 void Add(string? item, Object? o, string route)
                 {
@@ -502,10 +518,12 @@ namespace OneStarMaker.Tests.Editor.Spikes.LateRegistration
                     Write("ids", ("key", step.ObservationKey), ("name", step.Label), ("observed", false), ("unobservedAfter", _stoppedAfter));
                     return;
                 }
-                var sa = Entry(E.A, E.SceneEdit).SceneId;
-                var sb = Entry(E.B, E.SceneEdit).SceneId;
-                var la = Entry(E.A, E.EditedTex).Object!.LoadableObjectId;
-                var lb = Entry(E.B, E.EditedTex).Object!.LoadableObjectId;
+                ReadBegin(step);
+                var where = step.ObservationKey;
+                var sa = Native("get-roots:" + E.A, where, () => Entry(E.A, E.SceneEdit)).SceneId;
+                var sb = Native("get-roots:" + E.B, where, () => Entry(E.B, E.SceneEdit)).SceneId;
+                var la = Native("get-roots:" + E.A, where, () => Entry(E.A, E.EditedTex)).Object!.LoadableObjectId;
+                var lb = Native("get-roots:" + E.B, where, () => Entry(E.B, E.EditedTex)).Object!.LoadableObjectId;
                 Write("ids", ("key", step.ObservationKey), ("name", step.Label), ("observed", true), ("sceneIdA", sa.ToString()), ("sceneIdB", sb.ToString()),
                     ("loadableIdA", la.ToString()), ("loadableIdB", lb.ToString()), ("sceneIdsEqual", sa.Equals(sb)), ("loadableIdsEqual", la.Equals(lb)));
             }

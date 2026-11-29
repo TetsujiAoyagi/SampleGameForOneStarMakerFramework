@@ -58,7 +58,8 @@ namespace OneStarMaker.Tests.Editor.Spikes.LateRegistration
             for (var j = next; j < r.Lines.Count; j++)
             {
                 var line = r.Lines[j];
-                if (line.Str("type") == "op-begin") { r.Lines.RemoveAt(j--); continue; }
+                // 最初の失敗の後、round の code は開始行（op-begin、read-begin）と読みの中の native の行を書かない。
+                if (line.Str("type") is "op-begin" or "read-begin" or "native-begin" or "native-end") { r.Lines.RemoveAt(j--); continue; }
                 if (line.Str("key").Length == 0) continue;
                 r.Lines[j] = new JsonObject
                 {
@@ -642,6 +643,46 @@ namespace OneStarMaker.Tests.Editor.Spikes.LateRegistration
             AssertAnswer(j, V.Go, "3");
             Assert.That(MainOf(j, "LateKeep-1.a1").Rows, Is.EqualTo(new[] { "T2" }));
         }
+
+        // T2 の止まった所（HANDOFF §2.5 の T2 の段落、発見 C の C-1）: B を登録した後の C1 の読みの中で止まった record。
+        private static string StoppedAtC1(string cutAfterType, bool timeoutFinish)
+        {
+            var all = All();
+            foreach (var r in Of(all, E.LateKeep))
+            {
+                var c1 = I(r, "cp:C1");
+                var cut = r.Lines.FindLastIndex(c1, x => x.Str("type") == cutAfterType);
+                CutAfter(r, cut);
+                // round の test の Timeout で止まった時に Finish が足す行。
+                if (timeoutFinish)
+                {
+                    InsertLog(r, r.Lines.Count - 1, "Log");
+                    r.Lines.Add(new JsonObject { ["type"] = "log-capture", ["subscribed"] = false });
+                    r.Lines.Add(new JsonObject { ["type"] = "process-aftercare" });
+                    r.Lines.Add(new JsonObject { ["type"] = "process-end" });
+                }
+            }
+            var j = Judge(all);
+            AssertAnswer(j, V.Go, "3");
+            var v = MainOf(j, "LateKeep-1.a1");
+            Assert.That(v.Rows, Is.EqualTo(new[] { "T2" }));
+            return v.Reasons.Single(x => x.StartsWith("T2", StringComparison.Ordinal));
+        }
+
+        [Test]
+        public void StoppedInsideTheListingOfACheckpointIsInsideTheNativeCall()
+        {
+            Assert.That(StoppedAtC1("native-begin", false), Does.Contain("inside the native call listing (in cp:C1)"));
+            Assert.That(StoppedAtC1("native-begin", true), Does.Contain("inside the native call listing (in cp:C1)"));
+        }
+
+        [Test]
+        public void StoppedInACheckpointReadOutsideTheNativeCallIsAHarnessRead()
+        {
+            Assert.That(StoppedAtC1("read-begin", false), Does.Contain("in a harness wait or a checkpoint read (read checkpoint:C1)"));
+            Assert.That(StoppedAtC1("native-end", false), Does.Contain("in a harness wait or a checkpoint read (native-end)"));
+            Assert.That(StoppedAtC1("op-end", true), Does.Contain("in a harness wait or a checkpoint read (op-end)"));
+        }
     }
 
     /// <summary>
@@ -790,15 +831,25 @@ namespace OneStarMaker.Tests.Editor.Spikes.LateRegistration
                         Add("op-end", common);
                         break;
                     case RoundStep.Checkpoint:
-                        Add("checkpoint", ("key", step.ObservationKey), ("name", step.Label), ("observed", true),
+                        Add("read-begin", ("read", step.Kind), ("name", step.Label));
+                        Add("native-begin", ("call", "listing"), ("in", step.ObservationKey));
+                        Add("native-end", ("call", "listing"), ("in", step.ObservationKey));
+                        Add("checkpoint",("key", step.ObservationKey), ("name", step.Label), ("observed", true),
                             ("items", held.Select(x => (object?)new JsonObject { ["label"] = x.step.Label, ["item"] = x.step.Item, ["dir"] = x.step.Directory, ["group"] = x.step.Group,
                                 ["snapshot"] = Clone(x.snapshot) }).ToList()));
                         break;
                     case RoundStep.Counts:
-                        Add("counts", ("key", step.ObservationKey), ("name", step.Label), ("observed", true), ("items", CountItems(held)));
+                        Add("read-begin", ("read", step.Kind), ("name", step.Label));
+                        Add("counts",("key", step.ObservationKey), ("name", step.Label), ("observed", true), ("items", CountItems(held)));
                         break;
                     case RoundStep.Ids:
-                        Add("ids", ("key", step.ObservationKey), ("name", step.Label), ("observed", true), ("sceneIdsEqual", true), ("loadableIdsEqual", true));
+                        Add("read-begin", ("read", step.Kind), ("name", step.Label));
+                        foreach (var d in new[] { E.A, E.B, E.A, E.B })
+                        {
+                            Add("native-begin", ("call", "get-roots:" + d), ("in", step.ObservationKey));
+                            Add("native-end", ("call", "get-roots:" + d), ("in", step.ObservationKey));
+                        }
+                        Add("ids",("key", step.ObservationKey), ("name", step.Label), ("observed", true), ("sceneIdsEqual", true), ("loadableIdsEqual", true));
                         break;
                 }
             }

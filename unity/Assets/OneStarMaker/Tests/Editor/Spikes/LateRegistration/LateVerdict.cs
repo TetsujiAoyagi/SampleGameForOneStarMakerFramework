@@ -1037,13 +1037,30 @@ namespace OneStarMaker.Tests.Editor.Spikes.LateRegistration
             return v;
         }
 
-        // T2 の止まった所（HANDOFF §2.5 の T2 の段落）。
+        // T2 の止まった所（HANDOFF §2.5 の T2 の段落）。round の code は操作の前に op-begin、確認点・計数・id の読みの前に read-begin、
+        // 読みの中の native の root の取得の前後に native-begin と native-end を書く（LateRounds）。最後の行が op-begin か native-begin なら
+        // native の呼び出しの中、それ以外の行なら harness の待ちか確認点の読みの中と読む。
+        // round の test の Timeout で止まった時は、round の後に Finish が log の捕捉の終わり（溜まった unity-log と log-capture）、
+        // process-aftercare、process-end を書くので、それらを飛ばした最後の行で読む。
         private static string StoppedWhere(View v)
         {
-            if (v.Lines.Count == 0) return "indistinguishable";
-            var last = v.Lines[v.Lines.Count - 1];
-            if (last.Str("type") == "op-begin") return "inside the native call " + last.Str("op") + ":" + last.Str("label");
-            return last.Str("type").Length != 0 ? "in a harness wait or a checkpoint read (" + last.Str("type") + ")" : "indistinguishable";
+            var i = v.Lines.Count - 1;
+            while (i >= 0 && (v.Lines[i].Str("type") == "process-end" || v.Lines[i].Str("type") == "process-aftercare")) i--;
+            if (i >= 0 && v.Lines[i].Str("type") == "log-capture" && v.Lines[i].Bool("subscribed") == false)
+            {
+                i--;
+                while (i >= 0 && v.Lines[i].Str("type") == "unity-log") i--;
+            }
+            if (i < 0) return "indistinguishable";
+            var last = v.Lines[i];
+            switch (last.Str("type"))
+            {
+                case "op-begin": return "inside the native call " + last.Str("op") + ":" + last.Str("label");
+                case "native-begin": return "inside the native call " + last.Str("call") + " (in " + last.Str("in") + ")";
+                case "read-begin": return "in a harness wait or a checkpoint read (read " + last.Str("read") + ":" + last.Str("name") + ")";
+                case "": return "indistinguishable";
+                default: return "in a harness wait or a checkpoint read (" + last.Str("type") + ")";
+            }
         }
 
         private static object ReadQ1(View v, IEnumerable<string> checkpoints)
