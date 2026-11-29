@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3b。分け方は §2.5）
-- status: `A`（A3 の統合案。未凍結）
+- status: `B`（A3 凍結済み。Phase B の前）
 - branch: `claude/lan-content-origin`（PR の base は `develop`）
 - implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28、PR #219 の merge）
 - implementation head commit: `未固定`
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: owner（root）、2026-11-29、revision 0（凍結版はこの記録を含む commit。凍結した内容は commit `3132d5d41fe58adc26d4613eea8d912dc635659f` の本書に、§0 の凍結の記録と票を足した物）。根拠: owner の chat の指示（A3 凍結前・再レビューの反映の後に凍結して Phase B へ進む）。§2.9 の O-0〜O-4 は同日に推奨案のとおり承認済み。外部計画レビュー 3 巡、横断計画レビュー、A3 凍結前レビュー 2 巡と内部の点検の採否は §5.1
 - risk: `high`（Framework の公開面に LAN の取得元の入口と進捗の型を足し、取得元の呼び出しを thread pool へ移して打ち切りと寿命の規則を変え、取得を Editor の main thread の外で走らせて同時の要求を合流させる。高リスクの例の「公開 API」と「並行処理」に当たる。program の行は `normal`）
 - owner: root（依頼者）
 - created: 2026-11-28
@@ -20,11 +20,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の A3（Draft PR での外部計画レビューと owner の凍結の判断）。凍結の後に Phase B。
-  - 次の作業: owner の凍結の判断（§2.9 の O-0〜O-4 は 2026-11-29 に推奨案のとおり承認済み。凍結はまだしないと owner が指示）。凍結の後に Phase B。
+  - 次の Phase・役割: Phase B（実装）。
+  - 次の作業: §4 の順で実装し、起点 filter・pwsh の test・全 EditMode 回帰（AC17）・機械検査を通して、§6 を書き、B の出口の票を書く。E 系列（L1〜L6）は B の後の動作確認で行う。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
   - 読む範囲: 既定。
-  - 必要な権限: A3 は読むだけ。Phase B は Unity の batch の test と pwsh の test（E 系列は動作確認と Phase C の実行担当）。
+  - 必要な権限: Unity の batch の test と pwsh の test（E 系列は動作確認と Phase C の実行担当）。
   - 停止規則: §2.7 と §4 の差し戻し条件。
   - 引き渡さないもの: なし（C' の blind 入力の規則は Phase C の後に適用する）。
 
@@ -259,7 +259,7 @@ program §8 の「S4-3a から移送した入力」の S4-3b の項目、DC-2 �
   - 依存は Game → Framework の一方向。Framework の型は SampleGame を知らない。
   - Update は `UpdateSystemRuntime` に登録する（本書は Update を足さない。窓の再描画は既存の `EditorWindow` の仕組みのまま）。
   - 実機の検証の driver は `tools/Harness/Scenario.psm1` だけを import し、process の起動と終了・checkout の確認と復元・証拠の退避・patch の適用・fault を入れる時点の制御を書かない（時点は `Wait-ScenarioEditor` で取得の進捗を読んで決め、fault の中身は模擬の server の program の file に書く）。
-- 未決事項: なし（O-0〜O-4 は 2026-11-29 に承認済み）。残りは owner の凍結の判断。
+- 未決事項: なし（O-0〜O-4 は 2026-11-29 に承認済み。同日に A3 凍結）。
 
 ## 3. 責務マップ
 
