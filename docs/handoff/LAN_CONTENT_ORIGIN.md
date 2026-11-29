@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3b。分け方は §2.5）
-- status: `動作確認（再実行）完了・B へ差し戻し`（差し戻し 2 巡目。§6 の「動作確認（再実行。差し戻し 1 巡目の後）」の D4）
+- status: `Phase B 差し戻し 2 巡目完了・動作確認（再実行）待ち`（§6 の「動作確認からの差し戻し（2 巡目）」）
 - branch: `claude/lan-content-origin`（PR の base は `develop`）
 - implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28、PR #219 の merge）
-- implementation head commit: `87c0cd4f55adbaa2c5f4ad78d352d99ec0f623b1`
+- implementation head commit: `eef3c0f9934803367e4bccb842fd9e254f553a1c`
 - A3 凍結記録: owner（root）、2026-11-29、revision 0（凍結版はこの記録を含む commit。凍結した内容は commit `3132d5d41fe58adc26d4613eea8d912dc635659f` の本書に、§0 の凍結の記録と票を足した物）。根拠: owner の chat の指示（A3 凍結前・再レビューの反映の後に凍結して Phase B へ進む）。§2.9 の O-0〜O-4 は同日に推奨案のとおり承認済み。外部計画レビュー 3 巡、横断計画レビュー、A3 凍結前レビュー 2 巡と内部の点検の採否は §5.1
 - risk: `high`（Framework の公開面に LAN の取得元の入口と進捗の型を足し、取得元の呼び出しを thread pool へ移して打ち切りと寿命の規則を変え、取得を Editor の main thread の外で走らせて同時の要求を合流させる。高リスクの例の「公開 API」と「並行処理」に当たる。program の行は `normal`）
 - owner: root（依頼者）
@@ -20,11 +20,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（動作確認からの差し戻し 2 巡目）。
-  - 次の作業: §6 の「動作確認（再実行。差し戻し 1 巡目の後）」の D4（driver の S0 が §5 の「選んだ base の記録の初期化」をしていない）を直し、§6 に記録して動作確認（再実行）へ渡す。D1〜D3 の直しは再実行の観測に出ている（同じ節）。
+  - 次の Phase・役割: 動作確認の再実行（B 以外の実行担当。差し戻し 2 巡目の後）。
+  - 次の作業: implementation head で E 系列（S0・P1・L1〜L6・Cleanup）を 1 回通し、§6 に記録する。D4 の直しで、Y に選んだ base の記録（`unity/UserSettings/OSMContentBaseSelection.json`）があると S0 は何も書かずに止まる。使い回す Y には前回までの run の記録が残っているので、走らせる前に checkout の外へ退避する（§6 の「動作確認からの差し戻し（2 巡目）」）。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
-  - 読む範囲: 既定（Phase B の差し戻しは §0〜§8）。
-  - 必要な権限: B の既定（pwsh の offline test。Unity の test は §5 の起点 filter の範囲）。動作確認の再実行には窓のある Unity Editor と batch の Unity、補助の process（pwsh の模擬の server、loopback）。資格情報は要らない。
+  - 読む範囲: 既定（動作確認は §0〜§6）。
+  - 必要な権限: 窓のある Unity Editor と batch の Unity、補助の process（pwsh の模擬の server、loopback）。Y の選んだ base の記録を checkout の外へ移すこと。資格情報は要らない。
   - 停止規則: §2.7、§4 の差し戻し条件、§5 の観測の成立（F5）。Unity の終了 stall は Harness README の停止規則に従う。
   - 引き渡さないもの: なし（C' の blind 入力の規則は Phase C の後に適用する）。
 
@@ -557,6 +557,17 @@ driver `tools/s43b-lan-origin.ps1`（scenario `s43b`、checkout X と Y。引数
   - 原因の調査と再実行はしていない。
 - `未実施` の条件と理由・担当: なし。
 - 動作確認の実行担当・モデル・ベンダー: Claude Code の session（Anthropic、Claude Opus 5.5）。
+
+### 動作確認からの差し戻し（2 巡目）
+
+- 入力: 動作確認（再実行）の記録 commit `3f7ec8ff`（implementation head `87c0cd4f`）。差し戻しは上の D4。B 適応（driver と driver の test だけを直し、製品の code・契約・責務配置・公開 API・asmdef の参照・基盤と、§5 の case の列・観測・記録の欄は変えない）。
+- 実装（commit `eef3c0f9`。差分は `tools/s43b-lan-origin.ps1` と `tools/Harness/tests/ScenarioDriver.Tests.ps1` だけ）:
+  - D4: S0 は、Y に選んだ base の記録があれば、写しを証拠 `S0-selection-before.json` に残して、Y に何も書かずに止まる（実行の担当が checkout の外へ退避して新しい RunId で走らせ直す）。同じ S0 の Variant の選択の扱い（§5 の「空にする」を、あれば止まる前提の確かめとして行う既存の形）と同じにし、2 つが揃って有れば 1 つの文で両方を挙げる。§5 の「初期化」をこの形にした理由: 記録は Editor が取得の後に書き足す file で、基盤の管理する file（`Set-ScenarioFile`）は書いた後に変わった file の戻しと続きの実行を拒む（`ScenarioRun.psm1` の `Restore-ScenarioManagedFiles`・`Assert-ScenarioManagedFilesUnchanged`）ので、空の記録を管理する file として書くと Cleanup が止まる。driver の走査（`Get-DriverScanFindings`）は driver に削除と移動の code を許さない。基盤に「製品が書き足す管理する file」を足す案は §3 に無い file（`ScenarioRun.psm1`）を要るので採らなかった。
+  - test: `ScenarioDriver.Tests.ps1` に 1 件（`-DryRun` で、Y に記録がある時、S0 の `case-end` が失敗で記録の path を挙げ、L1 以降が走らず、記録の bytes が変わらず、Delivery の設定を書かない）。直す前の driver でこの件を走らせると失敗した。
+- 実行した test: pwsh の `tools/Harness/tests/Scenario.Tests.ps1` 25 件 0 失敗、`tools/Harness/Tests/ScenarioDriver.Tests.ps1` 17 件 0 失敗（s43b の `-DryRun` の順を含む）、`tools/s43b-lan-server.Tests.ps1` 6 件 0 失敗。`tools/contract-audit.ps1` 違反なし、`tools/docs-audit.ps1` 違反なし（警告 2 件は他の HANDOFF の既存の物）。Unity の EditMode の test は走らせていない（`87c0cd4f` からの差分は上の 2 つの pwsh の file と本書だけで、`unity/` の下の file は無い）。
+- 動作確認の再実行への注意: 使い回す checkout Y（`osm-v\s43b-Y`）には run `oc1`・`oc2` の記録が残っており、このままでは S0 で止まる。
+- 未実行: E 系列（次の動作確認の再実行）。
+- Phase B 担当・モデル・ベンダー: Claude Code の session（Anthropic、Claude Opus 5.5）。
 
 ## 7. Phase C
 
