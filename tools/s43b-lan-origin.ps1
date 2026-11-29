@@ -421,10 +421,13 @@ $scenario = New-Scenario -Name 's43b' -Checkout 'X', 'Y'
 Add-ScenarioCase $scenario -Name 'S0' -Checkout 'Y' -Body {
     param($context)
     $y = $context.Roots['Y']
-    # Variant profile の選択があると入口が Play に入らない。何も書かずに止まる（実行の担当が退避して新しい RunId で走らせ直す）。
-    if (Test-Path -LiteralPath (Join-Path $y $variantSettings)) { throw "Y に $variantSettings があります。checkout の外へ退避してから新しい RunId で走らせます" }
+    # 初期状態の 2 つの file は、あれば何も書かずに止まる（実行の担当が checkout の外へ退避して新しい RunId で走らせ直す）。
+    # Variant profile の選択があると入口が Play に入らない。選んだ base の記録は空から始める（HANDOFF §5 の S0 の初期化）。
+    # 記録は Editor が後で書き足す file なので、基盤の管理する file（書いた後の変更を拒む）にできず、driver は消さない。
+    $found = @(foreach ($relative in $variantSettings, $selectionRecord) { if (Test-Path -LiteralPath (Join-Path $y $relative)) { $relative } })
     $selection = Join-Path $y $selectionRecord
     if (Test-Path -LiteralPath $selection) { [void](Save-Evidence $context -Name 'S0-selection-before.json' -Path $selection) }
+    if ($found.Count -gt 0) { throw "Y に $($found -join '、') があります。checkout の外へ退避してから新しい RunId で走らせます" }
     $cacheRoot = Set-CacheRoot $context 'S0'
     Set-Origins $context (Get-Fixture $context 'local-empty') ''
     return @{ cacheRoot=$cacheRoot }

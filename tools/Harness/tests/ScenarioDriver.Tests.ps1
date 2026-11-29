@@ -358,6 +358,31 @@ try {
             Assert (-not [IO.Directory]::Exists((Join-Path (Get-RunRoot $fx 's43b' 'd1') 'evidence'))) 'dry-run saved evidence'
         }
 
+        Run 'S4-3b the LAN origin scenario S0 stops before writing when Y already has a base selection record' {
+            # 選んだ base の記録は空から始める（HANDOFF §5 の S0）。前の run の記録が残る Y では、何も書かず、記録も消さずに止まる。
+            $fx = New-FixtureRepo
+            $place = Join-Path $fx.Fixture 'osm-v'
+            foreach ($name in 's43b-X', 's43b-Y') {
+                Invoke-Git $fx.Repo @('worktree', 'add', '-q', '--detach', (Join-Path $place $name)) | Out-Null
+                $r = Invoke-ScenarioCheckoutOperation -Operation register -Path (Join-Path $place $name) -RepoRoot $fx.Repo
+                Assert $r.Ok "register $name"
+            }
+            $y = Join-Path $place 's43b-Y'
+            $record = Join-Path $y 'unity/UserSettings/OSMContentBaseSelection.json'
+            Write-Text $record "{`"version`":1,`"entries`":[]}`n"
+            $driver = Join-Path $repoUnderTest 'tools/s43b-lan-origin.ps1'
+            $global:LASTEXITCODE = 0
+            & $driver -RunId 'd2' -DryRun *>&1 | Out-Null
+            $code = $LASTEXITCODE
+            $records = Read-Records (Get-RunRoot $fx 's43b' 'd2')
+            $ends = @($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-end' })
+            $s0 = @($ends | Where-Object { $_.case -ceq 'S0' })
+            Assert ($code -ne 0 -and $s0.Count -eq 1 -and $s0[0].base -cne 'ok' -and "$($s0[0].failure)" -clike '*OSMContentBaseSelection.json*') "s43b S0 exit $code end $(ConvertTo-Json -InputObject $s0 -Compress -Depth 4)"
+            Assert (@($ends | Where-Object { $_.case -ceq 'L1' }).Count -eq 0) 'cases after S0 ran'
+            Assert ((Read-Bytes $record) -ceq "{`"version`":1,`"entries`":[]}`n") 'S0 changed the selection record'
+            Assert (-not [IO.File]::Exists((Join-Path $y 'unity/UserSettings/OSMContentDelivery.json'))) 'S0 wrote the delivery settings'
+        }
+
         Run 'AC9 the S4-3a driver saves receipt copies under names within the foundation limit' {
             # -DryRun は証拠を保存しないので、driver の証拠を保存する関数だけを取り出し、基盤の本物の保存で走らせる。
             $ast = Get-ScriptAst (Join-Path $repoUnderTest 'tools/s43a-local-origin.ps1')
