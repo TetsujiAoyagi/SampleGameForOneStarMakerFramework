@@ -5,9 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`
-- status: `B`（**Phase B 完了**。次は発見 C）
+- status: `発見 C 完了（blocker なし）`（GO 候補 head は implementation head。§7。次は判定 C）
 - 位置付け: 小計画 [STREAMING_POLICY_BENCHMARK.md](STREAMING_POLICY_BENCHMARK.md) §4 の S-9a-1。6 本のうちの最初の 1 本
 - 版の経緯:
+  - 2026-11-29 発見 C 完了。現在の問いを阻害する指摘なし。後続への移送 2 件。起点 filter の限定実行は 204 件 Passed（§7）。全 EditMode 回帰は未実行
   - 2026-11-28 Phase B 完了。§3 の 2 file を実装し、Editor で compile を確かめた（§6）。Unity テストは未実行
   - 2026-11-27 A1 初稿（S-9a を 1 スライスで行う初稿を owner が「大きい」と判断し、小スライスに分けた後の 1 本目）
   - 2026-11-27 **A3 凍結**（owner）。凍結前再レビュー（入力は head `b85d4872`）を反映した版を凍結した（§5.1）
@@ -28,16 +29,16 @@
 - harvest to: 無し（test の道具で、恒久の設計判断を持たない）。模型の定義は小計画 §5.1 に残り、S-9a-3 の測定記録と一緒に `docs/streaming/STREAMING_CURRENT_SPEC.md` §6 へ移る
 - Phase A snapshot の取得案内・状態: 未生成（Git 外の補助 file、機械向けの期待値、照合 script が無いので、凍結版は commit だけで固定する。C' 用の入力は Phase C が同じ commit から作る）
 - Phase B result snapshot の取得案内・状態: 未生成（実装は commit だけで固定する。発見 C は implementation head の commit を読む）
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未生成（判定 C が GO 候補 head から作る。発見 C の限定実行の生の結果は保存していない）
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票:
-  - 次の Phase・役割と作業: 発見 C（一次レビュー）。implementation head の差分を §2 の定義・AC・「定義と確認の対応」の表と突き合わせ、構造レビューの項目（任意の Tick へ飛ぶ口が無い、`priority` を読まない、持たない物、全件を走査・整列しない、buffer を伸ばさない、履歴を溜めない、戻り値の view の再利用と読み取り専用）を code で判定する。起点 filter と全 EditMode 回帰は §5 に従う。動作確認は `対象なし`（§5）なので挟まない。
-  - 次の担当が読む範囲: 既定どおり §0〜§8（§5.1 の採否の記録は読まなくてよい。定義と AC は §2 が正本、実装との差は §6）。
+- 引継ぎ票（発見 C の出口、2026-11-29。blocker なし）:
+  - 次の Phase・役割と作業: 判定 C（GO 候補 head = implementation head）。§5 の判定必須テスト（全 EditMode 回帰 `pwsh tools/run-tests.ps1`、空 filter、1 process、sandbox 外）を実行し、XML で §5 の「XML で確かめる集合」を確かめる。AC8 の `git diff --name-status <A3 凍結 commit> <implementation head>` と 2 つの audit を取り直し、§5 の「判定の evidence に入れる物」で evidence bundle を作る。AC1〜AC10 の case ごとの照合は §7 の発見 C の記録があるが、判定 C は自分で §2 と test の code を突き合わせる。動作確認は `対象なし`（§5）。
+  - 次の担当が読む範囲: 既定どおり §0〜§8（§5.1 の採否の記録は読まなくてよい。定義と AC は §2 が正本、実装との差は §6、発見 C は §7）。
   - 凍結した Phase A の revision と implementation base / head: 上の `implementation base commit` / `implementation head commit` 行のとおり。本票は implementation head とは別の記録 commit にある（implementation head から本票の commit までの差分は本書だけ）。引き継ぐ commit の SHA は tree の外（起動指示と PR の状態ブロック）で渡す。
-  - 入力の取得案内: なし（Phase A snapshot、Phase B result snapshot、evidence bundle、C' blind bundle は上の欄のとおり未生成。evidence bundle は Phase C が作る）。
-  - 必要な権限: Phase C は Unity EditMode テストの実行（`pwsh tools/run-tests.ps1`）が要る。Phase B が compile 確認のために開いた Editor は B の出口で閉じた。Cloud では Unity を動かさない。
-  - 停止規則: §2 の判定定義と §5 の「本スライスと関係の無い test が落ちた時」に従う。oracle や runner を作り始めたら止まる。
-  - 引き渡さないもの: 発見 C・判定 C の所見を C' へ渡さない。
+  - 入力の取得案内: なし（Phase A snapshot、Phase B result snapshot、evidence bundle、C' blind bundle は上の欄のとおり未生成。evidence bundle は判定 C が作る）。
+  - 必要な権限: Unity EditMode テストの sandbox 外の実行（`pwsh tools/run-tests.ps1`）。発見 C の限定実行の Unity は自然終了しており、開いている Editor は無い。新しい worktree では Library の import に約 10 分かかる。Cloud では Unity を動かさない。
+  - 停止規則: §2 の判定定義と §5 の「本スライスと関係の無い test が落ちた時」に従う。Unity 終了時の native stall は `tools/Harness/README.md` の停止規則に従う。Editor の import が `unity/Assets/Settings/UniversalRenderPipelineGlobalSettings.asset` を書き換えるので、commit に入れない。oracle や runner を作り始めたら止まる。
+  - 引き渡さないもの: 発見 C・判定 C の所見を C' へ渡さない（§7 を C' の入力に入れない）。
 
 ## 1. 目的と対象外
 
@@ -314,7 +315,35 @@
 
 ## 7. Phase C
 
-未着手
+### 発見 C（2026-11-29）
+
+- 種別: 発見 C。GO の判定はしていない。C' は起動していない。
+- 担当: 発見 C の担当（A・B と別の session。モデル・製品の名前は owner の指示により書かない）。
+- 入力の固定: implementation base `61b60e63`・head `1a453eac` の commit（引き継いだ記録 commit `6d9d8e7e` の detached worktree）。`git diff --name-status <A3 凍結 commit 6fa9f899> 1a453eac` は §3 の 5 file の追加だけ（AC8 の前半）。implementation head から引き継いだ commit までの差分は本書だけ。PR #218 の timeline に B の後の新しい投稿は無い。
+- 使用した evidence bundle の取得案内・状態: 未生成。発見 C の生の結果（下のテストの XML・log・step）はこの worktree の ignore 対象の `TestResults` にあるだけで、保存していない。判定 C が GO 候補 head から evidence bundle を作る。
+- 機械検査（head `6d9d8e7e`。code は implementation head と同じ）: `pwsh tools/contract-audit.ps1` は errors=0 warnings=0（検査 1〜9）。`pwsh tools/docs-audit.ps1` は errors=0 warnings=1（`PLAY_CONTENT_RESOLUTION_PROGRAM.md` の harvest の頃合い。既存で本スライスと無関係）。
+- 構造適合:
+  - 配置・依存・公開面は §3 のとおり。新規 file は `Tests/Streaming/Benchmark/` の 2 file と `.meta` 3 つで、asmdef は既存の `OneStarMaker.Tests`、namespace は `OneStarMaker.Tests.Streaming.Benchmark`、backend は `internal sealed` で `ISceneStreamingBackend` の 3 member だけを実装する。Runtime・asmdef・既存の test は変わっていない（I3）。
+  - 行数の警報（978 行、見込み約 530 行）: §6 の理由（契約のコメントと、AC の case を 1 件ずつ書いた test）を code で確かめた。backend の処理は構築・要求 2 つ・`AdvanceTick`・配送の 1 件で、責務は模型の 1 つ。test は AC ごとの節で、独立して変わる理由の混在は無い。分割を要する構造の劣化は無い。
+  - 任意の Tick へ飛ぶ口が無い: `CurrentTick` は private set で、変えるのは `AdvanceTick()` の `CurrentTick++` だけ。
+  - `priority` を読まない: `RequestAdd` の `priority` はどこからも読まれず、記録もされない。
+  - 持たない物: 呼び出しの履歴、失敗・取消・再試行・優先度、要求ごとの遅延（遅延は構築時の 2 つの readonly の値）、乱数のどれも無い。配送 buffer は `AdvanceTick()` の先頭で件数を 0 に戻すので履歴にならない。
+  - 全件を走査・整列しない: `IsLoaded`・読み口・要求の受付は構築時の `Dictionary<string,int>` の索引と添字の配列だけを使う。`AdvanceTick()` は「期限 → 要求の順の列」の辞書から当該 Tick の列だけを取り出す。整列は無い。
+  - buffer を伸ばさない: 配送 buffer は候補数の 2 倍の固定長配列。各 id の保留は Add と Remove が高々 1 件ずつで、配送中の要求は拒否されるので、1 Tick の配送はこれを超えない。期限ごとの列は空になったら予備の stack へ戻して使い回す。
+  - 戻り値の view: 毎回同じ `DeliveredView` の instance を返し、外へは `IReadOnlyList<Completion>` だけが見える（型は private の入れ子）。
+  - 定義の各行との突き合わせ: 構築（列の null・空・要素の null と空文字・重複、遅延の負）、duplicate の 3 種類と (2) の先行、遅延 0 の即時完了と duplicate の先行、保留中の Add への Remove の期限 `max(Add の期限, 現在の Tick + Remove の遅延)` と同じ Tick での Add → Remove の順（Add が先に同じ列へ入っている）、配送の「状態の反映 → `TrySetResult`」の順、再入の検査が id の検査と計数より先で `finally` で印を外す事、読み口が `IsLoaded` の計数に入らない事を、それぞれ code で確かめた。状態（未ロード / 保留中の Add / ロード済み / ロード済みで保留中の Remove / 保留中の Add と Remove）× 操作（Add / Remove / 配送）の組で、定義と違う遷移は見つからなかった。保留中の Remove は、ロード済みか保留中の Add がある id にしか作られない（Add の期限は Remove の期限以下）ので、「未ロードで保留中の Remove だけがある」状態には入らない。
+  - test と AC・対応表の突き合わせ: AC1（Add と Remove の 2 件、Tick 2 までの空の戻り値と未完了、継続の中の `IsLoaded`、次の Tick の空）、AC2 (a)〜(d)（(b) は Remove の期限が Add より前と等しいの 2 case、(b)(c) は task ごとに継続 1 つと継続の中の 3 つの状態と順）、AC3（呼び出し直後の状態と保留数、次の戻り値に出ない）、AC4（7 種類と遅延 0 の instance、種類ごとの計数・完了済みの task・保留とロード済みの数・元の期限での完了）、AC5、AC6（序数順・構築順と違う要求の順、同じ期限の Add と Remove の混在、先の Add の継続から見た後の id）、AC7（2 つの instance、20,000 件と duplicate 0）、AC9（3 つの操作と列に無い id、継続の中の拒否の前後の写し、後続の配送、次の要求と `AdvanceTick`）、AC10（3 種類の id × 6 呼び出し、構築 7 種類）が、§2 の文と case ごとに対応している。継続の中で読んだ値の初期値は期待値と違う値にしてあり、継続が走らないと test は落ちる。継続の付け方は Controller の `ObserveAddCompletionAsync` と同じ（task を 1 回だけ await する `async UniTaskVoid`）。
+  - 常時契約: 2 file とも先頭に `#nullable enable`。`record`、`Task.Delay` / `Thread.Sleep`、`UnityEngine.Object`、ログ、UpdateSystem への登録は無い。repo 相対 path は最長 90 文字程度で予算内。
+- 現在の問いを阻害する findings: なし。
+- 後続スライスへ移送する findings（どれも凍結済みの条件・常時契約への違反根拠を持たない）:
+  - N1（S-9a-4）: 要求の受付（`Enqueue`）は、completion source の他に、期限ごとの列の辞書の拡張・列の新規作成・列の容量の拡張で確保しうる。どれも同時に存在する期限の数（最大の遅延以下）と 1 期限の件数で上限があり、使い回すので長い実行で伸び続けはしないが、立ち上がりの間は `controller.Tick` の測定の区間の中で起きる。S-9a-4 は warm-up を測定の外に置くか、事前の確保を決める。
+  - N2（S-9a-2 / S-9a-4）: 戻り値の view を `foreach` で回すと enumerator を確保する（`yield` の iterator）。`AdvanceTick()` は測定の外なので本スライスの条件ではないが、runner が測定の区間の中で回すなら添字で読む。
+- 実行したテストコマンドと `-Filter`、対象を選んだ理由: `pwsh tools/run-tests.ps1 -Filter 'OneStarMaker.Tests.Streaming'`（sandbox 外。§5 の起点 filter のまま。§6 が Phase C の実行に送った「UniTask の継続が同期に走る事」を AC1・AC2・AC6・AC9 で確かめるため）。head `6d9d8e7e`（code は implementation head と同じ）。Library は新規 import。
+- テスト結果（XML 上の実行テスト名と件数）: step は `status=passed`、`exitCode=0`、compile error なし。Unity の process は実 exit 0 で自然終了した（約 10 分。大半は import）。XML は total 204、passed 204、failed 0、skipped 0。fixture `OneStarMaker.Tests.Streaming.Benchmark.StreamingBenchmarkBackendTests` は 28 case が全て Passed: `AC1_` 2、`AC2a_` 1、`AC2b_` 2（`removeDelay` 1 と 3）、`AC2c_` 1、`AC2d_` 1、`AC3_` 1、`AC4_` 2、`AC5_` 1、`AC6_` 1、`AC7_` 2、`AC9_` 4、`AC10_` 10（列に無い id 3、構築 7）。§5 の「XML で確かめる集合」の接頭辞は全て揃っている（これは限定実行で、判定の証拠ではない）。Editor が import で書き換えた `unity/Assets/Settings/UniversalRenderPipelineGlobalSettings.asset` は範囲外なので戻した。
+- 判定必須のうち未実行: 全 EditMode 回帰（空 filter。AC11。判定 C）。
+- 重い検証を発見段階で限定実行した場合の理由と範囲: なし（起点 filter だけ）。
+- 未確認事項: AC11（全 EditMode 回帰）。継続の例外を test が捕まえずに漏らした時に Unity Test Framework の test が落ちるか（§2 I1 の未確認。AC9 は捕まえるのでどちらでも成り立ち、本スライスの条件ではない）。
+- 結果: blocker なし。GO 候補 head は implementation head `1a453eac`。次は判定 C。
 
 ## 8. Phase C'
 
