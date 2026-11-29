@@ -8,7 +8,7 @@
 - status: `B`（Phase B 完了。次は動作確認）
 - branch: `claude/registration-lifetime-spike`（PR の base は `develop`）
 - implementation base commit: `9bb745daae5f247f83570eb6d423b1e9a50c58a8`（`develop`、2026-11-29。S4-4a の merge の後）
-- implementation head commit: `9f9762d7bac78d987a49c8778576bd01eb024edb`
+- implementation head commit: `d7b9dc992afe2584854f9d9328c6a2ef669add84`（2 回目の develop の merge。§6）
 - A3 凍結記録: 承認者 owner（root）、2026-11-29、対象 revision 2（外部計画レビューの 2 巡目の指摘を反映した版。PR #226）。根拠: owner が Draft PR の 2 巡目のコメントを確かめた後の凍結の指示（「コメント確認して、その後で凍結しよ」）。同じ指示で D-1（目的・利用者の 2 欄の文言）を推奨案どおり承認とした。次の担当は Phase B
 - risk: `high`（製品 code は変えない。program の行の指定が `high`。答えが `ContentDirectoryLayers` の巻き戻しの再試行の前提と S4-4b の登録の形を決める。Phase D まで、Editor の全ての process で読まれる `[InitializeOnLoadMethod]` を 1 つ test の asmdef に置く。§3）
 - owner: root（依頼者）
@@ -23,7 +23,7 @@
   - 読む範囲: 既定（§0、§5、§6）。record の値の表記は §6 の「実装」にある。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
   - 必要な権限: Unity Editor（batch の `run-tests.ps1` と、基盤が起こす窓のある Editor）、検証用の checkout の操作（基盤の `scenario-checkout.ps1`）、user の `EditorPrefs` の 1 つの値（`ScriptCompilationDuringPlay`）の読み書き。資格情報・network・Artifact Storage は要らない。
-  - 停止規則: Build の batch の Unity が XML の完成の後に終わらない時は `tools/Harness/README.md` の停止規則で止める（Phase B で 2 回出た。§6）。driver は `-Only` の値を配列で受けるので、`pwsh -File` ではなく PowerShell の中から `& ./tools/s44c-registration-lifetime.ps1 -RunId <id> -Only A,B` で呼ぶ。
+  - 停止規則: Build の batch の Unity が XML の完成の後に終わらない時は `tools/Harness/README.md` の停止規則で止める（Phase B の Build で 3 回出た。§6）。driver は `-Only` の値を配列で受けるので、`pwsh -File` ではなく PowerShell の中から `& ./tools/s44c-registration-lifetime.ps1 -RunId <id> -Only A,B` で呼ぶ。
   - 引き渡さないもの: なし。
 
 ### 実測の方法
@@ -440,6 +440,7 @@ program §8 の S4-4c の行の項目と、S4-4a の HANDOFF が S4-4c へ送っ
   - **Play の入口の明示の設定の置き場:** §2.1 と §4 の手順 3 は「ignore される設定 file に `Set-ScenarioFile` で書く（S4-3a と同じ手段）」としたが、今の SampleGame の入口が明示の設定として読む層は、tracked の `Assets/SampleGame/Config/app-config.json`・環境変数・command line・SessionState の ledger だけで、ignore される file の層が無い。中身は B が決める（§4 の手順 3）とされていたので、Editor の process の環境変数 `SAMPLEGAME_CONTENT__RUNTIMEMODE=addressables` を round の開始時に送る `eval` で置く形にした（入口の判定表の `ExplicitSetting` の環境変数の層。file を書かず、process と一緒に消える。Game を差し替えた時に直すのは driver の 1 箇所だけ）。各観測点と record の先頭に値を書く。harness の確認で、全ての round の観測点で gate の予約なし・非 D 0 件（Game が directory を登録していない）、基盤の case の後の `git status` が空だった。
   - **`.gitattributes` の 1 行:** §3 の注記のとおり。AC6 の `git diff --stat` に出る（§3 の表の外の file）。
   - **implementation base からの差に develop の merge が入る:** owner の指示で Phase B の開始時に `develop`（`bbecda5f`）を merge した（`62122836`。AGENTS.md と workflow の文書 4 file）。AC6 の `git diff --stat <implementation base> <implementation head>` には、この merge の 4 file（`AGENTS.md`、`.agents/skills/osm-workflow/references/` の 3 file）も出る。Phase B の commit が変えた file は `git diff --stat 62122836 <implementation head>` で読む。
+  - **2 回目の develop の merge:** Phase B の記録の後、PR が `develop` と競合したので、owner の指示で動作確認の前に `develop`（`61a1b6ad`、S4-3b の merge）を merge した（`d7b9dc99`）。競合は `tools/Harness/tests/ScenarioDriver.Tests.ps1` の 1 file で、driver の走査の一覧と `-DryRun` の test を両方残した。S4-3b は Play の入口（`PlayEntryInterceptor`、`ContentOriginSettings`、`ContentAcquireLauncher`）と Distribution を変えるので、merge の後に機械検査と harness の確認（`b4`）を取り直した。Phase B が変えた file は `git diff --stat 62122836 9f9762d7` と、この merge の競合の解消（上の 1 file）で読む。
   - **Unity の終了 stall の扱い:** harness の確認の Build の batch で、XML の完成の後に Unity が終わらない既知の stall が 2 回出た（b1・b3）。README の停止規則の条件（command line が検証用の checkout の project、作成が run の開始より後、親がその run の `run-tests.ps1` の pwsh）を確かめて CIM で止め、`stall-note.txt` を run の証拠に添えた。判定 C の測定の run でも起こりうる（AC8 の既知の受容 (3) と同じ事象）。
 - harness の確認（§4 の手順 4。B の session の record で、判定の入力にしない）: RunId `b1`（Build・Clean-1）、`b2`（Build と 5 種を 1 つずつ）、`b3`（Build・CompileNoKeep-1・CompileInPlay-1）。途中で直した harness の誤りは 4 つ（build の後に root の object が偽 null になり `TryCreate` が null と読んだ → 読み直す。schema 2 の entry に file の GUID と local file id が無く製品の照合が登録を拒んだ → 製品の adapter と同じ取り方。trigger の comment が置き換え対象の行を重ねて書いていて probe が拒んだ → comment を直した。拒まれた trigger と変化の無い戻しの後に reload を 600 秒待った → probe の失敗で止める）。最終の確認は `157bdd04`（b2 の Build・Clean・KeepNoReload・KeepEnterReload）と `9f9762d7`（b3 の Build・CompileNoKeep・CompileInPlay）で、両者の差は trigger の comment と driver の待ちだけ。手順 4 の 6 項目:
   - (1) 主 2 と対照 3 の trigger: Play の中で compile と domain reload が起き、Play が続いた（reload の行の `playing` が真、heartbeat の `compiling` が真、Or の domain id が Ot と違い `isPlaying` が真）。
@@ -449,10 +450,11 @@ program §8 の S4-4c の行の項目と、S4-4a の HANDOFF が S4-4c へ送っ
   - (5) log の行と Editor の log: 操作と観測点の印を両方に書き、reload の前後で record の log の行が続くことを見た。reload の間に driver の読む `eval` が残す `Main thread operation timed out` の Error（b2 の Clean で 3 件）は、reload の待ちの最初の 30 秒に `eval` を送らないようにした後（b3）は出なかった。log の行と Editor の log の重なりと欠けの照合（穴を Editor の log で埋める範囲）は判定 C が行う。
   - (6) reload の後の native の一覧の root: 読めた（同定不能 0 件）。
   - 基盤: 全ての case の `case-end` の `base` が `ok`、隔離なし。Script Changes While Playing の run の元の値は 2 で、0 にした round の後に毎回 2 に戻った。
-- 機械検査（`9f9762d7`）: `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1` は 16 executed、0 failed（本書の `-DryRun` の test と走査を含む）。`tools/contract-audit.ps1` は errors 0。`tools/docs-audit.ps1` は検査 1・2 に違反なし（警告 2 件は他の HANDOFF の harvest の時期）。
-- 全 EditMode 回帰（§4 の手順 5、AC8）: 主の checkout の `9f9762d7` で `pwsh tools/run-tests.ps1`（`-OutputRoot TestResults/s44c-b-regression`）。XML の root result `Passed`、total 2758、passed 2697、failed 0、inconclusive 25、skipped 36。XML の完成の後に Unity が終わらない既知の stall が出たので、README の停止規則の条件（command line がこの checkout の project、作成が呼び出しの後、親がこの `run-tests.ps1` の pwsh、log が 3 分以上止まり thread が 2 本以下）を確かめて CIM で止め、`stall-note.txt` を出力に添えた。このため `step.json` は `status=failed`・`exitCode=1` で、この取得は自然終了の証拠ではない（AC8 の既知の受容 (3) の事象。判定は GO 候補 head で判定 C が取り直す）。回帰の Unity の log に spike の印（`[s44c]`）と spike の Error は無かった（`[InitializeOnLoadMethod]` は印が無いので何もしなかった）。
+  - merge の後（`d7b9dc99`）の `b4`（Build・Clean-1・CompileInPlay-1）: 3 case とも `base` が `ok`。Build の batch で終了 stall が 1 回出て停止規則で止めた（`stall-note.txt`）。Clean-1 と CompileInPlay-1 は `b2`・`b3` と同じ流れになった（入口の環境変数で Game の登録なし、登録・読み込みの成功、解除で native 0 件、CompileInPlay の trigger で Play の中の reload、record の終了行 `completed=true`）。Play を出る時の `UICommon was disabled before its panel became ready.` も b3 と同じく出た。Script Changes While Playing は 2 に戻った。
+- 機械検査（`9f9762d7`）: `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1` は 16 executed、0 failed（本書の `-DryRun` の test と走査を含む）。`tools/contract-audit.ps1` は errors 0。`tools/docs-audit.ps1` は検査 1・2 に違反なし（警告 2 件は他の HANDOFF の harvest の時期）。merge の後（`d7b9dc99`）は同じ test が 18 executed、0 failed（S4-3b の 2 件が加わった）、contract-audit は違反なし、docs-audit は検査 1・2 に違反なし。
+- 全 EditMode 回帰（§4 の手順 5、AC8）: 主の checkout の `9f9762d7` で `pwsh tools/run-tests.ps1`（`-OutputRoot TestResults/s44c-b-regression`）。XML の root result `Passed`、total 2758、passed 2697、failed 0、inconclusive 25、skipped 36。XML の完成の後に Unity が終わらない既知の stall が出たので、README の停止規則の条件（command line がこの checkout の project、作成が呼び出しの後、親がこの `run-tests.ps1` の pwsh、log が 3 分以上止まり thread が 2 本以下）を確かめて CIM で止め、`stall-note.txt` を出力に添えた。このため `step.json` は `status=failed`・`exitCode=1` になった（AC8 の既知の受容 (3) の事象。結果は XML で読む）。この後に develop を merge したので（下の「2 回目の develop の merge」）、AC8 の回帰は判定 C が GO 候補 head で取る。回帰の Unity の log に spike の印（`[s44c]`）と spike の Error は無かった（`[InitializeOnLoadMethod]` は印が無いので何もしなかった）。
 - 未実行: driver の測定の run（Build と 15 の round）と判定（判定 C の実行担当）。
-- implementation head commit: `9f9762d7`
+- implementation head commit: `d7b9dc99`（Phase B の実装の最後は `9f9762d7`、その後に develop の merge）
 - Phase B 担当・モデル・ベンダー: Claude Code の session（Anthropic、Claude Opus 5.5）。
 
 ### 動作確認
