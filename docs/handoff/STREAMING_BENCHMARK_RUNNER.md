@@ -2,7 +2,7 @@
 
 ## 0. メタデータ
 
-- type: `slice` / status: `C`（revision 3、動作確認済み・発見 C 待ち）
+- type: `slice` / status: `B`（revision 3、発見 C 1 巡目で差し戻し・B 修正待ち）
 - branch: `codex/streaming-benchmark-s9a2`
 - implementation base commit: `61a1b6adf40c8f83b58778fd7cc5bfc2eec59617`
 - implementation head commit: `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348`
@@ -10,7 +10,8 @@
 - risk: normal。owner: root。created: 2026-11-29。expires: 2026-12-31 または置換 revision。
 - harvest to: `docs/handoff/STREAMING_POLICY_BENCHMARK.md` §4・§5（次スライスへの契約）。
 - Phase A snapshot / B result: ローカル固定済み（未昇格）。動作確認担当が取得・閲覧済み（manifest 検証 passed、Phase A の handoff.md は凍結 commit の HANDOFF と一致）。動作確認の生記録: 訂正版 r2 をローカル固定済み（未昇格）、取得案内は同一 PC の次担当へ非公開で引き渡す（受取側の取得・閲覧は未確認）。最初の r1 は環境の記述に誤りがあり、保持したまま r2 で置き換えた（r1 の取得案内に置換先を明記）。判定 evidence / C' blind bundle: 未生成。
-- 引継ぎ票: 次は発見 C。読む範囲は既定。implementation head の差分を Phase A の責務マップと受け入れ条件に照らして確認し、§5 の差し戻し起点 filter から Unity テストを実行する。権限は作業 checkout の読取、ローカル Unity（Editor を閉じてから `run-tests.ps1`）、Artifact Storage の通常操作。実行前に Harness README の native stall 停止規則を読む。動作確認の結果は「なし」（未実施なし）、生記録は §6 と訂正版 r2 の取得案内（r1 の環境の記述は使わない）。§6 の並走の不確かさを確認する。この観測は B 以外の実行担当が implementation head で取ったもの。Phase A snapshot・B result・動作確認の取得案内は同一 PC の次担当へ非公開で引き渡す。C′ に発見 C・判定 C の所見を渡さない。判定 evidence と C′ blind bundle は未生成。引き継ぐ commit SHA は票の外で渡す。
+- 発見 C 1 巡目の固定入力: 完全 diff・stat・name-status・機械検査をローカル固定済み（未昇格、所見なし）。取得案内は同一 PC の次担当へ非公開で引き渡す（送信側の別 process fetch は passed、受取側の取得・閲覧は未確認）。
+- 引継ぎ票: 次は Phase B（発見 C 1 巡目の差し戻し対応、B と発見 C の往復 1/4 巡）。読む範囲は既定（差し戻しなので §0〜§8）。§7 の阻害指摘 D1〜D3 を B 適応として test（必要なら Metrics の結果型）で解消し、Phase A は再開しない。N1〜N5 は任意（後続入力・nit）。修正 commit を新しい implementation head として §0 の欄と §6 に記録し、Editor compile・contract-audit・docs-audit を行う。権限は作業 checkout の編集、ローカル Unity Editor（compile 確認）、Artifact Storage の通常操作。Unity test は B では実行せず、修正後の head を次の発見 C が §5 の起点 filter で確認する。動作確認の再実行は不要（実 Controller 接続と Runner の経路を変えない修正に限る。変えた場合は §6 に理由を書き次担当が判断）。入力の取得案内（Phase A snapshot・B result・動作確認 r2・発見 C 1 巡目の固定入力）は同一 PC の次担当へ非公開で引き渡す。C′ に発見 C の所見を渡さない。B result へ発見 C の所見を転載しない。判定 evidence と C′ blind bundle は未生成。引き継ぐ commit SHA は票の外で渡す。
 
 ## 1. 目的と対象外
 
@@ -92,7 +93,30 @@
 
 ## 7. Phase C
 
-- 状態: 未実施
+### 発見 C 1 巡目（implementation head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348`）
+
+- 種別: 発見 C。GO 判定はしない。C′ は起動しない。担当: B と異なるモデルの新 session（Claude Opus 5.5）。
+- 入力: 凍結 Phase A snapshot（取得し、payload が凍結 commit の HANDOFF と同一 bytes であることを確認）、B result、動作確認の訂正版 r2（取得・閲覧済み）、上記の発見 C 1 巡目の固定入力。base / head と HEAD までの差分が HANDOFF だけであることを確認。
+- 機械検査: `contract-audit` errors=0 / warnings=0。`docs-audit` errors=0、他 HANDOFF の既存警告 2 件。
+- Unity test: 未実行。下記の阻害指摘は静的に確定し、差し戻しが決まったため起点 filter も含め実行しなかった（判定必須は全件未実行）。
+- 構造: 責務マップと一致（Oracle 52 / Runner 80 / Metrics 234 / test 421 行、Streaming test 領域の既存 namespace、asmdef・Runtime 変更なし）。Metrics は入力検証と集計を 1 メソッドに持つが凍結した配置どおりで、独立変更理由の混在とは判断しない。Oracle は候補 `Volume.center` の XZ を double で計算し Controller・helper を呼ばない（I1 適合）。`#nullable enable`・`record` なし・待機なし。
+- 動作確認: 生記録の値は凍結 AC1 第1列・AC4 第1列と head の test 定数に一致。並走の不確かさは、測定が Editor 内の純 C# で Tick を呼び出しで進めるため値への経路は見当たらず、阻害しない（判定 C の Unity test で再観測される）。
+
+現在の問いを阻害する欠陥（B 適応、Phase A 再開なし）:
+
+- D1（AC5・AC3）: snapshot 差から再構成した Remove の発行 ID（`TickResult.IssuedRemove`、`StreamingBenchmarkMetrics.cs:82`）がどの test でも既知の要求列と照合されていない（test に `IssuedRemove` の参照が無い）。差分の向きや種別を誤っても全 test が通る。修正例: AC1 第1列の Tick 3 と第2列の Tick 1 で `IssuedRemove == {A}`、他 Tick で空を照合し、Tick ごとの Adds / Removes も定数で照合する。
+- D2（AC2・I1）: retain（unload 半径）の境界を識別する fixture が無い。AC2 の全候補で Desired と Retain の期待が同じで（`StreamingBenchmarkRunnerTests.cs:80-81`、`:88`）、他の test にも load と unload の間・unload 境界上の候補が無い。`StreamingBenchmarkOracle.cs:45` が loadRadius を使う、または `<` で比較しても全 test が通る。修正例: AC2 に retain だけに入る候補（例: 二乗距離 30）と unload 境界上の候補（距離 6）を加え、Desired と Retain を別々の期待で照合する。
+- D3（§2 desired 待ちの「区間継続中であることを別に報告する」、I4）: 発行または初回ロードを観測したまま観測終了まで続いた区間を示す値が結果に無い。`CloseInterval(continuing: true)`（`StreamingBenchmarkMetrics.cs:178-190`）は発行なし・継続中とロード未達・観測中断だけを数える。例: AC1 第2列の Tick 2 の区間は Tick 6 まで継続し発行待ち 1・初回ロード待ち 4 を最大に入れるが、継続中である事実はどこにも出ず、閉じた区間の値と区別できない。修正例: 継続中の区間数（または区間ごとの記録）を結果に加え、AC1 第2列（1）と F1（2）で定数照合する。
+
+後続スライスの入力・nit（現スライスを拡張しない）:
+
+- N1: AC6 の test は Valid / Duplicate / InvalidTick だけを照合し理由を見ない。`StreamingBenchmarkMetricsTests.cs:57` の kind 4 は「保留消失」ではなく初期状態の検査で拒否されている（保留消失は `:182` で別に成立）。修正時に Error の照合を加えることを推奨。
+- N2: 8 状態のうち発行なし・ロード達成・継続中の case が無い（実装は §2 どおり発行なし・継続中に数える）。D3 と合わせて加えることを推奨。
+- N3: retain ∖ desired（ヒステリシス帯）を Metrics・Runner のどの test も通らない。Metrics の stale 開始・収束の resident ⊆ retain・窓の retain 外を desired で計算しても全 test が通る。凍結 fixture は帯を要求しないため S-9a-3 の入力とする（D2 の修正で帯の候補を足すなら Runner 列で併せて確かめてよい）。
+- N4: `StreamingBenchmarkRunner` の構築時、removeDelay が不正でも `nameof(addDelay)` を報告する（`StreamingBenchmarkRunner.cs:37`）。nit。
+- N5: `Measure` は stopTick と窓の a ≤ b を検査しない。nit。
+
+findings ledger（全件 発見 C 1 巡目・Claude Opus 5.5・unique・accepted 待ち）: D1 semantic / D2 semantic / D3 semantic、N1〜N5 obvious。修正 commit は B が記入する。
 
 ## 8. Phase C'
 
