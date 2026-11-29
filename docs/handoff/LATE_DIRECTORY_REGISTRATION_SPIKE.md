@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4 を 3 行に分けた最初の行 S4-4a。分け方は §2.8）
-- status: `C'`（判定 C を終えた。GO、スパイクの答えは 2。C' の 1 巡目の前）
+- status: `D`（C' の 1 巡目を終えた。Phase D の前）
 - branch: `claude/on-demand-content-registration`（PR の base は `develop`）
 - implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28）
 - implementation head commit: `329a0b1cea47f036313df49571992db957032643`
@@ -19,12 +19,13 @@
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態:
   - Phase B result snapshot: 未生成（作らない。C' 用の Phase B の実装結果は C' blind bundle に入れた）。
   - 判定 C の evidence bundle: ローカル固定済み（未昇格）。task `s4-4a-late-directory-registration` に `evidence stage` で固定し、判断担当が別の process の fetch で manifest の全 hash を確かめた（2026-11-29）。中身は §7 の「判定 C の判断」の最後の項目。取得案内はこの PC の手元の取得案内の置き場（Phase A snapshot と同じ所）。引渡し先は Phase D（owner）で、C' には渡さない。元の run の root と回帰の出力は session worktree `s44` の `TestResults/` にも残っている。
-  - C' blind bundle（1 巡目）: ローカル固定済み（未昇格）、引渡し未完了（C' の取得は未確認）。同じ task に `evidence stage` で固定し、判断担当が別の process の fetch で manifest の全 hash を確かめた（2026-11-29）。中身: implementation base..head の完全 diff（本書を除く）・stat・name-status、A3 凍結の commit `695ab057` の本書の §0〜§5（§5.1 を除く）、B の記録の commit `a785eeaa` の §6、run `cj1-329a0b1c` の run の root、止めた記録の note と driver・回帰の標準出力、全 EditMode 回帰の XML・step・log、`ScenarioDriver.Tests.ps1`・docs-audit・contract-audit の出力。発見 C・判定 C の所見と照合 script は入れていない。取得案内は同じ置き場の C' 用の案内で、Phase A snapshot の案内と合わせて C' に渡す。C' 用決定記録: なし。
+  - C' blind bundle（1 巡目）: ローカル固定済み（未昇格）、引渡し確認済み（C' の進行役が別の process で fetch し、C' が読んだ。§8）。同じ task に `evidence stage` で固定し、判断担当が別の process の fetch で manifest の全 hash を確かめた（2026-11-29）。中身: implementation base..head の完全 diff（本書を除く）・stat・name-status、A3 凍結の commit `695ab057` の本書の §0〜§5（§5.1 を除く）、B の記録の commit `a785eeaa` の §6、run `cj1-329a0b1c` の run の root、止めた記録の note と driver・回帰の標準出力、全 EditMode 回帰の XML・step・log、`ScenarioDriver.Tests.ps1`・docs-audit・contract-audit の出力。発見 C・判定 C の所見と照合 script は入れていない。取得案内は同じ置き場の C' 用の案内で、Phase A snapshot の案内と合わせて C' に渡す。C' 用決定記録: なし。
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C' の 1 巡目（AI 担当なら B・C と異なる model の新しい session。§5 の C' 用の予約に従う。強化条件を満たせない時の扱いも §5 のとおり）。動作確認は `対象なし`、高コスト証拠は無いので最終 C' に分けない。
+  - 次の Phase・役割: Phase D（owner。C / C' の突合とマージの判断）。
   - 判定 C の作業: 完了（2026-11-29）。GO、スパイクの答え 2（§7 の「判定 C の判断」）。
-  - C' の作業: C' 用の取得案内と Phase A snapshot の取得案内だけから fetch した blind 入力で、残存リスクと見落としを監査し、所見を §8 に書く。同じ test の再実行は必須でない。
-  - 読む範囲: C' は本書も PR も読まない（入力は blind bundle の `handoff/` の 2 file を含む固定入力だけ）。進行役は本書の §0 と §8 を読む。
+  - C' の作業: 完了（2026-11-29、1 巡目）。GO、スパイクの答え 2（§8）。
+  - Phase D の作業: §7 と §8 を突き合わせ、マージを判断する。§0 の各 bundle の保存・引渡しを確かめ、harvest と後始末へ進む（SKILL.md の Phase D）。
+  - 読む範囲: §0、§7、§8（Phase D は全節を見てよい）。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す。C' は PR を読まないので起動指示だけ）。implementation head は上の欄の SHA。
   - 必要な権限: Artifact Storage の通常操作（fetch）。Unity は要らない（使う時は `tools/Harness/README.md` の停止規則と AGENTS.md の Unity の運用に従う）。資格情報の新しい登録と network の外部への配布は要らない。
   - 停止規則: §2.6。製品の code・設定・asmdef の参照の変更が要る指摘は owner へ返す。C' の指摘による差し戻しは B と発見 C の巡と別に数えて上限 3 巡。
@@ -648,19 +649,19 @@ program の行 S4-4 を 3 行に分ける。program §8 の S4-4 の行を S4-4a
 
 ## 8. Phase C'
 
-- 担当方式:
-- 種別と巡:
-- 受け取った決定記録の版:
-- 使用したblind audit bundle の取得案内・状態:
-- 確認範囲・方法:
-- 判定:
-- 現在の問いを阻害する findings:
-- 後続スライスへ移送する findings:
-- 残存リスク:
-- 監査できなかった範囲:
-- 独立性:
-- 発見 C / 判定 C 結論の事前閲覧・設計実装への関与:
-- 担当・モデル:
+- 担当方式: AI。進行役が cursor-agent CLI の非対話の新しい session（`-p --trust --mode=ask`、読み取り専用の ask モード）として起こし、所定の blind 入力を置いた packet の dir だけを workspace にした。担当は file を書かず、所見の全文を最終メッセージで返し、進行役が下の欄に写した（要約は進行役。原文は取得案内の置き場の C' の出力の写し `cprime-r1-output.md` にある。git 管理外、Artifact Storage には入れていない）。
+- 種別と巡: C' の 1 巡目（全体を初見で監査。高コスト証拠は無いので最終 C' に分けない）。
+- 受け取った決定記録の版: なし（1 巡目）。
+- 使用したblind audit bundle の取得案内・状態: C' blind bundle（1 巡目）と Phase A snapshot。進行役が C' 用の取得案内と Phase A snapshot の取得案内だけから、別の process の `fetch` で 2 つとも `passed`（2026-11-29）。bundle の 318 file と snapshot の file を加工せずに packet に写し、所見の語（`発見 C`・`判定 C の判断`・`C-1`・`疑念`）の grep で混入が無いことを確かめた（当たりは凍結した §5 の手順の一文だけ）。packet に足した物は bundle の外の 3 つ: implementation head `329a0b1c` の `git archive`（本書を除く。`unity/Assets/OneStarMaker`・`unity/Assets/Docs`・`unity/Assets/README.md`・`tools`・`docs`・`AGENTS.md`）、規則の写し（`phase-c-prime.md`・`phases-and-handoff.md`・`review-evidence.md`）、指示書（入力の場所・作業・出力の形だけ。所見と誘導を含まない。写しは取得案内の置き場の `cprime-r1-instructions.md`）。状態: 引渡し確認済み（C' が fetch した入力を読んだ）。
+- 確認範囲・方法（担当の記述）: head `329a0b1c`、base `3b79733b`、run `cj1-329a0b1c`。§2.3〜§2.5 を `evidence/` の観測の行（loaded、checkpoint、counts、op-end、round-header）から読み、record の `version` の欄と `verdict.json` は答えに使わず、pixel の sha256・GameObject の名前・probe の JSON で版を読んだ。前提 P0〜P5、単独の基準、対照、`driver.jsonl` の 17 case、回帰の XML を見た。diff は name-status と契約の箇所（`#nullable`、偽 null、`record`、Sleep、asmdef の参照、製品の file が無いこと、program の §8 と §9.1）を見た。
+- 判定: **GO。スパイクの答えは 2「途中で足せるが、外すのは終わりだけ」。** Q2 は `EditedTex` も `SceneEdit` も後勝ち。6 つの主の record の最も悪い答えは `LateDrop` の 2（T8）で、`LateKeep` は 1。process の間の観測は一致（`EntityId` の値そのものは比べていない）。写しの表で当たるのは「2」の行だけ。各問: Q1 無傷、Q2 後勝ち（`LateKeep-1` の 44〜53・77 行など）、Q3 正しい（既載の v1 への解決なし）、Q4 収まる、Q5 壊れた（`LateDrop-1` の C4（68 行）で、B の登録の後に A の id から載せた `EditedTex` が `== null`。解除は例外なく、一覧は `late-A` だけ。C7 は v1）、X は 0。
+- 現在の問いを阻害する findings: なし。
+- 後続スライスへ移送する findings: なし（答え 2 と、壊れる実体が「B の登録の後に A の id から載って v2 の bytes になった `EditedTex`」で既載の v1 は残ることは、S4-4b が §2.5 の写しの行「2」で受け取る観測。id も型も重ならない directory へは広げない、と担当は書いた）。
+- 残存リスク（担当の記述）: 回帰の `step.json` は `failed`（`unity.log` の共有違反と Inconclusive 25）だが XML は failed 0・`Passed` で AC10 の (2)(3)。Builds と回帰は XML の後に停止規則で止めた（`notes/stops.txt`）。record には終了行がある。Play の中に SampleGame の Addressables の起動の log が出るが、最初の登録の前の directory は 0 件。要求ごとの `Loadable` は同じ `LoadableObjectId` の別の instance（`LateRounds.cs` の load）。対照が既知の事実（A の id から v2）を再現している。
+- 監査できなかった範囲: 担当の記述では、test の再実行、色からの pixel の sha256 の再計算（版は単独の A・B の生の hash と名前で対応づけた）、回帰の `unity.log` の全文、基準の round の確認点の全ての snapshot、`LateVerdict.cs` の合成の test の本文（契約に触れる箇所と回帰の XML の 51 件 Passed まで）。進行役の観測: 指示書は `full.diff` を全文読むよう指定したが、担当は確認範囲を「name-status と契約の箇所」と書いており、完全 diff を全文読んだとは書いていない。
+- 独立性: `独立性制約あり` ではなく、強化条件を記録上満たす。§5 の C' の予約（OpenAI の Codex CLI）は、Codex が 2026-11-29 にクレジット上限で使えなくなった（owner）ので使わなかった。owner の条件（2026-11-29、進行役への依頼）「12/5 より前で cursor-agent が通るなら Grok」に従い、最小のプローブで cursor-agent（`grok-4.7-high`）が応答したことを確かめて、xAI の Grok に予約を変えた。最低条件: B（Anthropic）・発見 C と判定 C（Anthropic）と異なる model、新しい session、blind bundle。強化条件: 記録上、Phase A（Anthropic・OpenAI）・B・C（Anthropic）に Grok は関わっていない（PR #220 に cursor[bot] のレビューは無い）。残る点: owner が Draft PR に載せた個別計画レビュー（§5.1）の担当の model は本書に記録が無く、Grok だったかは確かめられない。
+- 発見 C / 判定 C 結論の事前閲覧・設計実装への関与: なし（入力は packet の固定入力だけで、本書・PR・§7 を読んでいない。設計・実装に関わっていない）。
+- 担当・モデル: cursor-agent の新しい session（xAI、`grok-4.7-high`）。2026-11-29、約 8 分、tool の呼び出し 172 回、input 224,275・output 29,635・cache read 3,847,808 token。
 
 ## 9. Phase D
 
