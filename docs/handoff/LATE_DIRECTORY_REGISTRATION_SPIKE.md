@@ -25,6 +25,10 @@
   - 必要な権限: Unity（`run-tests.ps1` の batch と driver。`tools/Harness/README.md` の停止規則と、AGENTS.md の Unity の運用に従う）、Artifact Storage の通常操作（evidence bundle を作る時）。資格情報の新しい登録と network の外部への配布は要らない。
   - 停止規則: §2.6。製品の code・設定・asmdef の参照の変更が要る指摘は owner へ返す。
   - 引き渡さないもの: Phase A snapshot（判定 C の合成 fixture の期待）は判定 C と C' だけに渡す。B の session が取った record（§6 の確かめ）は判定の入力にしない。
+  - Phase C の進め方（進行役、2026-11-29）: 発見 C・判定 C（判断と実行）・C' は、進行役が非対話の CLI の新しい session として起こす。owner は不在で、質問・承認に答えられない。各担当は確認を求めず、§2.6 の停止規則に当たったら理由を自分の Phase 欄に書いて commit して終える。他の session・subagent の担当を起こさない（Phase の受け渡しは進行役が行う）。push と PR の状態ブロックの更新は進行役が行う。
+    - 独立性: Codex CLI は 2026-11-29 にクレジット上限で使えない。発見 C・判定 C は B と同じ model の新しい session で行い、§7 の担当の欄に「独立性制約あり（B と同じ model、owner 受容）」と書く。
+    - 権限: owner は進行役への依頼で本書の §0 に従って進めることを指示した。この票の「必要な権限」の範囲（Unity の batch と driver、Artifact Storage の通常操作）は、各担当が session ごとの許可を取り直さずに行う。範囲の外（資格情報の登録、外部への配布）は行わずに止める。
+    - 各 Phase の出口では、§0 の status と引継ぎ票を次の担当向けに書き換え、HANDOFF だけの記録 commit を切る（implementation head の欄は SHA のまま）。
 
 ### 実測の方法
 
