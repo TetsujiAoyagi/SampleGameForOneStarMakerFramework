@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4 を 3 行に分けた最初の行 S4-4a。分け方は §2.8）
-- status: `C`（判定 C の実行担当が §5 の判定必須 (1)〜(5) を実行した。判定 C の判断の前）
+- status: `C'`（判定 C を終えた。GO、スパイクの答えは 2。C' の 1 巡目の前）
 - branch: `claude/on-demand-content-registration`（PR の base は `develop`）
 - implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28）
 - implementation head commit: `329a0b1cea47f036313df49571992db957032643`
@@ -16,16 +16,19 @@
 - expires: 2026-12-31、または Phase D で harvest・削除した時点
 - harvest to: [実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（新しい節「load の後の登録（Editor、6000.6.9f1）」、「測り直し」に harness の commit、上書きの節の「測っていないもの」の「Scene を load した後に上書きを登録する順」の語）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の「時点」と「測った設定」（実測の在処を足す。**禁止は解かない**。解くのは製品の口で確かめる S4-4b）、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4a の行と S4-4b への移送。実験の code は製品に残さず git 履歴に置く（S2-0b・S2-1・S4-0 と同じ）
 - Phase A snapshot の取得案内・状態: ローカル固定済み（未昇格）。§5 の判定 C の合成 fixture S-1〜S-31 の場合と期待する答え（README、`expectations.json`。内容は凍結の直前の commit `9a4eb034` の §5 と同じ）を task `s4-4a-late-directory-registration` に `evidence stage` で固定し、別の process の `fetch` で 2 file の一致を確かめた（2026-11-29）。取得案内は A3 の統合担当がこの PC の手元の取得案内の置き場に置いた（reference と packageSha256 はそこにだけある）。引渡し先は判定 C の担当（と C'）で、Phase B には渡さない。照合 script 本体は判定 C の offline 実行で、snapshot に入れない。A3 の前の照合の試行（§5.1）の script と合成の record も、直す前の版に対して作った物なので入れない
-- Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成（Phase B result snapshot は作っていない。発見 C の入力は implementation base / head の commit で固定した（§7）。判定 C の測定の run（run id `cj1-329a0b1c`）と全 EditMode 回帰の生の結果は、この PC の session worktree `s44` の `TestResults/` の下に未保存で置いてある（§7 の「判定 C の実行」）。evidence bundle と C' blind bundle は判定 C の判断担当が作る）
+- Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態:
+  - Phase B result snapshot: 未生成（作らない。C' 用の Phase B の実装結果は C' blind bundle に入れた）。
+  - 判定 C の evidence bundle: ローカル固定済み（未昇格）。task `s4-4a-late-directory-registration` に `evidence stage` で固定し、判断担当が別の process の fetch で manifest の全 hash を確かめた（2026-11-29）。中身は §7 の「判定 C の判断」の最後の項目。取得案内はこの PC の手元の取得案内の置き場（Phase A snapshot と同じ所）。引渡し先は Phase D（owner）で、C' には渡さない。元の run の root と回帰の出力は session worktree `s44` の `TestResults/` にも残っている。
+  - C' blind bundle（1 巡目）: ローカル固定済み（未昇格）、引渡し未完了（C' の取得は未確認）。同じ task に `evidence stage` で固定し、判断担当が別の process の fetch で manifest の全 hash を確かめた（2026-11-29）。中身: implementation base..head の完全 diff（本書を除く）・stat・name-status、A3 凍結の commit `695ab057` の本書の §0〜§5（§5.1 を除く）、B の記録の commit `a785eeaa` の §6、run `cj1-329a0b1c` の run の root、止めた記録の note と driver・回帰の標準出力、全 EditMode 回帰の XML・step・log、`ScenarioDriver.Tests.ps1`・docs-audit・contract-audit の出力。発見 C・判定 C の所見と照合 script は入れていない。取得案内は同じ置き場の C' 用の案内で、Phase A snapshot の案内と合わせて C' に渡す。C' 用決定記録: なし。
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の判断担当。動作確認は `対象なし`（§6 の動作確認の欄と同じ理由）。
-  - 実行担当の作業: 完了（2026-11-29）。§5 の判定必須 (1)〜(5) を GO 候補 head で実行し、生の観測を §7 の「判定 C の実行」に書いた。取り直した試行は無い。(1) の Builds と (3) の全 EditMode 回帰で終了の stall を停止規則で止めた。
-  - 判断担当の作業: §7 の「判定 C の実行」の生の結果（run id `cj1-329a0b1c` の run の root と外部 root、回帰の出力、止めた記録の note）を入力に、§2.4・§2.5 の合否を record の観測の行から読む。試行の採否（§2.5）は `driver.jsonl` と `base/` の原出力で自分で確かめる。照合は §5 の「判定 C の照合 script の方式」（offline。Phase A snapshot の合成 fixture S-1〜S-31 で先に通す）。§7 の 1 回目の「後続・申し送り」の 4 項目を判定の中で見る。全 EditMode 回帰の step が `failed`（Inconclusive と `unity.log` の読み取りの失敗）である点の読みは §5 の判定必須 (3) と AC10 の文で決める。足りない証拠があれば、§5 の検証経路のとおり取り直す（判断担当が実行できない時は進行役に実行担当を求める）。揃ったら evidence bundle と C' blind bundle を §5 の「保存と受け渡し」のとおり作る（止めた記録の note は run の root の外にあるので bundle に添える）。
-  - 読む範囲: 既定（SKILL.md の Phase C の行。§0〜§8）。§5.1 は経緯で、読まなくてよい。
-  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head は上の欄の SHA。
-  - 必要な権限: Unity（`run-tests.ps1` の batch と driver。`tools/Harness/README.md` の停止規則と、AGENTS.md の Unity の運用に従う）、Artifact Storage の通常操作（evidence bundle を作る時）。資格情報の新しい登録と network の外部への配布は要らない。
-  - 停止規則: §2.6。製品の code・設定・asmdef の参照の変更が要る指摘は owner へ返す。B と発見 C の差し戻しは 1 巡を使い、残り 3 巡（上限 4 巡）。
-  - 引き渡さないもの: Phase A snapshot（判定 C の合成 fixture の期待）は判定 C と C' だけに渡す。B の session が取った record（§6 の確かめ）は判定の入力にしない。§7 の所見を Phase B result や C' の入力に写さない。
+  - 次の Phase・役割: Phase C' の 1 巡目（AI 担当なら B・C と異なる model の新しい session。§5 の C' 用の予約に従う。強化条件を満たせない時の扱いも §5 のとおり）。動作確認は `対象なし`、高コスト証拠は無いので最終 C' に分けない。
+  - 判定 C の作業: 完了（2026-11-29）。GO、スパイクの答え 2（§7 の「判定 C の判断」）。
+  - C' の作業: C' 用の取得案内と Phase A snapshot の取得案内だけから fetch した blind 入力で、残存リスクと見落としを監査し、所見を §8 に書く。同じ test の再実行は必須でない。
+  - 読む範囲: C' は本書も PR も読まない（入力は blind bundle の `handoff/` の 2 file を含む固定入力だけ）。進行役は本書の §0 と §8 を読む。
+  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す。C' は PR を読まないので起動指示だけ）。implementation head は上の欄の SHA。
+  - 必要な権限: Artifact Storage の通常操作（fetch）。Unity は要らない（使う時は `tools/Harness/README.md` の停止規則と AGENTS.md の Unity の運用に従う）。資格情報の新しい登録と network の外部への配布は要らない。
+  - 停止規則: §2.6。製品の code・設定・asmdef の参照の変更が要る指摘は owner へ返す。C' の指摘による差し戻しは B と発見 C の巡と別に数えて上限 3 巡。
+  - 引き渡さないもの: §7 の発見 C・判定 C の所見と結論、判定 C の evidence bundle とその取得案内、PR の会話。C' の bundle の file を加工しない（混入を見つけたら判定 C の担当に作り直させる）。
   - Phase C の進め方（進行役、2026-11-29）: 発見 C・判定 C（判断と実行）・C'（と差し戻しの B）は、進行役が非対話の CLI の新しい session として起こす。owner は不在で、質問・承認に答えられない。各担当は確認を求めず、§2.6 の停止規則に当たったら理由を自分の Phase 欄に書いて commit して終える。他の session・subagent の担当を起こさない（Phase の受け渡しは進行役が行う）。push と PR の状態ブロックの更新は進行役が行う。
     - 独立性: Codex CLI は 2026-11-29 にクレジット上限で使えない。発見 C・判定 C は B と同じ model の新しい session で行い、§7 の担当の欄に「独立性制約あり（B と同じ model、owner 受容）」と書く。
     - 権限: owner は進行役への依頼で本書の §0 に従って進めることを指示した。この票の「必要な権限」の範囲（Unity の batch と driver、Artifact Storage の通常操作）は、各担当が session ごとの許可を取り直さずに行う。範囲の外（資格情報の登録、外部への配布）は行わずに止める。
@@ -609,6 +612,38 @@ program の行 S4-4 を 3 行に分ける。program §8 の S4-4 の行を S4-4a
 - (4) `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1`: `Scenario driver offline: 16 executed, 0 failed`（`AC9 the S4-4a scenario dry-run passes Builds, the 15 rounds and Verdict in order and starts no Unity` を含む）。worktree `s44`（`af3b128a`。`329a0b1c` との差は本書だけ）で実行。
 - (5) worktree `s44` で `pwsh -NoProfile -File tools/docs-audit.ps1`: `AUDIT_RESULT kind=docs files=126 errors=0 warnings=2 checks=1,2,3`（警告はどちらも本書以外の HANDOFF の harvest の催促）。`pwsh -NoProfile -File tools/contract-audit.ps1`: `AUDIT_RESULT kind=contract files=901 errors=0 warnings=0 checks=1,2,3,4,5,6,7,8,9 applicable8=False`。
 - 取り直した試行とその理由: なし。
+- 担当・モデル: Claude Code の新しい session（Anthropic、Claude Opus 5.5）。独立性制約あり（B と同じ model、owner 受容。§0 の進め方）。
+
+### 判定 C の判断（判断担当。2026-11-29）
+
+- 種別: 判定 C（判断）。対象は GO 候補 head `329a0b1c`（発見 C の再レビューの head と同じで、実装の diff は変わっていない）。
+- 引継ぎの確かめ: HEAD が引き継いだ commit `eae01f80` で clean、`329a0b1c` は HEAD の祖先で差分は本書だけ。
+- 入力: 上の「判定 C の実行」の run `cj1-329a0b1c` の run の root（`driver.jsonl`、`base/`、`evidence/`）、外部 root の build の出力（棚卸しとの照合だけ）、止めた記録の note、全 EditMode 回帰の `results.xml`・`step.json`・`unity.log`。Phase A snapshot（S-1〜S-31 の期待）は取得案内のとおり fetch した（Artifacts の fetch は、この worktree に 3 project の Release build が無く最初 `unconfirmed` だったので、README の手順で build してから取った。git の差分は出ない）。
+- 結論: **GO。スパイクの答えは 2「途中で足せるが、外すのは終わりだけ」。** Q2 は `EditedTex` も `SceneEdit` も (iv) **後勝ち**（L5 の load し直しは v2）。印「process の間で観測が違う」は付かない（主の round の 6 つの record と、基準の 9 つの record のどちらも 3 process で観測が一致）。未判定に当たる record は無い。
+- 照合の方式と順: §5 の offline 実行。照合 script（Python。期待値は §2.1.1・§2.2・§2.4・§2.5 から導き、`LateFixture`・`LateExpected`・`LateVerdict` と record の派生の欄（`version`・`broken`・`identityMatched`・`outcome`・`p0` 等）を読まずに生の値から計算する）と、合成 fixture の生成 script を書いた。合成 fixture は測定の record を形の雛形にし、S-1 は観測された外れ（下の C4）を消して作り、他の場合は S-1 を場合の文のとおりに変えた。Phase A snapshot の `expectations.json` の 31 件と照合して **31 / 31 一致**（S-9 は Q2 の分類 (ii)・(v)、S-11 は答え 1 と印、S-16 は 2 回の試行がどちらも採られず未判定、S-3・S-5・S-28 は文が言う観測できなかった・参照が既載に解決も確かめた）。順の外れ: script を record の形に合わせて書く途中で原記録に当てた（答えは 2）。その後に合成 fixture を通し、通った版の script で原記録に当て直して同じ答えを得た。答えはこの最終の版から取った。
+- 試行の採否（§2.5、`driver.jsonl` と `base/` から自分で読んだ）: 17 の case は全て試行 1 だけで、`case-end` の失敗 0 件、`quarantine` 0 件、`test-run` の `terminationConfirmed` 真、`restore` は `gitStatusSame`・`headSame`・`indexClean` が真、record が証拠にあり U3・U4 に当たらない。全て採った。Builds の試行は終了 stall を止めた記録（note）があるが、(a)(b) をどちらも満たす。
+- 受け入れ条件:
+  - AC1 合格。P1: script の file は両方で id `a2a42d71….cfid`、sha256 が違い、layout の `SourceAssets` は A が `ProbeBaseOnly`・`ProbeBoth`、B が `ProbeOverlayOnly`・`ProbeBoth`。P2: `SceneEdit`・`EditedTex` は同じ id で sha256 が違う。P3: `SharedTex`・`SharedMat`・`SharedShader`・`EditedMat` は名前と sha256 が同じ。P5: `SceneLate` は B だけにあり A の layout に無い。layout の写しの content hash の集合は各 directory の棚卸しの `.cf` の集合と一致し、外部 root の出力を読み直した名前・size・sha256 は棚卸しと一致した。後始末は `fixtureFolderExists` 偽・`gitStatus` 空、`base/` の前後の `git status` は空。
+  - AC2 合格。`AloneA`・`AloneB` の 6 record で、終了行、操作の全成功、段の Error・Exception 0 件、版（A は v1、B は v2）、class の列と値・参照の内容・pixel（§2.1.1 から計算した sha256 と一致）、実体の数（A は 7 物が 1、B は `KeepTex`・`SharedPrefab` が 0 で他が 1）、参照をたどった集合と列挙の集合の一致（集合で照合。§7 の 1 回目の申し送り 3 つ目）、確認点の無傷、process の間の一致。
+  - AC3 合格。`Control` の 3 record で、K1 の A の id の `SceneEdit` は v2、`EditedTex` は A と B の id から v2 で同じ `EntityId`、2 つの root の id は等しく（`ids:K1`）、`SceneKeep` の `EditedMat` の `mainTexture` は v1、class は全て正しく、実体の数は 5 物が 2・`KeepTex`・`SharedPrefab` が 1。K2・K3 の版と class は正しく、K4 まで無傷、B の解除の後の一覧は A だけ、終わりの解除の後は 0 件。K3 の数は K1 と同じ（記録のみ）。
+  - AC4・AC5 合格（record に必要な行が揃い、round の定義の順と一致した。登録の順、要求ごとの id の値、B の登録の結果（handle 有効、一覧 2 件、handle ごとの root が `late-A`・`late-B`）、解除の結果と一覧）。
+  - AC6 合格。Verdict の case と全回帰の XML で `LateVerdictTests` 51 件が Passed。test の名前で、判定の表の全ての行、Q2 の (i)〜(v)、S-01〜S-31、問ごとの欠けた値の場合があることを見た（test の本体は読んでいない。この test は判定の代わりでない）。
+  - AC7 合格。15 の round の record の先頭で、Domain Reload 無効が真、StandaloneWindows64 の Player、Play の回数 1、run id と head が第 1 process と同じ、digest が第 1 process と同じ。棚卸しに `directory:` の項目は無く、出力に sub directory も無い（申し送り 2 つ目。digest は出力の全 file を覆う）。
+  - AC8 合格。`git diff --stat 3b79733b 329a0b1c` の 26 file は §3 の file（folder の `.meta` を含む）と本書・program だけで、program は Phase A の commit だけが変えた。17 の case の `base/` の `after.status.txt` は空で、Unity の process は全て終了を確かめた（Builds と全回帰の 2 つは停止規則で止めた）。
+  - AC9 合格。判断担当が `eae01f80`（`329a0b1c` との差は本書だけ）で取り直し、`Scenario driver offline: 16 executed, 0 failed`（S4-4a の `-DryRun` の test を含む）。
+  - AC10 合格。XML の root result `Passed`、total 2787、passed 2720、**failed 0**、inconclusive 25、skipped 42。(1) の受容に当てた failure は無い。Inconclusive の 25 件は全て `SampleGame.Tests.Rendering.Vfx` の test（`No graphics device (GraphicsDeviceType.Null)`）で受容 (2)。step の `failed` の理由は Inconclusive と「`unity.log` を読み取れません（他の process が使用中）」で、後者は終了 stall の Unity を止めた時刻に `run-tests.ps1` が log を読んだもの（受容 (3) の事象の続き）。AC10 の合否は XML の failed と root result で決まり、step の status はその条件に入らないので合格と読む。log は今は読めて `error CS\d+` は 0 件。
+- 各問の答え（主の round。3 process で同じ）:
+  - `LateKeep`（3 record とも答え 1）: Q1 無傷（C1・C2・C3）。Q2 `EditedTex` は A の id も B の id も v2 で、既載の v1 と別の同じ `EntityId`（後勝ち）、`SceneEdit` も A・B とも v2（後勝ち）、L5 は v2。Q3 正しい（L3 の 5 物・L5・C1 と C2 の `SharedPrefab`。参照が既載に解決は無い）。Q4 収まる（C2 の数は `SharedTex`・`SharedMat`・`SharedShader`・`EditedMat`・`EditedTex` が 2、`KeepTex`・`SharedPrefab` が 1。全ての `EntityId` が経路に対応付き、対照 K1 との違いは無い）。X 0 件（数える段の外も 0 件、Warning 0 件）。
+  - `LateDrop`（3 record とも答え 2、T8）: Q1 無傷（C1・C5・C6）。Q3 正しい（M の 3 物と C1 の `SharedPrefab`）。Q5 **壊れた**: B の解除は例外なく終わり、解除の後の一覧は A の handle だけ（root `late-A`）。C4 で既載の L0 の 4 物は無傷、**B の登録の後に A の id から載せた `EditedTex`（`M.EditedTex@A`、v2）が `== null`**。C7 で A の id から load し直した `SceneEdit` は v1 で class・値・参照の内容が §2.1.1 のとおり、`EditedTex` は v1 で既載の v1 と同じ `EntityId`（A だけに戻る、の外れは無い）。X 0 件（途中の B の解除の開始行の前まで。その後も 0 件）。
+- 写しの表で当たる行: 「2」（足した層は Play の終わりまで保持し、全て離してから逆順に解除する。Play の途中で層を外す経路を作らない）。Q2 は後勝ちで、「既載が返る」「参照が既載に解決」の行には当たらない。推測（事実と分けて書く）: Q5 で壊れた物は、B の登録の後に A の root の id で要求して v2 が返った物で、B の解除で消えた。後勝ちで返った実体が B の file に属していたと読むのが自然だが、どの directory の file が読まれたかを示す API は無く、確かめていない。
+- §7 の 1 回目の「後続・申し送り」の 4 項目: (1) 試行の採否は上のとおり `driver.jsonl` から自分で決めた。(2) digest の sub directory は無い（AC7）。(3) 単独の基準の計数は集合で照合した（AC2）。(4) 印の署名に Q2 の分類と、B の登録の後に載せた全ての `EditedTex` の「`EntityId` が既載と同じか」（`LateDrop` の C7 の `EditedTex` は同じ、他は違う）を入れて比べ、3 process で一致した。
+- 構造適合: 実装の diff は発見 C の再レビューの対象と同じ（`329a0b1c`）で、構造の再確認はしていない。上の AC8 のとおり diff の範囲は §3 と一致する。
+- 現在の問いを阻害する findings: なし。
+- 後続スライスへ移送する findings: なし（S4-4b への入力は上の答えと写しの表の行で、§2.5 のとおり owner へ渡す）。
+- 実行したコマンド（判断担当）: `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1`（16 executed, 0 failed）、`pwsh -NoProfile -File tools/docs-audit.ps1`（`AUDIT_RESULT kind=docs files=126 errors=0 warnings=2`。警告は本書以外の HANDOFF の harvest の催促）、`pwsh -NoProfile -File tools/contract-audit.ps1`（`AUDIT_RESULT kind=contract files=901 errors=0 warnings=0`）、照合 script の合成 fixture の実行と原記録への適用、Artifacts の fetch・stage。Unity は起動していない。
+- 判定必須のうち未実行: なし（(1)〜(3) は実行担当が `329a0b1c` で取り、(4)・(5) は実行担当と判断担当がそれぞれ取った）。
+- 未確認事項: `LateVerdictTests` の各 test の本体（名前だけ見た）。Q5 で消えた実体の帰属（上の推測）。
+- 使用した evidence bundle の取得案内・状態: 判定 C の evidence bundle（run の root、止めた記録の note、driver と回帰の標準出力、全回帰の XML・step・log、機械検査の出力、完全 diff、照合 script・合成 fixture の生成 script・その結果・原記録への適用の結果）と C' の blind bundle を、task `s4-4a-late-directory-registration` に `evidence stage` で固定した（ローカル固定済み（未昇格））。取得案内はこの PC の手元の取得案内の置き場（Phase A snapshot の案内と同じ所）に置いた。別の process で取得案内から fetch し、manifest の全 file の sha256 が一致し、fetch した判定 C の bundle の写しに照合 script を当てて同じ答えになることを確かめた。C' の bundle は所見を含まない（下の §0）。
 - 担当・モデル: Claude Code の新しい session（Anthropic、Claude Opus 5.5）。独立性制約あり（B と同じ model、owner 受容。§0 の進め方）。
 
 ## 8. Phase C'
