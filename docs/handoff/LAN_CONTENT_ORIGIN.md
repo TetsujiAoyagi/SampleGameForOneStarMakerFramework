@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3b。分け方は §2.5）
-- status: `動作確認（再実行。差し戻し 2 巡目の後）完了・発見 C 待ち`（§6 の「動作確認（再実行。差し戻し 2 巡目の後）」）
+- status: `発見 C 完了・B へ差し戻し（3 巡目）`（§7。阻害する finding C1 の 1 件）
 - branch: `claude/lan-content-origin`（PR の base は `develop`）
 - implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28、PR #219 の merge）
 - implementation head commit: `eef3c0f9934803367e4bccb842fd9e254f553a1c`
@@ -20,12 +20,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C。
-  - 次の作業: implementation head の差分を §3 の責務マップと §2.4 の受け入れ条件で確かめ、§5 の判定必須テストを走らせ、§7 に記録する。動作確認の最後の再実行は §6 の「動作確認（再実行。差し戻し 2 巡目の後）」で、期待との差による差し戻しは無い。P1 の batch は既知の Unity の終了 stall で実行担当が止めたので（同じ節）、P1 の batch の自然な終了コードは取れていない。
+  - 次の Phase・役割: Phase B（発見 C からの差し戻し、3 巡目）。
+  - 次の作業: §7 の finding C1 を B 適応で直す（`ContentOriginBlockingTests` の `Assert.Ignore` の 6 case をやめ、全 EditMode の XML の root result を `Passed` に戻す。製品の code・契約・AC の文は変えない）。直した head で全 EditMode 回帰を 1 回走らせ、root result と件数を §6 に記録する。差分が test の file だけなら動作確認の再実行は要らず、次は発見 C の再レビュー。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
-  - 読む範囲: 既定（Phase C は §0〜§8）。
-  - 必要な権限: Unity の EditMode の test（`run-tests.ps1`。Editor は閉じる）、窓のある Unity Editor と batch の Unity、補助の process（pwsh の模擬の server、loopback）。使い回す checkout Y には run `oc3` の選んだ base の記録が残っているので、E 系列を走らせる前に checkout の外へ退避する（S0 が止まる）。資格情報は要らない。
-  - 停止規則: §2.7、§4 の差し戻し条件、§5 の観測の成立（F5）。Unity の終了 stall は Harness README の停止規則に従う。
+  - 読む範囲: 既定（Phase B の差し戻しは §0〜§8）。
+  - 必要な権限: Unity の EditMode の test（`run-tests.ps1`。Editor は閉じる。sandbox 外）。資格情報は要らない。使い回す checkout Y には run `oc3` の選んだ base の記録が残っている（E 系列を走らせる担当が checkout の外へ退避する。S0 が止まる）。
+  - 停止規則: §2.7、§4 の差し戻し条件。Unity の終了 stall は Harness README の停止規則に従う。B と発見 C の往復の上限は 4 巡で、この差し戻しが 3 巡目。
   - 引き渡さないもの: なし（C' の blind 入力の規則は Phase C の後に適用する）。
 
 ### 実測の方法
@@ -593,17 +593,30 @@ driver `tools/s43b-lan-origin.ps1`（scenario `s43b`、checkout X と Y。引数
 
 ## 7. Phase C
 
-- 種別（発見 / 判定）:
-- 使用したevidence bundle の取得案内・状態（§0と同じ案内）:
+- 種別（発見 / 判定）: 発見 C（1 回目。2026-11-29）。対象は implementation base `3b79733b` から head `eef3c0f9` の完全 diff（引き継いだ commit `deaab4f0`。head からの差分は本書だけ）。結論: B へ差し戻す（阻害する finding 1 件、C1）。GO の判定はしない。
+- 使用したevidence bundle の取得案内・状態（§0と同じ案内）: 未生成（固定した commit の diff を worktree で直接読んだ。test の原記録はローカルの作業 directory にだけあり、未保存）。
 - 構造適合:
+  - 変えた file は §3 の file・その `.meta`・本書・`tools/s43b-lan-server.Tests.ps1` だけ（AC18）。base..head の diff に出る `docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md` と `tools/Harness/README.md` の一部は Phase A の commit（`6f6a5499`〜`68807202`）の変更で、Phase B の commit は README の 1 段落（§3 の行）だけ。`Runtime/ContentResolution/`・`AssetManagement/`・`SceneSystem/`・`Bootstrap/` の file は無く、`ContentSourceKind`・`ContentAcceptanceBasis` は変わらない（AC13）。asmdef の参照の追加なし（Runtime の `InternalsVisibleTo` に `OneStarMaker.Build.Content` を足しただけ。D-11）。
+  - 責務の配置は §3 のとおり: 打ち切りと寿命は新しい internal の `ContentOriginCallScope`、検証・証拠・進捗の数えは guard、期限と短い body の判定は `HttpContentArtifactSource` の中、合流の判断は launcher の純粋な関数 `Admit`、D-8 の条件は `PlayEntryInterceptor.SelectUnlessAcquiring`。共通の側に取得元の型・id の分岐は無い（N7）。
+  - 行数の警報: `ContentOriginTestSupport.cs` 753 行（§3 の予想 約 380 を超え 500 超）は B が §6 の差の 9 で理由を書いた（取得元の test の fake という 1 つの変更理由。AC18 が新しい file を許さない）。読んだ範囲で中身はその説明のとおりで、構造の劣化として扱わない。他の file は §3 の予想の範囲。
 - 現在の問いを阻害する findings（違反する凍結済み条件 / 常時契約を併記）:
-- 後続スライスへ移送する findings:
+  - **C1（AC17 の不成立）:** 全 EditMode 回帰の XML の root result が `Passed` でなく `Skipped:Ignored`。原因はこのスライスが足した `ContentOriginBlockingTests.BlockedBeforeTheLastPoint_CancelEndsAsCanceledBeforeTheBlockIsReleased` の `[Values] Before point × [Values(false, true)] bool fromMainThread` の組のうち、main thread の形を破棄の case だけで走らせるための `Assert.Ignore`（`ContentOriginBlockingTests.cs:96`）の 6 case（`(Find,True)`〜`(LastEndOfFileRead,True)`）。XML の `label="Ignored"` の test-case はこの 6 件だけで（他の skipped 35 件は `Explicit`）、`Skipped:Ignored` はこの fixture から assembly・root まで伝わっている。違反する凍結済み条件: AC17「最終の全 EditMode 回帰で、XML の failed 0 と root result `Passed`」。既知の受容 (1)〜(3) のどれにも当たらない（(2) は VFX の Inconclusive による `step.json` の `failed` で、root result の受容ではない）。§6 の B の全回帰の記録も root result `Skipped:Ignored` を書いているが、AC17 との差として扱っていない。分類: B 適応（test の組み方の変更だけで、製品の code・契約・責務配置・AC の文は変えない。例えば main thread の破棄の case を別の test method か `TestCaseSource` に分け、AC6 の F7 の範囲（(i)(ii) と最後の点より前の `Dispose` の case を main thread からも走らせる）を保つ）。一次証拠: 下の全回帰の XML（`results.xml` の `test-run` の `result` が `Skipped:Ignored`、上の 6 件の test-case の `label="Ignored"`）。
+- 後続スライスへ移送する findings（違反根拠なし。現スライスを広げない）:
+  - **T1（S4-4 へ）:** `ContentOriginCallScope.WaitForCaller` は破棄の待ちを呼んだ thread の同期の `Task.Wait(caller)` で行う（D-5 の「戻るか呼び手の取消まで待つ」のとおり）。`AcquireAsync` を Unity の main thread から呼び（D-10 は許す）、取得元の `Dispose` が契約に反して塞ぐと、main thread は呼び手の token が別の thread から取り消されるまで止まり、main thread の UI からの取消は届かない。SampleGame の launcher は `Task.Run` で呼ぶので当たらず、AC6 の F7 の main thread の形は塞ぐ fake の thread から取り消す。Runtime の要求の時点の取得（S4-4）が main thread から呼ぶなら、thread pool で呼ぶか main thread 以外の取消の源を持つ必要がある。
+- 観測の記録（阻害しない。読み方の確定だけ）:
+  - AC3 の「同じ bytes を持つ 2 つ目の取得元を後ろに置いた時は、そこから `Acquired`」について、`HttpContentOriginTests` は同じ対象の組で `Acquired` を見るが bytes を渡した取得元は見ない。`HeadNotFound` の行は段 3 の revision の照会に LAN の revision の directory が答えて LAN から bytes が来る（S4-3a の止まる規則どおり、同じ対象の組だけを探す）。製品の振る舞いは凍結済みの止まる規則に合い、文言の隙間なので blocker にしない。
+  - 寿命・打ち切り（D-5、D-6、R-2）、HTTP の期限（D-3。fake の時計を通らない期限は無く、`HttpClient.Timeout` は無限、`Runtime/BuildContent/` に `CancelAfter` は無い）、404 と切断の振り分け（D-4）、合流と設定の snapshot（D-9、D-10、R-1）、D-8 の条件、`lanBaseUrl` の読み（AC14）は code で確かめ、凍結済みの決定との食い違いは見つからなかった。
 - 実行したテストコマンドと `-Filter`、対象を選んだ理由:
+  - 機械: `pwsh -NoProfile -File tools/contract-audit.ps1`（errors 0・warnings 0）、`pwsh -NoProfile -File tools/docs-audit.ps1`（errors 0、警告 2 件は他の HANDOFF の既存の物）。変えた `.cs` は全て先頭が `#nullable enable` で `record` なし。test の diff に `Task.Delay`・`Thread.Sleep` なし（製品の HTTP の期限の既定の待ち `Task.Delay` だけ）。
+  - pwsh: `tools/Harness/tests/Scenario.Tests.ps1`、`tools/Harness/tests/ScenarioDriver.Tests.ps1`、`tools/s43b-lan-server.Tests.ps1`（それぞれ `pwsh -NoProfile -File`）。
+  - Unity: `pwsh -NoProfile -File tools/run-tests.ps1`（filter なし。sandbox 外）。§5 の起点 filter の 5 つは全回帰に含まれるので 1 process にまとめ、XML で件数を確かめた。
 - テスト結果（XML 上の実行テスト名と件数）:
-- 判定必須のうち未実行:
-- 重い検証を発見段階で限定実行した場合の理由と範囲:
-- 未確認事項:
-- 担当・モデル（実行担当を判断担当と分けた場合は両方）:
+  - pwsh: 25 件 0 失敗、17 件 0 失敗、6 件 0 失敗。
+  - 全 EditMode（head `eef3c0f9` の tree。2026-11-29 18:44〜19:17 JST）: total 2825、passed 2759、failed 0、inconclusive 25（全て `SampleGame.Tests.Rendering.Vfx`）、skipped 41（`Explicit` 35、`Ignored` 6。C1）、root result `Skipped:Ignored`。`step.json` は `failed`（Inconclusive、root result が `Passed` でない、Unity の終了コード 2）。Unity は XML の後に自然に終わった（終了コード 2、終了 stall なし）。起点 filter の集合: `OneStarMaker.Tests.BuildContent.Distribution` 393（passed 387、skipped 6）、`ContentStagingMoveTests` 16、`ContentOriginHeadWriterTests` 14、`ContentAcquireLauncherTests` 20、`PublishedOriginAcquireIntegrationTests` 1、計 444 で B の起点 filter の run と同じ件数。新しい test は `HttpContentOriginTests` 27、`ContentOriginBlockingTests` 22（うち Ignored 6）。
+- 判定必須のうち未実行: E 系列（L1〜L6）。C1 で差し戻しが決まったので、最終判定用の検証一式を走らせない規則（phase-c）に従った。準備で checkout Y の選んだ base の記録を退避したが、走らせないので元の場所へ戻した（run `oc3` の 7 件のまま）。
+- 重い検証を発見段階で限定実行した場合の理由と範囲: 全 EditMode 回帰を 1 回走らせた（引継ぎ票の指示。差し戻しの決定はこの XML による）。
+- 未確認事項: E 系列の GO 候補 head での観測（§6 の動作確認の 3 回の観測は判定の証拠ではない）。Editor の窓での compile 確認。
+- 担当・モデル（実行担当を判断担当と分けた場合は両方）: Claude Code の session（Anthropic、Claude Opus 5.5）が判断と実行を兼ねた。B・動作確認と同じ model の別 session で、独立性の制約がある（owner 受容。進行役の起動指示）。
 
 ## 8. Phase C'
 
