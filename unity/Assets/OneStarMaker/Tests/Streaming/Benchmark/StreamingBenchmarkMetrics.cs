@@ -23,6 +23,9 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             public string Error = "";
             public int MaxPendingAdd, MaxUnissued, MaxIssueWait, MaxLoadWait;
             public int NoIssueNeeded, NoIssueExited, NoIssueContinuing, LoadUnmetExited, LoadInterrupted;
+            // 観測終了まで desired のまま続いた区間の数。発行・初回ロードの待ちの最大には継続中の区間の
+            // 観測済みの値も入るため、離脱で閉じた区間だけの結果ではないことをこの数で示す。
+            public int ContinuingIntervals;
             public int StaleCompleted, StaleIncomplete, MaxStaleTicks, StaleReentered;
             public long WindowOutside, WindowPendingAdd, WindowPendingRemove, WindowAdds, WindowRemoves;
             public readonly List<TickResult> Ticks = new();
@@ -177,6 +180,8 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
         }
         private static void CloseInterval(Interval interval, bool continuing, Result result)
         {
+            // 発行済みかつロード済みの区間は下の分類のどれにも数えないので、継続の事実は先に記録する。
+            if (continuing) result.ContinuingIntervals++;
             if (!interval.Issued)
             {
                 if (continuing) result.NoIssueContinuing++;

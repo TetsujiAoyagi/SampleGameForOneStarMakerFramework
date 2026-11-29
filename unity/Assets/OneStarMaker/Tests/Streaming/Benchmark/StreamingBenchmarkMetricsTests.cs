@@ -142,8 +142,10 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             var exited = Measure(a, b);
             Assert.That(exited.Valid, Is.True, exited.Error); Assert.That(exited.NoIssueExited, Is.EqualTo(1));
             Assert.That(exited.LoadUnmetExited, Is.EqualTo(1)); Assert.That(exited.LoadInterrupted, Is.Zero);
+            Assert.That(exited.ContinuingIntervals, Is.Zero);
             var continuing = Measure(a);
             Assert.That(continuing.NoIssueContinuing, Is.EqualTo(1)); Assert.That(continuing.LoadInterrupted, Is.EqualTo(1));
+            Assert.That(continuing.ContinuingIntervals, Is.EqualTo(1));
         }
         [Test]
         public void AC3_区間中の複数発行と開始時ロード済みの値を保持する()
@@ -173,6 +175,12 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             var r = Measure(a, b, c, d);
             Assert.That(r.Valid, Is.True, r.Error); Assert.That(r.NoIssueNeeded, Is.EqualTo(1));
             Assert.That(r.LoadUnmetExited, Is.EqualTo(1)); Assert.That(r.LoadInterrupted, Is.Zero);
+            Assert.That(r.ContinuingIntervals, Is.Zero);
+            // 離脱前で切ると、発行なし・ロード達成のまま継続する区間になり、発行不要とは確定しない。
+            var open = Measure(a, b, c);
+            Assert.That(open.Valid, Is.True, open.Error); Assert.That(open.ContinuingIntervals, Is.EqualTo(1));
+            Assert.That(open.NoIssueContinuing, Is.EqualTo(1)); Assert.That(open.NoIssueNeeded, Is.Zero);
+            Assert.That(open.LoadInterrupted, Is.Zero);
         }
 
         [Test]

@@ -30,6 +30,15 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             Assert.That(s.Removes, Is.EqualTo(removes), $"Tick {s.Tick}: Remove 累計");
             Assert.That(s.DuplicateAdd + s.DuplicatePendingRemove + s.DuplicateUnloadedRemove, Is.Zero, $"Tick {s.Tick}: duplicate");
         }
+        // P/Q の照合は模型の状態を見るだけで、差分から復元した発行 ID の種別や向きの誤りは通る。
+        // Metrics の復元結果を、手表の要求列と Tick ごとに別に照合する。
+        private static void Requests(StreamingBenchmarkMetrics.TickResult t, string[] issuedAdd, string[] issuedRemove, long adds, long removes)
+        {
+            Assert.That(t.IssuedAdd, Is.EquivalentTo(issuedAdd), $"Tick {t.Tick}: 発行した Add の ID");
+            Assert.That(t.IssuedRemove, Is.EquivalentTo(issuedRemove), $"Tick {t.Tick}: 発行した Remove の ID");
+            Assert.That(t.Adds, Is.EqualTo(adds), $"Tick {t.Tick}: Add 要求数");
+            Assert.That(t.Removes, Is.EqualTo(removes), $"Tick {t.Tick}: Remove 要求数");
+        }
         private static readonly string[] Empty = Array.Empty<string>();
         private static readonly string[] A = { "A" };
         private static readonly string[] B = { "B" };
@@ -47,6 +56,11 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             State(observations[4].P, Empty, Empty, Empty, 1, 1); State(observations[4].Q, Empty, Empty, Empty, 1, 1);
             var result = StreamingBenchmarkMetrics.Measure(observations, 3, 3, 4);
             Assert.That(result.Valid, Is.True, result.Error);
+            Assert.That(result.Ticks.Count, Is.EqualTo(5));
+            Requests(result.Ticks[0], A, Empty, 1, 0);
+            for (var i = 1; i <= 2; i++) Requests(result.Ticks[i], Empty, Empty, 0, 0);
+            Requests(result.Ticks[3], Empty, A, 0, 1);
+            Requests(result.Ticks[4], Empty, Empty, 0, 0);
             Assert.That(result.StaleCompleted, Is.EqualTo(1)); Assert.That(result.MaxStaleTicks, Is.EqualTo(1));
             Assert.That(result.Convergence, Is.EqualTo(1));
         }
@@ -70,19 +84,36 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             var result = StreamingBenchmarkMetrics.Measure(observations, 2, 2, 6);
             Assert.That(result.Valid, Is.True, result.Error); Assert.That(result.MaxIssueWait, Is.EqualTo(1));
             Assert.That(result.MaxLoadWait, Is.EqualTo(4)); Assert.That(result.Convergence, Is.EqualTo(4));
+            Assert.That(result.Ticks.Count, Is.EqualTo(7));
+            Requests(result.Ticks[0], A, Empty, 1, 0);
+            Requests(result.Ticks[1], Empty, A, 0, 1);
+            Requests(result.Ticks[2], Empty, Empty, 0, 0);
+            Requests(result.Ticks[3], A, Empty, 1, 0);
+            for (var i = 4; i <= 6; i++) Requests(result.Ticks[i], Empty, Empty, 0, 0);
+            // Tick 2 からの区間は発行もロードも達成して継続するので、未達・未発行の件数には現れない。
+            Assert.That(result.ContinuingIntervals, Is.EqualTo(1));
+            Assert.That(result.NoIssueContinuing, Is.Zero); Assert.That(result.LoadInterrupted, Is.Zero);
+            Assert.That(result.LoadUnmetExited, Is.EqualTo(1));
         }
 
         [Test]
         public void AC2_非対称座標と複数注視点の境界を独立に計算する()
         {
-            var candidates = Candidates(("inside", 1, 1), ("edge", 3, 4), ("other", 12, 0), ("outside", 30, 0), ("tie", -3, -4));
+            // 最後の 3 件は二乗距離 29 / 36 / 37。load 5 の外で unload 6 の内、unload の境界上
+            // (2 つ目の注視点からのみ)、unload の外を分け、retain の半径と比較の取り違えを検出する。
+            var candidates = Candidates(("inside", 1, 1), ("edge", 3, 4), ("other", 12, 0), ("outside", 30, 0), ("tie", -3, -4),
+                ("retainOnly", -5, 2), ("retainEdge", 10, 6), ("beyondRetain", -6, 1));
             var result = StreamingBenchmarkOracle.Calculate(candidates, new[] { new Vector3(0, 100, 0), new Vector3(10, -50, 0) }, 5, 6);
             Assert.That(result.Desired, Is.EquivalentTo(new[] { "inside", "edge", "other", "tie" }));
-            Assert.That(result.Retain, Is.EquivalentTo(new[] { "inside", "edge", "other", "tie" }));
+            Assert.That(result.Retain, Is.EquivalentTo(new[] { "inside", "edge", "other", "tie", "retainOnly", "retainEdge" }));
             Assert.That(result.DistanceSquared["edge"], Is.EqualTo(25)); Assert.That(result.DistanceSquared["tie"], Is.EqualTo(25));
             Assert.That(result.DistanceSquared["other"], Is.EqualTo(4));
+            Assert.That(result.DistanceSquared["retainOnly"], Is.EqualTo(29));
+            Assert.That(result.DistanceSquared["retainEdge"], Is.EqualTo(36));
+            Assert.That(result.DistanceSquared["beyondRetain"], Is.EqualTo(37));
             var flat = StreamingBenchmarkOracle.Calculate(candidates, new[] { Vector3.zero, new Vector3(10, 0, 0) }, 5, 6);
             Assert.That(flat.Desired, Is.EquivalentTo(result.Desired), "Y を変えても集合は変わらない");
+            Assert.That(flat.Retain, Is.EquivalentTo(result.Retain), "Y を変えても retain は変わらない");
             Assert.That(flat.DistanceSquared["other"], Is.EqualTo(result.DistanceSquared["other"]));
             var empty = StreamingBenchmarkOracle.Calculate(candidates, new[] { new Vector3(100, 0, 100) }, 5, 6);
             Assert.That(empty.Desired, Is.Empty); Assert.That(empty.Retain, Is.Empty);
@@ -114,6 +145,9 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             Assert.That(atZero.MaxIssueWait, Is.Zero); Assert.That(atZero.LoadInterrupted, Is.EqualTo(2));
             Assert.That(atOne.MaxIssueWait, Is.EqualTo(1)); Assert.That(atOne.MaxLoadWait, Is.EqualTo(1));
             Assert.That(atOne.LoadInterrupted, Is.EqualTo(1));
+            // A/B の区間はどの切り口でも継続中。発行・ロードの達成が進んでも件数は変わらない。
+            Assert.That(atZero.ContinuingIntervals, Is.EqualTo(2)); Assert.That(atOne.ContinuingIntervals, Is.EqualTo(2));
+            Assert.That(result.ContinuingIntervals, Is.EqualTo(2));
             Assert.That(result.WindowComplete, Is.True); Assert.That(result.WindowAdds, Is.EqualTo(2));
             Assert.That(result.WindowPendingAdd, Is.EqualTo(2)); Assert.That(result.WindowOutside, Is.Zero);
             var again = StreamingBenchmarkMetrics.Measure(o, 0, 0, 2);
@@ -145,7 +179,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             var o = new[] { runner.Tick(Inside), runner.Tick(Outside), runner.Tick(Inside), runner.Tick(Outside) };
             var r = StreamingBenchmarkMetrics.Measure(o, 3, 0, 3);
             Assert.That(r.Valid, Is.True, r.Error); Assert.That(r.NoIssueExited, Is.EqualTo(1));
-            Assert.That(r.LoadUnmetExited, Is.EqualTo(2));
+            Assert.That(r.LoadUnmetExited, Is.EqualTo(2)); Assert.That(r.ContinuingIntervals, Is.Zero);
             Assert.That(r.StaleCompleted, Is.EqualTo(1)); Assert.That(r.MaxStaleTicks, Is.Zero);
         }
         [Test]
