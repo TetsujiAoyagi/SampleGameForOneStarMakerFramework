@@ -89,11 +89,17 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             result.State + "|" + string.Join(",", result.Attempts.Select(x => x.Stage + ":" + x.Outcome)) + "|" + string.Join(",", result.Diagnostics);
 
         [Test]
-        public async Task BlockedBeforeTheLastPoint_CancelEndsAsCanceledBeforeTheBlockIsReleased([Values] Before point,
-            [Values(false, true)] bool fromMainThread)
+        public async Task BlockedBeforeTheLastPoint_CancelEndsAsCanceledBeforeTheBlockIsReleased([Values] Before point) =>
+            await CancelBeforeTheLastPoint(point, fromMainThread: false);
+
+        // main thread から呼ぶ形は、破棄の待ちを打ち切る経路（最後より前の stream の破棄）だけで走らせる（D-10 の「どの thread から呼んでもよい」）。
+        // 他の点の main thread の組を Ignore で残すと、NUnit が Skipped:Ignored を run の root の結果まで伝えるので、別の test にしている。
+        [Test]
+        public async Task EarlierStreamDisposeBlockedWhileCalledFromTheMainThread_CancelEndsAsCanceledBeforeTheBlockIsReleased() =>
+            await CancelBeforeTheLastPoint(Before.EarlierStreamDispose, fromMainThread: true);
+
+        private async Task CancelBeforeTheLastPoint(Before point, bool fromMainThread)
         {
-            // main thread から呼ぶ形は、破棄の待ちを打ち切る経路（最後より前の stream の破棄）だけで走らせる（D-10 の「どの thread から呼んでもよい」）。
-            if (fromMainThread && point != Before.EarlierStreamDispose) Assert.Ignore("main thread の形は破棄の case だけで走らせる");
             var origin = For(point);
             using var cts = new CancellationTokenSource();
             Task<ContentAcquisitionResult> acquisition;
