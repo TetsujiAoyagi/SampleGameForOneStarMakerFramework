@@ -8,6 +8,7 @@ using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using NUnit.Framework;
+using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.BuildContent;
 using Unity.Loading;
 using UnityEditor;
@@ -92,6 +93,10 @@ namespace OneStarMaker.Tests.Editor.Spikes.RegistrationLifetime
                     record.Write("inventory", ("files", files.Select(x => x.Name + " " + x.Size + " " + x.Sha256).ToList()), ("digest", digest));
                     facts.Add(("digest", digest));
                     // root の値は build に渡した asset から読み、製品の照合（schema・identity・target・entry の完全さ）を同じ値で通す。
+                    // build の後は作った時の object が破棄されて偽 null になった（2026-11-29 の harness の確認）ので、asset を読み直す。
+                    rootAsset = AssetDatabase.LoadAssetAtPath<BuildContentRoot>(RootPath);
+                    // BuildContentRoot は UnityEngine.Object なので == null で判定する。
+                    if (rootAsset == null) throw new InvalidOperationException("the root asset cannot be reloaded after the build: " + RootPath);
                     var created = ContentDirectoryIndex.TryCreate(rootAsset, identity, Target, out _, out var issue);
                     record.Write("root", ("schema", rootAsset.SchemaVersion), ("buildIdentity", rootAsset.BuildIdentity), ("rootTarget", rootAsset.Target),
                         ("entries", rootAsset.Entries.Select(x => x.LogicalKey + " " + x.Kind + " " + x.StableKey).ToList()),
@@ -181,7 +186,12 @@ namespace OneStarMaker.Tests.Editor.Spikes.RegistrationLifetime
             var asset = AssetDatabase.LoadMainAssetAtPath(TexturePath);
             // LoadMainAssetAtPath は UnityEngine.Object を返すので == null で判定する。
             if (asset == null) throw new InvalidOperationException("missing " + TexturePath);
-            var entry = new BuildContentEntry("LifeTex", TexturePath, "", new Loadable<UnityEngine.Object>(LoadableObjectIdEditorUtility.CreateLoadableObjectId(asset)));
+            // schema 2 の Object の entry は file の GUID と local file id を要る（製品の照合 ContentDirectoryIndex.TryCreate）。
+            // 製品の adapter（UnityContentDirectoryAdapter）と同じ取り方にする。
+            if (!AssetDatabase.TryGetGUIDAndLocalFileIdentifier(asset, out var fileGuid, out long localFileId) || string.IsNullOrWhiteSpace(fileGuid) || localFileId == 0)
+                throw new InvalidOperationException("the fixture texture has no stable file/object locator: " + TexturePath);
+            var entry = new BuildContentEntry("LifeTex", TexturePath, "", new Loadable<UnityEngine.Object>(LoadableObjectIdEditorUtility.CreateLoadableObjectId(asset)),
+                fileGuid, localFileId, AssetType.Texture);
             var root = ScriptableObject.CreateInstance<BuildContentRoot>();
             root.Initialize(identity, Target, new[] { entry });
             AssetDatabase.CreateAsset(root, RootPath);
