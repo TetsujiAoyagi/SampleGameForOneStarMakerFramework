@@ -255,6 +255,8 @@ namespace OneStarMaker.Tests.Editor.Spikes.LateRegistration
                     error = ex.GetType().FullName + ": " + ex.Message;
                     end["exception"] = ex.ToString();
                 }
+                // 例外で戻った load も、渡した id の値を結果の行に残す（HANDOFF AC4 の「要求ごとに渡した id の値」）。
+                if (idValue.Length == 0) idValue = end.Str("sceneId").Length != 0 ? end.Str("sceneId") : end.Str("loadableId");
                 var fields = new List<(string, object?)> { ("key", step.OpKey), ("op", step.Kind), ("label", step.Label), ("observed", true), ("succeeded", ok), ("error", error) };
                 fields.AddRange(end.Select(kv => (kv.Key, kv.Value)));
                 Write("op-end", fields.ToArray());
@@ -365,9 +367,15 @@ namespace OneStarMaker.Tests.Editor.Spikes.LateRegistration
             {
                 var d = _dirs.First(x => x.Name == step.Directory);
                 var entry = Entry(step.Directory, step.Item);
-                var idValue = entry.Object == null ? "" : entry.Object.LoadableObjectId.ToString();
+                var source = entry.Object ?? throw new InvalidOperationException(step.Directory + " entry " + step.Item + " has no loadable.");
+                var idValue = source.LoadableObjectId.ToString();
                 end["loadableId"] = idValue;
-                var token = step.Item == E.EditedTex ? await d.Backend.LoadObjectAsync<Texture2D>(entry) : await d.Backend.LoadObjectAsync<GameObject>(entry);
+                // root の entry の Loadable は 1 つの instance で、保持中の load の operation をもう一度 await すると Unity が例外を投げる
+                // （"is being awaited multiple times"。B の session の確かめで観測）。要求ごとに同じ LoadableObjectId から別の Loadable を作り、
+                // 製品の backend に渡す（id と backend は変えない。登録の答えではなく harness の都合で起きる失敗を測らない）。
+                var request = new BuildContentEntry(entry.LogicalKey, entry.StableKey, entry.Representation, new Loadable<Object>(source.LoadableObjectId),
+                    entry.FileGuid, entry.LocalFileId, entry.Category);
+                var token = step.Item == E.EditedTex ? await d.Backend.LoadObjectAsync<Texture2D>(request) : await d.Backend.LoadObjectAsync<GameObject>(request);
                 var held = new Held(step, d) { Token = token, Asset = token.Asset };
                 _held.Add(held);
                 held.LoadSnapshot = step.Item == E.EditedTex ? TextureSnapshot(held.Asset as Texture2D) : ObjectSnapshot(held.Asset as GameObject);

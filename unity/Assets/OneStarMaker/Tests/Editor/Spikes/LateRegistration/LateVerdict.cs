@@ -33,7 +33,14 @@ namespace OneStarMaker.Tests.Editor.Spikes.LateRegistration
         public string Str(string key) => this[key] as string ?? "";
         public bool? Bool(string key) => this[key] as bool?;
         public long? Long(string key) => this[key] is long l ? l : (long?)null;
-        public List<object?> List(string key) => this[key] as List<object?> ?? new List<object?>();
+        // 読んだ record の配列は List<object?>、round の中で組み立てた値は List<string> 等なので、文字列以外の列を全て配列として読む。
+        public List<object?> List(string key) => this[key] switch
+        {
+            List<object?> l => l,
+            string => new List<object?>(),
+            IEnumerable e => e.Cast<object?>().ToList(),
+            _ => new List<object?>(),
+        };
         public JsonObject? Obj(string key) => this[key] as JsonObject;
         public IEnumerable<JsonObject> Objs(string key) => List(key).OfType<JsonObject>();
         public IEnumerable<string> Strs(string key) => List(key).OfType<string>();

@@ -106,9 +106,13 @@ $writeCaseLine = {
     param($context, $result)
     $case = $script:caseByName[$context.Case]
     $value = $result.BodyValue
+    # 配列の欄は、1 件でも JSON の配列になるよう、型を付けた変数に持つ（$() と if の式は 1 件を展開する）。
+    [object[]]$runs = @()
+    [object[]]$evidence = @()
+    $process = $null
+    if ($null -ne $value) { $runs = @($value.runs); $evidence = @($value.evidence); $process = $value.process }
     Write-ScenarioRecord $context ([ordered]@{ case=$case.Name; kind=$case.Kind; attempt=$context.Attempt.Number
-        process=$(if ($null -ne $value) { $value.process } else { $null }); runs=$(if ($null -ne $value) { @($value.runs) } else { @() })
-        evidence=$(if ($null -ne $value) { @($value.evidence) } else { @() }); gitStatusSame=$result.GitStatusSame })
+        process=$process; runs=$runs; evidence=$evidence; gitStatusSame=$result.GitStatusSame })
 }
 
 $scenario = New-Scenario -Name 's44a' -Checkout 'X'
