@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4c。S4-4 を 3 行に分けた時の分け方は program の S4-4a の行と、S4-4a の A3 の承認（2026-11-29）による）
-- status: `動作確認`（動作確認 完了、B への差し戻しなし。次は発見 C）
+- status: `発見 C`（発見 C 完了、現在の問いを阻害する指摘なし・B への差し戻しなし。次は判定 C の実行担当）
 - branch: `claude/registration-lifetime-spike`（PR の base は `develop`）
 - implementation base commit: `9bb745daae5f247f83570eb6d423b1e9a50c58a8`（`develop`、2026-11-29。S4-4a の merge の後）
 - implementation head commit: `d7b9dc992afe2584854f9d9328c6a2ef669add84`（2 回目の develop の merge。§6）
@@ -18,13 +18,13 @@
 - Phase A snapshot の取得案内・状態: 該当なし（機械向けの期待値・照合 script は無い。§5。レビューの入力は本書と base の code だけ）
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（Phase C の一次レビュー）。
-  - 次の作業: implementation base から implementation head までの固定した差分（Phase B が変えた file の読み方は §6 の「HANDOFF との差」）を、§3 の責務マップとの構造適合、§2.3・§2.4 の条件、§2.10 の制約、§5 の検証経路と判定 C の照合の方式に照らしてレビューし、§7 に発見 C として書く。動作確認（§6）は差し戻しなしで終わった（`未実施` なし）。判定必須の測定の run と全 EditMode 回帰は判定 C の実行担当が行う（§5）。
-  - 読む範囲: 既定（§0〜§8）。
+  - 次の Phase・役割: 判定 C の実行担当（判断担当とは別の session。§0 の「Phase C 系の進め方」）。
+  - 次の作業: GO 候補 head（implementation head の欄の SHA）で、§5 の判定必須テストを凍結したコマンドのとおりに実行し、生の結果を残す。(1) driver の測定の run 1 回（`Build` と 15 の round。§5 の検証経路の「操作」。`-Commit` に GO 候補 head を渡す。新しい RunId）。(2) 全 EditMode 回帰（`pwsh tools/run-tests.ps1`、空 filter。AC8）。(3) `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1`。(4) `tools/docs-audit.ps1` と `tools/contract-audit.ps1`。その後、run の root（`driver.jsonl`、`base/`、`evidence/`）と回帰の XML・`step.json`・log を判定 C の evidence bundle に収め（`.agents/skills/osm-workflow/references/review-evidence.md`）、§7 に「判定 C の実行」として対象 head、コマンド、開始と終わりの時刻、終了 stall を止めた記録、各 case の `case-end` の `base`、XML の件数、bundle の取得案内の所在と状態を書く。合否・GO・答え（A / B / C）は書かない（判断担当が §2.4・§2.5 で record から読む）。止まった round は §5 の「止まった時の回復」で続け、未判定の取り直し（§2.5）は判断担当が決める。発見 C の申し送り（§7 の DC-1〜DC-5）は判断担当の読み方で、実行の手順を変えない。
+  - 読む範囲: §0、§2.4、§2.5 の「判定定義」、§5、§6、§7。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
-  - 必要な権限: git の読み取りと offline の機械検査（`ScenarioDriver.Tests.ps1`、`docs-audit.ps1`、`contract-audit.ps1`）。発見 C で限定の Unity の実行が要ると判断した時は、下の「Phase C 系の進め方」の権限の範囲で行う。資格情報・network・Artifact Storage は要らない。
-  - 停止規則: §2.6。Unity を起こした時の終了 stall は `tools/Harness/README.md` の停止規則で止める（動作確認の Build でも 1 回出た。§6）。
-  - 引き渡さないもの: なし。
+  - 必要な権限: 下の「Phase C 系の進め方」の権限の範囲（Unity の batch・窓のある Editor・driver・検証用の checkout の操作・`ScriptCompilationDuringPlay` の読み書き、判定 C の evidence bundle の Artifact Storage の通常操作（`tools/Artifacts/README.md` の「エージェント操作の事前承認」））。Unity の batch は sandbox 外の承認済み経路で起こす（`phase-c.md`）。資格情報・外部への配布は要らない。
+  - 停止規則: §2.6。Unity の終了 stall は `tools/Harness/README.md` の停止規則で止める（Build の batch と回帰で出うる。§6）。
+  - 引き渡さないもの: 発見 C の所見（§7 の発見 C の節）を C' の blind bundle と B の結果へ入れない（§5 の「保存と受け渡し」）。
   - Phase C 系の進め方（進行役、2026-11-30）: 動作確認・発見 C・判定 C（実行担当と判断担当を別の session にする）・C' は、進行役が非対話の CLI の新しい session として順に起こす。範囲は C' までで、Phase D は owner の戻りを待つ。owner は不在で、質問・承認に答えられない。各担当は確認を求めず、§2.6 の停止規則か B・A への差し戻しの条件に当たったら、理由を自分の Phase 欄に書いて commit して終える。他の session・subagent の担当を起こさない（Phase の受け渡しは進行役が行う）。push と PR の状態ブロックの更新は進行役が行う。
     - 独立性: 動作確認・発見 C・判定 C は B と同じ model（Anthropic、Claude Opus 5.5）の新しい session で行い、各 Phase 欄の担当に「独立性制約あり（B と同じ model、owner 受容）」と書く。C' は §5 の予約の順（Codex → Grok → Anthropic の別 session）で、進行役が起動の前に使えるかを確かめて選ぶ。
     - 権限: owner は進行役への依頼で本書の §0 に従って進めることを指示した。各票の「必要な権限」の範囲（Unity の batch・窓のある Editor・driver・検証用の checkout の操作・`ScriptCompilationDuringPlay` の読み書き、判定 C の evidence bundle の Artifact Storage の通常操作）は、各担当が session ごとの許可を取り直さずに行う。範囲の外（資格情報の登録、外部への配布、製品の code・設定・asmdef の参照の変更）は行わずに止める。
@@ -485,17 +485,38 @@ program §8 の S4-4c の行の項目と、S4-4a の HANDOFF が S4-4c へ送っ
 
 ## 7. Phase C
 
-- 種別:
-- 使用したevidence bundle の取得案内・状態:
-- 構造適合:
-- 現在の問いを阻害する findings:
-- 後続スライスへ移送する findings:
-- 実行したテストコマンドと `-Filter`、対象を選んだ理由:
-- テスト結果（XML 上の実行テスト名と件数）:
-- 判定必須のうち未実行:
-- 重い検証を発見段階で限定実行した場合の理由と範囲:
-- 未確認事項:
-- 担当・モデル:
+### 発見 C（1 回目。B への差し戻しなし）
+
+- 種別: 発見 C。GO の判定はしない。
+- 使用した入力: implementation base `9bb745da` から implementation head `d7b9dc99` までの、commit で固定した差分（git で読んだ。evidence bundle は作っていない。判定 C が作る）。開始時の照合: 渡された SHA `8115ebaf` と HEAD が一致し、作業ツリーは clean。implementation head は HEAD の祖先で、HEAD までの差は本書だけ。PR #226 の状態ブロックの `引き継ぐ commit`（`8115ebaf`）と implementation base / head（`9bb745da` / `d7b9dc99`）も一致した。
+- 差分の範囲: base からの差には 2 回の develop の merge（workflow の文書と S4-3b の製品の code）が入る。Phase B の実効の差は `git diff --stat d7b9dc99^2 d7b9dc99`（merge した develop との差）で読み、§3 の 6 file と Spikes の folder の `.meta`、`.gitattributes` の 1 行、本書、program の 2 行（S4-4c の 2 つの行）の 14 file だけだった。製品の code・設定・asmdef は 0 件（AC6 の file の側）。`ScenarioDriver.Tests.ps1` の merge の解消は、S4-3b の driver と本書の driver を走査の列に両方残し、本書の `-DryRun` の test を足しただけ。
+- 構造適合（§3 との照合）:
+  - file・namespace・配置: §3 のとおり（`OneStarMaker.Tests.Editor.Spikes.RegistrationLifetime`、test の Editor の asmdef、`tools/` の driver と patch）。新しい asmdef・asmdef の参照・公開 API は無い。spike の型は internal（`LifetimeBuilds` は `[Test][Explicit]` の test の class）。SampleGame を参照せず、Game の入口の値は driver の環境変数 1 箇所にだけある（§2.10）。
+  - 行数: `LifetimeProbe.cs` は 642 行（予想 450）。§3 は 500 を超えても分けないと決めており、超えた分は record の書き手（`LifetimeRecord`）と最小の JSON の書き手（`LifetimeJson`）を同じ file に置いたためで、`LifetimeBuilds` も使う。独立した変更理由の混在ではなく、Phase D に消すので分けなくてよいと読んだ。`ScenarioDriver.Tests.ps1` は +22 行（予想 +約 20）。
+  - 依存: 製品の internal は呼ぶだけで写していない（`TryNormalize`、`IsSharingViolation`、`AcquireRead`、`DeferRollback`、`TryUnregisterAll`）。複製は lock の root の path だけで、製品の `RevisionProcessLease.cs:48-49` と同じ値だった。gate の private の名前（`_registration`、`Registration._layers`、`Layer.Identity`・`Target`・`Path`）は今の製品の名前と合う（`ContentRevisionGate.cs:13`・`:198`・`:221-223`）。合わなければ「予約あり・中身不明」に落ちる（§2.1）。
+  - 単体テスト: 判定を持たないので無い（§5 のとおり）。driver の offline test は AC7 の 1 つ。
+- 契約・制約（§2.10 と常時契約）: 3 つの `.cs` の先頭に `#nullable enable`。C# の `record` 型なし。`Task.Delay`・`Thread.Sleep` なし。破棄されうる `UnityEngine.Object`（texture、`BuildContentRoot`、`BuildReport`、`LoadMainAssetAtPath` の戻り値）は `== null` / `!= null` で判定している。`?.`・`??` を使う相手は `FieldInfo`・`ContentDirectoryLayers`・`ContentDirectoryException` などの managed の型だけ。`GetInstanceID` なし。`[InitializeOnLoadMethod]` は try/catch で包み、`SessionState` の印が無ければ即座に戻る。driver は `Scenario.psm1` だけを import し、process・checkout・patch・証拠の退避を自分で書かない（走査 0 件）。tracked の file を書くのは probe の trigger の 1 file だけ（§2.9 の例外）で、round の開始時の bytes を `SessionState` に持ち、driver が送る前に「戻す要あり」にして後始末でも戻す。
+- 凍結した失敗経路との照合（§2.1 の語・§2.2 の列・§2.2 の (a)〜(o)）:
+  - 5 種の round の操作の列は、driver の `$rounds` の段の順が §2.2 の表と一致した（Lpre の位置、`Gc`（強制の GC → Og → Lg）が O7 の後だけ、掃除と O8 が答えの後、`Clean` の O8 の前の `RequestScriptReload`、Compile の 2 つの round の Ot・Or・戻し）。load は Play 1 の登録の後だけ。
+  - 観測点は §2.1 の項目を全て書く（設定 3 つと Script Changes While Playing、native の一覧の取得の成否と 4 つの数と handle ごとの root、gate の予約とその層の値と `isD`、`HasPendingRollback`、2 つの lock の生の排他の open と存在、token を持つ時だけの texture の `!= null`）。同定不能は `GetRootAssets` の例外・null・1 件でない時で、§2.1 の定義どおり。
+  - 「保留つきで残す」は token を離してから `DeferRollback`、「token ごと残す」は何も離さず保留も作らない（§2.1）。N が拒まれた時は `_layers` が残らず、解除は `no-registration` で L へ進む（§2.5 の L の「解除せずに L を呼んだ結果」）。N の解除の失敗は値として書き、列を止めない（C の材料が残る）。
+  - 数える区間の境界は、操作と観測点の `-begin`・結果の行、事象の送りの直前の `event-send` の行で record に残り、同じ印が `[s44c]` で Editor の log にもある（(j) の穴を埋める位置）。probe 自身の失敗（`outcome=exception`）だけが列を止め、製品の失敗は値として書く（(h)・(i) の区別の材料）。
+  - (d) の汚染の判定の材料（非 D の handle、identity か path が D でない予約）は観測点ごとにある。(a)・(b) の材料（domain id）は全ての行にある。(c) の材料（設定）は全ての観測点にある。
+  - Script Changes While Playing は run の元の値を `driver.jsonl` に 1 回だけ書き、各 round の始めに違えば戻し、全ての round の終わりに戻して読み直す（§2.11）。続きの run（`-Only`）でも同じ run の root の値を読む。
+- 現在の問いを阻害する findings: なし。
+- 阻害しない観測と、判定 C への読み方の申し送り（どれも凍結した条件・常時契約に違反しない）:
+  - **DC-1（AC5 の head と run id）:** round の record の先頭の `runId` と `head` は、round の process が自分で取った値ではなく、driver が `first.json` から渡した値の写しで、第 1 process の値と必ず同じになる。round が第 1 process と同じ commit で走ったことは、基盤が保証している（続きの run で対象の commit が違えば run の印の照合で拒む `ScenarioRun.psm1:124`、case の前と後の HEAD を対象の commit と照合する `Scenario.psm1:361-364`・`:422`）。判定 C は AC5 の head を、record の先頭と一緒に `driver.jsonl` の `run-start` の `commit` と、各 case の `head` の failure が無いことで読む。D の digest は round の開始時に取り直した値（`digest`）と写しの値（`firstDigest`）が並ぶので、照合として意味がある。
+  - **DC-2（AC6 と `.gitattributes`）:** AC6 の「§3 の file」の外の `.gitattributes` の 1 行は、§3 の patch を `core.autocrlf` の checkout で当てるのに要る物で、B が B 適応として §3 の注記と §6 に記録した（`PlayerOverlayEdits/*.patch` の行と同じ理由）。製品の code・設定・tracked の asset ではなく、Phase D に patch と一緒に消す。N3 の主張（製品を変えず、実験の物を残さない）を崩さないので、AC6 はこの 1 行を含めて読む。Phase D の削除の確かめ（§4）にこの行を含める。
+  - **DC-3（Editor の log の終了の中の Error）:** 動作確認の全ての round で、`[s44c] finish` の後の Editor の終了の中に `Pipeline: unhandled error serving POST /api/exec: System.ObjectDisposedException` が 1 件出た（§6 の動作確認）。round の record の終了行の後で、数える区間の外にあるので、§2.2 の (j) のとおり全件を時刻と一緒に添えるだけにし、数えない。§2.5 のとおり、終了行の後の Editor の終わり方は答えにも基準にも使わない。
+  - **DC-4（Play を出る時の `UICommon` の Exception）:** Compile の 2 つの round の `exit-1` の送りから O4 の間の `InvalidOperationException: UICommon was disabled before its panel became ready.` は、Play を出る操作の中の物で、§2.1 の数える区間（定めた操作・観測点・事象の区間）の外にある。対照 3 にも主 2 にも出るので、全件を添えるだけにする（§6 の Phase B の判断と同じ）。
+  - **DC-5（harness の時間だけの nit）:** 後始末の trigger の戻しは、書き換えが起きていないのに「戻す要あり」が残った時（送った書き換えの応答が失われ、probe が書く前に止まった時）、変化の無い戻しの後に reload を 600 秒待ってから失敗する。record の列はそれより前に止まっていて答えに関わらないので直さない。
+- 後続スライスへ移送する findings: なし。
+- 実行したテストコマンドと `-Filter`、対象を選んだ理由: offline の機械検査だけ（主の checkout の `8115ebaf`。implementation head と本書だけが違う）。`pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1`、`pwsh -NoProfile -File tools/contract-audit.ps1`、`pwsh -NoProfile -File tools/docs-audit.ps1`。Unity は起こしていない（構造・契約・失敗経路のレビューに要らず、明確な差し戻しも無かった）。
+- テスト結果: `ScenarioDriver.Tests.ps1` は 18 executed、0 failed（本書の `-DryRun` の test と走査を含む）。contract-audit は `errors=0 warnings=0`（検査 1〜9）。docs-audit は検査 1・2 に違反なし（警告 2 件は他の HANDOFF の harvest の時期）。
+- 判定必須のうち未実行: 全て（§5 の (1) driver の測定の run（`Build` と 15 の round）、(2) 全 EditMode 回帰（AC8）、(3)・(4) は判定 C が GO 候補 head で取り直す）。
+- 重い検証を発見段階で限定実行した場合の理由と範囲: なし。
+- 未確認事項: Unity の上の振る舞いは読んでいない（動作確認の観測（§6）は参照にだけ読んだ）。log の行と Editor の log の重なりと欠けの照合（§2.1 の log の行、§6 の (5)）は判定 C が行う。
+- 担当・モデル: Claude Code の新しい session（Anthropic、Claude Opus 5.5）。独立性制約あり（B と同じ model、owner 受容）。
 
 ## 8. Phase C'
 
