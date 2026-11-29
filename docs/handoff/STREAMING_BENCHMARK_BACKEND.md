@@ -5,9 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`
-- status: `判定 C 完了（GO）`（GO 候補 head は implementation head。§7。次は C'）
+- status: `C' 完了`（最終 C'。§8。次は Phase D）
 - 位置付け: 小計画 [STREAMING_POLICY_BENCHMARK.md](STREAMING_POLICY_BENCHMARK.md) §4 の S-9a-1。6 本のうちの最初の 1 本
 - 版の経緯:
+  - 2026-11-29 C' 完了（1 巡目・最終 C'。§8）。C' の結果をローカル固定した
   - 2026-11-29 判定 C 完了（GO）。全 EditMode 回帰は XML の failed 0・root `Passed`、新 fixture 28 case Passed（§7）。evidence bundle と C' blind bundle をローカル固定した
   - 2026-11-29 発見 C 完了。現在の問いを阻害する指摘なし。後続への移送 2 件。起点 filter の限定実行は 204 件 Passed（§7）。全 EditMode 回帰は未実行
   - 2026-11-28 Phase B 完了。§3 の 2 file を実装し、Editor で compile を確かめた（§6）。Unity テストは未実行
@@ -31,15 +32,16 @@
 - Phase A snapshot の取得案内・状態: 未生成（Git 外の補助 file、機械向けの期待値、照合 script が無いので、凍結版は commit だけで固定する。C' 用の入力は Phase C が同じ commit から作る）
 - Phase B result snapshot の取得案内・状態: 未生成（実装は commit だけで固定する。発見 C は implementation head の commit を読む）
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C が GO 候補 head（implementation head）の証拠から作り、Artifact Storage に `evidence stage` した（task `s9a1-streaming-benchmark-backend`）。取得案内は進行役の session 群の共有メモ（Git 外）にある。送信側の別 process の fetch で読めることを確かめた。取得側の確認は未了
-- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。evidence bundle と同じ生の証拠に、A3 凍結 commit の HANDOFF と小計画、§6 の Phase B 実装結果（発見 C の前の記録 commit `6d9d8e7e` から取った。所見を含まない）を加えた。取得案内は所見と分けた別の file で、上と同じ共有メモにある。送信側の fetch は確認済み。C' 側の取得は未了
-- 引継ぎ票（判定 C の出口、2026-11-29。GO）:
-  - 次の Phase・役割と作業: C'（1 巡目、独立監査）。担当は owner が指名済み（§5）。C' 用の取得案内で blind bundle を取得し、その中身だけから監査する。高コスト証拠は無いので、この C' が最終 C' である。
-  - 次の担当が読む範囲: C' は HANDOFF も PR も読まない（blind bundle の中の A3 凍結版の HANDOFF と Phase B の実装結果だけ）。進行役と Phase D は既定どおり §0〜§8。
-  - 凍結した Phase A の revision と implementation base / head: 上の `implementation base commit` / `implementation head commit` 行のとおり。本票は implementation head とは別の記録 commit にある（implementation head から本票の commit までの差分は本書だけ）。引き継ぐ commit の SHA は tree の外（起動指示と PR の状態ブロック）で渡す。
-  - 入力の取得案内: C' blind bundle の取得案内（上の欄）。C' 用決定記録は無い（1 巡目）。
-  - 必要な権限: blind bundle の fetch（同一 PC・同一 Windows ユーザーの非仮想化の pwsh、sandbox 外。`tools/Artifacts` の 3 project の Release build が要り、無いと理由なしの `unconfirmed` になる）。同じテストの再実行は必須でない。
-  - 停止規則: §2 の判定定義。C' の阻害指摘は B へ差し戻す（C' による差し戻しの上限は 3 巡）。oracle や runner を作り始めたら止まる。
-  - 引き渡さないもの: 発見 C・判定 C の所見（§7）、PR の会話、判定 C の evidence bundle の取得案内を C' へ渡さない。
+- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。evidence bundle と同じ生の証拠に、A3 凍結 commit の HANDOFF と小計画、§6 の Phase B 実装結果（発見 C の前の記録 commit `6d9d8e7e` から取った。所見を含まない）を加えた。取得案内は所見と分けた別の file で、上と同じ共有メモにある。送信側の fetch は確認済み。C' の packet を作る進行役が別 process で fetch し（hash 照合 `passed`）、中身を閲覧できた
+- C' 結果の取得案内・状態: ローカル固定済み（未昇格）。C' の最終回答、stream-json の全イベント、C' への指示を `evidence stage` した（同じ task）。取得案内は同じ共有メモの別 file。取得側の確認は未了（Phase D）
+- 引継ぎ票（C' の出口、2026-11-29）:
+  - 次の Phase・役割と作業: Phase D（owner のマージ判断）。§7 の判定 C と §8 の C' を突き合わせ、[保存・引渡し確認](../../.agents/skills/osm-workflow/references/review-evidence.md#phase-d-の保存引渡し確認) を行う。harvest 先は無し（上の `harvest to`）。
+  - 次の担当が読む範囲: 既定どおり §0〜§8。
+  - 凍結した Phase A の revision と implementation base / head: 上の `implementation base commit` / `implementation head commit` 行のとおり。本票は implementation head とは別の記録 commit にある（implementation head から本票の commit までの差分は本書だけ）。引き継ぐ commit の SHA は tree の外（PR の状態ブロック）で渡す。
+  - 入力の取得案内: evidence bundle、C' blind bundle、C' 結果（上の 3 欄。どれもローカル固定済み、未昇格）。
+  - 必要な権限: 取得案内の fetch（同一 PC・同一 Windows ユーザーの非仮想化の pwsh、sandbox 外。`tools/Artifacts` の 3 project の Release build が要る）。Evidence の日次清掃 job の `schedule status` の確認。
+  - 停止規則: §2 の判定定義。
+  - 引き渡さないもの: なし（C' は完了した）。
 
 ## 1. 目的と対象外
 
@@ -368,7 +370,19 @@
 
 ## 8. Phase C'
 
-未着手
+### C' 1 巡目（2026-11-29、最終 C'）
+
+- 種別: 最終 C'（高コスト証拠は無いので、判定 C と同じ head の C' が最終 C'）。1 巡目。C' 用決定記録は無い。
+- 対象: implementation base `61b60e63` / head `1a453eac`。判定 C と同じ head。
+- 使用した blind audit bundle の取得案内・状態: §0 の「C' blind bundle」の欄（ローカル固定済み、未昇格）。進行役が取得案内の reference と期待 hash で fetch し（`passed`）、bundle の file を加工せずに C' の作業場所へ写した。fetch 直後に発見 C・判定 C の所見の混入を grep で点検し、無かった（bundle の HANDOFF は A3 凍結版、Phase B の実装結果は発見 C の前の記録 commit から取った物）。
+- bundle の外から C' に足した物: head の新規 2 file の source（diff と同じ内容）、既存の `ISceneStreamingBackend.cs`・`WorldStreamingController.cs`・`FakeStreamingBackend.cs`（base と head で同一）、規則の写し（`AGENTS.md`、`phase-c-prime.md`、`phases-and-handoff.md`、`architecture-gates.md`）、指示書。指示書は論点を「現在の問いを阻害する欠陥」と「後続スライスの入力」の 2 つに絞り、所見・疑念候補・探索先の例示を含めていない。
+- 担当と独立性: 外部 CLI の担当（読み取り専用の ask モード、新規 session、テストは再実行していない）。owner は当初 C' を予約したが、2026-11-29 に担当の選択を進行役に任せた。選んだ担当は、B・発見 C・判定 C と別の系列で、PR #218 に投稿していない系列である。Phase A の A2 と外部計画レビューの担当の系列は本書に記録が無く、それとの重なりは確かめていない（risk `low` で強化条件の対象外）。発見 C・判定 C は B と同じ系列の新規 session で行い、`独立性制約あり`（owner 受容）。モデル・製品の名前は owner の指示により書かない。
+- 現在の問いを阻害する findings: なし。
+- 後続スライスへ移送する findings: なし（C' は後続への入力を挙げなかった）。
+- 監査結果: 阻害する欠陥なし。C' は、§2 の定義と確認の対応（構造レビューの行を含む）、AC1〜AC11 の case と test の対応、常時契約、行数の警報（非分割は妥当と判断）、AC8 の name-status、2 つの audit、全 EditMode 回帰の XML・step・log を確かめた。
+- C' が挙げた残存リスク（どれも凍結済み条件の違反ではない）: step の `status=failed`・Unity の exit code 2 は SampleGame の VFX の inconclusive 25 件（graphics device が無い）による物で、XML の failed は 0。戻り値の view の enumerator が列挙ごとに確保する（`AdvanceTick` は測定の区間の外）。継続が例外を漏らした時の未観測例外で test が落ちるかは凍結時から未確認（AC9 は継続の中で捕まえる）。
+- C' が監査できなかった範囲: テストの再実行、Unity と UniTask の source、git の祖先関係と tree の一致の再計算（C' の作業場所は git repo ではない）、`unity.log` の末尾より前と無関係な fixture、`.meta` の本文。
+- 次は Phase D。判定 C（§7）との突き合わせは Phase D で行う。
 
 ## 9. Phase D
 
