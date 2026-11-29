@@ -90,9 +90,9 @@
   - git 管理外の checkout ごとの file にするのは、pin が「この checkout の」事実で、書く者（hook・VCS の adapter・人）が checkout の操作と一緒に書けるからである。
   - 退けた: (i) tracked の file（VCS が checkout と一緒に運ぶ）。CI が build の後に commit する仕組み（U9）が要り、build と commit の順で pin が 1 つ遅れ、commit が増える。(ii) 取得元の側で source の revision から build を引く対応表。checkout の source の revision を知る口（VCS の adapter、S5）が要る。どちらも後から書く側として足せる（書いた結果を同じ file に置けばよい）。
   - target を entry に持たせるのは、head と選んだ base の記録が (contentSet, target) の key なので、target の無い pin が後で足す target に黙って当たらないようにするためである。
-- **D-3 読めない pin:** file はあるが読めない・版が 1 でない・その contentSet と target の entry が 2 件以上・entry の値が `ContentPin` の検査に落ちる時は、取得を始めずに `Rejected`（理由つき。cache と選んだ base の記録に触れない）で終わる。head に戻らない。理由: 利用者は pin を置いた時点で head を使わない意思を示しているので、読めない pin を「pin なし」と読むと別の base へ黙って切り替わる（program §4.1）。他の contentSet の entry だけが壊れていても、その entry だけを無視しない（file 全体を読めないとして扱う）。理由: 1 つの file の一部だけを信じる規則を作らない。**見分け方（外部計画レビュー X-9）:** 今の `Rejected` は `Start` の中で作る「始まらなかった」（他の取得が走っている、Editor が busy）で、この時も `Start` は操作の番号を返す。pin の読めない `Rejected` は、`Start` が操作を始めた後の `RunAsync` が返す。待てば始まる物ではない。見分けは `reason` で行い、pin の `Rejected` の `reason` は `The pin file ` で始まって file の path を含む。`ContentAcquireOutcome.state` の doc の文（`:19`）を「始まらなかった、または pin の file が読めずに取得を始めなかった」に改める。S4-3c は依頼を消すかを `Start` が操作の番号を返したかで決め、結果の `state` では決めない予定（§2.8）。
-- **D-3a 取得の間に pin が変わった時（外部計画レビュー X-1。(a) を採る）:** `RunAsync` は取得の後、選んだ base の記録を書く前に pin の file を読み直す。操作の始めに使った pin（または pin なし）と違えば（読めなくなった時を含む）、記録を書かず、結果の Warning に「取得の間に pin が変わった。もう一度取得する」と 2 つの pin を書く。結果の `state` は取得の結果のまま。理由: 合流は S4-3b（と S4-3c）が `Start` に足す契約で、本書が合流の判断に pin を入れる（(b)）と、`Start` の契約を 2 つの行が別々に決めることになる。(a) は `Start` を変えず、合流した結果が pin の無い head だった時も、記録が head に書き換わらず、Play は記録の前の組か install の時刻の順で選び、D-4 の pin の Warning が出る。払う物: 合流した利用者の操作は pin の取得にならず、もう一度押す必要がある。
-- **D-4 Play の扱い:** Play ボタンの入口は pin の file を読み、その宣言の pin があって Play の候補の revision か digest が pin と違う時、または pin の file が読めない時に Warning を出す（非ブロックの通知。program §4.3）。候補の並びと判定の規則は変えない。候補が無い時（`installed` が無い、検証に通る候補が無い）も pin の行を示す（外部計画レビュー X-2）。今の `Select` はこの 2 つの経路で Warning を捨てる（`PlayEntryCandidates.cs:47-48,89`）が、その扱いは変えず（N2）、pin の行は `PlayEntryCandidateSelection` の別の欄（`PinNotes`）で返し、`CollectFacts` が record の `policy.warnings` に足す。Blocked の record に warnings が載らない作りなら、拒否の理由（`policy.reason`）の後ろに足す（どちらにするかは Phase B が `PlayEntryRecord` の書き手を読んで決める B の適応）。理由: pin を Play に届けるのは取得（その後の記録）で、Play を押した時の取得は S4-3c が持つ。Play が pin で並びを変えると、S4-3a の並びの契約と S4-3c の取得の段の両方を触る。
+- **D-3 読めない pin:** file はあるが読めない・版が 1 でない・その contentSet と target の entry が 2 件以上・entry の値が `ContentPin` の検査に落ちる時は、取得を始めずに `Rejected`（理由つき。cache と選んだ base の記録に触れない）で終わる。head に戻らない。理由: 利用者は pin を置いた時点で head を使わない意思を示しているので、読めない pin を「pin なし」と読むと別の base へ黙って切り替わる（program §4.1）。他の contentSet の entry だけが壊れていても、その entry だけを無視しない（file 全体を読めないとして扱う）。理由: 1 つの file の一部だけを信じる規則を作らない。**見分け方（外部計画レビュー X-9・Y-4）:** pin は `Start` の中で読む（D-3a）ので、pin の読めない `Rejected` も、他の取得が走っている・Editor が busy と同じく `Start` の中の「始まらなかった」拒否である。他の拒否と違うのは待っても始まらない点で、見分けは `reason` で行う（pin の `Rejected` の `reason` は `The pin file ` で始まり file の path を含む）。`ContentAcquireOutcome.state` の doc の文（`:19`）に、拒否の理由に pin の file が読めないことを含むと足す。S4-3c の案では、`Start` の中の拒否は操作の id（`operationId`）を返さず、S4-3c は id が返った時だけ依頼を消す。pin の `Rejected` は id を返さないので、S4-3c の側で待ち続けないよう `reason` の頭で見分ける（§2.8 の S4-3c への入力）。
+- **D-3a 合流の判断に pin を入れる（外部計画レビュー X-1・Y-1 の (b)。2 巡目で (a) の「記録の前の読み直し」から改めた）:** pin の file は `Start` の中で 1 回だけ読み（`LoadSettings`）、その読みの結果を操作が持って `RunAsync` に渡す（`RunAsync` は pin を読み直さない）。S4-3b が `Start` に足す合流（同じ宣言・同じ cache root なら走っている操作の id を返す）の比較に、この (contentSet, target) の pin の読みの結果（pin なし、または revision と digest）を足し、3 つが全て同じ時だけ合流する。違えば今の「他の取得が走っている」の `Rejected`（始まらなかった）を返す。比較は ContentAcquireLauncher の 1 つの関数が持ち、S4-3c の入口の合流の比較（S4-3c の D-1）もこの関数を呼ぶ。pin が読めない `Start` は合流せずに D-3 の `Rejected` になる。理由: 合流の判断は `Start` の main thread の同期の区間で決まるので、(a) の「記録の前の読み直し」に残る「読み直しから走っていない状態になるまで」の窓（S4-3b が取得を thread pool へ移し、解放を delayCall に回しうる）が生じない。規則は 1 か所（合流の比較）だけになる。払う物: 走っている取得と pin が違う時は、終わるまで待ってもう一度押す。pin の無い取得が走っている間に pin を置いただけ（押さない）なら、その取得は head で記録を書き、Play は D-4 の Warning を出す（pin の取得を頼んでいないので切り替えではない）。
+- **D-4 Play の扱い:** Play ボタンの入口は pin の file を読み、その宣言の pin があって Play の候補の revision か digest が pin と違う時、または pin の file が読めない時に Warning を出す（非ブロックの通知。program §4.3）。候補の並びと判定の規則は変えない。候補が無い時（`installed` が無い、検証に通る候補が無い）も pin の行を示す（外部計画レビュー X-2）。今の `Select` はこの 2 つの経路で Warning を捨てる（`PlayEntryCandidates.cs:47-48,89`）が、その扱いは変えない（N2）。経路（外部計画レビュー Y-5）: `Select` は pin の行を常に `PlayEntryCandidateSelection` の別の欄 `PinNotes` だけで返し、`Warnings`・`Failure` は pin なしの時と同じにする。`CollectFacts` は、候補があれば `PinNotes` を `CandidateWarnings` の後ろに（record の `policy.warnings` に載る。`PlayEntryDecision.cs:255,280`）、候補が無ければ `CandidateFailure` の後ろに（拒否の理由に載る。`:242-246`）足す。`PlayEntryDecision` は変えない。取得の操作は `play.PinNotes` も結果の Warning に足す（今の `play.Warnings` と同じく `ContentAcquireLauncher.cs:216`）。理由: pin を Play に届けるのは取得（その後の記録）で、Play を押した時の取得は S4-3c が持つ。Play が pin で並びを変えると、S4-3a の並びの契約と S4-3c の取得の段の両方を触る。
 - **D-5 取得元の revision の一覧と目的をまたぐ catalog:** 作らない。理由: 選ぶ規則は pin（revision を名指す）と head（1 件）で閉じ、一覧から選ぶ利用者の操作は目的に無い（入力を増やす）。catalog は索引の欄の上に後から作れる（program「S2-3 から移送した入力」）。
 - **D-6 互換でない head の下の古い互換な revision へ進むか:** 進まない（今のまま `TargetUnusable` で止まる）。理由: 進むには一覧が要り（D-5）、古い base は checkout と時点がずれて要らない上書きを作る（現況の 7 行目）。古い revision が要る人は pin で名指す。program §3.1 の 10 は進むことを禁じていないが、要るのは pin で足りる。
 - **D-7 索引:** `ContentPurposeIndex.Select` の製品の呼び手を足さず、上書きの base の選択に索引をつながない。理由: 本書の base は RunPurpose で目的が決まった後の revision の選択で、「どの目的 build が Scene X を含むか」（索引の問い）を問わない。「索引で選んだ build を install と登録の検証に通すこと」は、最初に `Select` を製品で呼ぶ行（S5 の「Play の入口で索引を使う提案」）の入力のまま残す。
@@ -110,10 +110,10 @@
 
 | ID | 守る主張 | 主張を崩しうる既存の経路と、探索した境界 |
 |---|---|---|
-| N1 | pin がある取得の対象の組は pin の組だけで、head・申告・別の revision の物を結果にしない（pin の revision が取得元に無い・bytes が pin の digest と違う・到着点の同じ revision が違う digest の時も） | 調停は pin を先に見る（`ContentAcquisition.cs:85-99`、test あり）。崩れうるのは host の側: pin の読みの失敗を「pin なし」と読む経路（D-3）、取得の開始の経路のうち設定の読み（`ContentAcquireLauncher.LoadSettings`）を通らない物。base では開始は `Start()` → `DefaultPorts` → `LoadSettings` の 1 つだけ（`:126,270-284`）。S4-3c が足す Play と hook の開始（未確認。S4-3c の HANDOFF を読んでいない）が別の設定の読みを作ると崩れる（§2.8 の前提）。S4-3b の案は `Start` を「同じ宣言・同じ cache root の要求は走っている操作の番号を返す」（合流）に変え、S4-3c の Play の時の取得も合流する。pin は `RunAsync` の頭で 1 回だけ読むので、pin の無い head の取得が走っている間に pin を置いて `Start` を押すと、pin を読む前の head の操作に合流する（外部計画レビュー X-1）。この順は D-3a で塞ぐ |
-| N1a | 取得の操作が使った pin（または pin なし）と、その操作が終わる時の pin の file が違う時、その操作の結果を選んだ base の記録に書かず、結果の Warning でそう言う | 同上の合流。`RunAsync` の記録の書き込み（`:189-209`）は、操作の始めに読んだ設定だけで決まる |
+| N1 | pin がある取得（`Start` の中の設定の読みで pin を得た操作）の対象の組は pin の組だけで、head・申告・別の revision の物を結果にしない（pin の revision が取得元に無い・bytes が pin の digest と違う・到着点の同じ revision が違う digest の時も）。合流した `Start` が返すのは走っている操作の結果で、その操作の pin の扱いは N1a が決める | 調停は pin を先に見る（`ContentAcquisition.cs:85-99`、test あり）。崩れうるのは host の側: pin の読みの失敗を「pin なし」と読む経路（D-3）、取得の開始の経路のうち設定の読み（`ContentAcquireLauncher.LoadSettings`）を通らない物。base では開始は `Start()` → `DefaultPorts` → `LoadSettings` の 1 つだけ（`:126,270-284`）。S4-3c のきっかけ（境界の節で読んだ範囲）は `Start` を呼び、pin を自分で渡さない。S4-3b の案は `Start` を「同じ宣言・同じ cache root の要求は走っている操作の id を返す」（合流）に変え、S4-3c の Play の時の取得も合流する。比較に pin が無いと、pin の無い head の取得が走っている間に pin を置いて押した `Start` が head の操作に乗る（外部計画レビュー X-1）。この順は D-3a（N1a）で塞ぐ |
+| N1a | `Start` が返す操作は、その `Start` が読んだ pin の読みの結果（pin なし、または revision と digest）と同じ pin で始まった操作だけである（新しく始めるか、同じ pin の操作に合流する）。違う pin の操作に合流しない | 同上の合流（S4-3b の `Start`、S4-3c の入口の比較）。比較が pin を持たないと崩れる。D-3a で塞ぐ |
 | N2 | pin の file が無い利用者と、他の contentSet の pin だけがある利用者の、取得・Play・選んだ base の記録は今と同じ | `ContentAcquireSettings` の constructor（test が位置引数で作る。`ContentAcquireLauncherTests.cs:51`）、`PlayEntryCandidates.Select` の Warning（入口の判定の test は回復の値を完全一致で見る。`PlayEntryDecisionTests.cs`）。pin の file の読みが例外を漏らすと、pin を使わない利用者の Play も壊れる |
-| N3 | 読めない pin の取得（`Rejected`）は、cache root の下に何も作らず、選んだ base の記録を変えない | `RunAsync` は取得の呼び出しの引数の中で `new ContentCacheStore(...)` を作る（`:182`）。constructor は何も作らず、`control/` と `transaction.lock` は操作（`Inspect` などの transaction）の時に作られる（`ContentCacheStore.cs:66-74,98-136`）。`Rejected` は取得の呼び出しの前に決める。記録は `Acquired`・`AlreadyInstalled` の時だけ書く（`:189`） |
+| N3 | 読めない pin の取得（`Rejected`）は、cache root の下に何も作らず、選んだ base の記録を変えない | `RunAsync` は取得の呼び出しの引数の中で `new ContentCacheStore(...)` を作る（`:182`）。constructor は何も作らず、`control/` と `transaction.lock` は操作（`Inspect` などの transaction）の時に作られる（`ContentCacheStore.cs:66-74,98-136`）。`Rejected` は `Start` の中（D-3a）で、取得の呼び出しの前に決める。記録は `Acquired`・`AlreadyInstalled` の時だけ書く（`:189`） |
 | N3a | 使えない pin の取得（`NotFound`、manifest の digest が pin と違う時の `IntegrityFailure`）は、install を足さず・消さず、選んだ base の記録を変えない。`control/transaction.lock` はできうる（段 2 の `Inspect` が作る） | 調停の段 2 の `Inspect`（`ContentAcquisition.cs:125,231`）。段 3 は installer の前に manifest を読んで digest を照合し、違えば installer を呼ばない（`:153-168`）。installer（容量の確保で古い install を消しうる。13 章）を呼ぶのは、manifest が pin の digest と合い中の file が違う時だけで、その場合は 13 章のまま |
 | N4 | pin の問題で Play を拒まず、Play の候補の並びと判定の規則を変えない | `PlayEntryCandidates.Select` の並び（`:68-79`）、`PlayEntryDecision` の行と回復の値、`CollectFacts`（`:239-248`）。pin の読みは例外を漏らさない形にする（D-3 の読み口を共有） |
 | N5 | 変更は SampleGame の Editor と test と検証の driver に限り、Framework（`unity/Assets/OneStarMaker/`）、遊べる Player の入口（`PlayerOverlay*.cs`・`PlayerCompatibility.cs`・`PlayablePlayerLocator.cs`）、上書きの計画（`PlayEntryOverlay.cs`）に差分が無い。製品の code は pin の file を書かない | 責務マップの外の file への波及。pin の file を書く関数を足すと、壊れた file の上書き（U11 の (x) と同じ性質）が生じる |
@@ -132,15 +132,16 @@
 | AC | 検証する条件 | 内容（検証の方法） |
 |---|---|---|
 | AC1 | N1、S1 | 単体（`ContentAcquireLauncherTests`。temp の取得元と cache、実の `ContentAcquisition`）: rev-1 と rev-2 を publish し head が rev-2 の時、pin rev-1 の取得は `Acquired`・revision rev-1・`Pinned`・`targetOrigin` 空で、記録が rev-1/`Pinned`、`playRevision` が rev-1。失敗経路（N3a）: (a) pin の revision が取得元に無い → `NotFound`、cache に rev-2 が無い、install 済みの revision の receipt の集合が前後で同じ、記録は前のまま。(b) pin の digest が rev-1 の `transport.json` と違う → `IntegrityFailure`、cache に rev-1 が無い、receipt の集合が前後で同じ、記録は前のまま。どちらも `control/transaction.lock` の有無は問わない。不合格例: (a) で head の rev-2 を取る |
-| AC10 | N1a（D-3a） | 単体（`ContentAcquireLauncherTests`。取得の port を、取得の途中で pin の file を書き換えてから結果を返す偽に替える）: pin なしで始めた取得の間に pin rev-1 を書く → 結果は head の rev-2（`Declared`）のまま、記録は書かれない（前の bytes のまま）、Warning に「pin が変わった」と 2 つの pin。逆に pin rev-1 で始めた取得の間に pin の file を消す → 記録を書かない、Warning。pin が変わらない取得は今のまま記録を書く。不合格例: 合流した head の結果で記録が rev-2 になる |
+| AC10 | N1a（D-3a） | 単体（`ContentAcquireLauncherTests`。pin の file は settings が持つ temp の path。取得の port は signal で終わりを止める偽）: pin なしで始めた取得が止まっている間に pin rev-1 を書いて `Start` → 合流せず、`Rejected`（他の取得が走っている）で、走っている操作の id を返さない。pin を同じにして（pin なしのまま）`Start` → 合流する（S4-3b の merge の後の base）。pin rev-1 で始めた取得の間に他の contentSet の entry だけを書き換えて `Start` → 合流する（比べるのはその (contentSet, target) の読みの結果だけ）。pin rev-1 の取得の間に pin の file を壊して `Start` → D-3 の `Rejected`。S4-3c の入口の合流が同じ比較の関数を呼ぶことを AC9 の列挙で確かめる。不合格例: pin を置いた後の `Start` が pin なしの操作の id を返す |
 | AC2 | N1、N3、D-3 | 単体: pin の file の読み口（`ContentPinFileTests`）: 無い → pin なし・理由なし。正しい entry → pin。他の contentSet だけ → pin なし。壊れた JSON・版が 1 でない・同じ key の 2 件・digest の形の違い・revision の形の違い → 理由つきで読めない（例外を漏らさない）。取得: 読めない pin → `Rejected`、取得の port が 1 回も呼ばれない。cache は 2 つの初期状態で見る: (i) cache root が無い時は、拒否の後も cache root が無い。(ii) install 済みの revision を持つ cache の時は、拒否の前後で cache root の下の全 file の相対 path と SHA-256 の集合が同じ（`control/` の lock の file を含め、新しい file が無い）。選んだ base の記録は、無ければ無いまま、あれば前後の SHA-256 が同じ。合格例: 他の contentSet の entry だけが壊れている file → `Rejected`。不合格例: 同じ file で head を取る |
 | AC3 | N2 | S4-3a の `ContentAcquireLauncherTests`・`ContentBaseSelectionTests`・`PlayEntryCandidatesTests`・`PlayEntryDecisionTests` が期待を変えずに通る。加えて、他の contentSet の pin だけがある時の取得が head（`Declared`）を取る |
-| AC4 | N4、S3 | 単体（`PlayEntryCandidatesTests`）: pin が候補と違う → 候補は pin なしの時と同じで、Warning に pin の revision と file の path が出る。pin の file が読めない → 同じ候補で Warning（拒まない）。pin が候補と同じ → pin の Warning なし。pin の file の読みが例外を投げる状況（読めない file）でも `Select` は例外を漏らさない。候補が無い 2 つの場面（cache に `installed` が無い、検証に通る候補が無い）でも、pin が読めない時と pin がある時に `PinNotes` に pin の行が出て、`Warnings`・`Failure` は pin なしの時と同じ（外部計画レビュー X-2） |
+| AC4 | N4、S3 | 単体（`PlayEntryCandidatesTests`）: pin が候補と違う → 候補は pin なしの時と同じで、`PinNotes` に pin の revision と file の path が出る。pin の file が読めない → 同じ候補で `PinNotes` に理由（拒まない）。pin が候補と同じ → `PinNotes` が空。どの場合も `Warnings` は pin なしの時と同じ。pin の file の読みが例外を投げる状況（読めない file）でも `Select` は例外を漏らさない。候補が無い 2 つの場面（cache に `installed` が無い、検証に通る候補が無い）でも、pin が読めない時と pin がある時に `PinNotes` に pin の行が出て、`Warnings`・`Failure` は pin なしの時と同じ（外部計画レビュー X-2） |
+| AC11 | S3、N4（D-4 の record への経路） | 単体: `CollectFacts` の足し込みを、候補がある facts と候補が無い facts で `PlayEntryDecision.Decide` に渡し、前者は plan の warnings、後者は拒否の理由に pin の行が出る（既存の `PlayEntryDecisionTests` の期待は変えず case を足す）。取得の結果（`ContentAcquireLauncherTests`）の Warning にも pin の行が出る。不合格例: 候補が無い時の拒否の理由が「候補が無い」だけで pin の行が無い |
 | AC5 | N5 | Phase B の commit が変える file が §3 の責務マップの file だけで、`git diff --stat <base> <head> -- unity/Assets/OneStarMaker` が空（`<base>` は §4 の (1) で取り直して §0 に書き直した implementation base commit で、`3b79733b` ではない）、`PlayerOverlay*.cs`・`PlayerCompatibility.cs`・`PlayablePlayerLocator.cs`・`PlayEntryOverlay.cs` に差分が無い。`ContentPinFile` に file を書く関数が無い（grep で `File.Write`・`File.Replace`・`File.Move` が無い） |
 | AC6 | S1、S2、S4、N1、N3、S3 | 実 Editor の E 系列（§5 の検証経路）の観測が、X の publish の結果 file から導いた期待（§5 の照合の規則）と全て一致する |
 | AC7 | 常時契約 | 全 EditMode 回帰: XML の failed 0 と root result `Passed`（既知の受容は §5） |
 | AC8 | N5、基盤の境界 | 基盤の offline test（`tools/Harness/Tests/ScenarioDriver.Tests.ps1` を含む）が通り、走査の列に本書の driver が入る |
-| AC9 | N1（開始の経路） | Phase B の base（S4-3b・S4-3c の merge の後）で、製品の code のうち `ContentAcquisitionRequest` を作る箇所と `ContentAcquisition.AcquireAsync` を呼ぶ箇所を `unity/Assets/SampleGame` と `unity/Assets/OneStarMaker/Scripts` で grep し、全てを HANDOFF §6 に列挙する。各箇所の要求が `ContentPinFile` の読み（`LoadSettings` を通す）から pin を受けることを、箇所ごとの単体 test（取得の始め方ごとに pin rev-1・head rev-2 で rev-1 を取る）で示す。合格例: S4-3c の Play を押した時の取得が `LoadSettings` を通り rev-1 を取る。不合格例: hook の入口が自分で要求を作り head を取る。列挙に pin を通せない箇所があり、通すのに新しい公開の入口か状態が要るなら Phase A へ戻す（§4） |
+| AC9 | N1（開始の経路） | Phase B の base（S4-3b・S4-3c の merge の後）で、製品の code のうち `ContentAcquisitionRequest` を作る箇所と `ContentAcquisition.AcquireAsync` を呼ぶ箇所を `unity/Assets/SampleGame` と `unity/Assets/OneStarMaker/Scripts` で grep し、全てを HANDOFF §6 に列挙する。各箇所の要求が `ContentPinFile` の読み（`LoadSettings` を通す）から pin を受けることを、箇所ごとの単体 test（取得の始め方ごとに pin rev-1・head rev-2 で rev-1 を取る）で示す。合流を判断する箇所も列挙し、全てが D-3a の比較の関数を呼ぶことを示す。例外: 遊べる Player の入口の install（S4-3d-2 が先に merge していれば）は pin の file を読まず、Player の identity と digest を pin として渡す（D-11・D-12）。この箇所は列挙に含め、pin の file を読まないことと Player の組を pin として渡すことを確かめる。合格例: S4-3c の Play を押した時の取得が `LoadSettings` を通り rev-1 を取る。不合格例: hook の入口が自分で要求を作り head を取る。列挙に pin を通せない箇所があり、通すのに新しい公開の入口か状態が要るなら Phase A へ戻す（§4） |
 
 ### 2.5 スライス分割の判断（A1 の終わり）
 
@@ -172,7 +173,7 @@ program §8 の「S4-3a から移送した入力」が S4-3d に振り分けた�
 
 ### 2.7 判定定義と停止規則
 
-- GO: N1〜N5（N1a・N3a を含む）と S1〜S4 を AC1〜AC10 が全て満たす。
+- GO: N1〜N5（N1a・N3a を含む）と S1〜S4 を AC1〜AC11 が全て満たす。
 - NO-GO: AC のどれかが満たされない、または N のどれかを破る順序が示された。
 - 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
 - A3 後の例外承認: なし。
@@ -183,23 +184,23 @@ program §8 の「S4-3a から移送した入力」が S4-3d に振り分けた�
 **前提にする他の行の契約:**
 
 - S4-3a の差込口・調停・選んだ base の記録・Play の並び（13 章・18 章）。本書は調停と記録の書き方を変えない。
-- S4-3b（未凍結の案）: pin は `ContentAcquisitionRequest.Pin` のまま、LAN（HTTP）の取得元も revision を指定した照会に答える。S4-3b の取得元の信頼の既定（申告を認める）は、pin がある時は使われない。S4-3b は `Start` に合流（同じ宣言・同じ cache root の要求は走っている操作の番号を返す）を足す。本書は合流の判断を変えず、合流で pin を読む前の操作に乗った時の記録の書き込みを D-3a で塞ぐ。
-- S4-3c（HANDOFF を読んでいない。未確認）: Play を押した時と hook の取得の開始は、`ContentAcquireLauncher` の設定の読み（`LoadSettings`）を通る。通らない形なら、S4-3d の Phase B は開始の全ての経路で同じ pin の読みを通す（設定の読みを共有させる）。経路の列挙と確かめ方は AC9。それに新しい公開の入口か状態が要るなら Phase A へ戻す（§4）。
+- S4-3b（未凍結の案）: pin は `ContentAcquisitionRequest.Pin` のまま、LAN（HTTP）の取得元も revision を指定した照会に答える。S4-3b の取得元の信頼の既定（申告を認める）は、pin がある時は使われない。S4-3b は `Start` に合流（同じ宣言・同じ cache root の要求は走っている操作の id を返す）を足す。本書はその比較に pin の読みの結果を足す（D-3a）。
+- S4-3c（HANDOFF の境界の節と O-2 だけを読んだ）: Play を押した時と hook の取得のきっかけは `Start` → `LoadSettings` を通り、pin を自分で渡さない。入口の合流の比較（S4-3c の D-1）は D-3a の比較の関数を呼ぶ。通らない形なら、S4-3d の Phase B は開始の全ての経路で同じ pin の読みを通す（設定の読みを共有させる）。経路の列挙と確かめ方は AC9。それに新しい公開の入口か状態が要るなら Phase A へ戻す（§4）。
 - 実機の検証の基盤（S4-V）。足す操作は無い。
 
 **本書の後の行が使う契約（本書が決める）:**
 
 - S4-3c・S5: pin の file の置き場所と形（D-2）。hook や VCS の adapter は、この file を書けば、取得の始め方に依らず pin が使われる。pin の file を書く入口を製品に足す時は、壊れた file を書き直して他の entry を失わない形を、足す行が決める。
-- S4-3d-2: 本書は遊べる Player の入口の file を変えない。Player の入口の install は pin を読まない（D-11・D-12）。
-- S4-3c: pin の読めない `Rejected` は `Start` が操作を始めた後に返り、待っても始まらない（D-3）。依頼を消すかは `Start` が操作の番号を返したかで決める（S4-3c の側の直しの予定）。合流した操作の結果は、pin が変わっていれば記録を書かない（D-3a）。
+- S4-3d-2: 本書は遊べる Player の入口の file を変えない。Player の入口の install は pin の file を読まず、自分で要求を作る時は Player の identity と digest を pin に入れて head を取らない（D-11・D-12。AC9 の例外）。
+- S4-3c: 合流の比較は D-3a の関数を呼び、自分で比較を持たない（S4-3c の §2.9 の「合流の比較に pin を足すのは S4-3d」の文はこれと同じ内容になる。S4-3c の文の言い回しを「S4-3d の比較の関数を呼ぶ」にそろえる依頼を進行役に残す）。pin の読めない `Rejected` は `Start` の中の拒否で id を返さず、待っても始まらないので、`reason` の頭（`The pin file `）で見分ける（D-3）。
 
 **Phase B が変える file・member（共有の file は member で書く）:**
 
 - `ContentPinFile.cs`（新規）: pin の file の形・読み口・読みの結果の型。
-- `ContentAcquireLauncher.cs`（S4-3b・S4-3c と共有）: `ContentAcquireSettings`（pin の読みの結果を持つ property と、constructor の末尾の任意の引数）、`LoadSettings`（pin の file を読む）、`RunAsync`（pin が読めない時の `Rejected` を取得の呼び出しの前に返すこと、要求に pin を入れること、記録を書く前の pin の読み直し（D-3a）、`PlayEntryCandidates.Select` に pin を渡すこと）、`ContentAcquireOutcome.state` の doc の文（D-3）。`ContentAcquirePorts`・`Start`（S4-3b の合流を含む）・`RunAndStore`・`Cancel`・`Describe`・`LastResultJson` は変えない。S4-3b が `RunAsync` の取得の呼び出しと進捗の受け取りを変えるので、Phase B は S4-3b の merge の後の `RunAsync` に、要求の組み立てと前置きの検査だけを足す。
+- `ContentAcquireLauncher.cs`（S4-3b・S4-3c と共有）: `ContentAcquireSettings`（pin の file の path（`SelectionPath` と同じく `LoadSettings` が既定の path を入れ、test は temp を渡す）、pin の読みの結果、constructor の末尾の任意の引数）、`LoadSettings`（pin の file を読む）、`Start(ContentAcquirePorts)`（S4-3b が足した合流の中で、設定を読む位置を `Start` へ移し、pin が読めなければ D-3 の `Rejected`、合流の比較を D-3a の関数にすること。読んだ設定を `RunAsync` へ渡す）、D-3a の比較の関数（新しい internal の関数。S4-3c の入口も呼ぶ）、`RunAsync`（渡された設定を使い、要求に pin を入れ、`PlayEntryCandidates.Select` に pin を渡し、`PinNotes` を結果の Warning に足すこと）、`ContentAcquireOutcome.state` の doc の文（D-3）。`ContentAcquirePorts`・`RunAndStore`・`Cancel`・`Describe`・`LastResultJson`・合流の宣言と cache root の比較の意味は変えない。Phase B は S4-3b の merge の後の `Start` と `RunAsync` に足す。
 - `PlayEntryCandidates.cs`: `Select` に任意の pin の引数、`PlayEntryCandidateSelection` に `PinNotes`（D-4）。`ResolvePlayerBase` は変えない。
-- `PlayEntryInterceptor.cs`（S4-3b・S4-3c と共有）: `CollectFacts` の候補の段（`validateCandidate` の block。S4-3b が条件を足した後の block）で、`Select` に pin の読みを渡し、`PinNotes` を record の Warning（D-4）に足すことだけ。S4-3c が変える `Transaction` の port・static constructor・`IsEntryIdle` には触れない。
-- test: `ContentPinFileTests.cs`（新規）、`ContentAcquireLauncherTests.cs`、`PlayEntryCandidatesTests.cs`。
+- `PlayEntryInterceptor.cs`（S4-3b・S4-3c と共有）: `CollectFacts` の候補の段（`validateCandidate` の block。S4-3b が条件を足した後の block）で、`Select` に pin の読みを渡し、D-4 の `PinNotes` の足し込み（internal の小さい関数）を呼ぶことだけ。S4-3c が変える `Transaction` の port・static constructor・`IsEntryIdle` には触れない。
+- test: `ContentPinFileTests.cs`（新規）、`ContentAcquireLauncherTests.cs`、`PlayEntryCandidatesTests.cs`、`PlayEntryDecisionTests.cs`（case の追加だけ）。
 - 検証: `tools/s43d-base-selection.ps1`（新規）、`tools/Harness/Tests/ScenarioDriver.Tests.ps1` の走査の列（`:284-285`）。
 - 変えない: 取得元の型（`ContentOrigin.cs`・`IndexedContentOrigin.cs`・`ContentOriginHead.cs`）、`ContentAcquisition*.cs`、`ContentOriginSettings.cs`、`ContentBaseSelection.cs`、`PlayEntryDecision.cs`・`PlayEntryTransaction.cs`・`PlayEntryOverlay.cs`、遊べる Player の入口の file。
 
@@ -209,11 +210,12 @@ program §8 の「S4-3a から移送した入力」が S4-3d に振り分けた�
 
 **owner の裁定を待つ項目:**
 
-| ID | 項目 | 担当の案 |
-|---|---|---|
-| O-1 | 行の gate の「S4-2 の driver の再実行を含む」と、S4-2 から来た (1)(2) を S4-3d-2 へ送り、S4-3c の案の O-2 が送る「遊べる Player の入口が base の install を代わりに行うこと」も S4-3d-2 が受ける（D-12）。S4-3c の O-2 と一緒に裁定する | 送る・受ける。S4-3d と並行してよい |
-| O-2 | 行の gate の「記録の無い base」のうち計画の側の 2 件と `index` からの見分けを S4-3d-3 へ送る（D-13） | 送る。置く時期は owner（閉包の記録の上限の扱いと一緒にするかを含む） |
-| O-3 | expected identity の無い要求での同名異内容の検出を、S4-4 の分け方の案での S4-4b（分け方が認められなければ元の S4-4）へ送る（§2.6） | 送る |
+| ID | 何を決めるか | 推奨案 | 理由 | 認めない時にどうなるか |
+|---|---|---|---|---|
+| O-0 | 目的・利用者の文言の確認。この行は pin を受け取る側（置き場所・形・読む時点・読めない時の扱い）だけを持ち、pin を書く者（CI の publish、VCS の adapter、checkout hook）は後続（U9・S5・S4-3c）にした。それまでは人か外部の道具が `UserSettings/OSMContentPin.json` の JSON を手で書く | この文言のまま認める | 「どの revision が自分の checkout に対応するか」を知るのは pin を書く者だけで、program の中に機械が導ける出所が無い（CI は program の外、VCS は S5）。受け取る側を先に決めれば、書く側は API なしで後から足せる | 書く側まで持つなら、CI の結果か VCS の時点を読む口が要り、U9 か S5 の完了を待つことになる。文言を変えると目的レビューをやり直す |
+| O-1 | 行の gate の「S4-2 の driver の再実行を含む」と S4-2 から来た Player の入口の欠陥 (1)(2) を S4-3d-2 へ送り、S4-3c の O-2 が送る「遊べる Player の入口が base の install を代わりに行うこと」も S4-3d-2 が受けるか（S4-3c の O-2 と一緒に裁定する） | 送る・受ける。S4-3d と並行してよい | 3 つとも遊べる Player の入口の file と Player の build で確かめる物で、本書の pin の file・member と重ならない。本書に残すと、Editor だけで閉じる判定に Player の build（高コスト証拠）と最終証拠ラウンドが加わる | 本書が持つ。Phase B と判定に Player の build と S4-2 の driver の再実行が加わり、暫定 C' と最終 C' の 2 段になる。install は S4-3c の側の行き先に従う |
+| O-2 | 行の gate の「記録の無い base」のうち、上書きの計画の側の 2 件（手元で足した root、記録に無い root の依存の欠け）と manifest の `index` からの見分けを S4-3d-3 へ送るか | 送る。置く時期は owner が決める（閉包の記録の上限の扱いと一緒にするかを含む） | 変えるのは Framework の Editor の計画で、本書の「どの revision を選ぶか」とは独立に変わる。理由の値を足すなら public の enum の変更（高リスク）になる | 本書が持つ。risk が high になりうり、Framework の計画の test と、記録の無い base の fixture が加わる |
+| O-3 | expected identity の無い要求での同名異内容の検出の行き先 | S4-4 の分け方の案での S4-4b（分け方が認められなければ元の S4-4） | 要求時解決の候補の採否の問いで、本書の問い（取得の対象の選び方）ではない。要求をまたぐ pin と revision の一貫を持つ行が同じ場所を触る | 本書が持つ。要求時解決の core（`Runtime/ContentResolution/`）の変更が加わり、risk と範囲が変わる |
 
 **決定済みの項目（担当が決めた。理由は §2.2）:** D-1〜D-11。
 
@@ -229,18 +231,19 @@ program §8 の「S4-3a から移送した入力」が S4-3d に振り分けた�
   - path は `tools/path-budget.json` の予算（repo 相対 150 字）に従う。最長の新しい path は `unity/Assets/SampleGame/Tests/Editor/Build/ContentPinFileTests.cs`（64 字）。
   - 依存は Game → Framework の一方向（本書は SampleGame の中だけ）。
   - 検証の driver は `tools/Harness/Scenario.psm1` だけを import し、process・checkout・削除・Editor の接続の code を書かない。
-- 未決事項: §2.9 の O-1〜O-3。
+- 未決事項: §2.9 の O-0〜O-3。
 
 ## 3. 責務マップ
 
 | file | 責務（1 文） | 担う物 | 変更理由 | 所有者・寿命 | 依存 | 公開面 | テスト境界 | 配置の理由 | 行数（今 → 予想） |
 |---|---|---|---|---|---|---|---|---|---|
 | `SampleGame/DependOnAll/Editor/Build/ContentPinFile.cs`（新規） | checkout の pin の file を読み、宣言と target の pin 1 件か、読めない理由を返す | Policy（形・版・重複・値の検査）と Editor I/O（1 つの file の読み）。永続化の書き込みは無い | pin の file の形の変更 | 状態なし（呼ばれるたびに読む）。file の所有者は利用者と書く道具で、製品は書かない | `ContentPin`（Framework の public）、`JsonUtility`、`System.IO` | internal | EditMode test（temp の file）で全ての分岐を見る。Play・`AssetDatabase`・Editor の窓は要らない。Unity の外の .NET の test は無い（隣の `ContentBaseSelection`・`ContentOriginSettings` と同じ境界） | 取得元の場所の読み（`ContentOriginSettings`）と同じ host の設定の読みだが、「どこから」と「何を」は独立に変わり、`ContentOriginSettings` は S4-3b が変える。新しい file にする | 0 → 約 90 |
-| `ContentAcquireLauncher.cs` | 1 回の取得を始め、結果と Play が使う revision を示す（今のまま） | orchestration と表示の文（今のまま） | pin を要求に入れ、読めない pin を拒む | 今のまま（static の操作 1 つと直近の結果） | 足すのは `ContentPinFile` だけ | 変えない（public の `Start`・`Cancel`・`LastResultJson` などの契約は同じ） | 今の port の test に pin の case を足す | 取得の開始の唯一の場所 | 286 → 約 310（+8%） |
-| `PlayEntryCandidates.cs` | installed cache から Play の候補を選んで検証する（今のまま） | Policy（並びと Warning）と cache の読み（今のまま） | pin と候補の違いの Warning | 状態なし | `ContentPinFile` の読みの結果 | internal | temp の cache の test に pin の case を足す | 候補の Warning を作る場所（記録の Warning と同じ） | 209 → 約 225 |
-| `PlayEntryInterceptor.cs` | Play ボタンの入口（今のまま） | orchestration（Editor の事実を集めて規則へ渡す） | pin の読みを渡す 1 か所 | 今のまま | `ContentPinFile` | 変えない | 既存の test（判定の規則は変えない） | 入口の facts を集める唯一の場所 | 289 → 約 290 |
+| `ContentAcquireLauncher.cs` | 1 回の取得を始め、結果と Play が使う revision を示す（今のまま） | orchestration と表示の文（今のまま） | pin を `Start` で読んで要求に入れ、読めない pin を拒み、合流の比較に pin を入れる | 今のまま（static の操作と直近の結果。操作が始めに読んだ pin を持つ） | 足すのは `ContentPinFile` だけ | 変えない（public の `Start`・`Cancel`・`LastResultJson` などの契約は同じ） | 今の port の test に pin と合流の case を足す | 取得の開始と合流の判断の唯一の場所 | 286（S4-3b の merge の後は増える）→ 約 +35 |
+| `PlayEntryCandidates.cs` | installed cache から Play の候補を選んで検証する（今のまま） | Policy（並びと Warning）と cache の読み（今のまま） | pin の行を `PinNotes` で返す（`Warnings`・`Failure` は変えない） | 状態なし | `ContentPinFile` の読みの結果 | internal | temp の cache の test に pin の case を足す | 候補の注記を作る場所（記録の Warning と同じ） | 209 → 約 225 |
+| `PlayEntryInterceptor.cs` | Play ボタンの入口（今のまま） | orchestration（Editor の事実を集めて規則へ渡す） | pin の読みを渡し、`PinNotes` を候補があれば `CandidateWarnings`、無ければ `CandidateFailure` の後ろに足す | 今のまま | `ContentPinFile` | 変えない | AC11 の足し込みの test。判定の規則は変えない | 入口の facts を集める唯一の場所 | 289 → 約 300 |
 | `SampleGame/Tests/Editor/Build/ContentPinFileTests.cs`（新規） | pin の file の読みの全ての分岐 | test | 同上 | test | NUnit | — | EditMode | 隣の `ContentBaseSelectionTests` と同じ置き場 | 0 → 約 110 |
-| `ContentAcquireLauncherTests.cs` | 取得の操作の test（今のまま） | test | pin の case（AC1・AC2・AC3・AC9・AC10） | test | 今のまま | — | EditMode（temp の取得元と cache） | 今の置き場 | 183 → 約 290（+58%。test の case の追加で、責務は増えない。分けない） |
+| `ContentAcquireLauncherTests.cs` | 取得の操作の test（今のまま） | test | pin と合流の case（AC1・AC2・AC3・AC9・AC10・AC11） | test | 今のまま | — | EditMode（temp の取得元と cache と pin の file） | 今の置き場 | 183 → 約 310（+69%。test の case の追加で、責務は増えない。分けない） |
+| `PlayEntryDecisionTests.cs` | 入口の判定の test（今のまま） | test | AC11 の case（pin の行を足した facts。足し込みは `PlayEntryInterceptor` の internal の小さい関数にして test から呼ぶ） | test | 今のまま | — | EditMode | 今の置き場 | 578 → 約 610（既存の期待は変えない） |
 | `PlayEntryCandidatesTests.cs` | 候補の test（今のまま） | test | pin の Warning の case（AC4） | test | 今のまま | — | EditMode | 今の置き場 | 325 → 約 380 |
 | `tools/s43d-base-selection.ps1`（新規） | E 系列の case の列・fixture（publish の結果の写し）・保存する証拠（cache root の全 file の相対 path と SHA-256 の一覧を含む） | 検証の case | 本書の検証 | run ごと（基盤が持つ） | `Scenario.psm1` だけ | — | 基盤の offline test の走査 | 前例の `tools/s43a-local-origin.ps1` と同じ置き場と形 | 0 → 約 350 |
 | `tools/Harness/Tests/ScenarioDriver.Tests.ps1` | 基盤の上の driver の offline test（今のまま） | test | 走査の列に本書の driver を足す | test | 今のまま | — | offline | 今の列 | 459 → 約 461 |
@@ -343,6 +346,20 @@ program §8 の「S4-3a から移送した入力」が S4-3d に振り分けた�
 | X-11 | 提案 | N3 の digest の但し書きが code の順と合わない | 採用 | N3a に「manifest が合い中の file が違う時だけ installer を呼ぶ」と書き、AC1 に receipt の集合の不変を足した |
 
 - 外部計画レビュー 1 件目の後の再レビューの要否: X-1（N1a・AC10・D-3a）と X-2（D-4・AC4）は不変条件と受け入れ条件を足したので、V の観点（不変条件・受け入れ条件・検証経路）の再レビューの対象になる。担当の案は、X-1・X-2・X-3 の差分だけを V の観点で 1 回見る（N1a と N3a を破る順序が他にあるか）。G の観点は、新しい欄 `PinNotes` が internal で層を増やさないので不要。目的・利用者の 2 欄は変えていないので、目的レビューのやり直しは要らない。行うかは owner が凍結の時に決める。
+- 外部計画レビュー（2 巡目）: 担当は Anthropic の Claude Opus 5.5 の新しい session（独立性制約あり。理由は 1 件目と同じ）。入力版は修正差分 `bf3d6505..70fa246f` と修正後の本書、S4-3b・S4-3c の HANDOFF の境界の節。範囲は修正差分。採否は 8 件とも採用（統合と確認の担当は 1 件目と同じ）。1 件目の X-1 で採った (a)（記録の前の読み直し）は Y-1 で (b)（合流の比較に pin）に改め、1 件目の表の X-1 の反映の文は記録として残す。
+
+| 指摘 | 重さ | 要旨 | 採否 | 反映 |
+|---|---|---|---|---|
+| Y-1 | 阻害 | (a) の読み直しの後、走っていない状態になるまでの区間に合流が入れる | 採用 | D-3a を (b) に改めた。pin は `Start` で 1 回読み、合流の比較（S4-3b の `Start`、S4-3c の入口）に入れる。判断が `Start` の同期の区間で決まるので窓が無い。N1a・AC10・§2.8・§3 を書き直した |
+| Y-2 | 要修正 | N1 の「pin がある取得」が未定義。D-3a の Play への効果の文が code と合わない | 採用 | N1 に定義を書いた。(a) の文は (b) に置き換えて消えた |
+| Y-3 | 要修正 | 合流の比較に pin を足すかが S4-3c と逆 | 採用 | (b) で S4-3c の文と同じ向きになった。S4-3c の比較が本書の関数を呼ぶと §2.8 に書き、S4-3c の前提の行を読んだ範囲で書き直した。S4-3c の文の言い回しをそろえる依頼を §2.8 に残した |
+| Y-4 | 要修正 | 「番号を返したか」では拒否を見分けられず、S4-3c の id の文と合わない | 採用 | D-3 を、`Start` の中の拒否は id を返さない（S4-3c の案）、pin の拒否は `reason` の頭で見分ける、に直した。`RunAsync` の `Rejected` は (b) で無くなった |
+| Y-5 | 要修正 | `PinNotes` を record に載せる経路が code と合わず、候補が無い時の record を見る AC が無い | 採用 | D-4 に経路を決定として書き（候補があれば `CandidateWarnings`、無ければ `CandidateFailure` の後ろ。`PlayEntryDecision` は変えない。取得の結果にも足す）、AC4 を `PinNotes` にそろえ、AC11 を足し、§3 の行を直した |
+| Y-6 | 要修正 | 読み直しの path が注入できず、test が実の file を書きうる | 採用 | `ContentAcquireSettings` に pin の file の path を足し、AC10 は temp の path を使うと書いた（(b) で読み直しは無くなったが、`Start` の読みに同じ注入が要る） |
+| Y-7 | 要修正 | S4-3d-2 に許した取得の呼び方が AC9 の不合格例に当たる | 採用 | AC9 に遊べる Player の入口の install の例外を書き、§2.8 の S4-3d-2 への入力に Player の組を pin に入れることを書いた |
+| Y-8 | 提案 | pin が違うの比べ方が未定 | 採用 | D-3a に「(contentSet, target) の読みの結果で比べる」と書き、AC10 に他の contentSet の entry だけを書き換えた case を足した |
+
+- 2 巡目の後の再レビューの要否: Y-1 で合流の規則を (b) に変え、N1a・AC10・AC11 を書き直したので、V の観点で D-3a・N1a・AC9〜AC11 の差分を 1 回見る案（1 件目の後の案をこの差分に置き換える）。G の観点は、`ContentAcquireLauncher` に internal の比較の関数を 1 つ足すだけで層を増やさないので不要。目的・利用者の 2 欄は変えていない。行うかは owner が凍結の時に決める。
 - 再レビューの要否（A2 の後）: G-3・V-2・V-4〜V-6 は書き方を具体にした変更で、設計と問いを変えない。AC9（V-1）は開始の経路を確かめる条件の追加で、N1 の主張を変えない。目的・利用者の 2 欄は変えていないので、目的レビューのやり直しは要らない。A2 の観点の再レビューを行うかは owner が凍結の時に決める（担当の案は不要）。
 
 ## 6. Phase B 実装結果
