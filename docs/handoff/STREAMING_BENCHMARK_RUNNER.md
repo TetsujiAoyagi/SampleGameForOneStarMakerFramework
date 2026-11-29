@@ -2,7 +2,7 @@
 
 ## 0. メタデータ
 
-- type: `slice` / status: `A`（A2 を反映した統合案、未凍結）
+- type: `slice` / status: `A`（revision 2、外部レビュー反映案、未凍結）
 - branch: `codex/streaming-benchmark-s9a2`
 - implementation base commit: `61a1b6adf40c8f83b58778fd7cc5bfc2eec59617`
 - implementation head commit: `未固定`
@@ -23,29 +23,31 @@
 ## 2. 意思決定と受け入れ境界
 
 - 問い: Controller と模型が接続でき、独立した集合 oracle と件数 runner が、手計算可能な時系列の正常・異常を正しく識別できるか。
-- 不変条件 I1: Oracle は Controller、既存距離 helper、Controller の並べ替え・要求実装・backend の状態を呼ばない。候補中心と focus の XZ 座標と半径から二乗距離を double で計算し、半径の二乗以下なら集合に含める。有限の座標と半径に限定する。精度差により境界が変わりうる一般 float は実物との完全一致を主張せず、自己 test は厳密に手計算できる入力を使う。既存の `GetNearestFocusDistance`、`CompareByDistance`、fixture の `WithinRadius` が共通誤りを持ちうる経路であり使用しない。I2: duplicate 発生を成功に変換しない。模型の duplicate は完了済み task を返し Controller の会計を崩しうるため、その Tick を含め後続の計数は無効。I3: snapshot の差で順序や priority を復元したと偽らない。正遅延と duplicate 不在が差分復元の前提。I4: 未完了の待ち・stale を 0 と扱わない。終了時に未完了として明示する。
+- 不変条件 I1: Oracle は Controller、既存距離 helper、Controller の並べ替え・要求実装・backend の状態を呼ばない。候補中心と focus の XZ 座標と半径から二乗距離を double で計算し、半径の二乗以下なら集合に含める。有限の座標と半径に限定する。精度差により境界が変わりうる一般 float は実物との完全一致を主張せず、自己 test は厳密に手計算できる入力を使う。既存の `GetNearestFocusDistance`、`CompareByDistance`、fixture の `WithinRadius` が共通誤りを持ちうる経路であり使用しない。I2: duplicate 発生を成功に変換しない。模型の duplicate は完了済み task を返し Controller の会計を崩しうるため、反復全体を FAIL・無効とし、その Tick を含め後続の計数は無効、それ以前の値も診断用に限定する。I3: snapshot の差で順序や priority を復元したと偽らない。正遅延と duplicate 不在が差分復元の前提。I4: 未完了の待ち・stale を 0 と扱わない。終了時に未完了として明示する。
 - 成立条件: 実 Controller と模型の疎通、手計算の集合と時系列による各測定器の検証、異常を意図的に入れた検出、独立した Phase C による確認。
 - Tick k: k=0 は初期状態、k>0 は focus[k] 確定後 `AdvanceTick` を 1 回呼ぶ。配送列は直ちに添字で読み取る。配送後・要求前 snapshot P[k]、`Tick` 呼び出し、要求後 snapshot Q[k] の順。観測の読み口は `IsLoaded` の計数に含めない。正遅延の時のみ Q の新規 pending と P の差で発行 id を求める。stale はその Tick の focus で算出した retain に対し各 Add 配送を検査し、同じ配送内の後続 Remove で未ロードになる場合は 0 Tick。前回 focus を使わない。
-- 指標: backlog は Q の desired のうち未ロードかつ Add pending が無い id。最大 in-flight は Q の pending Add 数。問い合わせと要求数は累計差。待ちは desired の連続区間の開始 Tick を 0 とし Add 発行時・ロード時の差を別々に記録、離脱で区間を閉じ未達を記録する。再入時に既に loaded かつ両 pending なしならロード待ちは 0、発行待ちは「発行不要」。Add pending なら新たな発行を待たず完了を記録し、発行待ちは「発行不要」とする。ロード達成は配送途中の一瞬ではなく P または Q の loaded で確認し、同期限 Add→Remove の一瞬だけでは達成としない。Remove 完了後に再 Add が必要な場合はその実発行を数える。発行可能は P の desired かつ未ロード、Add/Remove pending とも無しの id で、枠満杯でも個々の候補として含む。長い未発行は P の発行可能 id が Q でも未発行である連続 Tick 数を最大化し、即発行は 0、2 Tick 見送って発行は 2 とする。距離順違反は P の発行可能集合のうち、発行された id より距離が小さい未発行 id の組数（同距離は違反としない）。順序や priority の検査ではない。
+- 指標: backlog は Q の desired のうち未ロードかつ Add pending が無い id。最大 in-flight は Q の pending Add 数。問い合わせと要求数は累計差。発行可能は P の desired かつ未ロード、Add/Remove pending とも無しの id で、枠満杯でも個々の候補として含む。長い未発行は P の発行可能 id が Q でも未発行である連続 Tick 数を最大化し、即発行は 0、2 Tick 見送って発行は 2 とする。連続性は発行可能でない Tick、desired 離脱、または発行で切る。距離順違反は P の発行可能集合のうち、発行された id より距離が小さい未発行 id の組数（同距離は違反としない）。要求の順序や priority は検査しない。
+- desired 待ち: id ごとに desired に入った Tick を開始 e とし、離脱直前または観測終了までを一つの連続区間とする。初回ロード待ちは区間中の最初の P または Q が loaded の Tick から e を引く。同期限 Add→Remove の配送途中だけの loaded は数えない。開始時 loaded かつ Remove pending でも初回ロード待ちは 0、後の再ロードは初回値を上書きしない。発行待ちは観測済みの **各実 Add 発行 Tick − e** の最大を数える。区間中に複数発行があれば全てを計数する。desired 区間が観測終了まで続いても、すでに観測した発行待ちと確定した初回ロード待ちは最大に含め、区間継続中であることを別に報告する（観測区間外の未来の最大は主張しない）。実発行なしでロード達成後に desired を離脱した場合だけ `発行不要` とする。未発行のまま観測終了した継続区間は `発行なし・継続中` である。ロード未達で離脱した場合は `ロード未達・離脱`、観測終了時に未達なら `ロード未達・観測中断` とし、確定値 0 と混同しない。発行済みでもロード前に観測が終われば発行待ちを保持し、ロード待ちは未達・観測中断として別に記録する。再入時の Add pending は仮の状態であり、区間が閉じるまで発行不要と確定しない。観測された最大と未達・中断の件数を別に報告する。
 - stale 残留: retain 外で配送した Add ごとに開始し、配送順中の Remove または後続 Tick の未ロードで終了、Tick 差を記録。途中の retain 再入は取り消さず別状態として記録する。観測末まで未ロードにならなければ未完了として明示。保留中 Add に既に Remove がある同期限配送は 0、配送後に初めて Remove を出す場合は正の遅延分。
-- 収束: 停止 Tick s の P から開始し、P[k] で desired ⊆ resident ⊆ retain、Add/Remove pending が共に 0、かつ k の Tick が要求を出さない最初の k を、事後確認した収束 Tick とする。収束 Tick 数は k-s。確認 Tick に出た要求が 1 件以上なら収束ではない。終了時未成立は未収束。指定された閉区間 [a,b] は収束とは独立に集計する。各 Tick の Q の retain 外 resident 数と Add・Remove pending 数、P→Q の Add・Remove 要求数を別々に合計し、無効・未完了も別に返す。観測が b に達しなければ窓全体を未完了とする。後続の終端 50 Tick はその workload が窓を指定する。
+- 収束: 停止 Tick s の P から開始し、P[k] で desired ⊆ resident ⊆ retain、Add/Remove pending が共に 0、かつ k の Tick が要求を出さない最初の k を、事後確認した収束 Tick とする。収束 Tick 数は k-s。これは program §5.3 の「次の Tick が要求なし」を同じ Tick の確認へ置き換える提案であり、S-9a-2 の harvest 時に program の収束・終端 50 Tick の起点・B4 を整合させる。確認 Tick に出た要求が 1 件以上なら収束ではない。終了時未成立は未収束。指定された閉区間 [a,b] は収束とは独立に集計する。各 Tick の Q の retain 外 resident 数と Add・Remove pending 数、P→Q の Add・Remove 要求数を別々に合計し、無効・未完了も別に返す。観測が b に達しなければ窓全体を未完了とする。後続の終端 50 Tick はその workload が窓を指定する。
 - 受け入れ条件:
-  1. 実 Controller + backend、1 候補 Add 3/Remove 1、maxInFlight 1: Tick 0 内 Add、Tick 3 配送後 loaded、Tick 3 で遠方へ移り Remove 発行、Tick 4 未ロード・両 pending 0。各 Tick の P/Q、要求累計と duplicate 0 を手表で照合。もう 1 列は Add 3 / Remove 1、maxInFlight 1、Tick 0 内・1 外・2 内・3 内・4 以降内。Tick 0 Add、1 Remove、3 の配送順 Add→Remove、同 Tick に再 Add、6 に Add 完了、要求累計 Add 2 / Remove 1、duplicate 0。P/Q の loaded と両 pending も手表で確認する。この列は finally の枠解放と再収束の確認であり、Remove ガード単独の証明ではない。
+  1. 実 Controller + backend、1 候補 Add 3/Remove 1、maxInFlight 1: Tick 0 内 Add、Tick 3 配送後 loaded、Tick 3 で遠方へ移り Remove 発行、Tick 4 未ロード・両 pending 0。各 Tick の P/Q、要求累計と duplicate 0 を手表で照合。もう 1 列は Add 3 / Remove 1、maxInFlight 1、Tick 0 内・1 外・2 内・3 内・4 以降内。Tick 0 Add、1 Remove、3 の配送順 Add→Remove、同 Tick に再 Add、6 に Add 完了、要求累計 Add 2 / Remove 1、duplicate 0。Tick 2 に始まる desired 区間の再 Add 発行待ちは 1、初回ロード待ちは 4。P/Q の loaded と両 pending も手表で確認する。この列は finally の枠解放と再収束の確認であり、Remove ガード単独の証明ではない。
   2. oracle: 非対称座標、複数 focus 和集合、半径の内・境界・外、Y を変えても不変、同距離、空でない候補での空集合を、Controller/helper を通さない固定期待集合と照合。半径境界の比較と複数 focus の和の誤りを検出する失敗 fixture を含める。
-  3. runner: 明示的な時系列から発行、照会差、最大 pending、backlog、連続待ち、距離違反（遠い id 発行・近い id 未発行の 1 組、同距離 0）、即発行 0 と連続 2 Tick 見送り、収束・未収束、区間残留の全値を個別の期待定数と照合。各 Tick の集合も照合し、同数だが ID が違う場合、前 Tick の持ち越し、同一入力の繰返しを検出する。失敗時は Tick と期待・実際の ID 差、値を出す。意図的な不正列を投入し期待値との不一致と無効状態を確認する。測定器の期待を oracle や Controller に計算させない。
+  3. runner: 明示的な時系列から発行、照会差、最大 pending、backlog、連続待ち、距離違反（遠い id 発行・近い id 未発行の 1 組、同距離 0）、即発行 0 と連続 2 Tick 見送り、収束・未収束、区間残留の全値を個別の期待定数と照合。各 Tick の集合も照合し、同数だが ID が違う場合、前 Tick の持ち越し、同一入力の繰返しを検出する。失敗時は Tick と期待・実際の ID 差、値を出す。発行・ロード待ちは上記再入列に加え、loaded + Remove pending で再入して後に再 Add する列（開始 P の初回ロード待ち 0、次 Tick の再 Add 発行待ち 1）と、発行なし達成、未達、観測中断、同区間複数発行、および発行後ロード前の観測終了（発行待ちは保持、ロード待ちは未達・観測中断）を検証する。測定器の期待を oracle や Controller に計算させない。
   4. stale: Add 3/Remove 1、1 id、Tick 0〜2 retain 内、Tick 3 外では Tick 3 Add 配送が stale、Tick 3 Remove 発行、Tick 4 未ロードで残留 1。別列では Tick 3 前に Remove が発行済みで Tick 3 に Add→Remove が配送され残留 0。再入と終了時未完了も照合。
   5. duplicate の 3 種の少なくとも各 1 件はその Tick を FAIL・以後無効と記録、後の値を有効扱いしない。正遅延で snapshot 差から再構成した id と、test 用の既知の要求列を照合。配送 view は次の AdvanceTick 前に消費する。
-  6. 実装は Streaming の test 領域に閉じ、Runtime、asmdef、共通 Harness 等に変更しない。`#nullable enable`、日本語の設計意図と test の保証を記述する。
-- B4 導出案（予算凍結は S-9a-3）: 停止 Tick s の P で `need` = desired のうち未ロードまたは Remove pending の個数、M = maxInFlight、A/R は正の遅延、D = max(A,R)。候補・settings 固定、模型への要求は当該 Controller だけ、duplicate・再入例外なし、focus が s 以降固定、各 Tick で Controller を呼ぶ模型の下で、保守上界 `D + ceil(need/M) * A` を提案する。s より前の Add/Remove と、s の retain 外への Remove は遅くとも s+D に配送される（保留 Add への Remove は両期限の遅い方）。s 以後 desired 外への Add は出ず、desired への新 Remove も出ない。s+D には desired の Remove は消え、以後 need 以下の残りを同時 M 件、A Tick 以下の波で運べる。s で loaded かつ Remove pending でない desired は失われない。最後の配送後の同 Tick は要求なしの確認にも使える。前提を満たさなければ式を適用しない。これは静的な導出案で、実 Controller の有限試行だけを証明としない。停止時既存の外側 Add で枠が満杯、両 pending、Remove 中の desired への再入、need=0 安定を手表で検証し、A2・外部レビューが導出を検討する。
+  6. 観測入力と結果の識別: Tick の欠落・重複、duplicate が 0 なのに P→Q の resident が変化、既存 pending が消滅、新規 Add/Remove pending id 数が種別ごとの要求累計差と不一致、または直前 Q・配送列・次 P が模型と整合しない場合は、対象反復を入力不正として無効にする。配送は種別・順に適用するため同期限 Add→Remove は合法。検出はこの範囲に限り汎用 trace validator は作らない。遠い id の優先と未収束は入力が整合するなら有効な政策の結果として残す。duplicate は他の不整合より先に反復全体を明示 FAIL・無効とし、その Tick 以後の件数は無効、それ以前の値は診断用に残す。各場合について、意図的に期待する判定を返したとき NUnit の自己 test が Passed となることを確かめ、意図的な FAIL を Unity テスト自体の失敗と混同しない。
+  7. 実装は Streaming の test 領域に閉じ、Runtime、asmdef、共通 Harness 等に変更しない。`#nullable enable`、日本語の設計意図と test の保証を記述する。
+- B4 導出案（予算凍結は S-9a-3）: 停止 Tick s の P で `need` = desired のうち未ロードまたは Remove pending の個数、M = maxInFlight、A/R は正の遅延、D = max(A,R)。候補・settings 固定、模型への要求は当該 Controller だけ、duplicate・再入例外なし、focus が s 以降固定、各 Tick で Controller を呼ぶ模型の下で、保守上界 `D + ceil(need/M) * A` を提案する。s より前の Add/Remove と、s の retain 外への Remove は遅くとも s+D に配送される（保留 Add への Remove は両期限の遅い方）。s 以後 desired 外への Add は出ず、desired への新 Remove も出ない。s+D には desired の Remove は消え、以後 need 以下の残りを同時 M 件、A Tick 以下の波で運べる。s で loaded かつ Remove pending でない desired は失われない。最後の配送後の同 Tick は要求なしの確認にも使える。さらに Oracle の desired・retain と Controller の集合、および Oracle の距離順と Controller の順序が、その入力の全候補・focus・該当 Tick で一致する領域に限る。float の丸めで半径境界・距離順が変わりうるため、有限値というだけでは保証しない。S-9a-3 は測定前に独立した根拠で各 workload の成立域を確認するか、曖昧な結果を別分類する。測定後に不都合な結果を前提違反として消さず、測定結果と適用可否の根拠を併記する。これは条件付きの静的な導出案で、実 Controller の有限試行だけを証明としない。停止時既存の外側 Add で枠が満杯、両 pending、Remove 中の desired への再入、need=0 安定を手表で検証し、A2・外部レビューが導出を検討する。
 - 分割判断: 接続と計測器は独立に失敗しうるが、接続は計測器を実対象へ適用する最低条件で、同じ小さい test と同一 Phase C で判定できる。workload 実測は別スライスのままとする。
-- GO: AC1〜6 全件の証拠と全 EditMode の規定結果、構造・差分検査が揃い阻害反証なし。未実行・欠落・異常は GO としない。NO-GO: 条件の反証または必須結果の不成立。Unity プロセス終了結果と XML の結果は別記する。
-- 停止: 契約の変更、ゼロ遅延対応、Runtime hook が必要、独立な期待の導出不能、接続の前提が破れる場合は B を止め A に戻す。A3 後の決定記録・例外承認: なし。未決事項: 外部レビューでの B4 上界の検討、C' 担当の予約、owner の凍結判断。
+- 判定の優先順: 信頼できる必須 case の Failed、または AC・常時契約への具体的な反証があれば、exit の値にかかわらず NO-GO。反証はないが必須 case が未実行・欠落・Skipped・Inconclusive、XML 不在・不整合、終了異常などで証拠が不足する場合は未判定。GO は AC1〜7 全件の証拠と全 EditMode の規定結果、構造・差分検査が揃い阻害反証がない場合だけ。Unity の XML・step とプロセス終了結果はそれぞれ記録する。
+- 停止: 契約の変更、ゼロ遅延対応、Runtime hook が必要、独立な期待の導出不能、接続の前提が破れる場合は B を止め A に戻す。A3 後の決定記録・例外承認: なし。未決事項: 修正案の最終照合、C' 担当の予約、owner の凍結判断。
 
 ## 3. 責務マップ
 
 - `Tests/Streaming/Benchmark/StreamingBenchmarkOracle.cs` 新規 0→約 100 行: 候補と focus から集合と距離を独立計算。test 内、実行ごとの寿命。Runtime のデータ型のみ依存。
 - `StreamingBenchmarkRunner.cs` 新規 0→約 150 行: Tick 順序と実 Controller・backend 接続、snapshot 採取。1 反復の寿命。backend と Oracle を利用。
-- `StreamingBenchmarkMetrics.cs` 新規 0→約 150 行: 同一形式の P/Q、配送列、counters と oracle 集合を受け取る純集計。配送 view は次の AdvanceTick 前にコピーする。実接続と手書きの異常列の両方が同一集計経路を通る。test は配送を記述し、期待値を集計器や oracle から生成しない。
+- `StreamingBenchmarkMetrics.cs` 新規 0→約 150 行: 同一形式の P/Q、配送列、counters と oracle の desired・retain 集合および id ごとの最小二乗距離を受け取る純集計。配送 view は次の AdvanceTick 前にコピーする。実接続と手書きの異常列の両方が同一集計経路を通る。test は配送を記述し、期待値を集計器や oracle から生成しない。
 - 対応 test 群 新規 0→約 350〜500 行: 手表と異常列、実 Controller 接続。test case がそれぞれ独立した保証を持つよう分ける。500 行・3 責務・50% 増を超える場合は理由を構造レビューで再評価。
 - 既存 backend 416 行: 原則変更なし。履歴追加なし。新規型は既存 `OneStarMaker.Tests` 内、公開 API と asmdef を増やさない。
 
@@ -55,10 +57,14 @@
 
 ## 5. テストとレビュー計画
 
+- 手計算 fixture の最小基準（実装者は case ID を維持し期待値を test に明記する）:
+  - F1: 2 id A/B の中心は (0,0,0)/(1,0,0)、常時 focus (0,0,0)、load 半径 2、unload 半径 3。共に常時 desired・retain、初期未ロード、M=1、Add/Remove 遅延とも 1。Tick 0 P は空、Q で A pending、Tick 1 P は A loaded、Q で B pending、Tick 2 P は A/B loaded・pending 0、Q で要求なし。各 Tick の IsLoaded 差は 2、Add 要求は 1/1/0、Q backlog は 1/0/0、pending Add 最大 1、発行待ちは A=0/B=1、ロード待ちは A=1/B=2、停止 Tick 0 から収束 2。集合も各時点で照合し、同数異 ID を失敗させる。
+  - F2: Tick 0 の P で A/B は発行可能、距離 A=1/B=2、Q で B のみ Add pending。順序違反は 1 組、A の未発行連続は 1。A/B が同距離なら違反 0。入力は合法で、政策の観測結果は有効。
+  - F3: AC1 第2列と AC4 の stale 0/1、上記の loaded + Remove pending 再入の値、および AC6 の不正・duplicate の分類を個別に照合する。観測区間 [1,2] の両 Tick で同一の A が retain 外 loaded、両 pending と要求が 0 の合法な不良政策列なら、未収束でも残留合計 2・pending 合計 0・要求合計 0。終了が Tick 1 なら窓未完了。
 - 固定 fixture は各 AC ごとに case ID と入力、Tick 毎の期待 P/Q・配送・値を test 内に手書きし、判定 C が一覧と test の対応を確認する。非ゼロ値だけでなく 0・未完了も明示する。B4 の少なくとも M=1、A=2、R=2、s の P が desired 2 個とも loaded かつ Remove pending の場合、need=2、D=2、上界 6 を手計算する。need=0 で保留なしの安定状態の実収束は 0、上界は 2 として過大評価を許す。
-- 差し戻し起点 filter: `OneStarMaker.Tests.Streaming.Benchmark`。判定必須: 上記 fixture 全件と最終全 EditMode。全回帰除外なし。C は XML の実行名と各 AC への対応を確認し、0 件・欠落・失敗を不合格とする。名前の接頭辞だけを証拠としない。
-- Phase C: `pwsh tools/run-tests.ps1 -Filter OneStarMaker.Tests.Streaming.Benchmark` と `pwsh tools/run-tests.ps1`。Editor バージョン、head、XML・log・step と runner exit / Unity exit を保存し独立判定。実行前に Harness README の native stall 停止規則を読む。動作確認は B 完了後に新 session が対象 head の小さい疎通を実行して生記録を残す。未知の接続経路は未確認、初回確認は Phase C。疎通できなければ基盤・契約・実装欠陥を分け A へ戻す。
-- 高コスト証拠: 最終全 EditMode。独立期待は AC の手表と test 定数、XML/log/step を固定対象とする。照合 script は不要（固定された小規模 case と test 名・結果・AC 対応表を C が直接照合）。fixture 本体と期待値は通常の test code、判定 evidence は Artifact Storage の規則に従う。
+- 差し戻し起点 filter: `OneStarMaker.Tests.Streaming.Benchmark`。判定必須: 上記 fixture 全件と最終全 EditMode。全回帰除外なし。C は XML の実行名と各 AC・F1〜F3 の対応を確認し、該当 case は全て Passed とする。0 件・欠落・Skipped・Inconclusive は証拠不足、Failed は失敗と区別し、いずれも GO にしない。名前の接頭辞だけを証拠としない。
+- Phase C: `pwsh tools/run-tests.ps1 -Filter OneStarMaker.Tests.Streaming.Benchmark` と `pwsh tools/run-tests.ps1`。Editor バージョン、head、XML・log・step と runner exit / Unity exit を保存し独立判定。全回帰では XML の整合性・実行集合・Failed/Skipped/Inconclusive の全件と各理由を照合する。対象 case が全て Passed、かつ全体に Failed が無いことが必要。信頼できる XML の Failed は step や exit の値に優先して NO-GO。反証がなく step failed・非 0 exit・他の Skipped/Inconclusive がある場合は成功に読み替えず、理由を特定して owner の裁定まで全回帰を未判定とする。XML 不在・壊れ・0 件も反証がなければ未判定とし、stall は定められた停止規則に従う。実行前に Harness README の native stall 停止規則を読む。動作確認は B 完了後に新 session が対象 head の小さい疎通を実行して生記録を残す。未知の接続経路は未確認、初回確認は Phase C。疎通できなければ基盤・契約・実装欠陥を分け A へ戻す。
+- 高コスト証拠: 最終全 EditMode。判定 C は先に非高コストの必須 case を実行し、暫定 C' の後、同じ head で全回帰を一度取得し、判定 C の最終判定と最終 C' を行う。独立期待は AC の手表と test 定数、XML/log/step を固定対象とする。照合 script は不要（固定された小規模 case と test 名・結果・AC 対応表を C が直接照合）。fixture 本体と期待値は通常の test code、判定 evidence は Artifact Storage の規則に従う。
 - 人間の視覚判断: なし。機械検査: `pwsh tools/docs-audit.ps1` と `pwsh tools/contract-audit.ps1`。
 - A0/A1: Codex / OpenAI。C' は B・判定 C と別系列の未関与担当を後で指定する。
 
@@ -67,6 +73,8 @@
 目的レビュー（GPT-6.2-sol / OpenAI、目的と利用者原文 hash `6aae08a2b558a1edbc518af3a0ca4c1cd76b446986222d967bc29fcf008655f3`）: 同数異 ID、境界、反復、診断を採用する。実 Controller は目的レビューの最小案では不要だが、模型と実対象の適合確認は依頼の明示条件のため採用しない。利用者の実行時の座標入力や手計算は不要とし、fixture 開発時の宣言と区別する。
 
 アーキテクチャレビュー（GPT-6.2-astra / OpenAI、base `61a1b6adf40c8f83b58778fd7cc5bfc2eec59617`、copy SHA256 `bc26be7bd5111f0371ba84789e6aafeaf0cb9f832a78cf15757b405eee0e9c9f`）: 未発行 Tick、未収束の窓、集計の入力境界、再入の待ち、B4 導出時期、接続 test の観測限界を採用。変更後を同担当が copy SHA256 `4157bcb67a305c6c92a0c50f105e4b3588aa945e979f613ccc7b1af9074524bd` で再レビューし、B4 に Controller 単独所有等の前提、発行可能集合、既 loaded 再入と同期限配送のロード達成時点を明示する指摘を採用した。修正は対象観点の明確化であり新たな責務を増やさない。
+
+外部計画レビュー P1〜P4（PR #229、head `91f556c`）: P1 は数値表現と B4 の成立領域、P2 は desired 区間の初回ロードと実発行待ちの分離、P3 は入力不正・政策結果・duplicate の区別、P4 は harvest での収束定義の置換として採用。Phase C の自己点検で、必須 case の Skipped/Inconclusive、全回帰 XML と exit の不一致、意図的な FAIL の自己 test の読み違いを追加で明確化した。目的・利用者は不変。これらは計数と判定に影響するため、アーキテクチャ・測定観点を同担当が base `61a1b6adf40c8f83b58778fd7cc5bfc2eec59617` と固定 copy SHA256 `d9fc49bb2cec46432d353557b0ffae1fd408b569d7de6897a12a3ca4c8c3c7c0` で再レビューした。観測終了時の達成値保持、Failed と証拠不足の優先順、正遅延における P/Q の不変条件、距離順集計への距離入力を補う指摘を採用。修正 copy SHA256 `e81feefa73810bfec6880393610a8bb9a218f39b4b42b472fed1e365b88fe215` を同担当が再照合し、4点の解消と合法な配送列・F1・判定優先順の整合を確認した。その後は F3 の窓の期待値と高コスト証拠の実施順を具体化した。外部採否と凍結は owner 未裁定。
 
 ## 6. Phase B 実装結果
 
