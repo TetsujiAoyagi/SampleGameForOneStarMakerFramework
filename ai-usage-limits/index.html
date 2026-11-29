@@ -55,6 +55,7 @@ svg{width:100%;height:auto;display:block}
 .legend i{display:inline-block;width:12px;height:12px;border-radius:2px}
 .update{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:6px;padding:12px 16px;margin:0 0 1.4em;font-size:.95rem}
 .note{font-size:.9rem;color:var(--muted)}
+pre{background:var(--code);padding:12px 14px;border-radius:6px;overflow-x:auto;font-size:.82rem;line-height:1.6;font-family:ui-monospace,"Cascadia Mono",Consolas,monospace}
 footer{margin-top:3em;font-size:.85rem;color:var(--muted)}
 a{color:var(--accent)}
 </style>
@@ -62,9 +63,9 @@ a{color:var(--accent)}
 <body>
 <main>
 <h1>品質保証を削る前に、AI の利用枠の消費を観測する</h1>
-<p class="lede">OneStarMaker（OSM）は AI を主体に開発していて、設計、独立レビュー、実装、検証、独立監査を分けています。利用枠に当たることが増えたので、工程を削る前に、どこで利用枠を使っているかを手元のログで探しました。約 40 分の調査で、偏りが 2 つ見つかりました。新しい計測の仕組みも OSS も要りませんでした。</p>
+<p class="lede">OneStarMaker（OSM）は、Unity でゲームを作るための個人開発のフレームワークです。code の大半は AI のコーディングエージェントが書き、人間は方針を決めて結果を確かめます。AI は自分の書いたものの誤りを見落としやすいので、設計、設計のレビュー、実装、検証、独立した監査を、別のセッションや別の model に分けています。利用枠に当たることが増えたので、工程を削る前に、どこで利用枠を使っているかを手元のログで探しました。約 40 分の調査で、偏りが 2 つ見つかりました。新しい計測の仕組みも OSS も要りませんでした。</p>
 
-<div class="scope">範囲: 1 人の開発者の Windows PC に残っていた Claude Code と Codex のログ、直近 14 日（2026-11-15〜11-29）、調査日 2026-11-29。手元の全 project のログを混ぜて集計しました。ログの本文、path、session の ID は公開していません。product のログの形式は調査時点の観測で、将来も同じとは限りません。</div>
+<div class="scope">範囲: 1 人の開発者の Windows PC に残っていた Claude Code と Codex のログ、調査日 2026-11-29。集計の窓は直近 14 日ですが、実際に観測できた期間はサービスごとに違います。Claude Code は 2026-11-15〜11-29 の 14 日、Codex はログが残っていた 2026-11-19〜11-29 の約 10 日です。Codex の model の比較は、同じ作業を model を替えて流したものではありません。model の価格性能比や能力を測った結果ではありません。手元の全 project のログを混ぜて集計しました。ログの本文、path、session の ID は公開していません。product のログの形式は調査時点の観測で、将来も同じとは限りません。</div>
 
 <div class="cards">
   <div class="card"><div class="k">Codex の週枠の増分のうち 1 セッション</div><div class="v">44.5%</div><div class="d">上位の段の model の対話セッション 1 本（概算）</div></div>
@@ -75,12 +76,12 @@ a{color:var(--accent)}
 <p class="note">2026-11-29 訂正: 公開当初、上のカードに「1 呼び出しあたり上位の段が下位の 5〜12 倍」と書いていました。この範囲は表の全ての組み合わせには成り立たず、割り当ても概算なので削りました（<a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/227">PR #227 のレビュー</a>の指摘）。</p>
 
 <h2>きっかけ: 計画そのものを小さくした</h2>
-<p>最初の提案（ChatGPT）は、telemetry、評価、比較実験を含む 8 スライスの program でした。Fable は、作り込みすぎで判断につながらないと批判しました。ChatGPT は、まだ知らない非効率を探す観測にも価値があると反論しました。双方が見解を直した後、開発者が資源の優先順位を「利用枠 &gt; 人間の拘束時間 &gt; 追加の credits（原則追加しない）」と決めました。Grok（cursor[bot]）は、調査の手順の危うい所と、既存の記録との食い違いを確かめました。</p>
+<p>最初の提案（ChatGPT）は、telemetry、評価、比較実験を含む 8 段階の計画でした。Fable は、作り込みすぎで判断につながらないと批判しました。ChatGPT は、まだ知らない非効率を探す観測にも価値があると反論しました。双方が見解を直した後、開発者が資源の優先順位を「利用枠 &gt; 人間の拘束時間 &gt; 追加の credits（原則追加しない）」と決めました。PR のレビュー bot（Grok）は、調査の手順の危うい所と、既存の記録との食い違いを確かめました。</p>
 <div class="table-wrap">
 <table>
 <thead><tr><th>版</th><th class="n">行数</th><th>内容</th></tr></thead>
 <tbody>
-<tr><td>revision 0</td><td class="n">279</td><td>8 スライスの候補を含む program</td></tr>
+<tr><td>revision 0</td><td class="n">279</td><td>8 段階の作業の候補を含む計画</td></tr>
 <tr><td>revision 1</td><td class="n">64</td><td>探索的な調査 1 本</td></tr>
 <tr><td>revision 2</td><td class="n">78</td><td>利用枠の偏りの探索に限定。上限は壁時計 2 時間、外部ツール 2 候補まで</td></tr>
 <tr><td>調査</td><td class="n">—</td><td>約 40 分。既存のログを使い捨ての script で集計</td></tr>
@@ -97,13 +98,15 @@ a{color:var(--accent)}
 <tr><td>利用枠の履歴</td><td class="ok">取れた。session のログの <code>token_count</code> に、呼び出しごとの公式の使用率（5 時間枠・週枠）が残る</td><td class="bad">取れない。アプリで今の % を見られるだけで、ログには残らない</td></tr>
 <tr><td>token の内訳</td><td>input / cached / output / reasoning</td><td>input / cache 作成 / cache 読み / output（応答ごと）</td></tr>
 <tr><td>手元のログの最古</td><td>2026-11-19</td><td>2026-08-03</td></tr>
+<tr><td>この記事で集計した期間</td><td>2026-11-19〜11-29（約 10 日）</td><td>2026-11-15〜11-29（14 日）</td></tr>
 </tbody>
 </table>
 </div>
 <p>候補にしていた OSS（Tokscale、budi）は、product のログで足りたので入れませんでした。両ツールの機能が足りないという意味ではありません。</p>
 
 <h2>Codex: 週枠の消費は上位の段の model に偏った</h2>
-<p>呼び出しの間に週枠の使用率が増えた分を、時刻順で、その呼び出しの model と session に割り当てました。14 日間で割り当てられた増分は 119 ポイントです。</p>
+<p>Codex の model 名は、ログに記録された名前のまま載せています。この記事では便宜上、1 呼び出しあたりの消費が大きかった astra と sol を「上位の段」、luna を「下位の段」と呼びます。</p>
+<p>呼び出しの間に週枠の使用率が増えた分を、時刻順で、その呼び出しの model と session に割り当てました。観測できた約 10 日間で割り当てられた増分は 119 ポイントです。</p>
 <figure>
 <svg viewBox="0 0 480 196" role="img" aria-label="Codex の model ごとの、1 呼び出しあたりの週枠の増分の横棒グラフ。gpt-6-astra 0.35、gpt-6.2-sol 0.25、gpt-6.2-astra 0.15、gpt-5.6-luna 0.03、gpt-6-luna 0.02 ポイント">
 <g font-size="12" style="fill:var(--fg)">
@@ -155,7 +158,48 @@ a{color:var(--accent)}
 <li>200 応答を超えるセッションは 180 中 19（約 10.6%）で、token の 45.7% を占めました。上位 20 セッションで 48.8% です。</li>
 <li>Claude の利用枠が cache 読みをどの重みで数えるかは公開されていません。この表を利用枠の比率に換算できず、要因の順位も決まりません。</li>
 <li>作業の難しさ、model、長くなるセッションの選ばれ方、引き継ぎや cache の作り直しの費用があるので、分ければ必ず利用枠が浮くとは言えません。</li>
-<li>OSM が過去に測った SceneGraph の内訳（履歴の再読・新規の入力・出力・固定命令）とは区分が合わず、比べられません。</li>
+<li>OSM が 2026-08 に 1 つの開発作業（SceneGraph の機能）で測った内訳（履歴の再読・新規の入力・出力・固定命令）とは区分が合わず、比べられません。</li>
+</ul>
+
+<h2>自分の PC で追試する</h2>
+<p>使ったのは、各ツールが手元に書く JSON Lines のログだけです。以下は 2026-11 時点の Windows で観測した場所と項目で、ツールの更新で変わることがあります。macOS / Linux では <code>%USERPROFILE%</code> を <code>~</code> に読み替えてください。</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th></th><th>Claude Code</th><th>Codex</th></tr></thead>
+<tbody>
+<tr><td>場所</td><td><code>%USERPROFILE%\.claude\projects\&lt;project&gt;\*.jsonl</code>。subagent の分は <code>&lt;session&gt;\subagents\</code> の下</td><td><code>%USERPROFILE%\.codex\sessions\&lt;年&gt;\&lt;月&gt;\&lt;日&gt;ollout-*.jsonl</code></td></tr>
+<tr><td>見る行</td><td><code>type</code> が <code>assistant</code> で、<code>message.usage</code> がある行</td><td><code>payload.type</code> が <code>token_count</code> の行。model は <code>turn_context</code> の行の <code>payload.model</code></td></tr>
+<tr><td>使う項目</td><td><code>input_tokens</code>、<code>cache_creation_input_tokens</code>、<code>cache_read_input_tokens</code>、<code>output_tokens</code>、<code>message.model</code>、<code>timestamp</code></td><td><code>info.last_token_usage</code>、<code>rate_limits.primary</code>（5 時間枠）と <code>rate_limits.secondary</code>（週枠）の <code>used_percent</code> と <code>resets_at</code></td></tr>
+</tbody>
+</table>
+</div>
+<p>集計の手順は次のとおりです（擬似 code）。</p>
+<pre>
+# Claude Code: セッションの中の応答番号ごとの平均入力 context
+for file in projects/**/*.jsonl:
+    n = 0
+    for row in file where row.type == "assistant" and row.message.usage:
+        if row.message.id in seen: continue      # 同じ応答が複数行に分かれて書かれる
+        seen.add(row.message.id); n += 1
+        ctx = input + cache_creation + cache_read
+        bucket[帯(n)].add(ctx, output)
+
+# Codex: 週枠の増分を、時刻順でその呼び出しの model に割り当てる
+events = 全 file の token_count 行を timestamp 順に並べたもの
+prev = None
+for e in events:
+    w = e.rate_limits.secondary
+    window = round(w.resets_at / 1800)            # resets_at は呼び出しごとに数秒ぶれる
+    if prev and prev.window == window and w.used_percent >= prev.used:
+        increase[e.model] += w.used_percent - prev.used
+    calls[e.model] += 1
+    prev = (window, w.used_percent)
+</pre>
+<p>つまずいた所が 3 つありました。</p>
+<ul>
+<li>ログの最古の日付を file の更新時刻で決めると誤ります。更新時刻は最後に書いた時刻なので、file の中の最初の <code>timestamp</code> を見てください。</li>
+<li>Codex の使用率は整数で、並行して動くセッションの消費も同じ枠に入ります。割り当ては概算にしかなりません。</li>
+<li>Claude Code のログには利用枠の使用率が残りません。利用枠の側から見たいなら、作業の前後でアプリの使用量の表示を読んで、同じ時間帯の token と並べるしかありません（今回は試していません）。</li>
 </ul>
 
 <h2>調査の費用と限界</h2>
