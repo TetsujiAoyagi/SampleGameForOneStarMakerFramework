@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3b。分け方は §2.5）
-- status: `B 完了`（動作確認の前）
+- status: `動作確認 完了`（B へ差し戻し。§6 の「動作確認」）
 - branch: `claude/lan-content-origin`（PR の base は `develop`）
 - implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28、PR #219 の merge）
 - implementation head commit: `3d0626d97349c1b87169b970760d78bfbc738ab6`
@@ -20,11 +20,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 動作確認（Phase B の後）。
-  - 次の作業: implementation head で §5 の E 系列（driver `tools/s43b-lan-origin.ps1`、S0・P1・L1〜L6・Cleanup）を各 1 回通し、§6 の「動作確認」に生の観測と期待との差を書く。実機で初めて使う物は `Start-ScenarioHelper -ReadyFile` と模擬の server（§5 の未知の操作経路の (1)）。
+  - 次の Phase・役割: Phase B（動作確認からの差し戻し。B と発見 C の巡に数える 1 巡目）。
+  - 次の作業: §6 の「動作確認」の「検証経路の期待と違う観測」の D1〜D3 を直す（D1・D2 は driver `tools/s43b-lan-origin.ps1` の観測の欠け、D3 は模擬の server `tools/s43b-lan-server.ps1` の終了コード）。直した head で E 系列をもう 1 回、B 以外の実行担当が通す（動作確認の再実行）。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
-  - 読む範囲: 既定。
-  - 必要な権限: 窓のある Unity Editor と batch の Unity の起動（検証用の checkout X・Y）、補助の process（pwsh の模擬の server、loopback）。資格情報は要らない。
+  - 読む範囲: 既定（差し戻しなので §6〜§8 を含む）。
+  - 必要な権限: B は §5 の起点 filter と pwsh の test と driver の `-DryRun`。動作確認の再実行は窓のある Unity Editor と batch の Unity の起動（検証用の checkout X・Y）、補助の process（pwsh の模擬の server、loopback）。資格情報は要らない。
   - 停止規則: §2.7、§4 の差し戻し条件、§5 の観測の成立（F5）。Unity の終了 stall は Harness README の停止規則に従う。
   - 引き渡さないもの: なし（C' の blind 入力の規則は Phase C の後に適用する）。
 
@@ -503,11 +503,25 @@ driver `tools/s43b-lan-origin.ps1`（scenario `s43b`、checkout X と Y。引数
 
 ### 動作確認
 
-- 対象 head:
-- 条件ごとの実行担当・環境・実行したコマンド:
+- 対象 head: implementation head `3d0626d97349c1b87169b970760d78bfbc738ab6`（driver は B の記録 commit `987537a8` の worktree から実行。implementation head からの差分は本書だけ）。
+- 条件ごとの実行担当・環境・実行したコマンド: E 系列の全 case（S0・P1・L1〜L6・Cleanup）を B 以外の実行担当（Claude Code の別 session。Anthropic、Claude Opus 5.5）が 2026-11-29 に 1 回通した。この PC、Unity 6000.6.9f1、検証用の checkout X・Y は基盤が新しく作った `osm-v\s43b-X`・`osm-v\s43b-Y`（HEAD は implementation head）。コマンド: `pwsh -NoProfile -File tools/s43b-lan-origin.ps1 -RunId oc1 -Commit 3d0626d97349c1b87169b970760d78bfbc738ab6`（`-Only` の続きなし、試行は全 case 1 回）。driver の exit 0、全 case の `case-end` の `base` は `ok`、`quarantine` の行なし、各 case の `restore` は `gitStatusSame`・`headSame`・`indexClean` が true。Editor（case ごとに 1 つ）と batch（P1）と模擬の server（8 個）は全て `signaled` true・`forced` false。終了コードは server の 1 つ（D3）を除き 0。`helper-ready` は 8 個とも `ready`（`Start-ScenarioHelper -ReadyFile` の初めての実の使い方。§5 の未知の操作経路の (1)）。
 - 生の観測（出力、事前・事後の観測。合否は書かない）と保存先・状態:
-- 検証経路の期待と違う観測と、B への差し戻し:
-- `未実施` の条件と理由・担当:
+  - P1: batch の終了コード 0。`last-result.json` の revision `20261129T065210421Z-684d8ae3…`、manifestSha256 `ea87f6b2…3407`、head は同じ組。`transport.json` の `files` は 253 個、大きさの和 6549009。止める file（driver の選択）は `06665d9e….cf`（93904 bytes）、L2 で切る file は `0b07cb85….cf`（576604 bytes）。
+  - L1: 進捗の読み `True|0|{operation 1, samplegame-lan, deliveredBytes 107576, totalBytes 6549009}`（07:10:05.499Z）。止まっている間の読む `eval` は `6000.6.9f1` を返した（07:10:06.366Z）。server の記録は `stall-start` 07:10:05.292Z → `released` 07:10:06.373Z、間に `closed` なし。結果 `Acquired`、`targetOrigin`・`bytesOrigin` `samplegame-lan`、`digestAuthority` `Declared`、revision と digest は P1 と同じ。試行は「Target 手元 NotFound、Target LAN Target、Fetch 手元 NotFound、Fetch LAN Installed」の順。選んだ base の記録は同じ組。Play: `isPlaying` True、`Title` の load の記録は同じ revision・digest、`ContentDirectory`、`registered-content-directory`、`VerifiedDigest`。入口の record の `record.state` は `StartupFailed`（`exceptionCount` 1、`firstFailure` は `ArgumentOutOfRangeException`。Editor の log の stack は `UnityEditor.Search.SearchDatabase.GetDefaultSearchDatabase` ← `SearchInit.IndexationOnStartup` ← `EditorApplication.Internal_CallDelayFunctions`。新しく作った checkout の Library の Editor）。§2.4 の AC1 の欄にはこの record の状態は無い。cache は前 `installed` 空 → 後 R0 1 件、`staging` 空。
+  - L2: 切断の試行は `NotFound`、LAN の Fetch は `Unreachable`（`HTTP response body ended after 65536 of 576604 bytes (Content-Length).`）。server の `closed` 07:12:40.510Z、`finishedUtc` 07:12:40.547Z。cache の前と切断の後は `installed`・`staging` とも空。program を外した 2 回目は `Acquired`（LAN から Installed）、cache は R0 1 件・`staging` 空。
+  - L3: (b) `stall-start`（`transport.json`、head の前）07:13:36.695Z、`finishedUtc` 07:14:06.822Z、`NotFound`、LAN の Fetch `Unreachable`（`HTTP response headers timed out after 00:00:30.`）。(c) `stall-start`（content の body、65536 bytes）07:14:17.853Z、`finishedUtc` 07:14:47.884Z、`NotFound`、LAN の Fetch `Unreachable`（`HTTP response body idle timed out after 00:00:30 (65536 of 93904 bytes).`）。fault の後の cache はどちらも空、`staging` 空。回復の取得は 2 回とも `Acquired`（LAN から Installed、`AlreadyInstalled` ではない）。server の 2 つの止めた接続の `closed` は、両方とも server の stop の時（07:14:57.267Z）に記録された。
+  - L4 (d): 準備の取得 `Acquired`、`playRevision` R0、cache R0 1 件。head の前で止まる program の取得（番号 2）の間、server の head の `stall-start` 07:15:52.481Z の後に送った 1 つの `eval` の応答は `True|ok|07:15:54.295Z`（`IsRunning`、`Inspect()`、時刻。`ProgressJson` は返していない）。入口の record は `Blocked`、rule `NoVerifiedCandidate`、理由は `No verified installed content for 'spring-full'. Content acquisition is running; cancel it or wait until it finishes, then press Play again.`（`Content cache lock is unavailable` を含まない）、`isPlaying` False。取得 2 は `NotFound`、LAN の Target `Unavailable`（`Head cannot be read: HTTP response headers timed out after 00:00:30.`）、`finishedUtc` 07:16:24.203Z。
+  - L4 (a)(b): 取得（番号 3）の進捗の読み `True|2|{operation 3, samplegame-lan, 107576, 6549009}`（07:16:29.005Z）。server の `stall-start` 07:16:28.548Z。`Inspect()` の `eval` の応答は `failed|07:16:29.775Z|Content cache lock is unavailable.`（例外の message だけで、失敗の code は記録していない。D2）。Play を送る `eval` の応答は `True|07:16:30.628Z`（`IsRunning` と時刻）。入口の record は `Blocked`、理由は (d) と同じ文、`isPlaying` False。取得 3 は `NotFound`、LAN の Fetch `Unreachable`（無通信の期限）、`finishedUtc` 07:16:58.599Z。
+  - L4 (c): `Start` は番号 4（1 つ目は 3）。進捗の読み `True|3|{operation 4, samplegame-lan, 107576, 6549009}`（07:17:04.881Z）。server の 2 つ目の `stall-start` 07:17:04.340Z。Cancel を送った時刻（Editor の側）07:17:05.874Z、結果は番号 4 で `Canceled`（LAN の Fetch `Canceled while installing.`）、`finishedUtc` 07:17:05.974Z。その後の `Inspect()` は `ok`。cache の case の前と後は `installed`・`staging` とも空。止めた接続の `closed` は server の stop の時（07:17:08.974Z）。
+  - L5: (a) `IntegrityFailure`、LAN の Fetch `Integrity`（`content/044a2c5c….cf digest differs from the manifest`）、cache 空。(c) `Acquired`、`targetOrigin` `samplegame-local-publish`、`bytesOrigin` `samplegame-lan`、手元の Fetch `Integrity`、LAN の Fetch `Installed`、cache R0 1 件・`staging` 空。
+  - L6: 2 つの `Start` は両方とも番号 1（2 つ目の前の読みは `True|0|{operation 1, …, 107576, …}`）。`stall-start` 07:19:01.212Z → `released` 07:19:03.238Z。結果 `Acquired`（LAN）。server の記録で content の 253 個の path は各 1 回の request（止めた file は `stall-start`・`released`・`completed` の 1 つの request）。`transport.json` は 2 回（L1 の 1 回の取得と同じ回数）。
+  - 保存先・状態: 基盤の run の root（driver のある worktree の `TestResults/scenario/s43b/oc1/` の `driver.jsonl`・`base/`・`evidence/`）。未保存（ローカルの作業 directory にだけあり、Artifact Storage への保存・引渡しはしていない）。Cleanup が外部 root（cache、fixture、server の状態の directory）を消したので、server の `requests.jsonl` は `evidence/` の写しだけが残る。
+- 検証経路の期待と違う観測と、B への差し戻し（3 件。B へ戻す）:
+  - D1（§5 の観測の成立 F5）: F5 は「server を止めてから観測する case（L1、L4 の (a)(b)(d)、L6）では、観測の `eval` が同じ応答で `IsRunning` と `ProgressJson` の `operation` を返し、記録に残す」。L4 の観測の `eval` は、(a) の `Inspect()` が `IsRunning` も `operation` も返さず、(b) の Play と (d) の Inspect・Play は `IsRunning` だけを返し `operation` を返さない（L1 と L6 の進捗の読みは両方を返す）。driver の `$inspectTemplate`・`$runningPlay`・`$runningInspectPlayTemplate`。
+  - D2（AC5 (a) の観測）: AC5 (a) は `Inspect()` が `Busy` で失敗すること。driver の `$inspectTemplate` は例外の message だけを残し、message `Content cache lock is unavailable.` は `ContentCacheStore` の `Busy` と `LockUnavailable` の両方に使われる（`ContentCacheStore.cs:115-120`）ので、残した記録から失敗の code を読めない。
+  - D3（§5 の server の形）: §5 は server が `stop` の file で終わる時の終了コードを 0 とする。L4 の 2 つ目の server（`lan-b`、PID 33520。(a)(b) と (c) の止めた接続を持った）は `signaled` true・`forced` false・`exitCode` 1。同じ case の `lan-d`（head の前の止めた接続を持った）と他の 6 個は 0。server の標準出力・標準誤差は記録に無く、状態の directory は Cleanup で消えたので、終了コード 1 の理由は残っていない。
+  - 原因の調査と再実行はしていない。
+- `未実施` の条件と理由・担当: なし。
 
 ## 7. Phase C
 
