@@ -106,10 +106,10 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 
 - **D-1 Play を押した時の取得の始め方:** tick の最終の判定が `NoVerifiedCandidate` で、その Play でまだ取得を始めていなければ、入口は record を `Acquiring` にして取得の操作を始め（きっかけ `PlayEntry`）、transaction は相 `Acquiring` に入る。取得の操作が既に走っていれば、新しく始めずにその操作を待つ（合流）。1 回の押下で始める取得は高々 1 回で、待つ取得は高々 2 回（合流した 1 回と、合流した取得の対象が違った時の自分の 1 回）。「対象が同じ」は、取得の操作が始めた時に結果に書く contentSet と、正規化した cache root（`ContentBaseSelection.NormalizeCacheRoot` と同じ規則。大小文字を区別しない）が、入口の判定の宣言と cache root と同じことを言う（A3 で G-2 を採用。値は launcher が結果で渡し、transaction は設定の file を読まない）。
 - **D-2 待ち方と結果の持ち方:** 取得の終わりは update の tick で知る（非同期の継続で transaction を動かさない）。取得の操作は始めた時に操作の id（GUID。番号は reload で 1 から振り直されるので id で結ぶ）を作り、終わった結果を id ごとに `SessionState`（`OSM.ContentAcquire.Outcomes.v1`）へ直近 8 件まで残す（所有者は launcher、寿命は Editor の process。窓の `LastResultJson` は今のまま直近の 1 件）。待ち手（入口の transaction と依頼の処理）は id を持ち、終わりを「走っている操作の id でなく、その id の結果が残っている」で読む。走っていないのに id の結果が無い時（8 件より古くなった、process をまたいだ）は「結果が見えない（`OutcomeUnavailable`）」として、入口は Play に進まず、id と理由つきの `Blocked` にする（A3 で G-1・V-4 を採用）。入口が取得を待っている間、窓の「Acquire content」は押せない。待ちの間に来た `ExitingEditMode`（2 度目の押下）は Play を取り消すだけで、計画も取得も増やさない。
-- **D-3 終わった後:** 取得が終わった次の idle の tick で、facts を集め直して判定をやり直す。判定が介入（`Intervene`）なら今の順（未保存の asset の確認 → 複製 → 上書きの段 → ledger → 計画の公開 → `EnterPlaymode`）を同じ tick で続ける。`NoVerifiedCandidate` なら、取得の結果（番号・状態・理由）を理由に足して `Blocked` にする（回復の値は変えない）。それ以外（Play 中・移行中、1 回の ledger が現れた、明示設定が現れた、競合）なら、「取得の間に Editor の状態が変わった。もう一度 Play を押す」で `Blocked` にし、他の入口の ledger の下で Play に入らない。compile 中・import 中なら同じく止める。
+- **D-3 終わった後:** 取得が終わった次の idle の tick で、facts を集め直して判定をやり直す。判定が介入（`Intervene`）なら今の順（未保存の asset の確認 → 複製 → 上書きの段 → ledger → 計画の公開 → `EnterPlaymode`）を同じ tick で続ける。`NoVerifiedCandidate` なら、取得の結果（番号・状態・理由）を理由に足して `Blocked` にする（回復の値は変えない）。候補がある時だけ当たる拒否の行（`BuiltWithReusableScenes`、`SnapshotNothingToCarry`、`SnapshotUnsupportedScenes`）なら、その計画の rule・理由・回復の値をそのまま使い、取得の結果を理由に 1 行足して `Blocked` にする（外部計画レビュー 1 件目の X-1 を採用）。「取得の間に Editor の状態が変わった。もう一度 Play を押す」の `Blocked` は、取得の前の判定で `NoVerifiedCandidate` より前の行に当たらなかったのに取得の後に当たるようになった時（1 回の ledger、明示設定、競合、Play 中・移行中）と、compile 中・import 中と、自分の取得の対象（contentSet・正規化した cache root）が再判定の時の宣言・cache root と違う時（待ちの間に Delivery の窓で cache root を変えた等。理由の文は「設定が変わった」。X-7 を採用）に限る。どの場合も他の入口の ledger の下で Play に入らない。取得を始める前に、候補が来ても止まると分かる拒否（再利用しうる Scene を開いた経路 Built）を前に判定して取得を省くことはしない（判定表の `Decide` の行と順を変えないため。取った content は次の Play で使える）。
 - **D-4 取消:** 窓の Cancel は今のまま取得の操作の全体を取り消す。取消で終わった後も D-3 のとおり判定し、他に検証済みの base があればそれで入り、Warning「取得を取り消した。install 済みの <revision> で Play する」を出す。
 - **D-5 取得の途中の domain reload:** 取得の操作は、始まってから終わるまで assembly の reload を保留する（`EditorApplication.LockReloadAssemblies` を始まりで 1 回、終わりの全ての経路で `UnlockReloadAssemblies` を 1 回。拒否した操作は保留しない）。これで、取得の task が失われて lock の file の handle と印の前の staging が残る経路を閉じる。script の編集は取得の終わりまで反映が遅れる（窓の取得の欄に 1 行出す）。保留しても reload が起きた時（保留が効かない reload、取得が終わった後で再 Play の前の reload）のために、入口は Editor の起動と reload の後（`[InitializeOnLoad]`）に record が `Acquiring` のままなら、「script の reload で Play の待ちが途切れた。もう一度 Play を押す」で `Blocked` にする。record は待っている取得の id を持ち、その id の結果が `SessionState` に残っていれば、結果（番号・状態・対象・取得元・digest の出所）を record に写してから閉じる（取得は成功したのに record から結果が消える読みを防ぐ。A3 で V-2 を採用）。閉じるかと閉じる理由は、record の値を受けて計画を返す Unity 無しの関数（`PlayEntryDecision` に置く）が決め、`PlayEntryRecord` は保存だけを持つ（A3 で G-3 を採用）。保留は取得の操作の始め方が持つ（3 つのきっかけで同じ）。
-- **D-6 取得の依頼（hook の公開入口）:** 公開入口は `tools/content-acquire-request.ps1`（引数 `-ProjectPath`。省けば script と同じ checkout の `unity`）で、依頼の file を別名に書いて置き換えるだけで Unity を起動しない。file は版 1 の `version`・`requestId`（GUID）・`requestedUtc`・`source`（既定 `script`）を持つ。Editor の側（`ContentAcquireRequests`、`[InitializeOnLoad]`）は約 1 秒ごとに file の有無を見て、Editor が idle（Play でも移行中でもなく、compile・import 中でなく、取得の操作が走っておらず、Play の入口の transaction が `Idle` で再 Play を待っていない）の時に、入口の今の RunPurpose で取得の操作を 1 回始める（きっかけ `Request`）。終わったら、file の `requestId` が始めた時と同じ時だけ消す（間に新しい依頼が書かれていれば残して、もう一度処理する）。始まらなかった（`Rejected`）時は消さずに次の機会に回す。形が読めない file は Warning を 1 回出して消す。
+- **D-6 取得の依頼（hook の公開入口）:** 公開入口は `tools/content-acquire-request.ps1`（引数 `-ProjectPath`。省けば script と同じ checkout の `unity`）で、依頼の file を別名に書いて置き換えるだけで Unity を起動しない。file は版 1 の `version`・`requestId`（GUID）・`requestedUtc`・`source`（既定 `script`）を持つ。Editor の側（`ContentAcquireRequests`、`[InitializeOnLoad]`）は約 1 秒ごとに file の有無を見て、Editor が idle（Play でも移行中でもなく、compile・import 中でなく、取得の操作が走っておらず、Play の入口の transaction が `Idle` で再 Play を待っていない）の時に、依頼の file を処理中の名前（`OSMContentAcquireRequest.processing.json`）へ rename して取り、入口の今の RunPurpose で取得の操作を 1 回始める（きっかけ `Request`）。処理中に script が書いた新しい依頼は元の名前に残るので、比べてから消す間の競合が無い（X-10 を採用）。消すかどうかは `Start(trigger)` が操作の id を返したか（走り始めたか）で決め、結果の `state` では決めない（X-2 を採用）: id を返さなかった（走っている・Editor が忙しい）時は処理中の file を元の名前へ戻し（元の名前に新しい依頼があれば処理中の file を消して新しい方を残す）、次の機会に回す。id を返した時は、結果がどの状態でも（開始の後の `Rejected`・`Failed` を含む）終わった時に処理中の file を消し、成功以外は理由を Warning に出す（毎秒の再試行にしない）。reload の後と Editor の起動の時に処理中の file が残っていれば、同じ規則で元の名前へ戻して処理し直す（`AlreadyInstalled` なら bytes を読まない）。形が読めない file は Warning を 1 回出して消す。
   - Editor が開いている時は数秒以内に始まり、閉じている時は次の起動の後に始まる。Editor を閉じたまま取得を済ませる batch の入口は作らない（Editor が開くまで Play は無いので、待ちの総量は変わらない。batch は Editor と project lock を取り合う。要る時に S5 か別の行が足す）。
   - 依頼の処理は入口の経路が Source でも行う（cache に入れるだけで Play を変えない）。
   - VCS の hook の file は repo に置かない。VCS ごとに置き場が違い、install は利用者の明示の操作で、tracked の hook はこの repo の開発者の checkout の動きを変えるからである。最小の hook は「checkout の後に `pwsh tools/content-acquire-request.ps1` を呼ぶ 1 行」で、README の「試す」に例を書く（Phase D の harvest）。SVN の型も VCS の型も OSM に入らない（program §7 の D8）。手で checkout する人は同じ script か窓のボタンを使い、同じ取得元の列と head の規則で取る。
@@ -152,14 +152,14 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 | AC1 | （S1、N1、N2、N3）tick の判定が `NoVerifiedCandidate` で走っている取得が無い時、入口は取得を 1 回始め、record を `Acquiring`（番号・きっかけ）にする。取得が終わるまで、未保存の asset の確認・複製・上書きの段・`ApplyForOnePlay`・`EnterPlaymode` を呼ばない。終わった後に候補があれば、今と同じ順でそれらを同じ tick に呼び、`EnterPlaymode` は 1 回。record の取得の欄が埋まる。経路 Built・Built + open scenes・Built + local edits の 3 つで同じ | 単体（port の呼び出し順の記録）、実機 E-C1（経路 Built） |
 | AC2 | （N1）`Acquiring` の間の `ExitingEditMode` は `CancelPlay` だけを呼び、計画の公開・取得の開始・判定を増やさない。合格例: 待ちの間に 3 回押しても、取得の開始 1 回、`EnterPlaymode` 1 回。不合格例: 2 度目の押下で 2 つ目の取得が始まる、終わった後に `EnterPlaymode` が 2 回 | 単体 |
 | AC3 | （S2、N3、N6）取得が `Acquired`・`AlreadyInstalled` 以外（13 章の 6 つ、`Rejected`、`Failed`）で終わり、判定がまだ `NoVerifiedCandidate` なら、`Blocked`、rule `NoVerifiedCandidate`、回復 `VerifyPlayBuild | SwitchToSource`、理由に番号・状態・取得の理由が入り、2 回目の取得を始めない。成功で終わったのに候補が無い（宣言と合わない等）時も同じ形で止まる | 単体、実機 E-C2 |
-| AC4 | （S3、N1）tick の時点で取得が走っていれば、取得を始めずにその番号を待ち、record に「合流した番号・id・きっかけ」を残す。終わった後に候補があれば Play に入る。合流した取得の対象（contentSet と正規化した cache root）が入口と同じで候補が無ければ、その結果で `Blocked`（自分の取得を始めない）。対象が違えば（宣言が違う、待っている間に cache root の設定が変わった）自分の取得を 1 回始める。合格例: cache A への取得の間に cache B へ設定を変えて Play → 待った後に B への取得が 1 回走る。不合格例: B に候補が無いのに「同じ宣言の取得が終わった」で止まる | 単体、実機 E-C3 |
+| AC4 | （S3、N1）判定が `NoVerifiedCandidate` で、tick の時点で取得が走っていれば、取得を始めずにその番号を待ち、record に「合流した番号・id・きっかけ」を残す。終わった後に候補があれば Play に入る。合流した取得の対象（contentSet と正規化した cache root）が入口と同じで候補が無ければ、その結果で `Blocked`（自分の取得を始めない）。対象が違えば（宣言が違う、待っている間に cache root の設定が変わった）自分の取得を 1 回始める。合格例: cache A への取得の間に cache B へ設定を変えて Play → 待った後に B への取得が 1 回走る。不合格例: B に候補が無いのに「同じ宣言の取得が終わった」で止まる | 単体、実機 E-C3 |
 | AC4b | （N3）待っている id の結果は、別の操作（窓・依頼）が後から結果を書いても読める（直近 8 件の範囲）。走っていないのに id の結果が無い時は `OutcomeUnavailable` で、Play に進まず、id と理由つきの `Blocked`。入口が待っている間、窓の「Acquire content」は無効 | 単体 |
 | AC5 | （S1 の取消の側、N1）待ちの間の取消で取得が `Canceled` で終わり、他に検証済みの base があればそれで Play に入り Warning を出す。無ければ `Blocked`（理由に `Canceled`） | 単体 |
-| AC6 | （N2、N6）`NoVerifiedCandidate` より前の行（batch、PlayMode テスト、再入、directory と再利用しうる Scene、1 回の ledger、明示設定、競合、経路 Source、混成の経路が扱えない設定）と、候補がある経路 Built 系統の Play では、取得を始めない。取得の後の判定が介入でも `NoVerifiedCandidate` でもない時（1 回の ledger・明示設定が現れた、Play 中・移行中）と compile 中・import 中は、`ApplyForOnePlay` も `EnterPlaymode` も呼ばずに「状態が変わった」の `Blocked` にする。合格例: 待ちの間に検証 Play が ledger を置いて Play に入った → 入口は待ちの後に `Blocked` で、Play に入らない。不合格例: 入口が他の入口の ledger の下で `EnterPlaymode` を呼ぶ。既存の `PlayEntryDecisionTests`・`PlayEntryTransactionTests`・`PlayEntryLocalEditsTransactionTests` が変更なしで通る | 単体、既存 test |
+| AC6 | （N2、N3、N6）`NoVerifiedCandidate` より前の行（batch、PlayMode テスト、再入、directory と再利用しうる Scene、1 回の ledger、明示設定、競合、経路 Source、混成の経路が扱えない設定）と、候補がある経路 Built 系統の Play では、取得を始めず、走っている取得を待ちもしない。取得の後の判定が候補の後の拒否の行なら、その rule・理由・回復の値をそのまま使い、理由に取得の結果を 1 行足した `Blocked`（例: 取得の後に `BuiltWithReusableScenes` → rule `BuiltWithReusableScenes`、回復 `EmptyScene`）。取得の前に当たらなかった前の行に取得の後に当たる時（1 回の ledger・明示設定・競合が現れた、Play 中・移行中）と compile 中・import 中と、自分の取得の対象が再判定の宣言・cache root と違う時は、`ApplyForOnePlay` も `EnterPlaymode` も呼ばずに「状態が変わった」（対象の違いは「設定が変わった」）の `Blocked` にする。合格例: 待ちの間に検証 Play が ledger を置いて Play に入った → 入口は待ちの後に `Blocked` で、Play に入らない。不合格例: 入口が他の入口の ledger の下で `EnterPlaymode` を呼ぶ、`BuiltWithReusableScenes` を「状態が変わった」にして回復 `EmptyScene` を落とす。既存の `PlayEntryDecisionTests`・`PlayEntryTransactionTests`・`PlayEntryLocalEditsTransactionTests` が変更なしで通る | 単体、既存 test |
 | AC7 | （N2）`ApplyForOnePlay` は、取得の待ちの後の tick で、`EnterPlaymode` の直前にだけ呼ばれる（同じ tick に無い呼び出しは不合格） | 単体（呼び出しの tick の番号の記録） |
-| AC8 | （N4、S6）取得の操作は、始まった時に reload の保留を 1 回取り、成功・失敗・例外・取消の全ての終わりで 1 回だけ離す。拒否した操作は取らない。実機: 取得を始めた直後に `EditorUtility.RequestScriptReload()` を送ると、Editor の log で `[ContentAcquire] #<n> start` → `#<n> end state=Acquired` → reload の行の順になり、start と end の間に reload の行が無い。install と選んだ base の記録が残る | 単体（保留の port の取得と解放の回数）、実機 E-C6 |
-| AC9 | （N1、N3）入口の初期化（Editor の起動と reload の後）で record が `Acquiring` なら `Blocked`（理由に「script の reload」）にする。待っている id の結果が `SessionState` に残っていれば、閉じる前に record の取得の欄へ写す（順: 取得の成功 → 結果の保存 → reload → 初期化で写して閉じる。この順で record の取得の欄が空なら不合格）。閉じる判断は Unity 無しの関数の単体で見る。実機: Play を押して `Acquiring` の間に reload を求めると、record の最後の状態は「取得した revision の `EnteredPlay`」か「reload の理由の `Blocked`」のどちらかで、`Acquiring`・`Planned` のまま残らず、`isPlaying` が record と合い、入口の計画の公開は高々 1 回 | 単体（record）、実機 E-C7 |
-| AC10 | （S4、S5、N7）依頼の処理: file が無ければ何もしない。idle なら始め、idle でなければ始めない。始まらなかった（`Rejected`）時は消さない。終わったら同じ `requestId` の時だけ消し、違えば残して次に処理する（`requestId` は書くたびに新しい GUID）。処理の途中の reload の後は file が残るので、もう一度処理する（`AlreadyInstalled` で bytes を読まない）。形が読めない file は Warning を出して消す。script: 引数の project（`ProjectSettings/ProjectVersion.txt` がある directory）の `UserSettings/` にだけ別名から置き換えて書き、project でない path では書かずに非 0 で終わる。実機: Editor が開いている時の script で取得（`Request`）が始まって終わり、file が消え、次の Play が取得した revision を使い、Play の取得は起きない。Editor が閉じている時の script で file が残り、起動の後に取得（`Request`、番号 1）が始まって終わり、file が消える | 単体（依頼の規則）、script の offline test、実機 E-C4・E-C5 |
+| AC8 | （N4、S6）取得の操作は、始まった時に reload の保留を 1 回取り、成功・失敗・例外・取消の全ての終わりで 1 回だけ離す。解放は、id の結果を `SessionState` に保存し走っていない状態にした後で、間に `await` を挟まない（X-8 を採用。単体で「解放の口が呼ばれた時点で `TryGetOutcome(id)` が読める」を見る）。拒否した操作は取らない。reload の行は、本書が `ContentAcquireRequests` の初期化（`[InitializeOnLoad]`）で出す 1 行 `[ContentAcquire] domain initialized`（X-5 を採用。Unity 自身の行は使わない）。実機: 取得を始めた直後に `EditorUtility.RequestScriptReload()` を送ると、Editor の log で `[ContentAcquire] #<n> start` → `#<n> end state=Acquired` → reload の行の順になり、start と end の間に reload の行が無い。加えて、送る `eval` の後で `IsRunning` が真の間に読む `eval` を 1 回以上通し、その時点で送る `eval` が置いた static の印が残っている（domain が reload されていない）。取得が 1 回の読みより先に終わった run は未観測で、合格に数えない。install と選んだ base の記録が残る | 単体（保留の port の取得と解放の回数と順）、実機 E-C6 |
+| AC9 | （N1、N3）入口の初期化（Editor の起動と reload の後）で record が `Acquiring` なら `Blocked`（理由に「script の reload」）にする。待っている id の結果が `SessionState` に残っていれば、閉じる前に record の取得の欄へ写す（順: 取得の成功 → 結果の保存 → reload → 初期化で写して閉じる。この順で record の取得の欄が空なら不合格）。閉じる判断は Unity 無しの関数の単体で見る。実機: Play を押して `Acquiring` の間に reload を求めると（reload を送る同じ送る `eval` が、その時点の `IsRunning` と transaction の相を返し、記録する。どちらかが偽・`Acquiring` でなければ未観測で、合格に数えない。X-4 を採用）、record の最後の状態は「取得した revision の `EnteredPlay`」か「reload の理由の `Blocked`」のどちらかで、`Acquiring`・`Planned` のまま残らず、`isPlaying` が record と合い、入口の計画の公開は高々 1 回 | 単体（record）、実機 E-C7 |
+| AC10 | （S4、S5、N7）依頼の処理: file が無ければ何もしない。idle なら処理中の名前へ rename して始め、idle でなければ触らない。`Start` が id を返さなければ元の名前へ戻す（元の名前に新しい依頼があれば処理中の file を消す）。id を返したら、結果の状態に依らず終わった時に処理中の file を消し、成功以外は Warning を出す（例: `Start` が受理 → 結果が `Rejected` → file が消え、次の 1 秒で取得を始め直さない）。処理中に書かれた新しい依頼は元の名前に残り、次に処理される。reload の後と起動の時の処理中の file は元の名前へ戻して処理し直す（`AlreadyInstalled` で bytes を読まない）。形が読めない file は Warning を出して消す。script: 引数の project（`ProjectSettings/ProjectVersion.txt` がある directory）の `UserSettings/` にだけ別名から置き換えて書き、project でない path では書かずに非 0 で終わる。実機: Editor が開いている時の script で取得（`Request`）が始まって終わり、file が消え、次の Play が取得した revision を使い、Play の取得は起きない。Editor が閉じている時の script で file が残り、起動の後に取得（`Request`、番号 1）が始まって終わり、file が消える | 単体（依頼の規則）、script の offline test、実機 E-C4・E-C5 |
 | AC11 | （N6）候補がある経路 Built の Play は、取得の操作を始めず、record の取得の欄が空で、Editor の log の Play の区間に `[ContentAcquire]` の start の行が無い | 単体、実機 E-C8 |
 | AC12 | （N5）Phase B の commit が変える file のうち、`PlayEntryTransaction.cs`・`PlayEntryInterceptor.cs`・`PlayEntryRecord.cs`・`ContentAcquireRequests.cs` が `ContentOriginSettings`・`ContentOrigins`・`IContentOrigin` を参照しない。`unity/Assets/OneStarMaker/` に差分が無い | 機械検査（`git grep`、`git diff --stat`） |
 | AC13 | （S7）checkout を使わない case の `Invoke-ScenarioCommand` は process を作らずに失敗し、case の記録の `base` に原因が出て driver は非 0。checkout を使う case の外部 command は今のまま。既存の driver（S4-2、S4-3a、疎通）の offline test が通り、本書の driver が走査の列と `-DryRun` の順の test に入る | 基盤の offline test |
@@ -203,9 +203,9 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 
 - S4-3a: 取得の操作と結果の欄、選んだ base の記録、入口の並び（18 章「宣言からの Play 経路」）。本書は結果に `trigger` を足すだけで、状態の 10 個と並びの規則を変えない。
 - S4-3b（未凍結の案。LAN_CONTENT_ORIGIN.md §2.8）: (1) `ContentAcquireLauncher.Start` の合流（同じ宣言・同じ cache root の要求は走っている操作の番号を返す）。本書の入口の合流（AC4）は、S4-3b の合流の有無に依らないよう、`Start` を呼ぶ前に走っている操作の番号を読む（無ければ始める）。(2) S4-3b の入口は取得が走っている間は候補を検証せずに理由つきで拒否する（D-8）。本書はその条件を消さず、transaction が走っている取得を見て待つので、検証した候補の段には取得が走っている間に着かない。検証から登録までの間に取得の install が入らない順は、依頼の処理が「transaction が `Idle` で再 Play を待っていない」時だけ始めることと、取得が Play の間と移行の間に始まらないこと（今のまま）で保つ（N4）。(3) 取得は thread pool で走る。本書の reload の保留は main thread で取って離す必要があるので、`RunAndStore` の終わりの継続（結果を置き、走っていない状態にする所）が main thread で動くこと、そうでなければ解放を `EditorApplication.delayCall` で main thread へ回すことを、S4-3b の `RunAndStore` に求める。(4) 待ちをやめる側は取消を呼ばずに待ちを捨てる（D-2 の 2 度目の押下は取消を呼ばない）。
-- S4-3d: base の選び方と pin。本書の 3 つのきっかけは pin を渡さず、S4-3d は `ContentAcquireLauncher` の設定の読み（`LoadSettings`）か request に pin を足せば、きっかけを変えずに済む。
-- S4-V: `Invoke-ScenarioCommand`、Editor の再起動、読む `eval` の reload をまたぐ読み直し（§9.1 の (b)）。本書が実の使い方を確かめ、D-8 の拒否を足す。
-- Phase B の順: program の既定（S4-3b → S4-3c → S4-3d の直列）に従う。本書の Phase B は S4-3b の merge の後に base を取り直し、§1 の現況と §3 の行数と、下の member の一覧を確かめ直す。検証は手元の directory の取得元だけで組み、LAN に依らない。
+- S4-3d: base の選び方と pin。本書の 3 つのきっかけは pin を渡さず、S4-3d は `ContentAcquireLauncher` の設定の読み（`LoadSettings`）か request に pin を足せば、きっかけを変えずに済む。合流の「対象が同じ」の比較（D-1）に pin を足すのは S4-3d（pin が待ちの間に変わった時の扱いを含む）。S4-3d の案は、pin が読めない時の `Rejected` を取得の操作が始まった後に返す。本書の依頼の処理は、`Start` が id を返した後の `Rejected` で依頼を消す（D-6）ので、毎秒の再試行にならない（X-2・X-7 を採用）。
+- S4-V: `Invoke-ScenarioCommand`、Editor の再起動、読む `eval` の reload をまたぐ読み直し（§9.1 の (b)）。本書が実の使い方を確かめ、D-8 の拒否を足す。S4-4 の側（S4-4a の案）は、S4-4c も reload をまたいだ `eval` の拡張点を使い、先に merge した行が実装し後の行は base を取り直すとする。S4-4c が本書より先に merge したら、本書の Phase B は基盤のその部分を足さずに使い、§3 の `Scenario.psm1` の行数と §5 の未知の (1) を確かめ直す（X-9 を採用）。
+- Phase B の順: program の既定（S4-3b → S4-3c → S4-3d の直列）に従う。本書の Phase B は S4-3b の merge の後に base を取り直し、§1 の現況と §3 の行数と、下の member の一覧と、S4-4c が先に merge したかを確かめ直す。検証は手元の directory の取得元だけで組み、LAN に依らない。
 
 **Phase B が変える file・member（共有の file は member で書く）:**
 
@@ -221,7 +221,7 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 | ID | 項目 | 本書の案 |
 |---|---|---|
 | O-1 | 目的・利用者の 2 欄の文言（A0 で起草。A1 で改めていない） | 今の文言で承認 |
-| O-2 | 遊べる Player の入口が base の install を代わりに行うこと（S4-3a の A1 の振り分けでは S4-3c） | S4-3d-2（S4-3d の A1 が足した案の行）へ移す（§2.7 の契機 1）。認めない時は S4-3c-3 として、遊べる Player の build を使う別の行にする |
+| O-2 | 遊べる Player の入口が base の install を代わりに行うこと（S4-3a の A1 の振り分けでは S4-3c） | S4-3d-2（S4-3d の A1 が足した案の行）へ移す（§2.7 の契機 1）。S4-3d の O-1 と一緒に裁定する。受け取る側の記載は #222 の修正で S4-3d-2 の行に足す。どちらかが認められない時は S4-3c-3 として、遊べる Player の build を使う別の行にする（X-6 を採用） |
 | O-3 | program §4.2 の 4 行目（`Menu → Game`）の所有。revision 全体の配布の下では Play を押した時の取得と同じ操作になり、Play を始めてから取る先読みは要求の時点の install が出来てから意味を持つ | 本書が「Play を押した時の取得」で答え、残りの先読みを S4-4 の入力にする。§4.2 の表の所有の欄は Phase D の harvest で直す |
 | O-4 | program の S4-3c の行の gate にある「cache の掃除」を、known-good の昇格の呼び手・壊れた install を直す操作・U11 の (t) と一緒に S4-3c-2 へ送る | 送る。開始の条件は S4-3c の Phase D の後（時期は owner） |
 
@@ -270,16 +270,16 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 - namespace: 新しい C# は既存の `SampleGame.DependOnAll.Editor.Build`、test は `SampleGame.Tests.Editor.Build` を継ぐ（同じ入口と取得の操作の仲間で、asmdef も同じ）。
 - 新しい公開 API: なし（Framework）。SampleGame の public の class `ContentAcquireLauncher` に足す member は internal で、public の `Start()`・`Cancel()`・`LastResultJson`・`LastOperation`・`IsRunning` の契約は変えない。
 - asmdef の参照: なし。
-- 新しい状態: transaction の相 `Acquiring`（メモリ）、record の状態 `PlayEntryState.Acquiring` と取得の欄（待っている id を含む。`SessionState`。enum は名前で保存し末尾に足す）、結果の欄 `trigger` と `operationId`、id ごとの結果（`SessionState` の `OSM.ContentAcquire.Outcomes.v1`、直近 8 件）、依頼の file（`UserSettings/OSMContentAcquireRequest.json`）、reload の保留（取得の操作の寿命）。`SceneState` には触れない。
+- 新しい状態: transaction の相 `Acquiring`（メモリ）、record の状態 `PlayEntryState.Acquiring` と取得の欄（待っている id を含む。`SessionState`。enum は名前で保存し末尾に足す）、結果の欄 `trigger` と `operationId`、id ごとの結果（`SessionState` の `OSM.ContentAcquire.Outcomes.v1`、直近 8 件）、依頼の file（`UserSettings/OSMContentAcquireRequest.json` と処理中の名前 `OSMContentAcquireRequest.processing.json`）、reload の保留（取得の操作の寿命）。`SceneState` には触れない。
 
 ## 4. 実装計画
 
 - 変更対象: §3 の file。
 - 順序:
   1. 基盤: `Invoke-ScenarioCommand` の拒否と offline test、README の 2 行。
-  2. `ContentAcquireLauncher`: `trigger`、`RunningOperation`、`TryGetOutcome`、reload の保留と解放、単体 test。
-  3. `PlayEntryRecord`: 状態 `Acquiring`、取得の欄、途切れた待ちの閉じ、単体 test。
-  4. `PlayEntryDecision` の止まる計画 2 つ、`PlayEntryTransaction` の相 `Acquiring` と port、単体 test（新しい file）。
+  2. `ContentAcquireLauncher`: `trigger`・`operationId`、id ごとの結果の保存、`RunningOperationId`、`TryGetOutcome`、reload の保留と解放（結果の保存の後）、単体 test。
+  3. `PlayEntryRecord`: 状態 `Acquiring`、取得の欄、渡された計画と結果の保存、単体 test。閉じる判断は置かない。
+  4. `PlayEntryDecision` の止まる計画 3 つ（取得の結果つきの `NoVerifiedCandidate`、状態・設定が変わった、結果が見えない）と、reload の後に閉じる計画を返す関数、`PlayEntryTransaction` の相 `Acquiring` と port、単体 test（新しい file）。
   5. `PlayEntryInterceptor` の配線と初期化の閉じ、`PlayEntryWindow`。
   6. `ContentAcquireRequests` と単体 test、公開入口の script と offline test。
   7. driver `tools/s43c-acquire-triggers.ps1`、走査の列と `-DryRun` の test。
@@ -294,9 +294,9 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 ## 5. テストとレビュー計画
 
 - 単体テスト:
-  - `PlayEntryAcquisitionTransactionTests`: AC1（3 経路）、AC2、AC3（10 の終わり方の表）、AC4（同じ対象・宣言が違う・cache root が違う）、AC4b（結果が見えない、窓のボタンの無効）、AC5、AC9 の閉じる関数、AC6（前の行の全て、取得の後の状態の変化 4 種、compile 中）、AC7（tick の番号）。
+  - `PlayEntryAcquisitionTransactionTests`: AC1（3 経路）、AC2、AC3（10 の終わり方の表）、AC4（同じ対象・宣言が違う・cache root が違う）、AC4b（結果が見えない、窓のボタンの無効）、AC5、AC9 の閉じる関数、AC6（前の行の全てで始めず待たない、取得の後の候補の後の拒否の行 3 つで rule と回復の値がそのまま、取得の後の状態の変化 4 種、対象の違い、compile 中）、AC7（tick の番号）。
   - `ContentAcquireLauncherTests`: AC8 の保留の取得と解放（成功・失敗・例外・取消・拒否）、`trigger`、`RunningOperationId`・`TryGetOutcome`（後の操作が結果を書いた後でも前の id を読める、9 件目で最古が押し出される）。
-  - `PlayEntryRecordTests`: 取得の欄、`Acquiring` の閉じ（AC9 の単体の側）。
+  - `PlayEntryRecordTests`: 取得の欄、閉じた結果の保存と読み（閉じる判断の単体は `PlayEntryAcquisitionTransactionTests` に置く）。
   - `ContentAcquireRequestsTests`: AC10 の規則（無い、idle・idle でない各条件、`Rejected`、同じ・違う `requestId`、形が読めない、版の違い、poll の間隔）。
   - `tools/content-acquire-request.tests.ps1`: 書く場所、別名からの置き換え、project でない path の拒否、欄。
   - 基盤: `Scenario.Tests.ps1` に AC13 の拒否、`ScenarioDriver.Tests.ps1` に本書の driver の走査と `-DryRun` の case の順。
@@ -315,8 +315,8 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 | E-C3 | Y | 空の cache、取得元 X → 1 つの送る `eval` で `ContentAcquireLauncher.Start()` と `EnterPlaymode()` を続けて呼ぶ | record の取得の欄が「合流した番号（きっかけ `Manual`）」、`EnteredPlay`、Title の記録が P1、「cache を読めない」の理由が無い（AC4）。合流の欄が無ければ未観測（合格にしない） |
 | E-C4 | Y | 空の cache、取得元 X、Editor は idle → `Invoke-ScenarioCommand` で Y の `pwsh tools/content-acquire-request.ps1` → 取得の結果が `Request`・`Acquired` になるまで読む → Play | 依頼の file が消えた、取得の結果が `Request`・`Acquired`・P1、続く Play の record の取得の欄が空で `EnteredPlay`・Title が P1（AC10、AC11 の非退行の側） |
 | E-C5 | Y | 空の cache、取得元 X、Editor を起動しない → script → file の有無を保存 → Editor を起動 → 取得の結果を読む → Editor を止める | 起動の前に file がある、起動の後の取得の結果が `Request`・番号 1・`Acquired`、file が消えた（AC10。基盤の Editor の再起動の初回の実使用） |
-| E-C6 | Y | 空の cache、取得元 X → 1 つの送る `eval` で `Start()` と `EditorUtility.RequestScriptReload()` → reload の後の読む `eval` で cache と選んだ base の記録を読む | Editor の log の順が start → end（`Acquired`）→ reload で、start と end の間に reload の行が無い、install と記録が P1（AC8。基盤の reload をまたぐ読み直しの初回の実使用） |
-| E-C7 | Y | 空の cache、取得元 X → Play → record が `Acquiring` になるまで読む → `RequestScriptReload()` | 最後の record が「P1 の `EnteredPlay`」か「reload の理由の `Blocked`」、`isPlaying` が record と合う、入口の計画の公開が高々 1 回、install が P1（AC9） |
+| E-C6 | Y | 空の cache、取得元 X → 1 つの送る `eval` で static の印を置き、`Start()` と `EditorUtility.RequestScriptReload()` を呼ぶ → `IsRunning` が真の間に読む `eval` で印の有無を 1 回以上読む → reload の後の読む `eval` で cache と選んだ base の記録を読む | Editor の log の順が start → end（`Acquired`）→ `[ContentAcquire] domain initialized` で、start と end の間にその行が無い、`IsRunning` が真の間の読みで印が残っている、install と記録が P1（AC8。基盤の reload をまたぐ読み直しの初回の実使用）。真の間の読みが 1 回も無ければ未観測 |
+| E-C7 | Y | 空の cache、取得元 X → Play → record が `Acquiring` になるまで読む → 1 つの送る `eval` で `IsRunning` と transaction の相を読んでから `RequestScriptReload()` を呼び、読んだ値を返す | 送った時点の値が `IsRunning` 真・相 `Acquiring` でなければ未観測。そうなら、最後の record が「P1 の `EnteredPlay`」か「reload の理由の `Blocked`」、`isPlaying` が record と合う、入口の計画の公開が高々 1 回、install が P1（AC9） |
 | E-C8 | Y | E-C1 の cache（P1 が install 済み）→ Play | record の取得の欄が空、log の Play の区間に `[ContentAcquire] … start` が無い、`EnteredPlay`（AC11） |
 | Cleanup | なし | 外部 root を消し、管理する file を戻す | 記録だけ（外部 command を走らせない） |
 
@@ -324,7 +324,7 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 - 未知の操作経路の疎通結果と、必要な検証支援・確認地点: (1) Editor を閉じた状態からの再起動（E-C5）と、読む `eval` の reload をまたぐ読み直し（E-C6・E-C7）は、基盤の (b) の拡張点で実機では未確認。**未確認。初回確認は Phase C**（理由: Unity の起動を要する。担当: 判定 C の実行担当。確認地点: E-C5・E-C6 の最初の run。不成立の時: 基盤の不備なら本書の Phase B の範囲で基盤を直して offline test を付け、§9.1 を直す。製品の不成立なら §4 の差し戻し）。(2) `LockReloadAssemblies` が 6000.6.9f1 の compile と `RequestScriptReload` の reload を保留するか: **未確認。初回確認は Phase C**（担当と地点は E-C6。不成立なら D-5 の前提の反証として Phase A へ戻す）。(3) 送る `eval` の中で `Start()` の後に `EnterPlaymode()`・`RequestScriptReload()` を続けた時に、取得が同じ `eval` の中で終わってしまわないか（空の cache の revision の全体の copy は非同期の読み書きを伴う）: E-C3・E-C6 の record と log で分かり、終わってしまった時は未観測として扱う。
 - 人間の判断が必要な条件: なし。
 - 高コスト証拠: なし（Player の build、実 R2、人の観察を使わない。E 系列は判定 C の通常の実行）。
-- 判定 C の照合 script の方式: **判定 C の offline 実行**。判定 C の担当が、保存された原記録（record の JSON、取得の結果の JSON、cache の一覧、Editor の log、依頼の file の有無）の複製に対して自分の環境で照合する（資格情報・network を使わない）。期待値の導出規則: revision と digest は P1 の head の file の `revision` と `manifestSha256` から、`transport.json` の SHA-256 と一致することを確かめてから使う。log の順は start・end・reload の行の行番号の大小で決める。回復の値は `PlayEntryDecisionTests.cs:338` の値。期待値 file は作らない。
+- 判定 C の照合 script の方式: **判定 C の offline 実行**。判定 C の担当が、保存された原記録（record の JSON、取得の結果の JSON、cache の一覧、Editor の log、依頼の file の有無）の複製に対して自分の環境で照合する（資格情報・network を使わない）。期待値の導出規則: revision と digest は P1 の head の file の `revision` と `manifestSha256` から、`transport.json` の SHA-256 と一致することを確かめてから使う。log の順は start・end・reload の行（`[ContentAcquire] domain initialized`）の行番号の大小で決める。E-C6・E-C7 の未観測の条件（真の間の読みが無い、送った時点で取得が走っていない）は合格に数えない。回復の値は `PlayEntryDecisionTests.cs:338` の値。期待値 file は作らない。
 - 機械検査: `pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1`、AC12 の `git grep`、AC15 の `git diff --name-only <base> <head>` と §3 の照合、`unity/Assets/OneStarMaker/` の `git diff --stat` が空。
 - program §9.1 の利用者表の自分の行の確かめ直し: 構成を「2 つの worktree、X の batch の publish、Y の窓のある Editor の Play を押した時の取得、compile と domain reload をまたぐ取得、hook の公開入口（Editor が開いている時と閉じている時）」に、基盤に要る操作に batch の起動・設定 file の書き込み・Play 中の読み・静かな待ちと「checkout を使わない case の外部 command の拒否（本書が足す）」を、利用者が持つ物を「case の列、Play を押した時の取得と hook の case、照合する値」に直した（A1、2026-11-28）。
 - A0/A1 主担当・モデル・ベンダー: Claude Code の subagent（Anthropic、Claude Opus 5.5）。行の境界と制約の決定・A3 の統合の確認は進行役の session（Anthropic、Claude Fable 5.2）。
@@ -355,6 +355,27 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 | P-3 | 作らない物: crash の後の ledger を手で掃除する運用 | 初稿に既にある | ledger は process の環境と `SessionState` にあり process と共に消える（既存）。本書は ledger を待ちの後にだけ置く（AC7） |
 
   目的・利用者の 2 欄の文言を問う指摘は無く、2 欄は変えていない（目的レビューのやり直しは無い）。A3 の変更は G・V の観点の指摘への対応で、受け入れ条件の追加（AC4b）と読み方の固定（AC14）を含むので、G と V の再レビューの要否は owner が凍結の時に決める（本書の案: 外部計画レビューで足りる）。
+
+**外部計画レビュー（1 件目、2026-11-29）:**
+
+- 担当: Anthropic の Claude Opus 5.5 の新しい session（起草と同じ model の別 session で、独立性制約あり。OpenAI の Codex CLI が利用上限で実行できなかったため）。入力版: Draft PR #223 の統合案の commit `30126610`、base `3b79733b` の checkout、他の 3 行（S4-3b・S4-3d・S4-4a）の「他の行との境界と前提」の節。
+- 採否: 11 件中 11 件を採用（阻害 1、要修正 5、提案 5）。
+
+| 指摘 | 要旨 | 採否 | 反映 |
+|---|---|---|---|
+| X-1（阻害） | 取得の後の判定が候補の後の拒否の行（`BuiltWithReusableScenes` 等）になると、「状態が変わった」で理由と回復の値 `EmptyScene` を潰す。AC6 がそれを合格の形にしている | 採用 | D-3 と AC6: その計画の rule・理由・回復の値をそのまま使い、取得の結果を 1 行足す。「状態が変わった」は、取得の後に初めて前の行に当たった時と compile 中に限る。前判定で取得を省くことはしない（判定表を変えないため）と D-3 に書いた |
+| X-2 | 開始の後の `Rejected`（S4-3d の pin の読みの失敗）で依頼の処理が毎秒の再試行になる | 採用 | D-6 と AC10: 消すかは `Start` が id を返したかで決める。§2.9 の S4-3d の項 |
+| X-3 | A3 の後に §4・§5 の member と責務が §3・§2.9 と食い違う | 採用 | §4 の 2〜4、§5 の `PlayEntryRecordTests` を直した |
+| X-4 | E-C7 は、reload が待ちに重ならなくても合格しうる | 採用 | AC9 と E-C7: reload を送る `eval` が `IsRunning` と相を返し、重ならなければ未観測 |
+| X-5 | E-C6 は保留が効かなくても順が合いうる。reload の行の定義が無い | 採用 | AC8・E-C6・照合の規則: `IsRunning` が真の間の読みで static の印を見る。reload の行を `[ContentAcquire] domain initialized` に決めた |
+| X-6 | O-2 の行き先（S4-3d-2）に受け取る側の記載が無い | 採用 | O-2 に、S4-3d の O-1 と一緒に裁定し、受け取る側の記載を #222 の修正で S4-3d-2 の行に足すことを書いた |
+| X-7（提案） | 「対象が同じ」の比較に pin が無い。自分の取得の後に cache root が変わった時の理由が合わない | 採用 | §2.9 に「pin の比較は S4-3d」、D-3・AC6 に「設定が変わった」の止まり方 |
+| X-8（提案） | 保留の解放と結果の保存の順が AC8 に無い | 採用 | AC8: 結果の保存の後、`await` を挟まずに解放する |
+| X-9（提案） | reload をまたぐ `eval` の初回の実使用を S4-4c と取り合う | 採用 | §2.9 の S4-V の項と Phase B の順 |
+| X-10（提案） | 依頼の file を比べて消す間の競合 | 採用 | D-6・AC10: 処理中の名前へ rename して取る。`requestId` の比較をやめた |
+| X-11（提案） | 合流の条件の書き方が D-1 と AC4 で違う。AC6 に「待たない」が無い | 採用 | AC4 の冒頭と AC6 |
+
+- 再レビューの要否: 変えたのは止まり方（D-3・AC6）、依頼の消し方（D-6・AC10）、実機の case の未観測の条件（AC8・AC9・E-C6・E-C7）で、どれも A2 の V の観点（不変条件・受け入れ条件・検証経路）に当たる。G の観点（責務・依存・寿命）は、新しい file・状態・公開面を足していない（処理中の file の名前と log の 1 行だけ）ので要らないと読む。V の観点の再レビューは、外部計画レビューの 2 件目（別の系列が使える時）で兼ねる案とし、要否は owner が凍結の時に決める。目的・利用者の 2 欄は変えていない。
 
 ## 6. Phase B 実装結果
 
