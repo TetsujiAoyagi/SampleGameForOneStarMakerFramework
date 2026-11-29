@@ -2,19 +2,20 @@
 
 ## 0. メタデータ
 
-- type: `slice` / status: `B`（revision 3、暫定 C′ 1 巡目完了。§8 の指摘による C′ の差し戻し 1/3 巡目の Phase B 待ち）
+- type: `slice` / status: `B`（revision 3、暫定 C′ 1 巡目の指摘への差し戻し対応の Phase B が完了。C′ の差し戻し 1/3 巡目、次は動作確認）
 - branch: `codex/streaming-benchmark-s9a2`
 - implementation base commit: `61a1b6adf40c8f83b58778fd7cc5bfc2eec59617`
-- implementation head commit: `79197c09d373240733b12931a507b2ab946fccbb`
+- implementation head commit: `c53bd989b41d0b35df83de8c2a24db5cb5c7ac38`
 - A3 凍結記録: owner が 2026-11-29 に PR #229 revision 2 の外部レビューを踏まえ「Blockerなし、凍結」と指示。Q1〜Q4 を下記のとおり反映した revision 3 を凍結。
 - risk: normal。owner: root。created: 2026-11-29。expires: 2026-12-31 または置換 revision。
 - harvest to: `docs/handoff/STREAMING_POLICY_BENCHMARK.md` §4・§5（次スライスへの契約）。
-- Phase A snapshot / B result: ローカル固定済み（未昇格）。Phase A snapshot は動作確認・発見 C 1 巡目・差し戻し対応の B・発見 C 2 巡目・その続きが取得・閲覧済み。B result は現 implementation head の版をローカル固定済み（未昇格）、発見 C 2 巡目・その続きが取得・閲覧済み。head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348` の B result は保持。動作確認の生記録: 訂正版 r2 をローカル固定済み（未昇格）、発見 C 1 巡目・差し戻し対応の B・発見 C 2 巡目・その続きが取得・閲覧済み。最初の r1 は環境の記述に誤りがあり、保持したまま r2 で置き換えた（r1 の取得案内に置換先を明記）。判定 C も上記の入力をすべて取得・閲覧した。
-- 判定 evidence（暫定段）と暫定 C′ 用 blind bundle: 現 implementation head で同じ source から生成し、ローカル固定済み（未昇格）。送信側の別 process fetch で全 file の hash 一致（blind 38 file、判定 41 file。共通の 38 file は同じ bytes）。blind bundle は暫定 C′ が取得し全 38 file を検証した（確認済み）。判定用の受取側の取得・閲覧は未確認。blind bundle は所見を含まず、範囲内の HANDOFF を diff から除いて凍結版の HANDOFF を収録した。取得案内は判定用と C′ 用を分けて同一 PC の次担当へ非公開で引き渡す。
-- 暫定 C′ 1 巡目の監査記録（所見あり。blind bundle には収録しない）: 無加工の原記録 1 file をローカル固定済み（未昇格）。送信側の別 process fetch で hash 一致、受取側の取得・閲覧は未確認。取得案内は blind 用と分けて非公開で、同一 PC の差し戻し対応の B と Phase D へ引き渡す。
-- 発見 C の固定入力: 1 巡目（head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348`）と 2 巡目（現 implementation head。完全 diff・stat・name-status・1 巡目 head からの修正 diff・機械検査・Unity 占有の観測）をローカル固定済み（未昇格、所見なし）。2 巡目は送信側の別 process fetch で全 file の hash 一致、発見 C 2 巡目の続きが取得・閲覧済み。
-- 発見 C 2 巡目の続きの起点 filter の生証拠（現 implementation head。results.xml・unity.log・step.json・runner の stdout と exit・起動前の Unity 占有・§7 の照合表との対応）: ローカル固定済み（未昇格、所見なし）。送信側の別 process fetch で全 9 file の hash 一致、受取側の取得・閲覧は未確認。判定 evidence ではない。
-- 引継ぎ票: 次は Phase B（暫定 C′ の差し戻し対応。C′ の指摘による差し戻し 1/3 巡目で、B と発見 C の往復とは別に数える）。作業: §8 の CP1・CP2 を先に「新しい事実の分類」にかけ、指摘ごとの分類・採否・根拠を記録する。凍結条件の範囲内の修正だけを行い、A 再開に当たる場合は止める。不採用にする場合は人間の裁定（決定記録）が要る。読む範囲は既定。入力は凍結 Phase A snapshot と暫定 C′ の監査記録（どちらも非公開の取得案内。指摘の内容は §8 にもある）。B の出口: 修正した場合は新しい implementation head を固定し、`contract-audit` と Editor compile の確認（未確認ならその旨）を記録し、次の担当を動作確認（実 Controller の小疎通を新 head で 1 回、B 以外の実行担当）にする。その後は発見 C → 判定 C → 暫定 C′ 2 巡目（C′ 自身の前巡指摘の解消と修正差分が中心）→ 最終全 EditMode（高コスト証拠）→ 最終証拠ラウンド。implementation head が変われば現在の判定 evidence・blind bundle・判定 C と C′ の結果は新 head の合格証拠に流用せず、旧 bundle と原記録は保持する。判定 evidence を取った head `79197c09d373240733b12931a507b2ab946fccbb` は、履歴を整理する場合も push しないローカル tag（`evidence/<taskId>/<n>`）で到達可能に保つ（tag は未作成）。次の blind bundle に入れる B result へ発見 C・判定 C の指摘を転載せず、C′ へ両 C の所見を渡さない。権限はこの worktree の編集と commit、Artifact Storage の通常操作（fetch・stage）、compile 確認の Editor 操作（`osm-unity-editor` を先に読む）。Unity batch test と Build は実行しない。Unity を起動する担当は、起動前に Harness README の native stall の停止規則を読み、他の Unity process と他の作業が Unity を使っていないことを確認する。他の process は止めない。停止は §2 の停止線に従う。push と merge はしない。引き継ぐ commit SHA は票の外で渡す。
+- Phase A snapshot / B result: ローカル固定済み（未昇格）。Phase A snapshot は動作確認・発見 C 1 巡目・その差し戻し対応の B・発見 C 2 巡目・その続き・判定 C・暫定 C′ の差し戻し対応の B が取得・閲覧済み。B result は現 implementation head の版をローカル固定済み（未昇格、所見なし）、送信側の別 process fetch で全 5 file の hash 一致、次担当の取得・閲覧は未確認。head `79197c09d373240733b12931a507b2ab946fccbb` の B result は発見 C 2 巡目・その続き・判定 C が取得・閲覧済みで、head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348` の版とともに保持。動作確認の生記録（head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348`）: 訂正版 r2 をローカル固定済み（未昇格）、発見 C 1 巡目・差し戻し対応の B・発見 C 2 巡目・その続きが取得・閲覧済み。最初の r1 は環境の記述に誤りがあり、保持したまま r2 で置き換えた（r1 の取得案内に置換先を明記）。判定 C も上記の入力のうち当時の版をすべて取得・閲覧した。
+- 判定 evidence（暫定段）と暫定 C′ 用 blind bundle: head `79197c09d373240733b12931a507b2ab946fccbb` に対するもの。同じ source から生成し、ローカル固定済み（未昇格）で保持。送信側の別 process fetch で全 file の hash 一致（blind 38 file、判定 41 file。共通の 38 file は同じ bytes）。blind bundle は暫定 C′ が取得し全 38 file を検証した（確認済み）。判定用の受取側の取得・閲覧は未確認。blind bundle は所見を含まず、範囲内の HANDOFF を diff から除いて凍結版の HANDOFF を収録した。取得案内は判定用と C′ 用を分けて同一 PC の担当へ非公開で引き渡す。現 implementation head の判定 evidence と blind bundle は未生成。
+- 暫定 C′ 1 巡目の監査記録（head `79197c09d373240733b12931a507b2ab946fccbb`、所見あり。blind bundle には収録しない）: 無加工の原記録 1 file をローカル固定済み（未昇格）。差し戻し対応の B が取得・閲覧済み。取得案内は blind 用と分けて非公開で、次の暫定 C′（自身の前巡の指摘としてだけ）と Phase D へ引き渡す。
+- 発見 C の固定入力: 1 巡目（head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348`）と 2 巡目（head `79197c09d373240733b12931a507b2ab946fccbb`。完全 diff・stat・name-status・1 巡目 head からの修正 diff・機械検査・Unity 占有の観測）をローカル固定済み（未昇格、所見なし）。2 巡目は送信側の別 process fetch で全 file の hash 一致、発見 C 2 巡目の続きが取得・閲覧済み。現 implementation head の固定入力は未生成。
+- 発見 C 2 巡目の続きの起点 filter の生証拠（head `79197c09d373240733b12931a507b2ab946fccbb`。results.xml・unity.log・step.json・runner の stdout と exit・起動前の Unity 占有・§7 の照合表との対応）: ローカル固定済み（未昇格、所見なし）。送信側の別 process fetch で全 9 file の hash 一致、受取側の取得・閲覧は未確認。判定 evidence ではない。
+- 判定 evidence を取った head `79197c09d373240733b12931a507b2ab946fccbb` は、push しないローカル tag `evidence/s9a2-streaming-benchmark-runner/1` で到達可能に保つ。
+- 引継ぎ票: 次は動作確認（B 以外の新 session の実行担当。暫定 C′ の差し戻し 1/3 巡目の B の後）。作業: 現 implementation head で実 Controller の小疎通を 1 回。この worktree の Editor を起動し、動作確認 r2 と判定 C の小疎通と同じ eval（r2 の取得案内の `eval.cs`。呼び出す型の形は変えていない）で AC1 第1列を流す。期待は凍結 AC1 第1列・AC4 第1列の手表と現 head の test 定数。現 head の Editor compile は未実施なので、実行前に compile の完了と失敗の有無、読まれた `OneStarMaker.Tests.dll` が現 head のもの（test `AC6_ロード済みのidへのAdd配送を拒む` を持つ）であることを記録する。事後に dirty な Scene・asset、Editor の終了と lockfile の消滅、`git status` を記録する。合否は書かず、期待との差があれば B へ戻す（B と発見 C の往復に数える）。差が無ければ発見 C（修正差分 `79197c09d373240733b12931a507b2ab946fccbb..c53bd989b41d0b35df83de8c2a24db5cb5c7ac38` と影響経路、起点 filter のこの slice の case は §6 の 31 件）→ 判定 C → 暫定 C′ 2 巡目（C′ 自身の前巡指摘の解消と修正差分が中心。人間の裁定の決定記録は無い）→ 最終全 EditMode（高コスト証拠）→ 最終証拠ラウンド。head `79197c09d373240733b12931a507b2ab946fccbb` の判定 evidence・blind bundle・判定 C と C′ の結果は現 head の合格証拠に流用せず、bundle と原記録は保持する。次の blind bundle に入れる B result へ発見 C・判定 C の指摘を転載せず、C′ へ両 C の所見を渡さない。読む範囲は既定。入力は凍結 Phase A snapshot、現 head の B result、動作確認 r2 の取得案内。権限はこの worktree の記録の commit、Artifact Storage の通常操作（fetch・stage）、compile と動作確認の Editor 操作（`osm-unity-editor` を先に読む）。Unity batch test と Build は実行しない。起動前に Harness README の native stall の停止規則を読み、他の Unity process と他の作業が Unity を使っていないことを確認する。他の process は止めない。停止は §2 の停止線に従う。push と merge と task の終了はしない。引き継ぐ commit SHA は票の外で渡す。
 
 ## 1. 目的と対象外
 
@@ -93,9 +94,19 @@
 - `contract-audit`: errors=0 / warnings=0。`docs-audit`: errors=0、他 HANDOFF の既存警告 2 件（両 head で同じ結果）。Unity test・Build は未実行（Phase C）。
 - 動作確認（Phase B の後）: 未実施は `なし`。B 以外の新 session の実行担当が head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348` で 1 回実行。この worktree の Editor 6000.6.9f1 を起動し、`tools/unity-editor.cmd eval` で `StreamingBenchmarkRunner`（実 `WorldStreamingController` + `StreamingBenchmarkBackend`）に AC1 第1列（1 候補、Add 3 / Remove 1、maxInFlight 1、Tick 0〜2 内・3〜4 外）を流し、Metrics を窓 [3,4]・停止 3 で集計した。Unity test runner・batch test・Build は使っていない。生の観測: Tick 0 Q で A Add pending（Add 累計 1）、Tick 3 配送 Add:A・P loaded・Q で Remove pending（Remove 累計 1）、Tick 4 配送 Remove:A・P/Q とも未ロードで両 pending 0、duplicate 3 種は全 Tick 0。Metrics は Valid、Convergence 1、StaleCompleted 1、MaxStaleTicks 1、WindowComplete。凍結 AC1 第1列・AC4 第1列の手表、および head の test 定数との差は無し。事後に dirty asset・Scene は無く、Editor の終了と lockfile 消滅、`git status` 空を確認。合否は Phase C が判定する。
 - 動作確認の訂正: 最初の記録（r1）の「起動時に Unity process 無し」「別 process は終了後に出現」は誤り。別 checkout（s44c、別 project path）の EditMode batch test（2026-11-30 07:16:06 +09:00 起動）が先に稼働しており、本担当の Editor（07:16:54 起動）と並走した。起動直前の process 確認は出力が残っておらず、不在の根拠にならない。観測値は r1 と同じ生出力で、Unity は再実行していない。実行担当のモデルは Claude Opus 5.5（`claude-opus-5-5`）。不確かさ: 測定は Editor 内の純 C# で Tick は呼び出しで進むため、並走が値を変える経路は見当たらないが未確認。本担当の Editor が s44c の batch test の所要・結果へ与えた影響も未確認。同じ project・lockfile・TestResults の共有は無い。他 process には触れていない。
-- head `79197c09d373240733b12931a507b2ab946fccbb` では動作確認を再実行していない。Runner、Oracle、模型の file は `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348` から不変で、実 Controller 接続と Runner の経路は変わらない。上の観測は旧 head のもので、現 head の観測とは扱わない。
-- B result は head ごとに同一 PC の Artifact Storage にローカル固定し、非公開の取得案内を用意した。現 head の版の次担当の取得・閲覧は未確認。Phase A snapshot も同様にローカル固定済み。判定 evidence と C′ blind bundle は未生成。
-- 現 head の Phase B 担当・モデル・ベンダー: Claude Sonnet 5.5（`claude-sonnet-5-5`）、Anthropic。
+- head `79197c09d373240733b12931a507b2ab946fccbb` では動作確認を再実行していない（その後に判定 C が取った小疎通は §7）。Runner、Oracle、模型の file は `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348` から不変で、実 Controller 接続と Runner の経路は変わらない。上の観測は head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348` のもので、他の head の観測とは扱わない。
+- B result は head ごとに同一 PC の Artifact Storage にローカル固定し、非公開の取得案内を用意する。取得・閲覧の状態は §0。
+- head `79197c09d373240733b12931a507b2ab946fccbb` の Phase B 担当・モデル・ベンダー: Claude Sonnet 5.5（`claude-sonnet-5-5`）、Anthropic。
+
+### implementation head `c53bd989b41d0b35df83de8c2a24db5cb5c7ac38`
+
+- 変更は Streaming test 領域の 3 file（+165 / -11）。Metrics の配送検査は、Add は保留があってその時点で未ロード、Remove は保留があってその時点でロード済みであることを求める。実 Controller の fixture は全 Tick の P/Q・配送・desired と retain を手表の定数で照合し、B4 の 2 列は Tick ごとの値と集計値も照合する。不正な配送列の test を 2 件加えた。Oracle、Runner、模型、Metrics の結果型、Runtime、asmdef は不変。
+- 起点 filter のこの slice の case は 31（Runner 7、Metrics 24 = Test 16 と TestCase の 8 case）。§7 の照合表の 29 case に `AC6_同期限の配送順が逆の列は次のPが最終集合と一致しても拒む` と `AC6_ロード済みのidへのAdd配送を拒む` が加わる。
+- 構造: Oracle 52 行、Runner 80 行、Metrics 242 行、test 614 行（Runner 310 / Metrics 304）。責務と配置は不変。合計 988 行は凍結時の見込み内。test 群は §3 の 500 行を超えた。再評価: 超過の理由は §5 の固定 fixture の Tick ごとの手表の照合と不正列の追加で、実 Controller 接続の test と手書き列の test という 2 file の責務は変わらず、分割しない。
+- コンパイル: Editor compile は未実施。確認時点（2026-11-30 08:22 と 08:23 +09:00）で別 checkout（s44c）の Unity が稼働中で、起動しなかった。Unity 同梱の C# compiler の offline compile（前の head と同じ方式、参照 assembly は以前の Editor compile の生成物）は exit 0、error 0、Streaming/Benchmark の警告 0（他の file の警告 26）。Editor compile の代わりにはならない。
+- `contract-audit`: errors=0 / warnings=0。`docs-audit`: errors=0、警告 3 件（HANDOFF の整理時期。本 HANDOFF の §7・§8 が埋まった 1 件が増えた）。
+- Unity test・Build は未実行（Phase C）。追加・変更した期待値は凍結列と模型の規則からの手計算で、実行では確かめていない。動作確認はこの head では未実施。
+- Phase B 担当・モデル・ベンダー: Claude Sonnet 5.5（`claude-sonnet-5-5`）、Anthropic。
 
 ## 7. Phase C
 
@@ -232,7 +243,18 @@ findings ledger（2 巡目）: 新規の指摘なし。D1〜D3 は resolved（�
 - 独立性: 独立した新規 CLI session。実モデルは `gpt-6.2-sol`（OpenAI。調整担当が turn_context で確認。監査記録内の自己申告は「OpenAI Codex / GPT-6」）。Phase B は `claude-sonnet-5-5`、判定 C は `claude-opus-5-5` で、どちらとも異なる。監査担当は判定 C のモデルを見ておらず記録内では相違の認定を保留し、調整担当が確認した。§5.1 の A2 目的レビューにも同名のモデルが記録されている（本スライスは normal risk）。
 - 発見 C / 判定 C 結論の事前閲覧・設計実装への関与: 入力は所見を含まない blind bundle とその取得案内。
 - 担当・モデル: 監査は上記。本欄への記録と固定は監査担当ではない記録担当（Claude Sonnet 5.5、`claude-sonnet-5-5`、Anthropic）が行った。
-- findings ledger（暫定 C′ 1 巡目、`gpt-6.2-sol`）: CP1・CP2 とも bucket は現在の問いを阻害する欠陥。severity は監査記録の分類で阻害。category の指定は無い。unique / duplicate は未突合（Phase D）。accepted / rejected と修正 commit は未定（Phase B）。
+- findings ledger（暫定 C′ 1 巡目、`gpt-6.2-sol`）: CP1・CP2 とも bucket は現在の問いを阻害する欠陥。severity は監査記録の分類で阻害。category の指定は無い。unique / duplicate は未突合（Phase D）。採否と修正 commit は下の B の対応（CP1・CP2 とも accepted、`c53bd989b41d0b35df83de8c2a24db5cb5c7ac38`）。
+
+### 暫定 C′ 1 巡目への B の対応（implementation head `c53bd989b41d0b35df83de8c2a24db5cb5c7ac38`）
+
+担当: Claude Sonnet 5.5（`claude-sonnet-5-5`）。入力: 凍結 Phase A snapshot（取得し、payload が凍結 commit `4028ae9e54c0f140aef55a8da6cfd2040c32e2b3` の HANDOFF と同じ blob であることを確認）と暫定 C′ の監査記録（取得・閲覧）。発見 C・判定 C の所見との突合はしていない（Phase D）。
+
+- CP1 accepted。分類: B 適応（凍結 AC6 が既に求める入力不正の分類を実装が欠いていた。状態・依存・所有者・寿命・公開 API・拒否の契約は変えない）。根拠の確認: head `79197c09d373240733b12931a507b2ab946fccbb` は配送の適用で `loaded.Remove` の結果を見ず、後の Add で最終集合が次の P と一致する。模型は保留中の Add への Remove の期限を Add の期限以上にし、同じ期限では要求順（Add が先）に配送するので、未ロードの id への Remove 配送は起きない。修正: Remove 配送はその時点でロード済みであることを求める。同じ根拠で、Add 配送は未ロードであることを求める（模型はロード済みの id の Add を保留にしない）。test: 指摘の順序（Remove→Add）が理由 `未ロードへの Remove 配送` で Tick 3 から無効になり同じ前半の Add→Remove は有効となる列と、ロード済みの id への Add 配送が Tick 2 で無効になる列を加えた。
+- CP1 の修正で扱わない範囲: 配送の期限（Metrics は遅延を受け取らない）と、別の id の間の配送順（直前 Q・配送列・次 P からは決まらない）は検査しない。AC6 の「検出はこの範囲に限り汎用 trace validator は作らない」に従う。
+- CP2 accepted。分類: B 適応（凍結 §5 が求める照合を test が欠いていた）。根拠の確認: head `79197c09d373240733b12931a507b2ab946fccbb` の B4 再入列の状態の照合は Tick 6 の P と Tick 7・9・11 だけで、配送の照合は無い。修正: Tick 0〜11 の全 P/Q・配送・desired と retain・要求・照会・backlog・保留数・距離順違反と、集計値、need=0 の列の値を定数で照合する。
+- CP2 と同じ §5 の文が当たる他の実 Controller fixture にも照合の欠けがあった（B4 の停止列の一部 Tick と配送、AC1 第2列の Tick 0 の P と大半の配送、AC1 第1列と F1 の配送と集合、AC3 の保留中再入列の P/Q・配送・集合）。監査記録が挙げた範囲より広いが、同じ凍結条件への test の追加だけなので同じ修正に含めた。手書き列の Metrics test は P/Q と配送が入力そのものなので、追加した 2 件のほかは変えていない。
+- A 再開: なし。不採用: なし（決定記録なし）。
+- 未確認: 追加した期待値と、旧実装が追加の不正列を有効と扱って test が落ちることは静的な確認だけで、test は実行していない。現 head の Editor compile も未実施。
 
 ## 9. Phase D
 
