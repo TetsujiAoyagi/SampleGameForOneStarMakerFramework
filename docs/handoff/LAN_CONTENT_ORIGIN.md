@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3b。分け方は §2.5）
-- status: `判定 C 完了・C' 待ち`（§7「判定 C」）
+- status: `C' 完了・Phase D 待ち`（§8。C' は独立性制約あり）
 - branch: `claude/lan-content-origin`（PR の base は `develop`）
 - implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28、PR #219 の merge）
 - implementation head commit: `d4efe16bc842af4923a2d913bf855e5cc0d35e95`
@@ -18,15 +18,15 @@
 - Phase A snapshot の取得案内・状態: 該当なし（機械向けの期待値・照合 script は無い。§5。A2 の入力は本書の固定 copy と base の code だけ）
 - Phase B result snapshot の取得案内・状態: 未生成（B の test の原記録はローカルの作業 directory にだけあり、保存・引渡しはしていない。判定に使う証拠は Phase C の実行担当が取り直す）
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の担当が 2026-11-29 に task `s43b-lan-content-origin` へ `evidence stage` した。取得案内は進行役の session の group の共有 notes（git 管理外）にあり、送信側の別 process の fetch と閲覧は確認済み、受け手の session での取得確認は未了
-- C' blind bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。進行役が 2026-11-29 に task `s43b-lan-content-origin` へ `evidence stage` した。取得案内（所見を含まない）は進行役の session の group の共有 notes（git 管理外）にあり、送信側の別 process の fetch は確認済み
 - 引継ぎ票:
-  - 次の Phase・役割: C'（独立監査。高コスト証拠なし（§5）なので、この head の C' が最終 C'）。
-  - 次の作業: 判定 C と同じ implementation base / head と同じ evidence bundle から C' の blind bundle を作り（発見 C・判定 C の結論・所見・本書の §7 を含めない。review-evidence「Phase C' の blind audit bundle」）、所見を含まない取得案内を C' に渡す。C' は §5 の予約（Anthropic と OpenAI 以外の系列）で行う。
-  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
-  - 読む範囲: C' は本書を読まない（所定の blind 入力だけ）。blind bundle を作る担当は §0 と §8 と review-evidence の該当節。
-  - 必要な権限: Artifact Storage の通常操作（`evidence stage`・`fetch`。事前承認の範囲。非仮想化の pwsh、sandbox 外）。Unity と資格情報は要らない。
-  - 停止規則: C' の差し戻しは別に数えて 3 巡まで。C' の指摘で head が変われば判定 C からやり直す（review-evidence「判定後の head 変更」）。
-  - 引き渡さないもの: 発見 C・判定 C の結論・指摘・要約と §7（C' に渡さない）。
+  - 次の Phase・役割: Phase D（owner のマージ判断）。
+  - 次の作業: §7 の判定 C（GO）と §8 の C'（blocker なし、独立性制約あり）を突き合わせ、C' の独立性制約を受け入れるかを決めてマージを判断する。その後、Evidence の保存・引渡しの確認、harvest（§0 の harvest to）、本書の削除、task の終了。
+  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックで渡す）。
+  - 読む範囲: 全節。
+  - 必要な権限: マージ（owner）、Artifact Storage の通常操作（`fetch`、`evidence schedule status`）。
+  - 停止規則: C' の独立性制約を受け入れない時は、予約の系列（Grok か Codex）が戻ってから同じ blind bundle で C' をやり直す。
+  - 引き渡さないもの: なし。
 
 ### 実測の方法
 
@@ -678,19 +678,23 @@ driver `tools/s43b-lan-origin.ps1`（scenario `s43b`、checkout X と Y。引数
 
 ## 8. Phase C'
 
-- 担当方式（人間 / AI）:
-- 種別と巡:
-- 受け取った決定記録の版:
-- 使用したblind audit bundle の取得案内・状態（§0と同じ案内）:
-- 確認範囲・方法:
-- 判定:
-- 現在の問いを阻害する findings（違反する凍結済み条件 / 常時契約を併記）:
+- 担当方式（人間 / AI）: AI。
+- 種別と巡: 最終 C'（高コスト証拠なし）、1 巡目（2026-11-29）。対象は implementation base `3b79733b` / head `d4efe16b`。
+- 受け取った決定記録の版: なし（1 巡目）。
+- 使用したblind audit bundle の取得案内・状態（§0と同じ案内）: ローカル固定済み（未昇格）。進行役が判定 C の evidence bundle と同じ base / head から作り、task `s43b-lan-content-origin` へ `evidence stage` した。含めた物: 凍結版（commit `68807202`）と Phase B の結果・動作確認の記録まで（commit `deaab4f0`）の本書の blob、本書を除いた base..head の完全 diff・stat・name-status、判定 C と同じ全 EditMode 回帰・機械検査・pwsh の test の出力、E 系列 `jc1` の run の root の zip、P1 の停止の note。含めなかった物: 発見 C・判定 C の記録（本書の §7）、判定 C の照合 script とその出力、判定 C の bundle の README。取得案内は進行役の session の group の共有 notes（git 管理外）にある。進行役が stage の後に別 process で fetch し passed。C' の packet は、fetch した bundle（加工なし）、その zip を展開しただけの写し、head の関係する source の `git archive`（本書を除く）、C' の規則の写し、指示書。
+- 確認範囲・方法: packet の file だけを読む静的な監査（git・shell は使わない）。凍結版の N1〜N7・S1〜S9・AC1〜AC18 と `AGENTS.md` の常時契約に照らし、diff と source を読み、全回帰の XML と E 系列の記録から観測を自分で確かめた（P1 の `transport.json` の SHA-256 と files の和を自分で計算し、`head.json`・`last-result.json` と照合した）。test の再実行はしていない。
+- 判定: blocker なし。
+- 現在の問いを阻害する findings（違反する凍結済み条件 / 常時契約を併記）: なし。
 - 後続スライスへ移送する findings:
-- 残存リスク:
-- 監査できなかった範囲:
-- 独立性:
-- 発見 C / 判定 C 結論の事前閲覧・設計実装への関与:
-- 担当・モデル:
+  - S4-3b-2（実の LAN）: 期限・取消の後に client の側で接続が閉じたかは E で観測できていない（L3・L4 の止めた接続の `closed` は server の stop の時刻）。応答の期限の経路は `send` を捨てて `phase.Cancel()` に頼り、Unity の Mono の handler が下の接続を中断するかは未確認。止まり続ける server に繰り返し当たると socket と continuation が溜まりうる（W-5 と同じ系）。
+  - S4-4（Runtime・main thread の呼び手）: `CloseStream`・`CloseSource` は呼び手の thread で `task.Wait(_caller)` で待つ。main thread から `AcquireAsync` を呼び、契約に反して `Dispose` が塞ぐ取得元に当たると、取消を呼べる別の thread が無い限り main thread が止まる（launcher は `Task.Run` で呼ぶので当たらない）。
+  - G19（所要の調査）: HTTP の照会は照会ごとに `HttpClient` と handler を作り、接続を再利用しない。
+  - test の整備: D-4 の「打ち切られた照会も同じ規則で閉じる」を直接見る test は無い（F8 は正常な照会だけ）。`ContentOriginTestSupport.cs` は 753 行で、共有の `LoopbackHttpServer.Shared` に足した site は test の間で積み上がる。
+- 残存リスク: P1 の batch は終了 stall で CIM で止めたので、自然な終了コードは未観測（publish の出力と digest の整合は C' が確かめた）。AC2 (a) の「途中で次の取得元へ進んだ時」の 0 からの数え直しは、offline では先の取得元が最後まで渡した後の整合性の失敗で示しており、転送の途中の失敗から進む形は assert に無い（文言の隙間）。読み 1 回ごとの `Task.Run` で、塞ぐ取得元や大量の file では thread pool が遅れうる（保証の外として凍結済み）。E 系列は同じ PC の loopback の模擬で、実の 2 台の証拠ではない（W-7）。`ContentStagingMove` は cache の lock を持ったまま worker の上で最大約 2 秒眠る。
+- 監査できなかった範囲: git を使えないので AC18 を commit の単位で照合していない（diff の `PLAY_CONTENT_RESOLUTION_PROGRAM.md` は文言から Phase A の commit と読んだ）。`unity.log`（約 7.2 万行）は通読せず、新しい code に関わる語だけを grep した。Unity の Mono の `HttpClientHandler` の内部の既定の期限は source が無く未確認。
+- 独立性: **独立性制約あり。** §5 の予約（Anthropic と OpenAI 以外の系列）の xAI の Grok（cursor-agent）は、2026-11-29 の最小のプローブで `grok-4.7-high`・`grok-4.7-low` とも `resource_exhausted` で使えず、OpenAI の Codex はクレジットの上限で使えない。進行役が Anthropic の Claude Opus 5.5 の新しい subagent に切り替えた。B・発見 C・判定 C と同じ model なので、モデル選定の最低条件（C' は B・C と異なるモデル）を満たさない。盲検の独立監査済みとは扱わず、採否は Phase D の人間が判断する。
+- 発見 C / 判定 C 結論の事前閲覧・設計実装への関与: なし（packet の外を読まない指示で起動し、発見 C・判定 C の結論は渡していない）。
+- 担当・モデル: Claude Code の subagent（Anthropic、Claude Opus 5.5）。packet の作成と起動は進行役の session（Anthropic、Claude Opus 5.5）。
 
 ## 9. Phase D
 
