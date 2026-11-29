@@ -67,7 +67,7 @@ a{color:var(--accent)}
 <div class="scope">範囲: 1 人の開発者の Windows PC に残っていた Claude Code と Codex のログ、直近 14 日（2026-11-15〜11-29）、調査日 2026-11-29。手元の全 project のログを混ぜて集計しました。ログの本文、path、session の ID は公開していません。product のログの形式は調査時点の観測で、将来も同じとは限りません。</div>
 
 <div class="cards">
-  <div class="card"><div class="k">Codex の週枠、1 呼び出しあたり</div><div class="v">5〜12 倍</div><div class="d">上位の model の段と下位の段の差（概算）</div></div>
+  <div class="card"><div class="k">Codex の週枠の増分のうち 1 セッション</div><div class="v">44.5%</div><div class="d">上位の段の model の対話セッション 1 本（概算）</div></div>
   <div class="card"><div class="k">Claude Code の token のうち cache 読み</div><div class="v">97.6%</div><div class="d">利用枠の 97.6% ではない</div></div>
   <div class="card"><div class="k">200 応答を超えるセッション</div><div class="v">45.7%</div><div class="d">180 中 19 セッションが token に占める割合</div></div>
 </div>
@@ -85,6 +85,7 @@ a{color:var(--accent)}
 </tbody>
 </table>
 </div>
+<p class="note">2026-11-29 訂正: 公開当初、上のカードに「1 呼び出しあたり上位の段が下位の 5〜12 倍」と書いていました。この範囲は表の全ての組み合わせには成り立たず、割り当ても概算なので削りました（<a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/227">PR #227 のレビュー</a>の指摘）。</p>
 <p>経緯は <a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225">PR #225</a> に残っています。<a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225#issuecomment-7252053442">Fable の最初の批判</a>、<a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225#issuecomment-7252133185">ChatGPT の反論</a>、<a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225#issuecomment-7252150204">Fable の再反論</a>、<a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225#issuecomment-7252231515">優先順位を受けた見解</a>、<a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225#issuecomment-7252355657">Grok のレビュー</a>、<a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225#issuecomment-7254390049">調査結果</a>、<a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225#issuecomment-7254544816">訂正</a>。</p>
 
 <h2>取得できたもの</h2>
@@ -100,7 +101,7 @@ a{color:var(--accent)}
 </div>
 <p>候補にしていた OSS（Tokscale、budi）は、product のログで足りたので入れませんでした。両ツールの機能が足りないという意味ではありません。</p>
 
-<h2>Codex: 週枠の消費は model の段で大きく違った</h2>
+<h2>Codex: 週枠の消費は上位の段の model に偏った</h2>
 <p>呼び出しの間に週枠の使用率が増えた分を、時刻順で、その呼び出しの model と session に割り当てました。14 日間で割り当てられた増分は 119 ポイントです。</p>
 <figure>
 <svg viewBox="0 0 480 196" role="img" aria-label="Codex の model ごとの、1 呼び出しあたりの週枠の増分の横棒グラフ。gpt-6-astra 0.35、gpt-6.2-sol 0.25、gpt-6.2-astra 0.15、gpt-5.6-luna 0.03、gpt-6-luna 0.02 ポイント">
@@ -131,7 +132,7 @@ a{color:var(--accent)}
 <ul>
 <li>週枠は 11/22 と 11/29 に終わる窓で、どちらも 100% に達しました。5 時間枠は 16 窓のうち 3 回 100% に達しました。</li>
 <li>gpt-6.2-astra の対話セッション 1 本（422 呼び出し、3 日間、context は上限近くの最大 244K）が、増分 119pt の 44.5% を占めました。10 分・39 呼び出しで 11pt を使った astra のセッションもありました。</li>
-<li>並行するセッション、使用率が整数であること、窓の切り替わり、ログに残らない利用面（Web など）、作業内容の違いがあるので、model ごとの厳密な消費量ではありません。公称の倍率や能力の順位でもありません。</li>
+<li>並行するセッション、使用率が整数であること、窓の切り替わり、ログに残らない利用面（Web など）、作業内容の違いがあるので、model ごとの厳密な消費量ではありません。表の値どうしの比も、model 固有の消費倍率ではありません。能力の順位でもありません。</li>
 </ul>
 
 <h2>Claude Code: 長いセッションほど 1 応答が重かった</h2>
