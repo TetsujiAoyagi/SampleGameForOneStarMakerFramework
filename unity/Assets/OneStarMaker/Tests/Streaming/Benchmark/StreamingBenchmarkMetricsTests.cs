@@ -194,6 +194,51 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             Assert.That(Measure(a, wrong).Valid, Is.False);
         }
         [Test]
+        public void AC6_同期限の配送順が逆の列は次のPが最終集合と一致しても拒む()
+        {
+            // Tick 0 内で Add、1 外で Remove を出し、3 で両方が届く。模型の順は Add→Remove。
+            var a = Initial("A"); a.Q.PendingAdd.Add("A"); a.Q.Adds++;
+            var b = Next(a); b.Q.PendingRemove.Add("A"); b.Q.Removes++;
+            var c = Next(b, "A");
+            // 逆順で適用すると最後は loaded={A}・保留なしになる。その状態に合わせた次の P を手で作り、
+            // 末尾の集合と累計の比較だけでは区別できない列にする。
+            var reversed = Next(c, "A");
+            reversed.Delivered.Add(new StreamingBenchmarkBackend.Completion(StreamingBenchmarkBackend.CompletionKind.Remove, "A"));
+            reversed.Delivered.Add(new StreamingBenchmarkBackend.Completion(StreamingBenchmarkBackend.CompletionKind.Add, "A"));
+            foreach (var s in new[] { reversed.P, reversed.Q })
+            {
+                s.PendingAdd.Clear(); s.PendingRemove.Clear(); s.Loaded.Add("A");
+            }
+            var rejected = StreamingBenchmarkMetrics.Measure(new[] { a, b, c, reversed }, 3, 0, 3);
+            Assert.That(rejected.Valid, Is.False); Assert.That(rejected.Duplicate, Is.False);
+            Assert.That(rejected.InvalidTick, Is.EqualTo(3)); Assert.That(rejected.Error, Is.EqualTo("未ロードへの Remove 配送"));
+            Assert.That(rejected.Ticks.Count, Is.EqualTo(3));
+            Assert.That(rejected.Convergence, Is.Null); Assert.That(rejected.WindowComplete, Is.False);
+            // 同じ前半に模型の順で配送し、同 Tick に再 Add する列は合法。
+            var ordered = Next(c, "A");
+            Deliver(ordered, StreamingBenchmarkBackend.CompletionKind.Add, "A");
+            Deliver(ordered, StreamingBenchmarkBackend.CompletionKind.Remove, "A");
+            ordered.Q.PendingAdd.Add("A"); ordered.Q.Adds++;
+            var accepted = StreamingBenchmarkMetrics.Measure(new[] { a, b, c, ordered }, 3, 0, 3);
+            Assert.That(accepted.Valid, Is.True, accepted.Error); Assert.That(accepted.Ticks.Count, Is.EqualTo(4));
+        }
+
+        [Test]
+        public void AC6_ロード済みのidへのAdd配送を拒む()
+        {
+            var a = Initial("A"); a.Q.PendingAdd.Add("A"); a.Q.Adds++;
+            // ロード済みの id に新しい Add 保留がある列は模型では起きない。その配送は集合を変えないので、
+            // 末尾の比較は通る。
+            var b = Next(a, "A"); Deliver(b, StreamingBenchmarkBackend.CompletionKind.Add, "A");
+            b.Q.PendingAdd.Add("A"); b.Q.Adds++;
+            var c = Next(b, "A"); Deliver(c, StreamingBenchmarkBackend.CompletionKind.Add, "A");
+            var r = Measure(a, b, c);
+            Assert.That(r.Valid, Is.False); Assert.That(r.Duplicate, Is.False);
+            Assert.That(r.InvalidTick, Is.EqualTo(2)); Assert.That(r.Error, Is.EqualTo("ロード済みへの Add 配送"));
+            Assert.That(r.Ticks.Count, Is.EqualTo(2));
+        }
+
+        [Test]
         public void AC3_ロード済みRemove保留で再入した後のAdd待ちを数える()
         {
             var a = Initial("A"); a.Q.PendingAdd.Add("A"); a.Q.Adds++;

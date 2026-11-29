@@ -39,10 +39,43 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             Assert.That(t.Adds, Is.EqualTo(adds), $"Tick {t.Tick}: Add 要求数");
             Assert.That(t.Removes, Is.EqualTo(removes), $"Tick {t.Tick}: Remove 要求数");
         }
+        // 手表の配送列と集合は 1 Tick に 1 要素ずつ書き、行数が観測の Tick 数と違えば失敗させる。
+        // 別の id が同じ Tick に届く順は Controller の契約ではないので問わない。
+        // 同じ id の Add→Remove の順は各 test で別に照合する。
+        private static void Deliveries(IReadOnlyList<StreamingBenchmarkRunner.Observation> o, params string[][] expected)
+        {
+            Assert.That(o.Count, Is.EqualTo(expected.Length), "配送の手表の行数");
+            for (var i = 0; i < expected.Length; i++)
+                Assert.That(Delivered(o[i]), Is.EquivalentTo(expected[i]), $"Tick {i}: 配送");
+        }
+        private static string[] Delivered(StreamingBenchmarkRunner.Observation o)
+            => o.Delivered.ConvertAll(x => x.ToString()).ToArray();
+        // 使う列はどれも候補が load と unload の間に入らないので、desired と retain は同じ集合になる。
+        private static void Sets(IReadOnlyList<StreamingBenchmarkRunner.Observation> o, params string[][] expected)
+        {
+            Assert.That(o.Count, Is.EqualTo(expected.Length), "集合の手表の行数");
+            for (var i = 0; i < expected.Length; i++)
+            {
+                Assert.That(o[i].Oracle.Desired, Is.EquivalentTo(expected[i]), $"Tick {i}: desired");
+                Assert.That(o[i].Oracle.Retain, Is.EquivalentTo(expected[i]), $"Tick {i}: retain");
+            }
+        }
+        private static void Counts(StreamingBenchmarkMetrics.TickResult t, int backlog, int pendingAdd, int pendingRemove)
+        {
+            Assert.That(t.Calls, Is.EqualTo(2), $"Tick {t.Tick}: IsLoaded の回数");
+            Assert.That(t.Backlog, Is.EqualTo(backlog), $"Tick {t.Tick}: backlog");
+            Assert.That(t.PendingAdd, Is.EqualTo(pendingAdd), $"Tick {t.Tick}: Add pending 数");
+            Assert.That(t.PendingRemove, Is.EqualTo(pendingRemove), $"Tick {t.Tick}: Remove pending 数");
+            Assert.That(t.DistanceViolations, Is.Zero, $"Tick {t.Tick}: 距離順違反");
+        }
         private static readonly string[] Empty = Array.Empty<string>();
         private static readonly string[] A = { "A" };
         private static readonly string[] B = { "B" };
         private static readonly string[] AB = { "A", "B" };
+        private static readonly string[] AddA = { "Add:A" };
+        private static readonly string[] AddB = { "Add:B" };
+        private static readonly string[] RemoveA = { "Remove:A" };
+        private static readonly string[] AddThenRemoveA = { "Add:A", "Remove:A" };
 
         [Test]
         public void AC1_配送後の状態と要求を実Controllerで観測する()
@@ -54,6 +87,8 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             for (var i = 1; i <= 2; i++) { State(observations[i].P, Empty, A, Empty, 1, 0); State(observations[i].Q, Empty, A, Empty, 1, 0); }
             State(observations[3].P, A, Empty, Empty, 1, 0); State(observations[3].Q, A, Empty, A, 1, 1);
             State(observations[4].P, Empty, Empty, Empty, 1, 1); State(observations[4].Q, Empty, Empty, Empty, 1, 1);
+            Deliveries(observations, Empty, Empty, Empty, AddA, RemoveA);
+            Sets(observations, A, A, A, Empty, Empty);
             var result = StreamingBenchmarkMetrics.Measure(observations, 3, 3, 4);
             Assert.That(result.Valid, Is.True, result.Error);
             Assert.That(result.Ticks.Count, Is.EqualTo(5));
@@ -71,16 +106,16 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             var runner = new StreamingBenchmarkRunner(Candidates(("A", 0, 0)), new StreamingPolicySettings(2, 3, 1), 3, 1);
             var observations = new List<StreamingBenchmarkRunner.Observation>();
             for (var i = 0; i <= 6; i++) observations.Add(runner.Tick(i == 1 ? Outside : Inside));
-            State(observations[0].Q, Empty, A, Empty, 1, 0);
+            State(observations[0].P, Empty, Empty, Empty, 0, 0); State(observations[0].Q, Empty, A, Empty, 1, 0);
             State(observations[1].P, Empty, A, Empty, 1, 0); State(observations[1].Q, Empty, A, A, 1, 1);
             State(observations[2].P, Empty, A, A, 1, 1); State(observations[2].Q, Empty, A, A, 1, 1);
             State(observations[3].P, Empty, Empty, Empty, 1, 1); State(observations[3].Q, Empty, A, Empty, 2, 1);
             State(observations[4].P, Empty, A, Empty, 2, 1); State(observations[4].Q, Empty, A, Empty, 2, 1);
             State(observations[5].P, Empty, A, Empty, 2, 1); State(observations[5].Q, Empty, A, Empty, 2, 1);
             State(observations[6].P, A, Empty, Empty, 2, 1); State(observations[6].Q, A, Empty, Empty, 2, 1);
-            Assert.That(observations[3].Delivered.Count, Is.EqualTo(2));
-            Assert.That(observations[3].Delivered[0].Kind, Is.EqualTo(StreamingBenchmarkBackend.CompletionKind.Add));
-            Assert.That(observations[3].Delivered[1].Kind, Is.EqualTo(StreamingBenchmarkBackend.CompletionKind.Remove));
+            Deliveries(observations, Empty, Empty, Empty, AddThenRemoveA, Empty, Empty, AddA);
+            Assert.That(Delivered(observations[3]), Is.EqualTo(AddThenRemoveA), "同期限は Add→Remove の順");
+            Sets(observations, A, Empty, A, A, A, A, A);
             var result = StreamingBenchmarkMetrics.Measure(observations, 2, 2, 6);
             Assert.That(result.Valid, Is.True, result.Error); Assert.That(result.MaxIssueWait, Is.EqualTo(1));
             Assert.That(result.MaxLoadWait, Is.EqualTo(4)); Assert.That(result.Convergence, Is.EqualTo(4));
@@ -130,6 +165,8 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             State(o[0].P, Empty, Empty, Empty, 0, 0); State(o[0].Q, Empty, A, Empty, 1, 0);
             State(o[1].P, A, Empty, Empty, 1, 0); State(o[1].Q, A, B, Empty, 2, 0);
             State(o[2].P, AB, Empty, Empty, 2, 0); State(o[2].Q, AB, Empty, Empty, 2, 0);
+            Deliveries(o, Empty, AddA, AddB);
+            Sets(o, AB, AB, AB);
             var result = StreamingBenchmarkMetrics.Measure(o, 0, 0, 2);
             Assert.That(result.Valid, Is.True, result.Error);
             Assert.That(result.Ticks[0].IssuedAdd, Is.EquivalentTo(A)); Assert.That(result.Ticks[1].IssuedAdd, Is.EquivalentTo(B));
@@ -159,17 +196,55 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             var runner = new StreamingBenchmarkRunner(Candidates(("A", 0, 0), ("B", 1, 0)), new StreamingPolicySettings(2, 3, 1), 2, 2);
             var o = new List<StreamingBenchmarkRunner.Observation>();
             for (var i = 0; i <= 11; i++) o.Add(runner.Tick(i == 5 ? Outside : Inside));
-            State(o[6].P, AB, Empty, AB, 2, 2);
+            State(o[0].P, Empty, Empty, Empty, 0, 0); State(o[0].Q, Empty, A, Empty, 1, 0);
+            State(o[1].P, Empty, A, Empty, 1, 0); State(o[1].Q, Empty, A, Empty, 1, 0);
+            State(o[2].P, A, Empty, Empty, 1, 0); State(o[2].Q, A, B, Empty, 2, 0);
+            State(o[3].P, A, B, Empty, 2, 0); State(o[3].Q, A, B, Empty, 2, 0);
+            State(o[4].P, AB, Empty, Empty, 2, 0); State(o[4].Q, AB, Empty, Empty, 2, 0);
+            State(o[5].P, AB, Empty, Empty, 2, 0); State(o[5].Q, AB, Empty, AB, 2, 2);
+            State(o[6].P, AB, Empty, AB, 2, 2); State(o[6].Q, AB, Empty, AB, 2, 2);
             State(o[7].P, Empty, Empty, Empty, 2, 2); State(o[7].Q, Empty, A, Empty, 3, 2);
+            State(o[8].P, Empty, A, Empty, 3, 2); State(o[8].Q, Empty, A, Empty, 3, 2);
             State(o[9].P, A, Empty, Empty, 3, 2); State(o[9].Q, A, B, Empty, 4, 2);
+            State(o[10].P, A, B, Empty, 4, 2); State(o[10].Q, A, B, Empty, 4, 2);
             State(o[11].P, AB, Empty, Empty, 4, 2); State(o[11].Q, AB, Empty, Empty, 4, 2);
-            // s=6 の need=2、M=1、A=R=2 より上界 2 + ceil(2/1)*2 = 6。
+            Deliveries(o, Empty, Empty, AddA, Empty, AddB, Empty, Empty,
+                new[] { "Remove:A", "Remove:B" }, Empty, AddA, Empty, AddB);
+            Sets(o, AB, AB, AB, AB, AB, Empty, AB, AB, AB, AB, AB, AB);
+            // s=6 の P は desired の A/B がともに Remove 保留なので need=2。
+            // M=1、A=R=2 より D=2、上界は D + ceil(2/1)*A = 6。
             var r = StreamingBenchmarkMetrics.Measure(o, 6, 6, 11);
             Assert.That(r.Valid, Is.True, r.Error); Assert.That(r.Convergence, Is.EqualTo(5));
             Assert.That(r.Convergence, Is.LessThanOrEqualTo(6));
-            Assert.That(r.MaxLoadWait, Is.EqualTo(4));
+            Assert.That(r.Ticks.Count, Is.EqualTo(12));
+            Requests(r.Ticks[0], A, Empty, 1, 0); Counts(r.Ticks[0], 1, 1, 0);
+            Requests(r.Ticks[1], Empty, Empty, 0, 0); Counts(r.Ticks[1], 1, 1, 0);
+            Requests(r.Ticks[2], B, Empty, 1, 0); Counts(r.Ticks[2], 0, 1, 0);
+            Requests(r.Ticks[3], Empty, Empty, 0, 0); Counts(r.Ticks[3], 0, 1, 0);
+            Requests(r.Ticks[4], Empty, Empty, 0, 0); Counts(r.Ticks[4], 0, 0, 0);
+            Requests(r.Ticks[5], Empty, AB, 0, 2); Counts(r.Ticks[5], 0, 0, 2);
+            Requests(r.Ticks[6], Empty, Empty, 0, 0); Counts(r.Ticks[6], 0, 0, 2);
+            Requests(r.Ticks[7], A, Empty, 1, 0); Counts(r.Ticks[7], 1, 1, 0);
+            Requests(r.Ticks[8], Empty, Empty, 0, 0); Counts(r.Ticks[8], 1, 1, 0);
+            Requests(r.Ticks[9], B, Empty, 1, 0); Counts(r.Ticks[9], 0, 1, 0);
+            Requests(r.Ticks[10], Empty, Empty, 0, 0); Counts(r.Ticks[10], 0, 1, 0);
+            Requests(r.Ticks[11], Empty, Empty, 0, 0); Counts(r.Ticks[11], 0, 0, 0);
+            // 発行待ちの最大は 2 回目の区間の B（Tick 6 開始、9 発行）、
+            // ロード待ちの最大は 1 回目の区間の B（Tick 0 開始、4 達成）。
+            Assert.That(r.MaxPendingAdd, Is.EqualTo(1)); Assert.That(r.MaxUnissued, Is.EqualTo(2));
+            Assert.That(r.MaxIssueWait, Is.EqualTo(3)); Assert.That(r.MaxLoadWait, Is.EqualTo(4));
+            Assert.That(r.ContinuingIntervals, Is.EqualTo(2));
+            Assert.That(r.NoIssueNeeded + r.NoIssueExited + r.NoIssueContinuing, Is.Zero);
+            Assert.That(r.LoadUnmetExited + r.LoadInterrupted, Is.Zero);
+            Assert.That(r.StaleCompleted + r.StaleIncomplete + r.StaleReentered, Is.Zero);
+            Assert.That(r.MaxStaleTicks, Is.Zero);
+            Assert.That(r.WindowComplete, Is.True); Assert.That(r.WindowOutside, Is.Zero);
+            Assert.That(r.WindowPendingAdd, Is.EqualTo(4)); Assert.That(r.WindowPendingRemove, Is.EqualTo(2));
+            Assert.That(r.WindowAdds, Is.EqualTo(2)); Assert.That(r.WindowRemoves, Is.Zero);
+            // Tick 11 を停止点にすると need=0・保留なしで実収束 0。上界 D + 0 = 2 は過大評価を許す。
             var stable = StreamingBenchmarkMetrics.Measure(o, 11, 11, 11);
-            Assert.That(stable.Convergence, Is.Zero, "need=0 の実収束 0、提案上界 2 は過大評価を許す");
+            Assert.That(stable.Valid, Is.True, stable.Error); Assert.That(stable.Convergence, Is.Zero);
+            Assert.That(stable.Convergence, Is.LessThanOrEqualTo(2));
         }
 
         [Test]
@@ -177,6 +252,13 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
         {
             var runner = new StreamingBenchmarkRunner(Candidates(("A", 0, 0)), new StreamingPolicySettings(2, 3, 1), 3, 1);
             var o = new[] { runner.Tick(Inside), runner.Tick(Outside), runner.Tick(Inside), runner.Tick(Outside) };
+            State(o[0].P, Empty, Empty, Empty, 0, 0); State(o[0].Q, Empty, A, Empty, 1, 0);
+            State(o[1].P, Empty, A, Empty, 1, 0); State(o[1].Q, Empty, A, A, 1, 1);
+            State(o[2].P, Empty, A, A, 1, 1); State(o[2].Q, Empty, A, A, 1, 1);
+            State(o[3].P, Empty, Empty, Empty, 1, 1); State(o[3].Q, Empty, Empty, Empty, 1, 1);
+            Deliveries(o, Empty, Empty, Empty, AddThenRemoveA);
+            Assert.That(Delivered(o[3]), Is.EqualTo(AddThenRemoveA), "同期限は Add→Remove の順");
+            Sets(o, A, Empty, A, Empty);
             var r = StreamingBenchmarkMetrics.Measure(o, 3, 0, 3);
             Assert.That(r.Valid, Is.True, r.Error); Assert.That(r.NoIssueExited, Is.EqualTo(1));
             Assert.That(r.LoadUnmetExited, Is.EqualTo(2)); Assert.That(r.ContinuingIntervals, Is.Zero);
@@ -189,15 +271,39 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             var nearB = new[] { new Vector3(10, 0, 0) };
             var o = new List<StreamingBenchmarkRunner.Observation> { runner.Tick(Inside), runner.Tick(nearB) };
             for (var i = 2; i <= 6; i++) o.Add(runner.Tick(nearB));
-            State(o[0].Q, Empty, A, Empty, 1, 0);
+            State(o[0].P, Empty, Empty, Empty, 0, 0); State(o[0].Q, Empty, A, Empty, 1, 0);
             State(o[1].P, Empty, A, Empty, 1, 0); State(o[1].Q, Empty, A, A, 1, 1);
             State(o[2].P, Empty, A, A, 1, 1); State(o[2].Q, Empty, A, A, 1, 1);
             State(o[3].P, Empty, Empty, Empty, 1, 1); State(o[3].Q, Empty, B, Empty, 2, 1);
+            State(o[4].P, Empty, B, Empty, 2, 1); State(o[4].Q, Empty, B, Empty, 2, 1);
+            State(o[5].P, Empty, B, Empty, 2, 1); State(o[5].Q, Empty, B, Empty, 2, 1);
             State(o[6].P, B, Empty, Empty, 2, 1); State(o[6].Q, B, Empty, Empty, 2, 1);
+            Deliveries(o, Empty, Empty, Empty, AddThenRemoveA, Empty, Empty, AddB);
+            Assert.That(Delivered(o[3]), Is.EqualTo(AddThenRemoveA), "同期限は Add→Remove の順");
+            Sets(o, A, B, B, B, B, B, B);
             // 停止時 need=1、M=1、A=3、R=1。提案上界は 3 + 3 = 6、実測は 6-1 = 5。
             var r = StreamingBenchmarkMetrics.Measure(o, 1, 1, 6);
             Assert.That(r.Valid, Is.True, r.Error); Assert.That(r.Convergence, Is.EqualTo(5));
             Assert.That(r.Convergence, Is.LessThanOrEqualTo(6));
+            Assert.That(r.Ticks.Count, Is.EqualTo(7));
+            Requests(r.Ticks[0], A, Empty, 1, 0); Counts(r.Ticks[0], 0, 1, 0);
+            Requests(r.Ticks[1], Empty, A, 0, 1); Counts(r.Ticks[1], 1, 1, 1);
+            Requests(r.Ticks[2], Empty, Empty, 0, 0); Counts(r.Ticks[2], 1, 1, 1);
+            Requests(r.Ticks[3], B, Empty, 1, 0); Counts(r.Ticks[3], 0, 1, 0);
+            Requests(r.Ticks[4], Empty, Empty, 0, 0); Counts(r.Ticks[4], 0, 1, 0);
+            Requests(r.Ticks[5], Empty, Empty, 0, 0); Counts(r.Ticks[5], 0, 1, 0);
+            Requests(r.Ticks[6], Empty, Empty, 0, 0); Counts(r.Ticks[6], 0, 0, 0);
+            // A の区間は Tick 1 の離脱で発行済み・未達。B の区間は Tick 1 開始、3 発行、6 達成。
+            Assert.That(r.MaxPendingAdd, Is.EqualTo(1)); Assert.That(r.MaxUnissued, Is.EqualTo(2));
+            Assert.That(r.MaxIssueWait, Is.EqualTo(2)); Assert.That(r.MaxLoadWait, Is.EqualTo(5));
+            Assert.That(r.ContinuingIntervals, Is.EqualTo(1)); Assert.That(r.LoadUnmetExited, Is.EqualTo(1));
+            Assert.That(r.NoIssueNeeded + r.NoIssueExited + r.NoIssueContinuing, Is.Zero);
+            Assert.That(r.LoadInterrupted, Is.Zero);
+            Assert.That(r.StaleCompleted, Is.EqualTo(1)); Assert.That(r.MaxStaleTicks, Is.Zero);
+            Assert.That(r.StaleIncomplete + r.StaleReentered, Is.Zero);
+            Assert.That(r.WindowComplete, Is.True); Assert.That(r.WindowOutside, Is.Zero);
+            Assert.That(r.WindowPendingAdd, Is.EqualTo(5)); Assert.That(r.WindowPendingRemove, Is.EqualTo(2));
+            Assert.That(r.WindowAdds, Is.EqualTo(1)); Assert.That(r.WindowRemoves, Is.EqualTo(1));
         }
 
     }

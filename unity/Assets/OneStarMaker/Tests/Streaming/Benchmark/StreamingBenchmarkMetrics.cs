@@ -211,17 +211,20 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
                 var loaded = new HashSet<string>(previous.Loaded, StringComparer.Ordinal);
                 var adds = new HashSet<string>(previous.PendingAdd, StringComparer.Ordinal);
                 var removes = new HashSet<string>(previous.PendingRemove, StringComparer.Ordinal);
+                // 模型の Add は未ロードの id を、Remove はロード済みの id を完了させる。同じ id の
+                // 保留中の Add と Remove は Add が先に届く。順序が逆でも最終集合は次の P と一致し得るため、
+                // 末尾の集合比較に頼らず、配送 1 件ごとにその時点のロード状態を確かめる。
                 foreach (var d in o.Delivered)
                 {
                     if (d.Kind == StreamingBenchmarkBackend.CompletionKind.Add)
                     {
                         if (!adds.Remove(d.CellId)) return "保留のない Add 配送";
-                        loaded.Add(d.CellId);
+                        if (!loaded.Add(d.CellId)) return "ロード済みへの Add 配送";
                     }
                     else
                     {
                         if (!removes.Remove(d.CellId)) return "保留のない Remove 配送";
-                        loaded.Remove(d.CellId);
+                        if (!loaded.Remove(d.CellId)) return "未ロードへの Remove 配送";
                     }
                 }
                 if (!loaded.SetEquals(p.Loaded) || !adds.SetEquals(p.PendingAdd) || !removes.SetEquals(p.PendingRemove) ||
