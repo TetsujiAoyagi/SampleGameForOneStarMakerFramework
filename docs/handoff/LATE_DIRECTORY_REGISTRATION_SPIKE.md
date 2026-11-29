@@ -5,25 +5,26 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4 を 3 行に分けた最初の行 S4-4a。分け方は §2.8）
-- status: `A`（A3 の統合案。外部計画レビュー 3 巡、横断計画レビュー、個別計画レビューと、判定 C の照合の試行を反映済み。未凍結）
+- status: `B`（Phase A revision 0 を凍結済み。Phase B の前）
 - branch: `claude/on-demand-content-registration`（PR の base は `develop`）
 - implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28）
 - implementation head commit: `未固定`
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2026-11-29、owner が Phase A revision 0 の凍結を判断した（PR #220 の会話）。対象は本書の revision 0（外部計画レビュー 3 巡、横断計画レビュー、個別計画レビュー、判定 C の照合の試行を反映した版。§2.11 の D-1〜D-4 は同日に owner が推奨案で裁定済み）。次の担当は Phase B。凍結の commit はこの記録を含む commit で、SHA は PR の状態ブロックと起動指示で渡す
 - risk: `high`（製品 code は変えない。program の行の指定が `high`。結論が S4-4b の形（Play の途中で directory を足すか）を決める。Phase D まで test の制約の無い asmdef を 1 つ project に戻す。§3）
 - owner: root（依頼者）
 - created: 2026-11-28
 - expires: 2026-12-31、または Phase D で harvest・削除した時点
 - harvest to: [実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（新しい節「load の後の登録（Editor、6000.6.9f1）」、「測り直し」に harness の commit、上書きの節の「測っていないもの」の「Scene を load した後に上書きを登録する順」の語）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の「時点」と「測った設定」（実測の在処を足す。**禁止は解かない**。解くのは製品の口で確かめる S4-4b）、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4a の行と S4-4b への移送。実験の code は製品に残さず git 履歴に置く（S2-0b・S2-1・S4-0 と同じ）
-- Phase A snapshot の取得案内・状態: 未生成（A3 の凍結の時に、§5 の判定 C の合成 fixture の 31 件の場合と期待する答えを機械向けの形で収める。照合 script 本体は判定 C の offline 実行で、snapshot に入れない）
+- Phase A snapshot の取得案内・状態: ローカル固定済み（未昇格）。§5 の判定 C の合成 fixture S-1〜S-31 の場合と期待する答え（README、`expectations.json`。内容は凍結の直前の commit `9a4eb034` の §5 と同じ）を task `s4-4a-late-directory-registration` に `evidence stage` で固定し、別の process の `fetch` で 2 file の一致を確かめた（2026-11-29）。取得案内は A3 の統合担当がこの PC の手元の取得案内の置き場に置いた（reference と packageSha256 はそこにだけある）。引渡し先は判定 C の担当（と C'）で、Phase B には渡さない。照合 script 本体は判定 C の offline 実行で、snapshot に入れない。A3 の前の照合の試行（§5.1）の script と合成の record も、直す前の版に対して作った物なので入れない
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: A3（owner の凍結の判断）。
-  - 次の作業: owner の凍結の判断。§2.11 の D-1〜D-4 は 2026-11-29 に推奨案で裁定済み。外部計画レビュー 3 巡、横断計画レビュー、個別計画レビュー、判定 C の照合の試行は反映済み（§5.1）。凍結の後に Phase B。
-  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
-  - 必要な権限: 読み取りだけ（Unity、資格情報、network は要らない）。
-  - 停止規則: §2.6。凍結の前に Phase B を始めない。
-  - 引き渡さないもの: なし。
+  - 次の Phase・役割: Phase B（実装）。
+  - 次の作業: §3 の file を §4 の順で実装し、§4 の 5 の harness の成立の確認（B の session の record は判定の入力にしない）と全 EditMode 回帰の後に、§6 を書いて出口の票を更新する。
+  - 読む範囲: 既定（SKILL.md の Phase B の行。§0〜§5）。§5.1 は経緯で、読まなくてよい。
+  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head は `未固定`（Phase A の出口）。
+  - 必要な権限: Unity（`run-tests.ps1` の batch。`tools/Harness/README.md` の停止規則と、AGENTS.md の Unity の運用に従う）、Artifact Storage の通常操作（Phase B result snapshot を作る時）。資格情報の新しい登録と network の外部への配布は要らない。
+  - 停止規則: §2.6 と §4 の「Phase B から Phase A へ差し戻す条件」。製品の code・設定・asmdef の参照の変更が要るなら止めて owner へ返す。
+  - 引き渡さないもの: Phase A snapshot（判定 C の合成 fixture の期待）は Phase B に渡さない。B の `LateVerdictTests` の fixture は B が自分で作る。
 
 ### 実測の方法
 
