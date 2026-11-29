@@ -11,3 +11,5 @@ using System.Runtime.CompilerServices;
 // Content Directory の統合テストはアプリの bootstrap 合成と一緒に SampleGame.Tests.Editor へ置いた。
 // RegisterVerified などの internal を本番 API にせず、そのテストアセンブリだけに見せる。
 [assembly: InternalsVisibleTo("SampleGame.Tests.Editor")]
+// installer と cache が使う staging の移動の再試行（ContentStagingMove）を、content の build と publish（Editor）も同じ規則で使う。
+[assembly: InternalsVisibleTo("OneStarMaker.Build.Content")]

@@ -75,6 +75,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
         public string RootPath => _root;
 
+        // 同じ volume の directory の移動（installer の staging → final の公開と、削除の tombstone への移動）。
+        // 開発の PC の監視 tool が一瞬 file を開くと rename が拒まれるので、一時的な失敗だけを ContentStagingMove の規則で移し直す。
+        // test だけが差し替える（一時的な失敗を k 回返す移動を ContentStagingMove に渡して、再試行の経路を通す）。
+        internal Action<string, string> MoveDirectory { get; set; } = ContentStagingMove.Move;
+
         public ContentInstallResult ValidateInstalled(string revisionRoot, string digest, string contentSet, string revision, string target)
             => Execute(() => ValidateInstalledUnsafe(revisionRoot, digest, contentSet, revision, target));
 
@@ -380,7 +385,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 revision = entry.Revision, target = entry.Target, digest = entry.ManifestSha256,
             };
             ContentDeliveryFiles.WriteJson(Path.Combine(tombRoot, "marker.json"), marker);
-            Directory.Move(entry.RevisionRoot, Path.Combine(tombRoot, "revision"));
+            MoveDirectory(entry.RevisionRoot, Path.Combine(tombRoot, "revision"));
             DeleteTombstone(tombRoot);
         }
 

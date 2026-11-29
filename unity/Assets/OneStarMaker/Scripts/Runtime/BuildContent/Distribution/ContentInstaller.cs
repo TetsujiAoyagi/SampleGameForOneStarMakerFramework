@@ -110,7 +110,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     ContentDeliveryFiles.WriteJson(Path.Combine(staging, "receipt.json"), receipt);
                     Directory.CreateDirectory(Path.GetDirectoryName(final)!);
                     // 同じ volume の rename だけを公開点にし、final の部分更新を作らない。
-                    Directory.Move(staging, final);
+                    // 一時的な失敗（監視 tool の handle）だけを移し直す。final が既にある時は移し直さずに失敗する。
+                    _store.MoveDirectory(staging, final);
                     // ownership marker は opaque な install metadata として残す。
                     // 公開後の cleanup failure で成功した immutable install を失敗へ変えない。
                     return new ContentInstallResult(final, Path.Combine(final, "content"), manifest, false);
