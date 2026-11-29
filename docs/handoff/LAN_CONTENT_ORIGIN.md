@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3b。分け方は §2.5）
-- status: `Phase B 差し戻し 2 巡目完了・動作確認（再実行）待ち`（§6 の「動作確認からの差し戻し（2 巡目）」）
+- status: `動作確認（再実行。差し戻し 2 巡目の後）完了・発見 C 待ち`（§6 の「動作確認（再実行。差し戻し 2 巡目の後）」）
 - branch: `claude/lan-content-origin`（PR の base は `develop`）
 - implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28、PR #219 の merge）
 - implementation head commit: `eef3c0f9934803367e4bccb842fd9e254f553a1c`
@@ -20,11 +20,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 動作確認の再実行（B 以外の実行担当。差し戻し 2 巡目の後）。
-  - 次の作業: implementation head で E 系列（S0・P1・L1〜L6・Cleanup）を 1 回通し、§6 に記録する。D4 の直しで、Y に選んだ base の記録（`unity/UserSettings/OSMContentBaseSelection.json`）があると S0 は何も書かずに止まる。使い回す Y には前回までの run の記録が残っているので、走らせる前に checkout の外へ退避する（§6 の「動作確認からの差し戻し（2 巡目）」）。
+  - 次の Phase・役割: 発見 C。
+  - 次の作業: implementation head の差分を §3 の責務マップと §2.4 の受け入れ条件で確かめ、§5 の判定必須テストを走らせ、§7 に記録する。動作確認の最後の再実行は §6 の「動作確認（再実行。差し戻し 2 巡目の後）」で、期待との差による差し戻しは無い。P1 の batch は既知の Unity の終了 stall で実行担当が止めたので（同じ節）、P1 の batch の自然な終了コードは取れていない。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
-  - 読む範囲: 既定（動作確認は §0〜§6）。
-  - 必要な権限: 窓のある Unity Editor と batch の Unity、補助の process（pwsh の模擬の server、loopback）。Y の選んだ base の記録を checkout の外へ移すこと。資格情報は要らない。
+  - 読む範囲: 既定（Phase C は §0〜§8）。
+  - 必要な権限: Unity の EditMode の test（`run-tests.ps1`。Editor は閉じる）、窓のある Unity Editor と batch の Unity、補助の process（pwsh の模擬の server、loopback）。使い回す checkout Y には run `oc3` の選んだ base の記録が残っているので、E 系列を走らせる前に checkout の外へ退避する（S0 が止まる）。資格情報は要らない。
   - 停止規則: §2.7、§4 の差し戻し条件、§5 の観測の成立（F5）。Unity の終了 stall は Harness README の停止規則に従う。
   - 引き渡さないもの: なし（C' の blind 入力の規則は Phase C の後に適用する）。
 
@@ -568,6 +568,28 @@ driver `tools/s43b-lan-origin.ps1`（scenario `s43b`、checkout X と Y。引数
 - 動作確認の再実行への注意: 使い回す checkout Y（`osm-v\s43b-Y`）には run `oc1`・`oc2` の記録が残っており、このままでは S0 で止まる。
 - 未実行: E 系列（次の動作確認の再実行）。
 - Phase B 担当・モデル・ベンダー: Claude Code の session（Anthropic、Claude Opus 5.5）。
+
+### 動作確認（再実行。差し戻し 2 巡目の後）
+
+- 対象 head: implementation head `eef3c0f9934803367e4bccb842fd9e254f553a1c`（driver は B の記録 commit `eae8552b` の worktree から実行。implementation head からの差分は本書だけ）。
+- 条件ごとの実行担当・環境・実行したコマンド: E 系列の全 case（S0・P1・L1〜L6・Cleanup）を B 以外の実行担当（Claude Code の別 session。Anthropic、Claude Opus 5.5）が 2026-11-29 に 1 回通した。この PC、Unity 6000.6.9f1、検証用の checkout X・Y は前回までの `osm-v\s43b-X`・`osm-v\s43b-Y` を基盤が使い回し、implementation head に合わせた（各 case の `case-start` の `head` は `eef3c0f9`）。走らせる前に、Y の `unity/UserSettings/OSMContentBaseSelection.json`（run `oc1`・`oc2` の記録）を checkout の外（実行担当の作業 directory）へ移した。コマンド: `pwsh -NoProfile -File tools/s43b-lan-origin.ps1 -RunId oc3 -Commit eef3c0f9934803367e4bccb842fd9e254f553a1c`（`-Only` の続きなし、試行は全 case 1 回）。driver の exit 0、全 case の `case-end` の `base` は `ok`、`failure` は空、`quarantine` の行なし、各 case の `restore` は `gitStatusSame`・`headSame`・`indexClean` が true。Editor（case ごとに 1 つ）と模擬の server（8 個）は全て `signaled` true・`forced` false・`exitCode` 0。`helper-ready` は 8 個とも `ready`。batch（P1）は下の P1 のとおり実行担当が止めた。
+- 生の観測（出力、事前・事後の観測。合否は書かない）と保存先・状態:
+  - S0: Y に選んだ base の記録が無い状態で走り、S0 は止まらず、`OSMContentDelivery.json`・`OSMContentOrigin.json` を管理する file として書いた（`S0-selection-before.json` の証拠は無い）。
+  - P1: batch（PID 42872、09:02:31Z 起動）の log は `[SampleGameContentBatch] published …\20261129T090254124Z-60ade0e3…` の行を出し、最後の行（09:03:31Z 頃、`MemoryLeaks` の後の `~StackAllocator(ALLOC_TEMP_MAIN) m_LastAlloc not NULL`）の後も process が終わらなかった（thread 1 本、CPU 時間だけ増加。前回の P1 は約 1.5 分で終わった）。Harness README の停止規則の確かめ（command line は X の project、作成時刻は driver の pwsh の起動 09:02:25Z の後、PID は `driver.jsonl` の P1 の `batch-start` の `pid`、親はこの run の driver の pwsh）の後、09:21:04.995Z に CIM の `Terminate`（Reason 1）で止めた。`process-exit` は `signaled` true・`exitCode` 1・`forced` false（1 は止めた時に渡した Reason で、Unity の終了コードではない。`forced` は基盤の `-KillOnTimeout` の時だけ立つ）。この batch は強制終了の取得で、P1 の batch の自然な終了コードは取れていない。原因の調査はしていない。`last-result.json` は `exitCode` 0、revision `20261129T090254124Z-60ade0e3…`、manifestSha256 `3aa7efb4…04f7`、head は同じ組。`transport.json` の `files` は 253 個、大きさの和 6549009。止める file は `06665d9e….cf`（93904 bytes）、L2 で切る file は `0b07cb85….cf`（576604 bytes）、`lan-tamper`・`local-bad` で変えた file は `044a2c5c….cf`。
+  - L1: 進捗の読み `True|0|{operation 1, samplegame-lan, deliveredBytes 107576, totalBytes 6549009}`（09:21:49.590Z）。止まっている間の読む `eval` は `6000.6.9f1`（09:21:50.410Z）。server の記録は `stall-start` 09:21:49.155Z → `released` 09:21:50.417Z、間に `closed` なし。結果 `Acquired`、`targetOrigin`・`bytesOrigin` `samplegame-lan`、`digestAuthority` `Declared`、revision と digest は P1 と同じ。試行は「Target 手元 NotFound、Target LAN Target、Fetch 手元 NotFound、Fetch LAN Installed」の順。選んだ base の記録は 1 件（この run の L1 の cache root、同じ組、`selectedUtc` 09:21:53.820Z）。Play: `isPlaying` True、`Title` の load の記録は同じ revision・digest、`ContentDirectory`、`registered-content-directory`、`VerifiedDigest`。入口の record は action `Intervene`、rule `BuiltRoute`、`record.state` `EnteredPlay`、`exceptionCount` 0。cache は前 `installed` 空 → 後 R0 1 件、`staging` 空。
+  - L2: 切断の試行は `NotFound`、LAN の Fetch は `Unreachable`（`TransportFailure: HTTP response body ended after 65536 of 576604 bytes (Content-Length).`）。server の `closed` 09:24:22.238Z、`finishedUtc` 09:24:22.311Z。cache の前と切断の後は `installed`・`staging` とも空。program を外した 2 回目は `Acquired`（LAN から Installed）、cache は R0 1 件・`staging` 空。
+  - L3: (b) `stall-start`（`transport.json`、head の前）09:25:17.663Z、`finishedUtc` 09:25:47.768Z、`NotFound`、LAN の Fetch `Unreachable`（`HTTP response headers timed out after 00:00:30.`）。(c) `stall-start`（content の body、65536 bytes）09:25:59.567Z、`finishedUtc` 09:26:29.612Z、`NotFound`、LAN の Fetch `Unreachable`（`TransportFailure: HTTP response body idle timed out after 00:00:30 (65536 of 93904 bytes).`）。fault の後の cache はどちらも空、`staging` 空。回復の取得は 2 回とも `Acquired`（LAN から Installed）。2 つの止めた接続の `closed` は両方とも 09:26:38.672Z（server の stop の時）。
+  - L4 (d): 準備の取得（番号 1）`Acquired`、`playRevision` R0、cache R0 1 件。head の前で止まる program の取得（番号 2）の間、server の head の `stall-start` 09:27:33.923Z の後に送った 1 つの `eval` の応答は `True|{operation 2, originId "", deliveredBytes 0, totalBytes 0}|ok|09:27:35.932Z`。入口の record は `Blocked`、rule `NoVerifiedCandidate`、理由は `No verified installed content for 'spring-full'. Content acquisition is running; cancel it or wait until it finishes, then press Play again.`（`Content cache lock is unavailable` を含まない）、`isPlaying` False。取得 2 は `NotFound`、LAN の Target `Unavailable`（`Head cannot be read: HTTP response headers timed out after 00:00:30.`）、`finishedUtc` 09:28:05.605Z。lan-d の記録に `closed` なし。
+  - L4 (a)(b): 取得（番号 3。`Start` の前の読みは `False|2|{operation 2, …}`）の進捗の読み `True|2|{operation 3, samplegame-lan, 107576, 6549009}`（09:28:10.234Z）。server の `stall-start` 09:28:09.758Z。`Inspect()` の `eval` の応答は `True|{operation 3, samplegame-lan, 107576, 6549009}|failed:Busy:Content cache lock is unavailable.|09:28:11.015Z`。Play を送る `eval` の応答は `True|{operation 3, samplegame-lan, 107576, 6549009}|09:28:11.797Z`。入口の record は `Blocked`、理由は (d) と同じ文、`isPlaying` False。取得 3 は `NotFound`、LAN の Fetch `Unreachable`（無通信の期限）、`finishedUtc` 09:28:39.806Z。
+  - L4 (c): `Start` は番号 4（前の読みは `False|3|{operation 3, …}`）。進捗の読み `True|3|{operation 4, samplegame-lan, 107576, 6549009}`（09:28:45.346Z）。server の 2 つ目の `stall-start` 09:28:44.777Z。Cancel を送った時刻（Editor の側）09:28:46.155Z、結果は番号 4 で `Canceled`（LAN の Fetch `Canceled while installing.`）、`finishedUtc` 09:28:46.180Z。その後の `Inspect()` の応答は `False|{operation 4, samplegame-lan, 107576, 6549009}|ok|09:28:48.890Z`。cache の case の前と後は `installed`・`staging` とも空。lan-b の 2 つの止めた接続の `closed` は両方とも 09:28:48.981Z（server の stop の時）。lan-b と lan-d の終了コードは 0。
+  - L5: (a) `IntegrityFailure`、LAN の Fetch `Integrity`（`IntegrityMismatch: Installed file failed size or digest validation. (delivered bytes: content/044a2c5c…`）、cache 空。(c) `Acquired`、`targetOrigin` `samplegame-local-publish`、`bytesOrigin` `samplegame-lan`、手元の Fetch `Integrity`、LAN の Fetch `Installed`、cache R0 1 件・`staging` 空。
+  - L6: 2 つの `Start` は両方とも番号 1（2 つ目の前の読みは `True|0|{operation 1, …, 107576, …}`）。`stall-start` 09:30:48.148Z → `released` 09:30:50.138Z、間に `closed` なし。結果 `Acquired`（LAN）。server の記録で content の 253 個の path は各 1 回の request（`completed` が各 1 行。止めた file は `stall-start`・`released`・`completed` の 1 つの request）。`transport.json` は 2 回（L1 と同じ回数）。
+  - 走らせた後の Y: `OSMContentBaseSelection.json` は run `oc3` の 7 つの cache root の記録を持って残っている（Editor が取得の後に書く file で、基盤は戻さない）。Y の `git status` は clean、HEAD は `eef3c0f9`。
+  - 保存先・状態: 基盤の run の root（driver のある worktree の `TestResults/scenario/s43b/oc3/` の `driver.jsonl`・`base/`・`evidence/`）。未保存（ローカルの作業 directory にだけあり、Artifact Storage への保存・引渡しはしていない）。Cleanup が外部 root を消したので、server の `requests.jsonl` は `evidence/` の写しだけが残る。P1 の batch を止めた時の確かめた値の note は実行担当の作業 directory にあり、未保存。
+- 2 巡目の差し戻し（D4）の直しが出たか: Y に記録が無い状態で S0 は止まらずに書き、L1 の後の選んだ base の記録はこの run の 1 件だけだった。記録がある時に S0 が止まることは、この run では観測していない（記録を先に退避したため。B の `-DryRun` の test が見る）。
+- 検証経路の期待と違う観測と、B への差し戻し: なし（B へ戻さない）。P1 の batch の終了 stall は Harness README の既知の Unity の native の終了 stall と同じ症状（log の終わりの後、thread 1 本で CPU 時間だけ増加）で、driver・模擬の server・製品の code の観測ではないので差し戻しに数えない。
+- `未実施` の条件と理由・担当: なし。ただし P1 の batch の自然な終了コードは、上のとおり強制終了したので観測していない（publish の出力と `last-result.json` は取れた）。GO 候補 head での証拠は判定 C の担当が揃える。
+- 動作確認の実行担当・モデル・ベンダー: Claude Code の session（Anthropic、Claude Opus 5.5）。
 
 ## 7. Phase C
 
