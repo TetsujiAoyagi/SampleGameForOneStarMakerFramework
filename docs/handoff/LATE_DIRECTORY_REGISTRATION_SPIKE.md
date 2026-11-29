@@ -15,7 +15,7 @@
 - created: 2026-11-28
 - expires: 2026-12-31、または Phase D で harvest・削除した時点
 - harvest to: [実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（新しい節「load の後の登録（Editor、6000.6.9f1）」、「測り直し」に harness の commit、上書きの節の「測っていないもの」の「Scene を load した後に上書きを登録する順」の語）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の「時点」と「測った設定」（実測の在処を足す。**禁止は解かない**。解くのは製品の口で確かめる S4-4b）、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4a の行と S4-4b への移送。実験の code は製品に残さず git 履歴に置く（S2-0b・S2-1・S4-0 と同じ）
-- Phase A snapshot の取得案内・状態: 未生成（A3 の凍結の時に、§5 の判定 C の合成 fixture の 16 件の場合と期待する答えを機械向けの形で収める。照合 script 本体は判定 C の offline 実行で、snapshot に入れない）
+- Phase A snapshot の取得案内・状態: 未生成（A3 の凍結の時に、§5 の判定 C の合成 fixture の 19 件の場合と期待する答えを機械向けの形で収める。照合 script 本体は判定 C の offline 実行で、snapshot に入れない）
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: A3（owner の凍結の判断）。
@@ -151,7 +151,7 @@
 - **AC3（E2・N2）対照:** `Control` の 3 つの process の全てで、AC2 と同じ成立に加えて、実測の事実（`CONTENT_DIRECTORY_BUILD_FACTS.md:56-60`）を再現する。K1 で、A の id の `SceneEdit` は v2、`EditedTex` は A の id からも B の id からも v2 で同じ `EntityId`、2 つの root の `SceneEdit` の id と `EditedTex` の `LoadableObjectId` は等しく、`SceneKeep` の Renderer が直接参照する `EditedMat` の `mainTexture` は v1、class は全て正しい、実体の数は `SharedTex`・`SharedMat`・`SharedShader`・`EditedMat`・`EditedTex` が 2 つずつ、`KeepTex`・`SharedPrefab` が 1 つずつ。K2 で B の id の `SceneEdit` は v2 で class が正しい。K3 の `SceneLate` は版と class が正しい（K3 の数は record に残し、再現の条件にしない）。K4 まで寿命は無傷、終わりの解除の後に登録が 0 件。検証: record。不合格の例: `EditedTex` が A の root の id から v1 → 未判定（harness の問題でないと B が確かめた時は、6000.6.9f1 の対照の答えが変わったという事実として owner へ返す）。
 - **AC4（E3・N2）後の登録（保持したまま）:** `LateKeep` の 3 つの process の全てで、record に、登録の順（A の登録の結果の行が L0 の最初の load の開始行より前、B の登録の開始行が C0 の行より後）、L0 の各物の load の直後の値（`EntityId`、版、class の列、pixel）、B の登録の結果（handle の有効、例外、登録の一覧の件数、handle ごとの root の `BuildIdentity`）、C1・C2・C3 の壊れた項目、L3 と L5 の各要求の結果（版、`EntityId`、既載の物と同じ `EntityId` か、class の列）、終わりの B → A の解除の結果と登録の一覧の件数、段ごとの Error・Exception がある。または、§2.5 の判定の表で答えが決まる所まである。検証: record。合格の例: B の登録の後に A の id から `EditedTex` を load して、既載の v1 と別の `EntityId` で v2 が出た（Q2 は「後勝ち」と読める）。不合格の例: B の登録の開始行が L0 の最初の load の開始行より前にある → その record は未判定。
 - **AC5（E3・N2）後の登録の途中の解除:** `LateDrop` の 3 つの process の全てで、record に、C1・C5・C6 の壊れた項目、B から載せた物を全て離した時点の行、B の解除の結果（例外、解除の後の登録の一覧に B の handle が残るか）、C4 の壊れた項目（既載の物と、B の登録の後に A の id から載せた物を分けて）、C7 の版と class、終わりの解除の結果がある。合格の例: C6 まで無傷で C4 で既載の `SharedPrefab` が `== null`（Q5 が壊れた、答え 2 の候補）。不合格の読みの例: C6 で（`SceneLate` の unload の後に）既載の material が壊れたのに、C4 の壊れたとして Q5 に入れる（解除の前の破損は Q1 に入る）。または §2.5 の判定の表で答えが決まる所まである。検証: record。
-- **AC6（N2）判定の語の写像:** 補助の判定 code（`LateVerdict`）の単体 test（Unity を使わない合成の record）が、§2.5 の判定の表の全ての行と Q2 の (i)〜(v) の各分類に 1 件以上の record を持ち、§5 の合成の場合 S-1〜S-16 と同じ答えを返す（record は B が自分で作り、判定 C の合成 fixture と共有しない）。欠けた値を既定値（`false`、空の配列、0）で埋めて Q1〜Q5 の肯定（無傷・正しい・収まる）や答え 1・2 にしないことを、問ごとに 1 件以上で固定する。検証: `OneStarMaker.Tests.Editor.Spikes.LateRegistration.LateVerdictTests` の XML。この test は harness の写像を守るだけで、判定 C の読みの代わりではない（§5）。
+- **AC6（N2）判定の語の写像:** 補助の判定 code（`LateVerdict`）の単体 test（Unity を使わない合成の record）が、§2.5 の判定の表の全ての行と Q2 の (i)〜(v) の各分類に 1 件以上の record を持ち、§5 の合成の場合 S-1〜S-19 と同じ答えを返す（record は B が自分で作り、判定 C の合成 fixture と共有しない）。欠けた値を既定値（`false`、空の配列、0）で埋めて Q1〜Q5 の肯定（無傷・正しい・収まる）や答え 1・2 にしないことを、問ごとに 1 件以上で固定する。検証: `OneStarMaker.Tests.Editor.Spikes.LateRegistration.LateVerdictTests` の XML。この test は harness の写像を守るだけで、判定 C の読みの代わりではない（§5）。
 - **AC7（N2）Play の条件:** 全ての round の record の先頭に、Domain Reload 無効が真、Active Build Target が StandaloneWindows64 の Player、その process の Play の回数が 1、run id と head が第 1 process と同じ、round の開始時に取り直した 2 つの directory の digest が第 1 process の値と同じ、が書かれている。どれかが違う record は未判定。検証: record の先頭。
 - **AC8（N3）残さない:** Phase B の commit が変える file が §3 の file と本書・program の §8・§9.1 だけである（`git diff --stat <implementation base> <implementation head>`。Phase A の commit が変えた本書と program は除いて読む）。測定の run の全ての case で、基盤の `after.*` の `git status --porcelain` が空で、基盤の台帳に終了を確かめていない Unity の process が無い。検証: `git diff --stat` と run の root の原出力。不合格の例: `ProjectSettings/EditorBuildSettings.asset` が diff に出る。
 - **AC9（N3）基盤の境界:** driver（`tools/s44a-late-registration.ps1`）が `Scenario.psm1` だけを import し、`ScenarioDriver.Tests.ps1` の走査の列に足して `Get-DriverScanFindings` が 0 件、`-DryRun` が Unity を起動せずに case の列（`Builds`、15 の round、`Verdict`）を順に通す。検証: `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1` の結果。
@@ -172,23 +172,23 @@
 | 行 | record の状態 | 答え |
 |---|---|---|
 | U1 | 前提の外れ: A か B を build できない、P1〜P3・P5 のどれかが偽、round の開始時の digest が第 1 process と違う、先頭が AC7 を満たさない、P0 が偽、開始行が無い、登録の順が round の定義と違う、成功した handle の `BuildIdentity` がその directory の build の物と違う、A の登録（最初の登録）が失敗した、単独の基準（AC2）か対照（AC3）が成り立たない | 未判定 |
-| U2 | 終了行があるのに、必須の観測の行（確認点 C0〜C7・K1〜K4、Q2 の各要求、Q3 の class の列、Q4 の計数、登録の一覧）が欠けている・重複している・round の定義と順が逆・未知の値を持つ。または load の操作が全て成功しているのに実体の数が 0 の物がある | 未判定 |
-| U3 | 終了行が無く、最後の行が B の登録の開始行より前 | 未判定 |
-| U4 | 終了行が無く、止める直前の 60 秒の間に record の行が増えていた | 未判定（B が harness の上限を見直す） |
-| T1 | 操作の失敗: B の登録、B の登録の後の load・unload・`UnloadUnusedAssets`・`Release`、`LateKeep` の終わりの解除のどれか（`LateDrop` の途中の B の解除と、その後の `LateDrop` の後始末を除く） | 3（登録できない / load できない / 解除できない） |
+| U2 | 終了行があるのに、必須の観測の行（確認点 C0〜C7・K1〜K4、Q2 の各要求、Q3 の class の列、Q4 の計数、登録の一覧）が欠けている・重複している・round の定義と順が逆・未知の値を持つ（値「観測できなかった（どの操作の後か）」を持つ行は欠けにも未知の値にも当たらない。最初の操作の失敗の後の行は、その値で書かれていれば足りる）。または load の操作が全て成功しているのに実体の数が 0 の物がある | 未判定 |
+| U3 | 終了行が無く、最後の行が B の登録の開始行より前 | その試行を採らない（下の「試行の採否」で 1 回だけ取り直し、取り直しも U3 か U4 なら、その round を未判定として B へ戻す） |
+| U4 | 終了行が無く、止める直前の 60 秒の間に record の行が増えていた | U3 と同じ（B へ戻す時は harness の上限を見直す） |
+| T1 | 操作の失敗: B の登録、B の登録の後の load・unload・`UnloadUnusedAssets`・`Release`、`LateKeep` の終わりの解除、`LateDrop` の最後の A の解除のどれか。除くのは `LateDrop` の途中の B の解除そのもの（T8 が扱う）と、Q5 が無傷でない時のそれより後の操作（C7 の load し直し、B の解除の再試行、最後の A の解除。成否は添えるだけ）。Q5 が無傷の時は C7 の load し直しと最後の A の解除の失敗も T1 に入る | 3（登録できない / load できない / 解除できない） |
 | T2 | 終了行が無く、最後の行が B の登録の開始行かそれより後で、U4 に当たらない（落ちた・止めた。`LateDrop` の途中の B の解除の最中を含む） | 3（落ちた / 終わらない） |
 | T3 | Q1 が壊れた（B の解除より前の確認点。B から載せた物を離した後の C6 を含む） | 3 |
 | T4 | Q2 がどれかの物で不成立 | 3 |
 | T5 | Q3 が誤り（Q3 の対象の範囲で） | 3 |
 | T6 | Q4 が超える | 3 |
 | T7 | X が 1 件以上（X の数える段で） | 3 |
-| T8 | C6 まで無傷で、Q5 が壊れたか解除できない | 2（`LateKeep` の終わりの B → A の解除が成功して登録が 0 件の時。そうでなければ T1 で 3） |
+| T8 | C6 まで無傷で、Q5 が壊れたか解除できない | 2 |
 
 - T1・T2 で答えを出せるのは、その record に先頭、成り立った P0、A の登録の成功の行があり、単独の基準と対照が成り立つ時だけ（そうでなければ U1）。失敗した操作の行、その段の log、最後の行を添える。
-- 操作の失敗か record の切れ目の後で観測できなかった物は「観測できなかった（どの操作の後か）」と書き、無傷・正しい・収まるに数えない。`LateDrop` の途中の B の解除の後の観測（C4・C7）と後始末の成否は、T8 と Q5 の読みと、上の数える範囲のとおりに使い、それ以外は添えるだけにする。
+- 操作の失敗か record の切れ目の後で観測できなかった物は「観測できなかった（どの操作の後か）」と書き、無傷・正しい・収まるに数えない。round の code は、その確認点・要求の行を省かずに、この値で record に書く（行そのものが無ければ U2）。`LateDrop` の途中の B の解除の後の観測（C4・C7）と、その後の操作の成否は、T1・T8・Q5 の読みと、上の数える範囲のとおりに使い、それ以外は添えるだけにする。
 - **印「process の間で観測が違う」:** 主の round で、同じ round の 3 つの process の観測の行（版、`EntityId` が既載と同じか、class の列と値、数、確認点ごとの壊れた項目、操作の成否、数える段の Error・Exception の件数）が一致しない時、答えがどれでも付け、違った観測ごとに 3 つの値を並べる。`EntityId` の値そのもの、時刻、pid は比べない。
 - **判定定義（合否は「答えが証拠付きで出たか」で決め、答えの向きは合否に使わない）:** 未判定の時は結論を出さず、harness・fixture・環境の問題は B へ戻し、Unity の挙動が定義した語で読めない時は Phase A へ戻す。
-  - **試行の採否（基盤の記録の値で読む。§5 の検証経路と合わせる）:** round の case の body は、基盤が失敗を記録しても record を証拠に退避してから戻る。ある試行を答えに採るのは、次の 3 つが全て成り立つ時だけである。(a) その試行の `case-end` の基盤の失敗が 0 件か、`test-run` の失敗の文 `実行件数 … が期待（1）と違います` だけか、隔離（`quarantine` の行の `reason` が `termination-unconfirmed` だけで、実行の担当が下の止め方で止めた記録がある）だけである。(b) `test-run` の行の `terminationConfirmed` が真か、(a) の止めた記録がある。(c) 退避した record が証拠にあり、判定の表で U3・U4 以外に読める（終了 stall で XML と終了行がある試行はここで採り、その後に隔離が起きても採否を変えない）。それ以外の基盤の失敗（`UNITY_TEST_RESULT の marker がありません`、step が今回の物でない、`Unity の終了コードが step にありません` で止めた記録も無い、`project-lock-held`、復元の後の不一致、証拠の退避の失敗）の試行は採らず、同じ round を `-Only` で新しい試行として取り直す。採れる試行が 1 つでもあれば、否定の答えでも最初のその試行を採り、取り直して選び直さない。全ての試行を記録に残す。
+  - **試行の採否（基盤の記録の値で読む。§5 の検証経路と合わせる）:** round の case の body は、基盤が失敗を記録しても record を証拠に退避してから戻る。ある試行を答えに採るのは、次の 3 つが全て成り立つ時だけである。(a) その試行の `case-end` の基盤の失敗が 0 件か、`test-run` の失敗の文 `実行件数 … が期待（1）と違います` だけか、隔離（`quarantine` の行の `reason` が `termination-unconfirmed` だけで、実行の担当が下の止め方で止めた記録がある）だけである。(b) `test-run` の行の `terminationConfirmed` が真か、(a) の止めた記録がある。(c) 退避した record が証拠にあり、判定の表で U3・U4 に当たらない（U3・U4 の試行は採らず、同じ round を 1 回だけ取り直す。取り直しも U3 か U4 なら、その round を未判定として B へ戻す。終了 stall で XML と終了行がある試行はここで採り、その後に隔離が起きても採否を変えない）。それ以外の基盤の失敗（`UNITY_TEST_RESULT の marker がありません`、step が今回の物でない、`Unity の終了コードが step にありません` で止めた記録も無い、`project-lock-held`、復元の後の不一致、証拠の退避の失敗）の試行は採らず、同じ round を `-Only` で新しい試行として取り直す。採れる試行が 1 つでもあれば、否定の答えでも最初のその試行を採り、取り直して選び直さない。全ての試行を記録に残す。
   - **測定の途中の hang と終了の stall:** 終了の stall は XML と record の終了行が書かれた後に Unity が終わらない事象で、`tools/Harness/README.md` の停止規則で止め、答えは XML と record で読む。測定の途中の hang は record に終了行が無いまま Unity が動き続ける事象で、round の test の `Timeout`（30 分）か、実行の担当が record の file の最後の書き込みから 10 分の間に行が増えないことを確かめた時に、停止規則と同じ確かめ（command line、作成の時刻、PID）で止め、止めた時刻と最後の行の時刻を証拠に添える（その record は T2 か U4 で読む）。止めた後に基盤が checkout を隔離した時は、`scenario-checkout.ps1 -Operation release` の後に `-Only` で残りの case を続ける（隔離されなければそのまま続ける）。
   - **GO（答えが出た）:** 未判定に当たらず、record からスパイクの答え（1 / 2 / 3）が一意に読める。読めた Q1〜Q5 と X を全て書く。操作の失敗か record の切れ目の後で観測できなかった物は「観測できなかった（どの操作の後か）」と書く。
   - CONDITIONAL ACCEPT と NO-GO は使わない。答え 3 は GO の一形である。
@@ -335,7 +335,7 @@ program の行 S4-4 を 3 行に分ける。program §8 の S4-4 の行を S4-4a
 - 未知の操作経路の疎通結果と、必要な検証支援・確認地点: なし（基盤を通した `run-tests.ps1` の起動は S4-2 の driver と `scenario-editor-smoke.ps1` で実機で通した。`run-tests.ps1` の batch で `[UnityTest]` が Play に入る round は S2-1 と S4-0 の Editor の対照の形で通っている）。
 - 人間の判断が必要な条件: なし
 - 高コスト証拠: なし
-- 判定 C の照合 script の方式: **判定 C の offline 実行。** 判定 C の担当が、evidence bundle の record の複製に対して自分の環境で照合を書いて走らせる（資格情報・network に届かない環境。record は JSONL の file だけ）。期待値の導出の規則: 版・class の列と値・pixel は §2.1.1 の fixture の定義（`LateFixture` の定数ではなく本書から）、対照の期待は AC3（実測の事実の `:56-60`）、Q4 の上限は §2.1.1 の参照の図と §2.5 の規則、答えは §2.5 の Q2 の分類と判定の表。`review-evidence.md` の「判定 C の照合 script」のとおり、原記録へ当てる前に、A3 で期待値を凍結した合成 fixture で一度通す。合成 fixture は次の場合を持つ（record の形は Phase B の record の形に合わせて判定 C が作るが、期待する答えはここで凍結する）: (S-1) 全て期待どおりで Q2 が後勝ち → 答え 1。(S-2) C6 まで無傷で C4 が壊れ、C4 の読みで Error が出て、C7 は観測できた → 答え 2（T8。解除の開始の後の Error と C7 は添えるだけ）。(S-3) C6 まで無傷で途中の B の解除が例外を投げ、その後に Error が出て、C4・C7 は観測できなかった → 答え 2（T8）。(S-4) C5 で既載の物が壊れた → 答え 3（Q1）。(S-5) B の登録の例外 → 答え 3。(S-6) B の登録の開始行の後で切れた → 答え 3（落ちた）。(S-7) B の登録の開始行より前で切れた → 未判定。(S-8) 対照の K1 で `EditedTex` が A の id から v1 → 未判定。(S-9) Q2 の (ii) と (v) の組 → それぞれ既載が返る・要求で分かれる（答えの番号は他の問で決まる）。(S-10) 終了行があり C2 の行が欠けた → 未判定。(S-11) `LateKeep` の 2 つの process が Q2 (iv) 後勝ち、1 つが (v) 要求で分かれる、他は S-1 と同じ → 答え 1 に印「process の間で観測が違う」。(S-12) C6 まで無傷で C4 が壊れ、C7 の再 load の `SceneEdit` の `ProbeBoth` の位置が Missing → 答え 2（C7 は Q5 が無傷でないので Q3 に入れない）。(S-13) C6 まで無傷で C4 が壊れ、`LateKeep` の C2 で `SceneLate` の `ProbeOverlayOnly` の位置が Missing → 答え 3（T5。最も悪い外れ）。(S-14) 途中の B の解除は例外を投げず、解除の後の登録の一覧に B の handle が残る → 答え 2（T8 の解除できない）。(S-15) Play の回数が 2 の record → 未判定（U1）。(S-16) 終了行が無く、止める直前の 60 秒に行が増えていた → 未判定（U4）。この 16 件の場合と期待する答えの表は、A3 の凍結の時に進行役が機械向けの形にして Phase A snapshot に収める（§0）。B の `LateVerdictTests` の fixture は判定 C の合成 fixture に使い回さない。
+- 判定 C の照合 script の方式: **判定 C の offline 実行。** 判定 C の担当が、evidence bundle の record の複製に対して自分の環境で照合を書いて走らせる（資格情報・network に届かない環境。record は JSONL の file だけ）。期待値の導出の規則: 版・class の列と値・pixel は §2.1.1 の fixture の定義（`LateFixture` の定数ではなく本書から）、対照の期待は AC3（実測の事実の `:56-60`）、Q4 の上限は §2.1.1 の参照の図と §2.5 の規則、答えは §2.5 の Q2 の分類と判定の表。`review-evidence.md` の「判定 C の照合 script」のとおり、原記録へ当てる前に、A3 で期待値を凍結した合成 fixture で一度通す。合成 fixture は次の場合を持つ（record の形は Phase B の record の形に合わせて判定 C が作るが、期待する答えはここで凍結する）: (S-1) 全て期待どおりで Q2 が後勝ち → 答え 1。(S-2) C6 まで無傷で C4 が壊れ、C4 の読みで Error が出て、C7 は観測できた → 答え 2（T8。解除の開始の後の Error と C7 は添えるだけ）。(S-3) C6 まで無傷で途中の B の解除が例外を投げ、その後に Error が出て、C4・C7 は観測できなかった → 答え 2（T8）。(S-4) C5 で既載の物が壊れた → 答え 3（Q1）。(S-5) B の登録の例外 → 答え 3。(S-6) B の登録の開始行の後で切れた → 答え 3（落ちた）。(S-7) B の登録の開始行より前で切れた → 未判定。(S-8) 対照の K1 で `EditedTex` が A の id から v1 → 未判定。(S-9) Q2 の (ii) と (v) の組 → それぞれ既載が返る・要求で分かれる（答えの番号は他の問で決まる）。(S-10) 終了行があり C2 の行が欠けた → 未判定。(S-11) `LateKeep` の 2 つの process が Q2 (iv) 後勝ち、1 つが (v) 要求で分かれる、他は S-1 と同じ → 答え 1 に印「process の間で観測が違う」。(S-12) C6 まで無傷で C4 が壊れ、C7 の再 load の `SceneEdit` の `ProbeBoth` の位置が Missing → 答え 2（C7 は Q5 が無傷でないので Q3 に入れない）。(S-13) C6 まで無傷で C4 が壊れ、`LateKeep` の C2 で `SceneLate` の `ProbeOverlayOnly` の位置が Missing → 答え 3（T5。最も悪い外れ）。(S-14) 途中の B の解除は例外を投げず、解除の後の登録の一覧に B の handle が残る → 答え 2（T8 の解除できない）。(S-15) Play の回数が 2 の record → 未判定（U1）。(S-16) 終了行が無く、止める直前の 60 秒に行が増えていた → 採らずに 1 回取り直し、取り直しも同じなら未判定（U4）。(S-17) B の登録の例外の後、C1〜C3 と L3 の行が値「観測できなかった」でなく行ごと無い、終了行あり → 未判定（U2。S-5 は同じ失敗でこれらの行を値つきで持つ形）。(S-18) `LateDrop` で Q5 が無傷、最後の A の解除が失敗 → 答え 3（T1）。(S-19) `LateDrop` で C6 まで無傷、C4 が壊れ、C7 の load し直しの最中に process が落ちた → 答え 3（T2。1 つの record の中の後の悪い外れ）。S-13 は record をまたぐ最も悪い答えの場合である。この 19 件の場合と期待する答えの表は、A3 の凍結の時に進行役が機械向けの形にして Phase A snapshot に収める（§0）。B の `LateVerdictTests` の fixture は判定 C の合成 fixture に使い回さない。
 - 機械検査: `tools/docs-audit.ps1`、`tools/contract-audit.ps1`（`#nullable enable`、`record` の禁止、path 予算）、`ScenarioDriver.Tests.ps1` の走査。
 - A0/A1 主担当・モデル・ベンダー: Claude Code の subagent（Anthropic、Claude Opus 5.5）。行の境界と制約の決定・A3 の統合の確認は進行役の session（Anthropic、Claude Fable 5.2）。
 - C' 用に予約した担当・モデル・ベンダー: Anthropic と OpenAI 以外の系列（候補は xAI の Grok。Google の系列は使えない）。
@@ -397,6 +397,20 @@ program の行 S4-4 を 3 行に分ける。program §8 の S4-4 の行を S4-4a
 - 判定の規則の書き方: 直しが重なったので、答えの規則を §2.5 の 1 つの判定の表（record の状態 → 答え）にまとめ、旧「答えにできる失敗」「失敗の箇所の優先」の文を消した。AC6 と他の節は表の行を参照するだけにした（同じ規則を 2 か所に書かない）。
 - A2 の観点の再レビュー: 行わない。判定の語と検証経路（V の観点）の直しで、問い・round の種類・責務マップ・依存・公開面は変えていない。目的・利用者の 2 欄は変えていない。
 - あわせて、owner の指示で §2.11 の裁定待ちの表を「何を決めるか / 推奨案 / 理由 / 認めない時にどうなるか」の欄に書き直した（項目は D-1〜D-4 のまま）。
+
+**外部計画レビュー（3 巡目。最終の確かめ）**
+
+- 担当: Anthropic の Claude Opus 5.5 の新しい session（2026-11-29）。入力は commit `ef61bfb1..6b9662d1` の差分と、それが触れた節。2 巡目の Y-1〜Y-5 は全て解消と読まれた。
+- 指摘と採否（4 件とも採用）:
+
+| ID | 重さ（担当の申告） | 要旨 | 採否 | 理由と反映 |
+|---|---|---|---|---|
+| Z-1 | 阻害 | U2（必須の行の欠け）が T より先に読まれ、操作の失敗で書けなかった確認点の行が欠けると、否定の答えが未判定に落ちる | 採用 | 操作の失敗の後の確認点・要求の行は値「観測できなかった（どの操作の後か）」で省かずに書き、その値は U2 の欠け・未知の値に当たらないと書いた。行ごと無い形を S-17 に足した（§2.5 の判定の表と表の下、§5） |
+| Z-2 | 要修正 | 旧文を消して「`LateDrop` の後始末」が未定義になり、C7 の load し直しと最後の A の解除の失敗が T1 に入るか決まらない（Q5 が無傷で最後の解除が失敗すると答え 1 に落ちうる） | 採用 | T1 の除外を名指し（途中の B の解除そのものと、Q5 が無傷でない時のそれより後の操作）にし、Q5 が無傷の時は C7 の load し直しと最後の A の解除も T1 に入れ、「後始末」の語を表から消した。S-18 を足した（§2.5、§5） |
+| Z-3 | 要修正 | U3・U4 を未判定とする表と、U3・U4 の試行を取り直す採否の規則が同じ record に 2 つの扱いを与え、取り直しの上限も無い | 採用 | U3・U4 の答えの欄と採否の (c) を「採らずに 1 回だけ取り直し、取り直しも U3 か U4 ならその round を未判定として B へ戻す」に揃えた（§2.5、§5 の S-16） |
+| Z-4 | 提案 | T8 の括弧が別の record（`LateKeep`）を条件にしている。S-13 は record をまたぐ場合で、1 つの record の中の後の悪い外れの場合が無い | 採用 | 1〜2 行の直しなので採った。T8 の答えを「2」だけにし（`LateKeep` の終わりの解除はその record の T1 が扱う）、1 つの record の中の場合を S-19 に足した（§2.5、§5） |
+
+- この反映の後の確かめは未実施（3 巡目が最後の巡で、再レビューはしない）。A2 の観点の再レビューも行わない（判定の語の直しで、問い・round・責務マップ・依存・公開面は変えていない）。目的・利用者の 2 欄と裁定待ちの表は変えていない。
 
 ## 6. Phase B 実装結果
 
