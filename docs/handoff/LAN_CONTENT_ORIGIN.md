@@ -21,7 +21,7 @@
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: Phase A の A3（Draft PR での外部計画レビューと owner の凍結の判断）。凍結の後に Phase B。
-  - 次の作業: Draft PR での外部計画レビューと owner の凍結の判断（§2.9 の O-0〜O-4 の裁定を含む）。凍結の後に Phase B。
+  - 次の作業: owner の凍結の判断（§2.9 の O-0〜O-4 は 2026-11-29 に推奨案のとおり承認済み。凍結はまだしないと owner が指示）。凍結の後に Phase B。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
   - 読む範囲: 既定。
   - 必要な権限: A3 は読むだけ。Phase B は Unity の batch の test と pwsh の test（E 系列は動作確認と Phase C の実行担当）。
@@ -99,7 +99,7 @@
 - **D-5 取得元の呼び出しの契約と、共通の側の受け止め。** 契約: 5 つの呼び出しは、I/O を待つ間に呼び出し元の thread を塞がずに Task を返す（同期の 2 つは I/O をしない）。どの thread から呼ばれてもよい（Unity の main thread を要らない）。受け止め: guard は 5 つの呼び出しを thread pool の上で行い（`Task.Run`）、呼び手の取消で待たずに打ち切る。契約に反して thread を塞ぐ実装も、取得を止めず、cache の lock を持ち続けさせない。払う物: 塞がれた thread は、その呼び出しが戻るまで戻らない（13 章の「まだ保証しないこと」に書く）。永久に戻らない契約違反の取得元を繰り返し呼んだ時に thread と資源が溜まることも保証の外とし、同じ節に書く。隔離の仕組みは作らない（W-5）。**取消を受ける最後の点は S4-3a のまま変えない（X-1）:** installer が取消を見る最後の点（最後の file の、取得元からの最後の読みが installer に戻る時）より後の取消は見ず、その取得は公開して `Acquired` で終わる。stream と取得口の `Dispose` は scope が thread pool で行い、呼び手（installer、調停の結果作り `Finish`）は **戻るか呼び手の取消までは待つ**（外部計画レビュー 2 巡目の Y-1。取消の無い経路では、塞がらない `Dispose` の例外は今までどおり結果の前に `Diagnostics` に入り、S4-3a の後片付けの test は決定的に通る。呼び手の取消の後の後片付けでは、待ちが直ちに打ち切られうるので、`Dispose` の例外が `Diagnostics` に入ることを保証しない。既存の `ContentOriginGuardTests.SourceAndStreamDisposeThrowWhileCanceling_StaysCanceled` は「結果が `Canceled` で、`Dispose` の例外が外へ出ない」に改める。3 巡目の Z-1）。待ちを取消で打ち切った時: 最後の点より前（最後より前の file の stream）なら installer が次の file の前で token を見て `Canceled`。最後の点より後（最後の file の stream、公開の後の取得口）なら公開して `Acquired` を返す。打ち切った後に届く例外は捨てる。共通の側は取得元ごとの期限を持たない（期限は取得元の実装が持つ。HTTP は D-3）。
 - **D-6 stream と取得口の寿命。** 自分が開いた全ての stream の破棄（打ち切った読み・打ち切った open の後の遅れた破棄を含む）が終わってから取得口を破棄する。打ち切った読みが戻らない間は取得口を破棄しない。遅れた破棄の例外は、結果を作る前なら結果の `Diagnostics` に入り、後なら捨てる（S4-3a の規則のまま）。**置き場（A3、G-4）:** 取得元の呼び出しを thread pool で行い打ち切ること（D-5）と、この寿命（結果を返した後も続く未完了の呼び出しと資源の所有）は、新しい internal の具体型 `ContentOriginCallScope`（`Distribution/`）に置く。guard は渡した bytes の検証・証拠・進捗の数えを持ち、呼び出しを scope に頼む。2 つは独立して変わる（打ち切りと寿命の規則は digest・大きさ・進捗の意味を変えずに変えられる）。scope の寿命は guard の試行より長く、最後の遅れた呼び出しが戻って最後の資源を閉じた時に終わる。
 - **D-7 cache の lock は転送の間も持つ。** installer の作りは変えない（取得口から読みながら staging に書き、全体の間 lock を持つ）。理由: (1) 取得の公開と容量の確保の削除が lock の中だけで起き、Play の入口の検証と競らない（D-8）、(2) installer・cache の code を変えない。払う物: 転送の間、Play の入口は「cache を読めない」で拒否し、Delivery の窓の install は `Busy`。転送が止まっても無通信の期限（D-3）か取消で lock は離れる。採らなかった案: content を lock の外の download の場所へ先に取り、短い lock で手元から install する（Play を転送の間に許せるが、download の場所の片付けと容量の数え方、Play の入口の検証から登録までの間の削除を防ぐ lease が要る）。S4-3c か S4-4 が転送の間の Play を要る時に、この案を検討する。
-- **D-8 digest から登録までの窓と cache lease。** 同じ Editor の取得は、Play の入口の検証から登録までの間に revision を消さない。lock は対象を決める間と調停の先の読みの間には無い（installer に入るまで取らない）ので、lock だけでは足りない（A3、G-2: 取得が先の読みの間に Play の入口が R0 を検証し、その後 installer の容量の確保が R0 を消して、Play の登録が失敗する順）。塞ぎ方: (1) Play の入口は、取得の操作が走っている間（`ContentAcquireLauncher.IsRunning`）、候補を検証せずに理由（取得が走っている。取消か終わりを待つ）つきで拒否する（`PlayEntryInterceptor.CollectFacts` の候補の段に 1 つの条件を足す。判定の規則と回復の値は変えない）。(2) 取得は Play の間と移行の間に始まらない（今のまま）。Play の入口の検証・ledger・`EnterPlaymode` は 1 つの同期の呼び出しの中で続く（`PlayEntryTransaction.cs:117`）ので、その間に main thread の `Start` は割り込めない。(3) 登録の後は登録の lease が削除を拒む（今のまま）。新しい lease は足さない。S4-3c はこの拒否を「合流して待つ」に置き換えてよい（§2.8）。保証は同じ Editor の中に限る。別の process（同じ cache root を使う別の Editor）との競りと、S4-4 の要求の時点の取得（S4-4b の案）が走っている間の競りは保証しない（13 章に書く。W-7）。S4-2 が開発用の Player で受け入れた、digest の取り直しから native の登録までの間の書き換えの窓は、閉じる必要の証拠が無いので閉じない（program §8「S4-2 から移送した入力」の「必要が出たら」の条件が成り立っていない）。この読みは owner の裁定を待つ（§2.9 の O-3）。
+- **D-8 digest から登録までの窓と cache lease。** 同じ Editor の取得は、Play の入口の検証から登録までの間に revision を消さない。lock は対象を決める間と調停の先の読みの間には無い（installer に入るまで取らない）ので、lock だけでは足りない（A3、G-2: 取得が先の読みの間に Play の入口が R0 を検証し、その後 installer の容量の確保が R0 を消して、Play の登録が失敗する順）。塞ぎ方: (1) Play の入口は、取得の操作が走っている間（`ContentAcquireLauncher.IsRunning`）、候補を検証せずに理由（取得が走っている。取消か終わりを待つ）つきで拒否する（`PlayEntryInterceptor.CollectFacts` の候補の段に 1 つの条件を足す。判定の規則と回復の値は変えない）。(2) 取得は Play の間と移行の間に始まらない（今のまま）。Play の入口の検証・ledger・`EnterPlaymode` は 1 つの同期の呼び出しの中で続く（`PlayEntryTransaction.cs:117`）ので、その間に main thread の `Start` は割り込めない。(3) 登録の後は登録の lease が削除を拒む（今のまま）。新しい lease は足さない。S4-3c はこの拒否を「合流して待つ」に置き換えてよい（§2.8）。保証は同じ Editor の中に限る。別の process（同じ cache root を使う別の Editor）との競りと、S4-4 の要求の時点の取得（S4-4b の案）が走っている間の競りは保証しない（13 章に書く。W-7）。S4-2 が開発用の Player で受け入れた、digest の取り直しから native の登録までの間の書き換えの窓は、閉じる必要の証拠が無いので閉じない（program §8「S4-2 から移送した入力」の「必要が出たら」の条件が成り立っていない）。この読みは owner が承認した（§2.9 の O-3、2026-11-29）。
 - **D-9 進捗と合流は host の取得の操作に置き、進捗の値は Framework が出す。** Framework: `ContentAcquisition.AcquireAsync` に `IProgress<ContentAcquisitionProgress>` を受ける overload を足し、guard が installer へ渡した content の bytes を数えて報告する（manifest の全体の bytes は調停の先の読みで分かる）。合流: `ContentAcquireLauncher` が、走っている操作と同じ宣言・同じ cache root の `Start` に、同じ操作の番号を返す（`Rejected` にしない）。違う宣言・cache root は今までどおり `Rejected`。取消は操作の全体に効く（今の利用者が始めた取消の意味のまま）。合流するか・拒否するか・新しく始めるかの判断は、Unity の API を呼ばない internal の純粋な関数（走っている操作の key と要求の key から決める）として launcher の中に置き、Unity なしで test する（A3、G-5）。合流した要求の数と、番号ごとの終わりを待つ口は持たない（今の利用者は番号と `LastResultJson` で読む。待つ口は使う S4-3c が足す。A3、G-7）。Framework の 2 つの `AcquireAsync` を同じ cache root に同時に呼ぶことは今までどおり安全（後の方が lock で `ArrivalFailure`）で、合流はしない。理由: 合流を使うのは S4-3c の Play の入口と hook で、どちらも同じ host の操作を通る（program の境界）。Runtime の要求の時点の合流（G25）は S4-4 が持つ。
 - **D-10 取得を Editor の main thread の外で走らせる。** `ContentAcquireLauncher` が `AcquireAsync` を `Task.Run` で呼ぶ。結果の後の処理（選んだ base の記録、Play が使う revision の確かめ、Console）と、その後の `LastResultJson` を置くことと `IsRunning` を下ろすことは、今までどおり main thread で、この順に行う（D-8 の Play の拒否と S4-3c が `IsRunning` に依る。Y-6）。Framework の調停・guard・installer は main thread を要らない（`JsonUtility.FromJson` を background の thread から呼ぶことは Unity の scripting API の記述で許されている。この repo の EditMode では AC11 が確かめる）。`AcquireAsync` の doc に「どの thread から呼んでもよい」と書く。
 - **D-11 installer と cache の移動の再試行。** `ContentStagingMove` を Runtime の `BuildContent/Distribution/` へ移し（internal のまま、namespace を変える）、installer の staging → final の公開と、`DeleteRevision` の tombstone への移動に通す。Editor の 3 つの呼び手は asmdef `OneStarMaker.Build.Content` にあり、Runtime の今の `InternalsVisibleTo` は `OneStarMaker.Editor` 向けなので、Runtime の `AssemblyInfo.cs` に `[assembly: InternalsVisibleTo("OneStarMaker.Build.Content")]` を足す（A3、G-1。Build.Content → Runtime の asmdef の参照は既にあり、asmdef の参照は足さない。public にしない）。呼び手は using だけを変える。移動をやめて final へ直接書く方式は採らない（再試行で足りない証拠が無い）。
@@ -225,9 +225,9 @@ program §8 の「S4-3a から移送した入力」の S4-3b の項目、DC-2 �
 
 **Phase B の順:** program の既定（S4-3b → S4-3c → S4-3d の直列）に従う。S4-3b-3 は触る file が重ならないので、owner が並行にしてよい。program の文書（`PLAY_CONTENT_RESOLUTION_PROGRAM.md`）は S4-3c・S4-3d の PR も書き換えるので、merge と rebase の時に他の PR が足した行と移送の項目を落とさない（W-7）。
 
-### 2.9 owner の裁定を待つ項目と、決定済みの項目
+### 2.9 owner の裁定の項目と、決定済みの項目
 
-**owner の裁定を待つ項目:**
+**owner の裁定の項目（2026-11-29 に O-0〜O-4 を全て推奨案のとおり承認。凍結はまだしない）:**
 
 | ID | 何を決めるか | 推奨案 | 理由 | 認めない時にどうなるか |
 |---|---|---|---|---|
@@ -237,7 +237,7 @@ program §8 の「S4-3a から移送した入力」の S4-3b の項目、DC-2 �
 | O-3 | gate の「cache lease」を、新しい lease を足さずに満たすと読むか | 取得の走っている間は Play の入口が候補を検証せず拒否し、取得は Play の間に始まらないことで満たす（D-8）。保証は同じ Editor の中に限り、別の process と S4-4 の要求の時点の取得（S4-4b の案）が走っている間は保証しない（横断計画レビューもこの条件で承認を推奨。W-7）。S4-2 が受け入れた Player の書き換えの窓は閉じない | 同じ Editor では検証から登録までの間に取得の install が入らなくなる（外部計画レビューの G-2 の順を塞ぐ）。lease は使う呼び手が今は無く、Player の窓を閉じる必要の証拠も無い | Play の入口の検証から登録まで持つ lease を足す（Play の入口と Runtime の登録に跨る変更で、S4-3c・S4-4 の境界に入る）か、Player の窓を閉じる作業を足して Phase A をやり直す |
 | O-4 | 本書の merge から S4-3c の merge までの中間版で、手動の取得の途中の script の compile（domain reload）を保証しないことを、制約として認めるか（W-2） | 認める。中間版の制約として 18 章「宣言からの Play 経路」の取得の操作に「取得の間に script を編集すると、取得が途中で失われうる。失われて取得と Play が `Busy` のままなら Editor を再起動する」と書き、解除条件を S4-3c の D-5（取得の間の reload の保留）の merge とする。本書は reload の保留を足さない | S4-3a の取得も main thread の `await` の間の reload で失われることがあり、今も保証していない（S4-3c の §1 の現況）。本書で変わるのは、失われる時に thread pool の上で I/O の途中でありうることで、その止まり方は未測定。reload の保留は S4-3c が取得の始め方の 1 か所（3 つのきっかけで共有）に置く計画で、本書が先に同じ member に足すと、保留の取り方と離し方を 2 つの行が決めることになる。程度: 取得の対象は手動の操作 1 つで、Phase B の順は S4-3b → S4-3c の直列なので中間版は短い。lock の file の handle は process の終わりで閉じるので、Editor の再起動で戻る | 本書が launcher に reload の保留（`EditorApplication.LockReloadAssemblies` を始まりで、解放を main thread の終わりの全ての経路で）を足し、AC と §3 を足して Phase A をやり直す。S4-3c の D-5 の前半と §2.8 の member の割り当ても移すので、S4-3c の Phase A もやり直す |
 
-**決定済みの項目:** §2.2 の D-1〜D-13（O-3 に関わる D-8 を除く）と、risk を `high` に上げたこと（§0）。
+**決定済みの項目:** §2.2 の D-1〜D-13 と、risk を `high` に上げたこと（§0）。O-0〜O-4 の推奨案（owner の承認、2026-11-29）。
 
 **owner が決めた前提:** LAN の信頼の既定は「申告を認め、記録に残す」（S4-3a の HANDOFF §2.3、2026-11-25）。別の PC は当面用意できない（2026-11-28）。
 
@@ -258,7 +258,7 @@ program §8 の「S4-3a から移送した入力」の S4-3b の項目、DC-2 �
   - 依存は Game → Framework の一方向。Framework の型は SampleGame を知らない。
   - Update は `UpdateSystemRuntime` に登録する（本書は Update を足さない。窓の再描画は既存の `EditorWindow` の仕組みのまま）。
   - 実機の検証の driver は `tools/Harness/Scenario.psm1` だけを import し、process の起動と終了・checkout の確認と復元・証拠の退避・patch の適用・fault を入れる時点の制御を書かない（時点は `Wait-ScenarioEditor` で取得の進捗を読んで決め、fault の中身は模擬の server の program の file に書く）。
-- 未決事項: §2.9 の O-0〜O-4。
+- 未決事項: なし（O-0〜O-4 は 2026-11-29 に承認済み）。残りは owner の凍結の判断。
 
 ## 3. 責務マップ
 
