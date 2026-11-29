@@ -170,3 +170,5 @@ docs/handoff/evidence/**    -text
 # 判定の driver が git apply する編集の patch。Unity の YAML は eol=lf で取り出すので、patch も LF で取り出す
 # （CRLF の patch は LF の作業ツリーの file に当たらない）。
 unity/Assets/SampleGame/Tests/Editor/Build/PlayerOverlayEdits/*.patch    text eol=lf
+# S4-4c の driver が KeepEnterReload の round に当てる固定 patch（Phase D に patch と一緒に消す）。
+tools/s44c-domain-reload-on.patch    text eol=lf
