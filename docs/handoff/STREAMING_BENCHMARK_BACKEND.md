@@ -5,9 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`
-- status: `C' 完了`（最終 C'。§8。次は Phase D）
+- status: `D`（Phase D。§9。harvest と削除の後に merge）
 - 位置付け: 小計画 [STREAMING_POLICY_BENCHMARK.md](STREAMING_POLICY_BENCHMARK.md) §4 の S-9a-1。6 本のうちの最初の 1 本
 - 版の経緯:
+  - 2026-11-29 Phase D。決定記録 D1（AC11 の `AC2_` の読み）、C / C' の突合、Evidence の取得側の確認（§9）
   - 2026-11-29 C' 完了（1 巡目・最終 C'。§8）。C' の結果をローカル固定した
   - 2026-11-29 判定 C 完了（GO）。全 EditMode 回帰は XML の failed 0・root `Passed`、新 fixture 28 case Passed（§7）。evidence bundle と C' blind bundle をローカル固定した
   - 2026-11-29 発見 C 完了。現在の問いを阻害する指摘なし。後続への移送 2 件。起点 filter の限定実行は 204 件 Passed（§7）。全 EditMode 回帰は未実行
@@ -122,7 +123,7 @@
 - 判定定義: **GO** は I1〜I3 と S1〜S3 を満たす事（AC1〜AC11 が全て合格）。**NO-GO** はそのいずれかを満たさない事。
 - 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。oracle や runner を作り始めたら停止する。
 - A3 後の例外承認: なし
-- 決定記録: なし
+- 決定記録: §9 の D1（版 1、2026-11-29）
 - 本文へ転記した実装制約:
   - Unity 側の `.cs` は先頭に `#nullable enable`。`record` を使わない。
   - test で `Task.Delay` / `Thread.Sleep` を使わない。
@@ -386,4 +387,16 @@
 
 ## 9. Phase D
 
-未着手
+- 担当: Phase D の進行役（owner の 2026-11-29 の指示「phaseDやってマージして後始末して」による。マージの判断は owner の指示）。
+- 入力: PR #218 の 2026-11-29 のコメント 2 件（Draft PR 横断レビューのうち S-9a-1、対象 head `97e454db`。S-9a-1 個別レビュー、対象 PR head `5388c9e3`。どちらも owner のアカウントからの静的レビューで、blocker なし）。owner はこれを受けて「phaseDで直せば進んでええっぽい」と指示した。個別レビューが Phase D に求めた 4 点（AC11 の接頭辞の裁定、小計画への移送、証拠・独立性の確認、develop との統合の確認）を下で扱う。
+- **決定記録 D1（版 1、2026-11-29 適用。owner の上の指示で、個別レビューの推奨どおりに裁定）:** §5「XML で確かめる集合」の `AC2_` は、§4 の「1 つの AC に複数の test があってよい」と §5 の「AC2 は (a)(b)(c) を別の test か別の case として持つ」に従い、AC2 の case を分けた接頭辞 `AC2a_`・`AC2b_`・`AC2c_`・`AC2d_` を受け入れる。凍結文は書き換えない。どの条件の合否も変えない読みの確定である（AC2 の (a)〜(d) の全 case が固定 XML に Passed で存在する事を下で照合した。名前の分類の不一致で、case の不足ではない）。判定 C の「§5 の接頭辞は全て揃っている」は、この読みを明示せずに書いた記録であり、C' もこの不一致を挙げていない。
+- C / C' の突合: 判定 C は GO、C' は阻害する欠陥なし。どちらも現在の問いを阻害する findings は無い。後続への移送は、発見 C の N1・N2（判定 C の新規は無い）。C' は後続への入力を挙げず、残存リスクとして N2 と同じ事（戻り値の view の enumerator の確保）を独立に書いた。step の `status=failed`・Unity の exit code 2 を、判定 C と C' は同じく VFX の inconclusive 25 件によるものと読み、AC11 の「XML が failed 0」で合格とした。PR の横断レビューと個別レビューも blocker なし。食い違いは D1 の 1 件で、上の裁定で閉じた。
+- 固定 XML の照合（Phase D、判定 C の evidence bundle を取得側で fetch して読んだ）: root の result は `Passed`、total 2471、passed 2411、failed 0、skipped 35、inconclusive 25。fixture `StreamingBenchmarkBackendTests` は 28 / 28 Passed。AC2 は `AC2a_`（1）、`AC2b_`（`removeDelay` 1 と 3 の 2 case）、`AC2c_`（1）、`AC2d_`（1）の 5 case が全て Passed。実行した commit は `97e454db`（code は implementation head と同じ）。全回帰は XML の上で failed 0 であり、process としては step `failed`・exit code 2 で終わった（全回帰が process として成功したとは書かない）。
+- 独立性（owner の確認）: 発見 C・判定 C は B と同じモデル・同じ版の新規 session で行った（`独立性制約あり`）。C' は §5 で owner が指名すると定めていたが、owner は 2026-11-29 に「C'は適当に決めて」と担当の選択を進行役に委ね、進行役が B・C と別の系列を選んだ。Phase A の A2 と外部計画レビューの担当の系列との重なりは確かめていない。owner は Phase D の指示（上）で、この記録のまま進める事を認めた。C' のやり直しはしない。
+- develop との統合: implementation base `61b60e63` から `origin/develop` は 76 commit 進んでいる。`git merge-tree` で PR の head と `origin/develop` の競合は無い。その間に `Tests/Streaming`、`Runtime/Streaming`、`Tests` の asmdef、`unity/Packages` の変更は無い（`git diff --stat` が空）。判定 C の証拠は固定 head の物で、merge 後の統合 tree の全回帰は行っていない。統合 tree の確認は通常の統合検証に委ねる。
+- マージ判断: owner の指示により merge する（D1 と下の harvest の後）。
+- 必要な Evidence の保存・取得・必須内容の閲覧確認: 判定 C の evidence bundle、C' blind bundle、C' 結果の 3 つは Artifact Storage にローカル固定済み（未昇格、task `s9a1-streaming-benchmark-backend`）。取得側の別 process の fetch（hash 照合 `passed`）と必須内容（XML・log・step、C' の最終回答）の閲覧を、evidence bundle と C' 結果は Phase D で、C' blind bundle は C' の packet を作る時に確かめた。削除前の本書（この §9 を含む版）も同じ task に固定する。R2 への昇格は owner の指示が無いので行わない。Evidence の日次清掃 job の `schedule status` は `passed`。
+- 取得案内の引渡し確認: 取得案内は進行役の session 群の共有メモ（Git 外、削除予定の worktree の外）にある。
+- harvest: 恒久の公開設計への harvest は無し（`harvest to`）。小計画 `STREAMING_POLICY_BENCHMARK.md` へ移送する: §5.1 に凍結した模型の定義（本書 §2）と D1、§4 に発見 C の N1・N2 を後続の A1 の入力として足す。小計画と `docs/README.md` の本書への参照を直す。
+- 削除確認: harvest と同じ commit で本書を `git rm` する。
+- 通常の task 終了・後始末: merge の後に `workflow-task.ps1 end`（completed）を記録し、本スライスの worktree を片付ける。結果は PR の会話に書く（本書は削除済みになるため）。
