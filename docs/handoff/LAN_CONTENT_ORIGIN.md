@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3b。分け方は §2.5）
-- status: `発見 C 完了・B へ差し戻し（3 巡目）`（§7。阻害する finding C1 の 1 件）
+- status: `Phase B 完了（発見 C からの差し戻し 3 巡目）・発見 C の再レビュー待ち`（§6「発見 C からの差し戻し（3 巡目）」）
 - branch: `claude/lan-content-origin`（PR の base は `develop`）
 - implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28、PR #219 の merge）
-- implementation head commit: `eef3c0f9934803367e4bccb842fd9e254f553a1c`
+- implementation head commit: `d4efe16bc842af4923a2d913bf855e5cc0d35e95`
 - A3 凍結記録: owner（root）、2026-11-29、revision 0（凍結版はこの記録を含む commit。凍結した内容は commit `3132d5d41fe58adc26d4613eea8d912dc635659f` の本書に、§0 の凍結の記録と票を足した物）。根拠: owner の chat の指示（A3 凍結前・再レビューの反映の後に凍結して Phase B へ進む）。§2.9 の O-0〜O-4 は同日に推奨案のとおり承認済み。外部計画レビュー 3 巡、横断計画レビュー、A3 凍結前レビュー 2 巡と内部の点検の採否は §5.1
 - risk: `high`（Framework の公開面に LAN の取得元の入口と進捗の型を足し、取得元の呼び出しを thread pool へ移して打ち切りと寿命の規則を変え、取得を Editor の main thread の外で走らせて同時の要求を合流させる。高リスクの例の「公開 API」と「並行処理」に当たる。program の行は `normal`）
 - owner: root（依頼者）
@@ -20,12 +20,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（発見 C からの差し戻し、3 巡目）。
-  - 次の作業: §7 の finding C1 を B 適応で直す（`ContentOriginBlockingTests` の `Assert.Ignore` の 6 case をやめ、全 EditMode の XML の root result を `Passed` に戻す。製品の code・契約・AC の文は変えない）。直した head で全 EditMode 回帰を 1 回走らせ、root result と件数を §6 に記録する。差分が test の file だけなら動作確認の再実行は要らず、次は発見 C の再レビュー。
+  - 次の Phase・役割: 発見 C（2 回目。3 巡目の差し戻しの後の再レビュー）。
+  - 次の作業: implementation base から head の完全 diff を、§7 の C1 が直ったかを含めてレビューする。B の 3 巡目の差分は `ContentOriginBlockingTests.cs` の test の組み方だけで（§6「発見 C からの差し戻し（3 巡目）」）、製品の code・tools・`.meta` は変えていないので、動作確認の再実行は要らない（票の前の版の指示）。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
-  - 読む範囲: 既定（Phase B の差し戻しは §0〜§8）。
-  - 必要な権限: Unity の EditMode の test（`run-tests.ps1`。Editor は閉じる。sandbox 外）。資格情報は要らない。使い回す checkout Y には run `oc3` の選んだ base の記録が残っている（E 系列を走らせる担当が checkout の外へ退避する。S0 が止まる）。
-  - 停止規則: §2.7、§4 の差し戻し条件。Unity の終了 stall は Harness README の停止規則に従う。B と発見 C の往復の上限は 4 巡で、この差し戻しが 3 巡目。
+  - 読む範囲: 既定（Phase C は §0〜§8）。
+  - 必要な権限: Unity の EditMode の test（`run-tests.ps1`。Editor は閉じる。sandbox 外）を走らせる場合。資格情報は要らない。使い回す checkout Y には run `oc3` の選んだ base の記録が残っている（E 系列を走らせる担当が checkout の外へ退避する。S0 が止まる）。
+  - 停止規則: §2.7、§4 の差し戻し条件。Unity の終了 stall は Harness README の停止規則に従う。B と発見 C の往復の上限は 4 巡で、3 巡目まで使った。
   - 引き渡さないもの: なし（C' の blind 入力の規則は Phase C の後に適用する）。
 
 ### 実測の方法
@@ -590,6 +590,18 @@ driver `tools/s43b-lan-origin.ps1`（scenario `s43b`、checkout X と Y。引数
 - 検証経路の期待と違う観測と、B への差し戻し: なし（B へ戻さない）。P1 の batch の終了 stall は Harness README の既知の Unity の native の終了 stall と同じ症状（log の終わりの後、thread 1 本で CPU 時間だけ増加）で、driver・模擬の server・製品の code の観測ではないので差し戻しに数えない。
 - `未実施` の条件と理由・担当: なし。ただし P1 の batch の自然な終了コードは、上のとおり強制終了したので観測していない（publish の出力と `last-result.json` は取れた）。GO 候補 head での証拠は判定 C の担当が揃える。
 - 動作確認の実行担当・モデル・ベンダー: Claude Code の session（Anthropic、Claude Opus 5.5）。
+
+### 発見 C からの差し戻し（3 巡目）
+
+- 入力: 発見 C（1 回目）の記録 commit `26a04639`（implementation head `eef3c0f9`）。差し戻しは §7 の C1（AC17 の root result）。B 適応（test の組み方だけを変え、製品の code・契約・責務配置・AC の文は変えない）。
+- 実装（commit `d4efe16b`。差分は `unity/Assets/OneStarMaker/Tests/BuildContent/Distribution/ContentOriginBlockingTests.cs` だけ。+10 −4）:
+  - C1: `BlockedBeforeTheLastPoint_CancelEndsAsCanceledBeforeTheBlockIsReleased` から `[Values(false, true)] bool fromMainThread` と `Assert.Ignore` を外し、thread pool から呼ぶ 7 case（`[Values] Before point`）にした。main thread から呼ぶ形は、最後より前の stream の `Dispose` の 1 case を別の test `EarlierStreamDisposeBlockedWhileCalledFromTheMainThread_CancelEndsAsCanceledBeforeTheBlockIsReleased` にした。本体は 2 つが共有する private の `CancelBeforeTheLastPoint(point, fromMainThread)` で、前と同じ。AC6 の F7 の範囲（(i)(ii) の `BlockedAfterTheLastPoint_…` の main thread の 2 case と、最後の点より前の `Dispose` の main thread の 1 case）は前と同じ case を走らせる。fixture の case は 22（うち Ignored 6）→ 16。
+- 実行した test: `pwsh -NoProfile -File tools/run-tests.ps1`（filter なし。sandbox 外。head `d4efe16b` の tree。2026-11-29 10:23:14Z〜10:53:26Z）: XML の root result `Passed`、total 2819、passed 2759、failed 0、inconclusive 25（全て `SampleGame.Tests.Rendering.Vfx`。AC17 の既知の受容 (2)）、skipped 35（全て `Explicit`。`label="Ignored"` の test-case は 0）。`ContentOriginBlockingTests` は 16 case 全て Passed、`OneStarMaker.Tests.BuildContent.Distribution` は 387 件全て Passed（前回の 393 から Ignored の 6 を除いた数）。failed が 0 なので受容 (1) の再実行は要らない。`step.json` は `failed`（Inconclusive と、下の停止の Reason の終了コード 1）。
+  - 終了: XML の完成（10:53:29Z）と `unity.log` の最後の書き（10:53:33Z、`MemoryLeaks` の行）の後も Unity が終わらず（thread 1 本、CPU 時間だけ増加）、Harness README の既知の native の終了 stall と同じ症状だった。停止規則の確かめ（command line はこの worktree の project と今回の run の `results.xml`、作成時刻は run の開始の後、親はこの run の `run-tests.ps1` の pwsh）の後、11:12:43Z に CIM の `Terminate`（Reason 1）で止めた。強制停止した取得で、process の自然終了は観測していない。判定に使う入力は停止の前に完成した XML（AC17 の既知の受容 (3)）。確かめた値の note は run の directory にある。
+  - 保存先・状態: 未保存（この worktree の `TestResults/` の run の directory にだけある）。
+- 機械: `tools/contract-audit.ps1` errors 0・warnings 0、`tools/docs-audit.ps1` errors 0（警告 2 件は他の HANDOFF の既存の物）。変えた `.cs` は先頭が `#nullable enable` で、`record`・`Task.Delay`・`Thread.Sleep` を足していない。AC18: 3 巡目の差分は §3 の test の file だけ。
+- 未実行: E 系列（差分が test の file だけなので動作確認の再実行は要らない）。Editor の窓での compile 確認（全回帰の batch の compile は通った）。
+- Phase B 担当・モデル・ベンダー: Claude Code の session（Anthropic、Claude Opus 5.5）。
 
 ## 7. Phase C
 
