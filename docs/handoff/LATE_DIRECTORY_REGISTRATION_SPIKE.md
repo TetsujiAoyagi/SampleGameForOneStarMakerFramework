@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4 を 3 行に分けた最初の行 S4-4a。分け方は §2.8）
-- status: `C`（発見 C の再レビューが完了し、阻害する指摘なし。判定 C の前）
+- status: `C`（判定 C の実行担当が §5 の判定必須 (1)〜(5) を実行した。判定 C の判断の前）
 - branch: `claude/on-demand-content-registration`（PR の base は `develop`）
 - implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28）
 - implementation head commit: `329a0b1cea47f036313df49571992db957032643`
@@ -16,12 +16,11 @@
 - expires: 2026-12-31、または Phase D で harvest・削除した時点
 - harvest to: [実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（新しい節「load の後の登録（Editor、6000.6.9f1）」、「測り直し」に harness の commit、上書きの節の「測っていないもの」の「Scene を load した後に上書きを登録する順」の語）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の「時点」と「測った設定」（実測の在処を足す。**禁止は解かない**。解くのは製品の口で確かめる S4-4b）、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4a の行と S4-4b への移送。実験の code は製品に残さず git 履歴に置く（S2-0b・S2-1・S4-0 と同じ）
 - Phase A snapshot の取得案内・状態: ローカル固定済み（未昇格）。§5 の判定 C の合成 fixture S-1〜S-31 の場合と期待する答え（README、`expectations.json`。内容は凍結の直前の commit `9a4eb034` の §5 と同じ）を task `s4-4a-late-directory-registration` に `evidence stage` で固定し、別の process の `fetch` で 2 file の一致を確かめた（2026-11-29）。取得案内は A3 の統合担当がこの PC の手元の取得案内の置き場に置いた（reference と packageSha256 はそこにだけある）。引渡し先は判定 C の担当（と C'）で、Phase B には渡さない。照合 script 本体は判定 C の offline 実行で、snapshot に入れない。A3 の前の照合の試行（§5.1）の script と合成の record も、直す前の版に対して作った物なので入れない
-- Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成（Phase B result snapshot は作っていない。発見 C の入力は implementation base / head の commit で固定した（§7）。evidence bundle と C' blind bundle は判定 C の測定の run の後に作る）
+- Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成（Phase B result snapshot は作っていない。発見 C の入力は implementation base / head の commit で固定した（§7）。判定 C の測定の run（run id `cj1-329a0b1c`）と全 EditMode 回帰の生の結果は、この PC の session worktree `s44` の `TestResults/` の下に未保存で置いてある（§7 の「判定 C の実行」）。evidence bundle と C' blind bundle は判定 C の判断担当が作る）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の実行担当（進行役が判断担当より先に起こす）。その後に判定 C の判断担当。動作確認は `対象なし`（§6 の動作確認の欄と同じ理由）。
-  - 実行担当の作業（2026-11-29、進行役）: GO 候補 head（上の implementation head）で §5 の判定必須 (1)〜(5) のコマンドだけを実行し、合否を書かない。(1) は §5 の検証経路のとおり検証用の checkout で走らせる。(3) の全 EditMode 回帰も同じ checkout で `pwsh -NoProfile -File tools/run-tests.ps1 -OutputRoot <run の root の外の手元の dir>`。(1) と (3) は同時に走らせない。§7 に「判定 C の実行」の小節を作り、対象 head、各コマンド、run id、run の root と回帰の出力の置き場（この PC の中の場所。tracked にはローカル path を書かず、置き場の名前で書く）、`driver.jsonl` の `case-end` の要約、XML の root の件数、終了の stall を止めた時刻と根拠、取り直した試行とその理由を生の観測として書く。evidence bundle は作らない（判断担当が作る）。出口で §0 の status と票を判断担当向けに書き換え、HANDOFF だけの記録 commit を切る。
-    - 長い run の待ち方: 実行担当は非対話の session なので、turn を終えると session が終わる。(1) と (3) は `Start-Process -WindowStyle Hidden` で切り離して起動し、10 分以内の前景の確かめ（`driver.jsonl`・record の最後の書き込みの時刻・XML の有無・Unity の process）を、run が終わるまで繰り返す。background の通知を待って turn を終えない。XML の完成の後も Unity が残る前提で見張り、止める時は `tools/Harness/README.md` の停止規則に従う。
-  - 判断担当の作業: GO 候補 head（上の implementation head）で §5 の判定必須 (1)〜(5) を揃え、§2.4・§2.5 の合否を record の観測の行から読む。(1) の測定の run は §5 の検証経路（実行担当、検証用の checkout、hang と終了の stall の止め方）に従う。照合は §5 の「判定 C の照合 script の方式」（offline。Phase A snapshot の合成 fixture S-1〜S-31 で先に通す）。§7 の 1 回目の「後続・申し送り」の 4 項目を判定の中で見る。揃ったら evidence bundle と C' blind bundle を §5 の「保存と受け渡し」のとおり作る。
+  - 次の Phase・役割: 判定 C の判断担当。動作確認は `対象なし`（§6 の動作確認の欄と同じ理由）。
+  - 実行担当の作業: 完了（2026-11-29）。§5 の判定必須 (1)〜(5) を GO 候補 head で実行し、生の観測を §7 の「判定 C の実行」に書いた。取り直した試行は無い。(1) の Builds と (3) の全 EditMode 回帰で終了の stall を停止規則で止めた。
+  - 判断担当の作業: §7 の「判定 C の実行」の生の結果（run id `cj1-329a0b1c` の run の root と外部 root、回帰の出力、止めた記録の note）を入力に、§2.4・§2.5 の合否を record の観測の行から読む。試行の採否（§2.5）は `driver.jsonl` と `base/` の原出力で自分で確かめる。照合は §5 の「判定 C の照合 script の方式」（offline。Phase A snapshot の合成 fixture S-1〜S-31 で先に通す）。§7 の 1 回目の「後続・申し送り」の 4 項目を判定の中で見る。全 EditMode 回帰の step が `failed`（Inconclusive と `unity.log` の読み取りの失敗）である点の読みは §5 の判定必須 (3) と AC10 の文で決める。足りない証拠があれば、§5 の検証経路のとおり取り直す（判断担当が実行できない時は進行役に実行担当を求める）。揃ったら evidence bundle と C' blind bundle を §5 の「保存と受け渡し」のとおり作る（止めた記録の note は run の root の外にあるので bundle に添える）。
   - 読む範囲: 既定（SKILL.md の Phase C の行。§0〜§8）。§5.1 は経緯で、読まなくてよい。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head は上の欄の SHA。
   - 必要な権限: Unity（`run-tests.ps1` の batch と driver。`tools/Harness/README.md` の停止規則と、AGENTS.md の Unity の運用に従う）、Artifact Storage の通常操作（evidence bundle を作る時）。資格情報の新しい登録と network の外部への配布は要らない。
@@ -584,6 +583,32 @@ program の行 S4-4 を 3 行に分ける。program §8 の S4-4 の行を S4-4a
 - 重い検証を発見段階で限定実行した場合の理由と範囲: なし。
 - 未確認事項: `LateVerdictTests` の 51 件が Unity の EditMode で通ること（判定必須の (2)・(3)）。実際の record に新しい行が round の code の順で出ること（B の確かめの記録はあるが判定の入力にしない。判定 C の測定の run の record で見る）。
 - 結論: C-1 は解消し、現在の問いを阻害する指摘は無い。`329a0b1c` を GO 候補 head として判定 C へ渡す（差し戻しは 1 巡で収束）。
+- 担当・モデル: Claude Code の新しい session（Anthropic、Claude Opus 5.5）。独立性制約あり（B と同じ model、owner 受容。§0 の進め方）。
+
+### 判定 C の実行（実行担当。2026-11-29）
+
+- 種別: 判定 C の実行担当。§5 の判定必須 (1)〜(5) のコマンドだけを実行した。合否は書かない（判断担当が読む）。evidence bundle は作っていない。
+- 引継ぎの確かめ: HEAD が引き継いだ commit `af3b128a` で clean、`329a0b1c` は HEAD の祖先で差分は本書だけ。PR #220 の状態ブロックの `引き継ぐ commit`・implementation base / head が一致し、PR の timeline に発見 C の再レビューの後の新着は無い。
+- 対象 head: `329a0b1cea47f036313df49571992db957032643`（GO 候補 head）。検証用の checkout `osm-v\s44a-X` は開始の時に HEAD がこの commit で clean、Unity の process は 0 件だった。
+- 環境の観測: 回帰の実行中（15:40 以降）、別の session の Unity（project `osm-v\s43b-X`、親は別の pwsh）が同じ PC で並行して走っていた。触れていない。(1) の間（15:17〜15:39）に並行の Unity は見ていない（確かめた時点では本 run の Unity だけ）。
+- (1) driver の測定の run:
+  - コマンド: driver の checkout（この session の worktree `s44`、HEAD `af3b128a`。driver と code は `329a0b1c` と同じ）から `pwsh -NoProfile -File tools/s44a-late-registration.ps1 -RunId cj1-329a0b1c -Commit 329a0b1cea47f036313df49571992db957032643`。`Start-Process -WindowStyle Hidden` で切り離し、sandbox の外で起動した（2026-11-29T15:17:28+09:00）。
+  - run id: `cj1-329a0b1c`。run の root: worktree `s44` の `TestResults/scenario/s44a/cj1-329a0b1c/`（`driver.jsonl`、`base/`、`evidence/`）。外部 root: `<drive>\ovr\s44a\cj1-329a0b1c`。driver の標準出力・標準エラーと止めた記録の note（`stops.txt`）は run の root の外の `TestResults/s44a-judge-cj1/`。全て git 管理外で、この PC の手元だけにある（未保存）。
+  - `driver.jsonl`: `run-start` 1（`mode` run、`commit` `329a0b1c`、checkout X の `head` `329a0b1c`・`unityVersion` 6000.6.9f1・`action` use、`priorQuarantines` 空）、`case-start` 17、`case-end` 17、`test-run` 18、`restore` 17、`in-use` 34、`quarantine` 0。全ての case が試行 1 だけで、取り直した試行は無い。
+  - `case-end` の要約: Builds、AloneA-1〜3、AloneB-1〜3、Control-1〜3、LateKeep-1〜3、LateDrop-1〜3、Verdict の 17 件の全てで `base` が `ok`。scenario の行は全ての case で `gitStatusSame` 真、各 run の `status` passed・`terminationConfirmed` 真・`unityExitCodePresent` 真。証拠は Builds が `record.jsonl`・`first-facts.json`・`layout-A.json`・`layout-B.json`、round が `record.jsonl`、Verdict が `verdict.json`（`.missing.txt` は無い）。
+  - XML の root と step（`base/<case>/1/runner-<n>/`）: Builds と 15 の round の各 1 件が result Passed・total 1・passed 1・failed 0・inconclusive 0・skipped 0、step `passed`・exit 0・Unity の終了コード 0。Verdict は runner-1（`LateVerdictTests`）が total 51・passed 51、runner-2（`LateVerdictReport.Judge`）が total 1・passed 1、どちらも step `passed`・exit 0。
+  - record の最後の行（退避した `record.jsonl`）: 全ての試行で `type` が `process-end`。行数は Builds 36、AloneA 69、AloneB 44、Control 109、LateKeep 93、LateDrop 88（3 つの process で同じ数）。
+  - 終了の stall: Builds の Unity（PID 29760）が XML の完成（15:18:45.08 +09:00。record の最後の行 `process-end` は 06:18:45.03Z）の後に終わらず、15:27 の確かめで thread 1 本・CPU 時間が 5 秒で 5.31 秒増えていた。`tools/Harness/README.md` の停止規則の確かめ（command line の `-projectPath` が `osm-v\s44a-X\unity`、作成 15:17:31.67 が run の開始 15:17:28 より後、親 PID 17436 が今回の run の `run-tests.ps1` の pwsh で、その親が driver の pwsh）の後に、CIM の `Terminate` で止めた（2026-11-29T15:27:27.85+09:00、戻り値 0）。基盤はこの試行を `terminationConfirmed` 真・step `passed`・Unity の終了コード 0 と記録したが、強制終了した取得で、終了コード 0 は自然終了の証拠でない（README のとおり）。他の 16 case の Unity は自然に終わった。
+  - driver の終了コード: 取っていない（切り離して起動し、終了を待たなかった）。標準出力の最後の行は `[s44a] done: …driver.jsonl`、標準エラーは空。
+- (2) `LateVerdictTests`: (1) の Verdict の case（runner-1、`-Filter` `OneStarMaker.Tests.Editor.Spikes.LateRegistration.LateVerdictTests`）で total 51・passed 51。(3) の全 EditMode 回帰の XML でも `LateVerdictTests` の 51 件が Passed。
+- (3) 全 EditMode 回帰:
+  - コマンド: 検証用の checkout `osm-v\s44a-X`（`329a0b1c`、開始の時に clean、Unity の process 0 件）で `pwsh -NoProfile -File tools/run-tests.ps1 -OutputRoot <worktree s44 の TestResults/s44a-judge-cj1/regression>`。(1) の driver の終了の後に、切り離して sandbox の外で起動した（15:40:25 +09:00）。出力: 上の置き場の `regression/18bf15bc-9518-43f2-b99e-6219bbfe8168/`（`results.xml`、`unity.log`、`step.json`）。git 管理外・未保存。
+  - XML の root: result `Passed`、total 2787、passed 2720、failed 0、inconclusive 25、skipped 42（06:40:56Z〜07:08:02Z）。spike の `[Explicit]` の 7 件（`LateBuilds` 1、`LateRounds` 5、`LateVerdictReport` 1）は Skipped。`unity.log` に `error CS\d+` は 0 件。
+  - step: `status` failed、`exitCode` 1、Unity の終了コード 0。`failure` は「`unity.log` を読み取れません（他の process が使用中）」と「Inconclusive のテストがあります」。
+  - 終了の stall: Unity（PID 31668）が XML の完成（16:08:05.71 +09:00）の後に終わらず、16:10:50 の時点で thread 1 本・CPU 時間が増え続けていた。停止規則の確かめ（`-projectPath` が `osm-v\s44a-X\unity`、作成 15:40:26.97 が起動の 15:40:25.78 より後、親 PID 24688 が今回の `run-tests.ps1` の pwsh、5 秒で CPU 時間が 5.09 秒増加）の後に CIM の `Terminate` で止めた（2026-11-29T16:11:03.46+09:00、戻り値 0）。上の Unity の終了コード 0 は強制終了の後の値で、自然終了の証拠でない。止めた後に `osm-v\s44a-X` を指す process は 0 件、`git status --porcelain` は空。
+- (4) `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1`: `Scenario driver offline: 16 executed, 0 failed`（`AC9 the S4-4a scenario dry-run passes Builds, the 15 rounds and Verdict in order and starts no Unity` を含む）。worktree `s44`（`af3b128a`。`329a0b1c` との差は本書だけ）で実行。
+- (5) worktree `s44` で `pwsh -NoProfile -File tools/docs-audit.ps1`: `AUDIT_RESULT kind=docs files=126 errors=0 warnings=2 checks=1,2,3`（警告はどちらも本書以外の HANDOFF の harvest の催促）。`pwsh -NoProfile -File tools/contract-audit.ps1`: `AUDIT_RESULT kind=contract files=901 errors=0 warnings=0 checks=1,2,3,4,5,6,7,8,9 applicable8=False`。
+- 取り直した試行とその理由: なし。
 - 担当・モデル: Claude Code の新しい session（Anthropic、Claude Opus 5.5）。独立性制約あり（B と同じ model、owner 受容。§0 の進め方）。
 
 ## 8. Phase C'
