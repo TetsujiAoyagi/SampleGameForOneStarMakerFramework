@@ -1,0 +1,177 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>品質保証を削る前に、AI の利用枠の消費を観測する</title>
+<meta name="description" content="AI を主体に開発する OSM で、Claude Code と Codex の手元のログから利用枠の消費の偏りを約 40 分で探した事例。Codex は model の段、Claude Code はセッションの長さに偏りがあった。">
+<style>
+:root{
+  --bg:#fbfaf7; --fg:#1d1c1a; --muted:#5f5b54; --line:#dcd7cd; --card:#ffffff;
+  --accent:#2f5d8a; --ok:#2e7d4f; --bad:#b3412f; --code:#f1eee7;
+  --s1:#2a78d6; --s2:#eb6834; --s3:#1baf7a; --s4:#eda100; --s5:#e87ba4; --s6:#008300;
+}
+@media (prefers-color-scheme: dark){
+  :root:not([data-theme="light"]){
+    --bg:#16181b; --fg:#e8e6e1; --muted:#a29d94; --line:#33373d; --card:#1e2125;
+    --accent:#7fb0e0; --ok:#6cc596; --bad:#ec8a78; --code:#262a2f;
+    --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; --s6:#0ca30c;
+  }
+}
+:root[data-theme="dark"]{
+  --bg:#16181b; --fg:#e8e6e1; --muted:#a29d94; --line:#33373d; --card:#1e2125;
+  --accent:#7fb0e0; --ok:#6cc596; --bad:#ec8a78; --code:#262a2f;
+  --s1:#3987e5; --s2:#d95926; --s3:#199e70; --s4:#c98500; --s5:#d55181; --s6:#0ca30c;
+}
+*{box-sizing:border-box}
+body{margin:0;background:var(--bg);color:var(--fg);font:16px/1.85 "Hiragino Sans","Noto Sans JP","Yu Gothic UI",system-ui,sans-serif}
+main{max-width:760px;margin:0 auto;padding:48px 16px 80px}
+h1{font-size:1.75rem;line-height:1.4;margin:0 0 .4em}
+h2{font-size:1.25rem;margin:2.4em 0 .6em;padding-top:.6em;border-top:1px solid var(--line)}
+h3{font-size:1.05rem;margin:1.6em 0 .4em}
+p,li{color:var(--fg)}
+.lede{color:var(--muted);margin:0 0 1.6em}
+.scope{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--accent);border-radius:6px;padding:12px 16px;font-size:.92rem;color:var(--muted)}
+.premise{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--bad);border-radius:6px;padding:12px 16px;font-size:.95rem}
+code{background:var(--code);padding:.1em .35em;border-radius:4px;font-size:.88em;font-family:ui-monospace,"Cascadia Mono",Consolas,monospace;overflow-wrap:anywhere}
+.cards{display:grid;grid-template-columns:repeat(auto-fit,minmax(200px,1fr));gap:12px;margin:1.2em 0}
+.card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:14px 16px}
+.card .k{font-size:.8rem;color:var(--muted)}
+.card .v{font-size:1.9rem;font-weight:700;line-height:1.2;margin:.15em 0}
+.card .d{font-size:.85rem;color:var(--muted)}
+.table-wrap{overflow-x:auto;margin:1em 0}
+table{border-collapse:collapse;width:100%;font-size:.9rem;min-width:560px}
+th,td{border-bottom:1px solid var(--line);padding:8px 10px;text-align:left;vertical-align:top}
+th{color:var(--muted);font-weight:600}
+td.n,th.n{text-align:right;white-space:nowrap}
+td:first-child{white-space:nowrap}
+.ok{color:var(--ok);font-weight:700}
+.bad{color:var(--bad);font-weight:700}
+figure{margin:1.4em 0}
+figcaption{font-size:.85rem;color:var(--muted);margin-top:.4em}
+svg{width:100%;height:auto;display:block}
+.legend{display:flex;flex-wrap:wrap;gap:4px 16px;font-size:.85rem;color:var(--muted);margin:0 0 .6em;padding:0;list-style:none}
+.legend li{color:var(--muted);display:flex;align-items:center;gap:6px}
+.legend i{display:inline-block;width:12px;height:12px;border-radius:2px}
+.update{background:var(--card);border:1px solid var(--line);border-left:4px solid var(--ok);border-radius:6px;padding:12px 16px;margin:0 0 1.4em;font-size:.95rem}
+.note{font-size:.9rem;color:var(--muted)}
+footer{margin-top:3em;font-size:.85rem;color:var(--muted)}
+a{color:var(--accent)}
+</style>
+</head>
+<body>
+<main>
+<h1>品質保証を削る前に、AI の利用枠の消費を観測する</h1>
+<p class="lede">OneStarMaker（OSM）は AI を主体に開発していて、設計、独立レビュー、実装、検証、独立監査を分けています。利用枠に当たることが増えたので、工程を削る前に、どこで利用枠を使っているかを手元のログで探しました。約 40 分の調査で、偏りが 2 つ見つかりました。新しい計測の仕組みも OSS も要りませんでした。</p>
+
+<div class="scope">範囲: 1 人の開発者の Windows PC に残っていた Claude Code と Codex のログ、直近 14 日（2026-11-15〜11-29）、調査日 2026-11-29。手元の全 project のログを混ぜて集計しました。ログの本文、path、session の ID は公開していません。product のログの形式は調査時点の観測で、将来も同じとは限りません。</div>
+
+<div class="cards">
+  <div class="card"><div class="k">Codex の週枠、1 呼び出しあたり</div><div class="v">5〜12 倍</div><div class="d">上位の model の段と下位の段の差（概算）</div></div>
+  <div class="card"><div class="k">Claude Code の token のうち cache 読み</div><div class="v">97.6%</div><div class="d">利用枠の 97.6% ではない</div></div>
+  <div class="card"><div class="k">200 応答を超えるセッション</div><div class="v">45.7%</div><div class="d">180 中 19 セッションが token に占める割合</div></div>
+</div>
+
+<h2>きっかけ: 計画そのものを小さくした</h2>
+<p>最初の提案（ChatGPT）は、telemetry、評価、比較実験を含む 8 スライスの program でした。Fable は、作り込みすぎで判断につながらないと批判しました。ChatGPT は、まだ知らない非効率を探す観測にも価値があると反論しました。双方が見解を直した後、開発者が資源の優先順位を「利用枠 &gt; 人間の拘束時間 &gt; 追加の credits（原則追加しない）」と決めました。Grok（cursor[bot]）は、調査の手順の危うい所と、既存の記録との食い違いを確かめました。</p>
+<div class="table-wrap">
+<table>
+<thead><tr><th>版</th><th class="n">行数</th><th>内容</th></tr></thead>
+<tbody>
+<tr><td>revision 0</td><td class="n">279</td><td>8 スライスの候補を含む program</td></tr>
+<tr><td>revision 1</td><td class="n">64</td><td>探索的な調査 1 本</td></tr>
+<tr><td>revision 2</td><td class="n">78</td><td>利用枠の偏りの探索に限定。上限は壁時計 2 時間、外部ツール 2 候補まで</td></tr>
+<tr><td>調査</td><td class="n">—</td><td>約 40 分。既存のログを使い捨ての script で集計</td></tr>
+</tbody>
+</table>
+</div>
+<p>経緯は <a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225">PR #225</a> に残っています。<a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225#issuecomment-7252053442">Fable の最初の批判</a>、<a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225#issuecomment-7252133185">ChatGPT の反論</a>、<a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225#issuecomment-7252150204">Fable の再反論</a>、<a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225#issuecomment-7252231515">優先順位を受けた見解</a>、<a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225#issuecomment-7252355657">Grok のレビュー</a>、<a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225#issuecomment-7254390049">調査結果</a>、<a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225#issuecomment-7254544816">訂正</a>。</p>
+
+<h2>取得できたもの</h2>
+<div class="table-wrap">
+<table>
+<thead><tr><th></th><th>Codex（Desktop / exec）</th><th>Claude Code（Desktop / CLI）</th></tr></thead>
+<tbody>
+<tr><td>利用枠の履歴</td><td class="ok">取れた。session のログの <code>token_count</code> に、呼び出しごとの公式の使用率（5 時間枠・週枠）が残る</td><td class="bad">取れない。アプリで今の % を見られるだけで、ログには残らない</td></tr>
+<tr><td>token の内訳</td><td>input / cached / output / reasoning</td><td>input / cache 作成 / cache 読み / output（応答ごと）</td></tr>
+<tr><td>手元のログの最古</td><td>2026-11-19</td><td>2026-08-03</td></tr>
+</tbody>
+</table>
+</div>
+<p>候補にしていた OSS（Tokscale、budi）は、product のログで足りたので入れませんでした。両ツールの機能が足りないという意味ではありません。</p>
+
+<h2>Codex: 週枠の消費は model の段で大きく違った</h2>
+<p>呼び出しの間に週枠の使用率が増えた分を、時刻順で、その呼び出しの model と session に割り当てました。14 日間で割り当てられた増分は 119 ポイントです。</p>
+<figure>
+<svg viewBox="0 0 480 196" role="img" aria-label="Codex の model ごとの、1 呼び出しあたりの週枠の増分の横棒グラフ。gpt-6-astra 0.35、gpt-6.2-sol 0.25、gpt-6.2-astra 0.15、gpt-5.6-luna 0.03、gpt-6-luna 0.02 ポイント">
+<g font-size="12" style="fill:var(--fg)">
+<text x="128" y="26" text-anchor="end">gpt-6-astra</text><rect x="136" y="13" width="292" height="20" rx="2" style="fill:var(--s1)"/><text x="434" y="27">0.35</text>
+<text x="128" y="62" text-anchor="end">gpt-6.2-sol</text><rect x="136" y="49" width="208" height="20" rx="2" style="fill:var(--s1)"/><text x="350" y="63">0.25</text>
+<text x="128" y="98" text-anchor="end">gpt-6.2-astra</text><rect x="136" y="85" width="122" height="20" rx="2" style="fill:var(--s1)"/><text x="264" y="99">0.15</text>
+<text x="128" y="134" text-anchor="end">gpt-5.6-luna</text><rect x="136" y="121" width="25" height="20" rx="2" style="fill:var(--s1)"/><text x="167" y="135">0.03</text>
+<text x="128" y="170" text-anchor="end">gpt-6-luna</text><rect x="136" y="157" width="13" height="20" rx="2" style="fill:var(--s1)"/><text x="155" y="171">0.02</text>
+</g>
+<line x1="136" y1="8" x2="136" y2="184" style="stroke:var(--line)"/>
+</svg>
+<figcaption>1 呼び出しあたりの週枠の増分（単位はパーセントポイント、概算）。gpt-6.2-sol は 12 呼び出ししかありません。</figcaption>
+</figure>
+<div class="table-wrap">
+<table>
+<thead><tr><th>ログ上の model</th><th class="n">週枠の増分</th><th class="n">呼び出し</th><th class="n">1 呼び出しあたり</th></tr></thead>
+<tbody>
+<tr><td>gpt-6.2-astra</td><td class="n">67pt</td><td class="n">458</td><td class="n">0.15pt</td></tr>
+<tr><td>gpt-6-astra</td><td class="n">33pt</td><td class="n">94</td><td class="n">0.35pt</td></tr>
+<tr><td>gpt-5.6-luna</td><td class="n">14pt</td><td class="n">469</td><td class="n">0.03pt</td></tr>
+<tr><td>gpt-6.2-sol</td><td class="n">3pt</td><td class="n">12</td><td class="n">0.25pt</td></tr>
+<tr><td>gpt-6-luna</td><td class="n">2pt</td><td class="n">124</td><td class="n">0.02pt</td></tr>
+<tr><td>合計</td><td class="n">119pt</td><td class="n"></td><td class="n"></td></tr>
+</tbody>
+</table>
+</div>
+<ul>
+<li>週枠は 11/22 と 11/29 に終わる窓で、どちらも 100% に達しました。5 時間枠は 16 窓のうち 3 回 100% に達しました。</li>
+<li>gpt-6.2-astra の対話セッション 1 本（422 呼び出し、3 日間、context は上限近くの最大 244K）が、増分 119pt の 44.5% を占めました。10 分・39 呼び出しで 11pt を使った astra のセッションもありました。</li>
+<li>並行するセッション、使用率が整数であること、窓の切り替わり、ログに残らない利用面（Web など）、作業内容の違いがあるので、model ごとの厳密な消費量ではありません。公称の倍率や能力の順位でもありません。</li>
+</ul>
+
+<h2>Claude Code: 長いセッションほど 1 応答が重かった</h2>
+<p>17,884 応答・180 セッションを集計しました。記録された token は cache 読み 4,051M、cache 作成 82M、output 17M、cache なしの input 0.04M です。cache 読みは同じ内容を何度も読んだ分の累計で、文章の量でも、利用枠の 97.6% でもありません。</p>
+<figure>
+<svg viewBox="0 0 480 196" role="img" aria-label="セッション内の応答番号ごとの、1 応答あたりの平均入力 context の横棒グラフ。1〜50 は 170K、51〜100 は 291K、101〜200 は 363K、201〜400 は 380K、401 以降は 541K">
+<g font-size="12" style="fill:var(--fg)">
+<text x="128" y="26" text-anchor="end">応答 1〜50</text><rect x="136" y="13" width="91" height="20" rx="2" style="fill:var(--s3)"/><text x="233" y="27">170K</text>
+<text x="128" y="62" text-anchor="end">51〜100</text><rect x="136" y="49" width="156" height="20" rx="2" style="fill:var(--s3)"/><text x="298" y="63">291K</text>
+<text x="128" y="98" text-anchor="end">101〜200</text><rect x="136" y="85" width="195" height="20" rx="2" style="fill:var(--s3)"/><text x="337" y="99">363K</text>
+<text x="128" y="134" text-anchor="end">201〜400</text><rect x="136" y="121" width="204" height="20" rx="2" style="fill:var(--s3)"/><text x="346" y="135">380K</text>
+<text x="128" y="170" text-anchor="end">401〜</text><rect x="136" y="157" width="290" height="20" rx="2" style="fill:var(--s3)"/><text x="432" y="171">541K</text>
+</g>
+<line x1="136" y1="8" x2="136" y2="184" style="stroke:var(--line)"/>
+</svg>
+<figcaption>セッションの中の応答番号ごとの、1 応答あたりの平均入力 context（input + cache 作成 + cache 読み）。</figcaption>
+</figure>
+<ul>
+<li>200 応答を超えるセッションは 180 中 19（約 10.6%）で、token の 45.7% を占めました。上位 20 セッションで 48.8% です。</li>
+<li>Claude の利用枠が cache 読みをどの重みで数えるかは公開されていません。この表を利用枠の比率に換算できず、要因の順位も決まりません。</li>
+<li>作業の難しさ、model、長くなるセッションの選ばれ方、引き継ぎや cache の作り直しの費用があるので、分ければ必ず利用枠が浮くとは言えません。</li>
+<li>OSM が過去に測った SceneGraph の内訳（履歴の再読・新規の入力・出力・固定命令）とは区分が合わず、比べられません。</li>
+</ul>
+
+<h2>調査の費用と限界</h2>
+<p>調査担当（Claude）の壁時計は約 40 分でした。開発者の拘束は着手の一言で、1 分未満（自己申告の概算）です。追加の課金、OSS の導入、repository への計測の code の追加はありませんでした。</p>
+<p class="note">この数字には、計画の起草、複数 model のレビュー・反論・裁定、この記事を書く費用は入っていません。安い model や短い手順で同じ結果に届いたかは確かめていません。14 日の 1 人分の事例で、実行ごとのばらつきとは区別できません。複数 model で議論することの費用対効果も、品質保証の工程を廃止してよいかも、この調査は示していません。</p>
+
+<h2>分かったこと</h2>
+<ul>
+<li>利用枠が制約になる開発でも、product の既存のログに有用な観測が残っていることがある。今回の探索では、新しい計測の仕組みを持たないことが妥当な結論だった。</li>
+<li>利用枠の実測と token の代理指標は別物。工程が必要かどうかと、その工程を安く回せるかも別の問い。</li>
+<li>次の問いは 2 つ。下位の段の model で品質が足りるレビューの用途はあるか。Claude の利用枠は context の内訳とどう関係するか。どちらも今回は確かめていない。</li>
+</ul>
+<p><strong>工程を削るより先に、必要な工程を同じ品質で安く回す方法を探す。</strong></p>
+
+<footer>
+<p><a href="../">記事の一覧</a></p>
+<p>議論・調査結果・訂正: <a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225">PR #225</a>。repository に残した数行: <a href="https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/227">PR #227</a>（<code>workflow-rationale.md</code>）。記事の草案は ChatGPT、訂正と公開は Claude。2026-11-29。</p>
+</footer>
+</main>
+</body>
+</html>
