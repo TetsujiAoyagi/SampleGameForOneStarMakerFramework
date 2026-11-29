@@ -154,7 +154,9 @@ function Invoke-ProbeOp([psobject]$Context, [psobject]$Session, [string]$Method,
 function Wait-Domain([psobject]$Context, [psobject]$Session, [string]$Before, [string]$RecordPath, [string]$Point) {
     # reload の後の domain id を待つ。期限が切れたら、record の file から分類の材料を書いて失敗にする。
     try {
-        $value = Wait-ScenarioEditor $Context $Session -Code $stateCode -TimeoutMs $reloadTimeoutMs -Until { param($v) $p = "$v".Split('|'); $p.Count -ge 5 -and $p[0].Length -gt 0 -and $p[0] -cne $Before }.GetNewClosure()
+        # reload の間に送った eval は Editor の log に「Main thread operation timed out」の Error を残す（harness の確認で 3 件）。
+        # 最初の 30 秒は送らない（Play の移行の QuietMs と同じ扱い）。
+        $value = Wait-ScenarioEditor $Context $Session -Code $stateCode -QuietMs 30000 -TimeoutMs $reloadTimeoutMs -Until { param($v) $p = "$v".Split('|'); $p.Count -ge 5 -and $p[0].Length -gt 0 -and $p[0] -cne $Before }.GetNewClosure()
         return Split-State $value
     }
     catch {
@@ -180,6 +182,8 @@ function Invoke-Reload([psobject]$Context, [psobject]$Session, [string]$Method, 
     [void](Send-ScenarioEditor $Context $Session -Code (Get-ProbeCode 'Mark' @('event-send', $Point)))
     $code = if ($Method) { Get-ProbeCode $Method } else { 'UnityEditor.EditorUtility.RequestScriptReload(); return "requested";' }
     $sent = Send-ScenarioEditor $Context $Session -Code $code
+    # probe が書き換えを拒んだ（outcome の exception）時は compile が起きないので、reload を待たずに止める。
+    if ($sent.Answered -and "$($sent.Value)" -like '*:exception') { throw "probe operation failed: $($sent.Value)" }
     $after = Wait-Domain $Context $Session $before $RecordPath $Point
     return "$Point sent=$($sent.Answered):$($sent.Value) -> domain=$($after.Domain) playing=$($after.Playing)"
 }
@@ -210,7 +214,12 @@ function Invoke-Step([psobject]$Context, [psobject]$Session, [string]$Step, [has
             return "$gc; $og; $lg"
         }
         '^Sweep$' { return Invoke-ProbeOp $Context $Session 'Sweep' @() 'sweep::' }
-        '^Trigger$' { $Counters.triggered = $true; return Invoke-Reload $Context $Session 'TriggerCompile' 'trigger' $RecordPath }
+        '^Trigger$' {
+            # 応答が失われても書き換えは起きうるので、送る前に「戻す要あり」にし、probe が拒んだ時だけ外す。
+            $Counters.triggered = $true
+            try { return Invoke-Reload $Context $Session 'TriggerCompile' 'trigger' $RecordPath }
+            catch { if ("$_" -like 'probe operation failed*') { $Counters.triggered = $false }; throw }
+        }
         '^Restore$' { $r = Invoke-Reload $Context $Session 'RestoreTrigger' 'restore-trigger' $RecordPath; $Counters.triggered = $false; return $r }
         '^ScriptReload$' { return Invoke-Reload $Context $Session '' 'script-reload' $RecordPath }
         default { throw "未知の段です: $Step" }
