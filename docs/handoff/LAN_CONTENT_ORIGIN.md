@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3b。分け方は §2.5）
-- status: `C' 完了・Phase D 待ち`（§8。C' は独立性制約あり）
+- status: `Phase D 中`（§9。C' の独立性制約は owner が受容、外部レビューの P1・P2 は決定記録 DR-1）
 - branch: `claude/lan-content-origin`（PR の base は `develop`）
 - implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28、PR #219 の merge）
 - implementation head commit: `d4efe16bc842af4923a2d913bf855e5cc0d35e95`
@@ -21,11 +21,11 @@
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。進行役が 2026-11-29 に task `s43b-lan-content-origin` へ `evidence stage` した。取得案内（所見を含まない）は進行役の session の group の共有 notes（git 管理外）にあり、送信側の別 process の fetch は確認済み
 - 引継ぎ票:
   - 次の Phase・役割: Phase D（owner のマージ判断）。
-  - 次の作業: §7 の判定 C（GO）と §8 の C'（blocker なし、独立性制約あり）を突き合わせ、C' の独立性制約を受け入れるかを決めてマージを判断する。その後、Evidence の保存・引渡しの確認、harvest（§0 の harvest to）、本書の削除、task の終了。
+  - 次の作業: §7 の判定 C（GO）と §8 の C'（blocker なし、独立性制約あり。owner が受容）と §9 の決定記録 DR-1 を突き合わせてマージを判断する。その後、Evidence の保存・引渡しの確認、harvest（§0 の harvest to と DR-1 の 13 章・program §8 の項目）、本書の削除、task の終了。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックで渡す）。
   - 読む範囲: 全節。
   - 必要な権限: マージ（owner）、Artifact Storage の通常操作（`fetch`、`evidence schedule status`）。
-  - 停止規則: C' の独立性制約を受け入れない時は、予約の系列（Grok か Codex）が戻ってから同じ blind bundle で C' をやり直す。
+  - 停止規則: 外部レビューで凍結条件・常時契約への違反が示されたら、マージせずに §2.7 と新しい事実の分類で修正先を決める。
   - 引き渡さないもの: なし。
 
 ### 実測の方法
@@ -698,6 +698,12 @@ driver `tools/s43b-lan-origin.ps1`（scenario `s43b`、checkout X と Y。引数
 
 ## 9. Phase D
 
+- C' の独立性制約の採否: owner（root）が 2026-11-29 に受容した（chat「独立性ありで受容」）。C' は B・C と同じ model の別 session で、モデル選定の最低条件（C' は B・C と異なるモデル）を満たさないことを承知のうえでの例外の受容である。理由: 予約の系列（Grok、Codex）が同じ日に使えず、C' は結論を共有しない blind 入力で行われた。盲検の独立監査済みとは記載しない。
+- 外部の実装・判定記録レビュー（PR の 2026-11-29 13:16 UTC のコメント。head `ed08939a`／implementation `d4efe16b`。C/C' の結論を読んだ静的レビューで、blind audit には数えない）: P1・P2 を下の決定記録で扱った。
+- 決定記録 DR-1（版 1、2026-11-29、owner が推奨案で承認。適用時点: implementation head `d4efe16b`。凍結条件の意味・合否を変えない読みの確定）:
+  - N5 の経路の欄の事実の訂正: 「`HttpContentArtifactSource` の期限の変更は、今の HTTP の利用者（offline test だけ。製品の呼び手は無い）にも効く」は誤り。implementation head でも Delivery の窓（`ContentDeliveryWindow.cs:106-111`、Source が HTTP の時）が `HttpContentArtifactSource` を直接作って `ContentInstaller.InstallAsync` を呼ぶ（調停・`ContentOriginCallScope`・launcher を通らない）。N5 の守る主張（LAN を使わない利用者の取得の結果と、取得が走っていない時の Play の入口の判定）は Delivery の窓の install を含まないので、N5 の合否は変わらない。
+  - D-3・D-4 の HTTP の規則（応答 30 秒・無通信 30 秒で合計の上限なし、`Content-Length` の無い 200 と短い body を `TransportFailure`）は、public な `HttpContentArtifactSource` の契約として Delivery の窓の直接の install にも意図して適用する。理由: D-2 の server の契約は `Content-Length` を要求し、窓が読むのは同じ publish 済みの directory である。短い body は以前も大きさの照合で失敗し公開しなかった（失敗の種類だけが変わる）。直接の install の経路は SampleGame の既存の統合 test（`BuildContentDirectoryIntegrationTests`、`ContentInstallTestOperationTests`、`OverlayFromLocalEditsFixture`、`PurposeBuildIndexIntegrationTests` が `HttpContentArtifactSource` で install する）が implementation head の全回帰で通り、期限・短い body・`Content-Length` なしの public の振る舞いは `ContentHttpArtifactSourceTests` が見る。呼び手の token に `response.Dispose` を登録する取消は base にもあった（base の `ContentArtifactSource.cs:118`）ので、この経路の取消の thread の扱いは本書の変更ではない。code と test は変えない。harvest で 13 章の HTTP の取得口の契約にこの適用範囲を書く。
+  - 期限・取消の後の資源の寿命（外部レビューの P2、C' の S4-3b-2 への移送と同じ系）の後続への移送: (a) loopback で確かめられる部分（打ち切った send・read の下の task が後で正常に終わった時に、linked の CTS と token の登録を含む資源が閉じるか。implementation head の `ContentArtifactSource.cs:119-140`・`:214-254` は打ち切った時に linked の CTS を破棄しない）は S4-3c の入力とし、開始条件は S4-3c の Phase A（Play を押すたびに取得を繰り返す利用が、製品の HTTP の期限・取消を繰り返すため）。(b) 実の network で期限・取消の後に下の接続が閉じるか（Unity の Mono の handler が中断するか、止まり続ける server に繰り返し当たった時の socket の蓄積）は S4-3b-2 の入力とし、開始条件は S4-3b-2 のまま（別の PC の用意）。実測なしに socket の漏れを確定したとは扱わない。harvest で program §8 の後続へ送る入力に書く。
 - C / C' の突合:
 - マージ判断:
 - 必要なEvidenceの保存・取得・必須内容の閲覧確認:
