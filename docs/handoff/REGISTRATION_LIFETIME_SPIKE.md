@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4c。S4-4 を 3 行に分けた時の分け方は program の S4-4a の行と、S4-4a の A3 の承認（2026-11-29）による）
-- status: `A`（A3 の統合案 revision 1。外部計画レビューの 1 巡目を反映。未凍結）
+- status: `A`（A3 の統合案 revision 2。外部計画レビューの 2 巡目を反映。未凍結）
 - branch: `claude/registration-lifetime-spike`（PR の base は `develop`）
 - implementation base commit: `9bb745daae5f247f83570eb6d423b1e9a50c58a8`（`develop`、2026-11-29。S4-4a の merge の後）
 - implementation head commit: `未固定`
@@ -87,7 +87,7 @@
 - **reload の行:** spike の `[InitializeOnLoadMethod]` が、round が `SessionState` に印を置いている間だけ、domain を読んだ直後に record へ書く行（domain id、`isPlaying`、時刻）。`eval` の到達に依らずに reload を記録する。印が無ければ何もせずに戻り、本体は try/catch で包む（例外を出すと全ての Editor と回帰の log に Error が出る）。
 - **heartbeat:** 印のある間、spike が `EditorApplication.update` で 2 秒ごとに record に書く行（domain id、`isPlaying`、`EditorApplication.isCompiling`、時刻）。`[InitializeOnLoadMethod]` が reload の後に張り直す。Editor の main loop が回っているかを、`eval` の到達と分けて示す。
 - **log の行:** 印のある間、spike が `Application.logMessageReceivedThreaded` で受けた log を record に書く行（LogType、message の先頭 2 KB、thread の id、時刻）。`[InitializeOnLoadMethod]` が reload の後に張り直す。domain の unload から張り直しまでの穴は、基盤が保存する Editor の log（`editor-<n>.log`）で埋める。Editor の log から取るのは、Unity の reload の開始の行から spike の reload の印の行までの部分だけで、log の行と重ねて数えない（重なりと欠けの無いことは Phase B の手順 4 で確かめる）。record の file への書き込み（操作・heartbeat・log の購読の thread）は 1 つの lock で順に行い、行ごとに flush する。
-- **観測点（Ox）:** spike の code が record に次を書く時点。domain id、`isPlaying`、Enter Play Mode の設定（`EditorSettings.enterPlayModeOptionsEnabled`・`enterPlayModeOptions`）、Script Changes While Playing の値、native の一覧（`ContentLoadManager.GetContentDirectories()` の取得の成否、総数、各 handle の root の `BuildIdentity`。handle ごとに **D**（root が D の物）・**非 D**（root が別の identity）・**同定不能**（`GetRootAssets` が例外か空か複数）に分け、4 つの数を書く）、gate の予約の有無（`ContentRevisionGate` の private static を reflection で読む）、`ContentDirectoryLayers.HasPendingRollback`、2 つの `.lock` の **生の排他の open**（`FileShare.None` で開いてすぐ閉じる。結果は `開けた` / `共有違反`（製品の `IsSharingViolation`）/ その他の例外と HResult）、保持している texture の `== null`（reload の後は managed の参照が消えるので書かない）。観測点そのものも開始と結果の印を持つ。
+- **観測点（Ox）:** spike の code が record に次を書く時点。domain id、`isPlaying`、Enter Play Mode の設定（`EditorSettings.enterPlayModeOptionsEnabled`・`enterPlayModeOptions`）、Script Changes While Playing の値、native の一覧（`ContentLoadManager.GetContentDirectories()` の取得の成否、総数、各 handle の root の `BuildIdentity`。handle ごとに **D**（root が D の物）・**非 D**（root が別の identity）・**同定不能**（`GetRootAssets` が例外か空か複数）に分け、4 つの数を書く）、gate の予約の有無と、予約がある時はその層の identity・target・path（`ContentRevisionGate` の private static を reflection で読む。読めなければ「予約あり・中身不明」と書く）、`ContentDirectoryLayers.HasPendingRollback`、2 つの `.lock` の **生の排他の open**（`FileShare.None` で開いてすぐ閉じる。結果は `開けた` / `共有違反`（製品の `IsSharingViolation`）/ その他の例外と HResult）、保持している texture の `== null`（reload の後は managed の参照が消えるので書かない）。観測点そのものも開始と結果の印を持つ。
 - **次の登録（N）:** 前の登録を残した後の Play で、同じ D を同じ手順で登録すること。結果は `成功`（例外なし）/ `失敗`（例外の型、`ContentDirectoryException.Code`、message）。成功の後に native の一覧の件数を書く。
 - **Oh:** N の登録を解除した後、L の前の観測点（handle の 2 つ目の時点）。
 - **Og と Lg:** O7 の後に、記録だけの補助として `GC.Collect()`・`GC.WaitForPendingFinalizers()` を呼び、2 つの lock の生の open（Og）と削除の lease（Lg。取れたら直ちに Dispose）を書く。主の判定（H、L、Lpre）は全て強制の GC の前に終える。GC の前と後で結果が変わったかを別に書く。
@@ -120,7 +120,7 @@
   - (a) 事象が起きていないのに「起きた後」として読む。主 1 は O4 と O5、主 2 は Ot と Or の domain id が違い、Or の `isPlaying` が真であることで確かめる。違えば未判定。
   - (b) 対照で予期しない reload が起きる（`Clean`・`KeepNoReload` の O1〜O7、`CompileNoKeep` の O1〜Ot と Or〜O7、主 1 の O1〜O4、主 2 の O1〜Ot と Or〜O7 の domain id が変わる）。未判定。
   - (c) 設定の取り違え（主 1 が Domain Reload 無効のまま、0 にする round の値が 0 でない、他の round が Domain Reload 有効）。全ての観測点に設定を書き、round の定義と違えば未判定。
-  - (d) 前の round や製品の起動の登録が残った状態で測る。P0（O0 と O1 の native の一覧が 0 件、gate の予約が無い）。全ての観測点で非 D の handle が 1 つでもあるか、spike が予約していないはずの観測点（O1、O3、`Clean` の O4・O5、O7、対照 3 の Ot・Or・O4・O5、主 1 の O5、主 2 の Or・O5。reload は static を消すので、reload の後に予約があれば spike の物ではない）で gate の予約があれば、製品の起動か他の何かが登録した物で、その record は未判定にする。Game の入口の record は読まない（probe と判定は Game を知らない）。同定不能の handle は未判定にせず、R の「不明」として答えに入れる（§2.5）。1 つの process は 1 つの round だけを行う。
+  - (d) 前の round や製品の起動の登録が残った状態で測る。P0（O0 と O1 の native の一覧が 0 件、gate の予約が無い）。他の登録による汚染として未判定にするのは、(1) P0 が成り立たない、(2) どの観測点でも非 D の handle がある、(3) どの観測点でも、identity か path が D でない gate の予約がある、のどれかの時だけにする。D の予約がある、または中身を読めない予約がある時は、汚染と決めつけず観測として書く。spike が予約を持たないはずの時点（対照の決めた観測点、主 1 の O5、主 2 の Or・O4・O5、全ての round の O7）でのそれは、製品が予約を返さなかった、または reload が static を消さなかったという結果で、対照なら AC2 の不成立、主の round なら §2.5 の「残り」として答えに入れる。Game の入口の record は読まない（probe と判定は Game を知らない）。同定不能の handle は未判定にせず、R の「不明」として答えに入れる（§2.5）。1 つの process は 1 つの round だけを行う。
   - (e) 生の排他の open が read lease を見分けられない（`Clean` の O2 で 2 つの lock が `共有違反` でない、O3 で `開けた` でない、O0・O1 で `開けた` でない）。観測の方法の対照で、満たさなければ未判定。
   - (f) lock の名前を取り違える（第 1 process の差が 2 つでない、round の開始時に 2 つの file が無い）。未判定。
   - (g) 落ちた・途中で切れた record の、切れる前の行だけで肯定の答えを出す（終了行の無い record からは、§2.5 の「答えにできる失敗」の条件で否定の答えだけを出す）。
@@ -172,28 +172,28 @@
 - **AC5（N1・N2）Play の条件:** 全ての round の record の先頭に、Unity の版、OS の版、Active Build Target が StandaloneWindows64 の Player、round の種類、run id と head が第 1 process と同じ、round の開始時に取り直した D の digest が第 1 process の値と同じ、lock の 2 つの名前の file がある、が書かれ、O0 と O1 が P0 を満たす。どれかが違う record は未判定。検証: record の先頭と O0・O1。
 - **AC6（N3）残さない:** Phase B の commit が変える file が §3 の file と本書・program の §8・§9.1 だけである（`git diff --stat <implementation base> <implementation head>`。Phase A の commit が変えた本書と program は除いて読む）。測定の run の全ての case で、基盤の `after.*` の `git status --porcelain` が空で、基盤の台帳に終了を確かめていない Unity の process が無く、0 にした round の record の戻した後の値と、run の終わりの値が、`driver.jsonl` の run の元の値と同じ。検証: `git diff --stat`、run の root の原出力、record。不合格の例: `ProjectSettings/EditorSettings.asset` が case の後の `git status` に出る。
 - **AC7（N3）基盤の境界:** driver（`tools/s44c-registration-lifetime.ps1`）が `Scenario.psm1` だけを import し、`ScenarioDriver.Tests.ps1` の走査の列に足して `Get-DriverScanFindings` が 0 件、`-DryRun` が Unity を起動せずに case の列（`Build`、15 の round）を順に通す。基盤を変えた時は、変えた操作の offline test がその file にある（§2.9）。tracked の trigger の書き換えと戻しを probe が持つことは、基盤の「編集の適用と復元」の例外として §2.9 に書いた範囲に限る。検証: `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1` の結果。
-- **AC8（全体）全 EditMode 回帰:** GO 候補 head で `pwsh tools/run-tests.ps1` の XML の failed 0 と root result `Passed`。原則は (1) の受容も使わずに failed 0 である。(1) に当たる failure だけは数えない。(1) に当たるのは、`<failure><message>` が `Directory.Move`・`Access to the path`・`is denied` の 3 つを全て含み、かつ stack trace か message の path が content build の staging（coordinator の staging → final の移動）を指し、かつその test が本スライスの差分の file に無い物だけで、test の名前・message・stack trace を判定の記録に挙げる（文字列の一致だけで除かない）。(1) を除いて failed が 1 件でもあれば不合格で、その時 root result は見ない。XML と `step.json` は証拠に残す。既知の受容（最初から書く）: (1) content build の staging の `Directory.Move` の access denied、(2) `-nographics` の VFX の Inconclusive で `step.json` が `failed` になること、(3) XML の完成の後の Unity の終了 stall（`tools/Harness/README.md` の停止規則）。spike の `[Explicit]` の test は回帰に入らない。spike の `[InitializeOnLoadMethod]` は回帰の process でも読まれ、印が無いので何もしない（回帰の log に spike の Error が無いことを確かめる）。
+- **AC8（全体）全 EditMode 回帰:** GO 候補 head で `pwsh tools/run-tests.ps1` の XML の failed 0 と root result `Passed`。原則は (1) の受容も使わずに failed 0 である。(1) に当たる failure だけは数えない。(1) に当たるのは、`<failure><message>` が `Directory.Move`・`Access to the path`・`is denied` の 3 つを全て含み、かつ stack trace か message の path が content build の staging（coordinator の staging → final の移動）を指し、かつその test が本スライスの差分の file に無い物だけで、test の名前・message・stack trace を判定の記録に挙げる（文字列の一致だけで除かない）。(1) を除いて failed が 1 件でもあれば不合格で、その時 root result は見ない。failed が全て (1) に当たる時は、root result が `Failed` でも合格と読む（その時の root result と除いた failure を記録する）。XML と `step.json` は証拠に残す。既知の受容（最初から書く）: (1) content build の staging の `Directory.Move` の access denied、(2) `-nographics` の VFX の Inconclusive で `step.json` が `failed` になること、(3) XML の完成の後の Unity の終了 stall（`tools/Harness/README.md` の停止規則）。spike の `[Explicit]` の test は回帰に入らない。spike の `[InitializeOnLoadMethod]` は回帰の process でも読まれ、印が無いので何もしない（回帰の log に spike の Error が無いことを確かめる）。
 
 ### 2.5 各問の答え、スパイクの答え、判定定義
 
 - **各問の答え（主の round の観測から機械的に決める。事象ごとに付ける。「reload の後」は主 1 は O5、主 2 は Or）:**
   - **R 登録の残り:** **消える**（reload の後の一覧の取得が成功し、総数が 0）/ **残る**（D が 1 件以上）/ **不明**（総数が 1 以上で D が 0 件で同定不能がある、または一覧の取得が失敗した。Unity の挙動として同定できないのか、harness の誤りかを B が確かめて書く）。非 D は §2.2 の (d) で未判定。主 2 は O4 の 4 つの数も添える。
   - **H handle の残り（生の排他の open の結果。handle を持つ process は特定しない）:** **閉じる**（reload の後と Oh で 2 つの lock が両方 `開けた`）/ **遅れて閉じる**（reload の後にどちらかが `共有違反`、Oh で両方 `開けた`）/ **Oh まで開けない**（Oh でどちらかが `共有違反`）/ **不明**（その他の例外。HResult を添える）。Og と、GC の前後で変わったかは添える。「Oh まで開けない」は、その時点まで開けなかったことだけを言い、Editor を閉じるまで開かないことは言わない。
-  - **N 次の登録:** **成り立つ**（`成功` で O6 の一覧が総数 1・D 1・同定不能 0）/ **重なる**（`成功` で D が 2 件以上）/ **成り立つが帰属不明**（`成功` で同定不能がある）/ **拒まれる**（`失敗`。例外の型と code）。
+  - **N 次の登録:** **成り立つ**（`成功` で O6 の一覧の取得が成功し、総数 1・D 1・同定不能 0）/ **重なる**（`成功` で D が 2 件以上）/ **成り立つが帰属不明**（`成功` で D が 1 件以下で同定不能がある）/ **成功だが確認できない**（`成功` で O6 の一覧の取得が失敗）/ **成功だが登録が無い**（`成功` で O6 の一覧の取得が成功し総数 0）/ **拒まれる**（`失敗`。例外の型と code）。この 6 つで N の全ての結果を分ける。
   - **Lpre 事象の後の削除の lease:** **取れる** / **取れない**（rejection の値）。直前・直後の一覧の 4 つの数を添える。
   - **L 削除の lease:** **取れる** / **取れない**（rejection の値。N が拒まれた時は、解除せずに L を呼んだ結果を書く）。O7 の一覧の 4 つの数と root を必ず添える。
-  - **F fail-open の印（A・B・C とは別に付ける）:** 主の round のどの観測の境界でも、native の一覧に D か同定不能の handle がある時に、Lpre か L が `取れた`。付いたら、どの境界かと一覧を添える。
+  - **F fail-open の印（A・B・C とは別に付ける）:** 主の round のどの観測の境界でも、native の一覧に D か同定不能の handle がある時に、Lpre か L が `取れた`。D の handle がある時は **F（確証）**、同定不能の handle だけの時は **F（疑い）** と分けて付け、どの境界かと一覧を添える。
   - **X 数えた Error・Exception:** 主の round の O0 から O7 までの数える区間の中の、log の行（穴は Editor の log）の Error・Exception の件数。事象の区間の物は §2.2 の (j) の規則で除いた後の件数。除いた物、数える区間の外の物、Warning は全件を添える。
 - **スパイクの答え（事象ごとに主の round の 3 つの process から決め、process ごとに答えが違う時は最も悪い物を採る。良い順に A → B → C。全体の答えは 2 つの事象の悪い方。事象ごとの答えも必ず添える）:**
-  - **A. reload が全て消す:** 3 つの process の全てで、操作の失敗が無く、X が 0 件、R 消える、reload の後に gate の予約が無く `HasPendingRollback` が偽、H 閉じる、N 成り立つ、L 取れる、O7 で一覧が 0 件で 2 つの lock が `開けた`。
-  - **B. 次の登録は成り立つが残りがある:** A に当たらず、N が全ての process で「成り立つ」「重なる」「成り立つが帰属不明」のどれかで、Play 2 に入れ、解除が成功した。R 残る・不明、H 遅れて閉じる・Oh まで開けない・不明、N 重なる・成り立つが帰属不明、L 取れない、O7 に一覧か開けない lock が残る、X が 1 件以上のどれかがある。
-  - **C. 次の登録が成り立たない:** A にも B にも当たらない。N 拒まれる、Play 2 に入れない、「答えにできる失敗」のどれかが 1 つの process にでもある時である。どの process のどの問・どの操作がどう外れたかと、その log を添える。
-  - **F の扱い:** F は答えの番号を変えない（A に F は付かない。A は R 消えるを要るので）。F が 1 つの process にでも付けば、結論の先頭に書き、S4-4b の前に安全性の手当てを owner が裁定することを推奨として添える。
+  - **A. reload が全て消す:** 3 つの process の全てで、次を全て満たす。操作の失敗が無い。X が 0 件。reload の後で N より前の全ての観測の境界（主 1 は O5、主 2 は Or・O4・O5）で、一覧の取得が成功し総数が 0、gate の予約が無く `HasPendingRollback` が偽。その境界の全ての Lpre が `取れた` で Dispose が成功。H 閉じる。N 成り立つ。L 取れる。O7 で一覧の取得が成功し総数が 0、gate の予約が無く、2 つの lock が `開けた`。F が付かない（A の条件からそうなる。判定 C は A と F が同時に出ないことを照合で確かめる）。
+  - **B. 次の登録は成り立つが残りがある:** 未判定と C に当たらず、全ての process で Play 2 に入れ、N が「成り立つ」「重なる」「成り立つが帰属不明」「成功だが確認できない」のどれかで、N の解除が成功したが、A の条件を 1 つでも満たさない。当たった条件を全て書く（例: どれかの境界の R 残る・不明、予約や保留が残る、Lpre 取れない、H 遅れて閉じる・Oh まで開けない・不明、N 重なる・帰属不明・確認できない、L 取れない、O7 の一覧の取得の失敗・残った handle・予約・開けない lock、X が 1 件以上）。B は列挙の漏れの受け皿で、A の条件から外れた物は全てここに入る。
+  - **C. 次の登録が成り立たない:** 次のどれかが 1 つの process にでもある時だけである: N 拒まれる、N 成功だが登録が無い、N の解除の失敗、Play 2 に入れない、「答えにできる失敗」。分類の漏れを C にしない。どの process のどの問・どの操作がどう外れたかと、その log を添える。
+  - **F の扱い:** F は答えの番号を変えない。A は N より前の全ての境界の総数 0 と O7 の総数 0 を要るので、A に F は付かない。F が 1 つの process にでも付けば、確証と疑いを分けて結論の先頭に書き、S4-4b の前に安全性の手当てを owner が裁定することを推奨として添える（疑いは因果を断定しない）。
   - **印「process の間で観測が違う」:** 主の round で、同じ round の 3 つの process の観測の行（R・H・N・Lpre・L・F・X、操作の成否、domain id が変わった観測点の位置）が一致しない時、答えがどれでも付け、違った観測ごとに 3 つの値を並べる。比べない値は AC2 と同じ。
 - **判定定義（合否は「答えが証拠付きで出たか」で決め、答えの向きは合否に使わない）:**
   - **判定の順:** record ごとに、(1) 未判定の条件を先に評価し、(2) 当たらなければ「答えにできる失敗」を評価し、(3) どちらにも当たらなければ各問を読む。
   - **未判定（結論を出さない）:** D を build できない。root が `TryCreate` を通らない。lock の名前の差が 2 つでない。round の開始時の digest が第 1 process と違う、または lock の file が無い。record の先頭が AC5 を満たさない。開始行の無い record がある。対照（AC2）が成り立たない。§2.2 の (a)〜(d) に当たる。主の round の事象の前の条件（AC3・AC4）を満たさない、または事象の送りより前の操作（load を含む）が失敗した。**reload を待つ期限が切れ、heartbeat が続いていて、期限の間に `isCompiling` が一度も真にならず domain id も変わらなかった**（事象が起きない）。**heartbeat が続いているのに `eval` が期限まで届かない**（道具の問題。Editor の main loop は回っている）。主の round で操作の失敗も無いのに終了行が無く、「答えにできる失敗」の条件を満たさない。harness・fixture・環境の問題は B へ戻し、Unity の挙動が定義した語で読めない時は Phase A へ戻す。
-  - **答えにできる失敗:** 主の round で、(A) 事象の送りかそれより後の操作（Play 2 に入る、Lpre、N、解除、L。Lpre と L の「取れない」は失敗ではなく値）の失敗が record にある、(B) 事象の送りの後に compile か reload が始まった証拠（`isCompiling` が真の heartbeat か reload の行）があり、その後に heartbeat が 60 秒以上止まった（落ちた・終わらない）、のどちらかが起きた時、次が全て成り立てば答え C（Play 2 に入れない / 登録できない / 解除できない / 落ちた / 終わらない）で、未判定ではない。条件: (1) その record に先頭、成り立った P0、最初の登録の成功の行と、事象の前の条件を満たす観測点がある。(2) 対照（AC2）が成り立っている。(3) 同じ結果が、対応する対照（主 1 は同じ round の Play 1 に入る時の reload、主 2 は対照 3）では起きていない。対照でも起きていれば未判定。失敗した操作の行、その段の log、最後の heartbeat、最後の行を添える。ただし、事象の後の L だけが失敗し他が成り立つ時は答え B（L 取れない）とする。
+  - **答えにできる失敗:** 主の round で、(A) 事象の送りかそれより後の操作（Play 2 に入る、Lpre、N、解除、L。Lpre と L の「取れない」は失敗ではなく値）の失敗が record にある、(B) 事象の送りの後に compile か reload が始まった証拠（`isCompiling` が真の heartbeat か reload の行）があり、その後に heartbeat が 60 秒以上止まった（落ちた・終わらない）、のどちらかが起きた時、次が全て成り立てば答え C（Play 2 に入れない / 登録できない / 解除できない / 落ちた / 終わらない）で、未判定ではない。条件: (1) その record に先頭、成り立った P0、最初の登録の成功の行と、事象の前の条件を満たす観測点がある。(2) 対照（AC2）が成り立っている。(3) 同じ結果が、対応する対照（主 1 は同じ round の Play 1 に入る時の reload、主 2 は対照 3）では起きていない。対照でも起きていれば未判定。失敗した操作の行、その段の log、最後の heartbeat、最後の行を添える。ただし、事象の後の L の呼び出しだけが例外で終わり他が成り立つ時は答え B（L 取れない）とする。
   - **取り直し:** 未判定の record が 1 つでもあれば、B が原因を確かめて直した後に、新しい run id で全ての round（Build を含む）を取り直す。前の run の record は全て evidence に残し、判定の記録に挙げる。未判定の round だけを撃ち直して結果を選ばない。
   - **GO（答えが出た）:** 未判定に当たらず、record から事象ごとのスパイクの答え（A / B / C）が一意に読める。読めた R・H・N・Lpre・L・F・X を全て書く。操作の失敗か record の切れ目の後で観測できなかった物は「観測できなかった（どの操作の後か）」と書く。
   - CONDITIONAL ACCEPT と NO-GO は使わない。答え C は GO の一形である。
@@ -204,10 +204,13 @@
 |---|---|
 | 両方の事象で A | `ContentDirectoryLayers` の「static のままでよい」の前提は、2 つの事象にも当たる。巻き戻しの再試行の方式は変えない。S4-4b は、足した層の lease を Play の終わりまで保持する形（S4-4a の答え 2 の写し）で、reload の後の残りを考えなくてよい。13 章の「測っておらず S4-4」の文を、測った範囲で置き換える（harvest） |
 | B で R 残る（N は成り立つ） | reload の後に native の登録が残っても、次の登録は通る（同じ path の登録が 2 つになりうる）。残った登録は誰も外さない。Play の入口の登録の前に、一覧に残った handle を外す処理を足すか（S4-4a の答え 2 のとおり、外すのは物を全て離した後に限る）を、S4-4b の A1 か、S4-4b の前に置く製品の行で決める（owner へ返す） |
-| F（どの境界でも、native に D か同定不能が残るのに Lpre か L が取れた） | gate は native の登録の残る revision の削除を許す（`TryAcquireDelete` は native の一覧を見ず、reload が gate の static を消す）。`ContentDirectoryLayers.cs:83` の comment が防ぎたい「native の登録が残ったまま物理削除を許す」状態が、reload の後に起きる。S4-4b より前に、cache の掃除と install の置き換えの前に native の一覧を見る仕組みを製品に足すかを owner が裁定する（推奨。fail-open なので優先は高い）。境界が Lpre（N の前）だけなら、N の後の O7 では見えない窓であることも添える |
+| F（確証: native に D が残るのに Lpre か L が取れた。疑い: 同定不能の handle だけが残るのに取れた） | gate は native の登録の残る revision の削除を許す（`TryAcquireDelete` は native の一覧を見ず、reload が gate の static を消す）。`ContentDirectoryLayers.cs:83` の comment が防ぎたい「native の登録が残ったまま物理削除を許す」状態が、reload の後に起きる。S4-4b より前に、cache の掃除と install の置き換えの前に native の一覧を見る仕組みを製品に足すかを owner が裁定する（推奨。fail-open なので優先は高い）。境界が Lpre（N の前）だけなら、N の後の O7 では見えない窓であることも添える。疑いの時は「同定できない handle が残ったまま削除が許された」とだけ書き、D の残りとは書かない（harvest も分ける） |
 | B で H Oh まで開けない、L 取れない | reload の後、Oh の時点まで lock を排他で開けず、削除も拒まれた（fail-closed の向きで、壊れはしない）。どの process の handle か、いつまで続くかは測っていない（Og・Lg の GC の後の結果を添える）。cache の掃除（S4-3c の後続）と S4-4b の install の置き換えは、reload の後しばらく削除が拒まれうる前提に立つか、lease を reload の前に閉じる仕組み（`AssemblyReloadEvents.beforeAssemblyReload` 等）を製品に足すかを決める（owner へ返す） |
 | B で H 遅れて閉じる（L 取れる） | reload の直後は lock を排他で開けず、Oh では開けた（仕組みは推測で、事実と分けて書く）。reload の直後に削除を試みる経路が拒まれうるだけで、時間が経てば取れる。製品は今の fail-closed の再試行で足りるかを後続が確かめる |
 | B で R 不明、N 成り立つが帰属不明 | reload の後の native の一覧に、root を読めない handle がある。それが D の残りかは言えない。Play の入口で一覧を見る仕組みを足す時の前提（handle の root を読めるか）として、S4-4b へ渡す |
+| B で N 成功だが確認できない、O7 の一覧の取得の失敗 | reload の後の Play で native の一覧を読めない時がある。登録の成立や残りの確認に一覧を使う手当て（Play の入口の掃除、削除の前の確認）の前提が崩れるので、S4-4b へ渡す |
+| C で N 成功だが登録が無い | 製品の登録の口は例外なしに返ったが、native の一覧に登録が無い。製品の口の成功を登録の成立の証拠にできないので、S4-4b の前に owner が裁定する |
+| B で O7 に D の予約が残る | 製品の解除が gate の予約を返さなかった（または reload が static を消さなかった）。巻き戻しの再試行の前提に関わるので、再試行の方式の見直しへ渡す |
 | B で N 重なる | 同じ directory の native の登録が 2 つになる。S4-4b は、Play の入口で一覧を見て、残りがあれば登録を拒むか外すかを決める（owner へ返す） |
 | C | 製品の巻き戻しの再試行（static の保留）は、これらの事象の後の登録を守れない。S4-4b の A1 の前に、Play の入口で残りを掃除するか、Editor の再起動を求める製品の行を置くかを owner が決める。13 章に、この事象の後の登録が成り立たないことを書く（harvest） |
 | 主 1 と主 2 で答えが違う | 事象ごとに上の行を当てる。製品の手当ても事象ごとに要否が分かれる |
@@ -351,7 +354,7 @@ program §8 の S4-4c の行の項目と、S4-4a の HANDOFF が S4-4c へ送っ
   - それ以外（基盤を通した `run-tests.ps1` の build、窓のある Editor の起動・Play の出入り・送る `eval` と読む `eval`・終了、固定 patch、管理する file）は S4-3a と S4-4a の driver で実機で通っている。
 - 人間の判断が必要な条件: なし
 - 高コスト証拠: なし
-- 判定 C の照合 script の方式: **判定 C の offline 実行。** 判定 C の担当が、evidence bundle の record・`driver.jsonl`・Editor の log の複製に対して自分の環境で照合を書いて走らせる（資格情報・network に届かない環境。入力は JSONL と text の file だけ）。期待値の導出の規則: 対照の期待は §2.4 の AC2 の語から、事象の前の条件は AC3・AC4 の語から、答えの読みと判定の順と F は §2.5 の語から、D の値（identity、target、entry、lock の名前）は第 1 process の record から。判定 C の合成の fixture には、少なくとも次の反例を入れ、肯定（A）や安全側へ流れないことを確かめてから原記録へ当てる: (1) Oh で `共有違反`、GC の後の Og で `開けた`、Lg が取れた（H は「Oh まで開けない」、A にしない）。(2) O5 で一覧が 1 件（D）、Lpre が取れた、N の後の O7 で一覧が 0 件（F が付き、A にしない）。(3) reload の後の一覧が総数 1・同定不能 1（R は「不明」、A にしない）。(4) 事象の区間で対照に 1 件、主に 3 件の同じ message の Error（X は 2）。数える区間は record の開始と結果の行の時刻と、Editor の log の印の行の位置で決める。合成の fixture は判定 C が自分で作る。
+- 判定 C の照合 script の方式: **判定 C の offline 実行。** 判定 C の担当が、evidence bundle の record・`driver.jsonl`・Editor の log の複製に対して自分の環境で照合を書いて走らせる（資格情報・network に届かない環境。入力は JSONL と text の file だけ）。期待値の導出の規則: 対照の期待は §2.4 の AC2 の語から、事象の前の条件は AC3・AC4 の語から、答えの読みと判定の順と F は §2.5 の語から、D の値（identity、target、entry、lock の名前）は第 1 process の record から。判定 C の合成の fixture には、少なくとも次の反例を入れ、肯定（A）や安全側へ流れないことを確かめてから原記録へ当てる: (1) Oh で `共有違反`、GC の後の Og で `開けた`、Lg が取れた（H は「Oh まで開けない」、A にしない）。(2) O5 で一覧が 1 件（D）、Lpre が取れた、N の後の O7 で一覧が 0 件（F が付き、A にしない）。(3) reload の後の一覧が総数 1・同定不能 1（R は「不明」、A にしない）。(4) 事象の区間で対照に 1 件、主に 3 件の同じ message の Error（X は 2）。(5) 主 1 の O5 で一覧 0 件・lock 開けた・予約と保留なし、Lpre が取れない、以後は全て正常（A にせず B）。(6) 主 2 の Or で一覧 0 件・lock 開けた、O5 で D が 1 件で Lpre が取れた、以後は正常（A にせず B、F（確証）が付く）。(7) N 成功で O6 の一覧の取得が失敗（B「成功だが確認できない」）。(8) N 成功で O6 の一覧が総数 0（C「成功だが登録が無い」）。(9) O7 に identity が D の gate の予約が残る（未判定にせず B）。どの合成の record も、A・B・C・未判定のちょうど 1 つに分かれることを確かめる。数える区間は record の中の行の順と、Editor の log の印の行の位置で決める（時刻では決めない）。合成の fixture は判定 C が自分で作る。
 - 機械検査: `tools/docs-audit.ps1`、`tools/contract-audit.ps1`（`#nullable enable`、`record` の禁止、path 予算）、`ScenarioDriver.Tests.ps1` の走査。
 - A0/A1 主担当・モデル・ベンダー: 進行役の session（Anthropic、Claude Opus 5.5）。
 - C' 用に予約した担当・モデル・ベンダー: OpenAI の Codex CLI（Phase A に関わっていない系列。§5.1 のとおり Phase A は Anthropic だけで行った）。Codex が使えない時は xAI の Grok（cursor-agent。2026-12-05 以降は使えない）、どちらも使えなければ Anthropic の別 session で `独立性制約あり` とする。
@@ -412,6 +415,16 @@ program §8 の S4-4c の行の項目と、S4-4a の HANDOFF が S4-4c へ送っ
 | S-4 | 数える区間を時刻で決めると、heartbeat と log の thread の行で前後が崩れうる | 採用 | 区間は record の中の行の順で決め、書き込みを 1 つの lock で順にする（§2.1） |
 
 - 再レビューの要否: 目的・利用者の 2 欄は変えていない。変更は外部の指摘とその直し方の中、または Game への依存を減らす向きで、製品の口の使い方・基盤の境界・事象の起こし方を変えていないので、A2 の観点の再レビューは行わない。外部計画レビューの 2 巡目で確かめる。
+
+**外部計画レビュー 2 巡目（PR #226 のコメント、2026-11-29、対象 `0163e903`）の採否（revision 2）:** 結論は 1 巡目の P1-1・P1-3 は解消、P1-2・P1-4 も観測の設計は解消、§2.5 の判定の写しの反例を閉じてから凍結を推奨、追加の round と製品の変更は不要、D-1 は承認推奨。
+
+| ID | 要旨 | 採否 | 理由と反映 |
+|---|---|---|---|
+| R2-P1-1 | Lpre と F が A・B の条件に入っておらず、主 2 の R は Or だけで決まるので「A に F は付かない」が成り立たない（反例 2 つ） | 採用 | A を、reload の後で N より前の全ての境界（主 1 の O5、主 2 の Or・O4・O5）の総数 0・予約と保留なし・全ての Lpre 取れたと、O7 の総数 0・予約なし・lock 開けたで定義し直し、F が付かないことを判定 C が照合する。F を確証と疑いに分けた。反例 2 つを判定 C の合成の fixture に足した（§2.5、§5） |
+| R2-P1-2 | N が成功したのにどの分類にも入らない結果がある。(d) の gate の予約による未判定が、製品の予約の返し損ねを吸収する。B を A の補集合として定義すべき | 採用 | N を 6 つに分け（成功だが確認できない → B、成功だが登録が無い → C）、B を「Play 2 に入れ N と解除が成り立ったが A を満たさない物の全て」、C を明示の不成立だけに限った。汚染の未判定は P0・非 D の handle・D でない予約だけにし、gate の予約の中身（identity・target・path）を reflection で書いて、D の予約は答えに入れる。反例 3 つを合成の fixture に足した（§2.2 の (d)、§2.1、§2.5、§5） |
+| R2-P2 | §5 の数える区間が時刻のまま。AC8 の既知の failure を全て除いた時の root `Failed` の扱い | 採用 | §5 を行の順と Editor の log の印に揃えた。AC8 に、failed が全て (1) の時は root `Failed` でも合格と読む分岐を書いた（常設の裁定の範囲の読み方の確定） |
+
+- 再レビューの要否: 判定の写しを閉じる変更だけで、round・観測・製品の口の使い方・基盤の境界を変えていないので、A2 の観点の再レビューも外部計画レビューの 3 巡目も行わず、owner の凍結の判断へ進む。
 
 ## 6. Phase B 実装結果
 
