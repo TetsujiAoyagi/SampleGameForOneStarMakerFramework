@@ -40,6 +40,12 @@
 
 **この事実は、常時読まれるファイル（`AGENTS.md`）を太らせないことにも同じく効く。**
 
+2026-11 に利用枠の偏りを手元のログで探した調査（[PR #225](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/225)、直近 14 日の事例。実行ごとのばらつきとは区別できない）で、向きの合う観測があった。
+
+- Claude Code では、記録された token の 97.6% が cache 読みだった。1 応答あたりの入力 context は、セッション内の応答 1〜50 で 170K、401 以降で 541K に増えた。200 応答を超える 19 セッション（180 中）が token の 45.7% を占めた。ただし利用枠が cache 読みをどの重みで数えるかは公開されていない。この観測から利用枠の比率も、要因の順位も決まらない。usage の欄は履歴の再読と固定命令を分けないので、上の SceneGraph の 4 区分とも比べられない。
+- Codex の session ログには、呼び出しごとに公式の利用枠の使用率（5 時間枠・週枠）が残る。週枠の増分は model の段で大きく違い、1 呼び出しあたり上位の段が下位の約 5〜12 倍だった（並行 session が混じる概算）。Claude Code のログには使用率が残らず、アプリで今の値を見られるだけである。
+- 既存のログで足りたので、観測用の OSS や常設の収集器は入れなかった。規則を緩める・消す判断にこの数字を使うときは、利用枠と token の代理指標を混ぜない。
+
 ## 条件付きの規則を AGENTS.md から移した時の実測
 
 正本は `AGENTS.md` の入口 3 行と、その移動先（`osm-unity-editor` Skill、[Harness README](../../../../tools/Harness/README.md) の停止規則、[Artifacts README](../../../../tools/Artifacts/README.md) の事前承認）。
