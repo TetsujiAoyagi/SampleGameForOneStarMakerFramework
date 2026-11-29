@@ -192,6 +192,22 @@ try {
         Assert ($stopped -and $server.Process.ExitCode -eq 0) 'stop'
         Assert (@(Read-Log $server | Where-Object { $_.event -ceq 'closed' }).Count -eq 1) 'stalled response not closed on stop'
     }
+
+    # 動作確認の D3: driver が stop を書いた直後に requests.jsonl を写す間に、止めた応答の closed を書いても終了コードは 0。
+    # 読みを共有する読み手（driver の読み方）なら closed の行も残り、書きを拒む読み手でも終了コードは変わらない。
+    foreach ($share in 'ReadWrite', 'Read') {
+        Run "a reader holding requests.jsonl with FileShare.$share during stop does not change the exit code" {
+            $server = Start-Server "reader-$share"
+            Set-Program $server @(@{ path='r1/content/payload.bin'; stallAfterBytes=10 })
+            $response = Open-Request $server 'r1/content/payload.bin'
+            [void](Read-Body $response 10)
+            Wait-LogEvent $server 'stall-start'
+            $reader = [IO.FileStream]::new((Join-Path $server.State 'requests.jsonl'), [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]$share)
+            try { $stopped = Stop-Server $server } finally { $reader.Dispose(); $response.Client.Dispose() }
+            Assert ($stopped -and $server.Process.ExitCode -eq 0) "exit code $($server.Process.ExitCode)"
+            if ($share -ceq 'ReadWrite') { Assert (@(Read-Log $server | Where-Object { $_.event -ceq 'closed' }).Count -eq 1) 'closed not recorded beside a sharing reader' }
+        }
+    }
 } finally {
     if ([IO.Directory]::Exists($tempRoot)) { Remove-Item -LiteralPath $tempRoot -Recurse -Force -ErrorAction SilentlyContinue }
 }

@@ -13,7 +13,8 @@
     止まっている応答を閉じて終わる（終了コード 0）。時間では待たず、control の file の変化を待つ（MaxLifetimeSeconds は安全のための上限）。
 
     StateDirectory/requests.jsonl の各行: utc、path、status、bytesSent、rule（当たった規則の番号。無ければ -1）、
-    event（stall-start・released・closed・completed）。
+    event（stall-start・released・closed・completed）。読み手は読み・書きの共有を許して開くこと（書きを拒んで開くと
+    その間の行は書けず、標準誤差にだけ出る）。
 .PARAMETER Root
     配る directory（publish の取得元の root と同じ配置）。
 .PARAMETER StateDirectory
@@ -235,11 +236,27 @@ public sealed class S43bLanServer
         return full.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase) ? full : null;
     }
 
+    // 記録は読み手（Editor の eval、driver の証拠の写し）と同時に開かれうる。書く側は読み・書きの共有を許して開き、
+    // それでも開けない時（書きを拒む読み手がいる時）は標準誤差へ出して続ける。ここから例外を出すと Serve の task が
+    // 失敗し、Run の WaitAll が例外を投げて、stop で終わったのに終了コードが 1 になる（S4-3b の動作確認の D3 の原因）。
     private void Log(string path, int status, long bytesSent, int rule, string evt)
     {
         var line = "{\"utc\":\"" + DateTime.UtcNow.ToString("o") + "\",\"path\":" + JsonSerializer.Serialize(path) + ",\"status\":" + status
                    + ",\"bytesSent\":" + bytesSent + ",\"rule\":" + rule + ",\"event\":\"" + evt + "\"}";
-        lock (_logGate) File.AppendAllText(Path.Combine(_state, "requests.jsonl"), line + "\n", new UTF8Encoding(false));
+        var bytes = new UTF8Encoding(false).GetBytes(line + "\n");
+        lock (_logGate)
+        {
+            try
+            {
+                using var file = new FileStream(Path.Combine(_state, "requests.jsonl"), FileMode.Append, FileAccess.Write,
+                    FileShare.ReadWrite | FileShare.Delete);
+                file.Write(bytes, 0, bytes.Length);
+            }
+            catch (IOException ex)
+            {
+                Console.Error.WriteLine("requests.jsonl write failed: " + ex.Message + " line=" + line);
+            }
+        }
     }
 
     private static async Task<string> ReadHeaders(Stream stream)

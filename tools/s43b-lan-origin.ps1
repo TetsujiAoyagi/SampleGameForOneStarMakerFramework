@@ -69,28 +69,42 @@ $readState = "return $launcher.IsRunning + `"|`" + $launcher.LastOperation + `"|
 $readResult = "return $launcher.LastResultJson;"
 $readRecord = "return UnityEditor.SessionState.GetString(`"$recordKey`", `"`") + `"\n@@`" + UnityEditor.EditorApplication.timeSinceStartup.ToString(System.Globalization.CultureInfo.InvariantCulture);"
 $readPlaying = 'return UnityEditor.EditorApplication.isPlaying.ToString();'
-$inspectTemplate = @'
-try { new OneStarMaker.Runtime.BuildContent.Distribution.ContentCacheStore(@"__CACHE__").Inspect(); return "ok|" + System.DateTime.UtcNow.ToString("o"); }
-catch (System.Exception e) { return "failed|" + System.DateTime.UtcNow.ToString("o") + "|" + e.Message; }
-'@
-# (d) の 1 つの eval: 走っているかと Inspect を読み、同じ eval で Play を送る。
-$runningInspectPlayTemplate = @"
-var running = $launcher.IsRunning;
+# 観測の eval は、同じ応答の先頭に「走っているか|進捗の JSON（operation を含む）」を返す（§5 の観測の成立 F5）。
+# 状態は観測の操作（Inspect・Play）の前に読む。
+$stateFirst = @"
+var state = $launcher.IsRunning + "|" + $launcher.ProgressJson.Replace("\n", "").Replace("\r", "");
+"@
+# Inspect の失敗は失敗の code と message を残す（同じ message の Busy と LockUnavailable を区別する。AC5 (a)）。
+$inspectBody = @'
 string inspect;
 try { new OneStarMaker.Runtime.BuildContent.Distribution.ContentCacheStore(@"__CACHE__").Inspect(); inspect = "ok"; }
-catch (System.Exception e) { inspect = "failed:" + e.Message; }
+catch (OneStarMaker.Runtime.BuildContent.Distribution.ContentDeliveryException e) { inspect = "failed:" + e.Code + ":" + e.Message; }
+catch (System.Exception e) { inspect = "failed:" + e.GetType().FullName + ":" + e.Message; }
+'@
+# 形: 走っているか|進捗の JSON|Inspect（ok か failed:<code>:<message>）|時刻
+$inspectTemplate = $stateFirst + "`n" + $inspectBody + "`n" + @'
+return state + "|" + inspect + "|" + System.DateTime.UtcNow.ToString("o");
+'@
+# (d) の 1 つの eval: 状態と Inspect を読み、同じ eval で Play を送る。形: 走っているか|進捗の JSON|Inspect|時刻
+$runningInspectPlayTemplate = $stateFirst + "`n" + $inspectBody + "`n" + @"
 UnityEditor.SessionState.EraseString("$recordKey");
 UnityEditor.EditorApplication.EnterPlaymode();
-return running + "|" + inspect + "|" + System.DateTime.UtcNow.ToString("o");
+return state + "|" + inspect + "|" + System.DateTime.UtcNow.ToString("o");
 "@
-$runningPlay = @"
-var running = $launcher.IsRunning;
+# 形: 走っているか|進捗の JSON|時刻
+$runningPlay = $stateFirst + "`n" + @"
 UnityEditor.SessionState.EraseString("$recordKey");
 UnityEditor.EditorApplication.EnterPlaymode();
-return running + "|" + System.DateTime.UtcNow.ToString("o");
+return state + "|" + System.DateTime.UtcNow.ToString("o");
 "@
 $cancelCode = "var sent = System.DateTime.UtcNow.ToString(`"o`"); $launcher.Cancel(); return sent;"
-$readFileTemplate = 'return System.IO.File.Exists(@"__PATH__") ? System.IO.File.ReadAllText(@"__PATH__") : "";'
+# server の requests.jsonl の読み。server が書いている間も開けるよう、読み・書きの共有を許して開く
+# （書きを拒んで開くと、その間の server の記録の行が欠ける。動作確認の D3）。
+$readFileTemplate = @'
+if (!System.IO.File.Exists(@"__PATH__")) return "";
+using (var file = new System.IO.FileStream(@"__PATH__", System.IO.FileMode.Open, System.IO.FileAccess.Read, System.IO.FileShare.ReadWrite | System.IO.FileShare.Delete))
+using (var reader = new System.IO.StreamReader(file)) return reader.ReadToEnd();
+'@
 $directorPrelude = @'
 var init = System.Type.GetType("SampleGame.DependOnAll.AppInitializer, SampleGame.DependOnAll").GetField("s_instance", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
 if (init == null) return "";
@@ -213,7 +227,13 @@ function Stop-LanServer([psobject]$Context, [psobject]$Server) {
     if ($Context.DryRun -or $null -eq $Server) { return }
     [IO.File]::WriteAllText((Join-Path $Server.State 'stop'), '')
     $log = Join-Path $Server.State 'requests.jsonl'
-    if (Test-Path -LiteralPath $log) { [void](Save-Evidence $Context -Name "$($Server.Name)-requests.jsonl" -Path $log) }
+    # stop を書いた直後の写しなので、server は止めた応答の closed をまだ書いていることがある。基盤の写し（-Path）は
+    # 書きを拒んで開くので使わず、読み・書きの共有を許して読んだ bytes を渡す（server の記録の書きを妨げない。動作確認の D3）。
+    if (Test-Path -LiteralPath $log) {
+        $file = [IO.FileStream]::new($log, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+        try { $copy = [IO.MemoryStream]::new(); $file.CopyTo($copy) } finally { $file.Dispose() }
+        [void](Save-Evidence $Context -Name "$($Server.Name)-requests.jsonl" -Content $copy.ToArray())
+    }
 }
 
 # ─── Editor の段 ───
