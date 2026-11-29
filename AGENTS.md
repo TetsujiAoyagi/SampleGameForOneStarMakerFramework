@@ -32,6 +32,7 @@ Unity の正しいバージョンは `unity/ProjectSettings/ProjectVersion.txt` 
 - **テストで `Task.Delay` / `Thread.Sleep` を使わない。** 待機はシグナル等へのリアクティブな待機にするか、時間を注入して進める。
 - **既知のUnity native終了stall:** Unityテスト実行前、または終了stallの調査前に [Harness READMEの停止規則](tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) を読む。
 - **参照 0 を削除理由にしない。** 未使用 API は意図的な先行宣言やフェーズ外の場合があり、置き換え残骸と確認できたものだけが削除候補になる。
+- **ツールの往復を減らす。** 往復のたびに会話全体が読み直されるので、消費は往復の数と会話の長さの積で増える。互いの結果に依存しない読み取り・検索・確認は 1 回にまとめて並列で出し、続けて行う定型の操作は 1 本のコマンドかスクリプトにまとめる。同じ会話で確かめた事実を、変わる理由が無いのに確かめ直さない。根拠は [導入理由の実測記録](.agents/skills/osm-workflow/references/workflow-rationale.md#セッションを切る理由--コストはここで決まる)。
 - **Artifact Storageの通常操作:** 対象作業では [事前承認](tools/Artifacts/README.md#エージェント操作の事前承認) と [レビュー証拠の保存・配布](.agents/skills/osm-workflow/references/review-evidence.md#保存先とリモートへの配布) を必読とする。
 - **PR の base は `develop`。** `main` は既定ブランチとして使わない。
 - **`cursor-agent` CLI は Grok 系モデルでのみ使う。** 他系列（Claude / GPT / Gemini / Composer など）を `--model` に指定しない。既定モデルは変わりうるので、推論起動では必ず Grok 系を明示する。Grok が不適な用途では cursor-agent を使わず別の経路を取る。この契約を機械で強制する仕組みは、各自のエージェント設定（git 管理外）へ置く。
