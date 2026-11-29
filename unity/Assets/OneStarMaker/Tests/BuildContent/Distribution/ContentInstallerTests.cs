@@ -76,7 +76,130 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             }
         }
 
-        private static async Task<ContentInstallResult> InstallRevision(string root, byte[] payload, string revision)
+        // 公開の移動と削除の移動は ContentStagingMove の規則を通る。注入するのは ContentStagingMove の内側の rename だけで、
+        // 再試行の判定（一時的な失敗か、staging があり final が無いか、上限）は製品の code のまま走る。
+        private const int AccessDenied = unchecked((int)0x80070005);
+
+        private sealed class FlakyMove
+        {
+            public int Calls;
+            public int TransientFailures;
+            public Exception? Permanent;
+            public bool CreateFinalBeforeFailing;
+            public void Move(string staging, string final)
+            {
+                Calls++;
+                if (Permanent != null) throw Permanent;
+                if (Calls <= TransientFailures)
+                {
+                    if (CreateFinalBeforeFailing) Directory.CreateDirectory(final);
+                    throw new IOException("Access to the path is denied (injected).", AccessDenied);
+                }
+                Directory.Move(staging, final);
+            }
+            public Action<string, string> Through() => (staging, final)
+                => ContentStagingMove.Move(staging, final, Move, _ => { }, null, _ => { }, true);
+        }
+
+        [Test]
+        public async Task Install_TransientMoveFailures_RetriesAndPublishes()
+        {
+            var root = NewRoot();
+            try
+            {
+                var flaky = new FlakyMove { TransientFailures = 2 };
+                var store = new ContentCacheStore(root) { MoveDirectory = flaky.Through() };
+                var result = await InstallRevision(store, Encoding.UTF8.GetBytes("good"), "rev");
+                Assert.That(result.AlreadyInstalled, Is.False);
+                Assert.That(flaky.Calls, Is.EqualTo(3));
+                Assert.That(File.Exists(Path.Combine(root, "installed", "set", "rev", "receipt.json")), Is.True);
+                Assert.That(Directory.GetDirectories(Path.Combine(root, "staging")), Is.Empty);
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Test]
+        public async Task Install_PermanentMoveFailure_DoesNotRetryOrPublish()
+        {
+            var root = NewRoot();
+            try
+            {
+                var flaky = new FlakyMove { Permanent = new IOException("not the same device (injected)", unchecked((int)0x80070011)) };
+                var store = new ContentCacheStore(root) { MoveDirectory = flaky.Through() };
+                var error = await CaptureInstallFailure(store, Encoding.UTF8.GetBytes("good"), "rev");
+                Assert.That(error.Code, Is.EqualTo(ContentDeliveryFailureCode.IoFailure));
+                Assert.That(flaky.Calls, Is.EqualTo(1));
+                Assert.That(Directory.Exists(Path.Combine(root, "installed", "set", "rev")), Is.False);
+                Assert.That(Directory.GetDirectories(Path.Combine(root, "staging")), Is.Empty);
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Test]
+        public async Task Install_TransientFailureWhenFinalAppears_DoesNotMoveAgain()
+        {
+            // 失敗の間に final が現れたら、その final の帰属を確かめられないので移し直さない（既にある final へ入れない）。
+            var root = NewRoot();
+            try
+            {
+                var flaky = new FlakyMove { TransientFailures = 1, CreateFinalBeforeFailing = true };
+                var store = new ContentCacheStore(root) { MoveDirectory = flaky.Through() };
+                var error = await CaptureInstallFailure(store, Encoding.UTF8.GetBytes("good"), "rev");
+                Assert.That(error.Code, Is.EqualTo(ContentDeliveryFailureCode.IoFailure));
+                Assert.That(flaky.Calls, Is.EqualTo(1));
+                Assert.That(File.Exists(Path.Combine(root, "installed", "set", "rev", "receipt.json")), Is.False);
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Test]
+        public async Task Evict_TransientTombstoneMoveFailures_RetriesAndDeletes()
+        {
+            var root = NewRoot();
+            try
+            {
+                await InstallRevision(new ContentCacheStore(root), Encoding.UTF8.GetBytes("old"), "rev");
+                var flaky = new FlakyMove { TransientFailures = 3 };
+                var store = new ContentCacheStore(root) { MoveDirectory = flaky.Through() };
+                var results = store.Evict(0);
+                Assert.That(results, Has.Count.EqualTo(1));
+                Assert.That(results[0].Status, Is.EqualTo(ContentDeleteStatus.Deleted), results[0].Reason);
+                Assert.That(flaky.Calls, Is.EqualTo(4));
+                Assert.That(Directory.Exists(Path.Combine(root, "installed", "set", "rev")), Is.False);
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        [Test]
+        public async Task Evict_PermanentTombstoneMoveFailure_DoesNotRetry()
+        {
+            var root = NewRoot();
+            try
+            {
+                await InstallRevision(new ContentCacheStore(root), Encoding.UTF8.GetBytes("old"), "rev");
+                var flaky = new FlakyMove { Permanent = new IOException("default HResult (injected)") };
+                var store = new ContentCacheStore(root) { MoveDirectory = flaky.Through() };
+                // 削除できないと budget を満たせないので Evict は投げ、削除の結果を例外の Data に載せる。
+                var failure = Assert.Throws<ContentDeliveryException>(() => store.Evict(0));
+                var results = (ContentDeleteResult[])failure!.Data["DeletionResults"]!;
+                Assert.That(results[0].Status, Is.EqualTo(ContentDeleteStatus.DeleteFailed));
+                Assert.That(flaky.Calls, Is.EqualTo(1));
+                Assert.That(Directory.Exists(Path.Combine(root, "installed", "set", "rev")), Is.True);
+            }
+            finally { Directory.Delete(root, true); }
+        }
+
+        private static string NewRoot()
+        {
+            var root = Path.Combine(Path.GetTempPath(), "osm-dist", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(root);
+            return root;
+        }
+
+        private static Task<ContentInstallResult> InstallRevision(string root, byte[] payload, string revision)
+            => InstallRevision(new ContentCacheStore(root), payload, revision);
+
+        private static async Task<ContentInstallResult> InstallRevision(ContentCacheStore store, byte[] payload, string revision)
         {
             var manifest = CreateManifest(revision, payload);
             var manifestBytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(manifest));
@@ -88,12 +211,15 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             });
             var request = new ContentInstallRequest(digest, "set", revision,
                 "StandaloneWindows64-Player", "6000.6.9f1", 2, 1024 * 1024);
-            return await new ContentInstaller(new ContentCacheStore(root))
+            return await new ContentInstaller(store)
                 .InstallAsync(request, source, CancellationToken.None);
         }
 
+        private static Task<ContentDeliveryException> CaptureInstallFailure(string root, byte[] payload, string revision)
+            => CaptureInstallFailure(new ContentCacheStore(root), payload, revision);
+
         private static async Task<ContentDeliveryException> CaptureInstallFailure(
-            string root, byte[] payload, string revision)
+            ContentCacheStore store, byte[] payload, string revision)
         {
             var manifest = CreateManifest(revision, payload);
             var manifestBytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(manifest));
@@ -107,7 +233,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
                 "StandaloneWindows64-Player", "6000.6.9f1", 2, 1024 * 1024);
             try
             {
-                await new ContentInstaller(new ContentCacheStore(root))
+                await new ContentInstaller(store)
                     .InstallAsync(request, source, CancellationToken.None);
             }
             catch (ContentDeliveryException exception)

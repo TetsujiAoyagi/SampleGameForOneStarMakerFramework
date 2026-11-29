@@ -5,7 +5,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using NUnit.Framework;
-using OneStarMaker.Editor.Build.Content;
+using OneStarMaker.Runtime.BuildContent.Distribution;
 using UnityEngine;
 
 namespace OneStarMaker.Tests.Editor.Build

@@ -2,6 +2,7 @@
 
 using System;
 using System.IO;
+using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -98,14 +99,22 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             using (var memory = new MemoryStream())
             {
                 var buffer = new byte[8192];
-                while (true)
+                try
                 {
-                    var read = await stream.ReadAsync(buffer, 0, buffer.Length, cancellationToken);
-                    if (read == 0) break;
-                    // 上限の 1 byte 先まで読めば「超えた」と分かる。それ以上は読まない。
-                    if (memory.Length + read > ContentOriginHead.MaxBytes)
-                        return new ContentOriginHeadRead(ContentOriginHeadState.Invalid, null, "Head exceeds " + ContentOriginHead.MaxBytes + " bytes.");
-                    memory.Write(buffer, 0, read);
+                    while (true)
+                    {
+                        var read = await stream.ReadAsync(buffer, 0, buffer.Length, cancellationToken);
+                        if (read == 0) break;
+                        // 上限の 1 byte 先まで読めば「超えた」と分かる。それ以上は読まない。
+                        if (memory.Length + read > ContentOriginHead.MaxBytes)
+                            return new ContentOriginHeadRead(ContentOriginHeadState.Invalid, null, "Head exceeds " + ContentOriginHead.MaxBytes + " bytes.");
+                        memory.Write(buffer, 0, read);
+                    }
+                }
+                catch (ContentDeliveryException ex) when (ex.Code == ContentDeliveryFailureCode.TransportFailure)
+                {
+                    // 読みの途中の切断・無通信の期限は「答えられない」（head なしと区別する）。
+                    return new ContentOriginHeadRead(ContentOriginHeadState.Invalid, null, "Head cannot be read: " + ex.Message);
                 }
                 bytes = memory.ToArray();
             }
@@ -131,6 +140,102 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             var full = Path.GetFullPath(root);
             return new IndexedContentOrigin(id, (relative, token) => Task.FromResult(OpenFile(full, relative, token)),
                 location => new LocalContentArtifactSource(ContentDeliveryFiles.Resolve(full, location)));
+        }
+
+        /// <summary>
+        /// LAN などの HTTP の取得元。<paramref name="baseUri"/> の下に手元の取得元の root と同じ配置（<c>.origin/</c> の head と、
+        /// revision の directory）を置いた static な server を読む。server の契約: GET で相対の path の file をそのまま返す、無い file は 404、
+        /// redirect しない、200 の応答は <c>Content-Length</c> を持つ、<c>.</c> で始まる directory と拡張子の無い file も返す。
+        /// <para>
+        /// 照会の 404 は「無い」（head なし、revision なし）、それ以外の失敗（接続できない、期限、2xx と 404 以外、redirect、
+        /// <c>Content-Length</c> の無い 200、途中の切断）は「答えられない」。期限は <see cref="HttpContentArtifactSource"/> の応答と無通信の期限。
+        /// 照会ごとに取得口を作って閉じ、照会をまたぐ状態を持たない。
+        /// </para>
+        /// </summary>
+        public static IContentOrigin Http(string id, Uri baseUri)
+            => Http(id, baseUri, HttpContentArtifactSource.DefaultResponseTimeout, HttpContentArtifactSource.DefaultIdleTimeout, null);
+
+        internal static IContentOrigin Http(string id, Uri baseUri, TimeSpan responseTimeout, TimeSpan idleTimeout,
+            Func<TimeSpan, CancellationToken, Task>? wait)
+        {
+            if (baseUri == null) throw new ArgumentNullException(nameof(baseUri));
+            HttpContentArtifactSource Create(Uri uri) => new(uri, responseTimeout, idleTimeout, wait);
+            // 形の検査（絶対の http(s)）をここで済ませ、照会の時に初めて失敗しないようにする。
+            var root = Create(baseUri);
+            var normalized = root.BaseUri;
+            root.Dispose();
+            return new IndexedContentOrigin(id, (relative, token) => OpenHttp(Create(normalized), relative, token),
+                location =>
+                {
+                    if (!ContentManifestValidation.Relative(location))
+                        throw new ContentDeliveryException(ContentDeliveryFailureCode.TransportFailure, "Origin location is invalid: " + location);
+                    var revision = new Uri(normalized, string.Join("/", location.Split('/').Select(Uri.EscapeDataString)) + "/");
+                    return Create(revision);
+                });
+        }
+
+        // 取得口はこの照会だけのもの。返す stream が取得口を所有し、「stream → 取得口」の順に閉じる。開けなかった時と取り消した時はその場で閉じる。
+        private static async Task<ContentOriginOpen> OpenHttp(HttpContentArtifactSource source, string relative, CancellationToken token)
+        {
+            try
+            {
+                var opened = await source.OpenAsync(relative, token).ConfigureAwait(false);
+                if (opened.Stream == null)
+                {
+                    source.Dispose();
+                    return ContentOriginOpen.Missing("HTTP " + (int)opened.Status + " for " + relative);
+                }
+                return ContentOriginOpen.Opened(new OwningStream(opened.Stream, source));
+            }
+            catch (ContentDeliveryException ex)
+            {
+                source.Dispose();
+                return ContentOriginOpen.Unreadable(ex.Message);
+            }
+            catch
+            {
+                source.Dispose();
+                throw;
+            }
+        }
+
+        private sealed class OwningStream : Stream
+        {
+            private readonly Stream _inner;
+            private readonly IDisposable _owner;
+            private bool _disposed;
+
+            internal OwningStream(Stream inner, IDisposable owner)
+            {
+                _inner = inner;
+                _owner = owner;
+            }
+
+            public override Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+                => _inner.ReadAsync(buffer, offset, count, cancellationToken);
+
+            protected override void Dispose(bool disposing)
+            {
+                if (disposing && !_disposed)
+                {
+                    _disposed = true;
+                    try { _inner.Dispose(); }
+                    finally { _owner.Dispose(); }
+                }
+                base.Dispose(disposing);
+            }
+
+            public override bool CanRead => !_disposed;
+            public override bool CanSeek => false;
+            public override bool CanWrite => false;
+            public override long Length => throw new NotSupportedException();
+            public override long Position { get => throw new NotSupportedException(); set => throw new NotSupportedException(); }
+            public override void Flush() { }
+            public override int Read(byte[] buffer, int offset, int count)
+                => _inner.ReadAsync(buffer, offset, count, CancellationToken.None).GetAwaiter().GetResult();
+            public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+            public override void SetLength(long value) => throw new NotSupportedException();
+            public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
         }
 
         private static ContentOriginOpen OpenFile(string root, string relative, CancellationToken token)

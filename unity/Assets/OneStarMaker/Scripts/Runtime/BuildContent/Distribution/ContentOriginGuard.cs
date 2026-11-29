@@ -12,8 +12,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
     /// <summary>
     /// 取得元の照会と、返した取得口・stream を包む。共通の側が取得元を信用しないための受け止めを 1 か所に持つ:
     /// <list type="bullet">
-    /// <item>取消に応じない照会・open・read を、呼び手の token の取消で待たずに打ち切る。打ち切った task が後で終われば、
-    /// 遅れて返った stream は破棄し、遅れた例外は観測する（観測されない task の例外を残さない）。</item>
+    /// <item>取得元の呼び出しは <see cref="ContentOriginCallScope"/> に頼む（thread pool の上で行い、呼び手の取消で待たずに打ち切り、
+    /// 遅れて返った stream と取得口を寿命の規則で破棄する）。</item>
     /// <item>取得元の側の例外を、installer へは <c>ContentDeliveryException(TransportFailure)</c> として返す（installer は他の型を
     /// 到着点の側の <c>IoFailure</c> に包むため）。取得元が自分で投げた <see cref="OperationCanceledException"/> も取得元の失敗にする。
     /// 呼び手の取消だけを <see cref="OperationCanceledException"/> で返す。</item>
@@ -22,37 +22,44 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
     /// <item>失敗の証拠を記録する: (i) 取得元の open・read の失敗を観測した、(ii) installer へ渡した bytes そのものが対象と食い違った
     /// （<c>transport.json</c> の SHA-256 か上限、content の file の大きさか SHA-256）。hash の違いと「短い」は EOF まで渡した時だけ確定し、
     /// installer が途中で読むのを止めた時の部分の hash は数えない。「長い」は上限を超えて渡した時点で確定する。</item>
+    /// <item>進捗: installer へ渡した content の file の bytes を、証拠 (ii) と同じ点で数えて報告する（同期に呼ぶ）。</item>
     /// </list>
     /// 読みは自分の buffer で受けてから installer の buffer へ写すので、打ち切った後に終わった読みは installer の buffer を書かない。
     /// </summary>
     internal sealed class ContentOriginGuard : IContentArtifactSource
     {
         internal const string ManifestPath = "transport.json";
-        private readonly IContentArtifactSource? _inner;
-        private readonly Exception? _openFailure;
+        private readonly IContentOrigin _origin;
+        private readonly ContentOriginEntry _entry;
+        private readonly ContentOriginCallScope _scope;
         private readonly string _originId;
         private readonly string _targetDigest;
         private readonly Action<string>? _beforeEndOfFileReturned;
-        private readonly Action<string>? _cleanupFailed;
+        private readonly IProgress<ContentAcquisitionProgress>? _progress;
+        private IContentArtifactSource? _inner;
+        private Exception? _openFailure;
+        private bool _openAttempted;
         private bool _disposed;
         private Dictionary<string, ContentTransportFile> _expected = new(StringComparer.Ordinal);
+        private long _totalContentBytes;
+        private long _deliveredContentBytes;
+        private bool _progressStarted;
 
         /// <param name="cleanupFailed">後片付けの例外の診断を受ける。打ち切った task の後片付けからは別の thread で呼ばれうる。</param>
-        internal ContentOriginGuard(IContentOrigin origin, ContentOriginEntry entry, string targetDigest, Action<string>? beforeEndOfFileReturned,
-            Action<string>? cleanupFailed = null)
+        /// <param name="progress">installer へ渡した content の bytes の報告を受ける。読みの thread から同期に呼ばれる。</param>
+        /// <param name="caller">この試行の呼び手の token（調停の token）。この取消で破棄の待ちを打ち切る（破棄は token を受けないので）。
+        /// open・read の待ちは、それぞれに渡された token の取消でも打ち切る。</param>
+        internal ContentOriginGuard(IContentOrigin origin, ContentOriginEntry entry, string targetDigest,
+            Action<string>? beforeEndOfFileReturned, Action<string>? cleanupFailed = null,
+            IProgress<ContentAcquisitionProgress>? progress = null, CancellationToken caller = default)
         {
+            _origin = origin;
+            _entry = entry;
             _originId = origin.Id;
             _targetDigest = targetDigest;
             _beforeEndOfFileReturned = beforeEndOfFileReturned;
-            _cleanupFailed = cleanupFailed;
-            // OpenArtifacts は同期の契約で、打ち切れない。投げた例外は取得元の失敗 (i) として、以後の open で返す。
-            try { _inner = origin.OpenArtifacts(entry) ?? throw new InvalidOperationException("The origin returned no artifact source."); }
-            catch (Exception ex)
-            {
-                _openFailure = ex;
-                SourceFailureObserved = true;
-                SourceFailureReason = ex.Message;
-            }
+            _progress = progress;
+            _scope = new ContentOriginCallScope(origin.Id, caller, cleanupFailed);
         }
 
         internal bool SourceFailureObserved { get; private set; }
@@ -73,17 +80,19 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             internal string Reason { get; }
         }
 
-        internal static async Task<QueryResult> FindAsync(IContentOrigin origin, ContentOriginQuery query, CancellationToken token)
+        internal static async Task<QueryResult> FindAsync(IContentOrigin origin, ContentOriginQuery query, CancellationToken token,
+            Action<string>? cleanupFailed = null)
         {
             token.ThrowIfCancellationRequested();
             ContentOriginAnswer? answer;
+            var scope = new ContentOriginCallScope(origin.Id, token, cleanupFailed);
             try
             {
-                var task = origin.FindAsync(query, token) ?? throw new InvalidOperationException("The origin returned no task.");
-                answer = await AwaitOrAbandon(task, token, null);
+                answer = await scope.CallAsync(originToken => origin.FindAsync(query, originToken), token);
             }
             catch (OperationCanceledException) when (token.IsCancellationRequested) { throw; }
             catch (Exception ex) { return new QueryResult(ContentQueryOutcome.Threw, null, "Query failed: " + ex.Message); }
+            finally { scope.End(); }
             if (answer == null) return new QueryResult(ContentQueryOutcome.Threw, null, "Query returned no answer.");
             if (answer.Kind == ContentOriginAnswerKind.NotFound) return new QueryResult(ContentQueryOutcome.NotFound, null, answer.Reason);
             if (answer.Kind != ContentOriginAnswerKind.Found || answer.Entry == null)
@@ -142,8 +151,14 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         internal void SetExpectedFiles(IReadOnlyList<ContentTransportFile> files)
         {
             var expected = new Dictionary<string, ContentTransportFile>(StringComparer.Ordinal);
-            foreach (var file in files) expected["content/" + file.path] = file;
+            long total = 0;
+            foreach (var file in files)
+            {
+                expected["content/" + file.path] = file;
+                total = checked(total + file.size);
+            }
             _expected = expected;
+            _totalContentBytes = total;
         }
 
         // ─── installer へ渡す取得口 ───
@@ -151,20 +166,37 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public async Task<Stream> OpenReadAsync(string relativePath, CancellationToken cancellationToken)
         {
             cancellationToken.ThrowIfCancellationRequested();
-            if (_inner == null) throw SourceFailure(_openFailure!, cancellationToken);
-            Stream? stream;
+            if (!_openAttempted)
+            {
+                // 取得口を作る呼び出しは最初の open の時に 1 回だけ行う（同期の契約だが、塞ぐ実装も打ち切れるよう scope に頼む）。
+                // 投げた例外は取得元の失敗 (i) として、以後の open で返す。
+                _openAttempted = true;
+                try { _inner = await _scope.OpenSourceAsync(() => _origin.OpenArtifacts(_entry), cancellationToken); }
+                catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                catch (Exception ex)
+                {
+                    _openFailure = ex;
+                    SourceFailureObserved = true;
+                    SourceFailureReason = ex.Message;
+                }
+            }
+            if (_inner == null)
+            {
+                if (_openFailure == null) throw new OperationCanceledException("Content acquisition was canceled.", cancellationToken);
+                throw SourceFailure(_openFailure, cancellationToken);
+            }
+            Stream stream;
             try
             {
-                var task = _inner.OpenReadAsync(relativePath, cancellationToken) ?? throw new InvalidOperationException("The origin returned no task.");
-                stream = await AwaitOrAbandon(task, cancellationToken, late => DisposeQuietly(late, "a late stream of " + relativePath));
+                stream = await _scope.OpenStreamAsync(_inner, relativePath, cancellationToken);
             }
             catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
             {
                 throw SourceFailure(ex, cancellationToken);
             }
-            if (stream == null) throw SourceFailure(new InvalidOperationException("The origin returned no stream."), cancellationToken);
             if (relativePath == ManifestPath) ManifestRead = true;
             _expected.TryGetValue(relativePath, out var expected);
+            if (expected != null) ReportProgress(0);
             return new GuardStream(this, stream, relativePath, expected);
         }
 
@@ -172,19 +204,20 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         {
             if (_disposed) return;
             _disposed = true;
-            // 取得口の Dispose は同期の契約で、待たない。違反は host の不備としてここでは打ち切らない。
+            // 取得口は全ての stream の破棄の後に scope が破棄する。破棄が終わるか呼び手の取消まで待つ。
             // 投げた例外は診断にし、成功・取消・元の失敗を上書きしない。
-            DisposeQuietly(_inner, "the artifact source");
+            _scope.CloseSource();
         }
 
-        private void DisposeQuietly(IDisposable? disposable, string what)
+        // 取得元ごとに 0 から数える。最初の content の file を開いた時に 0 を報告し、以後は渡した bytes ごとに報告する。
+        private void ReportProgress(long delivered)
         {
-            try { disposable?.Dispose(); }
-            catch (Exception ex)
-            {
-                try { _cleanupFailed?.Invoke("Origin '" + _originId + "': disposing " + what + " failed: " + ex.Message); }
-                catch (Exception) { /* 診断の受け手の失敗で後片付けの結果を変えない */ }
-            }
+            if (_progress == null) return;
+            if (delivered == 0 && _progressStarted) return;
+            _progressStarted = true;
+            _deliveredContentBytes += delivered;
+            try { _progress.Report(new ContentAcquisitionProgress(_originId, _deliveredContentBytes, _totalContentBytes)); }
+            catch (Exception) { /* 進捗の受け手の失敗で取得の結果を変えない */ }
         }
 
         private Exception SourceFailure(Exception ex, CancellationToken token)
@@ -202,36 +235,6 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             if (DeliveredMismatch) return;
             DeliveredMismatch = true;
             DeliveredMismatchReason = reason;
-        }
-
-        /// <summary>
-        /// 取消に応じない task を、token の取消で待たずに打ち切る。打ち切った task の遅れた結果は <paramref name="disposeLate"/> に渡し、
-        /// 遅れた例外は観測して捨てる。
-        /// </summary>
-        private static async Task<T> AwaitOrAbandon<T>(Task<T> task, CancellationToken token, Action<T>? disposeLate)
-        {
-            if (!task.IsCompleted)
-            {
-                var canceled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-                using (token.Register(() => canceled.TrySetResult(true)))
-                {
-                    if (await Task.WhenAny(task, canceled.Task) != task)
-                    {
-                        _ = task.ContinueWith(late =>
-                        {
-                            if (late.IsFaulted) _ = late.Exception;
-                            else if (late.Status == TaskStatus.RanToCompletion)
-                            {
-                                // 遅れた後片付けの例外も観測する（disposeLate は自分で診断にするが、ここで観測されない例外を残さない）。
-                                try { disposeLate?.Invoke(late.Result); }
-                                catch (Exception) { /* 観測して捨てる */ }
-                            }
-                        }, CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-                        throw new OperationCanceledException("Content acquisition was canceled.", token);
-                    }
-                }
-            }
-            return await task;
         }
 
         private sealed class GuardStream : Stream
@@ -266,8 +269,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 int read;
                 try
                 {
-                    _pending = _inner.ReadAsync(_buffer, 0, count, cancellationToken) ?? throw new InvalidOperationException("The origin returned no task.");
-                    read = await AwaitOrAbandon(_pending, cancellationToken, null);
+                    _pending = _owner._scope.StartRead(_inner, _buffer, count);
+                    read = await _owner._scope.AwaitOrAbandon(_pending, cancellationToken, null);
                 }
                 catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
                 {
@@ -279,7 +282,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     Array.Copy(_buffer, 0, buffer, offset, read);
                     _hash.AppendData(_buffer, 0, read);
                     _delivered += read;
-                    if (!Silent) CheckLength();
+                    if (!Silent)
+                    {
+                        CheckLength();
+                        if (_expected != null) _owner.ReportProgress(read);
+                    }
                     return read;
                 }
                 if (!Silent)
@@ -331,11 +338,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     _disposed = true;
                     _hash.Dispose();
                     // 打ち切った読みがまだ走っていれば、終わってから閉じる（読みの最中の stream を閉じない）。
-                    var pending = _pending;
-                    if (pending != null && !pending.IsCompleted)
-                        _ = pending.ContinueWith(_ => _owner.DisposeQuietly(_inner, "the stream of " + _path + " after an abandoned read"),
-                            CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
-                    else _owner.DisposeQuietly(_inner, "the stream of " + _path);
+                    _owner._scope.CloseStream(_inner, _pending, "the stream of " + _path);
                 }
                 base.Dispose(disposing);
             }

@@ -179,6 +179,19 @@ namespace SampleGame.DependOnAll.Editor.Build
             Debug.Log(PlayEntryRecord.LogPrefix + "Addressables Play Mode Script set to 'Use Asset Database' for source Play.");
         }
 
+        /// <summary>取得の操作が走っている間の、候補の段の拒否の理由（固定の句 <c>Content acquisition is running</c> を含む）。</summary>
+        internal const string AcquisitionRunningReason =
+            "Content acquisition is running; cancel it or wait until it finishes, then press Play again.";
+
+        /// <summary>
+        /// 取得の操作が走っている間は候補を選ばず（検証もしない）、理由を返す。走っていなければ選択の結果をそのまま返す。
+        /// 取得は対象を決める間と manifest の先の読みの間は cache の lock を持たないので、lock の拒否には頼れない: その間に検証した revision を、
+        /// 後で取得の容量の確保が消しうる。走っていることで拒否すれば、同じ Editor の中で検証から登録までの間に取得の install が入らない
+        /// （取得は Play の間と移行の間に始まらない）。判定の規則と回復の値は変えない（候補なしとして扱われる）。
+        /// </summary>
+        internal static PlayEntryCandidateSelection SelectUnlessAcquiring(bool acquisitionRunning, Func<PlayEntryCandidateSelection> select) =>
+            acquisitionRunning ? new PlayEntryCandidateSelection(null, AcquisitionRunningReason, Array.Empty<string>()) : select();
+
         private static PlayEntryFacts CollectFacts(bool validateCandidate)
         {
             var facts = new PlayEntryFacts { IsBatchMode = Application.isBatchMode };
@@ -240,8 +253,9 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 var cacheRoot = VerifyPlayLauncher.ResolveCacheRoot(ContentDeliveryWindow.LoadSettings().cacheRoot);
                 // 取得で選んだ base の記録（無ければ今の並び。読めなくても例外を漏らさず Warning になる）。
-                var selection = PlayEntryCandidates.Select(cacheRoot, declaration, VerifyPlayLauncher.Target, SampleGameBuildPurposes.FirstSceneOf,
-                    ContentBaseSelection.Read(ContentBaseSelection.DefaultPath, cacheRoot, declaration.Name, VerifyPlayLauncher.Target));
+                var selection = SelectUnlessAcquiring(ContentAcquireLauncher.IsRunning, () => PlayEntryCandidates.Select(cacheRoot, declaration,
+                    VerifyPlayLauncher.Target, SampleGameBuildPurposes.FirstSceneOf,
+                    ContentBaseSelection.Read(ContentBaseSelection.DefaultPath, cacheRoot, declaration.Name, VerifyPlayLauncher.Target)));
                 facts.Candidate = selection.Candidate;
                 facts.CandidateFailure = selection.Failure;
                 facts.CandidateWarnings = selection.Warnings;
