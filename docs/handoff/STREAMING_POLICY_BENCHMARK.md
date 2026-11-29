@@ -1,7 +1,7 @@
 # Streaming の純政策ベンチマーク（S-9a）の小計画（`STREAMING_POLICY_BENCHMARK`）
 
 > type: program
-> ステータス: **A0 の計画。実装キューではない。** S-9a を 6 つの小スライスに分ける（測定 4 本と、Telemetry の修正 2 本）。各スライスは着手時に `slice` の HANDOFF を切る。最初の 1 本は [STREAMING_BENCHMARK_BACKEND.md](STREAMING_BENCHMARK_BACKEND.md)（A3 凍結済み、2026-11-27）。
+> ステータス: **A0 の計画。実装キューではない。** S-9a を 6 つの小スライスに分ける（測定 4 本と、Telemetry の修正 2 本）。各スライスは着手時に `slice` の HANDOFF を切る。最初の 1 本 S-9a-1（測定用 backend）は PR #218 で完了し、その HANDOFF は模型の定義を §5.1 へ移して削除した（2026-11-29）。
 > 位置付け: [SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md) §6 の S-9a。S-9b・S-9c は含まない。
 > owner: root（依頼者）。created: 2026-11-27。期限: 2026-12-31、または各スライスへの取り込み。
 > harvest 先: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6（測定記録）、`SEASON_WORLD_DESIGN.md` §6 の S-9a の行と S-9c への入力、`unity/Assets/Docs/Architecture/21-scene-streaming.md` §9（計測の口の現況）。全スライスの harvest の後に本書を `git rm` する。
@@ -15,7 +15,7 @@
 | 2026-11-27 | 測定の中で Telemetry の不備を一覧にする。Streaming の中に閉じる計測の口は S-9a で直し、Telemetry の基盤側は後続へ送る | §3 |
 | 2026-11-27 | A1 初稿（S-9a を 1 スライスで行う案。新規 code 約 1,400 行）は大きい。もっと細かく切る | §4 の測定 4 スライス。初稿の「分割しない」案は捨てた |
 | 2026-11-27 | 実行時の Telemetry の修正も S-9a の列に入れる（Controller の読み口と、Streaming の Telemetry の 2 本） | §4 の S-9a-5・S-9a-6。「後続（S-9b の Phase A）へ送る」だけの扱いをやめた |
-| 2026-11-27 | PR #218 の外部計画レビューの推奨を採る | S-9a-1 の採否（S-9a-1 の HANDOFF §5.1）。P5: system ごとの Tick 時間と frame ごとの確保量は UpdateSystem / Profiler の独立した計画で持ち、S-9a-6 の完了条件に混ぜない。P1・P2（時間と確保の予算、対象の機械）は S-9a-4 まで保留。§4 の後続スライスへの提言は各スライスの A1 の入力にする |
+| 2026-11-27 | PR #218 の外部計画レビューの推奨を採る | S-9a-1 の採否（S-9a-1 の HANDOFF §5.1。HANDOFF は削除済みで、PR #218 の git の履歴にある）。P5: system ごとの Tick 時間と frame ごとの確保量は UpdateSystem / Profiler の独立した計画で持ち、S-9a-6 の完了条件に混ぜない。P1・P2（時間と確保の予算、対象の機械）は S-9a-4 まで保留。§4 の後続スライスへの提言は各スライスの A1 の入力にする |
 
 文書にモデル・製品の担当割当を書かない（owner 指示）。
 
@@ -99,6 +99,10 @@
 - S-9a-2 の A1 に入れる事（PR #218 の凍結前再レビュー）:
   - **最初に、実物の `WorldStreamingController` を新しい backend につなぐ小さい疎通を置く。** 1〜2 候補、正の遅延で、Add の完了 → 遠くへ移動 → Remove の完了と、Add の保留中に離れて戻る列。手計算した Tick・ロード済み・保留・要求の件数と比べ、Controller の実際の完了の観測（`async UniTaskVoid` と `finally`）を通る事を確かめる。24 workload や時間の測定ではなく、測定器と対象の接続の確認である。既存の Controller の test の小さい case を流用できればそれでよい。
   - **stale completion の残留の 2 つの case を自己 test に残す**（Controller の code と模型の定義から導いた物）。1 候補、Add 3 / Remove 1、`maxInFlight` 1、Tick 0〜2 は retain の中、Tick 3 で retain の外へ動く列では、Tick 3 の配送で Add が完了し（新しい注視点では stale）、Tick 3 の `controller.Tick` で初めて Remove が出て、Tick 4 に完了する。残留は 1 Tick である。配送の前に Remove が既に出ている列では 0 Tick である。
+- S-9a-1 の Phase C から後続の A1 に入れる事（2026-11-29。どれも S-9a-1 の凍結条件の違反ではない）:
+  - **N1（S-9a-4）:** 要求の受付は、completion source の他に、期限ごとの列の辞書の拡張・列の新規作成・列の容量の拡張で確保しうる。同時に存在する期限の数（最大の遅延以下）と 1 期限の件数で上限があり、使い回すので長い実行で伸び続けはしないが、立ち上がりの間は `controller.Tick` の測定の区間の中で起きる。warm-up、冷状態と定常状態、要求を出す Tick と出さない Tick の確保の読みを A1 で固定する。測定値は `controller.Tick` の中の backend の呼び出しを含み、Controller 単独や政策の総 CPU 時間ではない、という区別を保つ。
+  - **N2（S-9a-2・S-9a-4）:** 戻り値の view を `foreach` で回すと、列挙のたびに enumerator を確保する（`yield` の iterator）。`AdvanceTick()` は測定の外なので S-9a-1 の条件ではないが、runner が測定の区間の中で回すなら添字で読む。
+  - S-9a-2 の最初に実物の Controller との疎通を置く方針（上）は、PR #218 の S-9a-1 のレビューでも支持された。模型が想定した操作を自己 test で保証しても、実物の Controller の要求列との適合は別の証明である。
 - S-9a-4 の A1 に入れる事（同上）: 計測の外へ出す `AdvanceTick` には、backend の配送だけでなく Controller の await の継続と in-flight の解放も入る。測定値 A は「同期の `controller.Tick` の呼び出しの区間（模型 backend の受付を含む）」で、政策の処理の総 CPU 時間ではないと明記する。配送の時間を測る仕組みは足さない。Editor の条件に UniTask Tracker の off を入れ、UniTask は版ではなく lock の hash を記録する（tag の無い git URL のため）。
 - S-9a-2 の A1 が決める事（PR #218 の外部計画レビューの申し送り）: (1) 1 Tick の中の順序（注視点の設定、`AdvanceTick`、`controller.Tick`、oracle と前後の snapshot）と、「止まった時点」「収束した時点」の定義。stale completion を前の Tick の注視点と新しい注視点のどちらで判定するかもここで決まる。(2) どの id に要求が出たかを runner が知る方法（S-9a-1 の backend は履歴を持たない。正の遅延で Tick の前後の状態の差から復元するか、最小の観測の口を足す）。(3) 行って戻る・入り直す小さい列を自己 test に入れ、正しい Controller を不合格にしない事。
 - duplicate が出た事そのものを FAIL と記録する。無効な反復を除いて成功の扱いにしない。
@@ -112,10 +116,24 @@
 
 ### 5.1 測定用 backend の模型（S-9a-1 で凍結）
 
-定義の正本は [STREAMING_BENCHMARK_BACKEND.md](STREAMING_BENCHMARK_BACKEND.md) §2 である。S-9a-1 の harvest の時に、凍結した定義を本節へ移す。
+S-9a-1 で凍結し（A3 revision 1、2026-11-27）、PR #218 で実装・判定した（2026-11-29、GO）。S-9a-1 の HANDOFF は harvest の後に削除した。以下が定義の正本で、実装は `unity/Assets/OneStarMaker/Tests/Streaming/Benchmark/StreamingBenchmarkBackend.cs`（`internal sealed`、`ISceneStreamingBackend`）、自己 test は同じ folder の `StreamingBenchmarkBackendTests.cs`（test 名の接頭辞 `AC1_`〜`AC10_` が S-9a-1 の受け入れ条件の番号）。
 
-- 要求は Tick 番号だけで完了し、Add の完了でロード済みになる。保留中の Add への Remove は、Add の完了の後に未ロードへ戻す（保留 unload の模型）。
 - 実物の SceneDirector（キャンセル窓と保留 unload の両方がある）の再現は主張しない。実物は S-9b が測る。
+- **構築。** 候補の identity の列（重複なし）、Add の遅延、Remove の遅延（どちらも Tick 数、0 以上）を受ける。id ごとの状態は構築時に確保する。列が null・空・重複あり、列の要素が null か空文字、または遅延が負なら、構築は `ArgumentException`（派生型を含む）にする。列に無い id（null と空文字を含む）を渡す呼び出し（`RequestAdd` / `RequestRemove` / `IsLoaded` / id ごとの読み口）も `ArgumentException` にする（test の誤用で、duplicate ではない）。
+- **時間。** 現在の Tick は 0 から始まり、`AdvanceTick()` で 1 だけ進む。任意の Tick へ飛ぶ口は持たない。
+- **Add。** `RequestAdd(id, priority)` は `現在の Tick + Add の遅延` に完了し、その時点で id はロード済みになる。`priority` は読まず、記録もしない。
+- **Remove。** `RequestRemove(id)` は `現在の Tick + Remove の遅延` に完了し、その時点で id は未ロードになる。ロード済みの id への Remove の保留中は、完了まで id はロード済みである。
+- **保留中の Add への Remove（保留 unload の模型）。** Add は元の時点で完了してロード済みになり、Remove は「Add の完了と `現在の Tick + Remove の遅延` の遅い方」に完了して未ロードになる。両方が同じ Tick なら Add、Remove の順に配送する。
+- **遅延 0。** 遅延 0 の Add と、保留中の Add が無い id への遅延 0 の Remove は、呼び出しの中で完了する。状態を反映してから戻り、返る task は完了済みである。遅延 0 で完了した要求は `AdvanceTick()` の戻り値に出ない。duplicate の判定は即時の完了より先に行う（ロード済みの id への遅延 0 の Add は duplicate）。保留中の Add への Remove は、Remove の遅延が 0 でも上の行に従う。
+- **配送。** `AdvanceTick()` は、進めた後の Tick が期限の完了を、要求の順に 1 件ずつ配送する。1 件の配送は「状態の反映 → その task の完了」の順で、次の 1 件は前の task の継続が戻った後に反映する（`UniTaskCompletionSource.TrySetResult` が継続を同期に呼ぶ）。戻り値はその 1 回の `AdvanceTick()` で配送した完了だけの列（種別と id。配送が無ければ空）で、backend が持つ buffer の読み取り専用の view である。次の `AdvanceTick()` までだけ有効とし、その後の内容は保証しない。
+- **再入。** 配送の最中（task の継続の中）から `RequestAdd` / `RequestRemove` / `AdvanceTick` が呼ばれたら `InvalidOperationException` にする（列に無い id での再入も、再入の検査を先に行う）。拒否した呼び出しは状態も計数も現在の Tick も変えず、拒否の後も backend は通常どおり要求と `AdvanceTick()` を受け、その `AdvanceTick()` の残りの配送は続く。`IsLoaded` と読み口は呼んでよい。継続が自分で捕まえなかった例外を backend は扱わない（UniTask の扱いに従う）。
+- **duplicate。** 次の 3 種類を別々に数え、例外は投げず、状態を変えず、完了済みの task を返す: (1) 保留中の Add がある id、またはロード済みの id への Add、(2) 保留中の Remove がある id への Remove、(3) 未ロードで保留中の Add も無い id への Remove。Remove は (2) を先に見る。duplicate に完了済みの task を返すので、duplicate が出た後の Controller の in-flight の会計は実物とずれる（§4 の S-9a-2 の扱い）。
+- **計数。** `IsLoaded` の呼び出し、Add の要求、Remove の要求を累計で数える。要求の計数は duplicate を含む全ての呼び出しの数である。計数を 0 に戻す口は持たない（区間の値は読む側が差を取る）。
+- **読み口（どれも `IsLoaded` の計数に入らない）。** 現在の Tick、保留中の Add の数、保留中の Remove の数、ロード済みの数、id ごとの「ロード済み / 保留中の Add がある / 保留中の Remove がある」。
+- **持たない物。** 呼び出しの履歴、失敗・取消・再試行・優先度の模型、要求ごとに違う遅延、乱数。
+- **作りの制約（測定を支配しない）。** identity から状態への索引を構築時に作り、`IsLoaded` と要求の受付で候補や保留の全件を走査・整列しない。保留は期限ごとに要求の順で持つ（Remove の期限は要求の順に単調ではない）。配送の buffer は候補数の 2 倍で確保し、伸ばさない。完了には pool しない `UniTaskCompletionSource` を使う（保留ごとの確保は許容。確保量の確認は S-9a-4）。
+- **実装の名前。** 読み口は `CurrentTick`、`PendingAddCount`、`PendingRemoveCount`、`LoadedCount`、`PeekLoaded(id)`、`HasPendingAdd(id)`、`HasPendingRemove(id)`。計数は `IsLoadedCallCount`、`AddRequestCount`、`RemoveRequestCount`、`DuplicateAddCount`（(1)）、`DuplicateRemoveOnPendingRemoveCount`（(2)）、`DuplicateRemoveOnUnloadedCount`（(3)）。Tick と計数は `long`。戻り値の要素は入れ子の `Completion`（`CompletionKind` と id）。
+- **判定の記録。** Phase D の決定記録 D1（2026-11-29）: S-9a-1 の XML の集合の `AC2_` は、AC2 の case を分けた `AC2a_`〜`AC2d_` を受け入れる読みで確定した（合否は変わらない）。未確認のまま残った事: 継続が例外を漏らした時に Unity Test Framework の test が落ちるか（S-9a-1 の自己 test は継続の中で捕まえる）。
 
 ### 5.2 workload manifest（S-9a-3 で凍結）
 
