@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4c。S4-4 を 3 行に分けた時の分け方は program の S4-4a の行と、S4-4a の A3 の承認（2026-11-29）による）
-- status: `B`（Phase B 完了。次は動作確認）
+- status: `動作確認`（動作確認 完了、B への差し戻しなし。次は発見 C）
 - branch: `claude/registration-lifetime-spike`（PR の base は `develop`）
 - implementation base commit: `9bb745daae5f247f83570eb6d423b1e9a50c58a8`（`develop`、2026-11-29。S4-4a の merge の後）
 - implementation head commit: `d7b9dc992afe2584854f9d9328c6a2ef669add84`（2 回目の develop の merge。§6）
@@ -18,12 +18,12 @@
 - Phase A snapshot の取得案内・状態: 該当なし（機械向けの期待値・照合 script は無い。§5。レビューの入力は本書と base の code だけ）
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 動作確認（Phase B の後）。
-  - 次の作業: implementation head の検証用の checkout で、§5 の検証経路の操作（driver）を各 round の種類について 1 回軽く実行する（`-Only Build,Clean-1,KeepNoReload-1,CompileNoKeep-1,KeepEnterReload-1,CompileInPlay-1` と新しい RunId）。§6 の「動作確認」に生の観測と、期待と違う物を書き、違えば B へ差し戻す。成り立てば本票を発見 C へ書き換える。Phase B の harness の確認（§6）の record は使わない。
-  - 読む範囲: 既定（§0、§5、§6）。record の値の表記は §6 の「実装」にある。
+  - 次の Phase・役割: 発見 C（Phase C の一次レビュー）。
+  - 次の作業: implementation base から implementation head までの固定した差分（Phase B が変えた file の読み方は §6 の「HANDOFF との差」）を、§3 の責務マップとの構造適合、§2.3・§2.4 の条件、§2.10 の制約、§5 の検証経路と判定 C の照合の方式に照らしてレビューし、§7 に発見 C として書く。動作確認（§6）は差し戻しなしで終わった（`未実施` なし）。判定必須の測定の run と全 EditMode 回帰は判定 C の実行担当が行う（§5）。
+  - 読む範囲: 既定（§0〜§8）。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
-  - 必要な権限: Unity Editor（batch の `run-tests.ps1` と、基盤が起こす窓のある Editor）、検証用の checkout の操作（基盤の `scenario-checkout.ps1`）、user の `EditorPrefs` の 1 つの値（`ScriptCompilationDuringPlay`）の読み書き。資格情報・network・Artifact Storage は要らない。
-  - 停止規則: Build の batch の Unity が XML の完成の後に終わらない時は `tools/Harness/README.md` の停止規則で止める（Phase B の Build で 3 回出た。§6）。driver は `-Only` の値を配列で受けるので、`pwsh -File` ではなく PowerShell の中から `& ./tools/s44c-registration-lifetime.ps1 -RunId <id> -Only A,B` で呼ぶ。
+  - 必要な権限: git の読み取りと offline の機械検査（`ScenarioDriver.Tests.ps1`、`docs-audit.ps1`、`contract-audit.ps1`）。発見 C で限定の Unity の実行が要ると判断した時は、下の「Phase C 系の進め方」の権限の範囲で行う。資格情報・network・Artifact Storage は要らない。
+  - 停止規則: §2.6。Unity を起こした時の終了 stall は `tools/Harness/README.md` の停止規則で止める（動作確認の Build でも 1 回出た。§6）。
   - 引き渡さないもの: なし。
   - Phase C 系の進め方（進行役、2026-11-30）: 動作確認・発見 C・判定 C（実行担当と判断担当を別の session にする）・C' は、進行役が非対話の CLI の新しい session として順に起こす。範囲は C' までで、Phase D は owner の戻りを待つ。owner は不在で、質問・承認に答えられない。各担当は確認を求めず、§2.6 の停止規則か B・A への差し戻しの条件に当たったら、理由を自分の Phase 欄に書いて commit して終える。他の session・subagent の担当を起こさない（Phase の受け渡しは進行役が行う）。push と PR の状態ブロックの更新は進行役が行う。
     - 独立性: 動作確認・発見 C・判定 C は B と同じ model（Anthropic、Claude Opus 5.5）の新しい session で行い、各 Phase 欄の担当に「独立性制約あり（B と同じ model、owner 受容）」と書く。C' は §5 の予約の順（Codex → Grok → Anthropic の別 session）で、進行役が起動の前に使えるかを確かめて選ぶ。
@@ -464,11 +464,24 @@ program §8 の S4-4c の行の項目と、S4-4a の HANDOFF が S4-4c へ送っ
 
 ### 動作確認
 
-- 対象 head:
-- 条件ごとの実行担当・環境・実行したコマンド:
+- 対象 head: implementation head `d7b9dc992afe2584854f9d9328c6a2ef669add84`（基盤の検証用の checkout X。run の後の X の HEAD も同じ SHA で、`git status` は空）。引き継いだ commit は `05418042`（implementation head から本書だけの差）。開始時の照合で、PR #226 の状態ブロックの `引き継ぐ commit` が `98d1d0bb` のままだった（`05418042` は origin に push 済みで、`98d1d0bb` からの差は本書 §0 の進行役の 5 行だけ）。状態ブロックの更新は進行役の担当（§0）なので、引き継いで進めた。
+- 条件ごとの実行担当・環境・実行したコマンド: 全ての条件を 1 人の実行担当で行った（動作確認の新しい session。B の session ではない。担当は末尾）。この PC、Unity 6000.6.9f1、Windows 11（10.0.26300）。開始時に Unity の process は無かった（同じ PC で別のスライスの session が動いていたが、Unity は起こしていなかった）。主の worktree の PowerShell から `Start-Process` で切り離して `& ./tools/s44c-registration-lifetime.ps1 -RunId oc1 -Commit d7b9dc992afe2584854f9d9328c6a2ef669add84 -Only Build,Clean-1,KeepNoReload-1,CompileNoKeep-1,KeepEnterReload-1,CompileInPlay-1`。2026-11-30 07:16:03〜07:47:25（JST）、driver の exit 0、終わりの行 `[s44c] done`。`Build` は Unity の batch（round の D を作る第 1 process）で、§0 の票の指定どおりに含めた。
 - 生の観測（出力、事前・事後の観測。合否は書かない）と保存先・状態:
-- 検証経路の期待と違う観測と、B への差し戻し:
-- `未実施` の条件と理由・担当:
+  - `Build`: XML の root は `Passed`、total 1（07:16:58 に完成）。XML の完成の後に Unity が終わらず、3 分 45 秒後も残った。README の停止規則の条件（command line が X の project、作成 07:16:06 が run の開始より後、親がこの run の `run-tests.ps1` の pwsh、thread 1 本、CPU 時間が増え続ける）を確かめて 07:21 に CIM の `Terminate` で止め、`stall-note.txt` を Build の runner の出力に添えた。driver の build の要約は `status=passed`、`terminationConfirmed=true`（強制終了した取得なので自然終了の証明ではない）。第 1 process の値: `identity`＝`s44c-oc1`、`target`＝`StandaloneWindows64-Player`、`tryCreate`＝真、`built`＝真、`problems` は空、lock の名前 2 つ。
+  - 5 つの round の全てで: `case-end` の `base` が `ok`。`restore` で `gitStatusSame`・`headSame`・`indexClean` が真。Editor の終了は `signaled=true`、`exitCode=0`、`forced=false`。record の終了行が `completed=true`、`stoppedAt` は空。round の要約の全ての段が `ok`（`stoppedAt` は空）。全ての観測点で native の一覧が `listed=true`、`other=0`、`unknown=0`。Play の入口の環境変数の値 `addressables` を record に書いた。全ての round の O0・O1 で gate の予約なし・一覧 0 件・lock 2 つとも `opened`。Script Changes While Playing の run の元の値は 2（`script-changes-original`）、Compile の 2 つの round は始めに 0（読み直し 0）、全ての round の終わりに 2（読み直し 2）。
+  - 観測点の値（一覧の総数 / gate の予約 / lock）:
+    - `Clean-1`: O2 1（D）/ あり（`isD`）/ 共有違反、O3・O4・O5 0 / なし / opened、Lpre-O5 `acquired`、N `success`、O6 1 / あり / 共有違反、Oh・O7・Og 0 / なし / opened、L・Lg `acquired`。O8 の前の `RequestScriptReload` で reload の行（`playing=false`）と domain の変化が出て、O8 は新しい domain で読めた（0 / なし / opened）。
+    - `KeepNoReload-1`: O2 1 / あり / 共有違反、保留つきで残した後の O4・O5 1 / あり（保留 `pendingRollback=true`）/ 共有違反、Lpre-O5 `rejected`（`RevisionBusy`、直前・直後の一覧 1）、N `success`、O6 1 / あり / 共有違反、Oh・O7・Og 0 / なし / opened、L・Lg `acquired`。reload の行なし（domain は round を通して 1 つ）。
+    - `CompileNoKeep-1`: O3・Ot 0 / なし / opened。trigger の後に reload の行（`playing=true`、`willChangePlaymode=true`）、heartbeat の `compiling=true` が 2 行、Or の domain が Ot と違い `isPlaying` 真。Or 0 / なし / opened、Lpre-Or `acquired`。O5 0、Lpre-O5 `acquired`、N `success`、O6 1 / あり / 共有違反、Oh・O7・Og 0、L・Lg `acquired`。戻しの後に reload の行（`playing=false`）、O8 は新しい domain で 0。
+    - `KeepEnterReload-1`（固定 patch。観測点の `enterPlayModeOptions` が `None`）: Play 1 に入る時に reload の行（`playing=false`、`willChangePlaymode=true`）と domain の変化、O1 は新しい domain で 0 / なし / opened。O2 1 / あり / 共有違反、保留つきで残した後の O4 1 / あり（保留あり）/ 共有違反。Play 2 に入る時に reload の行と domain の変化、O5 0 / なし（保留なし）/ opened、Lpre-O5 `acquired`、N `success`、O6 1 / あり / 共有違反、Oh・O7・Og 0、L・Lg `acquired`。
+    - `CompileInPlay-1`: O2 1 / あり / 共有違反、token ごと残した後の Ot 1 / あり / 共有違反。trigger の後に reload の行（`playing=true`、`willChangePlaymode=true`）、heartbeat の `compiling=true` が 2 行、Or の domain が Ot と違い `isPlaying` 真。Or 0 / なし / opened、Lpre-Or `acquired`。O4・O5 0、Lpre-O5 `acquired`、N `success`、O6 1 / あり / 共有違反、Oh・O7・Og 0、L・Lg `acquired`。戻しの後に reload の行（`playing=false`）、O8 は新しい domain で 0。
+  - record の log の行の Warning・Error・Exception: 全ての round の Play ごとに DebugStudio に繋がらない Warning。Compile の 2 つの round で、Play の中の reload の後の Play 1 を出る時（`exit-1` の送りから O4 の間）に `InvalidOperationException: UICommon was disabled before its panel became ready.` が 1 件ずつ（thread 2）。それ以外の Error・Exception は record に無い。`ArgumentOutOfRangeException` は Editor の log にも無かった。
+  - Editor の log: 各 round に `[s44c]` の印の行（47〜65 行）。全ての round で、最後の印 `[s44c] finish` の後の Editor の終了の途中（`CodeReloadManager destroyed` の後）に、`Pipeline: unhandled error serving POST /api/exec: System.ObjectDisposedException`（`HttpListenerResponse`。終了の `eval` は `answered=false`）が 1 件。Phase B の `b2`（Clean-1 と KeepNoReload-1 を除く 3 つ）と `b4`（2 つとも）の Editor の log にも同じ行がある（§6 の Phase B の記録には書かれていない）。
+  - 保存先・状態: この PC の基盤の run の root（scenario `s44c`、RunId `oc1`。`driver.jsonl`、`base/`（Build の runner の出力と `stall-note.txt` を含む）、`evidence/<case>/1/`）。未保存（Artifact Storage には上げていない。evidence bundle は判定 C が作る）。
+- 検証経路の期待と違う観測と、B への差し戻し: なし（§5 の検証経路と §4 の手順 4 の (1)〜(6) の期待と違う観測は無かった）。B へ差し戻さない。上の Build の終了 stall は §5 の「止まった時の回復」(1) の既知の事象、`UICommon` の Exception は Phase B の記録（§6 の (4)）と同じ区間の物、Pipeline の `ObjectDisposedException` は `[s44c] finish` の後の Editor の終了の中の物として、観測だけを書いた。B の session の record（`b1`〜`b4`）は比較の参照にだけ読み、観測には入れていない。
+- `未実施` の条件と理由・担当: なし。
+- 判定 C との関係: 対象 head は今の implementation head。各 round の種類を 1 回ずつ走らせただけで、§5 の判定必須の測定の run（`Build` と 15 の round）の代わりにはならない。
+- 動作確認 担当・モデル・ベンダー: Claude Code の新しい session（Anthropic、Claude Opus 5.5）。独立性制約あり（B と同じ model、owner 受容）。
 
 ## 7. Phase C
 
