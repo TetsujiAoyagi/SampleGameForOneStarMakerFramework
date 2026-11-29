@@ -55,7 +55,7 @@
 
 規則の正本は [phase-a.md](phase-a.md) の照合の試行の項。
 
-2026-11 の S4-4a（load の後の Content Directory の登録のスパイク。[PR #220](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/220)）の A3 で、凍結の直前に、新しい subagent に HANDOFF の固定 copy の判定の規則の節だけを渡して offline の照合を書かせ、合成 fixture 31 件に当てた。
+2026-11 の S4-4a（load の後の Content Directory の登録のスパイク。[PR #220](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/220)）の A3 で、凍結の直前に、新しい subagent に HANDOFF の固定 copy の §2.1〜§2.5 と §5 の照合の方式の段落だけを渡して offline の照合を書かせ、合成 fixture 31 件に当てた。31 件の期待する答えは渡した §5 の段落の中にあり、盲検ではなかった。
 
 - **外部計画レビューを 5 巡した後でも、規則の曖昧な所が 20 か所残っていた。** 31 件の答えは全て凍結予定の期待と一致したが、担当は 20 か所で読み方を自分で選んでいた。そのうち 3 か所は、別の読みなら答えが変わった（先行する失敗の範囲が C7 の load し直しを含むか、取り直しの扱い、外れを入れる process の数）。どれも凍結の前に本文で閉じた。
 - 5 巡のレビューは、どれも新しい穴を見つけ続けていた（指摘は 7・5・4・5・5 件）。文章を読むレビューは反例を探すが、判定 C と同じく「文章から実装して答えを出す」作業は、読みの分かれを全件の列として出させる点で別の物を見つけた。
