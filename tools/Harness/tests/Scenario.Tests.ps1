@@ -517,5 +517,71 @@ try {
         $path = Join-Path $r.Result.RunRoot 'evidence/a/1/publish.json'
         Assert ($r.Result.ExitCode -eq 1 -and (Read-Bytes $path) -ceq 'one') 'second publish overwrote the first'
     }
+
+    Run 'S4-3b helper ready file: the content is returned, and exiting first or never writing is a recorded failure' {
+        # 偽の process と偽の時計。WaitForExit(0) を呼ばれた回数で ready の file を書く・終わる・終わらないを決める。
+        $fx = New-FixtureRepo
+        $readyPath = Join-Path $fx.Fixture 'ready.json'
+        $global:OsmReady_now = [DateTimeOffset]::Parse('2026-11-29T00:00:00Z')
+        $clock = [pscustomobject]@{}
+        $clock | Add-Member -MemberType ScriptMethod -Name Now -Value { return $global:OsmReady_now }
+        $clock | Add-Member -MemberType ScriptMethod -Name Sleep -Value { param([int]$Milliseconds) $global:OsmReady_now = $global:OsmReady_now.AddMilliseconds($Milliseconds) }
+        $global:OsmReady_path = $readyPath
+        $starter = {
+            param([string]$Executable, [string[]]$Arguments, [string]$WorkingDirectory, [hashtable]$Options)
+            $p = [pscustomobject]@{ Id=4700; StartedAt='2026-11-29T00:00:00.0000000+00:00'; Mode=$global:OsmReady_mode; Waits=0; Exited=$false; Kills=0 }
+            $p | Add-Member -MemberType ScriptMethod -Name WaitForExit -Value {
+                param([int]$Milliseconds)
+                $this.Waits++
+                switch ($this.Mode) {
+                    'write' { if ($this.Waits -eq 1) { [IO.File]::WriteAllText($global:OsmReady_path, '{"port":8123,"pid":4700}') } elseif ($this.Waits -gt 1) { $this.Exited = $true } }
+                    'exit' { $this.Exited = $true }
+                }
+                return $this.Exited
+            }
+            $p | Add-Member -MemberType ScriptMethod -Name GetExitCode -Value { if (-not $this.Exited) { throw 'not exited' }; return 0 }
+            $p | Add-Member -MemberType ScriptMethod -Name KillTree -Value { $this.Kills++; $this.Exited = $true }
+            $p | Add-Member -MemberType ScriptMethod -Name ReadOutput -Value { return '' }
+            $p | Add-Member -MemberType ScriptMethod -Name Close -Value { }
+            $global:OsmReady_process = $p
+            return $p
+        }
+        try {
+            Set-ScenarioSeam @{ Starter=$starter; Clock=$clock; ProcessQuery={ @() } }
+            $events = { param($root) @(Read-Records $root | Where-Object { $_.Contains('event') }) }
+
+            $global:OsmReady_mode = 'write'
+            $s = New-Scenario -Name 'ready' -Checkout @()
+            Add-ScenarioCase $s -Name 'start' -Body { param($c) (Start-ScenarioHelper $c -Executable 'server.exe' -ReadyFile $global:OsmReady_path -ReadyTimeoutMs 1000 -TimeoutMs 100).Ready }
+            $r = Invoke-Scenario $s -RunId 'r1'
+            $end = @(& $events $r.RunRoot | Where-Object { $_.event -ceq 'case-end' })[0]
+            $readyEvent = @(& $events $r.RunRoot | Where-Object { $_.event -ceq 'helper-ready' })
+            $exit = @(& $events $r.RunRoot | Where-Object { $_.event -ceq 'process-exit' })
+            Assert ($r.ExitCode -eq 0 -and $end.body -ceq '{"port":8123,"pid":4700}') "ready content not returned: $($r.ExitCode) $($end.body)"
+            Assert ($readyEvent.Count -eq 1 -and $readyEvent[0].state -ceq 'ready' -and $readyEvent[0].pid -eq 4700) 'helper-ready record'
+            Assert ($exit.Count -eq 1 -and $exit[0].pid -eq 4700 -and $exit[0].signaled) 'helper exit not confirmed'
+
+            [IO.File]::Delete($readyPath)
+            $global:OsmReady_mode = 'exit'
+            $s2 = New-Scenario -Name 'ready2' -Checkout @()
+            Add-ScenarioCase $s2 -Name 'start' -Body { param($c) $null = Start-ScenarioHelper $c -Executable 'server.exe' -ReadyFile $global:OsmReady_path -ReadyTimeoutMs 1000 -TimeoutMs 100 }
+            $r2 = Invoke-Captured { Invoke-Scenario $s2 -RunId 'r2' }
+            $failure2 = @(& $events $r2.Result.RunRoot | Where-Object { $_.event -ceq 'helper-ready' })
+            $exit2 = @(& $events $r2.Result.RunRoot | Where-Object { $_.event -ceq 'process-exit' })
+            Assert ($r2.Result.ExitCode -eq 1 -and $failure2.Count -eq 1 -and $failure2[0].state -ceq 'exited') 'exit before ready was not a failure'
+            Assert ($exit2.Count -eq 1 -and $exit2[0].signaled -and $global:OsmReady_process.Kills -eq 0) 'exit before ready not confirmed'
+
+            $global:OsmReady_mode = 'never'
+            $s3 = New-Scenario -Name 'ready3' -Checkout @()
+            Add-ScenarioCase $s3 -Name 'start' -Body { param($c) $null = Start-ScenarioHelper $c -Executable 'server.exe' -ReadyFile $global:OsmReady_path -ReadyTimeoutMs 300 -TimeoutMs 100 -KillOnTimeout }
+            $r3 = Invoke-Captured { Invoke-Scenario $s3 -RunId 'r3' }
+            $failure3 = @(& $events $r3.Result.RunRoot | Where-Object { $_.event -ceq 'helper-ready' })
+            $exit3 = @(& $events $r3.Result.RunRoot | Where-Object { $_.event -ceq 'process-exit' })
+            Assert ($r3.Result.ExitCode -eq 1 -and $failure3.Count -eq 1 -and $failure3[0].state -ceq 'timeout') 'ready timeout was not a failure'
+            Assert ($exit3.Count -eq 1 -and $exit3[0].forced -and $global:OsmReady_process.Kills -eq 1) 'helper after the ready timeout was not confirmed at the end'
+        } finally {
+            Reset-ScenarioSeam
+        }
+    }
 } finally { Complete-ScenarioTestRun 'Scenario' }
 if ($failed.Count -gt 0) { exit 1 }
