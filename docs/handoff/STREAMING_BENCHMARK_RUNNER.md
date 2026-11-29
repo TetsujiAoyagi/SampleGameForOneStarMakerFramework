@@ -2,16 +2,16 @@
 
 ## 0. メタデータ
 
-- type: `slice` / status: `B`（revision 3、発見 C 1 巡目で差し戻し・B 修正待ち）
+- type: `slice` / status: `B`（revision 3、発見 C 1 巡目の差し戻し修正を完了・発見 C の再レビュー待ち）
 - branch: `codex/streaming-benchmark-s9a2`
 - implementation base commit: `61a1b6adf40c8f83b58778fd7cc5bfc2eec59617`
-- implementation head commit: `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348`
+- implementation head commit: `79197c09d373240733b12931a507b2ab946fccbb`
 - A3 凍結記録: owner が 2026-11-29 に PR #229 revision 2 の外部レビューを踏まえ「Blockerなし、凍結」と指示。Q1〜Q4 を下記のとおり反映した revision 3 を凍結。
 - risk: normal。owner: root。created: 2026-11-29。expires: 2026-12-31 または置換 revision。
 - harvest to: `docs/handoff/STREAMING_POLICY_BENCHMARK.md` §4・§5（次スライスへの契約）。
-- Phase A snapshot / B result: ローカル固定済み（未昇格）。動作確認担当が取得・閲覧済み（manifest 検証 passed、Phase A の handoff.md は凍結 commit の HANDOFF と一致）。動作確認の生記録: 訂正版 r2 をローカル固定済み（未昇格）、取得案内は同一 PC の次担当へ非公開で引き渡す（受取側の取得・閲覧は未確認）。最初の r1 は環境の記述に誤りがあり、保持したまま r2 で置き換えた（r1 の取得案内に置換先を明記）。判定 evidence / C' blind bundle: 未生成。
-- 発見 C 1 巡目の固定入力: 完全 diff・stat・name-status・機械検査をローカル固定済み（未昇格、所見なし）。取得案内は同一 PC の次担当へ非公開で引き渡す（送信側の別 process fetch は passed、受取側の取得・閲覧は未確認）。
-- 引継ぎ票: 次は Phase B（発見 C 1 巡目の差し戻し対応、B と発見 C の往復 1/4 巡）。読む範囲は既定（差し戻しなので §0〜§8）。§7 の阻害指摘 D1〜D3 を B 適応として test（必要なら Metrics の結果型）で解消し、Phase A は再開しない。N1〜N5 は任意（後続入力・nit）。修正 commit を新しい implementation head として §0 の欄と §6 に記録し、Editor compile・contract-audit・docs-audit を行う。権限は作業 checkout の編集、ローカル Unity Editor（compile 確認）、Artifact Storage の通常操作。Unity test は B では実行せず、修正後の head を次の発見 C が §5 の起点 filter で確認する。動作確認の再実行は不要（実 Controller 接続と Runner の経路を変えない修正に限る。変えた場合は §6 に理由を書き次担当が判断）。入力の取得案内（Phase A snapshot・B result・動作確認 r2・発見 C 1 巡目の固定入力）は同一 PC の次担当へ非公開で引き渡す。C′ に発見 C の所見を渡さない。B result へ発見 C の所見を転載しない。判定 evidence と C′ blind bundle は未生成。引き継ぐ commit SHA は票の外で渡す。
+- Phase A snapshot / B result: ローカル固定済み（未昇格）。Phase A snapshot は動作確認・発見 C 1 巡目・差し戻し対応の B が取得・閲覧済み。B result は現 implementation head の版をローカル固定済み（未昇格）、同一 PC の次担当へ非公開で引き渡す（送信側の別 process fetch は passed、受取側の取得・閲覧は未確認）。head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348` の B result は保持。動作確認の生記録: 訂正版 r2 をローカル固定済み（未昇格）、発見 C 1 巡目と差し戻し対応の B が取得・閲覧済み。最初の r1 は環境の記述に誤りがあり、保持したまま r2 で置き換えた（r1 の取得案内に置換先を明記）。判定 evidence / C' blind bundle: 未生成。
+- 発見 C 1 巡目の固定入力: 完全 diff・stat・name-status・機械検査をローカル固定済み（未昇格、所見なし、head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348`）。差し戻し対応の B が取得・閲覧済み。現 head の固定入力は未生成。
+- 引継ぎ票: 次は Phase C（発見 C。B と発見 C の往復 1/4 巡の、修正後 head の再レビュー）。B と異なるモデルで行う。読む範囲は既定（§0〜§8）。対象は現 implementation head で、固定入力（完全 diff・stat・name-status・機械検査）は未生成。§7 の指摘と B の対応を確認し、§5 の起点 filter を実行して確認する。この head の Editor compile と Unity test は未実行（別 checkout の Unity Editor が稼働中で B は Editor を起動していない。offline compile の結果は §6）。Unity を起動する前に他の Unity process と他の作業を確認し、重ならないようにする。動作確認は再実行していない（実 Controller 接続と Runner の経路は不変。理由は §6）。判定 C で使う実環境の観測は GO 候補 head で揃える。権限は作業 checkout の読取、Unity test の実行、Artifact Storage の通常操作。入力の取得案内（Phase A snapshot・現 head の B result・動作確認 r2）は同一 PC の次担当へ非公開で引き渡す。C′ に発見 C の所見を渡さず、B result へ転載しない。判定 evidence と C′ blind bundle は未生成。push はしていない。引き継ぐ commit SHA は票の外で渡す。
 
 ## 1. 目的と対象外
 
@@ -83,13 +83,16 @@
 ## 6. Phase B 実装結果
 
 - Streaming test 領域に独立 Oracle、実 Controller と backend の接続 Runner、入力検証と件数集計の Metrics、固定期待の test を追加した。Runtime、asmdef、共通 Harness、Telemetry、DebugStudio は変更していない。
-- 構造: Oracle 52 行、Runner 80 行、Metrics 234 行、test 421 行。凍結した 3 責務に置き、入力検証は Metrics 内に閉じた。実装・test 合計 787 行で凍結時の規模見積り内。配送 view の即時コピー、正遅延の snapshot 差、duplicate 優先と無効化、未完了の別計数を実装した。
+- 構造（implementation head `79197c09d373240733b12931a507b2ab946fccbb`）: Oracle 52 行、Runner 80 行、Metrics 239 行、test 463 行。凍結した 3 責務に置き、入力検証は Metrics 内に閉じた。実装・test 合計 834 行で凍結時の規模見積り内。配送 view の即時コピー、正遅延の snapshot 差、duplicate 優先と無効化、未完了の別計数を実装した。
 - test 対応: `StreamingBenchmarkRunnerTests` は AC1・AC2・F1・F3 と B4 の実 Controller 列、`StreamingBenchmarkMetricsTests` は F2・F3 と AC3〜AC6 の手書き正常・異常列を持つ。各期待値は test 内の定数であり、実行結果・全件対応の判定は C の責任。
-- Editor 6000.6.9f1: 最終ソースで recompile は up_to_date、recompile_status は failed=false / compilationFailed=false / errors=[]。console ground truth は compiling=false、compilationFailed=false、consoleErrors=0。dirty な Scene と asset はなく、今回起動した Editor の終了と lockfile 消滅を確認した。初回の LFS pointer 由来の compile error は対象 DLL の LFS 復元後に解消。
-- `contract-audit`: errors=0 / warnings=0。`docs-audit`: errors=0、他 HANDOFF の既存警告 2 件。Unity test・Build は未実行（Phase C）。
-- 動作確認（Phase B の後）: 未実施は `なし`。B 以外の新 session の実行担当が implementation head で 1 回実行。この worktree の Editor 6000.6.9f1 を起動し、`tools/unity-editor.cmd eval` で `StreamingBenchmarkRunner`（実 `WorldStreamingController` + `StreamingBenchmarkBackend`）に AC1 第1列（1 候補、Add 3 / Remove 1、maxInFlight 1、Tick 0〜2 内・3〜4 外）を流し、Metrics を窓 [3,4]・停止 3 で集計した。Unity test runner・batch test・Build は使っていない。生の観測: Tick 0 Q で A Add pending（Add 累計 1）、Tick 3 配送 Add:A・P loaded・Q で Remove pending（Remove 累計 1）、Tick 4 配送 Remove:A・P/Q とも未ロードで両 pending 0、duplicate 3 種は全 Tick 0。Metrics は Valid、Convergence 1、StaleCompleted 1、MaxStaleTicks 1、WindowComplete。凍結 AC1 第1列・AC4 第1列の手表、および head の test 定数との差は無し。事後に dirty asset・Scene は無く、Editor の終了と lockfile 消滅、`git status` 空を確認。合否は Phase C が判定する。
+- Editor 6000.6.9f1（head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348` の記録）: 最終ソースで recompile は up_to_date、recompile_status は failed=false / compilationFailed=false / errors=[]。console ground truth は compiling=false、compilationFailed=false、consoleErrors=0。dirty な Scene と asset はなく、今回起動した Editor の終了と lockfile 消滅を確認した。初回の LFS pointer 由来の compile error は対象 DLL の LFS 復元後に解消。
+- head `79197c09d373240733b12931a507b2ab946fccbb` のコンパイル: Editor compile は未実施。確認時点（2026-11-30 07:33 と 07:36 +09:00）で別 checkout（s44c）の Unity Editor が稼働中で、並走を避けて起動しなかった。代わりに Unity 同梱の C# compiler で、この worktree の Editor が最後に書いた `OneStarMaker.Tests` の response file を使い、出力先だけを一時 directory に変えて offline compile した。exit 0、error 0、Streaming/Benchmark の file の警告 0（他の file の警告 26）。参照 assembly は以前の Editor compile の生成物で、Editor compile の代わりにはならない。
+- `contract-audit`: errors=0 / warnings=0。`docs-audit`: errors=0、他 HANDOFF の既存警告 2 件（両 head で同じ結果）。Unity test・Build は未実行（Phase C）。
+- 動作確認（Phase B の後）: 未実施は `なし`。B 以外の新 session の実行担当が head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348` で 1 回実行。この worktree の Editor 6000.6.9f1 を起動し、`tools/unity-editor.cmd eval` で `StreamingBenchmarkRunner`（実 `WorldStreamingController` + `StreamingBenchmarkBackend`）に AC1 第1列（1 候補、Add 3 / Remove 1、maxInFlight 1、Tick 0〜2 内・3〜4 外）を流し、Metrics を窓 [3,4]・停止 3 で集計した。Unity test runner・batch test・Build は使っていない。生の観測: Tick 0 Q で A Add pending（Add 累計 1）、Tick 3 配送 Add:A・P loaded・Q で Remove pending（Remove 累計 1）、Tick 4 配送 Remove:A・P/Q とも未ロードで両 pending 0、duplicate 3 種は全 Tick 0。Metrics は Valid、Convergence 1、StaleCompleted 1、MaxStaleTicks 1、WindowComplete。凍結 AC1 第1列・AC4 第1列の手表、および head の test 定数との差は無し。事後に dirty asset・Scene は無く、Editor の終了と lockfile 消滅、`git status` 空を確認。合否は Phase C が判定する。
 - 動作確認の訂正: 最初の記録（r1）の「起動時に Unity process 無し」「別 process は終了後に出現」は誤り。別 checkout（s44c、別 project path）の EditMode batch test（2026-11-30 07:16:06 +09:00 起動）が先に稼働しており、本担当の Editor（07:16:54 起動）と並走した。起動直前の process 確認は出力が残っておらず、不在の根拠にならない。観測値は r1 と同じ生出力で、Unity は再実行していない。実行担当のモデルは Claude Opus 5.5（`claude-opus-5-5`）。不確かさ: 測定は Editor 内の純 C# で Tick は呼び出しで進むため、並走が値を変える経路は見当たらないが未確認。本担当の Editor が s44c の batch test の所要・結果へ与えた影響も未確認。同じ project・lockfile・TestResults の共有は無い。他 process には触れていない。
-- B result は同一 PC の Artifact Storage にローカル固定済み、非公開の取得案内を用意した。次担当の取得・閲覧は未確認。Phase A snapshot も同様にローカル固定済み。判定 evidence と C′ blind bundle は未生成。
+- head `79197c09d373240733b12931a507b2ab946fccbb` では動作確認を再実行していない。Runner、Oracle、模型の file は `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348` から不変で、実 Controller 接続と Runner の経路は変わらない。上の観測は旧 head のもので、現 head の観測とは扱わない。
+- B result は head ごとに同一 PC の Artifact Storage にローカル固定し、非公開の取得案内を用意した。現 head の版の次担当の取得・閲覧は未確認。Phase A snapshot も同様にローカル固定済み。判定 evidence と C′ blind bundle は未生成。
+- 現 head の Phase B 担当・モデル・ベンダー: Claude Sonnet 5.5（`claude-sonnet-5-5`）、Anthropic。
 
 ## 7. Phase C
 
@@ -116,7 +119,22 @@
 - N4: `StreamingBenchmarkRunner` の構築時、removeDelay が不正でも `nameof(addDelay)` を報告する（`StreamingBenchmarkRunner.cs:37`）。nit。
 - N5: `Measure` は stopTick と窓の a ≤ b を検査しない。nit。
 
-findings ledger（全件 発見 C 1 巡目・Claude Opus 5.5・unique・accepted 待ち）: D1 semantic / D2 semantic / D3 semantic、N1〜N5 obvious。修正 commit は B が記入する。
+findings ledger（全件 発見 C 1 巡目・Claude Opus 5.5・unique）: D1 semantic / D2 semantic / D3 semantic、N1〜N5 obvious。採否と修正 commit は下の B の対応。
+
+### 発見 C 1 巡目への B の対応（implementation head `79197c09d373240733b12931a507b2ab946fccbb`）
+
+担当: Claude Sonnet 5.5。契約・責務配置・受け入れ条件は変えていない（B 適応、Phase A 再開なし）。変更は Streaming の test 領域の 3 file（+50 / -3）。
+
+- D1 accepted。根拠の確認: `8f4c2ba7` の test に `IssuedRemove` の参照が無い。修正: AC1 の 2 列で、全 Tick の `IssuedAdd` / `IssuedRemove` / `Adds` / `Removes` を手表の定数と照合する。
+- D2 accepted。根拠の確認: AC2 の Desired と Retain の期待が同一で、Runner・Metrics の test にも load と unload の間・unload 境界上の候補が無い。修正: AC2 に二乗距離 29（retain のみ）、36（unload 境界上、2 つ目の注視点から）、37（retain 外）の候補を加え、Desired と Retain を別の期待で照合し、Y を変えても Retain が変わらないことを加えた。Oracle は変更していない。
+- D3 accepted。根拠の確認: `CloseInterval(continuing: true)` は未発行と未達だけを数え、発行済みかつロード済みで継続する区間がどの値にも出ない。修正: Metrics の結果型に `ContinuingIntervals`（観測終了まで続いた区間の数）を追加。AC1 第2列（1）、F1（各切り口で 2）、離脱だけの列（0）、継続だけの列（1）で定数照合する。区間ごとの記録は作らない。
+- N2 採用（D3 の test の一部）: 発行なし・ロード達成・継続中の列を加えた。新しい件数がこの組合せも数えることを確かめるため。
+- N1 未対応: AC6 の各場合は期待する判定で照合済みで、保留消失は別の test で成立する。理由の照合は後続入力。
+- N3 未対応: S-9a-3 の入力（D2 の修正は Oracle の test に閉じ、Runner 列に帯は足していない）。
+- N4・N5 未対応: nit。凍結条件・常時契約への違反根拠が無く、Runner は変更しない。
+- 動作確認への影響: Metrics の変更は結果の件数 1 つの追加で、動作確認が観測した既存の値の計算は変えていない。
+- 修正 commit: D1〜D3 と N2 は `79197c09d373240733b12931a507b2ab946fccbb`。
+- 未確認: 追加した期待値は手計算で突き合わせただけで、test は実行していない。誤った実装が追加の照合で落ちることも実行では確かめていない。
 
 ## 8. Phase C'
 
