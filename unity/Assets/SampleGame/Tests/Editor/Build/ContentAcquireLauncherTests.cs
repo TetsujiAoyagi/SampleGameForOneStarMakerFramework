@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Security.Cryptography;
 using System.Text;
 using System.Threading;
@@ -16,8 +17,9 @@ using UnityEngine;
 namespace SampleGame.Tests.Editor.Build
 {
     /// <summary>
-    /// 取得の操作（AC6・S7）。Editor の状態・設定・時計・記録の保存・取得の実行の 5 つの口を差し替える。取得の本体は製品の調停を
-    /// temp の取得元と cache で走らせ、Play が使う revision は入口と同じ選択で確かめる。
+    /// 取得の操作。Editor の状態・設定・時計・記録の保存・取得の実行の 5 つの口を差し替える。取得の本体は製品の調停を
+    /// temp の取得元と cache で走らせ、Play が使う revision は入口と同じ選択で確かめる。合流・設定の snapshot・thread・進捗と、
+    /// Play の入口の「取得が走っている間」の条件（Unity の API を呼ばない純粋な関数）もここで確かめる。
     /// </summary>
     public sealed class ContentAcquireLauncherTests
     {
@@ -45,13 +47,22 @@ namespace SampleGame.Tests.Editor.Build
             if (Directory.Exists(_root) && !ContentAcquireLauncher.IsRunning) Directory.Delete(_root, true);
         }
 
-        private ContentAcquirePorts Ports(string? busy = null, Action<ContentBaseSelectionEntry>? save = null,
-            Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, CancellationToken, Task<ContentAcquisitionResult>>? acquire = null) =>
+        private ContentAcquireSettings Settings(string? cacheRoot = null, long budget = 1024 * 1024, string runPurpose = "spring-full",
+            string? originRoot = null, string lanBaseUrl = "")
+        {
+            var root = originRoot ?? _origin;
+            return new ContentAcquireSettings(cacheRoot ?? _cache, budget, runPurpose, root, lanBaseUrl,
+                ContentOriginSettings.Origins(root, lanBaseUrl), _record, Array.Empty<string>());
+        }
+
+        private ContentAcquirePorts Ports(string? busy = null, Action<ContentBaseSelectionEntry>? save = null, Func<ContentAcquireSettings>? load = null,
+            Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, IProgress<ContentAcquisitionProgress>,
+                CancellationToken, Task<ContentAcquisitionResult>>? acquire = null) =>
             new(() => busy,
-                () => new ContentAcquireSettings(_cache, 1024 * 1024, "spring-full", ContentOriginSettings.Origins(_origin), _record, Array.Empty<string>()),
+                load ?? (() => Settings()),
                 () => DateTime.UtcNow,
                 save ?? (entry => ContentBaseSelection.Write(_record, entry)),
-                acquire ?? ContentAcquisition.AcquireAsync);
+                acquire ?? ((request, origins, store, progress, token) => ContentAcquisition.AcquireAsync(request, origins, store, token, progress)));
 
         private string Publish(string revision, string declaration = "spring-full")
         {
@@ -109,22 +120,28 @@ namespace SampleGame.Tests.Editor.Build
         public void EditorBusy_IsRejectedWithoutTouchingTheCache()
         {
             Publish("rev-1");
-            var operation = ContentAcquireLauncher.Start(Ports(busy: "Stop Play first."));
+            var loads = 0;
+            var acquires = 0;
+            var operation = ContentAcquireLauncher.Start(Ports(busy: "Stop Play first.", load: () => { loads++; return Settings(); },
+                acquire: (_, _, _, _, _) => { Interlocked.Increment(ref acquires); return Task.FromResult(Result(ContentAcquisitionState.NotFound)); }));
             Assert.That(ContentAcquireLauncher.IsRunning, Is.False);
             Assert.That(ContentAcquireLauncher.LastResult!.operation, Is.EqualTo(operation));
             Assert.That(ContentAcquireLauncher.LastResult.state, Is.EqualTo("Rejected"));
             Assert.That(Directory.Exists(_cache), Is.False);
+            Assert.That(loads, Is.Zero, "設定の読みの口を呼ばない");
+            Assert.That(acquires, Is.Zero, "取得の口を呼ばない");
         }
 
         [Test]
-        public async Task SecondStartWhileRunning_IsRejected_AndTheFirstFinishesWithItsOwnNumber()
+        public async Task SecondStartWithAnotherDeclarationWhileRunning_IsRejected_AndTheFirstFinishesWithItsOwnNumber()
         {
             var gate = new TaskCompletionSource<ContentAcquisitionResult>();
-            var first = ContentAcquireLauncher.Start(Ports(acquire: (_, _, _, _) => gate.Task));
-            var second = ContentAcquireLauncher.Start(Ports());
+            var first = ContentAcquireLauncher.Start(Ports(acquire: (_, _, _, _, _) => gate.Task));
+            var second = ContentAcquireLauncher.Start(Ports(load: () => Settings(runPurpose: "spring-whitebox")));
             Assert.That(second, Is.EqualTo(first + 1));
             Assert.That(ContentAcquireLauncher.LastResult!.operation, Is.EqualTo(second));
             Assert.That(ContentAcquireLauncher.LastResult.state, Is.EqualTo("Rejected"));
+            Assert.That(ContentAcquireLauncher.IsRunning, Is.True);
             gate.SetResult(Result(ContentAcquisitionState.NotFound));
             await ContentAcquireLauncher.Running;
             Assert.That(ContentAcquireLauncher.LastResult!.operation, Is.EqualTo(first));
@@ -132,9 +149,264 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
+        public async Task SecondStartWithTheSameInputs_JoinsTheRunningOperation()
+        {
+            var gate = new TaskCompletionSource<ContentAcquisitionResult>();
+            var acquires = 0;
+            var ports = Ports(acquire: (_, _, _, _, _) => { Interlocked.Increment(ref acquires); return gate.Task; });
+            var first = ContentAcquireLauncher.Start(ports);
+            // cache root の大小文字と末尾の区切りだけの違いは同じ入力。
+            var second = ContentAcquireLauncher.Start(Ports(load: () => Settings(cacheRoot: _cache.ToUpperInvariant() + Path.DirectorySeparatorChar)));
+            Assert.That(second, Is.EqualTo(first));
+            gate.SetResult(Result(ContentAcquisitionState.NotFound));
+            await ContentAcquireLauncher.Running;
+            Assert.That(acquires, Is.EqualTo(1));
+            Assert.That(ContentAcquireLauncher.LastResult!.operation, Is.EqualTo(first));
+            Assert.That(ContentAcquireLauncher.LastResult.state, Is.EqualTo("NotFound"));
+        }
+
+        [Test]
+        public async Task CancelAfterJoin_EndsTheOperationAsCanceled()
+        {
+            var first = ContentAcquireLauncher.Start(Ports(acquire: WaitForCancel));
+            Assert.That(ContentAcquireLauncher.Start(Ports(acquire: WaitForCancel)), Is.EqualTo(first));
+            ContentAcquireLauncher.Cancel();
+            await ContentAcquireLauncher.Running;
+            Assert.That(ContentAcquireLauncher.LastResult!.operation, Is.EqualTo(first));
+            Assert.That(ContentAcquireLauncher.LastResult.state, Is.EqualTo("Canceled"));
+        }
+
+        public enum InputChange { Budget, OriginRoot, LanBaseUrl, CacheRoot }
+
+        [Test]
+        public async Task SecondStartWithAnotherInputWhileRunning_IsRejected([Values] InputChange change)
+        {
+            var gate = new TaskCompletionSource<ContentAcquisitionResult>();
+            var first = ContentAcquireLauncher.Start(Ports(acquire: (_, _, _, _, _) => gate.Task));
+            var changed = change switch
+            {
+                InputChange.Budget => Settings(budget: 2 * 1024 * 1024),
+                InputChange.OriginRoot => Settings(originRoot: _origin + "-other"),
+                InputChange.LanBaseUrl => Settings(lanBaseUrl: "http://127.0.0.1:9/"),
+                _ => Settings(cacheRoot: _cache + "-other"),
+            };
+            var second = ContentAcquireLauncher.Start(Ports(load: () => changed));
+            Assert.That(second, Is.Not.EqualTo(first));
+            Assert.That(ContentAcquireLauncher.LastResult!.state, Is.EqualTo("Rejected"));
+            Assert.That(ContentAcquireLauncher.LastResult.reason, Does.Contain("different settings"));
+            Assert.That(ContentAcquireLauncher.IsRunning, Is.True, "走っている操作は続く");
+            gate.SetResult(Result(ContentAcquisitionState.NotFound));
+            await ContentAcquireLauncher.Running;
+            Assert.That(ContentAcquireLauncher.LastResult!.operation, Is.EqualTo(first));
+        }
+
+        [Test]
+        public void Admission_Table()
+        {
+            ContentAcquireKey Key(string purpose = "spring-full", string cache = @"C:\osm\cache", long budget = 100, string root = @"C:\osm\o",
+                string lan = "") => new(purpose, cache, budget, root, lan);
+            var running = Key();
+            Assert.That(ContentAcquireLauncher.Admit(null, Key()), Is.EqualTo(ContentAcquireAdmission.Start));
+            Assert.That(ContentAcquireLauncher.Admit(running, Key()), Is.EqualTo(ContentAcquireAdmission.Join));
+            Assert.That(ContentAcquireLauncher.Admit(running, Key(cache: @"c:\OSM\CACHE\")), Is.EqualTo(ContentAcquireAdmission.Join),
+                "cache root の大小文字と末尾の区切りだけの違い");
+            Assert.That(ContentAcquireLauncher.Admit(running, Key(purpose: "spring-whitebox")), Is.EqualTo(ContentAcquireAdmission.Reject));
+            Assert.That(ContentAcquireLauncher.Admit(running, Key(cache: @"C:\osm\cache2")), Is.EqualTo(ContentAcquireAdmission.Reject));
+            Assert.That(ContentAcquireLauncher.Admit(running, Key(budget: 101)), Is.EqualTo(ContentAcquireAdmission.Reject));
+            Assert.That(ContentAcquireLauncher.Admit(running, Key(root: @"C:\osm\o2")), Is.EqualTo(ContentAcquireAdmission.Reject));
+            Assert.That(ContentAcquireLauncher.Admit(running, Key(lan: "http://127.0.0.1:1/")), Is.EqualTo(ContentAcquireAdmission.Reject));
+        }
+
+        [Test]
+        public async Task Settings_AreReadOnceOnTheMainThread_AndLaterChangesDoNotReachTheRunningAcquisition()
+        {
+            var mainThread = Thread.CurrentThread.ManagedThreadId;
+            var current = Settings();
+            var loads = new List<int>();
+            ContentAcquisitionRequest? seenRequest = null;
+            IReadOnlyList<ContentAcquisitionOrigin>? seenOrigins = null;
+            string? seenCache = null;
+            var gate = new TaskCompletionSource<ContentAcquisitionResult>();
+            var originalOrigins = current.Origins;
+            ContentAcquireLauncher.Start(Ports(load: () => { loads.Add(Thread.CurrentThread.ManagedThreadId); return current; },
+                acquire: (request, origins, store, _, _) =>
+                {
+                    seenRequest = request;
+                    seenOrigins = origins;
+                    seenCache = store.RootPath;
+                    return gate.Task;
+                }));
+            current = Settings(cacheRoot: _cache + "-later", budget: 7, lanBaseUrl: "http://127.0.0.1:9/");
+            gate.SetResult(Result(ContentAcquisitionState.NotFound));
+            await ContentAcquireLauncher.Running;
+            Assert.That(loads, Is.EqualTo(new[] { mainThread }), "読みの口は 1 回だけ、main thread で呼ぶ");
+            Assert.That(seenRequest!.DiskBudgetBytes, Is.EqualTo(1024 * 1024));
+            Assert.That(seenOrigins, Is.SameAs(originalOrigins));
+            Assert.That(seenCache, Is.EqualTo(Path.GetFullPath(_cache)));
+            Assert.That(ContentAcquireLauncher.LastResult!.cacheRoot, Is.EqualTo(_cache));
+        }
+
+        [Test]
+        public async Task SettingsReadThrows_IsFailedWithItsOwnNumber_WhetherOrNotRunning()
+        {
+            var acquires = 0;
+            var throwing = Ports(load: () => throw new IOException("fixture settings failure"),
+                acquire: (_, _, _, _, _) => { Interlocked.Increment(ref acquires); return Task.FromResult(Result(ContentAcquisitionState.NotFound)); });
+            int idle = 0;
+            Assert.DoesNotThrow(() => idle = ContentAcquireLauncher.Start(throwing));
+            Assert.That(ContentAcquireLauncher.IsRunning, Is.False);
+            Assert.That(ContentAcquireLauncher.LastResult!.operation, Is.EqualTo(idle));
+            Assert.That(ContentAcquireLauncher.LastResult.state, Is.EqualTo("Failed"));
+            Assert.That(ContentAcquireLauncher.LastResult.reason, Does.Contain("fixture settings failure"));
+
+            var gate = new TaskCompletionSource<ContentAcquisitionResult>();
+            var running = ContentAcquireLauncher.Start(Ports(acquire: (_, _, _, _, _) => gate.Task));
+            int whileRunning = 0;
+            Assert.DoesNotThrow(() => whileRunning = ContentAcquireLauncher.Start(throwing));
+            Assert.That(whileRunning, Is.Not.EqualTo(running));
+            Assert.That(ContentAcquireLauncher.LastResult!.operation, Is.EqualTo(whileRunning));
+            Assert.That(ContentAcquireLauncher.LastResult.state, Is.EqualTo("Failed"));
+            Assert.That(ContentAcquireLauncher.IsRunning, Is.True);
+            gate.SetResult(Result(ContentAcquisitionState.NotFound));
+            await ContentAcquireLauncher.Running;
+            Assert.That(ContentAcquireLauncher.LastResult!.operation, Is.EqualTo(running));
+            Assert.That(ContentAcquireLauncher.LastResult.state, Is.EqualTo("NotFound"));
+            Assert.That(acquires, Is.Zero, "設定の読みが投げた要求は取得の口を呼ばない");
+        }
+
+        [Test]
+        public async Task Acquisition_RunsOffTheMainThread_AndTheFollowUpRunsOnTheMainThreadInOrder()
+        {
+            Publish("rev-1");
+            var mainThread = Thread.CurrentThread.ManagedThreadId;
+            var events = new List<string>();
+            int acquireThread = 0;
+            SynchronizationContext? acquireContext = new SynchronizationContext();
+            var operation = 0;
+            operation = ContentAcquireLauncher.Start(new ContentAcquirePorts(() => null,
+                () => { events.Add("load:" + Main(mainThread)); return Settings(); },
+                () => { lock (events) events.Add("clock:" + Main(mainThread)); return DateTime.UtcNow; },
+                entry =>
+                {
+                    events.Add("save:" + Main(mainThread) + ":running=" + ContentAcquireLauncher.IsRunning
+                               + ":stored=" + (ContentAcquireLauncher.LastOperation == operation));
+                    ContentBaseSelection.Write(_record, entry);
+                },
+                (request, origins, store, progress, token) =>
+                {
+                    // 注入した口は記録するだけで thread を切り替えない（切り替えは launcher の固定の Task.Run）。
+                    acquireThread = Thread.CurrentThread.ManagedThreadId;
+                    acquireContext = SynchronizationContext.Current;
+                    lock (events) events.Add("acquire");
+                    return ContentAcquisition.AcquireAsync(request, origins, store, token, progress);
+                }));
+            var finished = ContentAcquireLauncher.Running.ContinueWith(_ =>
+                    events.Add("stored:" + Main(mainThread) + ":running=" + ContentAcquireLauncher.IsRunning + ":last=" + ContentAcquireLauncher.LastOperation),
+                CancellationToken.None, TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
+            await ContentAcquireLauncher.Running;
+            await finished;
+            Assert.That(acquireThread, Is.Not.EqualTo(mainThread), "取得の口は main thread の外で呼ばれる");
+            Assert.That(acquireContext, Is.Null, "取得の口の上に同期 context が無い（調停・install が main thread へ戻る経路が無い）");
+            Assert.That(ContentAcquireLauncher.LastResult!.state, Is.EqualTo("Acquired"), ContentAcquireLauncher.LastResult.reason);
+            Assert.That(events.First(), Is.EqualTo("load:main"));
+            Assert.That(events.Where(x => x.StartsWith("clock:", StringComparison.Ordinal)), Is.All.EqualTo("clock:main"));
+            var save = events.FindIndex(x => x.StartsWith("save:", StringComparison.Ordinal));
+            Assert.That(events[save], Is.EqualTo("save:main:running=True:stored=False"), "記録の保存は結果を置く前");
+            Assert.That(events.IndexOf("acquire"), Is.LessThan(save));
+            Assert.That(events.Last(), Is.EqualTo("stored:main:running=False:last=" + operation));
+        }
+
+        private static string Main(int mainThread) => Thread.CurrentThread.ManagedThreadId == mainThread ? "main" : "worker";
+
+        [Test]
+        public async Task Progress_IsReadableDuringTheOperation_AndResetsForANewOperation()
+        {
+            var reported = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var gate = new TaskCompletionSource<ContentAcquisitionResult>();
+            var first = ContentAcquireLauncher.Start(Ports(acquire: (_, _, _, progress, _) =>
+            {
+                progress.Report(new ContentAcquisitionProgress(ContentOriginSettings.LanOriginId, 40, 100));
+                reported.TrySetResult(true);
+                return gate.Task;
+            }));
+            await reported.Task;
+            var view = JsonUtility.FromJson<ContentAcquireProgressView>(ContentAcquireLauncher.ProgressJson);
+            Assert.That((view.operation, view.originId, view.deliveredBytes, view.totalBytes),
+                Is.EqualTo((first, ContentOriginSettings.LanOriginId, 40L, 100L)));
+            StringAssert.Contains("40 of 100 bytes", ContentAcquireLauncher.DescribeProgress(ContentAcquireLauncher.Progress));
+            gate.SetResult(Result(ContentAcquisitionState.NotFound));
+            await ContentAcquireLauncher.Running;
+
+            var second = ContentAcquireLauncher.Start(Ports(acquire: WaitForCancel));
+            view = JsonUtility.FromJson<ContentAcquireProgressView>(ContentAcquireLauncher.ProgressJson);
+            Assert.That((view.operation, view.originId, view.deliveredBytes, view.totalBytes), Is.EqualTo((second, "", 0L, 0L)));
+            ContentAcquireLauncher.Cancel();
+            await ContentAcquireLauncher.Running;
+        }
+
+        [Test]
+        public async Task WithoutLanBaseUrl_TheOriginListIsTheLocalOneOnly_AndAnInvalidUrlWarnsAndUsesTheLocalOrigin()
+        {
+            var digest = Publish("rev-1");
+            var settingsPath = Path.Combine(_root, "origin.json");
+            File.WriteAllText(settingsPath, "{\"originRoot\":\"\",\"lanBaseUrl\":\"\"}");
+            var none = ContentOriginSettings.Resolve(settingsPath, _origin);
+            Assert.That(none.LanBaseUrl, Is.Empty);
+            Assert.That(none.Notes, Is.Empty);
+            var single = ContentOriginSettings.Origins(none.Root, none.LanBaseUrl);
+            Assert.That(single, Has.Count.EqualTo(1));
+            Assert.That(single[0].Origin.Id, Is.EqualTo(ContentOriginSettings.LocalPublishOriginId));
+            Assert.That(single[0].Trust, Is.EqualTo(ContentOriginTrust.AcceptDeclared));
+
+            File.WriteAllText(settingsPath, "{\"lanBaseUrl\":\"not a url\"}");
+            var invalid = ContentOriginSettings.Resolve(settingsPath, _origin);
+            Assert.That(invalid.LanBaseUrl, Is.Empty);
+            Assert.That(invalid.Notes, Has.Some.Contains("lanBaseUrl"));
+            ContentAcquireLauncher.Start(Ports(load: () => new ContentAcquireSettings(_cache, 1024 * 1024, "spring-full", invalid.Root, invalid.LanBaseUrl,
+                ContentOriginSettings.Origins(invalid.Root, invalid.LanBaseUrl), _record, invalid.Notes)));
+            await ContentAcquireLauncher.Running;
+            var last = ContentAcquireLauncher.LastResult!;
+            Assert.That(last.state, Is.EqualTo("Acquired"), last.reason);
+            Assert.That(last.manifestSha256, Is.EqualTo(digest));
+            Assert.That(last.warnings, Has.Some.Contains("lanBaseUrl"));
+
+            File.WriteAllText(settingsPath, "{\"lanBaseUrl\":\"http://127.0.0.1:8080/lan\"}");
+            var lan = ContentOriginSettings.Resolve(settingsPath, _origin);
+            var both = ContentOriginSettings.Origins(lan.Root, lan.LanBaseUrl);
+            Assert.That(both.Select(x => x.Origin.Id), Is.EqualTo(new[] { ContentOriginSettings.LocalPublishOriginId, ContentOriginSettings.LanOriginId }));
+            Assert.That(both[1].Trust, Is.EqualTo(ContentOriginTrust.AcceptDeclared));
+        }
+
+        [Test]
+        public void PlayEntryCandidate_WhileAcquiring_IsRefusedWithoutSelecting()
+        {
+            var selections = 0;
+            var refused = PlayEntryInterceptor.SelectUnlessAcquiring(true, () =>
+            {
+                selections++;
+                return new PlayEntryCandidateSelection(null, "selected", Array.Empty<string>());
+            });
+            Assert.That(selections, Is.Zero, "走っている間は選択（検証）を呼ばない");
+            Assert.That(refused.Candidate, Is.Null);
+            Assert.That(refused.Failure, Does.Contain("Content acquisition is running"));
+            Assert.That(refused.Failure, Does.Not.Contain("Content cache lock is unavailable"));
+
+            var expected = new PlayEntryCandidateSelection(null, "selected", Array.Empty<string>());
+            Assert.That(PlayEntryInterceptor.SelectUnlessAcquiring(false, () => expected), Is.SameAs(expected));
+        }
+
+        private static async Task<ContentAcquisitionResult> WaitForCancel(ContentAcquisitionRequest request, IReadOnlyList<ContentAcquisitionOrigin> origins,
+            ContentCacheStore store, IProgress<ContentAcquisitionProgress> progress, CancellationToken token)
+        {
+            var canceled = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            using (token.Register(() => canceled.TrySetResult(true))) await canceled.Task;
+            return Result(ContentAcquisitionState.Canceled);
+        }
+
+        [Test]
         public async Task Cancel_EndsTheRunningAcquisition()
         {
-            ContentAcquireLauncher.Start(Ports(acquire: async (_, _, _, token) =>
+            ContentAcquireLauncher.Start(Ports(acquire: async (_, _, _, _, token) =>
             {
                 var canceled = new TaskCompletionSource<bool>();
                 using (token.Register(() => canceled.TrySetResult(true))) await canceled.Task;

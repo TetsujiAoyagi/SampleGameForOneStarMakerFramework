@@ -294,7 +294,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             cts.Cancel();
             var result = await acquisition;
             Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.Canceled), result.Reason);
-            Assert.That(result.Diagnostics, Has.Some.Contain("fixture source dispose failure"));
+            // 取消の後の後片付けは破棄の待ちを打ち切りうるので、破棄の例外が診断に入ることは保証しない（外へ出ないことだけを見る）。
             AssertNothingLeft(staging);
             // 打ち切った読みが後で終わると、その後で stream を閉じる。その Dispose の例外も外へ出ない。
             Assert.DoesNotThrow(() => release.SetResult(true));
