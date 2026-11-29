@@ -282,7 +282,7 @@ try {
 
         Run 'AC8 AC9 drivers hold only cases and declared evidence' {
             foreach ($driver in @((Join-Path $repoUnderTest 'tools/s42-player-overlay.ps1'), (Join-Path $repoUnderTest 'tools/Harness/scenario-editor-smoke.ps1'),
-                    (Join-Path $repoUnderTest 'tools/s43a-local-origin.ps1'))) {
+                    (Join-Path $repoUnderTest 'tools/s43a-local-origin.ps1'), (Join-Path $repoUnderTest 'tools/s44a-late-registration.ps1'))) {
                 $findings = Get-DriverScanFindings $driver
                 Assert (@($findings).Count -eq 0) "$([IO.Path]::GetFileName($driver)): $(@($findings) -join '; ')"
             }
@@ -331,6 +331,28 @@ try {
                 Assert (-not [IO.File]::Exists((Join-Path $root 'unity/UserSettings/OSMContentOrigin.json'))) "$name dry-run wrote the origin settings"
             }
             Assert (-not [IO.Directory]::Exists((Join-Path (Get-RunRoot $fx 's43a' 'd1') 'evidence'))) 'dry-run saved evidence'
+        }
+
+        Run 'AC9 the S4-4a scenario dry-run passes Builds, the 15 rounds and Verdict in order and starts no Unity' {
+            $fx = New-FixtureRepo
+            $place = Join-Path $fx.Fixture 'osm-v'
+            Invoke-Git $fx.Repo @('worktree', 'add', '-q', '--detach', (Join-Path $place 's44a-X')) | Out-Null
+            $r = Invoke-ScenarioCheckoutOperation -Operation register -Path (Join-Path $place 's44a-X') -RepoRoot $fx.Repo
+            Assert $r.Ok 'register s44a-X'
+            $driver = Join-Path $repoUnderTest 'tools/s44a-late-registration.ps1'
+            $global:LASTEXITCODE = 0
+            & $driver -RunId 'd1' -DryRun *>&1 | Out-Null
+            $code = $LASTEXITCODE
+            $records = Read-Records (Get-RunRoot $fx 's44a' 'd1')
+            $ends = @($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-end' })
+            $order = ($ends | ForEach-Object { $_.case }) -join ','
+            $rounds = foreach ($round in 'AloneA', 'AloneB', 'Control', 'LateKeep', 'LateDrop') { foreach ($n in 1..3) { "$round-$n" } }
+            $expected = (@('Builds') + @($rounds) + @('Verdict')) -join ','
+            Assert ($code -eq 0 -and $order -ceq $expected -and @($ends | Where-Object { $_.base -cne 'ok' }).Count -eq 0) "s44a dry-run exit $code order $order"
+            $lines = @($records | Where-Object { -not $_.Contains('event') -and $_.Contains('kind') })
+            Assert (@($lines).Count -eq 17 -and @($lines | Where-Object { @($_.runs | Where-Object { $_.status -cne 'dry-run' }).Count -gt 0 }).Count -eq 0) 'dry-run case lines'
+            Assert ((Invoke-Git (Join-Path $place 's44a-X') @('status', '--porcelain')) -eq $null) 's44a-X not clean'
+            Assert (-not [IO.Directory]::Exists((Join-Path (Get-RunRoot $fx 's44a' 'd1') 'evidence'))) 'dry-run saved evidence'
         }
 
         Run 'AC9 the S4-3a driver saves receipt copies under names within the foundation limit' {
