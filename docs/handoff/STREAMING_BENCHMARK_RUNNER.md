@@ -2,16 +2,17 @@
 
 ## 0. メタデータ
 
-- type: `slice` / status: `C`（revision 3、発見 C 2 巡目の静的レビューで阻害指摘なし・起点 filter の Unity test 未実行）
+- type: `slice` / status: `C`（revision 3、発見 C 2 巡目で阻害指摘なし。起点 filter の Unity test は現 implementation head で 57 件 Passed。次は判定 C）
 - branch: `codex/streaming-benchmark-s9a2`
 - implementation base commit: `61a1b6adf40c8f83b58778fd7cc5bfc2eec59617`
 - implementation head commit: `79197c09d373240733b12931a507b2ab946fccbb`
 - A3 凍結記録: owner が 2026-11-29 に PR #229 revision 2 の外部レビューを踏まえ「Blockerなし、凍結」と指示。Q1〜Q4 を下記のとおり反映した revision 3 を凍結。
 - risk: normal。owner: root。created: 2026-11-29。expires: 2026-12-31 または置換 revision。
 - harvest to: `docs/handoff/STREAMING_POLICY_BENCHMARK.md` §4・§5（次スライスへの契約）。
-- Phase A snapshot / B result: ローカル固定済み（未昇格）。Phase A snapshot は動作確認・発見 C 1 巡目・差し戻し対応の B・発見 C 2 巡目が取得・閲覧済み。B result は現 implementation head の版をローカル固定済み（未昇格）、発見 C 2 巡目が取得・閲覧済み。head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348` の B result は保持。動作確認の生記録: 訂正版 r2 をローカル固定済み（未昇格）、発見 C 1 巡目・差し戻し対応の B・発見 C 2 巡目が取得・閲覧済み。最初の r1 は環境の記述に誤りがあり、保持したまま r2 で置き換えた（r1 の取得案内に置換先を明記）。判定 evidence / C' blind bundle: 未生成。
-- 発見 C の固定入力: 1 巡目（head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348`）と 2 巡目（現 implementation head。完全 diff・stat・name-status・1 巡目 head からの修正 diff・機械検査・Unity 占有の観測）をローカル固定済み（未昇格、所見なし）。2 巡目は送信側の別 process fetch で全 file の hash 一致、受取側の取得・閲覧は未確認。
-- 引継ぎ票: 次は Phase C（発見 C 2 巡目の続き。B と発見 C の往復は 1/4 巡のまま）。B と異なるモデルで行う。読む範囲は既定（§0〜§8）。次の作業は、現 implementation head で §5 の起点 filter を `pwsh tools/run-tests.ps1 -Filter OneStarMaker.Tests.Streaming.Benchmark` で 1 回実行し、XML・log・step、Unity の終了と runner の exit を別々に記録して、XML の実行名を §7 発見 C 2 巡目の対応表と照合すること。静的レビューの結論と未確認は §7。起動の前に Harness README の native stall の停止規則を読み、他の Unity process と他の作業（s44c など）が Unity を使っていないことを確認する。使用中なら起動せず待つか返す。他の process は止めない。Unity test は sandbox 外の承認済み経路で起動する。全 EditMode は判定 C で行い、ここでは実行しない。起点 filter の結果が阻害指摘を生まなければ、判定 C（GO 候補 head）へ進めるかを記録する。GO 判定はせず、C′ を起動しない。動作確認は再実行していない（理由は §6）。判定 C で使う実環境の観測は GO 候補 head で揃える。権限は作業 checkout の読取、Unity test の実行、Artifact Storage の通常操作。入力の取得案内（Phase A snapshot・現 head の B result・動作確認 r2・発見 C 2 巡目の固定入力）は同一 PC の次担当へ非公開で引き渡す。C′ に発見 C の所見を渡さず、B result へ転載しない。判定 evidence と C′ blind bundle は未生成。push はしていない。引き継ぐ commit SHA は票の外で渡す。
+- Phase A snapshot / B result: ローカル固定済み（未昇格）。Phase A snapshot は動作確認・発見 C 1 巡目・差し戻し対応の B・発見 C 2 巡目・その続きが取得・閲覧済み。B result は現 implementation head の版をローカル固定済み（未昇格）、発見 C 2 巡目・その続きが取得・閲覧済み。head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348` の B result は保持。動作確認の生記録: 訂正版 r2 をローカル固定済み（未昇格）、発見 C 1 巡目・差し戻し対応の B・発見 C 2 巡目・その続きが取得・閲覧済み。最初の r1 は環境の記述に誤りがあり、保持したまま r2 で置き換えた（r1 の取得案内に置換先を明記）。判定 evidence / C' blind bundle: 未生成。
+- 発見 C の固定入力: 1 巡目（head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348`）と 2 巡目（現 implementation head。完全 diff・stat・name-status・1 巡目 head からの修正 diff・機械検査・Unity 占有の観測）をローカル固定済み（未昇格、所見なし）。2 巡目は送信側の別 process fetch で全 file の hash 一致、発見 C 2 巡目の続きが取得・閲覧済み。
+- 発見 C 2 巡目の続きの起点 filter の生証拠（現 implementation head。results.xml・unity.log・step.json・runner の stdout と exit・起動前の Unity 占有・§7 の照合表との対応）: ローカル固定済み（未昇格、所見なし）。送信側の別 process fetch で全 9 file の hash 一致、受取側の取得・閲覧は未確認。判定 evidence ではない。
+- 引継ぎ票: 次は Phase C の判定 C（GO 候補 head は現 implementation head）。B と異なるモデルで行う。B と発見 C の往復は 1/4 巡で終わった。読む範囲は既定（§0〜§8）。次の作業は §5 の判定必須（fixture 全件と最終全 EditMode）を高コスト証拠の順序（非高コストの必須 case → 暫定 C′ → 全回帰 → 判定 C の最終判定と最終 C′）で GO 候補 head に揃えること。発見 C の結論・起点 filter の結果と未確認は §7。判定 C を完了と記録する前に、GO 候補 head の実環境の観測（動作確認と同じ実 Controller の小疎通。今ある r2 は旧 head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348` の観測）を B 以外の担当が取る。Unity を起動する前に Harness README の native stall の停止規則を読み、他の Unity process と他の作業（s44c など）が Unity を使っていないことを確認する。使用中なら起動せず待つか返す。他の process は止めない。Unity test は sandbox 外の承認済み経路で起動する。権限は作業 checkout の読取、Unity test と Editor の実行、Artifact Storage の通常操作。入力の取得案内（Phase A snapshot・現 head の B result・動作確認 r2・発見 C 2 巡目の固定入力・起点 filter の生証拠）は同一 PC の次担当へ非公開で引き渡す。C′ に発見 C の所見を渡さず、B result へ転載しない。判定 evidence と C′ blind bundle は未生成。push はしていない。引き継ぐ commit SHA は票の外で渡す。
 
 ## 1. 目的と対象外
 
@@ -166,6 +167,25 @@ findings ledger（全件 発見 C 1 巡目・Claude Opus 5.5・unique）: D1 sem
 未確認: 現 head の Editor compile と起点 filter の実行結果（B の offline compile は Editor compile の代わりにならない）。追加した照合が誤った実装で落ちることは静的な確認だけで、実行では確かめていない。
 
 findings ledger（2 巡目）: 新規の指摘なし。D1〜D3 は resolved（修正 commit `79197c09d373240733b12931a507b2ab946fccbb`、静的確認。実行確認は未了）、N2 accepted・確認済み、N1・N3・N4・N5 は B の不採用に同意。
+
+### 発見 C 2 巡目の続き: 起点 filter の実行（implementation head `79197c09d373240733b12931a507b2ab946fccbb`）
+
+- 種別: 発見 C（2 巡目の続き）。GO 判定はしない。C′ は起動しない。担当: B と異なるモデルの新 session（Claude Opus 5.5、`claude-opus-5-5`）。
+- 開始時の照合: 渡された commit `eac6fb7146a07611ea92a28cee50f260e04b0e97` と HEAD が一致し作業ツリーは clean。implementation head は HEAD の祖先で、HEAD までの差分は本 HANDOFF だけ。凍結 commit から HEAD までの変更は §0・§6・§7 だけ。PR #229 の状態ブロックの引き継ぐ commit と base / head は §0 と一致、新着は無し。
+- 入力: 凍結 Phase A snapshot（payload の SHA256 が凍結 commit の HANDOFF と一致）、現 head の B result、動作確認 r2、発見 C 2 巡目の固定入力をそれぞれ取得（manifest 検証 passed）・閲覧した。
+- 起動前の確認（2026-11-30 07:52 +09:00）: Unity process は無く、この worktree と s44c 系 checkout に UnityLockfile は無い。別 session `s44c-discovery-c`（07:50 起動、REGISTRATION_LIFETIME_SPIKE の発見 C）が動いていたが、Unity の子 process は無かった。他の process には触れていない。
+- 実行: `pwsh tools/run-tests.ps1 -Filter OneStarMaker.Tests.Streaming.Benchmark` を sandbox 外の承認済み経路で 1 回（runner 開始 07:53:01）。実行中は unity.log だけを見た（progress・sidecar は開いていない）。license は `LicenseClient-void` に接続。Unity 6000.6.9f1（6000.6.9.9192743）、`-nographics`。
+- 結果（それぞれ別に記録）:
+  - XML: 07:53:42 に完成。root Passed、total 57 / passed 57 / failed 0 / skipped 0 / inconclusive 0。
+  - step: `status=passed`、`exitCode=0`、failure なし、compileErrors なし。unity.log の `error CS` は 0 行。
+  - Unity の終了: 自然終了（07:53:55、終了コード 0）。runner の exit 後に Unity process は無い。stall なし、停止操作なし。
+  - runner の exit: 0（07:53:55）。
+- §7 の照合表との対応: 表の 23 個の名前（Runner 7、Metrics 16）はどれも XML にあり、その 29 case（Runner 7、Metrics 22）は全件 Passed。XML の Runner・Metrics の case のうち表に無いものは 0。filter に当たる既存の `StreamingBenchmarkBackendTests`（S-9a-1）は 28 case が全件 Passed、その他の test は 0。Metrics の 22 の内訳は、通常の test 14 と TestCase 2 本の 8 case（2 巡目の「test 14 と TestCase 8」はこの意味）。
+- コンパイル: この batch run が現 head の project を compile し、compile error は 0。窓のある Editor の compile は行っていない。
+- 結論: 起点 filter は阻害指摘を生まなかった。現在の問いを阻害する欠陥: なし。B 適応・A 再開の対象なし。B と発見 C の往復は 1/4 巡で終わり、次は判定 C（GO 候補 head = 現 implementation head）。
+- 判定 C までに未了のもの: 判定必須のうち最終全 EditMode（高コスト証拠）。GO 候補 head での実環境の観測（動作確認 r2 は旧 head の観測）。判定 evidence と C′ blind bundle の生成。この run の生証拠は発見 C の記録で、判定 C の入力に使うかは判定 C が §5 で決める。
+- 証拠: 上の生出力・占有の観測・照合の対応をローカル固定済み（未昇格、所見なし。取得案内の所在は §0）。
+- findings ledger（2 巡目の続き）: 新規の指摘なし。D1〜D3 の照合を加えた test は現 head で Passed。誤った実装でそれらが落ちることは、引き続き静的な確認だけ。
 
 ## 8. Phase C'
 
