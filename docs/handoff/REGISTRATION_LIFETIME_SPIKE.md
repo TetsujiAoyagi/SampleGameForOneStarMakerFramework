@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4c。S4-4 を 3 行に分けた時の分け方は program の S4-4a の行と、S4-4a の A3 の承認（2026-11-29）による）
-- status: `A`（A3 の統合案 revision 2。外部計画レビューの 2 巡目を反映。未凍結）
+- status: `A`（A3 凍結済み。revision 2。次は Phase B）
 - branch: `claude/registration-lifetime-spike`（PR の base は `develop`）
 - implementation base commit: `9bb745daae5f247f83570eb6d423b1e9a50c58a8`（`develop`、2026-11-29。S4-4a の merge の後）
 - implementation head commit: `未固定`
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 承認者 owner（root）、2026-11-29、対象 revision 2（外部計画レビューの 2 巡目の指摘を反映した版。PR #226）。根拠: owner が Draft PR の 2 巡目のコメントを確かめた後の凍結の指示（「コメント確認して、その後で凍結しよ」）。同じ指示で D-1（目的・利用者の 2 欄の文言）を推奨案どおり承認とした。次の担当は Phase B
 - risk: `high`（製品 code は変えない。program の行の指定が `high`。答えが `ContentDirectoryLayers` の巻き戻しの再試行の前提と S4-4b の登録の形を決める。Phase D まで、Editor の全ての process で読まれる `[InitializeOnLoadMethod]` を 1 つ test の asmdef に置く。§3）
 - owner: root（依頼者）
 - created: 2026-11-29
@@ -18,11 +18,12 @@
 - Phase A snapshot の取得案内・状態: 該当なし（機械向けの期待値・照合 script は無い。§5。レビューの入力は本書と base の code だけ）
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: A3（owner の凍結の判断）。
-  - 次の作業: Draft PR での外部計画レビューと owner の凍結の判断（§2.11 の D-1 を含む）。凍結の後に Phase B。
-  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
-  - 必要な権限: 読み取りだけ（Unity、資格情報、network は要らない）。
-  - 停止規則: §2.6。凍結の前に Phase B を始めない。
+  - 次の Phase・役割: Phase B（実装）。
+  - 次の作業: §3 の file を §4 の順で実装し、§4 の手順 4 で harness の成立を確かめ（判定の入力にしない）、全 EditMode 回帰を通して、implementation head を固定し、§6 と本票を動作確認の担当（または発見 C）へ書き換える。
+  - 読む範囲: 既定（§0〜§5）。§5.1 は採否の経緯で、実装の根拠は §2〜§5 の本文にある。
+  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head 欄は `未固定` で、B は本票の次担当 B と §0 の A3 凍結記録を照合してから始める。
+  - 必要な権限: Unity Editor（batch の `run-tests.ps1` と、基盤が起こす窓のある Editor）、検証用の checkout の操作（基盤の `scenario-checkout.ps1`）、user の `EditorPrefs` の 1 つの値の読み書き（Script Changes While Playing。§2.1 の run の元の値に戻す）。資格情報・network・Artifact Storage は要らない。
+  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たれば実装を止めて Phase A へ返す。§5 の未知の操作経路が不成立の時は、そこに書いた対応（B 適応か Phase A へ戻す）に従う。B の session で取った record は判定の入力にしない。
   - 引き渡さないもの: なし。
 
 ### 実測の方法
@@ -272,11 +273,13 @@ program §8 の S4-4c の行の項目と、S4-4a の HANDOFF が S4-4c へ送っ
 
 ### 2.11 owner の裁定を待つ項目と、決定済みの項目
 
-**owner の裁定を待つ項目**
+**owner の裁定（A3 の凍結で決定）**
 
 | ID | 何を決めるか | 推奨案 | 理由 | 認めない時 |
 |---|---|---|---|---|
 | D-1 | 目的・利用者の 2 欄の文言（新規。A2 の前の owner の承認は無い） | 今の文言で承認する | program の行の問いをそのまま測れる形に書き直しただけで、利用者の入力を増やしていない。答えを受けて決める物（巻き戻しの再試行の前提、S4-4b の形）を目的に書いた。A2 の目的レビューも文言を問う指摘を出していない | 文言を直し、目的レビューをやり直してから凍結する |
+
+- D-1 の決定: 推奨案どおり承認（owner、2026-11-29、A3 の凍結の指示で）。
 
 **決定済みの項目（担当が決めた。理由つき）**
 
@@ -300,7 +303,7 @@ program §8 の S4-4c の行の項目と、S4-4a の HANDOFF が S4-4c へ送っ
 
 ### 2.12 未決事項
 
-- なし（owner の裁定は §2.11）。
+- なし（D-1 は A3 の凍結で決定した。§2.11）。
 
 ## 3. 責務マップ
 
@@ -425,6 +428,7 @@ program §8 の S4-4c の行の項目と、S4-4a の HANDOFF が S4-4c へ送っ
 | R2-P2 | §5 の数える区間が時刻のまま。AC8 の既知の failure を全て除いた時の root `Failed` の扱い | 採用 | §5 を行の順と Editor の log の印に揃えた。AC8 に、failed が全て (1) の時は root `Failed` でも合格と読む分岐を書いた（常設の裁定の範囲の読み方の確定） |
 
 - 再レビューの要否: 判定の写しを閉じる変更だけで、round・観測・製品の口の使い方・基盤の境界を変えていないので、A2 の観点の再レビューも外部計画レビューの 3 巡目も行わず、owner の凍結の判断へ進む。
+- A3 の凍結: owner が 2 巡目のコメントの確認と revision 2 への反映の後に凍結を指示した（2026-11-29）。凍結の対象は revision 2、次の担当は Phase B（§0）。
 
 ## 6. Phase B 実装結果
 
