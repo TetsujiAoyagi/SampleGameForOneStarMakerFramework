@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4c。S4-4 を 3 行に分けた時の分け方は program の S4-4a の行と、S4-4a の A3 の承認（2026-11-29）による）
-- status: `A`（A3 凍結済み。revision 2。次は Phase B）
+- status: `B`（Phase B 完了。次は動作確認）
 - branch: `claude/registration-lifetime-spike`（PR の base は `develop`）
 - implementation base commit: `9bb745daae5f247f83570eb6d423b1e9a50c58a8`（`develop`、2026-11-29。S4-4a の merge の後）
-- implementation head commit: `未固定`
+- implementation head commit: `9f9762d7bac78d987a49c8778576bd01eb024edb`
 - A3 凍結記録: 承認者 owner（root）、2026-11-29、対象 revision 2（外部計画レビューの 2 巡目の指摘を反映した版。PR #226）。根拠: owner が Draft PR の 2 巡目のコメントを確かめた後の凍結の指示（「コメント確認して、その後で凍結しよ」）。同じ指示で D-1（目的・利用者の 2 欄の文言）を推奨案どおり承認とした。次の担当は Phase B
 - risk: `high`（製品 code は変えない。program の行の指定が `high`。答えが `ContentDirectoryLayers` の巻き戻しの再試行の前提と S4-4b の登録の形を決める。Phase D まで、Editor の全ての process で読まれる `[InitializeOnLoadMethod]` を 1 つ test の asmdef に置く。§3）
 - owner: root（依頼者）
@@ -18,12 +18,12 @@
 - Phase A snapshot の取得案内・状態: 該当なし（機械向けの期待値・照合 script は無い。§5。レビューの入力は本書と base の code だけ）
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。
-  - 次の作業: §3 の file を §4 の順で実装し、§4 の手順 4 で harness の成立を確かめ（判定の入力にしない）、全 EditMode 回帰を通して、implementation head を固定し、§6 と本票を動作確認の担当（または発見 C）へ書き換える。
-  - 読む範囲: 既定（§0〜§5）。§5.1 は採否の経緯で、実装の根拠は §2〜§5 の本文にある。
-  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head 欄は `未固定` で、B は本票の次担当 B と §0 の A3 凍結記録を照合してから始める。
-  - 必要な権限: Unity Editor（batch の `run-tests.ps1` と、基盤が起こす窓のある Editor）、検証用の checkout の操作（基盤の `scenario-checkout.ps1`）、user の `EditorPrefs` の 1 つの値の読み書き（Script Changes While Playing。§2.1 の run の元の値に戻す）。資格情報・network・Artifact Storage は要らない。
-  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たれば実装を止めて Phase A へ返す。§5 の未知の操作経路が不成立の時は、そこに書いた対応（B 適応か Phase A へ戻す）に従う。B の session で取った record は判定の入力にしない。
+  - 次の Phase・役割: 動作確認（Phase B の後）。
+  - 次の作業: implementation head の検証用の checkout で、§5 の検証経路の操作（driver）を各 round の種類について 1 回軽く実行する（`-Only Build,Clean-1,KeepNoReload-1,CompileNoKeep-1,KeepEnterReload-1,CompileInPlay-1` と新しい RunId）。§6 の「動作確認」に生の観測と、期待と違う物を書き、違えば B へ差し戻す。成り立てば本票を発見 C へ書き換える。Phase B の harness の確認（§6）の record は使わない。
+  - 読む範囲: 既定（§0、§5、§6）。record の値の表記は §6 の「実装」にある。
+  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
+  - 必要な権限: Unity Editor（batch の `run-tests.ps1` と、基盤が起こす窓のある Editor）、検証用の checkout の操作（基盤の `scenario-checkout.ps1`）、user の `EditorPrefs` の 1 つの値（`ScriptCompilationDuringPlay`）の読み書き。資格情報・network・Artifact Storage は要らない。
+  - 停止規則: Build の batch の Unity が XML の完成の後に終わらない時は `tools/Harness/README.md` の停止規則で止める（Phase B で 2 回出た。§6）。driver は `-Only` の値を配列で受けるので、`pwsh -File` ではなく PowerShell の中から `& ./tools/s44c-registration-lifetime.ps1 -RunId <id> -Only A,B` で呼ぶ。
   - 引き渡さないもの: なし。
 
 ### 実測の方法
@@ -320,7 +320,8 @@ program §8 の S4-4c の行の項目と、S4-4a の HANDOFF が S4-4c へ送っ
 
 - 行数の警報: どの新規の file も 500 行を超えない見込み。`LifetimeProbe.cs` が超えても分けない（上の理由）。既存の共有の file `ScenarioDriver.Tests.ps1` は 459 → 約 479 行（約 4%）。
 - 新しい公開 API: なし。asmdef の参照の追加: なし。新しい asmdef: なし。状態の一覧の変更: なし（`SceneState` に触れない）。
-- 基盤（`Scenario.psm1`）は変えない見込み。変える時は §2.9 の規則に従い、この表に行を足して記録する。
+- 基盤（`Scenario.psm1`）は変えなかった（Phase B）。
+- Phase B で足した file（B 適応。§6）: `.gitattributes` に 1 行（`tools/s44c-domain-reload-on.patch    text eol=lf`）。`core.autocrlf` の checkout では patch が CRLF で取り出され、LF の `EditorSettings.asset` に当たらないため（`PlayerOverlayEdits/*.patch` の行と同じ理由）。Phase D に patch と一緒に消す。
 
 ## 4. 実装計画
 
@@ -346,7 +347,7 @@ program §8 の S4-4c の行の項目と、S4-4a の HANDOFF が S4-4c へ送っ
   - **担当:** 判定 C の実行担当（B の session ではない。B の session が取った record は判定の入力にしない）。
   - **環境・初期状態:** この PC。全ての Unity Editor を閉じる。検証用の checkout は基盤が `<主の worktree の親>\osm-v\s44c-X` に GO 候補 head で用意する（無ければ作る）。前の run の外部 root が残っていてもよい（run id で分かれる）。
   - **操作:** `pwsh tools/s44c-registration-lifetime.ps1 -RunId <id>`（GO 候補 head の checkout で）。driver は `Build`（`LifetimeBuilds.FirstProcess`、`-ExpectedTotal 1`）→ 15 の round（`Clean` ×3、`KeepNoReload` ×3、`CompileNoKeep` ×3、`KeepEnterReload` ×3（固定 patch を当てる）、`CompileInPlay` ×3）の順に、それぞれ別の Unity process で走らせ、各 case の後に record と Editor の log を `evidence/<case>/<試行>/` へ退避する。
-  - **止まった時の回復:** (1) Unity が終わらない時は `tools/Harness/README.md` の停止規則で止める。(2) 基盤が checkout を隔離した時（Unity の終了を確かめられない、trigger が戻らずに case の後の `git status` に出た）は、基盤が process の終了を確かめた後に、README の手で戻す手順に従って `unity/Assets/OneStarMaker/Tests/Editor/Spikes/RegistrationLifetime/LifetimeTrigger.cs` を GO 候補 head の bytes に戻し、`scenario-checkout.ps1 -Operation release` で戻す。(3) Script Changes While Playing を `driver.jsonl` の run の元の値へ戻す（Editor の Preferences の General、または読む・送る `eval` の `EditorPrefs`。key の名前は B が Phase B で確かめて本節に書く）。(4) `-Only <残りの case>` で続ける。止まった round の record は未判定か「答えにできる失敗」かを §2.5 で読み、未判定なら §2.5 の取り直しの規則に従う。
+  - **止まった時の回復:** (1) Unity が終わらない時は `tools/Harness/README.md` の停止規則で止める。(2) 基盤が checkout を隔離した時（Unity の終了を確かめられない、trigger が戻らずに case の後の `git status` に出た）は、基盤が process の終了を確かめた後に、README の手で戻す手順に従って `unity/Assets/OneStarMaker/Tests/Editor/Spikes/RegistrationLifetime/LifetimeTrigger.cs` を GO 候補 head の bytes に戻し、`scenario-checkout.ps1 -Operation release` で戻す。(3) Script Changes While Playing を `driver.jsonl` の run の元の値へ戻す（Editor の Preferences の General、または読む・送る `eval` の `EditorPrefs`。key は `ScriptCompilationDuringPlay`（int。0 が Recompile And Continue Playing。Phase B の harness の確認で読めた。この PC の値は 2））。(4) `-Only <残りの case>` で続ける。止まった round の record は未判定か「答えにできる失敗」かを §2.5 で読み、未判定なら §2.5 の取り直しの規則に従う。
   - **観測と合否:** run の root の `driver.jsonl`（`case-end` の `base` が `ok`、run の元の値、期限切れの時の分類の材料）、各 case の `base/` の原出力（`git status`、Editor の log）、`evidence/` の record。合否は §2.4 と §2.5 で、判定 C が record の観測の行と log の行と Editor の log から自分で読む。
   - **保存と受け渡し:** run の root（`driver.jsonl`、`base/`、`evidence/`）を判定 C の evidence bundle に収め、C' の blind bundle には record・Editor の log・原出力と本書の §2 だけを入れる（判定 C の所見を入れない）。
 - 未知の操作経路の疎通結果と、必要な検証支援・確認地点:
@@ -432,11 +433,27 @@ program §8 の S4-4c の行の項目と、S4-4a の HANDOFF が S4-4c へ送っ
 
 ## 6. Phase B 実装結果
 
-- 実装:
-- HANDOFF との差:
-- 未実行:
-- implementation head commit:
-- Phase B 担当・モデル・ベンダー:
+- 実装: §3 の file を §4 の順で実装した。`LifetimeBuilds.cs`（276 行）、`LifetimeProbe.cs`（642 行。§3 のとおり分けない）、`LifetimeTrigger.cs`（16 行）、`tools/s44c-registration-lifetime.ps1`（333 行）、`tools/s44c-domain-reload-on.patch`、`ScenarioDriver.Tests.ps1`（459 → 480 行。走査の列に 1 項目と `-DryRun` の case の順の test 1 つ）、Spikes の folder の `.meta`。製品の code・設定・asmdef は 0 件。基盤は変えていない。
+  - record の値の表記（判定 C の照合が §2.1 の語へ写す）: 生の排他の open は `opened`（開けた）/ `sharing-violation`（共有違反）/ `error: <型> 0x<HResult>`。native の一覧は観測の行の `native` に `listed`（取得の成否）・`total`・`d`・`other`（非 D）・`unknown`（同定不能）と handle ごとの `class`。gate の予約は `gate.reserved` と層ごとの `identity`・`target`・`path`（正規化した値）・`isD`。登録と N は `result` が `success` / `failure`（`exceptionType`・`code`・`message`）。削除の lease は `result` が `acquired` / `rejected`（`rejection`）と `dispose`、直前・直後の一覧は `nativeBefore`・`nativeAfter`。操作と観測点は `<名前>-begin` と `<名前>` の行の対で、結果の行の `outcome` が `exception` なら probe 自身の失敗（harness。driver はそこで列を止め、終了行の `completed` を偽、`stoppedAt` にその段を書く）。事象の送りの直前に `event-send` の行（`point` は `play-<n>`・`exit-<n>`・`trigger`・`restore-trigger`・`script-reload`）、reload の行は `reload`（`playing`・`willChangePlaymode`・`compiling`）、heartbeat は 2 秒ごとの `heartbeat`、log は `log`（`logType`・`message`・`thread`）。全ての行が `type`・`at`・`domain`（domain id）・`thread` を持つ。各行と同じ印を `[s44c]` の接頭辞で Editor の log にも書く。
+  - driver の round の case の名前は `<round の種類>-<1〜3>`。record は外部 root の `life/records/<case>.jsonl`、第 1 process の値は `life/first.json`、各 case の後に `evidence/<case>/<試行>/` へ `record.jsonl`・`editor.log`・`summary.json`（Build は `first.json`・`record.jsonl`）を退避する。reload を待つ期限が切れた時は `driver.jsonl` に `step=reload-wait` の行（分類の材料: 最後の事象の送りの後の heartbeat の数、`isCompiling` の真の有無、reload の行の数、最後の heartbeat と最後の行）を書く。
+- HANDOFF との差（全て B 適応。契約と責務配置を変えない）:
+  - **Play の入口の明示の設定の置き場:** §2.1 と §4 の手順 3 は「ignore される設定 file に `Set-ScenarioFile` で書く（S4-3a と同じ手段）」としたが、今の SampleGame の入口が明示の設定として読む層は、tracked の `Assets/SampleGame/Config/app-config.json`・環境変数・command line・SessionState の ledger だけで、ignore される file の層が無い。中身は B が決める（§4 の手順 3）とされていたので、Editor の process の環境変数 `SAMPLEGAME_CONTENT__RUNTIMEMODE=addressables` を round の開始時に送る `eval` で置く形にした（入口の判定表の `ExplicitSetting` の環境変数の層。file を書かず、process と一緒に消える。Game を差し替えた時に直すのは driver の 1 箇所だけ）。各観測点と record の先頭に値を書く。harness の確認で、全ての round の観測点で gate の予約なし・非 D 0 件（Game が directory を登録していない）、基盤の case の後の `git status` が空だった。
+  - **`.gitattributes` の 1 行:** §3 の注記のとおり。AC6 の `git diff --stat` に出る（§3 の表の外の file）。
+  - **implementation base からの差に develop の merge が入る:** owner の指示で Phase B の開始時に `develop`（`bbecda5f`）を merge した（`62122836`。AGENTS.md と workflow の文書 4 file）。AC6 の `git diff --stat <implementation base> <implementation head>` には、この merge の 4 file（`AGENTS.md`、`.agents/skills/osm-workflow/references/` の 3 file）も出る。Phase B の commit が変えた file は `git diff --stat 62122836 <implementation head>` で読む。
+  - **Unity の終了 stall の扱い:** harness の確認の Build の batch で、XML の完成の後に Unity が終わらない既知の stall が 2 回出た（b1・b3）。README の停止規則の条件（command line が検証用の checkout の project、作成が run の開始より後、親がその run の `run-tests.ps1` の pwsh）を確かめて CIM で止め、`stall-note.txt` を run の証拠に添えた。判定 C の測定の run でも起こりうる（AC8 の既知の受容 (3) と同じ事象）。
+- harness の確認（§4 の手順 4。B の session の record で、判定の入力にしない）: RunId `b1`（Build・Clean-1）、`b2`（Build と 5 種を 1 つずつ）、`b3`（Build・CompileNoKeep-1・CompileInPlay-1）。途中で直した harness の誤りは 4 つ（build の後に root の object が偽 null になり `TryCreate` が null と読んだ → 読み直す。schema 2 の entry に file の GUID と local file id が無く製品の照合が登録を拒んだ → 製品の adapter と同じ取り方。trigger の comment が置き換え対象の行を重ねて書いていて probe が拒んだ → comment を直した。拒まれた trigger と変化の無い戻しの後に reload を 600 秒待った → probe の失敗で止める）。最終の確認は `157bdd04`（b2 の Build・Clean・KeepNoReload・KeepEnterReload）と `9f9762d7`（b3 の Build・CompileNoKeep・CompileInPlay）で、両者の差は trigger の comment と driver の待ちだけ。手順 4 の 6 項目:
+  - (1) 主 2 と対照 3 の trigger: Play の中で compile と domain reload が起き、Play が続いた（reload の行の `playing` が真、heartbeat の `compiling` が真、Or の domain id が Ot と違い `isPlaying` が真）。
+  - (2) reload の行・heartbeat・log の行: test の asmdef の `[InitializeOnLoadMethod]` から書けた（全ての reload で reload の行、round の間ずっと heartbeat）。
+  - (3) reload をまたいだ読む `eval`: 主 1 の Play 1 と Play 2、`Clean` の O8、対照 3 と主 2 の Or と戻しで通った。
+  - (4) 入口の設定: 上の環境変数で Game は directory を登録せず（全ての観測点で gate の予約なし・非 D 0 件）、tracked の file を書かなかった。Game の起動の Error・Exception（数える区間の外）: Play 1 の起動で `ArgumentOutOfRangeException`（b2 の Clean-1・KeepNoReload-1。b2 の KeepEnterReload-1 と b3 では出ず）、Play の中の compile の後に Play を出る時に `InvalidOperationException: UICommon was disabled before its panel became ready.`（b3 の対照 3 と主 2 の両方。§2.2 の (j) の事象の区間の外の、exit の送りから O4 まで）。どちらも数える区間の外なので、添えるだけで足りると判断した（出所は推測しない）。DebugStudio に繋がらない Warning が Play ごとに出る。
+  - (5) log の行と Editor の log: 操作と観測点の印を両方に書き、reload の前後で record の log の行が続くことを見た。reload の間に driver の読む `eval` が残す `Main thread operation timed out` の Error（b2 の Clean で 3 件）は、reload の待ちの最初の 30 秒に `eval` を送らないようにした後（b3）は出なかった。log の行と Editor の log の重なりと欠けの照合（穴を Editor の log で埋める範囲）は判定 C が行う。
+  - (6) reload の後の native の一覧の root: 読めた（同定不能 0 件）。
+  - 基盤: 全ての case の `case-end` の `base` が `ok`、隔離なし。Script Changes While Playing の run の元の値は 2 で、0 にした round の後に毎回 2 に戻った。
+- 機械検査（`9f9762d7`）: `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1` は 16 executed、0 failed（本書の `-DryRun` の test と走査を含む）。`tools/contract-audit.ps1` は errors 0。`tools/docs-audit.ps1` は検査 1・2 に違反なし（警告 2 件は他の HANDOFF の harvest の時期）。
+- 全 EditMode 回帰（§4 の手順 5、AC8）: 主の checkout の `9f9762d7` で `pwsh tools/run-tests.ps1`（`-OutputRoot TestResults/s44c-b-regression`）。XML の root result `Passed`、total 2758、passed 2697、failed 0、inconclusive 25、skipped 36。XML の完成の後に Unity が終わらない既知の stall が出たので、README の停止規則の条件（command line がこの checkout の project、作成が呼び出しの後、親がこの `run-tests.ps1` の pwsh、log が 3 分以上止まり thread が 2 本以下）を確かめて CIM で止め、`stall-note.txt` を出力に添えた。このため `step.json` は `status=failed`・`exitCode=1` で、この取得は自然終了の証拠ではない（AC8 の既知の受容 (3) の事象。判定は GO 候補 head で判定 C が取り直す）。回帰の Unity の log に spike の印（`[s44c]`）と spike の Error は無かった（`[InitializeOnLoadMethod]` は印が無いので何もしなかった）。
+- 未実行: driver の測定の run（Build と 15 の round）と判定（判定 C の実行担当）。
+- implementation head commit: `9f9762d7`
+- Phase B 担当・モデル・ベンダー: Claude Code の session（Anthropic、Claude Opus 5.5）。
 
 ### 動作確認
 
