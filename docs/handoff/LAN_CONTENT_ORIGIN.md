@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3b。分け方は §2.5）
-- status: `発見 C（2 回目）完了・阻害する finding なし・判定 C 待ち`（§7「発見 C（2 回目）」）
+- status: `判定 C 完了・C' 待ち`（§7「判定 C」）
 - branch: `claude/lan-content-origin`（PR の base は `develop`）
 - implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28、PR #219 の merge）
 - implementation head commit: `d4efe16bc842af4923a2d913bf855e5cc0d35e95`
@@ -17,16 +17,16 @@
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「取得元と取得」と「まだ保証しないこと」（LAN の取得元、期限、取得元の呼び出しの契約、stream と取得口の寿命、進捗、どの thread でも呼べること、移動の再試行）、[18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「宣言からの Play 経路」の取得の操作（LAN の設定、合流、進捗、main thread の外）、[Harness README](../../tools/Harness/README.md)「実機の検証の scenario」（補助の process の ready の待ちと実の使い方）、repo の README の「試す」7、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の行と後続へ送る入力
 - Phase A snapshot の取得案内・状態: 該当なし（機械向けの期待値・照合 script は無い。§5。A2 の入力は本書の固定 copy と base の code だけ）
 - Phase B result snapshot の取得案内・状態: 未生成（B の test の原記録はローカルの作業 directory にだけあり、保存・引渡しはしていない。判定に使う証拠は Phase C の実行担当が取り直す）
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の担当が 2026-11-29 に task `s43b-lan-content-origin` へ `evidence stage` した。取得案内は進行役の session の group の共有 notes（git 管理外）にあり、送信側の別 process の fetch と閲覧は確認済み、受け手の session での取得確認は未了
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（GO 候補 head は implementation head `d4efe16b`）。
-  - 次の作業: §5 の判定必須テスト（起点 filter の全て、最終の全 EditMode 回帰（AC17）、pwsh の 3 つの test、E 系列 L1〜L6、機械検査）を GO 候補 head で揃え、§2.7 で判定する。§6 の動作確認と B・発見 C の XML は判定の証拠ではない（判定 C が取り直す）。evidence bundle を作り、C' の blind bundle は判定 C の後に同じ commit から作る。
+  - 次の Phase・役割: C'（独立監査。高コスト証拠なし（§5）なので、この head の C' が最終 C'）。
+  - 次の作業: 判定 C と同じ implementation base / head と同じ evidence bundle から C' の blind bundle を作り（発見 C・判定 C の結論・所見・本書の §7 を含めない。review-evidence「Phase C' の blind audit bundle」）、所見を含まない取得案内を C' に渡す。C' は §5 の予約（Anthropic と OpenAI 以外の系列）で行う。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
-  - 読む範囲: 既定（Phase C は §0〜§8）。
-  - 必要な権限: Unity の EditMode の test（`run-tests.ps1`。Editor は閉じる。sandbox 外）と E 系列の driver（Unity と模擬の server を起動する。sandbox 外）。資格情報は要らない。使い回す checkout Y（`osm-v\s43b-Y`）には run `oc3` の選んだ base の記録が残っているので、E 系列の前に checkout の外へ退避する（残っていると S0 が止まる）。
-  - 停止規則: §2.7、§4 の差し戻し条件。Unity の終了 stall は Harness README の停止規則に従う。B と発見 C の往復の上限は 4 巡で、3 巡目まで使った（判定 C の差し戻しで B へ戻すと 4 巡目）。
-  - 引き渡さないもの: なし（C' の blind 入力の規則は判定 C の後に適用する）。
+  - 読む範囲: C' は本書を読まない（所定の blind 入力だけ）。blind bundle を作る担当は §0 と §8 と review-evidence の該当節。
+  - 必要な権限: Artifact Storage の通常操作（`evidence stage`・`fetch`。事前承認の範囲。非仮想化の pwsh、sandbox 外）。Unity と資格情報は要らない。
+  - 停止規則: C' の差し戻しは別に数えて 3 巡まで。C' の指摘で head が変われば判定 C からやり直す（review-evidence「判定後の head 変更」）。
+  - 引き渡さないもの: 発見 C・判定 C の結論・指摘・要約と §7（C' に渡さない）。
 
 ### 実測の方法
 
@@ -649,6 +649,32 @@ driver `tools/s43b-lan-origin.ps1`（scenario `s43b`、checkout X と Y。引数
 - 判定必須のうち未実行: 全て（発見 C は判定をしない。判定 C が GO 候補 head で揃える）。
 - 未確認事項: E 系列の GO 候補 head での観測。Editor の窓での compile 確認。tools の driver・server の行ごとの読み直し。
 - 担当・モデル（実行担当を判断担当と分けた場合は両方）: Claude Code の session（Anthropic、Claude Opus 5.5）が判断と実行を兼ねた。B・動作確認・発見 C（1 回目）と同じ model の別 session で、独立性の制約がある（owner 受容。進行役の起動指示）。
+
+### 判定 C
+
+- 種別（発見 / 判定）: 判定 C（2026-11-29）。GO 候補 head は implementation head `d4efe16b`（引き継いだ commit `98ca5313`。head からの差分は本書だけで、`unity/`・`tools/` は head と同じ）。開始時の照合: 渡された SHA と worktree の HEAD が一致し clean、`d4efe16b` は HEAD の祖先で差分は本書だけ、PR の状態ブロックの `引き継ぐ commit` と implementation base / head は §0 と一致、PR #221 の timeline に発見 C（2 回目）の後の新着なし。
+- **結論: GO。** §2.3 の不変条件 N1〜N7 を破る観測は無く、成立条件 S1〜S9 は AC1〜AC18 のとおり観測され、全 EditMode 回帰は AC17 を満たした（§2.7）。
+- 使用したevidence bundle の取得案内・状態（§0と同じ案内）: ローカル固定済み（未昇格）。中身は base..head の完全 diff・stat・name-status、下の全回帰の `results.xml`・`step.json`・`unity.log`・runner の出力、機械検査と pwsh の出力、E 系列 run `jc1` の run の root の複製（`driver.jsonl`・`base/`・`evidence/` を 1 つの zip）、照合 script とその出力、P1 の停止の note。
+- 構造適合: 発見 C（1 回目・2 回目）の記録のとおり。AC18 は Phase B の 8 つの commit（`55db14f7`〜`d4efe16b`）の file の和を取り直して確かめた（§3 の file、その `.meta`、`tools/s43b-lan-server.Tests.ps1`。README は Phase B では 1 行だけ）。AC13 は差分に `Runtime/ContentResolution/`・`AssetManagement/`・`SceneSystem/`・`Bootstrap/` が無く、`ContentSourceKind`・`ContentAcceptanceBasis` の file は差分に無い。新規・編集の `.cs` 24 file は全て先頭が `#nullable enable`、差分の追加行に `record`・`Thread.Sleep` は無く、`Task.Delay` は製品の HTTP の期限の既定の待ち（`ContentArtifactSource.cs:86`）だけ。R-3 は code で確かめた（`Runtime/BuildContent/` に `CancelAfter` なし、`HttpClient.Timeout` は `Timeout.InfiniteTimeSpan`（`:88`）、応答の期限は `_wait(_responseTimeout, phase.Token)`（`:125`）、無通信の期限は読みごとの `_wait(_idleTimeout, read.Token)`（`:218`））。
+  - 行数の警報の記録（阻害しない）: §3 の予想を超えた file は `ContentOriginTestSupport.cs`（B が §6 の差の 9 で説明済み）のほかに、`ContentArtifactSource.cs` 162 → 292（予想 約 215、+80%）、`IndexedContentOrigin.cs` 147 → 252（予想 約 185、+71%）、`ContentOriginCallScope.cs` 新 273（予想 約 150）、`ContentAcquireLauncher.cs` 286 → 476（予想 約 350、+66%）、`ContentOriginGuard.cs` 356 → 359（予想 約 330）がある（発見 C の「他の file は §3 の予想の範囲」は、この 4 file について事実と違う）。どれも 500 未満。読んだ範囲で増えた分は各 file の §3 の変更理由の中にある: HTTP の取得口は期限つきの `ResponseStream` と状態 code を返す internal の open（D-3・D-4）、`IndexedContentOrigin` は `ContentOrigins.Http` と照会ごとの取得口の所有（D-4、G-3）、scope は打ち切り・遅れた破棄・stream の数と取得口の破棄の順（D-5・D-6、R-2）だけ、launcher は ports・設定の snapshot・合流の key・進捗の値の型を同じ「1 回の操作の寿命」の file に置いた（§3 の配置の理由のまま）。独立した変更理由の混在は見つからず、分割を求めない。
+- 現在の問いを阻害する findings（違反する凍結済み条件 / 常時契約を併記）: なし。
+- 後続スライスへ移送する findings（違反根拠なし。現スライスを広げない）: 発見 C の T1・T2 のまま。新しい項目なし。
+- 実行したテストコマンドと `-Filter`、対象を選んだ理由（全て GO 候補 head `d4efe16b` の tree）:
+  - 機械: `pwsh -NoProfile -File tools/contract-audit.ps1`（exit 0、違反なし）、`pwsh -NoProfile -File tools/docs-audit.ps1`（exit 0、検査 1・2 違反なし、警告 2 件は他の HANDOFF の既存の物）。
+  - pwsh: `tools/Harness/tests/Scenario.Tests.ps1`、`tools/Harness/Tests/ScenarioDriver.Tests.ps1`、`tools/s43b-lan-server.Tests.ps1`（それぞれ `pwsh -NoProfile -File`）。
+  - Unity: `pwsh -NoProfile -File tools/run-tests.ps1`（filter なし、sandbox 外）。§5 の起点 filter の 5 つは全回帰に含まれるので 1 process にまとめ、XML の test 名と件数で集合を確かめた。
+  - E 系列: `pwsh -NoProfile -File tools/s43b-lan-origin.ps1 -RunId jc1 -Commit d4efe16bc842af4923a2d913bf855e5cc0d35e95`（`-Only` の続きなし、全 case 1 試行、sandbox 外）。走らせる前に、checkout Y の `unity/UserSettings/OSMContentBaseSelection.json`（run `oc3` の記録）を checkout の外（判定 C の作業 directory）へ移した。
+  - 全回帰と E 系列は別の Unity project（この worktree と、検証用の checkout X・Y）で、同じ時間帯に並行で走らせた。同じ時間帯にこの PC で別の session の Unity（別の checkout の EditMode の run）も走っていた。
+  - 照合: 判定 C の offline 実行（§5）。判定 C が書いた PowerShell の script が、run の root の複製の `evidence/` だけを読み、期待値（revision、manifestSha256、全体の bytes）を P1 の `last-result.json` と `transport.json` から導く。A3 で凍結した合成 fixture は無い（§5 のとおり）。初回の実行で script の不具合 2 件（時刻を秒に丸めた読み、request の path の `content/` の付け忘れ）で 2 項目が FAIL になり、script を直して同じ複製に再実行した（記録の値は変えていない）。
+- テスト結果（XML 上の実行テスト名と件数）:
+  - 機械と pwsh: 上のとおり。pwsh は 25 件 0 失敗、17 件 0 失敗、6 件 0 失敗。
+  - 全 EditMode（2026-11-29 11:34:45Z〜12:12:05Z。XML の start 11:35:33Z・end 12:11:58Z）: root result `Passed`、total 2819、passed 2759、failed 0、inconclusive 25（全て `SampleGame.Tests.Rendering.Vfx`）、skipped 35（全て `Explicit`）、`label="Ignored"` は 0。Unity は XML の後に自然に終了した（終了コード 2、終了 stall なし）。`step.json` は `failed`（理由: Inconclusive、Unity の終了コード 2、`unity.log` を読めない）。`unity.log` は runner が読む時点で他の process に開かれていて、runner の compile error の検査と log の hash が取れなかったので、判定 C が読み・書きの共有を許して開き、`error CS\d+`（大小文字を区別しない）が 0 件であることを確かめた。AC17 の判定は XML（failed 0、root `Passed`）による。起点 filter の集合: `OneStarMaker.Tests.BuildContent.Distribution` 387、`ContentStagingMoveTests` 16、`ContentOriginHeadWriterTests` 14、`ContentAcquireLauncherTests` 20、`PublishedOriginAcquireIntegrationTests` 1、計 438 で全て Passed（`HttpContentOriginTests` 27、`ContentOriginBlockingTests` 16 を含む）。
+  - offline の AC と test（XML の名前）: AC2 (a) `ContentAcquisitionTests.Progress_CountsDeliveredContentBytesPerOrigin_FromZero`、AC3 `HttpContentOriginTests.NetworkFailure_IsAnOriginSideFailure_AndTheNextOriginStillDeliversTheSameTarget`（24 case）・`CapacityRemovedThePriorInstall_ThenTheContentWasCut_IsNotFoundAndTheRemovalIsReported`・`SlowButSteadyTransfer_LongerThanThreeTimeouts_IsAcquired`・`EachQuery_ClosesItsConnectionFromTheClientSide` と `ContentHttpArtifactSourceTests` の期限・短い body・`Content-Length` なし、AC5 (e) `ContentAcquireLauncherTests.PlayEntryCandidate_WhileAcquiring_IsRefusedWithoutSelecting`、AC6・AC7 `ContentOriginBlockingTests` の 16 case、AC8 (a)(b)(c) `ContentAcquisitionTests` の `EveryOriginDeliversWrongBytes_…`・`HeadDeclaresADigestTheManifestDoesNotHave_…`・`FirstOriginCorruptContent_…`、AC9 `ContentAcquisitionTests` の 4 種類の `[Values]`、AC10 (a)〜(d)(f)(g) `ContentAcquireLauncherTests` の `SecondStartWithTheSameInputs_JoinsTheRunningOperation`・`SecondStartWithAnotherInputWhileRunning_IsRejected`（4 case）・`CancelAfterJoin_…`・`Admission_Table`・`Settings_AreReadOnceOnTheMainThread_…`・`SettingsReadThrows_IsFailedWithItsOwnNumber_WhetherOrNotRunning`、AC11 (a) `Acquisition_RunsOffTheMainThread_AndTheFollowUpRunsOnTheMainThreadInOrder`・(b) `ContentAcquisitionTests.OnTheThreadPoolWithoutASynchronizationContext_TheRealAcquisitionInstalls`、AC12 `ContentInstallerTests` の移動の再試行の 5 件と `ContentStagingMoveTests` 16、AC14 `WithoutLanBaseUrl_TheOriginListIsTheLocalOneOnly_AndAnInvalidUrlWarnsAndUsesTheLocalOrigin`・`EditorBusy_IsRejectedWithoutTouchingTheCache`、AC15 `ContentAcquisitionTests.ContentFetchLayout_AnswersAPinnedQueryOnly`。全て Passed。AC16 は pwsh の 3 つの test。
+  - E 系列 run `jc1`（2026-11-29 11:34:5xZ〜12:21:41Z）: driver の exit 0。全 9 case の `case-end` の `base` は `ok`・`failure` 空、`quarantine` なし、8 case の `restore` は `gitStatusSame`・`headSame`・`indexClean` が true。Editor 6 個と server 8 個は全て `signaled` true・`forced` false・`exitCode` 0、`helper-ready` は 8 個。P1 の batch（PID 33036）は publish の行（revision `20261129T113700887Z-ec5175b3…`）と `MemoryLeaks`・`~StackAllocator` の行の後に終わらず（thread 1 本、20 秒で CPU 時間 1814 → 1834 秒）、Harness README の停止規則の確かめ（command line は X の project、作成 11:34:56.906Z は P1 の `batch-start` の後、PID は `batch-start` の `pid`、親はこの run の driver の pwsh）の後、12:06:56Z に CIM の `Terminate`（Reason 1）で止めた（`process-exit` は `exitCode` 1・`forced` false。1 は Reason の値）。強制停止した取得で、batch の自然な終了コードは観測していない。`last-result.json` は `exitCode` 0、revision `20261129T113700887Z-ec5175b3…`、manifestSha256 `73e52bd8…5df`、head は同じ組。期待値: `transport.json` の `files` 253 個、大きさの和 6549008。
+  - 照合 script の項目（全 30 項目 PASS）: AC1（状態 `Acquired`、`targetOrigin`・`bytesOrigin` `samplegame-lan`、`Declared`、P1 と同じ revision・digest、試行の順、選んだ base の記録 1 件が同じ組、Play の `Title` の load の記録が `ContentDirectory`・`VerifiedDigest`、入口の record `EnteredPlay`・`exceptionCount` 0）。AC2 (b)（`operation` 1、`samplegame-lan`、107576 / 6549008）。AC11 (c)（止まっている間の読む `eval` 12:11:49.601Z が `stall-start` 12:11:48.438Z と `released` 12:11:49.608Z の間）。AC4 (a)（`NotFound`、LAN の Fetch `Unreachable`、server の切断から `finishedUtc` まで 0.041 秒）・(b)（理由に `HTTP response headers timed out`、止まり始めから 30.109 秒）・(c)（理由に `HTTP response body idle timed out`、30.13 秒）。3 つとも `installed/` は前と同じ・`staging/` 空、回復の取得は LAN から `Installed` で `Acquired`。AC5 (a)（`failed:Busy:Content cache lock is unavailable.`、同じ応答で `IsRunning` True と `operation` 3）・(b)（入口の record `Blocked`、理由に `Content acquisition is running`、`Content cache lock is unavailable` を含まない、`isPlaying` False）・(c)（1 つ目の番号 3 の終わりの後に `Start` が番号 4、止まりの進捗の後に Cancel を 12:19:23.598Z に送り 0.007 秒後に番号 4 の `Canceled`、2 つ目の `stall-start` 12:19:22.380Z は Cancel の前、その後の `Inspect()` は `ok`、`installed/`・`staging/` は前と同じ）・(d)（準備の取得の `playRevision` が R0、head の `stall-start` の後の 1 つの `eval` で `IsRunning` True・`Inspect()` `ok`、入口の record `Blocked`・同じ句・`isPlaying` False）。F5 の観測の成立（L1 1.17 秒、L4 (d) 1.99 秒、L4 (a)(b) 2.10 秒、L6 1.99 秒。どれも 30 秒未満で間に `closed` なし）。AC8 (a)（`IntegrityFailure`、LAN の Fetch `Integrity`、cache 空）・(c)（`Acquired`、手元の Fetch `Integrity` → LAN の Fetch `Installed`）。AC10 (e)（2 つの `Start` が番号 1、content の 253 個の path が各 1 回の `completed`）。
+- 判定必須のうち未実行: なし。
+- 未確認事項: Editor の窓での compile 確認（判定必須ではない。全回帰の batch の compile と E 系列の窓の Editor の起動は通った）。P1 の batch の自然な終了コード（強制停止。publish の出力と `last-result.json` は取れた）。evidence bundle の受け手の session での取得確認（送信側の別 process の fetch・展開・閲覧と照合 script の再実行は通った）。
+- 担当・モデル（実行担当を判断担当と分けた場合は両方）: Claude Code の session（Anthropic、Claude Opus 5.5）が判断と実行を兼ねた。B・動作確認・発見 C と同じ model の別 session で、独立性の制約がある（owner 受容。進行役の起動指示）。
 
 ## 8. Phase C'
 
