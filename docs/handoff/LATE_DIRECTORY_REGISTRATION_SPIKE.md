@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4 を 3 行に分けた最初の行 S4-4a。分け方は §2.8）
-- status: `D`（C' の 1 巡目を終えた。Phase D の前）
+- status: `D`（2026-11-29、Phase D が Evidence の保存・引渡しを確かめ、判定 C と C' を突き合わせ、harvest した。次の commit で本書と spike の code を消す。§9）
 - branch: `claude/on-demand-content-registration`（PR の base は `develop`）
 - implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28）
 - implementation head commit: `329a0b1cea47f036313df49571992db957032643`
@@ -659,16 +659,37 @@ program の行 S4-4 を 3 行に分ける。program §8 の S4-4 の行を S4-4a
 - 後続スライスへ移送する findings: なし（答え 2 と、壊れる実体が「B の登録の後に A の id から載って v2 の bytes になった `EditedTex`」で既載の v1 は残ることは、S4-4b が §2.5 の写しの行「2」で受け取る観測。id も型も重ならない directory へは広げない、と担当は書いた）。
 - 残存リスク（担当の記述）: 回帰の `step.json` は `failed`（`unity.log` の共有違反と Inconclusive 25）だが XML は failed 0・`Passed` で AC10 の (2)(3)。Builds と回帰は XML の後に停止規則で止めた（`notes/stops.txt`）。record には終了行がある。Play の中に SampleGame の Addressables の起動の log が出るが、最初の登録の前の directory は 0 件。要求ごとの `Loadable` は同じ `LoadableObjectId` の別の instance（`LateRounds.cs` の load）。対照が既知の事実（A の id から v2）を再現している。
 - 監査できなかった範囲: 担当の記述では、test の再実行、色からの pixel の sha256 の再計算（版は単独の A・B の生の hash と名前で対応づけた）、回帰の `unity.log` の全文、基準の round の確認点の全ての snapshot、`LateVerdict.cs` の合成の test の本文（契約に触れる箇所と回帰の XML の 51 件 Passed まで）。進行役の観測: 指示書は `full.diff` を全文読むよう指定したが、担当は確認範囲を「name-status と契約の箇所」と書いており、完全 diff を全文読んだとは書いていない。
-- 独立性: `独立性制約あり` ではなく、強化条件を記録上満たす。§5 の C' の予約（OpenAI の Codex CLI）は、Codex が 2026-11-29 にクレジット上限で使えなくなった（owner）ので使わなかった。owner の条件（2026-11-29、進行役への依頼）「12/5 より前で cursor-agent が通るなら Grok」に従い、最小のプローブで cursor-agent（`grok-4.7-high`）が応答したことを確かめて、xAI の Grok に予約を変えた。最低条件: B（Anthropic）・発見 C と判定 C（Anthropic）と異なる model、新しい session、blind bundle。強化条件: 記録上、Phase A（Anthropic・OpenAI）・B・C（Anthropic）に Grok は関わっていない（PR #220 に cursor[bot] のレビューは無い）。残る点: owner が Draft PR に載せた個別計画レビュー（§5.1）の担当の model は本書に記録が無く、Grok だったかは確かめられない。
+- 独立性: `独立性制約あり` ではなく、強化条件を記録上満たす。§5 の C' の予約（OpenAI の Codex CLI）は、Codex が 2026-11-29 にクレジット上限で使えなくなった（owner）ので使わなかった。owner の条件（2026-11-29、進行役への依頼）「12/5 より前で cursor-agent が通るなら Grok」に従い、最小のプローブで cursor-agent（`grok-4.7-high`）が応答したことを確かめて、xAI の Grok に予約を変えた。最低条件: B（Anthropic）・発見 C と判定 C（Anthropic）と異なる model、新しい session、blind bundle。強化条件: 記録上、Phase A（Anthropic・OpenAI）・B・C（Anthropic）に Grok は関わっていない（PR #220 に cursor[bot] のレビューは無い）。owner が Draft PR に載せた個別計画レビュー（§5.1）2 件は OpenAI の ChatGPT だった（Phase D の前の owner のコメント、2026-11-29）ので、Grok は関わっていない。
 - 発見 C / 判定 C 結論の事前閲覧・設計実装への関与: なし（入力は packet の固定入力だけで、本書・PR・§7 を読んでいない。設計・実装に関わっていない）。
 - 担当・モデル: cursor-agent の新しい session（xAI、`grok-4.7-high`）。2026-11-29、約 8 分、tool の呼び出し 172 回、input 224,275・output 29,635・cache read 3,847,808 token。
 
 ## 9. Phase D
 
-- C / C' の突合:
-- マージ判断:
-- 必要なEvidenceの保存・取得・必須内容の閲覧確認:
-- 取得案内の引渡し確認:
-- harvest:
-- 削除確認:
-- 通常のtask終了・後始末の状態と未完了事項:
+### Evidence の保存・引渡し確認（2026-11-29）
+
+- 担当: Phase C の進行役の session（owner の指示「Blocker なし、Phase D やってマージして後始末して」、2026-11-29）。HEAD は C' の記録の commit `a13feba0` で clean、implementation head `329a0b1c` は HEAD の祖先で差分は本書だけ、PR の状態ブロックの `引き継ぐ commit` と implementation base / head が一致した。PR の timeline の新着は owner の Phase D 前レビュー 1 件（下）だけだった。
+- 判定 C の evidence bundle: 取得案内の reference と期待 packageSha256 で、非仮想化の pwsh から fetch して `passed`（322 file）。全 EditMode 回帰の XML の root（`Passed`、total 2787、failed 0）、`LateDrop` の 3 つの process の record の C4 の行（`M.EditedTex@A` が `null`）、照合 script・合成 fixture の結果・停止の note を読めた。状態: **確認済み**（ローカル固定、未昇格）。
+- C' blind bundle と Phase A snapshot: C' の起動の前に同じく fetch で `passed`、C' が読んだ（§8）。状態: **確認済み**（ローカル固定、未昇格）。
+- C' の出力: 原文・指示書・stream-json の log の 3 file を同じ task に `evidence stage` で固定し、別の process の fetch で `passed`、原文を読めた。取得案内は同じ置き場（C' の出力の案内）。状態: **確認済み**（ローカル固定、未昇格）。
+- 昇格しない理由: 読み手は全て同じ PC・同じ Windows ユーザーの session と owner で、Cloud・別 host の読み手は無く、owner の昇格の指示も無い（review-evidence「保存先とリモートへの配布」の既定）。保持は Storage の条件（task の終了 + 30 日）に従う。
+- 未保存分: 無い。発見 C・判定 C・C' の所見と AC の根拠は本書（git 履歴）にあり、結論は harvest 先と program §5.3 に移した。
+- Evidence の日次清掃 job: `pwsh tools/artifacts.ps1 evidence schedule status` が `passed`（登録あり、次回 2026-11-30 03:00）。job 自身の前回の結果は `partial`（blocked 17）で、この確認の基準の外なので直していない。
+
+### 判定 C と C' の突き合わせ
+
+- 答え: 判定 C（§7）は GO・答え 2、C'（§8）も record の観測の行から GO・答え 2 と読んだ。Q1〜Q5 と X の読みも一致した（`LateKeep` は答え 1、`LateDrop` は答え 2 で T8。Q2 は `EditedTex` も `SceneEdit` も後勝ち。Q5 は B の登録の後に A の id から載せた `EditedTex` が B の解除で `== null`、解除は例外なし、一覧は A だけ、C7 は v1）。写しの表で当たる行も両方とも「2」だけ。
+- 阻害する指摘: 両方とも無し。後続へ移送する指摘も両方とも無し。発見 C の C-1（record の行の不足）は差し戻し 1 巡目で直り、判定 C と C' はその後の head `329a0b1c` を見た。
+- 手順の逸脱と受容（owner の Phase D 前レビューの D-2）: 判定 C は照合 script を record の形に合わせて書く途中で原記録に当て、その後に合成 fixture S-1〜S-31 を通し、通った版で原記録に当て直した（§7）。§5 の「原記録へ当てる前に合成 fixture で一度通す」と順が違う。期待値は Phase A snapshot として先に固定され、最終の版の答えは途中の版と同じで、blind の C' が別の系列で同じ答えに着いたので、結論を退ける根拠にしない。手順どおりだったとは扱わない。
+- C' が監査しなかった範囲（D-2）: §8 のとおり、完全 diff の全文、回帰の `unity.log` の全文、基準の round の確認点の全ての snapshot、合成の test の本文を C' は読んでいない。完全 diff の構造・契約は発見 C（1 回目と再レビュー）が §3 の責務マップ・§2.2 の操作の列と 1 行ずつ照合し、record の生の値は判定 C が fixture の定義から計算した照合で全て見た。規則の上で C' の全文の監査は判定の条件でなく（phase-c-prime.md は同じ test の再実行も求めない）、未監査の範囲は §8 に明記した。C' のやり直しはしない。
+- 記録として残す別の事実（D-2）: 回帰の `step.json` は `failed`（`unity.log` の共有違反と Inconclusive 25。AC10 の受容 (2)）。Builds と回帰の Unity は XML の後に停止規則で止めた（自然終了ではない）。回帰の実行中に別の checkout の Unity が並行していた。driver の終了 code は取っていない。GO は XML の成立、record の終了行、基盤の `terminationConfirmed` に依る。「runner が正常に終わった」「2787 件が全て Passed」とは書かない（passed 2720、inconclusive 25、skipped 42）。
+
+### PR のレビューへの対応
+
+- owner の Phase D 前レビュー（2026-11-29、head `329a0b1c`。判定は「D の確認・harvest を条件にマージ推奨、差し戻しなし」）: D-1 は harvest の文言（実測の事実の新しい節の「途中で B を外した時」「含意」と、program §5.3 の「S4-4b への入力」）に入れた。D-2 は上の突き合わせに書いた。D-3 は上の Evidence の確認と、下の削除の確かめで扱った。個別計画レビュー 2 件の担当が ChatGPT だったことを §8 の独立性に書いた。
+
+### harvest と後始末
+
+- harvest: [CONTENT_DIRECTORY_BUILD_FACTS.md](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) に「load の後の登録（Editor、6000.6.9f1）」の節と「測り直し」の harness（commit `329a0b1c`、driver の起動）を足し、冒頭の範囲の段落と、上書きの節の「測っていないもの」の「Scene を load した後に上書きを登録する順」「Play の途中の上書きの解除」の語を直した。[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の実測の在処、「時点」、「解除」に実測を足した（**禁止は解いていない**）。program §5.3 に結論と S4-4b への入力、§8 の S4-4a の行を完了に、S4-4b の行の参照を §5.3 に直した。
+- 削除: spike の code（`Tests/Editor/Spikes/LateRegistration/`、`Tests/Spikes/OverlayProbes/` と folder の `.meta`）、driver の `tools/s44a-late-registration.ps1`、`ScenarioDriver.Tests.ps1` の走査の列と `-DryRun` の test、本書を次の commit で消す。製品の file は変えていない。git 履歴の `329a0b1c` に残る。
+- task の終了（`workflow-task.ps1 end`）: マージの後に行う。
+- 担当・モデル: Claude Code の session（Anthropic、Claude Opus 5.5）。
