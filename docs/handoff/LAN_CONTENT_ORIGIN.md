@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3b。分け方は §2.5）
-- status: `B`（A3 凍結済み。Phase B の前）
+- status: `B 完了`（動作確認の前）
 - branch: `claude/lan-content-origin`（PR の base は `develop`）
 - implementation base commit: `3b79733b5c43ac0a9ef71393d6df831b5c1fe415`（`develop`、2026-11-28、PR #219 の merge）
-- implementation head commit: `未固定`
+- implementation head commit: `3d0626d97349c1b87169b970760d78bfbc738ab6`
 - A3 凍結記録: owner（root）、2026-11-29、revision 0（凍結版はこの記録を含む commit。凍結した内容は commit `3132d5d41fe58adc26d4613eea8d912dc635659f` の本書に、§0 の凍結の記録と票を足した物）。根拠: owner の chat の指示（A3 凍結前・再レビューの反映の後に凍結して Phase B へ進む）。§2.9 の O-0〜O-4 は同日に推奨案のとおり承認済み。外部計画レビュー 3 巡、横断計画レビュー、A3 凍結前レビュー 2 巡と内部の点検の採否は §5.1
 - risk: `high`（Framework の公開面に LAN の取得元の入口と進捗の型を足し、取得元の呼び出しを thread pool へ移して打ち切りと寿命の規則を変え、取得を Editor の main thread の外で走らせて同時の要求を合流させる。高リスクの例の「公開 API」と「並行処理」に当たる。program の行は `normal`）
 - owner: root（依頼者）
@@ -16,16 +16,16 @@
 - expires: 2026-12-31、または Phase D で harvest・削除した時点
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「取得元と取得」と「まだ保証しないこと」（LAN の取得元、期限、取得元の呼び出しの契約、stream と取得口の寿命、進捗、どの thread でも呼べること、移動の再試行）、[18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「宣言からの Play 経路」の取得の操作（LAN の設定、合流、進捗、main thread の外）、[Harness README](../../tools/Harness/README.md)「実機の検証の scenario」（補助の process の ready の待ちと実の使い方）、repo の README の「試す」7、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の行と後続へ送る入力
 - Phase A snapshot の取得案内・状態: 該当なし（機械向けの期待値・照合 script は無い。§5。A2 の入力は本書の固定 copy と base の code だけ）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 未生成（B の test の原記録はローカルの作業 directory にだけあり、保存・引渡しはしていない。判定に使う証拠は Phase C の実行担当が取り直す）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。
-  - 次の作業: §4 の順で実装し、起点 filter・pwsh の test・全 EditMode 回帰（AC17）・機械検査を通して、§6 を書き、B の出口の票を書く。E 系列（L1〜L6）は B の後の動作確認で行う。
+  - 次の Phase・役割: 動作確認（Phase B の後）。
+  - 次の作業: implementation head で §5 の E 系列（driver `tools/s43b-lan-origin.ps1`、S0・P1・L1〜L6・Cleanup）を各 1 回通し、§6 の「動作確認」に生の観測と期待との差を書く。実機で初めて使う物は `Start-ScenarioHelper -ReadyFile` と模擬の server（§5 の未知の操作経路の (1)）。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
   - 読む範囲: 既定。
-  - 必要な権限: Unity の batch の test と pwsh の test（E 系列は動作確認と Phase C の実行担当）。
-  - 停止規則: §2.7 と §4 の差し戻し条件。
+  - 必要な権限: 窓のある Unity Editor と batch の Unity の起動（検証用の checkout X・Y）、補助の process（pwsh の模擬の server、loopback）。資格情報は要らない。
+  - 停止規則: §2.7、§4 の差し戻し条件、§5 の観測の成立（F5）。Unity の終了 stall は Harness README の停止規則に従う。
   - 引き渡さないもの: なし（C' の blind 入力の規則は Phase C の後に適用する）。
 
 ### 実測の方法
@@ -472,11 +472,34 @@ driver `tools/s43b-lan-origin.ps1`（scenario `s43b`、checkout X と Y。引数
 
 ## 6. Phase B 実装結果
 
-- 実装:
-- HANDOFF との差:
-- 未実行:
-- implementation head commit:
-- Phase B 担当・モデル・ベンダー:
+- 実装（§4 の順。commit は段をまとめて 4 つと、doc の補い 1 つ。実装の差分は base `3b79733b` から implementation head まで）:
+  - 段 1（commit `55db14f7`）: `ContentStagingMove` を Runtime の `BuildContent/Distribution/` へ移し（internal のまま、namespace だけ変更、`.meta` の GUID は移動で保つ）、Runtime の `AssemblyInfo.cs` に `OneStarMaker.Build.Content` 向けの `InternalsVisibleTo` を足した。installer の staging → final と、`DeleteRevision` の tombstone への移動を `ContentCacheStore.MoveDirectory`（internal。既定は `ContentStagingMove.Move`）に通した。test は `ContentInstallerTests` の 5 件（一時的な失敗 k 回の後の install・削除の成功、恒久の失敗と final が現れた時に移し直さない）。
+  - 段 2〜4（commit `fd8182a0`）: `HttpContentArtifactSource` の応答・無通信の期限（既定 30 秒ずつ、合計なし）、`Content-Length` の無い 200 と短い body を `TransportFailure`、状態 code を返す internal の `OpenAsync`。`ContentOrigins.Http(id, baseUri)`（照会ごとに取得口を作り、stream が取得口を所有して「stream → 取得口」の順に閉じる。head の読みの途中の切断・期限は `Unavailable`）。新しい `ContentOriginCallScope`（取得元の 5 つの呼び出しを thread pool で行い、取得元へは scope の token を渡し、呼び手の取消は scope の token の取消を thread pool に予約するだけ。stream の数を数え、全ての stream の破棄の後に取得口を破棄）。guard は呼び出しを scope に頼み、installer へ渡した content の bytes を数えて報告する。`ContentAcquisition.AcquireAsync` の `IProgress<ContentAcquisitionProgress>` の overload と `ContentAcquisitionProgress`、どの thread からでも呼べる doc。test: `HttpContentOriginTests`（AC3 の表 12 行 × 2 つ目の取得元の有無、容量の確保 → 削除 → 切断の 1 case、fake の時計の長い正常の転送、照会ごとの接続の終わり）、`ContentOriginBlockingTests`（AC6・AC7）、`ContentHttpArtifactSourceTests`（期限の下限、短い body、`Content-Length` なし、404 の 2 つの open）、`ContentAcquisitionTests`（表の 4 つ目の種類 `Http`、進捗、同期 context なしの thread pool、申告の食い違い、content fetch の配置）。`ContentOriginGuardTests` は取消の時の後片付けの 1 件の期待を D-5 のとおり改めた（Z-1）。
+  - 段 5（commit `5742493a`）: `ContentOriginSettings` に `lanBaseUrl`・`Resolve`（設定の file を 1 回読む）・`Origins(root, lanBaseUrl)`（手元 → LAN、id `samplegame-lan`、`AcceptDeclared`）。`ContentAcquireLauncher` は `Start` の main thread で設定の snapshot を 1 回作り（`Application.unityVersion` の読みもここ）、合流の key（宣言・正規化した cache root・budget・手元の root・`lanBaseUrl`）と純粋な関数 `Admit` で合流・拒否・開始を決め、`Task.Run` で取得を呼び、結果の後の処理は await の後の main thread で行う。`ProgressJson`（欄 `operation`・`originId`・`deliveredBytes`・`totalBytes`）。窓に進捗の 1 行。`PlayEntryInterceptor.SelectUnlessAcquiring`（取得が走っている間は選択を呼ばずに固定の句 `Content acquisition is running` を含む理由を返す）。test は `ContentAcquireLauncherTests`（合流・拒否の表と 4 つの入力の違い、取消、snapshot、例外の境界、thread と順、進捗、LAN の URL、D-8 の純粋な関数）。
+  - 段 6・7（commit `e2f99860`）: `Start-ScenarioHelper -ReadyFile -ReadyTimeoutMs` と offline test と README の 1 段落。模擬の server `tools/s43b-lan-server.ps1`（C# を `Add-Type` で載せた loopback の HTTP。control の file の出現を `FileSystemWatcher` で待つ）と `tools/s43b-lan-server.Tests.ps1`、driver `tools/s43b-lan-origin.ps1` と `ScenarioDriver.Tests.ps1` の走査の列と `-DryRun` の順の test。
+  - 段 2〜4 の補い（commit `3d0626d9`）: `IContentOrigin` の doc に呼び出しの契約（5 つの呼び出しは I/O を待つ間 thread を塞がない、どの thread から呼ばれてもよい、渡す token は共通の側の物）と受け止め（thread pool で呼び取消で打ち切る、塞がれた thread と蓄積は保証の外、取得口は全ての stream の後に破棄）を書き、S4-3a の「この 2 つを打ち切れない」の文を消した。doc の comment だけの変更。
+- R-3（時計を通らない期限が残らないこと）の code の箇所（implementation head の `ContentArtifactSource.cs`）: `HttpClient.Timeout` は `Timeout.InfiniteTimeSpan`（`:88`）。応答の期限は送信の前に `_wait(_responseTimeout, phase.Token)` で張り、head が来た時に `phase.Cancel()` で解く（`:125` 付近）。無通信の期限は読みごとに `_wait(_idleTimeout, read.Token)` で張り、読みが返ると解く（`:218` 付近）。待ちの関数の既定は `Task.Delay(delay, token)`（`:86`）で、internal の constructor が置き換える。今の `CancelAfter(60 秒)` は消え、`Runtime/BuildContent/` の下に `CancelAfter` は無い。
+- HANDOFF との差（全て B 適応。契約・責務配置・公開 API・asmdef の参照は §3 のまま）:
+  1. Editor の 3 つの呼び手（`BuildContentCoordinator`、`ContentTransportPublisher`、`ContentOriginHeadWriter`）は既に `using OneStarMaker.Runtime.BuildContent.Distribution;` を持っていたので変えていない（§3 は +1 行ずつ）。
+  2. 移動の注入は installer と cache で別々に持たず、installer が持つ store の internal の `MoveDirectory` 1 つにした（installer は store を通して公開する）。
+  3. `ContentOriginSettings.Origins(root)` と `ResolveRoot` は消さずに残した（§3 の外の `ContentBaseSelectionTests`・`PublishedOriginAcquireIntegrationTests` が使い、AC18 で触れない）。`Origins(root, lanBaseUrl)` と `Resolve` を足した。
+  4. 進捗の行は `Describe(outcome)` に足さず、`ContentAcquireLauncher.DescribeProgress(view)` として分け、窓が走っている間に出す（`Describe` は終わった操作の結果の文で、進捗は走っている操作の値のため）。
+  5. guard の constructor の取消の token は最後の省略できる引数にした（guard の単体 test の呼び出しを変えないため）。open・read の待ちは、それぞれに渡された token の取消でも打ち切る（scope は呼び出しごとの token と constructor の token の両方を見る）。`OpenArtifacts` は constructor から最初の open へ移した（thread pool で行い打ち切れるようにするため）。証拠 (i) の扱いは変えていない。`IContentOrigin` の doc の契約の文（D-5）は段 7 の後の commit（上の「実装」の段 2〜4 の補い）で書いた。
+  6. 打ち切った後に返った stream と、打ち切った読みの後の stream の破棄は、新しい thread pool の task を作らず、返した取得元の thread でその場で行う（誰も待っていない。既存の `LateStreamWhoseDisposeThrows_AfterCancel_DoesNotEscape` が変更なしで決定的に通る）。待つ破棄（installer の `using` と結果作り）は thread pool で行い、戻るか呼び手の取消まで待つ。
+  7. AC3 の期限の 2 行の置き場: 応答の期限の行は head の照会で止め（段 1 の `Unavailable`）、下限を取得を始める前に測った時刻から見る。無通信の期限の行は content の body で止め、下限を同期の `IProgress` が初めて 0 より大きい bytes を受けた時刻から見る。各行で短くするのは測る期限だけにした（両方を 0.5 秒にした初回の run で、loopback でも最初の request の応答の head が 0.5 秒を超え、`IdleTimeout` の行が `HTTP response headers timed out` の `Target:Unavailable` になった）。
+  8. AC3 の「revision の照会の 404」の行は pin の要求で、LAN の取得元の head も 404 にした（head が同じ revision を指すと照会は head で答え、`transport.json` の取得の 404（表の段 3 の取得の列、`Unreachable`）を測ってしまう。初回の run の観測は `Fetch:Unreachable`）。
+  9. `ContentHttpArtifactSourceTests` の private の loopback の server を消し、共有の `LoopbackHttpServer`（`ContentOriginTestSupport`）へ移した。`ContentOriginTestSupport` は 279 → 753 行で、§3 の予想（約 380）を超え 500 を超えた。中身は HTTP の種類の共有の server・fault・手で進める時計・塞ぐ取得元で、どれも取得元の test の fake という 1 つの変更理由の test の道具であり、AC18 が新しい file を許さないので分けていない。
+  10. 模擬の server は 1 つの接続で 1 つの request に答えて閉じる（`Connection: close`）。照会ごとの接続の終わり（F8）は offline の keep-alive の server で見るので、E の server は keep-alive を持たない。
+  11. 合流は番号を消費しない（`Start` は走っている操作の番号を返す）。新しい操作を始める時に `ProgressJson` の番号を変え bytes を 0 に戻す。
+  12. 環境: この worktree は git LFS の object を持っておらず、NuGet の DLL が pointer のままで最初の batch が compile できなかった（`git lfs pull --include="unity/**"` で取った）。途中で切れた run が Burst の hash cache（`unity/Library/BurstCache/JIT/Hashes/` の 2 file、16 bytes 未満）を壊し、`PublishedOriginAcquireIntegrationTests` が Burst の `Failed to find entry-points` のログで落ちた。その 2 file だけを消して単独で再実行し 1 件 Passed（Unity は自然に終了）。
+- 実行した test（B の起点 filter。結果の XML は scratch にあり、evidence bundle は未生成）:
+  - Unity EditMode、`-Filter` は §5 の起点 filter の 5 つを `|` でつないだ 1 本: 444 件、passed 437、failed 1（上の 12 の Burst のログ）、skipped 6（`ContentOriginBlockingTests` の main thread の形を破棄の case だけで走らせるための `Assert.Ignore`）。その 1 件の単独の再実行は 1 件 Passed。この filter の run の 2 回（直前の run を含む）は XML の後に Unity が終わらず（既知の native の終了 stall。thread 1 本で CPU 時間だけ増加）、Harness README の停止規則のとおり command line（この worktree の project）・親（その run の `run-tests.ps1` の pwsh）・作成時刻を確かめて CIM の `Terminate` で止めた（2026-11-29 13:46 JST、PID 41468 と 22004）。強制終了した取得は成功の証拠に数えない。
+  - pwsh: `tools/Harness/tests/Scenario.Tests.ps1` 25 件 0 失敗、`tools/Harness/Tests/ScenarioDriver.Tests.ps1` 16 件 0 失敗、`tools/s43b-lan-server.Tests.ps1` 4 件 0 失敗。
+  - 機械: `tools/contract-audit.ps1` errors 0・warnings 0、`tools/docs-audit.ps1` 違反なし（警告 2 件は他の HANDOFF の既存の物）。新規・編集した `.cs` は全て先頭が `#nullable enable` で `record` を使っていない。AC13: 差分に `Runtime/ContentResolution/`・`Runtime/AssetManagement/`・`Runtime/SceneSystem/`・`Runtime/Bootstrap/` の file は無く、`ContentSourceKind`・`ContentAcceptanceBasis` は変えていない。AC18: 差分の file は §3 の file、その `.meta`、本書、`tools/s43b-lan-server.Tests.ps1` だけ。
+  - 全 EditMode 回帰（AC17）: implementation head `3d0626d9` で 1 回（`pwsh tools/run-tests.ps1`、filter なし）: XML の total 2825、passed 2759、failed 0、inconclusive 25、skipped 41、root result `Skipped:Ignored`、step.json は `failed`（理由は Inconclusive と root result）。inconclusive の 25 件は全て `SampleGame.Tests.Rendering.Vfx` の `-nographics` の物（AC17 の既知の受容 (2)）で、failed は 0 件なので受容 (1) の再実行は要らない。Unity は XML の後に自然に終了した（stall なし）。doc の補いの前の `e2f99860` でも 1 回走らせ、同じ件数・同じ 25 件だった。
+- 未実行: E 系列（L1〜L6。B の後の動作確認と Phase C の実行担当）。Editor の窓での compile 確認はしていない（batch の compile は通った）。
+- implementation head commit: §0 の欄を正とする。
+- Phase B 担当・モデル・ベンダー: Claude Code の session（Anthropic、Claude Opus 5.5）。
 
 ### 動作確認
 
