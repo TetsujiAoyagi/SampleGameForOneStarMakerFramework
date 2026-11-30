@@ -554,6 +554,8 @@ namespace SampleGame.Tests.Editor.Build
                 Ending.Cancel => WaitForCancel,
                 _ => null,
             };
+            // 例外で終わる取得は launcher が例外を Console に出す（結果は Failed）。
+            if (ending == Ending.Exception) UnityEngine.TestTools.LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("fixture acquire failure"));
             var start = ContentAcquireLauncher.Start(Ports(acquire: acquire, hold: hold.Take), ContentAcquireTriggers.Request);
             hold.OperationId = () => start.OperationId;
             if (ending == Ending.Cancel) ContentAcquireLauncher.Cancel();

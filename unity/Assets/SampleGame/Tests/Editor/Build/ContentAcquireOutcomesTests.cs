@@ -11,6 +11,9 @@ namespace SampleGame.Tests.Editor.Build
     {
         private string _stored = "";
 
+        [SetUp]
+        public void SetUp() => _stored = "";
+
         private ContentAcquireOutcomes Store() => new(() => _stored, json => _stored = json);
 
         private static ContentAcquireOutcome Outcome(int operation, string state = "Acquired") =>

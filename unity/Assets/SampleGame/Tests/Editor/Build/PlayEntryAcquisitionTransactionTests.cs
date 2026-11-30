@@ -157,7 +157,7 @@ namespace SampleGame.Tests.Editor.Build
             _world.Route = route;
             _world.Starts.Enqueue(Started("op-a"));
             Press();
-            Assert.That(_calls, Is.EqualTo(new[] { "Cancel", "Collect", "Start", "Acquiring" }));
+            Assert.That(_calls, Is.EqualTo(new[] { "Collect", "Cancel", "Collect", "Start", "Acquiring" }));
             Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Acquiring));
             var waiting = _acquiring!.Acquisition!;
             Assert.That((waiting.operation, waiting.operationId, waiting.trigger, waiting.startKind), Is.EqualTo((7, "op-a", "PlayEntry", "Started")));
