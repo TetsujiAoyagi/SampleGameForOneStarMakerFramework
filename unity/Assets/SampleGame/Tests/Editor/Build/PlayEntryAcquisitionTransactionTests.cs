@@ -43,6 +43,7 @@ namespace SampleGame.Tests.Editor.Build
             internal string Running = "";
             internal readonly Dictionary<string, ContentAcquireOutcome> Outcomes = new();
             internal (bool Same, string Reason) SameInputs = (true, "");
+            internal string CandidateFailure = "";
 
             internal PlayEntryFacts Facts()
             {
@@ -60,6 +61,7 @@ namespace SampleGame.Tests.Editor.Build
                     HasOnePlayLedger = Applied || ExternalLedger,
                     SnapshotMatchesOpenScenes = Prepared,
                     ConflictReason = Conflict,
+                    CandidateFailure = CandidateFailure,
                 };
                 if (Applied)
                     facts.EnvironmentLayer = new PlayEntryConfigLayer(new Dictionary<string, string> { [PlayEntryDecision.RuntimeModeKey] = "directory" });
@@ -82,7 +84,8 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         private static ContentAcquireStart Started(string id) => new(ContentAcquireStartKind.Started, 7, id, "", "");
-        private static ContentAcquireStart Joined(string id) => new(ContentAcquireStartKind.Joined, 7, id, "", "");
+        private static ContentAcquireStart Joined(string id, string trigger = ContentAcquireTriggers.Manual) =>
+            new(ContentAcquireStartKind.Joined, 7, id, "", "", trigger);
         private static ContentAcquireStart Deferred(string waitFor) => new(ContentAcquireStartKind.Deferred, 0, "", waitFor, "another key is running");
         private static ContentAcquireStart Refused(string reason) => new(ContentAcquireStartKind.Refused, 0, "", "", reason);
 
@@ -254,6 +257,22 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(Count("Enter"), Is.EqualTo(1));
             var recorded = _planned!.Acquisition!;
             Assert.That((recorded.trigger, recorded.startKind, recorded.operationId), Is.EqualTo(("Manual", "Joined", "op-manual")));
+        }
+
+        [Test]
+        public void Joined_WaitingRecordShowsTheRunningTrigger_AndNotTheCandidateStageRejection()
+        {
+            // 取得が走っている間の候補の段は「終わってからもう一度 Play を押す」で候補を 0 にするが、入口は待つので、待ちの record に継がない。
+            _world.Running = "op-manual";
+            _world.CandidateFailure = "Content acquisition is running; cancel it or wait until it finishes, then press Play again.";
+            _world.Starts.Enqueue(Joined("op-manual"));
+            Press();
+            var waiting = _acquiring!.Acquisition!;
+            Assert.That((waiting.trigger, waiting.startKind, waiting.operationId), Is.EqualTo(("Manual", "Joined", "op-manual")));
+            Assert.That(_acquiring.Reason, Does.Not.Contain("Content acquisition is running"));
+            StringAssert.Contains("#7 (Manual, Joined)", _acquiring.Reason);
+            Assert.That((_acquiring.Rule, _acquiring.Recovery),
+                Is.EqualTo((PlayEntryRule.NoVerifiedCandidate, PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource)));
         }
 
         [Test]

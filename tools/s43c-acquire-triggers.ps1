@@ -370,8 +370,22 @@ function Invoke-Play([psobject]$Context, [psobject]$Session, [string]$Code = 'Un
     $sent = Send-ScenarioEditor $Context $Session -Code $Code
     $summary = [ordered]@{ playSend=[ordered]@{ answered=[bool]$sent.Answered; value="$($sent.Value)" } }
     if ($Context.DryRun) { return $summary }
-    if ($WhileWaiting) { $summary.whileWaiting = & $WhileWaiting $offset }
-    $final = Wait-LogLine $Session $offset '^\[PlayEntry\] policy: .*\| record: state=(EnteredPlay|Blocked|StartupFailed)\b.*$' 1800000
+    # 段が途中で投げても（Editor が終わった等）、それまでに読めた値を play.json に残す。後の段（cache の一覧など）を続けられるよう、
+    # 失敗は summary に書いて投げ直さない（合否は判定の担当が原記録で読む）。
+    $summary.record = ''
+    try {
+        if ($WhileWaiting) { $summary.whileWaiting = & $WhileWaiting $offset }
+        Read-PlayOutcome $Context $Session $offset $summary
+    }
+    catch { $summary.failure = "$_" }
+    finally { [void](Save-Evidence $Context -Name 'play.json' -Content (ConvertTo-Json -InputObject $summary -Depth 5)) }
+    return $summary
+}
+
+function Read-PlayOutcome([psobject]$Context, [psobject]$Session, [long]$Offset, [Collections.IDictionary]$Summary) {
+    # record の終わりの 1 行を待ち、record・isPlaying・ledger・Title の load の記録・取得の結果を Summary に書く（Play に入っていれば出る）。
+    $summary = $Summary
+    $final = Wait-LogLine $Session $Offset '^\[PlayEntry\] policy: .*\| record: state=(EnteredPlay|Blocked|StartupFailed)\b.*$' 1800000
     $summary.finalLine = "$final"
     $summary.observed = [bool]$final
     # EnteredPlay の後は起動の観測の窓（15 秒）を過ぎるまで待ってから読む（入口の record が起動の失敗を数え終わる）。
@@ -396,8 +410,6 @@ function Invoke-Play([psobject]$Context, [psobject]$Session, [string]$Code = 'Un
     }
     else { $summary.title.reason = "not playing (isPlaying=$playing)" }
     [void](Save-Evidence $Context -Name 'outcomes.txt' -Content "$(Read-ScenarioEditor $Context $Session -Code $readOutcomes)")
-    [void](Save-Evidence $Context -Name 'play.json' -Content (ConvertTo-Json -InputObject $summary -Depth 5))
-    return $summary
 }
 
 function Wait-RequestOutcome([psobject]$Context, [psobject]$Session) {
@@ -587,20 +599,38 @@ Add-ScenarioCase $scenario -Name 'E-C6b' -Checkout 'Y' -Body {
 
 Add-ScenarioCase $scenario -Name 'E-C7' -Checkout 'Y' -Body {
     param($context)
-    # 空の cache、取得元 X → Play → record が取得の待ちになったら、1 つの送る eval で IsRunning と入口の相を読んで script の reload を求める。
+    # 空の cache、取得元 X → barrier の上で取得を始める（AC8 と同じ包み。手元の取得元の取得は数秒で終わり、待ちの間に reload を届けられない
+    # ため）→ Play（入口は同じ入力の走っている取得に合流して待つ）→ record が取得の待ちになったら、1 つの送る eval で IsRunning と入口の相を
+    # 読んで script の reload を求める → barrier を放す → record の終わりを待つ。
     Set-DeliverySettings $context
     Set-OriginRoot $context (Get-XOrigin $context)
     return Invoke-EditorCase $context {
         param($session, $summary)
         Save-YState $context 'before'
         Open-EmptyScene $context $session
+        Send-Marker $context $session 'barrier-start'
+        $started = Send-ScenarioEditor $context $session -Code $barrierStartTemplate.Replace('__MARK__', [Guid]::NewGuid().ToString('N')).Replace('__AFTER__', '')
+        $summary.barrierStart = [ordered]@{ answered=[bool]$started.Answered; value="$($started.Value)" }
         $summary.play = Invoke-Play $context $session -WhileWaiting {
             param($offset)
-            # 取得の待ちの record の 1 行（Edit mode のまま。移行の前なので eval を送ってよい）。
-            $acquiring = Wait-LogLine $session $offset '^\[PlayEntry\] policy: .*\| record: state=Acquiring\b.*$' 600000
-            if (-not $acquiring) { return [ordered]@{ observed=$false; reason='the Acquiring record line was not seen' } }
-            $sent = Send-ScenarioEditor $context $session -Code $readWaitThenReload
-            return [ordered]@{ observed=$true; answered=[bool]$sent.Answered; value="$($sent.Value)"; acquiringLine="$acquiring" }
+            $waiting = [ordered]@{ observed=$false }
+            try {
+                # 取得の待ちの record の 1 行（Edit mode のまま。移行の前なので eval を送ってよい）。
+                $acquiring = Wait-LogLine $session $offset '^\[PlayEntry\] policy: .*\| record: state=Acquiring\b.*$' 600000
+                if (-not $acquiring) { $waiting.reason = 'the Acquiring record line was not seen'; return $waiting }
+                $waiting.acquiringLine = "$acquiring"
+                $sent = Send-ScenarioEditor $context $session -Code $readWaitThenReload
+                $waiting.observed = $true
+                $waiting.answered = [bool]$sent.Answered
+                $waiting.value = "$($sent.Value)"
+            }
+            finally {
+                # reload の要求の後に barrier を放す（保留が効いていれば同じ domain に barrier が残る。読めなければ no-barrier）。
+                Send-Marker $context $session 'barrier-release'
+                $released = Send-ScenarioEditor $context $session -Code $releaseBarrier
+                $waiting.release = [ordered]@{ answered=[bool]$released.Answered; value="$($released.Value)" }
+            }
+            return $waiting
         }
         Save-YState $context 'after'
     }

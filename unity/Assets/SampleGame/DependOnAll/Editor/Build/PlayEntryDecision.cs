@@ -354,10 +354,16 @@ namespace SampleGame.DependOnAll.Editor.Build
                 " ended " + acquisition.state + (acquisition.reason.Length == 0 ? "" : ": " + acquisition.reason) +
                 (acquisition.revision.Length == 0 ? "" : " (revision " + acquisition.revision + ")") + ".");
 
-        /// <summary>候補が無い Play を待たせて、取得の終わりを待つ計画（record は <see cref="PlayEntryState.Acquiring"/>）。</summary>
+        /// <summary>
+        /// 候補が無い Play を待たせて、取得の終わりを待つ計画（record は <see cref="PlayEntryState.Acquiring"/>）。rule と回復の値は候補なしの
+        /// まま、理由は待ちの文だけにする: 候補の段の拒否の文（取得が走っている間の「終わってからもう一度 Play を押す」など）は、入口が
+        /// 待つ時には当たらず、利用者に押し直しを促す誤った案内になるので継がない。
+        /// </summary>
         internal static PlayEntryPlan WaitingForAcquisition(PlayEntryPlan noCandidate, PlayEntryRecord.Acquisition acquisition) =>
-            noCandidate.WithAcquisition(acquisition, "Play waits for content acquisition #" + acquisition.operation + " (" + acquisition.trigger + ", " +
-                                                     acquisition.startKind + "). " + AcquisitionStopNotice);
+            new PlayEntryPlan(noCandidate.Action, noCandidate.Rule,
+                "No verified installed content yet; Play waits for content acquisition #" + acquisition.operation + " (" + acquisition.trigger + ", " +
+                acquisition.startKind + "). " + AcquisitionStopNotice, noCandidate.EffectiveMode, recovery: noCandidate.Recovery,
+                warnings: noCandidate.Warnings).WithAcquisition(acquisition);
 
         /// <summary>取得の開始が恒久に拒まれた（設定が読めない等）。rule と回復の値は候補なしのまま。理由が空なら候補なしの計画そのもの。</summary>
         internal static PlayEntryPlan AcquisitionRefused(PlayEntryPlan noCandidate, string reason) =>

@@ -517,6 +517,8 @@ namespace SampleGame.Tests.Editor.Build
             var joined = ContentAcquireLauncher.Start(Ports(hold: hold.Take), ContentAcquireTriggers.Request);
             Assert.That(joined.Kind, Is.EqualTo(ContentAcquireStartKind.Joined));
             Assert.That((joined.Operation, joined.OperationId), Is.EqualTo((started.Operation, started.OperationId)));
+            Assert.That((started.Trigger, joined.Trigger), Is.EqualTo((ContentAcquireTriggers.PlayEntry, ContentAcquireTriggers.PlayEntry)),
+                "合流は走っている操作を始めたきっかけを返す");
 
             var lastJson = ContentAcquireLauncher.LastResultJson;
             var deferred = ContentAcquireLauncher.Start(Ports(load: () => Settings(cacheRoot: _cache + "-other"), hold: hold.Take),

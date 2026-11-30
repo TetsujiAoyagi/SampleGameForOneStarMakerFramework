@@ -207,9 +207,11 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// </summary>
     internal sealed class ContentAcquireStart
     {
-        internal ContentAcquireStart(ContentAcquireStartKind kind, int operation, string operationId, string waitFor, string reason)
+        internal ContentAcquireStart(ContentAcquireStartKind kind, int operation, string operationId, string waitFor, string reason,
+            string trigger = "")
         {
             Kind = kind;
+            Trigger = trigger;
             Operation = operation;
             OperationId = operationId;
             WaitFor = waitFor;
@@ -221,6 +223,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal int Operation { get; }
         /// <summary>始めた・合流した操作の id（他は空）。</summary>
         internal string OperationId { get; }
+        /// <summary>始めた・合流した操作のきっかけ（合流した時は走っている操作を始めたきっかけ。他は空）。待ち手の record が待ちの間から示す。</summary>
+        internal string Trigger { get; }
         /// <summary><see cref="ContentAcquireStartKind.Deferred"/> で、合流の key が違って走っている操作の id（Editor が忙しい時と他の種類は空）。</summary>
         internal string WaitFor { get; }
         /// <summary>始まらなかった理由（<see cref="ContentAcquireStartKind.Deferred"/>・<see cref="ContentAcquireStartKind.Refused"/>）。診断だけに使う。</summary>
@@ -265,6 +269,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         private static ContentAcquireKey? _runningKey;
         private static int _runningOperation;
         private static string _runningOperationId = "";
+        private static string _runningTrigger = "";
         private static readonly object ProgressGate = new();
         private static ContentAcquireProgressView _progress = new();
 
@@ -370,7 +375,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 case ContentAcquireAdmission.Join:
                     Debug.Log(LogPrefix + "#" + _runningOperation + " joined by a request with the same settings (" + trigger + ").");
-                    return new ContentAcquireStart(ContentAcquireStartKind.Joined, _runningOperation, _runningOperationId, string.Empty, string.Empty);
+                    return new ContentAcquireStart(ContentAcquireStartKind.Joined, _runningOperation, _runningOperationId, string.Empty, string.Empty,
+                        _runningTrigger);
                 case ContentAcquireAdmission.Reject:
                     return NotStarted(trigger, ContentAcquireStartKind.Deferred, _runningOperationId,
                         "Another acquisition with different settings (declaration, cache root, budget or origins) is running; "
@@ -384,9 +390,10 @@ namespace SampleGame.DependOnAll.Editor.Build
             _runningKey = snapshot.Key;
             _runningOperation = operation;
             _runningOperationId = operationId;
+            _runningTrigger = trigger;
             var hold = ports.HoldReload();
             Running = RunAndStore(ports, operation, operationId, trigger, snapshot, cancellation, hold);
-            return new ContentAcquireStart(ContentAcquireStartKind.Started, operation, operationId, string.Empty, string.Empty);
+            return new ContentAcquireStart(ContentAcquireStartKind.Started, operation, operationId, string.Empty, string.Empty, trigger);
         }
 
         private static ContentAcquireStart NotStarted(string trigger, ContentAcquireStartKind kind, string waitFor, string reason)
@@ -494,6 +501,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 _last = outcome;
                 _runningKey = null;
                 _runningOperationId = string.Empty;
+                _runningTrigger = string.Empty;
                 _cancellation = null;
                 cancellation.Dispose();
                 Debug.Log(LogPrefix + "#" + operation + " end state=" + outcome.state + " revision=" + outcome.revision + " play=" + outcome.playRevision);

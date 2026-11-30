@@ -213,7 +213,9 @@ namespace SampleGame.DependOnAll.Editor.Build
             var start = _ports.StartAcquisition();
             var waited = new PlayEntryRecord.Acquisition
             {
-                trigger = start.Kind == ContentAcquireStartKind.Started ? ContentAcquireTriggers.PlayEntry : string.Empty,
+                // 合流は走っている操作を始めたきっかけを待ちの間から示す。先行の待ち（Deferred）は結果が出た時に写す。
+                trigger = start.Kind == ContentAcquireStartKind.Started ? ContentAcquireTriggers.PlayEntry
+                    : start.Kind == ContentAcquireStartKind.Joined ? start.Trigger : string.Empty,
                 operation = start.Operation, operationId = start.Kind == ContentAcquireStartKind.Deferred ? start.WaitFor : start.OperationId,
                 startKind = start.Kind.ToString(), reason = start.Reason,
             };
