@@ -488,9 +488,10 @@ function Set-Program([psobject]$Context, [psobject]$Server, [object[]]$Rules) {
 function Read-ServerLog([psobject]$Server) {
     # server は requests.jsonl を書き続けるので、読み・書きの共有を許して開く。
     $log = Join-Path $Server.State 'requests.jsonl'
-    if (-not (Test-Path -LiteralPath $log)) { return [byte[]]@() }
+    # 空の配列は呼び手で $null に展開されるので、単項の , で 1 つの byte[] として返す。
+    if (-not (Test-Path -LiteralPath $log)) { return ,([byte[]]::new(0)) }
     $file = [IO.FileStream]::new($log, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
-    try { $copy = [IO.MemoryStream]::new(); $file.CopyTo($copy); return $copy.ToArray() } finally { $file.Dispose() }
+    try { $copy = [IO.MemoryStream]::new(); $file.CopyTo($copy); return ,($copy.ToArray()) } finally { $file.Dispose() }
 }
 
 function Stop-LanServer([psobject]$Context, [psobject]$Server) {
