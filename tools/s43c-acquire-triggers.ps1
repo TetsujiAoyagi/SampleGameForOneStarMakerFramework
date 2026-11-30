@@ -55,6 +55,8 @@ $processingFile = 'unity/UserSettings/OSMContentAcquireRequest.processing.json'
 $requestScript = 'tools/content-acquire-request.ps1'
 # E-C6b の実 compile の probe。Editor の asmdef の下には ignore される置き場が無いので、ignore される Assets/OsmPlaySnapshot/ の
 # Editor folder（Unity の既定の Editor assembly）に置く（管理する file にするため。Play snapshot の回収は名前の形の違う folder に触れない）。
+# reload を挟む case（試行ごとの cache を使う）。
+$reloadCases = @('E-C6', 'E-C6b', 'E-C6L', 'E-C7', 'E-C9')
 $compileProbe = 'unity/Assets/OsmPlaySnapshot/Editor/S43cCompileProbe.cs'
 $compileProbeAsset = 'Assets/OsmPlaySnapshot/Editor/S43cCompileProbe.cs'
 # probe の folder と Unity が作った .meta を AssetDatabase で消す。置き場に Play snapshot の folder が残っていなければ置き場も消す
@@ -157,6 +159,8 @@ $readAcquireState = $evalPrelude + @'
 return SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher.IsRunning + "|" + SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher.LastOperation + "|" + lockState()
     + "\n@@" + UnityEditor.SessionState.GetString("__OUTCOMES__", "") + "\n@@" + SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher.LastResultJson;
 '@
+# 入ったの印の読み（"" を二重引用の文字列の中に置かない。PowerShell が 1 つに畳む）。
+$readBarrierEntered = 'return System.AppDomain.CurrentDomain.GetData("OSM.S43c.BarrierEntered") as string ?? "";'
 $releaseBarrier = @'
 var gate = System.AppDomain.CurrentDomain.GetData("OSM.S43c.Barrier") as System.Threading.ManualResetEventSlim;
 if (gate == null) return "no-barrier";
@@ -214,17 +218,22 @@ function Save-Evidence([psobject]$Context, [string]$Name, [AllowNull()] [object]
 
 function Get-CacheRoot([psobject]$Context, [string]$Case = '') {
     # cache は case ごとの外部 root（各 case は空の cache から始める。E-C8 だけが E-C1 の cache を使う）。
-    if (-not $Case) { $Case = $Context.Case }
-    return Get-ScenarioDirectory $Context -Purpose "cache-$Case" -PathOnly
+    return Get-ScenarioDirectory $Context -Purpose (Get-CachePurpose $Context $Case) -PathOnly
+}
+
+function Get-CachePurpose([psobject]$Context, [string]$Case = '') {
+    # reload を挟む case は試行ごとの cache にする（止めた試行の staging の残りを次の試行が「空の cache」として引き継がない）。
+    if ($Case) { return "cache-$Case" }
+    if ($Context.Case -cin $reloadCases) { return "cache-$($Context.Case)-a$($Context.Attempt.Number)" }
+    return "cache-$($Context.Case)"
 }
 
 function Set-DeliverySettings([psobject]$Context, [string]$Case = '') {
     # Y の cache は case ごとの外部 root の下。budget は既定の 10 GiB（今ある他の欄は残す）。
-    if (-not $Case) { $Case = $Context.Case }
     $path = Join-Path $Context.Roots['Y'] $deliverySettings
     $settings = if (Test-Path -LiteralPath $path) { Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable } else { @{} }
     # 作るのは基盤（外部 root に印を置く）。製品が先に作ると、Cleanup が「この run の物でない」として消さない。
-    $settings.cacheRoot = Get-ScenarioDirectory $Context -Purpose "cache-$Case"
+    $settings.cacheRoot = Get-ScenarioDirectory $Context -Purpose (Get-CachePurpose $Context $Case)
     $settings.budget = 10737418240
     [void](Set-ScenarioFile $Context -Checkout 'Y' -Path $deliverySettings -Content ($settings | ConvertTo-Json -Depth 4))
     Write-ScenarioRecord $Context @{ step='delivery'; cacheRoot=$settings.cacheRoot }
@@ -428,7 +437,8 @@ function Invoke-ReloadDuringAcquire([psobject]$Context, [psobject]$Session, [swi
     # 応答: 番号|id|入ったか|走っているか|lock|入ったの印。
     $observation.start = [ordered]@{ answered=[bool]$sent.Answered; value="$($sent.Value)"; utc=[DateTime]::UtcNow.ToString('o') }
     if ($Context.DryRun) { return $observation }
-    $observation.entered = "$(Read-ScenarioEditor $Context $Session -Code 'return System.AppDomain.CurrentDomain.GetData("OSM.S43c.BarrierEntered") as string ?? "";')"
+    $entered = Read-ScenarioEditor $Context $Session -Code $readBarrierEntered
+    $observation.entered = "$entered"
     $offset = Get-LogLength $Session
     $observation.reloadRequestUtc = [DateTime]::UtcNow.ToString('o')
     if ($Compile) {
