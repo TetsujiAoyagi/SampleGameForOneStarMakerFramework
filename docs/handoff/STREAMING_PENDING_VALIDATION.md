@@ -2,13 +2,13 @@
 
 ## 0. メタデータ
 
-- type: slice; status: B; revision: 2（凍結済み）
+- type: slice; status: C′ 完了; revision: 2（凍結済み）
 - branch: codex/s9a2b-pending-validation; taskId: s9a2b-pending-validation
-- implementation base: 4ab02489972df1e16820c3ccb73e671cca96096e; implementation head: この票を含む commit
+- implementation base: 4ab02489972df1e16820c3ccb73e671cca96096e; implementation head: d8f51a35c5d6c2760d90cd2c07e8722dde41d3d3
 - A3 凍結: owner（2026-11-30）の Phase B 開始指示により revision 2 を承認。PR #230 外部再レビュー（comment 7278870910）は blocker なし。risk: normal; owner: repository owner; created: 2026-11-30; expires: 本スライス終了時
 - harvest to: STREAMING_POLICY_BENCHMARK §4, §5.3, §5.5
-- Phase A snapshot: 同一 PC の C / C′ bundle 作成担当への取得案内を用意し、ローカル固定済み（未昇格）。B result: この commit（同一 PC の発見 C に引渡し）。C evidence、C′ blind bundle: 未生成。
-- 引継ぎ票: 次は同一 PC の発見 C 担当。渡された commit と HEAD、implementation head を照合し、固定差分と §5 の条件を確認する。Unity 6000.6.9f1 と Harness を利用できる権限が必要。Unity test は Phase C が実行する。Phase A snapshot の取得案内は同一 PC の C / C′ bundle 作成担当へ別途渡す（ローカル固定済み、未昇格）。設計・責務・受入条件の変更が必要なら A に戻す。C′ に C の所見を渡さない。
+- Phase A snapshot、発見 C 入力、判定 C / C′ blind 入力: 同一 PC の Storage にローカル固定済み（未昇格）。別 session で取得・必須内容の閲覧を確認。C / C′ 所見も別々にローカル固定し、別 session で取得・閲覧を確認済み（未昇格）。Phase D 担当への取得案内を用意。
+- 引継ぎ票: 次は PR の外部レビュー、その結果を踏まえた owner の判断。引き継ぐ commit はこの記録 commit として別途伝える。implementation head と記録 commit を区別し、§7・§8 と保存済み証拠の取得案内を確認する。Phase D、merge、task 終了は未実施。
 
 ## 1. 目的と対象外
 
@@ -78,11 +78,16 @@
 
 ## 7. Phase C
 
-未着手。
+- 発見 C: Grok 4.7 High / xAI、新規 session。固定 diff と凍結条件、Metrics・手書き fixture・Backend / Runner を静的確認し阻害指摘なし。旧配送検査の回避例は Tick 5 まで旧条件を通り、新検査が Tick 3 で拒否すると確認。GO 判定は行っていない。非阻害の後続入力: loaded Add の既存 test 名・コメントには配送時の旧説明が残るが、期待は AC4 の発行時拒否に一致する。§5.1 も表示されたが判断に使わなかったと申告。
+- 判定 C: Grok 4.7 High / xAI、新規 session、実装担当 Codex / OpenAI と異なる系列。GO、阻害指摘なし。固定入力の完全 diff と fixture、Backend の受付・配送、Runner の順序、対象 XML・step・log を確認。Backend 28、Metrics 28、Runner 7 の計 63 case（parameterized case を含む）は全 Passed、Skipped / Inconclusive / Failed 0。実 Controller fixture の既存手表を含む。全 EditMode 除外は差分が test-only Metrics とその tests に限るため成立。Unity 6000.6.9f1、実行担当 Codex / OpenAI、filter は §5 の Benchmark。marker に対応する run の step.status=passed、step.exitCode=0、runner exit 0、保持 handle の待機による自然終了。XML と Unity log に対する Harness の集約 hash も一致。
+- 初回は package 解決中にログ更新が数分止まり XML なし。実行担当が当該 checkout・親子関係を確認した Unity のみ強制停止し、step failed / runner exit 1。強制停止で process exit 0 が記録されても合格扱いしない。cache が生成された状態で 1 回再試行し、上記の自然終了 run を取得。初回と再試行の raw evidence を同梱した。停止原因は未確定。
+- `contract-audit` errors 0、`docs-audit` errors 0・警告 3、`git diff --check` 成功。発見入力・判定入力と C 所見はローカル固定済み（未昇格）。判定入力は別 session で取得し XML、step、log、全 Benchmark source を閲覧確認。所見の取得案内は Phase D 担当へ別途渡す。
 
 ## 8. Phase C′
 
-未着手。
+- Claude Opus 5.5 / Anthropic、新規 session。A/B/C の判断に未関与、C の結論・所見を含まない固定 bundle を使用。GO、阻害指摘なし。完全 diff、凍結条件、Backend / Runner / Metrics と tests、同じ run の raw XML・step・log を監査し、63 case を source と照合。初回強制停止は成功に数えていない。初回起動は bundle 外の読取が拒否され未判定、bundle を作業範囲に指定した別の新規 session で監査した。凍結 snapshot の §5.1 も表示されたが C の所見ではなく、判断に使わなかったと申告。
+- 後続入力: run と head の結び付きは bundle 作成側の記録に依存し、step / XML に Git SHA はない。実行直前の HEAD と clean 状態は実行担当が確認したが、その出力は run 自体には収録していない。将来は run と一緒に記録するとよい。duplicate / ID 混在 fixture の Error に関する追加 assertion、到達不能になった旧配送分岐、強制終了時の process exit 0、および docs-audit 警告は凍結条件の阻害ではない。Controller 本体 source と全可能列は監査範囲外。
+- blind 入力は判定 C と同一 head・raw evidence から作成し、別 session で取得・閲覧を確認。C′ 所見は別 bundle にローカル固定済み（未昇格）、Phase D 担当への取得案内を用意。
 
 ## 9. Phase D
 
