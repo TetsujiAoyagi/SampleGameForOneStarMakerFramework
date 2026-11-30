@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3c）
-- status: `A`（A3 の統合案。外部計画レビュー 6 巡を反映済み。未凍結）
+- status: `B`（A3 凍結済み。Phase B の前）
 - branch: `claude/content-acquire-triggers`（PR の base は `develop`）
 - implementation base commit: `f0bad7c048478dbd7d4f5fc0ffd03bde11f885b5`（`develop`、2026-11-30。S4-3b・S4-4a・S4-4c の merge の後。A1〜外部計画レビュー 3 巡目は `3b79733b` の上で行った。§1 の「実測の方法」）
 - implementation head commit: `未固定`
-- A3 凍結記録: 未凍結
+- A3 凍結記録: owner（root）、2026-11-30、revision 0（凍結版はこの記録を含む commit。凍結した内容は commit `e23bc27c3e6d254d3171f7e5468760854204198c` の本書に、§0 の凍結の記録と票、§1・§2.10・§2.12 の承認の記録を足した物）。根拠: owner の chat の指示（外部計画レビュー 6 巡目の確認と反映の後に凍結する。§2.10 の O-1〜O-4 はレビューの推奨のとおり）
 - risk: `high`（program の行は `normal`。Play の transaction に非同期の段を足し、取得の task と Play の入口と hook の依頼が同時に走る順と、domain reload をまたぐ寿命を決める。高リスクの例の「並行処理」「所有者・寿命」に当たる。Framework の公開 API・asmdef・`Scripts/Runtime/` は変えない）
 - owner: root（依頼者）
 - created: 2026-11-28
@@ -20,12 +20,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の A3（owner）。
-  - 次の作業: owner の凍結の判断（§2.10 の O-1〜O-4 を含む。外部計画レビューは 6 巡目まで反映済み、§5.1）。凍結の後に Phase B。
+  - 次の Phase・役割: Phase B（実装）。
+  - 次の作業: §4 の順で実装する。順の 2 の初期 gate（E-C6・E-C6b の両方が AC8 の (b)）を通るまで 3 以降へ進まない。起点 filter・pwsh の test・全 EditMode 回帰（AC14）・機械検査を通して §6 を書き、B の出口の票を書く。残りの E 系列は B の後の動作確認と判定 C で行う。
   - 読む範囲: 既定（全節）。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
-  - 必要な権限: なし（読むだけ）。
-  - 停止規則: §2.6。凍結の前に Phase B を始めない。
+  - 必要な権限: Unity の batch の test、窓のある Editor の起動（初期 gate の driver）、pwsh の test。
+  - 停止規則: §2.6、§4 の差し戻しの条件と owner の判断へ戻す条件。
   - 引き渡さないもの: 目的・利用者を変えて目的レビューをやり直す時は、2 欄の原文だけを渡す。
 
 ### 実測の方法
@@ -38,7 +38,7 @@
 
 - 目的: Editor で Play を押した時に使える検証済みの base が手元に無い時と、source を checkout で更新した時に、利用者が取得の操作を覚えていなくても、取得元の種類に依らない同じ 1 つの取得が始まり、Play は取得した base で始まるか、取得できない理由を示して止まるようにする。その間も、Play ボタンの入口の 3 条件（Play ボタンから起動できる、利用者の明示設定を壊さない、失敗と由来を診断できる）と、取り消し → 準備 → 再 Play の transaction の再入・二重 Play・crash の後の ledger の残りを防ぐ性質を、取得の待ちと script の compile をまたいでも保つ。
 - 利用者: (a) 経路 Built・Built + open scenes・Built + local edits で Play する編集する開発者。(b) VCS の hook か手で source を checkout し、その後に Play する開発者（VCS の種類を問わない。hook を登録する人を含む）。
-- 目的・利用者の記録: A0 と A1 は同じ文言（A1 で改めていない）。owner の承認は得ていない（§2.10 の O-1）。
+- 目的・利用者の記録: A0 と A1 は同じ文言（A1 で改めていない）。owner が 2026-11-30 に承認した（§2.10 の O-1）。
 - 対象外（所有は §2.8）:
   - 取得の中身: 取得元の実装、照会・open・read の期限、進捗、遅い転送の間の取消と cache の lock の持ち方、同時の取得の合流の規則、取得を main thread の外で走らせること（S4-3b）。本書は `ContentAcquisition.AcquireAsync` を黒箱として呼ぶ。
   - どの (revision, digest) を対象にするか（S4-3d）。本書の取得は今のまま取得元の head の 1 件で、pin を渡さない。base があるのに head が新しい時に Play で取り直すことはしない。
@@ -226,7 +226,7 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 
 ### 2.10 owner の裁定を待つ項目と、決定済みの項目
 
-**owner の裁定を待つ項目:**
+**owner の裁定（2026-11-30 に全て推奨案のとおり承認）:**
 
 | ID | 何を決めるか | 推奨案 | 理由 | 認めない時にどうなるか |
 |---|---|---|---|---|
@@ -254,7 +254,7 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 
 ### 2.12 未決事項
 
-- O-1〜O-4（§2.10）。
+- なし（O-1〜O-4 は 2026-11-30 に承認済み。同日に A3 凍結）。
 - Unity の `EnterPlaymode` の要求が受理されない条件の網羅（N1 の未確認）。
 
 ## 3. 責務マップ
