@@ -236,6 +236,12 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             if (!p.Loaded.SetEquals(q.Loaded) || !p.PendingAdd.IsSubsetOf(q.PendingAdd) || !p.PendingRemove.IsSubsetOf(q.PendingRemove)) return "Tick 中の状態変化が不正";
             if (q.Adds - p.Adds != q.PendingAdd.Count - p.PendingAdd.Count || q.Removes - p.Removes != q.PendingRemove.Count - p.PendingRemove.Count || q.Calls < p.Calls)
                 return "要求数と新規 pending が不一致";
+            // 同 Tick の Add→Remove は可能だが、既に loaded の Add と、
+            // loaded でも Add 保留でもない ID の Remove は模型で受け付けられない。
+            foreach (var id in q.PendingAdd.Except(p.PendingAdd))
+                if (p.Loaded.Contains(id)) return "ロード済みへの Add 発行";
+            foreach (var id in q.PendingRemove.Except(p.PendingRemove))
+                if (!p.Loaded.Contains(id) && !q.PendingAdd.Contains(id)) return "未ロードへの Remove 発行";
             return null;
         }
     }

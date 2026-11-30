@@ -234,8 +234,8 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             var c = Next(b, "A"); Deliver(c, StreamingBenchmarkBackend.CompletionKind.Add, "A");
             var r = Measure(a, b, c);
             Assert.That(r.Valid, Is.False); Assert.That(r.Duplicate, Is.False);
-            Assert.That(r.InvalidTick, Is.EqualTo(2)); Assert.That(r.Error, Is.EqualTo("ロード済みへの Add 配送"));
-            Assert.That(r.Ticks.Count, Is.EqualTo(2));
+            Assert.That(r.InvalidTick, Is.EqualTo(1)); Assert.That(r.Error, Is.EqualTo("ロード済みへの Add 発行"));
+            Assert.That(r.Ticks.Count, Is.EqualTo(1));
         }
 
         [Test]
@@ -298,6 +298,73 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             var r = StreamingBenchmarkMetrics.Measure(new[] { a, b }, 1, 1, 1);
             Assert.That(r.Valid, Is.True, r.Error); Assert.That(r.Convergence, Is.Null);
             Assert.That(r.WindowRemoves, Is.EqualTo(1)); Assert.That(r.WindowPendingRemove, Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Pending検証_同Tickの同じIDは合法で別IDのRemoveは発行時に拒む()
+        {
+            var valid = Initial("A", "B");
+            valid.Q.PendingAdd.Add("A"); valid.Q.PendingRemove.Add("A"); valid.Q.Adds++; valid.Q.Removes++;
+            var accepted = StreamingBenchmarkMetrics.Measure(new[] { valid }, 0, 0, 0);
+            Assert.That(accepted.Valid, Is.True, accepted.Error);
+            Assert.That(accepted.WindowAdds, Is.EqualTo(1)); Assert.That(accepted.WindowRemoves, Is.EqualTo(1));
+            var invalid = Initial("A", "B");
+            invalid.Q.PendingAdd.Add("A"); invalid.Q.PendingRemove.Add("B"); invalid.Q.Adds++; invalid.Q.Removes++;
+            var r = StreamingBenchmarkMetrics.Measure(new[] { invalid }, 0, 0, 0);
+            Assert.That(r.Valid, Is.False); Assert.That(r.Duplicate, Is.False); Assert.That(r.InvalidTick, Is.EqualTo(0));
+            Assert.That(r.Ticks, Is.Empty); Assert.That(r.WindowAdds, Is.Zero); Assert.That(r.WindowRemoves, Is.Zero);
+            Assert.That(r.WindowComplete, Is.False);
+        }
+
+        [Test]
+        public void Pending検証_既存Add保留へのRemoveと配送後の再Addは合法()
+        {
+            var a = Initial("A"); a.Q.PendingAdd.Add("A"); a.Q.Adds++;
+            var b = Next(a); b.Q.PendingRemove.Add("A"); b.Q.Removes++;
+            var c = Next(b); Deliver(c, StreamingBenchmarkBackend.CompletionKind.Add, "A");
+            Deliver(c, StreamingBenchmarkBackend.CompletionKind.Remove, "A"); c.Q.PendingAdd.Add("A"); c.Q.Adds++;
+            var r = Measure(a, b, c);
+            Assert.That(r.Valid, Is.True, r.Error); Assert.That(r.Ticks.Count, Is.EqualTo(3));
+        }
+
+        [Test]
+        public void Pending検証_Remove先配送で旧配送検査を回避する再Addも発行時に拒む()
+        {
+            // 両遅延 2: 0 Add、2 Add配送とRemove、3 不正Add、4 Remove配送、5 Add配送。
+            var a = Initial("A"); a.Q.PendingAdd.Add("A"); a.Q.Adds++;
+            var b = Next(a);
+            var c = Next(b); Deliver(c, StreamingBenchmarkBackend.CompletionKind.Add, "A");
+            c.Q.PendingRemove.Add("A"); c.Q.Removes++;
+            var d = Next(c); d.Q.PendingAdd.Add("A"); d.Q.Adds++;
+            var e = Next(d); Deliver(e, StreamingBenchmarkBackend.CompletionKind.Remove, "A");
+            var f = Next(e); Deliver(f, StreamingBenchmarkBackend.CompletionKind.Add, "A");
+            foreach (var observations in new[] { new[] { a, b, c, d }, new[] { a, b, c, d, e, f } })
+            {
+                var r = StreamingBenchmarkMetrics.Measure(observations, 0, 0, 5);
+                Assert.That(r.Valid, Is.False); Assert.That(r.Duplicate, Is.False); Assert.That(r.InvalidTick, Is.EqualTo(3));
+                Assert.That(r.Error, Is.EqualTo("ロード済みへの Add 発行")); Assert.That(r.Ticks.Count, Is.EqualTo(3));
+                Assert.That(r.WindowAdds, Is.EqualTo(1)); Assert.That(r.WindowRemoves, Is.EqualTo(1));
+                Assert.That(r.WindowComplete, Is.False);
+            }
+        }
+
+        [Test]
+        public void Pending検証_同Tickと後続のduplicateが優先し診断は不正前まで()
+        {
+            var a = Initial("A", "B"); a.Q.PendingAdd.Add("A"); a.Q.Adds++;
+            var b = Next(a, "A", "B"); b.Q.PendingRemove.Add("B"); b.Q.Removes++;
+            b.Q.DuplicateAdd = 1;
+            var same = Measure(a, b);
+            Assert.That(same.Duplicate, Is.True); Assert.That(same.InvalidTick, Is.EqualTo(1));
+            Assert.That(same.Error, Is.EqualTo("duplicate")); Assert.That(same.Ticks.Count, Is.EqualTo(1));
+            Assert.That(same.WindowAdds, Is.EqualTo(1)); Assert.That(same.WindowComplete, Is.False);
+            b.Q.DuplicateAdd = 0;
+            var c = Next(b); c.Q.DuplicateAdd = 1;
+            var later = Measure(a, b, c);
+            Assert.That(later.Valid, Is.False); Assert.That(later.Duplicate, Is.True); Assert.That(later.InvalidTick, Is.EqualTo(2));
+            Assert.That(later.Error, Does.Contain("Tick 1")); Assert.That(later.Ticks.Count, Is.EqualTo(1));
+            Assert.That(later.WindowAdds, Is.EqualTo(1)); Assert.That(later.WindowRemoves, Is.Zero);
+            Assert.That(later.WindowComplete, Is.False);
         }
 
     }
