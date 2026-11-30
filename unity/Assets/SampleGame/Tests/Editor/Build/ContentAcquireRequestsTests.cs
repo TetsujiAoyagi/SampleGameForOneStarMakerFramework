@@ -209,6 +209,44 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
+        public void CanceledByTheScriptReload_PutsTheFileBack_WithoutAWarning_AndProcessesItAgain()
+        {
+            _files[Request] = Valid;
+            _starts.Enqueue(Started("op-1"));
+            Poll();
+            Finish("op-1", "Canceled");
+            _outcomes["op-1"].interruption = ContentAcquireInterruptions.CodeUnload;
+            _processor.Tick();
+            Assert.That((HasRequest, HasProcessing, _warnings.Count, _processor.WaitingFor), Is.EqualTo((true, false, 0, "")),
+                "reload で取り消した 1 回は数えず、元の名前へ戻す");
+            _starts.Enqueue(Started("op-2"));
+            Poll();
+            Assert.That((_startCalls, _processor.WaitingFor), Is.EqualTo((2, "op-2")), "次の機会に処理し直す");
+        }
+
+        [Test]
+        public void CanceledByTheUser_RemovesTheFile_WithAWarning()
+        {
+            _files[Request] = Valid;
+            _starts.Enqueue(Started("op-1"));
+            Poll();
+            Finish("op-1", "Canceled");
+            _processor.Tick();
+            Poll();
+            Assert.That((HasRequest, HasProcessing, _startCalls, _warnings.Count), Is.EqualTo((false, false, 1, 1)),
+                "interruption が空の取消（利用者の取消。その後の reload を含む）は今のまま消す");
+        }
+
+        [Test]
+        public void DeferredBecauseAdmissionIsClosedForTheReload_PutsTheFileBack()
+        {
+            _files[Request] = Valid;
+            _starts.Enqueue(new ContentAcquireStart(ContentAcquireStartKind.Deferred, 0, "", "", ContentAcquireLauncher.ReloadAdmissionClosedReason));
+            Poll();
+            Assert.That((HasRequest, HasProcessing, _warnings.Count), Is.EqualTo((true, false, 0)));
+        }
+
+        [Test]
         public void Joined_IsWaitedLikeStarted()
         {
             _files[Request] = Valid;

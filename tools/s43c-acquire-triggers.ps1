@@ -4,7 +4,7 @@
 .DESCRIPTION
     Phase B の初期 gate と Phase C の実行担当が呼ぶ driver。実機の検証の基盤（tools/Harness/Scenario.psm1）の上の scenario `s43c` で、
     checkout X（batch で publish する）と checkout Y（X を取得元にして取得し、Play する。別の Library）を使い、
-    HANDOFF §5 の表の順で case を走らせる（S0・P1・E-C1〜E-C5・E-C6・E-C6b・E-C7・E-C8・Cleanup）。
+    HANDOFF §5 の表の順で case を走らせる（S0・P1・E-C1〜E-C5・E-C6・E-C6b・E-C6L・E-C7・E-C8・Cleanup）。
     checkout の用意と事前確認、process の起動と終了の確認、Editor の adapter、run の root と外部 root、証拠の置き場は基盤が持つ
     （契約は tools/Harness/README.md の「実機の検証の scenario」）。この file が持つのは S4-3c に固有の物だけ: case の列、設定の file、
     eval の code、保存する証拠。
@@ -14,7 +14,7 @@
 .PARAMETER RunId
     run の id（英数字と間の . _ -、32 文字まで）。
 .PARAMETER Only
-    走らせる case（既定は全て）。Phase B の初期 gate は S0・P1・E-C6・E-C6b・Cleanup。
+    走らせる case（既定は全て）。Phase B の初期 gate は S0・P1・E-C6・E-C6b・E-C6L・Cleanup。
 .PARAMETER DryRun
     Unity を起動しない。checkout が既に用意されている時だけ使える。
 .PARAMETER Commit
@@ -86,62 +86,90 @@ return t.GetProperty("RunPurpose", f).GetValue(null) + "|" + t.GetProperty("Rout
 '@
 $readOutcomes = "return $launcher.IsRunning + `"|`" + $launcher.LastOperation + `"\n@@`" + UnityEditor.SessionState.GetString(`"$outcomesKey`", `"`") + `"\n@@`" + $launcher.LastResultJson;"
 
-# AC8 の barrier: reload の印を置き、製品の既定の port のうち取得の関数だけを包んだ port で internal の Start(ContentAcquirePorts) を呼ぶ。
-# 包んだ関数は本体の取得に入る前に「入った」の印を置き、barrier（AppDomain の data に置く）が放されるまで待つ。reload の保留の取得と
-# 解放は包まないので、製品の保留の道を通る。__MARK__ を送る GUID に、__AFTER__ を入ったの印の後の文（reload の要求）に置き換える。
-$barrierStartTemplate = @'
-var domain = System.AppDomain.CurrentDomain;
-domain.SetData("OSM.S43c.ReloadMark", "__MARK__");
-var entered = new System.Threading.ManualResetEventSlim(false);
-var barrier = new System.Threading.Tasks.TaskCompletionSource<bool>(System.Threading.Tasks.TaskCreationOptions.RunContinuationsAsynchronously);
-domain.SetData("OSM.S43c.Barrier", barrier);
-domain.SetData("OSM.S43c.BarrierEntered", "");
+$D = 'OneStarMaker.Runtime.BuildContent.Distribution'
+$acquireFunc = "System.Func<$D.ContentAcquisitionRequest, System.Collections.Generic.IReadOnlyList<$D.ContentAcquisitionOrigin>, $D.ContentCacheStore, System.IProgress<$D.ContentAcquisitionProgress>, System.Threading.CancellationToken, System.Threading.Tasks.Task<$D.ContentAcquisitionResult>>"
+
+# 共通の前置き: reflection の flag、launcher の型、cache の lock の読み（control/transaction.lock を FileShare.None で開けるか）。
+$evalPrelude = @'
 var fs = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
 var fi = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+var domain = System.AppDomain.CurrentDomain;
 var launcher = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher, SampleGame.DependOnAll.Editor");
+var cacheRoot = @"__CACHE__";
+System.Func<string> lockState = () =>
+{
+    try { using (new System.IO.FileStream(System.IO.Path.Combine(cacheRoot, "control", "transaction.lock"), System.IO.FileMode.Open, System.IO.FileAccess.ReadWrite, System.IO.FileShare.None)) { } return "free"; }
+    catch (System.IO.FileNotFoundException) { return "absent"; }
+    catch (System.IO.DirectoryNotFoundException) { return "absent"; }
+    catch (System.Exception e) { return "held:" + (e.HResult & 0xffff); }
+};
+
+'@
+
+# AC8 の barrier: 製品の既定の port のうち取得の関数だけを包んだ port（WithAcquire）で internal の Start(ContentAcquirePorts) を呼ぶ
+# （reload の直前の取消は製品の道を通る）。包んだ関数は Framework の internal の hooks を取る AcquireAsync を呼び、最初の content の file
+# の EOF の直前（cache の lock の下で staging を書いている途中）で「入った」の印を置き、barrier が放されるか token が取り消されるまで待つ。
+# 戻る直前に抜けた理由の 1 行（hook の行）を出す。barrier と印は AppDomain の data に置く（Mono の domain に依る検証の道具。製品は使わない）。
+# __AFTER__ は入ったの印の後の文（RequestScriptReload か空）。
+$barrierStartTemplate = $evalPrelude + @'
 var defaults = launcher.GetMethod("DefaultPorts", fs).Invoke(null, null);
 var portsType = defaults.GetType();
-var original = (System.Func<OneStarMaker.Runtime.BuildContent.Distribution.ContentAcquisitionRequest,
-    System.Collections.Generic.IReadOnlyList<OneStarMaker.Runtime.BuildContent.Distribution.ContentAcquisitionOrigin>,
-    OneStarMaker.Runtime.BuildContent.Distribution.ContentCacheStore,
-    System.IProgress<OneStarMaker.Runtime.BuildContent.Distribution.ContentAcquisitionProgress>,
-    System.Threading.CancellationToken,
-    System.Threading.Tasks.Task<OneStarMaker.Runtime.BuildContent.Distribution.ContentAcquisitionResult>>)portsType.GetProperty("Acquire", fi).GetValue(defaults);
-System.Func<OneStarMaker.Runtime.BuildContent.Distribution.ContentAcquisitionRequest,
-    System.Collections.Generic.IReadOnlyList<OneStarMaker.Runtime.BuildContent.Distribution.ContentAcquisitionOrigin>,
-    OneStarMaker.Runtime.BuildContent.Distribution.ContentCacheStore,
-    System.IProgress<OneStarMaker.Runtime.BuildContent.Distribution.ContentAcquisitionProgress>,
-    System.Threading.CancellationToken,
-    System.Threading.Tasks.Task<OneStarMaker.Runtime.BuildContent.Distribution.ContentAcquisitionResult>> wrapped = (request, origins, store, progress, token) =>
+var hooksType = typeof(__D__.ContentAcquisition).Assembly.GetType("__D__.ContentAcquisitionHooks");
+System.Reflection.MethodInfo acquireHooks = null;
+foreach (var m in typeof(__D__.ContentAcquisition).GetMethods(fs)) if (m.Name == "AcquireAsync" && m.GetParameters().Length == 6) acquireHooks = m;
+var gate = new System.Threading.ManualResetEventSlim(false);
+var entered = new System.Threading.ManualResetEventSlim(false);
+domain.SetData("OSM.S43c.Barrier", gate);
+domain.SetData("OSM.S43c.BarrierEntered", "");
+var blocked = new int[1];
+__FUNC__ wrapped = (request, origins, store, progress, token) =>
 {
-    domain.SetData("OSM.S43c.BarrierEntered", "entered");
-    entered.Set();
-    // eval の code には using が無いので、拡張 method は型の名前で呼ぶ。
-    return System.Threading.Tasks.TaskExtensions.Unwrap(barrier.Task.ContinueWith(_ => original(request, origins, store, progress, token),
-        System.Threading.CancellationToken.None, System.Threading.Tasks.TaskContinuationOptions.None, System.Threading.Tasks.TaskScheduler.Default));
+    var hooks = System.Activator.CreateInstance(hooksType, true);
+    System.Action<string> hook = path =>
+    {
+        if (path.EndsWith("transport.json")) return;
+        if (System.Threading.Interlocked.Exchange(ref blocked[0], 1) != 0) return;
+        domain.SetData("OSM.S43c.BarrierEntered", "content:" + path);
+        entered.Set();
+        var which = System.Threading.WaitHandle.WaitAny(new[] { gate.WaitHandle, token.WaitHandle });
+        UnityEngine.Debug.Log("[s43c] hook: left the barrier by " + (which == 1 ? "token" : "barrier") + " at " + path);
+    };
+    hooksType.GetProperty("BeforeEndOfFileReturned", fi).SetValue(hooks, hook);
+    return (System.Threading.Tasks.Task<__D__.ContentAcquisitionResult>)acquireHooks.Invoke(null, new object[] { request, origins, store, token, progress, hooks });
 };
 var ports = portsType.GetMethod("WithAcquire", fi).Invoke(defaults, new object[] { wrapped });
 var start = launcher.GetMethod("Start", fs, null, new[] { portsType }, null);
 var operation = start.Invoke(null, new[] { ports });
-var wasEntered = entered.Wait(30000);
-var running = launcher.GetProperty("IsRunning").GetValue(null);
+var operationId = launcher.GetProperty("RunningOperationId", fs).GetValue(null);
+var wasEntered = entered.Wait(60000);
+var held = lockState();
 __AFTER__
-return operation + "|" + wasEntered + "|" + running;
+return operation + "|" + operationId + "|" + wasEntered + "|" + launcher.GetProperty("IsRunning").GetValue(null) + "|" + held + "|" + (domain.GetData("OSM.S43c.BarrierEntered") as string ?? "");
 '@
 $requestScriptReload = 'UnityEditor.EditorUtility.RequestScriptReload();'
-# 真の間の読み: IsRunning、置いた印、入ったの印、compile 中か。
-$readHeld = @"
-var domain = System.AppDomain.CurrentDomain;
-return $launcher.IsRunning + "|" + (domain.GetData("OSM.S43c.ReloadMark") as string ?? "") + "|" + (domain.GetData("OSM.S43c.BarrierEntered") as string ?? "")
-    + "|" + UnityEditor.EditorApplication.isCompiling;
-"@
+# 製品の口（public の Start()）で取得を始め、番号と id を返す（E-C6L と次の取得）。
+$startProduct = $evalPrelude + @'
+var operation = SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher.Start();
+return operation + "|" + launcher.GetProperty("RunningOperationId", fs).GetValue(null) + "|" + SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher.IsRunning;
+'@
+# reload の後の読み: 走っているか、直近の番号、cache の lock、id ごとの結果、直近の結果。
+$readAcquireState = $evalPrelude + @'
+return SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher.IsRunning + "|" + SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher.LastOperation + "|" + lockState()
+    + "\n@@" + UnityEditor.SessionState.GetString("__OUTCOMES__", "") + "\n@@" + SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher.LastResultJson;
+'@
 $releaseBarrier = @'
-var barrier = System.AppDomain.CurrentDomain.GetData("OSM.S43c.Barrier") as System.Threading.Tasks.TaskCompletionSource<bool>;
-if (barrier == null) return "no-barrier";
-barrier.TrySetResult(true);
+var gate = System.AppDomain.CurrentDomain.GetData("OSM.S43c.Barrier") as System.Threading.ManualResetEventSlim;
+if (gate == null) return "no-barrier";
+gate.Set();
 return "released";
 '@
 $importProbe = "UnityEditor.AssetDatabase.ImportAsset(`"$compileProbeAsset`", UnityEditor.ImportAssetOptions.ForceUpdate); return UnityEditor.EditorApplication.isCompiling.ToString();"
+
+function Get-EvalCode([string]$Body, [string]$CacheRoot, [hashtable]$Values = @{}) {
+    $code = $Body.Replace('__CACHE__', $CacheRoot).Replace('__OUTCOMES__', $outcomesKey)
+    foreach ($key in $Values.Keys) { $code = $code.Replace($key, $Values[$key]) }
+    return $code.Replace('__FUNC__', $acquireFunc).Replace('__D__', $D)
+}
 
 $readRecord = "return UnityEditor.SessionState.GetString(`"$recordKey`", `"`") + `"\n@@`" + UnityEditor.EditorApplication.timeSinceStartup.ToString(System.Globalization.CultureInfo.InvariantCulture);"
 $readLedger = "return UnityEditor.SessionState.GetString(`"$ledgerKey`", `"`");"
@@ -202,6 +230,11 @@ function Set-DeliverySettings([psobject]$Context, [string]$Case = '') {
     Write-ScenarioRecord $Context @{ step='delivery'; cacheRoot=$settings.cacheRoot }
 }
 
+function Set-Origins([psobject]$Context, [string]$LocalRoot, [string]$LanBaseUrl) {
+    [void](Set-ScenarioFile $Context -Checkout 'Y' -Path $originSettings -Content (ConvertTo-Json -InputObject @{ originRoot=$LocalRoot; lanBaseUrl=$LanBaseUrl }))
+    Write-ScenarioRecord $Context @{ step='origins'; originRoot=$LocalRoot; lanBaseUrl=$LanBaseUrl }
+}
+
 function Set-OriginRoot([psobject]$Context, [string]$Root) {
     [void](Set-ScenarioFile $Context -Checkout 'Y' -Path $originSettings -Content (ConvertTo-Json -InputObject @{ originRoot=$Root }))
     Write-ScenarioRecord $Context @{ step='origin'; originRoot=$Root }
@@ -222,7 +255,12 @@ function Get-CacheListing([string]$CacheRoot) {
         })
     }
     $staging = Join-Path $CacheRoot 'staging'
-    if (Test-Path -LiteralPath $staging) { $listing.staging = @(Get-ChildItem -LiteralPath $staging -Directory | ForEach-Object { $_.Name }) }
+    # staging の各 directory の印（staging-owner.json）と receipt の有無（AC8: 残りは印つきで receipt の無い物だけ）。
+    if (Test-Path -LiteralPath $staging) {
+        $listing.staging = @(Get-ChildItem -LiteralPath $staging -Directory | ForEach-Object {
+            [ordered]@{ name=$_.Name; owner=(Test-Path -LiteralPath (Join-Path $_.FullName 'staging-owner.json')); receipt=(Test-Path -LiteralPath (Join-Path $_.FullName 'receipt.json')) }
+        })
+    }
     return $listing
 }
 
@@ -283,46 +321,236 @@ function Invoke-EditorCase([psobject]$Context, [scriptblock]$Steps, [string]$Rou
     return $summary
 }
 
-function Invoke-HeldReload([psobject]$Context, [psobject]$Session, [switch]$Compile) {
-    # AC8 の順: 印を置く → barrier の上で始める → 入ったの印を読む → reload を要求する → 真の間に印を読む → barrier を放す →
-    # 終わりと reload を待つ。E-C6 は RequestScriptReload を同じ送る eval で呼ぶ。E-C6b は、入ったの印の後に probe を管理する file として
-    # 書き、次の送る eval で import して実 compile を起こす（probe を先に書くと、取得の前に Editor が import して compile が済みうる）。
-    $mark = [Guid]::NewGuid().ToString('N')
-    $observation = [ordered]@{ mark=$mark; compile=[bool]$Compile; reads=[Collections.Generic.List[object]]::new() }
-    Send-Marker $Context $Session 'held-start'
-    $after = if ($Compile) { '' } else { $requestScriptReload }
-    $sent = Send-ScenarioEditor $Context $Session -Code $barrierStartTemplate.Replace('__MARK__', $mark).Replace('__AFTER__', $after)
-    $observation.start = [ordered]@{ answered=[bool]$sent.Answered; value="$($sent.Value)" }
+# AC8・AC8b・AC9・AC9b の log の行。判定の担当は基盤が保存した Editor の log の原本で確かめ、ここの抜き出しは読みの補助。
+# Unity の行（Reloading assemblies）、reload の行と start・end・domain initialized（[ContentAcquire]）、hook の行（[s43c]）、入口の policy の行、
+# Play への移行、crash の行。
+$reloadLogPattern = '^(Reloading assemblies.*|\[ContentAcquire\].*|\[s43c\].*|\[PlayEntry\] policy:.*|Entering Playmode.*|.*Native Crash Reporting.*|.*Crash!!!.*)$'
+# AC8 の driver の期限（A2 の V4）: reload の要求から Unity の行まで 300 秒、Unity の行から domain initialized まで 180 秒。
+$unityLineTimeoutMs = 300000
+$domainInitializedTimeoutMs = 180000
+
+function Get-LogExcerpt([psobject]$Session, [long]$Offset, [string]$Pattern = $reloadLogPattern) {
+    # Offset（bytes）の後の、Pattern に合う行を「行の番号（log の先頭から 1 始まり）: 行」で返す。Offset の位置の行の番号も返す。
+    if ($Session.DryRun -or -not (Test-Path -LiteralPath $Session.LogPath)) { return [ordered]@{ offset=$Offset; offsetLine=0; lines=@() } }
+    $stream = [IO.FileStream]::new($Session.LogPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+    try { $bytes = [byte[]]::new($stream.Length); $read = 0; while ($read -lt $bytes.Length) { $n = $stream.Read($bytes, $read, $bytes.Length - $read); if ($n -le 0) { break }; $read += $n } }
+    finally { $stream.Dispose() }
+    $start = [int][Math]::Min($Offset, $read)
+    $line = 1
+    for ($i = 0; $i -lt $start; $i++) { if ($bytes[$i] -eq 10) { $line++ } }
+    $offsetLine = $line
+    $regex = [regex]::new($Pattern)
+    $lines = [Collections.Generic.List[string]]::new()
+    foreach ($text in [Text.Encoding]::UTF8.GetString($bytes, $start, $read - $start).Split("`n")) {
+        $trimmed = $text.TrimEnd("`r")
+        if ($regex.IsMatch($trimmed)) { $lines.Add("${line}: $trimmed") }
+        $line++
+    }
+    return [ordered]@{ offset=$Offset; offsetLine=$offsetLine; lines=$lines.ToArray() }
+}
+
+function Wait-LogPattern([psobject]$Session, [long]$Offset, [string]$Pattern, [int]$TimeoutMs) {
+    # Offset の後に Pattern に合う行が出るまで、Play への移行や reload の間に eval を送らずに Editor の log を読む。Editor の process が
+    # 終わったら（crash など）期限まで待たずに抜ける。
+    $result = [ordered]@{ line=$null; editorExited=$false; timedOut=$false; startedUtc=[DateTime]::UtcNow.ToString('o'); endedUtc='' }
+    if ($Session.DryRun) { return $result }
+    $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMs)
+    while ($true) {
+        $exited = $null -ne $Session.Handle -and $Session.Handle.WaitForExit(0)
+        $stream = [IO.FileStream]::new($Session.LogPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+        try {
+            [void]$stream.Seek([Math]::Min($Offset, $stream.Length), [IO.SeekOrigin]::Begin)
+            $text = [IO.StreamReader]::new($stream).ReadToEnd()
+        }
+        finally { $stream.Dispose() }
+        $match = [regex]::Match($text, $Pattern, [Text.RegularExpressions.RegexOptions]::Multiline)
+        if ($match.Success) { $result.line = $match.Value.TrimEnd("`r"); break }
+        # 終わりを見てから読んだ log にも無ければ、もう出ない。
+        if ($exited) { $result.editorExited = $true; break }
+        if ([DateTime]::UtcNow -ge $deadline) { $result.timedOut = $true; break }
+        Start-Sleep -Milliseconds 2000
+    }
+    $result.endedUtc = [DateTime]::UtcNow.ToString('o')
+    return $result
+}
+
+function Wait-Reload([psobject]$Session, [long]$Offset) {
+    # reload の要求の後: Unity の行を 300 秒、その後に domain initialized を 180 秒待つ（期限は Unity の行から数える）。
+    $wait = [ordered]@{ requestOffset=$Offset }
+    $wait.unity = Wait-LogPattern $Session $Offset '^Reloading assemblies.*$' $unityLineTimeoutMs
+    if (-not $wait.unity.line) { $wait.outcome = if ($wait.unity.editorExited) { 'editor-exited' } else { 'no-unity-line' }; return $wait }
+    $wait.domain = Wait-LogPattern $Session $Offset '^\[ContentAcquire\] domain initialized.*$' $domainInitializedTimeoutMs
+    $wait.outcome = if ($wait.domain.line) { 'reloaded' } elseif ($wait.domain.editorExited) { 'editor-exited' } else { 'no-domain-initialized' }
+    return $wait
+}
+
+function Get-ContentFileCount([psobject]$Context) {
+    # P1 の transport.json の content の file の数（AC8・AC9 の観測の条件。2 以上）。
+    $manifest = Get-P1Manifest $Context
+    if ($null -eq $manifest) { return $null }
+    return @($manifest.files).Count
+}
+
+function Get-P1Manifest([psobject]$Context) {
+    $resultPath = Join-Path $Context.Roots['X'] 'artifacts/bs2b/batch/last-result.json'
+    if (-not (Test-Path -LiteralPath $resultPath)) { return $null }
+    $result = Get-Content -Raw -LiteralPath $resultPath | ConvertFrom-Json
+    $manifest = Join-Path "$($result.publishPath)" 'transport.json'
+    if (-not (Test-Path -LiteralPath $manifest)) { return $null }
+    return Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json
+}
+
+function Read-AcquireState([psobject]$Context, [psobject]$Session, [string]$CacheRoot) {
+    return "$(Read-ScenarioEditor $Context $Session -Code (Get-EvalCode $readAcquireState $CacheRoot))"
+}
+
+function Invoke-NextAcquisition([psobject]$Context, [psobject]$Session, [string]$CacheRoot) {
+    # 製品の口（public の Start()）で次の取得を 1 回走らせ、走っていない状態になるまで読む（結果と lock と id ごとの結果）。
+    $next = [ordered]@{}
+    $sent = Send-ScenarioEditor $Context $Session -Code (Get-EvalCode $startProduct $CacheRoot)
+    $next.start = [ordered]@{ answered=[bool]$sent.Answered; value="$($sent.Value)"; utc=[DateTime]::UtcNow.ToString('o') }
+    if ($Context.DryRun) { return $next }
+    try { $next.end = "$(Wait-ScenarioEditor $Context $Session -Code (Get-EvalCode $readAcquireState $CacheRoot) -QuietMs 2000 -TimeoutMs 600000 -Until { param($value) "$value".Split('|')[0] -ceq 'False' })" }
+    catch { $next.endFailure = "$_"; $next.end = Read-AcquireState $Context $Session $CacheRoot }
+    return $next
+}
+
+function Invoke-ReloadDuringAcquire([psobject]$Context, [psobject]$Session, [switch]$Compile) {
+    # AC8 の順: barrier の上で始める → 入ったの印を読む → log の offset を取る → reload を要求する（E-C6 は RequestScriptReload、E-C6b は
+    # 実 compile: probe を管理する file として書いて import。probe を先に書くと、取得の前に Editor が import して compile が済みうる）→
+    # barrier を放さずに、offset の後の domain initialized を待つ → reload の後の読み（id の結果、lock、cache の一覧）→ 製品の口で次の取得。
+    # barrier は放さない（放さずに reload が起きたことが、reload が取得の終わりを待たない証拠になる）。
+    $cacheRoot = Get-CacheRoot $Context
+    $observation = [ordered]@{ case=$Context.Case; compile=[bool]$Compile; contentFiles=$(if ($Context.DryRun) { $null } else { Get-ContentFileCount $Context }) }
+    Send-Marker $Context $Session 'barrier-start'
+    $caseOffset = Get-LogLength $Session
+    $sent = Send-ScenarioEditor $Context $Session -Code (Get-EvalCode $barrierStartTemplate $cacheRoot @{ '__AFTER__'='' })
+    # 応答: 番号|id|入ったか|走っているか|lock|入ったの印。
+    $observation.start = [ordered]@{ answered=[bool]$sent.Answered; value="$($sent.Value)"; utc=[DateTime]::UtcNow.ToString('o') }
     if ($Context.DryRun) { return $observation }
+    $observation.entered = "$(Read-ScenarioEditor $Context $Session -Code 'return System.AppDomain.CurrentDomain.GetData("OSM.S43c.BarrierEntered") as string ?? "";')"
+    $offset = Get-LogLength $Session
+    $observation.reloadRequestUtc = [DateTime]::UtcNow.ToString('o')
     if ($Compile) {
-        [void](Set-ScenarioFile $Context -Checkout 'Y' -Path $compileProbe -Content "#nullable enable`n`ninternal static class S43cCompileProbe`n{`n    internal const string Mark = `"$mark`";`n}`n")
-        $imported = Send-ScenarioEditor $Context $Session -Code $importProbe
-        $observation.import = [ordered]@{ answered=[bool]$imported.Answered; value="$($imported.Value)" }
+        [void](Set-ScenarioFile $Context -Checkout 'Y' -Path $compileProbe -Content "#nullable enable`n`ninternal static class S43cCompileProbe`n{`n    internal const string Mark = `"$([Guid]::NewGuid().ToString('N'))`";`n}`n")
+        $requested = Send-ScenarioEditor $Context $Session -Code $importProbe
     }
-    # 真の間の読み（1 回以上）。compile の case は compile が済むまで読み続け、済んだ後にもう 1 回読む（保留が compile の後の reload を止めて
-    # いることを見る）。各読みは基盤の原応答にも残る。
-    $observation.reads.Add([ordered]@{ utc=[DateTime]::UtcNow.ToString('o'); value="$(Read-ScenarioEditor $Context $Session -Code $readHeld)" })
-    try {
-        $settled = Wait-ScenarioEditor $Context $Session -Code $readHeld -TimeoutMs 300000 -Until { param($value) "$value".Split('|')[3] -ceq 'False' -or "$value".Split('|')[0] -ceq 'False' }
-        $observation.reads.Add([ordered]@{ utc=[DateTime]::UtcNow.ToString('o'); value="$settled" })
+    else { $requested = Send-ScenarioEditor $Context $Session -Code "$requestScriptReload return `"requested`";" }
+    $observation.request = [ordered]@{ answered=[bool]$requested.Answered; value="$($requested.Value)" }
+    $observation.wait = Wait-Reload $Session $offset
+    if ($observation.wait.outcome -ceq 'reloaded') {
+        $observation.afterReload = Read-AcquireState $Context $Session $cacheRoot
+        $observation.cacheAfterReload = Get-CacheListing $cacheRoot
+        Save-YState $Context 'after-reload'
+        $observation.next = Invoke-NextAcquisition $Context $Session $cacheRoot
+        $observation.cacheAfterNext = Get-CacheListing $cacheRoot
+        Save-YState $Context 'after-next'
     }
-    catch { $observation.settle = "compile did not settle within 300 seconds: $_" }
-    $observation.reads.Add([ordered]@{ utc=[DateTime]::UtcNow.ToString('o'); value="$(Read-ScenarioEditor $Context $Session -Code $readHeld)" })
-    Send-Marker $Context $Session 'held-release'
-    $released = Send-ScenarioEditor $Context $Session -Code $releaseBarrier
-    $observation.release = [ordered]@{ answered=[bool]$released.Answered; value="$($released.Value)" }
-    # 終わりと reload: 印が消え（domain が替わり）、走っていない状態になるまで読む。期限が切れても読めた値を残す（合否は判定の担当）。
-    try {
-        $observation.afterReload = "$(Wait-ScenarioEditor $Context $Session -Code $readHeld -QuietMs 5000 -TimeoutMs 1800000 -Until { param($value) $p = "$value".Split('|'); $p[0] -ceq 'False' -and $p[1].Length -eq 0 })"
-        $observation.reloaded = $true
+    $observation.log = Get-LogExcerpt $Session $caseOffset
+    $observation.log.reloadRequestOffset = $offset
+    [void](Save-Evidence $Context -Name 'reload.json' -Content (ConvertTo-Json -InputObject $observation -Depth 6))
+    return $observation
+}
+
+# ─── 模擬の LAN の server（E-C6L。S4-3b の server を変えずに使う。起動の書き方は tools/s43b-lan-origin.ps1 の Start-LanServer） ───
+
+function Start-LanServer([psobject]$Context, [string]$Root) {
+    $state = Get-ScenarioDirectory $Context -Purpose "srv-lan-$($Context.Case)-$($Context.Attempt.Number)"
+    $server = Join-Path $Context.CheckoutRoot 'tools/s43b-lan-server.ps1'
+    $helper = Start-ScenarioHelper $Context -Executable 'pwsh' -Arguments '-NoProfile', '-File', $server, '-Root', $Root, '-StateDirectory', $state, '-MaxLifetimeSeconds', '1800' `
+        -ReadyFile (Join-Path $state 'ready.json') -ReadyTimeoutMs 60000 -TimeoutMs 120000 -KillOnTimeout
+    $lan = [pscustomobject]@{ State=$state; Root=$Root; Port=0; Url='' }
+    if ($Context.DryRun) { return $lan }
+    if ($null -eq $helper -or $null -eq $helper.Ready) { throw '模擬の LAN の server が ready になりませんでした' }
+    $lan.Port = [int]($helper.Ready | ConvertFrom-Json).port
+    $lan.Url = "http://127.0.0.1:$($lan.Port)/"
+    Write-ScenarioRecord $Context @{ step='server'; root=$Root; port=$lan.Port; state=$state }
+    return $lan
+}
+
+function Set-Program([psobject]$Context, [psobject]$Server, [object[]]$Rules) {
+    if ($Context.DryRun) { return }
+    $json = ConvertTo-Json -InputObject @{ rules=@($Rules) } -Depth 4
+    [IO.File]::WriteAllText((Join-Path $Server.State 'program.json'), $json, [Text.UTF8Encoding]::new($false))
+    Write-ScenarioRecord $Context @{ step='program'; program=$json }
+}
+
+function Read-ServerLog([psobject]$Server) {
+    # server は requests.jsonl を書き続けるので、読み・書きの共有を許して開く。
+    $log = Join-Path $Server.State 'requests.jsonl'
+    if (-not (Test-Path -LiteralPath $log)) { return [byte[]]@() }
+    $file = [IO.FileStream]::new($log, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+    try { $copy = [IO.MemoryStream]::new(); $file.CopyTo($copy); return $copy.ToArray() } finally { $file.Dispose() }
+}
+
+function Stop-LanServer([psobject]$Context, [psobject]$Server) {
+    if ($Context.DryRun -or $null -eq $Server -or -not $Server.State) { return }
+    [IO.File]::WriteAllText((Join-Path $Server.State 'stop'), '')
+    [void](Save-Evidence $Context -Name 'lan-requests-at-stop.jsonl' -Content (Read-ServerLog $Server))
+}
+
+function Get-StallRule([psobject]$Context) {
+    # P1 の 1 つ目の content の file（manifest の順で 2 bytes 以上の物）を、その大きさより小さい位置で止める。
+    $manifest = Get-P1Manifest $Context
+    if ($null -eq $manifest) { throw 'P1 の transport.json が読めません（P1 を先に走らせます）' }
+    $file = @($manifest.files | Where-Object { [long]$_.size -ge 2 })[0]
+    if ($null -eq $file) { throw 'P1 の transport.json に 2 bytes 以上の content の file がありません（fixture の不成立）' }
+    $at = [long][Math]::Min(65536, [Math]::Floor([long]$file.size / 2))
+    return [ordered]@{ path="$($manifest.revision)/content/$($file.path)"; size=[long]$file.size; stallAfterBytes=$at; contentFiles=@($manifest.files).Count }
+}
+
+function Wait-StallStart([psobject]$Server, [string]$Path, [int]$TimeoutMs) {
+    # server の requests.jsonl に、止める file の stall-start が出るまで待つ。
+    $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMs)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $text = [Text.Encoding]::UTF8.GetString((Read-ServerLog $Server))
+        foreach ($line in $text.Split("`n")) {
+            if ($line.Trim().Length -eq 0) { continue }
+            try { $event = $line | ConvertFrom-Json } catch { continue }
+            if ("$($event.event)" -ceq 'stall-start' -and "$($event.path)".TrimStart('/') -ceq $Path) { return $line.Trim() }
+        }
+        Start-Sleep -Milliseconds 1000
     }
-    catch {
-        $observation.reloaded = $false
-        $observation.reloadWait = "$_"
-        $observation.afterReload = "$(Read-ScenarioEditor $Context $Session -Code $readHeld)"
+    return $null
+}
+
+function Invoke-LanReload([psobject]$Context, [psobject]$Session, [psobject]$Server, [Collections.IDictionary]$Stall) {
+    # AC8b の順: 製品の口で取得を始める → stall-start を待つ → offset → RequestScriptReload（release は置かない）→ domain initialized を待つ →
+    # id の結果・lock・cache の一覧 → requests.jsonl の写し → 規則を外して次の取得。
+    $cacheRoot = Get-CacheRoot $Context
+    $observation = [ordered]@{ case=$Context.Case; stall=$Stall; server=$Server.Url }
+    Send-Marker $Context $Session 'lan-start'
+    $caseOffset = Get-LogLength $Session
+    $sent = Send-ScenarioEditor $Context $Session -Code (Get-EvalCode $startProduct $cacheRoot)
+    $observation.start = [ordered]@{ answered=[bool]$sent.Answered; value="$($sent.Value)"; utc=[DateTime]::UtcNow.ToString('o') }
+    if ($Context.DryRun) { return $observation }
+    $observation.stallStart = Wait-StallStart $Server $Stall.path 300000
+    $observation.stallStartUtc = [DateTime]::UtcNow.ToString('o')
+    if (-not $observation.stallStart) {
+        $observation.wait = [ordered]@{ outcome='no-stall-start' }
     }
-    [void](Save-Evidence $Context -Name 'outcomes.txt' -Content "$(Read-ScenarioEditor $Context $Session -Code $readOutcomes)")
-    [void](Save-Evidence $Context -Name 'held-reload.json' -Content (ConvertTo-Json -InputObject $observation -Depth 5))
+    else {
+        $offset = Get-LogLength $Session
+        $observation.reloadRequestUtc = [DateTime]::UtcNow.ToString('o')
+        $requested = Send-ScenarioEditor $Context $Session -Code "$requestScriptReload return `"requested`";"
+        $observation.request = [ordered]@{ answered=[bool]$requested.Answered; value="$($requested.Value)" }
+        $observation.wait = Wait-Reload $Session $offset
+        if ($observation.wait.outcome -ceq 'reloaded') {
+            $observation.afterReload = Read-AcquireState $Context $Session $cacheRoot
+            $observation.cacheAfterReload = Get-CacheListing $cacheRoot
+            Save-YState $Context 'after-reload'
+        }
+        [void](Save-Evidence $Context -Name 'lan-requests-after-reload.jsonl' -Content (Read-ServerLog $Server))
+        if ($observation.wait.outcome -ceq 'reloaded') {
+            Set-Program $Context $Server @()
+            $observation.next = Invoke-NextAcquisition $Context $Session $cacheRoot
+            $observation.cacheAfterNext = Get-CacheListing $cacheRoot
+            Save-YState $Context 'after-next'
+        }
+        $observation.reloadRequestOffset = $offset
+    }
+    $observation.log = Get-LogExcerpt $Session $caseOffset
+    [void](Save-Evidence $Context -Name 'reload.json' -Content (ConvertTo-Json -InputObject $observation -Depth 6))
     return $observation
 }
 
@@ -452,6 +680,8 @@ function Invoke-Publish([psobject]$Context) {
         $manifest = Join-Path "$($result.publishPath)" 'transport.json'
         if ("$($result.publishPath)".Length -gt 0 -and (Test-Path -LiteralPath $manifest)) {
             $summary.transportSha256 = (Get-FileHash -Algorithm SHA256 -LiteralPath $manifest).Hash.ToLowerInvariant()
+            # content の file の数（E-C6・E-C6b・E-C7 の観測の条件。AC8 の V12）。
+            $summary.contentFiles = @((Get-Content -Raw -LiteralPath $manifest | ConvertFrom-Json).files).Count
         }
     }
     [void](Save-Evidence $Context -Name 'publish.json' -Content (ConvertTo-Json -InputObject $summary))
@@ -566,14 +796,13 @@ Add-ScenarioCase $scenario -Name 'E-C5' -Checkout 'Y' -Body {
 
 Add-ScenarioCase $scenario -Name 'E-C6' -Checkout 'Y' -Body {
     param($context)
-    # 空の cache、取得元 X。barrier の上で取得を始め、入ったの印の後に RequestScriptReload を要求する（AC8）。
+    # 空の cache、取得元 X。barrier の上で取得を始め、入ったの印の後に RequestScriptReload を要求し、barrier を放さずに reload を待つ（AC8）。
     Set-DeliverySettings $context
     Set-OriginRoot $context (Get-XOrigin $context)
     return Invoke-EditorCase $context {
         param($session, $summary)
         Save-YState $context 'before'
-        $summary.held = Invoke-HeldReload $context $session
-        Save-YState $context 'after'
+        $summary.reload = Invoke-ReloadDuringAcquire $context $session
     }
 }
 
@@ -585,8 +814,7 @@ Add-ScenarioCase $scenario -Name 'E-C6b' -Checkout 'Y' -Body {
     return Invoke-EditorCase $context {
         param($session, $summary)
         Save-YState $context 'before'
-        $summary.held = Invoke-HeldReload $context $session -Compile
-        Save-YState $context 'after'
+        $summary.reload = Invoke-ReloadDuringAcquire $context $session -Compile
         # probe を消すと再び compile と reload が起きる。済むまで待ってから Editor を止める。
         $removed = Send-ScenarioEditor $context $session -Code $removeProbeFolder
         $summary.probeRemoved = [ordered]@{ answered=[bool]$removed.Answered; value="$($removed.Value)" }
@@ -594,6 +822,28 @@ Add-ScenarioCase $scenario -Name 'E-C6b' -Checkout 'Y' -Body {
             try { [void](Wait-ScenarioEditor $context $session -Code 'return UnityEditor.EditorApplication.isCompiling.ToString();' -QuietMs 5000 -TimeoutMs 600000 -Until { param($value) $value -ceq 'False' }) }
             catch { $summary.probeRemoved.settle = "$_" }
         }
+    }
+}
+
+Add-ScenarioCase $scenario -Name 'E-C6L' -Checkout 'Y' -Body {
+    param($context)
+    # 空の cache、取得元は S4-3b の模擬の LAN の server（X の transport の上）だけ（手元の取得元の root は無い directory）。server の
+    # program.json で P1 の 1 つ目の content の file を途中で止め、stall-start の後に RequestScriptReload を求める（AC8b）。
+    Set-DeliverySettings $context
+    $missing = Get-ScenarioDirectory $context -Purpose 'origin-missing' -PathOnly
+    $stall = if ($context.DryRun) { [ordered]@{ path=''; size=0L; stallAfterBytes=0L; contentFiles=0 } } else { Get-StallRule $context }
+    return Invoke-EditorCase $context {
+        param($session, $summary)
+        $server = $null
+        try {
+            # lanBaseUrl は取得の Start の時に読まれるので、server を起動してから書く。
+            $server = Start-LanServer $context (Get-XOrigin $context)
+            Set-Origins $context $missing $server.Url
+            Set-Program $context $server @(@{ path=$stall.path; stallAfterBytes=$stall.stallAfterBytes })
+            Save-YState $context 'before'
+            $summary.reload = Invoke-LanReload $context $session $server $stall
+        }
+        finally { Stop-LanServer $context $server }
     }
 }
 

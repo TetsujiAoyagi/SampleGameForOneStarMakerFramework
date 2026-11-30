@@ -135,7 +135,9 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (ContentAcquireLauncher.IsRunning)
             {
                 EditorGUILayout.HelpBox(ContentAcquireLauncher.DescribeProgress(ContentAcquireLauncher.Progress), MessageType.Info);
-                EditorGUILayout.LabelField("Script reloads are held until the acquisition finishes.", EditorStyles.miniLabel);
+                // 5 秒は取り消した取得が止まるのを待つ上限で、reload が始まるまでの上限ではない（止まらなければ reload が待つ）。
+                EditorGUILayout.LabelField("A script reload cancels this acquisition (waiting up to 5 s for it to stop; if it does not stop, "
+                                           + "the reload waits for it). Acquire again after the reload.", EditorStyles.miniLabel);
             }
             var last = ContentAcquireLauncher.LastResult;
             if (last == null) return;

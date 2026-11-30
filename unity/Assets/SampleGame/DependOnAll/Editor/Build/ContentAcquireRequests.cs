@@ -133,6 +133,14 @@ namespace SampleGame.DependOnAll.Editor.Build
             var outcome = _ports.FindOutcome(_waitId);
             if (outcome != null)
             {
+                if (outcome.interruption == ContentAcquireInterruptions.CodeUnload)
+                {
+                    // script の reload の直前に launcher が取り消した 1 回は「取得を 1 回走らせた」に数えない。Deferred と同じく戻し、
+                    // reload の後に処理し直す（判定は欄で行い、理由の文では分けない）。
+                    _waitId = string.Empty;
+                    PutBack();
+                    return;
+                }
                 if (outcome.state != nameof(OneStarMaker.Runtime.BuildContent.Distribution.ContentAcquisitionState.Acquired)
                     && outcome.state != nameof(OneStarMaker.Runtime.BuildContent.Distribution.ContentAcquisitionState.AlreadyInstalled))
                     _ports.Warn("Content acquisition #" + outcome.operation + " for the request ended " + outcome.state +

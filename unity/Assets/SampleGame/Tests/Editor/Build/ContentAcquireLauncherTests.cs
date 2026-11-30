@@ -37,6 +37,8 @@ namespace SampleGame.Tests.Editor.Build
             _cache = Path.Combine(_root, "cache");
             _record = Path.Combine(_root, "selection.json");
             Directory.CreateDirectory(_root);
+            _logs.Clear();
+            Application.logMessageReceived += Capture;
         }
 
         [TearDown]
@@ -44,7 +46,22 @@ namespace SampleGame.Tests.Editor.Build
         {
             // 各 test は自分の取得の終わりを await する。失敗で残った取得は取り消すだけ（同期の待ちで main thread を塞がない）。
             ContentAcquireLauncher.Cancel();
+            Application.logMessageReceived -= Capture;
+            // reload の直前の処理を呼んだ test は、この test の domain の受け付けを閉じたままにしない（製品では新しい domain が開く）。
+            ContentAcquireLauncher.ReopenAdmissionForTests();
             if (Directory.Exists(_root) && !ContentAcquireLauncher.IsRunning) Directory.Delete(_root, true);
+        }
+
+        private readonly List<string> _logs = new();
+
+        private void Capture(string condition, string stackTrace, LogType type)
+        {
+            lock (_logs) _logs.Add(type + ":" + condition);
+        }
+
+        private int Lines(string contains)
+        {
+            lock (_logs) return _logs.Count(x => x.Contains(contains));
         }
 
         private ContentAcquireSettings Settings(string? cacheRoot = null, long budget = 1024 * 1024, string runPurpose = "spring-full",
@@ -57,41 +74,14 @@ namespace SampleGame.Tests.Editor.Build
 
         private ContentAcquirePorts Ports(string? busy = null, Action<ContentBaseSelectionEntry>? save = null, Func<ContentAcquireSettings>? load = null,
             Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, IProgress<ContentAcquisitionProgress>,
-                CancellationToken, Task<ContentAcquisitionResult>>? acquire = null, Func<IDisposable>? hold = null) =>
+                CancellationToken, Task<ContentAcquisitionResult>>? acquire = null, Func<Task, TimeSpan, bool>? wait = null,
+            Func<DateTime>? clock = null) =>
             new(() => busy,
                 load ?? (() => Settings()),
-                () => DateTime.UtcNow,
+                clock ?? (() => DateTime.UtcNow),
                 save ?? (entry => ContentBaseSelection.Write(_record, entry)),
                 acquire ?? ((request, origins, store, progress, token) => ContentAcquisition.AcquireAsync(request, origins, store, token, progress)),
-                hold);
-
-        /// <summary>reload の保留の口を数える。離した時点で走っていないか・id の結果が読めるかを記録する。</summary>
-        private sealed class HoldCounter
-        {
-            internal int Taken;
-            internal int Released;
-            internal readonly List<string> AtRelease = new();
-            internal Func<string> OperationId = () => "";
-
-            internal IDisposable Take()
-            {
-                Taken++;
-                return new Release(this);
-            }
-
-            private sealed class Release : IDisposable
-            {
-                private readonly HoldCounter _owner;
-                internal Release(HoldCounter owner) => _owner = owner;
-
-                public void Dispose()
-                {
-                    _owner.Released++;
-                    _owner.AtRelease.Add("running=" + ContentAcquireLauncher.IsRunning + ":outcome="
-                                         + ContentAcquireLauncher.TryGetOutcome(_owner.OperationId(), out _));
-                }
-            }
-        }
+                wait);
 
         private string Publish(string revision, string declaration = "spring-full")
         {
@@ -477,63 +467,54 @@ namespace SampleGame.Tests.Editor.Build
         {
             var before = ContentAcquireLauncher.Start(Ports(busy: "Stop Play first."));
             var lastJson = ContentAcquireLauncher.LastResultJson;
-            var hold = new HoldCounter();
-            var start = ContentAcquireLauncher.Start(Ports(busy: "Stop Play first.", hold: hold.Take), ContentAcquireTriggers.PlayEntry);
+            var start = ContentAcquireLauncher.Start(Ports(busy: "Stop Play first."), ContentAcquireTriggers.PlayEntry);
             Assert.That(start.Kind, Is.EqualTo(ContentAcquireStartKind.Deferred));
             Assert.That((start.Operation, start.OperationId, start.WaitFor), Is.EqualTo((0, "", "")), "Editor が忙しい時は待つべき id が空");
             Assert.That(start.Reason, Is.EqualTo("Stop Play first."));
             Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson), "直近の結果を変えない");
-            Assert.That(hold.Taken, Is.Zero);
+            Assert.That(ContentAcquireLauncher.IsRunning, Is.False);
             Assert.That(ContentAcquireLauncher.Start(Ports(busy: "Stop Play first.")), Is.EqualTo(before + 1), "番号を使わない");
         }
 
         [Test]
-        public void TriggerStart_SettingsReadThrows_IsRefusedWithoutAnOperationOrAHold()
+        public void TriggerStart_SettingsReadThrows_IsRefusedWithoutAnOperation()
         {
             var lastJson = ContentAcquireLauncher.LastResultJson;
-            var hold = new HoldCounter();
-            var start = ContentAcquireLauncher.Start(Ports(load: () => throw new IOException("fixture settings failure"), hold: hold.Take),
+            var start = ContentAcquireLauncher.Start(Ports(load: () => throw new IOException("fixture settings failure")),
                 ContentAcquireTriggers.Request);
             Assert.That(start.Kind, Is.EqualTo(ContentAcquireStartKind.Refused));
             Assert.That((start.Operation, start.OperationId, start.WaitFor), Is.EqualTo((0, "", "")));
             Assert.That(start.Reason, Does.Contain("fixture settings failure"));
             Assert.That(ContentAcquireLauncher.IsRunning, Is.False);
             Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson));
-            Assert.That(hold.Taken, Is.Zero);
         }
 
         [Test]
-        public async Task TriggerStart_StartedJoinedAndDeferredForAnotherKey_AndOnlyTheStartedOneHoldsTheReload()
+        public async Task TriggerStart_StartedJoinedAndDeferredForAnotherKey()
         {
             var gate = new TaskCompletionSource<ContentAcquisitionResult>();
-            var hold = new HoldCounter();
-            var started = ContentAcquireLauncher.Start(Ports(acquire: (_, _, _, _, _) => gate.Task, hold: hold.Take), ContentAcquireTriggers.PlayEntry);
-            hold.OperationId = () => started.OperationId;
+            var started = ContentAcquireLauncher.Start(Ports(acquire: (_, _, _, _, _) => gate.Task), ContentAcquireTriggers.PlayEntry);
             Assert.That(started.Kind, Is.EqualTo(ContentAcquireStartKind.Started));
             Assert.That(started.OperationId, Is.Not.Empty);
             Assert.That(ContentAcquireLauncher.RunningOperationId, Is.EqualTo(started.OperationId));
-            Assert.That(hold.Taken, Is.EqualTo(1));
 
-            var joined = ContentAcquireLauncher.Start(Ports(hold: hold.Take), ContentAcquireTriggers.Request);
+            var joined = ContentAcquireLauncher.Start(Ports(), ContentAcquireTriggers.Request);
             Assert.That(joined.Kind, Is.EqualTo(ContentAcquireStartKind.Joined));
             Assert.That((joined.Operation, joined.OperationId), Is.EqualTo((started.Operation, started.OperationId)));
             Assert.That((started.Trigger, joined.Trigger), Is.EqualTo((ContentAcquireTriggers.PlayEntry, ContentAcquireTriggers.PlayEntry)),
                 "合流は走っている操作を始めたきっかけを返す");
 
             var lastJson = ContentAcquireLauncher.LastResultJson;
-            var deferred = ContentAcquireLauncher.Start(Ports(load: () => Settings(cacheRoot: _cache + "-other"), hold: hold.Take),
+            var deferred = ContentAcquireLauncher.Start(Ports(load: () => Settings(cacheRoot: _cache + "-other")),
                 ContentAcquireTriggers.PlayEntry);
             Assert.That(deferred.Kind, Is.EqualTo(ContentAcquireStartKind.Deferred));
             Assert.That(deferred.WaitFor, Is.EqualTo(started.OperationId), "合流の key が違う時は走っている操作の id を待つ");
             Assert.That((deferred.Operation, deferred.OperationId), Is.EqualTo((0, "")));
             Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson));
-            Assert.That(hold.Taken, Is.EqualTo(1), "合流と先行の待ちは保留を取らない");
-            Assert.That(hold.Released, Is.Zero, "走っている間は離さない");
+            Assert.That(ContentAcquireLauncher.RunningOperationId, Is.EqualTo(started.OperationId), "合流と先行の待ちは走っている操作を変えない");
 
             gate.SetResult(Result(ContentAcquisitionState.NotFound));
             await ContentAcquireLauncher.Running;
-            Assert.That(hold.Released, Is.EqualTo(1));
-            Assert.That(hold.AtRelease, Is.EqualTo(new[] { "running=False:outcome=True" }), "結果を保存し走っていない状態にした後に離す");
             Assert.That(ContentAcquireLauncher.RunningOperationId, Is.Empty);
             Assert.That(ContentAcquireLauncher.TryGetOutcome(started.OperationId, out var outcome), Is.True);
             Assert.That((outcome.operation, outcome.operationId, outcome.trigger, outcome.state),
@@ -541,48 +522,14 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That((outcome.keyRunPurpose, outcome.keyDiskBudgetBytes, outcome.keyOriginRoot), Is.EqualTo(("spring-full", 1024L * 1024, _origin)));
         }
 
-        public enum Ending { Success, Failure, Exception, Cancel }
-
-        [Test]
-        public async Task ReloadHold_IsReleasedOnceOnEveryEnding([Values] Ending ending)
-        {
-            Publish("rev-1");
-            var hold = new HoldCounter();
-            Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, IProgress<ContentAcquisitionProgress>,
-                CancellationToken, Task<ContentAcquisitionResult>>? acquire = ending switch
-            {
-                Ending.Failure => (_, _, _, _, _) => Task.FromResult(Result(ContentAcquisitionState.NotFound)),
-                Ending.Exception => (_, _, _, _, _) => throw new InvalidOperationException("fixture acquire failure"),
-                Ending.Cancel => WaitForCancel,
-                _ => null,
-            };
-            // 例外で終わる取得は launcher が例外を Console に出す（結果は Failed）。
-            if (ending == Ending.Exception) UnityEngine.TestTools.LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("fixture acquire failure"));
-            var start = ContentAcquireLauncher.Start(Ports(acquire: acquire, hold: hold.Take), ContentAcquireTriggers.Request);
-            hold.OperationId = () => start.OperationId;
-            if (ending == Ending.Cancel) ContentAcquireLauncher.Cancel();
-            await ContentAcquireLauncher.Running;
-            Assert.That((hold.Taken, hold.Released), Is.EqualTo((1, 1)));
-            Assert.That(hold.AtRelease, Is.EqualTo(new[] { "running=False:outcome=True" }));
-            ContentAcquireLauncher.TryGetOutcome(start.OperationId, out var outcome);
-            var expected = ending switch
-            {
-                Ending.Success => "Acquired", Ending.Failure => "NotFound", Ending.Exception => "Failed", _ => "Canceled",
-            };
-            Assert.That(outcome.state, Is.EqualTo(expected), outcome.reason);
-        }
-
         [Test]
         public async Task PublicStart_KeepsItsNumberContract_AndRecordsTheManualTrigger()
         {
-            var hold = new HoldCounter();
-            var operation = ContentAcquireLauncher.Start(Ports(acquire: (_, _, _, _, _) => Task.FromResult(Result(ContentAcquisitionState.NotFound)),
-                hold: hold.Take));
+            var operation = ContentAcquireLauncher.Start(Ports(acquire: (_, _, _, _, _) => Task.FromResult(Result(ContentAcquisitionState.NotFound))));
             await ContentAcquireLauncher.Running;
             Assert.That(ContentAcquireLauncher.LastResult!.operation, Is.EqualTo(operation));
             Assert.That(ContentAcquireLauncher.LastResult.trigger, Is.EqualTo(ContentAcquireTriggers.Manual));
             Assert.That(ContentAcquireLauncher.LastResult.operationId, Is.Not.Empty);
-            Assert.That((hold.Taken, hold.Released), Is.EqualTo((1, 1)));
         }
 
         [Test]
@@ -603,6 +550,216 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(thrown, Does.Contain("fixture settings failure"));
             Assert.That(ContentAcquireLauncher.SameInputsAsNow(Ports(), Guid.NewGuid().ToString("N"), out var unknown), Is.False);
             Assert.That(unknown, Is.Not.Empty);
+        }
+
+        // ---- script の reload の直前の処理（AC8 の単体）。callback が呼ぶ internal の口を直接呼ぶ。時刻は使わず、上限への到達は待つ口を
+        // 偽を返す物に差し替えて作る。----
+
+        private static string EndLine(int operation) => "#" + operation + " end state=";
+
+        [Test]
+        public async Task Reload_CancelsTheOperation_WaitsForTheWorkerOnce_AndStoresTheCodeUnloadOutcome()
+        {
+            var waits = new List<TimeSpan>();
+            var lastJsonBefore = ContentAcquireLauncher.LastResultJson;
+            CancellationToken seen = default;
+            var start = ContentAcquireLauncher.Start(Ports(
+                acquire: (r, o, s, p, token) => { seen = token; return WaitForCancel(r, o, s, p, token); },
+                wait: (task, limit) => { waits.Add(limit); return ContentAcquirePorts.WaitWithoutThrowing(task, limit); }), ContentAcquireTriggers.PlayEntry);
+            var continuation = ContentAcquireLauncher.Running;
+
+            ContentAcquireLauncher.BeforeAssemblyReload();
+
+            Assert.That(waits, Is.EqualTo(new[] { ContentAcquireLauncher.ReloadWaitLimit }), "worker の task を待つ口を 1 回、上限つきで呼ぶ");
+            Assert.That(seen.IsCancellationRequested, Is.True, "token を取り消す");
+            Assert.That(ContentAcquireLauncher.IsRunning, Is.False);
+            Assert.That(ContentAcquireLauncher.TryGetOutcome(start.OperationId, out var outcome), Is.True);
+            Assert.That((outcome.state, outcome.interruption, outcome.reason),
+                Is.EqualTo(("Canceled", ContentAcquireInterruptions.CodeUnload, ContentAcquireLauncher.ReloadCanceledReason)));
+            Assert.That(ContentAcquireLauncher.LastResult!.operationId, Is.EqualTo(start.OperationId), "直近の結果も同じ物");
+            Assert.That(ContentAcquireLauncher.LastResultJson, Is.Not.EqualTo(lastJsonBefore));
+            Assert.That(Lines("#" + start.Operation + " reload: waited "), Is.EqualTo(1), "reload の行に待った ms");
+            Assert.That(Lines(EndLine(start.Operation)), Is.EqualTo(1));
+            Assert.Throws<ObjectDisposedException>(() => _ = seen.WaitHandle, "worker が終わっていれば取消の source を破棄する");
+
+            await continuation;
+            Assert.That(Lines(EndLine(start.Operation)), Is.EqualTo(1), "後で動いた続きは Finish を 2 回目に行わない");
+            Assert.That(ContentAcquireLauncher.TryGetOutcome(start.OperationId, out var after), Is.True);
+            Assert.That(after.interruption, Is.EqualTo(ContentAcquireInterruptions.CodeUnload), "続きが結果を書き換えない");
+        }
+
+        [Test]
+        public async Task Reload_WaitLimitReached_StoresTheUnstoppedOutcome_KeepsTheSource_AndKeepsAdmissionClosed()
+        {
+            var gate = new TaskCompletionSource<ContentAcquisitionResult>();
+            CancellationToken seen = default;
+            var start = ContentAcquireLauncher.Start(Ports(acquire: (_, _, _, _, token) => { seen = token; return gate.Task; },
+                wait: (_, _) => false), ContentAcquireTriggers.Manual);
+            var continuation = ContentAcquireLauncher.Running;
+
+            ContentAcquireLauncher.BeforeAssemblyReload();
+
+            Assert.That(ContentAcquireLauncher.IsRunning, Is.False, "診断の結果を残して走っていない状態にする");
+            Assert.That(ContentAcquireLauncher.TryGetOutcome(start.OperationId, out var outcome), Is.True);
+            Assert.That((outcome.state, outcome.interruption, outcome.reason),
+                Is.EqualTo(("Canceled", ContentAcquireInterruptions.CodeUnload, ContentAcquireLauncher.ReloadUnstoppedReason)));
+            Assert.That(Lines("Warning:[ContentAcquire] #" + start.Operation + " " + ContentAcquireLauncher.ReloadUnstoppedReason), Is.EqualTo(1));
+            Assert.DoesNotThrow(() => _ = seen.WaitHandle, "走り続ける worker が token を持つので取消の source を破棄しない");
+
+            var loads = 0;
+            var lastJson = ContentAcquireLauncher.LastResultJson;
+            var deferred = ContentAcquireLauncher.Start(Ports(load: () => { loads++; return Settings(); }), ContentAcquireTriggers.Request);
+            Assert.That((deferred.Kind, deferred.WaitFor, deferred.Reason),
+                Is.EqualTo((ContentAcquireStartKind.Deferred, "", ContentAcquireLauncher.ReloadAdmissionClosedReason)), "受け付けは閉じたまま");
+            Assert.That(loads, Is.Zero, "設定を読まない");
+            Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson));
+            var publicNumber = ContentAcquireLauncher.Start(Ports(load: () => { loads++; return Settings(); }));
+            Assert.That((ContentAcquireLauncher.LastResult!.operation, ContentAcquireLauncher.LastResult.state), Is.EqualTo((publicNumber, "Rejected")));
+            Assert.That(loads, Is.Zero);
+
+            gate.SetResult(Result(ContentAcquisitionState.Canceled));
+            await continuation;
+            Assert.That(Lines(EndLine(start.Operation)), Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task Reload_AfterTheWorkerSucceeded_KeepsTheAcquiredOutcome_AndSavesTheBaseOnce()
+        {
+            var digest = Publish("rev-1");
+            var saves = 0;
+            var workerDone = new ManualResetEventSlim(false);
+            var start = ContentAcquireLauncher.Start(Ports(
+                save: entry => { saves++; ContentBaseSelection.Write(_record, entry); },
+                acquire: async (request, origins, store, progress, token) =>
+                {
+                    var result = await ContentAcquisition.AcquireAsync(request, origins, store, token, progress);
+                    workerDone.Set();
+                    return result;
+                }), ContentAcquireTriggers.Request);
+            var continuation = ContentAcquireLauncher.Running;
+            // worker の終わりの信号を待つ（main thread の続きはまだ動かない）。取消は worker が結果を返した後に届く。
+            Assert.That(workerDone.Wait(TimeSpan.FromMinutes(1)), Is.True);
+
+            ContentAcquireLauncher.BeforeAssemblyReload();
+
+            Assert.That(ContentAcquireLauncher.TryGetOutcome(start.OperationId, out var outcome), Is.True);
+            Assert.That((outcome.state, outcome.revision, outcome.manifestSha256, outcome.interruption), Is.EqualTo(("Acquired", "rev-1", digest, "")),
+                outcome.reason);
+            Assert.That(outcome.selectionSaved, Is.True);
+            Assert.That(outcome.playRevision, Is.Empty, "Play の revision の確かめは reload を待たせるので行わない");
+            Assert.That(saves, Is.EqualTo(1));
+
+            await continuation;
+            Assert.That(saves, Is.EqualTo(1), "続きは選んだ base の保存を 2 回目に行わない");
+            Assert.That(Lines(EndLine(start.Operation)), Is.EqualTo(1));
+        }
+
+        [Test]
+        public async Task Reload_FaultedWorker_IsFailedWithTheExceptionMessage_AndFinishesOnce()
+        {
+            var start = ContentAcquireLauncher.Start(Ports(acquire: (_, _, _, _, _) => throw new InvalidOperationException("fixture acquire failure")),
+                ContentAcquireTriggers.PlayEntry);
+            var continuation = ContentAcquireLauncher.Running;
+
+            ContentAcquireLauncher.BeforeAssemblyReload();
+
+            Assert.That(ContentAcquireLauncher.TryGetOutcome(start.OperationId, out var outcome), Is.True);
+            Assert.That(outcome.state, Is.EqualTo("Failed"));
+            Assert.That(outcome.reason, Does.Contain("fixture acquire failure"));
+            Assert.That(ContentAcquireLauncher.IsRunning, Is.False);
+            await continuation;
+            Assert.That(Lines(EndLine(start.Operation)), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void Reload_WithoutARunningOperation_OnlyClosesAdmission()
+        {
+            var lastJson = ContentAcquireLauncher.LastResultJson;
+            var waits = 0;
+            ContentAcquireLauncher.BeforeAssemblyReload();
+            Assert.That(ContentAcquireLauncher.AdmissionClosed, Is.True);
+            Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson), "結果の保存が無い");
+            var start = ContentAcquireLauncher.Start(Ports(wait: (_, _) => { waits++; return true; }), ContentAcquireTriggers.PlayEntry);
+            Assert.That((start.Kind, start.WaitFor), Is.EqualTo((ContentAcquireStartKind.Deferred, "")));
+            Assert.That(waits, Is.Zero);
+            Assert.That(ContentAcquireLauncher.IsRunning, Is.False);
+        }
+
+        [Test]
+        public async Task Reload_ContinuationOfTheInterruptedOperation_DoesNotTouchALaterOperation()
+        {
+            var first = new TaskCompletionSource<ContentAcquisitionResult>();
+            var a = ContentAcquireLauncher.Start(Ports(acquire: (_, _, _, _, _) => first.Task, wait: (_, _) => false), ContentAcquireTriggers.Manual);
+            var continuationA = ContentAcquireLauncher.Running;
+            ContentAcquireLauncher.BeforeAssemblyReload();
+            // test の domain だけで受け付けを開け直し、A の続きが動く前に B を始める。
+            ContentAcquireLauncher.ReopenAdmissionForTests();
+            var second = new TaskCompletionSource<ContentAcquisitionResult>();
+            var b = ContentAcquireLauncher.Start(Ports(acquire: (_, _, _, _, _) => second.Task), ContentAcquireTriggers.Request);
+            Assert.That(b.Kind, Is.EqualTo(ContentAcquireStartKind.Started));
+            var lastAfterB = ContentAcquireLauncher.LastResultJson;
+
+            first.SetResult(Result(ContentAcquisitionState.Acquired));
+            await continuationA;
+            Assert.That(ContentAcquireLauncher.RunningOperationId, Is.EqualTo(b.OperationId), "A の続きは B の走っている状態を変えない");
+            Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastAfterB), "A の続きは直近の結果を書かない");
+            Assert.That(ContentAcquireLauncher.TryGetOutcome(a.OperationId, out var outcomeA), Is.True);
+            Assert.That(outcomeA.reason, Is.EqualTo(ContentAcquireLauncher.ReloadUnstoppedReason));
+            Assert.That(Lines(EndLine(a.Operation)), Is.EqualTo(1));
+
+            second.SetResult(Result(ContentAcquisitionState.NotFound));
+            await ContentAcquireLauncher.Running;
+            Assert.That(ContentAcquireLauncher.TryGetOutcome(b.OperationId, out var outcomeB), Is.True);
+            Assert.That(outcomeB.state, Is.EqualTo("NotFound"));
+        }
+
+        [Test]
+        public async Task Reload_WhenBuildingTheOutcomeThrows_StillCancels_ClosesAdmission_AndStopsRunning()
+        {
+            var throwClock = false;
+            CancellationToken seen = default;
+            var start = ContentAcquireLauncher.Start(Ports(
+                acquire: (r, o, s, p, token) => { seen = token; return WaitForCancel(r, o, s, p, token); },
+                clock: () => throwClock ? throw new IOException("fixture clock failure") : DateTime.UtcNow), ContentAcquireTriggers.Request);
+            var continuation = ContentAcquireLauncher.Running;
+            throwClock = true;
+            UnityEngine.TestTools.LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("fixture clock failure"));
+
+            Assert.DoesNotThrow(ContentAcquireLauncher.BeforeAssemblyReload);
+
+            Assert.That(ContentAcquireLauncher.AdmissionClosed, Is.True, "受け付けの印は callback の最初に立つ");
+            Assert.That(seen.IsCancellationRequested, Is.True);
+            Assert.That(ContentAcquireLauncher.IsRunning, Is.False);
+            Assert.That(ContentAcquireLauncher.TryGetOutcome(start.OperationId, out var outcome), Is.True);
+            Assert.That((outcome.state, outcome.interruption), Is.EqualTo(("Canceled", ContentAcquireInterruptions.CodeUnload)));
+            await continuation;
+        }
+
+        [Test]
+        public async Task Reload_AfterTheUserCanceled_KeepsTheUserReason_AndNoInterruption()
+        {
+            var start = ContentAcquireLauncher.Start(Ports(acquire: WaitForCancel), ContentAcquireTriggers.Manual);
+            var continuation = ContentAcquireLauncher.Running;
+            ContentAcquireLauncher.Cancel();
+
+            ContentAcquireLauncher.BeforeAssemblyReload();
+
+            Assert.That(ContentAcquireLauncher.TryGetOutcome(start.OperationId, out var outcome), Is.True);
+            Assert.That((outcome.state, outcome.interruption), Is.EqualTo(("Canceled", "")));
+            Assert.That(outcome.reason, Is.Not.EqualTo(ContentAcquireLauncher.ReloadCanceledReason));
+            await continuation;
+        }
+
+        [Test]
+        public void WaitForWorker_DefaultWait_ReturnsTrueForFaultedAndCanceledTasks_WithoutThrowing()
+        {
+            var faulted = Task.FromException(new InvalidOperationException("fixture"));
+            var canceled = Task.FromCanceled(new CancellationToken(true));
+            Assert.That(ContentAcquirePorts.WaitWithoutThrowing(faulted, TimeSpan.Zero), Is.True);
+            Assert.That(ContentAcquirePorts.WaitWithoutThrowing(canceled, TimeSpan.Zero), Is.True);
+            Assert.That(ContentAcquirePorts.WaitWithoutThrowing(new TaskCompletionSource<bool>().Task, TimeSpan.Zero), Is.False);
+            Assert.That(ContentAcquirePorts.WaitWithoutThrowing(Task.CompletedTask, TimeSpan.Zero), Is.True);
+            _ = faulted.Exception;
         }
 
         [Test]
