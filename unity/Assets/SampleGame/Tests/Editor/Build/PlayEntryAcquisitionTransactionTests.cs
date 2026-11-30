@@ -459,9 +459,9 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
-        public void EarlierRowAfterTheWait_BlocksAsAStateChangeWithTheRow([Values] EarlierRow row)
+        public void EarlierRowAfterTheWait_BlocksAsAStateChangeWithTheRow(
+            [Values(EarlierRow.ExternalLedger, EarlierRow.Explicit, EarlierRow.Conflict, EarlierRow.Source)] EarlierRow row)
         {
-            if (row == EarlierRow.Candidate) Assert.Ignore("候補は前の行ではない");
             _world.Starts.Enqueue(Started("op-a"));
             Press();
             _world.Finish("op-a", "Acquired", candidate: true);
