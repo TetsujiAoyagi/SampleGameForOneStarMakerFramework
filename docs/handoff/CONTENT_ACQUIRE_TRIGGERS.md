@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3c）
-- status: `B`（Phase B の実装を終えた。B の後の動作確認の前）
+- status: `B`（B の後の動作確認を終えた。E-C3・E-C7 の観測が検証経路の期待と違うので B へ差し戻す。§6「動作確認」）
 - branch: `claude/content-acquire-triggers`（PR の base は `develop`）
 - implementation base commit: `f0bad7c048478dbd7d4f5fc0ffd03bde11f885b5`（`develop`、2026-11-30。S4-3b・S4-4a・S4-4c の merge の後。A1〜外部計画レビュー 3 巡目は `3b79733b` の上で行った。§1 の「実測の方法」）
 - implementation head commit: `4facc3cf928493cc91994e155818e7b632d8cfba`
@@ -20,9 +20,9 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: B の後の動作確認。
-  - 次の作業: 対象 head（上の implementation head）で、未実行の E 系列（E-C1〜E-C5、E-C7、E-C8）を driver（`tools/s43c-acquire-triggers.ps1`）で走らせ、§6「動作確認」に生の観測を書く。driver の B の後半の変更（Cleanup の外部 root、残りの case、E-C6b の probe の後始末）は実機で走らせていない。検証経路の期待と違う観測は B へ差し戻す。初期 gate の E-C6・E-C6b は §6 の観測（発見用）で、判定 C で走らせ直す。
-  - 読む範囲: 既定（全節）。
+  - 次の Phase・役割: Phase B（動作確認からの差し戻し。B と発見 C の差し戻しの巡の 1 巡目、上限 4）。
+  - 次の作業: §6「動作確認」の「検証経路の期待と違う観測と、B への差し戻し」の E-C3（待ちの record の理由ときっかけ）と E-C7 の 3 点を、基盤不備・観測不足・実装欠陥に分けて扱う（`phases-and-handoff.md`「検証経路の成立」の凍結後の不成立）。E-C7 の手順を、取得が走っている間（`IsRunning` 真・相 `Acquiring`）に reload の要求が届く形に直すか、それが本書の契約・受け入れ条件を変えるなら停止規則で owner へ戻す。直した後、B の出口で票を動作確認へ向ける（動作確認は直した case と、変えた driver の段を使う case を走らせ直す）。
+  - 読む範囲: 既定（§0〜§5）に加えて §6 の全体（「動作確認」を含む）。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
   - 必要な権限: 窓のある Editor の起動（driver）、Unity の batch（P1 の publish）、pwsh の test。
   - 停止規則: §2.6、§4 の差し戻しの条件と owner の判断へ戻す条件。Unity の終了 stall は Harness README の停止規則。
@@ -525,11 +525,30 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 
 ### 動作確認
 
-- 対象 head:
+- 対象 head: `4facc3cf928493cc91994e155818e7b632d8cfba`（implementation head）。
 - 条件ごとの実行担当・環境・実行したコマンド:
+  - 実行担当: 動作確認の担当（Claude Code の session。Phase B の session ではない）。この PC 1 台、Unity 6000.6.9f1。全 case を同じ担当が走らせた。
+  - checkout: 初期 gate と同じ登録済みの検証用 checkout（`osm-v/s43b-X`・`s43b-Y`）。X を手で `4facc3cf` に detach した（Y は既に `4facc3cf`）。両方とも clean、隔離・予約なし、走っている Unity なし を確かめてから始めた。
+  - 事前の退避: Y に `unity/UserSettings/OneStarMaker/DeveloperVariantSettings.asset`（2026-11-30 22:07、B の全 EditMode の run の時刻。`_activeProfileGuid` は空）があり、S0 が止まるので、driver の指示どおり checkout の外（担当の scratchpad）へ移した。戻していない（次の run の S0 も同じく止まるため）。
+  - コマンド: `pwsh -NoProfile -Command "& tools/s43c-acquire-triggers.ps1 -RunId opcheck1 -Commit 4facc3cf928493cc91994e155818e7b632d8cfba -XRoot <s43b-X> -YRoot <s43b-Y> -Only S0,P1,E-C1,E-C2,E-C3,E-C4,E-C5,E-C7,E-C8,Cleanup"`（`Start-Process` で切り離し）。driver は E-C7 の body の失敗の後で終わった（E-C8・Cleanup は走らず）ので、同じ run の続き `-Only E-C8,Cleanup` を走らせた（`run-start` の `continued` が真、`priorQuarantines` は空）。最初に `-File` で `-Only` を 1 つの文字列で渡した起動は、基盤が何も書かずに拒んだ（`-Only の case の列に無い名前`）。
+  - E-C6・E-C6b は走らせていない（初期 gate の観測があり、票のとおり判定 C で走らせる）。
 - 生の観測（出力、事前・事後の観測。合否は書かない）と保存先・状態:
+  - 保存先: この worktree の `TestResults/scenario/s43c/opcheck1`（ignore される。ローカルだけ。Artifact Storage の許可が無いので publish していない。evidence bundle は未生成のまま）。
+  - S0: `base` ok。Editor の識別 `6000.6.9f1|<s43b-Y>\unity`、入口の設定 `spring-full|Built`、Editor の終了コード 0・強制なし。
+  - P1: batch `exited`・exit 0・強制なし（約 1 分）。`transport.json` の SHA-256 `e6a35cdf7ab0a2345dc420f3399e1fbc97ab38bc2912d19a0bbe755b292f3889`。head の revision `20261130T141128249Z-c4df4aa2dc514d1fa494e6aecd50e3c7`（以下 R）。
+  - E-C1: 最後の行 `record: state=EnteredPlay … revision=R … | acquisition: trigger=PlayEntry #1 start=Started state=Acquired revision=R digest=Declared …`。record の取得の欄の `manifestSha256` は P1 の `transport.json` の SHA-256 と同じ。`isPlaying` 真。Title の load の記録 `R|e6a35cdf…|ContentDirectory|registered-content-directory|VerifiedDigest`。log の Play の区間（印 play-start〜play-stop）: `[ContentAcquire] … start` 1 行、`[PlayEntry] policy:` 2 行（1 行目は `record: state=Acquiring`・`action=Reject rule=NoVerifiedCandidate`・理由「Play waits for content acquisition #1 (PlayEntry, Started)…」、2 行目は `EnteredPlay`）、`Entering Playmode` 1 行。§5 の表の「入口の計画の公開 1 回」と、待ちの record の行を数えるかの読みは判定に任せる。
+  - E-C2: 最後の行 `action=Reject rule=NoVerifiedCandidate … reason="… Content acquisition #1 (PlayEntry, Started) ended NotFound: No origin named a target for spring-full/StandaloneWindows64-Player.." recovery=[VerifyPlayBuild, SwitchToSource] | record: state=Blocked`。`isPlaying` 偽。1 回の ledger（`OSM.ContentDelivery.PlayBridge.v1`）は空。cache の後の一覧は `installed`・`staging` とも空。
+  - E-C3: 送る eval の応答 `1|True`（`Start()` の番号と、`EnterPlaymode()` を呼んだ直後の `IsRunning`）。log に `[ContentAcquire] #1 joined by a request with the same settings (PlayEntry).`。最後の行 `record: state=EnteredPlay … | acquisition: trigger=Manual #1 start=Joined state=Acquired revision=R`。Title は R・`ContentDirectory`/`VerifiedDigest`。log の Play の区間の start は 1 行、`Entering Playmode` 1 行。`[PlayEntry] policy:` は 2 行で、1 行目（585 行。待ちの record）は `action=Reject rule=NoVerifiedCandidate keys=0 reason="No verified installed content for 'spring-full'. Content acquisition is running; cancel it or wait until it finishes, then press Play again. Play waits for content acquisition #1 (, Joined). To stop, …" recovery=[VerifyPlayBuild, SwitchToSource] | record: state=Acquiring … | acquisition: trigger= #1 start=Joined state=running`、2 行目は上の `EnteredPlay`。「cache を読めない」の理由の行は無い。
+  - E-C4: script の前の 2 つの名前は両方なし、script は exit 0（`[content-acquire-request] <id> -> <Y>\unity\UserSettings\OSMContentAcquireRequest.json`）、取得の結果は `operation 1`・`trigger Request`・`Acquired`・R・`e6a35cdf…`、その後の 2 つの名前は両方なし。続く Play の最後の行は `record: state=EnteredPlay … revision=R` で取得の部分が無い。Title は R。
+  - E-C5: Editor を起動する前に script exit 0、その時点の file は元の名前あり・処理中の名前なし。起動の後の取得の結果は `operation 1`・`trigger Request`・`Acquired`・R・`e6a35cdf…`、その後の 2 つの名前は両方なし。基盤の Editor の起動・終了は `base` ok（Editor を閉じた状態の依頼を、起動の後に処理した。基盤の Editor の再起動の機能は使っていない）。
+  - E-C7: `base` が `body`、failure `body: このオブジェクトにはプロパティ 'record' が見つかりません。…`、body の値なし。原出力（`base/E-C7/1`）: 送る eval 010（`EnterPlaymode()`、送信 14:21:20Z、応答 `entering`）→ log の `[ContentAcquire] #1 start`（533 行）→ 待ちの record の行 `state=Acquiring`（555 行）→ `#1 end state=Acquired revision=R`（570 行）→ `Entering Playmode with Reload Domain disabled.`（601 行）→ `record: state=EnteredPlay … revision=R`（673 行）。送る eval 011（`IsWaitingForAcquisition` と `IsRunning` を読んで `RequestScriptReload()`、送信 14:21:23Z）の応答は `False|other`。その後 log に `Reloading assemblies due to reload request.`（686 行）→ `Begin MonoManager ReloadAssembly` → `Native Crash Reporting`（managed の stack `ContentLoadManager:UnregisterContentDirectory` ← `UnityEditor.ContentLoadManagerResetHandler:OnContentResetRequested`、native の stack `ContentLoadFrontend::ContentSceneFile_IntegrateAtEndOfFrame` ← `WaitForAllOperations` ← `ContentDirectory::UnloadAll`）。Editor の process は signaled・終了コード `-1073741819`（`0xC0000005`）・強制なし（14:21:51Z）。基盤の復元は `gitStatusSame`・`headSame`・`indexClean` が真、使用中の記録は消えた。証拠は `before-*`・入口の設定・設定の file だけで、record・取得の結果・`after-*` は無い。
+  - E-C8: Play の前の cache は E-C1 の cache（R が install 済み）。最後の行 `record: state=EnteredPlay … revision=R`、record の取得の欄は全て空、`isPlaying` 真、Title は R。log の Play の区間に `[ContentAcquire]` の行が無く、`[PlayEntry] policy:` 1 行、`Entering Playmode` 1 行。
+  - Cleanup: `base` ok。外部 root `D:\ovr\s43c\opcheck1` は無くなった。Y は clean で、`UserSettings` に driver の管理する file（Delivery・Origin の設定、依頼の file）は残っていない（`OSMContentBaseSelection.json` は run の前からあった）。走っている Unity は 0。
 - 検証経路の期待と違う観測と、B への差し戻し:
-- `未実施` の条件と理由・担当:
+  - **E-C7（差し戻す。B と発見 C の差し戻しの巡の 1 巡目）:** (1) 検証経路は「record が `Acquiring` になるまで読む → 送る eval で `IsRunning` と相を読んでから reload を求める」だが、手元の取得元の取得が E-C4 の記録で約 4 秒で終わり、eval 011 が届いた時には取得は終わって Play に入っていた（応答 `False|other`。AC9 の読み方では未観測）。今の手順は取得の間に reload を届ける手段（E-C6 の barrier に当たる物）を持たない。(2) その reload の要求が Play の中（`EnteredPlay` の後）で効き、Unity が native で crash した（上の stack）。(3) driver の `Invoke-Play` は record を読めない時に `$summary.record` を読んで StrictMode で投げ、case の証拠（record・取得の結果・`after-*`）を残さずに body が失敗した。基盤不備・観測不足・実装欠陥の分類と直し方は B が決める。原因の調査と撃ち直しはしていない。
+  - **E-C3（差し戻す。同じ巡）:** §5 の表の期待は「『取得が走っている』…の理由が無い」だが、待ちの record（`Acquiring`）の理由に `Content acquisition is running; cancel it or wait until it finishes, then press Play again.`（S4-3b の D-8 の候補の段の理由）が入っていた。同じ行の待ちの部分は `#1 (, Joined)` で、きっかけが空だった（最後の `EnteredPlay` の record の取得の欄は `Manual`。B 適応の「合流のきっかけは結果の `trigger` を写す」のとおりなら、待ちの間は空になる）。最後の record は Play に入った物で、この理由を持たない。
+  - 他の case（S0、P1、E-C1、E-C2、E-C4、E-C5、E-C8、Cleanup）: 検証経路の期待との差は観測していない（E-C1 の計画の公開の数え方は上の生の観測のとおり）。
+- `未実施` の条件と理由・担当: なし（E-C7 は走らせたが未観測。差し戻しの後の動作確認で走らせ直す）。E-C6・E-C6b は初期 gate の発見用の観測だけで、判定 C の実行担当が走らせる（票のとおり）。
 
 ## 7. Phase C
 
