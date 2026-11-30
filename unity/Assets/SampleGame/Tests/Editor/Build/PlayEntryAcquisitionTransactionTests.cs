@@ -564,5 +564,79 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryState.Acquiring), waited, other)!.Acquisition!.revision, Is.Empty,
                 "別の id の結果は写さない");
         }
+
+        // ─── script の reload の直前（D-11、AC9b の (1)(2) と AC9 の閉じた transaction） ───
+
+        [Test]
+        public void PressInterruptedByReload_ReturnsAPlanOnlyWhileWaitingForTheTick()
+        {
+            var plan = PlayEntryDecision.PressInterruptedByReload(waitingForTick: true)!;
+            Assert.That((plan.Action, plan.Rule, plan.Recovery, plan.EffectiveMode, plan.Reason),
+                Is.EqualTo((PlayEntryAction.Reject, PlayEntryRule.EntryFailed, PlayEntryRecovery.None, "", PlayEntryDecision.PressInterruptedByReloadReason)));
+            Assert.That(PlayEntryDecision.PressInterruptedByReload(waitingForTick: false), Is.Null);
+        }
+
+        [Test]
+        public void BeforeReload_WhileWaitingForTheTick_ReturnsThePlan_AndTheClosedTransactionDoesNothingAfterwards()
+        {
+            _transaction.OnExitingEditMode();
+            Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.WaitingForTick));
+            var plan = _transaction.OnBeforeAssemblyReload();
+            Assert.That(plan!.Reason, Is.EqualTo(PlayEntryDecision.PressInterruptedByReloadReason));
+            Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Idle));
+            Assert.That(_transaction.IsEntryIdle, Is.False, "閉じた transaction は依頼の処理に idle と見せない");
+            _calls.Clear();
+            Tick();
+            Tick();
+            Assert.That(_calls, Is.Empty, "閉じた後の tick は facts を集めず、判定も取得の開始も EnterPlaymode もしない");
+        }
+
+        [Test]
+        public void BeforeReload_InIdleOrWhileAcquiring_ReturnsNoPlan([Values] bool acquiring)
+        {
+            if (acquiring)
+            {
+                _world.Starts.Enqueue(Started("op-a"));
+                Press();
+                Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Acquiring));
+            }
+            Assert.That(_transaction.OnBeforeAssemblyReload(), Is.Null, "取得の待ちは reload の後の初期化が閉じる");
+            Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Idle));
+        }
+
+        [Test]
+        public void ClosedTransaction_WhileAcquiringWithAnotherBase_NeitherEntersNorStartsNorWritesTheRecord_WhenTheCodeUnloadOutcomeArrives()
+        {
+            _world.Starts.Enqueue(Started("op-a"));
+            Press();
+            var waitingCalls = _calls.Count;
+            Assert.That(_transaction.OnBeforeAssemblyReload(), Is.Null);
+            // reload の前の取消の結果が、callback と domain の unload の間の tick で読めても、別の検証済みの base で Play に入らない。
+            _world.Finish("op-a", "Canceled", candidate: true);
+            _world.Outcomes["op-a"].interruption = ContentAcquireInterruptions.CodeUnload;
+            Tick();
+            Tick();
+            _transaction.OnExitingEditMode();
+            Assert.That(_transaction.AbandonWait(), Is.False);
+            Assert.That(_transaction.RecoverInEmptyScene(), Is.False);
+            Assert.That(_calls.Skip(waitingCalls), Is.Empty, "EnterPlaymode・Start・ApplyForOnePlay・CancelPlay・record の書き込みが無い");
+            Assert.That((_planned, _blocked), Is.EqualTo(((PlayEntryPlan?)null, (PlayEntryPlan?)null)));
+        }
+
+        [Test]
+        public void CloseInterruptedWait_CopiesTheCodeUnloadOutcome()
+        {
+            var waited = new PlayEntryRecord.Acquisition { trigger = "PlayEntry", operation = 3, operationId = "op-a", startKind = "Joined" };
+            var outcome = new ContentAcquireOutcome
+            {
+                operation = 3, operationId = "op-a", trigger = "Manual", state = "Canceled", reason = ContentAcquireLauncher.ReloadCanceledReason,
+                interruption = ContentAcquireInterruptions.CodeUnload,
+            };
+            var closed = PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryState.Acquiring), waited, outcome)!;
+            Assert.That((closed.Action, closed.Rule), Is.EqualTo((PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate)));
+            StringAssert.Contains("script reload", closed.Reason);
+            Assert.That((closed.Acquisition!.state, closed.Acquisition.operationId), Is.EqualTo(("Canceled", "op-a")));
+            StringAssert.Contains(ContentAcquireLauncher.ReloadCanceledReason, closed.Acquisition.reason);
+        }
     }
 }

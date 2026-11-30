@@ -427,6 +427,20 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static PlayEntryPlan EntryFailed(string message) =>
             new(PlayEntryAction.Reject, PlayEntryRule.EntryFailed, message, string.Empty);
 
+        /// <summary>押下が入口の判定の前に script の reload で途切れた時の理由（record と実機の照合の照合先）。</summary>
+        internal const string PressInterruptedByReloadReason =
+            "A script reload interrupted this Play before the Play entry decided it; press Play again.";
+
+        /// <summary>
+        /// script の reload の直前に、取り消した押下の判定を待っていた（相 WaitingForTick）時だけ計画を返す。この押下はまだ判定表を
+        /// 通っていない（取り消すかの仮の判定だけ）ので、判定表の行（NoVerifiedCandidate など）を書かず、既存の「入口が読み・適用を
+        /// 終えられなかった」の行で止める。回復は reload の後にもう一度押すことで、既存の回復の値のどれも当たらないので無し。
+        /// 他の相は null: 取得の待ち（Acquiring）は reload の後の初期化（<see cref="CloseInterruptedWait"/>）が閉じ、Idle は押下が無く、
+        /// Entering は同期の呼び出しの中だけの相で reload の callback と重ならない。
+        /// </summary>
+        internal static PlayEntryPlan? PressInterruptedByReload(bool waitingForTick) =>
+            waitingForTick ? EntryFailed(PressInterruptedByReloadReason) : null;
+
         /// <summary>
         /// 3 層を Runtime の優先順位（コマンドライン → 環境変数 → JSON）で重ねた実効 mode。mode が無く pair が揃っていれば
         /// Runtime と同じく暗黙の directory。pair が片方だけなら Runtime が起動で拒否するので directory とは数えない。

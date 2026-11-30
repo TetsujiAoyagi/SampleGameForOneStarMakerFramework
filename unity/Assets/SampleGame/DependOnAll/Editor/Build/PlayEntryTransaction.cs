@@ -97,17 +97,35 @@ namespace SampleGame.DependOnAll.Editor.Build
         private bool _ownStarted;
         // 待ちの間に Play に入ったのを見た（他の入口の ledger の下の Play を含む）。待ちの後に判定の外の Play を許さない。
         private bool _sawPlay;
+        // script の reload の直前に閉じた。寿命は transaction（domain）で、新しい domain の transaction は開いている。閉じた後は
+        // tick・ExitingEditMode・待ちを捨てる口・空 Scene の回復が何もしない: reload が始まった世代から Play を要求する理由は無く、
+        // callback と domain の unload の間に tick が来ても、待ちの後の Play の要求や結果つきの閉じを起こさない（待ちは reload の後の
+        // 初期化だけが閉じる）。相の enum の値は足さない。
+        private bool _closedForReload;
 
         internal PlayEntryTransaction(PlayEntryPorts ports) => _ports = ports ?? throw new ArgumentNullException(nameof(ports));
 
         internal Phase CurrentPhase => _phase;
 
         /// <summary>入口が何もしていない（再 Play も取得の待ちも無い）。取得の依頼の処理はこの時だけ取得を始める。</summary>
-        internal bool IsEntryIdle => _phase == Phase.Idle && !_awaitingPlay;
+        internal bool IsEntryIdle => !_closedForReload && _phase == Phase.Idle && !_awaitingPlay;
+
+        /// <summary>
+        /// script の reload の直前（入口の callback が呼ぶ）。どの相でも transaction を閉じて相を Idle に戻し、取り消した押下の判定を
+        /// 待っていた時（相 WaitingForTick）だけ、record に残す計画を返す（押下が理由なしに消えないように）。他の相は null。
+        /// </summary>
+        internal PlayEntryPlan? OnBeforeAssemblyReload()
+        {
+            var plan = PlayEntryDecision.PressInterruptedByReload(_phase == Phase.WaitingForTick);
+            _closedForReload = true;
+            _phase = Phase.Idle;
+            return plan;
+        }
 
         /// <summary>ExitingEditMode。ここの判定は取り消すかどうかにだけ使い、最終の判断は tick で行う。</summary>
         internal void OnExitingEditMode()
         {
+            if (_closedForReload) return;
             // 取り消しの次の tick までに、または取得の待ちの間に 2 度目の Play が来ても、計画も取得も増やさずに取り消すだけにする
             // （待ちもやめない。待ちをやめる操作は AbandonWait と取得の Cancel）。
             if (_phase == Phase.WaitingForTick || _phase == Phase.Acquiring)
@@ -167,7 +185,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// </summary>
         internal bool AbandonWait()
         {
-            if (_phase != Phase.Acquiring || _ports.FindAcquisitionOutcome(_waitId) != null) return false;
+            if (_closedForReload || _phase != Phase.Acquiring || _ports.FindAcquisitionOutcome(_waitId) != null) return false;
             _phase = Phase.Idle;
             _ports.PublishBlocked(_waitFacts, PlayEntryDecision.AcquisitionWaitAbandoned(_waited));
             return true;
@@ -176,6 +194,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>update の tick。再判定・適用・EnterPlaymode は 1 つの同期呼び出しの中で続けて行い、間に他の callback を挟まない。</summary>
         internal void OnTick()
         {
+            if (_closedForReload) return;
             if (_awaitingPlay && _phase == Phase.Idle && _ports.IsIdle())
             {
                 // 再 Play の要求が Play に至らなかった（受理されない、移行の中断、再入での拒否）。置いた複製と開始 Scene を戻し、
@@ -405,6 +424,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// </summary>
         internal bool RecoverInEmptyScene()
         {
+            if (_closedForReload) return false;
             if (!_ports.ConfirmSaveScenes()) return false;
             _ports.ReplaceWithEmptyScene();
             _ports.EnterPlaymode();

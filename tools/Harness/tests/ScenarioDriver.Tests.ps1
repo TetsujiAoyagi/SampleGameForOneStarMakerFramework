@@ -374,7 +374,7 @@ try {
             $records = Read-Records (Get-RunRoot $fx 's43c' 'd1')
             $ends = @($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-end' })
             $order = ($ends | ForEach-Object { $_.case }) -join ','
-            Assert ($code -eq 0 -and $order -ceq 'S0,P1,E-C1,E-C2,E-C3,E-C4,E-C5,E-C6,E-C6b,E-C6L,E-C7,E-C8,Cleanup' -and @($ends | Where-Object { $_.base -cne 'ok' }).Count -eq 0) "s43c dry-run exit $code order $order"
+            Assert ($code -eq 0 -and $order -ceq 'S0,P1,E-C1,E-C2,E-C3,E-C4,E-C5,E-C6,E-C6b,E-C6L,E-C7,E-C8,E-C9,Cleanup' -and @($ends | Where-Object { $_.base -cne 'ok' }).Count -eq 0) "s43c dry-run exit $code order $order"
             Assert (@($records | Where-Object { $_.Contains('event') -and $_.event -cin 'helper-start', 'editor-start', 'batch-start', 'command' }).Count -eq 0) 'dry-run started a process'
             foreach ($name in 's43c-X', 's43c-Y') {
                 $root = Join-Path $place $name

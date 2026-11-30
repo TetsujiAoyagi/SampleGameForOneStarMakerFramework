@@ -77,7 +77,28 @@ namespace SampleGame.DependOnAll.Editor.Build
             PlaySnapshotSession.SourceChanged += PlayEntryRecord.MarkSourceChanged;
             // batch には Toolbar が無い。
             if (!Application.isBatchMode) PlayEntryRecord.Changed += PlayEntryWindow.RefreshToolbar;
+            // script の reload の直前: transaction を閉じ、判定を待っていた押下を理由つきの Blocked で record に残す。
+            AssemblyReloadEvents.beforeAssemblyReload += OnBeforeAssemblyReload;
             CloseInterruptedWait();
+        }
+
+        /// <summary>
+        /// script の reload の直前。transaction を閉じ（以後の tick と ExitingEditMode は何もしない）、取り消した押下の判定を待っていた
+        /// 時だけ、返った計画を record に保存する（record は保存だけ。窓は reload の直前なので開かず、reload の後に record から出る）。
+        /// 本体の全体を囲み、例外（保存、Changed の購読者の Toolbar の更新など）を外へ出さない: 同じ時点の launcher の取消を止めない。
+        /// </summary>
+        private static void OnBeforeAssemblyReload()
+        {
+            try
+            {
+                var plan = Transaction.OnBeforeAssemblyReload();
+                if (plan != null) PlayEntryRecord.MarkBlocked(null, plan);
+            }
+            catch (Exception ex)
+            {
+                try { Debug.LogException(ex); }
+                catch (Exception) { }
+            }
         }
 
         /// <summary>

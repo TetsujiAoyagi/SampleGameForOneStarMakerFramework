@@ -4,7 +4,7 @@
 .DESCRIPTION
     Phase B の初期 gate と Phase C の実行担当が呼ぶ driver。実機の検証の基盤（tools/Harness/Scenario.psm1）の上の scenario `s43c` で、
     checkout X（batch で publish する）と checkout Y（X を取得元にして取得し、Play する。別の Library）を使い、
-    HANDOFF §5 の表の順で case を走らせる（S0・P1・E-C1〜E-C5・E-C6・E-C6b・E-C6L・E-C7・E-C8・Cleanup）。
+    HANDOFF §5 の表の順で case を走らせる（S0・P1・E-C1〜E-C5・E-C6・E-C6b・E-C6L・E-C7・E-C8・E-C9・Cleanup）。
     checkout の用意と事前確認、process の起動と終了の確認、Editor の adapter、run の root と外部 root、証拠の置き場は基盤が持つ
     （契約は tools/Harness/README.md の「実機の検証の scenario」）。この file が持つのは S4-3c に固有の物だけ: case の列、設定の file、
     eval の code、保存する証拠。
@@ -161,12 +161,6 @@ return SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher.IsRunning + "|
 '@
 # 入ったの印の読み（"" を二重引用の文字列の中に置かない。PowerShell が 1 つに畳む）。
 $readBarrierEntered = 'return System.AppDomain.CurrentDomain.GetData("OSM.S43c.BarrierEntered") as string ?? "";'
-$releaseBarrier = @'
-var gate = System.AppDomain.CurrentDomain.GetData("OSM.S43c.Barrier") as System.Threading.ManualResetEventSlim;
-if (gate == null) return "no-barrier";
-gate.Set();
-return "released";
-'@
 $importProbe = "UnityEditor.AssetDatabase.ImportAsset(`"$compileProbeAsset`", UnityEditor.ImportAssetOptions.ForceUpdate); return UnityEditor.EditorApplication.isCompiling.ToString();"
 
 function Get-EvalCode([string]$Body, [string]$CacheRoot, [hashtable]$Values = @{}) {
@@ -201,6 +195,17 @@ var waiting = (bool)System.Type.GetType("SampleGame.DependOnAll.Editor.Build.Pla
 var running = $launcher.IsRunning;
 UnityEditor.EditorUtility.RequestScriptReload();
 return running + "|" + (waiting ? "Acquiring" : "other");
+"@
+
+# E-C9: 同じ eval で script の reload と Play を続けて求め、入口の transaction の相を読んで返す（相は入口の private な static の transaction
+# の internal な CurrentPhase を reflection で読む）。
+$reloadThenPlay = @"
+UnityEditor.EditorUtility.RequestScriptReload();
+UnityEditor.EditorApplication.EnterPlaymode();
+var interceptor = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryInterceptor, SampleGame.DependOnAll.Editor");
+var transaction = interceptor.GetField("Transaction", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+var phase = transaction.GetType().GetProperty("CurrentPhase", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(transaction);
+return "requested|" + phase;
 "@
 
 function Send-Marker([psobject]$Context, [psobject]$Session, [string]$Point) {
@@ -577,21 +582,9 @@ function Get-LogLength([psobject]$Session) {
 }
 
 function Wait-LogLine([psobject]$Session, [long]$Offset, [string]$Pattern, [int]$TimeoutMs) {
-    # Editor の log（基盤が保存する file）を、Play への移行の間に eval を送らずに読む。Offset の後に Pattern に合う行が出るまで待つ。
-    if ($Session.DryRun) { return $null }
-    $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMs)
-    while ([DateTime]::UtcNow -lt $deadline) {
-        $stream = [IO.FileStream]::new($Session.LogPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
-        try {
-            [void]$stream.Seek([Math]::Min($Offset, $stream.Length), [IO.SeekOrigin]::Begin)
-            $text = [IO.StreamReader]::new($stream).ReadToEnd()
-        }
-        finally { $stream.Dispose() }
-        $match = [regex]::Match($text, $Pattern, [Text.RegularExpressions.RegexOptions]::Multiline)
-        if ($match.Success) { return $match.Value }
-        Start-Sleep -Milliseconds 2000
-    }
-    return $null
+    # Editor の log を、Play への移行の間に eval を送らずに読む。Offset の後に Pattern に合う行が出るまで待つ。Editor の process が
+    # 終わったら（crash など）期限まで待たずに抜ける（Wait-LogPattern）。
+    return (Wait-LogPattern $Session $Offset $Pattern $TimeoutMs).line
 }
 
 function Open-EmptyScene([psobject]$Context, [psobject]$Session) {
@@ -600,7 +593,8 @@ function Open-EmptyScene([psobject]$Context, [psobject]$Session) {
 }
 
 function Invoke-Play([psobject]$Context, [psobject]$Session, [string]$Code = 'UnityEditor.EditorApplication.EnterPlaymode(); return "entering";',
-    [scriptblock]$WhileWaiting = $null) {
+    [scriptblock]$WhileWaiting = $null, [string]$Prefix = '') {
+    # Prefix は証拠の名前の接頭辞（同じ case で 2 回呼ぶと、基盤が同じ名前の保存を拒むため）。
     # Play を押す（Play ボタンと同じ ExitingEditMode を通る）。取得の待ちと移行の間は eval を送らず、Editor の log で record の終わりの 1 行
     # （EnteredPlay・Blocked・StartupFailed）を待ってから record を読む。WhileWaiting は record が取得の待ちの間に 1 回走らせる段（E-C7）。
     [void](Send-ScenarioEditor $Context $Session -Code "UnityEditor.SessionState.EraseString(`"$recordKey`"); return `"erased`";")
@@ -614,14 +608,17 @@ function Invoke-Play([psobject]$Context, [psobject]$Session, [string]$Code = 'Un
     $summary.record = ''
     try {
         if ($WhileWaiting) { $summary.whileWaiting = & $WhileWaiting $offset }
-        Read-PlayOutcome $Context $Session $offset $summary
+        Read-PlayOutcome $Context $Session $offset $summary $Prefix
     }
     catch { $summary.failure = "$_" }
-    finally { [void](Save-Evidence $Context -Name 'play.json' -Content (ConvertTo-Json -InputObject $summary -Depth 5)) }
+    finally {
+        $summary.log = Get-LogExcerpt $Session $offset
+        [void](Save-Evidence $Context -Name "${Prefix}play.json" -Content (ConvertTo-Json -InputObject $summary -Depth 5))
+    }
     return $summary
 }
 
-function Read-PlayOutcome([psobject]$Context, [psobject]$Session, [long]$Offset, [Collections.IDictionary]$Summary) {
+function Read-PlayOutcome([psobject]$Context, [psobject]$Session, [long]$Offset, [Collections.IDictionary]$Summary, [string]$Prefix = '') {
     # record の終わりの 1 行を待ち、record・isPlaying・ledger・Title の load の記録・取得の結果を Summary に書く（Play に入っていれば出る）。
     $summary = $Summary
     $final = Wait-LogLine $Session $Offset '^\[PlayEntry\] policy: .*\| record: state=(EnteredPlay|Blocked|StartupFailed)\b.*$' 1800000
@@ -631,7 +628,7 @@ function Read-PlayOutcome([psobject]$Context, [psobject]$Session, [long]$Offset,
     $quiet = if ("$final" -match 'state=EnteredPlay') { 20000 } else { 3000 }
     try { $summary.record = "$(Wait-ScenarioEditor $Context $Session -Code $readRecord -QuietMs $quiet -TimeoutMs 120000 -Until { param($value) "$value".Length -gt 0 })" }
     catch { $summary.recordReason = "$_" }
-    [void](Save-Evidence $Context -Name 'play-record.txt' -Content "$($summary.record)")
+    [void](Save-Evidence $Context -Name "${Prefix}play-record.txt" -Content "$($summary.record)")
     $playing = Read-ScenarioEditor $Context $Session -Code 'return UnityEditor.EditorApplication.isPlaying.ToString();'
     $summary.playing = "$playing"
     $summary.ledger = "$(Read-ScenarioEditor $Context $Session -Code $readLedger)"
@@ -648,7 +645,7 @@ function Read-PlayOutcome([psobject]$Context, [psobject]$Session, [long]$Offset,
         catch { Write-ScenarioRecord $Context @{ step='play-exit'; outcome='not-confirmed'; reason="$_" } }
     }
     else { $summary.title.reason = "not playing (isPlaying=$playing)" }
-    [void](Save-Evidence $Context -Name 'outcomes.txt' -Content "$(Read-ScenarioEditor $Context $Session -Code $readOutcomes)")
+    [void](Save-Evidence $Context -Name "${Prefix}outcomes.txt" -Content "$(Read-ScenarioEditor $Context $Session -Code $readOutcomes)")
 }
 
 function Wait-RequestOutcome([psobject]$Context, [psobject]$Session) {
@@ -860,39 +857,53 @@ Add-ScenarioCase $scenario -Name 'E-C6L' -Checkout 'Y' -Body {
 
 Add-ScenarioCase $scenario -Name 'E-C7' -Checkout 'Y' -Body {
     param($context)
-    # 空の cache、取得元 X → barrier の上で取得を始める（AC8 と同じ包み。手元の取得元の取得は数秒で終わり、待ちの間に reload を届けられない
-    # ため）→ Play（入口は同じ入力の走っている取得に合流して待つ）→ record が取得の待ちになったら、1 つの送る eval で IsRunning と入口の相を
-    # 読んで script の reload を求める → barrier を放す → record の終わりを待つ。
+    # AC9 の手順: 空の cache、取得元 X → AC8 と同じ barrier の上で取得を始める（きっかけ Manual）→ 入ったの印を読む → Play（入口は同じ入力の
+    # 取得に合流する。Joined）→ record が Acquiring になるまで読む → offset A → 1 つの送る eval で IsRunning と入口の相を読んでから
+    # RequestScriptReload を呼ぶ → barrier を放さずに offset A の後の domain initialized を待つ → record・isPlaying・待っていた id の結果を
+    # 最初の押下の証拠として保存する → offset B → もう一度 Play → record と Title の load の記録を再押下の証拠として保存する。
     Set-DeliverySettings $context
     Set-OriginRoot $context (Get-XOrigin $context)
     return Invoke-EditorCase $context {
         param($session, $summary)
+        $cacheRoot = Get-CacheRoot $context
         Save-YState $context 'before'
         Open-EmptyScene $context $session
+        $summary.contentFiles = if ($context.DryRun) { $null } else { Get-ContentFileCount $context }
         Send-Marker $context $session 'barrier-start'
-        $started = Send-ScenarioEditor $context $session -Code $barrierStartTemplate.Replace('__MARK__', [Guid]::NewGuid().ToString('N')).Replace('__AFTER__', '')
+        $started = Send-ScenarioEditor $context $session -Code (Get-EvalCode $barrierStartTemplate $cacheRoot @{ '__AFTER__'='' })
         $summary.barrierStart = [ordered]@{ answered=[bool]$started.Answered; value="$($started.Value)" }
-        $summary.play = Invoke-Play $context $session -WhileWaiting {
-            param($offset)
-            $waiting = [ordered]@{ observed=$false }
-            try {
-                # 取得の待ちの record の 1 行（Edit mode のまま。移行の前なので eval を送ってよい）。
-                $acquiring = Wait-LogLine $session $offset '^\[PlayEntry\] policy: .*\| record: state=Acquiring\b.*$' 600000
-                if (-not $acquiring) { $waiting.reason = 'the Acquiring record line was not seen'; return $waiting }
-                $waiting.acquiringLine = "$acquiring"
-                $sent = Send-ScenarioEditor $context $session -Code $readWaitThenReload
-                $waiting.observed = $true
-                $waiting.answered = [bool]$sent.Answered
-                $waiting.value = "$($sent.Value)"
+        $first = [ordered]@{}
+        [void](Send-ScenarioEditor $context $session -Code "UnityEditor.SessionState.EraseString(`"$recordKey`"); return `"erased`";")
+        Send-Marker $context $session 'first-press'
+        $pressOffset = Get-LogLength $session
+        $sent = Send-ScenarioEditor $context $session -Code 'UnityEditor.EditorApplication.EnterPlaymode(); return "entering";'
+        $first.playSend = [ordered]@{ answered=[bool]$sent.Answered; value="$($sent.Value)" }
+        if ($context.DryRun) { $summary.first = $first; return }
+        try {
+            $first.acquiring = Wait-LogPattern $session $pressOffset '^\[PlayEntry\] policy: .*\| record: state=Acquiring\b.*$' 600000
+            if (-not $first.acquiring.line) { $first.stop = 'the Acquiring record line was not seen'; return }
+            $first.offsetA = Get-LogLength $session
+            $reload = Send-ScenarioEditor $context $session -Code $readWaitThenReload
+            $first.waitThenReload = [ordered]@{ answered=[bool]$reload.Answered; value="$($reload.Value)" }
+            $first.wait = Wait-Reload $session $first.offsetA
+            if ($first.wait.outcome -ceq 'reloaded') {
+                $first.record = "$(Read-ScenarioEditor $context $session -Code $readRecord)"
+                $first.playing = "$(Read-ScenarioEditor $context $session -Code 'return UnityEditor.EditorApplication.isPlaying.ToString();')"
+                $first.acquireState = Read-AcquireState $context $session $cacheRoot
+                $first.cache = Get-CacheListing $cacheRoot
             }
-            finally {
-                # reload の要求の後に barrier を放す（保留が効いていれば同じ domain に barrier が残る。読めなければ no-barrier）。
-                Send-Marker $context $session 'barrier-release'
-                $released = Send-ScenarioEditor $context $session -Code $releaseBarrier
-                $waiting.release = [ordered]@{ answered=[bool]$released.Answered; value="$($released.Value)" }
-            }
-            return $waiting
         }
+        catch { $first.failure = "$_" }
+        finally {
+            # 最初の押下の区間は offset A から offset B まで。再押下の前に保存し、再押下の結果で上書きしない（名前の接頭辞を分ける）。
+            if ($first.Contains('offsetA')) { $first.log = Get-LogExcerpt $session $first.offsetA }
+            [void](Save-Evidence $context -Name 'first-press.json' -Content (ConvertTo-Json -InputObject $first -Depth 6))
+            $summary.first = $first
+        }
+        if (-not $first.Contains('wait') -or $first.wait.outcome -cne 'reloaded') { return }
+        Save-YState $context 'after-first'
+        Open-EmptyScene $context $session
+        $summary.second = Invoke-Play $context $session -Prefix 'second-'
         Save-YState $context 'after'
     }
 }
@@ -908,6 +919,41 @@ Add-ScenarioCase $scenario -Name 'E-C8' -Checkout 'Y' -Body {
         Open-EmptyScene $context $session
         $summary.play = Invoke-Play $context $session
         Save-YState $context 'after' -Case 'E-C1'
+    }
+}
+
+Add-ScenarioCase $scenario -Name 'E-C9' -Checkout 'Y' -Body {
+    param($context)
+    # AC9b の手順: 空の cache、経路 Built、空の Scene → offset → 1 つの送る eval で RequestScriptReload と EnterPlaymode を続けて呼び、
+    # transaction の相を読んで返す → offset の後の domain initialized を待つ → record・isPlaying を読む。
+    Set-DeliverySettings $context
+    Set-OriginRoot $context (Get-XOrigin $context)
+    return Invoke-EditorCase $context {
+        param($session, $summary)
+        $cacheRoot = Get-CacheRoot $context
+        Save-YState $context 'before'
+        Open-EmptyScene $context $session
+        $press = [ordered]@{}
+        [void](Send-ScenarioEditor $context $session -Code "UnityEditor.SessionState.EraseString(`"$recordKey`"); return `"erased`";")
+        Send-Marker $context $session 'reload-press'
+        $press.offset = Get-LogLength $session
+        $sent = Send-ScenarioEditor $context $session -Code $reloadThenPlay
+        $press.send = [ordered]@{ answered=[bool]$sent.Answered; value="$($sent.Value)" }
+        if ($context.DryRun) { $summary.press = $press; return }
+        try {
+            $press.wait = Wait-Reload $session $press.offset
+            if ($press.wait.outcome -ceq 'reloaded') {
+                $press.record = "$(Read-ScenarioEditor $context $session -Code $readRecord)"
+                $press.playing = "$(Read-ScenarioEditor $context $session -Code 'return UnityEditor.EditorApplication.isPlaying.ToString();')"
+                $press.acquireState = Read-AcquireState $context $session $cacheRoot
+            }
+        }
+        catch { $press.failure = "$_" }
+        finally {
+            $press.log = Get-LogExcerpt $session $press.offset
+            [void](Save-Evidence $context -Name 'reload-press.json' -Content (ConvertTo-Json -InputObject $press -Depth 6))
+            $summary.press = $press
+        }
     }
 }
 
