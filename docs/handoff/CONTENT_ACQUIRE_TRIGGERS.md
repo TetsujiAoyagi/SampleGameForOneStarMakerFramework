@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3c）
-- status: `B`（動作確認からの差し戻しの B で停止。E-C3 は直した。E-C7 は手順を直して待ちの間に reload を届けたところ、保留した reload が Play の中で起きて Unity が crash した。直すには D-3 の止まる条件を変えるので owner の判断へ戻す。§6「差し戻しの B（巡 1）」）
+- status: `A`（差し戻しの B が E-C7 で止まり、owner が 2026-12-01 に案 (1) の A 再開を選んだ。§6「差し戻しの B（巡 1）」）
 - branch: `claude/content-acquire-triggers`（PR の base は `develop`）
 - implementation base commit: `f0bad7c048478dbd7d4f5fc0ffd03bde11f885b5`（`develop`、2026-11-30。S4-3b・S4-4a・S4-4c の merge の後。A1〜外部計画レビュー 3 巡目は `3b79733b` の上で行った。§1 の「実測の方法」）
 - implementation head commit: `67d77564171f6fb956a7bb135a31ddd22ea8ff22`
@@ -20,14 +20,14 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: owner の判断（差し戻しの B が停止規則で止まった。B と発見 C の差し戻しの巡の 1 巡目、上限 4）。
-  - 次の作業: §6「差し戻しの B（巡 1）」の「新しい事実と owner へ戻す判断」の 3 案から選ぶ（担当の推奨は (1) の A 再開）。(1) なら Phase A の新しい revision で D-3 と AC6・AC9 を直して A2/A3 を行い、その後に B が実装して票を動作確認へ向ける（動作確認は E-C3・E-C7 と、変えた driver の段 `Invoke-Play` を使う全ての case を走らせ直す）。
-  - 読む範囲: §0、§2.3 の D-3・D-5、§2.5 の AC9、§6 の全体。A 再開なら既定（全節）。
+  - 次の Phase・役割: Phase A（新しい revision。凍結済みの revision 0 を直す A 再開）。
+  - 次の作業: §6「差し戻しの B（巡 1）」の案 (1) を計画に入れる: D-3 の ① に「script の reload が要求されて未処理」を足して `Blocked` にし、その読み（internal の `InternalEditorUtility.IsScriptReloadRequested` を reflection で読む。読めない版は止める側に倒す）の置き場と依存を §3 に書き、AC6 の ① の例と AC9 の実機の読み方（`Blocked` の枝が期待）と §5 の E-C7 の行（barrier の上の取得に Play が合流する手順）を直す。A2（G と V の観点）と A3 の凍結を行う。凍結の後の B は、実装の後に票を動作確認へ向ける（動作確認は E-C3・E-C7 と、変えた driver の段 `Invoke-Play` を使う全ての case を走らせ直す）。`develop`（base の後に進んだ）を取り込むかも A で決める。
+  - 読む範囲: 既定（全節）。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
   - 必要な権限: 窓のある Editor の起動（driver）、Unity の batch（P1 の publish）、pwsh の test。
   - 停止規則: §2.6、§4 の差し戻しの条件と owner の判断へ戻す条件。Unity の終了 stall は Harness README の停止規則。
   - 引き渡さないもの: 目的・利用者を変えて目的レビューをやり直す時は、2 欄の原文だけを渡す。
-  - 差し戻しの B の停止（2026-12-01）: 上の判断が出るまで、発見 C 以降と動作確認を起こさない。
+  - owner の決定（2026-12-01、chat）: 「Reopen Phase A (1)」。§6 の案 (1) を選んだ。Play の中の reload で Content Directory の解除が crash すること（Framework・Unity の問題）を後続の行へ送るかは、まだ決まっていない。
 - 無人の進行（owner、2026-11-30。owner は寝ていて答えられない）:
   - 進行役が、動作確認 → 発見 C → 判定 C → C' を順に起こして取りまとめ、監視する。各担当の出口で記録 commit（HANDOFF だけか、票の欄が規則どおりか）を確かめ、PR の状態ブロックの行を置き換えて作業 branch へ通常の push をする（force push、`develop`・`main` への push はしない）。判定 C と C' の起動の直前に PR の timeline の新着を見る。
   - 担当は CLI で background に起こす（`claude -p --model opus --permission-mode auto`）。確認待ちのカードを残さない。各担当の prompt は「本書の §0 引継ぎ票に従って <役割> を行う（引き継ぐ commit は <SHA>）」の一文。担当は確認を求めず停止規則で止まり、他の担当を起こさない。Fable と Sonnet を担当にしない。判定 C は実行担当と判断担当を別の session にする。
