@@ -2,13 +2,13 @@
 
 ## 0. メタデータ
 
-- type: slice; status: A; revision: 2（統合案、未凍結）
+- type: slice; status: A; revision: 2（凍結済み）
 - branch: codex/s9a2b-pending-validation; taskId: s9a2b-pending-validation
 - implementation base: 4ab02489972df1e16820c3ccb73e671cca96096e; implementation head: 未固定
-- A3 凍結: 未凍結。owner の明示判断待ち。risk: normal; owner: repository owner; created: 2026-11-30; expires: 本スライス終了時
+- A3 凍結: owner（2026-11-30）の Phase B 開始指示により revision 2 を承認。PR #230 外部再レビュー（comment 7278870910）は blocker なし。risk: normal; owner: repository owner; created: 2026-11-30; expires: 本スライス終了時
 - harvest to: STREAMING_POLICY_BENCHMARK §4, §5.3, §5.5
-- Phase A snapshot、B result、C evidence、C′ blind bundle: 未生成。取得案内は各担当へ別途引き渡す。
-- 引継ぎ票: 凍結後のみ B が §0〜§5 を読み実装。対象 SHA と凍結 snapshot の取得案内は別途渡す。凍結前に B を開始しない。
+- Phase A snapshot: 同一 PC の C / C′ bundle 作成担当への取得案内を用意し、ローカル固定済み（未昇格）。B result、C evidence、C′ blind bundle: 未生成。
+- 引継ぎ票: 次は Phase B 実装担当。§0〜§5 と workflow 必読資料を読み、渡された commit と HEAD、凍結 revision を照合して開始。対象は Metrics とその test。設計変更が必要なら A に戻す。Unity batch test は C に渡す。凍結 snapshot の取得案内は同一 PC の C / C′ bundle 作成担当に別途渡す。
 
 ## 1. 目的と対象外
 
@@ -32,7 +32,7 @@
 - AC5: 既存の実 Controller Runner fixture を同じ新 head の filter で走らせ、列と既存手表の期待を保持する。変更範囲と Backend の受付・配送、Runner の P/Q 順を静的照合する。
 - GO: AC1〜5 と §5 の証拠が揃い、現在の問いに致命的反証がない。未達・証拠不足は NO-GO / 未判定。範囲・依存・契約が増える必要があれば A に差し戻す。
 - 分割: 3 負例と正例はいずれも同じ P→Q 成立性の問いで独立変更理由がないため分割しない。S-9a-3 の workload、retain のみに属するヒステリシス帯の Metrics/Runner 確認、B4 の float/double 一致域、観測列の記憶量と終端窓の使い方は program §4・§5.4 の後続事項に残し、この検証の完了で解消とは扱わない。S-9a-4 の性能は後続に残す。
-- A3 後の例外・決定記録: なし。未決事項: A2 と外部計画レビューの採否案に対する owner の裁定、凍結判断。
+- A3 後の例外・決定記録: なし。未決事項: なし。
 
 ## 3. 責務マップ
 
@@ -47,7 +47,7 @@
 
 ## 5. テストとレビュー計画
 
-- 差し戻し起点 filter: `OneStarMaker.Tests.Streaming.Benchmark.StreamingBenchmarkMetricsTests`。GO 候補 head の必須: `pwsh tools/run-tests.ps1 -Platform EditMode -Filter 'OneStarMaker.Tests.Streaming.Benchmark'` で追加正負例と既存 Backend / Runner / Metrics 全件。GO 候補 SHA と run を記録し、`UNITY_TEST_RESULT` marker で特定した同じ実行の step.json・結果 XML・Unity log・runner 出力を保存する。marker または step が無い場合は証拠不成立。Backend / Runner / Metrics の各 test class と追加 case の名前・parameterized case を source と XML で照合し、対象全件 Passed を確認する。欠落、0 件、Skipped、Inconclusive、失敗や未実行は合格にしない。
+- 差し戻し起点 filter: `OneStarMaker.Tests.Streaming.Benchmark.StreamingBenchmarkMetricsTests`。GO 候補 head の必須: `pwsh tools/run-tests.ps1 -Platform EditMode -Filter 'OneStarMaker.Tests.Streaming.Benchmark'` で追加正負例と既存 Backend / Runner / Metrics 全件。GO 候補 SHA と run を記録し、`UNITY_TEST_RESULT` marker で特定した同じ実行の step.json・結果 XML・Unity log・runner 出力を保存する。marker または step が無い場合は証拠不成立。Backend / Runner / Metrics の各 test class と追加 case の名前・parameterized case を source と XML で照合し、対象全件 Passed を確認する。欠落、0 件、Skipped、Inconclusive、失敗や未実行は合格にしない。通常 GO は step.status=passed、step.exitCode=0、runner exit 0 も要する。XML が全 Passed でも step 等が失敗なら原因を確認し、例外受入は owner の別裁定とする。
 - 基準証拠: S-9a-2 の起点と全回帰で Runner 7 / Metrics 24 Passed、実 Controller 小疎通と手表一致。全回帰は Failed 0 だが step failed、Unity 終了コード 2、runner 終了コード 1、Inconclusive 25 / Skipped 35、実行者は B と同モデル。C′ は部分閲覧・未判定で owner が範囲を明示して記録したもので GO ではない（program §5.5）。これらは旧 head の証拠で新 head の合格証拠ではない。
 - 全 EditMode と別途の実 Controller 小疎通を原則除外: 差分が test-only Metrics とその tests に限られ Runtime / Runner / Backend は不変であることを完全 diff で確認する場合に限る。代替は新 head の Benchmark filter（実 Controller の既存 Runner fixture を含む）、手書き列の棚卸し、Backend と Runner の静的照合。影響範囲が広がれば除外を再検討し A へ戻す。旧 evidence は変更前の基準に限る。
 - 検証経路: Phase C の実行担当が Unity 6000.6.9f1 と Harness の停止規則に従い GO 候補 commit で filter を実行。判定担当は XML の対象と raw log、diff、テスト期待を独立確認。実行前に Editor 利用状況を確認し他作業を妨げない。B 後の動作確認に該当する offline test 外の操作・目視条件はなく対象なし。実 Controller fixture は Phase C の EditMode で確認する。未知経路なし。人間の目視条件なし。高コスト証拠なし。判定 C の照合 script なし（XML と個別期待を直接確認）。
@@ -61,10 +61,11 @@
 - 設計・architecture gate: GPT-6.2 Sol / OpenAI、新規 session。base `4ab02489972df1e16820c3ccb73e671cca96096e` clean detached、固定 copy SHA-256 `9911be42e835339c18622af0c8f501d1d8adccc9ee8e062d98691b679a7d5812` を担当が照合。Backend / Runner の条件と配置は妥当。指摘は (1) B 後動作確認と C の Unity test の混同、(2) duplicate 後優先の InvalidTick / Error 不明確、(3) Result と snapshot の所有者記述不足。採用案: §2、§3、§5 に明記。目的・利用者は変更しない。配送検査は既存の逆順 fixture を保持。
 - 外部計画レビュー: Grok 4.7 High / xAI、PR #230 の統合案 commit `7357d2e358bb20d1f8549fa0026fdec015c5e4b4` と base の Backend、Metrics、Runner、tests を静的確認。P→Q 集合条件は正遅延模型と一致、要求負例を発行 Tick で拒み、合法列を維持。Metrics と tests 限定時の Benchmark filter と全回帰除外は妥当、旧証拠の限界も正しく区別。阻害 finding なし。HANDOFF 全文を読む入力なので A2 所見の閲覧を排除していない。追加観察: §5.5 の終了コードは参照先にあるが本文では省略。採用案: §5 に step と終了コードを追記。旧証拠の説明の補足で AC や設計は変更せず、A2 再レビュー不要と提案。
 - 参考照合: GPT-6.1 Sol / OpenAI は入力抽出の誤りで §5.1 を閲覧したため独立レビューには数えない。集合条件・filter・対象範囲の結論は上記と一致。
-- PR #230 comment 7278645886（head `a309c5f5`）: owner による静的レビュー、A2 所見を含む HANDOFF を閲覧済みで blind ではない。阻害なし。ID 混在の正負例、Remove 先配送で旧検査を回避する prefix と全列、先行非ゼロ計数と後続 duplicate の例を採用案として AC1〜3 に具体化。未知 ID の非対象、後続 S-9a-3 の帯・数値一致域・記憶量も明記。既存の問いの検出力と範囲を明確化する変更で、責務・公開 API・実行方針を変えない。影響する設計・検証観点は次の外部レビューで再確認し、A2 全面再実施は不要と提案。
+- PR #230 comment 7278645886（head `a309c5f5`）: owner の依頼を受けた ChatGPT / OpenAI による外部静的レビュー、A2 所見を含む HANDOFF を閲覧済みで blind ではない。阻害なし。ID 混在の正負例、Remove 先配送で旧検査を回避する prefix と全列、先行非ゼロ計数と後続 duplicate の例を採用案として AC1〜3 に具体化。未知 ID の非対象、後続 S-9a-3 の帯・数値一致域・記憶量も明記。既存の問いの検出力と範囲を明確化する変更で、責務・公開 API・実行方針を変えない。影響する設計・検証観点は次の外部レビューで再確認し、A2 全面再実施は不要と提案。
 - Phase C 事前点検: GPT-6.2 / OpenAI、既存文脈・A2 所見を閲覧済みで独立性制約あり。判定時の `contract-audit` を §5 に補い、XML の名前・parameterized case・全件 Passed・同一 SHA の raw log と step の確認を明確化。これらは既存の判定必須 filter の実行証拠を確認する手順である。
 - 外部計画再レビュー: Grok 4.7 Low / xAI、revision 2 の `0b73beada9f494c9bc6d6af0505a595918e5d521` に対する静的確認。ID 混在と Remove 先配送、duplicate 後優先、無効時の窓、Phase C の集合・証拠確認に阻害 finding なし、追加修正の提案なし。Unity 未実施。担当は git を実行できず SHA を自ら照合していないため、主担当がレビュー後に対象 HANDOFF / Metrics / Backend の作業 tree と同 commit が一致し、HEAD が同 commit で clean だったことを確認した。§5.1 を見ないよう依頼し本人も判断に使っていないと申告したが、tool の read 範囲は §5.1 を含んでいたため先行所見閲覧の独立性制約あり。採否案: 阻害指摘なし、本文変更不要。
-- A3 統合: Codex / OpenAI。上記は条件の明確化と旧証拠の記述補足であり責務や受入範囲を広げないため A2 再レビュー不要と提案。外部再レビューを終了し、owner の採否・凍結判断は未了。
+- 外部再レビュー comment 7278870910: ChatGPT / OpenAI、head `e2d18968`。revision 2 を凍結可能と判定、blocker なし。Harness の正常終了条件と前回レビュー担当の表記を補足する 2 件を採用。いずれも既存契約と記録の明確化で AC・責務は変わらず、影響する A2 観点の再レビュー不要と判断。
+- A3 統合: Codex / OpenAI。上記採否案を owner の Phase B 開始指示により採用し revision 2 を凍結。
 
 ## 6. Phase B 実装結果
 
