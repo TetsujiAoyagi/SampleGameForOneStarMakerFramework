@@ -2,7 +2,7 @@
 
 ## 0. メタデータ
 
-- type: `slice` / status: `判定 C`（revision 3、現 implementation head で判定 C の最終証拠ラウンドを行った。判定 C の最終判定は、凍結 §5 により最終全 EditMode を owner の裁定まで未判定とした（§7、owner の入力待ち）。最終 C′ は 1 回実施して §8 に記録した。結論は未判定で、閲覧範囲の不足の扱いは未決（owner の入力待ち）。C′ の差し戻し 1/3 巡目）
+- type: `slice` / status: `Phase D 待ち`（revision 3。owner の裁定 DR1（下の決定記録）で最終全 EditMode の run を全回帰の規定結果として条件付きで受け入れ、判定 C の最終判定を GO と確定した（§7）。最終 C′ は、監査担当の結論が未判定のまま、DR1 で閲覧範囲を明示した最終 C′ の監査記録として数えた（§8）。監査担当は GO を述べていない。C′ の差し戻しは 1/3 巡目で終了）
 - branch: `codex/streaming-benchmark-s9a2`
 - implementation base commit: `61a1b6adf40c8f83b58778fd7cc5bfc2eec59617`
 - implementation head commit: `c53bd989b41d0b35df83de8c2a24db5cb5c7ac38`
@@ -16,11 +16,17 @@
 - 暫定 C′ 2 巡目の監査記録（現 implementation head。blind bundle には収録しない）: 無加工の原結果と起動 prompt の 2 file をローカル固定済み（未昇格）、送信側の別 process fetch で hash 一致、最終 C′ が取得（fetch passed）・閲覧した（確認済み）。取得案内は非公開で、Phase D へ引き渡す。
 - 最終全 EditMode（高コスト証拠）の生記録（現 implementation head。所見・判定を含まない）: ローカル固定済み（未昇格）、送信側の別 process fetch で全 11 file の hash 一致、判定 C の最終証拠ラウンドが取得（fetch passed）・閲覧した（確認済み）。取得案内は非公開で、判定 C の最終判定（最終 C′ 用 blind bundle の入力にも使う）と Phase D へ引き渡す。
 - 判定 evidence（最終証拠ラウンド）と最終 C′ 用 blind bundle（現 implementation head）: 判定 C が判定を始める前に同じ source から生成し、ローカル固定済み（未昇格）。送信側の別 process fetch で全 file の hash 一致（blind 55 file、判定 58 file。共通の 55 file は同じ bytes）。blind bundle は、暫定 C′ 2 巡目の blind bundle と同じ bytes の 43 file、最終 C′ 用に書き直した README、最終全 EditMode の生記録 11 file で、所見を含まない。範囲内の HANDOFF は diff から除き凍結版を収録した。前回の C′ から implementation head は変わらないので修正差分は無い。発見 C・判定 C の所見と C′ の前巡の監査記録は収録しない。判定用は blind と共通の 55 file に暫定段の judgment/ の 3 file を加えたもの。判定用の受取側の取得・閲覧は未確認。blind bundle は最終 C′ が取得（fetch passed）したが、閲覧は一部（範囲は §8）。取得案内は判定用と C′ 用を分けて同一 PC の担当へ非公開で引き渡す。
-- 最終 C′ の監査記録（現 implementation head。blind bundle には収録しない）: 無加工の原結果と起動 prompt の 2 file をローカル固定済み（未昇格）、送信側の別 process fetch で hash 一致、受取側の取得・閲覧は未確認。取得案内は非公開で、Phase D と、次巡の C′ を行う場合のその担当（C′ 自身の前巡の記録としてだけ）へ引き渡す。
+- 最終 C′ の監査記録（現 implementation head。blind bundle には収録しない）: 無加工の原結果と起動 prompt の 2 file をローカル固定済み（未昇格）、送信側の別 process fetch で hash 一致、受取側の取得・閲覧は未確認。取得案内は非公開で、Phase D へ引き渡す（DR1 により次巡の C′ は行わない）。
 - 発見 C の固定入力: 1 巡目（head `8f4c2ba721c1d8ef095496aaac035fbfdb8c7348`）と 2 巡目（head `79197c09d373240733b12931a507b2ab946fccbb`。完全 diff・stat・name-status・1 巡目 head からの修正 diff・機械検査・Unity 占有の観測）をローカル固定済み（未昇格、所見なし）。2 巡目は送信側の別 process fetch で全 file の hash 一致、発見 C 2 巡目の続きが取得・閲覧済み。3 巡目（現 implementation head。完全 diff・stat・name-status・前 head からの修正 diff・機械検査に、起点 filter 1 回の生証拠（Unity 占有・results.xml・unity.log・step.json・runner の stdout と exit・31 case の照合）を同じ bundle に収録）: ローカル固定済み（未昇格、所見なし）、送信側の別 process fetch で全 15 file の hash 一致、現 head の判定 C が取得・閲覧済み（確認済み）。それ自体は判定 evidence ではなく、起点 filter の生証拠は判定 C が採用して判定 evidence に収録した。
 - 発見 C 2 巡目の続きの起点 filter の生証拠（head `79197c09d373240733b12931a507b2ab946fccbb`。results.xml・unity.log・step.json・runner の stdout と exit・起動前の Unity 占有・§7 の照合表との対応）: ローカル固定済み（未昇格、所見なし）。送信側の別 process fetch で全 9 file の hash 一致、受取側の取得・閲覧は未確認。判定 evidence ではない。
 - 判定 evidence を取った head `79197c09d373240733b12931a507b2ab946fccbb` は、push しないローカル tag `evidence/s9a2-streaming-benchmark-runner/1` で到達可能に保つ。
-- 引継ぎ票: 次は owner の入力待ちが 2 件。(1) 全回帰の裁定: 凍結 §5 の「理由を特定して owner の裁定まで全回帰を未判定とする」に従い、最終全 EditMode の run を全回帰の規定結果として受け入れるかを裁定する。判定 C の材料は §7 の判定 C 最終証拠ラウンド、最終 C′ が挙げた点は §8 の最終 C′。凍結条件が定めた手続きなので決定記録に残す。裁定の記録と判定 C の結論の確定は、Phase B と異なるモデルの新 session（判定 C の記録担当）が行う。読む範囲は §0 と §7。判定 C の側は、受け入れなら GO（他の GO 条件は §7 で充足）、受け入れなければ未判定のまま owner の指示に従う。(2) 最終 C′ の扱い: §8 の最終 C′ は結論が未判定で、`final-editmode/` の生記録の全体を読んでいない。これを最終 C′ の最終判定として数えるかは未決で、合否に関わるので owner が決める。記録担当の推奨は数えず、(1) の裁定の後に新しい session の C′ をやり直すこと。その C′ の入力は、§0 の最終 C′ 用 blind bundle の取得案内、C′ 自身の前巡の監査記録（最終 C′）の取得案内、C′ 自身が挙げた点への owner の裁定（結論と理由）だけを書いた C′ 用決定記録の版で、`final-editmode/` の全 file を開くことを起動指示で求める。B・判定 C と異なるモデルとし、HANDOFF・PR・判定 C の所見は渡さない。権限: Artifact Storage の通常操作（fetch）。どちらも Unity の実行は不要。判定 C と最終 C′ の両方の最終判定が揃うまで GO にしない。両方の後は Phase D。凍結のコマンドの再実行はどちらの権限にも含めない。停止は §2 の停止線に従う。push と merge と task の終了はしない。引き継ぐ commit SHA は票の外で渡す。
+- 決定記録 DR1（版 1。owner、2026-11-30。適用時点はこの記録 commit。凍結 §2 の「A3 後の決定記録・例外承認: なし」は凍結時点の記述で、A3 後の決定記録はこの欄に置く）:
+  - owner の原文（全回帰の生の結果と最終 C′ の閲覧範囲の説明を受けた後）: 「流石にやり直しはベネフィット薄すぎると思う 実装目的のテストが出来てりゃええす そうでないならやり直すのもやぶさかではないが 出来てるなら受け入れ」。
+  - (1) 全回帰: 最終全 EditMode の run（§7 の高コスト証拠の実行記録）を、凍結 §5 の全回帰の規定結果として条件付きで受け入れる。条件は実装目的のテストができていること。記録担当が凍結記録と照合した結果、条件を満たす: 対象の Runner 7・Metrics 24 の 31 case は起点 filter の run（§7 の判定 C 暫定段）と本 run（§7 の最終証拠ラウンド）の双方で Passed、実 Controller の小疎通は動作確認 r3 で凍結の手表と一致、AC1〜AC7・F1〜F3・B4 の fixture と構造・差分の検査は §7 の判定 C の記録で満たす。凍結 §5 は、反証がなく step failed・非 0 exit・他の Skipped / Inconclusive がある場合に理由を特定して owner の裁定まで全回帰を未判定とすると定める。この裁定はその手続きの中の判断で、凍結条件の意味・合否を変えない（凍結 §5 の「対象 case が全て Passed、かつ全体に Failed が無い」は満たす）。変えずに残すもの: XML の Inconclusive 25（Vfx PlayTests、`No graphics device`）と Skipped 35（Explicit）、step `status=failed`・`exitCode=1`、Unity exit 2、runner exit 1。これらを Passed・exit 0 に読み替えない。全件実行の実行担当が Phase B と同じモデルだった逸脱（§7 の最終証拠ラウンド）も逸脱として残す。
+  - (2) 最終 C′: §8 の最終 C′ の監査記録を、閲覧範囲（§8 の「閲覧範囲」と「監査記録の読み方に関わる制限」）を明示した最終 C′ として数え、C′ をやり直さない。理由は owner の原文のとおり、目的のテストができていればやり直しの利益が薄いこと。旧引継ぎ票の記録担当の推奨（数えずにやり直す）は採らない。監査担当の結論は未判定のままで、監査担当は GO を述べていない。未読の範囲と、前巡と同じモデルの再利用は変えずに残す。
+  - スライスの扱い: 判定 C は GO（§7）。最終 C′ は DR1 (2) で数えた監査記録で、阻害指摘は無く、未判定とした理由に挙げた全回帰の扱いは owner が DR1 (1) で裁定した。両方が揃ったとして Phase D へ進む。この扱いは owner の裁定によるもので、監査担当の GO ではない。
+  - 状態: 適用済み。C′ 用決定記録として渡す次巡の C′ は無い。
+- 引継ぎ票: 次は Phase D（owner のマージ判断と、Evidence の保存・引渡し、harvest、後始末）。読む範囲: 全文。入力は §0 の各取得案内で、すべてローカル固定済み（未昇格）。受取側の取得・閲覧が未確認のものは、判定 evidence（最終証拠ラウンド）の判定用、最終 C′ の監査記録、発見 C 2 巡目の続きの起点 filter の生証拠、head `79197c09d373240733b12931a507b2ab946fccbb` の判定 evidence の判定用。Phase D の作業: 判定 C（§7）と C′（§8）の所見の初めての突合（findings ledger の unique / duplicate を含む）、`osm-workflow` の Phase D の保存・引渡し確認、最終全 EditMode の `unity.log` が含む license client の machine id の行の扱いの確認（昇格・公開の前）、実装 commit の push（PR のリモート head は凍結 Phase A のまま）、PR 本文への C / C′ の要約、harvest（`docs/handoff/STREAMING_POLICY_BENCHMARK.md` §4・§5。凍結 §2 の収束定義の置換提案を含む）、HANDOFF の削除、task の終了。push・merge・task の終了は owner の指示で行う。権限: Artifact Storage の通常操作と、owner の指示後の push。Unity の実行は不要で、凍結のコマンドの再実行は含めない。引き継ぐ commit SHA は票の外で渡す。
 
 ## 1. 目的と対象外
 
@@ -314,6 +320,18 @@ findings ledger（2 巡目）: 新規の指摘なし。D1〜D3 は resolved（�
 - findings ledger（判定 C 最終証拠ラウンド）: 現在の問いを阻害する欠陥なし。後続スライスの入力なし。
 - 証拠: 判定 evidence（最終証拠ラウンド）をローカル固定済み（§0）。この最終判定の記録は本節。
 
+### 判定 C の結論の確定: owner の裁定 DR1 の適用（implementation head `c53bd989b41d0b35df83de8c2a24db5cb5c7ac38`、2026-11-30）
+
+- 種別: 判定 C の記録担当による最終判定の確定。新しい判定材料の取得、Artifact Storage の再取得、Unity の実行はしていない。担当: Phase B と異なるモデルの新 session（Claude Opus 5.5、`claude-opus-5-5`。判定 C の最終証拠ラウンドと同じモデル）。
+- 開始時の照合: 渡された commit `a09cd42f034e69aa1281eb3f1533ef97ca4c688f` と HEAD が一致し作業ツリーは clean。implementation head は HEAD の祖先で、HEAD までの差分は本 HANDOFF だけ。凍結 commit `4028ae9e54c0f140aef55a8da6cfd2040c32e2b3` と HEAD の §1〜§5 は同一 bytes（SHA256 一致）。PR #229 の状態ブロックの引き継ぐ commit と base / head は §0 と一致、新着のコメント・レビューは無し（最後は 2026-11-29）。
+- 照合: DR1 (1) の条件を凍結記録と照合した（§0 の DR1）。加えて、この worktree に残る全回帰の invocation directory の原 `results.xml`（最終証拠ラウンドが固定記録と同じ bytes と確かめた file）を数え直した。total 2878 / Passed 2818 / Inconclusive 25 / Skipped 35 / Failed 0。benchmark namespace は Runner 7・Metrics 24・既存 backend 28 が全件 Passed。Inconclusive は全件 `SampleGame.Tests.Rendering.Vfx`、Skipped は `OneStarMaker.Tests.Editor.Build` 15 と `SampleGame.Tests.Editor.Build` 20。原 `step.json` は `status=failed`・`exitCode=1` で、Unity の終了コード 2 を持つ。最終証拠ラウンドの記録と食い違いは無い。起点 filter の run は再照合していない（判定 C 暫定段の記録による）。
+- 判定の優先順（凍結 §2）への当てはめ: NO-GO の根拠は無い（最終証拠ラウンドのとおり）。全回帰は DR1 (1) で規定結果として受け入れられ、GO の要件（AC1〜7 全件の証拠と全 EditMode の規定結果、構造・差分検査が揃い阻害反証がない）が揃う。
+- 結論（判定 C の最終判定）: **GO**。DR1 の owner の条件付き受け入れによる。
+- 変えずに残すもの: 全回帰の生の値（Inconclusive 25、Skipped 35、step failed、Unity exit 2、runner exit 1）。全件実行の実行担当が Phase B と同じモデルだった逸脱（最終証拠ラウンドの「実行担当の独立性」）。unity.log の無更新・後始末の警告・`abort_threads`・`Leak Detected` の原因と、Unity exit が 0 になる場合の理由は調べていない。
+- 機械検査（本記録を書いた作業ツリー）: `contract-audit` errors=0 / warnings=0。`docs-audit` errors=0、警告 3 件（HANDOFF の整理時期。最終証拠ラウンドと同じ）。
+- findings ledger（判定 C の結論の確定）: 新規の指摘なし。後続スライスの入力なし。
+- 次: Phase D（§0 の引継ぎ票）。
+
 ## 8. Phase C'
 
 ### 暫定 C′ 1 巡目（implementation head `79197c09d373240733b12931a507b2ab946fccbb`、2026-11-30）
@@ -443,6 +461,14 @@ owner が、Vfx の Inconclusive 25 件と Unity exit 2・XML 不一致の扱い
 - 担当・モデル: 監査は上記。本欄への記録と原結果の固定は、監査担当ではない記録担当（Claude Sonnet 5.5、`claude-sonnet-5-5`、Anthropic。Phase B と同じモデルで、判定はしていない）が行った。
 - findings ledger（最終 C′、`claude-haiku-5-5`）: 実装への新規の指摘なし。CP1・CP2 は resolved との判断（上の閲覧範囲の限り）。未解決は全回帰の未判定と、報告が挙げた未確認点。発見 C・判定 C の所見との突合はしていない（Phase D）。
 - 証拠: 無加工の原結果と起動 prompt をローカル固定済み（未昇格、状態は §0）。
+
+### 最終 C′ の扱いの確定: owner の裁定 DR1 (2) の適用（2026-11-30）
+
+- 扱い: 上の最終 C′ の監査記録を、閲覧範囲を明示した最終 C′ として数える（§0 の DR1 (2)）。やり直しの C′ は起動しない。
+- 監査記録の結論は **未判定** のまま変えない。監査担当は GO を述べていない。監査記録に阻害指摘は無く、未判定の理由として挙げたのは全回帰の扱い（監査記録の「次に必要な判断」）で、owner はそれを DR1 (1) で裁定した。この裁定は監査担当に返していない。
+- 監査の範囲: 上の「閲覧範囲」と「監査記録の読み方に関わる制限」のとおり。「最終 C′ は新しい生証拠の全体を見る」を満たしたとは記録しない。監査記録の未確認点（模型の source、期待値の全件の再導出、前巡の `findings.md`）もそのまま残す。
+- 独立性: 最低条件（B・判定 C と異なるモデル、新規 session、blind bundle）は上の記録で満たす。前巡と同じモデル `claude-haiku-5-5` の再利用と、B・判定 C と同じベンダーであることは独立性の制約として残す。本スライスは normal risk で、強化条件の対象ではない。
+- 記録担当: 監査担当ではない Claude Opus 5.5（`claude-opus-5-5`）。監査記録の本文と findings ledger は書き換えていない。発見 C・判定 C の所見との突合はしていない（Phase D）。
 
 ## 9. Phase D
 
