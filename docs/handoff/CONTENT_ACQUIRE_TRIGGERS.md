@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3c）
-- status: `A`（revision 2 の A3 統合案（A2 と外部計画レビューを反映済み。未凍結）、2026-12-01。revision 1（統合案 `27d6fb0c`。D-5 の保留を残し、保留の副作用を D-10 で塞ぐ案）は凍結せずに置き換えた: owner が同日に理想までの距離を測るスパイク 2（§6）を選び、その結果の方針を承認した（§2.10）。revision 1 の差分は実装されていない（code は revision 0 の実装 `67d77564` のまま）。revision 2 が変えるのは D-5（保留を reload の直前の取消に置き換え）、D-10 と O-6 の削除、D-11（新設。押下が reload で消える時に理由を残す）、D-3 の ①（revision 0 の形に戻す）、§2.1 の用語 1 つ、N1・N4・N6、S6、S8（新設）、AC6（revision 1 の例を除く）、AC6b・AC6c の削除、AC8・AC9 の書き直し、AC9b（新設）、§2.6〜§2.12 の該当の行（A2 の反映で D-6・N7・AC10 の依頼の戻し、N1 の主張から外す順、§2.8 の行を足した。外部計画レビューの反映で受け付けを閉じる印、transaction を閉じること、結果の欄 `interruption`、AC8b（LAN の経路）、§4 の収束の規則と方式の反証の段を足した）、§3〜§5 の該当の行だけで、他は revision 0 の凍結のまま）
+- status: `B`（revision 2 を凍結した。次は Phase B の revision 2 の実装。revision 0 の実装と差し戻しの B（E-C3 の修正）は `67d77564` までに入っている。revision 1（統合案 `27d6fb0c`。D-5 の保留を残し、保留の副作用を D-10 で塞ぐ案）は凍結せずに置き換えた。revision 2 が変えたのは、D-5（reload の保留を、reload の直前の取消と受け付け・入口の transaction を閉じることに置き換え）、D-10 と O-6 の削除、D-11（新設。押下が reload で消える時に理由を残す）、D-3 の ① と D-6 の戻す規則、結果の欄 `interruption`、N1・N4・N6・N7・S6・S8、AC6・AC8・AC8b（新設）・AC9・AC9b（新設）・AC10、§2.6〜§2.12、§3〜§5 の該当の行で、他は revision 0 の凍結のまま）
 - branch: `claude/content-acquire-triggers`（PR の base は `develop`）
 - implementation base commit: `4ab02489972df1e16820c3ccb73e671cca96096e`（`develop`、2026-12-01。revision 1 の A の頭で merge した。revision 0 の base は `f0bad7c0`。§1 の「実測の方法」）
 - implementation head commit: 未固定
-- A3 凍結記録: revision 2 は未凍結（revision 1 は凍結していない）。revision 0 の凍結: owner（root）、2026-11-30、revision 0（凍結版はこの記録を含む commit。凍結した内容は commit `e23bc27c3e6d254d3171f7e5468760854204198c` の本書に、§0 の凍結の記録と票、§1・§2.10・§2.12 の承認の記録を足した物）。根拠: owner の chat の指示（外部計画レビュー 6 巡目の確認と反映の後に凍結する。§2.10 の O-1〜O-4 はレビューの推奨のとおり）
+- A3 凍結記録: owner（root）、2026-12-01、revision 2（凍結版はこの記録を含む commit。凍結した内容は commit `0328599c7867b1c2c6d14cb7be569421e07db8e8` の本書に、§0 の status・凍結の記録・票と §2.12 の未決の行を直した物）。根拠: owner の chat の指示「凍結する」（A2 と外部計画レビュー（2026-11-30T21:25Z）の反映の後。収束の規則は §4）。revision 1 は凍結していない。revision 0 の凍結: owner（root）、2026-11-30、revision 0（凍結した内容は commit `e23bc27c3e6d254d3171f7e5468760854204198c` の本書に、§0 の凍結の記録と票、§1・§2.10・§2.12 の承認の記録を足した物）。根拠: owner の chat の指示（外部計画レビュー 6 巡目の確認と反映の後に凍結する。§2.10 の O-1〜O-4 はレビューの推奨のとおり）
 - risk: `high`（program の行は `normal`。Play の transaction に非同期の段を足し、取得の task と Play の入口と hook の依頼が同時に走る順と、domain reload をまたぐ寿命を決める。高リスクの例の「並行処理」「所有者・寿命」に当たる。Framework の公開 API・asmdef・`Scripts/Runtime/` は変えない）
 - owner: root（依頼者）
 - created: 2026-11-28
@@ -20,15 +20,15 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の A3 の残り（owner の凍結判断）。A2（G・V）と外部計画レビュー（2026-11-30T21:25Z）は反映済み、採否は §5.1 の revision 2 の段。
-  - 次の作業: owner が統合案を凍結するかを決める（収束の規則により、新しい観点の全体レビューは足さない。§4）。凍結したら §0 の A3 凍結記録・票（次は Phase B の revision 2 の実装。§4「revision 2 の実装」の順で、初期 gate は E-C6・E-C6b・E-C6L）・PR の状態ブロックを更新する。
+  - 次の Phase・役割: Phase B（revision 2 の実装。差し戻しの巡 1 の続き。revision 0 の実装 `67d77564` の上に積む）。
+  - 次の作業: §4「revision 2 の実装」の順のとおりに行う。1 の launcher の後、2 の初期 gate（E-C6・E-C6b・E-C6L を各 1 回）を先に走らせ、AC8・AC8b の (c) の時だけ 3 以降へ進む（方式の反証・未観測・E-C6L を組めない時は §4 の規則で owner へ戻す）。実装の後に票を動作確認へ向ける（§4 の順の 6。走らせ直す case はそこに書いた）。
   - 読む範囲: §0〜§5（§5.1 は「revision 2」の段だけ）と、§6 の「差し戻しの B（巡 1）」「スパイク（revision 1 の A の入力）」「スパイク 2」。§6 の他の段と §5.1 の他の段は revision 0・1 の経緯。
-  - 入力版: 統合案の commit（この票を含む commit。SHA は起動指示と PR の状態ブロックで渡す）。
-  - 必要な権限: Draft PR の更新とコメントの読み（owner）。Unity・実操作・資格情報は使わない。
-  - 停止規則: 凍結は owner だけが決める。凍結の記録が §0 に無い間は Phase B を始めない。
+  - 引き継ぐ commit: この票を含む凍結版の commit（SHA は PR の状態ブロックと起動指示で渡す）。
+  - 必要な権限: 窓のある Editor の起動（driver）、Unity の batch（P1 の publish）、補助の process（E-C6L の模擬の LAN の server）、pwsh の test。
+  - 停止規則: §2.6、§4 の収束の規則・方式の反証・owner の判断へ戻す条件。Unity の終了 stall は Harness README の停止規則。
   - 引き渡さないもの: 目的・利用者を変えて目的レビューをやり直す時は、2 欄の原文だけを渡す。
   - owner の決定（2026-12-01、chat）: 「Reopen Phase A (1)」。§6 の案 (1) を選んだ。同日、スパイク（§6）の結果を見て「Phase A に進む」。Play に入った直後の reload で Content Directory の解除が crash することの行き先は §2.10 の O-5、読めない版の扱いは O-6。同日、O-5・O-6 を推奨案のとおり承認し、凍結はまだ行わないと指示した（revision 1 は未凍結）。
-  - owner の決定（2026-12-01、chat。revision 2）: 「計画は理想を持って当たる。現実的な解で妥協するにしても」として、revision 1 の凍結の前にスパイク 2（§6）を選んだ。スパイク 2 が run の前に固定した規則で「案 1（理想を先に）」になり、owner は「この方針でええ。rev.2 を頼む」と revision 2 の方針（§2.10 の 4 点）を承認した。revision 1 は凍結しない。O-6 は revision 2 で削除した（§2.10）。
+  - owner の決定（2026-12-01、chat。revision 2）: 「計画は理想を持って当たる。現実的な解で妥協するにしても」として、revision 1 の凍結の前にスパイク 2（§6）を選んだ。スパイク 2 が run の前に固定した規則で「案 1（理想を先に）」になり、owner は「この方針でええ。rev.2 を頼む」と revision 2 の方針（§2.10 の 4 点）を承認した。revision 1 は凍結しない。O-6 は revision 2 で削除した（§2.10）。同日、外部計画レビュー（2026-11-30T21:25Z）の反映の後に「凍結する」と指示した（revision 2 の A3 凍結）。
 - 無人の進行（owner、2026-11-30。owner は寝ていて答えられない）:
   - 進行役が、動作確認 → 発見 C → 判定 C → C' を順に起こして取りまとめ、監視する。各担当の出口で記録 commit（HANDOFF だけか、票の欄が規則どおりか）を確かめ、PR の状態ブロックの行を置き換えて作業 branch へ通常の push をする（force push、`develop`・`main` への push はしない）。判定 C と C' の起動の直前に PR の timeline の新着を見る。
   - 担当は CLI で background に起こす（`claude -p --model opus --permission-mode auto`）。確認待ちのカードを残さない。各担当の prompt は「本書の §0 引継ぎ票に従って <役割> を行う（引き継ぐ commit は <SHA>）」の一文。担当は確認を求めず停止規則で止まり、他の担当を起こさない。Fable と Sonnet を担当にしない。判定 C は実行担当と判断担当を別の session にする。
@@ -322,7 +322,7 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 
 ### 2.12 未決事項
 
-- revision 0: なし（O-1〜O-4 は 2026-11-30 に承認済み。同日に A3 凍結）。revision 1: O-5・O-6 は 2026-12-01 に承認済みだったが、凍結せずに revision 2 に置き換えた。revision 2: 方針は 2026-12-01 に承認済み（§2.10）。A2 と外部計画レビュー（2026-11-30T21:25Z）は反映済み。残るのは owner の凍結判断だけ。
+- revision 0: なし（O-1〜O-4 は 2026-11-30 に承認済み。同日に A3 凍結）。revision 1: O-5・O-6 は 2026-12-01 に承認済みだったが、凍結せずに revision 2 に置き換えた。revision 2: なし（方針は 2026-12-01 に承認済み（§2.10）。A2 と外部計画レビュー（2026-11-30T21:25Z）を反映し、同日に A3 凍結）。
 - 取得元の呼び出しを打ち切った後も続く thread が reload を止めるか: LAN の 1 経路を初期 gate の E-C6L で確かめる（AC8b）。hash・追い出し・rename の全ての組合せと別の PC は後続（§2.8 の取消の粒度の行）。
 - Unity の `EnterPlaymode` の要求が受理されない条件の網羅（N1 の未確認）。入口の `EnterPlaymode` の要求の後で Play に入る前に reload が先に起きる順は、N1 から外して §2.8 へ送った（未決から外した。A2 の V9）。
 
