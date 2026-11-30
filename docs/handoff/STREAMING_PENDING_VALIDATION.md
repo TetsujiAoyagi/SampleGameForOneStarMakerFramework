@@ -2,13 +2,13 @@
 
 ## 0. メタデータ
 
-- type: slice; status: A; revision: 2（凍結済み）
+- type: slice; status: B; revision: 2（凍結済み）
 - branch: codex/s9a2b-pending-validation; taskId: s9a2b-pending-validation
-- implementation base: 4ab02489972df1e16820c3ccb73e671cca96096e; implementation head: 未固定
+- implementation base: 4ab02489972df1e16820c3ccb73e671cca96096e; implementation head: この票を含む commit
 - A3 凍結: owner（2026-11-30）の Phase B 開始指示により revision 2 を承認。PR #230 外部再レビュー（comment 7278870910）は blocker なし。risk: normal; owner: repository owner; created: 2026-11-30; expires: 本スライス終了時
 - harvest to: STREAMING_POLICY_BENCHMARK §4, §5.3, §5.5
-- Phase A snapshot: 同一 PC の C / C′ bundle 作成担当への取得案内を用意し、ローカル固定済み（未昇格）。B result、C evidence、C′ blind bundle: 未生成。
-- 引継ぎ票: 次は Phase B 実装担当。§0〜§5 と workflow 必読資料を読み、渡された commit と HEAD、凍結 revision を照合して開始。対象は Metrics とその test。設計変更が必要なら A に戻す。Unity batch test は C に渡す。凍結 snapshot の取得案内は同一 PC の C / C′ bundle 作成担当に別途渡す。
+- Phase A snapshot: 同一 PC の C / C′ bundle 作成担当への取得案内を用意し、ローカル固定済み（未昇格）。B result: この commit（同一 PC の発見 C に引渡し）。C evidence、C′ blind bundle: 未生成。
+- 引継ぎ票: 次は同一 PC の発見 C 担当。渡された commit と HEAD、implementation head を照合し、固定差分と §5 の条件を確認する。Unity 6000.6.9f1 と Harness を利用できる権限が必要。Unity test は Phase C が実行する。Phase A snapshot の取得案内は同一 PC の C / C′ bundle 作成担当へ別途渡す（ローカル固定済み、未昇格）。設計・責務・受入条件の変更が必要なら A に戻す。C′ に C の所見を渡さない。
 
 ## 1. 目的と対象外
 
@@ -69,7 +69,12 @@
 
 ## 6. Phase B 実装結果
 
-未着手。
+- Codex / OpenAI。Metrics の P→Q の新規 pending を ID ごとに検証し、loaded への Add と loaded / Add pending のいずれもない Remove を集計前に拒否する。duplicate の前走査と配送検査は維持。
+- 手書き fixture を静的に棚卸し。既存の loaded Add 配送例は発行時に拒否する期待へ更新。保留なし配送・逆順配送は独立した配送異常として残す。遠い候補、未収束、既存 Add 保留への Remove、配送後の再 Add は合法のまま。ID 混在、同 Tick Add→Remove、Remove 先配送で旧検査を回避する例、同 Tick / 後続 duplicate の例を追加。
+- 配送回避例は正遅延 2 で Tick 0 Add、Tick 2 Add 配送と Remove、Tick 3 不正 Add、Tick 4 Remove 配送、Tick 5 Add 配送。旧検査の各 pending・loaded・累計差と配送順に静的に矛盾がないことを確認。Backend の受付と配送順、Runner の配送→P→Tick→Q を静的照合。
+- `pwsh tools/contract-audit.ps1` 成功（errors 0）、`pwsh tools/docs-audit.ps1` 成功（errors 0、既存 HANDOFF 等の警告 3）、`git diff --check` 成功。変更対象は Metrics とその test、および本引継ぎ票。asmdef・Runtime・Backend・Runner・Oracle は変更なし。
+- Unity Editor コンパイル・Unity test は未実行。Benchmark filter、結果 XML・step・log の照合と判定は Phase C に渡す。B 後の動作確認は §5 のとおり対象なし。新しい設計判断なし。
+
 
 ## 7. Phase C
 
