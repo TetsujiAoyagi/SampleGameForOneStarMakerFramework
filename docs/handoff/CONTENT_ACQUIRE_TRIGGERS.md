@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3c）
-- status: `B`（B の後の動作確認を終えた。E-C3・E-C7 の観測が検証経路の期待と違うので B へ差し戻す。§6「動作確認」）
+- status: `B`（動作確認からの差し戻しの B で停止。E-C3 は直した。E-C7 は手順を直して待ちの間に reload を届けたところ、保留した reload が Play の中で起きて Unity が crash した。直すには D-3 の止まる条件を変えるので owner の判断へ戻す。§6「差し戻しの B（巡 1）」）
 - branch: `claude/content-acquire-triggers`（PR の base は `develop`）
 - implementation base commit: `f0bad7c048478dbd7d4f5fc0ffd03bde11f885b5`（`develop`、2026-11-30。S4-3b・S4-4a・S4-4c の merge の後。A1〜外部計画レビュー 3 巡目は `3b79733b` の上で行った。§1 の「実測の方法」）
-- implementation head commit: `4facc3cf928493cc91994e155818e7b632d8cfba`
+- implementation head commit: `67d77564171f6fb956a7bb135a31ddd22ea8ff22`
 - A3 凍結記録: owner（root）、2026-11-30、revision 0（凍結版はこの記録を含む commit。凍結した内容は commit `e23bc27c3e6d254d3171f7e5468760854204198c` の本書に、§0 の凍結の記録と票、§1・§2.10・§2.12 の承認の記録を足した物）。根拠: owner の chat の指示（外部計画レビュー 6 巡目の確認と反映の後に凍結する。§2.10 の O-1〜O-4 はレビューの推奨のとおり）
 - risk: `high`（program の行は `normal`。Play の transaction に非同期の段を足し、取得の task と Play の入口と hook の依頼が同時に走る順と、domain reload をまたぐ寿命を決める。高リスクの例の「並行処理」「所有者・寿命」に当たる。Framework の公開 API・asmdef・`Scripts/Runtime/` は変えない）
 - owner: root（依頼者）
@@ -20,13 +20,14 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（動作確認からの差し戻し。B と発見 C の差し戻しの巡の 1 巡目、上限 4）。
-  - 次の作業: §6「動作確認」の「検証経路の期待と違う観測と、B への差し戻し」の E-C3（待ちの record の理由ときっかけ）と E-C7 の 3 点を、基盤不備・観測不足・実装欠陥に分けて扱う（`phases-and-handoff.md`「検証経路の成立」の凍結後の不成立）。E-C7 の手順を、取得が走っている間（`IsRunning` 真・相 `Acquiring`）に reload の要求が届く形に直すか、それが本書の契約・受け入れ条件を変えるなら停止規則で owner へ戻す。直した後、B の出口で票を動作確認へ向ける（動作確認は直した case と、変えた driver の段を使う case を走らせ直す）。
-  - 読む範囲: 既定（§0〜§5）に加えて §6 の全体（「動作確認」を含む）。
+  - 次の Phase・役割: owner の判断（差し戻しの B が停止規則で止まった。B と発見 C の差し戻しの巡の 1 巡目、上限 4）。
+  - 次の作業: §6「差し戻しの B（巡 1）」の「新しい事実と owner へ戻す判断」の 3 案から選ぶ（担当の推奨は (1) の A 再開）。(1) なら Phase A の新しい revision で D-3 と AC6・AC9 を直して A2/A3 を行い、その後に B が実装して票を動作確認へ向ける（動作確認は E-C3・E-C7 と、変えた driver の段 `Invoke-Play` を使う全ての case を走らせ直す）。
+  - 読む範囲: §0、§2.3 の D-3・D-5、§2.5 の AC9、§6 の全体。A 再開なら既定（全節）。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
   - 必要な権限: 窓のある Editor の起動（driver）、Unity の batch（P1 の publish）、pwsh の test。
   - 停止規則: §2.6、§4 の差し戻しの条件と owner の判断へ戻す条件。Unity の終了 stall は Harness README の停止規則。
   - 引き渡さないもの: 目的・利用者を変えて目的レビューをやり直す時は、2 欄の原文だけを渡す。
+  - 差し戻しの B の停止（2026-12-01）: 上の判断が出るまで、発見 C 以降と動作確認を起こさない。
 - 無人の進行（owner、2026-11-30。owner は寝ていて答えられない）:
   - 進行役が、動作確認 → 発見 C → 判定 C → C' を順に起こして取りまとめ、監視する。各担当の出口で記録 commit（HANDOFF だけか、票の欄が規則どおりか）を確かめ、PR の状態ブロックの行を置き換えて作業 branch へ通常の push をする（force push、`develop`・`main` への push はしない）。判定 C と C' の起動の直前に PR の timeline の新着を見る。
   - 担当は CLI で background に起こす（`claude -p --model opus --permission-mode auto`）。確認待ちのカードを残さない。各担当の prompt は「本書の §0 引継ぎ票に従って <役割> を行う（引き継ぐ commit は <SHA>）」の一文。担当は確認を求めず停止規則で止まり、他の担当を起こさない。Fable と Sonnet を担当にしない。判定 C は実行担当と判断担当を別の session にする。
@@ -550,6 +551,32 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
   - **E-C3（差し戻す。同じ巡）:** §5 の表の期待は「『取得が走っている』…の理由が無い」だが、待ちの record（`Acquiring`）の理由に `Content acquisition is running; cancel it or wait until it finishes, then press Play again.`（S4-3b の D-8 の候補の段の理由）が入っていた。同じ行の待ちの部分は `#1 (, Joined)` で、きっかけが空だった（最後の `EnteredPlay` の record の取得の欄は `Manual`。B 適応の「合流のきっかけは結果の `trigger` を写す」のとおりなら、待ちの間は空になる）。最後の record は Play に入った物で、この理由を持たない。
   - 他の case（S0、P1、E-C1、E-C2、E-C4、E-C5、E-C8、Cleanup）: 検証経路の期待との差は観測していない（E-C1 の計画の公開の数え方は上の生の観測のとおり）。
 - `未実施` の条件と理由・担当: なし（E-C7 は走らせたが未観測。差し戻しの後の動作確認で走らせ直す）。E-C6・E-C6b は初期 gate の発見用の観測だけで、判定 C の実行担当が走らせる（票のとおり）。
+
+### 差し戻しの B（巡 1）
+
+- 引き継いだ commit `c3647c49`。`develop` は `f0bad7c0` から進んでいる（`4ab02489`）が、差し戻しの修正は base を取り直さずに行った（§2.9 の取り直しは初回の B の手順。merge は Phase C の前に owner が決める）。
+- 分類と直し（implementation head `67d77564`）:
+  - **E-C3（実装欠陥、B 適応）:** 待ちの record の理由が候補の段の拒否の文（取得が走っている間の「終わってからもう一度 Play を押す」）を継いでいた。`PlayEntryDecision.WaitingForAcquisition` は rule と回復の値を候補なしのまま、理由を待ちの文だけにした。合流の待ちのきっかけが空だった: launcher が走っている操作のきっかけを持ち（走っている操作の欄の 1 つ。寿命は操作と同じ）、`ContentAcquireStart` の `Trigger` で `Started`・`Joined` に返し、transaction が `Joined` の時に写す。単体 test を 2 か所足した（`PlayEntryAcquisitionTransactionTests` の合流の待ちの record、`ContentAcquireLauncherTests` の合流のきっかけ）。
+  - **E-C7 の (1)（観測不足、B 適応）:** 手元の取得元の取得は数秒で終わり、待ちの間に reload を届ける手段が手順に無かった。driver の E-C7 は、AC8 と同じ barrier の上で取得を始め（きっかけ `Manual`）、Play を押して入口を同じ入力の取得に合流させ（`Joined`）、record が `Acquiring` の間に今の送る eval（`IsRunning` と相を読んで `RequestScriptReload()`）を送り、その後に barrier を放す。AC9 はきっかけを問わないので、受け入れ条件は変えていない（§5 の表の E-C7 の行の初期状態だけが変わる）。
+  - **E-C7 の (3)（基盤不備ではなく driver の不備、B 適応）:** `Invoke-Play` は後の段が投げても `play.json` にそれまでの値を残し、失敗を `failure` に書いて投げ直さない（後の cache の一覧を続ける）。
+  - **E-C7 の (2)（Play の中の reload の crash）:** 下の「新しい事実」。
+- 実行した検証:
+  - 実機（発見用。B の session の観測なので判定の入力にしない）: `pwsh tools/s43c-acquire-triggers.ps1 -RunId bfix1 -Commit 67d77564… -XRoot <s43b-X> -YRoot <s43b-Y> -Only E-C3,E-C7,Cleanup`（X・Y を `67d77564` に detach、X の transport は opcheck1 の P1 の R）。原記録はこの worktree の `TestResults/scenario/s43c/bfix1`（ローカルだけ）。
+    - E-C3: 待ちの行 `reason="No verified installed content yet; Play waits for content acquisition #1 (Manual, Joined). …" | record: state=Acquiring … | acquisition: trigger=Manual #1 start=Joined state=running`。log に `Content acquisition is running` と「cache を読めない」の文が無い。最後は `EnteredPlay`・R、`isPlaying` 真、Title は R・`e6a35cdf…`・`ContentDirectory`/`VerifiedDigest`。Editor は終了コード 0・強制なし。
+    - E-C7: barrier の開始の応答 `1|True|True`。待ちの間の送る eval の応答 `True|Acquiring`（AC9 の観測の条件に当たった）。log の順: `#1 start`（516 行）→ 合流（584）→ 待ちの record（600）→ barrier を放す印（615）→ `#1 end state=Acquired`（642）→ `Entering Playmode`（674）→ `record: state=EnteredPlay … revision=R | acquisition: trigger=Manual #1 start=Joined state=Acquired …`（746）→ `Reloading assemblies due to reload request.`（759）→ native crash（opcheck1 と同じ stack: `ContentLoadManager.UnregisterContentDirectory` → `ContentDirectory::UnloadAll` → `ContentLoadFrontend::WaitForAllOperations` → `ContentSceneFile_IntegrateAtEndOfFrame`）。Editor は終了コード `-1073741819`・強制なし。record の読みは「Editor が終わっています」で取れず、`isPlaying` も読めない。基盤の復元は ok。Unity の Bug Reporter の窓が残ったので、送らずに閉じた。
+  - Editor の compile: E-C3・E-C7 の Editor が `67d77564` を compile し、eval が通った（compile error なし）。
+  - pwsh: `pwsh tools/contract-audit.ps1`（契約違反なし）。`tools/Harness/tests/ScenarioDriver.Tests.ps1`（18、failed 0）。
+  - 未実行: Unity の test（起点 filter と全 EditMode。Phase B では走らせない。Phase C の判定必須）。E-C1・E-C2・E-C4・E-C5・E-C8 の走らせ直し（`Invoke-Play` を変えたので、次の動作確認で走らせ直す）。
+- **新しい事実と owner へ戻す判断:**
+  - 事実: reload の保留（D-5）は効いた（取得の start と end の間に reload が無い）。しかし保留は利用者の reload を取得の終わりまで遅らせ、入口は D-3 の ③ で取得の終わりの次の idle の tick に Play に入る。Unity は保留を解いた後の reload を Play に入った後に行い、Content Directory を登録した Play の中の domain reload は Unity の native で crash する（opcheck1 で Play の中に reload を求めた時と同じ stack）。つまり、待ちの間に script を変えた利用者の Editor が、Play を押しただけで落ちる。D-3 の ① は compile・import 中だけを止め、要求済みで未処理の reload を見ない。AC9 は「`EnteredPlay` の枝」を合格の形に置いているが、その枝の後に crash が起きるので `isPlaying` と record を読めない。
+  - 公開の API に「reload が要求されて未処理」を読む口は無い（6000.6.9f1 の `UnityEditor.CoreModule.dll` に internal の `InternalEditorUtility.IsScriptReloadRequested` だけがある）。
+  - 分類: A 再開（待ちの後の止まる条件（fail-closed）の変更と、非公開の Unity API への依存の追加が要る。Play の中の reload の crash そのものは Unity と Framework の Content Directory の問題で、本書の対象外）。
+  - 案（担当の推奨は (1)）:
+    1. D-3 の ① に「script の reload が要求されて未処理」を足して `Blocked`（「Editor の状態が変わった」）にし、読みは `IsCompilingOrUpdating` の port の実物で internal の `IsScriptReloadRequested` を reflection で読む（読めない版では fail-closed で「状態が変わった」に倒す）。AC6 の ① の例と AC9 の実機の読み方（`Blocked` の枝が期待になる）を直す。Phase A の新しい revision で A2/A3 を行う。
+    2. 待ちの後の判定を、保留を解いた後に Unity が reload を処理するまで数 tick 遅らせる（非公開 API に依らないが、時刻と Unity の処理順に依り保証にならない）。
+    3. Play の中の reload の crash を既知として受容し、E-C7 の `EnteredPlay` の枝の後の crash を AC9 の合格に数える（受け入れ条件の読み替え。owner だけが決められる）。
+  - Play の中の domain reload で Content Directory の解除が crash することは、本書の外の Framework・Unity の問題として、owner が後続の行（program §8）へ送るかを決める。
+- Phase B 担当・モデル・ベンダー: Claude Code の session（Anthropic）。
 
 ## 7. Phase C
 
