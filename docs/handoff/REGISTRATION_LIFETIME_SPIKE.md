@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4c。S4-4 を 3 行に分けた時の分け方は program の S4-4a の行と、S4-4a の A3 の承認（2026-11-29）による）
-- status: `発見 C`（発見 C 完了、現在の問いを阻害する指摘なし・B への差し戻しなし。次は判定 C の実行担当）
+- status: `判定 C`（判定 C の実行が完了し、生の結果を evidence bundle に固定した。次は判定 C の判断担当）
 - branch: `claude/registration-lifetime-spike`（PR の base は `develop`）
 - implementation base commit: `9bb745daae5f247f83570eb6d423b1e9a50c58a8`（`develop`、2026-11-29。S4-4a の merge の後）
 - implementation head commit: `d7b9dc992afe2584854f9d9328c6a2ef669add84`（2 回目の develop の merge。§6）
@@ -16,15 +16,17 @@
 - expires: 2026-12-31、または Phase D で harvest・削除した時点
 - harvest to: [実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（新しい節「登録の寿命（Editor、6000.6.9f1）」、「native の登録と Play の終わり」の節の「測っていないもの」、「Domain Reload 有効の Play と登録」の最後の文、「測り直し」に harness の commit）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の「測った設定」の S4-4 の文（`:165-166`）と「解除」の再試行の文（`:155-156`）、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4c の行と S4-4b への移送。実験の code は製品に残さず git 履歴に置く（S2-1・S4-0・S4-4a と同じ）
 - Phase A snapshot の取得案内・状態: 該当なし（機械向けの期待値・照合 script は無い。§5。レビューの入力は本書と base の code だけ）
-- Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の実行担当が 2026-11-30 に task `s4-4c-registration-lifetime` へ `evidence stage` した（判定 C の実行の生の結果だけ。照合 script と判定の所見は入っていない）。取得案内は既存の引渡し先 `handoff-guides`（git 管理外。task 名の folder の `judgment-c-exec.md`）にある。送信側の別 process の fetch と閲覧は確認済み、受け手の session での取得確認は未了
+- C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の実行担当（判断担当とは別の session。§0 の「Phase C 系の進め方」）。
-  - 次の作業: GO 候補 head（implementation head の欄の SHA）で、§5 の判定必須テストを凍結したコマンドのとおりに実行し、生の結果を残す。(1) driver の測定の run 1 回（`Build` と 15 の round。§5 の検証経路の「操作」。`-Commit` に GO 候補 head を渡す。新しい RunId）。(2) 全 EditMode 回帰（`pwsh tools/run-tests.ps1`、空 filter。AC8）。(3) `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1`。(4) `tools/docs-audit.ps1` と `tools/contract-audit.ps1`。その後、run の root（`driver.jsonl`、`base/`、`evidence/`）と回帰の XML・`step.json`・log を判定 C の evidence bundle に収め（`.agents/skills/osm-workflow/references/review-evidence.md`）、§7 に「判定 C の実行」として対象 head、コマンド、開始と終わりの時刻、終了 stall を止めた記録、各 case の `case-end` の `base`、XML の件数、bundle の取得案内の所在と状態を書く。合否・GO・答え（A / B / C）は書かない（判断担当が §2.4・§2.5 で record から読む）。止まった round は §5 の「止まった時の回復」で続け、未判定の取り直し（§2.5）は判断担当が決める。発見 C の申し送り（§7 の DC-1〜DC-5）は判断担当の読み方で、実行の手順を変えない。
-  - 読む範囲: §0、§2.4、§2.5 の「判定定義」、§5、§6、§7。
+  - 次の Phase・役割: 判定 C の判断担当（実行担当とは別の session。§0 の「Phase C 系の進め方」）。
+  - 次の作業: evidence bundle を取得案内で fetch して中身を閲覧し、§5 の「判定 C の照合 script の方式」（判定 C の offline 実行。合成の fixture の反例 (1)〜(9) を先に通す）で照合を書いて走らせ、§2.4 の AC1〜AC8 と §2.5 の判定定義で、run `jc1` の record・`driver.jsonl`・Editor の log と回帰の XML から判定する。照合 script・合成の fixture・その出力は判定の evidence bundle に置き、git に入れない（review-evidence「判定 C の照合 script」）。結果を §7 に「判定 C の判断」として書く（GO か未判定か、事象ごとの答え、R・H・N・Lpre・L・F・X、§2.5 の後続への写し）。未判定なら §2.5 の取り直しの規則に従い B へ戻す。GO なら、C' の blind bundle を同じ implementation base / head と同じ判定の生証拠から作り（発見 C・判定 C の所見と本書の §7 を入れない。§5 の「保存と受け渡し」）、票を C' へ書き換える。発見 C の申し送り（§7 の DC-1〜DC-5）は判断の読み方の材料である。
+  - 読む範囲: §0、§2（§2.4・§2.5 を中心に）、§3、§5、§6、§7。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
-  - 必要な権限: 下の「Phase C 系の進め方」の権限の範囲（Unity の batch・窓のある Editor・driver・検証用の checkout の操作・`ScriptCompilationDuringPlay` の読み書き、判定 C の evidence bundle の Artifact Storage の通常操作（`tools/Artifacts/README.md` の「エージェント操作の事前承認」））。Unity の batch は sandbox 外の承認済み経路で起こす（`phase-c.md`）。資格情報・外部への配布は要らない。
-  - 停止規則: §2.6。Unity の終了 stall は `tools/Harness/README.md` の停止規則で止める（Build の batch と回帰で出うる。§6）。
-  - 引き渡さないもの: 発見 C の所見（§7 の発見 C の節）を C' の blind bundle と B の結果へ入れない（§5 の「保存と受け渡し」）。
+  - 必要な権限: Artifact Storage の通常操作（`fetch`・`evidence stage`。`tools/Artifacts/README.md` の「エージェント操作の事前承認」。非仮想化の pwsh、sandbox 外）。照合は資格情報・network に届かない環境で JSONL と text の file だけを入力にする（§5）。Unity と資格情報は要らない。
+  - 停止規則: §2.6。
+  - 引き渡さないもの: 発見 C と判定 C の所見（§7）を C' の blind bundle と B の結果へ入れない（§5 の「保存と受け渡し」）。
   - Phase C 系の進め方（進行役、2026-11-30）: 動作確認・発見 C・判定 C（実行担当と判断担当を別の session にする）・C' は、進行役が非対話の CLI の新しい session として順に起こす。範囲は C' までで、Phase D は owner の戻りを待つ。owner は不在で、質問・承認に答えられない。各担当は確認を求めず、§2.6 の停止規則か B・A への差し戻しの条件に当たったら、理由を自分の Phase 欄に書いて commit して終える。他の session・subagent の担当を起こさない（Phase の受け渡しは進行役が行う）。push と PR の状態ブロックの更新は進行役が行う。
     - 独立性: 動作確認・発見 C・判定 C は B と同じ model（Anthropic、Claude Opus 5.5）の新しい session で行い、各 Phase 欄の担当に「独立性制約あり（B と同じ model、owner 受容）」と書く。C' は §5 の予約の順（Codex → Grok → Anthropic の別 session）で、進行役が起動の前に使えるかを確かめて選ぶ。
     - 権限: owner は進行役への依頼で本書の §0 に従って進めることを指示した。各票の「必要な権限」の範囲（Unity の batch・窓のある Editor・driver・検証用の checkout の操作・`ScriptCompilationDuringPlay` の読み書き、判定 C の evidence bundle の Artifact Storage の通常操作）は、各担当が session ごとの許可を取り直さずに行う。範囲の外（資格情報の登録、外部への配布、製品の code・設定・asmdef の参照の変更）は行わずに止める。
@@ -516,6 +518,21 @@ program §8 の S4-4c の行の項目と、S4-4a の HANDOFF が S4-4c へ送っ
 - 判定必須のうち未実行: 全て（§5 の (1) driver の測定の run（`Build` と 15 の round）、(2) 全 EditMode 回帰（AC8）、(3)・(4) は判定 C が GO 候補 head で取り直す）。
 - 重い検証を発見段階で限定実行した場合の理由と範囲: なし。
 - 未確認事項: Unity の上の振る舞いは読んでいない（動作確認の観測（§6）は参照にだけ読んだ）。log の行と Editor の log の重なりと欠けの照合（§2.1 の log の行、§6 の (5)）は判定 C が行う。
+- 担当・モデル: Claude Code の新しい session（Anthropic、Claude Opus 5.5）。独立性制約あり（B と同じ model、owner 受容）。
+
+### 判定 C の実行（生の結果だけ。合否・GO・答えは判断担当が書く）
+
+- 対象 head: GO 候補 head ＝ implementation head `d7b9dc992afe2584854f9d9328c6a2ef669add84`。引き継いだ commit は `707a45f5`。開始時の照合で、渡された SHA と HEAD が一致し作業ツリーは clean、implementation head は HEAD の祖先で差は本書だけ、PR #226 の状態ブロックの `引き継ぐ commit` と implementation base / head も一致した。開始時に Unity Editor は無かった（Unity CLI の `--internal-identity-serve` の process だけ）。この PC、Unity 6000.6.9f1、Windows 11（10.0.26300）。
+- (1) driver の測定の run: 主の worktree から `Start-Process` で切り離して（sandbox 外）`pwsh -NoProfile -File tools/s44c-registration-lifetime.ps1 -RunId jc1 -Commit d7b9dc992afe2584854f9d9328c6a2ef669add84`。2026-11-30 08:02:42〜09:23（JST。最後の `case-end` 09:23:10、終わりの行 `[s44c] done`）。checkout X は基盤の既存の物を使い（`action=use`）、run の後も HEAD は同じ SHA、`git status` は空。
+  - `case-end` の `base`: `Build` と 15 の round（`Clean`・`KeepNoReload`・`CompileNoKeep`・`KeepEnterReload`・`CompileInPlay` の各 1〜3）の 16 件とも `ok`。`quarantine` の行なし（`priorQuarantines` も空）。`restore` の 16 行とも `gitStatusSame`・`headSame`・`indexClean` が真、`base/` の `after.status.txt` の 16 件とも空。
+  - Editor の終了（`process-exit`）: 15 の round とも `signaled=true`、`exitCode=0`、`forced=false`。record の終了行: 16 件とも `completed=true`、`stoppedAt` は空。round の要約の `stoppedAt` も 15 件とも空。
+  - Script Changes While Playing: run の元の値 2（`script-changes-original`）。Compile の 6 つの round は始めに 0（読み直し 0）、全ての round の終わりに 2（読み直し 2）。
+  - `Build`: XML の root `Passed`、total 1（08:03:42 に完成）。XML の完成の後に Unity が終わらず、README の停止規則の条件（command line が X の project、作成 08:02:46 が run の開始より後、親がこの run の `run-tests.ps1` の pwsh で、その親がこの担当の起こした driver、thread 1 本、30 秒で CPU 時間が増えた）を確かめて 08:08:20 に CIM の `Terminate` で止め、`stall-note.txt` を Build の runner の出力に添えた。build の要約は `status=passed`、`terminationConfirmed=true`。第 1 process の値: `identity`＝`s44c-jc1`、`target`＝`StandaloneWindows64-Player`、`tryCreate`＝真、`built`＝真、`problems` は空、lock の名前 2 つ。
+- (2) 全 EditMode 回帰（AC8）: 主の worktree（HEAD `707a45f5`。GO 候補 head との差は本書だけ）から `Start-Process` で切り離して（sandbox 外）`pwsh -NoProfile -File tools/run-tests.ps1 -OutputRoot TestResults/s44c-jc-regression`（空 filter）。2026-11-30 09:23:44 開始、XML の完成 09:52:18、runner の終わり 09:57:15。XML の root result `Passed`、total 2848、passed 2787、failed 0、inconclusive 25、skipped 36。XML の完成の後に Unity が終わらず、停止規則の条件（command line がこの checkout の project、作成 09:23:45 が runner の起動より後、親がこの担当の起こした `run-tests.ps1` の pwsh、thread 1 本、30 秒で CPU 時間が増えた）を確かめて 09:57:14 に CIM の `Terminate` で止め、`stall-note.txt` を出力に添えた。`step.json` は `status=failed`、`exitCode=1`、`failure` は「Inconclusive のテストがあります」の 1 行、`process.exitCode=0`（`Terminate` による）。回帰の `unity.log` に `[s44c]` の印、spike の型名（`RegistrationLifetime`・`LifetimeProbe`・`LifetimeTrigger`）、`error CS` はどれも 0 件。
+- (3) `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1`（主の worktree、`707a45f5`）: 18 executed、0 failed。
+- (4) `pwsh -NoProfile -File tools/docs-audit.ps1`: errors 0、warnings 2（他の HANDOFF の harvest の時期）、検査 1・2 に違反なし。`pwsh -NoProfile -File tools/contract-audit.ps1`: errors 0、warnings 0（検査 1〜9）。
+- evidence bundle: 20 file。run `jc1` の run の root（`driver.jsonl`、`base/`、`evidence/` の 1876 file）を 1 つの zip と file ごとの bytes・SHA-256 の一覧、回帰の `results.xml`・`step.json`・`unity.log`・runner の標準出力・`stall-note.txt`、driver の標準出力、(3)・(4) の出力、base..head の完全 diff・stat・name-status と merge した develop からの stat、実行記録、`MANIFEST.json`。取得案内の所在と状態は §0 の evidence bundle の欄（ローカル固定済み（未昇格）、送信側の別 process の fetch・hash の照合・閲覧は確認済み）。
+- 判定必須のうち未実行: なし（(1)〜(4) を GO 候補 head で取った）。照合と判定は判断担当。
 - 担当・モデル: Claude Code の新しい session（Anthropic、Claude Opus 5.5）。独立性制約あり（B と同じ model、owner 受容）。
 
 ## 8. Phase C'
