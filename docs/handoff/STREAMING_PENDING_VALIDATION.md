@@ -30,7 +30,7 @@
 - AC5: 既存の実 Controller Runner fixture を同じ新 head の filter で走らせ、列と既存手表の期待を保持する。変更範囲と Backend の受付・配送、Runner の P/Q 順を静的照合する。
 - GO: AC1〜5 と §5 の証拠が揃い、現在の問いに致命的反証がない。未達・証拠不足は NO-GO / 未判定。範囲・依存・契約が増える必要があれば A に差し戻す。
 - 分割: 3 負例と正例はいずれも同じ P→Q 成立性の問いで独立変更理由がないため分割しない。S-9a-3 の workload や S-9a-4 の性能は後続に残す。
-- A3 後の例外・決定記録: なし。未決事項: A2 と外部計画レビューの採否、owner 凍結判断。
+- A3 後の例外・決定記録: なし。未決事項: A2 と外部計画レビューの採否案に対する owner の裁定、凍結判断。
 
 ## 3. 責務マップ
 
@@ -46,7 +46,7 @@
 ## 5. テストとレビュー計画
 
 - 差し戻し起点 filter: `OneStarMaker.Tests.Streaming.Benchmark.StreamingBenchmarkMetricsTests`。GO 候補 head の必須: `pwsh tools/run-tests.ps1 -Platform EditMode -Filter 'OneStarMaker.Tests.Streaming.Benchmark'` で追加正負例と既存 Backend / Runner / Metrics 全件。XML の対象・結果と raw log を保存し、0 件や未実行は合格にしない。
-- 基準証拠: S-9a-2 の起点と全回帰で Runner 7 / Metrics 24 Passed、実 Controller 小疎通と手表一致。全回帰は Failed 0 だが exit 0 ではなく Inconclusive 25 / Skipped 35、実行者は B と同モデル。C′ は部分閲覧・未判定で owner が範囲を明示して記録したもので GO ではない（program §5.5）。これらは旧 head の証拠で新 head の合格証拠ではない。
+- 基準証拠: S-9a-2 の起点と全回帰で Runner 7 / Metrics 24 Passed、実 Controller 小疎通と手表一致。全回帰は Failed 0 だが step failed、Unity 終了コード 2、runner 終了コード 1、Inconclusive 25 / Skipped 35、実行者は B と同モデル。C′ は部分閲覧・未判定で owner が範囲を明示して記録したもので GO ではない（program §5.5）。これらは旧 head の証拠で新 head の合格証拠ではない。
 - 全 EditMode と別途の実 Controller 小疎通を原則除外: 差分が test-only Metrics とその tests に限られ Runtime / Runner / Backend は不変であることを完全 diff で確認する場合に限る。代替は新 head の Benchmark filter（実 Controller の既存 Runner fixture を含む）、手書き列の棚卸し、Backend と Runner の静的照合。影響範囲が広がれば除外を再検討し A へ戻す。旧 evidence は変更前の基準に限る。
 - 検証経路: Phase C の実行担当が Unity 6000.6.9f1 と Harness の停止規則に従い GO 候補 commit で filter を実行。判定担当は XML の対象と raw log、diff、テスト期待を独立確認。実行前に Editor 利用状況を確認し他作業を妨げない。B 後の動作確認に該当する offline test 外の操作・目視条件はなく対象なし。実 Controller fixture は Phase C の EditMode で確認する。未知経路なし。人間の目視条件なし。高コスト証拠なし。判定 C の照合 script なし（XML と個別期待を直接確認）。
 - 機械検査: `pwsh tools/docs-audit.ps1`、`git diff --check`、完全 diff / name-status で scope と assembly の不変を確認。
@@ -57,7 +57,9 @@
 
 - 目的レビュー: GPT-6.1 Terra / OpenAI、新規 session、目的と利用者の原文のみ、入力 SHA-256 `aa93f0239653ed9d07f431c95fc6951563eae985a931587f1bda09e5e2e2b7d2`。新規 pending の自動識別、無効列と有効件数の区別、補正による件数捏造や手入力・政策変更・汎用検証の排除を求めた。採用案: AC1〜3 と対象外に含まれる。追加機構なし。
 - 設計・architecture gate: GPT-6.2 Sol / OpenAI、新規 session。base `4ab02489972df1e16820c3ccb73e671cca96096e` clean detached、固定 copy SHA-256 `9911be42e835339c18622af0c8f501d1d8adccc9ee8e062d98691b679a7d5812` を担当が照合。Backend / Runner の条件と配置は妥当。指摘は (1) B 後動作確認と C の Unity test の混同、(2) duplicate 後優先の InvalidTick / Error 不明確、(3) Result と snapshot の所有者記述不足。採用案: §2、§3、§5 に明記。目的・利用者は変更しない。配送検査は既存の逆順 fixture を保持。
-- A3 統合: Codex / OpenAI。上記は条件の明確化であり責務や受入範囲を広げないため A2 再レビュー不要と提案。外部計画レビューと owner の採否・凍結判断は未了。
+- 外部計画レビュー: Grok 4.7 High / xAI、PR #230 の統合案 commit `7357d2e358bb20d1f8549fa0026fdec015c5e4b4` と base の Backend、Metrics、Runner、tests を静的確認。P→Q 集合条件は正遅延模型と一致、要求負例を発行 Tick で拒み、合法列を維持。Metrics と tests 限定時の Benchmark filter と全回帰除外は妥当、旧証拠の限界も正しく区別。阻害 finding なし。HANDOFF 全文を読む入力なので A2 所見の閲覧を排除していない。追加観察: §5.5 の終了コードは参照先にあるが本文では省略。採用案: §5 に step と終了コードを追記。旧証拠の説明の補足で AC や設計は変更せず、A2 再レビュー不要と提案。
+- 参考照合: GPT-6.1 Sol / OpenAI は入力抽出の誤りで §5.1 を閲覧したため独立レビューには数えない。集合条件・filter・対象範囲の結論は上記と一致。
+- A3 統合: Codex / OpenAI。上記は条件の明確化と旧証拠の記述補足であり責務や受入範囲を広げないため A2 再レビュー不要と提案。owner の採否・凍結判断は未了。
 
 ## 6. Phase B 実装結果
 
