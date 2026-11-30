@@ -153,7 +153,7 @@ S3-4b は見直しの条件（program §5.3）に当たらずに縦断を実証�
   明示 close と自動の解除は、どちらの層の token・処理・失敗した後始末が残る間もどちらの層も解除しない。Play 停止だけは今までどおり token を待たない。
   どの経路も層の列の 1 つの method（`TryUnregisterAll`）で逆順に 1 層ずつ解除し、上書きの解除が失敗したら base を解除せず、成功した層は再び解除せず、
   全ての層を解除してから予約を返す。登録の巻き戻しと Play 停止で解除が失敗した層の列は、process に 1 つの再試行として保留し、次の登録が native の登録の前に走らせる
-  （失敗すれば登録を拒む）。
+  （失敗すれば登録を拒む）。解除しない 1 層の登録と OS の read lease は、Play に入る時の domain reload でも Play の中の compile の reload でも消え、その後の登録・解除・削除の lease が成り立った（S4-4c、測った範囲は下の「測った設定」）。この方式を変える証拠は無いが、複数の層・Scene・複数の directory・非同期の install と reload の競合では確かめていない。
 - **範囲:** 上書きを重ねるのは Editor の Play と、Windows の遊べる Player（`content:playerKind` = `playable`）に installed の pair（Player と同じ build の検証済みの revision）を渡した起動だけである（S4-2 で Player の禁止をこの範囲で解いた）。遊べる Player では上書きの digest の key が必須で、native の登録の前に Player が digest を取り直して比べる（[04 章](04-app-startup.md#47-設定の読み込みappconfig) §4.7「上書きの起動の設定」）。動作確認の Player（`smoke`）と、installed の pair の無い Player（同梱の directory）には重ねず、起動の失敗にする。base は Player と同じ build の revision だけで、別に build した base を Player に載せる形は無い。Player は要求時解決を配線しないので record は付かず、層の選び方と id による影は content 入口が守る。上の順序・個数・時点・照合・解除は Player でも同じ口が守る。
 - **実体の重複:** 上書きの root と base の root の両方が直接参照する共有 asset は実体が 2 つになり、状態を持つ asset（参照の同一性で共有する ScriptableObject 等）は別の実体に分かれる。上書きの build は、`Assets/` の下の該当 asset の一覧を preflight に出す（実測で一覧と実体の数が合った）。
 - **上書きの中身:** 上書きの root は build の時の手元の版で作られる。渡していない手元の編集も、上書きの root が直接参照していれば入るので、同じ Play に同じ asset の 2 つの版が出うる（実測）。
@@ -162,8 +162,8 @@ S3-4b は見直しの条件（program §5.3）に当たらずに縦断を実証�
 - **測った設定:** Domain Reload 無効の Play、同じ PC・同じ `Library` で作った base と上書き。prefab の証拠は variant・override・unpack の無い instance に限る。
   native の登録は Play を終えても Unity が自分では解除せず（Domain Reload の有無によらない）、script の reload の後は一覧が 0 件になった。
   Domain Reload 有効の Play は S3-4b が入口から確かめた。製品は Play の終わりに解除するので、停止の後の Edit mode で native の一覧は 0 件で、次の Play で
-  登録と read lease の取り直しが成功した（上書きなしと上書きあり。SampleGame の実 Editor、6000.6.9f1）。製品が解除し損ねた時に Play に入る時の reload が残りを消すか、
-  reload の後の OS の lease の file handle、Play の間の script の compile で session が失われた後の扱いは測っておらず S4-4、別の PC の base は S4-3。
+  登録と read lease の取り直しが成功した（上書きなしと上書きあり。SampleGame の実 Editor、6000.6.9f1）。製品が解除しない 1 層の登録（保留つきで残した物、token ごと残した物）は、Play に入る時の reload（Domain Reload 有効）でも
+  Play の中の compile の reload（Recompile And Continue Playing）でも、native の一覧・OS の lease の file handle・gate の予約と保留が全て消え、同じ directory の次の登録と解除の後の削除の lease が成り立った（S4-4c。窓のある Editor、合成 fixture 1 つ、上書きの無い 1 層。Play の中の compile の後も Play を続けて安全かは保証しない）。別の PC の base は S4-3。
   Player: 1 台の PC・同じ `Library` で base → Player（base の build report を渡す）→ 上書きの順に build した、IL2CPP・managed stripping High・development build でない Windows の Player を `-batchmode`（graphics の device あり）で起動し、合成 fixture・base → 上書きの順で、製品の登録の口・検証と起動を通さずに測った（S4-0）。上書きだけが使う script の型は、base が使う型と同じ assembly にあり Player に残っていた。
   製品の口（S4-2）: 同じ PC の別の checkout（別の `Library`）で build した遊べる Player と base（installed）に、手元の checkout で build した上書きを SampleGame の menu から重ね、窓を出した通常の起動で、実データ（`spring-full`。Title の Scene・UICommon・SceneResourceMap の編集を含む）を上書きの版で読み、Title から操作を続けて窓を閉じて exit 0 で終わった。digest の不一致・key の欠け・別の base の記録・同梱の directory・`smoke` は、どれも UICommon を読む前の起動の失敗（exit 1）だった。script の差を製品の口で確かめたのは field を足す時だけで、Player に無い型を上書きが使う時は確かめていない。実測は [実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「Windows の Player での上書きの登録（6000.6.9f1）」「別の `Library` の上書きと script の field の差（Player、6000.6.9f1）」「遊べる Player に製品の口で上書きを重ねる（6000.6.9f1）」。
 
