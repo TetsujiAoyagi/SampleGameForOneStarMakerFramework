@@ -1,7 +1,7 @@
 # Streaming の純政策ベンチマーク（S-9a）の小計画（`STREAMING_POLICY_BENCHMARK`）
 
 > type: program
-> ステータス: **A0 の計画。実装キューではない。** S-9a を 7 つの小スライスに分ける（測定 4 本、測定器の補強 1 本、Telemetry の修正 2 本）。各スライスは着手時に `slice` の HANDOFF を切る。S-9a-1（測定用 backend）は PR #218 で完了し、HANDOFF は模型の定義を §5.1 へ移して削除した（2026-11-29）。S-9a-2（oracle と件数の runner）は PR #229 で完了し、HANDOFF は定義を §5.3〜§5.5 と後続への申し送り（§4）へ移して削除した（2026-11-30）。
+> ステータス: **A0 の計画。実装キューではない。** S-9a を 7 つの小スライスに分ける（測定 4 本、測定器の補強 1 本、Telemetry の修正 2 本）。各スライスは着手時に `slice` の HANDOFF を切る。S-9a-1（測定用 backend）は PR #218、S-9a-2（oracle と件数の runner）は PR #229、S-9a-2b（pending 入力検証）は PR #230 で完了。定義と後続への申し送りは §4・§5 に置く。
 > 位置付け: [SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md) §6 の S-9a。S-9b・S-9c は含まない。
 > owner: root（依頼者）。created: 2026-11-27。期限: 2026-12-31、または各スライスへの取り込み。
 > harvest 先: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6（測定記録）、`SEASON_WORLD_DESIGN.md` §6 の S-9a の行と S-9c への入力、`unity/Assets/Docs/Architecture/21-scene-streaming.md` §9（計測の口の現況）。全スライスの harvest の後に本書を `git rm` する。
@@ -77,7 +77,7 @@
 |---|---|---|---|---|---|
 | **S-9a-1** 測定用 backend | 測定用 backend の模型は、定義どおりに完了・ロード済み・計数を返すか | `StreamingBenchmarkBackend`（Tick 番号で完了する模型、`IsLoaded` と要求の計数、duplicate の検出、保留の一覧）と自己 test | 約 400 行 | 不要 | なし |
 | **S-9a-2** oracle と件数の runner（**完了**、PR #229） | Controller を呼ばない oracle と runner は、小さい格子で収束・backlog・待ち・starvation・stale・残留を正しく数えるか | `StreamingBenchmarkOracle`、`StreamingBenchmarkRunner`、`StreamingBenchmarkMetrics`（件数だけ。時間と確保は測らない）、実 Controller の列と手書き列の自己 test（定義は §5.3・§5.5） | 実績 988 行（本体 374、test 614） | 不要 | S-9a-1 |
-| **S-9a-2b** 件数の測定器の入力検証の補強 | 件数の測定器は、模型が作れない pending を含む観測列を、現れた Tick で入力不正に分類するか（合法な同期限 Add→Remove と、政策の悪い結果は拒まない） | `StreamingBenchmarkMetrics` の P→Q の検査と正例・負例の test（下の申し送り） | 小（未見積もり。着手時の A1） | 不要 | S-9a-2 |
+| **S-9a-2b** 件数の測定器の入力検証の補強（**完了**、PR #230） | 件数の測定器は、模型が作れない pending を含む観測列を、現れた Tick で入力不正に分類するか（合法な同期限 Add→Remove と、政策の悪い結果は拒まない） | `StreamingBenchmarkMetrics` の P→Q の検査と正例・負例の test（§5.3・§5.5） | test-only | 不要 | S-9a-2 |
 | **S-9a-3** 件数の測定 | 今の Controller は、24 workload で件数の予算（B1〜B4）に収まるか | workload の一覧、注視点の位置の純関数、記録（1 行の JSON）、`[Explicit]` の測定用 test。判定の表 | 約 500 行 | 不要（B1〜B4 は機械に依らない） | S-9a-2b |
 | **S-9a-4** 時間と確保の測定 | 今の Controller は、対象ハードウェアで時間と確保の予算（B5・B6）に収まるか | 時刻と確保 byte 数の取得口（注入）、nearest-rank の統計、その自己 test。同じ 24 workload を測る。確保量は全 Tick・要求を出した Tick・静かな Tick に分けた分布を記録し、backend の費用（completion source 等）を含む値と Controller だけに帰属する値を分ける。暖機、反復の単位、測定器自身の overhead、Editor と Profiler の条件を A3 で固定する | 約 300 行 | **必要**（B5 の値と対象ハードウェア、B6 の値。着手時の A3 まで） | S-9a-3 |
 | **S-9a-5** Controller の読み口 | Controller の in-flight・desired・backlog の件数を、Tick の計算を変えずに外から読めるか | `WorldStreamingController` の読み口（どの値を出すかは S-9a-3 の測定で要ると分かった物に限る）と test | 未見積もり（着手時の A1） | **必要**（公開 API の追加。risk は `high`） | S-9a-3 |
@@ -105,13 +105,10 @@
 
 ### S-9a-2 から後続へ送る事（2026-11-30）
 
-どれも S-9a-2 の凍結条件の違反ではない。コードの挙動は source の静的な読みで、下の不正列を足した test は実行していない。
+S-9a-2b で作れない pending の検査を追加した。以下の任意の候補と S-9a-3 向けの項目は引き続き未解決である。
 
-- **S-9a-2b の入力: 作れない pending。** `StreamingBenchmarkMetrics.Validate` の P→Q の検査は、resident の不変、既存 pending の包含、要求累計差と新規 pending の件数の一致までで、新規 pending の id を模型が作れるかを見ない。duplicate の計数が 0 のまま、(1) ロード済みの id の新規 Add 保留、(2) 未ロードで Add 保留も無い id の新規 Remove 保留、(3) Remove 保留中のロード済みの id の再 Add を持つ列は、配送の検査に当たる前に観測が終われば有効になる。(3) は Remove が先に配送される列なら配送の検査にも当たらない（PR #229 の外部レビュー 2 件）。
-  - 足す検査: 新規 Add 保留は P の loaded と交わらない。新規 Remove 保留は P の loaded か Q の Add 保留に含まれる（同じ Tick の合法な Add→Remove を拒まない）。duplicate の分類が先、という順は変えない。desired の外への合法な Add などの政策の悪い結果とは混ぜない。
-  - 正例と負例: 負例は test `AC6_ロード済みのidへのAdd配送を拒む` の前半（a→b で打ち切る列）、初期状態から Remove 保留だけを足す列、Remove 保留中の再 Add。正例は合法な同じ Tick の Add→Remove と、Remove の配送の後の再 Add。
-  - 上の test は無効になる Tick が前へ移るので期待値を合わせる。この検査を足すと、検査を通ってきた列ではロード済みの id に Add 保留が残らないので、配送の「ロード済みへの Add 配送」の拒否には到達しなくなる。残すかどうかと、手書きの他の列が新しい検査で拒まれないかは、着手時の Phase A が決める。
-  - 任意の候補（範囲は Phase A が決める）: AC6 の test は拒否の理由（`Error`）を照合していない場合がある。runner の構築は `removeDelay` が不正でも `nameof(addDelay)` を報告する。`Measure` は `stopTick` と窓の a ≤ b を検査しない。
+- **S-9a-2b: 作れない pending。** 新規 Add 保留が P の loaded と交わる列と、新規 Remove 保留が P の loaded にも Q の Add 保留にも含まれない列を発行 Tick で拒む。正遅延・観測 ID が候補内という前提に限り、未知 ID・任意 trace の完全性は検査しない。配送の「ロード済みへの Add 配送」は防御的に残すが、有効な prefix を経る列からは新検査が先に拒む。保留なし・逆順配送の拒否は別 fixture で維持する。
+- **任意の候補:** AC6 の test は拒否の理由（`Error`）を照合していない場合がある。runner の構築は `removeDelay` が不正でも `nameof(addDelay)` を報告する。`Measure` は `stopTick` と窓の a ≤ b を検査しない。
 - **S-9a-3: ヒステリシスの帯。** retain にあって desired に無い帯を通る Metrics・runner の test は無い。stale の開始、収束の `resident ⊆ retain`、窓の retain 外を desired で計算する誤りは今の test では落ちない。workload はこの帯を通るので、測定の前に確かめる。
 - **S-9a-3: runner の使い方。** runner は Tick ごとに全候補を走査して P と Q の集合を複製し、`Measure` は観測の列全体を受け取る。収束 Tick は列から事後に求まるので、終端の窓（§5.2）をどう指定するかと、10,000 候補・長い列での記憶量と所要は未確認である。
 - **S-9a-3: B4 の成立域。** §5.4 の上界は条件付きで、成立域の確認は測定の前に行う。
@@ -166,7 +163,7 @@ workload は「候補数 2 × Focus 数 2 × 動き 3 × 密度 2」の 24 個�
 
 **1 Tick の順序（件数）。** Tick k の注視点を確定し、k > 0 なら `AdvanceTick` を 1 回呼んで配送列を添字で写す（k = 0 は初期状態）。oracle をその Tick の注視点で計算し、snapshot P[k]（配送の後、要求の前）を取り、`controller.Tick` を呼び、snapshot Q[k]（要求の後）を取る。snapshot の読み口は `IsLoaded` の計数に入らない。Add と Remove の遅延は正に限る（遅延 0 は runner の入力範囲外）。発行した id は Q の新規の保留と P の差で復元する。発行の順と priority は復元せず、検査もしない。
 
-**観測列の分類。** duplicate（§5.1 の 3 種のどれか）が 1 件でもあれば反復全体を FAIL・無効とする。他の不整合より優先し、その Tick 以後は数えず、それより前の値は診断用にだけ使う。次は入力不正として無効にする: P[0] が模型の初期状態（Tick 0、全 id 未ロード、保留なし、累計 0、配送なし）でない、Tick の欠落・重複、P→Q で resident が変わる・既存の保留が消える・要求の累計差と新規の保留の件数が違う、直前の Q に配送を順に当てた結果が次の P と合わない（Add の配送は保留があって未ロードの id、Remove の配送は保留があってロード済みの id に限る。同じ Tick の Add→Remove は合法）。遠い id の優先と未収束は、入力が整合する限り政策の結果として有効である。検出はこの範囲で、汎用の trace validator ではない。配送の期限と、別の id の間の配送順は検査しない。新規の保留が模型で作れるかは見ていない（§4 の S-9a-2b）。
+**観測列の分類。** duplicate（§5.1 の 3 種のどれか）が 1 件でもあれば反復全体を FAIL・無効とする。他の不整合より優先し、その Tick 以後は数えない。先行する入力不正があればその Tick より前の値だけを診断用に残す。次は入力不正として無効にする: P[0] が模型の初期状態（Tick 0、全 id 未ロード、保留なし、累計 0、配送なし）でない、Tick の欠落・重複、P→Q で resident が変わる・既存の保留が消える・要求の累計差と新規の保留の件数が違う、新規 Add 保留が P の loaded に含まれる、新規 Remove 保留が P の loaded と Q の Add 保留のどちらにも含まれない、直前の Q に配送を順に当てた結果が次の P と合わない（Add の配送は保留があって未ロードの id、Remove の配送は保留があってロード済みの id に限る。同じ Tick の Add→Remove は合法）。不正 Tick は数えず、無効結果の窓は未完成で途中値は診断用とする。遠い id の優先と未収束は、入力が整合する限り政策の結果として有効である。観測 ID は候補内という前提で、未知 ID、配送の期限、別の id の間の配送順は検査せず、汎用の trace validator ではない。
 
 | 値 | 定義 |
 |---|---|
@@ -210,7 +207,8 @@ stale completion の件数には予算を置かない（テレポートでは起
 - **独立した oracle。** 候補の `Volume.center` と注視点の XZ を double にしてから引き、二乗距離（複数の注視点は最小）が半径の二乗以下なら desired / retain に含める。Controller、Controller の距離と並べ替えの helper、backend の状態を呼ばない。入力は有限値に限る。一般の float で境界が Controller と一致するとは主張しない（§5.4 の B4）。
 - **runner。** 1 反復の間だけ Controller と模型を持つ。`Tick(focuses)` が 1 Tick の配送の写し、oracle の結果、P、Q を返し、`Measure(観測の列, stopTick, windowStart, windowEnd)` が分類と件数を返す。順序と値の定義は §5.3。
 - **判定の記録。** 判定 C は GO で、全回帰 EditMode を owner が条件付きで受け入れた裁定（2026-11-30）による。受け入れの根拠は、対象の 31 case（runner 7、Metrics 24）が起点 filter と全回帰の双方で Passed、全回帰の Failed 0、実 Controller の小疎通が手表と一致、である。全回帰は exit 0 の合格ではない: step `failed`、Unity の終了コード 2、runner の終了コード 1、Inconclusive 25（描画 device の無い Vfx の PlayTests）、Skipped 35（Explicit）のままで、全件の実行担当は Phase B と同じモデルだった。最終の独立監査は、監査担当の結論が未判定・閲覧が一部のまま、owner がその範囲を明示して監査記録に数えたもので、独立監査の GO ではない。
-- **未確認。** 追加した照合が誤った実装で落ちることは、多くが静的な確認だけである。Metrics の拒否が模型の合法な列を落とさないことは模型の code を読んだ確認で、合法な列の網羅実行ではない。作れない pending の穴は §4 の S-9a-2b。
+- **S-9a-2b の判定。** PR #230 の implementation head で Benchmark filter の Backend 28・Metrics 28・Runner 7、計 63 case が Passed、step と runner は exit 0 で自然終了。判定 C と独立 C′ は GO。初回の package 解決停滞で強制停止した run は未実行として除外した。run と Git SHA の対応は実行担当と bundle 作成側の記録に依存し、step / XML は SHA を持たない。全 EditMode は test-only の変更範囲と Benchmark filter・静的照合を代替として除外した。
+- **未確認。** 追加した照合が誤った実装で落ちることは、多くが静的な確認だけである。合法な列を網羅実行したものではない。retain-only の帯、B4 の float/double 一致域、長い観測列の記憶量と終端窓は §4 の S-9a-3 に残る。
 
 ## 6. 未決事項
 
