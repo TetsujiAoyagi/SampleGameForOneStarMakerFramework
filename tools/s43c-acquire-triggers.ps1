@@ -57,6 +57,15 @@ $requestScript = 'tools/content-acquire-request.ps1'
 # Editor folder（Unity の既定の Editor assembly）に置く（管理する file にするため。Play snapshot の回収は名前の形の違う folder に触れない）。
 $compileProbe = 'unity/Assets/OsmPlaySnapshot/Editor/S43cCompileProbe.cs'
 $compileProbeAsset = 'Assets/OsmPlaySnapshot/Editor/S43cCompileProbe.cs'
+# probe の folder と Unity が作った .meta を AssetDatabase で消す。置き場に Play snapshot の folder が残っていなければ置き場も消す
+# （名前の形の違う folder が残ると Play snapshot の回収が置き場を消さず、置き場の後始末を見る test が落ちる）。管理する file の probe も
+# ここで消えるが、基盤の復元は「書く前と同じく無い」として通る。
+$removeProbeFolder = @'
+UnityEditor.AssetDatabase.DeleteAsset("Assets/OsmPlaySnapshot/Editor");
+var removedRoot = UnityEditor.AssetDatabase.IsValidFolder("Assets/OsmPlaySnapshot") && UnityEditor.AssetDatabase.GetSubFolders("Assets/OsmPlaySnapshot").Length == 0
+    && System.IO.Directory.GetFiles("Assets/OsmPlaySnapshot").Length == 0 && UnityEditor.AssetDatabase.DeleteAsset("Assets/OsmPlaySnapshot");
+return "removed|" + removedRoot + "|" + UnityEditor.EditorApplication.isCompiling;
+'@
 
 # ─── eval の code（製品の public static と internal の口の reflection、EditorApplication、SessionState、AppDomain の data だけ） ───
 
@@ -566,6 +575,13 @@ Add-ScenarioCase $scenario -Name 'E-C6b' -Checkout 'Y' -Body {
         Save-YState $context 'before'
         $summary.held = Invoke-HeldReload $context $session -Compile
         Save-YState $context 'after'
+        # probe を消すと再び compile と reload が起きる。済むまで待ってから Editor を止める。
+        $removed = Send-ScenarioEditor $context $session -Code $removeProbeFolder
+        $summary.probeRemoved = [ordered]@{ answered=[bool]$removed.Answered; value="$($removed.Value)" }
+        if (-not $context.DryRun) {
+            try { [void](Wait-ScenarioEditor $context $session -Code 'return UnityEditor.EditorApplication.isCompiling.ToString();' -QuietMs 5000 -TimeoutMs 600000 -Until { param($value) $value -ceq 'False' }) }
+            catch { $summary.probeRemoved.settle = "$_" }
+        }
     }
 }
 
