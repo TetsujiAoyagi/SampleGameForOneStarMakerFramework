@@ -150,8 +150,10 @@ namespace SampleGame.Tests.Editor.Build
 
         [Test]
         public void NoCandidate_StartsOneAcquisition_WaitsWithoutEffects_ThenEntersOnceInTheSameTick(
-            [Values(PlayEntryRoute.Built, PlayEntryRoute.BuiltWithOpenScenes, PlayEntryRoute.BuiltWithLocalEdits)] PlayEntryRoute route)
+            [Values("Built", "BuiltWithOpenScenes", "BuiltWithLocalEdits")] string routeName)
         {
+            // 経路の型は internal なので、public の test の引数には名前で渡す。
+            var route = (PlayEntryRoute)Enum.Parse(typeof(PlayEntryRoute), routeName);
             _world.Route = route;
             _world.Starts.Enqueue(Started("op-a"));
             Press();
