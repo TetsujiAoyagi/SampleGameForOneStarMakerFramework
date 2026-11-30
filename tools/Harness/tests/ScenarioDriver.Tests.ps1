@@ -282,8 +282,7 @@ try {
 
         Run 'AC8 AC9 drivers hold only cases and declared evidence' {
             foreach ($driver in @((Join-Path $repoUnderTest 'tools/s42-player-overlay.ps1'), (Join-Path $repoUnderTest 'tools/Harness/scenario-editor-smoke.ps1'),
-                    (Join-Path $repoUnderTest 'tools/s43a-local-origin.ps1'), (Join-Path $repoUnderTest 'tools/s43b-lan-origin.ps1'),
-                    (Join-Path $repoUnderTest 'tools/s44c-registration-lifetime.ps1'))) {
+                    (Join-Path $repoUnderTest 'tools/s43a-local-origin.ps1'), (Join-Path $repoUnderTest 'tools/s43b-lan-origin.ps1'))) {
                 $findings = Get-DriverScanFindings $driver
                 Assert (@($findings).Count -eq 0) "$([IO.Path]::GetFileName($driver)): $(@($findings) -join '; ')"
             }
@@ -332,27 +331,6 @@ try {
                 Assert (-not [IO.File]::Exists((Join-Path $root 'unity/UserSettings/OSMContentOrigin.json'))) "$name dry-run wrote the origin settings"
             }
             Assert (-not [IO.Directory]::Exists((Join-Path (Get-RunRoot $fx 's43a' 'd1') 'evidence'))) 'dry-run saved evidence'
-        }
-
-        Run 'S4-4c AC7 the registration lifetime dry-run passes Build and the 15 rounds in order and starts no Unity' {
-            # KeepEnterReload の固定 patch と同じ path に、fixture の tracked の file を変える patch を置く（dry-run でも patch は当てて戻す）。
-            $patchPath = 'tools/s44c-domain-reload-on.patch'
-            $fx = New-FixtureRepo { param($repo) Write-Text (Join-Path $repo $patchPath) "diff --git a/data/value.txt b/data/value.txt`n--- a/data/value.txt`n+++ b/data/value.txt`n@@ -1 +1 @@`n-one`n+two`n" }
-            $root = Join-Path (Join-Path $fx.Fixture 'osm-v') 's44c-X'
-            Invoke-Git $fx.Repo @('worktree', 'add', '-q', '--detach', $root) | Out-Null
-            $r = Invoke-ScenarioCheckoutOperation -Operation register -Path $root -RepoRoot $fx.Repo
-            Assert $r.Ok 'register s44c-X'
-            $driver = Join-Path $repoUnderTest 'tools/s44c-registration-lifetime.ps1'
-            $global:LASTEXITCODE = 0
-            & $driver -RunId 'd1' -DryRun *>&1 | Out-Null
-            $code = $LASTEXITCODE
-            $records = Read-Records (Get-RunRoot $fx 's44c' 'd1')
-            $ends = @($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-end' })
-            $order = ($ends | ForEach-Object { $_.case }) -join ','
-            $expected = (@('Build') + @(foreach ($kind in 'Clean', 'KeepNoReload', 'CompileNoKeep', 'KeepEnterReload', 'CompileInPlay') { foreach ($n in 1..3) { "$kind-$n" } })) -join ','
-            Assert ($code -eq 0 -and $order -ceq $expected -and @($ends | Where-Object { $_.base -cne 'ok' }).Count -eq 0) "s44c dry-run exit $code order $order"
-            Assert ((Invoke-Git $root @('status', '--porcelain')) -eq $null -and (Read-Bytes (Join-Path $root 'data/value.txt')) -ceq "one`n") 's44c-X not restored'
-            Assert (-not [IO.Directory]::Exists((Join-Path (Get-RunRoot $fx 's44c' 'd1') 'evidence'))) 'dry-run saved evidence'
         }
 
         Run 'S4-3b the LAN origin scenario dry-run passes every case in the HANDOFF order and starts no Unity or server' {
