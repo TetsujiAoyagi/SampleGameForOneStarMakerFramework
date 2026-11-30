@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4c。S4-4 を 3 行に分けた時の分け方は program の S4-4a の行と、S4-4a の A3 の承認（2026-11-29）による）
-- status: `C'`（C' の 1 巡目で GO、阻害する findings なし。両方の事象で答え A。次は Phase D（owner の戻り後））
+- status: `D`（2026-11-30、Phase D が Evidence の保存・引渡しを確かめ、判定 C と C' と外部レビューを突き合わせ、harvest した。次の commit で本書と spike の code を消す。§9）
 - branch: `claude/registration-lifetime-spike`（PR の base は `develop`）
 - implementation base commit: `9bb745daae5f247f83570eb6d423b1e9a50c58a8`（`develop`、2026-11-29。S4-4a の merge の後）
 - implementation head commit: `d7b9dc992afe2584854f9d9328c6a2ef669add84`（2 回目の develop の merge。§6）
@@ -596,10 +596,36 @@ program §8 の S4-4c の行の項目と、S4-4a の HANDOFF が S4-4c へ送っ
 
 ## 9. Phase D
 
-- C / C' の突合:
-- マージ判断:
-- 必要なEvidenceの保存・取得・必須内容の閲覧確認:
-- 取得案内の引渡し確認:
-- harvest:
-- 削除確認:
-- 通常のtask終了・後始末の状態と未完了事項:
+### Evidence の保存・引渡し確認（2026-11-30）
+
+- 担当: Phase C 系の進行役の session（owner の指示「phaseD やってマージして後始末頼む」、2026-11-30）。HEAD は C' の記録の commit `4214459b` で clean、origin と同じ。implementation head `d7b9dc99` は HEAD の祖先で差分は本書だけ。PR の timeline の新着は owner の外部レビュー 1 件（下）だけだった。
+- 判定 C の実行の evidence bundle（`judgment-c-exec.md`）: 非仮想化の pwsh から fetch して `passed`（20 file）。`exec-record.md`、`run/`、`regression/`、`offline/`、`diff/` を読めた。状態: **確認済み**（ローカル固定、未昇格）。
+- 判定 C の判断の evidence bundle（`judgment-c-decision.md`）: fetch して `passed`（12 file）。`judgment-record.md`、照合 script、fixture と出力を読めた。状態: **確認済み**（ローカル固定、未昇格）。
+- C' blind bundle（`cprime-blind.md`）: C' の起動の前に進行役が fetch して `passed`（22 file）、加工せずに C' の packet に置き、C' はその packet を読んだ。C' の担当自身は fetch していない（cursor-agent の ask mode で shell を使わない担当なので、受け手の取得は進行役の fetch と packet の閲覧で行った）。状態: **確認済み**（ローカル固定、未昇格）。
+- C' の出力と Phase D の補足の照合（`cprime-output.md`）: C' の指示書・答えの全文・stream-json の log と、下の P1 の照合の script と出力の 5 file を同じ task に `evidence stage` で固定し、別の process の fetch で `passed`、出力を読めた。状態: **確認済み**（ローカル固定、未昇格）。
+- 昇格しない理由: 読み手は全て同じ PC・同じ Windows ユーザーの session と owner で、Cloud・別 host の読み手は無く、owner の昇格の指示も無い（review-evidence「保存先とリモートへの配布」の既定）。保持は Storage の条件（task の終了 + 30 日）に従う。
+- 再現: harness は git 履歴の commit `d7b9dc99` にあり、driver の起動は実測の事実の「測り直し」に書いた。判定の照合 script と原記録は上の bundle で取り出せる。
+- 未保存分: 無い。発見 C・判定 C・C'・外部レビューへの対応は本書（git 履歴）にあり、結論は harvest 先と program §5.3 に移した。
+- Evidence の日次清掃 job: `pwsh tools/artifacts.ps1 evidence schedule status` が `passed`（登録あり、次回 2026-12-01 03:00）。job 自身の前回の結果は `partial`（blocked 17）で、この確認の基準の外なので直していない。
+
+### 判定 C と C' の突き合わせ
+
+- 答え: 判定 C（§7）は GO・両方の事象で A、C'（§8）も record の観測の行から GO・両方の事象で A と読んだ。R・H・N・Lpre・L・F・X の読みも一致した（R 消える、H 閉じる、N 成り立つ、Lpre・L 取れる、F なし、X 0）。写しの表で当たる行も両方とも「両方の事象で A」だけ。
+- 阻害する指摘: 両方とも無し。後続へ移送する指摘も両方とも無し。発見 C の DC-1〜DC-5 は判定 C が扱った（§7）。
+- 独立性: 動作確認・発見 C・判定 C は B と同じ model（独立性制約あり、owner 受容）。C' は Phase B〜C と違う系列（xAI）だが、Phase A の凍結の後の `@cursoragent review`（Grok）に同じ系列が関与した（独立性制約あり。§8）。C' の blind 性（所見を入れない入力）と系列の独立性は別の条件として記録する。
+
+### PR のレビューへの対応（owner の外部レビュー、2026-11-30、head `4214459b`）
+
+結論は「今回の 2 事象で登録が消え、次の登録・解除・削除の lease が成立した実測は支持。再測定・製品の修正は推奨しない。harvest の前に P1 を閉じ、結論の範囲を明記」。
+
+- **P1（O4・O5 の lock と O7 の保留を原記録で確かめる）:** run `jc1` の原記録（C' の packet の zip の展開の写し。判定 C の生証拠と同じ zip）を Phase D の script で照合した（script と出力は上の `cprime-output.md` の bundle）。主 2 の 3 process と対照 3 の 3 process の Or・O4・O5・O7 は全て、一覧の取得が成功して総数 0、2 つの lock が `opened`、gate の予約なし、保留なしで、Or 以降の domain は Ot と違った。主 1 の 3 process の O1・O5・O7 も同じ値で、O4（事象の前）は総数 1（D）・`sharing-violation`・予約あり・保留ありだった。Lpre-Or・Lpre-O5・L・Lg は全て `acquired`・Dispose `ok`・直前直後の一覧が総数 0。Lpre-O4 は実施していないので、O4 で削除の lease が取れたとは書かず、O4 は一覧・lock・予約が正常だったことだけを harvest に書いた（実測の事実の新しい節の「含意」）。異常は無く、A の根拠は変わらない。前回の外部レビューが挙げた判定設計の点（B / C の重複、異常終了と AC6）は、この run が 15 round とも正常に完走し N も成功したので答えを否定しない。同じ判定設計を再利用する時に直す。
+- **P2（後続に渡す結論を限定する）:** 採用した。harvest の文を「測った 2 事象・条件では static の保留の方式を変えるべき証拠は得られなかった。S4-4b は今の方式を出発点にできる」とし、§2.5 の写しの「S4-4b は reload の後の残りを考えなくてよい」は harvest に写していない。範囲（1 層、Scene なし、合成 fixture 1 つ、texture 1 つ、層の口の登録）と、複数の層・Scene・複数の directory・非同期の install と reload の競合へ広げないことを、実測の事実・13 章・program に書いた。`UICommon` の例外は「Play を続けて安全かは保証しない」として残した。
+- **AC8 の受容の範囲:** inconclusive 25 件は全て `SampleGame.Tests.Rendering.Vfx` の 6 class（`SeasonMajorEventPlayTests` を含む）で、§2.4 の受容 (2)（VFX の Inconclusive）の範囲。§7 の「VFX と季節の Play」は、季節の名の class が VFX の namespace にあることを指す。XML failed 0 であって全ての test の成功ではなく、runner の `failed` と終了 stall は既知の受容 (3)。
+- **削除の範囲:** `.gitattributes` の追記を含め、S4-3b の `ScenarioDriver.Tests.ps1` の変更は巻き戻さない（下の「harvest と後始末」）。PR 本文と program §8 の状態は Phase D の更新で揃えた。
+
+### harvest と後始末
+
+- harvest: [CONTENT_DIRECTORY_BUILD_FACTS.md](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) に「登録の寿命（Editor、6000.6.9f1）」の節と「測り直し」の harness（commit `d7b9dc99`、driver の起動）を足し、冒頭の範囲の段落、「native の登録と Play の終わり」の「測っていないもの」、「Domain Reload 有効の Play と登録」の最後の文、「load の後の登録」の「測っていないもの」を直した。[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の「解除」の再試行の文の後と「測った設定」の S4-4 の文を、測った範囲で置き換えた。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §5.3 に「登録の寿命の実測」を足し、S4-4a の項の「S4-4c の答えを待つ」を直し、§8 の S4-4c の行を完了にし、S4-4b の行の A1 の入力に S4-4c の答えを足した。
+- 削除: spike の code（`Tests/Editor/Spikes/RegistrationLifetime/` と Spikes の folder の `.meta`）、driver の `tools/s44c-registration-lifetime.ps1`、固定 patch の `tools/s44c-domain-reload-on.patch`、`.gitattributes` の 1 行、`ScenarioDriver.Tests.ps1` に本書が足した走査の 1 項目と `-DryRun` の test、本書を次の commit で消す。製品の file は変えていない。git 履歴の `d7b9dc99` に残る。
+- task の終了（`workflow-task.ps1 end`）: マージの後に行う。
+- 担当・モデル: Claude Code の session（Anthropic、Claude Opus 5.5）。
