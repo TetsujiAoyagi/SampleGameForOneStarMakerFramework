@@ -1,7 +1,7 @@
 # Streaming の純政策ベンチマーク（S-9a）の小計画（`STREAMING_POLICY_BENCHMARK`）
 
 > type: program
-> ステータス: **A0 の計画。実装キューではない。** S-9a を 7 つの小スライスに分ける（測定 4 本、測定器の補強 1 本、Telemetry の修正 2 本）。各スライスは着手時に `slice` の HANDOFF を切る。S-9a-1（測定用 backend）は PR #218、S-9a-2（oracle と件数の runner）は PR #229、S-9a-2b（pending 入力検証）は PR #230 で完了。定義と後続への申し送りは §4・§5 に置く。
+> ステータス: **A0 の計画。実装キューではない。** S-9a を 8 つの小スライスに分ける（測定 4 本、測定器の補強 2 本、Telemetry の修正 2 本）。各スライスは着手時に `slice` の HANDOFF を切る。S-9a-1（測定用 backend）は PR #218、S-9a-2（oracle と件数の runner）は PR #229、S-9a-2b（pending 入力検証）は PR #230 で完了。定義と後続への申し送りは §4・§5 に置く。
 > 位置付け: [SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md) §6 の S-9a。S-9b・S-9c は含まない。
 > owner: root（依頼者）。created: 2026-11-27。期限: 2026-12-31、または各スライスへの取り込み。
 > harvest 先: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6（測定記録）、`SEASON_WORLD_DESIGN.md` §6 の S-9a の行と S-9c への入力、`unity/Assets/Docs/Architecture/21-scene-streaming.md` §9（計測の口の現況）。全スライスの harvest の後に本書を `git rm` する。
@@ -71,19 +71,26 @@
 
 ## 4. スライス列
 
-1 スライス = 1 ブランチ = 1 HANDOFF。S-9a-1〜4（S-9a-2b を含む）は test の code だけで、asmdef は既存の `OneStarMaker.Tests` を使う。行数は test を含む見込みである。
+1 スライス = 1 ブランチ = 1 HANDOFF。S-9a-1〜4（S-9a-2b・2c を含む）は test の code だけで、asmdef は既存の `OneStarMaker.Tests` を使う。行数は test を含む見込みである。
 
 | # | 答える問い | 作る物 | 見込み | owner の裁定 | 前提 |
 |---|---|---|---|---|---|
 | **S-9a-1** 測定用 backend | 測定用 backend の模型は、定義どおりに完了・ロード済み・計数を返すか | `StreamingBenchmarkBackend`（Tick 番号で完了する模型、`IsLoaded` と要求の計数、duplicate の検出、保留の一覧）と自己 test | 約 400 行 | 不要 | なし |
 | **S-9a-2** oracle と件数の runner（**完了**、PR #229） | Controller を呼ばない oracle と runner は、小さい格子で収束・backlog・待ち・starvation・stale・残留を正しく数えるか | `StreamingBenchmarkOracle`、`StreamingBenchmarkRunner`、`StreamingBenchmarkMetrics`（件数だけ。時間と確保は測らない）、実 Controller の列と手書き列の自己 test（定義は §5.3・§5.5） | 実績 988 行（本体 374、test 614） | 不要 | S-9a-1 |
 | **S-9a-2b** 件数の測定器の入力検証の補強（**完了**、PR #230） | 件数の測定器は、模型が作れない pending を含む観測列を、現れた Tick で入力不正に分類するか（合法な同期限 Add→Remove と、政策の悪い結果は拒まない） | `StreamingBenchmarkMetrics` の P→Q の検査と正例・負例の test（§5.3・§5.5） | test-only | 不要 | S-9a-2 |
-| **S-9a-3** 件数の測定 | 今の Controller は、24 workload で件数の予算（B1〜B4）に収まるか | workload の一覧、注視点の位置の純関数、記録（1 行の JSON）、`[Explicit]` の測定用 test。判定の表 | 約 500 行 | 不要（B1〜B4 は機械に依らない） | S-9a-2b |
+| **S-9a-2c** 長い観測列と記録の基盤（未着手） | 既存 Metrics の意味を保ち、長い列を有界な live state で集計し、記録を欠損・破損と区別して再読込できるか | 逐次集計と固定窓 API の互換、動的終端窓、実観測に基づく記録と復元・経路、独立期待の小列・長列・失敗例。24 workload の本測定と B1〜B4 の政策判定は含めない | 未見積もり。着手時 A1 で見直す | 不要（A3 の通常の凍結判断を除く） | S-9a-2b |
+| **S-9a-3** 件数の測定 | 今の Controller は、24 workload で件数の予算（B1〜B4）に収まるか | workload と位置、数値適用域、予算判定、2c の記録を使う独立照合、`[Explicit]` 測定と結果。政策の予算超過も測定結果として保存 | 未見積もり。2c 完了後の A1 で見直す | 不要（B1〜B4 は機械に依らない。A3 の通常の凍結判断を除く） | S-9a-2c |
 | **S-9a-4** 時間と確保の測定 | 今の Controller は、対象ハードウェアで時間と確保の予算（B5・B6）に収まるか | 時刻と確保 byte 数の取得口（注入）、nearest-rank の統計、その自己 test。同じ 24 workload を測る。確保量は全 Tick・要求を出した Tick・静かな Tick に分けた分布を記録し、backend の費用（completion source 等）を含む値と Controller だけに帰属する値を分ける。暖機、反復の単位、測定器自身の overhead、Editor と Profiler の条件を A3 で固定する | 約 300 行 | **必要**（B5 の値と対象ハードウェア、B6 の値。着手時の A3 まで） | S-9a-3 |
 | **S-9a-5** Controller の読み口 | Controller の in-flight・desired・backlog の件数を、Tick の計算を変えずに外から読めるか | `WorldStreamingController` の読み口（どの値を出すかは S-9a-3 の測定で要ると分かった物に限る）と test | 未見積もり（着手時の A1） | **必要**（公開 API の追加。risk は `high`） | S-9a-3 |
 | **S-9a-6** Streaming の Telemetry | 純政策の件数（Controller の読み口の値）を実行時に Telemetry として出し、DebugStudio で見られるか。§21 の T-08 のうち、emit と表示の基盤だけを先行する。実コンテンツの値（cancel、保留 unload、実ロード時間）と T-08 の完了の宣言は S-9b に残す | Streaming 用の `TelemetryStartType` と payload 形、定期 sample の emit、wire と DebugStudio の表示、`12-telemetry.md` / §28 の更新 | 未見積もり（着手時の A1） | **必要**（Telemetry の契約の追加） | S-9a-5 と、PR #216 の merge |
 
-- 測定の切り方の理由: 1〜2 と 2b は測定器で、測定器が正しいかという問いは Controller の測定結果と独立に判定できる。3 は結果が模擬時間だけで決まり、どの機械で測っても同じ値になる。4 だけが機械と owner の裁定に依る。裁定を待つ間も 1〜3 は進められる。
+- 測定の切り方の理由: 1〜2 と 2b・2c は測定器で、測定器が正しいかという問いは Controller の測定結果と独立に判定できる。2c の逐次化は既存 Metrics の意味を変えずに行う別の変更であり、保存・再読込も政策の結果とは別に失敗しうる。2c は政策の判定器や汎用 trace 基盤を作らず、3 は 2c の成立を前提に workload・数値適用域・予算を扱う。3 の政策結果は模型と入力に対する模擬時間の値で、CPU・memory・disk の費用は実行環境に依存する。4 は時間・確保の予算と対象ハードウェアについて owner の裁定が必要。
+- 分割は owner が 2026-12-01 に承認。PR #231 の外部計画レビューを受けた判断であり、2c の A1・A2・A3 を完了した意味ではない。2c の着手時に専用 HANDOFF を切り、検証経路・資源上限・記録形式と後続への受渡しを設計する。3 の既存計画は未凍結で、2c 完了後に実装 base と A1 を見直す。
+- **2c の A0 入力:** 既存 `Measure` の固定窓・結果・無効列の意味と既存 tests を保ち、長い列の集計で Tick 数に比例して live state を増やさない入口を用意する。旧入口の `Result.Ticks` は互換のため保持してよい。duplicate の後発優先、最初の入力不正までの診断、無効時の未確定、収束の相対値、収束 Tick 自身を含まない動的窓を、共通コード同士の比較だけでなく独立した手表の正負例で確かめる。retain-only の帯もここで検証する。追跡中の stale 等を含め、候補数に対して保持を制限できる根拠と適用範囲を A1 で示す。
+- **2c の記録の境界:** 予定と実際の入力を照合できる候補・設定・focus、P/Q の Tick と実際の snapshot、順序付き配送、累計、終了と欠測の情報を、後で別の担当が読めるよう保存する。P/Q を配送から再構成した値で代用しない。完全 snapshot と差分を容量・実装・復元の検証可能性で比較して 1 形式を選び、形式の版、identity、破損・中断時の拒否を定める。記録からの復元と配送の整合・小さな合成列の期待は 2c の自己検証。B1〜B4 の政策判定、24 workload の数値一致と本測定は 3 が持つ。raw は観測元自身の誤りを独立証明しない。
+- **2c の実行経路:** 小さい case で Explicit の選択、保存・再読込、同一 invocation の XML/step/記録との結合を確認し、長い列と最大規模を模した pilot で live memory、累積 allocation、wall time、disk の負荷を別々に観測する。pilot の内容と上限・停止規則・証拠の扱いは 2c の A1 で固定し、24 workload の本結果を先取りしない。XML や step 単体は Git SHA を証明しないため、対象版と checkout の事前・事後の状態を別途結ぶ。必要な Unity test は Phase C。実行可能性や実測値はまだ確認していない。
+- **3 の入口と照合:** 2c の GO と成果の取得・閲覧が成立し、記録形式・資源制約・未確認事項と最新 base を確認して A1 を再開する。3 が 24 件の manifest、実入力の照合、float/double の一致域、B1〜B4 と証拠の完全性を定める。政策 FAIL も有効な測定結果として保存し、結果を見て予算を変えない。取得不能や条件不成立の扱いは 3 の A1 で定義する。
+- 各スライスが判定 C の offline script と合成期待値を凍結する方式を採る場合、外部計画レビューの反映後・A3 凍結直前の照合の試行をそのスライスで行う。別スライスの試行を流用せず、環境が成立しない時は未実施と記録する。
 - S-9a-3 の結果だけで S-9c の入力になる項目（照会数、収束、starvation、duplicate、残留）がある。S-9a-4 を待たずに harvest する。
 - Telemetry の 2 本を測定の後ろに置く理由: 読み口に何を出すかは、件数の測定（S-9a-3）で実際に使った値から決める。先に公開面を決めると、使わない値まで契約になる。S-9a-5 は他の 2 ラインと重ならないので S-9a-3 の後すぐ着手でき、S-9a-4 と順序の依存は無い。S-9a-6 は S-9a-5 の読み口を使い、PR #216 と同じ file を触るので merge を待つ。着手時に、最新の `develop` と責務の境界を照合し直す。
 - S-9a-5 が Controller に読み口を足した後に時間と確保を測る（S-9a-4 が後になる）場合、S-9a-4 は読み口の追加が Tick の時間と確保を変えていない事を、追加の前後の commit で測って確かめる。
@@ -109,8 +116,8 @@ S-9a-2b で作れない pending の検査を追加した。以下の任意の候
 
 - **S-9a-2b: 作れない pending。** 新規 Add 保留が P の loaded と交わる列と、新規 Remove 保留が P の loaded にも Q の Add 保留にも含まれない列を発行 Tick で拒む。正遅延・観測 ID が候補内という前提に限り、未知 ID・任意 trace の完全性は検査しない。配送の「ロード済みへの Add 配送」は防御的に残すが、有効な prefix を経る列からは新検査が先に拒む。保留なし・逆順配送の拒否は別 fixture で維持する。
 - **任意の候補:** AC6 の test は拒否の理由（`Error`）を照合していない場合がある。runner の構築は `removeDelay` が不正でも `nameof(addDelay)` を報告する。`Measure` は `stopTick` と窓の a ≤ b を検査しない。
-- **S-9a-3: ヒステリシスの帯。** retain にあって desired に無い帯を通る Metrics・runner の test は無い。stale の開始、収束の `resident ⊆ retain`、窓の retain 外を desired で計算する誤りは今の test では落ちない。workload はこの帯を通るので、測定の前に確かめる。
-- **S-9a-3: runner の使い方。** runner は Tick ごとに全候補を走査して P と Q の集合を複製し、`Measure` は観測の列全体を受け取る。収束 Tick は列から事後に求まるので、終端の窓（§5.2）をどう指定するかと、10,000 候補・長い列での記憶量と所要は未確認である。
+- **S-9a-2c: ヒステリシスの帯。** retain にあって desired に無い帯を通る Metrics・runner の test は無い。stale の開始、収束の `resident ⊆ retain`、窓の retain 外を desired で計算する誤りは今の test では落ちない。workload はこの帯を通るので、測定の前に確かめる。
+- **S-9a-2c: runner の使い方。** runner は Tick ごとに全候補を走査して P と Q の集合を複製し、`Measure` は観測の列全体を受け取る。収束 Tick は列から事後に求まるので、終端の窓（§5.2）をどう指定するかと、10,000 候補・長い列での記憶量と所要は未確認である。
 - **S-9a-3: B4 の成立域。** §5.4 の上界は条件付きで、成立域の確認は測定の前に行う。
 
 ## 5. スライスをまたいで固定する定義
