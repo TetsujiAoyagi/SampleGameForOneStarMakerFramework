@@ -6,7 +6,7 @@ using System.IO;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 
-namespace OneStarMaker.Editor.Build.Content
+namespace OneStarMaker.Runtime.BuildContent.Distribution
 {
     /// <summary>
     /// content の build と transport の publish が、揃った staging を同じ volume の final へ 1 回の rename で公開する移動。

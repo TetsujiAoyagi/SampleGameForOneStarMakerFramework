@@ -16,8 +16,18 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
     /// 検証を通るまで使わず、取得元の型や <see cref="Id"/> で分岐しない。
     /// </para>
     /// <para>
-    /// 資格情報を受ける引数は持たない（実装は host が資格情報ごと組み立てて渡す）。<see cref="OpenArtifacts"/> と、それが返した取得口の
-    /// <see cref="IDisposable.Dispose"/> は同期で待たない契約で、共通の側はこの 2 つを打ち切れない。
+    /// 資格情報を受ける引数は持たない（実装は host が資格情報ごと組み立てて渡す）。
+    /// </para>
+    /// <para>
+    /// 呼び出しの契約: 共通の側が行う 5 つの呼び出し（<see cref="FindAsync"/>、<see cref="OpenArtifacts"/>、取得口の
+    /// <see cref="IContentArtifactSource.OpenReadAsync"/>、stream の <c>ReadAsync</c>、取得口と stream の <see cref="IDisposable.Dispose"/>）は、
+    /// I/O を待つ間に呼び出し元の thread を塞がずに Task を返す（同期の 2 つは I/O をしない）。どの thread から呼ばれてもよい（Unity の main thread を要らない）。
+    /// 渡される token は呼び手の token ではなく共通の側の token で、呼び手の取消の後に thread pool の上で取り消される。
+    /// </para>
+    /// <para>
+    /// 受け止め: 共通の側はこれらを thread pool の上で呼び、呼び手の取消で待たずに打ち切る。契約に反して thread を塞ぐ実装も取得を止めず、cache の lock を
+    /// 持ち続けさせない。ただし塞がれた thread はその呼び出しが戻るまで戻らず、戻らない実装を繰り返し呼んだ時の thread と資源の蓄積は保証の外である。
+    /// 取得口は、それが開いた全ての stream の破棄の後に破棄される。期限は取得元の実装が持つ（共通の側は取得元ごとの期限を持たない）。
     /// </para>
     /// </summary>
     public interface IContentOrigin

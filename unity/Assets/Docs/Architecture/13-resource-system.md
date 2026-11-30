@@ -107,7 +107,7 @@ directory Scene は `ReleaseSceneTokenAfterPlayStop` で token だけ返し、`R
 
 開発時の Editor の Play と遊べる Player で、取得した目的 build（base）に手元で build した上書きを重ねる時の文である。
 上書きの作り方は [18 章](18-asset-description.md)「上書きの build と逆引き（現況）」、実測は
-[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) の 2 つの上書きの節と、6000.6.9f1 の測り直しの節と、部分 checkout の上書きの節と、Windows の Player の上書きの節。
+[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) の 2 つの上書きの節と、6000.6.9f1 の測り直しの節と、部分 checkout の上書きの節と、Windows の Player の上書きの節。load の後の登録の native の実測は、同じ文書の「load の後の登録」の節。
 「禁止」は未測定のため契約で塞ぐ意味で、後続が測れば解ける。
 
 **強制する実装（S3-2）:** internal の `ContentDirectorySession.RegisterVerifiedWithOverlay(VerifiedInstalledRevision, overlayPath, overlayIdentity)` が、
@@ -129,7 +129,7 @@ S3-4b は見直しの条件（program §5.3）に当たらずに縦断を実証�
 
 - **順序:** base を先に、上書きを後に登録する。逆の順では base の版が出た（実測）。
 - **個数:** base 1 つと上書き 0 か 1 つ。編集が増えたら、和集合の編集で上書きを作り直す（2 つ以上は未測定のため禁止）。
-- **時点:** 両方の登録を、最初の Scene と asset の load より前に終える（load の後の登録は未測定のため禁止）。層は登録の口の引数だけで決まり、session に層を足す・外す member は無い。
+- **時点:** 両方の登録を、最初の Scene と asset の load より前に終える（load の後の登録は禁止。製品の口を通さない native の登録を Editor で測った実測はある（実測の事実の「load の後の登録」）が、製品の経路では確かめていない）。層は登録の口の引数だけで決まり、session に層を足す・外す member は無い。
 - **同じ id の物:** 上書きの登録中は、上書きにある id の物の base の版を選べない。どちらの root から引いても上書きの版を得る（実測。製品の既定の制約として受け入れた）。
 - **logical key の解決:** (logical key, kind, 実効の表現) の単位で層を選ぶ（設計上の規則で、実測には依らない）。要求の表現を上書き → base の順に引き、
   どちらにも無く要求の表現が `Full` でなければ `Full` を同じ順に引く（表現を指定しない要求は `Full` だけ）。key だけの単位にすると、
@@ -149,11 +149,11 @@ S3-4b は見直しの条件（program §5.3）に当たらずに縦断を実証�
   上書き → base の順に巻き戻す。digest は小文字 16 進 64 字（receipt の `manifestSha256` と同じ形）で、上書きの build はこの形でない値を report の前に拒む。
   検証済みでない base（`directoryPath` の明示、Player に同梱した directory）には重ねられない。照合が保証するのは「記録した base 以外に重ねない」ことで、
   記録は上書きの build の呼び手が渡した値の写しなので、上書きがその base の内容から作られたことは保証しない。
-- **解除:** Play の終わりまで両方を保持し、どちらから載せた物も全て離してから、上書き → base の順に解除する。途中の解除と base を先に解除する順は禁止（後から登録した側の解除が、先に登録した側から載せた物を Error なしに壊した実測がある）。
+- **解除:** Play の終わりまで両方を保持し、どちらから載せた物も全て離してから、上書き → base の順に解除する。途中の解除と base を先に解除する順は禁止（後から登録した側の解除が、先に登録した側から載せた物を Error なしに壊した実測がある。load の後に足した directory の途中の解除も、その登録の後に先の directory の root の id から要求して保持した物を Error なしに壊した）。
   明示 close と自動の解除は、どちらの層の token・処理・失敗した後始末が残る間もどちらの層も解除しない。Play 停止だけは今までどおり token を待たない。
   どの経路も層の列の 1 つの method（`TryUnregisterAll`）で逆順に 1 層ずつ解除し、上書きの解除が失敗したら base を解除せず、成功した層は再び解除せず、
   全ての層を解除してから予約を返す。登録の巻き戻しと Play 停止で解除が失敗した層の列は、process に 1 つの再試行として保留し、次の登録が native の登録の前に走らせる
-  （失敗すれば登録を拒む）。
+  （失敗すれば登録を拒む）。解除しない 1 層の登録と OS の read lease は、Play に入る時の domain reload でも Play の中の compile の reload でも消え、その後の登録・解除・削除の lease が成り立った（S4-4c、測った範囲は下の「測った設定」）。この方式を変える証拠は無いが、複数の層・Scene・複数の directory・非同期の install と reload の競合では確かめていない。
 - **範囲:** 上書きを重ねるのは Editor の Play と、Windows の遊べる Player（`content:playerKind` = `playable`）に installed の pair（Player と同じ build の検証済みの revision）を渡した起動だけである（S4-2 で Player の禁止をこの範囲で解いた）。遊べる Player では上書きの digest の key が必須で、native の登録の前に Player が digest を取り直して比べる（[04 章](04-app-startup.md#47-設定の読み込みappconfig) §4.7「上書きの起動の設定」）。動作確認の Player（`smoke`）と、installed の pair の無い Player（同梱の directory）には重ねず、起動の失敗にする。base は Player と同じ build の revision だけで、別に build した base を Player に載せる形は無い。Player は要求時解決を配線しないので record は付かず、層の選び方と id による影は content 入口が守る。上の順序・個数・時点・照合・解除は Player でも同じ口が守る。
 - **実体の重複:** 上書きの root と base の root の両方が直接参照する共有 asset は実体が 2 つになり、状態を持つ asset（参照の同一性で共有する ScriptableObject 等）は別の実体に分かれる。上書きの build は、`Assets/` の下の該当 asset の一覧を preflight に出す（実測で一覧と実体の数が合った）。
 - **上書きの中身:** 上書きの root は build の時の手元の版で作られる。渡していない手元の編集も、上書きの root が直接参照していれば入るので、同じ Play に同じ asset の 2 つの版が出うる（実測）。
@@ -162,8 +162,8 @@ S3-4b は見直しの条件（program §5.3）に当たらずに縦断を実証�
 - **測った設定:** Domain Reload 無効の Play、同じ PC・同じ `Library` で作った base と上書き。prefab の証拠は variant・override・unpack の無い instance に限る。
   native の登録は Play を終えても Unity が自分では解除せず（Domain Reload の有無によらない）、script の reload の後は一覧が 0 件になった。
   Domain Reload 有効の Play は S3-4b が入口から確かめた。製品は Play の終わりに解除するので、停止の後の Edit mode で native の一覧は 0 件で、次の Play で
-  登録と read lease の取り直しが成功した（上書きなしと上書きあり。SampleGame の実 Editor、6000.6.9f1）。製品が解除し損ねた時に Play に入る時の reload が残りを消すか、
-  reload の後の OS の lease の file handle、Play の間の script の compile で session が失われた後の扱いは測っておらず S4-4、別の PC の base は S4-3。
+  登録と read lease の取り直しが成功した（上書きなしと上書きあり。SampleGame の実 Editor、6000.6.9f1）。製品が解除しない 1 層の登録（保留つきで残した物、token ごと残した物）は、Play に入る時の reload（Domain Reload 有効）でも
+  Play の中の compile の reload（Recompile And Continue Playing）でも、native の一覧・OS の lease の file handle・gate の予約と保留が全て消え、同じ directory の次の登録と解除の後の削除の lease が成り立った（S4-4c。窓のある Editor、合成 fixture 1 つ、上書きの無い 1 層。Play の中の compile の後も Play を続けて安全かは保証しない）。別の PC の base は S4-3。
   Player: 1 台の PC・同じ `Library` で base → Player（base の build report を渡す）→ 上書きの順に build した、IL2CPP・managed stripping High・development build でない Windows の Player を `-batchmode`（graphics の device あり）で起動し、合成 fixture・base → 上書きの順で、製品の登録の口・検証と起動を通さずに測った（S4-0）。上書きだけが使う script の型は、base が使う型と同じ assembly にあり Player に残っていた。
   製品の口（S4-2）: 同じ PC の別の checkout（別の `Library`）で build した遊べる Player と base（installed）に、手元の checkout で build した上書きを SampleGame の menu から重ね、窓を出した通常の起動で、実データ（`spring-full`。Title の Scene・UICommon・SceneResourceMap の編集を含む）を上書きの版で読み、Title から操作を続けて窓を閉じて exit 0 で終わった。digest の不一致・key の欠け・別の base の記録・同梱の directory・`smoke` は、どれも UICommon を読む前の起動の失敗（exit 1）だった。script の差を製品の口で確かめたのは field を足す時だけで、Player に無い型を上書きが使う時は確かめていない。実測は [実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「Windows の Player での上書きの登録（6000.6.9f1）」「別の `Library` の上書きと script の field の差（Player、6000.6.9f1）」「遊べる Player に製品の口で上書きを重ねる（6000.6.9f1）」。
 
@@ -222,8 +222,14 @@ content の file を開かず、Content Directory を登録しない。
 `Unavailable` で答える。「持っていない」は例外ではなく `NotFound`）と、見つけた 1 件の bytes の取得口を開くこと
 （`OpenArtifacts`。今の `IContentArtifactSource` を返す）である。entry の所在は取得元だけが解釈する不透明な文字列である。
 差込口は `UnityEditor` に依存せず、資格情報の引数を持たない（実装は host が資格情報ごと組み立てて渡す）。
-`OpenArtifacts` と取得口の `Dispose` は同期で待たない契約で、共通の側はこの 2 つを打ち切れない。
 手元の directory の取得元は `ContentOrigins.Directory(id, root)` で、root が無い時も「無い」と答える。
+LAN の取得元は `ContentOrigins.Http(id, baseUri)` である（下の「HTTP の取得元」）。
+
+- **呼び出しの契約**（`IContentOrigin` の doc）: 共通の側が取得元に行う 5 つの呼び出し（`FindAsync`、`OpenArtifacts`、取得口の
+  `OpenReadAsync`、stream の `ReadAsync`、取得口と stream の `Dispose`）は、I/O を待つ間に呼び出し元の thread を塞がずに Task を返す
+  （同期の 2 つは I/O をしない）。どの thread から呼ばれてもよい（Unity の main thread を要らない）。取得元に渡す token は呼び手の token
+  ではなく共通の側の token で、呼び手の取消の後に thread pool の上で取り消される。期限は取得元の実装が持ち、共通の側は取得元ごとの
+  期限を持たない。
 
 - **head:** 取得元が、ある contentSet と target について勧める 1 件。置き場所は取得元の root の
   `.origin/<contentSet>/<target>.json`（`ContentOriginHead.RelativePath`）で、版 1 の欄は `version`・`contentSet`・`target`・
@@ -232,6 +238,26 @@ content の file を開かず、Content Directory を登録しない。
   形の失敗（型、欄の欠け、相対でない path、hash の形、照会と違う contentSet・target）を `Unavailable` にする。revision を指定した
   照会には、head の revision と同じならその entry を、違えば root の直下の revision の名前の directory の `transport.json` を
   開けた時に、申告の digest の無い `Found` を答える。directory の列挙は使わない。書き手は 18 章「配信用 transport の公開境界」。
+- **HTTP の取得元**（`ContentOrigins.Http`）: `baseUri` の下に手元の取得元の root と同じ配置（`.origin/` の head と revision の directory）を
+  置いた static な server を読む。OSM は server を配らず、server の契約だけを持つ: GET で相対の path の file をそのまま返す、無い file は
+  404、redirect しない、200 の応答は `Content-Length` を持つ（chunked と、接続の終わりを body の終わりにする応答は受けない）、`.origin` の
+  ような `.` で始まる directory と拡張子の無い file も返す。照会（head と、revision の `transport.json`）の 404 は `NotFound`（head なし、
+  revision なし）、それ以外の失敗（接続できない、期限、2xx と 404 以外、redirect、`Content-Length` の無い 200、head の読みの途中の切断）は
+  `Unavailable` である。401・403 も「2xx と 404 以外」で `Unavailable` になる（認証は持たない）。取得の段（段 3）の失敗は全て取得元の側の
+  失敗で、次の取得元で同じ対象の組を探す。照会ごとに取得口（`HttpContentArtifactSource`。`HttpClient` を 1 つ持つ）を作り、返す stream が
+  取得口を所有して「stream → 取得口」の順に閉じる。開けなかった照会と打ち切った照会はその場で閉じ、照会をまたぐ状態と接続の再利用は
+  持たない。LAN の取得元に `AcceptDeclared` を渡した時に確かめるのは、取得元の申告（head の digest）と渡された bytes が食い違わないこと
+  だけで、同じ server が head と bytes を揃えて変えた時の真正性は保証しない。真正性は pin がある時だけである。
+- **HTTP の取得口**（`HttpContentArtifactSource`。public）: redirect を辿らない。期限は 2 つで、合計の上限は持たない。応答の期限（既定
+  30 秒）は request の送信で張り、応答の head（status と header）が来た時に解く。無通信の期限（既定 30 秒）は body の読みごとに張り、
+  その読みが bytes を返した時に解く。少しずつ bytes が来続ける server は止まらないので、止めるのは呼び手の取消である。期限の失敗の文は
+  固定の句で区別し（応答は `HTTP response headers timed out`、無通信は `HTTP response body idle timed out`）、取得の試行の理由にも入る。
+  200 の応答に `Content-Length` が無い時は body を読まずに、body が `Content-Length` より短く終わった時は EOF を返さずに、どちらも
+  `TransportFailure` を投げる（途中の切断を短い bytes と読み違えて整合性の失敗にしない）。public の `OpenReadAsync` は 2xx 以外（404 を
+  含む）を全て `TransportFailure` にし、404 を区別する読みは HTTP の取得元だけが internal の口で行う。これらの規則は public な取得口の
+  契約なので、調停を通らずに取得口を直接 installer へ渡す使い方（SampleGame の Delivery の窓の HTTP の install）にも同じく当たる。
+  その使い方では取得口と stream の呼び出しは呼び手の thread で行われ、下の「取得元の呼び出しの受け止め」の外である（取得口は呼び手の
+  token に応答の破棄を登録するので、取消の callback は呼び手の取消の thread で走る）。
 - **digest の出所:** installer は必ず期待 digest を受け取る。出所は pin（`ContentPin`。bytes と別の経路で得た revision と digest）と、
   申告（取得元の head に書いてあった digest）の 2 つで、結果に残す（`ContentDigestAuthority`）。host は取得元ごとに信頼
   （`ContentOriginTrust`）を渡し、Framework の既定は `PinnedOnly`、申告も使う取得元は `AcceptDeclared` である。pin があれば
@@ -259,10 +285,37 @@ content の file を開かず、Content Directory を登録しない。
   調停は cache に書かず、先に読んだ manifest を install の根拠にしない。guard は取得元の例外を installer へ
   `ContentDeliveryException(TransportFailure)` で返し、取得元が自分で投げた `OperationCanceledException` も取得元の失敗にする。
   取得口と stream の `Dispose` の例外と、打ち切った task の後で走る遅れた後片付けの例外は投げ直さず、結果の `Diagnostics` に入れる。
-  後片付けは成功・取消・元の失敗の結果を上書きせず、結果を作った後に来た分は入らない。
+  後片付けは成功・取消・元の失敗の結果を上書きせず、結果を作った後に来た分は入らない。呼び手の取消の後の後片付けは待ちが直ちに
+  打ち切られうるので、その例外が `Diagnostics` に入ることは保証しない（取消の無い経路では結果を作る前に入る）。
+- **取得元の呼び出しの受け止め**（internal の `ContentOriginCallScope`。guard は検証・証拠・進捗の数えを持ち、呼び出しを scope に頼む）:
+  5 つの呼び出しを thread pool の上で行い、呼び手の取消で待たずに打ち切る。契約に反して thread を塞ぐ実装も、取得を止めず、cache の
+  lock を持ち続けさせない。呼び手の取消は、取得元へ渡した token の取消を thread pool の上で行うことだけを予約するので、取得元がその
+  token に登録した callback が塞いでも投げても、呼び手の `Cancel()`（Editor の main thread を含む）は止まらず例外も受けない（callback の
+  例外は後片付けの失敗と同じ扱い）。stream と取得口の `Dispose` も thread pool で行い、呼び手（installer の stream の破棄、調停の結果作り）は
+  それが戻るか呼び手の取消までは待つ。
+- **stream と取得口の寿命:** 取得口は、それが開いた全ての stream の破棄（打ち切った読み・打ち切った open の後の遅れた破棄を含む）が
+  終わった後にだけ破棄される。打ち切った読みが戻らない間は、その stream も取得口も破棄しない。打ち切った open が後で返した stream と、
+  打ち切った読みが後で戻った stream は、戻した thread でその場で破棄する。scope の寿命は 1 回の試行より長く、最後の遅れた呼び出しが
+  戻って最後の資源を閉じた時に終わる。
 - **取消:** 呼び手の token の取消は `Canceled`。取得元が応じなくても待たずに打ち切り、installer の staging の片付けと cache の
   lock の解放を待ってから戻る。打ち切った読みが後で終わっても installer の buffer には書かない。installer が取消を見る最後の点
-  （最後の file の、取得元からの最後の読みが戻る時）より後の取消は見ないので、その取得は `Acquired` で終わる。
+  （最後の file の、取得元からの最後の読みが戻る時）より後の取消は見ないので、その取得は `Acquired` で終わる。最後の点より後の
+  `Dispose`（最後の file の stream、公開の後の取得口）が塞いでいる間に取り消すと、待ちを打ち切って公開した `Acquired` を返す。
+- **進捗:** `AcquireAsync` の overload は `IProgress<ContentAcquisitionProgress>`（`OriginId`、`DeliveredBytes`、`TotalBytes`）を受ける。
+  渡した bytes は 1 つの取得元から installer へ渡した content の file の bytes の累計で、取得元ごとに 0 から数え（次の取得元へ進むと、
+  その最初の報告は 0）、`transport.json` は数えない。全体の bytes は対象の manifest の content の file の大きさの和である。到着点に既に
+  在る時（`AlreadyInstalled`）は報告しない。報告は読みの thread から同期に呼ばれ、同期 context へ移さない（表示へ移すのは受け手の仕事）。
+- **呼べる thread:** `AcquireAsync` はどの thread から呼んでもよい（Unity の main thread を要らない）。同じ cache root に同時に 2 つ呼ぶと、
+  後の方は cache の lock で到着点の側の失敗（`ArrivalFailure`）になり、合流はしない（合流は host の取得の操作が持つ。18 章「宣言からの
+  Play 経路」）。
+- **転送の間の cache の lock:** installer は取得口からの読みを含む install の全体の間 cache の transaction の lock を持つので、転送の間は
+  他の install と `Inspect` が `Busy` になる。転送が止まっても、無通信の期限か取消で lock は離れる。lock は対象を決める間と調停の
+  manifest の先の読みの間には無い（installer に入るまで取らない）ので、lock だけでは、取得の外で検証した revision が登録の前に取得の
+  容量の確保で消されることを防げない。SampleGame の host は、取得の操作が走っている間 Play の入口が候補を検証せずに拒否することで、
+  同じ Editor の中のこの順を塞ぐ（18 章「宣言からの Play 経路」）。
+- **移動の再試行:** installer の staging → final の公開と、`DeleteRevision` の tombstone への移動は、coordinator の公開と同じ
+  `ContentStagingMove` の条件と上限（18 章 §4「選択済み content の Content Directory build」）で一時的な失敗を移し直す。移し直しの待ちの間も
+  cache の lock は持ったままである。
 - **古い install を消しうる:** installer の容量の確保は、budget を超える時に今回の対象でも known-good でもない古い install を消す。
   取得は成功だけでなく、失敗や取消で終わっても、今まで Play が使っていた revision を消しうる。結果の `RemovedInstalls` は、調停が
   installer の呼び出しの前後で cache を読んだ観測の差（`<contentSet>/<revision>`）で、transaction の外で読むので他の操作の削除も
@@ -441,9 +494,14 @@ loader が成功として返す record の候補の identity は、その handle
 #### まだ保証しないこと
 
 - 供給元は登録した session の層（base と任意の上書き 1 つ）と、Editor の snapshot の Play の複製だけである。上書きを Play に載せる入口、Local / LAN の供給元、要求の時点の install は無い。
-- 取得元（上の「取得元と取得」）の実装は手元の directory だけで、LAN と cloud の取得元、取得の timeout・再試行・進捗、同時の取得の合流は無い。取得元が持つ revision の一覧（head より多い物）と、互換でない head の下の古い互換な revision へ進むことも無い。照会・open・read が Task を返す前に止まる取得元は打ち切れず、取得元の adapter が速やかに Task を返す契約は決めていない。遅れた読みが残る間に取得口が破棄される時の stream と取得口の寿命も決めていない。
+- 取得元（上の「取得元と取得」）の実装は手元の directory と HTTP（LAN）だけで、cloud の取得元、認証、取得の自動の再試行と途中からの再開は無い。Framework の調停は同時の取得を合流しない（合流は SampleGame の host の取得の操作だけにある）。取得元が持つ revision の一覧（head より多い物）と、互換でない head の下の古い互換な revision へ進むことも無い。
+- 契約に反して thread を塞ぐ取得元の呼び出しは、取得を止めないが、塞がれた thread はその呼び出しが戻るまで戻らない。永久に戻らない取得元を繰り返し呼んだ時の thread と資源の蓄積は保証せず、隔離や回収の仕組みは無い。`ContentOrigins.Directory` は UNC の path も拒まないが、file の操作が同期なので、SMB の失敗で thread pool の thread を長く塞ぎうる（速やかに Task を返す契約の外）。
+- 破棄の待ちは呼んだ thread の同期の待ちで、呼び手の取消でだけ打ち切る。`AcquireAsync` を Unity の main thread から呼び、取得元の `Dispose` が契約に反して塞ぐと、main thread は別の thread から呼び手の token が取り消されるまで止まる（SampleGame の取得の操作は thread pool から呼ぶので当たらない）。
+- `HttpContentArtifactSource` は、期限か取消で send・read を待たずに捨てた時、その linked の `CancellationTokenSource` を破棄しない。捨てた task が後で正常に終わった時に、それと token の登録を含む資源が閉じるかは確かめていない。実の network で期限・取消の後に下の接続が閉じるか（Unity の Mono の HTTP の handler が中断するか）、止まり続ける server に繰り返し当たった時に socket が溜まらないかも確かめていない（実測なしに漏れを確定してもいない）。
+- 取得の外で検証した revision を登録の前に取得が消さないことは、同じ Editor の中で SampleGame の host の Play の入口の拒否が塞ぐだけである。同じ cache root を使う別の process（別の Editor）との競りと、要求の時点の取得が走っている間の競りは保証しない。
+- LAN の取得元の実機の確認は、同じ PC の loopback の模擬の HTTP server（遅延・切断・状態 code を注入する test の道具）だけで、実の 2 台の間の LAN と、別の PC で build・publish した content は確かめていない。
 - head の書き手は 1 つの取得元の root に同時に 1 つを前提にし、直列化しない。前提が破れても他の書き手の head は壊さない（後から書いた方が勝つ）が、置き換えの部分失敗の後に別の書き手が head を置いていた時は、前の head が backup の名前のまま残る（診断に path が出る）。
-- 取得の途中の script の compile（domain reload）の扱い、印を書く前に失われた staging の片付け、壊れた install を直す操作、cache の掃除の入口（known-good の昇格と `Evict` の呼び手）は無い。
+- 取得の途中の script の compile（domain reload）の扱い（SampleGame の取得は thread pool の上で走るので、I/O の途中で失われうる。その時の staging と lock の file の handle の止まり方は測っていない）、印を書く前に失われた staging の片付け、壊れた install を直す操作、cache の掃除の入口（known-good の昇格と `Evict` の呼び手）は無い。
 - Editor snapshot は Scene の要求にだけ答え、開いている Scene が参照する asset・prefab の手元の版を届けない。未要求の複製を要求まで load しないこと、snapshot の無い配線済みの Play で Unity が載せた同名の Scene を拒むことも無い。
 - game の code が `SceneManager` を直接呼んで載せた同名の Scene は扱わない。同じ identity を `SceneDirector` と loader の直接の呼び手が同時に持つ使い方は保証しない（台帳は identity ごとに 1 件で参照を数えないので、片方の unload がもう片方の Scene を離す）。`SceneDirector` の unload の Phase 2 と Phase 3 の間（`ExecuteAfterUnLoad` の `await`）に同じ identity を再び要求すると、Phase 3 の `ReleaseScene` が新しい entry を消しうる。directory の Scene も snapshot の Scene も同じである。
 - record が言うのは採用した **root の entry** の層までで、その Scene から見える依存の asset の版が同じ層に揃うことは言わない（上の「id による影」の限界）。

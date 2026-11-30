@@ -119,7 +119,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                 using (new EditorGUI.DisabledScope(!ContentAcquireLauncher.IsRunning))
                     if (GUILayout.Button("Cancel", GUILayout.Width(80))) ContentAcquireLauncher.Cancel();
             }
-            if (ContentAcquireLauncher.IsRunning) EditorGUILayout.HelpBox("Acquiring content from the origin...", MessageType.Info);
+            if (ContentAcquireLauncher.IsRunning)
+                EditorGUILayout.HelpBox(ContentAcquireLauncher.DescribeProgress(ContentAcquireLauncher.Progress), MessageType.Info);
             var last = ContentAcquireLauncher.LastResult;
             if (last == null) return;
             var succeeded = last.state is nameof(ContentAcquisitionState.Acquired) or nameof(ContentAcquisitionState.AlreadyInstalled);
