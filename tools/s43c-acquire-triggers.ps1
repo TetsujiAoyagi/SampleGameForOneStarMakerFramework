@@ -102,8 +102,9 @@ System.Func<OneStarMaker.Runtime.BuildContent.Distribution.ContentAcquisitionReq
 {
     domain.SetData("OSM.S43c.BarrierEntered", "entered");
     entered.Set();
-    return barrier.Task.ContinueWith(_ => original(request, origins, store, progress, token), System.Threading.CancellationToken.None,
-        System.Threading.Tasks.TaskContinuationOptions.None, System.Threading.Tasks.TaskScheduler.Default).Unwrap();
+    // eval の code には using が無いので、拡張 method は型の名前で呼ぶ。
+    return System.Threading.Tasks.TaskExtensions.Unwrap(barrier.Task.ContinueWith(_ => original(request, origins, store, progress, token),
+        System.Threading.CancellationToken.None, System.Threading.Tasks.TaskContinuationOptions.None, System.Threading.Tasks.TaskScheduler.Default));
 };
 var ports = portsType.GetMethod("WithAcquire", fi).Invoke(defaults, new object[] { wrapped });
 var start = launcher.GetMethod("Start", fs, null, new[] { portsType }, null);
