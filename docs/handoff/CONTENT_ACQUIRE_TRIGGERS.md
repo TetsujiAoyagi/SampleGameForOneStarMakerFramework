@@ -27,6 +27,14 @@
   - 必要な権限: 窓のある Editor の起動（driver）、Unity の batch（P1 の publish）、pwsh の test。
   - 停止規則: §2.6、§4 の差し戻しの条件と owner の判断へ戻す条件。Unity の終了 stall は Harness README の停止規則。
   - 引き渡さないもの: 目的・利用者を変えて目的レビューをやり直す時は、2 欄の原文だけを渡す。
+- 無人の進行（owner、2026-11-30。owner は寝ていて答えられない）:
+  - 進行役が、動作確認 → 発見 C → 判定 C → C' を順に起こして取りまとめ、監視する。各担当の出口で記録 commit（HANDOFF だけか、票の欄が規則どおりか）を確かめ、PR の状態ブロックの行を置き換えて作業 branch へ通常の push をする（force push、`develop`・`main` への push はしない）。判定 C と C' の起動の直前に PR の timeline の新着を見る。
+  - 担当は CLI で background に起こす（`claude -p --model opus --permission-mode auto`）。確認待ちのカードを残さない。各担当の prompt は「本書の §0 引継ぎ票に従って <役割> を行う（引き継ぐ commit は <SHA>）」の一文。担当は確認を求めず停止規則で止まり、他の担当を起こさない。Fable と Sonnet を担当にしない。判定 C は実行担当と判断担当を別の session にする。
+  - C' は §5 の予約のとおり。Codex CLI は起動の前に最小のプローブで確かめる（`-m gpt-5.6-luna`、effort medium を必ず書く。astra・sol は使わない）。クレジット切れなどで使えなければ、Phase A・B・C に関与していない Claude の新しい session にし、`独立性制約あり` と §8 に書く。
+  - 同じ account で他の作業も走っている。同時に動かす担当は 2 本まで。起こす前に利用枠を見て、5 時間枠の残りが 2 割を切ったら新しい担当を起こさず、状態ブロックに止めた所を書いて待つ。
+  - Unity の長い run は担当が `Start-Process` で切り離し、10 分以内の前景の確かめを繰り返す。XML の完成の後に Unity が残れば Harness README の停止規則で止め、AC14 の受容として先へ進む（取り直さない）。
+  - Artifact Storage（`tools/artifacts.ps1` の publish・fetch など）は owner の許可が要る。許可がこの欄に書かれていなければ、その操作の手前で止まり、状態ブロックに「Artifact Storage の許可待ち」と書く。
+  - 進行役が止まる時: 停止規則に当たった、owner の判断が要る、差し戻しが B の修正を要する（B を自動では起こさない）。止まった所と次の一手を状態ブロックと本書 §0 に書いて終える。
 
 ### 実測の方法
 
