@@ -52,6 +52,11 @@ namespace SampleGame.DependOnAll.Editor.Build
             ApplyImports = AssetDatabase.Refresh,
             IsCompilingOrUpdating = () => EditorApplication.isCompiling || EditorApplication.isUpdating,
             RunOverlay = RunOverlay,
+            StartAcquisition = () => ContentAcquireLauncher.Start(ContentAcquireTriggers.PlayEntry),
+            RunningAcquisitionId = () => ContentAcquireLauncher.RunningOperationId,
+            FindAcquisitionOutcome = id => ContentAcquireLauncher.TryGetOutcome(id, out var outcome) ? outcome : null,
+            SameAcquisitionInputs = id => (ContentAcquireLauncher.SameInputsAsNow(id, out var reason), reason),
+            PublishAcquiring = PlayEntryRecord.BeginAcquiring,
         });
 
         /// <summary>
@@ -72,7 +77,35 @@ namespace SampleGame.DependOnAll.Editor.Build
             PlaySnapshotSession.SourceChanged += PlayEntryRecord.MarkSourceChanged;
             // batch には Toolbar が無い。
             if (!Application.isBatchMode) PlayEntryRecord.Changed += PlayEntryWindow.RefreshToolbar;
+            CloseInterruptedWait();
         }
+
+        /// <summary>
+        /// Editor の起動と domain reload の後: 取得の待ちはメモリにあり reload で消えるので、record が取得の待ちのまま残っていれば閉じる。
+        /// 待っていた id の結果が残っていれば record に写す（閉じるかと計画は <see cref="PlayEntryDecision.CloseInterruptedWait"/> が決める）。
+        /// </summary>
+        private static void CloseInterruptedWait()
+        {
+            try
+            {
+                var document = PlayEntryRecord.Load();
+                if (document == null) return;
+                var acquisition = document.record.acquisition;
+                var outcome = acquisition != null && ContentAcquireLauncher.TryGetOutcome(acquisition.operationId, out var found) ? found : null;
+                var plan = PlayEntryDecision.CloseInterruptedWait(document.record.state, acquisition, outcome);
+                if (plan != null) PlayEntryRecord.CloseInterrupted(plan);
+            }
+            catch (Exception ex) { Debug.LogException(ex); }
+        }
+
+        /// <summary>入口が何もしていない（再 Play も取得の待ちも無い）。取得の依頼の処理はこの時だけ取得を始める。</summary>
+        internal static bool IsEntryIdle => Transaction.IsEntryIdle;
+
+        /// <summary>入口が Play を待たせて取得の終わりを待っている。</summary>
+        internal static bool IsWaitingForAcquisition => Transaction.CurrentPhase == PlayEntryTransaction.Phase.Acquiring;
+
+        /// <summary>窓の「Stop waiting for Play」。この Play の待ちだけを捨てる（取得は続く）。待っていなければ何もしない。</summary>
+        internal static bool AbandonWait() => Transaction.AbandonWait();
 
         /// <summary>SceneResourceMap の Scene 名（Prepare の時点の asset から読む。map が無ければ例外で、入口は準備の失敗として扱う）。</summary>
         private static HashSet<string> ReadSceneResourceMapNames()

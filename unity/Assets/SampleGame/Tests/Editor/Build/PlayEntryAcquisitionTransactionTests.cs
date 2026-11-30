@@ -1,0 +1,547 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using NUnit.Framework;
+using OneStarMaker.Runtime.BuildContent.Distribution;
+using SampleGame.DependOnAll.Editor.Build;
+
+namespace SampleGame.Tests.Editor.Build
+{
+    /// <summary>
+    /// 検証済みの base が無い Play の取得の待ち（D-1〜D-5）。Editor の事実・副作用と取得の口を差し替え、port の呼び出しの順と tick の番号を
+    /// 記録する。取得の終わりは結果の口に id の結果を置いて進める（待ちの時間を使わない）。
+    /// </summary>
+    public sealed class PlayEntryAcquisitionTransactionTests
+    {
+        private const string Revision = "revision-1";
+        private readonly List<string> _calls = new();
+        private readonly List<int> _applyTicks = new();
+        private readonly List<int> _enterTicks = new();
+        private int _tick;
+        private PlayEntryPlan? _planned;
+        private PlayEntryPlan? _blocked;
+        private PlayEntryPlan? _acquiring;
+        private World _world = new();
+        private PlayEntryTransaction _transaction = null!;
+
+        /// <summary>入口の判定と取得の口が見る世界。</summary>
+        private sealed class World
+        {
+            internal PlayEntryRoute Route = PlayEntryRoute.Built;
+            internal bool HasCandidate;
+            internal bool Applied;
+            internal bool Prepared;
+            internal bool ExternalLedger;
+            internal bool Explicit;
+            internal string? Conflict;
+            internal bool ReusableOpen;
+            internal bool Compiling;
+            internal readonly Queue<ContentAcquireStart> Starts = new();
+            internal int StartCalls;
+            internal string Running = "";
+            internal readonly Dictionary<string, ContentAcquireOutcome> Outcomes = new();
+            internal (bool Same, string Reason) SameInputs = (true, "");
+
+            internal PlayEntryFacts Facts()
+            {
+                var snapshot = PlayEntryDecision.IsSnapshotRoute(Route);
+                var facts = new PlayEntryFacts
+                {
+                    RunPurpose = "spring-full",
+                    Route = Route,
+                    Candidate = HasCandidate
+                        ? new PlayEntryCandidate(Revision, PurposeLaunchSettings.DirectoryPlay("root", "digest", Revision, "Full",
+                            SampleGameBuildPurposes.SpringFull.RuntimeDefaults, "Title"), false)
+                        : null,
+                    OpenScenes = snapshot ? new[] { ("Title", "Assets/SampleGame/Scenes/Title.unity") } : Array.Empty<(string, string)>(),
+                    ReusableScenes = snapshot || ReusableOpen ? new[] { "Assets/SampleGame/Scenes/Title.unity" } : Array.Empty<string>(),
+                    HasOnePlayLedger = Applied || ExternalLedger,
+                    SnapshotMatchesOpenScenes = Prepared,
+                    ConflictReason = Conflict,
+                };
+                if (Applied)
+                    facts.EnvironmentLayer = new PlayEntryConfigLayer(new Dictionary<string, string> { [PlayEntryDecision.RuntimeModeKey] = "directory" });
+                if (Explicit)
+                    facts.JsonLayer = new PlayEntryConfigLayer(new Dictionary<string, string> { [PlayEntryDecision.RuntimeModeKey] = "addressables" });
+                return facts;
+            }
+
+            /// <summary>取得の操作 id を終わらせる（結果を置き、走っていない状態にする。<paramref name="candidate"/> は終わった後の cache）。</summary>
+            internal void Finish(string id, string state, bool candidate, string trigger = ContentAcquireTriggers.PlayEntry)
+            {
+                Outcomes[id] = new ContentAcquireOutcome
+                {
+                    operation = 7, operationId = id, trigger = trigger, state = state, reason = state == "Acquired" ? "" : "fixture " + state,
+                    revision = candidate ? Revision : "", playRevision = candidate ? Revision : "",
+                };
+                if (Running == id) Running = "";
+                HasCandidate = candidate;
+            }
+        }
+
+        private static ContentAcquireStart Started(string id) => new(ContentAcquireStartKind.Started, 7, id, "", "");
+        private static ContentAcquireStart Joined(string id) => new(ContentAcquireStartKind.Joined, 7, id, "", "");
+        private static ContentAcquireStart Deferred(string waitFor) => new(ContentAcquireStartKind.Deferred, 0, "", waitFor, "another key is running");
+        private static ContentAcquireStart Refused(string reason) => new(ContentAcquireStartKind.Refused, 0, "", "", reason);
+
+        [SetUp]
+        public void SetUp()
+        {
+            _calls.Clear();
+            _applyTicks.Clear();
+            _enterTicks.Clear();
+            _tick = 0;
+            _planned = _blocked = _acquiring = null;
+            _world = new World();
+            PlayEntryTransaction? transaction = null;
+            transaction = new PlayEntryTransaction(new PlayEntryPorts
+            {
+                CollectFacts = _ => { _calls.Add("Collect"); return _world.Facts(); },
+                CancelPlay = () => _calls.Add("Cancel"),
+                IsIdle = () => true,
+                ApplyForOnePlay = _ => { _calls.Add("Apply"); _applyTicks.Add(_tick); _world.Applied = true; },
+                EnterPlaymode = () => { _calls.Add("Enter"); _enterTicks.Add(_tick); transaction!.OnExitingEditMode(); },
+                PublishPlanned = (_, plan) => { _calls.Add("Planned:" + plan.Rule); _planned = plan; },
+                PublishBlocked = (_, plan) => { _calls.Add("Blocked:" + plan.Rule); _blocked = plan; },
+                PrepareSnapshot = () => { _calls.Add("Prepare"); _world.Prepared = true; },
+                ReleaseSnapshot = () => { _calls.Add("Release"); _world.Prepared = false; },
+                EnumerateUnsavedAssets = () => { _calls.Add("Enumerate"); return Array.Empty<string>(); },
+                ConfirmSaveAssets = (_, _) => { _calls.Add("Confirm"); return true; },
+                DiscardSaveAssetsResponse = () => _calls.Add("Discard"),
+                SaveAssets = () => _calls.Add("Save"),
+                ApplyImports = () => _calls.Add("Imports"),
+                IsCompilingOrUpdating = () => _world.Compiling,
+                RunOverlay = _ => { _calls.Add("Overlay"); return new PlayEntryOverlayResult(PlayEntryOverlayState.NotRequired, 0, Array.Empty<PlayEntryUnbuildableRoot>(), 0, 0, null, null, null); },
+                StartAcquisition = () =>
+                {
+                    _calls.Add("Start");
+                    _world.StartCalls++;
+                    var start = _world.Starts.Dequeue();
+                    if (start.Kind == ContentAcquireStartKind.Started) _world.Running = start.OperationId;
+                    return start;
+                },
+                RunningAcquisitionId = () => _world.Running,
+                FindAcquisitionOutcome = id => _world.Outcomes.TryGetValue(id, out var outcome) ? outcome : null,
+                SameAcquisitionInputs = _ => _world.SameInputs,
+                PublishAcquiring = (_, plan) => { _calls.Add("Acquiring"); _acquiring = plan; },
+            });
+            _transaction = transaction;
+        }
+
+        private void Press()
+        {
+            _transaction.OnExitingEditMode();
+            Tick();
+        }
+
+        private void Tick()
+        {
+            _tick++;
+            _transaction.OnTick();
+        }
+
+        private int Count(string call) => _calls.Count(x => x == call);
+
+        private static readonly string[] Effects = { "Apply", "Enter", "Prepare", "Enumerate", "Confirm", "Save", "Imports", "Overlay", "Discard" };
+
+        // ─── AC1・AC7: 取得の前に何も置かず、終わった後の 1 tick で今の順を続ける ───
+
+        [Test]
+        public void NoCandidate_StartsOneAcquisition_WaitsWithoutEffects_ThenEntersOnceInTheSameTick(
+            [Values(PlayEntryRoute.Built, PlayEntryRoute.BuiltWithOpenScenes, PlayEntryRoute.BuiltWithLocalEdits)] PlayEntryRoute route)
+        {
+            _world.Route = route;
+            _world.Starts.Enqueue(Started("op-a"));
+            Press();
+            Assert.That(_calls, Is.EqualTo(new[] { "Cancel", "Collect", "Start", "Acquiring" }));
+            Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Acquiring));
+            var waiting = _acquiring!.Acquisition!;
+            Assert.That((waiting.operation, waiting.operationId, waiting.trigger, waiting.startKind), Is.EqualTo((7, "op-a", "PlayEntry", "Started")));
+            StringAssert.Contains(PlayEntryDecision.AcquisitionStopNotice, _acquiring.Reason);
+            Assert.That(_acquiring.Rule, Is.EqualTo(PlayEntryRule.NoVerifiedCandidate));
+
+            Tick();
+            Tick();
+            Assert.That(_calls.Intersect(Effects), Is.Empty, "取得の間は確認・複製・上書き・ledger・EnterPlaymode を呼ばない");
+
+            _world.Finish("op-a", "Acquired", candidate: true);
+            var mark = _calls.Count;
+            Tick();
+            Assert.That(Count("Enter"), Is.EqualTo(1));
+            Assert.That(Count("Start"), Is.EqualTo(1));
+            Assert.That(_applyTicks, Is.EqualTo(_enterTicks), "ledger は EnterPlaymode と同じ tick にだけ置く");
+            Assert.That(_applyTicks.Single(), Is.EqualTo(_tick));
+            var expectedTail = route switch
+            {
+                PlayEntryRoute.Built => new[] { "Apply", "Planned:BuiltRoute", "Enter" },
+                PlayEntryRoute.BuiltWithOpenScenes => new[] { "Prepare", "Apply", "Planned:SnapshotRoute", "Enter" },
+                _ => new[] { "Enumerate", "Discard", "Prepare", "Imports", "Overlay", "Apply", "Planned:LocalEditsRoute", "Enter" },
+            };
+            // 終わった後の tick: 判定の Collect の後から EnterPlaymode まで（EnterPlaymode の中の再入の Collect は数えない）。
+            var afterWait = _calls.Skip(mark + 1).Take(_calls.IndexOf("Enter", mark) - mark).ToArray();
+            Assert.That(afterWait, Is.EqualTo(expectedTail));
+            var recorded = _planned!.Acquisition!;
+            Assert.That((recorded.operationId, recorded.state, recorded.revision, recorded.startKind), Is.EqualTo(("op-a", "Acquired", Revision, "Started")));
+        }
+
+        // ─── AC2: 待ちの間の押下は取り消すだけ ───
+
+        [Test]
+        public void PressesDuringTheWait_OnlyCancel()
+        {
+            _world.Starts.Enqueue(Started("op-a"));
+            Press();
+            _calls.Clear();
+            for (var i = 0; i < 3; i++)
+            {
+                _transaction.OnExitingEditMode();
+                Tick();
+            }
+            Assert.That(_calls, Is.EqualTo(new[] { "Cancel", "Cancel", "Cancel" }));
+            _world.Finish("op-a", "Acquired", candidate: true);
+            Tick();
+            Assert.That((_world.StartCalls, Count("Enter"), Count("Planned:BuiltRoute")), Is.EqualTo((1, 1, 1)));
+        }
+
+        // ─── AC3: 成功以外で終わり候補が無ければ、候補なしの rule と回復の値のまま止まり、2 回目を始めない ───
+
+        private static IEnumerable<string> FailedStates() =>
+            Enum.GetNames(typeof(ContentAcquisitionState)).Where(x => x != "Acquired" && x != "AlreadyInstalled").Concat(new[] { "Rejected", "Failed" });
+
+        [Test]
+        public void AcquisitionEndsWithoutSuccess_BlocksWithTheResultAndTheSameRecovery([ValueSource(nameof(FailedStates))] string state)
+        {
+            _world.Starts.Enqueue(Started("op-a"));
+            Press();
+            _world.Finish("op-a", state, candidate: false);
+            Tick();
+            Tick();
+            Assert.That(_blocked!.Rule, Is.EqualTo(PlayEntryRule.NoVerifiedCandidate));
+            Assert.That(_blocked.Recovery, Is.EqualTo(PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource));
+            StringAssert.Contains("#7", _blocked.Reason);
+            StringAssert.Contains("ended " + state + ": fixture " + state, _blocked.Reason);
+            Assert.That((_world.StartCalls, Count("Enter")), Is.EqualTo((1, 0)));
+            Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Idle));
+        }
+
+        [Test]
+        public void AcquiredButStillNoCandidate_BlocksTheSameWay()
+        {
+            _world.Starts.Enqueue(Started("op-a"));
+            Press();
+            _world.Finish("op-a", "Acquired", candidate: false);
+            Tick();
+            Assert.That((_blocked!.Rule, _blocked.Recovery), Is.EqualTo((PlayEntryRule.NoVerifiedCandidate, PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource)));
+            StringAssert.Contains("ended Acquired", _blocked.Reason);
+            Assert.That(_world.StartCalls, Is.EqualTo(1));
+        }
+
+        // ─── AC4: 走っている取得に合流する・先行の待ち ───
+
+        [Test]
+        public void Joined_WaitsForTheRunningOperation_AndEntersWithItsResult()
+        {
+            _world.Running = "op-manual";
+            _world.Starts.Enqueue(Joined("op-manual"));
+            Press();
+            Assert.That(_acquiring!.Acquisition!.startKind, Is.EqualTo("Joined"));
+            _world.Finish("op-manual", "Acquired", candidate: true, trigger: ContentAcquireTriggers.Manual);
+            Tick();
+            Assert.That(Count("Enter"), Is.EqualTo(1));
+            var recorded = _planned!.Acquisition!;
+            Assert.That((recorded.trigger, recorded.startKind, recorded.operationId), Is.EqualTo(("Manual", "Joined", "op-manual")));
+        }
+
+        [Test]
+        public void Joined_WithoutACandidateAfterwards_BlocksWithoutStartingItsOwn()
+        {
+            _world.Running = "op-manual";
+            _world.Starts.Enqueue(Joined("op-manual"));
+            Press();
+            _world.Finish("op-manual", "NotFound", candidate: false, trigger: ContentAcquireTriggers.Manual);
+            Tick();
+            Assert.That((_world.StartCalls, _blocked!.Rule), Is.EqualTo((1, PlayEntryRule.NoVerifiedCandidate)));
+            StringAssert.Contains("NotFound", _blocked.Reason);
+        }
+
+        [Test]
+        public void DeferredForAnotherKey_WaitsForIt_ThenStartsItsOwnOnce_AndEnters()
+        {
+            _world.Running = "op-cache-a";
+            _world.Starts.Enqueue(Deferred("op-cache-a"));
+            _world.Starts.Enqueue(Started("op-cache-b"));
+            Press();
+            Assert.That((_acquiring!.Acquisition!.startKind, _acquiring.Acquisition.operationId), Is.EqualTo(("Deferred", "op-cache-a")));
+            _world.Finish("op-cache-a", "Acquired", candidate: false, trigger: ContentAcquireTriggers.Manual);
+            Tick();
+            Assert.That(_world.StartCalls, Is.EqualTo(2), "先行の待ちの後に候補が無ければ自分の取得を 1 回始める");
+            Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Acquiring));
+            Assert.That(_acquiring.Acquisition.operationId, Is.EqualTo("op-cache-b"));
+            _world.Finish("op-cache-b", "Acquired", candidate: true);
+            Tick();
+            Assert.That((Count("Enter"), _world.StartCalls), Is.EqualTo((1, 2)));
+        }
+
+        [Test]
+        public void DeferredTwice_BlocksAsAStateChange()
+        {
+            _world.Running = "op-cache-a";
+            _world.Starts.Enqueue(Deferred("op-cache-a"));
+            _world.Starts.Enqueue(Deferred("op-cache-c"));
+            Press();
+            _world.Finish("op-cache-a", "Acquired", candidate: false);
+            Tick();
+            Assert.That((_world.StartCalls, Count("Enter"), _transaction.CurrentPhase), Is.EqualTo((2, 0, PlayEntryTransaction.Phase.Idle)));
+            StringAssert.Contains("Editor state changed", _blocked!.Reason);
+        }
+
+        [Test]
+        public void DeferredWaitEndedCanceled_DoesNotStartItsOwn_AndBlocksWithCanceled()
+        {
+            _world.Running = "op-cache-a";
+            _world.Starts.Enqueue(Deferred("op-cache-a"));
+            Press();
+            _world.Finish("op-cache-a", "Canceled", candidate: false);
+            Tick();
+            Assert.That((_world.StartCalls, _blocked!.Rule), Is.EqualTo((1, PlayEntryRule.NoVerifiedCandidate)));
+            StringAssert.Contains("Canceled", _blocked.Reason);
+        }
+
+        // ─── AC4b: 結果が見えない ───
+
+        [Test]
+        public void NotRunningAndNoOutcome_BlocksAsUnavailable()
+        {
+            _world.Starts.Enqueue(Started("op-a"));
+            Press();
+            _world.Running = "";
+            Tick();
+            Assert.That(Count("Enter"), Is.Zero);
+            StringAssert.Contains("op-a", _blocked!.Reason);
+            StringAssert.Contains("not available", _blocked.Reason);
+            Assert.That(_transaction.IsEntryIdle, Is.True);
+        }
+
+        [Test]
+        public void EntryIdle_IsFalseWhileWaitingForTheTickAndForTheAcquisition()
+        {
+            Assert.That(_transaction.IsEntryIdle, Is.True);
+            _world.Starts.Enqueue(Started("op-a"));
+            _transaction.OnExitingEditMode();
+            Assert.That(_transaction.IsEntryIdle, Is.False);
+            Tick();
+            Assert.That(_transaction.IsEntryIdle, Is.False, "取得の待ちの間（窓の Acquire content を無効にする条件）");
+        }
+
+        // ─── AC5: 取得の取消 ───
+
+        [Test]
+        public void CanceledAcquisition_WithAnotherInstalledBase_EntersWithAWarning()
+        {
+            _world.Starts.Enqueue(Started("op-a"));
+            Press();
+            _world.Finish("op-a", "Canceled", candidate: true);
+            Tick();
+            Assert.That(Count("Enter"), Is.EqualTo(1));
+            Assert.That(_planned!.Warnings, Has.Some.Contains("was canceled; playing the installed " + Revision));
+        }
+
+        [Test]
+        public void CanceledAcquisition_WithoutABase_Blocks()
+        {
+            _world.Starts.Enqueue(Started("op-a"));
+            Press();
+            _world.Finish("op-a", "Canceled", candidate: false);
+            Tick();
+            Assert.That(Count("Enter"), Is.Zero);
+            StringAssert.Contains("Canceled", _blocked!.Reason);
+        }
+
+        // ─── AC5b: Play の待ちだけを捨てる ───
+
+        [Test]
+        public void AbandonWait_BlocksThisPlay_AndTheLaterEndDoesNothing()
+        {
+            _world.Running = "op-request";
+            _world.Starts.Enqueue(Joined("op-request"));
+            Press();
+            Assert.That(_transaction.AbandonWait(), Is.True);
+            Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Idle));
+            StringAssert.Contains("was not canceled", _blocked!.Reason);
+            _calls.Clear();
+            _world.Finish("op-request", "Acquired", candidate: true, trigger: ContentAcquireTriggers.Request);
+            Tick();
+            Tick();
+            Assert.That(_calls.Intersect(Effects.Concat(new[] { "Collect", "Start" })), Is.Empty);
+        }
+
+        [Test]
+        public void AbandonWait_OutsideTheWait_OrAfterTheEndBeforeTheTick_DoesNothing()
+        {
+            Assert.That(_transaction.AbandonWait(), Is.False);
+            Assert.That(_calls, Is.Empty);
+            _world.Starts.Enqueue(Started("op-a"));
+            Press();
+            _world.Finish("op-a", "Acquired", candidate: true);
+            Assert.That(_transaction.AbandonWait(), Is.False);
+            Tick();
+            Assert.That(Count("Enter"), Is.EqualTo(1));
+        }
+
+        // ─── D-1: 恒久の拒否と、判定から Start までの間の Deferred ───
+
+        [Test]
+        public void Refused_BlocksAsNoCandidateWithTheReason()
+        {
+            _world.Starts.Enqueue(Refused("fixture settings failure"));
+            Press();
+            Assert.That((_blocked!.Rule, _blocked.Recovery), Is.EqualTo((PlayEntryRule.NoVerifiedCandidate, PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource)));
+            StringAssert.Contains("could not start: fixture settings failure", _blocked.Reason);
+            Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Idle));
+        }
+
+        [Test]
+        public void DeferredBecauseTheEditorIsBusy_BlocksAsAStateChange()
+        {
+            _world.Starts.Enqueue(Deferred(""));
+            Press();
+            StringAssert.Contains("Editor state changed", _blocked!.Reason);
+            Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Idle));
+        }
+
+        // ─── AC6: 前の行と候補がある Play は取得を始めず待たない。取得の後は D-3 の順 ───
+
+        public enum EarlierRow { ExternalLedger, Explicit, Conflict, Source, Candidate }
+
+        [Test]
+        public void EarlierRowsAndPlaysWithACandidate_NeitherStartNorWait([Values] EarlierRow row)
+        {
+            switch (row)
+            {
+                case EarlierRow.ExternalLedger: _world.ExternalLedger = true; break;
+                case EarlierRow.Explicit: _world.Explicit = true; break;
+                case EarlierRow.Conflict: _world.Conflict = "fixture conflict"; break;
+                case EarlierRow.Source: _world.Route = PlayEntryRoute.Source; break;
+                default: _world.HasCandidate = true; break;
+            }
+            Press();
+            Assert.That((_world.StartCalls, Count("Acquiring")), Is.EqualTo((0, 0)));
+            Assert.That(_transaction.CurrentPhase, Is.Not.EqualTo(PlayEntryTransaction.Phase.Acquiring));
+        }
+
+        [Test]
+        public void EnteredPlayDuringTheWait_Blocks()
+        {
+            _world.Starts.Enqueue(Started("op-a"));
+            Press();
+            _transaction.OnEnteredPlayMode();
+            Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Acquiring), "待ちは続ける");
+            _world.Finish("op-a", "Acquired", candidate: true);
+            Tick();
+            Assert.That(Count("Enter"), Is.Zero);
+            StringAssert.Contains("Editor state changed", _blocked!.Reason);
+        }
+
+        [Test]
+        public void CompilingAtTheDecision_Blocks()
+        {
+            _world.Starts.Enqueue(Started("op-a"));
+            Press();
+            _world.Finish("op-a", "Acquired", candidate: true);
+            _world.Compiling = true;
+            Tick();
+            Assert.That(Count("Enter"), Is.Zero);
+            StringAssert.Contains("Editor state changed", _blocked!.Reason);
+        }
+
+        [Test]
+        public void EarlierRowAfterTheWait_BlocksAsAStateChangeWithTheRow([Values] EarlierRow row)
+        {
+            if (row == EarlierRow.Candidate) Assert.Ignore("候補は前の行ではない");
+            _world.Starts.Enqueue(Started("op-a"));
+            Press();
+            _world.Finish("op-a", "Acquired", candidate: true);
+            switch (row)
+            {
+                case EarlierRow.ExternalLedger: _world.ExternalLedger = true; break;
+                case EarlierRow.Explicit: _world.Explicit = true; break;
+                case EarlierRow.Conflict: _world.Conflict = "fixture conflict"; break;
+                default: _world.Route = PlayEntryRoute.Source; break;
+            }
+            Tick();
+            Assert.That((Count("Enter"), Count("Apply")), Is.EqualTo((0, 0)), "他の入口の ledger の下や判定の外で Play に入らない");
+            StringAssert.Contains("Editor state changed", _blocked!.Reason);
+            var expectedRule = row switch
+            {
+                EarlierRow.ExternalLedger => "OnePlayLedger", EarlierRow.Explicit => "ExplicitSetting", EarlierRow.Conflict => "ConflictingState",
+                _ => "SourceRoute",
+            };
+            StringAssert.Contains("Re-check: " + expectedRule, _blocked.Reason);
+            if (row == EarlierRow.Conflict) StringAssert.Contains("fixture conflict", _blocked.Reason);
+        }
+
+        [Test]
+        public void RejectAfterTheCandidate_KeepsItsRuleAndRecovery_WithTheAcquisitionLine()
+        {
+            _world.Starts.Enqueue(Started("op-a"));
+            Press();
+            _world.Finish("op-a", "Acquired", candidate: true);
+            _world.ReusableOpen = true;
+            Tick();
+            Assert.That((_blocked!.Rule, _blocked.Recovery), Is.EqualTo((PlayEntryRule.BuiltWithReusableScenes, PlayEntryRecovery.EmptyScene)));
+            StringAssert.Contains("Content acquisition #7", _blocked.Reason);
+        }
+
+        public enum KeyChangedThen { Intervene, NoCandidate, Reusable }
+
+        [Test]
+        public void SettingsChangedDuringTheWait([Values] KeyChangedThen then)
+        {
+            _world.Starts.Enqueue(Started("op-a"));
+            Press();
+            _world.SameInputs = (false, "fixture detail");
+            _world.Finish("op-a", "Acquired", candidate: then != KeyChangedThen.NoCandidate);
+            _world.ReusableOpen = then == KeyChangedThen.Reusable;
+            Tick();
+            switch (then)
+            {
+                case KeyChangedThen.Intervene:
+                    Assert.That(Count("Enter"), Is.EqualTo(1));
+                    break;
+                case KeyChangedThen.NoCandidate:
+                    StringAssert.Contains("content settings changed", _blocked!.Reason);
+                    StringAssert.Contains("fixture detail", _blocked.Reason);
+                    Assert.That(_world.StartCalls, Is.EqualTo(1));
+                    break;
+                default:
+                    Assert.That((_blocked!.Rule, _blocked.Recovery), Is.EqualTo((PlayEntryRule.BuiltWithReusableScenes, PlayEntryRecovery.EmptyScene)));
+                    break;
+            }
+        }
+
+        // ─── AC9: reload の後に途切れた待ちを閉じる ───
+
+        [Test]
+        public void CloseInterruptedWait_ClosesOnlyAnAcquiringRecord_AndCopiesTheOutcome()
+        {
+            var waited = new PlayEntryRecord.Acquisition { trigger = "PlayEntry", operation = 3, operationId = "op-a", startKind = "Started" };
+            Assert.That(PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryState.Blocked), waited, null), Is.Null);
+            Assert.That(PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryState.EnteredPlay), waited, null), Is.Null);
+
+            var closed = PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryState.Acquiring), waited, null)!;
+            Assert.That((closed.Action, closed.Rule), Is.EqualTo((PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate)));
+            StringAssert.Contains("script reload", closed.Reason);
+            Assert.That(closed.Acquisition!.state, Is.Empty);
+
+            var outcome = new ContentAcquireOutcome { operation = 3, operationId = "op-a", trigger = "PlayEntry", state = "Acquired", revision = Revision, manifestSha256 = "d" };
+            var copied = PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryState.Acquiring), waited, outcome)!;
+            Assert.That((copied.Acquisition!.state, copied.Acquisition.revision, copied.Acquisition.operation), Is.EqualTo(("Acquired", Revision, 3)));
+
+            var other = new ContentAcquireOutcome { operation = 4, operationId = "op-b", state = "Acquired", revision = "other" };
+            Assert.That(PlayEntryDecision.CloseInterruptedWait(nameof(PlayEntryState.Acquiring), waited, other)!.Acquisition!.revision, Is.Empty,
+                "別の id の結果は写さない");
+        }
+    }
+}

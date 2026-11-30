@@ -706,6 +706,13 @@ function Invoke-ScenarioCommand {
     # 外部 command（hook や任意の観測）を走らせ、終わるまで待つ。引数・終了コード・出力・時刻を record に残す。
     param([Parameter(Mandatory)] [psobject]$Context, [Parameter(Mandatory)] [string]$Executable, [AllowEmptyCollection()] [string[]]$Arguments = @(),
         [string]$WorkingDirectory = '', [int]$TimeoutMs = 600000, [switch]$KillOnTimeout, [hashtable]$Environment = @{})
+    # checkout を使わない case では process を作らずに拒む。終了を確かめられなかった時に、どの checkout に触れたかを基盤は知らず、
+    # 「確かめられない command が checkout に触れていたかもしれない」状態が残るため。checkout に触れる command はその checkout を使う
+    # case で走らせる。使い方が出来た行が、理由と offline test を付けて緩める。
+    if (-not $Context.Checkout) {
+        Add-ScenarioFailure $Context 'command' "checkout を使わない case では外部 command を走らせません（checkout を使う case で走らせます）: $Executable"
+        return [pscustomobject]@{ Status='rejected'; ExitCode=$null; Output=''; Signaled=$false; Forced=$false; Pid=$null }
+    }
     if ($Context.DryRun) { return [pscustomobject]@{ Status='dry-run'; ExitCode=$null; Output=''; Signaled=$false; Forced=$false; Pid=$null } }
     $index = Get-ScenarioProcessIndex $Context 'command'
     $request = Use-ScenarioStarter $Context 'command' $TimeoutMs ([bool]$KillOnTimeout)

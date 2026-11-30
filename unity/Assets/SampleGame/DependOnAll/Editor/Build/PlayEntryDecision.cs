@@ -141,8 +141,19 @@ namespace SampleGame.DependOnAll.Editor.Build
         {
             if (overlay == null) throw new ArgumentNullException(nameof(overlay));
             return new PlayEntryPlan(Action, Rule, Reason, EffectiveMode, Environment.Concat(overlay.Environment).ToArray(), AlignFastMode,
-                Recovery, Warnings.Concat(PlayEntryOverlay.Warnings(overlay)).ToArray(), Revision, overlay);
+                Recovery, Warnings.Concat(PlayEntryOverlay.Warnings(overlay)).ToArray(), Revision, overlay) { Acquisition = Acquisition };
         }
+
+        /// <summary>
+        /// Play を待たせた取得の欄を足した計画。<paramref name="reasonLine"/> は理由の後に 1 文として足し、<paramref name="warning"/> は
+        /// Warning に足す。rule・回復の値・置く値は変えない。
+        /// </summary>
+        internal PlayEntryPlan WithAcquisition(PlayEntryRecord.Acquisition acquisition, string? reasonLine = null, string? warning = null) =>
+            new(Action, Rule, reasonLine == null ? Reason : Reason + " " + reasonLine, EffectiveMode, Environment, AlignFastMode, Recovery,
+                warning == null ? Warnings : Warnings.Append(warning).ToArray(), Revision, Overlay) { Acquisition = acquisition };
+
+        /// <summary>Play を待たせた取得の欄（取得を伴わない計画は null）。record の取得の欄になる。</summary>
+        internal PlayEntryRecord.Acquisition? Acquisition { get; private set; }
 
         internal PlayEntryAction Action { get; }
         internal PlayEntryRule Rule { get; }
@@ -328,6 +339,83 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static PlayEntryPlan StaleSnapshot(PlayEntryPlan reentry) =>
             new(PlayEntryAction.Reject, PlayEntryRule.SnapshotReentry,
                 "A play snapshot from an earlier Play entry was still in place and has been released. Press Play again.", reentry.EffectiveMode);
+
+        // ─── 取得の待ちの計画（PlayEntryTransaction が取得の待ちの段で使う。rule と回復の値はここで決め、判定表の行は変えない） ───
+
+        /// <summary>待ちの始まりの 1 行に入れる、待ちをやめる 2 つの場所（test が照合する）。</summary>
+        internal const string AcquisitionStopNotice =
+            "To stop, use Cancel in the Play Entry window's acquisition section (if another installed base exists, Play starts with it) " +
+            "or 'Stop waiting for Play' (stops this Play; the acquisition continues).";
+
+        /// <summary>取得の欄の 1 文（きっかけ、番号、始まり方、終わっていれば状態・理由・revision）。</summary>
+        internal static string DescribeAcquisition(PlayEntryRecord.Acquisition acquisition) =>
+            "Content acquisition #" + acquisition.operation + " (" + acquisition.trigger + ", " + acquisition.startKind + ")" +
+            (acquisition.state.Length == 0 ? " is running." :
+                " ended " + acquisition.state + (acquisition.reason.Length == 0 ? "" : ": " + acquisition.reason) +
+                (acquisition.revision.Length == 0 ? "" : " (revision " + acquisition.revision + ")") + ".");
+
+        /// <summary>候補が無い Play を待たせて、取得の終わりを待つ計画（record は <see cref="PlayEntryState.Acquiring"/>）。</summary>
+        internal static PlayEntryPlan WaitingForAcquisition(PlayEntryPlan noCandidate, PlayEntryRecord.Acquisition acquisition) =>
+            noCandidate.WithAcquisition(acquisition, "Play waits for content acquisition #" + acquisition.operation + " (" + acquisition.trigger + ", " +
+                                                     acquisition.startKind + "). " + AcquisitionStopNotice);
+
+        /// <summary>取得の開始が恒久に拒まれた（設定が読めない等）。rule と回復の値は候補なしのまま。理由が空なら候補なしの計画そのもの。</summary>
+        internal static PlayEntryPlan AcquisitionRefused(PlayEntryPlan noCandidate, string reason) =>
+            reason.Length == 0 ? noCandidate
+                : noCandidate.WithAcquisition(new PlayEntryRecord.Acquisition
+                {
+                    trigger = ContentAcquireTriggers.PlayEntry, startKind = nameof(ContentAcquireStartKind.Refused), reason = reason,
+                }, "Content acquisition could not start: " + reason);
+
+        /// <summary>
+        /// 待ちの間に Play・移行に入った、compile・import 中、または再判定が候補なしより前の行に当たった（D-3 の ①②）。入口は判定の外で
+        /// Play を許さない。<paramref name="redecided"/> があれば、その rule と理由を 1 文足す。
+        /// </summary>
+        internal static PlayEntryPlan AcquisitionStateChanged(PlayEntryRecord.Acquisition acquisition, PlayEntryPlan? redecided = null) =>
+            new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate,
+                "The Editor state changed while Play waited for content acquisition; press Play again. " + DescribeAcquisition(acquisition) +
+                (redecided == null ? "" : " Re-check: " + redecided.Rule + ": " + redecided.Reason), Directory).WithAcquisition(acquisition);
+
+        /// <summary>待っていた取得の入力と今の設定が合流にならない（待ちの間に設定を変えた。D-3 の ⑤）。</summary>
+        internal static PlayEntryPlan AcquisitionSettingsChanged(PlayEntryRecord.Acquisition acquisition, string detail) =>
+            new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate,
+                "The content settings changed while Play waited for content acquisition; press Play again. " + DescribeAcquisition(acquisition) +
+                (detail.Length == 0 ? "" : " " + detail), Directory).WithAcquisition(acquisition);
+
+        /// <summary>取得の後も止まる再判定の計画に、取得の結果を 1 文足す（D-3 の ⑥⑦。rule・理由・回復の値はそのまま）。</summary>
+        internal static PlayEntryPlan WithAcquisitionResult(PlayEntryPlan redecided, PlayEntryRecord.Acquisition acquisition) =>
+            redecided.WithAcquisition(acquisition, DescribeAcquisition(acquisition));
+
+        /// <summary>待っている id が走っていないのに結果が見えない（押し出された、process をまたいだ）。Play に進まない。</summary>
+        internal static PlayEntryPlan AcquisitionOutcomeUnavailable(PlayEntryRecord.Acquisition acquisition) =>
+            new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate,
+                "The result of content acquisition #" + acquisition.operation + " (" + acquisition.operationId + ") is not available; press Play again.",
+                Directory).WithAcquisition(acquisition);
+
+        /// <summary>利用者が「Stop waiting for Play」を押した。取得は取り消していない。</summary>
+        internal static PlayEntryPlan AcquisitionWaitAbandoned(PlayEntryRecord.Acquisition acquisition) =>
+            new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate,
+                "You stopped waiting for Play; content acquisition #" + acquisition.operation + " was not canceled and continues.", Directory)
+                .WithAcquisition(acquisition);
+
+        /// <summary>取り消された取得の後に、別の install 済みの base で Play する時の Warning。</summary>
+        internal static string AcquisitionCanceledWarning(PlayEntryRecord.Acquisition acquisition, string revision) =>
+            "Content acquisition #" + acquisition.operation + " was canceled; playing the installed " + revision + ".";
+
+        /// <summary>
+        /// Editor の起動と domain reload の後に、取得の待ちのまま残った record を閉じる計画（閉じなければ null）。待っていた id の結果が
+        /// 残っていれば、結果を取得の欄に写してから閉じる（取得が成功したのに record から結果が消える読みを防ぐ）。
+        /// </summary>
+        internal static PlayEntryPlan? CloseInterruptedWait(string recordState, PlayEntryRecord.Acquisition? acquisition, ContentAcquireOutcome? outcome)
+        {
+            if (!string.Equals(recordState, nameof(PlayEntryState.Acquiring), StringComparison.Ordinal)) return null;
+            var waited = acquisition ?? new PlayEntryRecord.Acquisition();
+            if (outcome != null && waited.operationId.Length != 0 && string.Equals(outcome.operationId, waited.operationId, StringComparison.Ordinal))
+                waited = waited.WithOutcome(outcome);
+            return new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate,
+                "A script reload interrupted Play's wait for content acquisition; press Play again. " + DescribeAcquisition(waited), Directory)
+                .WithAcquisition(waited);
+        }
 
         /// <summary>facts の採取や適用に失敗した時の計画。何が起きるか分からない Play を始めない。</summary>
         internal static PlayEntryPlan EntryFailed(string message) =>

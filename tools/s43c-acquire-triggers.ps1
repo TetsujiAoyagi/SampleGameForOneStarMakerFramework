@@ -4,7 +4,7 @@
 .DESCRIPTION
     Phase B の初期 gate と Phase C の実行担当が呼ぶ driver。実機の検証の基盤（tools/Harness/Scenario.psm1）の上の scenario `s43c` で、
     checkout X（batch で publish する）と checkout Y（X を取得元にして取得し、Play する。別の Library）を使い、
-    HANDOFF §5 の表の順で case を走らせる。
+    HANDOFF §5 の表の順で case を走らせる（S0・P1・E-C1〜E-C5・E-C6・E-C6b・E-C7・E-C8・Cleanup）。
     checkout の用意と事前確認、process の起動と終了の確認、Editor の adapter、run の root と外部 root、証拠の置き場は基盤が持つ
     （契約は tools/Harness/README.md の「実機の検証の scenario」）。この file が持つのは S4-3c に固有の物だけ: case の列、設定の file、
     eval の code、保存する証拠。
@@ -48,6 +48,11 @@ $transportRelative = 'artifacts/bs2b/transport'
 $headRelative = ".origin/$purpose/$target.json"
 $launcher = 'SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher'
 $outcomesKey = 'OSM.ContentAcquire.Outcomes.v1'
+$recordKey = 'OSM.PlayEntry.Record.v1'
+$ledgerKey = 'OSM.ContentDelivery.PlayBridge.v1'
+$requestFile = 'unity/UserSettings/OSMContentAcquireRequest.json'
+$processingFile = 'unity/UserSettings/OSMContentAcquireRequest.processing.json'
+$requestScript = 'tools/content-acquire-request.ps1'
 # E-C6b の実 compile の probe。Editor の asmdef の下には ignore される置き場が無いので、ignore される Assets/OsmPlaySnapshot/ の
 # Editor folder（Unity の既定の Editor assembly）に置く（管理する file にするため。Play snapshot の回収は名前の形の違う folder に触れない）。
 $compileProbe = 'unity/Assets/OsmPlaySnapshot/Editor/S43cCompileProbe.cs'
@@ -129,6 +134,34 @@ return "released";
 '@
 $importProbe = "UnityEditor.AssetDatabase.ImportAsset(`"$compileProbeAsset`", UnityEditor.ImportAssetOptions.ForceUpdate); return UnityEditor.EditorApplication.isCompiling.ToString();"
 
+$readRecord = "return UnityEditor.SessionState.GetString(`"$recordKey`", `"`") + `"\n@@`" + UnityEditor.EditorApplication.timeSinceStartup.ToString(System.Globalization.CultureInfo.InvariantCulture);"
+$readLedger = "return UnityEditor.SessionState.GetString(`"$ledgerKey`", `"`");"
+# Play の中の SceneDirector へ reflection で届き、Title の load の記録を「Revision|Digest|SourceKind|ProviderId|AcceptanceBasis」で返す
+# （18 章の観測の注意。S4-3a の driver と同じ経路）。未 load・失敗の間は空。
+$readTitleLoad = @'
+var init = System.Type.GetType("SampleGame.DependOnAll.AppInitializer, SampleGame.DependOnAll").GetField("s_instance", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+if (init == null) return "";
+System.Reflection.FieldInfo field = null;
+for (var type = init.GetType(); type != null && field == null; type = type.BaseType) field = type.GetField("_sceneDirector", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic);
+var director = field.GetValue(init);
+if (director == null) return "";
+var record = director.GetType().GetMethod("GetContentLoadRecord").Invoke(director, new object[] { "Title" });
+if (record == null) return "";
+var candidate = record.GetType().GetProperty("Candidate").GetValue(record);
+var identity = candidate.GetType().GetProperty("Identity").GetValue(candidate);
+var ct = candidate.GetType();
+return identity.GetType().GetProperty("Revision").GetValue(identity) + "|" + identity.GetType().GetProperty("Digest").GetValue(identity)
+    + "|" + ct.GetProperty("SourceKind").GetValue(candidate) + "|" + ct.GetProperty("ProviderId").GetValue(candidate) + "|" + ct.GetProperty("AcceptanceBasis").GetValue(candidate);
+'@
+# E-C7: 取得の待ちの相と IsRunning を読んでから、同じ eval で script の reload を求める。
+$readWaitThenReload = @"
+var waiting = (bool)System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryInterceptor, SampleGame.DependOnAll.Editor")
+    .GetProperty("IsWaitingForAcquisition", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+var running = $launcher.IsRunning;
+UnityEditor.EditorUtility.RequestScriptReload();
+return running + "|" + (waiting ? "Acquiring" : "other");
+"@
+
 function Send-Marker([psobject]$Context, [psobject]$Session, [string]$Point) {
     [void](Send-ScenarioEditor $Context $Session -Code "UnityEngine.Debug.Log(`"[s43c] $($Context.Case) $Point`"); return `"marked`";")
 }
@@ -142,16 +175,19 @@ function Save-Evidence([psobject]$Context, [string]$Name, [AllowNull()] [object]
     return Save-ScenarioArtifact $Context -Name $Name -Content $Content
 }
 
-function Get-CacheRoot([psobject]$Context) {
-    # cache は case ごとの外部 root（各 case は空の cache から始める）。
-    return Get-ScenarioDirectory $Context -Purpose "cache-$($Context.Case)" -PathOnly
+function Get-CacheRoot([psobject]$Context, [string]$Case = '') {
+    # cache は case ごとの外部 root（各 case は空の cache から始める。E-C8 だけが E-C1 の cache を使う）。
+    if (-not $Case) { $Case = $Context.Case }
+    return Get-ScenarioDirectory $Context -Purpose "cache-$Case" -PathOnly
 }
 
-function Set-DeliverySettings([psobject]$Context) {
+function Set-DeliverySettings([psobject]$Context, [string]$Case = '') {
     # Y の cache は case ごとの外部 root の下。budget は既定の 10 GiB（今ある他の欄は残す）。
+    if (-not $Case) { $Case = $Context.Case }
     $path = Join-Path $Context.Roots['Y'] $deliverySettings
     $settings = if (Test-Path -LiteralPath $path) { Get-Content -Raw -LiteralPath $path | ConvertFrom-Json -AsHashtable } else { @{} }
-    $settings.cacheRoot = Get-CacheRoot $Context
+    # 作るのは基盤（外部 root に印を置く）。製品が先に作ると、Cleanup が「この run の物でない」として消さない。
+    $settings.cacheRoot = Get-ScenarioDirectory $Context -Purpose "cache-$Case"
     $settings.budget = 10737418240
     [void](Set-ScenarioFile $Context -Checkout 'Y' -Path $deliverySettings -Content ($settings | ConvertTo-Json -Depth 4))
     Write-ScenarioRecord $Context @{ step='delivery'; cacheRoot=$settings.cacheRoot }
@@ -181,9 +217,9 @@ function Get-CacheListing([string]$CacheRoot) {
     return $listing
 }
 
-function Save-YState([psobject]$Context, [string]$Point) {
+function Save-YState([psobject]$Context, [string]$Point, [string]$Case = '') {
     # cache の一覧と receipt、選んだ base の記録を残す。
-    $cacheRoot = Get-CacheRoot $Context
+    $cacheRoot = Get-CacheRoot $Context $Case
     [void](Save-Evidence $Context -Name "$Point-cache.json" -Content (ConvertTo-Json -InputObject (Get-CacheListing $cacheRoot) -Depth 5))
     $selection = Join-Path $Context.Roots['Y'] $selectionRecord
     if (Test-Path -LiteralPath $selection) { [void](Save-Evidence $Context -Name "$Point-selection.json" -Path $selection) }
@@ -281,6 +317,100 @@ function Invoke-HeldReload([psobject]$Context, [psobject]$Session, [switch]$Comp
     return $observation
 }
 
+function Get-RequestFiles([psobject]$Context) {
+    # 依頼の file の有無は元の名前と処理中の名前の 2 つで記録する（「消えた」は両方が無いこと）。
+    $y = $Context.Roots['Y']
+    return [ordered]@{ request=(Test-Path -LiteralPath (Join-Path $y $requestFile)); processing=(Test-Path -LiteralPath (Join-Path $y $processingFile)) }
+}
+
+function Get-LogLength([psobject]$Session) {
+    if ($Session.DryRun -or -not (Test-Path -LiteralPath $Session.LogPath)) { return 0L }
+    return (Get-Item -LiteralPath $Session.LogPath).Length
+}
+
+function Wait-LogLine([psobject]$Session, [long]$Offset, [string]$Pattern, [int]$TimeoutMs) {
+    # Editor の log（基盤が保存する file）を、Play への移行の間に eval を送らずに読む。Offset の後に Pattern に合う行が出るまで待つ。
+    if ($Session.DryRun) { return $null }
+    $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMs)
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $stream = [IO.FileStream]::new($Session.LogPath, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+        try {
+            [void]$stream.Seek([Math]::Min($Offset, $stream.Length), [IO.SeekOrigin]::Begin)
+            $text = [IO.StreamReader]::new($stream).ReadToEnd()
+        }
+        finally { $stream.Dispose() }
+        $match = [regex]::Match($text, $Pattern, [Text.RegularExpressions.RegexOptions]::Multiline)
+        if ($match.Success) { return $match.Value }
+        Start-Sleep -Milliseconds 2000
+    }
+    return $null
+}
+
+function Open-EmptyScene([psobject]$Context, [psobject]$Session) {
+    # 開いている Scene が入口の BuiltWithReusableScenes で拒まれないよう、各 Play の前に空の Scene を開く。
+    [void](Send-ScenarioEditor $Context $Session -Code 'UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single); return "empty";')
+}
+
+function Invoke-Play([psobject]$Context, [psobject]$Session, [string]$Code = 'UnityEditor.EditorApplication.EnterPlaymode(); return "entering";',
+    [scriptblock]$WhileWaiting = $null) {
+    # Play を押す（Play ボタンと同じ ExitingEditMode を通る）。取得の待ちと移行の間は eval を送らず、Editor の log で record の終わりの 1 行
+    # （EnteredPlay・Blocked・StartupFailed）を待ってから record を読む。WhileWaiting は record が取得の待ちの間に 1 回走らせる段（E-C7）。
+    [void](Send-ScenarioEditor $Context $Session -Code "UnityEditor.SessionState.EraseString(`"$recordKey`"); return `"erased`";")
+    Send-Marker $Context $Session 'play-start'
+    $offset = Get-LogLength $Session
+    $sent = Send-ScenarioEditor $Context $Session -Code $Code
+    $summary = [ordered]@{ playSend=[ordered]@{ answered=[bool]$sent.Answered; value="$($sent.Value)" } }
+    if ($Context.DryRun) { return $summary }
+    if ($WhileWaiting) { $summary.whileWaiting = & $WhileWaiting $offset }
+    $final = Wait-LogLine $Session $offset '^\[PlayEntry\] policy: .*\| record: state=(EnteredPlay|Blocked|StartupFailed)\b.*$' 1800000
+    $summary.finalLine = "$final"
+    $summary.observed = [bool]$final
+    # EnteredPlay の後は起動の観測の窓（15 秒）を過ぎるまで待ってから読む（入口の record が起動の失敗を数え終わる）。
+    $quiet = if ("$final" -match 'state=EnteredPlay') { 20000 } else { 3000 }
+    try { $summary.record = "$(Wait-ScenarioEditor $Context $Session -Code $readRecord -QuietMs $quiet -TimeoutMs 120000 -Until { param($value) "$value".Length -gt 0 })" }
+    catch { $summary.recordReason = "$_" }
+    [void](Save-Evidence $Context -Name 'play-record.txt' -Content "$($summary.record)")
+    $playing = Read-ScenarioEditor $Context $Session -Code 'return UnityEditor.EditorApplication.isPlaying.ToString();'
+    $summary.playing = "$playing"
+    $summary.ledger = "$(Read-ScenarioEditor $Context $Session -Code $readLedger)"
+    $summary.title = [ordered]@{ observed=$false; value='' }
+    if ($playing -ceq 'True') {
+        try {
+            $summary.title.value = "$(Wait-ScenarioEditor $Context $Session -Code $readTitleLoad -Until { param($value) "$value".Length -gt 0 } -TimeoutMs 120000)"
+            $summary.title.observed = $true
+        }
+        catch { $summary.title.reason = "Title load record was not observed within 120 seconds: $_" }
+        Send-Marker $Context $Session 'play-stop'
+        [void](Send-ScenarioEditor $Context $Session -Code 'UnityEditor.EditorApplication.ExitPlaymode(); return "exiting";')
+        try { [void](Wait-ScenarioEditor $Context $Session -Code 'return UnityEditor.EditorApplication.isPlaying.ToString();' -Until { param($value) $value -ceq 'False' } -QuietMs 45000 -TimeoutMs 600000) }
+        catch { Write-ScenarioRecord $Context @{ step='play-exit'; outcome='not-confirmed'; reason="$_" } }
+    }
+    else { $summary.title.reason = "not playing (isPlaying=$playing)" }
+    [void](Save-Evidence $Context -Name 'outcomes.txt' -Content "$(Read-ScenarioEditor $Context $Session -Code $readOutcomes)")
+    [void](Save-Evidence $Context -Name 'play.json' -Content (ConvertTo-Json -InputObject $summary -Depth 5))
+    return $summary
+}
+
+function Wait-RequestOutcome([psobject]$Context, [psobject]$Session) {
+    # 依頼の取得（きっかけ Request）の結果が id ごとの結果に残るまで読む。読めた値は判定の担当が照合する。
+    $until = {
+        param($value)
+        $parts = "$value" -split "\n@@"
+        if ($parts.Count -lt 2 -or $parts[1].Trim().Length -eq 0) { return $false }
+        $document = $parts[1] | ConvertFrom-Json
+        return @($document.items | Where-Object { $_.trigger -ceq 'Request' }).Count -gt 0
+    }
+    try { return [ordered]@{ observed=$true; value="$(Wait-ScenarioEditor $Context $Session -Code $readOutcomes -Until $until -TimeoutMs 1800000)" } }
+    catch { return [ordered]@{ observed=$false; reason="$_"; value="$(Read-ScenarioEditor $Context $Session -Code $readOutcomes)" } }
+}
+
+function Invoke-RequestScript([psobject]$Context) {
+    # 公開入口の script を Y の checkout で走らせる（script は Y の UserSettings に書く）。
+    $y = $Context.Roots['Y']
+    $command = Invoke-ScenarioCommand $Context -Executable 'pwsh' -Arguments '-NoProfile', '-File', (Join-Path $y $requestScript) -WorkingDirectory $y -TimeoutMs 120000
+    return [ordered]@{ status=$command.Status; exitCode=$command.ExitCode; output="$($command.Output)" }
+}
+
 # ─── publish（X） ───
 
 function Invoke-Publish([psobject]$Context) {
@@ -331,6 +461,88 @@ Add-ScenarioCase $scenario -Name 'P1' -Checkout 'X' -Body {
     return Invoke-Publish $context
 }
 
+Add-ScenarioCase $scenario -Name 'E-C1' -Checkout 'Y' -Body {
+    param($context)
+    # 空の cache、取得元 X、経路 Built → Play（Play を押した時の取得）。
+    Set-DeliverySettings $context
+    Set-OriginRoot $context (Get-XOrigin $context)
+    return Invoke-EditorCase $context {
+        param($session, $summary)
+        Save-YState $context 'before'
+        Open-EmptyScene $context $session
+        $summary.play = Invoke-Play $context $session
+        Save-YState $context 'after'
+    }
+}
+
+Add-ScenarioCase $scenario -Name 'E-C2' -Checkout 'Y' -Body {
+    param($context)
+    # 空の cache、取得元の root が無い directory → Play（取得は NotFound、Play は候補なしで止まる）。
+    Set-DeliverySettings $context
+    Set-OriginRoot $context (Get-ScenarioDirectory $context -Purpose 'origin-missing' -PathOnly)
+    return Invoke-EditorCase $context {
+        param($session, $summary)
+        Save-YState $context 'before'
+        Open-EmptyScene $context $session
+        $summary.play = Invoke-Play $context $session
+        Save-YState $context 'after'
+    }
+}
+
+Add-ScenarioCase $scenario -Name 'E-C3' -Checkout 'Y' -Body {
+    param($context)
+    # 空の cache、取得元 X → 1 つの送る eval で窓の取得（public の Start）と Play を続けて呼ぶ（入口は走っている取得に合流する）。
+    Set-DeliverySettings $context
+    Set-OriginRoot $context (Get-XOrigin $context)
+    return Invoke-EditorCase $context {
+        param($session, $summary)
+        Save-YState $context 'before'
+        Open-EmptyScene $context $session
+        $summary.play = Invoke-Play $context $session -Code "var operation = $launcher.Start(); UnityEditor.EditorApplication.EnterPlaymode(); return operation + `"|`" + $launcher.IsRunning;"
+        Save-YState $context 'after'
+    }
+}
+
+Add-ScenarioCase $scenario -Name 'E-C4' -Checkout 'Y' -Body {
+    param($context)
+    # 空の cache、取得元 X、Editor は idle → 公開入口の script → 依頼の取得（Request）の結果を読む → Play（取得は起きない）。
+    Set-DeliverySettings $context
+    Set-OriginRoot $context (Get-XOrigin $context)
+    return Invoke-EditorCase $context {
+        param($session, $summary)
+        Save-YState $context 'before'
+        $summary.filesBefore = Get-RequestFiles $context
+        $summary.script = Invoke-RequestScript $context
+        $summary.request = Wait-RequestOutcome $context $session
+        $summary.filesAfter = Get-RequestFiles $context
+        [void](Save-Evidence $context -Name 'request-outcomes.txt' -Content "$($summary.request.value)")
+        Save-YState $context 'after-request'
+        Open-EmptyScene $context $session
+        $summary.play = Invoke-Play $context $session
+        Save-YState $context 'after'
+    }
+}
+
+Add-ScenarioCase $scenario -Name 'E-C5' -Checkout 'Y' -Body {
+    param($context)
+    # 空の cache、取得元 X、Editor を起動しない → script → 2 つの名前の有無 → Editor を起動 → 依頼の取得の結果 → Editor を止める。
+    Set-DeliverySettings $context
+    Set-OriginRoot $context (Get-XOrigin $context)
+    Save-YState $context 'before'
+    $script = Invoke-RequestScript $context
+    $filesBeforeStart = Get-RequestFiles $context
+    Write-ScenarioRecord $context @{ step='request-before-start'; script=$script; files=$filesBeforeStart }
+    return Invoke-EditorCase $context {
+        param($session, $summary)
+        $summary.script = $script
+        $summary.filesBeforeStart = $filesBeforeStart
+        $summary.request = Wait-RequestOutcome $context $session
+        $summary.filesAfter = Get-RequestFiles $context
+        [void](Save-Evidence $context -Name 'request-outcomes.txt' -Content "$($summary.request.value)")
+        Save-YState $context 'after'
+    }
+}
+
 Add-ScenarioCase $scenario -Name 'E-C6' -Checkout 'Y' -Body {
     param($context)
     # 空の cache、取得元 X。barrier の上で取得を始め、入ったの印の後に RequestScriptReload を要求する（AC8）。
@@ -354,6 +566,41 @@ Add-ScenarioCase $scenario -Name 'E-C6b' -Checkout 'Y' -Body {
         Save-YState $context 'before'
         $summary.held = Invoke-HeldReload $context $session -Compile
         Save-YState $context 'after'
+    }
+}
+
+Add-ScenarioCase $scenario -Name 'E-C7' -Checkout 'Y' -Body {
+    param($context)
+    # 空の cache、取得元 X → Play → record が取得の待ちになったら、1 つの送る eval で IsRunning と入口の相を読んで script の reload を求める。
+    Set-DeliverySettings $context
+    Set-OriginRoot $context (Get-XOrigin $context)
+    return Invoke-EditorCase $context {
+        param($session, $summary)
+        Save-YState $context 'before'
+        Open-EmptyScene $context $session
+        $summary.play = Invoke-Play $context $session -WhileWaiting {
+            param($offset)
+            # 取得の待ちの record の 1 行（Edit mode のまま。移行の前なので eval を送ってよい）。
+            $acquiring = Wait-LogLine $session $offset '^\[PlayEntry\] policy: .*\| record: state=Acquiring\b.*$' 600000
+            if (-not $acquiring) { return [ordered]@{ observed=$false; reason='the Acquiring record line was not seen' } }
+            $sent = Send-ScenarioEditor $context $session -Code $readWaitThenReload
+            return [ordered]@{ observed=$true; answered=[bool]$sent.Answered; value="$($sent.Value)"; acquiringLine="$acquiring" }
+        }
+        Save-YState $context 'after'
+    }
+}
+
+Add-ScenarioCase $scenario -Name 'E-C8' -Checkout 'Y' -Body {
+    param($context)
+    # E-C1 の cache（P1 が install 済み）→ Play（取得を始めない）。
+    Set-DeliverySettings $context -Case 'E-C1'
+    Set-OriginRoot $context (Get-XOrigin $context)
+    return Invoke-EditorCase $context {
+        param($session, $summary)
+        Save-YState $context 'before' -Case 'E-C1'
+        Open-EmptyScene $context $session
+        $summary.play = Invoke-Play $context $session
+        Save-YState $context 'after' -Case 'E-C1'
     }
 }
 
