@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3c）
-- status: `B`（A3 凍結済み。Phase B の前）
+- status: `B`（Phase B の実装を終えた。B の後の動作確認の前）
 - branch: `claude/content-acquire-triggers`（PR の base は `develop`）
 - implementation base commit: `f0bad7c048478dbd7d4f5fc0ffd03bde11f885b5`（`develop`、2026-11-30。S4-3b・S4-4a・S4-4c の merge の後。A1〜外部計画レビュー 3 巡目は `3b79733b` の上で行った。§1 の「実測の方法」）
-- implementation head commit: `未固定`
+- implementation head commit: `4facc3cf928493cc91994e155818e7b632d8cfba`
 - A3 凍結記録: owner（root）、2026-11-30、revision 0（凍結版はこの記録を含む commit。凍結した内容は commit `e23bc27c3e6d254d3171f7e5468760854204198c` の本書に、§0 の凍結の記録と票、§1・§2.10・§2.12 の承認の記録を足した物）。根拠: owner の chat の指示（外部計画レビュー 6 巡目の確認と反映の後に凍結する。§2.10 の O-1〜O-4 はレビューの推奨のとおり）
 - risk: `high`（program の行は `normal`。Play の transaction に非同期の段を足し、取得の task と Play の入口と hook の依頼が同時に走る順と、domain reload をまたぐ寿命を決める。高リスクの例の「並行処理」「所有者・寿命」に当たる。Framework の公開 API・asmdef・`Scripts/Runtime/` は変えない）
 - owner: root（依頼者）
@@ -20,12 +20,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。
-  - 次の作業: §4 の順で実装する。順の 2 の初期 gate（E-C6・E-C6b の両方が AC8 の (b)）を通るまで 3 以降へ進まない。起点 filter・pwsh の test・全 EditMode 回帰（AC14）・機械検査を通して §6 を書き、B の出口の票を書く。残りの E 系列は B の後の動作確認と判定 C で行う。
+  - 次の Phase・役割: B の後の動作確認。
+  - 次の作業: 対象 head（上の implementation head）で、未実行の E 系列（E-C1〜E-C5、E-C7、E-C8）を driver（`tools/s43c-acquire-triggers.ps1`）で走らせ、§6「動作確認」に生の観測を書く。driver の B の後半の変更（Cleanup の外部 root、残りの case、E-C6b の probe の後始末）は実機で走らせていない。検証経路の期待と違う観測は B へ差し戻す。初期 gate の E-C6・E-C6b は §6 の観測（発見用）で、判定 C で走らせ直す。
   - 読む範囲: 既定（全節）。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
-  - 必要な権限: Unity の batch の test、窓のある Editor の起動（初期 gate の driver）、pwsh の test。
-  - 停止規則: §2.6、§4 の差し戻しの条件と owner の判断へ戻す条件。
+  - 必要な権限: 窓のある Editor の起動（driver）、Unity の batch（P1 の publish）、pwsh の test。
+  - 停止規則: §2.6、§4 の差し戻しの条件と owner の判断へ戻す条件。Unity の終了 stall は Harness README の停止規則。
   - 引き渡さないもの: 目的・利用者を変えて目的レビューをやり直す時は、2 欄の原文だけを渡す。
 
 ### 実測の方法
@@ -483,11 +483,37 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 
 ## 6. Phase B 実装結果
 
-- 実装:
-- HANDOFF との差:
-- 未実行:
-- implementation head commit:
-- Phase B 担当・モデル・ベンダー:
+- 実装（§4 の順）:
+  1. `ContentAcquireLauncher`: きっかけの名前（`ContentAcquireTriggers`）、始まり方（`ContentAcquireStartKind` と `ContentAcquireStart`）、internal の `Start(trigger)`・`Start(ContentAcquirePorts, trigger)`（`Deferred`・`Refused` は番号を使わず直近の結果を変えず `[ContentAcquire] <trigger> deferred|refused: <理由>` の 1 行だけ）、public の `Start()` と internal の `Start(ContentAcquirePorts)` は `Manual` の wrapper（番号と直近の結果の `Rejected`・`Failed` は今と同じ）、結果の欄 `operationId`・`trigger`・合流の key の 5 つ、`RunningOperationId`・`TryGetOutcome`・`SameInputsAsNow`、`ContentAcquirePorts.HoldReload`（既定は `LockReloadAssemblies`/`UnlockReloadAssemblies` の 1 回ずつ）と `WithAcquire`、`DefaultPorts` を internal に、`[InitializeOnLoad]` の static constructor の `[ContentAcquire] domain initialized`。`RunAndStore` は id の結果を `ContentAcquireOutcomes`（新規、`SessionState` の `OSM.ContentAcquire.Outcomes.v1`、直近 8 件）に保存し、直近の結果を置き、走っていない状態にしてから、`finally` で保留を離す（間に `await` なし）。
+  2. 初期 gate: driver の S0・P1・E-C6・E-C6b を作り、E-C6 と E-C6b を 1 回ずつ走らせた（発見用。下の「初期 gate の観測」）。両方が AC8 の (b) に当たったので 3 以降へ進んだ。
+  3. 基盤: `Invoke-ScenarioCommand` は checkout を使わない case で process を作らずに拒む（`base` が `command`、`failure` に原因、driver は非 0）。offline test と README の 2 行。
+  4. `PlayEntryRecord`: 状態 `Acquiring`（enum の末尾）、record の取得の欄（`Acquisition`。きっかけ・番号・id・始まり方・結果の状態・理由・対象・取得元・digest の出所・Play が使う revision）、`BeginAcquiring`、`CloseInterrupted`（渡された計画を保存し、RunPurpose と経路は前の record のまま）、Console の 1 行の取得の部分。
+  5. `PlayEntryDecision`: 計画の `Acquisition` と `WithAcquisition`、止まる計画（待ち、`Refused`、状態が変わった（再判定の rule と理由つき）、設定が変わった、取得の結果を足す、結果が見えない、待ちをやめた、取消の後の Warning）と `CloseInterruptedWait`。判定表の `Decide` は変えていない。`PlayEntryTransaction`: 相 `Acquiring`、取得の 5 つの port（既定は理由の無い `Refused` で、取得を配線しない既存の test は今のまま止まる）、`IsEntryIdle`、`AbandonWait`、D-3 の ①〜⑦（`TickAcquiring`）。介入の順は `Proceed` に移しただけで順は変えていない。
+  6. `PlayEntryInterceptor`: 取得の port の配線、static constructor の `CloseInterruptedWait`、`IsEntryIdle`・`IsWaitingForAcquisition`・`AbandonWait`。`PlayEntryWindow`: 待ちの間の RunPurpose・経路・「Acquire content」の無効、Cancel と「Stop waiting for Play」の tooltip と待ちの間の 1 行、「Script reloads are held until the acquisition finishes.」の 1 行、record の取得の欄。
+  7. `ContentAcquireRequests`（新規）: 規則の `ContentAcquireRequestProcessor`（port の型 `ContentAcquireRequestPorts`）と Unity の配線（batch では購読しない）。公開入口 `tools/content-acquire-request.ps1` と offline test。
+  8. driver の残りの case（E-C1〜E-C5、E-C7、E-C8）、`ScenarioDriver.Tests.ps1` の走査の列と `-DryRun` の順の test。
+- 初期 gate の観測（発見用。判定の入力ではない。run の原記録は driver のある worktree の `TestResults/scenario/s43c/gate1`・`gate2`、ローカルだけ）:
+  - checkout は登録済みの検証用 checkout（`osm-v/s43b-X`・`s43b-Y`。S4-3b の merge の後は使っていない。Library を使い回すため）を、手で対象の commit に detach して `-XRoot`・`-YRoot` で渡した。
+  - gate1（commit `50f38525`）: S0・P1（batch の publish、exit 0）は通った。E-C6・E-C6b は barrier の送る `eval` が compile に失敗し（`Unwrap` は拡張 method で、eval の code に `using` が無い）、取得は始まっていない（log に start の行が無い）。取得が始まっていないので gate の試行に数えず、driver を直した（型の名前で呼ぶ）。
+  - gate2（commit `372cb721`、`-Only E-C6,E-C6b,Cleanup`。X の transport は gate1 の P1 の物）: E-C6 は Editor の log で `[ContentAcquire] #1 start`（561 行の印の後）→ `#1 end state=Acquired`（652 行）→ `Reloading assemblies due to reload request.`（683 行）→ `[ContentAcquire] domain initialized`（696 行）。真の間の読み 3 回とも `IsRunning=True`・印が送った GUID と一致・入ったの印あり。E-C6b は start（521 行）→ probe の import（`isCompiling=True`）→ 真の間の読み 2 回（2 回目は 5 分後。compile は保留の間ずっと `isCompiling=True` のまま）とも印が一致 → end `Acquired`（667 行）→ `Reloading assemblies after finishing script compilation.`（734 行）→ `domain initialized`（818 行）。どちらも revision と digest は gate1 の P1 の head（`7b665535…`）、選んだ base の記録はその case の cache の entry が同じ revision・digest・`Declared`、cache の `installed/` に 1 件、`staging/` は空。AC8 の (b) に当たると読んだ（判定は Phase C の E-C6・E-C6b）。
+  - gate2 の Cleanup は「外部 root に基盤の印がありません」で失敗した: どの case も外部 root を基盤で作らず（`-PathOnly`）、製品が cache の directory を作ったため。Y の管理する file は戻っていた（Reset は先に走った）。外部 root（`D:\ovr\s43c\gate2`、この run が作った cache の 2 つ）は手で消した。driver は cache の directory を基盤で作るよう直した（`Get-ScenarioDirectory` を `-PathOnly` なしで呼ぶ）。
+- HANDOFF との差（B 適応。契約・責務配置・公開面は変えていない）:
+  - E-C6b の probe は、Editor の asmdef の下に ignore される置き場が無いので、ignore される `unity/Assets/OsmPlaySnapshot/Editor/S43cCompileProbe.cs`（Unity の既定の Editor assembly）に管理する file として置く。Play snapshot の回収は名前の形の違う folder に触れない（`SnapshotRoot.Classify` の `Malformed`）。gate2 で実 compile と compile の後の reload を起こした。
+  - E-C6b の終わりに probe の folder を AssetDatabase で消す（置き場に他の folder・file が無ければ置き場も消し、compile が済むまで待つ）。名前の形の違う folder が置き場に残ると、Play snapshot の回収が置き場を消さず、置き場の後始末を見る既存の test が落ちる（上の `7b405ab9` の全 run）。管理する file の probe もここで消えるが、基盤の復元は「書く前と同じく無い」として通る。
+  - E-C6b の reload の要求は、入ったの印を読んだ後に probe を管理する file として書き、次の送る `eval` で `ImportAsset` する（2 つの送る `eval`）。先に probe を書くと、取得の前に Editor が import して compile が済みうるため。印 → barrier の上で開始 → 入ったの印 → reload の要求 → 真の間の読み → 放す の順は AC8 のまま。
+  - D-8 の offline test は、既存の外部 command の test（Op15）がある `tools/Harness/tests/ScenarioUnity.Tests.ps1` に置いた（§3 の file の欄は `Scenario.Tests.ps1`）。既存の Op15 は checkout を使わない case で外部 command を走らせていたので、checkout を使う case に直した。§3 に無い file を変えたので AC15 の照合では差として読む。
+  - 待ちの間の「Play・移行に入ったのを見た」（D-3 の ①）は `EnteredPlayMode` の通知で記録する。待ちの tick で Editor が idle でない時は判定せずに次の tick を待つ（取り消した 2 度目の押下の移行の tick を「Play に入った」と読まないため）。
+  - 状態・設定が変わった、結果が見えない、待ちをやめた、reload で途切れた の `Blocked` は rule `NoVerifiedCandidate`・回復なし（取得を始めた行の rule。再判定の rule は理由に書く）。⑥⑦ と `Refused` は計画の rule と回復の値のまま。
+  - 先行の待ち（`Deferred`）の record の番号は、待っている間は 0 で、結果が出た時に結果の番号を写す（`ContentAcquireStart` は `Deferred` に番号を持たない）。合流（`Joined`）と先行の待ちの きっかけ は結果の `trigger` を写す。
+  - 行数が §3 の予想を超えた: `PlayEntryTransaction.cs` 239 → 423（+77%。予想 約 335）、`ContentAcquireLauncher.cs` 476 → 674（予想 約 510）、`PlayEntryRecord.cs` 445 → 521（予想 約 485、500 を超えた）、`ContentAcquireRequests.cs` 新規 246（予想 約 180）、driver 621（予想 約 450）、`ContentAcquireLauncherTests.cs` 455 → 613。どれも §3 の責務の中の増分（transaction は D-3 の 7 段と待ちの状態、launcher は始まり方の型と保留、record は取得の欄と Console の部分）で、分けていない。構造適合は Phase C が見る。
+- 実行した検証（対象 commit は下の implementation head。Unity は `osm-v/s43b-Y` を同じ commit に detach して `run-tests.ps1` を走らせた）:
+  - 起点 filter（§5）: XML の root `Passed`、total 237、passed 237、failed 0、skipped 0。
+  - 全 EditMode 回帰（AC14）: XML の root `Passed`、total 2927、passed 2867、failed 0、skipped 35、inconclusive 25（`-nographics` の VFX。`step.json` は この理由で `failed`・exit 1、AC14 の受容 (2)）。XML の完成（2026-11-30 22:21、端末の時刻）の後に Unity が終わらず（thread 1、CPU 時間は増え続けた）、Harness README の停止規則で 22:59:14 に止めた（command line が `osm-v/s43b-Y` の project、作成時刻が run の開始の後、親がその run の `run-tests.ps1` の pwsh を CIM で確かめ、`Terminate`。AC14 の受容 (3)）。この前の commit `7b405ab9` の全 run は failed 1（`EditorSnapshotCandidateIntegrationTests.SnapshotScenes_AreTakenReloadedAndReleased...` の「Play を出た後に置き場が無い」）。原因は初期 gate の E-C6b が Y に残した probe の folder（`Assets/OsmPlaySnapshot/Editor` と .meta）で、製品の失敗ではない。driver を直し（下の B 適応）、Y の残りを手で消して `4facc3cf` で走らせ直したのが上の数
+  - pwsh: `tools/Harness/tests/*.Tests.ps1` の 7 本（Harness 38、Scenario 25、ScenarioDriver 18、ScenarioUnity 29、UnityGate 21、UnityObservation 16、UnityTestRunner 31。failed 0）、`tools/content-acquire-request.tests.ps1`（5、failed 0）。
+  - 機械検査: `pwsh tools/contract-audit.ps1`（errors 0、warnings 0）、`pwsh tools/docs-audit.ps1`（errors 0。warnings 2 は他の HANDOFF の既存）、AC12 の `git grep`（該当なし）、`unity/Assets/OneStarMaker/` の差分なし、入口と依頼の処理の file に `reason` の文字列の比較なし。
+- 未実行: E 系列の E-C1〜E-C5・E-C7・E-C8（実機。B の後の動作確認と判定 C）。driver の後の変更（Cleanup の外部 root、残りの case）は `-DryRun` の offline test だけで、実機では走らせていない。
+- implementation head commit: `4facc3cf928493cc91994e155818e7b632d8cfba`
+- Phase B 担当・モデル・ベンダー: Claude Code の session（Anthropic）。
 
 ### 動作確認
 
