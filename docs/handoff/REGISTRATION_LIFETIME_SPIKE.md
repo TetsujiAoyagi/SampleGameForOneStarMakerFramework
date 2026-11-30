@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4c。S4-4 を 3 行に分けた時の分け方は program の S4-4a の行と、S4-4a の A3 の承認（2026-11-29）による）
-- status: `C'`（判定 C の判断で GO。両方の事象で答え A。C' の blind bundle を固定した。次は C' の独立監査）
+- status: `C'`（C' の 1 巡目で GO、阻害する findings なし。両方の事象で答え A。次は Phase D（owner の戻り後））
 - branch: `claude/registration-lifetime-spike`（PR の base は `develop`）
 - implementation base commit: `9bb745daae5f247f83570eb6d423b1e9a50c58a8`（`develop`、2026-11-29。S4-4a の merge の後）
 - implementation head commit: `d7b9dc992afe2584854f9d9328c6a2ef669add84`（2 回目の develop の merge。§6）
@@ -20,13 +20,13 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の実行担当が 2026-11-30 に task `s4-4c-registration-lifetime` へ `evidence stage` した（判定 C の実行の生の結果だけ。照合 script と判定の所見は入っていない）。取得案内は既存の引渡し先 `handoff-guides`（git 管理外。task 名の folder の `judgment-c-exec.md`）にある。送信側の別 process の fetch と閲覧は確認済み、受け手（判定 C の判断担当）の session での取得と閲覧も確認済み（2026-11-30）。判定 C の判断の照合 script・合成の fixture・出力は、別の bundle として同じ task へ `evidence stage` した（ローカル固定済み（未昇格）。取得案内は同じ folder の `judgment-c-decision.md`。送信側の別 process の fetch と閲覧は確認済み。受け手は Phase D）
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の判断担当が 2026-11-30 に task `s4-4c-registration-lifetime` へ `evidence stage` した（§7 の「判定 C の判断」の末尾に中身）。取得案内は `handoff-guides` の task 名の folder の `cprime-blind.md`（所見を含まない独立の案内）。送信側の別 process の fetch と閲覧は確認済み、受け手（C'）の session での取得確認は未了
 - 引継ぎ票:
-  - 次の Phase・役割: C' の独立監査（1 巡目。高コスト証拠は無いので最終 C'。§2.11）。担当は §5 の予約の順（Codex → Grok → Anthropic の別 session）で、進行役が起動の前に使えるかを確かめて選ぶ（§0 の「Phase C 系の進め方」）。
-  - 次の作業: C' の blind bundle を取得案内 `cprime-blind.md`（`handoff-guides` の task 名の folder）で fetch し、その中身だけから独立に監査する（中の README が file の一覧と実行したコマンドを示す）。PR、本書、同じ folder の他の取得案内は読まない。所見は blind bundle の外の C' の記録（本書の §8 の欄の項目）として返す。
-  - 読む範囲: なし（所定の blind 入力だけ。SKILL.md の表の C' の行）。
+  - 次の Phase・役割: Phase D（C / C' の突合、マージ判断、Evidence の保存・引渡し確認、harvest、削除）。owner の戻りを待つ（§0 の「Phase C 系の進め方」の範囲は C' まで）。
+  - 次の作業: §7 の判定 C の判断と §8 の C' を突き合わせる（どちらも GO、答えは両方の事象で A、阻害する findings なし）。マージ判断の後、review-evidence の「Phase D の保存・引渡し確認」に従って判定 C の実行・判断の evidence bundle と C' の blind bundle（いずれもローカル固定済み（未昇格））の扱いを決め、§0 の harvest to の先へ答え A を写し、実験の code（§3 の file、`.gitattributes` の 1 行（DC-2）、Spikes の folder）と本書を削除する。
+  - 読む範囲: §0、§2.5、§2.7、§3、§4、§6〜§8。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。C' は PR を読まないので、照合は起動指示の SHA と blind bundle の README の base / head で行う。
-  - 必要な権限: Artifact Storage の通常操作（`fetch`。`tools/Artifacts/README.md` の「エージェント操作の事前承認」。非仮想化の pwsh、sandbox 外）。Unity と資格情報は要らない（同じテストの再実行は必須でない）。
-  - 停止規則: §2.6。
-  - 引き渡さないもの: 発見 C と判定 C の所見（§7）、判定 C の実行・判断の取得案内（`judgment-c-exec.md`・`judgment-c-decision.md`）を C' に渡さない（§5 の「保存と受け渡し」）。C' の後、突き合わせは Phase D（owner の戻り後）。
+  - 必要な権限: Artifact Storage の通常操作（promote・fetch）、PR のマージは owner の判断。
+  - 停止規則: §2.6。突合で食い違いが出たら owner に返す。
+  - 引き渡さないもの: なし。
   - Phase C 系の進め方（進行役、2026-11-30）: 動作確認・発見 C・判定 C（実行担当と判断担当を別の session にする）・C' は、進行役が非対話の CLI の新しい session として順に起こす。範囲は C' までで、Phase D は owner の戻りを待つ。owner は不在で、質問・承認に答えられない。各担当は確認を求めず、§2.6 の停止規則か B・A への差し戻しの条件に当たったら、理由を自分の Phase 欄に書いて commit して終える。他の session・subagent の担当を起こさない（Phase の受け渡しは進行役が行う）。push と PR の状態ブロックの更新は進行役が行う。
     - 独立性: 動作確認・発見 C・判定 C は B と同じ model（Anthropic、Claude Opus 5.5）の新しい session で行い、各 Phase 欄の担当に「独立性制約あり（B と同じ model、owner 受容）」と書く。C' は §5 の予約の順（Codex → Grok → Anthropic の別 session）で、進行役が起動の前に使えるかを確かめて選ぶ。
     - 権限: owner は進行役への依頼で本書の §0 に従って進めることを指示した。各票の「必要な権限」の範囲（Unity の batch・窓のある Editor・driver・検証用の checkout の操作・`ScriptCompilationDuringPlay` の読み書き、判定 C の evidence bundle の Artifact Storage の通常操作）は、各担当が session ごとの許可を取り直さずに行う。範囲の外（資格情報の登録、外部への配布、製品の code・設定・asmdef の参照の変更）は行わずに止める。
@@ -580,19 +580,19 @@ program §8 の S4-4c の行の項目と、S4-4a の HANDOFF が S4-4c へ送っ
 
 ## 8. Phase C'
 
-- 担当方式:
-- 種別と巡:
-- 受け取った決定記録の版:
-- 使用したblind audit bundle の取得案内・状態:
-- 確認範囲・方法:
-- 判定:
-- 現在の問いを阻害する findings:
-- 後続スライスへ移送する findings:
-- 残存リスク:
-- 監査できなかった範囲:
-- 独立性:
-- 発見 C / 判定 C 結論の事前閲覧・設計実装への関与:
-- 担当・モデル:
+- 担当方式: AI。進行役が非対話の CLI（cursor-agent、`--mode=ask`）で新しい session として起こした。
+- 種別と巡: 最終 C'（1 巡目。高コスト証拠は無い）。
+- 受け取った決定記録の版: 版 0（blind bundle の `decision-record.md`。前巡の裁定なし）。
+- 使用したblind audit bundle の取得案内・状態: §0 の C' blind bundle の欄の取得案内（`cprime-blind.md`）。進行役が 2026-11-30 に fetch し（全 entry の検証を通過）、中身を加工せずに C' の packet に置いた。packet には bundle の外の物として、run `jc1` の zip を展開しただけの写し、head の source の一部（spike の file、driver、基盤、spike が呼ぶ製品の層）の `git archive`、監査の規則の写し（`phase-c-prime.md` と `phases-and-handoff.md` の該当節）、指示書を足した。発見 C・判定 C の所見と本書は入れていない。
+- 確認範囲・方法: 凍結した計画（§1〜§5）の §2.4・§2.5 で、run `jc1` の record を自分で読んで判定した。主 1・主 2 の 3 process ずつの観測点の全行、対照の `Clean-1`・`KeepNoReload-1`・`CompileNoKeep` の 3 process の Or と Lpre、9 つの対照 process の Lpre-O5、Build の record、`driver.jsonl`、主 1・主 2 の Editor の log の reload の穴（3 箇所）、全ての Editor の log の Exception の検索、回帰の XML の結果属性と `step.json`・`stall-note.txt`、offline の出力、diff の stat と name-status、`source/` の probe・gate・層。
+- 判定: **GO**。主 1（`KeepEnterReload`）・主 2（`CompileInPlay`）とも **A**、全体 A。F は付かず、process の間の観測の違いの印も付かない。R は両方「消える」（reload の後の境界で `listed=true`・総数 0・D 0・非 D 0・同定不能 0）、H は「閉じる」（2 つの lock が `opened`）、N は「成り立つ」（`success`、O6 は総数 1・D 1）、Lpre は「取れる」（主 1 は O5、主 2 は Or と O5。Dispose `ok`、直前直後の総数 0）、L は「取れる」、X は 0（Compile の 6 process の `exit-1` から O4 の間の `UICommon was disabled before its panel became ready.` は数える区間の外、終了の後の `ObjectDisposedException` も区間の外）。AC1・AC5・AC7・AC8 を record と XML で確かめた。誤って A に見える道（一覧の取得の失敗、同定不能の root、別 identity、lock の取り違え、gate の field が読めない、reload が起きていない）は、この run では閉じていると読んだ。
+- 現在の問いを阻害する findings: なし。
+- 後続スライスへ移送する findings: なし（A の写しは §2.5 が結論に添える移送で、欠陥の指摘ではない）。
+- 残存リスク: 測った範囲の外（Player、上書き 2 層、複数の directory、Scene の load、Play を止めてから compile する設定、`RequestScriptReload` だけの reload、Editor の再起動、別の PC）は未測定。`UICommon` の例外は登録を残さない対照 3 にも同じ位置で出るので答えに入らない。SampleGame が Play の中の compile の後も動き続けるかは所有なしの別の問い。AC6 の照合コマンドの範囲に develop の merge が入る時の読み（スライス自身の差は `stat-merged-develop-to-head.txt`）と、`.gitattributes` の 1 行が §3 の表の外にあること（Phase D に patch と一緒に消す）を添えた。
+- 監査できなかった範囲: Unity の再実行はしていない。`jc1-run-root.files.tsv` の SHA-256 と展開した bytes の全件照合はしていない。回帰の `unity.log` と `results.xml` は結果属性・failed・`[s44c]`・stall の記録だけを見た。Editor の log の reload の穴は主 1 の 1 process の 2 箇所と主 2 の 1 process の 1 箇所を開き、残りは検索だけ。対照の 2・3 の process は Lpre・Or・開始行と `case-end` で揃え、観測点の全行は読んでいない。
+- 独立性: 独立性制約あり。C' は Phase B〜C（Anthropic）と違う系列（xAI）だが、Phase A の凍結の直後に PR の `@cursoragent review`（中身は Grok）が revision 2 の計画を見ており、Phase A に関与した系列である。§5 の予約の第 1 の Codex CLI は、起動の前の最小の probe が利用上限の応答を返した（2026-11-30 の 10 時台、回復は 11:39 と表示）ので、予約の順の次の Grok にした。
+- 発見 C / 判定 C 結論の事前閲覧・設計実装への関与: なし（packet に発見 C・判定 C の所見、本書の §0・§7、PR を入れていない。担当は Phase B〜C の設計・実装に関与していない）。
+- 担当・モデル: xAI の Grok 4.7（cursor-agent、`grok-4.7-high`、`--mode=ask`）。所要約 9 分、tool の呼び出し 93 回。ask mode のため担当は file を書かず、答えの全文は最終メッセージ（stream-json）にある。進行役（Anthropic、Claude Opus 5.5）が本欄へ写した。
 
 ## 9. Phase D
 
