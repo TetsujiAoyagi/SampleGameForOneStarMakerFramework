@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Text;
@@ -12,7 +13,7 @@ using OneStarMaker.Runtime.BuildContent.Distribution;
 namespace OneStarMaker.Tests.BuildContent.Distribution
 {
     /// <summary>
-    /// 取得の調停（HANDOFF §2.4 の段と止まる規則、AC1・AC2・AC3・AC5・AC8）。表の行は 3 種類の取得元（<see cref="OriginKind"/>）で同じ結果になる。
+    /// 取得の調停の段と止まる規則。表の行は 4 種類の取得元（<see cref="OriginKind"/>。HTTP を含む）で同じ結果になる。
     /// 一覧の差の検査は、他に cache へ書く者がいない temp の cache で行う。
     /// </summary>
     public sealed class ContentAcquisitionTests
@@ -302,6 +303,109 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That(result.BytesOriginId, Is.Null);
             Assert.That(result.Attempts.Last().Outcome, Is.EqualTo("AlreadyInstalled"));
             Assert.That(result.Attempts.Last().ReadManifest, Is.True);
+        }
+
+        // ─── LAN の取得元で足した物（進捗、どの thread でもよいこと、申告の食い違い、content fetch の取得物）───
+
+        [Test]
+        public async Task HeadDeclaresADigestTheManifestDoesNotHave_IsAnIntegrityFailure([Values] OriginKind kind)
+        {
+            var root = _fixture.OriginRoot(1);
+            OriginFixture.Publish(root, "r1");
+            OriginFixture.WriteHead(root, "r1");
+            OriginFixture.DeclareDigest(root, new string('d', 64));
+
+            var result = await Acquire(OriginFixture.Create(kind, "o1", root));
+
+            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.IntegrityFailure), result.Reason);
+            Assert.That(Outcomes(result), Is.EqualTo(new[] { "Target:Target", "Fetch:DigestMismatch" }));
+            Assert.That(_fixture.Installed(), Is.Empty);
+        }
+
+        [Test]
+        public async Task Progress_CountsDeliveredContentBytesPerOrigin_FromZero([Values] OriginKind kind)
+        {
+            var first = _fixture.OriginRoot(1);
+            var second = _fixture.OriginRoot(2);
+            const string payload = "a payload that is delivered in several reads";
+            OriginFixture.Publish(first, "r1", payload);
+            OriginFixture.WriteHead(first, "r1");
+            OriginFixture.Publish(second, "r1", payload);
+            // 先の取得元は同じ大きさで違う bytes を渡し、最後まで渡した後に整合性の失敗になる（次の取得元へ進む）。
+            File.WriteAllText(Path.Combine(first, "r1", "content", "payload.bin"), payload.ToUpperInvariant());
+            var reports = new List<ContentAcquisitionProgress>();
+            var progress = new SyncProgress(reports.Add);
+
+            var result = await ContentAcquisition.AcquireAsync(_fixture.Request(),
+                new[] { OriginFixture.Accept(OriginFixture.Create(kind, "o1", first)), OriginFixture.Accept(OriginFixture.Create(kind, "o2", second)) },
+                _fixture.Store(), CancellationToken.None, progress);
+
+            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.Acquired), result.Reason);
+            var total = Encoding.UTF8.GetByteCount(payload);
+            Assert.That(reports.Select(x => x.TotalBytes).Distinct(), Is.EqualTo(new[] { (long)total }));
+            var origins = reports.Select(x => x.OriginId).Distinct().ToArray();
+            Assert.That(origins, Has.Length.EqualTo(2));
+            foreach (var origin in origins)
+            {
+                var delivered = reports.Where(x => x.OriginId == origin).Select(x => x.DeliveredBytes).ToArray();
+                Assert.That(delivered.First(), Is.Zero, "取得元ごとに 0 から数える");
+                Assert.That(delivered, Is.Ordered, "取得元ごとに渡した bytes は減らない");
+            }
+            Assert.That(reports.Last().OriginId, Is.EqualTo(origins[1]));
+            Assert.That(reports.Last().DeliveredBytes, Is.EqualTo(total), "最後の報告は全体の bytes");
+
+            reports.Clear();
+            var again = await ContentAcquisition.AcquireAsync(_fixture.Request(),
+                new[] { OriginFixture.Accept(OriginFixture.Create(kind, "o1", first)) }, _fixture.Store(), CancellationToken.None, progress);
+            Assert.That(again.State, Is.EqualTo(ContentAcquisitionState.AlreadyInstalled));
+            Assert.That(reports, Is.Empty, "到着点に在る時は content の bytes を報告しない");
+        }
+
+        [Test]
+        public async Task OnTheThreadPoolWithoutASynchronizationContext_TheRealAcquisitionInstalls()
+        {
+            var root = _fixture.OriginRoot(1);
+            var digest = OriginFixture.Publish(root, "r1");
+            OriginFixture.WriteHead(root, "r1");
+            SynchronizationContext? context = new SynchronizationContext();
+
+            var result = await Task.Run(() =>
+            {
+                context = SynchronizationContext.Current;
+                return ContentAcquisition.AcquireAsync(_fixture.Request(), new[] { OriginFixture.Accept(ContentOrigins.Directory("o1", root)) },
+                    _fixture.Store(), CancellationToken.None);
+            });
+
+            Assert.That(context, Is.Null);
+            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.Acquired), result.Reason);
+            Assert.That(result.ManifestSha256, Is.EqualTo(digest));
+            Assert.That(_fixture.Installed(), Is.EqualTo(new[] { "set/r1" }));
+        }
+
+        [Test]
+        public async Task ContentFetchLayout_AnswersAPinnedQueryOnly()
+        {
+            // Artifacts の content fetch の取得物（transport.json を root に持つ 1 revision の directory）を <root>/<revision>/ に置く。head は無い。
+            var fetched = Path.Combine(_fixture.Root, "fetched");
+            var pin = OriginFixture.Publish(fetched, "r7");
+            var origin = OriginFixture.Accept(ContentOrigins.Directory("fetched", fetched));
+
+            var pinned = await ContentAcquisition.AcquireAsync(_fixture.Request(new ContentPin("r7", pin)), new[] { origin }, _fixture.Store(),
+                CancellationToken.None);
+            Assert.That(pinned.State, Is.EqualTo(ContentAcquisitionState.Acquired), pinned.Reason);
+            Assert.That(pinned.DigestAuthority, Is.EqualTo(ContentDigestAuthority.Pinned));
+            Assert.That(pinned.ManifestSha256, Is.EqualTo(pin));
+
+            var unpinnedCache = new ContentCacheStore(Path.Combine(_fixture.Root, "cache-unpinned"));
+            var unpinned = await ContentAcquisition.AcquireAsync(_fixture.Request(), new[] { origin }, unpinnedCache, CancellationToken.None);
+            Assert.That(unpinned.State, Is.EqualTo(ContentAcquisitionState.NotFound), unpinned.Reason);
+        }
+
+        private sealed class SyncProgress : IProgress<ContentAcquisitionProgress>
+        {
+            private readonly Action<ContentAcquisitionProgress> _report;
+            internal SyncProgress(Action<ContentAcquisitionProgress> report) => _report = report;
+            public void Report(ContentAcquisitionProgress value) => _report(value);
         }
     }
 }

@@ -706,6 +706,13 @@ function Invoke-ScenarioCommand {
     # 外部 command（hook や任意の観測）を走らせ、終わるまで待つ。引数・終了コード・出力・時刻を record に残す。
     param([Parameter(Mandatory)] [psobject]$Context, [Parameter(Mandatory)] [string]$Executable, [AllowEmptyCollection()] [string[]]$Arguments = @(),
         [string]$WorkingDirectory = '', [int]$TimeoutMs = 600000, [switch]$KillOnTimeout, [hashtable]$Environment = @{})
+    # checkout を使わない case では process を作らずに拒む。終了を確かめられなかった時に、どの checkout に触れたかを基盤は知らず、
+    # 「確かめられない command が checkout に触れていたかもしれない」状態が残るため。checkout に触れる command はその checkout を使う
+    # case で走らせる。使い方が出来た行が、理由と offline test を付けて緩める。
+    if (-not $Context.Checkout) {
+        Add-ScenarioFailure $Context 'command' "checkout を使わない case では外部 command を走らせません（checkout を使う case で走らせます）: $Executable"
+        return [pscustomobject]@{ Status='rejected'; ExitCode=$null; Output=''; Signaled=$false; Forced=$false; Pid=$null }
+    }
     if ($Context.DryRun) { return [pscustomobject]@{ Status='dry-run'; ExitCode=$null; Output=''; Signaled=$false; Forced=$false; Pid=$null } }
     $index = Get-ScenarioProcessIndex $Context 'command'
     $request = Use-ScenarioStarter $Context 'command' $TimeoutMs ([bool]$KillOnTimeout)
@@ -726,13 +733,53 @@ function Start-ScenarioHelper {
     # checkout を使わない case で起動した物は driver の呼び出しの終わりである。確かめられなければ、前者は
     # その checkout を、後者はこの呼び出しの全ての checkout を隔離する。checkout に触れる補助の process は、
     # その checkout を使う case で起動する。-Only の続きの実行をまたいでは生かさない。
+    # ReadyFile を渡すと、補助の process がその file を書くまで待って中身を返す（Ready。port など、起動の後に決まる値を受け取る口）。
+    # 書く前に process が終わった時と、ReadyTimeoutMs を過ぎた時は、基盤の失敗として case に残して Ready を $null にする
+    # （止めない。終了は上のとおり TimeoutMs と KillOnTimeout で確かめる）。補助の process は file を temp に書いてから rename で置く。
     param([Parameter(Mandatory)] [psobject]$Context, [Parameter(Mandatory)] [string]$Executable, [AllowEmptyCollection()] [string[]]$Arguments = @(),
-        [string]$WorkingDirectory = '', [int]$TimeoutMs = 60000, [switch]$KillOnTimeout, [hashtable]$Environment = @{})
+        [string]$WorkingDirectory = '', [int]$TimeoutMs = 60000, [switch]$KillOnTimeout, [hashtable]$Environment = @{},
+        [string]$ReadyFile = '', [int]$ReadyTimeoutMs = 60000)
     if ($Context.DryRun) { return $null }
     [void](Use-ScenarioStarter $Context 'helper' $TimeoutMs ([bool]$KillOnTimeout))
     $handle = Start-ScenarioHelperProcess -Start $script:LedgerStarter -Executable $Executable -Arguments $Arguments -WorkingDirectory $WorkingDirectory -Environment $Environment
     Add-ScenarioEvent $Context.State 'helper-start' $Context ([ordered]@{ pid=$handle.Id; startedUtc=$handle.StartedAt; argv=@($Arguments) })
-    return [pscustomobject]@{ Pid=$handle.Id; StartedUtc=$handle.StartedAt }
+    $ready = $null
+    if ($ReadyFile) { $ready = Wait-ScenarioHelperReady -Context $Context -Handle $handle -Path $ReadyFile -TimeoutMs $ReadyTimeoutMs }
+    return [pscustomobject]@{ Pid=$handle.Id; StartedUtc=$handle.StartedAt; Ready=$ready }
+}
+
+function Wait-ScenarioHelperReady {
+    param([psobject]$Context, [psobject]$Handle, [string]$Path, [int]$TimeoutMs)
+    $clock = $Context.State.Seams.Clock
+    $deadline = $clock.Now().AddMilliseconds($TimeoutMs)
+    while ($true) {
+        $text = Read-ScenarioReadyFile $Path
+        if ($null -ne $text) {
+            Add-ScenarioEvent $Context.State 'helper-ready' $Context ([ordered]@{ pid=$Handle.Id; path=$Path; state='ready' })
+            return $text
+        }
+        # 終了の確かめ（handle の signal）は case の終わりの台帳の仕事のまま。ここでは「書く前に終わった」ことだけを見る。
+        if ([bool]$Handle.WaitForExit(0)) {
+            Add-ScenarioEvent $Context.State 'helper-ready' $Context ([ordered]@{ pid=$Handle.Id; path=$Path; state='exited' })
+            Add-ScenarioFailure $Context 'helper-ready' "補助の process（PID $($Handle.Id)）が ready の file を書く前に終わりました: $Path"
+            return $null
+        }
+        if ($clock.Now() -ge $deadline) {
+            Add-ScenarioEvent $Context.State 'helper-ready' $Context ([ordered]@{ pid=$Handle.Id; path=$Path; state='timeout' })
+            Add-ScenarioFailure $Context 'helper-ready' "補助の process（PID $($Handle.Id)）の ready の file が期限（$TimeoutMs ms）までに現れませんでした: $Path"
+            return $null
+        }
+        $clock.Sleep(100)
+    }
+}
+
+function Read-ScenarioReadyFile {
+    # 空の file と、書き手が開いている間の読みの失敗は「まだ」として扱う。
+    param([string]$Path)
+    if (-not [IO.File]::Exists($Path)) { return $null }
+    try { $text = [IO.File]::ReadAllText($Path) } catch [IO.IOException] { return $null }
+    if ([string]::IsNullOrWhiteSpace($text)) { return $null }
+    return $text
 }
 
 # --- 窓のある Editor ----------------------------------------------------------

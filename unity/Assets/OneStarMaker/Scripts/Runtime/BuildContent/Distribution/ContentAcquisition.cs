@@ -27,21 +27,38 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
     /// 判定と guard の照合にだけ使い、install の根拠にしない（installer は自分で読み直し、期待 digest で照合する）。
     /// 対象の組を決めた後に別の revision へは進まない。取得元の型や id で分岐しない。
     /// </para>
+    /// <para>
+    /// どの thread から呼んでもよい（Unity の main thread を要らない）。取得元の呼び出しは thread pool の上で行い
+    /// （<see cref="ContentOriginCallScope"/>）、呼び手の取消で待たずに打ち切る。同じ cache root に同時に 2 つ呼ぶと、後の方は cache の lock で
+    /// 到着点の側の失敗になる（合流はしない）。
+    /// </para>
     /// </summary>
     public static class ContentAcquisition
     {
         public static Task<ContentAcquisitionResult> AcquireAsync(ContentAcquisitionRequest request,
             IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken)
-            => AcquireAsync(request, origins, store, cancellationToken, null);
+            => AcquireAsync(request, origins, store, cancellationToken, (IProgress<ContentAcquisitionProgress>?)null, null);
+
+        /// <param name="progress">installer へ渡した content の bytes の報告（<see cref="ContentAcquisitionProgress"/>）を受ける。
+        /// 読みの thread から同期に呼ばれる（同期 context へ移さない。表示へ移すのは受け手の仕事）。</param>
+        public static Task<ContentAcquisitionResult> AcquireAsync(ContentAcquisitionRequest request,
+            IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken,
+            IProgress<ContentAcquisitionProgress>? progress)
+            => AcquireAsync(request, origins, store, cancellationToken, progress, null);
+
+        internal static Task<ContentAcquisitionResult> AcquireAsync(ContentAcquisitionRequest request,
+            IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken,
+            ContentAcquisitionHooks? hooks)
+            => AcquireAsync(request, origins, store, cancellationToken, null, hooks);
 
         internal static async Task<ContentAcquisitionResult> AcquireAsync(ContentAcquisitionRequest request,
             IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken,
-            ContentAcquisitionHooks? hooks)
+            IProgress<ContentAcquisitionProgress>? progress, ContentAcquisitionHooks? hooks)
         {
             if (request == null) throw new ArgumentNullException(nameof(request));
             if (origins == null || origins.Any(x => x == null)) throw new ArgumentNullException(nameof(origins));
             if (store == null) throw new ArgumentNullException(nameof(store));
-            var run = new Run(request, origins, store, hooks);
+            var run = new Run(request, origins, store, hooks, progress, cancellationToken);
             try { return await run.ExecuteAsync(cancellationToken); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
@@ -56,6 +73,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             private readonly IReadOnlyList<ContentAcquisitionOrigin> _origins;
             private readonly ContentCacheStore _store;
             private readonly ContentAcquisitionHooks? _hooks;
+            private readonly IProgress<ContentAcquisitionProgress>? _progress;
+            private readonly CancellationToken _caller;
             private readonly List<ContentAcquisitionAttempt> _attempts = new();
             private readonly List<string> _diagnostics = new();
             // 取得元の後片付けの失敗。打ち切った task の後片付けは別の thread から来るので、Finish で _diagnostics へ移す。
@@ -69,12 +88,14 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             private ContentDigestAuthority? _authority;
 
             internal Run(ContentAcquisitionRequest request, IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store,
-                ContentAcquisitionHooks? hooks)
+                ContentAcquisitionHooks? hooks, IProgress<ContentAcquisitionProgress>? progress, CancellationToken caller)
             {
                 _request = request;
                 _origins = origins;
                 _store = store;
                 _hooks = hooks;
+                _progress = progress;
+                _caller = caller;
             }
 
             internal async Task<ContentAcquisitionResult> ExecuteAsync(CancellationToken token)
@@ -99,7 +120,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                             Attempt(ContentAcquisitionStage.Target, origin, "PinRequired", "This origin is trusted only with a pin.");
                             continue;
                         }
-                        var query = await ContentOriginGuard.FindAsync(origin.Origin, new ContentOriginQuery(_request.ContentSet, _request.Target), token);
+                        var query = await ContentOriginGuard.FindAsync(origin.Origin, new ContentOriginQuery(_request.ContentSet, _request.Target), token,
+                            _cleanupFailures.Enqueue);
                         var outcome = query.Outcome == ContentQueryOutcome.Found && query.Entry!.DeclaredManifestSha256 == null
                             ? ContentQueryOutcome.MissingDigest : query.Outcome;
                         if (ContentAcquisitionRules.ForQuery(outcome).Action != ContentAcquisitionAction.Proceed)
@@ -139,7 +161,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     if (i != targetIndex)
                     {
                         var query = await ContentOriginGuard.FindAsync(origin.Origin,
-                            new ContentOriginQuery(_request.ContentSet, _request.Target, _revision), token);
+                            new ContentOriginQuery(_request.ContentSet, _request.Target, _revision), token, _cleanupFailures.Enqueue);
                         if (ContentAcquisitionRules.ForQuery(query.Outcome).Action != ContentAcquisitionAction.Proceed)
                         {
                             Attempt(ContentAcquisitionStage.Fetch, origin, query.Outcome.ToString(), query.Reason);
@@ -148,7 +170,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         entry = query.Entry;
                     }
 
-                    using var guard = new ContentOriginGuard(origin.Origin, entry!, _digest!, _hooks?.BeforeEndOfFileReturned, _cleanupFailures.Enqueue);
+                    using var guard = new ContentOriginGuard(origin.Origin, entry!, _digest!, _hooks?.BeforeEndOfFileReturned,
+                        _cleanupFailures.Enqueue, _progress, _caller);
                     _guard = guard;
                     var pre = await guard.PreReadManifestAsync(token);
                     var preOutcome = pre.Outcome;
@@ -305,6 +328,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 string? bytesOriginId = null)
             {
                 // 取得元の後片付けを結果を作る前に済ませ、その失敗を診断に入れる（返した結果を後から変えない。遅れた分は入らない）。
+                // 破棄の待ちは呼び手の取消で打ち切る（塞いだ破棄で結果を返せなくならない）。
                 _guard?.Dispose();
                 _guard = null;
                 var removed = new List<string>();

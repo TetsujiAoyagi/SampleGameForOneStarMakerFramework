@@ -52,6 +52,11 @@ namespace SampleGame.DependOnAll.Editor.Build
             ApplyImports = AssetDatabase.Refresh,
             IsCompilingOrUpdating = () => EditorApplication.isCompiling || EditorApplication.isUpdating,
             RunOverlay = RunOverlay,
+            StartAcquisition = () => ContentAcquireLauncher.Start(ContentAcquireTriggers.PlayEntry),
+            RunningAcquisitionId = () => ContentAcquireLauncher.RunningOperationId,
+            FindAcquisitionOutcome = id => ContentAcquireLauncher.TryGetOutcome(id, out var outcome) ? outcome : null,
+            SameAcquisitionInputs = id => (ContentAcquireLauncher.SameInputsAsNow(id, out var reason), reason),
+            PublishAcquiring = PlayEntryRecord.BeginAcquiring,
         });
 
         /// <summary>
@@ -72,7 +77,56 @@ namespace SampleGame.DependOnAll.Editor.Build
             PlaySnapshotSession.SourceChanged += PlayEntryRecord.MarkSourceChanged;
             // batch には Toolbar が無い。
             if (!Application.isBatchMode) PlayEntryRecord.Changed += PlayEntryWindow.RefreshToolbar;
+            // script の reload の直前: transaction を閉じ、判定を待っていた押下を理由つきの Blocked で record に残す。
+            AssemblyReloadEvents.beforeAssemblyReload += OnBeforeAssemblyReload;
+            CloseInterruptedWait();
         }
+
+        /// <summary>
+        /// script の reload の直前。transaction を閉じ（以後の tick と ExitingEditMode は何もしない）、取り消した押下の判定を待っていた
+        /// 時だけ、返った計画を record に保存する（record は保存だけ。窓は reload の直前なので開かず、reload の後に record から出る）。
+        /// 本体の全体を囲み、例外（保存、Changed の購読者の Toolbar の更新など）を外へ出さない: 同じ時点の launcher の取消を止めない。
+        /// </summary>
+        private static void OnBeforeAssemblyReload()
+        {
+            try
+            {
+                var plan = Transaction.OnBeforeAssemblyReload();
+                if (plan != null) PlayEntryRecord.MarkBlocked(null, plan);
+            }
+            catch (Exception ex)
+            {
+                try { Debug.LogException(ex); }
+                catch (Exception) { }
+            }
+        }
+
+        /// <summary>
+        /// Editor の起動と domain reload の後: 取得の待ちはメモリにあり reload で消えるので、record が取得の待ちのまま残っていれば閉じる。
+        /// 待っていた id の結果が残っていれば record に写す（閉じるかと計画は <see cref="PlayEntryDecision.CloseInterruptedWait"/> が決める）。
+        /// </summary>
+        private static void CloseInterruptedWait()
+        {
+            try
+            {
+                var document = PlayEntryRecord.Load();
+                if (document == null) return;
+                var acquisition = document.record.acquisition;
+                var outcome = acquisition != null && ContentAcquireLauncher.TryGetOutcome(acquisition.operationId, out var found) ? found : null;
+                var plan = PlayEntryDecision.CloseInterruptedWait(document.record.state, acquisition, outcome);
+                if (plan != null) PlayEntryRecord.CloseInterrupted(plan);
+            }
+            catch (Exception ex) { Debug.LogException(ex); }
+        }
+
+        /// <summary>入口が何もしていない（再 Play も取得の待ちも無い）。取得の依頼の処理はこの時だけ取得を始める。</summary>
+        internal static bool IsEntryIdle => Transaction.IsEntryIdle;
+
+        /// <summary>入口が Play を待たせて取得の終わりを待っている。</summary>
+        internal static bool IsWaitingForAcquisition => Transaction.CurrentPhase == PlayEntryTransaction.Phase.Acquiring;
+
+        /// <summary>窓の「Stop waiting for Play」。この Play の待ちだけを捨てる（取得は続く）。待っていなければ何もしない。</summary>
+        internal static bool AbandonWait() => Transaction.AbandonWait();
 
         /// <summary>SceneResourceMap の Scene 名（Prepare の時点の asset から読む。map が無ければ例外で、入口は準備の失敗として扱う）。</summary>
         private static HashSet<string> ReadSceneResourceMapNames()
@@ -179,6 +233,19 @@ namespace SampleGame.DependOnAll.Editor.Build
             Debug.Log(PlayEntryRecord.LogPrefix + "Addressables Play Mode Script set to 'Use Asset Database' for source Play.");
         }
 
+        /// <summary>取得の操作が走っている間の、候補の段の拒否の理由（固定の句 <c>Content acquisition is running</c> を含む）。</summary>
+        internal const string AcquisitionRunningReason =
+            "Content acquisition is running; cancel it or wait until it finishes, then press Play again.";
+
+        /// <summary>
+        /// 取得の操作が走っている間は候補を選ばず（検証もしない）、理由を返す。走っていなければ選択の結果をそのまま返す。
+        /// 取得は対象を決める間と manifest の先の読みの間は cache の lock を持たないので、lock の拒否には頼れない: その間に検証した revision を、
+        /// 後で取得の容量の確保が消しうる。走っていることで拒否すれば、同じ Editor の中で検証から登録までの間に取得の install が入らない
+        /// （取得は Play の間と移行の間に始まらない）。判定の規則と回復の値は変えない（候補なしとして扱われる）。
+        /// </summary>
+        internal static PlayEntryCandidateSelection SelectUnlessAcquiring(bool acquisitionRunning, Func<PlayEntryCandidateSelection> select) =>
+            acquisitionRunning ? new PlayEntryCandidateSelection(null, AcquisitionRunningReason, Array.Empty<string>()) : select();
+
         private static PlayEntryFacts CollectFacts(bool validateCandidate)
         {
             var facts = new PlayEntryFacts { IsBatchMode = Application.isBatchMode };
@@ -240,8 +307,9 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 var cacheRoot = VerifyPlayLauncher.ResolveCacheRoot(ContentDeliveryWindow.LoadSettings().cacheRoot);
                 // 取得で選んだ base の記録（無ければ今の並び。読めなくても例外を漏らさず Warning になる）。
-                var selection = PlayEntryCandidates.Select(cacheRoot, declaration, VerifyPlayLauncher.Target, SampleGameBuildPurposes.FirstSceneOf,
-                    ContentBaseSelection.Read(ContentBaseSelection.DefaultPath, cacheRoot, declaration.Name, VerifyPlayLauncher.Target));
+                var selection = SelectUnlessAcquiring(ContentAcquireLauncher.IsRunning, () => PlayEntryCandidates.Select(cacheRoot, declaration,
+                    VerifyPlayLauncher.Target, SampleGameBuildPurposes.FirstSceneOf,
+                    ContentBaseSelection.Read(ContentBaseSelection.DefaultPath, cacheRoot, declaration.Name, VerifyPlayLauncher.Target)));
                 facts.Candidate = selection.Candidate;
                 facts.CandidateFailure = selection.Failure;
                 facts.CandidateWarnings = selection.Warnings;

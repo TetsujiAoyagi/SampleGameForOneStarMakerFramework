@@ -79,6 +79,25 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
     public enum ContentAcquisitionStage { Target = 1, Arrival = 2, Fetch = 3 }
 
+    /// <summary>
+    /// 取得の進捗: 1 つの取得元から installer へ渡した content の file の bytes の累計と、対象の manifest の content の全体の bytes。
+    /// 取得元ごとに 0 から数える（次の取得元へ進むと、その取得元の最初の報告は 0）。<c>transport.json</c> は数えない。
+    /// 到着点に既に在る時（<see cref="ContentAcquisitionState.AlreadyInstalled"/>）は報告しない。
+    /// </summary>
+    public sealed class ContentAcquisitionProgress
+    {
+        public ContentAcquisitionProgress(string originId, long deliveredBytes, long totalBytes)
+        {
+            OriginId = originId ?? throw new ArgumentNullException(nameof(originId));
+            DeliveredBytes = deliveredBytes;
+            TotalBytes = totalBytes;
+        }
+
+        public string OriginId { get; }
+        public long DeliveredBytes { get; }
+        public long TotalBytes { get; }
+    }
+
     /// <summary>1 つの取得元に当たった 1 回の記録。</summary>
     public sealed class ContentAcquisitionAttempt
     {

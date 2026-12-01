@@ -2,9 +2,11 @@
 
 using System;
 using System.Collections.Generic;
+using System.Globalization;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
+using OneStarMaker.Build.Selection;
 using OneStarMaker.Runtime.BuildContent.Distribution;
 using UnityEditor;
 using UnityEngine;
@@ -16,6 +18,16 @@ namespace SampleGame.DependOnAll.Editor.Build
     internal sealed class ContentAcquireOutcome
     {
         public int operation;
+        /// <summary>操作の id（GUID）。番号は domain reload で 1 から振り直されるので、待ち手はこの id で結果を結ぶ。始まらなかった操作は空。</summary>
+        public string operationId = "";
+        /// <summary>操作を始めたきっかけ（<see cref="ContentAcquireTriggers"/> の名前）。</summary>
+        public string trigger = "";
+        /// <summary>操作の合流の key（<see cref="ContentAcquireKey"/> の 5 つの値）。終わった後に今の設定と合流になるかを比べ直すために残す。</summary>
+        public string keyRunPurpose = "";
+        public string keyCacheRoot = "";
+        public long keyDiskBudgetBytes;
+        public string keyOriginRoot = "";
+        public string keyLanBaseUrl = "";
         /// <summary><see cref="ContentAcquisitionState"/> の名前か、始まらなかった時の <c>Rejected</c>、予期しない例外の <c>Failed</c>。</summary>
         public string state = "";
         public string reason = "";
@@ -38,6 +50,12 @@ namespace SampleGame.DependOnAll.Editor.Build
         public string[] warnings = Array.Empty<string>();
         public string startedUtc = "";
         public string finishedUtc = "";
+        /// <summary>
+        /// 中断の理由（機械が読む）。<see cref="ContentAcquireInterruptions.CodeUnload"/> は script の reload の直前の取消で終わった操作
+        /// （止まるのを待つ上限を超えた時を含む）。他は空（利用者の取消の <c>Canceled</c> も空）。依頼の処理と実機の照合はこの欄で分け、
+        /// <see cref="reason"/> の文では分けない。
+        /// </summary>
+        public string interruption = "";
 
         [Serializable]
         internal sealed class Attempt
@@ -50,37 +68,74 @@ namespace SampleGame.DependOnAll.Editor.Build
         }
     }
 
-    /// <summary>取得の操作の外の世界。単体 test が差し替える 5 つの口。</summary>
+    /// <summary><see cref="ContentAcquireOutcome.interruption"/> の値。</summary>
+    internal static class ContentAcquireInterruptions
+    {
+        /// <summary>script の reload の直前に launcher が取り消した（code unload）。</summary>
+        internal const string CodeUnload = "CodeUnload";
+    }
+
+    /// <summary>取得の操作の外の世界。単体 test が差し替える 6 つの口。thread pool への切り替えは口にせず、launcher の固定の code に置く。</summary>
     internal sealed class ContentAcquirePorts
     {
         internal ContentAcquirePorts(Func<string?> editorBusyReason, Func<ContentAcquireSettings> loadSettings, Func<DateTime> utcNow,
             Action<ContentBaseSelectionEntry> saveSelection,
-            Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, CancellationToken, Task<ContentAcquisitionResult>> acquire)
+            Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, IProgress<ContentAcquisitionProgress>,
+                CancellationToken, Task<ContentAcquisitionResult>> acquire,
+            Func<Task, TimeSpan, bool>? waitForWorker = null)
         {
             EditorBusyReason = editorBusyReason;
             LoadSettings = loadSettings;
             UtcNow = utcNow;
             SaveSelection = saveSelection;
             Acquire = acquire;
+            WaitForWorker = waitForWorker ?? WaitWithoutThrowing;
         }
 
-        /// <summary>Play の間・Play への移行の間・compile の間なら理由。取得はこの時に始まらない（cache に触れない）。</summary>
+        /// <summary>
+        /// 取得の本体だけを差し替えた複製（他の口は同じ物）。実機の検証が、製品の reload の前の取消の道を通したまま取得の途中に
+        /// 止まる点を作るために使う。
+        /// </summary>
+        internal ContentAcquirePorts WithAcquire(Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore,
+            IProgress<ContentAcquisitionProgress>, CancellationToken, Task<ContentAcquisitionResult>> acquire) =>
+            new(EditorBusyReason, LoadSettings, UtcNow, SaveSelection, acquire, WaitForWorker);
+
+        /// <summary>
+        /// script の reload の直前の処理が、取り消した取得の worker の task の終わりを上限まで待つ口。上限までに終わったか（成功・
+        /// <c>Faulted</c>・<c>Canceled</c> のどれでも真）を返し、投げない。main thread を塞ぐので、待つのは worker の task だけにする
+        /// （main thread の続きを要る task を待つと止まる）。単体 test は偽を返す物に差し替えて、時刻を使わずに上限への到達を作る。
+        /// </summary>
+        internal Func<Task, TimeSpan, bool> WaitForWorker { get; }
+
+        /// <summary>
+        /// 既定の待ち方。<see cref="Task.Wait(TimeSpan)"/> は <c>Faulted</c>・<c>Canceled</c> の task で投げるので使わず、task の待ち
+        /// handle だけを見る。
+        /// </summary>
+        internal static bool WaitWithoutThrowing(Task task, TimeSpan limit) =>
+            task.IsCompleted || ((IAsyncResult)task).AsyncWaitHandle.WaitOne(limit);
+
+        /// <summary>Play の間・Play への移行の間・compile の間なら理由。取得はこの時に始まらない（cache に触れない）。main thread で呼ぶ。</summary>
         internal Func<string?> EditorBusyReason { get; }
+        /// <summary>取得の入力の設定。<see cref="ContentAcquireLauncher.Start()"/> の main thread の同期の区間で 1 回だけ呼ぶ。</summary>
         internal Func<ContentAcquireSettings> LoadSettings { get; }
         internal Func<DateTime> UtcNow { get; }
         internal Action<ContentBaseSelectionEntry> SaveSelection { get; }
-        internal Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, CancellationToken, Task<ContentAcquisitionResult>> Acquire { get; }
+        /// <summary>取得の本体。thread pool の上（同期 context なし）で呼ばれる。</summary>
+        internal Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, IProgress<ContentAcquisitionProgress>,
+            CancellationToken, Task<ContentAcquisitionResult>> Acquire { get; }
     }
 
-    /// <summary>取得の開始のたびに読む設定（Delivery 窓の cache root・budget、入口の RunPurpose、host の取得元の列）。</summary>
+    /// <summary>取得の開始のたびに読む設定（Delivery 窓の cache root・budget、入口の RunPurpose、host の取得元の列とそれを決めた値）。</summary>
     internal sealed class ContentAcquireSettings
     {
-        internal ContentAcquireSettings(string cacheRoot, long diskBudgetBytes, string runPurpose, IReadOnlyList<ContentAcquisitionOrigin> origins,
-            string selectionPath, IReadOnlyList<string> notes)
+        internal ContentAcquireSettings(string cacheRoot, long diskBudgetBytes, string runPurpose, string originRoot, string lanBaseUrl,
+            IReadOnlyList<ContentAcquisitionOrigin> origins, string selectionPath, IReadOnlyList<string> notes)
         {
             CacheRoot = cacheRoot;
             DiskBudgetBytes = diskBudgetBytes;
             RunPurpose = runPurpose;
+            OriginRoot = originRoot;
+            LanBaseUrl = lanBaseUrl;
             Origins = origins;
             SelectionPath = selectionPath;
             Notes = notes;
@@ -89,6 +144,10 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal string CacheRoot { get; }
         internal long DiskBudgetBytes { get; }
         internal string RunPurpose { get; }
+        /// <summary>取得元の列を決めた値（手元の取得元の root）。合流の key に入る。</summary>
+        internal string OriginRoot { get; }
+        /// <summary>取得元の列を決めた値（LAN の URL。使わなければ空）。合流の key に入る。</summary>
+        internal string LanBaseUrl { get; }
         internal IReadOnlyList<ContentAcquisitionOrigin> Origins { get; }
         internal string SelectionPath { get; }
         /// <summary>設定を既定に戻した理由など、結果の Warning に載せる注意。</summary>
@@ -96,23 +155,213 @@ namespace SampleGame.DependOnAll.Editor.Build
     }
 
     /// <summary>
+    /// 合流の key: 取得の結果を変えうる取得の入力の組（宣言、cache root、budget、取得元の列を決める値）。id・信頼・順は host の固定なので、
+    /// 取得元の列は手元の root と LAN の URL で決まる。cache root は大小文字と末尾の区切りを無視して比べる。
+    /// </summary>
+    internal sealed class ContentAcquireKey : IEquatable<ContentAcquireKey>
+    {
+        internal ContentAcquireKey(string runPurpose, string cacheRoot, long diskBudgetBytes, string originRoot, string lanBaseUrl)
+        {
+            RunPurpose = runPurpose;
+            CacheRoot = ContentBaseSelection.NormalizeCacheRoot(cacheRoot);
+            DiskBudgetBytes = diskBudgetBytes;
+            OriginRoot = originRoot;
+            LanBaseUrl = lanBaseUrl;
+        }
+
+        internal string RunPurpose { get; }
+        internal string CacheRoot { get; }
+        internal long DiskBudgetBytes { get; }
+        internal string OriginRoot { get; }
+        internal string LanBaseUrl { get; }
+
+        public bool Equals(ContentAcquireKey? other) =>
+            other != null && string.Equals(RunPurpose, other.RunPurpose, StringComparison.Ordinal)
+                          && string.Equals(CacheRoot, other.CacheRoot, StringComparison.OrdinalIgnoreCase)
+                          && DiskBudgetBytes == other.DiskBudgetBytes
+                          && string.Equals(OriginRoot, other.OriginRoot, StringComparison.Ordinal)
+                          && string.Equals(LanBaseUrl, other.LanBaseUrl, StringComparison.Ordinal);
+
+        public override bool Equals(object? obj) => Equals(obj as ContentAcquireKey);
+        public override int GetHashCode() => StringComparer.OrdinalIgnoreCase.GetHashCode(CacheRoot);
+    }
+
+    /// <summary>走っている取得がある時の、新しい要求の扱い。</summary>
+    internal enum ContentAcquireAdmission { Start, Join, Reject }
+
+    /// <summary>取得の操作を始める者の名前（結果の <c>trigger</c> 欄に残す）。</summary>
+    internal static class ContentAcquireTriggers
+    {
+        /// <summary>窓のボタンと eval の public の <see cref="ContentAcquireLauncher.Start()"/>。</summary>
+        internal const string Manual = "Manual";
+        /// <summary>Play の入口（検証済みの base が無い Play を待たせて取る）。</summary>
+        internal const string PlayEntry = "PlayEntry";
+        /// <summary>取得の依頼の file（checkout の hook か公開入口の script）。</summary>
+        internal const string Request = "Request";
+    }
+
+    /// <summary>
+    /// きっかけが使う開始の結果の種類。呼び手（Play の入口、依頼の処理）はこの種類だけで分け、理由の文字列で分けない。
+    /// </summary>
+    internal enum ContentAcquireStartKind
+    {
+        /// <summary>新しい操作を始めた。</summary>
+        Started,
+        /// <summary>同じ取得の入力で走っている操作に合流した。</summary>
+        Joined,
+        /// <summary>今は始められないが、Editor が idle に戻るか走っている操作が終われば始められる。</summary>
+        Deferred,
+        /// <summary>同じ入力では何度呼んでも始まらない（設定の読みの失敗）。</summary>
+        Refused,
+    }
+
+    /// <summary>
+    /// <see cref="ContentAcquireLauncher.Start(ContentAcquirePorts, string)"/> の結果。<see cref="ContentAcquireStartKind.Started"/> と
+    /// <see cref="ContentAcquireStartKind.Joined"/> だけが操作（番号と id）を持つ。<see cref="ContentAcquireStartKind.Deferred"/> は、合流の
+    /// key が違う操作が走っている時だけ待つべきその操作の id を持ち、Editor が忙しい時は空。
+    /// </summary>
+    internal sealed class ContentAcquireStart
+    {
+        internal ContentAcquireStart(ContentAcquireStartKind kind, int operation, string operationId, string waitFor, string reason,
+            string trigger = "")
+        {
+            Kind = kind;
+            Trigger = trigger;
+            Operation = operation;
+            OperationId = operationId;
+            WaitFor = waitFor;
+            Reason = reason;
+        }
+
+        internal ContentAcquireStartKind Kind { get; }
+        /// <summary>始めた・合流した操作の番号（他は 0）。</summary>
+        internal int Operation { get; }
+        /// <summary>始めた・合流した操作の id（他は空）。</summary>
+        internal string OperationId { get; }
+        /// <summary>始めた・合流した操作のきっかけ（合流した時は走っている操作を始めたきっかけ。他は空）。待ち手の record が待ちの間から示す。</summary>
+        internal string Trigger { get; }
+        /// <summary><see cref="ContentAcquireStartKind.Deferred"/> で、合流の key が違って走っている操作の id（Editor が忙しい時と他の種類は空）。</summary>
+        internal string WaitFor { get; }
+        /// <summary>始まらなかった理由（<see cref="ContentAcquireStartKind.Deferred"/>・<see cref="ContentAcquireStartKind.Refused"/>）。診断だけに使う。</summary>
+        internal string Reason { get; }
+    }
+
+    /// <summary>進捗の最新の値（<see cref="ContentAcquireLauncher.ProgressJson"/> はこれの JSON）。新しい操作の始めに番号を変え、bytes を 0 に戻す。</summary>
+    [Serializable]
+    internal sealed class ContentAcquireProgressView
+    {
+        public int operation;
+        public string originId = "";
+        public long deliveredBytes;
+        public long totalBytes;
+    }
+
+    /// <summary>
     /// 取得の操作: 入口で選んである RunPurpose の宣言について、host の取得元の列から head の 1 件を取得・検証・install し、選んだ base を
     /// 記録し、Play（経路 Built）が使う revision を確かめて結果の文を作る。利用者が始める 1 回の取得という 1 つの変更理由と寿命に属する。
     /// <para>
-    /// 状態: 走っている操作 1 つと直近の結果を static に持つ（Editor の process の間。domain reload で失われ、選んだ base の記録は残る）。
-    /// Delivery 窓の Prepare と同じく main thread の上で非同期に走る。結果は窓の文と Console の 1 行で示し、dialog を出さない。
+    /// 状態: 走っている操作 1 つと直近の結果と進捗の最新の値を static に持つ（Editor の process の間。domain reload で失われ、選んだ base の記録は残る）。
+    /// <see cref="Start()"/> は main thread の同期の区間で設定を 1 回だけ読み、その snapshot から合流の key と要求と取得元の列を作る。
+    /// 取得の本体（調停・install）は thread pool の上で走り、Editor の main thread を塞がない。結果の後の処理（選んだ base の記録、
+    /// Play が使う revision の確かめ、Console）と、直近の結果を置くこと・走っていないにすることは main thread で、この順に行う
+    /// （Play の入口は <see cref="IsRunning"/> を見て、走っている間は候補を検証せずに拒否する）。
+    /// 結果は窓の文と Console の 1 行で示し、dialog を出さない。
+    /// </para>
+    /// <para>
+    /// 走っている間の 2 つ目の <see cref="Start()"/>: 取得の入力が同じなら合流して走っている操作の番号を返し（取得元への取得は 1 回）、
+    /// 違えば新しい番号で拒否する（走っている操作は古い設定のまま続く）。取消は操作の全体に効く。
     /// eval からは <see cref="Start()"/> の操作の番号と、<see cref="LastResultJson"/> の <c>operation</c> で今回の操作を結び付けて読む。
     /// </para>
+    /// <para>
+    /// script の reload（domain の unload）は取得の終わりを待たない: reload の直前の callback が、その domain の受け付けを閉じ、走っている
+    /// 操作を取り消し、worker の task の終わりを上限（<see cref="ReloadWaitLimit"/>）まで待ち、その操作の結果を中断の理由つきで保存する。
+    /// 取得は reload をまたいで続かず、reload の後に自動で始め直さない（窓と Play は利用者がもう一度押し、依頼は処理中の file が戻って
+    /// 処理し直される）。上限は callback が main thread を返すまでの最長で、reload 全体の上限ではない（取消を見ない区間の worker が
+    /// 止まるまで Unity が reload を待つ）。
+    /// </para>
     /// </summary>
+    [InitializeOnLoad]
     public static class ContentAcquireLauncher
     {
         private const string LogPrefix = "[ContentAcquire] ";
         private const int RootSchemaVersion = 2;
-        private static int _operation;
-        private static CancellationTokenSource? _cancellation;
-        private static ContentAcquireOutcome? _last;
 
-        public static bool IsRunning => _cancellation != null;
+        /// <summary>reload の直前の取消で止まった操作の結果の理由（利用者向けの文。制御は <see cref="ContentAcquireOutcome.interruption"/> で行う）。</summary>
+        internal const string ReloadCanceledReason =
+            "Canceled because scripts were reloaded (code unload) during the acquisition. It does not resume by itself; acquire again.";
+
+        /// <summary>reload の直前の取消の後、上限までに worker が止まらなかった操作の結果の理由。</summary>
+        internal const string ReloadUnstoppedReason =
+            "Canceled because scripts were reloaded (code unload), but the acquisition did not stop within the 5-second wait before the reload; "
+            + "the reload itself waits until it stops. Nothing from it is used; acquire again.";
+
+        /// <summary>reload の直前の callback が受け付けを閉じた後の開始の拒否の理由（同じ domain の中では再び受け付けない）。</summary>
+        internal const string ReloadAdmissionClosedReason = "Scripts are being reloaded; acquisition can start again after the reload.";
+
+        /// <summary>reload の直前の callback が取り消した worker の task の終わりを待つ上限（reload 全体の上限ではない）。</summary>
+        internal static readonly TimeSpan ReloadWaitLimit = TimeSpan.FromSeconds(5);
+
+        private static int _operation;
+        private static RunningOperation? _running;
+        private static ContentAcquireOutcome? _last;
+        // reload の直前の callback が最初に立てる。寿命は domain（新しい domain では static の初期値で開いている）。立った後の
+        // Start は設定を読まずに Deferred を返す: 上限を超えた worker が cache の lock を持ちうるので、同じ domain の中で再び受け付けると
+        // その lock と取り合い、reload が始まった世代から新しい取得を始める理由も無い。
+        private static bool _admissionClosed;
+        private static readonly object ProgressGate = new();
+        private static ContentAcquireProgressView _progress = new();
+
+        // domain の始まり（Editor の起動と各 reload）の 1 行と、reload の直前の callback の購読（domain ごとに 1 回）。実機の検証は、
+        // この行と取得の start・reload・end の行の順で、reload が取得の終わりを待たなかったかを読む。Unity 自身の行は版で変わるので
+        // この行の代わりにしない。
+        static ContentAcquireLauncher()
+        {
+            AssemblyReloadEvents.beforeAssemblyReload += OnBeforeAssemblyReloadEvent;
+            Debug.Log(LogPrefix + "domain initialized");
+        }
+
+        /// <summary>
+        /// 走っている操作の状態（domain の static。操作と同じ寿命）。reload の直前の callback が使う口は、操作を始めた時の
+        /// <see cref="Ports"/> のもの（後の Start の ports で混ぜない）。
+        /// </summary>
+        private sealed class RunningOperation
+        {
+            internal RunningOperation(int operation, string operationId, string trigger, Snapshot snapshot, ContentAcquirePorts ports,
+                CancellationTokenSource cancellation, string startedUtc)
+            {
+                Operation = operation;
+                OperationId = operationId;
+                Trigger = trigger;
+                Snapshot = snapshot;
+                Ports = ports;
+                Cancellation = cancellation;
+                StartedUtc = startedUtc;
+            }
+
+            internal int Operation { get; }
+            internal string OperationId { get; }
+            internal string Trigger { get; }
+            internal Snapshot Snapshot { get; }
+            internal ContentAcquirePorts Ports { get; }
+            internal CancellationTokenSource Cancellation { get; }
+            internal string StartedUtc { get; }
+            /// <summary>取得の本体（thread pool の上）。<see cref="Start(ContentAcquirePorts, string)"/> の同期の区間の中で入る。</summary>
+            internal Task<ContentAcquisitionResult> Worker { get; set; } = null!;
+        }
+
+        /// <summary>id ごとの結果の保存先。単体 test は既定（<see cref="SessionState"/>）のまま使う。</summary>
+        internal static ContentAcquireOutcomes Outcomes => ContentAcquireOutcomes.Session;
+
+        public static bool IsRunning => _running != null;
+
+        /// <summary>走っている操作の id（走っていなければ空）。</summary>
+        internal static string RunningOperationId => _running?.OperationId ?? string.Empty;
+
+        /// <summary>この domain の受け付けが reload の直前の callback で閉じたか。</summary>
+        internal static bool AdmissionClosed => _admissionClosed;
+
+        /// <summary>id の操作の結果（直近 <see cref="ContentAcquireOutcomes.Capacity"/> 件の範囲）。走っている・無い・押し出された時は偽。</summary>
+        internal static bool TryGetOutcome(string operationId, out ContentAcquireOutcome outcome) => Outcomes.TryGet(operationId, out outcome);
 
         /// <summary>直近の結果の操作の番号（まだ無ければ 0）。</summary>
         public static int LastOperation => _last?.operation ?? 0;
@@ -120,73 +369,258 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>直近の結果の JSON（まだ無ければ空）。</summary>
         public static string LastResultJson => _last == null ? string.Empty : JsonUtility.ToJson(_last, true);
 
+        /// <summary>
+        /// 進捗の最新の値の JSON（欄は <c>operation</c>・<c>originId</c>・<c>deliveredBytes</c>・<c>totalBytes</c>）。新しい操作の始めに
+        /// <c>operation</c> をその番号にし、bytes を 0 に戻す。取得の thread が更新するので、どの thread から読んでもよい。
+        /// </summary>
+        public static string ProgressJson
+        {
+            get
+            {
+                lock (ProgressGate) return JsonUtility.ToJson(_progress, true);
+            }
+        }
+
         internal static ContentAcquireOutcome? LastResult => _last;
 
-        /// <summary>取得を始め、この Editor の process の中で 1 ずつ増える操作の番号を返す。拒否した時も番号と理由を直近の結果に残す。</summary>
+        internal static ContentAcquireProgressView Progress
+        {
+            get
+            {
+                lock (ProgressGate)
+                    return new ContentAcquireProgressView
+                    {
+                        operation = _progress.operation, originId = _progress.originId,
+                        deliveredBytes = _progress.deliveredBytes, totalBytes = _progress.totalBytes,
+                    };
+            }
+        }
+
+        /// <summary>取得を始め、この Editor の process の中で 1 ずつ増える操作の番号を返す。拒否した時も番号と理由を直近の結果に残す。
+        /// 走っている取得と同じ取得の入力なら、その操作の番号を返す（合流）。</summary>
         public static int Start() => Start(DefaultPorts());
 
-        public static void Cancel() => _cancellation?.Cancel();
+        public static void Cancel() => _running?.Cancellation.Cancel();
 
+        /// <summary>
+        /// 走っている操作の key と要求の key から、新しく始めるか・合流するか・拒否するかを決める（Unity の API を呼ばない）。
+        /// </summary>
+        internal static ContentAcquireAdmission Admit(ContentAcquireKey? running, ContentAcquireKey requested) =>
+            running == null ? ContentAcquireAdmission.Start
+            : running.Equals(requested) ? ContentAcquireAdmission.Join
+            : ContentAcquireAdmission.Reject;
+
+        /// <summary>
+        /// 窓のボタンと eval の口（きっかけ <see cref="ContentAcquireTriggers.Manual"/>）。始まらなかった時も新しい番号を使い、直近の結果に
+        /// <c>Rejected</c>（Editor が忙しい、入力が違う操作が走っている）か <c>Failed</c>（設定の読みが投げた）を残す。
+        /// </summary>
         internal static int Start(ContentAcquirePorts ports)
         {
-            var operation = ++_operation;
-            var rejection = IsRunning ? "Another acquisition is running." : ports.EditorBusyReason();
-            if (rejection != null)
+            var start = Start(ports, ContentAcquireTriggers.Manual);
+            switch (start.Kind)
             {
-                _last = new ContentAcquireOutcome
-                {
-                    operation = operation, state = "Rejected", reason = rejection,
-                    startedUtc = ports.UtcNow().ToString("O"), finishedUtc = ports.UtcNow().ToString("O"),
-                };
-                Debug.Log(LogPrefix + "#" + operation + " end state=Rejected " + rejection);
-                return operation;
+                case ContentAcquireStartKind.Deferred: return Unstarted(ports, "Rejected", start.Reason);
+                case ContentAcquireStartKind.Refused: return Unstarted(ports, "Failed", start.Reason);
+                default: return start.Operation;
             }
-            var cancellation = new CancellationTokenSource();
-            _cancellation = cancellation;
-            Running = RunAndStore(ports, operation, cancellation);
+        }
+
+        /// <summary>製品の口できっかけの取得を始める（Play の入口と依頼の処理が呼ぶ）。</summary>
+        internal static ContentAcquireStart Start(string trigger) => Start(DefaultPorts(), trigger);
+
+        /// <summary>
+        /// きっかけの取得の開始。合流するか・待つか・始めるかは <see cref="Admit"/> だけが決め、ここはその答えと Editor の忙しさと
+        /// 設定の読みの成否を始まり方に写す。<see cref="ContentAcquireStartKind.Deferred"/>・<see cref="ContentAcquireStartKind.Refused"/>
+        /// は番号を使わず直近の結果を変えない（窓の直近の結果を入口や依頼の拒否で上書きしない）。reload の直前の callback が受け付けを
+        /// 閉じた後は、設定を読まずに待つべき id の無い Deferred を返す。
+        /// </summary>
+        internal static ContentAcquireStart Start(ContentAcquirePorts ports, string trigger)
+        {
+            // (0) reload が始まった domain では始めない（理由は _admissionClosed）。設定も Editor の状態も読まない。
+            if (_admissionClosed) return NotStarted(trigger, ContentAcquireStartKind.Deferred, string.Empty, ReloadAdmissionClosedReason);
+            // (1) 走っていない時は、設定を読む前に Editor の状態を見る（Play・移行・compile の間は cache に触れない）。
+            if (!IsRunning)
+            {
+                var busy = ports.EditorBusyReason();
+                if (busy != null) return NotStarted(trigger, ContentAcquireStartKind.Deferred, string.Empty, busy);
+            }
+            // (2) 設定の読みと要求の作りはここで 1 回だけ（worker は読み直さない）。投げても外へ出さない。
+            Snapshot snapshot;
+            try { snapshot = TakeSnapshot(ports); }
+            catch (Exception ex) { return NotStarted(trigger, ContentAcquireStartKind.Refused, string.Empty, ex.Message); }
+            // (3) 走っている操作の状態・取消・snapshot は、後の Start の成否に依らず変えない。
+            var running = _running;
+            switch (Admit(running?.Snapshot.Key, snapshot.Key))
+            {
+                case ContentAcquireAdmission.Join:
+                    Debug.Log(LogPrefix + "#" + running!.Operation + " joined by a request with the same settings (" + trigger + ").");
+                    return new ContentAcquireStart(ContentAcquireStartKind.Joined, running.Operation, running.OperationId, string.Empty, string.Empty,
+                        running.Trigger);
+                case ContentAcquireAdmission.Reject:
+                    return NotStarted(trigger, ContentAcquireStartKind.Deferred, running!.OperationId,
+                        "Another acquisition with different settings (declaration, cache root, budget or origins) is running; "
+                        + "it continues with its settings. Cancel it or wait for it to finish.");
+            }
+            var operation = ++_operation;
+            var operationId = Guid.NewGuid().ToString("N");
+            lock (ProgressGate) _progress = new ContentAcquireProgressView { operation = operation };
+            var op = new RunningOperation(operation, operationId, trigger, snapshot, ports, new CancellationTokenSource(),
+                ports.UtcNow().ToString("O"));
+            _running = op;
+            // worker の task は最初の await より前（この同期の区間の中）に走っている操作の欄へ入れる。reload の直前の callback が待つのはこれ。
+            op.Worker = StartWorker(op);
+            Running = RunAndStore(op);
+            return new ContentAcquireStart(ContentAcquireStartKind.Started, operation, operationId, string.Empty, string.Empty, trigger);
+        }
+
+        private static ContentAcquireStart NotStarted(string trigger, ContentAcquireStartKind kind, string waitFor, string reason)
+        {
+            Debug.Log(LogPrefix + trigger + " " + (kind == ContentAcquireStartKind.Deferred ? "deferred" : "refused") + ": " + reason);
+            return new ContentAcquireStart(kind, 0, string.Empty, waitFor, reason);
+        }
+
+        // public の Start() の今の契約: 始まらなかった時も新しい番号を使い、直近の結果に残す。
+        private static int Unstarted(ContentAcquirePorts ports, string state, string reason)
+        {
+            var operation = ++_operation;
+            var now = ports.UtcNow().ToString("O");
+            _last = new ContentAcquireOutcome
+            {
+                operation = operation, trigger = ContentAcquireTriggers.Manual, state = state, reason = reason, startedUtc = now, finishedUtc = now,
+            };
+            Debug.Log(LogPrefix + "#" + operation + " end state=" + state + " " + reason);
             return operation;
+        }
+
+        /// <summary>
+        /// id の操作の合流の key と今の設定の key が <see cref="Admit"/> で合流になるか（待っていた取得の後に設定が変わったかを入口が知る）。
+        /// 操作の key が見つからない、今の設定の読みが投げた時は偽で、<paramref name="reason"/> に理由を返す。
+        /// </summary>
+        internal static bool SameInputsAsNow(string operationId, out string reason) => SameInputsAsNow(DefaultPorts(), operationId, out reason);
+
+        internal static bool SameInputsAsNow(ContentAcquirePorts ports, string operationId, out string reason)
+        {
+            ContentAcquireKey? key = null;
+            var running = _running;
+            if (running != null && running.OperationId == operationId) key = running.Snapshot.Key;
+            else if (TryGetOutcome(operationId, out var outcome))
+                key = new ContentAcquireKey(outcome.keyRunPurpose, outcome.keyCacheRoot, outcome.keyDiskBudgetBytes, outcome.keyOriginRoot, outcome.keyLanBaseUrl);
+            if (key == null)
+            {
+                reason = "The settings of acquisition " + operationId + " are not known.";
+                return false;
+            }
+            Snapshot now;
+            try { now = TakeSnapshot(ports); }
+            catch (Exception ex)
+            {
+                reason = "The current settings could not be read: " + ex.Message;
+                return false;
+            }
+            reason = string.Empty;
+            return Admit(key, now.Key) == ContentAcquireAdmission.Join;
         }
 
         /// <summary>直近に始めた操作の task（例外を外へ出さない）。単体 test が終わりを待つための口。</summary>
         internal static Task Running { get; private set; } = Task.CompletedTask;
 
-        private static async Task RunAndStore(ContentAcquirePorts ports, int operation, CancellationTokenSource cancellation)
+        /// <summary><see cref="Start(ContentAcquirePorts)"/> が main thread で 1 回読んだ設定と、そこから作った値。</summary>
+        internal sealed class Snapshot
         {
-            ContentAcquireOutcome outcome;
-            try { outcome = await RunAsync(ports, operation, cancellation.Token); }
-            catch (Exception ex)
+            internal Snapshot(ContentAcquireSettings settings, BuildPurposeDeclaration declaration, ContentAcquisitionRequest request,
+                ContentAcquireKey key)
             {
-                outcome = new ContentAcquireOutcome { operation = operation, state = "Failed", reason = ex.Message, finishedUtc = ports.UtcNow().ToString("O") };
-                Debug.LogException(ex);
+                Settings = settings;
+                Declaration = declaration;
+                Request = request;
+                Key = key;
             }
-            // 直近の結果を置いてから「走っていない」にする（読み手は IsRunning が偽で番号が今回なら終わりと読む）。
-            _last = outcome;
-            _cancellation = null;
-            cancellation.Dispose();
-            Debug.Log(LogPrefix + "#" + operation + " end state=" + outcome.state + " revision=" + outcome.revision + " play=" + outcome.playRevision);
+
+            internal ContentAcquireSettings Settings { get; }
+            internal BuildPurposeDeclaration Declaration { get; }
+            internal ContentAcquisitionRequest Request { get; }
+            internal ContentAcquireKey Key { get; }
         }
 
-        internal static async Task<ContentAcquireOutcome> RunAsync(ContentAcquirePorts ports, int operation, CancellationToken token)
+        private static Snapshot TakeSnapshot(ContentAcquirePorts ports)
         {
             var settings = ports.LoadSettings();
             var declaration = SampleGameBuildPurposes.Find(settings.RunPurpose);
-            var outcome = new ContentAcquireOutcome
-            {
-                operation = operation, cacheRoot = settings.CacheRoot, contentSet = declaration.Name, target = VerifyPlayLauncher.Target,
-                startedUtc = ports.UtcNow().ToString("O"),
-            };
-            var warnings = new List<string>(settings.Notes);
-            Debug.Log(LogPrefix + "#" + operation + " start " + declaration.Name + " cache=" + settings.CacheRoot);
+            // Unity の API（版の読み）は main thread のここで読み、worker へは値だけを渡す。
             var request = new ContentAcquisitionRequest(declaration.Name, VerifyPlayLauncher.Target, Application.unityVersion, RootSchemaVersion,
                 settings.DiskBudgetBytes);
-            var result = await ports.Acquire(request, settings.Origins, new ContentCacheStore(settings.CacheRoot), token);
+            var key = new ContentAcquireKey(declaration.Name, settings.CacheRoot, settings.DiskBudgetBytes, settings.OriginRoot, settings.LanBaseUrl);
+            return new Snapshot(settings, declaration, request, key);
+        }
+
+        // (i) worker を始めて task を返す。main thread の Start の同期の区間で呼ぶ。
+        private static Task<ContentAcquisitionResult> StartWorker(RunningOperation op)
+        {
+            var settings = op.Snapshot.Settings;
+            Debug.Log(LogPrefix + "#" + op.Operation + " start " + op.Snapshot.Declaration.Name + " cache=" + settings.CacheRoot);
+            var progress = new LatestProgress(op.Operation);
+            var token = op.Cancellation.Token;
+            var ports = op.Ports;
+            var request = op.Snapshot.Request;
+            // 調停・install は thread pool の上で走らせる（同期 context を持ち込まない）。口が同期に投げても task の Faulted になる。
+            return Task.Run(() => ports.Acquire(request, settings.Origins, new ContentCacheStore(settings.CacheRoot), progress, token));
+        }
+
+        // 通常の続き: (i) を await し、(ii) と Finish を main thread で呼ぶ。
+        private static async Task RunAndStore(RunningOperation op)
+        {
+            ContentAcquireOutcome outcome;
+            try
+            {
+                ContentAcquisitionResult result;
+                try { result = await op.Worker; }
+                catch (Exception) when (!ReferenceEquals(_running, op))
+                {
+                    return;
+                }
+                // id の守り（(i) と (ii) の間の 1 か所）: reload の直前の callback がこの操作を終えていれば、(ii) も Finish も呼ばない
+                // （旧世代の続きが新しい操作の結果や状態を書かない）。どちらも main thread で動くので lock は要らない。
+                if (!ReferenceEquals(_running, op)) return;
+                outcome = Complete(op, result, interruption: string.Empty, verifyPlay: true);
+            }
+            catch (Exception ex)
+            {
+                if (!ReferenceEquals(_running, op)) return;
+                outcome = FailedOutcome(op, ex.Message, string.Empty);
+                Debug.LogException(ex);
+            }
+            Finish(op, outcome);
+        }
+
+        /// <summary>
+        /// (ii) worker の結果から結果の欄を作る（同期。main thread）。成功なら選んだ base を保存する。<paramref name="verifyPlay"/> が偽
+        /// （reload の直前の callback）なら Play が使う revision の確かめ（content の tree の全体の検証）を行わない（reload を待たせない）。
+        /// </summary>
+        private static ContentAcquireOutcome Complete(RunningOperation op, ContentAcquisitionResult result, string interruption, bool verifyPlay)
+        {
+            var ports = op.Ports;
+            var settings = op.Snapshot.Settings;
+            var declaration = op.Snapshot.Declaration;
+            var outcome = new ContentAcquireOutcome
+            {
+                operation = op.Operation, cacheRoot = settings.CacheRoot, contentSet = declaration.Name, target = VerifyPlayLauncher.Target,
+                startedUtc = op.StartedUtc,
+            };
+            var warnings = new List<string>(settings.Notes);
             Fill(outcome, result);
+            if (result.State == ContentAcquisitionState.Canceled && interruption.Length != 0)
+            {
+                // 利用者の取消と区別する欄。Framework の取消の文（呼び手の取消）を reload の文に置き換える。
+                outcome.interruption = interruption;
+                outcome.reason = ReloadCanceledReason;
+            }
             if (result.RemovedInstalls.Count != 0)
                 warnings.Add("Installs observed to disappear from the cache during this acquisition (the install's capacity check can remove "
                              + "old installs; other operations may also have removed them): " + string.Join(", ", result.RemovedInstalls));
 
-            ContentBaseSelectionRead selection;
-            if (result.State is ContentAcquisitionState.Acquired or ContentAcquisitionState.AlreadyInstalled)
+            ContentBaseSelectionRead selection = default!;
+            var acquired = result.State is ContentAcquisitionState.Acquired or ContentAcquisitionState.AlreadyInstalled;
+            if (acquired)
             {
                 var entry = new ContentBaseSelectionEntry
                 {
@@ -204,22 +638,191 @@ namespace SampleGame.DependOnAll.Editor.Build
                 catch (Exception ex)
                 {
                     warnings.Add("The acquired base could not be recorded (" + ex.Message + "); Play orders the content by install time.");
-                    selection = ContentBaseSelection.Read(settings.SelectionPath, settings.CacheRoot, declaration.Name, VerifyPlayLauncher.Target);
+                    if (verifyPlay)
+                        selection = ContentBaseSelection.Read(settings.SelectionPath, settings.CacheRoot, declaration.Name, VerifyPlayLauncher.Target);
                 }
             }
-            else selection = ContentBaseSelection.Read(settings.SelectionPath, settings.CacheRoot, declaration.Name, VerifyPlayLauncher.Target);
+            else if (verifyPlay)
+                selection = ContentBaseSelection.Read(settings.SelectionPath, settings.CacheRoot, declaration.Name, VerifyPlayLauncher.Target);
 
-            // Play の入口と同じ選択を走らせて、Play が使う revision を取得の成否と分けて書く。
-            var play = PlayEntryCandidates.Select(settings.CacheRoot, declaration, VerifyPlayLauncher.Target, SampleGameBuildPurposes.FirstSceneOf, selection);
-            outcome.playRevision = play.Candidate?.Revision ?? "";
-            outcome.playReason = PlayReason(play, selection.Entry);
-            warnings.AddRange(play.Warnings);
-            if (result.State is ContentAcquisitionState.Acquired or ContentAcquisitionState.AlreadyInstalled && outcome.playRevision != result.Revision)
-                warnings.Add("Play will not use the acquired " + result.Revision + ": " + (play.Candidate == null ? play.Failure : "it uses " + outcome.playRevision) + ".");
+            if (verifyPlay)
+            {
+                // Play の入口と同じ選択を走らせて、Play が使う revision を取得の成否と分けて書く。
+                var play = PlayEntryCandidates.Select(settings.CacheRoot, declaration, VerifyPlayLauncher.Target, SampleGameBuildPurposes.FirstSceneOf,
+                    selection);
+                outcome.playRevision = play.Candidate?.Revision ?? "";
+                outcome.playReason = PlayReason(play, selection.Entry);
+                warnings.AddRange(play.Warnings);
+                if (acquired && outcome.playRevision != result.Revision)
+                    warnings.Add("Play will not use the acquired " + result.Revision + ": "
+                                 + (play.Candidate == null ? play.Failure : "it uses " + outcome.playRevision) + ".");
+            }
+            else outcome.playReason = PlayNotCheckedReason;
             outcome.warnings = warnings.ToArray();
             outcome.finishedUtc = ports.UtcNow().ToString("O");
-            foreach (var warning in outcome.warnings) Debug.LogWarning(LogPrefix + "#" + operation + " " + warning);
+            foreach (var warning in outcome.warnings) Debug.LogWarning(LogPrefix + "#" + op.Operation + " " + warning);
             return outcome;
+        }
+
+        private const string PlayNotCheckedReason =
+            "Not checked: scripts were reloaded, and checking the installed content would hold the reload. The Play entry verifies its candidate itself.";
+
+        private static ContentAcquireOutcome FailedOutcome(RunningOperation op, string reason, string interruption) => new()
+        {
+            operation = op.Operation, state = "Failed", reason = reason, startedUtc = op.StartedUtc, interruption = interruption,
+            finishedUtc = SafeNow(op.Ports),
+        };
+
+        private static string SafeNow(ContentAcquirePorts ports)
+        {
+            try { return ports.UtcNow().ToString("O"); }
+            catch (Exception) { return DateTime.UtcNow.ToString("O"); }
+        }
+
+        /// <summary>
+        /// 終わりの処理（1 本）: id の結果の保存 → 直近の結果 → 走っていない状態 → end の log。通常の続きと reload の直前の callback の
+        /// 両方が (ii) の後に呼び、同じ操作で 2 回は走らない（続きの id の守り）。worker の task が終わっている時だけ取消の source を
+        /// 破棄する（上限で抜けた時は走り続ける worker がその token を持つので、domain の unload に任せる）。
+        /// </summary>
+        private static void Finish(RunningOperation op, ContentAcquireOutcome outcome)
+        {
+            var key = op.Snapshot.Key;
+            outcome.operationId = op.OperationId;
+            outcome.trigger = op.Trigger;
+            outcome.keyRunPurpose = key.RunPurpose;
+            outcome.keyCacheRoot = key.CacheRoot;
+            outcome.keyDiskBudgetBytes = key.DiskBudgetBytes;
+            outcome.keyOriginRoot = key.OriginRoot;
+            outcome.keyLanBaseUrl = key.LanBaseUrl;
+            // id の結果を残してから直近の結果を置き、「走っていない」にする（待ち手は id の結果が読めれば終わりと読む。窓は IsRunning が
+            // 偽で番号が今回なら終わりと読む）。main thread で行う。保存が投げても残りは行う。
+            try { Outcomes.Save(outcome); }
+            catch (Exception ex) { LogExceptionSafely(ex); }
+            _last = outcome;
+            if (ReferenceEquals(_running, op)) _running = null;
+            if (op.Worker == null || op.Worker.IsCompleted) op.Cancellation.Dispose();
+            try
+            {
+                Debug.Log(LogPrefix + "#" + op.Operation + " end state=" + outcome.state + " revision=" + outcome.revision + " play=" + outcome.playRevision
+                          + (outcome.interruption.Length == 0 ? "" : " interruption=" + outcome.interruption));
+            }
+            catch (Exception) { }
+        }
+
+        private static void LogExceptionSafely(Exception ex)
+        {
+            try { Debug.LogException(ex); }
+            catch (Exception) { }
+        }
+
+        // Unity の口。callback の本体の全体を囲み、例外を外へ出さない（他の購読者、特に Play の入口の callback を止めない）。
+        private static void OnBeforeAssemblyReloadEvent()
+        {
+            try { BeforeAssemblyReload(); }
+            catch (Exception ex) { LogExceptionSafely(ex); }
+        }
+
+        /// <summary>
+        /// script の reload の直前の処理（単体 test が直接呼ぶ）。受け付けを閉じ（最初に。例外を出しうる処理より前）、走っている操作が
+        /// あれば取り消し（取消の理由はここで決めて引数で渡す。static の印に持たない）、worker の task を上限まで待ち、(ii) と
+        /// <see cref="Finish"/> を同期に行う。上限を超えても診断の結果を保存して走っていない状態にするが、受け付けは閉じたまま
+        /// （lock の解放と再 admission は新しい domain の道に任せる）。
+        /// </summary>
+        internal static void BeforeAssemblyReload()
+        {
+            _admissionClosed = true;
+            var op = _running;
+            if (op == null)
+            {
+                try { Debug.Log(LogPrefix + "reload: no acquisition is running; admission is closed until the reload."); }
+                catch (Exception) { }
+                return;
+            }
+            // (a) 取消。利用者の取消で既に取り消されていれば中断の理由は空（利用者の取消の理由のまま）。
+            var interruption = string.Empty;
+            try
+            {
+                if (!op.Cancellation.IsCancellationRequested) interruption = ContentAcquireInterruptions.CodeUnload;
+                op.Cancellation.Cancel();
+            }
+            catch (Exception ex) { LogExceptionSafely(ex); }
+
+            ContentAcquireOutcome outcome;
+            try
+            {
+                Debug.Log(LogPrefix + "#" + op.Operation + " reload: canceling the acquisition before the script reload and waiting up to "
+                          + (int)ReloadWaitLimit.TotalMilliseconds + " ms for it to stop.");
+                var watch = System.Diagnostics.Stopwatch.StartNew();
+                // (b) 待つのは worker の task だけ（RunAndStore の task は main thread の続きを要るので、ここで待つと止まる）。
+                var stopped = op.Ports.WaitForWorker(op.Worker, ReloadWaitLimit);
+                watch.Stop();
+                Debug.Log(LogPrefix + "#" + op.Operation + " reload: waited " + watch.ElapsedMilliseconds + " ms, stopped=" + stopped + ".");
+                // (c) 終わりの処理を同期に行う。
+                outcome = InterruptedOutcome(op, stopped, interruption);
+            }
+            catch (Exception ex)
+            {
+                LogExceptionSafely(ex);
+                // 結果の欄を作れなくても、診断の結果を残して走っていない状態にする（口を呼ばない形）。
+                outcome = new ContentAcquireOutcome
+                {
+                    operation = op.Operation, state = nameof(ContentAcquisitionState.Canceled), reason = ReloadCanceledReason,
+                    interruption = ContentAcquireInterruptions.CodeUnload, startedUtc = op.StartedUtc, finishedUtc = DateTime.UtcNow.ToString("O"),
+                };
+            }
+            Finish(op, outcome);
+        }
+
+        private static ContentAcquireOutcome InterruptedOutcome(RunningOperation op, bool stopped, string interruption)
+        {
+            var worker = op.Worker;
+            if (!stopped || !worker.IsCompleted)
+            {
+                Debug.LogWarning(LogPrefix + "#" + op.Operation + " " + ReloadUnstoppedReason);
+                return new ContentAcquireOutcome
+                {
+                    operation = op.Operation, state = nameof(ContentAcquisitionState.Canceled), reason = ReloadUnstoppedReason,
+                    interruption = ContentAcquireInterruptions.CodeUnload, cacheRoot = op.Snapshot.Settings.CacheRoot,
+                    contentSet = op.Snapshot.Declaration.Name, target = VerifyPlayLauncher.Target, startedUtc = op.StartedUtc,
+                    finishedUtc = SafeNow(op.Ports),
+                };
+            }
+            if (worker.IsFaulted)
+                return FailedOutcome(op, worker.Exception?.GetBaseException().Message ?? "The acquisition failed.", string.Empty);
+            if (worker.IsCanceled)
+                return new ContentAcquireOutcome
+                {
+                    operation = op.Operation, state = nameof(ContentAcquisitionState.Canceled),
+                    reason = interruption.Length == 0 ? "Canceled." : ReloadCanceledReason, interruption = interruption,
+                    cacheRoot = op.Snapshot.Settings.CacheRoot, contentSet = op.Snapshot.Declaration.Name, target = VerifyPlayLauncher.Target,
+                    startedUtc = op.StartedUtc, finishedUtc = SafeNow(op.Ports),
+                };
+            return Complete(op, worker.Result, interruption, verifyPlay: false);
+        }
+
+        /// <summary>
+        /// test だけが呼ぶ: reload の直前の処理を test から呼んだ後に、同じ test の domain の受け付けを開け直す（製品の domain では、
+        /// 受け付けは reload の後の新しい domain で static の初期値として開く）。
+        /// </summary>
+        internal static void ReopenAdmissionForTests() => _admissionClosed = false;
+
+        // 取得の thread から同期に呼ばれる。古い操作の報告で新しい操作の値を上書きしない。
+        private sealed class LatestProgress : IProgress<ContentAcquisitionProgress>
+        {
+            private readonly int _operation;
+            internal LatestProgress(int operation) => _operation = operation;
+
+            public void Report(ContentAcquisitionProgress value)
+            {
+                lock (ProgressGate)
+                {
+                    if (_progress.operation != _operation) return;
+                    _progress = new ContentAcquireProgressView
+                    {
+                        operation = _operation, originId = value.OriginId, deliveredBytes = value.DeliveredBytes, totalBytes = value.TotalBytes,
+                    };
+                }
+            }
         }
 
         private static void Fill(ContentAcquireOutcome outcome, ContentAcquisitionResult result)
@@ -265,22 +868,34 @@ namespace SampleGame.DependOnAll.Editor.Build
             return string.Join("\n", lines);
         }
 
+        /// <summary>走っている取得の進捗の 1 行（窓が出す）。content の bytes がまだ無ければ取得元の照会と manifest の読みの段。</summary>
+        internal static string DescribeProgress(ContentAcquireProgressView progress)
+        {
+            var head = "#" + progress.operation + " Acquiring content";
+            if (progress.originId.Length == 0) return head + " (looking up the origins)...";
+            return head + " from " + progress.originId + ": " + progress.deliveredBytes.ToString("N0", CultureInfo.InvariantCulture) + " of "
+                   + progress.totalBytes.ToString("N0", CultureInfo.InvariantCulture) + " bytes";
+        }
+
         private static string Or(string value, string fallback) => value.Length == 0 ? fallback : value;
 
-        private static ContentAcquirePorts DefaultPorts() => new(
+        /// <summary>製品の口（実機の検証は <see cref="ContentAcquirePorts.WithAcquire"/> で取得の本体だけを包む）。</summary>
+        internal static ContentAcquirePorts DefaultPorts() => new(
             () => EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode ? "Stop Play first."
                 : EditorApplication.isCompiling || EditorApplication.isUpdating ? "Wait until compiling and asset import finish." : null,
             LoadSettings,
             () => DateTime.UtcNow,
             entry => ContentBaseSelection.Write(ContentBaseSelection.DefaultPath, entry),
-            ContentAcquisition.AcquireAsync);
+            (request, origins, store, progress, token) => ContentAcquisition.AcquireAsync(request, origins, store, token, progress),
+            ContentAcquirePorts.WaitWithoutThrowing);
 
         private static ContentAcquireSettings LoadSettings()
         {
             var delivery = ContentDeliveryWindow.LoadSettings();
-            var (root, note) = ContentOriginSettings.ResolveRoot(ContentOriginSettings.SettingsPath, ContentOriginSettings.DefaultRoot);
+            var origin = ContentOriginSettings.Resolve(ContentOriginSettings.SettingsPath, ContentOriginSettings.DefaultRoot);
             return new ContentAcquireSettings(VerifyPlayLauncher.ResolveCacheRoot(delivery.cacheRoot), delivery.budget, PlayEntrySettings.RunPurpose,
-                ContentOriginSettings.Origins(root), ContentBaseSelection.DefaultPath, note.Length == 0 ? Array.Empty<string>() : new[] { note });
+                origin.Root, origin.LanBaseUrl, ContentOriginSettings.Origins(origin.Root, origin.LanBaseUrl), ContentBaseSelection.DefaultPath,
+                origin.Notes);
         }
     }
 }

@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using OneStarMaker.Runtime.BuildContent.Distribution;
 
 namespace SampleGame.DependOnAll.Editor.Build
 {
@@ -45,6 +46,23 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>上書きの段（準備 → 計画 → 認める → 再利用か build）。失敗は例外。</summary>
         internal Func<PlayEntryFacts, PlayEntryOverlayResult> RunOverlay { get; set; } =
             _ => throw new InvalidOperationException("RunOverlay is not set.");
+
+        // ─── 検証済みの base が無い Play の取得の待ちだけが呼ぶ port ───
+
+        /// <summary>
+        /// きっかけ「Play の入口」の取得の開始（launcher の始まり方）。既定は理由の無い恒久の拒否で、取得を配線しない test では
+        /// 候補なしの計画のまま止まる（取得を足す前と同じ動き）。
+        /// </summary>
+        internal Func<ContentAcquireStart> StartAcquisition { get; set; } =
+            () => new ContentAcquireStart(ContentAcquireStartKind.Refused, 0, string.Empty, string.Empty, string.Empty);
+        /// <summary>走っている取得の操作の id（走っていなければ空）。</summary>
+        internal Func<string> RunningAcquisitionId { get; set; } = () => string.Empty;
+        /// <summary>id の取得の結果（まだ・もう無ければ null）。</summary>
+        internal Func<string, ContentAcquireOutcome?> FindAcquisitionOutcome { get; set; } = _ => null;
+        /// <summary>id の操作の取得の入力と今の設定が合流になるか。偽の時は理由（今の設定が読めない時の例外の文など）を返す。</summary>
+        internal Func<string, (bool Same, string Reason)> SameAcquisitionInputs { get; set; } = _ => (true, string.Empty);
+        /// <summary>Play を待たせて取得の終わりを待つ record を書く。</summary>
+        internal Action<PlayEntryFacts?, PlayEntryPlan> PublishAcquiring { get; set; } = (_, _) => { };
     }
 
     /// <summary>
@@ -54,25 +72,63 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// 入口は ledger の Reset を呼ばない。Reset は移行中に例外を投げ、手動の ledger も消すので、拒否・例外のどの経路でも
     /// 一回の ledger は次の idle tick で ContentDeliveryPlayBridge.HandleIdle が戻す。
     /// </para>
+    /// <para>
+    /// 検証済みの base が無い Play（判定が <see cref="PlayEntryRule.NoVerifiedCandidate"/>）は、取得の操作を始めるか走っている操作に乗り、
+    /// 相 <see cref="Phase.Acquiring"/> でその操作の id の結果が残るまで待ってから判定をやり直す（取得は非同期で長いので tick に入れない）。
+    /// ledger は待ちの前に置かない（待ちの間の idle で戻る）。終わりは update の tick で読み、非同期の継続で状態を動かさない。
+    /// 待ちの状態もメモリにだけあり、domain reload で消えた待ちは <see cref="PlayEntryDecision.CloseInterruptedWait"/> が record から閉じる。
+    /// </para>
     /// </summary>
     internal sealed class PlayEntryTransaction
     {
-        internal enum Phase { Idle, WaitingForTick, Entering }
+        internal enum Phase { Idle, WaitingForTick, Entering, Acquiring }
 
         private readonly PlayEntryPorts _ports;
         private Phase _phase = Phase.Idle;
         // EnterPlaymode を呼んだが EnteredPlayMode をまだ見ていない。Play に至らずに idle へ戻ったら、準備と観測を閉じる。
         private bool _awaitingPlay;
 
+        // ─── 取得の待ち（1 回の押下の間） ───
+        // 待っている操作の id と取得の欄。始まり方が Deferred の時は、合流の key が違って先に走っていた操作の id。
+        private string _waitId = string.Empty;
+        private PlayEntryRecord.Acquisition _waited = new();
+        private PlayEntryFacts? _waitFacts;
+        // この押下で自分の取得を始めた（Started か Joined）。1 回の押下で始める取得は高々 1 回。
+        private bool _ownStarted;
+        // 待ちの間に Play に入ったのを見た（他の入口の ledger の下の Play を含む）。待ちの後に判定の外の Play を許さない。
+        private bool _sawPlay;
+        // script の reload の直前に閉じた。寿命は transaction（domain）で、新しい domain の transaction は開いている。閉じた後は
+        // tick・ExitingEditMode・待ちを捨てる口・空 Scene の回復が何もしない: reload が始まった世代から Play を要求する理由は無く、
+        // callback と domain の unload の間に tick が来ても、待ちの後の Play の要求や結果つきの閉じを起こさない（待ちは reload の後の
+        // 初期化だけが閉じる）。相の enum の値は足さない。
+        private bool _closedForReload;
+
         internal PlayEntryTransaction(PlayEntryPorts ports) => _ports = ports ?? throw new ArgumentNullException(nameof(ports));
 
         internal Phase CurrentPhase => _phase;
 
+        /// <summary>入口が何もしていない（再 Play も取得の待ちも無い）。取得の依頼の処理はこの時だけ取得を始める。</summary>
+        internal bool IsEntryIdle => !_closedForReload && _phase == Phase.Idle && !_awaitingPlay;
+
+        /// <summary>
+        /// script の reload の直前（入口の callback が呼ぶ）。どの相でも transaction を閉じて相を Idle に戻し、取り消した押下の判定を
+        /// 待っていた時（相 WaitingForTick）だけ、record に残す計画を返す（押下が理由なしに消えないように）。他の相は null。
+        /// </summary>
+        internal PlayEntryPlan? OnBeforeAssemblyReload()
+        {
+            var plan = PlayEntryDecision.PressInterruptedByReload(_phase == Phase.WaitingForTick);
+            _closedForReload = true;
+            _phase = Phase.Idle;
+            return plan;
+        }
+
         /// <summary>ExitingEditMode。ここの判定は取り消すかどうかにだけ使い、最終の判断は tick で行う。</summary>
         internal void OnExitingEditMode()
         {
-            // 取り消しの次の tick までに 2 度目の Play が来ても、計画は増やさずに取り消すだけにする。
-            if (_phase == Phase.WaitingForTick)
+            if (_closedForReload) return;
+            // 取り消しの次の tick までに、または取得の待ちの間に 2 度目の Play が来ても、計画も取得も増やさずに取り消すだけにする
+            // （待ちもやめない。待ちをやめる操作は AbandonWait と取得の Cancel）。
+            if (_phase == Phase.WaitingForTick || _phase == Phase.Acquiring)
             {
                 _ports.CancelPlay();
                 return;
@@ -104,19 +160,41 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (entering || plan.Rule == PlayEntryRule.DirectoryWithReusableScenes && facts is { HasOnePlayLedger: true })
                 _ports.PublishBlocked(facts, plan);
             else
+            {
                 _phase = Phase.WaitingForTick;
+                _ownStarted = false;
+            }
         }
 
         /// <summary>Play に入った。取り消しが効かなかった時に、Play を抜けた後の tick で再 Play しない。</summary>
         internal void OnEnteredPlayMode()
         {
+            if (_phase == Phase.Acquiring)
+            {
+                // 取得の待ちの間の Play（取り消しが効かなかった、他の入口が Play に入った）。待ちは続け、終わった後の判定で止める。
+                _sawPlay = true;
+                return;
+            }
             _phase = Phase.Idle;
             _awaitingPlay = false;
+        }
+
+        /// <summary>
+        /// 窓の「Stop waiting for Play」: この Play の待ちだけを捨てる（取得は取り消さない）。相が <see cref="Phase.Acquiring"/> で、
+        /// 待っている取得がまだ終わっていない時だけ効く（eval からも呼べるので、ボタンの無効に頼らない。終わった後は次の idle の tick が判定する）。
+        /// </summary>
+        internal bool AbandonWait()
+        {
+            if (_closedForReload || _phase != Phase.Acquiring || _ports.FindAcquisitionOutcome(_waitId) != null) return false;
+            _phase = Phase.Idle;
+            _ports.PublishBlocked(_waitFacts, PlayEntryDecision.AcquisitionWaitAbandoned(_waited));
+            return true;
         }
 
         /// <summary>update の tick。再判定・適用・EnterPlaymode は 1 つの同期呼び出しの中で続けて行い、間に他の callback を挟まない。</summary>
         internal void OnTick()
         {
+            if (_closedForReload) return;
             if (_awaitingPlay && _phase == Phase.Idle && _ports.IsIdle())
             {
                 // 再 Play の要求が Play に至らなかった（受理されない、移行の中断、再入での拒否）。置いた複製と開始 Scene を戻し、
@@ -125,6 +203,11 @@ namespace SampleGame.DependOnAll.Editor.Build
                 _ports.ReleaseSnapshot();
                 _ports.CloseObservation();
             }
+            if (_phase == Phase.Acquiring)
+            {
+                TickAcquiring();
+                return;
+            }
             if (_phase != Phase.WaitingForTick || !_ports.IsIdle()) return;
             _phase = Phase.Idle;
 
@@ -132,10 +215,131 @@ namespace SampleGame.DependOnAll.Editor.Build
             var plan = facts != null ? PlayEntryDecision.Decide(facts) : failure!;
             if (plan.Action == PlayEntryAction.Reject)
             {
-                _ports.PublishBlocked(facts, plan);
+                // 検証済みの base が無い Play だけが取得を待つ。前の行（明示設定・ledger・競合など）は今のまま止まる。
+                if (plan.Rule == PlayEntryRule.NoVerifiedCandidate && facts != null) StartAcquisition(facts, plan, retry: false);
+                else _ports.PublishBlocked(facts, plan);
                 return;
             }
+            Proceed(facts, plan);
+        }
 
+        /// <summary>
+        /// 取得を始める（D-1）。始めた・乗った操作の id、または合流の key が違って先に走っている操作の id を待つ。
+        /// Editor が忙しい・2 度目の Deferred は状態が変わったとして、恒久の拒否は候補なしの計画に理由を足して止める。
+        /// </summary>
+        private void StartAcquisition(PlayEntryFacts facts, PlayEntryPlan noCandidate, bool retry)
+        {
+            var start = _ports.StartAcquisition();
+            var waited = new PlayEntryRecord.Acquisition
+            {
+                // 合流は走っている操作を始めたきっかけを待ちの間から示す。先行の待ち（Deferred）は結果が出た時に写す。
+                trigger = start.Kind == ContentAcquireStartKind.Started ? ContentAcquireTriggers.PlayEntry
+                    : start.Kind == ContentAcquireStartKind.Joined ? start.Trigger : string.Empty,
+                operation = start.Operation, operationId = start.Kind == ContentAcquireStartKind.Deferred ? start.WaitFor : start.OperationId,
+                startKind = start.Kind.ToString(), reason = start.Reason,
+            };
+            switch (start.Kind)
+            {
+                case ContentAcquireStartKind.Started:
+                case ContentAcquireStartKind.Joined:
+                    _ownStarted = true;
+                    BeginWait(facts, noCandidate, waited);
+                    return;
+                case ContentAcquireStartKind.Deferred when start.WaitFor.Length != 0 && !retry:
+                    BeginWait(facts, noCandidate, waited);
+                    return;
+                case ContentAcquireStartKind.Deferred:
+                    // 判定から Start までの間に Editor が忙しくなった、または先行の待ちの後にまた始められなかった。
+                    _ports.PublishBlocked(facts, PlayEntryDecision.AcquisitionStateChanged(waited));
+                    return;
+                default:
+                    _ports.PublishBlocked(facts, PlayEntryDecision.AcquisitionRefused(noCandidate, start.Reason));
+                    return;
+            }
+        }
+
+        private void BeginWait(PlayEntryFacts facts, PlayEntryPlan noCandidate, PlayEntryRecord.Acquisition waited)
+        {
+            _phase = Phase.Acquiring;
+            _waitId = waited.operationId;
+            _waited = waited;
+            _waitFacts = facts;
+            _sawPlay = false;
+            _ports.PublishAcquiring(facts, PlayEntryDecision.WaitingForAcquisition(noCandidate, waited));
+        }
+
+        /// <summary>
+        /// 取得の待ちの tick。待っている id の結果が残るまで待ち、残った次の idle の tick で判定をやり直して D-3 の順で決める。
+        /// 走っていないのに結果が無ければ、結果が見えないとして止める（fail-closed）。
+        /// </summary>
+        private void TickAcquiring()
+        {
+            if (!_ports.IsIdle()) return;
+            var outcome = _ports.FindAcquisitionOutcome(_waitId);
+            if (outcome == null)
+            {
+                if (string.Equals(_ports.RunningAcquisitionId(), _waitId, StringComparison.Ordinal)) return;
+                _phase = Phase.Idle;
+                _ports.PublishBlocked(_waitFacts, PlayEntryDecision.AcquisitionOutcomeUnavailable(_waited));
+                return;
+            }
+            _phase = Phase.Idle;
+            var waited = _waited.WithOutcome(outcome);
+            var deferred = _waited.startKind == nameof(ContentAcquireStartKind.Deferred);
+            var canceled = string.Equals(outcome.state, nameof(ContentAcquisitionState.Canceled), StringComparison.Ordinal);
+
+            // ① 待ちの間に Play に入った、または今 compile・import 中。
+            if (_sawPlay || _ports.IsCompilingOrUpdating())
+            {
+                _ports.PublishBlocked(_waitFacts, PlayEntryDecision.AcquisitionStateChanged(waited));
+                return;
+            }
+            var facts = TryCollect(validateCandidate: true, out var failure);
+            if (facts == null)
+            {
+                _ports.PublishBlocked(_waitFacts, PlayEntryDecision.WithAcquisitionResult(failure!, waited));
+                return;
+            }
+            var plan = PlayEntryDecision.Decide(facts);
+            // ② 候補なしより前の行（素通りの行を含む）。入口は待ちの後に判定の外で Play を許さず、他の入口の ledger の下で Play に入らない。
+            if (plan.Rule < PlayEntryRule.NoVerifiedCandidate)
+            {
+                _ports.PublishBlocked(facts, PlayEntryDecision.AcquisitionStateChanged(waited, plan));
+                return;
+            }
+            // ③ 介入: 今の順を同じ tick で続ける。
+            if (plan.Action == PlayEntryAction.Intervene)
+            {
+                Proceed(facts, canceled ? plan.WithAcquisition(waited, warning: PlayEntryDecision.AcquisitionCanceledWarning(waited, plan.Revision))
+                    : plan.WithAcquisition(waited));
+                return;
+            }
+            if (plan.Rule == PlayEntryRule.NoVerifiedCandidate)
+            {
+                // ④ 先行の待ちの後に候補が無ければ、取り消されていない限り自分の取得を 1 回始める。
+                if (deferred && !canceled && !_ownStarted)
+                {
+                    StartAcquisition(facts, plan, retry: true);
+                    return;
+                }
+                // ⑤ 待っていた取得の入力と今の設定が合流にならない。
+                if (!deferred)
+                {
+                    var (same, reason) = _ports.SameAcquisitionInputs(_waitId);
+                    if (!same)
+                    {
+                        _ports.PublishBlocked(facts, PlayEntryDecision.AcquisitionSettingsChanged(waited, reason));
+                        return;
+                    }
+                }
+            }
+            // ⑥ 候補なし（取得の結果を足す。回復の値は変えない）、⑦ 候補の後の拒否の行（rule・回復の値のまま）。
+            _ports.PublishBlocked(facts, PlayEntryDecision.WithAcquisitionResult(plan, waited));
+        }
+
+        /// <summary>介入の計画を適用して再 Play する（未保存の asset の確認 → 複製 → 上書きの段 → ledger → 計画の公開 → EnterPlaymode）。</summary>
+        private void Proceed(PlayEntryFacts? facts, PlayEntryPlan plan)
+        {
             var snapshot = PlayEntryDecision.IsSnapshotRule(plan.Rule);
             var localEdits = plan.Rule == PlayEntryRule.LocalEditsRoute;
             try
@@ -160,7 +364,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 _awaitingPlay = false;
                 if (snapshot) _ports.ReleaseSnapshot();
-                _ports.PublishBlocked(facts, PlayEntryDecision.EntryFailed("Play could not start: " + ex.Message));
+                var failed = PlayEntryDecision.EntryFailed("Play could not start: " + ex.Message);
+                _ports.PublishBlocked(facts, plan.Acquisition == null ? failed : PlayEntryDecision.WithAcquisitionResult(failed, plan.Acquisition));
             }
             finally
             {
@@ -219,6 +424,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// </summary>
         internal bool RecoverInEmptyScene()
         {
+            if (_closedForReload) return false;
             if (!_ports.ConfirmSaveScenes()) return false;
             _ports.ReplaceWithEmptyScene();
             _ports.EnterPlaymode();

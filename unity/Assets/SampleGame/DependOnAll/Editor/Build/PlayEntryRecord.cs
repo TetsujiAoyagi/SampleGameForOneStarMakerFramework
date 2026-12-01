@@ -9,7 +9,8 @@ using UnityEngine;
 
 namespace SampleGame.DependOnAll.Editor.Build
 {
-    internal enum PlayEntryState { Planned, EnteredPlay, Blocked, StartupFailed }
+    /// <summary>保存値は名前なので末尾に足す。<see cref="Acquiring"/> は Play を待たせて取得の終わりを待っている間。</summary>
+    internal enum PlayEntryState { Planned, EnteredPlay, Blocked, StartupFailed, Acquiring }
 
     /// <summary>
     /// 直近の Play の policy（Play の前に決めた規則と計画）と record（その Play で起きた事実）。別の型にして混ぜない。
@@ -114,6 +115,40 @@ namespace SampleGame.DependOnAll.Editor.Build
             public string path = "";
         }
 
+        /// <summary>
+        /// Play を待たせた取得の欄（取得を伴わない Play は空）。待った操作のきっかけ・番号・id・始まり方と、終わっていればその結果
+        /// （状態、理由、対象、取得元、digest の出所、Play が使う revision）。
+        /// </summary>
+        [Serializable]
+        internal sealed class Acquisition
+        {
+            public string trigger = "";
+            public int operation;
+            public string operationId = "";
+            /// <summary>入口の開始の結果（<see cref="ContentAcquireStartKind"/> の名前）。</summary>
+            public string startKind = "";
+            /// <summary>取得の結果の状態（まだ終わっていなければ空）。</summary>
+            public string state = "";
+            public string reason = "";
+            public string revision = "";
+            public string manifestSha256 = "";
+            public string targetOrigin = "";
+            public string bytesOrigin = "";
+            public string digestAuthority = "";
+            public string playRevision = "";
+
+            internal bool IsEmpty => operationId.Length == 0 && trigger.Length == 0;
+
+            /// <summary>終わった操作の結果を写した複製。</summary>
+            internal Acquisition WithOutcome(ContentAcquireOutcome outcome) => new()
+            {
+                trigger = outcome.trigger.Length != 0 ? outcome.trigger : trigger, operation = outcome.operation, operationId = outcome.operationId,
+                startKind = startKind, state = outcome.state, reason = outcome.reason, revision = outcome.revision,
+                manifestSha256 = outcome.manifestSha256, targetOrigin = outcome.targetOrigin, bytesOrigin = outcome.bytesOrigin,
+                digestAuthority = outcome.digestAuthority, playRevision = outcome.playRevision,
+            };
+        }
+
         [Serializable]
         internal sealed class Record
         {
@@ -141,6 +176,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             /// 入口の計画と起動の登録の突き合わせ（入口が新しい経路で介入した Play だけ）: <c>matched</c>・<c>mismatch</c>・空（未確定か対象外）。
             /// </summary>
             public string overlayCheck = "";
+            /// <summary>Play を待たせた取得（取得を伴わない Play は空の欄）。</summary>
+            public Acquisition acquisition = new();
         }
 
         [Serializable]
@@ -190,6 +227,32 @@ namespace SampleGame.DependOnAll.Editor.Build
         private static bool ChecksOverlay(Document document) =>
             document.policy.rule == nameof(PlayEntryRule.LocalEditsRoute) && document.policy.action == nameof(PlayEntryAction.Intervene)
             && document.policy.overlay.state.Length != 0;
+
+        /// <summary>Play を待たせて取得の終わりを待つ（観測はまだ始めない）。Console の 1 行に、待ちをやめる 2 つの場所を書く。</summary>
+        internal static void BeginAcquiring(PlayEntryFacts? facts, PlayEntryPlan plan)
+        {
+            var document = Create(facts, plan, PlayEntryState.Acquiring, observing: false);
+            Save(document);
+            Debug.Log(FormatConsoleLine(document));
+        }
+
+        /// <summary>
+        /// Editor の起動か domain reload の後に、取得の待ちのまま残った record を閉じる。閉じるかと閉じる計画は呼び手が
+        /// （<see cref="PlayEntryDecision.CloseInterruptedWait"/> で）決め、ここは保存だけを行う。経路と RunPurpose は前の record のまま残す。
+        /// </summary>
+        internal static void CloseInterrupted(PlayEntryPlan plan)
+        {
+            var previous = Load();
+            var document = Create(null, plan, PlayEntryState.Blocked, observing: false);
+            if (previous != null)
+            {
+                document.policy.runPurpose = previous.policy.runPurpose;
+                document.policy.route = previous.policy.route;
+                document.record.variantProfileActive = previous.record.variantProfileActive;
+            }
+            Save(document);
+            Debug.LogWarning(FormatConsoleLine(document));
+        }
 
         internal static void MarkBlocked(PlayEntryFacts? facts, PlayEntryPlan plan)
         {
@@ -341,7 +404,19 @@ namespace SampleGame.DependOnAll.Editor.Build
                    " | record: state=" + record.state + " mode=" + record.effectiveMode + " revision=" + record.revision +
                    " variantProfile=" + record.variantProfileActive + " initializer=" + record.initializer +
                    " errors=" + record.errorCount + " exceptions=" + record.exceptionCount +
-                   " sealed=" + (record.sealedLog.Length != 0) + FormatSnapshot(document) + FormatOverlay(document);
+                   " sealed=" + (record.sealedLog.Length != 0) + FormatSnapshot(document) + FormatOverlay(document) + FormatAcquisition(document);
+        }
+
+        /// <summary>Console の 1 行の取得の部分（取得を伴わない Play は空）。</summary>
+        internal static string FormatAcquisition(Document document)
+        {
+            var acquisition = document.record.acquisition;
+            if (acquisition == null || acquisition.IsEmpty) return "";
+            return " | acquisition: trigger=" + acquisition.trigger + " #" + acquisition.operation + " start=" + acquisition.startKind +
+                   " state=" + (acquisition.state.Length == 0 ? "running" : acquisition.state) +
+                   (acquisition.revision.Length == 0 ? "" : " revision=" + acquisition.revision + " digest=" + acquisition.digestAuthority +
+                       " target=" + Dash(acquisition.targetOrigin) + " bytes=" + Dash(acquisition.bytesOrigin)) +
+                   (acquisition.playRevision.Length == 0 ? "" : " play=" + acquisition.playRevision);
         }
 
         /// <summary>
@@ -432,6 +507,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                         : plan.Action == PlayEntryAction.PassThrough && plan.EffectiveMode == PlayEntryDecision.Directory ? Unknown : "",
                     variantProfileActive = facts?.HasVariantProfile ?? false,
                     observing = observing,
+                    acquisition = plan.Acquisition ?? new Acquisition(),
                 },
             };
         }

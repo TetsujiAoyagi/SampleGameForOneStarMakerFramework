@@ -68,7 +68,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         // 取得は非同期で、終わりを知らせる event を持たない。走っている間と、結果が変わった時だけ描き直す。
         private void OnInspectorUpdate()
         {
-            if (ContentAcquireLauncher.IsRunning || _shownOperation != ContentAcquireLauncher.LastOperation) Repaint();
+            if (ContentAcquireLauncher.IsRunning || !PlayEntryInterceptor.IsEntryIdle || _shownOperation != ContentAcquireLauncher.LastOperation) Repaint();
         }
 
         private void OnGUI()
@@ -86,7 +86,8 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         private static void DrawSelection()
         {
-            using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode))
+            // 入口が取得を待っている間も RunPurpose と経路を変えさせない（待ちの後の判定が別の宣言で走らないように）。
+            using (new EditorGUI.DisabledScope(EditorApplication.isPlayingOrWillChangePlaymode || PlayEntryInterceptor.IsWaitingForAcquisition))
             {
                 var purposes = SampleGameBuildPurposes.All.Select(x => x.Name).ToArray();
                 var current = Array.IndexOf(purposes, PlayEntrySettings.RunPurpose);
@@ -106,20 +107,38 @@ namespace SampleGame.DependOnAll.Editor.Build
             }
         }
 
+        // 取得の Cancel と Play の待ちの取消を取り違えないための説明（ボタンの tooltip と待ちの間の 1 行）。
+        private const string CancelTooltip = "Cancels the acquisition. If another installed base exists, Play starts with it.";
+        private const string StopWaitingTooltip = "Stops this Play. The acquisition continues.";
+
         // 経路が Built の系統の時だけ、取得元から Play の base を取得する操作を出す（入力はボタンの押下だけ）。
         private static void DrawAcquisition()
         {
             if (PlayEntrySettings.Route == PlayEntryRoute.Source) return;
             EditorGUILayout.Space();
             EditorGUILayout.LabelField("Content Origin", EditorStyles.boldLabel);
+            var waiting = PlayEntryInterceptor.IsWaitingForAcquisition;
             using (new EditorGUILayout.HorizontalScope())
             {
-                using (new EditorGUI.DisabledScope(ContentAcquireLauncher.IsRunning || EditorApplication.isPlayingOrWillChangePlaymode))
+                // 入口が取得を待っている間は新しい取得を始めさせない（待ちの対象と別の操作の結果で Play が決まらないように）。
+                using (new EditorGUI.DisabledScope(ContentAcquireLauncher.IsRunning || EditorApplication.isPlayingOrWillChangePlaymode || waiting))
                     if (GUILayout.Button("Acquire content: " + PlayEntrySettings.RunPurpose)) ContentAcquireLauncher.Start();
                 using (new EditorGUI.DisabledScope(!ContentAcquireLauncher.IsRunning))
-                    if (GUILayout.Button("Cancel", GUILayout.Width(80))) ContentAcquireLauncher.Cancel();
+                    if (GUILayout.Button(new GUIContent("Cancel", CancelTooltip), GUILayout.Width(80))) ContentAcquireLauncher.Cancel();
             }
-            if (ContentAcquireLauncher.IsRunning) EditorGUILayout.HelpBox("Acquiring content from the origin...", MessageType.Info);
+            if (waiting)
+            {
+                EditorGUILayout.HelpBox("Play is waiting for this acquisition. Cancel: " + CancelTooltip + " Stop waiting for Play: " + StopWaitingTooltip,
+                    MessageType.Info);
+                if (GUILayout.Button(new GUIContent("Stop waiting for Play", StopWaitingTooltip))) PlayEntryInterceptor.AbandonWait();
+            }
+            if (ContentAcquireLauncher.IsRunning)
+            {
+                EditorGUILayout.HelpBox(ContentAcquireLauncher.DescribeProgress(ContentAcquireLauncher.Progress), MessageType.Info);
+                // 5 秒は取り消した取得が止まるのを待つ上限で、reload が始まるまでの上限ではない（止まらなければ reload が待つ）。
+                EditorGUILayout.LabelField("A script reload cancels this acquisition (waiting up to 5 s for it to stop; if it does not stop, "
+                                           + "the reload waits for it). Acquire again after the reload.", EditorStyles.miniLabel);
+            }
             var last = ContentAcquireLauncher.LastResult;
             if (last == null) return;
             var succeeded = last.state is nameof(ContentAcquisitionState.Acquired) or nameof(ContentAcquisitionState.AlreadyInstalled);
@@ -155,6 +174,24 @@ namespace SampleGame.DependOnAll.Editor.Build
             Row("Variant Profile", record.variantProfileActive ? "active" : "none");
             DrawSnapshot(document);
             DrawOverlay(document);
+            DrawRecordAcquisition(document);
+        }
+
+        // Play を待たせた取得の欄（取得を伴わない Play は出さない）。
+        private static void DrawRecordAcquisition(PlayEntryRecord.Document document)
+        {
+            var acquisition = document.record.acquisition;
+            if (acquisition == null || acquisition.IsEmpty) return;
+            EditorGUILayout.Space();
+            EditorGUILayout.LabelField("Content Acquisition", EditorStyles.boldLabel);
+            Row("Trigger", acquisition.trigger.Length == 0 ? "-" : acquisition.trigger);
+            Row("Operation", "#" + acquisition.operation + " (" + acquisition.operationId + ")");
+            Row("Start", acquisition.startKind);
+            Row("State", acquisition.state.Length == 0 ? "running" : acquisition.state + (acquisition.reason.Length == 0 ? "" : ": " + acquisition.reason));
+            if (acquisition.revision.Length != 0)
+                Row("Target", acquisition.revision + " (" + acquisition.digestAuthority + " digest; target " + acquisition.targetOrigin + ", bytes " +
+                              (acquisition.bytesOrigin.Length == 0 ? "none" : acquisition.bytesOrigin) + ")");
+            if (acquisition.playRevision.Length != 0) Row("Play Uses", acquisition.playRevision);
         }
 
         // 上書きの段の欄。作り直せない root は組ごとに全件を出す（Console の 1 行は上限で切る）。
