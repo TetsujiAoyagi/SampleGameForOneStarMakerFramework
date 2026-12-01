@@ -17,9 +17,11 @@
 | 1 | S-9 の終了条件を 5 種類（構造の不変条件、参照条件の特性値、回帰の基準、観測の能力、ゲームの評価）に置き換える | §6。`SEASON_WORLD_DESIGN.md` の W-8 と Architecture §21 の T-07〜T-09 はこの 5 種類で読む |
 | 2 | 2026-11-27 の裁定 2 件（S-9a を 7 スライスで先行、Telemetry の 2 本を S-9a の列に入れる）を §9 のスライス列に置き換える | S-9a-3〜6 と S-9b・S-9c の区分は使わない。Telemetry を S-9 に入れる方針は残り、順序と中身が変わる。S-9 は S-5・S-8a を待たない |
 | 3 | 性能目標の型を「静穏な Tick の確保 0 byte は構造の目標、Tick 時間は特性値」にする | §6。旧 B5 の絶対値は合否にしない。旧 P1・P2（値と対象の機械の裁定）は不要になった |
-| 4 | 参照経路を y=4 が desired に入らない位置（背の北縁の外）に取り、y=4 の昇格禁止を S-9 の計測から切り離す | S-9-1 の Phase A で全 Cell の体積を確かめた時に確定する。確かめられなければ禁止は S-9-6（Player）まで続く |
+| 4 | 参照経路を y=4 が desired に入らない位置（背の北縁の外）に取り、y=4 の昇格禁止を S-9 の計測から切り離す | 2026-12-01 の PR #233 方針更新で下記に置換。保存体積の検算は旧 Spring fixture の条件を説明する証拠として残す |
 | 5 | Player の段を S-9 の終了条件に入れる | §6・§9 の S-9-6。A-1・A-2 を Editor の値で判定しない |
 | 6 | S-9 を `DEBUG_COMMAND_VISION.md` の段 A・B の契機として扱い、観測モデルだけを S-9 で作る | §4。コマンドと表示は向こうの段に残す |
+
+**2026-12-01 の owner 方針更新（PR #233、横断レビュー待ち）:** SampleGame の制作を S-9 のために止めない。y=4 / y=5 の計測目的の昇格禁止と、W-8 の desired 全件 Generated 前提を外す。SampleGame の地形・演奏レイヤは Game の目的で制作し、Generated は制作履歴として扱う。参照 workload は実行時の content・候補・経路と条件を記録し、比較するときだけ条件を揃える。取得不能な旧 revision を存在するものとせず、取得可能性を確認し、比較できなければ別 workload として扱う。専用の version 固定機構や永続保存の保証は新設しない。SampleGame 自体の目的から制作条件が必要なら別途 Game 側で決める。
 
 ## 2. 目的と利用者
 
@@ -27,6 +29,7 @@
 - **利用者:** (a) OSM を使うゲームの開発者。自分で計装せずに値を読み、自分の予算で評価する。(b) OSM の開発者。同じ仕事の費用の前後比較と、契約の回帰を見る。(c) SampleGame の実証の担当。共通の記録の最初の利用者になる。
 - **分担:** 値の意味・単位・正本・欠測の表し方は Framework が定める。許容予算と品質との兼ね合いはゲームが定める。SampleGame の数値を OSM 全体の性能として書かない。
 - **目的でない物:** ベンチマーク基盤の完成、SampleGame の性能の証明、Megacity との比較。DOTS / Jobs / Burst への移行を先に決めず、現行の managed 実装を基準値として測る。
+- **Telemetry を作る:** 今の SampleGame は Plane / Box 中心の軽い環境で、実ゲームの負荷や一般性能を代表しない。それでも記録の生成・取得・解釈・欠測の区別が使えるかを実経路で確かめる意義がある。S-9 は不足の一覧だけで終わらせず、§4 と §9 の観測モデル・Telemetry を実装し、実際に使って確かめる。S-9-1 は現行機能の出発点を作り、観測機能そのものは S-9-4a〜4c、実経路での利用は S-9-5 が担う。実際の重い workload の性能評価は、その workload で別に行う。
 
 ## 3. 現況（base `7392331a`。静的な照合）
 
@@ -95,7 +98,7 @@ S-9 に入れる物と送る物:
 - **帰属を引き算で出さない。** 同じ列を層 1 と層 2 に流した差は「SceneDirector を足した経路の差」と呼ぶ。層 3 の内訳は phase の時間で読む。Spring の軽い Cell の値を「Framework の固定費」と呼ばない。
 - **時間と確保を主張する測定は、先に同じ条件の反復のばらつきを測る。** それより小さい差を言わない。一発の値は桁の確認で、回帰の比較とは証拠の強さが違う。
 - **参照経路は SampleGame の runtime の code で再生する。** Editor と Player で同じ code が走り、Game が使える公開面だけで動く。起動、終了の確認、証拠の置き場は Harness の scenario 基盤を使う。
-- **記録に添える manifest:** 候補数、resident 数、同時 desired 数、Focus 数。`LoadRadius` / `UnloadRadius` / `maxInFlight`、Focus の速度と経路。contentSet / revision、選択表現（層 3）。Unity と関連 package の版、Editor / Player、scripting backend、quality、解像度、対象の機械。初回 / 再訪、測定時間、反復数、Development Build と Profiler 接続の有無、HUD と観測の on / off。
+- **記録に添える manifest:** 実行元 commit、contentSet / revision / digest と選択表現（層 3。層 1 / 2 は該当なし）、候補集合と volume（取得可能な範囲と未取得理由を含む）、候補数、resident 数、同時 desired 数、Focus 数。`LoadRadius` / `UnloadRadius` / `maxInFlight`、Focus の速度と経路。Unity と関連 package の版、Editor / Player、scripting backend、quality、解像度、対象の機械。初回 / 再訪、測定時間、反復数、Development Build と Profiler 接続の有無、HUD と観測の on / off。
 - **重い payload は未確認の領域として残す。** 層 2 の gate は供給の遅延・待ち・寿命を模擬するだけで、実際の I/O、instantiate、upload、memory の負荷を代弁しない。専用の asset を作る仕組みは S-9 では作らない。**S-8 の演奏レイヤ、HLOD、表現 tier の導入など、payload・依存・常駐の特性が変わる時点で、同じ参照経路と記録の契約で Player の frame・memory・ロードの分布を取り直す。** それまで S-9 の判断を任意の payload へ広げない。
 
 ## 6. 終了条件
@@ -133,12 +136,12 @@ S-9 に入れる物と送る物:
 | **S-9-7** 評価、判断、harvest | SampleGame は自分の予算に収まるか。OSM は何を変え、何を変えないか | 全部 | 文書中心 |
 
 - **最初に着手するのは S-9-1 と S-9-2 の並行。** 両方の数値が出た時点で、S-9-3 と S-9-5 の件数、S-9-4 の範囲を決め直す。精度を上げても判断が変わらないなら、そこで止める。
-- **S-9-1:** 参照経路の候補は Spring の背の北縁の外（y=4 が desired に入らない位置）。A1 で、Environment を合併した全 Cell の体積の中心で確かめる（裁定 4）。Title から InGame へ自動で進める方法も A1 で確かめる。HUD の再照合の費用が混ざることを manifest に書く。
+- **S-9-1:** 現在の Spring を使う場合の初回 fixture として、背の北縁の外の経路を検討する。保存済み全 Cell の体積・中心を照合した結果はこの fixture の根拠であり、Game の制作や他の workload を制限しない。fixture 前提の不一致、経路再生の失敗、記録取得の失敗、記録が提供しない値、Framework 契約の違反を分けて報告する。Title から InGame へ自動で進める方法も A1 で確かめる。HUD の再照合の費用が混ざることを manifest に書く。
 - **S-9-2:** 既存の runner と Metrics を短い列で使う。構造の guard に足す反例は §11。測り方の入力は `STREAMING_POLICY_BENCHMARK.md` §4 の申し送り。`[Explicit]` の test を `run-tests.ps1 -Filter` で選べるかは Phase C で初回に確かめる。
 - **S-9-3:** `AddScene` が同期に完了して時間の区間を切れるかは未確認。切れなければ、この層の値は件数と確保だけにする。
 - **S-9-6:** Spring に入る Player の観測経路をここで作る。Architecture §24 §16.7 から S-9 に送られた「Player での Season / Cell VFX の描画の確認」と「常に simulate する配置済み VFX の画面外の費用」を引き取るかを A1 で決める。同じ節の残り 2 項目（`VFXRenderer` の状態、本番の SceneGraph で Season と Cell を同時に載せる経路）は本 program の問いに入らない。
 - **S-9-7:** 選択肢は、現状維持、契約を保つ局所の改善、空間索引とロード済み identity 列の取得口、backend の比較、SceneDirector の撤退ライン（§21 §11）。空間索引だけを入れて遠方の resident の unload を漏らさない。判断は観測した領域に限る。
-- **途中で止められる点:** S-9-1 と S-9-2 が済めば、読める事と読めない事の一覧と政策の曲線が残る。S-9-4 は層ごとに独立で、止めた層の問いは表に「未提供」と書く。
+- **途中で止められる点:** S-9-1 と S-9-2 が済めば、読める事と読めない事の一覧と政策の曲線が残る。S-9-4 は層ごとに独立して検証でき、着手前や不成立の問いは表に「未提供」と書く。欠けている観測を発見したことは Telemetry 実装の完了を意味せず、実装と実利用の責任は S-9-4 / S-9-5 に残す。
 
 ## 10. 変更の根拠と、精度に払う費用
 

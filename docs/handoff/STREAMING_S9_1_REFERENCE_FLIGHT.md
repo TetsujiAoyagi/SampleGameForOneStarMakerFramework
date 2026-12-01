@@ -2,7 +2,7 @@
 
 ## 0. メタデータ
 
-- type: slice。status: A3 統合ドラフト。revision: 0、未凍結。
+- type: slice。status: 方針更新後の計画改稿・横断レビュー待ち。revision: 0、未凍結。
 - branch: `codex/streaming-s9-1`。implementation base: `19d345c6af5f8d872486e20dd0c1b5d2dc931784`。implementation head: 未固定。
 - A3 凍結記録: 未凍結。owner: root。created: 2026-12-01。expires: 2027-01-31 または置換 revision。
 - risk: high（実経路、Scene の寿命、実行時の操作）。harvest: `STREAMING_S9_PROGRAM.md`、`docs/streaming/STREAMING_CURRENT_SPEC.md` §6 と Architecture §21 §9。
@@ -12,7 +12,9 @@
 
 - 目的: SampleGame の再実行できる参照フライトを Editor で行い、OSM の既存の記録だけでロードと Streaming の診断の問いにどこまで答えられるか、根拠と欠けている理由を明らかにする。
 - 利用者: OSM を使うゲームの開発者、OSM の開発者、SampleGame の実証担当。
-- 対象外: 新しい Framework 計測・診断 API、性能の合否や Player の値、重い payload の一般化、観測機構の完成、ロードや距離政策の変更。Player 実行の合否は S-9-6。
+- 対象外: この slice で新しい Framework 計測・診断 API を完成させること、軽い SampleGame から実ゲームの性能の合否や Player の値を主張すること、重い payload の一般化、ロードや距離政策の変更。Player 実行の合否は S-9-6。
+- owner 方針（2026-12-01、PR #233）: S-9 のために SampleGame の制作を止めず、Generated を軽さ・均質性の保証としない。Plane / Box 中心の現状は実ゲームの負荷を代表しないが、Telemetry の生成・取得・読解と欠測を確かめる足場にはできる。S-9 全体では観測モデル・Telemetry を実装して実際に使う。この slice の既存記録の調査は S-9-4a〜4c / S-9-5 の実装・利用につなぐ。既存の 3 層・10 問・後続スライスを維持し、合成 Scene や後から追加した payload による負荷評価は別条件で行う。
+- 今回の方針改稿は横断レビュー前。下記の具体的な責務・同期・機械集計の構成は検討案で、必要な問いと代替案を再評価する。方針変更前の A2 / 外部レビューはその入力に対する結果として残し、この改稿への合意・凍結を意味しない。
 - 現況: program §3 は静的照合であり実 Controller の計測値は無い。候補は `ISceneVolumeQuery` の `SceneResource.Volume`、距離判定は中心の XZ 距離。格子中心の推測は正本でない。LoadRadius 375、UnloadRadius 550、最大 Add 2、Tick 0.2 秒。`GetResidentCellIdentities` は Stable を再照合するため HUD の費用を含めて記録する。
 - Title の開始ボタンは `TitleScene` の Title→Home を呼び、Home の Stable は `SceneFlow.EnterInGame` を呼ぶ。下記の限定疎通を 1 回行った。Harness による全自動の開始から証拠保存までは未確認。
 - 2026-12-01 の静的照合: base の Spring Cell 54 asset は座標 54 件が重複なくあり、保存された中心は各行 z = 125, 375, 625, 875, 1125, 1375、各列 x = 125〜2125（間隔 250）。54 件すべてに対応 Environment asset とその子 GUID があり、Environment の保存体積は親の保存体積に含まれた。Season の子参照 57 件は Cell 54 と非候補の Event / Atmosphere / Lighting 3 件。`SceneVolumeRecalculator` は候補でない子を親へ合併し、`SceneDirector.TryGetSceneVolume` は保存された `Volume` を読む。これだけでは実行時の候補集合が一致する証明ではない。
@@ -24,7 +26,7 @@
 - 既存 `osm.scenes` の疎通: 2026-12-01、固定 base の DebugStudio / CLI を Release build し、ローカル `--listen` と Built Play を接続。Title で管理中 2 件、Start 後の InGame で管理中 13 件の `id` / `state` / `pendingUnload` と `capturedFrame` を CLI が返した。`pendingUnload` は管理集合内の行だけであり、集合外の pending が無い証拠ではない。InGame の原出力はローカル固定済み（未昇格）。別 session が fetch、manifest と原応答の閲覧を確認した。Title 側は応答のみの観察で raw 保存していない。
 - 2026-12-01 の helper スパイク: 既存 Harness で起動した試作 wrapper が WPF を所有して終了要求を受け、正常時と body 例外時に WPF の signal・exit 0 と helper の終了を確認。ただし wrapper の異常死後の子の寿命は基盤が保証せず、一般的な成功証拠とはしない。隔離した Harness copy に case 所有 helper の窓へ終了要求を送る試作を加え、実 DebugStudio の直接起動・終了で signal、exit 0、forced false を確認。所有外 PID は拒否した。起動直後に例外を注入すると窓が未生成で要求は false、期限後に forced true・exit -1 となり case は失敗した。Unity 未接続の CLI `ping` は exit 1（未接続）で、WPF 起動と Runtime 接続は別。試作は本番実装ではなく、同一 PC の非秘密原記録と試作はローカル固定済み（未昇格）、別担当が 12 ファイルの fetch・閲覧を確認した。
 - 同スパイクの偽時計: 既存 `Read-ScenarioEditorEval` と `Wait-ScenarioEditorEval` に 30 秒を指定し CLI 応答を仮想 31 秒後に返すと、両方が正常値を返した。単独の `TimeoutMs` は厳密な応答期限ではない。実 Editor の timeout の再現ではない。
-- 北側の参照区間案は z=1700、x=125〜2125 の直線。保存中心に対し y=4 との最短 XZ 距離は 575 > UnloadRadius 550 > LoadRadius 375（余裕 25）、y=5 とは 325。z=1550 では y=4 は desired の外だが retain 内に残るため採らない。開始点への移動は計測区間に含めない案。経路は AC2 の未凍結案として指定し、実際の Focus、遷移、残留と区間開始は正式 run で確認する。昇格禁止解除は人間の凍結判断まで保留する。通常スポーンは `(0,4)` なので、初期ロード自体に y=4 が入る。
+- 北側の参照区間案は z=1700、x=125〜2125 の直線。保存中心に対し y=4 との最短 XZ 距離は 575 > UnloadRadius 550 > LoadRadius 375（余裕 25）、y=5 とは 325。z=1550 では y=4 は desired の外だが retain 内に残るため採らない。開始点への移動は計測区間に含めない案。経路は AC2 の未凍結案として指定し、実際の Focus、遷移、残留と区間開始は正式 run で確認する。この静的照合は当時の Spring fixture の根拠であり、SampleGame の昇格を制限しない。通常スポーンは `(0,4)` なので、初期ロード自体に y=4 が入る。
 - `ResidentCellIdentities` は Stable だけを返す。空になった観測だけでは in-flight や未完了の unload が消えたとは証明できない。測定開始は y=4 の loaded が 0 かつ 0_5 Stable の境界とし、初期 unload の進行は許す。管理集合外・pending 不在の保証にはしない。
 - 記録の静的調査: `SceneLoad` / `SceneUnload` span は合流や cancel・保留等で作られない経路がある。phase ごとの `SceneEvent.ElapsedMs` は別の公開 Observable で、rolling telemetry に自動保存されず、要求 ID を持たない。Stable の StateChanged と Added に同じ phase 時間があるので二重加算しない。span と phase は別の時計を使う。`ProfilerSummary` は約 1 秒の平均で個々の frame の値ではない。rolling log は非同期で、終了前にファイルが見えるだけで drain や欠落ゼロを証明できない。`producerSequence` は filter と他の log でも欠番になる。根拠は `SceneDirector.Loading.cs` / `SceneDirector.Unloading.cs` / `SceneEvent.cs`、`ProfilerTelemetryEmitter.cs`、`JsonFileTelemetrySink.cs`。
 - 同一 PC・同一 Windows user の別担当からの静的調査を補助に使用（正式 A2 ではない）。前回の Editor は終了要求後も残存し、PID・親・作成時刻を照合の上で強制停止した。自然終了の証拠ではない。2 回目はページング領域不足で中断し、横断再生は確認できなかった。再起動後に task と作業ツリーを確認した。
@@ -42,13 +44,13 @@
 
 ## 2. 意思決定と受け入れ境界（A1 案、未凍結）
 
-- 問い: 既存記録で program §4 の L1〜L5、S1〜S5 のどこまでを読めるか。
+- 問い: 既存記録で program §4 の L1〜L5、S1〜S5 のどこまでを読めるか。現行 fixture の数値は実ゲームや任意 workload の性能を示さない。
 - 不変条件 I1: 通常のロード・Streaming 政策、Focus の供給元、Scene の所有・寿命を差し替えない。検討経路は Title→Home→InGame、`PlayerScene`→`IInGameSessionServices.Flight`→`SessionWorldStreamingDriver`→`WorldStreamingController`→SceneDirector、終了・取消。未確認の経路: 実装前の再生器の中断・破棄。I2: 観測の欠如と実行・回収の失敗を混同せず、既存 record から導けない因果や要求別対応を観測事実としない。破りうる経路は購読開始前、保存失敗、filter、同一 identity 再要求と未完了の処理。
 - 成立条件: 固定条件の Editor 実経路を往復再生し、区間の開始・移動・終了と既存記録の生の証拠・manifest を残す。L1〜L5 と S1〜S5 の各問いに、読めた／一部／読めない、記録の位置、条件と理由を記す。記録がないことを処理がなかった根拠にしない。
 - AC1（I1）: `spring-planner-whitebox` の検証済み content から Title を起動し、submit、InGameSession の WorldReady、Player の入力 ON と spawn を確認してから開始する。Installed mode は既存 installed revision の Built 入口、Verify mode は build → install の one-play ledger 入口を使う。両方に BuiltRoute を要求せず、共通の Title の `GetContentLoadRecord` で revision・digest と、その manifest の Title entry の実効表現を照合する。global の primary 表現は別に記録する（base では primary は Whitebox、Title entry は Full）。失敗・未到達なら実行失敗で、表の「未提供」にしない。Editor 側の起動と Player 共通の runtime 経路再生の責任を分ける。
 - AC2（I1）: 参照区間は `(125,28,1700)`→`(2125,28,1700)`→出発点、42m/s、1 往復。初期 spawn から出発点へ移す区間は参照区間に入れない。実際の時刻・位置の標本と開始／方向転換／終了を保存する。毎 update の位置指定は衝突を伴う物理飛行ではないと明記する。実際の Focus と位置が食い違う、途中消失・中断・上限到達なら完走扱いにしない。出発点への移動後、y=4 の loaded が 0 かつ `Spring_Cell_0_5` Stable を最大 120 秒待つ。初期移動時の未完了 unload は `IsSceneLoaded` false でも残り得るので、購読を移動前に始める。開始境界は unload 完了ではなく進行中の初期 unload を許す。境界を跨ぐ可能性があり、同一 identity の再要求等で一意に対応付けられない event は帰属不能として残す。往路移動後は折返し点に静止し、往路開始以降に購読した `Spring_Cell_0_5` の Removed と現在の `Spring_Cell_8_5` Stable を確認してから復路の移動時計を新たに開始する。復路終点でも静止し、復路開始以降に購読した `Spring_Cell_8_5` の Removed と現在の `Spring_Cell_0_5` Stable を確認する。Removed は各脚の移動中に受け取ったものも有効で、該当脚の開始時に対象 Cell が Stable だったことを必須とする。脚ごとの event 記録は開始時に新しく区別し、古い脚の Removed を再利用しない。各端点の収束待ちは 120 秒、出発点の初期収束後から終点取得完了までの移動・待機は 480 秒を上限とし、初期収束と Verify の build 待ちは含めない。timeout・driver fault・記録を失った場合は run 失敗。`IsRunning` だけでは例外で止まったループを識別できず、in-flight 0 の証明にも使わない。
 - 診断取得の待ち合わせ: 始点・折返し・終点の各収束後、runtime は位置を固定し、その run ID と地点を含む取得待ち状態を公開する。Harness は一致する状態を確認し、resident / owner と `osm.scenes` の取得・保存が全て成功した後に同じ run ID・地点で解放する。古い解放や重複は次の地点に使えない。取得失敗・不一致・各地点 30 秒の期限切れは run 失敗とする。解放を送る前に失敗が分かれば送らず静止を維持する。runtime は待機開始時から monotonic な期限を持ち、期限後の解放は受理しない。Harness も同じ地点待機を観測してからの残時間を各呼出しに渡し、呼出し後の実時刻も検査して期限を超えた成功応答を採用しない。送信結果が不明なら再送せず、run ID・地点ごとの消費済み状態を読む。状態を期限内に確認できなければ失敗とし、失敗を検知した時点で run ID に結び付く取消を一度要求する。期限内に解放が受理され応答だけが期限後に届く場合、移動は既に始まり得るため静止していたと主張しない。取消の後は再生終了と入力・購読の解放を別の読取で確認し、確認できなければ停止未確認として失敗・隔離する。受理済み遅延応答、未受理、取消応答喪失と停止未確認を検査する。既存の eval 呼出しは 1 回が 60 秒までかかるため、30 秒で必ず処理全体が戻るとは主張しない。終点も取得完了を待ってから完了とする。出発点の待ち合わせも 480 秒の上限に含む。各移動時計は実際の解放時に開始する。静止中でも streaming 状態が変化し得るため、各写しの時刻を別々に記録し同時点の原子的 snapshot と主張しない。正常・失敗・期限切れ・古い解放の検査を追加する。
-- AC3（I1）: 北側の測定区間で得られる Focus の x は 125〜2125、z は 1700、記録した標本に少なくとも始点・中間・終点・復路を含む。Game の active driver の `Controller.Candidates` を開始時に読み、identity と体積を固定して全件を記録する。経路式と実際の y=4 候補中心の XZ から独立に最短距離を計算し 375m 超とする。予備確認の asset 中心では最短 575m。基準の 54 件と異なっても無条件に拒否せず、候補の由来と y=4 の判別を確認して上の距離を再検算し、参照実験の条件変更を manifest に残す。判別不能、読み取り不能、距離不成立、または途中で driver が差し替われば失敗とし、経路を勝手にずらさない。通常 spawn が y=4 を最初に要求することは別区間として残す。標本は全 Tick の記録ではなく、全 Tick の Focus 一致を観測済みとは主張しない。
+- AC3（I1）: 北側の測定区間で得られる Focus の x は 125〜2125、z は 1700、記録した標本に少なくとも始点・中間・終点・復路を含む。Game の active driver の `Controller.Candidates` を開始時に読み、identity と体積を固定して全件を記録する。経路式と実際の y=4 候補中心の XZ から独立に最短距離を計算し 375m 超とする。予備確認の asset 中心では最短 575m。基準の 54 件と異なっても無条件に拒否せず、候補の由来と y=4 の判別を確認して上の距離を再検算し、参照実験の条件変更を manifest に残す。これは現 Spring fixture の検算であり、他の Game・合法な制作変更への要求ではない。判別不能または距離不成立は指定 fixture の前提不一致として記録し、この指定実験を成立としない。候補の読取失敗、driver の途中差替えは取得・実行失敗として分け、経路を勝手にずらさない。通常 spawn が y=4 を最初に要求することは別区間として残す。標本は全 Tick の記録ではなく、全 Tick の Focus 一致を観測済みとは主張しない。
 - AC4（I1）: 通常は再生機能が起動せず、二重開始を拒む。WorldReady 後に `FlyController` の一括取得操作で入力を占有し、進行中の F1〜F4 Teleport がある間は再生を拒む。取得の成功と入力 OFF は同じ main-thread の同期操作とし、その後は新規 debug Teleport を受けない。正常完了・利用者中断・再生や capture の例外では、rig が有効かつ Scene unload が始まっていなければ元の入力値を返す。PlayerScene の unload / rig 破棄時は入力を ON に戻さない。unload と例外が重なれば unload を優先する。購読と操作は全経路で解除し、破棄済み rig に触れない。開始直前に debug Teleport が保留中の反例、取得直後の入力、失敗注入後の入力値と token、中断・unload をテストする。端点より前の event、古い脚の event、脚の開始時に Stable でない Cell も検査する。
 - AC5（I2）: 必須取得物は scene event、実位置と Focus の標本、active 候補、`osm.scenes`、resident / 指定 owner の写し、rolling log、run と manifest。scene phase event は既存 Observable を区間購読し、identity/type/state/phaseMs/UTC をそのまま保存する。start / end、件数と overflow / 書込み失敗を残し、保存できなければ capture 失敗。購読前は欠測。Stable の StateChanged と Added を重複加算しない。始点、折返し・復路終点の収束後に、既存の `osm.scenes` の CLI 応答、`IInGameSessionServices.ResidentCellIdentities` と `IAssetDiagnostics.GetOwnedAssets`（`App`、`Manual`、`Scene(Spring_Cell_0_5)`、`Scene(Spring_Cell_8_5)`）を写し、その時刻と owner を記録する。resident を取得する同じ main-thread の同期操作で Focus と driver identity を組にし、固定候補中心・UnloadRadius と照合できる点観測とする。別時刻の `osm.scenes` や resident を結合せず、全経路の retain 外 resident 数の観測とはしない。`osm.scenes` は管理集合の瞬間の写しで、pending は管理集合内の行だけ。既知 owner のキーは全 owner・参照回数・token / session の残数を表さない。診断 API が得られない場合は必須取得失敗として理由を明記し、空集合と取り違えない。既存 rolling log は run 前後の各世代の有無・長さ・offset、session ID と UTC の区間を保存し、Play 停止と Editor process handle の signal・自然 exit 0 の後にコピーする。切れた JSONL、対象 session の識別不能、収集失敗、強制終了は必須 capture の失敗。logger の failure file は別途回収するが、その不在を欠落 0 の証明としない。欠番は他 log と filter があるので欠落数に換算しない。
 - AC5 の Editor 終了未確認は Installed / Verify を問わず失敗として保存し、同じ head で新 RunId の再取得を最大 1 回だけ行う。さらに未達なら owner に返す。強制終了を自然終了に数えない。
@@ -56,10 +58,10 @@
 - AC7（I2）: program §4 の全 10 問を表に載せ、各欄に根拠となる記録の identity / 時刻と該当箇所、答えの範囲、欠落・対応付け不能の理由を記す。表は scenario が凍結された規則から生成する製品成果であり、判定 C / C' 開始前に原記録と一緒に固定する。記録から言える観測値と定義上の未提供・対応不能を区別し、必要値の全てが一意に読める時だけ「読めた」、一部なら「一部」、根拠が得られなければ「読めない」とする。必須 capture の失敗は表の分類ではなく run 失敗。判定 C と C' は同じ成果と原記録を独立に評価し、判定 C が書いた所見・結論を C' へ混ぜない。例: summary の 1 秒平均を frame 度数と呼ばず、span と phase の時計を足して全要求の確定的な所要にしない。想定と異なる結果でも根拠があれば正直に記録する。
 - 表の判定入力: L1 は SceneLoad span と phase event、L2 は個別要求の結末、L3 は管理集合・各 owner・token / session、L4 は frame 度数と個別値、L5 は Level・Off 費用・欠落。S1 は候補分類、S2 は desired→発行→Stable、S3 は backlog・stale・取消、S4 は Tick の時間・確保・照会、S5 は retain 外 resident。入力の意味は program §4 が正。scenario は各入力について観測の範囲と原記録の参照を示し、未知の値や識別不能の相関を埋めない。L3 の `osm.scenes` は Editor 限定の点観測として根拠にし、集合外 pending まで見たとは扱わない。Level・限定 owner の写し・平均 frame 等、一部の入力だけが取得できた問いは「一部」以下とする。表の生成規則は fake record を使い、必要項目が全てある／一部欠ける／全て欠ける／capture 自体が失敗した場合を個別に検査する。
 - 後続: S-9-2 政策の費用と guard、S-9-4a〜4c 観測機構、S-9-5 負荷と寿命、S-9-6 Player、S-9-7 評価。program §5 の payload 変更後の再測定を維持する。
-- 分割検討: 経路再生と記録回収は独立に失敗するが、いずれもこの問いの観測に必要で、Player や新しい観測 API の検証を混ぜない。短い移動と event 購読の経路がそれぞれ疎通したため、現時点の案は同一 slice。A2 が別々の成立やコストから反証できる。
-- 判定定義: GO は AC1〜AC7 と必須検証を全て満たし、問いに致命的な反証がない場合。NO-GO は実行・必須 capture の欠落、回収失敗、受入条件未達または契約違反。正常に取得した記録では答えられない問いがあることは、この問いの有効な結果であり NO-GO にしない。停止規則: 最低条件未達を GO としない。A3 後の例外承認・決定記録: なし。
+- 分割・規模検討: 経路再生と記録回収は独立に失敗し、現行の同期・点観測・機械集計は §3 の候補である。それぞれがどの問いの回答や欠測の識別を変えるか、より薄い既存記録の取得と比較して横断レビューする。方式を減らすことで Telemetry の実装自体を消さず、その責任は S-9-4 / S-9-5 に残す。短い移動と event 購読の疎通はあるが、現案の全往復・全回収の成立証拠ではない。
+- 判定定義: 指定 fixture の前提不一致は実験不成立として、実行失敗・必須 capture の欠落や回収失敗・Framework 契約違反・正常取得しても記録が提供しない値と別々に記録する。いずれも理由を欠測や空集合に隠さない。GO は指定 fixture の成立と AC1〜AC7・必須検証を満たす場合。前提不一致はこの指定実験の GO にせず、それだけを Framework 異常や制作禁止とはしない。正常に取得した記録で答えられない問いは有効な結果であり、S-9-4 の実装入力にする。停止規則: 最低条件未達を GO としない。A3 後の例外承認・決定記録: なし。
 - 制約: Game→Framework のみ、asmdef 追加は設計判断、SceneState 順序を変更しない。Unity 側変更 C# は `#nullable enable`、`record` 禁止。Unity Object の偽 null を守る。Editor / Runtime を混ぜず、テストに sleep / delay を使わない。Scene や asset は Editor 経由。Player の絶対値を Editor から判定しない。
-- 未決: 本物の runtime 再生器・全行程の検証、SceneEvent adapter の停止と出力、独立した evidence の取得と受渡し、人間による指摘の採否と凍結、C' の実施経路。実行時候補が asset と同じことは正式 run で確認する。昇格禁止の解除は、経路の範囲とこの確認の扱いについて A3 で裁定されるまで宣言しない。
+- 未決: 本物の runtime 再生器・全行程の検証、SceneEvent adapter の停止と出力、独立した evidence の取得と受渡し、横断レビュー、改稿後の A2 観点の再レビュー、人間による指摘の採否と凍結、C' の実施経路。現在の fixture の実行時候補は正式 run で確認する。制作の可否はこの実験の結果に依存しない。
 
 ## 3. 責務マップ
 
@@ -81,7 +83,7 @@
 2. 既存 `SceneEvent` の区間 adapter と run の識別・取得状態を加える。結果は観測した値そのものとし、要求と span の独自の完全対応を生成しない。
 3. Harness scenario に起動・待機・終了・証拠保存と、原記録から AC7 の規則に従う問い別表の生成を加える。正常・中断・収集失敗を区別する。表は審査前の成果として原記録と同じ run で固定し、C の判断や指摘を含めない。
 4. 方針比較: 別地点への瞬間移動だけは T-07 の横断中を代表しない。`FlyController` に速度制御モードを追加する案は通常操作の物理・入力責務に変更を広げる。今回の問いは Focus の横断時に既存の記録を読むことであり、位置列はその用途を狭く満たす。ただし物理的な飛行・衝突の代表としない。予備の Editor callback は経路の一部だけを確かめたもので runtime 実装の検証ではない。
-5. B から A へ戻す: 実行時の候補の由来や y=4 を判別できない、距離が不成立、または driver の同一性を追えない場合。候補や体積が予備観測と異なるだけなら AC3 の再検算と manifest 記録で扱う。ほかに Framework 公開面・asmdef・所有権の変更が要る、Game の開始や終了にこの配置で届かない、既存 record を回収できず問いを満たすには新たな意味の計測が必要、または変更のため異なる停止・受入境界が必要になった場合は A に戻す。
+5. B から A へ戻す: 現 Spring fixture の前提を満たさず別の fixture・受入境界へ変える必要がある場合、または driver の同一性を追えず観測境界を変える必要がある場合。前提不一致は Game の合法な制作や Framework の欠陥を意味しない。候補や体積が予備観測と異なるだけなら AC3 の検算と manifest 記録で扱う。ほかに Framework 公開面・asmdef・所有権の変更が要る、Game の開始や終了にこの配置で届かない、既存 record を回収できず問いを満たすには新たな意味の計測が必要、または変更のため異なる停止・受入境界が必要になった場合は A に戻す。
 
 ## 5. テストとレビュー計画
 
@@ -105,8 +107,8 @@
 - Grok 4.7 / xAI の A2 は shell が拒否され、clean と copy hash を担当自身が照合できず、指示どおり本文を読む前に中断した。正式レビューに数えない。
 - A0 だけの代替案（目的レビューの前任、同系列）: 地点単位の Teleport は再現しやすいが横断中を代表しないため、連続した位置列の限定的な実証を採用。物理的な飛行は主張しない。
 - スパイク改稿の構造再レビュー: Codex / GPT-6 系、固定 base `19d345c6af5f8d872486e20dd0c1b5d2dc931784`、ledger を除いた copy SHA-256 `e3ab83a6ea131e649e9cecf8e2902a931bdbcace6e4cf30c490549299fb53f4f` の clean detached と hash を本人が確認。P1: 期限内の解放受理後に応答だけ遅れると既に移動が始まり、期限切れなら移動しないという主張と矛盾する。採用し、失敗検知後の取消・終了確認と移動済みの可能性を §2 に記載した。helper の所有境界と S5 の同期取得に新たな構造指摘なし。修正後の固定 copy `cb3e70560b0296466ca66819026ccba12efe16b15eac91e4f60bce308fbced81` の再確認で前回 P1 は解消と報告。追加した期限境界の構造上の新たな阻害指摘なし。実装・実機・証拠 guide は対象外。
-- 追加レビューとスパイク: PR #233 の外部再レビューは Harness 公開関数、helper の所有と終了、S5 の点観測を指摘。主担当は上記の試作を行い、公開 wrapper、応答期限後の拒否、基盤が直接所有する helper の小さな汎用終了要求口、Focus / resident の同期取得を統合案として追記した。30 秒で呼出しが戻る保証や試作のみでの全異常経路の成立は主張しない。既存 owner 裁定の昇格禁止解除は、保存 Spring 54 件の原証拠の取得・閲覧を確認したので解除を推奨する。これは主担当の推奨であり人間の裁定ではない。実行時候補の条件は別に残す。追加した Harness 公開口と受入条件は上記の A2 観点で独立再確認した。人間の採否・凍結は未実施。
-- A3 統合: Codex / OpenAI が上記をドラフトへ反映。外部計画レビュー（cursor[bot]、PR #233）は端点 event を脚の途中から数えること、状態変更・ページ取得の媒体、開始時 unload の境界、未決表記の不整合を指摘。主担当は採用して改稿し、昇格禁止の扱いは人間の凍結判断まで保留した。端点と通信の変更を含む最終案は上記の A2 観点で独立再確認した。人間の採否・凍結は未実施。外部担当はローカル原証拠を取得しておらず、実機の証拠評価ではない。
+- 追加レビューとスパイク（方針更新前の提案）: PR #233 の外部再レビューは Harness 公開関数、helper の所有と終了、S5 の点観測を指摘。主担当は上記の試作を行い、公開 wrapper、応答期限後の拒否、基盤が直接所有する helper の小さな汎用終了要求口、Focus / resident の同期取得を統合案として追記した。30 秒で呼出しが戻る保証や試作のみでの全異常経路の成立は主張しない。当時は保存 Spring 54 件の原証拠から y=4 の解除を推奨したが、その後の owner 方針更新で計測のための昇格禁止自体を外す。fixture の実行時候補確認は別に残す。追加した Harness 公開口と受入条件は上記の A2 観点で独立再確認した。人間の採否・凍結は未実施。
+- A3 統合: Codex / OpenAI が上記をドラフトへ反映。外部計画レビュー（cursor[bot]、PR #233）は端点 event を脚の途中から数えること、状態変更・ページ取得の媒体、開始時 unload の境界、未決表記の不整合を指摘。主担当は採用して改稿し、当時は昇格禁止の扱いを人間の凍結判断まで保留した。方針更新前の端点と通信の案は上記の A2 観点で独立再確認した。今回の方針更新を含む案は横断レビューと影響する A2 観点の再確認が未実施。人間の採否・凍結は未実施。外部担当はローカル原証拠を取得しておらず、実機の証拠評価ではない。
 
 ## 6. Phase B 実装結果
 
