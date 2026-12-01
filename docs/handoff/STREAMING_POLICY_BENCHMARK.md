@@ -6,7 +6,7 @@
 > owner: root（依頼者）。created: 2026-11-27。期限: 2027-01-31、または program のスライスへの取り込み。
 > harvest 先: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6（測定記録）、`unity/Assets/Docs/Architecture/21-scene-streaming.md` §9（計測の口の現況）。program の harvest の時に本書を `git rm` する。
 > Phase C / C' の欄は持たない（各スライスの HANDOFF が持つ）。`docs-audit.ps1` 検査3 の対象にしない。
-> 読み方: 本文に残る「S-9a-3」「S-9a-4」は program の S-9-2（政策の基準値と構造の guard）、「S-9a-5」「S-9a-6」は S-9-4a、「S-9b」は S-9-1・S-9-5・S-9-6、「S-9c」は S-9-7 と読む。§2・§3・§7 は欠番（現況、Telemetry の不備の一覧、触らない場所は program の §3・§4 に置き換えた）。
+> 読み方: 本文に残る「S-9a-3」「S-9a-4」は program の S-9-2（政策の基準値と構造の guard）、「S-9a-5」「S-9a-6」は S-9-4a、「S-9b」は S-9-5・S-9-6、「S-9c」は S-9-7 と読む。§2・§3・§7 は欠番（現況、Telemetry の不備の一覧、触らない場所は program の §3・§4 に置き換えた）。
 
 ## 1. owner の決定
 

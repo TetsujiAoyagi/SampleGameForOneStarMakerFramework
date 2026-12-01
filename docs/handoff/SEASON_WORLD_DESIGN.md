@@ -35,7 +35,8 @@
 | 2026-08-29 | テーマ「主題と変奏」（時制 × 楽譜の混合）を承認 | §2 |
 | 2026-08-29 | 距離の正本を identity 文法にしない。空間の到着契約を公開面へ | [§34](../../unity/Assets/Docs/Architecture/34-ondemand-spatial-policy.md)。M-1〜M-4 は完了済み |
 | 2026-11-27 | S-9a（純政策ベンチマーク）だけを S-5・S-8a より前に出す | S-9a は FakeBackend だけで測り、Scene のロードも Content Directory も使わない。S-9b・S-9c の位置と前提（y=4 の未昇格の確認）は変えない。§6。**2026-12-01 の裁定で置換** |
-| 2026-12-01 | S-9 を [STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md) の構成に置き換える（PR #232 の横断計画レビュー、裁定 6 件） | 2026-11-27 の「S-9a だけ先行」と S-9a〜c の区分は使わない。S-9 は S-5・S-8a を待たない。終了条件は 5 種類（構造の不変条件、参照条件の特性値、回帰の基準、観測の能力、ゲームの評価）。Player の段を含む。y=4 の昇格禁止は参照経路の確認の後に S-9 から切り離す。§4・§6・§10 |
+| 2026-12-01 | S-9 を [STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md) の構成に置き換える（PR #232 の横断計画レビュー、裁定 6 件） | 2026-11-27 の「S-9a だけ先行」と S-9a〜c の区分は使わない。S-9 は S-5・S-8a を待たない。終了条件は 5 種類（構造の不変条件、参照条件の特性値、回帰の基準、観測の能力、ゲームの評価）。Player の段を含む。当時の y=4 制限は PR #233 の方針更新で置換。§4・§6・§10 |
+| 2026-12-01 | S-9 の計測条件と SampleGame の制作を分離（PR #233、横断レビュー待ち） | 計測目的の y=4 / y=5 昇格禁止と W-8 の desired 全 Generated 前提を外す。現行 Spring は軽い参照 workload の一例で、Telemetry の機能確認に用いる。§4・§6・§10 |
 
 上表は日付付きの裁定記録である。その後、S-4 で9×6×4を固定し、一回生成後に生成器を撤去した（現況は [STREAMING_CURRENT_SPEC.md](../streaming/STREAMING_CURRENT_SPEC.md)）。現在の手順・完了状態は§6 / §9 / §11を参照する。
 
@@ -76,7 +77,7 @@ S-4bの初期配置は全件Generatedで、昇格の対象・順序は§4を維�
 
 ```
       x0 x1 x2 x3 x4 x5 x6 x7 x8      1 セル = 250m。谷全体 2250m × 1500m
- y5 |  ^  ^  ^  ^  ^  ^  ^  ^  ^     ^ = 背（北の高まり。Generated の計測コリドー）
+ y5 |  ^  ^  ^  ^  ^  ^  ^  ^  ^     ^ = 背（北の高まり。参照経路候補）
  y4 |  ~  ~  .  .  .  .  .  .  .     ~ = 線（源流は北西）
  y3 |  .  .  ~  ~  .  .  .  .  .
  y2 |  .  .  .  .  ◇  ~  ~  .  .     ◇ = 見証（曲がり角、局所 (4,2)。頂きが変奏の署名）
@@ -89,7 +90,7 @@ S-4bの初期配置は全件Generatedで、昇格の対象・順序は§4を維�
 - 背: `y=5` の行 9 セル
 - グリッド定数は [現状仕様](../streaming/STREAMING_CURRENT_SPEC.md) の写し: `Origin = (0,0,0)` / `CellSize 250` / `LoadRadius 375` / `UnloadRadius 550` / `MaxInFlight 2`
 - スポーン座標は春（変奏 I）の源流セル `(0,4)` 中心上空（構図の定点）。S-4b で `WorldCellCatalog.SpawnPosition` と初期 Ensure を同時に移行済み
-- 品質バー 1 の判定地点は演奏レイヤがある線上（見証 `(4,2)`、または線の途中 `(2,3)`）。スポーン `(0,4)` ではない。`(0,4)` は `y=4` の昇格禁止が解けるまで Generated（§4）
+- 品質バー 1 の判定地点は演奏レイヤがある線上（見証 `(4,2)`、または線の途中 `(2,3)`）。スポーン `(0,4)` ではない。制作状態は identity ごとに扱い、計測の都合で昇格を止めない（§4）
 
 この座標は **採用済みの9×6（M）**。S-4bで生成済みであり、縮小判定を後続スライスへ再発注しない（§9）。
 
@@ -162,14 +163,13 @@ M-1〜M-4 の境界を戻さず、S-4b で 9×6×4 と修飾付き identity を 
 |---|---|---|---|
 | 初期（S-4 生成直後） | 全セル（216） | `Generated` | S-4b生成時の状態。生成器の再実行口は無い。S-8の目視より先に昇格しない |
 | 昇格後 | 人が手を入れた identity のみ | `HandAuthored` | 目安は各変奏の線沿い 8〜10 + 見証周辺。**キーは座標ではなく修飾付き identity**。春の `(4,2)` を昇格しても夏の `(4,2)` は Generated のまま |
-| 固定 Generated | 各季節の背 `y=5` | 昇格禁止 | 計測の均質性 |
-| 解除まで Generated | 各季節の `y=4` 行 | 昇格禁止。解除は、S-9-1 の Phase A で「参照経路（背の北縁の外）で `y=4` が desired に入らない」ことを全 Cell の体積で確かめた時（owner 裁定 2026-12-01）。確かめられなければ S-9-6（Player）まで | **中心距離**で y=5 中心から y=4 中心は 250m ≤ LoadRadius 375m。表面距離だと y=3 も desired に入り、線セル `(2,3)(3,3)` の昇格と W-8 が衝突する。距離の基準は [§34](../../unity/Assets/Docs/Architecture/34-ondemand-spatial-policy.md) §5。源流 `(0,4)(1,4)` の演奏は昇格禁止の解除のあと |
+| 計測目的の固定なし | 各季節の背 `y=5` と `y=4` | Game の制作目的に従う | 参照 workload の content と候補・体積・経路は測定時に記録し、別条件を同一 workload として比較しない |
 
 `HandAuthored` は「全セルを手作業で作る」ではない。初回は生成器のスキャフォールド、
 手を入れたidentityだけ昇格する。Generated → 編集 → 昇格の実演と編集保護の証明は後続の要求であり、
 記録方法・判定手順をW-4で決める。撤去済みのpolicy型が現在も存在するとは扱わない。
 
-W-8 の前提: **参照経路の計測フライト中の desired はすべて Generated。** 参照経路の外（線セルを通る経路など）を測る時は、SampleGame の評価として manifest に制作状態を書く。
+W-8 は制作状態を条件にしない。参照フライトの workload と実際の記録の範囲を manifest に残す。Generated は制作履歴であり、負荷の軽さや均質性の保証ではない。
 
 ---
 
@@ -199,7 +199,7 @@ W-8 の前提: **参照経路の計測フライト中の desired はすべて Ge
 ## 6. スライス順序
 
 順序: **M-1〜M-4（完了）→ S-4 → S-5 → S-8a（春）→ S-8b〜d（他変奏）**。S-6 / S-7 実装スライスは WCD で廃止。現行 Content build と DIST が担う。
-**S-9 はこの列と独立に進める（owner 決定 2026-12-01）。** S-5・S-8a を待たず、S-8b〜d も S-9 を待たない。計画とスライス列（S-9-1〜S-9-7）は [STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md) が持ち、それぞれ着手時に HANDOFF を切る。§21 の T-07〜T-09 は program の終了条件で読む（T-07 は S-9-1、T-08 は S-9-4a〜4c と S-9-5、T-09 は S-9-5〜S-9-7）。
+**S-9 はこの列と独立に進める（owner 決定 2026-12-01）。** S-5・S-8a を待たず、S-8b〜d も S-9 を待たない。計画とスライス列は [STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md) が持ち、それぞれ着手時に HANDOFF を切る。§21 の T-07〜T-09 は program の終了条件で読む（T-07 は S-9-5、T-08 は S-9-4a〜4d と S-9-5、T-09 は S-9-5〜S-9-7）。
 1 スライス = 1 ブランチ = 1 HANDOFF（着手時に切り出す）。
 
 Editor操作は [AGENTS.md](../../AGENTS.md) と [osm-unity-editor](../../.agents/skills/osm-unity-editor/SKILL.md) を正とする。ローカルでは対象project / 版 / pathを確認し、必要ならEditorを起動してよい。人間の手動起動は前提でない。Phase BはEditor操作・compile確認まで、UnityテストとBuildはPhase C。`unity test` / `unity run`、CloudのUnity CLI、Scene / asset YAML手編集は禁止し、人間のEditorを強制終了しない。`record` 禁止・`#nullable enable`・破棄されうる `UnityEngine.Object` への `?.` / `??` 禁止も維持する。
@@ -222,14 +222,14 @@ Editor操作は [AGENTS.md](../../AGENTS.md) と [osm-unity-editor](../../.agent
 計画・スライス列・終了条件は [STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md) が持つ（owner 採用 2026-12-01）。本書は世界の側の条件だけを持つ。
 
 - S-9 は S-5・S-8a を待たない。S-8b〜d も S-9 を待たない。
-- 参照経路は背 `y=5` を使う。背は固定 Generated のまま保つ（§4）。
-- `y=4` の昇格禁止は、S-9-1 の Phase A で「参照経路で `y=4` が desired に入らない」ことを全 Cell の体積で確かめた時に外す。確かめられなければ S-9-6（Player）まで続く（§4）。
+- 初回の Spring 参照経路は背の北縁を候補にする。これは現在の軽い workload における経路・観測の実証で、各季節の制作状態を固定しない。
+- 測定時には content と候補・volume・経路を記録し、比較時だけ同じ条件を揃える。条件が異なる場合は別 workload として扱う。
 - 演奏レイヤなどで payload・依存・常駐の特性が変わった時点（S-8a、S-8b〜d）で、同じ参照経路と記録の契約で Player の frame・memory・ロードの分布を取り直す（program §5）。
 - Megacity は大きな workload の証拠であり、OSM の性能を代弁しない。
 
 **S-4b で既存 16 セルは全廃済み。** 谷は新規生成し、移送も座標補正も行わなかった。
 `move_asset` も `set_transform` によるワールド Δ も、破壊経路 3 に旧 12 枚を任せる手順も使っていない。
-旧 `Cell_0_0`（南辺の手編集）を `Spring_Cell_0_4` へ移して昇格する案は採らなかった。源流 `(0,4)` は新規 Generated。stamp で生存を見ていない。y=4 行の昇格禁止と解除の条件は §4。
+旧 `Cell_0_0`（南辺の手編集）を `Spring_Cell_0_4` へ移して昇格する案は採らなかった。源流 `(0,4)` は新規 Generated。stamp で生存を見ていない。当時の y=4 行の昇格禁止は PR #233 の方針更新で外す（§4）。
 
 M-1〜M-4 の移行中は旧 16 枚を動かさず、S-4b で全廃した。
 
@@ -294,7 +294,7 @@ S-4b で Season_* 4ノードが `World` を置き換え、全セルに Environme
 | W-5 | 単独ビルド | 選んだ contentSet の再 build が別 identity の公開 directory を書き換えない。グループ単位ハッシュ不変は主張しない |
 | W-6 | 取得済み content からの実行 | 検証済み installed revision だけを登録。欠損はリモートカタログで埋めない。含まれない季節は明示失敗（S-5 / D-5） |
 | W-7 | 品質バー | §2 の 4 項目を人が目視（自動化しない）。S-8a 時点では春について見る。全変奏は S-8d |
-| W-8 | 計測 | [STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md) §6 の 5 種類の終了条件を満たす。構造の不変条件は合否、参照条件の特性値は条件を添えた記録、§21 の A-1・A-2 は Player の段で SampleGame が宣言した予算で判定し、A-3〜A-5 は構造の不変条件で判定する。参照経路の計測中の desired はすべて Generated。manifest と S-9-7 の判断記録がある |
+| W-8 | 計測 | [STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md) §6 の終了条件のうち「ゲームの評価」を含む 5 種類を満たす。W-8 は S-9 の基盤を使う SampleGame の側の条件で、S-9 の完了は W-8 を待たない（program §6 は「ゲームの評価」を S-9 の完了条件から外している）。構造の不変条件は合否、参照条件の特性値は条件を添えた記録、§21 の A-1・A-2 は Player の段で SampleGame が宣言した予算で判定し、A-3〜A-5 は構造の不変条件で判定する。参照 workload の条件を manifest に残し、S-9-7 の判断記録がある |
 | W-9 | 空間の口 | 完了済み M-1〜M-4 の境界を維持し、名前から座標を復元して desired を組んでいない。修飾付き候補にも R-3 が効く |
 
 レビュー時の grep: `?.` / `??` / `is null` / `ReferenceEquals`（破棄されうる `UnityEngine.Object` 対象）。
