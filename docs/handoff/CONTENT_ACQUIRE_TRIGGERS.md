@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3c）
-- status: `発見 C`（revision 2 の動作確認を終えた。E-C1・E-C2・E-C3・E-C4・E-C7・E-C8・E-C9 を `daa3dbd4` で各 1 回走らせ、検証経路の期待との差は無かった（§6「動作確認（revision 2）」）。revision 2 の Phase B を終えた。初期 gate の E-C6・E-C6b・E-C6L と発見用の E-C7・E-C9 は各 1 回の観測で AC8・AC8b・AC9・AC9b の合格の形に当たった（§6「revision 2 の Phase B」。判定は Phase C）。revision 0 の実装と差し戻しの B（E-C3 の修正）は `67d77564` までに入っている。revision 1 は凍結せずに置き換えた。revision 2 が変えた所は §2・§3・§4 の revision 2 の行）
+- status: `判定 C`（revision 2 の発見 C を終えた。現在の問いを阻害する指摘なし・差し戻しなし。起点 filter は 252 件 failed 0、offline test と機械検査は違反なし（§7「発見 C」）。その前に revision 2 の動作確認を終えた。E-C1・E-C2・E-C3・E-C4・E-C7・E-C8・E-C9 を `daa3dbd4` で各 1 回走らせ、検証経路の期待との差は無かった（§6「動作確認（revision 2）」）。revision 2 の Phase B を終えた。初期 gate の E-C6・E-C6b・E-C6L と発見用の E-C7・E-C9 は各 1 回の観測で AC8・AC8b・AC9・AC9b の合格の形に当たった（§6「revision 2 の Phase B」。判定は Phase C）。revision 0 の実装と差し戻しの B（E-C3 の修正）は `67d77564` までに入っている。revision 1 は凍結せずに置き換えた。revision 2 が変えた所は §2・§3・§4 の revision 2 の行）
 - branch: `claude/content-acquire-triggers`（PR の base は `develop`）
 - implementation base commit: `4ab02489972df1e16820c3ccb73e671cca96096e`（`develop`、2026-12-01。revision 1 の A の頭で merge した。revision 0 の base は `f0bad7c0`。§1 の「実測の方法」）
 - implementation head commit: `daa3dbd4ce370bf4defeaf3ce1489c7c33b4e3ff`
@@ -20,11 +20,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（revision 2 の implementation head。動作確認は済み、差し戻しなし）。
-  - 次の作業: 発見 C（`phase-c.md`）。implementation head の差分を §3 の責務マップと §2.4・§2.5 で読み、§5 の起点 `-Filter` と基盤・script の offline test を走らせる。動作確認の生の観測は §6「動作確認（revision 2）」、原記録はこの票を書いた worktree の `TestResults/scenario/s43c/opcheck2`（ローカルだけ、未 publish）。E-C6・E-C6b・E-C6L は判定 C の実行担当が走らせる。
-  - 読む範囲: 既定（§0〜§8）。§6 は「revision 2 の Phase B」と「動作確認（revision 2）」の段が今の head の記録で、他の段は revision 0・1 の経緯。
+  - 次の Phase・役割: 判定 C（revision 2 の implementation head。発見 C は差し戻しなし）。実行担当と判断担当を別の session にする（§0 の無人の進行）。
+  - 次の作業: 判定 C（`phase-c.md`）。実行担当が §5 の判定必須を implementation head で走らせる: 起点 filter、基盤と script の offline test、全 EditMode 回帰（AC14）、E 系列（driver `tools/s43c-acquire-triggers.ps1`。E-C6・E-C6b・E-C6L を含み、全 case を 1 回の呼び出しで走らせる。§7「発見 C」の確認事項 3）。判断担当は原記録の複製を §5 の照合の方式で読み、AC1〜AC15 を判定する。発見 C の確認事項 1・2 は判断担当が凍結の読みで決める。発見 C の原記録はこの票を書いた worktree の `TestResults/discovery-c`（ローカルだけ、未 publish）。
+  - 読む範囲: 既定（§0〜§8）。§6 は「revision 2 の Phase B」と「動作確認（revision 2）」の段が今の head の記録で、他の段は revision 0・1 の経緯。§7 は「発見 C」の段。
   - 引き継ぐ commit: この票を含む記録 commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head は上の欄。
-  - 必要な権限: Unity の batch（`run-tests.ps1`）、pwsh。検証用 checkout を使うなら窓のある Editor の起動。
+  - 必要な権限: Unity の batch（`run-tests.ps1`、sandbox 外）、窓のある Editor の起動（検証用 checkout `osm-v/s43b-X`・`s43b-Y`）、pwsh。Artifact Storage は owner の許可が無い（evidence bundle は未生成のまま。許可の要る操作の手前で止まる）。
   - 停止規則: §2.6、§4 の方式の反証と owner の判断へ戻す条件。Unity の終了 stall は Harness README の停止規則。同じ account の他の session の Editor でメモリが足りない時は（§6 の gate2b）、起動の前に空きを確かめる。
   - 引き渡さないもの: 目的・利用者を変えて目的レビューをやり直す時は、2 欄の原文だけを渡す。
   - owner の決定（2026-12-01、chat）: 「Reopen Phase A (1)」。§6 の案 (1) を選んだ。同日、スパイク（§6）の結果を見て「Phase A に進む」。Play に入った直後の reload で Content Directory の解除が crash することの行き先は §2.10 の O-5、読めない版の扱いは O-6。同日、O-5・O-6 を推奨案のとおり承認し、凍結はまだ行わないと指示した（revision 1 は未凍結）。
@@ -847,6 +847,39 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 - 動作確認の担当・モデル・ベンダー: Claude Code の session（Anthropic）。
 
 ## 7. Phase C
+
+### 発見 C（revision 2、2026-12-01）
+
+- 種別: 発見 C（GO 判定はしない。C' は起こさない）。引き継いだ commit `2d9c59c4`。HEAD・clean・implementation head（`daa3dbd4`）が HEAD の祖先で差分が本書だけ・PR #223 の状態ブロック（引き継ぐ commit、base / head）を照合して始めた。
+- 使用したevidence bundle の取得案内・状態: 未生成。固定した入力は commit（base `4ab02489` / head `daa3dbd4`）の完全 diff と下の機械検査・テストの原記録で、原記録はこの worktree の `TestResults/discovery-c`（ローカルだけ。Artifact Storage の許可が無いので stage していない）。
+- 読んだ範囲: §0〜§8（§5.1 を除く）、`4ab02489..daa3dbd4` の diff の name-status と stat、C# の製品の file の全体か差分（`ContentAcquireLauncher.cs` の全体、`PlayEntryTransaction.cs` の全体、`ContentAcquireRequests.cs` の全体、`ContentAcquireOutcomes.cs` の全体、`PlayEntryInterceptor.cs`・`PlayEntryDecision.cs`・`PlayEntryRecord.cs`・`PlayEntryWindow.cs` の差分）、`ContentAcquireLauncherTests.cs` の AC8 の単体と fixture、driver の barrier（`tools/s43c-acquire-triggers.ps1:113-140`）。
+- 構造適合:
+  - 変更の file は §3 の file と、§6 に B 適応として書いた差（D-8 の offline test を `ScenarioUnity.Tests.ps1` に置いた。`Scenario.Tests.ps1` は変えていない）と、Phase A の commit が変えた `PLAY_CONTENT_RESOLUTION_PROGRAM.md` だけ。`unity/Assets/OneStarMaker/` の差分は無い。asmdef・新しい公開 API は無い（`ContentAcquireLauncher` に足した member は internal）。namespace と置き場は §3 のとおり（Editor の asmdef の `Editor/Build/` と test の asmdef）。
+  - 責務の照合: launcher は「1 回の操作の始め方と終わり方」（始まり方、`RunningOperation`、(i) `StartWorker`・(ii) `Complete`・`Finish`、reload の直前の処理）で、D-5 の分け方どおり (i) の `await` と (ii) の間の 1 か所に id の守りがある（`ContentAcquireLauncher.cs:576-583`）。受け付けの印は callback の最初（`:733`）、取消は例外を出しうる log より前（`:743-748`）、待つのは worker の task だけ（`:757`）。結果の保持は `ContentAcquireOutcomes` に分かれ、書くのは `Finish` だけ（`:699`）。transaction は順の持ち主のままで、閉じた後の入口の守りは `OnTick`・`OnExitingEditMode`・`AbandonWait`・`RecoverInEmptyScene`・`IsEntryIdle` の 5 か所（`PlayEntryTransaction.cs:111,128,188,197,427`）。待ちを閉じる判断と押下の計画は Unity 無しの `PlayEntryDecision`（`CloseInterruptedWait`・`PressInterruptedByReload`）、record は保存だけ。依頼の処理は始まり方と `interruption` の欄で分け、`reason` の文で分けない（`ContentAcquireRequests.cs:131-151`）。
+  - 行数の警報: `ContentAcquireLauncher.cs` 901 行（§3 の予想 約 730）。中身は結果の型・ports・設定・key・始まり方の型と launcher 本体で、増分は §6 の説明のとおり「操作の終わり方」の内に収まり、独立に変わる理由は混ざっていないと読んだ（分割の命令にしない）。`PlayEntryRecord.cs` 521 行（§3 が 500 超を警報にした）は、増分が取得の欄・保存の 2 つの口・Console の部分で、閉じる判断を外に置いた §3 の形のまま。`PlayEntryTransaction.cs` 239 → 445 は相と順の 1 責務。どれも阻害しない。
+  - Unity の偽 null: 変更の C# は破棄されうる `UnityEngine.Object` を `?.`・`??`・`is null` で判定していない（launcher の `?.` は C# の型（`RunningOperation`・`ContentAcquireOutcome`）だけ）。
+- 現在の問いを阻害する findings: なし（差し戻しなし）。
+- 判定 C への確認事項（阻害しない。判定 C が凍結の読みで決める）:
+  1. AC8 の (7)(10) の単体は「結果の保存の口が投げても」と書くが、test（`Reload_WhenBuildingTheOutcomeThrows_StillCancels_ClosesAdmission_AndStopsRunning`）が投げさせるのは時計の口（`UtcNow`）で、結果の欄を作る途中の例外の道を通す。id の結果の保存（`ContentAcquireOutcomes.Save`）は口ではなく差し替えられず、`Finish` の try/catch（`ContentAcquireLauncher.cs:699-700`）で囲まれ、選んだ base の保存の口（`SaveSelection`）の例外は `Complete` が Warning にする（`:632-643`）。保証の中身（例外が外へ出ず、取消と受け付けの印と走っていない状態への移りが行われる）は時計の例で見ていると読んだ。
+  2. E-C1 の「入口の計画の公開 1 回」: 動作確認の log の `[PlayEntry] policy:` 2 行のうち 1 行目は待ちの record（`BeginAcquiring`、`state=Acquiring`）で、`PublishPlanned` の行は 2 行目だけと読んだ。
+  3. 判定 C の run は全 case を 1 回の呼び出しで走らせる（§6 の gate2c: E-C6b の後に同じ run を `-Only` で続けると、Cleanup の事前確認が probe の消えた管理する file を「変わった」と見て拒む。driver は直していない）。
+- 後続スライスへ移送する findings（違反根拠なし。現スライスの範囲を広げない）:
+  - F-1（低）: reload の直前の処理で結果の欄を作る途中に例外が出た時の代わりの結果は、利用者の取消で token が既に取り消されていた時も `interruption` を `CodeUnload` にする（`ContentAcquireLauncher.cs:767-771`。通常の道は AC8 の (8) どおり空）。依頼の処理はこの時だけ処理中の file を消さずに戻す（取り直しの側に倒れる）。持ち主は launcher を次に触る行（S4-3d）。
+  - F-2（低）: launcher の file は結果の型・ports・key・始まり方の型を同じ file に持ち 901 行。型を別の file へ分けるかは、launcher を次に触る行（S4-3d）が構造の判断として決める。
+- 実行したテストコマンドと `-Filter`、対象を選んだ理由:
+  - Unity: `pwsh tools/run-tests.ps1 -Filter '<§5 の起点 filter>' -OutputRoot <この worktree の TestResults/discovery-c/filter1>`。登録済みの検証用 checkout `osm-v/s43b-Y`（`daa3dbd4` に detach・clean、走っている Unity なしを確かめた）の `tools/run-tests.ps1` を sandbox 外で `Start-Process` で起動した。理由: §0 の票と §5 の差し戻し中の起点 filter。全 EditMode と E 系列は判定 C の判定必須で、発見 C では走らせない。
+  - pwsh: `tools/Harness/tests/*.Tests.ps1` の 7 本、`tools/content-acquire-request.tests.ps1`、`pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`。
+  - 機械検査: AC8 の (11)（`git grep` で `unity/` に `LockReloadAssemblies`・`HoldReload` が無い）、AC12（入口・依頼の 4 file が `ContentOriginSettings`・`ContentOrigins`・`IContentOrigin` を参照しない、`unity/Assets/OneStarMaker/` の差分なし）、AC4c（入口と依頼の処理の file に `reason` の `StartsWith`・`Contains` の比較なし）、AC15（name-status と §3 の照合。上の構造適合）。
+- テスト結果:
+  - 起点 filter: XML の root `Passed`、total 252、passed 252、failed 0、skipped 0、inconclusive 0（fixture: `ContentAcquireLauncherTests` 34、`ContentAcquireOutcomesTests` 5、`ContentAcquireRequestsTests` 23、`ContentBaseSelectionTests` 8、`PlayEntryAcquisitionTransactionTests` 49、`PlayEntryCandidatesTests` 18、`PlayEntryDecisionTests` 48、`PlayEntryLocalEditsTransactionTests` 16、`PlayEntryRecordTests` 25、`PlayEntryTransactionTests` 26）。step は `passed`・exit 0、Unity は自分で終わった（終了の後に走っている Unity は 0、Y は clean のまま）。revision 2 の新しい単体（AC8 の (1)〜(10)、AC9・AC9b、AC10 の `CodeUnload`）が初めて走り、全て通った。
+  - pwsh: Harness 38、Scenario 25、ScenarioDriver 18、ScenarioUnity 29、UnityGate 21、UnityObservation 16、UnityTestRunner 31、content-acquire-request 5、どれも failed 0・exit 0。contract-audit は errors 0・warnings 0（checks 1〜9）。docs-audit は errors 0、warnings 2（他の HANDOFF の既存）。
+  - 機械検査: 該当なし（上の 4 つとも違反なし）。
+- 判定必須のうち未実行: 全 EditMode 回帰（AC14）、E-C6・E-C6b・E-C6L（判定 C の実行担当が走らせる）、判定 C の run の E 系列の全体（E-C1〜E-C5・E-C7〜E-C9 は動作確認の観測があるが、判定は判定 C の run で行う）。
+- 重い検証を発見段階で限定実行した場合の理由と範囲: なし。
+- 未確認事項: E 系列の原記録の offline の照合（判定 C）。
+- 担当・モデル: 発見 C の担当（Claude Code の session。Phase A・B・動作確認の session ではない）。
+
+### 判定 C
 
 - 種別:
 - 使用したevidence bundle の取得案内・状態:
