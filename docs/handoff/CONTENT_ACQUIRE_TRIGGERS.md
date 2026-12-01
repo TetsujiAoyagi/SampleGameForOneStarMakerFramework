@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3c）
-- status: `動作確認`（revision 2 の Phase B を終えた。初期 gate の E-C6・E-C6b・E-C6L と発見用の E-C7・E-C9 は各 1 回の観測で AC8・AC8b・AC9・AC9b の合格の形に当たった（§6「revision 2 の Phase B」。判定は Phase C）。revision 0 の実装と差し戻しの B（E-C3 の修正）は `67d77564` までに入っている。revision 1 は凍結せずに置き換えた。revision 2 が変えた所は §2・§3・§4 の revision 2 の行）
+- status: `発見 C`（revision 2 の動作確認を終えた。E-C1・E-C2・E-C3・E-C4・E-C7・E-C8・E-C9 を `daa3dbd4` で各 1 回走らせ、検証経路の期待との差は無かった（§6「動作確認（revision 2）」）。revision 2 の Phase B を終えた。初期 gate の E-C6・E-C6b・E-C6L と発見用の E-C7・E-C9 は各 1 回の観測で AC8・AC8b・AC9・AC9b の合格の形に当たった（§6「revision 2 の Phase B」。判定は Phase C）。revision 0 の実装と差し戻しの B（E-C3 の修正）は `67d77564` までに入っている。revision 1 は凍結せずに置き換えた。revision 2 が変えた所は §2・§3・§4 の revision 2 の行）
 - branch: `claude/content-acquire-triggers`（PR の base は `develop`）
 - implementation base commit: `4ab02489972df1e16820c3ccb73e671cca96096e`（`develop`、2026-12-01。revision 1 の A の頭で merge した。revision 0 の base は `f0bad7c0`。§1 の「実測の方法」）
 - implementation head commit: `daa3dbd4ce370bf4defeaf3ce1489c7c33b4e3ff`
@@ -20,11 +20,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 動作確認（revision 2 の Phase B の完了 head）。
-  - 次の作業: §4「revision 2 の実装」の順の 6 のとおり、E-C1・E-C2・E-C3・E-C4・E-C7・E-C8・E-C9 を走らせ直す（launcher の終わりの処理を変えたので取得を伴う case を全て通す。E-C5 は revision 0 の動作確認の観測のまま。E-C6・E-C6b・E-C6L は判定 C）。driver は `pwsh tools/s43c-acquire-triggers.ps1 -RunId <id> -Commit <implementation head> -Only S0,P1,E-C1,E-C2,E-C3,E-C4,E-C7,E-C8,E-C9,Cleanup`（`-Only` は pwsh の配列で渡す。`-File` の 1 引数の文字列にしない。X の transport が残っていれば P1 は省いてよい）。`-XRoot`・`-YRoot` に既存の checkout を渡す時は、先に implementation head へ detach しておく（基盤は渡された checkout の HEAD を動かさない）。
-  - 読む範囲: 既定（§0、§5、§6）。§6 は「revision 2 の Phase B」の段（実装、B 適応、初期 gate と E-C7・E-C9 の観測）。E-C7・E-C9 の読み方は §2.5 の AC9・AC9b。§6 の他の段は revision 0・1 の経緯。
+  - 次の Phase・役割: 発見 C（revision 2 の implementation head。動作確認は済み、差し戻しなし）。
+  - 次の作業: 発見 C（`phase-c.md`）。implementation head の差分を §3 の責務マップと §2.4・§2.5 で読み、§5 の起点 `-Filter` と基盤・script の offline test を走らせる。動作確認の生の観測は §6「動作確認（revision 2）」、原記録はこの票を書いた worktree の `TestResults/scenario/s43c/opcheck2`（ローカルだけ、未 publish）。E-C6・E-C6b・E-C6L は判定 C の実行担当が走らせる。
+  - 読む範囲: 既定（§0〜§8）。§6 は「revision 2 の Phase B」と「動作確認（revision 2）」の段が今の head の記録で、他の段は revision 0・1 の経緯。
   - 引き継ぐ commit: この票を含む記録 commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head は上の欄。
-  - 必要な権限: 窓のある Editor の起動（driver）、Unity の batch（P1 を走らせる時）、pwsh。
+  - 必要な権限: Unity の batch（`run-tests.ps1`）、pwsh。検証用 checkout を使うなら窓のある Editor の起動。
   - 停止規則: §2.6、§4 の方式の反証と owner の判断へ戻す条件。Unity の終了 stall は Harness README の停止規則。同じ account の他の session の Editor でメモリが足りない時は（§6 の gate2b）、起動の前に空きを確かめる。
   - 引き渡さないもの: 目的・利用者を変えて目的レビューをやり直す時は、2 欄の原文だけを渡す。
   - owner の決定（2026-12-01、chat）: 「Reopen Phase A (1)」。§6 の案 (1) を選んだ。同日、スパイク（§6）の結果を見て「Phase A に進む」。Play に入った直後の reload で Content Directory の解除が crash することの行き先は §2.10 の O-5、読めない版の扱いは O-6。同日、O-5・O-6 を推奨案のとおり承認し、凍結はまだ行わないと指示した（revision 1 は未凍結）。
@@ -819,6 +819,32 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 - 未実行: Unity の test（起点 filter と全 EditMode。Phase B では走らせない。Phase C の判定必須）。新しい単体（AC8 の (1)〜(10)、AC9・AC9b、AC10）は compile は通ったが走らせていない。`tools/content-acquire-request.tests.ps1` と `tools/Harness/tests/Scenario.Tests.ps1` は revision 2 で変えていないので走らせていない。E-C1〜E-C5・E-C8 は走らせていない（動作確認が走らせ直す）。
 - 走らせた run の外部 root は各 run の Cleanup か手で消した。X・Y は `daa3dbd4` に detach したまま clean。
 - Phase B 担当・モデル・ベンダー: Claude Code の session（Anthropic）。
+
+### 動作確認（revision 2）
+
+- 対象 head: `daa3dbd4ce370bf4defeaf3ce1489c7c33b4e3ff`（implementation head）。引き継いだ commit `9ccf830f`。HEAD・clean・implementation head からの差分が本書だけ・PR の状態ブロックを照合して始めた。
+- 実行担当・環境・コマンド:
+  - 実行担当: 動作確認の担当（Claude Code の session。Phase A・B の session ではない）。この PC 1 台、Unity 6000.6.9f1。全 case を同じ担当が走らせた。
+  - checkout: 登録済みの検証用 checkout（`osm-v/s43b-X`・`s43b-Y`）。両方とも既に `daa3dbd4` に detach・clean、`DeveloperVariantSettings.asset` なし、走っている Unity なしを確かめた。X に transport が無かったので P1 も走らせた。
+  - コマンド: `pwsh -NoProfile -Command "& tools/s43c-acquire-triggers.ps1 -RunId opcheck2 -Commit daa3dbd4ce370bf4defeaf3ce1489c7c33b4e3ff -XRoot <s43b-X> -YRoot <s43b-Y> -Only S0,P1,E-C1,E-C2,E-C3,E-C4,E-C7,E-C8,E-C9,Cleanup"`（`Start-Process` で切り離し、1 回の呼び出しで最後まで走った）。
+  - E-C5 は revision 0 の動作確認の観測のまま、E-C6・E-C6b・E-C6L は判定 C（票のとおり。走らせていない）。
+- 生の観測（合否は書かない）と保存先・状態:
+  - 保存先: この worktree の `TestResults/scenario/s43c/opcheck2`（ignore される。ローカルだけ。Artifact Storage の許可が無いので publish していない。evidence bundle は未生成のまま）。
+  - 全 case の `base` は ok。Editor を起動した case の終了コードは全て 0・強制なし。
+  - S0: Editor の識別 `6000.6.9f1|<s43b-Y>\unity`、入口の設定 `spring-full|Built`。
+  - P1: log に `[SampleGameContentBatch] published …` と `origin head written …`（log の最後の書き込みは 09:28:08、端末の時刻）。head の revision `20261201T002727247Z-5e030184aaac42ec9f73e94c5b1eef46`（以下 R2）、`manifestSha256` `a5a24345…`、driver の `transportSha256` も `a5a24345ba7ffa317a5990a6458b907d33e38b372011ee0c75e15f6d2327f7d0`、content の file 253。**batch の Unity は log の終わりの後に終わらず**（thread 1、CPU 時間が増え続けた）、Harness README の停止規則で 09:45 頃に CIM の `Terminate` で止めた（PID 38160。command line が `s43b-X` の project、作成 09:25:09 は run の開始 09:24:21 の後、PID は driver の `batch-start` の PID、親はこの run の driver の pwsh。note は run の root の `stop-note-P1-pid38160.json`）。driver の `case-end` は `status=exited`・`exitCode 0`・`forced false` と書くが、これは `Terminate` が終了コード 0 を返したためで、自然終了ではない。
+  - E-C1: record `EnteredPlay`・revision R2、取得の欄 `PlayEntry`・#1・`Started`・`Acquired`・R2・`a5a24345…`・`Declared`・`playRevision` R2。`isPlaying` 真。Title `R2|a5a24345…|ContentDirectory|registered-content-directory|VerifiedDigest`。log の Play の区間: `#1 start`（533）→ 待ちの policy の行 `state=Acquiring`・`(PlayEntry, Started)`（550）→ `#1 end state=Acquired`（565）→ `Entering Playmode`（585）→ `EnteredPlay` の policy の行（657）。`[ContentAcquire] … start` 1 行、`[PlayEntry] policy:` 2 行、`Entering Playmode` 1 行（revision 0 の動作確認と同じ形。計画の公開の数え方は判定に任せる）。
+  - E-C2: 最後の行 `action=Reject rule=NoVerifiedCandidate … reason="No verified installed content for 'spring-full'. Content acquisition #1 (PlayEntry, Started) ended NotFound: No origin named a target for spring-full/StandaloneWindows64-Player.." recovery=[VerifyPlayBuild, SwitchToSource] | record: state=Blocked`。`isPlaying` 偽、ledger は空、後の cache は `installed`・`staging` とも空。log に `Entering Playmode` の行は無い。
+  - E-C3: 送る eval の応答 `1|True`。log: `#1 start`（528）→ `#1 joined by a request with the same settings (PlayEntry).`（563）→ 待ちの行 `reason="No verified installed content yet; Play waits for content acquisition #1 (Manual, Joined). …"`（579）→ `#1 end state=Acquired`（594）→ `Entering Playmode`（614）→ `EnteredPlay`（686）。最後の record の取得の欄 `Manual`・#1・`Joined`・`Acquired`・R2。Title は R2・`a5a24345…`・`ContentDirectory`/`VerifiedDigest`。Editor の log に `Content acquisition is running` と「cache を読めない」の文は 0 件。
+  - E-C4: script の前の 2 つの名前は両方なし、script exit 0、取得の結果 `operation 1`・`trigger Request`・`Acquired`・R2・`a5a24345…`、その後の 2 つの名前は両方なし。続く Play の record は `EnteredPlay`・R2 で取得の欄は空、log の Play の区間に `[ContentAcquire]` の行なし、Title は R2。
+  - E-C7: barrier の上の開始の応答 `1|404a9a75…|True|True|held:32|content:content/044a2c5c….cf`、content の file 253。待ちの行 `(Manual, Joined)`・`state=Acquiring` の後、送る eval の応答 `True|Acquiring`。最初の押下の区間（offset A の後）の log: `Reloading assemblies due to reload request.`（623）→ `#1 reload: canceling …`（626）→ hook の行 `left the barrier by token`（639）→ `waited 13 ms, stopped=True`（694）→ `#1 end state=Canceled … interruption=CodeUnload`（707）→ `domain initialized`（731）→ 初期化の閉じの policy の行（744）。reload の後の record は `Blocked`・rule `NoVerifiedCandidate`・回復なし・理由 `A script reload interrupted Play's wait for content acquisition; press Play again. Content acquisition #1 (Manual, Joined) ended Canceled: …`、取得の欄は id `404a9a75…`・`Canceled`・reload の理由、id の結果は `Canceled`・`interruption` `CodeUnload`・`selectionSaved` 偽、走っていない、lock `free`、cache は `installed`・`staging` とも空、`isPlaying` 偽。最初の押下の区間に `Entering Playmode` と crash の行は無い。再押下（offset B の後）: `#1 start`（1180。新しい domain の番号）→ `(PlayEntry, Started)` の待ち（1197）→ `#1 end state=Acquired`（1212）→ `Entering Playmode`（1232）→ `EnteredPlay`・R2（1304）、`isPlaying` 真、Title は R2・`a5a24345…`・`ContentDirectory`・`VerifiedDigest`。log 全体の `Entering Playmode` は再押下の 1 行だけ。
+  - E-C8: Play の前の cache は E-C1 の cache（R2 が install 済み）。record `EnteredPlay`・R2、取得の欄は全て空、`isPlaying` 真、Title は R2。log の `[ContentAcquire]` の行は Editor の起動の `domain initialized`（296）だけで、Play の区間には無い。`[PlayEntry] policy:` 1 行、`Entering Playmode` 1 行。
+  - E-C9: 送る eval の応答 `requested|WaitingForTick`。offset の後、`domain initialized`（570）より前の行は Unity の行（531・532）、`[ContentAcquire] reload: no acquisition is running; admission is closed until the reload.`（534）、D-11 の policy の行（547、`rule=EntryFailed`、理由 `A script reload interrupted this Play before the Play entry decided it; press Play again.`）だけ。reload の後の record は `Blocked`・`EntryFailed`・回復なし・同じ理由・取得の欄は空、`isPlaying` 偽、cache は無い（`absent`）。log に `Entering Playmode` と crash の行は無い。
+  - Cleanup: `base` ok。外部 root `D:\ovr\s43c\opcheck2` は無くなった。X・Y は `daa3dbd4` のまま clean、Y の `UserSettings` に driver の管理する file は残っていない（`OSMContentBaseSelection.json` は run の前からあった）。走っている Unity は 0。
+  - 行番号は driver が保存した log の抜き出し（`play.json`・`first-press.json`・`second-play.json`・`reload-press.json` の `log.lines`）の番号。
+- 検証経路の期待と違う観測と、B への差し戻し: なし（S0・E-C1・E-C2・E-C3・E-C4・E-C7・E-C8・E-C9・Cleanup で §5 の表と AC9・AC9b の読み方との差を観測していない）。P1 の batch の Unity の終了 stall は製品の段の外（publish と head の書き込みの後）で、Harness README の既知の事象として止めた。
+- `未実施` の条件と理由・担当: なし。E-C5 は revision 0 の動作確認の観測（§6「動作確認」）、E-C6・E-C6b・E-C6L は判定 C の実行担当が走らせる（§4 の revision 2 の順の 6）。
+- 動作確認の担当・モデル・ベンダー: Claude Code の session（Anthropic）。
 
 ## 7. Phase C
 
