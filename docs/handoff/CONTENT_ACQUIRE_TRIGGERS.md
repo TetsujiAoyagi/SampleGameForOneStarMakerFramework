@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3c）
-- status: `A`（revision 3。A1 の統合案の起草を終えた（2026-12-01。D-6 の「reload をまたぐ待ち」、N7、AC10 の revision 3 の単体、§2.7・§2.9・§2.10・§2.12、§3〜§5 の revision 3 の行、§5.1 の revision 3 の段）。次は A2。その前に、Phase D 前の外部レビュー（PR #223、2026-12-01T10:52Z）の P1（reload の境界をまたぐと、利用者の取消が依頼の再処理に変わる。AC10・D-6）を直すため、owner が Phase A を再開した（§0 の「無人の進行」の owner の裁定）。その前に C' の 1 巡目を終えた（§8）。owner は C'-1（AC15）を revision で直さず AC15 の未達として受容し、この C' を `独立性制約あり` のまま受容した。その前に、判定 C の evidence bundle と C' の blind audit bundle を Artifact Storage に固定した（2026-12-01。下の 2 つの欄）。その前に、判定 C は GO（判定 C の判断担当が implementation head の原記録を照合し、AC1〜AC15 を満たすと判定した（§7「判定 C」の「判断担当の記録」））。その前に判定 C の実行担当が判定必須を implementation head で走らせた（§7「判定 C」の「実行担当の記録」）。その前に revision 2 の発見 C を終えた。現在の問いを阻害する指摘なし・差し戻しなし。起点 filter は 252 件 failed 0、offline test と機械検査は違反なし（§7「発見 C」）。その前に revision 2 の動作確認を終えた。E-C1・E-C2・E-C3・E-C4・E-C7・E-C8・E-C9 を `daa3dbd4` で各 1 回走らせ、検証経路の期待との差は無かった（§6「動作確認（revision 2）」）。revision 2 の Phase B を終えた。初期 gate の E-C6・E-C6b・E-C6L と発見用の E-C7・E-C9 は各 1 回の観測で AC8・AC8b・AC9・AC9b の合格の形に当たった（§6「revision 2 の Phase B」。判定は Phase C）。revision 0 の実装と差し戻しの B（E-C3 の修正）は `67d77564` までに入っている。revision 1 は凍結せずに置き換えた。revision 2 が変えた所は §2・§3・§4 の revision 2 の行）
+- status: `A`（revision 3。A2（G・V）を終えた（2026-12-01。§5.1 の revision 3 の段の A2 の記録。要修正 G-r3-1・V-r3-1・V-r3-2、軽微 7 件）。次は A3。その前に A1 の統合案の起草を終えた（D-6 の「reload をまたぐ待ち」、N7、AC10 の revision 3 の単体、§2.7・§2.9・§2.10・§2.12、§3〜§5 の revision 3 の行、§5.1 の revision 3 の段）。次は A2。その前に、Phase D 前の外部レビュー（PR #223、2026-12-01T10:52Z）の P1（reload の境界をまたぐと、利用者の取消が依頼の再処理に変わる。AC10・D-6）を直すため、owner が Phase A を再開した（§0 の「無人の進行」の owner の裁定）。その前に C' の 1 巡目を終えた（§8）。owner は C'-1（AC15）を revision で直さず AC15 の未達として受容し、この C' を `独立性制約あり` のまま受容した。その前に、判定 C の evidence bundle と C' の blind audit bundle を Artifact Storage に固定した（2026-12-01。下の 2 つの欄）。その前に、判定 C は GO（判定 C の判断担当が implementation head の原記録を照合し、AC1〜AC15 を満たすと判定した（§7「判定 C」の「判断担当の記録」））。その前に判定 C の実行担当が判定必須を implementation head で走らせた（§7「判定 C」の「実行担当の記録」）。その前に revision 2 の発見 C を終えた。現在の問いを阻害する指摘なし・差し戻しなし。起点 filter は 252 件 failed 0、offline test と機械検査は違反なし（§7「発見 C」）。その前に revision 2 の動作確認を終えた。E-C1・E-C2・E-C3・E-C4・E-C7・E-C8・E-C9 を `daa3dbd4` で各 1 回走らせ、検証経路の期待との差は無かった（§6「動作確認（revision 2）」）。revision 2 の Phase B を終えた。初期 gate の E-C6・E-C6b・E-C6L と発見用の E-C7・E-C9 は各 1 回の観測で AC8・AC8b・AC9・AC9b の合格の形に当たった（§6「revision 2 の Phase B」。判定は Phase C）。revision 0 の実装と差し戻しの B（E-C3 の修正）は `67d77564` までに入っている。revision 1 は凍結せずに置き換えた。revision 2 が変えた所は §2・§3・§4 の revision 2 の行）
 - branch: `claude/content-acquire-triggers`（PR の base は `develop`）
 - implementation base commit: `4ab02489972df1e16820c3ccb73e671cca96096e`（`develop`、2026-12-01。revision 1 の A の頭で merge した。revision 0 の base は `f0bad7c0`。§1 の「実測の方法」）
 - implementation head commit: `daa3dbd4ce370bf4defeaf3ce1489c7c33b4e3ff`
@@ -20,14 +20,14 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。bundle の生成の担当が 2026-12-01 に task `s43c-content-acquire-triggers` へ `evidence stage` した（判定 C の実行担当の原記録・完全 diff・判断担当の照合 script と出力。中の README が一覧と実行したコマンドを示す。scenario の run の 766 file は catalog の上限のため 1 つの zip にまとめ、中の全 file の SHA-256 の表を同じ bundle に入れた）。取得案内は 既存の引渡し先 `handoff-guides`（git 管理外。task 名の folder） の `judgment-c-evidence.md`。送信側の別 process の fetch で 30 file とも元と SHA-256 が一致した。受け手の session での取得確認は未了（Phase D）
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。bundle の生成の担当が 2026-12-01 に同じ task へ `evidence stage` した（凍結した Phase A＝revision 2 の A3 凍結版 `cb1f87ae` の本書（implementation head の本書と同じ blob）、所見を含まない Phase B の実装結果、完全 diff・stat・name-status、判定必須の生証拠と機械検査の原出力。判断担当の照合 script と出力、§7 は入れていない。C' 用決定記録はなし（1 巡目））。取得案内は 既存の引渡し先 `handoff-guides`（git 管理外。task 名の folder） の `cprime-blind.md`（所見を含まない独立の案内）。送信側の別 process の fetch で 30 file とも元と SHA-256 が一致した。受け手（C'）の session での取得確認は未了
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A（revision 3）の A2（独立レビュー。`phases-and-handoff.md` の「Phase A の内部フロー」と「Phase A の commit と snapshot」の固定の規則）。その後 A3 で統合して Draft PR の外部計画レビュー、owner が凍結し、次の担当 B（revision 3 の実装）→ 動作確認・発見 C・判定 C（revision 3 が触れた条件）→ C' の 2 巡目（前巡の指摘と revision 3 の差分を中心。`phase-c-prime.md`）。
-  - 次の作業: A2 の 2 件（G と V。観点と、代替構成のレビューと目的レビューを置かない理由は §5.1 の revision 3 の段）を、互いの指摘を見せない新しい担当で行う。入力版は、引き継ぐ commit の clean な detached checkout（code は implementation head と同じ）と、その commit の本書の、checkout の外の固定 copy とその SHA-256。担当は読む前に HEAD・clean・copy の hash を照合する。C' 用に予約した担当（§5）を A2 に使わない。結果（担当・入力版・指摘）を §5.1 の revision 3 の段に書き、採否は A3 の主担当が決める。A1 が扱った問題と owner の裁定 (A) の中身、他の決定と AC15 の受容を変えないことは、D-6 の「reload をまたぐ待ち」と §2.10 の revision 3 の段にある。
-  - 読む範囲: A2 を起こす担当は、本書の §0、§5.1 の revision 3 の段、`phases-and-handoff.md` の Phase A の節。A2 の担当（G・V）は、本書の §0、§2（§2.1 の依頼の待ちの対応、D-5 の「自動で再開しない」、D-6、N7、AC10、§2.7、§2.9〜§2.12）、§3〜§5 と、implementation head の `ContentAcquireRequests.cs`・`ContentAcquireOutcomes.cs`・`ContentAcquireLauncher.cs`（`Finish`・`TryGetOutcome`・`BeforeAssemblyReload`）・`ContentAcquireRequestsTests.cs`。PR #223 の 2026-12-01T10:52Z の外部レビューは P1 の原文として読んでよい。
+  - 次の Phase・役割: Phase A（revision 3）の A3（統合）。その後 owner の外部計画レビュー（Draft PR の PR #223 の上）と凍結、次の担当 B（revision 3 の実装）→ 動作確認・発見 C・判定 C（revision 3 が触れた条件）→ C' の 2 巡目。
+  - 次の作業: A3（`phases-and-handoff.md` の Phase A の節）: §5.1 の revision 3 の段の A2 の記録（G の 3 件、V の 6 件）の採否を、現在の問い・owner の裁定 (A)・常時契約との関係で決め、採るものを D-6・N7・AC10・§2.8・§3〜§5 へ反映し、採否と理由を §5.1 の revision 3 の段に書く。設計・受け入れ条件を変えたら、影響する A2 観点の再レビューの要否と理由も書く。owner の裁定 (A) の枠（同じ Editor process の reload に限る、永続 queue・process 間の exactly-once を求めない）と AC15 の受容、他の決定は変えない。launcher を変える案は revision 3 の範囲（§2.10・§4）の外で、要れば owner の判断へ返す。凍結はしない（owner が外部計画レビューの後に「凍結する」と指示する）。統合案を記録 commit にして push し、状態ブロックを owner の外部計画レビュー待ちにする。
+  - 読む範囲: 本書全文、`phases-and-handoff.md` の Phase A の節、implementation head の `ContentAcquireRequests.cs`・`ContentAcquireOutcomes.cs`・`ContentAcquireLauncher.cs`・`ContentAcquireRequestsTests.cs`、PR #223 の 2026-12-01T10:52Z の外部レビュー。
   - 原記録の所在: 判定 C の原記録の元は、この票を書いた worktree の `TestResults/judgment-c` と `TestResults/scenario/s43c/judgec2`・`judgec1`（ローカルだけ）。固定した写しは上の 2 つの bundle。
   - 引き継ぐ commit: この票を含む記録 commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head は上の欄で、そこから引き継ぐ commit までの差は本書だけ。C' は PR を読まないので、照合は起動指示の SHA と blind bundle の README の base / head で行う。
-  - 必要な権限: A2 は不要（Unity を起動しない。Artifact Storage を使わない）。凍結は owner。
+  - 必要な権限: A3 は不要（Unity を起動しない。Artifact Storage を使わない）。凍結は owner。
   - 停止規則: §2.6。Artifact Storage の許可の範囲の外の操作はしない。
-  - 引き渡さないもの: A2 の 2 件に互いの指摘を渡さない。C' の 2 巡目には §7（発見 C・判定 C の結論）と外部レビューの本文を渡さない（C' 用決定記録は C'-1 への裁定と revision 3 の裁定）。
+  - 引き渡さないもの: C' の 2 巡目には §7（発見 C・判定 C の結論）と外部レビューの本文を渡さない（C' 用決定記録は C'-1 への裁定と revision 3 の裁定）。
   - owner の決定（2026-12-01、chat）: 「Reopen Phase A (1)」。§6 の案 (1) を選んだ。同日、スパイク（§6）の結果を見て「Phase A に進む」。Play に入った直後の reload で Content Directory の解除が crash することの行き先は §2.10 の O-5、読めない版の扱いは O-6。同日、O-5・O-6 を推奨案のとおり承認し、凍結はまだ行わないと指示した（revision 1 は未凍結）。
   - owner の決定（2026-12-01、chat。revision 2）: 「計画は理想を持って当たる。現実的な解で妥協するにしても」として、revision 1 の凍結の前にスパイク 2（§6）を選んだ。スパイク 2 が run の前に固定した規則で「案 1（理想を先に）」になり、owner は「この方針でええ。rev.2 を頼む」と revision 2 の方針（§2.10 の 4 点）を承認した。revision 1 は凍結しない。O-6 は revision 2 で削除した（§2.10）。同日、外部計画レビュー（2026-11-30T21:25Z）の反映の後に「凍結する」と指示した（revision 2 の A3 凍結）。
 - 無人の進行（owner、2026-11-30。owner は寝ていて答えられない）:
@@ -722,6 +722,108 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 - 入力: PR #223 の Phase D 前の外部レビュー（2026-12-01T10:52Z。対象 HEAD `44a71f07`、implementation `daa3dbd4`）の P1 と、owner の裁定 (A)（§0、§2.10）。起草は revision 3 の再開の記録 `89e7eeef` の本書の上で行い、implementation head `daa3dbd4` の `ContentAcquireRequests.cs`・`ContentAcquireOutcomes.cs`・`ContentAcquireLauncher.cs`（`Finish`・`TryGetOutcome`・`BeforeAssemblyReload`）・`ContentAcquireRequestsTests.cs` を読んだ。P1 の順は code で確かめた（待つ id は `_waitId` だけ、reload の後の処理は処理中の file を `PutBack` する（`:93-98`）、結果は launcher の `Finish` が `SessionState` に保存する）。
 - 外部レビューの P1 の採否: 採用（(A)）。反映は D-6 の「reload をまたぐ待ち」、D-5 の「自動で再開しない」の 1 文、N7、AC10 の revision 3 の単体 (r1)〜(r9)、§2.7・§2.9・§2.10・§2.12、§3 の revision 3 の増分、§4 の revision 3 の実装、§5 の見直す条件。外部レビューの「Phase D の申し送り」は revision 3 の範囲の外で、Phase D で扱う（§0）。
 - A2（次の担当）: 目的レビューは行わない（目的・利用者の 2 欄を変えていない）。G（アーキテクチャゲート。依頼の待ちの対応の所有者・寿命・置き場、ports の形）と V（不変条件・受け入れ条件・検証経路。D-6 の読み・消すの規則が N7・AC10 を満たすか、(r1)〜(r9) が P1 の順と失敗の意味を閉じるか、実機の case を足さない判断、判定 C・C' の見直しの範囲）の 2 件。A0 だけから代替構成を出すレビューは置かない: 選択の幅は owner の裁定（(A) か (B)）で既に決まり、置き場の代替（処理中の file、`ContentAcquireOutcomes`）は D-6 に採らない理由と共に書いた。
+- A2 の記録（2026-12-01。進行役が G と V を互いの指摘を見せない別の新しい session で起こし、入力版は引き継ぐ commit `dd7bfaac` の clean な detached checkout と、その commit の本書の checkout の外の固定 copy（SHA-256 `934c79e7a1c4eddd5cc48a931f890f8297f8d401cb7955fb3e436a72ea59b5ef`）。両担当とも照合は一致。記録は各担当の出力の原文（見出しの形だけ直した）。採否は A3）:
+  - G:
+    - 担当・観点: A2 の担当（観点 G。アーキテクチャゲート: 依頼の待ちの対応の所有者・寿命・置き場、ports の形、launcher・`ContentAcquireOutcomes`・入口との境界、AGENTS.md の常時契約）。Claude Code の CLI の新しい session（Anthropic）。もう 1 件の A2 の指摘・file は読んでいない。
+    - 入力版:
+      - checkout `D:\repositories\unity\osm-v\s43c-a2`: HEAD `dd7bfaac872836095c2c38ec704a31c379788454`（detached）、`git status --short` は空。一致。
+      - HANDOFF の固定 copy `CONTENT_ACQUIRE_TRIGGERS.dd7bfaac.md`: SHA-256 `934c79e7a1c4eddd5cc48a931f890f8297f8d401cb7955fb3e436a72ea59b5ef`。一致。
+    - 確認範囲・方法:
+      - 規則: checkout の `AGENTS.md`、`phases-and-handoff.md` の Phase A の節、`architecture-gates.md` の全文。
+      - copy: §0、§2.1（依頼の待ちの対応）、§2.3 の D-5（「自動で再開しない」を含む全体）・D-6（「reload をまたぐ待ち」）、§2.4 の N7、§2.5 の AC10、§2.7、§2.9〜§2.12、§3（revision 3 の増分を含む）、§4（revision 3 の実装と止まる条件）、§5、§5.1 の revision 3 の段。
+      - code（checkout。implementation head `daa3dbd4` と同じ）: `ContentAcquireRequests.cs` の全体、`ContentAcquireOutcomes.cs` の全体、`ContentAcquireLauncher.cs` の `Start(ports, trigger)`・`RunAndStore`・`Finish`・`TryGetOutcome`・`Outcomes`・static constructor・`BeforeAssemblyReload`・`InterruptedOutcome`、`ContentAcquireRequestsTests.cs` の fixture（`SetUp`）と reload に関わる test（`:210-312`）。
+      - PR #223 の 2026-12-01T10:52Z の外部レビューのコメント（P1 の原文）。
+      - 方法: 「計画対象は実装済みと仮定」し、D-6 の書く・読む・消すの規則を今の `ContentAcquireRequestProcessor` の枝（`Tick` の `:93-98`、`CheckWait`、`PutBack`、`DeleteProcessing`）に当てて、失敗の順と寿命の食い違いを机上で辿った。Unity は起動していない。
+    - **G-r3-1（要修正）対応の寿命が「待ち」に結ばれ、処理中の file の寿命と食い違う。処理中の file を消せなかった時に、利用者の取消が取り直しに変わり、D-6 の自身の記述と矛盾する**
+    - 根拠:
+      - copy §2.3 D-6「消す」（158 行）: 「待ちを終える全ての所（待っている id を空にする所。結果を消費した、`OutcomeUnavailable`）で対応を消す」。対応の寿命は `_waitId` の寿命になっている。
+      - 同じ節の「失敗」（159 行）: 「同じ `requestId` の処理中の file が後に残るのは、…処理中の file を消せなかった依頼（古い id の結果を消費して消し直す。取得し直さない）だけ」。この主張が成り立つのは、対応が残っている時だけである。158 行の規則では、処理中の file を消せなかった時も対応は消えるので、成り立たない。
+      - code: `CheckWait`（`ContentAcquireRequests.cs:144-150`）は `_waitId` を空にしてから `DeleteProcessing()` を呼ぶ。`DeleteProcessing`（`:180-184`）は失敗を Warning にするだけで、処理中の file は残る。次の poll では `Tick` の `:93-98` の枝（待っている id が無いのに処理中の file がある）に入る。fixture 自身が Windows の共有違反を競合の例にしている（`ContentAcquireRequestsTests.cs` の `"fixture sharing violation"`）。この種の一時的な失敗は Windows では現実に起きる。
+    - 壊れる順（revision 3 を計画どおりに実装した後。reload は要らない）:
+      1. 依頼 R を取る。`Started` O1 になり、対応 (R, O1) を書く。
+      2. 利用者が取得を Cancel する。O1 の結果は `Canceled`、`interruption` は空。
+      3. 次の tick の `CheckWait` で、結果を消費する。Warning を出し、`_waitId` を空にし、158 行の規則で対応を消す。`DeleteProcessing` は共有違反で失敗し、処理中の file が残る。
+      4. 次の poll は `:93` の枝に入る。対応が無いので 157 行の規則どおり戻す。R は元の名前に戻って処理し直され、O2 が取得し直す。利用者の取消が、同じ通知の取り直しに変わる（P1 と同じ症状）。成功の時は bytes を読まないが、`Failed`・`Rejected` も同じく取り直す。
+      - 同じ順で、3 の後に reload が来ても同じになる。
+    - 推奨する直し方: 対応の寿命を「処理中の file が片付くまで」に結ぶ（所有者は変えない）。
+      - 結果を消費して処理中の file を消す枝では、`DeleteProcessing` が成功した時だけ対応を消す。失敗した時は対応を残す。そうすれば次の poll の読みの枝で同じ id の結果を消費し、消し直す（159 行の主張がそのまま成り立つ）。
+      - `CodeUnload` と `OutcomeUnavailable` で戻す枝は今の 158 行のままでよい。対応を残しても消しても、次の poll の振る舞いは「戻す」で変わらないためである。`OutcomeUnavailable` で対応を残すと、Warning が毎秒繰り返される。
+      - 消し直しの間の Warning（結果の Warning と「could not be removed」）は、`_putBackWarned` と同じく続いている間は 1 回に抑える。
+      - (r8) の「待ちを終える各所の後に対応が読めない」を、「処理中の file が片付いた後に対応が読めない」に直す。`DeleteProcessing` が投げる例を (r) に 1 つ足す。期待は、対応が残る、次の poll で `Start` を呼ばずに消し直す、Warning は 1 回。
+      - 直さずに今の at-least-once として受容する場合は、159 行の「取得し直さない」の文を削る。N7 の「利用者の取消・成功・`Failed` の後の reload で同じ通知を取り直さない」には、「処理中の file を消せた時」の限定を足す（受け入れ条件の文と実装の振る舞いを揃える）。推奨は前者。足す状態は無く、変える file は §3 の 2 つのままである。
+    - **G-r3-2（軽微）`ReadWait`・`WriteWait` の既定の置き場が ports の流儀から外れ、test と実の Editor が同じ SessionState の key を共有しうる**
+    - 根拠: copy §2.9（`ContentAcquireRequests.cs` の revision 3 の行）と §3 の revision 3 の増分には、「`ContentAcquireRequestPorts` に…口（…既定は `SessionState` の `OSM.ContentAcquire.RequestWait.v1`）」とある。今の `ContentAcquireRequestPorts` を見ると、Editor の状態に触れる口（`IsIdle`・`Start`・`RunningId`・`FindOutcome`。`:39-43`）の既定は無害な stub である。実物の配線は `ContentAcquireRequests` の `Processor` の初期化（`:218-227`）にだけある。§3 の配置の理由も、「Unity の配線と規則を同じ file の ports の型で分ける」としている。既定を ports の型に置くと、口を設定し忘れた fixture や将来の test が processor を作るだけで実の key に書く。Editor の Test Runner は製品の processor と同じ process で走るので、test の対応（`requestId` が `"r1"` など）が実の待ちを上書きしたり、test の間で漏れたりする（既存の 23 件は fixture の `SetUp` で設定し直すが、設定しなければ順に依って落ちる）。(r9) が test の後に key を消すと、実の Editor が待っている対応も消える（at-least-once に落ちるだけで、依頼は失わない）。
+    - 推奨する直し方: ports の型の既定は無害な物（読みは空、書きは何もしない）にする。`SessionState` の実物と key の const は、`ContentAcquireRequests` の配線（`Start`・`FindOutcome` と同じ所）に置くか、`ContentAcquireOutcomes.Session` と同じ形の static の保存先（例: `ContentAcquireRequests.SessionWait`）にして配線から渡す。(r9) はその static の保存先を test から呼ぶ。test の前の値を退避し、後で書き戻す（消すのではない）。fixture は `SetUp` で必ず偽物の保存先を設定する（計画の「fixture に対応の保存先の偽物」をこの意味で書く）。
+    - **G-r3-3（軽微）古い対応が依頼を黙って捨てない根拠が、`requestId` の一意性に依るのに、それを前提として書いていない**
+    - 根拠: copy D-6 の 159 行は、「消せない時は古い対応が残るが…古い対応が依頼を黙って捨てることも…無い」としている。この主張は、別の依頼が同じ `requestId` を持たないことに依る。一方で `Read`（`ContentAcquireRequests.cs:186-204`）が確かめるのは `requestId` が空でないことだけで、D-6 は hook が公開入口の script 以外から依頼の file を書く道も残している（形は版 1 の欄だけ）。
+    - 壊れる順（2 つの保存の失敗が重なった時だけ）: 依頼 X（固定の `requestId`）を処理して `Acquired` を消費した時に、対応を消せず (X, O1) が残る。次の依頼も `requestId` が X で、`Started` O2 の対応の書き込みが投げる（待ちはメモリの O2 で続く）。利用者が Cancel し、次の tick の前に reload が来る。新しい processor は古い対応 (X, O1) を処理中の file と照合し、一致する。O1 の `Acquired` を消費して処理中の file を消すので、O2 の取消は消費されず、新しい依頼は自分の結果を見ないまま消える。
+    - 推奨する直し方: 次のどちらか 1 文を D-6 に足す。(a)「対応の照合は `requestId` が依頼ごとに一意であることを前提にする（公開入口の script は呼び出しごとに GUID を書く）」。(b)「`WriteWait` が投げた時は古い対応の削除（空の書き込み）を 1 回試みる」。前者で足りる（SessionState の保存の 2 回の失敗が前提で、起きる確率は低い）。
+    ## 指摘なしとした観点
+    - 所有者: 対応を書く・読む・消すのは依頼の処理だけである。launcher（`Finish` の保存、`TryGetOutcome`）・`ContentAcquireOutcomes`・入口・窓は変えない。待ち手が id で結果を読む既存の境界（D-2）の上に、依頼の通知だけの意味（`requestId`）を足しており、3 つのきっかけに共通する結果へ通知の意味を混ぜない。D-6 の「採らない案」の 2 つ（処理中の file に書く、`ContentAcquireOutcomes` に足す）の理由も寿命と所有者で筋が通っている。
+    - 寿命: 対応は `SessionState`（Editor の process の寿命）で、参照先の id の結果（`OSM.ContentAcquire.Outcomes.v1`）と同じ寿命である。process をまたぐと両方が消えるので、対応が無い → 戻す（at-least-once）になり、owner の裁定 (A) の範囲と一致する。結果の 8 件からの押し出しも `OutcomeUnavailable` → 戻すに落ち、依頼を黙って捨てない。
+    - reload の順への依存: `Start` と対応の書き込みは同じ main thread の同期の区間で、間に reload は入らない（`Start(ports, trigger)` は worker を `Task.Run` に出して同期に返る）。旧 domain の processor の tick が launcher の callback の後に来ても（受け付けは閉じて `Start` は `Deferred`。`CheckWait` は `CodeUnload` → 戻す、利用者の取消 → 消す）、来なくても（reload の後に対応から同じ規則で消費する）、行き着く先は同じで、購読の順にも依らない。launcher の callback の例外の道（C'-2）では、結果が無いか `CodeUnload` で戻す側に倒れる（D-6 のとおり）。
+    - ports の形: `Func<string>`・`Action<string>`（空で消す）は `ContentAcquireOutcomes` の読み書きの口（`:26-37`）と同じ形で、規則と保存先を分け、時刻・Unity 無しで単体にできる。新しい型は `[Serializable]` の class 1 つ（`record` でない）。
+    - 常時契約（AGENTS.md）: 新しい file・asmdef の参照・公開面を足さない（AC15 の file は §3 の 2 つ）。`#nullable enable` は既存 file にある。Editor の code は `SampleGame.DependOnAll.Editor` にとどまり、Framework を変えない。依存の方向は Game → Framework のまま。`UnityEngine.Object` の判定は関係しない。test は時刻の口と作り直しで reload を表し、`Task.Delay`・`Thread.Sleep` を使わない。`SceneState` に触れない。path の予算に関わる新しい path は無い。
+    - 責務と行数: `ContentAcquireRequests.cs` は 254 → 約 300 行で 500 行の警報の外である。足すのは依頼の消し方の規則の一部（待ちの対応）で、変更理由は今の file と同じなので、分けない判断は妥当。
+    - スライス分割（§2.7 の revision 3 の契機 1）: 変更理由は 1 つ。分けない判断に異論なし。
+    - Phase B の止まる条件（§4）: 2 つの file と本書の外に出る時、`Finish`・`ContentAcquireOutcomes` の意味を変える時に止まる。G-r3-1・G-r3-2 の推奨はどちらもこの範囲の中で済む。
+    ## 監査できなかった範囲
+    - Unity を起動していない。`SessionState.SetString`・`GetString` が投げる条件、`EraseString` と空の文字列の違い、Editor の Test Runner と製品の processor の update の重なりは、code と文書の読みだけである。
+    - 指示の範囲外として、copy の §1・§2.2〜§2.8 の D-5・D-6 以外の詳細、§6〜§9（C'-2 の原文を含む）、launcher の他の member、他の test file は読んでいない。
+    - (r1)〜(r9) が P1 の順と失敗の意味を閉じるか、実機の case を足さない判断、判定 C・C' の見直しの範囲は観点 V に属するので、評価していない（G-r3-1 の (r8) の直しは、寿命の規則の帰結として書いた）。
+  - V:
+    - 担当・観点: A2 の V（不変条件・受け入れ条件・検証経路）。Claude Code の CLI の新しい session（Phase A の revision 3 の A1・G の担当・他の A2 の指摘には関与していない。G の出力は読んでいない）。
+    - 入力版:
+      - checkout `D:\repositories\unity\osm-v\s43c-a2`: HEAD `dd7bfaac872836095c2c38ec704a31c379788454`（detached）、`git status --short` が空（0 行）。一致。
+      - HANDOFF の固定 copy `CONTENT_ACQUIRE_TRIGGERS.dd7bfaac.md`: SHA-256 `934c79e7a1c4eddd5cc48a931f890f8297f8d401cb7955fb3e436a72ea59b5ef`（`sha256sum`）。指示の値と一致。
+    - 確認範囲・方法:
+      - 規則: `AGENTS.md`、`phases-and-handoff.md` の Phase A の節（「不変条件と成立条件」の A2 の項を含む）。
+      - copy: §0、§2.1（依頼の待ちの対応）、D-5（特に (a)・(c)・「自動で再開しない」）、D-6（「reload をまたぐ待ち」の全項）、N1〜N7、AC4c・AC10・AC12、§2.6、§2.7、§2.9〜§2.12、§3〜§5、§5.1 の revision 3 の段。
+      - code（checkout）: `ContentAcquireRequests.cs`（全体）、`ContentAcquireOutcomes.cs`（全体）、`ContentAcquireLauncher.cs` の `RunAndStore`・`Complete`・`Finish`・`BeforeAssemblyReload`・`InterruptedOutcome`・`TryGetOutcome`・`Start` の id の生成（:465）、`ContentAcquireRequestsTests.cs` の fixture と既存の test の一覧。
+      - PR #223 の 2026-12-01T10:52Z の外部レビューのコメント（P1 の原文）。
+      - 方法: 計画どおりに実装されたと仮定し、P1 の順（取消 → 依頼の処理の次の tick より先に reload）と、launcher が reload の直前に書きうる結果の全ての枝（`InterruptedOutcome` の 4 枝と callback の例外の枝）を、依頼の処理の新しい読み・消すの規則に当てて、N7 の主張を破る順を探した。AC10 の (r1)〜(r9) は、revision 2 の code のままでも合格しうるか（空振りの test になるか）を既存の fixture で確かめた。Unity は起動していない。
+    - **V-r3-1（要修正）: 利用者の取消の後に worker が 5 秒で止まらないまま reload が来ると、結果が `CodeUnload` になり、P1 の順で同じ通知を取り直す。N7 の revision 3 の主張がこの順で成り立たない**
+    - 根拠:
+      - D-5 (a)（copy の D-5 の「(a) 取消」）は「利用者の取消で既に取り消されていれば `interruption` は空」とするが、D-5 (c)（同「(c) 終わりの処理」）は「上限までに終わらなければ、状態 `Canceled`、`interruption` が `CodeUnload`」で、利用者の取消の有無を見ない。code も同じ: `ContentAcquireLauncher.cs:745` で `interruption` を決めるが、`InterruptedOutcome` の止まらなかった枝（`:778-788`）は引数を使わず `interruption = ContentAcquireInterruptions.CodeUnload` を書く。
+      - revision 3 の読みは結果の `interruption` が `CodeUnload` なら戻す（D-6「読む」、`ContentAcquireRequests.cs:136-142`）。
+      - 壊れる順: 依頼が取得を `Started`（対応 {R, A} を書く）→ worker が token を見ない区間（`VerifyTree` の hash 等。N4 の経路）にいる間に利用者が Cancel → worker はまだ止まらない → 依頼の処理の次の tick より先に `beforeAssemblyReload` → (b) の待ちが 5 秒で偽 → `Canceled`・`CodeUnload`・「上限までに止まらなかった」を保存 → reload → 新しい処理が対応を読み、`CodeUnload` で戻す → 次の poll で同じ通知から取得し直す。
+      - これは外部レビューの P1 が対象とした「`BeforeAssemblyReload` が正常に終わる場合」（例外の道の C'-2 ではない）に当たる。D-6 の「求めないこと」が外すのは C'-2 の例外の道だけで、この枝は書かれていない。N7 の revision 3 の文「利用者の取消・成功・`Failed` の後の reload で同じ通知を取り直さない」はこの順で偽になり、AC10 の (r1)〜(r9) にもこの枝の例が無い。
+      - 結果は at-least-once の側（取り直す）に倒れ、依頼を黙って捨てはしない。取消を見ない区間が 5 秒を超える長さは未測定（§2.8）で、到達しうる順として残る。
+    - 推奨する直し方: launcher を変えない revision 3 の枠（§2.10、§4 の Phase B の停止条件）のまま、D-6 の「求めないこと」に「利用者の取消の後でも、reload の前に worker が上限までに止まらなかった時は、launcher が `CodeUnload` を書く（D-5 (c)）ので戻して処理し直す（at-least-once の側）。後続への移送」を C'-2 と並べて書き、N7 の revision 3 の文にもこの例外を書く（「上限までに止まらなかった時を除き」）。launcher の `InterruptedOutcome` が引数の `interruption` を使うように直す案は、AC8・AC9 の `CodeUnload` の読み（上限を超えた時を含む、D-5 の「機械が読める中断の理由」）を変えるので revision 3 の範囲の外とし、§2.8 の行（取消の粒度の行か C'-2 の行き先）に入力として送る。
+    - **V-r3-2（要修正）: AC10 の (r1)・(r3) の単体は、書き方のままだと revision 2 の code でも合格しうる（P1 の順を検証しない）**
+    - 根拠:
+      - (r1) の期待は「処理中の file が消え、Warning が 1 回、`Start` を呼ばない」、(r3) は「消え、Warning なし、`Start` を呼ばない」（copy の AC10）。revision 2 の処理（`ContentAcquireRequests.cs:93-98`）は、作り直した後の最初の poll で処理中の file を元の名前へ戻す。このとき「処理中の file」は消え、`Start` はまだ呼ばれない。(r3) は Warning も出ないので、作り直した後に 1 回だけ poll して処理中の名前だけを見る test は、対応を読まない revision 2 の code でも通る。
+      - もう 1 つの空振り: 結果を保存した後に古い処理を 1 回でも tick すると、古い処理がメモリの `_waitId` で結果を消費して file を消すので、作り直した処理は何もしなくても (r1)・(r3) が通る。P1 の順の要点は「次の tick より先に reload」なので、test の手順でそれを固定していないと P1 を検証しない（外部レビューの「現在の processor に結果が見える test だけでは、上の交差を検証できない」と同じ穴）。
+      - 既存の fixture（`ContentAcquireRequestsTests.cs:47-82`）は `_running` と `_outcomes` を共有の field に持つので、作り直す helper の書き方次第でどちらの空振りも起きる。
+    - 推奨する直し方: AC10 の revision 3 の単体の文に次を足す。(1) 結果を保存してから作り直すまでの間、古い処理を tick しない（`Started` の後の tick は結果の保存より前だけ）。(2) 作り直した処理を poll の間隔を 2 回以上過ぎるまで回し、「元の名前と処理中の名前の両方が無い」「`Start` の呼び出しが 0」を見る（(r1)・(r3) とも）。(3) 作り直す helper は走っている id を空にする（新しい domain に旧世代の操作は走っていない）。(r2) も同じ helper で作り、(r1) と (r2) が同じ手順で期待だけ違う対であることを保つ（外部レビューが最低限として挙げた対）。
+    - **V-r3-3（軽微）: 対応の `operationId`（または `requestId`）が空の値を「読めた対応」として使うと、処理中の file が黙って止まり続ける**
+    - 根拠: D-6「読む」は対応の `requestId` が処理中の file と同じなら「対応の id を待っている id にして今の `CheckWait` の規則で消費する」。対応の `operationId` が空なら、`CheckWait` の `FindOutcome("")` は無い（`ContentAcquireOutcomes.cs:53`）、`RunningId()` は走っていない時に空で `_waitId`（空）と等しい（`ContentAcquireRequests.cs:152`）ので「走っている → 待つ」に入り、Warning も戻しも無い。次の tick は `_waitId` が空なので poll の枝で同じ対応を読み、同じことを繰り返す。処理中の file は戻らず消えず、N7 の「黙って捨てられない」（処理されないまま残る）に反する。`JsonUtility` は欄の欠けた JSON を空の文字列で読むので、形は読めるが欄が空の値はありうる（D-6 の「読めない値は対応が無いと読む」の「読めない」に、欄が空の時が入るかが書かれていない）。到達は SessionState の値が壊れた時だけで低い。
+    - 推奨する直し方: D-6「対応の保存・削除・読みの失敗」の「読めない値は『対応が無い』と読む」に「`requestId`・`operationId` のどちらかが空の値も読めない値とする」を足し、(r8) か (r5) の並びに 1 例（`operationId` が空の対応 → 戻す）を足す。
+    - **V-r3-4（軽微）: 処理中の file を消せず対応だけ消せた時は取得し直すが、D-6 の失敗の段はその場合を「取得し直さない」と書いている**
+    - 根拠: D-6「消す」は「待ちを終える全ての所で対応を消す」で、処理中の file の削除（`DeleteProcessing`、`ContentAcquireRequests.cs:180-184`。失敗は Warning だけ）の成否に依らない。処理中の file の削除が失敗し、対応の削除が成功すると、次の poll は対応の無い処理中の file として戻し、同じ通知で取得し直す（reload の有無に依らない。revision 2 と同じ at-least-once）。一方、D-6「対応の保存・削除・読みの失敗」は「処理中の file を消せなかった依頼（古い id の結果を消費して消し直す。取得し直さない）」と書き、これは対応の削除も失敗した時だけ成り立つ。N7 は破らない（取り直す側）が、計画の文と実装の動きが食い違い、B と C が文のどちらを期待にするかで割れる。
+    - 推奨する直し方: どちらかに決めて書く。推奨は、結果を消費して消す時は処理中の file の削除が成功した（file が無い）時だけ対応を消し、失敗した時は対応を残して次の poll で同じ結果を消費し直す（「取得し直さない」の文が真になり、手数は条件 1 つ）。採らないなら、失敗の段の括弧を「対応の削除も失敗した時」に限る文へ直す。
+    - **V-r3-5（軽微）: §5 の判定 C の見直しの範囲から AC4c の機械検査が落ちている**
+    - 根拠: AC4c の検証は「`git grep` で入口と依頼の処理の file が `reason` の頭の文字列を比べないこと」を含む（copy の AC4c）。revision 3 は依頼の処理の file（`ContentAcquireRequests.cs`）を変えるが、§5 の「revision 3 の後に見直す条件」は AC10・AC12・AC14・AC15・N7 だけを挙げ、AC4c を revision 2 の判定の引き継ぎに入れている。revision 3 の新しい Warning や枝が理由の文で分けても、この範囲では捕まらない（D-6 は「判定は欄で行い、理由の文では分けない」を規則にしている）。
+    - 推奨する直し方: §5 の見直す条件に「AC4c の `git grep`（依頼の処理の file の側）」を足す。単体の側（launcher）は変わらないので引き継いでよい。
+    - **V-r3-6（軽微）: (r9) が実の `SessionState` の key を test の後に「消す」と、窓のある Editor で test を走らせた時に本物の対応を消す**
+    - 根拠: AC10 (r9) は「既定の保存先（実の `SessionState`）で書いた対応を読め、消すと読めない（test の後に key を消す）」。依頼の処理は batch では購読しない（`ContentAcquireRequests.cs:232`）ので判定の run では害が無いが、利用者が窓のある Editor の Test Runner で走らせると、同じ process の本物の対応（依頼の取得の待ちの最中）を上書き・削除し、次の reload で at-least-once の側（取り直し）に倒れる。
+    - 推奨する直し方: (r9) は test の前に key の値を退避し、後で元の値へ戻す（消すではなく戻す）と書く。あわせて、実物の配線（`WriteWait` の既定と消す口）を実機で 1 度見るなら、新しい case を足さずに E-C4 の観測に「終わった後に `OSM.ContentAcquire.RequestWait.v1` が空」を 1 項目足す方法がある（任意。足さなくても (r9) で既定の保存先は閉じる）。
+    ## 指摘なしとした観点
+    - owner の裁定 (A) の範囲: 対応は同じ Editor の process の reload に限り、永続 queue と process をまたぐ exactly-once を求めない。process をまたいだ時（SessionState が空）は (r4) で今の戻すに落ち、AC15 の受容を変えない。
+    - P1 の通常の順の閉じ方: 利用者の取消で worker が上限内に止まった時（`InterruptedOutcome` の `IsCanceled` の枝、`interruption` 空）、取消の後で続きの前に reload（同じ枝）、reload の直前に成功・`Failed` が確定した時（`Complete` は `Canceled` 以外で `interruption` を書かない、`:611`）、`Faulted`（`Failed`、`interruption` 空）は、対応の読みで消費して消す。`CodeUnload`（利用者の取消の無い reload）は戻す。(r1)〜(r3) の期待と一致する（V-r3-2 の手順の固定が前提）。
+    - 新しい通知を上書きしない規則: revision 3 の読みが結果を消費する道は処理中の名前だけを消し、戻す道は今の `PutBack`（上書きしない rename の 1 回、宛先がある時だけ処理中を消す）を使う。元の名前の新しい依頼は消費・戻しのどちらでも残り、次に処理される。reload の前に書かれた新しい依頼がある時の `CodeUnload` の戻しも、今の宛先がある規則で集約される。
+    - at-least-once: 対応が無い（r4）、`requestId` が違う（r5）、結果が見えない（r6、`OutcomeUnavailable` の Warning と戻す）、書けない（r7）、処理中の file が読めない時は、全て今の戻すに落ちる。結果の保持の 8 件（`ContentAcquireOutcomes.cs:24`）は、reload の後の最初の poll（`_nextPoll` が初期値なので最初の tick）までに操作が始まる道が無く、押し出しで黙って消える順は見つからなかった（押し出された時も r6 で戻す）。
+    - 古い対応（削除の失敗）が依頼を黙って捨てる・取得を増やす順: `requestId` の照合で、別の依頼には使われない。同じ `requestId` が残る場合（`CodeUnload`・`OutcomeUnavailable` で戻した依頼、取り直した時の上書き）は D-6 の説明どおり。V-r3-4 の食い違いを除く。
+    - operation id の衝突: id は `Guid.NewGuid()`（`ContentAcquireLauncher.cs:465`）で、番号（domain の static）ではないので、reload の後の新しい操作と古い対応の id が衝突しない。「その id が走っている → 待つ」の枝は reload の後に旧世代の id で真にならない。
+    - `Joined`・`Deferred`・受け付けが閉じた後の `Deferred`・`Refused` の扱い: revision 3 は変えず、対応を書くのは `Started`・`Joined` の同じ tick だけ。`Start` と書き込みの間に reload は入らない（同じ main thread の同期の区間）。
+    - N6（依頼の file が無い間は何もしない）: 対応の読みは処理中の file がある時の枝だけで、file が無い間は SessionState を読まない。
+    - 実機の case を足さない判断: P1 の順（取消の後の続き・依頼の tick・reload の順）は Unity の update の順に依り、driver の `eval` から決定的に作れないという理由は妥当。規則は単体で閉じ、SessionState が reload をまたいで残ることは E-C6・E-C7 の id の結果の読みで観測済み、依頼の配線の非退行は E-C4・E-C5 の走らせ直しで見る。§4 で走らせ直す case を E-C4・E-C5 に限る理由（差分が 2 file と本書）と、判定 C が `git diff --name-only` で確かめて他の file が出たら全 E 系列に戻る規則は閉じている。
+    - §5 の C' の 2 巡目の範囲: revision 3 の差分と D-6・N7・AC10 を中心にし、C'-2 の道（例外の道の `CodeUnload` は戻す側）を変えないことを確かめる規則は、D-6 の「求めないこと」と一致する（V-r3-1 で上限の枝を足せば、それも同じ確かめに入れる）。
+    - スライス分割（§2.7 の revision 3）: 変更理由は P1 の 1 つで、分けない判断に反証なし。
+    ## 監査できなかった範囲
+    - Unity を起動していないので、`beforeAssemblyReload` の後に依頼の処理の最初の tick が来る順、実の `SessionState` の対応の読み書き、`JsonUtility` が欄の欠けた対応を空で読むこと（V-r3-3 の前提）は実機・実 Editor で確かめていない（`JsonUtility` の振る舞いは一般の知識による）。
+    - 取消を見ない区間が 5 秒を超える実際の長さ（V-r3-1 の到達の頻度）は未測定（§2.8 のまま）。
+    - PR #223 の他の会話、G の担当の指摘、HANDOFF の §6〜§9 は読んでいない（指示の範囲外）。
 
 ## 6. Phase B 実装結果
 
