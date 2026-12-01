@@ -48,6 +48,7 @@
   - 外部レビュー（owner、PR #223、2026-12-01T10:52Z）: revision 2 の方式と AC15 の受容は支持。P1（reload の境界で利用者の取消が依頼の再処理に変わる。AC10・D-6）を裁定してからマージすることを推奨し、(A) 小修正か (B) 制限の明示受容を挙げた。進行役が implementation head の code で P1 の順を確かめた（依頼の処理の待つ id はメモリだけ、結果は `SessionState`、reload の後は処理中の file を結果を見ずに戻す）。Phase D への申し送り（C'-2〜C'-7 と未測定の取消粒度を受け取る行に割り当てる、5 秒は reload の SLA でないこと・O-5 の未解決を harvest で保つ、P1 の batch の強制終了の記録を Harness の後続に残す、bundle の受け手の取得確認）は Phase D で扱う。
   - owner の裁定（2026-12-01、chat「推奨のfix頼む」）: P1 は (A) で直す。同じ process の reload に限った対応の保存で AC10 と D-6 を直すので、Phase A を revision 3 として再開する（上の票）。B は revision 3 の凍結の後。
   - bundle の生成（2026-12-01）: 上の許可で、票の (1) の 2 つの bundle を task `s43c-content-acquire-triggers`（このとき `workflow-task.ps1 start` した）へ `evidence stage` し、取得案内を `handoff-guides` に置いた（上の 2 つの欄）。最初の stage は `unconfirmed` で、この worktree に Artifacts の Release build が無いことと、scenario の run の file 数が catalog の上限に当たることを `tools/Artifacts/README.md`「理由を返さない失敗の原因」で確かめ、build を足し、run を zip にまとめて stage し直した。次の一手: C' を起こす（Codex は起動の前のプローブで確かめる）。
+  - 進行の再開と Artifact Storage の許可（owner、2026-12-01、chat）: 進行役は revision 3 の B から CLI で起こし、C' の 2 巡目まで回す（上の規則のまま）。revision 3 の判定 C の evidence bundle と C' の 2 巡目の blind audit bundle の stage・publish と、C' の担当の fetch を、票の bundle の生成の担当と C' の担当が `tools/Artifacts/README.md`「エージェント操作の事前承認」の範囲で行ってよい（進行役の問い「revision 3 の 2 つの bundle の stage・publish と C' の担当の fetch も行ってよいか」への答え「許可する」）。
 
 ### 実測の方法
 
