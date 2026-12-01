@@ -29,6 +29,13 @@ namespace SampleGame.Tests.Editor.Build
         private Action? _beforeMove;
         // 次の rename を宛先以外の理由で失敗させる回数。
         private int _failMoves;
+        // 処理中の file の削除を失敗させる回数。
+        private int _failDeletes;
+        // 依頼の待ちの対応の保存先の偽物（reload をまたいで残る SessionState の代わり。作り直した処理にも同じ物を渡す）。
+        private ContentAcquireRequestWait? _wait;
+        private bool _failWaitWrite;
+        private bool _failWaitRemove;
+        private ContentAcquireRequestPorts _ports = null!;
         private ContentAcquireRequestProcessor _processor = null!;
 
         [SetUp]
@@ -44,7 +51,11 @@ namespace SampleGame.Tests.Editor.Build
             _now = new DateTime(2026, 11, 30, 0, 0, 0, DateTimeKind.Utc);
             _beforeMove = null;
             _failMoves = 0;
-            _processor = new ContentAcquireRequestProcessor(new ContentAcquireRequestPorts
+            _failDeletes = 0;
+            _wait = null;
+            _failWaitWrite = false;
+            _failWaitRemove = false;
+            _ports = new ContentAcquireRequestPorts
             {
                 RequestPath = Request,
                 ProcessingPath = Processing,
@@ -65,7 +76,15 @@ namespace SampleGame.Tests.Editor.Build
                     _files.Remove(source);
                     return (ContentAcquireRequestMove.Moved, "");
                 },
-                Delete = path => _files.Remove(path),
+                Delete = path =>
+                {
+                    if (_failDeletes > 0)
+                    {
+                        _failDeletes--;
+                        throw new System.IO.IOException("fixture delete failure");
+                    }
+                    _files.Remove(path);
+                },
                 UtcNow = () => _now,
                 IsIdle = () => _idle,
                 Start = () =>
@@ -77,8 +96,26 @@ namespace SampleGame.Tests.Editor.Build
                 },
                 RunningId = () => _running,
                 FindOutcome = id => _outcomes.TryGetValue(id, out var outcome) ? outcome : null,
+                // 必ず偽物を設定する（設定し忘れても ports の既定は無害だが、ここで明示して実の SessionState に触れない）。
+                ReadWait = () => _wait == null ? null : new ContentAcquireRequestWait { requestId = _wait.requestId, operationId = _wait.operationId },
+                WriteWait = wait =>
+                {
+                    if (wait == null ? _failWaitRemove : _failWaitWrite) throw new InvalidOperationException("fixture wait store failure");
+                    _wait = wait;
+                },
                 Warn = _warnings.Add,
-            });
+            };
+            _processor = new ContentAcquireRequestProcessor(_ports);
+        }
+
+        /// <summary>
+        /// script の reload を表す: 同じ結果の保存先・同じ対応の保存先・同じ file で依頼の処理を作り直す。新しい domain に旧世代の操作は
+        /// 走っていないので、走っている id を空にする。呼び手は結果を保存してから作り直すまで古い処理を tick しない。
+        /// </summary>
+        private void Reload()
+        {
+            _running = "";
+            _processor = new ContentAcquireRequestProcessor(_ports);
         }
 
         /// <summary>poll の間隔を過ぎてから 1 tick。</summary>
@@ -331,6 +368,246 @@ namespace SampleGame.Tests.Editor.Build
             _now += TimeSpan.FromMilliseconds(500);
             _processor.Tick();
             Assert.That(_startCalls, Is.EqualTo(1));
+        }
+
+        // ---- revision 3: reload をまたぐ待ち（依頼の待ちの対応。AC10 の (r1)〜(r10)） ----
+
+        private readonly struct AfterReload
+        {
+            internal AfterReload(bool request, bool processing, int warnings, int starts, bool wait)
+            {
+                Request = request;
+                Processing = processing;
+                Warnings = warnings;
+                Starts = starts;
+                Wait = wait;
+            }
+
+            internal bool Request { get; }
+            internal bool Processing { get; }
+            internal int Warnings { get; }
+            internal int Starts { get; }
+            internal bool Wait { get; }
+        }
+
+        /// <summary>
+        /// (r1)〜(r3) の共通の手順: 依頼が Started → launcher が結果を保存（古い処理は結果の保存の後に tick しない）→ reload で作り直す →
+        /// poll の間隔を 3 回過ぎるまで回す。最初の poll の後の file と Warning、作り直してからの Start の回数、終わりの対応の有無を返す。
+        /// </summary>
+        private (AfterReload FirstPoll, AfterReload End) StartThenReloadAfter(string state, string interruption)
+        {
+            _files[Request] = Valid;
+            _starts.Enqueue(Started("op-1"));
+            Poll();
+            Assert.That((_wait?.requestId, _wait?.operationId), Is.EqualTo(("r1", "op-1")), "Started と同じ tick に対応を書く");
+            Finish("op-1", state);
+            _outcomes["op-1"].interruption = interruption;
+            Reload();
+            var startsBefore = _startCalls;
+            _starts.Enqueue(Started("op-2")); // 取得し直した時だけ使われる
+            Poll();
+            var first = new AfterReload(HasRequest, HasProcessing, _warnings.Count, _startCalls - startsBefore, _wait != null);
+            Poll();
+            Poll();
+            return (first, new AfterReload(HasRequest, HasProcessing, _warnings.Count, _startCalls - startsBefore, _wait != null));
+        }
+
+        [Test]
+        public void R1_CanceledByTheUser_ThenReload_RemovesTheFile_WarnsOnce_AndDoesNotAcquireAgain()
+        {
+            var (_, end) = StartThenReloadAfter("Canceled", "");
+            Assert.That((end.Request, end.Processing, end.Starts, end.Warnings, end.Wait), Is.EqualTo((false, false, 0, 1, false)),
+                "利用者の取消の後の reload は、待っていた結果を読んで消す（取得し直さない）");
+            StringAssert.Contains("Canceled", _warnings[0]);
+        }
+
+        [Test]
+        public void R2_CanceledByTheScriptReload_ThenReload_PutsTheFileBack_WithoutAWarning_AndAcquiresAgain()
+        {
+            var (first, end) = StartThenReloadAfter("Canceled", ContentAcquireInterruptions.CodeUnload);
+            Assert.That((first.Request, first.Processing, first.Warnings, first.Starts, first.Wait), Is.EqualTo((true, false, 0, 0, false)),
+                "reload で取り消した 1 回は数えず、元の名前へ戻し、対応を消す");
+            Assert.That((end.Starts, end.Warnings, _processor.WaitingFor), Is.EqualTo((1, 0, "op-2")), "次の poll で取得し直す");
+        }
+
+        [Test]
+        public void R3_SucceededOrFailed_ThenReload_RemovesTheFile_AndDoesNotAcquireAgain([Values("Acquired", "Failed")] string state)
+        {
+            var (_, end) = StartThenReloadAfter(state, "");
+            Assert.That((end.Request, end.Processing, end.Starts, end.Warnings, end.Wait),
+                Is.EqualTo((false, false, 0, state == "Acquired" ? 0 : 1, false)));
+        }
+
+        [Test]
+        public void R4_NoWait_AcrossTheProcess_PutsTheFileBack_AndProcessesItAgain()
+        {
+            _files[Request] = Valid;
+            _starts.Enqueue(Started("op-1"));
+            Poll();
+            Finish("op-1", "Canceled");
+            _wait = null; // process をまたいだ（SessionState が消えた）
+            Reload();
+            _starts.Enqueue(Started("op-2"));
+            Poll();
+            Assert.That((HasRequest, HasProcessing, _warnings.Count), Is.EqualTo((true, false, 0)));
+            Poll();
+            Assert.That((_startCalls, _processor.WaitingFor), Is.EqualTo((2, "op-2")));
+        }
+
+        [Test]
+        public void R5_AWaitThatDoesNotMatchOrHasAnEmptyField_IsReadAsNoWait_AndTheFileIsPutBack(
+            [Values("other-request", "empty-request", "empty-operation")] string mismatch)
+        {
+            _files[Processing] = Valid;
+            _outcomes["op-1"] = new ContentAcquireOutcome { operation = 5, operationId = "op-1", state = "Canceled" };
+            _wait = mismatch switch
+            {
+                "other-request" => new ContentAcquireRequestWait { requestId = "r0", operationId = "op-1" },
+                "empty-request" => new ContentAcquireRequestWait { requestId = "", operationId = "op-1" },
+                _ => new ContentAcquireRequestWait { requestId = "r1", operationId = "" },
+            };
+            Poll();
+            Assert.That((HasRequest, HasProcessing, _warnings.Count, _processor.WaitingFor), Is.EqualTo((true, false, 0, "")));
+        }
+
+        [Test]
+        public void R6_AWaitWhoseOutcomeIsMissingAndNotRunning_WarnsAndPutsTheFileBack()
+        {
+            _files[Request] = Valid;
+            _starts.Enqueue(Started("op-1"));
+            Poll();
+            Reload(); // 結果が無いまま操作は消えた
+            Poll();
+            Assert.That((HasRequest, HasProcessing, _warnings.Count, _wait), Is.EqualTo((true, false, 1, (ContentAcquireRequestWait?)null)));
+            StringAssert.Contains("not available", _warnings[0]);
+        }
+
+        [Test]
+        public void R6_AWaitWhoseOperationIsStillRunning_IsWaited()
+        {
+            _files[Processing] = Valid;
+            _wait = new ContentAcquireRequestWait { requestId = "r1", operationId = "op-1" };
+            _running = "op-1";
+            Poll();
+            Assert.That((HasProcessing, _warnings.Count, _processor.WaitingFor), Is.EqualTo((true, 0, "op-1")));
+            Finish("op-1", "Acquired");
+            _processor.Tick();
+            Assert.That((HasRequest, HasProcessing, _wait), Is.EqualTo((false, false, (ContentAcquireRequestWait?)null)));
+        }
+
+        [Test]
+        public void R7_WritingTheWaitThrows_WarnsOnce_TheWaitContinuesInMemory_AndTheResultRemovesTheFile()
+        {
+            _files[Request] = Valid;
+            _failWaitWrite = true;
+            _starts.Enqueue(Started("op-1"));
+            Assert.DoesNotThrow(Poll);
+            Assert.That((_warnings.Count, _processor.WaitingFor, _wait), Is.EqualTo((1, "op-1", (ContentAcquireRequestWait?)null)));
+            Finish("op-1", "Acquired");
+            _processor.Tick();
+            Assert.That((HasRequest, HasProcessing, _warnings.Count), Is.EqualTo((false, false, 1)));
+        }
+
+        [Test]
+        public void R7_WritingTheWaitThrows_ThenReload_PutsTheFileBack()
+        {
+            _files[Request] = Valid;
+            _failWaitWrite = true;
+            _starts.Enqueue(Started("op-1"));
+            Poll();
+            Finish("op-1", "Canceled");
+            Reload();
+            Poll();
+            Assert.That((HasRequest, HasProcessing), Is.EqualTo((true, false)), "対応が無いので at-least-once の側で戻す");
+        }
+
+        [Test]
+        public void R8_TheWaitIsRemovedOnceTheProcessingFileIsSettled([Values("removed", "code-unload", "unavailable")] string ending)
+        {
+            _files[Request] = Valid;
+            _starts.Enqueue(Started("op-1"));
+            Poll();
+            Assert.That(_wait, Is.Not.Null);
+            if (ending == "unavailable") _running = "";
+            else Finish("op-1", "Canceled");
+            if (ending == "code-unload") _outcomes["op-1"].interruption = ContentAcquireInterruptions.CodeUnload;
+            _processor.Tick();
+            Assert.That((HasProcessing, _wait), Is.EqualTo((false, (ContentAcquireRequestWait?)null)));
+        }
+
+        [Test]
+        public void R8_RemovingTheWaitThrows_DoesNotThrow_AndWarns()
+        {
+            _files[Request] = Valid;
+            _starts.Enqueue(Started("op-1"));
+            Poll();
+            _failWaitRemove = true;
+            Finish("op-1", "Acquired");
+            Assert.DoesNotThrow(_processor.Tick);
+            Assert.That((HasProcessing, _warnings.Count), Is.EqualTo((false, 1)));
+            StringAssert.Contains("remove", _warnings[0]);
+        }
+
+        [Test]
+        public void R9_TheSessionStore_ReadsWhatWasWritten_AndRemovingMakesItUnreadable()
+        {
+            // 実の SessionState を使う。窓のある Editor の Test Runner で走らせた時に本物の対応を消さないよう、値を退避して後で書き戻す。
+            var saved = UnityEditor.SessionState.GetString(ContentAcquireRequests.SessionWait.SessionKey, string.Empty);
+            try
+            {
+                ContentAcquireRequests.SessionWait.Write(new ContentAcquireRequestWait { requestId = "r9", operationId = "op-9" });
+                var read = ContentAcquireRequests.SessionWait.Read();
+                Assert.That((read?.requestId, read?.operationId), Is.EqualTo(("r9", "op-9")));
+                ContentAcquireRequests.SessionWait.Write(null);
+                Assert.That(ContentAcquireRequests.SessionWait.Read(), Is.Null);
+            }
+            finally
+            {
+                if (saved.Length == 0) UnityEditor.SessionState.EraseString(ContentAcquireRequests.SessionWait.SessionKey);
+                else UnityEditor.SessionState.SetString(ContentAcquireRequests.SessionWait.SessionKey, saved);
+            }
+        }
+
+        [Test]
+        public void R9_ThePortsDefaults_ReadNothing_AndWriteNothing()
+        {
+            var ports = new ContentAcquireRequestPorts();
+            Assert.That(ports.ReadWait(), Is.Null);
+            Assert.DoesNotThrow(() => ports.WriteWait(new ContentAcquireRequestWait { requestId = "r", operationId = "op" }));
+            Assert.That(ports.ReadWait(), Is.Null);
+        }
+
+        [Test]
+        public void R10_RemovingTheProcessingFileFails_KeepsTheWait_AndTheNextPollRemovesItAgainWithoutAcquiring()
+        {
+            _files[Request] = Valid;
+            _starts.Enqueue(Started("op-1"));
+            Poll();
+            Finish("op-1", "Canceled");
+            _failDeletes = 2;
+            _processor.Tick();
+            Assert.That((HasProcessing, _wait?.operationId, _warnings.Count), Is.EqualTo((true, "op-1", 2)),
+                "結果の Warning と削除の失敗の Warning。対応は残す");
+            Poll();
+            Assert.That((HasRequest, HasProcessing, _wait?.operationId, _warnings.Count), Is.EqualTo((false, true, "op-1", 2)),
+                "消し直しの間は Warning を繰り返さず、戻さない");
+            Poll();
+            Assert.That((HasRequest, HasProcessing, _wait, _warnings.Count, _startCalls), Is.EqualTo((false, false, (ContentAcquireRequestWait?)null, 2, 1)),
+                "消せた後は対応が読めず、取得し直さない");
+        }
+
+        [Test]
+        public void R10_AcrossAReload_TheKeptWaitStillRemovesTheFileWithoutAcquiring()
+        {
+            _files[Request] = Valid;
+            _starts.Enqueue(Started("op-1"));
+            Poll();
+            Finish("op-1", "Canceled");
+            _failDeletes = 1;
+            _processor.Tick();
+            Reload();
+            Poll();
+            Assert.That((HasRequest, HasProcessing, _wait, _startCalls), Is.EqualTo((false, false, (ContentAcquireRequestWait?)null, 1)));
         }
     }
 }

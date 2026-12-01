@@ -17,6 +17,17 @@ namespace SampleGame.DependOnAll.Editor.Build
         public string source = "";
     }
 
+    /// <summary>
+    /// 依頼の待ちの対応: 依頼の処理が待っている取得の操作の id と、処理中の file の依頼の requestId の組 1 件。
+    /// 寿命は処理中の file に結ぶ（片付いた時に消す）。製品の保存先は Editor の process の寿命で、domain reload をまたぎ process をまたがない。
+    /// </summary>
+    [Serializable]
+    internal sealed class ContentAcquireRequestWait
+    {
+        public string requestId = "";
+        public string operationId = "";
+    }
+
     /// <summary>上書きしない rename の結果。宛先が既にある失敗とそれ以外の I/O の失敗を分ける。</summary>
     internal enum ContentAcquireRequestMove { Moved, DestinationExists, Failed }
 
@@ -41,6 +52,13 @@ namespace SampleGame.DependOnAll.Editor.Build
             () => new ContentAcquireStart(ContentAcquireStartKind.Refused, 0, string.Empty, string.Empty, "Start is not set.");
         internal Func<string> RunningId { get; set; } = () => string.Empty;
         internal Func<string, ContentAcquireOutcome?> FindOutcome { get; set; } = _ => null;
+        /// <summary>
+        /// 依頼の待ちの対応を読む（無ければ null）。既定は無害な空で、製品の保存先（<see cref="ContentAcquireRequests.SessionWait"/>）は
+        /// 配線だけが渡す。口を設定し忘れた processor（test）が同じ process の本物の対応を読み書きしないため。
+        /// </summary>
+        internal Func<ContentAcquireRequestWait?> ReadWait { get; set; } = () => null;
+        /// <summary>依頼の待ちの対応を書く（null は消す）。既定は何もしない。</summary>
+        internal Action<ContentAcquireRequestWait?> WriteWait { get; set; } = _ => { };
         internal Action<string> Warn { get; set; } = _ => { };
         internal Action<string> Log { get; set; } = _ => { };
     }
@@ -56,8 +74,17 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// <para>
     /// 消すかどうかは開始の始まり方で決め、結果の状態や理由の文字列では決めない: Deferred は戻す、Refused は Warning を 1 回出して消す
     /// （同じ入力では始まらないので毎秒の再試行にしない）、Started・Joined は終わった時に結果に依らず消す（成功以外は Warning）。
-    /// 寿命: メモリに持つのは待っている操作の id だけで、reload で消えても file が残るので、起動と reload の後に処理中の file を戻して処理し直す
-    /// （取得が済んでいれば AlreadyInstalled で bytes を読まない）。
+    /// 寿命: メモリに持つのは待っている操作の id で、reload で消える。同じ Editor の process の中の reload をまたぐため、待っている id と
+    /// 処理中の依頼の requestId の対応を 1 件、<see cref="ContentAcquireRequestPorts.WriteWait"/> の保存先（製品は SessionState）に書く。
+    /// reload の後に処理中の file が残っていれば、対応の requestId が処理中の file と同じ時だけその id の結果を同じ規則で消費する
+    /// （利用者の取消・成功・Failed の後の reload で同じ通知を取り直さないため）。対応が無い（process をまたいだ、書けなかった）・違う時は
+    /// 処理中の file を戻して処理し直す（at-least-once。取得が済んでいれば AlreadyInstalled で bytes を読まない）。
+    /// </para>
+    /// <para>
+    /// 対応の寿命は待ちではなく処理中の file に結ぶ: 結果を消費して処理中の file を消す枝では、削除が成功した時だけ対応を消す。
+    /// 消せなかった時に対応を残すと、次の poll が同じ結果を消費して消し直す（取得し直さない）。対応を先に消すと、残った処理中の file が
+    /// 対応の無い file として戻り、利用者の取消が取り直しに変わる。この保証は結果を保持から読める間に限る（押し出されたら戻して処理し直す）。
+    /// 照合は requestId が依頼ごとに一意であることに依る（古い対応が残っても別の依頼の結果を消費しない）。
     /// </para>
     /// </summary>
     internal sealed class ContentAcquireRequestProcessor
@@ -69,6 +96,11 @@ namespace SampleGame.DependOnAll.Editor.Build
         private DateTime _nextPoll = DateTime.MinValue;
         // 戻す rename の失敗の Warning は、続いている間は 1 回だけ出す。
         private bool _putBackWarned;
+        // 処理中の file の削除の失敗と、対応の保存先の失敗の Warning も、続いている間は 1 回だけ出す（印はメモリなので reload の後に 1 回出直しうる）。
+        private bool _deleteWarned;
+        private bool _waitStoreWarned;
+        // 成功以外の結果の Warning を出した操作の id。処理中の file を消し直す間に同じ結果の Warning を繰り返さない。
+        private string _outcomeWarnedId = string.Empty;
 
         internal ContentAcquireRequestProcessor(ContentAcquireRequestPorts ports) => _ports = ports ?? throw new ArgumentNullException(nameof(ports));
 
@@ -92,8 +124,9 @@ namespace SampleGame.DependOnAll.Editor.Build
 
             if (_ports.Exists(_ports.ProcessingPath))
             {
-                // 待っている操作が無いのに処理中の file がある: 前の domain（reload・前の起動）が処理中のまま失った依頼か、戻せなかった依頼。
-                // 戻して次の poll で処理し直す。
+                // 待っている操作が無いのに処理中の file がある: 前の domain（reload・前の起動）が処理中のまま失った依頼か、戻せなかった依頼、
+                // 消せなかった依頼。同じ依頼の対応があれば、その id の結果で消すか戻すかを決める。無ければ戻して次の poll で処理し直す。
+                if (TryResumeWait()) return;
                 PutBack();
                 return;
             }
@@ -114,6 +147,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                 case ContentAcquireStartKind.Started:
                 case ContentAcquireStartKind.Joined:
                     _waitId = start.OperationId;
+                    // Start と同じ main thread の同期の区間で書くので、その間に reload は入らない。
+                    StoreWait(new ContentAcquireRequestWait { requestId = request.requestId, operationId = start.OperationId });
                     _ports.Log("Request " + request.requestId + " (" + request.source + ") " + start.Kind.ToString().ToLowerInvariant() +
                                " content acquisition #" + start.Operation + ".");
                     return;
@@ -136,24 +171,74 @@ namespace SampleGame.DependOnAll.Editor.Build
                 if (outcome.interruption == ContentAcquireInterruptions.CodeUnload)
                 {
                     // script の reload の直前に launcher が取り消した 1 回は「取得を 1 回走らせた」に数えない。Deferred と同じく戻し、
-                    // reload の後に処理し直す（判定は欄で行い、理由の文では分けない）。
+                    // reload の後に処理し直す（判定は欄で行い、理由の文では分けない）。戻した後の対応は使わないので消す。
                     _waitId = string.Empty;
                     PutBack();
+                    StoreWait(null);
                     return;
                 }
                 if (outcome.state != nameof(OneStarMaker.Runtime.BuildContent.Distribution.ContentAcquisitionState.Acquired)
-                    && outcome.state != nameof(OneStarMaker.Runtime.BuildContent.Distribution.ContentAcquisitionState.AlreadyInstalled))
+                    && outcome.state != nameof(OneStarMaker.Runtime.BuildContent.Distribution.ContentAcquisitionState.AlreadyInstalled)
+                    && !string.Equals(_outcomeWarnedId, outcome.operationId, StringComparison.Ordinal))
+                {
                     _ports.Warn("Content acquisition #" + outcome.operation + " for the request ended " + outcome.state +
                                 (outcome.reason.Length == 0 ? "." : ": " + outcome.reason));
+                    _outcomeWarnedId = outcome.operationId;
+                }
                 _waitId = string.Empty;
-                DeleteProcessing();
+                // 対応は処理中の file を消せた時だけ消す。消せなければ残し、次の poll が同じ結果を消費して消し直す（取得し直さない）。
+                if (!DeleteProcessing()) return;
+                _outcomeWarnedId = string.Empty;
+                StoreWait(null);
                 return;
             }
             if (string.Equals(_ports.RunningId(), _waitId, StringComparison.Ordinal)) return;
             // 走っていないのに結果が見えない。黙って捨てず、戻して次の機会に処理し直す（取得が済んでいれば bytes を読まない）。
+            // 対応は消す: 残すと次の poll が同じ見えない結果を読み、Warning を毎 poll 繰り返す。
             _ports.Warn("The result of content acquisition " + _waitId + " for the request is not available; the request is kept and processed again.");
             _waitId = string.Empty;
             PutBack();
+            StoreWait(null);
+        }
+
+        /// <summary>
+        /// 待っている id が無い時の処理中の file に同じ依頼の対応があれば、その id を待っている id にして結果を消費する（真）。
+        /// 対応が無い・読めない・欄が空・requestId が違う・処理中の file が読めない時は偽（呼び手が戻す）。
+        /// </summary>
+        private bool TryResumeWait()
+        {
+            ContentAcquireRequestWait? wait;
+            try { wait = _ports.ReadWait(); }
+            catch (Exception ex)
+            {
+                WarnWaitStore("read", ex);
+                return false;
+            }
+            // 空の operationId を待つと、走っていない時の空の id と等しく「待つ」に入り、処理中の file が戻らず消えずに残り続ける。
+            if (wait == null || string.IsNullOrEmpty(wait.requestId) || string.IsNullOrEmpty(wait.operationId)) return false;
+            var request = Read(_ports.ProcessingPath, out _);
+            if (request == null || !string.Equals(request.requestId, wait.requestId, StringComparison.Ordinal)) return false;
+            _waitId = wait.operationId;
+            CheckWait();
+            return true;
+        }
+
+        /// <summary>対応を書く（null は消す）。失敗は外へ出さず Warning（続いている間は 1 回）。書けなければ待ちはメモリの id で続く。</summary>
+        private void StoreWait(ContentAcquireRequestWait? wait)
+        {
+            try
+            {
+                _ports.WriteWait(wait);
+                _waitStoreWarned = false;
+            }
+            catch (Exception ex) { WarnWaitStore(wait == null ? "remove" : "write", ex); }
+        }
+
+        private void WarnWaitStore(string action, Exception ex)
+        {
+            if (!_waitStoreWarned)
+                _ports.Warn("Could not " + action + " the content acquisition request wait; a reload may process the request again: " + ex.Message);
+            _waitStoreWarned = true;
         }
 
         /// <summary>処理中の file を元の名前へ、上書きしない rename の 1 回で戻す。宛先がある（新しい通知が来た）時だけ処理中の file を消す。</summary>
@@ -177,10 +262,21 @@ namespace SampleGame.DependOnAll.Editor.Build
             }
         }
 
-        private void DeleteProcessing()
+        /// <summary>処理中の file を消す。失敗は Warning（続いている間は 1 回）で偽。</summary>
+        private bool DeleteProcessing()
         {
-            try { _ports.Delete(_ports.ProcessingPath); }
-            catch (Exception ex) { _ports.Warn("The processed content acquisition request could not be removed: " + ex.Message); }
+            try
+            {
+                _ports.Delete(_ports.ProcessingPath);
+                _deleteWarned = false;
+                return true;
+            }
+            catch (Exception ex)
+            {
+                if (!_deleteWarned) _ports.Warn("The processed content acquisition request could not be removed: " + ex.Message);
+                _deleteWarned = true;
+                return false;
+            }
         }
 
         private ContentAcquireRequestFile? Read(string path, out string problem)
@@ -222,6 +318,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             Start = () => ContentAcquireLauncher.Start(ContentAcquireTriggers.Request),
             RunningId = () => ContentAcquireLauncher.RunningOperationId,
             FindOutcome = id => ContentAcquireLauncher.TryGetOutcome(id, out var outcome) ? outcome : null,
+            ReadWait = SessionWait.Read,
+            WriteWait = SessionWait.Write,
             Warn = message => Debug.LogWarning(LogPrefix + message),
             Log = message => Debug.Log(LogPrefix + message),
         });
@@ -231,6 +329,31 @@ namespace SampleGame.DependOnAll.Editor.Build
             // batch（content build、test）は依頼を拾わない。依頼は窓のある Editor が処理する。
             if (Application.isBatchMode) return;
             EditorApplication.update += Processor.Tick;
+        }
+
+        /// <summary>
+        /// 依頼の待ちの対応の製品の保存先（<see cref="SessionState"/>、1 件）。domain reload をまたいで残り、Editor の process と共に消える。
+        /// 読み書きするのは依頼の処理だけ（配線から ports に渡す）。
+        /// </summary>
+        internal static class SessionWait
+        {
+            internal const string SessionKey = "OSM.ContentAcquire.RequestWait.v1";
+
+            /// <summary>対応を読む。無い・形が読めない値は null（「対応が無い」として戻して処理し直す側に倒す）。</summary>
+            internal static ContentAcquireRequestWait? Read()
+            {
+                var json = SessionState.GetString(SessionKey, string.Empty);
+                if (string.IsNullOrEmpty(json)) return null;
+                try { return JsonUtility.FromJson<ContentAcquireRequestWait>(json); }
+                catch (Exception) { return null; }
+            }
+
+            /// <summary>対応を書く（上書き）。null は消す。</summary>
+            internal static void Write(ContentAcquireRequestWait? wait)
+            {
+                if (wait == null) SessionState.EraseString(SessionKey);
+                else SessionState.SetString(SessionKey, JsonUtility.ToJson(wait));
+            }
         }
 
         /// <summary>上書きしない rename。宛先が既にある時は <see cref="ContentAcquireRequestMove.DestinationExists"/>。</summary>
