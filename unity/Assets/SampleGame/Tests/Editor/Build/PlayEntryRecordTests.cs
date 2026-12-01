@@ -278,6 +278,60 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(PlayEntryRecord.FormatConsoleLine(Current), Does.Not.Contain("snapshot"));
         }
 
+        private static PlayEntryPlan NoCandidatePlan() => new(PlayEntryAction.Reject, PlayEntryRule.NoVerifiedCandidate, "no candidate", "directory",
+            recovery: PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource);
+
+        private static PlayEntryRecord.Acquisition Waited() =>
+            new() { trigger = "PlayEntry", operation = 3, operationId = "op-a", startKind = "Started" };
+
+        [Test]
+        public void Acquiring_SavesTheAcquisitionFields_WithoutObserving()
+        {
+            PlayEntryRecord.BeginAcquiring(Facts(PlayEntryRoute.Built), PlayEntryDecision.WaitingForAcquisition(NoCandidatePlan(), Waited()));
+            var document = Current;
+            Assert.That((document.record.state, document.record.observing), Is.EqualTo(("Acquiring", false)));
+            var acquisition = document.record.acquisition;
+            Assert.That((acquisition.trigger, acquisition.operation, acquisition.operationId, acquisition.startKind, acquisition.state),
+                Is.EqualTo(("PlayEntry", 3, "op-a", "Started", "")));
+            StringAssert.Contains("acquisition: trigger=PlayEntry #3 start=Started state=running", PlayEntryRecord.FormatConsoleLine(document));
+        }
+
+        [Test]
+        public void PlannedAfterTheAcquisition_KeepsTheResultFields()
+        {
+            var outcome = new ContentAcquireOutcome
+            {
+                operation = 3, operationId = "op-a", trigger = "PlayEntry", state = "Acquired", revision = "rev-1", manifestSha256 = "d1",
+                targetOrigin = "local", bytesOrigin = "local", digestAuthority = "Declared", playRevision = "rev-1",
+            };
+            PlayEntryRecord.BeginPlanned(Facts(PlayEntryRoute.Built), SourcePlan().WithAcquisition(Waited().WithOutcome(outcome)));
+            var acquisition = Current.record.acquisition;
+            Assert.That((acquisition.state, acquisition.revision, acquisition.manifestSha256, acquisition.targetOrigin, acquisition.bytesOrigin,
+                acquisition.digestAuthority, acquisition.playRevision, acquisition.startKind),
+                Is.EqualTo(("Acquired", "rev-1", "d1", "local", "local", "Declared", "rev-1", "Started")));
+        }
+
+        [Test]
+        public void PlayWithoutAcquisition_HasAnEmptyAcquisitionField()
+        {
+            PlayEntryRecord.BeginPlanned(Facts(), SourcePlan());
+            Assert.That(Current.record.acquisition.IsEmpty, Is.True);
+            Assert.That(PlayEntryRecord.FormatConsoleLine(Current), Does.Not.Contain("acquisition:"));
+        }
+
+        [Test]
+        public void CloseInterrupted_SavesTheGivenPlan_AndKeepsThePurposeAndRoute()
+        {
+            PlayEntryRecord.BeginAcquiring(Facts(PlayEntryRoute.BuiltWithOpenScenes), PlayEntryDecision.WaitingForAcquisition(NoCandidatePlan(), Waited()));
+            var document = Current;
+            var outcome = new ContentAcquireOutcome { operation = 3, operationId = "op-a", trigger = "PlayEntry", state = "Acquired", revision = "rev-1" };
+            PlayEntryRecord.CloseInterrupted(PlayEntryDecision.CloseInterruptedWait(document.record.state, document.record.acquisition, outcome)!);
+            var closed = Current;
+            Assert.That((closed.record.state, closed.policy.runPurpose, closed.policy.route), Is.EqualTo(("Blocked", "spring-full", "BuiltWithOpenScenes")));
+            Assert.That((closed.record.acquisition.state, closed.record.acquisition.revision), Is.EqualTo(("Acquired", "rev-1")));
+            StringAssert.Contains("script reload", closed.policy.reason);
+        }
+
         [Test]
         public void Settings_BuiltWithOpenScenes_Persists()
         {

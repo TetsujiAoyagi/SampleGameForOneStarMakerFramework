@@ -304,7 +304,18 @@ fixture は合成 1 つ（loose file、schema 2 の root、entry は texture 1 �
 - **数える区間の外:** Play の中の compile の reload の後に Play を出る時、`InvalidOperationException: UICommon was disabled before its panel became ready.` が 1 件出た（主 2 と、登録を持たない `CompileNoKeep` の両方の 6 process。登録の寿命と別の、SampleGame の Play を compile の後も続けられるかの問いで、Play を続けて安全かはこの実測では保証しない）。round の終わりの Editor の終了の中に `ObjectDisposedException`（driver の eval の後始末）が出る process があった。
 - **含意（言える範囲）:** この 2 つの事象と条件では、解除しない 1 層の登録と OS の read lease は domain reload で全て消え、次の登録・解除・削除の lease が成り立った。製品の巻き戻しの再試行（process に 1 つ、static に保留）を変えるべき証拠は得られなかった。「reload の後に何も残らない」ことを、複数の層・Scene を load した登録・複数の directory・非同期の install と reload の競合へ広げない。主 2 では、Play を出る時（reload の後）には削除の lease を試しておらず、一覧・lock・予約が正常だったことだけを見た。
 
-測っていないもの（結果を変えうる）: Player、上書きの 2 層、Scene を load した登録、2 つ以上の directory、非同期の install と reload の競合、Play を止めてから compile する設定と Script Changes While Playing の他の値、`RequestScriptReload` だけの reload、Editor の再起動、実際の session と製品の Play の入口を通した reload の後の起動（SampleGame の実データ）、別の PC・`Library`。
+測っていないもの（結果を変えうる）: Player、上書きの 2 層、2 つ以上の directory、非同期の install と reload の競合、Play を止めてから compile する設定と Script Changes While Playing の他の値、Editor の再起動、別の PC・`Library`、Unity 7（CoreCLR）。Scene を load した登録、`RequestScriptReload` だけの reload、製品の Play の入口を通した Play の中の reload は、下の「製品の Play の入口を通した Play の中の reload」で各 1 回だけ見た（登録が何を残すかは測っていない）。
+
+**適用の範囲:** 上の答え（reload が解除しない 1 層の登録と OS の lease を全て消す）は、Unity 6000.6.9f1 の Mono の scripting backend の Editor で、1 層・Scene なしの登録について観測した事実である。Unity 7（CoreCLR）の domain の unload で同じことが起きる保証にしない（CoreCLR へ移る時に測り直す）。
+
+### 製品の Play の入口を通した Play の中の reload（Editor、6000.6.9f1）
+
+S4-3c（PR #223）の実機の検証の途中で、製品の Play の入口（経路 Built、取得した revision の Content Directory を登録して Title を load した Play。この project の Enter Play Mode は Domain Reload 無効）の中で script の reload（`EditorUtility.RequestScriptReload()`）を起こした時の観測（2026-11-30〜12-01、Unity 6000.6.9f1、Mono、窓のある Editor、1 台の PC）。どれも発見用の観測で、条件ごとに 1 回ずつしか走らせていない。
+
+- **Play に入った直後（E-C7 の 2 回。条件が違う 1 回ずつ）:** 1 回目は Play の押下の約 3 秒後、record が `EnteredPlay`（Title の load の記録を含む）になった後に reload を要求した。2 回目は取得の間に要求した reload が取得の終わりまで保留され（S4-3c の途中の実装。今の製品は保留しない）、入口が Play に入った後に reload が起きた。どちらも `Reloading assemblies due to reload request.` → `Begin MonoManager ReloadAssembly` の後に Editor が native で crash し、process は終了コード `0xC0000005`（`-1073741819`）で終わった（強制なし）。managed の stack は `ContentLoadManager.UnregisterContentDirectory` ← `UnityEditor.ContentLoadManagerResetHandler.OnContentResetRequested`、native の stack は `ContentDirectory::UnloadAll` → `ContentLoadFrontend::WaitForAllOperations` → `ContentLoadFrontend::ContentSceneFile_IntegrateAtEndOfFrame` だった（Unity の content の reset が登録の解除を呼び、初回 Scene の統合の終わりを待つ所）。
+- **落ち着いた Play の中（SP-D の 1 回）:** 空の cache から Play を押して取得の後に `EnteredPlay` になり、Title の load の記録の 30 秒後に `RequestScriptReload()` を呼ぶと、reload が起き（`domain initialized`）、crash の行は無く、その後の `isPlaying` は真だった。
+- **読み（言える範囲）:** crash は「Content Directory の Scene を載せた Play の中の reload」一般ではなく、Play に入った直後（初回 Scene の統合の間）の reload で起きた。SP-D の 1 回は、初回 Scene の統合の外の全ての経路の安全を示さない。crash する順は Unity の native と Framework の登録の解除の順にあり、製品は直していない（後続は program §8）。S4-3c の製品は取得の間の reload を保留しないので、保留が作っていた入口（取得の終わりまで遅れた reload が、入口が Play に入った直後に起きる）は無い。残る入口の例: 取得を待たない Play の押下の直後に終わる compile、Play の中から求める reload が Scene の統合と重なる時、入口の `EnterPlaymode` の要求の後に別の理由の reload が重なる時。
+- **測っていないもの:** 統合の間のどこまでが crash の窓か、実 compile の reload、Domain Reload 有効の Play、上書きの 2 層、Player、Unity 7（CoreCLR）、2 回目以降の再現率。
 
 ## 確かめていないこと
 

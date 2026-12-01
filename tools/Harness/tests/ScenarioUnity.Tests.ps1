@@ -288,13 +288,26 @@ try {
 
     Run 'Op15 an external command records arguments, exit code, output and time' {
         $fx = New-FixtureRepo; [void](Use-FakeSeams $fx)
+        $x = New-ManualWorktree $fx 'x' -Register
         $global:OsmFake_onStart = { param($e, $a, $w, $o) New-FakeProcess -Id 4500 -ExitCode 3 -Output 'hook output' }
-        $s = New-Scenario -Name 'cmd' -Checkout @()
-        Add-ScenarioCase $s -Name 'hook' -Body { param($c) $script:cmd = Invoke-ScenarioCommand $c -Executable 'hook.exe' -Arguments @('--flag', 'a b') -TimeoutMs 100; $script:cmd.ExitCode }
-        $res = Invoke-Scenario $s -RunId 'r'
+        $s = New-Scenario -Name 'cmd' -Checkout 'X'
+        Add-ScenarioCase $s -Name 'hook' -Checkout 'X' -Body { param($c) $script:cmd = Invoke-ScenarioCommand $c -Executable 'hook.exe' -Arguments @('--flag', 'a b') -TimeoutMs 100; $script:cmd.ExitCode }
+        $res = Invoke-Scenario $s -RunId 'r' -CheckoutRoots @{ X=$x }
         $rec = @(Get-Events $res.RunRoot 'command')[0]
         Assert ($res.ExitCode -eq 0 -and $rec.executable -ceq 'hook.exe' -and (@($rec.argv) -join '|') -ceq '--flag|a b' -and $rec.exitCode -eq 3 -and $rec.startedUtc -and $rec.endedUtc) 'command record'
         Assert ((Read-Bytes $rec.outputPath) -ceq 'hook output' -and $script:cmd.Output -ceq 'hook output' -and $global:OsmFake_starts[0].Options.RedirectOutput) 'command output'
+    }
+
+    Run 'Op15 D-8 a case without a checkout rejects an external command before starting a process' {
+        $fx = New-FixtureRepo; [void](Use-FakeSeams $fx)
+        $global:OsmFake_onStart = { param($e, $a, $w, $o) New-FakeProcess -Id 4510 -ExitCode 0 }
+        $s = New-Scenario -Name 'cmdreject' -Checkout @()
+        Add-ScenarioCase $s -Name 'hook' -Body { param($c) $script:cmd = Invoke-ScenarioCommand $c -Executable 'hook.exe' -TimeoutMs 100; $script:cmd.Status }
+        $res = Invoke-Captured { Invoke-Scenario $s -RunId 'r' }
+        $end = @(Get-Events $res.Result.RunRoot 'case-end')[0]
+        Assert ($res.Result.ExitCode -ne 0 -and @($global:OsmFake_starts).Count -eq 0 -and @(Get-Events $res.Result.RunRoot 'command').Count -eq 0) 'a process was started'
+        Assert ($end.base -ceq 'command' -and "$($end.failure)" -clike '*hook.exe*' -and $end.body -ceq 'rejected') "case record $(ConvertTo-Json -InputObject $end -Compress -Depth 4)"
+        Assert (@(Get-Events $res.Result.RunRoot 'quarantine').Count -eq 0) 'rejection quarantined a checkout'
     }
 
     Run 'Op11 a helper lives for the invocation and its exit is confirmed at the end' {
