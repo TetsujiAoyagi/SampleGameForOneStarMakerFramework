@@ -1,10 +1,10 @@
 # Streaming の計測と観測（S-9）の program（`STREAMING_S9_PROGRAM`）
 
 > type: program
-> ステータス: **owner 採用済み（2026-12-01、PR #232）。実装キューではない。** 各スライスは着手時に `slice` の HANDOFF を切り、A1〜A3 を行う。スライスの A3 凍結と実装の許可は、この採用に含まれない。
+> ステータス: **owner 採用済み（2026-12-01、PR #232）。同日の PR #233 で目的とスライス列を改稿中（方向は owner が承認、本文は owner の確認前。§1 の「改稿」）。実装キューではない。** 各スライスは着手時に `slice` の HANDOFF を切り、A1〜A3 を行う。スライスの A3 凍結と実装の許可は、この採用に含まれない。
 > 位置付け: [SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md) §6 の S-9 の全体。完了済みの純政策の測定器の定義は [STREAMING_POLICY_BENCHMARK.md](STREAMING_POLICY_BENCHMARK.md) が持つ。
 > owner: root（依頼者）。created: 2026-12-01。期限: 2027-01-31、または各スライスへの取り込み。参照 base: `7392331a`（2026-12-01 の `origin/develop`）。
-> harvest 先: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6（測定記録）、`unity/Assets/Docs/Architecture/12-telemetry.md` と `28-telemetry-contract-v3.md`（記録の契約）、`21-scene-streaming.md` §9〜§11（受け入れ条件の読み替えと判断記録）、`05-scene.md` §5.12（要求の結末）、`SEASON_WORLD_DESIGN.md` §4・§6・§10。全スライスの harvest の後に本書を `git rm` する。
+> harvest 先: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6（測定記録）、`unity/Assets/Docs/Architecture/12-telemetry.md` と `28-telemetry-contract-v3.md`（記録の契約）、`tools/DebugStudio/src/DebugStudio.Cli/README.md`（読む口）、`21-scene-streaming.md` §9〜§11（受け入れ条件の読み替えと判断記録）、`05-scene.md` §5.12（要求の結末）、`SEASON_WORLD_DESIGN.md` §4・§6・§10。全スライスの harvest の後に本書を `git rm` する。
 > Phase C / C' の欄は持たない（各スライスの HANDOFF が持つ）。`docs-audit.ps1` 検査3 の対象にしない。
 > 経緯: PR #232 の横断計画レビュー（独立案、再レビュー、改訂 2、結論）。本書の事実は文書と code の静的な照合で、Unity は実行していない。
 
@@ -21,15 +21,26 @@
 | 5 | Player の段を S-9 の終了条件に入れる | §6・§9 の S-9-6。A-1・A-2 を Editor の値で判定しない |
 | 6 | S-9 を `DEBUG_COMMAND_VISION.md` の段 A・B の契機として扱い、観測モデルだけを S-9 で作る | §4。コマンドと表示は向こうの段に残す |
 
-**2026-12-01 の owner 方針更新（PR #233、横断レビュー待ち）:** SampleGame の制作を S-9 のために止めない。y=4 / y=5 の計測目的の昇格禁止と、W-8 の desired 全件 Generated 前提を外す。SampleGame の地形・演奏レイヤは Game の目的で制作し、Generated は制作履歴として扱う。参照 workload は実行時の content・候補・経路と条件を記録し、比較するときだけ条件を揃える。取得不能な旧 revision を存在するものとせず、取得可能性を確認し、比較できなければ別 workload として扱う。専用の version 固定機構や永続保存の保証は新設しない。SampleGame 自体の目的から制作条件が必要なら別途 Game 側で決める。
+**2026-12-01 の改稿（PR #233 の横断レビュー）:** owner の方針は「S-9 の目的は、OSM と DebugStudio で使える有用なテレメトリ基盤を作ること。SampleGame の計測は目的ではない。背伸びはしない」。この方針で上の裁定を次のとおり読み替える。方向は owner が承認した。下の文言は owner の確認前である。
+
+| 裁定 | 読み替え |
+|---|---|
+| 1（終了条件 5 種類） | 「観測の能力」を主の終了条件にする。「ゲームの評価」は S-9 の完了条件から外し、契機が来た時に SampleGame の側で決める（§6） |
+| 2（スライス列） | §9 の列に置き換える。S-9-1（参照フライトと初回観測）は取り下げた。「既存の記録で何が読めるか」は §3.1 の静的な読解で答え、参照フライトは観測を作った後の S-9-5 に入れる |
+| 6（観測モデルだけを S-9 で作る） | 各観測は、OSM が出す所から DebugStudio で読める所までを 1 つのスライスで通す。DebugStudio の側で S-9 が作るのは、受けた telemetry を name と対象で絞って読む口までで、専用の画面は作らない（§4） |
+
+裁定 3・4・5 は変えない。取り下げた S-9-1 の計画で確かめた事実は [STREAMING_REFERENCE_FLIGHT_SPIKE.md](STREAMING_REFERENCE_FLIGHT_SPIKE.md) に残した（S-9-5 の A0 の入力）。
+
+**2026-12-01 の owner 方針更新（PR #233）:** SampleGame の制作を S-9 のために止めない。y=4 / y=5 の計測目的の昇格禁止と、W-8 の desired 全件 Generated 前提を外す。SampleGame の地形・演奏レイヤは Game の目的で制作し、Generated は制作履歴として扱う。参照 workload は実行時の content・候補・経路と条件を記録し、比較するときだけ条件を揃える。取得不能な旧 revision を存在するものとせず、取得可能性を確認し、比較できなければ別 workload として扱う。専用の version 固定機構や永続保存の保証は新設しない。SampleGame 自体の目的から制作条件が必要なら別途 Game 側で決める。
 
 ## 2. 目的と利用者
 
-- **目的:** OSM を使うゲームが、ロードと Streaming の費用（処理時間、待ち時間、不要な確保と常駐）を OSM の記録から読めること。出入りを繰り返しても寿命の契約が保たれること。OSM 自身の費用の特性を、再実行できる少数の参照実験で説明できること。
-- **利用者:** (a) OSM を使うゲームの開発者。自分で計装せずに値を読み、自分の予算で評価する。(b) OSM の開発者。同じ仕事の費用の前後比較と、契約の回帰を見る。(c) SampleGame の実証の担当。共通の記録の最初の利用者になる。
-- **分担:** 値の意味・単位・正本・欠測の表し方は Framework が定める。許容予算と品質との兼ね合いはゲームが定める。SampleGame の数値を OSM 全体の性能として書かない。
-- **目的でない物:** ベンチマーク基盤の完成、SampleGame の性能の証明、Megacity との比較。DOTS / Jobs / Burst への移行を先に決めず、現行の managed 実装を基準値として測る。
-- **Telemetry を作る:** 今の SampleGame は Plane / Box 中心の軽い環境で、実ゲームの負荷や一般性能を代表しない。それでも記録の生成・取得・解釈・欠測の区別が使えるかを実経路で確かめる意義がある。S-9 は不足の一覧だけで終わらせず、§4 と §9 の観測モデル・Telemetry を実装し、実際に使って確かめる。S-9-1 は現行機能の出発点を作り、観測機能そのものは S-9-4a〜4c、実経路での利用は S-9-5 が担う。実際の重い workload の性能評価は、その workload で別に行う。
+- **目的:** OSM と DebugStudio で使える、有用なテレメトリ基盤を作る。OSM を使うゲームが、ロードと Streaming の費用（処理時間、待ち時間、不要な確保と常駐）と寿命の状態を、OSM が出す記録として DebugStudio で読めること。同じ記録がファイルに残り、後から機械で読めること。
+- **利用者:** (a) OSM を使うゲームの開発者。自分で計装せずに、動いているゲームへ DebugStudio をつないで値を読む。(b) OSM の開発者。同じ仕事の費用の前後比較と、契約の回帰を見る。(c) 検証の driver と判定の担当（AI を含む）。CLI と保存された記録を機械で読んで照合する。
+- **分担:** 値の意味・単位・正本・欠測の表し方は Framework が定める。受信・保存・読む口は DebugStudio が持つ。許容予算と品質との兼ね合いはゲームが定める。
+- **SampleGame の位置:** 基盤を実経路で動かして確かめる最初の利用者である。SampleGame の性能の測定と評価は S-9 の成果物ではない。Plane / Box 中心の軽い環境なので、数値を実ゲームや OSM 全体の性能として書かない。SampleGame と Harness に置く仕掛けは、基盤を動かす最小の駆動役に留める。
+- **目的でない物:** ベンチマーク基盤の完成、SampleGame の性能の証明、Megacity との比較、汎用の計測基盤の先取り（共通の ID 基盤、汎用の capture 機構、専用の画面）。DOTS / Jobs / Burst への移行を先に決めず、現行の managed 実装を基準値として測る。
+- **成果の測り方:** スライスの成果は、OSM の Telemetry（発行と契約）と DebugStudio（受信・保存・読む口）に落ちた分で測る。不足の一覧を作ることは成果ではない。
 
 ## 3. 現況（base `7392331a`。静的な照合）
 
@@ -51,6 +62,43 @@
 
 - **負荷を作れる既存資産:** `TestableSceneDirector`（Unity の Scene のロードとアンロードだけを差し替え、gate で所要を制御できる。`SetupWorldWithCellGrid` で枚数を変えられる）。contentSet 3 種（`spring-full`、`spring-whitebox`、`spring-planner-whitebox`）。遊べる Player（`playable`、`spring-full`）。Harness の scenario 基盤。
 - **体積:** `Spring_Cell_3_5` の中心は z = 1375、`Spring_Cell_3_4` は z = 1125（2 件を確認）。
+
+### 3.1 記録の経路と、10 の問いに今読める範囲（2026-12-01、`5520e1be` の静的な照合）
+
+実行していない。code と文書を読んだ結果で、実経路で使った時に直す（S-9-5）。
+
+**OSM が出す所:**
+
+- name（`TelemetryStartType`）は 9 個: `AppStartup`、`SceneTransition`、`SceneLoad`、`SceneUnload`、`ProfilerSummary`、`GcSpike`、`UiCost`、`CameraSystemSnapshot`、`CameraSwitch`。Streaming の name は無い。`StreamingStats` は文書（Architecture §28）にだけあり、code に無い。
+- Scene で telemetry に出るのは span 3 種だけ。phase ごとの `SceneEvent.ElapsedMs` は公開の Observable に流れるが、telemetry にも rolling log にも残らない。
+- `AppTelemetry.Level` の既定は `Verbose` で、production の code に設定箇所が無い（test だけが設定する）。
+- `WorldStreamingController` の公開面は `Candidates`、`Settings`、`Backend`、`Tick` だけである。
+- sink は 2 本: rolling log へ書く `JsonFileTelemetrySink` と、DebugSocket へ送る sink（`debugSocket` が有効で `SendTelemetry` の時だけ登録）。
+
+**観測を 1 つ足す時に触る所:** payload は 4 形（`TimingMemory`、`Frame`、`EventDetail`、`CameraCounters`）の欄を 1 つの型に並べている。形を足すと、Unity の `TelemetryPayload` と envelope と mapping、`protocol/debugsocket/` の yaml、DebugStudio の Contracts、`TelemetryRecordExportMapper`（形 1〜4 以外は `Unknown` と書く）、export の型、Elastic の template を変える。`JsonFileTelemetrySink` は固定のテンプレートで、payload の一部の欄だけを書き、形が違う時は 0 を書く（§28 §3 は nested の payload を出せない制約として記録している）。
+
+**DebugStudio が受ける所:**
+
+- 受けた telemetry を rolling の NDJSON へ自動で保存する（`TelemetryPersistenceService`）。
+- Telemetry パネルは、件数、最新 1 件、直近 20 件の文字列、export、Elastic への push を持つ。保持は 256 件。name や対象で絞る表示は無い。
+- CLI の live のコマンドは `hierarchy` / `inspect` / `send`。telemetry を live で読むコマンドは無い。offline の `compare` は `AppStartup` と `SceneLoad` の所要、Bottleneck の件数を 2 つの session で比べる。
+
+**10 の問い（§4）に今読める範囲:**
+
+| # | 今読める範囲 | 読めない物 |
+|---|---|---|
+| L1 | 一部。`SceneLoad` / `SceneUnload` span の所要 | phase の内訳（telemetry に出ない）。合流・cancel・保留に回った要求（span が出ない） |
+| L2 | 読めない | 要求ごとの結末の記録が無い |
+| L3 | 一部（Editor の点観測）。`osm.scenes` の管理集合、`IAssetDiagnostics` の owner 指定の写し | 時系列、token・session の数、Player |
+| L4 | 一部。`ProfilerSummary` の 1 秒平均 | frame 時間の度数、frame ごとの値 |
+| L5 | 読めない | Level を設定する口、Off の費用の測定、欠落の数（`producerSequence` の欠番は欠落を意味しない） |
+| S1 | 読めない | 候補の状態の分類 |
+| S2 | 後半（発行から Stable）だけ L1 の範囲で読める | desired に入った時刻、発行までの待ち |
+| S3 | 読めない | backlog、stale、取消の比 |
+| S4 | 実行時は読めない | Tick の時間・確保・照会数（測定は S-9-2） |
+| S5 | 点観測で導ける（Stable の resident と候補の体積、Focus から計算） | 記録としては無い。経路全体の値 |
+
+この表は S-9-4a〜4d の入力である。実経路の run で「読めない」を確かめるためのスライスは置かない。
 
 ## 4. 診断の問いと観測
 
@@ -78,11 +126,14 @@
 2. **常時の要約と診断の capture を分ける。** 常時は低頻度の件数と度数。capture は区間を切って全件を取り、開始と終了、標本数、欠落数、manifest を持つ。
 3. **層をまたぐ相関は既存の識別で行う。** identity と frame 番号・時刻だけでは、同じ identity の再ロード、合流、cancel、同じ frame の複数の要求を一意に結べない場合がある。既存の `traceId` / `spanId`、`sessionId`、`producerSequence`、SampleGame の発行操作の識別がどこまで使えるかを S-9-4a・4b の A1 で先に確かめ、S2 と L2 に要る対応だけを保証する。共通の ID 基盤は新設しない。`producerSequence` の欠番は、filter と接続の範囲による欠番と区別する。
 4. Contract v3 の kind（span / sample / event）を増やさない。増やすのは name と payload 形だけ。欠測は key を省く。
+5. **観測は DebugStudio で読める所まで通して 1 つと数える。** 各スライスは、OSM が値を出す、wire を通る、DebugStudio が保存する、CLI で name と対象を絞って読める、までを受け入れ条件に入れる。Telemetry パネルで新しい name の値が読めるかは、最初のスライス（S-9-4b）の A1 で確かめ、読めなければ読める最小の表示を足す。専用の画面と時系列の表示は作らない。
+6. **観測を足す経路は、最初の 1 個を足す時に決める。** S-9-4b の A1 で、形を 1 つ足す時に触る file（§3.1）を数え、後続の 4a・4c・4d が同じ手順で足せる形を選ぶ。選択肢には、今の手順のまま足す事も含める。汎用の仕組みを先に作らない。rolling log の 0 埋め（§3.1）を直すかも同じ時に決める。
+7. **証拠は基盤で取る。** 実経路の run の記録は、OSM の telemetry と DebugStudio の保存で取る。それで取れない値は、SampleGame や Harness に専用の記録器を足して取らず、基盤の不足として観測に足す。
 
 S-9 に入れる物と送る物:
 
-- **入れる:** 政策の観測モデルと `StreamingStats`、要求の結末、asset の保持数の写し、frame の度数と capture、Level の設定と Off の費用。
-- **送る:** system ごとの Tick 時間と frame ごとの確保、driver の UpdateSystem への登録（2026-11-27 の裁定 P5 の UpdateSystem / Profiler の計画。まだ無い）。asset のロード span と常駐 cache（AssetManagement の計画）。コマンドと表示（`DEBUG_COMMAND_VISION.md` の段 A・B。モデルは S-9 が作った物を使う）。
+- **入れる:** Scene の phase の所要と要求の結末、政策の観測モデルと `StreamingStats`、asset の保持数の写し、frame の度数と capture、Level の設定と Off の費用。DebugStudio の、受けた telemetry を絞って読む CLI の口。
+- **送る:** system ごとの Tick 時間と frame ごとの確保、driver の UpdateSystem への登録（2026-11-27 の裁定 P5 の UpdateSystem / Profiler の計画。まだ無い）。asset のロード span と常駐 cache（AssetManagement の計画）。Scene の写しと event の push、WPF の保持と時系列の表示、コマンドの口の整備（`DEBUG_COMMAND_VISION.md` の段 A〜G。モデルは S-9 が作った物を使う）。
 
 ## 5. 参照実験
 
@@ -108,14 +159,14 @@ S-9 に入れる物と送る物:
 | 構造の不変条件 | Add の保留 ≤ `MaxInFlight`、duplicate 0、距離順、収束の上界、定常で retain の外の resident 0、観測の有無で発行の列が同じ、往復後の構造の残留 0 | 合否。既定の suite | Editor で閉じる |
 | 参照条件の特性値 | 層 1 の曲線（候補あたりの ns、Tick あたりの byte、照会数、伸びの形）、層 2 の Scene 1 枚の費用、層 3 の phase 別の所要と frame の度数 | 合否なし。条件を添えて記録する | 層 1・2 は Editor（Mono の値と明記）。層 3 の frame・memory・絶対値は Player |
 | 回帰の基準 | 構造は自動。時間と確保は同じ機械での前後比較で、許容幅は測ったばらつきから決める | 変更の時 | Unity の CI が無いので自動の門にはならない |
-| 観測の能力 | §4 の各問いに、定義された記録で答えられる事。Off の費用と欠測の表し方 | 層 3 の run で実演 | Editor。Player で 1 回 |
-| ゲームの評価 | SampleGame が自分で宣言した予算での判定 | SampleGame の合否 | Player |
+| 観測の能力（主の終了条件） | §4 の各問いに、DebugStudio が保存した記録と CLI の読む口だけで答えられる事。Off の費用と欠測の表し方 | 層 3 の run で実演（S-9-5） | Editor。Player で 1 回 |
+| ゲームの評価（S-9 の完了条件から外した） | SampleGame が自分で宣言した予算での判定 | SampleGame の合否。契機が来た時に SampleGame の側で決める | Player |
 
 - **静穏な Tick の確保 0 byte は設計の目標で、3 つを分ける。** (a) 測定の成立: S-9-2 は現行実装の値をそのまま基準値として測り、0 byte を成立の条件にしない。先回りの最適化をしない。(b) 改善の達成: 直すかは S-9-7 で決める。直すなら層 1 の前後比較が根拠になる。(c) 回帰の guard: 直した後に、0 byte の assert を既定の suite に入れる。測定機構自身の確保、対象の thread、backend、観測の on / off の境界は S-9-2 の A1 で定義する。
 - **照会数が候補数以下である事は、現行方式の特性と回帰の条件である。** 将来の索引化を禁じる契約ではない。
 - **Tick 時間の絶対値は合否にしない。** 「参照機で 5 Hz・frame の 1% に収まる候補数」のような特性値で記録する。
 - **A-1・A-2（Architecture §21 §9）は Player の段が済むまで未判定と書く。** A-3〜A-5 は構造の不変条件で判定する。A-4 の memory の byte は参考値で、合否にしない。
-- T-07 は S-9-1、T-08 は S-9-4a〜4c と S-9-5、T-09 は S-9-5〜S-9-7 が受ける。
+- T-07 は S-9-5、T-08 は S-9-4a〜4d と S-9-5、T-09 は S-9-5〜S-9-7 が受ける。
 
 （§7 / §8 は欠番。HANDOFF の Phase C / C' と番号を重ねない。）
 
@@ -125,23 +176,26 @@ S-9 に入れる物と送る物:
 
 | # | スライス | 答える問い | 依存 | 規模の見込み |
 |---|---|---|---|---|
-| **S-9-1** 参照フライトと初回観測（Editor） | 既存の記録だけで、§4 の問いのどこまでが読めるか | なし | 1 スライス。SampleGame の runtime に経路の再生、既存の記録の採取、「問い → 読めた / 読めない / 理由」の表 |
-| **S-9-2** 政策の基準値と構造の guard | 政策 Tick の費用は候補数・Focus 数・desired 数にどう依るか。長い列でも構造の性質は保たれるか | なし（S-9-1 と並行） | 1 スライス。test だけ |
-| **S-9-3** SceneDirector 層の対照 | Scene 1 枚あたりの Framework の費用と、需要が供給を超えた時の振る舞いは | なし | 1 スライス。test だけ |
-| **S-9-4a** 政策の観測モデルと `StreamingStats` | S1〜S3・S5 の値を、政策の計算を変えずに出せるか | S-9-2（検算に使う） | 1 スライス。Runtime の internal と Telemetry の name・payload |
-| **S-9-4b** 要求の結末と asset の写し | L2・L3 に答えられるか | S-9-1 の表 | 1〜2 スライス |
-| **S-9-4c** frame の度数と capture、Level と Off | L4・L5 に答えられるか | S-9-1 の表 | 1 スライス |
-| **S-9-5** 実経路の負荷対照と寿命の合否 | 速度・テレポート・contentSet を変えても寿命の契約は保たれるか。§4 の問いに記録で答えられるか | S-9-1、S-9-4a〜4c | 1 スライス |
-| **S-9-6** Player での参照フライト | frame・memory・絶対値は Player でどうか | S-9-5 | 1 スライス |
-| **S-9-7** 評価、判断、harvest | SampleGame は自分の予算に収まるか。OSM は何を変え、何を変えないか | 全部 | 文書中心 |
+| **S-9-4b** Scene の phase と要求の結末を DebugStudio まで通す | L1・L2 に DebugStudio で答えられるか。観測を 1 つ足す経路はどうあるべきか。Level を設定できるか（L5 の前半） | なし | 1〜2 スライス。OSM は SceneDirector の観測モデル、Telemetry の name・payload、Level の設定の口。DebugStudio は受信・保存と CLI の読む口 |
+| **S-9-2** 政策の基準値と構造の guard | 政策 Tick の費用は候補数・Focus 数・desired 数にどう依るか。長い列でも構造の性質は保たれるか | なし（S-9-4b と並行） | 1 スライス。test だけ |
+| **S-9-4a** 政策の観測モデルと `StreamingStats` | S1〜S3・S5 の値を、政策の計算を変えずに出し、DebugStudio で読めるか | S-9-2（検算に使う）、S-9-4b（足す経路） | 1 スライス。Runtime の internal と Telemetry の name・payload |
+| **S-9-4c** frame の度数と capture、Off の費用 | L4 と L5 の後半に答えられるか | S-9-4b | 1 スライス |
+| **S-9-4d** asset の保持数の写し | L3 に答えられるか | S-9-4b | 1 スライス |
+| **S-9-5** 参照フライトと実経路での利用（Editor） | DebugStudio が保存した記録と CLI だけで §4 の 10 問に答えられるか。出入りを繰り返しても寿命の契約は保たれるか | S-9-4a〜4d | 1 スライス。SampleGame の runtime に経路の再生だけを足す |
+| **S-9-6** Player での参照フライト | Player でも同じ記録が取れるか。frame・memory・絶対値は Player でどうか | S-9-5 | 1 スライス |
+| **S-9-7** 判断と harvest | OSM は何を変え、何を変えないか | 全部 | 文書中心 |
+| **S-9-3** SceneDirector 層の対照（保留） | Scene 1 枚あたりの Framework の費用と、需要が供給を超えた時の振る舞いは | 契機: S-9-4a・S-9-5 の値で、SceneDirector の層への費用の帰属が要ると分かった時 | 1 スライス。test だけ |
 
-- **最初に着手するのは S-9-1 と S-9-2 の並行。** 両方の数値が出た時点で、S-9-3 と S-9-5 の件数、S-9-4 の範囲を決め直す。精度を上げても判断が変わらないなら、そこで止める。
-- **S-9-1:** 現在の Spring を使う場合の初回 fixture として、背の北縁の外の経路を検討する。保存済み全 Cell の体積・中心を照合した結果はこの fixture の根拠であり、Game の制作や他の workload を制限しない。fixture 前提の不一致、経路再生の失敗、記録取得の失敗、記録が提供しない値、Framework 契約の違反を分けて報告する。Title から InGame へ自動で進める方法も A1 で確かめる。HUD の再照合の費用が混ざることを manifest に書く。
+S-9-1 は欠番（取り下げ。§1 の改稿）。
+
+- **最初に着手するのは S-9-4b と S-9-2 の並行。** S-9-4b が観測を足す経路を決めるので、4a・4c・4d はその後に切る。4a・4c・4d の間に順序の依存は無い。精度を上げても判断が変わらないなら、そこで止める。
+- **S-9-4b:** 材料は既にある。phase の所要は `SceneEvent` が持ち、要求の結末は SceneDirector が知っている。観測モデルを SceneDirector の側に internal で置き、telemetry はその薄い adapter にする（§4 の規則 1）。`OnSceneEvent` の通知と実際の遷移のずれ（`DEBUG_COMMAND_VISION.md` §4 の段 A に一覧がある）と、span と phase の時計が 2 系統である事を A1 で扱う。Level は production の code から設定できる口を作り、既定値を決める。DebugStudio の CLI に、受けた telemetry を name と対象で絞って機械可読で返す読む口を足す。スライスが大きければ、OSM の発行と DebugStudio の読む口で 2 つに分ける。
+- **S-9-5:** 参照フライトは、通常の Title → InGame の経路で Focus を横断させる駆動役である。SampleGame に足すのは runtime の経路の再生と入力の占有・返却だけにする。記録は DebugStudio の保存で取り、地点ごとの待ち合わせ、専用の記録器、表の生成器を作らない（§4 の規則 7）。10 問への答えは、保存された記録と CLI の出力から人または AI が書く。初回の fixture の候補は、現在の Spring の背の北縁の外の経路である。確かめた事実（Title から InGame へ自動で進める経路、位置列の再生、入力の競合、端点の event の出方）は [STREAMING_REFERENCE_FLIGHT_SPIKE.md](STREAMING_REFERENCE_FLIGHT_SPIKE.md) にある。fixture の前提の不一致、経路の再生の失敗、記録の取得の失敗、記録が提供しない値、Framework の契約の違反を分けて報告する。速度・テレポート・contentSet の対照は、1 本目の run が通った後に件数を決める。
 - **S-9-2:** 既存の runner と Metrics を短い列で使う。構造の guard に足す反例は §11。測り方の入力は `STREAMING_POLICY_BENCHMARK.md` §4 の申し送り。`[Explicit]` の test を `run-tests.ps1 -Filter` で選べるかは Phase C で初回に確かめる。
 - **S-9-3:** `AddScene` が同期に完了して時間の区間を切れるかは未確認。切れなければ、この層の値は件数と確保だけにする。
 - **S-9-6:** Spring に入る Player の観測経路をここで作る。Architecture §24 §16.7 から S-9 に送られた「Player での Season / Cell VFX の描画の確認」と「常に simulate する配置済み VFX の画面外の費用」を引き取るかを A1 で決める。同じ節の残り 2 項目（`VFXRenderer` の状態、本番の SceneGraph で Season と Cell を同時に載せる経路）は本 program の問いに入らない。
 - **S-9-7:** 選択肢は、現状維持、契約を保つ局所の改善、空間索引とロード済み identity 列の取得口、backend の比較、SceneDirector の撤退ライン（§21 §11）。空間索引だけを入れて遠方の resident の unload を漏らさない。判断は観測した領域に限る。
-- **途中で止められる点:** S-9-1 と S-9-2 が済めば、読める事と読めない事の一覧と政策の曲線が残る。S-9-4 は層ごとに独立して検証でき、着手前や不成立の問いは表に「未提供」と書く。欠けている観測を発見したことは Telemetry 実装の完了を意味せず、実装と実利用の責任は S-9-4 / S-9-5 に残す。
+- **途中で止められる点:** S-9-4b が済めば、L1・L2 が DebugStudio で読め、観測を足す経路が決まっている。S-9-4a・4c・4d は 1 つずつ独立に価値が出る。着手前や不成立の問いは §3.1 の表に「読めない」のまま残す。
 
 ## 10. 変更の根拠と、精度に払う費用
 
@@ -176,7 +230,8 @@ S-9 に入れる物と送る物:
 ## 12. 未検証と制約
 
 - Unity を実行していない。§3 の実経路の Play は文書の記録で、原証拠は見ていない。
-- 参照フライトを Title から InGame へ自動で進め、Player で終了まで通せるかは未確認。
+- 参照フライトを Title から InGame へ自動で進める経路は Editor で 1 回確かめた（[STREAMING_REFERENCE_FLIGHT_SPIKE.md](STREAMING_REFERENCE_FLIGHT_SPIKE.md) §2.1）。Harness による全自動の開始から終了まで、Player で通せるかは未確認。
+- §3.1 は静的な照合で、DebugStudio も Unity も起動していない。DebugSocket の telemetry が Player で流れるか、Telemetry パネルが新しい name の値をどう表示するかは未確認。
 - 体積の中心は 2 件だけ確かめた。
 - Player の scripting backend、release の Player で frame ごとの確保を取れるかは未確認。
 - Content Directory の残数を読む口が無い、という点は調査した範囲での結論である。S-9-4b の A1 で取り直す。
