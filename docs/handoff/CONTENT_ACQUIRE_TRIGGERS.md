@@ -40,6 +40,7 @@
   - 進行役が止まる時: 停止規則に当たった、owner の判断が要る、差し戻しが B の修正を要する（B を自動では起こさない）。止まった所と次の一手を状態ブロックと本書 §0 に書いて終える。
   - 進行役の停止（2026-11-30）: 動作確認が E-C3・E-C7 を B へ差し戻して止まった。差し戻しの B（`67d77564`）と revision 2 の A・B（§6）で済んだ。
   - 進行の再開（owner、2026-12-01、chat「しばらくリモートなので、別 session が CLI で全部回す進行役になる」）: 進行役は上の規則のまま、revision 2 の Phase B の記録 commit の後の動作確認から起こす（上の票）。owner は答えられない前提で、確認を求めず停止規則で止まる。
+  - 進行役の停止（2026-12-01）: 動作確認・発見 C・判定 C（実行担当と判断担当は別の session）を終え、C' の入力 bundle の生成（Artifact Storage の `evidence stage`）の手前で止まった。Artifact Storage の許可待ち。次の一手: owner が Artifact Storage の操作（判定 C の evidence bundle と C' の blind audit bundle の stage・publish と、C' の担当の fetch）を許可したら、上の票の (1) の bundle の生成から起こし、続けて C' を起こす。
 
 ### 実測の方法
 
