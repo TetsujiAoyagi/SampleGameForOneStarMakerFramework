@@ -56,6 +56,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **Streaming の S-9（計測と観測）:** `STREAMING_S9_PROGRAM.md` は `SEASON_WORLD_DESIGN.md` §6 の S-9 全体の `program`（owner 採用 2026-12-01、PR #232）。診断の問いから決めた観測、3 層の参照実験（純政策 / 実 SceneDirector と合成 Scene / 実経路）、5 種類の終了条件（構造の不変条件、参照条件の特性値、回帰の基準、観測の能力、ゲームの評価）、スライス列 S-9-1〜S-9-7 を持つ。実装キューではなく、各スライスは着手時に HANDOFF を切る。owner は root、期限は 2027-01-31 または置換 revision。harvest 先は `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、Architecture §12・§28・§21 §9〜§11・§05 §5.12。`STREAMING_POLICY_BENCHMARK.md` はその付属の定義書で、完了済みの S-9a-1・2・2b（PR #218・#229・#230）が作った純政策の測定器（模型 backend、oracle、runner、件数の値）の定義と申し送りだけを持つ。2026-11-27 の 7 スライスの列（S-9a-3〜6）と S-9b・S-9c の区分は、この program に置き換えた。
 
+**S-9-1 参照フライト:** `STREAMING_S9_1_REFERENCE_FLIGHT.md` は Editor 参照フライトと既存記録の読解の slice。Phase A の A3 統合ドラフトで未凍結。owner は root、期限は 2027-01-31 または置換 revision。harvest 先は同 HANDOFF §0。
+
 Streaming の M-1〜M-4 と S-4c は完了し、決定を公開面へ harvest して、移行計画と各着手時 HANDOFF を削除済み。テストアセンブリの分離も完了し、依存の向きは `unity/Assets/README.md` と `unity/Assets/Docs/Architecture/27-folder-structure.md` にある。完了済み HANDOFF は復活させない。
 
 S-3 の記録は公開面 `docs/streaming/STREAMING_CURRENT_SPEC.md` に移した。**実装指示ではない。** 旧 `SEASON_LEVELS_IMPLEMENTATION.md` を復活させない。
