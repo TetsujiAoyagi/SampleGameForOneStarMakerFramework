@@ -294,7 +294,7 @@ S-4b で Season_* 4ノードが `World` を置き換え、全セルに Environme
 | W-5 | 単独ビルド | 選んだ contentSet の再 build が別 identity の公開 directory を書き換えない。グループ単位ハッシュ不変は主張しない |
 | W-6 | 取得済み content からの実行 | 検証済み installed revision だけを登録。欠損はリモートカタログで埋めない。含まれない季節は明示失敗（S-5 / D-5） |
 | W-7 | 品質バー | §2 の 4 項目を人が目視（自動化しない）。S-8a 時点では春について見る。全変奏は S-8d |
-| W-8 | 計測 | [STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md) §6 の 5 種類の終了条件を満たす。構造の不変条件は合否、参照条件の特性値は条件を添えた記録、§21 の A-1・A-2 は Player の段で SampleGame が宣言した予算で判定し、A-3〜A-5 は構造の不変条件で判定する。参照 workload の条件を manifest に残し、S-9-7 の判断記録がある |
+| W-8 | 計測 | [STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md) §6 の終了条件のうち「ゲームの評価」を含む 5 種類を満たす。W-8 は S-9 の基盤を使う SampleGame の側の条件で、S-9 の完了は W-8 を待たない（program §6 は「ゲームの評価」を S-9 の完了条件から外している）。構造の不変条件は合否、参照条件の特性値は条件を添えた記録、§21 の A-1・A-2 は Player の段で SampleGame が宣言した予算で判定し、A-3〜A-5 は構造の不変条件で判定する。参照 workload の条件を manifest に残し、S-9-7 の判断記録がある |
 | W-9 | 空間の口 | 完了済み M-1〜M-4 の境界を維持し、名前から座標を復元して desired を組んでいない。修飾付き候補にも R-3 が効く |
 
 レビュー時の grep: `?.` / `??` / `is null` / `ReferenceEquals`（破棄されうる `UnityEngine.Object` 対象）。

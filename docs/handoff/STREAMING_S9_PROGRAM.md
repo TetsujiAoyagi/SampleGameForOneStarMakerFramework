@@ -117,6 +117,7 @@
 | S4 | 政策そのものの費用は | Tick の ms・byte・照会数と、候補数・Focus 数・desired 数の関係 | 測定（test）。実行時は UpdateSystem |
 | S5 | 載っているべきでない物は | retain の外の resident 数 | Controller |
 
+- **10 問は診断の全体像で、S-9 が実行時の記録として提供する範囲はその一部である。** 実行時に提供するのは L1〜L3、L4 の frame 時間、L5、S1〜S3、S5。S4 は S-9-2 の test の測定で答え、実行時の値（system ごとの Tick 時間）は提供しない。L4 の frame ごとの確保も提供しない。どちらも下の「送る」に入る。提供しない値は「未提供」と記録し、能力を実装済みと書かない。これを埋めるために UpdateSystem の計測や測定器を S-9 に足さない。
 - S2 の終点は Stable で、可視や描画の完了ではない。desired は空間政策の上の需要である。
 - S2・S3・S5 の定義は `STREAMING_POLICY_BENCHMARK.md` §5.3 の Metrics（発行待ち、初回ロード待ち、stale completion、backlog、cancel 後残留）を使う。実行時の値は、模型 backend の上でこの定義と独立 oracle に突き合わせて検算する。共通の code 同士の一致だけで正しいとしない。
 
@@ -157,16 +158,17 @@ S-9 に入れる物と送る物:
 | 種類 | 中身 | 合否 | Editor / Player |
 |---|---|---|---|
 | 構造の不変条件 | Add の保留 ≤ `MaxInFlight`、duplicate 0、距離順、収束の上界、定常で retain の外の resident 0、観測の有無で発行の列が同じ、往復後の構造の残留 0 | 合否。既定の suite | Editor で閉じる |
-| 参照条件の特性値 | 層 1 の曲線（候補あたりの ns、Tick あたりの byte、照会数、伸びの形）、層 2 の Scene 1 枚の費用、層 3 の phase 別の所要と frame の度数 | 合否なし。条件を添えて記録する | 層 1・2 は Editor（Mono の値と明記）。層 3 の frame・memory・絶対値は Player |
+| 参照条件の特性値 | 層 1 の曲線（候補あたりの ns、Tick あたりの byte、照会数、伸びの形）、層 3 の phase 別の所要と frame の度数。層 2 の Scene 1 枚の費用は、S-9-3 を実施した時だけ記録する | 合否なし。条件を添えて記録する | 層 1・2 は Editor（Mono の値と明記）。層 3 の frame・memory・絶対値は Player |
 | 回帰の基準 | 構造は自動。時間と確保は同じ機械での前後比較で、許容幅は測ったばらつきから決める | 変更の時 | Unity の CI が無いので自動の門にはならない |
-| 観測の能力（主の終了条件） | §4 の各問いに、DebugStudio が保存した記録と CLI の読む口だけで答えられる事。Off の費用と欠測の表し方 | 層 3 の run で実演（S-9-5） | Editor。Player で 1 回 |
+| 観測の能力（主の終了条件） | S-9 が実行時に提供すると決めた問い（§4。L1〜L3、L4 の frame 時間、L5、S1〜S3、S5）に、DebugStudio が保存した記録と CLI の読む口だけで答えられる事。Off の費用と欠測の表し方。S4 は S-9-2 の test の記録で答え、実行時は未提供と記録する | 層 3 の run で実演（S-9-5） | Editor。Player で 1 回 |
 | ゲームの評価（S-9 の完了条件から外した） | SampleGame が自分で宣言した予算での判定 | SampleGame の合否。契機が来た時に SampleGame の側で決める | Player |
 
 - **静穏な Tick の確保 0 byte は設計の目標で、3 つを分ける。** (a) 測定の成立: S-9-2 は現行実装の値をそのまま基準値として測り、0 byte を成立の条件にしない。先回りの最適化をしない。(b) 改善の達成: 直すかは S-9-7 で決める。直すなら層 1 の前後比較が根拠になる。(c) 回帰の guard: 直した後に、0 byte の assert を既定の suite に入れる。測定機構自身の確保、対象の thread、backend、観測の on / off の境界は S-9-2 の A1 で定義する。
 - **照会数が候補数以下である事は、現行方式の特性と回帰の条件である。** 将来の索引化を禁じる契約ではない。
 - **Tick 時間の絶対値は合否にしない。** 「参照機で 5 Hz・frame の 1% に収まる候補数」のような特性値で記録する。
 - **A-1・A-2（Architecture §21 §9）は Player の段が済むまで未判定と書く。** A-3〜A-5 は構造の不変条件で判定する。A-4 の memory の byte は参考値で、合否にしない。
-- T-07 は S-9-5、T-08 は S-9-4a〜4d と S-9-5、T-09 は S-9-5〜S-9-7 が受ける。
+- **W-8 と S-9 の完了は別である。** `SEASON_WORLD_DESIGN.md` §10 の W-8 は、S-9 の基盤を使う SampleGame の側の受け入れ条件として残る。A-1・A-2 の予算の判定は W-8 が持ち、S-9 の完了を待たせない。S-9 が A-1・A-2 に渡すのは、判定に使える記録である。
+- T-07 は S-9-5、T-08 は S-9-4a〜4d と S-9-5、T-09 は S-9-5〜S-9-7 が受ける。T-09 のうち S-9 が受けるのは、記録の提供、A-3〜A-5 の判定、撤退の判断で、A-1・A-2 の予算の判定は W-8 が持つ。Architecture §21 への反映は S-9-7 の harvest で行う。
 
 （§7 / §8 は欠番。HANDOFF の Phase C / C' と番号を重ねない。）
 
@@ -181,16 +183,16 @@ S-9 に入れる物と送る物:
 | **S-9-4a** 政策の観測モデルと `StreamingStats` | S1〜S3・S5 の値を、政策の計算を変えずに出し、DebugStudio で読めるか | S-9-2（検算に使う）、S-9-4b（足す経路） | 1 スライス。Runtime の internal と Telemetry の name・payload |
 | **S-9-4c** frame の度数と capture、Off の費用 | L4 と L5 の後半に答えられるか | S-9-4b | 1 スライス |
 | **S-9-4d** asset の保持数の写し | L3 に答えられるか | S-9-4b | 1 スライス |
-| **S-9-5** 参照フライトと実経路での利用（Editor） | DebugStudio が保存した記録と CLI だけで §4 の 10 問に答えられるか。出入りを繰り返しても寿命の契約は保たれるか | S-9-4a〜4d | 1 スライス。SampleGame の runtime に経路の再生だけを足す |
+| **S-9-5** 参照フライトと実経路での利用（Editor） | DebugStudio が保存した記録と CLI だけで、S-9 が実行時に提供すると決めた問い（§4）に答えられるか。出入りを繰り返しても寿命の契約は保たれるか | S-9-4a〜4d | 1 スライス。SampleGame の runtime に経路の再生だけを足す |
 | **S-9-6** Player での参照フライト | Player でも同じ記録が取れるか。frame・memory・絶対値は Player でどうか | S-9-5 | 1 スライス |
-| **S-9-7** 判断と harvest | OSM は何を変え、何を変えないか | 全部 | 文書中心 |
+| **S-9-7** 判断と harvest | OSM は何を変え、何を変えないか | S-9-2、S-9-4a〜4d、S-9-5、S-9-6。保留の S-9-3 は実施した時だけ | 文書中心 |
 | **S-9-3** SceneDirector 層の対照（保留） | Scene 1 枚あたりの Framework の費用と、需要が供給を超えた時の振る舞いは | 契機: S-9-4a・S-9-5 の値で、SceneDirector の層への費用の帰属が要ると分かった時 | 1 スライス。test だけ |
 
 S-9-1 は欠番（取り下げ。§1 の改稿）。
 
 - **最初に着手するのは S-9-4b と S-9-2 の並行。** S-9-4b が観測を足す経路を決めるので、4a・4c・4d はその後に切る。4a・4c・4d の間に順序の依存は無い。精度を上げても判断が変わらないなら、そこで止める。
-- **S-9-4b:** 材料は既にある。phase の所要は `SceneEvent` が持ち、要求の結末は SceneDirector が知っている。観測モデルを SceneDirector の側に internal で置き、telemetry はその薄い adapter にする（§4 の規則 1）。`OnSceneEvent` の通知と実際の遷移のずれ（`DEBUG_COMMAND_VISION.md` §4 の段 A に一覧がある）と、span と phase の時計が 2 系統である事を A1 で扱う。Level は production の code から設定できる口を作り、既定値を決める。DebugStudio の CLI に、受けた telemetry を name と対象で絞って機械可読で返す読む口を足す。スライスが大きければ、OSM の発行と DebugStudio の読む口で 2 つに分ける。
-- **S-9-5:** 参照フライトは、通常の Title → InGame の経路で Focus を横断させる駆動役である。SampleGame に足すのは runtime の経路の再生と入力の占有・返却だけにする。記録は DebugStudio の保存で取り、地点ごとの待ち合わせ、専用の記録器、表の生成器を作らない（§4 の規則 7）。10 問への答えは、保存された記録と CLI の出力から人または AI が書く。初回の fixture の候補は、現在の Spring の背の北縁の外の経路である。確かめた事実（Title から InGame へ自動で進める経路、位置列の再生、入力の競合、端点の event の出方）は [STREAMING_REFERENCE_FLIGHT_SPIKE.md](STREAMING_REFERENCE_FLIGHT_SPIKE.md) にある。fixture の前提の不一致、経路の再生の失敗、記録の取得の失敗、記録が提供しない値、Framework の契約の違反を分けて報告する。速度・テレポート・contentSet の対照は、1 本目の run が通った後に件数を決める。
+- **S-9-4b:** 材料は既にある。phase の所要は `SceneEvent` が持ち、要求の結末は SceneDirector が知っている。観測モデルを SceneDirector の側に internal で置き、telemetry はその薄い adapter にする（§4 の規則 1）。`OnSceneEvent` の通知と実際の遷移のずれ（`DEBUG_COMMAND_VISION.md` §4 の段 A に一覧がある）と、span と phase の時計が 2 系統である事を A1 で扱う。Level は production の code から設定できる口を作り、既定値を決める。DebugStudio の CLI に、受けた telemetry を name と対象で絞って機械可読で返す読む口を足す。スライスが大きければ、OSM の発行と DebugStudio の読む口で作業を 2 つに分けてよいが、能力の成立は、OSM が実際に出した値が wire、保存、CLI まで通った時とし、後続の依存もこの成立を基準にする。Player での DebugSocket の telemetry の配線と有効化の条件は、A1 で静的に確かめる（Player 全体の検証は S-9-6）。
+- **S-9-5:** 参照フライトは、通常の Title → InGame の経路で Focus を横断させる駆動役である。SampleGame に足すのは runtime の経路の再生と入力の占有・返却だけにする。記録は DebugStudio の保存で取り、地点ごとの待ち合わせ、専用の記録器、表の生成器を作らない（§4 の規則 7）。問いへの答えは、保存された記録と CLI の出力から人または AI が書き、未提供の問い（S4 の実行時の値、L4 の frame ごとの確保）は未提供と書く。初回の fixture の候補は、現在の Spring の背の北縁の外の経路である。確かめた事実（Title から InGame へ自動で進める経路、位置列の再生、入力の競合、端点の event の出方）は [STREAMING_REFERENCE_FLIGHT_SPIKE.md](STREAMING_REFERENCE_FLIGHT_SPIKE.md) にある。fixture の前提の不一致、経路の再生の失敗、記録の取得の失敗、記録が提供しない値、Framework の契約の違反を分けて報告する。速度・テレポート・contentSet の対照は、1 本目の run が通った後に件数を決める。
 - **S-9-2:** 既存の runner と Metrics を短い列で使う。構造の guard に足す反例は §11。測り方の入力は `STREAMING_POLICY_BENCHMARK.md` §4 の申し送り。`[Explicit]` の test を `run-tests.ps1 -Filter` で選べるかは Phase C で初回に確かめる。
 - **S-9-3:** `AddScene` が同期に完了して時間の区間を切れるかは未確認。切れなければ、この層の値は件数と確保だけにする。
 - **S-9-6:** Spring に入る Player の観測経路をここで作る。Architecture §24 §16.7 から S-9 に送られた「Player での Season / Cell VFX の描画の確認」と「常に simulate する配置済み VFX の画面外の費用」を引き取るかを A1 で決める。同じ節の残り 2 項目（`VFXRenderer` の状態、本番の SceneGraph で Season と Cell を同時に載せる経路）は本 program の問いに入らない。
