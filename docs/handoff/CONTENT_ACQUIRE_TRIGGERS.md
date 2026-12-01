@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3c）
-- status: `判定 C`（GO。判定 C の判断担当が implementation head の原記録を照合し、AC1〜AC15 を満たすと判定した（§7「判定 C」の「判断担当の記録」）。次は C'。C' の blind audit bundle は Artifact Storage の stage が要り、owner の許可が無いので未生成（許可待ち）。その前に判定 C の実行担当が判定必須を implementation head で走らせた（§7「判定 C」の「実行担当の記録」）。その前に revision 2 の発見 C を終えた。現在の問いを阻害する指摘なし・差し戻しなし。起点 filter は 252 件 failed 0、offline test と機械検査は違反なし（§7「発見 C」）。その前に revision 2 の動作確認を終えた。E-C1・E-C2・E-C3・E-C4・E-C7・E-C8・E-C9 を `daa3dbd4` で各 1 回走らせ、検証経路の期待との差は無かった（§6「動作確認（revision 2）」）。revision 2 の Phase B を終えた。初期 gate の E-C6・E-C6b・E-C6L と発見用の E-C7・E-C9 は各 1 回の観測で AC8・AC8b・AC9・AC9b の合格の形に当たった（§6「revision 2 の Phase B」。判定は Phase C）。revision 0 の実装と差し戻しの B（E-C3 の修正）は `67d77564` までに入っている。revision 1 は凍結せずに置き換えた。revision 2 が変えた所は §2・§3・§4 の revision 2 の行）
+- status: `C'`（判定 C の evidence bundle と C' の blind audit bundle を Artifact Storage に固定した（2026-12-01。下の 2 つの欄）。次は C' の独立監査。その前に、判定 C は GO（判定 C の判断担当が implementation head の原記録を照合し、AC1〜AC15 を満たすと判定した（§7「判定 C」の「判断担当の記録」））。その前に判定 C の実行担当が判定必須を implementation head で走らせた（§7「判定 C」の「実行担当の記録」）。その前に revision 2 の発見 C を終えた。現在の問いを阻害する指摘なし・差し戻しなし。起点 filter は 252 件 failed 0、offline test と機械検査は違反なし（§7「発見 C」）。その前に revision 2 の動作確認を終えた。E-C1・E-C2・E-C3・E-C4・E-C7・E-C8・E-C9 を `daa3dbd4` で各 1 回走らせ、検証経路の期待との差は無かった（§6「動作確認（revision 2）」）。revision 2 の Phase B を終えた。初期 gate の E-C6・E-C6b・E-C6L と発見用の E-C7・E-C9 は各 1 回の観測で AC8・AC8b・AC9・AC9b の合格の形に当たった（§6「revision 2 の Phase B」。判定は Phase C）。revision 0 の実装と差し戻しの B（E-C3 の修正）は `67d77564` までに入っている。revision 1 は凍結せずに置き換えた。revision 2 が変えた所は §2・§3・§4 の revision 2 の行）
 - branch: `claude/content-acquire-triggers`（PR の base は `develop`）
 - implementation base commit: `4ab02489972df1e16820c3ccb73e671cca96096e`（`develop`、2026-12-01。revision 1 の A の頭で merge した。revision 0 の base は `f0bad7c0`。§1 の「実測の方法」）
 - implementation head commit: `daa3dbd4ce370bf4defeaf3ce1489c7c33b4e3ff`
@@ -16,18 +16,18 @@
 - expires: 2026-12-31、または Phase D で harvest・削除した時点
 - harvest to: [18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「宣言からの Play 経路」（Play を押した時の取得、取得の依頼、record の取得の欄、script の reload の直前に取得を取り消すことと自動で再開しないこと、reload で途切れた Play の待ちと押下を理由つきで閉じること）、[Content Directory の実測](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「登録の寿命」（§6 のスパイクの SP-D と E-C7 の crash の観測。S4-4c の結論は Mono の範囲の観測であること）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「まだ保証しないこと」（compile の扱いの行。reload で切れた取得の cache の状態と、取消を見ない区間の長さが未測定であること）、[Harness README](../../tools/Harness/README.md)「実機の検証の scenario」、repo の README の「試す」、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §4.2 の表と §8 の行と後続へ送る入力（§2.8 の O-5 の行、Framework の取消の粒度、lifecycle API への移行の gate を含む）
 - Phase A snapshot の取得案内・状態: 該当なし（機械向けの期待値・照合 script は無い。§5。レビューの入力は本書と base の code だけ）
-- Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成
-- C' blind bundle の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 単独の snapshot は作っていない。所見を含まない Phase B の実装結果（記録 commit `2d9c59c4` の本書の §6。発見 C の記録の前）を C' の blind audit bundle に収録した（下の欄）
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。bundle の生成の担当が 2026-12-01 に task `s43c-content-acquire-triggers` へ `evidence stage` した（判定 C の実行担当の原記録・完全 diff・判断担当の照合 script と出力。中の README が一覧と実行したコマンドを示す。scenario の run の 766 file は catalog の上限のため 1 つの zip にまとめ、中の全 file の SHA-256 の表を同じ bundle に入れた）。取得案内は 既存の引渡し先 `handoff-guides`（git 管理外。task 名の folder） の `judgment-c-evidence.md`。送信側の別 process の fetch で 30 file とも元と SHA-256 が一致した。受け手の session での取得確認は未了（Phase D）
+- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。bundle の生成の担当が 2026-12-01 に同じ task へ `evidence stage` した（凍結した Phase A＝revision 2 の A3 凍結版 `cb1f87ae` の本書（implementation head の本書と同じ blob）、所見を含まない Phase B の実装結果、完全 diff・stat・name-status、判定必須の生証拠と機械検査の原出力。判断担当の照合 script と出力、§7 は入れていない。C' 用決定記録はなし（1 巡目））。取得案内は 既存の引渡し先 `handoff-guides`（git 管理外。task 名の folder） の `cprime-blind.md`（所見を含まない独立の案内）。送信側の別 process の fetch で 30 file とも元と SHA-256 が一致した。受け手（C'）の session での取得確認は未了
 - 引継ぎ票:
-  - 次の Phase・役割: C'（1 巡目。高コスト証拠を分類していないので、この C' が最終 C'。担当方式は §5 の予約と §0 の「無人の進行」）。その前に、判定 C と C' の入力 bundle（evidence bundle と C' の blind audit bundle）を implementation head の原記録から作る。
-  - 次の作業: (1) bundle の生成（`review-evidence.md` の「対象を固定する」「保存先とリモートへの配布」「Phase C' の blind audit bundle」）: Artifact Storage の `evidence stage` が要る。owner の許可がこの票と「無人の進行」の欄に無いので、許可を得るまでこの操作の手前で止まり、状態ブロックに「Artifact Storage の許可待ち」と書く。evidence bundle には判定 C の原記録と判断担当の照合 script・出力を、blind audit bundle には凍結した Phase A snapshot（revision 2 の凍結版の本書）・所見を含まない Phase B の実装結果・完全 diff・判定必須の生証拠・機械検査を入れ、§7 の発見 C・判定 C の結論・指摘・読みは入れない。(2) C'（`phase-c-prime.md`）: blind 入力だけで監査し、§8 を埋める。
-  - 読む範囲: C' は本書を読まない（所定の blind 入力だけ）。bundle を作る担当は既定（§0〜§8）。§6 は「revision 2 の Phase B」と「動作確認（revision 2）」の段が今の head の記録。
-  - 原記録の所在: この票を書いた worktree の `TestResults/judgment-c`（全 EditMode・offline・機械検査。判断担当の照合 script と出力は `judge/`）と `TestResults/scenario/s43c/judgec2`（`judgec1` は S0 で止まった run）。ローカルだけ、未 stage。
-  - 引き継ぐ commit: この票を含む記録 commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head は上の欄。
-  - 必要な権限: bundle の生成は Artifact Storage の stage（owner の許可が要る。今は無い）。C' は Unity を起動しない。
-  - 停止規則: §2.6。C' の阻害指摘による差し戻しは 3 巡まで（`phase-c.md`）。Artifact Storage の許可の無い操作はしない。
-  - 引き渡さないもの: C' に発見 C・判定 C の結論・指摘・確認事項とその読み（§7）、F-1・F-2、PR の会話を渡さない。目的・利用者を変えて目的レビューをやり直す時は、2 欄の原文だけを渡す。
+  - 次の Phase・役割: C'（1 巡目。高コスト証拠を分類していないので、この C' が最終 C'。担当方式は §5 の予約と §0 の「無人の進行」）。
+  - 次の作業: C'（`phase-c-prime.md`）: blind audit bundle を取得案内 `cprime-blind.md`（`handoff-guides` の task 名の folder）で fetch し、その中身だけから独立に監査する（中の README が file の一覧と実行したコマンドを示す。scenario の run は zip を展開して読む）。PR、本書、同じ folder の他の取得案内は読まない。所見は blind bundle の外の C' の記録（本書の §8 の欄の項目）として返す。fetch は `tools/Artifacts/README.md`「エージェント操作の事前承認」の範囲で、下の owner の許可に含まれる。
+  - 読む範囲: なし（所定の blind 入力だけ。SKILL.md の表の C' の行）。C' の記録を §8 に書く時も、§8 の欄の項目名だけを使い、他の節を読まない。
+  - 原記録の所在: 判定 C の原記録の元は、この票を書いた worktree の `TestResults/judgment-c` と `TestResults/scenario/s43c/judgec2`・`judgec1`（ローカルだけ）。固定した写しは上の 2 つの bundle。
+  - 引き継ぐ commit: この票を含む記録 commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head は上の欄で、そこから引き継ぐ commit までの差は本書だけ。C' は PR を読まないので、照合は起動指示の SHA と blind bundle の README の base / head で行う。
+  - 必要な権限: C' は Artifact Storage の fetch（owner の許可済み。下の「無人の進行」）。Unity を起動しない。
+  - 停止規則: §2.6。C' の阻害指摘による差し戻しは 3 巡まで（`phase-c.md`）。Artifact Storage の許可の範囲の外の操作はしない。
+  - 引き渡さないもの: C' に発見 C・判定 C の結論・指摘・確認事項とその読み（§7）、F-1・F-2、判定 C の evidence bundle の取得案内（`judgment-c-evidence.md`。判断担当の照合 script を含む）、PR の会話を渡さない。目的・利用者を変えて目的レビューをやり直す時は、2 欄の原文だけを渡す。
   - owner の決定（2026-12-01、chat）: 「Reopen Phase A (1)」。§6 の案 (1) を選んだ。同日、スパイク（§6）の結果を見て「Phase A に進む」。Play に入った直後の reload で Content Directory の解除が crash することの行き先は §2.10 の O-5、読めない版の扱いは O-6。同日、O-5・O-6 を推奨案のとおり承認し、凍結はまだ行わないと指示した（revision 1 は未凍結）。
   - owner の決定（2026-12-01、chat。revision 2）: 「計画は理想を持って当たる。現実的な解で妥協するにしても」として、revision 1 の凍結の前にスパイク 2（§6）を選んだ。スパイク 2 が run の前に固定した規則で「案 1（理想を先に）」になり、owner は「この方針でええ。rev.2 を頼む」と revision 2 の方針（§2.10 の 4 点）を承認した。revision 1 は凍結しない。O-6 は revision 2 で削除した（§2.10）。同日、外部計画レビュー（2026-11-30T21:25Z）の反映の後に「凍結する」と指示した（revision 2 の A3 凍結）。
 - 無人の進行（owner、2026-11-30。owner は寝ていて答えられない）:
@@ -42,6 +42,7 @@
   - 進行の再開（owner、2026-12-01、chat「しばらくリモートなので、別 session が CLI で全部回す進行役になる」）: 進行役は上の規則のまま、revision 2 の Phase B の記録 commit の後の動作確認から起こす（上の票）。owner は答えられない前提で、確認を求めず停止規則で止まる。
   - 進行役の停止（2026-12-01）: 動作確認・発見 C・判定 C（実行担当と判断担当は別の session）を終え、C' の入力 bundle の生成（Artifact Storage の `evidence stage`）の手前で止まった。Artifact Storage の許可待ち。次の一手: owner が Artifact Storage の操作（判定 C の evidence bundle と C' の blind audit bundle の stage・publish と、C' の担当の fetch）を許可したら、上の票の (1) の bundle の生成から起こし、続けて C' を起こす。
   - Artifact Storage の許可（owner、2026-12-01、chat「許可します」。上の停止の報告で、判定 C の evidence bundle と C' の blind audit bundle の stage・publish と、C' の担当の fetch を許可として求めたのへの答え）: この 3 つは、票の (1) の bundle の生成の担当と C' の担当が `tools/Artifacts/README.md`「エージェント操作の事前承認」の範囲で行ってよい。同じ答えで owner は「codex は多分まだ」と書いた（C' の Codex は起動の前のプローブで確かめる）。
+  - bundle の生成（2026-12-01）: 上の許可で、票の (1) の 2 つの bundle を task `s43c-content-acquire-triggers`（このとき `workflow-task.ps1 start` した）へ `evidence stage` し、取得案内を `handoff-guides` に置いた（上の 2 つの欄）。最初の stage は `unconfirmed` で、この worktree に Artifacts の Release build が無いことと、scenario の run の file 数が catalog の上限に当たることを `tools/Artifacts/README.md`「理由を返さない失敗の原因」で確かめ、build を足し、run を zip にまとめて stage し直した。次の一手: C' を起こす（Codex は起動の前のプローブで確かめる）。
 
 ### 実測の方法
 
