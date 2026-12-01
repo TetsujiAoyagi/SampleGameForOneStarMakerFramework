@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3c）
-- status: `判定 C`（判定 C の実行担当が判定必須を implementation head で走らせ終えた。次は判断担当の照合と判定（§7「判定 C」の「実行担当の記録」）。その前に revision 2 の発見 C を終えた。現在の問いを阻害する指摘なし・差し戻しなし。起点 filter は 252 件 failed 0、offline test と機械検査は違反なし（§7「発見 C」）。その前に revision 2 の動作確認を終えた。E-C1・E-C2・E-C3・E-C4・E-C7・E-C8・E-C9 を `daa3dbd4` で各 1 回走らせ、検証経路の期待との差は無かった（§6「動作確認（revision 2）」）。revision 2 の Phase B を終えた。初期 gate の E-C6・E-C6b・E-C6L と発見用の E-C7・E-C9 は各 1 回の観測で AC8・AC8b・AC9・AC9b の合格の形に当たった（§6「revision 2 の Phase B」。判定は Phase C）。revision 0 の実装と差し戻しの B（E-C3 の修正）は `67d77564` までに入っている。revision 1 は凍結せずに置き換えた。revision 2 が変えた所は §2・§3・§4 の revision 2 の行）
+- status: `判定 C`（GO。判定 C の判断担当が implementation head の原記録を照合し、AC1〜AC15 を満たすと判定した（§7「判定 C」の「判断担当の記録」）。次は C'。C' の blind audit bundle は Artifact Storage の stage が要り、owner の許可が無いので未生成（許可待ち）。その前に判定 C の実行担当が判定必須を implementation head で走らせた（§7「判定 C」の「実行担当の記録」）。その前に revision 2 の発見 C を終えた。現在の問いを阻害する指摘なし・差し戻しなし。起点 filter は 252 件 failed 0、offline test と機械検査は違反なし（§7「発見 C」）。その前に revision 2 の動作確認を終えた。E-C1・E-C2・E-C3・E-C4・E-C7・E-C8・E-C9 を `daa3dbd4` で各 1 回走らせ、検証経路の期待との差は無かった（§6「動作確認（revision 2）」）。revision 2 の Phase B を終えた。初期 gate の E-C6・E-C6b・E-C6L と発見用の E-C7・E-C9 は各 1 回の観測で AC8・AC8b・AC9・AC9b の合格の形に当たった（§6「revision 2 の Phase B」。判定は Phase C）。revision 0 の実装と差し戻しの B（E-C3 の修正）は `67d77564` までに入っている。revision 1 は凍結せずに置き換えた。revision 2 が変えた所は §2・§3・§4 の revision 2 の行）
 - branch: `claude/content-acquire-triggers`（PR の base は `develop`）
 - implementation base commit: `4ab02489972df1e16820c3ccb73e671cca96096e`（`develop`、2026-12-01。revision 1 の A の頭で merge した。revision 0 の base は `f0bad7c0`。§1 の「実測の方法」）
 - implementation head commit: `daa3dbd4ce370bf4defeaf3ce1489c7c33b4e3ff`
@@ -20,13 +20,14 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の判断担当（revision 2 の implementation head。実行担当は判定必須を走らせ終えた）。実行担当・発見 C の session と別の session にする（§0 の無人の進行）。
-  - 次の作業: 判定 C（`phase-c.md`）。判断担当が、§7「判定 C」の「実行担当の記録」の原記録の複製を §5 の照合の方式（判定 C の offline 実行）で読み、構造適合と AC1〜AC15 を判定して §7「判定 C」の残りの欄を埋める。発見 C の確認事項 1・2 は判断担当が凍結の読みで決める。原記録はこの票を書いた worktree の `TestResults/judgment-c` と `TestResults/scenario/s43c/judgec2`（`judgec1` は S0 で止まった run。ローカルだけ、未 publish）。実行担当は合否を判定していない。
-  - 読む範囲: 既定（§0〜§8）。§6 は「revision 2 の Phase B」と「動作確認（revision 2）」の段が今の head の記録で、他の段は revision 0・1 の経緯。§7 は「発見 C」と「判定 C」の段。
+  - 次の Phase・役割: C'（1 巡目。高コスト証拠を分類していないので、この C' が最終 C'。担当方式は §5 の予約と §0 の「無人の進行」）。その前に、判定 C と C' の入力 bundle（evidence bundle と C' の blind audit bundle）を implementation head の原記録から作る。
+  - 次の作業: (1) bundle の生成（`review-evidence.md` の「対象を固定する」「保存先とリモートへの配布」「Phase C' の blind audit bundle」）: Artifact Storage の `evidence stage` が要る。owner の許可がこの票と「無人の進行」の欄に無いので、許可を得るまでこの操作の手前で止まり、状態ブロックに「Artifact Storage の許可待ち」と書く。evidence bundle には判定 C の原記録と判断担当の照合 script・出力を、blind audit bundle には凍結した Phase A snapshot（revision 2 の凍結版の本書）・所見を含まない Phase B の実装結果・完全 diff・判定必須の生証拠・機械検査を入れ、§7 の発見 C・判定 C の結論・指摘・読みは入れない。(2) C'（`phase-c-prime.md`）: blind 入力だけで監査し、§8 を埋める。
+  - 読む範囲: C' は本書を読まない（所定の blind 入力だけ）。bundle を作る担当は既定（§0〜§8）。§6 は「revision 2 の Phase B」と「動作確認（revision 2）」の段が今の head の記録。
+  - 原記録の所在: この票を書いた worktree の `TestResults/judgment-c`（全 EditMode・offline・機械検査。判断担当の照合 script と出力は `judge/`）と `TestResults/scenario/s43c/judgec2`（`judgec1` は S0 で止まった run）。ローカルだけ、未 stage。
   - 引き継ぐ commit: この票を含む記録 commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head は上の欄。
-  - 必要な権限: 判断担当は pwsh と原記録の読み取り（Unity は起動しない。照合で原記録が足りない時は、判定必須の再実行を判定 C の新しい実行担当に回す。Unity の batch は sandbox 外、窓のある Editor は検証用 checkout `osm-v/s43b-X`・`s43b-Y`）。Artifact Storage は owner の許可が無い（evidence bundle は未生成のまま。許可の要る操作の手前で止まる）。
-  - 停止規則: §2.6、§4 の方式の反証と owner の判断へ戻す条件。Unity の終了 stall は Harness README の停止規則。同じ account の他の session の Editor でメモリが足りない時は（§6 の gate2b）、起動の前に空きを確かめる。
-  - 引き渡さないもの: 目的・利用者を変えて目的レビューをやり直す時は、2 欄の原文だけを渡す。
+  - 必要な権限: bundle の生成は Artifact Storage の stage（owner の許可が要る。今は無い）。C' は Unity を起動しない。
+  - 停止規則: §2.6。C' の阻害指摘による差し戻しは 3 巡まで（`phase-c.md`）。Artifact Storage の許可の無い操作はしない。
+  - 引き渡さないもの: C' に発見 C・判定 C の結論・指摘・確認事項とその読み（§7）、F-1・F-2、PR の会話を渡さない。目的・利用者を変えて目的レビューをやり直す時は、2 欄の原文だけを渡す。
   - owner の決定（2026-12-01、chat）: 「Reopen Phase A (1)」。§6 の案 (1) を選んだ。同日、スパイク（§6）の結果を見て「Phase A に進む」。Play に入った直後の reload で Content Directory の解除が crash することの行き先は §2.10 の O-5、読めない版の扱いは O-6。同日、O-5・O-6 を推奨案のとおり承認し、凍結はまだ行わないと指示した（revision 1 は未凍結）。
   - owner の決定（2026-12-01、chat。revision 2）: 「計画は理想を持って当たる。現実的な解で妥協するにしても」として、revision 1 の凍結の前にスパイク 2（§6）を選んだ。スパイク 2 が run の前に固定した規則で「案 1（理想を先に）」になり、owner は「この方針でええ。rev.2 を頼む」と revision 2 の方針（§2.10 の 4 点）を承認した。revision 1 は凍結しない。O-6 は revision 2 で削除した（§2.10）。同日、外部計画レビュー（2026-11-30T21:25Z）の反映の後に「凍結する」と指示した（revision 2 の A3 凍結）。
 - 無人の進行（owner、2026-11-30。owner は寝ていて答えられない）:
@@ -908,17 +909,39 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 
 #### 判断担当の記録
 
-- 種別:
-- 使用したevidence bundle の取得案内・状態:
-- 構造適合:
-- 現在の問いを阻害する findings:
-- 後続スライスへ移送する findings:
-- 実行したテストコマンドと `-Filter`、対象を選んだ理由:
-- テスト結果:
-- 判定必須のうち未実行:
-- 重い検証を発見段階で限定実行した場合の理由と範囲:
-- 未確認事項:
-- 担当・モデル:
+- 種別: 判定 C（2026-12-01）。GO 候補 head は implementation head `daa3dbd4`。引き継いだ commit `d00bcc6e`。HEAD・clean・`daa3dbd4` が HEAD の祖先で差分が本書だけ・PR #223 の状態ブロック（引き継ぐ commit、base / head）を照合して始めた。PR の timeline に凍結の後の新着は無い。
+- **結論: GO。** 不変条件 N1〜N7 を破る観測は無く、成立条件 S1〜S8 は AC1〜AC15（AC4b・AC4c・AC5b・AC8b・AC9b を含む）のとおり観測された（§2.6）。AC8・AC8b・AC9 の実機は方式の反証（(a)・(1)）に当たらず、AC9b の実機は crash に当たらない。
+- 使用したevidence bundle の取得案内・状態: 未生成（Artifact Storage の許可が無い）。判定の入力は commit（base `4ab02489` / head `daa3dbd4`）と、実行担当の原記録（この worktree の `TestResults/judgment-c` と `TestResults/scenario/s43c/judgec2`）を scratchpad へ写した複製。判断担当の照合 script と出力は `TestResults/judgment-c/judge/`（ローカルだけ、未 stage。§5 の「判定 C の offline 実行」の方式で、evidence bundle に入れる物）。
+- 照合の方式（§5）: 判断担当が照合 script を書き、原記録の複製に対して network・資格情報を使わずに走らせた。各 case の Editor の log の全体（`base/<case>/1/editor-1.log`）、evidence の JSON、`driver.jsonl` を読み、log の順は行番号の大小で決め、反証を証拠の欠けより先に見た。照合する文は `daa3dbd4` の const（`ReloadCanceledReason`・`ReloadUnstoppedReason`・`CloseInterruptedWait` の計画の文・`PressInterruptedByReloadReason`）から、回復の値は `PlayEntryDecisionTests.cs:338` から取った。期待値: P1 の head の revision `20261201T014557660Z-da8a753cef8f4e42b3b3a8738906b734`・`manifestSha256` `5a02824e…`。X の `transport.json` の SHA-256 を判断担当が計算して同じ値で、content の file は 253。160 項目とも一致した（script の最初の 2 回の走りは script の誤り（E-C5 の欄の名前、E-C6 系の offset に抜き出しの起点を使った）で、直して 3 回目で全て通った。出力は 3 回目の物）。
+- 構造適合: 発見 C の照合（§7「発見 C」）を判定の head で確かめ直した。AC15 の name-status 27 file は §3 の file と、§6 に B 適応として書いた `ScenarioUnity.Tests.ps1`（D-8 の offline test。§3 の `Scenario.Tests.ps1` と同じ責務の隣の file で、凍結の範囲の置き場の差）と、Phase A の commit の `PLAY_CONTENT_RESOLUTION_PROGRAM.md`・本書だけ。`PlayEntryDecisionTests`・`PlayEntryTransactionTests`・`PlayEntryLocalEditsTransactionTests` は変わっていない（AC6）。`unity/Assets/OneStarMaker/` の差分は空、asmdef・公開 API の追加なし。driver の barrier は `WaitHandle.WaitAny(gate, token)` で token でも起き、barrier を放す呼び出し（`gate.Set()`）は driver に無い（AC8 が判定 C に求める確認。`tools/s43c-acquire-triggers.ps1:116-150`）。`ContentAcquirePorts` の口は 6 つ（忙しさ・設定・時計・選んだ base の保存・取得・worker の待ち）で保留の口は無い。
+- AC ごとの判定:
+  - AC1〜AC7・AC4b・AC4c・AC5b（単体）: 判定必須の単体は全 EditMode の XML で全て `Passed`（下の 10 fixture）。AC1 の実機 E-C1: record `EnteredPlay`・P1、取得の欄 `PlayEntry`・`Started`・`Acquired`・P1 の revision と digest・`playRevision` P1、Title が P1・`ContentDirectory`/`VerifiedDigest`。Play の区間の `[ContentAcquire] … start` 1 行、`Entering Playmode` 1 行、順は start（518）→ 待ちの policy（535）→ end `Acquired`（550）→ `Entering Playmode`（570）→ `EnteredPlay`（642）。AC3 の実機 E-C2: `Blocked`・`NoVerifiedCandidate`・回復 `VerifyPlayBuild, SwitchToSource`・理由に `#1` と `NotFound`、`isPlaying` 偽、installed なし、ledger なし、`Entering Playmode` なし。AC4 の実機 E-C3: 取得の欄 `Manual`・#1・`Joined`・`Acquired`・P1、`EnteredPlay`、Title P1、`joined`（563）が end（594）より前（`eval` の中で取得が終わっていない）、log に `Content acquisition is running` と `The content cache cannot be read` が無い。
+  - AC8（E-C6・E-C6b とも (c)）: 入ったの印は P1 の 1 つ目の content の file、content の file 253、hook の行は 1 行で `left the barrier by token`。順は E-C6 が start（504）→ Unity の行 `due to reload request`（536）→ reload の行（594。待った ms の行 607、12 ms・`stopped=True`）→ end `Canceled`・`CodeUnload`（620）→ `domain initialized`（643）、E-C6b が start（504）→ `after finishing script compilation`（653）→ reload の行（656、`waited 16 ms`（724））→ end（737）→ `domain initialized`（756）。どちらも id の結果は `Canceled`・`CodeUnload`・理由は `ReloadCanceledReason`、走っていない、lock `free`、installed と staging は空、`ReloadUnstoppedReason` の行なし、crash なし。次の取得は `Acquired`（P1 の revision と digest）、「could not be recorded」の Warning なし、`selectionSaved` 真、選んだ base の記録は P1、installed は P1 だけ。単体の (1)〜(10) と機械検査の (11) は満たす（確認事項 1 の読みは下）。
+  - AC8b（E-C6L は (c)）: 止めた file は P1 の 1 つ目の content の file（17484 bytes、`stallAfterBytes` 8742）、`stall-start`（02:17:01.12Z）の後に reload を要求（02:17:01.68Z）。順は start（504）→ Unity の行（535）→ reload の行（538、`waited 15 ms`（551））→ end `Canceled`・`CodeUnload`（564）→ `domain initialized`（587）。id の結果の取得元は `samplegame-lan`、lock `free`、installed と staging は空。次の取得は `Acquired`（P1、bytes は `samplegame-lan`）、Warning なし、選んだ base は P1。hook の行は無い（barrier を使わない case）。
+  - AC9（E-C7 は (3) 合格）: 観測の条件は応答 `True|Acquiring` と content の file 253。待ちの record は `(Manual, Joined)`・`state=Acquiring`。最初の押下の区間（offset A の後）は Unity の行（608）→ reload の行（611、`waited 12 ms`（679））→ end `Canceled`・`CodeUnload`（692）→ `domain initialized`（715）→ 初期化の閉じの policy の行（728）で、`Entering Playmode` と crash の行は無い。hook の行は 1 行で token。record は `Blocked`・理由は `CloseInterruptedWait` の文・取得の欄は待っていた id・`Canceled`・`ReloadCanceledReason`、id の結果の `interruption` は `CodeUnload`、`isPlaying` 偽。再押下の区間は `EnteredPlay`、取得の欄 `PlayEntry`・`Started`・`Acquired`・P1、Title P1・`ContentDirectory`/`VerifiedDigest`、crash なし。log の全体の `Entering Playmode` は再押下の 1 行だけ。Editor は終了コード 0・強制なし。
+  - AC9b（E-C9 は (3) 合格）: 応答 `requested|WaitingForTick`。offset の後、`domain initialized`（555）より前の行は Unity の行、launcher の `reload: no acquisition is running`、D-11 の policy の行（533、`rule=EntryFailed`・D-11 の文）だけで、tick の道だけが出す行は無い。record は `Blocked`・`EntryFailed`・回復なし・D-11 の文・取得の欄は空、`isPlaying` 偽、`Entering Playmode` と crash の行は無い。単体の (1)(2) と機械検査の (3)（`PlayEntryInterceptor.cs:81`）は満たす。
+  - AC10（E-C4・E-C5 と単体）: E-C4 は script の前の 2 つの名前が無く、script exit 0、取得の結果 `Request`・`Acquired`・P1、後の 2 つの名前が無く、続く Play は `EnteredPlay`・取得の欄が空・Title P1・Play の区間に `[ContentAcquire]` の行なし。E-C5 は起動の前に元の名前がある・処理中の名前が無く、起動の後の結果が `Request`・番号 1・`Acquired`・P1、後の 2 つの名前が無い。script の offline test 5 件と `ContentAcquireRequestsTests` 23 件が通った。
+  - AC11（E-C8）: Play の前の cache に P1 が install 済み、record `EnteredPlay`・取得の欄が空、Play の区間に `[ContentAcquire] … start` が無い、Title P1。
+  - AC12: 4 file の参照の hit なし、`unity/Assets/OneStarMaker/` の diff は空。AC13: Scenario 25・ScenarioDriver 18・ScenarioUnity 29 が failed 0。AC15: 上の構造適合。
+  - AC14: XML の root `Passed`、failed 0（下）。読み方は下の「判定 C の読み」の 3。
+- 判定 C の読み（凍結の条件の意味・合否を変えない読みの確定。決定記録は作っていない）:
+  1. 発見 C の確認事項 1（AC8 の (7)(10)）: 実装の `ContentAcquirePorts` に「結果の保存」の差し替えられる口は無く、選んだ base の保存の口（`SaveSelection`）の例外は (ii) の `Complete` の中で Warning になり（`ContentAcquireLauncher.cs:632-643`。通常の道と reload の直前の道で同じ code。`RecordSaveFailure_KeepsTheAcquisitionAndWarns` が投げる口の形で通す）、id の結果の保存（`ContentAcquireOutcomes.Save`）は `Finish` の try/catch に囲まれる（`:699-700`）。test が投げさせる時計の口は (ii) の外の catch（`:763-772`）まで届く道で、そこから `Finish` が行われ、取消・受け付けの印・走っていない状態・例外を外へ出さないことを assert している。AC8 の (7)(10) の保証の中身はこの単体と code で満たすと読む。
+  2. 発見 C の確認事項 2（E-C1 の「入口の計画の公開 1 回」）: `PublishPlanned`（`BeginPlanned`）は log の行を出さず、`[PlayEntry] policy:` の 1 行目は `BeginAcquiring`（`state=Acquiring`）、2 行目は `BeginPlanned` が観測を始めた record にだけ書く `MarkEnteredPlay`（`state=EnteredPlay`）の行。実機の観測は「待ちの record 1 行、`EnteredPlay` 1 行、`Entering Playmode` 1 行」で、計画の公開の回数そのものは AC1 の単体（port の呼び出しの記録）で見ると読む。
+  3. AC14 の終了コード 2: `step.json` は `failed`・exit 1 で、理由は `Inconclusive のテストがあります`（受容の (2)）と `Unity process が正常終了しませんでした: 2`。Unity は XML の完成（01:43:28Z）の後に自分で終わり（01:43:36Z、終了コード 2）、終了 stall も強制終了も無い。Harness README の「読み違えやすい結果」は Failed 0・Inconclusive ありの同じ結果の集合で終了コード 0 と 2 の両方を観測している。AC14 の合格の基準は「XML の failed 0 と root result `Passed`」で、XML を判定の入力にすることを凍結の条件が明示している。同じ文言の S4-3b の AC17 の判定 C（`8b42827f`）も終了コード 2 の run を XML で判定し、Phase D で merge された。この読みに従い、AC14 を XML で合格と読む。owner が Phase D で終了コード 2 を受容の外と見る時は、AC14 だけを取り直す（`-WithGraphics` の run など）ことになる。
+- 現在の問いを阻害する findings: なし。
+- 後続スライスへ移送する findings（違反根拠なし。現スライスの範囲を広げない）: 発見 C の F-1・F-2（§7「発見 C」）を引き継ぐ。判定 C で新しく足す物は無い。
+- 実行したテストコマンドと `-Filter`、対象を選んだ理由: 判断担当は Unity も pwsh の test も走らせていない（判定必須は実行担当が走らせ、原記録を残した。§7「実行担当の記録」）。判断担当が走らせたのは照合 script（`python -I judge_s43c.py <judgec2 の複製>`）、`git show daa3dbd4:<file>` の読み、X の `transport.json` の `sha256sum` だけ。
+- テスト結果（原記録を判断担当が読んだ値）:
+  - 全 EditMode（空 filter。AC14 と起点 filter）: XML の root `Passed`、test-case 2973（`Passed` 2913、`Skipped` 35、`Inconclusive` 25、failed 0）、Inconclusive は 25 件とも `SampleGame.Tests.Rendering.Vfx`。起点 filter の 10 fixture は全て XML にあり、計 252 件とも `Passed`（`ContentAcquireLauncherTests` 34、`ContentAcquireOutcomesTests` 5、`ContentAcquireRequestsTests` 23、`ContentBaseSelectionTests` 8、`PlayEntryAcquisitionTransactionTests` 49、`PlayEntryCandidatesTests` 18、`PlayEntryDecisionTests` 48、`PlayEntryLocalEditsTransactionTests` 16、`PlayEntryRecordTests` 25、`PlayEntryTransactionTests` 26）。
+  - offline: Harness の 1 回目は 38 executed・1 failed（`ac-i1-d: a root changed`）。この case は UserProfile の実の store root と旧 root の tree を前後で比べる（`Harness.Tests.ps1:72-84`）。同じ account の他の session が同時に動いていた時の差で、本スライスはこの test と store の code を変えていない。再実行で 38・0。環境の干渉と読み、再実行を判定に使う。他の 7 本（Scenario 25、ScenarioDriver 18、ScenarioUnity 29、UnityGate 21、UnityObservation 16、UnityTestRunner 31、content-acquire-request 5）は failed 0。contract-audit は errors 0・warnings 0（checks 1〜9）。docs-audit は errors 0・warnings 2（他の HANDOFF の既存の検査 3）。
+  - 機械検査: AC8 の (11)（`LockReloadAssemblies` の hit なし。hold の grep の hit は `:668` の文字列 1 行だけで口ではない）、AC9b の (3)、AC12、AC4c とも違反なし。
+  - E 系列: `judgec2` の 14 case とも試行 1 回で `base` ok、`quarantine` なし。Editor の終了は全て終了コード 0・強制なし。crash の行は全ての case の log で 0。照合の値は上の「AC ごとの判定」。
+- 実行中の事象の読み: `judgec1` の S0 の停止（全 EditMode の run が Y の `UserSettings` に既定の `DeveloperVariantSettings.asset` を作った）は driver の事前の確認が働いた物で、何も起動しておらず判定に関わらない。P1 の batch の終了 stall（publish と head の書き込みの後）は製品の段の外で、Harness README の停止規則で止めた。P1 の値（head の file と transport の SHA-256）は判断担当が X の file で確かめ直したので、判定の入力に使う。
+- 判定必須のうち未実行: なし。
+- 重い検証を発見段階で限定実行した場合の理由と範囲: 該当なし（判定 C）。
+- 操作・実行時・目視の証拠: §5 の検証経路の case（E-C1〜E-C9・E-C6b・E-C6L）は全て GO 候補 head（`daa3dbd4`）で、B 以外の実行担当が取った。高コスト証拠は無い。人間の判断が要る条件は無い。証拠はこの PC の worktree にあり、C' の blind audit bundle は未生成（下の未確認事項）。
+- 未確認事項: evidence bundle と C' の blind audit bundle の生成・受け渡し先での閲覧（Artifact Storage の stage が要り、owner の許可が無い）。全 EditMode の run が Y の `UserSettings` に `DeveloperVariantSettings.asset` を作った test は特定していない（本スライスの差分の外。判定に関わらない）。
+- 担当・モデル: 判定 C の判断担当（Claude Code の session。Phase A・B・動作確認・発見 C・判定 C の実行担当の session ではない）。
 
 ## 8. Phase C'
 
