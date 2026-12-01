@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3c）
-- status: `D`（C' の 2 巡目を終えた（2026-12-02。§8「C' の 2 巡目（revision 3）」。OpenAI Codex CLI。revision 3 による新しい阻害の指摘なし、新しい移送の指摘なし。残る阻害は既存の C'-1（AC15 の未達。owner が受容済み）だけ。独立性は強化条件を満たさない（Phase A の A2 に OpenAI が関与））。次は Phase D（AC15 の未達の受容を含むマージの owner の判断）。その前に、revision 3 の判定 C の evidence bundle と C' の 2 巡目の blind audit bundle を Artifact Storage に固定した（2026-12-02。下の 2 つの欄）。次は C' の 2 巡目。その前に、revision 3 の判定 C を終えた（2026-12-02。§7「判定 C（revision 3）」の「判断担当の記録」）。判断担当が implementation head `659c84fa` の原記録を照合し、AC15 の未達（owner が受容済み）を除いて GO の条件を満たすと判定した（AC10・AC4c・AC12・AC14・N7 を見直し、他の AC は revision 2 の判定 C を引き継いだ）。その前に、revision 3 の判定 C の実行担当が判定必須を implementation head `659c84fa` で走らせ終えた（2026-12-02。§7「判定 C（revision 3）」の「実行担当の記録」）。その前に、revision 3 の発見 C を終えた（2026-12-02。§7「発見 C（revision 3）」）。現在の問いを阻害する指摘なし・差し戻しなし。起点 filter は 272 件 failed 0、offline test と機械検査は違反なし。その前に、revision 3 の動作確認を終えた（2026-12-01。§6「動作確認（revision 3）」）。E-C4・E-C5 を implementation head `659c84fa` で各 1 回走らせ、検証経路の期待との差は無かった。次は発見 C。その前に、revision 3 の Phase B を終えた（2026-12-01。§6「revision 3 の Phase B」）。`ContentAcquireRequests.cs` と `ContentAcquireRequestsTests.cs` だけを変え、D-6 の「reload をまたぐ待ち」と AC10 の (r1)〜(r10) を実装した。起点 filter は 272 件 failed 0（発見用。判定の入力にしない）。その前に、revision 3 を凍結した（2026-12-01。§0 の A3 凍結記録）。その前に、A3 の統合案を記録した（2026-12-01。§5.1 の revision 3 の段の A3 の採否。A2 の 9 件を全て採用した。V-r3-1 は launcher を変えずに例外の明記と後続への移送（§2.8）、V-r3-6 の任意の項は採らない。A2 の再レビューは行わない）。外部計画レビュー（2026-12-01T12:01Z）の P2 は保証の範囲の明記で反映した。その前に A2（G・V）を終えた（2026-12-01。§5.1 の revision 3 の段の A2 の記録。要修正 G-r3-1・V-r3-1・V-r3-2、軽微 7 件）。次は A3。その前に A1 の統合案の起草を終えた（D-6 の「reload をまたぐ待ち」、N7、AC10 の revision 3 の単体、§2.7・§2.9・§2.10・§2.12、§3〜§5 の revision 3 の行、§5.1 の revision 3 の段）。次は A2。その前に、Phase D 前の外部レビュー（PR #223、2026-12-01T10:52Z）の P1（reload の境界をまたぐと、利用者の取消が依頼の再処理に変わる。AC10・D-6）を直すため、owner が Phase A を再開した（§0 の「無人の進行」の owner の裁定）。その前に C' の 1 巡目を終えた（§8）。owner は C'-1（AC15）を revision で直さず AC15 の未達として受容し、この C' を `独立性制約あり` のまま受容した。その前に、判定 C の evidence bundle と C' の blind audit bundle を Artifact Storage に固定した（2026-12-01。下の 2 つの欄）。その前に、判定 C は GO（判定 C の判断担当が implementation head の原記録を照合し、AC1〜AC15 を満たすと判定した（§7「判定 C」の「判断担当の記録」））。その前に判定 C の実行担当が判定必須を implementation head で走らせた（§7「判定 C」の「実行担当の記録」）。その前に revision 2 の発見 C を終えた。現在の問いを阻害する指摘なし・差し戻しなし。起点 filter は 252 件 failed 0、offline test と機械検査は違反なし（§7「発見 C」）。その前に revision 2 の動作確認を終えた。E-C1・E-C2・E-C3・E-C4・E-C7・E-C8・E-C9 を `daa3dbd4` で各 1 回走らせ、検証経路の期待との差は無かった（§6「動作確認（revision 2）」）。revision 2 の Phase B を終えた。初期 gate の E-C6・E-C6b・E-C6L と発見用の E-C7・E-C9 は各 1 回の観測で AC8・AC8b・AC9・AC9b の合格の形に当たった（§6「revision 2 の Phase B」。判定は Phase C）。revision 0 の実装と差し戻しの B（E-C3 の修正）は `67d77564` までに入っている。revision 1 は凍結せずに置き換えた。revision 2 が変えた所は §2・§3・§4 の revision 2 の行）
+- status: `D`（Phase D の記録を書いた（2026-12-02。§9）。owner が AC15 の未達を受容してマージすると決めた。次は harvest と本書の削除、マージ、後始末。その前に、C' の 2 巡目を終えた（2026-12-02。§8「C' の 2 巡目（revision 3）」。OpenAI Codex CLI。revision 3 による新しい阻害の指摘なし、新しい移送の指摘なし。残る阻害は既存の C'-1（AC15 の未達。owner が受容済み）だけ。独立性は強化条件を満たさない（Phase A の A2 に OpenAI が関与））。次は Phase D（AC15 の未達の受容を含むマージの owner の判断）。その前に、revision 3 の判定 C の evidence bundle と C' の 2 巡目の blind audit bundle を Artifact Storage に固定した（2026-12-02。下の 2 つの欄）。次は C' の 2 巡目。その前に、revision 3 の判定 C を終えた（2026-12-02。§7「判定 C（revision 3）」の「判断担当の記録」）。判断担当が implementation head `659c84fa` の原記録を照合し、AC15 の未達（owner が受容済み）を除いて GO の条件を満たすと判定した（AC10・AC4c・AC12・AC14・N7 を見直し、他の AC は revision 2 の判定 C を引き継いだ）。その前に、revision 3 の判定 C の実行担当が判定必須を implementation head `659c84fa` で走らせ終えた（2026-12-02。§7「判定 C（revision 3）」の「実行担当の記録」）。その前に、revision 3 の発見 C を終えた（2026-12-02。§7「発見 C（revision 3）」）。現在の問いを阻害する指摘なし・差し戻しなし。起点 filter は 272 件 failed 0、offline test と機械検査は違反なし。その前に、revision 3 の動作確認を終えた（2026-12-01。§6「動作確認（revision 3）」）。E-C4・E-C5 を implementation head `659c84fa` で各 1 回走らせ、検証経路の期待との差は無かった。次は発見 C。その前に、revision 3 の Phase B を終えた（2026-12-01。§6「revision 3 の Phase B」）。`ContentAcquireRequests.cs` と `ContentAcquireRequestsTests.cs` だけを変え、D-6 の「reload をまたぐ待ち」と AC10 の (r1)〜(r10) を実装した。起点 filter は 272 件 failed 0（発見用。判定の入力にしない）。その前に、revision 3 を凍結した（2026-12-01。§0 の A3 凍結記録）。その前に、A3 の統合案を記録した（2026-12-01。§5.1 の revision 3 の段の A3 の採否。A2 の 9 件を全て採用した。V-r3-1 は launcher を変えずに例外の明記と後続への移送（§2.8）、V-r3-6 の任意の項は採らない。A2 の再レビューは行わない）。外部計画レビュー（2026-12-01T12:01Z）の P2 は保証の範囲の明記で反映した。その前に A2（G・V）を終えた（2026-12-01。§5.1 の revision 3 の段の A2 の記録。要修正 G-r3-1・V-r3-1・V-r3-2、軽微 7 件）。次は A3。その前に A1 の統合案の起草を終えた（D-6 の「reload をまたぐ待ち」、N7、AC10 の revision 3 の単体、§2.7・§2.9・§2.10・§2.12、§3〜§5 の revision 3 の行、§5.1 の revision 3 の段）。次は A2。その前に、Phase D 前の外部レビュー（PR #223、2026-12-01T10:52Z）の P1（reload の境界をまたぐと、利用者の取消が依頼の再処理に変わる。AC10・D-6）を直すため、owner が Phase A を再開した（§0 の「無人の進行」の owner の裁定）。その前に C' の 1 巡目を終えた（§8）。owner は C'-1（AC15）を revision で直さず AC15 の未達として受容し、この C' を `独立性制約あり` のまま受容した。その前に、判定 C の evidence bundle と C' の blind audit bundle を Artifact Storage に固定した（2026-12-01。下の 2 つの欄）。その前に、判定 C は GO（判定 C の判断担当が implementation head の原記録を照合し、AC1〜AC15 を満たすと判定した（§7「判定 C」の「判断担当の記録」））。その前に判定 C の実行担当が判定必須を implementation head で走らせた（§7「判定 C」の「実行担当の記録」）。その前に revision 2 の発見 C を終えた。現在の問いを阻害する指摘なし・差し戻しなし。起点 filter は 252 件 failed 0、offline test と機械検査は違反なし（§7「発見 C」）。その前に revision 2 の動作確認を終えた。E-C1・E-C2・E-C3・E-C4・E-C7・E-C8・E-C9 を `daa3dbd4` で各 1 回走らせ、検証経路の期待との差は無かった（§6「動作確認（revision 2）」）。revision 2 の Phase B を終えた。初期 gate の E-C6・E-C6b・E-C6L と発見用の E-C7・E-C9 は各 1 回の観測で AC8・AC8b・AC9・AC9b の合格の形に当たった（§6「revision 2 の Phase B」。判定は Phase C）。revision 0 の実装と差し戻しの B（E-C3 の修正）は `67d77564` までに入っている。revision 1 は凍結せずに置き換えた。revision 2 が変えた所は §2・§3・§4 の revision 2 の行）
 - branch: `claude/content-acquire-triggers`（PR の base は `develop`）
 - implementation base commit: `4ab02489972df1e16820c3ccb73e671cca96096e`（`develop`、2026-12-01。revision 1 の A の頭で merge した。revision 0 の base は `f0bad7c0`。§1 の「実測の方法」）
 - implementation head commit: `659c84fa502a5976a2a9c113fd4ab896e3572a57`
@@ -1310,10 +1310,52 @@ Play を押した時の取得は「Play に入れない」時だけに始め、b
 
 ## 9. Phase D
 
-- C / C' の突合:
-- マージ判断:
-- 必要なEvidenceの保存・取得・必須内容の閲覧確認:
-- 取得案内の引渡し確認:
-- harvest:
-- 削除確認:
-- 通常のtask終了・後始末の状態と未完了事項:
+担当: 進行役の session（Claude Opus 5.5、`claude-opus-5-5`、Anthropic。B・C の担当と同じモデル）。マージは owner の指示（2026-12-02、chat「AC15 の未達を受容してマージ、Phase D 進めて」「終わったらマージして後始末して」）による。新しい判定はしていない。Unity は起動していない。harvest の文案は同じ session の subagent が書き、進行役が読んで採った。
+
+### 開始時の照合（2026-12-02）
+
+- worktree の HEAD `1bdb6f85` は clean で `origin` と同じ。implementation head `659c84fa` は HEAD の祖先で、HEAD までの差分は本書だけ。
+- PR #223: base `develop`、Draft、`MERGEABLE`・`CLEAN`。`origin/develop`（`19d345c6`）の base からの変更は、本スライスの file と重ならない。
+- 新着（C' の 2 巡目の起動の後）: owner の `@cursoragent review` と `cursor[bot]` の応答（2026-12-01T22:46Z）、owner の account の外部レビュー（同 22:48Z）。どちらも静的レビューで Unity は実行していない。
+
+### 外部レビューと cursor[bot] の所見の採否
+
+- 外部レビュー（22:48Z）: 新規 blocker なし。前回の P1 は revision 3 で閉じたと読み、AC15 の未達を受容してマージすることを推奨。C' の 2 巡目は最低条件を満たし強化条件だけ未達であることを 1 巡目の独立性制約と区別すること、Phase D の申し送り（受け手の取得確認、C'-2〜C'-7 の受領先、O-5、取消を見ない区間、Unity 7 の lifecycle、at-least-once に倒れる道、5 秒は reload 全体の SLA でないこと）を harvest で保つことを求めた。採否: accepted。下の突合と harvest で扱った。
+- cursor[bot]（22:46Z）: 新しい阻害なし。観察 1 件: `ContentAcquireLauncher.Start` は `_running` を入れてから（`ContentAcquireLauncher.cs:469`）`StartWorker` を呼ぶ（`:471`）ので、`StartWorker` の `Debug.Log` か `Task.Run` が投げると worker の無い操作が走っているまま残り、Play はその id を待ち続ける。次の script reload の callback が例外を受けて結果を残し受け付けを閉じるので、その domain の中だけの穴。Phase D の確認: implementation head の code の静的な読みで再現した（実行はしていない）。採否: accepted、後続へ移送（C'-2 と同じ launcher の例外の道の入力として、次に launcher を触る行へ。harvest で program に足した）。凍結済み条件・常時契約への違反の根拠は無い。
+
+### 判定 C と C' の所見の初めての突合
+
+| 指摘 | 出した担当（対象 head） | 他の担当との関係 | category | 扱い |
+|---|---|---|---|---|
+| C'-1（AC15。`ScenarioUnity.Tests.ps1` が §3 に無い） | C' 1 巡目（`daa3dbd4`）、C' 2 巡目（`659c84fa`）、外部レビュー | 判定 C（revision 2）は同じ name-status を「§3 と同じ責務の隣の file で、凍結の範囲の置き場の差」と読んで GO にした。判定と C' の読みが食い違う（判定 C の読みが AC15 の文より広い） | obvious | owner が AC15 の未達として受容（§0 の owner の裁定、2026-12-01）。下のマージ判断で受容してマージ |
+| C'-2（launcher の reload の callback の例外の道が `CodeUnload` を書く） | C' 1 巡目、C' 2 巡目（revision 3 は道を変えていない） | 発見 C（revision 2）の F-1 と duplicate。A2 の V-r3-1（上限を超えた worker の道）と同じ入力 | semantic | 後続へ移送（次に launcher を触る行） |
+| C'-3（D-11 の record の診断の欄が空） | C' 1 巡目 | unique | semantic | 後続へ移送（S5 の観測 UI と record の整理） |
+| C'-4（P1 の batch の強制終了を `exited` と書く） | C' 1 巡目 | Phase D 前の外部レビュー（2026-12-01T10:52Z）の申し送りと duplicate | machine | 後続へ移送（Harness の保守） |
+| C'-5（`ac-i1-d` が他の session の書き込みで落ちうる） | C' 1 巡目 | unique | machine | 後続へ移送（Harness の保守） |
+| C'-6（全 EditMode の後に `DeveloperVariantSettings.asset` が残る） | C' 1 巡目 | 動作確認の 1 回目の観測と同じ事実 | machine | 後続へ移送（Harness / test の保守） |
+| C'-7（launcher 901 行・record 521 行） | C' 1 巡目 | 発見 C（revision 2）の F-2 と判定 C の行数の警報と duplicate | obvious | 後続へ移送（次に launcher に責務を足す行） |
+| launcher の `Start` の例外で worker の無い操作が残る | cursor[bot]（`1bdb6f85`、implementation `659c84fa`） | unique。発見 C・判定 C・C' のどれにも無い | semantic | 後続へ移送（C'-2 と同じ行） |
+
+- 独立性: C' の 1 巡目は `独立性制約あり`（B・C と同じ model。owner が受容）。2 巡目は最低条件（新規 session、blind bundle、B・C と異なるモデル系列）を満たし、強化条件だけ満たさない（A2 に OpenAI が関与）。
+- 判定 C（revision 2・3）と C' の 2 巡目は、AC15 以外の条件で食い違わない。
+
+### マージ判断
+
+- GO の定義（AC1〜AC15 を全て満たす）は AC15 で満たさない。owner が AC15 の未達を受容してマージすると決めた（2026-12-02、chat「AC15 の未達を受容してマージ、Phase D 進めて」）。形式上の全 AC の GO ではなく、未達の明示受容によるマージ。
+
+### Evidence の保存・引渡し確認
+
+- 保存: 判定 C の evidence bundle（revision 2・3）と C' の blind audit bundle（1・2 巡目）は、同一 PC の Artifact Storage にローカル固定済み（task `s43c-content-acquire-triggers`）。C' の 2 巡目の監査記録の全文は §8 に写した（Codex の記録は git の外の packet にあり、§8 の写しが保存先）。原記録は worktree の `TestResults/`（ローカルだけ）に残り、採用した物は bundle に入っている。
+- 受取: 引継ぎ票で受け手の取得が未了だった判定 C の 2 つの bundle を、Phase D の担当が取得した（2026-12-02。revision 3 は 34 file、revision 2 は 30 file、どちらも fetch `passed`・`complete`、`stagingMissing` 0）。各 README の base / head が §0 と一致し、全 EditMode の XML の root が revision 3 は `Passed`・total 2993・failed 0、revision 2 は `Passed`・total 2973・failed 0 であることを読んだ。C' の blind bundle は、1 巡目は C' の担当が、2 巡目は進行役が fetch 済み（§8）。
+- 昇格: していない（全件 `local`）。残る読み手は同一 PC・同一ユーザーで、Cloud・別 host の読み手は無い。
+- 保持: ローカル固定の copy は task 終了から 30 日で清掃対象になる。
+- 清掃 job: `evidence schedule status` は `passed`。直近の定期実行の結果は `partial`（削除 0、blocked あり。store 全体の値）。
+- 取得案内: 同一 PC の非公開の引渡し先（`handoff-guides`）に残す。tracked の文書と PR に reference と hash は書かない。
+
+### harvest
+
+- [18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)、[Content Directory の実測](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md)、§0 の harvest to に載っていない [Harness README](../../tools/Harness/README.md)（`Invoke-ScenarioCommand` の実使用と、外から止めた batch の記録）と repo の README の「試す」7・8（古い手順の更新）へ移した（§0 の harvest to、§2.8 の後続の行、C'-2〜C'-7 と cursor[bot] の観察の受領先、外部レビューの申し送り）。内容は harvest の commit。
+
+### 削除確認・task 終了・後始末
+
+- 本書は harvest の commit で削除する。task の終了（`workflow-task.ps1 end`）、マージ、後始末の結果は PR #223 の本文に書く。
