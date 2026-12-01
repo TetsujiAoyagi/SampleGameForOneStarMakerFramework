@@ -1,7 +1,7 @@
 # Streaming の計測と観測（S-9）の program（`STREAMING_S9_PROGRAM`）
 
 > type: program
-> ステータス: **owner 採用済み（2026-12-01、PR #232）。同日の PR #233 で目的とスライス列を改稿中（方向は owner が承認、本文は owner の確認前。§1 の「改稿」）。実装キューではない。** 各スライスは着手時に `slice` の HANDOFF を切り、A1〜A3 を行う。スライスの A3 凍結と実装の許可は、この採用に含まれない。
+> ステータス: **owner 採用済み（2026-12-01、PR #232）。同日の PR #233 で目的とスライス列を改稿し、owner が 2026-12-02 に採用した（§1 の「改稿」）。実装キューではない。** 各スライスは着手時に `slice` の HANDOFF を切り、A1〜A3 を行う。スライスの A3 凍結と実装の許可は、この採用に含まれない。
 > 位置付け: [SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md) §6 の S-9 の全体。完了済みの純政策の測定器の定義は [STREAMING_POLICY_BENCHMARK.md](STREAMING_POLICY_BENCHMARK.md) が持つ。
 > owner: root（依頼者）。created: 2026-12-01。期限: 2027-01-31、または各スライスへの取り込み。参照 base: `7392331a`（2026-12-01 の `origin/develop`）。
 > harvest 先: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6（測定記録）、`unity/Assets/Docs/Architecture/12-telemetry.md` と `28-telemetry-contract-v3.md`（記録の契約）、`tools/DebugStudio/src/DebugStudio.Cli/README.md`（読む口）、`21-scene-streaming.md` §9〜§11（受け入れ条件の読み替えと判断記録）、`05-scene.md` §5.12（要求の結末）、`SEASON_WORLD_DESIGN.md` §4・§6・§10。全スライスの harvest の後に本書を `git rm` する。
@@ -21,7 +21,7 @@
 | 5 | Player の段を S-9 の終了条件に入れる | §6・§9 の S-9-6。A-1・A-2 を Editor の値で判定しない |
 | 6 | S-9 を `DEBUG_COMMAND_VISION.md` の段 A・B の契機として扱い、観測モデルだけを S-9 で作る | §4。コマンドと表示は向こうの段に残す |
 
-**2026-12-01 の改稿（PR #233 の横断レビュー）:** owner の方針は「S-9 の目的は、OSM と DebugStudio で使える有用なテレメトリ基盤を作ること。SampleGame の計測は目的ではない。背伸びはしない」。この方針で上の裁定を次のとおり読み替える。方向は owner が承認した。下の文言は owner の確認前である。
+**2026-12-01 の改稿（PR #233 の横断レビュー）:** owner の方針は「S-9 の目的は、OSM と DebugStudio で使える有用なテレメトリ基盤を作ること。SampleGame の計測は目的ではない。背伸びはしない」。この方針で上の裁定を次のとおり読み替える。owner は改稿した本文を 2026-12-02 に採用した。
 
 | 裁定 | 読み替え |
 |---|---|
