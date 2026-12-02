@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（動作確認の証拠が未完了。発見 C へ）
+- status: `C`（判定 C 未完了、全 EditMode と C' 担当の確保待ち）
 - branch: `codex/streaming-s9-4b`
 - implementation base commit: `cde54c45`（2026-12-02 の `origin/develop`。PR #233 の merge commit）
 - implementation head commit: 34521db397dbc969c2f97f6a441f38a0fd516ea0
@@ -17,7 +17,7 @@
 - Phase B result snapshot の取得案内・状態: 発見 C 向け取得案内へ収録。ローカル固定済み（未昇格）、発見 C の取得確認済み。
 - evidence bundle の取得案内・状態: 発見 C 向け取得案内は同一 PC の handoff-guides に配置。ローカル固定済み（未昇格）、発見 C の取得確認済み。判定用は未生成。
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次の担当は判定 C。凍結した Phase A は revision 0、base と head は上の欄が正である。発見 C と判定用の実行状況は §7、AC11 の観測と未完了の証拠は §6 を参照する。別作業の Unity が稼働しているため全 EditMode を未実施として停止した。再開時は占有を再確認し、判定必須の全 EditMode を実行して XML の対象集合と runner / Unity の終了を確認する。AC11 の既存原記録を収録し、判定担当側で取得・閲覧する。Unity と sandbox 外実行、DebugStudio と証拠へのアクセスが必要。発見 C の取得案内は上記。判定 C / C' の bundle は同一 head から生成し、C' に C の所見を渡さない。停止規則は §2 と §4。
+- 引継ぎ票: 次の担当は判定 C。凍結した Phase A は revision 0、base と head は上の欄が正である。発見 C と判定用の実行状況は §7、AC11 の観測と未完了の証拠は §6 を参照する。全 EditMode の未完了 run は §7 の原記録を確認し、原因と再検証を扱う。AC11 の既存原記録を収録し、判定担当側で取得・閲覧する。Unity と sandbox 外実行、DebugStudio と証拠へのアクセスが必要。判定 C / C' の bundle は同一 head から生成し、C' に C の所見を渡さない。高リスクの C' に必要な未関与系列の担当は現時点で利用できず、確保するか owner の判断が必要。停止規則は §2 と §4。
 
 文書にモデル・製品の担当割当を書かない。
 
@@ -308,6 +308,8 @@
 
 - 発見 C: Claude Opus 4.6 / Anthropic、新規 session。固定 bundle を取得し base / head と manifest を照合。構造、凍結条件、失敗経路をレビューし、現在の問いを阻害する指摘なし。GO 判定はしていない。contract audit は errors 0、warnings 0。未確認は Unity 全 EditMode、DebugStudio 全件、docs audit、AC11 の判定用証拠引渡しと、I3 の公開文書の詳細照合。所見は同一 PC の取得案内に分離して保持し、C' 入力へ含めない。
 - 判定 C の実行途中（2026-12-03）: `dotnet test tools/DebugStudio/DebugStudio.sln --nologo` は 559 passed、failed 0、skipped 0、exit 0。`contract-audit.ps1` は errors 0 / warnings 0、`docs-audit.ps1` は errors 0 / harvest 警告 3、いずれも exit 0。生ログと発見 C 所見はそれぞれ同一 PC の取得案内に分離し、ローカル固定済み（未昇格）・判定担当の取得未確認。全 EditMode は別作業の Unity のテストおよび後続 Editor が稼働しているため未実行。判定用 bundle と C' blind bundle は未生成、判定 C / C' とも未完了。
+- 全 EditMode の取得（2026-12-03）: 別 Unity が終了した後、対象 head で filter なし、Unity 6000.6.9f1 の `pwsh tools/run-tests.ps1` を実行。license 接続後にテストへ進んだが、ログが 07:12:28 以降 6 分以上更新されず、最後の記録は EditMode テスト中の後始末付近だった。対象 checkout・実行時刻・親 runner を照合した自分の Unity を CIM で強制停止した。runner exit 1、XML 欠落、件数不明。process exit 0 は強制停止に伴う値で、自然終了の証拠ではない。原因は未確定で、既知の native 終了 stall との同一性も未確認。原ログ・step・停止記録は同一 PC の取得案内にローカル固定済み（未昇格）、受取未確認。到達可能性維持の local tag は `evidence/streaming-s9-4b/1`。
+- C' の担当確保: 未関与系列の候補について二つの明示モデルで最小応答を試したが、いずれも利用枠不足で起動できなかった。C' は未起動。強化された独立性を満たす担当を使えるようにするか、制約付き監査の採否を owner が決める。所見を blind 入力へ渡さない。
 
 ## 8. Phase C'
 
