@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3d。分け方は §2.5）
-- status: `A`（A3 の統合案の改訂 2。未凍結なので Phase A の revision は 0 のまま。2026-12-02 に S4-3b・S4-3c の merge の後の `develop` に合わせて見直した（§5.2））
+- status: `B`（Phase A は 2026-12-02 に A3 凍結。revision 0。凍結版は統合案の改訂 2 に凍結の記録だけを足した物。次は Phase B）
 - branch: `claude/content-base-selection`（PR の base は `develop`）
 - implementation base commit: `cde54c4543c760127cc06059146fa00adfa225d1`（`develop`、2026-12-02。S4-3b・S4-3c の merge を含む。凍結から Phase B の着手までに `develop` が §3 の file を変えたら取り直す。§4）
 - implementation head commit: `未固定`
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2026-12-02、owner（root）が会話で凍結を指示した。対象は Phase A の revision 0（統合案の改訂 2、commit `df267272` の本文。凍結版はそれに凍結の記録だけを足す）。§2.9 の O-1〜O-3 は推奨案のとおり承認。同日に owner が PR #222 に投稿した改訂 2 のレビュー（凍結を推奨、阻害なし。§5.2）を受けた。次の担当は Phase B。
 - risk: `normal`（変えるのは SampleGame の Editor の internal の型だけで、Framework の public の面・asmdef の参照・`Scripts/Runtime/`・`Scripts/Editor/`・所有者と寿命・並行処理を変えない。program の行の risk のまま）
 - owner: root（依頼者）
 - created: 2026-11-28
@@ -18,12 +18,12 @@
 - Phase A snapshot の取得案内・状態: 該当なし（機械向けの期待値・照合 script は無い。§5。レビューの入力は本書と base の code だけ）
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の A3（owner）。
-  - 次の作業: owner の凍結の判断（§2.9 の O-1〜O-3 の裁定を含む。改訂 2 の見直しと再レビューは §5.2）。凍結の後に Phase B。
-  - 読む範囲: 既定（全節）。
+  - 次の Phase・役割: Phase B（実装）。
+  - 次の作業: §4 の順序で実装し、§6 の実装結果と動作確認（`対象なし`。§5）を書いて、引継ぎ票を発見 C へ更新する。
+  - 読む範囲: 既定（Phase B の行: §0〜§5）。§5.1 の各巡の表は経緯なので、決めの理由を確かめる時だけ読めばよい。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
-  - 必要な権限: 読み取りだけ（凍結の判断は owner）。
-  - 停止規則: §2.7。凍結の前に Phase B を始めない。
+  - 必要な権限: Unity の Editor のバッチテスト（起点 filter と全 EditMode 回帰。sandbox 外の実行）、branch への commit と push。E 系列（判定 C の実行担当）と資格情報は要らない。
+  - 停止規則: §2.7 と §4 の「Phase A へ差し戻す条件」。当たったら実装を止めて owner に返す。
   - 引き渡さないもの: なし（C' 用の入力はまだ無い）。
 
 ### 実測の方法
@@ -153,7 +153,7 @@
   - (ii)・(v) は「作らない」と決め（D-5・D-11）、code を持たない。(iii) のうち base より古い checkout は (i) の規則で答え（D-9）、`NotInBase` は止めないと決めた（D-10）。
   - **D-12: (iv) を S4-3d-2 に分ける。** S4-3d-2 には、S4-3c の案の O-2 が送る「遊べる Player の入口が base の install を代わりに行うこと」も受ける（外部計画レビュー X-6。S4-3c の O-2 と一緒に owner が裁定する）。S4-3d-2 は遊べる Player の入口の file と、install に使う既存の取得の口の呼び出しを触り、(i) の file（`ContentPinFile`・`ContentAcquireLauncher` の pin の member・`PlayEntryCandidates.Select`）を変えない。テストの方法（Player の build と S4-2 の driver の再実行）も (i) と違う。Player の入口の install は pin を読まない（D-11）ことを S4-3d-2 への入力にする。取得の口を使うなら、その時点の `ContentAcquireLauncher` の pin の読みを通さない呼び方（Player の identity と digest を pin として渡す等）を S4-3d-2 の A1 が決める。本書に残すと、Editor の中だけで閉じる (i) の判定に Player の build（高コスト証拠）が入り、最終証拠ラウンドと暫定 C' が要る。S4-3a の HANDOFF も「S4-3d より先に直す必要が出たら owner が単独の修正として切り出してよい」と書いている。S4-3d-2 は S4-3d と並行してよい。
   - **D-13: (iii) の「記録の無い base」の 2 件（既にある asset だけを指す root の宣言を手元で足した場合、記録に無い root の依存だけが手元に無い場合）と、記録の無い base の欠けた root を manifest の `index` から見分けることを S4-3d-3 に分ける。** 変えるのは Framework の Editor の計画（`ContentOverlayPlanner`）で、所有者・層・テストが (i) と違い、作り直せない理由の値を足すなら public の enum の変更（高リスクの例）になる。base の選び方（どの revision か）と、選んだ base の記録が無い時の計画（その revision をどう読むか）は独立に変わる。
-  - (iv) と (iii) の 2 件は program の行の gate（「記録の無い base」「S4-2 の driver の再実行を含む」）にある項目なので、分けることは owner の裁定を待つ（§2.9）。
+  - (iv) と (iii) の 2 件は program の行の gate（「記録の無い base」「S4-2 の driver の再実行を含む」）にある項目なので、分けることは owner が 2026-12-02 に承認した（§2.9）。
 - **契機 2（別の問いの判定に使う受け入れ条件）:** S4（base より古い checkout の観測）は、pin の規則の帰結の確認で、計画の側の改善を判定しない。本書の問いの中に置く。
 - **契機 3（高リスクの初回実機で独立して失敗しうる未知）:** 本書は risk `normal`。実機の未知は S2 の 1 つ（§5 の未知の経路）。
 
@@ -167,12 +167,12 @@ program §8 の「S4-3a から移送した入力」が S4-3d に振り分けた�
 | 取得元が持つ revision の一覧、目的をまたぐ catalog、互換でない head の下の古い互換な物へ進むか | **本書**（作らない・進まないと決めた。D-5・D-6）。要る時は一覧から選ぶ利用者の操作を持つ行が改めて足す |
 | `ContentPurposeIndex.Select` で選んだ build を install と登録の検証に通すこと、上書きの base の選択に索引を使う接続 | S5（「Play の入口で索引を使う提案」。最初の製品の呼び手の行）。本書は呼び手を足さない（D-7） |
 | `NotInBase` の root がある時に Play の前に止めるか | **本書**（止めない。D-10） |
-| 記録の無い base で root の宣言を手元で足した場合、記録に無い root の依存だけが手元に無い場合、記録の無い base の欠けた root を manifest の `index` から見分けること | S4-3d-3（案。owner の裁定待ち） |
-| S4-2 の「行き先を決めていない入力」の (1)(2)、S4-2 の driver の再実行、遊べる Player の入口が base の install を代わりに行うこと（S4-3c の案の O-2 が送る） | S4-3d-2（案。owner の裁定待ち。install の項目は S4-3c の O-2 として 2026-11-30 に承認済み） |
+| 記録の無い base で root の宣言を手元で足した場合、記録に無い root の依存だけが手元に無い場合、記録の無い base の欠けた root を manifest の `index` から見分けること | S4-3d-3（owner が 2026-12-02 に承認） |
+| S4-2 の「行き先を決めていない入力」の (1)(2)、S4-2 の driver の再実行、遊べる Player の入口が base の install を代わりに行うこと（S4-3c の案の O-2 が送る） | S4-3d-2（owner が 2026-12-02 に承認。install の項目は S4-3c の O-2 として 2026-11-30 に承認済み） |
 | 複数の Player から選ぶ UI | **本書**（作らない。D-11） |
 | base より古い checkout の検出、作業中の変更を CI に渡す手順、pin を checkout の操作で書くこと | S5（VCS の adapter）。hook から書く入口は S4-3c の公開入口の使い方として S5 が決める |
 | CI が pin を書く仕組み | program の外（U9） |
-| expected identity の無い要求での同名異内容の検出 | S4-3a の振り分けは S4-3d だったが、本書の問い（取得の対象の選び方）でなく、要求時解決の候補の採否の問いである。S4-4 の分け方の案（S4-4a は実測の spike、S4-4c は登録の寿命の spike、S4-4b が製品の行）での S4-4b へ送る案とし、分け方が owner に認められなければ元の S4-4 の行とする。owner の裁定を待つ（§2.9） |
+| expected identity の無い要求での同名異内容の検出 | S4-3a の振り分けは S4-3d だったが、本書の問い（取得の対象の選び方）でなく、要求時解決の候補の採否の問いである。S4-4 の分け方の案（S4-4a は実測の spike、S4-4c は登録の寿命の spike、S4-4b が製品の行）での S4-4b へ送る案とし、分け方が owner に認められなければ元の S4-4 の行とする。owner が 2026-12-02 に S4-4b へ送ることを承認した（§2.9） |
 | 選んだ base の記録の file が壊れている時の上書き（U11 の (x)）、記録の保存の `File.Replace` の失敗（S4-3c から移送した S4-3d の項 (3)。1 回の観測、原因未確認） | 所有なしのまま（U11）。本書は記録の file の書き方を変えない（D-15） |
 | reload の直前の取消の後の `interruption` の書き方、`StartWorker` が投げた時に残る操作（S4-3c から移送した launcher の項 (1)(2)） | program の受領先のまま（取消の粒度の行か lifecycle API への移行の gate）。本書は該当の手順に触れない（D-15） |
 | launcher の型の file を分けるか（S4-3c から移送した launcher の項 (3)） | **本書**（分ける。D-14） |
@@ -215,9 +215,9 @@ program §8 の「S4-3a から移送した入力」が S4-3d に振り分けた�
 
 **Phase B の順:** S4-3b・S4-3c は merge 済み。S4-3d-2 は触る file が重ならないので並行してよい。S4-3d-3 は上書きの計画だけを触るので、owner が置く時期に依る。
 
-### 2.9 owner の裁定を待つ項目と、決定済みの項目
+### 2.9 owner の裁定の項目と、決定済みの項目
 
-**owner の裁定を待つ項目:**
+**owner の裁定の項目（2026-12-02 に owner が 3 件とも推奨案のとおり承認した）:**
 
 | ID | 何を決めるか | 推奨案 | 理由 | 認めない時にどうなるか |
 |---|---|---|---|---|
@@ -241,7 +241,7 @@ program §8 の「S4-3a から移送した入力」が S4-3d に振り分けた�
   - path は `tools/path-budget.json` の予算（repo 相対 150 字）に従う。最長の新しい path は `unity/Assets/SampleGame/DependOnAll/Editor/Build/ContentAcquireContract.cs.meta`（79 字）。
   - 依存は Game → Framework の一方向（本書は SampleGame の中だけ）。
   - 検証の driver は `tools/Harness/Scenario.psm1` だけを import し、process・checkout・削除・Editor の接続の code を書かない。
-- 未決事項: §2.9 の O-1〜O-3。
+- 未決事項: なし（§2.9 の O-1〜O-3 は 2026-12-02 に推奨案で承認）。
 
 ## 3. 責務マップ
 
@@ -460,6 +460,8 @@ program §8 の「S4-3a から移送した入力」が S4-3d に振り分けた�
 
 - この反映の後の再レビューの要否: R2-3 は移す型の集合を変えたが、新しい公開面・asmdef・状態・利用者の操作を足していない。他は条件の文言を判定できる形に直した物で、設計と問いを変えない。新しい巡は行わない。
 
+- 外部計画レビュー（改訂 2 の確認。owner が PR #222 に投稿、2026-12-02。対象 head `df267272`、implementation base `cde54c45`。計画と base の code の静的な読みで、Unity の起動・テストはしていない）: 判定は「A3 凍結を推奨。O-1〜O-3 は推奨案に賛成。新たな阻害指摘なし」。横断計画レビューの P1-1・P1-2 は D-4・N4・D-3・D-3a・AC10・E5〜E7 で解消と判断され、結果の DTO からの key の作り直しは必要な修正、D-14 は挙動を変えない独立の commit とする限り許容とされた。本文の変更は無い。同じレビューは「目的・利用者体験・公開契約・予算・優先順位の変更と、担当が根拠を持って決められる分割を区別し、後者は推奨案をまとめて承認できる形にする」ことを今後の A3 への提案として書いた（workflow の変更は求めていない）。
+- A3 凍結: 2026-12-02、owner が凍結を指示した（§0）。
 ## 6. Phase B 実装結果
 
 - 実装:
