@@ -105,7 +105,7 @@ namespace SampleGame.Tests.Editor.Build
         [TestCase("{\"version\":1,\"note\":{\"list\":[1,\"]\",{\"pins\":null}]},\"pins\":[]}", TestName = "EmptyPinsAfterANestedValue")]
         public void EmptyPinsArray_IsNoPin(string json) => AssertNoPin(Read(json));
 
-        // 版 1 で最上位に pins の配列が 1 つだけ無い文書は、JsonUtility が entry の無い文書と同じに読みうるが、pin なしと読まない
+        // 版 1 で最上位に pins の配列が 1 つだけ無い文書は、entry の無い文書と同じではなく、pin なしと読まない
         // （書き違えた pin の file で head へ黙って切り替えない）。
         [TestCase("{\"version\":1}", TestName = "PinsKeyMissing")]
         [TestCase("{\"version\":1,\"pins\":null}", TestName = "PinsNull")]
@@ -144,6 +144,88 @@ namespace SampleGame.Tests.Editor.Build
         [TestCase("{\"pins\":[]}", TestName = "NoVersion")]
         [TestCase("{\"version\":2,\"pins\":[]}", TestName = "Version2")]
         public void UnreadableDocument_IsUnreadable(string json) => AssertUnreadable(Read(json), json);
+
+        // 標準の JSON でない字面は、正しい pin の entry を持っていても壊れた JSON として読めない（1 つの解釈だけで読み、緩い字面を通さない）。
+        [TestCase("{\"version\":1,\"pins\":[ENTRY],}", TestName = "TrailingCommaInTheObject")]
+        [TestCase("{\"version\":1,\"pins\":[ENTRY,]}", TestName = "TrailingCommaInTheArray")]
+        [TestCase("{\"version\":1,\"pins\":[ENTRY}}", TestName = "ArrayClosedByABrace")]
+        [TestCase("{\"version\":1,\"pins\":[ENTRY]]", TestName = "ObjectClosedByABracket")]
+        [TestCase("{\"version\":1,\"pins\":[ENTRY]} x", TestName = "TextAfterTheRoot")]
+        [TestCase("{\"version\":1,\"pins\":[ENTRY]}{}", TestName = "SecondRootValue")]
+        [TestCase("{\"version\":1,/* pinned */\"pins\":[ENTRY]}", TestName = "BlockComment")]
+        [TestCase("// pinned\n{\"version\":1,\"pins\":[ENTRY]}", TestName = "LineComment")]
+        [TestCase("{\"version\":1,\"pins\":[ENTRY]", TestName = "Unclosed")]
+        [TestCase("{'version':1,'pins':[]}", TestName = "SingleQuotes")]
+        [TestCase("   \r\n", TestName = "OnlyWhitespace")]
+        [TestCase("[]", TestName = "RootIsAnArray")]
+        [TestCase("null", TestName = "RootIsNull")]
+        public void MalformedJson_IsUnreadable(string json)
+        {
+            var read = Read(json.Replace("ENTRY", Entry("spring-full", Target, "rev-1", Digest1)));
+            AssertUnreadable(read, json);
+        }
+
+        [TestCase("{\"version\":\"1\",\"pins\":[]}", TestName = "VersionString")]
+        [TestCase("{\"version\":1.5,\"pins\":[]}", TestName = "VersionFraction")]
+        [TestCase("{\"version\":null,\"pins\":[]}", TestName = "VersionNull")]
+        [TestCase("{\"version\":1,\"version\":1,\"pins\":[]}", TestName = "VersionTwice")]
+        public void VersionThatIsNotOneInteger_IsUnreadable(string json) => AssertUnreadable(Read(json), json);
+
+        // pins の要素が object でない、entry の値が文字列でない（既定値で埋めて pin なしや別の pin に読まない）。
+        [TestCase("[1]", TestName = "ElementNumber")]
+        [TestCase("[\"rev-1\"]", TestName = "ElementString")]
+        [TestCase("[null]", TestName = "ElementNull")]
+        [TestCase("[[]]", TestName = "ElementArray")]
+        [TestCase("[ENTRY,1]", TestName = "ElementNumberAfterAValidEntry")]
+        [TestCase("[{\"contentSet\":\"spring-full\",\"target\":\"TARGET\",\"revision\":1,\"manifestSha256\":\"DIGEST\"}]", TestName = "RevisionNumber")]
+        [TestCase("[{\"contentSet\":null,\"target\":\"TARGET\",\"revision\":\"rev-1\",\"manifestSha256\":\"DIGEST\"}]", TestName = "ContentSetNull")]
+        [TestCase("[{\"contentSet\":\"spring-full\",\"target\":true,\"revision\":\"rev-1\",\"manifestSha256\":\"DIGEST\"}]", TestName = "TargetBoolean")]
+        [TestCase("[{\"contentSet\":\"spring-full\",\"target\":\"TARGET\",\"revision\":\"rev-1\",\"manifestSha256\":{}}]", TestName = "DigestObject")]
+        [TestCase("[{\"contentSet\":\"spring-full\",\"target\":\"TARGET\",\"revision\":\"rev-1\",\"revision\":\"rev-2\",\"manifestSha256\":\"DIGEST\"}]",
+            TestName = "EntryKeyTwice")]
+        public void PinsElementThatIsNotAnEntry_IsUnreadable(string pins)
+        {
+            var json = "{\"version\":1,\"pins\":" + pins.Replace("ENTRY", Entry("spring-full", Target, "rev-1", Digest1))
+                .Replace("TARGET", Target).Replace("DIGEST", Digest1) + "}";
+            AssertUnreadable(Read(json), json);
+        }
+
+        [Test]
+        public void ElementThatIsNotAnObject_NamesTheReason()
+        {
+            var read = Read("{\"version\":1,\"pins\":[1]}");
+            AssertUnreadable(read, "[1]");
+            Assert.That(read.Problem, Does.Contain("pins[0] is not an object"));
+        }
+
+        [Test]
+        public void FileAsTheScenarioDriverWritesIt_IsThePin()
+        {
+            // E 系列の driver が ConvertTo-Json で書く形（改行は CRLF、字下げあり）。
+            var json = "{\r\n  \"version\": 1,\r\n  \"pins\": [\r\n    {\r\n      \"contentSet\": \"spring-full\",\r\n      \"target\": \"" + Target
+                       + "\",\r\n      \"revision\": \"rev-1\",\r\n      \"manifestSha256\": \"" + Digest1 + "\"\r\n    }\r\n  ]\r\n}";
+            var read = Read(json);
+            Assert.That(read.Problem, Is.Empty);
+            Assert.That((read.Pin!.Revision, read.Pin.ManifestSha256), Is.EqualTo(("rev-1", Digest1)));
+        }
+
+        [Test]
+        public void UnknownKeys_AreIgnored()
+        {
+            var entry = Entry("spring-full", Target, "rev-1", Digest1).Replace("{", "{\"note\":[1,{\"pins\":null}],");
+            var read = Read("{\"comment\":\"x\",\"version\":1,\"pins\":[" + entry + "]}");
+            Assert.That(read.Problem, Is.Empty);
+            Assert.That(read.Pin!.Revision, Is.EqualTo("rev-1"));
+        }
+
+        [Test]
+        public void EscapedPinsKey_IsReadAsPins()
+        {
+            // key の escape は JSON の同じ名前。1 つの解釈で読むので、検査と値の読みが別の名前を見ることは無い。
+            var read = Read("{\"version\":1,\"\\u0070ins\":[" + Entry("spring-full", Target, "rev-1", Digest1) + "]}");
+            Assert.That(read.Problem, Is.Empty);
+            Assert.That(read.Pin!.Revision, Is.EqualTo("rev-1"));
+        }
 
         [Test]
         public void TwoEntriesForTheSameKey_AreUnreadable() =>

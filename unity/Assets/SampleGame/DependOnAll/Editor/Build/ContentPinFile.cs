@@ -4,8 +4,8 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Text;
+using System.Text.Json;
 using OneStarMaker.Runtime.BuildContent.Distribution;
-using UnityEngine;
 
 namespace SampleGame.DependOnAll.Editor.Build
 {
@@ -59,8 +59,11 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// 他の entry を失わせる経路を作らない）。呼ばれるたびに読み、Editor の中に写しを持たない。
     /// </para>
     /// <para>
-    /// 読めない file（壊れた JSON、版が 1 でない、最上位に <c>pins</c> の配列が 1 つだけ無い（key が無い・<c>null</c>・配列でない・2 つある）、
-    /// 同じ宣言と target の entry が 2 件以上、どれかの entry の値が <see cref="ContentPin"/> の検査に落ちる）は、聞かれた宣言と target の entry が正しくても file 全体を読めないとする（1 つの file の一部だけを信じる規則を作らない）。
+    /// 読めない file（壊れた JSON、最上位が object でない、<c>version</c> が整数の 1 でない、最上位に <c>pins</c> の配列が 1 つだけ無い
+    /// （key が無い・<c>null</c>・配列でない・2 つある）、<c>pins</c> の要素が object でない、entry の値が文字列でない、
+    /// 同じ宣言と target の entry が 2 件以上、どれかの entry の値が <see cref="ContentPin"/> の検査に落ちる）は、聞かれた宣言と target の
+    /// entry が正しくても file 全体を読めないとする（1 つの file の一部だけを信じる規則を作らない）。「pin なし」の書き方は明示の
+    /// <c>"pins": []</c> だけ。最上位と entry の未知の key は無視する。
     /// 例外は漏らさず、理由に file の path を入れて返す（pin を使わない利用者の Play を壊さない）。
     /// </para>
     /// </summary>
@@ -68,22 +71,7 @@ namespace SampleGame.DependOnAll.Editor.Build
     {
         internal const string DefaultPath = "UserSettings/OSMContentPin.json";
 
-        [Serializable]
-        private sealed class Document
-        {
-            // 欄の無い file を版 1 と読まない。
-            public int version;
-            public Entry[] pins = Array.Empty<Entry>();
-        }
-
-        [Serializable]
-        private sealed class Entry
-        {
-            public string contentSet = "";
-            public string target = "";
-            public string revision = "";
-            public string manifestSha256 = "";
-        }
+        private const string NoPinsHint = " (write \"pins\": [] for no pins)";
 
         /// <summary>
         /// <paramref name="path"/> が空なら読まない（pin なし）。file が無い（file か親の directory が無いと分かった）時だけ pin なしで、
@@ -111,141 +99,90 @@ namespace SampleGame.DependOnAll.Editor.Build
             return Parse(text, path, contentSet, target);
         }
 
-        /// <summary>file の本文の検査（<see cref="Read"/> の後段。<paramref name="path"/> は理由に載せるだけ）。</summary>
+        /// <summary>
+        /// file の本文の検査（<see cref="Read"/> の後段。<paramref name="path"/> は理由に載せるだけ）。
+        /// <para>
+        /// 本文は <see cref="JsonDocument"/> の 1 回の解釈だけで読む。別の解釈（字面の走査や <c>JsonUtility</c>）と組み合わせない:
+        /// 2 つの解釈が食い違うと、片方だけが通す字面で「pin なし」に落ちうる。既定の options は末尾のカンマ・comment・root の後の
+        /// 余分な文字を <see cref="JsonException"/> にするので、それらは壊れた JSON として読めない。<c>JsonUtility</c> と違って欠けた key や
+        /// 型の違う値を既定値で埋めないので、key が無い・<c>null</c>・型が違う値をここで区別して読めない側に倒す。
+        /// </para>
+        /// </summary>
         internal static ContentPinRead Parse(string json, string path, string contentSet, string target)
         {
-            Document? document;
-            try { document = JsonUtility.FromJson<Document>(json); }
-            catch (ArgumentException ex) { return Unreadable(path, contentSet, target, "it is not valid JSON (" + ex.Message + ")"); }
-            if (document == null) return Unreadable(path, contentSet, target, "it is not a JSON object");
-            if (document.version != 1) return Unreadable(path, contentSet, target, "version " + document.version + " is not supported (expected 1)");
-            var shape = PinsArrayProblem(json);
-            if (shape != null) return Unreadable(path, contentSet, target, shape);
-            var pins = document.pins;
-            if (pins == null) return Unreadable(path, contentSet, target, "\"pins\" is not an array");
-
-            ContentPin? found = null;
-            var keys = new HashSet<string>(StringComparer.Ordinal);
-            for (var i = 0; i < pins.Length; i++)
+            JsonDocument document;
+            try { document = JsonDocument.Parse(json); }
+            catch (JsonException ex) { return Unreadable(path, contentSet, target, "it is not valid JSON (" + ex.Message + ")"); }
+            using (document)
             {
-                var entry = pins[i];
-                if (entry == null || string.IsNullOrWhiteSpace(entry.contentSet) || string.IsNullOrWhiteSpace(entry.target))
-                    return Unreadable(path, contentSet, target, "pins[" + i + "] has no contentSet or target");
-                ContentPin pin;
-                try { pin = new ContentPin(entry.revision, entry.manifestSha256); }
-                catch (ArgumentException ex) { return Unreadable(path, contentSet, target, "pins[" + i + "] is not a valid pin (" + ex.Message + ")"); }
-                if (!keys.Add(entry.contentSet + "\n" + entry.target))
-                    return Unreadable(path, contentSet, target, "more than one pin for " + entry.contentSet + " " + entry.target);
-                if (string.Equals(entry.contentSet, contentSet, StringComparison.Ordinal) && string.Equals(entry.target, target, StringComparison.Ordinal))
-                    found = pin;
+                var root = document.RootElement;
+                if (root.ValueKind != JsonValueKind.Object) return Unreadable(path, contentSet, target, "it is not a JSON object");
+
+                var problem = Single(root, "it", "version", out var version);
+                if (problem != null) return Unreadable(path, contentSet, target, problem + " (expected 1)");
+                if (version.ValueKind != JsonValueKind.Number || !version.TryGetInt32(out var number) || number != 1)
+                    return Unreadable(path, contentSet, target, "version " + version.GetRawText() + " is not supported (expected 1)");
+
+                problem = Single(root, "it", "pins", out var pins);
+                if (problem != null) return Unreadable(path, contentSet, target, problem + NoPinsHint);
+                if (pins.ValueKind != JsonValueKind.Array) return Unreadable(path, contentSet, target, "\"pins\" is not an array" + NoPinsHint);
+
+                ContentPin? found = null;
+                var keys = new HashSet<string>(StringComparer.Ordinal);
+                var index = 0;
+                foreach (var entry in pins.EnumerateArray())
+                {
+                    var at = "pins[" + index++ + "]";
+                    if (entry.ValueKind != JsonValueKind.Object) return Unreadable(path, contentSet, target, at + " is not an object");
+                    if (EntryString(entry, at, "contentSet", out var entrySet) is { } setProblem) return Unreadable(path, contentSet, target, setProblem);
+                    if (EntryString(entry, at, "target", out var entryTarget) is { } targetProblem) return Unreadable(path, contentSet, target, targetProblem);
+                    if (EntryString(entry, at, "revision", out var revision) is { } revisionProblem) return Unreadable(path, contentSet, target, revisionProblem);
+                    if (EntryString(entry, at, "manifestSha256", out var digest) is { } digestProblem) return Unreadable(path, contentSet, target, digestProblem);
+                    if (string.IsNullOrWhiteSpace(entrySet) || string.IsNullOrWhiteSpace(entryTarget))
+                        return Unreadable(path, contentSet, target, at + " has no contentSet or target");
+                    ContentPin pin;
+                    try { pin = new ContentPin(revision, digest); }
+                    catch (ArgumentException ex) { return Unreadable(path, contentSet, target, at + " is not a valid pin (" + ex.Message + ")"); }
+                    if (!keys.Add(entrySet + "\n" + entryTarget))
+                        return Unreadable(path, contentSet, target, "more than one pin for " + entrySet + " " + entryTarget);
+                    if (string.Equals(entrySet, contentSet, StringComparison.Ordinal) && string.Equals(entryTarget, target, StringComparison.Ordinal))
+                        found = pin;
+                }
+                return new ContentPinRead(path, contentSet, target, found, string.Empty);
             }
-            return new ContentPinRead(path, contentSet, target, found, string.Empty);
         }
 
         /// <summary>
-        /// 本文の最上位の object に <c>pins</c> の配列がちょうど 1 つあるかを確かめ、無ければ理由を返す（あれば null）。
-        /// <para>
-        /// <see cref="JsonUtility"/> は key が無い・<c>null</c>・配列でない <c>pins</c> と <c>"pins": []</c> を区別せず、どれも entry の無い
-        /// 文書に読みうる。それを「pin なし」と読むと、書き違えた pin の file で head へ黙って切り替わる（読めない pin の契約に反する）。
-        /// そこで本文の字面を最上位の 1 段だけ走査する。値の中身の検査は <see cref="JsonUtility"/> と entry の検査に任せ、ここでは
-        /// <c>pins</c> の値が配列で始まることだけを見る。key の大小文字は区別する（<see cref="JsonUtility"/> の欄の対応と同じ）。
-        /// 走査できない字面は壊れた JSON として読めない側に倒す。
-        /// </para>
+        /// object の <paramref name="name"/>（大文字小文字を区別する）の property がちょうど 1 つならその値を置いて null を返し、
+        /// 無い・2 つ以上なら <paramref name="owner"/> を主語にした理由を返す。<see cref="JsonDocument"/> は重複した key を受け入れるので、
+        /// どちらを信じるかの規則を作らずに読めない側に倒す。
         /// </summary>
-        private static string? PinsArrayProblem(string json)
+        private static string? Single(JsonElement obj, string owner, string name, out JsonElement value)
         {
-            const string broken = "it is not valid JSON";
-            var i = SkipSpace(json, 0);
-            if (i >= json.Length || json[i] != '{') return "it is not a JSON object";
-            i++;
-            var pinsCount = 0;
-            var expectKey = true;
-            while (true)
+            value = default;
+            var count = 0;
+            foreach (var property in obj.EnumerateObject())
             {
-                i = SkipSpace(json, i);
-                if (i >= json.Length) return broken;
-                var c = json[i];
-                if (c == '}') break;
-                if (c == ',' && !expectKey) { expectKey = true; i++; continue; }
-                if (c != '"' || !expectKey) return broken;
-                var key = ReadString(json, ref i);
-                if (key == null) return broken;
-                i = SkipSpace(json, i);
-                if (i >= json.Length || json[i] != ':') return broken;
-                i = SkipSpace(json, i + 1);
-                if (i >= json.Length) return broken;
-                if (string.Equals(key, "pins", StringComparison.Ordinal))
-                {
-                    pinsCount++;
-                    if (json[i] != '[') return "\"pins\" is not an array (write \"pins\": [] for no pins)";
-                }
-                i = SkipValue(json, i);
-                if (i < 0) return broken;
-                expectKey = false;
+                if (!property.NameEquals(name)) continue;
+                value = property.Value;
+                count++;
             }
-            if (pinsCount == 0) return "it has no \"pins\" array (write \"pins\": [] for no pins)";
-            if (pinsCount > 1) return "it has more than one \"pins\"";
+            if (count == 0) return owner + " has no \"" + name + "\"";
+            return count == 1 ? null : owner + " has more than one \"" + name + "\"";
+        }
+
+        /// <summary>
+        /// entry の文字列の値。key が無い時は空にする（空の値は後の検査で読めない pin になる）。文字列でない値と重複した key は理由を返す。
+        /// </summary>
+        private static string? EntryString(JsonElement entry, string at, string name, out string value)
+        {
+            value = string.Empty;
+            if (!entry.TryGetProperty(name, out _)) return null;
+            var problem = Single(entry, at, name, out var element);
+            if (problem != null) return problem;
+            if (element.ValueKind != JsonValueKind.String) return at + "." + name + " is not a string";
+            value = element.GetString() ?? string.Empty;
             return null;
-        }
-
-        private static int SkipSpace(string s, int i)
-        {
-            while (i < s.Length && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n' || s[i] == '\uFEFF')) i++;
-            return i;
-        }
-
-        /// <summary><paramref name="i"/> の <c>"</c> から文字列を読み、escape を戻した値を返す（閉じない・escape が不正なら null）。</summary>
-        private static string? ReadString(string s, ref int i)
-        {
-            var value = new StringBuilder();
-            for (i++; i < s.Length; i++)
-            {
-                var c = s[i];
-                if (c == '"') { i++; return value.ToString(); }
-                if (c != '\\') { value.Append(c); continue; }
-                if (++i >= s.Length) return null;
-                switch (s[i])
-                {
-                    case '"': value.Append('"'); break;
-                    case '\\': value.Append('\\'); break;
-                    case '/': value.Append('/'); break;
-                    case 'b': value.Append('\b'); break;
-                    case 'f': value.Append('\f'); break;
-                    case 'n': value.Append('\n'); break;
-                    case 'r': value.Append('\r'); break;
-                    case 't': value.Append('\t'); break;
-                    case 'u':
-                        if (i + 4 >= s.Length
-                            || !int.TryParse(s.Substring(i + 1, 4), System.Globalization.NumberStyles.AllowHexSpecifier,
-                                System.Globalization.CultureInfo.InvariantCulture, out var code)) return null;
-                        value.Append((char)code);
-                        i += 4;
-                        break;
-                    default: return null;
-                }
-            }
-            return null;
-        }
-
-        /// <summary><paramref name="i"/> から値を 1 つ飛ばし、その次の位置を返す（閉じない値は -1）。入れ子は括弧の深さだけを数える。</summary>
-        private static int SkipValue(string s, int i)
-        {
-            if (s[i] == '"') return ReadString(s, ref i) == null ? -1 : i;
-            if (s[i] != '{' && s[i] != '[')
-            {
-                while (i < s.Length && s[i] != ',' && s[i] != '}' && s[i] != ']' && SkipSpace(s, i) == i) i++;
-                return i;
-            }
-            var depth = 0;
-            while (i < s.Length)
-            {
-                var c = s[i];
-                if (c == '"') { if (ReadString(s, ref i) == null) return -1; continue; }
-                if (c == '{' || c == '[') depth++;
-                else if (c == '}' || c == ']') { depth--; if (depth == 0) return i + 1; }
-                i++;
-            }
-            return -1;
         }
 
         private static ContentPinRead Unreadable(string path, string contentSet, string target, string reason) =>
