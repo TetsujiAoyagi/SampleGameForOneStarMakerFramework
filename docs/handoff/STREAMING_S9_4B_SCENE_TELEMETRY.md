@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（実装済み。動作確認待ち）
+- status: `C`（動作確認の証拠が未完了。発見 C へ）
 - branch: `codex/streaming-s9-4b`
 - implementation base commit: `cde54c45`（2026-12-02 の `origin/develop`。PR #233 の merge commit）
-- implementation head commit: この票を含む commit
+- implementation head commit: 34521db397dbc969c2f97f6a441f38a0fd516ea0
 - A3 凍結記録: revision 0 を凍結。2026-12-02、owner が外部計画レビューの 2 巡目（PR #234）の後に凍結を指示した。U1 は推奨案（§2）。凍結版の commit の SHA は PR の状態ブロックと起動指示で渡す
 - risk: `high`（Telemetry Contract v3 の name と payload 形の追加、DebugSocket の wire に載る値、SceneDirector と `SceneLifecycleManager` の経路への計装、起動時の既定値の変更）
 - owner: root
@@ -17,7 +17,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次の担当は動作確認。凍結した Phase A は revision 0、base と head は上の欄が正である。§5 の AC11 を対象 head で実行し、実測と期待との差を §6 に記録する。Unity Editor、DebugStudio、既定の telemetry 保存先と実行用 checkout へのアクセスが必要。差があれば B に戻し、判定や C' の起動は行わない。各 snapshot と bundle は上記のとおり未生成で、C / C' の bundle 作成時にこの凍結版と B 結果から生成する。停止規則は §2 と §4。
+- 引継ぎ票: 次の担当は発見 C。凍結した Phase A は revision 0、base と head は上の欄が正である。AC11 の観測と未完了の証拠は §6 を参照する。発見 C は開始できるが、判定 C の完了前に AC11 の証拠を整え、受取側で閲覧を確認する。Unity Editor、DebugStudio、既定の telemetry 保存先と実行用 checkout へのアクセスが必要。各 snapshot と bundle は未生成。C / C' の bundle は同一 head から生成し、C' に C の所見を渡さない。停止規則は §2 と §4。
 
 文書にモデル・製品の担当割当を書かない。
 
@@ -300,7 +300,9 @@
 
 ### 動作確認
 
-未着手。
+- 対象 head `34521db397dbc969c2f97f6a441f38a0fd516ea0`、Windows、Unity 6000.6.9f1。scenario `s94b-ac11` / `op1` で installed の Built Play を起動し、開始ボタンへ送信後、InGameSession と Spring_Cell_0_4 の Stable を観測した。CLI 2 回はいずれも exit 0、開始後の session は 1 種類。対象 Scene の `ScenePhase` は PreLoading、PreLoaded、Loading、Loaded、WaitLoadChildScene、Initializing の順で sequence 171、172、173、174、176、177、`SceneLoad` の Completed は sequence 179。観測値と AC11 の期待との差はなし。
+- **証拠未完了:** CLI 出力の後、scenario の `Save-ScenarioArtifact -Path` は書き込み中の NDJSON を `ReadAllBytes` で開けず共有違反となり、driver exit 1。CLI は同じ open file を読めた。生の CLI 出力と driver 記録は run に残り、NDJSON は別途共有読み取りで固定したが、bundle 化と別 session での取得・閲覧は未実施。判定入力としての受け渡しは未完了。再観測と再梱包を区別し、まず原記録の収録可能性を確認する。
+- helper は指定 timeout の後に forced、exit -1。Editor は handle signal・exit 0・forced false、checkout の HEAD・状態・index は復元された。観測中に別作業の Unity テストが並行し、資源への影響は不明。性能評価には使わない。動作確認の未実施: AC11 の証拠収録と引渡し。
 
 ## 7. Phase C
 
