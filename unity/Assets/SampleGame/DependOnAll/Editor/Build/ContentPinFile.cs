@@ -59,8 +59,8 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// 他の entry を失わせる経路を作らない）。呼ばれるたびに読み、Editor の中に写しを持たない。
     /// </para>
     /// <para>
-    /// 読めない file（壊れた JSON、版が 1 でない、同じ宣言と target の entry が 2 件以上、どれかの entry の値が <see cref="ContentPin"/> の
-    /// 検査に落ちる）は、聞かれた宣言と target の entry が正しくても file 全体を読めないとする（1 つの file の一部だけを信じる規則を作らない）。
+    /// 読めない file（壊れた JSON、版が 1 でない、最上位に <c>pins</c> の配列が 1 つだけ無い（key が無い・<c>null</c>・配列でない・2 つある）、
+    /// 同じ宣言と target の entry が 2 件以上、どれかの entry の値が <see cref="ContentPin"/> の検査に落ちる）は、聞かれた宣言と target の entry が正しくても file 全体を読めないとする（1 つの file の一部だけを信じる規則を作らない）。
     /// 例外は漏らさず、理由に file の path を入れて返す（pin を使わない利用者の Play を壊さない）。
     /// </para>
     /// </summary>
@@ -119,7 +119,10 @@ namespace SampleGame.DependOnAll.Editor.Build
             catch (ArgumentException ex) { return Unreadable(path, contentSet, target, "it is not valid JSON (" + ex.Message + ")"); }
             if (document == null) return Unreadable(path, contentSet, target, "it is not a JSON object");
             if (document.version != 1) return Unreadable(path, contentSet, target, "version " + document.version + " is not supported (expected 1)");
-            var pins = document.pins ?? Array.Empty<Entry>();
+            var shape = PinsArrayProblem(json);
+            if (shape != null) return Unreadable(path, contentSet, target, shape);
+            var pins = document.pins;
+            if (pins == null) return Unreadable(path, contentSet, target, "\"pins\" is not an array");
 
             ContentPin? found = null;
             var keys = new HashSet<string>(StringComparer.Ordinal);
@@ -137,6 +140,112 @@ namespace SampleGame.DependOnAll.Editor.Build
                     found = pin;
             }
             return new ContentPinRead(path, contentSet, target, found, string.Empty);
+        }
+
+        /// <summary>
+        /// 本文の最上位の object に <c>pins</c> の配列がちょうど 1 つあるかを確かめ、無ければ理由を返す（あれば null）。
+        /// <para>
+        /// <see cref="JsonUtility"/> は key が無い・<c>null</c>・配列でない <c>pins</c> と <c>"pins": []</c> を区別せず、どれも entry の無い
+        /// 文書に読みうる。それを「pin なし」と読むと、書き違えた pin の file で head へ黙って切り替わる（読めない pin の契約に反する）。
+        /// そこで本文の字面を最上位の 1 段だけ走査する。値の中身の検査は <see cref="JsonUtility"/> と entry の検査に任せ、ここでは
+        /// <c>pins</c> の値が配列で始まることだけを見る。key の大小文字は区別する（<see cref="JsonUtility"/> の欄の対応と同じ）。
+        /// 走査できない字面は壊れた JSON として読めない側に倒す。
+        /// </para>
+        /// </summary>
+        private static string? PinsArrayProblem(string json)
+        {
+            const string broken = "it is not valid JSON";
+            var i = SkipSpace(json, 0);
+            if (i >= json.Length || json[i] != '{') return "it is not a JSON object";
+            i++;
+            var pinsCount = 0;
+            var expectKey = true;
+            while (true)
+            {
+                i = SkipSpace(json, i);
+                if (i >= json.Length) return broken;
+                var c = json[i];
+                if (c == '}') break;
+                if (c == ',' && !expectKey) { expectKey = true; i++; continue; }
+                if (c != '"' || !expectKey) return broken;
+                var key = ReadString(json, ref i);
+                if (key == null) return broken;
+                i = SkipSpace(json, i);
+                if (i >= json.Length || json[i] != ':') return broken;
+                i = SkipSpace(json, i + 1);
+                if (i >= json.Length) return broken;
+                if (string.Equals(key, "pins", StringComparison.Ordinal))
+                {
+                    pinsCount++;
+                    if (json[i] != '[') return "\"pins\" is not an array (write \"pins\": [] for no pins)";
+                }
+                i = SkipValue(json, i);
+                if (i < 0) return broken;
+                expectKey = false;
+            }
+            if (pinsCount == 0) return "it has no \"pins\" array (write \"pins\": [] for no pins)";
+            if (pinsCount > 1) return "it has more than one \"pins\"";
+            return null;
+        }
+
+        private static int SkipSpace(string s, int i)
+        {
+            while (i < s.Length && (s[i] == ' ' || s[i] == '\t' || s[i] == '\r' || s[i] == '\n' || s[i] == '\uFEFF')) i++;
+            return i;
+        }
+
+        /// <summary><paramref name="i"/> の <c>"</c> から文字列を読み、escape を戻した値を返す（閉じない・escape が不正なら null）。</summary>
+        private static string? ReadString(string s, ref int i)
+        {
+            var value = new StringBuilder();
+            for (i++; i < s.Length; i++)
+            {
+                var c = s[i];
+                if (c == '"') { i++; return value.ToString(); }
+                if (c != '\\') { value.Append(c); continue; }
+                if (++i >= s.Length) return null;
+                switch (s[i])
+                {
+                    case '"': value.Append('"'); break;
+                    case '\\': value.Append('\\'); break;
+                    case '/': value.Append('/'); break;
+                    case 'b': value.Append('\b'); break;
+                    case 'f': value.Append('\f'); break;
+                    case 'n': value.Append('\n'); break;
+                    case 'r': value.Append('\r'); break;
+                    case 't': value.Append('\t'); break;
+                    case 'u':
+                        if (i + 4 >= s.Length
+                            || !int.TryParse(s.Substring(i + 1, 4), System.Globalization.NumberStyles.AllowHexSpecifier,
+                                System.Globalization.CultureInfo.InvariantCulture, out var code)) return null;
+                        value.Append((char)code);
+                        i += 4;
+                        break;
+                    default: return null;
+                }
+            }
+            return null;
+        }
+
+        /// <summary><paramref name="i"/> から値を 1 つ飛ばし、その次の位置を返す（閉じない値は -1）。入れ子は括弧の深さだけを数える。</summary>
+        private static int SkipValue(string s, int i)
+        {
+            if (s[i] == '"') return ReadString(s, ref i) == null ? -1 : i;
+            if (s[i] != '{' && s[i] != '[')
+            {
+                while (i < s.Length && s[i] != ',' && s[i] != '}' && s[i] != ']' && SkipSpace(s, i) == i) i++;
+                return i;
+            }
+            var depth = 0;
+            while (i < s.Length)
+            {
+                var c = s[i];
+                if (c == '"') { if (ReadString(s, ref i) == null) return -1; continue; }
+                if (c == '{' || c == '[') depth++;
+                else if (c == '}' || c == ']') { depth--; if (depth == 0) return i + 1; }
+                i++;
+            }
+            return -1;
         }
 
         private static ContentPinRead Unreadable(string path, string contentSet, string target, string reason) =>

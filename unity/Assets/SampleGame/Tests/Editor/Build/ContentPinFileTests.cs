@@ -99,6 +99,46 @@ namespace SampleGame.Tests.Editor.Build
             AssertNoPin(Read("{\"version\":1,\"pins\":[]}"));
         }
 
+        // 明示の空配列だけが pin なし。字面の空白・key の順・他の key は形を変えない。
+        [TestCase("{ \"version\" : 1 , \"pins\" : [ ] }", TestName = "EmptyPinsWithSpaces")]
+        [TestCase("{\"pins\":[],\"version\":1}", TestName = "EmptyPinsBeforeVersion")]
+        [TestCase("{\"version\":1,\"note\":{\"list\":[1,\"]\",{\"pins\":null}]},\"pins\":[]}", TestName = "EmptyPinsAfterANestedValue")]
+        public void EmptyPinsArray_IsNoPin(string json) => AssertNoPin(Read(json));
+
+        // 版 1 で最上位に pins の配列が 1 つだけ無い文書は、JsonUtility が entry の無い文書と同じに読みうるが、pin なしと読まない
+        // （書き違えた pin の file で head へ黙って切り替えない）。
+        [TestCase("{\"version\":1}", TestName = "PinsKeyMissing")]
+        [TestCase("{\"version\":1,\"pins\":null}", TestName = "PinsNull")]
+        [TestCase("{\"version\":1,\"pins\":{}}", TestName = "PinsEmptyObject")]
+        [TestCase("{\"version\":1,\"pins\":{\"contentSet\":\"spring-full\",\"target\":\"StandaloneWindows64-Player\",\"revision\":\"rev-1\",\"manifestSha256\":\""
+                  + Digest1 + "\"}}", TestName = "PinsObjectOfOneEntry")]
+        [TestCase("{\"version\":1,\"pins\":\"rev-1\"}", TestName = "PinsString")]
+        [TestCase("{\"version\":1,\"pins\":1}", TestName = "PinsNumber")]
+        [TestCase("{\"version\":1,\"pins\":true}", TestName = "PinsBoolean")]
+        [TestCase("{\"version\":1,\"Pins\":[]}", TestName = "PinsKeyInOtherCase")]
+        [TestCase("{\"version\":1,\"pin\":[]}", TestName = "PinsKeyMisspelled")]
+        [TestCase("{\"version\":1,\"note\":{\"pins\":[]}}", TestName = "PinsOnlyInANestedObject")]
+        [TestCase("{\"version\":1,\"note\":\"\\\"pins\\\":[]\"}", TestName = "PinsOnlyInsideAString")]
+        [TestCase("{\"version\":1,\"pins\":[],\"pins\":[]}", TestName = "PinsTwice")]
+        public void VersionOneWithoutOnePinsArray_IsUnreadable(string json) => AssertUnreadable(Read(json), json);
+
+        [Test]
+        public void MisspelledPinsKey_WithAnEntryForTheDeclaration_IsUnreadable_NotNoPin()
+        {
+            // §8 の P1 の例: entry は正しいが key を書き違えた file。pin なしと読むと head を取る。
+            var read = Read("{\"version\":1,\"Pins\":[" + Entry("spring-full", Target, "rev-1", Digest1) + "]}");
+            AssertUnreadable(read, "key の書き違い");
+            Assert.That(read.Problem, Does.Contain("\"pins\""));
+        }
+
+        [Test]
+        public void PinsThatIsNotAnArray_NamesTheReason()
+        {
+            var read = Read("{\"version\":1,\"pins\":null}");
+            AssertUnreadable(read, "null");
+            Assert.That(read.Problem, Does.Contain("\"pins\" is not an array"));
+        }
+
         [TestCase("{ not json", TestName = "BrokenJson")]
         [TestCase("", TestName = "EmptyText")]
         [TestCase("{\"pins\":[]}", TestName = "NoVersion")]
