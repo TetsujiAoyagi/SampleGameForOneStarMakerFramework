@@ -17,7 +17,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は Phase A の A3 の残り。統合案（本書）を commit して Draft PR を作り、外部計画レビューを 1 巡受け、owner が §2 の U1 と凍結を裁定する。A2 の結果と採否は §5.1 にある。必要な権限は push と PR の作成。停止規則は §2。owner の凍結記録が §0 に入るまで B を始めない。C' 用の担当を外部計画レビューで使い切らない（§5）。
+- 引継ぎ票: 次は Phase A の A3 の残り。Draft PR の外部計画レビューの 1 巡目を反映した（§5.1）。cursor[bot] のレビューが届けばその採否を反映し、owner が §2 の U1 と凍結を裁定する。A2 の結果と採否は §5.1 にある。必要な権限は push と PR の更新。停止規則は §2。owner の凍結記録が §0 に入るまで B を始めない。C' 用の担当を外部計画レビューで使い切らない（§5）。
 
 文書にモデル・製品の担当割当を書かない。
 
@@ -68,10 +68,10 @@
 - このスライスが答える問い: program §4 の L1（どの Scene のどの phase が長いか）と L2（出した要求は結局どうなったか）に、DebugStudio が保存した記録と CLI だけで答えられるか。あわせて、観測を 1 つ足す時の経路（触る file と手順）を後続の 4a・4c・4d が同じ形で使えるか、Level を production から設定できるか。
 - 進める最低条件:
   - 不変条件:
-    - **I1 観測は Scene の振る舞いを変えない。** 記録の有無、Level、sink の有無と失敗で、`SceneState` の遷移の列、`OnSceneEvent` の列（種類、identity、状態）、`AddScene` / `UnloadScene` の戻り方（正常、例外の型）が変わらない。崩しうる経路: `TransitionTo` に足す通知が例外を投げて遷移を止める / 早い return の経路に足した記録が `await` を挟んで順序を変える / 合流の待ちに足した `try` が例外の伝搬を変える / 新しく足す記録を `FinishSpan` で出すと、閾値の通知（`TelemetryAlertStream` の購読者）の例外が合流者と早い return へ新しく出る / 新しく足す記録を `StartSpan` で開くと ambient の current span を書き換え、外側の span の log の相関が変わる。探索した境界: `SceneDirector.Loading.cs`・`Unloading.cs`・`SceneDirector.cs`・`SceneLifecycleManager.cs`・`AppTelemetry.cs`。sink の例外は `TelemetrySinkRegistry.Write` が握るので要求へ出ない（A2 で確認）。既存の span の経路（`FinishSpan` の閾値の通知と `NotifyBottleneck`）は今も購読者の例外を呼び出し元へ出し、このスライスはそれを変えない。未確認: `SceneDirector.Transitions.cs` の全文。
+    - **I1 観測は Scene の振る舞いを変えない。** alert の購読者が例外を投げない限り、記録の有無、Level、sink の有無と失敗で、`SceneState` の遷移の列、`OnSceneEvent` の列（種類、identity、状態）、`AddScene` / `UnloadScene` の戻り方（正常、例外の型）が変わらない。崩しうる経路: `TransitionTo` に足す通知が例外を投げて遷移を止める / 早い return の経路に足した記録が `await` を挟んで順序を変える / 合流の待ちに足した `try` が例外の伝搬を変える / 新しく足す記録を `FinishSpan` で出すと、閾値の通知（`TelemetryAlertStream` の購読者）の例外が合流者と早い return へ新しく出る / 新しく足す記録を `StartSpan` で開くと ambient の current span を書き換え、外側の span の log の相関が変わる。探索した境界: `SceneDirector.Loading.cs`・`Unloading.cs`・`SceneDirector.cs`・`SceneLifecycleManager.cs`・`AppTelemetry.cs`。sink の例外は `TelemetrySinkRegistry.Write` が握るので要求へ出ない（A2 で確認）。**保証の対象外（既存の振る舞い。このスライスは直さない）:** 既存の span の経路（`FinishSpan` の閾値の通知と `NotifyBottleneck`）は、alert の購読者の例外を呼び出し元へ出す。`FinishSpan` は Level で落とす時に閾値の判定より前で戻るので、購読者が投げる時は Level で例外の有無が変わる。このスライスが保証するのは、(1) 新しく足す記録がこの通知を通らない事、(2) 足した包みが、既に出ている例外を別の例外に置き換えない事、(3) 購読者が投げる時の例外の出方が、今と同じである事である。未確認: `SceneDirector.Transitions.cs` の全文。
     - **I2 既存の記録の意味を変えない。** 今も記録が出る経路の record は、kind、形、既存の欄の意味、Bottleneck の付き方が変わらない。追加は name、形、空だった `stage` への値、今は記録が出ない経路の新しい行だけである。崩しうる経路: 合流の行が `compare` の `SceneLoad` の件数と中央値を変える / 待ちを含む合流の行に Bottleneck が付き、`compare` の Bottleneck の件数（name を問わず全行を数える）と警告が合流者の数だけ増える / 新しい形を古い DebugStudio が `Unknown` と書く。探索した境界: Unity の Telemetry、`DebugTelemetryPayloadV1.Mapping`、DebugStudio の mapper と `compare`。`TelemetryLogCorrelationTests` は Scene を動かさず、影響しない（A2 で確認）。未確認: Elastic の ingest pipeline が `payload.stage` をどう扱うか。
     - **I3 欠測を 0 と書かない。** 測っていない値を NDJSON の key として出さない。memory を測らない記録（`ScenePhase` と、今は記録が出ない経路の結末）は `Lifecycle` の形で出す。rolling log（`JsonFileTelemetrySink`）は固定の列なので 0 が入るが、`payloadShape` で判別できる事を契約に書く。崩しうる経路: mapping が memory の欄を 0 で埋める / 合流の待ちの間の memory を測らずに前後に同じ値を入れる / record の旧 flat の欄（`sceneFrom`、camera 等）を既定値の 0 で作り、mapper が負の値しか省かないので `sceneFrom: 0` が出る。早い結末の `elapsedMs` は受付から戻るまでを測った値（ほぼ 0）で、欠測ではない。
-    - **I4 同じ要求を 2 回数えない、落とさない。** 公開の `AddScene` / `UnloadScene` の呼び出し 1 回につき、結末の記録がちょうど 1 件出る（Level で落とす場合と、戻らない呼び出しを除く）。崩しうる経路: 合流の経路で先発と合流者の両方が先発の span を閉じる / 例外の経路で `finally` と `catch` の両方が書く / 早い return が記録の前に返る / `UnloadScene` が取消に変えた要求と、取消された `AddScene` の結末を 1 件に混ぜる / `Show` の待ちの中の取消と例外が span を閉じずに抜ける / `finally` の中で `Hide` か `NotifyBottleneck` の購読者が投げて `FinishSpan` に届かない / 子孫の phase の間に来た 2 回目の `UnloadScene` が、早い return を抜けて実際のアンロードと同じ結末を名乗る。
+    - **I4 同じ要求を 2 回数えない、落とさない。** 公開の `AddScene` / `UnloadScene` の呼び出し 1 回につき、結末の記録がちょうど 1 件出る（Level で落とす場合、戻らない呼び出し、既存の span の経路で alert の購読者が投げた場合を除く。`FinishSpan` は閾値の通知を sink への書き込みより前に呼ぶので、購読者が投げるとその記録は出ない。既存の振る舞いで、このスライスは直さない）。崩しうる経路: 合流の経路で先発と合流者の両方が先発の span を閉じる / 例外の経路で `finally` と `catch` の両方が書く / 早い return が記録の前に返る / `UnloadScene` が取消に変えた要求と、取消された `AddScene` の結末を 1 件に混ぜる / `Show` の待ちの中の取消と例外が span を閉じずに抜ける / `finally` の中で `Hide` か `NotifyBottleneck` の購読者が投げて `FinishSpan` に届かない / 子孫の phase の間に来た 2 回目の `UnloadScene` が、早い return を抜けて実際のアンロードと同じ結末を名乗る / `LoadCts.Cancel()` の同期の callback が投げ、`UnloadScene` が例外で抜けるのに `CancelRequested` と書く。
   - 成立条件:
     - **S1** Scene が状態を 1 つ進むたびに、前の状態に居た時間が `ScenePhase` の記録として出る（対象は下の表）。
     - **S2** `AddScene` と `UnloadScene` の全ての戻り方に、結末を `stage` に持つ `SceneLoad` / `SceneUnload` の記録が出る。
@@ -99,16 +99,17 @@
     - `Canceled`: `OperationCanceledException` でロードが中断された。呼び出し元の token による取消も、`UnloadScene` による取消も含む（後者は `AddScene` が正常に戻るが、`isSuccess` は false）。`Show` の待ちの中の取消を含む。取消の後始末が例外を投げて抜けた時も `Canceled` のままである。
     - `Failed`: それ以外の例外で抜けた。`Show` の例外を含む。Stable の後の処理（`afterOnLoadedTask`、保留 unload、transition plan）の例外も含むので、Scene が Stable のまま残っている事がある。
   - `SceneUnload` の結末:
-    - `Completed`: 実際にアンロードして戻った。
+    - `Completed`: アンロードの処理を呼び、例外なく戻った。呼び出しが正常に終わった事だけを表す。`Show` を待つ間に別の要求が除去を終えていると、この呼び出しは何もせずに戻るが、結末は `Completed` である。実際にアンロードされたかは、その identity の `ScenePhase` で読む。
     - `Joined`: 進行中の同じ identity のアンロードを待って戻った（子孫の phase の間に来た 2 回目の要求）。`isSuccess` は待った結果。
     - `NotManaged`: 管理集合に無い。`AlreadyUnloading`: PreUnloading 以降に居る。`AlreadyDeferred`: 既に保留済み。
-    - `CancelRequested`: ロードの取消を頼んだ。取消は PreLoad の hook が token を見る事で効くので、効かない事がある（その時はロードが `Completed` になり、この unload は実行されない）。
+    - `CancelRequested`: ロードの取消を頼み、`LoadCts.Cancel()` が正常に戻った。取消は PreLoad の hook が token を見る事で効くので、効かない事がある（その時はロードが `Completed` になり、この unload は実行されない）。
     - `Deferred`: Stable の後へ保留した。
-    - `Failed`: 例外で抜けた。取消の後始末中（`LoadCanceled`）の Scene への要求を含む。
-  - **出し方:** 今も記録が出る経路は、既存の `StartSpan` / `FinishSpan` のまま `stage` を足す。今は記録が出ない経路（`SceneLoad` の `Joined`、`SceneUnload` の早い 5 つ）と `ScenePhase` は、span を開かずに `AppTelemetry.WriteRecord` で 1 件書く。kind は span、`traceId` と `spanId` は `GenerateId()`、親なし、memory を読まない、旧 flat の欄は欠測の値で作る。閾値の判定と alert を通らず、Bottleneck が付かず、ambient の span を変えない。`CancelRequested` の記録は `LoadCts.Cancel()` の前に書く。`UnloadScene` の `Joined` は、`RemoveScene` を呼ぶ直前に `_inFlightUnloads` に同じ identity があるかで決める。
+    - `Failed`: 例外で抜けた。取消の後始末中（`LoadCanceled`）の Scene への要求と、`LoadCts.Cancel()` の同期の callback が投げた場合を含む。
+  - **出し方:** 今も記録が出る経路は、既存の `StartSpan` / `FinishSpan` のまま `stage` を足す。今は記録が出ない経路（`SceneLoad` の `Joined`、`SceneUnload` の早い 5 つ）と `ScenePhase` は、span を開かずに `AppTelemetry.WriteRecord` で 1 件書く。kind は span、`traceId` と `spanId` は `GenerateId()`、親なし、memory を読まない、旧 flat の欄は欠測の値で作る。閾値の判定と alert を通らず、Bottleneck が付かず、ambient の span を変えない。`CancelRequested` の記録は `LoadCts.Cancel()` が正常に戻った後に書く。`Cancel()` が投げた時は `Failed` を書いて、同じ例外を投げ直す。取消の後始末が同期で走ると、`SceneLoad` の `Canceled` が `SceneUnload` の `CancelRequested` より先に書かれる事がある。`UnloadScene` の `Joined` は、`RemoveScene` を呼ぶ直前に `_inFlightUnloads` に同じ identity があるかで決める。
   - **記録が出ない呼び出し:** 戻らない呼び出し（除去を待つ loop が終わらない等）と、Level で落ちた記録。
   - **Summary の時に残る物:** `ScenePhase` と、Verbose の結末（`AlreadyActive`、`NotManaged`、`AlreadyUnloading`、`AlreadyDeferred`）は出ない。残るのは、呼び出しが Summary 以上を指定した要求の結末である（引数の既定は Summary。`SceneDirectorStreamingBackend` はロードもアンロードも Verbose を指定するので、streaming のセルの要求は Summary では出ない）。保留した unload が実行された事は `ScenePhase` で読むので、Summary では読めない。契約に書く。
-  - **相関:** 新しい ID を足さない。要求と phase を `traceId` で結ばない。保証するのは寿命の区切りだけである: 同じ session の同じ `targetIdentity` の `ScenePhase` を `producerSequence` の順に並べると、`PreLoading` の行から `AfterUnloading` の行までが 1 つの寿命で、寿命は重ならない（管理集合は identity ごとに 1 件で、除去を待ってから次を作る）。要求の行の位置は保証しない。span の終わりに書かれるので、`SceneLoad` の `Completed` はロード側の phase の行より後に来る。Stable の後の保留 unload と transition plan が同じ要求の内側で走れば、アンロード側の phase の行も先に来る。`UnloadScene` に `loadingDisplay` を渡すと、`Hide` を待つ間に次の寿命が始まりうる。祖先や子として再帰でロードされた Scene と、親の unload で落ちた子孫には、自分の要求の行が無い。読む側は、要求の行を、同じ identity で直前に始まった寿命に対応させる。契約に書く。
+  - **相関:** 新しい ID を足さない。要求と phase を `traceId` で結ばない。保証するのは寿命の区切りだけである: 同じ session の同じ `targetIdentity` の `ScenePhase` を `producerSequence` の順に並べると、`PreLoading` の行から `AfterUnloading` の行までが 1 つの寿命で、寿命は重ならない（管理集合は identity ごとに 1 件で、除去を待ってから次を作る）。要求の行の位置は保証しない。span の終わりに書かれるので、`SceneLoad` の `Completed` はロード側の phase の行より後に来る。Stable の後の保留 unload と transition plan が同じ要求の内側で走れば、アンロード側の phase の行も先に来る。`UnloadScene` に `loadingDisplay` を渡すと、`Hide` を待つ間に次の寿命が始まりうる。祖先や子として再帰でロードされた Scene と、親の unload で落ちた子孫には、自分の要求の行が無い。**phase の寿命と要求の結末は、別々に読む。** 要求の行を、行の順から特定の寿命に対応させない（旧い寿命の unload の行が、次の寿命の phase の後に書かれる事がある）。契約に書く。
+  - **L1 と S2 に対して、このスライスで読める範囲:** 「どの phase が長いか」は `ScenePhase` で読める。「受付から Stable まで」は 1 つの値としては出ない。`SceneLoad` の `Completed` の所要は API の呼び出しが戻るまでで、`afterOnLoadedTask`、保留 unload、transition plan を含む。Stable までの時間は、その寿命のロード側の phase の和（待ちを含まない）で読む。program §3.1 の L1 の行と、S2 の後半の記述に、この範囲を書く（AC12）。
   - **時計:** phase の所要は `Stopwatch`、span の所要は既存の時計で、phase の和と span の所要は一致しない（待ちと 2 つの時計）。一致を条件にしない。契約に書く。
 - 受け入れ条件:
 
@@ -116,16 +117,16 @@
 |---|---|---|---|
 | AC1 | Level が Verbose の時、1 枚の Scene（子なし、祖先はロード済み）をロードし、Stable の後にアンロードすると、その identity の `ScenePhase` が状態の順に出る。ロード側は `PreLoading`、`PreLoaded`、`Loading`、`Loaded`、`WaitLoadChildScene`、`Initializing`。アンロード側は `PreUnloading`、`PreUnloaded`、`Unloading`、`Unloaded`、`AfterUnloading`。各行に identity と 0 以上の `elapsedMs` がある | S1 | 不合格: `Stable` の行がある。`AfterUnloading` の行が無い |
 | AC2 | 取消が PreLoad の hook の中で効いた時、対象の identity の `ScenePhase` は、通った状態の行、`LoadCanceled`、`AfterUnloading` の順で終わる。Initializing の間に unload が勝った寿命は、`Initializing` の次が `PreUnloading` で、`Stable` の行が無い | S1 | — |
-| AC3 | `AddScene` の 5 つの結末のそれぞれで、`SceneLoad` がちょうど 1 件、定義した `stage` と `isSuccess` で出る。合流は先発 1 件と合流者ごとに 1 件。`Show` の待ちの中で取り消すと `Canceled` が 1 件出て、`AddScene` は今までどおり `OperationCanceledException` で抜ける。`finally` の `Hide` が投げても記録は 1 件出て、例外は今までどおり出る | S2、I4 | 合格: 同じ identity を 3 回同時に呼ぶと `Completed` 1 件と `Joined` 2 件（`isSuccess` は true）。先発が `UnloadScene` で取り消されると、先発は `Canceled`、合流者は `Joined` で、どちらも `isSuccess` が false、どちらも正常に戻る。不合格: `Joined` が 0 件、または先発の行が 2 件。`Show` の中の取消で 0 件 |
-| AC4 | `UnloadScene` の 8 つの結末のそれぞれで、`SceneUnload` がちょうど 1 件出る。`CancelRequested` の時、その Scene を作っていた `AddScene` の結末は別の 1 件として出る（取消が効けば `Canceled`、hook が token を見なければ `Completed`）。2 件の identity は違う事がある（祖先や子として作られた Scene への unload）。子を持つ Scene のアンロード中の 2 回目の要求は `Joined`、保留済みへの再要求は `AlreadyDeferred` | S2、I4 | 不合格: 子孫の phase の間の 2 回目の要求が `Completed` になる |
-| AC5 | 観測の失敗経路: (a) phase の通知先が例外を投げる（`SceneLifecycleManager` の単体）、(b) sink が例外を投げる、(c) Level が `off`、(d) sink が無い、(e) alert の購読者が例外を投げ、`SceneLoadMs` の閾値を 0 にして合流と早い return を通す。どれでも、`SceneState` の列、`OnSceneEvent` の（種類、identity、状態）の列、戻り方（正常か、例外の型）が、観測が通常の時と同じである。(e) では合流者と早い return から例外が出ず、新しく足した行に Bottleneck の tag が無い | I1、I2 | 不合格: (e) で合流者の `AddScene` が例外で抜ける |
+| AC3 | `AddScene` の 5 つの結末のそれぞれで、`SceneLoad` がちょうど 1 件、定義した `stage` と `isSuccess` で出る。合流は先発 1 件と合流者ごとに 1 件。`Show` の待ちの中で取り消すと `Canceled` が 1 件出て、`AddScene` は今までどおり `OperationCanceledException` で抜ける。`finally` の `Hide` が投げても記録は 1 件出て、例外は今までどおり出る。`Hide` が例外 E1 を投げ、さらに alert の購読者が投げる時も、`AddScene` から出るのは E1 である（記録は出ない事がある） | S2、I4 | 合格: 同じ identity を 3 回同時に呼ぶと `Completed` 1 件と `Joined` 2 件（`isSuccess` は true）。先発が `UnloadScene` で取り消されると、先発は `Canceled`、合流者は `Joined` で、どちらも `isSuccess` が false、どちらも正常に戻る。不合格: `Joined` が 0 件、または先発の行が 2 件。`Show` の中の取消で 0 件 |
+| AC4 | `UnloadScene` の 8 つの結末のそれぞれで、`SceneUnload` がちょうど 1 件出る。`CancelRequested` の時、その Scene を作っていた `AddScene` の結末は別の 1 件として出る（取消が効けば `Canceled`、hook が token を見なければ `Completed`）。2 件の identity は違う事がある（祖先や子として作られた Scene への unload）。子を持つ Scene のアンロード中の 2 回目の要求は `Joined`、保留済みへの再要求は `AlreadyDeferred`。`LoadCts.Cancel()` の同期の callback が投げる時は `Failed` が 1 件出て、`UnloadScene` は今までどおりその例外で抜ける | S2、I4 | 不合格: 子孫の phase の間の 2 回目の要求が `Completed` になる |
+| AC5 | 観測の失敗経路: (a) phase の通知先が例外を投げる（`SceneLifecycleManager` の単体）、(b) sink が例外を投げる、(c) Level が `off`、(d) sink が無い、(e) alert の購読者が例外を投げ、`SceneLoadMs` の閾値を 0 にして合流と早い return を通す。どれでも、`SceneState` の列、`OnSceneEvent` の（種類、identity、状態）の列、戻り方（正常か、例外の型）が、観測が通常の時と同じである。(e) では合流者と早い return から例外が出ず、新しく足した行に Bottleneck の tag が無い。既存の span の経路で購読者が投げる時の例外の出方（型と、どの呼び出しから出るか）は、このスライスの前と同じである | I1、I2 | 不合格: (e) で合流者の `AddScene` が例外で抜ける |
 | AC6 | 今も記録が出る経路の record は、このスライスの前後で kind、形、`stage` 以外の欄が同じである。`compare` は `SceneLoad` の所要の集計から `stage` が `Joined` の行だけを外し、他は今までどおり数える（`stage` の無い古い capture は全行）。Bottleneck の件数の数え方は変えない | I2 | 不合格: `Joined` の行が中央値に入る。`AlreadyActive` の行が集計から消える |
 | AC7 | `Lifecycle` の形の行は、NDJSON の `payload` に `shape`、`targetIdentity`、`stage` だけを持ち、memory と frame の key を持たない。旧 flat の memory、cpu / gpu、`sceneFrom` / `sceneTo`、camera の key も持たない。mapper は形 5 を `Lifecycle` と書く | I3、S4 | 不合格: `managedDeltaBytes: 0` がある。`sceneFrom: 0` がある。`shape: "Unknown"` |
 | AC8 | `telemetry:level` が `verbose` / `summary` / `off`（大小文字を区別しない）の時、`AppTelemetry.Level` がその値になる。省略と空文字は既定を使う。既定は `Debug.isDebugBuild` が true（Editor と Development Build）なら `Verbose`、false なら `Summary`（U1）。読めない値は既定を使い、logger ができた後に warning を 1 回出す | S3 | — |
 | AC9 | CLI の `telemetry --input <file>...` が、`--name`・`--target`・`--stage`・`--session`（どれも省略可、繰り返し可、完全一致）で絞った行を、入力の行の順に、保存された行のまま stdout へ出す。入力の検査（UTF-8、schema、同じ行の重複の除去、食い違う重複は exit `2`）と exit（`0` 読めた、`2` 使い方か入力の不正、`1` file を開けない）は `compare` と同じ。違う所は 4 つ: `--session` を省くと全 session を対象にする（`sessionId` の無い行も出す）。該当 0 件は exit `0` で出力が空。`serviceStatus` の行は出さない。改行で終わらない最後の行は書きかけとして飛ばし、stderr に 1 行出す。書き手が開いている file も読める | S5 | 不合格: DebugStudio の起動中に保存中の file を渡すと exit 1。書きかけの最後の行で exit 2 |
 | AC10 | Telemetry パネルの 1 行に、payload に `targetIdentity` / `stage` がある時だけ `target=` / `stage=` が付く | S6 | — |
 | AC11 | 実経路の確認: Editor の Play で DebugStudio をつなぎ、Title から InGame へ進めた後、保存された file をその run の session で絞って CLI で読むと、`Spring_Cell_0_4` の `ScenePhase` のロード側の 6 行が状態の順に、`producerSequence` が増える並びで返り、同じ identity の `SceneLoad`（`Completed`）が 1 件以上ある | S4、S5、問いの全体 | 不合格: file に `ScenePhase` が無い。`stage` が欠ける。別の run の行で合格になる |
-| AC12 | program §3.1 の「観測を 1 つ足す時に触る所」が、このスライスで実際に触った file と手順（既存の欄で足りる時 / 欄を足す時）に書き換わり、L1・L2 の行が更新される。Architecture §28 に、結末の語彙、phase の読み方、Summary の時に残る物、相関で保証する範囲がある | S7 | — |
+| AC12 | program §3.1 の「観測を 1 つ足す時に触る所」が、このスライスで実際に触った file と手順（既存の欄で足りる時 / 欄を足す時）に書き換わり、L1・L2 の行が更新される。L1 と S2 に対して読める範囲（§2）が書かれる。Architecture §28 に、結末の語彙、phase の読み方、Summary の時に残る物、相関で保証する範囲、alert の購読者が投げる時に記録が出ない場合の説明がある | S7 | — |
 
 - ここでは答えない問いと所有する後続スライス:
   - 政策の待ち（desired に入ってから発行まで）と S1〜S3・S5: S-9-4a（`STREAMING_S9_PROGRAM.md` §9）。
@@ -135,6 +136,8 @@
   - span の時計と memory の帰属の修正: 所有者なし（program §12 の未検証に残す）。
   - 保留された unload が実行された事を 1 件の記録で読む口: 後続の入力。このスライスでは、その identity の `PreUnloading` 以降の `ScenePhase` で読む。
   - 要求と phase を `traceId` / `parentSpanId` で結ぶ事（A2 の代替構成の案）: 後続の入力。このスライスは寿命の区切りだけを保証する。戻す契機は、S-9-4a の S2（desired から Stable まで）か実経路の読み手が、要求と phase の正確な対応を要する時。
+  - alert の購読者の例外を `AppTelemetry` が握るか、閾値の通知を sink への書き込みの後に動かすか: 所有者なし。program §12 の未検証に残す。このスライスは既存の出方を変えない（I1 の保証の対象外）。
+  - `UnloadScene` の `Completed` が実際のアンロードを表すようにする事（`RemoveScene` の側で観測した結果を運ぶ）: 後続の入力。このスライスでは `ScenePhase` で読む。
   - 祖先や子として作られた Scene への保留が消費されずに残る経路（§1 の A2 の事実）: 所有者なし。program §12 の未検証に、読解の結果として残す。このスライスの記録は、その identity への要求が `AlreadyDeferred` を返し続ける形で、これを読めるようにする。
 - スライス分割の判断: 契機は「独立した変更理由の混在」（OSM の発行、Level の設定、DebugStudio の読む口）。**分割しない。** program §4 の規則 5 は、観測を DebugStudio で読める所まで通して 1 つと数える。OSM の発行だけのスライスは、問い（DebugStudio で答えられるか）に答えない。Level の設定は 40 行前後で、別のスライスにする費用の方が大きい。実装の順は §4 で OSM、DebugStudio の順に分け、実装の変更が 1,800 行を超える見込みになったら A へ戻して DebugStudio の読む口を分ける。
 - 判定定義: GO は、AC1〜AC12 の全部が判定必須テストと検証経路の証拠で確認でき、不変条件 I1〜I4 への違反が無い事。NO-GO はそれ以外。
@@ -156,7 +159,7 @@
   - **U1 省略時の Level の既定を build の種類で変えるか。**
     - 推奨: 変える（AC8 のとおり。debug build は `Verbose`、それ以外は `Summary`）。
     - 理由: `TelemetryLevel` の文書コメントが意図として書いている既定で、今は設定する code が無いだけである。Release の Player が何も設定せずに Verbose の記録（`ProfilerSummary`、`CameraSystemSnapshot`、このスライスの `ScenePhase`）を出し続けるのは、その意図に反する。戻すのは設定の 1 行（`telemetry:level=verbose`）で済む。
-    - 影響: Release の Player は、設定しない限り `ProfilerSummary`、`CameraSystemSnapshot`、`ScenePhase`、Verbose の結末を出さなくなる。S-9-6（Player での確認）は `telemetry:level=verbose` を渡して行う。
+    - 影響: Release の Player は、設定しない限り `ProfilerSummary`、`CameraSystemSnapshot`、`ScenePhase`、Verbose の結末を出さなくなる。streaming のセルの要求も Summary では出ないので、診断用の capture は `telemetry:level=verbose` を明示して取る（S-9-6 の Player での確認も同じ）。常時の要約に要る観測は後続で整える。既定を変える事で費用が減ったという主張は、S-9-4c が測るまでしない。
     - 認めない時: 既定は全ての build で `Verbose` のままにし、AC8 の既定の文を「`Verbose`」に変え、`TelemetryLevel` の文書コメントを実装に合わせて直す。Release の既定は、S-9-4c が Summary と Off の費用を測った後に決める。
 - A3 で主担当が決めた項目（初稿の未決）:
   - U2 `Stable` に居た時間は記録に出さない。常駐の時間で、ロードとアンロードの段ではない。
@@ -176,8 +179,8 @@
 | `…/Runtime/SceneSystem/SceneLifecycleManager.cs` | 任意の通知先（internal の interface 1 つ）へ、状態を書き換えた後に、終わった状態と居た時間（tick）を渡す。今の phase を閉じて同じ通知先へ渡す口（2 回呼んでも 1 回しか渡さない。状態は変えない）。通知の例外は握って遷移を止めない。既存の `_lastPhaseElapsedMs` の行は変えない | Scene ごと | internal | `SceneLifecycleManagerTests` | 113 → +40 |
 | `…/Runtime/SceneSystem/Diagnostics/SceneTelemetry.cs`（新） | 観測モデル（結末の列挙、phase の値）と、それを `TelemetryRecord` に写す薄い adapter。identity を持つ phase の通知先（Scene ごとに 1 個）。SceneDirector の状態を持たない。namespace は `OneStarMaker.Runtime.SceneSystem` | static と、Scene の寿命の通知先 | internal | 新しい単体テスト | 0 → 160 |
 | `…/Runtime/SceneSystem/SceneDirector.cs` | `_inFlightAddScenes` の completion が先発の結末を運ぶ型になる（field の型だけ） | SceneDirector | 変更なし | Scene のテスト群 | B が着手時に現在値を記録 → +5 |
-| `…/Runtime/SceneSystem/SceneDirector.Loading.cs` | `AddSceneCore` が結末を返す。合流者は先発の結末を受けて `Joined` を書く。`Show` の周りに、記録して投げ直すだけの `try` / `catch` を置く。`finally` の `Hide` と `NotifyBottleneck` を内側の `try` / `finally` で包み、`FinishSpan` に必ず届かせる。各結末に `stage` を付ける。Scene の生成時（最初の `ExecutePreLoad` より前）に通知先を付ける | SceneDirector | 変更なし | 同上 | 747 → +70 |
-| `…/Runtime/SceneSystem/SceneDirector.Unloading.cs` | 早い return の 5 経路で記録を書く。`Joined` を判定する。通常の結末に `stage` を付ける。`finally` を `Loading.cs` と同じ形で包む。除去の 2 箇所で最後の phase を閉じる | SceneDirector | 変更なし | 同上 | 478 → +65 |
+| `…/Runtime/SceneSystem/SceneDirector.Loading.cs` | `AddSceneCore` が結末を返す。合流者は先発の結末を受けて `Joined` を書く。`Show` の周りに、記録して投げ直すだけの `try` / `catch` を置く。`finally` の `Hide` と `NotifyBottleneck` が投げた時も `FinishSpan` を呼ぶ。その時の `FinishSpan` の例外は握り、先に出ていた例外を投げ直す（例外を置き換えない）。先に例外が出ていない時の `FinishSpan` の例外は、今までどおり出す。各結末に `stage` を付ける。Scene の生成時（最初の `ExecutePreLoad` より前）に通知先を付ける | SceneDirector | 変更なし | 同上 | 747 → +70 |
+| `…/Runtime/SceneSystem/SceneDirector.Unloading.cs` | 早い return の 5 経路で記録を書く。`LoadCts.Cancel()` の周りに、`Failed` を書いて投げ直すだけの `try` / `catch` を置く。`Joined` を判定する。通常の結末に `stage` を付ける。`finally` を `Loading.cs` と同じ形で包む。除去の 2 箇所で最後の phase を閉じる | SceneDirector | 変更なし | 同上 | 478 → +65 |
 | `tools/DebugStudio/src/DebugStudio.App/Core/Services/TelemetryRecordExportMapper.cs` | 形 5 の名前 | — | — | `DebugStudio.App.Tests` | 187 → +1 |
 | `…/DebugStudio.App/Core/Formatting/DebugStudioTextFormatter.cs` | 1 行に `target=` / `stage=` | — | — | 同上 | 227 → +10 |
 | `…/DebugStudio.Cli/Offline/TelemetryNdjsonReader.cs` | 読み込みの検査（UTF-8、schema、重複）の loop は 1 つのままにし、session を選ぶ条件、file の開き方（共有）、書きかけの最後の行の扱いを呼ぶ側が渡す。`LocatedTelemetry` が元の行を持つ。「両方の session に行が要る」検査は `compare` の側へ移す | — | internal | `DebugStudio.Cli.Tests` | 276 → +50 |
@@ -208,7 +211,7 @@
   - asmdef の参照、§3 に無い公開の型、`SceneState`、`SceneEvent` の変更が要ると分かった。
   - 「同じ identity の寿命は重ならない」が成り立たない経路が見つかった（相関の前提が崩れる）。要求の行の位置が前後する事は、これに当たらない（§2 の相関）。
   - yaml の欄、Contracts の生成物、Elastic の template の変更が要ると分かった。
-  - 結末をちょうど 1 件にするために、§3 に書いた範囲（`Show` の周りの記録して投げ直す `try` / `catch`、`finally` の内側の `try` / `finally`、in-flight の completion が結末を運ぶ事、`AddSceneCore` が結末を返す事、`_inFlightUnloads` を読む判定）を超えて、要求の制御の流れを変える必要が出た。
+  - 結末をちょうど 1 件にするために、§3 に書いた範囲（`Show` と `LoadCts.Cancel()` の周りの記録して投げ直す `try` / `catch`、`finally` の中で `FinishSpan` に届かせる包み、in-flight の completion が結末を運ぶ事、`AddSceneCore` が結末を返す事、`_inFlightUnloads` を読む判定）を超えて、要求の制御の流れを変える必要が出た。
   - 実装の変更が 1,800 行を超える見込みになった。
 - 対象外を維持する方法: `Streaming/`、`AssetManagement/`、`Debug/Profiler/`、SampleGame、`tools/Harness/` を変更しない。`protocol/debugsocket/` と `DebugStudio.Contracts` と `elastic/` を変更しない。変更が要る時は差し戻す。
 
@@ -223,7 +226,7 @@
 - 差し戻し中の起点 `-Filter`: `pwsh tools/run-tests.ps1 -Filter 'OneStarMaker\.Tests\.(Scene|Foundation)\.'`（名前空間は B が実際の物に合わせる）。DebugStudio は `dotnet test tools/DebugStudio/DebugStudio.sln --filter "FullyQualifiedName~Telemetry|FullyQualifiedName~Cli"`。
 - 判定必須テスト（GO 候補 head）: 全 EditMode 回帰（`pwsh tools/run-tests.ps1`）、`dotnet test tools/DebugStudio/DebugStudio.sln` の全件、`pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`。
 - 全 EditMode 回帰の適用除外: なし
-- 統合・Unity テスト: AC1〜AC5 は既存の `TestableSceneDirector` と `FakeTelemetrySink` の上の EditMode テストで閉じる（合流は `SceneDirectorConcurrentAddSceneTests`、取消は `SceneDirectorCancellationTests`、失敗は `SceneDirectorFailedLoadCleanupTests` の形に足す）。待ちは既存の gate（`UniTaskCompletionSource`、`SceneLoadGates` 等）で作り、新しい `Deferred` の test は `UniTask.Yield()` の回数に頼らない。足す test double: 例外を投げる sink、例外を投げる alert の購読者、`Show` で token を待つ `ILoadingDisplay`、`Hide` で例外を投げる `ILoadingDisplay`。
+- 統合・Unity テスト: AC1〜AC5 は既存の `TestableSceneDirector` と `FakeTelemetrySink` の上の EditMode テストで閉じる（合流は `SceneDirectorConcurrentAddSceneTests`、取消は `SceneDirectorCancellationTests`、失敗は `SceneDirectorFailedLoadCleanupTests` の形に足す）。待ちは既存の gate（`UniTaskCompletionSource`、`SceneLoadGates` 等）で作り、新しい `Deferred` の test は `UniTask.Yield()` の回数に頼らない。足す test double: 例外を投げる sink、例外を投げる alert の購読者、`Show` で token を待つ `ILoadingDisplay`、`Hide` で例外を投げる `ILoadingDisplay`、`Show` を gate で止められる `ILoadingDisplay`（待つ間に別の要求が除去を終える場合）、取消の callback で例外を投げる PreLoad の hook。
 - 操作・実行時・目視条件の検証経路:
   - **AC11（実経路）。** 担当: 動作確認の実行担当（B と別の session が望ましい。判定の入力にするなら B 以外）。環境: 対象 head の検証用の checkout、Windows、Editor。手順は `tools/Harness/README.md` の「実機の検証の scenario」の基盤の上に case を 1 つ書く（`scenario-editor-smoke.ps1` の形）。
     1. `Start-ScenarioHelper` で DebugStudio を `--listen` で起動し、起動の直前の時刻を控える。保存先は既定の `LocalAppData/DebugStudio/telemetry` である（起動時に変える口は無い）。
@@ -274,7 +277,13 @@
   - 不採用（後続の入力）: 要求と phase を `traceId` / `parentSpanId` で結ぶ案。`ScenePair` と保留の集合に要求の link を持たせ、6 箇所の追加と削除を揃える必要があり、SceneDirector の状態が増える。L1 と L2 は寿命の区切りと要求ごとの結末で答えられるので、正確な対応が要ると分かった時に足す（§2 の後続）。
   - 不採用: 保留の実行を 1 件の記録にする（初稿のとおり phase で読む）。結末を導く `scenes` の CLI（`telemetry` で絞った行で足りる）。`Stable` の滞在の記録（U2）。読めない値で起動を止める（初稿のとおり warning と既定）。
   - owner の項目へ: Level の既定を全ての build で `Verbose` のままにする案は、U1 の「認めない時」として書いた。
-- **A3 統合担当・モデル・採否:** Claude Fable 5.2 / Anthropic（owner の指定）。A2 の指摘の根拠のうち、採否を左右する物は base の code を自分で読んで確かめた（`SceneDirector.Loading.cs` の `AddScene` と `AddSceneCore`、`SceneDirector.Unloading.cs` の `UnloadScene` と除去の 2 箇所、`SceneLifecycleManager.cs`、`AppTelemetry.cs` の `FinishSpan`・`WriteRecord`・registry・alert、Foundation の `AssemblyInfo.cs`、`RuntimeTelemetryMetadataFactory.cs`、DebugStudio の writer・reader・`RunComparison`・mapper）。採否は上の各項のとおり。統合案は A2 の後に変えた設計（出し方、結末の語彙、相関、reader の分け方）を含むが、変更後の独立した再レビューはしていない。外部計画レビューは未実施。owner の採否と凍結は未実施。
+- **A3 統合担当・モデル・採否:** Claude Fable 5.2 / Anthropic（owner の指定）。A2 の指摘の根拠のうち、採否を左右する物は base の code を自分で読んで確かめた（`SceneDirector.Loading.cs` の `AddScene` と `AddSceneCore`、`SceneDirector.Unloading.cs` の `UnloadScene` と除去の 2 箇所、`SceneLifecycleManager.cs`、`AppTelemetry.cs` の `FinishSpan`・`WriteRecord`・registry・alert、Foundation の `AssemblyInfo.cs`、`RuntimeTelemetryMetadataFactory.cs`、DebugStudio の writer・reader・`RunComparison`・mapper）。採否は上の各項のとおり。統合案は A2 の後に変えた設計（出し方、結末の語彙、相関、reader の分け方）を含むが、変更後の独立した再レビューはしていない。owner の採否と凍結は未実施。
+- **外部計画レビュー 1 巡目（PR #234、対象は head `5c577374`）。** owner のアカウントから投稿されたレビュー。担当のモデルは本文に無く、確認できていない。結論は「目的と構成は支持。凍結前に P1 の 2 件を解消」。2 件とも統合担当が base の code で確かめ、採用した。採否の裁定は owner の凍結判断で確定する。
+  - P1「I1 と I4 を今の `FinishSpan` のままでは同時に満たせない」: `FinishSpan` は閾値の通知を sink への書き込みより前に呼ぶので、購読者が投げると記録が出ない。足した `finally` の中で購読者が投げると、先に出ていた例外が置き換わる。Level で落とす時は通知より前で戻るので、Level で例外の有無が変わる。`LoadCts.Cancel()` の同期の callback が投げると、`CancelRequested` と書いた後に例外で抜ける。採用: alert の購読者が投げる既存の経路を I1 と I4 の保証の対象外と明記し、包みは先の例外を置き換えない形にした。`CancelRequested` は `Cancel()` が戻った後に書き、投げた時は `Failed` にした。AC3〜AC5 に場合を足した。既存の alert の出方の修正は後続へ送った。
+  - P1「寿命の区切りと要求の対応を混同しない」: 「要求の行を直前に始まった寿命に対応させる」は、直前に書いた反例で誤って結ぶ。`Show` を待つ間に別の要求が除去を終えると、後発の `UnloadScene` は何もせずに戻り、「実際にアンロードした」を満たさない。L1 の「受付から Stable まで」は span の所要と同じ値ではない。採用: 対応の規則を削除して別々に読む契約にした。`SceneUnload` の `Completed` を「例外なく戻った呼び出し」に限定した。L1 と S2 に対して読める範囲を §2 と AC12 に書いた。
+  - U1（非ブロッカー）: build の種類で既定を変える案に賛成。診断用の capture は明示の Verbose で取る事と、費用の主張を S-9-4c までしない事を U1 に足した。
+  - 影響する A2 の観点の再レビュー: 行わない。変更は、保証の範囲を狭めて明記した事、結末の定義を code の出口に合わせた事、誤った読み方の規則の削除で、配置・依存・所有・寿命は変えていない。包みが 1 つ増えた（`Cancel()` の周り）が、§3 の他の包みと同じ「記録して投げ直す」形である。
+  - cursor[bot] のレビューは依頼済みで、この版の時点では届いていない。
 
 ## 6. Phase B 実装結果
 
