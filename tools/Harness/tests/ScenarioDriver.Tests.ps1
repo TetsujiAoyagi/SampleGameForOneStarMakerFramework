@@ -386,9 +386,14 @@ try {
         }
 
         Run 'S4-3d the base selection scenario dry-run passes every case in the HANDOFF order and starts no process' {
-            # P1・E1・E2 の固定 patch と同じ path に、fixture の tracked の file を変える patch を置く（dry-run でも patch は当てて戻す）。
+            # 固定 patch と同じ path に、Title.uxml の節・他の file の節・新しい file の節を持つ patch を置く。S0 は Title.uxml の節だけを
+            # 切り出す（dry-run では管理する file に書かず、P1・E1・E2 は patch を当てない）。
             $patchPath = 'unity/Assets/SampleGame/Tests/Editor/Build/PlayerOverlayEdits/ac01-title.patch'
-            $fx = New-FixtureRepo { param($repo) Write-Text (Join-Path $repo $patchPath) "diff --git a/data/value.txt b/data/value.txt`n--- a/data/value.txt`n+++ b/data/value.txt`n@@ -1 +1 @@`n-one`n+two`n" }
+            $titlePath = 'unity/Assets/SampleGame/OutGame/Title/Title.uxml'
+            $titleSection = "diff --git a/$titlePath b/$titlePath`n--- a/$titlePath`n+++ b/$titlePath`n@@ -1 +1 @@`n-title`n+edited`n"
+            $patchText = "diff --git a/data/value.txt b/data/value.txt`n--- a/data/value.txt`n+++ b/data/value.txt`n@@ -1 +1 @@`n-one`n+two`n" + $titleSection +
+                "diff --git a/data/added.txt b/data/added.txt`nnew file mode 100644`n--- /dev/null`n+++ b/data/added.txt`n@@ -0,0 +1 @@`n+added`n"
+            $fx = New-FixtureRepo { param($repo) Write-Text (Join-Path $repo $patchPath) $patchText; Write-Text (Join-Path $repo $titlePath) "title`n" }
             $place = Join-Path $fx.Fixture 'osm-v'
             foreach ($name in 's43d-X', 's43d-Y') {
                 Invoke-Git $fx.Repo @('worktree', 'add', '-q', '--detach', (Join-Path $place $name)) | Out-Null
@@ -404,10 +409,15 @@ try {
             $order = ($ends | ForEach-Object { $_.case }) -join ','
             Assert ($code -eq 0 -and $order -ceq 'S0,P1,P2,E1,E2,E3,E4,E5,E6,E7,Cleanup' -and @($ends | Where-Object { $_.base -cne 'ok' }).Count -eq 0) "s43d dry-run exit $code order $order"
             Assert (@($records | Where-Object { $_.Contains('event') -and $_.event -cin 'helper-start', 'editor-start', 'batch-start', 'command' }).Count -eq 0) 'dry-run started a process'
+            $edits = @($records | Where-Object { -not $_.Contains('event') -and $_.step -ceq 'title-edit' })
+            $expected = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.UTF8Encoding]::new($false).GetBytes($titleSection))).ToLowerInvariant()
+            Assert ($edits.Count -eq 1 -and $edits[0].sha256 -ceq $expected -and @($edits[0].sourceSections).Count -eq 3) "s43d title edit $(ConvertTo-Json -InputObject $edits -Compress -Depth 4)"
+            Assert (@($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-start' -and @($_.patches).Count -gt 0 }).Count -eq 0) 'dry-run applied a patch'
             foreach ($name in 's43d-X', 's43d-Y') {
                 $root = Join-Path $place $name
-                Assert ((Invoke-Git $root @('status', '--porcelain')) -eq $null -and (Read-Bytes (Join-Path $root 'data/value.txt')) -ceq "one`n") "$name not restored"
+                Assert ((Invoke-Git $root @('status', '--porcelain')) -eq $null -and (Read-Bytes (Join-Path $root 'data/value.txt')) -ceq "one`n" -and (Read-Bytes (Join-Path $root $titlePath)) -ceq "title`n") "$name not restored"
                 Assert (-not [IO.File]::Exists((Join-Path $root 'unity/UserSettings/OSMContentPin.json'))) "$name dry-run wrote the pin file"
+                Assert (-not [IO.File]::Exists((Join-Path $root 'unity/UserSettings/OSMS43dTitleEdit.patch'))) "$name dry-run wrote the edit patch"
                 Assert (-not [IO.File]::Exists((Join-Path $root 'unity/UserSettings/OSMContentOrigin.json'))) "$name dry-run wrote the origin settings"
             }
             Assert (-not [IO.Directory]::Exists((Join-Path (Get-RunRoot $fx 's43d' 'd1') 'evidence'))) 'dry-run saved evidence'

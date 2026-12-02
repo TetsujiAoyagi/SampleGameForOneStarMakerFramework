@@ -7,7 +7,8 @@
     HANDOFF §5 の順で S0・P1・P2・E1・E2・E3・E4・E5・E6・E7・Cleanup を走らせる。
     checkout の用意と事前確認、patch の適用と復元、process の起動と終了の確認、Editor の adapter、run の root と
     外部 root、証拠の置き場は基盤が持つ（契約は tools/Harness/README.md の「実機の検証の scenario」）。
-    この file が持つのは S4-3d に固有の物だけ: case の列、設定と pin の file、publish の結果の写し、eval の code、保存する証拠。
+    この file が持つのは S4-3d に固有の物だけ: case の列、設定と pin の file、固定 patch から切り出した編集の patch、
+    publish の結果の写し、eval の code、保存する証拠。
 
     E 系列の R1・D1・R2・D2 は、P1・P2 が run の外部 root に写した `last-result.json` からだけ読む（X の今の結果 file は読まない）。
     写しが無ければ case を止める（-Only で E 系列から続けた時も同じ）。
@@ -54,6 +55,9 @@ $requestScript = 'tools/content-acquire-request.ps1'
 $transportRelative = 'artifacts/bs2b/transport'
 $headRelative = ".origin/$purpose/$target.json"
 $patch = 'unity/Assets/SampleGame/Tests/Editor/Build/PlayerOverlayEdits/ac01-title.patch'
+# P1・E1・E2 が当てる編集（Get-TitleEditPatch）。固定 patch の Title.uxml の節だけを、S0 が X と Y の管理する file に書く。
+$titleEditTarget = 'unity/Assets/SampleGame/OutGame/Title/Title.uxml'
+$titleEditPatch = 'unity/UserSettings/OSMS43dTitleEdit.patch'
 $launcher = 'SampleGame.DependOnAll.Editor.Build.ContentAcquireLauncher'
 $outcomesKey = 'OSM.ContentAcquire.Outcomes.v1'
 $recordKey = 'OSM.PlayEntry.Record.v1'
@@ -189,6 +193,24 @@ function Set-DeliverySettings([psobject]$Context, [string]$CachePurpose) {
 function Set-Origins([psobject]$Context, [string]$LocalRoot, [string]$LanBaseUrl = '') {
     [void](Set-ScenarioFile $Context -Checkout 'Y' -Path $originSettings -Content (ConvertTo-Json -InputObject @{ originRoot=$LocalRoot; lanBaseUrl=$LanBaseUrl }))
     Write-ScenarioRecord $Context @{ step='origins'; originRoot=$LocalRoot; lanBaseUrl=$LanBaseUrl }
+}
+
+function Get-TitleEditPatch([string]$Root) {
+    # 固定 patch から Title.uxml の節（`diff --git` から次の `diff --git` の前まで）だけを切り出す。固定 patch の他の節は新しい
+    # file（TitleS42Token.uxml と .meta）を足し、Title.unity の参照をその guid に替える。それを含めて publish すると、patch の
+    # 無い checkout（E3）では記録の閉包の asset が手元に無く、上書きの計画が Title を作り直せない root（SourceAbsent）にして
+    # base の版で載せる（18 章「作り直せない root の理由」）。E3 が「触っていない差が上書きに入る」を見るには、閉包にある既存の
+    # file だけを変える編集が要る（HANDOFF §6 の差し戻しの B（2 巡目））。X と Y には同じ bytes を当てる（E1 の S2）。
+    # 当てるのは基盤の -Patches（file 全体を当てる）なので、切り出した節を checkout の中の管理する file に置いて渡す。
+    $source = Join-Path $Root $patch
+    $text = [IO.File]::ReadAllText($source, [Text.UTF8Encoding]::new($false))
+    $header = "diff --git a/$titleEditTarget b/$titleEditTarget"
+    $sections = @([regex]::Split($text, '(?m)^(?=diff --git )') | Where-Object { $_ })
+    $picked = @($sections | Where-Object { $_.StartsWith($header + "`n") -or $_.StartsWith($header + "`r`n") })
+    if ($picked.Count -ne 1) { throw "固定 patch に $titleEditTarget の節が 1 つではありません（$($picked.Count) 個）: $source" }
+    if ($picked[0] -match '(?m)^(new|deleted) file mode') { throw "固定 patch の $titleEditTarget の節が file を足すか消します: $source" }
+    return [pscustomobject]@{ Source=$source; SourceSha256=(Get-FileHash -Algorithm SHA256 -LiteralPath $source).Hash.ToLowerInvariant()
+        Text=$picked[0]; Sections=@($sections | ForEach-Object { ($_ -split "`r?`n", 2)[0] }) }
 }
 
 function Get-XOrigin([psobject]$Context) { return Join-Path $Context.Roots['X'] $transportRelative }
@@ -500,25 +522,35 @@ Add-ScenarioCase $scenario -Name 'S0' -Checkout 'Y' -Body {
     if (Test-Path -LiteralPath $selection) { [void](Save-Evidence $context -Name 'S0-selection-before.json' -Path $selection) }
     Set-DeliverySettings $context 'cache'
     Set-Origins $context (Get-XOrigin $context)
+    # P1・E1・E2 の編集を X と Y に置く（Cleanup で書く前へ戻す）。-DryRun では書かないので、その 3 case は patch を当てない。
+    $edit = Get-TitleEditPatch $context.Roots['X']
+    $bytes = [Text.UTF8Encoding]::new($false).GetBytes($edit.Text)
+    foreach ($checkout in 'X', 'Y') { [void](Set-ScenarioFile $context -Checkout $checkout -Path $titleEditPatch -Content $bytes) }
+    $editSha256 = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData($bytes)).ToLowerInvariant()
+    Write-ScenarioRecord $context @{ step='title-edit'; source=$patch; sourceSha256=$edit.SourceSha256; sourceSections=$edit.Sections; path=$titleEditPatch; sha256=$editSha256; target=$titleEditTarget }
+    [void](Save-Evidence $context -Name 'title-edit.patch' -Content $edit.Text)
     return Invoke-EditorCase $context {
         param($session, $summary)
         $summary.identity = Read-ScenarioEditor $context $session -Code 'return UnityEngine.Application.unityVersion + "|" + System.IO.Path.GetDirectoryName(UnityEngine.Application.dataPath);'
     }
 }
 
-Add-ScenarioCase $scenario -Name 'P1' -Checkout 'X' -Patches $patch -Body { param($context) return Invoke-Publish $context 'p1' }
+# P1・E1・E2 が当てる patch（-DryRun では S0 が管理する file を書かないので当てない）。
+$editPatches = @(if (-not $DryRun) { $titleEditPatch })
+
+Add-ScenarioCase $scenario -Name 'P1' -Checkout 'X' -Patches $editPatches -Body { param($context) return Invoke-Publish $context 'p1' }
 
 Add-ScenarioCase $scenario -Name 'P2' -Checkout 'X' -Body { param($context) return Invoke-Publish $context 'p2' }
 
-Add-ScenarioCase $scenario -Name 'E1' -Checkout 'Y' -Patches $patch -Body {
+Add-ScenarioCase $scenario -Name 'E1' -Checkout 'Y' -Patches $editPatches -Body {
     param($context)
-    # 作業中の変更（固定 patch）を当てた Y で、同じ patch の publish（R1）を pin する（S2）。
+    # 作業中の変更（固定 patch の Title.uxml の節）を当てた Y で、同じ patch の publish（R1）を pin する（S2）。
     $r1 = Get-Published $context 'p1'
     Set-Pin $context (New-PinJson $r1.Revision $r1.Digest)
     return Invoke-EditorCase $context -Route 'BuiltWithLocalEdits' -Steps { param($session, $summary) $summary.steps = Invoke-AcquireThenPlay $context $session -Overlay }
 }
 
-Add-ScenarioCase $scenario -Name 'E2' -Checkout 'Y' -Patches $patch -Body {
+Add-ScenarioCase $scenario -Name 'E2' -Checkout 'Y' -Patches $editPatches -Body {
     param($context)
     # 同じ Y で pin を外す（空の pins）と head（R2）を取り、作業中の変更が上書きに入る。
     [void](Get-Published $context 'p2')
@@ -659,9 +691,10 @@ Add-ScenarioCase $scenario -Name 'E7' -Checkout 'Y' -Body {
 
 Add-ScenarioCase $scenario -Name 'Cleanup' -Body {
     param($context)
-    # Y の管理する file（Delivery の設定・取得元の場所・pin の file）を書く前へ戻し、run の外部 root（cache・publish の写し・LAN の
-    # server の状態）を消す。LAN の server の終了は基盤が E7 の終わりに確かめている。X の publish と head、Y の入口の設定と選んだ base の
-    # 記録の entry は検証用の checkout の git 管理外の file として残る。
+    # X と Y の管理する file（編集の patch、Y の Delivery の設定・取得元の場所・pin の file）を書く前へ戻し、run の外部 root（cache・
+    # publish の写し・LAN の server の状態）を消す。LAN の server の終了は基盤が E7 の終わりに確かめている。X の publish と head、Y の入口の
+    # 設定と選んだ base の記録の entry は検証用の checkout の git 管理外の file として残る。
+    [void](Reset-ScenarioFiles $context -Checkout 'X')
     [void](Reset-ScenarioFiles $context -Checkout 'Y')
     [void](Remove-ScenarioDirectories $context)
     Write-ScenarioRecord $context @{ step='cleanup'; dryRun=[bool]$context.DryRun }
