@@ -309,7 +309,9 @@
 - 発見 C: Claude Opus 4.6 / Anthropic、新規 session。固定 bundle を取得し base / head と manifest を照合。構造、凍結条件、失敗経路をレビューし、現在の問いを阻害する指摘なし。GO 判定はしていない。contract audit は errors 0、warnings 0。未確認は Unity 全 EditMode、DebugStudio 全件、docs audit、AC11 の判定用証拠引渡しと、I3 の公開文書の詳細照合。所見は同一 PC の取得案内に分離して保持し、C' 入力へ含めない。
 - 判定 C の実行途中（2026-12-03）: `dotnet test tools/DebugStudio/DebugStudio.sln --nologo` は 559 passed、failed 0、skipped 0、exit 0。`contract-audit.ps1` は errors 0 / warnings 0、`docs-audit.ps1` は errors 0 / harvest 警告 3、いずれも exit 0。生ログと発見 C 所見はそれぞれ同一 PC の取得案内に分離し、ローカル固定済み（未昇格）・判定担当の取得未確認。全 EditMode は別作業の Unity のテストおよび後続 Editor が稼働しているため未実行。判定用 bundle と C' blind bundle は未生成、判定 C / C' とも未完了。
 - 全 EditMode の取得（2026-12-03）: 別 Unity が終了した後、対象 head で filter なし、Unity 6000.6.9f1 の `pwsh tools/run-tests.ps1` を実行。license 接続後にテストへ進んだが、ログが 07:12:28 以降 6 分以上更新されず、最後の記録は EditMode テスト中の後始末付近だった。対象 checkout・実行時刻・親 runner を照合した自分の Unity を CIM で強制停止した。runner exit 1、XML 欠落、件数不明。process exit 0 は強制停止に伴う値で、自然終了の証拠ではない。原因は未確定で、既知の native 終了 stall との同一性も未確認。原ログ・step・停止記録は同一 PC の取得案内にローカル固定済み（未昇格）、受取未確認。到達可能性維持の local tag は `evidence/streaming-s9-4b/1`。
+- owner の再試行指示による全 EditMode 再取得（2026-12-03）: 同じ head・filter なし・Unity 6000.6.9f1。license 接続後、前回と同じテストの後始末付近までログが進んだが、07:41:27 以降 6 分以上更新されなかった。CPU 時間は増加しており、実際に同一の原因で停滞したとは断定できない。再起動前に対象 checkout・親 runner・起動時刻を照合した自分の Unity を CIM で強制停止。runner exit 1、XML 欠落、件数不明、process exit 0 は強制停止後の値。原ログ・step・停止記録は同一 PC の取得案内にローカル固定済み（未昇格）、受取未確認。次は既存の 2 run の原記録を用いて原因を切り分け、無変更の全件再試行を繰り返さない。
 - C' の担当確保: 未関与系列の候補について二つの明示モデルで最小応答を試したが、いずれも利用枠不足で起動できなかった。C' は未起動。強化された独立性を満たす担当を使えるようにするか、制約付き監査の採否を owner が決める。所見を blind 入力へ渡さない。
+- 同日の再確認でも未関与系列の別の明示モデルは利用枠不足だった。C' の状況は変わらない。
 
 ## 8. Phase C'
 
