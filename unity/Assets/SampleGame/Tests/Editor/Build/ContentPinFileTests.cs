@@ -9,7 +9,7 @@ using SampleGame.DependOnAll.Editor.Build;
 namespace SampleGame.Tests.Editor.Build
 {
     /// <summary>
-    /// checkout の pin の file の読み（S4-3d の AC2）。読めない file は例外を漏らさず、理由に file の path を入れて「読めない」と答え、
+    /// checkout の pin の file の読み。読めない file は例外を漏らさず、理由に file の path を入れて「読めない」と答え、
     /// 「pin なし」と読まない（head へ黙って切り替えない）。
     /// </summary>
     public sealed class ContentPinFileTests
@@ -125,7 +125,7 @@ namespace SampleGame.Tests.Editor.Build
         [Test]
         public void MisspelledPinsKey_WithAnEntryForTheDeclaration_IsUnreadable_NotNoPin()
         {
-            // §8 の P1 の例: entry は正しいが key を書き違えた file。pin なしと読むと head を取る。
+            // 宣言の entry は正しいが pins の key を書き違えた file。pin なしと読むと、利用者が pin した revision でなく head を取る。
             var read = Read("{\"version\":1,\"Pins\":[" + Entry("spring-full", Target, "rev-1", Digest1) + "]}");
             AssertUnreadable(read, "key の書き違い");
             Assert.That(read.Problem, Does.Contain("\"pins\""));
@@ -225,6 +225,39 @@ namespace SampleGame.Tests.Editor.Build
             var read = Read("{\"version\":1,\"\\u0070ins\":[" + Entry("spring-full", Target, "rev-1", Digest1) + "]}");
             Assert.That(read.Problem, Is.Empty);
             Assert.That(read.Pin!.Revision, Is.EqualTo("rev-1"));
+        }
+
+        // 対にならない surrogate の escape は JSON の構文としては通るが、値の文字列にならない。例外を漏らさず、理由と path を持つ
+        // 読めない pin にする。他の contentSet の entry の値にあるだけでも file 全体を読めない。
+        [TestCase(true, "\\ud800", TestName = "UnpairedHighSurrogateInTheDeclaredEntry")]
+        [TestCase(true, "\\udc00", TestName = "UnpairedLowSurrogateInTheDeclaredEntry")]
+        [TestCase(false, "\\ud800", TestName = "UnpairedHighSurrogateInAnotherContentSet")]
+        [TestCase(false, "\\udc00x", TestName = "UnpairedLowSurrogateInAnotherContentSet")]
+        public void UnpairedSurrogateEscapeInAValue_IsUnreadable_WithoutThrowing(bool inTheDeclaredEntry, string revision)
+        {
+            var json = inTheDeclaredEntry
+                ? Document(Entry("spring-full", Target, revision, Digest1))
+                : Document(Entry("spring-full", Target, "rev-1", Digest1), Entry("spring-whitebox", Target, revision, Digest2));
+            File.WriteAllText(_path, json);
+            ContentPinRead? read = null;
+            Assert.DoesNotThrow(() => read = ContentPinFile.Read(_path, "spring-full", Target));
+            AssertUnreadable(read!, json);
+            Assert.That(read!.Problem, Does.Contain(inTheDeclaredEntry ? "pins[0].revision is not a valid string" : "pins[1].revision is not a valid string"));
+        }
+
+        // key の名前の比較も escape をその場で戻すので、対にならない surrogate の escape を持つ名前で例外になる。その名前が探す key か
+        // 決められないので、未知の key として無視せず、例外を漏らさずに読めない pin にする（最上位でも entry の中でも）。
+        [TestCase("{\"\\ud800\":1,\"version\":1,\"pins\":[ENTRY]}", "it has a property name that is not a valid string", TestName = "UnpairedSurrogateInATopLevelKey")]
+        [TestCase("{\"version\":1,\"pins\":[ENTRY_WITH_KEY]}", "pins[0] has a property name that is not a valid string", TestName = "UnpairedSurrogateInAnEntryKey")]
+        public void UnpairedSurrogateEscapeInAKey_IsUnreadable_WithoutThrowing(string template, string reason)
+        {
+            var entry = Entry("spring-full", Target, "rev-1", Digest1);
+            var json = template.Replace("ENTRY_WITH_KEY", entry.Replace("{", "{\"\\udc00\":\"x\",")).Replace("ENTRY", entry);
+            File.WriteAllText(_path, json);
+            ContentPinRead? read = null;
+            Assert.DoesNotThrow(() => read = ContentPinFile.Read(_path, "spring-full", Target));
+            AssertUnreadable(read!, json);
+            Assert.That(read!.Problem, Does.Contain(reason));
         }
 
         [Test]

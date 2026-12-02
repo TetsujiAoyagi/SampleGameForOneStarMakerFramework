@@ -60,7 +60,8 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// </para>
     /// <para>
     /// 読めない file（壊れた JSON、最上位が object でない、<c>version</c> が整数の 1 でない、最上位に <c>pins</c> の配列が 1 つだけ無い
-    /// （key が無い・<c>null</c>・配列でない・2 つある）、<c>pins</c> の要素が object でない、entry の値が文字列でない、
+    /// （key が無い・<c>null</c>・配列でない・2 つある）、<c>pins</c> の要素が object でない、entry の値が文字列でない
+    /// （対にならない surrogate の escape を含む）、key の名前が対にならない surrogate の escape を持つ、
     /// 同じ宣言と target の entry が 2 件以上、どれかの entry の値が <see cref="ContentPin"/> の検査に落ちる）は、聞かれた宣言と target の
     /// entry が正しくても file 全体を読めないとする（1 つの file の一部だけを信じる規則を作らない）。「pin なし」の書き方は明示の
     /// <c>"pins": []</c> だけ。最上位と entry の未知の key は無視する。
@@ -157,18 +158,32 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 無い・2 つ以上なら <paramref name="owner"/> を主語にした理由を返す。<see cref="JsonDocument"/> は重複した key を受け入れるので、
         /// どちらを信じるかの規則を作らずに読めない側に倒す。
         /// </summary>
-        private static string? Single(JsonElement obj, string owner, string name, out JsonElement value)
+        private static string? Single(JsonElement obj, string owner, string name, out JsonElement value) =>
+            Find(obj, owner, name, out value, out var count) ?? (count == 0 ? owner + " has no \"" + name + "\"" : null);
+
+        /// <summary>
+        /// object の <paramref name="name"/> の property を数え、2 つ以上なら理由を返す（無い時は <paramref name="count"/> が 0 で null）。
+        /// <para>
+        /// 名前の比較（<see cref="JsonProperty.NameEquals(string)"/>）も escape した名前をその場で戻すので、対にならない surrogate の
+        /// escape を持つ名前で <see cref="InvalidOperationException"/> を投げる（Unity の Mono の <c>System.Text.Json</c> で確かめた）。
+        /// その名前が探す key かどうかを決められないので、未知の key として無視せず、理由つきの読めない pin にする。捕まえるのはこの
+        /// 比較の例外だけ。
+        /// </para>
+        /// </summary>
+        private static string? Find(JsonElement obj, string owner, string name, out JsonElement value, out int count)
         {
             value = default;
-            var count = 0;
+            count = 0;
             foreach (var property in obj.EnumerateObject())
             {
-                if (!property.NameEquals(name)) continue;
+                bool matches;
+                try { matches = property.NameEquals(name); }
+                catch (InvalidOperationException ex) { return owner + " has a property name that is not a valid string (" + ex.Message + ")"; }
+                if (!matches) continue;
                 value = property.Value;
                 count++;
             }
-            if (count == 0) return owner + " has no \"" + name + "\"";
-            return count == 1 ? null : owner + " has more than one \"" + name + "\"";
+            return count > 1 ? owner + " has more than one \"" + name + "\"" : null;
         }
 
         /// <summary>
@@ -177,11 +192,15 @@ namespace SampleGame.DependOnAll.Editor.Build
         private static string? EntryString(JsonElement entry, string at, string name, out string value)
         {
             value = string.Empty;
-            if (!entry.TryGetProperty(name, out _)) return null;
-            var problem = Single(entry, at, name, out var element);
+            var problem = Find(entry, at, name, out var element, out var count);
             if (problem != null) return problem;
+            if (count == 0) return null;
             if (element.ValueKind != JsonValueKind.String) return at + "." + name + " is not a string";
-            value = element.GetString() ?? string.Empty;
+            // JsonDocument は文字列の unescape を GetString まで遅らせる。対にならない surrogate の escape（例 "\ud800"）は構文としては
+            // Parse を通り、ここで InvalidOperationException になる。この例外だけを読めない理由にする: Parse の全体を広く捕まえると
+            // 他の欠陥まで「読めない pin」に隠れる。
+            try { value = element.GetString() ?? string.Empty; }
+            catch (InvalidOperationException ex) { return at + "." + name + " is not a valid string (" + ex.Message + ")"; }
             return null;
         }
 
