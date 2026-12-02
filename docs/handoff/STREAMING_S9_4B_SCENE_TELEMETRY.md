@@ -13,11 +13,11 @@
 - created: 2026-12-02
 - expires: 2027-01-31
 - harvest to: `unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md`（name、形、欠測）、`12-telemetry.md`（Level の設定）、`05-scene.md` §5.12（要求の結末）、`tools/DebugStudio/src/DebugStudio.Cli/README.md`（読む口）、`docs/handoff/STREAMING_S9_PROGRAM.md` §3.1 と §12（観測を足す経路の実測、L1・L2 の行）
-- Phase A snapshot の取得案内・状態: 未生成。Git 外の補助 file は無い（判定 C の照合 script なし）。C / C' の bundle を作る時に、凍結版の commit のこの HANDOFF から作る
-- Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成
+- Phase A snapshot の取得案内・状態: 発見 C 向けに凍結 commit から生成し、同一 PC 担当の取得案内へ収録。ローカル固定済み（未昇格）、受取未確認。Git 外の補助 file は無い（判定 C の照合 script なし）。
+- Phase B result snapshot の取得案内・状態: 発見 C 向け取得案内へ収録。ローカル固定済み（未昇格）、受取未確認。
+- evidence bundle の取得案内・状態: 発見 C 向け取得案内は同一 PC の handoff-guides に配置。ローカル固定済み（未昇格）、受取未確認。判定用は未生成。
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次の担当は発見 C。凍結した Phase A は revision 0、base と head は上の欄が正である。AC11 の観測と未完了の証拠は §6 を参照する。発見 C は開始できるが、判定 C の完了前に AC11 の証拠を整え、受取側で閲覧を確認する。Unity Editor、DebugStudio、既定の telemetry 保存先と実行用 checkout へのアクセスが必要。各 snapshot と bundle は未生成。C / C' の bundle は同一 head から生成し、C' に C の所見を渡さない。停止規則は §2 と §4。
+- 引継ぎ票: 次の担当は発見 C。凍結した Phase A は revision 0、base と head は上の欄が正である。AC11 の観測と未完了の証拠は §6 を参照する。発見 C は開始できるが、判定 C の完了前に AC11 の証拠を整え、受取側で閲覧を確認する。Unity Editor、DebugStudio、既定の telemetry 保存先と実行用 checkout へのアクセスが必要。発見 C の取得案内は上記。判定 C / C' の bundle は同一 head から生成し、C' に C の所見を渡さない。停止規則は §2 と §4。
 
 文書にモデル・製品の担当割当を書かない。
 
