@@ -302,6 +302,7 @@
 
 - 対象 head `34521db397dbc969c2f97f6a441f38a0fd516ea0`、Windows、Unity 6000.6.9f1。scenario `s94b-ac11` / `op1` で installed の Built Play を起動し、開始ボタンへ送信後、InGameSession と Spring_Cell_0_4 の Stable を観測した。CLI 2 回はいずれも exit 0、開始後の session は 1 種類。対象 Scene の `ScenePhase` は PreLoading、PreLoaded、Loading、Loaded、WaitLoadChildScene、Initializing の順で sequence 171、172、173、174、176、177、`SceneLoad` の Completed は sequence 179。観測値と AC11 の期待との差はなし。
 - **証拠未完了:** CLI 出力の後、scenario の `Save-ScenarioArtifact -Path` は書き込み中の NDJSON を `ReadAllBytes` で開けず共有違反となり、driver exit 1。CLI は同じ open file を読めた。生の CLI 出力と driver 記録は run に残り、NDJSON は別途共有読み取りで固定したが、bundle 化と別 session での取得・閲覧は未実施。判定入力としての受け渡しは未完了。再観測と再梱包を区別し、まず原記録の収録可能性を確認する。
+- 取得確認（2026-12-03）: 発見用 bundle を別 session で fetch し、driver・両 CLI 出力・NDJSON・manifest の閲覧、全収録 file の hash と base / head、run / session の整合を確認した。NDJSON は scenario の保存失敗後に共有読み取りで固定した copy で、case-end は共有違反のままである。取得確認の記録は同一 PC の取得案内にローカル固定済み（未昇格）、判定担当による受取と判定用 bundle は未完了。
 - helper は指定 timeout の後に forced、exit -1。Editor は handle signal・exit 0・forced false、checkout の HEAD・状態・index は復元された。観測中に別作業の Unity テストが並行し、資源への影響は不明。性能評価には使わない。動作確認の未実施: AC11 の証拠収録と引渡し。
 
 ## 7. Phase C
