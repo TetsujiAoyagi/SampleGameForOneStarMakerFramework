@@ -3,21 +3,21 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 の統合案。外部計画レビューを 2 巡反映した。未凍結）
+- status: `B`（Phase A の revision 0 を凍結した。B は未着手）
 - branch: `codex/streaming-s9-4b`
 - implementation base commit: `cde54c45`（2026-12-02 の `origin/develop`。PR #233 の merge commit）
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: revision 0 を凍結。2026-12-02、owner が外部計画レビューの 2 巡目（PR #234）の後に凍結を指示した。U1 は推奨案（§2）。凍結版の commit の SHA は PR の状態ブロックと起動指示で渡す
 - risk: `high`（Telemetry Contract v3 の name と payload 形の追加、DebugSocket の wire に載る値、SceneDirector と `SceneLifecycleManager` の経路への計装、起動時の既定値の変更）
 - owner: root
 - created: 2026-12-02
 - expires: 2027-01-31
 - harvest to: `unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md`（name、形、欠測）、`12-telemetry.md`（Level の設定）、`05-scene.md` §5.12（要求の結末）、`tools/DebugStudio/src/DebugStudio.Cli/README.md`（読む口）、`docs/handoff/STREAMING_S9_PROGRAM.md` §3.1 と §12（観測を足す経路の実測、L1・L2 の行）
-- Phase A snapshot の取得案内・状態: 未生成
+- Phase A snapshot の取得案内・状態: 未生成。Git 外の補助 file は無い（判定 C の照合 script なし）。C / C' の bundle を作る時に、凍結版の commit のこの HANDOFF から作る
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は Phase A の A3 の残り。Draft PR の外部計画レビューを 2 巡反映した（§5.1）。owner が §2 の U1 と凍結を裁定する。A2 の結果と採否は §5.1 にある。必要な権限は push と PR の更新。停止規則は §2。owner の凍結記録が §0 に入るまで B を始めない。C' 用の担当を外部計画レビューで使い切らない（§5）。
+- 引継ぎ票: 次の担当は Phase B。凍結した Phase A は revision 0 で、base と head は上の欄が正である。B は、渡された凍結版の commit の HANDOFF で、上の A3 凍結記録、revision 0、この票の次の担当が B である事を照合してから始める。実装の順序と A へ差し戻す条件は §4、テストは §5、責務マップは §3。必要な権限は、この branch への commit と push、PR の状態ブロックの更新。停止規則は §2 と §4。B の出口では、commit して implementation head 欄と票を更新する。A2 と外部計画レビューの採否は §5.1 にある。C' 用の担当を外部計画レビューで使い切らない（§5）。
 
 文書にモデル・製品の担当割当を書かない。
 
@@ -155,8 +155,8 @@
   - path は `tools/path-budget.json` の予算に従う。
   - `TelemetryStartType` は連番で、値が名前の配列の添字になる。足すのは末尾の 10 だけである。
   - 参照 0 を削除理由にしない。
-- owner が A3 で決める項目:
-  - **U1 省略時の Level の既定を build の種類で変えるか。**
+- owner が A3 で決めた項目:
+  - **U1 省略時の Level の既定を build の種類で変えるか。** 裁定: 推奨案（変える）。owner は別の裁定を示さずに凍結を指示したので、統合担当が推奨案の採用と読んで凍結した（2026-12-02）。
     - 推奨: 変える（AC8 のとおり。debug build は `Verbose`、それ以外は `Summary`）。
     - 理由: `TelemetryLevel` の文書コメントが意図として書いている既定で、今は設定する code が無いだけである。Release の Player が何も設定せずに Verbose の記録（`ProfilerSummary`、`CameraSystemSnapshot`、このスライスの `ScenePhase`）を出し続けるのは、その意図に反する。戻すのは設定の 1 行（`telemetry:level=verbose`）で済む。
     - 影響: Release の Player は、設定しない限り `ProfilerSummary`、`CameraSystemSnapshot`、`ScenePhase`、Verbose の結末を出さなくなる。streaming のセルの要求も Summary では出ないので、診断用の capture は `telemetry:level=verbose` を明示して取る（S-9-6 の Player での確認も同じ）。常時の要約に要る観測は後続で整える。既定を変える事で費用が減ったという主張は、S-9-4c が測るまでしない。
@@ -245,7 +245,7 @@
 - 高コスト証拠: なし（AC11 は Editor の Play 1 回で、取り直せる）
 - 判定 C の照合 script の方式: なし（AC11 の照合は CLI の出力の行の有無で、判定 C が目で読める量である）
 - 機械検査: `contract-audit.ps1`、`docs-audit.ps1`、path 予算。
-- A0/A1 主担当・モデル・ベンダー: A3 の統合担当は初稿の起草に関与しておらず、起草の担当を確認できていない。owner の凍結記録と一緒に埋める。
+- A0/A1 主担当・モデル・ベンダー: A3 の統合担当は初稿の起草に関与しておらず、起草の担当を確認できていない。凍結の時点でも確認できていない。
 - C' 用に予約した担当・モデル・ベンダー: A2 と A3 の統合は Anthropic 系だけを使った（§5.1）。A2 で使っていない系列は OpenAI 系と xAI 系である（初稿の起草が使った系列を除く）。外部計画レビューは OpenAI 系（web の GPT）が行ったので、OpenAI 系は Phase A に関与済みである。cursor[bot] のレビューは届かなかったので、xAI 系は関与していない。C' の担当は開始時に、その時点で使える未関与の系列から選ぶ。
 - 独立性の強化条件を満たせない場合の理由: 未関与の系列がその時点で使えなければ、Phase A〜C に関与していない新しい session で行い、`独立性制約あり` と記録して owner が採否を判断する。
 
@@ -277,8 +277,8 @@
   - 不採用（後続の入力）: 要求と phase を `traceId` / `parentSpanId` で結ぶ案。`ScenePair` と保留の集合に要求の link を持たせ、6 箇所の追加と削除を揃える必要があり、SceneDirector の状態が増える。L1 と L2 は寿命の区切りと要求ごとの結末で答えられるので、正確な対応が要ると分かった時に足す（§2 の後続）。
   - 不採用: 保留の実行を 1 件の記録にする（初稿のとおり phase で読む）。結末を導く `scenes` の CLI（`telemetry` で絞った行で足りる）。`Stable` の滞在の記録（U2）。読めない値で起動を止める（初稿のとおり warning と既定）。
   - owner の項目へ: Level の既定を全ての build で `Verbose` のままにする案は、U1 の「認めない時」として書いた。
-- **A3 統合担当・モデル・採否:** Claude Fable 5.2 / Anthropic（owner の指定）。A2 の指摘の根拠のうち、採否を左右する物は base の code を自分で読んで確かめた（`SceneDirector.Loading.cs` の `AddScene` と `AddSceneCore`、`SceneDirector.Unloading.cs` の `UnloadScene` と除去の 2 箇所、`SceneLifecycleManager.cs`、`AppTelemetry.cs` の `FinishSpan`・`WriteRecord`・registry・alert、Foundation の `AssemblyInfo.cs`、`RuntimeTelemetryMetadataFactory.cs`、DebugStudio の writer・reader・`RunComparison`・mapper）。採否は上の各項のとおり。統合案は A2 の後に変えた設計（出し方、結末の語彙、相関、reader の分け方）を含むが、変更後の独立した再レビューはしていない。owner の採否と凍結は未実施。
-- **外部計画レビュー 1 巡目（PR #234、対象は head `5c577374`）。** owner のアカウントから投稿されたレビュー。担当は web の GPT（OpenAI）で、owner が伝えた。モデルの版は確認できていない。結論は「目的と構成は支持。凍結前に P1 の 2 件を解消」。2 件とも統合担当が base の code で確かめ、採用した。採否の裁定は owner の凍結判断で確定する。
+- **A3 統合担当・モデル・採否:** Claude Fable 5.2 / Anthropic（owner の指定）。A2 の指摘の根拠のうち、採否を左右する物は base の code を自分で読んで確かめた（`SceneDirector.Loading.cs` の `AddScene` と `AddSceneCore`、`SceneDirector.Unloading.cs` の `UnloadScene` と除去の 2 箇所、`SceneLifecycleManager.cs`、`AppTelemetry.cs` の `FinishSpan`・`WriteRecord`・registry・alert、Foundation の `AssemblyInfo.cs`、`RuntimeTelemetryMetadataFactory.cs`、DebugStudio の writer・reader・`RunComparison`・mapper）。採否は上の各項のとおり。統合案は A2 の後に変えた設計（出し方、結末の語彙、相関、reader の分け方）を含むが、変更後の独立した再レビューは、外部計画レビューの 2 巡（下）だけである。
+- **外部計画レビュー 1 巡目（PR #234、対象は head `5c577374`）。** owner のアカウントから投稿されたレビュー。担当は web の GPT（OpenAI）で、owner が伝えた。モデルの版は確認できていない。結論は「目的と構成は支持。凍結前に P1 の 2 件を解消」。2 件とも統合担当が base の code で確かめ、採用した。採否は owner の凍結の指示で確定した。
   - P1「I1 と I4 を今の `FinishSpan` のままでは同時に満たせない」: `FinishSpan` は閾値の通知を sink への書き込みより前に呼ぶので、購読者が投げると記録が出ない。足した `finally` の中で購読者が投げると、先に出ていた例外が置き換わる。Level で落とす時は通知より前で戻るので、Level で例外の有無が変わる。`LoadCts.Cancel()` の同期の callback が投げると、`CancelRequested` と書いた後に例外で抜ける。採用: alert の購読者が投げる既存の経路を I1 と I4 の保証の対象外と明記し、包みは先の例外を置き換えない形にした。`CancelRequested` は `Cancel()` が戻った後に書き、投げた時は `Failed` にした。AC3〜AC5 に場合を足した。既存の alert の出方の修正は後続へ送った。
   - P1「寿命の区切りと要求の対応を混同しない」: 「要求の行を直前に始まった寿命に対応させる」は、直前に書いた反例で誤って結ぶ。`Show` を待つ間に別の要求が除去を終えると、後発の `UnloadScene` は何もせずに戻り、「実際にアンロードした」を満たさない。L1 の「受付から Stable まで」は span の所要と同じ値ではない。採用: 対応の規則を削除して別々に読む契約にした。`SceneUnload` の `Completed` を「例外なく戻った呼び出し」に限定した。L1 と S2 に対して読める範囲を §2 と AC12 に書いた。
   - U1（非ブロッカー）: build の種類で既定を変える案に賛成。診断用の capture は明示の Verbose で取る事と、費用の主張を S-9-4c までしない事を U1 に足した。
@@ -289,6 +289,7 @@
   - `Cancel()` の同期の callback の例外による `Failed` は、`WriteRecord`、`Lifecycle`、呼び出しの `telemetryLevel` の経路である。§2 の「出し方」に書いた。
   - L1 の phase の和は、Stable に達した事を別に確かめられる寿命での和である。`ScenePhase` は、どの API の呼び出しがアンロードしたかを保証しない。受付から Stable までの厳密な計測は未提供として harvest する。§2 と AC12 に書いた。
   - 影響する A2 の観点の再レビュー: 行わない。3 件とも既にある条件の読み方を狭く確定しただけで、配置・依存・所有・寿命と、条件の合否の向きを変えていない。
+- **A3 の凍結（2026-12-02）。** owner が 2 巡目の後に凍結を指示した。対象は revision 0（この commit の本文）。U1 は推奨案。次の担当は Phase B。凍結の後に設計判断を変える時は、Phase A を revision 1 として再開する。
 
 ## 6. Phase B 実装結果
 
