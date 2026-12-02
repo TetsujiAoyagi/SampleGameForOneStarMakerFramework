@@ -2,7 +2,9 @@
 
 using System;
 using System.Collections.Generic;
+using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using OneStarMaker.Runtime.BuildContent.Distribution;
 using SampleGame.DependOnAll.Editor.Build;
@@ -43,6 +45,8 @@ namespace SampleGame.Tests.Editor.Build
             internal string Running = "";
             internal readonly Dictionary<string, ContentAcquireOutcome> Outcomes = new();
             internal (bool Same, string Reason) SameInputs = (true, "");
+            /// <summary>置いた時だけ <see cref="SameInputs"/> の代わりに使う（実の launcher の比べ直しをつなぐ case）。</summary>
+            internal Func<string, (bool Same, string Reason)>? SameInputsPort;
             internal string CandidateFailure = "";
 
             internal PlayEntryFacts Facts()
@@ -127,7 +131,7 @@ namespace SampleGame.Tests.Editor.Build
                 },
                 RunningAcquisitionId = () => _world.Running,
                 FindAcquisitionOutcome = id => _world.Outcomes.TryGetValue(id, out var outcome) ? outcome : null,
-                SameAcquisitionInputs = _ => _world.SameInputs,
+                SameAcquisitionInputs = id => _world.SameInputsPort?.Invoke(id) ?? _world.SameInputs,
                 PublishAcquiring = (_, plan) => { _calls.Add("Acquiring"); _acquiring = plan; },
             });
             _transaction = transaction;
@@ -637,6 +641,96 @@ namespace SampleGame.Tests.Editor.Build
             StringAssert.Contains("script reload", closed.Reason);
             Assert.That((closed.Acquisition!.state, closed.Acquisition.operationId), Is.EqualTo(("Canceled", "op-a")));
             StringAssert.Contains(ContentAcquireLauncher.ReloadCanceledReason, closed.Acquisition.reason);
+        }
+
+        // ─── S4-3d の AC10: checkout の pin と Play を押した時の取得。始まり方と待ちの後の ⑤ の分岐を見る（pin の比べ方そのものは
+        // ContentAcquireLauncherTests と実機の E 系列が持つ）。候補の段の理由は pin の行を持つ（PlayEntryCandidates が作る形の写し）。───
+
+        private const string PinLine = "The pin file UserSettings/OSMContentPin.json pins spring-full StandaloneWindows64-Player to rev-1 (manifest x).";
+
+        [Test]
+        public void Pin_UnpinnedAcquisitionRunning_WaitsForIt_ThenStartsThePinnedOneAndEnters()
+        {
+            _world.Running = "op-unpinned";
+            _world.CandidateFailure = PinLine + " It is not installed.";
+            _world.Starts.Enqueue(Deferred("op-unpinned"));
+            _world.Starts.Enqueue(Started("op-pinned"));
+            Press();
+            Assert.That((_acquiring!.Acquisition!.startKind, _acquiring.Acquisition.operationId), Is.EqualTo(("Deferred", "op-unpinned")),
+                "pin なしの操作に合流しない");
+            // pin なしの取得は head を取った。pin の組ではないので候補は無いまま。
+            _world.Finish("op-unpinned", "Acquired", candidate: false, trigger: ContentAcquireTriggers.Manual);
+            Tick();
+            Assert.That((_world.StartCalls, _transaction.CurrentPhase), Is.EqualTo((2, PlayEntryTransaction.Phase.Acquiring)));
+            _world.Finish("op-pinned", "Acquired", candidate: true);
+            Tick();
+            Assert.That(Count("Enter"), Is.EqualTo(1));
+            Assert.That((_planned!.Revision, _planned.Acquisition!.operationId), Is.EqualTo((Revision, "op-pinned")));
+        }
+
+        [Test]
+        public void Pin_ChangedWhileWaiting_BlocksAsASettingsChange_AndDoesNotEnterWithTheOldPin()
+        {
+            _world.CandidateFailure = PinLine + " It is not installed.";
+            _world.Starts.Enqueue(Started("op-rev-1"));
+            Press();
+            // 待ちの間に pin を rev-2 に書き換えた: 取得は rev-1 を取ったが、今の pin の候補（rev-2）は無い。
+            _world.SameInputs = (false, "");
+            _world.Finish("op-rev-1", "Acquired", candidate: false);
+            Tick();
+            Assert.That(Count("Enter"), Is.Zero, "rev-1 で Play に入らない");
+            StringAssert.Contains("content settings changed", _blocked!.Reason);
+            Assert.That((_world.StartCalls, _transaction.CurrentPhase), Is.EqualTo((1, PlayEntryTransaction.Phase.Idle)));
+        }
+
+        [Test]
+        public void Pin_Unreadable_IsRefusedAndBlocksWithThePath()
+        {
+            const string problem = "The pin file UserSettings/OSMContentPin.json cannot be read: it is not valid JSON.";
+            _world.CandidateFailure = problem;
+            _world.Starts.Enqueue(Refused(problem));
+            Press();
+            Assert.That((_blocked!.Rule, _blocked.Recovery), Is.EqualTo((PlayEntryRule.NoVerifiedCandidate, PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource)));
+            StringAssert.Contains("could not start: " + problem, _blocked.Reason);
+            Assert.That((Count("Enter"), _transaction.CurrentPhase), Is.EqualTo((0, PlayEntryTransaction.Phase.Idle)));
+        }
+
+        [Test]
+        public async Task Pin_MissingAtTheOrigin_BlocksWithNotFound_NotAsASettingsChange()
+        {
+            // 合流の答えに、temp の pin の file を読む実の launcher の比べ直しをつなぐ。操作は実の launcher で NotFound に終わらせる。
+            var root = Path.Combine(Path.GetTempPath(), "osm-pe-pin", Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(root);
+            try
+            {
+                var pin = Path.Combine(root, "pin.json");
+                File.WriteAllText(pin, "{\"version\":1,\"pins\":[{\"contentSet\":\"spring-full\",\"target\":\"" + VerifyPlayLauncher.Target
+                                       + "\",\"revision\":\"r-missing\",\"manifestSha256\":\"" + new string('1', 64) + "\"}]}");
+                var origin = Path.Combine(root, "transport");
+                var settings = new ContentAcquireSettings(Path.Combine(root, "cache"), 1024 * 1024, "spring-full", origin, "",
+                    ContentOriginSettings.Origins(origin, ""), Path.Combine(root, "selection.json"), Array.Empty<string>(), pin);
+                var ports = new ContentAcquirePorts(() => null, () => settings, () => DateTime.UtcNow, _ => { },
+                    (_, _, _, _, _) => Task.FromResult(new ContentAcquisitionResult(ContentAcquisitionState.NotFound, "fixture NotFound", null, null, null,
+                        null, null, null, Array.Empty<ContentAcquisitionAttempt>(), Array.Empty<string>(), Array.Empty<string>())));
+                var start = ContentAcquireLauncher.Start(ports, ContentAcquireTriggers.PlayEntry);
+                Assert.That(start.Kind, Is.EqualTo(ContentAcquireStartKind.Started), start.Reason);
+                await ContentAcquireLauncher.Running;
+                _world.SameInputsPort = id => (ContentAcquireLauncher.SameInputsAsNow(ports, id, out var reason), reason);
+
+                _world.CandidateFailure = PinLine + " It is not installed.";
+                _world.Starts.Enqueue(start);
+                Press();
+                _world.Finish(start.OperationId, "NotFound", candidate: false);
+                Tick();
+                Assert.That(_blocked!.Rule, Is.EqualTo(PlayEntryRule.NoVerifiedCandidate));
+                StringAssert.Contains("ended NotFound", _blocked.Reason);
+                Assert.That(_blocked.Reason, Does.Not.Contain("content settings changed"), "pin を変えていなければ設定の変更と読まない");
+                Assert.That(Count("Enter"), Is.Zero);
+            }
+            finally
+            {
+                if (!ContentAcquireLauncher.IsRunning) Directory.Delete(root, true);
+            }
         }
     }
 }

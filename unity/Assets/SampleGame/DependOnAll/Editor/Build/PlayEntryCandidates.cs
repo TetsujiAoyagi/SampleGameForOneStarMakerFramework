@@ -36,16 +36,27 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 「選んだ後の新しい install が先」の限定した規則で、既にある revision の再利用（receipt の時刻を変えない）は後の install に数えない。
         /// receipt の時刻は installer が copy の前に作るので、「後の install」は receipt の時刻の順で、同時の操作の公開の順ではない。
         /// 記録の revision が無い・digest が違う・記録を読めない時は、記録を使わずに今の並びで答えて Warning に出す（Play を拒まない）。
+        /// <para>
+        /// <paramref name="pin"/>（checkout の pin の file の読み）にその宣言と target の pin がある時は、pin の組（revision と digest）の
+        /// install だけを候補にし、記録と並びを使わない。pin の組が無い・検証に通らない時と、pin の file が読めない時は、候補なしで
+        /// <see cref="PlayEntryCandidateSelection.Failure"/> に pin の行か読めない理由（どちらも file の path を含む）を返す。別の revision
+        /// へ黙って切り替えない（利用者は pin で自分の base を名指している）。pin が無い時は今のまま。
+        /// </para>
         /// </summary>
         internal static PlayEntryCandidateSelection Select(string cacheRoot, BuildPurposeDeclaration declaration, string target,
-            Func<string, string> firstSceneOf, ContentBaseSelectionRead? selection = null)
+            Func<string, string> firstSceneOf, ContentBaseSelectionRead? selection = null, ContentPinRead? pin = null)
         {
             if (declaration == null) throw new ArgumentNullException(nameof(declaration));
             if (firstSceneOf == null) throw new ArgumentNullException(nameof(firstSceneOf));
 
+            if (pin != null && pin.Problem.Length != 0)
+                return new PlayEntryCandidateSelection(null, pin.Problem, Array.Empty<string>());
+            var pinned = pin?.Pin == null ? null : pin;
+
             // 未作成の root を候補探索のためだけに作らない（ContentCacheStore は lock のために control を作る）。
             if (!Directory.Exists(Path.Combine(cacheRoot, "installed")))
-                return new PlayEntryCandidateSelection(null, string.Empty, Array.Empty<string>());
+                return new PlayEntryCandidateSelection(null, pinned == null ? string.Empty : pinned.Describe() + " No content is installed.",
+                    Array.Empty<string>());
 
             ContentCacheStore store;
             ContentCacheSnapshot snapshot;
@@ -69,6 +80,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 .Where(x => string.Equals(x.ContentSet, declaration.Name, StringComparison.Ordinal)
                             && string.Equals(x.Target, target, StringComparison.Ordinal))
                 .ToArray();
+            if (pinned != null) return SelectPinned(store, matching, problems, pinned, declaration, target, firstSceneOf);
             var selectionWarnings = new List<string>();
             var selected = SelectedEntry(selection, matching, selectionWarnings);
             var entries = (selected == null
@@ -87,6 +99,26 @@ namespace SampleGame.DependOnAll.Editor.Build
                 problems.Add(entry.Revision + ": " + problem);
             }
             return new PlayEntryCandidateSelection(null, string.Join(" ", problems), Array.Empty<string>());
+        }
+
+        // pin の組と revision・digest が同じ install だけを検証する。無い・通らない時は pin の行を先頭にした理由で候補なし。
+        private static PlayEntryCandidateSelection SelectPinned(ContentCacheStore store, IReadOnlyList<ContentCacheEntry> matching,
+            List<string> problems, ContentPinRead pin, BuildPurposeDeclaration declaration, string target, Func<string, string> firstSceneOf)
+        {
+            var revision = pin.KeyRevision;
+            var sameRevision = matching.Where(x => string.Equals(x.Revision, revision, StringComparison.Ordinal)).ToArray();
+            var entry = sameRevision.FirstOrDefault(x => string.Equals(x.ManifestSha256, pin.KeyManifestSha256, StringComparison.Ordinal));
+            if (entry == null)
+                return new PlayEntryCandidateSelection(null, pin.Describe() + (sameRevision.Length == 0
+                    ? " It is not installed."
+                    : " It is installed with a different manifest digest."), Array.Empty<string>());
+            var values = TryValidate(store, entry, declaration, target, firstSceneOf, out var problem, out var install);
+            if (values == null)
+                return new PlayEntryCandidateSelection(null, pin.Describe() + " " + entry.Revision + ": " + problem, Array.Empty<string>());
+            // 「最新を使う」の Warning（HasMultiple）は pin の候補に当たらないので立てず、他の revision を使わないことを示す。
+            var warnings = problems.Select(x => "Skipped while selecting content: " + x).ToList();
+            if (matching.Count > 1) warnings.Add("Using the pinned revision " + entry.Revision + " from " + pin.Path + "; other installed revisions are not used.");
+            return new PlayEntryCandidateSelection(new PlayEntryCandidate(entry.Revision, values, false, install), string.Empty, warnings);
         }
 
         // 記録の組と revision・digest が同じ entry。使えない記録は理由を Warning に足して null を返す（今の並びに戻る）。

@@ -274,6 +274,116 @@ namespace SampleGame.Tests.Editor.Build
             }
         }
 
+        // ─── checkout の pin（S4-3d の AC4）。pin がある時は pin の組の install だけが候補 ───
+
+        private string PinFile(string json)
+        {
+            var path = Path.Combine(_root, "pin.json");
+            File.WriteAllText(path, json);
+            return path;
+        }
+
+        private string PinFile(string contentSet, string revision, string digest) =>
+            PinFile("{\"version\":1,\"pins\":[{\"contentSet\":\"" + contentSet + "\",\"target\":\"" + VerifyPlayLauncher.Target
+                    + "\",\"revision\":\"" + revision + "\",\"manifestSha256\":\"" + digest + "\"}]}");
+
+        private PlayEntryCandidateSelection SelectPinned(string pinPath, ContentBaseSelectionRead? selection = null) =>
+            PlayEntryCandidates.Select(_cache, SampleGameBuildPurposes.SpringFull, VerifyPlayLauncher.Target, SampleGameBuildPurposes.FirstSceneOf,
+                selection, ContentPinFile.Read(pinPath, "spring-full", VerifyPlayLauncher.Target));
+
+        [Test]
+        public async Task Pin_OtherThanTheInstalls_HasNoCandidate_AndTheFailureNamesThePinAndItsFile()
+        {
+            await InstallAsync("rev-2", "spring-full", "Full", "Full");
+            var pin = PinFile("spring-full", "rev-1", new string('a', 64));
+            var selection = SelectPinned(pin);
+            Assert.That(selection.Candidate, Is.Null, "pin rev-1 の時に rev-2 の install を候補にしない");
+            Assert.That(selection.Failure, Does.Contain("rev-1").And.Contain(pin).And.Contain("not installed"));
+        }
+
+        [Test]
+        public async Task Pin_SameAsAnInstall_IsTheCandidate_EvenWhenTheSelectionRecordAndTheNewestInstallPointElsewhere()
+        {
+            var older = await InstallAsync("rev-1", "spring-full", "Full", "Full");
+            var newer = await InstallAsync("rev-2", "spring-full", "Full", "Full");
+            SetInstalledUtc(older.RevisionRoot, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            SetInstalledUtc(newer.RevisionRoot, new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc));
+            var pin = PinFile("spring-full", "rev-1", older.ManifestSha256);
+            var selection = SelectPinned(pin, Selection(newer, new DateTime(2026, 3, 1, 0, 0, 0, DateTimeKind.Utc)));
+            Assert.That(selection.Candidate, Is.Not.Null, selection.Failure);
+            Assert.That(selection.Candidate!.Revision, Is.EqualTo("rev-1"));
+            Assert.That(selection.Candidate.HasMultiple, Is.False, "「最新を使う」の Warning を立てない");
+            Assert.That(selection.Warnings, Has.Some.Contains("pinned revision rev-1"));
+            Assert.That(selection.Candidate.Install!.ManifestSha256, Is.EqualTo(older.ManifestSha256));
+        }
+
+        [Test]
+        public async Task Pin_SameRevisionWithAnotherDigest_HasNoCandidate()
+        {
+            await InstallAsync("rev-1", "spring-full", "Full", "Full");
+            var pin = PinFile("spring-full", "rev-1", new string('b', 64));
+            var selection = SelectPinned(pin);
+            Assert.That(selection.Candidate, Is.Null);
+            Assert.That(selection.Failure, Does.Contain("rev-1").And.Contain(pin).And.Contain("different manifest digest"));
+        }
+
+        [Test]
+        public async Task Pin_InstallThatFailsVerification_HasNoCandidate_AndDoesNotFallBackToAnotherRevision()
+        {
+            var pinned = await InstallAsync("rev-1", "spring-full", "Full", "Full");
+            await InstallAsync("rev-2", "spring-full", "Full", "Full");
+            File.WriteAllText(Path.Combine(pinned.RevisionRoot, "content", "payload.bin"), "tampered bytes");
+            var pin = PinFile("spring-full", "rev-1", pinned.ManifestSha256);
+            var selection = SelectPinned(pin);
+            Assert.That(selection.Candidate, Is.Null);
+            Assert.That(selection.Failure, Does.Contain(pin).And.Contain("rev-1: "));
+        }
+
+        [Test]
+        public void Pin_WithoutAnInstalledDirectory_HasNoCandidate_AndTheFailureNamesThePin()
+        {
+            var pin = PinFile("spring-full", "rev-1", new string('a', 64));
+            var selection = SelectPinned(pin);
+            Assert.That(selection.Candidate, Is.Null);
+            Assert.That(selection.Failure, Does.Contain("rev-1").And.Contain(pin));
+            Assert.That(Directory.Exists(_cache), Is.False);
+        }
+
+        [Test]
+        public async Task UnreadablePin_HasNoCandidate_WithTheReasonAndThePath_AndDoesNotThrow()
+        {
+            await InstallAsync("rev-1", "spring-full", "Full", "Full");
+            var pin = PinFile("{ not json");
+            PlayEntryCandidateSelection? selection = null;
+            Assert.DoesNotThrow(() => selection = SelectPinned(pin));
+            Assert.That(selection!.Candidate, Is.Null, "読めない pin で install を候補にしない");
+            Assert.That(selection.Failure, Does.Contain(pin).And.Contain("cannot be read"));
+        }
+
+        [Test]
+        public async Task PinForAnotherContentSetOnly_IsTheSameAsNoPin()
+        {
+            var older = await InstallAsync("rev-older", "spring-full", "Full", "Full");
+            var newer = await InstallAsync("rev-newer", "spring-full", "Full", "Full");
+            SetInstalledUtc(older.RevisionRoot, new DateTime(2026, 1, 1, 0, 0, 0, DateTimeKind.Utc));
+            SetInstalledUtc(newer.RevisionRoot, new DateTime(2026, 2, 1, 0, 0, 0, DateTimeKind.Utc));
+            var selection = SelectPinned(PinFile("spring-whitebox", "rev-older", older.ManifestSha256));
+            var none = Select();
+            Assert.That(selection.Candidate!.Revision, Is.EqualTo(none.Candidate!.Revision));
+            Assert.That(selection.Candidate.HasMultiple, Is.EqualTo(none.Candidate.HasMultiple));
+            Assert.That(selection.Warnings, Is.EqualTo(none.Warnings));
+            Assert.That(selection.Failure, Is.EqualTo(none.Failure));
+        }
+
+        [Test]
+        public async Task MissingPinFile_IsTheSameAsNoPin()
+        {
+            await InstallAsync("rev-a", "spring-full", "Full", "Full");
+            var selection = SelectPinned(Path.Combine(_root, "absent-pin.json"));
+            Assert.That(selection.Candidate!.Revision, Is.EqualTo("rev-a"));
+            Assert.That(selection.Warnings, Is.Empty);
+        }
+
         // ─── fixture ───
 
         private async Task<InstalledContent> InstallAsync(string revision, string declaration, string representation, string companion)
