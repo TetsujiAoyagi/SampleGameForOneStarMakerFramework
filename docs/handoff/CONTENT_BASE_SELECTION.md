@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3d。分け方は §2.5）
-- status: `B`（Phase A は 2026-12-02 に A3 凍結。revision 0。凍結版は統合案の改訂 2 に凍結の記録だけを足した物。次は Phase B）
+- status: `C`（Phase A は 2026-12-02 に A3 凍結。revision 0。Phase B は 2026-12-02 に完了。動作確認は対象なしで、次は発見 C）
 - branch: `claude/content-base-selection`（PR の base は `develop`）
 - implementation base commit: `cde54c4543c760127cc06059146fa00adfa225d1`（`develop`、2026-12-02。S4-3b・S4-3c の merge を含む。凍結から Phase B の着手までに `develop` が §3 の file を変えたら取り直す。§4）
-- implementation head commit: `未固定`
+- implementation head commit: `17739adab1f1a3a34005a0b9ad4107f39831c325`
 - A3 凍結記録: 2026-12-02、owner（root）が会話で凍結を指示した。対象は Phase A の revision 0（統合案の改訂 2、commit `df267272` の本文。凍結版はそれに凍結の記録だけを足す）。§2.9 の O-1〜O-3 は推奨案のとおり承認。同日に owner が PR #222 に投稿した改訂 2 のレビュー（凍結を推奨、阻害なし。§5.2）を受けた。次の担当は Phase B。
 - risk: `normal`（変えるのは SampleGame の Editor の internal の型だけで、Framework の public の面・asmdef の参照・`Scripts/Runtime/`・`Scripts/Editor/`・所有者と寿命・並行処理を変えない。program の行の risk のまま）
 - owner: root（依頼者）
@@ -18,13 +18,13 @@
 - Phase A snapshot の取得案内・状態: 該当なし（機械向けの期待値・照合 script は無い。§5。レビューの入力は本書と base の code だけ）
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。
-  - 次の作業: §4 の順序で実装し、§6 の実装結果と動作確認（`対象なし`。§5）を書いて、引継ぎ票を発見 C へ更新する。
-  - 読む範囲: 既定（Phase B の行: §0〜§5）。§5.1 の各巡の表は経緯なので、決めの理由を確かめる時だけ読めばよい。
+  - 次の Phase・役割: 発見 C（一次レビュー）。動作確認は `対象なし`（§5。E 系列は判定 C の実行担当が走らせる）。
+  - 次の作業: implementation head の差分を §3 の責務マップ・§2.3 の N と S・§2.4 の AC と照合し、§7 に発見 C の結果を書く。§6 の「HANDOFF との差」が凍結の範囲（B 適応）に収まるかを確かめる。
+  - 読む範囲: 既定（Phase C の行: §0〜§8）。§5.1 の各巡の表は経緯なので、決めの理由を確かめる時だけ読めばよい。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
-  - 必要な権限: Unity の Editor のバッチテスト（起点 filter と全 EditMode 回帰。sandbox 外の実行）、branch への commit と push。E 系列（判定 C の実行担当）と資格情報は要らない。
-  - 停止規則: §2.7 と §4 の「Phase A へ差し戻す条件」。当たったら実装を止めて owner に返す。
-  - 引き渡さないもの: なし（C' 用の入力はまだ無い）。
+  - 必要な権限: Unity の Editor のバッチテスト（§5 の起点 filter・全 EditMode 回帰を取り直す場合。sandbox 外の実行）。新しい worktree では Git LFS の file が pointer のままのことがあるので、Unity を起動する前に `git lfs checkout` を走らせる（§6）。E 系列の実行（検証用の checkout X・Y、batch の publish、窓のある Editor）は判定 C の実行担当で、発見 C では要らない。資格情報は要らない。
+  - 停止規則: §2.7。凍結の範囲を超える指摘（§4 の「Phase A へ差し戻す条件」に当たる物）は owner に返す。
+  - 引き渡さないもの: C' に発見 C・判定 C の結論と疑念候補を渡さない（C' 用の入力はまだ無い）。
 
 ### 実測の方法
 
@@ -464,19 +464,42 @@ program §8 の「S4-3a から移送した入力」が S4-3d に振り分けた�
 - A3 凍結: 2026-12-02、owner が凍結を指示した（§0）。
 ## 6. Phase B 実装結果
 
-- 実装:
-- HANDOFF との差:
-- 未実行:
-- implementation head commit:
-- Phase B 担当・モデル・ベンダー:
+- implementation base: `cde54c45` のまま（凍結から着手まで `develop` は動いていない。`git log cde54c45..origin/develop` が空、2026-12-02）。
+- 実装（commit 2 つ）:
+  - `4121cb7c`（D-14 の移動だけ）: `ContentAcquireOutcome`・`ContentAcquireInterruptions`・`ContentAcquireTriggers`・`ContentAcquireStartKind`・`ContentAcquireStart`・`ContentAcquireProgressView` を `ContentAcquireContract.cs` へ移した。型の名前・可視性・member・doc の文は変えていない。新しい file の先頭は `#nullable enable`・`using System;`・doc の cref を解決する `using OneStarMaker.Runtime.BuildContent.Distribution;`。AC5 の比べ方の結果: `ContentAcquireLauncher.cs` から消えた行は 129 行、`ContentAcquireContract.cs` の namespace の中は 128 行で、空行を除くと元の順のまま全行が一致した（違いは型の間の空行 1 行だけ）。
+  - `17739ada`（pin の経路）:
+    - `ContentPinFile.cs`（新規、133 行）: pin の file の読み口と読みの結果 `ContentPinRead`（`KeyRevision`・`KeyManifestSha256`・読めない時に投げる `RequirePin`・pin の 1 行 `Describe`）。製品の code は file を書かない（`File.Write`・`File.Replace`・`File.Move` は無い）。例外は漏らさず、理由に file の path を入れる。
+    - `ContentAcquireLauncher.cs`（772 → 800 行）: `ContentAcquireSettings` の末尾に任意の `pinPath`（既定は空 = 読まない。製品の `LoadSettings` は `ContentPinFile.DefaultPath`）、`ContentAcquireKey` に pin の revision と digest（任意の引数。等しさに含める）、`TakeSnapshot` が pin を 1 回読んで要求の `Pin` と key に入れ（読めなければ `RequirePin` が投げて今の `Refused`／`Failed` の道）、`Snapshot` に操作の pin、`Finish` が結果に key の pin の欄を書き、`SameInputsAsNow` が結果から作り直す key に入れ、`Complete` が `Select` に操作の pin を渡す。`Deferred` の理由の文に pin を足した。`Admit`・`StartWorker`・`RunAndStore`・`BeforeAssemblyReload`・`InterruptedOutcome`・`Cancel`・`Describe`・`LastResultJson` は変えていない。
+    - `ContentAcquireContract.cs`: `ContentAcquireOutcome` に `keyPinRevision`・`keyPinManifestSha256`、`state` の doc に「`Failed` の理由に pin の file が読めないことを含む」。
+    - `PlayEntryCandidates.cs`（209 → 241 行）: `Select` に任意の `ContentPinRead`。読めない pin は候補なしで理由、pin がある時は pin の組の install だけを検証し、無い・digest が違う・検証に通らない（installed の directory が無い時を含む）時は候補なしで pin の行を先頭にした理由。pin が無い時の並び・Warning・`Failure` は変えていない。`ResolvePlayerBase` は変えていない。
+    - `PlayEntryInterceptor.cs`（357 → 359 行）: `CollectFacts` の候補の段で pin の file を読んで `Select` に渡すだけ。
+    - test: `ContentPinFileTests.cs`（新規）、`ContentAcquireLauncherTests.cs`（AC1・AC2・AC3・AC9・AC10・AC11 の launcher の case）、`PlayEntryCandidatesTests.cs`（AC4）、`PlayEntryDecisionTests.cs`（AC11）、`PlayEntryAcquisitionTransactionTests.cs`（AC10 の入口の (i)〜(iv)）。既存の case の期待は変えていない。
+    - 検証: `tools/s43d-base-selection.ps1`（新規、scenario `s43d`、case は S0・P1・P2・E1〜E7・Cleanup）、`tools/Harness/Tests/ScenarioDriver.Tests.ps1`（走査の列と dry-run の case）。
+- AC5 の記録: Phase B の 2 commit（`0eea63f1..17739ada`）が変えた file は §3 の責務マップの file とその新しい file の `.meta` だけ。`git diff --stat cde54c45 17739ada -- unity/Assets/OneStarMaker` は空、`PlayerOverlay*.cs`・`PlayerCompatibility.cs`・`PlayablePlayerLocator.cs`・`PlayEntryOverlay.cs` に差分は無い。
+- AC9 の記録（`17739ada` で `unity/Assets/SampleGame` と `unity/Assets/OneStarMaker/Scripts` を grep。test を除く）: `new ContentAcquisitionRequest` は `ContentAcquireLauncher.TakeSnapshot` の 1 か所、`ContentAcquisition.AcquireAsync(` は `ContentAcquireLauncher.DefaultPorts` の 1 か所、`new ContentPin(` は `ContentPinFile.Parse` の 1 か所。許す一覧の外は無い（S4-3d-2 は未 merge）。
+- HANDOFF との差（どれも凍結の範囲の B 適応と判断した。契約・責務配置・公開面は変えていない）:
+  1. pin の file の「同じ key の entry が 2 件以上」は、聞かれた宣言と target に限らず、どの key の重複も読めないとした。D-3 の「他の contentSet の entry だけが壊れていても file 全体を読めないとする」の規則に揃えた。
+  2. pin の候補は `HasMultiple` を立てず（判定の「最新を使う」の Warning は pin の候補に当たらない）、他の install がある時は候補の Warning に「pin の revision を使い、他の install を使わない」を足した。取得の結果の `playReason` も pin の時は pin の revision だと書く。`PlayEntryDecision` は変えていない。
+  3. `PlayEntryAcquisitionTransactionTests` の fixture に、置いた時だけ使う合流の答えの口（`SameInputsPort`）を足し、`SetUp` の `SameAcquisitionInputs` の 1 行をそれに向けた。(iv) で実の `ContentAcquireLauncher.SameInputsAsNow(ports, id, …)` をつなぐため（AC10）。既存の case の期待と挙動は変えていない。
+  4. §4 の (6)「`-DryRun` で基盤の操作を通す」を、検証用の checkout を用意せずに確かめるため、`ScenarioDriver.Tests.ps1` に S4-3c と同じ形の dry-run の case を足した（走査の列だけの見込みより 1 case 多い）。
+  5. 行数は見込みより多い: `ContentAcquireLauncher.cs` 800 行（見込み約 795）、driver 676 行（見込み約 480。S4-3c の 974 行より小さい）、`ContentAcquireLauncherTests.cs` 1098 行（見込み約 910）。責務は増えていない。
+- テストの実行（A3 が凍結した Phase B の実行経路。`pwsh tools/run-tests.ps1`、この PC、6000.6.9f1、`-nographics`）:
+  - 起点 filter（§5 の値のまま。`17739ada` の commit 前の同じ tree）: step `status=passed`・`exitCode=0`。XML の root `Passed`、total 315、passed 315、failed 0、inconclusive 0、skipped 0。新しい case（`ContentPinFileTests` 18、launcher の pin の case、`Pin_` の case、`Row7_PinLine_ReachesTheRejectionReason`、入口の (i)〜(iv)）が XML にある。
+  - 全 EditMode 回帰（`17739ada`）: XML の root `Passed`、total 3043、passed 2983、failed 0、inconclusive 25、skipped 35。Inconclusive は全て `SampleGame.Tests.Rendering.Vfx` の PlayTests（§5 の既知の受容 (2)）。step は `failed`（理由は Inconclusive と Unity の終了コード 2。process は自然に終わった。終了 stall は起きていない）。§5 の判定の手順では 1 回目の XML が failed 0・root `Passed` なので AC7 の条件に当たる（合否は判定 C が持つ）。
+  - 基盤の offline test（`tools/Harness/Tests/` の Scenario 系）: `Scenario.Tests.ps1` 25 executed 0 failed、`ScenarioDriver.Tests.ps1` 19 executed 0 failed、`ScenarioUnity.Tests.ps1` 29 executed 0 failed。
+  - `pwsh tools/contract-audit.ps1`: errors 0、warnings 0。
+- 実装中に見た環境の事実: この worktree は Git LFS の file（`unity/Assets/Packages` の NuGet の DLL など 161 件）が pointer のままで、Library の無い最初の 2 回の batch は `ZLogger`・`MessagePack` などが見つからない compile error で止まった（本書の file の error は無かった）。`git lfs checkout` の後の 3 回目から compile が通った。結果は `TestResults/` の別の GUID の directory に残る（git 管理外）。
+- 未実行: E 系列（AC6。判定 C の実行担当。§5）、`tools/s43d-base-selection.ps1` の実機での実行（dry-run の offline test だけ通した）。Editor の窓での compile 確認は行っていない（batch の compile で代えた）。
+- implementation head commit: `17739adab1f1a3a34005a0b9ad4107f39831c325`
+- Phase B 担当・モデル・ベンダー: Claude Code の session（Anthropic、Claude Opus 5.5）。
 
 ### 動作確認
 
-- 対象 head:
-- 条件ごとの実行担当・環境・実行したコマンド:
-- 生の観測（出力、事前・事後の観測。合否は書かない）と保存先・状態:
-- 検証経路の期待と違う観測と、B への差し戻し:
-- `未実施` の条件と理由・担当:
+- 対象 head: なし（`対象なし`）
+- 条件ごとの実行担当・環境・実行したコマンド: なし
+- 生の観測（出力、事前・事後の観測。合否は書かない）と保存先・状態: なし
+- 検証経路の期待と違う観測と、B への差し戻し: なし
+- `未実施` の条件と理由・担当: `対象なし`（§5: E 系列は batch の content の build と Editor の中の上書きの build を含むので、判定 C の実行担当が走らせる）
 
 ## 7. Phase C
 
