@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3d。分け方は §2.5）
-- status: `C`（判定 C の判断担当を待つ。判定 C の実行担当が 2026-12-02 に GO 候補 head で判定必須テストと E 系列を走らせ、生の結果と所在を記録した。§7「判定 C（実行担当）」。その前に発見 C の 2 回目を 2026-12-02 に終え、差し戻しの B の修正が C1 を満たし、現在の問いを阻害する指摘は無かった。§7「発見 C（2 回目）」。その前に差し戻しの B（1 巡目）を 2026-12-02 に終え、C1 を直した。§6「差し戻しの B（1 巡目）」。その前に発見 C を 2026-12-02 に終え、現在の問いを阻害する指摘 C1（owner の Phase B 実装レビューの P1。`ContentPinFile.Read` の `File.Exists` が存在を確かめられない pin を pin なしに変える）を B 適応として B へ戻した。§7「発見 C（1 回目）」。その前に Phase A は 2026-12-02 に A3 凍結。revision 0。Phase B は 2026-12-02 に完了。動作確認は対象なし）
+- status: `B`（差し戻しの B（2 巡目）を待つ。判定 C の判断担当が 2026-12-02 に実行担当の生の結果を §5 の照合規則で照合し、E 系列の E3 の Play が凍結した期待と違う（成立条件 S4・AC6 の不成立）ことを阻害する指摘 J1 とし、検証の fixture の B 適応として B へ戻した。他の AC と判定必須の結果は照合で食い違いが無かった。§7「判定 C（判断担当）」。その前に判定 C の実行担当が 2026-12-02 に GO 候補 head で判定必須テストと E 系列を走らせ、生の結果と所在を記録した。§7「判定 C（実行担当）」。その前に発見 C の 2 回目を 2026-12-02 に終え、差し戻しの B の修正が C1 を満たし、現在の問いを阻害する指摘は無かった。§7「発見 C（2 回目）」。その前に差し戻しの B（1 巡目）を 2026-12-02 に終え、C1 を直した。§6「差し戻しの B（1 巡目）」。その前に発見 C を 2026-12-02 に終え、現在の問いを阻害する指摘 C1（owner の Phase B 実装レビューの P1。`ContentPinFile.Read` の `File.Exists` が存在を確かめられない pin を pin なしに変える）を B 適応として B へ戻した。§7「発見 C（1 回目）」。その前に Phase A は 2026-12-02 に A3 凍結。revision 0。Phase B は 2026-12-02 に完了。動作確認は対象なし）
 - branch: `claude/content-base-selection`（PR の base は `develop`）
 - implementation base commit: `cde54c4543c760127cc06059146fa00adfa225d1`（`develop`、2026-12-02。S4-3b・S4-3c の merge を含む。凍結から Phase B の着手までに `develop` が §3 の file を変えたら取り直す。§4）
 - implementation head commit: `d834b1a532d5c2b68834ac36a4a2bfd46295d4db`
@@ -18,15 +18,15 @@
 - Phase A snapshot の取得案内・状態: 該当なし（機械向けの期待値・照合 script は無い。§5。レビューの入力は本書と base の code だけ）
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の判断担当（実行担当は 2026-12-02 に済み。生の結果と所在は §7「判定 C（実行担当）」。判断担当は実行担当と別の session）。差し戻しの巡は B と発見 C の間で 1 巡目を使った（上限は 4 巡）。
-  - 判断担当の入力（2026-12-02 の実行担当の記録）: 全 EditMode 回帰の 1 回目の XML・step、起点 filter の 9 class を含むその XML、基盤の offline test と機械検査の出力、E 系列の run `s43d-jc1` の run の root。どれも実行の worktree の `TestResults/` の下で、evidence bundle は未生成。下の「次の作業」の実行の部分は済み。
-  - 次の作業: GO 候補 head（implementation head 欄の commit）で、§5 の判定必須テスト（起点 filter の全件、全 EditMode 回帰（AC7）、基盤の offline test（AC8）、E 系列（AC6。`tools/s43d-base-selection.ps1 -RunId <id> -Commit <implementation head>`））を実行担当が凍結済みのコマンドのとおりに走らせ、生の結果を判断担当へ渡す。判断担当は §5 の「判定 C の照合 script の方式」（合成 fixture で不合格の写しを不合格と答えることを先に確かめる）と全 EditMode 回帰の判定の手順で、AC1〜AC11 と §2.7 の判定定義を照合し、§7 に判定 C を書く。判定 C と C' の evidence bundle は同じ commit から作る（osm-workflow の review-evidence.md）。E 系列の初回は §5 の未知の経路 S2（E1 の上書きに入れた root の数 0）の確認地点で、不成立の時の分け方は §5 のとおり。
-  - 読む範囲: 既定（Phase C の行: §0〜§8）。§7 は「発見 C（2 回目）」の「判定 C への確認事項」と「未確認事項」。§5.1 の各巡の表は経緯なので、決めの理由を確かめる時だけ読めばよい。
+  - 次の Phase・役割: 差し戻しの B（2 巡目）。その後は発見 C（修正の head の再レビュー）、続いて判定 C（実行担当と判断担当を別の session）。差し戻しの巡は B と C の間で 2 巡目を使う（上限は 4 巡。判定 C の差し戻しも同じ数え方にした）。
+  - 差し戻しの入力: §7「判定 C（判断担当）」の J1（違反する凍結済み条件、一次証拠、原因、直し方の要件、直した後に確かめること）。判定 C の他の照合の結果は、head が変わるので次の判定の入力にしない（review-evidence.md「判定後の head 変更」）。
+  - 次の作業: B は J1 の直し方の要件のとおり E 系列の fixture（`tools/s43d-base-selection.ps1` が P1 と Y に当てる patch）を直し、§6 に B 適応として記録して新しい implementation head を欄に書く。製品の code は変えない。発見 C はその修正を J1 の要件で確かめる。判定 C は新しい head で §5 の判定必須テストを全て走らせ直し（起点 filter の全件、全 EditMode 回帰（AC7）、基盤の offline test（AC8）、E 系列（AC6。`tools/s43d-base-selection.ps1 -RunId <新しい id> -Commit <implementation head>`））、判断担当が §5 の照合 script の方式で照合する。今回の判断担当の照合 script と合成 fixture は実行の worktree の `TestResults/s43d-judgment-c/judge-20261202/` にあり（git 管理外。evidence bundle は未生成）、次の判断担当は読んで使ってよいが、使う前に自分で読み、合成 fixture で不合格の写しを不合格と答えることを確かめ直す。判定 C と C' の evidence bundle は同じ commit から作る（osm-workflow の review-evidence.md）。
+  - 読む範囲: B は phase-b.md の既定（§0〜§5、差し戻しなので §6〜§8 も）。§7 は「判定 C（判断担当）」の J1 だけでよい。発見 C・判定 C は既定（§0〜§8）。§5.1 の各巡の表は経緯なので、決めの理由を確かめる時だけ読めばよい。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
   - 必要な権限: Unity（sandbox 外の実行。新しい worktree では Unity を起動する前に `git lfs checkout` を走らせる。`run-tests.ps1` の前に Harness README の終了 stall の停止規則を読む）。E 系列は検証用の checkout X・Y、batch の publish、窓のある Editor（実行担当）。Artifact Storage に evidence bundle を置く時は AGENTS.md の事前承認の節に従う。資格情報は要らない。
-  - 停止規則: §2.7。凍結の範囲を超える指摘（§4 の「Phase A へ差し戻す条件」に当たる物）は owner に返す。判定 C で阻害する指摘が出れば B へ戻す（2 巡目）。
+  - 停止規則: §2.7。凍結の範囲を超える指摘（§4 の「Phase A へ差し戻す条件」に当たる物）は owner に返す。J1 の直し方の要件を fixture の変更で満たせない時（patch を減らしても E3 が `UnbuildableOnly` になる、製品の code の変更が要る、§3 の外の file が要る）は B が直さず §6 に書いて止まり、owner に返す。次の C で阻害する指摘が出れば B へ戻す（3 巡目）。
   - 担当の運用（owner の条件、2026-12-02。Phase C 一式と、その間の B の修正の担当に当てはまる）: 担当は CLI の非対話の session で動く。owner はリモートで答えられない。担当は確認を求めず、§2.7 の停止規則で止まる（owner に返す指摘・資格情報が要る所は §7 と本票に書いて止まる）。担当は他の担当を起こさない。push と PR の状態ブロックの更新は進行役が行い、担当は記録の commit までで終える。各 Phase の記録の担当欄に「独立性制約あり（owner 受容）」と書く（担当は全員 Anthropic の Opus でよいと owner が決めた）。cursor-agent（Grok）は使わない。Codex を使う時は `gpt-5.6-luna`・effort medium だけで、最小のプローブで動くのを確かめてから使う（astra・sol は使わない）。判定 C は E 系列を走らせる実行担当と判断担当を別の session にし、Unity の長い run は `Start-Process` で切り離して 10 分以内の確認を繰り返す。新しい worktree では Unity を起動する前に `git lfs checkout` を走らせる。
-  - 発見 C の追加の入力（済み）: PR #222 に owner が 2026-12-02 に投稿した「Phase B 実装レビュー」の P1 は、発見 C（1 回目）が確かめて C1 に分類し、差し戻しの B が直した（§6・§7）。差し戻しの B の着手時と発見 C（2 回目）の着手時（どちらも 2026-12-02）に、PR の timeline に 2026-12-02T01:34Z より後の新着は無かった。判定 C も着手の前に timeline の新着を見る。
+  - 発見 C の追加の入力（済み）: PR #222 に owner が 2026-12-02 に投稿した「Phase B 実装レビュー」の P1 は、発見 C（1 回目）が確かめて C1 に分類し、差し戻しの B が直した（§6・§7）。差し戻しの B の着手時と発見 C（2 回目）の着手時（どちらも 2026-12-02）に、PR の timeline に 2026-12-02T01:34Z より後の新着は無かった。判定 C の判断担当の着手時（2026-12-02）も新着は無かった。次の担当も着手の前に timeline の新着を見る。
   - 引き渡さないもの: C' に発見 C・判定 C の結論と疑念候補を渡さない（C' 用の入力はまだ無い）。B result（§6）へ発見 C の所見を転載しない（§6 には修正の事実だけを書く）。
 
 ### 実測の方法
@@ -602,6 +602,39 @@ program §8 の「S4-3a から移送した入力」が S4-3d に振り分けた�
   - E 系列（AC6）: `pwsh -NoProfile -File tools/s43d-base-selection.ps1 -RunId s43d-jc1 -Commit d834b1a532d5c2b68834ac36a4a2bfd46295d4db`（sandbox 外、`Start-Process` で切り離し、04:38:10Z 起動、`-Only` の続きなし）。driver は `[s43d] done` を出して終わった。`driver.jsonl` は 310 行で、`case-end` は S0・P1・P2・E1〜E7・Cleanup の 11 件とも attempt 1・`base` `ok`・`failure` 空。`process-exit` は 12 件（Editor 8、batch 2（P1・P2）、command 1、helper 1）で、全て終了コード 0・`forced` 偽。`quarantine` の行は無い。実行担当は process を外から止めていない（P1・P2 の batch を含む）。`evidence/` は 10 case の directory に 176 file。走った後の X・Y は `git status --short` が空、HEAD は `d834b1a5`。Unity の process は残っていない。
 - 照合・判定: していない（判断担当が §5 の照合 script の方式と全 EditMode 回帰の判定の手順で行う）。S2 の確認地点（E1 の上書きの root の数）の値も読んでいない。
 - 担当・モデル: 判定 C の実行担当（Claude Code の CLI の非対話 session。Anthropic、Claude Opus 5.5。Phase A・B・差し戻しの B・発見 C の session ではないが、Phase B と同じ model なので独立性制約あり（owner 受容））。
+
+### 判定 C（判断担当、2026-12-02）
+
+- 種別: 判定 C の判断担当（実行担当と別の session）。引き継いだ commit `e8ba826d`。HEAD が一致・clean、implementation head（`d834b1a5`）が HEAD の祖先で、そこから HEAD までの差分が本書だけ、PR #222 の状態ブロック（引き継ぐ commit、base / head）が §0 と一致することを確かめて始めた。PR の timeline に 2026-12-02T01:34Z より後の新着は無い。
+- 使用したevidence bundle の取得案内・状態: 未生成。照合の入力は実行の worktree の `TestResults/` の下の生の結果（§7「判定 C（実行担当）」の所在）で、E 系列は run の root を scratchpad に写した物に script を当てた。J1 で head が変わり、この結果は次の判定の入力にならないので、bundle は作らない（次の判定 C が新しい head で作る）。Artifact Storage は使っていない。
+- 照合 script（§5 の「判定 C の offline 実行」）: 判断担当が Python で書き、network・資格情報を使わずに実行した。期待の R1・D1・R2・D2 は `evidence/P1|P2/1/last-result.json` の `identity` と `manifestSha256` だけから取り、§5 の表の各行を照合する（欄が無い・読めない時はその行を不合格にする）。cache の同一性は全 file の相対 path と SHA-256 の集合（E5 (b) だけ `control/transaction.lock` を除く）。E7 の `bytesOrigin` は、driver が書いた取得元の場所の file が LAN の URL を持ち（場所の root は空の directory）、`bytesOrigin` が空でも `samplegame-local-publish` でもなく、LAN の server の要求の記録が R1 の path に 200 を返したことで LAN の取得元と読んだ。script・合成 fixture・照合の結果は `TestResults/s43d-judgment-c/judge-20261202/`（git 管理外、`SHA256SUMS` つき）。
+  - 合成 fixture（§5 の表から作り、実の run から作らない）を先に通した: 合格の写しは全行合格。E5 (b) の試行に `Target` の段の物がある写し（凍結した不合格例）は E5 (b) が不合格。足した不合格の写し 3 つ（E1 の上書きが `Built`・root 1、E7 の `title` の欄が無い、E6 (b) の 1 回目の Play が R1 で入る）も、それぞれの行が不合格。
+- 照合の結果（GO 候補 head `d834b1a5`）:
+  - AC6（E 系列 `s43d-jc1`）: 期待の R1 `20261202T044804780Z-…`・R2 `20261202T045140561Z-…`（digest も別）。15 行のうち 14 行が合格し、**E3 の Play が不合格**（J1）。E1（S2 の確認地点）は `NotRequired`・`overlayRoots` 0・`buildSeconds` `not-run`・`identity` 空・`Title` が R1・D1・`ContentDirectory`・`VerifiedDigest` で、§5 の未知の経路 S2 は成立した。E3 の取得（`AlreadyInstalled`・R1・D1・`Pinned`）、E1・E2・E4 の全行、E5 (a)〜(d)、E6 (a)(b)、E7 は表のとおり。E7 は依頼の後の読みで `IsRunning` が真だった（`whenPressed` `running`）が、Editor の log では取得の終わりが Play の開始より前にあり、record の取得の欄は空だった。§5 の表の「終わった後に押した時」の扱いで合流は未観測と記録し、revision の項目（R1・D1・`Pinned`・`Request`・LAN の取得元、`EnteredPlay` R1、`Title` R1・D1、依頼の file 2 つとも無い）で合格とした。取得は 1 回だけで、Play が別の取得を始めた記録は無い。
+  - AC7（全 EditMode 回帰、`c05cffd9-…` の 1 回目の XML）: root `Passed`、total 3045、passed 2985、failed 0、inconclusive 25、skipped 35（leaf も同じ）。Inconclusive の 25 件は全て `SampleGame.Tests.Rendering.Vfx`（§5 の既知の受容 (2)）。step の `failed`・終了コード 2 は既知の受容 (2) の形で、`unity.log` に `error CS` は無い。§5 の判定の手順で合格。
+  - 起点 filter の全件: 同じ XML の中の 9 class の leaf 317 件が全て `Passed`（class ごとの件数は実行担当の記録と一致）。差し戻しの B の 2 case（`PathThatIsADirectory_IsUnreadable_NotNoPin`・`MissingParentDirectory_IsNoPin_WithoutAReason`）、`Row7_PinLine_ReachesTheRejectionReason`、名前に `Pin` を含む Build の case 49 件、`SameInputs` の 3 件を含む。AC1〜AC4・AC10・AC11 の単体の case はこの集合にあり全て通った。
+  - AC8: `Scenario` 25・`ScenarioDriver` 19・`ScenarioUnity` 29 の各 executed で failed 0（`-ResultPath` の JSON）。`ScenarioDriver` の出力に `[s43d]` の case の行がある。合格。
+  - AC5: `git diff --stat cde54c45 d834b1a5 -- unity/Assets/OneStarMaker` が空（実行担当の出力と、判断担当の読み直し）。変えた file の照合は発見 C（2 回目）のとおりで、その後 implementation head は動いていない。合格。
+  - AC9: `d834b1a5` の `git grep`（test を除く）は `ContentAcquireLauncher.cs:444`（`TakeSnapshot`）・`:788`（`DefaultPorts`）・`ContentPinFile.cs:132`（読み口）の 3 か所で、許す一覧の外は無い。合格。
+  - 機械検査: contract-audit は errors 0・warnings 0、docs-audit は errors 0・warnings 2（既知の 2 件。本書と関係しない）。
+- 現在の問いを阻害する findings:
+  - **J1（severity 高、category acceptance。AC6 の E3 の行の不成立）:** E3（patch の無い Y、pin R1・D1）の Play は `EnteredPlay`・`record.revision` R1 だったが、`policy.overlay.state` が `UnbuildableOnly`・`overlayRoots` 0・`buildSeconds` `not-run` で、`unbuildable` は `Title`（Scene、Full、`SourceAbsent`、組 `LoadsFromBase`）。Warning は「Your edits affect these roots, but they cannot be rebuilt from your checkout; they load the base version (1): Title (Scene, Full, SourceAbsent)」。表の期待は `Built` か `Reused`・`overlayRoots` 1 以上。
+    - 違反する凍結済み条件: 成立条件 S4 の前半（patch の無い Y で patch つきの revision を pin すると触っていない差が上書きに入る）と、それを検証する AC6 の E3 の行。不変条件（N1〜N5）は破っていない: 取得は R1 の pin で `AlreadyInstalled`・`Pinned`、Warning は「pin の revision を使い他の install を使わない」、`Title` の load の記録は R1・D1・`ContentDirectory`・`VerifiedDigest` だった。
+    - 一次証拠: `s43d-jc1` の `evidence/E3/1/play.json`（record と log）と `acquire-result.json`。X の `artifacts/bs2b/transport/<R1>/transport.json` が `Assets/SampleGame/OutGame/Title/TitleS42Token.uxml` を記録に持ち、Y の `Assets/SampleGame/OutGame/Title/` にその file が無い（Cleanup の後の Y で確かめた）。
+    - 原因（確かめた。スパイクは要らない）: 固定 patch `PlayerOverlayEdits/ac01-title.patch` は `Title.uxml` を変えるだけでなく、新しい file `TitleS42Token.uxml`（と `.meta`）を足し、`Title.unity` の参照をその guid に替える。R1 の記録の `Title` の閉包にはその新しい file が入り、patch の無い Y には無い。計画（`ContentOverlayPlanner.Reason`）は記録の閉包の asset が手元に無い root を `SourceAbsent` にし、`Title` は base の版で載る。これは Framework の既存の契約（18 章「作り直せない root の理由」の `SourceAbsent`、`ContentOverlayPlannerTests` の `Plan_RecordAssetUnresolvedLocally_MakesTheRootSourceAbsent_EvenThoughUnityReturnsASmallerClosure`）どおりで、本書の code は関わらない。凍結した E3 の期待は、patch が新しい file を足す時のこの規則を見落としていた。
+    - 修正先の分類: B 適応（検証の fixture の修正。§4 が S2 について「fixture の側の理由なら B の適応で patch の対象を替える」とした扱いと同じ性質で、計画の側の理由（同じ bytes なのに編集が出る）ではない）。製品の code・契約・責務配置・公開面・受け入れ条件の文言を変えない。Phase A は再開しない。
+    - 直し方の要件: P1（X）と、E1・E2（Y）で当てる patch を、`Title` の閉包にある既存の file だけを変え、新しい file を足さず、新しい guid を参照しない物にする（例: `ac01-title.patch` の `Title.uxml` の hunk だけを `git apply --include` で当てる）。X と Y に同じ bytes を当てることは変えない（S2）。変えるのは §3 の `tools/s43d-base-selection.ps1`（と、必要なら dry-run の case の `ScenarioDriver.Tests.ps1`）だけで、新しい patch の file を repo に足さない（AC5 の範囲）。どの patch・hunk を当てたかを run の証拠に残す。§5 の case の列の「固定 patch `ac01-title.patch`」の読み替えとして §6 に B 適応の根拠と変更を書く。
+    - 直した後に確かめること: 基盤の offline test（`ScenarioDriver` の dry-run を含む）と contract-audit。判定 C の E 系列で、E1 が `overlayRoots` 0（S2）、E2 と E3 が `Built` か `Reused`・`overlayRoots` 1 以上、R1 と R2 の digest が違うこと（表の他の行も全て）。E3 がまだ `UnbuildableOnly` か他の作り直せない理由になる時は、fixture で満たせないので owner に返す（§0 の停止規則）。
+- 判定: GO にしない（§2.7 の NO-GO の条件「AC のどれかが満たされない」に当たる。AC6 の E3 の行）。J1 を B 適応として B へ戻す（2 巡目）。C' は起こさない。head が変わるので、上の AC6 の他の行・AC7・AC8・起点 filter・AC5・AC9 の合格は次の判定の証拠にしない。
+- 判定 C への確認事項（次の判定 C へ。阻害しない）:
+  1. E7 で合流を観測するには、依頼の後の読みから Play を押すまでの間に取得が終わらないことが要る。今回は読みで走っていたが Play の時点で終わっていた。§5 は合流を未観測でも revision の項目で合否を持つと決めているので、追加の検証は求めない。
+  2. docs-audit の warning 2 件は本書と関係しない既知の状態。
+- 後続スライスへ移送する findings: なし（`SourceAbsent` の扱いは 18 章に既にある Framework の契約で、本書の問いの外）。
+- 実行したテストコマンドと `-Filter`、対象を選んだ理由: Unity は走らせていない（判定必須の実行は実行担当が済ませた）。照合 script（`python -I check_s43d.py <run root の写し>`、合成 fixture は `gen_fixtures.py`）、全 EditMode の XML の集計（Python の `xml.etree`）、AC9 の `git grep`、X の `transport.json` と Y の file の有無の確かめ。
+- テスト結果: 上の照合の結果のとおり。
+- 判定必須のうち未実行: なし（実行担当が全て走らせた）。ただし J1 で head が変わるので、次の GO 候補 head で全て走らせ直す。
+- 未確認事項: patch を減らした fixture で E3 が `Built` か `Reused` になること（次の判定 C の E 系列で確かめる）。
+- 担当・モデル: 判定 C の判断担当（Claude Code の CLI の非対話 session。Anthropic、Claude Opus 5.5。Phase A・B・差し戻しの B・発見 C・判定 C の実行担当の session ではないが、Phase B と同じ model なので独立性制約あり（owner 受容））。差し戻しの巡: B と C の間の 2 巡目（上限 4 巡）。
 
 ## 8. Phase C'
 
