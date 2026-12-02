@@ -14,13 +14,19 @@ namespace SampleGame.DependOnAll.Editor.Build
         public string operationId = "";
         /// <summary>操作を始めたきっかけ（<see cref="ContentAcquireTriggers"/> の名前）。</summary>
         public string trigger = "";
-        /// <summary>操作の合流の key（<see cref="ContentAcquireKey"/> の 5 つの値）。終わった後に今の設定と合流になるかを比べ直すために残す。</summary>
+        /// <summary>操作の合流の key（<see cref="ContentAcquireKey"/> の 7 つの値）。終わった後に今の設定と合流になるかを比べ直すために残す。</summary>
         public string keyRunPurpose = "";
         public string keyCacheRoot = "";
         public long keyDiskBudgetBytes;
         public string keyOriginRoot = "";
         public string keyLanBaseUrl = "";
-        /// <summary><see cref="ContentAcquisitionState"/> の名前か、始まらなかった時の <c>Rejected</c>、予期しない例外の <c>Failed</c>。</summary>
+        /// <summary>操作が読んだ pin の revision と digest（pin なしは空）。無いと、pin を変えていなくても終わった後の比べ直しが偽になる。</summary>
+        public string keyPinRevision = "";
+        public string keyPinManifestSha256 = "";
+        /// <summary>
+        /// <see cref="ContentAcquisitionState"/> の名前か、始まらなかった時の <c>Rejected</c>、予期しない例外と設定の読みの失敗の <c>Failed</c>
+        /// （設定の読みの失敗は pin の file が読めないことを含み、<see cref="reason"/> にその file の path と理由が載る）。
+        /// </summary>
         public string state = "";
         public string reason = "";
         public string cacheRoot = "";

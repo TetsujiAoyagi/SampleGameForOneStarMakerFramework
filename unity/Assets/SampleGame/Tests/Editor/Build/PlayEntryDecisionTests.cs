@@ -349,6 +349,19 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
+        public void Row7_PinLine_ReachesTheRejectionReason()
+        {
+            // checkout の pin の組の install が無い時、候補の段は pin の行を理由に足す（S4-3d の AC11）。判定の行と回復の値は変わらない。
+            var facts = Facts(PlayEntryRoute.Built);
+            facts.CandidateFailure = "The pin file UserSettings/OSMContentPin.json pins spring-full StandaloneWindows64-Player to rev-1 (manifest "
+                                     + new string('1', 64) + "). It is not installed.";
+            var plan = PlayEntryDecision.Decide(facts);
+            AssertRejected(plan, PlayEntryRule.NoVerifiedCandidate);
+            Assert.That(plan.Recovery, Is.EqualTo(PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource));
+            Assert.That(plan.Reason, Does.Contain("UserSettings/OSMContentPin.json").And.Contain("rev-1"));
+        }
+
+        [Test]
         public void Row8_BuiltWithCandidateAndReusableScene_IsRejected()
         {
             var facts = Facts(PlayEntryRoute.Built);

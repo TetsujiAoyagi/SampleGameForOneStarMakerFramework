@@ -306,10 +306,12 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (validateCandidate)
             {
                 var cacheRoot = VerifyPlayLauncher.ResolveCacheRoot(ContentDeliveryWindow.LoadSettings().cacheRoot);
-                // 取得で選んだ base の記録（無ければ今の並び。読めなくても例外を漏らさず Warning になる）。
+                // 取得で選んだ base の記録（無ければ今の並び。読めなくても例外を漏らさず Warning になる）と、checkout の pin（あれば pin の組
+                // だけが候補。読めない pin は例外を漏らさず候補なしの理由になる）。
                 var selection = SelectUnlessAcquiring(ContentAcquireLauncher.IsRunning, () => PlayEntryCandidates.Select(cacheRoot, declaration,
                     VerifyPlayLauncher.Target, SampleGameBuildPurposes.FirstSceneOf,
-                    ContentBaseSelection.Read(ContentBaseSelection.DefaultPath, cacheRoot, declaration.Name, VerifyPlayLauncher.Target)));
+                    ContentBaseSelection.Read(ContentBaseSelection.DefaultPath, cacheRoot, declaration.Name, VerifyPlayLauncher.Target),
+                    ContentPinFile.Read(ContentPinFile.DefaultPath, declaration.Name, VerifyPlayLauncher.Target)));
                 facts.Candidate = selection.Candidate;
                 facts.CandidateFailure = selection.Failure;
                 facts.CandidateWarnings = selection.Warnings;

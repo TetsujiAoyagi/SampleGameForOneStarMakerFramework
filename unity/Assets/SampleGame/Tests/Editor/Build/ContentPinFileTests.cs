@@ -1,0 +1,152 @@
+#nullable enable
+
+using System;
+using System.IO;
+using System.Text;
+using NUnit.Framework;
+using SampleGame.DependOnAll.Editor.Build;
+
+namespace SampleGame.Tests.Editor.Build
+{
+    /// <summary>
+    /// checkout の pin の file の読み（S4-3d の AC2）。読めない file は例外を漏らさず、理由に file の path を入れて「読めない」と答え、
+    /// 「pin なし」と読まない（head へ黙って切り替えない）。
+    /// </summary>
+    public sealed class ContentPinFileTests
+    {
+        private const string Digest1 = "1111111111111111111111111111111111111111111111111111111111111111";
+        private const string Digest2 = "2222222222222222222222222222222222222222222222222222222222222222";
+        private static readonly string Target = VerifyPlayLauncher.Target;
+
+        private string _root = "";
+        private string _path = "";
+
+        [SetUp]
+        public void SetUp()
+        {
+            _root = Path.Combine(Path.GetTempPath(), "osm-pin", Guid.NewGuid().ToString("N").Substring(0, 8));
+            Directory.CreateDirectory(_root);
+            _path = Path.Combine(_root, "OSMContentPin.json");
+        }
+
+        [TearDown]
+        public void TearDown()
+        {
+            if (Directory.Exists(_root)) Directory.Delete(_root, true);
+        }
+
+        private static string Entry(string contentSet, string target, string revision, string digest) =>
+            "{\"contentSet\":\"" + contentSet + "\",\"target\":\"" + target + "\",\"revision\":\"" + revision + "\",\"manifestSha256\":\"" + digest + "\"}";
+
+        private static string Document(params string[] entries) => "{\"version\":1,\"pins\":[" + string.Join(",", entries) + "]}";
+
+        private ContentPinRead Read(string? json)
+        {
+            if (json != null) File.WriteAllText(_path, json);
+            return ContentPinFile.Read(_path, "spring-full", Target);
+        }
+
+        private static void AssertNoPin(ContentPinRead read)
+        {
+            Assert.That(read.Pin, Is.Null);
+            Assert.That(read.Problem, Is.Empty);
+        }
+
+        private void AssertUnreadable(ContentPinRead read, string because)
+        {
+            Assert.That(read.Pin, Is.Null, because);
+            Assert.That(read.Problem, Does.Contain(_path).And.Contain("cannot be read"), because);
+            var thrown = Assert.Throws<InvalidOperationException>(() => read.RequirePin(), because);
+            Assert.That(thrown!.Message, Does.Contain(_path));
+        }
+
+        [Test]
+        public void MissingFile_IsNoPin_WithoutAReason()
+        {
+            var read = Read(null);
+            AssertNoPin(read);
+            Assert.That((read.KeyRevision, read.KeyManifestSha256), Is.EqualTo(("", "")));
+            Assert.That(read.RequirePin(), Is.Null);
+        }
+
+        [Test]
+        public void EmptyPath_IsNotRead()
+        {
+            File.WriteAllText(_path, "{ not json");
+            AssertNoPin(ContentPinFile.Read("", "spring-full", Target));
+        }
+
+        [Test]
+        public void ValidEntry_IsThePin()
+        {
+            var read = Read(Document(Entry("spring-whitebox", Target, "rev-9", Digest2), Entry("spring-full", Target, "rev-1", Digest1)));
+            Assert.That(read.Problem, Is.Empty);
+            Assert.That((read.Pin!.Revision, read.Pin.ManifestSha256), Is.EqualTo(("rev-1", Digest1)));
+            Assert.That((read.KeyRevision, read.KeyManifestSha256), Is.EqualTo(("rev-1", Digest1)));
+            Assert.That(read.RequirePin(), Is.SameAs(read.Pin));
+            Assert.That(read.Describe(), Does.Contain(_path).And.Contain("rev-1").And.Contain("spring-full"));
+        }
+
+        [Test]
+        public void OnlyOtherContentSetsOrTargets_IsNoPin()
+        {
+            AssertNoPin(Read(Document(Entry("spring-whitebox", Target, "rev-9", Digest2), Entry("spring-full", "OtherTarget", "rev-8", Digest2))));
+        }
+
+        [Test]
+        public void EmptyPins_IsNoPin()
+        {
+            AssertNoPin(Read("{\"version\":1,\"pins\":[]}"));
+        }
+
+        [TestCase("{ not json", TestName = "BrokenJson")]
+        [TestCase("", TestName = "EmptyText")]
+        [TestCase("{\"pins\":[]}", TestName = "NoVersion")]
+        [TestCase("{\"version\":2,\"pins\":[]}", TestName = "Version2")]
+        public void UnreadableDocument_IsUnreadable(string json) => AssertUnreadable(Read(json), json);
+
+        [Test]
+        public void TwoEntriesForTheSameKey_AreUnreadable() =>
+            AssertUnreadable(Read(Document(Entry("spring-full", Target, "rev-1", Digest1), Entry("spring-full", Target, "rev-2", Digest2))), "重複");
+
+        [TestCase("ABCDEF", TestName = "DigestTooShort")]
+        [TestCase("1111111111111111111111111111111111111111111111111111111111111ABC", TestName = "DigestUppercase")]
+        public void InvalidDigest_IsUnreadable(string digest) =>
+            AssertUnreadable(Read(Document(Entry("spring-full", Target, "rev-1", digest))), digest);
+
+        [TestCase("", TestName = "RevisionEmpty")]
+        [TestCase("../rev", TestName = "RevisionWithSeparator")]
+        public void InvalidRevision_IsUnreadable(string revision) =>
+            AssertUnreadable(Read(Document(Entry("spring-full", Target, revision, Digest1))), revision);
+
+        [Test]
+        public void EntryWithoutContentSet_IsUnreadable() =>
+            AssertUnreadable(Read(Document(Entry("", Target, "rev-1", Digest1))), "contentSet なし");
+
+        [Test]
+        public void BrokenEntryOfAnotherContentSet_MakesTheWholeFileUnreadable() =>
+            AssertUnreadable(Read(Document(Entry("spring-full", Target, "rev-1", Digest1), Entry("spring-whitebox", Target, "rev-9", "not-a-digest"))),
+                "他の contentSet の entry だけが壊れていても、その entry だけを無視しない");
+
+        [Test]
+        public void InvalidUtf8_IsUnreadable_WithoutThrowing()
+        {
+            File.WriteAllBytes(_path, new byte[] { 0x7B, 0xFF, 0xFE, 0x7D });
+            ContentPinRead? read = null;
+            Assert.DoesNotThrow(() => read = ContentPinFile.Read(_path, "spring-full", Target));
+            AssertUnreadable(read!, "UTF-8 でない");
+        }
+
+        [Test]
+        public void LockedFile_IsUnreadable_WithoutThrowing()
+        {
+            File.WriteAllText(_path, Document(Entry("spring-full", Target, "rev-1", Digest1)), new UTF8Encoding(false));
+            using (new FileStream(_path, FileMode.Open, FileAccess.ReadWrite, FileShare.None))
+            {
+                ContentPinRead? read = null;
+                Assert.DoesNotThrow(() => read = ContentPinFile.Read(_path, "spring-full", Target));
+                AssertUnreadable(read!, "他の process が排他で開いている");
+            }
+        }
+    }
+}
