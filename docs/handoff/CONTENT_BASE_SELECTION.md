@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3d。分け方は §2.5）
-- status: `C`（発見 C の 2 回目を待つ。差し戻しの B（1 巡目）を 2026-12-02 に終え、C1 を直した。§6「差し戻しの B（1 巡目）」。その前に発見 C を 2026-12-02 に終え、現在の問いを阻害する指摘 C1（owner の Phase B 実装レビューの P1。`ContentPinFile.Read` の `File.Exists` が存在を確かめられない pin を pin なしに変える）を B 適応として B へ戻した。§7「発見 C（1 回目）」。その前に Phase A は 2026-12-02 に A3 凍結。revision 0。Phase B は 2026-12-02 に完了。動作確認は対象なし）
+- status: `C`（判定 C を待つ。発見 C の 2 回目を 2026-12-02 に終え、差し戻しの B の修正が C1 を満たし、現在の問いを阻害する指摘は無かった。§7「発見 C（2 回目）」。その前に差し戻しの B（1 巡目）を 2026-12-02 に終え、C1 を直した。§6「差し戻しの B（1 巡目）」。その前に発見 C を 2026-12-02 に終え、現在の問いを阻害する指摘 C1（owner の Phase B 実装レビューの P1。`ContentPinFile.Read` の `File.Exists` が存在を確かめられない pin を pin なしに変える）を B 適応として B へ戻した。§7「発見 C（1 回目）」。その前に Phase A は 2026-12-02 に A3 凍結。revision 0。Phase B は 2026-12-02 に完了。動作確認は対象なし）
 - branch: `claude/content-base-selection`（PR の base は `develop`）
 - implementation base commit: `cde54c4543c760127cc06059146fa00adfa225d1`（`develop`、2026-12-02。S4-3b・S4-3c の merge を含む。凍結から Phase B の着手までに `develop` が §3 の file を変えたら取り直す。§4）
 - implementation head commit: `d834b1a532d5c2b68834ac36a4a2bfd46295d4db`
@@ -18,14 +18,14 @@
 - Phase A snapshot の取得案内・状態: 該当なし（機械向けの期待値・照合 script は無い。§5。レビューの入力は本書と base の code だけ）
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（2 回目。差し戻しの B の修正の後の head の再レビュー。差し戻しの巡は 1 巡目を使った。上限は 4 巡）。
-  - 次の作業: §6「差し戻しの B（1 巡目）」の修正（`d834b1a5`）が §7「発見 C（1 回目）」の C1 の「直し方の要件」と「直した後に確かめること」を満たすかを確かめ、Phase B の全体（`cde54c45..` implementation head）を発見 C として見直す。阻害する指摘が無ければ票を判定 C へ書き換える。
-  - 読む範囲: 既定（Phase C の行: §0〜§8）。§7 は「発見 C（1 回目）」の C1。§5.1 の各巡の表は経緯なので、決めの理由を確かめる時だけ読めばよい。
+  - 次の Phase・役割: 判定 C（実行担当と判断担当を別の session にする。下の「担当の運用」）。差し戻しの巡は B と発見 C の間で 1 巡目を使った（上限は 4 巡）。
+  - 次の作業: GO 候補 head（implementation head 欄の commit）で、§5 の判定必須テスト（起点 filter の全件、全 EditMode 回帰（AC7）、基盤の offline test（AC8）、E 系列（AC6。`tools/s43d-base-selection.ps1 -RunId <id> -Commit <implementation head>`））を実行担当が凍結済みのコマンドのとおりに走らせ、生の結果を判断担当へ渡す。判断担当は §5 の「判定 C の照合 script の方式」（合成 fixture で不合格の写しを不合格と答えることを先に確かめる）と全 EditMode 回帰の判定の手順で、AC1〜AC11 と §2.7 の判定定義を照合し、§7 に判定 C を書く。判定 C と C' の evidence bundle は同じ commit から作る（osm-workflow の review-evidence.md）。E 系列の初回は §5 の未知の経路 S2（E1 の上書きに入れた root の数 0）の確認地点で、不成立の時の分け方は §5 のとおり。
+  - 読む範囲: 既定（Phase C の行: §0〜§8）。§7 は「発見 C（2 回目）」の「判定 C への確認事項」と「未確認事項」。§5.1 の各巡の表は経緯なので、決めの理由を確かめる時だけ読めばよい。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
-  - 必要な権限: 発見 C では Unity を必須としない（走らせるなら §5 の起点 filter。sandbox 外の実行で、新しい worktree では Unity を起動する前に `git lfs checkout` を走らせる）。E 系列（検証用の checkout X・Y、batch の publish、窓のある Editor）は判定 C の実行担当。資格情報は要らない。
-  - 停止規則: §2.7。凍結の範囲を超える指摘（§4 の「Phase A へ差し戻す条件」に当たる物）は owner に返す。
+  - 必要な権限: Unity（sandbox 外の実行。新しい worktree では Unity を起動する前に `git lfs checkout` を走らせる。`run-tests.ps1` の前に Harness README の終了 stall の停止規則を読む）。E 系列は検証用の checkout X・Y、batch の publish、窓のある Editor（実行担当）。Artifact Storage に evidence bundle を置く時は AGENTS.md の事前承認の節に従う。資格情報は要らない。
+  - 停止規則: §2.7。凍結の範囲を超える指摘（§4 の「Phase A へ差し戻す条件」に当たる物）は owner に返す。判定 C で阻害する指摘が出れば B へ戻す（2 巡目）。
   - 担当の運用（owner の条件、2026-12-02。Phase C 一式と、その間の B の修正の担当に当てはまる）: 担当は CLI の非対話の session で動く。owner はリモートで答えられない。担当は確認を求めず、§2.7 の停止規則で止まる（owner に返す指摘・資格情報が要る所は §7 と本票に書いて止まる）。担当は他の担当を起こさない。push と PR の状態ブロックの更新は進行役が行い、担当は記録の commit までで終える。各 Phase の記録の担当欄に「独立性制約あり（owner 受容）」と書く（担当は全員 Anthropic の Opus でよいと owner が決めた）。cursor-agent（Grok）は使わない。Codex を使う時は `gpt-5.6-luna`・effort medium だけで、最小のプローブで動くのを確かめてから使う（astra・sol は使わない）。判定 C は E 系列を走らせる実行担当と判断担当を別の session にし、Unity の長い run は `Start-Process` で切り離して 10 分以内の確認を繰り返す。新しい worktree では Unity を起動する前に `git lfs checkout` を走らせる。
-  - 発見 C の追加の入力（済み）: PR #222 に owner が 2026-12-02 に投稿した「Phase B 実装レビュー」の P1 は、発見 C（1 回目）が確かめて C1 に分類し、差し戻しの B が直した（§6・§7）。差し戻しの B の着手時（2026-12-02）に、PR の timeline に 2026-12-02T01:34Z より後の新着は無かった。
+  - 発見 C の追加の入力（済み）: PR #222 に owner が 2026-12-02 に投稿した「Phase B 実装レビュー」の P1 は、発見 C（1 回目）が確かめて C1 に分類し、差し戻しの B が直した（§6・§7）。差し戻しの B の着手時と発見 C（2 回目）の着手時（どちらも 2026-12-02）に、PR の timeline に 2026-12-02T01:34Z より後の新着は無かった。判定 C も着手の前に timeline の新着を見る。
   - 引き渡さないもの: C' に発見 C・判定 C の結論と疑念候補を渡さない（C' 用の入力はまだ無い）。B result（§6）へ発見 C の所見を転載しない（§6 には修正の事実だけを書く）。
 
 ### 実測の方法
@@ -554,6 +554,36 @@ program §8 の「S4-3a から移送した入力」が S4-3d に振り分けた�
 - 重い検証を発見段階で限定実行した場合の理由と範囲: なし。
 - 未確認事項: C1 の順序は Unity の Mono の中では作っていない（.NET の試行と API の契約で確かめた）。driver の実機での走り（判定 C の実行担当）。
 - 担当・モデル: 発見 C の担当（Claude Code の CLI の非対話 session。Anthropic、Claude Opus 5.5。Phase A・B の session ではないが、Phase B と同じ model なので独立性制約あり（owner 受容））。差し戻しの巡: B と発見 C の間の 1 巡目（上限 4 巡）。
+
+### 発見 C（2 回目、2026-12-02）
+
+- 種別: 発見 C（差し戻しの B（1 巡目）の修正の後の head の再レビュー。GO 判定はしない。C' は起こさない）。引き継いだ commit `080c16c5`。HEAD が一致・clean、implementation head（`d834b1a5`）が HEAD の祖先で、そこから HEAD までの差分が本書だけ、PR #222 の状態ブロック（引き継ぐ commit、base / head）が §0 と一致することを確かめて始めた。PR の timeline に 2026-12-02T01:34Z より後の新着は無い。
+- 使用したevidence bundle の取得案内・状態: 未生成（発見 C は bundle を作らない）。固定した入力は commit の完全 diff（`cde54c45..d834b1a5`。修正は `17739ada..d834b1a5`）と下の機械検査。Artifact Storage は使っていない。
+- 読んだ範囲: §0〜§8（§5.1 は読んでいない）。code は修正の差分の全体（`ContentPinFile.cs` の全体と `ContentPinFileTests.cs` の追加）、Phase B の product の差分の全体（`ContentAcquireLauncher.cs`・`ContentAcquireContract.cs`・`PlayEntryCandidates.cs`・`PlayEntryInterceptor.cs`）と `Start`・`SameInputsAsNow` の例外の道、`PlayEntryAcquisitionTransactionTests.cs` の差分。driver（`tools/`）は 1 回目の後に変わっていないので読み直していない。
+- C1 の修正の照合（§7「発見 C（1 回目）」の「直し方の要件」と「直した後に確かめること」）:
+  - 要件: `Read`（`ContentPinFile.cs:97-112`）は空の path だけを読まずに pin なしにし（`:99`）、`File.Exists` で先に分けず直に `File.ReadAllText` で読む。`FileNotFoundException`・`DirectoryNotFoundException` だけを pin なし・理由なしにし（`:102-105`。どちらも `IOException` の派生で、先の catch が先に当たる）、`IOException`・`UnauthorizedAccessException`・`ArgumentException`・`NotSupportedException`・`DecoderFallbackException`・`SecurityException` は理由と path を持つ読めない pin にする（`:106-110`）。例外は漏らさない。`File.Exists` で分けない理由が `Read` の doc の文にある（`:88-96`）。pin の file の形・置き場所・拒否の形（D-3。`RequirePin` が投げて `Start` の `Refused`／wrapper の `Failed`）・責務配置・公開面は変わっていない。満たす。
+  - pin の file を読む製品の箇所は `TakeSnapshot`（`ContentAcquireLauncher.cs:442`。`SameInputsAsNow` もここを通る）と `CollectFacts`（`PlayEntryInterceptor.cs:314`）の 2 か所で、どちらも `ContentPinFile.Read` を通る。`File.Exists` の字は `ContentPinFile.cs` の doc の文だけに残る（`git grep`）。C1 の順序の (3)（取得が head を取る）と (4)（Play が別の install で入る）は、同じ読み口なので両方塞がった。
+  - 確かめること: (i) `PathThatIsADirectory_IsUnreadable_NotNoPin`（pin の path に directory → `AssertUnreadable`: `Pin` が null、`Problem` に path と `cannot be read`、`RequirePin` が path を持つ例外。`Read` は `DoesNotThrow`）。(ii) `MissingParentDirectory_IsNoPin_WithoutAReason`。(iii) 既存の `ContentPinFileTests` の case は差分が追加だけで期待を変えていない。起点 filter の XML: 差し戻しの B が残した `TestResults/` の結果（run の開始は `d834b1a5` の commit の 4 分後、filter は §5 の値のまま）を読んだ。root `Passed`、total 317、passed 317、failed 0。`ContentPinFileTests` の 21 の test case（`TestCase` の展開を含む）は全て `Passed` で、(i)(ii) と `MissingFile_IsNoPin_WithoutAReason`・`EmptyPath_IsNotRead`・`LockedFile_IsUnreadable_WithoutThrowing` を含む。B の session の結果なので判定の入力にしない（判定 C が GO 候補 head で走らせ直す）。満たす。
+- 構造適合（Phase B の全体を見直した）:
+  - 変更の file（AC5）: `cde54c45..d834b1a5` が変えた file は §3 の責務マップの file・新しい file の `.meta`・本書だけ（`git diff --name-only 0eea63f1 d834b1a5`）。`git diff --stat cde54c45 d834b1a5 -- unity/Assets/OneStarMaker` は空。`PlayerOverlay*.cs`・`PlayerCompatibility.cs`・`PlayablePlayerLocator.cs`・`PlayEntryOverlay.cs` に差分は無い。修正の commit は §3 の 2 file だけを変えた。
+  - 責務: 1 回目の照合（D-3・D-3a・D-4 の member の対応）を修正の後の code で読み直し、差は無かった。`SameInputsAsNow` は今の設定の読み（pin を含む）が投げれば偽と理由（`ContentAcquireLauncher.cs:402-407`）、終わった操作は結果の key の pin の欄から key を作り直す（`:394-395`）。`SelectPinned` は pin の組（revision と digest）の install だけを検証し、無い・digest が違う・検証に通らない時は `Describe`（path・revision・digest）を先頭にした理由で候補なし。`PlayEntryAcquisitionTransactionTests` の fixture の変更（`SameInputsPort`）は置いた時だけ使う口で、既存の case の道を変えない（§6 の HANDOFF との差 3）。
+  - 常時契約: 変えた・新しい `.cs` は全て先頭が `#nullable enable`。追加の行に `record` の型・`Task.Delay`・`Thread.Sleep` は無い（`record` の字は変数名と doc の文だけ）。破棄されうる `UnityEngine.Object` は扱わない。Editor の code は `SampleGame.DependOnAll.Editor` の中。
+  - 重要な判断の復元: C1 の直し方の理由（`File.Exists` で分けない）は `Read` の doc の文から復元できる。
+- 現在の問いを阻害する findings: なし。
+- 判定 C への確認事項（阻害しない）:
+  1. docs-audit の warning 2 件（`DEBUG_COMMAND_VISION.md`・`PLAY_CONTENT_RESOLUTION_PROGRAM.md` の §7・§8 が両方埋まっている）は本書と関係しない既知の状態（1 回目と同じ）。
+- 後続スライスへ移送する findings: なし。
+- 実行したテストコマンドと `-Filter`、対象を選んだ理由:
+  - Unity: 走らせていない。理由: 修正の確認に要る §5 の起点 filter は、差し戻しの B が修正の commit と同じ tree で走らせた結果の XML が残っており、それを読んで「直した後に確かめること」の (i)〜(iii) を確かめた。判定必須の全件は判定 C が GO 候補 head で走らせる。
+  - pwsh: `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`。基盤の offline test は、`tools/` が 1 回目の後に変わっていないので走らせていない（判定 C の判定必須）。
+  - 機械検査（`git diff`・`git grep`）: AC5（変えた file、Framework の差分、Player の入口・上書きの計画の file の差分）、pin の file を読む製品の箇所と `File.Exists` の残り、hard gate（変えた `.cs` の `#nullable enable`、追加の行の `record`・`Task.Delay`・`Thread.Sleep`）。
+- テスト結果:
+  - pwsh: contract-audit は errors 0・warnings 0（checks 1〜9）。docs-audit は errors 0・warnings 2（上の確認事項 1）。
+  - 機械検査: 違反なし（上の構造適合のとおり）。
+- 判定必須のうち未実行: 全て（起点 filter の全件、全 EditMode 回帰（AC7）、基盤の offline test の判定の run（AC8）、E 系列（AC6））。GO 候補 head は implementation head 欄の commit。
+- 重い検証を発見段階で限定実行した場合の理由と範囲: なし。
+- 未確認事項: ACL で読みを拒まれた pin の file の道は Unity の Mono の中で作っていない（環境に依る test は C1 の要件で求めていない。directory の case が Unity の中で読めない pin になることは上の XML で確かめた）。driver の実機での走り（判定 C の実行担当）。
+- 担当・モデル: 発見 C の担当（Claude Code の CLI の非対話 session。Anthropic、Claude Opus 5.5。Phase A・B・差し戻しの B の session ではないが、Phase B と同じ model なので独立性制約あり（owner 受容））。差し戻しの巡: B と発見 C の間の 1 巡目の再レビュー（上限 4 巡）。
 
 ## 8. Phase C'
 
