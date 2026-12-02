@@ -2,10 +2,14 @@
 
 using System;
 using System.Collections;
+using System.Linq;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Foundation.Core;
+using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.SceneSystem;
+using OneStarMaker.Tests.SceneSystem.TestDoubles;
 using UnityEngine.TestTools;
 
 namespace OneStarMaker.Tests.SceneSystem
@@ -14,6 +18,70 @@ namespace OneStarMaker.Tests.SceneSystem
     [TestFixture]
     public class SceneDirectorCancellationTests : SceneDirectorTestBase
     {
+        [UnityTest]
+        public IEnumerator UnloadCancellation_RecordsSeparateFailedJoinAndCancelRequest()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var director = SetupSingleScene();
+            var sink = new FakeTelemetrySink();
+            var original = AppTelemetry.Level;
+            var started = new UniTaskCompletionSource();
+            try
+            {
+                AppTelemetry.Level = TelemetryLevel.Verbose;
+                AppTelemetry.AddSink(sink);
+                Factory.OnCreated = scene => scene.PreLoadAction = async ct =>
+                {
+                    started.TrySetResult();
+                    await UniTask.WaitUntilCanceled(ct);
+                    ct.ThrowIfCancellationRequested();
+                };
+                var first = director.AddScene("TestScene", null, CancellationToken.None);
+                await started.Task;
+                var joined = director.AddScene("TestScene", null, CancellationToken.None);
+                await director.UnloadScene("TestScene");
+                await UniTask.WhenAll(first, joined);
+                var records = sink.Records;
+                Assert.AreEqual(1, records.Count(r => r.Name == TelemetryStartType.SceneLoad && r.Payload.Stage == "Canceled" && !r.IsSuccess));
+                Assert.AreEqual(1, records.Count(r => r.Name == TelemetryStartType.SceneLoad && r.Payload.Stage == "Joined" && !r.IsSuccess));
+                Assert.AreEqual(1, records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "CancelRequested"));
+                var phases = records.Where(r => r.Name == TelemetryStartType.ScenePhase).Select(r => r.Payload.Stage).ToArray();
+                CollectionAssert.Contains(phases, "LoadCanceled");
+                Assert.AreEqual("AfterUnloading", phases[phases.Length - 1]);
+            }
+            finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
+        });
+
+        [UnityTest]
+        public IEnumerator CancelCallbackFailure_RecordsFailedAndPreservesException()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var director = SetupSingleScene();
+            var sink = new FakeTelemetrySink();
+            var original = AppTelemetry.Level;
+            var started = new UniTaskCompletionSource();
+            var release = new UniTaskCompletionSource();
+            try
+            {
+                AppTelemetry.Level = TelemetryLevel.Verbose;
+                AppTelemetry.AddSink(sink);
+                Factory.OnCreated = scene => scene.PreLoadAction = async ct =>
+                {
+                    using var registration = ct.Register(() => throw new InvalidOperationException("callback failure"));
+                    started.TrySetResult();
+                    await release.Task;
+                    ct.ThrowIfCancellationRequested();
+                };
+                var add = director.AddScene("TestScene", null, CancellationToken.None);
+                await started.Task;
+                try { await director.UnloadScene("TestScene"); Assert.Fail("Cancel callback must throw"); }
+                catch (AggregateException ex) { Assert.IsInstanceOf<InvalidOperationException>(ex.InnerExceptions[0]); }
+                release.TrySetResult();
+                await add;
+                Assert.AreEqual(1, sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "Failed" && !r.IsSuccess));
+            }
+            finally { release.TrySetResult(); AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
+        });
         // ═══════════════════════════════════════════
         //  外部 ct キャンセル
         // ═══════════════════════════════════════════

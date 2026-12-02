@@ -1,3 +1,5 @@
+#nullable enable
+
 using Cysharp.Text;
 using System;
 using System.Collections.Generic;
@@ -48,6 +50,9 @@ namespace OneStarMaker.Foundation.Core
 
         /// <summary>論理カメラ切替（Push/Pop による Active 変化 → ブレンド完了）。</summary>
         CameraSwitch = 9,
+
+        /// <summary>Scene の状態に滞在した時間。</summary>
+        ScenePhase = 10,
 
     }
 

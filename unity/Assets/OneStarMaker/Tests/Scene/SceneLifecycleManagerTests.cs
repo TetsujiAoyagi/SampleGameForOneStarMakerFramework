@@ -32,6 +32,60 @@ namespace OneStarMaker.Tests.SceneSystem
             _manager = new SceneLifecycleManager();
         }
 
+        private sealed class PhaseObserver : IScenePhaseObserver
+        {
+            private readonly SceneLifecycleManager _owner;
+            public readonly System.Collections.Generic.List<SceneState> States = new();
+            public bool Throw;
+            public SceneState StateAtNotification;
+            public PhaseObserver(SceneLifecycleManager owner) => _owner = owner;
+            public void OnPhaseEnded(SceneState state, long elapsedTicks)
+            {
+                Assert.GreaterOrEqual(elapsedTicks, 0);
+                States.Add(state);
+                StateAtNotification = _owner.State;
+                if (Throw) throw new InvalidOperationException();
+            }
+        }
+
+        [Test]
+        public void PhaseObserver_IsCalledAfterTransition_AndCloseIsIdempotent()
+        {
+            var observer = new PhaseObserver(_manager);
+            _manager.PhaseObserver = observer;
+            _manager.TransitionTo(SceneState.PreLoading);
+            Assert.IsEmpty(observer.States);
+            _manager.TransitionTo(SceneState.PreLoaded);
+            CollectionAssert.AreEqual(new[] { SceneState.PreLoading }, observer.States);
+            Assert.AreEqual(SceneState.PreLoaded, observer.StateAtNotification);
+            _manager.CloseCurrentPhase();
+            _manager.CloseCurrentPhase();
+            CollectionAssert.AreEqual(new[] { SceneState.PreLoading, SceneState.PreLoaded }, observer.States);
+        }
+
+        [Test]
+        public void PhaseObserver_ExceptionDoesNotStopTransition()
+        {
+            var observer = new PhaseObserver(_manager) { Throw = true };
+            _manager.PhaseObserver = observer;
+            _manager.TransitionTo(SceneState.PreLoading);
+            Assert.DoesNotThrow(() => _manager.TransitionTo(SceneState.PreLoaded));
+            Assert.AreEqual(SceneState.PreLoaded, _manager.State);
+        }
+
+        [Test]
+        public void PhaseObserver_DoesNotReportStable()
+        {
+            var observer = new PhaseObserver(_manager);
+            _manager.PhaseObserver = observer;
+            AdvanceToStable();
+            var before = observer.States.Count;
+            _manager.TransitionTo(SceneState.PreUnloading);
+            Assert.AreEqual(before, observer.States.Count);
+            Assert.IsFalse(observer.States.Contains(SceneState.None));
+            Assert.IsFalse(observer.States.Contains(SceneState.Stable));
+        }
+
         // ─── Helper: 正規パスで指定状態まで遷移する ───
 
         private void AdvanceToPreLoaded()

@@ -129,13 +129,63 @@ public sealed class TelemetryNdjsonReaderTests : IDisposable
     public void Read_missing_session_and_file_errors_have_no_invented_line()
     {
         var file = Write(Json(Record("base", 1)));
-        var missingSession = Assert.Throws<ComparisonInputException>(() => TelemetryNdjsonReader.Read(Options(file)));
-        Assert.Equal(2, missingSession.ExitCode);
-        Assert.Contains("'next'", missingSession.Message, StringComparison.Ordinal);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(2, CompareCommand.Execute(Arguments(file, "json"), output, error));
+        Assert.Contains("'next'", error.ToString(), StringComparison.Ordinal);
         var missingFile = Assert.Throws<ComparisonInputException>(() => TelemetryNdjsonReader.Read(Options(Path.Combine(directory, "missing"))));
         Assert.Equal(1, missingFile.ExitCode);
         var folder = Assert.Throws<ComparisonInputException>(() => TelemetryNdjsonReader.Read(Options(directory)));
         Assert.Equal(2, folder.ExitCode);
+    }
+
+    [Fact]
+    public void Query_reads_open_file_filters_and_skips_partial_line()
+    {
+        var first = Json(Record("base", 1));
+        var unassigned = Json(Record(null, null));
+        var file = Write(first + "\n" + unassigned + "\n{partial");
+        using var writer = new FileStream(file, FileMode.Open, FileAccess.Write, FileShare.Read);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(0, TelemetryQueryCommand.Execute(["telemetry", "--input", file, "--name", "AppStartup"], output, error));
+        Assert.Equal(first + Environment.NewLine + unassigned + Environment.NewLine, output.ToString());
+        Assert.Contains("incomplete final line", error.ToString(), StringComparison.Ordinal);
+        output.GetStringBuilder().Clear();
+        error.GetStringBuilder().Clear();
+        Assert.Equal(0, TelemetryQueryCommand.Execute(["telemetry", "--input", file, "--session", "base"], output, error));
+        Assert.Equal(first + Environment.NewLine, output.ToString());
+    }
+
+    [Fact]
+    public void Query_conflicting_duplicate_fails_without_output()
+    {
+        var line = Json(Record("base", 1));
+        var file = Write(line + "\n" + line.Replace("\"elapsedMs\":10", "\"elapsedMs\":11", StringComparison.Ordinal) + "\n");
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(2, TelemetryQueryCommand.Execute(["telemetry", "--input", file], output, error));
+        Assert.Equal("", output.ToString());
+    }
+
+    [Fact]
+    public void Query_filters_target_stage_and_repeated_names_using_exact_values()
+    {
+        var record = new TelemetryExportRecord
+        {
+            TimestampUtc = "now", TimestampUnixTimeMilliseconds = 1, Stream = "telemetry", SchemaVersion = 3,
+            Name = "ScenePhase", Kind = "span", SessionId = "s", ProducerSequence = 1,
+            Payload = new() { Shape = "Lifecycle", TargetIdentity = "Cell", Stage = "Loading" }, ElapsedMs = 1,
+        };
+        var line = Json(record);
+        var file = Write(line + "\n");
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(0, TelemetryQueryCommand.Execute(["telemetry", "--input", file, "--name", "SceneLoad", "--name", "ScenePhase", "--target", "Cell", "--stage", "Loading"], output, error));
+        Assert.Equal(line + Environment.NewLine, output.ToString());
+        output.GetStringBuilder().Clear();
+        Assert.Equal(0, TelemetryQueryCommand.Execute(["telemetry", "--input", file, "--target", "cell"], output, error));
+        Assert.Empty(output.ToString());
     }
 
 

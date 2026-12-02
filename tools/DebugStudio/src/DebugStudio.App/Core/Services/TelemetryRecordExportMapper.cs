@@ -119,6 +119,7 @@ public static class TelemetryRecordExportMapper
             2 => "Frame",
             3 => "EventDetail",
             4 => "CameraCounters",
+            5 => "Lifecycle",
             _ => "Unknown",
         };
 

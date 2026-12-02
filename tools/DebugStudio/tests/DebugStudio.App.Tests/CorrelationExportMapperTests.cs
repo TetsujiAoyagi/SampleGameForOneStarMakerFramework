@@ -1,6 +1,7 @@
 #nullable enable
 
 using DebugStudio.App.Core.Models;
+using DebugStudio.App.Core.Formatting;
 using DebugStudio.App.Core.Services;
 using DebugStudio.App.Core.Stores;
 using DebugStudio.Contracts.Protocol;
@@ -16,6 +17,24 @@ namespace DebugStudio.App.Tests;
 /// </summary>
 public sealed class CorrelationExportMapperTests
 {
+    [Fact]
+    public void LifecyclePayload_is_exported_and_displayed_without_missing_metrics()
+    {
+        var envelope = new DebugTelemetryEnvelopeV1
+        {
+            Name = "ScenePhase", Kind = "span", SchemaVersion = 3,
+            SceneFrom = -1, SceneTo = -1, CameraTotalViewCount = -1, CameraAdditionalViewCount = -1,
+            CameraBlendingViewCount = -1, CameraMaxStackDepthTotal = -1, CameraViewId = -1, CameraActiveCameraHash = -1,
+            Payload = new DebugTelemetryPayloadV1 { Shape = 5, TargetIdentity = "cell", Stage = "Loading" },
+        };
+        var mapped = TelemetryRecordExportMapper.ToExportRecord(envelope);
+        var json = NdjsonTelemetryRecordSerializer.Serialize(mapped);
+        Assert.Equal("Lifecycle", mapped.Payload!.Shape);
+        Assert.Contains("\"targetIdentity\":\"cell\"", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("managedDeltaBytes", json, StringComparison.Ordinal);
+        Assert.DoesNotContain("sceneFrom", json, StringComparison.Ordinal);
+        Assert.Contains("target=cell stage=Loading", DebugStudioTextFormatter.FormatTelemetry(envelope), StringComparison.Ordinal);
+    }
     [Fact]
     public void LogRecord_FromEnvelope_相関fieldを保持する()
     {

@@ -24,6 +24,9 @@ namespace OneStarMaker.Foundation.Telemetry
 
         /// <summary>sample 向け: CameraSystem の View / スタックカウンタ。</summary>
         CameraCounters = 4,
+
+        /// <summary>Scene の状態または要求の結末。</summary>
+        Lifecycle = 5,
     }
 
     /// <summary>
@@ -155,6 +158,13 @@ namespace OneStarMaker.Foundation.Telemetry
                 nativeBytes: 0,
                 gcGen0Delta: 0,
                 unityFrame: 0);
+        }
+
+        /// <summary>Scene の対象と段階だけを持ち、測定していない memory を含めない。</summary>
+        public static TelemetryPayload ForLifecycle(string targetIdentity, string stage)
+        {
+            return new TelemetryPayload(TelemetryPayloadShape.Lifecycle, targetIdentity, stage,
+                0, 0, 0, 0, 0, 0, 0f, 0f, 0f, false, 0, 0, 0, 0);
         }
 
         /// <summary>

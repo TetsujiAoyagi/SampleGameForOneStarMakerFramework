@@ -89,11 +89,24 @@ kind の増殖は禁止。増やすのは `TelemetryStartType`（name）と payl
 | `Frame` | ProfilerSummary | fps / cpuMs / gpuMs? / managedBytes / nativeBytes |
 | `EventDetail` | GcSpike / UiCost | gcGen0Delta? / unityFrame（Gc 差分が無い UiCost は gc キー省略） |
 | `CameraCounters` | CameraSystemSnapshot | total/additional/blending view 数 + max stack depth |
+| `Lifecycle` | ScenePhase、合流・早期 return の Scene 要求 | targetIdentity / stage のみ。memory は測らず省略 |
 
 Scene span に cpu/gpu 欄を持たない。GPU 非対応時は `gpuMs` キーを出さない。  
 MessagePack wire 上の `elapsedMs` は型都合で常に存在するが、**export / NDJSON では sample と瞬間 event(0) でキー省略**する。
 
 `JsonFileTelemetrySink`（ZLogger 経路）はテンプレート制約により nested `payload` オブジェクトを出せないため、`kind` / `payloadShape` / `payload*` フラット property で代替する。消費者は `kind` + `payloadShape` で解釈すること。
+
+### Scene の phase と要求の結末
+
+`ScenePhase` は状態から次の状態へ進む時に、終わった状態名と滞在時間を Verbose で出す。`None` と常駐の `Stable` は出さず、最後の `AfterUnloading` は管理集合からの除去時に閉じる。`Release()` による一括解放では最後の phase は欠測する。ViewOut は `PreUnloading` より前なので phase のどれにも含まれない。
+
+`SceneLoad` の stage は `Completed`、`AlreadyActive`、`Joined`、`Canceled`、`Failed`。`SceneUnload` は `Completed`、`Joined`、`NotManaged`、`AlreadyUnloading`、`AlreadyDeferred`、`CancelRequested`、`Deferred`、`Failed`。`Completed` は API が正常に戻った事で、unload が実際に対象を除去した事は保証しない。`CancelRequested` は取消の依頼であり、取消が効いた事は保証しない。合流した load の成否は先発が `Completed` の場合だけ成功である。
+
+同じ session と identity の `ScenePhase` を producerSequence の順に読むと `PreLoading` から `AfterUnloading` までが一つの寿命で、同じ identity の寿命は重ならない。要求の完了行は phase に対して前後しうるため、要求を行順や traceId で特定の寿命に結び付けない。再帰で作られた Scene と親によって落ちた子には、その Scene 自身の要求行が無い場合もある。
+
+phase の時計は Stopwatch、要求 span は既存の時計を使う。`SceneLoad` は後続処理を含む API 全体の時間であり、受付から Stable までの厳密な計測ではない。Stable に達したと別に確かめられた寿命では、ロード側 phase の和で待ちを除く内訳を読めるが、phase の行だけでは Stable 到達を判定できない。
+
+Summary では `ScenePhase`、`AlreadyActive`、`NotManaged`、`AlreadyUnloading`、`AlreadyDeferred` は出ない。要求側が Verbose を指定した結末も出ない（streaming のセル要求を含む）。保留 unload の実行は phase で読むため Summary では分からない。既存 span の閾値通知では alert 購読者が例外を投げると記録が出ない場合がある。新しい phase と早期結末は閾値通知を通らない。Unity の rolling log は固定列のため Lifecycle の未測定 memory に 0 を書くが、`payloadShape` で区別できる。
 
 ---
 

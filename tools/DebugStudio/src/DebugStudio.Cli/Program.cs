@@ -8,6 +8,8 @@ internal static class Program
 {
     public static async Task<int> Main(string[] args)
     {
+        if (args.Length > 0 && string.Equals(args[0], "telemetry", StringComparison.OrdinalIgnoreCase))
+            return TelemetryQueryCommand.Execute(args, Console.Out, Console.Error);
         if (args.Length > 0 && string.Equals(args[0], "compare", StringComparison.OrdinalIgnoreCase))
         {
             return CompareCommand.Execute(args, Console.Out, Console.Error);

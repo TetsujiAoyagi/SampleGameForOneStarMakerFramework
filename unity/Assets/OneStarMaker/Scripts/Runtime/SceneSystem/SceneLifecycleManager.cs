@@ -5,6 +5,11 @@ using System.Diagnostics;
 
 namespace OneStarMaker.Runtime.SceneSystem
 {
+    internal interface IScenePhaseObserver
+    {
+        void OnPhaseEnded(SceneState state, long elapsedTicks);
+    }
+
     /// <summary>
     /// SceneState の遷移を一元管理する。
     /// SceneState の変更はこのクラスのみが行う。SceneDirector や SceneBase が直接書き換えてはならない。
@@ -15,6 +20,9 @@ namespace OneStarMaker.Runtime.SceneSystem
         private SceneState _state = SceneState.None;
         private readonly Stopwatch _phaseStopwatch = new();
         private long _lastPhaseElapsedMs;
+        private bool _phaseClosed;
+
+        internal IScenePhaseObserver? PhaseObserver { get; set; }
 
         /// <summary>現在の状態。</summary>
         public SceneState State => _state;
@@ -69,10 +77,35 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             // フェーズ計測: 前フェーズの経過時間を記録し、新フェーズの計測を開始
+            var previousState = _state;
+            var elapsedTicks = _phaseStopwatch.ElapsedTicks;
+            var wasClosed = _phaseClosed;
             _lastPhaseElapsedMs = _phaseStopwatch.ElapsedMilliseconds;
             _phaseStopwatch.Restart();
 
             _state = newState;
+            _phaseClosed = false;
+            if (!wasClosed) NotifyPhaseEnded(previousState, elapsedTicks);
+        }
+
+        internal void CloseCurrentPhase()
+        {
+            if (_phaseClosed) return;
+            _phaseClosed = true;
+            NotifyPhaseEnded(_state, _phaseStopwatch.ElapsedTicks);
+        }
+
+        private void NotifyPhaseEnded(SceneState state, long elapsedTicks)
+        {
+            if (state == SceneState.None || state == SceneState.Stable) return;
+            try
+            {
+                PhaseObserver?.OnPhaseEnded(state, elapsedTicks);
+            }
+            catch
+            {
+                // 観測先の障害は Scene の遷移や解放を妨げない。
+            }
         }
 
         /// <summary>

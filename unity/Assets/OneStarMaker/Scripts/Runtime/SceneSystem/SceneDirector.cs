@@ -77,7 +77,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         private readonly Dictionary<string, ScenePair> _currentScenes = new();
         private readonly HashSet<string> _pendingUnloads = new();
-        private readonly Dictionary<string, UniTaskCompletionSource> _inFlightAddScenes = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, UniTaskCompletionSource<bool>> _inFlightAddScenes = new(StringComparer.Ordinal);
         private readonly Dictionary<string, UniTaskCompletionSource> _inFlightSceneBaseLoads = new(StringComparer.Ordinal);
         private readonly Dictionary<string, UniTaskCompletionSource> _inFlightUnitySceneLoads = new(StringComparer.Ordinal);
         private readonly Dictionary<string, UniTaskCompletionSource> _inFlightUnloads = new(StringComparer.Ordinal);

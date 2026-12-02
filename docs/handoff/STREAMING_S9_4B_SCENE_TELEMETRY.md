@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（Phase A の revision 0 を凍結した。B は未着手）
+- status: `B`（実装済み。動作確認待ち）
 - branch: `codex/streaming-s9-4b`
 - implementation base commit: `cde54c45`（2026-12-02 の `origin/develop`。PR #233 の merge commit）
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - A3 凍結記録: revision 0 を凍結。2026-12-02、owner が外部計画レビューの 2 巡目（PR #234）の後に凍結を指示した。U1 は推奨案（§2）。凍結版の commit の SHA は PR の状態ブロックと起動指示で渡す
 - risk: `high`（Telemetry Contract v3 の name と payload 形の追加、DebugSocket の wire に載る値、SceneDirector と `SceneLifecycleManager` の経路への計装、起動時の既定値の変更）
 - owner: root
@@ -17,7 +17,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次の担当は Phase B。凍結した Phase A は revision 0 で、base と head は上の欄が正である。B は、渡された凍結版の commit の HANDOFF で、上の A3 凍結記録、revision 0、この票の次の担当が B である事を照合してから始める。実装の順序と A へ差し戻す条件は §4、テストは §5、責務マップは §3。必要な権限は、この branch への commit と push、PR の状態ブロックの更新。停止規則は §2 と §4。B の出口では、commit して implementation head 欄と票を更新する。A2 と外部計画レビューの採否は §5.1 にある。C' 用の担当を外部計画レビューで使い切らない（§5）。
+- 引継ぎ票: 次の担当は動作確認。凍結した Phase A は revision 0、base と head は上の欄が正である。§5 の AC11 を対象 head で実行し、実測と期待との差を §6 に記録する。Unity Editor、DebugStudio、既定の telemetry 保存先と実行用 checkout へのアクセスが必要。差があれば B に戻し、判定や C' の起動は行わない。各 snapshot と bundle は上記のとおり未生成で、C / C' の bundle 作成時にこの凍結版と B 結果から生成する。停止規則は §2 と §4。
 
 文書にモデル・製品の担当割当を書かない。
 
@@ -293,7 +293,10 @@
 
 ## 6. Phase B 実装結果
 
-未着手。
+- 実装担当: Codex / OpenAI。Scene の phase と要求の結末、Level 設定、DebugStudio の表示と保存 file の CLI を追加した。`SceneDirectorTelemetryTests` に phase、通常と合流、保留・再要求、Off・Summary、sink と表示の失敗を追加し、取消の test と wire roundtrip を拡張した。
+- `dotnet test tools/DebugStudio/DebugStudio.sln --nologo`: 全件成功。`pwsh tools/contract-audit.ps1`: errors 0、warnings 0。`pwsh tools/docs-audit.ps1`: errors 0、既存の harvest 警告 3 件。Unity 6000.6.9f1 Editor のコンパイルは成功。
+- Unity EditMode テストと AC11 の実経路は未実行。Phase C の判定必須テストと動作確認へ渡す。全出口・例外順序の実行結果はまだ得ていない。
+- §3 の既存 `SceneDirector.Loading.cs` / `Unloading.cs` と initializer は既存責務内の計装に留め、記録の作成は SceneTelemetry に置いた。追加テストは既存 fixture の肥大を避け別 file にした。
 
 ### 動作確認
 

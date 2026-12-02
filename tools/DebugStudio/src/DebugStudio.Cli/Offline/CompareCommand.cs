@@ -18,6 +18,9 @@ internal static class CompareCommand
         {
             // Nothing is published until every supplied file has passed admission and duplicate checks.
             var input = TelemetryNdjsonReader.Read(parsed.Options);
+            foreach (var session in new[] { parsed.Options.BaselineSession, parsed.Options.CandidateSession })
+                if (!input.SelectedRows.Any(row => row.Record.SessionId == session))
+                    throw new ComparisonInputException(2, $"No valid telemetry rows found for selected session '{TelemetryNdjsonReader.Escape(session)}'.");
             var report = RunComparison.Create(parsed.Options, input);
             ComparisonReportWriter.Write(report, parsed.Options.Format, output);
             ComparisonReportWriter.WriteDiagnostics(report.Diagnostics, error);

@@ -156,6 +156,7 @@ Usage:
   debugstudio-cli hierarchy [--control-uri <ws-uri>] [--timeout-seconds <seconds>]
   debugstudio-cli inspect <NodeId> [--control-uri <ws-uri>] [--timeout-seconds <seconds>]
   debugstudio-cli compare --input <file.ndjson> [--input <other.ndjson> ...] --baseline-session <id> --candidate-session <id> [--format text|json]
+  debugstudio-cli telemetry --input <file.ndjson> [--name <name>] [--target <identity>] [--stage <stage>] [--session <id>]
 
 Read commands use retained hierarchy and best-effort TargetId matching. Read NodeIds again from hierarchy after each Play restart; an old ID can identify another object. Inspector reads may use a same-target GUI response and update that GUI target. Read timeout defaults to 15 seconds, maximum 60.
 
