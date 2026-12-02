@@ -5,12 +5,12 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b の A1 が S4-4b の前に置いた行 S4-4b-0。分け方は §2.8）
-- status: `A`（Phase A revision 0 の A3 統合案。A2 の 3 件と外部計画レビュー 1 巡目を反映。未凍結）
+- status: `A`（Phase A revision 0 の A3 統合案。A2 の 3 件と外部計画レビュー 1・2 巡目を反映。未凍結）
 - branch: `claude/content-unit-append-spike`（PR の base は `develop`）
 - implementation base commit: `fd4f84345bf2e0e9541ea1b635b1b7c83ab46e16`（`develop`、2026-12-03）
 - implementation head commit: `未固定`
 - A3 凍結記録: `未凍結`（owner は 2026-12-03 に、外部計画レビューの後に凍結を判断すると決めた）
-- risk: `high`（製品 code は変えない。結論が S4-4b の層の契約と、Stage II の配布単位を BuildSystem がどう作るかを決める。Phase D まで test の制約の無い asmdef を 1 つ project に戻す。§3）
+- risk: `high`（製品 code は変えない。答えが S4-4b の層の契約と、Stage II の配布単位の作り方（複製か共通の単位か）を owner と S4-4b の A1 が決める材料になる。Phase D まで test の制約の無い asmdef を 1 つ project に戻す。§3）
 - owner: root（依頼者）
 - created: 2026-12-03
 - expires: 2027-01-31、または Phase D で harvest・削除した時点
@@ -155,9 +155,9 @@ S4-4a の fixture の folder・固定 GUID の決め方（folder からの相対
 - **AC3（E2・N2）対照:** `PreU` の 3 つの process の全てで、AC2 の終了行・操作の成功・Error 0・process の間の一致を引き継ぎ、record の操作の列が `LateU` と U2 の登録の時点の他は同じで（行の種類と順で照合する）、加えて C2 で、`Loadable` の `SharedMat`・`EditTex`・`StateSo` が U1 の id と U2 の id から同じ `EntityId`、`SceneU1` と `SceneU2` の class が正しい、を満たす（実測の事実「同じ file を持つ 2 つの directory の登録」の `Loadable` の実体 1 を再現する）。直接参照の実体の数（`SharedMat`・`SharedTex`・`SharedShader`・`EditMat`・`EditTex` が 2 以下）と `StateSo` の直接参照と `Loadable` が同じ実体か、`StateSo` の各経路（§2.5 の Q3 の経路の名前）の `_runtime` と Q2 の値は記録して `LateU` の対照にし、再現の条件にしない（直接参照の数は 6000.6.0f1 の実測で、`ScriptableObject` は測っていない）。不合格の例: U1 の id と U2 の id の `SharedMat` が別の `EntityId` → 未判定（6000.6.9f1 で対照の答えが変わった事実として owner へ返す）。
 - **AC4（E3・N2）`LateU`:** 3 つの process の全てで、record に、登録の順（U1 の登録の結果の行が L0 の最初の load の開始行より前、U2 の登録の開始行が C0 の行より後）、L0 の各物の load の直後の値、U2 の登録の結果（例外、一覧の件数、handle ごとの root の `BuildIdentity`）、C1・C2・C3 の壊れた項目、L1・L2 の各要求の結果（版、`EntityId`、既載と同じか、class の列と値、参照の内容、`StateSo` の `_runtime`）、終わりの解除の結果と一覧の件数、段ごとの Error・Exception がある。または §2.5 の判定の表で答えが決まる所まである。合格の例: U2 を足した後に U2 の id から取った `StateSo` の `_runtime` が 0（既載と別の実体。状態は「分かれた」と読める）。不合格の例: U2 の登録の開始行が L0 の最初の load より前 → 未判定。
 - **AC5（E3・N2）`LateDisjoint`:** 3 つの process の全てで、AC4 と同じ種類の行（K・U1d・U3 の登録、C0〜C2、L1 の各要求の結果、`SceneU1d` の 2 つ目の copy の class、K の root から引いた `StateSo` の `_runtime` と既載と同じか、終わりの解除）がある。合格の例: U3 を足した後に load した `SceneU1d` の 2 つ目の copy の `ProbeBaseOnly` が正しい（U3 の script の file が U1d の型を隠さない）。
-- **AC6（E3・N2）`LateOverlay`:** 3 つの process の全てで、C0 で `EditTex` が U1 の id と O の id から O の版であり、C1・C2 の壊れた項目と、L1 の各 id の `EditTex` の版、`SceneU1` の 2 つ目の copy の `EditMat` の `mainTexture` の版、`SceneU2` の `EditMat` の `mainTexture` の版がある。C0 で O の版でない record は未判定（上書きの前提の不成立）。合格の読みの例: U2 を足した後に U1 の id から取った `EditTex` が S の版 → 答え O-B（後から足した単位が上書きを隠す）。
+- **AC6（E3・N2）`LateOverlay`:** 3 つの process の全てで、C0 で `EditTex` が U1 の id と O の id から O の版であり、C1・C2 の壊れた項目と、L1 の各 id の `EditTex` の版、`SceneU1` の 2 つ目の copy の `EditMat` の `mainTexture` の版、`SceneU2` の `EditMat` の `mainTexture` の版、各要求が L0 で保持する `EditTex` と同じ `EntityId` か、がある。C0 で O の版でない record は未判定（上書きの前提の不成立）。合格の読みの例: U2 を足した後に U1 の id から取った `EditTex` が S の版 → 答え O-B（後から足した単位が上書きを隠す）。
 - **AC7（E3・N2）`LateOverlayRestack`:** 3 つの process の全てで、`LateOverlay` の C2 までの行（前段。U2 の root からの `EditTex` を含む）に加えて、O2 の登録の開始行（前段と後段の境）、O2 の登録の結果（例外、一覧の件数）、C4・C5 の壊れた項目、L3 の各 root の `EditTex` の版、`SceneU1` の 3 つ目の copy の `EditMat` の `mainTexture` の版がある。
-- **AC8（N2）判定の語の写像:** 補助の判定 code の単体 test（Unity を使わない合成の record）が、§2.5 の判定の表の全ての行に 1 件以上の record を持ち、§5 の合成の場合と同じ答えを返す。欠けた値を既定値で埋めて肯定の答えにしないことを、問ごとに 1 件以上で固定する。加えて次の合成の record を必ず持つ（外部計画レビューの P1-1）: (r1) `LateOverlay` が全て正常で Q5 = O-B、`LateOverlayRestack` の前段も O-B、O2 の登録が例外 → 答え O は O-B、R は積めない。(r2) 同じ前段で、O2 の登録の後に Error が 1 件 → O-B、積めない。(r3) 同じ前段で、O2 の登録の後に落ちた → O-B、積めない。(r4) Q5 = O-A で、O2 の登録が例外 → O-A、R は参考の積めない（GO の条件に入れない）。(r5) `LateOverlay` の操作・class・log が正常で、U2 の root からの `EditTex` だけがどの版でもない → O-C。(r6) `LateOverlayRestack` の前段の Q5 が O-A で、`LateOverlay` は O-B → R は未判定、答え O は O-B のまま。(r7) Q6 の 1 つの要求が欠測 → 積めない（戻るにしない）。この test は写像を守るだけで、判定 C の読みの代わりではない。
+- **AC8（N2）判定の語の写像:** 補助の判定 code の単体 test（Unity を使わない合成の record）が、§2.5 の判定の表の全ての行に 1 件以上の record を持ち、判定の表と下の (r1)〜(r12) の期待どおりの答えを返す（突き合わせるのは B の単体 test で、record は B が自分で作る。§5 の判定 C の合成の場合 S-1〜S-36 は B に渡さず、判定 C が凍結版から照合を書いて突き合わせる）。欠けた値を既定値で埋めて肯定の答えにしないことを、問ごとに 1 件以上で固定する。加えて次の合成の record を必ず持つ（外部計画レビュー 1 巡目と 2 巡目の P1）: (r1) `LateOverlay` が全て正常で Q5 = O-B、`LateOverlayRestack` の前段も O-B、O2 の登録が例外 → 答え O は O-B、R は積めない。(r2) 同じ前段で、O2 の登録の後に Error が 1 件 → O-B、積めない。(r3) 同じ前段で、O2 の登録の後に落ちた → O-B、積めない。(r4) `LateOverlay` と前段の Q5 が全て O-A で、O2 の登録が例外 → O-A、R は読まない（O2 の失敗は添えるだけ。GO の条件に入れない）。(r5) `LateOverlay` の操作・class・log が正常で、U2 の root からの `EditTex` だけがどの版でもない → O-C。(r6) `LateOverlayRestack` の前段の Q5 が全て O-A で、`LateOverlay` は O-B → 答え O は O-B（6 中 3）、R は未判定（前段に O-B の record が無い）。(r7) Q6 の 1 つの要求が欠測 → 積めない（戻るにしない）。(r8) `LateOverlay` が 3 つとも O-A で、前段の 1 つが O-B → 答え O は O-B（6 中 1）。(r9) `LateOverlay` が O-A で、前段の 1 つで U2 を足した後に Error が 1 件 → O-C（6 中 1）。(r10) `LateOverlay` が O-A で、前段の 1 つが U2 の登録の開始行の後に切れた → O-C（6 中 1）。(r11) 前段の 1 つで C1 の既載が壊れた → O-C。(r12) `LateU` の 1 つの process だけで足した後に Error が 1 件、他の 2 つは A1 の条件 → A3（3 中 1）。印を付けず、取り直しで消さない。この test は写像を守るだけで、判定 C の読みの代わりではない。
 - **AC9（N2）Play の条件:** 全ての round の record の先頭に、Domain Reload 無効、Active Build Target が StandaloneWindows64 の Player、その process の Play の回数が 1、run id と head が第 1 process と同じ、round の開始時に取り直した単位の digest が第 1 process の値と同じ、が書かれている。違う record は未判定。
 - **AC10（N3）残さない:** Phase B の commit が変える file が §3 の file だけである（`git diff --stat <implementation base> <implementation head>`。Phase A の commit が変えた本書と program は除いて読む）。測定の run の全ての case で、基盤の `after.*` の `git status --porcelain` が空で、基盤の台帳に終了を確かめていない Unity の process が無い。
 - **AC11（N3）基盤の境界:** driver（`tools/s44b0-unit-append.ps1`）が `Scenario.psm1` だけを import し、`ScenarioDriver.Tests.ps1` の走査の列に足して `Get-DriverScanFindings` が 0 件、`-DryRun` が Unity を起動せずに case の列（`Builds`、21 の round（7 種 × 3）、`Verdict`）を順に通す。
@@ -166,21 +166,24 @@ S4-4a の fixture の folder・固定 GUID の決め方（folder からの相対
 ### 2.5 各問の答え、スパイクの答え、判定定義
 
 - **各問の答え（主の round の観測から機械的に決める）:**
-  - **Q1 既載の無傷（主の round の、足した後の確認点。`LateOverlayRestack` は O2 の登録の開始より前の確認点だけ。O2 の後は R が読む）:** 無傷 / 壊れた（物・項目・確認点）。
+  - **Q1 既載の無傷（主の round の、足した後の確認点。`LateOverlayRestack` は前段（O2 の登録の開始より前）と後段（後）を分けて読む）:** 無傷 / 壊れた（物・項目・確認点）。
   - **Q2 共通の物の実体（`LateU` の C2。`PreU` の C2 を対照として並べる）:** `SharedMat`・`EditTex`・`StateSo` ごとに、U1 の root と U2 の root から引いた 2 回の要求（P1 により渡す id の値は同じ。要求の id はどの単位から読んだかを示さない）が (i) どちらも既載と同じ `EntityId`（**既載に寄る**）/ (ii) どちらも同じで既載と別（**新しい 1 つ**。既載を含めれば実体は 2 つ）/ (iv) 失敗かどの版でもない（**不成立**）。2 回の要求が別の `EntityId` の時は (iii) **揺れ**とし、未判定にする（U4）。Q2 は「既載を壊さずに足せるか」の材料で、「共通の物の実体が常に 1 つ」の保証として読まない。
   - **Q3 状態（`LateU` と `PreU` の C2・C3。経路ごと）:** `StateSo` の `_runtime` を、Loadable の経路（U1 の root、U2 の root、L2 の U2 の root）と直接参照の経路（`SceneU1` の 1 つ目と 2 つ目の copy の `_state`、`SceneU2` の `_state`）に分けて読む。`PreU` は U2 の登録を L0 の前に置く以外は `LateU` と同じ操作の列なので（§2.2）、経路は同じ名前どうしで対応する。経路ごとに `PreU` の値（**対照の状態**: 41 か 0）と `LateU` の値を並べ、`LateU` が `PreU` と違う経路を **足したことで変わった** とする。Loadable の経路が `LateU` で全て 41 なら **Loadable は 1 つ**。対照で既に 0 の経路は「対照でも分かれる」と書き、足したことのせいにしない。
   - **Q3d 共通の単位の状態（`LateDisjoint` の C2）:** K の root から引いた `StateSo` が既載と同じ `EntityId` で `_runtime` が 41 なら **1 つ**、それ以外は **分かれた**。
-  - **Q4 足した後の class（主の round で足した後に載せた全ての物。`LateOverlayRestack` は O2 の登録の開始より前だけ）:** 正しい / 誤り（Scene、位置、型。足した単位の Scene か、足した後の先の単位の Scene かを分ける）。
-  - **Q5 上書きの版（`LateOverlay` の C2 と、`LateOverlayRestack` の C2）:** 観る物は、U1・O・U2 の各 root から引いた `EditTex`（同じ id でも要求ごとに別の観測として読む）と、`SceneU1` の 2 つ目の copy の `EditMat` の `mainTexture`。全てが O の版なら **O-A**、どれかが S の版で残りが O か S の版なら **O-B**（後から足した単位が上書きを隠す）、どれかが load の失敗かどの版でもない（O でも S でもない pixel、欠測）なら **O-C**。`SceneU2` の `EditMat` の版（直接参照は自分の単位の中で解決する見込みで S）は添える。
-  - **Q6 積み直し（`LateOverlayRestack` の O2 の登録の開始より後。C4・C5）:** 観る物は、U1・O・U2・O2 の各 root からの `EditTex` と `SceneU1` の 3 つ目の copy の `EditMat` の `mainTexture`。全てが O の版なら **戻る**、どれかが S の版で残りが O か S の版なら **戻らない**、O2 の登録の失敗・O2 の後の操作の失敗・O2 の後の既載の破損（C4・C5）・O2 の後の class の誤り・O2 の後の Error・Exception・O2 の後に落ちた・どれかが load の失敗かどの版でもない、のどれかなら **積めない**（どれに当たったかを添える）。
-  - **X 段の Error・Exception:** 主の round の、最初の登録の開始行から終了行までの件数。`LateOverlayRestack` は O2 の登録の開始行の前（X）と後（X-R）に分ける。
+  - **Q4 足した後の class（主の round で足した後に載せた全ての物。`LateOverlayRestack` は前段と後段を分けて読む）:** 正しい / 誤り（Scene、位置、型。足した単位の Scene か、足した後の先の単位の Scene かを分ける）。
+  - **Q5 上書きの版（`LateOverlay` の C2 と、`LateOverlayRestack` の前段の C2）:** 観る物は、U1・O・U2 の各 root から引いた `EditTex`（同じ id でも要求ごとに別の観測として読む）と、`SceneU1` の 2 つ目の copy の `EditMat` の `mainTexture`。全てが O の版なら **O-A**、どれかが S の版で残りが O か S の版なら **O-B**（後から足した単位が上書きを隠す）、どれかが load の失敗かどの版でもない（O でも S でもない pixel、欠測）なら **O-C**。各要求が L0 で保持している `EditTex` と同じ `EntityId` かを必ず添える（全てが同じなら、保持中の実体が返っただけで、足した時点で未 load の上書きの物が隠されるかは測っていない。外部計画レビュー 2 巡目の P2-1）。`SceneU2` の `EditMat` の版（直接参照は自分の単位の中で解決する見込みで S）は添える。
+  - **Q6 積み直し（`LateOverlayRestack` の後段。C4・C5）:** 観る物は、U1・O・U2・O2 の各 root からの `EditTex` と `SceneU1` の 3 つ目の copy の `EditMat` の `mainTexture`。全てが O の版なら **戻る**、どれかが S の版で残りが O か S の版なら **戻らない**、O2 の登録の失敗・後段の操作の失敗・後段の既載の破損（C4・C5）・後段の class の誤り・後段の Error・Exception・後段で落ちた・どれかの要求が load の失敗かどの版でもない（欠測を含む）、のどれかなら **積めない**（どれに当たったかを添える）。保持中の実体と同じ `EntityId` かを Q5 と同じく添える。
+  - **X 段の Error・Exception:** 主の round の、最初の登録の開始行から終了行までの件数。`LateOverlayRestack` は O2 の登録の開始行の前（X。前段）と後（X-R。後段）に分ける。
 - **スパイクの答え（4 つ。どれも Q と X と「描画は未測」を添える）:**
   - **答え A（同じ revision の複製の単位）:** `LateU` と対照 `PreU` から。A1 **既載を壊さずに足せる**（Q1 無傷、Q4 正しい、Q2 が不成立でない、Q3 で足したことで変わった経路が無い、X が 0。Q2 の値と、対照でも分かれる経路を必ず添える）/ A2 **足せるが、足したことで状態が変わる**（A1 の条件のうち Q3 だけが外れる。変わった経路を添える）/ A3 **この fixture と順では足せない**（Q1 壊れた、Q4 誤り、Q2 不成立、X が 1 件以上、操作の失敗、落ちた）。
   - **答え D（共通の単位と、それと重ならない単位）:** `LateDisjoint` から。D1 **足せる** / D2 **足せるが共通の単位の状態が分かれる**（Q3d だけが外れる）/ D3 **この fixture と順では足せない**。D の答えには、AC1 の P6 が示した script の file の条件（U3 と U1d・K の script の file の native id が衝突して bytes が違う / 衝突しない）を必ず添える。衝突しない時の答えは、その範囲の結果として区別する。
-  - **答え O（上書きの後に単位を足す）:** `LateOverlay` の Q5 から（O-A / O-B / O-C）。`LateOverlay` で Q1 壊れた・Q4 誤り・X が 1 件以上・操作の失敗・落ちた時は O-C。
-  - **答え R（積み直し）:** `LateOverlayRestack` から、答え O と別に出す。前段（O2 の登録の開始より前）の観測から Q5 を読み、`LateOverlay` の Q5 と同じでなければ R は未判定（前段の非再現。答え O は変えない）。同じなら、O2 の登録の開始より後の観測から Q6 を読んで R とする（戻る / 戻らない / 積めない）。O2 の後の失敗・破損・class の誤り・Error・落ちた、は R の「積めない」だけに入り、答え O を変えない。答え O が O-A の時、R は参考として添えるだけで、写しの表に使わない。答え O が O-C の時、R は読まない。
-  - 各答えは round の 3 つの record のそれぞれを読み、どれかが未判定なら未判定、そうでなければ最も悪い物（A3 > A2 > A1、D3 > D2 > D1、O-C > O-B > O-A、積めない > 戻らない > 戻る）を採る。
-- **判定の表（record ごと。上から U を見て当たれば、その round の答えを未判定にする。当たらなければ T を全て見て、round の答えごとに最も悪い物。T の「足せない」は、その round が出す答えの最も悪い値（A3・D3・O-C）を指す。`LateOverlayRestack` の行は、O2 の登録の開始より前の事象を「前段」、後の事象を「後段」と呼ぶ）:**
+  - **答え O（上書きの後に単位を足す）:** `LateOverlay` の 3 つの record と `LateOverlayRestack` の前段の 3 つの record、計 6 つから読む（前段は `LateOverlay` の C2 までと同じ操作なので、答え O の試料として数える。外部計画レビュー 2 巡目の P1-1）。各 record の Q5 と、Q1・Q4・X・操作の失敗・落ちた（前段の分だけ）から O-A / O-B / O-C を決める。Q1 壊れた・Q4 誤り・X が 1 件以上・操作の失敗・落ちた時は、その record は O-C。
+  - **答え R（積み直し）:** `LateOverlayRestack` の後段から、答え O と別に出す。前段の Q5 が O-B だった record の後段だけから Q6 を読み、R とする（戻る / 戻らない / 積めない）。前段の Q5 が O-B の record が 1 つも無ければ、R は **未判定**（積み直しの前提が record に出なかった）。後段の失敗・破損・class の誤り・Error・落ちた、は R の「積めない」だけに入り、答え O を変えない。答え O が O-A か O-C の時、R は読まない（後段の観測は添えるだけで、写しの表に使わない）。
+- **record をまたぐ集約（外部計画レビュー 2 巡目の P1-1・P1-2）:**
+  - 各答えは、その答えが読む record（取り直しの前の record を含め、採った全ての record）のそれぞれを判定の表で読み、最も悪い物（A3 > A2 > A1、D3 > D2 > D1、O-C > O-B > O-A、積めない > 戻らない > 戻る）を採り、その値に当たった record の数を添える（例: 「A3（3 中 1、T6）」）。1 つの record でも否定の観測が出れば、他の record や取り直しが正常でもその否定を消さない。
+  - U1 に当たる record が 1 つでもあれば、その答えは未判定（前提の外れは run 全体の読みを失わせる）。U1 以外の U（U2・U4）に当たる record と、T の否定に当たる record が同じ答えにある時は、T の否定を採り、未判定の record の数を添える。T の否定が無く U2・U4 の record がある時は未判定。
+  - 落ちた record（終了行が無く、最後の行が足す登録の開始行かそれより後）は T2 で、印の比較に入れず、取り直さない。U3（足す前に切れた試行）は採らずに 1 回だけ取り直す（取り直しも U3 なら未判定として B へ戻す）。
+- **判定の表（record ごと。U1 → U2〜U4 → T の順に見る。T の「足せない」は、その record が読まれる答えの最も悪い値（A3・D3・O-C）を指す）:**
 
 | 行 | record の状態 | 答え |
 |---|---|---|
@@ -188,38 +191,38 @@ S4-4a の fixture の folder・固定 GUID の決め方（folder からの相対
 | U2 | 終了行があるのに必須の行（確認点、各操作の結果、各要求、class の列、計数、`_runtime`、一覧）が欠ける・重複・順が逆・未知の値（値「観測できなかった（どの操作の後か）」は、その前に操作の失敗の行がある時だけ許す） | 未判定 |
 | U3 | 終了行が無く、最後の行が足す登録（`LateOverlayRestack` は U2 の登録）の開始行より前 | その試行を採らない（1 回だけ取り直し、取り直しも U3 なら未判定として B へ戻す） |
 | U4 | Q2 が揺れ | 未判定 |
-| U5 | `LateOverlayRestack` の前段の Q5 が、`LateOverlay` の答え O と違う | R だけ未判定（答え O は変えない） |
-| T1 | 操作の失敗（足す登録、足した後の load・unload・`Release`・`UnloadUnusedAssets`、終わりの解除、解除の後の一覧が 0 件でない）。`LateOverlayRestack` は前段だけ | 足せない（A3 / D3 / O-C。`LateOverlayRestack` の前段の失敗は R の未判定（U5 と同じ扱い）） |
-| T2 | 終了行が無く、最後の行が足す登録の開始行かそれより後（落ちた・止めた）。`LateOverlayRestack` は最後の行が前段にある時だけ | 足せない（止まった所を添える。`LateOverlayRestack` の前段なら R の未判定） |
-| T3 | Q1 壊れた | 足せない |
-| T4 | Q4 誤り | 足せない |
+| T1 | 操作の失敗（足す登録、足した後の load・unload・`Release`・`UnloadUnusedAssets`、終わりの解除、解除の後の一覧が 0 件でない）。`LateOverlayRestack` は前段の分 | 足せない（A3 / D3 / O-C） |
+| T2 | 終了行が無く、最後の行が足す登録の開始行かそれより後（落ちた・止めた）。`LateOverlayRestack` は最後の行が前段にある時 | 足せない（止まった所を添える） |
+| T3 | Q1 壊れた（`LateOverlayRestack` は前段） | 足せない |
+| T4 | Q4 誤り（`LateOverlayRestack` は前段） | 足せない |
 | T5 | Q2 不成立（`LateU`） | A3 |
-| T6 | X が 1 件以上 | 足せない（`LateOverlayRestack` の X なら R の未判定） |
+| T6 | X が 1 件以上（`LateOverlayRestack` は前段の X） | 足せない |
 | T7 | Q3 で足したことで変わった経路がある（`LateU`） | A2 |
 | T8 | Q3d が分かれた（`LateDisjoint`） | D2 |
-| T9 | Q5 が O-B（`LateOverlay`） | O-B |
-| T10 | Q5 が O-C（`LateOverlay`。操作・class・log が正常でも、どれかの要求がどの版でもない・欠測） | O-C |
-| T11 | `LateOverlayRestack` の後段: O2 の登録の失敗、後段の操作の失敗、後段の既載の破損、後段の class の誤り、X-R が 1 件以上、最後の行が後段にある（落ちた・止めた）、Q6 のどれかの要求が失敗かどの版でもない | R の積めない（当たった物を添える。答え O は変えない） |
-| T12 | `LateOverlayRestack` の後段の Q6 が戻らない | R の戻らない |
+| T9 | Q5 が O-B（`LateOverlay` と `LateOverlayRestack` の前段） | O-B |
+| T10 | Q5 が O-C（`LateOverlay` と `LateOverlayRestack` の前段。操作・class・log が正常でも、どれかの要求がどの版でもない・欠測） | O-C |
+| T11 | `LateOverlayRestack` の後段（前段の Q5 が O-B の record だけ）: O2 の登録の失敗、後段の操作の失敗、後段の既載の破損、後段の class の誤り、X-R が 1 件以上、最後の行が後段にある（落ちた・止めた）、Q6 のどれかの要求が失敗かどの版でもない・欠測 | R の積めない（当たった物を添える。答え O は変えない） |
+| T12 | `LateOverlayRestack` の後段の Q6 が戻らない（前段の Q5 が O-B の record だけ） | R の戻らない |
 
-- 操作の失敗か record の切れ目の後で観測できなかった物は「観測できなかった（どの操作の後か）」と書き、無傷・正しい・1 つ・戻るに数えない。前段の非再現・証拠の不足（U の行）と、native の否定の結果（T の行）を混ぜない。
-- **印「process の間で観測が違う」:** 主の round で、同じ round の 3 つの process の観測の行（版、既載と同じか、class、数、壊れた項目、操作の成否、`_runtime`、Error の件数）が一致しない時に付け、3 つの値を並べる。`EntityId` の値・時刻・pid は比べない。印の付いた round の答えは未判定とし、その round だけを 3 つの process でもう 1 回取り直す。取り直しにも印が付けば、その答えは未判定のまま owner へ返す（Unity の挙動の揺れで、語で読めない）。最も悪い答えを採る規則は、印の無い round にだけ使う。
-- **試行の採否・hang・終了の stall:** S4-4a の §2.5 の「試行の採否」「測定の途中の hang と終了の stall」と同じ規則（基盤の記録の値で読み、U3 の試行は 1 回だけ取り直す。hang は round の test の `Timeout` 30 分か、record の最後の書き込みから 10 分の無変化で停止規則に従って止める）を本書の規則として採る。
-- **判定定義:** 合否は「答えが証拠付きで出たか」で決め、答えの向きは合否に使わない。**GO** は、答え A・D・O が未判定でなく一意に読めること（印の取り直しの後も印が残る答えは未判定）。答え R は、答え O が O-B の時だけ GO の条件に入る（O-A・O-C の時は参考か読まない）。未判定の時は結論を出さず、harness・fixture・環境の問題は B へ、Unity の挙動が定義した語で読めない時は Phase A へ戻す。CONDITIONAL ACCEPT と NO-GO は使わない。round の test が assert するのは harness の成立だけで、答えの向きは assert しない。
-- **S4-4b と Stage II への写し（判定ではない。結論に添えて owner へ渡す）:** どの答えも、この fixture・この順・この PC の native の登録の答えで、製品の resolver・`AssetManagement` での identity・所有・lease の証明でも、Stage II 全体の可否の証明でもない。13 章の禁止は S4-4b が製品の口で確かめるまで残す。program §5.3 の既存の方針（開発では重複を許し、リリースでは重複させない。目的別 build 同士の混ぜ方は主にしない）は、どの答えでも自動では変わらない。本書が渡すのは「native で成立した候補」「この fixture と順で成立しなかった候補」「測っていない物」の 3 つで、どの形を採るか・配布の契約は owner と S4-4b の A1 が決める。
+- 操作の失敗か record の切れ目の後で観測できなかった物は「観測できなかった（どの操作の後か）」と書き、無傷・正しい・1 つ・戻るに数えない。証拠の不足（U の行）と、native の否定の結果（T の行）を混ぜない。
+- **印「process の間で観測が違う」と取り直し（外部計画レビュー 2 巡目の P1-2）:** 印は、同じ round の採った record の間で、順の無い観測（Q2 の (i) と (ii) の違い、各要求が既載・保持中の実体と同じ `EntityId` かの違い）が一致しない時にだけ付け、値を並べる。`EntityId` の値・時刻・pid は比べない。印の付いた round だけを 3 つの process でもう 1 回取り直し、取り直しの 3 つが一致すればその値で Q2 を読み、取り直しの前の値を添える。取り直しにも印が付けば、その答えは未判定のまま owner へ返す（Unity の挙動の揺れで、語で読めない）。操作の成否・壊れた項目・class・Error の件数・版・`_runtime` の違いは印にせず、上の集約で最も悪い値と回数として読む（取り直しで消さない）。
+- **試行の採否・hang・終了の stall:** S4-4a の §2.5 の「試行の採否」「測定の途中の hang と終了の stall」と同じ規則（基盤の記録の値で読み、U3 の試行は 1 回だけ取り直す。hang は round の test の `Timeout` 30 分か、record の最後の書き込みから 10 分の無変化で停止規則に従って止める）を本書の規則として採る。止めた record は T2（足す登録の開始行の後）か U3（前）として読む。
+- **判定定義:** 合否は「答えが証拠付きで出たか」で決め、答えの向きは合否に使わない。**GO** は、答え A・D・O が未判定でなく一意に読めること（印の取り直しの後も印が残る答えは未判定）。答え R は、答え O が O-B の時だけ GO の条件に入る（O-A・O-C の時は読まない）。未判定の時は結論を出さず、harness・fixture の作りの誤り・環境の問題は B へ、fixture の定義（§2.1.1）のとおりに作って前提が偽の時と、Unity の挙動が定義した語で読めない時は Phase A へ戻す。CONDITIONAL ACCEPT と NO-GO は使わない。round の test が assert するのは harness の成立だけで、答えの向きは assert しない。
+- **S4-4b と Stage II への写し（判定ではない。結論に添えて owner へ渡す）:** どの答えも、この fixture・この順・この PC の native の登録の答えで、製品の resolver・`AssetManagement` での identity・所有・lease の証明でも、Stage II 全体の可否の証明でもない。13 章の禁止は S4-4b が製品の口で確かめるまで残す。program §5.3 の既存の方針（開発では重複を許し、リリースでは重複させない。目的別 build 同士の混ぜ方は主にしない）は、どの答えでも自動では変わらない。本書が渡すのは「native で成立した候補」「この fixture と順で成立しなかった候補」「測っていない物」の 3 つで、どの形を採るか・配布の契約は owner と S4-4b の A1 が決める。答えに回数（「3 中 1」等）が添えてある時は、間欠的に起きた事として渡す。
 
 | 答え | 渡す物 |
 |---|---|
 | A1 | 成立した候補: 同じ revision から共通の物を複製した単位を、既載を壊さずに Play の途中に足す形（開発の経路の重複は §5.3 の方針の範囲）。Q2 の値（共通の物の後の要求が既載に寄るか新しい実体か）と、対照でも分かれる直接参照の経路の状態を添える。共通の物の実体と状態が 1 つに保たれる保証ではない |
 | A2 | 成立した候補（条件つき）: 足せるが、足したことで状態が変わる経路がある（どの経路か）。状態を持つ共通の物の置き方を決める材料として渡す |
-| A3 | この fixture と順で成立しなかった候補: 共通の物を複製した単位を途中に足す形。失敗した所を添える。Stage II の他の形の否定ではない |
+| A3 | この fixture と順で成立しなかった候補: 共通の物を複製した単位を途中に足す形。失敗した所と回数を添える。Stage II の他の形の否定ではない |
 | D1 | 成立した候補: 状態を持つ共通の物を共通の単位だけに置き、Scene の単位はそれを直接参照せず runtime の key で引く形（単一所有の形）。P6 の script の file の条件を添える。任意の共有依存を共通の単位に分けられることの証明ではない（Scene が直接参照する共通の物は各単位に複製される） |
 | D2 | 成立した候補（条件つき）: 足せるが、共通の単位から引く状態が分かれる |
 | D3 | この fixture と順で成立しなかった候補: 共通の単位の後に重ならない単位を途中に足す形 |
-| O-A | 成立した候補: 上書きを重ねた Play で単位を足しても上書きの版が残る。R は参考 |
-| O-B と R | この fixture と順で、後から足した単位が上書きの版を隠した。R が戻るなら「単位を足すたびに上書きを積み直す」形が native で成立した候補（今の 13 章の「個数」の契約の外）、戻らない・積めないなら、その形は成立しなかった候補。どちらでも「上書きにある id を持つ単位を上書きの Play の途中に足さない」形は測っていない候補として残る |
+| O-A | 成立した候補: 上書きを重ねた Play で単位を足しても、保持中の上書きの版が返る。Q5 の要求が全て保持中の実体と同じ `EntityId` なら、足した時点で未 load の上書きの物が隠されるかは測っていない物として渡す |
+| O-B と R | この fixture と順で、後から足した単位が上書きの版を隠した（回数を添える）。R が戻るなら「単位を足すたびに上書きを積み直す」形が native で成立した候補（今の 13 章の「個数」の契約の外）、戻らない・積めないなら、その形は成立しなかった候補 |
 | O-C | この fixture と順で、上書きの後に単位を足す形が読める版を返さなかった |
-| 未判定 | 前段の非再現・証拠の不足として owner へ返す。native の否定の結果として扱わない |
+| 測っていない物（どの答えでも渡す） | 共通の単位 K 自体を Play の途中に足す形。複製の単位と共通の単位を併用する形。2 つ以上の単位を続けて足す形と、後の単位を先の単位の上位集合にする形（累積）。「上書きにある id を持つ単位を上書きの Play の途中に足さない」形。描画（shader の variant）。費用（所要・handle・メモリ）。Player。製品の口（resolver・`AssetManagement`・BuildSystem の宣言と install）。単位を途中で外す形は S4-4a が答えた |
+| 未判定 | 証拠の不足として owner へ返す。native の否定の結果として扱わない |
 
 ### 2.6 停止規則、例外承認、決定記録
 
@@ -288,7 +291,7 @@ S4-4b の A1 は、program の行 S4-4b の前に本書（S4-4b-0）を置き、
 - 測るのは Editor の Play だけ。Player は要求時解決を配線しない。
 - 単位の build は `BuildPipeline.BuildContentDirectory` を直接呼ぶ（S4-4a と同じ）。製品の build・publish の経路で作ると、宣言・索引・install の成否が Unity の登録の答えに混ざる。単位の作り方は本書の答えの後に決める物なので、製品の経路の都合を先に入れない。
 - 単位を外す round は置かない（S4-4a が答えた）。
-- 3 つの形（複製の単位、共通の単位と重ならない単位、上書きとの重ねと積み直し）を 1 つの run で測る。Stage II の単位の作り方の候補は「共通の物を各単位に複製する」と「共通の単位に分ける」の 2 つで、どちらを採るかは状態の共有（Q3・Q3d）と重ならない単位の可否（D）で決まり、上書きとの順と積み直し（O）は S4-4b の層の契約を決める。1 つでも欠けると S4-4b の A1 がまた測ることになる。
+- 3 つの形（複製の単位、共通の単位と重ならない単位、上書きとの重ねと積み直し）を 1 つの run で測る。Stage II の単位の作り方の候補は「共通の物を各単位に複製する」と「共通の単位に分ける」の 2 つで、答え A・D はその材料、答え O・R は S4-4b の層の契約の材料になる（どれを採るかは owner と S4-4b の A1 が決める。§2.5 の写し）。1 つでも欠けると S4-4b の A1 がまた測ることになる。
 - 各 round を 3 つの process で行う（S4-0・S4-4a と同じ）。
 - 費用（単位を足し続けた時の所要・handle・メモリ）は測らない。目的の 4 つの問いに要らず（目的レビュー）、閾値は実の project の規模で決まる（program §5.3 の「SampleGame の規模や構成を設計の基準にしない」）。S4-4b の A1 が要るかを決める。
 - 判定 C の照合は offline 実行（§5）。高コスト証拠は無い（測定の run は同じ head で取り直せる）。
@@ -322,10 +325,10 @@ S4-4b の A1 は、program の行 S4-4b の前に本書（S4-4b-0）を置き、
   1. probe の asmdef と 4 型を戻す（`329a0b1c` の path と GUID。`ProbeBoth` に `_state`、`ProbeState` を足す）。
   2. `UnitFixture` と `UnitBuilds` を写して直し、第 1 process で P0〜P6 が record に出ることを確かめる。
   3. `UnitRounds` の 7 種の round を書く。
-  4. `UnitVerdict` と `UnitVerdictTests` を書く（§5 の合成の場合は B に渡さない。B は自分で record を作る）。
+  4. `UnitVerdict` と `UnitVerdictTests` を書く（期待は AC8 の判定の表と (r1)〜(r12)。§5 の判定 C の合成の場合 S-1〜S-36 は B に渡さない。B は自分で record を作る）。
   5. driver と `ScenarioDriver.Tests.ps1` の変更。`-DryRun` を通す。
   6. 測定の run を 1 回通し（harness の成立の確認。B の session の record は判定の入力にしない）、全 EditMode 回帰を通して §6 を書く。
-- Phase B から Phase A へ差し戻す条件: 製品の code・設定・asmdef の参照の変更が要る時。P1（共通の物の id が単位の間で等しい）が成り立たない時（問いが立たない）。`ProbeState` の `_runtime` を読む方法が batch で成り立たない時（Q3 の読みを変える）。
+- Phase B から Phase A へ差し戻す条件: 製品の code・設定・asmdef の参照の変更が要る時。§2.1.1 の fixture の定義のとおりに作って P1〜P5 のどれかが偽の時（直すのは判定の正本の fixture の定義なので B では閉じない。B の code が定義どおりに作れていない時は B で直す）。`ProbeState` の `_runtime` を読む方法が batch で成り立たない時（Q3 の読みを変える）。
 - 対象外を維持する方法: 製品の型は `UnityContentDirectoryBackend` と `BuildContentRoot` だけを呼び、変えない。単位を途中で外す操作を round に書かない。
 
 ## 5. テストとレビュー計画
@@ -339,10 +342,10 @@ S4-4b の A1 は、program の行 S4-4b の前に本書（S4-4b-0）を置き、
 - 未知の操作経路の疎通結果: なし（S4-4a の driver と同じ (a) の操作だけを使い、実機で通している）。
 - 人間の判断が必要な条件: なし。
 - 高コスト証拠: なし。
-- 判定 C の照合 script の方式: 判定 C の offline 実行。判定 C の担当が §2.1.1・§2.4・§2.5 から record の読みを自分で書き、補助の判定 code（`UnitVerdict`）の答えを使わない。合成の場合（場合の ID、条件、期待する答え）は凍結の直前に A3 の統合担当が固定し、Phase A snapshot に入れて判定 C に渡す（B には渡さない）。凍結の前に照合の試行を 1 回行う（phase-a.md）。**未実施（本版は未凍結）。**
+- 判定 C の照合 script の方式: 判定 C の offline 実行。判定 C の担当が §2.1.1・§2.4・§2.5 から record の読みを自分で書き、補助の判定 code（`UnitVerdict`）の答えを使わない。合成の場合と期待する答えは次の S-1〜S-36 で、凍結の時に A3 の統合担当が機械向けの形にして Phase A snapshot に入れ、判定 C に渡す（B には渡さない）。record の形は Phase B の record の形に合わせて判定 C が作るが、期待する答えはここで凍結する。説明に無い所は S-1 と同じにし、外れは、説明に process の数が無ければその round の 3 つの process の全てに入れる。「6 中 n」は答え O の 6 つの record（§2.5）のうちの数。(S-1) 全て期待どおり: P6 は「衝突して bytes が違う」、`LateU` の Q2 は全て (i)、Q3 は Loadable が全て 41 で直接参照は `PreU` と同じ値、`LateDisjoint` の Q3d は 1 つ、`LateOverlay` と前段の Q5 は O-B、後段の Q6 は戻る → A1、D1、O-B（6 中 6）、R 戻る。GO。(S-2) S-1 で Q2 が全て (ii) → A1（Q2 は新しい 1 つを添える）。(S-3) S-1 で `SceneU1` の 2 つ目の copy の `_state` の `_runtime` が `LateU` でも `PreU` でも 0 → A1（対照でも分かれる経路として添える）。(S-4) S-3 で `PreU` のその経路は 41 → A2（足したことで変わった経路を添える）。(S-5) `LateU` の U2 の root から引いた `StateSo` の `_runtime` が `LateU` で 0、`PreU` で 41 → A2。(S-6) `LateU` の U2 の登録が例外を投げ、以後の確認点と要求の行が値「観測できなかった（U2 の登録の後）」を持ち、終了行がある → A3（T1）。(S-7) `LateU` の 1 つの process だけで U2 の登録の開始行の後に切れた（終了行なし）、他の 2 つは S-1 → A3（3 中 1、T2。取り直さない）。(S-8) `LateU` の 1 つの process だけで足した後に Error が 1 件 → A3（3 中 1、T6。取り直さない）。(S-9) `LateU` の 2 つの process が Q2 (i)、1 つが (ii) → 印、`LateU` を取り直し、取り直しの 3 つが (i) → A1（Q2 は (i)。取り直しの前の値を添える）。(S-10) S-9 で取り直しも (i) と (ii) が混ざる → 答え A は未判定。(S-11) `LateU` の 1 つの process で `SharedMat` の 2 回の要求が別の `EntityId` → 答え A は未判定（U4）。(S-12) `LateU` の `EditTex` の U2 の root からの要求が失敗 → A3（T5）。(S-13) `LateDisjoint` の Q3d が分かれた（K の root から引いた `StateSo` の `_runtime` が 0）→ D2。(S-14) `LateDisjoint` の `SceneU3` の `ProbeOverlayOnly` の位置が Missing → D3（T4）。(S-15) S-1 で P6 が「衝突しない」→ D1（script の file が衝突しない範囲の結果として添える）。(S-16) `LateOverlay` と前段の Q5 が全て O の版で、各要求が L0 で保持する `EditTex` と同じ `EntityId`、後段の O2 の登録が例外 → O-A（6 中 6）、写しの表に「未 load の上書きの物は未測」、R は読まない（O2 の失敗は添えるだけ）。GO。(S-17) `LateOverlay` の 3 つが O-A、前段の 1 つが O-B、その record の後段の Q6 が戻る → O-B（6 中 1）、R 戻る（1 つの record から）。(S-18) `LateOverlay` の 3 つと前段の 2 つが O-A、前段の 1 つで U2 を足した後に Error が 1 件 → O-C（6 中 1、T6）、R は読まない。(S-19) `LateOverlay` が O-A、前段の 1 つが U2 の登録の開始行の後に切れた → O-C（6 中 1、T2）、R は読まない。(S-20) `LateOverlay` が O-A、前段の 1 つで C1 の既載が壊れた → O-C（6 中 1、T3）。(S-21) `LateOverlay` と前段が O-B、O2 の登録が例外 → O-B、R 積めない（T11）。(S-22) S-21 で O2 の登録は成功し、後段で Error が 1 件 → O-B、R 積めない。(S-23) S-21 で O2 の登録は成功し、後段で切れた → O-B、R 積めない。(S-24) S-1 で後段の O2 の root からの `EditTex` の行が値「観測できなかった」を持ち、その前に失敗の行が無い、終了行あり → 答え O は O-B、R は未判定（U2）。(S-25) S-1 で後段の `SceneU1` の 3 つ目の copy の `mainTexture` が S の版 → O-B、R 戻らない（T12）。(S-26) `LateOverlay` の U2 の root からの `EditTex` だけが O でも S でもない pixel、他は O の版、操作・class・log は正常 → O-C（T10）。(S-27) `LateOverlay` が O-B、前段が全て O-A → O-B（6 中 3）、R は未判定（前段に O-B の record が無い）。(S-28) `AloneU2` の `ProbeOverlayOnly` の位置が Missing → 答え A・D・O・R は全て未判定（U1）。(S-29) `PreU` の C2 で U1 の id と U2 の id の `SharedMat` が別の `EntityId` → 答え A は未判定（U1。対照の不成立）。(S-30) `LateOverlay` の C0 で O の root からの `EditTex` が S の版 → 答え O は未判定（U1）。(S-31) 終了行があり、`LateU` の C2 の行が欠けた → 答え A は未判定（U2）。(S-32) `LateU` の 1 つの process が U2 の登録の開始行の前で切れ、1 回の取り直しも同じ所で切れた → 答え A は未判定（U3）。(S-33) P4 が偽（U3 と U1d が script の file でない file を共有）→ 全ての答えが未判定（U1）。(S-34) `LateU` の 1 つの process で C2 の行が値「観測できなかった」を持ち、その前に失敗の行が無い（終了行あり）、別の 1 つの process で足した後に Error が 1 件 → A3（3 中 1、T6。未判定の record が 1 つあることを添える）。(S-35) `LateDisjoint` の 1 つの record の Play の回数が 2 → 全ての答えが未判定（U1）。(S-36) `PreU` の record の操作の列で、L2 の行が `LateU` と違う順 → 答え A は未判定（U1。AC3 の不成立）。B の `UnitVerdictTests` の fixture は判定 C の合成 fixture に使い回さない。凍結の前に照合の試行を 1 回行う（phase-a.md）。
 - 機械検査: `pwsh tools/docs-audit.ps1`、path の予算（contract-audit の検査 9）。
 - A0/A1 主担当・モデル・ベンダー: Claude（Anthropic）の本 session。
-- C' 用に予約した担当・モデル・ベンダー: Codex CLI（OpenAI）。Phase A に関与させない。使う前に最小のプローブで確かめ、使えなければ Phase A〜C に関与していない Anthropic の新しい session とし、`独立性制約あり` と記録する。
+- C' 用に予約した担当・モデル・ベンダー: Codex CLI（OpenAI）。Phase A に関与させない。外部計画レビュー 1 巡目の担当は記録が無いので（§5.1）、C' に使う前に 1 巡目に関与していないことを owner に確かめる。使う前に最小のプローブで確かめ、使えなければ Phase A〜C に関与していない Anthropic の新しい session とし、`独立性制約あり` と記録する。
 - 独立性の強化条件を満たせない場合の理由: 2026-12-05 以降は cursor-agent（xAI）が使えないので、使える系列は Anthropic と OpenAI の 2 つで、A2 を Anthropic に寄せて OpenAI を C' に残す。
 
 ### 5.1 A2 の独立レビューと A3 の採否
@@ -384,7 +387,7 @@ S4-4b の A1 は、program の行 S4-4b の前に本書（S4-4b-0）を置き、
 | R-A 7 | 後の単位を先の単位の上位集合にする形（累積）と、2 つ続けて足す形 | 不採用 | Stage II の候補（複製か共通の単位か）を決めるのに要らない。累積は「後勝ちで 1 つの directory に寄せる」形で、複製の単位の答え（Q2）から読める |
 
 - 影響する A2 観点の再レビュー: 要らないと決めた。R-G の指摘は全て本文で閉じ、新しく足した round（`LateOverlayRestack`）と単位（U1d）は R-G が見た判定の表と同じ語で読む。外部計画レビュー（Draft PR）で全体を見る。
-**外部計画レビュー 1 巡目（Draft PR の会話、commit `5bba23c6` に対して。判定は「修正後に凍結推奨」）。採否は主担当が決めた**
+**外部計画レビュー 1 巡目（Draft PR の会話、commit `5bba23c6` に対して。判定は「修正後に凍結推奨」）。担当・モデル・ベンダーは PR の会話に記載が無い（owner が依頼した）。採否は主担当が決めた**
 
 | ID | 指摘（要約） | 採否 | 理由と反映先 |
 |---|---|---|---|
@@ -395,6 +398,20 @@ S4-4b の A1 は、program の行 S4-4b の前に本書（S4-4b-0）を置き、
 | X1-5 | D-1 の文言は妥当 | 記録 | D-1 は owner の凍結の判断で裁定する（§2.11） |
 
 - 影響する A2 観点の再レビュー: 要らないと決めた。変えたのは判定の表と答えの写し方と対照の操作の列で、目的・利用者・問い・不変条件は変えていない。判定の読みは凍結の前の照合の試行（下）で、新しい合成の record を含めて確かめる。
+**外部計画レビュー 2 巡目（Draft PR の会話、commit `966f0370` に対して。判定は「修正後に凍結推奨」。担当は Claude（Anthropic）の別 session で `独立性制約あり`）。採否は主担当が決めた**
+
+| ID | 指摘（要約） | 採否 | 理由と反映先 |
+|---|---|---|---|
+| X2-1（P1） | `LateOverlayRestack` の前段の否定（O-B、Error、落ちた、壊れた）が R の未判定に入り、答え O に届かない。O-A のまま GO になる | 採用 | 前段の 3 record を答え O の試料に入れ、答え O を 6 つの record から読む。U5 を消し、前段の T 行は答え O に入れた。R は前段が O-B の record の後段だけから読む。AC8 に (r8)〜(r11) を足し、(r4)・(r6) を新しい規則に合わせた（§2.4、§2.5） |
+| X2-2（P1） | 印の取り直しが、1 つの process だけの Error・破損・操作の失敗・落ちたを消す | 採用 | 印と取り直しを順の無い観測（Q2 の (i)・(ii)、同じ `EntityId` か）に限り、他は採った全ての record から最も悪い値と回数で読む。落ちた record は T2 で印の比較に入れない。U2・U4 の record と T の否定が並ぶ時は否定を採る。AC8 に (r12) を足した（§2.5） |
+| X2-3（P2） | O-A と「戻る」が保持中の実体の再利用と区別できない | 採用（軽い案） | Q5・Q6 の各要求に保持中の実体と同じ `EntityId` かを添え、全てが同じなら「未 load の上書きの物は未測」として渡す（AC6、§2.5）。fixture に texture を足す案は採らない: 目的の問いは「足しても上書きが残るか」で、S4-4a から O-B が見込みで、O-A が出た時も未測として S4-4b の A1 へ渡せる |
+| X2-4（P2） | 「結論が決める」の強い言い方が §0・§2.11・program・PR 本文に残る | 採用 | 4 か所を「owner と S4-4b の A1 が決める材料」に揃えた |
+| X2-5（P3） | AC8 と §4 の順序 4 の突き合わせの主体が不明 | 採用 | AC8 は B の単体 test が判定の表と (r1)〜(r12) に突き合わせ、§5 の S-1〜S-36 は判定 C が突き合わせると書いた。照合の試行で (r…) の分は盲検でないと記録する |
+| X2-6（P3） | P2〜P5 が偽の時の B → A の差し戻しと、U1 の「fixture の問題は B へ」の関係 | 採用 | fixture の定義のとおりに作って前提が偽なら Phase A、作りの誤りなら B と分けた（§2.5 の判定定義、§4） |
+| X2-7（P3） | 1 巡目の担当・モデル・ベンダーの記録が無い | 採用 | 記録が無いことを書き、Codex CLI を C' に使う前に owner に確かめる条件を §5 に足した |
+| X2-8（P3） | 写しの表の「測っていない物」が O-B の 1 件だけ | 採用 | 測っていない形を写しの表に列挙した（§2.5） |
+
+- 影響する A2 観点の再レビュー: 要らないと決めた。変えたのは判定の集約の規則と写しの言い方で、目的・利用者・問い・round・fixture・不変条件は変えていない。新しい規則は凍結の前の照合の試行と Phase C の観点の点検（下）が読む。
 - 照合の試行（phase-a.md）: 未実施。凍結の直前に行う。
 
 ## 6. Phase B 実装結果
