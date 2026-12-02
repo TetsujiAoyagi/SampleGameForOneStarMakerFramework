@@ -148,5 +148,24 @@ namespace SampleGame.Tests.Editor.Build
                 AssertUnreadable(read!, "他の process が排他で開いている");
             }
         }
+
+        [Test]
+        public void PathThatIsADirectory_IsUnreadable_NotNoPin()
+        {
+            // 存在を確かめられないが不存在ではない path の、環境に依らず作れる例（File.Exists は偽を返す）。
+            // 「pin なし」と読むと head へ黙って切り替わる。
+            Directory.CreateDirectory(_path);
+            ContentPinRead? read = null;
+            Assert.DoesNotThrow(() => read = ContentPinFile.Read(_path, "spring-full", Target));
+            AssertUnreadable(read!, "pin の path が directory");
+        }
+
+        [Test]
+        public void MissingParentDirectory_IsNoPin_WithoutAReason()
+        {
+            var read = ContentPinFile.Read(Path.Combine(_root, "missing", "OSMContentPin.json"), "spring-full", Target);
+            AssertNoPin(read);
+            Assert.That(read.RequirePin(), Is.Null);
+        }
     }
 }

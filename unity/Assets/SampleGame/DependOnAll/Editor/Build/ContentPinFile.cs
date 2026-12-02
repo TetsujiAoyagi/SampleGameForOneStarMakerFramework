@@ -85,12 +85,24 @@ namespace SampleGame.DependOnAll.Editor.Build
             public string manifestSha256 = "";
         }
 
-        /// <summary><paramref name="path"/> が空なら読まない（pin なし）。file が無ければ pin なし。</summary>
+        /// <summary>
+        /// <paramref name="path"/> が空なら読まない（pin なし）。file が無い（file か親の directory が無いと分かった）時だけ pin なしで、
+        /// それ以外の読みの失敗は理由つきの読めない pin にする。
+        /// <para>
+        /// 先に <see cref="File.Exists"/> で分けない: <see cref="File.Exists"/> は権限が足りない・path が directory・path の形が不正などで
+        /// 存在を確かめられない時も偽を返すので、実在するが読めない pin の file を「pin なし」と読み、head へ黙って切り替えてしまう。
+        /// 直に読み、不存在の例外だけを pin なしにする。
+        /// </para>
+        /// </summary>
         internal static ContentPinRead Read(string path, string contentSet, string target)
         {
-            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return new ContentPinRead(path ?? string.Empty, contentSet, target, null, string.Empty);
+            if (string.IsNullOrEmpty(path)) return new ContentPinRead(string.Empty, contentSet, target, null, string.Empty);
             string text;
             try { text = File.ReadAllText(path, new UTF8Encoding(false, true)); }
+            catch (Exception ex) when (ex is FileNotFoundException or DirectoryNotFoundException)
+            {
+                return new ContentPinRead(path, contentSet, target, null, string.Empty);
+            }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException
                                            or DecoderFallbackException or System.Security.SecurityException)
             {
