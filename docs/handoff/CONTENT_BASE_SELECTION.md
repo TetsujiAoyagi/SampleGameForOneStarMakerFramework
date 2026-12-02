@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3d。分け方は §2.5）
-- status: `C`（判定 C を待つ。発見 C の 2 回目を 2026-12-02 に終え、差し戻しの B の修正が C1 を満たし、現在の問いを阻害する指摘は無かった。§7「発見 C（2 回目）」。その前に差し戻しの B（1 巡目）を 2026-12-02 に終え、C1 を直した。§6「差し戻しの B（1 巡目）」。その前に発見 C を 2026-12-02 に終え、現在の問いを阻害する指摘 C1（owner の Phase B 実装レビューの P1。`ContentPinFile.Read` の `File.Exists` が存在を確かめられない pin を pin なしに変える）を B 適応として B へ戻した。§7「発見 C（1 回目）」。その前に Phase A は 2026-12-02 に A3 凍結。revision 0。Phase B は 2026-12-02 に完了。動作確認は対象なし）
+- status: `C`（判定 C の判断担当を待つ。判定 C の実行担当が 2026-12-02 に GO 候補 head で判定必須テストと E 系列を走らせ、生の結果と所在を記録した。§7「判定 C（実行担当）」。その前に発見 C の 2 回目を 2026-12-02 に終え、差し戻しの B の修正が C1 を満たし、現在の問いを阻害する指摘は無かった。§7「発見 C（2 回目）」。その前に差し戻しの B（1 巡目）を 2026-12-02 に終え、C1 を直した。§6「差し戻しの B（1 巡目）」。その前に発見 C を 2026-12-02 に終え、現在の問いを阻害する指摘 C1（owner の Phase B 実装レビューの P1。`ContentPinFile.Read` の `File.Exists` が存在を確かめられない pin を pin なしに変える）を B 適応として B へ戻した。§7「発見 C（1 回目）」。その前に Phase A は 2026-12-02 に A3 凍結。revision 0。Phase B は 2026-12-02 に完了。動作確認は対象なし）
 - branch: `claude/content-base-selection`（PR の base は `develop`）
 - implementation base commit: `cde54c4543c760127cc06059146fa00adfa225d1`（`develop`、2026-12-02。S4-3b・S4-3c の merge を含む。凍結から Phase B の着手までに `develop` が §3 の file を変えたら取り直す。§4）
 - implementation head commit: `d834b1a532d5c2b68834ac36a4a2bfd46295d4db`
@@ -18,7 +18,8 @@
 - Phase A snapshot の取得案内・状態: 該当なし（機械向けの期待値・照合 script は無い。§5。レビューの入力は本書と base の code だけ）
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（実行担当と判断担当を別の session にする。下の「担当の運用」）。差し戻しの巡は B と発見 C の間で 1 巡目を使った（上限は 4 巡）。
+  - 次の Phase・役割: 判定 C の判断担当（実行担当は 2026-12-02 に済み。生の結果と所在は §7「判定 C（実行担当）」。判断担当は実行担当と別の session）。差し戻しの巡は B と発見 C の間で 1 巡目を使った（上限は 4 巡）。
+  - 判断担当の入力（2026-12-02 の実行担当の記録）: 全 EditMode 回帰の 1 回目の XML・step、起点 filter の 9 class を含むその XML、基盤の offline test と機械検査の出力、E 系列の run `s43d-jc1` の run の root。どれも実行の worktree の `TestResults/` の下で、evidence bundle は未生成。下の「次の作業」の実行の部分は済み。
   - 次の作業: GO 候補 head（implementation head 欄の commit）で、§5 の判定必須テスト（起点 filter の全件、全 EditMode 回帰（AC7）、基盤の offline test（AC8）、E 系列（AC6。`tools/s43d-base-selection.ps1 -RunId <id> -Commit <implementation head>`））を実行担当が凍結済みのコマンドのとおりに走らせ、生の結果を判断担当へ渡す。判断担当は §5 の「判定 C の照合 script の方式」（合成 fixture で不合格の写しを不合格と答えることを先に確かめる）と全 EditMode 回帰の判定の手順で、AC1〜AC11 と §2.7 の判定定義を照合し、§7 に判定 C を書く。判定 C と C' の evidence bundle は同じ commit から作る（osm-workflow の review-evidence.md）。E 系列の初回は §5 の未知の経路 S2（E1 の上書きに入れた root の数 0）の確認地点で、不成立の時の分け方は §5 のとおり。
   - 読む範囲: 既定（Phase C の行: §0〜§8）。§7 は「発見 C（2 回目）」の「判定 C への確認事項」と「未確認事項」。§5.1 の各巡の表は経緯なので、決めの理由を確かめる時だけ読めばよい。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
@@ -584,6 +585,23 @@ program §8 の「S4-3a から移送した入力」が S4-3d に振り分けた�
 - 重い検証を発見段階で限定実行した場合の理由と範囲: なし。
 - 未確認事項: ACL で読みを拒まれた pin の file の道は Unity の Mono の中で作っていない（環境に依る test は C1 の要件で求めていない。directory の case が Unity の中で読めない pin になることは上の XML で確かめた）。driver の実機での走り（判定 C の実行担当）。
 - 担当・モデル: 発見 C の担当（Claude Code の CLI の非対話 session。Anthropic、Claude Opus 5.5。Phase A・B・差し戻しの B の session ではないが、Phase B と同じ model なので独立性制約あり（owner 受容））。差し戻しの巡: B と発見 C の間の 1 巡目の再レビュー（上限 4 巡）。
+
+### 判定 C（実行担当、2026-12-02）
+
+- 種別: 判定 C の実行担当（凍結済みのコマンドを走らせ、生の結果と所在だけを書く。照合・合否・判定はしない。判断担当は別の session）。引き継いだ commit `ff364e7f`。HEAD が一致・clean、implementation head（`d834b1a5`）が HEAD の祖先、PR #222 の状態ブロック（引き継ぐ commit、base / head）が §0 と一致することを確かめて始めた。PR の timeline に 2026-12-02T01:34Z より後の新着は無い。Git LFS の file は 161 件とも実体（`git lfs ls-files`）。
+- 対象: GO 候補 head `d834b1a532d5c2b68834ac36a4a2bfd46295d4db`（implementation head 欄）。Unity のテストは引き継いだ commit の tree（head からの差分は本書だけ）、E 系列は `-Commit` に head を渡し、基盤が用意した X・Y の HEAD が `d834b1a5` だった。
+- 結果の所在: 全てこの実行の worktree（`osm-s43d`）の `TestResults/` の下（git 管理外）。evidence bundle は未生成（Artifact Storage は使っていない）。
+  - 全 EditMode 回帰: `TestResults/c05cffd9-0375-4094-98f9-a9f03b81bc30/`（`results.xml`・`unity.log`・`step.json`）。起動の標準出力と PID は `TestResults/s43d-judgment-c/full-editmode-*`。
+  - 基盤の offline test と機械検査: `TestResults/s43d-judgment-c/offline-20261202T130345/`（各 test の標準出力と `-ResultPath` の JSON、`contract-audit.txt`、`docs-audit.txt`、AC5 の `git diff --stat` 2 つ、`head.txt`）。
+  - E 系列: run の root `TestResults/scenario/s43d/s43d-jc1/`（`driver.jsonl`・`base/`・`evidence/`・`managed/`・`scenario-run.json`）。driver の標準出力は `TestResults/s43d-judgment-c/e-series-s43d-jc1.out.txt`（標準エラーは空）。
+- 実行したコマンドと生の結果:
+  - 全 EditMode 回帰（AC7）: `pwsh -NoProfile -File tools/run-tests.ps1`（filter なし、`-nographics`、6000.6.9f1、sandbox 外、`Start-Process` で切り離し）。step: `status=failed`・`exitCode=1`、`failure` は「Inconclusive のテストがあります」と「Unity process が正常終了しませんでした: 2」の 2 行、`compileErrors` は空、process は 04:09:49Z〜04:37:35Z で終了コード 2。XML の root `Passed`、total 3045、passed 2985、failed 0、inconclusive 25、skipped 35（leaf も同じ数）。Inconclusive の 25 件は全て `SampleGame.Tests.Rendering.Vfx` の下。`unity.log` に `error CS` は 0 件。runner の pwsh と Unity は外から止めずに終わり、終了の後に Unity の process は残っていない（終了 stall は起きていない）。
+  - 起点 filter の全件: 別の process では走らせていない。§5 の起点 filter の 9 class は同じ platform・graphics の条件の全 EditMode に含まれるので、Phase C の「同じ条件でまとめられるテストは 1 プロセスに集約する」に従い上の 1 回にまとめた。上の XML の中の 9 class の leaf は 317 件で全て `Passed`（`ContentAcquisitionTests` 64、`ContentAcquireLauncherTests` 49、`ContentAcquireOutcomesTests` 5、`ContentAcquireRequestsTests` 43、`ContentBaseSelectionTests` 8、`ContentPinFileTests` 20、`PlayEntryAcquisitionTransactionTests` 53、`PlayEntryCandidatesTests` 26、`PlayEntryDecisionTests` 49。完全名の前方一致で数えた）。
+  - 基盤の offline test（AC8）: `pwsh -NoProfile -File tools/Harness/Tests/<名前>.Tests.ps1 -ResultPath <JSON>`。`Scenario` 25 executed 0 failed、`ScenarioDriver` 19 executed 0 failed、`ScenarioUnity` 29 executed 0 failed（3 つとも exit 0）。`ScenarioDriver` の出力に `[s43d]` の case の行がある。
+  - 機械検査: `pwsh -NoProfile -File tools/contract-audit.ps1` は exit 0（違反なし。検査 1 の差分 10 file、基点 `cde54c4`）。`pwsh -NoProfile -File tools/docs-audit.ps1` は exit 0、errors 0、warnings 2（`DEBUG_COMMAND_VISION.md`・`PLAY_CONTENT_RESOLUTION_PROGRAM.md` の §7・§8）。`git diff --stat cde54c45 d834b1a5 -- unity/Assets/OneStarMaker` の出力は空、全体は 17 files changed。
+  - E 系列（AC6）: `pwsh -NoProfile -File tools/s43d-base-selection.ps1 -RunId s43d-jc1 -Commit d834b1a532d5c2b68834ac36a4a2bfd46295d4db`（sandbox 外、`Start-Process` で切り離し、04:38:10Z 起動、`-Only` の続きなし）。driver は `[s43d] done` を出して終わった。`driver.jsonl` は 310 行で、`case-end` は S0・P1・P2・E1〜E7・Cleanup の 11 件とも attempt 1・`base` `ok`・`failure` 空。`process-exit` は 12 件（Editor 8、batch 2（P1・P2）、command 1、helper 1）で、全て終了コード 0・`forced` 偽。`quarantine` の行は無い。実行担当は process を外から止めていない（P1・P2 の batch を含む）。`evidence/` は 10 case の directory に 176 file。走った後の X・Y は `git status --short` が空、HEAD は `d834b1a5`。Unity の process は残っていない。
+- 照合・判定: していない（判断担当が §5 の照合 script の方式と全 EditMode 回帰の判定の手順で行う）。S2 の確認地点（E1 の上書きの root の数）の値も読んでいない。
+- 担当・モデル: 判定 C の実行担当（Claude Code の CLI の非対話 session。Anthropic、Claude Opus 5.5。Phase A・B・差し戻しの B・発見 C の session ではないが、Phase B と同じ model なので独立性制約あり（owner 受容））。
 
 ## 8. Phase C'
 
