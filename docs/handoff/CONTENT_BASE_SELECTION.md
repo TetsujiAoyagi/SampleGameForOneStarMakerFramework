@@ -24,6 +24,8 @@
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
   - 必要な権限: Unity の Editor のバッチテスト（§5 の起点 filter・全 EditMode 回帰を取り直す場合。sandbox 外の実行）。新しい worktree では Git LFS の file が pointer のままのことがあるので、Unity を起動する前に `git lfs checkout` を走らせる（§6）。E 系列の実行（検証用の checkout X・Y、batch の publish、窓のある Editor）は判定 C の実行担当で、発見 C では要らない。資格情報は要らない。
   - 停止規則: §2.7。凍結の範囲を超える指摘（§4 の「Phase A へ差し戻す条件」に当たる物）は owner に返す。
+  - 担当の運用（owner の条件、2026-12-02。Phase C 一式と、その間の B の修正の担当に当てはまる）: 担当は CLI の非対話の session で動く。owner はリモートで答えられない。担当は確認を求めず、§2.7 の停止規則で止まる（owner に返す指摘・資格情報が要る所は §7 と本票に書いて止まる）。担当は他の担当を起こさない。push と PR の状態ブロックの更新は進行役が行い、担当は記録の commit までで終える。各 Phase の記録の担当欄に「独立性制約あり（owner 受容）」と書く（担当は全員 Anthropic の Opus でよいと owner が決めた）。cursor-agent（Grok）は使わない。Codex を使う時は `gpt-5.6-luna`・effort medium だけで、最小のプローブで動くのを確かめてから使う（astra・sol は使わない）。判定 C は E 系列を走らせる実行担当と判断担当を別の session にし、Unity の長い run は `Start-Process` で切り離して 10 分以内の確認を繰り返す。新しい worktree では Unity を起動する前に `git lfs checkout` を走らせる。
+  - 発見 C の追加の入力: PR #222 に owner が 2026-12-02 に投稿した「Phase B 実装レビュー」（implementation head `17739ada` 宛て。P1: `ContentPinFile.Read` の冒頭の `File.Exists` が、存在を確かめられない pin の file（権限不足など）を pin なしに変え、head や別の revision へ戻りうる。D-3・D-4・AC4 の「読めない pin は理由を示して止まる」に反する。凍結の範囲の実装の修正で、Phase A の再開を求めない）。発見 C はこの指摘を確かめて分類する。
   - 引き渡さないもの: C' に発見 C・判定 C の結論と疑念候補を渡さない（C' 用の入力はまだ無い）。
 
 ### 実測の方法
