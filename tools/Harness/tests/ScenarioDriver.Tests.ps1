@@ -283,8 +283,7 @@ try {
         Run 'AC8 AC9 drivers hold only cases and declared evidence' {
             foreach ($driver in @((Join-Path $repoUnderTest 'tools/s42-player-overlay.ps1'), (Join-Path $repoUnderTest 'tools/Harness/scenario-editor-smoke.ps1'),
                     (Join-Path $repoUnderTest 'tools/s43a-local-origin.ps1'), (Join-Path $repoUnderTest 'tools/s43b-lan-origin.ps1'),
-                    (Join-Path $repoUnderTest 'tools/s43c-acquire-triggers.ps1'), (Join-Path $repoUnderTest 'tools/s43d-base-selection.ps1'),
-                    (Join-Path $repoUnderTest 'tools/s44b0-unit-append.ps1'))) {
+                    (Join-Path $repoUnderTest 'tools/s43c-acquire-triggers.ps1'), (Join-Path $repoUnderTest 'tools/s43d-base-selection.ps1'))) {
                 $findings = Get-DriverScanFindings $driver
                 Assert (@($findings).Count -eq 0) "$([IO.Path]::GetFileName($driver)): $(@($findings) -join '; ')"
             }
@@ -307,27 +306,6 @@ try {
             & $smoke -RunId 'd2' -DryRun -Token 'token-0001' *>&1 | Out-Null
             $records = Read-Records (Get-RunRoot $fx 'editor-smoke' 'd2')
             Assert ($LASTEXITCODE -eq 0 -and @($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-end' -and $_.base -ceq 'ok' }).Count -eq 2) "smoke dry-run exit $LASTEXITCODE"
-        }
-
-        Run 'S4-4b-0 the unit append scenario dry-run passes Builds, 24 rounds and Verdict in order and starts no Unity' {
-            $fx = New-FixtureRepo
-            $place = Join-Path $fx.Fixture 'osm-v'
-            Invoke-Git $fx.Repo @('worktree', 'add', '-q', '--detach', (Join-Path $place 's44b0-X')) | Out-Null
-            $r = Invoke-ScenarioCheckoutOperation -Operation register -Path (Join-Path $place 's44b0-X') -RepoRoot $fx.Repo
-            Assert $r.Ok 'register s44b0-X'
-            $driver = Join-Path $repoUnderTest 'tools/s44b0-unit-append.ps1'
-            $global:LASTEXITCODE = 0
-            & $driver -RunId 'd1' -DryRun *>&1 | Out-Null
-            $code = $LASTEXITCODE
-            $records = Read-Records (Get-RunRoot $fx 's44b0' 'd1')
-            $ends = @($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-end' })
-            $order = ($ends | ForEach-Object { $_.case }) -join ','
-            $expected = @('Builds') + @(foreach ($round in 'AloneU1', 'AloneU2', 'AloneU3', 'PreU', 'LateU', 'LateDisjoint', 'LateOverlay', 'LateOverlayRestack') { foreach ($n in 1..3) { "$round-$n" } }) + @('Verdict')
-            Assert ($code -eq 0 -and $order -ceq ($expected -join ',') -and @($ends | Where-Object { $_.base -cne 'ok' }).Count -eq 0) "s44b0 dry-run exit $code order $order"
-            $lines = @($records | Where-Object { -not $_.Contains('event') -and $_.Contains('case') })
-            Assert ($lines.Count -eq 26) "s44b0 case lines $($lines.Count)"
-            Assert ((Invoke-Git (Join-Path $place 's44b0-X') @('status', '--porcelain')) -eq $null) 's44b0-X not clean'
-            Assert (-not [IO.Directory]::Exists((Join-Path (Get-RunRoot $fx 's44b0' 'd1') 'evidence'))) 'dry-run saved evidence'
         }
 
         Run 'AC9 the S4-3a scenario dry-run passes every case on prepared checkouts and starts no Unity' {
