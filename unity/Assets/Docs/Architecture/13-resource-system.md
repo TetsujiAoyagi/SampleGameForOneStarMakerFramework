@@ -107,7 +107,7 @@ directory Scene は `ReleaseSceneTokenAfterPlayStop` で token だけ返し、`R
 
 開発時の Editor の Play と遊べる Player で、取得した目的 build（base）に手元で build した上書きを重ねる時の文である。
 上書きの作り方は [18 章](18-asset-description.md)「上書きの build と逆引き（現況）」、実測は
-[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) の 2 つの上書きの節と、6000.6.9f1 の測り直しの節と、部分 checkout の上書きの節と、Windows の Player の上書きの節。load の後の登録の native の実測は、同じ文書の「load の後の登録」の節。
+[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) の 2 つの上書きの節と、6000.6.9f1 の測り直しの節と、部分 checkout の上書きの節と、Windows の Player の上書きの節。load の後の登録の native の実測は、同じ文書の「load の後の登録」の節と、同じ revision から別々に build した directory を load の後に足した「同じ revision の単位を load の後に足す」の節。
 「禁止」は未測定のため契約で塞ぐ意味で、後続が測れば解ける。
 
 **強制する実装（S3-2）:** internal の `ContentDirectorySession.RegisterVerifiedWithOverlay(VerifiedInstalledRevision, overlayPath, overlayIdentity)` が、
@@ -129,7 +129,7 @@ S3-4b は見直しの条件（program §5.3）に当たらずに縦断を実証�
 
 - **順序:** base を先に、上書きを後に登録する。逆の順では base の版が出た（実測）。
 - **個数:** base 1 つと上書き 0 か 1 つ。編集が増えたら、和集合の編集で上書きを作り直す（2 つ以上は未測定のため禁止）。
-- **時点:** 両方の登録を、最初の Scene と asset の load より前に終える（load の後の登録は禁止。製品の口を通さない native の登録を Editor で測った実測はある（実測の事実の「load の後の登録」）が、製品の経路では確かめていない）。層は登録の口の引数だけで決まり、session に層を足す・外す member は無い。
+- **時点:** 両方の登録を、最初の Scene と asset の load より前に終える（load の後の登録は禁止。製品の口を通さない native の登録を Editor で測った実測はある（実測の事実の「load の後の登録」「同じ revision の単位を load の後に足す」。後者では、後から足した directory が起動の時に重ねた上書きの版を root の要求から隠した）が、製品の経路では確かめていない）。層は登録の口の引数だけで決まり、session に層を足す・外す member は無い。
 - **同じ id の物:** 上書きの登録中は、上書きにある id の物の base の版を選べない。どちらの root から引いても上書きの版を得る（実測。製品の既定の制約として受け入れた）。
 - **logical key の解決:** (logical key, kind, 実効の表現) の単位で層を選ぶ（設計上の規則で、実測には依らない）。要求の表現を上書き → base の順に引き、
   どちらにも無く要求の表現が `Full` でなければ `Full` を同じ順に引く（表現を指定しない要求は `Full` だけ）。key だけの単位にすると、
