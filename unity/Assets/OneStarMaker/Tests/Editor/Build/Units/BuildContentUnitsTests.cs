@@ -68,7 +68,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             Assert.That(adapter.Calls.Single(x => x.Identity.EndsWith(".u.common")).Roots,
                 Is.EquivalentTo(new[] { UnitTopology.AttachedKey("Boot", "ProbeState") }));
             Assert.That(adapter.Calls.Single(x => x.Identity.EndsWith(".u.U1")).Files,
-                Is.EquivalentTo(new[] { "g03", "g05", "g06", "g09" }), "単位の projection の file は単位の root の閉包だけ");
+                Is.EquivalentTo(new[] { UnitTopology.G(3), UnitTopology.G(5), UnitTopology.G(6), UnitTopology.G(9) }), "単位の projection の file は単位の root の閉包だけ");
 
             Assert.That(result.Units!.Select(x => x.Name), Is.EqualTo(new[] { "common", "Boot", "Group", "U2", "U1" }));
             Assert.That(result.BootstrapUnit, Is.EqualTo("Boot"));
@@ -82,7 +82,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 Is.EquivalentTo(new[] { "U1|Scene", UnitTopology.AttachedKey("U1", "TexU1") + "|Object" }));
             var report = JsonUtility.FromJson<ContentUnitReportFile>(File.ReadAllText(result.UnitReportPath!));
             Assert.That(report.state, Is.EqualTo("Succeeded"));
-            Assert.That(report.duplications.Select(x => x.guid + ":" + string.Join(",", x.units)), Is.EqualTo(new[] { "g03:U1,U2", "g09:U1,U2" }));
+            Assert.That(report.duplications.Select(x => x.guid + ":" + string.Join(",", x.units)), Is.EqualTo(new[] { UnitTopology.G(3) + ":U1,U2", UnitTopology.G(9) + ":U1,U2" }));
         }
 
         [Test]
@@ -126,7 +126,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         [Test]
         public void InvalidLayout_FailsBeforeTheAdapter()
         {
-            var t = UnitTopology.Create(u1Closure: new[] { ("g08", "Assets/Fx/Boot/U2/TexU2.png") });
+            var t = UnitTopology.Create(u1Closure: new[] { (UnitTopology.G(8), "Assets/Fx/Boot/U2/TexU2.png") });
             var (result, adapter, _) = Build(topology: t);
 
             Assert.That(result.IsSuccess, Is.False);
@@ -197,7 +197,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 Assert.That(unit.ContentBytes, Is.EqualTo(manifest.files.Sum(x => x.size)));
             }
             var u1 = JsonUtility.FromJson<ContentTransportManifest>(File.ReadAllText(Path.Combine(publishRoot, index.FindUnit("U1")!.Identity, "transport.json")));
-            Assert.That(u1.sourceFiles.Select(x => x.path), Is.EquivalentTo(new[] { "g03", "g05", "g06", "g09" }
+            Assert.That(u1.sourceFiles.Select(x => x.path), Is.EquivalentTo(new[] { UnitTopology.G(3), UnitTopology.G(5), UnitTopology.G(6), UnitTopology.G(9) }
                 .SelectMany(g => new[] { UnitTopology.Paths[g], UnitTopology.Paths[g] + ".meta" })), "sourceFiles は単位の root の閉包だけ");
             Assert.That(u1.sourceClosure.version, Is.EqualTo(1));
             Assert.That(u1.sourceClosure.roots.Select(x => x.logicalKey), Is.EquivalentTo(new[] { "U1", UnitTopology.AttachedKey("U1", "TexU1") }));
@@ -211,8 +211,8 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             var published = ContentTransportPublisher.PublishUnits(result, Temp());
             var index = ContentRevisionIndex.Read(File.ReadAllBytes(published.IndexPath), published.IndexSha256);
 
-            Assert.That(index.Duplications.Select(x => x.Guid + ":" + string.Join(",", x.Units)), Is.EqualTo(new[] { "g03:U1,U2", "g09:U1,U2" }));
-            Assert.That(index.Duplications.Single(x => x.Guid == "g03").Path, Is.EqualTo(UnitTopology.Paths["g03"]));
+            Assert.That(index.Duplications.Select(x => x.Guid + ":" + string.Join(",", x.Units)), Is.EqualTo(new[] { UnitTopology.G(3) + ":U1,U2", UnitTopology.G(9) + ":U1,U2" }));
+            Assert.That(index.Duplications.Single(x => x.Guid == UnitTopology.G(3)).Path, Is.EqualTo(UnitTopology.Paths[UnitTopology.G(3)]));
             Assert.That(index.IdenticalFiles, Is.EqualTo(5), "shared.cf は 5 つの単位で同じ sha256");
             Assert.That(index.IdenticalBytes, Is.EqualTo(5 * UnitAdapter.Shared.Length));
             Assert.That(index.BootstrapClosureBytes, Is.EqualTo(index.FindUnit("Boot")!.ContentBytes + index.FindUnit("common")!.ContentBytes));

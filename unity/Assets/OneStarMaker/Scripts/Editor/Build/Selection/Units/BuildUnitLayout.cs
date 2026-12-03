@@ -67,8 +67,12 @@ namespace OneStarMaker.Build.Selection
             _units = Array.AsReadOnly(units.Select(x => x ?? throw new ArgumentException("Units cannot contain null.", nameof(units)))
                 .Select(x => new BuildUnitDeclaration(x.Name, x.Parent))
                 .OrderBy(x => x.Name, StringComparer.Ordinal).ToArray());
+            // 値の同じ割り当て (logical key, 表現, 単位) は 1 つにまとめる。割り当ての key は (logical key, 表現) で root の kind を含まないので、
+            // kind だけ違う同じ key の root（同じ logical key・表現の Scene と Object）は同じ単位への同じ宣言になる。adapter は選んだ候補ごとに
+            // 1 行を出すので、そうした host では同じ行が 2 つ来る。違う単位への同じ (logical key, 表現) は Validate が DuplicateRootAssignment で拒む。
             _roots = Array.AsReadOnly(roots.Select(x => x ?? throw new ArgumentException("Roots cannot contain null.", nameof(roots)))
                 .Select(x => new BuildUnitRootAssignment(x.LogicalKey, x.Representation, x.Unit))
+                .GroupBy(x => (x.LogicalKey, x.Representation, x.Unit)).Select(x => x.First())
                 .OrderBy(x => x.LogicalKey, StringComparer.Ordinal).ThenBy(x => x.Representation, StringComparer.Ordinal)
                 .ThenBy(x => x.Unit, StringComparer.Ordinal).ToArray());
             var owners = new Dictionary<string, string>(StringComparer.Ordinal);
@@ -81,7 +85,7 @@ namespace OneStarMaker.Build.Selection
         /// <summary>単位の宣言（名前の ordinal 順）。</summary>
         public IReadOnlyList<BuildUnitDeclaration> Units => _units;
         public string BootstrapUnit { get; }
-        /// <summary>root の単位（logical key、表現、単位の ordinal 順）。</summary>
+        /// <summary>root の単位（logical key、表現、単位の ordinal 順。値の同じ割り当ては 1 つにまとめてある）。</summary>
         public IReadOnlyList<BuildUnitRootAssignment> Roots => _roots;
         /// <summary>asset の GUID → 持ち主の単位。ここに無い GUID は持ち主なし（どの単位に写ってもよい）。</summary>
         public IReadOnlyDictionary<string, string> AssetOwners => _assetOwners;
@@ -105,7 +109,7 @@ namespace OneStarMaker.Build.Selection
 
         /// <summary>
         /// 宣言の形を検査する。木の環・一番上が <see cref="CommonUnit"/> でない・親が宣言に無い・名前の規則の違反と、大文字小文字だけ違う名前
-        /// （Windows の path で同じ folder になる）・bootstrap が木に無い・root や持ち主の単位が木に無い・同じ root の割り当ての重複。
+        /// （Windows の path で同じ folder になる）・bootstrap が木に無い・root や持ち主の単位が木に無い・同じ root の違う単位への割り当て。
         /// root と閉包を見る検査（兄弟の asset、表現の分割、空の単位）は <see cref="BuildUnitPlanner"/> が行う。
         /// </summary>
         public IReadOnlyList<BuildUnitIssue> Validate()

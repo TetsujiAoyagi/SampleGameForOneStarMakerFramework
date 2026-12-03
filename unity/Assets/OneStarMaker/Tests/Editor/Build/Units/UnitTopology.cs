@@ -22,12 +22,18 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         internal const string CommonFolder = "Assets/Fx/Common";
         internal const string GroupFolder = "Assets/Fx/Boot/Group";
 
+        /// <summary>
+        /// fixture の asset の GUID（n の 32 桁の小文字 16 進）。Unity の GUID の形にしておく: publish は閉包の記録（版 1）を書いた後に
+        /// 読み直して GUID の形を検査するので、形の違う GUID の fixture は製品の欠陥と無関係に publish を失敗させる。
+        /// </summary>
+        internal static string G(int n) => n.ToString("x32");
+
         internal static readonly IReadOnlyDictionary<string, string> Paths = new Dictionary<string, string>
         {
-            { "g01", "Assets/Fx/Common/ProbeState.asset" }, { "g02", "Assets/Fx/Boot/Boot.unity" }, { "g03", "Assets/Fx/Boot/TexCommon.png" },
-            { "g04", "Assets/Fx/Boot/Group/GroupData.asset" }, { "g05", "Assets/Fx/Boot/Group/U1/SceneU1.unity" },
-            { "g06", "Assets/Fx/Boot/Group/U1/TexU1.png" }, { "g07", "Assets/Fx/Boot/U2/SceneU2.unity" }, { "g08", "Assets/Fx/Boot/U2/TexU2.png" },
-            { "g09", "Assets/OneStarMaker/Shared/Lit.shader" }
+            { G(1), "Assets/Fx/Common/ProbeState.asset" }, { G(2), "Assets/Fx/Boot/Boot.unity" }, { G(3), "Assets/Fx/Boot/TexCommon.png" },
+            { G(4), "Assets/Fx/Boot/Group/GroupData.asset" }, { G(5), "Assets/Fx/Boot/Group/U1/SceneU1.unity" },
+            { G(6), "Assets/Fx/Boot/Group/U1/TexU1.png" }, { G(7), "Assets/Fx/Boot/U2/SceneU2.unity" }, { G(8), "Assets/Fx/Boot/U2/TexU2.png" },
+            { G(9), "Assets/OneStarMaker/Shared/Lit.shader" }
         };
 
         private UnitTopology(BuildPlan plan, BuildMaterializationSnapshot snapshot) { Plan = plan; Snapshot = snapshot; }
@@ -55,13 +61,13 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 dependencies.Add(new BuildDependencySnapshot(candidate.PhysicalKey, path[candidate.PhysicalKey],
                     new[] { candidate.PhysicalKey }.Concat(closure).Distinct().Select(g => new BuildDependencyEntry(g, path[g]))));
             }
-            Add(ScenePayloadMappingPolicy.Candidate("Boot", "Full", "g02", path["g02"]));
-            Add(ScenePayloadMappingPolicy.AttachedCandidate("Boot", "ProbeState", "Full", "g01", path["g01"]));
-            Add(ScenePayloadMappingPolicy.AttachedCandidate("Group", "GroupData", "Full", "g04", path["g04"]));
-            Add(ScenePayloadMappingPolicy.Candidate("U1", "Full", "g05", path["g05"]), new[] { "g03", "g09" }.Concat(extraU1.Select(x => x.Guid)).ToArray());
-            Add(ScenePayloadMappingPolicy.AttachedCandidate("U1", "TexU1", "Full", "g06", path["g06"]));
-            Add(ScenePayloadMappingPolicy.Candidate("U2", "Full", "g07", path["g07"]), "g03", "g09");
-            Add(ScenePayloadMappingPolicy.AttachedCandidate("U2", "TexU2", "Full", "g08", path["g08"]));
+            Add(ScenePayloadMappingPolicy.Candidate("Boot", "Full", G(2), path[G(2)]));
+            Add(ScenePayloadMappingPolicy.AttachedCandidate("Boot", "ProbeState", "Full", G(1), path[G(1)]));
+            Add(ScenePayloadMappingPolicy.AttachedCandidate("Group", "GroupData", "Full", G(4), path[G(4)]));
+            Add(ScenePayloadMappingPolicy.Candidate("U1", "Full", G(5), path[G(5)]), new[] { G(3), G(9) }.Concat(extraU1.Select(x => x.Guid)).ToArray());
+            Add(ScenePayloadMappingPolicy.AttachedCandidate("U1", "TexU1", "Full", G(6), path[G(6)]));
+            Add(ScenePayloadMappingPolicy.Candidate("U2", "Full", G(7), path[G(7)]), G(3), G(9));
+            Add(ScenePayloadMappingPolicy.AttachedCandidate("U2", "TexU2", "Full", G(8), path[G(8)]));
             foreach (var (key, guid, p) in extraRoots ?? Array.Empty<(string, string, string)>())
             {
                 path[guid] = p;

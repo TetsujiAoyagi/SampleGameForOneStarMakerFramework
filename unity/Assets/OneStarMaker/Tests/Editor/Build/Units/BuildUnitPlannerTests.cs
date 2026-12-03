@@ -130,6 +130,15 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         }
 
         [Test]
+        public void TheSameKeyAssignedToDifferentUnits_IsADuplicateAssignment()
+        {
+            // 値の同じ割り当ては 1 つにまとまるが、同じ (logical key, 表現) を違う単位へ置く宣言は拒む。
+            var layout = Layout(Assignments().Append(new BuildUnitRootAssignment("SceneU1", "Full", "u2")));
+            Assert.That(layout.Validate().Select(x => x.Code + ":" + x.LogicalKey),
+                Is.EqualTo(new[] { BuildUnitIssueCode.DuplicateRootAssignment + ":SceneU1" }));
+        }
+
+        [Test]
         public void EmptyUnit_UnassignedRootAndSameGuidInTwoUnits_AreIssues()
         {
             var units = Tree().Append(new BuildUnitDeclaration("extra", "boot"));
