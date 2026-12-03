@@ -318,6 +318,7 @@
 - 描画あり全件の追加取得（2026-12-03）: 同一 head、空 filter、`-WithGraphics -ObserveUnity`。XML total 3024、passed 2989、failed 0、inconclusive 0、skipped 35（いずれも NUnit Explicit）。観測 complete、runner / Unity とも自然終了 exit 0、EditorSettings の復元を確認。既定と描画ありの XML test 名は全件一致し、Scene / telemetry 関連の代表 65 件は全て passed。共通の判定用生証拠としてローカル固定済み（未昇格）、判定担当の取得・閲覧と、凍結した既定コマンドの失敗の扱いは未判断。
 - C' の担当確保: 未関与系列の候補について二つの明示モデルで最小応答を試したが、いずれも利用枠不足で起動できなかった。C' は未起動。強化された独立性を満たす担当を使えるようにするか、制約付き監査の採否を owner が決める。所見を blind 入力へ渡さない。
 - 同日の再確認でも未関与系列の別の明示モデルは利用枠不足だった。C' の状況は変わらない。
+- 判定 C（2026-12-03）: Claude Sonnet 4.6 / Anthropic、新規 session。judgment-raw.md の取得案内から bundle を fetch し、manifest 全 file hash・base/head を照合して閲覧確認。引継ぎ票の照合に食い違いなし。確認事項: nographics XML（total 3024、passed 2964、failed 0、skipped 35 NUnit Explicit、inconclusive 25 VFX）、graphics XML（total 3024、passed 2989、failed 0、skipped 35 NUnit Explicit、inconclusive 0）、DebugStudio 559 passed exit 0、contract-audit errors 0 exit 0、docs-audit errors 0 warnings 3 exit 0、AC11 cli-query-output.txt にロード側 6 行順序確認・SceneLoad Completed 1 件確認。現在の問いを阻害する欠陥なし。**未完了（判定 C 未完了）:** (1) nographics 凍結コマンドが harness status failed（process exit 2、runner exit 1）。25 件 VFX inconclusive（環境依存、このスライスと無関係）。nographics "failed"（0 test failures）を受理するか、nographics exit 0 を再要求するか、凍結コマンドを `--WithGraphics` に変更するか、owner の判断が必要。(2) C' 未起動（xAI 利用枠不足）。35 件 skipped は NUnit Explicit で Build/Launch 統合テスト、設計どおり。所見は同一 PC の取得案内に保持し、C' 入力に含めない（所在: `C:\Users\void\OneStarMaker\handoff-guides\streaming-s9-4b\judgment-findings.md`）。
 
 ## 8. Phase C'
 
