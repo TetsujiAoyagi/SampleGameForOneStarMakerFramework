@@ -25,6 +25,10 @@
   - 必要な権限: Unity（batch の `run-tests.ps1`。driver が基盤を通して起こす）、検証用の checkout の操作（基盤が `<主の worktree の親>\osm-v\s44b0-X` を用意する）。資格情報の新しい登録、network の外部への配布、Artifact Storage は要らない。
   - 停止規則: batch の Unity が XML の完成の後に終わらない時は `tools/Harness/README.md` の停止規則で止め、止めた時刻・PID・確かめた値の note を run の証拠に置く（Phase B で 2 回出た。§6）。driver の `-Only` は配列で受けるので、`pwsh -File` ではなく PowerShell の中から `& ./tools/s44b0-unit-append.ps1 -RunId <id> -Only A,B` で呼ぶ。製品の code・設定・asmdef の参照の変更が要るなら止めて owner へ返す。
   - 引き渡さないもの: Phase A snapshot（判定 C の合成の場合の期待）は動作確認と Phase B に渡さない。
+- 進行の条件（2026-12-03、動作確認から C' の完了まで。引継ぎ票を書き換えても残す）:
+  - 各担当は進行役が CLI で非対話に起こす。owner は答えない。担当は owner・進行役に確認を求めず、判断が要る所は本書と skill の停止規則で止まり、止まった所と理由を本書の自分の節に書いて終える。
+  - 担当は他の担当（session・CLI・subagent の担当）を起こさない。判定 C の実行担当と判断担当は進行役が別々に起こす。
+  - 担当は自分の記録 commit を切って終える。push と PR の状態ブロックの更新は進行役が行う（担当は行わない）。
 
 ### 実測の方法
 
