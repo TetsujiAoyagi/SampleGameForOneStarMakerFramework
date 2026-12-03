@@ -14,7 +14,7 @@
 - created: 2026-12-02
 - expires: 2027-01-31
 - harvest to: `unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md`（name、形、欠測）、`12-telemetry.md`（Level の設定）、`05-scene.md` §5.12（要求の結末）、`tools/DebugStudio/src/DebugStudio.Cli/README.md`（読む口）、`docs/handoff/STREAMING_S9_PROGRAM.md` §3.1 と §12（観測を足す経路の実測、L1・L2 の行）
-- Phase A snapshot の取得案内・状態: revision 1 の先行版は動作確認・発見 C が取得照合済みだが、§5.1 が抜けていた。凍結 commit `90144f8e5dd7bdbafe7a1bd263ac19f0cff1513e` から §1〜§5.1 を収録し直した版を、同一 PC の `phase-a-revision1-complete.md` にローカル固定済み（未昇格）、受取未確認。Git 外の補助 file は無い（判定 C の照合 script なし）。
+- Phase A snapshot の取得案内・状態: revision 1 の先行版は動作確認・発見 C が取得照合済みだが、§5.1 が抜けていた。凍結 commit `90144f8e5dd7bdbafe7a1bd263ac19f0cff1513e` から §1〜§5.1 を収録し直した版を、同一 PC の `phase-a-revision1-complete.md` にローカル固定済み（未昇格）、判定 C 実行担当が取得照合済み。判定 C / C′ は同内容を共通 bundle でも取得照合済み。Git 外の補助 file は無い（判定 C の照合 script なし）。
 - Phase B result snapshot の取得案内・状態: revision 1 は同一 PC の取得案内 `phase-b-revision1.md` にローカル固定済み（未昇格）、動作確認担当が取得・内容照合済み。revision 0 は発見 C 向けにローカル固定・取得確認済み。
 - evidence bundle の取得案内・状態: revision 1 の判定 C / C′ 共通の固定生証拠を同一 PC の `final-judgment-revision1.md` にローカル固定済み（未昇格）、判定担当が取得・59 file hash と内容を照合済み。先行の判定用 `judgment-c-r1-guide.md` と AC11 `ac11-revision1-recovered-run.md` は進行担当が取得照合済み。発見用は `discovery-revision1.md`、発見 C が取得照合済み。revision 0 の証拠とは区別する。
 - C' blind bundle の取得案内・状態: revision 1 の共通生証拠と同じ bundle の blind 用案内は同一 PC の `final-blind-revision1.md` にローカル固定済み（未昇格）、C′ 担当が取得・59 file hash を照合済み。C の所見は含めない。revision 0 の blind 入力とは区別する。
