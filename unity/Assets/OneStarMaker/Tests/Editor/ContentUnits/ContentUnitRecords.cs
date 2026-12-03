@@ -123,6 +123,8 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
         public string path = "";
         public string guid = "";
         public string assetPathFromGuid = "";
+        public string existingAssetGuid = "";
+        public bool loadable;
         public bool fileExists;
         public bool metaExists;
     }

@@ -127,9 +127,9 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
                 var resource = ScriptableObject.CreateInstance<SceneResource>();
                 created.Add(resource);
                 resource.Identity = identity;
-                if (scenePath != null)
-                    Set(resource, "_sceneAssetDescription", new SceneAssetDescription(identity, load,
-                        new List<AssetPayload> { new(string.Empty, new AssetReference(Guid(scenePath))) }));
+                // Scene の payload を持たない論理 node（Group）も、payload の無い description を持つ（description の無い node は materializer が拒む）。
+                Set(resource, "_sceneAssetDescription", new SceneAssetDescription(identity, load, scenePath == null ? new List<AssetPayload>()
+                    : new List<AssetPayload> { new(string.Empty, new AssetReference(Guid(scenePath))) }));
                 Set(resource, "_attachedAssets", new List<AttachedAssetDescription>
                 {
                     new(attachedName, new List<AssetPayload> { new(string.Empty, new AssetReference(Guid(attachedPath))) })

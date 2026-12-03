@@ -221,7 +221,11 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             foreach (var pair in F.Guids)
             {
                 var full = Path.Combine(project, pair.Key.Replace('/', Path.DirectorySeparatorChar));
+                // GUIDToAssetPath は消えた asset の GUID にも元の path を返しうる（Unity の GUID の表）。読めないことは、在る asset だけを引く
+                // AssetPathToGUID（OnlyExistingAssets）が空であることと、path から load できないことで見る。3 つとも記録する。
                 record.cutoff.Add(new ContentUnitCutoff { path = pair.Key, guid = pair.Value, assetPathFromGuid = AssetDatabase.GUIDToAssetPath(pair.Value),
+                    existingAssetGuid = AssetDatabase.AssetPathToGUID(pair.Key, AssetPathToGUIDOptions.OnlyExistingAssets),
+                    loadable = AssetDatabase.LoadMainAssetAtPath(pair.Key) != null,
                     fileExists = File.Exists(full), metaExists = File.Exists(full + ".meta") });
             }
             foreach (var identity in ContentUnitRun.InstalledIdentities(cache))
