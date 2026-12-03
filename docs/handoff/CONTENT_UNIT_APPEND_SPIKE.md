@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b の A1 が S4-4b の前に置いた行 S4-4b-0。分け方は §2.8）
-- status: `C`（B が発見 C の差し戻し 1 巡目の 2 件を直した。次は発見 C の再レビュー）
+- status: `C`（発見 C の再レビューで差し戻し 1 巡目の 2 件の解消を確かめ、阻害する指摘は無い。次は判定 C。GO 候補 head は `5f82c515`）
 - branch: `claude/content-unit-append-spike`（PR の base は `develop`）
 - implementation base commit: `fd4f84345bf2e0e9541ea1b635b1b7c83ab46e16`（`develop`、2026-12-03）
 - implementation head commit: `5f82c51575f4c144dabfcf228cc86f660ec8820f`
@@ -19,13 +19,13 @@
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 動作確認の run の証拠の取得案内・状態: 未保存（RunId `oc-20261203-a` の run の root と外部 root は、この PC の動作確認の worktree にだけある。`evidence stage` していない）。対象は implementation head `f74a1665` で、発見 C の差し戻しの修正で head が `5f82c515` に変わったので、GO 候補 head の判定の入力にはならない（§7）。B の差し戻しの限定の run（RunId `rB3`、§6「発見 C の差し戻し 1 巡目の修正」）も B の session の record で、判定の入力にしない
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（修正後の head の再レビュー。B と発見 C の差し戻し 1 巡目の後）。
-  - 次の作業: implementation base `fd4f8434` から implementation head `5f82c515` までの差分を、§7 の F1・F2 が直ったか（§6「発見 C の差し戻し 1 巡目の修正」）を中心に再レビューする。前の head `f74a1665` から `5f82c515` までの code の差は `UnitRounds.cs` の 1 file だけ。差し戻しが無ければ次の担当を判定 C（GO 候補 head `5f82c515`）にする。動作確認は取り直さない（理由は §6 の同じ節）。
+  - 次の Phase・役割: 判定 C（実行担当と判断担当。進行役が別々に起こす）。GO 候補 head は implementation head（§0 の欄の `5f82c515`）。
+  - 次の作業: 実行担当は §5 の判定必須テストを GO 候補 head で行う。検証用の worktree で driver の `-DryRun`（26 の case の順）を確かめてから測定の run を 1 回（`Builds` と 24 の round と `Verdict`）通し、`UnitVerdictTests`、`ScenarioDriver.Tests.ps1`、全 EditMode 回帰（AC12）を実行し、run の root を `evidence stage` で固定して取得案内を判断担当に渡す。この測定の run が、GO 候補 head での検証経路の操作・実行時の証拠を兼ねる（動作確認の run `oc-20261203-a` と B の `rB3` は入力にしない）。判断担当は Phase A snapshot（S-1〜S-48 と期待する答え）で自分の照合 script を offline で確かめてから、record を §2.1.1・§2.4・§2.5 で自分で読み、取り直し（印・U3・`PreU` が切れた時・record の前提の外れ）を決めて実行担当に `-Only <round>` で同じ RunId の続きを頼み、全ての試行を読んで答え A・D・O（O-B なら R も）と判定を §7 に書く。補助の `UnitVerdict` の答え（`verdict.json`）は使わない（§2.2 の (k)）。
   - 読む範囲: 既定（§0〜§8）。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
-  - 必要な権限: repo の読み書き。発見 C は Unity を要しない（判定用の検証は判定 C が行う）。資格情報の新しい登録、network の外部への配布、Artifact Storage は要らない。
-  - 停止規則: 製品の code・設定・asmdef の参照の変更が要るなら止めて owner へ返す。
-  - 引き渡さないもの: Phase A snapshot（判定 C の合成の場合の期待）は発見 C に渡さない（引渡し先は判定 C と C'）。
+  - 必要な権限: repo の読み書き。実行担当は Unity の batch（`run-tests.ps1` と driver。最初の実行から sandbox 外の承認済み経路）と、Artifact Storage の `evidence stage`。判断担当は Artifact Storage の `fetch`（Phase A snapshot と測定の run の証拠）。資格情報の新しい登録と network の外部への配布は要らない。
+  - 停止規則: 製品の code・設定・asmdef の参照の変更が要るなら止めて owner へ返す。未判定の行き先は §2.5 の判定定義のとおり（harness・fixture の作りの誤り・環境は B へ、前提が偽・R の未判定・残る印・語で読めない挙動は owner へ返して Phase A）。Unity の終了 stall と hang は `tools/Harness/README.md` の停止規則と §2.5 の「試行の採否・hang・終了の stall」に従う。阻害する指摘が出て B へ戻すと決まったら、判定用の残りの検証は実行しない。
+  - 引き渡さないもの: 発見 C・判定 C の所見と決定記録は C' に渡さない（Phase B result への転載も含む）。Phase A snapshot は B に渡さない。
 - 進行の条件（2026-12-03、動作確認から C' の完了まで。引継ぎ票を書き換えても残す）:
   - 各担当は進行役が CLI で非対話に起こす。owner は答えない。担当は owner・進行役に確認を求めず、判断が要る所は本書と skill の停止規則で止まり、止まった所と理由を本書の自分の節に書いて終える。
   - 担当は他の担当（session・CLI・subagent の担当）を起こさない。判定 C の実行担当と判断担当は進行役が別々に起こす。
@@ -571,6 +571,24 @@ S4-4b の A1 は、program の行 S4-4b の前に本書（S4-4b-0）を置き、
 - 巡の数: B と発見 C の差し戻し 1 巡目（上限 4。最初の動作確認は B へ戻していない）。
 - 動作確認の証拠の扱い: 修正で implementation head が変わるので、run `oc-20261203-a` は GO 候補 head の判定の入力にならない（§0）。
 - 発見 C の担当・モデル・ベンダー: Claude Code の session（Anthropic）。B と同じ model の別 session（commit の `Co-Authored-By` で照合した）なので、`独立性制約あり`（owner の受容の既定による）。
+
+### 発見 C（2 回目。差し戻し 1 巡目の修正の再レビュー）
+
+- 種別: 発見 C。GO 判定はしない。C' は起動しない。
+- 対象: implementation base `fd4f8434` から implementation head `5f82c515` までの差分（commit で固定。この PC の git で読んだ）。中心は前の head `f74a1665` から `5f82c515` までの code の差（`UnitRounds.cs` の 1 file、+45 −22）。evidence bundle は未生成。加えて、B の限定の run `rB3`（`5f82c515`。この PC の B の worktree の run の root にある生の record。`evidence stage` していない）の `LateOverlayRestack-1` の record を、F1 の解消の一次証拠を確かめるためだけに読んだ。判定の入力にはしない。Phase A snapshot は受け取っていない。
+- 開始時の照合: HEAD が起動指示の `85a86447` で作業ツリーは clean。implementation head `5f82c515` は HEAD の祖先で、`5f82c515` から HEAD までの差は本書だけ。PR #236 の状態ブロックの `引き継ぐ commit`（`85a86447`）・implementation base / head（`fd4f8434` / `5f82c515`）が一致。PR の timeline に前回の発見 C の後の新しいコメントは無い。
+- **F1（登録が例外を投げた時の一覧の件数）: 解消。**
+  - code: `Register`（`UnitRounds.cs:284-307`）は `d.Backend.Register` の例外を受け、`handleValid`（false）・`rootsOfHandle`（空）・`identityMatched`（false）を `end` に入れ、`WriteListing` で一覧を書いてから `ExceptionDispatchInfo` で投げ直す。`StepAsync`（`:214-267`）の catch は `error` と `exception` を `end` に足し、`op-end` は `end` の全ての欄を書くので、拒まれた登録の `op-end` に例外と一覧の件数が両方残る。一覧の読みの例外は、先の例外がある時だけ `listingError` に受け、無い時は今までどおり投げる。`Unregister` も同じ形で、解除が例外を投げた物は台帳 `_dirs` に残り、後始末が解除を試みる（例外の時に `droppedNull` を書かないのは前と同じ。帰属の手がかりで答えに使わない）。AC4 の「handle ごとの root の `BuildIdentity`」の取り方（`rootsOfHandle`）は変わっていない。
+  - 一次証拠（`rB3` の `LateOverlayRestack-1`、`round-header` の head が `5f82c515`）: `op:register:O2` の `op-end` は `succeeded` false、`error` が `System.InvalidOperationException: Failed to register content directory from manifest`、`handleValid` false、`listingCount` 3（`listing` は `unit-U2`・`unit-O`・`unit-U1`）、`rootsOfHandle` 空、`identityMatched` false、`listingError` なし。同じ phase の `unity-log` に `Error` 1（`... Build name: 'unit-O'`）。U1・O・U2 の登録の `op-end` は `listingCount` 1・2・3、`identityMatched` 真。後の 4 つの解除は `observed` false・`unobservedAfter` が `op:register:O2`、`round-cleanup` は `remaining` 空・`errors` 空・`cleanedUp` 真。AC7 の「O2 の登録の結果（例外とその message、一覧の件数）」が 1 つの record に揃う。§6 の B の記述と一致した。
+- **F2（`GameObject` への `??`）: 解消。** `UnitRounds.cs:385-387` は 1 つ目の結果を変数に受け、`== null` で 2 つ目に落とす。`UnitAppend` と probe の `.cs` の `??`・`?.`・`is null`・`ReferenceEquals` を grep で全て見た。左辺または受け手はどれも C# の型（`string`・`List`・`JsonObject`・`Dir`・`Held`・`Loadable<Object>`・`FieldInfo`・`MethodInfo`・`UnitLog`）で、破棄されうる `UnityEngine.Object` に使う箇所は無い。
+- 修正の差の影響: 変わったのは登録・解除の例外の経路の record の欄と、root の選び方の書き方だけ。round の操作の列（`UnitExpected.Script`）、判定の表、`UnitVerdict` は変わらない。補助の `UnitVerdict` が登録・解除の行から読む欄（`identityMatched`、最後の解除の `listingCount`）の意味も変わらない。成功の経路では一覧を読む時点が root の読みの後に動いたが、どちらも登録の後の読みで、他の操作を挟まない。
+- 構造適合と常時契約: 前回（発見 C 1 回目）の照合から変わった file は `UnitRounds.cs` だけで、§3 の file。`UnitRounds.cs` は 826 行（予想 約 900）。製品の code・設定・asmdef の参照は 0 件。`#nullable enable` は残っている。`pwsh tools/contract-audit.ps1` は errors 0、warnings 0（検査 1〜9）。
+- **現在の問いを阻害する指摘: なし。** 新しい指摘も無い。前回の「阻害しない指摘・読みの確認」（T6 の record と残る Q2 の印、Scene の新しい copy が 2 つ以上）の扱いは変えない。
+- 結論: B と発見 C の差し戻しは 1 巡で収束した。`5f82c515` を GO 候補 head として判定 C へ渡す。
+- 実行したコマンド: `git merge-base --is-ancestor`・`git diff --stat`、`git diff f74a1665 5f82c515 -- unity/`、`grep`（null の書き方の点検）、`pwsh tools/contract-audit.ps1`、`rB3` の record の登録・解除・log・後始末の行の抜き出し（python）。
+- Unity のテスト: 実行していない。判定必須（測定の run、`UnitVerdictTests`、`ScenarioDriver.Tests.ps1`、全 EditMode 回帰）は全て判定 C が GO 候補 head `5f82c515` で行う。
+- 巡の数: B と発見 C の差し戻しは 1 巡（上限 4）。
+- 発見 C の担当・モデル・ベンダー: Claude Code の session（Anthropic）。B と同じ系列の別 session なので `独立性制約あり`（owner の受容の既定による）。
 
 ## 8. Phase C'
 
