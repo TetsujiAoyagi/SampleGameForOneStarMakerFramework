@@ -54,6 +54,9 @@ namespace OneStarMaker.Editor.Build.Content
     /// </remarks>
     internal sealed class BuildContentUnits
     {
+        /// <summary>単位の workspace の target の directory 名の接尾辞（`work/&lt;target&gt;.units/&lt;contentSet&gt;/&lt;unit&gt;`）。</summary>
+        internal const string UnitWorkspaceSuffix = ".units";
+
         private readonly IContentDirectoryAdapter _adapter;
         private readonly BuildContentRequest _request;
         private readonly BuildContentProjectionResult _projection;
@@ -112,7 +115,10 @@ namespace OneStarMaker.Editor.Build.Content
                 foreach (var unit in plan.Units)
                 {
                     var unitIdentity = ContentRevisionIndex.UnitIdentity(_identity, unit.Name);
-                    var workspace = BuildContentCoordinator.Child(_root, "work", BuildContentCoordinator.TargetName, _request.ContentSet, unit.Name);
+                    // 宣言の無い build の workspace（work/<target>/<contentSet>）の外に置く。中に置くと、同じ contentSet の宣言の無い
+                    // Incremental の build が workspace を丸ごと写す時に、単位の workspace まで自分の出力へ写す。
+                    var workspace = BuildContentCoordinator.Child(_root, "work", BuildContentCoordinator.TargetName + UnitWorkspaceSuffix,
+                        _request.ContentSet, unit.Name);
                     staging = BuildContentCoordinator.Child(_root, "staging", unitIdentity);
                     var final = BuildContentCoordinator.Child(_root, "content", unitIdentity);
                     var roots = unit.Roots.Select(r => byGuid[r.Guid]).ToArray();

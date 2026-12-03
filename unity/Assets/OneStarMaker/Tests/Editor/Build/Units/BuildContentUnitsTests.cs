@@ -60,6 +60,9 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 .Select(x => result.Identity + ".u." + x)), "親 → 子、同じ深さは名前の順");
             Assert.That(adapter.Calls.Select(x => x.Workspace).Distinct().Count(), Is.EqualTo(5));
             Assert.That(adapter.Calls.Select(x => Path.GetFileName(x.Workspace)), Is.EqualTo(new[] { "common", "Boot", "Group", "U2", "U1" }));
+            var undeclared = Path.Combine(root, "work", BuildContentCoordinator.TargetName, "units") + Path.DirectorySeparatorChar;
+            Assert.That(adapter.Calls.Where(x => x.Workspace.StartsWith(undeclared, StringComparison.OrdinalIgnoreCase)), Is.Empty,
+                "単位の workspace は同じ contentSet の宣言の無い build の workspace の外（Incremental の写しに混ざらない）");
             Assert.That(adapter.Calls.Single(x => x.Identity.EndsWith(".u.U1")).Roots,
                 Is.EquivalentTo(new[] { "U1", UnitTopology.AttachedKey("U1", "TexU1") }));
             Assert.That(adapter.Calls.Single(x => x.Identity.EndsWith(".u.common")).Roots,
