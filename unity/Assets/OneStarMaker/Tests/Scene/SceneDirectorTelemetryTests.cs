@@ -22,16 +22,35 @@ namespace OneStarMaker.Tests.SceneSystem
         private sealed class ThrowingDisplay : ILoadingDisplay
         {
             public bool CancelShow;
+            public bool FailShow;
+            public readonly List<string> Calls = new();
             public bool FailHide;
             public async UniTask Show(LoadingDisplayType type, CancellationToken ct)
             {
+                Calls.Add("Show");
+                if (FailShow) throw new InvalidOperationException("show failure");
                 if (CancelShow) { await UniTask.WaitUntilCanceled(ct); ct.ThrowIfCancellationRequested(); }
             }
             public UniTask Hide(CancellationToken ct)
             {
+                Calls.Add("Hide");
                 if (FailHide) throw new InvalidOperationException("hide failure");
                 return UniTask.CompletedTask;
             }
+        }
+
+        private sealed class GatedFailingDisplay : ILoadingDisplay
+        {
+            public readonly UniTaskCompletionSource Entered = new();
+            public readonly UniTaskCompletionSource Release = new();
+            public readonly Exception Failure = new InvalidOperationException("show failure");
+            public async UniTask Show(LoadingDisplayType type, CancellationToken ct)
+            {
+                Entered.TrySetResult();
+                await Release.Task;
+                throw Failure;
+            }
+            public UniTask Hide(CancellationToken ct) => UniTask.CompletedTask;
         }
 
         private sealed class ThrowingSink : ITelemetrySink
@@ -44,6 +63,11 @@ namespace OneStarMaker.Tests.SceneSystem
         private sealed class ZeroThresholdProvider : IConfigProvider
         {
             public void Load(Dictionary<string, string> values) => values["telemetry:thresholds:sceneLoadMs"] = "0";
+        }
+
+        private sealed class MemoryThresholdProvider : IConfigProvider
+        {
+            public void Load(Dictionary<string, string> values) => values["telemetry:thresholds:memoryDeltaMb"] = "-1000000";
         }
 
         [UnityTest]
@@ -73,6 +97,206 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
+        public IEnumerator ShowFailure_DoesNotNotifyOrRecord()
+            => UniTask.ToCoroutine(async () =>
+        {
+            SetupSingleScene();
+            Director.Dispose();
+            var display = new ThrowingDisplay { FailShow = true };
+            Director = new TestableSceneDirector(Factory, UICommon, Map, AssetManagement, display);
+            var sink = new FakeTelemetrySink();
+            var level = AppTelemetry.Level;
+            var thresholds = AppTelemetry.Thresholds;
+            var alerts = 0;
+            void OnAlert(string _) => alerts++;
+            try
+            {
+                AppTelemetry.Level = TelemetryLevel.Verbose;
+                AppTelemetry.Thresholds = new TelemetryThresholds(new AppConfig(new IConfigProvider[] { new ZeroThresholdProvider() }));
+                AppTelemetry.AddSink(sink);
+                AppTelemetry.AlertStream.AlertRaised += OnAlert;
+                try { await Director.AddScene("TestScene", null, CancellationToken.None, loadingDisplay: LoadingDisplayType.BlackScreen); Assert.Fail("Show must throw"); }
+                catch (InvalidOperationException ex) { Assert.AreEqual("show failure", ex.Message); }
+                CollectionAssert.AreEqual(new[] { "Show" }, display.Calls);
+                Assert.AreEqual(0, alerts);
+                Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneLoad));
+            }
+            finally
+            {
+                AppTelemetry.AlertStream.AlertRaised -= OnAlert;
+                AppTelemetry.RemoveSink(sink);
+                AppTelemetry.Thresholds = thresholds;
+                AppTelemetry.Level = level;
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator UnloadDisplayFailures_RecordFailed()
+            => UniTask.ToCoroutine(async () =>
+        {
+            SetupSingleScene();
+            Director.Dispose();
+            var display = new ThrowingDisplay();
+            Director = new TestableSceneDirector(Factory, UICommon, Map, AssetManagement, display);
+            var sink = new FakeTelemetrySink();
+            var level = AppTelemetry.Level;
+            try
+            {
+                AppTelemetry.Level = TelemetryLevel.Verbose;
+                AppTelemetry.AddSink(sink);
+                await Director.AddScene("TestScene", null, CancellationToken.None);
+                display.FailShow = true;
+                try { await Director.UnloadScene("TestScene", loadingDisplay: LoadingDisplayType.BlackScreen); Assert.Fail("Show must throw"); }
+                catch (InvalidOperationException ex) { Assert.AreEqual("show failure", ex.Message); }
+                display.FailShow = false;
+                display.FailHide = true;
+                try { await Director.UnloadScene("TestScene", loadingDisplay: LoadingDisplayType.BlackScreen); Assert.Fail("Hide must throw"); }
+                catch (InvalidOperationException ex) { Assert.AreEqual("hide failure", ex.Message); }
+                Assert.AreEqual(2, sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "Failed" && !r.IsSuccess));
+            }
+            finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = level; }
+        });
+
+        [UnityTest]
+        public IEnumerator HideInFinallyFailure_StopsBeforeLinkedTokenDisposal()
+            => UniTask.ToCoroutine(async () =>
+        {
+            SetupSingleScene();
+            Director.Dispose();
+            var display = new ThrowingDisplay { FailHide = true };
+            Director = new TestableSceneDirector(Factory, UICommon, Map, AssetManagement, display);
+            using var outer = new CancellationTokenSource();
+            var linkedToken = CancellationToken.None;
+            var sink = new FakeTelemetrySink();
+            var level = AppTelemetry.Level;
+            var thresholds = AppTelemetry.Thresholds;
+            var alerts = 0;
+            void OnAlert(string _) => alerts++;
+            try
+            {
+                AppTelemetry.Level = TelemetryLevel.Verbose;
+                AppTelemetry.Thresholds = new TelemetryThresholds(new AppConfig(new IConfigProvider[] { new ZeroThresholdProvider() }));
+                AppTelemetry.AddSink(sink);
+                AppTelemetry.AlertStream.AlertRaised += OnAlert;
+                Factory.OnCreated = scene => scene.PreLoadAction = ct =>
+                {
+                    linkedToken = ct;
+                    throw new ArgumentException("body failure");
+                };
+                try { await Director.AddScene("TestScene", null, outer.Token, loadingDisplay: LoadingDisplayType.BlackScreen); Assert.Fail("Hide must throw"); }
+                catch (InvalidOperationException ex) { Assert.AreEqual("hide failure", ex.Message); }
+                CollectionAssert.AreEqual(new[] { "Show", "Hide" }, display.Calls);
+                Assert.AreEqual(0, alerts);
+                Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneLoad));
+                Assert.IsTrue(linkedToken.CanBeCanceled);
+                outer.Cancel();
+                Assert.IsTrue(linkedToken.IsCancellationRequested, "linked CTS was not disposed after Hide threw");
+            }
+            finally
+            {
+                AppTelemetry.AlertStream.AlertRaised -= OnAlert;
+                AppTelemetry.RemoveSink(sink);
+                AppTelemetry.Thresholds = thresholds;
+                AppTelemetry.Level = level;
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator FailedShow_RecordsOnlyFailedJoin()
+            => UniTask.ToCoroutine(async () =>
+        {
+            SetupSingleScene();
+            Director.Dispose();
+            var display = new GatedFailingDisplay();
+            Director = new TestableSceneDirector(Factory, UICommon, Map, AssetManagement, display);
+            var sink = new FakeTelemetrySink();
+            var level = AppTelemetry.Level;
+            try
+            {
+                AppTelemetry.Level = TelemetryLevel.Verbose;
+                AppTelemetry.AddSink(sink);
+                var first = Director.AddScene("TestScene", null, CancellationToken.None, loadingDisplay: LoadingDisplayType.BlackScreen);
+                await display.Entered.Task;
+                var joined = Director.AddScene("TestScene", null, CancellationToken.None);
+                display.Release.TrySetResult();
+                try { await first; Assert.Fail("first must throw"); }
+                catch (InvalidOperationException ex) { Assert.AreSame(display.Failure, ex); }
+                try { await joined; Assert.Fail("join must throw"); }
+                catch (InvalidOperationException ex) { Assert.AreSame(display.Failure, ex); }
+                var records = sink.Records.Where(r => r.Name == TelemetryStartType.SceneLoad).ToArray();
+                Assert.AreEqual(1, records.Length);
+                Assert.AreEqual("Joined", records[0].Payload.Stage);
+                Assert.IsFalse(records[0].IsSuccess);
+            }
+            finally { display.Release.TrySetResult(); AppTelemetry.RemoveSink(sink); AppTelemetry.Level = level; }
+        });
+
+        [UnityTest]
+        public IEnumerator MemoryAlertFailure_PreventsLoadAndUnloadRecords()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var director = SetupSingleScene();
+            var sink = new FakeTelemetrySink();
+            var level = AppTelemetry.Level;
+            var thresholds = AppTelemetry.Thresholds;
+            var expected = new InvalidOperationException("memory alert");
+            var alerts = 0;
+            void ThrowAlert(string message) { alerts++; throw expected; }
+            try
+            {
+                AppTelemetry.Level = TelemetryLevel.Verbose;
+                AppTelemetry.AddSink(sink);
+                AppTelemetry.Thresholds = new TelemetryThresholds(new AppConfig(new IConfigProvider[] { new MemoryThresholdProvider() }));
+                AppTelemetry.AlertStream.AlertRaised += ThrowAlert;
+                try { await director.AddScene("TestScene", null, CancellationToken.None); Assert.Fail("alert must throw"); }
+                catch (InvalidOperationException ex) { Assert.AreSame(expected, ex); }
+                Assert.AreEqual(1, alerts);
+                Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneLoad));
+                try { await director.UnloadScene("TestScene"); Assert.Fail("alert must throw"); }
+                catch (InvalidOperationException ex) { Assert.AreSame(expected, ex); }
+                Assert.AreEqual(2, alerts);
+                Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneUnload));
+            }
+            finally
+            {
+                AppTelemetry.AlertStream.AlertRaised -= ThrowAlert;
+                AppTelemetry.RemoveSink(sink);
+                AppTelemetry.Thresholds = thresholds;
+                AppTelemetry.Level = level;
+            }
+        });
+
+        [UnityTest]
+        public IEnumerator BodyFailure_IsReplacedByExistingSpanAlertFailure()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var director = SetupSingleScene();
+            var sink = new FakeTelemetrySink();
+            var level = AppTelemetry.Level;
+            var thresholds = AppTelemetry.Thresholds;
+            var expected = new ArgumentException("span alert");
+            void ThrowAlert(string _) => throw expected;
+            try
+            {
+                AppTelemetry.Level = TelemetryLevel.Verbose;
+                AppTelemetry.Thresholds = new TelemetryThresholds(new AppConfig(new IConfigProvider[] { new ZeroThresholdProvider() }));
+                AppTelemetry.AddSink(sink);
+                AppTelemetry.AlertStream.AlertRaised += ThrowAlert;
+                Factory.OnCreated = scene => scene.LoadedAction = _ => throw new InvalidOperationException("body failure");
+                try { await director.AddScene("TestScene", null, CancellationToken.None); Assert.Fail("alert must throw"); }
+                catch (ArgumentException ex) { Assert.AreSame(expected, ex); }
+                Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneLoad));
+            }
+            finally
+            {
+                AppTelemetry.AlertStream.AlertRaised -= ThrowAlert;
+                AppTelemetry.RemoveSink(sink);
+                AppTelemetry.Thresholds = thresholds;
+                AppTelemetry.Level = level;
+            }
+        });
+
+        [UnityTest]
         public IEnumerator ThrowingSink_DoesNotInterruptSceneLifecycle()
             => UniTask.ToCoroutine(async () =>
         {
@@ -92,7 +316,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
-        public IEnumerator ShowCancellation_RecordsCanceledAndPropagates()
+        public IEnumerator ShowCancellation_PropagatesWithoutRecord()
             => UniTask.ToCoroutine(async () =>
         {
             SetupSingleScene();
@@ -109,15 +333,13 @@ namespace OneStarMaker.Tests.SceneSystem
                 cts.Cancel();
                 try { await task; Assert.Fail("Cancellation must propagate"); }
                 catch (OperationCanceledException) { }
-                var record = sink.Records.Single(r => r.Name == TelemetryStartType.SceneLoad);
-                Assert.AreEqual("Canceled", record.Payload.Stage);
-                Assert.IsFalse(record.IsSuccess);
+                Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneLoad));
             }
             finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
         });
 
         [UnityTest]
-        public IEnumerator HideFailure_RecordsFailureAndPropagates()
+        public IEnumerator HideFailure_PropagatesWithoutRecord()
             => UniTask.ToCoroutine(async () =>
         {
             SetupSingleScene();
@@ -131,7 +353,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.AddSink(sink);
                 try { await Director.AddScene("TestScene", null, CancellationToken.None, loadingDisplay: LoadingDisplayType.BlackScreen); Assert.Fail("Hide must throw"); }
                 catch (InvalidOperationException ex) { Assert.AreEqual("hide failure", ex.Message); }
-                Assert.AreEqual(1, sink.Records.Count(r => r.Name == TelemetryStartType.SceneLoad && r.Payload.Stage == "Failed"));
+                Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneLoad));
             }
             finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
         });

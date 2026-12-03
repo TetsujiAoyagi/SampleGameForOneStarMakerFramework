@@ -87,7 +87,7 @@ S-9-4b の実装を反映した。実経路での確認は後続の動作確認�
 | # | 今読める範囲 | 読めない物 |
 |---|---|---|
 | L1 | `ScenePhase` の状態ごとの時間と要求 span | 受付から Stable までの厳密な時間。Stable 到達は phase の行だけでは判別できない |
-| L2 | 各要求の結末と所要 | 要求行と特定の Scene 寿命の厳密な対応 |
+| L2 | 記録された要求の結末と所要 | 一部例外出口で欠測する要求とその結果、要求行と特定の Scene 寿命の厳密な対応 |
 | L3 | 一部（Editor の点観測）。`osm.scenes` の管理集合、`IAssetDiagnostics` の owner 指定の写し | 時系列、token・session の数、Player |
 | L4 | 一部。`ProfilerSummary` の 1 秒平均 | frame 時間の度数、frame ごとの値 |
 | L5 | Level を設定できる | Off の費用の測定、欠落の数（`producerSequence` の欠番は欠落を意味しない） |

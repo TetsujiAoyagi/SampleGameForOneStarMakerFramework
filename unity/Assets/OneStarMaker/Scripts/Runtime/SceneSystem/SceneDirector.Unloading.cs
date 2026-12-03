@@ -100,30 +100,19 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
                 var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
-                Exception? notificationError = null;
-                try
-                {
-                    if (tags.HasValue) AppTelemetry.NotifyBottleneck(
+                if (tags.HasValue) AppTelemetry.NotifyBottleneck(
                         ZString.Format(
                             "[\u26a0 Scene] UnloadScene memory managed={0:F1}MB native={1:F1}MB {2}",
                             RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(memBefore, memAfter),
                             RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(memBefore, memAfter),
                             sceneIdentify));
-                }
-                catch (Exception ex) { notificationError = ex; }
 
                 // Contract v3: Unload も SceneLoad と同じ TimingMemory payload 形に揃える。
                 var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
                     memBefore,
                     memAfter,
-                    targetIdentity: sceneIdentify, stage: (notificationError != null ? SceneUnloadOutcome.Failed : joined && (!removeReturned || success) ? SceneUnloadOutcome.Joined : success ? SceneUnloadOutcome.Completed : SceneUnloadOutcome.Failed).ToString());
+                    targetIdentity: sceneIdentify, stage: (joined && (!removeReturned || success) ? SceneUnloadOutcome.Joined : success ? SceneUnloadOutcome.Completed : SceneUnloadOutcome.Failed).ToString());
 
-                if (notificationError != null)
-                {
-                    try { AppTelemetry.FinishSpan(span, metadata, false, telemetryLevel, tags, payload); }
-                    catch { /* 既存の通知例外を優先する。 */ }
-                    ExceptionDispatchInfo.Capture(notificationError).Throw();
-                }
                 AppTelemetry.FinishSpan(span, metadata, success, telemetryLevel, tags, payload);
             }
         }

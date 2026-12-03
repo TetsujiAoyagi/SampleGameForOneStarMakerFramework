@@ -175,16 +175,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             if (showedLoading)
             {
-                try { await _loadingDisplay.Show(loadingDisplay, ct); }
-                catch (Exception ex)
-                {
-                    var (showMetadata, showPayload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
-                        memBefore, RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot(), sceneIdentify,
-                        (ex is OperationCanceledException ? SceneLoadOutcome.Canceled : SceneLoadOutcome.Failed).ToString());
-                    try { AppTelemetry.FinishSpan(span, showMetadata, false, telemetryLevel, null, showPayload); }
-                    catch { /* 既存の Show の例外を置き換えない。 */ }
-                    throw;
-                }
+                await _loadingDisplay.Show(loadingDisplay, ct);
             }
 
             try
@@ -333,12 +324,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
             finally
             {
-                Exception? finalizationError = null;
-                try
-                {
-                    if (showedLoading) await _loadingDisplay.Hide(CancellationToken.None);
-                }
-                catch (Exception ex) { finalizationError = ex; stage = SceneLoadOutcome.Failed; success = false; }
+                if (showedLoading) await _loadingDisplay.Hide(CancellationToken.None);
 
                 // 非 OCE 例外は RecoverFailedLoadAsync で辞書から除く。
                 // ここに来る残件は OCE 経路の CTS 切り離し。
@@ -360,16 +346,12 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
                 var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
-                try
-                {
-                    if (finalizationError == null && tags.HasValue) AppTelemetry.NotifyBottleneck(
+                if (tags.HasValue) AppTelemetry.NotifyBottleneck(
                         ZString.Format(
                             "[\u26a0 Scene] AddScene memory managed={0:F1}MB native={1:F1}MB {2}",
                             RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(memBefore, memAfter),
                             RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(memBefore, memAfter),
                             sceneIdentify));
-                }
-                catch (Exception ex) { finalizationError = ex; stage = SceneLoadOutcome.Failed; success = false; }
 
                 // Contract v3: payload に before/after/delta と targetIdentity を載せる。
                 // 旧 flat ManagedMem/NativeMem は after 絶対値を併記（段階移行）。
@@ -378,12 +360,6 @@ namespace OneStarMaker.Runtime.SceneSystem
                     memAfter,
                     targetIdentity: sceneIdentify, stage: stage.ToString());
 
-                if (finalizationError != null)
-                {
-                    try { AppTelemetry.FinishSpan(span, metadata, success, telemetryLevel, tags, payload); }
-                    catch { /* 先に発生した後始末の例外を保持する。 */ }
-                    ExceptionDispatchInfo.Capture(finalizationError).Throw();
-                }
                 AppTelemetry.FinishSpan(span, metadata, success, telemetryLevel, tags, payload);
             }
             return success;

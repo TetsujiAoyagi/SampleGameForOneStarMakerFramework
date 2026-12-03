@@ -106,6 +106,8 @@ MessagePack wire 上の `elapsedMs` は型都合で常に存在するが、**exp
 
 phase の時計は Stopwatch、要求 span は既存の時計を使う。`SceneLoad` は後続処理を含む API 全体の時間であり、受付から Stable までの厳密な計測ではない。Stable に達したと別に確かめられた寿命では、ロード側 phase の和で待ちを除く内訳を読めるが、phase の行だけでは Stable 到達を判定できない。
 
+要求の記録は全件を保証しない。Add のロード画面 `Show` の失敗・取消、Add の後始末中の `Hide` 例外、Add / Unload のメモリ警告通知の例外では、既存の span 終了に到達せず要求行が出ない。Unload の `Show` / `Hide` の例外は既存の `Failed` の対象である。記録だけでは欠測した要求やその結果を識別できず、行がないことを未要求や成功と解釈できない。例外がログに残るかは呼び出し側の扱いによる。
+
 Summary では `ScenePhase`、`AlreadyActive`、`NotManaged`、`AlreadyUnloading`、`AlreadyDeferred` は出ない。要求側が Verbose を指定した結末も出ない（streaming のセル要求を含む）。保留 unload の実行は phase で読むため Summary では分からない。既存 span の閾値通知では alert 購読者が例外を投げると記録が出ない場合がある。新しい phase と早期結末は閾値通知を通らない。Unity の rolling log は固定列のため Lifecycle の未測定 memory に 0 を書くが、`payloadShape` で区別できる。
 
 ---
