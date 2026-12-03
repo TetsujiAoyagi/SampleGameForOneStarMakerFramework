@@ -750,6 +750,20 @@ S4-4b の A1 は、program の行 S4-4b の前に本書（S4-4b-0）を置き、
 
 凍結された AC1〜AC12、N1〜N3、E1〜E3 を阻害する blocker は確認されなかった。生 record から独立に A2、D1、O-B、R「積めない」を再導出でき、残存範囲も凍結計画の対象外に収まっている。
 
+### 進行役の原記録の照合（2026-12-03、owner の Phase D 前のレビュー P1 を受けて）
+
+C' の上の本文は変えずに、ここに追記する。照合したのは、C' の packet の測定の run（`jc-20261203-a`、zip の sha256 `10be4c20…`）の record。版は `EditTex` の pixel の sha256 を §2.1.1 の色から計算して読んだ（S = (200, 40, 40, 255)、O = (40, 200, 200, 255)、8×8）。
+
+- **`SceneU1` の 2 つ目の copy の版（答え O の Q5）:** §7 が正しく、上の C' の本文の「`SceneU1` 2 個目の copy が S 版」は誤り。`LateOverlay-1..3` と `LateOverlayRestack-1..3` の 6 つの record の全てで、次のとおりだった。
+  - C0: `SceneU1` の 1 つ目の copy の `EditMat` の `mainTexture`、U1 の root と O の root からの `EditTex` は、全て `O` で同じ実体。
+  - C2: U1・O・U2 の各 root からの `EditTex` は全て `S` で、3 つとも同じ実体。L0 で保持する `O` の実体とは別。
+  - C2: `SceneU1` の 2 つ目の copy の `EditMat` の `mainTexture` は `O` で、L0 で保持する `EditTex` と同じ実体。`SceneU2` の `EditMat` は `S` で、root からの `S` と同じ実体。
+  - つまり、足した後の root の要求は新しい `S` の実体に解決し、足した後に load した `SceneU1` の copy の直接参照は保持中の `O` の実体に解決した。Q5 の分類は「どれかが S、残りが O か S」なので、どちらの読みでも O-B で、C' の答えと判定は変わらない。harvest には §7 の経路ごとの値を使う。
+- **答え A の対照の直接参照:** 上の C' の本文の「`PreU` の対応する Loadable と直接参照は 41」は経路によって違う。`PreU-1..3` の C2 では、Loadable の U1 の root・U2 の root と `SceneU2` の `_state` は 41 で同じ実体、`SceneU1` の 1 つ目と 2 つ目の copy の `_state` は 0 で、Loadable と別の実体だった。`LateU-1..3` では逆に、`SceneU1` の `_state` が L0 の Loadable と同じ実体で 41、足した後の Loadable と `SceneU2` の `_state` は 0 だった。§7 の Q3 の経路ごとの書き方（分かれた経路と「足して 1 つになった」経路）と一致する。分類 A2 は変わらない。harvest では経路ごとの値を残す。
+- **AC12 の表記:** 上の C' の本文の「step は exit 2」は、§7 の実行担当の記録と区別して読む。`step.json` は `status=failed`・`exitCode=1`（inconclusive 25 と、Unity の終了コード 2 による）で、Unity は自分で終了した（終了コード 2、stall なし）。凍結の AC12 は XML の root result `Passed` と failed 0 で、成り立つ。`Builds` の case は停止規則に従った強制終了で、自然終了の証拠ではない。
+- **AC8 の引用:** 上の C' の本文の AC8 の行が挙げる `scenario-driver-tests.log` の 20 executed / 0 failed は AC11 の証拠。AC8 の証拠は `UnitVerdictTests` の 69 件。
+- この照合で C' の判定（PASS、blocker なし）を変える事実は見つからなかった。C' の本文に観測の読み違いが 2 か所あったことは、C' の確かさの制約として残す。
+
 ## 9. Phase D
 
 （Phase D が書く）
