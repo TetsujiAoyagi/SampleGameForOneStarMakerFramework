@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b の A1 が S4-4b の前に置いた行 S4-4b-0。分け方は §2.8）
-- status: `C'`（判定 C は GO（答え A2・D1・O-B・R 積めない）。最終 C' は PASS で blocker なし（§8）。次は Phase D の owner の判断）
+- status: `D`（2026-12-03、Phase D が Evidence の保存・引渡しを確かめ、判定 C と C' を突き合わせ、harvest した。次の commit で本書と spike の code を消す。§9）
 - branch: `claude/content-unit-append-spike`（PR の base は `develop`）
 - implementation base commit: `fd4f84345bf2e0e9541ea1b635b1b7c83ab46e16`（`develop`、2026-12-03）
 - implementation head commit: `5f82c51575f4c144dabfcf228cc86f660ec8820f`
@@ -766,4 +766,31 @@ C' の上の本文は変えずに、ここに追記する。照合したのは�
 
 ## 9. Phase D
 
-（Phase D が書く）
+### Evidence の保存・引渡し確認（2026-12-03）
+
+- 担当: 動作確認から C' までを回した進行役の session（owner の指示「phaseD やってマージして後始末して」、2026-12-03。マージの判断と task の完了の指示を含む）。HEAD は C' の記録と照合の追記の commit `18c2bf69` で clean、implementation head `5f82c515` は HEAD の祖先で差分は本書だけ、PR の状態ブロックの `引き継ぐ commit` と implementation base / head が一致した。PR の timeline の C' の後の新着は owner の Phase D 前レビュー 1 件（下）だけだった。
+- Phase A snapshot: 取得案内の reference と期待 packageSha256 で、非仮想化の pwsh から fetch して `passed`（2 file）。`expectations.json` の 48 件を読めた。状態: **確認済み**（ローカル固定、未昇格）。
+- 判定 C の測定の run の証拠: 同じく fetch で `passed`（12 file）。全 EditMode 回帰の XML の root（`Passed`、total 3178、failed 0）と run の zip を読めた。状態: **確認済み**（ローカル固定、未昇格）。
+- 判定 C の決定の bundle: 同じく fetch で `passed`（7 file）。照合の記録、合成の S-1〜S-48 と原記録への出力を読めた。状態: **確認済み**（ローカル固定、未昇格）。
+- C' blind bundle: C' の起動の前に fetch で `passed`（21 file）、C' が読んだ（§8）。状態: **確認済み**（ローカル固定、未昇格）。
+- C' の出力と原記録の照合: C' の最終メッセージ・指示書・Codex の stdout の log と、§8 の追記の元にした原記録の抜き出し（`reconcile-records.txt`）の 4 file を同じ task に `evidence stage` で固定し、別の process の fetch で `passed`、中身を読めた。取得案内は同じ置き場（C' の出力の案内）。状態: **確認済み**（ローカル固定、未昇格）。
+- 昇格しない理由: 読み手は全て同じ PC・同じ Windows ユーザーの session と owner で、Cloud・別 host の読み手は無く、owner の昇格の指示も無い（review-evidence「保存先とリモートへの配布」の既定）。保持は Storage の条件（task の終了 + 30 日）に従う。
+- 未保存分: 無い。発見 C・判定 C・C' の所見と AC の根拠は本書（git 履歴）にあり、結論は harvest 先と program §5.3 に移した。動作確認の run（`oc-20261203-a`、旧 head `f74a1665`）と B の限定の run（`rB3`）は判定の入力にしていないので保存しない。
+- Evidence の日次清掃 job: `pwsh tools/artifacts.ps1 evidence schedule status` が `passed`（登録あり、次回 2026-12-04 03:00）。job 自身の前回の結果は `partial`（blocked 14）で、この確認の基準の外なので直していない。
+
+### 判定 C と C' の突き合わせ
+
+- 答え: 判定 C（§7）は GO・A2・D1・O-B・R「積めない」、C'（§8）も record から同じ答えを読み、PASS。阻害する指摘は両方とも無し。
+- 観測の食い違い（owner の Phase D 前レビューの P1）: C' の本文は (1) `LateOverlay` の C2 の `SceneU1` の 2 つ目の copy の `EditMat` の `mainTexture` を `S`、(2) `PreU` の直接参照を一律に 41、と書いた。原記録では (1) は 6 つの record の全てで `O`（保持中の実体と同じ）、(2) は `SceneU1` の直接参照が 0、`SceneU2` の直接参照が 41 で、どちらも §7 が正しかった（§8 の「進行役の原記録の照合」）。どちらも答えの分類（O-B・A2）と判定を変えない。harvest には §7 の経路ごとの値を使った。C' の本文に観測の読み違いが 2 か所あったことは C' の確かさの制約として残し、C' のやり直しはしない（規則上の 2 巡目は修正差分を見る回で、差分が無い。owner と同日に確認した）。
+- 表記の違い: AC12 は、`step.json` が `status=failed`・`exitCode=1`（inconclusive 25 と Unity の終了コード 2）、Unity は自分で終了（stall なし）、凍結の AC12（XML の root `Passed`・failed 0）は成立。`Builds` の case は停止規則に従った強制終了で、自然終了の証拠ではない。C' の「step は exit 2」はこの区別の誤記。
+
+### PR のレビューへの対応
+
+- owner の Phase D 前レビュー（2026-12-03、head `8dd434a5`。判定は「Phase D への移行を支持、マージ・harvest 前に P1 の照合」）: P1 は上の突き合わせと §8 の追記で扱った。非阻害の引継ぎ確認（AC12 の区別、A2 は共有実体の単一性を保証しない、D1 の範囲、R は同じ manifest 名の拒否、証拠の保存を先に）は harvest の文言と上の記録に入れた。S4-4b への提案（D1 の単一所有の形を第一候補に、program §5.3 と 13 章の契約は維持、状態の分離を resolver で隠さない、上書きの再登録を当然の前提にしない、スパイクだけから配布方式を確定しない）は、program §5.3 の「S4-4b と Stage II への入力」に owner の提案（決定ではない）として書いた。
+
+### harvest と後始末
+
+- harvest: [CONTENT_DIRECTORY_BUILD_FACTS.md](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) に「同じ revision の単位を load の後に足す（Editor、6000.6.9f1）」の節と「測り直し」の harness（commit `5f82c515`、driver の起動）を足し、冒頭の範囲の段落に節を足した。[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の実測の在処と「時点」に実測を足した（**禁止は解いていない**）。program §5.3 に結論と S4-4b と Stage II への入力、§8 の S4-4b-0 の行を完了に、S4-4b の行の開始条件と入力を、§9.1 の利用者表の S4-4b の行を直した。
+- 削除: spike の code（`Tests/Editor/Spikes/UnitAppend/`、`Tests/Spikes/OverlayProbes/` と folder の `.meta`）、driver の `tools/s44b0-unit-append.ps1`、`ScenarioDriver.Tests.ps1` の走査の列と `-DryRun` の test、本書を次の commit で消す。製品の file は変えていない。git 履歴の `5f82c515` に残る。
+- task の終了（`workflow-task.ps1 end`）: マージの後に行う。
+- 担当・モデル: Claude Code の session（Anthropic、Claude Opus 5.5）。
