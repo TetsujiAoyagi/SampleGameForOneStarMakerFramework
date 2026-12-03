@@ -26,7 +26,12 @@
   - 次の作業: §5 の判定必須テスト（(1) 全 EditMode 回帰、(2) Play の検証の `[Explicit]` の case を driver `tools/s44b1-content-units.ps1` で build → 取得 → R1 → R2）を GO 候補 head で実行し、§5 の照合 script の方式（判定 C の offline 実行。期待は fixture の source から導き、record から取らない）で record を照合し、§2.4 の受け入れ条件と §2.7 の判定定義で判定して §7 に書く。evidence bundle は GO 候補 head から作る（[レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md)）。§7 の決定記録（版 1）の 5 の (10) の読みに異議があるかも判断する。動作確認の record（`b1-check3`）は B の session の観測なので判定の入力にしない。
   - 読む範囲: 既定（§0〜§8）。§5.1〜§5.4 は経緯で、照合の試行の読みの確定（§5.4）と §5 の導出の規則を照合 script に使う。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
-  - 入力: Phase A snapshot（合成の場合 C-1〜C-17 と期待の答え。ローカル固定済み（未昇格）、取得案内は owner の手元の取得案内の置き場）。
+  - 入力: Phase A snapshot（合成の場合 C-1〜C-17 と期待の答え。ローカル固定済み（未昇格）、取得案内は owner の手元の取得案内の置き場。進行役が判定 C の worktree の git 管理外の置き場（repo の `docs/agents/` の下）にも同じ file を写した）。判断担当だけが読む。
+
+  - 判定 C の担当の分け方（進行役の決定、2026-12-04）: 実行担当と判断担当を別の session にし、実行担当が先に動く。
+    - **実行担当（判定 C の実行担当）:** GO 候補 head で (1)・(2) を実行し、run の証拠（XML・step・log・`driver.jsonl`・record・終了 stall の note）を `evidence stage` で固定して、§7 に実行したコマンド・XML の実行テスト名と件数・生の観測・取得案内の状態だけを書いて commit する。合否は書かず、照合 script を書かず、Phase A snapshot を読まない。§7 の決定記録と発見 C の所見には依拠しない。
+    - **判断担当（判定 C の判断担当）:** 実行担当の commit の後に起こす。実行担当の証拠を取得して照合 script を凍結版から書き、offline で実行し、§2.4・§2.7 で判定して §7 に書く。evidence bundle と C' の blind bundle を作り、§0 の取得案内の状態と C' への票を書いて commit する。証拠が足りなければ、実行担当に戻すと書いて止まる。
+    - 長い Unity の run は `Start-Process` で切り離し、turn の中で 10 分以内の前景の確かめを繰り返して待つ。
   - 必要な権限: repo の読み書き（自分の worktree で commit まで）。Unity の batch（`run-tests.ps1` と driver、sandbox の外）。evidence bundle の作成で Artifact Storage を使う場合は [事前承認](../../tools/Artifacts/README.md#エージェント操作の事前承認) の範囲に従う。資格情報の新しい登録は要らない。
   - 停止規則: phase-c.md の判定 C の規則と §2.7。batch の Unity が XML の完成の後に終わらない時は `tools/Harness/README.md` の停止規則で止め、note を run の証拠に置く（強制終了した取得の扱いは同 README）。
   - 引き渡さないもの: 判定 C の結論・指摘は C' 完了まで PR の状態ブロックと本文に書かない。C' の blind bundle に発見 C・判定 C の所見を入れない。
