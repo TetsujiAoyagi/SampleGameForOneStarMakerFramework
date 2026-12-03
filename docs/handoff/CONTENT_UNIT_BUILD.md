@@ -5,26 +5,26 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-1。分割の計画は [CONTENT_UNIT_DELIVERY_PLAN.md](CONTENT_UNIT_DELIVERY_PLAN.md) revision 1。分け方の判断は §2.5）
-- status: `A`（Phase A の revision 3 の A3 の統合案。未凍結。revision 2 の経緯は §5.3、revision 3 の採否は §5.2 の 2・3 巡目）
+- status: `B`（Phase A の revision 3 を A3 で凍結した（2026-12-04。下の A3 凍結記録）。次は Phase B。revision 2 の経緯は §5.3、revision 3 の採否は §5.2 の 2・3 巡目と最終確認、照合の試行は §5.4）
 - branch: `claude/content-unit-build`（PR #237 の head `dcdc72e4` の上に切った。#237 は 2026-12-04 に `develop` へ merge 済み（merge commit `4917bd9c`）で、`dcdc72e4` は `develop` の祖先。PR の base は `develop`）
 - implementation base commit: `4917bd9c`（`develop`、2026-12-04。#237 の merge で、`dcdc72e4` と code・文書の差は無い。A1・A2 の読みは `dcdc72e4` で行った）。Phase B は開始の時の `develop` に base を取り直す（§4）
 - implementation head commit: `未固定`
-- A3 凍結記録: 未凍結
+- A3 凍結記録: owner（root）、2026-12-04、Phase A の revision 3（凍結版はこの記録を含む commit。凍結した内容は A3 の統合案 `201039781f3859bcea3fca9204b556603c318ff5` の本書に、§0 の status・凍結の記録・取得案内の状態・票、§5.1 の照合の試行の行、§5.2 の最終確認の記録を足した物）。根拠: owner の会話「あいよ、レビューされてBlockerなし 凍結しよ」（外部計画レビューの最終確認（2026-12-03T17:54Z、対象 `20103978`。阻害なし・修正の要求なし）の後）。revision 1・2 は凍結していない
 - risk: `high`（生成器の出力の形、配布と install の形、Runtime の登録の個数を変える。公開 API を足す。並行処理と reload の窓は新しく作らない（§2.8）が、program の行の risk のまま）
 - owner: root（依頼者）
 - created: 2026-12-04
 - expires: 2027-01-31、または Phase D で harvest・削除した時点
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の個数と、「DIST transport と disk cache の境界」「目的 build の索引と選択」に並ぶ単位の索引の節、[18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md) §4「選択済み content の Content Directory build」「配信用 transport の公開境界」、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §5.3 と §8 の S4-4b-1・S4-4b-2 の行、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（製品の経路で単位を作って載せた実測）
-- Phase A snapshot の取得案内・状態: 該当なし（A3 凍結 script・機械向けの期待値は無い。判定 C の照合 script は offline 実行。§5）
+- Phase A snapshot の取得案内・状態: ローカル固定済み（未昇格）。中身は §5 の合成の場合 C-1〜C-17 と期待の答え（A3 凍結 script は無い。判定 C の照合 script は offline 実行で、判定 C が凍結版から書く）。取得案内は owner の手元の取得案内の置き場にあり、別 process の取得で 2 file の一致を確かめた（2026-12-04）。読み手は判定 C。Phase B には渡さない
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の A3（owner）。
-  - 次の作業: owner の凍結の判断（外部計画レビュー 1〜3 巡目と再確認の採否は §5.2、revision 2 の経緯は §5.3、照合の試行は §5.4。2 巡目の総括どおり、追加の外部レビューは機械的には要らない。owner が自分のアカウントで PR にコメントする）。凍結の後に Phase B。
+  - 次の Phase・役割: Phase B（実装。owner が別 session で起こす）。
+  - 次の作業: §4 の順（開始の時の `develop` に base を取り直す → planner → build と publish → 索引と取得 → 登録 → Play の検証）で実装し、§5 の driver と fixture を作る。開始の時に、渡された commit の本書で A3 凍結記録・対象 revision（revision 3）・この票の次担当 B を照合する。
   - 読む範囲: 既定（全節）。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
-  - 必要な権限: 読み取りだけ（凍結の判断は owner）。
-  - 停止規則: §2.7。凍結の前に Phase B を始めない。
-  - 引き渡さないもの: なし（C' 用の入力はまだ無い）。
+  - 必要な権限: Unity（batch の test と Play。`run-tests.ps1` と §5 の driver）、sandbox 外の実行（Artifacts・Unity）。資格情報は要らない。
+  - 停止規則: §2.7 と §4 の Phase A へ差し戻す条件。凍結済みの条件（§2）を変える必要が出たら実装を止めて owner へ返す。
+  - 引き渡さないもの: Phase A snapshot（判定 C 用。Phase B に渡さない）。C' 用の入力はまだ無い。
 
 ### 実測の方法
 
@@ -379,7 +379,7 @@ S4-4b-2 の最小の筋書き（`common` と bootstrap の単位だけで Play �
 
 - A2 の観点の再レビューの要否: D-5〜D-8 の書き直しはアーキテクチャゲートと代替構成の指摘の取り込みで、責務の置き場（新しい asmdef は test 専用の 1 つ）を変えた。外部計画レビューで同じ観点を見てもらうので、A2 の再レビューは行わない。外部計画レビューの指摘で設計を変える時は、影響する観点の再レビューの要否をその採否に書く。
 - 目的・利用者の 2 欄は変えていない（目的レビューのやり直しは要らない）。
-- 照合の試行（phase-a.md）は、外部計画レビューの反映の後、凍結の直前に行う。未実施。
+- 照合の試行（phase-a.md）は、外部計画レビューの反映の後、凍結の直前に行った（§5.4）。
 
 ### 5.2 外部計画レビューの採否
 
@@ -414,6 +414,7 @@ S4-4b-2 の最小の筋書き（`common` と bootstrap の単位だけで Play �
 
 - 影響する A2 観点の再レビューの要否（revision 3）: 変えたのは adapter の入力と規則（folder の明示、segment の比較、host の root、空の単位）、索引の欄と読みの検査、検証の手順（fixture・source の遮断・close）である。新しい状態・所有者・寿命・asmdef・公開の型は無く（adapter と索引の読み口は revision 2 の責務マップの同じ file の中の規則の追加）、構造・依存・寿命の新しい変更に当たらない。2 巡目の総括の条件に当たらないので、A2 の再レビューも追加の外部レビューも機械的には行わない。目的・利用者の 2 欄は変えていない。
 - 照合の試行: §5.4。
+- **最終確認（2026-12-03T17:54Z、owner が PR #238 にコメント、対象 head `20103978`）。** 結論は A3 凍結の推奨で、修正の要求・阻害の指摘は無い。採る指摘は無く、本書の条件は変えない。空の単位の拒否（`EmptyUnit`）はそのまま受け入れられた。A2 の再レビュー・追加の外部レビュー・owner の裁定・再分割はいずれも要らないとした。Phase B・C は停止規則を失敗の時にだけ適用し、LightingData 等は後続の入力のまま（§2.6）とした。どれも凍結済みの条件を変えないので、そのまま凍結した（§0 の A3 凍結記録）。
 
 ### 5.3 Phase A の revision 2（2026-12-04、owner との協議）
 
