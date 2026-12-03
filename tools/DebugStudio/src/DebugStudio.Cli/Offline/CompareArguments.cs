@@ -52,8 +52,7 @@ internal static class CompareArguments
             switch (option)
             {
                 case "--input":
-                    if (IsRemoteOrDevicePath(value) || value == "-" || value.Contains("://", StringComparison.Ordinal) ||
-                        Uri.TryCreate(value, UriKind.Absolute, out var uri) && !uri.IsFile)
+                    if (!IsLocalInput(value))
                     {
                         return Error("The --input value must name an explicit local file, not stdin, a URL, UNC path or Windows device namespace.");
                     }
@@ -85,6 +84,10 @@ internal static class CompareArguments
 
         return new(new(files.ToArray(), baseline, candidate, format), 0, null, false);
     }
+
+    internal static bool IsLocalInput(string value) =>
+        !IsRemoteOrDevicePath(value) && value != "-" && !value.Contains("://", StringComparison.Ordinal) &&
+        !(Uri.TryCreate(value, UriKind.Absolute, out var uri) && !uri.IsFile);
 
     private static bool IsRemoteOrDevicePath(string value)
     {

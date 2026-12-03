@@ -16,6 +16,14 @@ namespace OneStarMaker.Foundation.DebugSocket
         {
             switch (payload.Shape)
             {
+                case TelemetryPayloadShape.Lifecycle:
+                    return new DebugTelemetryPayloadV1
+                    {
+                        Shape = (byte)TelemetryPayloadShape.Lifecycle,
+                        TargetIdentity = payload.TargetIdentity,
+                        Stage = payload.Stage,
+                    };
+
                 case TelemetryPayloadShape.TimingMemory:
                     return new DebugTelemetryPayloadV1
                     {

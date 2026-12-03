@@ -28,6 +28,30 @@ namespace OneStarMaker.Tests.Foundation
         private const double ElapsedMs = 42.75;
 
         [Test]
+        public void Roundtrip_LifecyclePayload_ContainsOnlyIdentityAndStage()
+        {
+            var record = new TelemetryRecord(
+                traceId: TraceId, spanId: SpanId, parentSpanId: -1,
+                name: TelemetryStartType.ScenePhase, startTimestampUtcTicks: StartTicks,
+                endTimestampUtcTicks: EndTicks, elapsedMs: ElapsedMs, isSuccess: true,
+                tags: null, level: TelemetryLevel.Verbose, metadata: new Metadata(),
+                payload: TelemetryPayload.ForLifecycle("Cell", "PreLoading"));
+            var envelope = DebugTelemetryEnvelopeV1.FromRecord(record);
+            var framed = DebugSocketProtocol.SerializeMessage(DebugSocketMessageType.Telemetry, envelope);
+            Assert.IsTrue(DebugSocketProtocol.TryDeserializeEnvelope(framed, out var decoded));
+            Assert.IsTrue(DebugSocketProtocol.TryDeserializePayload(decoded!, out DebugTelemetryEnvelopeV1? result));
+            Assert.AreEqual("ScenePhase", result!.Name);
+            Assert.AreEqual("span", result.Kind);
+            Assert.AreEqual((byte)TelemetryPayloadShape.Lifecycle, result.Payload!.Shape);
+            Assert.AreEqual("Cell", result.Payload.TargetIdentity);
+            Assert.AreEqual("PreLoading", result.Payload.Stage);
+            Assert.IsNull(result.Payload.ManagedBeforeBytes);
+            Assert.IsNull(result.Payload.ManagedDeltaBytes);
+            Assert.IsNull(result.Payload.CpuMs);
+            Assert.IsNull(result.Payload.UnityFrame);
+        }
+
+        [Test]
         public void Roundtrip_AllFields_WithNullTags()
         {
             var record = CreateRecord(tags: null);

@@ -8,7 +8,7 @@ using DebugStudio.Export.Models;
 namespace DebugStudio.Cli.Offline;
 
 internal sealed record InputLocation(string File, int Line);
-internal sealed record LocatedTelemetry(TelemetryExportRecord Record, InputLocation Location);
+internal sealed record LocatedTelemetry(TelemetryExportRecord Record, InputLocation Location, string OriginalLine = "");
 internal sealed record ComparisonDiagnostic(string Code, string Message, InputLocation? Location = null, InputLocation? RelatedLocation = null);
 internal sealed record InputAccounting(long NonblankRows, long BlankRows, long SelectedUniqueRows, long ExactDuplicateRows,
     long SkippedServiceStatusRows, long UnassignedTelemetryRows, long OtherSessionTelemetryRows, long MissingSequenceRows);
@@ -31,14 +31,17 @@ internal static class TelemetryNdjsonReader
         NumberHandling = JsonNumberHandling.AllowNamedFloatingPointLiterals,
     };
 
-    internal static TelemetryInput Read(CompareOptions options)
+    internal static TelemetryInput Read(CompareOptions options) =>
+        Read(options.InputFiles, new HashSet<string>([options.BaselineSession, options.CandidateSession], StringComparer.Ordinal), false, null);
+
+    internal static TelemetryInput Read(string[] files, HashSet<string>? sessions, bool skipPartial, TextWriter? error)
     {
         var rows = new List<LocatedTelemetry>();
         var diagnostics = new List<ComparisonDiagnostic>();
         var identities = new Dictionary<(string Session, long Sequence), (string Fields, InputLocation Location)>();
         long nonblank = 0, blank = 0, duplicates = 0, service = 0, unassigned = 0, other = 0, missingSequence = 0;
 
-        foreach (var file in options.InputFiles)
+        foreach (var file in files)
         {
             byte[] bytes;
             try
@@ -48,7 +51,10 @@ internal static class TelemetryNdjsonReader
                     throw new ComparisonInputException(2, $"Input '{Escape(file)}' is a directory; explicit files are required.");
                 }
 
-                bytes = File.ReadAllBytes(file);
+                using var stream = new FileStream(file, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var buffer = new MemoryStream();
+                stream.CopyTo(buffer);
+                bytes = buffer.ToArray();
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ArgumentException or NotSupportedException)
             {
@@ -61,6 +67,11 @@ internal static class TelemetryNdjsonReader
             {
                 lineNumber++;
                 var end = Array.IndexOf(bytes, (byte)'\n', offset);
+                if (end < 0 && skipPartial)
+                {
+                    error?.WriteLine($"{Format(new(file, lineNumber))}: Skipped incomplete final line.");
+                    break;
+                }
                 if (end < 0) end = bytes.Length;
                 string line;
                 try
@@ -100,11 +111,14 @@ internal static class TelemetryNdjsonReader
                 if (string.IsNullOrEmpty(record.SessionId))
                 {
                     unassigned++;
-                    diagnostics.Add(new("unassigned-session", "Telemetry has no sessionId and was skipped.", location));
-                    continue;
+                    if (sessions is not null)
+                    {
+                        diagnostics.Add(new("unassigned-session", "Telemetry has no sessionId and was skipped.", location));
+                        continue;
+                    }
                 }
 
-                if (record.SessionId != options.BaselineSession && record.SessionId != options.CandidateSession)
+                if (sessions is not null && !sessions.Contains(record.SessionId!))
                 {
                     other++;
                     continue;
@@ -115,7 +129,7 @@ internal static class TelemetryNdjsonReader
                     throw Invalid(location, "Selected elapsedMs must be finite and nonnegative.");
                 }
 
-                if (record.ProducerSequence is long sequence)
+                if (!string.IsNullOrEmpty(record.SessionId) && record.ProducerSequence is long sequence)
                 {
                     var identity = (record.SessionId, sequence);
                     var fields = TypedFields(record);
@@ -139,15 +153,7 @@ internal static class TelemetryNdjsonReader
                     diagnostics.Add(new("missing-sequence", "Missing producerSequence: this row is retained and deduplication coverage is incomplete.", location));
                 }
 
-                rows.Add(new(record, location));
-            }
-        }
-
-        foreach (var session in new[] { options.BaselineSession, options.CandidateSession })
-        {
-            if (!rows.Any(row => row.Record.SessionId == session))
-            {
-                throw new ComparisonInputException(2, $"No valid telemetry rows found for selected session '{Escape(session)}'.");
+                rows.Add(new(record, location, line));
             }
         }
 

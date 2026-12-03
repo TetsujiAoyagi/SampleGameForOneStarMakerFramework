@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Runtime.ExceptionServices;
 using System.Threading;
 using Cysharp.Text;
 using Cysharp.Threading.Tasks;
@@ -34,14 +35,22 @@ namespace OneStarMaker.Runtime.SceneSystem
             IReadOnlyDictionary<string, string>? telemetryTags = null,
             TelemetryLevel telemetryLevel = TelemetryLevel.Summary)
         {
+            var requestStart = DateTime.UtcNow.Ticks;
+            var requestTimer = System.Diagnostics.Stopwatch.StartNew();
+            void WriteOutcome(SceneUnloadOutcome outcome, bool success, TelemetryLevel level) =>
+                SceneTelemetry.Write(Foundation.Core.TelemetryStartType.SceneUnload, sceneIdentify, outcome.ToString(),
+                    requestTimer.Elapsed.TotalMilliseconds, requestStart, DateTime.UtcNow.Ticks, success, level);
+
             if (!_currentScenes.TryGetValue(sceneIdentify, out var pair))
             {
+                WriteOutcome(SceneUnloadOutcome.NotManaged, true, TelemetryLevel.Verbose);
                 return;
             }
 
             // 既にアンロード開始済み or ペンディング登録済みならスキップ
             if (pair.SceneBase.Lifecycle.IsUnloadStarted || _pendingUnloads.Contains(sceneIdentify))
             {
+                WriteOutcome(pair.SceneBase.Lifecycle.IsUnloadStarted ? SceneUnloadOutcome.AlreadyUnloading : SceneUnloadOutcome.AlreadyDeferred, true, TelemetryLevel.Verbose);
                 return;
             }
 
@@ -51,16 +60,21 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 if (pair.LoadCts != null)
                 {
-                    pair.LoadCts.Cancel();
+                    try { pair.LoadCts.Cancel(); }
+                    catch { WriteOutcome(SceneUnloadOutcome.Failed, false, telemetryLevel); throw; }
+                    WriteOutcome(SceneUnloadOutcome.CancelRequested, true, telemetryLevel);
                     return;
                 }
 
                 _pendingUnloads.Add(sceneIdentify);
+                WriteOutcome(SceneUnloadOutcome.Deferred, true, telemetryLevel);
                 return;
             }
 
             var span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneUnload, null);
             var success = false;
+            var joined = false;
+            var removeReturned = false;
             var memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
 
             try
@@ -71,7 +85,9 @@ namespace OneStarMaker.Runtime.SceneSystem
                     await _loadingDisplay.Show(loadingDisplay, CancellationToken.None);
                 }
 
+                joined = _inFlightUnloads.ContainsKey(sceneIdentify);
                 await RemoveScene(sceneIdentify);
+                removeReturned = true;
 
                 if (showedLoading)
                 {
@@ -84,21 +100,18 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
                 var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
-                if (tags.HasValue)
-                {
-                    AppTelemetry.NotifyBottleneck(
+                if (tags.HasValue) AppTelemetry.NotifyBottleneck(
                         ZString.Format(
                             "[\u26a0 Scene] UnloadScene memory managed={0:F1}MB native={1:F1}MB {2}",
                             RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(memBefore, memAfter),
                             RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(memBefore, memAfter),
                             sceneIdentify));
-                }
 
                 // Contract v3: Unload も SceneLoad と同じ TimingMemory payload 形に揃える。
                 var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
                     memBefore,
                     memAfter,
-                    targetIdentity: sceneIdentify);
+                    targetIdentity: sceneIdentify, stage: (joined && (!removeReturned || success) ? SceneUnloadOutcome.Joined : success ? SceneUnloadOutcome.Completed : SceneUnloadOutcome.Failed).ToString());
 
                 AppTelemetry.FinishSpan(span, metadata, success, telemetryLevel, tags, payload);
             }
@@ -290,6 +303,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             // Phase 3: Scene 所有の PreLoad アセット等を解放（Scene 本体は Phase 2 済み）
             _assetManagement.ReleaseScene(sceneIdentify);
             pair.SceneBase.Dispose();
+            pair.SceneBase.Lifecycle.CloseCurrentPhase();
             _currentScenes.Remove(sceneIdentify);
             _sceneEventSubject.OnNext(new SceneEvent(
                 SceneEventType.Removed, sceneIdentify, SceneState.AfterUnloading,
@@ -397,6 +411,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             _assetManagement.ReleaseScene(sceneIdentify);
 
             pair.SceneBase.Dispose();
+            pair.SceneBase.Lifecycle.CloseCurrentPhase();
             _currentScenes.Remove(sceneIdentify);
             _sceneEventSubject.OnNext(new SceneEvent(
                 SceneEventType.CancelCleanedUp, sceneIdentify, SceneState.LoadCanceled,

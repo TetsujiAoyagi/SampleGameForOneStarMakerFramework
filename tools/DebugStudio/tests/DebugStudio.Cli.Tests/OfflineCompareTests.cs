@@ -11,6 +11,17 @@ namespace DebugStudio.Cli.Tests;
 public sealed class OfflineCompareTests
 {
     [Fact]
+    public void SceneMetrics_exclude_joined_only_and_keep_bottleneck_count()
+    {
+        var joined = Span("base", "SceneLoad", "scene", 100, tags: ["Bottleneck"], stage: "Joined");
+        var active = Span("base", "SceneLoad", "scene", 2, stage: "AlreadyActive");
+        var report = Report(joined, active, Span("next", "SceneLoad", "scene", 8));
+        var group = Assert.Single(report.Scenes);
+        Assert.Equal(1, group.Baseline.Count);
+        Assert.Equal(2, group.Baseline.MedianMs);
+        Assert.Equal(1, report.Bottleneck.Baseline);
+    }
+    [Fact]
     public void Arguments_preserve_exact_ids_and_allow_only_repeated_inputs()
     {
         var result = CompareArguments.Parse(["compare", "--input", "a.ndjson", "--input", "a.ndjson",
@@ -249,11 +260,11 @@ public sealed class OfflineCompareTests
             new(records.Length, 0, records.Length, 0, 0, 0, 0, records.Length), []));
 
     private static TelemetryExportRecord Span(string session, string name, string? key, double? duration,
-        bool success = true, string kind = "span", string[]? tags = null, int? bits = null) => new()
+        bool success = true, string kind = "span", string[]? tags = null, int? bits = null, string? stage = null) => new()
     {
         TimestampUtc = "now", TimestampUnixTimeMilliseconds = 1, Stream = "telemetry", SchemaVersion = 3,
         SessionId = session, Name = name, Kind = kind, IsSuccess = success, ElapsedMs = duration,
-        Payload = new() { Stage = key, TargetIdentity = key }, Tags = tags, TagBits = bits,
+        Payload = new() { Stage = stage ?? key, TargetIdentity = key }, Tags = tags, TagBits = bits,
     };
 
 }

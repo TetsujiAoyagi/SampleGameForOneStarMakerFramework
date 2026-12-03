@@ -105,8 +105,8 @@ Unity runtime へ Elastic 固有責務を持ち込まない。
 |---|---|---|
 | `ILogger<T>` + ZLogger | ✅ 稼働 | rolling file と realtime stream を AppLoggerFactory で構成 |
 | `DebugProfilerView` | ✅ 稼働 | 画面表示 + `ILogger<T>` + `AppTelemetry.WriteRecord(...)` + alert stream |
-| `SceneEvent` Observable | ✅ 稼働 | StateChanged/Added/Removed を発火。タイミング情報なし |
-| `SceneLifecycleManager` | ✅ 稼働 | 14 状態の遷移バリデーション。滞在時間計測なし |
+| `SceneEvent` Observable | ✅ 稼働 | StateChanged/Added/Removed と、直前 phase の所要時間を通知 |
+| `SceneLifecycleManager` | ✅ 稼働 | 14 状態の遷移を検証し、Stopwatch で phase の滞在時間を計測 |
 
 ### 3.2 ギャップ
 
@@ -261,15 +261,9 @@ App Startup (親 Activity)
 
 ## 8. DEBUG / Release 切替
 
-| 条件 | フェーズ別リアルタイム | 遷移完了サマリ | Profiler サマリ |
-|---|---|---|---|
-| DEBUG + Verbose | ✅ 出力 | ✅ 出力 | ✅ 出力 |
-| DEBUG + Summary | ❌ | ✅ 出力 | ✅ 出力 |
-| Release + Summary | ❌ (コード除去) | ✅ 出力 | ❌ (Debug assembly 除外) |
-| Release + Off | ❌ | ❌ | ❌ |
+`telemetry:level` は `verbose` / `summary` / `off` を大小文字を区別せず受け付ける。省略または空文字では `Debug.isDebugBuild` が true の Editor・Development Build は Verbose、それ以外は Summary。無効な値も同じ既定を使い、logger 構築後に warning を一度出す。Scene の対象・stage と Summary の範囲は [Contract v3](28-telemetry-contract-v3.md#scene-の-phase-と要求の結末) を参照。
 
-- フェーズ別リアルタイム出力は `[Conditional("DEBUG")]` でゼロコスト除去。
-- Summary は `AppConfig` の `Telemetry:Level` で動的制御。
+Verbose は Verbose と Summary の記録を受け付け、Summary は Summary 以上、Off はどちらも受け付けない。`ScenePhase` と `ProfilerSummary` は Verbose である。Level による費用は別途測定が必要であり、Off がゼロコストという保証はない。
 
 ---
 

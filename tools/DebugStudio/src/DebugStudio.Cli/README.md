@@ -2,6 +2,16 @@
 
 The .NET 8 CLI sends live control-plane commands and compares explicitly selected telemetry captures locally.
 
+## Reading saved telemetry
+
+```sh
+debugstudio-cli telemetry --input capture.ndjson --target Spring_Cell_0_4 --name ScenePhase --session SESSION_ID
+```
+
+Repeat `--input`, `--name`, `--target`, `--stage`, or `--session` to select multiple values; each filter uses exact matching. With no session filter, rows without a session are included. Output is the original NDJSON telemetry rows in input order, with duplicates removed using the same identity checks as `compare`. A file being written can be read; an unterminated final line is skipped with a stderr notice. Exit 0 includes no matches, 2 means invalid input or arguments, and 1 means a file could not be opened.
+
+`ScenePhase` stage names are Scene states; `SceneLoad` stages are `Completed`, `AlreadyActive`, `Joined`, `Canceled`, `Failed`; `SceneUnload` stages are `Completed`, `Joined`, `NotManaged`, `AlreadyUnloading`, `AlreadyDeferred`, `CancelRequested`, `Deferred`, `Failed`. A request completion is not a precise match to a Scene lifetime. `compare` excludes only joined `SceneLoad` rows from duration metrics.
+
 ## Live commands
 
 ```sh

@@ -65,35 +65,34 @@
 
 ### 3.1 記録の経路と、10 の問いに今読める範囲（2026-12-01、`5520e1be` の静的な照合）
 
-実行していない。code と文書を読んだ結果で、実経路で使った時に直す（S-9-5）。
+S-9-4b の実装を反映した。Editor Play の実経路では Scene の phase と要求の結末が DebugStudio の保存と CLI まで届くことを確認した（PR #234）。経路全体の利用は S-9-5、Player の確認は S-9-6 が持つ。
 
 **OSM が出す所:**
 
-- name（`TelemetryStartType`）は 9 個: `AppStartup`、`SceneTransition`、`SceneLoad`、`SceneUnload`、`ProfilerSummary`、`GcSpike`、`UiCost`、`CameraSystemSnapshot`、`CameraSwitch`。Streaming の name は無い。`StreamingStats` は文書（Architecture §28）にだけあり、code に無い。
-- Scene で telemetry に出るのは span 3 種だけ。phase ごとの `SceneEvent.ElapsedMs` は公開の Observable に流れるが、telemetry にも rolling log にも残らない。
-- `AppTelemetry.Level` の既定は `Verbose` で、production の code に設定箇所が無い（test だけが設定する）。
+- name に `ScenePhase` が加わり、Scene の状態ごとの時間と `SceneLoad` / `SceneUnload` の要求の結末を出す。
+- `telemetry:level` は Verbose / Summary / Off を選び、省略時は debug build が Verbose、それ以外が Summary。
 - `WorldStreamingController` の公開面は `Candidates`、`Settings`、`Backend`、`Tick` だけである。
 - sink は 2 本: rolling log へ書く `JsonFileTelemetrySink` と、DebugSocket へ送る sink（`debugSocket` が有効で `SendTelemetry` の時だけ登録）。
 
-**観測を 1 つ足す時に触る所:** payload は 4 形（`TimingMemory`、`Frame`、`EventDetail`、`CameraCounters`）の欄を 1 つの型に並べている。形を足すと、Unity の `TelemetryPayload` と envelope と mapping、`protocol/debugsocket/` の yaml、DebugStudio の Contracts、`TelemetryRecordExportMapper`（形 1〜4 以外は `Unknown` と書く）、export の型、Elastic の template を変える。`JsonFileTelemetrySink` は固定のテンプレートで、payload の一部の欄だけを書き、形が違う時は 0 を書く（§28 §3 は nested の payload を出せない制約として記録している）。
+**観測を 1 つ足す時に触る所:** S-9-4b では既存の wire 欄 `targetIdentity` / `stage` を再利用し、Foundation の `TelemetryEnums.cs`、`TelemetryPayload.cs`、`DebugTelemetryPayloadV1.Mapping.cs`、Runtime の Scene producer、DebugStudio の `TelemetryRecordExportMapper.cs` を変更した。CLI と formatter に読み口を追加し、Contract v3 と CLI README を更新する。既存欄だけなら yaml、Contracts 生成物、Elastic template の変更は不要。数値など新しい欄を足す場合は wire schema、生成物、export と Elastic の対応も必要で、この経路の実測は S-9-4a が持つ。`JsonFileTelemetrySink` は固定列で、未測定の値に 0 が入るため shape で判別する。
 
 **DebugStudio が受ける所:**
 
 - 受けた telemetry を rolling の NDJSON へ自動で保存する（`TelemetryPersistenceService`）。
 - Telemetry パネルは、件数、最新 1 件、直近 20 件の文字列、export、Elastic への push を持つ。保持は 256 件。name や対象で絞る表示は無い。
-- CLI の live のコマンドは `hierarchy` / `inspect` / `send`。telemetry を live で読むコマンドは無い。offline の `compare` は `AppStartup` と `SceneLoad` の所要、Bottleneck の件数を 2 つの session で比べる。
+- CLI の `telemetry` は保存 file を name、target、stage、session で絞る。`compare` は `AppStartup` と `SceneLoad` の所要、Bottleneck の件数を 2 つの session で比べる。
 
 **10 の問い（§4）に今読める範囲:**
 
 | # | 今読める範囲 | 読めない物 |
 |---|---|---|
-| L1 | 一部。`SceneLoad` / `SceneUnload` span の所要 | phase の内訳（telemetry に出ない）。合流・cancel・保留に回った要求（span が出ない） |
-| L2 | 読めない | 要求ごとの結末の記録が無い |
+| L1 | `ScenePhase` の状態ごとの時間と要求 span | 受付から Stable までの厳密な時間。Stable 到達は phase の行だけでは判別できない |
+| L2 | 記録された要求の結末と所要 | 一部例外出口で欠測する要求とその結果、要求行と特定の Scene 寿命の厳密な対応 |
 | L3 | 一部（Editor の点観測）。`osm.scenes` の管理集合、`IAssetDiagnostics` の owner 指定の写し | 時系列、token・session の数、Player |
 | L4 | 一部。`ProfilerSummary` の 1 秒平均 | frame 時間の度数、frame ごとの値 |
-| L5 | 読めない | Level を設定する口、Off の費用の測定、欠落の数（`producerSequence` の欠番は欠落を意味しない） |
+| L5 | Level を設定できる | Off の費用の測定、欠落の数（`producerSequence` の欠番は欠落を意味しない） |
 | S1 | 読めない | 候補の状態の分類 |
-| S2 | 後半（発行から Stable）だけ L1 の範囲で読める | desired に入った時刻、発行までの待ち |
+| S2 | Stable 到達を別途確かめた寿命のロード phase の和（待ちを除く） | desired に入った時刻、発行までの待ち、発行から Stable までの厳密な時間 |
 | S3 | 読めない | backlog、stale、取消の比 |
 | S4 | 実行時は読めない | Tick の時間・確保・照会数（測定は S-9-2） |
 | S5 | 点観測で導ける（Stable の resident と候補の体積、Focus から計算） | 記録としては無い。経路全体の値 |
@@ -107,7 +106,7 @@
 | # | 診断の問い | 要る値 | 正本の層 |
 |---|---|---|---|
 | L1 | この Scene は受付から Stable まで何 ms で、どの phase が長いか | span と phase の所要 | SceneDirector |
-| L2 | 出した要求は結局どうなったか | 要求ごとの結末（Stable / 取消 / 失敗 / 合流 / 保留）と所要 | SceneDirector |
+| L2 | 出した要求は結局どうなったか | 記録された要求の結末（取消 / 失敗 / 合流 / 保留など）と所要。一部例外出口は欠測する（§3.1） | SceneDirector |
 | L3 | 手放した後に何が残っているか | 管理集合、owner ごとの asset、token・session の数 | SceneDirector / AssetManagement |
 | L4 | ロードで frame がどれだけ伸びたか | frame 時間の度数。診断の区間では frame ごとの値 | Profiler 系 |
 | L5 | 観測を切れば費用は 0 か。記録は欠けていないか | Level の設定、Off の費用、欠落の数 | Telemetry |
@@ -231,11 +230,13 @@ S-9-1 は欠番（取り下げ。§1 の改稿）。
 
 ## 12. 未検証と制約
 
-- Unity を実行していない。§3 の実経路の Play は文書の記録で、原証拠は見ていない。
+- S-9-4b の Editor Play 実経路では、同一 session の ScenePhase 6 行と SceneLoad Completed を DebugStudio の保存 file と CLI 出力で確認した（PR #234）。これは Player の検証ではない。既定の描画なし全 EditMode は VFX 25 件 inconclusive・非 0 終了であり、owner が Scene telemetry の判定に限って受容した。
 - 参照フライトを Title から InGame へ自動で進める経路は Editor で 1 回確かめた（[STREAMING_REFERENCE_FLIGHT_SPIKE.md](STREAMING_REFERENCE_FLIGHT_SPIKE.md) §2.1）。Harness による全自動の開始から終了まで、Player で通せるかは未確認。
-- §3.1 は静的な照合で、DebugStudio も Unity も起動していない。DebugSocket の telemetry が Player で流れるか、Telemetry パネルが新しい name の値をどう表示するかは未確認。
+- DebugSocket の telemetry が Player で流れるか、実経路の保存と CLI がつながるかは未確認。
 - 体積の中心は 2 件だけ確かめた。
 - Player の scripting backend、release の Player で frame ごとの確保を取れるかは未確認。
 - Content Directory の残数を読む口が無い、という点は調査した範囲での結論である。S-9-4b の A1 で取り直す。
-- span の分解能、並行ロード時の memory の帰属、Off の時の費用は読解で、測っていない。
+- span の分解能、並行ロード時の memory の帰属、Off の時の費用は読解で、測っていない。SceneTelemetry は Level で除外される場合も record と stage 文字列を組み立てる。費用と早期判定の要否は S-9-4c で扱う。
+- alert 購読者の例外を握るか通知の順序を変更するかは未決。既存 span は例外により記録が出ない事がある。
+- 祖先や子として作られた Scene への保留 unload は、その identity の AddScene が保留を消費しない限り残り、以後の unload が AlreadyDeferred を返し続ける経路がある（静的読解）。
 - スライスの数と規模は、S-9a-1・2・2b の実績 1 件と読解からの概算である。

@@ -48,16 +48,27 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             if (_inFlightAddScenes.TryGetValue(sceneIdentify, out var inFlight))
             {
-                await inFlight.Task;
+                var startTicks = DateTime.UtcNow.Ticks;
+                var timer = System.Diagnostics.Stopwatch.StartNew();
+                var joinedSuccess = false;
+                try
+                {
+                    joinedSuccess = await inFlight.Task;
+                }
+                finally
+                {
+                    SceneTelemetry.Write(Foundation.Core.TelemetryStartType.SceneLoad, sceneIdentify, SceneLoadOutcome.Joined.ToString(),
+                        timer.Elapsed.TotalMilliseconds, startTicks, DateTime.UtcNow.Ticks, joinedSuccess, telemetryLevel);
+                }
                 return;
             }
 
-            var completion = new UniTaskCompletionSource();
+            var completion = new UniTaskCompletionSource<bool>();
             _inFlightAddScenes[sceneIdentify] = completion;
 
             try
             {
-                await AddSceneCore(
+                var completed = await AddSceneCore(
                     sceneIdentify,
                     afterOnLoadedTask,
                     ct,
@@ -67,18 +78,24 @@ namespace OneStarMaker.Runtime.SceneSystem
                     telemetryTags,
                     priority,
                     telemetryLevel);
-                completion.TrySetResult();
+                completion.TrySetResult(completed);
             }
             catch (Exception ex)
             {
                 completion.TrySetException(ex);
-                ObserveInFlightException(completion.Task);
+                ObserveInFlightAddException(completion.Task).Forget();
                 throw;
             }
             finally
             {
                 _inFlightAddScenes.Remove(sceneIdentify);
             }
+        }
+
+        private static async UniTaskVoid ObserveInFlightAddException(UniTask<bool> task)
+        {
+            try { await task; }
+            catch { /* 先発と合流者へ伝搬済みの例外を観測する。 */ }
         }
 
         /// <summary>
@@ -105,7 +122,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             Core(task).Forget();
         }
 
-        private async UniTask AddSceneCore(
+        private async UniTask<bool> AddSceneCore(
             string sceneIdentify,
             Func<UniTask>? afterOnLoadedTask,
             CancellationToken ct,
@@ -120,6 +137,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             // Contract v3 では StartType / Payload / TagBits が本命。ヒープ文字列を増やさない。
             var span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneLoad, null);
             var success = false;
+            var stage = SceneLoadOutcome.Failed;
             var memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
 
             // 既に利用可能なシーンはスキップ。ロード中の同一 identity は
@@ -132,9 +150,9 @@ namespace OneStarMaker.Runtime.SceneSystem
                 var (skipMetadata, skipPayload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
                     memBefore,
                     memBefore,
-                    targetIdentity: sceneIdentify);
+                    targetIdentity: sceneIdentify, stage: SceneLoadOutcome.AlreadyActive.ToString());
                 AppTelemetry.FinishSpan(span, skipMetadata, true, TelemetryLevel.Verbose, null, skipPayload);
-                return;
+                return false;
             }
 
             // アンロード進行中のシーンは、辞書から除去されてから再ロードする。
@@ -260,9 +278,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
 
                 success = true;
+                stage = SceneLoadOutcome.Completed;
             }
             catch (OperationCanceledException)
             {
+                stage = SceneLoadOutcome.Canceled;
                 for (var index = 0; index < newlyCreatedScenes.Count; index++)
                 {
                     var createdSceneId = newlyCreatedScenes[index];
@@ -304,10 +324,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
             finally
             {
-                if (showedLoading)
-                {
-                    await _loadingDisplay.Hide(CancellationToken.None);
-                }
+                if (showedLoading) await _loadingDisplay.Hide(CancellationToken.None);
 
                 // 非 OCE 例外は RecoverFailedLoadAsync で辞書から除く。
                 // ここに来る残件は OCE 経路の CTS 切り離し。
@@ -329,25 +346,23 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
                 var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
-                if (tags.HasValue)
-                {
-                    AppTelemetry.NotifyBottleneck(
+                if (tags.HasValue) AppTelemetry.NotifyBottleneck(
                         ZString.Format(
                             "[\u26a0 Scene] AddScene memory managed={0:F1}MB native={1:F1}MB {2}",
                             RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(memBefore, memAfter),
                             RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(memBefore, memAfter),
                             sceneIdentify));
-                }
 
                 // Contract v3: payload に before/after/delta と targetIdentity を載せる。
                 // 旧 flat ManagedMem/NativeMem は after 絶対値を併記（段階移行）。
                 var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
                     memBefore,
                     memAfter,
-                    targetIdentity: sceneIdentify);
+                    targetIdentity: sceneIdentify, stage: stage.ToString());
 
                 AppTelemetry.FinishSpan(span, metadata, success, telemetryLevel, tags, payload);
             }
+            return success;
         }
 
         // ─── Private: Scene loading ───
@@ -414,6 +429,8 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 var newInstance = _sceneFactory.CreateSceneClass(sceneResource, this, this)
                     ?? throw new InvalidOperationException($"SceneFactory returned null for: {sceneIdentify}");
+
+                newInstance.Lifecycle.PhaseObserver = new SceneTelemetry(sceneIdentify);
 
                 var pair = new ScenePair(newInstance)
                 {

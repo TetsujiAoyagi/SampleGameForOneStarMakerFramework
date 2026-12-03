@@ -19,7 +19,7 @@ internal sealed record ComparisonReport(int ReportVersion, string BaselineSessio
 internal static class RunComparison
 {
     internal const string StartupDescription = "AppStartup whole-span durations grouped by stage label; BeforeSceneLoad/AfterSceneLoad label the whole span, and a failure stage is the last attempted step, not an individual step duration.";
-    internal const string SceneDescription = "SceneLoad observed spans/calls, including already-active short-circuit calls; these observations do not establish completed cold-load durations.";
+    internal const string SceneDescription = "SceneLoad observed spans/calls, including already-active short-circuit calls but excluding joined calls; these observations do not establish completed cold-load durations.";
     internal const string OutcomesDescription = "All valid observed durations are included, regardless of isSuccess. Deltas are candidate minus baseline.";
     internal const string CoverageDescription = "Observed rows only. Missing sequences limit deduplication; missing tags mean unknown Bottleneck coverage. Sequence gaps do not establish telemetry loss, and absent observations are not zero durations.";
 
@@ -72,6 +72,7 @@ internal static class RunComparison
             }
             else if (record.Name == "SceneLoad")
             {
+                if (record.Payload?.Stage == "Joined") continue;
                 if (!Add(scenes, record.Payload?.TargetIdentity, record.ElapsedMs))
                 {
                     excludedScene++;

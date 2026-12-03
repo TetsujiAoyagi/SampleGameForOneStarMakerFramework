@@ -41,7 +41,7 @@ public static class DebugStudioTextFormatter
             : string.Empty;
         return string.Create(
             CultureInfo.InvariantCulture,
-            $"[{FormatTicks(telemetry.EndTimestampUtcTicks)}] [telemetry/{kind}] {telemetry.Name} {elapsedPart}{successText} trace={telemetry.TraceId} span={telemetry.SpanId}{(string.IsNullOrEmpty(tagsText) ? string.Empty : $" tags={tagsText}")}");
+            $"[{FormatTicks(telemetry.EndTimestampUtcTicks)}] [telemetry/{kind}] {telemetry.Name} {elapsedPart}{successText} trace={telemetry.TraceId} span={telemetry.SpanId}{(telemetry.Payload?.TargetIdentity is { } target ? $" target={target}" : string.Empty)}{(telemetry.Payload?.Stage is { } stage ? $" stage={stage}" : string.Empty)}{(string.IsNullOrEmpty(tagsText) ? string.Empty : $" tags={tagsText}")}");
     }
 
     public static string FormatServiceStatus(DebugSocketServiceStatusEnvelopeV1 status)

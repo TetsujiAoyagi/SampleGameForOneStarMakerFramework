@@ -7,6 +7,7 @@ using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
+using Microsoft.Extensions.Logging;
 using OneStarMaker.Foundation.Config;
 using OneStarMaker.Foundation.UpdateSystem;
 using OneStarMaker.Foundation.UpdateSystem.World;
@@ -295,6 +296,8 @@ namespace OneStarMaker.Runtime
 
                 // テレメトリ閾値を Config から読み込み
                 AppTelemetry.Thresholds = new TelemetryThresholds(_config);
+                var telemetryLevelValue = _config.GetString("telemetry:level", string.Empty);
+                AppTelemetry.Level = TelemetryLevelResolver.Resolve(telemetryLevelValue, Debug.isDebugBuild, out var invalidTelemetryLevel);
 
                 // DebugSocket は Config 解決後でないと起動条件を決められない。
                 // ここでは service と logger factory を組み立てるだけに留め、
@@ -304,6 +307,11 @@ namespace OneStarMaker.Runtime
                 LogDebugSocketBootstrapStatus(_config);
                 services.LoggerFactory = CreateLoggerFactory(services.DebugSocket?.RealtimeStream);
                 KeepServicesAttached(services);
+                if (invalidTelemetryLevel)
+                {
+                    services.LoggerFactory.CreateLogger<AbstractApplicationInitializer>()
+                        .LogWarning("Invalid telemetry:level {TelemetryLevel}; using the build default.", telemetryLevelValue);
+                }
                 // VfxSystem の ctor が能力判定を 1 回だけ行う。BeforeSceneLoad の後に Awake する Scene
                 // （Editor の Play で開いていた Scene）からも判定結果を読めるよう、ここで作る。
                 // 失敗は他の Create* hook と同じく BeforeSceneLoad の失敗にする（VFX を黙って無効にしない）。
