@@ -1,0 +1,414 @@
+# 1 つの revision を単位に分けて build し、選んだ単位だけを取得して載せる — S4-4b-1
+
+## 0. メタデータ
+
+このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
+
+- type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-1。分割の計画は [CONTENT_UNIT_DELIVERY_PLAN.md](CONTENT_UNIT_DELIVERY_PLAN.md) revision 1。分け方の判断は §2.5）
+- status: `A`（A3 の統合案。未凍結）
+- branch: `claude/content-unit-build`（PR #237 の branch `claude/content-unit-delivery-plan` の上に切った。PR の base は `develop`）
+- implementation base commit: `dcdc72e4` の時点の code（PR #237 の head。PR #237 の code の差分は 0 で、文書だけ）。Phase B は PR #237 の merge の後の `develop` に base を取り直す（§4）
+- implementation head commit: `未固定`
+- A3 凍結記録: 未凍結
+- risk: `high`（生成器の出力の形、配布と install の形、Runtime の登録の個数を変える。公開 API を足す。並行処理と reload の窓は新しく作らない（§2.8）が、program の行の risk のまま）
+- owner: root（依頼者）
+- created: 2026-12-04
+- expires: 2027-01-31、または Phase D で harvest・削除した時点
+- harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の個数と、「DIST transport と disk cache の境界」「目的 build の索引と選択」に並ぶ単位の索引の節、[18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md) §4「選択済み content の Content Directory build」「配信用 transport の公開境界」、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §5.3 と §8 の S4-4b-1・S4-4b-2 の行、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（製品の経路で単位を作って載せた実測）
+- Phase A snapshot の取得案内・状態: 該当なし（A3 凍結 script・機械向けの期待値は無い。判定 C の照合 script は offline 実行。§5）
+- Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
+- 引継ぎ票:
+  - 次の Phase・役割: Phase A の A3（owner）。
+  - 次の作業: Draft PR での外部計画レビュー（owner が自分のアカウントで PR にコメントする）。指摘の採否を主担当が記録した後、照合の試行（§5）を行い、owner が凍結を判断する。凍結の後に Phase B。
+  - 読む範囲: 既定（全節）。
+  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
+  - 必要な権限: 読み取りだけ（凍結の判断は owner）。
+  - 停止規則: §2.7。凍結の前に Phase B を始めない。
+  - 引き渡さないもの: なし（C' 用の入力はまだ無い）。
+
+### 実測の方法
+
+- base `dcdc72e4` の worktree（clean）で code と文書を読んだ。行数は `wc -l`。Unity は起動していない。
+- 計画の入力は、上の計画書 revision 1 の §2・§4・§5・§7 と、program の §1・§4・§5.3・§6・§8（S4-4b-0・S4-4b-1・S4-4b-2・S4-4d の行）・§9・§10。実測の事実は [CONTENT_DIRECTORY_BUILD_FACTS.md](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「同じ revision の単位を load の後に足す（Editor、6000.6.9f1）」。
+
+## 1. 目的と対象外（A0）
+
+- 目的: 1 つの build の revision を、独立に配布・取得できる単位に分けて出し、選んだ単位だけを取得・検証・install して、取っていない単位の content なしに、選んだ単位の範囲の Scene と asset の要求が成り立つようにする。単位の具体的な配置は、host が宣言する論理的な分け方と「同じ実体を要する物」から BuildSystem が依存の閉包で導いて検証し、宣言と矛盾する分け方は build の前に理由を示して拒む。単位に分けない宣言の build・publish・install・登録と上書きは今のまま変えない。
+- 利用者: (a) BuildSystem で content を作る host の開発者（SampleGame か、OSM を使う別の project）。単位の分け方と共有の意図を宣言する。(b) 取得した content で Editor の Play をする開発者・遊ぶだけの人。取っていない単位の content は手元に無くてよい。(c) OSM の BuildSystem を単独で使う利用者。resolver も SceneDirector も SceneResourceMap も無い。
+- 目的・利用者の改訂の記録: A0 の文言のまま（改訂なし）。
+- このスライスが答える問い: 同じ revision を、独立に配布・取得できる単位に分けられるか。共通の build の計画から複数の正規の directory と revision 全体の索引を作り、選んだ単位だけを取得・検証・install し、bootstrap と追加の単位 1 つ（と、要る時の共有の単位）だけを最初の load の前に登録した Editor の Play で、取っていない単位の content なしに必要な経路が成り立つか（計画書 §4 の S4-4b-1 の行。共有の単位は §2.2 の D-3）。
+- 対象外（所有は §2.6）:
+  - Play の途中の登録、要求の時点の取得、取得の合流・取消・進捗（S4-4b-2）。
+  - 単位に分けた base に上書きを重ねること（S4-4b-2。§2.2 の D-10 で拒む）。
+  - Play の入口（Play ボタン・`ContentAcquireLauncher`・pin の file・取得元の head）と起動の設定の key（`AbstractApplicationInitializer`）から単位を使うこと（S4-4b-2。D-9）。
+  - 要求時解決（resolver・record・`SceneDirector`）を単位に分けた session に配線すること（S4-4b-2。D-9）。
+  - SampleGame の宣言を単位に分けること（S4-4b-2 の A1 が決める。D-11）。
+  - Player。リリースでの複製の扱い（program §5.3 の「リリースでは重複させない」は変えない）。複製の bytes を hash でまとめる配布と保存。
+  - Windows 以外の target（S4-5）、出力先の固定を解くこと（X7）、`BuildMaterializationSnapshot` を public に作れるようにすること（X6、延期中）。
+- 現況（base `dcdc72e4`。B は `unity/Assets/OneStarMaker/Scripts/Editor/Build`、R は `unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent` の略）:
+
+| 事実 | 場所 | 本書に効く点 |
+|---|---|---|
+| 選択は宣言 1 つから平らな root の集合（`BuildPlan.SelectedContent`）を作る。単位や分割の概念は無い | `B/Selection/BuildPurposeResolver.cs`（278 行。`Resolve` :25）、`BuildTagSelector.cs`（387 行）、`Results/BuildPlan.cs`（74 行） | 単位は選択の後ろで root の集合を分けて作る。選択の規則は変えない |
+| 依存の閉包は root ごとに `AssetDatabase.GetDependencies(path, true)` で取り、root ごとの閉包（`BuildDependencySnapshot`: root の GUID と entry の GUID・path）を snapshot に固定する。共有の file をまとめない | `B/Materialization/AssetDependencySnapshotBuilder.cs`（120 行。:16・:105）、`AssetDatabaseGateway.cs`（:22）、`BuildDependencySnapshot.cs`（32 行） | 単位の配置を導く材料（root ごとの閉包）は既にある。閉包の計算は変えない |
+| `BuildMaterializationSnapshot` の constructor は全て internal で、public に作る道は `SceneResourceContentMaterializer`（SceneResourceMap を入力にする）だけ | `B/Materialization/BuildMaterializationSnapshot.cs`（100 行。:20-38）、`SceneResourceContentMaterializer.cs`（286 行） | BuildSystem を SceneResourceMap なしで使う公開の道は今も無い（X6、延期中）。本書は新しく SceneResourceMap への依存を足さないことだけを守る（§2.3 の N6） |
+| coordinator は 1 つの request で 1 つの directory を作る: 1 つの projection、1 つの `_adapter.Build`、identity（UTC 時刻 + GUID）を revision と build 名にし、`work/<target>/<contentSet>` を workspace、`content/<identity>` を公開先にする | `B/Content/BuildContentCoordinator.cs`（271 行。`Build` :41、identity :57、path :58-63、adapter :100） | 単位ごとの build はここを回す。identity の作り方と出力先の許可 root は変えない |
+| adapter は生成した `BuildContentRoot` 1 つを `rootAssetPaths` に渡し、`BuildPipeline.BuildContentDirectory` を 1 回呼ぶ。Unity は root から参照される物を集めて自己完結の directory にする | `B/Content/UnityContentDirectoryAdapter.cs`（261 行。:134・:146-152・:209） | 単位 = 生成 root 1 つの directory 1 つ。別の単位の出力を参照先に渡す入力は無い（program §5.3）ので、単位の root が直接参照する物はその単位に入る |
+| SampleGame は UICommon の Scene と SceneResourceMap の root を、選択の後の同じ plan と snapshot に合成する（internal の constructor を IVT で呼ぶ） | `SampleGame/DependOnAll/Editor/Build/SampleGameBootstrapContentComposer.cs`（107 行。:67・:79） | 単位の計画は合成の後の plan と snapshot を入力にすれば、合成した root も分けられる |
+| publish は 1 つの build を 1 つの公開先に、`transport.json`（v1。`revision` = build の identity）と `content/` で出す。`index`（目的 build の索引、版 1）と `sourceClosure` を任意の欄に書く。JsonUtility は入れ子の欄を省けないので、欄を足すと全ての manifest の bytes が変わる | `B/Content/ContentTransportPublisher.cs`（227 行。:118-133）、`R/Distribution/ContentTransportManifest.cs`（217 行）、[18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「配信用 transport の公開境界」の「manifest の大きさ」 | 単位ごとの manifest は今の v1 の形のまま出せる。manifest の DTO に欄を足すと、単位に分けない build の manifest の bytes も変わる（D-5 が足さない理由） |
+| install は 1 つの manifest を `installed/<contentSet>/<revision>` に 1 つの staging から rename で公開し、receipt（manifest の digest・contentSet・revision・target）を書く。`VerifyTree` は `content/` の file の集合が manifest と完全に一致することを求める | `R/Distribution/ContentInstaller.cs`（186 行。:43-114）、`ContentCacheStore.cs`（443 行。`RevisionRoot` :96-101）、`ContentDeliveryFiles.cs`（155 行。receipt :14、`VerifyTree` :115） | 単位を「identity が単位の identity の installed revision」として入れれば、install・検証・追い出し・削除の lease をそのまま使える（D-6） |
+| 取得元の bytes の口は相対の path で 1 file ずつ開く（`OpenReadAsync`）。install は manifest に載った file だけを開く | `R/Distribution/ContentArtifactSource.cs`（292 行。:13-35）、`ContentInstaller.cs`（:105） | 単位の公開物の location（`<単位の identity>/`）を渡せば、選んでいない単位の file を開かない（N1 の経路の 1 つを塞ぐ形が既にある） |
+| 取得（`ContentAcquisition`）は 1 つの対象（pin か head の revision と digest）を 1 つの install で取り、対象を決めた後に別の revision へ進まない。head は contentSet・target ごとに 1 つの revision を指す | `R/Distribution/ContentAcquisition.cs`（356 行。:85-86・:101-239）、`ContentOriginHead.cs`（219 行）、`IndexedContentOrigin.cs`（252 行。:71） | 単位を公開先の直下に置けば、単位の identity の pin で今の取得をそのまま呼べる（D-5・D-7）。head と pin の file は変えない（D-9） |
+| 層の列は base 1 つと任意の上書き 1 つだけを引数で受け、作った後に足す・外す member を持たない（「時点」の構造上の強制）。各層の directory は `BuildContentRoot` をちょうど 1 つ持ち、root の identity が層の identity と一致することを求める。上書きの記録を持つ root を base に登録すると `InvalidRoot` | `R/ContentDirectoryLayers.cs`（276 行。:16・:63-72・:94-135） | 個数の禁止を解く所。「時点」の構造（作った後に足せない）はそのまま使う |
+| gate は層の列の予約で、層どうしの path か revision の重複を拒み、process に 1 つの登録だけを許す。層ごとに OS の read lease を取る | `R/ContentRevisionGate.cs`（303 行。`Reserve` :89-135） | 単位の identity を単位ごとに別にすれば、N 層の予約はそのまま使える |
+| `AssetManagement` は session を 1 つだけ install する（2 件目を拒む）。content の読み口は logical key と表現で引く | `Runtime/AssetManagement/AssetManagement.ContentDirectory.cs`（178 行。:20-25・:75・:112） | 単位の session も 1 つの session として入る。load は既存の読み口を使う |
+| session の `VerifiedRevision` は base の検証済みの revision 1 つで、要求時解決の route と provider の record はそれを読む | `R/ContentDirectorySession.cs`（501 行。:34・:47・:132-160）、`Runtime/ContentResolution/Directory/RegisteredDirectoryRoute.cs`（155 行。:112） | 単位の session を要求時解決に配線すると record の由来の形が変わる。本書は配線しない（D-9） |
+| 13 章の登録の契約: 個数は base 1 つと上書き 0 か 1 つ、時点は最初の load の前、解除は全て離してから逆順 | [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」（:130-132・:152-156） | 本書は「load の前の、同じ検証済み revision の複数の単位」の個数の禁止だけを解く。時点は解かない |
+| S4-4b-0 の実測: 状態を持つ共通の物を共通の単位 K だけに置き、他の単位は key で引く形（D1）は、単位を足しても 1 つに保たれた。共通の物を複製した単位（A2）では、状態を持つ共通の物が経路ごとに分かれた。単位の間で script をまとめた file の native の id が衝突し bytes が違っても、class は正しかった。全て同じ `Library`・製品の口を通さない native の登録 | [実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「同じ revision の単位を load の後に足す」 | 同じ実体を要する物は 1 つの単位にだけ置く（D-2・D-3）。製品の口・install・検証を通した形は未測定で、本書の Play の検証が初めて通す |
+
+- 制約（本書へ転記した常時契約と program の不変条件）:
+  - 依存は Game → Framework。新しい asmdef の参照を足さない（§3。Selection・Content・Runtime の既存の参照の中に置く）。
+  - Editor の API を Runtime の asmdef に入れない。Unity 側の C# で `record` を使わない。新規・編集する `.cs` は先頭に `#nullable enable`。破棄されうる `UnityEngine.Object` は `== null` / `!= null` で判定する。
+  - テストで `Task.Delay` / `Thread.Sleep` を使わない。
+  - path は `tools/path-budget.json`（repo 相対 150 字）に従う。fixture の asset の path を短くする。
+  - program §6 の I2（検証を通るまで bytes を Unity に使わせない）、I6（Play の準備で全論理 Scene の download を必須にしない）、I7（OSM の契約に SampleGame の Scene 名・Season・Cell を入れない）、I8（BuildSystem 単独は resolver なしで動く）、I10（Player の保護を弱めない）。
+  - program §5.3 の当面の方針「開発では重複を許し、リリースでは重複させない」。Unity の内部 content file を切り貼りしない（正規の directory の単位で扱う）。
+  - 13 章の「時点」の禁止を解かない。
+- 未決事項（A0 の時点）: 計画書 §5.2 の 5 つ（単位の境界と共有の意図、複製の扱い、観測の出し方、登録の個数、上書きとの関係）と §5.1 の接続面 1〜6。本書 §2.2 で決めた。
+- UC ごとの利用者の入力:
+
+| UC | 利用者が選ぶ・入れるもの | 機械が決めるもの（誰がいつ） | 目的からの正当化 |
+|---|---|---|---|
+| U1 単位の分け方を宣言する（利用者 (a)） | 単位の宣言（`BuildUnitLayout`）: 選んだ root（logical key）ごとの単位の名前と、bootstrap の単位の名前。開発時の宣言 | 単位ごとの閉包、閉包をまたぐ複製の量、単位の directory の中身（BuildSystem。build の時の自動導出）。宣言の無い build は単位に分けない（既定値） | 目的の「host が宣言する論理的な分け方」。どの root を一緒に配るかは host の遊び方の知識で、閉包からは導けない（同じ閉包の root を別々に配りたいことも、閉包の違う root を一緒に配りたいこともある）。宣言の無い利用者に入力を増やさない |
+| U2 同じ実体を要する物を宣言する（利用者 (a)） | 同じ実体を要する root の logical key の集合（宣言の中の 1 欄）。開発時の宣言 | その root を置く単位（閉包から導く。§2.2 の D-3）、他の単位がそれを直接参照していないかの検査と、違反の時の理由つきの拒否（build の前。自動導出） | 目的の「同じ実体を要する物」。状態を持つかは型から決められない（計画書 §2。ScriptableObject は不変の設定にもなる）ので、意味を知る host だけが言える。置く単位は機械が導くので、host は依存の file も置き場所も並べない |
+| U3 build と publish をする（利用者 (a)・(c)） | 今の操作のまま（宣言を渡して build し、公開先を渡して publish する） | 単位ごとの identity、単位ごとの manifest、revision の索引（単位の digest・bytes・root の key・複製の量）（自動導出） | 入力を増やさない |
+| U4 選んだ単位を取得する（利用者 (b)） | revision と索引の digest（publish の結果から写す。実行時の操作）、取る単位の名前（bootstrap の単位と追加の単位）。実行時の操作 | 共有の単位を足すこと（K がある revision では常に自動）、単位ごとの pin と検証と install、取得の間の追い出しの保護、cache の単位ごとの状態（自動） | 目的の「選んだ単位だけを取得」。どの単位が要るかは利用者の遊ぶ範囲で決まる。共有の単位は機械が足すので選ばせない。索引の digest は今の pin（revision と manifest の digest）と同じ種類の入力で、head と pin からの供給は S4-4b-2（D-9） |
+| U5 Play で載せる（利用者 (b)） | 登録する installed の単位（U4 の結果）。実行時の操作（本スライスでは検証の driver が行う） | 単位の登録の順（共有 → bootstrap → 名前の ordinal 順。自動）、検証（索引の digest、単位の manifest の digest、単位の identity） | 目的の「選んだ単位の範囲の要求が成り立つ」。Play の入口からの供給は S4-4b-2 |
+| U6 BuildSystem を単独で使う（利用者 (c)） | U1〜U3 と同じ | 同じ | 単位の宣言・計画・publish・索引の読み・取得は SceneResourceMap・resolver・SceneDirector を参照しない（N6） |
+
+自己点検: 目的が求める利用者の入力は、単位の分け方（U1）と同じ実体を要する物（U2）の宣言、取得で選ぶ単位（U4）だけである。配置・閉包・複製・索引・digest・登録の順は機械が決める。宣言の無い利用者の入力と動きは変わらない（N4）。U4 の索引の digest は、今の取得で pin を使う利用者が渡している種類の値と同じで、新しい種類の知識を求めない。
+
+## 2. 意思決定と受け入れ境界
+
+### 2.1 用語（計画書 §2 の 4 つの概念を本書の語に当てる）
+
+- **root:** 選択が選んだ候補（logical key・表現・physical key の GUID）。(a)
+- **閉包:** root ごとの依存の閉包（`BuildDependencySnapshot`）。(b)
+- **単位:** 1 つの生成 root と、その root が参照する物を Unity が集めた正規の Content Directory 1 つ。配布・取得・install・登録の単位。(c)
+- **共有の意図:** host が「同じ実体を要する」と宣言した root。(d)
+- **共有の単位 K:** 共有の意図の root のうち、どの単位の root の閉包にも入らない物を置く単位。要る時だけできる（D-3）。
+- **単位の identity:** 単位の directory の build 名と root の identity と installed の identity。revision の identity と単位の名前から決まる（D-4）。
+- **revision の索引:** 1 つの revision の単位の集合を結び付ける file（`revision.json`）。digest を利用者が pin する（D-5）。
+
+### 2.2 設計の決定（担当が決めた物。理由つき）
+
+- **D-1 宣言は選択の宣言と別の入力にする。** 単位の宣言 `BuildUnitLayout`（public、`OneStarMaker.Build.Selection`）は、bootstrap の単位の名前、root の logical key → 単位の名前の対応、共有の意図の logical key の集合を持ち、`BuildContentRequest` の任意の引数として渡す。`BuildPurposeDeclaration` と resolver は変えない。理由: 何を選ぶか（目的）と、どう配るか（単位）は別の理由で変わる。宣言の無い build（引数なし）は今の 1 directory の経路をそのまま通る（N4）。宣言は全ての選んだ root に単位を割り当てることを求め、割り当ての無い root・存在しない root の key・単位の名前の形の違反（下の D-4）は build の前の構造化 issue にする（黙って既定の単位に入れない）。
+- **D-2 単位の配置は BuildSystem が閉包から導いて検証する（純粋な planner）。** `BuildUnitPlanner`（public の static な関数 1 つ、`OneStarMaker.Build.Selection`、Unity の参照なし）は、root（logical key・kind・表現・physical GUID）、root ごとの閉包の GUID の集合、宣言を受け、単位ごとの root の集合、単位の閉包、複製の表（どの GUID が何個の単位の閉包に入るか）と issue を返す。coordinator が projection（`BuildContentProjection.Roots` の閉包）から入力を作る。理由: 中核の判断を Unity なしで単体テストでき、選択の core と同じ置き場の規則（noEngineReferences）に乗る。public にするのは、Selection の IVT が本番の assembly へ開かない方針（`Selection/AssemblyInfo.cs:5-11`）を変えずに Content から呼ぶためで、BuildSystem を単独で使う利用者が build の前に配置を確かめる口にもなる（A2 のアーキテクチャゲートの 2 を採用）。
+- **D-3 共有の意図の root の置き場所は閉包から導く。** 共有の意図の root S について、S を閉包に含む root の単位の集合を数える（S 自身の閉包は除くが、他の共有の意図の root の閉包と K に置く root の閉包は数える）。(1) 集合が空（他の root から key で引く）→ 共有の単位 K に置く。(2) 集合がちょうど 1 つの単位 → その単位に置く（host が宣言で別の単位に割り当てていたら issue）。(3) 集合が 2 つ以上 → 理由（S と、S を閉包に含む各単位の root の logical key）を示して build の前に拒む（`SharedIdentitySplit`）。K に置いた root の閉包が別の単位に置いた共有の意図の root を含む場合（S1 を K に置き、S1 が `u1` に置いた S2 を参照する）も、S2 の集合が `{u1, shared}` になって (3) で拒む（A2 のアーキテクチャゲートの 4 を採用）。配置は不動点まで繰り返さず、(1) と (2) で決めた後に全ての共有の意図の root の集合を数え直して (3) を検査する 1 回の検証にする。K の名前は Framework が予約する（`shared`。host の単位の名前に使えない）。K の root は bootstrap を取る時に必ず一緒に取る（D-7）。理由: 計画書 §2「同じ単位に置くか明示の key で引く形を求め、それでも満たせなければ診断して拒む」の機械化。K を 1 つに限るのは S4-4b-0 の D1 で測った形の最小の実現で、K を分ける・K を後から足す形は測っていない（後続）。「閉包に含む」は `AssetDatabase.GetDependencies` の閉包であり、Unity の content build が実際に集める集合と同じかは未確認（§2.3 の N2 の未確認、Play の検証の (b) で見る）。
+- **D-4 単位の identity は `<revision>.u.<unit>`。** 単位の名前は `[a-z0-9-]` の 1〜24 字（`shared` は予約）。revision は今の identity（UTC 時刻 + GUID、52 字）のまま。単位の identity は 80 字以内で `ContentManifestValidation.Segment`（128 字、英数字と `-_.`）を満たす。`.u.` を含む identity は単位の identity として予約し、coordinator の今の identity（`.` を含まない）と重ならない。理由: (i) gate は層どうしで revision が同じ予約を拒み（`ContentRevisionGate.Reserve` :101-106）、Unity は同じ build 名の 2 つ目の登録を拒む（S4-4b-0 の R）ので、単位ごとに別の identity が要る。(ii) install の場所（`installed/<contentSet>/<identity>`）・receipt・追い出し・削除の lease が単位ごとにそのまま働く。(iii) 単位の identity から revision を取り出せるが、それを同じ revision の根拠にはしない（D-5）。build の workspace は単位ごとに `work/<target>/<contentSet>/<unit>` に分ける（同じ workspace だと単位どうしが上書きし合う。A2 の代替構成の指摘を採用）。
+- **D-5 revision の同一性は索引の digest で結ぶ。transport manifest の DTO は変えない。** publish の出力は、単位ごとの `<公開先>/<単位の identity>/`（`transport.json` v1 と `content/`）と、`<公開先>/<revision>/revision.json`（revision の索引）である。単位は公開先の直下に今の 1 directory の公開物と同じ形で並ぶので、今の取得元の照会（`IndexedContentOrigin` が revision を指定した照会に `<revision>/transport.json` で答える。:71）で単位の identity を指定して見つかる（A2 の代替構成の配置を採用。後段が LAN の取得元と取得の調停をそのまま使える）。各単位の `transport.json` は今の v1 の形のままで、`revision` は単位の identity、`files`・`sourceFiles`・`index`・`sourceClosure` はその単位の root と閉包の範囲に絞り、`declaration` は全単位で同じ（A2 のアーキテクチャゲートの 7 を採用）。索引は contentSet・revision・target・Unity の版・root schema・bootstrap の単位の名前・共有の単位の名前（無ければ空）・計画の digest（宣言と単位ごとの root の key の正規化した列の SHA-256）と、単位ごとに名前・単位の identity・manifest の SHA-256・content の bytes・root の key の一覧（今の `index` の entry と同じ `(logicalKey, kind, representation)`）、複製の表（2 つ以上の単位に入った source の asset の GUID の数と、`content/` の file の sha256 が単位の間で同じ file の数と bytes）を持ち、並びは値から決まる（同じ build の結果からは同じ bytes）。利用者が pin するのは索引の bytes の SHA-256。取得と登録は、各単位の manifest の digest が索引の entry と一致すること、各単位の identity が索引の revision と単位の名前から作った値と一致することを求める。理由: 名前が同じだけでは合わせない（計画書 §2・§5.1 の 1）。manifest の digest を索引に入れれば、単位の manifest から索引を指す欄は要らず（digest が衝突しない限り索引に載った bytes そのもの。生成 root の bytes も `content/` の file の sha256 で manifest に覆われる）、manifest の DTO と root の serialize の欄を足して単位に分けない build の bytes を変えることも無い（N4）。索引の読みは今の `ContentPurposeIndex` と同じ順（上限 4 MiB と digest、型、版）にする。
+- **D-6 単位は単位の identity の installed revision として、今の install のまま入れる。索引は cache の別の場所に、信用しない写しとして置く。** 単位の install は今の `ContentInstaller` と receipt をそのまま通る（install 先は `installed/<contentSet>/<単位の identity>`）。検証済みの索引の bytes は `<cache root>/indexes/<contentSet>/<revision>.json` に、cache の transaction の中で一時 file と rename で書く。読む側は、この写しを常に呼び手が pin した索引の digest で照合し直し、写しを根拠にしない（写しが無い・合わない時は「索引が無い」）。索引の写しは予算に数えない（大きさは manifest の上限の 4 MiB 以下）が、cache の掃除と追い出しは `indexes/` を消さず、壊れた file として扱わない。理由: install の検証・staging・rename・予算・追い出し・削除の lease・tombstone を単位ごとに変えずに使え、receipt と root の bytes を変えない（初稿は索引を単位の directory に写して receipt に欄を足したが、A2 で単位の配置を代替構成の形に変えたので、単位の install に索引を混ぜずに済む）。追い出しは単位ごとで、K だけが追い出された状態も「一部だけ installed」として見える（D-7）。
+- **D-7 選んだ単位の取得は、索引の digest を対象にした口で、単位ごとに今の取得を呼ぶ。** `ContentUnitAcquisition`（public、`R/Distribution/`）は、索引の bytes の口（呼び手が渡す `IContentArtifactSource`。root は取得元の root で、`<revision>/revision.json` を相対の path で開く）、今の取得元の列、contentSet・target・revision・索引の digest・選んだ単位の名前・予算を受ける。索引を取って digest を照合し、選んだ単位に共有の単位を足し（K がある revision では、どの単位を選んでも K を足す。K の root を他の単位が key で引くかは静的に分からないので、K を欠いた組を作らない）、単位ごとに今の `ContentAcquisition.AcquireAsync` を pin（単位の identity と索引の manifest の digest）で呼ぶ。取得の間は、選んだ全ての単位の key を cache の追い出しの保護に入れる（今の `MakeRoom` は今回の 1 つの key しか守らない。`ContentCacheStore.cs:196-197`。取得の request に「守る key の集合」の任意の欄を足し、install の予約へ渡す）。全ての単位の後に、cache の読み口で選んだ組が全て installed で索引と一致することを読み直し、欠けがあれば失敗にする（A2 のアーキテクチャゲートの 3 を採用）。途中の単位で失敗したら残りを始めずに失敗を返す（install 済みの単位は cache に残り、半端な install は今の規則で公開しない）。選んでいない単位の照会・file は開かない。結果は単位ごとの今の取得の結果の列と、組の状態である。cache の読み口（`ContentCacheStore` の internal と public の包み）は、索引に対して単位ごとに installed（receipt の digest が索引と一致）か無いかを返し、revision として「全体」「一部」「無い」を返す。「取得の途中」は取得の口の状態（今の `ContentAcquisitionState` と同じ形の進行の値）で見分ける。理由: 1 つの単位の取得は今の取得の 1 回（照会・到着の観測・取得元の列の進み方・pin）と同じで、取得元・規則・LAN を作り直さずに使える。単位の集合の規則（索引、K を足す、組の保護と読み直し）だけを新しい口に置く。取得元の head と pin の file から単位の revision を見つけること、取得の合流・取消の粒度・進捗の集計は S4-4b-2（D-9、G25）。
+- **D-8 単位の directory は単位の口でだけ登録できる。** 登録の今の口（installed の pair の `RegisterVerified`、管理下の path の `Register`、上書きの層）は、identity が単位の identity の形（`.u.` を含む）の directory を `InvalidConfiguration` で拒む（native の登録の前。identity は呼び手が渡す値と installed の receipt から得られる）。単位の口は、層ごとに identity が索引から作った値であることを求め、native の登録の後に root の identity が層の identity と一致することを今の `ContentDirectoryIndex.TryCreate`（:44）で確かめる。理由: 単位の directory は普通の installed revision の形をしているので、拒まないと今の installed の pair の口から単独で登録でき、索引との結び付き（N3）を迂回する。初稿は root に serialize の欄（単位の記録）を足す案だったが、単位に分けない build の root の bytes を変え（A2 のアーキテクチャゲートの 8）、root の検査は native の登録の後でしかできない（同 5）ので、identity の形の予約に変えた。予約の判定は名前で受け入れるのではなく名前で拒む側にだけ使い、受け入れの根拠は索引の digest（D-5）である。
+- **D-9 登録の口は session の internal の 1 つの口に限り、Play の入口・起動の key・要求時解決への配線は S4-4b-2 にする。** `ContentDirectorySession.RegisterVerifiedUnits(VerifiedRevisionUnits)`（internal）を足し、層の列は「単位の列（共有 → bootstrap → 他の単位を名前の ordinal 順）と任意の上書き」を引数で受ける形に広げる。単位の session の `VerifiedRevision` は null とし、組は別の property `VerifiedUnits`（索引の digest・revision・登録した単位と各単位の検証済みの値）で持つ（A2 のアーキテクチャゲートの 13 を採用）。要求時解決（`RegisteredDirectoryRoute` / provider）は `VerifiedRevision` が null の session に route を作らない今の分岐をそのまま通り、route を作らない理由に「単位の session は要求時解決に未配線」を区別して出す。本スライスの Play は検証の driver がこの口を呼び、`AssetManagement.InstallContentDirectory` と content の読み口（`LoadContentSceneAsync` / `LoadContentAssetAsync`）で読む。起動の key（`content:*`）、Play ボタン、取得元の head、pin の file は変えない。理由: 本スライスの問いは単位の成立で、入口からの縦断は S4-4b-2 の最初の縦断（bootstrap だけで Play を始める）の一部である。Play の入口と起動の key は bootstrap だけの登録を前提に形を決める方が二度手間にならない。program の行の割り当ての移し替えで、提供する機能・保証・優先順位は変えない（S4-4b-2 の問いに元から含まれる）。program §8 の S4-4b-2 の行の入力を同じ変更で直す（§4）。
+- **D-10 単位に分けた base に上書きを重ねる登録は拒む。** 単位の口に上書きを渡すと `InvalidConfiguration` で拒む（load の前、native の登録の前）。単位に分けない base と上書きの経路は変えない。理由: 上書きの計画（逆引き・作り直せない root の判断）は base の manifest の `sourceFiles` と `sourceClosure` を読み、単位に分けた base ではそれが単位に散る。計画書 §5.3 の推奨（上書きのある Play は上書きに要る base の単位を起動の時に揃える）は S4-4b-2 が持つ。§2.8 に、上書きの記録の 5 欄が索引の digest で成り立つ見込みを書く（接続面 4）。
+- **D-11 SampleGame の宣言は単位に分けない。** 本スライスの Play の検証は合成 fixture で行い、SampleGame の目的の宣言・batch・Play の入口は変えない。理由: SampleGame の規模と構成を設計の基準にしない（program §5.3）。単位を使う製品の利用経路は Framework の public の口（宣言・build・publish・索引・取得）で、その利用者（a）(c) は合成 fixture で再現できる。SampleGame の単位の分け方（季節・Title と Home の bootstrap 等）は host の policy で、S4-4b-2 の縦断で Play の入口から使う時に、その A1 が決める。
+- **D-12 観測は索引と preflight に出す製品の能力にする。** 単位ごとの content の bytes（転送量）、単位の間の複製（同じ source の GUID が入った単位の数の表、同じ sha256 の file の数と bytes）、bootstrap の閉包の大きさ（bootstrap と K の bytes の和）を、索引（D-5）と preflight の `units` の節に書き、索引の public の読み口から読める。閾値は持たない（計画書 §2「閾値は SampleGame の規模で決めない」）。理由: 共通の単位の肥大と複製の量を、Stage II の成立を見直す材料にする（計画書 §2 の観測）。表示の UI は作らない（S5）。
+
+### 2.3 このスライスの問いと、進める最低条件
+
+問いは §1 のとおり。進める最低条件は、次の不変条件と成立条件の全てが、§2.4 の受け入れ条件で示されること。
+
+#### 不変条件（起きてはいけないこと）
+
+- **N1 選んでいない単位の bytes を取得・install しない。** 選んだ単位の取得・install・登録・load の途中で、選んでいない単位の file を取得元から開かず、cache に書かない。
+  - 崩しうる経路: (i) 取得が単位でない location を install に渡し、manifest の外の file まで開く道（今の installer は manifest の file だけを開く。`ContentInstaller.cs:105`）。(ii) 単位の取得が失敗した時に、pin なしの今の取得（head の目的 build を取る）へ黙って切り替える道。(iii) 共有の単位を足す規則（D-7）が「全単位」に広がる道。(iv) Play の検証の driver の fixture の準備が全単位を cache に置く道（対照の round の準備と本番の round の準備の混同）。(v) 取得元の照会が単位の identity でなく revision や head で照会し、別の build を取る道（D-7 は単位ごとに pin で照会する）。
+  - 探索した境界: `ContentInstaller`・`ContentArtifactSource`（Local・HTTP）・`IndexedContentOrigin` の location の解決。未確認: HTTP の取得元に単位の location を渡す形（本スライスの検証は Local の取得元。HTTP は同じ `OpenReadAsync` の相対 path なので経路は同じと読んだが、測らない）。
+- **N2 同じ実体を要すると宣言した root は、1 つの revision の中でちょうど 1 つの単位の directory にだけ入る。** 他の単位の directory に複製されない。宣言と矛盾する分け方は directory を 1 つも作らずに拒む。
+  - 崩しうる経路: (i) 別の単位の root（Scene・prefab）が S を直接参照し、Unity がその単位に S を集める道（D-3 の (3) で塞ぐ）。(ii) host が選択の後に plan へ合成した root（SampleGame の bootstrap の合成のような）の閉包が planner の入力に入らない道（planner の入力は合成の後の projection から作る。§4）。(iii) `AssetDatabase.GetDependencies` の閉包と、Unity の content build が実際に集める集合の違い（script の参照、built-in の resource、`SerializeReference`、Addressables の参照など）。(iv) 同じ GUID を別の logical key（別の表現）の root として 2 つの単位に割り当てる宣言。(v) K に置いた共有の意図の root S1 が、別の単位に置いた共有の意図の root S2 を参照し、K の directory が S2 の写しを集める道（A2 のアーキテクチャゲートの 4。D-3 で K の閉包も数えて塞ぐ）。
+  - 探索した境界: `AssetDependencySnapshotBuilder`（閉包の取り方）、`BuildContentProjection`（閉包の照合）、`UnityContentDirectoryAdapter`（root の生成と build の入力）。未確認: (iii) の違い。Unity の出力は opaque で GUID を読み出せない（18 章）ので、Play の検証で「K から引いた S と、単位の Scene が key で引いた S が同じ 1 つの実体で、状態を共有する」ことで見る（AC-N2b）。
+- **N3 1 つの登録に入る単位は、検証した 1 つの索引に載った bytes だけにする。** 名前（revision・単位の名前・contentSet）が同じだけの別の build の単位、索引の無い単位、索引と digest の違う単位を混ぜない。
+  - 崩しうる経路: (i) 同じ名前の単位を別の publish から写した directory（revision の文字列は GUID を含むが、手で写せば同じ名前になる）。(ii) 単位の directory を今の installed の pair の口（`RegisterVerified`。起動の `AbstractApplicationInitializer.cs:1291` から呼ばれる）や管理下の path の口で単独に登録する道（D-8 で塞ぐ）。(iii) 索引の digest を照合した後、登録の予約の前に installed の単位が入れ替わる道（今の `RegisterCore` は予約の中で base を検証し直す。単位も予約の中で全単位を検証し直す）。(iv) cache の索引の写し（D-6）を、呼び手の pin した digest と照合せずに根拠にする検証。
+  - 探索した境界: `InstalledRevisionVerifier.Verify`（:47-98）、`ContentDirectorySession.RegisterCore`（:151-160）、`ContentDirectoryLayers.RegisterNative`（:94-135）、`ContentRevisionGate.Reserve`。
+- **N4 単位の宣言の無い build・publish・install・登録・上書きの結果を変えない。** 宣言の無い build の生成 root の serialize の欄と entry、`transport.json` の欄の集合と `index`・`sourceClosure`・`declaration` の値（同じ入力の時）、install の結果・receipt・検証、起動の登録、上書きの登録が今と同じ（`files` の sha256 は Unity の出力に依るので比べない）。
+  - 崩しうる経路: (i) manifest の DTO に欄を足して全ての manifest の bytes が変わる道（D-5 で足さない）。(ii) 単位のための欄を receipt・root に足し、全ての build・install の bytes が変わる道（D-6・D-8 で足さない）。(iii) 層の列を単位の列に広げた時に、base 1 つ・上書き 1 つの照合・影・解除の順が変わる道。(iv) coordinator の単位の分岐が workspace・identity・outcome の書き方を宣言の無い build でも変える道。(v) D-8 の identity の形の拒否が、今の identity（UTC 時刻 + GUID）の directory を誤って拒む道。
+  - 探索した境界: 上の各 file の宣言の無い経路。既存のテスト（`ContentDirectorySessionTests`・`ContentOverlaySessionTests`・`BuildContentFullModeTests`・`ContentPurposeIndexPublishTests`・`ContentInstallerTests`・`ContentDeliveryFailureMatrixTests`・SampleGame の `OverlayRegistrationIntegrationTests`・`BuildContentDirectoryIntegrationTests`）が守る範囲。
+- **N5 最初の load の後に単位を登録しない（13 章の「時点」を解かない）。** 単位の層は登録の口の引数だけで決まり、作った session に単位を足す member を持たない。
+  - 崩しうる経路: (i) 層の列や session に単位を足す member を足す道。(ii) 2 つ目の session を install して単位を足す道（`AssetManagement` の 2 件目の拒否、gate の process に 1 つの登録で塞がれている）。(iii) 検証の driver が load の後に別の単位を native で登録する道（製品の口ではないが、検証の結果を「時点」の外の観測で汚す）。
+- **N6 単位の宣言・計画・build・publish・索引の読み・取得・cache の読み口は、SceneResourceMap・resolver・SceneDirector・SampleGame の型を参照しない。** 新しい asmdef の参照を足さない。
+  - 崩しうる経路: (i) planner の入力に `SceneResourceMap` 由来の型（`SceneResource`）を取る道。(ii) 単位の取得を `ContentResolution` の型に置く道。(iii) 検証の都合で Content の asmdef から SampleGame を参照する道。
+- **N7 選んだ単位の組の一部が欠けた・検証に落ちた時、その組を登録しない。** 一部の単位だけで登録して Play を進めない。
+  - 崩しうる経路: (i) 単位の口が検証に落ちた単位を飛ばして残りを登録する道。(ii) 登録の途中（ある単位の native の登録の後）の失敗で、登録済みの単位を残す道（今の巻き戻し・保留の仕組みを単位の列に掛ける）。(iii) 共有の単位が cache から追い出された後に、bootstrap だけで単位の口を通る道（D-7 の K を必ず足す規則を登録の口でも検査する）。(iv) 取得の途中で後の単位の install の追い出しが先に入れた単位を消し、取得が成功を返す道（A2 のアーキテクチャゲートの 3。D-7 の保護と読み直しで塞ぐ）。
+
+#### 成立条件（起きなければならないこと）
+
+- **P1 1 つの宣言から 1 回の build で単位ごとの正規の directory を作り、publish が索引と単位ごとの transport を出す。** 全ての単位の identity が同じ revision から作られ、索引が全単位の manifest の digest を持ち、各単位の root は自分の単位の root の entry だけを持つ。
+- **P2 索引を登録せずに読み、key から単位を引ける。** 未取得の単位も索引から選べる（接続面 2）。
+- **P3 選んだ単位（bootstrap・共有・追加 1 つ）だけを取得・検証・install でき、cache の読み口が単位ごとの状態と revision の「一部」を返す。**
+- **P4 Editor の Play で、bootstrap・共有・追加の単位を最初の load の前に登録し、bootstrap の Scene、追加の単位の Scene と asset、共有の root が読め、取っていない単位の key の要求は成功しない。** 共有の root は、K から引いた物と追加の単位の Scene が key で引いた物が同じ 1 つの実体で状態を共有する。Play の終わりに全て離してから逆順に解除し、登録が 0 件になる。
+- **P5 観測の 3 つ（単位ごとの bytes、複製、bootstrap の閉包の大きさ）を索引の public の読み口から読める。**
+
+### 2.4 受け入れ条件
+
+各条件の後ろの括弧は検証する最低条件。「Play の検証」は §5 の round で、他は offline の EditMode テスト。
+
+- **AC-P1a**（P1、N6）: planner の単体テストで、root 4 つ・単位 3 つ（bootstrap・`u1`・`u2`）・共有の意図 1 つの宣言から、単位ごとの root の集合と閉包、複製の表、K の有無が期待どおりになる。宣言の root の割り当ての欠け・存在しない key・予約名・名前の形の違反は、単位を作らずに issue になる。
+- **AC-P1b**（P1、N4）: fake の adapter で、単位の宣言つきの build が単位の数だけ adapter を呼び、各呼び出しの identity が `<revision>.u.<unit>`、workspace が単位ごとに別、root の entry がその単位の root だけである。outcome は単位ごとの公開 path と index の entry を持つ。1 つの単位の build の失敗は全体の失敗で、result は成功の path を返さない（publish は失敗の result を拒む）。
+  - 合格例: 3 つ目の単位の adapter が失敗し、先に公開した 2 つの単位の `content/<identity>` を消して outcome が失敗を記録する。消せなかった時は outcome が失敗と残った path を記録し、result は失敗である。`work/` の下の workspace は残ってよい（今の coordinator と同じ）。
+  - 不合格例: result が成功の単位の一覧を返す、または残った `content/<identity>` が outcome に記録されない。
+- **AC-P1c**（P1、N3）: publish の単体テストで、`revision.json` が D-5 の欄を持ち、各単位の `<単位の identity>/transport.json` の SHA-256 が索引の entry と一致し、各単位の manifest は今の v1 の検証（`ContentManifestValidation.Validate`、revision に単位の identity を渡す）を通り、`files`・`sourceFiles`・`index`・`sourceClosure` がその単位の範囲だけを持つ。同じ result を 2 回 publish した索引の bytes は等しい。Incremental の build・上書き・単位の宣言の無い result は単位の publish が拒む。
+- **AC-P2**（P2）: 索引の読み口の単体テストで、上限・digest・型・版の失敗の順と答え（`ContentPurposeIndex` と同じ規則）、key（logical key・kind・表現。表現の fallback は 13 章の `ContentEntryTable` と同じ）から単位の名前を返すこと、どの単位にも無い key は「見つからない」を返すこと、単位の間で key が重なる索引は検証の失敗にすることを示す。登録・content の file を開かない。
+- **AC-P3a**（P3、N1）: fake の取得元（`ContentOriginTestSupport` の Local の root）で、bootstrap と `u1` を選んだ取得が `shared`・bootstrap・`u1` の 3 つだけを install し、取得元の照会と bytes の口が開いた相対 path の集合に `u2` の単位の identity が 1 つも無い（取得元の照会と open の記録で数える）。
+- **AC-P3b**（P3、N3）: 索引の digest の不一致、単位の manifest の digest が索引と違う（別の publish の同じ名前の単位を置いた）、単位の `content/` の file の改ざんで、その単位を install せず理由を返し、後の単位の install を始めない。install 済みの単位は cache に残り、読み口は「一部」と答える。
+- **AC-P3c**（P3、N7）: cache の読み口が、取得の前に「無い」、bootstrap・`shared`・`u1` の後に「一部」（単位ごとに installed / 無い）、全単位の後に「全体」、`shared` だけを追い出した後に「一部」（`shared` が無い）を返す。予算を 3 つの単位がちょうど入る大きさにした cache で、`u1` の install の追い出しが同じ取得で入れた `shared` と bootstrap を消さない（消せないなら取得は `BudgetUnsatisfied` 等の失敗で、成功を返さない）。
+- **AC-N3a**（N3）: session の単体テスト（fake の native）で、(i) 単位の identity の形の directory を `RegisterVerified`・`Register`・上書きの層で登録すると、native の登録の前に `InvalidConfiguration`。(ii) 索引の digest と違う索引の写し、索引と manifest の digest が違う単位、索引に無い単位の名前、索引の revision と単位の名前から作った値と違う identity を、どれも native の登録の前に拒み、予約と lease を残さない。(iii) native の登録の後の root の検査（root の identity と層の identity、単位の間の key の重なり）に落ちた時は、登録済みの単位を逆順に巻き戻し、登録 0 件・予約なしで失敗する。(iv) 予約の中の再検証の前に単位の receipt を書き換えた場合も拒む。
+- **AC-N4a**（N4）: 既存の build・publish・install・登録・上書きのテストが変更なしで通る（判定必須の全 EditMode 回帰に含まれる）。宣言の無い build の `transport.json` の欄の集合と `index`・`sourceClosure`・`declaration` の値、生成 root の serialize の欄の集合が、今の code の出力と同じ（単体テスト）。
+- **AC-N4b**（N4）: 今の identity の installed revision を、今までどおり検証・登録できる（D-8 の拒否に掛からない）。receipt の欄は変わらない。
+- **AC-N5**（N5）: 層の列と session に、作った後に単位を足す public・internal の member が無い（型の member の列挙のテスト）。単位の session を install した後の 2 つ目の session の install は今までどおり拒まれる。
+- **AC-N6**（N6）: 製品の asmdef（`Scripts/` の下）の参照が変わらない（file の差分 0）。テストの側に足すのは §3 の probe の asmdef 1 つだけ。planner・索引・単位の取得の型が `SceneResourceMap`・`ContentResolution`・`SceneDirector`・`SampleGame` の名前空間を参照しない（判定 C が `using` と完全修飾を grep で読む）。
+- **AC-N7**（N7）: session の単体テストで、(i) `shared` を欠いた単位の組（bootstrap と `u1`）、(ii) 3 つ目の単位の native の登録が失敗する組で、登録の口が失敗を返し、登録済みの単位を逆順に解除し、予約を返す。部分的な session を返さない。
+- **AC-N2a**（N2）: planner の単体テストで、共有の意図の root S を 2 つの単位の root の閉包が含む宣言（D-3 の (3)）、K に置く共有の意図 S1 が `u1` に置く共有の意図 S2 を参照する宣言（N2 の (v)）、同じ GUID を 2 つの単位に割り当てる宣言（N2 の (iv)）を、理由（S、参照する root の key、単位の名前）つきの issue で拒み、coordinator は adapter を 1 回も呼ばない。D-3 の (2)（1 つの単位だけが参照）は S をその単位に置き、K を作らない。
+- **AC-N3b**（N3、接続面 3）: 層の列の単体テスト（fake の native）で、key の解決の答えが単位の層の順の全ての並べ替えで同じ（単位の間で key が重ならないことによる）。
+- **AC-P4・AC-N2b**（P4、N1、N2）: Play の検証の round R1（§5）で、bootstrap・`shared`・`u1` だけを install した cache（`u2` の directory が cache にも登録にも無い）から、単位の口で登録し、Play の中で次を観測する。(a) bootstrap の Scene と `u1` の Scene と `u1` の asset が content の読み口で載り、class と値が期待どおり（Missing 0）。(b) K の root `ProbeState` を key で引いた物と、`u1` の Scene の component が key で引いた `ProbeState` が同じ実体で、片方に書いた状態をもう片方で読める。(c) `u2` の Scene と asset の key の要求は `EntryMissing`（成功しない）。(d) EnterPlayMode の後から ExitPlayMode の完了までの Unity の Error・Exception 0 件。(e) 全て離してから解除し、native の登録の一覧が 0 件。
+- **AC-P4c**（P4、対照）: Play の検証の round R2（全ての単位を取得して登録）で、R1 の (a)(b) の答えが同じで、`u2` の key も読める。比較の経路は test の側にだけ置く（計画書 §4）。
+- **AC-P5**（P5）: build の索引の読み口が、単位ごとの bytes（`content/` の file の size の和と一致）、複製の表（fixture の共通の texture が `u1`・`u2` の 2 つの単位に入る）、bootstrap の閉包の大きさ（bootstrap と `shared` の bytes の和）を返す。
+
+時点・終了境界の読み違いを防ぐ例:
+
+- AC-P3a の「開いた path に `u2` が無い」: 合格例は、照会と open の記録が `<revision>/revision.json` と、`shared`・`boot`・`u1` の単位の identity の照会と `<単位の identity>/**` だけ。不合格例は、`u2` の単位の identity の照会か `<u2 の identity>/transport.json` の open が 1 回だけある（manifest だけでも開けば不合格）。
+- AC-P4 の (c): 合格例は、要求が `EntryMissing` で失敗し、Play が続く。不合格例は、`u2` の key が別の単位の同じ logical key の物で成功する（索引の key の一意の違反）、または失敗せずに null の handle を返す。
+- AC-N7 の「部分的な session を返さない」: 合格例は、例外が返り、`AssetManagement` に session が install されていない。不合格例は、bootstrap だけの session が返る、または例外の後に保留の記録が無いまま native の登録が残る。巻き戻しの解除が失敗して保留に入り、次の登録の前に再試行される場合は合格とする（今の規則と同じ）。
+
+### 2.5 スライス分割の判断（A1 の終わり）
+
+- 契機: 独立した変更理由の混在（BuildSystem の単位の build と publish、DIST の単位の取得と cache、Runtime の複数の単位の登録）と、高リスクで独立して失敗しうる未知（Unity の content build の集め方と閉包の違い、製品の口を通した複数の単位の登録）。
+- **分けない。** 理由: (1) このスライスが答える問いは「独立に配布・取得できる単位か」で、build と publish だけでは「取っていない単位なしに成り立つ」を判定できず、登録だけでは製品の単位が無い。問いを分けると、前段は「単位の形の directory ができる」までの判定になり、後段の Play で形の誤りが見つかると前段の凍結をやり直す（計画書 §1 の、入れる物の無いスライスと同じ形）。(2) 3 つの変更は 1 つの入力（索引と単位の identity）で結ばれ、どれも既存の口の延長（新しい asmdef・状態の所有者・寿命を作らない）で、独立に公開する価値が無い（前段だけで使う利用者がいない）。(3) 独立して失敗しうる未知は、検証で別々に判定できる: 閉包の違いは AC-N2b の (b)、登録は AC-N3a・AC-N7 と R1 の (d)(e)。Phase B は offline で閉じる順（planner → build と publish → 索引と取得 → 登録 → Play の検証）で進め、各段の受け入れ条件を先に通す（§4）。
+- 割り当ての移し替え（D-9・D-10・D-11）は program の S4-4b-2 の行の入力を直す。提供する機能・保証・優先順位は変えないので担当が決めた（§4 で program を同じ変更で直す）。
+
+### 2.6 ここでは答えない問いと所有する後続
+
+- Play の途中の単位の登録、要求の時点の取得・合流・取消・進捗・期限、先読み → S4-4b-2。
+- Play の入口（Play ボタン、取得の操作、pin の file、取得元の head が単位の revision を指す形）と起動の key で単位を登録すること → S4-4b-2（D-9）。
+- 単位の session への要求時解決（route・provider・record の由来に単位を出す形、`IContentProvider.Id` / `SourceKind`）→ S4-4b-2（D-9）。
+- 単位に分けた base への上書き（上書きに要る base の単位を揃える、上書きの記録の base を索引の digest にする）→ S4-4b-2（D-10）。
+- SampleGame の単位の分け方 → S4-4b-2 の A1（D-11）。
+- 共有の単位を 2 つ以上にする・K を後から足す・K の肥大を分ける → 所有なし（program §10 の U11 に足す）。観測（D-12）が材料。
+- 複製の bytes を hash でまとめる配布と保存、リリースで複製させない形 → program §5.3 の owner の方針のまま（所有なし）。
+- Player での単位 → U10（対象外）と S4-5。
+- 単位の宣言を public の build の入口（X6）に載せる形 → `BUILDSYSTEM_STANDALONE_ENTRY.md` の再開の時（§2.8 の接続面 6）。
+- known-good・cache の掃除の入口が単位を扱う形、cache の索引の写しの掃除 → S4-3c-2。
+- 単位の間で native の id が同じで bytes の違う file（script をまとめた file、URP の `Lit` の shader の file）を並べて登録した時の描画（shader の variant の欠け）。本スライスと S4-4b-0 の Play は `-nographics` で描画を見ない（A2 の代替構成の risk 1）→ S4-4b-2 の A1 が、SampleGame の縦断で描画を見るかを決める。所有が決まらなければ program §10 の U11。
+
+### 2.7 判定定義と停止規則
+
+- **GO:** §2.4 の全ての受け入れ条件が、GO 候補 head の判定必須テスト（§5）と Play の検証の record で満たされ、§2.3 の不変条件に違反する観測が無い。
+- **NO-GO:** どれかの受け入れ条件が満たされない。または不変条件の違反が観測された。Unity の content build が閉包の外の共有の意図の物を単位に複製する（AC-N2b の (b) が別の実体）場合は、D-3 の配置の規則が成り立たないので NO-GO とし、Phase A を新しい revision で再開する（閉包の取り方か、宣言の検査の材料を変える）。
+- 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。スパイクではないので CONDITIONAL ACCEPT は無い。
+- A3 後の例外承認: なし。
+- 決定記録: なし（A3 の後に設ける）。
+
+### 2.8 他の行との境界と、後段から逆算した接続面（計画書 §5.1 の 1〜6）
+
+S4-4b-2 の最小の筋書き（bootstrap と共有の単位だけで Play を始め、要求で `u1` を取って登録して載せる）を本書の形に逆向きに当てた見込み。新しい実測はしていない。
+
+1. **revision の一意の識別:** 索引の digest が単位の集合を一意に決め、各単位は manifest の digest で索引に載る（D-5）。後段の要求の時点の取得も、Play の始めに pin した索引の digest の中から単位を選べば、別の build の同じ名前の単位を混ぜない。成り立つ見込み: あり。
+2. **未取得の単位を登録せずに索引から選ぶ、状態の区別:** 索引の読み口（P2）と cache の読み口（P3）。取得の途中は取得の口の状態。後段が要るのは「この key はどの単位か」と「その単位は installed か」で、両方ある。成り立つ見込み: あり。
+3. **足す順で要求の意味が変わらない、pin・lease・cache の寿命:** 単位の root の key は単位の間で重ならない（P1・AC-P2 の一意）ので、root の要求はどの単位にあるかだけで決まり順に依らない。共有の意図の物は K だけにある（N2）。単位の間で複製された共有でない物（texture 等）は、後から足した単位の版の新しい実体に寄りうる（S4-4b-0 の A2）が、同じ source の同じ bytes なので値は同じで、増えるのはメモリ（計画書 §5.2 で受け入れ済み）。AC-N3b は層の順を並べ替えても key の解決が同じことを offline で見る（初稿の Play の R3 は、製品の口に順を変える test の口を足すことになるので外した。A2 のアーキテクチャゲートの 15）。lease は単位ごとの read lease を gate の予約が持ち、Play の終わりまで保持する（今の方式）ので、後段は予約に単位を足す口を設計すればよい（今は「process に 1 つの予約」。後段が足す member は「時点」の禁止を単位に限って解く変更として後段の A1 が持つ）。成り立つ見込み: あり。ただし後段は、共有でない物の版が後から足した単位に寄ることを、要求の意味の変化と読まない根拠（同じ bytes）を契約に書く必要がある。
+4. **上書きの意味:** 上書きの記録の 5 欄（base の contentSet・revision・target・manifest の digest・宣言の名前）は、revision を索引の revision、digest を索引の digest、宣言の名前を単位の root の宣言の名前（全単位で同じ）に読めば同じ形で照合できる。上書きの影（id による影）は base の全単位の entry に掛ける必要がある。上書きの計画の入力（`sourceFiles`・`sourceClosure`）は単位に散るので、索引か単位の manifest から和を作る必要がある。本書は D-10 で拒み、既存の目的 build 1 つと上書きの経路は変えない（N4）。成り立つ見込み: あり（形の変更は後段）。
+5. **S4-4d の窓:** 本スライスは install を Play の前に終え、登録は今と同じ時点（最初の load の前の 1 回の口）で層の数が増えるだけで、Play の途中の登録・install の途中の reload の窓を作らない。起動の時の複数の登録は、今の base と上書きの 2 層と同じ種類の窓（初回 Scene の統合の間の reload）で、層の数が crash の起き方を変えるかは未確認。本スライスの Play の検証は Domain Reload 無効で、S4-4d の窓を通らない。S4-4d を本スライスの前提に戻さない。後段は Play の途中の登録で新しい窓を作るので、その A1 が評価し直す。
+6. **BuildSystem の単独利用:** 単位の宣言・planner は Selection（Unity・SceneResourceMap を参照しない）、単位の build と publish は Content、索引と取得は Runtime の Distribution に置き、resolver を求めない（N6）。X6 が再開した時、public の build の入力（今は `BuildContentRequest` と internal の snapshot）に単位の宣言を同じ型（`BuildUnitLayout`）のまま載せ、読み口（生成物の root の検査）に単位の identity の形（D-8）と索引の読み口（P2）を含める。単位の規則を X6 で別に実装しない。
+
+他の行との接し方:
+
+- S4-3c-2（cache の保持と修理）: cache の読み口（D-7）は単位ごとの状態を足すが、known-good・掃除の入口は変えない。追い出しは単位ごと（D-6）。
+- S4-3d-3・S5: pin の file と head は変えない。
+- `BUILDSYSTEM_STANDALONE_ENTRY.md`（延期中）: 上の 6。
+
+### 2.9 owner の裁定を待つ項目と、決定済みの項目
+
+- 未決事項（人間の価値判断が要る物）: なし。
+- 担当が決めた物: §2.2 の D-1〜D-12。program の割り当ての移し替え（D-9・D-10・D-11 を S4-4b-2 の入力へ）は、提供する機能・保証・優先順位を変えないので担当が決めた。
+
+### 2.10 本文へ転記した実装制約
+
+- 単位の identity は `<revision>.u.<unit>`、単位の名前は `[a-z0-9-]` の 1〜24 字、`shared` は Framework の予約（D-4）。
+- 単位の登録の順は共有 → bootstrap → 他の単位を名前の ordinal 順。製品の口はこの順を固定し、順を変える test の口を作らない（D-9）。
+- 単位の公開物は `<公開先>/<単位の identity>/`、索引は `<公開先>/<revision>/revision.json`、cache の索引の写しは `<cache root>/indexes/<contentSet>/<revision>.json`（D-5・D-6）。build の workspace は `work/<target>/<contentSet>/<unit>`（D-4）。
+- `ContentTransportManifest` の DTO、`BuildContentRoot` の serialize の欄、install の receipt に欄を足さない（D-5・D-6・D-8）。
+- 新しい asmdef・asmdef の参照を足さない（N6）。
+- `Task.Delay` / `Thread.Sleep` をテストで使わない。新規・編集の `.cs` に `#nullable enable`。`record` を使わない。破棄されうる `UnityEngine.Object` は `== null`。
+- Play の検証の round は製品の口（`ContentDirectorySession` の単位の口、`AssetManagement` の content の読み口）を通し、native の登録を直接呼ばない。
+
+## 3. 責務マップ
+
+| file（新規は ★） | 責務（一文） | 変更理由 | 所有者・寿命 | 依存 | 公開面 | テスト境界 | 現在行数 → 予想 |
+|---|---|---|---|---|---|---|---|
+| ★ `B/Selection/Units/BuildUnitLayout.cs` | host の単位の宣言（bootstrap の名前、root → 単位、共有の意図）を不変の値で持ち、形を検査する | 宣言の形の変更 | 呼び手（build の 1 回） | なし | public | 単体（Unity なし） | 0 → 120 |
+| ★ `B/Selection/Units/BuildUnitPlanner.cs` | root と閉包と宣言から単位の配置・K・複製の表・issue を導く（policy） | 配置の規則の変更 | 呼び手（build の 1 回） | Selection の値 | internal（結果の型 `BuildUnitPlan` は public の読み取り専用） | 単体（Unity なし） | 0 → 260 |
+| `B/Content/BuildContentReport.cs` | request・result・preflight と outcome の記録 | 単位の request の引数、result の単位の一覧、preflight の `units` 節 | 変えない | 変えない | `BuildContentRequest` の任意の引数と `BuildContentResult.Units`（public の読み取り専用） | 既存の単体 | 415 → 500 |
+| `B/Content/BuildContentCoordinator.cs` | 1 つの request の build の orchestration | 単位の宣言があれば単位の build へ委ねる分岐 1 つ | 変えない | 変えない | 変えない | 既存＋単位の fake adapter | 271 → 290 |
+| ★ `B/Content/BuildContentUnits.cs` | 単位ごとの workspace・identity・adapter の呼び出し・公開と、失敗時の全体の巻き戻し（orchestration） | 単位の build の手順の変更 | coordinator の 1 回の build | Content・Selection | internal | fake adapter の単体 | 0 → 220 |
+| `B/Content/UnityContentDirectoryAdapter.cs` | Unity の content build の I/O | 変更なし（単位の identity と単位の projection を今の引数で渡す） | 変えない | 変えない | internal | 既存 | 261 → 261 |
+| `B/Content/ContentTransportPublisher.cs` | 1 つの build の transport の publish | 1 directory の manifest を作る核を単位でも使えるように内側の関数へ分ける | 変えない | 変えない | `PublishUnits`（public）を足す | 既存＋単位 | 227 → 260 |
+| ★ `B/Content/ContentUnitPublisher.cs` | 単位の result から `<単位の identity>/` と `<revision>/revision.json` を staging で作り、読み直して公開する（publish の I/O） | 索引の形の変更 | publish の 1 回 | Content・Runtime の DTO | internal | 単体（一時 root） | 0 → 220 |
+| `R/Distribution/ContentAcquisitionTypes.cs`、`ContentAcquisition.cs`、`ContentInstaller.cs`、`ContentTransportManifest.cs` の install の request | 1 つの対象の取得と install | 取得と install の request に「追い出しから守る key の集合」の任意の欄を足し、`MakeRoom` の保護へ渡す（D-7） | 変えない | 変えない | 任意の欄（public） | 既存＋保護 | 162 → 170、356 → 362、186 → 190、217 → 222 |
+| ★ `R/Distribution/ContentRevisionIndex.cs` | 索引の DTO と読み口（上限・digest・型・版）、key → 単位の照合、観測の値 | 索引の形の変更 | 呼び手 | Distribution の既存の型、`ContentEntryTable` | public（読み口と結果） | 単体 | 0 → 300 |
+| ★ `R/Distribution/ContentUnitAcquisition.cs` | 索引を取り、選んだ単位と K を install する取得の口（orchestration） | 単位の取得の手順の変更 | 1 回の取得 | `IContentArtifactSource`・`ContentInstaller`・`ContentCacheStore` | public | fake 取得元の単体 | 0 → 220 |
+| `R/Distribution/ContentCacheStore.cs` | cache の transaction | 索引に対する単位ごとの状態の読み、索引の写しの書き込み、保護の key の集合、掃除が `indexes/` を消さないこと | 変えない | 変えない | internal ＋ public の包み（`ContentUnitAcquisition` 側） | 単体 | 443 → 490 |
+| ★ `R/Distribution/InstalledRevisionUnits.cs` | installed の単位の組を索引で検証した値（`VerifiedRevisionUnits`）と検証 | 単位の検証の規則 | 登録の予約の間 | `InstalledRevisionVerifier`・索引 | internal（`VerifiedRevisionUnits` は session の `VerifiedUnits` で読む） | 単体（一時 root） | 0 → 180 |
+| `R/ContentDirectoryLayers.cs` | 層の列の native の登録・照合・解決・逆順の解除 | base を単位の列に広げる、native の登録の後の root の identity と単位の間の key の一意の検査（巻き戻し）、単位の identity の形の拒否（D-8）、上書きとの組の拒否 | session（Play の終わりまで） | 変えない | internal | fake native の単体 | 276 → 400 |
+| `R/ContentDirectorySession.cs` | session の登録の口と load と終了 | 単位の登録の口 1 つ、`VerifiedUnits`、今の口での単位の identity の拒否 | 変えない | 変えない | internal | fake native の単体 | 501 → 560 |
+| `R/ContentRevisionGate.cs` | 削除・登録の予約 | 変更なし（N 層の予約は既にある）。単位の identity で重複を見ることをテストで固定する | 変えない | 変えない | 変えない | 既存＋単位 | 303 → 303 |
+| `Runtime/ContentResolution/Directory/RegisteredDirectoryRoute.cs` | 登録した directory の route | `VerifiedRevision` が null の今の分岐の理由に、単位の session を区別して出す（D-9） | 変えない | 変えない | 変えない | 単体 | 155 → 162 |
+| ★ `Tests/Editor/Build/Units/*`（planner・build・publish・索引・取得・session の単体） | offline の受け入れ条件 | — | — | Tests.Editor の既存の参照 | — | — | 0 → 約 1,600 |
+| ★ `Tests/Editor/ContentUnits/`（`[Explicit]` の build・取得・round の case と合成 fixture の asset） | Play の検証（§5） | — | 検証の run | 同上 ＋ 下の probe の asmdef | — | Unity の batch | 0 → 約 600（code） |
+| ★ `Tests/ContentUnitProbes/`（test 専用の Runtime の asmdef `OneStarMaker.Tests.ContentUnitProbes` と `ProbeState`・probe の component） | fixture の Scene と asset が参照する script を Player の target の content build に載せる | fixture の型の変更 | 検証の run | なし（製品の asmdef を参照せず、製品からも参照されない。`OneStarMaker.Tests.Editor` が参照する） | — | Play の検証 | 0 → 約 60 |
+| ★ `tools/s44b1-content-units.ps1` | Play の検証の driver（build・取得・R1・R2 の case を基盤の上で順に呼ぶ） | 検証の case の列の変更 | 検証の run | 基盤（`tools/Harness/`） | — | 基盤の offline test が driver の列を走査する（今の形） | 0 → 約 200 |
+
+- **行数警報:** `ContentDirectoryLayers.cs` は 276 → 約 400（+45%）で、責務は「層の列」のまま（単位の列は層の列の base の部分の一般化で、独立した変更理由ではない）。分けない。分けると照合と解除の順の規則が 2 か所に分かれる。`ContentCacheStore.cs` は 443 → 約 490 で 500 の手前。状態の読みは transaction の内側の読みと同じ変更理由なので分けない（超えたら B は読みの部分だけを別の file の partial に分けてよい。B 適応）。`BuildContentReport.cs` は 415 → 約 500。request と result の型と記録が同居する既存の形のままで、単位の追加は欄の追加だけ。分けない。
+- **test 専用の asmdef:** `OneStarMaker.Tests.Editor` は Editor だけの assembly で、Player の target の content build に載る script を持てない（A2 のアーキテクチャゲートの 1。S4-4b-0 も probe 専用の asmdef を別に作った）。fixture の型のための Runtime の asmdef を `Tests/` の下に 1 つ足す。製品の asmdef と依存の向きは変えない（AC-N6）。
+- **フォルダの選び方:** 単位の宣言と planner を `B/Selection/Units/` に置く（Selection の asmdef、noEngineReferences）。選択と同じ Unity なしの policy で、新しい asmdef も参照も要らない。folder を分けるのはドメインの語（配布の単位）が選択と違うため。単位の build と publish は Content（Unity の I/O と publish の I/O の既存の置き場）、索引・取得・検証は Runtime の Distribution（Player も読む DTO と install の既存の置き場）、登録は Runtime の BuildContent の既存の層と session。
+
+## 4. 実装計画
+
+- 変更対象: §3 の表。加えて同じ変更で、program §8 の S4-4b-1 の行（HANDOFF 名、gate）と S4-4b-2 の行の入力（D-9・D-10・D-11 で移した項目）、§9.1 の利用者表の行、§10 の U11（K を 2 つ以上・後から足す）を直す（Phase A の A3 の commit で直す。Phase B では直さない）。
+- 順序（各段の offline の受け入れ条件を通してから次へ）:
+  1. PR #237 の merge の後の `develop` に base を取り直す（code の差分は無い）。
+  2. 単位の宣言と planner（AC-P1a・AC-N2a）。
+  3. 単位の build（`BuildContentUnits`、report）と publish（AC-P1b・AC-P1c・AC-N4a）。
+  4. 索引の読み口、cache の索引の写しと読み、追い出しの保護、単位の取得（AC-P2・AC-P3a〜c・AC-N4b）。
+  5. 単位の検証と登録（層の列、session の口、今の口での単位の identity の拒否、route の理由）（AC-N3a・AC-N3b・AC-N5・AC-N7・AC-N6）。
+  6. probe の asmdef、合成 fixture と `[Explicit]` の case、Play の検証の driver（AC-P4・AC-N2b・AC-P4c・AC-P5）。B の出口で動作確認の手順を 1 回通す。
+- Phase B から Phase A へ差し戻す条件: §3 に無い状態・依存（asmdef を含む）・所有者・寿命・公開 API が要る。D-3 の配置の規則か D-5 の結び付きの形を変える必要がある。Unity の content build が `GetDependencies` の閉包の外の物を単位に集めて N2 が成り立たない（§2.7 の NO-GO と同じ）。`ContentTransportManifest` の DTO・root・receipt に欄を足す必要が出る。今の取得を pin で呼ぶ形（D-7）で単位を取れない。
+- 対象外を維持する方法: `SampleGame/` の file、`AbstractApplicationInitializer.cs`、`ContentAcquisition.cs` の調停の規則（変えるのは request の保護の欄を install へ渡すことだけ）、`ContentOrigin*.cs`・`IndexedContentOrigin.cs`、`ContentPinFile.cs`、`PlayEntry*.cs`、`ContentResolution/` の route 以外の file、`Scripts/` の下の `*.asmdef` は変えない。範囲の条件は「Phase B の commit が変える file」で数える（program §8 の S2-3 の教訓）。
+
+## 5. テストとレビュー計画
+
+- 単体テスト: §2.4 の offline の受け入れ条件（AC-P1a〜c、AC-P2、AC-P3a〜c、AC-N2a、AC-N3a、AC-N4a・b、AC-N5、AC-N6 の型の部分、AC-N7）を `Tests/Editor/Build/Units/`（Editor の asmdef）と `Tests/BuildContent/Distribution/`（既存の置き場）に置く。planner・索引の読み・install・session は Unity の content build なしで閉じる（fake adapter・fake native・一時の cache root）。
+- 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.Editor.Build.Units`、`OneStarMaker.Tests.BuildContent`、`OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests`、`OneStarMaker.Tests.Editor.Build.ContentOverlaySessionTests`、`OneStarMaker.Tests.Editor.Build.BuildContentFullModeTests`、`OneStarMaker.Tests.Editor.Build.ContentPurposeIndexPublishTests`（C が根拠付きで変えてよい。受け入れ条件の追加ではない）。
+- 判定必須テスト（GO 候補 head）: (1) 全 EditMode 回帰（`pwsh tools/run-tests.ps1`。合格は XML の failed 0 と root result `Passed`。`-nographics` の VFX テスト 25 件の Inconclusive は `step.json` の `failed` の原因として既知で、XML の root result で読む。program §8 の S0-a の教訓）。(2) Play の検証の `[Explicit]` の case（下の build・取得・R1〜R3）。
+- 全 EditMode 回帰の適用除外: なし。
+- 統合・Unity テスト: Play の検証（下）。SampleGame の統合テストは変えない（N4 の回帰として全 EditMode に含まれる）。
+- 操作・実行時・目視条件の検証経路:
+  - 担当: 動作確認は B の出口（B の session が実行できる。別の環境は要らない）。判定 C は判定 C の担当か、判定 C 用に新しく開いた実行担当。
+  - 環境・初期状態: 1 つの検証用 worktree（[Harness README](../../tools/Harness/README.md)「実機の検証の scenario」の基盤の (a) の操作: worktree の用意と事前確認、`run-tests.ps1` の起動と実行件数の検査、run ごとの外部 root、証拠の退避、停止規則）。Unity 6000.6.9f1、Active Build Target は StandaloneWindows64 の Player、Enter Play Mode は Domain Reload 無効（`ProjectSettings/EditorSettings.asset` の今の値）、`-nographics` の batch。基盤は変えない（program §9.1 の S4-4a・S4-4b-0 の行と同じ構成）。driver は `tools/s44b1-content-units.ps1`（基盤の上の case の列。process の起動と終了・worktree の確認・証拠の退避を自分で書かない）で、各 case を `run-tests.ps1 -Filter '^<case の完全名>$' -ExpectedTotal 1` で呼び、run の外部 root（取得元の root と cache root A・B と record の置き場）を `-Environment` で渡す。build の出力先は検証用 worktree の中の `TestResults/bs3-fixture/`（coordinator の許可 root。`BuildContentCoordinator.cs:47-55`）。
+  - 合成 fixture（`Tests/Editor/ContentUnits/Fixture/` の asset と、`Tests/ContentUnitProbes/` の script。固定 GUID）: Scene `Boot`（bootstrap の単位の root）、Scene `SceneU1` と texture `TexU1`（`u1`）、Scene `SceneU2` と texture `TexU2`（`u2`）、共通の texture `TexCommon`（`SceneU1` と `SceneU2` の material が直接参照する。共有の意図にしない）、`ProbeState`（状態を serialize しない field に持つ `ScriptableObject`。共有の意図。どの Scene も直接参照せず、`SceneU1` の probe の component が content の読み口で key で引く）。宣言は bootstrap = `boot`、`Boot` → `boot`、`SceneU1`・`TexU1` → `u1`、`SceneU2`・`TexU2` → `u2`、共有の意図 = `ProbeState`（D-3 の (1) で `shared` に置かれる）。
+  - 操作（`[Explicit]` の case、それぞれ別の Unity process。driver が順に呼ぶ）:
+    1. build の case: 製品の coordinator で単位の宣言つきの Full の build をし、`PublishUnits` で run の外部 root の取得元へ publish する。索引の digest・単位の identity と digest・観測の値（AC-P5）を record に書く。
+    2. 取得の case: Local の取得元（照会と bytes の口を記録する test の包みで、照会した identity と開いた相対 path を record に書く）から、cache root A に `ContentUnitAcquisition` で `boot` と `u1` を取る。cache root B には全単位を取る（R2 の準備。root A と別の root）。両方の cache の読み口の答えと、root A の `installed/` の下の directory 名の一覧を record に書く。
+    3. round R1（cache root A）・R2（cache root B）: test の中で Play に入り、単位の口で登録し、`AssetManagement` に install し、AC-P4 の (a)〜(e) の観測（Scene・asset の class と値、`ProbeState` の参照の同一性と書いた状態の読み、`u2` の要求の結果の値、EnterPlayMode の後から ExitPlayMode の完了までの Unity の log の Error・Exception の件数、解除の後の native の一覧の件数）を record に書いて Play を出る。
+  - 観測と合否: 構造・値の検査だけ（画像は使わない）。合否は §2.4 の AC-P3a・AC-P4・AC-N2b・AC-P4c・AC-P5 と、下の照合の方式。
+  - 保存する証拠と受け渡し: run ごとの外部 root の record（JSON）、`run-tests.ps1` の XML と Unity の log。判定 C は evidence bundle（Artifact Storage、[レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md#保存先とリモートへの配布)）で受け、C' の blind bundle に同じ生の record を入れる。
+- 未知の操作経路の疎通結果と、必要な検証支援・確認地点: 新しい操作経路は無い（S4-4a・S4-4b-0 と同じ `run-tests.ps1` の batch の `[Explicit]` と test の中の Play。batch の test の中で Play に入る前例は `BuildContentDirectoryIntegrationTests.cs:305`）。製品の単位の build・取得・登録を通すことは未実装の機能そのもので、疎通の対象ではない。test 専用の Runtime の asmdef の script が Player の target の content build に載ることは S4-4b-0 の前例（probe 専用の asmdef）と同じ形で、未確認。初回確認は Phase B の動作確認（B が build の case を 1 回通す）。載らなければ B は Phase A へ返す（fixture の型の置き場の変更は asmdef の変更なので）。
+- 人間の判断が必要な条件: なし。
+- 高コスト証拠: なし（Player・R2・人間の観察を使わない）。
+- 判定 C の照合 script の方式: **判定 C の offline 実行。** 判定 C の担当が、record（build・取得・R1・R2 の JSON）を読み、§2.4 の受け入れ条件と下の導出の規則で期待を導いて照合する script を自分で書き、record の複製に対して資格情報・通信の無い環境で実行する。合成の場合（下）を A3 で固定するので、凍結の直前（外部計画レビューの反映の後）に照合の試行を 1 回行う（phase-a.md）。
+  - 導出の規則（人間が読む規則。期待値の file は作らない）: (1) root A の取得の照会した identity は `shared`・`boot`・`u1` の単位の identity だけで、開いた相対 path は全て `<revision>/revision.json` かその 3 つの `<単位の identity>/` の下。(2) cache root A の `installed/` の下の単位の名前の集合は `{shared, boot, u1}`、読み口の答えは「一部」。cache root B は「全体」。(3) R1・R2 の (a) の値は fixture の固定値（Scene の probe の値と texture の幅・高さ）と等しい。(4) R1・R2 の (b) は「同じ実体」かつ「書いた値を読めた」。(5) R1 の `u2` の要求は `EntryMissing`、R2 は成功。(6) R1・R2 とも Error・Exception 0、解除の後の一覧 0。(7) 索引の単位の bytes は record の単位の `content/` の file の size の和、複製の表の `TexCommon` の GUID の単位の数は 2、bootstrap の閉包の大きさは `boot` と `shared` の bytes の和。(8) 必要な record の file（build・取得・R1・R2）が全て在る。
+  - 合成の場合（照合の試行に使う。A3 で固定する）: C-1 全て期待どおりの record（GO）。C-2 root A の照会か open に `u2` の単位の identity が 1 つある（NO-GO、AC-P3a）。C-3 R1 の (b) の参照の同一性が偽（NO-GO、AC-N2b）。C-4 R1 の `u2` の要求が成功（NO-GO、AC-P4 の (c)）。C-5 R2 の `u2` の要求が `EntryMissing`（R2 は対照なので NO-GO、AC-P4c）。C-6 複製の表の `TexCommon` の単位の数が 1（NO-GO、AC-P5）。C-7 R1 の (d) の Error が 1（NO-GO）。C-8 R1 の (e) の解除の後の一覧が 1（NO-GO）。C-9 cache root A の `installed/` に `u2` がある（NO-GO、N1 の (iv)）。C-10 R2 の record の file が無い（NO-GO、必須の証拠の欠落）。
+- 機械検査: `pwsh tools/contract-audit.ps1`（path の予算の検査 9 を含む）、`pwsh tools/docs-audit.ps1`。
+- A0/A1 主担当・モデル・ベンダー: Phase A の主担当（Anthropic の session）。
+- C' 用に予約した担当・モデル・ベンダー: OpenAI（Codex CLI）。Phase A では使っていない（A2 は全て Anthropic）。C' の時点で使えなければ、Phase A〜C に関与していない Anthropic の新しい session とし `独立性制約あり` と記録する（2026-12-05 以降、xAI の経路は使えない）。
+- 独立性の強化条件を満たせない場合の理由: A2 は全て Anthropic の別の担当（主担当の起草と同じ model の、会話を共有しない担当）で行う。xAI は 2026-12-05 以降使えず、OpenAI は C' に予約するので、Phase A の A2 の独立性は「同じ系列の別の担当」に留まる（`独立性制約あり`）。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+- A2 独立レビュー（2026-12-04。3 件とも Anthropic の、起草と会話を共有しない別の担当。起草と同じ model なので `独立性制約あり`。互いの指摘は渡していない）:
+  - **目的レビュー:** 入力は A1 終了時点の §1 の目的・利用者の 2 欄の原文だけ（sha256 `5366917bc786a1f4ba27c626b9fbb73340510127e6596fdd5da1edfe98eaba9c`）。問いは「何を保証すべきか」「何を作らないべきか」の 2 つ。
+  - **アーキテクチャゲート:** 入力は固定 base `dcdc72e48b9fb1e4d9b772238b32da47705e6170` の clean な detached checkout と、本書の固定 copy（sha256 `e4a831756c1ce89907a5a2a3d8a9172bba7033eb23f6a1ff8a947914d3a72698`）。指摘 15 件（major 6、minor 9）。
+  - **A0 だけからの代替構成（high risk）:** 入力は同じ固定 base と、本書の §1 から A0 の欄だけを抜き出した copy（UC の表と A1 の結論の列を除いた物。sha256 `000b2bc41296db8b231b175f0c822462497328bfb95e40010df3d45400e98b0a`）。初稿は読ませていない。
+- A3 統合担当: Phase A の主担当。採否:
+
+| 出所・# | 指摘（要約） | 採否 | 反映 |
+|---|---|---|---|
+| 目的 1 | 選んだ単位の範囲の要求は解決でき、取っていない単位への参照は要求の前に理由を示して失敗する | 一部採用 | 単位の directory の中の直接参照は Unity が単位に集めるので閉じる。key で引く参照は静的に分からず、取っていない単位の key の要求は要求の時点に `EntryMissing` で成功しない（AC-P4 の (c)）。「要求の前」と「どの単位に在るか」の診断は、索引で key から単位を引く要求時解決の仕事で S4-4b-2（§2.6）。本スライスは P2 で索引から単位を引ける所まで |
+| 目的 2〜6 | 同じ実体を要する物は 1 つ、矛盾は build の前に原因つきで拒む、単位ごとの検証と別 revision の混在の拒否、分けない宣言は今と同じ、(c) が単独で使える | 採用（初稿に在る） | N2・D-3、N3・D-5、N4、N6 |
+| 目的（作らない） | 物理配置の手指定、矛盾の自動修正、(b) 向けの単位の自動選択と実行中の取得、差分配布、分けない利用者への新しい入力、BuildSystem から resolver への依存 | 採用（初稿に在る） | D-1〜D-3（配置は導く・拒む）、D-9（実行中の取得は S4-4b-2）、§1 の対象外、N4・N6。K を自動で足す（D-7）のは不変条件を保つための規則で、利用者の範囲を選ぶ policy ではない |
+| ゲート 1 | probe の型を Editor だけの test の asmdef に置くと、Player の target の content build に載らない | 採用 | test 専用の Runtime の asmdef を §3 に足し、AC-N6 を「製品の asmdef の差分 0」に直した。載るかは未確認として Phase B の動作確認で初回確認（§5） |
+| ゲート 2 | internal の planner を Content から呼べない（Selection の IVT は本番の assembly に開かない） | 採用 | D-2 で planner を public の static な関数にした（IVT は足さない） |
+| ゲート 3 | 取得の途中に後の単位の install の追い出しが先に入れた単位を消し、取得が成功を返す | 採用 | D-7 に保護の key の集合と読み直し、N7 の (iv)、AC-P3c の予算の場合 |
+| ゲート 4 | K の root の閉包が別の単位の共有の意図を集め、N2 が破れる | 採用 | D-3 の数え方に K の閉包を含め、N2 の (v)、AC-N2a に場合を足した |
+| ゲート 5 | root の記録の検査は native の登録の後にしかできない | 採用 | D-8 を identity の形の予約（登録の前に拒む）に変え、root の検査は登録の後の巻き戻しとして AC-N3a の (iii) に分けた |
+| ゲート 6 | 複数の process の検証の driver が責務マップに無い | 採用 | §3 に `tools/s44b1-content-units.ps1`、§5 に `-Filter '^…$' -ExpectedTotal 1`・`-Environment`・出力先 |
+| ゲート 7 | 単位の manifest の `index`・`sourceFiles`・`sourceClosure` の範囲が未定 | 採用 | D-5・AC-P1c で単位の範囲に絞る |
+| ゲート 8 | root に serialize の欄を足すと宣言の無い build の root の bytes も変わり、N4 と食い違う | 採用 | D-8 で root の欄をやめ、N4 を欄の集合と値で書き直した |
+| ゲート 9 | AC-N7 の例が矛盾する | 採用 | 「保留の記録が無いまま登録が残る」を不合格にした |
+| ゲート 10 | AC-P4 (d) の窓が曖昧 | 採用 | 「EnterPlayMode の後から ExitPlayMode の完了まで」 |
+| ゲート 11 | AC-P1b の失敗時の境界 | 採用 | 合格例・不合格例を足した |
+| ゲート 12 | 判定 C の合成の場合が足りない | 採用 | C-7〜C-10 を足した |
+| ゲート 13 | 単位の session の `VerifiedRevision` が未定 | 採用 | D-9 で null、組は `VerifiedUnits` |
+| ゲート 14 | receipt の索引の digest で単位が固まる | 採用（形を変えて） | 代替構成の配置の採用で receipt に索引を入れなくなり、経路が消えた。索引の bytes が同じ build の結果で決まることは AC-P1c に残した |
+| ゲート 15 | R3 の順を変える test の口が責務マップに無い | 採用（R3 を外す） | 製品の口に順の test の口を足さず、R3 を offline の AC-N3b（層の並べ替えで key の解決が同じ）に置き換えた |
+| 代替 1 | 宣言は Selection、単位をまたぐ key の重なりを拒む、配置の違反は経路つきで拒む | 採用（初稿と同じ。key の重なりを AC-P2・AC-N3a に明記） | — |
+| 代替 2 | 単位の identity `<revision>.u.<unit>`、索引の digest と manifest の digest で結ぶ | 採用（初稿と同じ） | — |
+| 代替 2 | root schema を上げて revision・単位・計画の digest を root に持たせる | 不採用 | ゲート 8 のとおり宣言の無い build の bytes を変える。索引の manifest の digest が生成 root の bytes も覆うので、root の欄は結び付きに要らない（D-5・D-8） |
+| 代替 3 | 単位を公開先の直下 `<単位の identity>/` に置き、今の取得を pin で単位ごとに呼ぶ。install は無改変、一部の状態は導く | 採用 | D-5・D-6・D-7 を書き直した（初稿は `<revision>/units/<unit>/` と専用の取得で、索引を単位の directory に写していた）。後段が取得元・規則・LAN をそのまま使える |
+| 代替 3 | head が索引を指す（head の版を上げる） | 不採用（後続へ） | head と pin の file から単位の revision を見つけるのは Play の入口の縦断で S4-4b-2（D-9） |
+| 代替 4 | `RegisteredDirectoryRoute` の由来を単位の集合に変える | 不採用（後続へ） | 要求時解決を単位の session に配線しない（D-9）。route を作らない今の分岐で、理由を区別して出す |
+| 代替 5 | 配置の導出を Materialization に置く | 不採用 | planner の入力は GUID の集合の値で、Unity の型を要らない。Selection（noEngineReferences）の方が Unity なしの単体テストの境界と一致する（D-2） |
+| 代替 5 | workspace を単位ごとに分ける | 採用 | D-4・§2.10 |
+| 代替 7 | 単位に分けた base の上書きを別のスライスに分ける | 不採用（初稿の D-10 で拒み、S4-4b-2 へ） | 本スライスは上書きを単位の base に重ねない。分ける対象の作業が本スライスに無い |
+| 代替 8 | 単位の間で id が同じで bytes の違う shader の file を並べた時の描画（`-nographics` では見えない） | 後続へ | §2.6（S4-4b-2 の A1 が SampleGame の縦断で描画を見るかを決める） |
+| 代替 8 | load の前の登録でも複製した状態は経路ごとに分かれる | 採用（初稿に在る） | N2 を load の前の登録でも必須にしている。AC-N2a は Unity なし |
+| 代替 8 | path の長さと 3 層での S4-4d の窓 | 一部採用 | identity の長さは D-4（80 字以内）。cache の path は repo の外で `tools/path-budget.json` の対象外。S4-4d は §2.8 の 5（窓の種類は増えない、層の数の影響は未確認） |
+
+- A2 の観点の再レビューの要否: D-5〜D-8 の書き直しはアーキテクチャゲートと代替構成の指摘の取り込みで、責務の置き場（新しい asmdef は test 専用の 1 つ）を変えた。外部計画レビューで同じ観点を見てもらうので、A2 の再レビューは行わない。外部計画レビューの指摘で設計を変える時は、影響する観点の再レビューの要否をその採否に書く。
+- 目的・利用者の 2 欄は変えていない（目的レビューのやり直しは要らない）。
+- 照合の試行（phase-a.md）は、外部計画レビューの反映の後、凍結の直前に行う。未実施。
+
+## 6. Phase B 実装結果
+
+- 実装:
+- HANDOFF との差:
+- 未実行:
+- implementation head commit:
+- Phase B 担当・モデル・ベンダー:
+
+### 動作確認
+
+- 対象 head:
+- 条件ごとの実行担当・環境・実行したコマンド:
+- 生の観測（出力、事前・事後の観測。合否は書かない）と保存先・状態:
+- 検証経路の期待と違う観測と、B への差し戻し:
+- `未実施` の条件と理由・担当:
+
+## 7. Phase C
+
+- 種別: 発見 / 判定
+- 使用したevidence bundle の取得案内・状態（§0と同じ案内）:
+- 構造適合:
+- 現在の問いを阻害する findings（違反する凍結済み条件 / 常時契約を併記）:
+- 後続スライスへ移送する findings:
+- 実行したテストコマンドと `-Filter`、対象を選んだ理由:
+- テスト結果（XML 上の実行テスト名と件数）:
+- 判定必須のうち未実行:
+- 重い検証を発見段階で限定実行した場合の理由と範囲:
+- 未確認事項:
+- 担当・モデル（実行担当を判断担当と分けた場合は両方）:
+
+## 8. Phase C'
+
+- 担当方式: 人間 / AI
+- 種別と巡:
+- 受け取った決定記録の版:
+- 使用したblind audit bundle の取得案内・状態（§0と同じ案内）:
+- 確認範囲・方法:
+- 判定:
+- 現在の問いを阻害する findings:
+- 後続スライスへ移送する findings:
+- 残存リスク:
+- 監査できなかった範囲:
+- 独立性:
+- 発見 C / 判定 C 結論の事前閲覧・設計実装への関与:
+- 担当・モデル:
+
+## 9. Phase D
+
+[レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md#phase-d-の保存引渡し確認) の「Phase D の保存・引渡し確認」に従う。以下は公開可能な要約だけを記録する。
+
+- C / C' の突合:
+- マージ判断:
+- 必要なEvidenceの保存・取得・必須内容の閲覧確認:
+- 取得案内の引渡し確認:
+- harvest:
+- 削除確認:
+- 通常のtask終了・後始末の状態と未完了事項:
