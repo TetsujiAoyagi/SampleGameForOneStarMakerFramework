@@ -321,6 +321,7 @@
 - 判定 C（2026-12-03）: Claude Sonnet 4.6 / Anthropic、新規 session。judgment-raw.md の取得案内から bundle を fetch し、manifest 全 file hash・base/head を照合して閲覧確認。引継ぎ票の照合に食い違いなし。確認事項: nographics XML（total 3024、passed 2964、failed 0、skipped 35 NUnit Explicit、inconclusive 25 VFX）、graphics XML（total 3024、passed 2989、failed 0、skipped 35 NUnit Explicit、inconclusive 0）、DebugStudio 559 passed exit 0、contract-audit errors 0 exit 0、docs-audit errors 0 warnings 3 exit 0、AC11 cli-query-output.txt にロード側 6 行順序確認・SceneLoad Completed 1 件確認。現在の問いを阻害する欠陥なし。**未完了（判定 C 未完了）:** (1) nographics 凍結コマンドが harness status failed（process exit 2、runner exit 1）。25 件 VFX inconclusive（環境依存、このスライスと無関係）。nographics "failed"（0 test failures）を受理するか、nographics exit 0 を再要求するか、凍結コマンドを `--WithGraphics` に変更するか、owner の判断が必要。(2) C' 未起動（xAI 利用枠不足）。35 件 skipped は NUnit Explicit で Build/Launch 統合テスト、設計どおり。所見は同一 PC の取得案内に保持し、C' 入力に含めない（所在: `C:\Users\void\OneStarMaker\handoff-guides\streaming-s9-4b\judgment-findings.md`）。
 
 - owner 判断（2026-12-03）: 「今回は描画必要ない」「独立性制約ありで受容」「やり切って」。今回の Scene telemetry の判定では、既定の描画なし全件の VFX 25 件 inconclusive と非 0 終了を記録したまま、描画を要しない本件の検証証拠として受け入れる。描画あり全件は取得済みの追加証拠であり、既定実行の exit や outcome は変更しない。Grok は利用不可。C′ は B/C と異なるモデル・新規 session・blind 入力の最低条件を守り、未関与系列を使えない強化条件の不足を独立性制約ありとして owner が受容した。
+- owner 判断後の判定 C（Claude Sonnet 4.6）: 判定 C は GO。描画なし実行の 25 件 inconclusive・runner 非 0 は owner の受容を根拠とし、成功に書き換えない。AC11、DebugStudio 全件、機械検査、対象テストを確認し、現在の問いを阻害する指摘なし。I3 の公開文書の詳細照合は未確認として残した。所見は C′ 入力から隔離し、ローカル固定・別 session の取得未確認。C′ の担当は所見内の推測によらず、B/C と異なる実モデルを選ぶ。
 ## 8. Phase C'
 
 未着手。
