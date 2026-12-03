@@ -6,6 +6,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
+using System.Runtime.ExceptionServices;
 using System.Runtime.Serialization;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -285,8 +286,12 @@ namespace OneStarMaker.Tests.Editor.Spikes.UnitAppend
                 var d = new Dir(step.Directory);
                 // 例外の時も cleanup が解除できるよう、呼ぶ前に台帳へ入れる。
                 _dirs.Add(d);
-                var ok = d.Backend.Register(UnitBuilds.Output(_run.Root, step.Directory));
-                var listing = Listing();
+                // 登録が例外で拒まれた時も、その直後の一覧の件数を record に残す（HANDOFF の AC4・AC7。拒否の直後の一覧は
+                // 後の行のどこにも出ないので、ここで読まないと失われる）。例外は一覧を書いた後に投げ直し、StepAsync が error に書く。
+                var ok = false;
+                Exception? failure = null;
+                try { ok = d.Backend.Register(UnitBuilds.Output(_run.Root, step.Directory)); }
+                catch (Exception ex) { failure = ex; }
                 var roots = new List<string>();
                 if (ok)
                 {
@@ -294,21 +299,38 @@ namespace OneStarMaker.Tests.Editor.Spikes.UnitAppend
                     catch (Exception ex) { roots.Add("unreadable: " + ex.Message); }
                 }
                 end["handleValid"] = ok;
-                end["listing"] = listing;
-                end["listingCount"] = listing.Count;
                 end["rootsOfHandle"] = roots;
                 end["identityMatched"] = roots.Count == 1 && roots[0] == E.IdentityOf(step.Directory);
+                WriteListing(end, failure);
+                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
                 return ok;
+            }
+
+            // 一覧の読みが失敗しても、先に起きた登録・解除の例外を失わない（一覧の読みの例外は listingError に残す）。
+            private static void WriteListing(JsonObject end, Exception? pending)
+            {
+                try
+                {
+                    var listing = Listing();
+                    end["listing"] = listing;
+                    end["listingCount"] = listing.Count;
+                }
+                catch (Exception ex) when (pending != null)
+                {
+                    end["listingError"] = ex.GetType().FullName + ": " + ex.Message;
+                }
             }
 
             private bool Unregister(RoundStep step, JsonObject end)
             {
                 var d = _dirs.FirstOrDefault(x => x.Name == step.Directory) ?? throw new InvalidOperationException(step.Directory + " is not registered by the round.");
-                d.Backend.Unregister();
-                _dirs.Remove(d);
-                var listing = Listing();
-                end["listing"] = listing;
-                end["listingCount"] = listing.Count;
+                // 登録と同じく、解除が例外を投げた時も直後の一覧を残してから投げ直す。失敗した物は台帳に残し、後始末が解除を試みる。
+                Exception? failure = null;
+                try { d.Backend.Unregister(); }
+                catch (Exception ex) { failure = ex; }
+                if (failure == null) _dirs.Remove(d);
+                WriteListing(end, failure);
+                if (failure != null) ExceptionDispatchInfo.Capture(failure).Throw();
                 // 解除の直後の、離した物の == null（帰属の手がかり。答えに使わない）。
                 end["droppedNull"] = _dropped.Select(x => (object?)new JsonObject { ["label"] = x.label, ["null"] = x.asset == null }).ToList();
                 return true;
@@ -359,7 +381,10 @@ namespace OneStarMaker.Tests.Editor.Spikes.UnitAppend
                 var held = new Held(step, d) { Scene = scene };
                 var roots = scene.GetRootGameObjects();
                 end["roots"] = roots.Select(x => x == null ? "null" : x.name).ToList();
-                held.Root = roots.FirstOrDefault(x => x != null && E.RootObjectNames.Contains(x.name)) ?? roots.FirstOrDefault(x => x != null);
+                // GameObject には ?? を使わない（Unity の偽 null。AGENTS.md）。1 つ目を受けて == null で 2 つ目に落とす。
+                var root = roots.FirstOrDefault(x => x != null && E.RootObjectNames.Contains(x.name));
+                if (root == null) root = roots.FirstOrDefault(x => x != null);
+                held.Root = root;
                 held.LoadSnapshot = ObjectSnapshot(held.Root);
                 _held.Add(held);
                 return (true, held, idValue);
