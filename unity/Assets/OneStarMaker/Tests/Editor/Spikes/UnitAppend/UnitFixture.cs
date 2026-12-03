@@ -93,14 +93,14 @@ namespace OneStarMaker.Tests.Editor.Spikes.UnitAppend
             CreateShader(E.U3Shader, E.U3ShaderName);
             var materials = new Dictionary<string, Material>();
             foreach (var mat in E.Materials) materials[mat] = CreateMaterial(mat);
-            var state = CreateState();
+            CreateState();
             // Scene は Scene 内の Renderer が material を直接参照し、ProbeBoth の _state が StateSo を指す（SceneU1d・SceneU3 は空）。
             WithScenes(() =>
             {
                 foreach (var scene in E.Scenes)
                 {
                     var expected = E.SceneOf(scene);
-                    CreateScene(scene, expected, expected.Materials.Select(m => materials[m.Material]).ToArray(), expected.HasState ? state : null);
+                    CreateScene(scene, expected, expected.Materials.Select(m => materials[m.Material]).ToArray(), expected.HasState);
                 }
             });
             AssetDatabase.DeleteAsset(Stage);
@@ -185,7 +185,7 @@ namespace OneStarMaker.Tests.Editor.Spikes.UnitAppend
             return AssetDatabase.LoadAssetAtPath<Material>(PathOf(item));
         }
 
-        private ScriptableObject CreateState()
+        private static void CreateState()
         {
             var so = ScriptableObject.CreateInstance(ProbeType(E.State));
             var serialized = new SerializedObject(so);
@@ -199,17 +199,21 @@ namespace OneStarMaker.Tests.Editor.Spikes.UnitAppend
             AssetDatabase.CreateAsset(so, stagePath);
             AssetDatabase.SaveAssets();
             Commit(stagePath, PathOf(E.StateSo));
-            var loaded = AssetDatabase.LoadAssetAtPath<ScriptableObject>(PathOf(E.StateSo));
-            if (loaded == null) throw new InvalidOperationException("StateSo was not imported.");
-            return loaded;
+            if (LoadState() == null) throw new InvalidOperationException("StateSo was not imported.");
         }
 
-        private void CreateScene(string item, SceneExpectation expected, Material[] materials, ScriptableObject? state)
+        // StateSo は Scene を作る直前に path から読み直す。CreateState の後に持ち続けた参照は、Scene の作り直し
+        // （NewScene の Single）をまたぐと _state に入らなかった（2026-12-03 の B の測定の run で、build された全ての
+        // SceneU1・SceneU2 の _state が null になり、layout の Scene の file が StateSo の file に依存していなかった）。
+        private static UnityEngine.Object? LoadState() => AssetDatabase.LoadAssetAtPath(PathOf(E.StateSo), ProbeType(E.State));
+
+        private void CreateScene(string item, SceneExpectation expected, Material[] materials, bool withState)
         {
             var stagePath = Stage + "/" + item + ".unity";
             var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            Body(expected.RootName, materials, expected.Probes, state);
+            Body(expected.RootName, materials, expected.Probes, withState);
             if (!EditorSceneManager.SaveScene(scene, stagePath)) throw new InvalidOperationException("Scene save failed: " + item);
+            CheckSavedState(item, stagePath, expected, withState);
             // stage の Scene を消す前に別の空の Scene へ移る。
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
             Commit(stagePath, PathOf(item));
@@ -217,7 +221,7 @@ namespace OneStarMaker.Tests.Editor.Spikes.UnitAppend
 
         // probe を持つ GameObject。Transform・MeshFilter・MeshRenderer の後に、期待の並びの順で probe を付ける（HANDOFF §2.1.1）。
         // ProbeBoth の _state は state を指すか空（state が null の Scene）。
-        private static GameObject Body(string name, Material[] materials, IReadOnlyList<ProbeExpectation> probes, ScriptableObject? state)
+        private static GameObject Body(string name, Material[] materials, IReadOnlyList<ProbeExpectation> probes, bool withState)
         {
             var go = new GameObject(name, typeof(MeshFilter), typeof(MeshRenderer));
             go.GetComponent<MeshFilter>().sharedMesh = Resources.GetBuiltinResource<Mesh>("Cube.fbx");
@@ -235,11 +239,35 @@ namespace OneStarMaker.Tests.Editor.Spikes.UnitAppend
                 {
                     var stateField = so.FindProperty("_state");
                     if (stateField == null) throw new InvalidOperationException(E.Both + " has no _state.");
+                    var state = withState ? LoadState() : null;
+                    if (withState && state == null) throw new InvalidOperationException("StateSo could not be loaded for " + name);
                     stateField.objectReferenceValue = state;
                 }
                 so.ApplyModifiedPropertiesWithoutUndo();
+                if (p.FullName == E.Both && withState)
+                {
+                    so.Update();
+                    // objectReferenceValue は型の合わない物や破棄された物を黙って null にするので、書いた後に読み直す。
+                    if (so.FindProperty("_state")!.objectReferenceValue == null)
+                        throw new InvalidOperationException(E.Both + "._state stayed null in " + name);
+                }
             }
             return go;
+        }
+
+        // 保存した Scene の YAML で、ProbeBoth の _state が StateSo の固定 GUID を指す（または空である）ことを確かめる。
+        // 黙って null のまま build すると、測る経路（Scene の copy から読む StateSo）が無いまま round が走る。
+        private static void CheckSavedState(string item, string stagePath, SceneExpectation expected, bool withState)
+        {
+            if (!expected.Probes.Any(p => p.FullName == E.Both)) return;
+            var text = File.ReadAllText(Disk(stagePath));
+            var match = Regex.Match(text, @"(?m)^\s*_state: \{fileID: (-?\d+)(?:, guid: ([0-9a-f]{32}))?");
+            if (!match.Success) throw new InvalidOperationException("No _state in the saved scene " + item);
+            var referenced = match.Groups[1].Value != "0";
+            if (withState && (!referenced || match.Groups[2].Value != FixedGuid(PathOf(E.StateSo))))
+                throw new InvalidOperationException("The saved scene " + item + " does not reference StateSo: " + match.Value.Trim());
+            if (!withState && referenced)
+                throw new InvalidOperationException("The saved scene " + item + " references an object in _state: " + match.Value.Trim());
         }
 
         private static Type ProbeType(string fullName)
