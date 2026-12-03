@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `判定 C 待ち`（revision 1 発見 C 済み、AC11 新証拠取得）
+- status: `C′ 待ち`（revision 1 判定 C 完了）
 - branch: `codex/streaming-s9-4b`
 - implementation base commit: `cde54c45`（2026-12-02 の `origin/develop`。PR #233 の merge commit）
 - implementation head commit: f9c194713c092dffdc18ebe6e8213d3fc1e9b1fc
@@ -16,9 +16,9 @@
 - harvest to: `unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md`（name、形、欠測）、`12-telemetry.md`（Level の設定）、`05-scene.md` §5.12（要求の結末）、`tools/DebugStudio/src/DebugStudio.Cli/README.md`（読む口）、`docs/handoff/STREAMING_S9_PROGRAM.md` §3.1 と §12（観測を足す経路の実測、L1・L2 の行）
 - Phase A snapshot の取得案内・状態: revision 1 の先行版は動作確認・発見 C が取得照合済みだが、§5.1 が抜けていた。凍結 commit `90144f8e5dd7bdbafe7a1bd263ac19f0cff1513e` から §1〜§5.1 を収録し直した版を、同一 PC の `phase-a-revision1-complete.md` にローカル固定済み（未昇格）、受取未確認。Git 外の補助 file は無い（判定 C の照合 script なし）。
 - Phase B result snapshot の取得案内・状態: revision 1 は同一 PC の取得案内 `phase-b-revision1.md` にローカル固定済み（未昇格）、動作確認担当が取得・内容照合済み。revision 0 は発見 C 向けにローカル固定・取得確認済み。
-- evidence bundle の取得案内・状態: revision 1 の判定 C / C′ 共通の固定生証拠を同一 PC の `final-judgment-revision1.md` にローカル固定済み（未昇格）、判定担当の受取未確認。先行の判定用 `judgment-c-r1-guide.md` と AC11 `ac11-revision1-recovered-run.md` は進行担当が取得照合済み。発見用は `discovery-revision1.md`、発見 C が取得照合済み。revision 0 の証拠とは区別する。
+- evidence bundle の取得案内・状態: revision 1 の判定 C / C′ 共通の固定生証拠を同一 PC の `final-judgment-revision1.md` にローカル固定済み（未昇格）、判定担当が取得・59 file hash と内容を照合済み。先行の判定用 `judgment-c-r1-guide.md` と AC11 `ac11-revision1-recovered-run.md` は進行担当が取得照合済み。発見用は `discovery-revision1.md`、発見 C が取得照合済み。revision 0 の証拠とは区別する。
 - C' blind bundle の取得案内・状態: revision 1 の共通生証拠と同じ bundle の blind 用案内は同一 PC の `final-blind-revision1.md` にローカル固定済み（未昇格）、受取未確認。C の所見は含めない。revision 0 の blind 入力とは区別する。
-- revision 1 引継ぎ票: 次は別 session の判定 C。§0〜§8、完全版 Phase A snapshot `phase-a-revision1-complete.md`、Phase B result、判定 C / C′ 共通の `final-judgment-revision1.md` を取得・照合する。§6 の旧 timeout と新 run は区別し、新 run の CLI・NDJSON・driver の一致を確認する。§7 の既定全 EditMode 不成立は成功へ書き換えず、同スライスに対する既存 owner 判断の適用範囲と対象テスト・不足を判定担当が確認する。例外順序比較の CTS dispose 直接観測の不足も凍結条件に照らす。判定 C と C′ は同一の固定生証拠を使い、C の所見を blind 入力から隔離する。旧 revision 0 の結果を新 head の合格にしない。マージ・Phase D は行わない。
+- revision 1 引継ぎ票: 次は別 session の最終 C′。可変 HANDOFF と PR、発見 C・判定 C の所見は読まず、所見を含まない `final-blind-revision1.md` の取得案内だけで共通固定 bundle を取得・照合する。base / head は §0 の値。B / C と異なるモデル、新規 session、blind 入力を守る。高リスクの未関与系列を使えない場合の owner 受容と制約を記録する。マージ・Phase D は行わない。
 - 旧 revision 0 の引継ぎ票（履歴。revision 1 には適用しない）: 次の担当は判定 C。凍結した Phase A は revision 0、base と head は上の欄が正である。発見 C と判定用の実行状況は §7、AC11 の観測と未完了の証拠は §6 を参照する。全 EditMode の未完了 run は §7 の原記録を確認し、原因と再検証を扱う。AC11 の既存原記録を収録し、判定担当側で取得・閲覧する。Unity と sandbox 外実行、DebugStudio と証拠へのアクセスが必要。判定 C / C' の bundle は同一 head から生成し、C' に C の所見を渡さない。高リスクの C' に必要な未関与系列の担当は現時点で利用できず、確保するか owner の判断が必要。停止規則は §2 と §4。
 
 文書にモデル・製品の担当割当を書かない。
@@ -360,7 +360,7 @@
 - **Revision 1 発見 C（2026-12-04）:** GPT-6-Luna / OpenAI、新規 session。Phase A / B と発見用 bundle を取得し manifest・全 file hash、base / head と固定差分を照合。Phase A の先行 snapshot は §5.1 が抜けており、凍結 commit の固定内容を別途読んだ。構造・凍結条件・失敗経路に、現在の問いを阻害する実装欠陥を確認せず。GO 判定ではない。`contract-audit.ps1` は exit 0、errors 0 / warnings 0。Unity のテスト・実行比較、AC11 と判定必須テストは未実施。所見は別に保持し、C′ の入力には含めない。
 - **Revision 1 判定 C の実行（2026-12-04）:** 別 session（GPT-6-Luna / OpenAI）が凍結済み `pwsh tools/run-tests.ps1` を空 filter で実行。Unity 6000.6.9f1 は自然終了 exit 2、runner exit 1、step failed。XML は total 3030 / passed 2970 / failed 0 / skipped 35 / inconclusive 25。25 件は描画なしの VFX PlayTests。XML の root Passed を凍結コマンド成功に読み替えない。新 head の `SceneDirectorTelemetryTests` 20 件は全て Passed。`dotnet test tools/DebugStudio/DebugStudio.sln` は 559 passed / failed 0 / skipped 0、exit 0。contract audit は errors 0 / warnings 0、docs audit は errors 0 / 既存 warnings 3、いずれも exit 0。
 - **base / head の例外順序比較:** 既存 test asmdef の共有 API だけを使う同一の一時 fixture で、base と head の両方で同じ 5 件を実行し、各 5/5 Passed、Unity / runner exit 0。Show 失敗・取消（閾値 0、非 throw alert 購読者）、finally Hide、Add / Unload memory alert、body と FinishSpan alert の競合の観測は一致。Hide 失敗後の linked token が外側の取消に応答する事は確認したが、CTS dispose 自体を直接観測していない。全出口の同等性を証明するものではない。fixture と両 run の XML・ログ・step は上記判定用生証拠に収録。判定 evidence を取った implementation head の local tag は `evidence/streaming-s9-4b/2`。
-- **判定 C 未完了 / C′ 未開始:** AC11 の新しい操作証拠は §6 で取得・進行担当が照合済みだが、判定担当は未確認。既定全件 run は不成立のまま。判定 C は未完了で、C′ は未開始。描画ありの全件追加取得は実施していない。revision 1 の C′ は B と C に異なるモデル、新規 session、所見を含まない blind input が最低条件。高リスクの未関与系列が使えない場合は §0 の owner 受容どおり独立性制約を明記する。
+- **Revision 1 判定 C（2026-12-04）:** GPT-6-Luna / OpenAI、新規 session。共通 bundle の 59 file を取得し、manifest・hash・base/head・AC11 run/session/CLI/NDJSON、全件 XML と exit、base/head 比較、DebugStudio・監査と I3 を照合。判定 C は GO、現在の問いを阻害する欠陥なし。既定全 EditMode の runner exit 1 / Unity exit 2 と VFX 25 件 inconclusive は、同じ Scene telemetry 判定についての §7 の owner 受容を今回も適用し、成功終了に書き換えない。AC11 の先行 attempt の期限切れと helper 強制終了、run-end 不在、CTS dispose の直接観測なし、全例外経路未網羅は限界として残す。判定所見は `judgment-findings-revision1.md` にローカル固定済み（未昇格）、受取未確認。blind bundle には含めない。
 - **後続への入力:** Architecture §12 の SceneLifecycleManager に「滞在時間計測なし」とある記述は実装と矛盾し、base 時点でも誤り。今回の凍結条件の個別要件には含まれず、現在の問いを阻害する欠陥には分類しない。公開文書の修正候補として後続へ送る。
 
 - 発見 C: Claude Opus 4.6 / Anthropic、新規 session。固定 bundle を取得し base / head と manifest を照合。構造、凍結条件、失敗経路をレビューし、現在の問いを阻害する指摘なし。GO 判定はしていない。contract audit は errors 0、warnings 0。未確認は Unity 全 EditMode、DebugStudio 全件、docs audit、AC11 の判定用証拠引渡しと、I3 の公開文書の詳細照合。所見は同一 PC の取得案内に分離して保持し、C' 入力へ含めない。
