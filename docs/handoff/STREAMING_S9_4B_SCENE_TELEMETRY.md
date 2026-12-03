@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1 凍結、Phase B 待ち）
+- status: `動作確認待ち`（revision 1 Phase B 実装済み）
 - branch: `codex/streaming-s9-4b`
 - implementation base commit: `cde54c45`（2026-12-02 の `origin/develop`。PR #233 の merge commit）
-- implementation head commit: 未固定
+- implementation head commit: f9c194713c092dffdc18ebe6e8213d3fc1e9b1fc
 - revision 0 implementation head commit（履歴）: 34521db397dbc969c2f97f6a441f38a0fd516ea0
 - A3 凍結記録: revision 1 を凍結。2026-12-04、owner が外部レビュー後の確認・必要な修正と凍結を指示した。revision 0 の記録は §5.1 に残す。凍結版の commit SHA は PR 状態ブロックと起動指示で渡す。
 - risk: `high`（Telemetry Contract v3 の name と payload 形の追加、DebugSocket の wire に載る値、SceneDirector と `SceneLifecycleManager` の経路への計装、起動時の既定値の変更）
@@ -15,10 +15,10 @@
 - expires: 2027-01-31
 - harvest to: `unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md`（name、形、欠測）、`12-telemetry.md`（Level の設定）、`05-scene.md` §5.12（要求の結末）、`tools/DebugStudio/src/DebugStudio.Cli/README.md`（読む口）、`docs/handoff/STREAMING_S9_PROGRAM.md` §3.1 と §12（観測を足す経路の実測、L1・L2 の行）
 - Phase A snapshot の取得案内・状態: revision 1 の凍結 commit `90144f8e5dd7bdbafe7a1bd263ac19f0cff1513e` の §1〜§5 を同一 PC の取得案内 `phase-a-revision1.md` に収録。C / C′ 向けにローカル固定済み（未昇格）、受取未確認。Git 外の補助 file は無い（判定 C の照合 script なし）。revision 0 の取得確認済み snapshot とは区別する。
-- Phase B result snapshot の取得案内・状態: revision 1 は未生成。revision 0 は発見 C 向けにローカル固定・取得確認済み。
+- Phase B result snapshot の取得案内・状態: revision 1 は同一 PC の取得案内 `phase-b-revision1.md` にローカル固定済み（未昇格）、受取未確認。revision 0 は発見 C 向けにローカル固定・取得確認済み。
 - evidence bundle の取得案内・状態: revision 1 は未生成。revision 0 の共通生証拠は同一 PC にローカル固定済み（未昇格）。
 - C' blind bundle の取得案内・状態: revision 1 は未生成。revision 0 の blind 入力は同一 PC にローカル固定済み（未昇格）。C の所見は別に保持。
-- revision 1 引継ぎ票: 次は Phase B。§0〜§5 と差し戻し履歴の §6〜§8 を読み、§5.1 revision 1 の外部レビューを照合する。対象 revision 1 の base と実装 head の状態は上の欄が正、引き継ぐ commit は起動指示と PR 状態ブロックで渡す。既存実装の修正とテスト追加、公開契約の改訂を §2〜§5 に従って行い、契約・責務・停止規則を超える設計判断が必要なら Phase A に戻す。Unity Editor はコンパイル確認まで、Unity バッチテストと判定は別 session の Phase C。Unity と証拠へのアクセスが必要。旧 revision 0 の証拠は履歴であり新 head の合格ではない。C / C′ の所見は blind 入力から隔離する。マージ・Phase D は行わない。
+- revision 1 引継ぎ票: 次は動作確認の実行担当。§0、§5、§6 と revision 1 の凍結条件を読み、AC11 の検証経路と旧証拠の再利用可否を確認する。Phase A snapshot は同一 PC の取得案内 `phase-a-revision1.md`、Phase B result は `phase-b-revision1.md`（ともにローカル固定・未昇格、受取未確認）。Unity と証拠へのアクセスが必要。Unity batch tests、base と新 head の例外経路の実行比較、追加テストのコンパイル・実行と判定は別 session の Phase C。旧 revision 0 の証拠は新 head の合格ではない。C / C′ の所見は blind 入力から隔離する。マージ・Phase D は行わない。
 - 旧 revision 0 の引継ぎ票（履歴。revision 1 には適用しない）: 次の担当は判定 C。凍結した Phase A は revision 0、base と head は上の欄が正である。発見 C と判定用の実行状況は §7、AC11 の観測と未完了の証拠は §6 を参照する。全 EditMode の未完了 run は §7 の原記録を確認し、原因と再検証を扱う。AC11 の既存原記録を収録し、判定担当側で取得・閲覧する。Unity と sandbox 外実行、DebugStudio と証拠へのアクセスが必要。判定 C / C' の bundle は同一 head から生成し、C' に C の所見を渡さない。高リスクの C' に必要な未関与系列の担当は現時点で利用できず、確保するか owner の判断が必要。停止規則は §2 と §4。
 
 文書にモデル・製品の担当割当を書かない。
@@ -329,6 +329,14 @@
 - **A3 の凍結（2026-12-02）。** owner が 2 巡目の後に凍結を指示した。対象は revision 0（この commit の本文）。U1 は推奨案。次の担当は Phase B。凍結の後に設計判断を変える時は、Phase A を revision 1 として再開する。
 
 ## 6. Phase B 実装結果
+
+### Revision 1
+
+- P1 の記録用 catch と finally の例外保持を除き、base の Show / Hide / memory alert / FinishSpan の順序を復元。Architecture §28 と program L2 に欠測と読解限界を追加した。既存の Show 取消・Hide 失敗テストを改訂し、Show 非取消、合流、Unload Show / Hide、メモリ alert、body と span alert の競合、finally Hide 後の linked CTS の挙動を検査するテストを追加した。Cancel callback の既存テストは維持した。
+- `pwsh tools/contract-audit.ps1`: errors 0 / warnings 0。`pwsh tools/docs-audit.ps1`: errors 0 / 既存 harvest warnings 3。`dotnet test tools/DebugStudio/DebugStudio.sln --nologo --filter "FullyQualifiedName~Telemetry|FullyQualifiedName~Cli"`: 226 passed、exit 0。
+- Unity Editor のコンパイル、Unity batch tests、base / 新 head の例外順序の実行比較、追加テストの実行、AC11 は未実施。静的な base 照合とテスト追加は実測の代替ではない。特に CTS の切断・dispose の到達と alert 回数を Phase C で比較確認する。revision 1 の Phase B snapshot はローカル固定済み、受取未確認。
+
+### Revision 0（履歴）
 
 - 実装担当: Codex / OpenAI。Scene の phase と要求の結末、Level 設定、DebugStudio の表示と保存 file の CLI を追加した。`SceneDirectorTelemetryTests` に phase、通常と合流、保留・再要求、Off・Summary、sink と表示の失敗を追加し、取消の test と wire roundtrip を拡張した。
 - `dotnet test tools/DebugStudio/DebugStudio.sln --nologo`: 全件成功。`pwsh tools/contract-audit.ps1`: errors 0、warnings 0。`pwsh tools/docs-audit.ps1`: errors 0、既存の harvest 警告 3 件。Unity 6000.6.9f1 Editor のコンパイルは成功。
