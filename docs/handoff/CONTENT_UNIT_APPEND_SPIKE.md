@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b の A1 が S4-4b の前に置いた行 S4-4b-0。分け方は §2.8）
-- status: `C`（発見 C の再レビューで差し戻し 1 巡目の 2 件の解消を確かめ、阻害する指摘は無い。次は判定 C。GO 候補 head は `5f82c515`）
+- status: `C`（判定 C の実行担当が GO 候補 head `5f82c515` で判定必須テストを実行し、証拠を固定した。次は判定 C の判断担当）
 - branch: `claude/content-unit-append-spike`（PR の base は `develop`）
 - implementation base commit: `fd4f84345bf2e0e9541ea1b635b1b7c83ab46e16`（`develop`、2026-12-03）
 - implementation head commit: `5f82c51575f4c144dabfcf228cc86f660ec8820f`
@@ -17,13 +17,14 @@
 - harvest to: [実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（新しい節「同じ revision の単位を load の後に足す（Editor、6000.6.9f1）」と「測り直し」）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の「時点」「測った設定」（実測の在処を足す。**禁止は解かない**。解くのは製品の口で確かめる S4-4b）、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §5.3 の配布粒度と §8 の S4-4b-0・S4-4b の行。実験の code は製品に残さず git 履歴に置く（S2-1・S4-4a と同じ）
 - Phase A snapshot の取得案内・状態: ローカル固定済み（未昇格）。§5 の判定 C の合成の場合 S-1〜S-48 と期待する答え（README、`expectations.json`。内容は凍結の直前の commit `6be6e848` の §5 から機械的に切り出した）を task `s4-4b-0-content-unit-append` に `evidence stage` で固定し、別の process の `fetch` で 2 file の一致を確かめた（2026-12-03）。取得案内は A3 の統合担当がこの PC の手元の取得案内の置き場に置いた（reference と packageSha256 はそこにだけある）。引渡し先は判定 C の担当（と C'）で、Phase B には渡さない。照合 script 本体は判定 C の offline 実行で、snapshot に入れない。凍結の前の照合の試行（§5.1）の script と合成の record も入れない
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
+- 判定 C の測定の run の証拠の取得案内・状態: ローカル固定済み（未昇格）。判定 C の実行担当が GO 候補 head `5f82c515` の測定の run（RunId `jc-20261203-a`。run の root 全体の zip と file ごとの sha256 の表）、`-DryRun` の `driver.jsonl`、全 EditMode 回帰（AC12）の XML・step・log、`ScenarioDriver.Tests.ps1` と `contract-audit.ps1` の出力の 12 file を task `s4-4b-0-content-unit-append` に `evidence stage` で固定し、別の process の `fetch` で 12 file の sha256 の一致を確かめた（2026-12-03）。取得案内はこの PC の手元の取得案内の置き場（Phase A snapshot と同じ所）に置いた。引渡し先は判定 C の判断担当。判定 C の所見を含まない
 - 動作確認の run の証拠の取得案内・状態: 未保存（RunId `oc-20261203-a` の run の root と外部 root は、この PC の動作確認の worktree にだけある。`evidence stage` していない）。対象は implementation head `f74a1665` で、発見 C の差し戻しの修正で head が `5f82c515` に変わったので、GO 候補 head の判定の入力にはならない（§7）。B の差し戻しの限定の run（RunId `rB3`、§6「発見 C の差し戻し 1 巡目の修正」）も B の session の record で、判定の入力にしない
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（実行担当と判断担当。進行役が別々に起こす）。GO 候補 head は implementation head（§0 の欄の `5f82c515`）。
-  - 次の作業: 実行担当は §5 の判定必須テストを GO 候補 head で行う。検証用の worktree で driver の `-DryRun`（26 の case の順）を確かめてから測定の run を 1 回（`Builds` と 24 の round と `Verdict`）通し、`UnitVerdictTests`、`ScenarioDriver.Tests.ps1`、全 EditMode 回帰（AC12）を実行し、run の root を `evidence stage` で固定して取得案内を判断担当に渡す。この測定の run が、GO 候補 head での検証経路の操作・実行時の証拠を兼ねる（動作確認の run `oc-20261203-a` と B の `rB3` は入力にしない）。判断担当は Phase A snapshot（S-1〜S-48 と期待する答え）で自分の照合 script を offline で確かめてから、record を §2.1.1・§2.4・§2.5 で自分で読み、取り直し（印・U3・`PreU` が切れた時・record の前提の外れ）を決めて実行担当に `-Only <round>` で同じ RunId の続きを頼み、全ての試行を読んで答え A・D・O（O-B なら R も）と判定を §7 に書く。補助の `UnitVerdict` の答え（`verdict.json`）は使わない（§2.2 の (k)）。
+  - 次の Phase・役割: 判定 C の判断担当（実行担当は §7「判定 C（実行担当）」で判定必須テストの実行と証拠の固定を終えた。取り直しが要れば進行役が実行担当を起こす）。GO 候補 head は implementation head（§0 の欄の `5f82c515`）。
+  - 次の作業: 判断担当は §0 の「判定 C の測定の run の証拠」の取得案内で証拠を `fetch` して読む（測定の run `jc-20261203-a`、AC12、`UnitVerdictTests`、`ScenarioDriver.Tests.ps1`。実行の事実は §7「判定 C（実行担当）」）。この測定の run が、GO 候補 head での検証経路の操作・実行時の証拠を兼ねる（動作確認の run `oc-20261203-a` と B の `rB3` は入力にしない）。判断担当は Phase A snapshot（S-1〜S-48 と期待する答え）で自分の照合 script を offline で確かめてから、record を §2.1.1・§2.4・§2.5 で自分で読み、取り直し（印・U3・`PreU` が切れた時・record の前提の外れ）を決めて実行担当に `-Only <round>` で同じ RunId の続きを頼み、全ての試行を読んで答え A・D・O（O-B なら R も）と判定を §7 に書く。補助の `UnitVerdict` の答え（`verdict.json`）は使わない（§2.2 の (k)）。
   - 読む範囲: 既定（§0〜§8）。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
-  - 必要な権限: repo の読み書き。実行担当は Unity の batch（`run-tests.ps1` と driver。最初の実行から sandbox 外の承認済み経路）と、Artifact Storage の `evidence stage`。判断担当は Artifact Storage の `fetch`（Phase A snapshot と測定の run の証拠）。資格情報の新しい登録と network の外部への配布は要らない。
+  - 必要な権限: repo の読み書き。判断担当は Artifact Storage の `fetch`（Phase A snapshot と測定の run の証拠）。取り直しの実行担当は Unity の batch（driver。最初の実行から sandbox 外の承認済み経路）と、Artifact Storage の `evidence stage`。資格情報の新しい登録と network の外部への配布は要らない。
   - 停止規則: 製品の code・設定・asmdef の参照の変更が要るなら止めて owner へ返す。未判定の行き先は §2.5 の判定定義のとおり（harness・fixture の作りの誤り・環境は B へ、前提が偽・R の未判定・残る印・語で読めない挙動は owner へ返して Phase A）。Unity の終了 stall と hang は `tools/Harness/README.md` の停止規則と §2.5 の「試行の採否・hang・終了の stall」に従う。阻害する指摘が出て B へ戻すと決まったら、判定用の残りの検証は実行しない。
   - 引き渡さないもの: 発見 C・判定 C の所見と決定記録は C' に渡さない（Phase B result への転載も含む）。Phase A snapshot は B に渡さない。
 - 進行の条件（2026-12-03、動作確認から C' の完了まで。引継ぎ票を書き換えても残す）:
@@ -589,6 +590,23 @@ S4-4b の A1 は、program の行 S4-4b の前に本書（S4-4b-0）を置き、
 - Unity のテスト: 実行していない。判定必須（測定の run、`UnitVerdictTests`、`ScenarioDriver.Tests.ps1`、全 EditMode 回帰）は全て判定 C が GO 候補 head `5f82c515` で行う。
 - 巡の数: B と発見 C の差し戻しは 1 巡（上限 4）。
 - 発見 C の担当・モデル・ベンダー: Claude Code の session（Anthropic）。B と同じ系列の別 session なので `独立性制約あり`（owner の受容の既定による）。
+
+### 判定 C（実行担当）
+
+- 種別: 判定 C の実行担当。§5 の判定必須テストを実行し、生の結果を固定して判断担当へ渡す。答え・判定・取り直しの要否は書かない（判断担当が決める。§5、§2.2 の (k)）。
+- 開始時の照合: HEAD が起動指示の `27ab3b50` で作業ツリーは clean。implementation head `5f82c515` は HEAD の祖先で、`5f82c515` から HEAD までの差は本書だけ。PR #236 の状態ブロックの `引き継ぐ commit`（`27ab3b50`）・implementation base / head（`fd4f8434` / `5f82c515`）が一致。
+- 環境: 検証用の checkout X（基盤の既定の置き場の既存の物）は run の前に HEAD が `5f82c515`、detached、`git status --porcelain` が空。Unity の process は 0。driver と offline test はこの worktree（`27ab3b50`）から呼んだ。
+- 実行したコマンドと生の結果:
+  1. `& ./tools/s44b0-unit-append.ps1 -RunId jc-dry-20261203 -Head 5f82c515... -DryRun` → `Builds`、`AloneU1-1`〜`LateOverlayRestack-3`（8 種 × 3）、`Verdict` の 26 の case が順に出て exit 0。
+  2. `& ./tools/s44b0-unit-append.ps1 -RunId jc-20261203-a -Head 5f82c515...`（sandbox 外）→ 2026-12-03T04:10:49Z〜04:36:47Z、exit 0。`driver.jsonl` は `run-start` 1（`mode=run`、`commit` と checkout X の `head` が `5f82c515`、X の `unityVersion` 6000.6.9f1、`priorQuarantines` 空）、`case-start`・`restore`・`case-end` 各 26、`test-run` 27、`in-use` 52、scenario の行 26。`quarantine` 0。26 の `case-end` 全てで `base` が `ok`、試行は全て 1。27 の `test-run` 全てで `status=passed`、`unityExitCode` 0、`childExitCode` 0、`terminationConfirmed` 真（実行件数は各 round と `Builds` が 1、`Verdict` は `UnitVerdictTests` 69 と `UnitVerdictReport.Judge` 1）。scenario の行の `unityExitCodePresent`・`gitStatusSame` は全て真。26 の case の `after.*` の `git status --porcelain` は全て空。run の後の checkout X は HEAD が `5f82c515` で `git status --porcelain` が空。証拠は `evidence/<case>/1/` が 26、`.missing.txt` は 0、record は 25（`Builds` と 24 の round）。
+     - record の `unity-log` の `Log` 以外（観測の写しで、読みではない）: `Builds` に `Warning` 6（`Pipeline: No RuntimePipelineConfig asset found ...`）、`LateOverlayRestack-1`〜`-3` の各 record に `Error` 1（phase `op:register:O2`、`Failed to register manifest because another manifest with that name was already registered. Build name: 'unit-O'`）。他の record に `Log` 以外の行は無い。
+     - **Unity の終了 stall:** `Builds` の Unity（PID 11636）が XML の完成（13:13:23 ローカル、Passed 1）の 4 分後も残り、step が無かった。README の停止規則の条件（command line が checkout X の project、作成 13:10:51 が run の開始 13:10:49 の後、親がこの run の `run-tests.ps1` の pwsh（PID 31984）、thread 1 本で 15 秒に CPU 時間 15.1 秒の増加）を確かめ、13:18:17 に CIM の `Terminate` で止め、`forced-termination-note.md` を run の root の `base/Builds/1/` に置いた。この case の `test-run` の `unityExitCode` 0・`terminationConfirmed` 真は自然終了の証拠ではない。他の 25 の case の Unity は自然に終了した。原因の調査はしていない（停止規則）。
+  3. `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1 -ResultPath <scratch>` → exit 0、20 executed、0 failed（`PASS S4-4b-0 the unit append scenario dry-run passes Builds, 24 rounds and Verdict in order and starts no Unity` と走査の test を含む）。
+  4. `pwsh tools/run-tests.ps1 -OutputRoot <TestResults/jc-ac12>`（空 filter、この worktree の project。code は `5f82c515` と同じ。sandbox 外）→ 2026-12-03T04:37:20Z〜05:04:50Z。XML の root result `Passed`、total 3178、passed 3108、failed 0、inconclusive 25（全て `SampleGame.Tests.Rendering.Vfx`）、skipped 45。`UnitVerdictTests` は 69 件 Passed、spike の `[Explicit]` の test（`UnitRounds` 8・`UnitBuilds` 1・`UnitVerdictReport` 1）は Skipped。`step.json` は `status=failed`・`exitCode=1`（`failure` は `Inconclusive のテストがあります` と `Unity process が正常終了しませんでした: 2`）。Unity は自分で終了した（終了コード 2、stall なし）。AC12 の除外に当たる失敗は無い（failed 0）。
+  5. `pwsh tools/contract-audit.ps1` → errors 0、warnings 0（検査 1〜9）。
+- 証拠の固定: 上の 1〜5 の生の出力（run の root 全体は 0 byte の file を含むので zip 1 つにし、中の file ごとの bytes と sha256 の表を添えた）を `evidence stage` で固定し、別の process の `fetch` で 12 file の一致を確かめた。保護名に当たる file 名は無く、メールアドレス・秘密らしい文字列も無いことを grep で確かめた。取得案内の在処と状態は §0。
+- 判定必須テストのうち未実行: なし。取り直し（印・U3・`PreU` が切れた時・record の前提の外れ）は判断担当が record から決め、要れば `-Only <round>` で同じ RunId `jc-20261203-a` の続きを実行担当に頼む。
+- 判定 C の実行担当・モデル・ベンダー: Claude Code の session（Anthropic）。B・動作確認・発見 C とは別 session。
 
 ## 8. Phase C'
 
