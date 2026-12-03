@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-1。分割の計画は [CONTENT_UNIT_DELIVERY_PLAN.md](CONTENT_UNIT_DELIVERY_PLAN.md) revision 1。分け方の判断は §2.5）
-- status: `B`（Phase A の revision 3 を A3 で凍結した（2026-12-04。下の A3 凍結記録）。次は Phase B。revision 2 の経緯は §5.3、revision 3 の採否は §5.2 の 2・3 巡目と最終確認、照合の試行は §5.4）
+- status: `B`（Phase B と動作確認が完了した（2026-12-04。§6）。次は発見 C。Phase A の revision 3 は A3 で凍結した（2026-12-04。下の A3 凍結記録）。revision 2 の経緯は §5.3、revision 3 の採否は §5.2 の 2・3 巡目と最終確認、照合の試行は §5.4）
 - branch: `claude/content-unit-build`（PR #237 の head `dcdc72e4` の上に切った。#237 は 2026-12-04 に `develop` へ merge 済み（merge commit `4917bd9c`）で、`dcdc72e4` は `develop` の祖先。PR の base は `develop`）
 - implementation base commit: `4917bd9c`（`develop`、2026-12-04。#237 の merge で、`dcdc72e4` と code・文書の差は無い。A1・A2 の読みは `dcdc72e4` で行った）。Phase B は開始の時の `develop` に base を取り直す（§4）
-- implementation head commit: `未固定`
+- implementation head commit: `93c2ad1b0d95b1d9f1b191503c01eff6f0a9f4c2`
 - A3 凍結記録: owner（root）、2026-12-04、Phase A の revision 3（凍結版はこの記録を含む commit。凍結した内容は A3 の統合案 `201039781f3859bcea3fca9204b556603c318ff5` の本書に、§0 の status・凍結の記録・取得案内の状態・票、§5.1 の照合の試行の行、§5.2 の最終確認の記録を足した物）。根拠: owner の会話「あいよ、レビューされてBlockerなし 凍結しよ」（外部計画レビューの最終確認（2026-12-03T17:54Z、対象 `20103978`。阻害なし・修正の要求なし）の後）。revision 1・2 は凍結していない
 - risk: `high`（生成器の出力の形、配布と install の形、Runtime の登録の個数を変える。公開 API を足す。並行処理と reload の窓は新しく作らない（§2.8）が、program の行の risk のまま）
 - owner: root（依頼者）
@@ -17,14 +17,15 @@
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の個数と、「DIST transport と disk cache の境界」「目的 build の索引と選択」に並ぶ単位の索引の節、[18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md) §4「選択済み content の Content Directory build」「配信用 transport の公開境界」、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §5.3 と §8 の S4-4b-1・S4-4b-2 の行、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（製品の経路で単位を作って載せた実測）
 - Phase A snapshot の取得案内・状態: ローカル固定済み（未昇格）。中身は §5 の合成の場合 C-1〜C-17 と期待の答え（A3 凍結 script は無い。判定 C の照合 script は offline 実行で、判定 C が凍結版から書く）。取得案内は owner の手元の取得案内の置き場にあり、別 process の取得で 2 file の一致を確かめた（2026-12-04）。読み手は判定 C。Phase B には渡さない
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
+- 動作確認の run の証拠の取得案内・状態: 未保存（RunId `b1-check3` の run の root と外部 root は、この PC の Phase B の worktree と基盤の外部 root にだけある。`evidence stage` していない）。Phase B の session が implementation head で取った（§5 の「担当: 動作確認は B の出口」）。判定 C が判定の入力にするかは判定 C が決める（§6 の「動作確認」）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装。owner が別 session で起こす）。
-  - 次の作業: §4 の順（開始の時の `develop` に base を取り直す → planner → build と publish → 索引と取得 → 登録 → Play の検証）で実装し、§5 の driver と fixture を作る。開始の時に、渡された commit の本書で A3 凍結記録・対象 revision（revision 3）・この票の次担当 B を照合する。
-  - 読む範囲: 既定（全節）。
-  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。
-  - 必要な権限: Unity（batch の test と Play。`run-tests.ps1` と §5 の driver）、sandbox 外の実行（Artifacts・Unity）。資格情報は要らない。
-  - 停止規則: §2.7 と §4 の Phase A へ差し戻す条件。凍結済みの条件（§2）を変える必要が出たら実装を止めて owner へ返す。
-  - 引き渡さないもの: Phase A snapshot（判定 C 用。Phase B に渡さない）。C' 用の入力はまだ無い。
+  - 次の Phase・役割: 発見 C（Phase C の一次レビュー）。
+  - 次の作業: implementation base `4917bd9c` から implementation head `93c2ad1b0d95b1d9f1b191503c01eff6f0a9f4c2` までの差分を、§3 の責務マップとの構造適合、§2.2〜§2.4 の条件、§6 の B の結果（HANDOFF との差を含む）と動作確認の観測に照らしてレビューし、§7 に書く。差し戻しが要れば B へ戻す。
+  - 読む範囲: 既定（§0〜§8）。§6 の「HANDOFF との差」は発見 C が採否を決める（B では閉じない）。
+  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
+  - 必要な権限: repo の読み取り。Unity の batch（`run-tests.ps1`、§5 の driver）は発見 C が根拠付きで要ると決めた時だけ。資格情報の新しい登録、network の外部への配布、Artifact Storage は要らない。
+  - 停止規則: 製品の code・設定・asmdef の参照の変更が要るなら止めて B へ戻す。凍結済みの条件（§2）を変える必要が出たら owner へ返す。batch の Unity が XML の完成の後に終わらない時は `tools/Harness/README.md` の停止規則で止め、止めた時刻・PID・確かめた値の note を run の証拠に置く（動作確認の build の case で 2 回出た。§6）。
+  - 引き渡さないもの: Phase A snapshot（判定 C の合成の場合の期待）は発見 C に渡さない（引渡し先は判定 C と C'）。
 
 ### 実測の方法
 
@@ -455,19 +456,44 @@ S4-4b-2 の最小の筋書き（`common` と bootstrap の単位だけで Play �
 
 ## 6. Phase B 実装結果
 
-- 実装:
-- HANDOFF との差:
-- 未実行:
-- implementation head commit:
-- Phase B 担当・モデル・ベンダー:
+- 実装: §3 の file を §4 の順で実装した（base の取り直しは不要だった。開始の時の `develop` は `4917bd9c` で、branch の祖先）。製品の `Scripts/` の下の `*.asmdef` は変えていない。commit は `6a92d506`（製品と単体テスト）、`c4b0e163`（probe・fixture・case・driver）、`e2b21b98`（動作確認の 1 回目で見つけた fixture の直し）、`93c2ad1b`（単位の workspace の置き場の直し）。
+  - 単位の宣言と planner（`Scripts/Editor/Build/Selection/Units/`）: `BuildUnitLayout`（単位の木・bootstrap・root の単位・asset の持ち主）、`BuildUnitIssue`、`BuildUnitPlanner`（祖先の列・閉包・複製の表。兄弟の asset は `SiblingAssetInClosure` で直し方の LCA の単位を付けて拒む。表現の分割・root の重複・持ち主の無い root・root の無い単位も拒む）。adapter は `Scripts/Editor/Build/Materialization/SceneResourceUnitLayout.cs`（folder を segment で大小文字を区別せずに比べ、D-1 の (i)〜(iv) と拒否の issue を返す）。
+  - build と publish: `BuildContentUnits.cs`（単位ごとの identity `<revision>.u.<unit>`・workspace `work/<target>.units/<contentSet>/<unit>`・公開。失敗の時は公開済みの単位を消し、消せなかった物を `UnitContentLeftBehind` で outcome に残す）、`ContentUnitPublisher.cs`（全ての単位を公開してから索引 `revision.json` を最後に公開する。やり直しは digest の同じ単位を再利用し、違えば失敗。索引の entry を build の result の entry と照合する）。`ContentTransportPublisher.cs` は公開の芯を単位と共用する形に分け、単位の result を今の `Publish` で拒む。`BuildContentReport.cs`・`BuildContentProjection.cs`・`BuildContentCoordinator.cs` に単位の request・result・issue の code を足した。
+  - 索引と取得（`Scripts/Runtime/BuildContent/Distribution/`）: `ContentRevisionIndex.cs`（読み口と検証、`Ancestors`・`WithAncestors`・`FindUnitOf`・`BootstrapClosureBytes`）、`ContentUnitAcquisition.cs`（`AcquireAsync` と読み口 `Inspect`）、`ContentCacheStore.Units.cs`（索引の写し `indexes/<contentSet>/<revision>.json`。最後の単位を消した transaction で写しを消す）。追い出しの保護の key は `ContentAcquisitionTypes.cs`・`ContentTransportManifest.cs`・`ContentAcquisition.cs`・`ContentInstaller.cs`・`ContentCacheStore.cs` で install へ渡す（調停の規則は変えていない）。
+  - 登録: `InstalledRevisionUnits.cs`（索引の写しの pin・祖先の欠け・各単位の再検証）、`ContentDirectoryLayers.cs`（単位の層の列、今の口での単位の identity の拒否（D-8）、単位への上書きの拒否（D-10）、索引による key の単位の解決と `UnregisteredUnit`（D-13）、native の id の衝突の拒否（D-14））、`ContentDirectorySession.cs`（`RegisterVerifiedUnits`。`BuildIdentity` は revision、`VerifiedRevision` は null、`VerifiedUnits` を持つ）、`ContentDirectoryIndex.cs`、`RegisteredDirectoryRoute.cs`（単位の session の理由）。
+  - 単体テスト: `Tests/Editor/Build/Units/`（planner・adapter・build と publish・session。fake の adapter と fake の native）、`Tests/BuildContent/Distribution/`（索引・取得。fake の取得元）。
+  - Play の検証: probe の asmdef `Tests/ContentUnitProbes/`（`OneStarMaker.Tests.ContentUnitProbes`。`ProbeState` と Scene の probe `UnitProbe`。参照なし）。`Tests/Editor/ContentUnits/`（`ContentUnitCases` の `[Explicit]` の `Build`・`Acquire`・`R1`・`R2`、合成 fixture `Fixture/` と `ContentUnitFixture`、record の型、source の遮断の patch `source-cutoff.patch`）。driver `tools/s44b1-content-units.ps1`（scenario `s44b1`、checkout X、`Build` → `Acquire` → `R1` → `R2`。R1・R2 に遮断の patch を当てる）。`OneStarMaker.Tests.Editor` に probe の asmdef の参照を 1 つ足した（§3 の表のとおり）。record は外部 root の `rec/<case>.json`（`build`・`acquire`・`r1`・`r2`）で、観測の値だけを書き合否を書かない。fixture の固定値（probe の tag と値、texture の幅・高さ・pixel の式、GUID）は `ContentUnitFixture` の定数と fixture の asset が正。pixel の hash は `GetPixels32` の並びの r・g・b・a の bytes の SHA-256。
+- HANDOFF との差（発見 C が採否を決める）:
+  1. **単位の report の置き場:** D-12 の「preflight の units の節」ではなく、report の directory の `units.json` に書いた。宣言の無い build の preflight・outcome の bytes を変えないため（AC-N4a）。
+  2. **fixture の texture の形式:** png ではなく Texture2D の `.asset`（CPU で読める、mip なし、RGBA32、Point）。`*.png` はこの repo で Git LFS の管理で、source の遮断の patch（`git apply`）が LFS の file を消せないため。名前（`TexCommon`・`TexU1`・`TexU2`）と置き場は §5 のまま。
+  3. **SceneResourceMap を asset にしない:** build の case が memory に作る（`ContentUnitFixture.CreateMap`）。SceneGraph の Editor の機能（`SceneResourceGenerator`・`SceneVolumeSceneReader`）が `FindAssets("t:SceneResource")` で project の全ての SceneResource を走査するので、fixture の node を asset にすると製品の graph の作業に混ざるため。このため source の遮断の対象から SceneResourceMap が外れる（memory の物は build の process の終わりで無くなる）。Scene の payload を持たない `Group` は、payload の無い description を持たせた（description の無い node は materializer が `MissingDescription` で拒む。下の動作確認の 1 回目）。
+  4. **単位の名前:** node の identity のまま `common`・`Boot`・`Group`・`U1`・`U2`。本書の `boot`・`group`・`u1`・`u2` は略記で、record もこの名前で書く。
+  5. **source の遮断の確認の欄:** `AssetDatabase.GUIDToAssetPath` は、消した asset の GUID に元の path を返すことがある（動作確認の R1 では 8 件とも元の path を返し、続く R2 では 8 件とも空だった。3 回の run で同じ）。record には `GUIDToAssetPath` の値に加えて、在る asset だけを引く `AssetPathToGUID(path, OnlyExistingAssets)` の値と、path から load できたかを書く。§5 の (10) の「GUID が読めない」をどの欄で読むかは判定 C が決める（B では閉じない）。遮断そのもの（file と `.meta` が無い）は 3 回とも成り立った。
+  6. **Play の時の Game の bootstrap:** Play に入ると project の Game の bootstrap が起動するので、round は process の環境変数で Game の content の mode を `addressables` にしてから Play に入る（S4-4b-0 の round と同じ。Game の名前は書かず、Framework の型から見つける）。§5 に書かれていない操作で、Content Directory の登録はさせない（登録の直前の native の一覧が 0 件）。
+  7. **`.gitattributes` の 1 行:** 遮断の patch を LF で取り出す行を足した（§3 の表に無い file。前例は `PlayerOverlayEdits/*.patch` の行）。
+- B が直した物（発見 C の前）: 単位の workspace を最初 `work/<target>/<contentSet>/<unit>` に置いていた。これは同じ contentSet の宣言の無い build の workspace の中で、宣言の無い Incremental の build が workspace を丸ごと写す時に単位の workspace まで自分の出力へ写す（code を読んで見つけた。実行では観測していない）。`work/<target>.units/<contentSet>/<unit>` へ移し、単体テストに「単位の workspace が宣言の無い build の workspace の外にある」検査を足した（`93c2ad1b`）。
+- 未実行: offline の単体テスト（§5 の単体テストの全てと既存の回帰）と全 EditMode 回帰を Unity で走らせていない（B は Editor の compile の確認まで。判定必須テストは判定 C）。B が Unity で走らせたのは §5 の `[Explicit]` の 4 case（driver、下の動作確認）だけ。`pwsh tools/contract-audit.ps1`（errors 0、warnings 0）と `pwsh tools/docs-audit.ps1`（errors 0、warnings 3。検査 3 の「§7 と §8 が両方埋まっている」で、本書を含む 3 件）は通した。
+- implementation head commit: `93c2ad1b0d95b1d9f1b191503c01eff6f0a9f4c2`
+- Phase B 担当・モデル・ベンダー: Phase B の主担当（Anthropic の session）。
 
 ### 動作確認
 
-- 対象 head:
-- 条件ごとの実行担当・環境・実行したコマンド:
-- 生の観測（出力、事前・事後の観測。合否は書かない）と保存先・状態:
+- 対象 head: `93c2ad1b0d95b1d9f1b191503c01eff6f0a9f4c2`（implementation head）。driver は同じ commit の Phase B の worktree から呼んだ。検証用の checkout X は基盤の既定の置き場（`<主の worktree の親>\osm-v\s44b1-X`）で、基盤が用意し、run の前に事前確認を通した。
+- 実行担当・環境: Phase B の session（§5 の「担当: 動作確認は B の出口」）。同じ PC、Unity 6000.6.9f1、Active Build Target は StandaloneWindows64 の Player、`-nographics` の batch。
+- 実行したコマンド: `pwsh -NoProfile -File tools/s44b1-content-units.ps1 -RunId b1-check3`（2026-12-03T20:26Z〜20:39Z、exit 0）。前の 2 回（`b1-check1`: head `c4b0e163`、`b1-check2`: head `e2b21b98`）は下の「期待と違う観測」。
+- 生の観測（run `b1-check3`）:
+  - `driver.jsonl`: `run-start` 1（`mode=run`、`commit` と checkout X の `head` が対象 head）、`case-start`・`test-run`・`restore`・`case-end`・scenario の行が各 4。4 つの `case-end` の `base` は全て `ok`、試行は全て 1。4 つの `test-run` は全て `status=passed`、実行件数 1、`unityExitCode` 0、`childExitCode` 0、`terminationConfirmed` 真。scenario の行の `gitStatusSame` は全て真。証拠は `evidence/<case>/1/` に record 1 つずつ（`.missing.txt` は 0）。
+  - build の case の Unity が、results.xml（Passed、1 件）と record を書いた後に終わらなかった（1 thread、user の CPU 時間が増え続ける。README の既知の終了 stall）。README の条件（command line がその checkout の project、作成が case の開始より後、親がその run の `run-tests.ps1` の pwsh）を確かめ、CIM の `Terminate` で止めた。止めた時刻・PID・確かめた値の note を run の root の `notes/Build-forced-termination.txt` に置いた。Acquire・R1・R2 の Unity は自然に終わった。
+  - `build.json`: `succeeded` 真、issue は全て空、build 87,477 ms。revision `20261203T202711523Z-767704faebf648d5a79bc1867121675d`、索引の digest `f639aeb2b0fae120e8a6326fee9b10746271a404ad9af1a87f07fa5382e3d967`、bootstrap `Boot`、bootstrap の閉包 656,286 bytes、同じ bytes の file 12 件・1,794,596 bytes。単位（名前・親・索引の bytes・`content/` の実測の bytes・file 数・root）: `common`・なし・9,160・9,160・5・`Object|Boot:ProbeState`、`Boot`・`common`・647,126・647,126・7・`Scene|Boot`、`Group`・`Boot`・9,155・9,155・5・`Object|Group:GroupData`、`U2`・`Boot`・664,401・664,401・9・`Scene|U2`と`Object|U2:TexU2`、`U1`・`Group`・664,376・664,376・9・`Scene|U1`と`Object|U1:TexU1`。複製の表は 1 行で、`TexCommon.asset`（GUID `de433dcdae2ebb048ab82b9b63976363`）の単位が `U1`・`U2`。
+  - `acquire.json`: 索引の digest は build と同じ。root A（`U1` を要求）: 取得の前の読み口 `None`、`Acquired`、選んだ単位 `common`・`Boot`・`Group`・`U1`、取得の後の読み口 `Partial`（`U2=absent`）、`installed/` の directory は 4 つの単位の identity。照会は 4 つの単位の identity だけで、開いた相対 path（35 件）の先頭の segment は `<revision>`（`revision.json`）と 4 つの単位の identity だけ。root B（全単位）: `Acquired`、5 単位、読み口 `Whole`。
+  - `r1.json`（cache root A）: 遮断の確認は 8 件とも file と `.meta` が無く、`OnlyExistingAssets` の GUID は空、load できない、`GUIDToAssetPath` は元の path。登録の直前の `installed/` は `Boot`・`Group`・`U1`・`common`、各 receipt の manifest の digest は build の record の同じ単位の値と同じ、索引の写しの digest は build と同じ。登録した単位 `common`・`Boot`・`Group`・`U1`、登録の直前の native の一覧 0。Scene: `Boot`（`UnitProbe`、`boot`、101、Missing 0）、`U1`（`UnitProbe`、`u1`、201、Missing 0）。asset: `Boot:ProbeState`（`ProbeState`、`common-state`、11）、`Group:GroupData`（`ProbeState`、`group-data`、22）。texture: `SceneU1` の material の `TexCommon` 8×4、hash `b5d3b5030a7f9e7a33609419a2a7c790c07806b3f7450a3908bec7d20b7c4a66`、`U1:TexU1` 4×4、hash `07b1aab0cae6d8d84015114d4ea2c00bc9317e7cef675d71d7534dc313195552`。同じ実体: `Boot:ProbeState` と `Group:GroupData` の両方で、driver と probe の参照が同じ実体、driver から書いた 7001・7002 を probe の参照から読めた。要求: `U2`（Scene）と `U2:TexU2`（Object）はどちらも `ContentDirectoryException`、`EntryMissing`、message `The entry is in unit U2, which is not registered; acquire and register that unit.`。log の Error 0・Exception 0。close の後・ExitPlayMode の前の native の一覧 0。
+  - `r2.json`（cache root B）: 遮断の確認は 8 件とも file と `.meta` が無く、`OnlyExistingAssets` の GUID は空、load できない、`GUIDToAssetPath` も空。登録の直前の `installed/` は 5 単位、receipt と索引の写しの digest は build と同じ。登録した単位 `common`・`Boot`・`Group`・`U2`・`U1`。Scene・asset・同じ実体の値は R1 と同じで、加えて `U2`（`UnitProbe`、`u2`、301、Missing 0）。texture: `SceneU1` と `SceneU2` の material の `TexCommon` はどちらも 8×4 で R1 と同じ hash、`U1:TexU1` は R1 と同じ、`U2:TexU2` 4×8、hash `8c601dab41dc0dcd5388a0b2b3f979a9be8e6802f29f9593076dd55831bba2fd`。log の Error 0・Exception 0、close の後の native の一覧 0。
+- 保存先・状態: run の root（Phase B の worktree の `TestResults/scenario/s44b1/b1-check3/`。`driver.jsonl`、step と results.xml と Unity の log、`evidence/`、`notes/`）と外部 root（`<drive>\ovr\s44b1\b1-check3\units\`。取得元 `o`、cache `a`・`b`、`rec/`）。未保存（`evidence stage` していない）。
 - 検証経路の期待と違う観測と、B への差し戻し:
-- `未実施` の条件と理由・担当:
+  - `b1-check1`（head `c4b0e163`）: build の case の materialize が `MissingDescription|Resource|Group` で止まった（`Group` に description が無かった）。後の case は build の record の値が空のまま走り、R1・R2 は登録の前で止まった。R1 の遮断の確認で、file と `.meta` が無いのに `GUIDToAssetPath` が元の path を返した。B が fixture と遮断の確認の欄を直した（`e2b21b98`。上の「HANDOFF との差」3・5）。
+  - `b1-check2`（head `e2b21b98`）: 4 case とも最後まで走り、record の値は `b1-check3` と同じ形（revision と digest は別）。build の case の Unity が同じ終了 stall になり、同じ確かめ方で止めた（note は run の root の `notes/`）。その後、B が code を読んで単位の workspace の置き場の問題を見つけて直した（`93c2ad1b`。上の「B が直した物」）。
+  - `b1-check3`: 期待との差はない。build の case の終了 stall は既知の事象で、record と results.xml は止める前に完成していた。
+- `未実施` の条件と理由・担当: なし。
 
 ## 7. Phase C
 
