@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b の A1 が S4-4b の前に置いた行 S4-4b-0。分け方は §2.8）
-- status: `C`（判定 C の判断担当が GO 候補 head `5f82c515` で判定した。判定は GO（答え A2・D1・O-B・R 積めない）。高コスト証拠は無いので、次は最終 C'）
+- status: `C'`（判定 C は GO（答え A2・D1・O-B・R 積めない）。最終 C' は PASS で blocker なし（§8）。次は Phase D の owner の判断）
 - branch: `claude/content-unit-append-spike`（PR の base は `develop`）
 - implementation base commit: `fd4f84345bf2e0e9541ea1b635b1b7c83ab46e16`（`develop`、2026-12-03）
 - implementation head commit: `5f82c51575f4c144dabfcf228cc86f660ec8820f`
@@ -22,13 +22,13 @@
 - 判定 C の測定の run の証拠の取得案内・状態: ローカル固定済み（未昇格）。判定 C の実行担当が GO 候補 head `5f82c515` の測定の run（RunId `jc-20261203-a`。run の root 全体の zip と file ごとの sha256 の表）、`-DryRun` の `driver.jsonl`、全 EditMode 回帰（AC12）の XML・step・log、`ScenarioDriver.Tests.ps1` と `contract-audit.ps1` の出力の 12 file を task `s4-4b-0-content-unit-append` に `evidence stage` で固定し、別の process の `fetch` で 12 file の sha256 の一致を確かめた（2026-12-03）。取得案内はこの PC の手元の取得案内の置き場（Phase A snapshot と同じ所）に置いた。引渡し先は判定 C の判断担当。判定 C の所見を含まない
 - 動作確認の run の証拠の取得案内・状態: 未保存（RunId `oc-20261203-a` の run の root と外部 root は、この PC の動作確認の worktree にだけある。`evidence stage` していない）。対象は implementation head `f74a1665` で、発見 C の差し戻しの修正で head が `5f82c515` に変わったので、GO 候補 head の判定の入力にはならない（§7）。B の差し戻しの限定の run（RunId `rB3`、§6「発見 C の差し戻し 1 巡目の修正」）も B の session の record で、判定の入力にしない
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C'（最終 C'。高コスト証拠は無い）。判定 C は §7「判定 C（判断担当）」で完了した。
-  - 次の作業: C' は §0 の「C' blind bundle」の取得案内だけで blind bundle を `fetch` し、その中の固定入力だけを読んで独立に監査し、所見と判定を §8 に書く。同じテストの再実行は必須でない。
-  - 読む範囲: 本書は読まない（所定の blind 入力だけ。blind bundle の `README.md` が中身を案内する）。§8 への記録の時だけ §8 を開く。
-  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
-  - 必要な権限: repo の読み書き（§8 の記録）。Artifact Storage の `fetch`。Unity の実行・資格情報の新しい登録・network の外部への配布は要らない。
-  - 停止規則: blind 入力の不足・混入（発見 C・判定 C の所見が入っている等）を見つけたら、bundle を加工せずに止めて §8 に書く。製品の code・設定・asmdef の参照の変更が要る指摘は owner へ返す。
-  - 引き渡さないもの: 発見 C・判定 C の所見と決定記録、判定 C の決定の bundle とその取得案内、本書の §7 は C' に渡さない。
+  - 次の Phase・役割: Phase D（owner のマージ判断と、保存・引渡し・harvest・後始末）。判定 C は §7「判定 C（判断担当）」で GO、最終 C' は §8 で PASS（1 巡目）。
+  - 次の作業: owner が §7 と §8 を突き合わせてマージを判断する。その後、[保存・引渡し確認](../../.agents/skills/osm-workflow/references/review-evidence.md#phase-d-の保存引渡し確認) で §0 の各 evidence（Phase A snapshot、判定 C の測定の run の証拠、判定 C の決定の bundle、C' blind bundle。どれもローカル固定済み・未昇格）の保存と取得案内を確かめ、harvest to の文書へ反映し、実験の code（§3）を製品から外して本書を削除し、task を終える。
+  - 読む範囲: 全節（Phase D は §7・§8 の突き合わせと harvest のため全文を読む）。
+  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックで渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
+  - 必要な権限: owner のマージ判断。repo の読み書き。Artifact Storage の `fetch`・`inspect`（と、保存に要るなら `evidence promote`）。
+  - 停止規則: マージの判断と、残存リスク（§8 の「残存リスク」、§7 の後続の入力）の受容は owner が決める。
+  - 引き渡さないもの: なし（C' は完了した）。
 - 進行の条件（2026-12-03、動作確認から C' の完了まで。引継ぎ票を書き換えても残す）:
   - 各担当は進行役が CLI で非対話に起こす。owner は答えない。担当は owner・進行役に確認を求めず、判断が要る所は本書と skill の停止規則で止まり、止まった所と理由を本書の自分の節に書いて終える。
   - 担当は他の担当（session・CLI・subagent の担当）を起こさない。判定 C の実行担当と判断担当は進行役が別々に起こす。
@@ -664,7 +664,91 @@ S4-4b の A1 は、program の行 S4-4b の前に本書（S4-4b-0）を置き、
 
 ## 8. Phase C'
 
-（Phase C' が書く）
+- 巡: 1 巡目（最終 C'。高コスト証拠は無い）。対象は implementation base `fd4f8434`..head `5f82c515`。
+- 担当・モデル・ベンダー: Codex CLI（OpenAI）、`gpt-5.6-luna`、effort medium（起動前に最小のプローブで使えることを確かめた）。§5 の予約のとおり。Phase A〜C に関与していない新しい session で、B・発見 C・判定 C（Anthropic）と別の系列。OpenAI は Phase A の外部計画レビュー 1 巡目（web の ChatGPT）に関与したので `独立性制約あり`（§5 の予約どおり）。
+- 入力: §0 の「C' blind bundle」の取得案内で進行役が `fetch` した 21 file（加工していない。`fetch` の直後に発見 C・判定 C の所見の混入が無いことを確かめた）。bundle の外に、進行役が規則の写し（`AGENTS.md`、`phase-c-prime.md`、`phases-and-handoff.md`、`review-evidence.md`）、head `5f82c515` の diff に出る file と `tools/Harness/Scenario.psm1`・`tools/Harness/README.md`・`unity/Assets/README.md` の `git archive`、測定の run の zip を展開しただけの写しを置いた。本書・PR・発見 C と判定 C の記録は渡していない。
+- 記録: C' は repo に書けない sandbox で動いたので、C' の最終メッセージの本文を進行役が下に写した（見出しの段を 1 つ下げ、末尾の担当の行を上の行に置き換えた以外は変えていない）。
+
+### 監査した入力
+
+- `bundle/` の 21 file を全文確認。
+- `frozen-plan-A3.md`、Phase B result、`full.patch`、Phase A snapshot、raw README、driver 出力、offline audit、AC12 XML/step/log を確認。
+- `run-extracted/` の全 25 `record.jsonl`、`first-facts.json`、7 layout、停止記録を確認。
+- `source/` の diff 対象、Harness README/Scenario、rules 4 file を確認。
+- `bundle/decision-record.md` は `None (first C' round)`。C/C' の所見・疑念候補の混入は確認されなかった。
+- zip の SHA-256 は再計算していない。manifest 459 entries、展開済み record 25 件との対応は確認した。
+
+### 自分で読んだ答え
+
+- **A = A2**
+  - `LateU-1..3` の `cp:C2` で、`SharedMat`・`EditTex`・`StateSo` は U1/U2 間で同一 `EntityId`。
+  - いずれも L0 の保持物とは別実体。
+  - L0 の保持物は `cp:C1`/`cp:C3` で壊れていない。
+  - `StateSo` は L0/SceneU1 が `_runtime=41`、追加後の U2/SceneU2/L2 が `0`。
+  - `PreU-1..3` は同じ登録を先に行った対照で、対応する Loadable と直接参照は `41`。したがって追加により状態が分かれる。
+
+- **D = D1**
+  - `LateDisjoint-1..3` の `cp:C2` で K の `StateSo` は同一実体・`_runtime=41`。
+  - SceneU3 と追加後の SceneU1d の component 列・tag/value は正しく、Missing component はない。
+
+- **O = O-B**
+  - `LateOverlay-1..3` の `cp:C0` は O 版 pixel。
+  - `cp:C2` では U1/O/U2 root の `EditTex` と SceneU1 2 個目の copy が S 版。
+  - したがって、後から U2 を足すと起動時の上書き O が隠れる。
+  - `LateOverlayRestack-1..3` は O2 登録が同一 manifest name で拒否され、`cp:C4/C5`・Q6 は未観測。凍結表どおり O-B と読む。
+
+- **R = 積めない**
+  - `LateOverlayRestack-1..3` の `op:register:O2` は `InvalidOperationException`。
+  - 同じ箇所で各 record に `Error` が 1 件あり、後段の Q6 は実行されていない。
+
+- **Q1〜Q6 / X**
+  - Q1: LateU は無傷。Overlay の前段も無傷。Restack 後段は O2 拒否で未観測。
+  - Q2: LateU の `SharedMat`・`EditTex`・`StateSo` は全て「新しい 1 つ」(ii)。
+  - Q3: Loadable の追加後 StateSo は 0、既載の保持物は 41。PreU 対照では 41。直接参照の一部は対照でも分かれる。
+  - Q3d: 共通単位 K の状態は 1 つ。
+  - Q4: LateU、LateDisjoint、Overlay 前段の class/value は正しい。
+  - Q5: 起動時 O → 追加後 S の混在なので O-B。
+  - Q6: O2 登録拒否、後段未観測、X-R ありなので「積めない」。
+  - X: LateU/LateDisjoint/LateOverlay 前段は Error/Exception/Assert 0。Restack の O2 登録後だけ Error 1 件。
+
+### 受け入れ条件・不変条件・成立条件
+
+- AC1/P1〜P6: `run-extracted/evidence/Builds/1/first-facts.json`
+  - 共通 asset の id/sha、script file の id と異なる sha、O の EditTex 差分、U3/U1d/K の衝突、O/O2 byte 一致を確認。
+- AC2: `AloneU1/2/3-1..3`。各 `round-start` の `p0=true`、playCount=1、checkpoint 正常、終了・cleanup あり。
+- AC3: `PreU-1..3`。操作列、対照の実体、状態、終了を確認。
+- AC4〜AC7: `LateU`、`LateDisjoint`、`LateOverlay`、`LateOverlayRestack` 各 3 record。追加順、checkpoint、class/value、実体、log、終了を確認。O2 拒否は AC7 の想定内。
+- AC8: `bundle/raw/offline/scenario-driver-tests.log` は 20 executed / 0 failed。Verdict case の UnitVerdictTests は 69 件。
+- AC9: 全 round header に Domain Reload 無効、StandaloneWindows64/Player、head/run/digest 一致、playCount=1。
+- AC10: 26 case の driver record で復元・clean 状態を確認。Builds の強制終了は停止規則に従う証拠として扱い、自然終了とは扱わない。
+- AC11: `bundle/raw/dryrun/driver.jsonl` は Builds → 24 rounds → Verdict の順。driver は `Scenario.psm1` のみ import。
+- AC12: `bundle/raw/ac12/results.xml:2` は root `Passed`、total 3178、failed 0。`inconclusive=25`、step は exit 2 だが、凍結 AC12 は XML root Passed/failed 0 を判定対象としている。
+
+§2.2 の (a)〜(l) は、P1〜P6、操作列、playCount、P0、非 serialize `_runtime`、Missing 検査、終了行、対照、log capture、取り直し規則、判定入力分離、Scene 前後差分の各 record で塞がれている。補助 `verdict.json` は答えに使用していない。
+
+### 指摘
+
+#### blocker
+
+- **blocker なし**
+
+#### 非 blocker / 後続入力
+
+- 新規指摘なし。Player、製品登録口、Graphics/目視、性能、途中 unregister は凍結計画の対象外であり、今回の受け入れ条件を拡張しない。
+
+### 残存リスクと監査できなかった範囲
+
+- 実測範囲は Unity 6000.6.9f1、Editor Play、StandaloneWindows64 Player、Domain Reload 無効、同一 Library、合成 fixture、native 直接登録に限定される。
+- Player 実機、Domain Reload 有効、製品の登録・install・publish 経路、描画品質、性能、途中 unregister は未判定。
+- O2 登録拒否後の Q6 は実行されていないため、R は「積めない」と判定される。
+- Builds は XML/record/forced-termination-note が揃っているため停止規則上の証拠として採用したが、Unity の自然終了証拠ではない。
+- raw zip の SHA-256 は再計算していない。
+
+### 判定
+
+**PASS**
+
+凍結された AC1〜AC12、N1〜N3、E1〜E3 を阻害する blocker は確認されなかった。生 record から独立に A2、D1、O-B、R「積めない」を再導出でき、残存範囲も凍結計画の対象外に収まっている。
 
 ## 9. Phase D
 
