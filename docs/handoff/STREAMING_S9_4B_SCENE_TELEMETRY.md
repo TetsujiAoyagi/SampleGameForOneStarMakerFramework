@@ -14,10 +14,10 @@
 - created: 2026-12-02
 - expires: 2027-01-31
 - harvest to: `unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md`（name、形、欠測）、`12-telemetry.md`（Level の設定）、`05-scene.md` §5.12（要求の結末）、`tools/DebugStudio/src/DebugStudio.Cli/README.md`（読む口）、`docs/handoff/STREAMING_S9_PROGRAM.md` §3.1 と §12（観測を足す経路の実測、L1・L2 の行）
-- Phase A snapshot の取得案内・状態: revision 1 は凍結 commit から生成し C / C′ へ渡す。Git 外の補助 file は無い（判定 C の照合 script なし）。revision 0 は発見 C 向けにローカル固定済み（未昇格）・取得確認済みで、新 revision の snapshot とは区別する。
-- Phase B result snapshot の取得案内・状態: 発見 C 向け取得案内へ収録。ローカル固定済み（未昇格）、発見 C の取得確認済み。
-- evidence bundle の取得案内・状態: 発見 C 向けは取得確認済み。判定 C / C' 共通の所見を含まない生証拠と固定入力は同一 PC の取得案内にローカル固定済み（未昇格）、受取未確認。
-- C' blind bundle の取得案内・状態: 上記の共通生証拠を C' の blind 入力として用意。ローカル固定済み（未昇格）、受取未確認。発見 C の所見は別に保持。
+- Phase A snapshot の取得案内・状態: revision 1 の凍結 commit `90144f8e5dd7bdbafe7a1bd263ac19f0cff1513e` の §1〜§5 を同一 PC の取得案内 `phase-a-revision1.md` に収録。C / C′ 向けにローカル固定済み（未昇格）、受取未確認。Git 外の補助 file は無い（判定 C の照合 script なし）。revision 0 の取得確認済み snapshot とは区別する。
+- Phase B result snapshot の取得案内・状態: revision 1 は未生成。revision 0 は発見 C 向けにローカル固定・取得確認済み。
+- evidence bundle の取得案内・状態: revision 1 は未生成。revision 0 の共通生証拠は同一 PC にローカル固定済み（未昇格）。
+- C' blind bundle の取得案内・状態: revision 1 は未生成。revision 0 の blind 入力は同一 PC にローカル固定済み（未昇格）。C の所見は別に保持。
 - revision 1 引継ぎ票: 次は Phase B。§0〜§5 と差し戻し履歴の §6〜§8 を読み、§5.1 revision 1 の外部レビューを照合する。対象 revision 1 の base と実装 head の状態は上の欄が正、引き継ぐ commit は起動指示と PR 状態ブロックで渡す。既存実装の修正とテスト追加、公開契約の改訂を §2〜§5 に従って行い、契約・責務・停止規則を超える設計判断が必要なら Phase A に戻す。Unity Editor はコンパイル確認まで、Unity バッチテストと判定は別 session の Phase C。Unity と証拠へのアクセスが必要。旧 revision 0 の証拠は履歴であり新 head の合格ではない。C / C′ の所見は blind 入力から隔離する。マージ・Phase D は行わない。
 - 旧 revision 0 の引継ぎ票（履歴。revision 1 には適用しない）: 次の担当は判定 C。凍結した Phase A は revision 0、base と head は上の欄が正である。発見 C と判定用の実行状況は §7、AC11 の観測と未完了の証拠は §6 を参照する。全 EditMode の未完了 run は §7 の原記録を確認し、原因と再検証を扱う。AC11 の既存原記録を収録し、判定担当側で取得・閲覧する。Unity と sandbox 外実行、DebugStudio と証拠へのアクセスが必要。判定 C / C' の bundle は同一 head から生成し、C' に C の所見を渡さない。高リスクの C' に必要な未関与系列の担当は現時点で利用できず、確保するか owner の判断が必要。停止規則は §2 と §4。
 
@@ -274,7 +274,7 @@
 - アーキテクチャレビュー: 固定 HANDOFF copy SHA-256 `46A9126A75205E2545757705CCB568B4A552BA24E160EAFD6858C0DF282D3FB3`。旧 AC と改訂 overlay の矛盾を blocker と指摘。採用し、§2〜§5 の本文を改訂した。再レビューは copy SHA-256 `D8D4D46902DCCEA2DF9533F85EA90C943C27CBA03B85007532BADEBAAC2DB9E3` と base `cde54c45` の clean な checkout を入力とし、主要な矛盾の解消を確認。残る旧「包み」の行数判断と引継ぎ票の不足を指摘し、採用して修正した。いずれも静的レビューでテスト未実施。
 - 目的レビュー: 旧目的・利用者の原文 hash `CE603703A0AEFF1F129724E69E5ADE35A8B4FFE3110390928717DB759AB8FF02` は全要求の結果対応を提案。owner の欠測許容方針と抵触するため今回採用しないが、欠測した要求は記録だけでは判定できない未知を目的と公開契約に残す。改訂した目的・利用者の原文 hash `C635FA90FF07C7568A2AE36EF9E198E631BC47AAC368AEA4C2DC33B22FF60C86` に対する再レビューは、記録欠落を成功・未要求と扱わないこと、記録済みの語彙・粒度・CLI が読めることを提案。採用し、欠測の限界と既存の読み取り条件を維持する。目的改稿の文言は 2026-12-03 に owner が明示承認した。
 - 代替案: 新 ID / 専用 recorder 等は変更範囲が大きいため今回採用しない。欠測した要求を識別できる仕組みは本 revision の保証に含めない。
-- 担当モデルと独立性: revision 1 の A1 草案は GPT-6.1-Terra、アーキテクチャ初回・再レビューは GPT-6-Luna、目的レビュー初回と代替案は GPT-5.6-Luna、目的再レビューは GPT-6.1-Terra。別担当のレビューだが全て OpenAI 系列であり、目的再レビューは起草と同じモデルであるため独立性に制約がある。revision 0 の担当履歴と分けて扱う。A3 の統合、外部計画レビュー、owner の判断と凍結は未了。
+- 担当モデルと独立性: revision 1 の A1 草案は GPT-6.1-Terra、アーキテクチャ初回・再レビューは GPT-6-Luna、目的レビュー初回と代替案は GPT-5.6-Luna、目的再レビューは GPT-6.1-Terra。別担当のレビューだが全て OpenAI 系列であり、目的再レビューは起草と同じモデルであるため独立性に制約がある。revision 0 の担当履歴と分けて扱う。
 
 - **A3 統合（統合案、未凍結）:** 統合担当は Claude Opus 5.5 / Anthropic の新しい session（revision 1 の起草と A2 に関与していない）。採否を左右する根拠は base `cde54c45` の code で確かめた: `AddSceneCore` の `Show` は `try` の外、`finally` は `Hide` → CTS の切り離しと dispose → memory 判定と `NotifyBottleneck` → `FinishSpan` の順で、`Hide` / `NotifyBottleneck` が投げると以降へ進まない。`UnloadScene` の `finally` も `NotifyBottleneck` が `FinishSpan` より先。現 head `e2edc9fc` の実装が base の順序を変えている箇所（`Show` の記録用 catch、`Hide` / `NotifyBottleneck` の例外を保持して cleanup と `FinishSpan` へ進める包み）が、§3 / §4 の撤回対象と一致することも確かめた。
   - A2 の採否は上の各項のまま確定した（アーキテクチャの 2 件は採用、目的レビュー初回の全要求の結果対応と代替案の新 ID / 専用 recorder は不採用）。
