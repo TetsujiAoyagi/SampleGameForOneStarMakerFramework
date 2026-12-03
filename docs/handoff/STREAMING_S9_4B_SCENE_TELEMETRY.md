@@ -3,39 +3,39 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A3 revision 1 統合案`（未凍結。Draft PR の外部計画レビューと owner の凍結判断待ち）
+- status: `B`（revision 1 凍結、Phase B 待ち）
 - branch: `codex/streaming-s9-4b`
 - implementation base commit: `cde54c45`（2026-12-02 の `origin/develop`。PR #233 の merge commit）
 - implementation head commit: 未固定
 - revision 0 implementation head commit（履歴）: 34521db397dbc969c2f97f6a441f38a0fd516ea0
-- A3 凍結記録: revision 0 を凍結。2026-12-02、owner が外部計画レビューの 2 巡目（PR #234）の後に凍結を指示した。U1 は推奨案（§2）。凍結版の commit の SHA は PR の状態ブロックと起動指示で渡す
+- A3 凍結記録: revision 1 を凍結。2026-12-04、owner が外部レビュー後の確認・必要な修正と凍結を指示した。revision 0 の記録は §5.1 に残す。凍結版の commit SHA は PR 状態ブロックと起動指示で渡す。
 - risk: `high`（Telemetry Contract v3 の name と payload 形の追加、DebugSocket の wire に載る値、SceneDirector と `SceneLifecycleManager` の経路への計装、起動時の既定値の変更）
 - owner: root
 - created: 2026-12-02
 - expires: 2027-01-31
 - harvest to: `unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md`（name、形、欠測）、`12-telemetry.md`（Level の設定）、`05-scene.md` §5.12（要求の結末）、`tools/DebugStudio/src/DebugStudio.Cli/README.md`（読む口）、`docs/handoff/STREAMING_S9_PROGRAM.md` §3.1 と §12（観測を足す経路の実測、L1・L2 の行）
-- Phase A snapshot の取得案内・状態: 発見 C 向けに凍結 commit から生成し、同一 PC 担当の取得案内へ収録。ローカル固定済み（未昇格）、発見 C の取得確認済み。Git 外の補助 file は無い（判定 C の照合 script なし）。
+- Phase A snapshot の取得案内・状態: revision 1 は凍結 commit から生成し C / C′ へ渡す。Git 外の補助 file は無い（判定 C の照合 script なし）。revision 0 は発見 C 向けにローカル固定済み（未昇格）・取得確認済みで、新 revision の snapshot とは区別する。
 - Phase B result snapshot の取得案内・状態: 発見 C 向け取得案内へ収録。ローカル固定済み（未昇格）、発見 C の取得確認済み。
 - evidence bundle の取得案内・状態: 発見 C 向けは取得確認済み。判定 C / C' 共通の所見を含まない生証拠と固定入力は同一 PC の取得案内にローカル固定済み（未昇格）、受取未確認。
 - C' blind bundle の取得案内・状態: 上記の共通生証拠を C' の blind 入力として用意。ローカル固定済み（未昇格）、受取未確認。発見 C の所見は別に保持。
-- revision 1 引継ぎ票: A3 統合案はこの票を含む commit。次は Draft PR（#234）の外部計画レビューと、owner の A3 判断（外部指摘の採否、凍結対象 revision）。目的改稿の文言は owner が承認済み。採否と統合の記録は §5.1 revision 1。外部指摘で設計・受け入れ条件を変えたら、影響する A2 観点の再レビュー要否を採否に記録する。目的・利用者の文言を再び変える場合は、目的レビューのやり直しは済んでいるので owner が文言を裁定する。外部レビューの未了、または新しい設計判断が未解決のままでは凍結・Phase B に進まない。revision 1 の実装 head・Phase A snapshot・C/C′ bundle は未固定・未作成。§6〜§8 の revision 0 証拠は履歴であり、新 head に対する再利用可否は変更影響と対象 head を明記して判定する。
+- revision 1 引継ぎ票: 次は Phase B。§0〜§5 と差し戻し履歴の §6〜§8 を読み、§5.1 revision 1 の外部レビューを照合する。対象 revision 1 の base と実装 head の状態は上の欄が正、引き継ぐ commit は起動指示と PR 状態ブロックで渡す。既存実装の修正とテスト追加、公開契約の改訂を §2〜§5 に従って行い、契約・責務・停止規則を超える設計判断が必要なら Phase A に戻す。Unity Editor はコンパイル確認まで、Unity バッチテストと判定は別 session の Phase C。Unity と証拠へのアクセスが必要。旧 revision 0 の証拠は履歴であり新 head の合格ではない。C / C′ の所見は blind 入力から隔離する。マージ・Phase D は行わない。
 - 旧 revision 0 の引継ぎ票（履歴。revision 1 には適用しない）: 次の担当は判定 C。凍結した Phase A は revision 0、base と head は上の欄が正である。発見 C と判定用の実行状況は §7、AC11 の観測と未完了の証拠は §6 を参照する。全 EditMode の未完了 run は §7 の原記録を確認し、原因と再検証を扱う。AC11 の既存原記録を収録し、判定担当側で取得・閲覧する。Unity と sandbox 外実行、DebugStudio と証拠へのアクセスが必要。判定 C / C' の bundle は同一 head から生成し、C' に C の所見を渡さない。高リスクの C' に必要な未関与系列の担当は現時点で利用できず、確保するか owner の判断が必要。停止規則は §2 と §4。
 
 文書にモデル・製品の担当割当を書かない。
 
 
-### Revision 1 — 例外出口の記録保証の見直し（A1 草案、未凍結）
+### Revision 1 — 例外出口の記録保証の見直し
 
 - **背景（なぜ revision 1 か）:** revision 0 の I4 は、base で記録に届かない例外出口（`AddScene` の `Show` の失敗・取消、`AddSceneCore` の finally の `Hide` の例外、Add / Unload の `NotifyBottleneck` の例外）にも結末を 1 件出すことを求め、§3 はそのために例外を捕まえて `FinishSpan` へ進める包みを置いた。2026-12-03、PR #234 の外部レビュー（公開 head `34521db3`、コメント #7370107678）が P1 として、これが I1 / I2 と両立しないと指摘した。`FinishSpan` は閾値を超えると Bottleneck を付けて alert の購読者を呼ぶので、base では alert が 0 回だった失敗経路で新しく alert が鳴る（例: `SceneLoadMs=0` で `Show` が失敗）。購読者の例外を握っても通知と副作用は消えない。加えて finally の包みは `Hide` の例外の後も CTS の切り離しと dispose へ進み、base の後始末の順序を変える。凍結した計画 §3 自体に残っていた矛盾で、C / C′ は GO だったが反証になっていない（同レビューの再確認、head `e2edc9fc`）。
 - **選んだ解き方:** レビューの推奨は「今回初めて記録する失敗出口だけ、閾値の通知を通さずに記録する」だった。owner はこれを採らず、これらの出口では記録を出さない（base の順序に戻す）ことにした。owner の理由（2026-12-03）: Scene 遷移の失敗に対処するのはアプリとフレームワークで、telemetry が何かをする必要はない。telemetry を解釈する側は telemetry だけで判断しなくてよく、ログと突き合わせられるので、全要求の結末を telemetry が保証する必要はない。読解で確かめた事実: これらの例外は呼び出し元へそのまま伝わり、`SceneDirector` 自身はログに書かない（`AddScene` の catch は in-flight の通知と再送出だけ）。ログに残るかは例外を受けた呼び出し側の扱いによる。例外出口の全記録を保証する仕組みは後続の問いへ送る（下の「スライス分割」）。欠けるのはロード画面の表示・非表示と alert の購読者の例外という異常経路だけで、通常・取消・普通の失敗の記録は revision 0 のまま。
-- owner は revision 0 の凍結契約を変更し、base で `FinishSpan` に到達しなかった例外終了は telemetry を必須としないことを許可した。欠測方針との整合のため目的を §1 で改訂する。利用者は変更しない。以下は revision 1 の提案であり、A2 と A3 を経るまで Phase B の指示ではない。§2〜§5 は revision 1 の草案として更新し、§5.1〜§8 の旧判断・証拠は revision 0 の履歴として残す。
-- 比較基準: implementation base `cde54c45`。対象 head は `e2edc9fc99e8293454acece7f035cc461cc89b63`（既存実装とレビュー記録）。この草案は作業ツリーの変更であり、旧凍結版や現在の head に収録済みではない。既存 C/C′ の GO は旧契約・旧 head についての履歴であり、新 revision の合格を意味しない。
+- owner は revision 0 の凍結契約を変更し、base で `FinishSpan` に到達しなかった例外終了は telemetry を必須としないことを許可した。欠測方針との整合のため目的を §1 で改訂した。利用者は変更しない。§2〜§5 は revision 1、§5.1〜§8 の旧判断・証拠は revision 0 の履歴である。
+- 比較基準: implementation base `cde54c45`。差し戻し前の実装とレビュー記録は `e2edc9fc99e8293454acece7f035cc461cc89b63`。既存 C/C′ の GO は旧契約・旧 head についての履歴であり、新 revision の合格を意味しない。
 - **改訂 I4 / S2:** Level により出力され、呼び出しが戻り、base の既存 span 経路で alert が投げない場合、通常終了と base で `FinishSpan` に到達する例外終了は、引き続き要求ごとに結末をちょうど 1 件出す。新しい合流・早期 return の記録も従来どおり。base で `FinishSpan` に到達しない例外出口は記録なしを許す（以下の具体例は 0 件を期待する）。既存 span 到達後の alert による欠落、Level による filtering、戻らない呼び出しは従来どおり対象外。base で記録できた経路の種別・既存欄・通知は維持する。`LoadCts.Cancel()` callback の例外は現行の `Failed` / `WriteRecord` を維持し、`CancelRequested` と誤記しない。
 - **base の制御順序を回復:** `AddSceneCore` の `Show` の失敗・取消では、その場で元の例外を伝搬し、追加の `FinishSpan` / alert / memory 計測を行わない。base と同様にその後の `try` / `finally` と cleanup は実行しない。`AddSceneCore` の `finally` 内 `Hide` が投げると、以降の CTS 切断・dispose、memory 判定、`NotifyBottleneck`、`FinishSpan` に進まず、その例外が出る。`NotifyBottleneck` が投げた場合も `FinishSpan` に進まず、その例外が出る。`UnloadScene` の `finally` 内の `NotifyBottleneck` が投げた場合も同じ。いずれも新しい alert や cleanup を実行せず、base の例外優先順位を維持する。base の既存 `FinishSpan` に到達する経路では、body が既に例外を投げていても、`FinishSpan` の alert 例外がそれを置き換える既存動作を維持する。
 - **改訂 AC3 / AC4 / AC5:** §2 の AC3 の `Show` 取消・`Hide` 例外時に 1 件必須という文と不合格例を削除し、当該要求の記録 0 件と base と同じ例外・処理順を検証する。`Show` の非取消例外も同様。`Hide` が投げる時は新たに `FinishSpan` の alert を呼ばず `Hide` の例外が出る。Add / Unload の `NotifyBottleneck` が投げる時は各要求の span 記録 0 件・元の通知例外を確認する。base で到達する `FinishSpan` の alert と body 例外の競合では base と同じ優先順位を確認する。AC4 の `Cancel()` callback の `Failed` 1 件、既存の他の結末、AC5 の通常時・filter・sink・合流と早期 return の要件は維持する。§2 の `Canceled` / `Failed` の定義中の `Show` に関する記録保証、および「記録が出ない呼び出し」に関する列挙もこの例外を反映する。
 - **実装範囲:** §3 の Loading 行にある `Show` の記録用 catch、`Hide` / `NotifyBottleneck` の例外を保持して `FinishSpan` に進める包み、Unloading の通知例外を保持する包みを除き、base の順序に戻す。既存経路の stage、合流、早期 return、phase は保持する。§4 の停止規則のうちこれらの包みを必須とする記述を撤回し、他の制御変更が必要なら Phase A へ戻す。公開 Architecture §28・program の L2 と本 HANDOFF の記録保証の文言を合わせ、例外出口の欠落条件と、欠測した要求を記録だけでは識別できない限界を明示する。
 - **検証:** base と新 head の比較を基準に、`Show` の取消・非取消、finally の `Hide`、Add / Unload の memory alert の例外、body 例外と既存 `FinishSpan` alert の競合を個別に再現する。例外の型・可能なら同一 instance、呼び出し列、CTS 切断・dispose の到達有無、alert 回数、対象要求の記録件数を比較する。特に `Hide` 例外後に CTS cleanup が進まない base の挙動を確認する。通常完了・取消・失敗、合流、早期 return、`Cancel()` callback 例外の既存記録テストを維持する。差し戻し中は §5 の Scene / Foundation filter、GO 候補では新 head の全 EditMode と既存の必須検証を §5 に従って実施し、再利用する旧 head 証拠と新 head で取得した証拠を区別する。Unity 実行前に `osm-unity-editor` と Harness 停止規則を読む。
-- **Phase A の残作業:** この A1 固定版について独立したアーキテクチャゲートを行い、変更後の目的・利用者の原文のみを未関与担当へ渡して目的レビューをやり直し、高リスクの独立代替案も検討する。モデル制約（owner: Astra / SOL / Grok 禁止）と C′ の独立性を踏まえて担当の実現性を確認する。A2 所見を owner と採否分類し、既存 Draft PR で外部計画レビューを行った後、owner が revision 1 の凍結を判断する。照合 script は従来どおり使用しない。AC11 の既存証拠の再利用可否は変更の影響と head を明記して判定する。実操作・高コスト証拠の扱いは既存 §5 を維持する。
+- **検証と独立性:** モデル制約は Astra / SOL / Grok 禁止。C′ は B / C と異なるモデル、新規 session、blind 入力を守る。未関与系列を使えない強化独立性の不足は owner が受容済み。照合 script は従来どおり使用しない。AC11 の既存証拠の再利用可否は変更の影響と head を明記して判定する。実操作・高コスト証拠の扱いは §5 を維持する。
 - **スライス分割:** しない。例外出口の修正は同じ I1 / I4 の矛盾を解くために必要で、単独で元のスライスの利用者価値を完結できない。例外の全記録を改めて保証する仕組みは後続の問いとし、この revision に含めない。
 
 
@@ -136,9 +136,9 @@
 |---|---|---|---|
 | AC1 | Level が Verbose の時、1 枚の Scene（子なし、祖先はロード済み）をロードし、Stable の後にアンロードすると、その identity の `ScenePhase` が状態の順に出る。ロード側は `PreLoading`、`PreLoaded`、`Loading`、`Loaded`、`WaitLoadChildScene`、`Initializing`。アンロード側は `PreUnloading`、`PreUnloaded`、`Unloading`、`Unloaded`、`AfterUnloading`。各行に identity と 0 以上の `elapsedMs` がある | S1 | 不合格: `Stable` の行がある。`AfterUnloading` の行が無い |
 | AC2 | 取消が PreLoad の hook の中で効いた時、対象の identity の `ScenePhase` は、通った状態の行、`LoadCanceled`、`AfterUnloading` の順で終わる。Initializing の間に unload が勝った寿命は、`Initializing` の次が `PreUnloading` で、`Stable` の行が無い | S1 | — |
-| AC3 | I4 の対象の `AddScene` の各結末について `SceneLoad` が定義した `stage` / `isSuccess` で要求ごとに 1 件出る。合流は先発 1 件と合流者ごとに 1 件。`Show` の取消・非取消例外、finally の `Hide` 例外は base の例外・処理順で抜けて対象要求の記録 0 件。`Hide` 例外後に追加の alert や CTS cleanup を実行しない | S2、I4 | 合格: 同時 3 件で `Completed` 1 件と `Joined` 2 件。先発の unload による取消は `Canceled`、合流者は `Joined`、ともに false。不合格: 合流が 0 件、先発が 2 件、または `Show` 例外で新しい span 記録が出る |
-| AC4 | I4 の対象となる `UnloadScene` の 8 つの結末のそれぞれで、`SceneUnload` がちょうど 1 件出る。`CancelRequested` の時、その Scene を作っていた `AddScene` の結末は別の 1 件として出る（取消が効けば `Canceled`、hook が token を見なければ `Completed`）。2 件の identity は違う事がある（祖先や子として作られた Scene への unload）。子を持つ Scene のアンロード中の 2 回目の要求は `Joined`、保留済みへの再要求は `AlreadyDeferred`。`LoadCts.Cancel()` の同期の callback が投げる時は `Failed` が 1 件出て、`UnloadScene` は今までどおりその例外で抜ける。finally の `NotifyBottleneck` が投げる時は base の例外で抜け、対象要求の span 記録は 0 件 | S2、I4 | 不合格: 子孫の phase の間の 2 回目の要求が `Completed` になる |
-| AC5 | 観測の失敗経路: (a) phase の通知先が例外を投げる（`SceneLifecycleManager` の単体）、(b) sink が例外を投げる、(c) Level が `off`、(d) sink が無い、(e) alert の購読者が例外を投げ、`SceneLoadMs` の閾値を 0 にして合流と早い return を通す。どれでも、`SceneState` の列、`OnSceneEvent` の（種類、identity、状態）の列、戻り方（正常か、例外の型）が、観測が通常の時と同じである。(e) では合流者と早い return から、新しく足した計装が原因の例外が出ず、新しく足した行に Bottleneck の tag が無い。先発の要求の既存の `FinishSpan` が投げた例外が合流者へ伝わる事と、既存の `AlreadyActive` の span が投げる事は今までどおりで、この条件の対象外である。既存の span の経路で購読者が投げる時の例外の出方（型と、どの呼び出しから出るか）は、このスライスの前と同じである。Add / Unload の `NotifyBottleneck` 例外では追加の `FinishSpan` を呼ばず対象 span 記録 0 件。body 例外と既存 `FinishSpan` alert 例外の競合でも base と同じ優先順位にする | I1、I2 | 不合格: (e) で合流者の `AddScene` が例外で抜ける |
+| AC3 | I4 の対象の `AddScene` の各結末について `SceneLoad` が定義した `stage` / `isSuccess` で要求ごとに 1 件出る。合流は先発 1 件と合流者ごとに 1 件。`Show` の取消・非取消例外、finally の `Hide` 例外は base の例外・処理順で抜けて先発の対象要求の記録 0 件。待機中の合流者自身の `Joined` / false は I4 の対象として残る。`Hide` 例外後に追加の alert や CTS cleanup を実行しない | S2、I4 | 合格: 同時 3 件で `Completed` 1 件と `Joined` 2 件。先発の unload による取消は I4 の範囲で `Canceled`、合流者は `Joined`、ともに false。不合格: 合流が 0 件、先発が 2 件、または `Show` 例外で先発の span 記録が出る |
+| AC4 | I4 の対象となる `UnloadScene` の 8 つの結末のそれぞれで、`SceneUnload` がちょうど 1 件出る。`CancelRequested` の時、その Scene を作っていた `AddScene` の結末は I4 の範囲内で別の 1 件として出る（取消が効けば `Canceled`、hook が token を見なければ `Completed`）。2 件の identity は違う事がある（祖先や子として作られた Scene への unload）。子を持つ Scene のアンロード中の 2 回目の要求は `Joined`、保留済みへの再要求は `AlreadyDeferred`。`LoadCts.Cancel()` の同期の callback が投げる時は `Failed` が 1 件出て、`UnloadScene` は今までどおりその例外で抜ける。finally の `NotifyBottleneck` が投げる時は base の例外で抜け、対象要求の span 記録は 0 件 | S2、I4 | 不合格: 子孫の phase の間の 2 回目の要求が `Completed` になる |
+| AC5 | 観測の失敗経路: (a) phase の通知先が例外を投げる（`SceneLifecycleManager` の単体）、(b) sink が例外を投げる、(c) Level が `off`、(d) sink が無い、(e) alert の購読者が例外を投げ、`SceneLoadMs` の閾値を 0 にして合流と早い return を通す。どれでも、`SceneState` の列、`OnSceneEvent` の（種類、identity、状態）の列、戻り方（正常か、例外の型）が、観測が通常の時と同じである。(e) では合流者と早い return から、新しく足した計装が原因の例外が出ず、新しく足した行に Bottleneck の tag が無い。先発の要求の既存の `FinishSpan` が投げた例外が合流者へ伝わる事と、既存の `AlreadyActive` の span が投げる事は今までどおりで、この条件の対象外である。既存の span の経路で購読者が投げる時の例外の出方（型と、どの呼び出しから出るか）は、このスライスの前と同じである。Add / Unload の `NotifyBottleneck` 例外では追加の `FinishSpan` を呼ばず対象 span 記録 0 件。body 例外と既存 `FinishSpan` alert 例外の競合でも base と同じ優先順位にする | I1、I2 | 不合格: (e) で新規計装が原因となり合流者の `AddScene` が例外で抜ける |
 | AC6 | 今も記録が出る経路の record は、このスライスの前後で kind、形、`stage` 以外の欄が同じである。`compare` は `SceneLoad` の所要の集計から `stage` が `Joined` の行だけを外し、他は今までどおり数える（`stage` の無い古い capture は全行）。Bottleneck の件数の数え方は変えない | I2 | 不合格: `Joined` の行が中央値に入る。`AlreadyActive` の行が集計から消える |
 | AC7 | `Lifecycle` の形の行は、NDJSON の `payload` に `shape`、`targetIdentity`、`stage` だけを持ち、memory と frame の key を持たない。旧 flat の memory、cpu / gpu、`sceneFrom` / `sceneTo`、camera の key も持たない。mapper は形 5 を `Lifecycle` と書く | I3、S4 | 不合格: `managedDeltaBytes: 0` がある。`sceneFrom: 0` がある。`shape: "Unknown"` |
 | AC8 | `telemetry:level` が `verbose` / `summary` / `off`（大小文字を区別しない）の時、`AppTelemetry.Level` がその値になる。省略と空文字は既定を使う。既定は `Debug.isDebugBuild` が true（Editor と Development Build）なら `Verbose`、false なら `Summary`（U1）。読めない値は既定を使い、logger ができた後に warning を 1 回出す | S3 | — |
@@ -246,6 +246,7 @@
 - 判定必須テスト（GO 候補 head）: 全 EditMode 回帰（`pwsh tools/run-tests.ps1`）、`dotnet test tools/DebugStudio/DebugStudio.sln` の全件、`pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`。
 - 全 EditMode 回帰の適用除外: なし
 - 統合・Unity テスト: AC1〜AC5 は既存の `TestableSceneDirector` と `FakeTelemetrySink` の上の EditMode テストで閉じる（合流は `SceneDirectorConcurrentAddSceneTests`、取消は `SceneDirectorCancellationTests`、失敗は `SceneDirectorFailedLoadCleanupTests` の形に足す）。待ちは既存の gate（`UniTaskCompletionSource`、`SceneLoadGates` 等）で作り、新しい `Deferred` の test は `UniTask.Yield()` の回数に頼らない。足す test double: 例外を投げる sink、例外を投げる alert の購読者、`Show` で token を待つ `ILoadingDisplay`、`Hide` で例外を投げる `ILoadingDisplay`、`Show` を gate で止められる `ILoadingDisplay`（待つ間に別の要求が除去を終える場合）、取消の callback で例外を投げる PreLoad の hook。 revision 1 では base と新 head で `Show` の取消・非取消、finally の `Hide`、Add / Unload の `NotifyBottleneck`、body と `FinishSpan` alert の競合を比較し、例外、呼び出し列、CTS 切断・dispose の到達有無、alert 回数、対象要求の件数を検証する。既存記録経路と `Cancel()` callback 例外の 1 件も回帰確認する。
+- revision 1 の失敗経路テストでは、非 throw の alert 購読者でも新しい alert の不在を確認する。先発の欠測と合流者ごとの `Joined` / false を区別し、同じ identity の全行を 0 件と扱わない。Unload の `Show` / `Hide` の既存 `Failed` も確認する。AC5(e) の不合格は新規計装に起因する例外であり、先発の既存 `FinishSpan` に由来する伝搬は除く。
 - 操作・実行時・目視条件の検証経路:
   - **AC11（実経路）。** 担当: 動作確認の実行担当（B と別の session が望ましい。判定の入力にするなら B 以外）。環境: 対象 head の検証用の checkout、Windows、Editor。手順は `tools/Harness/README.md` の「実機の検証の scenario」の基盤の上に case を 1 つ書く（`scenario-editor-smoke.ps1` の形）。
     1. `Start-ScenarioHelper` で DebugStudio を `--listen` で起動し、起動の直前の時刻を控える。保存先は既定の `LocalAppData/DebugStudio/telemetry` である（起動時に変える口は無い）。
@@ -268,7 +269,7 @@
 - revision 0 の C' 用担当の記録（revision 1 の割当ではない）: A2 と A3 の統合は Anthropic 系だけを使った（§5.1）。A2 で使っていない系列は OpenAI 系と xAI 系である（初稿の起草が使った系列を除く）。外部計画レビューは OpenAI 系（web の GPT）が行ったので、OpenAI 系は Phase A に関与済みである。cursor[bot] のレビューは届かなかったので、xAI 系は関与していない。C' の担当は開始時に、その時点で使える未関与の系列から選ぶ。
 - 独立性の強化条件を満たせない場合の理由: 未関与の系列がその時点で使えなければ、Phase A〜C に関与していない新しい session で行い、`独立性制約あり` と記録して owner が採否を判断する。
 
-### 5.1 revision 1 の A2 所見と採否（統合中・未凍結）
+### 5.1 revision 1 の A2 所見と採否
 
 - アーキテクチャレビュー: 固定 HANDOFF copy SHA-256 `46A9126A75205E2545757705CCB568B4A552BA24E160EAFD6858C0DF282D3FB3`。旧 AC と改訂 overlay の矛盾を blocker と指摘。採用し、§2〜§5 の本文を改訂した。再レビューは copy SHA-256 `D8D4D46902DCCEA2DF9533F85EA90C943C27CBA03B85007532BADEBAAC2DB9E3` と base `cde54c45` の clean な checkout を入力とし、主要な矛盾の解消を確認。残る旧「包み」の行数判断と引継ぎ票の不足を指摘し、採用して修正した。いずれも静的レビューでテスト未実施。
 - 目的レビュー: 旧目的・利用者の原文 hash `CE603703A0AEFF1F129724E69E5ADE35A8B4FFE3110390928717DB759AB8FF02` は全要求の結果対応を提案。owner の欠測許容方針と抵触するため今回採用しないが、欠測した要求は記録だけでは判定できない未知を目的と公開契約に残す。改訂した目的・利用者の原文 hash `C635FA90FF07C7568A2AE36EF9E198E631BC47AAC368AEA4C2DC33B22FF60C86` に対する再レビューは、記録欠落を成功・未要求と扱わないこと、記録済みの語彙・粒度・CLI が読めることを提案。採用し、欠測の限界と既存の読み取り条件を維持する。目的改稿の文言は 2026-12-03 に owner が明示承認した。
@@ -280,7 +281,10 @@
   - 統合で閉じた読みの分かれ（採用）: base の `UnloadScene` は `Show` と `Hide` を `try` の内側で待つので、その例外は今も `Failed` が 1 件出る。「`Show` の例外は記録しない」が Unload にも及ぶと読むと AC4 の期待が変わるため、I4 と「記録が出ない呼び出し」を `AddScene` の `Show` と `AddSceneCore` の finally の `Hide` に限定し、`SceneUnload` の `Failed` に `Show` / `Hide` の例外を含むと書いた。base の挙動を書き下しただけで、合否の向きと配置・依存・所有・寿命は変えないので、A2 観点の再レビューは行わない。
   - 目的レビューのやり直しの担当は起草と同じモデルの別担当で、`独立性制約あり`。上の記録には改訂後の 2 欄の原文の hash がある。入力がその原文だけだった事は、統合担当は記録の外で確かめていない。
   - 目的改稿の文言: owner が 2026-12-03 に明示承認（統合担当の確認への回答）。
-  - 残り: Draft PR の外部計画レビュー、owner の凍結判断。外部計画レビューの担当は、C′ の未関与系列の予約を考えずに選んでよい（revision 0 で C′ を独立性制約ありとして受容済みで、Anthropic と OpenAI はどちらも関与済み）。
+  - 統合案の時点では Draft PR の外部計画レビューと owner の凍結判断が残っていた。
+
+- **外部計画レビュー（PR #234、head `7e24d63f`、コメント #7383174566）:** revision 1 の方針を支持、P1 は計画上解消、追加 blocker なし。実装は未修正。指摘された既存テストの更新、非 throw 購読者での alert 回数、CTS cleanup 順、Unload の Show / Hide の Failed、先発欠測時の合流者 `Joined` / false、AC4 と AC5(e) の読み、公開文書と旧証拠の扱いを採用した。AC3–5 と §5 に読みを明示し、草案時点の記述を現状へ更新した。受け入れ条件の意味・合否を変えず、配置・依存・所有・寿命も変えないため A2 観点の再レビューは行わない。外部担当は Unity / DebugStudio と生証拠を実行・独立照合していない。
+- **A3 凍結（2026-12-04）:** owner が当該レビューを確認し、必要な修正を行った上での凍結を指示した。revision 1 を凍結し、次担当は新規 session の Phase B。旧 C/C′ は revision 1 の合格ではない。
 
 ### 5.1 revision 0 の A2 と A3（履歴。§8 まで同様）
 
