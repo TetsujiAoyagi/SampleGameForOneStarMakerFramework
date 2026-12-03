@@ -27,7 +27,7 @@
   - 必要な権限: repo の読み書き（自分の worktree で commit まで）。Unity の batch（`run-tests.ps1`、sandbox の外）。資格情報の新しい登録、network の外部への配布、Artifact Storage は要らない。
   - 停止規則: 修正に §3 に無い状態・依存（asmdef を含む）・所有者・寿命・公開 API の変更が要るなら止めて Phase A へ返す（`BuildUnitRootAssignment` に kind を足すことは公開 API の変更に当たるので、要ると分かったら止める）。凍結済みの条件（§2）を変える必要が出たら owner へ返す。batch の Unity が XML の完成の後に終わらない時は `tools/Harness/README.md` の停止規則で止め、note を run の証拠に置く。
   - 引き渡さないもの: Phase A snapshot（判定 C の合成の場合の期待）は B に渡さない。§7 の所見を B result（§6）へ転載しない（§6 には修正と再実行の結果だけを書く）。
-  - 担当の運用（Phase C〜C' の全ての担当。owner の指定、2026-12-04）: 担当は非対話の CLI で動く。owner は答えられない。確認を求めずに停止規則で止まる。他の担当を起こさない。push と PR の状態ブロックの更新は進行役が行い、担当は自分の worktree で commit までにする。止まった時と終えた時は、最終メッセージに結果・commit の SHA・次の担当に要る事を書く。
+  - 担当の運用（Phase C〜C' の全ての担当と、その間の Phase B の差し戻しの修正の担当。owner の指定、2026-12-04）: 担当は非対話の CLI で動く。owner は答えられない。確認を求めずに停止規則で止まる。他の担当を起こさない。push と PR の状態ブロックの更新は進行役が行い、担当は自分の worktree で commit までにする。止まった時と終えた時は、最終メッセージに結果・commit の SHA・次の担当に要る事を書く。
 
 ### 実測の方法
 
