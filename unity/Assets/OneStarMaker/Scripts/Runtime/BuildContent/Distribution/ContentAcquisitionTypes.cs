@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 
 namespace OneStarMaker.Runtime.BuildContent.Distribution
 {
@@ -36,8 +37,13 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
     public sealed class ContentAcquisitionRequest
     {
+        /// <param name="protectedRevisions">
+        /// この取得自身の install の容量の確保が追い出さない revision（同じ contentSet の identity）。1 回の取得の呼び出しの間だけ効き、
+        /// 永続しない（取得が終われば、後の <see cref="ContentCacheStore.Evict"/> や別の取得は消しうる）。別の操作の削除は止めない。
+        /// 単位の取得（<see cref="ContentUnitAcquisition"/>）が、同じ組の先に入れた単位を後の単位の install から守るために渡す。
+        /// </param>
         public ContentAcquisitionRequest(string contentSet, string target, string unityVersion, int rootSchemaVersion,
-            long diskBudgetBytes, ContentPin? pin = null)
+            long diskBudgetBytes, ContentPin? pin = null, IEnumerable<string>? protectedRevisions = null)
         {
             ContentSet = ContentOriginQuery.RequireSegment(contentSet, nameof(contentSet));
             Target = ContentOriginQuery.RequireSegment(target, nameof(target));
@@ -46,6 +52,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             if (diskBudgetBytes <= 0) throw new ArgumentOutOfRangeException(nameof(diskBudgetBytes));
             DiskBudgetBytes = diskBudgetBytes;
             Pin = pin;
+            ProtectedRevisions = Array.AsReadOnly((protectedRevisions ?? Array.Empty<string>())
+                .Select(x => ContentOriginQuery.RequireSegment(x, nameof(protectedRevisions))).Distinct(StringComparer.Ordinal).ToArray());
         }
 
         public string ContentSet { get; }
@@ -54,6 +62,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public int RootSchemaVersion { get; }
         public long DiskBudgetBytes { get; }
         public ContentPin? Pin { get; }
+        /// <summary>この取得の install が追い出さない revision（同じ contentSet）。空なら今までどおり、今回の対象だけを守る。</summary>
+        public IReadOnlyList<string> ProtectedRevisions { get; }
     }
 
     /// <summary>取得の終わり方。取得の成否だけで、Play が使う revision は呼び手（host）が別に確かめる。</summary>

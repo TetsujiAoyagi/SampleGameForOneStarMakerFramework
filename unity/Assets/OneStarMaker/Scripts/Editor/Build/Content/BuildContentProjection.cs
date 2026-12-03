@@ -19,7 +19,11 @@ namespace OneStarMaker.Editor.Build.Content
         // 中身と記録（publish の sourceFiles）が食い違うので、成果物を残さない。
         SourceChangedDuringBuild,
         // 計画から作った上書きで、Unity を呼ぶ前に上書きの閉包の file が手元に無い。手元に無い source を Unity の build に渡さない。
-        SourceFileMissing
+        SourceFileMissing,
+        // 単位の宣言と配置の検査（BuildUnitPlanner）に落ちた。Key は単位、Detail は BuildUnitIssue。Unity を呼ばない。
+        UnitLayoutInvalid,
+        // 単位の build の失敗の後に、先に公開した単位の directory を消せなかった。Key は残った path。
+        UnitContentLeftBehind
     }
 
     public sealed class BuildContentIssue

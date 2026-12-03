@@ -113,7 +113,10 @@ namespace OneStarMaker.Runtime.ContentResolution
             if (verified == null)
             {
                 route = null;
-                notCreatedReason = "the content directory was not registered from a verified installed revision";
+                // 単位の列の session は検証済みの組から登録しているが、record の由来（単位・索引の digest）の形が決まるまで要求時解決に配線しない。
+                notCreatedReason = session.VerifiedUnits != null
+                    ? "the content directory session is a revision divided into units, which is not wired to on-demand resolution"
+                    : "the content directory was not registered from a verified installed revision";
                 return false;
             }
 

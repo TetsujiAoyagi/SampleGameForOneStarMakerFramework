@@ -132,6 +132,14 @@ namespace OneStarMaker.Runtime.BuildContent
         internal static string OverlayLayerPrefix(string sessionPrefix, string path, string identity)
             => string.Concat(sessionPrefix, "~overlay:", Part(path), ":", Part(identity), ":");
 
+        // 単位の列の session に共通の前置き。revision と索引の digest から作り、どの単位の directory の前置きとも別の形（"units:"）にする。
+        internal static string UnitsPrefix(string revision, string indexSha256, string target)
+            => string.Concat("units:", Part(revision), ":", Part(indexSha256), ":", Part(target), ":");
+
+        // 単位の層の cache の前置き。session の前置きの後に続けるので、close の退避（前置き 1 つ）が全ての単位の層に届く。
+        internal static string UnitLayerPrefix(string sessionPrefix, string path, string identity)
+            => string.Concat(sessionPrefix, "~unit:", Part(path), ":", Part(identity), ":");
+
         private static bool IsCanonicalGuid(string value)
         {
             if (value == null || value.Length != 32) return false;
