@@ -105,8 +105,8 @@ Unity runtime へ Elastic 固有責務を持ち込まない。
 |---|---|---|
 | `ILogger<T>` + ZLogger | ✅ 稼働 | rolling file と realtime stream を AppLoggerFactory で構成 |
 | `DebugProfilerView` | ✅ 稼働 | 画面表示 + `ILogger<T>` + `AppTelemetry.WriteRecord(...)` + alert stream |
-| `SceneEvent` Observable | ✅ 稼働 | StateChanged/Added/Removed を発火。タイミング情報なし |
-| `SceneLifecycleManager` | ✅ 稼働 | 14 状態の遷移バリデーション。滞在時間計測なし |
+| `SceneEvent` Observable | ✅ 稼働 | StateChanged/Added/Removed と、直前 phase の所要時間を通知 |
+| `SceneLifecycleManager` | ✅ 稼働 | 14 状態の遷移を検証し、Stopwatch で phase の滞在時間を計測 |
 
 ### 3.2 ギャップ
 

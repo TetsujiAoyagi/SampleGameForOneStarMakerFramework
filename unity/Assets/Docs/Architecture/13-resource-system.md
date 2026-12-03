@@ -107,7 +107,7 @@ directory Scene は `ReleaseSceneTokenAfterPlayStop` で token だけ返し、`R
 
 開発時の Editor の Play と遊べる Player で、取得した目的 build（base）に手元で build した上書きを重ねる時の文である。
 上書きの作り方は [18 章](18-asset-description.md)「上書きの build と逆引き（現況）」、実測は
-[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) の 2 つの上書きの節と、6000.6.9f1 の測り直しの節と、部分 checkout の上書きの節と、Windows の Player の上書きの節。load の後の登録の native の実測は、同じ文書の「load の後の登録」の節。
+[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) の 2 つの上書きの節と、6000.6.9f1 の測り直しの節と、部分 checkout の上書きの節と、Windows の Player の上書きの節。load の後の登録の native の実測は、同じ文書の「load の後の登録」の節と、同じ revision から別々に build した directory を load の後に足した「同じ revision の単位を load の後に足す」の節。
 「禁止」は未測定のため契約で塞ぐ意味で、後続が測れば解ける。
 
 **強制する実装（S3-2）:** internal の `ContentDirectorySession.RegisterVerifiedWithOverlay(VerifiedInstalledRevision, overlayPath, overlayIdentity)` が、
@@ -129,7 +129,7 @@ S3-4b は見直しの条件（program §5.3）に当たらずに縦断を実証�
 
 - **順序:** base を先に、上書きを後に登録する。逆の順では base の版が出た（実測）。
 - **個数:** base 1 つと上書き 0 か 1 つ。編集が増えたら、和集合の編集で上書きを作り直す（2 つ以上は未測定のため禁止）。
-- **時点:** 両方の登録を、最初の Scene と asset の load より前に終える（load の後の登録は禁止。製品の口を通さない native の登録を Editor で測った実測はある（実測の事実の「load の後の登録」）が、製品の経路では確かめていない）。層は登録の口の引数だけで決まり、session に層を足す・外す member は無い。
+- **時点:** 両方の登録を、最初の Scene と asset の load より前に終える（load の後の登録は禁止。製品の口を通さない native の登録を Editor で測った実測はある（実測の事実の「load の後の登録」「同じ revision の単位を load の後に足す」。後者では、後から足した directory が起動の時に重ねた上書きの版を root の要求から隠した）が、製品の経路では確かめていない）。層は登録の口の引数だけで決まり、session に層を足す・外す member は無い。
 - **同じ id の物:** 上書きの登録中は、上書きにある id の物の base の版を選べない。どちらの root から引いても上書きの版を得る（実測。製品の既定の制約として受け入れた）。
 - **logical key の解決:** (logical key, kind, 実効の表現) の単位で層を選ぶ（設計上の規則で、実測には依らない）。要求の表現を上書き → base の順に引き、
   どちらにも無く要求の表現が `Full` でなければ `Full` を同じ順に引く（表現を指定しない要求は `Full` だけ）。key だけの単位にすると、
@@ -263,7 +263,9 @@ LAN の取得元は `ContentOrigins.Http(id, baseUri)` である（下の「HTTP
   （`ContentOriginTrust`）を渡し、Framework の既定は `PinnedOnly`、申告も使う取得元は `AcceptDeclared` である。pin があれば
   head と申告は使わず、pin の revision を照会して pin の digest で検証する。申告を認めた取得元は、そこに書ける人による差し替えを
   検出しない（出所は結果に出るが止めない）。`ContentLoadRecord` の由来と受け入れ根拠は変えず、どの取得元から来た revision も
-  install の後は同じ `ContentDirectory` / `VerifiedDigest` である。receipt に取得の出所の欄は無い。
+  install の後は同じ `ContentDirectory` / `VerifiedDigest` である。receipt に取得の出所の欄は無い。pin を運ぶのは host で、SampleGame の
+  host は checkout ごとの pin の file から宣言と target の pin を読んで要求に入れる（[18 章](18-asset-description.md)「宣言からの Play 経路」の
+  「pin の file」）。
 - **調停**（`ContentAcquisition.AcquireAsync(request, origins, store, token)`）: 対象の組（revision と digest）を 1 回だけ決め、
   以後、別の revision へは進まない。取得元を当たる順は host が渡した列の順で、取得元の型や `Id` で分岐しない。
   1. **対象を決める:** pin があれば pin の組。無ければ `AcceptDeclared` の取得元を順に照会し、最初に digest つきで `Found` と
@@ -504,6 +506,7 @@ loader が成功として返す record の候補の identity は、その handle
 - 取得の途中の script の compile（domain reload）: Framework の取得は reload を知らず、止めるのは呼び手の取消だけである。SampleGame の host の取得の操作は reload の直前に取り消し、worker の終わりを上限 5 秒まで待つ（[18 章](18-asset-description.md)「宣言からの Play 経路」の「script の reload の直前の取消」）。この上限は callback が main thread を返すまでの物で、**reload が始まるまでの上限（SLA）ではない**。取得の中には取消の token を見ない区間がある: 内容の検証（`ContentDeliveryFiles.VerifyTree` の hash）、容量の確保の追い出し（`EnsureCapacityUnsafe`）、最後の `MoveDirectory`、取得元の呼び出しを打ち切った後も続く thread（`ContentOriginCallScope`）。これらの区間の長さは測っておらず、5 秒を超えれば reload は worker が止まるまで待つ（利用者に見える freeze）。実機で見た切り所は content の 1 つ目の file の EOF の前（staging の書き込みの途中）と LAN の送信の途中の 2 種類だけで、各 1 回、worker は 12〜16 ms で止まり、lock は開け、`installed/` と `staging/` は空で、次の取得は `Acquired` だった。他の区間で reload に切られた時の cache の状態は測っていない。止めた後の取得は自動で再開しない。
 - Play に入った直後（初回 Scene の統合の間）の domain reload で、Content Directory の登録の解除が Unity の native で crash する（[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「製品の Play の入口を通した Play の中の reload（Editor、6000.6.9f1）」）。Framework の登録の解除の順は直しておらず、この窓に reload が来ない保証は無い。
 - 印を書く前に失われた staging の片付け、壊れた install を直す操作、cache の掃除の入口（known-good の昇格と `Evict` の呼び手）は無い。
+- pin の出所は SampleGame の Editor の checkout ごとの pin の file だけで、pin を書く製品の口（VCS の adapter・CI）は無く、pin と checkout の対応の正しさは判定しない。遊べる Player の入口は pin を読まない（Player の base は Player の build に固定されている）。
 - Editor snapshot は Scene の要求にだけ答え、開いている Scene が参照する asset・prefab の手元の版を届けない。未要求の複製を要求まで load しないこと、snapshot の無い配線済みの Play で Unity が載せた同名の Scene を拒むことも無い。
 - game の code が `SceneManager` を直接呼んで載せた同名の Scene は扱わない。同じ identity を `SceneDirector` と loader の直接の呼び手が同時に持つ使い方は保証しない（台帳は identity ごとに 1 件で参照を数えないので、片方の unload がもう片方の Scene を離す）。`SceneDirector` の unload の Phase 2 と Phase 3 の間（`ExecuteAfterUnLoad` の `await`）に同じ identity を再び要求すると、Phase 3 の `ReleaseScene` が新しい entry を消しうる。directory の Scene も snapshot の Scene も同じである。
 - record が言うのは採用した **root の entry** の層までで、その Scene から見える依存の asset の版が同じ層に揃うことは言わない（上の「id による影」の限界）。

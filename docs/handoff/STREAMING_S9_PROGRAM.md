@@ -65,7 +65,7 @@
 
 ### 3.1 記録の経路と、10 の問いに今読める範囲（2026-12-01、`5520e1be` の静的な照合）
 
-S-9-4b の実装を反映した。実経路での確認は後続の動作確認と S-9-5 が持つ。
+S-9-4b の実装を反映した。Editor Play の実経路では Scene の phase と要求の結末が DebugStudio の保存と CLI まで届くことを確認した（PR #234）。経路全体の利用は S-9-5、Player の確認は S-9-6 が持つ。
 
 **OSM が出す所:**
 
@@ -106,7 +106,7 @@ S-9-4b の実装を反映した。実経路での確認は後続の動作確認�
 | # | 診断の問い | 要る値 | 正本の層 |
 |---|---|---|---|
 | L1 | この Scene は受付から Stable まで何 ms で、どの phase が長いか | span と phase の所要 | SceneDirector |
-| L2 | 出した要求は結局どうなったか | 要求ごとの結末（Stable / 取消 / 失敗 / 合流 / 保留）と所要 | SceneDirector |
+| L2 | 出した要求は結局どうなったか | 記録された要求の結末（取消 / 失敗 / 合流 / 保留など）と所要。一部例外出口は欠測する（§3.1） | SceneDirector |
 | L3 | 手放した後に何が残っているか | 管理集合、owner ごとの asset、token・session の数 | SceneDirector / AssetManagement |
 | L4 | ロードで frame がどれだけ伸びたか | frame 時間の度数。診断の区間では frame ごとの値 | Profiler 系 |
 | L5 | 観測を切れば費用は 0 か。記録は欠けていないか | Level の設定、Off の費用、欠落の数 | Telemetry |
@@ -230,13 +230,13 @@ S-9-1 は欠番（取り下げ。§1 の改稿）。
 
 ## 12. 未検証と制約
 
-- §3 の実経路の Play は文書の記録で、原証拠は見ていない。S-9-4b の実装と実経路の検証状態は同スライスの HANDOFF に記録する。
+- S-9-4b の Editor Play 実経路では、同一 session の ScenePhase 6 行と SceneLoad Completed を DebugStudio の保存 file と CLI 出力で確認した（PR #234）。これは Player の検証ではない。既定の描画なし全 EditMode は VFX 25 件 inconclusive・非 0 終了であり、owner が Scene telemetry の判定に限って受容した。
 - 参照フライトを Title から InGame へ自動で進める経路は Editor で 1 回確かめた（[STREAMING_REFERENCE_FLIGHT_SPIKE.md](STREAMING_REFERENCE_FLIGHT_SPIKE.md) §2.1）。Harness による全自動の開始から終了まで、Player で通せるかは未確認。
 - DebugSocket の telemetry が Player で流れるか、実経路の保存と CLI がつながるかは未確認。
 - 体積の中心は 2 件だけ確かめた。
 - Player の scripting backend、release の Player で frame ごとの確保を取れるかは未確認。
 - Content Directory の残数を読む口が無い、という点は調査した範囲での結論である。S-9-4b の A1 で取り直す。
-- span の分解能、並行ロード時の memory の帰属、Off の時の費用は読解で、測っていない。
+- span の分解能、並行ロード時の memory の帰属、Off の時の費用は読解で、測っていない。SceneTelemetry は Level で除外される場合も record と stage 文字列を組み立てる。費用と早期判定の要否は S-9-4c で扱う。
 - alert 購読者の例外を握るか通知の順序を変更するかは未決。既存 span は例外により記録が出ない事がある。
 - 祖先や子として作られた Scene への保留 unload は、その identity の AddScene が保留を消費しない限り残り、以後の unload が AlreadyDeferred を返し続ける経路がある（静的読解）。
 - スライスの数と規模は、S-9a-1・2・2b の実績 1 件と読解からの概算である。

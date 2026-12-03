@@ -13,68 +13,6 @@ using UnityEngine;
 
 namespace SampleGame.DependOnAll.Editor.Build
 {
-    /// <summary>取得の操作の 1 回の結果（窓と eval が読む）。<see cref="ContentAcquireLauncher.LastResultJson"/> はこれの JSON。</summary>
-    [Serializable]
-    internal sealed class ContentAcquireOutcome
-    {
-        public int operation;
-        /// <summary>操作の id（GUID）。番号は domain reload で 1 から振り直されるので、待ち手はこの id で結果を結ぶ。始まらなかった操作は空。</summary>
-        public string operationId = "";
-        /// <summary>操作を始めたきっかけ（<see cref="ContentAcquireTriggers"/> の名前）。</summary>
-        public string trigger = "";
-        /// <summary>操作の合流の key（<see cref="ContentAcquireKey"/> の 5 つの値）。終わった後に今の設定と合流になるかを比べ直すために残す。</summary>
-        public string keyRunPurpose = "";
-        public string keyCacheRoot = "";
-        public long keyDiskBudgetBytes;
-        public string keyOriginRoot = "";
-        public string keyLanBaseUrl = "";
-        /// <summary><see cref="ContentAcquisitionState"/> の名前か、始まらなかった時の <c>Rejected</c>、予期しない例外の <c>Failed</c>。</summary>
-        public string state = "";
-        public string reason = "";
-        public string cacheRoot = "";
-        public string contentSet = "";
-        public string target = "";
-        public string revision = "";
-        public string manifestSha256 = "";
-        public string targetOrigin = "";
-        public string bytesOrigin = "";
-        /// <summary><c>Pinned</c> か <c>Declared</c>（対象が決まらなければ空）。</summary>
-        public string digestAuthority = "";
-        public Attempt[] attempts = Array.Empty<Attempt>();
-        public string[] removedInstalls = Array.Empty<string>();
-        public string[] diagnostics = Array.Empty<string>();
-        public bool selectionSaved;
-        /// <summary>今の cache と選んだ base の記録で、Play（経路 Built）が使う revision。無ければ空。</summary>
-        public string playRevision = "";
-        public string playReason = "";
-        public string[] warnings = Array.Empty<string>();
-        public string startedUtc = "";
-        public string finishedUtc = "";
-        /// <summary>
-        /// 中断の理由（機械が読む）。<see cref="ContentAcquireInterruptions.CodeUnload"/> は script の reload の直前の取消で終わった操作
-        /// （止まるのを待つ上限を超えた時を含む）。他は空（利用者の取消の <c>Canceled</c> も空）。依頼の処理と実機の照合はこの欄で分け、
-        /// <see cref="reason"/> の文では分けない。
-        /// </summary>
-        public string interruption = "";
-
-        [Serializable]
-        internal sealed class Attempt
-        {
-            public string stage = "";
-            public string origin = "";
-            public string outcome = "";
-            public string reason = "";
-            public bool readManifest;
-        }
-    }
-
-    /// <summary><see cref="ContentAcquireOutcome.interruption"/> の値。</summary>
-    internal static class ContentAcquireInterruptions
-    {
-        /// <summary>script の reload の直前に launcher が取り消した（code unload）。</summary>
-        internal const string CodeUnload = "CodeUnload";
-    }
-
     /// <summary>取得の操作の外の世界。単体 test が差し替える 6 つの口。thread pool への切り替えは口にせず、launcher の固定の code に置く。</summary>
     internal sealed class ContentAcquirePorts
     {
@@ -129,7 +67,7 @@ namespace SampleGame.DependOnAll.Editor.Build
     internal sealed class ContentAcquireSettings
     {
         internal ContentAcquireSettings(string cacheRoot, long diskBudgetBytes, string runPurpose, string originRoot, string lanBaseUrl,
-            IReadOnlyList<ContentAcquisitionOrigin> origins, string selectionPath, IReadOnlyList<string> notes)
+            IReadOnlyList<ContentAcquisitionOrigin> origins, string selectionPath, IReadOnlyList<string> notes, string pinPath = "")
         {
             CacheRoot = cacheRoot;
             DiskBudgetBytes = diskBudgetBytes;
@@ -139,6 +77,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             Origins = origins;
             SelectionPath = selectionPath;
             Notes = notes;
+            PinPath = pinPath;
         }
 
         internal string CacheRoot { get; }
@@ -152,21 +91,31 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal string SelectionPath { get; }
         /// <summary>設定を既定に戻した理由など、結果の Warning に載せる注意。</summary>
         internal IReadOnlyList<string> Notes { get; }
+        /// <summary>
+        /// checkout の pin の file（<see cref="ContentPinFile"/>）。空なら読まない（pin なし）。製品の設定は既定の path を入れ、
+        /// test は temp の path を渡すか空のまま（pin を使わない今の case）にする。
+        /// </summary>
+        internal string PinPath { get; }
     }
 
     /// <summary>
-    /// 合流の key: 取得の結果を変えうる取得の入力の組（宣言、cache root、budget、取得元の列を決める値）。id・信頼・順は host の固定なので、
-    /// 取得元の列は手元の root と LAN の URL で決まる。cache root は大小文字と末尾の区切りを無視して比べる。
+    /// 合流の key: 取得の結果を変えうる取得の入力の組（宣言、cache root、budget、取得元の列を決める値、その宣言と target の pin の読みの
+    /// 結果）。id・信頼・順は host の固定なので、取得元の列は手元の root と LAN の URL で決まる。cache root は大小文字と末尾の区切りを
+    /// 無視して比べる。pin は revision と digest（pin なしは両方空）で、違えば合流しない（pin の無い操作や別の pin の操作の結果を、
+    /// pin を置いた取得の結果として返さない）。読めない pin は key を作る前に設定の読みの失敗になるので、key には現れない。
     /// </summary>
     internal sealed class ContentAcquireKey : IEquatable<ContentAcquireKey>
     {
-        internal ContentAcquireKey(string runPurpose, string cacheRoot, long diskBudgetBytes, string originRoot, string lanBaseUrl)
+        internal ContentAcquireKey(string runPurpose, string cacheRoot, long diskBudgetBytes, string originRoot, string lanBaseUrl,
+            string pinRevision = "", string pinManifestSha256 = "")
         {
             RunPurpose = runPurpose;
             CacheRoot = ContentBaseSelection.NormalizeCacheRoot(cacheRoot);
             DiskBudgetBytes = diskBudgetBytes;
             OriginRoot = originRoot;
             LanBaseUrl = lanBaseUrl;
+            PinRevision = pinRevision;
+            PinManifestSha256 = pinManifestSha256;
         }
 
         internal string RunPurpose { get; }
@@ -174,13 +123,17 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal long DiskBudgetBytes { get; }
         internal string OriginRoot { get; }
         internal string LanBaseUrl { get; }
+        internal string PinRevision { get; }
+        internal string PinManifestSha256 { get; }
 
         public bool Equals(ContentAcquireKey? other) =>
             other != null && string.Equals(RunPurpose, other.RunPurpose, StringComparison.Ordinal)
                           && string.Equals(CacheRoot, other.CacheRoot, StringComparison.OrdinalIgnoreCase)
                           && DiskBudgetBytes == other.DiskBudgetBytes
                           && string.Equals(OriginRoot, other.OriginRoot, StringComparison.Ordinal)
-                          && string.Equals(LanBaseUrl, other.LanBaseUrl, StringComparison.Ordinal);
+                          && string.Equals(LanBaseUrl, other.LanBaseUrl, StringComparison.Ordinal)
+                          && string.Equals(PinRevision, other.PinRevision, StringComparison.Ordinal)
+                          && string.Equals(PinManifestSha256, other.PinManifestSha256, StringComparison.Ordinal);
 
         public override bool Equals(object? obj) => Equals(obj as ContentAcquireKey);
         public override int GetHashCode() => StringComparer.OrdinalIgnoreCase.GetHashCode(CacheRoot);
@@ -189,75 +142,9 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// <summary>走っている取得がある時の、新しい要求の扱い。</summary>
     internal enum ContentAcquireAdmission { Start, Join, Reject }
 
-    /// <summary>取得の操作を始める者の名前（結果の <c>trigger</c> 欄に残す）。</summary>
-    internal static class ContentAcquireTriggers
-    {
-        /// <summary>窓のボタンと eval の public の <see cref="ContentAcquireLauncher.Start()"/>。</summary>
-        internal const string Manual = "Manual";
-        /// <summary>Play の入口（検証済みの base が無い Play を待たせて取る）。</summary>
-        internal const string PlayEntry = "PlayEntry";
-        /// <summary>取得の依頼の file（checkout の hook か公開入口の script）。</summary>
-        internal const string Request = "Request";
-    }
-
     /// <summary>
-    /// きっかけが使う開始の結果の種類。呼び手（Play の入口、依頼の処理）はこの種類だけで分け、理由の文字列で分けない。
-    /// </summary>
-    internal enum ContentAcquireStartKind
-    {
-        /// <summary>新しい操作を始めた。</summary>
-        Started,
-        /// <summary>同じ取得の入力で走っている操作に合流した。</summary>
-        Joined,
-        /// <summary>今は始められないが、Editor が idle に戻るか走っている操作が終われば始められる。</summary>
-        Deferred,
-        /// <summary>同じ入力では何度呼んでも始まらない（設定の読みの失敗）。</summary>
-        Refused,
-    }
-
-    /// <summary>
-    /// <see cref="ContentAcquireLauncher.Start(ContentAcquirePorts, string)"/> の結果。<see cref="ContentAcquireStartKind.Started"/> と
-    /// <see cref="ContentAcquireStartKind.Joined"/> だけが操作（番号と id）を持つ。<see cref="ContentAcquireStartKind.Deferred"/> は、合流の
-    /// key が違う操作が走っている時だけ待つべきその操作の id を持ち、Editor が忙しい時は空。
-    /// </summary>
-    internal sealed class ContentAcquireStart
-    {
-        internal ContentAcquireStart(ContentAcquireStartKind kind, int operation, string operationId, string waitFor, string reason,
-            string trigger = "")
-        {
-            Kind = kind;
-            Trigger = trigger;
-            Operation = operation;
-            OperationId = operationId;
-            WaitFor = waitFor;
-            Reason = reason;
-        }
-
-        internal ContentAcquireStartKind Kind { get; }
-        /// <summary>始めた・合流した操作の番号（他は 0）。</summary>
-        internal int Operation { get; }
-        /// <summary>始めた・合流した操作の id（他は空）。</summary>
-        internal string OperationId { get; }
-        /// <summary>始めた・合流した操作のきっかけ（合流した時は走っている操作を始めたきっかけ。他は空）。待ち手の record が待ちの間から示す。</summary>
-        internal string Trigger { get; }
-        /// <summary><see cref="ContentAcquireStartKind.Deferred"/> で、合流の key が違って走っている操作の id（Editor が忙しい時と他の種類は空）。</summary>
-        internal string WaitFor { get; }
-        /// <summary>始まらなかった理由（<see cref="ContentAcquireStartKind.Deferred"/>・<see cref="ContentAcquireStartKind.Refused"/>）。診断だけに使う。</summary>
-        internal string Reason { get; }
-    }
-
-    /// <summary>進捗の最新の値（<see cref="ContentAcquireLauncher.ProgressJson"/> はこれの JSON）。新しい操作の始めに番号を変え、bytes を 0 に戻す。</summary>
-    [Serializable]
-    internal sealed class ContentAcquireProgressView
-    {
-        public int operation;
-        public string originId = "";
-        public long deliveredBytes;
-        public long totalBytes;
-    }
-
-    /// <summary>
-    /// 取得の操作: 入口で選んである RunPurpose の宣言について、host の取得元の列から head の 1 件を取得・検証・install し、選んだ base を
+    /// 取得の操作: 入口で選んである RunPurpose の宣言について、host の取得元の列から 1 件（checkout の pin の file にその宣言と target の
+    /// pin があれば pin の組、無ければ head）を取得・検証・install し、選んだ base を
     /// 記録し、Play（経路 Built）が使う revision を確かめて結果の文を作る。利用者が始める 1 回の取得という 1 つの変更理由と寿命に属する。
     /// <para>
     /// 状態: 走っている操作 1 つと直近の結果と進捗の最新の値を static に持つ（Editor の process の間。domain reload で失われ、選んだ base の記録は残る）。
@@ -458,7 +345,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                         running.Trigger);
                 case ContentAcquireAdmission.Reject:
                     return NotStarted(trigger, ContentAcquireStartKind.Deferred, running!.OperationId,
-                        "Another acquisition with different settings (declaration, cache root, budget or origins) is running; "
+                        "Another acquisition with different settings (declaration, cache root, budget, origins or pin) is running; "
                         + "it continues with its settings. Cancel it or wait for it to finish.");
             }
             var operation = ++_operation;
@@ -504,7 +391,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             var running = _running;
             if (running != null && running.OperationId == operationId) key = running.Snapshot.Key;
             else if (TryGetOutcome(operationId, out var outcome))
-                key = new ContentAcquireKey(outcome.keyRunPurpose, outcome.keyCacheRoot, outcome.keyDiskBudgetBytes, outcome.keyOriginRoot, outcome.keyLanBaseUrl);
+                key = new ContentAcquireKey(outcome.keyRunPurpose, outcome.keyCacheRoot, outcome.keyDiskBudgetBytes, outcome.keyOriginRoot, outcome.keyLanBaseUrl,
+                    outcome.keyPinRevision, outcome.keyPinManifestSha256);
             if (key == null)
             {
                 reason = "The settings of acquisition " + operationId + " are not known.";
@@ -527,17 +415,20 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary><see cref="Start(ContentAcquirePorts)"/> が main thread で 1 回読んだ設定と、そこから作った値。</summary>
         internal sealed class Snapshot
         {
-            internal Snapshot(ContentAcquireSettings settings, BuildPurposeDeclaration declaration, ContentAcquisitionRequest request,
-                ContentAcquireKey key)
+            internal Snapshot(ContentAcquireSettings settings, BuildPurposeDeclaration declaration, ContentPinRead pin,
+                ContentAcquisitionRequest request, ContentAcquireKey key)
             {
                 Settings = settings;
                 Declaration = declaration;
+                Pin = pin;
                 Request = request;
                 Key = key;
             }
 
             internal ContentAcquireSettings Settings { get; }
             internal BuildPurposeDeclaration Declaration { get; }
+            /// <summary>この操作が始めに読んだ pin（読めた物だけ。Play が使う revision の確かめにも同じ pin を使い、読み直さない）。</summary>
+            internal ContentPinRead Pin { get; }
             internal ContentAcquisitionRequest Request { get; }
             internal ContentAcquireKey Key { get; }
         }
@@ -546,11 +437,15 @@ namespace SampleGame.DependOnAll.Editor.Build
         {
             var settings = ports.LoadSettings();
             var declaration = SampleGameBuildPurposes.Find(settings.RunPurpose);
+            // pin の file は設定と同じ同期の区間で 1 回だけ読む（worker は読み直さない）。読めない pin は RequirePin が投げ、Start の
+            // 設定の読みの失敗（Refused。public の Start() では Failed）になる: head へ黙って切り替えず、cache にも記録にも触れない。
+            var pin = ContentPinFile.Read(settings.PinPath, declaration.Name, VerifyPlayLauncher.Target);
             // Unity の API（版の読み）は main thread のここで読み、worker へは値だけを渡す。
             var request = new ContentAcquisitionRequest(declaration.Name, VerifyPlayLauncher.Target, Application.unityVersion, RootSchemaVersion,
-                settings.DiskBudgetBytes);
-            var key = new ContentAcquireKey(declaration.Name, settings.CacheRoot, settings.DiskBudgetBytes, settings.OriginRoot, settings.LanBaseUrl);
-            return new Snapshot(settings, declaration, request, key);
+                settings.DiskBudgetBytes, pin.RequirePin());
+            var key = new ContentAcquireKey(declaration.Name, settings.CacheRoot, settings.DiskBudgetBytes, settings.OriginRoot, settings.LanBaseUrl,
+                pin.KeyRevision, pin.KeyManifestSha256);
+            return new Snapshot(settings, declaration, pin, request, key);
         }
 
         // (i) worker を始めて task を返す。main thread の Start の同期の区間で呼ぶ。
@@ -648,10 +543,11 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (verifyPlay)
             {
                 // Play の入口と同じ選択を走らせて、Play が使う revision を取得の成否と分けて書く。
+                // pin がある時は Play の入口と同じく pin の組の install だけが候補になる（操作が始めに読んだ pin を使う）。
                 var play = PlayEntryCandidates.Select(settings.CacheRoot, declaration, VerifyPlayLauncher.Target, SampleGameBuildPurposes.FirstSceneOf,
-                    selection);
+                    selection, op.Snapshot.Pin);
                 outcome.playRevision = play.Candidate?.Revision ?? "";
-                outcome.playReason = PlayReason(play, selection.Entry);
+                outcome.playReason = PlayReason(play, selection.Entry, op.Snapshot.Pin);
                 warnings.AddRange(play.Warnings);
                 if (acquired && outcome.playRevision != result.Revision)
                     warnings.Add("Play will not use the acquired " + result.Revision + ": "
@@ -694,6 +590,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             outcome.keyDiskBudgetBytes = key.DiskBudgetBytes;
             outcome.keyOriginRoot = key.OriginRoot;
             outcome.keyLanBaseUrl = key.LanBaseUrl;
+            outcome.keyPinRevision = key.PinRevision;
+            outcome.keyPinManifestSha256 = key.PinManifestSha256;
             // id の結果を残してから直近の結果を置き、「走っていない」にする（待ち手は id の結果が読めれば終わりと読む。窓は IsRunning が
             // 偽で番号が今回なら終わりと読む）。main thread で行う。保存が投げても残りは行う。
             try { Outcomes.Save(outcome); }
@@ -842,10 +740,11 @@ namespace SampleGame.DependOnAll.Editor.Build
             outcome.diagnostics = result.Diagnostics.ToArray();
         }
 
-        private static string PlayReason(PlayEntryCandidateSelection play, ContentBaseSelectionEntry? selected)
+        private static string PlayReason(PlayEntryCandidateSelection play, ContentBaseSelectionEntry? selected, ContentPinRead pin)
         {
             if (play.Candidate == null)
                 return play.Failure.Length == 0 ? "No content of this declaration is installed." : "No installed content passes verification: " + play.Failure;
+            if (pin.Pin != null) return "It is the pinned revision (" + pin.Path + "); Play uses only the pinned content.";
             if (selected != null && play.Candidate.Revision == selected.revision)
                 return "It is the acquired base (selected " + selected.selectedUtc + "). A revision newly installed after that time comes first; "
                        + "re-using an already installed revision (Delivery window, Verify Play) does not count. The Play Entry warning "
@@ -895,7 +794,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             var origin = ContentOriginSettings.Resolve(ContentOriginSettings.SettingsPath, ContentOriginSettings.DefaultRoot);
             return new ContentAcquireSettings(VerifyPlayLauncher.ResolveCacheRoot(delivery.cacheRoot), delivery.budget, PlayEntrySettings.RunPurpose,
                 origin.Root, origin.LanBaseUrl, ContentOriginSettings.Origins(origin.Root, origin.LanBaseUrl), ContentBaseSelection.DefaultPath,
-                origin.Notes);
+                origin.Notes, ContentPinFile.DefaultPath);
         }
     }
 }

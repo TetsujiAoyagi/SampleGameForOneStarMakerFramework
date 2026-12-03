@@ -770,5 +770,329 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(ContentAcquireLauncher.LastResult!.state, Is.EqualTo("NotFound"));
             Assert.That(File.Exists(_record), Is.False);
         }
+
+        // ---- checkout の pin（S4-3d）。pin の file は settings が持つ temp の path。----
+
+        private string PinPath => Path.Combine(_root, "pin.json");
+
+        private ContentAcquireSettings PinnedSettings(string? cacheRoot = null) =>
+            new(cacheRoot ?? _cache, 1024 * 1024, "spring-full", _origin, "", ContentOriginSettings.Origins(_origin, ""), _record,
+                Array.Empty<string>(), PinPath);
+
+        private void WritePin(params (string ContentSet, string Revision, string Digest)[] pins) =>
+            File.WriteAllText(PinPath, "{\"version\":1,\"pins\":[" + string.Join(",", pins.Select(x =>
+                "{\"contentSet\":\"" + x.ContentSet + "\",\"target\":\"" + VerifyPlayLauncher.Target + "\",\"revision\":\"" + x.Revision
+                + "\",\"manifestSha256\":\"" + x.Digest + "\"}")) + "]}");
+
+        private void WritePin(string revision, string digest) => WritePin(("spring-full", revision, digest));
+
+        private void BreakPin() => File.WriteAllText(PinPath, "{ not json");
+
+        private ContentAcquirePorts PinnedPorts(Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore,
+            IProgress<ContentAcquisitionProgress>, CancellationToken, Task<ContentAcquisitionResult>>? acquire = null) =>
+            Ports(load: () => PinnedSettings(), acquire: acquire);
+
+        // cache root の下の全 file の相対 path と SHA-256（無ければ null）。
+        private SortedDictionary<string, string>? CacheFiles()
+        {
+            if (!Directory.Exists(_cache)) return null;
+            var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            using var sha = SHA256.Create();
+            foreach (var file in Directory.GetFiles(_cache, "*", SearchOption.AllDirectories))
+            {
+                string hash;
+                try { hash = Hex(sha.ComputeHash(File.ReadAllBytes(file))); }
+                catch (IOException) { hash = "locked"; }
+                files[Path.GetRelativePath(_cache, file).Replace('\\', '/')] = hash;
+            }
+            return files;
+        }
+
+        private static IEnumerable<string> Except(IReadOnlyDictionary<string, string>? files, string excluded) =>
+            files == null ? Array.Empty<string>() : files.Where(x => x.Key != excluded).Select(x => x.Key + " " + x.Value);
+
+        private string? RecordHash() => File.Exists(_record) ? Hex(SHA256.Create().ComputeHash(File.ReadAllBytes(_record))) : null;
+
+        private string[] InstalledRevisions() =>
+            Directory.Exists(Path.Combine(_cache, "installed", "spring-full"))
+                ? Directory.GetDirectories(Path.Combine(_cache, "installed", "spring-full"), "*", SearchOption.AllDirectories)
+                    .Where(x => File.Exists(Path.Combine(x, "receipt.json"))).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToArray()!
+                : Array.Empty<string>();
+
+        [Test]
+        public async Task Pin_AcquiresThePinnedRevisionInsteadOfTheHead_AndPlayUsesIt()
+        {
+            var digest1 = Publish("rev-1");
+            Publish("rev-2"); // head は rev-2
+            WritePin("rev-1", digest1);
+            ContentAcquireLauncher.Start(PinnedPorts());
+            await ContentAcquireLauncher.Running;
+
+            var last = ContentAcquireLauncher.LastResult!;
+            Assert.That((last.state, last.revision, last.manifestSha256, last.digestAuthority, last.targetOrigin),
+                Is.EqualTo(("Acquired", "rev-1", digest1, "Pinned", "")), last.reason);
+            Assert.That(last.playRevision, Is.EqualTo("rev-1"));
+            Assert.That(last.playReason, Does.Contain("pinned"));
+            var saved = ContentBaseSelection.Read(_record, _cache, "spring-full", VerifyPlayLauncher.Target).Entry!;
+            Assert.That((saved.revision, saved.manifestSha256, saved.digestAuthority), Is.EqualTo(("rev-1", digest1, "Pinned")));
+            Assert.That((last.keyPinRevision, last.keyPinManifestSha256), Is.EqualTo(("rev-1", digest1)), "終わった操作の key に pin の欄");
+            StringAssert.Contains("\"keyPinRevision\": \"rev-1\"", ContentAcquireLauncher.LastResultJson);
+            Assert.That(InstalledRevisions(), Is.EqualTo(new[] { "rev-1" }), "head の rev-2 を取らない");
+        }
+
+        [Test]
+        public async Task Pin_PlayRevisionIsThePinEvenWhenAnotherRevisionIsInstalled()
+        {
+            var digest1 = Publish("rev-1");
+            Publish("rev-2");
+            ContentAcquireLauncher.Start(PinnedPorts()); // pin なし → head の rev-2
+            await ContentAcquireLauncher.Running;
+            Assert.That(ContentAcquireLauncher.LastResult!.revision, Is.EqualTo("rev-2"));
+
+            WritePin("rev-1", digest1);
+            ContentAcquireLauncher.Start(PinnedPorts());
+            await ContentAcquireLauncher.Running;
+            var last = ContentAcquireLauncher.LastResult!;
+            Assert.That((last.state, last.revision, last.playRevision), Is.EqualTo(("Acquired", "rev-1", "rev-1")), last.reason);
+        }
+
+        [Test]
+        public async Task Pin_RevisionMissingAtTheOrigin_IsNotFound_TakesNothing_AndKeepsTheRecord()
+        {
+            var digest1 = Publish("rev-1");
+            Publish("rev-2");
+            WritePin("rev-1", digest1);
+            ContentAcquireLauncher.Start(PinnedPorts());
+            await ContentAcquireLauncher.Running;
+            Assert.That(ContentAcquireLauncher.LastResult!.state, Is.EqualTo("Acquired"));
+            var installed = Except(CacheFiles(), "").Where(x => x.StartsWith("installed/", StringComparison.Ordinal)).ToArray();
+            var record = RecordHash();
+
+            WritePin("r-missing", digest1);
+            ContentAcquireLauncher.Start(PinnedPorts());
+            await ContentAcquireLauncher.Running;
+            var last = ContentAcquireLauncher.LastResult!;
+            Assert.That(last.state, Is.EqualTo("NotFound"), last.reason);
+            Assert.That(InstalledRevisions(), Is.EqualTo(new[] { "rev-1" }), "head の rev-2 を取らない");
+            Assert.That(Except(CacheFiles(), "").Where(x => x.StartsWith("installed/", StringComparison.Ordinal)), Is.EqualTo(installed),
+                "install 済みの file が前後で同じ");
+            Assert.That(RecordHash(), Is.EqualTo(record), "選んだ base の記録は前のまま");
+        }
+
+        [Test]
+        public async Task Pin_DigestDifferentFromTheTransport_IsIntegrityFailure_TakesNothing_AndKeepsTheRecord()
+        {
+            Publish("rev-1");
+            Publish("rev-2");
+            ContentAcquireLauncher.Start(PinnedPorts()); // pin なし → head の rev-2 を install し記録する
+            await ContentAcquireLauncher.Running;
+            var installed = Except(CacheFiles(), "").Where(x => x.StartsWith("installed/", StringComparison.Ordinal)).ToArray();
+            var record = RecordHash();
+
+            WritePin("rev-1", new string('a', 64));
+            ContentAcquireLauncher.Start(PinnedPorts());
+            await ContentAcquireLauncher.Running;
+            var last = ContentAcquireLauncher.LastResult!;
+            Assert.That(last.state, Is.EqualTo("IntegrityFailure"), last.reason);
+            Assert.That(InstalledRevisions(), Is.EqualTo(new[] { "rev-2" }), "rev-1 を install しない");
+            Assert.That(Except(CacheFiles(), "").Where(x => x.StartsWith("installed/", StringComparison.Ordinal)), Is.EqualTo(installed));
+            Assert.That(RecordHash(), Is.EqualTo(record));
+        }
+
+        [Test]
+        public void UnreadablePin_IsRefused_PublicStartIsFailed_AndTheCacheRootIsNotCreated()
+        {
+            Publish("rev-1");
+            BreakPin();
+            var acquires = 0;
+            var ports = PinnedPorts((_, _, _, _, _) => { Interlocked.Increment(ref acquires); return Task.FromResult(Result(ContentAcquisitionState.NotFound)); });
+            var lastJson = ContentAcquireLauncher.LastResultJson;
+            var start = ContentAcquireLauncher.Start(ports, ContentAcquireTriggers.PlayEntry);
+            Assert.That(start.Kind, Is.EqualTo(ContentAcquireStartKind.Refused));
+            Assert.That((start.Operation, start.OperationId), Is.EqualTo((0, "")));
+            Assert.That(start.Reason, Does.Contain(PinPath));
+            Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson), "直近の結果を変えない");
+
+            var operation = ContentAcquireLauncher.Start(ports);
+            var last = ContentAcquireLauncher.LastResult!;
+            Assert.That((last.operation, last.state), Is.EqualTo((operation, "Failed")));
+            Assert.That(last.reason, Does.Contain(PinPath));
+            Assert.That(acquires, Is.Zero, "取得の口を 1 回も呼ばない");
+            Assert.That(Directory.Exists(_cache), Is.False, "cache root を作らない");
+            Assert.That(File.Exists(_record), Is.False, "記録を作らない");
+        }
+
+        [Test]
+        public async Task UnreadablePin_LeavesAnInstalledCacheAndTheRecordByteForByte()
+        {
+            Publish("rev-1");
+            ContentAcquireLauncher.Start(PinnedPorts()); // pin なしで install と記録を作る
+            await ContentAcquireLauncher.Running;
+            Assert.That(ContentAcquireLauncher.LastResult!.state, Is.EqualTo("Acquired"));
+            var before = Except(CacheFiles(), "").ToArray();
+            var record = RecordHash();
+            Assert.That(record, Is.Not.Null);
+
+            // 他の contentSet の entry だけが壊れていても、file 全体を読めないとする。
+            File.WriteAllText(PinPath, "{\"version\":1,\"pins\":[{\"contentSet\":\"spring-whitebox\",\"target\":\"" + VerifyPlayLauncher.Target
+                                       + "\",\"revision\":\"rev-9\",\"manifestSha256\":\"not-a-digest\"}]}");
+            Assert.That(ContentAcquireLauncher.Start(PinnedPorts(), ContentAcquireTriggers.Request).Kind, Is.EqualTo(ContentAcquireStartKind.Refused));
+            ContentAcquireLauncher.Start(PinnedPorts());
+            Assert.That(ContentAcquireLauncher.LastResult!.state, Is.EqualTo("Failed"), "head を取らない");
+            Assert.That(ContentAcquireLauncher.IsRunning, Is.False);
+            Assert.That(Except(CacheFiles(), "").ToArray(), Is.EqualTo(before), "control の lock を含め、新しい file が無い");
+            Assert.That(RecordHash(), Is.EqualTo(record));
+        }
+
+        [Test]
+        public async Task PinOfAnotherContentSetOnly_TakesTheHead()
+        {
+            var digest1 = Publish("rev-1");
+            var digest2 = Publish("rev-2");
+            WritePin(("spring-whitebox", "rev-1", digest1));
+            ContentAcquireLauncher.Start(PinnedPorts());
+            await ContentAcquireLauncher.Running;
+            var last = ContentAcquireLauncher.LastResult!;
+            Assert.That((last.state, last.revision, last.manifestSha256, last.digestAuthority), Is.EqualTo(("Acquired", "rev-2", digest2, "Declared")),
+                last.reason);
+            Assert.That((last.keyPinRevision, last.keyPinManifestSha256), Is.EqualTo(("", "")));
+        }
+
+        [Test]
+        public async Task EveryTrigger_CarriesThePin([Values(ContentAcquireTriggers.Manual, ContentAcquireTriggers.PlayEntry, ContentAcquireTriggers.Request)]
+            string trigger)
+        {
+            var digest1 = Publish("rev-1");
+            Publish("rev-2");
+            WritePin("rev-1", digest1);
+            ContentAcquisitionRequest? seen = null;
+            var start = ContentAcquireLauncher.Start(PinnedPorts((request, origins, store, progress, token) =>
+            {
+                seen = request;
+                return ContentAcquisition.AcquireAsync(request, origins, store, token, progress);
+            }), trigger);
+            Assert.That(start.Kind, Is.EqualTo(ContentAcquireStartKind.Started));
+            await ContentAcquireLauncher.Running;
+            Assert.That((seen!.Pin!.Revision, seen.Pin.ManifestSha256), Is.EqualTo(("rev-1", digest1)));
+            var last = ContentAcquireLauncher.LastResult!;
+            Assert.That((last.trigger, last.state, last.revision, last.digestAuthority), Is.EqualTo((trigger, "Acquired", "rev-1", "Pinned")), last.reason);
+        }
+
+        [Test]
+        public void Admission_ThePinIsPartOfTheKey()
+        {
+            const string d1 = "1111111111111111111111111111111111111111111111111111111111111111";
+            const string d2 = "2222222222222222222222222222222222222222222222222222222222222222";
+            ContentAcquireKey Key(string revision = "", string digest = "") => new("spring-full", @"C:\osm\cache", 100, @"C:\osm\o", "", revision, digest);
+            Assert.That(ContentAcquireLauncher.Admit(Key(), Key()), Is.EqualTo(ContentAcquireAdmission.Join));
+            Assert.That(ContentAcquireLauncher.Admit(Key("rev-1", d1), Key("rev-1", d1)), Is.EqualTo(ContentAcquireAdmission.Join));
+            Assert.That(ContentAcquireLauncher.Admit(Key(), Key("rev-1", d1)), Is.EqualTo(ContentAcquireAdmission.Reject), "pin なしの操作に pin の要求が合流しない");
+            Assert.That(ContentAcquireLauncher.Admit(Key("rev-1", d1), Key()), Is.EqualTo(ContentAcquireAdmission.Reject));
+            Assert.That(ContentAcquireLauncher.Admit(Key("rev-1", d1), Key("rev-2", d1)), Is.EqualTo(ContentAcquireAdmission.Reject));
+            Assert.That(ContentAcquireLauncher.Admit(Key("rev-1", d1), Key("rev-1", d2)), Is.EqualTo(ContentAcquireAdmission.Reject));
+        }
+
+        [Test]
+        public async Task PinWrittenWhileAnUnpinnedAcquisitionRuns_DoesNotJoinIt()
+        {
+            var gate = new TaskCompletionSource<ContentAcquisitionResult>();
+            var running = ContentAcquireLauncher.Start(PinnedPorts((_, _, _, _, _) => gate.Task), ContentAcquireTriggers.Manual);
+            Assert.That(running.Kind, Is.EqualTo(ContentAcquireStartKind.Started));
+            Assert.That(ContentAcquireLauncher.Start(PinnedPorts(), ContentAcquireTriggers.Request).Kind, Is.EqualTo(ContentAcquireStartKind.Joined),
+                "pin を変えなければ合流する");
+
+            WritePin("rev-1", new string('1', 64));
+            var deferred = ContentAcquireLauncher.Start(PinnedPorts(), ContentAcquireTriggers.PlayEntry);
+            Assert.That(deferred.Kind, Is.EqualTo(ContentAcquireStartKind.Deferred));
+            Assert.That(deferred.WaitFor, Is.EqualTo(running.OperationId));
+            Assert.That(deferred.Reason, Does.Contain("pin"));
+            var number = ContentAcquireLauncher.Start(PinnedPorts());
+            Assert.That(number, Is.Not.EqualTo(running.Operation), "走っている操作の番号を返さない");
+            Assert.That((ContentAcquireLauncher.LastResult!.operation, ContentAcquireLauncher.LastResult.state), Is.EqualTo((number, "Rejected")));
+            Assert.That(ContentAcquireLauncher.RunningOperationId, Is.EqualTo(running.OperationId));
+
+            gate.SetResult(Result(ContentAcquisitionState.NotFound));
+            await ContentAcquireLauncher.Running;
+        }
+
+        [Test]
+        public async Task PinnedAcquisitionRunning_OtherEntryChangeJoins_BrokenPinIsRefused()
+        {
+            const string d1 = "1111111111111111111111111111111111111111111111111111111111111111";
+            WritePin(("spring-full", "rev-1", d1), ("spring-whitebox", "rev-9", new string('9', 64)));
+            var gate = new TaskCompletionSource<ContentAcquisitionResult>();
+            var running = ContentAcquireLauncher.Start(PinnedPorts((_, _, _, _, _) => gate.Task), ContentAcquireTriggers.Manual);
+            Assert.That(running.Kind, Is.EqualTo(ContentAcquireStartKind.Started));
+
+            WritePin(("spring-full", "rev-1", d1), ("spring-whitebox", "rev-8", new string('8', 64)));
+            var joined = ContentAcquireLauncher.Start(PinnedPorts(), ContentAcquireTriggers.Request);
+            Assert.That((joined.Kind, joined.OperationId), Is.EqualTo((ContentAcquireStartKind.Joined, running.OperationId)),
+                "比べるのはその宣言と target の pin だけ");
+
+            BreakPin();
+            var lastJson = ContentAcquireLauncher.LastResultJson;
+            var refused = ContentAcquireLauncher.Start(PinnedPorts(), ContentAcquireTriggers.PlayEntry);
+            Assert.That((refused.Kind, refused.Operation), Is.EqualTo((ContentAcquireStartKind.Refused, 0)));
+            Assert.That(ContentAcquireLauncher.LastResultJson, Is.EqualTo(lastJson));
+            var number = ContentAcquireLauncher.Start(PinnedPorts());
+            Assert.That(number, Is.Not.EqualTo(running.Operation));
+            Assert.That(ContentAcquireLauncher.LastResult!.state, Is.EqualTo("Failed"));
+            Assert.That(ContentAcquireLauncher.LastResult.reason, Does.Contain(PinPath));
+            Assert.That(ContentAcquireLauncher.RunningOperationId, Is.EqualTo(running.OperationId), "走っている操作は続く");
+
+            gate.SetResult(Result(ContentAcquisitionState.NotFound));
+            await ContentAcquireLauncher.Running;
+        }
+
+        [Test]
+        public async Task SameInputsAsNow_ComparesThePin_ForARunningAndAFinishedOperation()
+        {
+            const string d1 = "1111111111111111111111111111111111111111111111111111111111111111";
+            WritePin("rev-1", d1);
+            var gate = new TaskCompletionSource<ContentAcquisitionResult>();
+            var start = ContentAcquireLauncher.Start(PinnedPorts((_, _, _, _, _) => gate.Task), ContentAcquireTriggers.PlayEntry);
+
+            void AssertComparisons(string phase)
+            {
+                WritePin("rev-1", d1);
+                Assert.That(ContentAcquireLauncher.SameInputsAsNow(PinnedPorts(), start.OperationId, out var same), Is.True, phase + ": pin を変えない: " + same);
+                WritePin("rev-2", d1);
+                Assert.That(ContentAcquireLauncher.SameInputsAsNow(PinnedPorts(), start.OperationId, out _), Is.False, phase + ": pin を書き換えた");
+                File.Delete(PinPath);
+                Assert.That(ContentAcquireLauncher.SameInputsAsNow(PinnedPorts(), start.OperationId, out _), Is.False, phase + ": pin の file を消した");
+                BreakPin();
+                Assert.That(ContentAcquireLauncher.SameInputsAsNow(PinnedPorts(), start.OperationId, out var broken), Is.False, phase + ": 壊した");
+                Assert.That(broken, Does.Contain(PinPath), phase);
+            }
+
+            AssertComparisons("走っている操作");
+            gate.SetResult(Result(ContentAcquisitionState.NotFound));
+            await ContentAcquireLauncher.Running;
+            Assert.That(ContentAcquireLauncher.TryGetOutcome(start.OperationId, out var outcome), Is.True);
+            Assert.That((outcome.keyPinRevision, outcome.keyPinManifestSha256), Is.EqualTo(("rev-1", d1)));
+            AssertComparisons("終わった操作（結果から key を作り直す）");
+        }
+
+        [Test]
+        public async Task Pin_IsReadOnceWhenStarting_AndTheWorkerDoesNotRereadIt()
+        {
+            var digest1 = Publish("rev-1");
+            var digest2 = Publish("rev-2");
+            WritePin("rev-1", digest1);
+            var entered = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var release = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            ContentAcquireLauncher.Start(PinnedPorts(async (request, origins, store, progress, token) =>
+            {
+                entered.SetResult(true);
+                await release.Task;
+                return await ContentAcquisition.AcquireAsync(request, origins, store, token, progress);
+            }));
+            await entered.Task;
+            WritePin("rev-2", digest2);
+            release.SetResult(true);
+            await ContentAcquireLauncher.Running;
+            var last = ContentAcquireLauncher.LastResult!;
+            Assert.That((last.state, last.revision, last.playRevision), Is.EqualTo(("Acquired", "rev-1", "rev-1")), last.reason);
+        }
     }
 }

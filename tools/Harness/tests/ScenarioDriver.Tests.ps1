@@ -283,7 +283,7 @@ try {
         Run 'AC8 AC9 drivers hold only cases and declared evidence' {
             foreach ($driver in @((Join-Path $repoUnderTest 'tools/s42-player-overlay.ps1'), (Join-Path $repoUnderTest 'tools/Harness/scenario-editor-smoke.ps1'),
                     (Join-Path $repoUnderTest 'tools/s43a-local-origin.ps1'), (Join-Path $repoUnderTest 'tools/s43b-lan-origin.ps1'),
-                    (Join-Path $repoUnderTest 'tools/s43c-acquire-triggers.ps1'))) {
+                    (Join-Path $repoUnderTest 'tools/s43c-acquire-triggers.ps1'), (Join-Path $repoUnderTest 'tools/s43d-base-selection.ps1'))) {
                 $findings = Get-DriverScanFindings $driver
                 Assert (@($findings).Count -eq 0) "$([IO.Path]::GetFileName($driver)): $(@($findings) -join '; ')"
             }
@@ -383,6 +383,44 @@ try {
                 Assert (-not [IO.File]::Exists((Join-Path $root 'unity/UserSettings/OSMContentAcquireRequest.json'))) "$name dry-run wrote a request"
             }
             Assert (-not [IO.Directory]::Exists((Join-Path (Get-RunRoot $fx 's43c' 'd1') 'evidence'))) 'dry-run saved evidence'
+        }
+
+        Run 'S4-3d the base selection scenario dry-run passes every case in the HANDOFF order and starts no process' {
+            # 固定 patch と同じ path に、Title.uxml の節・他の file の節・新しい file の節を持つ patch を置く。S0 は Title.uxml の節だけを
+            # 切り出す（dry-run では管理する file に書かず、P1・E1・E2 は patch を当てない）。
+            $patchPath = 'unity/Assets/SampleGame/Tests/Editor/Build/PlayerOverlayEdits/ac01-title.patch'
+            $titlePath = 'unity/Assets/SampleGame/OutGame/Title/Title.uxml'
+            $titleSection = "diff --git a/$titlePath b/$titlePath`n--- a/$titlePath`n+++ b/$titlePath`n@@ -1 +1 @@`n-title`n+edited`n"
+            $patchText = "diff --git a/data/value.txt b/data/value.txt`n--- a/data/value.txt`n+++ b/data/value.txt`n@@ -1 +1 @@`n-one`n+two`n" + $titleSection +
+                "diff --git a/data/added.txt b/data/added.txt`nnew file mode 100644`n--- /dev/null`n+++ b/data/added.txt`n@@ -0,0 +1 @@`n+added`n"
+            $fx = New-FixtureRepo { param($repo) Write-Text (Join-Path $repo $patchPath) $patchText; Write-Text (Join-Path $repo $titlePath) "title`n" }
+            $place = Join-Path $fx.Fixture 'osm-v'
+            foreach ($name in 's43d-X', 's43d-Y') {
+                Invoke-Git $fx.Repo @('worktree', 'add', '-q', '--detach', (Join-Path $place $name)) | Out-Null
+                $r = Invoke-ScenarioCheckoutOperation -Operation register -Path (Join-Path $place $name) -RepoRoot $fx.Repo
+                Assert $r.Ok "register $name"
+            }
+            $driver = Join-Path $repoUnderTest 'tools/s43d-base-selection.ps1'
+            $global:LASTEXITCODE = 0
+            & $driver -RunId 'd1' -DryRun *>&1 | Out-Null
+            $code = $LASTEXITCODE
+            $records = Read-Records (Get-RunRoot $fx 's43d' 'd1')
+            $ends = @($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-end' })
+            $order = ($ends | ForEach-Object { $_.case }) -join ','
+            Assert ($code -eq 0 -and $order -ceq 'S0,P1,P2,E1,E2,E3,E4,E5,E6,E7,Cleanup' -and @($ends | Where-Object { $_.base -cne 'ok' }).Count -eq 0) "s43d dry-run exit $code order $order"
+            Assert (@($records | Where-Object { $_.Contains('event') -and $_.event -cin 'helper-start', 'editor-start', 'batch-start', 'command' }).Count -eq 0) 'dry-run started a process'
+            $edits = @($records | Where-Object { -not $_.Contains('event') -and $_.step -ceq 'title-edit' })
+            $expected = [Convert]::ToHexString([Security.Cryptography.SHA256]::HashData([Text.UTF8Encoding]::new($false).GetBytes($titleSection))).ToLowerInvariant()
+            Assert ($edits.Count -eq 1 -and $edits[0].sha256 -ceq $expected -and @($edits[0].sourceSections).Count -eq 3) "s43d title edit $(ConvertTo-Json -InputObject $edits -Compress -Depth 4)"
+            Assert (@($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-start' -and @($_.patches).Count -gt 0 }).Count -eq 0) 'dry-run applied a patch'
+            foreach ($name in 's43d-X', 's43d-Y') {
+                $root = Join-Path $place $name
+                Assert ((Invoke-Git $root @('status', '--porcelain')) -eq $null -and (Read-Bytes (Join-Path $root 'data/value.txt')) -ceq "one`n" -and (Read-Bytes (Join-Path $root $titlePath)) -ceq "title`n") "$name not restored"
+                Assert (-not [IO.File]::Exists((Join-Path $root 'unity/UserSettings/OSMContentPin.json'))) "$name dry-run wrote the pin file"
+                Assert (-not [IO.File]::Exists((Join-Path $root 'unity/UserSettings/OSMS43dTitleEdit.patch'))) "$name dry-run wrote the edit patch"
+                Assert (-not [IO.File]::Exists((Join-Path $root 'unity/UserSettings/OSMContentOrigin.json'))) "$name dry-run wrote the origin settings"
+            }
+            Assert (-not [IO.Directory]::Exists((Join-Path (Get-RunRoot $fx 's43d' 'd1') 'evidence'))) 'dry-run saved evidence'
         }
 
         Run 'S4-3b the LAN origin scenario S0 stops before writing when Y already has a base selection record' {
