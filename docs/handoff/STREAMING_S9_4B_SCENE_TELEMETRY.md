@@ -15,8 +15,8 @@
 - harvest to: `unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md`（name、形、欠測）、`12-telemetry.md`（Level の設定）、`05-scene.md` §5.12（要求の結末）、`tools/DebugStudio/src/DebugStudio.Cli/README.md`（読む口）、`docs/handoff/STREAMING_S9_PROGRAM.md` §3.1 と §12（観測を足す経路の実測、L1・L2 の行）
 - Phase A snapshot の取得案内・状態: 発見 C 向けに凍結 commit から生成し、同一 PC 担当の取得案内へ収録。ローカル固定済み（未昇格）、発見 C の取得確認済み。Git 外の補助 file は無い（判定 C の照合 script なし）。
 - Phase B result snapshot の取得案内・状態: 発見 C 向け取得案内へ収録。ローカル固定済み（未昇格）、発見 C の取得確認済み。
-- evidence bundle の取得案内・状態: 発見 C 向け取得案内は同一 PC の handoff-guides に配置。ローカル固定済み（未昇格）、発見 C の取得確認済み。判定用は未生成。
-- C' blind bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 発見 C 向けは取得確認済み。判定 C / C' 共通の所見を含まない生証拠と固定入力は同一 PC の取得案内にローカル固定済み（未昇格）、受取未確認。
+- C' blind bundle の取得案内・状態: 上記の共通生証拠を C' の blind 入力として用意。ローカル固定済み（未昇格）、受取未確認。発見 C の所見は別に保持。
 - 引継ぎ票: 次の担当は判定 C。凍結した Phase A は revision 0、base と head は上の欄が正である。発見 C と判定用の実行状況は §7、AC11 の観測と未完了の証拠は §6 を参照する。全 EditMode の未完了 run は §7 の原記録を確認し、原因と再検証を扱う。AC11 の既存原記録を収録し、判定担当側で取得・閲覧する。Unity と sandbox 外実行、DebugStudio と証拠へのアクセスが必要。判定 C / C' の bundle は同一 head から生成し、C' に C の所見を渡さない。高リスクの C' に必要な未関与系列の担当は現時点で利用できず、確保するか owner の判断が必要。停止規則は §2 と §4。
 
 文書にモデル・製品の担当割当を書かない。
@@ -315,6 +315,7 @@
 - 全件の診断 run を Unity 内観測付きで実行し、ログ更新なし 15 分後に誤って強制停止した。停止後の progress 原記録には、停止約 1 秒前まで callback が進み、715 件終了・716 件開始と記録されていた。最後に開始したのは `AppLoggerFactoryJsonTests.BothProviders_LargeNormalEntriesSurviveColdAndWarmBuffers(1200000)`。**ログが更新されなくてもテストは進行していた。** この診断 run の停止は担当の誤判断で、runner exit 1、XML / 最終 seal 欠落、全件の合否は不明。先行 2 run もログだけから停滞と断定できない。単独と全件診断の原記録は同一 PC の取得案内にローカル固定済み（未昇格）・受取未確認。以後、ログ無更新を理由に正常進行中の全件 run を停止しない。
 - 全件再取得（2026-12-03）: 同一 head、空 filter、`-ObserveUnity`、既定の `-nographics` で約 44 分後に Unity が自然終了（exit 2）。XML は total 3024、passed 2964、failed 0、skipped 35、inconclusive 25。25 件は全て VFX の描画デバイス不在による Inconclusive。runner exit 1、観測は root と leaf の結果矛盾により invalid、EditorSettings は復元を確認。判定必須の成功ではない。原記録は同一 PC の取得案内にローカル固定済み（未昇格）・受取未確認。
 - 描画ありの実行可能性を確認するため、Inconclusive だった VFX の代表 1 件を `-WithGraphics -ObserveUnity` で実行し、1/1 passed、観測 complete、runner / Unity とも exit 0、Direct3D 11 を確認。単独結果は全件の代替ではない。原記録は同一 PC の取得案内にローカル固定済み（未昇格）・受取未確認。描画ありの全件は追加証拠として取得中であり、凍結された既定コマンドの失敗を上書きしない。
+- 描画あり全件の追加取得（2026-12-03）: 同一 head、空 filter、`-WithGraphics -ObserveUnity`。XML total 3024、passed 2989、failed 0、inconclusive 0、skipped 35（いずれも NUnit Explicit）。観測 complete、runner / Unity とも自然終了 exit 0、EditorSettings の復元を確認。既定と描画ありの XML test 名は全件一致し、Scene / telemetry 関連の代表 65 件は全て passed。共通の判定用生証拠としてローカル固定済み（未昇格）、判定担当の取得・閲覧と、凍結した既定コマンドの失敗の扱いは未判断。
 - C' の担当確保: 未関与系列の候補について二つの明示モデルで最小応答を試したが、いずれも利用枠不足で起動できなかった。C' は未起動。強化された独立性を満たす担当を使えるようにするか、制約付き監査の採否を owner が決める。所見を blind 入力へ渡さない。
 - 同日の再確認でも未関与系列の別の明示モデルは利用枠不足だった。C' の状況は変わらない。
 
