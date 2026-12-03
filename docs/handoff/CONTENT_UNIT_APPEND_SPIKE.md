@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b の A1 が S4-4b の前に置いた行 S4-4b-0。分け方は §2.8）
-- status: `B`（Phase B 完了。次は動作確認）
+- status: `B`（Phase B と動作確認が完了。次は発見 C）
 - branch: `claude/content-unit-append-spike`（PR の base は `develop`）
 - implementation base commit: `fd4f84345bf2e0e9541ea1b635b1b7c83ab46e16`（`develop`、2026-12-03）
 - implementation head commit: `f74a16653a942b6fa29722280874034988cc3699`
@@ -17,14 +17,15 @@
 - harvest to: [実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（新しい節「同じ revision の単位を load の後に足す（Editor、6000.6.9f1）」と「測り直し」）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の「時点」「測った設定」（実測の在処を足す。**禁止は解かない**。解くのは製品の口で確かめる S4-4b）、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §5.3 の配布粒度と §8 の S4-4b-0・S4-4b の行。実験の code は製品に残さず git 履歴に置く（S2-1・S4-4a と同じ）
 - Phase A snapshot の取得案内・状態: ローカル固定済み（未昇格）。§5 の判定 C の合成の場合 S-1〜S-48 と期待する答え（README、`expectations.json`。内容は凍結の直前の commit `6be6e848` の §5 から機械的に切り出した）を task `s4-4b-0-content-unit-append` に `evidence stage` で固定し、別の process の `fetch` で 2 file の一致を確かめた（2026-12-03）。取得案内は A3 の統合担当がこの PC の手元の取得案内の置き場に置いた（reference と packageSha256 はそこにだけある）。引渡し先は判定 C の担当（と C'）で、Phase B には渡さない。照合 script 本体は判定 C の offline 実行で、snapshot に入れない。凍結の前の照合の試行（§5.1）の script と合成の record も入れない
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
+- 動作確認の run の証拠の取得案内・状態: 未保存（RunId `oc-20261203-a` の run の root と外部 root は、この PC の動作確認の worktree にだけある。`evidence stage` していない）。B 以外の実行担当が implementation head で取ったので、GO 候補 head が同じなら判定 C は判定の入力にしてよい（§6 の「動作確認」）
 - 引継ぎ票:
-  - 次の Phase・役割: 動作確認（Phase B の後）。
-  - 次の作業: implementation head の検証用の checkout で、§5 の検証経路の操作（driver）を 1 回通す（`-DryRun` で case の列を確かめてから、新しい RunId で `Builds`・24 の round・`Verdict`）。§6 の「動作確認」に生の観測と、検証経路の期待と違う物を書き、違えば B へ差し戻す。成り立てば本票を発見 C へ書き換える。Phase B の harness の確認（§6）の record は使わない。
-  - 読む範囲: 既定（§0、§5、§6）。record の行の種類と値の表記は §6 の「実装」にある。
+  - 次の Phase・役割: 発見 C（Phase C の一次レビュー）。
+  - 次の作業: implementation base から implementation head までの差分を、§3 の責務マップとの構造適合、§2.3・§2.4 の条件、§6 の B の結果と動作確認の観測に照らしてレビューし、§7 に書く。差し戻しが要れば B へ戻す。
+  - 読む範囲: 既定（§0〜§8）。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
-  - 必要な権限: Unity（batch の `run-tests.ps1`。driver が基盤を通して起こす）、検証用の checkout の操作（基盤が `<主の worktree の親>\osm-v\s44b0-X` を用意する）。資格情報の新しい登録、network の外部への配布、Artifact Storage は要らない。
-  - 停止規則: batch の Unity が XML の完成の後に終わらない時は `tools/Harness/README.md` の停止規則で止め、止めた時刻・PID・確かめた値の note を run の証拠に置く（Phase B で 2 回出た。§6）。driver の `-Only` は配列で受けるので、`pwsh -File` ではなく PowerShell の中から `& ./tools/s44b0-unit-append.ps1 -RunId <id> -Only A,B` で呼ぶ。製品の code・設定・asmdef の参照の変更が要るなら止めて owner へ返す。
-  - 引き渡さないもの: Phase A snapshot（判定 C の合成の場合の期待）は動作確認と Phase B に渡さない。
+  - 必要な権限: repo の読み取り。Unity の batch（`run-tests.ps1`）は発見 C が根拠付きで要ると決めた時だけ。資格情報の新しい登録、network の外部への配布、Artifact Storage は要らない。
+  - 停止規則: 製品の code・設定・asmdef の参照の変更が要るなら止めて owner へ返す。batch の Unity が XML の完成の後に終わらない時は `tools/Harness/README.md` の停止規則で止め、note を証拠に置く。
+  - 引き渡さないもの: Phase A snapshot（判定 C の合成の場合の期待）は発見 C に渡さない（引渡し先は判定 C と C'）。
 - 進行の条件（2026-12-03、動作確認から C' の完了まで。引継ぎ票を書き換えても残す）:
   - 各担当は進行役が CLI で非対話に起こす。owner は答えない。担当は owner・進行役に確認を求めず、判断が要る所は本書と skill の停止規則で止まり、止まった所と理由を本書の自分の節に書いて終える。
   - 担当は他の担当（session・CLI・subagent の担当）を起こさない。判定 C の実行担当と判断担当は進行役が別々に起こす。
@@ -511,7 +512,22 @@ S4-4b の A1 は、program の行 S4-4b の前に本書（S4-4b-0）を置き、
 
 ### 動作確認
 
-（動作確認の担当が書く）
+- 対象 head: `f74a16653a942b6fa29722280874034988cc3699`（implementation head）。driver は引き継ぐ commit `931c920f` の worktree から呼んだ（implementation head との差は本書だけ）。検証用の checkout X は基盤の既定の置き場の既存の物で、run の前に HEAD が対象 head、detached、`git status --porcelain` が空、Unity の process は 0 だった。
+- 実行担当: 動作確認の session（Claude Code、Anthropic。Phase B の session とは別）。
+- 条件と手順: §5 の検証経路の操作 1 つ（driver の 1 回）。目視の条件は無い。
+  1. `& ./tools/s44b0-unit-append.ps1 -RunId oc-dry-20261203 -Head f74a16653a942b6fa29722280874034988cc3699 -DryRun` → 26 の case が `Builds`、`AloneU1-1`〜`LateOverlayRestack-3`（8 種 × 3）、`Verdict` の順に出て exit 0。
+  2. `& ./tools/s44b0-unit-append.ps1 -RunId oc-20261203-a -Head f74a16653a942b6fa29722280874034988cc3699` → 2026-12-03T03:22:16Z〜03:44:07Z、exit 0。
+- 生の観測（run `oc-20261203-a`）:
+  - `driver.jsonl`: `run-start` 1（`mode=run`、`commit` が対象 head、checkout X の `head` が対象 head、`unityVersion` 6000.6.9f1、`priorQuarantines` 空）、`case-start` 26、`test-run` 27、`restore` 26、`case-end` 26、scenario の行 26。`quarantine` 0、`process-exit` 0。`in-use` は各 case で `placed` と `cleared` の 2 行（52）。
+  - 26 の `case-end` 全てで `base` が `ok`、試行は全て 1。27 の `test-run` 全てで `status=passed`、`unityExitCode` 0、`childExitCode` 0、`terminationConfirmed` 真。各 round と `Builds` の実行件数は 1、`Verdict` は `UnitVerdictTests` 69 件と `UnitVerdictReport.Judge` 1 件。scenario の行の `unityExitCodePresent` は全て真、`gitStatusSame` は全て真。run の後の checkout X は HEAD が対象 head で `git status --porcelain` が空。
+  - Unity の終了 stall は出なかった（12 分を超えて生きた Unity の process は 0。強制終了なし）。
+  - 証拠: `evidence/<case>/1/` が 26。`.missing.txt` は 0。`record.jsonl` は 25（`Builds` と 24 の round）、`Builds` に `first-facts.json` と `layout-<d>.json` 7 つ、`Verdict` に `verdict.json`。`first-facts.json` の `problems` は空。
+  - record の行の種類（25 の record の合計）: `round-header`・`environment`・`round-start`・`round-end`・`round-cleanup` 各 24、`process-start`・`process-aftercare`・`process-end`・`scope` 各 25、`build-start`・`build-end` 各 6、`inventory`・`script-file` 各 7、`first-facts`・`preconditions`・`source-o`・`source-s` 各 1、ほかに `op-begin`・`op-end`・`loaded`・`checkpoint`・`counts`・`read-begin`・`native-begin`・`native-end`・`attribution`・`log-capture`・`unity-log`。
+  - `unity-log` の `Log` 以外: `Builds` に `Warning` 6（各 build の `Pipeline: No RuntimePipelineConfig asset found ...`）。`LateOverlayRestack-1`〜`-3` の各 record に `Error` 1（phase `op:register:O2`、message `Failed to register manifest because another manifest with that name was already registered. Build name: 'unit-O'`）、同じ record の `op-end`（`op:register:O2`）の `error` は `System.InvalidOperationException: Failed to register content directory from manifest`（`ContentLoadManager.RegisterContentDirectory`）。U1・O・U2 の登録の `op-end` の `error` は空。他の round に `Log` 以外の行は無い。
+  - 補助の `verdict.json` は書かれた（値は判定の入力にしないので書かない）。
+- 検証経路の期待との差: なし。O2 の登録の拒否は、§2.1.1 の O2（O の bytes の写し）と §5.1 の F13・S-46 が想定し、AC7 が例外と message の記録を求める観測で、record にその形で残った。答えの読みは判定 C が行う。
+- `未実施`: なし。
+- 動作確認の担当・モデル・ベンダー: Claude Code の session（Anthropic）。
 
 ## 7. Phase C
 
