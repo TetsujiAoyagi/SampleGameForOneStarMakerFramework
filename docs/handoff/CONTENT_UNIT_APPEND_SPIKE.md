@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b の A1 が S4-4b の前に置いた行 S4-4b-0。分け方は §2.8）
-- status: `B`（Phase A revision 0 を凍結済み。Phase B の前）
+- status: `B`（Phase B 完了。次は動作確認）
 - branch: `claude/content-unit-append-spike`（PR の base は `develop`）
 - implementation base commit: `fd4f84345bf2e0e9541ea1b635b1b7c83ab46e16`（`develop`、2026-12-03）
-- implementation head commit: `未固定`
+- implementation head commit: `f74a16653a942b6fa29722280874034988cc3699`
 - A3 凍結記録: 2026-12-03、owner が Phase A revision 0 の凍結を判断した（会話）。対象は本書の revision 0（A2 の 3 件、外部計画レビュー 2 巡、Phase C の観点の点検と読み直し、判定 C の照合の試行 2 回を反映した版。§2.11 の D-1 は同日に owner が推奨のとおり裁定）。次の担当は Phase B。凍結の commit はこの記録を含む commit で、SHA は PR の状態ブロックと起動指示で渡す
 - risk: `high`（製品 code は変えない。答えが S4-4b の層の契約と、Stage II の配布単位の作り方（複製か共通の単位か）を owner と S4-4b の A1 が決める材料になる。Phase D まで test の制約の無い asmdef を 1 つ project に戻す。§3）
 - owner: root（依頼者）
@@ -18,13 +18,13 @@
 - Phase A snapshot の取得案内・状態: ローカル固定済み（未昇格）。§5 の判定 C の合成の場合 S-1〜S-48 と期待する答え（README、`expectations.json`。内容は凍結の直前の commit `6be6e848` の §5 から機械的に切り出した）を task `s4-4b-0-content-unit-append` に `evidence stage` で固定し、別の process の `fetch` で 2 file の一致を確かめた（2026-12-03）。取得案内は A3 の統合担当がこの PC の手元の取得案内の置き場に置いた（reference と packageSha256 はそこにだけある）。引渡し先は判定 C の担当（と C'）で、Phase B には渡さない。照合 script 本体は判定 C の offline 実行で、snapshot に入れない。凍結の前の照合の試行（§5.1）の script と合成の record も入れない
 - Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。
-  - 次の作業: §3 の file を §4 の順で実装し、§4 の 6 の harness の成立の確認（B の session の record は判定の入力にしない）と全 EditMode 回帰の後に、§6 を書いて出口の票を更新する。
-  - 読む範囲: 既定（SKILL.md の Phase B の行。§0〜§5）。§5.1 は経緯で、読まなくてよい。
-  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head は `未固定`（Phase A の出口）。
-  - 必要な権限: Unity（`run-tests.ps1` の batch。`tools/Harness/README.md` の停止規則と、AGENTS.md の Unity の運用に従う）、Artifact Storage の通常操作（Phase B result snapshot を作る時）。資格情報の新しい登録と network の外部への配布は要らない。
-  - 停止規則: §2.6 と §4 の「Phase B から Phase A へ差し戻す条件」。製品の code・設定・asmdef の参照の変更が要るなら止めて owner へ返す。
-  - 引き渡さないもの: Phase A snapshot（判定 C の合成の場合の期待）は Phase B に渡さない。B の `UnitVerdictTests` の fixture は B が自分で作る。
+  - 次の Phase・役割: 動作確認（Phase B の後）。
+  - 次の作業: implementation head の検証用の checkout で、§5 の検証経路の操作（driver）を 1 回通す（`-DryRun` で case の列を確かめてから、新しい RunId で `Builds`・24 の round・`Verdict`）。§6 の「動作確認」に生の観測と、検証経路の期待と違う物を書き、違えば B へ差し戻す。成り立てば本票を発見 C へ書き換える。Phase B の harness の確認（§6）の record は使わない。
+  - 読む範囲: 既定（§0、§5、§6）。record の行の種類と値の表記は §6 の「実装」にある。
+  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
+  - 必要な権限: Unity（batch の `run-tests.ps1`。driver が基盤を通して起こす）、検証用の checkout の操作（基盤が `<主の worktree の親>\osm-v\s44b0-X` を用意する）。資格情報の新しい登録、network の外部への配布、Artifact Storage は要らない。
+  - 停止規則: batch の Unity が XML の完成の後に終わらない時は `tools/Harness/README.md` の停止規則で止め、止めた時刻・PID・確かめた値の note を run の証拠に置く（Phase B で 2 回出た。§6）。driver の `-Only` は配列で受けるので、`pwsh -File` ではなく PowerShell の中から `& ./tools/s44b0-unit-append.ps1 -RunId <id> -Only A,B` で呼ぶ。製品の code・設定・asmdef の参照の変更が要るなら止めて owner へ返す。
+  - 引き渡さないもの: Phase A snapshot（判定 C の合成の場合の期待）は動作確認と Phase B に渡さない。
 
 ### 実測の方法
 
@@ -467,7 +467,43 @@ S4-4b の A1 は、program の行 S4-4b の前に本書（S4-4b-0）を置き、
 
 ## 6. Phase B 実装結果
 
-（Phase B が書く）
+- 実装: §3 の file を §4 の順で実装した。製品の code・設定・asmdef の参照は 0 件で、基盤（`Scenario.psm1`）は変えていない。
+  - probe（`Tests/Spikes/OverlayProbes/`）: `329a0b1c` の path と GUID で asmdef と `ProbeBaseOnly`・`ProbeOverlayOnly`・`ProbeBoth` を戻し、`ProbeBoth` に `_state`（`ProbeState` への直接参照）を、新しく `ProbeState`（`_tag`・`_value` を serialize し、`_runtime` は serialize しない）を足した。
+  - `UnitFixture.cs`（347 行）: fixture を `Assets/OsmSpikeUnit` に印の file 付きで作る。固定 GUID は `"osm-spike-unit/" + folder からの相対 path` の MD5。O の状態への書き換えと S への戻し、root の追加、残りの削除を持つ。`ProbeBoth` の `_state` は Scene を作る直前に StateSo を path から読み直して書き、書いた後の読み直しと保存した Scene の YAML（StateSo の固定 GUID）で確かめ、違えば投げる（下の「HANDOFF との差」）。
+  - `UnitBuilds.cs`（531 行）: 第 1 process（`FirstProcess`）。U1・U1d・U2・U3・K を build し、O の状態で O を build して S に戻し、O を O2 へ写す。棚卸しと `ContentLayout.json` から P0〜P6 の生の値を外部 root の `first-facts.json` と record に書く（`digests` 7 つ、`scriptFile`（directory ごとの `found`・`id`・`name`・`sha`・`probes`）、`files`（§2.1.1 の asset ごとに directory ごとの `found`・`id`・`name`・`sha`）、`o2Matches`、`p4`（`observed`・`overlaps`・`sameName`）、`p6`（`observed`・`present`・組ごとの `collides`・`bytesDiffer`）、`problems`）。run・log・後始末・git の読みもこの file に置く。
+  - `UnitRounds.cs`（801 行）: 8 種の round（`[UnityTest][Explicit]`、1 process 1 round）。S4-4a の session を写し、次を足した。
+    - `write-runtime` の操作: `StateSo` の `_runtime` を reflection で 41 に書く。
+    - `StateSo` の snapshot: `_runtime` を `{ok, value, reason}` で持つ。
+    - Scene の物の snapshot: `stateRef`（`ProbeBoth` の `_state` の先）を持つ。class の列の `_state` は `{null, name, tag}` に読み替える。
+    - 解除の結果: 解除で null になった保持を `droppedNull` に書く。
+    - round の後始末: build 名が `unit-` で始まる登録を回収する。
+    record は外部 root の `records/<case>.a<試行>.jsonl` で、行は `type`（`round-header`・`round-start`・`op-begin`/`op-end`（`key` は `op:<操作>:<label>`）・`loaded`・`checkpoint`・`counts`・`unity-log`・`round-end`・`round-cleanup`・`process-aftercare`・`process-end` 等）と `seq` を持つ。全ての行の先頭に run id・head・Unity の版・build target・Enter Play Mode の設定・process・round を書く。
+  - `UnitVerdict.cs`（1,878 行）: record から §2.5 の Q と答えを決める純粋な関数（補助。判定 C は使わない）。`UnitVerdictReport.Judge`（`UnitVerdictTests.cs` の中）が外部 root の record から `verdict.json` を書く。
+  - `UnitVerdictTests.cs`（1,161 行）: AC8 の 69 件。§2.5 の判定の表の全ての行、(r1)〜(r17)、問ごとの欠けた値、印の取り直しを、B が自分で作った合成の record で固定する（Phase A snapshot は受け取っていない）。
+  - `tools/s44b0-unit-append.ps1`（130 行）: scenario `s44b0`、checkout X、case の列 `Builds` → 24 の round（`<round>-<1〜3>`）→ `Verdict`。`Scenario.psm1` だけを import する。各 case は試行の record（`Builds` は加えて `first-facts.json` と `layout-<d>.json` 7 つ、`Verdict` は `verdict.json`）を `evidence/<case>/<試行>/` へ退避し、無い物は `<名前>.missing.txt` を残す。引数は §5 の `-Checkout`・`-Head`（S4-4a の名前 `-XRoot`・`-Commit` を別名に残した）と `-RunId`・`-Only`・`-DryRun`。
+  - `tools/Harness/tests/ScenarioDriver.Tests.ps1`: 走査の列に driver を 1 項目足し、`-DryRun` が Unity を起動せずに 26 の case を順に通す test を 1 つ足した。
+- B の読み（§2 の文から 1 つに決めた所。判定 C は自分の読みで照合する）:
+  - Q4 の class の列は component・値・`_state` を含み、material を含まない（material は版と `mainTexture` の版で別に読む）。
+  - 後段の T11 の「既載」は L0 と L1 の組。
+  - 新しい Scene の copy が複数になった時は U2（T1 にしない）。
+  - 外した record（U3、前提の外れ 2 回）は case ごとに数える。「n 中 total」の total は未判定の record を含む。
+  - 「StateHolder（下）」は `ProbeBoth` の `_state` の field と読む。
+  - O が未判定の時、R は u1 で既に未判定でなければ未判定にする（読まないにしない）。
+  - 印の取り直しは同じ case の後の試行と読む。
+- 判定 C と owner に挙げる点（凍結版の文のとおりに実装し、B では閉じない）:
+  - T6 の record と、取り直しの後も残る Q2 の印が同じ答え A にある時、凍結版の印の規則は字面のとおり答え A を未判定にする（T の record が答えを決める規則より先に印が効く）。`UnitVerdict` は字面のとおりに実装し、`Mark_PersistingWithT6_IsUndecidedByTheFrozenRule` で固定した。PR の計画レビュー（`05374c6b` への 3 巡目）が非ブロッキングとして挙げた点と同じ。意図が「T が勝つ」なら Phase A の文の修正になり、判定 C の照合の読みも同じ所で分かれる。
+- HANDOFF との差（B 適応。契約と責務配置を変えない）:
+  - **`ProbeBoth` の `_state` の書き方:** 最初の harness の確認（`7fd457e0`）で、build した全ての `SceneU1`・`SceneU2` の `_state` が null だった（layout で Scene の file が StateSo の file に依存していなかった。fixture を作る時点で既に null）。`CreateState` の後に持ち続けた参照を、Scene の作り直し（`NewScene` の Single）をまたいで書いていたのが原因と読み、直前の読み直し・書いた後の読み直し・保存した YAML の照合を足した（`f74a1665`）。直した後の build で `SceneU1`・`SceneU2` の file は StateSo の file に依存し、`SceneU1d`・`SceneU3` は依存しない。原因は推測で、確かめたのは直した後の結果だけ。
+  - **Unity の終了 stall:** 下の 2 回とも、XML の完成の後に Unity が終わらない既知の stall だった。README の停止規則の条件（command line がその checkout の project、作成が run の開始より後、親がその run の `run-tests.ps1` の pwsh、thread 1 本で CPU 時間が増え続ける）を確かめて CIM で止め、`forced-termination-note.md` を同じ証拠に置いた。判定 C の測定の run でも起こりうる。
+- harness の確認（§4 の手順 6。B の session の record で、判定の入力にしない）:
+  - RunId `r20261203-010813`（`7fd457e0`）: 26 の case が全て最後まで走った。`Builds` の Unity が上の stall になり止めた（他の 25 の case は自然終了）。`_state` が null だったので、補助の `verdict.json` は答え A・O・R を U1（前提の外れ）にした。これで上の fixture の誤りが見つかった。
+  - RunId `rB2`（`f74a1665`）: `-Only Builds` の後、同じ RunId で残りの 25 の case を続けた。26 の case 全てで `case-end` の `base` が `ok`、隔離なし、test は passed で、step に Unity の終了コードがあり、前後の `git status --porcelain` が同じ。強制終了なし。`first-facts.json` の `problems` は空。補助の `UnitVerdict` は record から全ての答えを、欠けた値や record の形の不一致による未判定なしに読めた（値は判定の入力にしないので書かない。この PC の run の root の `verdict.json` にある）。
+  - Game の起動の log（`[AppInit]`、DebugStudio の接続）は数える区間の外。
+- 機械検査（`f74a1665`）: `tools/contract-audit.ps1` は errors 0、warnings 0（検査 1〜9）。`tools/docs-audit.ps1` は検査 1・2 に違反なし（警告 3 件は本書を含む HANDOFF の §7・§8 の書式の警告）。`ScenarioDriver.Tests.ps1` は走査の test と本書の `-DryRun` の test が通過。`UnitVerdictTests` は Unity の batch で 69 件 Passed（failed 0）。
+- 全 EditMode 回帰（AC12）: 主の checkout の `f74a1665` で `pwsh tools/run-tests.ps1`。XML の root result `Passed`、total 3178、passed 3108、failed 0、inconclusive 25、skipped 45（spike の `[Explicit]` の test は走っていない）。XML の完成の後に上の stall が出たので止めた。`step.json` は `status=failed`・`exitCode=1`（inconclusive による）。止めたので、この取得は自然終了の証拠ではない。AC12 の除外に当たる失敗は無い。
+- 未実行: 動作確認（B 以外の実行担当の run）、判定 C の測定の run と照合（B は書かない）、Phase B result snapshot の作成。
+- implementation head commit: `f74a1665`
+- Phase B 担当・モデル・ベンダー: Claude Code の session（Anthropic）。
 
 ### 動作確認
 
