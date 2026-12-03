@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `動作確認待ち`（revision 1 Phase B 実装済み）
+- status: `発見 C 待ち`（revision 1 の動作確認は AC11 未完了）
 - branch: `codex/streaming-s9-4b`
 - implementation base commit: `cde54c45`（2026-12-02 の `origin/develop`。PR #233 の merge commit）
 - implementation head commit: f9c194713c092dffdc18ebe6e8213d3fc1e9b1fc
@@ -14,11 +14,11 @@
 - created: 2026-12-02
 - expires: 2027-01-31
 - harvest to: `unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md`（name、形、欠測）、`12-telemetry.md`（Level の設定）、`05-scene.md` §5.12（要求の結末）、`tools/DebugStudio/src/DebugStudio.Cli/README.md`（読む口）、`docs/handoff/STREAMING_S9_PROGRAM.md` §3.1 と §12（観測を足す経路の実測、L1・L2 の行）
-- Phase A snapshot の取得案内・状態: revision 1 の凍結 commit `90144f8e5dd7bdbafe7a1bd263ac19f0cff1513e` の §1〜§5 を同一 PC の取得案内 `phase-a-revision1.md` に収録。C / C′ 向けにローカル固定済み（未昇格）、受取未確認。Git 外の補助 file は無い（判定 C の照合 script なし）。revision 0 の取得確認済み snapshot とは区別する。
-- Phase B result snapshot の取得案内・状態: revision 1 は同一 PC の取得案内 `phase-b-revision1.md` にローカル固定済み（未昇格）、受取未確認。revision 0 は発見 C 向けにローカル固定・取得確認済み。
-- evidence bundle の取得案内・状態: revision 1 は未生成。revision 0 の共通生証拠は同一 PC にローカル固定済み（未昇格）。
+- Phase A snapshot の取得案内・状態: revision 1 の凍結 commit `90144f8e5dd7bdbafe7a1bd263ac19f0cff1513e` の §1〜§5 を同一 PC の取得案内 `phase-a-revision1.md` に収録。C / C′ 向けにローカル固定済み（未昇格）、動作確認担当が取得・内容照合済み。Git 外の補助 file は無い（判定 C の照合 script なし）。revision 0 の取得確認済み snapshot とは区別する。
+- Phase B result snapshot の取得案内・状態: revision 1 は同一 PC の取得案内 `phase-b-revision1.md` にローカル固定済み（未昇格）、動作確認担当が取得・内容照合済み。revision 0 は発見 C 向けにローカル固定・取得確認済み。
+- evidence bundle の取得案内・状態: revision 1 の発見用は同一 PC の取得案内 `discovery-revision1.md` にローカル固定済み（未昇格）、受取未確認。判定用は未生成。revision 0 の共通生証拠は同一 PC にローカル固定済み（未昇格）。
 - C' blind bundle の取得案内・状態: revision 1 は未生成。revision 0 の blind 入力は同一 PC にローカル固定済み（未昇格）。C の所見は別に保持。
-- revision 1 引継ぎ票: 次は動作確認の実行担当。§0、§5、§6 と revision 1 の凍結条件を読み、AC11 の検証経路と旧証拠の再利用可否を確認する。Phase A snapshot は同一 PC の取得案内 `phase-a-revision1.md`、Phase B result は `phase-b-revision1.md`（ともにローカル固定・未昇格、受取未確認）。Unity と証拠へのアクセスが必要。Unity batch tests、base と新 head の例外経路の実行比較、追加テストのコンパイル・実行と判定は別 session の Phase C。旧 revision 0 の証拠は新 head の合格ではない。C / C′ の所見は blind 入力から隔離する。マージ・Phase D は行わない。
+- revision 1 引継ぎ票: 次は別 session の発見 C。§0〜§8 と revision 1 Phase A / B snapshot を取得して照合し、発見用 `discovery-revision1.md` を取得し、固定差分の構造・契約・失敗経路をレビューする。動作確認は AC11 未完了（§6）。生記録の取得案内は同一 PC の handoff-guides に置く。新 head の AC11 証拠が揃うまで判定 C を完了せず C′ を起動しない。Unity batch tests、base と新 head の例外順序の実行比較、追加テストのコンパイル・実行と判定は Phase C。旧 revision 0 の結果を新 head の合格にしない。C / C′ の所見は blind 入力から隔離し、マージ・Phase D は行わない。
 - 旧 revision 0 の引継ぎ票（履歴。revision 1 には適用しない）: 次の担当は判定 C。凍結した Phase A は revision 0、base と head は上の欄が正である。発見 C と判定用の実行状況は §7、AC11 の観測と未完了の証拠は §6 を参照する。全 EditMode の未完了 run は §7 の原記録を確認し、原因と再検証を扱う。AC11 の既存原記録を収録し、判定担当側で取得・閲覧する。Unity と sandbox 外実行、DebugStudio と証拠へのアクセスが必要。判定 C / C' の bundle は同一 head から生成し、C' に C の所見を渡さない。高リスクの C' に必要な未関与系列の担当は現時点で利用できず、確保するか owner の判断が必要。停止規則は §2 と §4。
 
 文書にモデル・製品の担当割当を書かない。
@@ -344,6 +344,9 @@
 - §3 の既存 `SceneDirector.Loading.cs` / `Unloading.cs` と initializer は既存責務内の計装に留め、記録の作成は SceneTelemetry に置いた。追加テストは既存 fixture の肥大を避け別 file にした。
 
 ### 動作確認
+
+- **Revision 1（2026-12-04）:** 別 session の実行担当（GPT-6-Luna / OpenAI）が対象 head `f9c194713c092dffdc18ebe6e8213d3fc1e9b1fc` で Phase A / B snapshot を fetch し、Phase A manifest と Phase B の 3 file の hash・版・内容を照合した。専用 checkout で DebugStudio Release build は exit 0。Unity 6000.6.9f1 の Editor は ready に到達した。
+- AC11 の Built Play 開始 eval は Pipeline の `Main thread operation timed out after 5000ms`、応答 exit 6、処理の成否不明。期待値との差は観測できず、Play 到達・CLI 出力・NDJSON は未取得。`editor-eval-facts.md` に従い同じ処理を再送していない。**未実施: AC11 の実操作・値の観測と判定用証拠。** run の driver は case failure を記録し、Editor は exit 0 / forced false、helper は exit -1 / forced true、checkout は復元を確認した。新 head の compile 成功は確定していない。失敗 run の原記録と取得案内は同一 PC の handoff-guides で管理する。
 
 - 対象 head `34521db397dbc969c2f97f6a441f38a0fd516ea0`、Windows、Unity 6000.6.9f1。scenario `s94b-ac11` / `op1` で installed の Built Play を起動し、開始ボタンへ送信後、InGameSession と Spring_Cell_0_4 の Stable を観測した。CLI 2 回はいずれも exit 0、開始後の session は 1 種類。対象 Scene の `ScenePhase` は PreLoading、PreLoaded、Loading、Loaded、WaitLoadChildScene、Initializing の順で sequence 171、172、173、174、176、177、`SceneLoad` の Completed は sequence 179。観測値と AC11 の期待との差はなし。
 - **証拠未完了:** CLI 出力の後、scenario の `Save-ScenarioArtifact -Path` は書き込み中の NDJSON を `ReadAllBytes` で開けず共有違反となり、driver exit 1。CLI は同じ open file を読めた。生の CLI 出力と driver 記録は run に残り、NDJSON は別途共有読み取りで固定したが、bundle 化と別 session での取得・閲覧は未実施。判定入力としての受け渡しは未完了。再観測と再梱包を区別し、まず原記録の収録可能性を確認する。
