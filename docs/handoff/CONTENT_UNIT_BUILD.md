@@ -27,7 +27,7 @@
   - 次の作業: §5 の判定必須テスト（(1) 全 EditMode 回帰、(2) Play の検証の `[Explicit]` の case を driver `tools/s44b1-content-units.ps1` で build → 取得 → R1 → R2）を GO 候補 head で実行し、§5 の照合 script の方式（判定 C の offline 実行。期待は fixture の source から導き、record から取らない）で record を照合し、§2.4 の受け入れ条件と §2.7 の判定定義で判定して §7 に書く。evidence bundle は GO 候補 head から作る（[レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md)）。§7 の決定記録（版 1）の 5 の (10) の読みに異議があるかも判断する。動作確認の record（`b1-check3`）は B の session の観測なので判定の入力にしない。
   - 読む範囲: 既定（§0〜§8）。§5.1〜§5.4 は経緯で、照合の試行の読みの確定（§5.4）と §5 の導出の規則を照合 script に使う。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
-  - 入力: Phase A snapshot（合成の場合 C-1〜C-17 と期待の答え。ローカル固定済み（未昇格）、取得案内は owner の手元の取得案内の置き場。進行役が判定 C の worktree の git 管理外の置き場（repo の `docs/agents/` の下）にも同じ file を写した）。判断担当だけが読む。
+  - 入力: Phase A snapshot（合成の場合 C-1〜C-17 と期待の答え。ローカル固定済み（未昇格）、取得案内は owner の手元の取得案内の置き場。進行役が判定 C の worktree の中の git 管理外の取得案内の置き場にも同じ file を写した）。判断担当だけが読む。
 
   - 判定 C の担当の分け方（進行役の決定、2026-12-04）: 実行担当と判断担当を別の session にし、実行担当が先に動く。
     - **実行担当（判定 C の実行担当）:** GO 候補 head で (1)・(2) を実行し、run の証拠（XML・step・log・`driver.jsonl`・record・終了 stall の note）を `evidence stage` で固定して、§7 に実行したコマンド・XML の実行テスト名と件数・生の観測・取得案内の状態だけを書いて commit する。合否は書かず、照合 script を書かず、Phase A snapshot を読まない。§7 の決定記録と発見 C の所見には依拠しない。
