@@ -28,6 +28,13 @@
   - 停止規則: 発見が §4 の「Phase B から Phase A へ差し戻す条件」に当たれば、条件と一次証拠を §7 に書いて返す。設計判断を足さない。
   - 引き渡さないもの: なし。
   - push と PR: 実装の push は公開点の規則（publish-and-history.md）で、判定 C と C' の後。
+  - 進行の条件（Phase C 一式、2026-12-05 から。進行役が書いた。各担当は従う）:
+    - owner は答えられない。担当は確認を求めず、止める時は停止規則に従い、理由と一次証拠をこの HANDOFF に書いて終える。
+    - 担当は他の担当（session・CLI・subagent の担当）を起こさない。次の担当は進行役が起こす。担当の出口は、記録 commit と、この票の次の担当への更新まで。
+    - push と PR の状態ブロックの更新は進行役が行う。担当は push せず、PR 本文を編集しない。
+    - 発見 C・判定 C・差し戻しの B の担当が Phase B と同じモデルの別 session である時は、§7（B は §6）に「独立性制約あり（owner 受容）」と記録する。
+    - 判定 C は実行担当と判断担当を別の session にする。実行担当は凍結済みのコマンドだけを実行し、判断担当は実行しない。Unity の長い run は実行担当が `Start-Process` で切り離し、10 分以内の確かめを繰り返して待つ（turn を終えると session が終わるため）。終了の stall は Harness README の停止規則で扱う。
+    - 取得案内（Evidence の reference と hash）は main checkout の git 管理外の `docs/agents/evidence-guides/` に置く。担当が別の worktree で動く時は同じ相対 path を使う。
 
 ### 実測の方法
 
