@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Reflection;
@@ -242,17 +243,25 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         });
 
         [Test]
-        public void LayersAndSession_HaveNoMemberThatAddsAUnitAfterCreation()
+        public void LayersAndSession_AddUnitsOnlyThroughTheAppendMembers_AndRemoveNone()
         {
-            foreach (var type in new[] { typeof(ContentDirectoryLayers), typeof(ContentDirectorySession) })
+            // 作った後に層を足すのは単位の追加の口だけ（S4-4b-2 の D-1）。層を外す口は作らない（外すのは終わりの解除だけ）。
+            var expected = new Dictionary<Type, string[]>
             {
-                var members = type.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
+                [typeof(ContentDirectoryLayers)] = new[] { "AppendUnits" },
+                [typeof(ContentDirectorySession)] = new[] { "AppendUnitsInSection", "AttachUnitSupply" },
+            };
+            foreach (var pair in expected)
+            {
+                var members = pair.Key.GetMethods(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
                     .Where(x => x.IsPublic || x.IsAssembly || x.IsFamilyOrAssembly)
                     .Select(x => x.Name).ToArray();
-                Assert.That(members.Where(x => new[] { "Add", "Append", "Insert", "Register", "Attach" }.Any(x.StartsWith)), Is.Empty, type.Name);
+                Assert.That(members.Where(x => new[] { "Add", "Append", "Insert", "Register", "Attach" }.Any(x.StartsWith)).OrderBy(x => x),
+                    Is.EqualTo(pair.Value.OrderBy(x => x)), pair.Key.Name);
+                Assert.That(members.Where(x => new[] { "Remove", "Detach", "UnregisterLayer", "UnregisterUnit" }.Any(x.StartsWith)), Is.Empty, pair.Key.Name);
             }
-            var layers = typeof(ContentDirectoryLayers).GetField("_layers", BindingFlags.Instance | BindingFlags.NonPublic)!;
-            Assert.That(layers.IsInitOnly, Is.True);
+            var ledger = typeof(ContentDirectoryLayers).GetField("_ledger", BindingFlags.Instance | BindingFlags.NonPublic)!;
+            Assert.That(ledger.IsInitOnly, Is.True);
         }
 
         [Test]

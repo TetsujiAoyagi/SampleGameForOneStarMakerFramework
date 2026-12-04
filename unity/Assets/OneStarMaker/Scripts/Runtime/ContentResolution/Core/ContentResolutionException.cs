@@ -14,7 +14,13 @@ namespace OneStarMaker.Runtime.ContentResolution
     public sealed class ContentResolutionException : InvalidOperationException
     {
         public ContentResolutionException(ContentResolutionResult result, ContentLoadRejection rejection)
-            : base(BuildMessage(result, rejection))
+            : this(result, rejection, null)
+        {
+        }
+
+        // loader が拒否の理由の元の例外を内に持たせる（候補の準備の失敗）。
+        internal ContentResolutionException(ContentResolutionResult result, ContentLoadRejection rejection, Exception? innerException)
+            : base(BuildMessage(result, rejection), innerException)
         {
             Result = result;
             Rejection = rejection;

@@ -55,7 +55,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             Assert.That(File.Exists(run.RecordPath("build")), Is.True, "the build record was not written");
         }
 
-        private static void BuildCore(ContentUnitRun run, ContentUnitBuildRecord record, List<UnityEngine.Object> created)
+        internal static void BuildCore(ContentUnitRun run, ContentUnitBuildRecord record, List<UnityEngine.Object> created)
         {
             if (EditorUserBuildSettings.activeBuildTarget != BuildTarget.StandaloneWindows64 ||
                 EditorUserBuildSettings.standaloneBuildSubtarget != StandaloneBuildSubtarget.Player)
@@ -135,7 +135,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             Assert.That(File.Exists(run.RecordPath("acquire")), Is.True, "the acquire record was not written");
         }
 
-        private static async UniTask<ContentUnitAcquireSide> AcquireSide(ContentUnitRun run, ContentUnitBuildRecord build, string cacheRoot, string[] units)
+        internal static async UniTask<ContentUnitAcquireSide> AcquireSide(ContentUnitRun run, ContentUnitBuildRecord build, string cacheRoot, string[] units)
         {
             var side = new ContentUnitAcquireSide { cacheRoot = cacheRoot, requested = units.ToList() };
             var store = new ContentCacheStore(cacheRoot);
@@ -180,7 +180,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             catch (Exception ex) { record.problems.Add("before the round: " + ex); }
             run.Write(name, record);
 
-            var quiet = QuietGameBootstrap(record);
+            var quiet = QuietGameBootstrap(record.problems);
             ContentUnitLogCapture? log = null;
             try
             {
@@ -217,17 +217,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
         // source の遮断の確認（fixture の GUID が読めず file が無い）と、登録の直前の cache の単位の集合・receipt の digest・索引の写しの digest。
         private static ContentRevisionIndex BeforeRound(ContentUnitRoundRecord record, ContentUnitBuildRecord build, string cache)
         {
-            var project = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            foreach (var pair in F.Guids)
-            {
-                var full = Path.Combine(project, pair.Key.Replace('/', Path.DirectorySeparatorChar));
-                // GUIDToAssetPath は消えた asset の GUID にも元の path を返しうる（Unity の GUID の表）。読めないことは、在る asset だけを引く
-                // AssetPathToGUID（OnlyExistingAssets）が空であることと、path から load できないことで見る。3 つとも記録する。
-                record.cutoff.Add(new ContentUnitCutoff { path = pair.Key, guid = pair.Value, assetPathFromGuid = AssetDatabase.GUIDToAssetPath(pair.Value),
-                    existingAssetGuid = AssetDatabase.AssetPathToGUID(pair.Key, AssetPathToGUIDOptions.OnlyExistingAssets),
-                    loadable = AssetDatabase.LoadMainAssetAtPath(pair.Key) != null,
-                    fileExists = File.Exists(full), metaExists = File.Exists(full + ".meta") });
-            }
+            RecordCutoff(record.cutoff);
             foreach (var identity in ContentUnitRun.InstalledIdentities(cache))
             {
                 record.installedUnits.Add(ContentUnitRun.UnitOf(identity));
@@ -241,6 +231,22 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             var index = ContentRevisionIndex.Read(bytes, build.indexSha256);
             if (!index.IsValid) throw new InvalidOperationException("The cached revision index does not read: " + index.Detail);
             return index;
+        }
+
+        /// <summary>source の遮断の確認: fixture の各 asset の GUID と path が AssetDatabase で読めるか、file と .meta が在るか。</summary>
+        internal static void RecordCutoff(List<ContentUnitCutoff> cutoff)
+        {
+            var project = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
+            foreach (var pair in F.Guids)
+            {
+                var full = Path.Combine(project, pair.Key.Replace('/', Path.DirectorySeparatorChar));
+                // GUIDToAssetPath は消えた asset の GUID にも元の path を返しうる（Unity の GUID の表）。読めないことは、在る asset だけを引く
+                // AssetPathToGUID（OnlyExistingAssets）が空であることと、path から load できないことで見る。3 つとも記録する。
+                cutoff.Add(new ContentUnitCutoff { path = pair.Key, guid = pair.Value, assetPathFromGuid = AssetDatabase.GUIDToAssetPath(pair.Value),
+                    existingAssetGuid = AssetDatabase.AssetPathToGUID(pair.Key, AssetPathToGUIDOptions.OnlyExistingAssets),
+                    loadable = AssetDatabase.LoadMainAssetAtPath(pair.Key) != null,
+                    fileExists = File.Exists(full), metaExists = File.Exists(full + ".meta") });
+            }
         }
 
         private static async UniTask ObserveAsync(ContentUnitRoundRecord record, ContentUnitBuildRecord build, string cache, string[] names, bool control)
@@ -338,7 +344,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             }
         }
 
-        private static Texture? MaterialTexture(GameObject[] roots)
+        internal static Texture? MaterialTexture(GameObject[] roots)
         {
             var renderer = roots.SelectMany(x => x.GetComponentsInChildren<MeshRenderer>(true)).FirstOrDefault();
             if (renderer == null) return null;
@@ -358,7 +364,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
         }
 
         // 幅・高さ・pixel の hash（ContentUnitFixture.PixelSha256 の規則）。実体の同一性は記録しない（D-14 の (ii)）。
-        private static ContentUnitTexture TextureOf(string source, Texture? texture)
+        internal static ContentUnitTexture TextureOf(string source, Texture? texture)
         {
             var entry = new ContentUnitTexture { source = source };
             if (texture == null) { entry.failure = "no texture"; return entry; }
@@ -425,7 +431,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             return "";
         }
 
-        private static string Describe(Exception ex)
+        internal static string Describe(Exception ex)
         {
             var code = Code(ex);
             return ex.GetType().Name + (code.Length == 0 ? "" : "(" + code + ")") + ": " + ex.Message;
@@ -433,7 +439,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
 
         // project の Game の bootstrap は Play に入ると必ず起動する。process の環境変数で addressables mode を与え、Content Directory を
         // 登録させない。Game の名前は書かず Framework の型から発見する（S4-4b-0 の round と同じ）。
-        private static QuietBootstrap QuietGameBootstrap(ContentUnitRoundRecord record)
+        internal static QuietBootstrap QuietGameBootstrap(List<string> problems)
         {
             var initializers = TypeCache.GetTypesDerivedFrom<AbstractApplicationInitializer>()
                 .Where(t => !t.IsAbstract && t.GetMethods(BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly)
@@ -444,7 +450,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             var prefix = method?.Invoke(FormatterServices.GetUninitializedObject(initializers[0]), null) as string;
             if (prefix == null)
             {
-                record.problems.Add("the game bootstrap was not found (" + initializers.Length + " initializers); Play runs it without a content mode");
+                problems.Add("the game bootstrap was not found (" + initializers.Length + " initializers); Play runs it without a content mode");
                 return new QuietBootstrap("", null);
             }
             var key = prefix + "CONTENT__RUNTIMEMODE";
@@ -453,7 +459,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             return new QuietBootstrap(key, previous);
         }
 
-        private sealed class QuietBootstrap
+        internal sealed class QuietBootstrap
         {
             private readonly string _key;
             private readonly string? _previous;

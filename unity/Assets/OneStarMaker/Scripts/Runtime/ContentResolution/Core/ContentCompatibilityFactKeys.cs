@@ -37,5 +37,10 @@ namespace OneStarMaker.Runtime.ContentResolution
 
         /// <summary>上書きの候補が重なる base の transport manifest の SHA-256（上書きの root の記録）。規則は有無だけを見る。</summary>
         public const string OverlayBaseManifestSha256 = ReservedPrefix + "overlayBaseManifestSha256";
+
+        /// <summary>
+        /// 単位に分けた revision の候補の索引の SHA-256（候補の単位を含む revision の索引）。由来を読むための事実で、規則は判定に使わない。
+        /// </summary>
+        public const string UnitRevisionIndexSha256 = ReservedPrefix + "unitRevisionIndexSha256";
     }
 }

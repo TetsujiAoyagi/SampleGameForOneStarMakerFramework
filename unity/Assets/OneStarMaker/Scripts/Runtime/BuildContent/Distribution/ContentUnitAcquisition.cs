@@ -156,67 +156,138 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
             var selected = index.WithAncestors(request.Units);
             var protectedRevisions = selected.Select(x => index.FindUnit(x)!.Identity).ToArray();
+            var run = await AcquireUnitsAsync(index, selected, request.ContentSet, request.Target, request.UnityVersion, request.RootSchemaVersion,
+                request.DiskBudgetBytes, protectedRevisions, origins, store, cancellationToken);
+            var state = run.State;
+            var notes = run.Reason;
+            // 索引の写しは、この取得で単位が 1 つ以上 installed になった時だけ置く（cache 側も単位が無ければ書かない）。
+            // 写しは登録の検証が読む（無ければ「索引が無い」で登録できない）ので、成功は写しを置けた時だけにする。
+            // 置けなかった時も install 済みの単位は消さない（部分取得の payload と同じ扱い。取り直しで写しだけを置き直せる）。
+            string? indexFailure = null;
+            if (run.AnyInstalled)
+            {
+                try
+                {
+                    if (!store.WriteRevisionIndex(index.ContentSet, index.Revision, bytes, request.DiskBudgetBytes, protectedRevisions))
+                        indexFailure = "no unit of the revision is installed";
+                }
+                catch (ContentDeliveryException ex) { indexFailure = ex.Code + ": " + ex.Message; }
+            }
+            if (indexFailure != null)
+            {
+                if (state == ContentUnitAcquisitionState.Acquired)
+                {
+                    state = ContentUnitAcquisitionState.Incomplete;
+                    notes = "The units " + string.Join(", ", selected) + " were installed, but the revision index copy could not be saved (" +
+                            indexFailure + "); registration needs it. Acquire again with the same index digest.";
+                }
+                else notes += " (The revision index copy could not be saved: " + indexFailure + ")";
+            }
+            // 写しの保存は容量の確保で組に無い単位を追い出しうるので、cache の状態は保存の後に必ず読み直す（保存の前の値を返さない）。
+            return new ContentUnitAcquisitionResult(state, notes, index, selected, run.Started, TryInspect(store, index));
+        }
+
+        /// <summary>
+        /// 検証済みの索引の単位の組を取得し、組の最後の読み直しの後に組の各単位の read lease を取って結果に持たせる（要求の時点の供給が使う）。
+        /// 索引は取得元から読み直さず、写しも置かない（写しは最初の登録が既に使った物で、登録の検証は渡した索引を使う）。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// lease は取得の終わりから登録の予約の延長までの間、組の単位の削除の許可を拒む（今の「予約の中の再検証」と同じ強さにする）。
+        /// lease の中の検証と登録の延長は呼び手が行い、延長の後に呼び手が lease を返す。成功でない結果は lease を持たない。
+        /// </para>
+        /// <para>
+        /// 組（<paramref name="units"/>）は呼び手が欠けた分だけを登録の順で渡す（索引の祖先を自動で足さない）。
+        /// <paramref name="protectedRevisions"/> は容量の確保で追い出さない単位の identity（組と登録済みの単位）。
+        /// </para>
+        /// </remarks>
+        internal static async Task<ContentUnitLeasedAcquisition> AcquireLeasedAsync(ContentRevisionIndex index, IReadOnlyList<string> units,
+            string unityVersion, int rootSchemaVersion, long diskBudgetBytes, IReadOnlyList<string> protectedRevisions,
+            IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken)
+        {
+            if (index == null || !index.IsValid) throw new ArgumentException("A verified revision index is required.", nameof(index));
+            if (units == null || units.Count == 0) throw new ArgumentException("Choose at least one unit.", nameof(units));
+            if (units.Any(x => index.FindUnit(x) == null)) throw new ArgumentException("The revision index has no such unit.", nameof(units));
+            if (origins == null || origins.Any(x => x == null)) throw new ArgumentNullException(nameof(origins));
+            if (store == null) throw new ArgumentNullException(nameof(store));
+            var run = await AcquireUnitsAsync(index, units, index.ContentSet, index.Target, unityVersion, rootSchemaVersion, diskBudgetBytes,
+                protectedRevisions ?? throw new ArgumentNullException(nameof(protectedRevisions)), origins, store, cancellationToken);
+            if (run.State != ContentUnitAcquisitionState.Acquired)
+                return new ContentUnitLeasedAcquisition(new ContentUnitAcquisitionResult(run.State, run.Reason, index, units, run.Started, TryInspect(store, index)),
+                    Array.Empty<IDisposable>());
+            var leases = new List<IDisposable>(units.Count);
+            try
+            {
+                foreach (var name in units)
+                {
+                    var unit = index.FindUnit(name)!;
+                    leases.Add(ContentRevisionGate.AcquireRead(unit.Identity, index.Target,
+                        Path.Combine(store.RootPath, "installed", index.ContentSet, unit.Identity, "content")));
+                }
+            }
+            catch (ContentDirectoryException ex)
+            {
+                for (var i = leases.Count - 1; i >= 0; i--) leases[i].Dispose();
+                return new ContentUnitLeasedAcquisition(new ContentUnitAcquisitionResult(ContentUnitAcquisitionState.Incomplete,
+                    "The read lease of the acquired units could not be taken (" + ex.Code + "): " + ex.Message, index, units, run.Started,
+                    TryInspect(store, index)), Array.Empty<IDisposable>());
+            }
+            return new ContentUnitLeasedAcquisition(new ContentUnitAcquisitionResult(run.State, run.Reason, index, units, run.Started, run.Cache), leases);
+        }
+
+        // 組の単位を順に今の取得（pin は単位の identity と索引の manifest の digest）で呼び、最後に cache を読み直す。途中の単位で失敗したら残りを始めない。
+        private static async Task<UnitRun> AcquireUnitsAsync(ContentRevisionIndex index, IReadOnlyList<string> selected, string contentSet, string target,
+            string unityVersion, int rootSchemaVersion, long diskBudgetBytes, IReadOnlyList<string> protectedRevisions,
+            IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken)
+        {
+            var started = new List<ContentUnitAcquisitionUnitResult>();
             var anyInstalled = false;
             try
             {
                 foreach (var name in selected)
                 {
                     var unit = index.FindUnit(name)!;
-                    var result = await ContentAcquisition.AcquireAsync(new ContentAcquisitionRequest(request.ContentSet, request.Target, request.UnityVersion,
-                            request.RootSchemaVersion, request.DiskBudgetBytes, new ContentPin(unit.Identity, unit.ManifestSha256), protectedRevisions),
+                    var result = await ContentAcquisition.AcquireAsync(new ContentAcquisitionRequest(contentSet, target, unityVersion,
+                            rootSchemaVersion, diskBudgetBytes, new ContentPin(unit.Identity, unit.ManifestSha256), protectedRevisions),
                         origins, store, cancellationToken);
                     started.Add(new ContentUnitAcquisitionUnitResult(name, unit.Identity, result));
                     if (result.State == ContentAcquisitionState.Canceled)
-                        return Finish(ContentUnitAcquisitionState.Canceled, "Canceled by the caller while acquiring unit " + name + ".");
+                        return new UnitRun(ContentUnitAcquisitionState.Canceled, "Canceled by the caller while acquiring unit " + name + ".", started, anyInstalled, null);
                     if (result.State != ContentAcquisitionState.Acquired && result.State != ContentAcquisitionState.AlreadyInstalled)
-                        return Finish(ContentUnitAcquisitionState.UnitFailed, "Unit " + name + " was not acquired (" + result.State + "): " + result.Reason);
+                        return new UnitRun(ContentUnitAcquisitionState.UnitFailed, "Unit " + name + " was not acquired (" + result.State + "): " + result.Reason,
+                            started, anyInstalled, null);
                     anyInstalled = true;
                 }
                 var cache = Inspect(store, index);
                 var missing = selected.Where(x => !cache.IsInstalled(x)).ToArray();
                 return missing.Length == 0
-                    ? Finish(ContentUnitAcquisitionState.Acquired, "Acquired " + string.Join(", ", selected) + ".", cache)
-                    : Finish(ContentUnitAcquisitionState.Incomplete, "Units " + string.Join(", ", missing) +
-                        " are not installed after the acquisition; acquire again with the same index digest.", cache);
+                    ? new UnitRun(ContentUnitAcquisitionState.Acquired, "Acquired " + string.Join(", ", selected) + ".", started, anyInstalled, cache)
+                    : new UnitRun(ContentUnitAcquisitionState.Incomplete, "Units " + string.Join(", ", missing) +
+                        " are not installed after the acquisition; acquire again with the same index digest.", started, anyInstalled, cache);
             }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                return Finish(ContentUnitAcquisitionState.Canceled, "Canceled by the caller.");
+                return new UnitRun(ContentUnitAcquisitionState.Canceled, "Canceled by the caller.", started, anyInstalled, null);
             }
+        }
 
-            ContentUnitAcquisitionResult Finish(ContentUnitAcquisitionState state, string reason, ContentRevisionCacheState? observed = null)
-            {
-                // 索引の写しは、この取得で単位が 1 つ以上 installed になった時だけ置く（cache 側も単位が無ければ書かない）。
-                // 写しは登録の検証が読む（無ければ「索引が無い」で登録できない）ので、成功は写しを置けた時だけにする。
-                // 置けなかった時も install 済みの単位は消さない（部分取得の payload と同じ扱い。取り直しで写しだけを置き直せる）。
-                var notes = reason;
-                string? indexFailure = null;
-                if (anyInstalled)
-                {
-                    try
-                    {
-                        if (!store.WriteRevisionIndex(index.ContentSet, index.Revision, bytes, request.DiskBudgetBytes, protectedRevisions))
-                            indexFailure = "no unit of the revision is installed";
-                    }
-                    catch (ContentDeliveryException ex) { indexFailure = ex.Code + ": " + ex.Message; }
-                }
-                if (indexFailure != null)
-                {
-                    if (state == ContentUnitAcquisitionState.Acquired)
-                    {
-                        state = ContentUnitAcquisitionState.Incomplete;
-                        notes = "The units " + string.Join(", ", selected) + " were installed, but the revision index copy could not be saved (" +
-                                indexFailure + "); registration needs it. Acquire again with the same index digest.";
-                    }
-                    else notes += " (The revision index copy could not be saved: " + indexFailure + ")";
-                }
-                if (observed == null)
-                {
-                    try { observed = Inspect(store, index); }
-                    catch (ContentDeliveryException) { observed = null; }
-                }
-                return new ContentUnitAcquisitionResult(state, notes, index, selected, started.ToArray(), observed);
-            }
+        private static ContentRevisionCacheState? TryInspect(ContentCacheStore store, ContentRevisionIndex index)
+        {
+            try { return Inspect(store, index); }
+            catch (ContentDeliveryException) { return null; }
+        }
+
+        private sealed class UnitRun
+        {
+            internal UnitRun(ContentUnitAcquisitionState state, string reason, List<ContentUnitAcquisitionUnitResult> started, bool anyInstalled,
+                ContentRevisionCacheState? cache)
+            { State = state; Reason = reason; Started = started.ToArray(); AnyInstalled = anyInstalled; Cache = cache; }
+
+            internal ContentUnitAcquisitionState State { get; }
+            internal string Reason { get; }
+            internal IReadOnlyList<ContentUnitAcquisitionUnitResult> Started { get; }
+            internal bool AnyInstalled { get; }
+            internal ContentRevisionCacheState? Cache { get; }
         }
 
         /// <summary>索引に対して、cache の単位ごとの状態と revision の全体・一部・無いを返す。content の file は開かない。</summary>
@@ -243,6 +314,33 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 buffer.Write(chunk, 0, read);
             }
             return buffer.ToArray();
+        }
+    }
+
+    /// <summary>
+    /// 要求の時点の取得の結果と、成功した時だけ持つ組の各単位の read lease。lease は呼び手が登録の延長の後に返す
+    /// （<see cref="Dispose"/> は何度呼んでもよい）。
+    /// </summary>
+    internal sealed class ContentUnitLeasedAcquisition : IDisposable
+    {
+        private IReadOnlyList<IDisposable>? _leases;
+
+        internal ContentUnitLeasedAcquisition(ContentUnitAcquisitionResult result, IReadOnlyList<IDisposable> leases)
+        { Result = result; _leases = leases; }
+
+        internal ContentUnitAcquisitionResult Result { get; }
+
+        public void Dispose()
+        {
+            var leases = Interlocked.Exchange(ref _leases, null);
+            if (leases == null) return;
+            Exception? failure = null;
+            for (var i = leases.Count - 1; i >= 0; i--)
+            {
+                try { leases[i].Dispose(); }
+                catch (Exception ex) { failure ??= ex; }
+            }
+            if (failure != null) throw failure;
         }
     }
 }

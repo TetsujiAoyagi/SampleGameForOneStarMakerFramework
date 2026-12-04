@@ -52,6 +52,54 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             => VerifyCore(value.CacheRoot, value.IndexPath, value.ContentSet, value.Revision, value.IndexSha256, value.UnitNames.ToArray(),
                 value.Target, InstalledRevisionVerifier.VerifyInsideLease);
 
+        /// <summary>
+        /// 登録済みの単位の組に足す単位を、取得の read lease の中で検証する（要求の時点の供給の worker が呼ぶ）。祖先の欠けは
+        /// 「登録済み ∪ 足す単位」に対して見て、receipt・manifest・content の検証は足す単位だけ行う。索引は登録した時の検証済みの値で、
+        /// cache の写しは読み直さない。返す値の単位は足す単位だけで、登録の順（索引の順）に並ぶ。
+        /// </summary>
+        /// <exception cref="ContentDeliveryException">足す単位が空・索引に無い・既に登録済み、祖先が欠ける、installed でない・digest が違う。</exception>
+        internal static VerifiedRevisionUnits VerifyAppendInsideLease(VerifiedRevisionUnits registered, IReadOnlyList<string> appended)
+        {
+            if (registered == null) throw new ArgumentNullException(nameof(registered));
+            if (appended == null || appended.Count == 0)
+                throw new ContentDeliveryException(ContentDeliveryFailureCode.InvalidManifest, "Choose at least one unit to add.");
+            var index = registered.Index;
+            var unknown = appended.Where(x => index.FindUnit(x) == null).ToArray();
+            if (unknown.Length != 0)
+                throw new ContentDeliveryException(ContentDeliveryFailureCode.IdentityMismatch,
+                    "The revision index has no unit named " + string.Join(", ", unknown) + ".");
+            var present = new HashSet<string>(registered.UnitNames, StringComparer.Ordinal);
+            var again = appended.Where(present.Contains).ToArray();
+            if (again.Length != 0)
+                throw new ContentDeliveryException(ContentDeliveryFailureCode.InvalidManifest,
+                    "Units " + string.Join(", ", again) + " are already registered.");
+            foreach (var name in appended) present.Add(name);
+            // 子は祖先の物を key で引きうるので、足した後の組で祖先が欠ける単位は足さない。
+            var missing = appended.SelectMany(index.Ancestors).Where(x => !present.Contains(x)).Distinct(StringComparer.Ordinal)
+                .OrderBy(x => x, StringComparer.Ordinal).ToArray();
+            if (missing.Length != 0)
+                throw new ContentDeliveryException(ContentDeliveryFailureCode.MissingFile,
+                    "The units to add lack ancestor units " + string.Join(", ", missing) + " that are not registered.");
+            var chosen = new HashSet<string>(appended, StringComparer.Ordinal);
+            var ordered = index.Units.Where(x => chosen.Contains(x.Name)).ToArray();
+            var verified = new List<VerifiedInstalledRevision>(ordered.Length);
+            foreach (var unit in ordered)
+            {
+                var root = Path.Combine(registered.CacheRoot, "installed", registered.ContentSet, unit.Identity);
+                try { verified.Add(InstalledRevisionVerifier.VerifyInsideLease(root, unit.ManifestSha256, registered.ContentSet, unit.Identity, registered.Target)); }
+                catch (ContentDeliveryException ex)
+                {
+                    throw new ContentDeliveryException(ex.Code, "Unit " + unit.Name + " is not installed as the revision index describes: " + ex.Message, ex);
+                }
+            }
+            return new VerifiedRevisionUnits(registered.CacheRoot, registered.IndexPath, index, ordered.Select(x => x.Name).ToArray(), verified);
+        }
+
+        /// <summary>登録済みの組に足した単位の組を続けた値（登録の順: 登録済みの並びの後に足した単位）。</summary>
+        internal static VerifiedRevisionUnits Append(VerifiedRevisionUnits registered, VerifiedRevisionUnits appended)
+            => new(registered.CacheRoot, registered.IndexPath, registered.Index,
+                registered.UnitNames.Concat(appended.UnitNames).ToArray(), registered.Units.Concat(appended.Units).ToArray());
+
         private static VerifiedRevisionUnits VerifyCore(string cacheRoot, string indexPath, string contentSet, string revision, string indexSha256,
             IReadOnlyList<string> units, string target, Func<string, string, string, string, string, VerifiedInstalledRevision> verify)
         {

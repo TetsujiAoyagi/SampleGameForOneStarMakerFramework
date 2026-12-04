@@ -41,6 +41,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
 
         internal string Root { get; }
         internal string CacheRoot => Path.Combine(Root, "cache");
+        internal string Origin => Path.Combine(Root, "origin");
         internal string IndexSha { get; }
         internal ContentCacheStore Store => new(CacheRoot);
         internal List<string> Log { get; } = new();
@@ -48,7 +49,8 @@ namespace OneStarMaker.Tests.Editor.Build.Units
 
         internal static string Identity(string unit) => ContentRevisionIndex.UnitIdentity(Revision, unit);
 
-        internal static async Task<UnitRegistrationFixture> CreateAsync()
+        /// <param name="acquire">cache に取る単位（祖先は自動）。既定は全ての単位（u1 と u2）。</param>
+        internal static async Task<UnitRegistrationFixture> CreateAsync(IReadOnlyList<string>? acquire = null)
         {
             var root = Path.Combine(Path.GetTempPath(), "osm-s44b1-units", Guid.NewGuid().ToString("N").Substring(0, 10));
             var origin = Path.Combine(root, "origin");
@@ -56,7 +58,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             var sha = ContentDeliveryFiles.Sha256(index);
             var fixture = new UnitRegistrationFixture(root, sha);
             var result = await ContentUnitAcquisition.AcquireAsync(
-                new ContentUnitAcquisitionRequest(Set, Target, UnityVersion, 2, Revision, sha, new[] { "u1", "u2" }, 1024 * 1024),
+                new ContentUnitAcquisitionRequest(Set, Target, UnityVersion, 2, Revision, sha, acquire ?? new[] { "u1", "u2" }, 1024 * 1024),
                 new LocalContentArtifactSource(origin), new[] { new ContentAcquisitionOrigin(ContentOrigins.Directory("o", origin), ContentOriginTrust.AcceptDeclared) },
                 fixture.Store, CancellationToken.None);
             Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), result.Reason);
@@ -112,9 +114,9 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             if (Directory.Exists(Root)) Directory.Delete(Root, true);
         }
 
-        internal static async Task WithAsync(Func<UnitRegistrationFixture, Task> body)
+        internal static async Task WithAsync(Func<UnitRegistrationFixture, Task> body, IReadOnlyList<string>? acquire = null)
         {
-            var fixture = await CreateAsync();
+            var fixture = await CreateAsync(acquire);
             try { await body(fixture); }
             finally { await fixture.CleanupAsync(); }
         }

@@ -22,5 +22,11 @@ namespace OneStarMaker.Runtime.ContentResolution
 
         /// <summary>供給元が、候補は今の AssetManagement が読む directory の物ではないと答えた。</summary>
         SourceBindingMismatch = 3,
+
+        /// <summary>
+        /// 候補を返した供給元が、候補を読める状態に整えられなかった（まだ取っていない単位の取得・検証・登録の失敗、供給の停止）。
+        /// 理由は例外の内の例外にある。呼び手自身の取消はこの値にせず、取消の例外のまま通す。
+        /// </summary>
+        CandidatePreparationFailed = 4,
     }
 }

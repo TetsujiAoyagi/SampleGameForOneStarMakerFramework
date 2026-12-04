@@ -9,6 +9,9 @@ namespace OneStarMaker.Runtime.ContentResolution
     /// 供給元の差込口。要求に対して候補があるかを答えるだけで、bytes の取得・install・Build はしない。
     /// 実装は供給元の adapter が持ち、寿命は policy の持ち主に従う。
     /// </summary>
+    /// <remarks>
+    /// resolver は 1 回の解決の中で <see cref="Id"/> と <see cref="SourceKind"/> を複数回読む。実装は供給元の寿命の間、同じ値を返す。
+    /// </remarks>
     public interface IContentProvider
     {
         /// <summary>policy の中で一意な id（ordinal）。返す候補の ProviderId はこの値に一致しなければ採用されない。</summary>
