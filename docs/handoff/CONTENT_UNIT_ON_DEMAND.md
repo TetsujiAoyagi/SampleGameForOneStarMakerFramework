@@ -827,6 +827,8 @@ run id `b-opcheck-3`（commit `a280ffaf`、2026-12-05、driver `pwsh tools/s44b2
 - 2026-12-05、owner（root）。根拠: owner の会話「ただもう全件EditModeテスト必要ないだろ」。
 - 外部実装レビュー 1 巡目の修正の後の新しい head の判定 C では、§5 の判定必須テスト (1) 全 EditMode 回帰を、§5 の起点 filter（`OneStarMaker.Tests.BuildContent`、`OneStarMaker.Tests.Editor.Build.Units`、`OneStarMaker.Tests.ContentResolution`、`OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests`、`OneStarMaker.Tests.Editor.Build.RegisteredDirectoryProviderTests`、`OneStarMaker.Tests.Editor.Build.OverlayDirectoryProviderTests`、`OneStarMaker.Tests.SceneSystem`）の回帰に替える。全 EditMode 回帰は `a280ffaf` で取得済み（`056cf89e…`、owner 受容つき）で、修正は `ContentUnitSupply` の例外経路と test に限られる見込みである。(2) Play の検証は変えない（修正する供給の経路を通る）。判定必須の条件を変える判断なので owner が決めた（SKILL「人間に返す判断」）。修正が起点 filter の外の code に及んだ時は、判定 C の判断担当が全 EditMode 回帰の要否を記録して決める。
 
+- **slice の外の失敗の扱い（OD-1 の読み、進行役が記録、2026-12-05）:** owner の裁定「このスライスでのFailurでないなら受容」（§7「owner の裁定（判定 C 4 回目）」）は、test の名前ではなく条件で書かれている。進行役はこれを、判定必須テストの失敗のうち、test の file が slice の差分（`22ea0570..` の implementation head、`docs/handoff/` を除く）の外にあり、失敗の形が slice の変更に結び付かない物は、残存リスクとして受容し合否を変えない、という裁定として扱う。判定 C の判断担当はこの条件の当てはまりを根拠とともに記録して判定する。当てはまらない（slice の差分の file の test、または slice の変更に結び付く形の）失敗は従来どおり NO-GO の材料である。
+
 ### 発見 C 3 巡目（2026-12-05）
 
 - 種別: 発見 C（外部実装レビュー 1 巡目の指摘 1 の差し戻しの後の head の再レビュー。B と C の差し戻しの 3 巡目）。GO 判定はしない。
