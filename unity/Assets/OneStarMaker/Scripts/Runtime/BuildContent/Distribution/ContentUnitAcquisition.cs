@@ -45,7 +45,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
     public enum ContentUnitAcquisitionState
     {
-        /// <summary>選んだ単位とその祖先が全て installed で、索引の digest と一致した。</summary>
+        /// <summary>選んだ単位とその祖先が全て installed で索引の digest と一致し、索引の写しを cache に置いた（登録に使える）。</summary>
         Acquired,
         /// <summary>索引を取得元から読めなかった。</summary>
         IndexUnavailable,
@@ -53,7 +53,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         IndexInvalid,
         /// <summary>ある単位の取得が失敗し、残りの単位を始めなかった（<see cref="ContentUnitAcquisitionResult.Units"/> の最後の結果が理由）。</summary>
         UnitFailed,
-        /// <summary>全ての単位の取得の後の読み直しで、組の一部が installed でなかった（他の操作が消した等）。</summary>
+        /// <summary>
+        /// 全ての単位の取得の後に、組を登録に使える形で揃えられなかった: 読み直しで組の一部が installed でなかった（他の操作が消した等）か、
+        /// 索引の写しを置けなかった（予算が足りない・IO の失敗）。install 済みの単位は cache に残り、同じ索引の digest で取り直す。
+        /// </summary>
         Incomplete,
         /// <summary>呼び手の取消。</summary>
         Canceled,
@@ -184,11 +187,28 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             ContentUnitAcquisitionResult Finish(ContentUnitAcquisitionState state, string reason, ContentRevisionCacheState? observed = null)
             {
                 // 索引の写しは、この取得で単位が 1 つ以上 installed になった時だけ置く（cache 側も単位が無ければ書かない）。
+                // 写しは登録の検証が読む（無ければ「索引が無い」で登録できない）ので、成功は写しを置けた時だけにする。
+                // 置けなかった時も install 済みの単位は消さない（部分取得の payload と同じ扱い。取り直しで写しだけを置き直せる）。
                 var notes = reason;
+                string? indexFailure = null;
                 if (anyInstalled)
                 {
-                    try { store.WriteRevisionIndex(index.ContentSet, index.Revision, bytes); }
-                    catch (ContentDeliveryException ex) { notes += " (The revision index copy could not be written: " + ex.Message + ")"; }
+                    try
+                    {
+                        if (!store.WriteRevisionIndex(index.ContentSet, index.Revision, bytes, request.DiskBudgetBytes, protectedRevisions))
+                            indexFailure = "no unit of the revision is installed";
+                    }
+                    catch (ContentDeliveryException ex) { indexFailure = ex.Code + ": " + ex.Message; }
+                }
+                if (indexFailure != null)
+                {
+                    if (state == ContentUnitAcquisitionState.Acquired)
+                    {
+                        state = ContentUnitAcquisitionState.Incomplete;
+                        notes = "The units " + string.Join(", ", selected) + " were installed, but the revision index copy could not be saved (" +
+                                indexFailure + "); registration needs it. Acquire again with the same index digest.";
+                    }
+                    else notes += " (The revision index copy could not be saved: " + indexFailure + ")";
                 }
                 if (observed == null)
                 {

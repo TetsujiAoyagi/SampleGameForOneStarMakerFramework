@@ -25,12 +25,20 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
         /// <summary>
         /// 検証済みの索引の bytes を写しとして置く。その revision の単位が 1 つも installed でなければ書かずに false（写しだけを残さない）。
+        /// 予算が足りない時は <see cref="ContentDeliveryFailureCode.BudgetUnsatisfied"/>、IO の失敗は <see cref="ContentDeliveryFailureCode.IoFailure"/> を投げる。
         /// </summary>
-        internal bool WriteRevisionIndex(string set, string revision, byte[] bytes) => Execute(() =>
+        /// <param name="protectedRevisions">容量の確保で追い出さない同じ contentSet の revision（単位の取得の組）。この 1 回の確保にだけ効く。</param>
+        internal bool WriteRevisionIndex(string set, string revision, byte[] bytes, long budgetBytes, IEnumerable<string> protectedRevisions) => Execute(() =>
         {
             if (!InstalledUnitsUnsafe(set, revision).Any()) return false;
             var path = RevisionIndexPath(set, revision);
             ContentDeliveryFiles.RejectReparseAncestors(Path.GetPathRoot(_root)!, path);
+            // 同じ bytes の写しが既に在れば書き直さない。取り直し（単位が全て AlreadyInstalled）に、写しの分の空きを余分に求めないため。
+            if (File.Exists(path) && new FileInfo(path).Length == bytes.LongLength && File.ReadAllBytes(path).SequenceEqual(bytes)) return true;
+            // 写しは使用量に数えるので、install と同じく書く前に予約する。予約するのは一時 file の bytes で、置き換えの間は
+            // 旧い写し（既に使用量に入っている）と並ぶので、その瞬間の実使用量も予算に収まる。組の単位は保護して追い出さない。
+            MakeRoom(bytes.LongLength, budgetBytes, null,
+                (protectedRevisions ?? throw new ArgumentNullException(nameof(protectedRevisions))).Select(x => set + "\n" + x));
             Directory.CreateDirectory(Path.GetDirectoryName(path)!);
             var temporary = path + "." + Guid.NewGuid().ToString("N") + ".tmp";
             try

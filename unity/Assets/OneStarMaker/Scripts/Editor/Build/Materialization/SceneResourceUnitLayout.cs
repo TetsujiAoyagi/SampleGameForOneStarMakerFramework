@@ -56,6 +56,10 @@ namespace OneStarMaker.Editor.Build.Materialization
                 .Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray());
             BootstrapNode = bootstrapNode ?? throw new ArgumentNullException(nameof(bootstrapNode));
             HostRoots = Array.AsReadOnly((hostRoots ?? throw new ArgumentNullException(nameof(hostRoots))).ToArray());
+            // 空の列を受けると、どの asset も host の root の外（持ち主なし）と読まれ、持ち主の無い host の asset の検査が働かない。
+            if (HostRoots.Count == 0)
+                throw new ArgumentException("At least one host asset root folder is required; without it no host asset is checked for an owner.",
+                    nameof(hostRoots));
             CommonFolder = commonFolder ?? throw new ArgumentNullException(nameof(commonFolder));
             UnitFolders = new ReadOnlyDictionary<string, string>((unitFolders ?? new Dictionary<string, string>())
                 .ToDictionary(x => x.Key, x => x.Value, StringComparer.Ordinal));

@@ -53,6 +53,16 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         }
 
         [Test]
+        public void EmptyHostRoots_AreRejectedWithAReason()
+        {
+            // 空の列を受けると、どの asset も host の root の外と読まれ、持ち主の無い host の asset が素通りする。
+            var ex = Assert.Throws<System.ArgumentException>(() => new SceneResourceUnitLayoutInput(
+                new[] { "Boot", "Group", "U1", "U2" }, "Boot", System.Array.Empty<string>(), UnitTopology.CommonFolder));
+            Assert.That(ex!.ParamName, Is.EqualTo("hostRoots"));
+            StringAssert.Contains("host asset root", ex.Message);
+        }
+
+        [Test]
         public void FolderComparison_UsesSegmentsNotPrefixes()
         {
             // Boot2 は Boot の folder の下ではない（文字列の prefix で比べると Boot の持ち物と読む）。

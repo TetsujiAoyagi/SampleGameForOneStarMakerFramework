@@ -274,8 +274,8 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
                 record.textures.Add(await KeyedTextureAsync(assets, handles, F.TexU1Key));
 
                 // (b) common の ProbeState と group の GroupData を driver が key で引き、U1 の probe が引いた物と比べて、状態を書いて読む。
-                record.sameState.Add(await SameStateAsync(assets, handles, record, F.ProbeStateKey, probe, probe?.State, 7001));
-                record.sameState.Add(await SameStateAsync(assets, handles, record, F.GroupDataKey, probe, probe?.Group, 7002));
+                record.sameState.Add(await SameStateAsync(assets, handles, record, F.ProbeStateKey, probe, probe != null ? probe.State : null, 7001));
+                record.sameState.Add(await SameStateAsync(assets, handles, record, F.GroupDataKey, probe, probe != null ? probe.Group : null, 7002));
 
                 if (!control)
                 {

@@ -153,18 +153,16 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.UnitFailed));
             Assert.That(InstalledUnits(), Is.Empty);
             Assert.That(File.Exists(IndexCopy()), Is.False);
-            Assert.That(_fixture.Store().WriteRevisionIndex(OriginFixture.Set, UnitOriginFixture.Revision, _index), Is.False,
+            Assert.That(_fixture.Store().WriteRevisionIndex(OriginFixture.Set, UnitOriginFixture.Revision, _index, 1024 * 1024, Array.Empty<string>()), Is.False,
                 "単位の無い revision の写しは cache も書かない");
         }
 
         [Test]
         public async Task OwnInstalls_DoNotEvictUnitsOfTheSameSet()
         {
-            // 予算を 4 つの単位がちょうど入る大きさにし、無関係の revision を「一番新しい」ものとして置く（追い出しは古い順なので、
+            // 予算を 4 つの単位と索引の写しがちょうど入る大きさにし、無関係の revision を「一番新しい」ものとして置く（追い出しは古い順なので、
             // 保護が無ければ先に入れた祖先の単位が追い出される）。
-            var trial = Path.Combine(_fixture.Root, "trial");
-            Assert.That((await Acquire(new[] { "u1" }, store: new ContentCacheStore(trial))).State, Is.EqualTo(ContentUnitAcquisitionState.Acquired));
-            var fourUnits = TreeBytes(Path.Combine(trial, "installed"));
+            var (fourUnits, indexCopy) = await TrialSizes();
             var other = _fixture.OriginRoot(2);
             var otherDigest = OriginFixture.Publish(other, "unrelated", new string('x', 200));
             var store = _fixture.Store();
@@ -173,11 +171,61 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That(otherResult.State, Is.EqualTo(ContentAcquisitionState.Acquired));
             SetInstalledUtc("unrelated", new DateTime(2099, 1, 1, 0, 0, 0, DateTimeKind.Utc));
 
-            var result = await Acquire(new[] { "u1" }, store: store, budget: fourUnits + 1);
+            var result = await Acquire(new[] { "u1" }, store: store, budget: fourUnits + indexCopy);
 
             Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), result.Reason);
             Assert.That(InstalledUnits(), Is.EqualTo(new[] { "boot", "common", "group", "u1" }));
             Assert.That(Directory.Exists(Path.Combine(_fixture.CacheRoot, "installed", OriginFixture.Set, "unrelated")), Is.False);
+            Assert.That(File.ReadAllBytes(IndexCopy()), Is.EqualTo(_index));
+        }
+
+        [Test]
+        public async Task BudgetHoldingTheUnitsAndTheIndexCopy_Acquires()
+        {
+            // 境界の正例: 4 つの単位と索引の写しがちょうど入る予算。成功の後の実使用量も予算に収まる。
+            var (fourUnits, indexCopy) = await TrialSizes();
+
+            var result = await Acquire(new[] { "u1" }, budget: fourUnits + indexCopy);
+
+            Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), result.Reason);
+            Assert.That(File.ReadAllBytes(IndexCopy()), Is.EqualTo(_index));
+            Assert.That(ManagedBytes(), Is.LessThanOrEqualTo(fourUnits + indexCopy));
+            Assert.That((await Acquire(new[] { "u1" }, budget: fourUnits + indexCopy)).State, Is.EqualTo(ContentUnitAcquisitionState.Acquired),
+                "取り直しは同じ写しを書き直さず、余分な空きを求めない");
+        }
+
+        [Test]
+        public async Task BudgetHoldingOnlyTheUnits_IsNotAcquired()
+        {
+            // 境界の負例: 単位の payload だけが入る予算。単位の install は全て通るが、索引の写しが入らないので成功にしない。
+            var (fourUnits, indexCopy) = await TrialSizes();
+
+            var result = await Acquire(new[] { "u1" }, budget: fourUnits);
+
+            Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.Incomplete), result.Reason);
+            StringAssert.Contains("BudgetUnsatisfied", result.Reason);
+            Assert.That(result.Units.Select(x => x.Result.State), Is.All.EqualTo(ContentAcquisitionState.Acquired));
+            Assert.That(InstalledUnits(), Is.EqualTo(new[] { "boot", "common", "group", "u1" }), "部分取得の payload は消さない");
+            Assert.That(File.Exists(IndexCopy()), Is.False);
+            Assert.That(ManagedBytes(), Is.LessThanOrEqualTo(fourUnits));
+
+            var again = await Acquire(new[] { "u1" }, budget: fourUnits + indexCopy);
+            Assert.That(again.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), again.Reason);
+            Assert.That(File.ReadAllBytes(IndexCopy()), Is.EqualTo(_index), "同じ索引の digest の取り直しで写しだけを置き直せる");
+        }
+
+        [Test]
+        public async Task IndexCopyThatCannotBeWritten_IsNotAcquired()
+        {
+            // 写しの path を directory で塞ぎ、写しの書き込みを IO の失敗にする。
+            Directory.CreateDirectory(IndexCopy());
+
+            var result = await Acquire(new[] { "u1" });
+
+            Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.Incomplete), result.Reason);
+            StringAssert.Contains("IoFailure", result.Reason);
+            Assert.That(InstalledUnits(), Is.EqualTo(new[] { "boot", "common", "group", "u1" }), "部分取得の payload は消さない");
+            Assert.That(File.Exists(IndexCopy()), Is.False);
         }
 
         [Test]
@@ -226,6 +274,18 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.IndexInvalid));
             Assert.That(InstalledUnits(), Is.Empty);
             Assert.Throws<ArgumentException>(() => UnitOriginFixture.Request(_indexSha, Array.Empty<string>()));
+        }
+
+        // 別の cache root で u1 を取り、4 つの単位の installed の bytes と索引の写しの bytes を測る（root の path の長さは cache と同じ）。
+        private async Task<(long Units, long IndexCopy)> TrialSizes()
+        {
+            var trial = Path.Combine(_fixture.Root, "trial");
+            var result = await Acquire(new[] { "u1" }, store: new ContentCacheStore(trial));
+            Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), result.Reason);
+            var units = TreeBytes(Path.Combine(trial, "installed"));
+            var indexCopy = new FileInfo(IndexCopy(trial)).Length;
+            Assert.That(indexCopy, Is.EqualTo(_index.LongLength));
+            return (units, indexCopy);
         }
 
         private long ManagedBytes()
