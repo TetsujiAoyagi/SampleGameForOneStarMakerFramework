@@ -2,12 +2,12 @@
 
 ## 0. メタデータ
 
-- type: slice。status: Phase C の発見 C 再レビュー完了、判定 C 待ち。revision 3 は凍結済み。
+- type: slice。status: Phase C 判定 C 完了、NO-GO（S2正式測定未成立、C'停止）。revision 3 は凍結済み。
 - branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: `cde8872c98c958ef175aceee11e875117a091665`。
 - owner: 依頼者。risk: normal（test-only、Runtime の契約・依存・寿命・公開 API を変えない）。created: 2026-12-04。expires: 完了または revision 置換。
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、`docs/handoff/STREAMING_S9_PROGRAM.md` §3・§9、および S-9-4a の A1。
-- A3 凍結記録: owner が 2026-12-04 に計画確認後の凍結と B 開始を承認。revision 2 は B 限定の早期疎通経路を追加、revision 3 はその実行で判明した通常 filter を変更する。受入境界は変えない。revision 3 Phase A snapshot と B 早期疎通の原記録、B の限定検証記録はローカル固定済み、受取未確認。取得案内は同一 PC の `handoff-guides/s-9-2` にあり、旧通常 XML を含む早期疎通と B 限定検証の双方を次担当に渡す。Phase B result（B4 通常 filter run）の XML・step・Unity log・observation・runner stdout/stderr は Artifact Storage にローカル固定し、B 担当が fetch と期待 hash 照合を確認した。発見 C 担当も fetch・期待 hash 照合・閲覧を確認済み。取得案内は同一 PC の `handoff-guides/s-9-2` にある。C 判定 evidence / C' blind bundle は未生成。
-- 引継ぎ票: 次は判定 C の担当。対象実装は `cde8872c98c958ef175aceee11e875117a091665`。B4 の凍結通常 Streaming filter は 252 leaf 全て Passed し、前回失敗した `S92_AC7_RepresentativeTraces` も Passed。前回失敗 XML と今回 XML の leaf 名集合は 252 件で一致した。発見 C 再レビューでは固定差分と証拠を照合し、阻害指摘なしと記録したが、GO 判定はしていない。取得案内は同一 PC の `handoff-guides/s-9-2` にあり、Artifact Storage の bundle は fetch・照合後に閲覧済みである。正式測定、判定 C、C' は未実施。
+- A3 凍結記録: owner が 2026-12-04 に計画確認後の凍結と B 開始を承認。revision 2 は B 限定の早期疎通経路を追加、revision 3 はその実行で判明した通常 filter を変更する。受入境界は変えない。revision 3 Phase A snapshot と B 早期疎通の原記録、B の限定検証記録はローカル固定済み、受取未確認。取得案内は同一 PC の `handoff-guides/s-9-2` にあり、旧通常 XML を含む早期疎通と B 限定検証の双方を次担当に渡す。Phase B result（B4 通常 filter run）の XML・step・Unity log・observation・runner stdout/stderr は Artifact Storage にローカル固定し、B 担当が fetch と期待 hash 照合を確認した。発見 C 担当も fetch・期待 hash 照合・閲覧を確認済み。判定 C evidence は同じ取得案内から fetch・期待 hash 照合・必要な XML、step、log、observation、独立チェック記録の閲覧まで完了した。C' blind bundle は未生成（NO-GO のため停止）。
+- 引継ぎ票: 判定 C は `cde8872c98c958ef175aceee11e875117a091665` に対して完了し、NO-GO。通常 Streaming filter は 252 leaf 全て Passed し、前回失敗した `S92_AC7_RepresentativeTraces` も Passed。正式測定 filter は 6 leaf を選択したが、全 leaf が formal repetition 前に allocation measurement unavailable で Failed、測定値は 0 件。凍結条件 §2/S2、§5.5〜§5.7 の「測定不能は S2 未成立」「欠測は未成立」に該当するため、GO にはしない。空 filter の全 EditMode 回帰、C'、merge は未実施で、C' は開始しない。次の再開では、実装欠陥と断定せず allocation measurement 経路の成立を確認し、同じ受入境界で正式測定と全件回帰を再実行する。C 判定 evidence の取得案内は同一 PC の `handoff-guides/s-9-2` にある。
 - 途中修正の由来: 前 B session（Codex / OpenAI、モデル詳細は未確認）が `StreamingPolicyGuardTests.cs` に 14 行を追加後、利用上限で中断した。同 session の実行記録に適用差分と作業ツリーの blob `7b9f19c232e97c5c4921fec60183f0cbc06c3fe5` が一致し、該当 session の稼働 process は確認されなかった。元の引継ぎ commit は `6c290e673566a6f2633aeb59fa8fccd39f7d6196`、元の implementation head は `50acf5e51f3dd759340766094d641fea38728472`。この途中修正は未判定であり、発見 C・判定 C の証拠ではない。
 
 ## 1. 目的と対象外
@@ -181,6 +181,11 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 - 実行経路: 最初の sandbox 内読取は provisioning service 不在で失敗したが、別 CLI の `--approve-for-me` で通常の自動承認による sandbox 外実行が成立した。別 project の Unity が終了処理中に通常テストを実施した。性能測定は他 Unity の影響が無い条件で別に行う。
 - 発見 C 再レビュー4巡（Codex / GPT-5 / OpenAI、対象 implementation head `cde8872c98c958ef175aceee11e875117a091665`、引継ぎ HEAD `3895ab2ede327d58e25063f91bb3aa3306344e01`）は、HEAD・reflog・PR #239（base `develop`、Draft、remote head `f3ab49ed`）と固定差分を照合した。実装差分は test-only の10 fileで、Phase A の責務・依存・配置と整合し、`contract-audit.ps1` は errors 0 / warnings 0、`git diff --check` も成功。凍結条件・常時契約への阻害指摘はなし。判定 C の GO は行わず、C' も開始していない。
 - 同レビューで `b4-normal-run.md` の案内から B4 Artifact bundle を fetch し、期待 package hash と全 entry の検証を確認した。XML は 252 / 252 Passed、Failed / Skipped / Inconclusive は各 0、observation は 252 selected / 252 results、complete・sealed、XML と observation の leaf 集合差分は 0。step は passed / exit 0、runner stdout / stderr に異常なし、自然終了の記録と一致した。通常 filter の再実行・正式6条件測定・判定 C 必須全体・C' は未実施であり、次の担当へ引き継ぐ。
+- 判定 C（Codex / GPT-5 / OpenAI、2026-12-05、implementation base `a34d482c836cc25decba2f26ab9d6985b4293a75`、implementation head `cde8872c98c958ef175aceee11e875117a091665`、引継ぎ HEAD `aa9ae8cb597485c23047bfa7a12cef33e2113509`）は、同一 PC の `handoff-guides/s-9-2/judgment-c-final.md` の案内から判定 bundle を fetch し、期待 hash と全 entry の検証を通過した後、raw XML・step・Unity log・observation・独立チェック記録を実際に閲覧した。target SHA は implementation base/head、handoff head、observed HEAD と一致した。
+- 通常 filter は 252/252 Passed、Failed / Skipped / Inconclusive は各 0、step は passed / exit 0、observation は complete、Unity / runner は自然終了し強制停止なし。これは通常 suite の結果である。
+- 正式測定 filter `S92_AC5_6_Measurement(?!Smoke)` は `scale54`、`scale1000`、`scale10000`、`focus2`、`dense`、`move` の 6 leaf を選択したが、6/6 Failed。失敗理由は全件同一の `S2 allocation measurement unavailable: current-thread-allocation-counter-did-not-observe-known-allocation; allocation values were not recorded as zero.` で、formal 5-repetition の測定値は生成されなかった。XML は 6 total / 0 passed / 6 failed、step は failed / exit 1、Unity exit 2、observation は invalid。`S92META|allocation|<condition>|unmeasured` は各条件に存在し、未測定を 0 に埋めていない。
+- 結論は **NO-GO**。S2 の必須測定・条件比較・区間別分布が未成立であり、凍結条件 §2/S2、§5.5〜§5.7、§7 の「必須測定・検証の欠落は NO-GO」に違反する証拠不足である。これは実装の原因を断定する記録ではない。正式測定の blocker が確定したため、空 filter の全 EditMode 回帰、record の最終独立照合、C'、PR への実装 push、merge は実施しない。判定後の追加 Unity 実行も行っていない。
+- 再開条件は、allocation measurement 経路が既知の割当を観測できることを確認したうえで、同じ implementation head（変更した場合は新 head で evidence を作り直す）に対する 6 条件×5 反復の正式測定、空 filter 全 EditMode 回帰、必要な記録照合を再実行すること。未成立原因を実装欠陥と断定せず、受入境界は変更しない。未決事項はなし。
 
 ## 8. Phase C'
 
