@@ -2,12 +2,12 @@
 
 ## 0. メタデータ
 
-- type: slice。status: Phase A 凍結、revision 3。Phase B 再開。
-- branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: 未固定。
+- type: slice。status: Phase A 凍結、revision 3。発見 C 完了、判定 C の実行経路待ち。
+- branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: `50acf5e51f3dd759340766094d641fea38728472`。
 - owner: 依頼者。risk: normal（test-only、Runtime の契約・依存・寿命・公開 API を変えない）。created: 2026-12-04。expires: 完了または revision 置換。
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、`docs/handoff/STREAMING_S9_PROGRAM.md` §3・§9、および S-9-4a の A1。
-- A3 凍結記録: owner が 2026-12-04 に計画確認後の凍結と B 開始を承認。revision 2 は B 限定の早期疎通経路を追加、revision 3 はその実行で判明した通常 filter を変更する。受入境界は変えない。revision 2 Phase A snapshot は local stage 済み、受取未確認。revision 3 snapshot は保存待ち。B result / evidence / C' blind bundle: 未生成。引渡し先: 次の各担当。
-- 引継ぎ票: 次は Phase B 実装。§0〜§5 を読む。Unity 実行には §5 の限定経路を使い、欠測を成功扱いしない。Phase A snapshot は C/C' 引渡し前に保存・取得案内を作る。設計または受入境界の変更が必要なら A に戻す。
+- A3 凍結記録: owner が 2026-12-04 に計画確認後の凍結と B 開始を承認。revision 2 は B 限定の早期疎通経路を追加、revision 3 はその実行で判明した通常 filter を変更する。受入境界は変えない。revision 3 Phase A snapshot と B 早期疎通の原記録、B の限定検証記録はローカル固定済み、受取未確認。取得案内は同一 PC の `handoff-guides/s-9-2` にあり、旧通常 XML を含む早期疎通と B 限定検証の双方を次担当に渡す。C 判定 evidence / C' blind bundle は未生成。
+- 引継ぎ票: 次は判定 C。履歴整理済みの GO 候補 implementation head と記録 commit、PR 状態ブロックを再固定・照合する。sandbox 外の権限昇格承認経路は orchestrator が auto-review approval probe で確認済み。判定 C の各固定実行前に fresh escalated auto-approval を申請し、承認成立後にのみ sandbox 外経路を実行する。拒否または未成立なら開始しない。通常 Streaming と 6 条件 × 5 反復 × 160 Tick を固定 §5 経路で実行し、旧 XML と source から導く通常集合、条件 ID・反復・Tick・完了 record の独立照合と自然終了を確認する。実施前に Editor / process / lock と停止規則を再確認する。C' は判定 evidence が揃ってから blind bundle で開始する。取得案内は同一 PC の handoff-guides/s-9-2 にある。
 
 ## 1. 目的と対象外
 
@@ -144,10 +144,33 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 
 ## 6. Phase B 実装結果
 
-未着手。動作確認: 未実施。
+- 実装担当: Codex / OpenAI。test-only recorder と runner の差替口、発行 prefix と priority・duplicate・照会上限、反例・長列の各停止窓、測定および機械可読出力を追加。代表 3 列は各 Tick の手期待、記録した要求・配送と ID ごとの区間を残す。float と double の境界差は曖昧として B4 の成功に含めない。
+- B 限定疎通: 旧通常 run は 252 Passed だが Explicit 7 Skipped と observation label 不一致で失敗。revision 3 の固定 filter は 252 Passed、skip / inconclusive 0、測定 leaf 0、旧 XML の Passed 252 leaf と完全一致。実装途中の通常 run も同集合 252 Passed、observation complete、Unity / runner とも自然終了 0。最後の実装変更は測定記録の対象版追加のみで通常 test の source と選択集合は不変。旧 run 以降に新しい通常 leaf は追加していない。
+- scale54 は固定 filter で最終実装 tree の 1 leaf Passed、5 反復 × 160 Tick の開始・一意 Tick・完了を XML で確認。照合器は正常例を受理し、欠番・重複・完了欠落・予定外 Tick の合成例を拒否した。Unity / runner とも自然終了 0。実行と検証の原記録はローカル固定済み、受取未確認。
+- 10,000 候補 × 連続 160 Tick の smoke は実装途中の版で自然終了・原出力を確認済み。現在の実装 head に対する再実行ではなく、C の 6 条件 × 5 反復の正式測定・受入判定には使わない。最終 head の正式測定、C/C'、条件間比較の判定は未実施。
+- `contract-audit.ps1` 成功、`docs-audit.ps1` エラー 0（既存警告 2 件）、`git diff --check` 成功。動作確認: 対象なし（操作・目視の条件はなく、実行時条件は C の Unity テストで確認する）。
+
+- B の通常 S92 は旧 XML で 13 leaf、Explicit は 7 leaf（smoke を含む）。Metrics の窓条件は既存の集計責務に置き、RunnerTests の拡張予定は guard 側に置いた。実際の最終集合は判定 C が旧 XML と source の差分から独立に確認する。
 
 ## 7. Phase C
 
+- 発見 C（Claude Opus 5.5 / Anthropic、base `a34d482c`、対象 `4183a06b`）は構造・契約・失敗経路をレビューし、確保計測の陽性対照、短い往復、遠方 resident、収束と窓の負例、集計と記録、代表列の手計算に関する 6 件を阻害指摘として B に返した。Unity は未実施。判定 GO ではない。
+- 入力 bundle、revision 3、早期疎通、B 限定検証と最終 scale54 は発見 C 担当が同一 PC で fetch・hash 照合・必要内容の閲覧を確認した。発見 C 所見はローカル固定済み、次担当の fetch と閲覧は未確認。
+- B 適応（Codex / GPT-6 Luna / OpenAI）で test-only の既存 4 file を変更。確保計測の陽性対照と未測定の失敗、fixture・負例・代表列と集計を補強した。contract-audit は errors 0、diff check 成功。Unity コンパイル・実行は未確認。修正採否は発見 C 再レビュー待ち。
+
+- 発見 C 再レビュー（Claude Opus 5.5 / Anthropic、対象 `b5d3a0ae`）は前巡 6 件をコード上解消としたが、測定 test の余分な括弧による構文エラーを阻害指摘として返した。Unity 実行時の成否は未確認。再レビュー入力と前巡所見は担当が fetch・hash 照合・閲覧を確認。再レビュー所見も B 担当の fetch・hash 照合・閲覧を確認した。
+- B 適応 2 巡（Codex / GPT-6 Luna / OpenAI）は括弧 1 個を削除。Roslyn 構文解析 0 エラー、contract-audit errors 0、diff check 成功。Unity の参照解決・コンパイルは未確認。発見 C 再レビュー待ち。
+- 決定: 測定記録の欠番・重複・終了欠落・予定外の条件は、判定 C が固定条件から独立に導く期待集合と生 XML / record の照合で検査する。B の実装内に別 parser を追加しない。区間分類と分布選択の式は別々であり、前巡の共有したという B 説明を訂正する。
+
+- 発見 C 再レビュー 2 巡（Claude Opus 5.5 / Anthropic、対象 `8ae404a2`）は括弧の問題を解消としたが、追加した helper 2 箇所に long から int への変換エラーを発見した。固定入力と前巡所見の fetch・hash 照合・閲覧を担当が確認。所見は B 担当も fetch・hash 照合・閲覧を確認した。
+- B 適応 3 巡（Codex / GPT-6 Luna / OpenAI）は helper の引数型を long に修正した。生成済み Unity project の `dotnet build --no-restore` は 0 warnings / 0 errors、contract-audit と diff check 成功。Unity Editor 自身の compile・テスト・測定は未実施。発見 C 再レビュー待ち。
+
+- 発見 C 再レビュー 3 巡（Claude Opus 5.5 / Anthropic、対象 `8a57789d`）は型エラーを解消、新規 blocker なしと報告。全 test assembly の静的再ビルドは errors 0、既存ファイルへの analyzer warnings 24。Unity 自体は未実行。所見はローカル固定し、別 session が fetch・hash 照合・閲覧を確認。
+- 引継ぎ条件の未成立: 差し戻し後の各再レビュー開始時、PR 状態ブロックは旧 handoff SHA のままで、担当自身も PR を照合しなかった。取得済みレビューは参考記録として保持し、状態ブロック更新・SHA 照合後に発見 C を再確認する。実装 head は不変。
+- 判定 C の通常 Streaming と正式 6 条件測定、record の独立照合、Unity / runner 自然終了、C' は未実施。実行時は fresh escalated auto-approval を新たに申請し、承認成立を確認するまで Unity 実行を開始しない。
+
+- 引継ぎ条件を揃えた発見 C 再確認（Claude Opus 5.5 / Anthropic、対象 `8a57789d`）は PR 状態・HEAD・§0 と固定差分を照合し、阻害欠陥・後続入力なし。静的レビューであり GO 判定ではない。入力 2 件の fetch・hash 照合・閲覧を担当が確認。最終所見もローカル固定し、別 session が fetch・hash 照合・閲覧を確認。
+- 履歴整理（2026-12-05）: 旧 implementation head `8a57789dd4c18e05f6c3601e48de9d272089ca6f` を `50acf5e51f3dd759340766094d641fea38728472` に置換した。非HANDOFF file tree は両 head とも 8,159 files、manifest SHA-256 `7462bf6e372a4177d2ee145a8ea78700ddc3e36f80ae2f34a09db244a0b7f1b9` で一致する。revision 2 の凍結 HANDOFF blob `9ccf1735b815662053c1f65194ab13e0eab7feee` は再構成 commit `a76eef11d02a05eb5c374b70e64812d996bd0f78` に、revision 3 の凍結 HANDOFF blob `a7c9fc48b4f5a250138909ee6525f00c5cee0554` は WIP `d96e1e06` を含まない再構成 commit `f73f93e0e4c3d3bf3a510a83899827d8c6fb4016` に保存した。単一の実装 commit は上記新 implementation head。整理前の元 commit 列は `refs/backup/s-9-2-pre-history-cleanup-20261205` から到達可能。発見 C の全レビュー記録、対応する取得・hash照合・閲覧記録と既存 evidence 案内は保持し、判定 C / C' の証拠とは扱わない。履歴整理後の固定 head に対するレビュー・検証規則を再確認する。
 
 ## 8. Phase C'
 
