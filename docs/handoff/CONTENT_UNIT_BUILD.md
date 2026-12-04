@@ -31,6 +31,12 @@
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
   - 入力: C' blind bundle の取得案内だけ（ローカル固定済み（未昇格）。所見を含まない取得案内が、owner の手元の取得案内の置き場と、判定 C の判断担当の worktree の git 管理外の置き場にある）。C' 用の決定記録は無い（1 巡目）。
   - C' の担当の選び方: §5 の「C' 用に予約した担当」のとおり。Phase A〜C に関与していない担当にする。
+  - C' の実行の形（進行役の決定、2026-12-04）: C' は本書の worktree では動かさない（本書に §7 があるため）。進行役が別の folder に packet を作る。packet には次の 4 つを置く。
+    - `bundle/`: C' の blind bundle を `fetch` した物。加工しない。
+    - `source/`: implementation head の source を `git archive` で写した物。`docs/handoff/` は除く。
+    - `rules/`: `AGENTS.md` と osm-workflow の Skill の写し。
+    - `ticket.md`: この票の写し。
+    C' は packet の中だけを読み、§8 の欄の全文を最終メッセージに出す。進行役がその全文を §8 にそのまま写して commit する。上の「必要な権限」の `fetch` と commit は、この形では進行役が行う。
   - 必要な権限: blind bundle の `fetch`（Artifact Storage の通常操作。[事前承認](../../tools/Artifacts/README.md#エージェント操作の事前承認) の範囲、sandbox の外）。§8 を書く commit のための repo の書き込み（自分の worktree で commit まで）。Unity の起動は必須ではない。資格情報の新しい登録は要らない。
   - 停止規則: phase-c-prime.md の規則。blind bundle を取得・閲覧できなければ、監査を始めずに理由を書いて止まる。
   - 引き渡さないもの: 発見 C・判定 C の結論・指摘・決定記録と照合 script（判定 evidence bundle と §7 にある）は C' に渡さない。判定 C の結論は C' 完了まで PR の状態ブロックと本文に書かない（「判定 C 完了」の事実だけを書く）。C' の blind bundle を加工しない。
