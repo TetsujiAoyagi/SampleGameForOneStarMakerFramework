@@ -303,7 +303,29 @@ namespace OneStarMaker.Runtime.BuildContent
                 Finish(batch, ContentUnitSupplyBatchState.Stopped, StoppedException());
                 return;
             }
-            _postToMain(() => RunSectionAsync(batch, handoff, appended).Forget());
+            try { _postToMain(() => RunSectionAsync(batch, handoff, appended).Forget()); }
+            catch (Exception ex)
+            {
+                // 渡す口が例外で終わると、継続が走る保証が無い。ここで lease を返さなければ、この後の停止も _running が外れた組を
+                // 見つけられず、lease の持ち主が消える。持ち主は受け渡しの物の状態で決める: HandedToMain から Abandoned へ替えられた
+                // 時だけ worker が返す。既に停止が放棄した（Abandoned）か、口が継続を同期に走らせて区間が持った（SectionOwned）なら、
+                // その側が lease を返して組を終えるので奪わない。口が継続を保存してから投げた場合、後で走る継続は Abandoned を見て何もしない。
+                var reclaimed = false;
+                lock (_sync)
+                {
+                    if (handoff.State == HandoffState.HandedToMain)
+                    {
+                        handoff.State = HandoffState.Abandoned;
+                        reclaimed = true;
+                    }
+                }
+                if (reclaimed)
+                {
+                    handoff.Acquisition.Dispose();
+                    Finish(batch, ContentUnitSupplyBatchState.Failed, ex);
+                    return;
+                }
+            }
             await batch.Done.Task;
         }
 

@@ -422,6 +422,48 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             finally { await next.CloseAsync(); }
         });
 
+        // main thread へ渡す口が例外で終わっても、取得の lease を漏らさない。worker が受け渡しの物を放棄に替えて lease を返し、組を失敗で終える。
+        // keepCallback が真なら、口は継続を保存してから投げる（後から走らせても放棄を見て何もしないことを見る）。
+        [TestCase(false)]
+        [TestCase(true)]
+        public Task DispatchToTheMainThreadThrows_ReturnsTheLease_FailsTheRequest_AndALateContinuationDoesNothing(bool keepCallback) => H.WithAsync(async h =>
+        {
+            var context = SynchronizationContext.Current!;
+            var saved = new List<Action>();
+            var failNext = true;
+            var dispatchFailure = new InvalidOperationException("dispatch failed");
+            h.Start(Bootstrap, action =>
+            {
+                if (!failNext) { context.Post(_ => action(), null); return; }
+                failNext = false;
+                if (keepCallback) lock (saved) saved.Add(action);
+                throw dispatchFailure;
+            });
+            var mark = h.Log.Count;
+
+            var error = await CatchAsync<InvalidOperationException>(h.Supply.EnsureRegisteredAsync("u2", CancellationToken.None).AsTask());
+
+            Assert.That(error, Is.SameAs(dispatchFailure), "要求は渡す口の例外で終わる");
+            await h.Supply.WhenWorkerDoneAsync();
+            Assert.That(h.Supply.IsWorkerRunning, Is.False, "worker は終わる");
+            var record = h.Supply.Records.Single();
+            Assert.That(record.State, Is.EqualTo(ContentUnitSupplyBatchState.Failed));
+            Assert.That(record.SectionEntries + record.RegisterCalls, Is.Zero);
+            Assert.That(h.Log.Skip(mark).Where(x => x.EndsWith(" register", StringComparison.Ordinal)), Is.Empty, "native の登録は 0");
+            Assert.That(h.CanDelete("u2"), Is.True, "取得の lease を返した");
+            Assert.That(saved.Count, Is.EqualTo(keepCallback ? 1 : 0));
+
+            var lateMark = h.Log.Count;
+            foreach (var action in saved) action();
+            Assert.That(h.Log.Skip(lateMark), Is.Empty, "遅れた継続は Extend も native の登録もしない");
+            Assert.That(h.Session.HasUnit("u2"), Is.False);
+            Assert.That(h.Supply.Records.Single().SectionEntries, Is.Zero);
+
+            await h.Supply.EnsureRegisteredAsync("u2", CancellationToken.None);
+            Assert.That(h.Session.HasUnit("u2"), Is.True, "供給は塞がらず、次の要求は次の組で成功する");
+            Assert.That(h.Count("u2 register"), Is.EqualTo(1));
+        });
+
         // 停止の全ての経路で、待ちを起こす前に受付を止める（起こした load は停止の呼び出しの中で同期に再開し、受付を確かめ直す）。
         [TestCase("BeginStop")]
         [TestCase("CompletePlayStop")]
