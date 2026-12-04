@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-2。分割の計画 `CONTENT_UNIT_DELIVERY_PLAN.md` revision 1（owner 採用 2026-12-04）の S4-4b-2 の分は本書 §1・§2 に取り込み、計画書は本書の A3 の統合案の commit で削除した（計画書の harvest 先の指定どおり。中身は git の履歴にある）。分け方の判断は §2.5）
-- status: `B`（Phase A の revision 1 を凍結。次は Phase B）
+- status: `C`（Phase B の実装と動作確認を終えた。次は発見 C）
 - branch: `claude/content-unit-on-demand`（`develop` の `22ea0570` から切った。PR の base は `develop`）
-- implementation base commit: `22ea0570`（`develop`、2026-12-04。S4-4b-1 の merge（PR #238）の後）。Phase B は開始の時の `develop` に base を取り直す（§4）
-- implementation head commit: `未固定`
+- implementation base commit: `22ea0570`（`develop`、2026-12-04。S4-4b-1 の merge（PR #238）の後）。Phase B の開始の時（2026-12-04）`develop` は `22ea0570` から進んでいなかったので取り直していない
+- implementation head commit: `e2fa2749`（Phase B の実装 commit）
 - A3 凍結記録: owner（root）、2026-12-04、Phase A の revision 1（凍結版はこの記録を含む commit。凍結した内容は、外部計画レビュー 1 巡目・2 巡目・再確認の反映（§5.2）と照合の試行の結果の反映（§5.3）を入れた本書）。根拠: owner の会話「コメント来てるので確認して そのたいおう終わったら凍結しよ」（外部計画レビューの再確認（2026-12-04T11:41Z、対象 `f2d3511e`）の「停止の受け渡しと判定条件が揃えば照合の試行・凍結に進んでよい」の後）
 - risk: `high`（Runtime の登録の契約（13 章「時点」）を単位に限って解く。並行処理（取得の合流と Play の停止）、寿命（取得から登録までの lease、途中の登録の解除の順）、要求時解決の供給元と loader を変える）
 - owner: root（依頼者）
@@ -16,18 +16,18 @@
 - expires: 2027-01-31、または Phase D で harvest・削除した時点
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の「時点」、「単位の索引と取得」、「単位に分けた revision の登録」、「登録した directory の供給元」、「まだ保証しないこと」、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §5.3 と §8 の S4-4b-2・後続の行（§2.6）と「S4-4b-2 から移送した入力」、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（製品の経路で単位を Play の途中に足した実測）
 - Phase A snapshot の取得案内・状態: 作らない（§5 の合成の場合 C-1〜C-26 と期待の答えは、本書の人間が読む規則として凍結した。機械向けの期待値 file と A3 凍結 script は無い。判定 C の照合 script は offline 実行で、判定 C が凍結版から書く）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 未保存（動作確認の run `b-opcheck-1` の record・XML・log は B の手元の run の外部 root と `TestResults/scenario/s44b2/b-opcheck-1/` にだけある。Artifact Storage へは上げていない。判定 C は自分の run で取り直す）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。
-  - 次の作業: 開始の時の `develop` に branch を rebase して §0 の implementation base を更新し（`develop` が `22ea0570` から進んでいなければそのまま）、§4 の順序で §3 の変更と §2.4 の offline の受け入れ条件の test、§5 の Play の検証の case と driver（`tools/s44b2-content-unit-demand.ps1`）を実装する。起点 filter（§5）で確かめ、`pwsh tools/contract-audit.ps1` と `pwsh tools/docs-audit.ps1` を通す。B の出口で動作確認として R1 と R3 を 1 回ずつ通し（§5 の「未知の操作経路」の初回確認。合否は書かず、生の観測と期待との差を §6 の「動作確認」に書く）、実装 commit を切り、§6 と票（次は発見 C）を書いた記録 commit を切る（phases-and-handoff.md「引継ぎ票」の (a)）。
-  - 読む範囲: 既定（§0〜§5）。
-  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head 欄は `未固定` なので、B は渡された commit の本書で凍結の記録・対象 revision・次担当 B を照合してから始める。
+  - 次の Phase・役割: Phase C（発見 C）。
+  - 次の作業: implementation head `e2fa2749` を §2.4・§3・§5 と照らしてレビューし、発見を §7 に書く（phases-and-handoff.md の発見 C）。§6 の B 適応と「動作確認」の期待との差を読み、設計の逸脱か B 適応かを分ける。判定必須テスト（§5 の全 EditMode 回帰と Play の検証）は判定 C の担当で、発見 C は必要なら起点 filter で確かめる。
+  - 読む範囲: 既定（§0〜§6）。
+  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。
   - 必要な権限: repo の読み書き（自分の worktree で commit まで）、Unity 6000.6.9f1 の batch のテスト実行（`run-tests.ps1`。[Harness README](../../tools/Harness/README.md) の停止規則を先に読む）。資格情報・Artifact Storage は要らない。
-  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たったら実装を止め、条件と一次証拠を §6 に書いて返す。設計判断を足さない（新しい事実は phases-and-handoff.md「新しい事実の分類」で分ける）。
+  - 停止規則: 発見が §4 の「Phase B から Phase A へ差し戻す条件」に当たれば、条件と一次証拠を §7 に書いて返す。設計判断を足さない。
   - 引き渡さないもの: なし。
-  - push と PR: 実装の push は公開点の規則（publish-and-history.md）で、判定 C と C' の後。B は自分の worktree で commit までにする。
+  - push と PR: 実装の push は公開点の規則（publish-and-history.md）で、判定 C と C' の後。
 
 ### 実測の方法
 
@@ -403,11 +403,37 @@ Play の検証（Editor の Play、`[Explicit]` の case、§5）:
 
 ## 6. Phase B 実装結果
 
-未着手
+- 実装 commit: `e2fa2749`（base `22ea0570`。rebase なし）。§3 の責務どおりに、gate の予約と追加（`ContentRevisionGate.Reserve`・`Extend`・`ContentRegistrationExtension`）、取得の lease の口（`ContentUnitAcquisition.AcquireLeasedAsync`・`ContentUnitLeasedAcquisition`）と公開の取得の写しの後の cache の読み直し、追加の検証（`InstalledRevisionUnits.VerifyAppendInsideLease`・`Append`）、層の追加（`ContentDirectoryLayers.AppendUnits`。公開の層の列は copy-on-write、解除の台帳は別）、session の追加の区間・待ち・停止（`ContentDirectorySession` の `AppendUnitsInSection`・`BeginAppendWait`/`EndAppendWait`・`BeginStop`・`_faulted`）、供給（新規 `ContentUnitSupply`）、供給元（新規 `RegisteredUnitsProvider`）、準備の口（新規 `IContentCandidatePreparation`）と loader の準備、公開の追加（`ContentLoadRejection.CandidatePreparationFailed = 4`・`ContentCompatibilityFactKeys.UnitRevisionIndexSha256`）。
+- test: offline の AC-1〜AC-10 は `Tests/BuildContent/Distribution/ContentUnitLeasedAcquisitionTests.cs` と `Tests/Editor/Build/Units/ContentUnitDemandTests.cs`（組み立ては `UnitDemandHarness.cs`）。Play の検証は `Tests/Editor/ContentUnits/ContentUnitDemandCases.cs`（Build・Acquire・R1・R2・R3）と `ContentUnitDemandRecords.cs`、driver は `tools/s44b2-content-unit-demand.ps1`。
+- B 適応（設計の意味を変えない実装の選択。発見 C はここを読む）:
+  1. 単位の route の `RegisteredDirectoryRoute.Provider` は例外を投げる（単位の route の供給元は `UnitsProvider`）。
+  2. `BeginStop` は単位でない session では何もしない（N6 の既存の停止の順を変えないため）。`IContentDirectoryBackend` には既定実装つきの member として足した（既存の実装を変えない）。
+  3. 供給が索引の root の schema を取得の口へ渡すため、`ContentRevisionIndex.RootSchemaVersion` を internal で足した。
+  4. AC-3 の (iii)（取得の後・区間の前の停止）を作るため、供給に test 用の seam `AfterAcquiredForTest` を足した（D-7 の保留点 `InstallHoldForTest` とは別）。
+  5. 供給・loader・供給元の offline の test は、§5 の `Tests/BuildContent/Distribution/`・`Tests/ContentResolution/` ではなく `Tests/Editor/Build/Units/` に置いた（fake の native と session の internal に届く asmdef がそこだけ。asmdef の参照は足していない）。
+  6. S4-4b-1 の test「単位を足す member が無い」は D-1 と矛盾するので、`LayersAndSession_AddUnitsOnlyThroughTheAppendMembers_AndRemoveNone`（追加の member は `AppendUnits`・`AppendUnitsInSection`・`AttachUnitSupply` だけ、除く member は無い）に変えた。
+  7. `VerifyAppendInsideLease` の引数は（登録済みの検証結果, 足す単位）。祖先は両方の和で確かめ、hash は足す単位だけ。
+  8. S4-4b-1 の Play の case の部品（`BuildCore`・`AcquireSide`・`RecordCutoff`・`MaterialTexture`・`TextureOf`・`Describe`・`QuietGameBootstrap`）を internal にして共有し、`ContentUnitRun.FromEnvironment` に環境変数の頭（`S44B1`/`S44B2`）の引数を、log の捕捉に印の行（`[osm-mark] `）の計数を足した。
+  9. 公開の `ContentUnitAcquisition.AcquireAsync` は、写しを書いた後に必ず cache を読み直す（写しの予約が選んでいない単位を追い出すと、写しの前の読みが Whole を返していた。`CacheState_IsReadAgainAfterTheIndexCopyEvictsUnchosenUnits`）。
+- 起点 filter（§5）: 849 件中 848 件成功、1 件失敗（`SceneDirectorTelemetryTests.BodyFailure_IsReplacedByExistingSpanAlertFailure`。この slice は触っていない。単独で流すと成功し、順序に依る。原因は調べていない）。
+- 機械検査: `pwsh tools/contract-audit.ps1` errors 0。`pwsh tools/docs-audit.ps1` errors 0（警告 2 件は別の HANDOFF の既存の物）。
+- 流していない物: 全 EditMode 回帰（判定 C）。
 
 ### 動作確認
 
-未着手
+run id `b-opcheck-1`（commit `e2fa2749`、2026-12-04、driver `tools/s44b2-content-unit-demand.ps1`）。Build・Acquire・R1・R2・R3 の 5 case が全て XML で Passed 1/1（driver の終了 0）。合否は書かない。下は生の観測と、§5 の導出の規則の期待との差。
+
+- **初回確認の問い（§5「未知の操作経路」）:** batch（`-nographics`）の test の中の Play で、thread pool の取得から main thread へ戻って追加の区間が走った（R1 の 2 つの組が区間に 1 回ずつ入り、native の登録が起きた）。R3 の、Play を出た後に worker を進め、同じ process でもう一度 Play に入る形も通った。Phase A へ返す条件には当たらなかった。
+- **Build:** 終了の stall（[Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)）。XML は完成（Passed 1/1）。`Test run completed` の後に Unity の process（1 thread、CPU が増え続ける）が約 2 時間残り、CIM で command line・作成時刻（case の開始の 1 秒後）・親（その run の `run-tests.ps1` の pwsh）を確かめてから止めた。停止の note は run の `base/Build/1/runner-1/forced-stop-note.txt`。他の 4 case に stall は無い。固定値: Scene の probe は Boot `boot`/101、U1 `u1`/201、U2 `u2`/301。texture は TexCommon 8x4（`b5d3b503`）、TexU1 4x4（`07b1aab0`）、TexU2 4x8（`8c601dab`）。U1・U2 の material の texture は TexCommon と同じ hash。
+- **Acquire:** root A・C は `Partial`、root B は `Whole`。root B の `u2` の `transport.json` の open は 2 回。
+- **R1:** 遮断の確認は全 asset で読めない。登録の直前の root A は {Boot, common}、終わりは全 5 単位。8 つの要求（Boot と (a)〜(c) の 7）が全て成功し、索引の digest は全て `cc9c0295…`、候補の revision は要求の key の単位の identity（U1 `43671f23…`、U2 `fb0cce96…`）。組の記録は [{Group, U1} 成功・区間 1・登録 2]、[{U2} 成功・区間 1・登録 1] の 2 つ。`group`・`u1` の照会（seq 8・16）は (a) の始め（seq 7）の後、`u2` の照会（seq 42）は `TexU2` の始め（seq 41）の後。Play の中に `common`・`boot` の照会と open は無く、索引の open は 0。`u2` の content の file は Build の一覧の全てが 1 回ずつ開かれ、`u2` の `transport.json` は 2 回（Group・U1 も各 2 回）。途中の観測（seq 49）: 包みが止まっていて、3 つの要求はどれも終わっておらず、`u2` は未登録（`u2` の登録は seq 58、3 つの要求の終わりは seq 59〜61）。値は fixture の固定値と等しく（Scene 101・201・301、TexU1・TexU2 の hash、U1・U2 の material は TexCommon）、`ProbeState`・`GroupData` の同一性は真で書いた値（7001・7002）を probe から読めた。native の一覧は追加の前 2・close の前 5・close の後 0。解除の順は U2・U1・Group・Boot・common。登録中の `u2` の `TryAcquireDelete` は拒否、Play の後は全て通る。窓の Error・Exception は 0/0、印の行は始め・終わりとも 1。
+- **R2:** 組の記録は 0。登録の順は common・Boot・Group・U2・U1、解除はその逆。要求の答えと値は R1 と同じ。Play の中の照会と open は 0。一覧は登録の後 5・close の後 0。窓は 0/0、印の行は 1/1。
+- **R3:** 遮断の確認は全 asset で読めない。登録の直前の root C は {Boot, common}。保留点に 464 frame で達し、保留中の一覧は 2、保留中の `u2` の `TryAcquireDelete` は拒否。worker は上限の前に 223 frame で終わった。組の記録は [{U2} 停止・区間 0・登録 0] の 1 つ。停止の後の一覧は 0、gate の登録と保留の台帳は無し、全単位の `TryAcquireDelete` が通る。`TexU2` の要求は `ContentResolutionException`・`CandidatePreparationFailed`、内の例外は `OperationCanceledException`（「The unit supply of the content directory session has stopped.」）。同じ process の 2 回目の Play の `SceneU2` は成功（値 301、material は TexCommon）、close の後の一覧は 0。2 つの窓とも 0/0、印の行は 1/1。
+- **期待との差（判定 C が読む）:**
+  1. 導出 (5) の「`Boot` の Scene の probe の値と `ProbeState` の `EntityId` は追加の前と同じ」: probe の値は追加の前後とも 101 だが、record の `bootProbe` の `stateEntityId` は前後とも 0（Boot の Scene の probe は `ProbeState` を参照していないので、この欄は同一性の材料にならない）。`ProbeState` の同一性は別の欄（`identities` の driver と probe が同じ `EntityId`、`sameState`）で真。
+  2. R3 の record の `requests` に `TexU2` の要求の entry が 2 つある（同じ内容）。test の書き出しが Play の中と Play の後の 2 回 entry を足すため（test の不具合。製品の要求は 1 つで、事象の列の `request-start`/`request-end` は 1 組）。
+  3. R3 の終わりの root C の installed に `u2` がある（worker が停止の前に取得を終えていた。組は区間に入っていない）。導出の規則はこの欄を見ない。
+- 証拠の場所（B の手元。上げていない）: run の外部 root の `units/rec/`（build・acquire・r1・r2・r3 の JSON）、`TestResults/scenario/s44b2/b-opcheck-1/`（XML・Unity の log・driver の jsonl・Build の停止の note）。
 
 ## 7. Phase C
 
