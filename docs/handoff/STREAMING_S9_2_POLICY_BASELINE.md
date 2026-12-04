@@ -2,12 +2,12 @@
 
 ## 0. メタデータ
 
-- type: slice。status: Phase A、revision 1、外部レビュー反映後の A3 統合案。未凍結。
+- type: slice。status: Phase A 凍結、revision 2。Phase B 着手。
 - branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: 未固定。
 - owner: 依頼者。risk: normal（test-only、Runtime の契約・依存・寿命・公開 API を変えない）。created: 2026-12-04。expires: 完了または revision 置換。
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、`docs/handoff/STREAMING_S9_PROGRAM.md` §3・§9、および S-9-4a の A1。
-- A3 凍結記録: 未凍結。Phase A snapshot / B result / evidence / C' blind bundle の取得案内: 未生成。引渡し先: 次の各担当。
-- 引継ぎ票: 次は外部計画レビュー。全節を読む。凍結承認と実装許可はまだない。取得案内が必要な成果物は未生成。外部レビュー所見を A3 で採否し、凍結前に検証経路を確認する。
+- A3 凍結記録: owner が 2026-12-04 に計画確認後の凍結と B 開始を承認。revision 2 は B 限定の早期疎通経路を追加し、受入境界は変えない。Phase A snapshot の取得案内: 生成・保存待ち。B result / evidence / C' blind bundle: 未生成。引渡し先: 次の各担当。
+- 引継ぎ票: 次は Phase B 実装。§0〜§5 を読む。Unity 実行には §5 の限定経路を使い、欠測を成功扱いしない。Phase A snapshot は C/C' 引渡し前に保存・取得案内を作る。設計または受入境界の変更が必要なら A に戻す。
 
 ## 1. 目的と対象外
 
@@ -56,7 +56,7 @@ S3 の検算用には短い代表列として、(a) 枠が満杯で A が desire
 
 長い構造列は単一 runner で少なくとも 500 Tick、1,000 候補以下とする。fixture は停止 Tick s、次の移動の開始 Tick n を各回に宣言する。各回について初期 Tick 0 から n−1 までの prefix を Metrics に渡し、返る収束経過 Tick に s を足して絶対 Tick c を得て、同じ prefix を `[c+1,c+50]` で再度測る。各 B4 対象区間は s から少なくとも上界の末まで Focus が固定され、その間の条件から導いた上界を検査する。上界が経過する前に移動する区間は別分類し、B4 成功にも失敗にも数えない。B4 対象区間では c が無い、c−s が上界超過、窓の末が n−1 を超える、または窓の残留・保留・要求が非 0 なら、その停止の検査は失敗。全 Tick の I1 はその区分によらず検査する。途中の窓だけ残留し最終窓は正常な負例で途中の失敗を検出する。
 
-runner は全候補距離辞書を毎 Tick 保持するため、件数検証の 1 反復は候補数×Tick 数を最大 2,000,000 とする。測定反復は全条件を Tick 0〜159 の 160 Tick に固定する。10,000 候補も別の連続 runner で同じ 160 Tick（1,600,000 候補・Tick）を収集し、測定反復と全区間の発行集合・配送列・P/Q 状態を照合する。比較の snapshot と記録は同期 Tick の計時・確保区間外で行い、測定環境への影響を manifest に明記する。160 Tick に必要な収束と窓が収まらない、あるいはこの保持量で実行できない場合は未成立とし A に返す。保持量の実機上の成立は未確認であり、Phase C の実行で確認する。区間を分けた別 run を連続列と偽らない。
+runner は全候補距離辞書を毎 Tick 保持するため、件数検証の 1 反復は候補数×Tick 数を最大 2,000,000 とする。測定反復は全条件を Tick 0〜159 の 160 Tick に固定する。10,000 候補も別の連続 runner で同じ 160 Tick（1,600,000 候補・Tick）を収集し、測定反復と全区間の発行集合・配送列・P/Q 状態を照合する。比較の snapshot と記録は同期 Tick の計時・確保区間外で行い、測定環境への影響を manifest に明記する。160 Tick に必要な収束と窓が収まらない、あるいはこの保持量で実行できない場合は未成立とし A に返す。保持量の実機上の成立は未確認であり、B の限定疎通で先に確かめ、Phase C の固定 head で正式に確認する。区間を分けた別 run を連続列と偽らない。
 
 収束の成立域の確認は測定結果とは別反復で行う。B4 は少なくとも基準・移動・desired 過多の各 fixture で適用可能で、各結果が上界以内であることを必須とする。成立域の不一致を事後に適用除外として隠さない。測定 fixture が独立 oracle と一致しない場合は fixture の前提不成立として S2 未成立とし、A に戻す。
 
@@ -109,13 +109,22 @@ GO: I1〜I3 と S1〜S3 の全証拠が揃い AC1〜7 に違反なし。NO-GO: �
 
 - 単体: oracle の retain 境界、P/Q の独立期待、集計器の固定配列、欠測と負例。実 Controller の要求と収束を test-only backend で検査。
 - 必須 case の固定名: 既定 suite に `S92_AC1_OrderAndPending`、`S92_AC2_RetainAndConvergence`、`S92_AC3_ShortRoundTrip`、`S92_AC3_OverlappingFocus`、`S92_AC3_SaturatedDrain`、`S92_AC3_FarResident`、`S92_AC3_BoundaryAndTie`、`S92_AC3_LongSequence`、`S92_AC4_NumericDomain`、`S92_AC7_Observation` と、それぞれの該当負例、`S92_Aggregation` を置く。明示測定は `S92_AC5_6_Measurement`。test case parameter 展開の実際の XML leaf 名と件数は B で記録し C が上記の全名の存在と各条件の実行を照合する。0 件・欠番を合格としない。
-- 差し戻し中の起点 filter: `S92_`（発見 C が目的に応じて変更可）。判定必須: 通常 Streaming の filter は `OneStarMaker\.Tests\.Streaming\.(?!.*S92_AC5_6_Measurement)` を使い、明示測定 fixture は完全名を含む別 filter で実行する。namespace 全体の filter は `[Explicit]` にも一致すると測定が走りうるため使わない。XML から通常 run に測定 fixture が含まれず、別 run に測定 fixture の全条件が含まれることを確認する。必要 case の名前・件数・Passed を照合し、必要 case の 0 件・Skipped・Inconclusive を成功としない。step、XML、Unity log、stdout、対象 SHA、測定記録を同じ run に保全。判定候補 head で実施する。
+- 差し戻し中の起点 filter: `S92_`（発見 C が目的に応じて変更可）。判定必須: 通常 Streaming の filter は `OneStarMaker\.Tests\.Streaming\.(?!.*S92_AC5_6_Measurement)` を使い、明示測定 fixture は `S92_AC5_6_Measurement(?!Smoke)` の別 filter で実行する。namespace 全体の filter は `[Explicit]` にも一致すると測定が走りうるため使わない。XML から通常 run に測定 fixture が含まれず、別 run に測定 fixture の全条件が含まれることを確認する。必要 case の名前・件数・Passed を照合し、必要 case の 0 件・Skipped・Inconclusive を成功としない。step、XML、Unity log、stdout、対象 SHA、測定記録を同じ run に保全。判定候補 head で実施する。
 - 全 EditMode の適用除外案: test-only で Runtime に変更がなく、Streaming 既存 test と新規 guard・測定を全て実行するため。周辺 asmdef・fixture cleanup を差分と同 process の後続 test で確認する。変更範囲が広がれば再検討。無関係 VFX 25 inconclusive の過去の受容を今回の合格根拠に流用しない。
 - 検証経路: Phase C の実行担当が対象 checkout の Editor 非占有を確認し、`tools/Harness/README.md` の native stall 停止規則を読んで標準 runner を使う。各 fixture から保存された入力・各区間の記録と XML を C/C' に渡し、判定担当が AC と対応付ける。自然終了と process exit を確認し、強制停止を合格に使わない。
-- 未知経路: 通常 filter の否定先読みが Unity の testFilter で意図どおり選別できるか、`[Explicit]` を完全名 filter で実行し必要 case・記録を取得できるか、確保 API の分解能、measurement output と 160 Tick の独立 runner を取得できるかは未確認。初回確認は Phase C の実行担当。XML に通常 filter から測定が除外されない・必要 case が欠ける場合、別の成立する filter で再実行し、選択集合を検証する。要求範囲や判定が変わる場合は A に戻す。既存 Harness は Explicit の部分一致例を確認済みだが本 fixture は未検証。
+- 未知経路: 通常 filter の否定先読みが Unity の testFilter で意図どおり選別できるか、`[Explicit]` を完全名 filter で実行し必要 case・記録を取得できるか、確保 API の分解能、measurement output と 160 Tick の独立 runner を取得できるかは未確認。初回は §5 の B 限定疎通で確認し、Phase C の実行担当が固定 head で正式に全条件を取得する。XML に通常 filter から測定が除外されない・必要 case が欠ける場合、別の成立する filter で再実行し、選択集合を検証する。要求範囲や判定が変わる場合は A に戻す。既存 Harness は Explicit の部分一致例を確認済みだが本 fixture は未検証。
 - 高コスト証拠: なし（Player・人間操作・外部サービスなし）。判定 C の照合 script: なし。判定は XML と記録を受入条件・固定 fixture から独立に照合し、test 自体が出した成功文字列だけに依拠しない。
 - 機械検査: docs-audit、contract-audit、git diff --check。人間による目視条件なし。
 - A0/A1 主担当: Codex / GPT-6 / OpenAI。C' は A/B/C に不参加の別担当を予約し、独立性を選定時に記録する。
+
+### Phase B 早期疎通の限定経路（revision 2 A3）
+
+B で `tools/run-tests.ps1 -ObserveUnity -OutputRoot <専用の新規出力先> -Filter <filter>` を用い EditMode を実行する。project の Editor 非占有と native stall 停止規則を事前確認し、通常の生 step・XML・Unity log を保存し、呼出側で stdout を同じ出力先に保存する。process handle の signal と実 exit 0 を確認する。対象はこの節に列挙した 3 つの filter のみ。初回疎通であり、C の正式証拠に転用しない。
+
+1. 通常 filter `OneStarMaker\.Tests\.Streaming\.(?!.*S92_AC5_6_Measurement)` は既存 Streaming test と B が追加する通常 test を選ぶ。測定 fixture を除き、既存 runner の少なくとも 1 leaf と実装済みの S92 通常 leaf を含むかを調べる限定確認とし、期待した leaf の欠落・Skipped・Inconclusive・失敗・異常終了は疎通失敗。全通常 case の網羅はこの時点では未確認とする。
+2. 明示 filter `S92_AC5_6_MeasurementSmoke$` は専用の非 parameterized Explicit test 1 件だけを選ぶ。早期疎通用として `scale10000` 1 反復・連続 160 Tick を対象とし、その XML leaf と TestContext.Out の開始・160 個の一意な Tick 0〜159・完了を生出力で検査する。同 fixture で 10,000 候補の別 runner が 160 観測を保持し、oracle、P/Q と配送・発行を照合し窓を検査する。専用 test は正式測定と同じ計時・記録・TestContext.Out の実装を使う。正式 6 条件×5 反復とは区別し、通常 filter と C の正式測定 filter の双方から除外する。
+3. 正式測定 fixture は parameter ごとに固定 leaf 名を与え、`S92_AC5_6_Measurement_scale54$` で正式 scale54 の 1 leaf・5 反復を実行して XML と記録を検査する。この限定 filter で正式 leaf の選択と出力を確認し、C の全条件 filter の Unity 上の選択集合は未確認のまま C で検査する。
+4. 測定記録の照合は固定期待を独立に生成し、生 XML と出力の照合器を実出力と合成された正負例に使い、正常 record を受理し、欠番・重複・完了欠落・予定外 Tick を拒否することを確かめる。出力経路と test 選択の判定は XML と raw output を独立に読み、自己申告だけを根拠にしない。欠測・資源不足・窓不成立は成功にせず A に戻す。標準 runner から得られない出力の代替や対象拡張は実行せず A に戻す。
 
 ### 5.1 A2 の独立レビューと A3 の採否
 
@@ -125,7 +134,8 @@ GO: I1〜I3 と S1〜S3 の全証拠が揃い AC1〜7 に違反なし。NO-GO: �
 - 外部レビュー（PR #239、revision 0 / `916d68b`）: P1〜P3 と N1 を採用。照会上限、eligible prefix の完全一致と負例、停止ごとの prefix と窓、ID を含む 3 つの代表列を §2 に追加。遠方 resident は同一 runner でロードしてから移動。長い列を分割 run にする案は採らない。
 - Phase C 経路の追加点検（revision 0、Codex / GPT 系 / OpenAI、独立担当。具体モデル名不明）: 数だけでは ID ごとの待ちと stale を再計算できない点を採用し、短い代表列は ID・要求・配送を保存する。全 workload の raw 保存は program §11 の不採用判断を維持する。1 万候補の先頭 100 Tick 以後は独立 oracle の確認経路が明記されない点を受け、測定と独立 run とも 160 Tick に変更。1,600,000 候補・Tick の保持が実環境で成立するかは未検証。主担当の追加確認で、runner は decorator を注入できないこと、広い namespace filter が Explicit 測定も選択しうることを確認し、test-only の差替口と filter の選別検証を計画した。期待 fixture の座標は独立な小計算で 54 / 1,000 / 10,000 候補とも基準 desired 7 / retain 11、dense 21 / 25 と一致。Unity と Controller の実行は行っていない。
 - revision 1 の再点検（同じ独立担当、作業中 copy）: 通常 filter の backslash が二重で必要 case に一致しない指摘を採用し、一重に修正。通常 case に一致し測定 case を除外することを .NET 正規表現で確認。Unity の testFilter と 160 Tick の資源成立は未確認。
-- A3 統合: Codex / GPT-6 / OpenAI。Phase A のレビューは実装・測定の証拠ではない。revision 1 は未凍結で、修正後の確認を受ける。
+- revision 2 の追加経路レビュー: 同一系列の別担当 / Codex / OpenAI。clean base `f3ab49ed270cf2a2d69b9f83d985e9a4abaf8b48` と固定 copy SHA-256 `005d51b2840132d4c81a2607c65c8347bd07026a408233774028fe77f27b248d` を照合。正式測定との共有経路・正式 leaf の疎通・B/C 記述の整合・通常 filter の確認範囲を採用。修正 copy SHA-256 `6bdf594ea5d034a473739f94357b62900d0bfb164fbf55e315fb8a39b563bdc2` の再点検で追加 blocker なし。同一系列の独立性制約あり。目的・利用者・受入境界は不変のため目的レビューと元の architecture gate は再実施しない。正式全条件 filter の Unity 実行と選択集合は未確認で C に残る。
+- A3 統合: Codex / OpenAI。PR #239 の owner 外部再レビューは revision 1 を支持。owner の今回の指示に従い限定疎通経路を追加し、上記の固定版再レビューを反映して revision 2 を凍結する。Phase A のレビューは実装・測定の証拠ではない。
 
 ## 6. Phase B 実装結果
 
