@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-2。分割の計画 `CONTENT_UNIT_DELIVERY_PLAN.md` revision 1（owner 採用 2026-12-04）の S4-4b-2 の分は本書 §1・§2 に取り込み、計画書は本書の A3 の統合案の commit で削除した（計画書の harvest 先の指定どおり。中身は git の履歴にある）。分け方の判断は §2.5）
-- status: `C`（判定 C の実行担当が `139d3cfe` で判定必須テストと機械検査を実行し、生の結果を §7「判定 C の実行（2 回目）」に書いた。全 EditMode 回帰の XML は failed 1（`SceneDirectorTelemetryTests`。slice の差分の外の file）。Play の検証の 5 case の XML は Passed。次は判定 C の判断担当）
+- status: `C`（判定 C の判断担当が `139d3cfe` の 2 回目の実行を読み、判定 C 未完了とした（§7「判定 C（2 回目）」）。J-F1 は直り、Play の検証の照合は全て期待どおり。全 EditMode 回帰の failed 1 は slice の外の時計に依る test の非決定で、欠陥の差し戻しは無い。次は判定 C の実行担当が全 EditMode 回帰だけを同じ head で取り直す）
 - branch: `claude/content-unit-on-demand`（`develop` の `22ea0570` から切った。PR の base は `develop`）
 - implementation base commit: `22ea0570`（`develop`、2026-12-04。S4-4b-1 の merge（PR #238）の後）。Phase B の開始の時（2026-12-04）`develop` は `22ea0570` から進んでいなかったので取り直していない
 - implementation head commit: `139d3cfe`（差し戻しの B の 2 巡目の修正 commit。1 巡目の修正 commit は `383b34e3`、Phase B の実装 commit は `e2fa2749`）
@@ -17,11 +17,11 @@
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の「時点」、「単位の索引と取得」、「単位に分けた revision の登録」、「登録した directory の供給元」、「まだ保証しないこと」、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §5.3 と §8 の S4-4b-2・後続の行（§2.6）と「S4-4b-2 から移送した入力」、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（製品の経路で単位を Play の途中に足した実測）
 - Phase A snapshot の取得案内・状態: 作らない（§5 の合成の場合 C-1〜C-26 と期待の答えは、本書の人間が読む規則として凍結した。機械向けの期待値 file と A3 凍結 script は無い。判定 C の照合 script は offline 実行で、判定 C が凍結版から書く）
 - Phase B result snapshot の取得案内・状態: 未保存（動作確認の run `b-opcheck-1`（`e2fa2749`）と `b-opcheck-2`（`383b34e3`）の record・XML・log と、B 2 巡目の `-Filter` の XML・log は B の手元（run の外部 root、`TestResults/scenario/s44b2/<run id>/`、`TestResults/<invocation id>/`）にだけある。Artifact Storage へは上げていない。判定 C は自分の run で取り直す）
-- evidence bundle の取得案内・状態: 未生成（`383b34e3` の判定 C は NO-GO で head が変わるので作らない。§7「判定 C（判断担当）」）
+- evidence bundle の取得案内・状態: 未生成（`383b34e3` の判定 C は NO-GO で head が変わるので作らない。`139d3cfe` の判定 C（2 回目）は未完了で、全 EditMode 回帰の取り直しの後に次の判断担当が作る。§7「判定 C（2 回目）」）
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C（判定 C の判断担当。実行担当とは別の session。下の進行の条件）。
-  - 次の作業: 判定 C の実行担当が implementation head `139d3cfe` で §5 の判定必須テスト（(1) 全 EditMode 回帰、(2) driver の Build・Acquire・R1・R2・R3）を順に流し、機械検査と一緒に、生の結果と証拠の場所を §7「判定 C の実行（2 回目）」に書いた（(1) の XML は failed 1）。判断担当は実行せず、修正の差分 `git diff 383b34e3 139d3cfe` を確かめ、その生の結果と、§5 の照合 script の方式（offline、導出の規則 (0)〜(9)、C-F3 の欄は決定記録 DR-1 の読み方。前回の判断担当の script（§7「判定 C（判断担当）」の置き場）を合成の場合から通して使ってよい）で run `c-judge-2` の record を照合した結果から、§2.3 の進める最低条件を判定し、§7 に「判定 C（2 回目）」として書く。GO なら evidence bundle を作る。再実行が要ると判断した時は、理由と範囲を書いて実行担当へ返す（進行役が起こす）。
+  - 次の Phase・役割: Phase C（判定 C の実行担当。新しい session。下の進行の条件）。その後に判定 C の判断担当（実行担当とは別の新しい session）。
+  - 次の作業: 実行担当は、§7「判定 C（2 回目）」の「再実行の範囲」のとおり、implementation head `139d3cfe` と同じ実装の HEAD で §5 の判定必須テストの (1) 全 EditMode 回帰（`pwsh tools/run-tests.ps1`、空 filter）だけを 1 回流し、機械検査（`pwsh tools/contract-audit.ps1`・`pwsh tools/docs-audit.ps1`）と一緒に、生の結果と証拠の場所を §7「判定 C の実行（3 回目）」に書く。(2) の Play の検証は流さない（`c-judge-2` を使う）。合否は書かない。判断担当は実行せず、その XML（自分で読み直す）と、§7「判定 C（2 回目）」の (2) の照合の結果（`c-judge-2`、置き場は同じ節）から §2.3 の進める最低条件を判定し、§7 に「判定 C（3 回目）」として書く。GO なら、(1) の 2 つの run（`e0b25533…` と取り直し）と `c-judge-2` の (2) の証拠と照合の出力で、`139d3cfe` の evidence bundle を作る。同じ test が同じ形で再び落ちた時の扱いは「再実行の範囲」の終わりに書いた。
   - 読む範囲: 既定（差し戻しの B: §0〜§5 と §6〜§8）。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。
   - 必要な権限: repo の読み書き（自分の worktree で commit まで）、Unity 6000.6.9f1 の batch の `-Filter` のテスト実行（`run-tests.ps1`。sandbox の外。[Harness README](../../tools/Harness/README.md) の停止規則を先に読む）。
@@ -638,6 +638,41 @@ run id `b-opcheck-2`（commit `383b34e3`、2026-12-05、driver `tools/s44b2-cont
 - 機械検査（main checkout、HEAD `5e5dee5a`、(1) の実行中）: `pwsh tools/contract-audit.ps1` は errors 0・warnings 0（検査 1〜9）。`pwsh tools/docs-audit.ps1` は errors 0・warnings 2（別の HANDOFF の既存の物）。
 - 生の証拠の場所（main checkout の git 管理外。Artifact Storage へは上げていない）: (1) は `TestResults/e0b25533-9146-4075-899c-2a7274d17e25/`（`results.xml`・`unity.log`・`step.json`）。(2) は `TestResults/scenario/s44b2/c-judge-2/`（`driver.jsonl`、`base/<case>/1/`（XML・Unity の log・step・Build の停止の note）、`evidence/<case>/1/`）。起動の標準出力と標準エラーは `TestResults/judge-c-2/`。
 - 実行していない物: 照合 script（判断担当）、evidence bundle の作成と保存（判断担当）、失敗した 1 件の再実行と原因の調査。
+
+### 判定 C（2 回目。判断担当、2026-12-05）
+
+- 種別: 判定 C の判断担当。Unity のテストは実行していない（実行担当の生の結果を読み、照合 script を offline で実行した）。
+- 担当: Anthropic の、Phase B と同じ model の新しい session。独立性制約あり（owner 受容）。
+- 開始の照合: HEAD は起動指示の `4033457410ecab8f7ffcd7ac3276733bee34241d` と一致し、作業ツリーは clean。implementation head `139d3cfe` は HEAD の祖先で、`139d3cfe..HEAD` の差分は本書だけ。PR #240 の状態ブロックの `引き継ぐ commit`（`40334574`）と implementation base / head（`22ea0570` / `139d3cfe`）は §0 と一致した。
+- 対象: implementation base `22ea0570`・head `139d3cfe`。入力は上の「判定 C の実行（2 回目）」の生の証拠。XML は自分で読み直した（全 EditMode は total 3256・passed 3186・failed 1・inconclusive 25（全て `SampleGame.Tests.Rendering.Vfx`）・skipped 44、root result `Failed(Child)`。Play の検証は 5 case とも `ContentUnitDemandCases.<case>` の 1 件が `Passed`）。
+- **判定: 判定 C 未完了（NO-GO の判定ではない。B への差し戻しも無い）。** §5 の判定必須テスト (1) の合格（XML の failed 0・root `Passed`）がこの run で成り立たず、判定必須の証拠が欠ける（§2.7）。落ちた 1 件はこの slice の欠陥を示さない（下）ので、実装を直す相手が無い。同じ head で (1) だけを取り直す（下の「再実行の範囲」）。(2) の Play の検証と J-F1 の修正は下のとおり全て期待どおりで、取り直さない。
+- **修正の差分（`git diff 383b34e3 139d3cfe`）:** test 1 file（`ContentOverlaySessionTests.cs`。先頭は `#nullable enable`）と本書だけで、Runtime は変わっていない。直した test は (i) 層を外す verb の member が 0、(ii) 層を足す verb の member が session は `AppendUnitsInSection`・`AttachUnitSupply`、層は `AppendUnits` と完全に一致、(iii) 層の field が在り、`ContentDirectoryLayers._published` を除いて readonly、を private を含めて見る。D-1 が変えなかった主張（外す口は無い、足す口は単位の追加の口だけ）を残し、D-5 の copy-on-write の列だけを例外にしていて、判定 C 1 回目の J-F1 の修正の方向どおり。全 EditMode の XML で `SessionAndLayers_HaveNoMemberToRemoveALayer_AndAddOnlyThroughTheUnitAppendMembers` は `Passed`。**J-F1 は直った。** 前回の失敗 2（`SourceClosurePublishTests.RecordThatExceedsTheManifestLimit_…`）もこの run では `Passed`。C-F1 の 4 case も `Passed`。
+- **(1) の失敗 1 件（`OneStarMaker.Tests.SceneSystem.SceneDirectorTelemetryTests.BodyFailure_IsReplacedByExistingSpanAlertFailure`）の読み:**
+  - この test は、span の閾値を 0 ms にして（`ZeroThresholdProvider`、`SceneDirectorTelemetryTests.cs:63-66`）Scene の load の span が alert を出し、alert の handler が投げる `ArgumentException` が本体の `InvalidOperationException` に替わることを見る（`:270-297`）。alert の条件は `elapsedMs > threshold`（`AppTelemetry.cs:560`、閾値 0 なら経過が 0 より大きい時だけ）で、経過は `DateTime.UtcNow.Ticks` の差（`AppTelemetry.cs:106`・`:257`）。fake の Scene の load は 1 ms に満たない（この test 全体の duration は 0.0074 s）ので、`DateTime.UtcNow` の刻みの中で始まって終わると経過は 0 になり、alert は出ず、本体の例外がそのまま出る。XML の失敗はその形（message `System.InvalidOperationException : body failure`、stack の頭は test の `LoadedAction` の throw）である。時計の刻みに依る非決定の test と読む（Unity の Mono の `DateTime.UtcNow` の刻みは測っていない。code と失敗の形からの読み）。
+  - この slice と独立である: test と `AppTelemetry` は `f9c19471` の物で base `22ea0570` の祖先にあり、`22ea0570..139d3cfe` の差分（40 file）は Telemetry・SceneSystem・`Tests/Scene/` の file を含まない。同じ test は `e2fa2749` の起点 filter で落ち（単独では成功）、`383b34e3` の起点 filter と `383b34e3` の全 EditMode（`b3f00519…`）では成功し、この run で落ちた。
+  - したがって B への差し戻しの指摘にしない（凍結済み条件・常時契約への違反をこの slice の差分に示せない）。test の直しはこの slice の責務マップの外で、変わる理由が別なので、ここでは直さない（下の後続の入力）。条件 (1) を「この 1 件を除けば合格」と読み替えることもしない（合否の意味を変える読みになる）。
+- **再実行の範囲（実行担当へ返す）:** (1) 全 EditMode 回帰だけを、implementation head `139d3cfe` と同じ実装の HEAD で、凍結したコマンド（`pwsh tools/run-tests.ps1`、空 filter）のまま 1 回取り直す。(2) の Play の検証は取り直さない（implementation head が同じで、`c-judge-2` の record と XML は下の照合で全て期待どおり）。evidence bundle は (1) の取り直しの後に次の判断担当が作り、今回の失敗した run（`e0b25533…`）の XML と log も同じ bundle に入れる（落ちた run を隠さない）。取り直しで同じ test が同じ形で再び落ちた時は、(1) は成り立たないままで、この test を決定的にする修正を `develop` に入れ（この slice の外の小さな変更）、この branch を取り込み直して新しい implementation head で判定 C をやり直す（その時は (1)(2) とも取り直す）。別の test が落ちた時は、その時の判断担当がこの slice との関係を読み直す。
+- **照合 script（判定 C の offline 実行。§5 の方式）:** 判定 C 1 回目の判断担当の script（`collate.py`・`synth.py`。自分で全文を読み、導出の規則 (0)〜(9) と DR-1 の読み方の実装であることを確かめた）を変えずに使った。`c-judge-2` の record の複製（session の一時の領域へ写した物）に対して実行し、読むのは JSON の file だけで、通信・資格情報・本番設定に触れない。
+  - 合成の場合（先に通した）: 凍結した C-1〜C-26 を `c-judge-2` の record の写しを場合ごとに変えて作り、27 件（凍結の外の C-23x を含む）中、一致 27、不一致 0（C-1 と C-23 は GO、他は NO-GO）。
+  - 原記録（`c-judge-2` の Build・Acquire・R1・R2・R3）: 164 検査、失敗 0（規則の上の答えは GO）。索引の digest は 5 つの record で同じ（`1eda06cd…`）。R1 の組の記録は [{Group, U1} 成功・区間 1・登録 2]、[{U2} 成功・区間 1・登録 1]。途中の観測（seq 53、124 frame）は包みが止まっていて、3 つの要求が未完、`u2` は未登録で cache にも無かった。`heldState`（DR-1）は R1 で前後とも `EntityId` 1099511667618・値 11（後の runtime 7001）、`sameAsDriver`・`sameAsProbe` は真。R2 も前後で同じ `EntityId`。R1 の解除の順は U2・U1・Group・Boot・common、R2 は登録の順の逆。R3 は保留点に 481 frame で達し、worker は 276 frame で上限の前に終わり、組は [{U2} 停止・区間 0・登録 0]、停止の後に gate の登録と保留は無し、`TexU2` は `ContentResolutionException`・`CandidatePreparationFailed`・内の例外 `OperationCanceledException`、2 回目の Play の `SceneU2` は成功し close の後の一覧は 0。全ての窓（R1・R2 は 1 つ、R3 は 2 つ）で Error・Exception 0、印の行は始め・終わりとも 1。
+  - 置き場: script の写しと 2 つの出力（`synthetic.txt`・`collation.txt`）は、生の証拠と同じ git 管理外の run の directory（`TestResults/scenario/s44b2/c-judge-2/judge-c/`）に置いた。Artifact Storage へは上げていない（evidence bundle は次の判断担当）。
+- **Build の case の終了 stall:** 前回と同じく、XML の完成（Passed 1/1、`Test run completed. Exiting with code 0`）の後に stall し、停止規則で止めた取得である。§5「判定できない形を残さない」の「record と XML が揃っていれば判定に使う」に従い、Build の XML と record（`succeeded` 真）を判定に使った。
+- 構造適合: 実装（Runtime）は発見 C 1 巡目・2 巡目で構造レビューした `383b34e3` から変わっていない。修正は既存の test の主張を D-1・D-5 に合わせた物で、責務マップ・asmdef・公開の面を変えない。機械検査は実行担当の結果（contract-audit errors 0・warnings 0、docs-audit errors 0・warnings 2（別の HANDOFF の既存の物））を使った。
+- evidence bundle: 作らない（判定 C 未完了。(1) の取り直しの後に次の判断担当が、`c-judge-2` の (2) の証拠と照合の出力、(1) の 2 つの run を同じ head の bundle にする）。C' もまだ起動しない。
+
+#### 現在の問いを阻害する指摘
+
+- なし（J-F1 は直った。(1) の不成立は欠陥ではなく証拠の欠け）。
+
+#### 後続スライスの入力
+
+- `SceneDirectorTelemetryTests.BodyFailure_IsReplacedByExistingSpanAlertFailure` は、閾値 0 と `elapsedMs > threshold` と `DateTime.UtcNow` の刻みの組み合わせで、1 ms に満たない fake の load では alert が出ず落ちる（上の読み）。同じ `ZeroThresholdProvider` で alert を前提にする他の test も同じ形かを、所有する担当が確かめる。所有: program の入力（Phase D で program へ移す。上の再実行で再び落ちた時は、この slice の判定の前に `develop` で直す）。
+
+#### 判定 C の後の進め方
+
+- 判定 C の実行担当（新しい session）が上の「再実行の範囲」の (1) だけを流し、生の結果を §7「判定 C の実行（3 回目）」に書く。その後に判定 C の判断担当（新しい session）が判定し、GO なら evidence bundle を作る。implementation head は変わらないので、B と C の差し戻しの巡は増えない（2 巡目のまま）。
+
+## 8. Phase C'
 
 未着手
 
