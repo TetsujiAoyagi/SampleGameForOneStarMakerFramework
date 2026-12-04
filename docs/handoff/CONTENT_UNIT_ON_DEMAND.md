@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-2。分割の計画 `CONTENT_UNIT_DELIVERY_PLAN.md` revision 1（owner 採用 2026-12-04）の S4-4b-2 の分は本書 §1・§2 に取り込み、計画書は本書の A3 の統合案の commit で削除した（計画書の harvest 先の指定どおり。中身は git の履歴にある）。分け方の判断は §2.5）
-- status: `C`（判定 C の実行担当が判定必須テストと機械検査を実行し、生の結果を §7「判定 C の実行」に書いた。全 EditMode 回帰の XML は failed 2。次は判定 C の判断担当）
+- status: `B`（差し戻し。判定 C の判断担当が implementation head `383b34e3` を NO-GO と判定した（全 EditMode 回帰の XML は failed 2。うち J-F1 はこの slice の欠陥。Play の検証の record の照合は全て期待どおり）。§7「判定 C（判断担当）」。次は差し戻しの B 2 巡目）
 - branch: `claude/content-unit-on-demand`（`develop` の `22ea0570` から切った。PR の base は `develop`）
 - implementation base commit: `22ea0570`（`develop`、2026-12-04。S4-4b-1 の merge（PR #238）の後）。Phase B の開始の時（2026-12-04）`develop` は `22ea0570` から進んでいなかったので取り直していない
 - implementation head commit: `383b34e3`（差し戻しの B の 1 巡目の修正 commit。Phase B の実装 commit は `e2fa2749`）
@@ -17,15 +17,15 @@
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の「時点」、「単位の索引と取得」、「単位に分けた revision の登録」、「登録した directory の供給元」、「まだ保証しないこと」、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §5.3 と §8 の S4-4b-2・後続の行（§2.6）と「S4-4b-2 から移送した入力」、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（製品の経路で単位を Play の途中に足した実測）
 - Phase A snapshot の取得案内・状態: 作らない（§5 の合成の場合 C-1〜C-26 と期待の答えは、本書の人間が読む規則として凍結した。機械向けの期待値 file と A3 凍結 script は無い。判定 C の照合 script は offline 実行で、判定 C が凍結版から書く）
 - Phase B result snapshot の取得案内・状態: 未保存（動作確認の run `b-opcheck-1`（`e2fa2749`）と `b-opcheck-2`（`383b34e3`）の record・XML・log は B の手元の run の外部 root と `TestResults/scenario/s44b2/<run id>/` にだけある。Artifact Storage へは上げていない。判定 C は自分の run で取り直す）
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未生成（`383b34e3` の判定 C は NO-GO で head が変わるので作らない。§7「判定 C（判断担当）」）
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C（判定 C の判断担当。実行担当とは別の session。下の進行の条件）。
-  - 次の作業: 判定 C の実行担当が GO 候補 head（implementation head `383b34e3`）で §5 の判定必須テスト（(1) 全 EditMode 回帰、(2) driver の Build・Acquire・R1・R2・R3）と機械検査を実行し、生の結果と証拠の場所を §7「判定 C の実行」に書いた（(1) の XML は failed 2）。判断担当は実行せず、その生の結果と、§5 の照合 script の方式（offline、導出の規則 (0)〜(9)、C-F3 の欄は決定記録 DR-1 の読み方）で record を照合した結果から、§2.3 の進める最低条件を判定する。evidence bundle を作り、判定を §7 に「判定 C」として書く。§7「発見 C 2 巡目」の申し送りを読む。再実行が要ると判断した時は、理由と範囲を書いて実行担当へ返す（進行役が起こす）。
-  - 読む範囲: 既定（判定 C: §0〜§8）。
+  - 次の Phase・役割: Phase B（差し戻しの B 2 巡目。下の進行の条件）。
+  - 次の作業: §7「判定 C（判断担当）」の J-F1（S3-2 の test `ContentOverlaySessionTests.SessionAndLayers_HaveNoMemberToAddOrRemoveALayer` が D-1・D-5 の契約と食い違って落ちる）を、そこに書いた修正の方向で直す（B 適応。Runtime は変えない見込み）。失敗 2（`SourceClosurePublishTests`）は直さない（§7 の扱いのとおり）。修正 commit を切り、`-Filter` で `OneStarMaker.Tests.Editor.Build.ContentOverlaySessionTests` と `OneStarMaker.Tests.Editor.Build.Units` を流して XML で確かめ、機械検査（contract-audit・docs-audit）を流し、§6 に「差し戻しの B 2 巡目」として書く。動作確認（Play の検証の driver）は、修正が test の file だけなら流さない（Play の検証の case と Runtime を変えないので。変えた時は流す）。出口で、この票を次の担当（判定 C の実行担当。修正の head で §5 の判定必須テスト (1)(2) を、§7 のとおり並行にせず順に流す。その後に判定 C の判断担当が修正の差分の確認と判定を行う）へ更新し、implementation head 欄を修正 commit の SHA にする。
+  - 読む範囲: 既定（差し戻しの B: §0〜§5 と §6〜§8）。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。
-  - 必要な権限: repo の読み書き（自分の worktree で commit まで）、Unity 6000.6.9f1 の batch のテスト実行（実行担当。`run-tests.ps1` と driver。sandbox の外。[Harness README](../../tools/Harness/README.md) の停止規則を先に読む）、evidence bundle の Artifact Storage への保存（[事前承認](../../tools/Artifacts/README.md#エージェント操作の事前承認) の範囲）。
-  - 停止規則: §2.7 の判定定義と停止規則に従う。現在の問いを阻害する指摘が出れば B へ差し戻す（B と発見 C の往復は今 2 巡。上限 4 巡）。指摘が §4 の「Phase B から Phase A へ差し戻す条件」に当たれば、条件と一次証拠を §7 に書いて返す。設計判断を足さない。
+  - 必要な権限: repo の読み書き（自分の worktree で commit まで）、Unity 6000.6.9f1 の batch の `-Filter` のテスト実行（`run-tests.ps1`。sandbox の外。[Harness README](../../tools/Harness/README.md) の停止規則を先に読む）。
+  - 停止規則: §2.7 の判定定義と停止規則に従う。B と C の差し戻しは、この差し戻しで 2 巡目（数え方は §7「判定 C の後の進め方」。上限 4 巡）。修正に §4 の「Phase B から Phase A へ差し戻す条件」に当たる変更が要れば、条件と一次証拠を §6 に書いて返す。設計判断を足さない。
   - 引き渡さないもの: C' の blind bundle に §7 の所見を入れない（C' は判定 C の後に進行役が起こす）。
   - push と PR: 実装の push は公開点の規則（publish-and-history.md）で、判定 C と C' の後。
   - 進行の条件（Phase C 一式、2026-12-05 から。進行役が書いた。各担当は従う）:
@@ -568,7 +568,43 @@ run id `b-opcheck-2`（commit `383b34e3`、2026-12-05、driver `tools/s44b2-cont
 - 生の証拠の場所（main checkout の git 管理外。Artifact Storage へは上げていない）: (1) は `TestResults/b3f00519-9d0b-45ef-9cf5-400bbfd68994/`（`results.xml`・`unity.log`・`step.json`・`forced-stop-note.txt`）。(2) は `TestResults/scenario/s44b2/c-judge-1/`（`driver.jsonl`、`base/<case>/1/`（XML・Unity の log・step・Build の停止の note）、`evidence/<case>/1/`）。起動の標準出力は `TestResults/judge-c-1/`。
 - 実行していない物: 照合 script（判断担当）、evidence bundle の作成と保存（判断担当）、失敗した 2 件の再実行。
 
-## 8. Phase C'
+### 判定 C（判断担当、2026-12-05）
+
+- 種別: 判定 C の判断担当。Unity のテストは実行していない（実行担当の生の結果を読んだ）。
+- 担当: Anthropic の、Phase B と同じ model の新しい session。独立性制約あり（owner 受容）。
+- 開始の照合: HEAD は起動指示の `a8c6f737269376bf1fc7e377caebecd8ed2636fe` と一致し、作業ツリーは clean。implementation head `383b34e3` は HEAD の祖先で、`383b34e3..HEAD` の差分は本書だけ。PR #240 の状態ブロックの `引き継ぐ commit`（`a8c6f737`）と implementation base / head（`22ea0570` / `383b34e3`）は §0 と一致した。
+- 対象: implementation base `22ea0570`・head `383b34e3`。判定の入力は上の「判定 C の実行」の生の証拠（全 EditMode 回帰の XML と log、Play の検証の run `c-judge-1` の XML・record）。XML は自分で読み直した（全 EditMode は total 3256・passed 3185・failed 2・inconclusive 25・skipped 44、root result `Failed(Child)`。Play の検証は 5 case とも `ContentUnitDemandCases.<case>` の 1 件が `Passed`）。
+- **判定: NO-GO（この head）。** 根拠: §5 の判定必須テスト (1) の合格は「XML の failed 0 と root result `Passed`」で、この head の XML は failed 2・`Failed(Child)`（§2.7 の NO-GO「判定必須の証拠が欠ける」）。失敗 1（J-F1）はこの slice の変更が既存の test の主張と食い違った欠陥で、B へ差し戻す。失敗 2 はこの slice の差分の外（下）。(2) の Play の検証は下の照合で全て期待どおりで、(1) の他の失敗は無い。
+- **照合 script（判定 C の offline 実行。§5 の方式）:** 判断担当が Python で書き、record の複製（session の一時の領域へ写した物）に対して実行した。読むのは JSON の file だけで、通信・資格情報・本番設定に触れない。導出の規則 (0)〜(9) を実装し、C-F3 の欄は DR-1 の読み方（`heldState`）、導出 (4) の要求は `held.ProbeState` と `b.ProbeState` を含む全ての entry に同じ検査をかけた（6 つより厳しい側で、答えは変わらない）。
+  - 合成の場合: 凍結した C-1〜C-26 を、原記録の写しを場合ごとに変えて作って通した。26 件中、一致 26、不一致 0（C-1 と C-23 は GO、他は NO-GO）。凍結の外の確かめとして、C-23 の transport.json の回数を R1 だけ 1 回増やした場合（回数の不一致）が NO-GO になることも見た。
+  - 原記録（`c-judge-1` の Build・Acquire・R1・R2・R3）: 164 検査、失敗 0（規則の上の答えは GO）。索引の digest は 5 つの record で同じ（`10f57aa1…`）。R1 の組の記録は [{Group, U1} 成功・区間 1・登録 2]、[{U2} 成功・区間 1・登録 1]、途中の観測（seq 53、121 frame）は包みが止まっていて 3 つの要求が未完で `u2` は未登録、`u2` の content の file 9 つは 1 回ずつ開かれ、`transport.json` は R1・Acquire の root B とも 2 回。`heldState` は R1 で前後とも `EntityId` 1099511667618・値 11（後の runtime 7001）、`sameAsDriver`・`sameAsProbe` は真。R1 の解除の順は U2・U1・Group・Boot・common、R2 は登録の順（common・Boot・Group・U2・U1）の逆。R3 は保留点に 554 frame で達し、保留中の一覧 2・`u2` の削除は拒否、worker は 255 frame で終わり、組は [{U2} 停止・区間 0・登録 0]、停止の後の一覧 0・gate の登録と保留は無し、`TexU2` は `ContentResolutionException`・`CandidatePreparationFailed`・内の例外 `OperationCanceledException`、2 回目の Play の `SceneU2` は成功し close の後の一覧は 0。全ての窓で Error・Exception 0、印の行は始め・終わりとも 1。
+  - 置き場: script（照合と合成の場合）と 2 つの出力は、生の証拠と同じ git 管理外の run の directory（`TestResults/scenario/s44b2/c-judge-1/judge-c/`）に置いた。Artifact Storage へは上げていない（下の evidence bundle）。次の判定 C の担当はこれを自分で読んで使ってよい（使う時も合成の場合を先に通す）。
+- **Build の case の終了 stall:** 実行担当の記録のとおり XML の完成（Passed 1/1、`Test run completed. Exiting with code 0`）の後に stall し、停止規則で止めた取得である。§5「判定できない形を残さない」の「record と XML が揃っていれば判定に使う」に従い、Build の XML と record（`succeeded` 真、problems 0）を判定に使った（発見 C 2 巡目の申し送りの「自分の run で取り直し」は `c-judge-1` で行った。同じ症状で、取り直しは重ねない）。全 EditMode 回帰の stall も同じで、判定には XML を使った。
+- **evidence bundle: 作らない。** この head は NO-GO で、差し戻しで implementation head が変わるので、この head の bundle は次の head の GO と C' の入力にならない（review-evidence.md「判定後の head 変更」）。C' もこの head では起動しない。NO-GO の根拠の生の証拠は上の「判定 C の実行」の場所に残す。
+- 構造適合: 発見 C 1 巡目・2 巡目の構造レビューから実装は変わっていない（`383b34e3` のまま）。機械検査は実行担当の結果（contract-audit errors 0・warnings 0、docs-audit errors 0・warnings 2（別の HANDOFF の既存の物））を使った。J-F1 は構造の新しい問題ではなく、既存の test の更新漏れ。
+
+#### 現在の問いを阻害する指摘
+
+| # | severity・category | 指摘 | 違反する条件 | 一次証拠 | 修正先 |
+|---|---|---|---|---|---|
+| J-F1 | major・obvious（unique。発見 C の起点 filter の外） | S3-2 の test `ContentOverlaySessionTests.SessionAndLayers_HaveNoMemberToAddOrRemoveALayer` が「session と層に層を足す・外す member が無く、層の列の instance の field は readonly」を見ており、D-1 が足した `AttachUnitSupply`・`AppendUnitsInSection`（session）・`AppendUnits`（層）と、D-5 の copy-on-write の `ContentDirectoryLayers._published`（`volatile`、readonly でない）で落ちる。全 EditMode 回帰の失敗 1 | §5 の判定必須テスト (1)（failed 0・root `Passed`） | XML の message `ContentDirectorySession has a member that changes the layers: Attach … But was: < "AttachUnitSupply" >`（`ContentOverlaySessionTests.cs:238`）。test は最初に外れた verb で止まるので、session の `Append…` と層の `AppendUnits`・`_published`（`ContentDirectoryLayers.cs:41`）の検査はまだ評価されていない | B 適応（§6 の B 適応 6 と同じ種類） |
+
+- **J-F1 の修正の方向:** test を D-1・D-5 の契約に合わせる。D-1 が変えなかった主張（層を外す member は無い。足す member は単位の追加の口だけ。base・上書き・directory の path の session は足せない）は残す。後者は AC-8 の test と `LayersAndSession_AddUnitsOnlyThroughTheAppendMembers_AndRemoveNone`（`Tests/Editor/Build/Units/ContentUnitSessionTests.cs:246`）が既に見ているので、重複を消すか、S3-2 の test を同じ契約に直すかは B が決める。field の検査は、copy-on-write の公開の列（`_published`）を除き、解除の台帳（`_ledger`）が readonly であることを見る形などにする。確かめ: `-Filter` に `OneStarMaker.Tests.Editor.Build.ContentOverlaySessionTests` と `OneStarMaker.Tests.Editor.Build.Units` を入れて流す。B はあわせて、同じ「member が無い」形の test が他に無いかを `GetMethods(` と `DeclaredOnly` の grep で確かめる（全 EditMode 回帰で落ちたのはこの 1 件だけ）。
+
+#### 失敗 2 の扱い（阻害の指摘ではない。この head の XML の不合格の材料の 1 つ）
+
+- `SourceClosurePublishTests.RecordThatExceedsTheManifestLimit_IsDroppedToVersionZero_WithOneWarning` は `LogAssert.NoUnexpectedReceived()`（`SourceClosurePublishTests.cs:192`）を持ち、`ContentStagingMove` の移し直しの成功の log（`moved after 2 attempts`。18 章 §4 の契約どおりの振る舞い）を予期していないので落ちた。同じ run の log では、移し直しは 16:50:01〜16:50:04Z の間の 2 回だけで（もう 1 回は S4-4b-1 の test で、そちらは落ちていない）、他の時刻には無い。test の file と `ContentStagingMove` はこの slice の差分に無い（最後の変更は `55db14f7`、2026-11-29）。一時的な lock の原因は調べていない。
+- この slice では直さない（責務マップの外の file で、変わる理由が別）。次の head の全 EditMode 回帰で再び落ちれば、その時の判定 C が §5 の (1) の不成立として扱う。
+- 次の判定 C の実行担当は (1) と (2) を並行にせず順に流す（並行は凍結した手順に無い実行の選択だったので、変数を 1 つ減らす。所要は約 15 分延びる）。
+
+#### 後続スライスの入力
+
+- `SourceClosurePublishTests` の `LogAssert.NoUnexpectedReceived()` が、`ContentStagingMove` の契約どおりの移し直しの log で落ちる（上の失敗 2）。所有: program の入力（Phase D で program へ移す。test を移し直しの log に耐える形にするか、一時的な lock を測るかは所有する担当が決める）。
+
+#### 判定 C の後の進め方
+
+- 差し戻しの B 2 巡目（巡の数え方は phase-c.md の定義。1 巡目は発見 C 1 巡目 → B 1 巡目 → 発見 C 2 巡目。上限 4 巡）で J-F1 を直す。修正は test だけになる見込みなので、修正の head は発見 C を挟まず判定 C の実行担当へ渡し、次の判定 C の判断担当が修正の差分の確認と判定を行う。
+
 
 未着手
 
