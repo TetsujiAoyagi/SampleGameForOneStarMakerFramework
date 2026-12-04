@@ -29,7 +29,7 @@
   - 必要な権限: repo の読み書き。blind bundle の固定は Artifact Storage の事前承認の範囲（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。C' の担当は packet の読みだけ。
   - 停止規則: C' は所定の blind 入力だけを読み、Unity を実行しない。入力が揃わない時は理由を §8 に書いて終える。
   - 引き渡さないもの: C' の blind bundle に §7 の所見を入れない（C' 2 巡目の bundle は進行役が作る）。
-  - push と PR: 公開点の規則（publish-and-history.md）。branch は owner の指示で push 済み（`9fae2a15` まで）。この後の push と PR の状態ブロックの更新は進行役が行う。
+  - push と PR: 公開点の規則（publish-and-history.md）。branch は owner の指示で外部レビューのため push 済み（判定 C と C' 2 巡目の記録を含む。push した head は PR の状態ブロックの「引き継ぐ commit」）。PR の状態ブロックは進行役が Phase D の状態に更新した。
   - 進行の条件（Phase C 一式、2026-12-05 から。進行役が書いた。各担当は従う）:
     - owner は答えられない。担当は確認を求めず、止める時は停止規則に従い、理由と一次証拠をこの HANDOFF に書いて終える。
     - 担当は他の担当（session・CLI・subagent の担当）を起こさない。次の担当は進行役が起こす。担当の出口は、記録 commit と、この票の次の担当への更新まで。
