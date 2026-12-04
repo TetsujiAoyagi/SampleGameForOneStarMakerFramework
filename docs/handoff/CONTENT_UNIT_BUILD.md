@@ -38,15 +38,17 @@
   - この後の順: B の修正 → 発見 C の再レビュー → 判定 C（実行担当 → 判断担当。新しい implementation head で判定必須テストをやり直し、bundle を作り直す）→ C' の 2 巡目（新しい blind bundle。前巡の C' の指摘への決定記録は無い（阻害なし）ので、修正の差分とその影響の経路を中心に監査する）。
   - 外部レビューの「その他」（C' の findings 4〜6 の決定記録、AC-N4a の読みの明記、外部レビューを blind C' の代わりにしない）は Phase D で扱う。
 - 引継ぎ票:
-  - 次の Phase・役割: Phase D（owner。保存・引渡し確認、C / C' の突合、マージ判断）。
-  - 次の作業: [Phase D](../../.agents/skills/osm-workflow/SKILL.md#phase-d-保存引渡しと後始末) の手順で、§7 の判定 C（2 回目、implementation head `522b9abb`）と §8 の C' の 2 巡目を突き合わせ、マージを判断する。harvest は §0 の harvest to のとおり。旧 head `6fe395ef` の判定 C と C' の 1 巡目は新 head の合格証拠にしない（経緯として残す）。
-  - Phase D で扱う物（進行役の整理、2026-12-04）:
-    1. C' の findings のうち決定記録・読み方の確定が要る物（1 巡目の 4〜6、2 巡目の移送の行）: 単位の workspace の置き場、単位の report の置き場（`units.json`）、AC-N4a の 2 文目を既存のテストと変更の差分で裏付ける読み（外部レビューも明記を求めた）。どれも凍結済み条件の合否を変えない読み方の確定で、担当が決めて記録し、harvest の文書へ反映する。
-    2. 後続へ移送する findings: 追い出しの失敗の経路で索引の写しが孤立する件（S4-3c-2）、probe の asmdef が Player build に入る件（harvest か S4-5）。
-    3. 外部レビュー（2026-12-04T03:13Z）は blind の C' の代わりにしない（外部レビューの申し送り）。C' の 2 巡目は Codex の blind な監査で、独立性の条件を満たす。C' の 1 巡目（Opus、`独立性制約あり`、owner が受け入れた）は旧 head の監査として残る。
-  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックで渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
-  - 証拠: §0 の各取得案内の欄のとおり（全てローカル固定済み・未昇格、または未保存）。Phase D の保存・引渡し確認の入力。
-  - 停止規則: owner の判断を待つ。担当は自分からマージしない。
+  - 次の Phase・役割: Phase D の harvest の担当（進行役が起こす、非対話の CLI）。Phase D の保存・引渡し確認と突合は §9 に済んでいる。マージの判断は owner が済ませた（「blockerなし phaseDやってマージして後始末して」）。
+  - 次の作業:
+    1. **決定記録:** §8 の C' の findings のうち読み方の確定が要る物を、§9 の「決定記録と harvest」に決定記録として書く。対象は (a) 単位の workspace の置き場（実装は `work/<target>.units/<contentSet>/<unit>`。D-4・§2.10 の転記の値と違う。§6 の「B が直した物」の理由）、(b) 単位の report の置き場（D-12 の preflight の節ではなく report の directory の `units.json`）、(c) AC-N4a の 2 文目（専用のテストは足していない。既存のテストと変更の差分で裏付ける読みを採用する、と明記する。外部レビューの求め）。どれも凍結済み条件の合否を変えない読み方の確定として、担当が決めて理由を書く。
+    2. **移送:** 追い出しの失敗の経路で索引の写しが孤立する件を S4-3c-2 の行へ、probe の asmdef が Player build に入る件を program の該当の行（S4-5 か harvest の文書の残存リスク）へ、理由つきで書く。
+    3. **harvest:** §0 の harvest to のとおり、恒久的に残す知見だけを公開文書へ移す（[ドキュメント方針](../README.md) を先に全文読む）。13 章（base と上書きの登録契約の個数、DIST transport と disk cache の境界、目的 build の索引と選択の単位の索引）、18 章 §4、program §5.3 と §8 の S4-4b-1（完了に）・S4-4b-2（開始条件と入力）の行、`CONTENT_DIRECTORY_BUILD_FACTS.md`（製品の経路で単位を作って載せた実測と、測り直しの driver の起動）。決定記録の (a)(b) の実際の置き場を harvest の文書に書く。凍結済みの契約を緩める読みを残さない。
+    4. `pwsh tools/docs-audit.ps1`（errors 0）と `pwsh tools/contract-audit.ps1` を通し、§9 の「決定記録と harvest」に何をどこへ移したかを書いて commit する。本書の削除・push・merge はしない（進行役が行う）。
+  - 読む範囲: 本書の全節。harvest 先の文書は該当の節を全文。
+  - 引き継ぐ commit: この票を含む commit（SHA は起動指示で渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。harvest の commit は `docs/` と `unity/Assets/Docs/` の文書だけを変え、製品の code・テスト・asmdef を変えない（変えると implementation head の固定が壊れる）。
+  - 必要な権限: repo の読み書き（自分の worktree で commit まで）。Unity は要らない。Artifact Storage・資格情報は要らない。
+  - 停止規則: harvest で凍結済みの契約（§2）を変える必要が出たら書かずに止まる。製品の code の変更が要ると分かったら止まる。
+  - 担当の運用（owner の指定、2026-12-04）: 担当は非対話の CLI で動く。owner は答えられない。確認を求めずに停止規則で止まる。他の担当を起こさない。push と PR の状態ブロックの更新は進行役が行い、担当は自分の worktree で commit までにする。止まった時と終えた時は、最終メッセージに結果・commit の SHA・次の担当に要る事を書く。
 
 ### 実測の方法
 
@@ -864,10 +866,27 @@ S4-4b-2 の最小の筋書き（`common` と bootstrap の単位だけで Play �
 
 [レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md#phase-d-の保存引渡し確認) の「Phase D の保存・引渡し確認」に従う。以下は公開可能な要約だけを記録する。
 
-- C / C' の突合:
-- マージ判断:
-- 必要なEvidenceの保存・取得・必須内容の閲覧確認:
-- 取得案内の引渡し確認:
-- harvest:
-- 削除確認:
-- 通常のtask終了・後始末の状態と未完了事項:
+### Evidence の保存・引渡し確認（2026-12-04）
+
+- 担当: 発見 C から C' までを回した進行役の session（owner の指示「blockerなし phaseDやってマージして後始末して」、2026-12-04。マージの判断と task の完了の指示を含む）。HEAD は C' の 2 巡目の記録の commit `045e545f` で clean、implementation head `522b9abb` は HEAD の祖先で差分は本書だけ、PR の状態ブロックの `引き継ぐ commit` と implementation base / head が一致した。PR の timeline の C' の後の新着は無い（Phase D の前の外部レビュー（2026-12-04T03:13Z）は §0 の採否のとおり B で直した）。
+- 判定の入力（新しい implementation head `522b9abb`）: Phase A snapshot、判定 C の実行担当の run の証拠（2 回目、run `cj2` と全 EditMode）、判定 evidence bundle（2 回目）、C' の 2 巡目の blind bundle。どれも作った担当が別の process の `fetch` で `passed` と中身の閲覧を確かめ、判断担当と C' が取得して読んだ（§7・§8）。同じ bundle の publish・取得・閲覧が確認済みなので、Phase D のためだけの再取得はしない。状態: **確認済み**（ローカル固定、未昇格）。
+- C' の出力: 1 巡目と 2 巡目の最終メッセージ・指示・票の写し・log の 9 file を同じ task に `evidence stage` で固定し、別の process の `fetch` で `passed`、2 巡目の最終メッセージを読めた。取得案内は同じ置き場（C' の出力の案内）。状態: **確認済み**（ローカル固定、未昇格）。
+- 旧 implementation head `6fe395ef` の判定 C の証拠・判定 evidence bundle・C' の 1 巡目の blind bundle: ローカル固定済み（未昇格）のまま経緯として残す。新 head の合格証拠にはしない。
+- 昇格しない理由: 読み手は全て同じ PC・同じ Windows ユーザーの session と owner で、Cloud・別 host の読み手は無く、owner の昇格の指示も無い（review-evidence「保存先とリモートへの配布」の既定）。保持は Storage の条件（task の終了 + 30 日）に従う。
+- 未保存分: 無い。発見 C・判定 C・C' の所見と AC の根拠は本書（git 履歴）にあり、結論は harvest 先と program に移す。動作確認の run（`b1-check3`、旧 head `93c2ad1b`）と B・発見 C の限定の run は判定の入力にしていないので保存しない。
+- Evidence の日次清掃 job: `pwsh tools/artifacts.ps1 evidence schedule status` が `passed`（登録あり、次回 2026-12-05 03:00）。job 自身の前回の結果は `partial`（blocked 15）で、この確認の基準の外なので直していない。
+
+### 判定 C と C' の突き合わせ
+
+- 判定 C の 2 回目（§7）は GO・判定 C 完了、C' の 2 巡目（§8、Codex）も GO・阻害なし。全 EditMode 回帰の XML（root `Passed`、total 3184、passed 3120、failed 0、inconclusive 25、skipped 39）と Play の検証の 4 case の結果は両方で同じ値。Build の case の Unity が XML の後の終了 stall で外から止めた事実も両方が同じに書いている（判定 C は build の record と後の case の digest の検証で判定し、exit 0 を証拠にしていない）。
+- C' の 1 巡目（Opus、旧 head、`独立性制約あり` を owner が受け入れた）の findings 2・3 は B の修正で閉じた（C' の 2 巡目と判定 C の 2 回目が確かめた）。残りは下の決定記録と移送。
+- 外部レビュー（2026-12-04T03:13Z）は blind の C' の代わりにしない。
+
+### 決定記録と harvest
+
+（Phase D の harvest の担当が書く。下の §0 の票）
+
+### 後始末
+
+- task の終了（`workflow-task.ps1 end`）・worktree と packet の後始末: マージの後に行う。
+- 担当・モデル: Claude Code の session（Anthropic、Claude Opus 5.5）。
