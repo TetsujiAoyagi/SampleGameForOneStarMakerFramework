@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-1。分割の計画は [CONTENT_UNIT_DELIVERY_PLAN.md](CONTENT_UNIT_DELIVERY_PLAN.md) revision 1。分け方の判断は §2.5）
-- status: `C`（Phase D の前の外部レビュー（2026-12-04）の 2 件を B の差し戻し（C' の後の差し戻しの 1 巡目、上限 3）で直した（§6 の「差し戻しの修正（Phase D の前の外部レビューの後）」）。発見 C の再レビューで 2 件の解消を確かめ、差し戻し無しとした（2026-12-04。起点 filter の再実行は failed 0。§7 の「発見 C の再レビュー（Phase D の前の外部レビューによる差し戻しの修正）」）。判定 C の実行担当（2 回目）が新しい implementation head で判定必須テスト (1)・(2) を 1 回ずつ実行し、run の証拠を固定した（§7 の「判定 C の実行（実行担当、2 回目）」）。判定 C の判断担当（2 回目）が照合・判定し、判定 C を完了と記録した（§7 の「判定 C の判断（判断担当、2 回目）」）。判定 evidence bundle と C' の 2 巡目の blind bundle を新しい head から作った。次は C' の 2 巡目（下の票）。C' の 1 巡目（最終 C'）は阻害する findings なし（§8、`独立性制約あり` を owner が受け入れた）。判定 C の 1 回目は §7。implementation head が変わったので、旧 head の判定 C と C' は新 head の合格証拠にしない（review-evidence.md「判定後の head 変更」）。経緯は §5〜§8）
+- status: `D`（C' の 2 巡目（最終 C'、implementation head `522b9abb`、OpenAI の Codex CLI）で阻害する findings なし（2026-12-04。§8 の「C' の 2 巡目」）。判定 C の 2 回目は GO（§7）。Phase D の前の外部レビューの 2 件はこのスライスで直した（§0 の「Phase D の前の外部レビューの採否」、§6）。次は Phase D（owner）。経緯は §5〜§8）
 - branch: `claude/content-unit-build`（PR #237 の head `dcdc72e4` の上に切った。#237 は 2026-12-04 に `develop` へ merge 済み（merge commit `4917bd9c`）で、`dcdc72e4` は `develop` の祖先。PR の base は `develop`）
 - implementation base commit: `4917bd9c`（`develop`、2026-12-04。#237 の merge で、`dcdc72e4` と code・文書の差は無い。A1・A2 の読みは `dcdc72e4` で行った）。Phase B は開始の時の `develop` に base を取り直す（§4）
-- implementation head commit: `522b9abbbc6081812ceacbb00734af184987b5df`（Phase D の前の外部レビューによる差し戻しの修正。前の implementation head は `6fe395ef`）
+- implementation head commit: `522b9abbbc6081812ceacbb00734af184987b5df`
 - A3 凍結記録: owner（root）、2026-12-04、Phase A の revision 3（凍結版はこの記録を含む commit。凍結した内容は A3 の統合案 `201039781f3859bcea3fca9204b556603c318ff5` の本書に、§0 の status・凍結の記録・取得案内の状態・票、§5.1 の照合の試行の行、§5.2 の最終確認の記録を足した物）。根拠: owner の会話「あいよ、レビューされてBlockerなし 凍結しよ」（外部計画レビューの最終確認（2026-12-03T17:54Z、対象 `20103978`。阻害なし・修正の要求なし）の後）。revision 1・2 は凍結していない
 - risk: `high`（生成器の出力の形、配布と install の形、Runtime の登録の個数を変える。公開 API を足す。並行処理と reload の窓は新しく作らない（§2.8）が、program の行の risk のまま）
 - owner: root（依頼者）
@@ -38,16 +38,15 @@
   - この後の順: B の修正 → 発見 C の再レビュー → 判定 C（実行担当 → 判断担当。新しい implementation head で判定必須テストをやり直し、bundle を作り直す）→ C' の 2 巡目（新しい blind bundle。前巡の C' の指摘への決定記録は無い（阻害なし）ので、修正の差分とその影響の経路を中心に監査する）。
   - 外部レビューの「その他」（C' の findings 4〜6 の決定記録、AC-N4a の読みの明記、外部レビューを blind C' の代わりにしない）は Phase D で扱う。
 - 引継ぎ票:
-  - 次の Phase・役割: C' の 2 巡目（最終 C'。高コスト証拠は無い）。対象は implementation head `522b9abb`（§0 の欄）。
-  - 次の作業: 「Phase D の前の外部レビューの採否」の「この後の順」と review-evidence.md「巡ごとの範囲」のとおり、C' の 1 巡目の指摘の解消と、前の head `6fe395ef` から `522b9abb` への修正の差分・その影響の経路を中心に監査する。差分の外でも blocker の基準を満たす違反は blocker にできる。結果は §8 の形式で最終メッセージに書く（進行役が §8 に写す）。同じテストの再実行は必須ではない。
-  - 読む範囲: C' は本書・PR を読まない。所定の blind 入力（下の bundle の README.md と manifest.json が正）だけを読む。
-  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す。C' は PR を読まないので、進行役が packet と起動指示で渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
-  - 入力: C' blind bundle（2 巡目）。所見を含まない取得案内（owner の手元の取得案内の置き場の、2 巡目の C' 用の file）だけを C' に渡す。判定 evidence bundle・判定 C の実行担当の run の証拠の案内・1 巡目の C' の案内は渡さない。
-  - 必要な権限: blind bundle の取得（Artifact Storage の `fetch`、sandbox の外。[事前承認](../../tools/Artifacts/README.md#エージェント操作の事前承認) の範囲）。Unity は要らない。資格情報の新しい登録は要らない。
-  - 停止規則: phase-c-prime.md の規則。blind 入力が取得・閲覧できない、または manifest と合わない時は監査せずに止まる。
-  - 引き渡さないもの: 判定 C の結論・指摘は C' 完了まで PR の状態ブロックと本文に書かない。C' に発見 C・判定 C の所見、決定記録（版 1）、照合 script、修正の契機の記録を渡さない。
-  - 担当の運用（Phase C〜C' の全ての担当と、その間の Phase B の差し戻しの修正の担当。owner の指定、2026-12-04）: 担当は非対話の CLI で動く。owner は答えられない。確認を求めずに停止規則で止まる。他の担当を起こさない。push と PR の状態ブロックの更新は進行役が行い、担当は自分の worktree で commit までにする。止まった時と終えた時は、最終メッセージに結果・commit の SHA・次の担当に要る事を書く。
-  - owner の決定（2026-12-04）: C' の 1 巡目の独立性の制約（B・発見 C・判定 C・C' が同じ `claude-opus-5-5`）は owner が受け入れた（「受容、お金がないんだ、、」）。C' の 2 巡目は、owner のこの run の指定（C' は Codex CLI。だめなら Phase A〜C に関与していない Opus の新しい session）に戻して Codex で行う（進行役の判断。Codex の利用上限は回復し、最小のプローブが通った（2026-12-04）。本番で使えなければ Opus の新しい session にし `独立性制約あり` と記録する）。実行の形は 1 巡目と同じ（本書の worktree の外に進行役が作る packet。`bundle/` は加工しない。§8 は最終メッセージで受け、進行役が写す）。
+  - 次の Phase・役割: Phase D（owner。保存・引渡し確認、C / C' の突合、マージ判断）。
+  - 次の作業: [Phase D](../../.agents/skills/osm-workflow/SKILL.md#phase-d-保存引渡しと後始末) の手順で、§7 の判定 C（2 回目、implementation head `522b9abb`）と §8 の C' の 2 巡目を突き合わせ、マージを判断する。harvest は §0 の harvest to のとおり。旧 head `6fe395ef` の判定 C と C' の 1 巡目は新 head の合格証拠にしない（経緯として残す）。
+  - Phase D で扱う物（進行役の整理、2026-12-04）:
+    1. C' の findings のうち決定記録・読み方の確定が要る物（1 巡目の 4〜6、2 巡目の移送の行）: 単位の workspace の置き場、単位の report の置き場（`units.json`）、AC-N4a の 2 文目を既存のテストと変更の差分で裏付ける読み（外部レビューも明記を求めた）。どれも凍結済み条件の合否を変えない読み方の確定で、担当が決めて記録し、harvest の文書へ反映する。
+    2. 後続へ移送する findings: 追い出しの失敗の経路で索引の写しが孤立する件（S4-3c-2）、probe の asmdef が Player build に入る件（harvest か S4-5）。
+    3. 外部レビュー（2026-12-04T03:13Z）は blind の C' の代わりにしない（外部レビューの申し送り）。C' の 2 巡目は Codex の blind な監査で、独立性の条件を満たす。C' の 1 巡目（Opus、`独立性制約あり`、owner が受け入れた）は旧 head の監査として残る。
+  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックで渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
+  - 証拠: §0 の各取得案内の欄のとおり（全てローカル固定済み・未昇格、または未保存）。Phase D の保存・引渡し確認の入力。
+  - 停止規則: owner の判断を待つ。担当は自分からマージしない。
 
 ### 実測の方法
 
@@ -842,6 +841,24 @@ S4-4b-2 の最小の筋書き（`common` と bootstrap の単位だけで Play �
   - **進行役への依頼:** B と C のモデルが `claude-opus-5-5` でないことを照合してほしい。同じなら、phases-and-handoff.md「モデル選定と独立性」の最低条件により、この記録を独立監査済みとせず未実施として owner へ返す。
 - 発見 C / 判定 C 結論の事前閲覧・設計実装への関与: なし（packet の `out/`・`prompt.md` も開いていない）。
 - 担当・モデル: C' の担当（Anthropic の Claude Code の session）、Claude Opus 5.5（`claude-opus-5-5`）。
+
+### C' の 2 巡目（最終 C'、implementation head `522b9abb`）
+
+進行役の注記（転記の外。2026-12-04）: 以下は C' の 2 巡目の担当（OpenAI の Codex CLI、`codex exec -m gpt-5.6-luna`、effort high。本書の worktree の外に進行役が作った packet で動いた新しい session）の最終メッセージの §8 を、そのまま写した物。進行役は文を変えていない。担当の最終メッセージの末尾の行は、implementation head を `522b9abbc6081812ceacbb00734af184987b5df` と書いていた（正しくは `522b9abbbc6081812ceacbb00734af184987b5df`。`b` が 1 つ欠けた写し違い。先頭 8 桁は同じ）。担当の model は log の `model: gpt-5.6-luna`（§8 の「GPT-5」はその系列の名）。B・発見 C・判定 C は全て `claude-opus-5-5` で、進行役が各担当の起動の log で照合した。よって C' の最低条件（B・C と別のモデル）と強化条件（Phase A〜C に関与していない系列）を満たす。
+
+- 担当方式: AI
+- 種別と巡: C'・2巡目（最終C'）
+- 受け取った決定記録の版: なし（前巡の決定記録は未作成）
+- 使用したblind audit bundle の取得案内・状態（§0と同じ案内）: C' blind bundle（2巡目）は進行役が fetch し、加工せず packet の `bundle/` に配置済み。`bundle/README.md` と `bundle/manifest.json` を確認した。manifest は97件、実ファイル97件、SHA-256不一致0件で、blind input は利用可能だった。
+- 確認範囲・方法: `ticket.md`、`rules/AGENTS.md`、blind bundle の README・manifest・Phase A snapshot・frozen handoff・実装差分・前巡出力・machine logs・raw evidence・packet内 source を確認した。前巡 head `6fe395ef` から現 head `522b9abb` の差分を監査し、予算付き index copy、空 host roots 拒否、fake-null 修正を確認した。contract audit は errors 0 / warnings 0、docs audit は errors 0 / warnings 3。EditMode XML は `total=3184, passed=3120, failed=0, inconclusive=25, skipped=39, result=Passed`。Play の Build / Acquire / R1 / R2 は全て passed で、終了・復元状態も確認した。Unity の再実行は行っていない。
+- 判定: GO。現在の問いを阻害する blocker はない。
+- 現在の問いを阻害する findings: なし。
+- 後続スライスへ移送する findings: 前巡指摘1の、last-unit eviction 後に `DeleteTombstone` が例外となった場合の revision index copy 孤児化。D-4 の workspace 表記、D-12 の preflight units 表現、AC-N4a の専用追加テスト不在、probe asmdef の defineConstraints/platform restriction 不在は、いずれも非blockingの決定記録・harvest対象として移送する。
+- 残存リスク: Build case は XML 作成後の既知 Unity native stall により外部停止されており、自然終了ではない。EditMode の25件の inconclusive は frozen handoff で既知の `-nographics` 制約。HTTP未計測、synthetic fixture の適用範囲、probe test assembly の Player build 混入可能性、cache eviction 時の index 孤児化は残存する。packet の source には差分中の `docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md` が含まれず、そのファイルだけ source blob の対応確認ができなかった。
+- 監査できなかった範囲: HANDOFF の他節、PR、git history、packet外のファイル、判定 C の結論・指摘・実行証拠、Unity の新規高コスト再実行。packet は git worktree ではないため、commit の作成・push・PR更新も行っていない。
+- 独立性: 本巡は owner 指定どおり OpenAI Codex CLI で実施し、Phase A〜C の設計・実装には関与していない。前巡 C' は `claude-opus-5-5` だった。C の担当モデル自体は packet に記載がないため、C とのモデル分離までは証明できないが、C の所見・証拠を読まず blind bundle のみで監査した。
+- 発見 C / 判定 C 結論の事前閲覧・設計実装への関与: なし。発見 C・判定 C の結論、指摘、決定記録、照合 script は閲覧していない。今回の実装変更もない。
+- 担当・モデル: AI・OpenAI Codex CLI（GPT-5）
 
 ## 9. Phase D
 
