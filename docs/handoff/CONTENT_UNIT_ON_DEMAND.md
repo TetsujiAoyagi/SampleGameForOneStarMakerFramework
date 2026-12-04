@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-2。分割の計画 `CONTENT_UNIT_DELIVERY_PLAN.md` revision 1（owner 採用 2026-12-04）の S4-4b-2 の分は本書 §1・§2 に取り込み、計画書は本書の A3 の統合案の commit で削除した（計画書の harvest 先の指定どおり。中身は git の履歴にある）。分け方の判断は §2.5）
-- status: `B`（差し戻し。判定 C の判断担当が implementation head `383b34e3` を NO-GO と判定した（全 EditMode 回帰の XML は failed 2。うち J-F1 はこの slice の欠陥。Play の検証の record の照合は全て期待どおり）。§7「判定 C（判断担当）」。次は差し戻しの B 2 巡目）
+- status: `C`（差し戻しの B 2 巡目の修正の head `139d3cfe` を判定 C へ渡す。判定 C の判断担当は `383b34e3` を NO-GO と判定し（J-F1）、B 2 巡目が J-F1 を test の修正で直した。§6「差し戻しの B 2 巡目」。次は判定 C の実行担当）
 - branch: `claude/content-unit-on-demand`（`develop` の `22ea0570` から切った。PR の base は `develop`）
 - implementation base commit: `22ea0570`（`develop`、2026-12-04。S4-4b-1 の merge（PR #238）の後）。Phase B の開始の時（2026-12-04）`develop` は `22ea0570` から進んでいなかったので取り直していない
-- implementation head commit: `383b34e3`（差し戻しの B の 1 巡目の修正 commit。Phase B の実装 commit は `e2fa2749`）
+- implementation head commit: `139d3cfe`（差し戻しの B の 2 巡目の修正 commit。1 巡目の修正 commit は `383b34e3`、Phase B の実装 commit は `e2fa2749`）
 - A3 凍結記録: owner（root）、2026-12-04、Phase A の revision 1（凍結版はこの記録を含む commit。凍結した内容は、外部計画レビュー 1 巡目・2 巡目・再確認の反映（§5.2）と照合の試行の結果の反映（§5.3）を入れた本書）。根拠: owner の会話「コメント来てるので確認して そのたいおう終わったら凍結しよ」（外部計画レビューの再確認（2026-12-04T11:41Z、対象 `f2d3511e`）の「停止の受け渡しと判定条件が揃えば照合の試行・凍結に進んでよい」の後）
 - risk: `high`（Runtime の登録の契約（13 章「時点」）を単位に限って解く。並行処理（取得の合流と Play の停止）、寿命（取得から登録までの lease、途中の登録の解除の順）、要求時解決の供給元と loader を変える）
 - owner: root（依頼者）
@@ -16,12 +16,12 @@
 - expires: 2027-01-31、または Phase D で harvest・削除した時点
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」の「時点」、「単位の索引と取得」、「単位に分けた revision の登録」、「登録した directory の供給元」、「まだ保証しないこと」、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §5.3 と §8 の S4-4b-2・後続の行（§2.6）と「S4-4b-2 から移送した入力」、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（製品の経路で単位を Play の途中に足した実測）
 - Phase A snapshot の取得案内・状態: 作らない（§5 の合成の場合 C-1〜C-26 と期待の答えは、本書の人間が読む規則として凍結した。機械向けの期待値 file と A3 凍結 script は無い。判定 C の照合 script は offline 実行で、判定 C が凍結版から書く）
-- Phase B result snapshot の取得案内・状態: 未保存（動作確認の run `b-opcheck-1`（`e2fa2749`）と `b-opcheck-2`（`383b34e3`）の record・XML・log は B の手元の run の外部 root と `TestResults/scenario/s44b2/<run id>/` にだけある。Artifact Storage へは上げていない。判定 C は自分の run で取り直す）
+- Phase B result snapshot の取得案内・状態: 未保存（動作確認の run `b-opcheck-1`（`e2fa2749`）と `b-opcheck-2`（`383b34e3`）の record・XML・log と、B 2 巡目の `-Filter` の XML・log は B の手元（run の外部 root、`TestResults/scenario/s44b2/<run id>/`、`TestResults/<invocation id>/`）にだけある。Artifact Storage へは上げていない。判定 C は自分の run で取り直す）
 - evidence bundle の取得案内・状態: 未生成（`383b34e3` の判定 C は NO-GO で head が変わるので作らない。§7「判定 C（判断担当）」）
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（差し戻しの B 2 巡目。下の進行の条件）。
-  - 次の作業: §7「判定 C（判断担当）」の J-F1（S3-2 の test `ContentOverlaySessionTests.SessionAndLayers_HaveNoMemberToAddOrRemoveALayer` が D-1・D-5 の契約と食い違って落ちる）を、そこに書いた修正の方向で直す（B 適応。Runtime は変えない見込み）。失敗 2（`SourceClosurePublishTests`）は直さない（§7 の扱いのとおり）。修正 commit を切り、`-Filter` で `OneStarMaker.Tests.Editor.Build.ContentOverlaySessionTests` と `OneStarMaker.Tests.Editor.Build.Units` を流して XML で確かめ、機械検査（contract-audit・docs-audit）を流し、§6 に「差し戻しの B 2 巡目」として書く。動作確認（Play の検証の driver）は、修正が test の file だけなら流さない（Play の検証の case と Runtime を変えないので。変えた時は流す）。出口で、この票を次の担当（判定 C の実行担当。修正の head で §5 の判定必須テスト (1)(2) を、§7 のとおり並行にせず順に流す。その後に判定 C の判断担当が修正の差分の確認と判定を行う）へ更新し、implementation head 欄を修正 commit の SHA にする。
+  - 次の Phase・役割: Phase C（判定 C の実行担当。差し戻しの B 2 巡目の修正の head）。
+  - 次の作業: implementation head `139d3cfe` で、§5 の判定必須テスト (1) 全 EditMode 回帰と (2) Play の検証（driver `tools/s44b2-content-unit-demand.ps1`）を、§7「判定 C（判断担当）」のとおり並行にせず順に流し、機械検査（contract-audit・docs-audit）を流して、生の結果を §7 に「判定 C の実行（2 回目）」として書く（合否・GO/NO-GO は書かない）。出口で、この票を判定 C の判断担当（修正の差分 `git diff 383b34e3 139d3cfe` の確認、照合 script（前回の判断担当の物を合成の場合から通して使ってよい）、判定、GO なら evidence bundle の作成）へ更新する。発見 C は挟まない（§7「判定 C の後の進め方」。修正は test の 1 file だけ）。
   - 読む範囲: 既定（差し戻しの B: §0〜§5 と §6〜§8）。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。
   - 必要な権限: repo の読み書き（自分の worktree で commit まで）、Unity 6000.6.9f1 の batch の `-Filter` のテスト実行（`run-tests.ps1`。sandbox の外。[Harness README](../../tools/Harness/README.md) の停止規則を先に読む）。
@@ -472,6 +472,20 @@ run id `b-opcheck-2`（commit `383b34e3`、2026-12-05、driver `tools/s44b2-cont
   2. R1・R2 の `requests` に (a)〜(c) の外の要求 `held.ProbeState` が 1 つ増えた（DR-1 が求める保持の要求。owner は `Manual`、候補は `common` の単位）。導出 (4) の「(a)〜(c) の 6 つの要求」はこの entry を含まない。
   3. R3 の終わりの root C の installed に `u2` がある（前回と同じ。§7 で設計どおりと読まれた）。
 - 証拠の場所（B の手元。上げていない）: run の外部 root の `units/rec/`（build・acquire・r1・r2・r3 の JSON）、`TestResults/scenario/s44b2/b-opcheck-2/`（`evidence/<case>/1/` の record の写し、`base/` の XML・Unity の log・step、driver の jsonl、Build の停止の note）。
+
+### 差し戻しの B 2 巡目（2026-12-05）
+
+- 担当: Anthropic の、Phase B と同じ model の新しい session。独立性制約あり（owner 受容）。
+- 開始の照合: HEAD は起動指示の `e293c91c1e5bf5f7b73f5c24d5e63e3715170c5c` と一致し、作業ツリーは clean。`383b34e3..e293c91c` の差分は本書だけ。PR の状態ブロックは進行の条件により読んでいない（照合は進行役）。
+- 修正 commit: `139d3cfe`（親 `e293c91c`。rebase なし。test 1 file だけ。Runtime は変えていない）。
+  - J-F1（B 適応。§6 の B 適応 6 と同じ種類）: S3-2 の `ContentOverlaySessionTests.SessionAndLayers_HaveNoMemberToAddOrRemoveALayer` を、D-1・D-5 の契約に合わせて `SessionAndLayers_HaveNoMemberToRemoveALayer_AndAddOnlyThroughTheUnitAppendMembers` に直した（重複を消さずに直した。S4-4b-1 の `LayersAndSession_AddUnitsOnlyThroughTheAppendMembers_AndRemoveNone` は public・internal の member だけを見るのに対し、この test は private を含む全ての member と `Push`・`Pop` の verb、層の field の全てを見るので、残す方が検査が広い）。(i) 層を外す verb（`Remove`・`Detach`・`Pop`）の member は 0。(ii) 層を足す verb（`Add`・`Attach`・`Push`・`Insert`・`Append`）の member は、session が `AppendUnitsInSection`・`AttachUnitSupply`、層が `AppendUnits` と完全に一致する（verb の判定は元の test と同じ: 名前の頭、または `<verb>Layer`・`<verb>Overlay` を含む）。(iii) 層の instance の field（型が `ContentDirectoryLayers`・`Layer[]`・`List<Layer>`）は在り、copy-on-write の公開の列 `ContentDirectoryLayers._published` を除いて readonly（session の `_layers` と解除の台帳 `_ledger`）。static の `_pendingRollback` を見ない理由は元の comment のまま。
+  - 同じ「member が無い」形の test の確認: `Tests/` の `GetMethods(` と `DeclaredOnly` の grep で当たるのは、この 2 つの test と、初期化子の発見（`ContentUnitCases.cs:445`・`ObservationReloadTests.cs:112`。`RuntimeInitializeOnLoadMethod` の有無を見るだけ）で、他に直す物は無い。
+  - 失敗 2（`SourceClosurePublishTests`）は §7 の扱いのとおり直していない。
+- test: `pwsh tools/run-tests.ps1 -Filter 'OneStarMaker.Tests.Editor.Build.ContentOverlaySessionTests|OneStarMaker.Tests.Editor.Build.Units'`（修正 commit と同じ作業ツリー、commit の前、main checkout、sandbox の外）。invocation `2d4f8527-fdd3-4e02-a303-373879ed82c3`。XML の root result `Passed`・113 件（passed 113、failed 0、inconclusive 0、skipped 0）、直した test は `Passed`。step は `passed`・exit 0。Unity は自然終了した（終了の stall は無かった。background の `run-tests.ps1` が exit 0 で返った）。XML と log は main checkout の `TestResults/<invocation id>/` にあり、上げていない（判定 C の証拠ではない）。
+- 機械検査: `pwsh tools/contract-audit.ps1` errors 0・warnings 0（検査 1〜9）。`pwsh tools/docs-audit.ps1` errors 0・warnings 2（別の HANDOFF の既存の物）。
+- 動作確認（Play の検証の driver）: 流していない。修正は test の 1 file だけで、Play の検証の case と Runtime を変えていない（§0 の票の条件のとおり）。
+- 流していない物: 全 EditMode 回帰と Play の検証（判定必須。判定 C の実行担当）。
+- Phase A へ返す条件: 当たらない（test の主張を凍結済みの D-1・D-5 に合わせただけで、状態・依存・所有者・寿命・公開 API を変えていない）。
 
 ## 7. Phase C
 
