@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-2。分割の計画 `CONTENT_UNIT_DELIVERY_PLAN.md` revision 1（owner 採用 2026-12-04）の S4-4b-2 の分は本書 §1・§2 に取り込み、計画書は本書の A3 の統合案の commit で削除した（計画書の harvest 先の指定どおり。中身は git の履歴にある）。分け方の判断は §2.5）
-- status: `C`（C' 1 巡目（`139d3cfe`）の CP-1（§8）を差し戻しの B が `a280ffaf` で直した（§6「差し戻しの B（C' 1 巡目）」）。C' の指摘による差し戻しの 1 巡目（上限 3 巡）。次は判定 C の実行担当）
+- status: `C`（C' 1 巡目（`139d3cfe`）の CP-1（§8）を差し戻しの B が `a280ffaf` で直した（§6「差し戻しの B（C' 1 巡目）」）。C' の指摘による差し戻しの 1 巡目（上限 3 巡）。判定 C の実行担当が (1)(2) を流した（§7「判定 C の実行（4 回目）」）。次は判定 C の判断担当）
 - branch: `claude/content-unit-on-demand`（`develop` の `22ea0570` から切った。PR の base は `develop`）
 - implementation base commit: `22ea0570`（`develop`、2026-12-04。S4-4b-1 の merge（PR #238）の後）。Phase B の開始の時（2026-12-04）`develop` は `22ea0570` から進んでいなかったので取り直していない
 - implementation head commit: `a280ffaf`
@@ -20,11 +20,11 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の判断担当（3 回目）が作った（base `22ea0570` / head `139d3cfe`。全 EditMode 回帰の 2 run、Play の検証の run `c-judge-2`、照合 script と出力、固定 diff、機械検査。中身は §7「判定 C（3 回目）」）。取得案内は main checkout の git 管理外の取得案内の置き場にあり、判断担当が別 process の `fetch` で取得と閲覧を確かめた（2026-12-05）。読み手は Phase D（C と C' の突合）。C' には渡さない（`383b34e3` の判定 C は NO-GO で head が変わったので、その head の bundle は作っていない）。C' の差し戻しで head が `a280ffaf` に変わったので、この bundle は前の head の物で、新しい head の bundle は未生成（判定 C の判断担当が GO の時に作る）
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。進行役が判定 C の evidence bundle と同じ head・同じ生の証拠から作った（1 巡目。108 file: 凍結版の本書（A3 `9b91e1a4`）、Phase B の実装結果（`491d65c3` の §6 だけ）、`docs/handoff/` を除く base..head の完全 diff、機械検査、全 EditMode 回帰の 2 run、`c-judge-2` の生の証拠。判定 C の照合 script・出力・所見、決定記録、差し戻しの節は入れていない）。進行役が別 process の `fetch` で取得と閲覧を確かめた（2026-12-05）。取得案内は所見から分離して、main checkout の git 管理外の取得案内の置き場にある。新しい head `a280ffaf` の 2 巡目の bundle は未生成（判定 C の後に進行役が作る）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の実行担当（C' の指摘による差し戻しの 1 巡目の後。上限 3 巡。B と C の差し戻しは別に数えて 2 巡目まで使った）。
-  - 次の作業: 新しい head（implementation head 欄）で §5 の判定必須テストを並行にせず順に流す: (1) 全 EditMode 回帰（`pwsh tools/run-tests.ps1`、空 filter）、(2) Play の検証（`pwsh tools/s44b2-content-unit-demand.ps1 -RunId <新しい run id> -Head <implementation head の完全な SHA>`。Build・Acquire・R1・R2・R3）。生の結果と機械検査（contract-audit・docs-audit）を §7 に「判定 C の実行（4 回目）」として書く。合否・GO/NO-GO・照合 script・evidence bundle は書かない・作らない（判断担当）。その後の順: 判定 C の判断担当（`139d3cfe..a280ffaf` の修正の差分（test 1 file）の確認、照合 script の再実行、判定、GO なら新しい head の evidence bundle）→ C' 2 巡目（進行役が blind bundle を作り直して起こす。前巡の指摘 CP-1 の解消と修正差分を中心に監査）。発見 C は挟まない（修正は test だけで Runtime を変えていない。§6「差し戻しの B（C' 1 巡目）」）。
-  - 読む範囲: 既定（Phase C: §0〜§8）。§6 は「差し戻しの B（C' 1 巡目）」とその動作確認を先に読む。
+  - 次の Phase・役割: 判定 C の判断担当（C' の指摘による差し戻しの 1 巡目の後。上限 3 巡。B と C の差し戻しは別に数えて 2 巡目まで使った）。
+  - 次の作業: §7「判定 C の実行（4 回目）」の生の結果（全 EditMode 回帰 invocation `056cf89e…`、Play の検証の run `c-judge-4`）を読み、`139d3cfe..a280ffaf` の修正の差分（test 1 file）を確かめ、照合 script を `c-judge-4` の record の複製に対して再実行し、判定する。全 EditMode 回帰は failed 1（`SourceClosurePublishTests…WithOneWarning`、判定 C 1 回目の失敗 2 と同じ形）で、その扱い（判定 C 1 回目・2 回目の判断担当が書いた規則の当てはめ）も判断担当が決める。実行が要る時は自分で流さず、次の実行担当への票に書く。GO なら新しい head の evidence bundle を作る。その後の順: C' 2 巡目（進行役が blind bundle を作り直して起こす。前巡の指摘 CP-1 の解消と修正差分を中心に監査）。発見 C は挟まない（修正は test だけで Runtime を変えていない。§6「差し戻しの B（C' 1 巡目）」）。
+  - 読む範囲: 既定（Phase C: §0〜§8）。§7 は「判定 C の実行（4 回目）」と、判定 C 1 回目〜3 回目の判断担当の節（失敗の扱いの規則）を先に読む。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。
-  - 必要な権限: repo の読み書き（自分の worktree で記録 commit まで）、Unity 6000.6.9f1 の batch のテスト実行（`run-tests.ps1` と driver。Harness README の停止規則を先に読む。Build の case は 3 回続けて終了の stall が出た（§6）。止め方は README のとおり）。資格情報・Artifact Storage は要らない。
+  - 必要な権限: repo の読み書き（自分の worktree で記録 commit まで）。判断担当は Unity を実行しない。GO の時の evidence bundle の固定は Artifact Storage の事前承認の範囲（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。
   - 停止規則: 凍結済みのコマンドだけを実行し、条件を変えない。実行できない時は理由と一次証拠を §7 に書いて終える。
   - 引き渡さないもの: C' の blind bundle に §7 の所見を入れない（C' 2 巡目の bundle は進行役が作る）。
   - push と PR: 実装の push は公開点の規則（publish-and-history.md）で、判定 C と C' の後。
@@ -738,6 +738,27 @@ run id `b-opcheck-3`（commit `a280ffaf`、2026-12-05、driver `pwsh tools/s44b2
 #### 判定 C の後の進め方
 
 - 次は Phase C'（進行役が起こす。§5 の C' 用に予約した担当）。高コスト証拠は無いので（§5）、この head の C' が最終 C'。B と C の差し戻しの巡は 2 巡目のまま。
+
+### 判定 C の実行（4 回目。実行担当、2026-12-05）
+
+- 種別: 判定 C の実行担当（C' 1 巡目の差し戻しの後の head）。§0 の票のとおり、§5 の判定必須テストの (1)(2) を並行にせず順に流し、機械検査と一緒に生の結果を書く。合否・GO/NO-GO は書かない（判断担当が書く）。照合 script と evidence bundle は作っていない。
+- 担当: Anthropic の、Phase B と同じ model の新しい session。独立性制約あり（owner 受容）。
+- 開始の照合: HEAD は起動指示の `992f1225bf45ea67f715909bce7d6b2b511ab5f6` と一致し、作業ツリーは clean。implementation head `a280ffaf` は HEAD の祖先で、`a280ffaf..HEAD` の差分は本書だけ。PR #240 の状態ブロックの `引き継ぐ commit`（`992f1225`）と implementation base / head（`22ea0570` / `a280ffaf`）は §0 と一致した。起動の前に Unity の process は無かった。
+- 実行の形: (1) を 21:11:46Z に `Start-Process` で切り離して起動し、Unity の process が無くなったのを確かめてから、(2) を 21:52:00Z に同じく起動した（どちらも sandbox の外、Unity 6000.6.9f1）。(2) は最初 21:51:39Z に `-Head` へ誤った完全な SHA（打ち間違い）を渡して起動し、driver は `git rev-parse --verify` の失敗で run の directory を作らずに終わった（checkout X にも Unity にも触れていない。出力は `TestResults/judge-c-4/play-badsha-*.txt`）。正しい SHA（`git rev-parse a280ffaf` の値）で同じ RunId を起動し直した。
+- **(1) 全 EditMode 回帰**（`pwsh tools/run-tests.ps1`、空 filter、main checkout、HEAD `992f1225`。実装は `a280ffaf` と同じ）: invocation `056cf89e-56dd-4828-85a1-c5aaf2551c6b`。
+  - XML: root result `Failed(Child)`、total 3256、passed 3186、**failed 1**、inconclusive 25（全て `SampleGame.Tests.Rendering.Vfx`）、skipped 44。start 21:12:15Z、end 21:43:22Z。`results.xml` の SHA-256 は `ec1f9fbc…c8986bd`。log に `error CS` は無い。
+  - step: `status=failed`・exit 1（`failure`: 失敗したテストがあります／Inconclusive のテストがあります／XML root result が Passed ではありません）。step の process の終了コード 0 は下の強制終了による物。
+  - 失敗: `OneStarMaker.Tests.Editor.Build.SourceClosurePublishTests.RecordThatExceedsTheManifestLimit_IsDroppedToVersionZero_WithOneWarning`（21:26:23Z）。message: `Unhandled log message: '[Log] [ContentStagingMove] moved after 2 attempts: …TestResults\bs3-fixture\s34a-pub-b2018fb4\content\20261204T212623758Z-…'`。判定 C 1 回目の失敗 2（§7「判定 C（判断担当）」の「失敗 2 の扱い」）と同じ test・同じ message の形。log の `[ContentStagingMove] moved after 2 attempts` の行は 2 つ（log の 1626 行の `s34a-10ce5f49`（21:26:13Z の path）と、2184 行のこの test の `s34a-pub-b2018fb4`）。file は `22ea0570..a280ffaf` の差分に無い。再実行はしていない。原因は調べていない。
+  - 前回までに落ちた他の test: `SceneDirectorTelemetryTests.BodyFailure_IsReplacedByExistingSpanAlertFailure` は `Passed`。`ContentOverlaySessionTests.SessionAndLayers_HaveNoMemberToRemoveALayer_AndAddOnlyThroughTheUnitAppendMembers` は `Passed`。
+  - 終了の stall: log に `Test run completed. Exiting with code 2 (Failed). One or more tests failed.` があり、XML は 21:43:26Z に完成した。その後 Unity（PID 12472）が 1 thread で残り、20.14 秒で約 20.08 秒分の CPU が増えた（2306.6 s → 2326.7 s）。command line（main checkout の project、空 filter、この invocation の XML と log）・作成時刻（21:11:47Z、起動の後）・親（PID 27228、この実行担当が起動した `run-tests.ps1` の pwsh）を CIM で確かめ、Harness README の停止規則のとおり調査せずに `Terminate` で止めた（21:51:11Z、ReturnValue 0）。停止の note は invocation の directory の `forced-stop-note.txt`。強制終了した取得なので step の終了は自然終了を示さない。
+- **(2) Play の検証**（driver `pwsh tools/s44b2-content-unit-demand.ps1 -RunId c-judge-4 -Head a280ffaf1a822dd3b938954abdba3743f95c5751`、checkout X は `a280ffaf` の detached で clean）: driver は `done` まで走った（標準エラーは空）。5 case とも `case-end` の `base` は `ok`、`failure` は空、restore は status・HEAD・index とも同じ。終わりの checkout X は `a280ffaf` で clean。
+  - XML: Build・Acquire・R1・R2・R3 とも root result `Passed`、total 1・passed 1・failed 0（test は `ContentUnitDemandCases.<case>`）。時刻は Build 21:52:33Z〜21:54:04Z、Acquire 21:55:24Z〜21:55:44Z、R1 21:56:21Z〜21:56:28Z、R2 21:57:07Z〜21:57:13Z、R3 21:57:50Z〜21:57:59Z。5 case の log に `Test run completed. Exiting with code 0 (Ok).` があり、`error CS` は無い。
+  - Build: 終了の stall（§6・§7 の前 4 回と同じ症状）。XML は 21:54Z に完成（Passed 1/1）。その後 Unity（PID 44824）が 1 thread で残り、20.14 秒で約 20.06 秒分の CPU が増えた（147.6 s → 167.7 s）。command line（checkout X の project、Build の filter、この case の XML と log）・作成時刻（21:52:03Z、case の開始 21:52:02Z の後）・親（PID 44060、この case の `run-tests.ps1` の pwsh。その親は driver の PID 38576）を CIM で確かめ、調査せずに `Terminate` で止めた（21:54:52Z、ReturnValue 0）。停止の note は run の `base/Build/1/runner-1/forced-stop-note.txt`。強制終了した取得なので、この case の step の `passed`・exit 0 は自然終了を示さない。
+  - Acquire・R1・R2・R3: 自然終了（step の `status=passed`・exit 0、Unity の終了コード 0）。
+  - record: run の外部 root の `units/rec/` と、その写しの run の `evidence/<case>/1/<record>.json`（build 11589 bytes、acquire 13334、r1 27865、r2 23094、r3 13953）。中身は読んでいない（照合は判断担当）。
+- 機械検査（main checkout、HEAD `992f1225`、(1) の実行中）: `pwsh tools/contract-audit.ps1` は errors 0・warnings 0（検査 1〜9）。`pwsh tools/docs-audit.ps1` は errors 0・warnings 3（検査 3。本書・`DEBUG_COMMAND_VISION.md`・`PLAY_CONTENT_RESOLUTION_PROGRAM.md`。本書の分は §8 の記録で出た物）。
+- 生の証拠の場所（main checkout の git 管理外。Artifact Storage へは上げていない）: (1) は `TestResults/056cf89e-56dd-4828-85a1-c5aaf2551c6b/`（`results.xml`・`unity.log`・`step.json`・`forced-stop-note.txt`）。(2) は `TestResults/scenario/s44b2/c-judge-4/`（`driver.jsonl`、`base/<case>/1/`（XML・Unity の log・step・Build の停止の note）、`evidence/<case>/1/`）。起動の標準出力と標準エラーは `TestResults/judge-c-4/`。
+- 実行していない物: 照合 script（判断担当）、evidence bundle の作成と保存（判断担当）、失敗した 1 件の再実行と原因の調査。
 
 ## 8. Phase C'
 
