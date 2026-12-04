@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-2。分割の計画 `CONTENT_UNIT_DELIVERY_PLAN.md` revision 1（owner 採用 2026-12-04）の S4-4b-2 の分は本書 §1・§2 に取り込み、計画書は本書の A3 の統合案の commit で削除した（計画書の harvest 先の指定どおり。中身は git の履歴にある）。分け方の判断は §2.5）
-- status: `C`（外部実装レビュー 1 巡目の指摘 1 の差し戻しの B の後の発見 C 3 巡目を終えた（§7「発見 C 3 巡目」。阻害する指摘なし）。次は判定 C の実行担当。C' 2 巡目は新しい head で行う）
+- status: `C`（外部実装レビュー 1 巡目の指摘 1 の差し戻しの B の後の head `336f2005` で、判定 C の実行（5 回目）を終えた（§7「判定 C の実行（5 回目）」。生の結果だけで合否は未判定）。次は判定 C の判断担当。C' 2 巡目は判定 C の後に行う）
 - branch: `claude/content-unit-on-demand`（`develop` の `22ea0570` から切った。PR の base は `develop`）
 - implementation base commit: `22ea0570`（`develop`、2026-12-04。S4-4b-1 の merge（PR #238）の後）。Phase B の開始の時（2026-12-04）`develop` は `22ea0570` から進んでいなかったので取り直していない
 - implementation head commit: `336f2005`
@@ -21,9 +21,9 @@
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。進行役が判定 C の evidence bundle と同じ head・同じ生の証拠から作った（1 巡目。108 file: 凍結版の本書（A3 `9b91e1a4`）、Phase B の実装結果（`491d65c3` の §6 だけ）、`docs/handoff/` を除く base..head の完全 diff、機械検査、全 EditMode 回帰の 2 run、`c-judge-2` の生の証拠。判定 C の照合 script・出力・所見、決定記録、差し戻しの節は入れていない）。進行役が別 process の `fetch` で取得と閲覧を確かめた（2026-12-05）。取得案内は所見から分離して、main checkout の git 管理外の取得案内の置き場にある。新しい head `a280ffaf` の 2 巡目の bundle は未生成（判定 C の後に進行役が作る）
 - 引継ぎ票:
   - owner の裁定（2026-12-05）: 判定 C 4 回目の全 EditMode 回帰の failed 1（`SourceClosurePublishTests…`。slice の差分の外）は、この slice の失敗でないので受容する。`develop` の test の修正と取り込みは行わない（判定 C 4 回目の「判定 C の後の進め方」の (1)(2) を取り消す）。外部レビューのため branch を push する（公開点の例外: owner の明示の指示）。
-  - 次の Phase・役割: 判定 C の実行担当（発見 C 3 巡目は阻害する指摘なしで終えた。§7「発見 C 3 巡目」）。巡の数え方: B と C の差し戻しは 3 巡目（上限 4 巡）、C' の指摘による差し戻しは 1 巡目のまま（上限 3 巡）。
-  - 次の作業: implementation head `336f2005` と同じ実装の HEAD で、owner の裁定 OD-2（§7）の判定必須を (1)(2) の順に、並行にせず流し、機械検査（`pwsh tools/contract-audit.ps1`・`pwsh tools/docs-audit.ps1`）と一緒に生の結果を §7「判定 C の実行（5 回目）」に書く。合否・GO/NO-GO は書かない。(1) §5 の起点 filter の回帰: `pwsh tools/run-tests.ps1 -Filter '<OD-2 に並べた 7 つの名前を | でつないだ正規表現>'`（§6 の B の起点 filter と同じ形。main checkout、空 filter の全 EditMode 回帰は流さない）。(2) Play の検証: `pwsh tools/s44b2-content-unit-demand.ps1 -RunId c-judge-5 -Head <336f2005 の完全な SHA>`（`git rev-parse 336f2005` の値を渡す）。その後は判定 C の判断担当（照合 script、GO なら evidence bundle）→ C' 2 巡目（進行役）。
-  - 読む範囲: 既定（Phase C: §0〜§8）。§7 は「owner の裁定（外部実装レビューの後の判定 C の範囲、OD-2）」「発見 C 3 巡目」と、手順の形の手本として「判定 C の実行（4 回目）」を先に読む。
+  - 次の Phase・役割: 判定 C の判断担当（実行担当は (1)(2) と機械検査を流し終えた。§7「判定 C の実行（5 回目）」）。巡の数え方: B と C の差し戻しは 3 巡目（上限 4 巡）、C' の指摘による差し戻しは 1 巡目のまま（上限 3 巡）。
+  - 次の作業: §7「判定 C の実行（5 回目）」の生の証拠（(1) 起点 filter の回帰 `32fe5fd4…`、(2) Play の検証 `c-judge-5`、機械検査）を読み、照合 script（前回までの `collate.py`・`synth.py` と DR-1 の読み方）を offline で実行して、OD-2 の判定必須の合否と GO/NO-GO を §7「判定 C（5 回目。判断担当）」に書く。Unity は実行しない。(1) は failed 1（`SceneDirectorTelemetryTests.BodyFailure_IsReplacedByExistingSpanAlertFailure`。slice の差分の外、判定 C 2 回目と同じ形）で、その扱いは判断担当が決める。`DispatchToTheMainThreadThrows_…` の 2 case の収録と `Passed`（発見 C 3 巡目の申し送り）も確かめる。GO なら evidence bundle を作る。その後は C' 2 巡目（進行役）。
+  - 読む範囲: 既定（Phase C: §0〜§8）。§7 は「判定 C の実行（5 回目）」「owner の裁定（外部実装レビューの後の判定 C の範囲、OD-2）」「発見 C 3 巡目」と、判断の形の手本として「判定 C（4 回目。判断担当）」「owner の裁定（判定 C 4 回目）」、(1) の失敗の前の読みとして「判定 C（2 回目。判断担当）」を先に読む。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。
   - 必要な権限: repo の読み書き。判定 C の実行担当は Unity の batch test（sandbox の外。起動の前に Unity の process が無いことを確かめる）。GO の時の evidence bundle の固定は判断担当で、Artifact Storage の事前承認の範囲（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。
   - 停止規則: 凍結済みのコマンドだけを実行し、条件を変えない。実行できない時は理由と一次証拠を §7 に書いて終える。
@@ -867,6 +867,26 @@ run id `b-opcheck-3`（commit `a280ffaf`、2026-12-05、driver `pwsh tools/s44b2
 #### 判定 C への申し送り（指摘ではない）
 
 - 修正は `ContentUnitSupply`（`OneStarMaker.Tests.Editor.Build.Units` が覆う供給）と同じ namespace の test に限られ、owner の裁定 OD-2 の「修正は起点 filter の内の code」に当たる。判定 C の (1) は OD-2 の起点 filter の回帰で、XML に `DispatchToTheMainThreadThrows_ReturnsTheLease_FailsTheRequest_AndALateContinuationDoesNothing` の 2 case（`False`・`True`）が収録され `Passed` であることを判断担当が確かめる。(2) の Play の検証の照合は前回までの script と DR-1 の読み方のまま（record の欄は変わっていない）。
+
+### 判定 C の実行（5 回目。実行担当、2026-12-05）
+
+- 種別: 判定 C の実行担当（外部実装レビュー 1 巡目の指摘 1 の差し戻しの後の head）。§0 の票のとおり、owner の裁定 OD-2 の判定必須 (1)(2) を並行にせず順に流し、機械検査と一緒に生の結果を書く。合否・GO/NO-GO は書かない（判断担当が書く）。照合 script と evidence bundle は作っていない。
+- 担当: Anthropic の、Phase B と同じ model の新しい session。独立性制約あり（owner 受容）。
+- 開始の照合: HEAD は起動指示の `edf0ab92ffd10296be9fa499250e195aeb1d0015` と一致し、作業ツリーは clean。implementation head `336f2005` は HEAD の祖先で、`336f2005..HEAD` の差分は本書だけ。PR #240 の状態ブロックの `引き継ぐ commit`（`edf0ab92`）と implementation base / head（`22ea0570` / `336f2005`）は §0 と一致した（PR の timeline の最新は 2026-12-04T22:16Z の外部実装レビューで、新着は無かった）。起動の前に Unity の process は無かった。
+- 実行の形: (1) を 22:44:25Z に `Start-Process` で切り離して起動し、Unity の process が無くなったのを確かめてから、(2) を 23:02:00Z に同じく起動した（どちらも sandbox の外、Unity 6000.6.9f1）。起動の標準出力と標準エラーは `TestResults/judge-c-5/`。
+- **(1) 起点 filter の回帰**（`pwsh tools/run-tests.ps1 -Filter 'OneStarMaker.Tests.BuildContent|OneStarMaker.Tests.Editor.Build.Units|OneStarMaker.Tests.ContentResolution|OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests|OneStarMaker.Tests.Editor.Build.RegisteredDirectoryProviderTests|OneStarMaker.Tests.Editor.Build.OverlayDirectoryProviderTests|OneStarMaker.Tests.SceneSystem'`、main checkout、HEAD `edf0ab92`。実装は `336f2005` と同じ）: invocation `32fe5fd4-c60c-4493-ad4f-6e7ac2160bdb`。
+  - XML: root result `Failed(Child)`、total 855、passed 854、**failed 1**、inconclusive 0、skipped 0。start 22:45:08Z、end 23:01:24Z。`results.xml` の SHA-256 は `8c82279c…70cb731`。log に `error CS` は無い。
+  - `ContentUnitDemandTests.DispatchToTheMainThreadThrows_ReturnsTheLease_FailsTheRequest_AndALateContinuationDoesNothing` は XML に `(False)`・`(True)` の 2 case が収録され、どちらも `Passed`。
+  - 失敗: `OneStarMaker.Tests.SceneSystem.SceneDirectorTelemetryTests.BodyFailure_IsReplacedByExistingSpanAlertFailure`（22:58:57Z、0.0068 s）。message: `System.InvalidOperationException : body failure`。stack の頭は test の throw（`SceneDirectorTelemetryTests.cs:285`）→ `TestSceneBase.OnLoadedImpl`（`TestSceneBase.cs:58`）→ `SceneBase.ExecuteLoaded`（`SceneBase.cs:284`）。判定 C 2 回目の失敗（§7「判定 C の実行（2 回目）」）・§6 の B の起点 filter の 1 件と同じ test・同じ message の形。file は `22ea0570..336f2005` の差分に無い（`git diff --stat` が空）。再実行はしていない。原因は調べていない。
+  - step: `status=failed`・exit 1（`failure`: 失敗したテストがあります／XML root result が Passed ではありません／Unity process が正常終了しませんでした: 2）。log に `Test run completed. Exiting with code 2 (Failed). One or more tests failed.` があり、Unity は自分で終わった（`run-tests.ps1` の pwsh が自分で返った。終了の stall は無く、止めていない）。
+- **(2) Play の検証**（driver `pwsh tools/s44b2-content-unit-demand.ps1 -RunId c-judge-5 -Head 336f2005a6445514646f3034ce7c3c6bcf554237`、checkout X は `336f2005` の detached で clean）: driver は `done` まで走った（標準エラーは空）。5 case とも `case-end` の `base` は `ok`、`failure` は空、restore は status・HEAD・index とも同じ。終わりの checkout X は `336f2005` で clean。
+  - XML: Build・Acquire・R1・R2・R3 とも root result `Passed`、total 1・passed 1・failed 0（test は `ContentUnitDemandCases.<case>`）。時刻は Build 23:03:35Z〜23:05:22Z、Acquire 23:06:47Z〜23:07:07Z、R1 23:07:46Z〜23:07:55Z、R2 23:08:35Z〜23:08:41Z、R3 23:09:20Z〜23:09:30Z。5 case の log に `Test run completed. Exiting with code 0 (Ok).` があり、`error CS` は無い。
+  - Build: 終了の stall（§6・§7 の前回までと同じ症状）。XML は 23:05:22Z に完成（Passed 1/1）。その後 Unity（PID 12412）が 1 thread で残り、20.17 秒で約 20.13 秒分の CPU が増えた（195.6 s → 215.7 s）。command line（checkout X の project、Build の filter、この case の XML と log）・作成時刻（23:02:06Z、case の開始 23:02:05Z の後）・親（PID 38824、この case の `run-tests.ps1` の pwsh。その親は driver の PID 25904）を CIM で確かめ、調査せずに `Terminate` で止めた（23:06:14Z、ReturnValue 0）。停止の note は run の `base/Build/1/runner-1/forced-stop-note.txt`。強制終了した取得なので、この case の step の `passed`・`terminationConfirmed` は自然終了を示さない（driver の record は外から止めた終了を区別しない。Harness README）。
+  - Acquire・R1・R2・R3: 自然終了（step の `status=passed`、Unity の終了コード 0）。
+  - record: run の外部 root の `units/rec/` と、その写しの run の `evidence/<case>/1/<record>.json`（build 11590 bytes、acquire 13334、r1 27865、r2 23094、r3 13953）。中身は読んでいない（照合は判断担当）。
+- 機械検査（main checkout、HEAD `edf0ab92`、(1) の実行中）: `pwsh tools/contract-audit.ps1` は errors 0・warnings 0（検査 1〜9）。`pwsh tools/docs-audit.ps1` は errors 0・warnings 3（検査 3。本書・`DEBUG_COMMAND_VISION.md`・`PLAY_CONTENT_RESOLUTION_PROGRAM.md`。前回と同じ）。
+- 生の証拠の場所（main checkout の git 管理外。Artifact Storage へは上げていない）: (1) は `TestResults/32fe5fd4-c60c-4493-ad4f-6e7ac2160bdb/`（`results.xml`・`unity.log`・`step.json`）。(2) は `TestResults/scenario/s44b2/c-judge-5/`（`driver.jsonl`、`base/<case>/1/`（XML・Unity の log・step・Build の停止の note）、`evidence/<case>/1/`）。起動の標準出力と標準エラーは `TestResults/judge-c-5/`。
+- 実行していない物: 照合 script（判断担当）、evidence bundle の作成と保存（判断担当）、失敗した 1 件の再実行と原因の調査、全 EditMode 回帰（OD-2 で流さない）。
 
 ## 8. Phase C'
 
