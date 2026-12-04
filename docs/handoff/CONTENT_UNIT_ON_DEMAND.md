@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-2。分割の計画 `CONTENT_UNIT_DELIVERY_PLAN.md` revision 1（owner 採用 2026-12-04）の S4-4b-2 の分は本書 §1・§2 に取り込み、計画書は本書の A3 の統合案の commit で削除した（計画書の harvest 先の指定どおり。中身は git の履歴にある）。分け方の判断は §2.5）
-- status: `C`（C' 1 巡目（`139d3cfe`）の CP-1（§8）を差し戻しの B が `a280ffaf` で直した（§6「差し戻しの B（C' 1 巡目）」）。C' の指摘による差し戻しの 1 巡目（上限 3 巡）。判定 C 4 回目は未完了（§7「判定 C（4 回目）」。CP-1 は直り Play の検証は期待どおり、全 EditMode 回帰は slice の外の非決定の test 1 件で failed 1）。次は進行役の `develop` の test の修正と取り込み）
+- status: `C'`（判定 C は `a280ffaf` で完了。全 EditMode 回帰の slice の外の非決定の test の失敗 1 件を owner が受容した（§7「owner の裁定（判定 C 4 回目）」）。外部レビューのため push 済み。次は C' 2 巡目（CP-1 の解消と修正差分）と外部レビューの反映）
 - branch: `claude/content-unit-on-demand`（`develop` の `22ea0570` から切った。PR の base は `develop`）
 - implementation base commit: `22ea0570`（`develop`、2026-12-04。S4-4b-1 の merge（PR #238）の後）。Phase B の開始の時（2026-12-04）`develop` は `22ea0570` から進んでいなかったので取り直していない
 - implementation head commit: `a280ffaf`
@@ -20,9 +20,9 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の判断担当（3 回目）が作った（base `22ea0570` / head `139d3cfe`。全 EditMode 回帰の 2 run、Play の検証の run `c-judge-2`、照合 script と出力、固定 diff、機械検査。中身は §7「判定 C（3 回目）」）。取得案内は main checkout の git 管理外の取得案内の置き場にあり、判断担当が別 process の `fetch` で取得と閲覧を確かめた（2026-12-05）。読み手は Phase D（C と C' の突合）。C' には渡さない（`383b34e3` の判定 C は NO-GO で head が変わったので、その head の bundle は作っていない）。C' の差し戻しで head が `a280ffaf` に変わったので、この bundle は前の head の物で、新しい head の bundle は未生成（判定 C 4 回目は未完了で作っていない。`develop` の取り込みの後の head の判定 C の判断担当が GO の時に作る）
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。進行役が判定 C の evidence bundle と同じ head・同じ生の証拠から作った（1 巡目。108 file: 凍結版の本書（A3 `9b91e1a4`）、Phase B の実装結果（`491d65c3` の §6 だけ）、`docs/handoff/` を除く base..head の完全 diff、機械検査、全 EditMode 回帰の 2 run、`c-judge-2` の生の証拠。判定 C の照合 script・出力・所見、決定記録、差し戻しの節は入れていない）。進行役が別 process の `fetch` で取得と閲覧を確かめた（2026-12-05）。取得案内は所見から分離して、main checkout の git 管理外の取得案内の置き場にある。新しい head `a280ffaf` の 2 巡目の bundle は未生成（判定 C の後に進行役が作る）
 - 引継ぎ票:
-  - 進行役の停止の記録（2026-12-05 07:10 JST）: 進行役は下の (1)（`develop` から別の branch を切って test を直し、PR を出す）を行わずに止めた。理由: owner の進行の指示で push は判定 C と C' の後に限られ、新しい branch の push と PR はその外にある。(1) の merge は owner なので、どちらにしても slice は owner の判断まで進まない。一次証拠: §7「判定 C の実行（4 回目）」の全 EditMode 回帰の XML（failed 1、`SourceClosurePublishTests.RecordThatExceedsTheManifestLimit_IsDroppedToVersionZero_WithOneWarning`）と「判定 C（4 回目）」の判断。実装 `a280ffaf` と記録 commit は push していない（C' が通っていないので公開点に当たらない）。owner が (1) を指示するか、別の扱い（下の票の手順を変える判断）を決めた後に、進行役が票の手順を再開する。
-  - 次の Phase・役割: 進行役（判定 C 4 回目は未完了。この slice の Phase ではない `develop` の test の修正と、その取り込み）。その後は判定 C の実行担当 → 判定 C の判断担当 → C' 2 巡目。巡は B と C の差し戻しが 2 巡目、C' の指摘による差し戻しが 1 巡目のまま（上限 4 巡・3 巡）。
-  - 次の作業: §7「判定 C（4 回目）」の「判定 C の後の進め方」の 1〜3。(1) `develop` から切った別の branch で、§7 の「`develop` の修正の範囲」(a)(b)（test 2 件を決定的にする。test だけ）を直し、base `develop` の PR を出す（owner の merge で入る）。(2) merge の後にこの branch へ `develop` を取り込み、§0 の implementation base / head 欄を取り込んだ `develop` の commit と取り込みの commit にして、票を判定 C の実行担当へ更新する。(3) 判定 C の実行担当が新しい head で (1)(2) を順に流し（凍結のコマンド。前回の実行担当の手順のとおり）、判断担当が新しい base..head の差分が `22ea0570..a280ffaf` と同じであることを確かめて判定し、GO なら evidence bundle を作る。その後に C' 2 巡目（進行役が blind bundle を作り直して起こす。前巡の指摘 CP-1 の解消と修正差分を中心に監査）。発見 C は挟まない（slice の修正は test だけで Runtime を変えていない）。
+  - owner の裁定（2026-12-05）: 判定 C 4 回目の全 EditMode 回帰の failed 1（`SourceClosurePublishTests…`。slice の差分の外）は、この slice の失敗でないので受容する。`develop` の test の修正と取り込みは行わない（判定 C 4 回目の「判定 C の後の進め方」の (1)(2) を取り消す）。外部レビューのため branch を push する（公開点の例外: owner の明示の指示）。
+  - 次の Phase・役割: Phase C'（2 巡目。進行役が起こす）と、PR の外部レビューの反映。巡は B と C の差し戻しが 2 巡目、C' の指摘による差し戻しが 1 巡目のまま（上限 4 巡・3 巡）。
+  - 次の作業: (1) `a280ffaf` の判定 evidence bundle は未生成（判定 C 4 回目は未完了として bundle を作らなかった）。C' 2 巡目の前に、全 EditMode 回帰 `056cf89e…` と Play の検証 `c-judge-4` の生の証拠と照合の出力から作る。(2) C' 2 巡目は、同じ生の証拠から所見を含まない blind bundle を作り、前巡の指摘 CP-1 の解消と `139d3cfe..a280ffaf` の修正差分を中心に監査する。(3) 外部レビューの指摘は、凍結済み条件・常時契約への違反根拠で分類し、阻害する物は差し戻しの B へ返す。
   - 読む範囲: 進行役は §0 と §7「判定 C（4 回目）」。次の判定 C の担当は既定（Phase C: §0〜§8）で、§7 は「判定 C の実行（4 回目）」「判定 C（4 回目）」と、判定 C 1 回目〜3 回目の判断担当の節（失敗の扱いの規則）を先に読む。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。
   - 必要な権限: repo の読み書き。`develop` の修正の PR の merge は owner。判定 C の判断担当は Unity を実行しない。GO の時の evidence bundle の固定は Artifact Storage の事前承認の範囲（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。
@@ -794,6 +794,12 @@ run id `b-opcheck-3`（commit `a280ffaf`、2026-12-05、driver `pwsh tools/s44b2
 2. merge の後、この branch に `develop` を取り込む。取り込んだ commit が新しい implementation head、取り込んだ `develop` の commit が新しい implementation base になる。新しい base..head の差分は今の `22ea0570..a280ffaf` の差分と同じであるはずで、次の判断担当が確かめる。
 3. 判定 C の実行担当（新しい session）が新しい head で (1)(2) を順に流す（2 回目・4 回目と同じ凍結のコマンド）。判定 C の判断担当（新しい session）が判定し、GO なら evidence bundle を作る。その後に C' 2 巡目（進行役が blind bundle を作る）。
 - 巡の数え方: B への差し戻しは無いので、B と C の差し戻しは 2 巡目、C' の指摘による差し戻しは 1 巡目のまま。
+
+### owner の裁定（判定 C 4 回目）
+
+- 2026-12-05、owner（root）。根拠: owner の会話「このスライスでのFailurでないなら受容で ただ外部レビューさせたいのでPushして」。
+- 判定 C 4 回目の全 EditMode 回帰（`056cf89e…`）の failed 1（`SourceClosurePublishTests.RecordThatExceedsTheManifestLimit_IsDroppedToVersionZero_WithOneWarning`。slice の差分の外。判定 C 1 回目と同じ形）を、残存リスクとして受容する。これで `a280ffaf` の判定 C は、Play の検証（`c-judge-4`、164 検査で失敗 0）・CP-1 の修正の確認・機械検査とあわせて **GO（owner 受容つき）** とする。受け入れ境界の判断なので担当ではなく owner が決めた（SKILL「人間に返す判断」）。
+- 非決定の test 2 件（上と `SceneDirectorTelemetryTests.BodyFailure_IsReplacedByExistingSpanAlertFailure`）を決定的にすることは、後続の入力（Phase D で program へ移す）。
 
 ## 8. Phase C'
 
