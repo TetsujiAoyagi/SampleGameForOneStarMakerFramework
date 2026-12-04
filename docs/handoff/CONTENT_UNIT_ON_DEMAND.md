@@ -34,7 +34,7 @@
     - push と PR の状態ブロックの更新は進行役が行う。担当は push せず、PR 本文を編集しない。
     - 発見 C・判定 C・差し戻しの B の担当が Phase B と同じモデルの別 session である時は、§7（B は §6）に「独立性制約あり（owner 受容）」と記録する。
     - 判定 C は実行担当と判断担当を別の session にする。実行担当は凍結済みのコマンドだけを実行し、判断担当は実行しない。Unity の長い run は実行担当が `Start-Process` で切り離し、10 分以内の確かめを繰り返して待つ（turn を終えると session が終わるため）。終了の stall は Harness README の停止規則で扱う。
-    - 取得案内（Evidence の reference と hash）は main checkout の git 管理外の `docs/agents/evidence-guides/` に置く。担当が別の worktree で動く時は同じ相対 path を使う。
+    - 取得案内（Evidence の reference と hash）は、これまでのスライスと同じ main checkout の git 管理外の置き場に置く（path はこの文書に書かない）。担当が別の worktree で動く時は同じ相対 path を使う。
 
 ### 実測の方法
 
