@@ -2,7 +2,7 @@
 
 ## 0. メタデータ
 
-- type: slice。status: Phase A、revision 0、A3 統合案。未凍結。
+- type: slice。status: Phase A、revision 1、外部レビュー反映後の A3 統合案。未凍結。
 - branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: 未固定。
 - owner: 依頼者。risk: normal（test-only、Runtime の契約・依存・寿命・公開 API を変えない）。created: 2026-12-04。expires: 完了または revision 置換。
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、`docs/handoff/STREAMING_S9_PROGRAM.md` §3・§9、および S-9-4a の A1。
@@ -28,35 +28,53 @@
 
 最低条件 — 不変条件:
 
-- I1: 正遅延の模型で各 Tick の Add 保留は MaxInFlight 以下、duplicate は 0、Add は空き枠を競合する未ロード desired の距離順（同距離は ordinal identity 順）で出す。違反を fixture の除外で隠さない。既存経路: `IssueAddsForDesired`、`IssueAdd` の非同期完了、backend の pending と重複 counters。即時完了 backend の性質を正遅延の上限に一般化しない。
+- I1: 正遅延の模型で各 Tick の Add 保留は MaxInFlight 以下、duplicate は 0、`IsLoaded` 照会数は候補数以下、Add は空き枠を競合する未ロード desired の距離順（同距離は ordinal identity 順）で出す。違反を fixture の除外で隠さない。既存経路: `IssueAddsForDesired`、`IssueAdd` の非同期完了、backend の pending と重複 counters、全候補の `IsLoaded`。即時完了 backend の性質を正遅延の上限に一般化しない。照会数の上限は現行方式の回帰 guard であり、将来の索引化を禁じる契約ではない。
 - I2: 停止後の B4 条件成立域では期限内に収束し、収束後の窓で retain 外 resident と保留が残らない。短い往復・複数 Focus・遠方 resident を含む。既存経路: `IssueRemovesOutsideRetain`、Add/Remove の in-flight と配送、Metrics の P/Q と window。配送後も残る状態を確認する。
 - I3: 計測と検算で政策の入力を変えず、記録 decorator は要求を変更せず転送し、未完成 run や未計測を成功・0 と扱わない。既存経路: runner の snapshot、backend の `AdvanceTick`、要求のカウンタ、oracle と Metrics。計測経路は runner と異なるため同じ fixture で発行集合・配送と最終集合を比較する。非記録 run の要求順は観測不能であり同値を主張しない。
 
 最低条件 — 成立条件:
 
 - S1: 独立 oracle と手計算可能な反例で件数の定義を確かめ、短い列で少なくとも program §11 の 6 反例を既定 suite に追加する。長い列は短い複数区間の繰返しを含め、全区間を判定する。長さは fixture ごとに固定し、10,000 候補 × 5,000 Tick の raw 全保持は要求しない。
-- S2: Editor Mono の同期 `controller.Tick`（模型 backend の呼出しを含む）の時間・実行 thread の確保と IsLoaded 照会数の条件付き基準を、初回、発行中、停止後の収束中、収束後 50 Tick に分けて残す。候補 54 / 1,000 / 10,000 で局所条件を揃え、Focus と desired はそれぞれ比較を別にする。Unity 版、package lock hash、機械、backend、設定、入力、warm-up、反復、区間の標本数と分布、要求数を記録する。時間や 0 byte は合否の閾値にしない。
+- S2: Editor Mono の同期 `controller.Tick`（模型 backend の呼出しを含む）の時間・実行 thread の確保と IsLoaded 照会数の条件付き基準を、初回、移動中、停止後の収束中、収束後 50 Tick に分けて残し、要求あり Tick と静かな Tick も別に集計する。候補 54 / 1,000 / 10,000 で局所条件を揃え、Focus と desired はそれぞれ比較を別にする。Tick 時間と候補数で正規化した ns/候補を区別し、後者は候補単体の独立費用とは呼ばない。Unity 版、package lock hash、機械、backend、設定、入力、warm-up、反復、区間の標本数と分布、要求数を記録する。時間や 0 byte は合否の閾値にしない。
 - S3: S-9-4a が照合できるよう、入力・tick 番号・P/Q の意味・独立 oracle の desired / retain と resident / pending / 発行の数、backlog、発行待ち、初回ロード待ち、stale completion、cancel 後残留を既存 Metrics の定義どおり保存する。時間の測定区間に oracle・snapshot・記録処理を含めない。
+
+S3 の検算用には短い代表列として、(a) 枠が満杯で A が desired に残り続け、後に発行・配送される、(b) 既ロード A が desired 外・retain 内に留まる、(c) retain 外へ移動後に Add が配送され、その後 retain に再入して Remove される、の 3 列を作る。各 Tick の入力、oracle の desired / retain の ID、P/Q の loaded・pending Add / Remove の ID、要求と配送の kind・ID・順序、待ちの区間・stale と再入・窓の値を記録し、手計算による期待と照合する。継続中・未完了と確定 0 を別に表す。同じ件数でも待つ ID を入れ替えた列では待ちの期待値が変わることを確認する。例 (c) は A の中心 0、半径 1 / 2、MaxInFlight 1、Add 遅延 2・Remove 遅延 4、Focus を Tick 0 に 0、Tick 1〜2 に 100、Tick 3 以後に 0 とする。Tick 0 に Add、1 に Remove、2 に retain 外で Add 配送、3 に retain 再入、5 に Remove 配送を期待し、stale 1・再入 1・未ロードまで 3 Tick と独立に照合する。全 workload の raw 全件を永続化する仕組みは作らない。
 
 受け入れ条件:
 
-1. I1: P/Q と配送を検算し、全 Tick の上限・duplicate・距離順を検査。人工的な逆順と duplicate を入れた負例が検出される。距離 ties は ordinal、境界内外と同値を個別に試す。
+1. I1: P/Q と配送を検算し、全 Tick で `Q.Calls − P.Calls ≤ 候補数`、Add 保留上限・duplicate・距離順を検査する。照会数は snapshot の Peek によって増やさない。正遅延・正常模型では、P の eligible = oracle desired − P.loaded − P.pendingAdd − P.pendingRemove を距離・ordinal で並べ、先頭 `min(eligible数, MaxInFlight − P.pendingAdd数)` 件を期待する。decorator の同 Tick の Add identity 列と完全一致し priority が 0 から連番であることを検査する。単なる列の整列判定や未発行の近距離との比較では代用しない。空き 1 で同距離 A/B の B だけを発行、空き 2 で近い A を飛ばし B/C を発行、空きがあるのに全件未発行、逆順、priority 不正、二重照会、duplicate は各負例として検出し、正常 prefix・枠満杯の空列・eligible 空の空列は成功とする。境界内外と同距離を個別に試す。
 2. I2: retain-only の帯では desired 外でも retain 内の resident を残し、retain 外で配送された Add を stale completion と数える既存定義に従う。既にロード済みの resident が retain の外に出る事は別の `retain 外 resident` として窓で数え、stale completion と混同しない。収束は停止以降、P で desired ⊆ resident ⊆ retain かつ Add / Remove 保留が 0 で、同じ Tick の発行が 0 の最初の Tick。収束後 50 Tick の窓を明示し、窓不足は未成立。B4 `D + ceil(need/M) * A`（D=max(A,R)）の成立前提は benchmark 定義 §5.4 を適用、停止時 need は desired の未ロードまたは Remove 保留。前提が満たせない fixture は B4 の合格に数えず別に報告する。
-3. I2: Add 遅延より短い往復、別 Focus の始点と重なる teleport、desired が枠の数十倍の排出全区間、候補が多い時の遠方 resident の回収、境界・同距離をそれぞれ検査。短い人工列の期待は実装を呼ばず fixture の座標・配送予定から導く。長い列は tail まで検査し、途中の違反を仕込む負例も落ちること。
+3. I2: Add 遅延より短い往復、別 Focus の始点と重なる teleport、desired が枠の数十倍の排出全区間、候補が多い時の遠方 resident の回収、境界・同距離をそれぞれ検査。遠方 resident は初期状態で注入せず、同じ runner で先に Add を配送してから移動させて回収を確かめる。短い人工列の期待は実装を呼ばず fixture の座標・配送予定から導く。長い列は tail まで検査し、途中の停止区間で残留し最後だけ回復した負例も落ちること。
 4. I1/I2: oracle の double と Controller の float の比較域は、測定前に入力座標と距離・半径・競合する距離の差から独立に判定し、float 丸めを考慮した一致の根拠を残す。単なる同じ式の再実装や任意の許容差だけを一致の証明としない。実 Controller の発行集合も独立 oracle と照合し、根拠がない境界は曖昧と分類し B4 の合格に数えない。境界専用反例は実際の float の期待と double の差を別に記録する。
 5. I3/S2: 時間と確保を取る run は、時計・確保の読みと Tick の間に観測・ログ・集合複製を置かず、前後の同一 thread の差分を取る。配送とその継続は外。warm-up 後に新規 fixture を反復し、冷開始と定常を分ける。計測器の空区間を併記し、測定限界に近い結果を記す。模型受付の確保を含む。測定不能な値は理由付き未測定で S2 未成立。
 6. S2: 少なくとも候補数 3 水準、Focus 数 1 対複数、desired 数の疎密、移動・停止を比較。候補数比較では近傍配置・経路・desired / retain を一致させ、遠方候補のみを足す。比較が成立しない反復は値ごと報告し比較から除く理由を記す。中央値・p95・p99・最大、標本・反復数、要求数を区間別に示し、小標本は明示。繰返しのばらつき以下の差を傾向として断言しない。
 7. I3/S3: 同一入力で記録有無の request identity・kind の集合と配送列・配送後集合が一致し、別の記録反復で取得した順序が独立の期待に一致する。oracle の手計算例で desired / retain と P/Q を照合し、後続に観測時点と対応を残す。漏れた記録・不正入力は失敗で、0 として埋めない。
 
-測定 fixture の初期仕様: identity はゼロ埋め 5 桁の連番、体積中心は先頭 54 件を `(4*(i-27),0,0)`、以降は `(10000+4*(i-54),0,0)`、i は 0 始まり。残りの volume サイズは全件同一。候補 54 / 1,000 / 10,000 の比較では同一の先頭 54 件と経路を使い、遠方の追加候補は全 Tick の全 Focus の retain 外と確認する。基準は Focus `(0,0,0)`、load / unload 半径 12.5 / 20.5、MaxInFlight 4、Add / Remove 遅延 2 / 3 Tick。Focus 数の対照は同じ位置の第 2 Focus を追加し desired / retain 不変を確認、別位置の複数 Focus は構造 fixture で扱う。desired の対照は半径 40.5 / 48.5 とする。移動対照は 1 Focus が Tick 0〜16 に毎 Tick x を 1 ずつ進み、その後 x=16 で止まる。静止・移動は別 fixture。各条件は別の warm-up 反復の後に新しい backend / Controller で 5 反復し、初回から 160 Tick 以上実行し、収束後 50 Tick まで到達しない場合は最大 500 Tick まで続ける。500 Tick で窓が完成しなければ未成立とする。冷開始は JIT warm-up 後の新 fixture の Tick 0、process 初回 JIT は対象外。時間比較は run と区間ごとの値・ばらつきを残す。境界と同距離の特別 fixture はこの曲線の比較と切り離す。
+測定 fixture の初期仕様: identity はゼロ埋め 5 桁の連番、体積中心は先頭 54 件を `(4*(i-27),0,0)`、以降は `(10000+4*(i-54),0,0)`、i は 0 始まり。残りの volume サイズは全件同一。候補 54 / 1,000 / 10,000 の比較では同一の先頭 54 件と経路を使い、遠方の追加候補は全 Tick の全 Focus の retain 外と確認する。基準は Focus `(0,0,0)`、load / unload 半径 12.5 / 20.5、MaxInFlight 4、Add / Remove 遅延 2 / 3 Tick。Focus 数の対照は同じ位置の第 2 Focus を追加し desired / retain 不変を確認、別位置の複数 Focus は構造 fixture で扱う。desired の対照は半径 40.5 / 48.5 とする。移動対照は 1 Focus が Tick 0〜16 に毎 Tick x を 1 ずつ進み、その後 x=16 で止まる。静止・移動は別 fixture。各条件は別の warm-up 反復の後に新しい backend / Controller で 5 反復し、Tick 0〜159 を実行する。160 Tick に収束後 50 Tick の窓が収まらなければ未成立。冷開始は JIT warm-up 後の新 fixture の Tick 0、process 初回 JIT は対象外。時間比較は run と区間ごとの値・ばらつきを残す。境界と同距離の特別 fixture はこの曲線の比較と切り離す。
 
 測定結果は `TestContext.Out` の機械可読な 1 行 1 record として出し、XML output と raw log を同じ evidence に保存する。条件開始・完了と期待件数を出し、完了欠落・件数不一致は未成立。条件 ID・反復・Tick・区間・対象版・時間と thread 確保 byte・要求数・照会数、条件 manifest と区間集計を区別する。停止後の区間は収束 Tick c を件数用の別反復の Metrics で求め、1 回目の Measure の後に `[c+1,c+50]` で 2 回目を呼び窓を確認する。測定反復では区間外で記録した発行・配送・状態とその境界を照合し、異なれば比較不能として残す。初回ロード・移動・停止後収束・収束後 50 Tick は重複しないよう、静止 fixture は初回から c までを初回ロード、移動 fixture は 0〜16 を移動、17〜c を停止後収束、いずれも c+1〜c+50 を静穏とする。存在しない区間は空として記録し 0 標本の分位数を出さない。分位数は nearest-rank、標本数と p99 が最大と一致する小標本を明記。byte/Tick と 5 Hz 換算の byte/秒は別の単位で記録する。全 Tick・要求あり Tick・静かな Tick（要求も直前配送も 0）の分布も別に出す。
 
-runner は全候補距離辞書を毎 Tick 保持するため、件数検証の 1 反復は候補数×Tick 数を最大 1,000,000 とする。長い連続列は 1,000 候補以下で 500 Tick 以上とし、単一 runner の最初から末尾まで検査する。10,000 候補は時間測定の専用経路で 160 Tick 以上を流し、runner による件数照合は初期からの最大 100 Tick の独立 run で行う。区間に分けた別 run を連続列と偽らない。10,000 候補の収束窓を件数 runner で取れない場合は未成立とし、最小限の対応を A に返す。
+長い構造列は単一 runner で少なくとも 500 Tick、1,000 候補以下とする。fixture は停止 Tick s、次の移動の開始 Tick n を各回に宣言する。各回について初期 Tick 0 から n−1 までの prefix を Metrics に渡し、返る収束経過 Tick に s を足して絶対 Tick c を得て、同じ prefix を `[c+1,c+50]` で再度測る。各 B4 対象区間は s から少なくとも上界の末まで Focus が固定され、その間の条件から導いた上界を検査する。上界が経過する前に移動する区間は別分類し、B4 成功にも失敗にも数えない。B4 対象区間では c が無い、c−s が上界超過、窓の末が n−1 を超える、または窓の残留・保留・要求が非 0 なら、その停止の検査は失敗。全 Tick の I1 はその区分によらず検査する。途中の窓だけ残留し最終窓は正常な負例で途中の失敗を検出する。
+
+runner は全候補距離辞書を毎 Tick 保持するため、件数検証の 1 反復は候補数×Tick 数を最大 2,000,000 とする。測定反復は全条件を Tick 0〜159 の 160 Tick に固定する。10,000 候補も別の連続 runner で同じ 160 Tick（1,600,000 候補・Tick）を収集し、測定反復と全区間の発行集合・配送列・P/Q 状態を照合する。比較の snapshot と記録は同期 Tick の計時・確保区間外で行い、測定環境への影響を manifest に明記する。160 Tick に必要な収束と窓が収まらない、あるいはこの保持量で実行できない場合は未成立とし A に返す。保持量の実機上の成立は未確認であり、Phase C の実行で確認する。区間を分けた別 run を連続列と偽らない。
 
 収束の成立域の確認は測定結果とは別反復で行う。B4 は少なくとも基準・移動・desired 過多の各 fixture で適用可能で、各結果が上界以内であることを必須とする。成立域の不一致を事後に適用除外として隠さない。測定 fixture が独立 oracle と一致しない場合は fixture の前提不成立として S2 未成立とし、A に戻す。
 
 計測は確保読取→時刻読取→Tick→時刻読取→確保読取の順で行う。`GC.GetAllocatedBytesForCurrentThread` の既存 Editor test の使用実績はあるが、今回の thread・分解能・pool warm-up と出力経路は未検証。GC collection count の前後差は測定区間外で読み、発生 Tick を除外しない。空区間と同程度の値は分解不能とし、時間の特性値として報告するが差を主張しない。各反復の中央値の最小〜最大をばらつきとして示し、比較対象の範囲が重なる場合は方向を断言しない。欠測、全必須反復が揃わない、必要な区間が空、比較用の条件が一致しない場合は S2 未成立。静止 fixture の移動区間のように存在しない区間は対象外である。
+
+測定ケースの正本は `scale54`・`scale1000`・`scale10000`・`focus2`・`dense`・`move` の 6 条件、各 5 反復、各 160 Tick（計 4,800 Tick）。最初の 3 条件は基準設定の候補数だけが異なり、他の 3 条件は `scale54` に対し Focus 数・半径・移動をそれぞれ一つだけ変える。測定前の独立な座標検算では静止基準の desired 7 / retain 11、dense は desired 21 / retain 25、同位置 Focus の追加では集合不変であることを確認する。これは fixture の確認であり Controller の実測・収束の証拠ではない。
+
+### Phase C が正例と負例を区別する条件
+
+| 観点 | 正例が満たす期待 | 不正を作った場合に失敗する条件 |
+|---|---|---|
+| guard | 上の eligible prefix・優先度・照会上限を満たす列、枠満杯の空列 | 近い候補や同距離の先頭の省略、空き枠での未発行、逆順、priority 不正、候補数+1 照会、duplicate をそれぞれ検出 |
+| 収束と窓 | 指定停止ごとの c が上界以内、完全な 50 Tick 窓の全値が 0 | 終端 1 Tick 欠落、上界+1 の収束、途中の窓だけ残留・保留・要求が非 0 の各列を検出 |
+| 数値と Metrics | 固定 fixture の算術に根拠があり、短い代表列で独立期待に一致 | 境界の不一致・曖昧さを成功にしない。desired を retain の代わりに使う誤り、待つ ID の入替、stale 再入の欠落を検出 |
+| 集計と記録 | `[1,2,3,4,5]` の nearest-rank 中央値 3・p95 5・p99 5、毎 Tick 2 byte の 5 Hz 換算 10 byte/s。6 条件×5 反復×160 Tick の一意な記録 | 区間・分位数・単位の誤り、重複 Tick、欠番、終了 record 欠落、予定外の条件、NaN・負の時間や負の確保を検出。0 標本を 0 分位数にしない |
+| 実行と証拠 | 固定 head の必須 case が実際に実行され、正常終了し、生 XML と記録が揃う | 0 件、Skipped / Inconclusive、必要 case の欠落、記録と test の対象・条件の不一致、異常終了・強制停止は GO にしない |
+
+負例は、不正入力・異常な記録を合否判定の単位へ与え「拒否・不成立になった」ことを assert する正常な test である。意図的に失敗する Unity test を含めて suite を失敗させるのではない。正例も同じ判定経路で受理する。判定 C は test の Passed だけを根拠にせず、固定条件と上表を元に XML の case 名・実行結果、記録の条件・反復・Tick の集合と完了数、代表列の期待値を照合する。失敗・欠測をゼロ埋めしない。測定値自体が大きいことや正常な stale completion を違反として扱わない。
 
 後続: 実観測モデルの値と wire/DebugStudio は S-9-4a、SceneDirector 層は契機成立時の S-9-3、Player とゲーム評価は S-9-5/6 と W-8、改善判断は S-9-7。測定領域外・重い payload には一般化しない。
 
@@ -76,7 +94,8 @@ GO: I1〜I3 と S1〜S3 の全証拠が揃い AC1〜7 に違反なし。NO-GO: �
 | 新規 measurement test | 0 / 約 250–400 | 計測 orchestration・区間集計・記録。測定区間は Tick のみ、集計の純粋な test を分離。永続化は test 結果の出力のみ |
 | 新規 test-only backend decorator | 0 / 約 100–150 | 模型への要求 identity・kind・priority を別反復で順序どおり記録し、そのまま転送。所有者は test の一反復、寿命は backend と同じ。転送値と完了 task を変えず、同一入力の非装着反復と発行集合・配送・最終状態を比較する。順序の逆転と同距離 tie の負例で記録・判定を検証。計時反復には装着しない |
 | MetricsTests / RunnerTests | 348 / +60、302 / +60 | retain-only と window の手書き列、runner と独立期待の対照。既存と同じ変更理由で共置 |
-| Metrics / Runner / Oracle / backend | 241 / +0、73 / +0、48 / +0、352 / +0 | 既存の模型・独立計数・配送・snapshot。欠陥や新たな責務が必要なら B は A に戻す |
+| Runner | 73 / 約 +20–40 | 現在は内部で模型を構築して直接 Controller に渡すため、test-only の差替口を追加する。runner が元の模型を引き続き所有し P/Q・配送を読み、Controller には必要時だけ同じ模型へ転送する decorator を渡す。既定の constructor と既存 test の動作は変えず、記録あり／なしの同入力比較で検証。公開 Runtime API は変えない |
+| Metrics / Oracle / backend | 241 / +0、48 / +0、352 / +0 | 既存の独立計数・集合計算・模型。欠陥や新たな責務が必要なら B は A に戻す |
 
 測定と構造判定は独立に変わるため分離。500 行・3 責務・50% 増の警報は実装時に実測して再評価し、行数だけを目的に分割しない。UnityEngine の Vector3 があるため純 .NET 独立実行は主張しない。
 
@@ -84,16 +103,16 @@ GO: I1〜I3 と S1〜S3 の全証拠が揃い AC1〜7 に違反なし。NO-GO: �
 
 1. 独立 oracle と手書きの反例、負例で件数を検証。2. 要求順 decorator を既存 backend の外側に置き、6 構造 fixture と短い区間からなる長い列を追加。3. 測定専用の実行と集計を分け、同入力の記録有無で発行集合・配送・最終状態を比べる。無記録 run では順序を観測できないため順序の一致は主張せず、順序は独立した記録反復と仕様の期待で判定する。4. 結果と manifest を保存する。
 
-測定ルートで backend の受付に伴う確保、時計解像度、cold/warm と配送区間を区別する。Runtime の変更、assembly 依存追加、モデルの新しい能力、受入境界変更が必要なら A に戻す。1 万候補の短い件数 run の窓が成立しなければ A に戻す。別 run の断片をつないで連続 run の証拠とはしない。
+測定ルートで backend の受付に伴う確保、時計解像度、cold/warm と配送区間を区別する。Runtime の変更、assembly 依存追加、モデルの新しい能力、受入境界変更が必要なら A に戻す。1 万候補の 160 Tick 件数 run と窓が成立しなければ A に戻す。別 run の断片をつないで連続 run の証拠とはしない。
 
 ## 5. テストとレビュー計画
 
 - 単体: oracle の retain 境界、P/Q の独立期待、集計器の固定配列、欠測と負例。実 Controller の要求と収束を test-only backend で検査。
 - 必須 case の固定名: 既定 suite に `S92_AC1_OrderAndPending`、`S92_AC2_RetainAndConvergence`、`S92_AC3_ShortRoundTrip`、`S92_AC3_OverlappingFocus`、`S92_AC3_SaturatedDrain`、`S92_AC3_FarResident`、`S92_AC3_BoundaryAndTie`、`S92_AC3_LongSequence`、`S92_AC4_NumericDomain`、`S92_AC7_Observation` と、それぞれの該当負例、`S92_Aggregation` を置く。明示測定は `S92_AC5_6_Measurement`。test case parameter 展開の実際の XML leaf 名と件数は B で記録し C が上記の全名の存在と各条件の実行を照合する。0 件・欠番を合格としない。
-- 判定必須: `pwsh tools/run-tests.ps1 -Filter 'OneStarMaker.Tests.Streaming'` の XML から必要 case の名前・件数・Passed を確認。明示測定 fixture は完全名を含む別 filter で実行し、0 件・Skipped・Inconclusive を成功としない。step、XML、Unity log、stdout、対象 SHA、測定記録を同じ run に保全。判定候補 head で実施する。
+- 差し戻し中の起点 filter: `S92_`（発見 C が目的に応じて変更可）。判定必須: 通常 Streaming の filter は `OneStarMaker\.Tests\.Streaming\.(?!.*S92_AC5_6_Measurement)` を使い、明示測定 fixture は完全名を含む別 filter で実行する。namespace 全体の filter は `[Explicit]` にも一致すると測定が走りうるため使わない。XML から通常 run に測定 fixture が含まれず、別 run に測定 fixture の全条件が含まれることを確認する。必要 case の名前・件数・Passed を照合し、必要 case の 0 件・Skipped・Inconclusive を成功としない。step、XML、Unity log、stdout、対象 SHA、測定記録を同じ run に保全。判定候補 head で実施する。
 - 全 EditMode の適用除外案: test-only で Runtime に変更がなく、Streaming 既存 test と新規 guard・測定を全て実行するため。周辺 asmdef・fixture cleanup を差分と同 process の後続 test で確認する。変更範囲が広がれば再検討。無関係 VFX 25 inconclusive の過去の受容を今回の合格根拠に流用しない。
 - 検証経路: Phase C の実行担当が対象 checkout の Editor 非占有を確認し、`tools/Harness/README.md` の native stall 停止規則を読んで標準 runner を使う。各 fixture から保存された入力・各区間の記録と XML を C/C' に渡し、判定担当が AC と対応付ける。自然終了と process exit を確認し、強制停止を合格に使わない。
-- 未知経路: `[Explicit]` を目的の完全名 filter で実行し必要 case・記録を取得できるか、確保 API が対象 Unity Mono で使えるか、measurement output が保存できるかは未確認。初回確認は Phase C の実行担当。失敗なら原因を特定し、境界変更が必要なら A に戻す。既存 Harness は Explicit の部分一致例を確認済みだが本 fixture は未検証。
+- 未知経路: 通常 filter の否定先読みが Unity の testFilter で意図どおり選別できるか、`[Explicit]` を完全名 filter で実行し必要 case・記録を取得できるか、確保 API の分解能、measurement output と 160 Tick の独立 runner を取得できるかは未確認。初回確認は Phase C の実行担当。XML に通常 filter から測定が除外されない・必要 case が欠ける場合、別の成立する filter で再実行し、選択集合を検証する。要求範囲や判定が変わる場合は A に戻す。既存 Harness は Explicit の部分一致例を確認済みだが本 fixture は未検証。
 - 高コスト証拠: なし（Player・人間操作・外部サービスなし）。判定 C の照合 script: なし。判定は XML と記録を受入条件・固定 fixture から独立に照合し、test 自体が出した成功文字列だけに依拠しない。
 - 機械検査: docs-audit、contract-audit、git diff --check。人間による目視条件なし。
 - A0/A1 主担当: Codex / GPT-6 / OpenAI。C' は A/B/C に不参加の別担当を予約し、独立性を選定時に記録する。
@@ -103,7 +122,10 @@ GO: I1〜I3 と S1〜S3 の全証拠が揃い AC1〜7 に違反なし。NO-GO: �
 - 目的レビュー: Codex / GPT 系 / OpenAI（具体モデル名不明）。目的と利用者の原文だけを渡し、ファイルを読まずに評価。入力 SHA-256 `9c647002b287ed4d1094e8c041aa5122d4908a92258feaf53368ef7635adb4be`。軸の独立比較、入力・環境・ばらつき、長い列の実際の検査、独立な検算、利用者の手入力を増やさない事を採用し §1・§2・§5 に反映。交互作用の全面網羅と raw 永続基盤は費用に比べ当面の問いを超えるため採らず、説明不能な差が出れば program §11 の契機で再検討。
 - アーキテクチャゲート: Codex / GPT 系 / OpenAI（具体モデル名不明）。clean base `a34d482c836cc25decba2f26ab9d6985b4293a75`、A1 copy SHA-256 `fca9c00732ff952bd7137e043e8a87269ba4c76f162c829debd7d789f7eecd0a` を照合。既存 runner は要求の順序を保存しない指摘を採用し、test-only decorator の責務と記録反復を追加。stale / 収束が既存 Metrics の定義と食い違う指摘を採用し、§2 を既存定義に整合。非記録 run の順序一致は検証不能なので主張しない。
 - 測定と合否レビュー: Claude Opus 5.5 / Anthropic。同じ base と同じ A1 copy を閲覧し、他レビュー未閲覧。最初の試行は固定 copy への権限不足で未実施、読取対象の directory を明示した 2 回目でレビュー。B1〜B3 は上記と同じ理由で採用。M1 は runner の入力先頭条件と memory の指摘を採用し、連続列を小さい候補数、10,000 候補は時間経路と短い件数 run に分ける。M2 は float 領域の独立根拠と曖昧分類を採用するが、任意の 1e-5 だけでは保証できないため固定閾値案は不採用。M3/M4 は区間と確保分類、二段階の窓を採用。M5/M6 は失敗・未測定と統計、GC・warm-up の定義を採用するが、空区間費用の任意閾値を GO 条件にせず分解能の限界として示す。M7 は同位置 Focus で他条件を固定。M8 は必須名・記録完了と件数を明記。m1/m2/m4 は採用、m3 は集合の検査に加え順序を直接守る test-only decorator を採用。m5 は担当とモデルの記録が workflow の HANDOFF 必須項目であり、program の担当割当を追加するものではないため不採用。
-- A3 統合: Codex / GPT-6 / OpenAI。Phase A のレビューは実装・測定の証拠ではない。外部レビュー前、A3 は未凍結。
+- 外部レビュー（PR #239、revision 0 / `916d68b`）: P1〜P3 と N1 を採用。照会上限、eligible prefix の完全一致と負例、停止ごとの prefix と窓、ID を含む 3 つの代表列を §2 に追加。遠方 resident は同一 runner でロードしてから移動。長い列を分割 run にする案は採らない。
+- Phase C 経路の追加点検（revision 0、Codex / GPT 系 / OpenAI、独立担当。具体モデル名不明）: 数だけでは ID ごとの待ちと stale を再計算できない点を採用し、短い代表列は ID・要求・配送を保存する。全 workload の raw 保存は program §11 の不採用判断を維持する。1 万候補の先頭 100 Tick 以後は独立 oracle の確認経路が明記されない点を受け、測定と独立 run とも 160 Tick に変更。1,600,000 候補・Tick の保持が実環境で成立するかは未検証。主担当の追加確認で、runner は decorator を注入できないこと、広い namespace filter が Explicit 測定も選択しうることを確認し、test-only の差替口と filter の選別検証を計画した。期待 fixture の座標は独立な小計算で 54 / 1,000 / 10,000 候補とも基準 desired 7 / retain 11、dense 21 / 25 と一致。Unity と Controller の実行は行っていない。
+- revision 1 の再点検（同じ独立担当、作業中 copy）: 通常 filter の backslash が二重で必要 case に一致しない指摘を採用し、一重に修正。通常 case に一致し測定 case を除外することを .NET 正規表現で確認。Unity の testFilter と 160 Tick の資源成立は未確認。
+- A3 統合: Codex / GPT-6 / OpenAI。Phase A のレビューは実装・測定の証拠ではない。revision 1 は未凍結で、修正後の確認を受ける。
 
 ## 6. Phase B 実装結果
 
