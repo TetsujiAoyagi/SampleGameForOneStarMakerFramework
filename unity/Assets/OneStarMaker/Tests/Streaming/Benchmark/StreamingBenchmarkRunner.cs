@@ -33,6 +33,10 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
         private bool _started;
 
         public StreamingBenchmarkRunner(StreamingCandidateSet candidates, StreamingPolicySettings settings, int addDelay, int removeDelay)
+            : this(candidates, settings, addDelay, removeDelay, null) { }
+
+        internal StreamingBenchmarkRunner(StreamingCandidateSet candidates, StreamingPolicySettings settings, int addDelay, int removeDelay,
+            Func<ISceneStreamingBackend, ISceneStreamingBackend>? decorate)
         {
             if (addDelay <= 0 || removeDelay <= 0) throw new ArgumentOutOfRangeException(nameof(addDelay), "差分から要求を復元するには両遅延が正である必要があります。");
             _candidates = candidates;
@@ -40,7 +44,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             var ids = new List<string>();
             foreach (var candidate in candidates.Candidates) ids.Add(candidate.Identity);
             _backend = new StreamingBenchmarkBackend(ids, addDelay, removeDelay);
-            _controller = new WorldStreamingController(candidates, settings, _backend);
+            _controller = new WorldStreamingController(candidates, settings, decorate == null ? _backend : decorate(_backend));
         }
 
         public Observation Tick(IReadOnlyList<Vector3> focuses)
