@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-2。分割の計画 `CONTENT_UNIT_DELIVERY_PLAN.md` revision 1（owner 採用 2026-12-04）の S4-4b-2 の分は本書 §1・§2 に取り込み、計画書は本書の A3 の統合案の commit で削除した（計画書の harvest 先の指定どおり。中身は git の履歴にある）。分け方の判断は §2.5）
-- status: `C'`（判定 C は implementation head `139d3cfe` で GO（§7「判定 C（3 回目）」）。次は Phase C'）
+- status: `B`（C' 1 巡目（`139d3cfe`）が阻害する指摘 CP-1 を挙げた（§8）。C' の指摘による差し戻しの 1 巡目（上限 3 巡）。次は差し戻しの B）
 - branch: `claude/content-unit-on-demand`（`develop` の `22ea0570` から切った。PR の base は `develop`）
 - implementation base commit: `22ea0570`（`develop`、2026-12-04。S4-4b-1 の merge（PR #238）の後）。Phase B の開始の時（2026-12-04）`develop` は `22ea0570` から進んでいなかったので取り直していない
 - implementation head commit: `139d3cfe`（差し戻しの B の 2 巡目の修正 commit。1 巡目の修正 commit は `383b34e3`、Phase B の実装 commit は `e2fa2749`）
@@ -18,15 +18,15 @@
 - Phase A snapshot の取得案内・状態: 作らない（§5 の合成の場合 C-1〜C-26 と期待の答えは、本書の人間が読む規則として凍結した。機械向けの期待値 file と A3 凍結 script は無い。判定 C の照合 script は offline 実行で、判定 C が凍結版から書く）
 - Phase B result snapshot の取得案内・状態: 未保存（動作確認の run `b-opcheck-1`（`e2fa2749`）と `b-opcheck-2`（`383b34e3`）の record・XML・log と、B 2 巡目の `-Filter` の XML・log は B の手元（run の外部 root、`TestResults/scenario/s44b2/<run id>/`、`TestResults/<invocation id>/`）にだけある。Artifact Storage へは上げていない。判定 C は自分の run で取り直す）
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の判断担当（3 回目）が作った（base `22ea0570` / head `139d3cfe`。全 EditMode 回帰の 2 run、Play の検証の run `c-judge-2`、照合 script と出力、固定 diff、機械検査。中身は §7「判定 C（3 回目）」）。取得案内は main checkout の git 管理外の取得案内の置き場にあり、判断担当が別 process の `fetch` で取得と閲覧を確かめた（2026-12-05）。読み手は Phase D（C と C' の突合）。C' には渡さない（`383b34e3` の判定 C は NO-GO で head が変わったので、その head の bundle は作っていない）
-- C' blind bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。進行役が判定 C の evidence bundle と同じ head・同じ生の証拠から作った（1 巡目。108 file: 凍結版の本書（A3 `9b91e1a4`）、Phase B の実装結果（`491d65c3` の §6 だけ）、`docs/handoff/` を除く base..head の完全 diff、機械検査、全 EditMode 回帰の 2 run、`c-judge-2` の生の証拠。判定 C の照合 script・出力・所見、決定記録、差し戻しの節は入れていない）。進行役が別 process の `fetch` で取得と閲覧を確かめた（2026-12-05）。取得案内は所見から分離して、main checkout の git 管理外の取得案内の置き場にある
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C'（独立監査。進行役が起こす。§5 の C' 用に予約した担当）。高コスト証拠は無いので、この head の C' が最終 C'。
-  - 次の作業: C' の起動の前に、判定と同じ入力から C' blind bundle を作って固定する（§7「判定 C（3 回目）」の C' blind bundle の段落。判定 C の所見・照合 script・決定記録、§6 の差し戻しの節を入れない）。C' は implementation base `22ea0570` / head `139d3cfe` を blind 入力だけで監査し、§8 に書く。
-  - 読む範囲: C' は所定の blind 入力だけ（phase-c-prime.md）。bundle を作る担当は §0、§5、§6、§7「判定 C（3 回目）」。
+  - 次の Phase・役割: Phase B（C' の指摘による差し戻しの 1 巡目。上限 3 巡。B と C の差し戻しは別に数えて 2 巡目まで使った）。
+  - 次の作業: §8「C' 1 巡目」の CP-1（`ContentUnitDemandCases.cs` の `ProbeState` の同一性の判定に `ReferenceEquals` を使っている。AGENTS.md の偽 null の契約）を B 適応で直す。同じ形が本スライスの差分の他の test（例: `ContentUnitCases.cs` の `sameInstance`）にあれば、本スライスで変えた行かを確かめ、変えた行なら同じく直す（変えていない既存の行なら §6 に事実だけ書く）。修正 commit を切り、`-Filter` で `OneStarMaker.Tests.Editor.Build.Units` を流し、機械検査（contract-audit・docs-audit）を流す。Play の検証の case を変えるので、driver で動作確認（Build・Acquire・R1・R2・R3）を新しい run id で取り直す。§6 に「差し戻しの B（C' 1 巡目）」として修正 commit・test・結果・動作確認の生の観測と期待との差を書く（§6 に §7・§8 の所見を転載しない。指摘の番号だけで指す）。出口で implementation head 欄を修正 commit の SHA にし、この票を次の担当へ更新する: 判定 C の実行担当（新しい head で §5 の判定必須テスト (1) 全 EditMode 回帰と (2) Play の検証を並行にせず順に流す）→ 判定 C の判断担当（`139d3cfe` からの修正の差分の確認、照合、判定、GO なら新しい head の evidence bundle）→ C' 2 巡目（進行役が blind bundle を作り直して起こす。前巡の指摘の解消と修正差分を中心に監査）。発見 C は挟まない（修正は test だけの見込み。Runtime を変えた時は発見 C を挟む）。
+  - 読む範囲: 既定（差し戻しの B: §0〜§8）。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。
-  - 必要な権限: repo の読み書き（自分の worktree で commit まで）、bundle を作る担当は Artifact Storage の `evidence stage` と `fetch`（非仮想化の pwsh、sandbox の外。task `s4-4b-2-content-unit-on-demand` は開始済み）。C' は同じテストの再実行を必須にしない。
-  - 停止規則: §2.7 の判定定義と停止規則に従う。B と C の差し戻しは 2 巡目まで使った（上限 4 巡）。C' の指摘による差し戻しは別に数えて上限 3 巡。設計判断を足さない。
-  - 引き渡さないもの: C' の blind bundle に §7 の所見を入れない（C' は判定 C の後に進行役が起こす）。
+  - 必要な権限: repo の読み書き（自分の worktree で commit まで）、Unity 6000.6.9f1 の batch のテスト実行（`run-tests.ps1`。Harness README の停止規則を先に読む）。資格情報・Artifact Storage は要らない。
+  - 停止規則: 修正に §4 の「Phase B から Phase A へ差し戻す条件」が要れば、条件と一次証拠を §6 に書いて返す。設計判断を足さない。
+  - 引き渡さないもの: C' の blind bundle に §7 の所見を入れない（C' 2 巡目の bundle は進行役が作る）。
   - push と PR: 実装の push は公開点の規則（publish-and-history.md）で、判定 C と C' の後。
   - 進行の条件（Phase C 一式、2026-12-05 から。進行役が書いた。各担当は従う）:
     - owner は答えられない。担当は確認を求めず、止める時は停止規則に従い、理由と一次証拠をこの HANDOFF に書いて終える。
@@ -716,7 +716,47 @@ run id `b-opcheck-2`（commit `383b34e3`、2026-12-05、driver `tools/s44b2-cont
 
 ## 8. Phase C'
 
-未着手
+（進行役の記録、2026-12-05。以下の「C' 1 巡目」の本文は、C' の担当の最終メッセージをそのまま写した。直したのはモデルの行だけ。）
+
+- 実施: 2026-12-05 05:46〜05:50（JST）。packet は main checkout の外（進行役の scratchpad）に置いた。`bundle/` は C' blind bundle を `fetch` した写しで、加工していない（`diff -r` で取得物と一致）。他は head `139d3cfe` の `git archive`（`docs/handoff/` は program だけ）、規則の写し、指示書。C' に PR・可変な HANDOFF・§7 は渡していない。
+- 起動の前のプローブ: 2026-12-05 の 02 時台（判定 C の 2 回目の実行の間）のプローブは利用上限（05:42 に回復と表示）。05:45 のプローブは通り、本番の log の冒頭にも上限の行は無かった。
+- 進行役の確認: CP-1 の 3 か所（`ContentUnitDemandCases.cs:483`・`:484`・`:504`）を head で読み、`ProbeState` が `ScriptableObject` であることを確かめた。
+
+### C' 1 巡目（最終 C'）
+
+- 種別: 最終 C'（高コスト証拠なし）。対象 base `22ea05702295fbba652ea841e750eb22de274f2c` / head `139d3cfed7cb66bcbe6c36e65c6b79f5d2bd3af1`
+- 使用した入力: C' blind audit bundle（所見を含まない）と head の source。規則全文、凍結 HANDOFF §1〜§5、完全 diff、contract/docs audit、全 EditMode 回帰 2 run、Play の Build・Acquire・R1・R2・R3 の XML・log・record、変更された Runtime・test・driver を読んだ。
+- 監査結果: 阻害する指摘あり
+
+#### 現在の問いを阻害する指摘
+
+- **CP-1**
+  - 違反する条件・契約: `source/AGENTS.md` の Unity 側 C# における、破棄されうる `UnityEngine.Object` への `ReferenceEquals` 使用禁止。
+  - 一次証拠: `source/unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/ContentUnitDemandCases.cs:483-484,504`。`ProbeState` は `ScriptableObject`（`source/unity/Assets/OneStarMaker/Tests/ContentUnitProbes/ProbeState.cs:14`）。
+  - 順序: R1/R3 の Play 中に `ProbeState` を取得し、`state`・`driver`・`throughProbe`・`throughBoot` を同一性判定する際、Unity オブジェクトに対して `ReferenceEquals` を実行する。オブジェクトが native 破棄済みでも C# 参照だけが残る場合、Unity の偽 null 契約を迂回する。
+  - 修正の方向: 3 箇所の同一性判定を Unity の `==` に置き換え、必要な値については先に `!= null` で確認する。監査証拠の意味を保つため、破棄済みオブジェクトを同一実体として記録しない形にする。
+
+#### 後続スライスの入力
+
+- 実データでの root でない依存 asset の native identity 衝突。
+- 別 process が同一 cache root を操作する場合の競合。
+- 取得・追加区間の待ち時間最適化。
+- Play 入口からの bootstrap 供給と先読み policy（S4-4b-3）。
+- 単位分割 revision への上書き対応（S4-4b-4）。
+
+#### 残存リスク
+
+- 最終回帰の 1 回目には既存の `SceneDirectorTelemetryTests.BodyFailure_IsReplacedByExistingSpanAlertFailure` の失敗があり、2 回目は `failed=0` で通過した。今回の変更箇所に直接結び付く失敗とは確認できないが、回帰環境の不安定性は残る。
+- Player、IL2CPP/AOT、stripping は対象外で未検証。
+- Unity の再起動・テスト再実行は行っていない。
+
+#### 監査できなかった範囲
+
+- packet 外の repository、remote、PR、network は未確認。
+- Unity の起動およびテストの再実行はしていない。
+- `bundle/` の file は変更していない。
+
+- 使用した担当・モデル: OpenAI Codex CLI（codex-cli 0.174.0）、モデル `gpt-5.6-luna`、effort medium（起動の log の冒頭の値。担当が最終メッセージに書いた「GPT-5、effort: high」は誤りで、進行役が log の値に直した）。独立性: Phase A〜C に関与していない系列。
 
 ## 9. Phase D
 
