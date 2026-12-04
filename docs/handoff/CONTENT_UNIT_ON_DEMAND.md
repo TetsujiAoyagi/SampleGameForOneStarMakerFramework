@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-2。分割の計画 `CONTENT_UNIT_DELIVERY_PLAN.md` revision 1（owner 採用 2026-12-04）の S4-4b-2 の分は本書 §1・§2 に取り込み、計画書は本書の A3 の統合案の commit で削除した（計画書の harvest 先の指定どおり。中身は git の履歴にある）。分け方の判断は §2.5）
-- status: `C`（Phase B の実装と動作確認を終えた。次は発見 C）
+- status: `B`（発見 C の 1 巡目で差し戻した。§7。次は差し戻しの B）
 - branch: `claude/content-unit-on-demand`（`develop` の `22ea0570` から切った。PR の base は `develop`）
 - implementation base commit: `22ea0570`（`develop`、2026-12-04。S4-4b-1 の merge（PR #238）の後）。Phase B の開始の時（2026-12-04）`develop` は `22ea0570` から進んでいなかったので取り直していない
 - implementation head commit: `e2fa2749`（Phase B の実装 commit）
@@ -20,12 +20,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C（発見 C）。
-  - 次の作業: implementation head `e2fa2749` を §2.4・§3・§5 と照らしてレビューし、発見を §7 に書く（phases-and-handoff.md の発見 C）。§6 の B 適応と「動作確認」の期待との差を読み、設計の逸脱か B 適応かを分ける。判定必須テスト（§5 の全 EditMode 回帰と Play の検証）は判定 C の担当で、発見 C は必要なら起点 filter で確かめる。
-  - 読む範囲: 既定（§0〜§6）。
+  - 次の Phase・役割: Phase B（発見 C からの差し戻し。B と発見 C の間の 1 巡目。上限は 4 巡）。
+  - 次の作業: §7 の「現在の問いを阻害する指摘」C-F1〜C-F4 を B 適応で直す。C-F3 は §7 の決定記録 DR-1 の読み方で record を取る。各指摘の「確かめ」を offline の test で示し（C-F2 で窓を決定的に作れなければ理由を書く）、起点 filter（§5）と機械検査を流す。Play の検証の case を変えるので、driver で動作確認（Build・Acquire・R1・R2・R3）を新しい run id で取り直し、§6 に修正 commit・test の名前・結果・動作確認の生の観測と期待との差を追記する。§6 には §7 の所見を転載しない（指摘の番号だけで指す）。出口で implementation head 欄を修正 commit に更新し、この票を次の担当（発見 C の 2 巡目）へ書き換える。
+  - 読む範囲: 既定（差し戻しの B: §0〜§8）。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。
   - 必要な権限: repo の読み書き（自分の worktree で commit まで）、Unity 6000.6.9f1 の batch のテスト実行（`run-tests.ps1`。[Harness README](../../tools/Harness/README.md) の停止規則を先に読む）。資格情報・Artifact Storage は要らない。
-  - 停止規則: 発見が §4 の「Phase B から Phase A へ差し戻す条件」に当たれば、条件と一次証拠を §7 に書いて返す。設計判断を足さない。
+  - 停止規則: 修正に §4 の「Phase B から Phase A へ差し戻す条件」が要れば、条件と一次証拠を §6 に書いて返す。設計判断を足さない。
   - 引き渡さないもの: なし。
   - push と PR: 実装の push は公開点の規則（publish-and-history.md）で、判定 C と C' の後。
   - 進行の条件（Phase C 一式、2026-12-05 から。進行役が書いた。各担当は従う）:
@@ -444,7 +444,43 @@ run id `b-opcheck-1`（commit `e2fa2749`、2026-12-04、driver `tools/s44b2-cont
 
 ## 7. Phase C
 
-未着手
+### 発見 C 1 巡目（2026-12-05）
+
+- 種別: 発見 C。GO 判定はしない。
+- 対象: base `22ea0570`・implementation head `e2fa2749` の commit の差分（`git diff 22ea0570 e2fa2749`。Runtime 20 file、test 15 file、driver 1）と §6 の動作確認の観測。evidence bundle は使っていない（未生成。発見 C は commit で固定した差分で行った）。
+- 担当: Anthropic の、Phase B と同じ model の新しい session。独立性制約あり（owner 受容）。
+- 開始の照合: HEAD は起動指示の `00fb39fc` と一致し、作業ツリーは clean。`e2fa2749` は HEAD の祖先で、`e2fa2749..HEAD` の差分は本書だけ。PR の状態ブロックは進行の条件により読んでいない（照合は進行役）。
+- 実行した検査: `pwsh tools/contract-audit.ps1` は errors 0・warnings 0。`pwsh tools/docs-audit.ps1` は errors 1・warnings 2。error は本書の §0 の 37 行（検査 2「公開面が手元層（git 管理外）を参照している」）で、進行役が `00fb39fc` で書いた進行の条件の行（実装の差分ではない。§6 の時点の docs-audit は 0）。warnings は別の HANDOFF の既存の物。変更・追加した `.cs` の先頭の `#nullable enable` と、`record` の型・`Task.Delay`・`Thread.Sleep`・`ZLogger` の追加は grep で 0 件。
+- 流したテスト: なし。下の指摘で差し戻しが決まったので、起点 filter も判定必須テストも流していない。指摘は全て code の行と順序で示した（C-F1 は UniTask の継続が同期で走ることを package の source で確かめた）。修正後の head で B が起点 filter を流す。
+- 構造適合: §3 の責務と実際の member は一致する（供給・層・session・gate・取得・検証・供給元・準備・route・loader）。asmdef の参照の追加は無く、Editor の API は Runtime に無い。行数は計画より多い（`ContentUnitSupply.cs` 473（計画 約 260）、`ContentDirectoryLayers.cs` 574（約 490。500 を越えた）、`ContentDirectorySession.cs` 680（約 630）、`ContentRevisionGate.cs` 440（約 370））。層の増分は `AppendUnits` と、その検査の部品（`NativeIds`・`AppendResult`）で、変わる理由は単位の層の登録と検査の 1 つなので、分けない。供給の増分は入れ子の状態の型（受け渡し・待ち手・組・保留点）と観測の記録で、責務は 1 つ。どれも阻害しない。
+- §6 の B 適応 1〜9: 全て B 適応として受け入れる（設計の逸脱ではない）。1 は D-8 の「`Provider` は null」と字面が違うが、internal の getter で、単位の session に route を作る今の呼び手は `Provider` を読まないので意味は変わらない。
+- §6 の動作確認の期待との差: 1 は C-F3（証拠の欠落。決定記録 DR-1）。2 は C-F4。3（R3 の終わりの root C に `u2` が在る）は設計どおり。保留点は取得と lease の中の検証の後に在り（D-7）、install は完了した物で半端ではなく（N2）、導出の規則はこの欄を見ない。
+- §6 の起点 filter の 1 件の失敗（`SceneDirectorTelemetryTests.BodyFailure_IsReplacedByExistingSpanAlertFailure`）: この slice の変更集合に SceneSystem の file は無い。判定 C の全 EditMode 回帰で見る。阻害の根拠は無い。
+
+#### 現在の問いを阻害する指摘
+
+| # | severity・category | 指摘 | 違反する条件 | 一次証拠 | 修正先 |
+|---|---|---|---|---|---|
+| C-F1 | major・semantic | Play 停止と同期の終了で、追加の待ちの load が受付の拒否を受けずに native へ渡る | D-5（待たされた load は session が止まると待ちから戻り、受付を確かめ直し、止まっていれば native へ渡らない）、D-11、AC-6 の (iii)、N5 | 下の C-F1 | B 適応 |
+| C-F2 | major・semantic | 終わった組に後から合流した待ち手が、成功も失敗も受けずに残る | D-7 の失敗の伝え方（組が失敗すれば全ての待ち手が失敗し、後の独立の要求は新しい組で取り直す。停止で終わった待ち手は停止の失敗を受ける）、P4 | 下の C-F2 | B 適応 |
+| C-F3 | major・証拠 | AC-P1 の「`ProbeState` は `Boot` と `SceneU1` から同じ 1 つの実体」「追加の後も `ProbeState` の実体は変わらない」を示す観測が record に無い | AC-P1、§5 の導出 (5)、§5「判定できない形を残さない」（必須の証拠の欠落） | 下の C-F3 | B 適応（DR-1） |
+| C-F4 | minor・test | R3 の record の `requests` に、1 つの `TexU2` の要求が 2 つの entry で入る | §5「record の値の出所」「判定できない形を残さない」（1 つの要求が 2 つに読める） | `ContentUnitDemandCases.cs:426`（`AssetAsync` は始めに entry を足す）と `:220`（同じ物を `texU2.Result` でもう一度足す） | B 適応 |
+
+- **C-F1 の一次証拠と順序:** `ContentDirectorySession.cs:653-654`（`CompletePlayStop` は `StopSupply()` の後に `_accepting = false`）、`:476`（`BeginSynchronousShutdown` も同じ順）、`:462-463`（`StopAndDrainAsync` も同じ順。AssetManagement の明示 close は先に `BeginStop` が受付を止めるので当たらないが、session の `CloseAsync`・`StopAndDrainAsync` を直接呼ぶと当たる）、`:309-313`（`StopSupply` は `EndAppendWait` で `UniTaskCompletionSource.TrySetResult` を呼ぶ）。UniTask（`com.cysharp.unitask` の `UniTaskCompletionSource.TrySignalCompletion`）は継続をその場で同期に呼び、`WaitWhileAppendingAsync`（`:316-320`）の継続も load の `async UniTask` も同期で再開する。順序: (1) 供給を付けた単位の session で、`Boot` の Scene の load を native で保留する（発行中 1）。(2) `u2` を要求し、組が main thread へ渡り、`RunSectionAsync` が `BeginAppendWait` の後に `WaitForOperationsDrainedAsync` で待つ。(3) 登録済みの単位の asset の load が `WaitWhileAppendingAsync` で待つ。(4) `AssetManagement.CompleteContentDirectoryPlayStop` → `CompletePlayStop` → `StopSupply` → `EndAppendWait` の中で (3) の load が再開し、`_accepting` がまだ真なので `EnsureAccepting` を通り、`BeginOperation`・`ResolveForLoad`・native の load を始める。(5) その後に `_accepting = false`。test の穴: `StopDuringTheAppendWait_EndsTheWaitingLoadWithoutTheNativeLoad_AndRunsNoSection`（`ContentUnitDemandTests.cs:425`）は、受付を先に止める `BeginStop` だけを通す。修正の方向: 停止の各経路で、受付を止めてから待ちを起こす（例: `StopSupply` の中で `EndAppendWait` の前に `_accepting = false`）。確かめ: 同じ test を `CompletePlayStop`・`BeginSynchronousShutdown`・`StopAndDrainAsync` の直接の呼び出しでも通す。
+- **C-F2 の一次証拠と順序:** `ContentUnitSupply.cs:115-116`（合流は `_running` に単位が含まれるかだけを見て、組の記録の状態を見ない）、`:341-351`（`Finish` は状態を `_sync` の中で変え、待ち手の一覧の写しを lock の外で取って終える）、`:221-223`（`_running` を外すのは worker の thread で、`Finish` の後。区間の失敗では `Done` の継続が thread pool へ回った後）、`:161`（`Stop` は、handoff が `SectionOwned` の組の待ち手を終えない）。順序: (1) 組 `{u2}` の区間で追加が失敗し（例: AC-2 の native の id の重なり）、main thread の `RunSectionAsync` が `Finish(Failed)` で待ち手を失敗させて `Done` を終える。worker の継続（`_running = null`）は thread pool に回る。(2) 同じ main thread で、worker の継続より前に、別の loader の要求が `TexU2` を求める（`FindAsync` は同期で終わるので、`PrepareAsync` まで await を挟まない）。`HasUnit("u2")` は偽で、`_running` はまだ (1) の組なので、`AddWaiter` で合流する。(3) その待ち手は (1) の写しに入っていないので完了しない。(4) 後の `Stop` も、`_running` が外れていれば、または handoff が `SectionOwned` なら、この待ち手を終えない。要求は待ち手の token の取消でしか終わらない。worker の thread の失敗（取得の失敗、lease の中の検証の失敗）でも、`Finish` と `_running = null` の間に同じ窓がある。修正の方向: 合流は、走っている組の記録の状態が `Running` の時だけにする（`Finish` は状態の変更を `_sync` の中で先に行うので、それより後の要求は待ちの列に入り、次の組になる）。
+- **C-F3 の一次証拠:** fixture の `Boot` の probe は key を持たない（`Tests/Editor/ContentUnits/Fixture/Boot/Boot.unity:153-154` の `_stateKey`・`_groupKey` は空。key を持つのは `SceneU1.unity:155-156` だけ）。`UnitProbe` は key が空なら何も引かない（`Tests/ContentUnitProbes/UnitProbe.cs:45`）。R1 の `Probe(round, "before-add"/"after-add", bootProbe)`（`ContentUnitDemandCases.cs:315`・`:336`）の `stateEntityId` は前後とも 0（§6 の期待との差 1）。`SameStateAsync` の `throughBoot` も null（`:322-323`）で、`sameInstance` は driver と `SceneU1` の probe だけを比べる。追加の前に `ProbeState` を載せて保持した物が無いので、0 と 0 の一致は何も示さない。修正の方向: DR-1 のとおり、R1・R2 とも `Boot` の Scene の後・(a) の前に、driver が `ProbeState` を key で要求して handle を保持し、`EntityId` と値を記録する。(c) の後に、保持した物が `== null` でないこと、`EntityId` と値が変わらないこと、(b) の driver と `SceneU1` の probe の `EntityId` と等しいことを記録する。fixture の asset は変えない。
+
+#### 決定記録
+
+- **DR-1（発見 C 1 巡目、2026-12-05。適用はこの差し戻しの後の判定 C から）:** §5 の導出 (5) の「`ProbeState` の `EntityId` は追加の前と同じ」と、AC-P1 の「`ProbeState` は `Boot` と `SceneU1` から同じ 1 つの実体」「追加の後も `ProbeState` の実体は変わらない」は、`Boot` の Scene の probe ではなく、`Boot` の Scene を載せた後・最初の追加の前に driver が key で読んで保持した `ProbeState` で読む。`Boot` の probe の値（追加の前後の比較）は今のまま使う。理由: fixture の `Boot` の probe は `ProbeState` を引かない（fixture の asset は変えない約束）ので、凍結した字面の観測元はこの fixture で値を持たない。条件が守る主張は N1 の「足す前に載せて保持している物は、追加の後も壊れない」と P2 の「状態を持つ物は 1 つ」で、追加の前に載せて保持した物はこの主張を直接に観測する。観測できない欄を観測できる欄に替えるだけで、合否の意味は変えない。
+
+#### 後続スライスの入力
+
+- なし。
+
+#### 進行役への連絡（実装の指摘ではない）
+
+- §0 の 37 行（進行の条件の取得案内の置き場）が docs-audit の検査 2 の error になる。担当は進行の条件を書き換えないので、進行役が直す。B の出口の機械検査はこの 1 件で error 1 になる。
 
 ## 8. Phase C'
 
