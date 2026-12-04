@@ -56,7 +56,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **Streaming の S-9（計測と観測）:** `STREAMING_S9_PROGRAM.md` は `SEASON_WORLD_DESIGN.md` §6 の S-9 全体の `program`（owner 採用 2026-12-01、PR #232。同日の PR #233 で目的を「OSM と DebugStudio で使えるテレメトリ基盤」に改め、スライス列を改稿した。owner の採用は 2026-12-02）。診断の問いから決めた観測、3 層の参照実験（純政策 / 実 SceneDirector と合成 Scene / 実経路）、5 種類の終了条件（構造の不変条件、参照条件の特性値、回帰の基準、観測の能力、ゲームの評価）、スライス列（S-9-2、S-9-4a〜4d、S-9-5〜S-9-7。S-9-1 は取り下げ、S-9-3 は保留）を持つ。実装キューではなく、各スライスは着手時に HANDOFF を切る。owner は root、期限は 2027-01-31 または置換 revision。harvest 先は `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、Architecture §12・§28・§21 §9〜§11・§05 §5.12、DebugStudio の CLI の README。`STREAMING_POLICY_BENCHMARK.md` はその付属の定義書で、完了済みの S-9a-1・2・2b（PR #218・#229・#230）が作った純政策の測定器（模型 backend、oracle、runner、件数の値）の定義と申し送りだけを持つ。2026-11-27 の 7 スライスの列（S-9a-3〜6）と S-9b・S-9c の区分は、この program に置き換えた。
 
-**S4-4b の分割計画:** `CONTENT_UNIT_DELIVERY_PLAN.md` は `PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-4b を、1 つの revision を単位に分けて build・install する S4-4b-1 と、要求の時点の install と登録の S4-4b-2 に分ける `plan`（revision 1、owner 採用 2026-12-04）。実装キューではなく、各スライスは着手時に HANDOFF を切る。owner は root、期限は 2027-01-31 または両スライスの HANDOFF への取り込み。harvest 先は program §8 の 2 行と両スライスの A0。
+**S4-4b-2 の作業指示:** `CONTENT_UNIT_ON_DEMAND.md` は `PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-4b-2 の `slice` の HANDOFF（Phase A）。S4-4b の分割計画（owner 採用 2026-12-04）はこの HANDOFF と完了した S4-4b-1 に取り込み、計画の文書は削除した。
 
 **参照フライトの予備確認:** `STREAMING_REFERENCE_FLIGHT_SPIKE.md` は、取り下げた S-9-1 の計画で確かめた事実の `research` の記録。実装指示ではない。owner は root、期限は 2027-01-31 または S-9-5 の HANDOFF への取り込み。harvest 先は S-9-5 の A0。
 
