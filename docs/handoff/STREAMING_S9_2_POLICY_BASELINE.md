@@ -2,12 +2,12 @@
 
 ## 0. メタデータ
 
-- type: slice。status: Phase B 完了、発見 C 再レビュー待ち。revision 3 は凍結済み。
+- type: slice。status: Phase C の発見 C 再レビュー完了、判定 C 待ち。revision 3 は凍結済み。
 - branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: `cde8872c98c958ef175aceee11e875117a091665`。
 - owner: 依頼者。risk: normal（test-only、Runtime の契約・依存・寿命・公開 API を変えない）。created: 2026-12-04。expires: 完了または revision 置換。
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、`docs/handoff/STREAMING_S9_PROGRAM.md` §3・§9、および S-9-4a の A1。
-- A3 凍結記録: owner が 2026-12-04 に計画確認後の凍結と B 開始を承認。revision 2 は B 限定の早期疎通経路を追加、revision 3 はその実行で判明した通常 filter を変更する。受入境界は変えない。revision 3 Phase A snapshot と B 早期疎通の原記録、B の限定検証記録はローカル固定済み、受取未確認。取得案内は同一 PC の `handoff-guides/s-9-2` にあり、旧通常 XML を含む早期疎通と B 限定検証の双方を次担当に渡す。Phase B result（B4 通常 filter run）の XML・step・Unity log・observation・runner stdout/stderr は Artifact Storage にローカル固定し、B 担当が fetch と期待 hash 照合を確認した。発見 C 担当の取得・閲覧は未確認。取得案内は同一 PC の `handoff-guides/s-9-2` にある。C 判定 evidence / C' blind bundle は未生成。
-- 引継ぎ票: 次は発見 C の再レビュー。対象実装は `cde8872c98c958ef175aceee11e875117a091665`。B4 の凍結通常 Streaming filter は 252 leaf 全て Passed し、前回失敗した `S92_AC7_RepresentativeTraces` も Passed。前回失敗 XML と今回 XML の leaf 名集合は 252 件で一致した。実装・受入境界は変更していない。取得案内は同一 PC の `handoff-guides/s-9-2` にあり、Artifact Storage の reference と期待 hash を使って fetch・照合後に閲覧する。正式測定、判定 C、C' は未実施。
+- A3 凍結記録: owner が 2026-12-04 に計画確認後の凍結と B 開始を承認。revision 2 は B 限定の早期疎通経路を追加、revision 3 はその実行で判明した通常 filter を変更する。受入境界は変えない。revision 3 Phase A snapshot と B 早期疎通の原記録、B の限定検証記録はローカル固定済み、受取未確認。取得案内は同一 PC の `handoff-guides/s-9-2` にあり、旧通常 XML を含む早期疎通と B 限定検証の双方を次担当に渡す。Phase B result（B4 通常 filter run）の XML・step・Unity log・observation・runner stdout/stderr は Artifact Storage にローカル固定し、B 担当が fetch と期待 hash 照合を確認した。発見 C 担当も fetch・期待 hash 照合・閲覧を確認済み。取得案内は同一 PC の `handoff-guides/s-9-2` にある。C 判定 evidence / C' blind bundle は未生成。
+- 引継ぎ票: 次は判定 C の担当。対象実装は `cde8872c98c958ef175aceee11e875117a091665`。B4 の凍結通常 Streaming filter は 252 leaf 全て Passed し、前回失敗した `S92_AC7_RepresentativeTraces` も Passed。前回失敗 XML と今回 XML の leaf 名集合は 252 件で一致した。発見 C 再レビューでは固定差分と証拠を照合し、阻害指摘なしと記録したが、GO 判定はしていない。取得案内は同一 PC の `handoff-guides/s-9-2` にあり、Artifact Storage の bundle は fetch・照合後に閲覧済みである。正式測定、判定 C、C' は未実施。
 - 途中修正の由来: 前 B session（Codex / OpenAI、モデル詳細は未確認）が `StreamingPolicyGuardTests.cs` に 14 行を追加後、利用上限で中断した。同 session の実行記録に適用差分と作業ツリーの blob `7b9f19c232e97c5c4921fec60183f0cbc06c3fe5` が一致し、該当 session の稼働 process は確認されなかった。元の引継ぎ commit は `6c290e673566a6f2633aeb59fa8fccd39f7d6196`、元の implementation head は `50acf5e51f3dd759340766094d641fea38728472`。この途中修正は未判定であり、発見 C・判定 C の証拠ではない。
 
 ## 1. 目的と対象外
@@ -179,6 +179,8 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 
 - 判定 C 実行担当（Codex / GPT-6.1 Terra / OpenAI）は承認済み sandbox 外経路の通常 Streaming filter を実行。対象 HEAD `170a09b0`、implementation head `50acf5e5`。XML は 251 Passed / 1 Failed、失敗は `S92_AC7_RepresentativeTraces` の ID 別待ち期待。runner は保持 handle signal・exit 1、Unity は runner の保持 handle 待機後に exit 2。run 全体は不合格であり、正式測定と C' は未実施。生記録はローカル固定済み、B 差し戻し4巡目の担当が fetch・hash 照合・閲覧を確認。B での修正検証は未実施。
 - 実行経路: 最初の sandbox 内読取は provisioning service 不在で失敗したが、別 CLI の `--approve-for-me` で通常の自動承認による sandbox 外実行が成立した。別 project の Unity が終了処理中に通常テストを実施した。性能測定は他 Unity の影響が無い条件で別に行う。
+- 発見 C 再レビュー4巡（Codex / GPT-5 / OpenAI、対象 implementation head `cde8872c98c958ef175aceee11e875117a091665`、引継ぎ HEAD `3895ab2ede327d58e25063f91bb3aa3306344e01`）は、HEAD・reflog・PR #239（base `develop`、Draft、remote head `f3ab49ed`）と固定差分を照合した。実装差分は test-only の10 fileで、Phase A の責務・依存・配置と整合し、`contract-audit.ps1` は errors 0 / warnings 0、`git diff --check` も成功。凍結条件・常時契約への阻害指摘はなし。判定 C の GO は行わず、C' も開始していない。
+- 同レビューで `b4-normal-run.md` の案内から B4 Artifact bundle を fetch し、期待 package hash と全 entry の検証を確認した。XML は 252 / 252 Passed、Failed / Skipped / Inconclusive は各 0、observation は 252 selected / 252 results、complete・sealed、XML と observation の leaf 集合差分は 0。step は passed / exit 0、runner stdout / stderr に異常なし、自然終了の記録と一致した。通常 filter の再実行・正式6条件測定・判定 C 必須全体・C' は未実施であり、次の担当へ引き継ぐ。
 
 ## 8. Phase C'
 
