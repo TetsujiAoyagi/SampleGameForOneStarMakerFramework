@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-2。分割の計画 `CONTENT_UNIT_DELIVERY_PLAN.md` revision 1（owner 採用 2026-12-04）の S4-4b-2 の分は本書 §1・§2 に取り込み、計画書は本書の A3 の統合案の commit で削除した（計画書の harvest 先の指定どおり。中身は git の履歴にある）。分け方の判断は §2.5）
-- status: `B`（PR の外部実装レビュー 1 巡目（head `9fae2a15` / implementation `a280ffaf`）の指摘 1 を阻害する指摘として採用し、差し戻しの B へ返す（§7「外部実装レビュー 1 巡目」）。C' 2 巡目は新しい head で行う）
+- status: `C`（外部実装レビュー 1 巡目の指摘 1 の差し戻しの B を終えた（§6「差し戻しの B（外部実装レビュー 1 巡目）」）。次は発見 C。C' 2 巡目は新しい head で行う）
 - branch: `claude/content-unit-on-demand`（`develop` の `22ea0570` から切った。PR の base は `develop`）
 - implementation base commit: `22ea0570`（`develop`、2026-12-04。S4-4b-1 の merge（PR #238）の後）。Phase B の開始の時（2026-12-04）`develop` は `22ea0570` から進んでいなかったので取り直していない
-- implementation head commit: `a280ffaf`
+- implementation head commit: `336f2005`
 - A3 凍結記録: owner（root）、2026-12-04、Phase A の revision 1（凍結版はこの記録を含む commit。凍結した内容は、外部計画レビュー 1 巡目・2 巡目・再確認の反映（§5.2）と照合の試行の結果の反映（§5.3）を入れた本書）。根拠: owner の会話「コメント来てるので確認して そのたいおう終わったら凍結しよ」（外部計画レビューの再確認（2026-12-04T11:41Z、対象 `f2d3511e`）の「停止の受け渡しと判定条件が揃えば照合の試行・凍結に進んでよい」の後）
 - risk: `high`（Runtime の登録の契約（13 章「時点」）を単位に限って解く。並行処理（取得の合流と Play の停止）、寿命（取得から登録までの lease、途中の登録の解除の順）、要求時解決の供給元と loader を変える）
 - owner: root（依頼者）
@@ -21,14 +21,14 @@
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。進行役が判定 C の evidence bundle と同じ head・同じ生の証拠から作った（1 巡目。108 file: 凍結版の本書（A3 `9b91e1a4`）、Phase B の実装結果（`491d65c3` の §6 だけ）、`docs/handoff/` を除く base..head の完全 diff、機械検査、全 EditMode 回帰の 2 run、`c-judge-2` の生の証拠。判定 C の照合 script・出力・所見、決定記録、差し戻しの節は入れていない）。進行役が別 process の `fetch` で取得と閲覧を確かめた（2026-12-05）。取得案内は所見から分離して、main checkout の git 管理外の取得案内の置き場にある。新しい head `a280ffaf` の 2 巡目の bundle は未生成（判定 C の後に進行役が作る）
 - 引継ぎ票:
   - owner の裁定（2026-12-05）: 判定 C 4 回目の全 EditMode 回帰の failed 1（`SourceClosurePublishTests…`。slice の差分の外）は、この slice の失敗でないので受容する。`develop` の test の修正と取り込みは行わない（判定 C 4 回目の「判定 C の後の進め方」の (1)(2) を取り消す）。外部レビューのため branch を push する（公開点の例外: owner の明示の指示）。
-  - 次の Phase・役割: Phase B（外部実装レビュー 1 巡目による差し戻し。B と C の差し戻しの 3 巡目に数える（上限 4 巡）。C' の指摘による差し戻しは 1 巡目のまま（上限 3 巡））。
-  - 次の作業: §7「外部実装レビュー 1 巡目」の指摘 1（`ContentUnitSupply` で main thread への dispatch が例外で終わると、取得の read lease の持ち主が消える。D-4・N5）を B 適応で直す。修正の方向はレビューのとおり（catch で受け渡しの物を `HandedToMain` から `Abandoned` へ lock の中で替えられた側だけが lease を返し、区間・停止へ移った後なら奪わない。遅れた callback は `Abandoned` を見て何もしない。成功経路と同期の区間は変えない）。offline の test を足す（dispatch の seam が (i) callback を受け取らずに throw、(ii) callback を保存してから throw。要求が失敗で終わる・worker が終わる・native の登録 0・対象の `TryAcquireDelete` が通る・後から callback を走らせても登録しない）。指摘 2 は直さない（決定記録 DR-2）。修正 commit を切り、起点 filter（§5）と機械検査を流し、§6 に「差し戻しの B（外部実装レビュー 1 巡目）」として書く（§6 に §7・§8 の所見を転載しない。指摘の番号だけで指す）。Play の検証の case は変えない見込みなので動作確認は流さない（変えた時は流す）。出口で implementation head 欄を修正 commit にし、票を次の担当へ更新する: 発見 C（Runtime を変えるので挟む。修正差分 `a280ffaf..<新 head>` を中心に）→ 判定 C の実行担当（新しい head で、owner の裁定 OD-2 のとおり (1) は起点 filter、(2) Play の検証を順に流す）→ 判定 C の判断担当 → C' 2 巡目（進行役）。
-  - 読む範囲: 進行役は §0 と §7「判定 C（4 回目）」。次の判定 C の担当は既定（Phase C: §0〜§8）で、§7 は「判定 C の実行（4 回目）」「判定 C（4 回目）」と、判定 C 1 回目〜3 回目の判断担当の節（失敗の扱いの規則）を先に読む。
+  - 次の Phase・役割: 発見 C（外部実装レビュー 1 巡目の指摘 1 の修正の後。Runtime を変えたので判定 C の前に挟む）。巡の数え方: B と C の差し戻しは 3 巡目（上限 4 巡）、C' の指摘による差し戻しは 1 巡目のまま（上限 3 巡）。
+  - 次の作業: 修正差分 `a280ffaf..336f2005`（`ContentUnitSupply.RunBatchAsync` の main thread への dispatch の例外経路と、その offline の test 2 case）を中心に、§7「外部実装レビュー 1 巡目」の指摘 1 が D-4・N5 のとおり閉じたか、受け渡しの物の状態の移り変わり（停止・区間との競り）を壊していないかを見る。結果を §7 に「発見 C 3 巡目」として書き、阻害する指摘があれば差し戻しの B へ、無ければ判定 C の実行担当へ票を更新する。判定 C の範囲は owner の裁定 OD-2（§7）のとおり、(1) は §5 の起点 filter、(2) は Play の検証（Build・Acquire・R1・R2・R3）を順に流す。修正は起点 filter の内の code（`OneStarMaker.Tests.Editor.Build.Units` が覆う供給）に限られる。その後は判定 C の判断担当 → C' 2 巡目（進行役）。
+  - 読む範囲: 既定（Phase C: §0〜§8）。§6 は「差し戻しの B（外部実装レビュー 1 巡目）」を、§7 は「外部実装レビュー 1 巡目」「owner の裁定（外部実装レビューの後の判定 C の範囲、OD-2）」を先に読む。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。
-  - 必要な権限: repo の読み書き。`develop` の修正の PR の merge は owner。判定 C の判断担当は Unity を実行しない。GO の時の evidence bundle の固定は Artifact Storage の事前承認の範囲（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。
-  - 停止規則: 凍結済みのコマンドだけを実行し、条件を変えない。実行できない時は理由と一次証拠を §7 に書いて終える。`develop` の修正は test だけに限り、製品の code を変える必要が出たらこの slice の外の判断として止めて記録する。
-  - 引き渡さないもの: C' の blind bundle に §7 の所見を入れない（C' 2 巡目の bundle は進行役が作る）。`develop` の修正の PR にこの slice の所見を写さない（修正の理由は test の非決定の事実だけで書ける）。
-  - push と PR: 実装の push は公開点の規則（publish-and-history.md）で、判定 C と C' の後。
+  - 必要な権限: repo の読み書き。発見 C は Unity を実行しなくてよい（B の起点 filter の結果は §6）。判定 C の実行担当は Unity の batch test（sandbox の外）。GO の時の evidence bundle の固定は Artifact Storage の事前承認の範囲（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。
+  - 停止規則: 凍結済みのコマンドだけを実行し、条件を変えない。実行できない時は理由と一次証拠を §7 に書いて終える。
+  - 引き渡さないもの: C' の blind bundle に §7 の所見を入れない（C' 2 巡目の bundle は進行役が作る）。
+  - push と PR: 公開点の規則（publish-and-history.md）。branch は owner の指示で push 済み（`9fae2a15` まで）。この後の push と PR の状態ブロックの更新は進行役が行う。
   - 進行の条件（Phase C 一式、2026-12-05 から。進行役が書いた。各担当は従う）:
     - owner は答えられない。担当は確認を求めず、止める時は停止規則に従い、理由と一次証拠をこの HANDOFF に書いて終える。
     - 担当は他の担当（session・CLI・subagent の担当）を起こさない。次の担当は進行役が起こす。担当の出口は、記録 commit と、この票の次の担当への更新まで。
@@ -512,6 +512,20 @@ run id `b-opcheck-3`（commit `a280ffaf`、2026-12-05、driver `pwsh tools/s44b2
 - 証拠の場所（B の手元。上げていない）: run の外部 root の `units/rec/`、`TestResults/scenario/s44b2/b-opcheck-3/`（`evidence/<case>/1/` の record の写し、`base/` の XML・Unity の log・step、driver の jsonl、Build の停止の note）。`-Filter` の XML・log は main checkout の `TestResults/1b5cc475-302e-4c29-b131-a7e5dcb3a4cd/`。
 - 流していない物: 全 EditMode 回帰と、判定 C としての Play の検証（判定必須。判定 C の実行担当）。
 - Phase A へ返す条件: 当たらない。
+
+### 差し戻しの B（外部実装レビュー 1 巡目。2026-12-05）
+
+- 担当: Anthropic の、Phase B と同じ model の新しい session。独立性制約あり（owner 受容）。
+- 開始の照合: HEAD は起動指示の `44a925fcf37683977ec2cf6b62cdbba29c2e83c5` と一致し、作業ツリーは clean。implementation head `a280ffaf` は HEAD の祖先で、`a280ffaf..44a925fc` の差分は本書だけ。PR #240 の状態ブロックの `引き継ぐ commit`（`44a925fc`）と implementation base / head（`22ea0570` / `a280ffaf`）は §0 と一致した。
+- 修正 commit: `336f2005`（親 `44a925fc`。rebase なし。Runtime 1 file、test 1 file）。指摘は §7「外部実装レビュー 1 巡目」の番号で指す。
+  - 指摘 1（B 適応。D-4 の受け渡しの物の状態で lease の持ち主を決める規則を、凍結済みの 3 状態と「放棄」のまま例外経路にも当てた不具合修正で、状態・依存・所有者・寿命・公開 API を変えない）: `ContentUnitSupply.RunBatchAsync` の `_postToMain` の呼び出しを try で囲み、例外の時は `_sync` の中で受け渡しの物が `HandedToMain` なら `Abandoned` に替え、替えた時だけ worker がその場で取得の lease を返し、組を `Failed`（渡す口の例外）で終えて return する。替えられなかった時（停止が先に `Abandoned` にした、または口が継続を同期に走らせて区間が `SectionOwned` にした）は奪わず、今までどおり `batch.Done` を待つ（lease と組の終わりはその側が持つ）。口が継続を保存してから投げた場合、後で走る継続は `RunSectionAsync` の最初の確認で `Abandoned` を見て何もしない（`BeginAppendWait` にも入らない）。成功経路・同期の区間・停止の経路は変えていない。
+  - 指摘 2: 直していない（§7 の決定記録 DR-2）。
+- test（`Tests/Editor/Build/Units/ContentUnitDemandTests.cs`）: `DispatchToTheMainThreadThrows_ReturnsTheLease_FailsTheRequest_AndALateContinuationDoesNothing` を、渡す口が (i) 継続を受け取らずに投げる（`false`）、(ii) 継続を保存してから投げる（`true`）の 2 case で足した。口は最初の 1 回だけ投げ、2 回目からは test の main thread の `SynchronizationContext` へ渡す。見る物: `EnsureRegisteredAsync` が渡す口の例外そのもので終わる、worker が終わる（`WhenWorkerDoneAsync` の後 `IsWorkerRunning` が偽）、組の記録が `Failed`・区間 0・登録 0、fake の native の log に登録の行が増えない、`u2` の `TryAcquireDelete` が通る。(ii) では保存した継続を後から走らせても log が増えず、`u2` は未登録で区間 0 のまま。最後に同じ供給で `u2` を要求し直すと次の組で成功し、`u2` の native の登録はちょうど 1 回（供給が塞がらない）。直す前の code に対してこの test は流していない（直す前は例外が `RunAsync` の catch に届いて組を `Failed` で終えるだけで lease を返さないので、`TryAcquireDelete` の assert で落ちるはずだが、流して確かめてはいない）。
+- 起点 filter（§5）: `pwsh tools/run-tests.ps1 -Filter '<§5 の 7 つの名前を | でつないだ正規表現>'`（修正 commit と同じ作業ツリー、commit の前、main checkout、sandbox の外）。invocation `a822611b-8ba3-44c6-baf9-8b5adf4a7e89`。XML の root result `Passed`・855 件（passed 855、failed 0、inconclusive 0、skipped 0。前回の 853 件から増えた 2 件は上の 2 case）。step は `passed`・exit 0。log に `error CS` は無く、`Test run completed. Exiting with code 0 (Ok).` の後に Unity は自分で終わった（`run-tests.ps1` が自分で exit 0 で返った。終了の stall は無かった）。XML と log は main checkout の `TestResults/<invocation id>/` にあり、上げていない（判定 C の証拠ではない）。
+- 機械検査（修正 commit と同じ作業ツリー）: `pwsh tools/contract-audit.ps1` errors 0・warnings 0（検査 1〜9）。`pwsh tools/docs-audit.ps1` errors 0・warnings 3（検査 3。本書・`DEBUG_COMMAND_VISION.md`・`PLAY_CONTENT_RESOLUTION_PROGRAM.md`。前回と同じ）。
+- 動作確認（Play の検証の driver）: 流していない。Play の検証の case と driver は変えていない。変えた供給の経路は成功経路と停止の経路の挙動を変えず、Play の検証で渡す口が例外になる形は作れない（§0 の票の条件のとおり）。
+- 流していない物: 判定 C の (1)（OD-2 の起点 filter）と (2) Play の検証（判定必須。判定 C の実行担当）。
+- Phase A へ返す条件: 当たらない（D-4 の状態の規則を例外経路に当てただけで、新しい状態・所有者・寿命・公開 API は無い）。
 
 ## 7. Phase C
 
