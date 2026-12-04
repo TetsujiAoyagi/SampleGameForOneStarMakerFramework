@@ -297,6 +297,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             var starts = new Dictionary<string, int>(StringComparer.Ordinal);
             var issuedAt = new Dictionary<string, int>(StringComparer.Ordinal);
             var loadedAt = new Dictionary<string, int>(StringComparer.Ordinal);
+            var pendingLoadStarts = new Dictionary<string, int>(StringComparer.Ordinal);
             for (var i = 0; i < ticks; i++)
             {
                 var before = recorder!.Requests.Count;
@@ -312,7 +313,20 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
                 foreach (var id in starts.Keys.Where(id => !o.Oracle.Desired.Contains(id)).ToArray())
                 {
                     TestContext.Out.WriteLine($"S92TRACE|{name}|interval-end|{i}|id={id}|start={starts[id]}|issue={(issuedAt.TryGetValue(id, out var issue) ? issue.ToString() : "unissued")}|load={(loadedAt.TryGetValue(id, out var load) ? load.ToString() : "unloaded")}|reason=left-desired");
+                    // The desired interval can end before an already-issued Add is delivered.
+                    // Keep that ID's start until delivery so the trace still records its wait.
+                    if (issuedAt.ContainsKey(id) && !loadedAt.ContainsKey(id))
+                        pendingLoadStarts[id] = starts[id];
                     starts.Remove(id); issuedAt.Remove(id); loadedAt.Remove(id);
+                }
+                foreach (var delivery in o.Delivered)
+                {
+                    if (delivery.Kind == StreamingBenchmarkBackend.CompletionKind.Add &&
+                        pendingLoadStarts.TryGetValue(delivery.CellId, out var pendingStart))
+                    {
+                        trace.LoadWaits.Add($"{delivery.CellId}@{pendingStart}={i - pendingStart}");
+                        pendingLoadStarts.Remove(delivery.CellId);
+                    }
                 }
                 foreach (var id in o.Oracle.Desired)
                 {

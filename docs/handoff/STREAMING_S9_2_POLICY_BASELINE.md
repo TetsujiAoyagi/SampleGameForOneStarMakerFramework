@@ -3,11 +3,12 @@
 ## 0. メタデータ
 
 - type: slice。status: Phase A 凍結、revision 3。判定 C 通常テスト失敗、B 差し戻し待ち。
-- branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: `50acf5e51f3dd759340766094d641fea38728472`。
+- branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: この票を含む commit。
 - owner: 依頼者。risk: normal（test-only、Runtime の契約・依存・寿命・公開 API を変えない）。created: 2026-12-04。expires: 完了または revision 置換。
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、`docs/handoff/STREAMING_S9_PROGRAM.md` §3・§9、および S-9-4a の A1。
 - A3 凍結記録: owner が 2026-12-04 に計画確認後の凍結と B 開始を承認。revision 2 は B 限定の早期疎通経路を追加、revision 3 はその実行で判明した通常 filter を変更する。受入境界は変えない。revision 3 Phase A snapshot と B 早期疎通の原記録、B の限定検証記録はローカル固定済み、受取未確認。取得案内は同一 PC の `handoff-guides/s-9-2` にあり、旧通常 XML を含む早期疎通と B 限定検証の双方を次担当に渡す。C 判定 evidence / C' blind bundle は未生成。
-- 引継ぎ票: 次は B（発見 C / B の差し戻し 4 巡目、上限 4）。固定 head の通常 Streaming run で失敗した `S92_AC7_RepresentativeTraces` の原因を、生 XML・step・log と凍結 S3 の ID 別待ちの期待に照合して B 適応の範囲で修正する。生記録は同一 PC の handoff-guides/s-9-2 の案内から fetch・hash 照合・閲覧する。設計や受入境界の変更が必要なら A に戻す。正式測定・C' は未実施。
+- 引継ぎ票: 次は B（発見 C / B の差し戻し 4 巡目、上限 4）。この commit は中断された B の途中修正の保全であり、B 完了ではない。通常 Streaming run で失敗した `S92_AC7_RepresentativeTraces` の原因を、生 XML・step・log と凍結 S3 の ID 別待ちの期待に照合し、途中修正を検討して B 適応の範囲で完成させる。生記録は同一 PC の handoff-guides/s-9-2 の案内から fetch・hash 照合・閲覧する。設計や受入境界の変更が必要なら A に戻す。正式測定・C' は未実施。
+- 途中修正の由来: 前 B session（Codex / OpenAI、モデル詳細は未確認）が `StreamingPolicyGuardTests.cs` に 14 行を追加後、利用上限で中断した。同 session の実行記録に適用差分と作業ツリーの blob `7b9f19c232e97c5c4921fec60183f0cbc06c3fe5` が一致し、該当 session の稼働 process は確認されなかった。元の引継ぎ commit は `6c290e673566a6f2633aeb59fa8fccd39f7d6196`、元の implementation head は `50acf5e51f3dd759340766094d641fea38728472`。この途中修正は未判定であり、発見 C・判定 C の証拠ではない。
 
 ## 1. 目的と対象外
 
