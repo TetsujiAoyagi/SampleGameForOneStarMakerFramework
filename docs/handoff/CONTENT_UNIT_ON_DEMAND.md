@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-2。分割の計画 `CONTENT_UNIT_DELIVERY_PLAN.md` revision 1（owner 採用 2026-12-04）の S4-4b-2 の分は本書 §1・§2 に取り込み、計画書は本書の A3 の統合案の commit で削除した（計画書の harvest 先の指定どおり。中身は git の履歴にある）。分け方の判断は §2.5）
-- status: `C`（head `336f2005` の判定 C は GO（§7「判定 C（5 回目。判断担当）」。起点 filter の回帰の slice の外の failed 1 は owner の裁定 OD-1 の条件で受容）。次は C' 2 巡目（進行役が blind bundle を作って起こす））
+- status: `D`（判定 C は head `336f2005` で GO（§7「判定 C（5 回目。判断担当）」。owner の裁定 OD-1・OD-2 のもと）。最終 C'（2 巡目）は PASS（§8「C' 2 巡目」）。次は owner の Phase D）
 - branch: `claude/content-unit-on-demand`（`develop` の `22ea0570` から切った。PR の base は `develop`）
 - implementation base commit: `22ea0570`（`develop`、2026-12-04。S4-4b-1 の merge（PR #238）の後）。Phase B の開始の時（2026-12-04）`develop` は `22ea0570` から進んでいなかったので取り直していない
 - implementation head commit: `336f2005`
@@ -18,13 +18,13 @@
 - Phase A snapshot の取得案内・状態: 作らない（§5 の合成の場合 C-1〜C-26 と期待の答えは、本書の人間が読む規則として凍結した。機械向けの期待値 file と A3 凍結 script は無い。判定 C の照合 script は offline 実行で、判定 C が凍結版から書く）
 - Phase B result snapshot の取得案内・状態: 未保存（動作確認の run `b-opcheck-1`（`e2fa2749`）・`b-opcheck-2`（`383b34e3`）・`b-opcheck-3`（`a280ffaf`）の record・XML・log と、B 2 巡目と C' の差し戻しの B の `-Filter` の XML・log は B の手元（run の外部 root、`TestResults/scenario/s44b2/<run id>/`、`TestResults/<invocation id>/`）にだけある。Artifact Storage へは上げていない。判定 C は自分の run で取り直す）
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の判断担当（3 回目）が作った（base `22ea0570` / head `139d3cfe`。全 EditMode 回帰の 2 run、Play の検証の run `c-judge-2`、照合 script と出力、固定 diff、機械検査。中身は §7「判定 C（3 回目）」）。取得案内は main checkout の git 管理外の取得案内の置き場にあり、判断担当が別 process の `fetch` で取得と閲覧を確かめた（2026-12-05）。読み手は Phase D（C と C' の突合）。C' には渡さない（`383b34e3` の判定 C は NO-GO で head が変わったので、その head の bundle は作っていない）。C' の差し戻しで head が `a280ffaf` に変わったので、この bundle は前の head の物。`a280ffaf` の分は進行役が owner の裁定（判定 C 4 回目）の後に作った（取得案内の置き場にある）。外部実装レビューの差し戻しで head が `336f2005` に変わり、**`336f2005` の bundle は判定 C 5 回目の判断担当が作った**（ローカル固定済み（未昇格）。106 file: 起点 filter の回帰 `32fe5fd4…`、Play の検証 `c-judge-5` 一式、照合 script と出力、固定 diff（`docs/handoff/` を除く base..head と `a280ffaf..336f2005`）、機械検査。中身は §7「判定 C（5 回目。判断担当）」）。判断担当が別 process の `fetch` で取得と閲覧を確かめた（2026-12-05）。読み手は Phase D。C' には渡さない
-- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。進行役が判定 C の evidence bundle と同じ head・同じ生の証拠から作った（1 巡目。108 file: 凍結版の本書（A3 `9b91e1a4`）、Phase B の実装結果（`491d65c3` の §6 だけ）、`docs/handoff/` を除く base..head の完全 diff、機械検査、全 EditMode 回帰の 2 run、`c-judge-2` の生の証拠。判定 C の照合 script・出力・所見、決定記録、差し戻しの節は入れていない）。進行役が別 process の `fetch` で取得と閲覧を確かめた（2026-12-05）。取得案内は所見から分離して、main checkout の git 管理外の取得案内の置き場にある。head `336f2005` の 2 巡目の bundle は未生成（判定 C 5 回目の GO の後に進行役が作る）
+- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。1 巡目（head `139d3cfe`）と 2 巡目（head `336f2005`、最終 C' の入力）を進行役が作った。2 巡目は判定 C 5 回目と同じ head・同じ生の証拠から作り、所見を入れていない。進行役が別 process の `fetch` で取得と閲覧を確かめた（2026-12-05）。取得案内は所見から分離して、main checkout の git 管理外の取得案内の置き場にある（`a280ffaf` の分は使っていない。§8 の進行役の記録）
 - 引継ぎ票:
   - owner の裁定（2026-12-05）: 判定 C 4 回目の全 EditMode 回帰の failed 1（`SourceClosurePublishTests…`。slice の差分の外）は、この slice の失敗でないので受容する。`develop` の test の修正と取り込みは行わない（判定 C 4 回目の「判定 C の後の進め方」の (1)(2) を取り消す）。外部レビューのため branch を push する（公開点の例外: owner の明示の指示）。
   - 判定 C 5 回目（判断担当、2026-12-05）: head `336f2005` は GO（§7「判定 C（5 回目。判断担当）」）。evidence bundle は固定済み（取得案内は git 管理外の置き場）。
-  - 次の Phase・役割: C' 2 巡目（進行役が blind bundle を作り、§5 の C' 用に予約した担当を起こす）。巡の数え方: B と C の差し戻しは 3 巡目（上限 4 巡）、C' の指摘による差し戻しは 1 巡目のまま（上限 3 巡）。
-  - 次の作業: C' 2 巡目の blind bundle を、判定 C 5 回目と同じ head・同じ生の証拠から作る（凍結版の本書（A3 `9b91e1a4`）、所見を含まない Phase B の結果、C' 1 巡目の指摘への決定記録、`docs/handoff/` を除く base..head と `139d3cfe..336f2005` の diff、機械検査、起点 filter の回帰 `32fe5fd4…`、`a280ffaf` の全 EditMode 回帰 `056cf89e…`（OD-2 の根拠）、`c-judge-5` の生の証拠）。§7 の判定 C の所見・照合 script・出力は入れない。C' 2 巡目は CP-1 の解消と `139d3cfe..336f2005` の差分（CP-1 の修正と、外部実装レビューの指摘 1 の lease の返却）を中心に見る。
-  - 読む範囲: 進行役は §0 と §7「判定 C（5 回目。判断担当）」「owner の裁定（外部実装レビューの後の判定 C の範囲、OD-2）」。C' は所定の blind 入力だけ（この HANDOFF を読まない）。
+  - 次の Phase・役割: Phase D（owner。C と C' の突合、Evidence の保存・引渡しの確認、マージ判断、harvest と本書の削除）。巡は B と C の差し戻し 3 巡目、C' の指摘による差し戻し 1 巡目で収束した。
+  - 次の作業: §7（判定 C 5 回目）と §8（C' 2 巡目）を突き合わせ、Evidence（判定 C の evidence bundle（`336f2005`）、C' blind bundle 2 巡目）の保存・引渡しを review-evidence.md「Phase D の保存・引渡し確認」で確かめ、マージを判断する。harvest 先は §0 の harvest to。後続の入力（§7・§8 の「後続スライスの入力」、非決定の test 2 件、DR-2、`ContentUnitCases.cs` の `ReferenceEquals`）を program へ移す。
+  - 読む範囲: Phase D は全節。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。
   - 必要な権限: repo の読み書き。blind bundle の固定は Artifact Storage の事前承認の範囲（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。C' の担当は packet の読みだけ。
   - 停止規則: C' は所定の blind 入力だけを読み、Unity を実行しない。入力が揃わない時は理由を §8 に書いて終える。
@@ -968,6 +968,52 @@ run id `b-opcheck-3`（commit `a280ffaf`、2026-12-05、driver `pwsh tools/s44b2
 - `bundle/` の file は変更していない。
 
 - 使用した担当・モデル: OpenAI Codex CLI（codex-cli 0.174.0）、モデル `gpt-5.6-luna`、effort medium（起動の log の冒頭の値。担当が最終メッセージに書いた「GPT-5、effort: high」は誤りで、進行役が log の値に直した）。独立性: Phase A〜C に関与していない系列。
+
+（進行役の記録、2026-12-05。以下の「C' 2 巡目」の本文は、C' の担当の最終メッセージをそのまま写した。）
+
+- 実施: 2026-12-05 08:28〜08:31（JST）。担当: OpenAI Codex CLI（codex-cli 0.174.0）、モデル `gpt-5.6-luna`、effort medium（起動の log の冒頭の値）。新しい session（1 巡目とは別）。独立性: Phase A〜C に関与していない系列。起動の前のプローブは通り、本番の log の冒頭に上限の行は無かった。
+- 入力: C' blind bundle（2 巡目、head `336f2005`、111 file）を `fetch` した写しを packet の `bundle/` に加工せず置いた（`diff -r` で取得物と一致）。他は head `336f2005` の `git archive`（`docs/handoff/` は program だけ）、規則の写し、指示書。bundle に入れた物: 凍結版の本書（A3）、Phase B の実装結果（`491d65c3` の §6）、C' 1 巡目の自身の指摘と C' 用決定記録 v1（CP-1 は採用・`a280ffaf` で修正）、owner の裁定 OD-1・OD-2 を中立に書いた文（判定の結論・所見・外部レビューは書いていない）、base..head と `139d3cfe..336f2005` の diff、機械検査、起点 filter の回帰 `32fe5fd4…` と全 EditMode 回帰 `056cf89e…`（`a280ffaf`）、Play の検証 `c-judge-5`。判定 C の所見・照合 script、外部実装レビュー、§6 の差し戻しの節は入れていない。
+- 起きたこと（記録だけ）: (1) 07:12〜07:22 に、進行役が起こした覚えの無い `claude -p` の session（名 `s44b2-evidence-accepted`）が main checkout で動き、`a280ffaf` の判定用と C' 用の bundle を別に作り、取得案内の `…-c-prime-blind-2.txt` を上書きし `…-judgment-c-bundle-4.txt` を足した。commit・push・PR の編集はしていない。どちらの bundle も head `a280ffaf` の物で、その後の head `336f2005` の判定・C' には使っていない（C' 2 巡目の案内は `…-c-prime-blind-3.txt`）。起動元は特定できていない。(2) Artifact Storage の `evidence stage`・`fetch` が、別の操作の直後に `unconfirmed` を 2 回返し、同じ入力の再実行で `passed` になった。
+
+### C' 2 巡目（最終 C'）
+
+- 種別: 最終 C'（高コスト証拠なし）。対象 base `22ea05702295fbba652ea841e750eb22de274f2c` / head `336f2005a6445514646f3034ce7c3c6bcf554237`、前巡の head `139d3cfed7cb66bcbe6c36e65c6b79f5d2bd3af1`
+- 使用した入力と読んだ範囲: 指定された規則、AGENTS.md、前巡 findings、決定記録 v1、owner 裁定、凍結 Phase A、Phase B result、完全 diff、前巡 head からの差分、機械検査、head の regression XML／log、Play の Build・Acquire・R1・R2・R3 の record・XML・log を packet 内で確認した。
+- 監査結果: PASS（阻害する指摘なし）
+
+#### 前巡の指摘の解消
+
+CP-1 は解消した。
+
+`ContentUnitDemandCases.cs` の 3 箇所で、Unity オブジェクトの同一性判定が `ReferenceEquals` から Unity の `==` に置換されている（head source: `ContentUnitDemandCases.cs:485-486,508`、前巡 head からの差分）。既存の `!= null` による生存確認も維持され、Unity の偽 null 契約を迂回しない。
+
+決定記録 v1 の「同じ形の `ContentUnitCases.cs` は前スライスの差分であり本スライスでは変更しない」という判断も、凍結条件・常時契約の意味や合否を変更していないため、異議を blocker 化する根拠はない。
+
+#### 現在の問いを阻害する指摘
+
+なし。
+
+#### 後続スライスの入力
+
+- 実データでの root でない依存 asset の native identity 衝突。
+- 別 process が同一 cache root を操作する場合の競合。
+- 取得・追加区間の待ち時間最適化。
+- Play 入口からの bootstrap 供給と先読み policy（S4-4b-3）。
+- 単位分割 revision への上書き対応（S4-4b-4）。
+- `ContentUnitCases.cs` に残る前スライス由来の `ReferenceEquals` は、必要なら所有スライスで扱う。
+
+#### 残存リスク
+
+- 現 head の起点 filter 回帰は `854 passed / 1 failed`。失敗は差分外の `SceneDirectorTelemetryTests.BodyFailure_IsReplacedByExistingSpanAlertFailure` で、OD-1 により残存リスクとして受容する。
+- Build の XML は Passed だが、Unity 終了時の既知 native stall により強制停止されている。凍結規則上、record と XML が揃っているため判定入力として扱えるが、自然終了性は未確認。
+- Player、IL2CPP/AOT、stripping は対象外。
+- 大きなテスト／driver 追加と既存 docs audit warning 3 件は確認したが、今回の凍結条件・常時契約への違反根拠はない。
+
+#### 監査できなかった範囲
+
+- packet 外の repository、network、remote、PR は未確認。
+- Unity の起動およびテストの再実行はしていない。
+- `bundle/` の file は変更していない。
 
 ## 9. Phase D
 
