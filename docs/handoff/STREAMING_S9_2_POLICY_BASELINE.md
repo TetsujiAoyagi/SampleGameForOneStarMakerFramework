@@ -2,8 +2,8 @@
 
 ## 0. メタデータ
 
-- type: slice。status: Phase A 凍結、revision 3。判定 C 通常テスト失敗、B 差し戻し待ち。
-- branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: この票を含む commit。
+- type: slice。status: Phase A 凍結、revision 3。判定 C 通常テスト失敗、B 差し戻し4巡目は Unity 再実行の承認ゲート未成立で停止中。
+- branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: `cde8872c98c958ef175aceee11e875117a091665`。
 - owner: 依頼者。risk: normal（test-only、Runtime の契約・依存・寿命・公開 API を変えない）。created: 2026-12-04。expires: 完了または revision 置換。
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、`docs/handoff/STREAMING_S9_PROGRAM.md` §3・§9、および S-9-4a の A1。
 - A3 凍結記録: owner が 2026-12-04 に計画確認後の凍結と B 開始を承認。revision 2 は B 限定の早期疎通経路を追加、revision 3 はその実行で判明した通常 filter を変更する。受入境界は変えない。revision 3 Phase A snapshot と B 早期疎通の原記録、B の限定検証記録はローカル固定済み、受取未確認。取得案内は同一 PC の `handoff-guides/s-9-2` にあり、旧通常 XML を含む早期疎通と B 限定検証の双方を次担当に渡す。C 判定 evidence / C' blind bundle は未生成。
@@ -153,6 +153,9 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 
 - B の通常 S92 は旧 XML で 13 leaf、Explicit は 7 leaf（smoke を含む）。Metrics の窓条件は既存の集計責務に置き、RunnerTests の拡張予定は guard 側に置いた。実際の最終集合は判定 C が旧 XML と source の差分から独立に確認する。
 
+- B 差し戻し4巡目（Codex / GPT-6）: 同一 PC の `normal-judgment-failed.md` 取得案内から通常 run の Evidence を fetch し、Artifact Storage の期待 package hash 検証を通して XML・step・Unity log・stdout を閲覧した。XML は 252 leaf 中 251 Passed / 1 Failed。`S92_AC7_RepresentativeTraces` の `slot-wait` が `A@0=2` を出さず、`A@3=0` だけを出した。frozen S3 は A の Tick 0 発行から Tick 2 配送までの待ちも記録し、Tick 3 の再入を 0 と記録するため、既存の14行の保全修正はこの期待に一致する。修正は desired を離れた発行済み Add の開始 Tick を配送まで保持し、その配送で旧 interval の待ちを記録する。未判定の途中修正を有効な Unity 結果として扱わない。
+- B 4巡目の `contract-audit.ps1` は 918 Unity C# files、errors 0 / warnings 0。Unity の限定再実行は未実施。§7 の実行記録が要求する fresh escalated auto-approval の成立をこの session では確認できないため、承認境界を迂回せず停止した。従って B は未完了で、判定 C 再レビュー、正式測定、C' は開始しない。再開条件は凍結済み B 限定経路を使うための新しい承認成立と、その経路での通常 Streaming filter 成功確認であり、受入条件・対象集合は変えない。
+
 ## 7. Phase C
 
 - 発見 C（Claude Opus 5.5 / Anthropic、base `a34d482c`、対象 `4183a06b`）は構造・契約・失敗経路をレビューし、確保計測の陽性対照、短い往復、遠方 resident、収束と窓の負例、集計と記録、代表列の手計算に関する 6 件を阻害指摘として B に返した。Unity は未実施。判定 GO ではない。
@@ -173,7 +176,7 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 - 引継ぎ条件を揃えた発見 C 再確認（Claude Opus 5.5 / Anthropic、対象 `8a57789d`）は PR 状態・HEAD・§0 と固定差分を照合し、阻害欠陥・後続入力なし。静的レビューであり GO 判定ではない。入力 2 件の fetch・hash 照合・閲覧を担当が確認。最終所見もローカル固定し、別 session が fetch・hash 照合・閲覧を確認。
 - 履歴整理（2026-12-05）: 旧 implementation head `8a57789dd4c18e05f6c3601e48de9d272089ca6f` を `50acf5e51f3dd759340766094d641fea38728472` に置換した。非HANDOFF file tree は両 head とも 8,159 files、manifest SHA-256 `7462bf6e372a4177d2ee145a8ea78700ddc3e36f80ae2f34a09db244a0b7f1b9` で一致する。revision 2 の凍結 HANDOFF blob `9ccf1735b815662053c1f65194ab13e0eab7feee` は再構成 commit `a76eef11d02a05eb5c374b70e64812d996bd0f78` に、revision 3 の凍結 HANDOFF blob `a7c9fc48b4f5a250138909ee6525f00c5cee0554` は WIP `d96e1e06` を含まない再構成 commit `f73f93e0e4c3d3bf3a510a83899827d8c6fb4016` に保存した。単一の実装 commit は上記新 implementation head。整理前の元 commit 列は `refs/backup/s-9-2-pre-history-cleanup-20261205` から到達可能。発見 C の全レビュー記録、対応する取得・hash照合・閲覧記録と既存 evidence 案内は保持し、判定 C / C' の証拠とは扱わない。履歴整理後の固定 head に対するレビュー・検証規則を再確認する。
 
-- 判定 C 実行担当（Codex / GPT-6.1 Terra / OpenAI）は承認済み sandbox 外経路の通常 Streaming filter を実行。対象 HEAD `170a09b0`、implementation head `50acf5e5`。XML は 251 Passed / 1 Failed、失敗は `S92_AC7_RepresentativeTraces` の ID 別待ち期待。runner は保持 handle signal・exit 1、Unity は runner の保持 handle 待機後に exit 2。run 全体は不合格であり、正式測定と C' は未実施。生記録はローカル固定済み、B の fetch・閲覧は未確認。
+- 判定 C 実行担当（Codex / GPT-6.1 Terra / OpenAI）は承認済み sandbox 外経路の通常 Streaming filter を実行。対象 HEAD `170a09b0`、implementation head `50acf5e5`。XML は 251 Passed / 1 Failed、失敗は `S92_AC7_RepresentativeTraces` の ID 別待ち期待。runner は保持 handle signal・exit 1、Unity は runner の保持 handle 待機後に exit 2。run 全体は不合格であり、正式測定と C' は未実施。生記録はローカル固定済み、B 差し戻し4巡目の担当が fetch・hash 照合・閲覧を確認。B での修正検証は未実施。
 - 実行経路: 最初の sandbox 内読取は provisioning service 不在で失敗したが、別 CLI の `--approve-for-me` で通常の自動承認による sandbox 外実行が成立した。別 project の Unity が終了処理中に通常テストを実施した。性能測定は他 Unity の影響が無い条件で別に行う。
 
 ## 8. Phase C'
