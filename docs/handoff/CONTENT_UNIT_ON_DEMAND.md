@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-2。分割の計画 `CONTENT_UNIT_DELIVERY_PLAN.md` revision 1（owner 採用 2026-12-04）の S4-4b-2 の分は本書 §1・§2 に取り込み、計画書は本書の A3 の統合案の commit で削除した（計画書の harvest 先の指定どおり。中身は git の履歴にある）。分け方の判断は §2.5）
-- status: `C`（発見 C の 2 巡目で C-F1〜C-F4 が直ったことを確かめ、現在の問いを阻害する指摘は無かった。§7。次は判定 C）
+- status: `C`（判定 C の実行担当が判定必須テストと機械検査を実行し、生の結果を §7「判定 C の実行」に書いた。全 EditMode 回帰の XML は failed 2。次は判定 C の判断担当）
 - branch: `claude/content-unit-on-demand`（`develop` の `22ea0570` から切った。PR の base は `develop`）
 - implementation base commit: `22ea0570`（`develop`、2026-12-04。S4-4b-1 の merge（PR #238）の後）。Phase B の開始の時（2026-12-04）`develop` は `22ea0570` から進んでいなかったので取り直していない
 - implementation head commit: `383b34e3`（差し戻しの B の 1 巡目の修正 commit。Phase B の実装 commit は `e2fa2749`）
@@ -20,8 +20,8 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C（判定 C。実行担当と判断担当を別の session にする。下の進行の条件）。
-  - 次の作業: GO 候補 head（implementation head `383b34e3`）で §5 の判定必須テスト（(1) 全 EditMode 回帰、(2) driver `tools/s44b2-content-unit-demand.ps1` の Build・Acquire・R1・R2・R3）を判定 C の実行担当が実行し、判断担当が §5 の照合 script の方式（offline、導出の規則 (0)〜(9)、C-F3 の欄は決定記録 DR-1 の読み方）で record を照合して、§2.3 の進める最低条件を判定する。evidence bundle を作り、判定を §7 に「判定 C」として書く。§7「発見 C 2 巡目」の申し送りを読む。
+  - 次の Phase・役割: Phase C（判定 C の判断担当。実行担当とは別の session。下の進行の条件）。
+  - 次の作業: 判定 C の実行担当が GO 候補 head（implementation head `383b34e3`）で §5 の判定必須テスト（(1) 全 EditMode 回帰、(2) driver の Build・Acquire・R1・R2・R3）と機械検査を実行し、生の結果と証拠の場所を §7「判定 C の実行」に書いた（(1) の XML は failed 2）。判断担当は実行せず、その生の結果と、§5 の照合 script の方式（offline、導出の規則 (0)〜(9)、C-F3 の欄は決定記録 DR-1 の読み方）で record を照合した結果から、§2.3 の進める最低条件を判定する。evidence bundle を作り、判定を §7 に「判定 C」として書く。§7「発見 C 2 巡目」の申し送りを読む。再実行が要ると判断した時は、理由と範囲を書いて実行担当へ返す（進行役が起こす）。
   - 読む範囲: 既定（判定 C: §0〜§8）。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。
   - 必要な権限: repo の読み書き（自分の worktree で commit まで）、Unity 6000.6.9f1 の batch のテスト実行（実行担当。`run-tests.ps1` と driver。sandbox の外。[Harness README](../../tools/Harness/README.md) の停止規則を先に読む）、evidence bundle の Artifact Storage への保存（[事前承認](../../tools/Artifacts/README.md#エージェント操作の事前承認) の範囲）。
@@ -547,6 +547,26 @@ run id `b-opcheck-2`（commit `383b34e3`、2026-12-05、driver `tools/s44b2-cont
 #### 後続スライスの入力
 
 - なし。
+
+### 判定 C の実行（実行担当、2026-12-05）
+
+- 種別: 判定 C の実行担当。凍結した §5 の判定必須テストと機械検査だけを実行し、生の結果を書く。合否・GO/NO-GO は書かない（判断担当が書く）。照合 script は書いていない。evidence bundle は作っていない（判断担当が照合 script と一緒に作る）。
+- 担当: Anthropic の、Phase B と同じ model の新しい session。独立性制約あり（owner 受容）。
+- 開始の照合: HEAD は起動指示の `ec144388c9e3bb7706cea6a6b29c5d33babb967a` と一致し、作業ツリーは clean。implementation head `383b34e3` は HEAD の祖先で、`383b34e3..HEAD` の差分は本書だけ。PR #240 の状態ブロックの `引き継ぐ commit`（`ec144388`）と implementation base / head（`22ea0570` / `383b34e3`）は §0 と一致した。
+- 実行の形: (1) と (2) を同じ時刻（16:35:21Z）に `Start-Process` で切り離して並行に起動した（project は別。(1) は main checkout の `unity/`、(2) は検証用の checkout X の `unity/`）。どちらも sandbox の外。起動の前に Unity の process は無かった。Unity は 6000.6.9f1。並行は凍結した手順が定めていない実行の選択で、下の失敗の時刻との重なりを書いておく。
+- **(1) 全 EditMode 回帰**（`pwsh tools/run-tests.ps1`、空 filter、main checkout、HEAD `ec144388`。実装は `383b34e3` と同じ）: invocation `b3f00519-9d0b-45ef-9cf5-400bbfd68994`。
+  - XML: root result `Failed(Child)`、total 3256、passed 3185、**failed 2**、inconclusive 25（全て `SampleGame.Tests.Rendering.Vfx` の PlayTests。`-nographics` の既知の物）、skipped 44（`[Explicit]` 等）。start 16:35:49Z、end 17:09:51Z。step は `status=failed`・exit 1（`failure`: 失敗したテストがあります／Inconclusive のテストがあります／XML root result が Passed ではありません）。
+  - 失敗 1: `OneStarMaker.Tests.Editor.Build.ContentOverlaySessionTests.SessionAndLayers_HaveNoMemberToAddOrRemoveALayer`（16:49:52Z）。message: `ContentDirectorySession has a member that changes the layers: Attach  Expected: <empty>  But was: < "AttachUnitSupply" >`（`ContentOverlaySessionTests.cs:238`）。この test は `ContentDirectorySession` と `ContentDirectoryLayers` の DeclaredOnly の method 名に `Add`・`Remove`・`Attach`・`Detach`・`Push`・`Pop`・`Insert`・`Append` で始まる物が無いことを見る（最初に外れた verb で止まるので、`ContentDirectoryLayers` 側は評価されていない）。file は `22ea0570..383b34e3` の差分に無い（最後の変更は `266e36bb`、S3-2）。§5 の起点 filter の 7 つの名前のどれにも当たらない namespace・class である。
+  - 失敗 2: `OneStarMaker.Tests.Editor.Build.SourceClosurePublishTests.RecordThatExceedsTheManifestLimit_IsDroppedToVersionZero_WithOneWarning`（16:50:01Z〜16:50:03Z）。message: `Unhandled log message: '[Log] [ContentStagingMove] moved after 2 attempts: …TestResults\bs3-fixture\s34a-pub-…\content\…'`（staging の move が 2 回目で通り、その log を test が予期していない）。この時刻には (2) の driver は終わっていた（R3 の case-end 16:49:41Z）。file は `22ea0570..383b34e3` の差分に無い。再実行はしていない。
+  - 終了の stall: XML は 17:09:55Z に完成し、log に `Test run completed. Exiting with code 2 (Failed). One or more tests failed.` がある。その後 Unity（PID 39692）が 1 thread で残り、20 秒で約 20.3 秒分の CPU が増えた。command line（main checkout の project、空 filter、この invocation の XML と log）・作成時刻（16:35:22Z、起動の後）・親（この実行担当が起動した `run-tests.ps1` の pwsh）を CIM で確かめ、Harness README の停止規則のとおり調査せずに `Terminate` で止めた（17:18:44Z）。停止の note は invocation の directory の `forced-stop-note.txt`。強制終了した取得なので step の終了は自然終了を示さない。
+- **(2) Play の検証**（driver `pwsh tools/s44b2-content-unit-demand.ps1 -RunId c-judge-1 -Head 383b34e3a52bfa0653f222343fcd6a0c0cad423e`、checkout X は `383b34e3` の detached で clean）: driver は `done` まで走った（標準エラーは空）。5 case とも `case-end` の `base` は `ok`、`failure` は空、restore は status・HEAD・index とも同じ。
+  - XML: Build・Acquire・R1・R2・R3 とも root result `Passed`、total 1・passed 1・failed 0。各 case の XML の時刻は Build 16:35:55Z〜16:37:29Z、Acquire 16:46:44Z〜16:47:04Z、R1 16:47:45Z〜16:47:53Z、R2 16:48:34Z〜16:48:42Z、R3 16:49:22Z〜16:49:33Z。
+  - Build: 終了の stall（§6 の 2 回と同じ症状）。XML は完成（Passed 1/1）し、log に `Test run completed. Exiting with code 0 (Ok).` がある。その後 Unity（PID 43012）が 1 thread で残り、20 秒で約 20.5 秒分の CPU が増えた。command line（checkout X の project、Build の filter）・作成時刻（16:35:24Z、case の開始の 1 秒後）・親（この case の `run-tests.ps1` の pwsh）を CIM で確かめて、調査せずに `Terminate` で止めた（16:46:08Z）。停止の note は run の `base/Build/1/runner-1/forced-stop-note.txt`。強制終了した取得なので、この case の step の `passed`・`terminationConfirmed` は自然終了を示さない。
+  - Acquire・R1・R2・R3: 自然終了（step の `status=passed`・exit 0、Unity の終了コード 0、`terminationConfirmed`）。
+  - record: run の外部 root の `units/rec/`（build・acquire・r1・r2・r3 の JSON）と、その写しの run の `evidence/<case>/1/<record>.json`（build 11589 bytes、acquire 13334、r1 27865、r2 23094、r3 13953）。中身は読んでいない（照合は判断担当）。
+- 機械検査（main checkout、HEAD `ec144388`、(1)(2) の実行中）: `pwsh tools/contract-audit.ps1` は errors 0・warnings 0（検査 1〜9）。`pwsh tools/docs-audit.ps1` は errors 0・warnings 2（別の HANDOFF の既存の物）。
+- 生の証拠の場所（main checkout の git 管理外。Artifact Storage へは上げていない）: (1) は `TestResults/b3f00519-9d0b-45ef-9cf5-400bbfd68994/`（`results.xml`・`unity.log`・`step.json`・`forced-stop-note.txt`）。(2) は `TestResults/scenario/s44b2/c-judge-1/`（`driver.jsonl`、`base/<case>/1/`（XML・Unity の log・step・Build の停止の note）、`evidence/<case>/1/`）。起動の標準出力は `TestResults/judge-c-1/`。
+- 実行していない物: 照合 script（判断担当）、evidence bundle の作成と保存（判断担当）、失敗した 2 件の再実行。
 
 ## 8. Phase C'
 
