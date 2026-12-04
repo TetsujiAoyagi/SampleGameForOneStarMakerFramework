@@ -228,21 +228,40 @@ namespace OneStarMaker.Tests.Editor.Build
         });
 
         [Test]
-        public void SessionAndLayers_HaveNoMemberToAddOrRemoveALayer()
+        public void SessionAndLayers_HaveNoMemberToRemoveALayer_AndAddOnlyThroughTheUnitAppendMembers()
         {
-            var flags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-            foreach (var type in new[] { typeof(ContentDirectorySession), typeof(ContentDirectoryLayers) })
+            // 作った後に層を足す口は、単位の追加の口だけ（単位の追加の契約。base・上書き・path 指定の session には足せないことは
+            // 単位の追加の test が見る）。層を外す口は無い（外すのは終わりの解除だけ）。private の member も含めて見る。
+            var allowed = new System.Collections.Generic.Dictionary<Type, string[]>
             {
+                [typeof(ContentDirectorySession)] = new[] { "AppendUnitsInSection", "AttachUnitSupply" },
+                [typeof(ContentDirectoryLayers)] = new[] { "AppendUnits" },
+            };
+            var flags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
+            foreach (var pair in allowed)
+            {
+                var type = pair.Key;
                 var names = type.GetMethods(flags).Select(x => x.Name).ToArray();
-                foreach (var verb in new[] { "Add", "Remove", "Attach", "Detach", "Push", "Pop", "Insert", "Append" })
+                foreach (var verb in new[] { "Remove", "Detach", "Pop" })
                     Assert.That(names.Where(x => x.StartsWith(verb, StringComparison.Ordinal) || x.Contains(verb + "Layer") || x.Contains(verb + "Overlay")),
-                        Is.Empty, type.Name + " has a member that changes the layers: " + verb);
-                // session の層の列は constructor でだけ決まる（instance の field は readonly）。
+                        Is.Empty, type.Name + " has a member that removes a layer: " + verb);
+                var adders = names.Where(x => new[] { "Add", "Attach", "Push", "Insert", "Append" }
+                    .Any(verb => x.StartsWith(verb, StringComparison.Ordinal) || x.Contains(verb + "Layer") || x.Contains(verb + "Overlay")));
+                Assert.That(adders.OrderBy(x => x, StringComparer.Ordinal), Is.EqualTo(pair.Value.OrderBy(x => x, StringComparer.Ordinal)),
+                    type.Name + " adds layers only through the unit append members");
+
+                // session が持つ層の列の instance と、解除の台帳は constructor でだけ決まる（readonly）。
+                // 例外は公開の層の列 ContentDirectoryLayers._published だけ: 単位の追加が copy-on-write で配列ごと差し替える
+                // （読み手は lock を取らずに 1 回読む）ので readonly にできない。差し替える口は上の AppendUnits に限られる。
                 // static の field は見ない: ContentDirectoryLayers._pendingRollback は、巻き戻しに失敗した層の列を
                 // process に 1 つだけ保留して次の登録の前に再試行するための書き換える field で（I-2）、
                 // どの session の層の列にも層を足さないため。
                 var instanceFields = BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
-                foreach (var field in type.GetFields(instanceFields).Where(x => x.FieldType == typeof(ContentDirectoryLayers) || x.FieldType == typeof(ContentDirectoryLayers.Layer[])))
+                var layerFields = type.GetFields(instanceFields).Where(x => x.FieldType == typeof(ContentDirectoryLayers)
+                    || x.FieldType == typeof(ContentDirectoryLayers.Layer[])
+                    || x.FieldType == typeof(System.Collections.Generic.List<ContentDirectoryLayers.Layer>)).ToArray();
+                Assert.That(layerFields, Is.Not.Empty, type.Name + " keeps its layers in a field");
+                foreach (var field in layerFields.Where(x => !(type == typeof(ContentDirectoryLayers) && x.Name == "_published")))
                     Assert.That(field.IsInitOnly, Is.True, type.Name + "." + field.Name);
             }
         }
