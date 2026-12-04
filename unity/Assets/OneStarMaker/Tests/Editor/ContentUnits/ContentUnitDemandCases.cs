@@ -480,8 +480,10 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             }
             if (driver != null) held.driverEntityId = EntityId.ToULong(driver.GetEntityId());
             if (throughProbe != null) held.probeEntityId = EntityId.ToULong(throughProbe.GetEntityId());
-            held.sameAsDriver = state != null && ReferenceEquals(state, driver);
-            held.sameAsProbe = state != null && ReferenceEquals(state, throughProbe);
+            // 同一性も Unity の == で読む。state が生きている時、== は相手も生きていて同じ実体の時だけ真になるので、
+            // 破棄済みの物を同じ実体として記録しない（ReferenceEquals は偽 null を迂回する）。
+            held.sameAsDriver = state != null && state == driver;
+            held.sameAsProbe = state != null && state == throughProbe;
         }
 
         private static async UniTask<ContentUnitSameState> SameStateAsync(RoundContext round, string label, string key, UnitProbe? probe, ProbeState? throughProbe,
@@ -501,7 +503,9 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             }
             if (driver != null && throughProbe != null)
             {
-                entry.sameInstance = ReferenceEquals(driver, throughProbe) && (throughBoot == null || ReferenceEquals(driver, throughBoot));
+                // driver と throughProbe はこの if で生きていると確かめた。同一性は Unity の == で読み、偽 null を迂回しない
+                // （throughBoot が破棄済みなら == null で「比べない」側に入り、同じ実体とは記録しない）。
+                entry.sameInstance = driver == throughProbe && (throughBoot == null || driver == throughBoot);
                 driver.Runtime = written;
                 entry.readThroughProbe = throughProbe.Runtime;
             }
