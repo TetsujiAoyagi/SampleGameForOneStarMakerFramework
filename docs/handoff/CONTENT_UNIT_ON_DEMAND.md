@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-2。分割の計画 `CONTENT_UNIT_DELIVERY_PLAN.md` revision 1（owner 採用 2026-12-04）の S4-4b-2 の分は本書 §1・§2 に取り込み、計画書は本書の A3 の統合案の commit で削除した（計画書の harvest 先の指定どおり。中身は git の履歴にある）。分け方の判断は §2.5）
-- status: `C`（差し戻しの B の 1 巡目で C-F1〜C-F4 を直し、動作確認を取り直した。§6。次は発見 C の 2 巡目）
+- status: `C`（発見 C の 2 巡目で C-F1〜C-F4 が直ったことを確かめ、現在の問いを阻害する指摘は無かった。§7。次は判定 C）
 - branch: `claude/content-unit-on-demand`（`develop` の `22ea0570` から切った。PR の base は `develop`）
 - implementation base commit: `22ea0570`（`develop`、2026-12-04。S4-4b-1 の merge（PR #238）の後）。Phase B の開始の時（2026-12-04）`develop` は `22ea0570` から進んでいなかったので取り直していない
 - implementation head commit: `383b34e3`（差し戻しの B の 1 巡目の修正 commit。Phase B の実装 commit は `e2fa2749`）
@@ -20,13 +20,13 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C（発見 C の 2 巡目。B と発見 C の間の 2 巡目。上限は 4 巡）。
-  - 次の作業: implementation head `383b34e3` で、§7 の 1 巡目の指摘 C-F1〜C-F4 が直ったかを、差分 `e2fa2749..383b34e3` と §6「差し戻しの B 1 巡目」の test・動作確認の生の観測で確かめ、修正が新しい欠陥を入れていないかを見る（phases-and-handoff.md の発見 C）。C-F3 は決定記録 DR-1 の読み方で record（`heldState`）を読む。発見を §7 に「発見 C 2 巡目」として書く。判定必須テスト（§5 の全 EditMode 回帰と Play の検証）は判定 C の担当で、発見 C は必要なら起点 filter で確かめる。
-  - 読む範囲: 既定（発見 C: §0〜§8）。
+  - 次の Phase・役割: Phase C（判定 C。実行担当と判断担当を別の session にする。下の進行の条件）。
+  - 次の作業: GO 候補 head（implementation head `383b34e3`）で §5 の判定必須テスト（(1) 全 EditMode 回帰、(2) driver `tools/s44b2-content-unit-demand.ps1` の Build・Acquire・R1・R2・R3）を判定 C の実行担当が実行し、判断担当が §5 の照合 script の方式（offline、導出の規則 (0)〜(9)、C-F3 の欄は決定記録 DR-1 の読み方）で record を照合して、§2.3 の進める最低条件を判定する。evidence bundle を作り、判定を §7 に「判定 C」として書く。§7「発見 C 2 巡目」の申し送りを読む。
+  - 読む範囲: 既定（判定 C: §0〜§8）。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。
-  - 必要な権限: repo の読み書き（自分の worktree で commit まで）、Unity 6000.6.9f1 の batch のテスト実行（`run-tests.ps1`。[Harness README](../../tools/Harness/README.md) の停止規則を先に読む）。資格情報・Artifact Storage は要らない。
-  - 停止規則: 発見が §4 の「Phase B から Phase A へ差し戻す条件」に当たれば、条件と一次証拠を §7 に書いて返す。設計判断を足さない。
-  - 引き渡さないもの: なし。
+  - 必要な権限: repo の読み書き（自分の worktree で commit まで）、Unity 6000.6.9f1 の batch のテスト実行（実行担当。`run-tests.ps1` と driver。sandbox の外。[Harness README](../../tools/Harness/README.md) の停止規則を先に読む）、evidence bundle の Artifact Storage への保存（[事前承認](../../tools/Artifacts/README.md#エージェント操作の事前承認) の範囲）。
+  - 停止規則: §2.7 の判定定義と停止規則に従う。現在の問いを阻害する指摘が出れば B へ差し戻す（B と発見 C の往復は今 2 巡。上限 4 巡）。指摘が §4 の「Phase B から Phase A へ差し戻す条件」に当たれば、条件と一次証拠を §7 に書いて返す。設計判断を足さない。
+  - 引き渡さないもの: C' の blind bundle に §7 の所見を入れない（C' は判定 C の後に進行役が起こす）。
   - push と PR: 実装の push は公開点の規則（publish-and-history.md）で、判定 C と C' の後。
   - 進行の条件（Phase C 一式、2026-12-05 から。進行役が書いた。各担当は従う）:
     - owner は答えられない。担当は確認を求めず、止める時は停止規則に従い、理由と一次証拠をこの HANDOFF に書いて終える。
@@ -512,6 +512,41 @@ run id `b-opcheck-2`（commit `383b34e3`、2026-12-05、driver `tools/s44b2-cont
 #### 進行役への連絡（実装の指摘ではない）
 
 - §0 の 37 行（進行の条件の取得案内の置き場）が docs-audit の検査 2 の error になる。担当は進行の条件を書き換えないので、進行役が直す。B の出口の機械検査はこの 1 件で error 1 になる。
+
+### 発見 C 2 巡目（2026-12-05）
+
+- 種別: 発見 C（B と発見 C の間の 2 巡目。1 巡目の差し戻しの後の head の再レビュー）。GO 判定はしない。
+- 対象: implementation head `383b34e3` の修正の差分 `git diff e2fa2749 383b34e3`（Runtime 2 file、test 3 file）と、§6「差し戻しの B 1 巡目」の test・動作確認 `b-opcheck-2` の生の観測（本書の記述。record の写しは読んでいない）。evidence bundle は使っていない（未生成）。
+- 担当: Anthropic の、Phase B と同じ model の新しい session。独立性制約あり（owner 受容）。
+- 開始の照合: HEAD は `27276ac8e9fb7b5cebf633f3f204e95703eb7ae4` で、作業ツリーは clean。起動指示の 40 桁の値（`27276ac8a5ba…`）は repo に無い object で、先頭 8 桁 `27276ac8` だけが HEAD と一致した。PR #240 の状態ブロックの `引き継ぐ commit` も `27276ac8` で、8 桁はこの repo で 1 つの commit に決まり、他の commit を指しうる値ではないので、起動指示の後半を短縮形の展開の誤りと読み、HEAD を引き継ぐ commit とした。状態ブロックの implementation base / head（`22ea0570` / `383b34e3`）は §0 の欄と一致する。`383b34e3` は HEAD の祖先で、`383b34e3..HEAD` の差分は本書だけ。
+- 実行した検査: `pwsh tools/contract-audit.ps1` は errors 0・warnings 0。`pwsh tools/docs-audit.ps1` は errors 0・warnings 2（別の HANDOFF の既存の物）。修正の差分の 5 つの `.cs` の先頭は `#nullable enable`。追加行に `record` の型・`Task.Delay`・`Thread.Sleep`・`ZLogger` は無く、`?.` は delegate（`onDriver?.Invoke`）だけ。
+- 流したテスト: 下の「テスト」。
+- 構造適合: 修正は §3 の責務の中（session の停止の順、供給の合流の条件、Play の検証の case と record）。新しい型は record の `ContentUnitDemandHeldState` だけ（test の asmdef の中）。asmdef・公開の面の変更は無い。
+
+#### 1 巡目の指摘の確認
+
+- **C-F1（直った）:** `StopSupply`（`ContentDirectorySession.cs:310-315`）は `_accepting = false` → `_supply?.Stop()` → `EndAppendWait()` の順になり、停止の 4 経路（`StopAndDrainAsync` `:464`、`BeginSynchronousShutdown` `:477`、`CompletePlayStop` `:654`、`BeginStop` `:304`）は全てこれを通る。`_accepting = false` を書く場所は `:312` だけになった。待ちから同期に再開した load は `EnsureAccepting`（`:473`）で拒まれ、`BeginOperation` の前なので発行中の数も token も増えない。新しい欠陥の有無: (i) D-6 の (iv) の止めた状態の経路（`AppendUnitsInSection` `:289-293`。`_faulted = true` は `:291`）は `StopSupply` ではなく `_supply.Stop()` を直接呼ぶので、`_accepting` は真のまま残り、token 0 の自動の close（`:546`・`:548`）を起こさない（N4 の崩しうる経路 (i) は開かない）。(ii) 単位でない session: `BeginStop` は `_verifiedUnits == null` で先に返るので今のまま。他の 3 経路は `_supply` も待ちも無いので、受付を止める時点が同じ呼び出しの中で前に移るだけで、観測できる違いは無い（N6）。(iii) 受付を止めた後の `_supply.Stop()` の中で待ち手の継続が token を返して自動の close が走りうるが、`BeginStop` は直す前からこの順で、close の後の `Extend` は gate が拒み（D-3）、区間は受付と供給の停止で入らない（D-11）ので、lease の漏れも登録も作らない。test の 4 case は、直す前の順なら待ちの load が `EnsureAccepting` を通って common の native の load を始めるので、`LoadCount` の検査で決定的に落ちる形である。
+- **C-F2（直った）:** 合流の条件（`ContentUnitSupply.cs:118-120`）は、`_running` の組の記録の状態が `Running` であることを `_sync` の中で見る。`Finish`（`:345-356`）は状態の変更を `_sync` の中で先に行い、待ち手の写しはその後に取るので、合流は状態の変更より前か後のどちらかに決まり、前なら写しに入り、後なら待ちの列に入る。待ちの列の要求を拾うのは: worker は組の後に `_sync` の中で `_running = null`（`:227`）にしてから、次の周の `_sync` の中で `NextBatch` が列を読み、列が空の時だけ `_workerActive` を偽にする（`:209-222`）。要求の側は同じ `_sync` の中で `_workerActive` を見て、偽なら worker を起こす（`:125-130`）ので、列に入った要求を拾い損ねる順は無い。止めた後の要求は `_stopped`（`:114`）で先に拒まれるので、`Stop` が走っている組（受け渡しが (a) の間は記録の状態が `Running` のまま）に合流させることも無い。成功した組の単位は、区間が公開してから `Finish` するので `HasUnit`（`:110`）で即座に終わる。新しい欠陥は見つからなかった。test `ARequestRightAfterTheBatchFailed_DoesNotJoinTheFinishedBatch_AndSucceedsInTheNextBatch` は §6 のとおり直す前の code で必ず落ちるとは言えない（worker の後始末の時機を test から止められない）。直した後の振る舞い（`Finish` の後の要求は次の組で取り直して成功し、記録は [Failed, Succeeded]）は決定的に見ている。修正の正しさは上の lock の順で示せ、凍結済みの条件が「直す前に落ちる test」を求めているわけではないので、阻害しない。
+- **C-F3（直った。DR-1 の読み方で）:** R1・R2 とも `Boot` の Scene の後・(a) の前に `HoldStateAsync`（`ContentUnitDemandCases.cs:448-465`）が `ProbeState` を key で要求して handle を `round.Handles` に持ち、(c) の後に `HeldAfter`（`:467-485`）が同じ物を `!= null` で読み、`EntityId`・tag・値・runtime、(b) の driver と `SceneU1` の probe の `EntityId` と参照の同一性を書く。DR-1 が求める観測（保持した物が `== null` でない、`EntityId` と値が変わらない、(b) の driver と `SceneU1` の probe と等しい）は全て record の欄になった。§6 の `b-opcheck-2` の観測: R1 は前後とも `EntityId` 1099511667618・値 11（runtime は (b) で書いた 7001）、`sameAsDriver`・`sameAsProbe` は真。R2 も同じ形。偽 null の規則: 生存は `state != null`（`UnityEngine.Object` の比較）で読み、`ReferenceEquals` は非 null を確かめた後の参照の同一性だけに使う（直す前からある `sameInstance` と同じ使い方）。保持の要求は `common` の登録済みの単位の key なので、Play の中の照会と open（導出 (2)）・組の記録・native の一覧の件数を変えない。導出 (4) の「(a)〜(c) の 6 つの要求」はこの entry（label `held.ProbeState`）を含まない（§6 の期待との差 2 の読み方のとおり）。導出 (6) の R1 と R2 の比較には、両方の round にある同じ label の entry として入ってよい。
+- **C-F4（直った）:** R3 は `AssetAsync`（`:426-446`）が始めに足した entry だけを持ち、終わりの値もその entry に入る。終わっていない時は `problems` に書く（`:221`）。§6 の観測でも entry は 1 つ。
+
+#### テスト
+
+- `pwsh tools/run-tests.ps1 -Filter 'OneStarMaker.Tests.Editor.Build.Units'`（HEAD `27276ac8` の作業ツリー。実装は `383b34e3` と同じ。sandbox の外）: 起点 filter（§5）のうち、修正した test（C-F1 の 4 case と C-F2 の 1 件）を含む namespace だけを流した。根拠: 修正の確かめに要る範囲で、B が修正の前に起点 filter の全体を流している（§6）。結果は XML の root result `Passed`・87 件（passed 87、failed 0、inconclusive 0、skipped 0）、step は `passed`・exit 0。Unity は自然終了した（終了の stall は無かった）。修正した 5 つ（`StopDuringTheAppendWait_…` の `BeginStop`・`CompletePlayStop`・`BeginSynchronousShutdown`・`StopAndDrainAsync` の 4 case と `ARequestRightAfterTheBatchFailed_…`）は全て XML で `Passed`。XML と log は main checkout の `TestResults/<invocation id>/` にあり、上げていない（判定 C の証拠ではない）。
+- 流していない物: 起点 filter の残り、全 EditMode 回帰と Play の検証の `[Explicit]` の case（判定必須。判定 C の担当）。
+
+#### 現在の問いを阻害する指摘
+
+- なし。
+
+#### 判定 C への申し送り（指摘ではない。凍結した条件の読み方の確認）
+
+- §6 の差し戻しの動作確認の Build の case は終了の stall で強制終了した取得（§6）。Harness README の停止規則のとおり、強制終了した取得は成功証拠にしない。判定 C は自分の run で取り直し、Build の record と XML の完成で読む。
+- 導出 (4)・(6) の `held.ProbeState` の entry の扱いは上の C-F3 のとおり（決定記録 DR-1 の適用の範囲。合否の意味は変えない）。
+
+#### 後続スライスの入力
+
+- なし。
 
 ## 8. Phase C'
 
