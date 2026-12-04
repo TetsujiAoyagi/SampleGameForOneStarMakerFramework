@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-2。分割の計画 `CONTENT_UNIT_DELIVERY_PLAN.md` revision 1（owner 採用 2026-12-04）の S4-4b-2 の分は本書 §1・§2 に取り込み、計画書は本書の A3 の統合案の commit で削除した（計画書の harvest 先の指定どおり。中身は git の履歴にある）。分け方の判断は §2.5）
-- status: `D`（判定 C は head `336f2005` で GO（§7「判定 C（5 回目。判断担当）」。owner の裁定 OD-1・OD-2 のもと）。最終 C'（2 巡目）は PASS（§8「C' 2 巡目」）。次は owner の Phase D）
+- status: `D`（判定 C GO・最終 C' PASS（`336f2005`）。Phase D の Evidence の確認と突合は §9 に済んだ。次は harvest の担当、その後に進行役が本書の削除・push・merge）
 - branch: `claude/content-unit-on-demand`（`develop` の `22ea0570` から切った。PR の base は `develop`）
 - implementation base commit: `22ea0570`（`develop`、2026-12-04。S4-4b-1 の merge（PR #238）の後）。Phase B の開始の時（2026-12-04）`develop` は `22ea0570` から進んでいなかったので取り直していない
 - implementation head commit: `336f2005`
@@ -22,14 +22,17 @@
 - 引継ぎ票:
   - owner の裁定（2026-12-05）: 判定 C 4 回目の全 EditMode 回帰の failed 1（`SourceClosurePublishTests…`。slice の差分の外）は、この slice の失敗でないので受容する。`develop` の test の修正と取り込みは行わない（判定 C 4 回目の「判定 C の後の進め方」の (1)(2) を取り消す）。外部レビューのため branch を push する（公開点の例外: owner の明示の指示）。
   - 判定 C 5 回目（判断担当、2026-12-05）: head `336f2005` は GO（§7「判定 C（5 回目。判断担当）」）。evidence bundle は固定済み（取得案内は git 管理外の置き場）。
-  - 次の Phase・役割: Phase D（owner。C と C' の突合、Evidence の保存・引渡しの確認、マージ判断、harvest と本書の削除）。巡は B と C の差し戻し 3 巡目、C' の指摘による差し戻し 1 巡目で収束した。
-  - 次の作業: §7（判定 C 5 回目）と §8（C' 2 巡目）を突き合わせ、Evidence（判定 C の evidence bundle（`336f2005`）、C' blind bundle 2 巡目）の保存・引渡しを review-evidence.md「Phase D の保存・引渡し確認」で確かめ、マージを判断する。harvest 先は §0 の harvest to。後続の入力（§7・§8 の「後続スライスの入力」、非決定の test 2 件、DR-2、`ContentUnitCases.cs` の `ReferenceEquals`）を program へ移す。
-  - 読む範囲: Phase D は全節。
-  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。
-  - 必要な権限: repo の読み書き。blind bundle の固定は Artifact Storage の事前承認の範囲（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。C' の担当は packet の読みだけ。
-  - 停止規則: C' は所定の blind 入力だけを読み、Unity を実行しない。入力が揃わない時は理由を §8 に書いて終える。
-  - 引き渡さないもの: C' の blind bundle に §7 の所見を入れない（C' 2 巡目の bundle は進行役が作る）。
-  - push と PR: 公開点の規則（publish-and-history.md）。branch は owner の指示で外部レビューのため push 済み（判定 C と C' 2 巡目の記録を含む。push した head は PR の状態ブロックの「引き継ぐ commit」）。PR の状態ブロックは進行役が Phase D の状態に更新した。
+  - 次の Phase・役割: Phase D の harvest の担当（進行役が起こす、非対話の CLI）。Phase D の保存・引渡し確認と突合は §9 に済んでいる。マージの判断は owner が済ませた（「外部レビューblockerなし phaseDやってマージして後始末して」）。
+  - 次の作業:
+    1. **移送:** 後続の入力を program（`docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md`）へ理由つきで書く。対象: §7・§8 の「後続スライスの入力」、DR-2（公開の `AcquireAsync` が写しの後の読み直しで選んだ単位の欠けを見ても `Acquired` を返しうる。取得の契約の後続）、非決定の test 2 件（`SourceClosurePublishTests.RecordThatExceedsTheManifestLimit_IsDroppedToVersionZero_WithOneWarning`・`SceneDirectorTelemetryTests.BodyFailure_IsReplacedByExistingSpanAlertFailure` を決定的にする）、`ContentUnitCases.cs` の `sameInstance` に残る `ReferenceEquals`（S4-4b-1 の行）、§2.6 の後続（S4-4b-3〜5、S4-3b-2）の入力。
+    2. **harvest:** §0 の harvest to のとおり、恒久的に残す知見だけを公開文書へ移す（[ドキュメント方針](../../.agents/skills/osm-workflow/references/docs-policy.md) を先に全文読む）。13 章（「base と上書きの登録契約」の「時点」を単位の追加に限って解いたこと、「単位の索引と取得」、「単位に分けた revision の登録」（追加の区間・待ち・巻き戻し・止めた状態・停止）、「登録した directory の供給元」（単位の session の route と準備）、「まだ保証しないこと」）、program §5.3 と §8 の S4-4b-2（完了に）・後続の行、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（製品の経路で単位を Play の途中に足した実測と、測り直しの driver `tools/s44b2-content-unit-demand.ps1` の起動）。host の規約（直接の読みの content は読む時点で登録済みの単位に在ること。D-8 の (a)(b)）も 13 章に書く。凍結済みの契約を緩める読みを残さない。code の comment が本書を指していれば、harvest 先を指すように直してよい（comment だけ。製品の振る舞いを変えない）。
+    3. `pwsh tools/docs-audit.ps1`（errors 0）と `pwsh tools/contract-audit.ps1` を通し、§9 の「決定記録と harvest」に何をどこへ移したかを書いて commit する。本書の削除・push・merge はしない（進行役が行う）。
+  - 読む範囲: 本書の全節。harvest 先の文書は該当の節を全文。
+  - 引き継ぐ commit: この票を含む commit（SHA は起動指示で渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。harvest の commit は `docs/` と `unity/Assets/Docs/` の文書と code の comment だけを変え、製品の振る舞い・テスト・asmdef を変えない。
+  - 必要な権限: repo の読み書き（自分の worktree で commit まで）。Unity は要らない。Artifact Storage・資格情報は要らない。
+  - 停止規則: harvest で凍結済みの契約（§2）を変える必要が出たら書かずに止まる。製品の code の変更が要ると分かったら止まる。
+  - 引き渡さないもの: なし。
+  - push と PR: 進行役が行う（本書の削除・push・PR 本文の Phase D の要約・merge）。
   - 進行の条件（Phase C 一式、2026-12-05 から。進行役が書いた。各担当は従う）:
     - owner は答えられない。担当は確認を求めず、止める時は停止規則に従い、理由と一次証拠をこの HANDOFF に書いて終える。
     - 担当は他の担当（session・CLI・subagent の担当）を起こさない。次の担当は進行役が起こす。担当の出口は、記録 commit と、この票の次の担当への更新まで。
@@ -1017,4 +1020,22 @@ CP-1 は解消した。
 
 ## 9. Phase D
 
-未着手
+### Evidence の保存・引渡し確認（2026-12-05）
+
+- 担当: 発見 C から C' までを回した進行役の session（owner の指示「外部レビューblockerなし phaseDやってマージして後始末して」、2026-12-05。マージの判断と task の完了の指示を含む）。HEAD は `222f44aa`（push 済み）で clean、implementation head `336f2005` は HEAD の祖先で差分は本書だけ。`develop` は base `22ea0570` から進んでいない。
+- 判定の入力（implementation head `336f2005`）: 判定 C の evidence bundle（5 回目の判断担当が作り、別 process の `fetch` で `passed` と中身の閲覧を確かめた）と、C' 2 巡目の blind bundle（進行役が作り、別 process の `fetch` で `passed`、C' が取得物を読んだ）。状態: **確認済み**（ローカル固定、未昇格）。取得案内は main checkout の git 管理外の取得案内の置き場にある。
+- C' の出力: 1 巡目と 2 巡目の指示書・最終メッセージ・Codex の log の 6 file を同じ task に `evidence stage` で固定し、別 process の `fetch` で `passed`、2 巡目の最終メッセージを読めた。状態: **確認済み**（ローカル固定、未昇格）。
+- 旧 implementation head（`139d3cfe`・`a280ffaf`）の判定 evidence bundle と C' blind bundle: ローカル固定済み（未昇格）のまま経緯として残す。新 head の合格証拠にはしない（`a280ffaf` の分は §8 の進行役の記録の別 session の物を含む）。
+- 昇格しない理由: 読み手は全て同じ PC・同じ Windows ユーザーの session と owner で、Cloud・別 host の読み手は無く、owner の昇格の指示も無い（review-evidence「保存先とリモートへの配布」の既定）。保持は Storage の条件（task の終了 + 30 日）に従う。
+- 未保存分: 無い。発見 C・判定 C・C'・外部実装レビューの所見と決定は本書（git 履歴）と PR #240 のコメントにあり、結論は harvest 先と program に移す。B の動作確認の run（`b-opcheck-1`〜`3`）と B・発見 C の限定の run は判定の入力にしていないので保存しない。
+- Evidence の日次清掃 job: `pwsh tools/artifacts.ps1 evidence schedule status` が `passed`（登録あり、次回 2026-12-06 03:00）。job 自身の前回の結果は `partial`（blocked 16）で、この確認の基準の外なので直していない。
+
+### 判定 C と C' の突き合わせ
+
+- 判定 C 5 回目（§7、`336f2005`）は GO、C' 2 巡目（§8、Codex、`336f2005`）は PASS・阻害なし。起点 filter の回帰（855 件中 passed 854、failed 1 は slice の外の `SceneDirectorTelemetryTests.BodyFailure_IsReplacedByExistingSpanAlertFailure`）と Play の検証の 5 case の結果、Build の case の終了 stall を外から止めた事実は、両方で同じ値と扱い（OD-1 の受容）。
+- C' 1 巡目の CP-1 は `a280ffaf` で閉じた（C' 2 巡目と判定 C 4・5 回目が確かめた）。外部実装レビュー 1 巡目の指摘 1 は `336f2005` で閉じた（発見 C 3 巡目、判定 C 5 回目、外部レビューの反映確認（2026-12-04T23:52Z）が確かめた）。指摘 2 は DR-2 で後続へ送った（外部レビューも了承）。
+- 外部実装レビューは blind の C' の代わりにしない。owner の裁定 OD-1（slice の外の失敗の受容）と OD-2（`a280ffaf` より後の (1) を起点 filter に替える）のもとでの判定である。
+
+### 決定記録と harvest
+
+（Phase D の harvest の担当が書く。§0 の票）
