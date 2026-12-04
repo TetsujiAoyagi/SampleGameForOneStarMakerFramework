@@ -5,7 +5,7 @@ using System.Collections.Generic;
 
 namespace OneStarMaker.Tests.Editor.ContentUnits
 {
-    // 単位の build の Play の検証の record（docs/handoff/CONTENT_UNIT_BUILD.md §5 の build・取得・R1・R2）。観測の値だけを書き、合否を書かない。
+    // 単位の build の Play の検証の record（docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md「製品の経路で単位を作って載せる」 の build・取得・R1・R2）。観測の値だけを書き、合否を書かない。
     // 判定の担当は record を読み、期待を fixture の source（ContentUnitFixture の定数と asset）から導いて照合する。JsonUtility で書く。
 
     [Serializable]

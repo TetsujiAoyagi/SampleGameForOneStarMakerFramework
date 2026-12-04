@@ -14,7 +14,7 @@ using UnityEngine.TestTools;
 namespace OneStarMaker.Tests.Editor.ContentUnits
 {
     /// <summary>
-    /// 単位の build の Play の検証の 1 process（docs/handoff/CONTENT_UNIT_BUILD.md §5）。driver（tools/s44b1-content-units.ps1）が
+    /// 単位の build の Play の検証の 1 process（docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md「製品の経路で単位を作って載せる」）。driver（tools/s44b1-content-units.ps1）が
     /// 環境変数で run の外部 root（S44B1_ROOT）・run の id（S44B1_RUN_ID）・process の名前（S44B1_PROCESS）を渡す。
     /// 外部 root の下に、取得元（o）・cache root A（a）・cache root B（b）・record（rec/&lt;case&gt;.json）を置く。名前を短くするのは、
     /// 単位の identity と content の file 名が重なる cache の path を Mono の上限の内に収めるため。

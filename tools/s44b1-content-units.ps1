@@ -2,7 +2,7 @@
 .SYNOPSIS
     S4-4b-1（1 つの revision を単位に分けて build し、選んだ単位だけを取得して載せる）の Play の検証の case の列を実行する。
 .DESCRIPTION
-    判定 C の実行担当と B の出口の動作確認が呼ぶ driver（docs/handoff/CONTENT_UNIT_BUILD.md §5）。実機の検証の基盤
+    判定 C の実行担当と B の出口の動作確認が呼ぶ driver（docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md「製品の経路で単位を作って載せる」）。実機の検証の基盤
     （tools/Harness/Scenario.psm1）の上の scenario `s44b1` で、検証用の checkout X を 1 つ使い、
     Build → Acquire → R1 → R2 の順に、`run-tests.ps1 -Filter '^<case の完全名>$' -ExpectedTotal 1` を 1 case ずつ別の Unity process で走らせる。
     checkout の用意と事前確認、process の起動と終了の確認、patch の適用と復元、run の root と外部 root、証拠の置き場は基盤が持つ

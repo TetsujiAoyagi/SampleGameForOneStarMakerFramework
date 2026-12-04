@@ -28,7 +28,7 @@ using F = OneStarMaker.Tests.Editor.ContentUnits.ContentUnitFixture;
 namespace OneStarMaker.Tests.Editor.ContentUnits
 {
     /// <summary>
-    /// 単位の build の Play の検証の case（docs/handoff/CONTENT_UNIT_BUILD.md §5 の操作 1・2・3）。driver（tools/s44b1-content-units.ps1）が
+    /// 単位の build の Play の検証の case（docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md「製品の経路で単位を作って載せる」 の操作 1・2・3）。driver（tools/s44b1-content-units.ps1）が
     /// 1 case ずつ別の Unity process で呼ぶ。通常の回帰に混ぜないので [Explicit]。各 case は観測を record に書くだけで合否を決めない。
     /// test が失敗するのは record を書けなかった時（harness 自身の失敗）だけ。製品の経路（adapter・coordinator・単位の publish・単位の取得・
     /// 単位の口の登録・AssetManagement）だけを使い、Unity の API を直接呼んで載せる経路を持たない。

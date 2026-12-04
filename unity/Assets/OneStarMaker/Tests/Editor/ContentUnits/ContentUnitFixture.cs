@@ -18,7 +18,7 @@ using UnityEngine.AddressableAssets;
 namespace OneStarMaker.Tests.Editor.ContentUnits
 {
     /// <summary>
-    /// 単位の build の Play の検証の合成 fixture（docs/handoff/CONTENT_UNIT_BUILD.md §5）。asset は commit 済みで、GUID は .meta の値に固定する
+    /// 単位の build の Play の検証の合成 fixture（docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md「製品の経路で単位を作って載せる」）。asset は commit 済みで、GUID は .meta の値に固定する
     /// （下の <see cref="Guids"/>）。folder の木は 27 章の軸 B の形で、host の root が <see cref="Root"/>、Common の folder が `Common`。
     /// SceneResourceMap は asset にせず、build の case が memory の中に作る（<see cref="CreateMap"/>）。SceneGraph の Editor の機能は
     /// project の全ての SceneResource を走査するので、fixture の node を asset にすると製品の graph の作業に混ざる。
