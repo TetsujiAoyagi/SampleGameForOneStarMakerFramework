@@ -188,6 +188,10 @@ Full と Whitebox の payload は同じ Scene 名を使う（`Variants/Whitebox/
 
 論理ツリー（SceneResource / Graph Editor）と物理ツリー（フォルダ）がずれると、所有と寿命の見通しが悪くなる。新規 Scene を足すときは **フォルダも同じ親子で切る**。
 
+1 つの revision を単位に分けて build する時（[18 章](18-asset-description.md) §4「単位に分けた build」）、BuildSystem はこの軸 B を前提に、置き場の folder から asset の持ち主の単位を決め、
+兄弟の単位の folder の asset を閉包に入れる root を build の前に拒む（直し方は「最寄りの共通の親の folder へ移す」）。ただし「親の folder へ上げる」は配布では共有にならない。
+祖先の単位に入るのは祖先の Scene と key で引く root だけで、子の root が直接参照する親の folder の asset は、それを使う単位の全てに写る。
+
 ---
 
 ## 4. なぜこの二軸か
@@ -279,6 +283,7 @@ Editor open の途中で Unity API が失敗したときの完全復元は対象
 
 | 日付 | 内容 |
 |---|---|
+| 2026-12-04 | 単位に分けた build が軸 B から持ち主を決めることと、親の folder へ上げた asset が配布では共有にならないことを追加（S4-4b-1 の harvest） |
 | 2026-11-03 | Season Atmosphere・Cell の職種 Scene・major Event のフォルダ例、Full / Whitebox の同名、World Workspace の Role ごとに開く Scene の組を追加（S-4 program の harvest） |
 | 2026-10-27 | World Workspace が Season Atmosphere VFX も作れる現況（S-4d3）と、無題の Scene からの作成の失敗を追加 |
 | 2026-09-23 | World Workspace は SceneGraph Editor / Layout を通らない現況を追加 |

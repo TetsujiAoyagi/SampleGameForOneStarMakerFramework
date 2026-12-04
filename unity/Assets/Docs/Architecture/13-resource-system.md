@@ -128,7 +128,7 @@ Editor の directory Play と遊べる Player（S4-2）で、検証済みの bas
 S3-4b は見直しの条件（program §5.3）に当たらずに縦断を実証したので暫定を解き、上書きの方式を見直す時にだけ外す。
 
 - **順序:** base を先に、上書きを後に登録する。逆の順では base の版が出た（実測）。
-- **個数:** base 1 つと上書き 0 か 1 つ。編集が増えたら、和集合の編集で上書きを作り直す（2 つ以上は未測定のため禁止）。
+- **個数:** base 1 つと上書き 0 か 1 つ。編集が増えたら、和集合の編集で上書きを作り直す（2 つ以上は未測定のため禁止）。単位に分けた revision（下の「単位に分けた revision の登録」）は、選んだ単位とその祖先の組を base の代わりに 1 回の口で登録し、上書きは重ねない。
 - **時点:** 両方の登録を、最初の Scene と asset の load より前に終える（load の後の登録は禁止。製品の口を通さない native の登録を Editor で測った実測はある（実測の事実の「load の後の登録」「同じ revision の単位を load の後に足す」。後者では、後から足した directory が起動の時に重ねた上書きの版を root の要求から隠した）が、製品の経路では確かめていない）。層は登録の口の引数だけで決まり、session に層を足す・外す member は無い。
 - **同じ id の物:** 上書きの登録中は、上書きにある id の物の base の版を選べない。どちらの root から引いても上書きの版を得る（実測。製品の既定の制約として受け入れた）。
 - **logical key の解決:** (logical key, kind, 実効の表現) の単位で層を選ぶ（設計上の規則で、実測には依らない）。要求の表現を上書き → base の順に引き、
@@ -167,6 +167,32 @@ S3-4b は見直しの条件（program §5.3）に当たらずに縦断を実証�
   Player: 1 台の PC・同じ `Library` で base → Player（base の build report を渡す）→ 上書きの順に build した、IL2CPP・managed stripping High・development build でない Windows の Player を `-batchmode`（graphics の device あり）で起動し、合成 fixture・base → 上書きの順で、製品の登録の口・検証と起動を通さずに測った（S4-0）。上書きだけが使う script の型は、base が使う型と同じ assembly にあり Player に残っていた。
   製品の口（S4-2）: 同じ PC の別の checkout（別の `Library`）で build した遊べる Player と base（installed）に、手元の checkout で build した上書きを SampleGame の menu から重ね、窓を出した通常の起動で、実データ（`spring-full`。Title の Scene・UICommon・SceneResourceMap の編集を含む）を上書きの版で読み、Title から操作を続けて窓を閉じて exit 0 で終わった。digest の不一致・key の欠け・別の base の記録・同梱の directory・`smoke` は、どれも UICommon を読む前の起動の失敗（exit 1）だった。script の差を製品の口で確かめたのは field を足す時だけで、Player に無い型を上書きが使う時は確かめていない。実測は [実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「Windows の Player での上書きの登録（6000.6.9f1）」「別の `Library` の上書きと script の field の差（Player、6000.6.9f1）」「遊べる Player に製品の口で上書きを重ねる（6000.6.9f1）」。
 
+**単位に分けた revision の登録（S4-4b-1）:** 1 つの revision を単位に分けて build した物（[18 章](18-asset-description.md) §4「単位に分けた build」）は、
+internal の `ContentDirectorySession.RegisterVerifiedUnits(VerifiedRevisionUnits)` だけで登録する。呼び手は Play の検証の driver だけで、起動（`AbstractApplicationInitializer`）・
+Play の入口・起動の設定の key・要求時解決には配線していない。
+
+- **組の検証:** `InstalledRevisionUnits` が、呼び手の pin した索引の digest で cache の索引の写しを照合し（写しを根拠にしない）、選んだ単位の祖先が全て組に入っていること、
+  各単位が installed で receipt の manifest の digest が索引と同じこと、identity が索引の revision と単位の名前から作った値と同じことを確かめる。
+  登録の予約の中で全ての単位を検証し直し、欠けか不一致があれば native の登録の前に失敗する（一部の単位だけで登録しない）。
+- **順序と時点:** 単位の木の親 → 子、同じ深さは名前の ordinal 順で登録する。順を変える口は無い。時点は base と同じで、最初の load の前に 1 回の口で終える（load の後に単位を足す口は無い）。
+  解除は層の列の逆順で、上の「解除」の規則がそのまま当たる。
+- **identity と役割:** 単位の identity は `<revision>.u.<unit>` である。今の口（installed の pair の `RegisterVerified`、管理下の path の `Register`、上書きの層）は、
+  identity が単位の形（`.u.` を含む）の directory を native の登録の前に `InvalidConfiguration` で拒む（索引との結び付きを迂回させない）。単位の口に上書きを渡しても
+  `InvalidConfiguration` で拒む。層は役割（base・上書き・単位）を持ち、上書きの判定を層の数で決めない。単位の session の `BuildIdentity` は revision、`VerifiedRevision` は null で、
+  組は `VerifiedUnits` に持つ。単位に分けない session の `BuildIdentity`・`Declaration`・cache の prefix と key・上書きの判定は今までと同じである。
+- **要求の答え:** 1 つの `(logical key, kind)` の全ての表現は 1 つの単位にあり、root の key は単位の間で重ならない（build と索引の読みが守る。[18 章](18-asset-description.md) §4）。
+  key の単位を索引で決め、その単位の層の中だけで今の規則（要求の表現 → `Full`）で引くので、答えは登録した単位の集合と順に依らない。key の単位が登録されていなければ
+  `EntryMissing` で、理由に単位の名前を書く（`The entry is in unit <unit>, which is not registered; ...`）。登録は native の登録の後に、各単位の root の identity が層の identity と同じこと
+  （`ContentDirectoryIndex.TryCreate`）、root の entry の `(logical key, kind, representation)` の集合が索引のその単位の一覧と等しいこと、単位の root の entry の native の id
+  （Scene の id か `LoadableObjectId`）が他の単位の root の entry と重ならないことを確かめ、違えば巻き戻して失敗する。
+- **要求時解決:** `VerifiedRevision` が null の session には route を作らない今の分岐を通り、理由に「単位の session は要求時解決に未配線」を区別して出す。
+- **保証しないこと:** root でない物（祖先の単位の持ち主の asset を子が直接参照した写し、持ち主の無い asset、script をまとめた file）は各単位に写り、単位の間で native の id が衝突しうる。
+  示したのは、同じ source の状態から 1 回の build で作った単位の間で値が等しいことまでで、実体の同一性は保証しない。状態を共有する物は持ち主の単位の root にして、子の単位は key で引く。
+  取得の終わりから登録までの間は追い出しから守らず、登録の予約の中の再検証で検出するだけである（下の「単位の索引と取得」）。
+- **測った設定:** Domain Reload 無効の Editor の Play、`-nographics`、同じ `Library` で build した合成 fixture 1 つ、手元の directory の取得元。祖先の root を key で引いた物と子の単位の Scene が key で引いた物は
+  同じ実体で状態を共有し、取っていない単位の Scene と asset の要求は `EntryMissing` で、close の後の native の一覧は 0 件だった（[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)
+  「製品の経路で単位を作って載せる（Editor、6000.6.9f1）」）。Domain Reload 有効の Play、reload をまたぐ寿命、描画、Player、HTTP の取得元は確かめていない。
+
 ### DIST transport と disk cache の境界
 
 OSM transport manifest v1 は UTF-8 JSON で、product、contentSet、revision、
@@ -181,7 +207,7 @@ timeout、404、切断、hash mismatch は active install にしない。同じ 
 上書きしない。HTTP と local directory は同じ validation/install 経路を使い、Runtime は network から起動しない。
 
 disk cache の transaction は install、inspect、known-good pin、eviction、cleanup を同じ root 内で
-直列化する。budget は installed、staging、tombstone の実 file bytes と新規 request の予約を数える。
+直列化する。budget は installed、staging、tombstone と単位の索引の写し（`indexes/`。下の「単位の索引と取得」）の実 file bytes と新規 request の予約を数える。
 known-good、今回 request、利用 lease を持つ revision を強制削除しない。known-good は register/load 成功後に
 caller が明示的に昇格し、install 成功だけでは昇格しない。
 
@@ -213,6 +239,40 @@ content の file を開かず、Content Directory を登録しない。
   古い runtime が install できる。
 - **選択が保証しないこと:** 読み口は `index` の欄だけを検査し、manifest の他の必須欄、互換性、`content/` の実在は
   見ない。選んだ build は、install と登録の検証を省かずに通す。
+
+#### 単位の索引と取得
+
+1 つの revision を単位に分けて publish した物（[18 章](18-asset-description.md) §4「配信用 transport の公開境界」）は、単位ごとの公開物
+`<公開先>/<単位の identity>/`（今の transport manifest v1 と `content/`）と、revision の索引 `<公開先>/<revision>/revision.json` からなる。
+単位の identity は `<revision>.u.<unit>`（`ContentRevisionIndex.UnitIdentity`）で、各単位は今の 1 つの目的 build と同じ形の installed revision として
+`installed/<contentSet>/<単位の identity>` に入る（install・receipt・追い出し・削除の lease・tombstone は単位ごとに今のまま働く）。revision の同一性は名前ではなく、
+利用者が pin する索引の bytes の SHA-256 で結ぶ。索引は各単位の manifest の SHA-256 を持つので、単位の manifest に索引を指す欄は無く、manifest の DTO・root の serialize の欄・
+receipt は単位に分けない build と同じである。
+
+- **索引の読み**（`ContentRevisionIndex.Read(bytes, pinnedSha256)`。`Runtime/BuildContent/Distribution/`）: 目的 build の索引と同じ順で、上限 4 MiB、digest、JSON の形と必須の欄、版（1 だけ）を見て、
+  値を検査する: 単位の名前（`.` を除く Segment の文字の 1〜48 字。大文字小文字を無視して一意）、identity が revision と名前から作った値と同じこと、木の成立（親の無い単位は予約名 `common` の 1 つだけ、
+  全ての親が索引にあり、環が無い）、bootstrap の単位の存在、同じ `(logical key, kind)` の全ての表現が 1 つの単位にあること、単位の間で root の key が重ならないこと。
+  合わなければ検証の失敗（`ContentRevisionIndexFailure`）で、どの単位も返さない。
+- **読み口:** 祖先の列は `Ancestors` だけが出し、取得と登録はそれを使う（別に実装しない）。`WithAncestors` は選んだ単位とその祖先を登録の順（親 → 子、同じ深さは名前の ordinal 順）で返し、
+  `FindUnitOf` は key の単位を登録した directory の解決と同じ表現の規則で返す。未取得の単位も、登録せずに索引から選べる。
+- **観測:** 索引は単位ごとの content の bytes と build の所要、単位の間の複製（2 つ以上の単位の閉包に入った source の asset の GUID とその単位、`content/` の sha256 が同じ file の数と bytes）を持ち、
+  `BootstrapClosureBytes` は bootstrap の単位とその祖先の bytes の和を返す。閾値は持たない。祖先の単位（特に `common`）の肥大を見る材料で、分ける規則は持たない。
+- **取得**（`ContentUnitAcquisition.AcquireAsync(request, indexSource, origins, store, token)`）: 索引を取得元の root からの相対の path `<revision>/revision.json` で読み、pin した digest で照合する。
+  選んだ単位（bootstrap を含めなくてよい）にその祖先を全て足し、単位ごとに下の「取得元と取得」の調停を pin（単位の identity と索引の manifest の digest）で呼ぶ。選んでいない単位の照会と file は開かない。
+  途中の単位が失敗したら残りを始めずに `UnitFailed` を返す（install 済みの単位は残る）。全ての単位の後に cache を読み直し、組の一部が installed でなければ `Incomplete` にする。
+  単位の取得が 1 つでも installed（`AlreadyInstalled` を含む）になった時だけ、検証済みの索引の bytes を cache の写し `<cache root>/indexes/<contentSet>/<revision>.json` に置き、置けなければ
+  （予算が足りない `BudgetUnsatisfied`、IO の失敗 `IoFailure`）`Acquired` を `Incomplete` に替える。`Acquired` は、選んだ組が全て installed で索引と一致し、写しを置いたこと（登録に使えること）である。
+  `Incomplete` の直し方は同じ索引の digest での取り直しで、install 済みの単位は消さない。
+- **保護の範囲:** 1 回の取得の呼び出しの間は、組の単位の key をその取得自身の install の容量の確保（と写しの予約）の追い出しから守る（install の request の `ProtectedRevisions`）。永続はしない。
+  別の取得、明示の `Evict`、掃除が組の単位を消すことは止めず、取得の最後の読み直しと登録の予約の中の再検証で検出して失敗にする（部分的な組を登録しない）。登録した単位は今の read lease で
+  Play の終わりまで守られる。取得の終わりから登録までの間は守らない。
+- **索引の写し:** cache の transaction の中で一時 file と rename で書き、同じ bytes が既に在れば書き直さない（取り直しに余分な空きを求めない）。書く前に install と同じ規則で bytes を予約し、cache の使用量に数える。
+  読む側は常に呼び手の pin した digest で照合し直し、写しを根拠にしない（無い・合わない時は「索引が無い」）。その revision の最後の単位を追い出し・削除する同じ transaction の中で消す。
+  今の掃除は `indexes/` を壊れた file として扱わない。
+- **cache の読み口**（`ContentUnitAcquisition.Inspect(store, index)`）: 索引に対して単位ごとに installed（receipt の digest が索引と一致）か無いかと、revision として `Whole` / `Partial` / `None` を返す。
+- **まだ保証しないこと:** 最後の単位の追い出しで、tombstone への移動の後に tombstone の削除が失敗した経路と、写しの削除そのものが IO で失敗した経路では、installed の単位が 0 の revision の写しが残り、
+  使用量に数え続ける（後の掃除も写しを消さない）。取得元の head と pin の file から単位の revision を見つけること、取得の合流・取消の粒度・進捗の集計、HTTP の取得元から単位を取ることは確かめていない
+  （経路は同じ相対 path の読みで、測ったのは手元の directory の取得元）。
 
 #### 取得元と取得
 

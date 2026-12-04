@@ -187,6 +187,43 @@ root と依存閉包を照合し、欠損・衝突を build 前の構造化 issu
   この build 側 fixture だけでは本番非 Scene Description、型付き load、サブアセット一般化、
   Runtime の所有・解放、Player への接続を証明しない。型付き Runtime load と寿命は次節の BS3 で検証した。
 
+### 単位に分けた build（現況）
+
+`BuildContentRequest` に任意の単位の宣言 `BuildUnitLayout`（public、`OneStarMaker.Build.Selection`）を渡すと、coordinator は同じ選択・projection から、
+1 つの revision を単位ごとの正規の Content Directory に分けて build する。宣言の無い build は今の 1 directory の経路をそのまま通る（単位のために transport manifest の DTO・生成 root の serialize の欄・install の receipt に欄を足していない）。
+単位は配布・取得・install・登録の単位で、取得と登録の規則は [13 章](13-resource-system.md)「単位の索引と取得」「単位に分けた revision の登録」にある。
+Editor の Play の入口・起動の設定・SampleGame の宣言は単位を使わない（SampleGame は単位に分けていない）。
+
+- **宣言:** 単位の木（単位の名前と親。親の無い単位は予約名 `common` の 1 つ）、bootstrap の単位、root（logical key と表現）→ 単位、asset の GUID → 持ち主の単位を持つ値である。
+  core（Selection）は folder も SceneGraph も知らず、Unity を参照しない。BuildSystem を単独で使う利用者は宣言を自分で作って渡す。
+- **配置の検査**（`BuildUnitPlanner.Plan`。public の static な関数）: root ごとの閉包と宣言から、単位ごとの root と閉包、祖先の列、複製の表（どの GUID が何個の単位の閉包に入るか）と issue（`BuildUnitIssueCode`）を返す。
+  issue があれば Unity を呼ばずに build の前に失敗する。単位 X の root の閉包に、持ち主が X でも X の祖先でもない単位の asset（兄弟・従兄弟の物）があれば `SiblingAssetInClosure` で、
+  理由に単位・root の logical key・asset の path・持ち主・直し方（X と持ち主の最寄りの共通の祖先の単位の folder へ移す）を書く。同じ `(logical key, kind)` の表現が 2 つ以上の単位に分かれれば
+  `RepresentationSplit`、root の無い単位は `EmptyUnit`、宣言の形の違反（木の環・親の無い単位が `common` でない・root の単位が木に無い・同じ GUID の root が 2 つの単位にある・
+  同じ (logical key, 表現) を違う単位へ置く `DuplicateRootAssignment`・大文字小文字だけ違う名前）も issue である。値の同じ割り当てを 2 回渡しても 1 つにまとめる。検査は入力の並びに依らない。
+  持ち主が祖先（`common` を含む）の asset を子の root が直接参照することと、持ち主の無い asset（host の root の外）は許し、Unity はそれを子の directory に写す（値は同じで実体は別。13 章の「保証しないこと」）。
+  `GetDependencies` の閉包と Unity の content build が実際に集める集合の違いは検査しない。
+- **SceneResourceMap を使う host の adapter**（`SceneResourceUnitLayout`、`OneStarMaker.Build.Materialization`、Editor）: 入力（`SceneResourceUnitLayoutInput`）は単位の境界の node、bootstrap の node、
+  host の asset の root の folder（1 つ以上。空の列は `ArgumentException`）、Common の folder、境界の node ごとの単位の folder（任意。省いた node は Full の Scene の payload の folder）で、
+  snapshot の graph と asset の path から宣言を作る（独自の graph の探索や閉包の取り直しはしない）。規則は [27 章](27-folder-structure.md) §3 の軸 B を前提にする:
+  境界でない node は最寄りの境界の祖先の単位に入り、境界の祖先が無い node の root は `common` に入る。folder は `/` の区切りの segment の列として大文字小文字を区別せずに比べ（文字列の prefix で比べない）、
+  2 つの単位の folder は片方が他方の祖先の単位の時だけ入れ子にしてよい。Common の folder と単位の folder が重なる時、payload も明示も無い境界の node も issue である。
+  asset の持ち主はその path を含む最も深い単位の folder の単位（Common の folder の下なら `common`）。host の root の下で、どの単位の folder にも Common の folder にも入らない asset が閉包にあれば
+  `UnownedHostAsset`（理由に path とそれを閉包に含む root）。持ち主の無い root は宣言した node の単位、node も無い root（host が選択の後に合成した root）は `common` に入る。
+- **identity と出力:** 単位の identity は `<revision>.u.<unit>`（単位の名前は `.` を除く Segment の文字の 1〜48 字）で、directory の build 名・root の identity・installed の identity に使う。
+  `.u.` を含む identity は単位の identity として予約し、宣言の無い build の identity（`.` を含まない）と重ならない。各単位の root はその単位の root の entry だけを持つ。
+  workspace は単位ごとに `artifacts/bs2b/work/StandaloneWindows64-Player.units/<content-set>/<unit>/` に置き、成果物は `artifacts/bs2b/content/<単位の identity>/` へ staging を経て公開する。
+  workspace を宣言の無い build の workspace（`work/StandaloneWindows64-Player/<content-set>/`）の外に置くのは、同じ contentSet の宣言の無い Incremental の build が自分の workspace を写す時に
+  単位の workspace まで出力へ写さないためである。source の hash は revision 全体の閉包で、全ての単位の build の後に取り直し、変わっていれば失敗する。
+- **記録:** 単位の計画（単位、root の key、複製の表、issue）と、build の後の単位ごとの成果物と所要は、report の directory（outcome と同じ directory）の `units.json` に書く。
+  単位の記録のために宣言の無い build の preflight と outcome の欄は足していない。利用者が読む観測（単位ごとの bytes・所要・複製・bootstrap の閉包の大きさ）は revision の索引の public の読み口にある（13 章）。
+- **失敗:** 途中の単位で失敗したら、先に公開した単位の directory を消し、消せなかった path を outcome の issue（`UnitContentLeftBehind`）と `units.json` に残す（revision の一部の単位を成功に見せない）。
+- **配布での共有の意味:** 軸 B の「複数の子が使う物は親の folder へ上げる」は、配布では共有にならない。祖先の単位に入るのは祖先の Scene と、key で引く root だけで、
+  子の root が直接参照する祖先の持ち主の asset は、それを使う単位の全てに写る。状態を共有する物は持ち主の単位の root にして key で引く（13 章「単位に分けた revision の登録」）。
+- **確かめた範囲:** 合成 fixture 1 つ（5 単位、単位の木の深さ 3、1 つの texture を 2 つの単位が直接参照）の製品の build・publish・取得・登録（[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)
+  「製品の経路で単位を作って載せる（Editor、6000.6.9f1）」）。SampleGame の今の置き場が軸 B に合っているか（payload を持たない論理 node、`Seasons/Materials/` の共有の置き場、
+  兄弟の lighting data の参照、SceneGraph と folder の親子のずれ）は、SampleGame を単位に分ける時に adapter の検査が示す。
+
 ### 上書きの build と逆引き（現況）
 
 取得した目的 build（base）に、手元で編集した asset の影響を受ける root だけを build した上書きを重ねるための Editor の入口
@@ -402,6 +439,20 @@ publish は manifest に、base の build の時点の root ごとの依存閉�
   数えるので、境目の install は `BudgetUnsatisfied` に変わりうる）、installed の `transport.json` を含む cache の使用量と追い出し（`ContentCacheStore`。
   追い出される revision が変わりうり、pin で追い出せない時は `BudgetUnsatisfied` に変わりうる）、publish の読み直しの上限（記録を版 0 にしても、
   元の manifest が上限の手前の増分の幅にあった publish は失敗に変わりうる）。予約と使用量の数え方、予算と上限の検査は変えていない。
+
+単位に分けた build の result（上の「単位に分けた build」）は `ContentTransportPublisher.PublishUnits(result, 公開先)` だけが publish でき、今の `Publish` は拒む
+（`PublishUnits` は 1 directory・`Incremental`・上書きの result を拒む）。1 directory の公開の芯（staging・manifest の生成と読み直し・同じ volume の move）は両方で同じ関数を使う。
+
+- **出力:** 単位ごとに `<公開先>/<単位の identity>/`（今の manifest v1 と `content/`）を、今の 1 directory の公開物と同じ形で公開先の直下に並べる。各単位の manifest の `revision` は単位の identity、
+  `files`・`sourceFiles`・`index`・`sourceClosure` はその単位の root と閉包の範囲に絞り、`declaration` は全ての単位で同じである。今の取得元の照会（revision を指定した照会に
+  `<revision>/transport.json` で答える）に単位の identity を渡せば見つかる。revision の索引は `<公開先>/<revision>/revision.json`（形と読みは [13 章](13-resource-system.md)「単位の索引と取得」）で、
+  計画の digest（宣言と単位ごとの root の key の正規化した列の SHA-256）、単位ごとに名前・親・identity・manifest の SHA-256・content の bytes・build の所要・root の key、複製の表を持ち、並びは値から決まる。
+- **公開の完了の境界:** 全ての単位を公開し、各単位の `transport.json` を読み直して digest を求めた後に、最後に索引を staging から公開する（索引の公開が revision の公開の commit point）。
+  途中の失敗では索引を公開しないので、公開された索引は欠けた単位を指さない（先に公開した単位は索引から指されない公開物として残り、取得元の掃除は今の publish と同じく対象外）。
+  公開の前に、索引の entry の一覧が各単位の manifest の `index` と build の時に記録した単位の root の entry と一致することを確かめる。
+- **やり直し:** 同じ result の publish のやり直しで単位の公開物が既に在る時は、その `transport.json` の digest が今回の値と同じなら再利用し、違えば失敗する（索引は公開しない）。
+  比べるのは `transport.json` の digest だけで、公開済みの `content/` の file の中身は見ない。公開済みの file の外部での削除・改ざんは、取得の時の検証で見つかり、再公開で直す。
+- **head:** 単位の publish は取得元の head を書かない（head は 1 directory の publish の物で、取得元の head と pin の file から単位の revision を見つける形は無い）。
 
 consumer は manifest の contentSet/revision、固定 target `StandaloneWindows64-Player`、互換 schema と
 受信 bytes の digest を照合する。配信層は logical key、Variant、Unity Object の依存解決を再実装せず、
