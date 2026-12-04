@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-1。分割の計画は [CONTENT_UNIT_DELIVERY_PLAN.md](CONTENT_UNIT_DELIVERY_PLAN.md) revision 1。分け方の判断は §2.5）
-- status: `D`（C' の 1 巡目（最終 C'）で阻害する findings なし（2026-12-04。§8）。判定 C は完了（§7）。次は Phase D（owner。C' の独立性の制約は owner が受け入れた。§0 の票）。C' は予約した Codex が利用上限で使えず、Phase A〜C に関与していない Opus の新しい session が行った（`独立性制約あり`）。B・発見 C・判定 C・C' が同じ model なので、phases-and-handoff.md の C' の最低条件（B・C と別のモデル）を満たさない。経緯は §5〜§8）
+- status: `C`（Phase D の前の外部レビュー（2026-12-04）の 2 件を、このスライスの B の差し戻しで直す（下の票と「Phase D の前の外部レビューの採否」）。C' の 1 巡目（最終 C'）は阻害する findings なし（§8、`独立性制約あり` を owner が受け入れた）。判定 C の 1 回目は §7。implementation head が変わるので、旧 head の判定 C と C' は新 head の合格証拠にしない（review-evidence.md「判定後の head 変更」）。経緯は §5〜§8）
 - branch: `claude/content-unit-build`（PR #237 の head `dcdc72e4` の上に切った。#237 は 2026-12-04 に `develop` へ merge 済み（merge commit `4917bd9c`）で、`dcdc72e4` は `develop` の祖先。PR の base は `develop`）
 - implementation base commit: `4917bd9c`（`develop`、2026-12-04。#237 の merge で、`dcdc72e4` と code・文書の差は無い。A1・A2 の読みは `dcdc72e4` で行った）。Phase B は開始の時の `develop` に base を取り直す（§4）
 - implementation head commit: `6fe395ef19164a7ad2b2a040fcf369e61c87edbd`
@@ -24,15 +24,28 @@
 - Phase B の差し戻しの修正の限定実行の証拠の取得案内・状態: 未保存（起点 filter の run 1 回。この PC の Phase B の worktree の `TestResults/` の下だけにある。発見 C の再レビューの入力で、判定の入力にはしない。§6 の「差し戻しの修正」）
 - 発見 C の再レビューの限定実行の証拠の取得案内・状態: 未保存（起点 filter の run 1 回。この PC の発見 C の再レビューの worktree の `TestResults/` の下だけにある。判定の入力にはしない。§7 の「発見 C の再レビュー」）
 - 判定 C の実行担当の run の証拠の取得案内・状態: ローカル固定済み（未昇格）。run `cj1`（Play の検証の 4 case）と全 EditMode 回帰の生の証拠を 1 つの bundle にして `evidence stage` で固定した（base `4917bd9c` / head `6fe395ef`。所見・合否は含まない）。取得案内は owner の手元の取得案内の置き場と、実行担当の worktree の git 管理外の置き場にあり、実行担当が別 process の `fetch` で取得と閲覧を確かめた（2026-12-04）。読み手は判定 C の判断担当（判断担当が別 process の `fetch` で取得した。2026-12-04）。判定 evidence bundle と C' の blind bundle は判断担当が作った（上の欄）
+- Phase D の前の外部レビューの採否（進行役、2026-12-04）: owner が web の GPT で行った外部レビュー（PR #238 のコメント、2026-12-04T03:13Z、対象 head `53a82fb4`・implementation `6fe395ef`）の修正要求 2 件を採用し、このスライスで直す。
+  - 採用する 2 件（進行役が code で成立を確かめた）:
+    1. `ContentUnitAcquisition.AcquireAsync` の `Finish` が、索引の写し（`ContentCacheStore.WriteRevisionIndex`）を予算の判定なしに書き、その例外と戻り値 `false` を理由の文だけにして `Acquired` を返す。D-6（写しは cache の使用量に数える）と D-7（成功は選んだ組が installed で読めること。写しが無ければ「索引が無い」で登録できない）に反する。
+    2. `SceneResourceUnitLayoutInput` が空の host root の列を受け、`InHost` が常に偽になって持ち主の無い host の asset が通る。D-1（host の asset の root の folder は 1 つ以上）に反する。
+  - このスライスで直す理由: どちらもこのスライスが足した code の、このスライスの凍結条件への違反で、B 適応で直せる（公開 API・asmdef・状態の追加は要らない見込み）。小さいスライスを分けると Phase A〜D を一式回すことになり、既知の欠陥を develop に入れる。後続の S4-4b-2 はこの取得の口の上に作る。
+  - 往復の数え方: C' の後の差し戻しとして数える（上限 3 のうち 1 巡目）。
+  - この後の順: B の修正 → 発見 C の再レビュー → 判定 C（実行担当 → 判断担当。新しい implementation head で判定必須テストをやり直し、bundle を作り直す）→ C' の 2 巡目（新しい blind bundle。前巡の C' の指摘への決定記録は無い（阻害なし）ので、修正の差分とその影響の経路を中心に監査する）。
+  - 外部レビューの「その他」（C' の findings 4〜6 の決定記録、AC-N4a の読みの明記、外部レビューを blind C' の代わりにしない）は Phase D で扱う。
 - 引継ぎ票:
-  - 次の Phase・役割: Phase D（owner。保存・引渡し確認、C / C' の突合、マージ判断）。
-  - 次の作業: [Phase D](../../.agents/skills/osm-workflow/SKILL.md#phase-d-保存引渡しと後始末) の手順で、§7 と §8 を突き合わせ、マージを判断する。harvest は §0 の harvest to のとおり。
-  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックで渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
-  - owner に返す判断（進行役、2026-12-04）:
-    1. **C' の独立性（owner が決定、2026-12-04）:** B・発見 C・判定 C・C' が全て `claude-opus-5-5` で、C' の最低条件（B・C と別のモデル、phases-and-handoff.md「モデル選定と独立性」）を満たさない（進行役が各担当の起動の log の model で照合した）。owner はこの C' を `独立性制約あり` の監査として受け入れた（根拠: owner の会話「受容、お金がないんだ、、」。Codex での C' のやり直しはしない）。独立監査済みとは記載しない。owner は Phase D の前に web の GPT で外部レビューを行う。
-    2. **§8 の findings 4〜6（決定記録が要る、非阻害）:** 単位の workspace の置き場、`units.json` の置き場、AC-N4a の 2 文目の読み。どれも凍結済み条件の合否を変えない読み方の確定で、担当が決められる。Phase D の harvest の時に決定記録として §7 の版を上げて書く。
-  - 証拠: §0 の各取得案内の欄のとおり（全てローカル固定済み・未昇格、または未保存）。Phase D の保存・引渡し確認の入力。
-  - 停止規則: owner の判断を待つ。担当は自分からマージしない。
+  - 次の Phase・役割: Phase B（Phase D の前の外部レビューによる差し戻しの修正。C' の後の差し戻しの 1 巡目、上限 3）。
+  - 次の作業: 上の「Phase D の前の外部レビューの採否」の 2 件を直す。PR #238 の 2026-12-04T03:13Z のコメントを入力に読んでよい（外部レビューの本文。発見 C・判定 C の所見ではない）。
+    - 1: 索引の写しの保存を、既存の transaction と追い出しの保護（この取得の保護の key の集合）の中で予算に数えて行い、保存できなかった時（予算が足りない、IO の失敗、単位が無い）は `Acquired` を返さない。予算と一時領域の計算は今の installer の規則に合わせる。全取得の lock などの新しい寿命は作らない。部分取得の payload は消さない。単体テストを足す: 境界の予算の正例（索引を含めて入る予算で `Acquired`）と負例（payload だけが入る予算で `Acquired` にならない）、索引の保存の失敗の負例。既存の `OwnInstalls_DoNotEvictUnitsOfTheSameSet` の予算は索引を含む値に直す。
+    - 2: 空の host root の列を理由つきで拒む（入力の契約）。空の入力の単体テストを 1 件足す。実際の host の folder の全検査や宣言の欄の追加はしない。
+    - 任意: §8 の findings 3（`ContentUnitCases.cs` の `probe?.`）を同じ commit で `!= null` の形に直してよい。
+    - 直した後に §7 と同じ起点 filter を走らせ、XML の failed 0 を確かめて §6 に追記する。Play の検証（動作確認）を取り直すかは B が決め、理由を §6 に書く（判定 C は新しい head で取り直す）。
+  - 読む範囲: §0〜§5 と §6（差し戻しの修正の小節を含む）。§7・§8 は読んでよいが、§6 に所見を転載しない（§6 には修正と再実行の結果だけを書く）。
+  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックと起動指示で渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
+  - 必要な権限: repo の読み書き（自分の worktree で commit まで）。Unity の batch（`run-tests.ps1`、sandbox の外）。資格情報の新しい登録、network の外部への配布、Artifact Storage は要らない。
+  - 停止規則: 修正に §3 に無い状態・依存（asmdef を含む）・所有者・寿命・公開 API の変更が要るなら止めて Phase A へ返す（新しい公開の取得の状態の値を足すことを含む。今の `ContentUnitAcquisitionState` の値で表せない時は止める）。凍結済みの条件（§2）を変える必要が出たら owner へ返す。batch の Unity が XML の完成の後に終わらない時は `tools/Harness/README.md` の停止規則で止め、note を run の証拠に置く。
+  - 引き渡さないもの: Phase A snapshot は B に渡さない。
+  - 担当の運用（Phase C〜C' の全ての担当と、その間の Phase B の差し戻しの修正の担当。owner の指定、2026-12-04）: 担当は非対話の CLI で動く。owner は答えられない。確認を求めずに停止規則で止まる。他の担当を起こさない。push と PR の状態ブロックの更新は進行役が行い、担当は自分の worktree で commit までにする。止まった時と終えた時は、最終メッセージに結果・commit の SHA・次の担当に要る事を書く。
+  - owner の決定（2026-12-04）: C' の 1 巡目の独立性の制約（B・発見 C・判定 C・C' が同じ `claude-opus-5-5`）は owner が受け入れた（「受容、お金がないんだ、、」）。C' の 2 巡目も同じ扱いとする。
 
 ### 実測の方法
 
