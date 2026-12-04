@@ -2,12 +2,12 @@
 
 ## 0. メタデータ
 
-- type: slice。status: Phase A 凍結、revision 3。判定 C 通常テスト失敗、B 差し戻し4巡目は Unity 再実行の承認ゲート未成立で停止中。
+- type: slice。status: Phase B 完了、発見 C 再レビュー待ち。revision 3 は凍結済み。
 - branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: `cde8872c98c958ef175aceee11e875117a091665`。
 - owner: 依頼者。risk: normal（test-only、Runtime の契約・依存・寿命・公開 API を変えない）。created: 2026-12-04。expires: 完了または revision 置換。
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、`docs/handoff/STREAMING_S9_PROGRAM.md` §3・§9、および S-9-4a の A1。
-- A3 凍結記録: owner が 2026-12-04 に計画確認後の凍結と B 開始を承認。revision 2 は B 限定の早期疎通経路を追加、revision 3 はその実行で判明した通常 filter を変更する。受入境界は変えない。revision 3 Phase A snapshot と B 早期疎通の原記録、B の限定検証記録はローカル固定済み、受取未確認。取得案内は同一 PC の `handoff-guides/s-9-2` にあり、旧通常 XML を含む早期疎通と B 限定検証の双方を次担当に渡す。C 判定 evidence / C' blind bundle は未生成。
-- 引継ぎ票: 次は B（発見 C / B の差し戻し 4 巡目、上限 4）。この commit は中断された B の途中修正の保全であり、B 完了ではない。通常 Streaming run で失敗した `S92_AC7_RepresentativeTraces` の原因を、生 XML・step・log と凍結 S3 の ID 別待ちの期待に照合し、途中修正を検討して B 適応の範囲で完成させる。生記録は同一 PC の handoff-guides/s-9-2 の案内から fetch・hash 照合・閲覧する。設計や受入境界の変更が必要なら A に戻す。正式測定・C' は未実施。
+- A3 凍結記録: owner が 2026-12-04 に計画確認後の凍結と B 開始を承認。revision 2 は B 限定の早期疎通経路を追加、revision 3 はその実行で判明した通常 filter を変更する。受入境界は変えない。revision 3 Phase A snapshot と B 早期疎通の原記録、B の限定検証記録はローカル固定済み、受取未確認。取得案内は同一 PC の `handoff-guides/s-9-2` にあり、旧通常 XML を含む早期疎通と B 限定検証の双方を次担当に渡す。Phase B result（B4 通常 filter run）の XML・step・Unity log・observation・runner stdout/stderr は Artifact Storage にローカル固定し、B 担当が fetch と期待 hash 照合を確認した。発見 C 担当の取得・閲覧は未確認。取得案内は同一 PC の `handoff-guides/s-9-2` にある。C 判定 evidence / C' blind bundle は未生成。
+- 引継ぎ票: 次は発見 C の再レビュー。対象実装は `cde8872c98c958ef175aceee11e875117a091665`。B4 の凍結通常 Streaming filter は 252 leaf 全て Passed し、前回失敗した `S92_AC7_RepresentativeTraces` も Passed。前回失敗 XML と今回 XML の leaf 名集合は 252 件で一致した。実装・受入境界は変更していない。取得案内は同一 PC の `handoff-guides/s-9-2` にあり、Artifact Storage の reference と期待 hash を使って fetch・照合後に閲覧する。正式測定、判定 C、C' は未実施。
 - 途中修正の由来: 前 B session（Codex / OpenAI、モデル詳細は未確認）が `StreamingPolicyGuardTests.cs` に 14 行を追加後、利用上限で中断した。同 session の実行記録に適用差分と作業ツリーの blob `7b9f19c232e97c5c4921fec60183f0cbc06c3fe5` が一致し、該当 session の稼働 process は確認されなかった。元の引継ぎ commit は `6c290e673566a6f2633aeb59fa8fccd39f7d6196`、元の implementation head は `50acf5e51f3dd759340766094d641fea38728472`。この途中修正は未判定であり、発見 C・判定 C の証拠ではない。
 
 ## 1. 目的と対象外
@@ -153,8 +153,9 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 
 - B の通常 S92 は旧 XML で 13 leaf、Explicit は 7 leaf（smoke を含む）。Metrics の窓条件は既存の集計責務に置き、RunnerTests の拡張予定は guard 側に置いた。実際の最終集合は判定 C が旧 XML と source の差分から独立に確認する。
 
-- B 差し戻し4巡目（Codex / GPT-6）: 同一 PC の `normal-judgment-failed.md` 取得案内から通常 run の Evidence を fetch し、Artifact Storage の期待 package hash 検証を通して XML・step・Unity log・stdout を閲覧した。XML は 252 leaf 中 251 Passed / 1 Failed。`S92_AC7_RepresentativeTraces` の `slot-wait` が `A@0=2` を出さず、`A@3=0` だけを出した。frozen S3 は A の Tick 0 発行から Tick 2 配送までの待ちも記録し、Tick 3 の再入を 0 と記録するため、既存の14行の保全修正はこの期待に一致する。修正は desired を離れた発行済み Add の開始 Tick を配送まで保持し、その配送で旧 interval の待ちを記録する。未判定の途中修正を有効な Unity 結果として扱わない。
-- B 4巡目の `contract-audit.ps1` は 918 Unity C# files、errors 0 / warnings 0。Unity の限定再実行は未実施。§7 の実行記録が要求する fresh escalated auto-approval の成立をこの session では確認できないため、承認境界を迂回せず停止した。従って B は未完了で、判定 C 再レビュー、正式測定、C' は開始しない。再開条件は凍結済み B 限定経路を使うための新しい承認成立と、その経路での通常 Streaming filter 成功確認であり、受入条件・対象集合は変えない。
+- B 差し戻し4巡目（Codex / GPT-6）: 同一 PC の `normal-judgment-failed.md` 取得案内から通常 run の Evidence を fetch し、Artifact Storage の期待 package hash 検証を通して XML・step・Unity log・stdout を閲覧した。XML は 252 leaf 中 251 Passed / 1 Failed。`S92_AC7_RepresentativeTraces` の `slot-wait` が `A@0=2` を出さず、`A@3=0` だけを出した。凍結 S3 は A の Tick 0 発行から Tick 2 配送までの待ちも記録し、Tick 3 の再入を 0 と記録するため、保全修正はこの期待に合う。修正は desired を離れた発行済み Add の開始 Tick を配送まで保持し、その配送で旧 interval の待ちを記録する。
+- B4 実行（Codex / OpenAI、2026-12-05）: owner の B authorized prompt に従い、ローカル Unity 6000.6.9f1 で凍結済みの通常 Streaming filter を `-ObserveUnity` と `tools/run-tests.ps1` から一度実行した。XML は 252 / 252 Passed、Skipped 0、Inconclusive 0。前回失敗した `S92_AC7_RepresentativeTraces` は Passed。前回失敗 run と今回 run の XML leaf 名集合はともに 252 件で差分なし。Unity PID は対象 project と runner の子であることを確認し、runner が保持する process handle は signal、Unity の終了コードと runner の終了コードはともに 0、強制停止なし。観測は complete、EditorSettings は変更なし。XML・step・Unity log・observation・runner stdout/stderr を Artifact Storage に stage し、別操作の fetch で期待 package hash と全 entry の検証を確認した。取得案内は同一 PC の `handoff-guides/s-9-2` に記録した。
+- B4 の `contract-audit.ps1` は 918 Unity C# files、errors 0 / warnings 0。`docs-audit.ps1` は errors 0、既存 warning 2 件、`git diff --check` 成功。B の対象は通常 filter の修正確認であり、正式 6 条件測定・判定 C 必須全体・C' は未実施。動作確認: 対象なし。B は完了し、発見 C 再レビューへ渡す。受入境界は変えていない。
 
 ## 7. Phase C
 
