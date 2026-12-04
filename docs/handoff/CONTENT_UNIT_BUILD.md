@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-1。分割の計画は [CONTENT_UNIT_DELIVERY_PLAN.md](CONTENT_UNIT_DELIVERY_PLAN.md) revision 1。分け方の判断は §2.5）
-- status: `D`（C' の 1 巡目（最終 C'）で阻害する findings なし（2026-12-04。§8）。判定 C は完了（§7）。次は Phase D（owner）。C' は予約した Codex が利用上限で使えず、Phase A〜C に関与していない Opus の新しい session が行った（`独立性制約あり`）。B・発見 C・判定 C・C' が同じ model なので、phases-and-handoff.md の C' の最低条件（B・C と別のモデル）を満たさない。経緯は §5〜§8）
+- status: `D`（C' の 1 巡目（最終 C'）で阻害する findings なし（2026-12-04。§8）。判定 C は完了（§7）。次は Phase D（owner。C' の独立性の制約は owner が受け入れた。§0 の票）。C' は予約した Codex が利用上限で使えず、Phase A〜C に関与していない Opus の新しい session が行った（`独立性制約あり`）。B・発見 C・判定 C・C' が同じ model なので、phases-and-handoff.md の C' の最低条件（B・C と別のモデル）を満たさない。経緯は §5〜§8）
 - branch: `claude/content-unit-build`（PR #237 の head `dcdc72e4` の上に切った。#237 は 2026-12-04 に `develop` へ merge 済み（merge commit `4917bd9c`）で、`dcdc72e4` は `develop` の祖先。PR の base は `develop`）
 - implementation base commit: `4917bd9c`（`develop`、2026-12-04。#237 の merge で、`dcdc72e4` と code・文書の差は無い。A1・A2 の読みは `dcdc72e4` で行った）。Phase B は開始の時の `develop` に base を取り直す（§4）
 - implementation head commit: `6fe395ef19164a7ad2b2a040fcf369e61c87edbd`
@@ -29,7 +29,7 @@
   - 次の作業: [Phase D](../../.agents/skills/osm-workflow/SKILL.md#phase-d-保存引渡しと後始末) の手順で、§7 と §8 を突き合わせ、マージを判断する。harvest は §0 の harvest to のとおり。
   - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックで渡す）。implementation head は §0 の欄の SHA で、そこから引き継ぐ commit までの差は本書だけ。
   - owner に返す判断（進行役、2026-12-04）:
-    1. **C' の独立性:** C' の最低条件は「B・C と別のモデル」で、満たせなければ独立監査済みと扱わず未実施として人間へ返す（phases-and-handoff.md「モデル選定と独立性」）。今回は B・発見 C・判定 C・C' が全て `claude-opus-5-5` で、満たさない（進行役が各担当の起動の log の model で照合した）。C' を Opus の新しい session にしたのは owner のこの run の指定（「Codex がだめなら Phase A〜C に関与していない Opus の新しい session にして `独立性制約あり` と記録する」）による。選択肢: (a) この C' を `独立性制約あり` の監査として受け入れてマージを判断する。(b) Codex の回復（表示は 2026-12-04 12:36）の後に、同じ packet で Codex の C' をやり直し、独立監査済みにしてから判断する。進行役の推奨は (b)。packet と blind bundle はそのまま使え、所要は C' 1 回分。
+    1. **C' の独立性（owner が決定、2026-12-04）:** B・発見 C・判定 C・C' が全て `claude-opus-5-5` で、C' の最低条件（B・C と別のモデル、phases-and-handoff.md「モデル選定と独立性」）を満たさない（進行役が各担当の起動の log の model で照合した）。owner はこの C' を `独立性制約あり` の監査として受け入れた（根拠: owner の会話「受容、お金がないんだ、、」。Codex での C' のやり直しはしない）。独立監査済みとは記載しない。owner は Phase D の前に web の GPT で外部レビューを行う。
     2. **§8 の findings 4〜6（決定記録が要る、非阻害）:** 単位の workspace の置き場、`units.json` の置き場、AC-N4a の 2 文目の読み。どれも凍結済み条件の合否を変えない読み方の確定で、担当が決められる。Phase D の harvest の時に決定記録として §7 の版を上げて書く。
   - 証拠: §0 の各取得案内の欄のとおり（全てローカル固定済み・未昇格、または未保存）。Phase D の保存・引渡し確認の入力。
   - 停止規則: owner の判断を待つ。担当は自分からマージしない。
