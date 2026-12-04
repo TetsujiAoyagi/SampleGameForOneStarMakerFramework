@@ -58,6 +58,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
         public List<ContentUnitDemandIdentity> identities = new();
         public List<ContentUnitSameState> sameState = new();
         public List<ContentUnitDemandProbe> bootProbe = new();
+        public ContentUnitDemandHeldState heldState = new();
         public ContentUnitDemandMid mid = new();
         public ContentUnitDemandStop stop = new();
         public List<ContentUnitDemandWindow> windows = new();
@@ -142,6 +143,34 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
         public string point = "";
         public string label = "";
         public ulong entityId;
+    }
+
+    /// <summary>
+    /// 最初の追加の前に driver が key で読んで保持した ProbeState（決定記録 DR-1。Boot の Scene の probe は ProbeState を引かないので、
+    /// 「足す前に載せて保持した物が追加の後も同じ 1 つの実体のまま」はこの保持した物で観測する）。
+    /// before は Boot の Scene の後・(a) の前、after は (c) の後・close の前。driver・probe の欄は (b) の driver が key で読んだ物と
+    /// SceneU1 の probe が引いた物で、same* はそれらと保持した物の参照の同一性。
+    /// </summary>
+    [Serializable]
+    internal sealed class ContentUnitDemandHeldState
+    {
+        public int seqBefore = -1;
+        public bool loaded;
+        public ulong entityIdBefore;
+        public string tagBefore = "";
+        public int valueBefore;
+        public int runtimeBefore;
+        public int seqAfter = -1;
+        public bool aliveAfter;
+        public ulong entityIdAfter;
+        public string tagAfter = "";
+        public int valueAfter;
+        public int runtimeAfter;
+        public ulong driverEntityId;
+        public ulong probeEntityId;
+        public bool sameAsDriver;
+        public bool sameAsProbe;
+        public string failure = "";
     }
 
     /// <summary>R1 の (c) の途中の観測: TexU2 の要求の後・signal を放す前。</summary>

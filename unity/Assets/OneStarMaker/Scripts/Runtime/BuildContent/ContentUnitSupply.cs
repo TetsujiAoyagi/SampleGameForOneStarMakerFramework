@@ -112,7 +112,11 @@ namespace OneStarMaker.Runtime.BuildContent
             lock (_sync)
             {
                 if (_stopped) throw StoppedException();
-                if (_running != null && _running.Units.Contains(unitName, StringComparer.Ordinal))
+                // 合流は組がまだ終わっていない時だけ。Finish は状態を _sync の中で先に変え、待ち手の写しはその後に取るので、ここで Running を
+                // 見た待ち手は必ず組の結果を受ける。worker が _running を外すのは Finish の後で別の thread なので、終わった組がしばらく _running に
+                // 残る。そこへ合流すると誰にも終えられない待ち手になる。終わった組の単位を求める要求は待ちの列に入り、次の組で取り直す。
+                if (_running != null && _running.Record.State == ContentUnitSupplyBatchState.Running
+                    && _running.Units.Contains(unitName, StringComparer.Ordinal))
                     task = _running.AddWaiter(waitToken);
                 else
                 {

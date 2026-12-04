@@ -301,13 +301,15 @@ namespace OneStarMaker.Runtime.BuildContent
         public void BeginStop()
         {
             if (_verifiedUnits == null) return;
-            _accepting = false;
             StopSupply();
         }
 
-        // 停止の全ての経路の最初: 供給を止め（以後の組を始めない。main thread へ渡した組は放棄して取得の lease を返す）、追加の待ちの load を起こす。
+        // 停止の全ての経路の最初: 受付を止め、供給を止め（以後の組を始めない。main thread へ渡した組は放棄して取得の lease を返す）、
+        // 追加の待ちの load を起こす。受付は待ちを起こす前に止める: UniTask の完了は継続をその場で同期に走らせるので、起こした load は
+        // この呼び出しの中で受付を確かめ直す。受付がまだ開いていると native へ渡る。
         private void StopSupply()
         {
+            _accepting = false;
             _supply?.Stop();
             EndAppendWait();
         }
@@ -460,7 +462,6 @@ namespace OneStarMaker.Runtime.BuildContent
         public async UniTask StopAndDrainAsync()
         {
             StopSupply();
-            _accepting=false;
             var drained = _operationsDrained;
             if (Volatile.Read(ref _pendingOperations) != 0 && drained != null) await drained.Task;
             // 明示 close は供給の worker の終わり（取消の後）も待つ。close の後に worker が登録へ進まないことを、close の完了で言えるようにする。
@@ -473,7 +474,7 @@ namespace OneStarMaker.Runtime.BuildContent
                 "Content directory is not accepting new loads.", BuildIdentity, Target);
         }
 
-        public void BeginSynchronousShutdown() { StopSupply(); _accepting=false; if (Volatile.Read(ref _liveTokens)==0 && Volatile.Read(ref _pendingOperations)==0 && _failedCleanups.Count==0) CloseNow(); }
+        public void BeginSynchronousShutdown() { StopSupply(); if (Volatile.Read(ref _liveTokens)==0 && Volatile.Read(ref _pendingOperations)==0 && _failedCleanups.Count==0) CloseNow(); }
 
         private async UniTaskVoid DrainAbandonedAsset(IContentNativeDirectory native, UniTask<IBackendAsset> operation)
         {
@@ -651,7 +652,6 @@ namespace OneStarMaker.Runtime.BuildContent
         {
             // 供給の worker は待たない（取得の途中の worker は取消を見て自分の thread で lease を返す）。
             StopSupply();
-            _accepting = false;
             _evictCache?.Invoke();
             // pending native Unload は待たない。quit 中に PlayerLoop で進めると同期待ちは死鎖する。
             CloseNowForPlayStop();

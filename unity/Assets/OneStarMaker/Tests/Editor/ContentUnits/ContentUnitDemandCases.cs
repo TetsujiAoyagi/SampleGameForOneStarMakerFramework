@@ -217,8 +217,8 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             record.stop.workerLimitReached = workerFrames >= FrameLimit;
             record.stop.workerFrames = workerFrames;
             for (var frames = 0; texU2 != null && !texU2.IsCompleted && frames < FrameLimit; frames++) yield return null;
-            if (texU2 != null && texU2.IsCompleted) record.requests.Add(texU2.Result);
-            else record.problems.Add("the TexU2 request did not end");
+            // 要求の entry は AssetAsync が始めに record に足した物で、終わりの値もその entry に入る（ここで足し直さない）。
+            if (texU2 == null || !texU2.IsCompleted) record.problems.Add("the TexU2 request did not end");
             Batches(round);
             Count(round, "after-stop");
             foreach (var unit in F.Units) Delete(round, "after-stop", unit);
@@ -313,14 +313,17 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
                 var (_, bootRoots) = await SceneAsync(round, "Boot", F.Boot);
                 var bootProbe = await ResolvedProbe(bootRoots);
                 Probe(round, "before-add", bootProbe);
+                // 最初の追加の前に ProbeState を key で読んで保持する（DR-1）。handle は close まで round.Handles が持つ。
+                var held = await HoldStateAsync(round);
 
                 // (a) SceneU1（R1 では欠けた祖先 Group を足す）。
                 var (_, u1Roots) = await SceneAsync(round, "a.U1", F.U1);
                 var u1Probe = await ResolvedProbe(u1Roots);
 
                 // (b) GroupData と TexU1 を key で要求し、状態を持つ物の同一性を見る。
+                ProbeState? bDriver = null;
                 record.sameState.Add(await SameStateAsync(round, "b.ProbeState", F.ProbeStateKey, u1Probe, u1Probe != null ? u1Probe.State : null, 7001,
-                    bootProbe != null ? bootProbe.State : null));
+                    bootProbe != null ? bootProbe.State : null, value => bDriver = value));
                 record.sameState.Add(await SameStateAsync(round, "b.GroupData", F.GroupDataKey, u1Probe, u1Probe != null ? u1Probe.Group : null, 7002, null));
                 await AssetAsync<Texture2D>(round, "b.TexU1", F.TexU1Key);
 
@@ -334,6 +337,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
                 else await ConcurrentU2Async(round);
 
                 Probe(round, "after-add", bootProbe);
+                HeldAfter(round, held, bDriver, u1Probe != null ? u1Probe.State : null);
                 Count(round, "before-close");
                 Delete(round, "registered", F.U2);
             }
@@ -441,14 +445,53 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             return entry;
         }
 
+        private static async UniTask<ProbeState?> HoldStateAsync(RoundContext round)
+        {
+            var held = round.Record.heldState;
+            ProbeState? state = null;
+            var request = await AssetAsync<ProbeState>(round, "held.ProbeState", F.ProbeStateKey, value => state = value);
+            held.seqBefore = round.Seq.Add("observation", "held ProbeState before-add");
+            held.loaded = state != null;
+            if (state != null)
+            {
+                Identity(round, "held.before", state);
+                held.entityIdBefore = EntityId.ToULong(state.GetEntityId());
+                held.tagBefore = state.Tag;
+                held.valueBefore = state.Value;
+                held.runtimeBefore = state.Runtime;
+            }
+            else held.failure = request.succeeded ? "the request returned no ProbeState" : request.exceptionType + ": " + request.message;
+            return state;
+        }
+
+        private static void HeldAfter(RoundContext round, ProbeState? state, ProbeState? driver, ProbeState? throughProbe)
+        {
+            var held = round.Record.heldState;
+            held.seqAfter = round.Seq.Add("observation", "held ProbeState after-add");
+            // 破棄されうる UnityEngine.Object なので == null で読む（偽 null を生きていると読まない）。
+            held.aliveAfter = state != null;
+            if (state != null)
+            {
+                Identity(round, "held.after", state);
+                held.entityIdAfter = EntityId.ToULong(state.GetEntityId());
+                held.tagAfter = state.Tag;
+                held.valueAfter = state.Value;
+                held.runtimeAfter = state.Runtime;
+            }
+            if (driver != null) held.driverEntityId = EntityId.ToULong(driver.GetEntityId());
+            if (throughProbe != null) held.probeEntityId = EntityId.ToULong(throughProbe.GetEntityId());
+            held.sameAsDriver = state != null && ReferenceEquals(state, driver);
+            held.sameAsProbe = state != null && ReferenceEquals(state, throughProbe);
+        }
+
         private static async UniTask<ContentUnitSameState> SameStateAsync(RoundContext round, string label, string key, UnitProbe? probe, ProbeState? throughProbe,
-            int written, ProbeState? throughBoot)
+            int written, ProbeState? throughBoot, Action<ProbeState>? onDriver = null)
         {
             var entry = new ContentUnitSameState { key = key, probeLoaded = throughProbe != null, written = written };
             if (probe == null) entry.failure = "no probe in SceneU1";
             else if (probe.Failure != null) entry.failure = "probe: " + probe.Failure;
             ProbeState? driver = null;
-            var request = await AssetAsync<ProbeState>(round, label, key, value => driver = value);
+            var request = await AssetAsync<ProbeState>(round, label, key, value => { driver = value; onDriver?.Invoke(value); });
             entry.driverLoaded = driver != null;
             if (driver != null)
             {

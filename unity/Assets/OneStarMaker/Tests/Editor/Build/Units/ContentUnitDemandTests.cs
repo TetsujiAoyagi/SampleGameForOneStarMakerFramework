@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
 using OneStarMaker.Runtime.AssetManagement;
+using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.BuildContent;
 using OneStarMaker.Runtime.BuildContent.Distribution;
 using OneStarMaker.Runtime.ContentResolution;
@@ -421,8 +422,12 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             finally { await next.CloseAsync(); }
         });
 
-        [Test]
-        public Task StopDuringTheAppendWait_EndsTheWaitingLoadWithoutTheNativeLoad_AndRunsNoSection() => H.WithAsync(async h =>
+        // 停止の全ての経路で、待ちを起こす前に受付を止める（起こした load は停止の呼び出しの中で同期に再開し、受付を確かめ直す）。
+        [TestCase("BeginStop")]
+        [TestCase("CompletePlayStop")]
+        [TestCase("BeginSynchronousShutdown")]
+        [TestCase("StopAndDrainAsync")]
+        public Task StopDuringTheAppendWait_EndsTheWaitingLoadWithoutTheNativeLoad_AndRunsNoSection(string stopPath) => H.WithAsync(async h =>
         {
             var posted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var context = SynchronizationContext.Current!;
@@ -435,19 +440,82 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             var waiting = h.Session.LoadAssetAsync<Texture2D>("ProbeState", "Full", CancellationToken.None).AsTask();
             Assert.That(waiting.IsCompleted, Is.False, "追加の待ちの間は native の処理を始めない");
 
-            h.Session.BeginStop();
+            Task? draining = null;
+            switch (stopPath)
+            {
+                case "BeginStop": h.Session.BeginStop(); break;
+                case "CompletePlayStop": h.Session.CompletePlayStop(); break;
+                case "BeginSynchronousShutdown": h.Session.BeginSynchronousShutdown(); break;
+                // 発行中の Boot の load を待つので、ここでは終わらない（停止の通知と待ちの起こしは最初の await の前に済む）。
+                case "StopAndDrainAsync": draining = h.Session.StopAndDrainAsync().AsTask(); break;
+                default: Assert.Fail("unknown stop path " + stopPath); break;
+            }
 
+            Assert.That(waiting.IsCompleted, Is.True, "待ちの load は停止の呼び出しの中で終わる");
             var refused = await CatchAsync<ContentDirectoryException>(waiting);
             Assert.That(refused!.Code, Is.EqualTo(ContentDirectoryFailureCode.DirectoryNotRegistered));
             Assert.That(h.Fixture.Natives["common"].LoadCount, Is.EqualTo(commonLoads), "native へ渡らない");
             await CatchAsync<OperationCanceledException>(wait);
             h.Boot.Release();
             var scene = await pending;
+            if (draining != null) await draining;
             await h.Session.UnloadSceneAsync(scene);
-            await h.Session.CloseAsync();
+            if (!h.Session.IsClosed) await h.Session.CloseAsync();
             Assert.That(h.Supply.Records.Single().SectionEntries, Is.Zero, "区間は走らない");
             Assert.That(h.Count("u2 register"), Is.Zero);
             Assert.That(h.Fixture.NoReservation(), Is.True);
+        });
+
+        // 区間の失敗で組が終わった直後（worker の thread が走っている組の印を外す前）に来た同じ単位の要求は、終わった組に合流せず、
+        // 次の組で取り直して成功する。窓は main thread の側で決定的に作る: 発行中の Boot の load を放すと、同じ呼び出しの中で区間が走り、
+        // 失敗で組を終え（Finish）、最後に追加の待ちを起こす。待たされた load の継続はその場で同期に走るので、そこで出す要求は必ず Finish の後で、
+        // worker の後始末（thread pool）より前であることが多い。worker の後始末の時機は test から止められないので、直す前の code が必ず落ちる
+        // とは言えない（合流した待ち手は誰にも終えられず、安全網の token の取消で落ちる）。直した後の code はどの時機でも次の組で成功する。
+        [Test]
+        public Task ARequestRightAfterTheBatchFailed_DoesNotJoinTheFinishedBatch_AndSucceedsInTheNextBatch() => H.WithAsync(async h =>
+        {
+            var posted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var context = SynchronizationContext.Current!;
+            h.Start(Bootstrap, action => context.Post(_ => { action(); posted.TrySetResult(true); }, null));
+            var good = h.Fixture.Natives["u2"].Root!;
+            // u2 の TexU2 を common の ProbeState と同じ native の id にする（区間の検査で落ちる）。
+            h.Fixture.Natives["u2"].Root = h.Fixture.NewRoot(F.Identity("u2"), new[]
+            {
+                F.Entry("SceneU2", BuildContentKind.Scene, "a1000000000000000000000000000006"),
+                F.Entry("TexU2", BuildContentKind.Object, "a1000000000000000000000000000001"),
+            });
+            h.Boot.Hold();
+            var pending = h.Session.LoadSceneAsync("Boot", "Full", default, CancellationToken.None).AsTask();
+            var first = h.Supply.EnsureRegisteredAsync("u2", CancellationToken.None).AsTask();
+            await posted.Task;
+            using var safety = new CancellationTokenSource();
+            Task? second = null;
+            ContentUnitSupplyBatchState stateAtTheRequest = ContentUnitSupplyBatchState.Running;
+            async UniTask<IBackendAsset> RequestAgainAfterTheWaitAsync()
+            {
+                var asset = await h.Session.LoadAssetAsync<Texture2D>("ProbeState", "Full", CancellationToken.None);
+                // ここは区間の finally（追加の待ちの終わり）の中で、同期に走っている。
+                stateAtTheRequest = h.Supply.Records.Single().State;
+                h.Fixture.Natives["u2"].Root = good;
+                second = h.Supply.EnsureRegisteredAsync("u2", safety.Token).AsTask();
+                return asset;
+            }
+            var waiting = RequestAgainAfterTheWaitAsync().AsTask();
+
+            h.Boot.Release();
+
+            Assert.That(second, Is.Not.Null, "要求は Boot の load を放す呼び出しの中で出る");
+            Assert.That(stateAtTheRequest, Is.EqualTo(ContentUnitSupplyBatchState.Failed), "要求は組が失敗で終わった後に出る");
+            var firstError = await CatchAsync<Exception>(first);
+            Assert.That(firstError, Is.Not.InstanceOf<OperationCanceledException>());
+            // 安全網: 直す前の code では終わった組に合流した待ち手が終わらない。その時はこの取消で落ちる（時間で合否を決めない）。
+            safety.CancelAfter(TimeSpan.FromSeconds(30));
+            await second!;
+            Assert.That(h.Session.HasUnit("u2"), Is.True);
+            Assert.That(h.Supply.Records.Select(x => x.State), Is.EqualTo(new[]
+                { ContentUnitSupplyBatchState.Failed, ContentUnitSupplyBatchState.Succeeded }), "要求は次の組で取り直す");
+            h.Session.Release(await waiting);
+            await h.Session.UnloadSceneAsync(await pending);
         });
 
         [Test]
