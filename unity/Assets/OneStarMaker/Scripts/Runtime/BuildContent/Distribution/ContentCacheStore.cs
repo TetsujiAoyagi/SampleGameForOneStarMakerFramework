@@ -56,7 +56,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public DateTime InstalledUtc { get; }
     }
 
-    public sealed class ContentCacheStore
+    public sealed partial class ContentCacheStore
     {
         private readonly string _root;
         private const string SupportedTarget = "StandaloneWindows64-Player";
@@ -186,15 +186,21 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public IReadOnlyList<ContentDeleteResult> Evict(long budgetBytes)
             => Execute<IReadOnlyList<ContentDeleteResult>>(() => MakeRoom(0, budgetBytes, null));
 
-        internal void EnsureCapacityUnsafe(long requestedBytes, long budgetBytes, string requestedSet, string requestedRevision)
-            => MakeRoom(requestedBytes, budgetBytes, requestedSet + "\n" + requestedRevision);
+        // protectedRevisions は同じ contentSet の revision で、今回の対象と同じく追い出さない（単位の取得が、同じ組の先に入れた単位を守る）。
+        // この 1 回の容量の確保にだけ効き、永続しない。
+        internal void EnsureCapacityUnsafe(long requestedBytes, long budgetBytes, string requestedSet, string requestedRevision,
+            IEnumerable<string>? protectedRevisions = null)
+            => MakeRoom(requestedBytes, budgetBytes, requestedSet + "\n" + requestedRevision,
+                (protectedRevisions ?? Array.Empty<string>()).Select(x => requestedSet + "\n" + x));
 
-        private List<ContentDeleteResult> MakeRoom(long requestedBytes, long budgetBytes, string? requestedKey)
+        private List<ContentDeleteResult> MakeRoom(long requestedBytes, long budgetBytes, string? requestedKey,
+            IEnumerable<string>? protectedKeys = null)
         {
             if (requestedBytes < 0 || budgetBytes < 0)
                 throw new ContentDeliveryException(ContentDeliveryFailureCode.BudgetUnsatisfied, "Disk budget cannot be negative.");
             var pins = new HashSet<string>(ReadPinFile().items.Select(x => x.contentSet + "\n" + x.revision), StringComparer.Ordinal);
             if (requestedKey != null) pins.Add(requestedKey);
+            foreach (var key in protectedKeys ?? Array.Empty<string>()) pins.Add(key);
             var results = new List<ContentDeleteResult>();
             CleanupStaging(results);
             CleanupTombstones(results);
@@ -224,6 +230,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 {
                     DeleteRevision(entry);
                     results.Add(new ContentDeleteResult(ContentDeleteStatus.Deleted, entry.Revision, "Deleted."));
+                    // 単位の revision の最後の単位なら、同じ transaction の中で索引の写しも消す。消せなかった写しは結果に残し、
+                    // 単位の削除を失敗にしない（写しは使用量に数え続けるので、次の確保の計算からは外れない）。
+                    try { RemoveRevisionIndexIfLastUnitUnsafe(entry.ContentSet, entry.Revision); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+                    { results.Add(new ContentDeleteResult(ContentDeleteStatus.DeleteFailed, entry.Revision, "Revision index copy: " + ex.Message)); }
                 }
                 catch (Exception ex) { results.Add(new ContentDeleteResult(ContentDeleteStatus.DeleteFailed, entry.Revision, ex.Message)); }
                 finally { lease!.Dispose(); }
@@ -274,7 +285,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         private long MeasureManagedBytes()
         {
             long total = 0;
-            foreach (var name in new[] { "installed", "staging", "tombstone" })
+            foreach (var name in new[] { "installed", "staging", "tombstone", "indexes" })
                 total = checked(total + MeasureTree(Path.Combine(_root, name)));
             return total;
         }

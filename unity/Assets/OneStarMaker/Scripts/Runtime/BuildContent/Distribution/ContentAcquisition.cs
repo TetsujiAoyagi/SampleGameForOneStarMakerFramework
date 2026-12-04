@@ -150,7 +150,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
                 // ─── 段 3: 取得元から取る ───
                 var installRequest = new ContentInstallRequest(_digest!, _request.ContentSet, _revision!, _request.Target,
-                    _request.UnityVersion, _request.RootSchemaVersion, _request.DiskBudgetBytes);
+                    _request.UnityVersion, _request.RootSchemaVersion, _request.DiskBudgetBytes, _request.ProtectedRevisions);
                 var anyIntegrity = false;
                 for (var i = 0; i < _origins.Count; i++)
                 {

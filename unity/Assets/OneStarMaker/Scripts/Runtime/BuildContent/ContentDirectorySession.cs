@@ -34,6 +34,11 @@ namespace OneStarMaker.Runtime.BuildContent
         private ContentDirectorySession(ContentDirectoryLayers layers, string target, VerifiedInstalledRevision? verifiedRevision)
         { _layers=layers; BuildIdentity=layers.Base.Identity; Target=target; Declaration=layers.Base.Root!.Declaration; VerifiedRevision=verifiedRevision; }
 
+        // 単位の列の session。BuildIdentity は revision（どの単位の identity でもない）、宣言は全ての単位で同じ値（登録が照合済み）。
+        // VerifiedRevision は null のままにし、要求時解決は route を作らない（単位の session は要求時解決に未配線）。
+        private ContentDirectorySession(ContentDirectoryLayers layers, string target, VerifiedRevisionUnits units)
+        { _layers=layers; BuildIdentity=units.Revision; Target=target; Declaration=layers.Base.Root!.Declaration; VerifiedUnits=units; }
+
         public string BuildIdentity { get; }
         public string Target { get; }
 
@@ -45,6 +50,12 @@ namespace OneStarMaker.Runtime.BuildContent
         /// 検証済みでない登録（Editor の path 指定、Player に同梱した directory）では null。要求時解決の供給元が使う。
         /// </summary>
         internal VerifiedInstalledRevision? VerifiedRevision { get; }
+
+        /// <summary>
+        /// 単位の列から登録した時の検証の値（索引の digest・revision・登録した単位と各単位の検証済みの値。登録の予約の中で検証し直した値）。
+        /// 単位の列でない登録では null。
+        /// </summary>
+        internal VerifiedRevisionUnits? VerifiedUnits { get; }
 
         /// <summary>新しい load を受け付けているか。close・Play 停止・同期終了の後は false で、戻らない。</summary>
         internal bool IsAccepting => _accepting && !_closed;
@@ -91,7 +102,9 @@ namespace OneStarMaker.Runtime.BuildContent
             throw new ContentDirectoryException(ContentDirectoryFailureCode.EntryMissing,
                 resolution.BaseShadowedAtRequested
                     ? "The base entry for the requested representation is shadowed by the overlay layer."
-                    : "No matching content entry is registered.",
+                    : resolution.UnregisteredUnit != null
+                        ? "The entry is in unit " + resolution.UnregisteredUnit + ", which is not registered; acquire and register that unit."
+                        : "No matching content entry is registered.",
                 BuildIdentity, Target, logicalKey, representation);
         }
 
@@ -146,6 +159,40 @@ namespace OneStarMaker.Runtime.BuildContent
                     "Overlay content directory path must exist.", baseRevision.Identity, baseRevision.Target);
             return RegisterCore(baseRevision.ContentPath, baseRevision.Identity, baseRevision.Target, baseBackend, baseRevision,
                 new ContentDirectoryLayers.Layer(true, normalized, overlayIdentity, overlayBackend));
+        }
+
+        /// <summary>
+        /// 同じ revision の単位の組を、最初の load の前に 1 つの session として登録する（単位の木の親 → 子、同じ深さは名前の ordinal 順）。
+        /// 予約の中で組を検証し直し（cache の索引の写しを pin した digest で照合、祖先の欠け、各単位の receipt と manifest と content）、
+        /// native の登録の後に各単位の root を索引と照合する。失敗は例外で返し、登録した単位を逆順に解除し、部分的な session を返さない。
+        /// 層は作った後に足せず、外せない。単位に分けた base に上書きは重ねない（<paramref name="overlayPath"/> を渡すと拒む）。
+        /// </summary>
+        internal static ContentDirectorySession RegisterVerifiedUnits(VerifiedRevisionUnits units, string? overlayPath = null)
+            => RegisterVerifiedUnits(units, _ => new UnityContentDirectoryBackend(), overlayPath);
+
+        /// <param name="backendFor">単位の名前ごとの native の口（test は fake を渡す）。</param>
+        internal static ContentDirectorySession RegisterVerifiedUnits(VerifiedRevisionUnits units, Func<string, IContentNativeDirectory> backendFor,
+            string? overlayPath = null)
+        {
+            if (units == null) throw new ArgumentNullException(nameof(units));
+            if (backendFor == null) throw new ArgumentNullException(nameof(backendFor));
+            // 上書きの計画は base の manifest の sourceFiles と閉包の記録を読むが、単位に分けた base ではそれが単位に散る。
+            // 揃える規則が決まるまで、単位の列に上書きを重ねない（native の登録の前に拒む）。
+            if (overlayPath != null)
+                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                    "An overlay cannot be stacked on a revision divided into units.", units.Revision, units.Target);
+            var layers = new List<ContentDirectoryLayers.Layer>(units.Units.Count);
+            for (var i = 0; i < units.Units.Count; i++)
+            {
+                var unit = units.Units[i];
+                if (!ContentRevisionGate.TryNormalize(unit.Identity, unit.Target, unit.ContentPath, out var normalized))
+                    throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                        "Unit content directory path is invalid.", units.Revision, units.Target);
+                layers.Add(new ContentDirectoryLayers.Layer(units.UnitNames[i], normalized, unit.Identity, backendFor(units.UnitNames[i])));
+            }
+            var registered = ContentDirectoryLayers.RegisterUnits(units.Target, units, layers,
+                () => InstalledRevisionUnits.VerifyInsideLease(units), out var reverified);
+            return new ContentDirectorySession(registered, units.Target, reverified);
         }
 
         private static ContentDirectorySession RegisterCore(string normalized,string identity,string target,IContentNativeDirectory backend,

@@ -170,3 +170,5 @@ docs/handoff/evidence/**    -text
 # 判定の driver が git apply する編集の patch。Unity の YAML は eol=lf で取り出すので、patch も LF で取り出す
 # （CRLF の patch は LF の作業ツリーの file に当たらない）。
 unity/Assets/SampleGame/Tests/Editor/Build/PlayerOverlayEdits/*.patch    text eol=lf
+# S4-4b-1 の Play の検証の driver が R1・R2 に当てる source の遮断の patch（fixture の YAML を消す）。
+unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/*.patch    text eol=lf

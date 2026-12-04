@@ -54,6 +54,20 @@ namespace OneStarMaker.Editor.Build.Content
         }
 
         /// <summary>
+        /// 単位に分ける build。1 つの revision（identity）から、<paramref name="units"/> の単位ごとに正規の directory を 1 つずつ作る
+        /// （identity は <c>&lt;revision&gt;.u.&lt;unit&gt;</c>）。単位の配置の検査（<see cref="BuildUnitPlanner"/>）に落ちた宣言は Unity を呼ばずに失敗する。
+        /// 成功の result は <see cref="BuildContentResult.Units"/> を持ち、<see cref="ContentTransportPublisher.PublishUnits"/> だけが publish できる。
+        /// </summary>
+        /// <param name="units">単位の宣言。SceneResourceMap を使う host は <c>SceneResourceUnitLayout</c> から作る。</param>
+        public BuildContentRequest(BuildPlan plan, OneStarMaker.Editor.Build.Materialization.BuildMaterializationSnapshot snapshot,
+            string contentSet, string artifactsRoot, BuildPurposeDeclaration? declaration, IReadOnlyList<BuildPurposeRequirement>? requirements,
+            BuildContentMode mode, BuildUnitLayout units)
+            : this(plan, snapshot, contentSet, artifactsRoot, declaration, requirements, mode)
+        {
+            Units = units ?? throw new ArgumentNullException(nameof(units));
+        }
+
+        /// <summary>
         /// 上書きの build。plan と snapshot は逆引きの結果から取り（別の plan や snapshot を渡す道を持たない）、mode は
         /// <see cref="BuildContentMode.Full"/> に固定する（前の上書きの file を directory に残さない）。
         /// preflight に上書きの詳細、outcome に上書きの印が残り、その成果物は publish できない。
@@ -105,6 +119,32 @@ namespace OneStarMaker.Editor.Build.Content
         public BuildContentMode Mode { get; }
         /// <summary>上書きの build の記録。上書きでない build では null。</summary>
         public ContentOverlayRecord? Overlay { get; }
+        /// <summary>単位の宣言。単位に分けない build では null（今の 1 directory の経路）。</summary>
+        public BuildUnitLayout? Units { get; }
+    }
+
+    /// <summary>単位に分けた build の単位 1 つの成果物。</summary>
+    public sealed class BuildContentUnitResult
+    {
+        internal BuildContentUnitResult(string name, string? parent, string identity, string contentPath, string manifestPointer,
+            string metadataPath, IReadOnlyList<ContentTransportIndexEntry> indexEntries, long buildMilliseconds)
+        {
+            Name = name; Parent = parent; Identity = identity; ContentPath = contentPath; ManifestPointer = manifestPointer;
+            MetadataPath = metadataPath; IndexEntries = indexEntries.Select(BuildContentResult.Copy).ToArray(); BuildMilliseconds = buildMilliseconds;
+        }
+
+        public string Name { get; }
+        /// <summary>親の単位。common だけが null。</summary>
+        public string? Parent { get; }
+        /// <summary>単位の identity（<c>&lt;revision&gt;.u.&lt;unit&gt;</c>）。directory の build 名と root の identity。</summary>
+        public string Identity { get; }
+        public string ContentPath { get; }
+        public string ManifestPointer { get; }
+        public string MetadataPath { get; }
+        /// <summary>単位の directory の root に書いた entry（publish の索引と単位の manifest の index の元）。</summary>
+        public IReadOnlyList<ContentTransportIndexEntry> IndexEntries { get; }
+        /// <summary>単位の Unity の build の所要（観測）。</summary>
+        public long BuildMilliseconds { get; }
     }
 
     // 1回の build の結果。preflight/outcome は失敗時にも診断用に残す。
@@ -168,7 +208,26 @@ namespace OneStarMaker.Editor.Build.Content
         /// 値があっても build は成功で、成果物と成功の outcome は残る。次の同じ鍵の計画は記録が無いので build し直す。
         /// </summary>
         public string? ReuseRecordFailure { get; private set; }
-        public bool IsSuccess => ContentPath != null && Issues.Length == 0;
+        /// <summary>
+        /// 単位に分けた build の成功の成果物（単位の木の親 → 子、同じ深さは名前の ordinal 順）。単位に分けない build と失敗した build では null。
+        /// 単位の build の result は <see cref="ContentPath"/> を持たない（1 つの directory ではないので）。
+        /// </summary>
+        public IReadOnlyList<BuildContentUnitResult>? Units { get; private set; }
+        /// <summary>単位に分けた build の bootstrap の単位。単位の build の成功の result でだけ値を持つ。</summary>
+        public string? BootstrapUnit { get; private set; }
+        /// <summary>単位の build の記録（計画・単位ごとの成果物・複製の表）の file。単位の build でだけ値を持つ（失敗を含む）。</summary>
+        public string? UnitReportPath { get; private set; }
+        public bool IsSuccess => (ContentPath != null || Units != null) && Issues.Length == 0;
+
+        // 単位の build（BuildContentUnits）だけが作る。
+        internal static BuildContentResult ForUnits(string identity, string preflightPath, string outcomePath, string unitReportPath,
+            string summary, BuildContentIssue[] issues, BuildPurposeDeclaration? declaration, BuildContentMode mode,
+            IReadOnlyList<BuildContentUnitResult>? units, string? bootstrapUnit)
+            => new BuildContentResult(identity, preflightPath, outcomePath, null, null, null, summary, issues, declaration, mode, null, null)
+            {
+                Units = units == null ? null : Array.AsReadOnly(units.ToArray()), BootstrapUnit = units == null ? null : bootstrapUnit,
+                UnitReportPath = unitReportPath
+            };
 
         // coordinator だけが呼ぶ。記録の失敗は outcome の file に書かない（outcome は成功の確定で、記録の更新はその後の別の試み）。
         internal BuildContentResult WithReuseRecordFailure(string reason)

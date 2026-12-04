@@ -2,12 +2,13 @@
 
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using OneStarMaker.Runtime.BuildContent.Distribution;
 
 namespace OneStarMaker.Runtime.BuildContent
 {
     /// <summary>
-    /// 1 つの session が所有する、順のある層の列（base と、任意の上書き 1 つ）。層ごとの native の登録・root・索引と、
+    /// 1 つの session が所有する、順のある層の列（base と任意の上書き 1 つ、または同じ revision の単位の列）。層ごとの native の登録・root・索引と、
     /// 層をまたぐ key の解決、層の部分を持つ cache の key、登録の順と逆順の解除、巻き戻しの再試行をここに置く。
     /// token・発行済みの処理・失敗した後始末の数え方は session に残し（session 全体で 1 組）、ここは数えない。
     /// </summary>
@@ -41,13 +42,28 @@ namespace OneStarMaker.Runtime.BuildContent
         // この entry を base から読んでも上書きの版が出る。base の層の解決から除き、record と base の pin を嘘にしない。
         private readonly HashSet<BuildContentEntry> _shadowed = new();
 
-        private ContentDirectoryLayers(Layer[] layers, IDisposable reservation)
-        { _layers = layers; _reservation = reservation; }
+        // 単位の列の登録だけが持つ、検証済みの索引（key → 単位の答えの正本）。base と上書きの登録では null。
+        private readonly VerifiedRevisionUnits? _units;
+        private readonly Dictionary<string, Layer> _unitLayers = new(StringComparer.Ordinal);
 
+        private ContentDirectoryLayers(Layer[] layers, IDisposable reservation, VerifiedRevisionUnits? units = null)
+        {
+            _layers = layers; _reservation = reservation; _units = units;
+            foreach (var layer in layers)
+                if (layer.Role == LayerRole.Unit) _unitLayers.Add(layer.UnitName!, layer);
+        }
+
+        /// <summary>先頭の層（base、単位の列では一番上の common の単位）。</summary>
         internal Layer Base => _layers[0];
 
-        /// <summary>上書きの層。上書きを渡さない登録では null。</summary>
-        internal Layer? Overlay => _layers.Length > 1 ? _layers[1] : null;
+        /// <summary>上書きの層（役割で決める。層の数や位置では決めない）。上書きを渡さない登録では null。</summary>
+        internal Layer? Overlay => _layers.FirstOrDefault(x => x.Role == LayerRole.Overlay);
+
+        /// <summary>単位の列の登録か。</summary>
+        internal bool IsUnits => _units != null;
+
+        /// <summary>登録した単位の層（登録の順）。単位の列でない登録では空。</summary>
+        internal IReadOnlyList<Layer> UnitLayers => _layers.Where(x => x.Role == LayerRole.Unit).ToArray();
 
         /// <summary>全ての層の解除と予約の返却が済んだか。</summary>
         internal bool IsReleased
@@ -64,16 +80,59 @@ namespace OneStarMaker.Runtime.BuildContent
             Func<VerifiedInstalledRevision?> verifyInsideLease, out VerifiedInstalledRevision? verified)
         {
             var identity = baseLayer.Identity;
+            // 単位の directory は単位の口でだけ登録する（索引との結び付きを迂回して単独に登録させない）。identity の形で拒むのは
+            // 拒む側だけで、受け入れの根拠は索引の digest である。今の identity（UTC 時刻 + GUID）は '.' を含まないので掛からない。
+            foreach (var layer in overlayLayer == null ? new[] { baseLayer } : new[] { baseLayer, overlayLayer })
+                if (ContentRevisionIndex.IsUnitIdentity(layer.Identity))
+                    throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                        "A unit content directory (" + layer.Identity + ") can only be registered through the unit registration with its revision index.",
+                        identity, target);
+            VerifiedInstalledRevision? reverified = null;
+            var result = RegisterCore(target, identity, overlayLayer == null ? new[] { baseLayer } : new[] { baseLayer, overlayLayer }, null,
+                layers =>
+                {
+                    reverified = verifyInsideLease();
+                    layers.RegisterNative(target, reverified);
+                });
+            verified = reverified;
+            return result;
+        }
+
+        /// <summary>
+        /// 同じ revision の単位の列を、登録の順（単位の木の親 → 子、同じ深さは名前の ordinal 順）に予約・検証し直し・native へ登録し、
+        /// 各単位の root を索引と照合する。途中で失敗したら逆順に巻き戻して例外を返す（部分的な組を残さない）。
+        /// </summary>
+        /// <param name="verifyInsideLease">予約の中で組を検証し直す（cache の索引の写しを pin した digest で照合し、全ての単位を再検証する）。</param>
+        internal static ContentDirectoryLayers RegisterUnits(string target, VerifiedRevisionUnits units, IReadOnlyList<Layer> unitLayers,
+            Func<VerifiedRevisionUnits> verifyInsideLease, out VerifiedRevisionUnits verified)
+        {
+            if (unitLayers.Count == 0 || unitLayers.Any(x => x.Role != LayerRole.Unit))
+                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                    "A unit registration takes unit layers only.", units.Revision, target);
+            VerifiedRevisionUnits? reverified = null;
+            var result = RegisterCore(target, units.Revision, unitLayers.ToArray(), units, layers =>
+            {
+                reverified = verifyInsideLease();
+                if (!reverified.UnitNames.SequenceEqual(unitLayers.Select(x => x.UnitName!), StringComparer.Ordinal)
+                    || !reverified.Units.Select(x => x.Identity).SequenceEqual(unitLayers.Select(x => x.Identity), StringComparer.Ordinal))
+                    throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                        "The verified unit set no longer matches the layers to register.", units.Revision, target);
+                layers.RegisterNativeUnits(target, reverified);
+            });
+            verified = reverified!;
+            return result;
+        }
+
+        // 予約 → 予約の中の検証と native の登録 → 失敗なら逆順の巻き戻し、を base と上書きの登録と単位の列で共有する。
+        private static ContentDirectoryLayers RegisterCore(string target, string identity, Layer[] layerList, VerifiedRevisionUnits? units,
+            Action<ContentDirectoryLayers> registerInsideReservation)
+        {
             RetryPendingRollback(identity, target);
-            var specs = overlayLayer == null
-                ? new[] { new ContentRevisionLayer(identity, target, baseLayer.Path) }
-                : new[] { new ContentRevisionLayer(identity, target, baseLayer.Path), new ContentRevisionLayer(overlayLayer.Identity, target, overlayLayer.Path) };
-            var reservation = ContentRevisionGate.Reserve(specs);
-            var layers = new ContentDirectoryLayers(overlayLayer == null ? new[] { baseLayer } : new[] { baseLayer, overlayLayer }, reservation);
+            var reservation = ContentRevisionGate.Reserve(layerList.Select(x => new ContentRevisionLayer(x.Identity, target, x.Path)).ToArray());
+            var layers = new ContentDirectoryLayers(layerList, reservation, units);
             try
             {
-                verified = verifyInsideLease();
-                layers.RegisterNative(target, verified);
+                registerInsideReservation(layers);
                 return layers;
             }
             catch (Exception ex)
@@ -114,6 +173,46 @@ namespace OneStarMaker.Runtime.BuildContent
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.OverlayBaseMismatch,
                     "The overlay base record does not match the registered base (" + mismatch + ").", identity, target);
             ComputeShadow();
+        }
+
+        // 単位の列の native の登録。各単位の root の identity が単位の identity であること（TryCreate）、上書きの記録を持たないこと、
+        // root の entry の (logical key, kind, 表現) の集合が索引のその単位の一覧と等しいこと、単位の間で宣言が同じこと、
+        // 単位の root の entry の native の id が別の単位の root の entry と重ならないこと（native の load は directory を指定せず id で読むので、
+        // 重なると論理の entry と実体が食い違う）を、全ての単位を登録した後に確かめる。どれかに落ちれば呼び手が逆順に巻き戻す。
+        private void RegisterNativeUnits(string target, VerifiedRevisionUnits units)
+        {
+            var revision = units.Revision;
+            foreach (var layer in _layers)
+            {
+                var root = RegisterLayer(layer, layer.Identity, target, revision);
+                if (root.OverlayBase != null)
+                    throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidRoot,
+                        "A unit content directory root must not carry an overlay base record.", revision, target);
+            }
+            var declaration = Base.Root!.Declaration?.Name;
+            foreach (var layer in _layers)
+            {
+                if (!string.Equals(layer.Root!.Declaration?.Name, declaration, StringComparison.Ordinal))
+                    throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidRoot,
+                        "Unit " + layer.UnitName + " was built from a different declaration.", revision, target);
+                var expected = units.Index.FindUnit(layer.UnitName!)!.Roots
+                    .Select(x => x.logicalKey + "\n" + x.kind + "\n" + ContentEntryMatch.EffectiveRepresentation(x.representation))
+                    .OrderBy(x => x, StringComparer.Ordinal);
+                var actual = layer.Index!.Entries
+                    .Select(x => x.LogicalKey + "\n" + x.Kind + "\n" + ContentEntryMatch.EffectiveRepresentation(x.Representation))
+                    .OrderBy(x => x, StringComparer.Ordinal);
+                if (!expected.SequenceEqual(actual, StringComparer.Ordinal))
+                    throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidRoot,
+                        "The root entries of unit " + layer.UnitName + " do not match the revision index.", revision, target);
+            }
+            for (var i = 0; i < _layers.Length; i++)
+                for (var j = i + 1; j < _layers.Length; j++)
+                    foreach (var a in _layers[i].Index!.Entries)
+                        foreach (var b in _layers[j].Index!.Entries)
+                            if (SameNativeId(a, b))
+                                throw new ContentDirectoryException(ContentDirectoryFailureCode.EntryAmbiguous,
+                                    "Units " + _layers[i].UnitName + " and " + _layers[j].UnitName + " have root entries with the same native id.",
+                                    revision, target, a.LogicalKey, a.Representation);
         }
 
         private static BuildContentRoot RegisterLayer(Layer layer, string expectedIdentity, string target, string sessionIdentity)
@@ -157,6 +256,19 @@ namespace OneStarMaker.Runtime.BuildContent
         /// </summary>
         internal LayerResolution Resolve(string logicalKey, BuildContentKind kind, string representation)
         {
+            if (_units != null)
+            {
+                // 単位の列: key の単位を索引で決め（1 つの key の全ての表現は 1 つの単位にある）、その単位が登録されていれば
+                // その層の中で今の規則（要求の表現が無ければ Full）で引く。登録されていなければ見つからないとし、単位の名前を返す。
+                // 答えは登録した単位の集合と順に依らない。
+                var unit = _units.Index.FindUnitOf(kind, logicalKey, representation);
+                if (unit == null) return default;
+                if (!_unitLayers.TryGetValue(unit, out var layer)) return new LayerResolution(null, null, false, unit);
+                var found = kind == BuildContentKind.Scene
+                    ? layer.Index!.TryResolveScene(logicalKey, representation, out var unitEntry, out _)
+                    : layer.Index!.TryResolveObject(logicalKey, representation, out unitEntry, out _);
+                return found ? new LayerResolution(layer, unitEntry, false) : default;
+            }
             var overlay = Overlay;
             if (overlay == null)
             {
@@ -233,23 +345,42 @@ namespace OneStarMaker.Runtime.BuildContent
             }
         }
 
-        /// <summary>session に共通の cache の前置き（base の directory の値。1 層の登録の今の前置きと同じ）。</summary>
-        internal string CachePrefix(string target) => ContentDirectoryIndex.CachePrefix(Base.Path, Base.Identity, target);
+        /// <summary>
+        /// session に共通の cache の前置き。base と上書きの登録は base の directory の値（1 層の登録の今の前置きと同じ）、
+        /// 単位の列は revision と索引の digest から作る（どの単位の identity でもない）。
+        /// </summary>
+        internal string CachePrefix(string target) => _units == null
+            ? ContentDirectoryIndex.CachePrefix(Base.Path, Base.Identity, target)
+            : ContentDirectoryIndex.UnitsPrefix(_units.Revision, _units.IndexSha256, target);
 
-        /// <summary>選ばれた層の entry の cache の key。上書きの層は共通の前置きの後に層の部分を続ける。</summary>
+        /// <summary>選ばれた層の entry の cache の key。上書きと単位の層は共通の前置きの後に層の部分を続ける。</summary>
         internal string CacheKey(string target, Layer layer, BuildContentEntry entry)
         {
             var prefix = CachePrefix(target);
-            return ContentDirectoryIndex.CacheKey(layer.IsOverlay ? ContentDirectoryIndex.OverlayLayerPrefix(prefix, layer.Path, layer.Identity) : prefix, entry);
+            return ContentDirectoryIndex.CacheKey(layer.Role switch
+            {
+                LayerRole.Overlay => ContentDirectoryIndex.OverlayLayerPrefix(prefix, layer.Path, layer.Identity),
+                LayerRole.Unit => ContentDirectoryIndex.UnitLayerPrefix(prefix, layer.Path, layer.Identity),
+                _ => prefix
+            }, entry);
         }
 
-        /// <summary>層 1 つ。path は gate で正規化した値。</summary>
+        internal enum LayerRole { Base, Overlay, Unit }
+
+        /// <summary>層 1 つ。path は gate で正規化した値。役割（base・上書き・単位とその名前）を明示して持つ。</summary>
         internal sealed class Layer
         {
             internal Layer(bool isOverlay, string path, string identity, IContentNativeDirectory native)
-            { IsOverlay = isOverlay; Path = path; Identity = identity; Native = native; }
+            { Role = isOverlay ? LayerRole.Overlay : LayerRole.Base; Path = path; Identity = identity; Native = native; }
 
-            internal bool IsOverlay { get; }
+            /// <summary>単位の層。identity は単位の identity（索引の revision と名前から作った値）。</summary>
+            internal Layer(string unitName, string path, string identity, IContentNativeDirectory native)
+            { Role = LayerRole.Unit; UnitName = unitName; Path = path; Identity = identity; Native = native; }
+
+            internal LayerRole Role { get; }
+            /// <summary>単位の名前（単位の層だけ）。</summary>
+            internal string? UnitName { get; }
+            internal bool IsOverlay => Role == LayerRole.Overlay;
             internal string Path { get; }
             internal string Identity { get; }
             internal IContentNativeDirectory Native { get; }
@@ -266,11 +397,14 @@ namespace OneStarMaker.Runtime.BuildContent
     /// </summary>
     internal readonly struct LayerResolution
     {
-        internal LayerResolution(ContentDirectoryLayers.Layer? layer, BuildContentEntry? entry, bool baseShadowedAtRequested)
-        { Layer = layer; Entry = entry; BaseShadowedAtRequested = baseShadowedAtRequested; }
+        internal LayerResolution(ContentDirectoryLayers.Layer? layer, BuildContentEntry? entry, bool baseShadowedAtRequested,
+            string? unregisteredUnit = null)
+        { Layer = layer; Entry = entry; BaseShadowedAtRequested = baseShadowedAtRequested; UnregisteredUnit = unregisteredUnit; }
 
         internal ContentDirectoryLayers.Layer? Layer { get; }
         internal BuildContentEntry? Entry { get; }
         internal bool BaseShadowedAtRequested { get; }
+        /// <summary>単位の列で、key の単位が索引にあるが登録されていない時の単位の名前（取れば読める単位）。それ以外は null。</summary>
+        internal string? UnregisteredUnit { get; }
     }
 }
