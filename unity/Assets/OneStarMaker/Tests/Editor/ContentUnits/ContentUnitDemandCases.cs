@@ -26,7 +26,7 @@ using F = OneStarMaker.Tests.Editor.ContentUnits.ContentUnitFixture;
 namespace OneStarMaker.Tests.Editor.ContentUnits
 {
     /// <summary>
-    /// まだ取っていない単位を Play の途中の要求で取得して足す Play の検証の case（HANDOFF CONTENT_UNIT_ON_DEMAND.md §5）。driver
+    /// まだ取っていない単位を Play の途中の要求で取得して足す Play の検証の case（docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md「要求の時点で単位を取得して足す」）。driver
     /// （tools/s44b2-content-unit-demand.ps1）が 1 case ずつ別の Unity process で呼ぶ。通常の回帰に混ぜないので [Explicit]。
     /// 各 case は観測を record に書くだけで合否を決めない。test が失敗するのは record を書けなかった時だけ。
     /// </summary>

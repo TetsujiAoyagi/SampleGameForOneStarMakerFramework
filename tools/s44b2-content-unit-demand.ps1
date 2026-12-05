@@ -2,7 +2,7 @@
 .SYNOPSIS
     S4-4b-2（bootstrap の単位だけで Play を始め、まだ取っていない単位を要求の時点で取得して足す）の Play の検証の case の列を実行する。
 .DESCRIPTION
-    判定 C の実行担当と B の出口の動作確認が呼ぶ driver（HANDOFF docs/handoff/CONTENT_UNIT_ON_DEMAND.md §5）。実機の検証の基盤
+    判定 C の実行担当と B の出口の動作確認が呼ぶ driver（docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md「要求の時点で単位を取得して足す」）。実機の検証の基盤
     （tools/Harness/Scenario.psm1）の上の scenario `s44b2` で、検証用の checkout X を 1 つ使い、
     Build → Acquire → R1 → R2 → R3 の順に、`run-tests.ps1 -Filter '^<case の完全名>$' -ExpectedTotal 1` を 1 case ずつ別の Unity process で走らせる。
     checkout の用意と事前確認、process の起動と終了の確認、patch の適用と復元、run の root と外部 root、証拠の置き場は基盤が持つ
@@ -15,7 +15,7 @@
     基盤は case の終わりに checkout を戻すので、Build と Acquire の case は source の在る checkout で走る。
     各 case の body は、基盤が失敗を記録しても、その case の record を evidence/<case>/<試行>/ へ退避してから戻る。
 
-    この driver は合否を判定しない。答えは判定の担当が record から HANDOFF §5 の導出の規則で読む。
+    この driver は合否を判定しない。答えは判定の担当が record から読む（S4-4b-2 の導出の規則の在処は同じ節の「測り直し」）。
     exit 0 は基盤の操作が全て通り、選んだ case が最後まで走ったことだけを示す。
 .PARAMETER RunId
     run の id（英数字と間の . _ -、32 文字まで）。Unity 側の record にも同じ値が入る。省けば UTC の時刻から作る
@@ -45,7 +45,7 @@ Import-Module (Join-Path $PSScriptRoot 'Harness/Scenario.psm1')
 if (-not $RunId) { $RunId = 'r' + [DateTime]::UtcNow.ToString('yyyyMMdd-HHmmss', [Globalization.CultureInfo]::InvariantCulture) }
 
 $class = 'OneStarMaker.Tests.Editor.ContentUnits.ContentUnitDemandCases'
-# source の遮断（HANDOFF §5 の操作 2）。S4-4b-1 と同じ patch: fixture の payload の source とその .meta を消す。probe の script と test は残す。
+# source の遮断。S4-4b-1 と同じ patch: fixture の payload の source とその .meta を消す。probe の script と test は残す。
 $cutoffPatch = 'unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/source-cutoff.patch'
 
 # case の列。Record は Unity 側が書く record の名前、Patches は Unity の起動の前に当てる patch。

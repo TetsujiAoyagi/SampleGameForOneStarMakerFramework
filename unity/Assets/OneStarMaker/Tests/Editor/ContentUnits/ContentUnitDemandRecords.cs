@@ -5,7 +5,7 @@ using System.Collections.Generic;
 
 namespace OneStarMaker.Tests.Editor.ContentUnits
 {
-    // 要求の時点の追加の Play の検証の record（HANDOFF CONTENT_UNIT_ON_DEMAND.md §5 の Build・Acquire・R1・R2・R3）。観測の値だけを書き、合否を書かない。
+    // 要求の時点の追加の Play の検証の record（docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md「要求の時点で単位を取得して足す」 の Build・Acquire・R1・R2・R3）。観測の値だけを書き、合否を書かない。
     // 各欄は製品の状態を観測した値か、test の取得元の包みが見た事実で、test の意図を書き写した値を持たない。JsonUtility で書く。
 
     [Serializable]

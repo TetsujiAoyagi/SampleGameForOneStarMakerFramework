@@ -245,7 +245,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         [Test]
         public void LayersAndSession_AddUnitsOnlyThroughTheAppendMembers_AndRemoveNone()
         {
-            // 作った後に層を足すのは単位の追加の口だけ（S4-4b-2 の D-1）。層を外す口は作らない（外すのは終わりの解除だけ）。
+            // 作った後に層を足すのは単位の追加の口だけ（13 章「単位に分けた revision の登録」の「単位の追加」）。層を外す口は作らない（外すのは終わりの解除だけ）。
             var expected = new Dictionary<Type, string[]>
             {
                 [typeof(ContentDirectoryLayers)] = new[] { "AppendUnits" },

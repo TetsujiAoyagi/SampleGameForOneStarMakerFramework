@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-2。分割の計画 `CONTENT_UNIT_DELIVERY_PLAN.md` revision 1（owner 採用 2026-12-04）の S4-4b-2 の分は本書 §1・§2 に取り込み、計画書は本書の A3 の統合案の commit で削除した（計画書の harvest 先の指定どおり。中身は git の履歴にある）。分け方の判断は §2.5）
-- status: `D`（判定 C GO・最終 C' PASS（`336f2005`）。Phase D の Evidence の確認と突合は §9 に済んだ。次は harvest の担当、その後に進行役が本書の削除・push・merge）
+- status: `D`（判定 C GO・最終 C' PASS（`336f2005`）。Phase D の Evidence の確認・突合・harvest は §9 に済んだ。次は進行役の本書の削除・push・merge）
 - branch: `claude/content-unit-on-demand`（`develop` の `22ea0570` から切った。PR の base は `develop`）
 - implementation base commit: `22ea0570`（`develop`、2026-12-04。S4-4b-1 の merge（PR #238）の後）。Phase B の開始の時（2026-12-04）`develop` は `22ea0570` から進んでいなかったので取り直していない
 - implementation head commit: `336f2005`
@@ -22,7 +22,7 @@
 - 引継ぎ票:
   - owner の裁定（2026-12-05）: 判定 C 4 回目の全 EditMode 回帰の failed 1（`SourceClosurePublishTests…`。slice の差分の外）は、この slice の失敗でないので受容する。`develop` の test の修正と取り込みは行わない（判定 C 4 回目の「判定 C の後の進め方」の (1)(2) を取り消す）。外部レビューのため branch を push する（公開点の例外: owner の明示の指示）。
   - 判定 C 5 回目（判断担当、2026-12-05）: head `336f2005` は GO（§7「判定 C（5 回目。判断担当）」）。evidence bundle は固定済み（取得案内は git 管理外の置き場）。
-  - 次の Phase・役割: Phase D の harvest の担当（進行役が起こす、非対話の CLI）。Phase D の保存・引渡し確認と突合は §9 に済んでいる。マージの判断は owner が済ませた（「外部レビューblockerなし phaseDやってマージして後始末して」）。
+  - 次の Phase・役割: Phase D の進行役（本書の削除・push・PR 本文の Phase D の要約と状態ブロック・merge・後始末）。保存・引渡し確認、突合、harvest は §9 に済んでいる（harvest は下の「次の作業」の 1〜3 を行った記録が §9「決定記録と harvest」）。マージの判断は owner が済ませた（「外部レビューblockerなし phaseDやってマージして後始末して」）。
   - 次の作業:
     1. **移送:** 後続の入力を program（`docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md`）へ理由つきで書く。対象: §7・§8 の「後続スライスの入力」、DR-2（公開の `AcquireAsync` が写しの後の読み直しで選んだ単位の欠けを見ても `Acquired` を返しうる。取得の契約の後続）、非決定の test 2 件（`SourceClosurePublishTests.RecordThatExceedsTheManifestLimit_IsDroppedToVersionZero_WithOneWarning`・`SceneDirectorTelemetryTests.BodyFailure_IsReplacedByExistingSpanAlertFailure` を決定的にする）、`ContentUnitCases.cs` の `sameInstance` に残る `ReferenceEquals`（S4-4b-1 の行）、§2.6 の後続（S4-4b-3〜5、S4-3b-2）の入力。
     2. **harvest:** §0 の harvest to のとおり、恒久的に残す知見だけを公開文書へ移す（[ドキュメント方針](../../.agents/skills/osm-workflow/references/docs-policy.md) を先に全文読む）。13 章（「base と上書きの登録契約」の「時点」を単位の追加に限って解いたこと、「単位の索引と取得」、「単位に分けた revision の登録」（追加の区間・待ち・巻き戻し・止めた状態・停止）、「登録した directory の供給元」（単位の session の route と準備）、「まだ保証しないこと」）、program §5.3 と §8 の S4-4b-2（完了に）・後続の行、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（製品の経路で単位を Play の途中に足した実測と、測り直しの driver `tools/s44b2-content-unit-demand.ps1` の起動）。host の規約（直接の読みの content は読む時点で登録済みの単位に在ること。D-8 の (a)(b)）も 13 章に書く。凍結済みの契約を緩める読みを残さない。code の comment が本書を指していれば、harvest 先を指すように直してよい（comment だけ。製品の振る舞いを変えない）。
@@ -1038,4 +1038,16 @@ CP-1 は解消した。
 
 ### 決定記録と harvest
 
-（Phase D の harvest の担当が書く。§0 の票）
+- 担当: Phase D の harvest の担当（進行役が起こした非対話の CLI の session、2026-12-05）。Unity は起動していない。
+- 開始の照合: HEAD は起動指示の `7af7cb703d57005533d744807cf751a204c930bf` と一致し、作業ツリーは clean。implementation head `336f2005` は HEAD の祖先で、`336f2005..HEAD` の差分は本書だけ。PR #240 の状態ブロックは `引き継ぐ commit` が `222f44aa`・次の担当が owner のままで、渡された SHA と一致しなかった（`7af7cb70` は push 前で、branch は origin より 1 commit 先）。本書の票は進行役が状態ブロックと push を持つと定め、`222f44aa..7af7cb70` の差分は本書の §9 と票だけなので、進行役の公開の手順の前の状態と読み、引き継いだ（状態ブロックの更新は進行役）。PR のコメントの最新は 2026-12-04T23:52Z の外部実装レビューの反映確認で、新着は無かった。
+- 移したもの（何をどこへ）:
+  - [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md): 「base と上書きの登録契約」の「個数」「時点」（禁止を同じ検証済みの索引の単位の追加に限って解いたこと。base・上書き・directory の path の session は今のまま）。「単位に分けた revision の登録」の前文・「順序と時点」・「保証しないこと」・「測った設定」を直し、新しい段落「単位の追加（S4-4b-2）」（追加の口・組と順・gate の延長・取得から登録までの lease・lease の持ち主の 3 状態・追加の区間・追加の待ち・失敗の (i)〜(iv) と止めた状態・停止と `BeginStop`・供給の合流と取消と失敗の伝え方と保護と観測・測った設定。D-1〜D-7・D-10〜D-13）。古い「要求時解決: 未配線」の項は消した。「単位の索引と取得」に写しの後の読み直し、lease を持たせる取得、保護の範囲の言い直し、DR-2 を「まだ保証しないこと」に。「要求時の Content 解決」の loader の行、「登録した directory の供給元」の前文・対象・新しい項「単位に分けた revision の供給元」（候補・準備・照合・host の規約 (a)(b)。D-8・D-9・D-13）、照合と content 入口の間の `await` の項、「まだ保証しないこと」（要求の時点の install の範囲、待ちの中身、合流の在処、cache の競り、直接の読み、Domain Reload 有効の未確認）。
+  - [実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md): 範囲の段落に 1 文、新しい節「要求の時点で単位を取得して足す（Editor、6000.6.9f1）」（判定の run `c-judge-5` と前の 3 つの判定の run の観測。合否の語は使わず観測として書いた）、S4-4b-1 の節の「測っていないもの」の注、「測り直し」に driver `tools/s44b2-content-unit-demand.ps1` の起動の段落。
+  - [program](PLAY_CONTENT_RESOLUTION_PROGRAM.md): §5.3 に「要求の時点の単位の追加の実証」、S4-4b-1 の項の「S4-4b-2 への入力」に閉じた印。§8 の S4-4b-2 の行を完了に、S4-4b-3・4・5 と S4-4d の行の本書への参照を移送した入力へ替えた。§9.1 の表の S4-4b-2 の行。「S4-4b-2 から移送した入力」（S4-4b-3・4・5、S4-3b-2、S4-3c-2、S4-4d）。§10 の U11 に (ak)〜(am)。
+  - code の comment（製品の振る舞いを変えない）: `tools/s44b2-content-unit-demand.ps1` の help と comment、`ContentUnitDemandCases.cs`・`ContentUnitDemandRecords.cs` の doc comment、`ContentUnitSessionTests.cs` の comment の本書への参照を、実測の事実の節と 13 章へ替えた。
+- 決定記録 v3（Phase D の harvest の担当、2026-12-05。どれも凍結条件の合否を変えない）:
+  - **移送の受領先:** §7・§8 の「後続スライスの入力」と票の項目を次へ送った。DR-2 は S4-4b-3（Play の入口が bootstrap の組の取得に公開の `AcquireAsync` を使う時に、結果の意味を変えるかを決める行なので）。`ContentUnitCases.cs` の `sameInstance` の `ReferenceEquals` は S4-4b-3（次に `Tests/Editor/ContentUnits/` を触る行。test の変更なので harvest の commit では直さない）。非決定の test 2 件は U11 の (am)（受け取る行が無い。owner は `develop` での修正を取り消した）。load の途中の登録の実測は U11 の (ak)（§2.6 のとおり所有なし）。同じ cache root の別の process は U11 の (al)（C' の後続の入力。13 章の「保証しない」のまま）。待ちの最適化は S4-4b-3、実データの native の id の衝突と祖先の root の直接参照と区間の所要は S4-4b-5（§2.6・§5.1 の代替の弱点 3・C'）。
+  - **導出の規則の在処:** 照合の導出の規則と合成の場合は恒久の文書へ写さず、実測の事実の「測り直し」から git の commit（凍結版 `9b91e1a4` の §5、DR-1 は `336f2005` の §7）を指した（S4-4b-1 と同じ扱い。規則は判定の手順で、契約ではない）。
+  - **`docs/README.md` の作業台の段落:** 「S4-4b-2 の作業指示」の段落は本書の削除と一緒に消す物なので、harvest の commit では変えていない（進行役が削除の commit で消す）。
+- 移さなかったもの: Phase A〜C' の経緯（レビューの採否、判定の各回、差し戻し、owner の裁定の文言）は git の履歴と PR #240 にある。B 適応 1〜9 のうち契約に効く物（単位の route の `Provider` は読むと例外、単位でない session の `BeginStop` は何もしない）は 13 章に書き、他は実装の詳細なので移していない。
+- 機械検査（この commit の作業ツリー）: `pwsh tools/docs-audit.ps1` は errors 0・warnings 3（検査 3。本書・`DEBUG_COMMAND_VISION.md`・`PLAY_CONTENT_RESOLUTION_PROGRAM.md`。本書の分は削除で消える）。`pwsh tools/contract-audit.ps1` は違反なし。
