@@ -180,6 +180,12 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 - 全 EditMode XML は total 3,152、Passed 3,084、Failed 1、Inconclusive 25、Skipped 42（全42は Explicit）。Unity exit 2。25 件は VFX、理由は `GraphicsDeviceType.Null`。owner はこの 25 件を受容済みだが、他の未成立条件があるため GO にしない。別途 `SceneDirectorTelemetryTests.BodyFailure_IsReplacedByExistingSpanAlertFailure` が `InvalidOperationException: body failure` で失敗し原因未確定。全 EditMode も `-ObserveUnity` 未指定で observation 欠測。終了ログだけを自然終了の根拠にしない。
 - raw XML / Unity log / step の6 entry を stage、別 fetch、期待 package hash と全 entry を照合し必要結果を閲覧。取得案内は同一 PC の `handoff-guides/s-9-2/judgment-c-revision4.md`。発見 C に戻す必要、欠測を補う実行の条件、独立照合環境、runner 出力と保持 handle の終了証拠は未解決。byte は S-9-2-byte に延期したまま。判定 C 完了、C'、merge は未実施。
 
+### revision 4 判定停止後の限定調査（2026-12-05）
+
+- 全 EditMode で失敗した SceneDirector テストは、同一 implementation head で単独 1/1、同じ fixture 20/20 が Passed（いずれも `-ObserveUnity` の observation complete）。元の全件 failure は取り消さず、根因は未確定。単独実行の原記録は同一 PC の `handoff-guides/s-9-2/failure-analysis-bodyfailure-revision4.md`、fixture の原記録は `handoff-guides/s-9-2/failure-analysis-bodyfailure-fixture-revision4.md` から取得でき、それぞれ別 fetch・期待 hash・全 entry 照合と必要 entry の閲覧済み。前者の runner stdout は欠測、両者とも保持 handle signal の独立記録はない。
+- formal record は別担当が既製 PowerShell を使い、計時 4,800 tick / trace 960 tick、各 run の開始・完了、重複と byte marker、両 run の per-Tick counters を集計した。実際の command/stdout が保存されていないため再現可能な照合 receipt としては未成立。更新 bundle の取得案内は同一 PC の `handoff-guides/s-9-2/judgment-c-revision4-updated-acquisition-guide.md`、別 fetch・期待 hash・全8 entry 照合と閲覧済み。
+- formal 全 workload の P/Q identity 等は raw にないが、凍結 §2/S3・§10.4・§10.6 を再確認し、全 workload の ID 全件出力は要求せず、各 run の内部一致 assertion と、独立に照合する記録集合を区別する。代表3列の ID 記録は必要。これは observation 欠測や全 EditMode failure の解消を意味しない。
+
 ### revision 4 発見 C（2026-12-05）
 
 - 別 session（起動指定 GPT-5.6 Luna / OpenAI、担当の自己表示は GPT-5）で固定 base/head の全差分と凍結条件を確認。最初の P/Q 差分に関する指摘は別 snapshot であることを再確認して撤回。現在の問いを阻害する指摘なし。GO 判定ではない。contract-audit は errors 0 / warnings 0。
