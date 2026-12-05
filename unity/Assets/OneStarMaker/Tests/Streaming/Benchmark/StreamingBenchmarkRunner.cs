@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using OneStarMaker.Runtime.Streaming;
 using UnityEngine;
 
@@ -20,6 +21,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
 
         internal sealed class Observation
         {
+            public long ElapsedTicks;
             public Snapshot P = null!;
             public Snapshot Q = null!;
             public StreamingBenchmarkOracle.Result Oracle = null!;
@@ -59,9 +61,17 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             _started = true;
             observation.Oracle = StreamingBenchmarkOracle.Calculate(_candidates, focuses, _settings.LoadRadius, _settings.UnloadRadius);
             observation.P = Capture();
-            _controller.Tick(focuses);
+            observation.ElapsedTicks = Measure(() => _controller.Tick(focuses));
             observation.Q = Capture();
             return observation;
+        }
+
+        internal static long Measure(Action action)
+        {
+            var start = Stopwatch.GetTimestamp();
+            action();
+            var end = Stopwatch.GetTimestamp();
+            return end - start;
         }
 
         private Snapshot Capture()

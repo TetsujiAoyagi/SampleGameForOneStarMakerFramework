@@ -17,11 +17,11 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
     [TestFixture]
     public sealed class StreamingPolicyMeasurementTests
     {
-        private static object? _allocationProbeSink;
+        private static long _clockProbeSink;
 
         private sealed class Sample
         {
-            public long Nanoseconds, Bytes, Calls, Adds, Removes;
+            public long Nanoseconds, Calls, Adds, Removes;
             public int Delivered;
         }
 
@@ -48,28 +48,6 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             ? new StreamingPolicySettings(40.5f, 48.5f, 4)
             : new StreamingPolicySettings(12.5f, 20.5f, 4);
 
-        private static void CompareSnapshot(StreamingBenchmarkRunner.Snapshot expected, StreamingBenchmarkBackend actual,
-            StreamingCandidateSet candidates, int tick, List<string> differences)
-        {
-            CompareValue(differences, tick, "tick", expected.Tick, actual.CurrentTick);
-            CompareValue(differences, tick, "calls", expected.Calls, actual.IsLoadedCallCount);
-            CompareValue(differences, tick, "adds", expected.Adds, actual.AddRequestCount);
-            CompareValue(differences, tick, "removes", expected.Removes, actual.RemoveRequestCount);
-            var loaded = new HashSet<string>(StringComparer.Ordinal);
-            var adds = new HashSet<string>(StringComparer.Ordinal);
-            var removes = new HashSet<string>(StringComparer.Ordinal);
-            foreach (var candidate in candidates.Candidates)
-            {
-                var id = candidate.Identity;
-                if (actual.PeekLoaded(id)) loaded.Add(id);
-                if (actual.HasPendingAdd(id)) adds.Add(id);
-                if (actual.HasPendingRemove(id)) removes.Add(id);
-            }
-            CompareSet(differences, tick, "loaded", expected.Loaded, loaded);
-            CompareSet(differences, tick, "pending-add", expected.PendingAdd, adds);
-            CompareSet(differences, tick, "pending-remove", expected.PendingRemove, removes);
-        }
-
         private static void CompareValue(List<string> differences, int tick, string field, object expected, object actual)
         {
             if (!object.Equals(expected, actual)) differences.Add($"S92META|comparison-excluded|tick={tick}|field={field}|expected={expected}|actual={actual}|reason=recorded-run-differs-from-independent-runner");
@@ -88,19 +66,31 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             return values[(int)Math.Ceiling(values.Count * percent / 100.0) - 1];
         }
 
-        private static long AllocationCounterPositiveControl()
+        private static long ClockPositiveControl()
         {
-            var before = GC.GetAllocatedBytesForCurrentThread();
-            _allocationProbeSink = new byte[256];
-            var after = GC.GetAllocatedBytesForCurrentThread();
-            GC.KeepAlive(_allocationProbeSink);
-            return after - before;
+            return StreamingBenchmarkRunner.Measure(() =>
+            {
+                long value = 0;
+                for (var i = 0; i < 100000; i++) value += i;
+                _clockProbeSink = value;
+            });
         }
 
-        private static long BytesPerSecondAt5Hz(long bytesPerTick) => checked(bytesPerTick * 5);
+        // A record must carry distinct time and call values and the sole byte marker.
+        private static bool ValidRecord(string record)
+        {
+            var fields = record.Split('|');
+            if (fields.Length != 4 || fields[0] != "byteAllocation=deferred-to-S-9-2-byte") return false;
+            return fields[1].StartsWith("tick=", StringComparison.Ordinal) &&
+                int.TryParse(fields[1].Substring(5), out var tick) && tick >= 0 &&
+                fields[2].StartsWith("nanoseconds=", StringComparison.Ordinal) &&
+                long.TryParse(fields[2].Substring(12), out var ns) && ns >= 0 &&
+                fields[3].StartsWith("calls=", StringComparison.Ordinal) &&
+                long.TryParse(fields[3].Substring(6), out var calls) && calls >= 0;
+        }
 
-        private static bool ValidMeasurementValues(long nanoseconds, long allocatedBytes)
-            => nanoseconds >= 0 && allocatedBytes >= 0;
+        private static string SampleRecord(int tick, long nanoseconds, long calls) =>
+            $"byteAllocation=deferred-to-S-9-2-byte|tick={tick}|nanoseconds={nanoseconds}|calls={calls}";
 
         private static string PhaseForTick(string condition, int tick, long convergence)
         {
@@ -142,46 +132,41 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             return revision;
         }
 
-        private static void WriteDistribution(string condition, int count, int repetition, string label, IEnumerable<Sample> source)
+        private static void WriteDistribution(string condition, int count, int repetition, string label,
+            IEnumerable<Sample> source, bool applicable = true)
         {
             var samples = source.ToList();
-            if (samples.Count == 0) { TestContext.Out.WriteLine($"S92META|distribution|{condition}|{repetition}|{label}|empty"); return; }
+            if (samples.Count == 0)
+            {
+                TestContext.Out.WriteLine($"S92META|distribution|{condition}|{repetition}|{label}|{(applicable ? "missing" : "not-applicable")}|0");
+                Assert.That(applicable, Is.False, $"missing distribution {label}");
+                return;
+            }
             var time = samples.Select(x => x.Nanoseconds).ToList();
-            var bytes = samples.Select(x => x.Bytes).ToList();
-            TestContext.Out.WriteLine($"S92META|distribution|{condition}|{repetition}|{label}|{samples.Count}|" +
-                $"{Percentile(time,50)}|{Percentile(time,95)}|{Percentile(time,99)}|{time.Max()}|" +
-                $"{Percentile(bytes,50)}|{Percentile(bytes,95)}|{Percentile(bytes,99)}|{bytes.Max()}");
-            TestContext.Out.WriteLine(FormattableString.Invariant($"S92META|derived|{condition}|{repetition}|{label}|medianNsPerCandidate={(double)Percentile(time, 50) / count:R}|medianBytesPerSecondAt5Hz={BytesPerSecondAt5Hz(Percentile(bytes, 50))}|smallSample={(samples.Count < 100)}"));
+            TestContext.Out.WriteLine($"S92META|distribution|{condition}|{repetition}|{label}|measured|{samples.Count}|" +
+                $"{Percentile(time,50)}|{Percentile(time,95)}|{Percentile(time,99)}|{time.Max()}");
+            TestContext.Out.WriteLine(FormattableString.Invariant($"S92META|derived|{condition}|{repetition}|{label}|medianNsPerCandidate={(double)Percentile(time, 50) / count:R}|smallSample={(samples.Count < 100)}"));
+        }
+
+        private static void CompareSnapshots(StreamingBenchmarkRunner.Snapshot expected, StreamingBenchmarkRunner.Snapshot actual, int tick, List<string> differences)
+        {
+            CompareValue(differences, tick, "tick", expected.Tick, actual.Tick);
+            CompareValue(differences, tick, "calls", expected.Calls, actual.Calls);
+            CompareValue(differences, tick, "adds", expected.Adds, actual.Adds);
+            CompareValue(differences, tick, "removes", expected.Removes, actual.Removes);
+            CompareSet(differences, tick, "loaded", expected.Loaded, actual.Loaded);
+            CompareSet(differences, tick, "pending-add", expected.PendingAdd, actual.PendingAdd);
+            CompareSet(differences, tick, "pending-remove", expected.PendingRemove, actual.PendingRemove);
         }
 
         private static void Run(string condition, int count, int repeats, bool report)
         {
             Assert.That(TaskTracker.EditorEnableState.EnableTracking, Is.False, "UniTask Tracker must be off");
+            Assert.That(Stopwatch.Frequency, Is.GreaterThan(0));
+            Assert.That(ClockPositiveControl(), Is.GreaterThan(0), "clock positive control");
             var candidates = Candidates(count);
             var settings = Settings(condition);
-            var revision = report ? SourceRevision() : "";
-            if (report)
-            {
-                long positiveControlBytes = 0;
-                string? unavailableReason = null;
-                try
-                {
-                    positiveControlBytes = AllocationCounterPositiveControl();
-                }
-                catch (Exception error) when (error is NotSupportedException || error is MissingMethodException || error is TypeLoadException)
-                {
-                    unavailableReason = error.GetType().Name;
-                }
-                if (positiveControlBytes <= 0)
-                    unavailableReason ??= "current-thread-allocation-counter-did-not-observe-known-allocation";
-                if (unavailableReason != null)
-                {
-                    TestContext.Out.WriteLine($"S92META|allocation|{condition}|unmeasured|reason={unavailableReason}");
-                    Assert.Fail("S2 allocation measurement unavailable: " + unavailableReason + "; allocation values were not recorded as zero.");
-                }
-                TestContext.Out.WriteLine($"S92META|allocation|{condition}|positive-control=passed|deltaBytes={positiveControlBytes}");
-            }
-            // 測定される最初の反復より前に、同じ入力の別 instance で JIT と pool を warm up する。
+            var revision = report ? SourceRevision() : "warmup";
             if (report) Run(condition, count, 1, false);
             if (report)
             {
@@ -189,157 +174,114 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
                 using var sha = SHA256.Create();
                 using var stream = File.OpenRead(lockPath);
                 var lockHash = BitConverter.ToString(sha.ComputeHash(stream)).Replace("-", "").ToLowerInvariant();
-                TestContext.Out.WriteLine($"S92META|manifest|{condition}|{count}|{repeats}|160|" +
-                    $"{Application.unityVersion}|{Environment.MachineName}|{lockHash}|revision={revision}|backend=deterministic|addDelay=2|removeDelay=3|maxInFlight=4|warmup=1|frequency={Stopwatch.Frequency}|processor={SystemInfo.processorType}|memoryMB={SystemInfo.systemMemorySize}|os={SystemInfo.operatingSystem}|snapshotBetweenTicks=true");
+                TestContext.Out.WriteLine($"S92META|manifest|{condition}|{count}|{repeats}|160|{Application.unityVersion}|{Environment.MachineName}|{lockHash}|revision={revision}|backend=deterministic|addDelay=2|removeDelay=3|maxInFlight=4|warmup=1|frequency={Stopwatch.Frequency}|processor={SystemInfo.processorType}|memoryMB={SystemInfo.systemMemorySize}|os={SystemInfo.operatingSystem}|snapshotBetweenTicks=true|byteAllocation=deferred-to-S-9-2-byte");
             }
-            var repetitionMedians = new List<long>(repeats);
+            List<StreamingBenchmarkRunner.Observation>? firstRun = null;
+            var medians = new List<long>();
             var phaseMedians = new Dictionary<string, List<long>>(StringComparer.Ordinal);
-            var allComparisonDifferences = new List<string>();
-            for (var repetition = 0; repetition < repeats; repetition++)
+            for (var repetition = 1; repetition <= repeats; repetition++)
             {
-                StreamingRequestRecorder? recorder = null;
-                var runner = new StreamingBenchmarkRunner(candidates, settings, 2, 3,
-                    backend => recorder = new StreamingRequestRecorder(backend));
-                var reference = new List<StreamingBenchmarkRunner.Observation>(160);
-                var recordedRequests = new List<StreamingRequestRecorder.Request[]>(160);
-                var comparisonDifferences = new List<string>();
+                var runner = new StreamingBenchmarkRunner(candidates, settings, 2, 3);
+                var observations = new List<StreamingBenchmarkRunner.Observation>(160);
+                var samples = new List<Sample>(160);
+                var emptyStart = Stopwatch.GetTimestamp();
+                var emptyEnd = Stopwatch.GetTimestamp();
+                Assert.That(emptyEnd, Is.GreaterThanOrEqualTo(emptyStart), "clock reversed");
+                var gcBefore = new[] { GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2) };
+                if (report) TestContext.Out.WriteLine($"S92|start|time|{condition}|{repetition}|160");
                 for (var tick = 0; tick < 160; tick++)
                 {
-                    var before = recorder!.Requests.Count;
                     var observation = runner.Tick(Focus(condition, tick));
-                    var issued = recorder.Requests.Skip(before).ToArray();
-                    var expectedAdds = observation.Oracle.Desired
-                        .Where(id => !observation.P.Loaded.Contains(id) && !observation.P.PendingAdd.Contains(id) && !observation.P.PendingRemove.Contains(id))
-                        .OrderBy(id => observation.Oracle.DistanceSquared[id]).ThenBy(id => id, StringComparer.Ordinal)
-                        .Take(Math.Max(0, settings.MaxInFlight - observation.P.PendingAdd.Count)).ToArray();
-                    var adds = issued.Where(request => request.Add).ToArray();
-                    if (!adds.Select(request => request.Id).SequenceEqual(expectedAdds))
-                        comparisonDifferences.Add($"S92META|comparison-excluded|tick={tick}|field=add-prefix|expected={string.Join(",", expectedAdds)}|actual={string.Join(",", adds.Select(request => request.Id))}|reason=recorded-run-differs-from-independent-runner");
-                    var expectedPriorities = Enumerable.Range(0, expectedAdds.Length);
-                    if (!adds.Select(request => request.Priority).SequenceEqual(expectedPriorities))
-                        comparisonDifferences.Add($"S92META|comparison-excluded|tick={tick}|field=add-priority|expected={string.Join(",", expectedPriorities)}|actual={string.Join(",", adds.Select(request => request.Priority))}|reason=recorded-run-differs-from-independent-runner");
+                    Assert.That(observation.ElapsedTicks, Is.GreaterThanOrEqualTo(0), "clock reversed");
+                    var ns = (long)(observation.ElapsedTicks * (1_000_000_000.0 / Stopwatch.Frequency));
+                    var calls = observation.Q.Calls - observation.P.Calls;
+                    Assert.That(ValidRecord(SampleRecord(tick, ns, calls)), Is.True, $"invalid time/call record at {tick}");
+                    Assert.That(calls, Is.LessThanOrEqualTo(count));
                     Assert.That(observation.Q.PendingAdd.Count, Is.LessThanOrEqualTo(settings.MaxInFlight));
                     Assert.That(observation.Q.DuplicateAdd + observation.Q.DuplicatePendingRemove + observation.Q.DuplicateUnloadedRemove, Is.Zero);
-                    Assert.That(observation.Oracle.Retain.All(id => int.Parse(id, CultureInfo.InvariantCulture) < 54), Is.True, $"far retain {tick}");
+                    Assert.That(observation.Oracle.Retain.All(id => int.Parse(id, CultureInfo.InvariantCulture) < 54), Is.True);
                     if (condition == "focus2")
                     {
                         var single = StreamingBenchmarkOracle.Calculate(candidates, new[] { Vector3.zero }, settings.LoadRadius, settings.UnloadRadius);
                         Assert.That(observation.Oracle.Desired.SetEquals(single.Desired) && observation.Oracle.Retain.SetEquals(single.Retain), Is.True);
                     }
-                    reference.Add(observation);
-                    recordedRequests.Add(issued);
+                    observations.Add(observation);
+                    samples.Add(new Sample { Nanoseconds = ns, Calls = calls, Adds = observation.Q.Adds - observation.P.Adds,
+                        Removes = observation.Q.Removes - observation.P.Removes, Delivered = observation.Delivered.Count });
                 }
-                Assert.That(reference.Count, Is.EqualTo(160));
-                Assert.That(reference[0].Oracle.Desired.Count, Is.EqualTo(condition == "dense" ? 21 : 7));
-                Assert.That(reference[0].Oracle.Retain.Count, Is.EqualTo(condition == "dense" ? 25 : 11));
-                var first = StreamingBenchmarkMetrics.Measure(reference, condition == "move" ? 16 : 0, 0, 0);
-                Assert.That(first.Valid, Is.True, first.Error);
-                Assert.That(first.Convergence, Is.Not.Null, "convergence missing");
-                var convergence = (condition == "move" ? 16 : 0) + first.Convergence!.Value;
+                Assert.That(observations.Count, Is.EqualTo(160));
+                Assert.That(observations[0].Oracle.Desired.Count, Is.EqualTo(condition == "dense" ? 21 : 7));
+                Assert.That(observations[0].Oracle.Retain.Count, Is.EqualTo(condition == "dense" ? 25 : 11));
                 var stop = condition == "move" ? 16 : 0;
-                var atStop = reference[stop];
+                var metrics = StreamingBenchmarkMetrics.Measure(observations, stop, 0, 0);
+                Assert.That(metrics.Valid, Is.True, metrics.Error);
+                Assert.That(metrics.Convergence, Is.Not.Null, "convergence missing");
+                var convergence = stop + metrics.Convergence!.Value;
+                var atStop = observations[stop];
                 var need = atStop.Oracle.Desired.Count(id => !atStop.P.Loaded.Contains(id) || atStop.P.PendingRemove.Contains(id));
                 var bound = 3 + ((need + settings.MaxInFlight - 1) / settings.MaxInFlight) * 2;
-                Assert.That(convergence - stop, Is.LessThanOrEqualTo(bound), "B4 bound");
-                Assert.That(convergence + 50, Is.LessThan(160), "convergence window missing");
-                var window = StreamingBenchmarkMetrics.Measure(reference, condition == "move" ? 16 : 0, convergence + 1, convergence + 50);
-                Assert.That(window.Valid && window.WindowComplete, Is.True, window.Error);
-                Assert.That(window.HasClearWindow, Is.True);
-
-                var ids = candidates.Candidates.Select(x => x.Identity).ToArray();
-                var backend = new StreamingBenchmarkBackend(ids, 2, 3);
-                var controller = new WorldStreamingController(candidates, settings, backend);
-                var samples = new List<Sample>(160);
-                var gcBefore = new[] { GC.CollectionCount(0), GC.CollectionCount(1), GC.CollectionCount(2) };
-                var emptyStartBytes = GC.GetAllocatedBytesForCurrentThread();
-                var emptyStart = Stopwatch.GetTimestamp();
-                var emptyEnd = Stopwatch.GetTimestamp();
-                var emptyEndBytes = GC.GetAllocatedBytesForCurrentThread();
-                for (var tick = 0; tick < 160; tick++)
-                {
-                    IReadOnlyList<StreamingBenchmarkBackend.Completion> delivered = tick == 0
-                        ? Array.Empty<StreamingBenchmarkBackend.Completion>() : backend.AdvanceTick();
-                    var expected = reference[tick];
-                    var expectedDeliveries = expected.Delivered.Select(x => x.ToString()).ToArray();
-                    var actualDeliveries = delivered.Select(x => x.ToString()).ToArray();
-                    if (!actualDeliveries.SequenceEqual(expectedDeliveries))
-                        comparisonDifferences.Add($"S92META|comparison-excluded|tick={tick}|field=deliveries|expected={string.Join(",", expectedDeliveries)}|actual={string.Join(",", actualDeliveries)}|reason=recorded-run-differs-from-independent-runner");
-                    CompareSnapshot(expected.P, backend, candidates, tick, comparisonDifferences);
-                    var focuses = Focus(condition, tick);
-                    var callsBefore = backend.IsLoadedCallCount;
-                    var addsBefore = backend.AddRequestCount;
-                    var removesBefore = backend.RemoveRequestCount;
-                    var allocatedStart = GC.GetAllocatedBytesForCurrentThread();
-                    var start = Stopwatch.GetTimestamp();
-                    controller.Tick(focuses);
-                    var end = Stopwatch.GetTimestamp();
-                    var allocatedEnd = GC.GetAllocatedBytesForCurrentThread();
-                    samples.Add(new Sample { Nanoseconds = (long)((end - start) * (1_000_000_000.0 / Stopwatch.Frequency)),
-                        Bytes = allocatedEnd - allocatedStart, Calls = backend.IsLoadedCallCount - callsBefore,
-                        Adds = backend.AddRequestCount - addsBefore, Removes = backend.RemoveRequestCount - removesBefore,
-                        Delivered = delivered.Count });
-                    CompareSnapshot(expected.Q, backend, candidates, tick, comparisonDifferences);
-                    var expectedAddIds = recordedRequests[tick].Where(request => request.Add).Select(request => request.Id).ToHashSet(StringComparer.Ordinal);
-                    var expectedRemoveIds = recordedRequests[tick].Where(request => !request.Add).Select(request => request.Id).ToHashSet(StringComparer.Ordinal);
-                    CompareSet(comparisonDifferences, tick, "add-identities", expected.Q.PendingAdd.Except(expected.P.PendingAdd).ToHashSet(StringComparer.Ordinal), expectedAddIds);
-                    CompareSet(comparisonDifferences, tick, "remove-identities", expected.Q.PendingRemove.Except(expected.P.PendingRemove).ToHashSet(StringComparer.Ordinal), expectedRemoveIds);
-                    Assert.That(ValidMeasurementValues(samples[tick].Nanoseconds, samples[tick].Bytes), Is.True);
-                    Assert.That(samples[tick].Calls, Is.LessThanOrEqualTo(count));
-                }
-                if (comparisonDifferences.Count != 0)
-                {
-                    allComparisonDifferences.AddRange(comparisonDifferences);
-                    foreach (var difference in comparisonDifferences) TestContext.Out.WriteLine(difference);
-                }
+                Assert.That(convergence - stop, Is.LessThanOrEqualTo(bound));
+                Assert.That(convergence, Is.LessThanOrEqualTo(109), "convergence window missing");
+                var window = StreamingBenchmarkMetrics.Measure(observations, stop, convergence + 1, convergence + 50);
+                Assert.That(window.Valid && window.WindowComplete && window.HasClearWindow, Is.True, window.Error);
+                if (repetition == 1) firstRun = observations;
                 if (!report) continue;
-                if (comparisonDifferences.Count == 0)
-                    repetitionMedians.Add(Percentile(samples.Select(sample => sample.Nanoseconds).ToList(), 50));
-                var phases = new Dictionary<string, List<Sample>>
+                medians.Add(Percentile(samples.Select(x => x.Nanoseconds).ToList(), 50));
+                foreach (var group in samples.Select((sample, tick) => new { sample, phase = PhaseForTick(condition, tick, convergence) }).GroupBy(x => x.phase))
                 {
-                    ["initial"] = samples.Where((sample, i) => condition != "move" && i <= convergence).ToList(),
-                    ["moving"] = samples.Where((sample, i) => condition == "move" && i <= 16).ToList(),
-                    ["converging"] = samples.Where((sample, i) => condition == "move" && i > 16 && i <= convergence).ToList(),
-                    ["quiet-window"] = samples.Where((sample, i) => i > convergence && i <= convergence + 50).ToList()
-                };
-                foreach (var phase in phases.Where(phase => phase.Value.Count != 0 && comparisonDifferences.Count == 0))
-                {
-                    if (!phaseMedians.TryGetValue(phase.Key, out var medians)) phaseMedians.Add(phase.Key, medians = new List<long>());
-                    medians.Add(Percentile(phase.Value.Select(sample => sample.Nanoseconds).ToList(), 50));
+                    if (!phaseMedians.TryGetValue(group.Key, out var values)) phaseMedians.Add(group.Key, values = new List<long>());
+                    values.Add(Percentile(group.Select(x => x.sample.Nanoseconds).ToList(), 50));
                 }
-                TestContext.Out.WriteLine($"S92META|empty|{condition}|{repetition}|{emptyEnd - emptyStart}|{emptyEndBytes - emptyStartBytes}");
-                var emptyNanoseconds = (long)((emptyEnd - emptyStart) * (1_000_000_000.0 / Stopwatch.Frequency));
-                TestContext.Out.WriteLine($"S92META|resolution|{condition}|{repetition}|emptyNs={emptyNanoseconds}|atOrBelowEmpty={samples.Count(sample => sample.Nanoseconds <= emptyNanoseconds)}");
+                TestContext.Out.WriteLine($"S92META|empty|{condition}|{repetition}|{emptyEnd-emptyStart}");
+                var emptyNs = (long)((emptyEnd - emptyStart) * (1_000_000_000.0 / Stopwatch.Frequency));
+                TestContext.Out.WriteLine($"S92META|resolution|{condition}|{repetition}|emptyNs={emptyNs}|atOrBelowEmpty={samples.Count(x => x.Nanoseconds <= emptyNs)}");
                 TestContext.Out.WriteLine($"S92META|collections|{condition}|{repetition}|{GC.CollectionCount(0)-gcBefore[0]}|{GC.CollectionCount(1)-gcBefore[1]}|{GC.CollectionCount(2)-gcBefore[2]}");
-                if (comparisonDifferences.Count == 0)
-                {
-                    WriteDistribution(condition, count, repetition, "all", samples);
-                    WriteDistribution(condition, count, repetition, "requests", samples.Where(x => x.Adds + x.Removes > 0));
-                    WriteDistribution(condition, count, repetition, "quiet", samples.Where(x => x.Adds + x.Removes == 0 && x.Delivered == 0));
-                    WriteDistribution(condition, count, repetition, "initial", samples.Where((x, i) => condition != "move" && i <= convergence));
-                    WriteDistribution(condition, count, repetition, "moving", samples.Where((x, i) => condition == "move" && i <= 16));
-                    WriteDistribution(condition, count, repetition, "converging", samples.Where((x, i) => condition == "move" && i > 16 && i <= convergence));
-                    WriteDistribution(condition, count, repetition, "quiet-window", samples.Where((x, i) => i > convergence && i <= convergence + 50));
-                }
-                else TestContext.Out.WriteLine($"S92META|distribution-excluded|{condition}|{repetition}|reason=recorded-run-differs-from-independent-runner");
-                TestContext.Out.WriteLine($"S92|start|{condition}|{repetition}|160");
+                WriteDistribution(condition, count, repetition, "all", samples);
+                WriteDistribution(condition, count, repetition, "requests", samples.Where(x => x.Adds + x.Removes > 0));
+                WriteDistribution(condition, count, repetition, "quiet", samples.Where(x => x.Adds + x.Removes == 0 && x.Delivered == 0));
+                WriteDistribution(condition, count, repetition, "initial", samples.Where((x, i) => condition != "move" && i <= convergence), condition != "move");
+                WriteDistribution(condition, count, repetition, "moving", samples.Where((x, i) => condition == "move" && i <= 16), condition == "move");
+                WriteDistribution(condition, count, repetition, "converging", samples.Where((x, i) => condition == "move" && i > 16 && i <= convergence), condition == "move" && convergence > 16);
+                WriteDistribution(condition, count, repetition, "quiet-window", samples.Where((x, i) => i > convergence && i <= convergence + 50));
                 for (var tick = 0; tick < samples.Count; tick++)
                 {
-                    var s = samples[tick];
-                    var phase = PhaseForTick(condition, tick, convergence);
-                    TestContext.Out.WriteLine($"S92|tick|{condition}|{repetition}|{tick}|{phase}|{s.Nanoseconds}|{s.Bytes}|{s.Calls}|{s.Adds}|{s.Removes}|{s.Delivered}|{revision}");
+                    var sample = samples[tick];
+                    TestContext.Out.WriteLine($"S92|tick|time|{condition}|{repetition}|{PhaseForTick(condition, tick, convergence)}|{SampleRecord(tick, sample.Nanoseconds, sample.Calls)}|adds={sample.Adds}|removes={sample.Removes}|delivered={sample.Delivered}|revision={revision}");
                 }
-                TestContext.Out.WriteLine($"S92|end|{condition}|{repetition}|160");
+                TestContext.Out.WriteLine($"S92|end|time|{condition}|{repetition}|160");
             }
-            if (report)
+            if (!report) return;
+            Assert.That(firstRun, Is.Not.Null);
+            StreamingRequestRecorder? recorder = null;
+            var traceRunner = new StreamingBenchmarkRunner(candidates, settings, 2, 3, backend => recorder = new StreamingRequestRecorder(backend));
+            var differences = new List<string>();
+            TestContext.Out.WriteLine($"S92|start|trace|{condition}|1|160");
+            for (var tick = 0; tick < 160; tick++)
             {
-                if (repetitionMedians.Count == 0)
-                    TestContext.Out.WriteLine($"S92META|repetition-median-range|{condition}|unmeasured|reason=no-comparable-repetitions");
-                else TestContext.Out.WriteLine($"S92META|repetition-median-range|{condition}|{repetitionMedians.Count}|{repetitionMedians.Min()}|{repetitionMedians.Max()}");
-                foreach (var phase in phaseMedians.OrderBy(entry => entry.Key, StringComparer.Ordinal))
-                    TestContext.Out.WriteLine($"S92META|phase-median-range|{condition}|{phase.Key}|{phase.Value.Count}|{phase.Value.Min()}|{phase.Value.Max()}");
+                var before = recorder!.Requests.Count;
+                var actual = traceRunner.Tick(Focus(condition, tick));
+                var issued = recorder.Requests.Skip(before).ToArray();
+                var expected = firstRun![tick];
+                CompareSnapshots(expected.P, actual.P, tick, differences);
+                CompareSnapshots(expected.Q, actual.Q, tick, differences);
+                if (!expected.Delivered.Select(x => x.ToString()).SequenceEqual(actual.Delivered.Select(x => x.ToString())))
+                    differences.Add($"tick={tick}|field=deliveries");
+                var expectedAdds = actual.Oracle.Desired.Where(id => !actual.P.Loaded.Contains(id) && !actual.P.PendingAdd.Contains(id) && !actual.P.PendingRemove.Contains(id))
+                    .OrderBy(id => actual.Oracle.DistanceSquared[id]).ThenBy(id => id, StringComparer.Ordinal)
+                    .Take(Math.Max(0, settings.MaxInFlight - actual.P.PendingAdd.Count)).ToArray();
+                var adds = issued.Where(x => x.Add).ToArray();
+                if (!adds.Select(x => x.Id).SequenceEqual(expectedAdds) || !adds.Select(x => x.Priority).SequenceEqual(Enumerable.Range(0, expectedAdds.Length)))
+                    differences.Add($"tick={tick}|field=add-prefix-or-priority");
+                CompareSet(differences, tick, "add-identities", actual.Q.PendingAdd.Except(actual.P.PendingAdd).ToHashSet(StringComparer.Ordinal), issued.Where(x => x.Add).Select(x => x.Id).ToHashSet(StringComparer.Ordinal));
+                CompareSet(differences, tick, "remove-identities", actual.Q.PendingRemove.Except(actual.P.PendingRemove).ToHashSet(StringComparer.Ordinal), issued.Where(x => !x.Add).Select(x => x.Id).ToHashSet(StringComparer.Ordinal));
+                TestContext.Out.WriteLine($"S92|tick|trace|{condition}|1|{tick}|calls={actual.Q.Calls-actual.P.Calls}|adds={actual.Q.Adds-actual.P.Adds}|removes={actual.Q.Removes-actual.P.Removes}|delivered={actual.Delivered.Count}|byteAllocation=deferred-to-S-9-2-byte");
             }
-            if (allComparisonDifferences.Count != 0)
-                Assert.Fail($"S2 comparison failed for {allComparisonDifferences.Count} values; affected repetitions were reported and excluded from distributions.");
+            TestContext.Out.WriteLine($"S92|end|trace|{condition}|1|160");
+            foreach (var difference in differences) TestContext.Out.WriteLine("S92META|comparison-excluded|" + difference);
+            Assert.That(differences, Is.Empty, "trace differs from time run");
+            TestContext.Out.WriteLine($"S92META|repetition-median-range|{condition}|{medians.Count}|{medians.Min()}|{medians.Max()}");
+            foreach (var phase in phaseMedians.OrderBy(x => x.Key, StringComparer.Ordinal))
+                TestContext.Out.WriteLine($"S92META|phase-median-range|{condition}|{phase.Key}|{phase.Value.Count}|{phase.Value.Min()}|{phase.Value.Max()}");
         }
 
         [Test, Explicit]
@@ -362,10 +304,14 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             Assert.That(Percentile(values, 95), Is.EqualTo(5));
             Assert.That(Percentile(values, 99), Is.EqualTo(5));
             Assert.Throws<ArgumentException>(() => Percentile(new List<long>(), 50));
-            Assert.That(BytesPerSecondAt5Hz(2), Is.EqualTo(10));
-            Assert.That(ValidMeasurementValues(0, 0), Is.True);
-            Assert.That(ValidMeasurementValues(-1, 0), Is.False);
-            Assert.That(ValidMeasurementValues(0, -1), Is.False);
+            Assert.That(ClockPositiveControl(), Is.GreaterThan(0));
+            var valid = SampleRecord(0, 1, 2);
+            Assert.That(ValidRecord(valid), Is.True);
+            Assert.That(ValidRecord(valid + "|bytes=0"), Is.False);
+            Assert.That(ValidRecord(SampleRecord(0, -1, 2)), Is.False);
+            Assert.That(ValidRecord(SampleRecord(0, 1, -1)), Is.False);
+            Assert.That(ValidRecord("byteAllocation=deferred-to-S-9-2-byte|tick=0|calls=2"), Is.False);
+            Assert.That(ValidRecord("byteAllocation=deferred-to-S-9-2-byte|tick=0|nanoseconds=1"), Is.False);
             Assert.That(PhaseForTick("scale54", 0, 0), Is.EqualTo("initial"));
             Assert.That(PhaseForTick("scale54", 51, 0), Is.EqualTo("after-window"));
             Assert.That(PhaseForTick("scale54", 61, 60), Is.EqualTo("quiet-window"));
