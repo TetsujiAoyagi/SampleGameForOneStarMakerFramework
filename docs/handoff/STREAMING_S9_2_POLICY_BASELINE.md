@@ -2,7 +2,7 @@
 
 ## 0. メタデータ
 
-- type: slice。status: Phase A revision 4 A1 作業中（未凍結）。revision 3 は引き続き凍結済みで、その実装は Phase C 判定 NO-GO（byte allocation 経路未成立）と allocation 原因探究スパイク完了まで記録済み。今回の A1 は owner の明示方針に従い byte 以外の受入まで進む改訂案を作る。A2・A3 と人間の凍結承認は未実施。
+- type: slice。status: Phase A revision 4 A3 統合案（A2 所見反映済み、再レビュー・外部計画レビュー・owner 凍結判断待ち、未凍結）。revision 3 は引き続き凍結済みで、その実装は Phase C 判定 NO-GO（byte allocation 経路未成立）と allocation 原因探究スパイク完了まで記録済み。A2 の初回独立レビューは完了したが、設計変更後の影響観点再レビューは未実施。
 - branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: `cde8872c98c958ef175aceee11e875117a091665`。
 - owner: 依頼者。risk: normal（test-only、Runtime の契約・依存・寿命・公開 API を変えない）。created: 2026-12-04。expires: 完了または revision 置換。
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、`docs/handoff/STREAMING_S9_PROGRAM.md` §3・§9、および S-9-4a の A1。
@@ -44,7 +44,7 @@ S3 の検算用には短い代表列として、(a) 枠が満杯で A が desire
 
 受け入れ条件:
 
-1. I1: P/Q と配送を検算し、全 Tick で `Q.Calls − P.Calls ≤ 候補数`、Add 保留上限・duplicate・距離順を検査する。照会数は snapshot の Peek によって増やさない。正遅延・正常模型では、P の eligible = oracle desired − P.loaded − P.pendingAdd − P.pendingRemove を距離・ordinal で並べ、先頭 `min(eligible数, MaxInFlight − P.pendingAdd数)` 件を期待する。decorator の同 Tick の Add identity 列と完全一致し priority が 0 から連番であることを検査する。単なる列の整列判定や未発行の近距離との比較では代用しない。空き 1 で同距離 A/B の B だけを発行、空き 2 で近い A を飛ばし B/C を発行、空きがあるのに全件未発行、逆順、priority 不正、二重照会、duplicate は各負例として検出し、正常 prefix・枠満杯の空列・eligible 空の空列は成功とする。境界内外と同距離を個別に試す。
+1. I1: P/Q と配送を検算し、全 Tick で `Q.Calls − P.Calls ≤ 候補数`、Add 保留上限・duplicate・距離順を検査する。照会数は snapshot の Peek によって増やさない。正遅延・正常模型では、P の eligible = oracle desired − P.loaded − P.pendingAdd − P.pendingRemove を距離・ordinal で並べ、先頭 `min(eligible数, MaxInFlight − P.pendingAdd数)` 件を期待する。trace run は各 Tick を `BeginTick` / `EndTick` 相当で区切った `Observation` の要求列から、同 Tick の Add identity 列と完全一致し priority が 0 から連番であることを検査する。単なる列の整列判定や未発行の近距離との比較では代用しない。空き 1 で同距離 A/B の B だけを発行、空き 2 で近い A を飛ばし B/C を発行、空きがあるのに全件未発行、逆順、priority 不正、二重照会、duplicate は各負例として検出し、正常 prefix・枠満杯の空列・eligible 空の空列は成功とする。境界内外と同距離を個別に試す。
 2. I2: retain-only の帯では desired 外でも retain 内の resident を残し、retain 外で配送された Add を stale completion と数える既存定義に従う。既にロード済みの resident が retain の外に出る事は別の `retain 外 resident` として窓で数え、stale completion と混同しない。収束は停止以降、P で desired ⊆ resident ⊆ retain かつ Add / Remove 保留が 0 で、同じ Tick の発行が 0 の最初の Tick。収束後 50 Tick の窓を明示し、窓不足は未成立。B4 `D + ceil(need/M) * A`（D=max(A,R)）の成立前提は benchmark 定義 §5.4 を適用、停止時 need は desired の未ロードまたは Remove 保留。前提が満たせない fixture は B4 の合格に数えず別に報告する。
 3. I2: Add 遅延より短い往復、別 Focus の始点と重なる teleport、desired が枠の数十倍の排出全区間、候補が多い時の遠方 resident の回収、境界・同距離をそれぞれ検査。遠方 resident は初期状態で注入せず、同じ runner で先に Add を配送してから移動させて回収を確かめる。短い人工列の期待は実装を呼ばず fixture の座標・配送予定から導く。長い列は tail まで検査し、途中の停止区間で残留し最後だけ回復した負例も落ちること。
 4. I1/I2: oracle の double と Controller の float の比較域は、測定前に入力座標と距離・半径・競合する距離の差から独立に判定し、float 丸めを考慮した一致の根拠を残す。単なる同じ式の再実装や任意の許容差だけを一致の証明としない。実 Controller の発行集合も独立 oracle と照合し、根拠がない境界は曖昧と分類し B4 の合格に数えない。境界専用反例は実際の float の期待と double の差を別に記録する。
@@ -52,9 +52,9 @@ S3 の検算用には短い代表列として、(a) 枠が満杯で A が desire
 6. S2: 少なくとも候補数 3 水準、Focus 数 1 対複数、desired 数の疎密、移動・停止を比較。候補数比較では近傍配置・経路・desired / retain を一致させ、遠方候補のみを足す。比較が成立しない反復は値ごと報告し比較から除く理由を記す。中央値・p95・p99・最大、標本・反復数、要求数を区間別に示し、小標本は明示。繰返しのばらつき以下の差を傾向として断言しない。
 7. I3/S3: 同一入力で記録有無の request identity・kind の集合と配送列・配送後集合が一致し、別の記録反復で取得した順序が独立の期待に一致する。oracle の手計算例で desired / retain と P/Q を照合し、後続に観測時点と対応を残す。漏れた記録・不正入力は失敗で、0 として埋めない。
 
-測定 fixture の初期仕様: identity はゼロ埋め 5 桁の連番、体積中心は先頭 54 件を `(4*(i-27),0,0)`、以降は `(10000+4*(i-54),0,0)`、i は 0 始まり。残りの volume サイズは全件同一。候補 54 / 1,000 / 10,000 の比較では同一の先頭 54 件と経路を使い、遠方の追加候補は全 Tick の全 Focus の retain 外と確認する。基準は Focus `(0,0,0)`、load / unload 半径 12.5 / 20.5、MaxInFlight 4、Add / Remove 遅延 2 / 3 Tick。Focus 数の対照は同じ位置の第 2 Focus を追加し desired / retain 不変を確認、別位置の複数 Focus は構造 fixture で扱う。desired の対照は半径 40.5 / 48.5 とする。移動対照は 1 Focus が Tick 0〜16 に毎 Tick x を 1 ずつ進み、その後 x=16 で止まる。静止・移動は別 fixture。各条件は別の warm-up 反復の後に新しい backend / Controller で 5 反復し、Tick 0〜159 を実行する。160 Tick に収束後 50 Tick の窓が収まらなければ未成立。冷開始は JIT warm-up 後の新 fixture の Tick 0、process 初回 JIT は対象外。時間比較は run と区間ごとの値・ばらつきを残す。境界と同距離の特別 fixture はこの曲線の比較と切り離す。
+測定 fixture の初期仕様: identity はゼロ埋め 5 桁の連番、体積中心は先頭 54 件を `(4*(i-27),0,0)`、以降は `(10000+4*(i-54),0,0)`、i は 0 始まり。残りの volume サイズは全件同一。候補 54 / 1,000 / 10,000 の比較では同一の先頭 54 件と経路を使い、遠方の追加候補は全 Tick の全 Focus の retain 外と確認する。基準は Focus `(0,0,0)`、load / unload 半径 12.5 / 20.5、MaxInFlight 4、Add / Remove 遅延 2 / 3 Tick。Focus 数の対照は同じ位置の第 2 Focus を追加し desired / retain 不変を確認、別位置の複数 Focus は構造 fixture で扱う。desired の対照は半径 40.5 / 48.5 とする。移動対照は Focus が Tick 0〜16 で x=0〜16 を取り、Tick 0 は初期位置、Tick 1〜16 は1ずつ移動、Tick 16を停止位置 x=16 での最初の固定入力 `s=16` とする。Tick 17 以降も x=16。各条件は別の warm-up 反復の後に新しい backend / Controller で5反復し、各反復1 run の Tick 0〜159 を実行する。収束 Tick `c` と窓 `[c+1,c+50]` は同じ run 内で確認し、`c <= 109` を満たさなければ未成立。冷開始は JIT warm-up 後の新 fixture の Tick 0、process 初回 JIT は対象外。時間比較は run と区間ごとの値・ばらつきを残す。境界と同距離の特別 fixture はこの曲線の比較と切り離す。
 
-測定結果は `TestContext.Out` の機械可読な 1 行 1 record として出し、XML output と raw log を同じ evidence に保存する。条件開始・完了と期待件数を出し、完了欠落・件数不一致は未成立。条件 ID・反復・Tick・区間・対象版・時間と thread 確保 byte・要求数・照会数、条件 manifest と区間集計を区別する。停止後の区間は収束 Tick c を件数用の別反復の Metrics で求め、1 回目の Measure の後に `[c+1,c+50]` で 2 回目を呼び窓を確認する。測定反復では区間外で記録した発行・配送・状態とその境界を照合し、異なれば比較不能として残す。初回ロード・移動・停止後収束・収束後 50 Tick は重複しないよう、静止 fixture は初回から c までを初回ロード、移動 fixture は 0〜16 を移動、17〜c を停止後収束、いずれも c+1〜c+50 を静穏とする。存在しない区間は空として記録し 0 標本の分位数を出さない。分位数は nearest-rank、標本数と p99 が最大と一致する小標本を明記。byte/Tick と 5 Hz 換算の byte/秒は別の単位で記録する。全 Tick・要求あり Tick・静かな Tick（要求も直前配送も 0）の分布も別に出す。
+測定結果は `TestContext.Out` の機械可読な1行1recordとして出し、XML output と raw log を同じ evidence に保存する。条件開始・完了と期待件数を出し、完了欠落・件数不一致は未成立。条件 ID・run ID・反復・Tick・区間・対象版・経過時間・要求数・照会数、条件 manifest と区間集計を区別する。byte field は marker 以外出さない。各 run の開始/完了、Tick 0〜159 の一意性、必須集計、XML leaf を独立に照合する。停止後の収束 Tick `c` と窓 `[c+1,c+50]` は同じ run の全160 Tickから求め、計時区間外で Metrics を計算する。計時 run は decorator なしとし、Tick の前後で読む `IsLoadedCallCount` 差分、配送、状態は計時区間外で保持する。要求列の identity/kind/priority は decorator を用いる別 trace run の Tick-scoped record で検査する。trace run と計時 run の per-Tick 照会・要求数・配送・P/Q 状態が一致しなければその条件の比較は未成立とする。初回ロード・移動・停止後収束・収束後50 Tickは重複しないよう、静止 fixture は Tick 0〜c を初回ロード、移動 fixture は Tick 0〜15を移動、Tick 16〜cを停止後収束、いずれも c+1〜c+50を静穏とする。区間の状態は `not-applicable`（設計上存在しない）、`measured`、`missing`（本来必要な記録の欠落）を区別する。`not-applicable` は0標本で分位数なし、`missing` は未成立とする。分位数は nearest-rank、標本数と p99 が最大と一致する小標本を明記する。全 Tick・要求あり Tick・静かな Tick（要求も直前配送も0）の時間分布も別に出す。
 
 長い構造列は単一 runner で少なくとも 500 Tick、1,000 候補以下とする。fixture は停止 Tick s、次の移動の開始 Tick n を各回に宣言する。各回について初期 Tick 0 から n−1 までの prefix を Metrics に渡し、返る収束経過 Tick に s を足して絶対 Tick c を得て、同じ prefix を `[c+1,c+50]` で再度測る。各 B4 対象区間は s から少なくとも上界の末まで Focus が固定され、その間の条件から導いた上界を検査する。上界が経過する前に移動する区間は別分類し、B4 成功にも失敗にも数えない。B4 対象区間では c が無い、c−s が上界超過、窓の末が n−1 を超える、または窓の残留・保留・要求が非 0 なら、その停止の検査は失敗。全 Tick の I1 はその区分によらず検査する。途中の窓だけ残留し最終窓は正常な負例で途中の失敗を検出する。
 
@@ -206,7 +206,7 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 - owner 方針（2026-12-05）: byte allocation の検証をこの PR の受入から除き、直後の後続 slice で扱う。今回、byte 以外の受入可否まで進む。これは byte 未測定を 0 byte または成功とみなす許可ではない。時間・照会数・構造・trace の既存条件は保つ。これは A1 の方向性の入力であり、revision 4 の A3 凍結承認ではない。
 - 現状の失敗: 正式測定は6条件を選ぶが、known-allocation byte positive control が Editor Mono test thread で 0 を返し、formal repetition に入る前に全 leaf が失敗した。spike は同じ窓で ProfilerRecorder の event を検出したが unit は `TimeNanoseconds` であり、byte の代替にならない。時間・照会数の正式反復記録は生成されていない。
 - 対象外: 現 PR の runtime measurement API 変更、ProfilerRecorder への byte 意味の読み替え、最適化、S-9-4a の実装、正式 byte 計測の再試行。後続 byte slice は本案で順序と出口を宣言するが、そこでの技術選択は別 HANDOFF の A1〜A3 で決める。
-- 未決: A2 指摘の採否、全 EditMode に既知の 25 VFX inconclusive が現れた場合の判定、owner に返す価値判断が新たに必要か。人間の凍結承認は A3 で求める。A1 では受入境界をそれ以上変えない。
+- A2 後の未決: 採否は §10.9 に統合済み。全 EditMode に既知の25 VFX inconclusiveが実際に現れた場合の扱いは、raw結果を見てからowner判断を得る。現在は結果なし。人間の凍結承認は外部計画レビュー後に A3 で求める。
 
 ### 10.2 目的と利用者
 
@@ -222,36 +222,40 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 
 ### 10.4 revision 4 で提案する最低条件
 
+**revision 4 の優先範囲:** この節は §2/S2、§2 の受け入れ条件5・6、§5 の測定記録・分布に関する記述を revision 4 用に置き換える。§2 と §5 に残る revision 3 の byte 必須記述は revision 3 の履歴であり、revision 4 の合否には適用しない。revision 4 で要求する測定単位は同期 Tick 時間と `IsLoaded` 照会数だけである。byte の正例、数値、byte/Tick、byte/秒、Profiler event は本 slice の必須 record・leaf・GO 根拠に含めない。
+
 **不変条件**
 
 - I1〜I3 は §2 の既存文言をそのまま維持する。Add 上限・照会数・順序、収束と窓、計測が政策を変えないことを縮小しない。
 - byte はこの slice の受入対象外として明示する。各条件の記録に `byteAllocation=deferred-to-S-9-2-byte` を出す。数値欄を 0 で埋めず、未測定を成功と表示せず、Profiler event 数・時間単位で代替しない。
+- 正式6条件の leaf は、各条件の時間と照会数の5反復が完了し、160 Tick/反復・必要な時間区間と窓・構造照合・run 完了照合が揃い、byte marker が指定値である時だけ Passed とする。byte の測定・assertion を leaf の pass 条件に入れない。byte marker 以外の byte 数値欄がある record は不正とする。1条件のいずれかの必須面が未成立なら当該 leaf は Passed にしない。
 
 **成立条件**
 
 - S1 と S3、および §2 の受入条件1〜4、7を維持する。6つの構造反例、独立 oracle、recorded request decorator、代表3列と ID 別の要求・配送・待ち記録を維持する。
-- §2/S2 と §5.5 の byte 値・byte 分布の必須項目はこの slice から外し、§2/S2 を時間・照会数の二つの受入面に置き換える。時間: 同期 `controller.Tick` の時間を現行6条件×5反復・各160 Tickで取得し、既存の区間分類、warm-up、空区間、中央値/p95/p99/最大、標本数、要求あり/静かな Tick の定義を保つ。絶対時間の合否閾値を設けない。照会数: 同じ固定入力で各 Tick の `IsLoaded` 照会数を記録し、候補数以下と既存の期待 prefix 条件を検査する。
-- 各条件は `scale54`、`scale1000`、`scale10000`、`focus2`、`dense`、`move`。5反復×160 Tick が全件揃わない場合、存在しない区間は0標本と記録し分位数を出さず、欠測や比較条件不一致を成功・0に変換しない。期待件数・開始/完了 record・XML leaf と標本数を独立に照合できる出力にする。
+- §2/S2 と §5 の byte 値・byte 分布の必須項目はこの slice から外し、revision 4 の S2 を時間・照会数の二つの受入面に置き換える。時間: 同期 `controller.Tick` の時間を6条件×5反復・各160 Tickで取得し、warm-up 後の新規 fixture、既存区間分類、空区間の分類、中央値/p95/p99/最大、標本数、要求あり/静かな Tick の集計を保つ。絶対時間の合否閾値は設けない。時間計測器の正の対照は、既知の同期 CPU 処理を測定関数に通し正の経過値を得る test-only 確認とし、正式値や性能比較には混ぜない。照会数: 同じ固定入力で各 Tick の `IsLoaded` 照会数を `StreamingBenchmarkBackend.IsLoadedCallCount` の Tick 前後差から取る。累計値の読取りは stopwatch 区間外とし、snapshot の `Peek` は照会数に含めない。候補数以下と受け入れ条件1の照合を行う。
+- 各条件は `scale54`、`scale1000`、`scale10000`、`focus2`、`dense`、`move`。各条件5反復、計30組の run ID pair を持つ。pair は時間計測用の160-Tick run と、それと対になる別の trace run で、正式な4,800 Tickの時間サンプルは前者だけから取り、trace run の値を時間分布へ加えない。両方とも160 Tick全ての開始・終了を記録する。収束 Tick `c` と `[c+1,c+50]` の窓は時間 run と対応する trace run のそれぞれ同一 run 内の非計時 Metrics から求め、別 run を結合しない。窓を160 Tick内に含む条件は絶対 Tick `c <= 109` を満たすこと。時間 run 30件・trace run 30件・各160 Tick・正式 leaf 6件が全て揃わない場合、各区間を `not-applicable` / `measured` / `missing` のいずれかで明示する。`not-applicable` は fixture 上その区間が存在しない場合だけで標本数0・分位数なし、`missing` は実行または record が失われた場合で未成立とする。欠測や比較条件不一致を成功・0に変換しない。期待件数・開始/完了 record・XML leaf と標本数を独立に照合できる出力にする。
 - 計時と照会数は別々に失敗・欠測を表す。時計が不正/逆行、Tick 失敗、照会記録漏れ、欠番/重複、条件数・反復数不一致、記録完了欠落、NaN/負値、XMLとrecord不一致はその条件の該当判定を未成立とし、値を補間しない。片方の成功を他方の成功にしない。
-- **負例:** byte observer が既知割当を観測できない synthetic/unavailable 結果でも、時間と照会数の経路は独立に完走し、`byteAllocation=deferred-to-S-9-2-byte` の明示以外に byte 数値を出さないことを検査する。これは現在 PR の時間/照会面が成立する負例であり、byte 判定の pass/fail を出す物ではない。加えて時間/照会の欠測・不正 record は独立に拒否する。
+- **負例:** byte observer は正式 run では呼ばない。test-only seam から synthetic `unavailable` を record/leaf 判定へ入力しても、時間と照会数の経路が独立に完走し、leaf が短絡せず `byteAllocation=deferred-to-S-9-2-byte` の明示以外に byte 数値を出さないことを検査する。これは現在 PR の時間/照会面が成立する負例であり、byte 判定の pass/fail を出す物ではない。時間測定は recorder decorator を装着しない run で行い、別の trace run で `BeginTick` / `EndTick` により各 Tick の要求列を記録する。trace run は計時値へ混ぜず、要求・配送・P/Q の照合で計時 run と同じ政策結果になることを確認する。時間/照会の欠測・不正 record は独立に拒否する。
 
 ### 10.5 責務配置と規模
 
 | 責務 | 配置 | 主な範囲・責任 |
 |---|---|---|
-| 条件実行・時間測定 | 既存 `StreamingPolicyMeasurementTests.cs` | byte observer の失敗で全 run を打ち切らず、固定 fixture と区間の時間測定を出す。Tick 外の snapshot・oracle・出力は時間区間外 |
-| 照会数・発行記録 | 既存 runner、`StreamingRequestRecorder.cs`、Metrics | 現行の request identity/kind/priority と IsLoaded 差分を保ち、測定と独立に照会条件を検査 |
+| 条件実行・時間測定 | 実装 head `cde8872c` にある `unity/Assets/OneStarMaker/Tests/Streaming/Benchmark/StreamingPolicyMeasurementTests.cs` | byte observer の可否で全 run を止めず、固定 fixture と区間の時間測定を出す。Tick 外の snapshot・oracle・出力は時間区間外 |
+| Tick-scoped trace | 実装 head `cde8872c` にある `unity/Assets/OneStarMaker/Tests/Streaming/Benchmark/StreamingRequestRecorder.cs` と `StreamingBenchmarkRunner.cs` | `BeginTick` / `EndTick`（または同等の明示境界）を追加し、`Observation` が Tick ごとの要求 identity/kind/priority 列を保持する。記録 decorator は trace run のみに接続し、計時 run には装着しない |
+| 照会数・構造 | `StreamingBenchmarkBackend`、Runner、Metrics | 計時 run の backend 累計 `IsLoadedCallCount` の Tick 前後差を、計時区間外で取得。snapshot の `Peek` は照会数に含めず、期待 prefix・上限を検査 |
 | 負例・集計 | 既存 Measurement/Metrics tests | byte deferred の明示、時間/照会欠測の拒否、record 集計の不正入力を検査 |
 | 公開契約 | Runtime/Framework/API/asmdef の変更なし | 既存の test-only 境界内。必要な追加 file は A2 で責務・置き場所を確認 |
 
-実装規模は既存の benchmark C# file 4〜6 file の局所変更を想定し、runtime file 0、依存/asmdef 0、新しい計測基盤 0。サイズを縮小する理由に参照数0を使わない。A2 が分離の必要を示した場合は A3 で責務と変更集合を再評価する。
+固定 A2 base `a34d482c` にこの2 file は存在しないが、実装 head `cde8872c` には両方存在し、本案はその実装物を編集対象として扱う。基準 SHA と編集対象 head を混同しない。実装規模は benchmark C# file 4〜6 file の局所変更を想定し、runtime file 0、依存/asmdef 0、新しい計測基盤 0。サイズを縮小する理由に参照数0を使わない。
 
 ### 10.6 テスト・証拠計画
 
 - B の起点 filter: 現行の revision 3 の通常 Streaming filter と固定された必要 case を用いる。6条件測定だけを変更した時も、対象変更に応じた局所確認を行う。
-- B の早期確認: byte observer failure が formal measurement を止めない負例、時間/照会数の不正・欠測負例、時間・照会数を出す正式 fixture の限定実行。異常系を通常の成功 filter に混ぜない。
-- C の判定必須: 通常 Streaming guard の必要集合、正式6条件×5反復、独立 record/XML 照合、全 EditMode filter の回帰、Unity/runner 自然終了を実施する。全 EditMode は namespace だけで代用せず、raw XML の全 executed name と skip/inconclusive/fail を読む。既知の 25 VFX inconclusive が発生した場合は範囲と既存 owner 判断（Scene telemetry に限る）を記録し、この slice の合格へ黙って読み替えない。
-- C の独立照合: 判定担当が6条件×5反復×160 Tickの期待 record 集合・開始完了数・leaf 集合を固定条件から独立に導き、XML、生 TestContext.Out、step、runner/Unity exit、observation を照合する。byte deferred 行は要求された marker と byte 数値欄の不存在を確認する。synthetic 正負例は通常成功 run と分けて検査する。
+- B の早期確認: 現行 implementation head で10,000候補×160 Tickの smoke を実行し、runner の保持と同一 run の収束後50 Tick窓が成立するか確認する。以前の別 head の smoke は代用しない。byte observer failure が formal measurement を止めない負例、時間/照会数の不正・欠測負例、既知の同期 CPU 処理による時間計測器の正の対照、時間・照会数を出す正式 fixture の限定実行も行う。異常系を通常の成功 filter に混ぜない。smoke は6×5の正式測定に代えない。
+- C の判定必須: 通常 Streaming guard の必要集合、正式6条件×5反復、時間計測器の正の対照と byte-unavailable の synthetic 負例、独立 record/XML 照合、全 EditMode filter の回帰、Unity/runner 自然終了を実施する。全 EditMode は namespace だけで代用せず、raw XML の全 executed name と skip/inconclusive/fail を読む。inconclusive・skip・fail は pass に数えない。既知の25 VFX inconclusive が実際に現れた場合は、結果が出る前に過去の別 slice の owner 受容を適用せず、当該 raw XML・範囲・原因を提示して owner がこの slice の GO 可否を明示するまで NO-GO/未判定として停止する。結果がない段階では受容・拒否のいずれも推測しない。
+- C の独立照合: 判定担当が6条件×5反復×160 Tickの期待 record 集合・開始完了数・leaf 集合を固定条件から独立に導き、XML、生 TestContext.Out、step、runner/Unity exit、observation を照合する。6条件の正式 leaf は時間・照会数・構造・trace と全 run 完了が揃った場合だけ Passed になる。byte deferred 行は要求された marker と byte 数値欄の不存在を確認する。synthetic 正負例は通常成功 run と分けて検査する。
 - C': 判定 C と同一 commit の完全 diff、必要な試験 bundle、生 XML/raw records と機械照合を、C 所見・NO-GO 誘導を含めない blind bundle から監査する。C'/最終保存 bundle は同じ commit から作成する。C' には過去の発見 C 所見・判定 C 結論を渡さず、履歴上の証拠は検証対象に必要な場合の範囲を A3 で固定する。
 - 既存証拠の適用範囲: B4 `b4-normal-run.md` の 252/252 は旧実装 head の通常 Streaming suite の限定証拠、判定 C `judgment-c-final.md` は通常252/252と6条件の byte 陽性対照失敗の根拠、`allocation-spike-record.md` は API/thread の診断に限る。いずれも revision4 head の時間・照会数正式測定や全 EditMode を証明しない。新 head の判定用 bundle と raw result は C で新規取得し、Artifact Storage stage→別 fetch→期待 hash と全 entry の照合→必要 entry閲覧を確認して C' と次担当へ渡す。参照/hash の実値は取得案内だけに置く。
 
@@ -260,7 +264,7 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 - 分割判断: byte の有効な観測 API と成立経路を探る仕事は、現在の6条件の時間・照会・構造・trace の判定と独立して失敗しうるうえ、手段次第で受入意味と費用が変わる。よって `S-9-2-byte` に分け、現 PR の B/C/C' に混ぜない。
 - S-9-2-byte の順序と境界は `STREAMING_S9_PROGRAM.md` §9 の A1 未凍結追記を参照。現在の S-9-2 PR の非byte受入後に直ちに着手し、S-9-4a より前に結果または明示的な未成立理由を渡す。S-9-4a に byte=0/成功という仮定を渡さない。
 - 停止規則: allocation 経路の追加調査・Profiler の単位変更・runtime計装・測定対象変更を現 PR に持ち込まない。時間または照会数の必須反復・構造・trace・全 EditMode・独立照合に失敗があれば NO-GO とし、原因と欠測を分離して A1 に戻す。A3後の凍結意味・受入変更は revision 5 と owner 判断へ戻す。四巡上限は変更しない。
-- 未決事項は A2 までに明確化する。技術的事項を人間へ返さない。A3 凍結承認のみ人間の決定である。
+- 未決事項: 25 VFX inconclusive が実際に出た場合の owner 判断は、その生結果を見てから行い、現時点では先取りしない。技術的事項を人間へ返さない。A3 凍結承認は別途 owner の明示決定である。
 
 ### 10.8 A2 入力と固定
 
@@ -269,3 +273,24 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 - A1 で改訂する S-9 program §9 のスライス順・責務・限界は base には含まれないため、同時点の program 固定 copy も補助入力に含める。A2 packet にその固定先と SHA-256 を記録し、可変 source tree は入力にしない。
 - A2 観点: (1) architecture gate は runner/measurement test/metrics の責務、依存、テスト可能性、既存 filter/record の副作用、byte slice 分離と program 順序を見る。(2) measurement/acceptance review は6×5×160の計時・照会出力、欠測と負例、全 EditMode/C/C' と証拠再利用の境界を見る。2担当には同じ base と同じ HANDOFF hash を渡し、互いの結果を見せない。目的レビューは目的/利用者の原文を変えていないため前 revision のレビューを再利用する。
 - 目的・利用者の改訂、C' 予約担当の使用、A3凍結、B/C/C' の実行はこの A1 packet に含めない。
+
+### 10.9 A2 指摘の統合（A3 案、未凍結）
+
+A2 初回: architecture gate は GPT-5.6-Luna、measurement/acceptance review は Claude Haiku 5.5。両者に固定 base `a34d482c836cc25decba2f26ab9d6985b4293a75` と同じ HANDOFF copy（SHA-256 `261a198971e93803a51a94d1d61d6728554c36e9f2aef788c2f8124a1851d2e9`）、同じ program copy（SHA-256 `fd0311454aa679c18a8b993553e0376fc3a16eb8c07d6b18c876104773a5b1b7`）を渡し、開始前の clean base・copy hash 照合を確認した。A2 は高コストモデルを追加していない。以下の初回所見を互いに共有せず統合した。
+
+| 指摘 | 採否 | 統合内容・理由 |
+|---|---|---|
+| Architecture P1: request recorder に Tick 境界がなく、同 Tick の発行列を復元できない | 採用 | `BeginTick` / `EndTick` 相当を明示し、Runner `Observation` に Tick ごとの request identity/kind/priority を持たせる。記録 decorator は trace 専用 run のみで使い、時間計測 run から外す。 |
+| Architecture P2: measurement/recorder file を base にある既存物と誤認する | 採用（記述を精密化） | 固定 A2 base `a34d482c` には両 file が無く、implementation head `cde8872c` には存在することを tree で確認した。改訂計画は implementation head にある file の責務変更を指し、base に存在すると主張しない。 |
+| Measurement 1: §2/S2 と §10.4 の byte 合否が矛盾 | 採用 | revision 4 が置き換える旧 section/条件を明記し、今回の測定対象を時間・照会数に一本化。byte 数値・Profiler 代替を必須 record と leaf から除外する。 |
+| Measurement 2: formal 6 leaf の Passed 条件が曖昧 | 採用 | 各 leaf に時間・照会の5反復、160 Tick、区間/窓、構造、run 完了と独立照合が揃う条件を列挙し、byte assertion を pass 条件から外した。 |
+| Measurement 3: run と収束窓が別反復にも同一反復にも読める | 採用 | 各反復の時間計測 run は160 Tickで、対応する trace run と組にする。`c` と後続50 Tickは各 run 内で求め、別 run を継ぎ足さない。`c <= 109` を明記。 |
+| Measurement 4: 設計上無い区間と欠測区間が混同 | 採用 | `not-applicable` / `measured` / `missing` を区別し、`missing` は必須区間の未成立とした。 |
+| Measurement 5: 計時 run の IsLoaded 照会数の取得元がない | 採用 | backend の `IsLoadedCallCount` の tick 前後差を時間計測の外で読むと固定した。 |
+| Measurement 6: Measurement 4 の区間分類と重複 | 不採用（重複） | 独立した追加条件ではなく Measurement 4 と同じ曖昧さを指すため、4へ統合した。 |
+| Measurement 7: VFX inconclusive を人間がどう扱うか | 条件付きで採用 | 過去 PR の owner 受容を流用しない。inconclusive が実際に出た時だけ raw result を見て owner の明示判断を得るまで停止する。結果が無い段階で受容/拒否は推測しない。 |
+| Measurement 8: file の既存/新規と base の範囲が曖昧 | 採用 | Architecture P2 と統合。 implementation head と A2 base の存在差を責務表に記録した。 |
+| Measurement 9: move の停止 Tick が曖昧 | 採用 | Focus は Tick 0〜16 で x=0〜16、最初の固定位置 tick `s=16` と明記した。 |
+| Measurement 10: byte unavailable の注入点と時間計測器の正の対照がない | 採用 | byte observer 自体を実行せず、synthetic unavailable marker を record/leaf 判定へ渡す test-only seam で非短絡を確認。時間計測関数は既知同期 CPU 処理の正の経過値を得る test-only positive control を設ける。どちらも正式測定値に混ぜない。 |
+
+この統合は測定結果や VFX suite の結果を仮定しない。設計変更の影響を受ける Architecture gate と Measurement/acceptance review を新しい固定入力で再レビューし、その後に PR 上で外部計画レビューを受ける。人間の A3 凍結承認と B 開始承認は未取得であり、ここでは記録しない。
