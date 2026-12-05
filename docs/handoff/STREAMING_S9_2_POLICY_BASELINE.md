@@ -2,12 +2,13 @@
 
 ## 0. メタデータ
 
-- type: slice。status: Phase C 判定 C 完了、NO-GO（S2正式測定未成立、C'停止）。revision 3 は凍結済み。
+- type: slice。status: Phase C 判定 C 完了、allocation 原因探究スパイク完了、NO-GO（S2正式測定未成立、C'停止）。revision 3 は凍結済み。
 - branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: `cde8872c98c958ef175aceee11e875117a091665`。
 - owner: 依頼者。risk: normal（test-only、Runtime の契約・依存・寿命・公開 API を変えない）。created: 2026-12-04。expires: 完了または revision 置換。
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、`docs/handoff/STREAMING_S9_PROGRAM.md` §3・§9、および S-9-4a の A1。
 - A3 凍結記録: owner が 2026-12-04 に計画確認後の凍結と B 開始を承認。revision 2 は B 限定の早期疎通経路を追加、revision 3 はその実行で判明した通常 filter を変更する。受入境界は変えない。revision 3 Phase A snapshot と B 早期疎通の原記録、B の限定検証記録はローカル固定済み、受取未確認。取得案内は同一 PC の `handoff-guides/s-9-2` にあり、旧通常 XML を含む早期疎通と B 限定検証の双方を次担当に渡す。Phase B result（B4 通常 filter run）の XML・step・Unity log・observation・runner stdout/stderr は Artifact Storage にローカル固定し、B 担当が fetch と期待 hash 照合を確認した。発見 C 担当も fetch・期待 hash 照合・閲覧を確認済み。判定 C evidence は同じ取得案内から fetch・期待 hash 照合・必要な XML、step、log、observation、独立チェック記録の閲覧まで完了した。C' blind bundle は未生成（NO-GO のため停止）。
 - 引継ぎ票: 判定 C は `cde8872c98c958ef175aceee11e875117a091665` に対して完了し、NO-GO。通常 Streaming filter は 252 leaf 全て Passed し、前回失敗した `S92_AC7_RepresentativeTraces` も Passed。正式測定 filter は 6 leaf を選択したが、全 leaf が formal repetition 前に allocation measurement unavailable で Failed、測定値は 0 件。凍結条件 §2/S2、§5.5〜§5.7 の「測定不能は S2 未成立」「欠測は未成立」に該当するため、GO にはしない。空 filter の全 EditMode 回帰、C'、merge は未実施で、C' は開始しない。次の再開では、実装欠陥と断定せず allocation measurement 経路の成立を確認し、同じ受入境界で正式測定と全件回帰を再実行する。C 判定 evidence の取得案内は同一 PC の `handoff-guides/s-9-2` にある。
+- allocation 原因探究スパイクの次担当票: `handoff-guides/s-9-2/allocation-spike-record.md`。このスパイクは判定 C の NO-GO を変更せず、正式測定・全 EditMode 回帰・C'・merge を実行しない。原結果の取得案内、期待 hash、fetch 検証結果はこの案内に分離して記録した。
 - 途中修正の由来: 前 B session（Codex / OpenAI、モデル詳細は未確認）が `StreamingPolicyGuardTests.cs` に 14 行を追加後、利用上限で中断した。同 session の実行記録に適用差分と作業ツリーの blob `7b9f19c232e97c5c4921fec60183f0cbc06c3fe5` が一致し、該当 session の稼働 process は確認されなかった。元の引継ぎ commit は `6c290e673566a6f2633aeb59fa8fccd39f7d6196`、元の implementation head は `50acf5e51f3dd759340766094d641fea38728472`。この途中修正は未判定であり、発見 C・判定 C の証拠ではない。
 
 ## 1. 目的と対象外
@@ -186,6 +187,8 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 - 正式測定 filter `S92_AC5_6_Measurement(?!Smoke)` は `scale54`、`scale1000`、`scale10000`、`focus2`、`dense`、`move` の 6 leaf を選択したが、6/6 Failed。失敗理由は全件同一の `S2 allocation measurement unavailable: current-thread-allocation-counter-did-not-observe-known-allocation; allocation values were not recorded as zero.` で、formal 5-repetition の測定値は生成されなかった。XML は 6 total / 0 passed / 6 failed、step は failed / exit 1、Unity exit 2、observation は invalid。`S92META|allocation|<condition>|unmeasured` は各条件に存在し、未測定を 0 に埋めていない。
 - 結論は **NO-GO**。S2 の必須測定・条件比較・区間別分布が未成立であり、凍結条件 §2/S2、§5.5〜§5.7、§7 の「必須測定・検証の欠落は NO-GO」に違反する証拠不足である。これは実装の原因を断定する記録ではない。正式測定の blocker が確定したため、空 filter の全 EditMode 回帰、record の最終独立照合、C'、PR への実装 push、merge は実施しない。判定後の追加 Unity 実行も行っていない。
 - 再開条件は、allocation measurement 経路が既知の割当を観測できることを確認したうえで、同じ implementation head（変更した場合は新 head で evidence を作り直す）に対する 6 条件×5 反復の正式測定、空 filter 全 EditMode 回帰、必要な記録照合を再実行すること。未成立原因を実装欠陥と断定せず、受入境界は変更しない。未決事項はなし。
+- allocation 原因探究スパイク（Codex / GPT-5 / OpenAI、2026-12-05、開始 HEAD `ad491d5fe2660b0fb9ef8e581d496c3bca63ae56`、implementation head `cde8872c98c958ef175aceee11e875117a091665`）は、同梱 Mono の standalone probe と、実際の Unity Editor Mono の同一 test thread に対する既知 `byte[4096]` の比較を実施した。standalone は Mono 6.13.0、compile exit 0、`positiveDeltaBytes=4112`、run exit 0 で、API 実体なしの仮説は支持されなかった。Editor probe は同じ観測窓で `GC.GetAllocatedBytesForCurrentThread` が `counterDeltaBytes=0`、`ProfilerRecorder(Internal, GC.Alloc, CollectOnlyOnCurrentThread)` が `profilerEvents=1`（unit `TimeNanoseconds`）となった。既存の独立 control は profiler 陽性 `positiveEvents=1`、stable/neutral target `targetEvents=0`、XML 1/1 Passed、step/Unity exit 0、observation complete だった。Unity probe 自体は byte counter assertion のため XML 1/1 Failed、Unity exit 2、強制停止なしで自然終了した。従って直接の原因確度は「この Editor Mono の current-thread byte counter 経路が既知割当を観測しない」が高いが、Unity/Mono 内部の下位原因までは確定していない。
+- スパイクの限界と判断: ProfilerRecorder は同一 thread の allocation event の存在を検出できるが、今回の sample unit は `TimeNanoseconds` であり、凍結 S2 が要求する Tick 単位の managed byte 値・区間分布を代替しない。従って他経路で同期 Tick の byte allocation を測れる成立証拠は得られず、正式測定の成功・0 byte・S2 成立とは扱わない。既存 implementation のバグと断定して B 適応へ進む根拠はなく、ProfilerRecorder への置換や受入意味の変更を行うなら Phase A revision が必要である。未解決は Editor Mono の API 下位挙動と、凍結意味を変えずに同一 Tick の byte 値を得る経路の有無。受入境界は変更しない。
 
 ## 8. Phase C'
 
