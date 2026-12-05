@@ -2,13 +2,13 @@
 
 ## 0. メタデータ
 
-- type: slice。status: revision 4 判定 C 未成立。owner は今回の VFX 25 件を受容済み。別の failure・observation 欠測と独立照合を調査中。revision 3 は凍結済みのまま履歴で、その実装は Phase C 判定 NO-GO（byte allocation 経路未成立）と allocation 原因探究スパイク完了まで記録済み。revision 4 の A2 初回と影響観点の再レビュー、PR #239 外部計画レビューの採否は §10.9〜§10.12 に記録。
+- type: slice。status: revision 4 判定 C NO-GO。owner は今回の VFX 25 件を受容済み。全 EditMode の別 failure と observation 欠測を分離し A1 に戻す。revision 3 は凍結済みのまま履歴で、その実装は Phase C 判定 NO-GO（byte allocation 経路未成立）と allocation 原因探究スパイク完了まで記録済み。revision 4 の A2 初回と影響観点の再レビュー、PR #239 外部計画レビューの採否は §10.9〜§10.12 に記録。
 - branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: `30c75825932fd12b9f91995a8cd5286aa6a0b1c0`。
 - owner: 依頼者。risk: normal（test-only、Runtime の契約・依存・寿命・公開 API を変えない）。created: 2026-12-04。expires: 完了または revision 置換。
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、`docs/handoff/STREAMING_S9_PROGRAM.md` §3・§9、および S-9-4a の A1。
 - A3 凍結記録（revision 4）: owner が 2026-12-05 に「では凍結して」と承認。凍結対象は §10 の revision 4 で、受入範囲は変えない。外部計画レビュー（PR #239 issuecomment-7430210513、対象 head `a268a6bc`）は凍結を支持し計画 blocker なしと記録。非 blocker の B/C 引継ぎは §10.12。判定 C の照合 script は無い（§5）ため、凍結前の照合の試行は不要。凍結版の Phase A snapshot は、この票を含む凍結 commit から作成し、取得案内 `handoff-guides/s-9-2/phase-a-revision4.md` に記録する。
 - owner 決定（2026-12-05）: 全 EditMode の `GraphicsDeviceType.Null` による VFX 25 件の Inconclusive を、この slice で受け入れる。25 件を Passed や実測済みに変換しない。同じ既知の事象について再度 owner 判断を求めない。残る failure・欠測・未成立の検証は引き続き対応する。
-- 引継ぎ票（revision 4 判定 C 停止）: implementation base/head は不変。判定原記録は同一 PC の `handoff-guides/s-9-2/judgment-c-revision4.md` から fetch・期待 hash と全 entry 照合・必要記録を閲覧する。25 VFX inconclusive は上記 owner 決定で受容済み。全 EditMode の別の failure 1件と formal / 全 EditMode の observation 欠測、独立照合の未成立は別途解消が必要。判定 C / C' は未完了、merge しない。
+- 引継ぎ票（revision 4 判定 C NO-GO）: implementation base/head は不変。判定原記録は同一 PC の `handoff-guides/s-9-2/judgment-c-revision4.md` から fetch・期待 hash と全 entry 照合・必要記録を閲覧する。25 VFX inconclusive は上記 owner 決定で受容済み。全 EditMode の別の failure 1件と formal / 全 EditMode の observation 欠測、独立照合の未成立は別途解消が必要。判定 C は NO-GO、C' は未実施、merge しない。
 - 引継ぎ票（revision 4 発見 C 出口）: 実装 base/head は下記のまま。発見 C の原記録は同一 PC の `handoff-guides/s-9-2/discovery-c-revision4.md` から fetch・期待 hash と全 entry 照合・閲覧する。次の担当は判定 C。正式測定、独立照合、全 EditMode、C' は未実施。凍結条件と §10.7 の停止規則に従う。byte は S-9-2-byte へ延期。
 - 引継ぎ票（revision 4 Phase B 出口）: 次の担当は発見 C。凍結 Phase A snapshot と B 限定確認の原記録は同一 PC の `handoff-guides/s-9-2/phase-a-revision4.md` と `handoff-guides/s-9-2/revision4-phase-b.md` から fetch・期待 hash 照合・必要 entry の閲覧を行う。B 側の fetch・閲覧は完了、次担当の受取確認は未実施。Phase B 結果は §6 の revision 4 記録。必要権限は同一 PC の Artifact Storage 読取。判定 C・C'・全 EditMode・merge は未実施で、発見 C は固定差分と凍結条件をレビューする。byte は S-9-2-byte に送り、未測定を 0 や成功にしない。停止規則は §10.7。
 - 旧引継ぎ票（revision 4 凍結後、Phase B 開始時の履歴）: 次の作業は revision 4 の実装（§10.4〜§10.6 の変更と代表疎通）。読む範囲は [SKILL.md](../../.agents/skills/osm-workflow/SKILL.md) の作業ごとの読み先の Phase B の行（§0〜§5、差し戻しでは §6〜§8 も）。凍結した implementation base は `a34d482c`。implementation head 欄 `cde8872c` は B 開始時点の旧 head であり、B は実装 commit を切ったらその SHA で欄を更新する（B は実装と票を別 commit にする）。入力 snapshot は上記の Phase A snapshot（locality `local`、同一 PC の fetch と期待 packageSha256 の照合で確認）。必要な権限は非仮想化の Unity 6000.6.9f1 の実行。停止規則は §10.7。C・C'・全 EditMode の最終回帰・merge は B の範囲外で、判定必須の実行は C 担当が固定 head で行う。revision 4 の受入を縮小・拡大する判断は人間の決定とし、B から Phase A へ戻す。
@@ -179,6 +179,13 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 - 別 session（起動指定 GPT-5.6 Luna / OpenAI）で formal と全 EditMode を実行。formal XML は6 leaf Passed、担当の集計は time 30 run / 4,800 tick、trace 6 run / 960 tick、各 start/end あり。Unity exit 0。ただし `-ObserveUnity` 未指定で observation 欠測。record の独立照合は必要な隔離環境と合成 fixture を満たした証拠を確認できず、正式成立とはしない。runner 標準出力と照合原記録も固定 bundle に含まれていない。
 - 全 EditMode XML は total 3,152、Passed 3,084、Failed 1、Inconclusive 25、Skipped 42（全42は Explicit）。Unity exit 2。25 件は VFX、理由は `GraphicsDeviceType.Null`。owner はこの 25 件を受容済みだが、他の未成立条件があるため GO にしない。別途 `SceneDirectorTelemetryTests.BodyFailure_IsReplacedByExistingSpanAlertFailure` が `InvalidOperationException: body failure` で失敗し原因未確定。全 EditMode も `-ObserveUnity` 未指定で observation 欠測。終了ログだけを自然終了の根拠にしない。
 - raw XML / Unity log / step の6 entry を stage、別 fetch、期待 package hash と全 entry を照合し必要結果を閲覧。取得案内は同一 PC の `handoff-guides/s-9-2/judgment-c-revision4.md`。発見 C に戻す必要、欠測を補う実行の条件、独立照合環境、runner 出力と保持 handle の終了証拠は未解決。byte は S-9-2-byte に延期したまま。判定 C 完了、C'、merge は未実施。
+
+### revision 4 判定と A1 への差し戻し（2026-12-05）
+
+- 凍結 §10.7 に従い、全 EditMode の failure 1 件を理由に判定 C は NO-GO。VFX 25 件の受容は他の failure を受容するものではない。単独および fixture の成功は元の failure の原因を証明せず、上書きしない。formal と全 EditMode の observation 欠測、独立照合 receipt の不足は failure と別に残す。
+- 可能な原因: 既存 SceneDirector テストは SceneLoad の閾値を 0 にし、`DateTime.UtcNow` による elapsed が閾値を厳密に超える時に alert を期待する。同一 clock tick の場合は alert が出ず元の body exception が残る経路を静的に確認した。元の raw に elapsed や alert 発火の記録はなく、この事象が今回の原因とは未確定。固定 scope は Runtime API・実装変更を除外しており、時間の注入 seam の新設はその範囲外。A1 はこの failure の根因調査と範囲内の修正可能性、必要な証拠を扱う。
+- 終了根拠の訂正: `run-tests.ps1` は `Wait-UnityProcess` の値を step に書き、同 helper は保持 handle の `WaitForExit` が true の時だけ exit code を読む。formal の 0、全件の 2 は保持 handle signal 後の exit 取得を示す。外部強制停止は今回観測・実行していない。下記の「保持 handle signal の独立記録なし」は明示的な別フィールドがないという意味であり、runner の source と step を合わせた終了証拠を否定しない。最新の証拠は同じ `judgment-c-revision4-updated-acquisition-guide.md` から別 fetch・全8 entry 照合と閲覧済み。
+- 次の担当: A1 は元 failure を fixture 単独成功で消さず、対応または scope を変える必要を判別する。原因・欠測を解決した後にのみ、凍結条件に必要な formal / 通常 Streaming / 全 EditMode を適切な observation と生証拠で判定し、同一 head の blind C' へ渡す。merge は行わない。
 
 ### revision 4 判定停止後の限定調査（2026-12-05）
 
