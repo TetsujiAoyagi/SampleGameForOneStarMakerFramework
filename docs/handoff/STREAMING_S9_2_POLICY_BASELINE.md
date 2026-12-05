@@ -2,11 +2,12 @@
 
 ## 0. メタデータ
 
-- type: slice。status: Phase B revision 4 実装・限定確認済み。対象は §10 の revision 4。次の担当は発見 C。revision 3 は凍結済みのまま履歴で、その実装は Phase C 判定 NO-GO（byte allocation 経路未成立）と allocation 原因探究スパイク完了まで記録済み。revision 4 の A2 初回と影響観点の再レビュー、PR #239 外部計画レビューの採否は §10.9〜§10.12 に記録。
+- type: slice。status: revision 4 発見 C 完了、阻害指摘なし。次の担当は判定 C。revision 3 は凍結済みのまま履歴で、その実装は Phase C 判定 NO-GO（byte allocation 経路未成立）と allocation 原因探究スパイク完了まで記録済み。revision 4 の A2 初回と影響観点の再レビュー、PR #239 外部計画レビューの採否は §10.9〜§10.12 に記録。
 - branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: `30c75825932fd12b9f91995a8cd5286aa6a0b1c0`。
 - owner: 依頼者。risk: normal（test-only、Runtime の契約・依存・寿命・公開 API を変えない）。created: 2026-12-04。expires: 完了または revision 置換。
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、`docs/handoff/STREAMING_S9_PROGRAM.md` §3・§9、および S-9-4a の A1。
 - A3 凍結記録（revision 4）: owner が 2026-12-05 に「では凍結して」と承認。凍結対象は §10 の revision 4 で、受入範囲は変えない。外部計画レビュー（PR #239 issuecomment-7430210513、対象 head `a268a6bc`）は凍結を支持し計画 blocker なしと記録。非 blocker の B/C 引継ぎは §10.12。判定 C の照合 script は無い（§5）ため、凍結前の照合の試行は不要。凍結版の Phase A snapshot は、この票を含む凍結 commit から作成し、取得案内 `handoff-guides/s-9-2/phase-a-revision4.md` に記録する。
+- 引継ぎ票（revision 4 発見 C 出口）: 実装 base/head は下記のまま。発見 C の原記録は同一 PC の `handoff-guides/s-9-2/discovery-c-revision4.md` から fetch・期待 hash と全 entry 照合・閲覧する。次の担当は判定 C。正式測定、独立照合、全 EditMode、C' は未実施。凍結条件と §10.7 の停止規則に従う。byte は S-9-2-byte へ延期。
 - 引継ぎ票（revision 4 Phase B 出口）: 次の担当は発見 C。凍結 Phase A snapshot と B 限定確認の原記録は同一 PC の `handoff-guides/s-9-2/phase-a-revision4.md` と `handoff-guides/s-9-2/revision4-phase-b.md` から fetch・期待 hash 照合・必要 entry の閲覧を行う。B 側の fetch・閲覧は完了、次担当の受取確認は未実施。Phase B 結果は §6 の revision 4 記録。必要権限は同一 PC の Artifact Storage 読取。判定 C・C'・全 EditMode・merge は未実施で、発見 C は固定差分と凍結条件をレビューする。byte は S-9-2-byte に送り、未測定を 0 や成功にしない。停止規則は §10.7。
 - 旧引継ぎ票（revision 4 凍結後、Phase B 開始時の履歴）: 次の作業は revision 4 の実装（§10.4〜§10.6 の変更と代表疎通）。読む範囲は [SKILL.md](../../.agents/skills/osm-workflow/SKILL.md) の作業ごとの読み先の Phase B の行（§0〜§5、差し戻しでは §6〜§8 も）。凍結した implementation base は `a34d482c`。implementation head 欄 `cde8872c` は B 開始時点の旧 head であり、B は実装 commit を切ったらその SHA で欄を更新する（B は実装と票を別 commit にする）。入力 snapshot は上記の Phase A snapshot（locality `local`、同一 PC の fetch と期待 packageSha256 の照合で確認）。必要な権限は非仮想化の Unity 6000.6.9f1 の実行。停止規則は §10.7。C・C'・全 EditMode の最終回帰・merge は B の範囲外で、判定必須の実行は C 担当が固定 head で行う。revision 4 の受入を縮小・拡大する判断は人間の決定とし、B から Phase A へ戻す。
 - 旧引継ぎ票（revision 3 の判定 C 結果、履歴）: 判定 C は `cde8872c98c958ef175aceee11e875117a091665` に対して完了し、NO-GO。通常 Streaming filter は 252 leaf 全て Passed し、前回失敗した `S92_AC7_RepresentativeTraces` も Passed。正式測定 filter は 6 leaf を選択したが、全 leaf が formal repetition 前に allocation measurement unavailable で Failed、測定値は 0 件。凍結条件 §2/S2、§5.5〜§5.7 の「測定不能は S2 未成立」「欠測は未成立」に該当するため、GO にはしない。空 filter の全 EditMode 回帰、C'、merge は未実施で、C' は開始しない。次の再開では、実装欠陥と断定せず allocation measurement 経路の成立を確認し、同じ受入境界で正式測定と全件回帰を再実行する。C 判定 evidence の取得案内は同一 PC の `handoff-guides/s-9-2` にある。
@@ -170,6 +171,13 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 - B4 の `contract-audit.ps1` は 918 Unity C# files、errors 0 / warnings 0。`docs-audit.ps1` は errors 0、既存 warning 2 件、`git diff --check` 成功。B の対象は通常 filter の修正確認であり、正式 6 条件測定・判定 C 必須全体・C' は未実施。動作確認: 対象なし。B は完了し、発見 C 再レビューへ渡す。受入境界は変えていない。
 
 ## 7. Phase C
+
+### revision 4 発見 C（2026-12-05）
+
+- 別 session（起動指定 GPT-5.6 Luna / OpenAI、担当の自己表示は GPT-5）で固定 base/head の全差分と凍結条件を確認。最初の P/Q 差分に関する指摘は別 snapshot であることを再確認して撤回。現在の問いを阻害する指摘なし。GO 判定ではない。contract-audit は errors 0 / warnings 0。
+- Phase A / B の固定証拠を担当と取りまとめ担当がそれぞれ fetch し、期待 package hash・全 entry を照合して必要原記録を閲覧。発見 C 記録も stage、別 fetch・期待 hash・全 entry 照合と閲覧済み。取得案内は同一 PC の `handoff-guides/s-9-2/discovery-c-revision4.md`。
+- revision 4 実装 session の記録は GPT-6.1 Terra / OpenAI。発見 C のモデル指定とは異なるが同じ提供元であり、担当自身のモデル表示の精度は未確認。判定 C と C' は未実施。
+
 
 - 発見 C（Claude Opus 5.5 / Anthropic、base `a34d482c`、対象 `4183a06b`）は構造・契約・失敗経路をレビューし、確保計測の陽性対照、短い往復、遠方 resident、収束と窓の負例、集計と記録、代表列の手計算に関する 6 件を阻害指摘として B に返した。Unity は未実施。判定 GO ではない。
 - 入力 bundle、revision 3、早期疎通、B 限定検証と最終 scale54 は発見 C 担当が同一 PC で fetch・hash 照合・必要内容の閲覧を確認した。発見 C 所見はローカル固定済み、次担当の fetch と閲覧は未確認。
