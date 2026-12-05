@@ -35,6 +35,16 @@ namespace SampleGame.DependOnAll.Editor.Build
             "content:runtimeMode", "content:installedRevisionPath", "content:manifestSha256", "content:buildIdentity", "content:representation"
         };
 
+        /// <summary>
+        /// 単位に分けた revision の起動の 6 key（Runtime の起動の <c>ContentUnitStartup</c> が正本。Runtime の internal を見られないので字面で写し、
+        /// 同じ集合であることは test が Runtime の値と照合する）。
+        /// </summary>
+        internal static readonly IReadOnlyList<string> UnitConfigKeys = new[]
+        {
+            "content:unitCacheRoot", "content:unitContentSet", "content:unitRevisionIndexSha256", "content:unitDiskBudgetBytes",
+            "content:unitOriginDirectory", "content:unitOriginHttp",
+        };
+
         static ContentDeliveryPlayBridge()
         {
             EditorApplication.playModeStateChanged += HandlePlayModeStateChanged;
@@ -85,6 +95,31 @@ namespace SampleGame.DependOnAll.Editor.Build
             var values = new[] { "directory", revisionRoot, manifestSha256, identity, representation };
             return ContentConfigKeys.Select((key, i) =>
                 new KeyValuePair<string, string>(PurposeLaunchSettings.EnvironmentName(key), values[i])).ToArray();
+        }
+
+        /// <summary>
+        /// 単位に分けた revision の起動の値: <c>content:runtimeMode=directory</c>・<c>content:buildIdentity</c>・<c>content:representation</c> と単位の key。
+        /// installed の pair（<c>content:installedRevisionPath</c>・<c>content:manifestSha256</c>）と <c>content:directoryPath</c> は置かない
+        /// （起動はそれらとの同時を拒む）。取得元は launcher と同じ設定の値（手元の root と、使える LAN の URL）で、bootstrap の組は渡さない
+        /// （起動が索引から導く）。
+        /// </summary>
+        internal static IReadOnlyList<KeyValuePair<string, string>> UnitContentValues(string cacheRoot, string contentSet, string revision,
+            string indexSha256, long diskBudgetBytes, string originRoot, string lanBaseUrl, string representation)
+        {
+            if (diskBudgetBytes <= 0) throw new ArgumentOutOfRangeException(nameof(diskBudgetBytes));
+            var values = new List<KeyValuePair<string, string>>
+            {
+                Pair("content:runtimeMode", "directory"), Pair("content:buildIdentity", revision), Pair("content:representation", representation),
+                Pair("content:unitCacheRoot", Path.GetFullPath(cacheRoot)), Pair("content:unitContentSet", contentSet),
+                Pair("content:unitRevisionIndexSha256", indexSha256),
+                Pair("content:unitDiskBudgetBytes", diskBudgetBytes.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+            };
+            if (!string.IsNullOrWhiteSpace(originRoot)) values.Add(Pair("content:unitOriginDirectory", Path.GetFullPath(originRoot)));
+            if (!string.IsNullOrWhiteSpace(lanBaseUrl) && ContentOriginSettings.TryLanUri(lanBaseUrl, out var lan))
+                values.Add(Pair("content:unitOriginHttp", lan.AbsoluteUri));
+            return values;
+
+            static KeyValuePair<string, string> Pair(string key, string value) => new(PurposeLaunchSettings.EnvironmentName(key), value);
         }
 
         /// <summary>

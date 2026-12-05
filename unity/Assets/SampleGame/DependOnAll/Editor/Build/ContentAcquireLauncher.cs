@@ -20,7 +20,10 @@ namespace SampleGame.DependOnAll.Editor.Build
             Action<ContentBaseSelectionEntry> saveSelection,
             Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, IProgress<ContentAcquisitionProgress>,
                 CancellationToken, Task<ContentAcquisitionResult>> acquire,
-            Func<Task, TimeSpan, bool>? waitForWorker = null)
+            Func<Task, TimeSpan, bool>? waitForWorker = null,
+            Func<ContentAcquireSettings, IReadOnlyList<IContentArtifactSource>>? artifactSources = null,
+            Func<ContentUnitAcquisitionRequest, IContentArtifactSource, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore,
+                IProgress<ContentUnitAcquisitionProgress>, CancellationToken, Task<ContentUnitAcquisitionResult>>? acquireUnits = null)
         {
             EditorBusyReason = editorBusyReason;
             LoadSettings = loadSettings;
@@ -28,6 +31,9 @@ namespace SampleGame.DependOnAll.Editor.Build
             SaveSelection = saveSelection;
             Acquire = acquire;
             WaitForWorker = waitForWorker ?? WaitWithoutThrowing;
+            ArtifactSources = artifactSources ?? ContentUnitAcquireStep.DefaultSources;
+            AcquireUnits = acquireUnits ?? ((request, source, origins, store, progress, token) =>
+                ContentUnitAcquisition.AcquireAsync(request, source, origins, store, token, progress));
         }
 
         /// <summary>
@@ -36,7 +42,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// </summary>
         internal ContentAcquirePorts WithAcquire(Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore,
             IProgress<ContentAcquisitionProgress>, CancellationToken, Task<ContentAcquisitionResult>> acquire) =>
-            new(EditorBusyReason, LoadSettings, UtcNow, SaveSelection, acquire, WaitForWorker);
+            new(EditorBusyReason, LoadSettings, UtcNow, SaveSelection, acquire, WaitForWorker, ArtifactSources, AcquireUnits);
 
         /// <summary>
         /// script の reload の直前の処理が、取り消した取得の worker の task の終わりを上限まで待つ口。上限までに終わったか（成功・
@@ -61,6 +67,11 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>取得の本体。thread pool の上（同期 context なし）で呼ばれる。</summary>
         internal Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, IProgress<ContentAcquisitionProgress>,
             CancellationToken, Task<ContentAcquisitionResult>> Acquire { get; }
+        /// <summary>索引の source の列（取得元の設定と同じ順）。呼ぶたびに新しく作り、単位の段が終わる時に破棄する。thread pool の上で呼ばれる。</summary>
+        internal Func<ContentAcquireSettings, IReadOnlyList<IContentArtifactSource>> ArtifactSources { get; }
+        /// <summary>単位の組の取得（既定は進捗つきの <see cref="ContentUnitAcquisition.AcquireAsync(ContentUnitAcquisitionRequest, IContentArtifactSource, IReadOnlyList{ContentAcquisitionOrigin}, ContentCacheStore, CancellationToken, IProgress{ContentUnitAcquisitionProgress})"/>）。</summary>
+        internal Func<ContentUnitAcquisitionRequest, IContentArtifactSource, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore,
+            IProgress<ContentUnitAcquisitionProgress>, CancellationToken, Task<ContentUnitAcquisitionResult>> AcquireUnits { get; }
     }
 
     /// <summary>取得の開始のたびに読む設定（Delivery 窓の cache root・budget、入口の RunPurpose、host の取得元の列とそれを決めた値）。</summary>
@@ -233,7 +244,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             internal CancellationTokenSource Cancellation { get; }
             internal string StartedUtc { get; }
             /// <summary>取得の本体（thread pool の上）。<see cref="Start(ContentAcquirePorts, string)"/> の同期の区間の中で入る。</summary>
-            internal Task<ContentAcquisitionResult> Worker { get; set; } = null!;
+            internal Task<ContentAcquireWork> Worker { get; set; } = null!;
         }
 
         /// <summary>id ごとの結果の保存先。単体 test は既定（<see cref="SessionState"/>）のまま使う。</summary>
@@ -279,6 +290,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                     {
                         operation = _progress.operation, originId = _progress.originId,
                         deliveredBytes = _progress.deliveredBytes, totalBytes = _progress.totalBytes,
+                        unit = _progress.unit, unitPosition = _progress.unitPosition, unitCount = _progress.unitCount,
+                        unitDeliveredBytes = _progress.unitDeliveredBytes, unitTotalBytes = _progress.unitTotalBytes,
                     };
             }
         }
@@ -449,16 +462,18 @@ namespace SampleGame.DependOnAll.Editor.Build
         }
 
         // (i) worker を始めて task を返す。main thread の Start の同期の区間で呼ぶ。
-        private static Task<ContentAcquisitionResult> StartWorker(RunningOperation op)
+        private static Task<ContentAcquireWork> StartWorker(RunningOperation op)
         {
             var settings = op.Snapshot.Settings;
             Debug.Log(LogPrefix + "#" + op.Operation + " start " + op.Snapshot.Declaration.Name + " cache=" + settings.CacheRoot);
             var progress = new LatestProgress(op.Operation);
+            var unitProgress = new LatestUnitProgress(op.Operation);
             var token = op.Cancellation.Token;
             var ports = op.Ports;
             var request = op.Snapshot.Request;
             // 調停・install は thread pool の上で走らせる（同期 context を持ち込まない）。口が同期に投げても task の Faulted になる。
-            return Task.Run(() => ports.Acquire(request, settings.Origins, new ContentCacheStore(settings.CacheRoot), progress, token));
+            // 単位の段（索引の探しと bootstrap の組の取得）も同じ worker の中で、きっかけに依らず同じ段を通る。
+            return Task.Run(() => ContentUnitAcquireStep.RunAsync(ports, settings, request, progress, unitProgress, token));
         }
 
         // 通常の続き: (i) を await し、(ii) と Finish を main thread で呼ぶ。
@@ -467,7 +482,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             ContentAcquireOutcome outcome;
             try
             {
-                ContentAcquisitionResult result;
+                ContentAcquireWork result;
                 try { result = await op.Worker; }
                 catch (Exception) when (!ReferenceEquals(_running, op))
                 {
@@ -491,7 +506,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// (ii) worker の結果から結果の欄を作る（同期。main thread）。成功なら選んだ base を保存する。<paramref name="verifyPlay"/> が偽
         /// （reload の直前の callback）なら Play が使う revision の確かめ（content の tree の全体の検証）を行わない（reload を待たせない）。
         /// </summary>
-        private static ContentAcquireOutcome Complete(RunningOperation op, ContentAcquisitionResult result, string interruption, bool verifyPlay)
+        private static ContentAcquireOutcome Complete(RunningOperation op, ContentAcquireWork work, string interruption, bool verifyPlay)
         {
             var ports = op.Ports;
             var settings = op.Snapshot.Settings;
@@ -502,25 +517,39 @@ namespace SampleGame.DependOnAll.Editor.Build
                 startedUtc = op.StartedUtc,
             };
             var warnings = new List<string>(settings.Notes);
-            Fill(outcome, result);
-            if (result.State == ContentAcquisitionState.Canceled && interruption.Length != 0)
+            var units = work.Units;
+            var result = work.Whole;
+            if (units != null) FillUnits(outcome, units, result);
+            else Fill(outcome, result!);
+            var canceled = units != null ? units.State == nameof(ContentUnitAcquisitionState.Canceled) : result!.State == ContentAcquisitionState.Canceled;
+            if (canceled && interruption.Length != 0)
             {
                 // 利用者の取消と区別する欄。Framework の取消の文（呼び手の取消）を reload の文に置き換える。
                 outcome.interruption = interruption;
                 outcome.reason = ReloadCanceledReason;
             }
-            if (result.RemovedInstalls.Count != 0)
+            if (result != null && result.RemovedInstalls.Count != 0)
                 warnings.Add("Installs observed to disappear from the cache during this acquisition (the install's capacity check can remove "
                              + "old installs; other operations may also have removed them): " + string.Join(", ", result.RemovedInstalls));
 
             ContentBaseSelectionRead selection = default!;
-            var acquired = result.State is ContentAcquisitionState.Acquired or ContentAcquisitionState.AlreadyInstalled;
+            // 単位の段は組を取れた時（Acquired）だけ記録を書く。単位の段に入った後の失敗では記録に触れない（既存の記録の bytes を変えない）。
+            var acquired = units != null ? units.Acquired : result!.State is ContentAcquisitionState.Acquired or ContentAcquisitionState.AlreadyInstalled;
+            var acquiredRevision = units != null ? units.Revision : result!.Revision;
             if (acquired)
             {
-                var entry = new ContentBaseSelectionEntry
+                var entry = units != null
+                    ? new ContentBaseSelectionEntry
+                    {
+                        cacheRoot = ContentBaseSelection.NormalizeCacheRoot(settings.CacheRoot), contentSet = declaration.Name,
+                        target = VerifyPlayLauncher.Target, revision = units.Revision, manifestSha256 = units.IndexSha256,
+                        targetOrigin = units.TargetOriginId, bytesOrigin = "", digestAuthority = units.Authority.ToString(),
+                        form = ContentBaseSelectionEntry.UnitsForm, selectedUtc = ports.UtcNow().ToUniversalTime().ToString("O"),
+                    }
+                    : new ContentBaseSelectionEntry
                 {
                     cacheRoot = ContentBaseSelection.NormalizeCacheRoot(settings.CacheRoot), contentSet = declaration.Name,
-                    target = VerifyPlayLauncher.Target, revision = result.Revision!, manifestSha256 = result.ManifestSha256!,
+                    target = VerifyPlayLauncher.Target, revision = result!.Revision!, manifestSha256 = result.ManifestSha256!,
                     targetOrigin = result.TargetOriginId ?? "", bytesOrigin = result.BytesOriginId ?? "",
                     digestAuthority = result.DigestAuthority?.ToString() ?? "", selectedUtc = ports.UtcNow().ToUniversalTime().ToString("O"),
                 };
@@ -545,12 +574,12 @@ namespace SampleGame.DependOnAll.Editor.Build
                 // Play の入口と同じ選択を走らせて、Play が使う revision を取得の成否と分けて書く。
                 // pin がある時は Play の入口と同じく pin の組の install だけが候補になる（操作が始めに読んだ pin を使う）。
                 var play = PlayEntryCandidates.Select(settings.CacheRoot, declaration, VerifyPlayLauncher.Target, SampleGameBuildPurposes.FirstSceneOf,
-                    selection, op.Snapshot.Pin);
+                    selection, op.Snapshot.Pin, settings);
                 outcome.playRevision = play.Candidate?.Revision ?? "";
                 outcome.playReason = PlayReason(play, selection.Entry, op.Snapshot.Pin);
                 warnings.AddRange(play.Warnings);
-                if (acquired && outcome.playRevision != result.Revision)
-                    warnings.Add("Play will not use the acquired " + result.Revision + ": "
+                if (acquired && outcome.playRevision != acquiredRevision)
+                    warnings.Add("Play will not use the acquired " + acquiredRevision + ": "
                                  + (play.Candidate == null ? play.Failure : "it uses " + outcome.playRevision) + ".");
             }
             else outcome.playReason = PlayNotCheckedReason;
@@ -704,6 +733,27 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// </summary>
         internal static void ReopenAdmissionForTests() => _admissionClosed = false;
 
+        // 単位の段の進捗（組の値を deliveredBytes・totalBytes に入れ、単位の欄を足す）。取得の thread から同期に呼ばれる。
+        private sealed class LatestUnitProgress : IProgress<ContentUnitAcquisitionProgress>
+        {
+            private readonly int _operation;
+            internal LatestUnitProgress(int operation) => _operation = operation;
+
+            public void Report(ContentUnitAcquisitionProgress value)
+            {
+                lock (ProgressGate)
+                {
+                    if (_progress.operation != _operation) return;
+                    _progress = new ContentAcquireProgressView
+                    {
+                        operation = _operation, originId = "units", deliveredBytes = value.SetDeliveredBytes, totalBytes = value.SetTotalBytes,
+                        unit = value.Unit, unitPosition = value.UnitPosition, unitCount = value.UnitCount,
+                        unitDeliveredBytes = value.UnitDeliveredBytes, unitTotalBytes = value.UnitTotalBytes,
+                    };
+                }
+            }
+        }
+
         // 取得の thread から同期に呼ばれる。古い操作の報告で新しい操作の値を上書きしない。
         private sealed class LatestProgress : IProgress<ContentAcquisitionProgress>
         {
@@ -721,6 +771,27 @@ namespace SampleGame.DependOnAll.Editor.Build
                     };
                 }
             }
+        }
+
+        // 単位の段の結果の欄。目的 build の取得の結果（調停が単位の revision を返した時）の attempt と診断も残す。
+        private static void FillUnits(ContentAcquireOutcome outcome, ContentUnitStepResult units, ContentAcquisitionResult? head)
+        {
+            if (head != null) Fill(outcome, head);
+            outcome.state = units.State;
+            outcome.reason = units.Reason;
+            outcome.revision = units.Revision;
+            outcome.manifestSha256 = units.IndexSha256;
+            outcome.targetOrigin = units.TargetOriginId;
+            outcome.bytesOrigin = "";
+            outcome.digestAuthority = units.Authority.ToString();
+            outcome.form = ContentBaseSelectionEntry.UnitsForm;
+            outcome.units = units.Acquisition?.Selected.ToArray() ?? Array.Empty<string>();
+            if (units.Acquisition != null)
+                outcome.attempts = outcome.attempts.Concat(units.Acquisition.Units.SelectMany(unit => unit.Result.Attempts.Select(x =>
+                    new ContentAcquireOutcome.Attempt
+                    {
+                        stage = x.Stage.ToString(), origin = x.OriginId, outcome = x.Outcome, reason = unit.Unit + ": " + x.Reason, readManifest = x.ReadManifest,
+                    }))).ToArray();
         }
 
         private static void Fill(ContentAcquireOutcome outcome, ContentAcquisitionResult result)
@@ -788,7 +859,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             (request, origins, store, progress, token) => ContentAcquisition.AcquireAsync(request, origins, store, token, progress),
             ContentAcquirePorts.WaitWithoutThrowing);
 
-        private static ContentAcquireSettings LoadSettings()
+        /// <summary>取得の設定（入口の候補の判定も同じ関数で読む）。</summary>
+        internal static ContentAcquireSettings LoadSettings()
         {
             var delivery = ContentDeliveryWindow.LoadSettings();
             var origin = ContentOriginSettings.Resolve(ContentOriginSettings.SettingsPath, ContentOriginSettings.DefaultRoot);

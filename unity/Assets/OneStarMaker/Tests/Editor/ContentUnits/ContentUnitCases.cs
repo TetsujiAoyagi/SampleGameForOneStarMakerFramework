@@ -394,7 +394,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
                     tag = driver == null ? "" : driver.Tag, value = driver == null ? 0 : driver.Value });
                 if (driver != null && throughProbe != null)
                 {
-                    entry.sameInstance = ReferenceEquals(driver, throughProbe);
+                    entry.sameInstance = driver == throughProbe;
                     driver.Runtime = written;
                     entry.readThroughProbe = throughProbe.Runtime;
                 }

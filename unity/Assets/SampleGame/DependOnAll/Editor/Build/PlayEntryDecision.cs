@@ -26,7 +26,7 @@ namespace SampleGame.DependOnAll.Editor.Build
     internal enum PlayEntryRule
     {
         BatchMode, TestRunnerScene, SnapshotReentry, DirectoryWithReusableScenes, OnePlayLedger, ExplicitSetting, ConflictingState,
-        SourceRoute, SnapshotUnsupportedSetting, NoVerifiedCandidate, BuiltWithReusableScenes, BuiltRoute,
+        SourceRoute, SnapshotUnsupportedSetting, NoVerifiedCandidate, UnitRevisionCannotCarryScenes, BuiltWithReusableScenes, BuiltRoute,
         SnapshotNothingToCarry, SnapshotUnsupportedScenes, SnapshotRoute, LocalEditsRoute, EntryFailed,
     }
 
@@ -73,6 +73,23 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal PlayEntryCandidate(string revision, IReadOnlyList<KeyValuePair<string, string>> placedEnvironment, bool hasMultiple,
             ContentInstallResult? install = null)
         { Revision = revision; PlacedEnvironment = placedEnvironment; HasMultiple = hasMultiple; Install = install; }
+
+        /// <summary>単位に分けた revision の候補（<see cref="Install"/> は無い。起動は単位の key で bootstrap の組を登録する）。</summary>
+        internal static PlayEntryCandidate Units(string revision, IReadOnlyList<KeyValuePair<string, string>> placedEnvironment, bool hasMultiple,
+            string indexSha256, string source, IReadOnlyList<string> bootstrapUnits)
+            => new(revision, placedEnvironment, hasMultiple)
+            {
+                Form = ContentRevisionForm.Units, IndexSha256 = indexSha256, Source = source, BootstrapUnits = bootstrapUnits,
+            };
+
+        /// <summary>revision の形。単位の候補は重ねる経路（Built + open scenes・Built + local edits）に載らない。</summary>
+        internal ContentRevisionForm Form { get; private set; } = ContentRevisionForm.Whole;
+        /// <summary>単位の候補の索引の digest（目的 build では空）。</summary>
+        internal string IndexSha256 { get; private set; } = "";
+        /// <summary>単位の候補の出所（<c>pin</c> か <c>record</c>）。目的 build では空。</summary>
+        internal string Source { get; private set; } = "";
+        /// <summary>単位の候補の bootstrap の組（登録の順）。目的 build では空。</summary>
+        internal IReadOnlyList<string> BootstrapUnits { get; private set; } = Array.Empty<string>();
 
         internal string Revision { get; }
         /// <summary>検証した install の結果。上書きの計画の base になる（経路 Built + local edits だけが使う）。</summary>
@@ -185,7 +202,12 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal const string Addressables = "addressables";
         internal const string Directory = "directory";
         internal const string TestRunnerScenePrefix = "InitTestScene";
-        internal static readonly IReadOnlyList<string> ModeKeys = new[] { RuntimeModeKey, InstalledRevisionPathKey, ManifestSha256Key };
+        /// <summary>
+        /// 実効 mode を決める 3 key と、単位に分けた revision の起動の 6 key。単位の key は利用者がどこかの層に置けば明示設定で、入口は介入しない
+        /// （起動が単位の設定として読むか、起動の失敗にする）。実効 mode は今のまま 3 key だけから決める。
+        /// </summary>
+        internal static readonly IReadOnlyList<string> ModeKeys =
+            new[] { RuntimeModeKey, InstalledRevisionPathKey, ManifestSha256Key }.Concat(ContentDeliveryPlayBridge.UnitConfigKeys).ToArray();
         /// <summary>
         /// 明示設定と数える key。上書きの key は利用者の層にあれば明示設定として扱い、入口は介入しない（起動が照合つきで登録するか
         /// 起動の失敗にする）。数えないと、入口が自分の値を置き、利用者の意図しない上書きが起動で重なる。
@@ -255,6 +277,13 @@ namespace SampleGame.DependOnAll.Editor.Build
                     "No verified installed content for '" + facts.RunPurpose + "'." +
                     (facts.CandidateFailure.Length == 0 ? "" : " " + facts.CandidateFailure),
                     Directory, recovery: PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource);
+
+            // 単位の候補は重ねる経路に載せない（複製・保存・上書きの準備は Proceed の中で Intervene の後にだけ走るので、ここの拒否は副作用を持たない）。
+            // rule は候補なしより後に置く（取得の後の再判定で rule と理由のまま Blocked にする）。
+            if (IsSnapshotRoute(facts.Route) && facts.Candidate.Form == ContentRevisionForm.Units)
+                return new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.UnitRevisionCannotCarryScenes,
+                    "The selected content " + facts.Candidate.Revision + " is a revision divided into units, which cannot carry open scenes or " +
+                    "local edits yet. Play with the Built route.", Directory, recovery: PlayEntryRecovery.SwitchToBuilt, revision: facts.Candidate.Revision);
 
             if (IsSnapshotRoute(facts.Route))
                 return DecideSnapshot(facts);

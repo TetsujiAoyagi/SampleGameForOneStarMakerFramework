@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Security.Cryptography;
 using OneStarMaker.Build.Selection;
 using OneStarMaker.Runtime.BuildContent.Distribution;
 using UnityEngine;
@@ -42,9 +43,17 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <see cref="PlayEntryCandidateSelection.Failure"/> に pin の行か読めない理由（どちらも file の path を含む）を返す。別の revision
         /// へ黙って切り替えない（利用者は pin で自分の base を名指している）。pin が無い時は今のまま。
         /// </para>
+        /// <para>
+        /// 単位に分けた revision: 目的 build の候補の列は単位の install（<c>&lt;revision&gt;.u.&lt;unit&gt;</c>）を除く。pin の digest が pin の revision の
+        /// 目的 build の receipt と合えば今の目的 build の候補、cache の索引の写しの SHA-256 と合えば単位の候補で、その 1 つだけを検証する。
+        /// pin が無ければ、記録の単位の entry（選んだ時刻）を目的 build の install（install の時刻）と並べ、等しい時刻は目的 build を先にする。
+        /// cache の索引の写しを列挙して候補を作らない（digest の出所は pin・記録だけ）。単位の候補の起動の key（予算・取得元）は launcher と
+        /// 同じ設定（<paramref name="settings"/>）から作る。設定が無い時は単位の候補を使えない（理由つきで飛ばす）。
+        /// </para>
         /// </summary>
         internal static PlayEntryCandidateSelection Select(string cacheRoot, BuildPurposeDeclaration declaration, string target,
-            Func<string, string> firstSceneOf, ContentBaseSelectionRead? selection = null, ContentPinRead? pin = null)
+            Func<string, string> firstSceneOf, ContentBaseSelectionRead? selection = null, ContentPinRead? pin = null,
+            ContentAcquireSettings? settings = null)
         {
             if (declaration == null) throw new ArgumentNullException(nameof(declaration));
             if (firstSceneOf == null) throw new ArgumentNullException(nameof(firstSceneOf));
@@ -76,38 +85,121 @@ namespace SampleGame.DependOnAll.Editor.Build
                 .Where(path => Path.GetFullPath(path).StartsWith(setRoot, StringComparison.OrdinalIgnoreCase))
                 .Select(path => "Corrupt receipt: " + path));
 
+            // 目的 build の install だけ（単位の install は 1 つの単位で、目的 build として並べない）。
             var matching = snapshot.Entries
                 .Where(x => string.Equals(x.ContentSet, declaration.Name, StringComparison.Ordinal)
-                            && string.Equals(x.Target, target, StringComparison.Ordinal))
+                            && string.Equals(x.Target, target, StringComparison.Ordinal)
+                            && !ContentRevisionIndex.IsUnitIdentity(x.Revision))
                 .ToArray();
-            if (pinned != null) return SelectPinned(store, matching, problems, pinned, declaration, target, firstSceneOf);
+            if (pinned != null) return SelectPinned(store, cacheRoot, matching, problems, pinned, declaration, target, firstSceneOf, settings);
             var selectionWarnings = new List<string>();
-            var selected = SelectedEntry(selection, matching, selectionWarnings);
-            var entries = (selected == null
-                    ? matching.OrderByDescending(x => x.InstalledUtc)
-                    : matching.OrderByDescending(x => x == selected && selection!.Entry!.SelectedUtc > x.InstalledUtc.ToUniversalTime()
-                        ? selection.Entry.SelectedUtc : x.InstalledUtc.ToUniversalTime()))
-                .ThenBy(x => x.Revision, StringComparer.Ordinal)
-                .ToArray();
+            var unitRecord = selection != null && selection.Problem.Length == 0 && selection.Entry != null && selection.Entry.IsUnits ? selection.Entry : null;
+            var selected = unitRecord == null ? SelectedEntry(selection, matching, selectionWarnings) : null;
+            var ordered = matching
+                .Select(x => (Time: x == selected && selection!.Entry!.SelectedUtc > x.InstalledUtc.ToUniversalTime()
+                    ? selection.Entry.SelectedUtc : x.InstalledUtc.ToUniversalTime(), Whole: x, Unit: (ContentBaseSelectionEntry?)null))
+                .ToList();
+            if (unitRecord != null) ordered.Add((unitRecord.SelectedUtc, null!, unitRecord));
+            // 新しい順。時刻が等しい時は目的 build を先にする（記録の entry の比較が厳密な「より新しい」であることに揃える）。
+            var entries = ordered.OrderByDescending(x => x.Time).ThenBy(x => x.Unit == null ? 0 : 1)
+                .ThenBy(x => x.Unit?.revision ?? x.Whole.Revision, StringComparer.Ordinal).ToArray();
 
             foreach (var entry in entries)
             {
-                var values = TryValidate(store, entry, declaration, target, firstSceneOf, out var problem, out var install);
+                if (entry.Unit != null)
+                {
+                    var unit = TryUnitCandidate(store, cacheRoot, entry.Unit.revision, entry.Unit.manifestSha256, "record", declaration, target,
+                        firstSceneOf, settings, entries.Length > 1, out var unitProblem);
+                    if (unit != null)
+                        return new PlayEntryCandidateSelection(unit, string.Empty,
+                            selectionWarnings.Concat(problems.Select(x => "Skipped while selecting content: " + x)).ToArray());
+                    problems.Add(entry.Unit.revision + " (units, acquired " + entry.Unit.selectedUtc + "): " + unitProblem);
+                    continue;
+                }
+                var values = TryValidate(store, entry.Whole, declaration, target, firstSceneOf, out var problem, out var install);
                 if (values != null)
-                    return new PlayEntryCandidateSelection(new PlayEntryCandidate(entry.Revision, values, entries.Length > 1, install),
+                    return new PlayEntryCandidateSelection(new PlayEntryCandidate(entry.Whole.Revision, values, entries.Length > 1, install),
                         string.Empty, selectionWarnings.Concat(problems.Select(x => "Skipped while selecting content: " + x)).ToArray());
-                problems.Add(entry.Revision + ": " + problem);
+                problems.Add(entry.Whole.Revision + ": " + problem);
             }
             return new PlayEntryCandidateSelection(null, string.Join(" ", problems), Array.Empty<string>());
         }
 
+        /// <summary>
+        /// 単位の候補: cache の索引の写しを <paramref name="indexSha256"/> で照合し直し、bootstrap の組を Framework の検証（起動と同じ規則）で確かめ、
+        /// bootstrap の単位の manifest の宣言を選んだ宣言と照合して、単位の起動の key を作る。失敗は null で理由は <paramref name="problem"/>。
+        /// </summary>
+        private static PlayEntryCandidate? TryUnitCandidate(ContentCacheStore store, string cacheRoot, string revision, string indexSha256, string source,
+            BuildPurposeDeclaration declaration, string target, Func<string, string> firstSceneOf, ContentAcquireSettings? settings, bool hasMultiple,
+            out string problem)
+        {
+            problem = string.Empty;
+            if (settings == null)
+            {
+                problem = "The content acquisition settings (budget and origins) are needed to play a revision divided into units.";
+                return null;
+            }
+            var verified = ContentUnitAcquisition.VerifyInstalledSet(store, declaration.Name, target, revision, indexSha256, null);
+            if (!verified.IsValid)
+            {
+                problem = verified.Reason;
+                return null;
+            }
+            try
+            {
+                var manifest = JsonUtility.FromJson<ContentTransportManifest>(File.ReadAllText(verified.BootstrapManifestPath!));
+                var mismatch = VerifyPlayLauncher.CompareDeclaration(manifest?.declaration ?? new ContentManifestDeclaration(), declaration);
+                if (mismatch != null)
+                {
+                    problem = mismatch;
+                    return null;
+                }
+                var recorded = manifest!.declaration;
+                var values = PurposeLaunchSettings.UnitPlay(cacheRoot, declaration.Name, revision, indexSha256, settings.DiskBudgetBytes,
+                    settings.OriginRoot, settings.LanBaseUrl, recorded.representation,
+                    recorded.runtimeDefaults.Select(x => new KeyValuePair<string, string>(x.key, x.value)), firstSceneOf(declaration.Name));
+                return PlayEntryCandidate.Units(revision, values, hasMultiple, indexSha256, source, verified.Units);
+            }
+            catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
+            {
+                problem = ex.Message;
+                return null;
+            }
+        }
+
+        // pin の digest が cache の索引の写しの digest か（写しは digest の根拠ではなく、pin の digest との一致だけを見る）。
+        private static bool PinNamesUnitRevision(string cacheRoot, string contentSet, string revision, string digest)
+        {
+            try
+            {
+                var path = Path.Combine(cacheRoot, "indexes", contentSet, revision + ".json");
+                if (!File.Exists(path)) return false;
+                using var sha = SHA256.Create();
+                var actual = string.Concat(sha.ComputeHash(File.ReadAllBytes(path)).Select(x => x.ToString("x2")));
+                return string.Equals(actual, digest, StringComparison.Ordinal);
+            }
+            catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException or NotSupportedException) { return false; }
+        }
+
         // pin の組と revision・digest が同じ install だけを検証する。無い・通らない時は pin の行を先頭にした理由で候補なし。
-        private static PlayEntryCandidateSelection SelectPinned(ContentCacheStore store, IReadOnlyList<ContentCacheEntry> matching,
-            List<string> problems, ContentPinRead pin, BuildPurposeDeclaration declaration, string target, Func<string, string> firstSceneOf)
+        // 単位の pin（digest が cache の索引の写しと合う）はその組だけを検証し、目的 build の install へ移らない。
+        private static PlayEntryCandidateSelection SelectPinned(ContentCacheStore store, string cacheRoot, IReadOnlyList<ContentCacheEntry> matching,
+            List<string> problems, ContentPinRead pin, BuildPurposeDeclaration declaration, string target, Func<string, string> firstSceneOf,
+            ContentAcquireSettings? settings)
         {
             var revision = pin.KeyRevision;
             var sameRevision = matching.Where(x => string.Equals(x.Revision, revision, StringComparison.Ordinal)).ToArray();
             var entry = sameRevision.FirstOrDefault(x => string.Equals(x.ManifestSha256, pin.KeyManifestSha256, StringComparison.Ordinal));
+            if (entry == null && PinNamesUnitRevision(cacheRoot, declaration.Name, revision, pin.KeyManifestSha256))
+            {
+                var unit = TryUnitCandidate(store, cacheRoot, revision, pin.KeyManifestSha256, "pin", declaration, target, firstSceneOf, settings, false,
+                    out var unitProblem);
+                if (unit == null)
+                    return new PlayEntryCandidateSelection(null, pin.Describe() + " " + revision + " (units): " + unitProblem, Array.Empty<string>());
+                var unitWarnings = problems.Select(x => "Skipped while selecting content: " + x).ToList();
+                if (matching.Count != 0) unitWarnings.Add("Using the pinned revision " + revision + " from " + pin.Path + "; other installed revisions are not used.");
+                return new PlayEntryCandidateSelection(unit, string.Empty, unitWarnings);
+            }
             if (entry == null)
                 return new PlayEntryCandidateSelection(null, pin.Describe() + (sameRevision.Length == 0
                     ? " It is not installed."

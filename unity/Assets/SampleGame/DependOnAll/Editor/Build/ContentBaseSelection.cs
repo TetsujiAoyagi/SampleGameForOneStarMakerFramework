@@ -22,8 +22,14 @@ namespace SampleGame.DependOnAll.Editor.Build
         public string targetOrigin = "";
         public string bytesOrigin = "";
         public string digestAuthority = "";
+        /// <summary>revision の形。<c>"units"</c> なら単位に分けた revision で、<see cref="manifestSha256"/> は索引の digest。空なら目的 build。</summary>
+        public string form = "";
         /// <summary>UTC の <c>O</c> 形式。receipt の <c>installedUtc</c> と UTC で比べる。</summary>
         public string selectedUtc = "";
+
+        internal bool IsUnits => string.Equals(form, UnitsForm, StringComparison.Ordinal);
+
+        internal const string UnitsForm = "units";
 
         internal DateTime SelectedUtc =>
             DateTime.Parse(selectedUtc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind).ToUniversalTime();

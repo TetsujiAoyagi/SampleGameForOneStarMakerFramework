@@ -526,10 +526,15 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
-        public void ModeKeys_StayTheThreeModeKeys()
+        public void ModeKeys_AreTheThreeModeKeysAndTheSixUnitKeys()
         {
+            // 単位の key は D-10 の名前を字面で書く（製品の定数を期待に使わない）。明示した単位の key には入口が介入しない。
             Assert.That(PlayEntryDecision.ModeKeys, Is.EqualTo(new[]
-                { PlayEntryDecision.RuntimeModeKey, PlayEntryDecision.InstalledRevisionPathKey, PlayEntryDecision.ManifestSha256Key }));
+            {
+                PlayEntryDecision.RuntimeModeKey, PlayEntryDecision.InstalledRevisionPathKey, PlayEntryDecision.ManifestSha256Key,
+                "content:unitCacheRoot", "content:unitContentSet", "content:unitRevisionIndexSha256", "content:unitDiskBudgetBytes",
+                "content:unitOriginDirectory", "content:unitOriginHttp",
+            }));
         }
 
         // ═══ 再入の行（SnapshotReentry）═══

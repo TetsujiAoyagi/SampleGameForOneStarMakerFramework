@@ -155,6 +155,12 @@ namespace SampleGame.DependOnAll.Editor.Build
             public string state = "";
             public string effectiveMode = "";
             public string revision = "";
+            /// <summary>選んだ候補の形（<c>Whole</c> か <c>Units</c>。候補が無ければ空）。</summary>
+            public string contentForm = "";
+            /// <summary>単位の候補の索引の digest・出所（<c>pin</c> か <c>record</c>）・bootstrap の組。目的 build では空。</summary>
+            public string indexSha256 = "";
+            public string candidateSource = "";
+            public string[] bootstrapUnits = Array.Empty<string>();
             public bool variantProfileActive;
             // Runtime の log だけでは initializer の成功を判定できない。
             public string initializer = Unknown;
@@ -505,12 +511,20 @@ namespace SampleGame.DependOnAll.Editor.Build
                     // 素通りの directory は入口が revision を選んでいないので、観測できない。
                     revision = plan.Revision.Length != 0 ? plan.Revision
                         : plan.Action == PlayEntryAction.PassThrough && plan.EffectiveMode == PlayEntryDecision.Directory ? Unknown : "",
+                    contentForm = Chosen(facts, plan)?.Form.ToString() ?? "",
+                    indexSha256 = Chosen(facts, plan)?.IndexSha256 ?? "",
+                    candidateSource = Chosen(facts, plan)?.Source ?? "",
+                    bootstrapUnits = Chosen(facts, plan)?.BootstrapUnits.ToArray() ?? Array.Empty<string>(),
                     variantProfileActive = facts?.HasVariantProfile ?? false,
                     observing = observing,
                     acquisition = plan.Acquisition ?? new Acquisition(),
                 },
             };
         }
+
+        // 計画が名指した revision の候補（入口が候補を選んだ時だけ）。
+        private static PlayEntryCandidate? Chosen(PlayEntryFacts? facts, PlayEntryPlan plan) =>
+            facts?.Candidate != null && plan.Revision.Length != 0 && facts.Candidate.Revision == plan.Revision ? facts.Candidate : null;
 
         private static void Save(Document document)
         {
