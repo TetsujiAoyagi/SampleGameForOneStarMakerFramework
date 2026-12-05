@@ -86,9 +86,74 @@ namespace OneStarMaker.Runtime.BuildContent
         /// 入力が不正、または層どうしで path か revision が同じ（<see cref="ContentDirectoryFailureCode.InvalidConfiguration"/>。予約の前に拒む）。
         /// 削除中、既に登録がある、OS の lease が取れない時は単層と同じ値。
         /// </exception>
-        internal static IDisposable Reserve(IReadOnlyList<ContentRevisionLayer> layers)
+        internal static IDisposable Reserve(IReadOnlyList<ContentRevisionLayer> layers) => Reserve(layers, false);
+
+        /// <param name="units">
+        /// 単位の列の登録か（単位の列の登録の口だけが true を渡す）。<see cref="Extend"/> で層を足せるのは単位の列の登録だけで、
+        /// base と上書きの登録は今のまま作った後に層を変えない。
+        /// </param>
+        internal static IDisposable Reserve(IReadOnlyList<ContentRevisionLayer> layers, bool units)
         {
             if (layers == null || layers.Count == 0) throw new ArgumentException("At least one layer is required.", nameof(layers));
+            var normalized = NormalizeLayers(layers);
+            lock (Sync)
+            {
+                RejectDeletions(normalized);
+                if (_registration != null)
+                {
+                    var code = ContentDirectoryFailureCode.RevisionBusy;
+                    foreach (var layer in normalized)
+                        if (_registration.RejectionFor(layer.Identity, layer.Target, layer.Path) == ContentDirectoryFailureCode.PathInUse)
+                            code = ContentDirectoryFailureCode.PathInUse;
+                    throw new ContentDirectoryException(code, "A content directory is already registered in this process.", normalized[0].Identity, normalized[0].Target);
+                }
+                var registration = new Registration(normalized, units);
+                var processes = AcquireProcessReads(normalized);
+                _registration = registration;
+                var leases = new LeaseSet(processes);
+                return new ReservationLease(registration, leases);
+            }
+        }
+
+        /// <summary>
+        /// 現役の単位の列の登録に、足す単位の層を加える（登録は process に 1 件のまま）。層ごとに OS の read lease を取り、延長の handle を返す。
+        /// handle は <see cref="ContentRegistrationExtension.Commit"/> で本体の lease の集合に併合されて終わりの返却で一緒に返るか、
+        /// commit の前の <see cref="ContentRegistrationExtension.Dispose"/> で自分の層を登録から外して自分の lease を返す。
+        /// </summary>
+        /// <remarks>
+        /// 登録の現役の確認と層の追加は lock の中で行い、登録の返却と排他する。返却の後に呼ぶと lease を取らずに拒む
+        /// （返却と競って lease を漏らさない）。削除中の revision・path、既に在る層と path か revision が同じ層は、lease を取る前に拒む。
+        /// </remarks>
+        /// <exception cref="ContentDirectoryException">
+        /// 予約が単位の列の登録でない・層が不正・既に在る層と重なる（<see cref="ContentDirectoryFailureCode.InvalidConfiguration"/>）、
+        /// 登録が返却済み（<see cref="ContentDirectoryFailureCode.DirectoryNotRegistered"/>）、削除中・OS の lease が取れない時は <see cref="Reserve(IReadOnlyList{ContentRevisionLayer})"/> と同じ値。
+        /// </exception>
+        internal static ContentRegistrationExtension Extend(IDisposable reservation, IReadOnlyList<ContentRevisionLayer> layers)
+        {
+            if (layers == null || layers.Count == 0) throw new ArgumentException("At least one layer is required.", nameof(layers));
+            if (!(reservation is ReservationLease lease) || !lease.Registration.IsUnits)
+                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                    "Only a registration of a revision divided into units can be extended.", layers[0].BuildIdentity, layers[0].Target);
+            var normalized = NormalizeLayers(layers);
+            lock (Sync)
+            {
+                var registration = lease.Registration;
+                if (!ReferenceEquals(_registration, registration) || lease.IsReturned)
+                    throw new ContentDirectoryException(ContentDirectoryFailureCode.DirectoryNotRegistered,
+                        "The content directory registration has already been returned.", normalized[0].Identity, normalized[0].Target);
+                RejectDeletions(normalized);
+                foreach (var layer in normalized)
+                    if (registration.Overlaps(layer.Identity, layer.Target, layer.Path))
+                        throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                            "A layer added to a registration must not share a path or a revision with its layers.", layer.Identity, layer.Target);
+                var processes = AcquireProcessReads(normalized);
+                registration.Add(normalized);
+                return new ContentRegistrationExtension(lease, normalized, processes);
+            }
+        }
+
+        private static Registration.Layer[] NormalizeLayers(IReadOnlyList<ContentRevisionLayer> layers)
+        {
             var normalized = new Registration.Layer[layers.Count];
             for (var i = 0; i < layers.Count; i++)
             {
@@ -104,36 +169,34 @@ namespace OneStarMaker.Runtime.BuildContent
                             normalized[j].Identity, normalized[j].Target, normalized[j].Path))
                         throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
                             "Layers of one content directory registration must not share a path or a revision.", normalized[j].Identity, normalized[j].Target);
-            lock (Sync)
+            return normalized;
+        }
+
+        // lock の中で呼ぶ。
+        private static void RejectDeletions(Registration.Layer[] layers)
+        {
+            foreach (var layer in layers)
+                if (Deletions.Exists(value => SameRevisionOrPath(value.Identity, value.Target, value.Path,
+                    layer.Identity, layer.Target, layer.Path)))
+                    throw new ContentDirectoryException(ContentDirectoryFailureCode.DeletionInProgress,
+                        "A content directory deletion is in progress.", layer.Identity, layer.Target);
+        }
+
+        // lock の中で呼ぶ。途中で取れなければ取れた分を返して投げる。
+        private static List<IDisposable> AcquireProcessReads(Registration.Layer[] layers)
+        {
+            var processes = new List<IDisposable>(layers.Length);
+            try
             {
-                foreach (var layer in normalized)
-                    if (Deletions.Exists(value => SameRevisionOrPath(value.Identity, value.Target, value.Path,
-                        layer.Identity, layer.Target, layer.Path)))
-                        throw new ContentDirectoryException(ContentDirectoryFailureCode.DeletionInProgress,
-                            "A content directory deletion is in progress.", layer.Identity, layer.Target);
-                if (_registration != null)
-                {
-                    var code = ContentDirectoryFailureCode.RevisionBusy;
-                    foreach (var layer in normalized)
-                        if (_registration.RejectionFor(layer.Identity, layer.Target, layer.Path) == ContentDirectoryFailureCode.PathInUse)
-                            code = ContentDirectoryFailureCode.PathInUse;
-                    throw new ContentDirectoryException(code, "A content directory is already registered in this process.", normalized[0].Identity, normalized[0].Target);
-                }
-                var registration = new Registration(normalized);
-                var processes = new List<IDisposable>(normalized.Length);
-                try
-                {
-                    foreach (var layer in normalized)
-                        processes.Add(AcquireProcessRead(layer.Identity, layer.Target, layer.Path, "registration"));
-                }
-                catch
-                {
-                    for (var i = processes.Count - 1; i >= 0; i--) processes[i].Dispose();
-                    throw;
-                }
-                _registration = registration;
-                return new CompositeLease(new LeaseSet(processes), new RegistrationLease(registration).Dispose);
+                foreach (var layer in layers)
+                    processes.Add(AcquireProcessRead(layer.Identity, layer.Target, layer.Path, "registration"));
             }
+            catch
+            {
+                for (var i = processes.Count - 1; i >= 0; i--) processes[i].Dispose();
+                throw;
+            }
+            return processes;
         }
 
         private static RevisionProcessLease AcquireProcessRead(string buildIdentity, string target,
@@ -193,10 +256,20 @@ namespace OneStarMaker.Runtime.BuildContent
             => (identity == otherIdentity && target == otherTarget) || path == otherPath;
 
         // 1 件の登録。層（base と任意の上書き）の (identity, target, path) を全て持ち、利用・削除の調停はどれかの層に当たれば当たったとする。
-        private sealed class Registration
+        internal sealed class Registration
         {
-            private readonly Layer[] _layers;
-            internal Registration(Layer[] layers) => _layers = layers;
+            // 単位の列の登録だけが Extend で伸びる。読み書きは全て gate の lock の中。
+            private readonly List<Layer> _layers;
+            internal Registration(Layer[] layers, bool units) { _layers = new List<Layer>(layers); IsUnits = units; }
+
+            internal bool IsUnits { get; }
+
+            internal void Add(Layer[] layers) => _layers.AddRange(layers);
+
+            internal void Remove(Layer[] layers)
+            {
+                foreach (var layer in layers) _layers.Remove(layer);
+            }
 
             internal bool Overlaps(string identity, string target, string path)
             {
@@ -233,30 +306,56 @@ namespace OneStarMaker.Runtime.BuildContent
             internal string Path { get; }
         }
 
-        private sealed class RegistrationLease : IDisposable
+        // 登録の予約。返却は gate の台帳から登録を外し（lock の中）、その後に層ごとの OS の lease を返す。
+        // 延長の lease は commit で同じ集合に入り、ここで一緒に返る。
+        internal sealed class ReservationLease : IDisposable
         {
-            private Registration? _value;
-            internal RegistrationLease(Registration value) => _value = value;
+            private readonly LeaseSet _leases;
+            internal ReservationLease(Registration registration, LeaseSet leases) { Registration = registration; _leases = leases; }
+
+            internal Registration Registration { get; }
+
+            // gate の lock の中で読み書きする。
+            internal bool IsReturned { get; private set; }
+
+            internal void Merge(List<IDisposable> processes) => _leases.Add(processes);
+
             public void Dispose()
             {
                 lock (Sync)
                 {
-                    if (_value != null && ReferenceEquals(_registration, _value)) _registration = null;
-                    _value = null;
+                    if (!IsReturned && ReferenceEquals(_registration, Registration)) _registration = null;
+                    IsReturned = true;
                 }
+                _leases.Dispose();
             }
         }
 
-        // 層ごとの OS の lease を逆順に返す。1 つの Dispose の例外で残りを返し損ねない。
-        private sealed class LeaseSet : IDisposable
+        // 層ごとの OS の lease を逆順に返す。1 つの Dispose の例外で残りを返し損ねない。返した後に足された lease はその場で返す。
+        internal sealed class LeaseSet : IDisposable
         {
+            private readonly object _sync = new();
             private List<IDisposable>? _leases;
             internal LeaseSet(List<IDisposable> leases) => _leases = leases;
+
+            internal void Add(List<IDisposable> leases)
+            {
+                lock (_sync)
+                {
+                    if (_leases != null) { _leases.AddRange(leases); return; }
+                }
+                Release(leases);
+            }
+
             public void Dispose()
             {
-                var leases = _leases;
-                _leases = null;
-                if (leases == null) return;
+                List<IDisposable>? leases;
+                lock (_sync) { leases = _leases; _leases = null; }
+                if (leases != null) Release(leases);
+            }
+
+            internal static void Release(List<IDisposable> leases)
+            {
                 Exception? failure = null;
                 for (var i = leases.Count - 1; i >= 0; i--)
                 {
@@ -264,6 +363,44 @@ namespace OneStarMaker.Runtime.BuildContent
                     catch (Exception ex) { failure ??= ex; }
                 }
                 if (failure != null) throw failure;
+            }
+        }
+
+        /// <summary>
+        /// <see cref="Extend"/> の延長の handle。commit の前の <see cref="Dispose"/> は自分の層を登録から外して自分の lease を返す。
+        /// commit の後の <see cref="Dispose"/> は何もしない（lease は登録の返却で一緒に返る）。
+        /// </summary>
+        /// <remarks>
+        /// 呼び手は、延長の全ての層の native の登録が無い（一度も登録していないか、解除に成功した）時だけ commit の前に Dispose する。
+        /// 解除に失敗した層が残る時は commit する（native が生きたまま lease を返すと、削除の許可が通る）。
+        /// </remarks>
+        internal sealed class ContentRegistrationExtension : IDisposable
+        {
+            private readonly ReservationLease _reservation;
+            private readonly Registration.Layer[] _layers;
+            private List<IDisposable>? _processes;
+
+            internal ContentRegistrationExtension(ReservationLease reservation, Registration.Layer[] layers, List<IDisposable> processes)
+            {
+                _reservation = reservation;
+                _layers = layers;
+                _processes = processes;
+            }
+
+            internal void Commit()
+            {
+                var processes = _processes;
+                _processes = null;
+                if (processes != null) _reservation.Merge(processes);
+            }
+
+            public void Dispose()
+            {
+                var processes = _processes;
+                _processes = null;
+                if (processes == null) return;
+                lock (Sync) _reservation.Registration.Remove(_layers);
+                LeaseSet.Release(processes);
             }
         }
 

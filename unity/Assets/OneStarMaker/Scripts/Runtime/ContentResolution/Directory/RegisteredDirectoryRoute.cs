@@ -29,27 +29,41 @@ namespace OneStarMaker.Runtime.ContentResolution
     /// 互換の基準は base の検証済みの値のまま（上書きの候補は記録した base の値を基準と比べる）。
     /// </para>
     /// <para>
+    /// 単位に分けた revision の session（<see cref="ContentDirectorySession.VerifiedUnits"/> が null でない。供給を付けた物も付けない物も）では、
+    /// 供給元を 1 つ（<see cref="UnitsProvider"/>）作る。base の層の供給元は無く、<see cref="Provider"/> を読むと拒む。互換の基準の contentSet と
+    /// target は索引の値で、revision は固定しない（候補の identity は単位ごとに違う）。
+    /// </para>
+    /// <para>
     /// 状態を持たず、session の token を取らない。route を捨てても close の順序は変わらない。
     /// </para>
     /// </remarks>
     internal sealed class RegisteredDirectoryRoute
     {
+        private readonly RegisteredDirectoryProvider? _provider;
+
         private RegisteredDirectoryRoute(
-            RegisteredDirectoryProvider provider,
+            RegisteredDirectoryProvider? provider,
             RegisteredDirectoryProvider? overlayProvider,
+            RegisteredUnitsProvider? unitsProvider,
             ContentCompatibilityEnvelope envelope,
             ResolutionPolicy policy,
             ContentRequestLoader loader)
         {
-            Provider = provider;
+            _provider = provider;
             OverlayProvider = overlayProvider;
+            UnitsProvider = unitsProvider;
             Envelope = envelope;
             Policy = policy;
             Loader = loader;
         }
 
         /// <summary>base の層（1 directory の登録ではその directory）の供給元。</summary>
-        internal RegisteredDirectoryProvider Provider { get; }
+        /// <exception cref="InvalidOperationException">単位の session の route（base の層の供給元を持たない。<see cref="UnitsProvider"/> を読む）。</exception>
+        internal RegisteredDirectoryProvider Provider
+            => _provider ?? throw new InvalidOperationException("A route of a revision divided into units has no base layer provider; read UnitsProvider.");
+
+        /// <summary>単位の session の供給元。単位の session でない登録では null。</summary>
+        internal RegisteredUnitsProvider? UnitsProvider { get; }
 
         /// <summary>上書きの層の供給元。上書きを重ねない登録では null。</summary>
         internal RegisteredDirectoryProvider? OverlayProvider { get; }
@@ -109,14 +123,12 @@ namespace OneStarMaker.Runtime.ContentResolution
             if (session == null) throw new ArgumentNullException(nameof(session));
             if (assetManagement == null) throw new ArgumentNullException(nameof(assetManagement));
 
+            var units = session.VerifiedUnits;
             var verified = session.VerifiedRevision;
-            if (verified == null)
+            if (verified == null && units == null)
             {
                 route = null;
-                // 単位の列の session は検証済みの組から登録しているが、record の由来（単位・索引の digest）の形が決まるまで要求時解決に配線しない。
-                notCreatedReason = session.VerifiedUnits != null
-                    ? "the content directory session is a revision divided into units, which is not wired to on-demand resolution"
-                    : "the content directory was not registered from a verified installed revision";
+                notCreatedReason = "the content directory was not registered from a verified installed revision";
                 return false;
             }
 
@@ -125,12 +137,29 @@ namespace OneStarMaker.Runtime.ContentResolution
             if (!session.IsAccepting)
                 throw new InvalidOperationException("The content directory session is no longer accepting loads.");
 
+            if (units != null)
+            {
+                var unitsProvider = new RegisteredUnitsProvider(session);
+                var unitsEnvelope = new ContentCompatibilityEnvelope(
+                    units.ContentSet,
+                    units.Target,
+                    ContentManifestValidation.SupportedUnityVersion,
+                    ContentManifestValidation.SupportedRootSchemaVersion,
+                    revision: null);
+                var unitsPolicy = new ResolutionPolicy(WithLeading(leadingProvider, new IContentProvider[] { unitsProvider }),
+                    new ContentCompatibilityRule(unitsEnvelope));
+                route = new RegisteredDirectoryRoute(null, null, unitsProvider, unitsEnvelope, unitsPolicy,
+                    new ContentRequestLoader(assetManagement, unitsPolicy));
+                notCreatedReason = string.Empty;
+                return true;
+            }
+
             var provider = new RegisteredDirectoryProvider(session);
             var overlayProvider = session.OverlayLayer == null
                 ? null
                 : new RegisteredDirectoryProvider(session, true, RegisteredDirectoryProvider.OverlayId);
             var envelope = new ContentCompatibilityEnvelope(
-                verified.ContentSet,
+                verified!.ContentSet,
                 verified.Target,
                 ContentManifestValidation.SupportedUnityVersion,
                 ContentManifestValidation.SupportedRootSchemaVersion,
@@ -139,20 +168,25 @@ namespace OneStarMaker.Runtime.ContentResolution
             var providers = overlayProvider == null
                 ? new IContentProvider[] { provider }
                 : new IContentProvider[] { overlayProvider, provider };
+            var policy = new ResolutionPolicy(WithLeading(leadingProvider, providers), new ContentCompatibilityRule(envelope));
+            route = new RegisteredDirectoryRoute(provider, overlayProvider, null, envelope, policy, new ContentRequestLoader(assetManagement, policy));
+            notCreatedReason = string.Empty;
+            return true;
+        }
+
+        // 先頭の供給元（snapshot）は directory の層より前に置く。宣言にある identity には常に答えるので、directory の層は probe されない。
+        private static IContentProvider[] WithLeading(IContentProvider? leadingProvider, IContentProvider[] providers)
+        {
 #if UNITY_EDITOR
-            // 先頭の供給元（snapshot）は directory の層より前に置く。宣言にある identity には常に答えるので、directory の層は probe されない。
             if (leadingProvider != null)
             {
                 var withLeading = new IContentProvider[providers.Length + 1];
                 withLeading[0] = leadingProvider;
                 Array.Copy(providers, 0, withLeading, 1, providers.Length);
-                providers = withLeading;
+                return withLeading;
             }
 #endif
-            var policy = new ResolutionPolicy(providers, new ContentCompatibilityRule(envelope));
-            route = new RegisteredDirectoryRoute(provider, overlayProvider, envelope, policy, new ContentRequestLoader(assetManagement, policy));
-            notCreatedReason = string.Empty;
-            return true;
+            return providers;
         }
     }
 }

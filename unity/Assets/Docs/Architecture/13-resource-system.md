@@ -128,8 +128,8 @@ Editor の directory Play と遊べる Player（S4-2）で、検証済みの bas
 S3-4b は見直しの条件（program §5.3）に当たらずに縦断を実証したので暫定を解き、上書きの方式を見直す時にだけ外す。
 
 - **順序:** base を先に、上書きを後に登録する。逆の順では base の版が出た（実測）。
-- **個数:** base 1 つと上書き 0 か 1 つ。編集が増えたら、和集合の編集で上書きを作り直す（2 つ以上は未測定のため禁止）。単位に分けた revision（下の「単位に分けた revision の登録」）は、選んだ単位とその祖先の組を base の代わりに 1 回の口で登録し、上書きは重ねない。
-- **時点:** 両方の登録を、最初の Scene と asset の load より前に終える（load の後の登録は禁止。製品の口を通さない native の登録を Editor で測った実測はある（実測の事実の「load の後の登録」「同じ revision の単位を load の後に足す」。後者では、後から足した directory が起動の時に重ねた上書きの版を root の要求から隠した）が、製品の経路では確かめていない）。層は登録の口の引数だけで決まり、session に層を足す・外す member は無い。
+- **個数:** base 1 つと上書き 0 か 1 つ。編集が増えたら、和集合の編集で上書きを作り直す（2 つ以上は未測定のため禁止）。単位に分けた revision（下の「単位に分けた revision の登録」）は、選んだ単位とその祖先の組を base の代わりに 1 回の口で登録し、上書きは重ねない。その session にだけ、同じ索引のまだ登録していない単位を後から足せる（下の「単位の追加」）。
+- **時点:** 両方の登録を、最初の Scene と asset の load より前に終える（load の後の登録は禁止。製品の口を通さない native の登録を Editor で測った実測はある（実測の事実の「load の後の登録」「同じ revision の単位を load の後に足す」。後者では、後から足した directory が起動の時に重ねた上書きの版を root の要求から隠した）が、製品の経路では確かめていない）。例外は、単位に分けた revision の session に、同じ検証済みの索引の単位を足すことだけである（S4-4b-2 が禁止をこの範囲に限って解いた。下の「単位の追加」）。base・上書き・directory の path の session の層は登録の口の引数だけで決まり、層を足す member を持たない（呼ぶと `InvalidConfiguration`）。層を外す member はどの session にも無い。
 - **同じ id の物:** 上書きの登録中は、上書きにある id の物の base の版を選べない。どちらの root から引いても上書きの版を得る（実測。製品の既定の制約として受け入れた）。
 - **logical key の解決:** (logical key, kind, 実効の表現) の単位で層を選ぶ（設計上の規則で、実測には依らない）。要求の表現を上書き → base の順に引き、
   どちらにも無く要求の表現が `Full` でなければ `Full` を同じ順に引く（表現を指定しない要求は `Full` だけ）。key だけの単位にすると、
@@ -167,15 +167,16 @@ S3-4b は見直しの条件（program §5.3）に当たらずに縦断を実証�
   Player: 1 台の PC・同じ `Library` で base → Player（base の build report を渡す）→ 上書きの順に build した、IL2CPP・managed stripping High・development build でない Windows の Player を `-batchmode`（graphics の device あり）で起動し、合成 fixture・base → 上書きの順で、製品の登録の口・検証と起動を通さずに測った（S4-0）。上書きだけが使う script の型は、base が使う型と同じ assembly にあり Player に残っていた。
   製品の口（S4-2）: 同じ PC の別の checkout（別の `Library`）で build した遊べる Player と base（installed）に、手元の checkout で build した上書きを SampleGame の menu から重ね、窓を出した通常の起動で、実データ（`spring-full`。Title の Scene・UICommon・SceneResourceMap の編集を含む）を上書きの版で読み、Title から操作を続けて窓を閉じて exit 0 で終わった。digest の不一致・key の欠け・別の base の記録・同梱の directory・`smoke` は、どれも UICommon を読む前の起動の失敗（exit 1）だった。script の差を製品の口で確かめたのは field を足す時だけで、Player に無い型を上書きが使う時は確かめていない。実測は [実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「Windows の Player での上書きの登録（6000.6.9f1）」「別の `Library` の上書きと script の field の差（Player、6000.6.9f1）」「遊べる Player に製品の口で上書きを重ねる（6000.6.9f1）」。
 
-**単位に分けた revision の登録（S4-4b-1）:** 1 つの revision を単位に分けて build した物（[18 章](18-asset-description.md) §4「単位に分けた build」）は、
-internal の `ContentDirectorySession.RegisterVerifiedUnits(VerifiedRevisionUnits)` だけで登録する。呼び手は Play の検証の driver だけで、起動（`AbstractApplicationInitializer`）・
-Play の入口・起動の設定の key・要求時解決には配線していない。
+**単位に分けた revision の登録（S4-4b-1。要求の時点の追加は S4-4b-2）:** 1 つの revision を単位に分けて build した物（[18 章](18-asset-description.md) §4「単位に分けた build」）は、
+最初の load の前に、internal の `ContentDirectorySession.RegisterVerifiedUnits(VerifiedRevisionUnits)` で bootstrap の組（呼び手が選んだ単位とその祖先）を登録し、
+その後は下の「単位の追加」だけで単位を足す。呼び手は Play の検証の driver だけで、起動（`AbstractApplicationInitializer`）・Play の入口・起動の設定の key には配線していない。
+要求時解決は単位の session にも route を作る（下の「登録した directory の供給元」の「単位に分けた revision の供給元」）。
 
 - **組の検証:** `InstalledRevisionUnits` が、呼び手の pin した索引の digest で cache の索引の写しを照合し（写しを根拠にしない）、選んだ単位の祖先が全て組に入っていること、
   各単位が installed で receipt の manifest の digest が索引と同じこと、identity が索引の revision と単位の名前から作った値と同じことを確かめる。
   登録の予約の中で全ての単位を検証し直し、欠けか不一致があれば native の登録の前に失敗する（一部の単位だけで登録しない）。
-- **順序と時点:** 単位の木の親 → 子、同じ深さは名前の ordinal 順で登録する。順を変える口は無い。時点は base と同じで、最初の load の前に 1 回の口で終える（load の後に単位を足す口は無い）。
-  解除は層の列の逆順で、上の「解除」の規則がそのまま当たる。
+- **順序と時点:** 単位の木の親 → 子、同じ深さは名前の ordinal 順で登録する。順を変える口は無い。bootstrap の組は base と同じく最初の load の前に 1 回の口で登録する。
+  後から足した単位を含め、解除は Play の終わりに層の列の逆順（最後に足した単位が先）で、上の「解除」の規則がそのまま当たる。祖先は常に子より先に足すので、逆順は常に子 → 親になる。
 - **identity と役割:** 単位の identity は `<revision>.u.<unit>` である。今の口（installed の pair の `RegisterVerified`、管理下の path の `Register`、上書きの層）は、
   identity が単位の形（`.u.` を含む）の directory を native の登録の前に `InvalidConfiguration` で拒む（索引との結び付きを迂回させない）。単位の口に上書きを渡しても
   `InvalidConfiguration` で拒む。層は役割（base・上書き・単位）を持ち、上書きの判定を層の数で決めない。単位の session の `BuildIdentity` は revision、`VerifiedRevision` は null で、
@@ -185,13 +186,70 @@ Play の入口・起動の設定の key・要求時解決には配線してい�
   `EntryMissing` で、理由に単位の名前を書く（`The entry is in unit <unit>, which is not registered; ...`）。登録は native の登録の後に、各単位の root の identity が層の identity と同じこと
   （`ContentDirectoryIndex.TryCreate`）、root の entry の `(logical key, kind, representation)` の集合が索引のその単位の一覧と等しいこと、単位の root の entry の native の id
   （Scene の id か `LoadableObjectId`）が他の単位の root の entry と重ならないことを確かめ、違えば巻き戻して失敗する。
-- **要求時解決:** `VerifiedRevision` が null の session には route を作らない今の分岐を通り、理由に「単位の session は要求時解決に未配線」を区別して出す。
 - **保証しないこと:** root でない物（祖先の単位の持ち主の asset を子が直接参照した写し、持ち主の無い asset、script をまとめた file）は各単位に写り、単位の間で native の id が衝突しうる。
   示したのは、同じ source の状態から 1 回の build で作った単位の間で値が等しいことまでで、実体の同一性は保証しない。状態を共有する物は持ち主の単位の root にして、子の単位は key で引く。
-  取得の終わりから登録までの間は追い出しから守らず、登録の予約の中の再検証で検出するだけである（下の「単位の索引と取得」）。
+  祖先の root の asset を子が直接参照する形では、子を足した後に祖先の root の key から載せた物が子の写しの新しい実体になりうる（全単位を起動の時に登録した場合も子の写しが後に登録される）。値は同じで、状態を持つ物をこの形に置くことは保証しない。
+  公開の `AcquireAsync` で取った bootstrap の組は、取得の終わりから登録までの間は追い出しから守らず、登録の予約の中の再検証で検出するだけである（下の「単位の索引と取得」）。要求の時点の追加は取得の lease でつなぐ（下の「単位の追加」）。
 - **測った設定:** Domain Reload 無効の Editor の Play、`-nographics`、同じ `Library` で build した合成 fixture 1 つ、手元の directory の取得元。祖先の root を key で引いた物と子の単位の Scene が key で引いた物は
-  同じ実体で状態を共有し、取っていない単位の Scene と asset の要求は `EntryMissing` で、close の後の native の一覧は 0 件だった（[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)
-  「製品の経路で単位を作って載せる（Editor、6000.6.9f1）」）。Domain Reload 有効の Play、reload をまたぐ寿命、描画、Player、HTTP の取得元は確かめていない。
+  同じ実体で状態を共有し、取っていない単位の Scene と asset の要求は、供給を付けない session では `EntryMissing` で、close の後の native の一覧は 0 件だった（[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)
+  「製品の経路で単位を作って載せる（Editor、6000.6.9f1）」）。要求の時点の追加の測った設定は下の「単位の追加」。Domain Reload 有効の Play、reload をまたぐ寿命、描画、Player、HTTP の取得元は確かめていない。
+
+**単位の追加（S4-4b-2）:** bootstrap の組で始めた Play で、まだ取っていない単位の Scene と asset を loader で要求すると、その単位と欠けた祖先を取得・検証・install・登録してから読む。
+答える entry と値、所有・由来・失敗・終了の契約は、全ての単位を起動の時に登録した場合と同じである。足すのは internal の **単位の供給**（`ContentUnitSupply`。`Runtime/BuildContent/`）で、
+resolver も Scene も host も参照しない。以下は全て internal で、公開の面に足したのは `ContentLoadRejection.CandidatePreparationFailed` と `ContentCompatibilityFactKeys.UnitRevisionIndexSha256`
+（`osm.compat.unitRevisionIndexSha256`）の 2 つだけである。
+
+- **追加の口:** 単位の session（`VerifiedUnits` を持つ session）にだけ、追加の区間の口（`ContentDirectorySession.AppendUnitsInSection`、層の `ContentDirectoryLayers.AppendUnits`）と、供給を付ける
+  `AttachUnitSupply` がある。追加が受けるのは、session を登録した時と同じ索引の digest の、まだ登録していない単位の組と、その組を取得の lease の中で検証した結果だけで、登録済みの単位を渡すと
+  `InvalidConfiguration` で拒む。base・上書き・directory の path の session と、単位でない登録の gate は追加を拒む（`InvalidConfiguration`）。session の `VerifiedUnits` は追加のたびに「登録済み ∪ 足した単位」に替わる。
+  層を外す口は無い（外すのは終わりだけ）。単位の session に上書きを重ねない拒否は今のまま。
+- **組と順:** 要求された単位 X に対し、供給は `WithAncestors({X})` から登録済みの単位を除いた組を、登録の順（親 → 子、同じ深さは名前の ordinal 順）で足す。子を祖先より先に足さない。
+  答えは登録した単位の集合と順に依らない（上の「要求の答え」）ので、bootstrap の組と追加の順の違いで要求の意味は変わらない。
+- **gate:** 単位の登録は `Reserve` の時に単位の登録の印を持つ。`ContentRevisionGate.Extend` は、登録が現役で単位の登録である時だけ、足す単位の層の OS の read lease を取って同じ 1 件の登録に加え、
+  延長の handle（`ContentRegistrationExtension`）を返す。削除中の revision・path と、既に在る層と同じ path か revision の層は lease を取る前に拒む。現役の確認と追加は gate の lock の中で行い、
+  登録の返却と排他する（返却の後の `Extend` は拒まれ、lease を取らない）。延長は `Commit` で本体の lease に併合されて終わりの返却で一緒に返るか、`Dispose`（commit の前）で自分の層を外して自分の lease を返す。
+  `Dispose` は延長の全ての層の native の登録が無い時だけで、巻き戻しの解除が失敗した時は `Commit` する（下の「失敗」の (iv)）。登録の基数（process に 1 件）は変わらない。
+- **取得から登録まで lease を切らさない:** 供給は internal の `ContentUnitAcquisition.AcquireLeasedAsync` で取得する。検証済みの索引を受けて索引を取得元から読み直さず（Play の中の取得は単位の file だけを開く）、
+  組の最後の読み直しの後に各単位の read lease（`ContentRevisionGate.AcquireRead`）を取って結果に持たせる。worker はその lease の中で、足す単位を索引の digest と単位の manifest の digest で検証する
+  （`InstalledRevisionUnits.VerifyAppendInsideLease`。祖先の欠けは「登録済み ∪ 足す単位」に対して見て、content の hash は足す単位だけ取る。hash は main thread に置かない）。read lease は削除の許可を拒むので、
+  「lease の中の検証 → main thread の `Extend`」は起動の時の「予約の中の再検証」と同じ強さである。`Extend` が登録の lease を取った後に取得の lease を返す。
+- **lease の持ち主:** 取得の lease の持ち主は、組ごとの受け渡しの物 1 つの状態で決まる（移り変わりは lock の中の比較と交換）。(a) worker の所有（取得・検証）: 停止を見たら worker が自分の thread で lease を返す。
+  (b) main thread へ渡した・区間の前（main thread の継続と追加の待ちの間）: 停止の経路が「放棄」に替えてその場で lease を返す（PlayerLoop が再開しなくても返る）。後で古い継続が走っても「放棄」を見て何もせず、
+  継続は自分の session と供給だけを持つので次の Play の session に作用しない。main thread へ渡す口が例外で終わった時は、worker が (b) を「放棄」に替えられた時だけ lease を返して組を失敗で終える。
+  (c) 区間の所有: 区間は最後まで走り、終わりに lease を返す。どの順でも lease を返すのは 1 者である。
+- **追加の区間:** main thread の 1 つの同期の区間で、受付と供給の停止の確認 → `Extend` → 親 → 子の順に 1 単位ずつ native の登録とその単位の検査 → 層の列と単位の辞書の copy-on-write の差し替えと
+  `VerifiedUnits` の差し替え → 延長の `Commit` と取得の lease の返却、を `await` を挟まずに行う。検査は起動の時の登録と同じ（root の件数と identity、root の entry の集合と索引の一覧、宣言の名前）を足した単位だけについて行い、
+  native の id の重なりは登録済みの全ての単位と同じ区間で足した単位の root の entry に対して見る（登録済みの id は集合で持つ）。解決に使う公開の層の列と、解除の順を持つ後始末の台帳は別に持つ。
+- **追加の待ち（load と重ねない）:** 区間の前に session は追加の待ちに入る。待ちに入った時点から新しい native の load・instantiate を待たせ（待ちは session の `BeginOperation` の前。writer 優先で、load が絶えなくても追加は始まる）、
+  発行中の native の処理が 0 になってから区間に入る。待たされた load は、区間の後に受付をもう一度確かめ、解決をやり直してから native へ渡る。区間が終わるか、受け渡しの物が放棄されるか、session が止まると
+  待ちから戻り、止まっていれば受付の拒否で終わって native へ渡らない。load の途中の登録は測っておらず、重ねない形で閉じている（外す条件は、重なりを測って害が無いと分かった時）。待つ時間は要求の待ちに入る。
+- **失敗（組ごとに all-or-nothing）:** 1 つの区間の追加は全ての単位が検査を通った時だけ公開する。(i) `Extend` の前の失敗（取得の失敗・取消、lease の中の検証の失敗、停止）は何も登録しない。
+  (ii) native の登録の例外と (iii) 登録の後の検査の失敗は、同じ区間で登録した単位を逆順に解除し、全て解除できたら延長を `Dispose` して取得の lease を返す（未公開で、追加の待ちで発行中の処理は 0 なので、
+  その単位から載った物は無い）。(i)〜(iii) の後も登録済みの単位と session はそのまま使え、次の要求は取り直しから始める（失敗を覚えて拒み続けない）。
+  (iv) 巻き戻しの解除が失敗した時は、その層で逆順の解除を止め（親を先に解除しない）、延長を `Commit` して未解除の層の lease を native の登録が残る間ずっと持つ。session は **止めた状態**
+  （停止の経路の受付の停止とは別の印で、token 0 の自動の close を起こさない）になり、以後の load を受け付けず（供給元は `Unavailable`、content 入口は受付の拒否、照合は偽）、供給も止める。未解除の層は公開の層の列に入れず、
+  後始末の台帳に入れ、終わりの解除（明示 close・Play 停止）が台帳の逆順に解除し直す。その再試行も失敗した時は、今の巻き戻しの保留に引き渡す（gate の登録はその時も返さない）。
+- **停止:** session の停止の 4 経路（`StopAndDrainAsync`・`CloseAsync`・`BeginSynchronousShutdown`・`CompletePlayStop`）と internal の `BeginStop`（`IContentDirectoryBackend` の member。何度呼んでもよい）は、
+  受付を止めてから供給を止め（以後の組を始めず、取得の token を取り消す）、(b) の受け渡しの物を放棄して lease を返し、追加の待ちの load を起こす。`AssetManagement.CloseContentDirectoryAsync` は content の load の gate を取る
+  **前に** `BeginStop` を呼ぶので、待たされて gate を持つ load は受付の拒否で終わって gate を返し、close は gate を取れる。明示 close が待つのは、発行中の native の処理の終わり、待たされた load の終わり、供給の worker の終わりである。
+  Play 停止と同期の終了は取得を待たない（(a) の worker は取消を見て自分の thread で lease を返す）。区間は最初に受付と供給の停止を見て、止まっていれば `Extend` も native の登録もしない。単位でない session の `BeginStop` は何もしない。
+- **供給:** 起動の配線（今は検証の driver）が作り、`AttachUnitSupply` で session に 1 回だけ付ける（単位の session 以外、2 回目、受付を止めた session は `InvalidConfiguration`）。作る時に store の cache root と
+  索引の digest が session の `VerifiedUnits` と等しいことを確かめる（違えば `InvalidConfiguration`）。供給を付けない単位の session は追加をしない。口は `EnsureRegisteredAsync(unitName, waitToken)` で、
+  登録済みなら即座に終わり、そうでなければ欠けた組の追加まで待ち、main thread で返る。供給が持つ取得の入力は取得元の列・cache の store・disk の予算で、索引は session の `VerifiedUnits` から読む。
+  - **合流:** session ごとに 1 本の worker（thread pool）が組を 1 つずつ直列に取得して追加する。要求の単位が走っている組に含まれ、その組がまだ終わっていない（組の記録が `Running`）時だけ合流し、
+    それ以外は待ちの列に入る。次の組は、待ちの列の要求のうち、欠けた組が他の待ちの要求の欠けた組を真に含まない物（同着は早い物）の欠けた組で作り、その組に含まれる単位だけを求める待ち手も入る
+    （祖先だけの要求は、先に並んだ子孫の要求より先に祖先だけの組で走る。独立した要求の単位を 1 つの組にまとめない）。供給を通る要求の間で、同じ単位を 2 回取得・登録しない。並列の取得は無い。
+  - **取消と失敗の伝え方:** 待ち手の token の取消はその待ち手の待ちだけを止め（`OperationCanceledException`）、組は止めない（止めるのは供給の停止だけ）。組が成功すれば全ての待ち手が成功し、失敗すれば
+    全ての待ち手が組の失敗を受ける（巻き戻されて未登録に戻った祖先の単位の待ち手も失敗する）。後で同じ単位を独立に要求すれば新しい組で取り直す。走っている組に後から合流した待ち手は、
+    自分の単位と関係の無い単位の失敗を共有しうる（組ごとの all-or-nothing と直列の worker の制約）。供給の停止で終わった待ち手は停止を理由にした失敗を受ける。
+  - **保護:** 取得の request の保護の key に、組の単位と登録済みの全ての単位を入れる。予算が足りなければ取得の失敗（`BudgetUnsatisfied`）で、要求は失敗する。登録済みの単位は gate の lease で、
+    取得中の組は取得の保護と取得の lease で守る。それ以外（別の revision、選んでいない単位）は今の追い出しの規則のまま。
+  - **観測と検証用の口:** 供給は組ごとの記録（番号、単位の名前、受け渡しの物の最後の状態、区間に入った回数、区間の中の native の登録の呼び出しの回数）を持つ。取得と検証の後・main thread へ渡す前に
+    test だけが設定する保留点（`InstallHoldForTest`。test の signal だけで抜け、停止では抜けない）があり、製品の配線は設定しない。
+- **測った設定:** Domain Reload 無効の Editor の Play、`-nographics`、同じ `Library` で build した合成 fixture 1 つ（S4-4b-1 と同じ）、手元の directory の取得元、bootstrap の組 `{common, boot}`。
+  欠けた祖先を足す Scene の要求、asset の要求が始めた取得に Scene の要求 2 つが合流すること、全単位を起動の時に登録した対照と同じ答え、取得の途中の実 Play の停止と同じ process の次の Play を確かめた
+  （[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「要求の時点で単位を取得して足す（Editor、6000.6.9f1）」）。巻き戻し・止めた状態・停止の各順序は fake の native と取得元の offline の test で確かめた。
+  Domain Reload 有効の Play と Play の中の script の compile の間の取得と追加、描画、Player、HTTP の取得元、実データ（SampleGame）、同じ cache root を使う別の process は確かめていない。
 
 ### DIST transport と disk cache の境界
 
@@ -262,17 +320,20 @@ receipt は単位に分けない build と同じである。
   途中の単位が失敗したら残りを始めずに `UnitFailed` を返す（install 済みの単位は残る）。全ての単位の後に cache を読み直し、組の一部が installed でなければ `Incomplete` にする。
   単位の取得が 1 つでも installed（`AlreadyInstalled` を含む）になった時だけ、検証済みの索引の bytes を cache の写し `<cache root>/indexes/<contentSet>/<revision>.json` に置き、置けなければ
   （予算が足りない `BudgetUnsatisfied`、IO の失敗 `IoFailure`）`Acquired` を `Incomplete` に替える。`Acquired` は、選んだ組が全て installed で索引と一致し、写しを置いたこと（登録に使えること）である。
-  `Incomplete` の直し方は同じ索引の digest での取り直しで、install 済みの単位は消さない。
+  `Incomplete` の直し方は同じ索引の digest での取り直しで、install 済みの単位は消さない。結果の cache の状態は、写しを置いた後に必ず読み直した値である（写しの予約が選んでいない単位を追い出しうるため）。
+- **lease を持たせる取得**（internal の `AcquireLeasedAsync`。要求の時点の追加だけが使う）: 検証済みの索引を受けて索引を取得元から読み直さず、組の最後の読み直しの後に各単位の read lease を取って結果に持たせる
+  （上の「単位に分けた revision の登録」の「単位の追加」）。
 - **保護の範囲:** 1 回の取得の呼び出しの間は、組の単位の key をその取得自身の install の容量の確保（と写しの予約）の追い出しから守る（install の request の `ProtectedRevisions`）。永続はしない。
   別の取得、明示の `Evict`、掃除が組の単位を消すことは止めず、取得の最後の読み直しと登録の予約の中の再検証で検出して失敗にする（部分的な組を登録しない）。登録した単位は今の read lease で
-  Play の終わりまで守られる。取得の終わりから登録までの間は守らない。
+  Play の終わりまで守られる。公開の `AcquireAsync` の終わりから登録までの間は守らない（要求の時点の追加は lease を持たせる取得で切らさない）。
 - **索引の写し:** cache の transaction の中で一時 file と rename で書き、同じ bytes が既に在れば書き直さない（取り直しに余分な空きを求めない）。書く前に install と同じ規則で bytes を予約し、cache の使用量に数える。
   読む側は常に呼び手の pin した digest で照合し直し、写しを根拠にしない（無い・合わない時は「索引が無い」）。その revision の最後の単位を追い出し・削除する同じ transaction の中で消す。
   今の掃除は `indexes/` を壊れた file として扱わない。
 - **cache の読み口**（`ContentUnitAcquisition.Inspect(store, index)`）: 索引に対して単位ごとに installed（receipt の digest が索引と一致）か無いかと、revision として `Whole` / `Partial` / `None` を返す。
 - **まだ保証しないこと:** 最後の単位の追い出しで、tombstone への移動の後に tombstone の削除が失敗した経路と、写しの削除そのものが IO で失敗した経路では、installed の単位が 0 の revision の写しが残り、
-  使用量に数え続ける（後の掃除も写しを消さない）。取得元の head と pin の file から単位の revision を見つけること、取得の合流・取消の粒度・進捗の集計、HTTP の取得元から単位を取ることは確かめていない
-  （経路は同じ相対 path の読みで、測ったのは手元の directory の取得元）。
+  使用量に数え続ける（後の掃除も写しを消さない）。公開の `AcquireAsync` は、写しを置いた後の読み直しで選んだ単位の一部が欠けていても（組の読み直しの後に別の操作が選んだ単位を消した時）、状態を `Acquired` のまま返しうる
+  （結果の cache の状態は欠けを示す。登録の予約の中の再検証が部分的な組を拒むので、部分的な組は登録されない）。取得元の head と pin の file から単位の revision を見つけること、取得の進捗の集計、
+  HTTP の取得元から単位を取ることは確かめていない（経路は同じ相対 path の読みで、測ったのは手元の directory の取得元）。取得の合流は要求の時点の追加の供給の中だけにあり、`AcquireAsync` は合流しない。
 
 #### 取得元と取得
 
@@ -489,7 +550,7 @@ Editor の snapshot の Play では、台帳は外で読んだ Scene（Play 前�
 | `IContentCompatibilityRule` | 候補を採ってよいかの規則。製品の実装は `ContentCompatibilityRule`（下記）で、host が policy に渡す |
 | `ResolutionPolicy` | provider の順序と規則 |
 | `ContentResolver` | 上の 3 つを順に当て、probe ごとの結果を残す。Unity に依存しない（`Core/`） |
-| `ContentRequestLoader` | 採用した候補の供給元に実ロード元との一致を尋ね、一致した時だけ既存の `LoadContentSceneAsync` / `LoadContentAssetAsync<T>` に渡し、handle と `ContentLoadRecord` を返す |
+| `ContentRequestLoader` | 採用した候補の供給元が準備の口を持てば準備を待ち（下の「単位に分けた revision の供給元」）、その後に供給元に実ロード元との一致を尋ね、一致した時だけ既存の `LoadContentSceneAsync` / `LoadContentAssetAsync<T>` に渡し、handle と `ContentLoadRecord` を返す |
 
 - **順序・可用性・互換は別の判定である。** 供給元の順序、候補があること、候補を採ってよいことを混ぜない。採用した時点で以後の供給元を probe しない。不在・不達・規則の不採用は記録して次へ進む。
 - **fail-closed:** 採用、identity の無い `Rejected`、pin の食い違い、`Fault`、取消の 5 つだけが探索を止める。候補は受け入れ根拠（`ContentAcceptanceBasis`）を申告し、供給元の種別ごとの固定表に合わなければ規則が採用しても採用しない。`Rejected` が 4 欄そろった identity を伴うときは、その identity と全欄一致する検証済みの候補だけで修復できる。この pin は 1 要求の中だけで持続する。
@@ -498,18 +559,34 @@ Editor の snapshot の Play では、台帳は外で読んだ Scene（Play 前�
 
 #### 登録した directory の供給元（`Directory/`）
 
-実在の供給元は、検証済みの installed revision から登録した session の層を答える `RegisteredDirectoryProvider`（internal）だけである。
-1 つの directory の登録には供給元 1 つ（id `registered-content-directory`）、base に上書きを重ねた登録には層ごとに 1 つ（上書き `registered-content-overlay` → base の順）を作る。
+実在の供給元は、検証済みの installed revision から登録した session の層を答える `RegisteredDirectoryProvider`（internal）と、単位に分けた revision の session を答える `RegisteredUnitsProvider`（internal）である。
+1 つの directory の登録には供給元 1 つ（id `registered-content-directory`）、base に上書きを重ねた登録には層ごとに 1 つ（上書き `registered-content-overlay` → base の順）、単位の session には 1 つ（id `registered-content-units`）を作る。
 `RegisteredDirectoryRoute.TryCreate` が、登録した session と実物の `AssetManagement` から、供給元・互換の基準・policy・loader を組み立てる。起動の配線と test は同じ関数を使う。
-`Provider` は常に base の層の供給元で、上書きの層の供給元は `OverlayProvider` にある（起動の log と既存の利用者が読む意味を変えない）。
+`Provider` は base の層の供給元で、上書きの層の供給元は `OverlayProvider` にある（起動の log と既存の利用者が読む意味を変えない）。単位の session の route は base の層の供給元を持たず（`Provider` を読むと例外）、`UnitsProvider` を持つ。
 
-- **対象は検証済みの登録だけ。** session が `VerifiedInstalledRevision`（contentSet・revision・target・manifest の SHA-256 と、検証で読んだ manifest の Unity の版・root schema の版）を持つ時だけ組み立てる。持たない登録（`directoryPath` の明示、Player に同梱した directory など、installed cache の外の path）には「作らない」と理由を返す。検証済みの登録で組み立てが失敗した時（その session を登録していない `AssetManagement`、受付を止めた session）は例外を投げる。結果はこの 3 通りだけである。
+- **対象は検証済みの登録だけ。** session が `VerifiedInstalledRevision`（contentSet・revision・target・manifest の SHA-256 と、検証で読んだ manifest の Unity の版・root schema の版）か、単位の組の `VerifiedUnits`（下の「単位に分けた revision の供給元」）を持つ時だけ組み立てる。持たない登録（`directoryPath` の明示、Player に同梱した directory など、installed cache の外の path）には「作らない」と理由を返す。検証済みの登録で組み立てが失敗した時（その session を登録していない `AssetManagement`、受付を止めた session）は例外を投げる。結果はこの 3 通りだけである。
 - **候補の値の出所。** identity は登録の検証済みの 4 欄、受け入れ根拠は `VerifiedDigest`、経路は `ContentDirectory`。互換の事実（`osm.compat.engineVersion` / `osm.compat.rootSchemaVersion`）は検証で読んだ manifest の値から作る。基準は contentSet と target が登録の検証済みの値、engine と root schema が `ContentManifestValidation` の定数（この runtime が受け付ける値）で、revision は固定しない。事実と基準を同じ定数から作ると判定が常に通るので、出所を分けている。
 - **上書きを重ねた登録の候補。** 各供給元は、session の層の解決（load の入口と共有する、上の「logical key の解決」と「id による影」）が自分の層を選んだ時だけ候補を返す。
   base の供給元は、上書きの層が選ばれた要求に `NotFound`（影なら理由にそう書く）を返す。上書きの候補は由来 `ContentOverlay`・受け入れ根拠 `RecordedBaseMatch`・経路 `ContentDirectory`、
   identity は上書き自身の contentSet・build identity・target と空の digest（上書きは install も publish もされない）、互換の事実は上書きの root の記録から作る
   （base の 4 欄 `osm.compat.overlayBase*`、build した Editor の Unity の版、root の schema）。互換の基準は base の検証済みの値のままで、上書きの候補は記録した base の値を基準と比べる。
   上書きの候補の digest は空なので、上書きを pin で選ぶ要求は作れない（上書きの登録中に base の版を選べないことの帰結）。
+- **単位に分けた revision の供給元（S4-4b-2）。** `RegisteredUnitsProvider` は、供給を付けた単位の session にも付けない単位の session にも作る（由来 `ContentDirectory`、受け入れ根拠 `VerifiedDigest`、経路 `ContentDirectory`）。
+  - **候補:** 索引の `FindUnitOf` が答える key には、その単位が登録済みでもまだでも候補を返す。`FindAsync` は取得しない（副作用を持たない）。表現は単位の中の今の規則（要求の表現が無ければ `Full`）で、
+    未登録の単位は索引の root の一覧で決める（登録の後の root の entry の集合が索引と等しいことは追加の検査が確かめる）。identity は (contentSet、単位の identity、target、索引の単位の manifest の digest)、
+    互換の事実は索引の Unity の版と root schema と `osm.compat.unitRevisionIndexSha256`（session の索引の digest）である。基準は contentSet と target が索引の値、engine と root schema が Distribution の定数で、
+    revision は固定しない（単位ごとに identity が違う。1 つの session の候補は全て 1 つの索引の digest の単位なので、要求をまたぐ revision の一貫は構成で保たれる）。要求の expected identity は、
+    単位の identity と単位の manifest の digest で書く（revision の値で書くと今の規則のとおり不一致）。
+  - **準備:** 供給元は internal の `IContentCandidatePreparation`（`PrepareAsync(candidate, assetManagement, token)`）を実装し、供給の `EnsureRegisteredAsync` を呼ぶ。loader は解決の `await` の後、経路の確認の後に、
+    候補の供給元が準備を持てば `await` し（完了は main thread）、その後に照合（同期）と content 入口を呼ぶ。準備の失敗（取得の失敗、lease の中の検証の失敗、追加の失敗、供給の停止、供給を付けていない session の未登録の単位）は
+    `ContentResolutionException`（`ContentLoadRejection.CandidatePreparationFailed`、内の例外に理由）で、待ち手自身の token の取消だけは `OperationCanceledException` のまま通す。準備を持たない供給元の候補には `await` を足さない。
+    採用した候補だけを準備するので、採られない候補の単位は取らない。
+  - **照合:** `IsLoadedBy` は、session がその `AssetManagement` に install され受け付けていて、候補の供給元・由来・根拠・経路が一致し、今の層の解決が候補の単位の登録済みの層を指し、identity がその層の検証済みの値と等しい時だけ真である（未登録の単位の候補は偽）。
+    照合の後、content 入口は load の gate の後に受付を確かめ、session の load は追加の待ちの後に受付と解決をやり直す。間に単位が足されても層は増えるだけで、key の単位は索引で決まるので答えは変わらない。
+  - **直接の経路は取得しない（host の規約。Framework は強制しない）:** 準備を通るのは loader（と loader を使う `SceneDirector`）の要求だけである。content 入口を直接呼ぶ利用は、未登録の単位の key に今の `EntryMissing`（理由に単位の名前）を返し、取得しない。
+    そのため直接の読みの content は、読む時点で登録済みの単位に在る必要がある。(a) 起動の時に直接読む物（UICommon・SceneResourceMap）は bootstrap の組に置く。(b) `SceneBase` の付随 asset は、その Scene の node か祖先の node が宣言した物だけを読み、
+    単位の木は SceneGraph の木から作り、asset の持ち主は [27 章](27-folder-structure.md) §3.4 の軸 B の置き場（宣言した node の folder）から決まるので、その Scene の単位か祖先の単位に在り、Scene を loader で準備した時点で登録済みである。
+    軸 B に反して付随 asset を兄弟の node の folder に置くと兄弟の単位に入り、読む時点で未登録なら `EntryMissing` になる（host の置き場の規約の違反）。起動の時の検査は無い。
 - **寿命。** 供給元は session と同じ寿命で、session の token を取らず native の load もしない。供給元が生きていても close は完了する。close と Play 停止の後は `Unavailable` を返す。
 - **置き場。** `Directory/` は BuildContent の session・索引・定数と、`AssetManagement` の internal の問い合わせ 1 つ（`IsInstalledContentDirectory`）を使う連携部分である。参照の向きは `Directory/` → BuildContent・AssetManagement・`Core/` の一方向で、AssetManagement と BuildSystem 本体は `ContentResolution` を参照しない。`Core/` は Unity と BuildContent を参照せず、loader は BuildContent を知らない。`EditorSnapshot/` も連携部分で、`Core/` と、`AssetManagement` の internal の預かる口・預け元を据える口・預け元の port を使い、Bootstrap と BuildContent を参照しない（宣言は配線が値に写して渡す）。
 
@@ -519,7 +596,7 @@ loader が成功として返す record の候補の identity は、その handle
 
 - **照合は供給元が答える。** `AssetManagement` は登録中の directory の identity を公開しないので、loader は採用した候補を返した供給元に internal の `IContentSourceBinding.IsLoadedBy(candidate, assetManagement)` を尋ねる。`RegisteredDirectoryProvider` は、渡された `IAssetManagement` が実物の `AssetManagement` で、今登録している directory が自分の session で、session が受付中で、候補の provider id・由来・受け入れ根拠・経路・identity の 4 欄が自分の層の値と一致する時だけ真を返す（base の候補を上書きの照合に、上書きの候補を base の照合に渡すと偽）。上書きを重ねた登録では、record は読んだ entry の root の層（上書きか base か）を由来・provider の id・identity で言う。wrapper・fake・別実装の `IAssetManagement` は今読む directory を確かめられないので偽になる。照合は session ごとに答えるので、directory の数を公開面に固定しない。
 - **確かめずに読む道は無い。** 照合を答えない供給元の候補は `ContentLoadRejection.SourceBindingUnavailable`、偽なら `SourceBindingMismatch` で、どちらも content 入口を呼ばずに `ContentResolutionException` で拒む。`IContentSourceBinding` は internal なので、host が自作した供給元の候補は loader では読めない。成功した record の `SourceBindingVerified` は常に true で、欄は後続の経路が確かめられない record を作りうるために残している。
-- **照合と content 入口の呼び出しの間に `await` を置かない。** 照合は各 load method の中で、解決の `await` の後に同期で行い、その直後に content 入口を呼ぶ。content 入口は最初の `await` より前にその時点の directory を掴み、load gate の後に登録中の directory を読み直さない。このため、解決の後の directory の入れ替えは照合で落ちるか、掴んだ directory の受付停止で失敗する。この掴む位置を動かさない。
+- **照合と content 入口の呼び出しの間に `await` を置かない。** 照合は各 load method の中で、解決の `await`（と単位の供給元の準備の `await`）の後に同期で行い、その直後に content 入口を呼ぶ。content 入口は最初の `await` より前にその時点の directory を掴み、load gate の後に登録中の directory を読み直さない。このため、解決の後の directory の入れ替えは照合で落ちるか、掴んだ directory の受付停止で失敗する。この掴む位置を動かさない。
 - **record は新しく読んだか再利用かを言わない。** 言うのは「その handle の中身はこの directory の物」である。`LoadContentSceneAsync` は、台帳の同じ identity の Scene が directory の token の Scene で、同じ表現で読んだ物の時だけ再利用する。Addressables で載った同じ identity の Scene は、表現の記録が残っていても `EntryAmbiguous` で拒む。close は token の Scene を全て unload するので、台帳に並ぶ token の Scene は今の session が読んだ物だけである。
 
 #### 表現の fallback
@@ -555,12 +632,13 @@ loader が成功として返す record の候補の identity は、その handle
 
 #### まだ保証しないこと
 
-- 供給元は登録した session の層（base と任意の上書き 1 つ）と、Editor の snapshot の Play の複製だけである。上書きを Play に載せる入口、Local / LAN の供給元、要求の時点の install は無い。
-- 取得元（上の「取得元と取得」）の実装は手元の directory と HTTP（LAN）だけで、cloud の取得元、認証、取得の自動の再試行と途中からの再開は無い。Framework の調停は同時の取得を合流しない（合流は SampleGame の host の取得の操作だけにある）。取得元が持つ revision の一覧（head より多い物）と、互換でない head の下の古い互換な revision へ進むことも無い。
+- 供給元は登録した session の層（base と任意の上書き 1 つ、または単位の組）と、Editor の snapshot の Play の複製だけである。上書きを Play に載せる入口、Local / LAN の供給元は無い。要求の時点の install は、単位に分けた revision の session に単位の供給を付けた時だけで（上の「単位の追加」）、供給を作って付けるのは今は Play の検証の driver だけである（起動・Play の入口・起動の key からの配線、先読み、進捗の集計は無い）。
+- 要求の時点の追加の待ちには、取得と、発行中の native の load の終わり（追加の待ち）が入る。別の単位の並列の取得と、待ちを短くする最適化は無い。load の途中の登録は測っておらず、重ねない形で閉じているだけである。走っている組に後から合流した要求は、関係の無い単位の失敗を共有しうる。
+- 取得元（上の「取得元と取得」）の実装は手元の directory と HTTP（LAN）だけで、cloud の取得元、認証、取得の自動の再試行と途中からの再開は無い。Framework の調停は同時の取得を合流しない（合流は SampleGame の host の取得の操作と、要求の時点の追加の単位の供給の中だけにある）。取得元が持つ revision の一覧（head より多い物）と、互換でない head の下の古い互換な revision へ進むことも無い。
 - 契約に反して thread を塞ぐ取得元の呼び出しは、取得を止めないが、塞がれた thread はその呼び出しが戻るまで戻らない。永久に戻らない取得元を繰り返し呼んだ時の thread と資源の蓄積は保証せず、隔離や回収の仕組みは無い。`ContentOrigins.Directory` は UNC の path も拒まないが、file の操作が同期なので、SMB の失敗で thread pool の thread を長く塞ぎうる（速やかに Task を返す契約の外）。
 - 破棄の待ちは呼んだ thread の同期の待ちで、呼び手の取消でだけ打ち切る。`AcquireAsync` を Unity の main thread から呼び、取得元の `Dispose` が契約に反して塞ぐと、main thread は別の thread から呼び手の token が取り消されるまで止まる（SampleGame の取得の操作は thread pool から呼ぶので当たらない）。
 - `HttpContentArtifactSource` は、期限か取消で send・read を待たずに捨てた時、その linked の `CancellationTokenSource` を破棄しない。捨てた task が後で正常に終わった時に、それと token の登録を含む資源が閉じるかは確かめていない。実の network で期限・取消の後に下の接続が閉じるか（Unity の Mono の HTTP の handler が中断するか）、止まり続ける server に繰り返し当たった時に socket が溜まらないかも確かめていない（実測なしに漏れを確定してもいない）。
-- 取得の外で検証した revision を登録の前に取得が消さないことは、同じ Editor の中で SampleGame の host の Play の入口の拒否が塞ぐだけである。同じ cache root を使う別の process（別の Editor）との競りと、要求の時点の取得が走っている間の競りは保証しない。
+- 取得の外で検証した revision を登録の前に取得が消さないことは、同じ Editor の中で SampleGame の host の Play の入口の拒否が塞ぐだけである。同じ cache root を使う別の process（別の Editor）との競りは保証しない。要求の時点の追加は、登録済みの単位を gate の lease で、取得中の組を取得の保護と取得の lease で守り、それ以外（別の revision、選んでいない単位）は今の追い出しの規則のままである。
 - LAN の取得元の実機の確認は、同じ PC の loopback の模擬の HTTP server（遅延・切断・状態 code を注入する test の道具）だけで、実の 2 台の間の LAN と、別の PC で build・publish した content は確かめていない。
 - head の書き手は 1 つの取得元の root に同時に 1 つを前提にし、直列化しない。前提が破れても他の書き手の head は壊さない（後から書いた方が勝つ）が、置き換えの部分失敗の後に別の書き手が head を置いていた時は、前の head が backup の名前のまま残る（診断に path が出る）。
 - 取得の途中の script の compile（domain reload）: Framework の取得は reload を知らず、止めるのは呼び手の取消だけである。SampleGame の host の取得の操作は reload の直前に取り消し、worker の終わりを上限 5 秒まで待つ（[18 章](18-asset-description.md)「宣言からの Play 経路」の「script の reload の直前の取消」）。この上限は callback が main thread を返すまでの物で、**reload が始まるまでの上限（SLA）ではない**。取得の中には取消の token を見ない区間がある: 内容の検証（`ContentDeliveryFiles.VerifyTree` の hash）、容量の確保の追い出し（`EnsureCapacityUnsafe`）、最後の `MoveDirectory`、取得元の呼び出しを打ち切った後も続く thread（`ContentOriginCallScope`）。これらの区間の長さは測っておらず、5 秒を超えれば reload は worker が止まるまで待つ（利用者に見える freeze）。実機で見た切り所は content の 1 つ目の file の EOF の前（staging の書き込みの途中）と LAN の送信の途中の 2 種類だけで、各 1 回、worker は 12〜16 ms で止まり、lock は開け、`installed/` と `staging/` は空で、次の取得は `Acquired` だった。他の区間で reload に切られた時の cache の状態は測っていない。止めた後の取得は自動で再開しない。
@@ -570,11 +648,12 @@ loader が成功として返す record の候補の identity は、その handle
 - Editor snapshot は Scene の要求にだけ答え、開いている Scene が参照する asset・prefab の手元の版を届けない。未要求の複製を要求まで load しないこと、snapshot の無い配線済みの Play で Unity が載せた同名の Scene を拒むことも無い。
 - game の code が `SceneManager` を直接呼んで載せた同名の Scene は扱わない。同じ identity を `SceneDirector` と loader の直接の呼び手が同時に持つ使い方は保証しない（台帳は identity ごとに 1 件で参照を数えないので、片方の unload がもう片方の Scene を離す）。`SceneDirector` の unload の Phase 2 と Phase 3 の間（`ExecuteAfterUnLoad` の `await`）に同じ identity を再び要求すると、Phase 3 の `ReleaseScene` が新しい entry を消しうる。directory の Scene も snapshot の Scene も同じである。
 - record が言うのは採用した **root の entry** の層までで、その Scene から見える依存の asset の版が同じ層に揃うことは言わない（上の「id による影」の限界）。
-- 起動時の読み込み（UICommon の Scene、SceneResourceMap）と、`SceneBase` が読む付属 asset は resolver を通らず、record は無い。Player では配線しない。
+- 起動時の読み込み（UICommon の Scene、SceneResourceMap）と、`SceneBase` が読む付属 asset は resolver を通らず、record は無い。単位の session でも取得しないので、読む時点で登録済みの単位に在る必要がある（上の「単位に分けた revision の供給元」の host の規約）。Player では配線しない。
 - 採用の後に content 入口が失敗した時、probe と候補は呼び手に残らない。`Rejected` の expected identity は record に残らない。要求をまたぐ pin と revision の固定は無い。
 - `SceneDirector` の取消は Unity の Scene の load に届かない。
 - resident cache から取り出す asset が別の directory・別の層の物にならないことは cache の key に依る。key は session に共通の前置き（base の path・identity・target）の後に、上書きの層なら `~overlay:` と上書きの path・identity を続け、close と Play 停止の退避は共通の前置き 1 回で両方の層に届く。key を作るのは session（`GetObjectKey`・`CachePrefix`）と `AssetManagement.EvictContentDirectoryCache` だけである。
 - directory の層の経路の実 Editor での確認は Reload Domain 無効の Play だけである。snapshot の Play は Reload Domain の無効と有効の両方で確かめた。Player の実機は確かめていない。session と gate の層の化を通る 1 層の経路の Player の実機の非退行は S4-1 が確かめる。
+- 単位の追加（要求の時点の取得と追加）は Domain Reload 無効の Play だけで確かめた。thread pool で走る取得の途中の domain reload（Domain Reload 有効の Play、Play の中の script の compile）と、足した層を含む解除が reload の窓で crash するかは確かめていない（Play に入った直後の reload の crash は上の項）。
 
 #### 候補の互換判定（`ContentCompatibilityRule`）
 

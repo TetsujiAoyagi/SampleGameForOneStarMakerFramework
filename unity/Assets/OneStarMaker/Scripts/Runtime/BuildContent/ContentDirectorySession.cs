@@ -31,13 +31,23 @@ namespace OneStarMaker.Runtime.BuildContent
         private readonly List<Func<UniTask>> _failedCleanups = new();
         private Action? _evictCache;
 
+        // 単位の列の session だけが使う: 単位の名前ごとの native の口、要求の時点の供給、足す区間の巻き戻しに失敗して止めた状態、
+        // 追加の待ち（足す区間の前に新しい native の処理を止める）。どれも main thread で読み書きする（供給の worker は触らない）。
+        private readonly Func<string, IContentNativeDirectory>? _backendFor;
+        private volatile VerifiedRevisionUnits? _verifiedUnits;
+        private ContentUnitSupply? _supply;
+        // 止めた状態は _accepting と別に持つ。_accepting を偽にすると token が 0 になった時点で自動の解除が走り、Play の途中に全ての層を外すので。
+        private bool _faulted;
+        private bool _appendWaiting;
+        private UniTaskCompletionSource? _appendReleased;
+
         private ContentDirectorySession(ContentDirectoryLayers layers, string target, VerifiedInstalledRevision? verifiedRevision)
         { _layers=layers; BuildIdentity=layers.Base.Identity; Target=target; Declaration=layers.Base.Root!.Declaration; VerifiedRevision=verifiedRevision; }
 
         // 単位の列の session。BuildIdentity は revision（どの単位の identity でもない）、宣言は全ての単位で同じ値（登録が照合済み）。
-        // VerifiedRevision は null のままにし、要求時解決は route を作らない（単位の session は要求時解決に未配線）。
-        private ContentDirectorySession(ContentDirectoryLayers layers, string target, VerifiedRevisionUnits units)
-        { _layers=layers; BuildIdentity=units.Revision; Target=target; Declaration=layers.Base.Root!.Declaration; VerifiedUnits=units; }
+        // VerifiedRevision は null のまま（要求時解決は単位の供給元で route を作る）。
+        private ContentDirectorySession(ContentDirectoryLayers layers, string target, VerifiedRevisionUnits units, Func<string, IContentNativeDirectory> backendFor)
+        { _layers=layers; BuildIdentity=units.Revision; Target=target; Declaration=layers.Base.Root!.Declaration; _verifiedUnits=units; _backendFor=backendFor; }
 
         public string BuildIdentity { get; }
         public string Target { get; }
@@ -53,12 +63,21 @@ namespace OneStarMaker.Runtime.BuildContent
 
         /// <summary>
         /// 単位の列から登録した時の検証の値（索引の digest・revision・登録した単位と各単位の検証済みの値。登録の予約の中で検証し直した値）。
-        /// 単位の列でない登録では null。
+        /// 単位を足すたびに「登録済み ∪ 足した単位」（登録の順）の値へ差し替わる。単位の列でない登録では null。
         /// </summary>
-        internal VerifiedRevisionUnits? VerifiedUnits { get; }
+        internal VerifiedRevisionUnits? VerifiedUnits => _verifiedUnits;
 
-        /// <summary>新しい load を受け付けているか。close・Play 停止・同期終了の後は false で、戻らない。</summary>
-        internal bool IsAccepting => _accepting && !_closed;
+        /// <summary>新しい load を受け付けているか。close・Play 停止・同期終了・足す区間の巻き戻しの失敗の後は false で、戻らない。</summary>
+        internal bool IsAccepting => _accepting && !_closed && !_faulted;
+
+        /// <summary>足す区間の巻き戻しの解除が失敗し、session を止めたか（層は終わりの解除が解除し直す）。</summary>
+        internal bool IsFaulted => _faulted;
+
+        /// <summary>その単位を登録して公開したか（単位の列でない登録では常に false）。</summary>
+        internal bool HasUnit(string unitName) => _layers.HasUnit(unitName);
+
+        /// <summary>付けた供給（単位の列で付けた時だけ）。</summary>
+        internal ContentUnitSupply? Supply => _supply;
 
         /// <summary>全ての層の解除と予約の返却が済んだか（解除の失敗の後は false。close か、次の登録の前の再試行が済めば true）。</summary>
         internal bool IsClosed => _closed || _layers.IsReleased;
@@ -192,7 +211,114 @@ namespace OneStarMaker.Runtime.BuildContent
             }
             var registered = ContentDirectoryLayers.RegisterUnits(units.Target, units, layers,
                 () => InstalledRevisionUnits.VerifyInsideLease(units), out var reverified);
-            return new ContentDirectorySession(registered, units.Target, reverified);
+            return new ContentDirectorySession(registered, units.Target, reverified, backendFor);
+        }
+
+        /// <summary>
+        /// 要求の時点の供給を付ける（起動の配線が作った物を 1 回だけ）。session は停止の全ての経路の最初で供給を止める。
+        /// </summary>
+        /// <exception cref="ContentDirectoryException">
+        /// 単位の列でない、既に付けた、受付を止めた、供給が別の session の物（<see cref="ContentDirectoryFailureCode.InvalidConfiguration"/>）。
+        /// </exception>
+        internal void AttachUnitSupply(ContentUnitSupply supply)
+        {
+            if (supply == null) throw new ArgumentNullException(nameof(supply));
+            if (_verifiedUnits == null || _supply != null || !IsAccepting || !ReferenceEquals(supply.Session, this))
+                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                    "A unit supply can be attached once, to the accepting unit session it was created for.", BuildIdentity, Target);
+            _supply = supply;
+        }
+
+        /// <summary>
+        /// 追加の待ちに入る（main thread）。以後の新しい native の load・instantiate は、待ちが終わるまで native の処理を始めない
+        /// （発行中の処理が 0 になるのを待つ追加を、絶えない load で飢えさせない）。
+        /// </summary>
+        internal void BeginAppendWait()
+        {
+            if (_appendWaiting) return;
+            _appendWaiting = true;
+            _appendReleased = new UniTaskCompletionSource();
+        }
+
+        /// <summary>追加の待ちを終え、待たされた load を起こす（何度呼んでもよい）。待たされた load は受付と解決をやり直してから native へ渡す。</summary>
+        internal void EndAppendWait()
+        {
+            _appendWaiting = false;
+            var released = _appendReleased;
+            _appendReleased = null;
+            released?.TrySetResult();
+        }
+
+        /// <summary>発行中の native の処理が 0 になるまで待つ（追加の待ちに入った後に呼ぶ）。</summary>
+        internal async UniTask WaitForOperationsDrainedAsync()
+        {
+            while (Volatile.Read(ref _pendingOperations) != 0)
+            {
+                var drained = _operationsDrained;
+                if (drained == null) return;
+                await drained.Task;
+            }
+        }
+
+        /// <summary>
+        /// 追加の区間（main thread、同期）: 受付と供給の停止を確かめ、足す単位を層の列に足す。成功なら検証済みの組を差し替える。
+        /// 巻き戻しの解除が失敗した時は session を止めた状態にし、供給も止める。
+        /// </summary>
+        /// <exception cref="ContentDirectoryException">受付を止めた・供給が止まった（何も登録しない）、または gate の延長の拒否。</exception>
+        internal AppendResult AppendUnitsInSection(VerifiedRevisionUnits appended)
+        {
+            if (appended == null) throw new ArgumentNullException(nameof(appended));
+            var registered = _verifiedUnits;
+            if (registered == null || _backendFor == null)
+                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                    "Only a session of a revision divided into units can add units.", BuildIdentity, Target);
+            if (!IsAccepting || _supply == null || _supply.IsStopped)
+                throw new ContentDirectoryException(ContentDirectoryFailureCode.DirectoryNotRegistered,
+                    "Content directory is not accepting new units.", BuildIdentity, Target);
+            var layers = new List<ContentDirectoryLayers.Layer>(appended.Units.Count);
+            for (var i = 0; i < appended.Units.Count; i++)
+            {
+                var unit = appended.Units[i];
+                if (!ContentRevisionGate.TryNormalize(unit.Identity, unit.Target, unit.ContentPath, out var normalized))
+                    throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                        "Unit content directory path is invalid.", BuildIdentity, Target);
+                layers.Add(new ContentDirectoryLayers.Layer(appended.UnitNames[i], normalized, unit.Identity, _backendFor(appended.UnitNames[i])));
+            }
+            var result = _layers.AppendUnits(Target, appended, layers);
+            if (result.Failure == null) _verifiedUnits = InstalledRevisionUnits.Append(registered, appended);
+            else if (result.Retained)
+            {
+                _faulted = true;
+                _supply.Stop();
+            }
+            return result;
+        }
+
+        /// <summary>
+        /// 単位の列の session の停止の通知（明示 close が load の gate を取る前に呼ぶ）。受付を止め、供給を止め、追加の待ちの load を起こす。
+        /// 何度呼んでもよい。単位の列でない session では何もしない（停止は今のまま <see cref="StopAndDrainAsync"/> で行う）。
+        /// </summary>
+        public void BeginStop()
+        {
+            if (_verifiedUnits == null) return;
+            StopSupply();
+        }
+
+        // 停止の全ての経路の最初: 受付を止め、供給を止め（以後の組を始めない。main thread へ渡した組は放棄して取得の lease を返す）、
+        // 追加の待ちの load を起こす。受付は待ちを起こす前に止める: UniTask の完了は継続をその場で同期に走らせるので、起こした load は
+        // この呼び出しの中で受付を確かめ直す。受付がまだ開いていると native へ渡る。
+        private void StopSupply()
+        {
+            _accepting = false;
+            _supply?.Stop();
+            EndAppendWait();
+        }
+
+        // 追加の待ちの間に来た load は、待ちが終わるか session が止まるまで native の処理を始めない（BeginOperation の前で待つ）。
+        private async UniTask WaitWhileAppendingAsync(CancellationToken ct)
+        {
+            while (_appendWaiting && _appendReleased != null)
+                await _appendReleased.Task.AttachExternalCancellation(ct);
         }
 
         private static ContentDirectorySession RegisterCore(string normalized,string identity,string target,IContentNativeDirectory backend,
@@ -209,6 +335,7 @@ namespace OneStarMaker.Runtime.BuildContent
 
         public async UniTask<IBackendAsset> LoadAssetAsync<T>(string logicalKey, string representation, CancellationToken ct) where T : UnityEngine.Object
         {
+            if (_appendWaiting) await WaitWhileAppendingAsync(ct);
             EnsureAccepting(); ct.ThrowIfCancellationRequested();
             BeginOperation();
             var terminalCleanupOwnsCounter = false;
@@ -247,6 +374,7 @@ namespace OneStarMaker.Runtime.BuildContent
 
         public async UniTask<IBackendScene> LoadSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options, CancellationToken ct)
         {
+            if (_appendWaiting) await WaitWhileAppendingAsync(ct);
             EnsureAccepting(); ct.ThrowIfCancellationRequested();
             if (!options.ActivateOnLoad)
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
@@ -284,6 +412,7 @@ namespace OneStarMaker.Runtime.BuildContent
 
         public async UniTask<IBackendInstance> InstantiateAsync(string logicalKey, string representation, Transform? parent, bool worldSpace, CancellationToken ct)
         {
+            if (_appendWaiting) await WaitWhileAppendingAsync(ct);
             EnsureAccepting(); ct.ThrowIfCancellationRequested();
             BeginOperation();
             var terminalCleanupOwnsCounter = false;
@@ -332,18 +461,20 @@ namespace OneStarMaker.Runtime.BuildContent
 
         public async UniTask StopAndDrainAsync()
         {
-            _accepting=false;
+            StopSupply();
             var drained = _operationsDrained;
             if (Volatile.Read(ref _pendingOperations) != 0 && drained != null) await drained.Task;
+            // 明示 close は供給の worker の終わり（取消の後）も待つ。close の後に worker が登録へ進まないことを、close の完了で言えるようにする。
+            if (_supply != null) await _supply.WhenWorkerDoneAsync();
         }
 
         public void EnsureAccepting()
         {
-            if (!_accepting || _closed) throw new ContentDirectoryException(ContentDirectoryFailureCode.DirectoryNotRegistered,
+            if (!_accepting || _closed || _faulted) throw new ContentDirectoryException(ContentDirectoryFailureCode.DirectoryNotRegistered,
                 "Content directory is not accepting new loads.", BuildIdentity, Target);
         }
 
-        public void BeginSynchronousShutdown() { _accepting=false; if (Volatile.Read(ref _liveTokens)==0 && Volatile.Read(ref _pendingOperations)==0 && _failedCleanups.Count==0) CloseNow(); }
+        public void BeginSynchronousShutdown() { StopSupply(); if (Volatile.Read(ref _liveTokens)==0 && Volatile.Read(ref _pendingOperations)==0 && _failedCleanups.Count==0) CloseNow(); }
 
         private async UniTaskVoid DrainAbandonedAsset(IContentNativeDirectory native, UniTask<IBackendAsset> operation)
         {
@@ -519,7 +650,8 @@ namespace OneStarMaker.Runtime.BuildContent
 
         public void CompletePlayStop()
         {
-            _accepting = false;
+            // 供給の worker は待たない（取得の途中の worker は取消を見て自分の thread で lease を返す）。
+            StopSupply();
             _evictCache?.Invoke();
             // pending native Unload は待たない。quit 中に PlayerLoop で進めると同期待ちは死鎖する。
             CloseNowForPlayStop();

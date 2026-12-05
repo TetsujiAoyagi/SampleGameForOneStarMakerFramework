@@ -137,7 +137,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             _byName = units.ToDictionary(x => x.Name, StringComparer.Ordinal);
             Sha256 = digest;
             if (file == null) return;
-            ContentSet = file.contentSet; Revision = file.revision; Target = file.target; UnityVersion = file.unityVersion;
+            ContentSet = file.contentSet; Revision = file.revision; Target = file.target; UnityVersion = file.unityVersion; RootSchemaVersion = file.rootSchemaVersion;
             BootstrapUnit = file.bootstrapUnit; PlanDigest = file.planDigest;
             Duplications = Array.AsReadOnly(file.duplication.sources.Select(x => new ContentRevisionDuplicatedSource(
                 x.guid, x.path, Array.AsReadOnly((string[])x.units.Clone()))).ToArray());
@@ -155,6 +155,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public string Revision { get; } = "";
         public string Target { get; } = "";
         public string UnityVersion { get; } = "";
+        /// <summary>索引が書く root schema の版（索引の値そのもの。要求時解決の候補の互換の事実に使う）。</summary>
+        internal int RootSchemaVersion { get; }
         public string BootstrapUnit { get; } = "";
         public string PlanDigest { get; } = "";
         /// <summary>単位（単位の木の親 → 子、同じ深さは名前の ordinal 順。登録の順と同じ）。検証に落ちた時は空。</summary>

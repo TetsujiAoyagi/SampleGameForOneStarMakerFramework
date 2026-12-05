@@ -33,15 +33,17 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
         internal string Origin => Path.Combine(Root, "o");
         internal string CacheA => Path.Combine(Root, "a");
         internal string CacheB => Path.Combine(Root, "b");
+        internal string CacheC => Path.Combine(Root, "c");
         internal string Records => Path.Combine(Root, "rec");
 
-        internal static ContentUnitRun FromEnvironment()
+        /// <param name="prefix">環境変数の頭（S4-4b-1 は S44B1、S4-4b-2 は S44B2。&lt;prefix&gt;_ROOT・_RUN_ID・_PROCESS を読む）。</param>
+        internal static ContentUnitRun FromEnvironment(string prefix = "S44B1")
         {
-            var root = Environment.GetEnvironmentVariable("S44B1_ROOT");
-            if (string.IsNullOrWhiteSpace(root)) Assert.Ignore("S44B1_ROOT is not set; this case runs only from tools/s44b1-content-units.ps1.");
-            if (!Path.IsPathRooted(root)) throw new InvalidOperationException("S44B1_ROOT must be an absolute path: " + root);
-            return new ContentUnitRun(Path.GetFullPath(root), Environment.GetEnvironmentVariable("S44B1_RUN_ID") ?? "",
-                Environment.GetEnvironmentVariable("S44B1_PROCESS") ?? "");
+            var root = Environment.GetEnvironmentVariable(prefix + "_ROOT");
+            if (string.IsNullOrWhiteSpace(root)) Assert.Ignore(prefix + "_ROOT is not set; this case runs only from its driver in tools/.");
+            if (!Path.IsPathRooted(root)) throw new InvalidOperationException(prefix + "_ROOT must be an absolute path: " + root);
+            return new ContentUnitRun(Path.GetFullPath(root), Environment.GetEnvironmentVariable(prefix + "_RUN_ID") ?? "",
+                Environment.GetEnvironmentVariable(prefix + "_PROCESS") ?? "");
         }
 
         internal string RecordPath(string name) => Path.Combine(Records, name + ".json");
@@ -97,6 +99,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
     internal sealed class ContentUnitLogCapture
     {
         private readonly List<string> _messages = new();
+        private readonly List<string> _marks = new();
         private readonly bool _ignoredBefore;
         private int _errors;
         private int _exceptions;
@@ -115,6 +118,12 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
         internal int Exceptions { get { lock (_messages) return _exceptions; } }
         internal string[] Messages { get { lock (_messages) return _messages.ToArray(); } }
 
+        /// <summary>捕捉した印の log の行（<see cref="MarkPrefix"/> で始まる行）のうち、<paramref name="prefix"/> で始まる物の数（捕捉の陽性の対照）。</summary>
+        internal int Marks(string prefix) { lock (_messages) return _marks.Count(x => x.StartsWith(prefix, StringComparison.Ordinal)); }
+
+        /// <summary>印の log の行の頭。この頭の行は型によらず捕捉する。</summary>
+        internal const string MarkPrefix = "[osm-mark] ";
+
         internal void Stop()
         {
             if (_stopped) return;
@@ -125,6 +134,8 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
 
         private void OnLog(string condition, string stackTrace, LogType type)
         {
+            if (condition.StartsWith(MarkPrefix, StringComparison.Ordinal))
+                lock (_messages) _marks.Add(condition);
             if (type is not (LogType.Error or LogType.Exception or LogType.Assert)) return;
             lock (_messages)
             {
