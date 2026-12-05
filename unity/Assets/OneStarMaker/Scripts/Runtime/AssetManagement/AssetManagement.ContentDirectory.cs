@@ -35,6 +35,9 @@ namespace OneStarMaker.Runtime.AssetManagement
         internal async UniTask CloseContentDirectoryAsync()
         {
             var directory = RequireContentDirectory();
+            // load の gate を取る前に停止を通知する。単位の session で追加の待ちに入った load は gate を持ったまま待つので、
+            // 先に起こして受付の拒否で終わらせないと、close が gate を待つ死鎖になる。
+            directory.BeginStop();
             await _contentAssetLoadGate.WaitAsync();
             await _contentSceneLoadGate.WaitAsync();
             try { await directory.StopAndDrainAsync(); }

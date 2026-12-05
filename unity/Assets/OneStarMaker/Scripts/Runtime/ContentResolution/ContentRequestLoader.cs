@@ -66,6 +66,8 @@ namespace OneStarMaker.Runtime.ContentResolution
                 return await LoadAlreadyLoadedSceneAsync(request, result, options, ct);
 #endif
             RequireDirectoryPath(result);
+            if (FindProvider(result.Candidate!.ProviderId) is IContentCandidatePreparation preparation)
+                await PrepareAsync(preparation, result, ct);
             // ここから content 入口の呼び出しまで await を置かない（照合した directory から読むため）。
             var record = BindBeforeLoad(request, result, AssetOwner.Scene(request.LogicalKey).ToString());
             var handle = await _assetManagement.LoadContentSceneAsync(request.LogicalKey, record.Candidate.Representation, options, ct);
@@ -86,6 +88,8 @@ namespace OneStarMaker.Runtime.ContentResolution
 
             var result = await ResolveAsync(request, ct);
             RequireDirectoryPath(result);
+            if (FindProvider(result.Candidate!.ProviderId) is IContentCandidatePreparation preparation)
+                await PrepareAsync(preparation, result, ct);
             // ここから content 入口の呼び出しまで await を置かない（照合した directory から読むため）。
             var record = BindBeforeLoad(request, result, owner.ToString());
             var handle = await _assetManagement.LoadContentAssetAsync<T>(request.LogicalKey, record.Candidate.Representation, owner, ct);
@@ -99,6 +103,18 @@ namespace OneStarMaker.Runtime.ContentResolution
             if (!result.IsResolved)
                 throw new ContentResolutionException(result, ContentLoadRejection.None);
             return result;
+        }
+
+        /// <summary>
+        /// 採用した候補を、候補を返した供給元に読める状態へ整えさせる（まだ取っていない単位の取得・検証・登録）。照合の前に置く
+        /// （照合は整えた後の層を見る）。準備を持たない供給元の候補では呼ばない（今の経路に await を足さない）。
+        /// 呼び手の取消は取消の例外のまま通し、それ以外の失敗は <see cref="ContentLoadRejection.CandidatePreparationFailed"/> で包む（内の例外が理由）。
+        /// </summary>
+        private async UniTask PrepareAsync(IContentCandidatePreparation preparation, ContentResolutionResult result, CancellationToken ct)
+        {
+            try { await preparation.PrepareAsync(result.Candidate!, _assetManagement, ct); }
+            catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
+            catch (Exception ex) { throw new ContentResolutionException(result, ContentLoadRejection.CandidatePreparationFailed, ex); }
         }
 
         /// <summary>

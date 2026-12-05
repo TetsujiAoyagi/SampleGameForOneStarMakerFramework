@@ -79,6 +79,10 @@ namespace OneStarMaker.Editor.Build.Content
                 BuildContentReport.WriteOutcome(outcome, failure, isOverlay);
                 return failure;
             }
+            // 単位の宣言のある build だけが単位の build へ進む。宣言の無い build は下の 1 directory の経路をそのまま通る。
+            if (request.Units != null)
+                return new BuildContentUnits(_adapter, request, projection, identity, root, boundary, projectRoot, preflight, outcome,
+                    sourceHashes).Build();
             var published = false;
             BuildContentResult success;
             try
@@ -203,7 +207,7 @@ namespace OneStarMaker.Editor.Build.Content
         // junction・symbolic link の場合にリンク先（root の外でありうる）を消してしまう。そこで root から workspace までの
         // 各 segment と workspace の中の全 directory を先に調べ、reparse point が 1 つでもあれば何も消さずに失敗する。
         // リンクの中は辿らない。汎用の filesystem 防御ではなく、この削除経路のための検査に限る。
-        private static void ClearWorkspace(string boundary, string workspace)
+        internal static void ClearWorkspace(string boundary, string workspace)
         {
             if (!SamePath(boundary, workspace) && !Contained(boundary, workspace))
                 throw new IOException("Workspace escapes the approved root.");
@@ -244,21 +248,21 @@ namespace OneStarMaker.Editor.Build.Content
                                  !(c >= '0' && c <= '9') && c != '-' && c != '_'))
                 throw new ArgumentException("Content set must be a safe ASCII path segment.");
         }
-        private static string Child(string root, params string[] parts)
+        internal static string Child(string root, params string[] parts)
         {
             var result = Path.GetFullPath(Path.Combine(new[] { root }.Concat(parts).ToArray()));
             if (!Contained(root, result)) throw new IOException("Output escapes artifacts root.");
             return result;
         }
-        private static bool Contained(string root, string path) =>
+        internal static bool Contained(string root, string path) =>
             // 区切り文字を含めて比較し、"artifacts/bs2b-other" を子として誤認しない。
             Path.GetFullPath(path).StartsWith(Path.GetFullPath(root).TrimEnd(Path.DirectorySeparatorChar) +
                 Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase);
-        private static bool SamePath(string a, string b) =>
+        internal static bool SamePath(string a, string b) =>
             string.Equals(Path.GetFullPath(a).TrimEnd(Path.DirectorySeparatorChar),
                 Path.GetFullPath(b).TrimEnd(Path.DirectorySeparatorChar), StringComparison.OrdinalIgnoreCase);
 
-        private static void CopyDirectory(string source, string target)
+        internal static void CopyDirectory(string source, string target)
         {
             // Unity が作った内部 file の形式や一覧を解釈せず、directory 全体を成果物として複写する。
             Directory.CreateDirectory(target);
