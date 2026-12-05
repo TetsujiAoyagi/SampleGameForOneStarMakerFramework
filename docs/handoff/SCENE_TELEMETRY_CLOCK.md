@@ -4,7 +4,7 @@
 - type: slice; status: discovery C / independent review 待ち; revision: 1 凍結済み; risk: high（span の寿命・非同期と共有状態）
 - branch: codex/scene-telemetry-clock
 - implementation base commit: ab395dd6480bf239db6fd23f3ee712d542885cd4
-- implementation head commit: df2559a6f8586a26b3ff5403b14aa3b94fb96c12
+- implementation head commit: 70f66268b5811552a0afa4b4f19799ac91e2675e
 - A3 凍結記録: owner が 2026-12-05 の会話で「外部レビューblockerなし 凍結しよう」と明示承認。外部レビューの条件付き指摘を下記に統合した revision 1 を凍結; owner: repository owner; created: 2026-12-05; expires: 完了時; harvest to: telemetry 設計文書
 - Phase A snapshot / Phase B result / evidence: Artifact Storage にローカル固定済み（未昇格・受取側の別 fetch 未確認）。取得案内は同一 PC の既存 git 管理外引継ぎ案内 `scene-telemetry-clock` に置いた。C' 独立レビュー入力は凍結 snapshot、所見を含まない B result、完全 diff と T0/T1 の固定 evidence。C' 用判定 evidence bundle は判定 C の後に生成する。
 - 引継ぎ票: 次担当は別 session の発見 C と、所見を隔離した別 session の C' 独立レビュー。§0〜§8 と workflow の各担当範囲を読み、引き継ぐ commit・clean HEAD・implementation head を照合する。既存 git 管理外引継ぎ案内 `scene-telemetry-clock` の各 fetch guide から受取側が別 fetch し、期待 package hash・manifest・全 entry と必須内容を確認する。C' は PR・C 所見を読まない。Unity が必要なら指定 Editor / 実行環境を使い、読むレビューの後に判定 C が T2 を行う。未完の保存・欠測を成功にしない。
@@ -67,7 +67,7 @@
 ## 6. Phase B / 動作確認
 実装完了。span ごとに内部 clock と開始 tick を捕捉し、UTC と elapsed を独立させた。default span は旧 UTC 差分 fallback、public signature と asmdef は変更しない。実 SceneDirector → FinishSpan の正値・ゼロ対照で準備済み例外 instance、対象 identity、alert の種類と回数、Failed record を検証し、gate 解放・開始済み task の終端後に共有状態を復元する。clock、parent/child、copy、nested scope、異 thread、filter、Shutdown と UTC 逆行を確認。使用側の timestamp 差から duration を再計算する consumer は検索範囲では見つからず、instant record producer に elapsed から start UTC を作る経路はある。実装 session: Codex、モデル名は実行環境から確認できず。C / C'' とは別 session とする。
 
-T1: 11 fixture、88 Passed・failed 0・inconclusive 0、各成功 run の観測 complete。clock 6 件と Scene 21 件は `80bb0942143916046f4a76fa29fdcf73f4502e03`、他の fixture は `d42b257b562e8fc9db37432cc1360ac102603be1`、最終 AppTelemetrySpanTests 3 件は implementation head。これらの間の差分は計測用 test のみで、他 fixture の入力に届かないため再利用した。初回 clock は NUnit 属性の compile error で失敗・XML 欠測、修正後成功。allocation の初回 run は正の対照が 0 で失敗し、後続の profiler 測定へ変更。失敗 run の stdout は再実行時に同名上書きされ欠測、XML・step・observation・unity.log は保存。中間計測の profiler 値を byte と読んだ表記は誤りで採用しない。原結果と差分は固定 evidence に収録。
+T1: 11 fixture、88 Passed・failed 0・inconclusive 0、各成功 run の観測 complete。Scene 21 件は `80bb0942143916046f4a76fa29fdcf73f4502e03`、他の fixture は `d42b257b562e8fc9db37432cc1360ac102603be1`、最終 AppTelemetrySpanTests 3 件は `df2559a6f8586a26b3ff5403b14aa3b94fb96c12`、clock 6 件は implementation head。後続の差分は計測用 test と clock fixture の Shutdown assertion、HANDOFF のみで、他 fixture の入力に届かないため再利用した。初回 clock は NUnit 属性の compile error で失敗・XML 欠測、修正後成功。allocation の初回 run は正の対照が 0 で失敗し、後続の profiler 測定へ変更。失敗 run の stdout は再実行時に同名上書きされ欠測、XML・step・observation・unity.log は保存。中間計測の profiler 値を byte と読んだ表記は誤りで採用しない。原結果と差分は固定 evidence に収録。
 
 Unity 6000.6.9f1 Editor Mono / -nographics の base/head 比較（同一測定 code・各 1 万 span、scope/fake 除外）: struct 56 → 72 bytes、GC.Alloc current-thread event 数は filtered / full とも 70,000 → 70,000。新たな clock object の span ごとの allocation event は観測されず、既存 allocation は struct 拡大の影響を受け得る。filtered / full の Stopwatch ticks は base 317197 / 641571、head 409963 / 713139、frequency 10000000。並行 workload が異なるため所要時間差の因果・全 platform の保証は主張しない。UTC・elapsed 独立の record 契約を明記、wire schema は変更なし。
 
