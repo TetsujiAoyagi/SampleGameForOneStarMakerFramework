@@ -39,12 +39,34 @@ namespace OneStarMaker.Editor.Build.Content
     /// 契約: lock は持たず、後から書いた方が勝つ（同じ root の書き手は同時に 1 つを前提にし、破れても他の書き手の head を壊さない）。
     /// 取り消しの口は持たないので、呼び手は確定の後の最後の段で呼ぶ。置き換え（<c>File.Replace</c> か <c>File.Move</c>）が成功した時点が
     /// 成功で、その後の backup・別名の file の削除の失敗は診断に残すだけ。読み手に「head が無い」瞬間を見せない。
-    /// 今ある head が未対応の版か壊れている時は、書き換えずに失敗する（古い道具が新しい版の head を潰さない）。
+    /// 今ある head が未対応の版か壊れている時は、書き換えずに失敗する（古い道具が新しい版の head を潰さない）。版 1 と版 2 は互いに置き換えられる。
     /// </para>
     /// </summary>
     public static class ContentOriginHeadWriter
     {
+        /// <summary>単位に分けない目的 build の head（版 1）を書く。</summary>
         public static ContentOriginHeadWriteResult Write(string publishedDirectory) => Write(publishedDirectory, Operations.Default);
+
+        /// <summary>
+        /// 単位に分けて publish した revision の head（版 2）を、公開先（索引の directory の親）へ書く。head の digest は公開先の
+        /// <c>&lt;revision&gt;/revision.json</c> の bytes から作り、publish の結果の digest と違えば（publish の後に索引が変わった）書かない。
+        /// </summary>
+        public static ContentOriginHeadWriteResult WriteUnits(ContentUnitPublishResult published) => WriteUnits(published, Operations.Default);
+
+        internal static ContentOriginHeadWriteResult WriteUnits(ContentUnitPublishResult published, Operations operations)
+        {
+            if (published == null) throw new ArgumentNullException(nameof(published));
+            var indexPath = Path.GetFullPath(published.IndexPath);
+            var revisionDirectory = Path.GetDirectoryName(indexPath) ?? throw new ArgumentException("Index path has no directory.", nameof(published));
+            var root = Path.GetDirectoryName(revisionDirectory) ?? throw new ArgumentException("Index directory has no parent.", nameof(published));
+            var draft = ContentOriginHead.CreateUnits(File.ReadAllBytes(indexPath));
+            if (!string.Equals(draft.Head.manifestSha256, published.IndexSha256, StringComparison.Ordinal)
+                || !string.Equals(draft.Head.revision, published.Revision, StringComparison.Ordinal)
+                || !string.Equals(Path.GetFileName(revisionDirectory), published.Revision, StringComparison.Ordinal))
+                throw new ContentOriginHeadWriteException("The published revision index no longer matches the publish result: " + indexPath,
+                    Array.Empty<string>());
+            return WriteDraft(root, draft, operations);
+        }
 
         /// <summary>file の操作と待ちと時計。test は置き換えの失敗（部分失敗を含む）と並んだ書き手を注入する。</summary>
         internal sealed class Operations
@@ -82,6 +104,11 @@ namespace OneStarMaker.Editor.Build.Content
             var root = Path.GetDirectoryName(published) ?? throw new ArgumentException("Published directory has no parent.", nameof(publishedDirectory));
             var manifestPath = Path.Combine(published, "transport.json");
             var draft = ContentOriginHead.Create(File.ReadAllBytes(manifestPath), Path.GetFileName(published));
+            return WriteDraft(root, draft, operations);
+        }
+
+        private static ContentOriginHeadWriteResult WriteDraft(string root, ContentOriginHeadDraft draft, Operations operations)
+        {
             var headPath = Path.Combine(root, draft.RelativePath.Replace('/', Path.DirectorySeparatorChar));
             Directory.CreateDirectory(Path.GetDirectoryName(headPath)!);
             RejectUnreadableHead(headPath, draft.Head);

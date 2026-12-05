@@ -305,13 +305,15 @@ namespace SampleGame.DependOnAll.Editor.Build
                 : PlayAsLauncher.CheckLaunchConflicts(PurposeLaunchSettings.DirectoryPlayConfigKeys(declaration.RuntimeDefaults), commandLine);
             if (validateCandidate)
             {
-                var cacheRoot = VerifyPlayLauncher.ResolveCacheRoot(ContentDeliveryWindow.LoadSettings().cacheRoot);
+                // launcher と同じ設定の関数で読む（cache root・予算・取得元を入口と launcher で 2 つに読まない）。
+                var acquireSettings = ContentAcquireLauncher.LoadSettings();
+                var cacheRoot = acquireSettings.CacheRoot;
                 // 取得で選んだ base の記録（無ければ今の並び。読めなくても例外を漏らさず Warning になる）と、checkout の pin（あれば pin の組
                 // だけが候補。読めない pin は例外を漏らさず候補なしの理由になる）。
                 var selection = SelectUnlessAcquiring(ContentAcquireLauncher.IsRunning, () => PlayEntryCandidates.Select(cacheRoot, declaration,
                     VerifyPlayLauncher.Target, SampleGameBuildPurposes.FirstSceneOf,
                     ContentBaseSelection.Read(ContentBaseSelection.DefaultPath, cacheRoot, declaration.Name, VerifyPlayLauncher.Target),
-                    ContentPinFile.Read(ContentPinFile.DefaultPath, declaration.Name, VerifyPlayLauncher.Target)));
+                    ContentPinFile.Read(ContentPinFile.DefaultPath, declaration.Name, VerifyPlayLauncher.Target), acquireSettings));
                 facts.Candidate = selection.Candidate;
                 facts.CandidateFailure = selection.Failure;
                 facts.CandidateWarnings = selection.Warnings;

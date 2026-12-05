@@ -33,6 +33,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
     /// head の file と revision の所在を読んで答える取得元。呼ばれるたびに読み、状態を持たない。
     /// 配置の規約: head は <see cref="ContentOriginHead.RelativePath"/>、revision を指定した照会で head と違う revision は root の直下の
     /// revision の名前の directory。directory の列挙は使わない（cloud の object storage でも同じ形で答えられるように）。
+    /// <para>
+    /// 版 2 の head（単位に分けた revision）は、revision を指定しない照会にだけ形つきの entry で答える。revision を指定した照会では
+    /// head を版 1 の時だけ使い、版 2 の時は head が無い時と同じく <c>&lt;revision&gt;/transport.json</c> の所在で答える
+    /// （索引の digest を transport の digest として照合させない）。
+    /// </para>
     /// </summary>
     internal sealed class IndexedContentOrigin : IContentOrigin
     {
@@ -58,15 +63,16 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             {
                 return head.State switch
                 {
-                    ContentOriginHeadState.Present => ContentOriginAnswer.Found(ToEntry(head.Head!, true)),
+                    ContentOriginHeadState.Present => ContentOriginAnswer.Found(ToEntry(head.Head!, head.Form)),
                     ContentOriginHeadState.None => ContentOriginAnswer.NotFound(head.Reason),
                     _ => ContentOriginAnswer.Unavailable(head.Reason),
                 };
             }
-            if (head.State == ContentOriginHeadState.Present && string.Equals(head.Head!.revision, query.Revision, StringComparison.Ordinal))
-                return ContentOriginAnswer.Found(ToEntry(head.Head, true));
+            if (head.State == ContentOriginHeadState.Present && head.Form == ContentRevisionForm.Whole
+                && string.Equals(head.Head!.revision, query.Revision, StringComparison.Ordinal))
+                return ContentOriginAnswer.Found(ToEntry(head.Head, ContentRevisionForm.Whole));
 
-            // head と違う revision（または head を読めない時）は、root の直下の revision の名前の directory を所在にする。
+            // head と違う revision（または head を読めない時、head が単位の revision の時）は、root の直下の revision の名前の directory を所在にする。
             // 申告の digest はここには無い（pin で照合する経路だけが使う）。
             var opened = await _open(query.Revision + "/transport.json", cancellationToken);
             switch (opened.State)
@@ -121,8 +127,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             return ContentOriginHead.Read(bytes, query.ContentSet, query.Target);
         }
 
-        private static ContentOriginEntry ToEntry(ContentOriginHeadFile head, bool declared) =>
-            new(head.contentSet, head.target, head.revision, declared ? head.manifestSha256 : null, head.path);
+        private static ContentOriginEntry ToEntry(ContentOriginHeadFile head, ContentRevisionForm form) =>
+            new(head.contentSet, head.target, head.revision, head.manifestSha256, head.path, form);
     }
 
     /// <summary>host が組み立てる取得元の入口。</summary>
