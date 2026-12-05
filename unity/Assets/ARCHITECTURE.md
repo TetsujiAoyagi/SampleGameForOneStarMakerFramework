@@ -148,7 +148,7 @@ Game.Common ──→ Foundation, Runtime
 | §32 | アクセシビリティ入力自由度の低減（設計中。InputManager 待ち） | [32-accessibility-input-dof.md](Docs/Architecture/32-accessibility-input-dof.md) |
 | §33 | SampleGame 実証境界 — Season / Tunnel / 4 動詞（部分退役。空間は §34） | [33-sample-demonstration-boundaries.md](Docs/Architecture/33-sample-demonstration-boundaries.md) |
 | §34 | OnDemand の空間政策 — **到着契約**（未実装）。現状は §21 / `docs/streaming/` | [34-ondemand-spatial-policy.md](Docs/Architecture/34-ondemand-spatial-policy.md) |
-| §35 | 宣言からの Play 経路 — Play ボタンの入口、候補、pin の file、選んだ base の記録、Play を押した時の取得 | [35-declared-play-path.md](Docs/Architecture/35-declared-play-path.md) |
+| §35 | 宣言からの Play 経路 — Play ボタンの入口、候補、pin の file、選んだ base の記録、Play を押した時の取得、単位に分けた revision の入口 | [35-declared-play-path.md](Docs/Architecture/35-declared-play-path.md) |
 | — | Assembly 分割移行記録 | [migration-assembly-split.md](Docs/Architecture/migration-assembly-split.md) |
 
 ---

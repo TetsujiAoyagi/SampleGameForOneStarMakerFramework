@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-3。分け方の判断は §2.5）
-- status: `D`（判定 C GO・C' PASS（`49b4664b`）。Phase D の Evidence の確認と突合は §9 に済んだ。次は harvest の担当、その後に進行役が本書の削除・push・merge）
+- status: `D`（判定 C GO・C' PASS（`49b4664b`）。Phase D の Evidence の確認と突合、移送と harvest は §9 に済んだ。次は進行役が本書の削除・push・merge）
 - branch: `claude/content-unit-play-entry`（`develop` の `ab395dd6` から切った。PR の base は `develop`）
 - implementation base commit: `ab395dd6`（`develop`、2026-12-05。S4-4b-2 の merge（PR #240）と workflow V2（PR #241・#242）の後）。Phase B は開始の時の `develop` に base を取り直す（§4）
 - implementation head commit: `49b4664b`
@@ -20,7 +20,7 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の実行担当の生の証拠の bundle と、判断担当の照合 script と出力の bundle の 2 つ（task `s4-4b-3-content-unit-play-entry`）。取得案内は main checkout の git 管理外の取得案内の置き場
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。証拠の監査 1 巡目の blind bundle（172 file。規則の写し、凍結版の本書、所見を含まない Phase B の結果、完全 diff、判定 C の実行担当の生の証拠の bundle の全 file。head の tree は bundle に入れず commit `49b4664b` から作った）。取得案内は main checkout の git 管理外の取得案内の置き場にあり、進行役が別 process の `fetch` で取得と閲覧を確かめた（2026-12-06）。独立レビューの blind 入力は固定していない（scratchpad の packet を Codex に渡した）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase D の harvest の担当（進行役が起こす、非対話の CLI）。Phase D の保存・引渡し確認と突合は §9 に済んでいる。マージの判断は owner が済ませた（「事前の外部レビューで成立後はPhaseDすすめてよい」「PhaseDに進めて、問題なければマージして後始末して」、2026-12-06）。
+  - 次の Phase・役割: 進行役（本書の削除・push・PR 本文の Phase D の要約・merge・後始末）。harvest は §9「決定記録と harvest」に済んだ（下の 1〜3 は記録として残す）。Phase D の保存・引渡し確認と突合は §9 に済んでいる。マージの判断は owner が済ませた（「事前の外部レビューで成立後はPhaseDすすめてよい」「PhaseDに進めて、問題なければマージして後始末して」、2026-12-06）。
   - 次の作業:
     1. **移送:** 後続の入力を program（`docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md`）の「S4-4b-3 から移送した入力」へ理由つきで書く。対象: §7 の F-1・F-2、DR-1 の後続の入力（外部レビューの助言どおり「既存の二重障害の時の所有・再試行の契約」と「新しい経路の一次例外の保持」を分けて書く）、§8 の IR-F1・CP-F1〜CP-F5、§2.6 の後続の入力。今回の GO は合成 fixture での Framework の起動・供給と host の offline の接続についてで、実際の Play ボタン → 製品の initializer → UICommon / SceneResourceMap の通しは証明していない（S4-4b-5 へ引き継ぐ）ことも、後続の行に書く。§2.11 の公開面の欠けと S4-4b-7 → S4-4b-5 → S4-4b-6 の順を保つ。
     2. **harvest:** §0 の harvest to のとおり、恒久的に残す知見だけを公開文書へ移す（[ドキュメント方針](../../.agents/skills/osm-workflow/references/docs-policy.md) を先に全文読む）。35 章の単位の入口の箇条、13 章「DIST transport と disk cache の境界」「単位の索引と取得」「単位に分けた revision の登録」「まだ保証しないこと」、04 章 §4.7（起動の設定の key）、program §8 の S4-4b-3（完了に）・後続の行、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（入口から起動までを製品の経路で通した実測と、測り直しの driver `tools/s44b3-content-unit-entry.ps1` の起動）。凍結済みの契約を緩める読みを残さない。code の comment が本書を指していれば、harvest 先を指すように直してよい（comment だけ。製品の振る舞いを変えない）。
@@ -568,4 +568,16 @@ run id `r20261205-131847`（commit `49b4664b`、2026-12-05、driver `pwsh tools/
 
 ### 決定記録と harvest
 
-（Phase D の harvest の担当が書く。§0 の票）
+- 担当: Phase D の harvest の担当（Anthropic の Claude Code、Opus。進行役が起こした新しい session）。引き継ぐ commit `d5f11e1f` と worktree の HEAD が一致し、implementation head `49b4664b` は祖先で差は本書だけ、を確かめてから始めた。Unity は起動していない。
+- 移送（program `PLAY_CONTENT_RESOLUTION_PROGRAM.md`）: 「S4-4b-3 から移送した入力」を新設した。閉じた入力、今回の GO の範囲（合成 fixture での Framework の起動・供給と host の offline の接続まで。Play ボタン → 製品の initializer → UICommon / SceneResourceMap の通しは S4-4b-5）、§2.11 の素の project の公開の経路の欠け 2 つ（順序は S4-4b-7 → S4-4b-5 → S4-4b-6 のまま）を書き、後続を次へ振った。S4-4b-7: 欠け (a) と `WriteUnits` の呼び方。S4-4b-5: (1) 製品の initializer の通し（D-14）、(2) DR-1 のうち「新しい経路の一次例外の保持」、(3) IR-F1・CP-F3（Start の record の head の検査と遮断の真偽値）。次に判定 C を行う行（S4-4b-7 か S4-4b-5 の A1）: CP-F1・CP-F4・CP-F5（M の検査の場所の diff、M-8 型の検出の根拠、AC-B6・AC-D1 の生の出力）。S4-4b-4: 拒否の 1 か所（D-9 (e)・§2.8）。S4-3b-2: HTTP の取得元と HTTP の key（B 適応 10）。S4-5: Player の拒否。U11: (an) 入口を Framework の Editor adapter へ移すか（§2.6、F-1 を同じ項に）、(ao) DR-1 のうち「既存の二重障害の時の所有・再試行の契約」、(ap) F-2。CP-F2 は U11 の既存の (ae) と同じなので足していない。外部レビューの助言どおり DR-1 の 2 つの面を別の受領先に分けた（一次例外の保持は単位の経路の小さな修正で、製品の initializer の単位の分岐を初めて通す S4-4b-5 が受ける。所有・再試行の契約は目的 build の経路と共有で、所有する行が無い）。§8 の S4-4b-3 の行を完了にし、§5.3 に結論を足し、S4-4b-4・S4-4b-5・S4-4b-7・S4-3b-2 の行の中身に新しい項を結んだ（S4-4b-7 の行は本書 §2.11 を指していたので移送した入力へ付け替えた）。program の harvest to に 35 章を足した。
+- harvest（公開面）:
+  - 35 章: 新しい箇条「単位に分けた revision の入口」（取得の操作の単位の段 D-6、進捗の view D-7、候補 D-9、置く値 D-10、重ねる経路の拒否 D-9 (e)、record の欄、確かめた範囲と §2.11 の公開の口）。既存の箇条のうち単位で偽になる文を直した（明示設定の行 4 に単位の 6 key、経路 Built の候補から単位の install を除く、Built + open scenes・local edits の拒否、取得の操作と結果、選んだ base の記録の `form`、pin の digest の意味 D-4 と単位の pin の候補）。冒頭の「中身を変えずに独立させた」の文は今は偽なので直した。
+  - 13 章: 「取得元と取得」の head（版 2・canonical の path・形・revision 指定の照会 D-2・D-3）、digest の出所（`ContentPin` の digest の意味 D-4）、調停の段 1（`UnitRevision`）。「単位の索引と取得」の取得（`Incomplete` の意味の修正 D-8）、進捗・索引の探し方・installed の組の検証の 3 項（D-7・D-5・D-9 の `VerifyInstalledSet`）と「まだ保証しないこと」（直った欠陥と、確かめた head・pin・進捗を消し、HTTP を残した）。「単位に分けた revision の登録」と供給と「まだ保証しないこと」の「呼び手は driver だけ」の文を起動の配線に直し、起動の時に読む entry の規約（D-14）に起動の失敗の形を足した。「18 章「宣言からの Play 経路」」へのリンクは 35 章へ付け替えた。
+  - 04 章 §4.7: 新しい段落「単位に分けた revision の起動の設定」（D-10・D-11、B 適応 1・3・4、DR-1 の現況の振る舞い）。同じく 18 章へのリンクを 35 章へ付け替えた。
+  - 18 章 §4 の単位の publish の「head は書かない（見つける形は無い）」の文は偽になったので、`WriteUnits` と 35 章へのリンクに直した（harvest to に無いが、同じ事実の 2 か所目）。
+  - 実測の事実: 新しい節「起動の key から単位の revision を始める（Editor、6000.6.9f1）」（§6 の動作確認の観測。判定の run は同じ導出の規則で一致）と、「測り直し」に driver `tools/s44b3-content-unit-entry.ps1` の起動と導出の規則の所在（commit `49b4664b` の本書 §5）。冒頭の範囲の段落に 1 文。
+  - `docs/README.md`（S4-4b-3 の完了の段落、program の harvest 先に §35）と `unity/Assets/ARCHITECTURE.md` の §35 の行。
+  - code の comment: `tools/s44b3-content-unit-entry.ps1` の冒頭の本書への参照 2 か所を、実測の事実の節と commit `49b4664b` の本書 §5 へ付け替えた（comment だけ）。製品の振る舞い・テスト・asmdef は変えていない。
+- harvest しなかった物: §5.1〜§5.4 の計画レビューの経過、§6 の T1 の経過と AC → test の対応表、§7・§8 の判定と監査の記録（git 履歴と PR #243 にある）。凍結済みの契約（§2）を緩める読みは書いていない（停止規則に当たる物は無かった）。
+- 機械検査: `pwsh tools/docs-audit.ps1` errors 0（警告 3 件は検査 3 の harvest の頃合いの通知で、本書・`DEBUG_COMMAND_VISION.md`・program の既存の物）。`pwsh tools/contract-audit.ps1` errors 0・warnings 0。
+- 未決事項: なし。

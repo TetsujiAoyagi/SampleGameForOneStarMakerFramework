@@ -2,7 +2,7 @@
 .SYNOPSIS
     S4-4b-3（単位に分けた revision を起動の key から始める）の Play の検証の case の列を実行する。
 .DESCRIPTION
-    判定 C の実行担当と B の出口の動作確認が呼ぶ driver（docs/handoff/CONTENT_UNIT_PLAY_ENTRY.md §5「操作・実行時・目視条件の検証経路」）。実機の検証の基盤
+    起動の key から単位の revision を始める観測の driver（docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md「起動の key から単位の revision を始める（Editor、6000.6.9f1）」と「測り直し」）。実機の検証の基盤
     （tools/Harness/Scenario.psm1）の上の scenario `s44b3` で、検証用の checkout X を 1 つ使い、
     Build → Start の順に、`run-tests.ps1 -Filter '^<case の完全名>$' -ExpectedTotal 1` を 1 case ずつ別の Unity process で走らせる。
     checkout の用意と事前確認、process の起動と終了の確認、patch の適用と復元、run の root と外部 root、証拠の置き場は基盤が持つ
@@ -14,7 +14,7 @@
     Start は、fixture の payload の source を消す S4-4b-1 と同じ patch を当てて走る。
     各 case の body は、基盤が失敗を記録しても、その case の record（Build は複製した bytes も）を evidence/<case>/<試行>/ へ退避してから戻る。
 
-    この driver は合否を判定しない。答えは判定の担当が record から読む（導出の規則は同じ HANDOFF の §5）。
+    この driver は合否を判定しない。答えは判定の担当が record から読む（S4-4b-3 で使った導出の規則は git の commit 49b4664b の docs/handoff/CONTENT_UNIT_PLAY_ENTRY.md §5）。
     exit 0 は基盤の操作が全て通り、選んだ case が最後まで走ったことだけを示す。
 .PARAMETER RunId
     run の id（英数字と間の . _ -、32 文字まで）。Unity 側の record にも同じ値が入る。省けば UTC の時刻から作る

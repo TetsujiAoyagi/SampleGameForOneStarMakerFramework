@@ -452,7 +452,7 @@ publish は manifest に、base の build の時点の root ごとの依存閉�
   公開の前に、索引の entry の一覧が各単位の manifest の `index` と build の時に記録した単位の root の entry と一致することを確かめる。
 - **やり直し:** 同じ result の publish のやり直しで単位の公開物が既に在る時は、その `transport.json` の digest が今回の値と同じなら再利用し、違えば失敗する（索引は公開しない）。
   比べるのは `transport.json` の digest だけで、公開済みの `content/` の file の中身は見ない。公開済みの file の外部での削除・改ざんは、取得の時の検証で見つかり、再公開で直す。
-- **head:** 単位の publish は取得元の head を書かない（head は 1 directory の publish の物で、取得元の head と pin の file から単位の revision を見つける形は無い）。
+- **head:** `PublishUnits` 自身は取得元の head を書かない。単位に分けた revision の head（版 2。[13 章](13-resource-system.md)「取得元と取得」の head）は、呼び手が publish の結果を `ContentOriginHeadWriter.WriteUnits(result)` に渡して書く。head の digest は公開先の `<revision>/revision.json` の bytes から作り、publish の結果の digest と違えば（publish の後に索引が変わった）書かない。置き換えと失敗の規則は下の head の書き手と同じで、版 1 と版 2 の head は互いに置き換えられる。今の呼び手は test だけで、製品の入口（menu）は無い。head と pin の file から単位の revision を選ぶ入口は [§35](35-declared-play-path.md)「単位に分けた revision の入口」。
 
 consumer は manifest の contentSet/revision、固定 target `StandaloneWindows64-Player`、互換 schema と
 受信 bytes の digest を照合する。配信層は logical key、Variant、Unity Object の依存解決を再実装せず、
