@@ -9,5 +9,7 @@
 - コメントには、コードだけでは復元しにくい契約、判断理由、変更時の注意を残す。特に寿命・所有者・選択数・失敗境界や、一見省けそうな例外処理の理由を説明する。処理をそのまま言い換えるコメントや行数を満たすためのコメントは増やさない。読者に通じないスライス略号だけで説明せず、対象と理由を通常の言葉で書く。
 - Unity Editor、Scene、Prefab、Addressables等を扱う場合は `../../osm-unity-editor/SKILL.md` を先に読む。
 - 対象を限定した Editor 操作とコンパイル確認は Phase B で行ってよい。Unity バッチテストと Addressables ビルドの実行・判定は Phase C の責任とし、H2未適用のPhase Bでは実行しない。H1適用済みのArtifacts/Harness作業は完了引渡し時に関連offline suiteのB exitを通す。中間commitやWIP救援にB exitを要求しない。B限定のUnityテストは、A3で実行経路と対象集合を凍結したtaskに限る。完了済みH2cの実例（承認profile、初回疎通の扱い、固定記録の入口）は [Harness README](../../../../tools/Harness/README.md#h2c-unity-pilot) を正とする。完了時に未実行を明記する。
+- 一部の検証や Evidence 保存が失敗した場合、その失敗を成功にせず、owner の指示・凍結条件・停止規則・権限と調査予算の許す範囲で原因を調べ、失敗に依存しない実装・限定検証を続ける。例: Evidence stage の `unconfirmed` は保存未成立だが、それだけではコードの完成や許可済み T1 を止める根拠にならない。再試行は対象操作の回復・再送規則に従う。
+- 作業量や証拠不足だけを理由に未完成のまま Phase B 完了や次工程への正式引継ぎとしない。指定された session 分割や中間 WIP の救援は妨げない。停止条件や外部依存で本当に進められない場合は、何がどの作業を止めるか、実施済みと未実施、保存状態、再開に必要な具体的な入力・手順を残す。dirty tree は固定済み引継ぎと呼ばず、未完成を Phase B 完了として PR の状態に書かない。
 - 実装を終えたら `pwsh tools/contract-audit.ps1` を実行する。Editor のコンパイル確認を行えなかった場合は、その未確認を明記する。
 - B の session は B の出口で commit し、§0 の implementation head 欄と引継ぎ票（取得案内の所在を含む）を書いて終える（欄の書き方と引き継ぐ commit の SHA の渡し方は [引継ぎ票](phases-and-handoff.md#引継ぎ票)。PR が存在する間は状態ブロックも更新する）。push は [公開点](publish-and-history.md) の規則に従う。判定 C の実行や C' の起動を担わない。判定 C の照合 script も書かない。B の出口で実装を PR へ push する（[工程](flow.md#工程)）。引継ぎ票の次の担当は、動作確認の対象があれば動作確認、無ければ発見 C と独立レビュー（`risk: normal` で省くなら発見 C だけ）とする。
