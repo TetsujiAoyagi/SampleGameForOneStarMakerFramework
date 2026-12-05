@@ -1,0 +1,313 @@
+# 単位に分けた base に手元の編集の上書きを重ねる — S4-4b-4
+
+## 0. メタデータ
+
+このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
+
+- type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-4。分け方の判断は §2.5）
+- status: `A`（A3 統合案。外部計画レビューの前）
+- branch: `claude/content-unit-overlay`（`develop` の `0ab96e51` から切った。PR の base は `develop`）
+- implementation base commit: `0ab96e51`（`develop`、2026-12-06。S4-4b-3 の merge（PR #243）の後）。Phase B は開始の時の `develop` に base を取り直す（§4）
+- implementation head commit: `未固定`
+- A3 凍結記録: `未凍結`
+- risk: `high`（program の行のまま。公開の口（`ContentUnitAcquisition`・`ContentOverlayPlanner`）に member を足し、起動の設定の契約（key の排他と新しい key）を変え、session の層・影・解除の順と、gate の延長に上書きの層を足す）
+- owner: root（依頼者）
+- created: 2026-12-06
+- expires: 2027-01-31、または Phase D で harvest・削除した時点
+- harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」「単位に分けた revision の登録」「単位の追加」「単位の索引と取得」、[18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「上書きの build と逆引き」と §4「単位に分けた build」（:195 の「Editor の Play の入口と SampleGame は単位を使わない」は S4-4b-3 の後から古い）、[35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「単位に分けた revision の入口」の「重ねる経路」、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7（上書きの起動の設定と単位の起動の設定の排他）、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §5.3・§8 の S4-4b-4 と後続の行、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（単位の base に上書きを重ねた Play の実測）
+- Phase A snapshot の取得案内・状態: 不要の見込み（A3 凍結 script・機械向けの期待値 file を置かない。合成の場合と期待の答え、誤った実装の patch の M-1〜M-17 は本文 §5 にあり、判定 C の照合 script と patch は判定 C が凍結版の本文から書く）。A3 で確定する
+- Phase B result snapshot の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: 未生成
+- 引継ぎ票:
+  - 次の Phase・役割: Phase A の外部計画レビュー（Draft PR の 1 巡目は全体を読む）と、その採否の反映（主担当）。反映の後に照合の試行（§5）をして、owner の凍結を受ける。
+  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックで渡す）。implementation head は `未固定`。
+  - 読む範囲: 本書の全節。
+  - 必要な権限: repo の読みだけ（反映は主担当が commit）。Unity・Artifact Storage・資格情報は要らない。
+  - 停止規則: 外部計画レビューの 2 巡目以降の指摘が計画を止められるのは、常時契約への違反か、不変条件を破る具体的な順序を示した時だけ（flow.md「計画の外部レビュー」）。
+  - 引き渡さないもの: なし。
+
+### 実測の方法
+
+- base `0ab96e51` の main checkout（clean）で code と文書を読んだ。行数は `wc -l`。Unity は起動していない。
+- 計画の入力: program §5.3（「上書きの方式を選ぶ理由と見直しの条件」「同じ revision の単位を load の後に足す実測」の O-B・R、S4-4b-1〜S4-4b-3 の実証）、§8 の S4-4b-4・S4-4b-5・S4-4b-6・S4-5・S4-3b-2・S4-4d の行、「S4-4b-1 から移送した入力」の S4-4b-2 の (4)、「S4-4b-2 から移送した入力」の S4-4b-4 の項、「S4-4b-3 から移送した入力」の S4-4b-4 の項。13 章「base と上書きの登録契約」「単位に分けた revision の登録」「単位の追加」「単位の索引と取得」、18 章「上書きの build と逆引き」「配信用 transport の公開境界」、35 章「宣言からの Play 経路」の経路 Built + local edits と「単位に分けた revision の入口」、04 章 §4.7、実測の事実の「同じ revision の単位を load の後に足す」。
+- 合成 fixture の参照は `unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/Fixture/` の YAML の guid を読んだ: `SceneU1`（単位 `U1`）と `SceneU2`（単位 `U2`）はどちらも `TexCommon`（`Boot` の folder）を直接参照し、`TexU1`・`TexU2` は他から参照されない。
+
+## 1. 目的と対象外（A0）
+
+- 目的: 単位に分けて publish した revision を base にした時も、Play の入口の経路 Built + local edits と Built + open scenes で、手元の編集を今と同じ規則で同じ Play に載せられるようにする。上書きを重ねた Play で後から足した単位が編集の版を隠さず、編集の載り方（どの root が上書きの版で出るか、作り直せない root の分類、記録した base 以外に重ねない照合）は単位に分けない base に重ねた時と同じで、Play の前に取るのは bootstrap の組と上書きの正しさに要る単位だけにとどめる。利用者は base が単位に分かれているかを意識して操作を変えない。
+- 利用者: SampleGame の開発者（担当外の source を手元に持たない部分 checkout を含む。Editor で経路を選んで Play ボタンを押す人）。
+- 対象外:
+  - Player（遊べる Player の上書きの起動 `PlayerOverlayLaunch` と、Player で単位の revision を起動すること。S4-5）。Player の起動は今のまま単位の key を拒む。
+  - SampleGame を単位に分けて build すること（S4-4b-5）、単位の build・publish・head の製品の入口（S4-4b-7）。本スライスの単位の revision は合成 fixture だけで作る。
+  - HTTP の取得元から単位と単位の記録を取る経路の実測（S4-3b-2）。経路は同じ相対 path の読みで、本スライスは手元の directory の取得元だけを測る。
+  - 先読みの policy、別の単位の並列の取得（S4-4b-6）。
+  - Domain Reload 有効の Play と Play の中の reload での層の寿命（S4-4d）。
+  - 上書きの積み直し（identity の違う上書きを単位の後に登録し直す形。S4-4b-0 の R）と、2 つ以上の上書き。
+  - cache の保持と修理、索引の写しの掃除の既知の欠け（S4-3c-2）。
+- 現況（base `0ab96e51`）:
+
+| 部品 | 今あるもの | 単位の base に上書きを重ねる時に足りないもの |
+|---|---|---|
+| 入口の判定（`PlayEntryDecision.Decide`、497 行） | 単位の候補で経路 Built + open scenes・Built + local edits を rule `UnitRevisionCannotCarryScenes` で拒む（:283-286） | 拒否を外す先が無い |
+| 上書きの段（`PlayEntryInterceptor.RunOverlay`、`SampleGameContentBuild.OverlayPorts`、`PlayEntryOverlay.Run`） | 目的 build の `ContentInstallResult` を base として port に閉じ込める。単位の候補は `Install == null` で例外になる（Interceptor :167-175） | 単位の base を渡す形が無い |
+| 上書きの計画（`ContentOverlayPlanner.Plan`、225 行） | base の `transport.json` を 1 つ読み、`sourceFiles`・`sourceClosure`・`index` と base の identity（contentSet・revision・target・manifest の digest・宣言の名前）を得る | 単位の記録は単位ごとの `transport.json` に散り、各単位の閉包に絞られている（`ContentTransportPublisher.StageDirectory`）。1 つの単位だけを読むと、他の単位の root は記録に無いので編集が無くても `NotInBase` として上書きに入る（:151） |
+| 単位の記録の在処 | installed の単位の `transport.json` だけ。索引 `revision.json` は単位ごとの root の key と manifest の digest と複製の GUID を持ち、`sourceFiles`・`sourceClosure` は持たない | bootstrap の組の外の単位の記録が手元に無い |
+| 起動の判定（`ContentOverlayStartup.Decide` → `ContentUnitStartup.Decide`、`AbstractApplicationInitializer` :1256-1343） | 上書きの判定は installed の pair が無ければ拒む。単位の判定は上書きの 3 key との同時を排他の key で拒む（`ContentUnitStartup` :101-105, :123-125） | 単位の起動と上書きを同時に受ける形が無い |
+| 単位の登録（`ContentDirectorySession.RegisterVerifiedUnits`、`ContentDirectoryLayers.RegisterUnits`・`AppendUnits`、574 行） | 単位の層だけを受ける。上書きの引数は拒む（Session :200-202）。追加は層の列の末尾（:326）。native の id の重なりは単位の間だけ見る | 上書きの層、上書きの影、単位の後から足す層と上書きの関係 |
+| 上書きの登録（`RegisterVerifiedWithOverlay`、`ContentDirectoryLayers.Register`） | base 1 つ（`VerifiedInstalledRevision`）と上書き 1 つ。照合は 5 欄（`BuildContentOverlayBase.FindMismatch`）、影は base の entry だけ（`ComputeShadow`、:352-358）。`.u.` の identity を拒む（:99-103） | 単位の revision の identity との照合（manifest の digest の代わりに索引の digest） |
+| 解決（`ContentDirectoryLayers.Resolve`、:373-414。`RegisteredDirectoryRoute`・`RegisteredUnitsProvider`） | 単位の session は索引の `FindUnitOf` で単位の層を選び、上書きを見ない。route は単位の session で単位の供給元だけを作る | 上書き → 単位の順の解決、上書きの候補の identity と由来 |
+| gate（`ContentRevisionGate`） | 単位の登録だけ `Extend` できる。base と上書きの登録は延長できない | 単位の登録に上書きの層を足す |
+
+- UC ごとの利用者の入力:
+
+| UC | 利用者が選ぶ・入れるもの | 機械が決めるもの | 誰がいつ | 目的からの正当化 |
+|---|---|---|---|---|
+| U1: Play ボタン（Built + local edits、単位の base） | RunPurpose と経路（今のまま）、未保存の asset の確認への答え（今のまま） | 単位の候補、単位の記録の和、計画、上書きの要る単位の集合、起動の key | 利用者: 実行時の操作。機械: 自動導出 | 今の操作のまま単位の base に編集を載せる。要る単位の集合を利用者に選ばせない |
+| U2: Play ボタン（Built + open scenes、単位の base） | RunPurpose と経路（今のまま） | 単位の候補、複製、起動の key | 同上 | 同上 |
+| U3: 取得の操作・依頼・Play を押した時の取得 | 今のまま | 単位の記録の写しを置くこと | 機械: 自動導出 | 計画に要る記録を、利用者の操作を足さずに揃える |
+
+自己点検: 目的は「操作を変えない」。利用者の新しい入力は 0。上書きの要る単位の集合は計画が導き、利用者は書かない。
+
+## 2. 意思決定と受け入れ境界
+
+### 2.1 用語
+
+- **単位の base:** 単位の候補（35 章「単位に分けた revision の入口」の「候補」）として選んだ単位の revision。同一性は索引の digest。
+- **単位の記録:** 単位の `transport.json` の `sourceFiles`・`sourceClosure`・`index`。各単位の閉包に絞られている（18 章「配信用 transport の公開境界」）。
+- **記録の和:** 索引の全ての単位の記録を 1 つの base の記録として合わせた物（D-3）。
+- **記録の写し:** 単位の `transport.json` の bytes を cache に置いた物。`<cache root>/indexes/<contentSet>/<revision>.units/<unit>.json`（D-2）。
+- **上書きの要る単位:** 上書きを登録する前に登録しておかないと、後から足した時に上書きの版を隠しうる単位（D-5）。
+- **起動の組:** bootstrap の組 ∪ 上書きの要る単位 ∪ その祖先。上書きのある単位の Play で、上書きの層より前に登録する単位。
+- **後から足す単位:** 起動の組の外で、Play の途中の要求で供給が足す単位。上書きの層より後に登録される。
+
+### 2.2 理想の形と根（計画の測り方）
+
+- **理想:** 単位の base に重ねた Play は、同じ source の状態から作った目的 build に重ねた Play と、どの要求にも同じ版を返す。取得は単位の利点を保ち、上書きの正しさに要る単位だけを Play の前に揃える。
+- **根:** Unity は同じ id の物を後から登録した directory から読み（実測の事実「同じ id で中身の違う file を持つ 2 つの directory の登録」）、登録の順を指定する口が無い。単位を後から足すと、その単位が上書きと同じ id の物を持つ時だけ上書きの版を隠す（S4-4b-0 の O-B）。もう 1 つの根は、上書きの計画が base の全ての root の記録を要するのに、単位の publish がそれを単位ごとに絞って散らしたこと。
+- **距離:** 隠すのは「同じ id の物を持つ単位」だけなので、その単位を上書きより先に登録し、それ以外の単位だけを後から足せば、理想と同じ答えになる見込み。同じ id を持たない単位を後から足しても先の層の物が変わらないことは、S4-4b-0 の D1（key で引く祖先の物は子の単位を足しても 1 つの実体のまま）と S4-4b-2（追加の前に載せた物は変わらない）で間接に示されたが、上書きの層の上に足した形は測っていない。判定 C の E1 がこれを直接測る（§2.7 の答えの写し方）。
+- **退けた形:** (i) 上書きのある Play は全ての単位を起動の時に登録する: 理想の答えは出るが、単位の利点（Play の前の取得を減らす）を上書きの Play でだけ捨てる。E1 が不成立の時の後退先として残す（§2.7）。(ii) 上書きを単位の追加のたびに積み直す（S4-4b-0 の R）: 同じ build 名の写しは拒まれ、identity の違う上書きは測っていない。撤去の条件は program の行のとおり（identity の違う積み直しを測って成り立った時か、Unity が登録の順を指定する口を持った時）。(iii) 上書きのある session で単位の追加を禁じる: base だけにある単位の Scene が `EntryMissing` になり、Play が成り立たない。
+
+### 2.3 設計の決定（担当が決めた物。理由つき）
+
+- **D-1 上書きのある session でも単位の追加を許す。ただし起動の組の外の単位だけ。** program の行が A1 に委ねた問いの答え。上書きの要る単位は起動の時に上書きより先に登録し、追加は起動の組の外の単位だけが通る。理由: §2.2。後から足す単位が上書きの root の entry と同じ native の id の root を持つ時は、追加の検査が組を巻き戻して失敗する（D-7。D-5 の導出が正しければ起きない、防御の検査）。この検査を通った単位の層には影が生じない（影と検査は同じ root の entry の同じ id の比べ方 `SameNativeId` を使う）。
+- **D-2 単位の記録の写しを、取得の操作が組の取得の後に置く。** 公開の `ContentUnitAcquisition` に `StoreUnitRecordsAsync(sources, store, index, token)` を足し、索引の全ての単位の `<単位の identity>/transport.json` の bytes を取得元の列から読み、索引の `manifestSha256` で照合して `indexes/<contentSet>/<revision>.units/<unit>.json` に置く。置き場の規則は索引の写し（`WriteRevisionIndex`）と同じ: cache の transaction の中で一時 file と rename、同じ bytes なら書き直さない、install と同じ規則で予約して使用量に数え、予約は呼び手が渡した組（bootstrap の組と登録済みの単位）を追い出しから守る、その revision の最後の単位を追い出す同じ transaction で索引の写しと一緒に消す（`RemoveRevisionIndexIfLastUnitUnsafe` を広げる）。content の file は開かない。読む口は internal の `ReadUnitRecords(store, index)`（呼ぶのは Framework の計画だけで、Runtime は `OneStarMaker.Build.Content` に internal を公開している）で、単位ごとに写しか installed の `transport.json` を索引の digest で照合し直し、どちらも無い・合わない単位を「記録なし」で返す（写しを根拠にしない）。呼ぶのは Editor の取得の操作の単位の段（`ContentUnitAcquireStep`。きっかけによらずここを通る）で、組の取得が `Acquired` の後に 1 回呼ぶ（失敗は取得の結果を変えず Warning と取得の attempt に残す）。`AcquireAsync` の意味（選んでいない単位の file を開かない）は変えない。理由: 計画は全ての root の記録を要するが、bootstrap の組の外の単位の content は取りたくない。記録は単位の manifest にあり、索引が digest で結んでいるので、新しい publish の形を足さずに検証できる。索引に閉包を写す案は、索引の版を上げて全単位の閉包を 1 file に戻し、4 MiB の上限の問題を索引に持ち込むので退けた。
+- **D-3 記録の和を 1 つの base の記録として計画に渡す。** Framework の Editor に internal の `ContentUnitBaseRecord`（新しい file）を置き、索引と単位ごとの記録から 1 つの base の記録を作る: `sourceFiles` の和、`index` の和、`sourceClosure` は root と asset の和を取ってから group を振り直す（group の番号は単位ごとに振られ、同じ asset が単位ごとに別の group に入るのが正しい記録の形なので、group は比べない。`ContentSourceClosureRecord.Create` と `ContentTransportPublisher.StageDirectory` の絞り方）。作った記録は今の `ContentSourceClosureRecord.Read` の検査（root の GUID の一意、asset の path が `sourceFiles` にある、root の集合が `index` と等しい）にそのまま通す。和の矛盾は `Invalid`: 同じ path（大文字小文字を無視）の `sourceFiles` が単位の間で違う sha256、同じ GUID の asset が違う path、`index` の和が索引の root の和と違う、宣言の名前が単位の間で違う。どれかの単位の閉包の記録が版 0（`sourceFiles` はある）なら和は `Missing`、未対応の版なら `Unsupported`（今の目的 build の規則 `RecordMissing`・`RecordUnsupported`・`RecordInvalid` がそのまま当たる）。**単位の記録そのもの（`transport.json`）が無い・照合に合わない単位があれば、計画は例外で止まる**（`sourceFiles` も欠けるので、目的 build の版 0 と同じ分類にならない。入口は `Blocked` で、理由に単位の名前と「取得の操作をやり直す」を書く。S4-4b-4 より前に取った cache はこの形になる）。base の identity は（contentSet、revision、target、索引の digest、宣言の名前）。公開の `ContentOverlayPlanner.Plan` に単位の base を受ける overload（`ContentUnitOverlayBase`: cache root・contentSet・target・revision・索引の digest）を足し、今の目的 build の overload と同じ internal の芯（manifest を読んだ後の段）を通す。目的 build の overload は今の読みの検査（`ReadBase` の digest と contentSet・revision・target の照合）を芯の外で保つ。理由: 計画の分類・逆引き・再利用の key を単位のために別に書かない（同じ規則が同じ答えを出すことを判定の比較の正本にする。§2.5 の AC-P1）。
+- **D-4 上書きの記録は単位の revision の identity で書き、照合する。** 上書きの build は `BuildContentRoot.OverlayBase` の 5 欄に（contentSet、revision（`.u.` の無い名前）、target、索引の digest、宣言の名前）を書く。`BaseManifestSha256` の欄の意味は「base の revision の入口の file の SHA-256」と読む（S4-4b-3 の D-4 で pin・head・記録の digest を揃えた読みと同じ。目的 build なら `transport.json`、単位の revision なら `revision.json`）。欄も型も足さない。登録は単位の session の `VerifiedUnits`（contentSet・revision・target・索引の digest）と単位の root の宣言の名前（全単位で同じ）を、今の値を個別に受ける `BuildContentOverlayBase.FindMismatch` の overload（:88）で 5 欄とも ordinal で比べる。目的 build の記録を持つ上書きを単位の base に重ねる、逆に単位の記録を持つ上書きを目的 build に重ねる時は、digest の欄で `OverlayBaseMismatch` になる（2 つの file の digest は等しくなりえない）。理由: 公開の型を変えずに「記録した base 以外に重ねない」を保つ。
+- **D-5 上書きの要る単位の導出。** 計画が `BuildRequired` の時、記録の和から次の集合を作る: 上書きに入れる root の asset の GUID と、編集の検出（`ContentOverlayEditDetection`）が `Changed`・`Moved` とした asset の GUID の和を G とし、単位ごとの記録の閉包（その単位の全ての root の閉包の asset の和。単位の directory に写る物はこの和に入る）が G と交わる単位の集合を R とする。起動の組 = WithAncestors(bootstrap ∪ R)。記録の和が `Present` でない時（D-3 の `Missing`・`Unsupported`・`Invalid`）は R を索引の全ての単位にする（要るか示せない時は少なくしない）。導出は記録の和と別の internal static `ContentUnitOverlayRequirement`（新しい file）に置く（記録の和は publish の形式に従い、R は Unity の登録の事実（E1 の答え）に従って変わる。E1 が否定された時の後退先も R だけを変える）。計画の結果（`ContentOverlayPlan`）に単位の base の時だけ `RequiredBaseUnits`（起動の組そのもの。bootstrap の組を含み、登録の順）を持たせる。理由: 後から足した単位が上書きの版を隠すのは、その単位の directory に上書きと同じ id の物がある時だけで、単位の directory の中身は閉包の和で決まる（18 章 §4。開発の複製は直接参照する単位の全てに写る。閉包は推移的なので、編集した asset に依存する物を持つ単位は編集した asset の写しも持つ）。上書きの root と同じ id の物（root の asset の写し）と、編集した asset の写し（作り直せない root の単位に写っていても）を持つ単位が R に入るので、R の外の単位を後から足しても、上書きの root と編集した asset の版は変わらない。R の外の単位が持つ編集していない共有の asset の写しは、後から足すと id で引く経路がその単位の写しになりうるが、値は base と同じで、実体の同一性は今の契約でも保証しない（13 章「単位に分けた revision の登録」の「保証しないこと」）。script をまとめた file は単位の間で native の id が衝突し bytes が違う（S4-4b-0 の D1）が、閉包の asset ではないので G・R に数えない。単位を後から足しても script を持つ物の class と値が正しかったのは S4-4b-0 と S4-4b-2 の実測の範囲で、上書きの層の上に足した形は E1 の `GroupData` の欄が測る。上書きだけが使う script の型（base に無い型）は測らない（§2.8）。
+- **D-6 起動は bootstrap の組を登録し、供給で起動の組の残りを足してから上書きを足す。** 起動の key に `content:unitOverlayBaseUnits`（起動の組から bootstrap の組を除いた単位の名前を登録の順に `,` で連ねた値。空でよい）を足す。key の組み合わせの判定は `ContentUnitStartup.Decide` に集める: 単位の 6 key があれば、上書きの 2 key（`editor:contentOverlayPath`・`editor:contentOverlayIdentity`）と新しい key を settings に入れて返し、新しい key は上書きの 2 key がある時だけ受ける（無ければ `InvalidConfiguration`）。`editor:contentOverlayDigest` と installed の pair・`directoryPath` は今のまま単位の key と排他。initializer は単位の key がある時は `ContentOverlayStartup.Decide` を呼ばない（上書きの判定の installed の pair の要求は目的 build の上書きのために今のまま残す）。起動の段は 2 つに分ける: (1) `ContentUnitStartup.Install` が bootstrap の組を `RegisterVerifiedUnits` で登録し、`InstallContentDirectory` と `AttachUnitSupply` をして（今のまま）session を返し、initializer がその場で `_contentDirectorySession` に持つ（以後の Play 停止・起動の失敗の後始末が今の経路でこの session を解除する）。(2) initializer が新しい internal の段 `ContentUnitStartup.StackOverlayAsync(session, settings, _cts.Token)` を await する: 新しい key の各単位に供給の `EnsureRegisteredAsync` を順に呼んで待ち（祖先は供給が足す。取得は今の供給と同じく cache にあれば取得元を開かない）、その後 `AppendOverlayInSection`（D-7）を呼んで結果を返す。initializer が上書きつきの登録の行（`ContentOverlayPlayConfig.RegisteredLogMarker`。`baseRevision` は revision）を出す。(2) のどれかが失敗したら起動の失敗で、今の起動の失敗の後始末（session の close。close の解除が失敗したら Play 停止の解除と巻き戻しの保留に渡す）を通り、単位だけの Play へやり直さない（今の上書きの規則と同じ）。どの段も最初の Scene と asset の load の前に終わる。理由: 起動の組の install を Editor の入口に持たせると、取得の待ち（`PlayEntryTransaction` の `Acquiring`）を計画の後にもう 1 つ足すことになる。供給は既に起動が付けており、取得・検証・lease・追加の all-or-nothing と停止を持つ。Runtime が network から起動しない契約（13 章「DIST transport」）は、取得元の列が起動の key で渡され、Play の途中の取得と同じ口を通るので変わらない（S4-4b-2 で Play の途中の取得として受け入れた形を、起動の段の待ちに使うだけ）。session を (1) の直後に initializer が持つのは、(2) の待ちの間の Play 停止で供給と登録を今の停止の経路が止めて解除するため（A2 の Runtime の反証の指摘。持たないと停止しても登録と gate が残り、次の Play が `RevisionBusy` になる）。
+- **D-7 上書きの層は単位の session の区間で足す。** `ContentDirectorySession` に internal の `AppendOverlayInSection(overlayPath, overlayIdentity)` を置く。上書きを単位の session に足す口はこれだけで、`RegisterVerifiedUnits` の上書きの引数の拒否（Session :200-202）は残す。通る条件: 単位の session、上書きの層がまだ無い、受付が止まっていない、発行中の native の処理と生きている token が 0（最初の load の前であることを前提の検査にする）、上書きの identity が単位の形（`.u.`）でない。外れれば `InvalidConfiguration`。区間（main thread、`await` を挟まない）で、gate の `Extend`（単位の登録なので層の種類を問わず延長できる）→ native の登録 → 上書きの root の記録の照合（D-4。記録なし `OverlayBaseMissing`、不一致 `OverlayBaseMismatch`）→ 影の計算 → 層の列と影の copy-on-write の差し替え → 上書きの root の entry の native の id を単位の id の集合（`_nativeIds`）に足す → 延長の `Commit`。失敗は単位の追加と同じ all-or-nothing（上書きの層を解除して延長を `Dispose`。巻き戻しの解除が失敗したら `Commit` して止めた状態）。影は新しい型を作らず、今の `ComputeShadow` を「上書きでない、公開済みの全ての層の entry のうち、上書きの root の entry と同じ native の id の物」に広げ、`_shadowed` を copy-on-write にする（目的 build の上書きでは公開済みの上書きでない層は base 1 つなので、答えは今と同じ）。上書きの後の単位の追加（`AppendUnits`）は、上書きの root の id が `_nativeIds` に入っているので、今の重なりの検査（:294）がそのまま足す単位の root と上書きの root の重なりを拒む（`EntryAmbiguous`。D-1）。通った単位の層に影は生じないので、追加で影を計算し直さない。理由: 単位の session の層は「登録の口の引数だけで決まる」のが今の契約の例外（単位の追加）で、上書きを同じ例外の区間で足すと、gate・lease・解除の台帳・巻き戻しを新しく書かずに済む。最初の load の前に足すので、13 章の「時点」（上書きの登録は最初の load の前）は変わらない。影の規則を base と上書きの組と単位と上書きの組で 1 か所に保つ（A2 のアーキテクチャゲートの指摘）。
+- **D-8 解決は上書き → 単位の順、route は上書きの供給元を単位の供給元の前に置く。** 単位の session に上書きがある時、`Resolve` は (logical key, kind, 実効の表現) で、上書きの要求の表現 → key の単位の層の要求の表現（影なら飛ばす）→ 要求の表現が `Full` でなければ上書きの `Full` → 単位の層の `Full`（影なら飛ばす）の順に引く（今の base と上書きの規則で、base を「索引が決める key の単位の層」に置き換えた物）。上書きにだけある root（`NotInBase` の新しい root）は索引に無いので、`FindUnitOf` の前に上書きを引く。**未登録の単位と表現:** 上書きに要求の表現そのものがあれば、key の単位が未登録でも上書きで答える（供給を呼ばない）。上書きに要求の表現が無く、索引がその key の単位に要求の表現（`Full` でない）があると示し、その単位が未登録なら、上書きの `Full` へ落ちる前に未登録の単位の結果を返す（供給が足してから引き直す）。索引がその表現を示さなければ上書きの `Full` → 単位の `Full` へ進む。これで答えは登録した単位の集合に依らない（今の単位の session の不変、Layers :378）。route（`RegisteredDirectoryRoute.TryCreateCore`）は、単位の session に上書きの層があれば、今の目的 build の上書きと同じ形で上書きの供給元（`RegisteredDirectoryProvider(session, overlay: true, …)`。`SourceKind` は `ContentOverlay`）を単位の供給元の前に置き（先頭の snapshot の供給元はその前のまま）、単位の供給元は解決が上書きの層を選んだ要求に `NotFound` を返す（`RegisteredDirectoryProvider` の `Layer.IsOverlay != _overlay` と同じ）。resolver は候補の `SourceKind` が供給元の `SourceKind` と同じことを求める（`ContentResolver.cs:157`）ので、1 つの供給元から 2 種の候補を返さない（A2 の 3 担当の阻害の指摘）。上書きの候補の identity・由来・互換の事実は今の目的 build の上書きと同じ欄（上書きの contentSet・identity・target、digest は空、`RecordedBaseMatch`、`OverlayBase*` の 4 つの事実。`RegisteredDirectoryProvider.cs:87-97`）で、base の値は索引の contentSet と revision（`.u.` なし）にする。上書きの供給元は今 session の `VerifiedRevision` から base の値を読むので、単位の session では `VerifiedUnits` から読む分岐を足す。`ContentDirectorySession.ResolveForLoad` の影の拒否（影の entry の別の表現を選ぶ時の `EntryMissing`）は単位の層にも同じに当たる。
+- **D-9 解除の順は層の台帳の逆順のまま。** 台帳は登録の順（起動の組の単位 → 上書き → 後から足した単位）なので、終わりは後から足した単位 → 上書き → 起動の組の単位（子 → 親）の順に解除する。順を変える口は足さない。
+- **D-10 入口は拒否を外し、上書きの段に単位の base を渡す。** `PlayEntryDecision` は単位の候補で経路 Built + open scenes・Built + local edits を拒まない（rule の値 `UnitRevisionCannotCarryScenes` は enum に残し、出さない。record に残った古い値を読めるようにする。enum の順は動かさない）。上書きの段は単位の候補なら `SampleGameContentBuild.OverlayPorts` の単位の overload で `ContentUnitOverlayBase` を作り、計画が `BuildRequired` の時だけ上書きの 2 key と D-6 の key を足す。`NotRequired`・`UnbuildableOnly` は今のまま上書きの key を足さず、単位の Play（S4-4b-3 の置く値）に複製を載せる。経路 Built + open scenes は上書きの段を持たないので、単位の置く値に複製の key を足すだけ（Runtime の route は単位の session に snapshot の供給元を先頭に置く形を既に持つ。`RegisteredDirectoryRoute.TryCreateCore`）。新しい key は上書きの key と同じく `LocalEditsPlayConfigKeys`（`PurposeLaunchSettings.cs:134-135`）に入れ、利用者が明示した値との競合の検査に掛ける。record は単位の Play の欄（`contentForm`・`indexSha256`・`candidateSource`・`bootstrapUnits`）に `overlayBaseUnits`（D-6 の key の値）を足す。上書きの突き合わせ（計画した identity と登録の行の identity）は今のまま。
+- **D-11 遊べる Player の上書きは変えない。** `PlayerOverlayLaunch` は目的 build の install（Player 自身の build）だけを base にし、単位の base を受けない。`SampleGameContentBuild.OverlayPorts` の目的 build の overload と Planner の目的 build の overload の振る舞いを変えない。
+
+### 2.4 このスライスの問いと、進める最低条件
+
+- **このスライスが答える問い:** 単位に分けた base に手元の上書きを重ねた Editor の Play で、上書きの要る単位を起動の時に上書きより先に揃え、それ以外の単位を Play の途中で後から足す形（D-1・D-5・D-6）が、同じ source の状態の目的 build に重ねた時と同じ版と分類を返し、後から足した単位が上書きの版を隠さないか。
+- **不変条件:**
+  - **I1 上書きの版を隠さない。** 上書きの登録中、上書きの root の key と、編集した asset を参照する経路は、Play の途中にどの単位を足しても上書きの版を返す。崩しうる経路: (a) 起動が上書きを起動の組の残りより先に足す（D-6 の順の誤り）、(b) R の導出が上書きの root の持ち主の単位だけを数え、作り直せない root の単位に写った編集した asset を落とす（E3 の形）、(c) R の導出が記録の和の欠けを「要る単位なし」と読む、(d) 追加の検査が上書きの root の id と比べない、(e) 解決が上書きより先に単位の層を引く（D-8 の順の誤り）、(f) 上書きに要求の表現が無い key で、未登録の単位を待たずに上書きの `Full` へ落ちる（答えが登録した単位の集合に依る。D-8）、(g) 単位の追加の差し替え（`AppendUnits` の copy-on-write）が上書きの層や影を落とす。探索した境界: Runtime の層・session・供給・route と Editor の計画・入口。未確認: Unity が依存の物（root でない物）の id をどの directory で解決するか（Scene の直接参照は Scene の directory の中、`Loadable` の root は後勝ち、prefab の依存は測っていない）。D-5 は編集した asset を持つ単位を全て R に入れるので、この未確認は R の外の編集していない共有の asset の実体にだけ効く（値は同じ）。
+  - **I2 記録した base 以外に重ねない。** 上書きの root の記録が単位の revision の（contentSet、revision、target、索引の digest、宣言の名前）と 5 欄とも一致する時だけ登録する。崩しうる経路: 単位の manifest の digest や `.u.` の identity と比べる、宣言の名前を 1 つの単位からしか見ない、目的 build の記録の上書きを単位の base に通す、上書きの段が単位の base の identity を目的 build の形で書く。
+  - **I3 影の entry を単位の層から読まない。** 上書きの root の entry と native の id が同じ単位の entry は、loader と content 入口で読まない（record と pin を嘘にしない）。後から足す単位の層は、追加の検査（D-7）が同じ比べ方で重なりを拒むので影を持たない。崩しうる経路: 影を最初の層（`common`）だけで計算する（今の `ComputeShadow` は `Base` だけを見る）、`ResolveForLoad` の影の拒否が単位の層を見ない、上書きの root の id を `_nativeIds` に足さず追加の検査が上書きと比べない。
+  - **I4 黙って縮退しない。** 上書きの key がある Play は、上書きの層を登録できなければ起動の失敗で、単位だけの Play に入らない。記録の和が `Present` でない時、R を少なくしない。入口は計画・記録の読みの例外で、上書きの無い単位の Play の値で Play に入らない（今の `Blocked`）。崩しうる経路: 起動が上書きの段の失敗を握る、供給の失敗を Warning にして進む、入口が記録の写しの欠けを「記録が版 0」や「編集なし」と読む（D-3 は計画の例外にする）。
+  - **I5 解除の順と寿命。** 終わりの解除は台帳の逆順（後から足した単位 → 上書き → 起動の組の単位の子 → 親）で、上書きの解除が失敗したら起動の組の単位を解除しない。巻き戻し（上書きの追加の失敗、上書きの後の単位の追加の失敗）は自分の区間で登録した層だけを逆順に外し、登録済みの層と session はそのまま（区間の失敗の後の起動は失敗で終わる）。崩しうる経路: 上書きを `_ledger` の末尾でなく別の所に置く、上書きの追加の延長を `Dispose` せずに lease を残す、起動の段の待ち（D-6 の (2)）の間に initializer が session を持たず、Play 停止が登録と gate を残す、起動の失敗の close の解除の失敗を保留に渡さない。
+  - **I6 今の経路を変えない。** 目的 build に重ねる上書き（Editor の Play と遊べる Player）、上書きの無い単位の Play（S4-4b-3）、単位の取得の `AcquireAsync` の意味は今と同じ答えを返す。崩しうる経路: Planner の芯の切り出しで目的 build の読みの検査（`ReadBase` の contentSet・revision・target の照合）を落とす、`ContentOverlayStartup.Decide` の installed の pair の要求を緩める、`ContentUnitStartup` の排他から digest の key まで外す。
+- **成立条件:**
+  - **S1 計画の同値:** 同じ source の状態から目的 build と単位の revision を作り、同じ手元の編集で計画すると、上書きに入れる root の集合、作り直せない root の集合と理由、計画の状態が同じになる。
+  - **S2 起動の組:** 起動の組は D-5 の規則どおりで、上書きの層より前に登録される。bootstrap の組の外の単位が起動の組にあれば、起動の段で供給が取得して足す。
+  - **S3 Play の答え:** 上書きの版が上書きの root の key（と編集した asset を直接参照する上書きの Scene）から出て、起動の組の外の単位を後から足す前と後で同じ版のまま。後から足した単位の Scene と asset、base だけの root、上書きにだけある root が正しい版と値で読める。
+  - **S4 記録の写し:** 取得の操作が全ての単位の記録の写しを置き、計画はそれを索引の digest で照合して使う。閉包の記録が版 0 の単位があれば記録の和は `Missing` で、R は全ての単位になる。記録そのもの（`transport.json`）が無い単位があれば、入口は `Blocked` で取得のやり直しを案内する。
+  - **S5 経路 Built + open scenes:** 単位の base で、開いている Scene の複製が届き、他の単位は要求の時点で足される。
+  - **S6 終わり:** close の後の native の一覧は 0 件で、同じ process の次の Play（上書きあり）が成り立つ。
+
+### 2.5 受け入れ条件
+
+軸は 4 つ: **D**（配信: 記録の写し）、**P**（計画: 記録の和・R・上書きの記録）、**R**（Runtime: 起動・登録・影・解決・追加・解除）、**E**（入口: 判定・置く値・record）。各 AC の検証は offline の test（EditMode、fake の native と取得元）か、判定 C の実機の case（§5 の E1〜E4）で、AC の小項目ごとに test の完全名か case の欄を判定 C の表で結ぶ。
+
+- **AC-D1（S4、I6）** `StoreUnitRecordsAsync` は索引の全ての単位の `transport.json` を置き、各写しの SHA-256 は索引の `manifestSha256` と等しい。content の file を開かない（取得元の fake が開いた相対 path の一覧に `content/` が無い）。digest の合わない bytes は置かず、その単位は結果に失敗として残り、他の単位の写しは置く。同じ bytes が既に在れば書き直さない（mtime が変わらない）。予約は使用量に数え、予算が足りない時に呼び手が渡した組の単位を追い出さない（`BudgetUnsatisfied` で写しを置かずに終わる）。失敗例: 索引の digest でなく受信した bytes の hash で照合する実装は、改ざんした bytes を置くので落ちる。
+- **AC-D2（S4）** `ReadUnitRecords` は写しか installed の `transport.json` を索引の digest で照合し直し、合わない・無い単位を「記録なし」で返す（写しを書き換えた fixture で「記録なし」）。その revision の最後の単位を追い出す transaction で写しの directory も消え、使用量から引かれる。
+- **AC-D3（I6）** `AcquireAsync`・`AcquireLeasedAsync` の結果・開く path・写しは今と同じ（既存の test が今のまま通る。新しい口を呼ぶのは Editor の単位の段だけ）。
+- **AC-P1（S1）** 合成の場合 P-A〜P-G（§5「照合の方式」）で、同じ `OverlayPlanWorld` の source の状態から作った目的 build の manifest と、それを単位に分けた記録（test が publisher の絞り方 `StageDirectory` と同じ規則で作る。group は単位ごとに振る）を計画に渡すと、上書きの root の集合（`NotInBase` の印を含む）・作り直せない root と理由・状態が等しく、どちらも §5 の表の期待と等しい。期待は計画の method で算出しない。失敗例: 1 つの単位の記録だけを読む実装は他の単位の root を `NotInBase` で上書きに入れ、group を比べる実装は正しい記録を `Invalid` にして、どちらも落ちる。
+- **AC-P2（I4、S4）** (a) 1 つの単位の閉包の記録が版 0・未対応・壊れている時、計画は同じ状態の目的 build と同じ分類（`RecordMissing`・`RecordUnsupported`・`RecordInvalid`）を返し、`RequiredBaseUnits` は索引の全ての単位（登録の順）になる（P-F・R-E）。(b) 単位の間で同じ path の `sourceFiles` の sha256 が違う、同じ GUID の asset の path が違う、宣言の名前が違う記録は `Invalid`。同じ GUID の asset が単位ごとに別の group に入るだけの記録は `Invalid` にしない。(c) 単位の記録そのもの（`transport.json`）が「記録なし」の単位があれば、計画は例外で止まり、理由に単位の名前を含む（分類を返さない）。
+- **AC-P3（S2、I1）** `RequiredBaseUnits` は合成の場合 R-A〜R-F（§5）の期待と等しい。少なくとも、(R-B) 編集した asset が上書きの root の持ち主でない単位にだけ写っている時（その単位の root は作り直せない）、その単位が入る。(R-F) 編集の無い asset を手元で新しく root に選び（`NotInBase`）、その asset が既存の単位の閉包に入っている時、その単位が入る。(R-C) 編集の無い計画（`NotRequired`）と `UnbuildableOnly` では `RequiredBaseUnits` を出さない（上書きを作らない）。失敗例: 上書きの root の持ち主だけを数える実装は R-B で、G を `Changed`・`Moved` だけから作る実装は R-F で落ちる。
+- **AC-P4（I2）** 単位の base で build した上書きの root の記録は、（contentSet、revision、target、索引の digest、宣言の名前）を持つ（`BaseRevision` に `.u.` を含まない）。再利用の key は単位の base の identity から作られ、索引の digest が違えば再利用しない。目的 build の上書きの記録・再利用の key・Player の上書きは今と同じ bytes（既存の test）。
+- **AC-R1（I2）** 単位の session の `AppendOverlayInSection` は、記録の 5 欄が `VerifiedUnits` と宣言の名前に一致する時だけ層を公開する。1 欄ずつ変えた 5 件と、目的 build の記録（manifest の digest）を持つ上書き、記録の無い上書きは、それぞれ `OverlayBaseMismatch`（違う欄の名前を理由に含む）・`OverlayBaseMismatch`・`OverlayBaseMissing` で失敗し、native の登録は巻き戻され（fake の native の登録の一覧が元に戻る）、延長は返され、session は単位の session として使える。単位でない session・2 回目・止めた session・発行中の処理か生きている token がある session・`.u.` の identity の上書きは `InvalidConfiguration`。登録中は上書きの path と単位の path の削除の許可（`TryAcquireDelete`）が拒まれる。
+- **AC-R2（I3）** 上書きの root と同じ native の id の entry を `common` でない起動の組の単位（例: `U1`）に置いた時、loader と content 入口はその entry を読まず、影の entry の別の表現を選ぶ要求は `EntryMissing`。`common` の entry の影も今と同じに掛かる。目的 build の上書きの影は今と同じ（既存の test）。
+- **AC-R3（I1、D-1）** 上書きの後の単位の追加で、足す単位の root の entry の native の id が上書きの root の entry と重なる組は、組の全ての単位を巻き戻して `EntryAmbiguous` で失敗し、上書きの層と登録済みの単位はそのまま使える。重ならない組は通り、通った後も上書きの層・影・上書きの root の id の集合は前と同じ（差し替えで落ちない）。
+- **AC-R4（I1、S3）** 単位の session に上書きがある時の解決は D-8 の順: (a) 上書きにある key の要求の表現は上書きから（key の単位が未登録でも供給を呼ばない）、(b) 上書きに無い key は key の単位の層から、(c) 上書きにだけある root は上書きから、(d) 上書きに要求の表現が無く単位の層にある key はその層から（`Full` へ落とさない）、(e) 上書きに `Full` だけがあり、索引が key の単位に要求の表現を示し、その単位が未登録の時は、未登録の単位の結果（供給が足す）で、足した後の答えは (d) と同じ（登録の前後で答えが変わらない）、(f) 索引が要求の表現を示さない時は上書きの `Full`。候補は上書きなら上書きの供給元（`ContentOverlay`）から上書きの identity・`RecordedBaseMatch`・`OverlayBase*` の 4 事実（base の値は索引の contentSet と revision）で、resolver に `ProviderMismatch` で捨てられない。単位の層なら単位の供給元から今の単位の値で、単位の供給元は上書きを選んだ要求に `NotFound`。失敗例: 単位の層を先に引く実装は (a) で、上書きの候補を単位の供給元から返す実装は `ProviderMismatch` で落ちる。
+- **AC-R5（S2、I4）** 起動: 単位の 6 key と上書きの 2 key と `content:unitOverlayBaseUnits` を受け、bootstrap の組の登録 → initializer が session を持つ → 供給で新しい key の単位を足す → 上書きの層 → 上書きつきの登録の行、の順に進む（fake の native の登録の列と、initializer の field の設定の時点で順を確かめる）。新しい key だけ（上書きの key 無し）、新しい key に索引に無い単位、`editor:contentOverlayDigest` と単位の key の同時は `InvalidConfiguration`。供給の取得の失敗と上書きの層の失敗は起動の失敗で、session は close され、上書きの無い単位の Play の登録の行と上書きつきの登録の行は出ない。単位の key と上書きの key の無い起動、上書きの key と installed の pair の起動は今と同じ（既存の test）。
+- **AC-R6（I5、S6）** 終わり: (a) 起動の組の単位・上書き・後から足した単位を登録した session の明示 close と Play 停止で、fake の native の解除の列が台帳の逆順（後から足した単位 → 上書き → 起動の組の子 → 親）。(b) 上書きの解除を失敗させると起動の組の単位を解除せず、今の巻き戻しの保留に渡る（`HasPendingRollback` が真で、次の登録が再試行の後に通る）。(c) 上書きの追加の巻き戻しの解除の失敗は止めた状態（13 章「単位の追加」の (iv) と同じ）。(d) 起動の段の待ち（D-6 の (2)）を供給の保留点 `InstallHoldForTest` で止めて Play を止めると、native の一覧は 0 件、上書きは登録されず、gate の登録は返る。(e) 起動の段の上書きの層の失敗で close の解除が失敗した時、巻き戻しの保留に渡り、同じ process の次の登録が再試行の後に通る。
+- **AC-E1（D-10、I6）** 単位の候補で経路 Built + local edits・Built + open scenes の判定は拒まず介入する。目的 build の候補の判定の行と置く値、単位の候補の経路 Built の判定と置く値は今と同じ（既存の test の期待のまま）。enum `PlayEntryRule` の値と順は変わらない。
+- **AC-E2（D-10）** 単位の候補の経路 Built + local edits で、計画が `BuildRequired` の Play は上書きの 2 key と `content:unitOverlayBaseUnits`（計画の `RequiredBaseUnits` から bootstrap の組を除いた値）を、単位の置く値と 1 回の ledger で置く。`NotRequired`・`UnbuildableOnly` は上書きの key と新しい key を置かない。計画・記録の読みの例外（AC-P2 の (c) を含む）は `Blocked` で、どの key も置かない。利用者が新しい key を明示した Play は今の上書きの key と同じく競合の検査に掛かる。record は `overlayBaseUnits` を持つ（目的 build と上書きの無い Play では空）。
+- **AC-E3（S4）** 取得の操作の単位の段は、組の取得が `Acquired` の後に記録の写しを置く。写しの失敗は取得の状態を変えず、Warning と取得の attempt に残る。組の取得が失敗した時は写しを置かない。
+- **AC-E4（S5）** 単位の候補の経路 Built + open scenes は、単位の置く値に複製（snapshot）の key を足して置く（`PurposeLaunchSettings` の置く値の検査）。その起動の session の route（`RegisteredDirectoryRoute.TryCreate`）は snapshot の供給元を先頭に置き、開いている Scene の key は snapshot から読み（供給を呼ばない）、他の key は単位の供給元から読む（未登録なら供給が足す）。
+- **AC-X1（S1〜S3、S6。実機）** §5 の E1〜E4 の case の表の全ての欄が期待と一致する（判定 C が取る）。
+- **AC-X2（機械検査）** `contract-audit`・`docs-audit` が通り、新しい・編集した `.cs` の先頭に `#nullable enable`、`record` なし、Runtime の asmdef に `UnityEditor` なし、asmdef の参照の追加なし。
+
+### 2.6 スライス分割の判断（A1 の終わり）
+
+- 契機: 独立した変更理由が混在する（配信の記録の写し、Editor の計画、Runtime の層、入口）。高リスクで独立に失敗しうる未知がある（E1 の「同じ id を持たない単位を上書きの上に足しても上書きの版は変わらない」）。
+- 判断: 分けない。理由: (1) 4 つの軸はどれも「単位の base に重ねた Play が成り立つか」の 1 つの問いの部品で、どれか 1 つだけを先に入れても利用者に見える振る舞いが無い（記録の写しだけ、Runtime の口だけでは誰も呼ばない）。(2) E1 の未知は Runtime の口の上で測るのが最短で、製品の口を通さない spike を先に置くと、S4-4b-0 と同じ native の実測をもう 1 回書くことになる。§2.7 の答えの写し方で、E1 の否定は後退先（全単位を起動の時に登録）への答えとして閉じる。(3) S4-4b-3 は 3 つの軸を 1 つのスライスで扱い、軸ごとの AC の表で判定 C が答え分けられた（program の S4-4b-3 の行）。
+- program の割り当ての変更: なし。
+
+### 2.7 判定定義と停止規則
+
+- **GO:** AC-D1〜AC-X2 が全て合格し、§5 の E1〜E4 の全ての欄が期待と一致する。
+- **NO-GO:** どれかの AC が不合格。
+- **E1 の否定の写し方（実装の欠陥と区別する）:** E1 で、起動の組の外の単位 `U2` を足した後の `TexU1` の最初の load（native へ行った読み）が base の版を返し、かつ (1) その読みの解決が選んだ層が上書きの層で供給元が `ContentOverlay` だと E1 の記録に出ている、(2) 同じ head で AC-R3・AC-R4 の offline の test が合格している、の両方を満たす時は、実装の欠陥ではなく「同じ id の root を持たない単位を上書きの上に足すと、上書きの root が隠れる」という新しい事実である（`U2` の閉包に `TexU1` は無い）。その時は NO-GO とし、program に「D-1 の形は不成立。後退先は全単位を起動の時に登録する形（§2.2 の (i)。R を全単位にする `ContentUnitOverlayRequirement` の変更）」と書いて Phase A の新しい revision に戻す（担当が勝手に後退先を実装しない）。(1) か (2) を満たさない時は実装の欠陥で、B へ戻す。`GroupData` の欄（script をまとめた file の衝突）も同じ規則で読む。E1 が期待どおりなら、この問いは「成り立つ」で閉じる。
+- **停止規則:** 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
+- A3 後の例外承認: なし
+- 決定記録: なし
+
+### 2.8 ここでは答えない問いと所有する後続
+
+- 遊べる Player で単位の base に上書きを重ねる: S4-5（Player が単位の revision を起動する行）。
+- SampleGame の単位の宣言と実データでの R の大きさ（`Seasons/Materials/` のような広く共有された asset の編集で R がほぼ全ての単位になるか）: S4-4b-5。R が大きい時の待ちは S4-4b-6。
+- HTTP の取得元からの単位の記録の写し: S4-3b-2。
+- 記録の写しの掃除の失敗の経路（索引の写しの既知の欠けと同じ形）: S4-3c-2。
+- 上書きの積み直しと 2 つ以上の上書き: 行なし（program の行の撤去の条件のとおり、測るまで扱わない）。
+- Domain Reload 有効の Play と、起動の段の供給の取得の途中の reload: S4-4d。
+- 上書きだけが使う script の型（base に無い型）を、上書きの層の上に単位を後から足した後に読むこと（script をまとめた file の native の id が単位の間で衝突する。D-5）: S4-4b-5（SampleGame の実データで script の差が出る行）。今の遊べる Player の上書きでも script の差は止めも知らせもしない（owner の決定、2026-11-24）。
+
+### 2.9 owner の裁定を待つ項目
+
+なし（目的・利用者は program の行と S4-4b-3 の目的の延長で、受け入れ境界・予算・優先順位を変える判断は無い。D-1〜D-11 は担当の決定）。
+
+### 2.10 本文へ転記した実装制約
+
+- 依存は Game → Framework の一方向。asmdef の参照を足さない。
+- Unity側の C# で `record` を使わない。新規・編集する `.cs` は先頭に `#nullable enable`。
+- 破棄されうる `UnityEngine.Object` に `?.`・`??`・`is null`・`ReferenceEquals` を使わず、`== null`・`!= null`。
+- テストで `Task.Delay`・`Thread.Sleep` を使わない（供給の取得の待ちは signal か test の保留点 `InstallHoldForTest`）。
+- Editor のコードを Runtime の asmdef に置かない。
+- `SceneState` に触らない。
+- 公開 API のログ抽象は `ILogger<T>`。
+- repo 相対の path は 150 字以内（`tools/path-budget.json`）。
+
+## 3. 責務マップ
+
+行数は base の `wc -l`。予想増分は Phase B の目安。
+
+| file | 責務（変更理由） | 所有者・寿命 | 依存 | 公開面 | テスト境界 | 行数 → 予想 |
+|---|---|---|---|---|---|---|
+| `Runtime/BuildContent/Distribution/ContentUnitAcquisition.cs` | 単位の取得の公開の口に、記録の写しを置く・読む口を足す | static、呼び出しの間 | `ContentCacheStore`、`IContentArtifactSource` | `StoreUnitRecordsAsync`・`ReadUnitRecords` と結果の型（public） | offline（fake の取得元と temp の cache） | 475 → 560 |
+| `Runtime/BuildContent/Distribution/ContentCacheStore.Units.cs` | 写しの置き場の transaction（予約・rename・追い出しと一緒に消す） | cache root、transaction の間 | 今の cache の transaction | internal | offline | 86 → 150 |
+| `Runtime/BuildContent/ContentDirectoryLayers.cs` | 単位の登録の解決に上書きを先に引く分岐と未登録の単位の表現の判定、上書きの層の追加、`ComputeShadow` を公開済みの上書きでない全ての層に広げる（`_shadowed` を copy-on-write）、上書きの root の id を `_nativeIds` に足す、登録の順の internal の読み口（台帳の snapshot。test と実機の case の観測用） | session と同じ | `ContentDirectoryIndex`、`BuildContentEntry` | internal | offline（fake の native） | 574 → 660（警報。下に判断） |
+| `Runtime/BuildContent/ContentDirectorySession.cs` | `AppendOverlayInSection`、単位の口の上書きの拒否を外す | 同上 | 同上 | internal | offline | 680 → 730（警報。下に判断） |
+| `Runtime/BuildContent/BuildContentOverlayBase.cs` | 単位の revision の identity との照合の overload | 値 | `VerifiedRevisionUnits` | internal の overload | offline | 106 → 130 |
+| `Runtime/Bootstrap/ContentUnitStartup.cs` | 単位と上書きの key の組み合わせの判定（1 か所）、`Install` が session を返す、`StackOverlayAsync`（起動の組の残りを供給で足して上書きの層を足す） | 起動の間 | session、供給 | internal | offline（今の起動の test の形） | 260 → 340 |
+| `Runtime/Bootstrap/AbstractApplicationInitializer.cs` | 単位の key がある時は上書きの判定を呼ばない、session を (1) の直後に持つ、(2) を `_cts.Token` で await、上書きつきの登録の行 | 起動の間 | 上記 | なし | 既存の起動の test | 1529 → 1555（既存の警報。配線だけで判断を足さない） |
+| `Runtime/ContentResolution/Directory/RegisteredUnitsProvider.cs` | 解決が上書きの層を選んだ要求に `NotFound` | route と同じ | session | internal | offline | 193 → 205 |
+| `Runtime/ContentResolution/Directory/RegisteredDirectoryRoute.cs` | 単位の session に上書きの層があれば上書きの供給元を単位の供給元の前に置く | route の生成の間 | session | internal | offline | 192 → 205 |
+| `Runtime/ContentResolution/Directory/RegisteredDirectoryProvider.cs` | 上書きの供給元が単位の session では base の値を `VerifiedUnits` から読む | route と同じ | session | internal | offline | 190 → 210 |
+| `Editor/Build/Content/ContentUnitBaseRecord.cs`（新） | 索引と単位の記録から 1 つの base の記録を作る（和と group の振り直しと矛盾の検査） | 値 | `ContentRevisionIndex`、`ContentSourceClosureRecord` | internal | offline（bytes だけ） | 0 → 170 |
+| `Editor/Build/Content/ContentUnitOverlayRequirement.cs`（新） | 記録の和と計画の結果から起動の組（R と祖先）を導く | static | 記録の和、`ContentRevisionIndex` | internal | offline | 0 → 70 |
+| `Editor/Build/Content/ContentOverlayPlanner.cs` | 単位の base の overload、manifest を読んだ後の芯の切り出し | static | 上記 | `Plan(ContentUnitOverlayBase, ...)` と `ContentUnitOverlayBase`（public） | offline（`OverlayPlanWorld`） | 225 → 290 |
+| `Editor/Build/Content/ContentOverlayPlan.cs` | `RequiredBaseUnits` | 値 | なし | public の読み取り専用の欄 | offline | 277 → 295 |
+| `SampleGame/.../PlayEntryDecision.cs` | 拒否の行を外す | — | — | internal | offline | 497 → 490 |
+| `SampleGame/.../SampleGameContentBuild.cs`、`PlayEntryOverlay.cs`、`PlayEntryInterceptor.cs` | 単位の base の port、新しい key | 入口の tick | Planner | internal | offline（今の上書きの段の test の形） | 244/236/361 → +60 合計 |
+| `SampleGame/.../ContentUnitAcquireStep.cs` | 組の取得の後に記録の写しを置く | 取得の操作の間 | `ContentUnitAcquisition` | internal | offline（`UnitRevisionWorld`） | 135 → 165 |
+| `SampleGame/.../PlayEntryRecord.cs` | `overlayBaseUnits` の欄 | record | — | internal | offline | 535 → 545 |
+
+- **行数の警報の判断:** `ContentDirectoryLayers.cs`（574）と `ContentDirectorySession.cs`（680）は既に 500 行を超えている。影の規則は今の `ComputeShadow` を広げて 1 か所に保ち（A2 のアーキテクチャゲートの指摘。単位のためだけの型を作ると、base と上書きの組と単位と上書きの組で影の規則が 2 か所に分かれる）、2 つの file には分岐と区間の手順だけを足す（各 +50〜90）。層の列の解決・影・台帳・区間は同じ変更理由・寿命・テスト方法なので分けない（非分割が妥当）。記録の和と R の導出は変わる理由が違う（publish の形式と Unity の登録の事実）ので別の file にする。`AbstractApplicationInitializer.cs` は既存の警報で、配線と登録の行を足すだけ。
+- **置き場:** 記録の写しは Runtime の Distribution（取得と cache の責務で、Editor の型に依らない）。記録の和と R は Framework の Editor（計画の入力で、`ContentSourceClosureRecord` と同じ層）。上書きの層と影は Runtime の BuildContent の層の列（session と同じ寿命）。起動の key の組み合わせの判定は `ContentUnitStartup.Decide` の 1 か所（`ContentOverlayStartup` は変えない）。SampleGame は入口の配線だけ。
+
+## 4. 実装計画
+
+- 順序: (1) Runtime の記録の写しの口（D-2）と test → (2) Editor の記録の和と R と Planner の overload（D-3・D-5・D-4 の書く側）と test → (3) Runtime の上書きの層・影・`AppendOverlayInSection`・解決と route・追加の検査・照合（D-4 の読む側・D-7〜D-9）と test → (4) 起動（D-6）と test → (5) 入口（D-10）と test → (6) 実機の case と driver（§5）→ 動作確認。
+- Phase B の開始で `develop` に base を取り直す。base が進んで触る file が変わっていれば、§3 の行数と経路を照合してから始める。
+- Phase B から Phase A へ差し戻す条件: §3 に無い公開の型・member・状態・依存・asmdef の参照が要る。D-5 の R が閉包の和から決まらない（単位の directory に閉包の外の物が写る事実が出る）。供給の `EnsureRegisteredAsync` を起動の段で待てない（main thread の継続が起動の段の待ちと競合する等）。
+- 対象外を維持する方法: `PlayerOverlayLaunch` と Planner の目的 build の overload の既存の test を変えずに通す。Player の起動の単位の key の拒否の test を変えない。
+
+## 5. テストとレビュー計画
+
+- **単体テスト（offline）:** D は fake の取得元と temp の cache（`UnitOriginFixture` の形）。P は `OverlayPlanWorld` を単位に分けた記録へ広げる（publisher の絞り方と同じ規則で、test 側が目的 build の manifest から単位の記録を作る。期待は §5 の表の値で、計画の method で算出しない）。R は fake の native（`UnitRegistrationFixture`・`OverlayRegistrationFixture` の形）。E は今の入口の test の形（`UnitRevisionWorld`）。
+- **差し戻し中の起点 `-Filter`:** `OneStarMaker.Tests.Editor.Build.Units|OneStarMaker.Tests.BuildContent.Distribution|ContentOverlayPlanner|ContentOverlaySession|OverlayRootRecord|ContentSourceClosureRecord|PlayEntryUnit|PlayEntryLocalEdits|PlayEntryOverlay|ContentUnitAcquireStep`（Phase B が新しい test の class 名を足す。C が根拠付きで変更可）。
+- **判定必須テスト（GO 候補 head）:** 全 EditMode 回帰（T2、1 回）と、§5 の実機の case E1〜E4（T3、1 回）、誤った実装の patch の検査（M-1〜M-17）。
+- **全 EditMode 回帰の適用除外:** なし。既知の受容: content build の staging の `Directory.Move`（`<failure><message>` に `Directory.Move`・`Access to the path`・`is denied` を含む失敗）、`-nographics` の VFX の Inconclusive、XML の後の Unity 終了 stall（`tools/Harness/README.md`）。
+- **実機の case（T3。§9.1 の基盤の上。driver は `tools/s44b4-content-unit-overlay.ps1`、class は新しい `ContentUnitOverlayCases`。Domain Reload 無効、`-nographics`、同じ `Library`、手元の directory の取得元）:** 合成 fixture（`common` → `Boot` → `Group` → `U1`、`Boot` → `U2`。`SceneU1`・`SceneU2` は `TexCommon` を直接参照）を、同じ source の状態から目的 build と単位の revision の両方に build・publish し、bootstrap の組だけを取得して記録の写しを置く。手元の編集は固定 patch で当てる（今の `source-cutoff.patch` の形）。
+  - **E1（`TexU1` と `GroupData` の値を編集）:** 期待: 計画は `BuildRequired`、上書きの root は `TexU1`・`GroupData`（fixture の YAML で、`GroupData` と `ProbeState` が参照するのは同じ script の guid だけで、互いを参照しない。他の root は `TexU1`・`GroupData` を参照しない）。目的 build の計画と同じ分類、`RequiredBaseUnits` = `{common, Boot, Group, U1}`。起動の段で供給が `Group`・`U1` を足し、上書きを足す（起動の後の供給の組の記録の数は 0 から数え直す）。Play では、**上書きの root を最初に load する前に** `SceneU2` を要求して `U2` を後から足す（起動の後の供給の組の記録が 1 件で、その組は `U2`）。その後に初めて `TexU1` と `GroupData` を key から load する: どちらも上書きの版（patch の値）で、`GroupData` は class が正しく（`== null` でなく、型が期待の型）、記録に解決が選んだ層（上書き）と供給元（`ContentOverlay`）を残す。`TexU2` と `SceneU2` の値は base の値。比較の対照として、同じ case の別の Play で `U2` を足す前に `TexU1` を最初に load した値も記録する（同じ版であること）。
+  - **E2（`TexCommon` を編集）:** 期待: 上書きの root は `TexCommon`・`SceneU1`・`SceneU2`、`RequiredBaseUnits` = 全単位。Play の途中の追加は 0 件。`TexCommon` を key から読むと上書きの版、`SceneU1`・`SceneU2` の直接参照の色も上書きの版。
+  - **E3（`TexCommon` を編集し、`U2` の folder の source を cutoff）:** 期待: 上書きの root は `TexCommon`・`SceneU1`、作り直せない root は `SceneU2`（`SourceAbsent`）、`RequiredBaseUnits` = 全単位（`U2` は閉包に `TexCommon` を持つので入る）。目的 build の計画と同じ分類。Play で `SceneU2` を load した後も `TexCommon` を key から読むと上書きの版。`SceneU2` の直接参照は base の版（13 章「作り直せない root」）。
+  - **E4（編集なしで計画が `NotRequired`）:** 期待: 上書きの key を置かず、単位の Play で `SceneU1` を要求すると `Group`・`U1` が足される（S4-4b-3 と同じ）。経路 Built + open scenes の route は AC-E4 の offline の test が持つ（実機の case にしない）。
+  - 各 case の終わりに close の後の native の一覧 0 件、E1 は同じ process でもう 1 回 Play して同じ答え（S6）。
+  - 記録の欄（case ごとの JSON）: 計画の状態・上書きの root（`NotInBase` の印を含む）・作り直せない root と理由（単位と目的 build の両方）、`RequiredBaseUnits`、登録の順（D-7 の台帳の snapshot の読み口）、要求ごとに「その要求が native へ行ったか（cache・台帳から返ったか）」・解決が選んだ層と供給元・値・実体の同一性、起動の後の供給の組の記録、close の後の一覧の件数。
+- **誤った実装の patch の検査（判定 C。凍結版から判定 C が書く。期待: 各 patch で名指しの test か E の欄が赤）:** M-1 R を上書きの root の持ち主の単位だけにする（E3・AC-P3 の R-B が赤）。M-2 起動が上書きを先に足し、起動の組の残りを後で足す（E1・E3・AC-R5 が赤）。M-3 解決で単位の層を先に引く（AC-R4 の (a)・E2 が赤）。M-4 影を `common` の層だけで計算する（AC-R2 が赤）。M-5 上書きの root の id を `_nativeIds` に足さない（AC-R3 が赤）。M-6 照合の digest を bootstrap の単位の manifest の digest にする（AC-R1・AC-P4 が赤）。M-7 記録の和で 1 つの単位の記録だけを読む（AC-P1 が赤）。M-8 記録の和が `Missing` の時 R を空にする（AC-P2 の (a)・R-E が赤）。M-9 上書きを台帳の先頭に入れる（AC-R6 の (a) が赤）。M-10 起動が上書きの層の失敗を握って単位だけの Play に入る（AC-R5 が赤）。M-11 `StoreUnitRecordsAsync` が受信した bytes の自前の hash で照合する（AC-D1 が赤）。M-12 入口が `NotRequired` でも上書きの key を置く（AC-E2 が赤）。M-13 記録の和で group を比べて矛盾にする（AC-P1・AC-P2 の (b) が赤）。M-14 上書きに `Full` だけがある key で未登録の単位を待たずに上書きの `Full` を返す（AC-R4 の (e) が赤）。M-15 initializer が起動の段の待ちの後にだけ session を持つ（AC-R6 の (d) が赤）。M-16 G を `Changed`・`Moved` だけから作る（AC-P3 の R-F が赤）。M-17 記録そのものが無い単位を版 0 と読む（AC-P2 の (c) が赤）。M の検出の根拠は振る舞いの test の失敗に置き、順序の assert に置かない（program「S4-4b-3 から移送した入力」の (2)）。M を判定 C の実行担当の worktree（HANDOFF だけが違う commit）で流した時は、元の head との差が HANDOFF だけである `git diff --stat` を evidence に入れる（同 (1)）。構造レビューと機械検査の生の出力を evidence bundle に入れる（同 (3)）。
+- **照合の方式:** 判定 C の offline 実行（判定 C が凍結版の本文から照合 script を書く）。合成の場合の期待（A3 で凍結）:
+
+| 場合 | 条件（記録の和の root: `common` の `ProbeState`、`Boot` の `Boot`・`TexCommon`、`Group` の `GroupData`、`U1` の `SceneU1`・`TexU1`、`U2` の `SceneU2`・`TexU2`。閉包は fixture の参照どおり） | 期待 |
+|---|---|---|
+| P-A | 編集なし | `NotRequired`、上書き root なし、作り直せない root なし |
+| P-B | `TexU1` を変更 | `BuildRequired`、上書き `{TexU1}`、作り直せない なし |
+| P-C | `TexCommon` を変更 | `BuildRequired`、上書き `{TexCommon, SceneU1, SceneU2}` |
+| P-D | `TexCommon` を変更、`U2` の source なし | `BuildRequired`、上書き `{TexCommon, SceneU1}`、作り直せない `{SceneU2: SourceAbsent}` |
+| P-E | 手元に新しい root `TexNew` を `Group` の folder に足す（宣言の選択に入る） | `BuildRequired`、上書き `{TexNew}`（`NotInBase` でなく上書きに入る。今の目的 build の規則と同じ） |
+| P-F | `U2` の閉包の記録が版 0（`sourceFiles` はある）、`TexU1` を変更 | 同じ状態の目的 build（閉包の記録だけ版 0）と同じ分類（`RecordMissing` の規則）。上書きに `TexU1` が入る |
+| P-G | offline の `OverlayPlanWorld` だけの場合: base で `U1` の root の依存（root でない asset）だった `X` を、手元の選択で新しく root に選ぶ。編集なし | `BuildRequired`、上書き `{X}`（`NotInBase`） |
+| R-A | P-B | `{common, Boot, Group, U1}` |
+| R-B | P-D | 全単位 `{common, Boot, Group, U1, U2}`（`U2` は `TexCommon` の写しを持つ） |
+| R-C | P-A | 出さない |
+| R-D | P-E | `{common, Boot}`（`TexNew` はどの単位の閉包にも無いので R は空で、起動の組は bootstrap の組だけ。folder の持ち主の単位 `Group` は入らない） |
+| R-E | P-F | 全単位 |
+| R-F | P-G | `{common, Boot, Group, U1}`（`X` は `U1` の閉包に在る） |
+
+  起動の組は `RequiredBaseUnits` に bootstrap の組を足した値ではなく、`RequiredBaseUnits` 自身が WithAncestors(bootstrap ∪ R) である（D-5）。`content:unitOverlayBaseUnits` はそこから bootstrap の組を除いた値（D-6）。
+- **判定 C の照合 script:** 判定 C の offline 実行。機械向けの期待値 file を git にも Phase A snapshot にも置かない（上の表が人間の読む正本）。
+- **照合の試行:** A3 で凍結の直前に行う（phase-a.md）。
+- **機械検査:** `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`、offline の .NET テスト（CI）。
+- **操作・実行時・目視の検証経路:** 上の実機の case の driver を判定 C の実行担当が流す（画像の判断なし。値と同一性の比較だけ）。動作確認は Phase B の head で E1 を 1 回（B 以外の実行担当）。
+- **未知の操作経路:** 起動の段で供給の取得を待つこと（D-6）は今の起動に無い。未確認。初回確認は Phase B の offline の起動の test と動作確認の E1。不成立なら §4 の差し戻しの条件。
+- **人間の判断が必要な条件:** なし。
+- **高コスト証拠:** なし（実機の case は数分の batch）。
+- **A0/A1 主担当・モデル・ベンダー:** Claude（Anthropic）、本 session。
+- **独立レビュー・証拠の監査の担当:** Phase A〜C に関与していない系列を優先する（Codex が使えればそれ、無ければ未関与の Claude の新しい session で `独立性制約あり`）。Phase B の開始時に選ぶ。
+- **独立性の推奨を満たせない場合の記録:** 同じ系列なら共通の盲点がありうることを 1 行で書く。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+- **A2 の入力版:** 固定 base `0ab96e51`（clean な detached checkout）と、checkout の外の本書の固定 copy（A1 初稿、sha256 `8d0215c40eb67b3bfaff21a04fd9175f930e2a460d6627337123f59a35fc6476`）。目的レビューは §1 の目的と利用者の原文だけ（sha256 `423db4b2df128ded6ce8cdb17193cc7b104ca5b8163d22af575ffa5db58c42d2`）。各担当は読む前に HEAD・clean・hash を照合した（全員一致と報告）。
+- **担当（全て Claude Opus 5.5 の別の subagent。起草と同じ model の別 session なので `独立性制約あり`。共通の盲点がありうる）:** (1) 目的レビュー（ファイルを読まない）、(2) アーキテクチャゲート、(3) A0（§1）だけから代替構成を出す担当（§0 と §2 以降を読まない）、(4) Runtime の軸の反証、(5) 配信・計画・入口の軸の反証。(4)(5) の prompt は「計画の変更は実装済みと仮定し、契約内の順序で不変条件を破れるか・誤った実装が GO になるか」に枠を固定した。互いの所見は渡していない。
+- **(1) 目的レビュー:** 保証すべき物（同じ経路で同じ結果、後から足した単位が隠さない、分類の一致、記録した base 以外に重ねない、Play の前の取得は最小、部分 checkout でも同じ、差を観測できる）は初稿の I1〜I6・S1〜S6 に全てある（「観測できる」は AC-P1 の目的 build との比較と E の記録の欄）。作らない物（単位用の経路・入力・規則・一括取得・自動修復・source を求める仕組み・publish の形式の変更）は初稿も作らない。「全単位の一括取得を作らない」は、記録の和が `Present` でない時に R を全単位にする D-5 と関わるが、これは要るか示せない時に正しさを保つ後退で、取得の機構を足すのではない（供給の既存の口で足す）ので変えない。初稿に無い保証も、初稿が作る要らない物も無かった。
+- **(3) 代替構成:** 推した案 B（衝突する単位を起動の時に、残りを後から）は初稿と同じ形で、記録を全単位の `transport.json` だけ取って索引の digest で検証する点も D-2 と同じ。採用した物: script をまとめた file の衝突（単位の間で同じ id・違う bytes）を R に数えるかの未知 → R に数えない理由を D-5 に書き、E1 に `GroupData`（script を持つ物）の欄を足して上書きの上に単位を足した後の class と値を測る。上書きだけが使う型は §2.8 へ送る。不採用: 案 B の「上書きの file の名前と native の file id の突き合わせ」（R は GUID の閉包から導くので file の名前を使わない）、「起動が同じ関数で R をやり直す」（Runtime に Editor の記録の読みを持ち込む。起動は入口が置いた集合を供給で足し、上書きの登録の照合が base を守る。R の誤りは追加の検査（D-7）が root の重なりで検出する）。案 C（追加を禁止）は §2.2 の (iii) と同じ理由で退けた。
+- **採否（指摘ごと）:**
+
+| # | 担当 | 指摘 | 採否と反映 |
+|---|---|---|---|
+| A-1 | (2)(4)(5) | **阻害:** D-8 の「route は単位の供給元 1 つ」は resolver の「候補の `SourceKind` = 供給元の `SourceKind`」（`ContentResolver.cs:157`）で上書きの候補が全て捨てられる。互換の規則の `OverlayBase*` の 4 事実にも触れていない | 採用。D-8 を、上書きの供給元を単位の供給元の前に置く形（目的 build の上書きと同じ）に直し、事実の欄と base の値を書いた。§3 に route と directory の供給元を足した。AC-R4 に `ProviderMismatch` の失敗例 |
+| A-2 | (5) | **阻害:** D-3 の「同じ GUID の asset が違う group」を矛盾にすると、group は単位ごとに振られるので正しい記録が必ず `Invalid` になる | 採用。D-3 を「和を取って group を振り直し、`Read` の検査に通す。比べるのは GUID と path」に直した。AC-P2 の (b)、M-13 |
+| A-3 | (2)(4)(5) | 後から足す単位の影は追加の検査で構成上いつも空。AC-R2 の後半は空振りで、kind をまたぐ例は正しい実装でも成り立たない | 採用。D-1・D-7・I3 に「追加を通った層に影は生じない」と書き、AC-R2 の後半を消した。上書きの root の id を `_nativeIds` に足して今の検査を防御に使う（M-5 を差し替え） |
+| A-4 | (2) | 新しい型 `ContentUnitOverlayState` は影の規則を 2 か所に分ける | 採用（案 a）。型を作らず `ComputeShadow` を公開済みの上書きでない全ての層に広げ、`_shadowed` を copy-on-write にする。§3 から型を消した |
+| A-5 | (2) | key の組み合わせの規則が `ContentOverlayStartup` と `ContentUnitStartup` と initializer に散る | 採用。D-6 で判定を `ContentUnitStartup.Decide` に集め、initializer は単位の key がある時に上書きの判定を呼ばない。`ContentOverlayStartup` は変えない |
+| A-6 | (2) | 上書きの入口が `RegisterVerifiedUnits` の引数と `AppendOverlayInSection` の 2 つになる | 採用。D-7 で拒否を残し、口は `AppendOverlayInSection` だけ |
+| A-7 | (2) | `ReadUnitRecords` は internal にできる、`FindMismatch` の新しい overload は要らない、D-2 の「同じ transaction」は記述が矛盾 | 採用。D-2・D-4 を直した |
+| A-8 | (2) | R の導出を記録の和から分ける | 採用。`ContentUnitOverlayRequirement`（新しい file）。E1 の否定の後退先も R だけを変える |
+| A-9 | (2) | 登録の行は initializer で出す | 採用（D-6） |
+| A-10 | (4) | 起動の段の待ちの間に誰も session を持たず、Play 停止で登録と gate が残る。起動の失敗の close の解除の失敗が保留に渡らない | 採用。D-6 で起動を 2 段に分け、(1) の直後に initializer が session を持ち、(2) を `_cts.Token` で待つ。AC-R6 の (d)(e)、M-15、I5 の経路 |
+| A-11 | (4)(5) | E1 は 2 回目の読みが cache から返るので「隠れた」を観測できない。否定の写し方が実装の欠陥と区別できない。供給の組の記録の数は起動の段の分も数える | 採用。E1 を「上書きの root の最初の load を `U2` を足した後に置く」「native へ行ったか・選んだ層と供給元を記録」に直し、組の記録は起動の後から数える。§2.7 の否定の条件に (1) 選んだ層が上書き、(2) AC-R3・AC-R4 の合格を足した |
+| A-12 | (4) | 上書きに `Full` だけがある key で未登録の単位の要求の表現を待たずに `Full` を返すと、答えが登録した単位の集合に依る | 採用。D-8 に索引の表現で判定する規則、AC-R4 の (e)(f)、M-14 |
+| A-13 | (4) | 登録の順を読む口が無い | 採用。§3 の Layers の行に台帳の snapshot の internal の読み口 |
+| A-14 | (4) | 最初の load の前を検査に、`.u.` の上書きを拒む、削除の許可の拒否を AC に | 採用。D-7・AC-R1 |
+| A-15 | (5) | 記録そのものが無い単位は `sourceFiles` も欠け、版 0 と同じ分類にならない。古い cache で余分な上書きができる | 採用。D-3 で計画の例外にして入口は `Blocked`（取得のやり直しを案内）。版 0 だけを `Missing`。P-F を「`U2` の閉包の記録が版 0、`TexU1` を変更」に直した。AC-P2 の (c)、M-17 |
+| A-16 | (5) | S5（Built + open scenes）に検証が無い | 採用。AC-E4（offline の置く値と route の test） |
+| A-17 | (5) | G の「上書きの root の GUID」の項を答え分ける場合が無い | 採用。P-G・R-F（offline）、M-16 |
+| A-18 | (5) | 新しい key を `LocalEditsPlayConfigKeys` に、写しの予約は取得の組を守る | 採用（D-10・D-2・AC-D1） |
+
+- **影響する A2 観点の再レビュー:** 外部計画レビュー（Draft PR）の 1 巡目が全体を読むので、A2 の観点を A3 の統合案でもう一度回さない。阻害の 2 件（A-1・A-2）は指摘した担当の直し方どおりで、他の担当の観点を変える内容ではない。
+- **A3 統合担当・モデル:** 本 session（Claude Opus 5.5）。
+- **照合の試行:** 未実施（phase-a.md のとおり、外部計画レビューの反映の後・凍結の直前に行う）。
+
+## 6. Phase B 実装結果
+
+未着手。
+
+## 7. Phase C
+
+未着手。
+
+## 8. Phase C'
+
+- 状態: 独立レビュー 未実施、証拠の監査 未実施
+
+## 9. Phase D
+
+未着手。
