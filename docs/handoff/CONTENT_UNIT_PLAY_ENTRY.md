@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-3。分け方の判断は §2.5）
-- status: `B`（Phase A revision 3.4 で凍結。Phase B の開始待ち）
+- status: `C`（Phase B の実装と動作確認を終えた（§6）。次はレビューの工程（発見 C・独立レビュー）、その後に判定 C）
 - branch: `claude/content-unit-play-entry`（`develop` の `ab395dd6` から切った。PR の base は `develop`）
 - implementation base commit: `ab395dd6`（`develop`、2026-12-05。S4-4b-2 の merge（PR #240）と workflow V2（PR #241・#242）の後）。Phase B は開始の時の `develop` に base を取り直す（§4）
-- implementation head commit: `未固定`
+- implementation head commit: `49b4664b`
 - A3 凍結記録: owner（root）が 2026-12-05 に revision 3.4 で凍結した（根拠: 再確認の外部計画レビューの反映の後に凍結するよう owner が会話で指示した。対象の本文は commit `8e73682f` の本書。凍結の記録だけを足したこの commit で Phase A を終える）。経緯: revision 3.2 を一度凍結した（commit `d1e35d9a`）後、owner の追加のコメントで 3.3 として再開し、再確認のレビューを 3.4 で反映した
 - risk: `high`（program の行は `normal`。A1 が上げた。公開の型と意味を変える（取得元の head の版 2、`ContentOriginEntry` と取得の結果の種類、pin の digest の読み、`ContentUnitAcquisition` の `Incomplete` の意味と進捗と索引の探し方）、起動の設定の契約（新しい key と排他）を足す、起動の登録の経路を足す）
 - owner: root（依頼者）
@@ -20,13 +20,15 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。B の出口の動作確認（§5 の未知の操作経路の初回確認を含む）まで。
-  - 次の作業: 開始の時の `develop` に base を取り直し（凍結の後に develop が進んでいれば rebase し、§0 の implementation base を更新する）、§4 の順序（(0) D-12 の文書の移動だけの commit → checkpoint 1 配信基盤 → checkpoint 2 Runtime 起動 → checkpoint 3 Editor 入口と接続）で実装し、各 checkpoint で起点 filter の限定の test（T1）を流す。全 EditMode 回帰と判定必須の Play の検証は流さない（検証の工程で判定 C が 1 回取る）。§6 に実装結果と「AC の小項目 → test の完全名」の表を書き、実装を PR #243 へ push してレビューへ渡す（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#工程)）。
-  - 読む範囲: 既定（SKILL.md の表の Phase B の行。§0〜§5）。§5.1〜§5.4 の採否は経緯なので、決定の理由を確かめる時だけ読む。
-  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は `未固定`（B は渡された commit の本書で凍結記録・対象 revision 3.2・次担当 B を照合してから始める）。
-  - 必要な権限: repo の読み書き、Unity 6000.6.9f1 の batch 実行（起点 filter と動作確認の Build・Start の 1 回）、PR #243 への push。資格情報は要らない。
-  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たれば実装を止めて Phase A の新しい revision に戻す。§5 の未知の操作経路の初回確認が成り立たなければ、基盤不備・観測不足・実装欠陥を区別して §6 に書く（基盤不備は B が直す）。基盤か起動の側が独立に大きく膨らみ、残りを安全に進められない時は止めて分割の評価を求める。
-  - 引き渡さないもの: Phase A の会話。§5 の合成の場合の期待と M-1〜M-10 の patch は判定 C のための物で、B は実装の test の期待に写さない（test は凍結した AC から書く）。
+  - 次の Phase・役割: レビューと検証の工程の進行役（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#工程) のレビュー → 検証）。進行役は担当を起こして結果を §7 に写し、判定 C の GO / NO-GO を記録するまで。C'（証拠の監査）は範囲に入れない。
+  - 次の作業: implementation head `49b4664b` に対し、(1) 発見 C（構造・契約のレビュー。§2.4・§3・§5 と §6 の B 適応・動作確認の期待との差を読み、設計の逸脱か B 適応かを分ける）と、(2) 独立レビュー（[phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md) の前半。発見 C の所見を渡さない）を並べて起こす。阻害の指摘が残れば B の差し戻し（修正は進行役が起こす B の担当、確かめは指摘した担当が修正差分だけ）。外部実装レビューは owner が求めていないので頼まない。未解決の阻害の指摘が無くなった head で、(3) 判定 C（§5 の判定必須テスト: 全 EditMode 回帰（空 filter）と Play の検証の driver `tools/s44b3-content-unit-entry.ps1` を原則 1 回、M-1〜M-10 の誤った実装の patch の検査、AC-B6 の構造レビュー）を、実行担当と判断担当を別の session にして起こす。
+  - 担当の起こし方（owner の指定、2026-12-05）: 全て CLI を background で起動する（`claude -p` / `codex exec`。start_session のカードは使わない）。Claude の担当は Opus（Fable・Sonnet は使わない）。Codex は `-m gpt-5.6-luna` と effort medium だけ（Astra・Sol は使わない）。Codex は使う前に最小のプローブで確かめ、本番の log の冒頭に上限の行が無いことも確かめる。使えなければ Opus の別 session にして `独立性制約あり` と記録する。Cursor の契約は 2026-12-05 で切れたので cursor-agent と cursor[bot] は使わない。独立レビューは B（Opus）と別の系列を優先する（Codex Luna）。担当の完了は result の行ではなく process の終了で待つ。
+  - 非対話の前提: owner は答えられない。進行役も担当も確認を求めず、停止規則で止まる。担当は他の担当を起こさない。push と PR #243 の状態ブロックの更新は進行役が行う（状態ブロックは Bash + python で編集する）。
+  - 読む範囲: 進行役は §0・§2.4・§2.7・§5・§6。各担当の読む範囲は SKILL.md の表の該当の行（独立レビューは phase-c-prime.md の blind の入力だけ）。
+  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は `49b4664b`。
+  - 必要な権限: repo の読み書き（担当ごとの worktree で commit まで）、Unity 6000.6.9f1 の batch 実行（発見 C は必要なら起点 filter、判定 C は判定必須テスト。[Harness README](../../tools/Harness/README.md) の停止規則を先に読む）、PR #243 への push。資格情報は要らない。証拠の固定は Artifact Storage の事前承認の範囲（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。
+  - 停止規則: 指摘が §4 の「Phase B から Phase A へ差し戻す条件」に当たれば、条件と一次証拠を §7 に書いて owner に返す。設計判断を足さない。判定 C の取り直しは [flow.md](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容) に従い、既知の終了の stall は Harness README の停止規則で扱う（止めた run も証拠として記録し、強制終了は成功の証拠にしない）。
+  - 引き渡さないもの: B の会話。独立レビューに発見 C の所見と §7 を渡さない。
 
 ### 実測の方法
 
@@ -424,11 +426,67 @@
 
 ## 6. Phase B 実装結果
 
-未着手（B は実装結果に「AC の小項目 → test の完全名」の表を必ず書く。§2.7・§5）
+- 実装 commit: `872b8a2c`（(0) D-12 の文書の移動）→ `a7c5d555`（checkpoint 1 配信基盤）→ `37156f0f`（checkpoint 2 Runtime 起動）→ `49b4664b`（checkpoint 3 Editor 入口と接続、Play の検証の case と driver、D-13）。base は `ab395dd6`（開始の時の `develop` から動いていない。rebase なし）。
+- D-12: 18 章の節の文の集合と 35 章の文の集合を比べる script の出力は `old 418 new 418 equal True`。
+- B 適応（設計の意味を変えない実装の選択。発見 C はここを読む）:
+  1. 起動の記録の行 `FormatRegistered` は `ContentUnitStartup` に置き、`AbstractApplicationInitializer.FormatWired` と対にした（route の行は既存の initializer の側）。
+  2. 単位の route の供給元の identity を読むため `RegisteredUnitsProvider.Identity` を足した（internal）。
+  3. 起動が作る取得元の id は `content-units-directory`・`content-units-http`（`ContentUnitStartup.Origins`）。設定の順（directory → HTTP）が当たる順。
+  4. 単位の session の `Declaration` は `common` の単位の宣言を使う（bootstrap の組のうち全単位が共有する祖先）。
+  5. launcher の installed の一覧は、目的 build の候補の判定と同じ `PlayEntryCandidates.Select` から作る（単位の install を目的 build に数えない。AC-C4 (ix)）。
+  6. `ContentUnitAcquisition` の索引の探し方（`FindIndexAsync`・`VerifyInstalledSet`）を `ContentUnitIndexSearch.cs` に分けた（file が 500 行を超えたため。partial、公開面は §3 のまま）。
+  7. AC-B1 の `Decide` の表の test は `OneStarMaker.Tests.Bootstrap.ContentUnitStartupDecideTests`（`Tests/Bootstrap/`）に置いた。`AppConfig`・`IConfigProvider` は `OneStarMaker.Foundation` にあり、`OneStarMaker.Tests.Editor` の asmdef はそれを参照しない（参照は足さない）。起点 filter には `OneStarMaker.Tests.Bootstrap.ContentUnitStartupDecideTests` を足す。
+  8. 同じ理由で、`OneStarMaker.Tests.Editor` の test（AC-B2〜B4 と Play の case）が key と値から `Decide` を通すための internal の seam `ContentUnitStartup.DecideFromValues(values, isEditorPlay, requiredPlayer)` を足した。中で固定の値の `IConfigProvider` から本物の `AppConfig` を作り、同じ `Decide` を呼ぶ（判定は複製しない）。
+  9. `PlayEntryCandidates` の単位の pin の照合は、`DependOnAll.Editor` から Runtime の internal（`ContentManifestValidation`・`ContentDeliveryFiles`）に届かないので、索引の写し（`indexes/<set>/<rev>.json`）の bytes の SHA-256 を自分で計算して digest と比べる。大きさの上限の検査はしない（写しは取得の口が digest で検証して置いた物）。
+  10. Play の case の Start は D-10 の key のうち取得元を directory だけ置く（fixture に HTTP の取得元が無い）。HTTP の取得元の列と id は AC-B3・AC-C6 の offline の test が確かめる。
+- T1 の途中の修正（記録）: checkpoint 2・3 の 1 回目の T1 は compile error（上の 7〜9 の asmdef の到達）。2 回目は `ContentUnitStartupInstallTests` の `Assert.CatchAsync` が async の test の中で `Install` を同期で待ち、main thread へ戻る継続が詰まって止まった（XML 無し。Unity を止めた）。await する補助に替えた。3 回目は AC-B4 (i) の test が「先に install した別の port」を process の登録（`ContentDirectorySession.Register`）で作っていて、install の前に「already registered」で落ち、その登録が残って後の 3 件も落ちた。process の登録を持たない fake の port に替え、片付けを `finally` に入れた。どれも test の側の不具合で、製品の code は変えていない。
+- 起点 filter（T1）の結果:
+  - checkpoint 1: `OneStarMaker.Tests.BuildContent|OneStarMaker.Tests.Editor.Build.ContentOriginHeadWriterTests|OneStarMaker.Tests.Editor.Build.Units` 640 件全て成功。
+  - checkpoint 2・3: `OneStarMaker.Tests.Bootstrap.ContentUnitStartupDecideTests|OneStarMaker.Tests.Editor.ContentOverlay|OneStarMaker.Tests.Editor.Build.Units|SampleGame.Tests.Editor.Build` 787 件中 763 件成功。失敗 24 件のうち 20 件は `PlayerOverlayEndToEndTests` の `[Explicit]` の driver の case（名前空間の filter が選び、`S42_RUN_ID` が無いので失敗。この slice は触っていない）、4 件は上の AC-B4 (i) の test とその巻き込み。修正の後、`OneStarMaker.Tests.Editor.Build.Units|SampleGame.Tests.Editor.Build.PlayEntryUnitTransactionTests` 109 件全て成功。
+  - 終了の stall: checkpoint 2・3 の 787 件の run は XML の完成（21:48）の後に Unity が残り（1 thread、CPU が増え続ける）、CIM で確かめて止めた。成功の証拠にしない（[Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)）。109 件の run は自然終了。
+- 機械検査: `pwsh tools/contract-audit.ps1` errors 0・warnings 0。`pwsh tools/docs-audit.ps1` errors 0（警告 2 件は別の HANDOFF の既存の物）。
+- 流していない物: 全 EditMode 回帰と判定必須の Play の検証（判定 C が 1 回取る）。誤った実装の patch の検査（M-1〜M-10。判定 C）。
+
+#### AC の小項目 → test の完全名
+
+| AC | test（完全名。parameterized は method 名まで） |
+|---|---|
+| AC-A1 | `OneStarMaker.Tests.BuildContent.Distribution.ContentOriginHeadTests.UnitsHead_WrittenAsText_IsPresentWithTheUnitsFormAndItsValues`、`…ContentOriginHeadTests.UnitsHead_RejectedShapes` |
+| AC-A2 | `OneStarMaker.Tests.BuildContent.Distribution.ContentUnitRevisionArbitrationTests.UnitsHeadAfterAPinnedOnlyOrigin_EndsAsUnitRevisionWithoutTouchingTheOthers`、`….BrokenUnitsHead_MovesToTheNextOriginByTheCurrentRules`、`….Pin_NeverReadsTheUnitsHead` |
+| AC-A3 | `OneStarMaker.Tests.BuildContent.Distribution.IndexedContentOriginTests.UnitsHead_HeadQueryIsAUnitsEntry_RevisionQueryIgnoresTheHead` |
+| AC-A4 | `OneStarMaker.Tests.BuildContent.Distribution.ContentUnitIndexSearchTests.AbsentThenAnotherDigestThenTheRightBytes_FoundInTheThirdAfterOpeningEachInOrder`、`….ThrowingSourceThenTwoRightSources_FoundInTheSecondAndTheThirdIsNeverOpened`、`….BytesOverTheLimit_MoveToTheNextSource`、`….MatchingDigestWithABrokenStructure_StopsAsIndexInvalidBeforeAWellFormedLaterSource`、`….MatchingDigestForAnotherIdentity_StopsAsIdentityMismatch`、`….CanceledWhileReading_EndsCanceledAndNeverOpensTheLaterSource`、`….NowhereToBeFound_IsNotFound` |
+| AC-A5 | `OneStarMaker.Tests.BuildContent.Distribution.ContentUnitSetAcquisitionTests.EmptyCache_ChoosingBoot_InstallsOnlyItsClosureAndTouchesNothingElse`、`….CacheWithCommonOnly_TakesOnlyBootAndLeavesCommonUntouched`、`….UnitRemovedAfterTheIndexCopyWasSaved_IsIncomplete`、`….CacheLockHeldWhileConfirming_IsIncompleteWithoutThrowing` |
+| AC-A6 | `…ContentUnitSetAcquisitionTests.Progress_EmptyCache_SumsTheSetAndEndsAtTheTotal`、`….Progress_PartialCache_LeavesTheInstalledUnitOutOfTheTotal`、`….Progress_AllInstalled_ReportsNothing` |
+| AC-A7 | 既存の `OneStarMaker.Tests.BuildContent.Distribution.ContentAcquisitionTests` の全件（64 件。名指しの 4 件を含む）、`OneStarMaker.Tests.BuildContent.Distribution.HttpContentOriginTests` の全件（27 件）、`OneStarMaker.Tests.Editor.Build.ContentOriginHeadWriterTests` の既存の全件。checkpoint 1 の T1 で全て成功 |
+| AC-A8 | `OneStarMaker.Tests.Editor.Build.ContentOriginHeadWriterTests.WriteUnits_WritesVersionTwoWhoseDigestIsTheIndexBytes`、`….WriteUnits_ReplacesAVersionOneHeadAndWriteReplacesItBack`、`….WriteUnits_LeavesABrokenExistingHeadUnchanged`、`….WriteUnits_IndexChangedSinceThePublish_IsNotWritten` |
+| AC-B1 | `OneStarMaker.Tests.Bootstrap.ContentUnitStartupDecideTests` の全件（`ValidUnitSettings_AreUnitsWithEveryValue`、`OneOriginIsEnough`、`NoUnitKey_IsNone`、`EachUnitKeyAlone_IsRejectedNotNone`、`MissingEmptyOrMalformedValue_IsRejectedNamingTheKey`、`NoOrigin_IsRejected`、`ModeOtherThanDirectory_IsRejected`、`CombinedWithAnotherStartupKey_IsRejected`、`RequiredPlayer_IsRejected`、`NotEditorPlay_IsRejected`、`TheUnitKeySetIsTheSixNames`。49 件） |
+| AC-B2 | `OneStarMaker.Tests.Editor.Build.Units.ContentUnitStartupInstallTests.RejectionBeforeRegistration_HasNoSideEffect` |
+| AC-B3 | `…ContentUnitStartupInstallTests.ValidSet_RegistersOnlyTheBootstrapSetAndAttachesTheSupply`（(i) `False`・(ii) `True`） |
+| AC-B4 | (i) `…ContentUnitStartupInstallTests.InstallFailure_ClosesTheSessionAndLeavesNoReservation`、(ii) `….FailureAfterInstall_ClosesTheAssetManagementDirectory` |
+| AC-B5 | Play の case `OneStarMaker.Tests.Editor.ContentUnits.ContentUnitEntryCases.Start`（`[Explicit]`。driver `tools/s44b3-content-unit-entry.ps1`）の record の `points`（t0・t1・t2） |
+| AC-B6 | 構造レビュー（判定 C。test にしない） |
+| AC-C1 | (i) `SampleGame.Tests.Editor.Build.PlayEntryUnitCandidatesTests.UnitPin_WithTheSetInstalled_IsTheUnitCandidate`、`….UnitPin_WithTheSetIncomplete_HasNoCandidateEvenWithAWholeBuildInstalled`、`….PinDigestMatchingNeither_HasNoCandidateAndTheFailureNamesThePin`。(ii) `….RecordedUnitEntryAgainstAWholeInstall_TheNewerWinsAndATieIsTheWholeBuild`。(iii) `….RecordedUnitSetMissing_IsSkippedWithAWarningInThePlanAndThePlayRecord`。(iv) `….NewerUnitInstallAlone_IsNotAWholeBuildCandidate`。(v) 既存の `SampleGame.Tests.Editor.Build.PlayEntryCandidatesTests` の全件（26 件）。(vi) `….UnitCandidateWithAnotherDeclaration_IsNotACandidate`。(vii) `….UnitCandidatePlay_RecordsTheFormDigestSourceAndBootstrapSet` |
+| AC-C2 | 判定の行 `SampleGame.Tests.Editor.Build.PlayEntryUnitCandidatesTests.UnitCandidateOnAnOverlayRoute_IsRejectedByTheNewRule`。transaction の行 `SampleGame.Tests.Editor.Build.PlayEntryUnitTransactionTests.OverlayRouteWithAUnitCandidate_IsBlockedWithoutAnyEffect`、`….OverlayRouteBecomingAUnitCandidateAfterTheAcquisition_IsBlockedWithTheNewRule`。既存の行の不変は `SampleGame.Tests.Editor.Build.PlayEntryDecisionTests` の全件（`ModeKeys_AreTheThreeModeKeysAndTheSixUnitKeys` を含む） |
+| AC-C3 | `SampleGame.Tests.Editor.Build.PlayEntryUnitTransactionTests.Cold_AcquiresOnceThenEntersWithTheUnitValues`、`….Warm_EntersWithoutAcquiringWithTheSameValues`、`….FailedOrCanceledWithoutAnyCandidate_DoesNotEnter`、`….CanceledWithAnInstalledWholeBuild_EntersWithTheWarningAsBefore` |
+| AC-C4 | (i)(viii)(ix)(x) `SampleGame.Tests.Editor.Build.ContentUnitAcquireStepTests.NoPin_UnitsHead_AcquiresTheBootstrapSetAndRecordsIt`。(ii) `….UnitPin_Cold_UsesOnlyThePinnedIndexWithoutTheHead`。(iii) `….WholePin_LooksForTheIndexThenAcquiresTheWholeBuild`。(iv)(v) `….UnitStepFailure_SavesNothingAndNeverCallsTheWholeAcquisition`。(vi) `….EveryTrigger_GoesThroughTheSamePortSequence`。(vii) `….SecondSourceMatches_TheUnitAcquisitionReadsTheIndexFromIt` |
+| AC-C5 | `SampleGame.Tests.Editor.Build.PlayEntryUnitCandidatesTests.UnitCandidateValues_AreTheSettingsAndTheCache_WithoutThePairOrDirectoryKeys`、`….ExplicitUnitKey_TheEntryDoesNotIntervene` |
+| AC-C6 | `SampleGame.Tests.Editor.Build.PlayEntryUnitTransactionTests.ColdEntryValues_StartTheBootstrapSetWithTheSettingsOrigins` |
+| AC-P1 | Play の case `OneStarMaker.Tests.Editor.ContentUnits.ContentUnitEntryCases.Build` → `….Start`（driver `tools/s44b3-content-unit-entry.ps1`） |
+| AC-D1 | 上の D-12 の script の出力と `docs-audit`（test にしない） |
 
 ### 動作確認
 
-未着手
+run id `r20261205-131847`（commit `49b4664b`、2026-12-05、driver `pwsh tools/s44b3-content-unit-entry.ps1`、checkout X `osm-v\s44b3-X`）。Build・Start の 2 case が XML で Passed 1/1、driver の終了 0。合否は書かない。下は生の観測。
+
+- **初回確認の問い（§5「未知の操作経路」）:** (1) launcher を offline の test から走らせて `ContentAcquireLauncher.Running` で待つ形は、`ContentUnitAcquireStepTests` が通った。(2) raw の source の open の観測は、AC-C4 (x) の陽性の対照（`NoPin_UnitsHead_AcquiresTheBootstrapSetAndRecordsIt`。索引の source の包みに `<revision>/revision.json` の raw の open が在る）が T1 で通った。(3) Start の Play の中の供給の取得元の包み（`DemandOrigin`）は、t1・t2 の open の列が記録できた。Phase A へ返す条件には当たらなかった。
+- **Build:** 終了の stall。XML は 22:29:58 に完成（Passed 1/1）。その後 Unity（1 thread、CPU が 5 秒で 801.5→806.6 秒）が約 9 分残り、CIM で command line・作成時刻（case の開始の 1 秒後）・親（その case の `run-tests.ps1` の pwsh）を確かめてから止めた。停止の note は `base/Build/1/runner-1/<guid>/forced-stop-note.txt`。record: publish は成功、問題 0、単位 5、bootstrap の単位 `Boot`、revision `20261205T132653666Z-5fda15d0ccfd4694bfef58f6b0a9e109`、索引の digest `268279c6…43c2e0`。複製した head は `version` 2・`form` `units`・`path` = revision・`manifestSha256` = 索引の digest。複製した `revision.json` の SHA-256 は `manifestSha256` と一致（B の手元で計算）。
+- **Start:** 自然終了（下の `<R>` は revision）。遮断の確認は 8 つの asset の全てで読めない（file・meta 無し、load 不可）。Play の前の取得は `Acquired`（「Acquired common, Boot.」）、installed は {Boot, common}。渡した key は D-10 の形の 8 個（`runtimeMode=directory`・`buildIdentity`・`representation=Full`・単位の 5 key。取得元は directory だけ。B 適応 10）。`Decide` は `Units`。記録の行 `[AppInit] Content directory registered: identity=20261205T132653666Z-5fda15d0ccfd4694bfef58f6b0a9e109 from=units bootstrap=common,Boot`、route の行 `[AppInit] Content resolution: wired=true provider=registered-content-units contentSet=s44b1 revision=20261205T132653666Z-5fda15d0ccfd4694bfef58f6b0a9e109 target=StandaloneWindows64-Player manifestSha256=268279c6…`。供給の取得元の id は `content-units-directory`。
+  - t0: 登録の列は `1 common register`・`2 Boot register`、取得元の open 0、組の記録 0、installed {Boot, common}。
+  - t1（`SceneU2`、seq 3〜17、成功）: 登録に `16 U2 register` だけが加わった。組の記録 1 件（{U2}、成功、区間 1、登録 1）。取得元の open 11 件は全て `<R>.u.U2`（`transport.json` が 2 回、続いて content の file）。照会は `<R>.u.U2` の 1 件。候補 `<R>.u.U2`・digest `c10d7f70…68273`、供給元 `registered-content-units`。installed {Boot, U2, common}。
+  - t2（`TexU1`、seq 18〜41、成功）: 登録に `39 Group register`・`40 U1 register` の順で加わった。組の記録は 2 件目（{Group, U1}、成功、区間 1、登録 2）。この区間の open は `Group`・`U1` だけ（累計 29 件）。照会は `<R>.u.Group`（seq 19）・`<R>.u.U1`（seq 27）。候補 `<R>.u.U1`・digest `bb8f84dd…6dae0`。installed は全 5 単位。
+  - 窓の Error・Exception は 0/0、印の行は始め・終わりとも 1。close の後 `closed` は真。
+- **期待との差（判定 C が読む）:** 各単位の `transport.json` は供給の中で 2 回開かれる（照会と取得で 1 回ずつ。S4-4b-2 の R1 と同じ観測）。AC-B5 は open の回数を主張しない。
+- 証拠の場所（B の手元。上げていない）: `TestResults/scenario/s44b3/r20261205-131847/`（XML・Unity の log・driver の jsonl・Build の停止の note・`evidence/Build/1/`（build.json・head.json・revision.json）・`evidence/Start/1/start.json`）。外部 root は `D:\ovr\s44b3\r20261205-131847\units\`。
 
 ## 7. Phase C
 
