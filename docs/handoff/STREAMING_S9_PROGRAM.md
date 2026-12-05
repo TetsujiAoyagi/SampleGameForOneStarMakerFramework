@@ -1,7 +1,7 @@
 # Streaming の計測と観測（S-9）の program（`STREAMING_S9_PROGRAM`）
 
 > type: program
-> ステータス: **owner 採用済み（2026-12-01、PR #232）。同日の PR #233 で目的とスライス列を改稿し、owner が 2026-12-02 に採用した（§1 の「改稿」）。実装キューではない。** 各スライスは着手時に `slice` の HANDOFF を切り、A1〜A3 を行う。スライスの A3 凍結と実装の許可は、この採用に含まれない。
+> ステータス: **owner 採用済み（2026-12-01、PR #232）。同日の PR #233 で目的とスライス列を改稿し、owner が 2026-12-02 に採用した（§1 の「改稿」）。2026-12-05 の S-9-2 owner 方針は §9 に追記として記録し、S-9-2 revision 4 は同日に A3 凍結した。実装キューではない。** 各スライスは着手時に `slice` の HANDOFF を切り、A1〜A3 を行う。スライスの A3 凍結と実装の許可は、この採用に含まれない。
 > 位置付け: [SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md) §6 の S-9 の全体。完了済みの純政策の測定器の定義は [STREAMING_POLICY_BENCHMARK.md](STREAMING_POLICY_BENCHMARK.md) が持つ。
 > owner: root（依頼者）。created: 2026-12-01。期限: 2027-01-31、または各スライスへの取り込み。参照 base: `7392331a`（2026-12-01 の `origin/develop`）。
 > harvest 先: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6（測定記録）、`unity/Assets/Docs/Architecture/12-telemetry.md` と `28-telemetry-contract-v3.md`（記録の契約）、`tools/DebugStudio/src/DebugStudio.Cli/README.md`（読む口）、`21-scene-streaming.md` §9〜§11（受け入れ条件の読み替えと判断記録）、`05-scene.md` §5.12（要求の結末）、`SEASON_WORLD_DESIGN.md` §4・§6・§10。全スライスの harvest の後に本書を `git rm` する。
@@ -179,7 +179,8 @@ S-9 に入れる物と送る物:
 |---|---|---|---|---|
 | **S-9-4b** Scene の phase と要求の結末を DebugStudio まで通す | L1・L2 に DebugStudio で答えられるか。観測を 1 つ足す経路はどうあるべきか。Level を設定できるか（L5 の前半） | なし | 1〜2 スライス。OSM は SceneDirector の観測モデル、Telemetry の name・payload、Level の設定の口。DebugStudio は受信・保存と CLI の読む口 |
 | **S-9-2** 政策の基準値と構造の guard | 政策 Tick の費用は候補数・Focus 数・desired 数にどう依るか。長い列でも構造の性質は保たれるか | なし（S-9-4b と並行） | 1 スライス。test だけ |
-| **S-9-4a** 政策の観測モデルと `StreamingStats` | S1〜S3・S5 の値を、政策の計算を変えずに出し、DebugStudio で読めるか | S-9-2（検算に使う）、S-9-4b（足す経路） | 1 スライス。Runtime の internal と Telemetry の name・payload |
+| **S-9-2-byte** S-9-2 の byte 計測経路 | Editor Mono で同期 Tick の managed byte を、既知割当の対照とともに測れるか | S-9-2 revision 4 の byte 以外の受入記録 | 1 スライス。test のみを想定し、A1 で実測の担当と範囲を確定 |
+| **S-9-4a** 政策の観測モデルと `StreamingStats` | S1〜S3・S5 の値を、政策の計算を変えずに出し、DebugStudio で読めるか | S-9-2（検算に使う）、S-9-2-byte（byte 値または未成立の限界を受け取る）、S-9-4b（足す経路） | 1 スライス。Runtime の internal と Telemetry の name・payload |
 | **S-9-4c** frame の度数と capture、Off の費用 | L4 と L5 の後半に答えられるか | S-9-4b | 1 スライス |
 | **S-9-4d** asset の保持数の写し | L3 に答えられるか | S-9-4b | 1 スライス |
 | **S-9-5** 参照フライトと実経路での利用（Editor） | DebugStudio が保存した記録と CLI だけで、S-9 が実行時に提供すると決めた問い（§4）に答えられるか。出入りを繰り返しても寿命の契約は保たれるか | S-9-4a〜4d | 1 スライス。SampleGame の runtime に経路の再生だけを足す |
@@ -190,9 +191,11 @@ S-9 に入れる物と送る物:
 S-9-1 は欠番（取り下げ。§1 の改稿）。
 
 - **最初に着手するのは S-9-4b と S-9-2 の並行。** S-9-4b が観測を足す経路を決めるので、4a・4c・4d はその後に切る。4a・4c・4d の間に順序の依存は無い。精度を上げても判断が変わらないなら、そこで止める。
+- **S-9-2 の 2026-12-05 owner 方針（S-9-2 revision 4 は 2026-12-05 に A3 凍結）:** 現在の PR #239 は byte allocation の検証だけを受入から外し、時間・照会数・構造・trace の条件は保ったまま byte 以外の判定まで進める。これは byte 未測定を 0 または成功とみなす許可ではない。S-9-2 revision 4 の A3 凍結（2026-12-05、owner 承認）と現 PR の受入後、次の work item として S-9-2-byte に着手し、その後 S-9-4a に進む。S-9-2-byte の責務 owner はその slice の A1 主担当、全体 owner は依頼者とする。完了条件は、(1) 同じ Editor Mono / EditMode test thread の既知 managed allocation を byte 単位で観測できる正例と、観測しない時に欠測とする負例、単位・窓の記録を確立する、(2) 成立するなら S-9-2 と同じ6条件×5反復の同期 Tick byte 値を記録し、発行・配送・Tick外の計測器費用を混ぜない、または (3) bounded な試行で成立しないなら、試した経路と欠測理由を確定し、別単位の profiler event を代替にせず未成立として返す。いずれも 0 埋め・成功扱いをしない。S-9-4a には S-9-2 が成立させた時間・照会数・構造・trace の証拠を渡し、byte の値・欠測理由・範囲・次に必要な判断を別欄で渡す。S-9-2-byte が byte を成立させなかった場合も、その限界を明記して S-9-4a が byte を測定済みと扱わない。S-9-2-byte の A3 は、この方向を実行可能な条件へ具体化してから owner が凍結する。bounded 試行は最大2経路（既存の current-thread counter と、Editor Mono で別に確かめる1経路）を、各々既知割当の正例確認まで行い、不成立なら欠測理由を残して返す。依存は結果の受取であり成立の待ちではない。不成立でも S-9-4a は止めず、byte を測定済みと扱わせない。
 - **S-9-4b:** 材料は既にある。phase の所要は `SceneEvent` が持ち、要求の結末は SceneDirector が知っている。観測モデルを SceneDirector の側に internal で置き、telemetry はその薄い adapter にする（§4 の規則 1）。`OnSceneEvent` の通知と実際の遷移のずれ（`DEBUG_COMMAND_VISION.md` §4 の段 A に一覧がある）と、span と phase の時計が 2 系統である事を A1 で扱う。Level は production の code から設定できる口を作り、既定値を決める。DebugStudio の CLI に、受けた telemetry を name と対象で絞って機械可読で返す読む口を足す。スライスが大きければ、OSM の発行と DebugStudio の読む口で作業を 2 つに分けてよいが、能力の成立は、OSM が実際に出した値が wire、保存、CLI まで通った時とし、後続の依存もこの成立を基準にする。Player での DebugSocket の telemetry の配線と有効化の条件は、A1 で静的に確かめる（Player 全体の検証は S-9-6）。
 - **S-9-5:** 参照フライトは、通常の Title → InGame の経路で Focus を横断させる駆動役である。SampleGame に足すのは runtime の経路の再生と入力の占有・返却だけにする。記録は DebugStudio の保存で取り、地点ごとの待ち合わせ、専用の記録器、表の生成器を作らない（§4 の規則 7）。問いへの答えは、保存された記録と CLI の出力から人または AI が書き、未提供の問い（S4 の実行時の値、L4 の frame ごとの確保）は未提供と書く。初回の fixture の候補は、現在の Spring の背の北縁の外の経路である。確かめた事実（Title から InGame へ自動で進める経路、位置列の再生、入力の競合、端点の event の出方）は [STREAMING_REFERENCE_FLIGHT_SPIKE.md](STREAMING_REFERENCE_FLIGHT_SPIKE.md) にある。fixture の前提の不一致、経路の再生の失敗、記録の取得の失敗、記録が提供しない値、Framework の契約の違反を分けて報告する。速度・テレポート・contentSet の対照は、1 本目の run が通った後に件数を決める。
-- **S-9-2:** 既存の runner と Metrics を短い列で使う。構造の guard に足す反例は §11。測り方の入力は `STREAMING_POLICY_BENCHMARK.md` §4 の申し送り。`[Explicit]` の test を `run-tests.ps1 -Filter` で選べるかは Phase C で初回に確かめる。
+- **S-9-2:** 既存の runner と Metrics を短い列で使う。構造の guard に足す反例は §11。測り方の入力は `STREAMING_POLICY_BENCHMARK.md` §4 の申し送り。`[Explicit]` の test を `run-tests.ps1 -Filter` で選べるかは Phase C で初回に確かめる。revision 4 では byte allocation の受入だけを S-9-2-byte へ送り、時間・照会数・構造・trace の受入は維持する。
+- **S-9-2-byte:** S-9-2 revision 4 と既存 allocation spike の事実・取得案内を入力にする。ProfilerRecorder の `TimeNanoseconds` は byte 値ではないため代替しない。正式測定に進む前に byte 陽性対照が既知の割当を観測し、測定不能・欠番・欠測を成功や 0 としない経路を確かめる。
 - **S-9-3:** `AddScene` が同期に完了して時間の区間を切れるかは未確認。切れなければ、この層の値は件数と確保だけにする。
 - **S-9-6:** Spring に入る Player の観測経路をここで作る。Architecture §24 §16.7 から S-9 に送られた「Player での Season / Cell VFX の描画の確認」と「常に simulate する配置済み VFX の画面外の費用」を引き取るかを A1 で決める。同じ節の残り 2 項目（`VFXRenderer` の状態、本番の SceneGraph で Season と Cell を同時に載せる経路）は本 program の問いに入らない。
 - **S-9-7:** 選択肢は、現状維持、契約を保つ局所の改善、空間索引とロード済み identity 列の取得口、backend の比較、SceneDirector の撤退ライン（§21 §11）。空間索引だけを入れて遠方の resident の unload を漏らさない。判断は観測した領域に限る。

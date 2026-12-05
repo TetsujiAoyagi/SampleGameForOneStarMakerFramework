@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using OneStarMaker.Runtime.Streaming;
 using UnityEngine;
 
@@ -20,6 +21,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
 
         internal sealed class Observation
         {
+            public long ElapsedTicks;
             public Snapshot P = null!;
             public Snapshot Q = null!;
             public StreamingBenchmarkOracle.Result Oracle = null!;
@@ -33,6 +35,10 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
         private bool _started;
 
         public StreamingBenchmarkRunner(StreamingCandidateSet candidates, StreamingPolicySettings settings, int addDelay, int removeDelay)
+            : this(candidates, settings, addDelay, removeDelay, null) { }
+
+        internal StreamingBenchmarkRunner(StreamingCandidateSet candidates, StreamingPolicySettings settings, int addDelay, int removeDelay,
+            Func<ISceneStreamingBackend, ISceneStreamingBackend>? decorate)
         {
             if (addDelay <= 0 || removeDelay <= 0) throw new ArgumentOutOfRangeException(nameof(addDelay), "差分から要求を復元するには両遅延が正である必要があります。");
             _candidates = candidates;
@@ -40,7 +46,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             var ids = new List<string>();
             foreach (var candidate in candidates.Candidates) ids.Add(candidate.Identity);
             _backend = new StreamingBenchmarkBackend(ids, addDelay, removeDelay);
-            _controller = new WorldStreamingController(candidates, settings, _backend);
+            _controller = new WorldStreamingController(candidates, settings, decorate == null ? _backend : decorate(_backend));
         }
 
         public Observation Tick(IReadOnlyList<Vector3> focuses)
@@ -55,9 +61,17 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             _started = true;
             observation.Oracle = StreamingBenchmarkOracle.Calculate(_candidates, focuses, _settings.LoadRadius, _settings.UnloadRadius);
             observation.P = Capture();
-            _controller.Tick(focuses);
+            observation.ElapsedTicks = Measure(() => _controller.Tick(focuses));
             observation.Q = Capture();
             return observation;
+        }
+
+        internal static long Measure(Action action)
+        {
+            var start = Stopwatch.GetTimestamp();
+            action();
+            var end = Stopwatch.GetTimestamp();
+            return end - start;
         }
 
         private Snapshot Capture()
