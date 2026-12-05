@@ -78,6 +78,94 @@ namespace OneStarMaker.Tests.Editor.Build
             Assert.That(Leftovers(), Is.Empty);
         }
 
+        // ─── 版 2（単位に分けた revision。AC-A8） ───
+
+        private const string UnitRevision = "20261205T000000000Z-0123456789abcdef0123456789abcdef";
+
+        /// <summary>単位の revision の索引だけを公開先に置き、publish の結果を作る（単位の payload は head の書き手に関係しない）。</summary>
+        private ContentUnitPublishResult PublishUnits()
+        {
+            var file = new ContentRevisionIndexFile
+            {
+                version = 1, contentSet = "set", revision = UnitRevision, target = "StandaloneWindows64-Player", unityVersion = "6000.6.9f1",
+                rootSchemaVersion = 2, bootstrapUnit = "boot", planDigest = new string('a', 64),
+                units = new[]
+                {
+                    new ContentRevisionIndexUnitFile { name = "common", parent = "", identity = UnitRevision + ".u.common", manifestSha256 = new string('1', 64) },
+                    new ContentRevisionIndexUnitFile { name = "boot", parent = "common", identity = UnitRevision + ".u.boot", manifestSha256 = new string('2', 64) },
+                },
+            };
+            var directory = Path.Combine(_root, UnitRevision);
+            Directory.CreateDirectory(directory);
+            var indexPath = Path.Combine(directory, "revision.json");
+            File.WriteAllText(indexPath, JsonUtility.ToJson(file, true));
+            return new ContentUnitPublishResult(UnitRevision, indexPath, ContentDeliveryFiles.Sha256(File.ReadAllBytes(indexPath)),
+                Array.Empty<ContentUnitPublishedUnit>());
+        }
+
+        [Test]
+        public void WriteUnits_WritesVersionTwoWhoseDigestIsTheIndexBytes()
+        {
+            var published = PublishUnits();
+            var result = ContentOriginHeadWriter.WriteUnits(published);
+            Assert.That(result.HeadPath, Is.EqualTo(_headPath));
+            // 書いた bytes を test 自身が JSON として読む（製品の読み手を使わない）。
+            var head = JsonUtility.FromJson<RawHead>(File.ReadAllText(_headPath));
+            Assert.That(head.version, Is.EqualTo(2));
+            Assert.That(head.form, Is.EqualTo("units"));
+            Assert.That(head.revision, Is.EqualTo(UnitRevision));
+            Assert.That(head.path, Is.EqualTo(UnitRevision));
+            using (var sha = System.Security.Cryptography.SHA256.Create())
+            {
+                var expected = string.Concat(sha.ComputeHash(File.ReadAllBytes(Path.Combine(_root, UnitRevision, "revision.json"))).Select(x => x.ToString("x2")));
+                Assert.That(head.manifestSha256, Is.EqualTo(expected));
+            }
+            Assert.That(File.ReadAllText(_headPath), Does.Contain("\"form\""));
+            Assert.That(Leftovers(), Is.Empty);
+        }
+
+        [Test]
+        public void WriteUnits_ReplacesAVersionOneHeadAndWriteReplacesItBack()
+        {
+            ContentOriginHeadWriter.Write(Publish("r1"));
+            ContentOriginHeadWriter.WriteUnits(PublishUnits());
+            Assert.That(JsonUtility.FromJson<RawHead>(File.ReadAllText(_headPath)).version, Is.EqualTo(2));
+            ContentOriginHeadWriter.Write(Publish("r2"));
+            var head = JsonUtility.FromJson<RawHead>(File.ReadAllText(_headPath));
+            Assert.That(head.version, Is.EqualTo(1));
+            Assert.That(head.revision, Is.EqualTo("r2"));
+            Assert.That(File.ReadAllText(_headPath), Does.Not.Contain("\"form\""), "版 1 の bytes は form の欄を持たない");
+            Assert.That(Leftovers(), Is.Empty);
+        }
+
+        [Test]
+        public void WriteUnits_LeavesABrokenExistingHeadUnchanged()
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(_headPath)!);
+            File.WriteAllText(_headPath, "{ broken");
+            Assert.Throws<ContentOriginHeadWriteException>(() => ContentOriginHeadWriter.WriteUnits(PublishUnits()));
+            Assert.That(File.ReadAllText(_headPath), Is.EqualTo("{ broken"));
+        }
+
+        [Test]
+        public void WriteUnits_IndexChangedSinceThePublish_IsNotWritten()
+        {
+            var published = PublishUnits();
+            File.AppendAllText(published.IndexPath, " ");
+            Assert.Throws<ContentOriginHeadWriteException>(() => ContentOriginHeadWriter.WriteUnits(published));
+            Assert.That(File.Exists(_headPath), Is.False);
+        }
+
+        [Serializable]
+        private sealed class RawHead
+        {
+            public int version;
+            public string revision = "";
+            public string form = "";
+            public string manifestSha256 = "";
+            public string path = "";
+        }
+
         [Test]
         public void SecondWrite_ReplacesTheHead()
         {
@@ -88,6 +176,7 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         [TestCase("{\"version\":2}")]
+        [TestCase("{\"version\":3}")]
         [TestCase("{ broken")]
         public void UnsupportedOrBrokenExistingHead_IsLeftUnchanged(string existing)
         {

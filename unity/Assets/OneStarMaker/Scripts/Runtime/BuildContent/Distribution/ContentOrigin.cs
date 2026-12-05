@@ -69,10 +69,21 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
     /// <summary>
     /// 照会が見つけた 1 件。申告の digest は取得元の head に書いてあった値で、無いこともある（revision の決まった所在だけで答えた時）。
     /// 所在は取得元だけが解釈する不透明な文字列で、共通の側は読まずに <see cref="IContentOrigin.OpenArtifacts"/> へ返す。
+    /// <para>
+    /// 形（<see cref="Form"/>）は head が名乗った revision の形。<see cref="ContentRevisionForm.Units"/> の entry の申告の digest は索引
+    /// （<c>&lt;revision&gt;/revision.json</c>）の digest で、共通の側はその entry から install せずに単位の revision として呼び手へ返す。
+    /// revision を指定した照会の答えは目的 build の所在だけ（<see cref="ContentRevisionForm.Whole"/>）にする。
+    /// </para>
     /// </summary>
     public sealed class ContentOriginEntry
     {
         public ContentOriginEntry(string contentSet, string target, string revision, string? declaredManifestSha256, string location)
+            : this(contentSet, target, revision, declaredManifestSha256, location, ContentRevisionForm.Whole)
+        {
+        }
+
+        public ContentOriginEntry(string contentSet, string target, string revision, string? declaredManifestSha256, string location,
+            ContentRevisionForm form)
         {
             // 取得元の FindAsync の中で投げた例外は、共通の側が「答えない」として受け止める（調停を止めない）。
             // 照会と違う contentSet・target・revision の entry は、形が正しくても共通の側が照会と照合して飛ばす。
@@ -83,6 +94,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 throw new ArgumentException("Declared digest must be 64 lowercase hex characters.", nameof(declaredManifestSha256));
             DeclaredManifestSha256 = declaredManifestSha256;
             Location = location ?? throw new ArgumentNullException(nameof(location));
+            if (!Enum.IsDefined(typeof(ContentRevisionForm), form)) throw new ArgumentOutOfRangeException(nameof(form));
+            Form = form;
         }
 
         public string ContentSet { get; }
@@ -90,6 +103,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public string Revision { get; }
         public string? DeclaredManifestSha256 { get; }
         public string Location { get; }
+        public ContentRevisionForm Form { get; }
     }
 
     public enum ContentOriginAnswerKind { Found, NotFound, Unavailable }

@@ -28,6 +28,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
     /// 対象の組を決めた後に別の revision へは進まない。取得元の型や id で分岐しない。
     /// </para>
     /// <para>
+    /// pin の無い取得で、調停が選んだ head が単位に分けた revision を指す時（<see cref="ContentRevisionForm.Units"/>）は install せず、
+    /// <see cref="ContentAcquisitionState.UnitRevision"/>（取得元の id、revision、索引の digest）を返す。組の取得は
+    /// <see cref="ContentUnitAcquisition"/> が索引の digest で行う。pin のある取得は head を見ないので、この結果にならない。
+    /// </para>
+    /// <para>
     /// どの thread から呼んでもよい（Unity の main thread を要らない）。取得元の呼び出しは thread pool の上で行い
     /// （<see cref="ContentOriginCallScope"/>）、呼び手の取消で待たずに打ち切る。同じ cache root に同時に 2 つ呼ぶと、後の方は cache の lock で
     /// 到着点の側の失敗になる（合流はしない）。
@@ -84,6 +89,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             private bool _installerCalled;
             private string? _revision;
             private string? _digest;
+            private string? _indexSha256;
             private string? _targetOriginId;
             private ContentDigestAuthority? _authority;
 
@@ -136,6 +142,15 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         _digest = targetEntry.DeclaredManifestSha256;
                         _targetOriginId = origin.Origin.Id;
                         _authority = ContentDigestAuthority.Declared;
+                        if (targetEntry.Form == ContentRevisionForm.Units)
+                        {
+                            // 調停で選んだ head が単位の revision を指す。目的 build として install せず、下位の取得元の head へも移らずに
+                            // 呼び手へ返す（取得元の順と信頼の規則はこの段の 1 か所に残し、単位の組の取得は呼び手が索引の digest で行う）。
+                            Attempt(ContentAcquisitionStage.Target, origin, "UnitRevision", "Head names the unit revision " + _revision + " (index " + _digest + ").");
+                            _indexSha256 = _digest;
+                            _digest = null;
+                            return Finish(ContentAcquisitionState.UnitRevision, "The head of " + origin.Origin.Id + " names the unit revision " + _revision + ".");
+                        }
                         Attempt(ContentAcquisitionStage.Target, origin, "Target", "Head names " + _revision + " (" + _digest + ").");
                     }
                     if (targetEntry == null)
@@ -345,7 +360,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 }
                 while (_cleanupFailures.TryDequeue(out var cleanup)) _diagnostics.Add(cleanup);
                 return new ContentAcquisitionResult(state, reason, install, _revision, _digest, _targetOriginId, bytesOriginId, _authority,
-                    _attempts.ToArray(), removed, _diagnostics.ToArray());
+                    _attempts.ToArray(), removed, _diagnostics.ToArray(), _indexSha256);
             }
 
             private static bool SamePath(string left, string right) =>

@@ -6,7 +6,13 @@ using System.Linq;
 
 namespace OneStarMaker.Runtime.BuildContent.Distribution
 {
-    /// <summary>bytes と別の経路で得た revision と期待 digest の組。pin がある取得は、取得元の head と申告を使わない。</summary>
+    /// <summary>
+    /// bytes と別の経路で得た revision と期待 digest の組。pin がある取得は、取得元の head と申告を使わない。
+    /// <see cref="ManifestSha256"/> は「その revision の入口の file の SHA-256」: 単位に分けない目的 build なら <c>&lt;revision&gt;/transport.json</c>、
+    /// 単位に分けた revision なら索引（<c>&lt;revision&gt;/revision.json</c>）の digest。<see cref="ContentAcquisition"/> へ渡す pin は目的 build の
+    /// digest（単位の取得は単位の identity と索引の manifest の digest の pin を自分で作る）で、単位の revision の pin は呼び手（host）が
+    /// <see cref="ContentUnitAcquisition.FindIndexAsync"/> で索引の digest として照合する。SHA-256 の衝突は無いと置くので、1 つの digest は 1 つの形にだけ当たる。
+    /// </summary>
     public sealed class ContentPin
     {
         public ContentPin(string revision, string manifestSha256)
@@ -85,6 +91,12 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         ArrivalFailure,
         /// <summary>呼び手の token の取消。取得元が自分で投げた取消はここに入らない。</summary>
         Canceled,
+        /// <summary>
+        /// pin の無い取得で、調停が選んだ head が単位に分けた revision を指した。install はしていない。<see cref="ContentAcquisitionResult.Revision"/> と
+        /// <see cref="ContentAcquisitionResult.IndexSha256"/>（索引の digest）、<see cref="ContentAcquisitionResult.TargetOriginId"/> を持ち、
+        /// 呼び手は <see cref="ContentUnitAcquisition"/> で組を取る。下位の取得元の head へは移っていない。
+        /// </summary>
+        UnitRevision,
     }
 
     public enum ContentAcquisitionStage { Target = 1, Arrival = 2, Fetch = 3 }
@@ -133,8 +145,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
     {
         internal ContentAcquisitionResult(ContentAcquisitionState state, string reason, ContentInstallResult? install, string? revision,
             string? manifestSha256, string? targetOriginId, string? bytesOriginId, ContentDigestAuthority? authority,
-            IReadOnlyList<ContentAcquisitionAttempt> attempts, IReadOnlyList<string> removedInstalls, IReadOnlyList<string> diagnostics)
+            IReadOnlyList<ContentAcquisitionAttempt> attempts, IReadOnlyList<string> removedInstalls, IReadOnlyList<string> diagnostics,
+            string? indexSha256 = null)
         {
+            IndexSha256 = indexSha256;
             State = state;
             Reason = reason;
             Install = install;
@@ -154,7 +168,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public ContentInstallResult? Install { get; }
         /// <summary>対象の組（決まった時だけ）。</summary>
         public string? Revision { get; }
+        /// <summary>目的 build の <c>transport.json</c> の digest（決まった時だけ。<see cref="ContentAcquisitionState.UnitRevision"/> では null）。</summary>
         public string? ManifestSha256 { get; }
+        /// <summary><see cref="ContentAcquisitionState.UnitRevision"/> の時だけ在る、head が申告した索引（<c>&lt;revision&gt;/revision.json</c>）の digest。</summary>
+        public string? IndexSha256 { get; }
         /// <summary>対象を決めた取得元（pin の時は null）。</summary>
         public string? TargetOriginId { get; }
         /// <summary>bytes を得て、この呼び出しが install を公開した取得元（install 済みの時は null）。</summary>

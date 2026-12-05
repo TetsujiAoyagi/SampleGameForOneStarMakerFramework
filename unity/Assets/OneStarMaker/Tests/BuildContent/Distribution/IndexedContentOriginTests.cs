@@ -52,10 +52,46 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         {
             OriginFixture.WriteHead(_root, "r1");
             var head = Path.Combine(_root, ".origin", "set", OriginFixture.Target + ".json");
-            File.WriteAllText(head, File.ReadAllText(head).Replace("\"version\": 1", "\"version\": 2"));
-            Assert.That((await Find()).Kind, Is.EqualTo(ContentOriginAnswerKind.Unavailable));
+            File.WriteAllText(head, File.ReadAllText(head).Replace("\"version\": 1", "\"version\": 3"));
+            Assert.That((await Find()).Kind, Is.EqualTo(ContentOriginAnswerKind.Unavailable), "版 3");
+            // 版 2 で form の無い head は壊れている（目的 build と読まない）。
+            File.WriteAllText(head, File.ReadAllText(head).Replace("\"version\": 3", "\"version\": 2"));
+            Assert.That((await Find()).Kind, Is.EqualTo(ContentOriginAnswerKind.Unavailable), "form の無い版 2");
             File.WriteAllText(head, "{ broken");
             Assert.That((await Find()).Kind, Is.EqualTo(ContentOriginAnswerKind.Unavailable));
+        }
+
+        [Test]
+        public async Task UnitsHead_HeadQueryIsAUnitsEntry_RevisionQueryIgnoresTheHead()
+        {
+            var units = Path.Combine(_fixture.Root, "units");
+            var index = UnitOriginFixture.Publish(units);
+            var indexSha = ContentDeliveryFiles.Sha256(index);
+            UnitOriginFixture.WriteHead(units, UnitOriginFixture.HeadJson(indexSha));
+
+            var head = await Find(root: units);
+            Assert.That(head.Kind, Is.EqualTo(ContentOriginAnswerKind.Found), head.Reason);
+            Assert.That(head.Entry!.Form, Is.EqualTo(ContentRevisionForm.Units));
+            Assert.That(head.Entry.Revision, Is.EqualTo(UnitOriginFixture.Revision));
+            Assert.That(head.Entry.DeclaredManifestSha256, Is.EqualTo(indexSha), "申告の digest は索引の digest");
+            Assert.That(head.Entry.Location, Is.EqualTo(UnitOriginFixture.Revision));
+
+            // revision を指定した照会: head が版 2 で同じ revision でも、head が無い時と同じ答え（<revision>/transport.json の所在で決まる）。
+            var withHead = await Find(UnitOriginFixture.Revision, units);
+            File.Delete(Path.Combine(units, ".origin", OriginFixture.Set, OriginFixture.Target + ".json"));
+            var withoutHead = await Find(UnitOriginFixture.Revision, units);
+            Assert.That(withoutHead.Kind, Is.EqualTo(ContentOriginAnswerKind.NotFound), "単位の revision は transport.json を持たない");
+            Assert.That(withHead.Kind, Is.EqualTo(withoutHead.Kind));
+            Assert.That(withHead.Entry, Is.Null);
+
+            // transport.json の在る revision を同じ名前で置いても、版 2 の head の digest を申告に使わない。
+            OriginFixture.Publish(units, UnitOriginFixture.Revision);
+            UnitOriginFixture.WriteHead(units, UnitOriginFixture.HeadJson(indexSha));
+            var directory = await Find(UnitOriginFixture.Revision, units);
+            Assert.That(directory.Kind, Is.EqualTo(ContentOriginAnswerKind.Found));
+            Assert.That(directory.Entry!.DeclaredManifestSha256, Is.Null);
+            Assert.That(directory.Entry.Form, Is.EqualTo(ContentRevisionForm.Whole));
+            Assert.That(directory.Entry.Location, Is.EqualTo(UnitOriginFixture.Revision));
         }
 
         [Test]

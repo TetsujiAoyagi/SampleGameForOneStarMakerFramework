@@ -27,13 +27,15 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         internal static string Identity(string unit) => ContentRevisionIndex.UnitIdentity(Revision, unit);
 
         /// <summary>単位の公開物と索引を書き、索引の bytes を返す。<paramref name="change"/> で索引を書き換えられる。</summary>
-        internal static byte[] Publish(string originRoot, Action<ContentRevisionIndexFile>? change = null, int payloadBytes = 64)
+        /// <param name="payloadBytesOf">単位ごとの payload の大きさ（null なら全て <paramref name="payloadBytes"/>）。</param>
+        internal static byte[] Publish(string originRoot, Action<ContentRevisionIndexFile>? change = null, int payloadBytes = 64,
+            Func<string, int>? payloadBytesOf = null)
         {
             var units = new List<ContentRevisionIndexUnitFile>();
             foreach (var (name, parent, keys) in Tree)
             {
                 var identity = Identity(name);
-                var payload = Encoding.UTF8.GetBytes(name.PadRight(payloadBytes, '.'));
+                var payload = Encoding.UTF8.GetBytes(name.PadRight(payloadBytesOf?.Invoke(name) ?? payloadBytes, '.'));
                 var directory = Path.Combine(originRoot, identity);
                 Directory.CreateDirectory(Path.Combine(directory, "content"));
                 File.WriteAllBytes(Path.Combine(directory, "content", "payload.bin"), payload);
@@ -63,6 +65,19 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Directory.CreateDirectory(indexDirectory);
             File.WriteAllBytes(Path.Combine(indexDirectory, ContentRevisionIndex.FileName), bytes);
             return bytes;
+        }
+
+        /// <summary>版 2 の head を字面の JSON で書く（製品の <see cref="ContentOriginHead.CreateUnits"/> を使わない）。</summary>
+        internal static string HeadJson(string indexSha256, string revision = Revision, string path = Revision, string? form = "\"units\"",
+            string version = "2") =>
+            "{\"version\":" + version + ",\"contentSet\":\"" + OriginFixture.Set + "\",\"target\":\"" + OriginFixture.Target + "\",\"revision\":\"" + revision
+            + "\"" + (form == null ? "" : ",\"form\":" + form) + ",\"manifestSha256\":\"" + indexSha256 + "\",\"path\":\"" + path + "\"}";
+
+        internal static void WriteHead(string originRoot, string json)
+        {
+            var path = Path.Combine(originRoot, ".origin", OriginFixture.Set, OriginFixture.Target + ".json");
+            Directory.CreateDirectory(Path.GetDirectoryName(path)!);
+            File.WriteAllText(path, json);
         }
 
         internal static ContentUnitAcquisitionRequest Request(string indexSha256, string[] units, long budget = 1024 * 1024)

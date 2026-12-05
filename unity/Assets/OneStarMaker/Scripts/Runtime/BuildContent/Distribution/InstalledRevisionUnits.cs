@@ -43,13 +43,25 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         {
             if (store == null) throw new ArgumentNullException(nameof(store));
             if (units == null) throw new ArgumentNullException(nameof(units));
+            var chosen = units.ToArray();
             return VerifyCore(store.RootPath, store.RevisionIndexPath(contentSet, revision), contentSet, revision, indexSha256,
-                units.ToArray(), target, InstalledRevisionVerifier.Verify);
+                _ => chosen, target, InstalledRevisionVerifier.Verify);
+        }
+
+        /// <summary>
+        /// 索引の bootstrap の組（bootstrap の単位とその祖先）を検証する。組は呼び手が pin した digest で照合した索引から導き、
+        /// 入口（候補）と起動（登録）で bootstrap の組の導き方を 2 つにしない。
+        /// </summary>
+        internal static VerifiedRevisionUnits VerifyBootstrap(ContentCacheStore store, string contentSet, string revision, string indexSha256, string target)
+        {
+            if (store == null) throw new ArgumentNullException(nameof(store));
+            return VerifyCore(store.RootPath, store.RevisionIndexPath(contentSet, revision), contentSet, revision, indexSha256,
+                index => index.WithAncestors(new[] { index.BootstrapUnit }), target, InstalledRevisionVerifier.Verify);
         }
 
         /// <summary>登録の予約の中で、同じ入力から組を検証し直す（予約の前と後で cache が入れ替わった組を登録しない）。</summary>
         internal static VerifiedRevisionUnits VerifyInsideLease(VerifiedRevisionUnits value)
-            => VerifyCore(value.CacheRoot, value.IndexPath, value.ContentSet, value.Revision, value.IndexSha256, value.UnitNames.ToArray(),
+            => VerifyCore(value.CacheRoot, value.IndexPath, value.ContentSet, value.Revision, value.IndexSha256, _ => value.UnitNames.ToArray(),
                 value.Target, InstalledRevisionVerifier.VerifyInsideLease);
 
         /// <summary>
@@ -101,10 +113,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 registered.UnitNames.Concat(appended.UnitNames).ToArray(), registered.Units.Concat(appended.Units).ToArray());
 
         private static VerifiedRevisionUnits VerifyCore(string cacheRoot, string indexPath, string contentSet, string revision, string indexSha256,
-            IReadOnlyList<string> units, string target, Func<string, string, string, string, string, VerifiedInstalledRevision> verify)
+            Func<ContentRevisionIndex, IReadOnlyList<string>> unitsOf, string target, Func<string, string, string, string, string, VerifiedInstalledRevision> verify)
         {
-            if (units.Count == 0)
-                throw new ContentDeliveryException(ContentDeliveryFailureCode.InvalidManifest, "Choose at least one unit to register.");
             // 写しは cache の transaction の外で読む（登録の予約の中で transaction を取ると、cache の操作の lock の順と逆になる）。
             // 写しの書き込みは一時 file と rename なので、読む bytes は書きかけにならない。中身は digest で照合する。
             byte[] bytes;
@@ -130,6 +140,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             if (index.ContentSet != contentSet || index.Revision != revision || index.Target != target)
                 throw new ContentDeliveryException(ContentDeliveryFailureCode.IdentityMismatch,
                     "The revision index does not describe " + contentSet + "/" + revision + " for " + target + ".");
+            var units = unitsOf(index);
+            if (units.Count == 0)
+                throw new ContentDeliveryException(ContentDeliveryFailureCode.InvalidManifest, "Choose at least one unit to register.");
             var unknown = units.Where(x => index.FindUnit(x) == null).ToArray();
             if (unknown.Length != 0)
                 throw new ContentDeliveryException(ContentDeliveryFailureCode.IdentityMismatch,

@@ -166,9 +166,9 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
                 if (head == null || head.State == ContentOriginHeadState.None) return Task.FromResult(ContentOriginAnswer.NotFound("no head"));
                 if (head.State != ContentOriginHeadState.Present) return Task.FromResult(ContentOriginAnswer.Unavailable(head.Reason));
                 return Task.FromResult(ContentOriginAnswer.Found(new ContentOriginEntry(head.Head!.contentSet, head.Head.target, head.Head.revision,
-                    head.Head.manifestSha256, head.Head.path)));
+                    head.Head.manifestSha256, head.Head.path, head.Form)));
             }
-            if (head?.Head != null && head.Head.revision == query.Revision)
+            if (head?.Head != null && head.Form == ContentRevisionForm.Whole && head.Head.revision == query.Revision)
                 return Task.FromResult(ContentOriginAnswer.Found(new ContentOriginEntry(query.ContentSet, query.Target, query.Revision,
                     head.Head.manifestSha256, head.Head.path)));
             return Task.FromResult(_files.ContainsKey(query.Revision + "/transport.json")
