@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-3。分け方の判断は §2.5）
-- status: `C`（判定 C を終えた（§7）。総合 GO、未解決の阻害の指摘なし。次は C'（証拠の監査））
+- status: `D`（判定 C は head `49b4664b` で総合 GO（§7「判定 C」）。C'（独立レビュー・証拠の監査 1 巡目）は PASS（§8）。次は owner の Phase D）
 - branch: `claude/content-unit-play-entry`（`develop` の `ab395dd6` から切った。PR の base は `develop`）
 - implementation base commit: `ab395dd6`（`develop`、2026-12-05。S4-4b-2 の merge（PR #240）と workflow V2（PR #241・#242）の後）。Phase B は開始の時の `develop` に base を取り直す（§4）
 - implementation head commit: `49b4664b`
@@ -18,18 +18,15 @@
 - Phase A snapshot の取得案内・状態: 不要（A3 凍結 script・機械向けの期待値 file は無い。合成の場合と期待の答え、誤った実装の patch の検査の M-1〜M-10 は本文 §5 にあり、判定 C の照合 script と patch は判定 C が凍結版の本文から書く）
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の実行担当の生の証拠の bundle と、判断担当の照合 script と出力の bundle の 2 つ（task `s4-4b-3-content-unit-play-entry`）。取得案内は main checkout の git 管理外の取得案内の置き場
-- C' blind bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。証拠の監査 1 巡目の blind bundle（172 file。規則の写し、凍結版の本書、所見を含まない Phase B の結果、完全 diff、判定 C の実行担当の生の証拠の bundle の全 file。head の tree は bundle に入れず commit `49b4664b` から作った）。取得案内は main checkout の git 管理外の取得案内の置き場にあり、進行役が別 process の `fetch` で取得と閲覧を確かめた（2026-12-06）。独立レビューの blind 入力は固定していない（scratchpad の packet を Codex に渡した）
 - 引継ぎ票:
-  - 判定 C（2026-12-05）: implementation head `49b4664b` は総合 GO（§7「判定 C」）。evidence bundle はローカル固定済み（取得案内は git 管理外の置き場）。
-  - 次の Phase・役割: C'（証拠の監査。[phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md#証拠の監査検証の後)）の 1 巡目。進行役が blind bundle を作り、§5 の担当（実装にも判定にも関わっていない新しい session。OpenAI の Codex CLI を優先）を起こす。
-  - 次の作業: C' の blind bundle を、判定 C と同じ head・同じ生の証拠から作る（[review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md#phase-c-の-blind-audit-bundle) が正）。凍結版の本書（commit `dd6fc082`）、所見を含まない Phase B の結果（`bf2f8c31` の本書の §6）、`docs/handoff/` を除く `ab395dd6..49b4664b` の完全 diff、T0・T1 の結果、判定 C の実行担当の生の証拠（全 EditMode 回帰の XML と log、driver の jsonl と Build・Start の record と複製した bytes、M-1〜M-10 の patch・diff・XML、停止の note）。§7・§8 の所見、判定 C の判断担当の照合 script・出力・判定は入れない。
-  - 担当の起こし方（owner の指定、2026-12-05）: 全て CLI を background で起動する（`claude -p` / `codex exec`。start_session のカードは使わない）。Claude の担当は Opus（Fable・Sonnet は使わない）。Codex は `-m gpt-5.6-luna` と effort medium だけ（Astra・Sol は使わない）。Codex は使う前に最小のプローブで確かめ、本番の log の冒頭に上限の行が無いことも確かめる。cursor-agent と cursor[bot] は使わない。担当の完了は result の行ではなく process の終了で待つ。
-  - 非対話の前提: owner は答えられない。進行役も担当も確認を求めず、停止規則で止まる。担当は他の担当を起こさない。担当は HANDOFF を編集せず、commit・push・PR へのコメントをしない（§8 への記録、push と PR #243 の状態ブロックの更新は進行役が行う。状態ブロックは Bash + python で編集する）。
-  - 読む範囲: 進行役は §0・§5・§7「判定 C」・§8。C' の担当は所定の blind 入力だけ（この HANDOFF と PR を読まない）。
-  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は `49b4664b`。
-  - 必要な権限: repo の読み書き。blind bundle の固定は Artifact Storage の事前承認の範囲（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。C' の担当は packet の読みだけ。資格情報は要らない。
-  - 停止規則: C' は所定の blind 入力だけを読み、Unity を実行しない。入力が揃わない時は理由を最終メッセージに書いて終える（進行役が §8 に書く）。指摘が §4 の「Phase B から Phase A へ差し戻す条件」に当たれば、進行役が §8 に書いて owner に返す。設計判断を足さない。
-  - 引き渡さないもの: B の会話、レビューと判定 C の担当の会話、§7 の所見。
+  - 判定 C（2026-12-05）: implementation head `49b4664b` は総合 GO（§7「判定 C」）。C' 証拠の監査 1 巡目（2026-12-06）: PASS、阻害の指摘 0 件（§8）。巡は B・C・C' とも 1 巡目で収束した。
+  - 次の Phase・役割: Phase D（owner。C と C' の突合、Evidence の保存・引渡しの確認、マージ判断、harvest と本書の削除）。
+  - 次の作業: §7（発見 C・判定 C）と §8（独立レビュー・証拠の監査）を突き合わせ、Evidence（判定 C の 2 つの bundle、C' blind bundle 1 巡目）の保存・引渡しを [review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md#phase-d-の保存引渡し確認) で確かめ、マージを判断する。harvest 先は §0 の harvest to。後続の入力（§7 の F-1・F-2・DR-1、§8 の IR-F1・CP-F1〜CP-F5）を program の「S4-4b-3 から移送した入力」へ移す。
+  - 読む範囲: Phase D は全節。
+  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックで渡す）。implementation head は `49b4664b`。
+  - 必要な権限: repo の読み書き、Artifact Storage の fetch（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。
+  - 片付けの残り: 判定 C の実行担当が所在 task を探すために呼んだ `workflow-task.ps1 status` で、Artifact Storage の task の置き場に空の directory（`content-unit-play-entry`・`s4-4b-3`）ができた（開始の記録はない）。進行役は触れていない。
 
 ### 実測の方法
 
@@ -525,11 +522,27 @@ run id `r20261205-131847`（commit `49b4664b`、2026-12-05、driver `pwsh tools/
 
 ## 8. Phase C'
 
-- 独立レビュー: 完了（1 巡目と DR-1 の確認）。証拠の監査: 未実施（このレビューと検証の工程の範囲外）。
+- 独立レビュー: 完了（1 巡目と DR-1 の確認）。証拠の監査: 完了（1 巡目、PASS）。
+
+### 独立レビュー（検証の前）
+
 - 担当: OpenAI（Codex CLI、`gpt-5.6-luna`、effort medium）の新しい session。B・発見 C（どちらも Anthropic）と別の系列。プローブは通り、本番の log に上限の行は無かった。
 - 入力（blind）: 凍結した Phase A（commit `dd6fc082` の本書）、`bf2f8c31` の本書の §6 だけ、`ab395dd6..49b4664b` の完全 diff（`docs/handoff/` を除く）、`49b4664b` の tree（`docs/handoff/` は program だけ、`unity/Assets/Packages` を除く）、規則の写し（AGENTS.md、phase-c-prime.md、flow.md、phases-and-handoff.md、review-evidence.md）。発見 C の所見、§7、PR は渡していない。静的なレビューで、テストは流していない。
 - 1 巡目: 阻害の指摘 1 件（IR-1。AC-B4 と §3 の寿命を根拠に挙げた）、後続の入力 1 件。DR-1（IR-1 への決定だけを渡した）の確認で、IR-1 を「後続の入力」に更新し、阻害の指摘の残りは 0 件。
 - 後続の入力: IR-1（DR-1 の後続の入力）。IR-F1: Start の case は複製した版 2 の head の bytes を自分で検査し直さない（head の canonical の検査は判定 C の照合 script（§5 の導出の規則 (1)）と AC-C4 (x) が持つ）。Build → head → Start の証拠を 1 本に結ぶなら、Start の record に head の検査の結果を結び付ける余地がある。
+
+### 証拠の監査（1 巡目）
+
+- 対象: implementation head `49b4664b`。入力は C' blind bundle 1 巡目（§0）と、`49b4664b` の tree（独立レビューと同じ写し）。§7・§8 の所見、判定 C の判断担当の照合 script・出力・判定、HANDOFF、PR は渡していない。Unity は実行していない。
+- 担当: Anthropic（Claude Code CLI、Opus）の新しい session。§5 が優先する OpenAI（Codex CLI、`gpt-5.6-luna`）は、起動の前のプローブで利用の上限（「try again at 3:19 AM」）に当たり使えなかったので、§5 の代わりの担当にした。実装・計画・レビュー・判定の会話を持たないが、Phase A・B・発見 C・判定 C と同じ系列なので `独立性制約あり`（共通の盲点がありうる）。
+- 結果: **PASS**（阻害の指摘 0 件）。自分で書いた script で照合した: 全回帰の XML（root `Passed`、failed 0、Inconclusive 25 は `-nographics` の VFX、skipped 46 は `[Explicit]`）、§6 の AC → test の対応表（名指しの test は全て XML に在り Passed）、Play の record（§5 の導出の規則 (0)〜(2) の 48 項目が全て OK）、M-1〜M-10（凍結版の M の文どおりの誤り、`error CS` 0、無変更の head で Passed・patch で assert の失敗で Failed）、D-12（消えた文 416 のうち 35 章に無い物 0）。
+- 後続の入力:
+  - CP-F1: M の検査を、凍結版 §5 の「捨てる worktree」でなく実行担当の worktree（`a8e04638`）で流した。前後の status・diff が空、patch は `49b4664b` の tree に当たる、無変更の head の Passed は同じ worktree の全回帰、で手順の狙いは確かめられる。`a8e04638` と `49b4664b` の差が HANDOFF だけであることの `git diff --stat` を evidence に入れると、packet の中で閉じる。
+  - CP-F2: Build の case と全回帰を外から止めた（Terminate）ことを、driver.jsonl・step.json の欄が区別しない（停止の note にだけ残る）。どちらも XML の完成の後の停止で、合否は XML で読める。
+  - CP-F3: Start の record に、遮断の確認を 1 つの真偽値で持つ欄が無い（`cutoff` の 8 件から照合する側が導く）。
+  - CP-F4: M-8 の片方の test の失敗は enum の順序の assert。振る舞いの検出は `OverlayRouteBecomingAUnitCandidateAfterTheAcquisition_…` の失敗が示す。M-8 の検出の根拠は振る舞いの test の側に置くとよい。
+  - CP-F5: AC-B6（構造レビュー）と AC-D1（機械検査）の生の出力は evidence bundle に無い（凍結版 §2.7 では判定 C が自分で判定する物）。監査の担当は AC-B6 の 3 点と D-12 の文の集合を自分で確かめた。
+- 見られなかった範囲: AC-B6 の構造レビューの全体、`docs-audit`・`contract-audit` の実行、各 test の assert の全数の精読、Harness README の原文（packet の外）。
 
 ## 9. Phase D
 
