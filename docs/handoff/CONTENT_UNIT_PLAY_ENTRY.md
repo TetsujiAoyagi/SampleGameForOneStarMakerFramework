@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-3。分け方の判断は §2.5）
-- status: `C`（Phase B の実装と動作確認を終えた（§6）。次はレビューの工程（発見 C・独立レビュー）、その後に判定 C）
+- status: `C`（レビューの工程を終えた（§7・§8）。発見 C・独立レビューとも未解決の阻害の指摘なし。次は判定 C（検証の工程））
 - branch: `claude/content-unit-play-entry`（`develop` の `ab395dd6` から切った。PR の base は `develop`）
 - implementation base commit: `ab395dd6`（`develop`、2026-12-05。S4-4b-2 の merge（PR #240）と workflow V2（PR #241・#242）の後）。Phase B は開始の時の `develop` に base を取り直す（§4）
 - implementation head commit: `49b4664b`
@@ -20,15 +20,16 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: レビューと検証の工程の進行役（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#工程) のレビュー → 検証）。進行役は担当を起こして結果を §7 に写し、判定 C の GO / NO-GO を記録するまで。C'（証拠の監査）は範囲に入れない。
-  - 次の作業: implementation head `49b4664b` に対し、(1) 発見 C（構造・契約のレビュー。§2.4・§3・§5 と §6 の B 適応・動作確認の期待との差を読み、設計の逸脱か B 適応かを分ける）と、(2) 独立レビュー（[phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md) の前半。発見 C の所見を渡さない）を並べて起こす。阻害の指摘が残れば B の差し戻し（修正は進行役が起こす B の担当、確かめは指摘した担当が修正差分だけ）。外部実装レビューは owner が求めていないので頼まない。未解決の阻害の指摘が無くなった head で、(3) 判定 C（§5 の判定必須テスト: 全 EditMode 回帰（空 filter）と Play の検証の driver `tools/s44b3-content-unit-entry.ps1` を原則 1 回、M-1〜M-10 の誤った実装の patch の検査、AC-B6 の構造レビュー）を、実行担当と判断担当を別の session にして起こす。
-  - 担当の起こし方（owner の指定、2026-12-05）: 全て CLI を background で起動する（`claude -p` / `codex exec`。start_session のカードは使わない）。Claude の担当は Opus（Fable・Sonnet は使わない）。Codex は `-m gpt-5.6-luna` と effort medium だけ（Astra・Sol は使わない）。Codex は使う前に最小のプローブで確かめ、本番の log の冒頭に上限の行が無いことも確かめる。使えなければ Opus の別 session にして `独立性制約あり` と記録する。Cursor の契約は 2026-12-05 で切れたので cursor-agent と cursor[bot] は使わない。独立レビューは B（Opus）と別の系列を優先する（Codex Luna）。担当の完了は result の行ではなく process の終了で待つ。
-  - 非対話の前提: owner は答えられない。進行役も担当も確認を求めず、停止規則で止まる。担当は他の担当を起こさない。push と PR #243 の状態ブロックの更新は進行役が行う（状態ブロックは Bash + python で編集する）。
-  - 読む範囲: 進行役は §0・§2.4・§2.7・§5・§6。各担当の読む範囲は SKILL.md の表の該当の行（独立レビューは phase-c-prime.md の blind の入力だけ）。
+  - 次の Phase・役割: 判定 C（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#工程) の検証）。実行担当と判断担当を別の session にする。進行役（レビューの工程を進めた session）が順に起こし、結果を §7 に写す。C'（証拠の監査）は範囲に入れない。
+  - 次の作業（実行担当）: implementation head `49b4664b` の tree（引き継ぐ commit の worktree。§0 の照合の後）で、§5 の判定必須テストのうち Unity を使う物を流し、生の結果を判断担当へ渡す。(a) 全 EditMode 回帰（`pwsh tools/run-tests.ps1`、空 filter）を 1 回。(b) Play の検証の driver `pwsh tools/s44b3-content-unit-entry.ps1` を 1 回。(c) M-1〜M-10 の誤った実装の patch の検査（§5 の手順。patch は凍結版 §5 の各 M の文から自分で書き、製品の code だけを変え、1 件ずつ元の head から独立に当てて §6 の対応表の test だけを `-Filter` で流し、戻したことを `git status` と diff で確かめる。各 M の patch・diff・XML を残す）。Unity は 1 つずつ流す。判定（GO / NO-GO / 証拠不足）はしない。生の証拠（XML、Unity の log、driver の jsonl と Build・Start の record と複製した bytes、M の patch・diff・XML、停止の note）を 1 つの evidence bundle にして Artifact Storage でローカル固定し、取得案内を main checkout の git 管理外の取得案内の置き場（既存の取得案内と同じ所）に置く（reference と packageSha256 の実値は tracked の文書に書かない）。最終メッセージに、実行した物・結果の要約（件数、exit、stall と停止）・取得案内の file 名・未実行の物を出す。
+  - 次の作業（判断担当）: 実行担当の process が終わった後に起こす。実行担当の evidence bundle を取得案内から fetch して検証し、§2.7 と §5 の照合の方式で軸ごとに GO / NO-GO / 証拠不足を出す。(1) 照合 script を自分で書き、record の複製に offline で実行する（導出の規則と合成の場合 C-1〜C-18。製品の code で期待を作らない）。(2) offline の軸は §6 の対応表と XML の test 名・結果で読む。(3) M-1〜M-10 は、各 patch が凍結版の M の文どおりの誤りで、無変更の head で Passed・patch で assert の失敗の理由で Failed の時だけ検出の成功とする。(4) AC-B6 の構造レビューを diff と code で行う。(5) AC-D1 は D-12 の script の出力と `pwsh tools/docs-audit.ps1`。全回帰の失敗は flow.md の既知の失敗の受容の条件で読む。最終メッセージに、軸ごとの判定と根拠、総合、照合 script の本文と出力の要約、未解決の指摘を出す。
+  - 担当の起こし方（owner の指定、2026-12-05）: 全て CLI を background で起動する（`claude -p` / `codex exec`。start_session のカードは使わない）。Claude の担当は Opus（Fable・Sonnet は使わない）。Codex は `-m gpt-5.6-luna` と effort medium だけ（Astra・Sol は使わない）。Codex は使う前に最小のプローブで確かめ、本番の log の冒頭に上限の行が無いことも確かめる。Cursor の契約は 2026-12-05 で切れたので cursor-agent と cursor[bot] は使わない。判定 C の実行担当・判断担当は Opus の別々の新しい session（B と同じ model。`独立性制約あり`）。担当の完了は result の行ではなく process の終了で待つ。
+  - 非対話の前提: owner は答えられない。進行役も担当も確認を求めず、停止規則で止まる。担当は他の担当を起こさない。担当は HANDOFF を編集せず、commit・push・PR へのコメントをしない（§7 への記録、push と PR #243 の状態ブロックの更新は進行役が行う。状態ブロックは Bash + python で編集する）。
+  - 読む範囲: 実行担当は §0・§5・§6（SKILL.md の表の Phase C の行の HANDOFF の節のうち実行に要る所）。判断担当は §0〜§8（SKILL.md の表の Phase C の行）。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は `49b4664b`。
-  - 必要な権限: repo の読み書き（担当ごとの worktree で commit まで）、Unity 6000.6.9f1 の batch 実行（発見 C は必要なら起点 filter、判定 C は判定必須テスト。[Harness README](../../tools/Harness/README.md) の停止規則を先に読む）、PR #243 への push。資格情報は要らない。証拠の固定は Artifact Storage の事前承認の範囲（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。
-  - 停止規則: 指摘が §4 の「Phase B から Phase A へ差し戻す条件」に当たれば、条件と一次証拠を §7 に書いて owner に返す。設計判断を足さない。判定 C の取り直しは [flow.md](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容) に従い、既知の終了の stall は Harness README の停止規則で扱う（止めた run も証拠として記録し、強制終了は成功の証拠にしない）。
-  - 引き渡さないもの: B の会話。独立レビューに発見 C の所見と §7 を渡さない。
+  - 必要な権限: 担当ごとの worktree の読み書き（commit はしない）、Unity 6000.6.9f1 の batch 実行（sandbox 外の承認済みの経路。[Harness README](../../tools/Harness/README.md) の停止規則を先に読む）、Artifact Storage の evidence stage・fetch（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。資格情報は要らない。
+  - 停止規則: 指摘が §4 の「Phase B から Phase A へ差し戻す条件」に当たれば、条件と一次証拠を最終メッセージに書いて止まる（進行役が §7 に書いて owner に返す）。設計判断を足さない。判定 C の取り直しは [flow.md](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容) に従い、既知の終了の stall は Harness README の停止規則で扱う（止めた run も XML と record が揃っていれば証拠として扱う）。
+  - 引き渡さないもの: B の会話、レビューの工程の担当の会話。
 
 ### 実測の方法
 
@@ -490,11 +491,32 @@ run id `r20261205-131847`（commit `49b4664b`、2026-12-05、driver `pwsh tools/
 
 ## 7. Phase C
 
+### 発見 C（レビューの工程）
+
+- 対象: implementation head `49b4664b`（引き継ぐ commit `bf2f8c31`。照合は一致）。担当は Anthropic（Opus）の新しい session（B と同じ model。`独立性制約あり`、共通の盲点がありうる）。独立レビューの所見を見ていない。
+- 結果: 阻害の指摘なし。Phase A へ返す条件に当たる物なし。§6 の B 適応 1〜10 は全て B 適応（公開面・asmdef の参照・状態・所有者・寿命を変えない）。`pwsh tools/contract-audit.ps1` errors 0・warnings 0。Unity は流していない（再現が要る欠陥が無かった）。AC-B6 の確認点は code で下読みした（判定 C の構造レビューの代わりにしない）。M-1〜M-10 の各 test が誤りを捕まえる形かを読んだ（実行していない）。
+- 後続の入力（Phase D の harvest で program の「S4-4b-3 から移送した入力」へ）:
+  - F-1（low）: 入口の pin の判別（`PlayEntryCandidates.PinNamesUnitRevision`）が cache の索引の写しの配置（`indexes/<set>/<rev>.json`）を host に持つ。正本は internal の `ContentCacheStore.RevisionIndexPath`。食い違っても取得へ進むだけで、誤った登録にはならない（N1・N3 は保たれる）。§2.6 の「入口を Framework の Editor adapter へ移すか」と同じ項にまとめる。
+  - F-2（nit）: 目的 build の pin で索引を探す最中に取り消すと、launcher の結果の欄の `form` が `units` になる（振る舞いは D-6 (a) どおり。表示の欄だけ）。
+- 見ていない範囲: AC-A1・A3・A4・A8・B1・C4 の一部の test の全行、driver の基盤の部分。
+
+### 独立レビューとの突き合わせ（両方の記録の後）
+
+- 独立レビュー（§8）の阻害の指摘 IR-1 は、決定記録 DR-1（下）で後続の入力へ移し、指摘した担当が判定を更新した。発見 C と独立レビューで重なる指摘は無い。
+- **決定記録 DR-1（版 1、2026-12-05、head `49b4664b`）:** IR-1「起動の失敗の後の close が失敗すると、登録と予約が残る」は阻害にしない。close の失敗で登録を保持するのは `ContentDirectorySession.CloseAsync` の既存の設計（このスライスで変更なし）で、base の目的 build の起動の経路も同じ二重の失敗で同じ状態になる。違いは、単位の経路（`ContentUnitStartup.Install`）では close の例外が元の例外を置き換え、close の失敗が log されないこと（base は `Debug.LogError` してから元の例外を投げ直す）。AC-B4 は単一の失敗を求め、二重の失敗は条件に無い。N3 は保たれる。後続の入力: 「単位の起動の rollback で close の失敗が元の例外を置き換える。二重の失敗を注入する test が無い」。
+- 未解決の阻害の指摘: なし。判定 C へ進む。
+
+### 判定 C
+
 未着手
 
 ## 8. Phase C'
 
-未着手
+- 独立レビュー: 完了（1 巡目と DR-1 の確認）。証拠の監査: 未実施（このレビューと検証の工程の範囲外）。
+- 担当: OpenAI（Codex CLI、`gpt-5.6-luna`、effort medium）の新しい session。B・発見 C（どちらも Anthropic）と別の系列。プローブは通り、本番の log に上限の行は無かった。
+- 入力（blind）: 凍結した Phase A（commit `dd6fc082` の本書）、`bf2f8c31` の本書の §6 だけ、`ab395dd6..49b4664b` の完全 diff（`docs/handoff/` を除く）、`49b4664b` の tree（`docs/handoff/` は program だけ、`unity/Assets/Packages` を除く）、規則の写し（AGENTS.md、phase-c-prime.md、flow.md、phases-and-handoff.md、review-evidence.md）。発見 C の所見、§7、PR は渡していない。静的なレビューで、テストは流していない。
+- 1 巡目: 阻害の指摘 1 件（IR-1。AC-B4 と §3 の寿命を根拠に挙げた）、後続の入力 1 件。DR-1（IR-1 への決定だけを渡した）の確認で、IR-1 を「後続の入力」に更新し、阻害の指摘の残りは 0 件。
+- 後続の入力: IR-1（DR-1 の後続の入力）。IR-F1: Start の case は複製した版 2 の head の bytes を自分で検査し直さない（head の canonical の検査は判定 C の照合 script（§5 の導出の規則 (1)）と AC-C4 (x) が持つ）。Build → head → Start の証拠を 1 本に結ぶなら、Start の record に head の検査の結果を結び付ける余地がある。
 
 ## 9. Phase D
 
