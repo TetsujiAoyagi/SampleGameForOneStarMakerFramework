@@ -1,7 +1,7 @@
 # Scene telemetry span の時間依存修正
 
 ## 0. メタデータ
-- type: slice; status: discovery C / independent review 実施、証拠欠測の解決待ち; revision: 1 凍結済み; risk: high（span の寿命・非同期と共有状態）
+- type: slice; status: discovery C / independent review 実施、限定テスト再取得待ち; revision: 1 凍結済み; risk: high（span の寿命・非同期と共有状態）
 - branch: codex/scene-telemetry-clock
 - implementation base commit: ab395dd6480bf239db6fd23f3ee712d542885cd4
 - implementation head commit: 70f66268b5811552a0afa4b4f19799ac91e2675e
@@ -77,7 +77,7 @@ T0: contract-audit errors 0、docs-audit errors 0 / warnings 3。DebugStudio CLI
 発見 C / 独立レビューの所見は Artifact Storage にローカル固定済み（未昇格）。取得案内は同一 PC の既存 git 管理外引継ぎ案内にあり、受取側の別 fetch は未確認。所見入りのため blind 入力には使わない。
 
 ## 8. Phase C'
-独立レビュー: 別 session、Codex CLI / GPT-5.6 Luna。PR と発見 C 所見を読まず、凍結 Phase A snapshot、B result、T0 / T1 を別 fetch して実装・テスト差分を確認。凍結条件に対する実装 blocker は確認されなかった。初回 allocation 失敗 run の stdout 欠測は §5 の保存条件に対する未解決の証拠阻害。実装・テスト8 path と凍結 snapshot を読んだが、完全 diff に含まれる HANDOFF patch 本文は可変 HANDOFF との混同を避けて除外したため、完全 diff のレビューは未完了。発見 C と同系列・同モデルの別 session であり共通盲点がありうる。最初の blind 起動は HANDOFF patch 本文を読んだため正式な C' に数えず、新規 session でやり直した。証拠監査: 未実施。
+独立レビュー: 別 session、Codex CLI / GPT-5.6 Luna。PR と発見 C 所見を読まず、凍結 Phase A snapshot、B result、T0 / T1 を別 fetch して完全 diff を確認。最初は固定 diff の HANDOFF patch を除外したが、実装 commit の固定 patch だけを同じ担当が追加確認した。そこで出た head 表記の指摘は、指摘担当が後続の HANDOFF 専用記録 commit と祖先関係を照合し撤回。凍結条件に対する実装 blocker は確認されなかった。初回 allocation 失敗 run の stdout 欠測は §5 の保存条件に対する未解決の証拠阻害。発見 C と同系列・同モデルの別 session であり共通盲点がありうる。最初の blind 起動は HANDOFF patch 本文を読んだため正式な C' に数えず、新規 session でやり直した。証拠監査: 未実施。
 
 ## 9. Phase D
 未実施。
