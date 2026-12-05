@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-3。分け方の判断は §2.5）
-- status: `C`（レビューの工程を終えた（§7・§8）。発見 C・独立レビューとも未解決の阻害の指摘なし。次は判定 C（検証の工程））
+- status: `C`（判定 C を終えた（§7）。総合 GO、未解決の阻害の指摘なし。次は C'（証拠の監査））
 - branch: `claude/content-unit-play-entry`（`develop` の `ab395dd6` から切った。PR の base は `develop`）
 - implementation base commit: `ab395dd6`（`develop`、2026-12-05。S4-4b-2 の merge（PR #240）と workflow V2（PR #241・#242）の後）。Phase B は開始の時の `develop` に base を取り直す（§4）
 - implementation head commit: `49b4664b`
@@ -17,19 +17,19 @@
 - harvest to: 新しい章 `unity/Assets/Docs/Architecture/35-declared-play-path.md`（18 章の「宣言からの Play 経路」の節を Phase B の最初の commit で移した先。§2.2 の D-12）の単位の入口の箇条、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「DIST transport と disk cache の境界」「単位の索引と取得」「単位に分けた revision の登録」「まだ保証しないこと」、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7（起動の設定の key）、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-3・後続の行と「S4-4b-3 から移送した入力」、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（入口から起動までを製品の経路で通した実測）
 - Phase A snapshot の取得案内・状態: 不要（A3 凍結 script・機械向けの期待値 file は無い。合成の場合と期待の答え、誤った実装の patch の検査の M-1〜M-10 は本文 §5 にあり、判定 C の照合 script と patch は判定 C が凍結版の本文から書く）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の実行担当の生の証拠の bundle と、判断担当の照合 script と出力の bundle の 2 つ（task `s4-4b-3-content-unit-play-entry`）。取得案内は main checkout の git 管理外の取得案内の置き場
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#工程) の検証）。実行担当と判断担当を別の session にする。進行役（レビューの工程を進めた session）が順に起こし、結果を §7 に写す。C'（証拠の監査）は範囲に入れない。
-  - 次の作業（実行担当）: implementation head `49b4664b` の tree（引き継ぐ commit の worktree。§0 の照合の後）で、§5 の判定必須テストのうち Unity を使う物を流し、生の結果を判断担当へ渡す。(a) 全 EditMode 回帰（`pwsh tools/run-tests.ps1`、空 filter）を 1 回。(b) Play の検証の driver `pwsh tools/s44b3-content-unit-entry.ps1` を 1 回。(c) M-1〜M-10 の誤った実装の patch の検査（§5 の手順。patch は凍結版 §5 の各 M の文から自分で書き、製品の code だけを変え、1 件ずつ元の head から独立に当てて §6 の対応表の test だけを `-Filter` で流し、戻したことを `git status` と diff で確かめる。各 M の patch・diff・XML を残す）。Unity は 1 つずつ流す。判定（GO / NO-GO / 証拠不足）はしない。生の証拠（XML、Unity の log、driver の jsonl と Build・Start の record と複製した bytes、M の patch・diff・XML、停止の note）を 1 つの evidence bundle にして Artifact Storage でローカル固定し、取得案内を main checkout の git 管理外の取得案内の置き場（既存の取得案内と同じ所）に置く（reference と packageSha256 の実値は tracked の文書に書かない）。最終メッセージに、実行した物・結果の要約（件数、exit、stall と停止）・取得案内の file 名・未実行の物を出す。
-  - 次の作業（判断担当）: 実行担当の process が終わった後に起こす。実行担当の evidence bundle を取得案内から fetch して検証し、§2.7 と §5 の照合の方式で軸ごとに GO / NO-GO / 証拠不足を出す。(1) 照合 script を自分で書き、record の複製に offline で実行する（導出の規則と合成の場合 C-1〜C-18。製品の code で期待を作らない）。(2) offline の軸は §6 の対応表と XML の test 名・結果で読む。(3) M-1〜M-10 は、各 patch が凍結版の M の文どおりの誤りで、無変更の head で Passed・patch で assert の失敗の理由で Failed の時だけ検出の成功とする。(4) AC-B6 の構造レビューを diff と code で行う。(5) AC-D1 は D-12 の script の出力と `pwsh tools/docs-audit.ps1`。全回帰の失敗は flow.md の既知の失敗の受容の条件で読む。最終メッセージに、軸ごとの判定と根拠、総合、照合 script の本文と出力の要約、未解決の指摘を出す。
-  - 担当の起こし方（owner の指定、2026-12-05）: 全て CLI を background で起動する（`claude -p` / `codex exec`。start_session のカードは使わない）。Claude の担当は Opus（Fable・Sonnet は使わない）。Codex は `-m gpt-5.6-luna` と effort medium だけ（Astra・Sol は使わない）。Codex は使う前に最小のプローブで確かめ、本番の log の冒頭に上限の行が無いことも確かめる。Cursor の契約は 2026-12-05 で切れたので cursor-agent と cursor[bot] は使わない。判定 C の実行担当・判断担当は Opus の別々の新しい session（B と同じ model。`独立性制約あり`）。担当の完了は result の行ではなく process の終了で待つ。
-  - 非対話の前提: owner は答えられない。進行役も担当も確認を求めず、停止規則で止まる。担当は他の担当を起こさない。担当は HANDOFF を編集せず、commit・push・PR へのコメントをしない（§7 への記録、push と PR #243 の状態ブロックの更新は進行役が行う。状態ブロックは Bash + python で編集する）。
-  - 読む範囲: 実行担当は §0・§5・§6（SKILL.md の表の Phase C の行の HANDOFF の節のうち実行に要る所）。判断担当は §0〜§8（SKILL.md の表の Phase C の行）。
+  - 判定 C（2026-12-05）: implementation head `49b4664b` は総合 GO（§7「判定 C」）。evidence bundle はローカル固定済み（取得案内は git 管理外の置き場）。
+  - 次の Phase・役割: C'（証拠の監査。[phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md#証拠の監査検証の後)）の 1 巡目。進行役が blind bundle を作り、§5 の担当（実装にも判定にも関わっていない新しい session。OpenAI の Codex CLI を優先）を起こす。
+  - 次の作業: C' の blind bundle を、判定 C と同じ head・同じ生の証拠から作る（[review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md#phase-c-の-blind-audit-bundle) が正）。凍結版の本書（commit `dd6fc082`）、所見を含まない Phase B の結果（`bf2f8c31` の本書の §6）、`docs/handoff/` を除く `ab395dd6..49b4664b` の完全 diff、T0・T1 の結果、判定 C の実行担当の生の証拠（全 EditMode 回帰の XML と log、driver の jsonl と Build・Start の record と複製した bytes、M-1〜M-10 の patch・diff・XML、停止の note）。§7・§8 の所見、判定 C の判断担当の照合 script・出力・判定は入れない。
+  - 担当の起こし方（owner の指定、2026-12-05）: 全て CLI を background で起動する（`claude -p` / `codex exec`。start_session のカードは使わない）。Claude の担当は Opus（Fable・Sonnet は使わない）。Codex は `-m gpt-5.6-luna` と effort medium だけ（Astra・Sol は使わない）。Codex は使う前に最小のプローブで確かめ、本番の log の冒頭に上限の行が無いことも確かめる。cursor-agent と cursor[bot] は使わない。担当の完了は result の行ではなく process の終了で待つ。
+  - 非対話の前提: owner は答えられない。進行役も担当も確認を求めず、停止規則で止まる。担当は他の担当を起こさない。担当は HANDOFF を編集せず、commit・push・PR へのコメントをしない（§8 への記録、push と PR #243 の状態ブロックの更新は進行役が行う。状態ブロックは Bash + python で編集する）。
+  - 読む範囲: 進行役は §0・§5・§7「判定 C」・§8。C' の担当は所定の blind 入力だけ（この HANDOFF と PR を読まない）。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は `49b4664b`。
-  - 必要な権限: 担当ごとの worktree の読み書き（commit はしない）、Unity 6000.6.9f1 の batch 実行（sandbox 外の承認済みの経路。[Harness README](../../tools/Harness/README.md) の停止規則を先に読む）、Artifact Storage の evidence stage・fetch（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。資格情報は要らない。
-  - 停止規則: 指摘が §4 の「Phase B から Phase A へ差し戻す条件」に当たれば、条件と一次証拠を最終メッセージに書いて止まる（進行役が §7 に書いて owner に返す）。設計判断を足さない。判定 C の取り直しは [flow.md](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容) に従い、既知の終了の stall は Harness README の停止規則で扱う（止めた run も XML と record が揃っていれば証拠として扱う）。
-  - 引き渡さないもの: B の会話、レビューの工程の担当の会話。
+  - 必要な権限: repo の読み書き。blind bundle の固定は Artifact Storage の事前承認の範囲（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。C' の担当は packet の読みだけ。資格情報は要らない。
+  - 停止規則: C' は所定の blind 入力だけを読み、Unity を実行しない。入力が揃わない時は理由を最終メッセージに書いて終える（進行役が §8 に書く）。指摘が §4 の「Phase B から Phase A へ差し戻す条件」に当たれば、進行役が §8 に書いて owner に返す。設計判断を足さない。
+  - 引き渡さないもの: B の会話、レビューと判定 C の担当の会話、§7 の所見。
 
 ### 実測の方法
 
@@ -508,7 +508,20 @@ run id `r20261205-131847`（commit `49b4664b`、2026-12-05、driver `pwsh tools/
 
 ### 判定 C
 
-未着手
+- 対象: implementation head `49b4664b`（引き継ぐ commit `a8e04638`。実行担当・判断担当とも照合は一致）。担当は Anthropic（Opus）の別々の新しい session 2 つ（実行担当・判断担当。B と同じ model。`独立性制約あり`、共通の盲点がありうる）。HANDOFF の編集・commit・push はしていない。
+- **総合: GO。** 軸ごと: 配信基盤（AC-A1〜A8）GO、Runtime 起動（AC-B1〜B6）GO、Editor 入口（AC-C1〜C5）GO、接続（AC-P1・AC-C6）GO、文書（AC-D1）GO。NO-GO・証拠不足なし。取り直しなし。
+- 実行担当（1 回ずつ。Unity は 1 つずつ）:
+  - 全 EditMode 回帰: total 3399・passed 3328・failed 0・Inconclusive 25・skipped 46、root result `Passed`。step は Inconclusive のため exit 1。XML の完成の後に既知の終了の stall が起き、Harness README の手順で止めた（停止の note あり。自然終了の証拠ではない）。
+  - Play の検証の driver（run id `jc-20261205-a`、`-Head 49b4664b`）: 終了 0。Build・Start とも XML で Passed 1/1。Build は終了の stall を同じ手順で止めた。Start は自然に終了。
+  - M-1〜M-10: 凍結版 §5 の文から patch を書き、製品の code だけを変え、1 件ずつ当てて §6 の対応表の test だけを流した。10 件とも assert の失敗で Failed、compile error 0、当てる前と戻した後の `git status`・diff は空。M の検査は新しい worktree ではなく実行担当の worktree（製品の tree は `49b4664b` と同じ）で流した。
+- 判断担当:
+  - 全回帰: Inconclusive 25 件は全て `SampleGame.Tests.Rendering.Vfx.*` の「No graphics device」（§5 の `-nographics` の既知の物）、skipped 46 件は全て `[Explicit]`。§5 の規則どおり root result で読んだ。
+  - M-1〜M-10: 10 件とも凍結版の M の文どおりの誤りで、無変更の head で Passed・patch で assert の失敗で Failed（検出の成功）。M-8 は enum の中で rule の値の位置を動かす形で書かれた。D-9 (e)（rule の値は enum の並びどおり）と `PlayEntryTransaction.cs` の `plan.Rule < NoVerifiedCandidate` の読みから、凍結版の誤りを正しく再現していると判断した。
+  - 照合 script（判断担当が書いた。期待は複製した `revision.json`・`head.json` の bytes だけから導き、製品の code を使わない）: §5 の導出の規則 (0)〜(2) を実装。実の record で `GO`（B=[common, Boot]、t1 の組 [U2]、t2 の組 [Group, U1]）。合成の場合 12 件（C-1・4・6・7・9・10・13・14・15・16・17・18）は全て期待どおり（C-1 GO、C-6・C-13・C-18 証拠不足、他は NO-GO）。script・合成の場合・出力は Artifact Storage でローカル固定（取得案内は git 管理外の置き場）。
+  - AC-B6 の構造レビュー: 6 点とも成立（`Decide` の位置と config の素通し、単位の分岐の位置と 2 か所の呼び手、`WireContentResolution` と `FormatWired`、入口と launcher の同じ `LoadSettings`、保存の後の読み直し 1 か所の状態の決定、製品の `Install` の既定の口が実の backend と実の `ContentUnitSupply`）。
+  - AC-D1: 18 章の元の節の 418 文が 35 章に全て在り、元の節にだけ在る文は 0。`docs-audit` errors 0（警告 3 件は harvest の頃合いの通知）。`contract-audit` errors 0・warnings 0。
+- 未解決の阻害の指摘: なし。Phase A へ差し戻す条件に当たる物なし。
+- 参考（判定は変わらない）: driver.jsonl の Build の `terminationConfirmed` と `unityExitCode 0` は外からの停止を区別しない（Harness README の既知の事実。停止の note が別にある）。実行担当が所在 task を探すために呼んだ `workflow-task.ps1 status` で、Artifact Storage の task の置き場に空の directory（`content-unit-play-entry`・`s4-4b-3`）ができた（開始の記録はない）。
 
 ## 8. Phase C'
 
