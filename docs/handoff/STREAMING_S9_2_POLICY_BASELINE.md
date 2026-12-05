@@ -2,12 +2,13 @@
 
 ## 0. メタデータ
 
-- type: slice。status: Phase A revision 4 A3 凍結済み（2026-12-05、owner が「では凍結して」と承認）。対象は §10 の revision 4。次の担当は Phase B（revision 4 の実装）。revision 3 は凍結済みのまま履歴で、その実装は Phase C 判定 NO-GO（byte allocation 経路未成立）と allocation 原因探究スパイク完了まで記録済み。revision 4 の A2 初回と影響観点の再レビュー、PR #239 外部計画レビューの採否は §10.9〜§10.12 に記録。
-- branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: `cde8872c98c958ef175aceee11e875117a091665`。
+- type: slice。status: Phase B revision 4 実装・限定確認済み。対象は §10 の revision 4。次の担当は発見 C。revision 3 は凍結済みのまま履歴で、その実装は Phase C 判定 NO-GO（byte allocation 経路未成立）と allocation 原因探究スパイク完了まで記録済み。revision 4 の A2 初回と影響観点の再レビュー、PR #239 外部計画レビューの採否は §10.9〜§10.12 に記録。
+- branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: `30c75825932fd12b9f91995a8cd5286aa6a0b1c0`。
 - owner: 依頼者。risk: normal（test-only、Runtime の契約・依存・寿命・公開 API を変えない）。created: 2026-12-04。expires: 完了または revision 置換。
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、`docs/handoff/STREAMING_S9_PROGRAM.md` §3・§9、および S-9-4a の A1。
 - A3 凍結記録（revision 4）: owner が 2026-12-05 に「では凍結して」と承認。凍結対象は §10 の revision 4 で、受入範囲は変えない。外部計画レビュー（PR #239 issuecomment-7430210513、対象 head `a268a6bc`）は凍結を支持し計画 blocker なしと記録。非 blocker の B/C 引継ぎは §10.12。判定 C の照合 script は無い（§5）ため、凍結前の照合の試行は不要。凍結版の Phase A snapshot は、この票を含む凍結 commit から作成し、取得案内 `handoff-guides/s-9-2/phase-a-revision4.md` に記録する。
-- 引継ぎ票（revision 4 凍結後、次の担当は Phase B）: 次の作業は revision 4 の実装（§10.4〜§10.6 の変更と代表疎通）。読む範囲は [SKILL.md](../../.agents/skills/osm-workflow/SKILL.md) の作業ごとの読み先の Phase B の行（§0〜§5、差し戻しでは §6〜§8 も）。凍結した implementation base は `a34d482c`。implementation head 欄 `cde8872c` は B 開始時点の旧 head であり、B は実装 commit を切ったらその SHA で欄を更新する（B は実装と票を別 commit にする）。入力 snapshot は上記の Phase A snapshot（locality `local`、同一 PC の fetch と期待 packageSha256 の照合で確認）。必要な権限は非仮想化の Unity 6000.6.9f1 の実行。停止規則は §10.7。C・C'・全 EditMode の最終回帰・merge は B の範囲外で、判定必須の実行は C 担当が固定 head で行う。revision 4 の受入を縮小・拡大する判断は人間の決定とし、B から Phase A へ戻す。
+- 引継ぎ票（revision 4 Phase B 出口）: 次の担当は発見 C。凍結 Phase A snapshot と B 限定確認の原記録は同一 PC の `handoff-guides/s-9-2/phase-a-revision4.md` と `handoff-guides/s-9-2/revision4-phase-b.md` から fetch・期待 hash 照合・必要 entry の閲覧を行う。B 側の fetch・閲覧は完了、次担当の受取確認は未実施。Phase B 結果は §6 の revision 4 記録。必要権限は同一 PC の Artifact Storage 読取。判定 C・C'・全 EditMode・merge は未実施で、発見 C は固定差分と凍結条件をレビューする。byte は S-9-2-byte に送り、未測定を 0 や成功にしない。停止規則は §10.7。
+- 旧引継ぎ票（revision 4 凍結後、Phase B 開始時の履歴）: 次の作業は revision 4 の実装（§10.4〜§10.6 の変更と代表疎通）。読む範囲は [SKILL.md](../../.agents/skills/osm-workflow/SKILL.md) の作業ごとの読み先の Phase B の行（§0〜§5、差し戻しでは §6〜§8 も）。凍結した implementation base は `a34d482c`。implementation head 欄 `cde8872c` は B 開始時点の旧 head であり、B は実装 commit を切ったらその SHA で欄を更新する（B は実装と票を別 commit にする）。入力 snapshot は上記の Phase A snapshot（locality `local`、同一 PC の fetch と期待 packageSha256 の照合で確認）。必要な権限は非仮想化の Unity 6000.6.9f1 の実行。停止規則は §10.7。C・C'・全 EditMode の最終回帰・merge は B の範囲外で、判定必須の実行は C 担当が固定 head で行う。revision 4 の受入を縮小・拡大する判断は人間の決定とし、B から Phase A へ戻す。
 - 旧引継ぎ票（revision 3 の判定 C 結果、履歴）: 判定 C は `cde8872c98c958ef175aceee11e875117a091665` に対して完了し、NO-GO。通常 Streaming filter は 252 leaf 全て Passed し、前回失敗した `S92_AC7_RepresentativeTraces` も Passed。正式測定 filter は 6 leaf を選択したが、全 leaf が formal repetition 前に allocation measurement unavailable で Failed、測定値は 0 件。凍結条件 §2/S2、§5.5〜§5.7 の「測定不能は S2 未成立」「欠測は未成立」に該当するため、GO にはしない。空 filter の全 EditMode 回帰、C'、merge は未実施で、C' は開始しない。次の再開では、実装欠陥と断定せず allocation measurement 経路の成立を確認し、同じ受入境界で正式測定と全件回帰を再実行する。C 判定 evidence の取得案内は同一 PC の `handoff-guides/s-9-2` にある。
 - A3 凍結記録（revision 3 以前、履歴）: owner が 2026-12-04 に計画確認後の凍結と B 開始を承認。revision 2 は B 限定の早期疎通経路を追加、revision 3 はその実行で判明した通常 filter を変更する。受入境界は変えない。revision 3 Phase A snapshot と B 早期疎通の原記録、B の限定検証記録はローカル固定済み、受取未確認。取得案内は同一 PC の `handoff-guides/s-9-2` にあり、旧通常 XML を含む早期疎通と B 限定検証の双方を次担当に渡す。Phase B result（B4 通常 filter run）の XML・step・Unity log・observation・runner stdout/stderr は Artifact Storage にローカル固定し、B 担当が fetch と期待 hash 照合を確認した。発見 C 担当も fetch・期待 hash 照合・閲覧を確認済み。判定 C evidence は同じ取得案内から fetch・期待 hash 照合・必要な XML、step、log、observation、独立チェック記録の閲覧まで完了した。C' blind bundle は未生成（NO-GO のため停止）。
 - allocation 原因探究スパイクの次担当票: `handoff-guides/s-9-2/allocation-spike-record.md`。このスパイクは判定 C の NO-GO を変更せず、正式測定・全 EditMode 回帰・C'・merge を実行しない。原結果の取得案内、期待 hash、fetch 検証結果はこの案内に分離して記録した。
@@ -147,6 +148,14 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 - A3 統合: Codex / OpenAI。PR #239 の owner 外部再レビューは revision 1 を支持。owner の今回の指示に従い限定疎通経路を追加し、上記の固定版再レビューを反映して revision 2 を凍結した。revision 3 の経路変更は受入境界を変えず、owner の今回の凍結・B 開始の承認と上記差分レビューに基づき凍結する。Phase A のレビューは実装・測定の証拠ではない。
 
 ## 6. Phase B 実装結果
+
+### revision 4 Phase B（2026-12-05）
+
+- 実装: test-only Runner の同期 Controller Tick に Stopwatch の区間を設け、計時 run の P/Q・配送と Metrics を用いて各 run の収束・窓を判定。各条件5回の計時 run と反復1に対応する1回の trace run を分け、要求 prefix・priority と P/Q・配送・照会を照合する。byte 計測 API・値・分布を除き `byteAllocation=deferred-to-S-9-2-byte` を出力する。時間・照会の不正・欠測と byte 数値欄の負例、時計の正の対照を既存 aggregation leaf に置いた。Runtime・asmdef・recorder の変更なし。
+- 限定確認: 10,000 候補 smoke は1 leaf Passed、時間 run と trace 各160 Tick の開始・一意 Tick・完了、同一 run の収束後窓を確認。正式 fixture の scale54 は1 leaf Passed、時間5×160 Tick と trace 160 Tick の開始・一意 Tick・完了を確認。通常 Streaming filter は252/252 Passed、旧 B4 の leaf 名集合と一致、skip/inconclusive 0。いずれも observation complete、Unity と runner は自然終了・exit 0。これは B の限定確認であり、正式6条件測定を代替しない。contract-audit は errors 0 / warnings 0。
+- 原記録はローカル固定（未昇格）。B が別 fetch で期待 hash と全 entry を照合し、結果の要約と audit を閲覧した。取得案内は同一 PC の `handoff-guides/s-9-2/revision4-phase-b.md`。次担当の fetch と閲覧は未確認。凍結 Phase A snapshot は同じ場所の `phase-a-revision4.md`。
+- 未実施: 発見 C、判定 C の正式6条件×5反復・独立照合・全 EditMode、C'、merge。byte 計測は後続 S-9-2-byte。動作確認: 対象なし（test-only）。
+
 
 - 実装担当: Codex / OpenAI。test-only recorder と runner の差替口、発行 prefix と priority・duplicate・照会上限、反例・長列の各停止窓、測定および機械可読出力を追加。代表 3 列は各 Tick の手期待、記録した要求・配送と ID ごとの区間を残す。float と double の境界差は曖昧として B4 の成功に含めない。
 - B 限定疎通: 旧通常 run は 252 Passed だが Explicit 7 Skipped と observation label 不一致で失敗。revision 3 の固定 filter は 252 Passed、skip / inconclusive 0、測定 leaf 0、旧 XML の Passed 252 leaf と完全一致。実装途中の通常 run も同集合 252 Passed、observation complete、Unity / runner とも自然終了 0。最後の実装変更は測定記録の対象版追加のみで通常 test の source と選択集合は不変。旧 run 以降に新しい通常 leaf は追加していない。
