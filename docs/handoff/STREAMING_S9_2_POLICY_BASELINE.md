@@ -2,7 +2,7 @@
 
 ## 0. メタデータ
 
-- type: slice。status: Phase C 判定 C 完了、allocation 原因探究スパイク完了、NO-GO（S2正式測定未成立、C'停止）。revision 3 は凍結済み。
+- type: slice。status: Phase A revision 4 A1 作業中（未凍結）。revision 3 は引き続き凍結済みで、その実装は Phase C 判定 NO-GO（byte allocation 経路未成立）と allocation 原因探究スパイク完了まで記録済み。今回の A1 は owner の明示方針に従い byte 以外の受入まで進む改訂案を作る。A2・A3 と人間の凍結承認は未実施。
 - branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: `cde8872c98c958ef175aceee11e875117a091665`。
 - owner: 依頼者。risk: normal（test-only、Runtime の契約・依存・寿命・公開 API を変えない）。created: 2026-12-04。expires: 完了または revision 置換。
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、`docs/handoff/STREAMING_S9_PROGRAM.md` §3・§9、および S-9-4a の A1。
@@ -196,3 +196,76 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 ## 9. Phase D
 
 未着手。Evidence 保存・取得・引渡し、harvest、task 終了と後始末を記録する。
+
+## 10. Phase A revision 4（A1 draft、未凍結）
+
+### 10.1 A0 入力と現状
+
+- 開始 HEAD: `ebed769687673ca3c785760e1fc641f9f777835d`。implementation base/head は §0 の `a34d482c836cc25decba2f26ab9d6985b4293a75` / `cde8872c98c958ef175aceee11e875117a091665`。PR #239 は `develop` base、Draft、remote HEAD は開始 HEAD と一致。task `s-9-2` は `active/end-not-recorded`, version 3。revision 3 の Phase C 判定は NO-GO、byte spike は完了、C' は未実施。これらの照合結果を A1 入力とする。
+- 目的、利用者、S-9 program の 5 種類の出口、時間・照会数・構造・trace の条件、Runtime/API/asmdef 対象外は変更しない。revision 3 の条件と根拠は §2〜§5、NO-GO と spike の限界は §7 に残す。
+- owner 方針（2026-12-05）: byte allocation の検証をこの PR の受入から除き、直後の後続 slice で扱う。今回、byte 以外の受入可否まで進む。これは byte 未測定を 0 byte または成功とみなす許可ではない。時間・照会数・構造・trace の既存条件は保つ。これは A1 の方向性の入力であり、revision 4 の A3 凍結承認ではない。
+- 現状の失敗: 正式測定は6条件を選ぶが、known-allocation byte positive control が Editor Mono test thread で 0 を返し、formal repetition に入る前に全 leaf が失敗した。spike は同じ窓で ProfilerRecorder の event を検出したが unit は `TimeNanoseconds` であり、byte の代替にならない。時間・照会数の正式反復記録は生成されていない。
+- 対象外: 現 PR の runtime measurement API 変更、ProfilerRecorder への byte 意味の読み替え、最適化、S-9-4a の実装、正式 byte 計測の再試行。後続 byte slice は本案で順序と出口を宣言するが、そこでの技術選択は別 HANDOFF の A1〜A3 で決める。
+- 未決: A2 指摘の採否、全 EditMode に既知の 25 VFX inconclusive が現れた場合の判定、owner に返す価値判断が新たに必要か。人間の凍結承認は A3 で求める。A1 では受入境界をそれ以上変えない。
+
+### 10.2 目的と利用者
+
+§1 の目的・利用者の原文を維持する。A1 では変更しない。前 revision の目的レビューを再利用し、目的の文言を変えないため目的レビューの再実施は不要とする。
+
+### 10.3 利用者操作（UC）と判定の分担
+
+| UC | 利用者が選ぶ・入れるもの | 機械が導出・記録するもの | 誰がいつ決めるか |
+|---|---|---|---|
+| 通常回帰 | 開発者が通常 Streaming filter、または最終判定では全 EditMode を起動する | 実行 case 名、結果、件数、自然終了、XML と observation の一致 | 開発時の検証担当が起動時に選択。必須集合と合否は凍結条件で固定 |
+| 基準取得 | 開発者は固定済み6条件の正式測定 filter を選ぶ。条件・入力を手入力しない | 各条件5反復、160 Tick、同期 Tick 時間・照会数と区間分布、要求数、実行環境、欠測理由 | filter と回数は開発時に固定。測定値と欠測は実行時に機械が出す |
+| 後続検算 | S-9-4a 担当は保存済み S-9-2 記録と明示された限界を受け取る | 記録から使える時間・照会数・構造・trace の結果と byte 未解決の境界 | S-9-2 の A3 が渡す範囲を凍結。S-9-4a 担当は既存記録を選ぶだけ |
+
+### 10.4 revision 4 で提案する最低条件
+
+**不変条件**
+
+- I1〜I3 は §2 の既存文言をそのまま維持する。Add 上限・照会数・順序、収束と窓、計測が政策を変えないことを縮小しない。
+- byte はこの slice の受入対象外として明示する。各条件の記録に `byteAllocation=deferred-to-S-9-2-byte` を出す。数値欄を 0 で埋めず、未測定を成功と表示せず、Profiler event 数・時間単位で代替しない。
+
+**成立条件**
+
+- S1 と S3、および §2 の受入条件1〜4、7を維持する。6つの構造反例、独立 oracle、recorded request decorator、代表3列と ID 別の要求・配送・待ち記録を維持する。
+- §2/S2 と §5.5 の byte 値・byte 分布の必須項目はこの slice から外し、§2/S2 を時間・照会数の二つの受入面に置き換える。時間: 同期 `controller.Tick` の時間を現行6条件×5反復・各160 Tickで取得し、既存の区間分類、warm-up、空区間、中央値/p95/p99/最大、標本数、要求あり/静かな Tick の定義を保つ。絶対時間の合否閾値を設けない。照会数: 同じ固定入力で各 Tick の `IsLoaded` 照会数を記録し、候補数以下と既存の期待 prefix 条件を検査する。
+- 各条件は `scale54`、`scale1000`、`scale10000`、`focus2`、`dense`、`move`。5反復×160 Tick が全件揃わない場合、存在しない区間は0標本と記録し分位数を出さず、欠測や比較条件不一致を成功・0に変換しない。期待件数・開始/完了 record・XML leaf と標本数を独立に照合できる出力にする。
+- 計時と照会数は別々に失敗・欠測を表す。時計が不正/逆行、Tick 失敗、照会記録漏れ、欠番/重複、条件数・反復数不一致、記録完了欠落、NaN/負値、XMLとrecord不一致はその条件の該当判定を未成立とし、値を補間しない。片方の成功を他方の成功にしない。
+- **負例:** byte observer が既知割当を観測できない synthetic/unavailable 結果でも、時間と照会数の経路は独立に完走し、`byteAllocation=deferred-to-S-9-2-byte` の明示以外に byte 数値を出さないことを検査する。これは現在 PR の時間/照会面が成立する負例であり、byte 判定の pass/fail を出す物ではない。加えて時間/照会の欠測・不正 record は独立に拒否する。
+
+### 10.5 責務配置と規模
+
+| 責務 | 配置 | 主な範囲・責任 |
+|---|---|---|
+| 条件実行・時間測定 | 既存 `StreamingPolicyMeasurementTests.cs` | byte observer の失敗で全 run を打ち切らず、固定 fixture と区間の時間測定を出す。Tick 外の snapshot・oracle・出力は時間区間外 |
+| 照会数・発行記録 | 既存 runner、`StreamingRequestRecorder.cs`、Metrics | 現行の request identity/kind/priority と IsLoaded 差分を保ち、測定と独立に照会条件を検査 |
+| 負例・集計 | 既存 Measurement/Metrics tests | byte deferred の明示、時間/照会欠測の拒否、record 集計の不正入力を検査 |
+| 公開契約 | Runtime/Framework/API/asmdef の変更なし | 既存の test-only 境界内。必要な追加 file は A2 で責務・置き場所を確認 |
+
+実装規模は既存の benchmark C# file 4〜6 file の局所変更を想定し、runtime file 0、依存/asmdef 0、新しい計測基盤 0。サイズを縮小する理由に参照数0を使わない。A2 が分離の必要を示した場合は A3 で責務と変更集合を再評価する。
+
+### 10.6 テスト・証拠計画
+
+- B の起点 filter: 現行の revision 3 の通常 Streaming filter と固定された必要 case を用いる。6条件測定だけを変更した時も、対象変更に応じた局所確認を行う。
+- B の早期確認: byte observer failure が formal measurement を止めない負例、時間/照会数の不正・欠測負例、時間・照会数を出す正式 fixture の限定実行。異常系を通常の成功 filter に混ぜない。
+- C の判定必須: 通常 Streaming guard の必要集合、正式6条件×5反復、独立 record/XML 照合、全 EditMode filter の回帰、Unity/runner 自然終了を実施する。全 EditMode は namespace だけで代用せず、raw XML の全 executed name と skip/inconclusive/fail を読む。既知の 25 VFX inconclusive が発生した場合は範囲と既存 owner 判断（Scene telemetry に限る）を記録し、この slice の合格へ黙って読み替えない。
+- C の独立照合: 判定担当が6条件×5反復×160 Tickの期待 record 集合・開始完了数・leaf 集合を固定条件から独立に導き、XML、生 TestContext.Out、step、runner/Unity exit、observation を照合する。byte deferred 行は要求された marker と byte 数値欄の不存在を確認する。synthetic 正負例は通常成功 run と分けて検査する。
+- C': 判定 C と同一 commit の完全 diff、必要な試験 bundle、生 XML/raw records と機械照合を、C 所見・NO-GO 誘導を含めない blind bundle から監査する。C'/最終保存 bundle は同じ commit から作成する。C' には過去の発見 C 所見・判定 C 結論を渡さず、履歴上の証拠は検証対象に必要な場合の範囲を A3 で固定する。
+- 既存証拠の適用範囲: B4 `b4-normal-run.md` の 252/252 は旧実装 head の通常 Streaming suite の限定証拠、判定 C `judgment-c-final.md` は通常252/252と6条件の byte 陽性対照失敗の根拠、`allocation-spike-record.md` は API/thread の診断に限る。いずれも revision4 head の時間・照会数正式測定や全 EditMode を証明しない。新 head の判定用 bundle と raw result は C で新規取得し、Artifact Storage stage→別 fetch→期待 hash と全 entry の照合→必要 entry閲覧を確認して C' と次担当へ渡す。参照/hash の実値は取得案内だけに置く。
+
+### 10.7 責務・分割・停止規則
+
+- 分割判断: byte の有効な観測 API と成立経路を探る仕事は、現在の6条件の時間・照会・構造・trace の判定と独立して失敗しうるうえ、手段次第で受入意味と費用が変わる。よって `S-9-2-byte` に分け、現 PR の B/C/C' に混ぜない。
+- S-9-2-byte の順序と境界は `STREAMING_S9_PROGRAM.md` §9 の A1 未凍結追記を参照。現在の S-9-2 PR の非byte受入後に直ちに着手し、S-9-4a より前に結果または明示的な未成立理由を渡す。S-9-4a に byte=0/成功という仮定を渡さない。
+- 停止規則: allocation 経路の追加調査・Profiler の単位変更・runtime計装・測定対象変更を現 PR に持ち込まない。時間または照会数の必須反復・構造・trace・全 EditMode・独立照合に失敗があれば NO-GO とし、原因と欠測を分離して A1 に戻す。A3後の凍結意味・受入変更は revision 5 と owner 判断へ戻す。四巡上限は変更しない。
+- 未決事項は A2 までに明確化する。技術的事項を人間へ返さない。A3 凍結承認のみ人間の決定である。
+
+### 10.8 A2 入力と固定
+
+- A2 用 base: `a34d482c836cc25decba2f26ab9d6985b4293a75` の clean detached checkout。現 branch の可変 working tree は入力にしない。
+- A2 用 HANDOFF copy: §10.1〜§10.8 を含むこの文書の固定 copy。SHA-256 と固定先は、内容確定後に同一 PC の `handoff-guides/s-9-2/revision4-a2-packet.md` に記録する。
+- A1 で改訂する S-9 program §9 のスライス順・責務・限界は base には含まれないため、同時点の program 固定 copy も補助入力に含める。A2 packet にその固定先と SHA-256 を記録し、可変 source tree は入力にしない。
+- A2 観点: (1) architecture gate は runner/measurement test/metrics の責務、依存、テスト可能性、既存 filter/record の副作用、byte slice 分離と program 順序を見る。(2) measurement/acceptance review は6×5×160の計時・照会出力、欠測と負例、全 EditMode/C/C' と証拠再利用の境界を見る。2担当には同じ base と同じ HANDOFF hash を渡し、互いの結果を見せない。目的レビューは目的/利用者の原文を変えていないため前 revision のレビューを再利用する。
+- 目的・利用者の改訂、C' 予約担当の使用、A3凍結、B/C/C' の実行はこの A1 packet に含めない。
