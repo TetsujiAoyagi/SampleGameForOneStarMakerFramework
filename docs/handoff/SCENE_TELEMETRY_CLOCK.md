@@ -1,13 +1,13 @@
 # Scene telemetry span の時間依存修正
 
 ## 0. メタデータ
-- type: slice; status: discovery C / independent review 完了、判定 C 待ち; revision: 1 凍結済み; risk: high（span の寿命・非同期と共有状態）
+- type: slice; status: 全 EditMode 失敗と観測 invalid を owner が限定受容、判定 C / 証拠監査の再判断待ち; revision: 1 凍結済み; risk: high（span の寿命・非同期と共有状態）
 - branch: codex/scene-telemetry-clock
 - implementation base commit: ab395dd6480bf239db6fd23f3ee712d542885cd4
 - implementation head commit: 70f66268b5811552a0afa4b4f19799ac91e2675e
 - A3 凍結記録: owner が 2026-12-05 の会話で「外部レビューblockerなし 凍結しよう」と明示承認。外部レビューの条件付き指摘を下記に統合した revision 1 を凍結; owner: repository owner; created: 2026-12-05; expires: 完了時; harvest to: telemetry 設計文書
 - Phase A snapshot / Phase B result / evidence: Artifact Storage にローカル固定済み（未昇格）。発見 C と C' の各別 session が3件を fetch し package hash と収録内容を照合した。取得案内は同一 PC の既存 git 管理外引継ぎ案内 `scene-telemetry-clock`。C' 用判定 evidence bundle は判定 C の後に生成する。
-- 引継ぎ票: owner は初回 allocation 失敗 run の stdout 欠測を今回に限り受容した（§2）。次担当は実装と別 session の判定 C。引き継ぐ commit・clean HEAD・implementation head と §0〜§8 を照合し、読むレビュー後の固定 head で判定必須検証を行う。C' 証拠監査には判定結果を渡さない。判定 C・証拠監査は未実施。
+- 引継ぎ票: owner は初回 allocation 失敗 run の stdout 欠測と、今回の全 EditMode の指定した失敗1件・それに伴う observation invalid を今回に限り受容した（§2）。実装と別 session の判定 C と blind 証拠監査は、取得済みの同じ固定証拠と例外承認を使いそれぞれ再判断する。失敗・invalid を Passed / complete に変えず、無変更の全 EditMode を繰り返さない。C' へ判定 C の結論を渡さない。
 
 ## 1. 目的と対象外
 - 目的: SceneDirector の body failure と既存 span alert 購読者の例外が同時に起きる場合の例外優先順位と記録の有無を、実際の FinishSpan 経路と同一例外 instance により、実時計の進行に依存せず決定的に検証できるようにする。
@@ -25,6 +25,7 @@
 - 他の ZeroThresholdProvider: HideFailure / ShowFailure / HideInFinallyFailure は alert が起きない経路を試す。時計が進まないと誤って 0 回になり得るため対照でその経路に到達したときは超過する設定にする。対象 fixture の修正に含める。
 - GO: 凍結後の全条件と必須証拠成立。NO-GO: 一つでも未達・欠測。元 failure は履歴を保持し、今回の成功から根因を推定しない。追加設計、未計画公開 API・依存・所有権が必要なら Phase A に戻す。
 - 未決事項: なし。A3 後の例外承認: owner が 2026-12-05 の会話で初回 allocation 失敗 run の stdout 欠測を今回に限り受容した。対象は上書きにより回復できないその stdout のみ。失敗自体と欠測は維持し、残存 XML / step / observation / Unity log と、新規 run の独立照合済み証拠を使う。他の証拠欠測・失敗、graphics / VFX 検証を免除しない。
+- A3 後の追加例外承認: owner が 2026-12-06 の会話で、全 EditMode の `SourceClosurePublishTests.RecordThatExceedsTheManifestLimit_IsDroppedToVersionZero_WithOneWarning` の失敗1件と、それに伴う observation `invalid` を未達のまま、この PR に限り受容した。別 Unity と並行した過去 run は同じ failure signature を示すが、実行条件が完全に同じとは断定できないことを説明した上での判断。失敗・exit 2・invalid は変更しない。他の失敗・欠測や graphics / VFX 検証は免除しない。
 
 ## 3. 設計比較と責務
 - 既存 S-9-4b の Stopwatch は経過と UTC を分ける先行例だが injection 口はなく、直接使うだけではテストを決定化できない。SceneLifecycleManager の phase clock は所有範囲も異なる。
@@ -76,10 +77,12 @@ T0: contract-audit errors 0、docs-audit errors 0 / warnings 3。DebugStudio CLI
 発見 C: 別 session、Codex CLI / GPT-5.6 Luna。固定 base / implementation head を照合し、構造・契約と失敗経路をレビュー。実装上の blocker は確認されなかった。3 package を別 fetch し、外部 package hash と payload を確認。T0 / T1 の結果、旧 head からの再利用差分、allocation の event count と初回失敗を確認。初回 allocation 失敗 run の stdout は上書きされ回復できず、owner が今回に限り欠測を受容した（§2）。XML / step / observation / Unity log は残り、失敗の主要情報を示すが stdout の代替としない。`contract-audit` errors 0。テスト末尾空白2箇所は後続入力。判定 C・全 EditMode は未実施。
 発見 C / 独立レビューの所見は Artifact Storage にローカル固定済み（未昇格）。取得案内は同一 PC の既存 git 管理外引継ぎ案内にあり、受取側の別 fetch は未確認。所見入りのため blind 入力には使わない。
 owner の再実行指示を受け、別 session の Codex CLI / GPT-5.6 Luna が `AppTelemetrySpanTests` を1回限定実行。checkout `4ca837266566899a9a5545a6ae9823e673ec6c68` は implementation head から HANDOFF のみ変更。3 Passed、failed / inconclusive 0、observation complete、Unity exit 0・自然終了。新規 run の XML / step / observation / stdout / Unity log と終了記録は Artifact Storage にローカル固定し、独立 session が別 fetch・照合済み。新規 stdout は旧失敗 run の stdout の復元ではなく、旧欠測は残る。
+判定 C: 別 session `01a2467e-5cee-78e1-875d-e78a06151fac`、Codex CLI / GPT-5.6 Luna。checkout `73752ca5122c4b2fc1d73c9fde42425b98352c36` は implementation head から HANDOFF のみ変更。空 filter の全 EditMode を1回実施し自然終了。3266件中 3196 Passed、1 Failed、44 Skipped、25 Inconclusive。既知の Null VFX 25件は Passed に数えない。残る失敗は ContentStagingMove の移動再試行成功ログを SourceClosurePublishTests が想定せず受けたもの。Unity exit 2、runner exit 1、observation sealed / invalid。初回判定は NO-GO。owner は失敗1件とそれに伴う invalid を未達のまま限定受容した（§2）。例外承認を踏まえた再判断は未実施。原証拠はローカル固定し、別 session で fetch・照合済み。保存・取得案内は既存の git 管理外引継ぎ案内にある。
 
 ## 8. Phase C'
-独立レビュー: 別 session、Codex CLI / GPT-5.6 Luna。PR と発見 C 所見を読まず、凍結 Phase A snapshot、B result、T0 / T1 を別 fetch して完全 diff を確認。最初は固定 diff の HANDOFF patch を除外したが、実装 commit の固定 patch だけを同じ担当が追加確認した。そこで出た head 表記の指摘は、指摘担当が後続の HANDOFF 専用記録 commit と祖先関係を照合し撤回。凍結条件に対する実装 blocker は確認されなかった。初回 allocation 失敗 run の stdout 欠測は §5 の保存条件に対する指摘で、owner が今回に限り受容した（§2）。発見 C と同系列・同モデルの別 session であり共通盲点がありうる。最初の blind 起動は HANDOFF patch 本文を読んだため正式な C' に数えず、新規 session でやり直した。証拠監査: 未実施。
-独立担当は新規限定 run の package を別 fetch し、9 file と原結果を確認。checkout head 差異と `logHash` の指摘は、HANDOFF のみの差分および4ファイルの aggregate hash の再計算により本人が撤回した。新規 run 自体の未解決指摘はない。判定 C と同じ固定証拠に対する最終の証拠監査は別工程であり未実施。
+独立レビュー: 別 session、Codex CLI / GPT-5.6 Luna。PR と発見 C 所見を読まず、凍結 Phase A snapshot、B result、T0 / T1 を別 fetch して完全 diff を確認。最初は固定 diff の HANDOFF patch を除外したが、実装 commit の固定 patch だけを同じ担当が追加確認した。そこで出た head 表記の指摘は、指摘担当が後続の HANDOFF 専用記録 commit と祖先関係を照合し撤回。凍結条件に対する実装 blocker は確認されなかった。初回 allocation 失敗 run の stdout 欠測は §5 の保存条件に対する指摘で、owner が今回に限り受容した（§2）。発見 C と同系列・同モデルの別 session であり共通盲点がありうる。最初の blind 起動は HANDOFF patch 本文を読んだため正式な C' に数えず、新規 session でやり直した。
+独立担当は新規限定 run の package を別 fetch し、9 file と原結果を確認。checkout head 差異と `logHash` の指摘は、HANDOFF のみの差分および4ファイルの aggregate hash の再計算により本人が撤回した。新規 run 自体の未解決指摘はない。
+証拠監査: 新規 session `01a24772-d6e3-7551-96b6-3817f1606e66`、Codex CLI / GPT-5.6 Luna。PR・可変 HANDOFF・判定 C 所見を読まず、同じ原証拠を含む blind bundle 158 entry を別 fetch し固定 diff と原記録を確認。初回監査は全 EditMode の失敗1件と observation invalid により NO-GO。graphics-enabled 検証未実施は本スライスの必須条件だとした指摘を、凍結条件・固定 diff の再確認後に撤回。例外承認に基づく再判断は未実施。
 
 ## 9. Phase D
 未実施。
