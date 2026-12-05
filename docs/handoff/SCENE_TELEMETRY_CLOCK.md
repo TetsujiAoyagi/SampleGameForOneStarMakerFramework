@@ -1,13 +1,13 @@
 # Scene telemetry span の時間依存修正
 
 ## 0. メタデータ
-- type: slice; status: A1; revision: 1 未凍結; risk: high（span の寿命・非同期と共有状態）
+- type: slice; status: B; revision: 1 凍結済み; risk: high（span の寿命・非同期と共有状態）
 - branch: codex/scene-telemetry-clock
 - implementation base commit: ab395dd6480bf239db6fd23f3ee712d542885cd4
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結; owner: repository owner; created: 2026-12-05; expires: 完了時; harvest to: telemetry 設計文書
-- Phase A snapshot / Phase B result / evidence / C' blind bundle: 未生成。取得案内の引渡し未完了。
-- 引継ぎ票: A2 指摘の差分再確認と A3 統合。凍結前に B を開始しない。固定入力と取得案内は作成後に渡す。
+- A3 凍結記録: owner が 2026-12-05 の会話で「外部レビューblockerなし 凍結しよう」と明示承認。外部レビューの条件付き指摘を下記に統合した revision 1 を凍結; owner: repository owner; created: 2026-12-05; expires: 完了時; harvest to: telemetry 設計文書
+- Phase A snapshot / Phase B result / evidence / C' blind bundle: 未生成。Phase B は凍結 commit の本書を入力とし、C / C' に渡す前に固定・保存と別 fetch の取得案内を用意する。
+- 引継ぎ票: 次担当は別 session の Phase B。§0〜§5 と workflow の B 指示を読み、引き継ぐ commit と clean HEAD を照合して実装する。計画外の状態・依存・公開 API・寿命や設計判断が必要なら A に戻す。T1 は本書の固定 filter と経路で実施し、全 EditMode と判定 C / C' を行わない。凍結 snapshot と B 証拠を C / C' へ stage し、受取側の別 fetch・全 entry 照合用の取得案内を残す。
 
 ## 1. 目的と対象外
 - 目的: SceneDirector の body failure と既存 span alert 購読者の例外が同時に起きる場合の例外優先順位と記録の有無を、実際の FinishSpan 経路と同一例外 instance により、実時計の進行に依存せず決定的に検証できるようにする。
@@ -41,12 +41,12 @@
 3. 予想外の実装制約・公開面・scope 伝播失敗・性能上の大きな変更は A に返す。Sleep、delay、retry、reflection、閾値演算変更や body からの alert 直接発行は禁止。
 
 ## 5. テストとレビュー
-- T0: docs-audit、contract-audit と該当 offline 検査。T1: `SceneDirectorTelemetryTests`, `AppTelemetrySpanTests`, `TelemetryLogCorrelationTests`, `CameraSystemTelemetryTests` と StartSpan / FinishSpan 参照テストを検索して起点 filter に追加。Unity batch は A3 で filter と経路を凍結後、B で限定実施。
+- T0: docs-audit、contract-audit と関連 DebugStudio offline テスト。T1 起点 filter は `SceneDirectorTelemetryTests`, `AppTelemetrySpanTests`, `TelemetryLogCorrelationTests`, `CameraSystemTelemetryTests`, `TelemetryEnvelopeRoundtripTests`, `ProtocolGoldenCrossContractTests`, `ProtocolBackwardCompatibilityTests`、および B で追加する clock test の fixture 名。それぞれ `pwsh tools/run-tests.ps1 -ObserveUnity -Filter <fixture fully-qualified name>` を使う。変更型・member 参照の既存 test を検索し必要な fixture を追加する。各 run の XML / step / observation と stdout を保存し、実施 head と実行数・未実行を報告する。B は限定実行のみ。
 - T2: 独立 PR の最終全 EditMode を標準とする。S-9-2 統合後の最終固定 head の全 EditMode の扱いは、旧 failure と revision 4 の「1回だけ」の条件を維持して #239 の担当が判断し、必要なら workflow に従い owner に返す。旧 failure と欠測は履歴に残す。develop 取込み自体では A/B/C を取り直さない。正式 observation の欠落は別途 #239 で処理。
 - VFX 25 件の Null Inconclusive は owner 受容済み、Passed に数えない。必要な graphics 検証は別途実施。
 - C は実装 session と別 session。高 risk のため C' 独立レビューと証拠監査を省略しない。固定 diff と blind 入力を分離し、stage・別 fetch・全 entry 検証と取得案内を残す。T2 は観測を保存し未実施・失敗を成功扱いにしない。Unity 実行経路は既存 run-tests.ps1、未知の API compatibility は未確認で初回 B/C に確認。
 - 高コスト証拠: 全 EditMode は読むレビュー完了後の C で原則1回。照合 script: なし、XML / step / observation を独立閲覧。Unity Test は変更時の T1 を除き無変更の反復をしない。
-- A1 主担当: Codex / OpenAI 本 session。A2 は別 session の GPT-5.6 Luna / OpenAI 3件、同系列の共通盲点あり。architecture の阻害は差分再確認済み。目的レビュー入力 SHA256 a35c72abc68e7344fc8506b52f3160550fba6a83244368dd65f068a3b8e588c2。architecture は固定 base と A1 copy SHA256 3118f9842a1f1b34132a2568c1140558b80d595c71f6098b7b0f347ee3868f3c を照合。代替案担当は初稿を読まず base を調査。A3 外部レビュー・凍結未実施。A2 所見の要約と採否は本文に記録し、固定 review 入力 copy は同一 PC の handoff-guides/scene-telemetry-clock に保管する。
+- A1 主担当: Codex / OpenAI 本 session。A2 は別 session の GPT-5.6 Luna / OpenAI 3件、同系列の共通盲点あり。architecture の阻害は差分再確認済み。目的レビュー入力 SHA256 a35c72abc68e7344fc8506b52f3160550fba6a83244368dd65f068a3b8e588c2。architecture は固定 base と A1 copy SHA256 3118f9842a1f1b34132a2568c1140558b80d595c71f6098b7b0f347ee3868f3c を照合。代替案担当は初稿を読まず base を調査。A3 外部レビューは PR #244 comment 7435400740（対象 e81b5e8a）で設計支持、下記条件の統合を推奨。指摘を全て採用し本書へ統合、目的・利用者と責務配置は変えない。A2 構造レビューは source 所有と実行経路を確認済みで、今回の変更は既存契約の対照・失敗時後始末・検証を明確化したものなので再レビュー不要と判断。owner が統合を前提に revision 1 凍結を承認。A2 所見の要約と採否は本文に記録し、固定 review 入力 copy は同一 PC の handoff-guides/scene-telemetry-clock に保管する。
 - A2 目的: 実経路・同一 instance・待機なし・記録有無を採用。body 優先の提案は現行 finally 経路と既存の目的に反するため採用しない。優先順位を新設しないという指摘は採用。
 - A2 代替案: UTC のみ制御する狭い案も成立するが逆行・経過時間の測定問題を残すため、span と同じ寿命の elapsed source を推奨。意味変更の影響、互換性の再レビューは採用。clock seam が真に必要な最小範囲か引き続き外部レビューする。
 - A2 architecture: 前案の async scope の所有・UniTask 伝播・struct 互換・Shutdown の指摘を採用。固定 package `com.cysharp.unitask` 2.5.11 の `UniTaskCompletionSourceCore.OnCompleted` は ExecutionContext / SynchronizationContext を捕捉せず、method builder の Start は stateMachine.MoveNext を同期実行する。SceneDirector の AddScene は in-flight でない場合、最初の await の対象として AddSceneCore を呼び、その冒頭で StartSpan する。したがって scope は AddScene 呼出しが返る前の同期区間に閉じ、Finish に context 伝播を要求しない。これは source 上の根拠であり Unity 実行結果ではない。architecture 担当が改訂 copy SHA256 ef802261c6680147ddbfc008b45cd3a2bb08984f302352a614afc04643f8c95d の差分を再確認し、前巡阻害は計画上解消、新たな阻害なしと判定した。
@@ -54,6 +54,15 @@
 - scope は同一 thread の LIFO Dispose、例外経路でも既存値を復元し、domain reload を跨ぐ scope は保証しない。Shutdown 後に既存 span を Finish すると捕捉した source で elapsed を計算し current を消す。Shutdown が閾値・購読・sink を消すので再登録がなければ alert と sink record は出ない（Level filter は従来どおり）。
 - struct 対策: source package の全利用側再コンパイルを前提とし signature は維持、事前 compile binary の layout 互換は対象外と明示する。Unity の build が対象アセンブリを再コンパイルし既存の利用 test が成立すること、span 当たり新規 allocation が既定経路で増えないことを検証する。size とタイミングの測定値は比較記録し、影響が受容条件を破るか構造変更が必要なら A に戻す。Unity / backend / architecture ごとの size や Stopwatch の単調性は推測せず記録する。
 - Foundation test: nested scope / 例外 / 異 thread / 同一 thread 他 span / span copy / scope 終了後 start・finish / Shutdown / UTC 逆行。Scene test: 実 UniTask ゲートと同一例外・record。既存の時間源と違い fake の UTC と経過 tick は独立に制御する。
+
+### A3 外部レビュー統合（凍結条件）
+- ゲート付き Scene test は scope 終了直後に対象 span の clock 捕捉だけを観測する。LoadedAction の gate 到達は scope 外で待ち、到達せず AddScene が失敗・完了した場合も検出する。assertion failure を含む全経路で gate を解放し、開始済み task の終端を観測してから購読・sink・閾値・Level を復元する。待機には signal / completion を使い Sleep / Delay は使わない。
+- 正値・0 の両ケースで body が同一の準備済み exception を実際に throw したことを記録し、identity で対象 SceneLoad を絞る。正値は時間 alert 1回と同一 alert exception、対象 record 0 件。0 は alert 0 回・同一 body exception・対象 Failed record 1 件、IsSuccess=false、ElapsedMs=0。Foundation は非ゼロ開始 tick、差分、Frequency 換算、UTC 逆行時の start/end UTC と正の elapsed の期待値を個別に assert する。
+- HideFailure / ShowFailure / HideInFinallyFailure は同期で終了し得るため、Start と Finish で常に確実に正の差になる fake を使い、Finish へ達した場合は alert が発火することを対照で証明する。到達しない契約を時計 0 の偽陰性で通さない。
+- `default(TelemetrySpan)` を nullable の HasValue=true で Finish した既存動作を保つ。新しい source 参照が null の default では旧 UTC 差分経路を使い、新しい NullReferenceException を起こさない。null / Off、filtered level の elapsed と current cleanup、親子・copy の source 所有も test する。既存 trace AsyncLocal の設計は変えない。
+- TelemetryRecord の契約に UTC start/end と elapsed の独立性を明記し、UTC 逆行で end < start を許容する。既存 wire schema は変更しない。T1 で envelope / contract roundtrip と関連 DebugStudio の offline test を行い、UTC 差分から duration を再計算する consumer を検索・調査し、影響と必要な修正をレビューに記録する。計画外の consumer 設計変更が必要なら A に戻す。
+- 既定経路の allocation を同じ backend・条件の base/head で比較し、既存 AsyncLocal / record / sink 由来と clock 追加分を区別。scope / fake を計測対象から除く。span あたり clock 起因の新規 allocation は 0、サイズと所要時間は比較値を記録する。全 platform の性能保証や大規模 benchmark は求めない。
+- 全 EditMode はこの PR の固定 head で読むレビュー後に C が原則1回。S-9-2 は revision 4 NO-GO のまま旧 failure・formal / 全 EditMode の observation 欠測を保持し、修正統合後の head の検証を別途その workflow で扱う。
 
 ## 6. Phase B / 動作確認
 未実施。
