@@ -35,6 +35,7 @@ PR 本文の先頭に置く、この §0 の最小の写し。reference・hash �
 
 ```text
 状態: Phase <A / B / 動作確認 / C / C' / D> の <作業中 / 完了>
+独立レビュー / 証拠の監査: <未実施 / 完了 / 省略（risk: normal）> / <未実施 / 完了 / 省略（risk: normal）>
 Phase A: revision <番号>、<未凍結 / 凍結済み>、commit <SHA>
 implementation base / head: <SHA> / <SHA または 未固定>
 引き継ぐ commit: <SHA>（票を含む commit）
@@ -136,6 +137,7 @@ Evidence 取得案内: <未生成 / 未保存 / ローカル固定済み（未�
 ## 8. Phase C'
 
 - 担当方式: 人間 / AI
+- 状態（工程ごと）: 独立レビュー <未実施 / 完了 / 省略（risk: normal）>、証拠の監査 <未実施 / 完了 / 省略（risk: normal）>。省略を PASS と書かない
 - 種別と巡: 独立レビュー / 証拠の監査、巡番号と範囲（1 巡目は全体、2 巡目以降は前巡指摘の解消と修正差分）:
 - 受け取った決定記録の版（C' 自身の前巡指摘への決定だけ。無ければ `なし`）:
 - 使用したblind audit bundle の取得案内・状態（§0と同じ案内）:
