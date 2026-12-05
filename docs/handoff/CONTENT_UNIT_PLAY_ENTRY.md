@@ -5,28 +5,28 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-3。分け方の判断は §2.5）
-- status: `A`（A3 の統合案 revision 3.2。外部計画レビューの 1 巡目（PR #243 の 2 件のコメント）を revision 3 で、軸ごとの独立の計画レビュー（§5.4）を 3.1 で、外部計画レビューの 2 巡目を 3.2 で反映し、照合の試行（§5.3）を 3.1 と 3.2 で行った）
+- status: `B`（Phase A revision 3.2 で凍結。Phase B の開始待ち）
 - branch: `claude/content-unit-play-entry`（`develop` の `ab395dd6` から切った。PR の base は `develop`）
 - implementation base commit: `ab395dd6`（`develop`、2026-12-05。S4-4b-2 の merge（PR #240）と workflow V2（PR #241・#242）の後）。Phase B は開始の時の `develop` に base を取り直す（§4）
 - implementation head commit: `未固定`
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: owner（root）が 2026-12-05 に revision 3.2 で凍結した（根拠: 外部計画レビューの 2 巡目の反映の後に凍結するよう owner が会話で指示した。対象の本文は commit `65e59d77` の本書。凍結の記録だけを足したこの commit で Phase A を終える）
 - risk: `high`（program の行は `normal`。A1 が上げた。公開の型と意味を変える（取得元の head の版 2、`ContentOriginEntry` と取得の結果の種類、pin の digest の読み、`ContentUnitAcquisition` の `Incomplete` の意味と進捗と索引の探し方）、起動の設定の契約（新しい key と排他）を足す、起動の登録の経路を足す）
 - owner: root（依頼者）
 - created: 2026-12-05
 - expires: 2027-01-31、または Phase D で harvest・削除した時点
 - harvest to: 新しい章 `unity/Assets/Docs/Architecture/35-declared-play-path.md`（18 章の「宣言からの Play 経路」の節を Phase B の最初の commit で移した先。§2.2 の D-12）の単位の入口の箇条、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「DIST transport と disk cache の境界」「単位の索引と取得」「単位に分けた revision の登録」「まだ保証しないこと」、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7（起動の設定の key）、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-3・後続の行と「S4-4b-3 から移送した入力」、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（入口から起動までを製品の経路で通した実測）
-- Phase A snapshot の取得案内・状態: 未生成（§5 の合成の場合と期待の答えは A3 の凍結の時に固定する。A3 凍結 script は無い。判定 C の照合 script は offline 実行で、判定 C が凍結版から書く）
+- Phase A snapshot の取得案内・状態: 不要（A3 凍結 script・機械向けの期待値 file は無い。合成の場合と期待の答え、誤った実装の patch の検査の M-1〜M-10 は本文 §5 にあり、判定 C の照合 script と patch は判定 C が凍結版の本文から書く）
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の外部計画レビュー（owner が Draft PR で行う）と、その反映・照合の試行・凍結（Phase A の主担当）。
-  - 次の作業: owner が外部計画レビューの 2 巡目（1 巡目の指摘の解消と revision 2 からの修正差分）を行う。主担当は指摘を §5.2 に採否つきで記録して反映し（目的・利用者の 2 欄を変えたら目的レビューをやり直す。§5.1）、owner の凍結の判断と対象 revision を §0 に記録して凍結版を commit する。照合の試行は revision 3.1 で済んでいる（§5.3。2 巡目の修正の後のやり直しは求めない）。
-  - 読む範囲: 本書の全節。
-  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。
-  - 必要な権限: repo の読み書き。Unity は要らない。
-  - 停止規則: 外部計画レビューの指摘が目的・利用者・優先順の変更を求める時は、推奨案と理由をつけて owner に返す（§2.9）。
-  - 引き渡さないもの: なし（Phase A の内部）。
+  - 次の Phase・役割: Phase B（実装）。B の出口の動作確認（§5 の未知の操作経路の初回確認を含む）まで。
+  - 次の作業: 開始の時の `develop` に base を取り直し（凍結の後に develop が進んでいれば rebase し、§0 の implementation base を更新する）、§4 の順序（(0) D-12 の文書の移動だけの commit → checkpoint 1 配信基盤 → checkpoint 2 Runtime 起動 → checkpoint 3 Editor 入口と接続）で実装し、各 checkpoint で起点 filter の限定の test（T1）を流す。全 EditMode 回帰と判定必須の Play の検証は流さない（検証の工程で判定 C が 1 回取る）。§6 に実装結果と「AC の小項目 → test の完全名」の表を書き、実装を PR #243 へ push してレビューへ渡す（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#工程)）。
+  - 読む範囲: 既定（SKILL.md の表の Phase B の行。§0〜§5）。§5.1〜§5.4 の採否は経緯なので、決定の理由を確かめる時だけ読む。
+  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は `未固定`（B は渡された commit の本書で凍結記録・対象 revision 3.2・次担当 B を照合してから始める）。
+  - 必要な権限: repo の読み書き、Unity 6000.6.9f1 の batch 実行（起点 filter と動作確認の HeadStart の 1 回）、PR #243 への push。資格情報は要らない。
+  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たれば実装を止めて Phase A の新しい revision に戻す。§5 の未知の操作経路（launcher の後に同じ process で Play に入る HeadStart）が成り立たなければ、§5 に書いた代わりの形を B 適応として §6 に書いて進める。基盤か起動の側が独立に大きく膨らみ、残りを安全に進められない時は止めて分割の評価を求める。
+  - 引き渡さないもの: Phase A の会話。§5 の合成の場合の期待と M-1〜M-10 の patch は判定 C のための物で、B は実装の test の期待に写さない（test は凍結した AC から書く）。
 
 ### 実測の方法
 
