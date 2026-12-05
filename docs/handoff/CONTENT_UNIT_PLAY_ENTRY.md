@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-3。分け方の判断は §2.5）
-- status: `A`（A3 の統合案。外部計画レビュー待ち）
+- status: `A`（A3 の統合案 revision 3.1。外部計画レビューの 1 巡目（PR #243 の 2 件のコメント）を revision 3 で、軸ごとの独立の計画レビュー（§5.4）を 3.1 で反映し、照合の試行（§5.3）を行った。外部計画レビューの 2 巡目と凍結の判断待ち）
 - branch: `claude/content-unit-play-entry`（`develop` の `ab395dd6` から切った。PR の base は `develop`）
 - implementation base commit: `ab395dd6`（`develop`、2026-12-05。S4-4b-2 の merge（PR #240）と workflow V2（PR #241・#242）の後）。Phase B は開始の時の `develop` に base を取り直す（§4）
 - implementation head commit: `未固定`
@@ -21,7 +21,7 @@
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: Phase A の外部計画レビュー（owner が Draft PR で行う）と、その反映・照合の試行・凍結（Phase A の主担当）。
-  - 次の作業: 外部計画レビューの指摘を §5.2 に採否つきで記録して本書に反映する。目的・利用者の 2 欄を変えたら目的レビューをやり直す（§5.1）。反映の後、凍結の直前に照合の試行を行い（phase-a.md、§5.3）、owner の凍結の判断と対象 revision を §0 に記録して凍結版を commit する。
+  - 次の作業: owner が外部計画レビューの 2 巡目（1 巡目の指摘の解消と revision 2 からの修正差分）を行う。主担当は指摘を §5.2 に採否つきで記録して反映し（目的・利用者の 2 欄を変えたら目的レビューをやり直す。§5.1）、owner の凍結の判断と対象 revision を §0 に記録して凍結版を commit する。照合の試行は revision 3.1 で済んでいる（§5.3。2 巡目の修正の後のやり直しは求めない）。
   - 読む範囲: 本書の全節。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。
   - 必要な権限: repo の読み書き。Unity は要らない。
@@ -83,23 +83,23 @@
 ### 2.2 設計の決定（担当が決めた物。理由つき）
 
 - **D-1 単位かどうかは content が名乗る。** 宣言（RunPurpose）に単位の印を足さない。pin の digest が指す file・選んだ base の記録・取得元の head の中身が単位の revision を指す時だけ単位の経路になる。理由: 単位に分けるかは build の側の判断で、宣言に写すと 2 箇所で食い違う。SampleGame の宣言は S4-4b-5 まで単位を持たない。
-- **D-2 head の版 2。** 単位の revision の head は版 2 で書く: `{version:2, contentSet, target, revision, form:"units", manifestSha256, path}`。`manifestSha256` は revision の入口の file（`revision.json`）の digest、`path` は root からの相対の revision の directory（版 1 と同じ意味。その下に `revision.json`）。版 1 は今のまま目的 build の head。新しい読み手は版 1 と、`form` が `"units"` の版 2 を読み、`ContentOriginHeadRead` と `ContentOriginEntry` に形（`ContentRevisionForm.Whole` / `Units`）を持たせる。版 2 で `form` が無い・違う、版 3 以上は今の規則（未対応・壊れている）。理由: 欄の名前と意味を版 1 と揃えると、head から digest を写す外部の道具が形を知らずに済む。版を上げると、今の読み手は版 2 を「未対応」で使わず、規則（`ContentAcquisitionRules`）に従って次の取得元へ進む（古い Editor は下位の取得元の版 1 の head を取りうる。これは今の「読めない head」の扱いで、本スライスは変えない）。
+- **D-2 head の版 2。** 単位の revision の head は版 2 で書く: `{version:2, contentSet, target, revision, form:"units", manifestSha256, path}`。`manifestSha256` は revision の入口の file（`revision.json`）の digest、`path` は revision の名前と等しい相対の directory に限る（canonical。読み手は違えば「壊れている」、書き手は revision を書く。索引は常に `<revision>/revision.json` から読み、head の宣言から別の所在を引き継がない）。版 1 は今のまま目的 build の head。新しい読み手は版 1 と、`form` が `"units"` の版 2 を読み、`ContentOriginHeadRead` と `ContentOriginEntry` に形（`ContentRevisionForm.Whole` / `Units`）を持たせる。版 2 で `form` が無ければ「壊れている」、知らない値なら「未対応」、版 3 以上は「未対応」（今の規則）。理由: 欄の名前と意味を版 1 と揃えると、head から digest を写す外部の道具が形を知らずに済む。版を上げると、今の読み手は版 2 を「未対応」で使わず、規則（`ContentAcquisitionRules`）に従って次の取得元へ進む（古い Editor は下位の取得元の版 1 の head を取りうる。これは今の「読めない head」の扱いで、本スライスは変えない）。
 - **D-3 head の調停は 1 か所。** 取得元の順・信頼・head の読みは `ContentAcquisition` の Target の段にだけある。調停で選んだ head が読めた版 2 なら、`ContentAcquisition.AcquireAsync` は install せずに新しい結果の種類 `UnitRevision`（取得元の id、revision、索引の digest）を返し、下位の取得元の head へ移らない。`IndexedContentOrigin.FindAsync` は revision を指定しない照会で版 2 の head を形つきの entry で返す。revision を指定した照会では head を版 1 の時だけ使い、版 2 の時は今の「head が使えない時」と同じく `<revision>/transport.json` の所在を見る（答えは base と同じ）。理由: launcher が head を別に読むと、取得元の順と信頼の規則が 2 つになる。revision 指定の照会に版 2 の entry を返すと、目的 build の取得が単位の digest を transport の digest として照合して失敗の理由が変わる（A2 のゲート 6）。
 - **D-4 pin と記録の digest は「revision の入口の file の digest」。** pin の file の版・欄は今のまま（`revision`・`manifestSha256`）。`manifestSha256` の意味を「その revision の入口の file の SHA-256」に広げ、`ContentPin`（公開）の文書を直す（型は変えない）。digest が `<revision>/revision.json` の bytes の SHA-256 と等しい時だけ単位、そうでなければ今の目的 build（SHA-256 の衝突は無いと置くので、1 つの digest は 1 つの形にだけ当たる）。選んだ base の記録の entry に任意の `form`（`"units"`、無ければ目的 build）を足し、単位の entry の `manifestSha256` は索引の digest にする。理由: 目的レビューと A0 の代替構成が求めたとおり、外部の道具（CI・hook）の書式と操作を変えない。欄を分けると、道具が revision の形を知って書き分けることになる。
-- **D-5 索引の探し方は Runtime に 1 つ。** 新しい公開の `ContentUnitAcquisition.FindIndexAsync(IReadOnlyList<IContentArtifactSource> sources, string revision, string digest, CancellationToken)` が、source を渡された順に `<revision>/revision.json` を読む。無い・読めない（不在・不通）は次の source、bytes の digest が違えば次の source（目的 build の pin か別の bytes）、digest が合って索引の検証に落ちれば止まって `IndexInvalid`。見つかれば検証済みの索引とその source を返す。どこにも無ければ `NotFound`。理由: digest で照合するので、どの source の bytes でも同じ索引である。digest の違いを次へ進めるのは、目的 build の取得の `DigestMismatch` を次の取得元へ進める規則に揃える（A2 のゲート 10）。
-- **D-6 launcher の単位の段。** 取得の操作は 1 つのまま、きっかけ（Manual・PlayEntry・Request）の全てで同じ段を通る。source の列は取得元の設定（`ContentOriginSettings`）と同じ順で、公開の `LocalContentArtifactSource`・`HttpContentArtifactSource` から作る。(a) pin があれば、まず `FindIndexAsync` を pin の revision と digest で呼ぶ。見つかれば単位の段、`NotFound` なら今の目的 build の取得（`ContentAcquisition.AcquireAsync` と pin）、`IndexInvalid` なら取得の失敗。(b) pin が無ければ今の `ContentAcquisition.AcquireAsync` を呼び、`UnitRevision` が返れば、その revision と digest で `FindIndexAsync` を呼んで単位の段へ進む。単位の段は bootstrap の組を `ContentUnitAcquisition.AcquireAsync`（索引の source は見つけた source、選ぶ単位は `{BootstrapUnit}`。祖先は取得が足す）で取り、`Acquired` の時だけ選んだ base の記録に単位の entry を書く。単位の段は launcher の新しい file（`ContentUnitAcquireStep`）に置く（launcher は 800 行で、単位の判断を足すと 2 つの変更理由が混ざる）。合流の key は今のまま（pin の digest が形の区別を含む）。
+- **D-5 索引の探し方は Runtime に 1 つ。** 新しい公開の `ContentUnitAcquisition.FindIndexAsync(IReadOnlyList<IContentArtifactSource> sources, string contentSet, string target, string revision, string digest, CancellationToken)` が、source を渡された順に `<revision>/revision.json` を読む。無い・読めない（不在・不通・例外・上限（`MaxManifestBytes`）を超える大きさ）は次の source、bytes の digest が違えば次の source（目的 build の pin か別の bytes）。digest が合った bytes は以後の source を見ずに確定し、索引の構造の検証に落ちれば `IndexInvalid`、索引の contentSet・revision・target が要求と違えば `IdentityMismatch` で止まる（同じ digest の bytes はどの source でも同じなので、次の source で直らない）。取消は `Canceled` で止まる。見つかれば検証済みの索引とその source を返す。どこにも無ければ `NotFound`。索引の構造の検証（`ContentRevisionIndex.Read`）と要求の文脈との照合は別の段で、取得（`AcquireAsync` の contentSet・revision・target の照合）・候補と起動（`InstalledRevisionUnits.Verify` の contentSet・revision・target・digest・祖先・receipt の照合）でもそれぞれの段が照合を持ち続ける（本スライスは省かない）。source は呼び手が引数で渡す（code の中で `LocalContentArtifactSource` を作らない。test が記録の包みを渡せる）。理由: digest で照合するので、どの source の bytes でも同じ索引である。digest の違いを次へ進めるのは、目的 build の取得の `DigestMismatch` を次の取得元へ進める規則に揃える（A2 のゲート 10）。
+- **D-6 launcher の単位の段。** 取得の操作は 1 つのまま、きっかけ（Manual・PlayEntry・Request）の全てで同じ段を通る。source の列は取得元の設定（`ContentOriginSettings`）と同じ順で、公開の `LocalContentArtifactSource`・`HttpContentArtifactSource` から作る。(a) pin があれば、まず `FindIndexAsync` を pin の revision と digest で呼ぶ。見つかれば単位の段、`NotFound` なら今の目的 build の取得（`ContentAcquisition.AcquireAsync` と pin）、`IndexInvalid`・`IdentityMismatch`・`Canceled` なら取得の失敗（全体の取得を呼ばない）。(b) pin が無ければ今の `ContentAcquisition.AcquireAsync` を呼び、`UnitRevision` が返れば、その revision と digest で `FindIndexAsync` を呼んで単位の段へ進む。単位の段は bootstrap の組を `ContentUnitAcquisition.AcquireAsync`（索引の source は見つけた source、選ぶ単位は `{BootstrapUnit}`。祖先は取得が足す）で取り、`Acquired` の時だけ選んだ base の記録に単位の entry を書く。単位の段に入った後（単位の pin の `FindIndexAsync` が見つけた後、または調停が `UnitRevision` を返した後）の失敗（`NotFound`・`IndexInvalid`・`IdentityMismatch`・`Canceled`・組の取得の非成功）は取得の失敗で終わり、目的 build の取得や下位の取得元の head へ移らない（digest が確定した後に同じ bytes を別の source から読むのは妨げない）。launcher の `ContentAcquirePorts` に 2 つの port を足す: 索引の source の列を作る `artifactSources`（既定は設定の順の `LocalContentArtifactSource`・`HttpContentArtifactSource`）と、組の取得 `acquireUnits`（既定は `ContentUnitAcquisition.AcquireAsync` の進捗つきの overload）。単位の段は launcher の新しい file（`ContentUnitAcquireStep`）に置く（launcher は 800 行で、単位の判断を足すと 2 つの変更理由が混ざる）。合流の key は今のまま（pin の digest が形の区別を含む）。
 - **D-7 進捗の集計。** `ContentUnitAcquisition.AcquireAsync` に `IProgress<ContentUnitAcquisitionProgress>?` を受ける overload を足す（既存の口は残す）。`ContentUnitAcquisitionProgress` は単位の名前、組の中の番号と数、その単位の delivered / total、組の delivered / total を持つ。組の total は取得を始める時に installed でない単位の索引の content の bytes の和、組の delivered は終わった単位の和と今の単位の delivered の和。取得元の切り替えで今の単位の delivered が戻ることがある（単調を約束しない）。組が全て installed（total 0）なら報告しなくてよい。launcher の進捗の view（最新の 1 件）は単位の段では組の値を入れ、単位の欄を足す。UI は作らない。
-- **D-8 `Incomplete` の意味を直す。** `AcquireAsync` は写しを置いた後の読み直しで選んだ組の一部が欠けていたら `Incomplete` を返す（13 章の `Acquired` の定義どおり）。公開の結果の意味の変更で、今の文書が「まだ保証しないこと」に置いた欠陥の修正。理由: 入口は `Acquired` を見て記録を書き Play に進むので、欠けた組を成功と報告させない（A0 の代替構成の反例 2）。
-- **D-9 候補。** (a) Built の候補の列の目的 build は「目的 build の installed」（§2.1。単位の install を除く）だけにする。launcher の installed の一覧も同じ規則にする。(b) pin があれば、digest が pin の revision の目的 build の install の receipt と合えば今の目的 build の候補、cache の索引の写し（`indexes/<set>/<revision>.json`）の SHA-256 と合えば単位の候補で、その 1 つだけを検証し、他へ切り替えない。どちらでもなければ候補なしで「Play を押した時の取得」へ進む。(c) pin が無ければ、目的 build の installed（install の時刻）に選んだ base の記録の単位の entry（選んだ時刻）を加えて新しい順に並べ、最初に検証を通った物を使う。時刻が等しい時は目的 build を先にする（今の記録の entry の比較が厳密な `>` であることに揃える）。単位の候補が検証に落ちたら（bootstrap の単位の追い出しなど）理由を Warning に出し、Play の record に残して次へ進む。(d) cache の索引の写しを列挙して候補を作らない（写しは digest の根拠にならない。digest の出所は pin・記録・head だけ）。(e) 単位の候補で経路が Built + open scenes・Built + local edits なら、`PlayEntryDecision.Decide` の中で、複製・保存・上書きの段と、上書きの段の事実の収集より前に、理由つきで拒む。
-- **D-10 起動の key。** 単位の候補は次の key で起動へ渡す: 今の `content:runtimeMode=directory`・`content:buildIdentity=<revision>`・`content:representation`・`content:firstScene` と、新しい `content:unitCacheRoot`（絶対 path）・`content:unitContentSet`・`content:unitRevisionIndexSha256`・`content:unitDiskBudgetBytes`（正の整数）・`content:unitOriginDirectory`（絶対 path）・`content:unitOriginHttp`（http/https の絶対 URI）。cache root・contentSet・digest・予算の 4 つは必須、取得元の 2 つは少なくとも 1 つ必須（供給の無い単位の起動を許さない。bootstrap だけで遊べて残りの要求が失敗する形を成功に見せない。A0 の代替構成の反例 1）。単位の key のどれか 1 つでもあれば単位の設定とし、次は全て `InvalidConfiguration`: 必須の欠け、取得元が 0、値の形の違い、`content:runtimeMode` が `directory` でない（`addressables` を含む）、`content:installedRevisionPath`・`content:manifestSha256`・`content:directoryPath`・上書きの 3 key のどれかとの同時、Player の起動。入口の明示設定の判定（`PlayEntryDecision.ModeKeys` と `ExplicitSettingKeys`）に単位の 6 key を全て足す。bootstrap の組は key で渡さず、起動が索引から導く。理由: 入口と起動で bootstrap の組の導き方を 2 つにしない。取得元は Framework の型（`ContentOrigins.Directory/Http`、`AcceptDeclared`）で表せる値だけにし、host の設定 file を Runtime に読ませない。
-- **D-11 起動の単位の経路。** 新しい internal の `ContentUnitStartup`（`Runtime/Bootstrap/`）が 2 つの口を持つ。(1) `Decide`: key の有無と値、Editor の Play か、required の Player か、mode、installed の pair・directory path・上書きの key の有無を受ける純関数で、`None` / `Units`（読んだ設定）/ `Rejected`（理由）を返す（`ContentOverlayStartup.Decide` と同じ形）。`ReadContentDirectoryConfiguration` は上書きの判定の直後、`addressables` の早い return と Player の分岐より前に呼び、`Rejected` を起動の失敗にする。(2) `Install(units, assetManagement)`: 索引の写しを key の digest で読み、bootstrap の組を `InstalledRevisionUnits.Verify` → `ContentDirectorySession.RegisterVerifiedUnits` で登録し、`InstallContentDirectory`、`ContentUnitSupply` の作成と `AttachUnitSupply` までを行い、途中の失敗では session を close してから投げる。`InstallConfiguredContentDirectoryAsync` は単位の設定の時にこの 1 行を呼ぶ。route は今の `WireContentResolution` がそのまま組む。登録の印の 1 行は `from=units bootstrap=<名前の列>` にする。理由: 起動の file は 1494 行で、単位の key の読みと登録を足すと別の変更理由になる。判定と登録を test から同じ口で呼べる（A2 のゲート 4・7）。供給は session の寿命（Play の終わりの停止）に乗る。
+- **D-8 `Incomplete` の意味を直す。** `AcquireAsync` は写しを置いた後の読み直しで選んだ組の一部が欠けていたら `Incomplete` を返す（13 章の `Acquired` の定義どおり）。公開の結果の意味の変更で、今の文書が「まだ保証しないこと」に置いた欠陥の修正。読み直し（`Inspect`）が cache の lock の失敗（Busy・LockUnavailable）で投げた時は、組の完全さを確かめられないので `Incomplete`（理由つき）を返し、例外を `AcquireAsync` の外へ漏らさない。組の完全さの判定は、写しを保存した後の 1 回の読み直しだけで決め、保存の前の `Inspect` を状態の判定に使わない（今は保存の前の `Inspect` が状態を決め、保存の後の読み直しは結果の cache の状態にしか効かない。`ContentUnitAcquisition.cs:261-266`・`:187`）。写しの保存と読み直しの間に、test だけが渡す internal の hook（`ContentAcquisitionHooks` と同じく internal の overload の引数。static にしない）を 1 回呼び、欠けと lock の失敗を決定的に注入できるようにする（製品の口は hook を渡さない）。理由: 入口は `Acquired` を見て記録を書き Play に進むので、欠けた組を成功と報告させない（A0 の代替構成の反例 2）。
+- **D-9 候補。** (a) Built の候補の列の目的 build は「目的 build の installed」（§2.1。単位の install を除く）だけにする。launcher の installed の一覧も同じ規則にする。(b) pin があれば、digest が pin の revision の目的 build の install の receipt と合えば今の目的 build の候補、cache の索引の写し（`indexes/<set>/<revision>.json`）の SHA-256 と合えば単位の候補で、その 1 つだけを検証し、他へ切り替えない（どちらにも合わなければ候補なしで、拒否の理由に pin の行を載せる）。単位の候補の検証は新しい公開の `ContentUnitAcquisition.VerifyInstalledSet(store, contentSet, target, revision, indexSha256, units)`（internal の `InstalledRevisionUnits.Verify` を包み、成否・理由・bootstrap の単位の installed の manifest の path を返す。検証の規則を SampleGame に写さない）で行い、宣言の照合（`CompareDeclaration`）と representation・runtime 既定値は目的 build と同じく bootstrap の単位の manifest から取る。どちらでもなければ候補なしで「Play を押した時の取得」へ進む。入口の候補の判定は、cache root に加えて launcher と同じ設定（`ContentAcquireSettings`、同じ `LoadSettings`）を受け、予算・取得元の root・LAN の URI を key の値に使う（入口と launcher で設定の読みを 2 つにしない）。(c) pin が無ければ、目的 build の installed（install の時刻）に選んだ base の記録の単位の entry（選んだ時刻）を加えて新しい順に並べ、最初に検証を通った物を使う。時刻が等しい時は目的 build を先にする（今の記録の entry の比較が厳密な `>` であることに揃える）。単位の候補が検証に落ちたら（bootstrap の単位の追い出しなど）理由を Warning に出し、Play の record に残して次へ進む。(d) cache の索引の写しを列挙して候補を作らない（写しは digest の根拠にならない。digest の出所は pin・記録・head だけ）。(e) 単位の候補で経路が Built + open scenes・Built + local edits なら、`PlayEntryDecision.Decide`（`DecideSnapshot`）の中で理由つきで拒む。複製・保存・上書きの準備は `Proceed` の中で `Intervene` の後にだけ走るので、`Decide` の拒否は構造上副作用を持たない。新しい拒否の rule の値は判定の順（enum の並び）どおり `NoVerifiedCandidate` より後に置く。取得の後の再判定でも、`NoVerifiedCandidate` より後の Reject の rule は rule と理由を保ったまま Blocked になる（`PlayEntryTransaction.cs:336`。前に置くと「state changed」の理由に書き換わる）。
+- **D-10 起動の key。** 単位の候補は次の key で起動へ渡す: 今の `content:runtimeMode=directory`・`content:buildIdentity=<revision>`・`content:representation`・`content:firstScene` と、新しい `content:unitCacheRoot`（絶対 path）・`content:unitContentSet`・`content:unitRevisionIndexSha256`・`content:unitDiskBudgetBytes`（正の整数）・`content:unitOriginDirectory`（絶対 path）・`content:unitOriginHttp`（http/https の絶対 URI）。cache root・contentSet・digest・予算の 4 つと、今の `content:buildIdentity`（索引の revision と等しい）・`content:representation` は必須、取得元の 2 つは少なくとも 1 つ必須（`content:firstScene` は今の directory の Play と同じ扱い）（供給の無い単位の起動を許さない。bootstrap だけで遊べて残りの要求が失敗する形を成功に見せない。A0 の代替構成の反例 1）。単位の key のどれか 1 つでもあれば単位の設定とし、次は全て `InvalidConfiguration`: 必須の欠け、取得元が 0、値の形の違い、`content:runtimeMode` が `directory` でない（`addressables` を含む）、`content:installedRevisionPath`・`content:manifestSha256`・`content:directoryPath`・上書きの 3 key のどれかとの同時、Player の起動。入口の明示設定の判定（`PlayEntryDecision.ModeKeys` と `ExplicitSettingKeys`）に単位の 6 key を全て足す。bootstrap の組は key で渡さず、起動が索引から導く。理由: 入口と起動で bootstrap の組の導き方を 2 つにしない。取得元は Framework の型（`ContentOrigins.Directory/Http`、`AcceptDeclared`）で表せる値だけにし、host の設定 file を Runtime に読ませない。
+- **D-11 起動の単位の経路。** 新しい internal の `ContentUnitStartup`（`Runtime/Bootstrap/`）が 2 つの口を持つ。(1) `Decide(AppConfig config, bool isEditorPlay, bool requiredPlayer)`: config をそのまま受け、key の名前・「単位の key のどれかがあるか」の集合・mode と installed の pair・directory path・上書きの key の有無の抽出を自分の中に持つ純関数で、`None` / `Units`（読んだ設定）/ `Rejected`（理由）を返す。initializer は config を加工せずに渡す（抽出を initializer に残すと、key の名前の誤りや集合の欠けが test に現れない。A2 の後の軸 B のレビュー 3）。`ReadContentDirectoryConfiguration` は上書きの判定の直後、`addressables` の早い return と Player の分岐より前に呼び、`Rejected` を起動の失敗にする。(2) `Install(units, assetManagement)`: 索引の写しを key の digest で読み、bootstrap の組を `InstalledRevisionUnits.Verify` → `ContentDirectorySession.RegisterVerifiedUnits` で登録し、`InstallContentDirectory`、`ContentUnitSupply` の作成と `AttachUnitSupply` までを行う。途中の失敗は、install の前なら `session.CloseAsync()`、install の後なら `assetManagement.CloseContentDirectoryAsync()`（AM が閉じた session を握り続けない）で閉じてから投げる。test のために internal の overload が native の backend（`Func<string, IContentNativeDirectory> backendFor`）と供給の作り方（`Func<ContentDirectorySession, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, string, long, ContentUnitSupply> createSupply`。取得元の列・store・索引の digest・予算は製品が key から作った物を渡す）を受ける（製品の口は既定値を渡す）。`ReadContentDirectoryConfiguration` は `Units` の決定を `ContentDirectoryConfiguration` の新しい欄に載せて返し（config が非 null なので Addressables の封じと起動の計画は今のまま働く）、`InstallConfiguredContentDirectoryAsync` は上書き・installed の 3 項の分岐より前に単位の分岐を置いて `Install` を呼ぶ（呼び手の 2 か所の段を両方通る）。単位の session での `WarnOnDeclarationMismatch` の答えは B が確かめて §6 に書く。route は今の `WireContentResolution` が組む。ただし今の `WireContentResolution` は route を組んだ後に `route.Provider.Id`・`Identity` を log に出し（`AbstractApplicationInitializer.cs:926-927`）、単位の route では `Provider` が例外を投げる（`RegisteredDirectoryRoute.cs:61-63`）ので、log の行を作る部分を internal の static（`FormatWired(route)`）に切り出し、単位の route では単位の供給元の id と identity を出す。登録の印の 1 行（`from=units bootstrap=<名前の列>`）も internal の static で作る。理由: 起動の file は 1494 行で、単位の key の読みと登録を足すと別の変更理由になる。判定と登録を test から同じ口で呼べる（A2 のゲート 4・7）。供給は session の寿命（Play の終わりの停止）に乗る。
 - **D-12 文書の分割。** 18 章の「宣言からの Play 経路」の節（約 7 万字、章の約半分）を、Phase B の最初の commit で中身を変えずに新しい章 `35-declared-play-path.md` へ移し、18 章には要約とリンクだけを残す。移す前後の文の集合が一致することを script で確かめて Phase B の実装結果に書く。単位の入口の契約は Phase D の harvest で新しい章に書く。理由: 節は asset の記述という章の主題から外れた入口の手順書で、スライスごとに伸び、読むたびに担当の文脈を大きく使う。移動を機能の commit と分けると、レビューは移動だけかと機能を別々に読める。
 - **D-13 移送された小項目。** 「S4-4b-2 から移送した入力」の S4-4b-3 の (4)（`ContentUnitCases.cs` の `ReferenceEquals` を Unity の `==` に）は、本スライスが同じ folder に case を足すので直す。(1) は D-11、(3) は D-8 で受ける。(2) は S4-4b-6 へ移す（§2.5）。
 - **D-14 起動の時に読む entry の規約。** 起動が directory から直接読む物（UICommon・SceneResourceMap・初回 Scene）は bootstrap の組にある前提で、無ければ今の `EntryMissing`（理由に単位の名前）で起動の失敗になる（route を組む前の読みは供給を通らない）。この規約は 13 章「単位に分けた revision の供給元」の (a) と同じで、本スライスは起動の検査を足さない。SampleGame の境界で満たすのは S4-4b-5。
 
 ### 2.3 このスライスの問いと、進める最低条件
 
-- **このスライスが答える問い:** 単位の revision を、今の Play の入口（Play ボタン・取得の依頼・pin・head）から選び、bootstrap の組だけを取って起動し、残りを Play の途中の要求で足す経路が、製品の code だけで（検証の driver の配線なしに）成り立つか。
+- **このスライスが答える問い:** 単位の revision を、今の Play の入口（Play ボタン・取得の依頼・pin・head）から選び、bootstrap の組だけを取って起動し、残りを Play の途中の要求で足す経路の製品の部品（配信基盤・Runtime の起動・Editor の入口）が、それぞれの保証を独立に満たし、互いに接続できるか。GO が示すのは「各部品の保証と、部品の間の接続（入口が書いた key で起動の口が登録する）」までで、`PlayEntryTransaction` の実際の Play ボタンから `AbstractApplicationInitializer` の本番の呼び出し・UICommon と SceneResourceMap の初回の読みまでの一気通貫ではない（その接続点は offline の test と構造レビューで閉じ、本番の経路は S4-4b-5 が閉じる）。
 
 **不変条件**（起きてはいけないこと）:
 
@@ -121,21 +121,49 @@
 
 ### 2.4 受け入れ条件
 
-| AC | 内容 | 検証する条件 | 置き場 |
-|---|---|---|---|
-| AC-1 | head の版 2 の作成と読み: 作った bytes を読むと形が `Units` で、revision・digest・path が戻る。版 1 の読みは base と同じ答え（既存の `ContentOriginHeadTests` が通る）。版 3 は未対応。版 2 で `form` が無い・違う、hash の形が違う、path が相対でないは壊れている | P1、N2 | offline |
-| AC-2 | `ContentAcquisition` の調停: 先の取得元の head が読めた版 2 なら `UnitRevision`（その取得元の id と digest）を返し、install せず、下位の取得元の版 1 の head を使わない（失敗経路）。全て版 1 なら base と同じ答え。先の取得元の head が壊れた版 2 なら今の規則で次の取得元へ進む | N1、N2、P1 | offline |
-| AC-3 | `IndexedContentOrigin.FindAsync` の revision 指定: head が版 2 で同じ revision でも、答えは head が無い時と同じ（`<revision>/transport.json` の所在で決まる） | N2 | offline |
-| AC-4 | `FindIndexAsync`: 先の source に無い・digest の違う bytes なら次の source、digest が合って索引の検証に落ちれば止まって `IndexInvalid`（失敗経路）、どこにも無ければ `NotFound` | N1、P2 | offline |
-| AC-5 | 候補: (i) 単位の pin で組が installed なら単位の候補、組が欠ければ候補なしで取得へ（目的 build へ移らない。失敗経路）。(ii) pin なしで記録の単位の entry が目的 build より新しければ単位、古いか等しければ目的 build。(iii) 単位の候補の検証の失敗は Warning と Play の record に残して次へ。(iv) 単位の候補で経路が open scenes / local edits なら理由つきで拒む（失敗経路）。(v) 記録より新しい単位の install（Play の途中の供給が足した単位）は目的 build の候補にならない（失敗経路）。(vi) 今の目的 build の pin の判定は base と同じ | N1、N6、N2、P2、P3 | offline（fake の cache） |
-| AC-6 | launcher: (i) pin なしで調停が `UnitRevision` なら同じ操作で bootstrap の組を取り、記録に単位の entry を書く。(ii) 単位の pin なら revision を指定しない照会をせずに pin の digest で取る。(iii) 目的 build の pin なら `FindIndexAsync` が `NotFound` の後に今の取得をする。(iv) 組の取得が `Acquired` でなければ記録を書かない（失敗経路）。(v) 進捗の view が組の値と単位の欄を持つ。(vi) きっかけ Manual・Request でも同じ段を通る | N1、N2、P1、P2、P4 | offline（fake の取得元） |
-| AC-7 | 起動の key: 単位の候補の Play の環境変数が D-10 の key を持ち、installed の pair と directory の path を持たない。単位の 6 key のどれかの明示は入口が介入しない | N5、P1 | offline |
-| AC-8 | `ContentUnitStartup.Decide`: 単位の key の一部だけ、取得元 0、予算の形の違い、http でない URI、mode が `addressables`、installed の pair・directory path・上書きの key との同時、Player は `Rejected`（失敗経路）。単位の key が無ければ `None` で base と同じ分岐。揃った key は `Units` | N2、N4、N5 | offline |
-| AC-9 | `ContentUnitStartup.Install`（fake の native）: bootstrap の組を親 → 子で登録し、install し、供給を付ける。写しの digest が key と違う・組の単位が欠ける時は native の登録の前に失敗する（失敗経路）。供給の作成・付けの失敗では session を close してから投げる（失敗経路） | N3、P1 | offline |
-| AC-10 | `ContentUnitAcquisition`: 写しを置いた後に選んだ単位が消えると `Incomplete`。進捗の最後の報告で組の delivered = total、installed の単位は total に入らない | P4、P5 | offline |
-| AC-11 | 文書: 18 章の節の文の集合と新しい章の文の集合が一致（script の出力）、`docs-audit` が通る | P6 | 機械検査 |
-| AC-P1 | Play の検証（合成 fixture、§5）: 版 2 の head を置いた取得元から、製品の launcher（きっかけ PlayEntry）が bootstrap の組だけを取り（組の外の単位の照会と open が 0、取得の後の cache の読み口で組の外が無い）、製品の候補の判定と bridge が書いた key の値で、製品の `ContentUnitStartup`（`Decide` と `Install`）と route を通した Play が bootstrap の組を登録し、bootstrap の外の単位の Scene と asset の要求が供給で足されて読める（供給の組の記録が 1 件以上） | P1、N1、N3 | Play（`[Explicit]`） |
-| AC-P2 | Play の検証: 単位の pin で同じ取得を通すと revision を指定しない照会が 0 件で pin の digest の組を使い、2 回目の候補の判定は取得の呼び出しなしに単位の候補を返す | P2 | Play（`[Explicit]`） |
+受け入れ条件は軸（§5 の判定 C の単位）ごとに置く。各行は「製品が誤っていても今の観測が GO になる反例」を殺すように書き、観測と期待を同じ製品の method で算出しない。
+
+**軸 A 配信基盤**（D-2・D-3・D-5・D-7・D-8・head の書き手。offline の test）
+
+| AC | 内容（正例と、殺す反例） | 検証する条件 |
+|---|---|---|
+| AC-A1 | head の版 2: test が字面で書いた版 2 の JSON を読むと形が `Units` で revision・digest・path が戻る（製品の `CreateUnits` を正例の生成に使わない）。殺す反例: `form` が無い（壊れている）・知らない値（未対応）、path が revision と違う（非既定の path。例 `other/<revision>`。壊れている）、hash の形が違う版 2 を読める物にする。版 3 は未対応。版 1 は base と同じ（`ContentOriginHeadTests` の既存の case が通る。`Version("2")` の期待は「未対応」から「版 2 の形の検査」に変わるので、版 3 の case に置き換える） | P1、N2 |
+| AC-A2 | 調停: 取得元の列を [先頭に PinnedOnly の取得元（head は別の revision の版 1。`MemoryOrigin`）, 次に製品の `ContentOrigins.Directory` を `RecordingOrigin` で包んだ版 2 の取得元, 後段に AcceptDeclared の有効な版 1（別の revision）] にすると、結果の State が `UnitRevision`、revision・digest・取得元の id が 2 番目の物で、attempt の列が `Target:PinRequired` → `Target:UnitRevision` の 2 件で止まり、先頭の `FindCalls` が 0、後段の照会が 0、install が 0。殺す反例: 版 2 を飛ばして後段の版 1 を取る、PinnedOnly の head を使う、版 2 を見た後に後段を照会する。先頭の版 2 が壊れていれば今の規則で次へ進む（attempt が残る） | N1、N2、P1 |
+| AC-A3 | `IndexedContentOrigin.FindAsync`: revision を指定しない照会で版 2 の head から、`Form=Units`・revision・申告の digest（索引の digest）・`Location`（revision と等しい）の entry を返す（製品の `ContentOrigins.Directory` で確かめる）。revision 指定: head が版 2 で同じ revision でも、答えは head が無い時と同じ（`<revision>/transport.json` の所在で決まる）。既存の `IndexedContentOriginTests.UnsupportedOrBrokenHead_IsUnavailable` は版 3 と壊れた版 2 の case に置き換え、`RevisionQuery_HeadRevisionCarriesTheDigest_OthersUseTheDirectoryConvention` は通る | N2 |
+| AC-A4 | `FindIndexAsync`: source の列を [不在, 別の digest の bytes, 正しい bytes] にすると 3 番目で見つかり、記録の包みが 3 つの source の `<revision>/revision.json` の open を順に見る。[例外を投げる source, 正しい bytes, 正しい bytes] では 2 番目で見つかり 3 番目を開かない。上限を超える大きさの bytes は次へ進む。殺す反例（どれも後段に成功しうる source を置く）: digest が合って構造が壊れた bytes の後に正しい形の別の bytes を置いても `IndexInvalid` で止まり後段を開かない。digest が合って contentSet・revision・target のどれかが違えば `IdentityMismatch` で止まる。取消で `Canceled`、後段を開かない。どこにも無ければ `NotFound` | N1、P2 |
+| AC-A5 | 組の取得: publish した索引の bytes から test が独立に導いた祖先の閉包を期待にする。空の cache で `{boot}` を選ぶと `common`・`boot` だけが install され（cache の receipt で観測）、組の外の単位の照会と open が 0。部分の cache（`common` だけ在る）では `boot` だけを取る。部分の cache の観測は、`common` の照会と open が 0 で `common` の receipt の bytes が変わらないこと。hook で `boot` を消すと `Incomplete` で、disk の `boot` の receipt が無く、結果の cache の状態が欠けを示す。hook の中で `control/transaction.lock` を共有なしで開いておくと `Incomplete`（例外を漏らさない）。hook は 1 回だけ呼ばれ、呼ばれた時点で索引の写しが disk に在る（保存の後の証拠）。完全さの判定が保存の後の読み直し 1 か所だけであることは判定 C の構造レビューで確かめる。殺す反例: 欠けても `Acquired`、組の外を取る、install 済みを取り直す、保存の前の判定を残して hook だけを足す | P5、N3 |
+| AC-A6 | 進捗: fixture の単位の payload の大きさを単位ごとに変え（例 64・128・256 bytes）、期待は各単位の `content/` の file の size から test が独立に出す。報告は同期で記録する `IProgress`（`Progress<T>` を使わない）で受け、各報告で単位の total がその単位の size、組の delivered が終わった単位の size の和と今の単位の delivered の和、番号と数が組と合う。最後の報告の組の delivered = total = 組の和。部分の cache では total に install 済みの単位が入らない。全て install 済みなら報告 0 件か組の total が 0 の報告だけ（別の case）。時刻・待ちで競合を作らない | P4 |
+| AC-A7 | 目的 build の対照: 上の新しい case が通っても、既存の `ContentAcquisitionTests`（`Pin_AcquiresThePinnedPairAndIgnoresTheHead`、`HeadRevisionUnreachable_DoesNotFallBackToAnOlderRevision`、`OnlyPinnedOriginsWithoutAPin_EndNotFoundWithoutAnyQuery`、`ManifestRewrittenWithAnotherUnityVersion_IsAnIntegrityFailureNotIncompatible` ほか全件）、`HttpContentOriginTests`、`ContentOriginHeadWriterTests` が通らなければ軸 A は NO-GO | N2 |
+| AC-A8 | head の書き手: `WriteUnits` が書いた bytes を test 自身が JSON として読み、`version` 2・`form` `units`・`path` が revision・`manifestSha256` が取得元の `<revision>/revision.json` を test が SHA-256 した値と等しい。既存の版 1 の head を版 2 に、版 2 を版 1（`Write`）に置き換えられる（書き手は新しい読み手で既存の head を読む）。壊れた既存の head は今のまま書かない | P1、N2 |
+
+**軸 B Runtime 起動**（D-10・D-11・D-14。offline の test は fake の native、Play は Start）
+
+| AC | 内容 | 検証する条件 |
+|---|---|---|
+| AC-B1 | `Decide(AppConfig, …)` の表（config を test が key と値で作る）: 有効な単位の設定、単位の key が無い（`None`、base と同じ分岐）、単位の 6 key の各々を単独で置く（どれも `Rejected`。`None` にならない）、`content:buildIdentity` が索引の revision と違う・`content:representation` が無い、各必須の key の欠け・空文字・形の違い（予算 0・負・非数、http でない URI、相対 path）、取得元 0、mode が `addressables` / 無し / `directory` 以外、installed の pair・directory path・上書きの 3 key の各々との同時、required の Player、Editor の Play でない、の各行で `Rejected` と理由を固定する | N2、N4、N5 |
+| AC-B2 | 拒否の時の副作用 0: `Install` の中・native の登録の前に止まる拒否（写しの digest の違い、索引の contentSet・revision・target の違い、組の単位の欠け）で、fake の native の register が 0、`InstallContentDirectory` が 0、供給の作成が 0、gate の予約が残らない（`NoReservation`） | N3 |
+| AC-B3 | 有効な組: (i) cache に bootstrap の組だけ、(ii) cache に全単位（`group`・`u1`・`u2` を含む）の 2 つの case で、どちらも fake の native の記録が `common register` → `boot register` の順だけ、供給の組の記録 0。`AssetManagement.IsInstalledContentDirectory(session)` が真、`session.Supply` が作った供給と同じ、`createSupply` に渡った取得元の列が key と一致（Directory の root・Http の URI・順・`AcceptDeclared`・id）、予算と cache root が key と一致。route が単位の供給元を持ち、`FormatWired(route)` が例外を投げずに単位の供給元の id と identity を出す。登録の印の行（internal の static）が bootstrap の組の名前を出す | N3、P1 |
+| AC-B4 | 登録の後の失敗: (i) install の失敗（先に別の port を install した AM を渡す）で session が close され gate の予約が残らない。(ii) `createSupply` が投げる・attach の失敗（2 回目の attach になる supply を渡す）で、`IsInstalledContentDirectory` が偽、content の load が `DirectoryNotRegistered`、`session.IsClosed`、gate の予約が残らない。殺す反例: install の後に `session.CloseAsync()` だけで閉じて AM が閉じた session を握る。正常の close（Play の終わり）とは別の case | N3 |
+| AC-B5 | Start（Play）の 3 つの時点（増えた組の記録はどれも状態が成功）: (t0) 起動の後: 登録の列（`RecordingNative` の通し番号つきの register）が `common`→`boot`、供給の組の記録 0、cache の読み口で組の外が無い。(t1) `SceneU2` の要求の後: 組の記録が 1 件増え、その組の単位が `{u2}` だけ、登録の列に `u2` だけが加わり、要求の候補の identity が `<revision>.u.u2`・digest が索引の `u2` の manifest の digest。(t2) `TexU1` の要求の後: 組の記録が 1 件増え、単位が `{group, u1}`、登録の列に `group`→`u1` の順で加わり、候補の identity が `<revision>.u.u1`。要求は順に出し、組と要求の対応は要求の前後の組の記録の件数の差で取る。各時点で、未要求の単位（t1 で `group`・`u1`）の登録・取得元の open が無い。供給の取得元の包み（`DemandOrigin` と同じ形）の open の列を時点ごとに区切って記録する。cache の file の open と native が読む file は観測しない（主張は登録・供給の組・取得元の open に限る） | P1、N1、N3 |
+| AC-B6 | 接続点の構造: `ReadContentDirectoryConfiguration` で `Decide` が上書きの判定の直後・`addressables` の早い return と Player の分岐より前にあり、`InstallConfiguredContentDirectoryAsync` で単位の分岐が 3 項の分岐より前にあり、`WireContentResolution` が単位の session でも呼ばれ単位の route で `route.Provider` を読まないこと、initializer が `Decide` に config を加工せずに渡すこと、入口の候補の判定と launcher が同じ設定の関数（`LoadSettings`）を使うこと、`ContentUnitAcquisition` の完全さの判定が保存の後の読み直し 1 か所だけであることを、判定 C が diff と code で確かめる（構造レビュー。offline の test にしない） | N4、N5、P1 |
+
+**軸 C Editor 入口**（D-4・D-6・D-9・D-10。offline の test と Head・Pin）
+
+| AC | 内容 | 検証する条件 |
+|---|---|---|
+| AC-C1 | 候補（時刻は固定値。単位の fixture は SampleGame の test が temp の取得元に手で作り（公開の索引の DTO と transport の manifest）、公開の `AcquireAsync` で install する）: (i) 単位の pin で組が installed なら単位の候補、組が欠ければ候補なし（同じ cache に installed の目的 build があっても移らない）、pin の digest がどちらにも合わなければ候補なしで拒否の理由に pin の行。(ii) pin なしで記録の単位の entry（t=10）と目的 build の install（t=5）なら単位、t=10 と t=15 なら目的 build、t=10 と t=10 なら目的 build（revision の名前の順が両方向になる 2 つの fixture で）。(vi) 単位の候補の宣言（bootstrap の単位の manifest）が選んだ宣言と違えば、目的 build と同じ理由の形で候補にならない。(vii) 単位の候補の Play の record に形・digest・出所・bootstrap の組の欄が在る。(iii) 記録の単位の entry の組が欠ければ Warning（`Skipped while selecting content:` の行が plan の warnings と Play の record に在る）の後に次の候補。(iv) 記録より新しい単位の install（`<rev>.u.u2`、t=20）だけがある時、それは目的 build の候補にならない。(v) 目的 build の pin・記録の既存の case（`PlayEntryCandidatesTests` の全件）が通る | N1、N2、P2、P3 |
+| AC-C2 | 重ねる経路の拒否: 単位の候補で経路が open scenes・local edits の時、`Decide` が新しい rule で拒み、transaction の `Effects`（Apply・Enter・Prepare・Enumerate・Confirm・Save・Imports・Overlay）が 0。取得の後に同じ状況になった時も Blocked で、Blocked の rule が新しい rule のまま、理由に「state changed」が無い | N6 |
+| AC-C3 | transaction の cold / warm / 失敗（`PlayEntryAcquisitionTransactionTests` と同じ port の形。ただし `CollectFacts` は temp の cache に対する製品の候補の判定と bridge の関数を呼び、取得の port は終わる時に temp の取得元から bootstrap の組を公開の `AcquireAsync` で install する。World が候補と値を自作しない）: cold は候補なし → `StartAcquisition` 1 回 → install の後の再判定で、`ApplyForOnePlay` が捕まえた環境の値が単位の key（値は temp の cache・設定と等しい）で、`EnterPlaymode` 1 回。warm（組が既に installed）は `StartAcquisition` 0 回で同じ値を渡して入る。他の候補の無い失敗・取消では `EnterPlaymode` 0。取消で installed の目的 build がある時は base どおり Warning つきで入る。殺す反例: 候補の判定だけを 2 回呼んで「取得 0」と言う、World の固定値を写す | P1、P2 |
+| AC-C4 | launcher（`ContentAcquirePorts` に記録の包みと固定の時刻を注入し、`await ContentAcquireLauncher.Running` で待つ）: (i) pin なしで調停が `UnitRevision` なら単位の段へ進み、`acquireUnits` に渡る索引の digest・選ぶ単位が head の物で、成功で記録の entry（`form: units`、digest、時刻）が保存される。(ii) 単位の pin なら revision を指定しない照会 0 で pin の digest を使う。(iii) 目的 build の pin なら `FindIndexAsync` の `NotFound` の後に今の取得をする。(iv) 単位の段の失敗（`Incomplete`・`UnitFailed`・`IndexUnavailable`、`UnitRevision` の後の `NotFound`、pin の `IndexInvalid`・`IdentityMismatch`、`Canceled`）では保存の呼び出しが 0 で、既存の記録の file の bytes が変わらない。(v) 単位の段に入った後の同じ失敗で全体の取得（`acquire` の port）を呼ばない。(vi) きっかけ Manual・PlayEntry・Request の 3 つが同じ `Start(ports, trigger)` を通り、同じ port の呼び出しの列になる。(vii) source が 2 つで 2 番目でだけ digest が合う時、`acquireUnits` に渡る索引の source が 2 番目で、open の順が 1 番目 → 2 番目。(viii) 最後の進捗の view の組の値が組の和。(ix) launcher の installed の一覧が単位の install を目的 build に数えない | N1、N2、P1、P2、P4 |
+| AC-C5 | bridge の key: 設定（取得元の root・LAN の URI・予算を固定値で置いた `ContentAcquireSettings`）→ 製品の候補の判定 → `DirectoryPlay` / `ContentValues` の戻り値で、全ての key の値が設定と cache の入力（revision、contentSet、cache root、予算、取得元の root と URI、representation、firstScene）と等しく、`content:installedRevisionPath`・`content:manifestSha256`・`content:directoryPath` が無い。明示の単位の key（6 つの各々と空文字、`PlayEntryConfigLayer.From` を通した層）がある時、入口は介入せず `ApplyForOnePlay` 0 | N5、P1 |
+
+**接続**（Play。合成 fixture）
+
+| AC | 内容 | 検証する条件 |
+|---|---|---|
+| AC-P1 | Head → Start: 版 2 の head を置いた取得元から、製品の launcher（きっかけ PlayEntry）が bootstrap の組だけを取り、製品の候補の判定と bridge が書いた key の値で、製品の `ContentUnitStartup`（`Decide` と `Install`）と route を通した Play が AC-B5 の 3 つの時点を満たす | P1、N1、N3 |
+| AC-P2 | Pin（cold）: 単位の pin で launcher を走らせると、索引の source の包みに `<revision>/revision.json` の raw の open が在り、bootstrap の組の単位の payload の open が在り、revision を指定しない照会が 0、取得の後の cache の読み口で組だけが在る。warm の取得 0 は AC-C3 が示す（Pin の case は別の Play を走らせた証明に使わない） | P2、N1 |
+| AC-D1 | 文書: 18 章の節の文の集合と新しい章の文の集合が一致（script の出力）、`docs-audit` が通る | P6 |
 
 ### 2.5 スライス分割の判断（A1 の終わり）
 
@@ -156,8 +184,9 @@
 
 ### 2.7 判定定義と停止規則
 
-- GO: §2.3 の不変条件 N1〜N6 に反する観測が無く、成立条件 P1〜P6 を AC-1〜AC-11・AC-P1・AC-P2 と全 EditMode 回帰（§5）で満たす。
-- NO-GO: どれかの AC の不成立、必須の record の欄の欠け、上限つきの待ちの上限への到達。
+- 判定 C は軸ごとに GO / NO-GO / 証拠不足を出す: 配信基盤（AC-A*）、Runtime 起動（AC-B*）、Editor 入口（AC-C*）、接続（AC-P1・AC-P2）、文書（AC-D1）。最終の GO は、全ての軸の GO と全 EditMode 回帰（§5）が揃った時だけ。
+- NO-GO: どれかの AC の不成立、上限つきの待ちの上限への到達。証拠不足: 必須の観測が record に無い（必須の欄の欠け・null・型の違い、run id・head の commit・索引の digest の case の間の食い違い、遮断の未確認、観測の包みが何も記録していない）。証拠不足を GO に読み替えない。総合は、1 つでも NO-GO があれば NO-GO、無ければ証拠不足が 1 つでもあれば証拠不足、残りが GO。接続の軸の AC-P1 は AC-B5 の 3 つの時点を含むので、AC-B5 の判定がそのまま AC-P1 にも及ぶ。
+- 途中の checkpoint（§4）で B が流す限定の test は正式の判定ではない。判定は最終の GO 候補 head で 1 回行う。判定の後に head が変わった時の取り直しは、変更が届く軸と証拠の入力で決め、届かないと説明できない証拠は取り直す（軸が違うだけでは証拠を有効にしない。[取り直し](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容)）。
 - 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
 
 ### 2.8 後段から逆算した接続面
@@ -169,7 +198,7 @@
 ### 2.9 owner の裁定を待つ項目と、決定済みの項目
 
 - 未決事項: なし。
-- 決定済み（担当）: D-1〜D-14、risk を `high` に上げたこと、S4-4b-6 の新設と移し替え（§2.5）、A2 の採否（§5.1）。
+- 決定済み（担当）: D-1〜D-14、risk を `high` に上げたこと、S4-4b-6 の新設と移し替え（§2.5）、A2 の採否（§5.1）、外部計画レビューの 1 巡目の採否（§5.2）。
 
 ### 2.10 本文へ転記した実装制約
 
@@ -187,64 +216,78 @@
 | `.../Distribution/ContentOrigin.cs` | 取得元の entry | 形 | 値 | なし | `ContentOriginEntry.Form` | offline | 既存 → +15 |
 | `.../Distribution/IndexedContentOrigin.cs` | head と revision の所在の照会 | 版 2 の照会 | 取得元の寿命 | head | なし（内部） | offline | 252 → 約 270 |
 | `.../Distribution/ContentAcquisition.cs`・`ContentAcquisitionTypes.cs` | 調停と結果 | `UnitRevision` の結果 | 1 回の取得 | 取得元 | `ContentAcquisitionState.UnitRevision`、結果の索引の digest | offline | 356・172 → 約 380・190 |
-| `.../Distribution/ContentUnitAcquisition.cs` | 単位の組の取得と索引の探し方 | `Incomplete` の修正、進捗、`FindIndexAsync` | 1 回の取得 | 取得 | 進捗の overload、`ContentUnitAcquisitionProgress`、`FindIndexAsync` と結果 | offline | 346 → 約 450 |
+| `.../Distribution/ContentUnitAcquisition.cs` | 単位の組の取得と索引の探し方 | `Incomplete` の修正、進捗、`FindIndexAsync` | 1 回の取得 | 取得 | 進捗の overload、`ContentUnitAcquisitionProgress`、`FindIndexAsync` と結果、`VerifyInstalledSet`。internal の overload の test 用の hook（保存の後・読み直しの前） | offline | 346 → 約 500（500 行の警報。索引の探し・組の取得・組の検証は同じ「単位の組の取得」の変更理由で非分割。B が 500 を超えたら探し方を別の file に分ける判断を §6 に書く） |
 | `.../Distribution/ContentAcquisitionTypes.cs` の `ContentPin` | pin の値 | digest の意味の文書 | 値 | なし | 文書だけ | — | — |
-| `OneStarMaker/Scripts/Runtime/Bootstrap/ContentUnitStartup.cs`（新） | 単位の起動の key の判定（純関数）と bootstrap の組の検証・登録・供給の付け方 | 単位の起動の契約 | 起動の 1 回 | Distribution、`ContentDirectorySession`、`AssetManagement` | internal | offline（fake の native） | 0 → 約 220 |
-| `.../Bootstrap/AbstractApplicationInitializer.cs` | 起動の順 | 判定と登録の呼び出し | App | 上 | なし | 構造レビューと AC-8・AC-9 | 1494 → 約 1515（500 行の警報は既存。単位の判断は新しい file に置き、呼び出しだけを足すので非分割） |
+| `OneStarMaker/Scripts/Runtime/Bootstrap/ContentUnitStartup.cs`（新） | 単位の起動の key の判定（純関数）と bootstrap の組の検証・登録・供給の付け方 | 単位の起動の契約 | 起動の 1 回 | Distribution、`ContentDirectorySession`、`AssetManagement` | internal（test 用の overload が `backendFor` と `createSupply` を受ける） | offline（fake の native） | 0 → 約 260 |
+| `.../Bootstrap/AbstractApplicationInitializer.cs` | 起動の順 | 判定と登録の呼び出し | App | 上 | なし | 構造レビューと AC-8・AC-9 | 1494 → 約 1525（`FormatWired` と登録の印の static を含む。500 行の警報は既存。単位の判断は新しい file に置き、呼び出しだけを足すので非分割） |
 | `OneStarMaker/Scripts/Editor/Build/Content/ContentOriginHeadWriter.cs` | head の書き手 | 版 2 を書く（`WriteUnits(ContentUnitPublishResult)`） | 呼び出し | `ContentOriginHead` | public static | Editor test | 193 → 約 235 |
 | `SampleGame/DependOnAll/Editor/Build/ContentPinFile.cs` | pin の file の読み | digest の意味の文書（読みは変えない） | 呼び出しごと | なし | internal | 既存 test | 210 → 約 212 |
 | `.../ContentBaseSelection.cs` | 選んだ base の記録 | `form` の欄 | file | なし | internal | SampleGame test | 135 → 約 150 |
 | `.../ContentUnitAcquireStep.cs`（新） | launcher の単位の段（source の列、索引の探し、組の取得、記録、進捗の写し） | 単位の取得の判断 | 1 回の操作 | 公開の Distribution | internal | SampleGame test（fake の取得元） | 0 → 約 170 |
-| `.../ContentAcquireLauncher.cs` | 取得の操作 | 単位の段への分岐、installed の一覧の規則 | 操作 | 上 | internal | 既存 test | 800 → 約 840（非分割。分岐と結果の写しだけで、単位の判断は新しい file） |
+| `.../ContentAcquireLauncher.cs` | 取得の操作 | 単位の段への分岐、installed の一覧の規則、`ContentAcquirePorts` の `artifactSources`・`acquireUnits` | 操作 | 上 | internal | 既存 test | 800 → 約 840（非分割。分岐と結果の写しだけで、単位の判断は新しい file） |
 | `.../PlayEntryCandidates.cs` | Play の候補 | 単位の候補、単位の install の除外 | 判定の 1 回 | 公開の Distribution | internal | SampleGame test | 241 → 約 310 |
 | `.../ContentDeliveryPlayBridge.cs`・`PurposeLaunchSettings.cs` | 起動の key | 単位の key | 1 回の Play | なし | internal | SampleGame test | 234・137 → 約 265・155 |
 | `.../PlayEntryDecision.cs` | 入口の規則 | `ModeKeys`・`ExplicitSettingKeys`、重ねる経路の拒否 | static | なし | internal | 既存 test | 468 → 約 490 |
 | `.../PlayEntryTransaction.cs` | 入口の順 | 単位の候補を判定へ渡す | 1 回の Play | 上 | internal | 既存 test | 445 → 約 460 |
 | `.../PlayEntryRecord.cs` | Play の record | 単位の欄（形・digest・出所・bootstrap の組・飛ばした単位の候補の理由） | 1 回の Play | なし | internal | 既存 test | 521 → 約 545（警報は既存。宣言的な DTO で非分割） |
 | `unity/Assets/Docs/Architecture/35-declared-play-path.md`（新）と 18 章 | Play の入口の文書 | D-12 | 文書 | なし | 文書 | docs-audit | 18 章 685 → 約 600、新 約 90 |
-| test（OneStarMaker）: `Tests/BuildContent/Distribution/`（AC-1〜AC-4・AC-10）、`Tests/Editor/Build/Units/`（AC-9）、起動の判定の test（AC-8。B が置き場を決める）、`Tests/Editor/Build/ContentOriginHeadWriterTests.cs`、`Tests/Editor/ContentUnits/`（Play の検証の Build・Start と D-13） | AC の検証 | — | — | — | — | — | — |
-| test（SampleGame）: `SampleGame/Tests/Editor/Build/`（AC-5〜AC-7 と Play の検証の Head・Pin） | AC の検証 | — | — | — | — | — | — |
+| test（OneStarMaker）: `Tests/BuildContent/Distribution/`（AC-A1〜A7）、`Tests/Editor/Build/ContentOriginHeadWriterTests.cs`（AC-A8）、`Tests/Editor/ContentOverlay/` と同じ形の `Decide` の表の test（AC-B1）、`Tests/Editor/Build/Units/`（AC-B2〜B4）、`Tests/Editor/ContentUnits/`（Play の検証の Build・Start と D-13） | AC の検証 | — | — | — | — | — | — |
+| test（SampleGame）: `SampleGame/Tests/Editor/Build/`（AC-C1〜C5 と Play の検証の Head・Pin） | AC の検証 | — | — | — | — | — | — |
 
 ## 4. 実装計画
 
-- 順序: (0) D-12 の文書の移動だけの commit。(1) head の版 2・entry の形・調停の `UnitRevision`・`IndexedContentOrigin`（D-2・D-3）と offline の test。(2) `ContentUnitAcquisition` の `Incomplete`・進捗・`FindIndexAsync`（D-5・D-7・D-8）と test。(3) 起動の単位の経路（D-10・D-11）と test。(4) head の書き手（`WriteUnits`）。(5) 記録・launcher の単位の段・候補・bridge・入口（D-4・D-6・D-9・D-10）と test。(6) Play の検証の case と driver（§5）と D-13。(7) 機械検査と T1。
+- 順序（3 つの checkpoint。同じ HANDOFF・PR の中の commit で、途中ごとに A・C・C' や全 EditMode 回帰を置かない）:
+  - (0) D-12 の文書の移動だけの commit。
+  - **checkpoint 1 配信基盤:** D-2・D-3・D-5・D-7・D-8、head の書き手（`WriteUnits`）。AC-A1〜A8 の offline の test と、起点 filter の限定の test で、単位の revision を解決・取得でき、目的 build の挙動が変わらないことを確かめる。
+  - **checkpoint 2 Runtime 起動:** D-10・D-11 の受け側（`Decide`・`Install`・起動の呼び出し）。AC-B1〜B4 の offline の test。
+  - **checkpoint 3 Editor 入口と接続:** D-4・D-6・D-9・D-10 の送り側（記録・launcher の単位の段・候補・bridge・入口の rule）と進捗の view。AC-C1〜C5 の offline の test、Play の検証の case と driver（§5）、D-13。最後に機械検査と T1。
+- 基盤か起動の側が独立に大きく膨らみ、残りを安全に進められないと分かった時だけ、正式の分割を A の新しい revision で評価し直す。
 - Phase B は開始の時の `develop` に base を取り直す。
-- Phase B から Phase A へ差し戻す条件: 凍結した条件を満たすために、計画外の公開 API（§3 の公開面の欄の外）、asmdef の参照、状態、所有者・寿命の変更が要る時。`ContentAcquisition` の調停に `UnitRevision` を足すと取得元の順・信頼の規則の答えが変わる時。起動の単位の判定を上書きの判定の直後に置けない時。上書きの段の事実の収集が `Decide` より前に走り、D-9 の (e) を判定の中に置けない時。
+- Phase B から Phase A へ差し戻す条件: 凍結した条件を満たすために、計画外の公開 API（§3 の公開面の欄の外）、asmdef の参照、状態、所有者・寿命の変更が要る時。`ContentAcquisition` の調停に `UnitRevision` を足すと取得元の順・信頼の規則の答えが変わる時。起動の単位の判定を上書きの判定の直後に置けない時。
 - 対象外を維持する方法: Player の起動の分岐（単位の key の拒否だけを足す）、上書きの段、SampleGame の宣言と content、HTTP の取得元の code、供給（`ContentUnitSupply`）の中身は変えない。program §8 の行の移し替え（§2.5）は本書の A3 の統合案の commit で program に書いた。
 
 ## 5. テストとレビュー計画
 
-- 単体テスト: AC-1〜AC-10 を §3 の test の置き場に置く。Unity の content build を使わない。
-- 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.BuildContent`、`OneStarMaker.Tests.Editor.Build.Units`、`OneStarMaker.Tests.Editor.Build.ContentOriginHeadWriterTests`、起動の判定の test の class（B が実在の名前で §6 に書く）、`SampleGame.Tests.Editor.Build`（C が根拠付きで変えてよい。受け入れ条件の追加ではない）。
-- 判定必須テスト（GO 候補 head）: (1) 全 EditMode 回帰（`pwsh tools/run-tests.ps1`。合格は XML の failed 0 と root result `Passed`。`-nographics` の VFX テストの Inconclusive は既知で、XML の root result で読む）。(2) Play の検証の `[Explicit]` の case（下の Build・Head・Start・Pin）。
+- 単体テスト: AC-A1〜A8・AC-B1〜B4・AC-C1〜C5 を §3 の test の置き場に置く。Unity の content build を使わない。
+- 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.BuildContent`、`OneStarMaker.Tests.Editor.Build.Units`、`OneStarMaker.Tests.Editor.Build.ContentOriginHeadWriterTests`、`OneStarMaker.Tests.Editor.ContentOverlay`（`Decide` の表の test を同じ形で置く場所。B が置き場を変えたら実在の名前を §6 に書く）、`SampleGame.Tests.Editor.Build`（C が根拠付きで変えてよい。受け入れ条件の追加ではない）。
+- 判定必須テスト（GO 候補 head）: (1) 全 EditMode 回帰（`pwsh tools/run-tests.ps1`。合格は XML の failed 0 と root result `Passed`。`-nographics` の VFX テストの Inconclusive は既知で、XML の root result で読む）。(2) Play の検証の `[Explicit]` の case（下の Build・Head・Start・Pin）。(3) AC-B6 の構造レビュー。
 - 全 EditMode 回帰の適用除外: なし。
 - 統合・Unity テスト: Play の検証（下）。
+- 軸ごとの判定の対応（判定 C はこの表で軸を読む。全ての組み合わせは列挙しない）:
+
+| 軸 | 主な保証 | 観測元 | 独立の期待の出所 | NO-GO の例 |
+|---|---|---|---|---|
+| 配信基盤 | 正しい revision の選択、組の完全な取得、目的 build の不変 | `ContentAcquisitionResult.Attempts`・取得元の包み（`RecordingOrigin` の `Queries`・`Opened`、`MemoryOrigin` の `FindCalls`）・cache の receipt・進捗の列 | publish した `revision.json` の bytes（祖先・単位の bytes）、fixture の file の size | 版 2 の後に後段を照会、欠けても `Acquired`、digest の合った壊れた索引の後に次の source |
+| Runtime 起動 | 検証済みの組だけの登録、供給の所有、失敗の後に使える session を残さない | fake の native の `Log`・`RecordingNative` の通し番号、`IsInstalledContentDirectory`、`supply.Session`、`NoReservation`、供給の組の記録 | Build の record の索引から導いた bootstrap の組と単位の木、要求した key の単位 | 拒否で register 1 回、attach の失敗で AM が session を握る、t1 で `group` が登録 |
+| Editor 入口 | 候補の規則、cold / warm、記録の保存の条件、key の値、明示設定と重ねる経路 | transaction の port の呼び出しの列と `ApplyForOnePlay` の引数、launcher の port の呼び出し、記録の file の bytes、plan の warnings | test が固定した時刻・cache・pin・設定の値 | 候補の判定だけで warm を主張、失敗で記録を上書き、key の取得元が設定と違う |
+| 接続 | 入口が書いた key で起動の口が登録し要求で足す | Head・Start・Pin の record | Build の record の raw の索引と head の bytes | Head の key で Start が組の外を登録、cold の取得を観測せずに Pin を GO |
+
 - 操作・実行時・目視条件の検証経路:
   - 担当: 動作確認は B の出口。判定 C は判定 C の担当か、判定 C 用に新しく開いた実行担当。
   - 環境・初期状態: S4-4b-2 と同じ。1 つの検証用 worktree（[Harness README](../../tools/Harness/README.md)「実機の検証の scenario」の基盤）、Unity 6000.6.9f1、Active Build Target は StandaloneWindows64、Enter Play Mode は Domain Reload 無効、`-nographics` の batch。driver は `tools/s44b3-content-unit-entry.ps1`（基盤の上の case の列）。合成 fixture は S4-4b-1 の `Tests/Editor/ContentUnits/Fixture/` をそのまま使う（単位の木は `common` → `boot` → `group` → `u1`、`boot` → `u2`。bootstrap は `boot`）。
-  - case の置き場: Build と Start は `OneStarMaker/Tests/Editor/ContentUnits/`（fixture と単位の起動の internal が見える）、Head と Pin は `SampleGame/Tests/Editor/Build/`（入口の internal が見える）。2 つの置き場は record の file（path と値）だけでつなぎ、asmdef の参照を足さない。
+  - case の置き場: Build と Start は `OneStarMaker/Tests/Editor/ContentUnits/`（fixture と単位の起動の internal が見える）、Head と Pin は `SampleGame/Tests/Editor/Build/`（入口の internal が見える）。2 つの置き場は record の file（path と値）だけでつなぎ、asmdef の参照を足さない。driver は run id を 1 つ作り、全ての case の record に run id・head の commit・fixture の path・取得元の root・cache root を書かせる。
   - 操作（それぞれ別の Unity process。driver が順に呼ぶ）:
-    1. Build（OneStarMaker）: S4-4b-1 と同じ製品の経路で単位に分けて build し、取得元 `o` へ publish し、`ContentOriginHeadWriter.WriteUnits` で版 2 の head を書く。索引の digest・単位の identity と manifest の digest・head の bytes の sha256・取得元の root を record に書く。
+    1. Build（OneStarMaker）: S4-4b-1 と同じ製品の経路で単位に分けて build し、取得元 `o` へ publish し、`ContentOriginHeadWriter.WriteUnits` で版 2 の head を書く。record に索引の digest・単位の identity と manifest の digest・取得元の root を書き、publish した `revision.json` と head の file の生の bytes を record の隣に複製する（判定 C が digest・親の関係・bootstrap の組を製品の code を使わずに計算し直す入力）。
     2. 遮断: S4-4b-2 と同じ固定 patch で fixture の payload の source を消す（以後の case は全て遮断した状態）。
-    3. Head（SampleGame、pin なし、cache root A は空）: Build の record から取得元 `o` の root を読み、照会と open を記録する取得元の包み（revision の有無ごとの照会の件数と、開いた相対 path の列）と cache root A を設定して、製品の launcher をきっかけ PlayEntry で 1 回走らせ、結果の種類・記録の file の entry・進捗の列・照会と open の列・取得の後の cache の読み口（`Inspect`）の答えを record に書く。続けて製品の候補の判定と bridge の key の作成を同じ設定で呼び、得た key と値を record に書く。
-    4. Start（OneStarMaker、cache root A）: 遮断の確認を record に書いた後、test の中で Play に入り、Head の record の key の値を `AppConfig` にして製品の `ContentUnitStartup.Decide` と `ContentUnitStartup.Install` を通し、route を組み、`SceneU2` と `TexU1` を loader で要求する。Play の前の cache の読み口（bootstrap の組の外が無いこと）・登録の列（起動の時と各要求の後）・供給の組の記録・要求ごとの候補の digest と由来・session の層の列を record に書き、明示 close で終える。
-    5. Pin（SampleGame、cache root B は空）: pin の file に `revision` と索引の digest の entry を置いて 3 と同じ launcher の呼び出しを走らせ、照会の件数（revision を指定しない照会）・open の列・記録の entry を record に書き、続けて候補の判定を 2 回呼び、2 回目に launcher の取得の呼び出しが無いことを record に書く。
+    3. Head（SampleGame、pin なし、cache root A は空）: 取得元の設定の `Origins` に `RecordingOrigin` と同じ形の包み（revision の有無ごとの `FindAsync` の照会と `OpenArtifacts` 経由の open）、`artifactSources` の port に raw の open を記録する包みを注入して、製品の launcher をきっかけ PlayEntry で 1 回走らせる。record に結果の種類・`acquireUnits` に渡った digest と単位・記録の file の entry・進捗の列・照会と open の 2 つの面の列・取得の後の cache の読み口を書く。続けて製品の候補の判定と `DirectoryPlay` / `ContentValues` を同じ設定で呼び、全ての key と値を record に書く。
+    4. Start（OneStarMaker、cache root A）: 遮断の確認を record に書いた後、test の中で Play に入り、Head の record の key の値を `AppConfig` にして製品の `ContentUnitStartup.Decide` と `Install`（実の native を `RecordingNative` で包む internal の overload）を通し、route を組み、`SceneU2`、`TexU1` の順に loader で要求する。AC-B5 の 3 つの時点ごとに、登録の列（通し番号つき）・供給の組の記録の全件・要求の候補の identity と digest・供給の取得元の包みの open の列・cache の読み口を record に書き、明示 close で終える。
+    5. Pin（SampleGame、cache root B は空）: pin の file に `revision` と索引の digest の entry を置き、3 と同じ包みで launcher を走らせ、照会の件数（revision を指定しない照会）・raw の open の列・取得元の payload の open の列・記録の entry・取得の後の cache の読み口を record に書く。
   - 観測と合否: 構造・値の検査だけ（画像は使わない）。合否は AC-P1・AC-P2 と下の照合の方式。
-  - record の値の出所: 製品の状態の観測（launcher の結果と記録の file、候補の判定の答え、bridge の key、session の層の列、供給の組の記録、cache の読み口）か、test の取得元の包みが見た事実だけを合否の材料にし、test が自分の意図を書き写した値を使わない。
-  - 陽性の対照: Head の open の列に bootstrap の組の単位の file が在ること、Start の起動の時の native の登録の一覧の件数が bootstrap の組の単位の数（この fixture では `common`・`boot` の 2。判定 C は Build の record の索引から独立に導く）で、要求の後に 5 になること、Pin の照会の件数のうち revision を指定した照会が 1 件以上あること、Play の窓の始めと終わりの印の行の捕捉。
-  - 判定できない形を残さない: 必須の欄が無い・null・型が違う record、上限つきの待ちの上限に達した record は、その欄を使う条件の NO-GO とする。test は途中で失敗しても、それまでの record を Play を出る前に書き出す。Unity の終了の stall は [Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) の規則で扱う。
-  - 保存する証拠と受け渡し: run ごとの外部 root の record（JSON）、`run-tests.ps1` の XML と Unity の log。判定 C は evidence bundle（Artifact Storage）で受け、C' の blind bundle に同じ生の record を入れる。
-  - **検証で閉じない範囲:** `AbstractApplicationInitializer` の単位の分岐の呼び出しの箇所（Start は同じ `ContentUnitStartup` の口を test から呼ぶ）、起動の時に読む entry を bootstrap の組から読む形（D-14。合成 fixture は UICommon と SceneResourceMap を持たない）、実際の Play ボタンの UI（`ExitingEditMode` の取り消しと入り直し）は、AC-7〜AC-9 の offline の test と構造レビューで閉じる。SampleGame の Play ボタンから単位で遊ぶ通しは S4-4b-5 が最初に確かめる（SampleGame の content が単位に分かれるのは S4-4b-5 から）。
-- 未知の操作経路の疎通結果と、必要な検証支援・確認地点: 新しい操作経路は Head・Pin の case の launcher の呼び方（batch の test から launcher の操作を走らせて結果を待つ）だけ。launcher の worker は thread pool で走り、結果は Editor の update で拾う形なので、batch の test の中で待てるかは未確認。初回確認は Phase B の動作確認（B の session が Head の case を 1 回走らせる）。成り立たなければ、launcher の操作の本体（取得と記録を行う関数）を同じ置き場の test から直接呼ぶ形に変える（製品の code の経路は同じで、きっかけの受付だけを通さない）。この変更は B 適応として実装結果に書く。
+  - record の値の出所: 製品の状態の観測か、test の包みが見た事実だけを合否の材料にし、test が自分の意図を書き写した値と、製品の method で算出した期待（例: `WithAncestors` の答えを期待に使う）を使わない。
+  - 陽性の対照: Head の照会の面に revision を指定しない照会が 1 件以上・raw の面に `<revision>/revision.json` の open が 1 件以上（包みが新しい経路を見ている証拠）、Start の t0 の register の件数 2 と t2 の後の 5、Pin の raw の面に `<revision>/revision.json` の open と payload の open が在ること、Play の窓の始めと終わりの印の行の捕捉。
+  - 判定できない形を残さない: 必須の欄が無い・null・型が違う record、run id・head の commit が case の間で食い違う record はその欄を使う条件の証拠不足、上限つきの待ちの上限に達した record は NO-GO とする（どちらも GO に読み替えない。§2.7）。test は途中で失敗しても、それまでの record を Play を出る前に書き出す。Unity の終了の stall は [Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) の規則で扱う。
+  - 保存する証拠と受け渡し: run ごとの外部 root の record（JSON）と複製した `revision.json`・head の bytes、`run-tests.ps1` の XML と Unity の log。判定 C は evidence bundle（Artifact Storage）で受け、C' の blind bundle に同じ生の record を入れる。
+  - **検証で閉じない範囲:** `AbstractApplicationInitializer` の単位の分岐の呼び出しの箇所（Start は同じ `ContentUnitStartup` の口を test から呼ぶ。AC-B6 の構造レビュー）、起動の時に読む entry を bootstrap の組から読む形（D-14。合成 fixture は UICommon と SceneResourceMap を持たない）、実際の Play ボタンの UI（`ExitingEditMode` の取り消しと入り直し。AC-C3 は transaction の port で閉じる）。SampleGame の Play ボタンから単位で遊ぶ通しは S4-4b-5 が最初に確かめる。
+- 未知の操作経路の疎通結果と、必要な検証支援・確認地点: (1) launcher を batch の test から走らせて `await ContentAcquireLauncher.Running` で待つ形は、既存の `ContentAcquireLauncherTests` と `PlayEntryAcquisitionTransactionTests.Pin_MissingAtTheOrigin_*` が同じ形で通っている（code で確認。Head・Pin の case が `[Explicit]` の Play の process で同じく待てるかは未実行）。(2) raw の source の open の観測は、`FindIndexAsync` と `acquireUnits` が source を引数で受け、launcher の `artifactSources` の port で包みを差せる設計にしたので成り立つ（既存の `RecordingOrigin.IndexSource` と同じ形）。初回確認は checkpoint 3 の動作確認（B の session が Head の case を 1 回走らせ、陽性の対照の 2 つの面が record に在ることを見る）。成り立たなければ、launcher の操作の本体を同じ置き場の test から直接呼ぶ形に変え（B 適応として実装結果に書く）、その代わりに観測できなくなる物（きっかけの受付）は AC-C4 の (vi) の offline の test で閉じる。
 - 人間の判断が必要な条件: なし。
 - 高コスト証拠: なし（Player・人間の観察を使わない）。
-- 判定 C の照合 script の方式: **判定 C の offline 実行。** 判定 C の担当が、record（Build・Head・Start・Pin の JSON）を読み、§2.4 の受け入れ条件と下の導出の規則で期待を導いて照合する script を自分で書き、record の複製に対して資格情報・通信の無い環境で実行する。
-  - 導出の規則（人間が読む規則。期待値の file は作らない）: (0) 全ての record の索引の digest が Build の record と同じ。Start の遮断の確認が真。(1) Build の索引から bootstrap の組 B = `WithAncestors({bootstrap})` を導く。Head の open の列に B の外の単位の file が 0 件、B の各単位の file が在り、取得の後の cache の読み口で B の外の単位が無い。Head の結果は単位の取得の `Acquired`、記録の entry は `form` が `units` で digest が索引の digest。(2) Head の key に `content:unitRevisionIndexSha256` = 索引の digest、`content:installedRevisionPath`・`content:manifestSha256`・`content:directoryPath` が無い。(3) Start の Play の前の cache の読み口で B の外が無く、起動の時の登録の列が B の単位を親 → 子の順で持つ。`SceneU2` と `TexU1` の要求の後、登録の列に `u2`・`group`・`u1` が加わり、各要求の候補の由来がその単位の identity、供給の組の記録が 1 件以上。(4) Pin の revision を指定しない照会が 0 件、記録の entry の digest が索引の digest、2 回目の候補の判定は取得の呼び出しなしに単位の候補。
-  - 合成の場合（照合の試行に使う。A3 で固定する）: C-1 全て期待どおり（GO）。C-2 Head の open の列に `u1` の file（NO-GO、AC-P1）。C-3 Head の key に `content:manifestSha256` がある（NO-GO、AC-P1・N1）。C-4 Start の起動の時の登録に `u2` がある（NO-GO、AC-P1）。C-5 Pin の revision を指定しない照会が 1 件（NO-GO、AC-P2）。C-6 Start の record の供給の組の記録の欄が欠ける（NO-GO、判定できない形）。C-7 Start の Play の前の cache の読み口に `u2` がある（NO-GO、AC-P1）。
+- 判定 C の照合 script の方式: **判定 C の offline 実行。** 判定 C の担当が、record（Build・Head・Start・Pin の JSON と複製した bytes）を読み、§2.4 の受け入れ条件と下の導出の規則で期待を導いて照合する script を自分で書き、record の複製に対して資格情報・通信の無い環境で実行する。出力は軸（配信基盤・Runtime 起動・Editor 入口・接続・文書）ごとの GO / NO-GO / 証拠不足と、対応する AC。offline の test の軸（AC-A*・AC-B1〜B4・AC-C*）は XML の test 名と結果で読み、Play の record は下の規則で読む。
+  - 導出の規則（人間が読む規則。期待値の file は作らない）: (0) 全ての record の run id と head の commit が同じ。複製した `revision.json` の SHA-256 が全ての record の索引の digest と同じ。Start の遮断の確認が真。(0) を満たさなければ全ての軸を証拠不足にする。(1) 判定 C は複製した `revision.json` の JSON を自分で読み、単位の親の関係から bootstrap の組 B（bootstrap とその祖先）と、`u2` の閉包から B を引いた組 {u2}、`u1` の閉包から B ∪ {u2} を引いた組 {group, u1} を導く（製品の `WithAncestors` を使わない）。複製した head の bytes を読み、版 2・`form`・digest（複製した `revision.json` の SHA-256）・path が canonical であることを確かめる（違えば AC-P1 の NO-GO）。(2) Head: raw の面に `<revision>/revision.json` の open が在り、payload の open に B の外の単位の file が 0 件、B の各単位の file が在る。取得の後の cache の読み口の installed の単位の集合が B と等しい（B の外が無く、B の全てが在る）。raw の面の open が 0 件なら、他を見る前に証拠不足。`acquireUnits` に渡った digest は索引の digest。記録の entry は `form` が `units` で digest が索引の digest。key の全ての値が record の入力と等しく、禁止の key が無い。(3) Start: t0 の cache の読み口の installed の単位の集合が B と等しく、register の列が B の単位だけを親 → 子（親を辿った深さの順）で持ち、組の記録 0。時点ごとの register の差分は前の時点の列の後ろに足された分。t1 で組の記録が 1 件増えて状態が成功、その単位が {u2}、register の差分が {u2}、候補の identity・digest が索引の `u2` の物。t2 で組の記録が 1 件増えて状態が成功、単位が {group, u1}、register の差分が `group`→`u1`、候補が `u1` の物。t1 の時点で `group`・`u1` の register と取得元の open が無い。(4) Pin: raw の面の open が 0 件なら証拠不足。revision を指定しない照会（照会の列のうち revision が null の物）が 0、raw の面に `<revision>/revision.json` の open、payload の open が B の単位だけ、取得の後の cache の読み口の installed の単位の集合が B と等しい、記録の entry の digest が索引の digest。
+  - 合成の場合（照合の試行に使う。A3 で固定する）: C-1 全て期待どおり（GO）。C-2 Head の payload の open に `u1` の file（NO-GO、AC-P1）。C-3 Head の key に `content:manifestSha256`（NO-GO、AC-P1・N1）。C-4 Start の t0 の register に `u2`（NO-GO、AC-B5）。C-5 Pin の revision を指定しない照会が 1 件（NO-GO、AC-P2）。C-6 Start の t1 の組の記録の欄が欠ける（証拠不足）。C-7 Start の t0 の cache の読み口に `u2`（NO-GO、AC-B5）。C-8 Head の結果は `Acquired` だが取得の後の cache の読み口に `boot` が無い（NO-GO、AC-P1。誤った成功の報告）。C-9 Start の t0・t2 は正しいが t1 の register の差分が {u2, group}（NO-GO、AC-B5。最初の要求で未要求の単位を足す）。C-10 Start の t1 の組の記録は 1 件増えたが単位が {u1}（NO-GO、AC-B5。組が要求と対応しない）。C-11 Head の key の `content:unitOriginDirectory` が Build の record の取得元の root と違う（NO-GO、AC-P1。AC-C5 は offline の test の軸で読む）。C-12a Pin の raw の面の open が 1 件も無いのに記録の entry が在る（証拠不足、AC-P2。包みが経路を見ていない）。C-12b Pin の raw の面に他の open はあるが `<revision>/revision.json` の open が無い（NO-GO、AC-P2）。C-13 Build の record と Start の record の run id が違う（証拠不足）。C-14 Start の t0 の register が 5 件（NO-GO、AC-B5。cache の全単位を登録する誤り）。C-15 複製した head の `path` が revision と違う（NO-GO、AC-P1）。
 - 機械検査: `pwsh tools/contract-audit.ps1`（path の予算の検査 9 を含む）、`pwsh tools/docs-audit.ps1`。
 - A0/A1 主担当・モデル・ベンダー: Phase A の主担当（Anthropic の session）。
 - 独立レビュー・証拠の監査の担当・モデル・ベンダー: OpenAI（Codex CLI）を優先し、使えなければ Phase A〜C に関与していない Anthropic の新しい session とし `独立性制約あり` と記録する（2026-12-05 以降、xAI の経路は使えない）。
-- 独立性の推奨（別系列）を満たせない場合の記録: A2 は Anthropic の、起草と会話を共有しない別の担当で行った（§5.1）。OpenAI は独立レビュー・証拠の監査に回すので、A2 の独立性は「同じ系列の別の担当」に留まる（`独立性制約あり`、共通の盲点がありうる）。
+- 独立性の推奨（別系列）を満たせない場合の記録: A2 と §5.4 の軸ごとの計画レビューは Anthropic の、起草と会話を共有しない別の担当で行った。OpenAI は独立レビュー・証拠の監査に回すので、Phase A の独立性は「同じ系列の別の担当」に留まる（`独立性制約あり`、共通の盲点がありうる）。
 
 ### 5.1 A2 の独立レビューと A3 の採否
 
@@ -252,7 +295,7 @@
   - **目的レビュー:** 入力は A1 終了時点の §1 の目的・利用者の 2 欄の原文だけ（sha256 `b47ff4e95be9724141c81a01b011e444e17367a35b11edb08c1916297b3334db`）。問いは「何を保証すべきか」「何を作らないべきか」の 2 つ。
   - **A0 だけからの代替構成（high risk）:** 目的レビューの回答を記録した後に同じ担当へ渡した。入力は固定 base `ab395dd6480b` の clean な detached checkout と、目的・利用者、現況の表の第 1・2 列、program の S4-4b-3 の行、移送された入力 3 項だけの抜き出し（sha256 `d80357d8f3bbc00d6f1a524c06fcc66424a274bb1972e4ff2318cd5e9137f99a`）。初稿は読ませていない。やり直しが要る時の目的レビューの担当は、未関与の別の担当を使う。
   - **アーキテクチャゲート:** 入力は同じ固定 base の clean な detached checkout と、本書 A1 初稿の固定 copy（sha256 `35c641e9cfde89f0f1ac61554e2dc83a985817a023939cd6c242ede5ac8ad89f`）。計画の対象は実装済みと仮定する枠を指示した。指摘 11 件（blocker 3、major 5、minor 3）。不変条件 N3・N6 は破れず、N1・N5 に順序つきの破れ、N2・N4 に条件つきの破れを示した。
-- A3 統合担当: Phase A の主担当。採否:
+- A3 統合担当: Phase A の主担当。採否（下の表の AC の番号は revision 2 の物。revision 3 で軸ごとに付け直した）:
 
 | 出所・# | 指摘（要約） | 採否 | 反映 |
 |---|---|---|---|
@@ -286,11 +329,60 @@
 
 ### 5.2 外部計画レビューの採否
 
-未着手
+- 1 巡目（owner、PR #243 の 2 件のコメント、2026-12-05。対象 revision 2 / `a6a1c452`。計画と関連の base code の静的レビューで、Unity の実行は無い）。主担当が採否を決めた。目的・利用者の 2 欄は変えていない。
+
+| # | 指摘（要約） | 採否 | 反映 |
+|---|---|---|---|
+| R1-1 | S4-4b-6 への移送を支持。追加の正式の分割は勧めず、Phase B の中の 3 つの checkpoint（基盤・起動・入口と統合）を明示する。途中で A・C・C' や全回帰を足さない。D-12 は別 commit で足りる | 採用 | §4 の 3 つの checkpoint、§2.7 の「途中の限定の test は正式の判定ではない」 |
+| R1-2（major） | head の path と索引の所在を一致させる | 採用（canonical に限る） | D-2（版 2 の path は revision と等しい物だけ。読み手は違えば壊れている、書き手は revision を書く。宣言の所在を引き継がない）、AC-A1 の非既定の path の case |
+| R1-3（major） | 索引の構造の検証と要求の文脈の照合を混同しない。取得・候補・起動でも照合が残ることを書く。digest の合った壊れた索引・取消・選んだ版 2 の索引や組が取れない時に、目的 build や下位の head へ移らない | 採用 | D-5（`IdentityMismatch`・`Canceled` で止まる、各段の照合の所在）、D-6（単位の段に入った後の失敗は取得の失敗で終わる）、AC-A4・AC-C4 の (v) |
+| R1-4 | 検証の主張を合わせる。一気通貫の実証ではない。AC-P2 を別の Play の証明に使わない | 採用 | §2.3 の問いの文、§5 の「検証で閉じない範囲」、AC-P2 の文 |
+| R2-A | 配信基盤: 調停（PinnedOnly・版 2 の後に移らない）と digest の確定後の取得の区別、競合の入力、照会の列と到達しない下位の head の観測、pin の形の判別の各失敗、組の期待を索引の bytes から独立に導く、空・部分の cache、読み直しの欠けの決定的な注入、進捗の独立の算出、目的 build の不変を独立の対照に | 採用 | AC-A1〜A8。読み直しの前の注入に internal の hook（D-8。既存の seam が無いことを code で確かめた）、読み直しの lock の失敗を `Incomplete` に（`Inspect` の例外が外へ漏れることを code で確かめた） |
+| R2-B | Runtime 起動: 拒否の表と拒否の時の native・install・attach 0、有効な組の identity と順・install した session と供給の session の同一、登録の後の失敗の注入と close・lease、Start の 3 つの時点、未要求の単位の早い登録・取得の反例、供給の側の open の観測の可否、接続点の構造レビュー | 採用 | AC-B1〜B6。fake の native を差す `backendFor` と、attach の失敗を注入する `createSupply` の internal の overload（製品に seam が無いことを code で確かめた）。install の後の失敗は `CloseContentDirectoryAsync` で閉じる（D-11）。供給の側の open は `DemandOrigin` と同じ形の包みで取得元の open まで観測でき、cache の file と native の読みは観測しないので、主張を登録・組・取得元の open に限った（AC-B5） |
+| R2-C | Editor 入口: 候補の各規則を固定の時刻で別々に、失敗・取消で記録を上書きしない、きっかけの到達、AC-P2 の自明さを transaction の port で置き換える、raw の source と `Find` の 2 つの観測面、key の全ての値、明示の key と重ねる経路の副作用 0 | 採用 | AC-C1〜C5、AC-P2 を cold の取得の観測に限った。raw の open を見るため `FindIndexAsync` と `acquireUnits` が source を引数で受け、launcher に `artifactSources` の port を足した（code の中で `LocalContentArtifactSource` を作ると包みに写らないことを code で確かめた）。Head・Pin の陽性の対照に 2 つの面の open を置いた |
+| R2-D | 判定 C の計画: 軸・保証・反例・観測元・独立の期待・NO-GO・test の対応、raw の索引と head の bytes を証拠に、run id で関連づけ、合成の反例 (a)〜(e)、軸ごとの判定の出力、取り直しの範囲、未知の観測経路を先に調べる | 採用 | §5 の軸の表、Build の record に `revision.json` と head の bytes の複製、run id と head の commit、合成の場合 C-8〜C-13（(a)→C-8、(b)→C-9、(c)→C-10、(d)→C-11、(e)→C-12）、§2.7、§5 の未知の操作経路（既存 test の形で疎通を確かめた範囲と、checkpoint 3 の動作確認で確かめる範囲を分けた） |
+
+- 影響する A2 観点の再レビュー: アーキテクチャゲートの観点（責務の置き場・公開面・test の境界）は、test 用の internal の口（hook・overload・port）と判定の構造を足したので、§5.4 の軸ごとの計画レビューが兼ねる。目的レビューのやり直しは要らない（2 欄を変えていない）。
 
 ### 5.3 照合の試行（phase-a.md。凍結の直前）
 
-未着手
+- 2026-12-05、revision 3.1 の本文（固定 copy の sha256 `de6fd21c6d04c27a9df5c5a33994cc3b841a3738a639d2a45fd85c0d9074fc0d`）に対して行った。担当は起草・統合をしていない新しい担当（同じ系列。`独立性制約あり`）。渡したのは期待の導出に要る節の抜き出し（AC-B5・接続の AC、§2.7、§5 の操作と照合の方式・導出の規則・合成の場合。sha256 `d3e070587016f95b86789282ab19e6d39f2234658de8baf36dafa76a9ec5413e`）だけで、レビューの記録・会話・他の file は渡していない。合成の場合の文に期待の答えが書いてあるので **盲検ではない**。
+- 比較の正本: 主担当は試行の前に場合ごとの期待（C-1 は GO、C-6・C-12a・C-13 は証拠不足、他の 12 件は NO-GO）を固定した。担当は規則から record の形と照合の script を自分で書き（期待の答えを code に書かず、bootstrap の組と閉包を複製した `revision.json` の親の関係から自分で導いた）、GO の合成 record に各場合の条件を当てて走らせた。
+- 結果（試行した版の結果で、凍結版の検証ではない）: 一致 16、不一致 0、未実施 0。引いた AC は 2 か所で期待とずれた（AC-B5 の場合に AC-P1 を併記した。C-11 で AC-C5 を引かなかった）。
+- 答えを変える読みの分かれと採否:
+  1. 欄の欠けは NO-GO か証拠不足か（§2.7 は NO-GO、C-6 は証拠不足で、本文が食い違っていた。NO-GO と読むと C-6 が変わる）→ 証拠不足に揃えた（§2.7、§5 の「判定できない形を残さない」）。期待の文言は変えていない。
+  2. Head・Pin の取得の後の cache は「B の外が無い」か「B と等しい」か（部分集合で読むと C-8 が GO になる）→「B と等しい」にした（導出の規則 (2)(3)(4)）。期待は変えていない。
+  3. raw の面の open が 0 件の時に、先に証拠不足にするか、revision.json の open の不在で NO-GO にするか（逆の順だと C-12a が NO-GO）→ 0 件なら先に証拠不足（規則 (2)(4)）。期待は変えていない。
+  4. AC-P1 が AC-B5 を含むか（含まないと読むと接続の軸だけが GO になる場合がある。総合は変わらない）→ 含む（§2.7）。C-11 の引く AC を AC-P1 だけにした（AC-C5 は offline の軸）。
+  - 答えを変えない読み（規則 (0) の扱い、key の一覧、register の順の読み、総合の決め方、照会の件数の数え方ほか 9 件）は、規則 (0) の扱い・register の順・総合の決め方・照会の件数を本文に書き足し、他は判定 C の書き手の裁量に残した。
+- 影響する場合の期待と凍結版の本文の整合: 上の 4 件の修正の後、16 件の期待（文言を変えたのは C-11 の引く AC だけ）が本文の規則と合うことを主担当が読み直して確かめた。試行の script・合成の record は凍結版に対して作った物ではないので、git にも Phase A snapshot にも入れない（判定 C は凍結版から書き直す）。
+- 影響する A2 観点の再レビューの要否: 要らない（判定の読みの確定で、構成・責務・公開面を変えていない）。
+
+### 5.4 軸ごとの独立の計画レビュー（owner の追加方針）
+
+- 2026-12-05。owner の 2 件目のコメントの「各軸について、今の計画で誤った実装を GO にしないかを独立に検討する」に従い、revision 3 の固定 copy（sha256 `9965da524db274720d12fecfc2d4b3d1e5c0b8fb46b14dcab1529c86764c9449`）と固定 base `ab395dd6` の clean な detached checkout を、軸ごとに別の担当 3 件に渡した（全て Anthropic の、起草と会話を共有しない別の担当。`独立性制約あり`。互いの指摘は渡していない。計画の対象は実装済みと仮定する枠を指示した）。問いは「誤った実装の候補ごとに、それを殺す AC・観測・導出の規則があるか」。
+- 結果: 軸 A は blocker 1・major 3・minor 6、軸 B は blocker 2・major 2・minor 4、軸 C は blocker 1・major 4・minor 6。3 軸とも「このままでは凍結できない」で、全ての指摘を採用して revision 3.1 にした（不採用 0）。主な物:
+
+| 軸・# | 誤った実装が GO になる経路（要約） | 反映 |
+|---|---|---|
+| A-1（blocker） | 完全さの判定を保存の前の `Inspect` に残したまま hook を足しても AC-A5 が通る | D-8（判定は保存の後の読み直し 1 か所、hook は overload の引数で 1 回）、AC-A5（hook の時点で写しが在る、1 回だけ）、AC-B6 の構造レビュー |
+| A-2 | 本番の `IndexedContentOrigin` が版 2 を `Whole` として返しても軸 A で通る（`MemoryOrigin` は test の写し） | AC-A2 の 2 番目を製品の Directory の取得元、AC-A3 に revision を指定しない照会 |
+| A-3 | 作成と読みが同じ誤りを持つ、書き手が別の digest を書く | AC-A1 の正例を字面の JSON、AC-A8 で test が自分で SHA-256 した値と比べる、合成 C-15 |
+| A-4 | 単位の大きさが同じ fixture では進捗の誤った集計が通る | AC-A6（大きさを変える、各報告を照合、同期の `IProgress`） |
+| A-5〜10 | 例外を投げる source・上限・attempt の文字列・`form` の状態・total 0・部分の cache の観測・C-12 の二択 | D-2・D-5、AC-A2・A4・A5・A6、C-12a・C-12b |
+| B-1（blocker） | 起動の log が単位の route で `route.Provider` を読んで必ず例外になるのに、Start も AC-B3 も route を自分で組むので踏まない | D-11（`FormatWired` を static に切り出し単位の供給元を出す）、AC-B3、AC-B6 |
+| B-2（blocker） | cache の全単位を登録する誤りが、cache に組しか無い case だけでは通る | AC-B3 の (ii)（cache に全単位）、合成 C-14 |
+| B-3 | initializer が key の名前や「どれかの key」の集合を誤っても test が写し直すので通る | D-11 の `Decide(AppConfig, …)`、AC-B1（6 key の各々を単独で） |
+| B-4 | 供給の取得元が key と違っても観測できない、attach の失敗を注入できない | D-11 の `createSupply` の形、AC-B3 の取得元・予算・cache root の照合 |
+| B-5〜8 | 付け忘れ、既存の key の必須、登録の前の拒否の書き方、増えた組の状態 | AC-B2・B3・B5、D-10、導出の規則 (3) |
+| C-1（blocker） | 入口が key の予算・取得元を launcher の設定と違う所から作っても、bridge の純関数の test では通る | D-9（入口と launcher が同じ設定の関数）、AC-C5（設定 → 候補 → key）、AC-B6 |
+| C-2 | 新しい rule を `NoVerifiedCandidate` より前に置くと理由が「state changed」に書き換わるのに Blocked だけ見て通る | D-9 の (e)（判定の順どおり後に置く）、AC-C2、§4 の差し戻し条件から外した |
+| C-3 | 時刻が等しい時、名前の順で偶然通る | AC-C1 の (ii)（名前の順が両方向の 2 つの fixture） |
+| C-4 | AC-C3 が World の固定値を写すだけで自明。取消の時の base の契約と食い違う | AC-C3（製品の候補の判定と bridge を `CollectFacts` に、取得の port が実際に install）、取消と installed の目的 build の case |
+| C-5 | 単位の候補の検証の公開の口と宣言の照合が未定 | D-9（公開の `VerifyInstalledSet`、宣言は bootstrap の単位の manifest）、AC-C1 の (vi) |
+| C-6〜11 | SampleGame の test の fixture の作り方、pin の失敗の列挙、source の渡し方、進捗の view と record の欄、pin の digest がどちらにも合わない・空文字・installed の一覧 | AC-C1・C4・C5 |
+
+- 影響する観点の再レビュー: 行わない。変更は各担当の修正案を採った物で、構成（入口・起動・head の調停の位置・責務の置き場）は revision 2 から変えていない。外部計画レビューの 2 巡目が修正差分を読む。
 
 ## 6. Phase B 実装結果
 
