@@ -4,6 +4,7 @@ using System;
 using System.Threading;
 using NUnit.Framework;
 using OneStarMaker.Foundation.Core;
+using OneStarMaker.Foundation.Config;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
 
@@ -115,17 +116,32 @@ namespace OneStarMaker.Tests.Foundation
             var level = AppTelemetry.Level;
             var thresholds = AppTelemetry.Thresholds;
             var clock = new FakeSpanClock();
+            var sink = new FakeTelemetrySink();
+            var alerts = 0;
+            void OnAlert(string _) => alerts++;
             try
             {
                 AppTelemetry.Level = TelemetryLevel.Verbose;
+                AppTelemetry.Thresholds = new TelemetryThresholds(new AppConfig(Array.Empty<IConfigProvider>()));
+                AppTelemetry.AddSink(sink);
+                AppTelemetry.AlertStream.AlertRaised += OnAlert;
                 TelemetrySpan? span;
                 using (TelemetryClock.Override(clock)) span = AppTelemetry.StartSpan(TelemetryStartType.SceneLoad, null);
                 AppTelemetry.Shutdown();
-                clock.Tick = 140;
-                Assert.AreEqual(10, AppTelemetry.FinishSpan(span, default));
+                Assert.IsNull(AppTelemetry.Thresholds);
+                clock.Tick = 8100;
+                Assert.AreEqual(2000, AppTelemetry.FinishSpan(span, default));
                 Assert.IsNull(AppTelemetry.CurrentSpanId);
+                Assert.AreEqual(0, alerts);
+                Assert.AreEqual(0, sink.Records.Count);
             }
-            finally { AppTelemetry.Thresholds = thresholds; AppTelemetry.Level = level; }
+            finally
+            {
+                AppTelemetry.AlertStream.AlertRaised -= OnAlert;
+                AppTelemetry.RemoveSink(sink);
+                AppTelemetry.Thresholds = thresholds;
+                AppTelemetry.Level = level;
+            }
         }
         [Test]
         public void NullOffDefaultAndFilteredSpan_PreserveExistingBehavior()
