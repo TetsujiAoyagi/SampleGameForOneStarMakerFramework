@@ -300,9 +300,9 @@ A2 初回: architecture gate は GPT-5.6-Luna、measurement/acceptance review �
 | Measurement 7: VFX inconclusive を人間がどう扱うか | 条件付きで採用 | 過去 PR の owner 受容を流用しない。inconclusive が実際に出た時だけ raw result を見て owner の明示判断を得るまで停止する。結果が無い段階で受容/拒否は推測しない。 |
 | Measurement 8: file の既存/新規と base の範囲が曖昧 | 採用 | Architecture P2 と統合。 implementation head と A2 base の存在差を責務表に記録した。 |
 | Measurement 9: move の停止 Tick が曖昧 | 採用 | Focus は Tick 0〜16 で x=0〜16、最初の固定位置 tick `s=16` と明記した。 |
-| Measurement 10: byte unavailable の注入点と時間計測器の正の対照がない | 採用 | byte observer 自体を実行せず、synthetic unavailable marker を record/leaf 判定へ渡す test-only seam で非短絡を確認。時間計測関数は既知同期 CPU 処理の正の経過値を得る test-only positive control を設ける。どちらも正式測定値に混ぜない。 |
+| Measurement 10: byte unavailable の注入点と時間計測器の正の対照がない | 採用後に一部置換 | 初回統合時の synthetic unavailable 注入 seam は §10.10 item 3 で取り消し、byte 数値欄を拒否する record の検査に置換する。時間計測の正の対照は維持し、正式測定値に混ぜない。 |
 
-この統合は測定結果や VFX suite の結果を仮定しない。設計変更の影響を受ける Architecture gate と Measurement/acceptance review を新しい固定入力で再レビューし、その後に PR 上で外部計画レビューを受ける。人間の A3 凍結承認と B 開始承認は未取得であり、ここでは記録しない。
+この初回統合は測定結果や VFX suite の結果を仮定しない。後の変更・採否は §10.10 を正とする。具体的には Architecture P1 の recorder / Observation 変更は §10.10 item 5 に、Measurement 3 の各反復に対応する trace run は item 4 に置換される。人間の A3 凍結承認と B 開始承認は未取得であり、ここでは記録しない。
 
 ### 10.10 外部計画レビュー（PR #239 issuecomment-7428570401）の採否
 
@@ -320,4 +320,12 @@ A2 初回: architecture gate は GPT-5.6-Luna、measurement/acceptance review �
 | 8. 全 EditMode の適用除外と 25 VFX inconclusive の境界 | 採用（決定） | B は代表条件の実疎通まで。C で固定 head に対し全 EditMode を1回実行し、適用除外は設けない。理由: test-only でも Streaming の benchmark は既存の test assembly と同じ run で検証する共通経路であり、個別の除外は判定 C の証拠範囲を owner 承認なしに狭める。25 VFX inconclusive は結果が出る前に受容も拒否も決めず、raw XML を提示して owner 判断まで GO を保留する（§10.6 の規則を維持）。 |
 | 9. S-9-2-byte の直後着手と S-9-4a の非阻止 | 採用 | program §9 に bounded 試行（最大2経路、各々既知割当の正例確認まで）と、不成立でも S-9-4a を止めない規則を追記。 |
 
-判断の残り: 受入境界（I1〜I3・S1〜S3・時間・照会・構造・trace）は変えていない。人間の A3 凍結承認と B 開始承認は未取得で、この節は記録しない。
+判断の残り: byte 値を今回の S2 の受入から除き、直後の S-9-2-byte へ送る。I1〜I3・S1・S3 と S2 の時間・照会・構造・trace の条件は維持する。人間の A3 凍結承認と B 開始承認は未取得で、この節は記録しない。
+
+### 10.11 影響 A2 再レビューの統合（未凍結）
+
+- 対象は計画 commit `a26a276a060baa3656fa3ce6f4c7f35d4b7bd76e`、実装 base `a34d482c836cc25decba2f26ab9d6985b4293a75`、head `cde8872c98c958ef175aceee11e875117a091665`。両担当は固定 HANDOFF、program、実装差分の hash と base/head tree を照合した。構造担当は GPT-5.6-Luna、測定担当は GPT-6-Luna の別 CLI session。測定担当と A1 は同じモデルであり独立性の制約がある。初回 A2 は GPT-5.6-Luna と Claude Haiku 5.5 の異なるモデルで実施した。
+- 測定 P2: §10.9 の synthetic unavailable seam の採用記録と §10.10 item 3 の取消が矛盾して読める指摘を採用。§10.9 に後の置換を明記し、未使用 observer・注入口は作らない。
+- 構造 1・2: 固定実装 head に byte 除去や trace 1 本/条件の変更がまだない指摘は、revision 4 の計画と実装済み事実を混同しているため、A3 の blocker としては不採用。これらは §10.4〜10.6 に定めた Phase B の必須変更であり、既存 head が満たすとは扱わない。B 完了後に実装と証拠を確認する。
+- 構造 3: `Observation` に経過 ticks が未実装という事実は確認したが、追加は §10.5 に記載済みの B の計画であり、現 head が未実装という理由だけでは blocker としない。`controller.Tick` のみを Stopwatch で挟む実装位置は Runner 内とし、配送・oracle・P/Q snapshot は計時外とする。
+- 上記は静的な計画レビューであり、実装・Unity 実行・判定 C / C' の証拠ではない。統合版の外部計画レビューと owner の A3 凍結判断は未完了。
