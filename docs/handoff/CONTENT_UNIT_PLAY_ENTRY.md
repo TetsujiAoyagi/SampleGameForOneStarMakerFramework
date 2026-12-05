@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-3。分け方の判断は §2.5）
-- status: `A`（revision 3.4。revision 3.2 の凍結の後、owner の追加のコメントで 3.3 として再開し、再確認のレビューを 3.4 で反映した。owner の凍結の判断待ち）
+- status: `B`（Phase A revision 3.4 で凍結。Phase B の開始待ち）
 - branch: `claude/content-unit-play-entry`（`develop` の `ab395dd6` から切った。PR の base は `develop`）
 - implementation base commit: `ab395dd6`（`develop`、2026-12-05。S4-4b-2 の merge（PR #240）と workflow V2（PR #241・#242）の後）。Phase B は開始の時の `develop` に base を取り直す（§4）
 - implementation head commit: `未固定`
-- A3 凍結記録: `未凍結`（revision 3.2 は owner（root）が 2026-12-05 に凍結した（commit `d1e35d9a`）。その後に owner が追加のコメントを示し、検証の経路と受け入れ条件を変えるので revision 3.3 として Phase A を再開し、再確認のレビューを 3.4 で反映した。3.4 の凍結の判断待ち）
+- A3 凍結記録: owner（root）が 2026-12-05 に revision 3.4 で凍結した（根拠: 再確認の外部計画レビューの反映の後に凍結するよう owner が会話で指示した。対象の本文は commit `8e73682f` の本書。凍結の記録だけを足したこの commit で Phase A を終える）。経緯: revision 3.2 を一度凍結した（commit `d1e35d9a`）後、owner の追加のコメントで 3.3 として再開し、再確認のレビューを 3.4 で反映した
 - risk: `high`（program の行は `normal`。A1 が上げた。公開の型と意味を変える（取得元の head の版 2、`ContentOriginEntry` と取得の結果の種類、pin の digest の読み、`ContentUnitAcquisition` の `Incomplete` の意味と進捗と索引の探し方）、起動の設定の契約（新しい key と排他）を足す、起動の登録の経路を足す）
 - owner: root（依頼者）
 - created: 2026-12-05
@@ -20,7 +20,7 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: owner の revision 3.4 の凍結の判断と、凍結の記録（Phase A の主担当）。凍結の記録の後は Phase B（実装）。B の出口の動作確認（§5 の未知の操作経路の初回確認を含む）まで。
+  - 次の Phase・役割: Phase B（実装）。B の出口の動作確認（§5 の未知の操作経路の初回確認を含む）まで。
   - 次の作業: 開始の時の `develop` に base を取り直し（凍結の後に develop が進んでいれば rebase し、§0 の implementation base を更新する）、§4 の順序（(0) D-12 の文書の移動だけの commit → checkpoint 1 配信基盤 → checkpoint 2 Runtime 起動 → checkpoint 3 Editor 入口と接続）で実装し、各 checkpoint で起点 filter の限定の test（T1）を流す。全 EditMode 回帰と判定必須の Play の検証は流さない（検証の工程で判定 C が 1 回取る）。§6 に実装結果と「AC の小項目 → test の完全名」の表を書き、実装を PR #243 へ push してレビューへ渡す（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#工程)）。
   - 読む範囲: 既定（SKILL.md の表の Phase B の行。§0〜§5）。§5.1〜§5.4 の採否は経緯なので、決定の理由を確かめる時だけ読む。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は `未固定`（B は渡された commit の本書で凍結記録・対象 revision 3.2・次担当 B を照合してから始める）。
