@@ -4,6 +4,8 @@
 
 - type: slice。status: revision 4 判定 C NO-GO。owner は今回の VFX 25 件を受容済み。全 EditMode の別 failure と observation 欠測を分離し A1 に戻す。revision 3 は凍結済みのまま履歴で、その実装は Phase C 判定 NO-GO（byte allocation 経路未成立）と allocation 原因探究スパイク完了まで記録済み。revision 4 の A2 初回と影響観点の再レビュー、PR #239 外部計画レビューの採否は §10.9〜§10.12 に記録。
 - branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: `30c75825932fd12b9f91995a8cd5286aa6a0b1c0`。
+- owner 指示（2026-12-05）: develop の取り込み自体を理由に既存作業をやり直さない。`ab395dd6480bf239db6fd23f3ee712d542885cd4` を `62ad6e16b21b60c0dafbe6b4bd3c5bd22d05caa7` で取り込んだ。旧 evidence の取得 head は変更せず、取り込んだ Content 系実装・テストを旧 run が検証したとは主張しない。`AGENTS.md` の owner 決定追記とこの merge は引継ぎ照合上の例外として扱う。元の failure と observation 欠測の受容ではない。
+- 引継ぎ票（原因調査継続）: 次は A1 の原因調査と凍結範囲内の対応判断。元の判定 bundle、単独・fixture 再実行、診断の取得案内は同一 PC の `handoff-guides/s-9-2/` にある。今回の限定診断は `elapsed-diagnostic-resume.md` と `elapsed-diagnostic-logged.md` から別 fetch・期待 hash と全 entry 照合して必要原記録を読む。いずれも判定 evidence ではない。正式測定・通常 Streaming 必要集合・全 EditMode の未成立と C' 未実施は変わらない。merge しない。
 - owner: 依頼者。risk: normal（test-only、Runtime の契約・依存・寿命・公開 API を変えない）。created: 2026-12-04。expires: 完了または revision 置換。
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、`docs/handoff/STREAMING_S9_PROGRAM.md` §3・§9、および S-9-4a の A1。
 - A3 凍結記録（revision 4）: owner が 2026-12-05 に「では凍結して」と承認。凍結対象は §10 の revision 4 で、受入範囲は変えない。外部計画レビュー（PR #239 issuecomment-7430210513、対象 head `a268a6bc`）は凍結を支持し計画 blocker なしと記録。非 blocker の B/C 引継ぎは §10.12。判定 C の照合 script は無い（§5）ため、凍結前の照合の試行は不要。凍結版の Phase A snapshot は、この票を含む凍結 commit から作成し、取得案内 `handoff-guides/s-9-2/phase-a-revision4.md` に記録する。
@@ -173,6 +175,10 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 - B4 の `contract-audit.ps1` は 918 Unity C# files、errors 0 / warnings 0。`docs-audit.ps1` は errors 0、既存 warning 2 件、`git diff --check` 成功。B の対象は通常 filter の修正確認であり、正式 6 条件測定・判定 C 必須全体・C' は未実施。動作確認: 対象なし。B は完了し、発見 C 再レビューへ渡す。受入境界は変えていない。
 
 ## 7. Phase C
+
+- 原因調査（2026-12-05、Codex / OpenAI）: 指定された revision 4 の Phase A、B、発見 C、判定 C、単独・fixture 再実行、診断 setup failure の bundle を受取側で別 fetch し、期待 package hash と全 entry を検証、必要原記録を確認した。2 回目 setup failure の取得案内 reference は key の欠字で fetch が `unconfirmed` となったため、同じ artifactId と案内の期待 hash に一致する catalog reference で再取得し、案内を訂正した。元の全件 XML は `body failure` の stack を記録するが elapsed / alert は記録していない。
+- develop 取り込み後、同じ test を一時計装して限定診断した。最初は 1/1 Passed・observation complete だが `TestContext.Progress` 出力が保存されず elapsed / alert は欠測。出力方式を変えた次の限定 run では SceneLoad alert 22.1 ms（閾値 0 ms）、1/1 Passed、observation complete、Unity と runner exit 0。保持 handle の WaitForExit に基づく runner 観測上の自然終了であり、外部停止は実施・観測していない。これらは別 run の観測で、元 failure の原因を証明せず上書きしない。source は元 SHA-256 に byte 単位で復元、Runtime / asmdef の変更なし。両記録は stage・別 fetch・全 entry 照合済み、取得案内は上記引継ぎ票。最初の事前 build は develop 後に生成 csproj が古いため停止、Unity は未起動。生成 csproj の一時調整と restore を経た build は成功し、調整は復元済み。
+- 現在の問い: 閾値 0 に対し `elapsedMs > threshold` が false となる経路は存在するが元 run の elapsed は欠測で、共有状態など他の可能性を排除できない。単独成功・今回の 22.1 ms を元 failure の解消としない。formal / 全 EditMode の observation 欠測、formal 独立照合 receipt 不足、判定 C の通常 Streaming 必要集合は未解消。fixed-head の全 EditMode は既に failure を含む 1 回が存在し、無変更の全件反復は行わない。受入条件または 1 回の凍結条件の変更を要する場合は選択肢と影響を示して owner に返す。
 
 ### revision 4 判定 C 停止（2026-12-05）
 
