@@ -6,7 +6,7 @@
 - implementation base commit: ab395dd6480bf239db6fd23f3ee712d542885cd4
 - implementation head commit: 70f66268b5811552a0afa4b4f19799ac91e2675e
 - A3 凍結記録: owner が 2026-12-05 の会話で「外部レビューblockerなし 凍結しよう」と明示承認。外部レビューの条件付き指摘を下記に統合した revision 1 を凍結; owner: repository owner; created: 2026-12-05; expires: 完了時; harvest to: telemetry 設計文書
-- Phase A snapshot / Phase B result / evidence: Artifact Storage にローカル固定済み（未昇格）。発見 C と C' の各別 session が3件を fetch し package hash と収録内容を照合した。取得案内は同一 PC の既存 git 管理外引継ぎ案内 `scene-telemetry-clock`。C' 用判定 evidence bundle は判定 C の後に生成する。
+- Phase A snapshot / Phase B result / evidence: Artifact Storage にローカル固定済み（未昇格）。発見 C と C' の各別 session が3件を fetch し package hash と収録内容を照合した。判定 raw と C' 用 blind evidence bundle もローカル固定・受取側 fetch 確認済み。取得案内は同一 PC の既存 git 管理外引継ぎ案内 `scene-telemetry-clock`。
 - 引継ぎ票: 判定 C と blind 証拠監査は、同じ固定証拠と §2 の owner 限定受容を使い、それぞれ GO / PASS。次は owner のマージ判断。失敗・invalid を Passed / complete に変えず、無変更の全 EditMode を繰り返さない。C' は判定 C の結論を読んでいない。S-9-2 revision 4 NO-GO・元 failure の原因未確定・formal / 全 EditMode observation 欠測は維持する。
 
 ## 1. 目的と対象外
@@ -72,7 +72,7 @@ T1: 11 fixture、88 Passed・failed 0・inconclusive 0、各成功 run の観測
 
 Unity 6000.6.9f1 Editor Mono / -nographics の base/head 比較（同一測定 code・各 1 万 span、scope/fake 除外）: struct 56 → 72 bytes、GC.Alloc current-thread event 数は filtered / full とも 70,000 → 70,000。新たな clock object の span ごとの allocation event は観測されず、既存 allocation は struct 拡大の影響を受け得る。filtered / full の Stopwatch ticks は base 317197 / 641571、head 409963 / 713139、frequency 10000000。並行 workload が異なるため所要時間差の因果・全 platform の保証は主張しない。UTC・elapsed 独立の record 契約を明記、wire schema は変更なし。
 
-T0: contract-audit errors 0、docs-audit errors 0 / warnings 3。DebugStudio CLI 54、Export 31、App 47 Passed。初回並列 .NET build で共有出力の file lock が発生し、直列再実行は成功。Phase A snapshot・B result・生証拠はローカル固定し取得案内を用意、B 終了時点では受取側の別 fetch・全 entry 照合は未実施（その後は §7〜§8）。全 EditMode、判定 C / C''、必要な場合の graphics VFX は未実施。既知の Null VFX 25 件は今回実行しておらず Passed に含めない。S-9-2 revision 4 NO-GO、元 failure 根因未確定、formal / 全 EditMode observation 欠測を維持する。
+T0: contract-audit errors 0、docs-audit errors 0 / warnings 3。DebugStudio CLI 54、Export 31、App 47 Passed。初回並列 .NET build で共有出力の file lock が発生し、直列再実行は成功。Phase A snapshot・B result・生証拠はローカル固定し取得案内を用意。B 終了時点では受取側の別 fetch・全 entry 照合、全 EditMode、判定 C / C' は未実施（その後は §7〜§8）。既知の Null VFX 25 件は B では実行しておらず Passed に含めない。S-9-2 revision 4 NO-GO、元 failure 根因未確定、formal / 全 EditMode observation 欠測を維持する。
 ## 7. Phase C
 発見 C: 別 session、Codex CLI / GPT-5.6 Luna。固定 base / implementation head を照合し、構造・契約と失敗経路をレビュー。実装上の blocker は確認されなかった。3 package を別 fetch し、外部 package hash と payload を確認。T0 / T1 の結果、旧 head からの再利用差分、allocation の event count と初回失敗を確認。初回 allocation 失敗 run の stdout は上書きされ回復できず、owner が今回に限り欠測を受容した（§2）。XML / step / observation / Unity log は残り、失敗の主要情報を示すが stdout の代替としない。`contract-audit` errors 0。テスト末尾空白2箇所は後続入力。判定 C・全 EditMode は未実施。
 発見 C・判定 C・独立レビュー・証拠監査の所見は Artifact Storage にローカル固定済み（未昇格）。同一 PC の既存 git 管理外引継ぎ案内から別 session が最終所見を fetch し、全 entry と本文を確認した。所見入りのため blind 入力には使わない。
