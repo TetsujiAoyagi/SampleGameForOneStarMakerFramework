@@ -12,6 +12,7 @@ using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
+using OneStarMaker.Tests.Foundation;
 using UnityEngine.TestTools;
 
 namespace OneStarMaker.Tests.SceneSystem
@@ -62,9 +63,46 @@ namespace OneStarMaker.Tests.SceneSystem
 
         private sealed class ZeroThresholdProvider : IConfigProvider
         {
-            public void Load(Dictionary<string, string> values) => values["telemetry:thresholds:sceneLoadMs"] = "0";
+            public void Load(Dictionary<string, string> values) { values["telemetry:thresholds:sceneLoadMs"] = "0"; values["telemetry:thresholds:memoryDeltaMb"] = "1000000000"; }
         }
 
+        private sealed class AdvancingClock : ITelemetryClock
+        {
+            private long _tick;
+            public long UtcTicks => DateTime.UtcNow.Ticks;
+            public long Timestamp => Interlocked.Increment(ref _tick);
+            public long Frequency => 1000;
+        }
+
+        private static UniTask WithAdvancingClock(Func<UniTask> start)
+        {
+            using (TelemetryClock.Override(new AdvancingClock())) return start();
+        }
+
+        [Test]
+        public void AdvancingClock_TriggersAlertWhenFinishIsReached()
+        {
+            var oldLevel = AppTelemetry.Level;
+            var oldThresholds = AppTelemetry.Thresholds;
+            var alerts = 0;
+            void OnAlert(string message) { if (message.Contains("SceneLoad took")) alerts++; }
+            try
+            {
+                AppTelemetry.Level = TelemetryLevel.Verbose;
+                AppTelemetry.Thresholds = new TelemetryThresholds(new AppConfig(new IConfigProvider[] { new ZeroThresholdProvider() }));
+                AppTelemetry.AlertStream.AlertRaised += OnAlert;
+                TelemetrySpan? span;
+                using (TelemetryClock.Override(new AdvancingClock())) span = AppTelemetry.StartSpan(TelemetryStartType.SceneLoad, null);
+                Assert.Greater(AppTelemetry.FinishSpan(span, default), 0);
+                Assert.AreEqual(1, alerts);
+            }
+            finally
+            {
+                AppTelemetry.AlertStream.AlertRaised -= OnAlert;
+                AppTelemetry.Thresholds = oldThresholds;
+                AppTelemetry.Level = oldLevel;
+            }
+        }
         private sealed class MemoryThresholdProvider : IConfigProvider
         {
             public void Load(Dictionary<string, string> values) => values["telemetry:thresholds:memoryDeltaMb"] = "-1000000";
@@ -85,7 +123,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 AppTelemetry.Thresholds = new TelemetryThresholds(new AppConfig(new IConfigProvider[] { new ZeroThresholdProvider() }));
                 AppTelemetry.AlertStream.AlertRaised += ThrowAlert;
-                try { await Director.AddScene("TestScene", null, CancellationToken.None, loadingDisplay: LoadingDisplayType.BlackScreen); Assert.Fail("Hide must throw"); }
+                try { await WithAdvancingClock(() => Director.AddScene("TestScene", null, CancellationToken.None, loadingDisplay: LoadingDisplayType.BlackScreen)); Assert.Fail("Hide must throw"); }
                 catch (InvalidOperationException ex) { Assert.AreEqual("hide failure", ex.Message); }
             }
             finally
@@ -115,7 +153,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.Thresholds = new TelemetryThresholds(new AppConfig(new IConfigProvider[] { new ZeroThresholdProvider() }));
                 AppTelemetry.AddSink(sink);
                 AppTelemetry.AlertStream.AlertRaised += OnAlert;
-                try { await Director.AddScene("TestScene", null, CancellationToken.None, loadingDisplay: LoadingDisplayType.BlackScreen); Assert.Fail("Show must throw"); }
+                try { await WithAdvancingClock(() => Director.AddScene("TestScene", null, CancellationToken.None, loadingDisplay: LoadingDisplayType.BlackScreen)); Assert.Fail("Show must throw"); }
                 catch (InvalidOperationException ex) { Assert.AreEqual("show failure", ex.Message); }
                 CollectionAssert.AreEqual(new[] { "Show" }, display.Calls);
                 Assert.AreEqual(0, alerts);
@@ -183,7 +221,7 @@ namespace OneStarMaker.Tests.SceneSystem
                     linkedToken = ct;
                     throw new ArgumentException("body failure");
                 };
-                try { await Director.AddScene("TestScene", null, outer.Token, loadingDisplay: LoadingDisplayType.BlackScreen); Assert.Fail("Hide must throw"); }
+                try { await WithAdvancingClock(() => Director.AddScene("TestScene", null, outer.Token, loadingDisplay: LoadingDisplayType.BlackScreen)); Assert.Fail("Hide must throw"); }
                 catch (InvalidOperationException ex) { Assert.AreEqual("hide failure", ex.Message); }
                 CollectionAssert.AreEqual(new[] { "Show", "Hide" }, display.Calls);
                 Assert.AreEqual(0, alerts);
@@ -267,35 +305,90 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
-        public IEnumerator BodyFailure_IsReplacedByExistingSpanAlertFailure()
+        public IEnumerator BodyFailure_UsesCapturedClockForAlertAndZeroControl()
             => UniTask.ToCoroutine(async () =>
         {
-            var director = SetupSingleScene();
+            await RunBodyFailureClockCase(true);
+            await RunBodyFailureClockCase(false);
+        });
+
+        private async UniTask RunBodyFailureClockCase(bool positive)
+        {
+            var identity = positive ? "ClockPositive" : "ClockZero";
+            var director = SetupSingleScene(identity);
             var sink = new FakeTelemetrySink();
             var level = AppTelemetry.Level;
             var thresholds = AppTelemetry.Thresholds;
-            var expected = new ArgumentException("span alert");
-            void ThrowAlert(string _) => throw expected;
+            var bodyFailure = new InvalidOperationException("body failure");
+            var alertFailure = new ArgumentException("span alert");
+            var entered = new UniTaskCompletionSource();
+            var release = new UniTaskCompletionSource();
+            var completed = new UniTaskCompletionSource();
+            var clock = new FakeSpanClock();
+            Exception? observed = null;
+            Exception? thrownByBody = null;
+            var alerts = new List<string>();
+            void ThrowAlert(string message) { alerts.Add(message); throw alertFailure; }
+            async UniTask Observe(UniTask operation)
+            {
+                try { await operation; }
+                catch (Exception ex) { observed = ex; }
+                finally { completed.TrySetResult(); }
+            }
+            var started = false;
             try
             {
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 AppTelemetry.Thresholds = new TelemetryThresholds(new AppConfig(new IConfigProvider[] { new ZeroThresholdProvider() }));
                 AppTelemetry.AddSink(sink);
                 AppTelemetry.AlertStream.AlertRaised += ThrowAlert;
-                Factory.OnCreated = scene => scene.LoadedAction = _ => throw new InvalidOperationException("body failure");
-                try { await director.AddScene("TestScene", null, CancellationToken.None); Assert.Fail("alert must throw"); }
-                catch (ArgumentException ex) { Assert.AreSame(expected, ex); }
-                Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneLoad));
+                Factory.OnCreated = scene => scene.LoadedAction = async _ =>
+                {
+                    entered.TrySetResult();
+                    await release.Task;
+                    thrownByBody = bodyFailure;
+                    throw bodyFailure;
+                };
+                UniTask operation;
+                using (TelemetryClock.Override(clock)) operation = director.AddScene(identity, null, CancellationToken.None);
+                started = true;
+                Observe(operation).Forget();
+                Assert.AreEqual(1, clock.Reads, "the target span captured the clock synchronously");
+                var first = await UniTask.WhenAny(entered.Task, completed.Task);
+                Assert.AreEqual(0, first, "operation completed before entering the body gate");
+                clock.Tick = positive ? 101 : 100;
+                release.TrySetResult();
+                await completed.Task;
+                Assert.AreSame(bodyFailure, thrownByBody);
+                var records = sink.Records.Where(r => r.Name == TelemetryStartType.SceneLoad && r.Payload.TargetIdentity == identity).ToArray();
+                if (positive)
+                {
+                    Assert.AreSame(alertFailure, observed);
+                    Assert.AreEqual(1, alerts.Count);
+                    StringAssert.Contains("SceneLoad took", alerts[0]);
+                    Assert.AreEqual(0, records.Length);
+                }
+                else
+                {
+                    Assert.AreSame(bodyFailure, observed);
+                    Assert.AreEqual(0, alerts.Count);
+                    Assert.AreEqual(1, records.Length);
+                    Assert.AreEqual("Failed", records[0].Payload.Stage);
+                    Assert.IsFalse(records[0].IsSuccess);
+                    Assert.AreEqual(0, records[0].ElapsedMs);
+                }
             }
             finally
             {
+                release.TrySetResult();
+                if (started) await completed.Task;
                 AppTelemetry.AlertStream.AlertRaised -= ThrowAlert;
                 AppTelemetry.RemoveSink(sink);
                 AppTelemetry.Thresholds = thresholds;
                 AppTelemetry.Level = level;
+                director.Dispose();
             }
-        });
-
+        }
         [UnityTest]
         public IEnumerator ThrowingSink_DoesNotInterruptSceneLifecycle()
             => UniTask.ToCoroutine(async () =>
