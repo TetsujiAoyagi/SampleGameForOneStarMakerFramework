@@ -58,7 +58,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **S4-4b-2（完了）:** `PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-4b-2（要求の時点の単位の取得と登録）は PR #240 で完了し、HANDOFF `CONTENT_UNIT_ON_DEMAND.md` は harvest の後に削除した。結論は program §5.3、契約は Architecture 13 章、実測は `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`、後続の入力は program の「S4-4b-2 から移送した入力」にある。S4-4b の分割計画（owner 採用 2026-12-04）はこの slice と完了した S4-4b-1 に取り込み、計画の文書は削除した。
 
-**開発ワークフロー V2 の提案:** `WORKFLOW_V2_PROPOSAL.md` は、直近のスライスの手戻りの実測と、工程の順序・取り直しの規則・記録の置き場を見直す提案の `research` の記録。**規則を変えない。** 現行の規則は `.agents/skills/osm-workflow/` が正本のまま。例外は、owner が 2026-12-05 に承認した試行条項（同書 §6.9）で、次に着手する `risk: high` と `risk: normal` のスライス各 1 本にだけ適用し、2 本のマージか 2027-01-31 の早い方で失効する。owner は root、期限は 2027-01-31 または採否の決定。harvest 先は、採用した項目が `.agents/skills/osm-workflow/` の該当文書、実測が `workflow-rationale.md`。
+**開発ワークフロー V2:** owner が 2026-12-05 に恒久の規則として採用した（PR #241・#242）。規則は `.agents/skills/osm-workflow/references/flow.md`、導入の理由と基準の値は同じ場所の `workflow-rationale.md` に移し、提案の文書は削除した。
 
 **参照フライトの予備確認:** `STREAMING_REFERENCE_FLIGHT_SPIKE.md` は、取り下げた S-9-1 の計画で確かめた事実の `research` の記録。実装指示ではない。owner は root、期限は 2027-01-31 または S-9-5 の HANDOFF への取り込み。harvest 先は S-9-5 の A0。
 
