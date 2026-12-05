@@ -2,7 +2,7 @@
 
 ## 0. メタデータ
 
-- type: slice。status: Phase A revision 4 A3 統合案（A2 所見反映済み、再レビュー・外部計画レビュー・owner 凍結判断待ち、未凍結）。revision 3 は引き続き凍結済みで、その実装は Phase C 判定 NO-GO（byte allocation 経路未成立）と allocation 原因探究スパイク完了まで記録済み。A2 の初回独立レビューは完了したが、設計変更後の影響観点再レビューは未実施。
+- type: slice。status: Phase A revision 4 A3 統合案（A2 所見反映済み、PR #239 外部計画レビューの採否を §10.10 に反映、影響観点の再レビュー・外部計画レビュー・owner 凍結判断待ち、未凍結）。revision 3 は引き続き凍結済みで、その実装は Phase C 判定 NO-GO（byte allocation 経路未成立）と allocation 原因探究スパイク完了まで記録済み。A2 の初回独立レビューは完了したが、設計変更後の影響観点再レビューは未実施。
 - branch: `codex/streaming-s9-2`。implementation base: `a34d482c836cc25decba2f26ab9d6985b4293a75`。implementation head: `cde8872c98c958ef175aceee11e875117a091665`。
 - owner: 依頼者。risk: normal（test-only、Runtime の契約・依存・寿命・公開 API を変えない）。created: 2026-12-04。expires: 完了または revision 置換。
 - harvest to: `docs/streaming/STREAMING_CURRENT_SPEC.md` §6、`docs/handoff/STREAMING_S9_PROGRAM.md` §3・§9、および S-9-4a の A1。
@@ -197,7 +197,7 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 
 未着手。Evidence 保存・取得・引渡し、harvest、task 終了と後始末を記録する。
 
-## 10. Phase A revision 4（A1 draft、未凍結）
+## 10. Phase A revision 4（A3 統合案、未凍結）
 
 ### 10.1 A0 入力と現状
 
@@ -222,7 +222,16 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 
 ### 10.4 revision 4 で提案する最低条件
 
-**revision 4 の優先範囲:** この節は §2/S2、§2 の受け入れ条件5・6、§5 の測定記録・分布に関する記述を revision 4 用に置き換える。§2 と §5 に残る revision 3 の byte 必須記述は revision 3 の履歴であり、revision 4 の合否には適用しない。revision 4 で要求する測定単位は同期 Tick 時間と `IsLoaded` 照会数だけである。byte の正例、数値、byte/Tick、byte/秒、Profiler event は本 slice の必須 record・leaf・GO 根拠に含めない。
+**revision 4 の優先範囲（適用表）:** 次の表は §2〜§7 の本文より優先する。§2 の S2 と受入条件5・6 の確保・byte 関連の記述、§5 の byte 記録・`allocation` leaf・陽性対照、§2 の GO 文と §7 の再開条件のうち byte 測定の成立に関する部分は、revision 4 の合否に使わない。revision 3 の履歴として残す。
+
+| 対象 | revision 4 での扱い |
+|---|---|
+| §2 S2・受入条件5・6 の確保記述 | 削除。S2 は同期 Tick 時間と `IsLoaded` 照会数の二面に置換（下の成立条件） |
+| §2 GO 文・§7 の再開条件 | GO は I1〜I3・S1・S3・受入 1〜4・7 と revision 4 の時間・照会数・構造・trace の全成立、および §10.6 の全 EditMode 条件。byte は GO 根拠に含めない |
+| §5 の byte 記録・`allocation` leaf・陽性対照 | 削除。出力は marker `byteAllocation=deferred-to-S-9-2-byte` のみ |
+| §7 の NO-GO と spike 記録 | 履歴。revision 4 の合否に使わない |
+
+I1〜I3、S1、S3、既存の反例・代表3列・集計の記述は維持する。revision 4 で要求する測定単位は同期 Tick 時間と `IsLoaded` 照会数だけである。byte の正例、数値、byte/Tick、byte/秒、Profiler event は本 slice の必須 record・leaf・GO 根拠に含めない。
 
 **不変条件**
 
@@ -233,28 +242,28 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 **成立条件**
 
 - S1 と S3、および §2 の受入条件1〜4、7を維持する。6つの構造反例、独立 oracle、recorded request decorator、代表3列と ID 別の要求・配送・待ち記録を維持する。
-- §2/S2 と §5 の byte 値・byte 分布の必須項目はこの slice から外し、revision 4 の S2 を時間・照会数の二つの受入面に置き換える。時間: 同期 `controller.Tick` の時間を6条件×5反復・各160 Tickで取得し、warm-up 後の新規 fixture、既存区間分類、空区間の分類、中央値/p95/p99/最大、標本数、要求あり/静かな Tick の集計を保つ。絶対時間の合否閾値は設けない。時間計測器の正の対照は、既知の同期 CPU 処理を測定関数に通し正の経過値を得る test-only 確認とし、正式値や性能比較には混ぜない。照会数: 同じ固定入力で各 Tick の `IsLoaded` 照会数を `StreamingBenchmarkBackend.IsLoadedCallCount` の Tick 前後差から取る。累計値の読取りは stopwatch 区間外とし、snapshot の `Peek` は照会数に含めない。候補数以下と受け入れ条件1の照合を行う。
-- 各条件は `scale54`、`scale1000`、`scale10000`、`focus2`、`dense`、`move`。各条件5反復、計30組の run ID pair を持つ。pair は時間計測用の160-Tick run と、それと対になる別の trace run で、正式な4,800 Tickの時間サンプルは前者だけから取り、trace run の値を時間分布へ加えない。両方とも160 Tick全ての開始・終了を記録する。収束 Tick `c` と `[c+1,c+50]` の窓は時間 run と対応する trace run のそれぞれ同一 run 内の非計時 Metrics から求め、別 run を結合しない。窓を160 Tick内に含む条件は絶対 Tick `c <= 109` を満たすこと。時間 run 30件・trace run 30件・各160 Tick・正式 leaf 6件が全て揃わない場合、各区間を `not-applicable` / `measured` / `missing` のいずれかで明示する。`not-applicable` は fixture 上その区間が存在しない場合だけで標本数0・分位数なし、`missing` は実行または record が失われた場合で未成立とする。欠測や比較条件不一致を成功・0に変換しない。期待件数・開始/完了 record・XML leaf と標本数を独立に照合できる出力にする。
+- §2/S2 と §5 の byte 値・byte 分布の必須項目はこの slice から外し、revision 4 の S2 を時間・照会数の二つの受入面に置き換える。時間: 同期 `controller.Tick` の時間（Stopwatch は `controller.Tick` の呼出しの前後だけを挟み、oracle・P/Q の snapshot・配送・記録は区間外）を6条件×5反復・各160 Tickで取得し、warm-up 後の新規 fixture、既存区間分類、空区間の分類、中央値/p95/p99/最大、標本数、要求あり/静かな Tick の集計を保つ。絶対時間の合否閾値は設けない。時間計測器の正の対照は、既知の同期 CPU 処理を測定関数に通し正の経過値を得る test-only 確認とし、正式値や性能比較には混ぜない。照会数: 同じ固定入力で各 Tick の `IsLoaded` 照会数を `StreamingBenchmarkBackend.IsLoadedCallCount` の Tick 前後差から取る。累計値の読取りは stopwatch 区間外とし、snapshot の `Peek` は照会数に含めない。候補数以下と受け入れ条件1の照合を行う。
+- 各条件は `scale54`、`scale1000`、`scale10000`、`focus2`、`dense`、`move`。各条件は5反復の時間 run（decorator なし、160 Tick、計30件）を持つ。trace run（decorator あり、160 Tick）は条件ごとに1本だけで、反復1の時間 run と組にする（計6件。反復ごとに二重化しない）。正式な4,800 Tickの時間サンプルは時間 run だけから取り、trace run の値を時間分布へ加えない。両方とも160 Tick全ての開始・終了を記録する。収束 Tick `c` と `[c+1,c+50]` の窓は各時間 run の全160 Tick から同一 run 内の非計時 Metrics で求め、trace run で補わない。trace run と反復1の時間 run の per-Tick の照会数・要求数・配送・P/Q 状態が一致しなければ当該条件は未成立。要求列は `StreamingRequestRecorder.Requests` の件数を `runner.Tick` の前後で読んで Tick ごとに切り出す（recorder の API は変えない）。窓を160 Tick内に含む条件は絶対 Tick `c <= 109` を満たすこと。時間 run 30件・trace run 6件・各160 Tick・正式 leaf 6件が全て揃わない場合、各区間を `not-applicable` / `measured` / `missing` のいずれかで明示する。`not-applicable` は fixture 上その区間が存在しない場合だけで標本数0・分位数なし、`missing` は実行または record が失われた場合で未成立とする。欠測や比較条件不一致を成功・0に変換しない。期待件数・開始/完了 record・XML leaf と標本数を独立に照合できる出力にする。
 - 計時と照会数は別々に失敗・欠測を表す。時計が不正/逆行、Tick 失敗、照会記録漏れ、欠番/重複、条件数・反復数不一致、記録完了欠落、NaN/負値、XMLとrecord不一致はその条件の該当判定を未成立とし、値を補間しない。片方の成功を他方の成功にしない。
-- **負例:** byte observer は正式 run では呼ばない。test-only seam から synthetic `unavailable` を record/leaf 判定へ入力しても、時間と照会数の経路が独立に完走し、leaf が短絡せず `byteAllocation=deferred-to-S-9-2-byte` の明示以外に byte 数値を出さないことを検査する。これは現在 PR の時間/照会面が成立する負例であり、byte 判定の pass/fail を出す物ではない。時間測定は recorder decorator を装着しない run で行い、別の trace run で `BeginTick` / `EndTick` により各 Tick の要求列を記録する。trace run は計時値へ混ぜず、要求・配送・P/Q の照合で計時 run と同じ政策結果になることを確認する。時間/照会の欠測・不正 record は独立に拒否する。
+- **負例:** byte の observer・注入口は作らない。正式 run は byte API を呼ばず、byte 値・分布・raw record の経路を持たない。byte 数値欄を含む合成 record を record validator に与えて拒否されること、`byteAllocation=deferred-to-S-9-2-byte` 以外の byte 欄がない record を受理することを、既存 `S92_Aggregation` の本体で検査する（新しい leaf は増やさない）。時間/照会の欠測・不正 record は独立に拒否する。
 
 ### 10.5 責務配置と規模
 
 | 責務 | 配置 | 主な範囲・責任 |
 |---|---|---|
-| 条件実行・時間測定 | 実装 head `cde8872c` にある `unity/Assets/OneStarMaker/Tests/Streaming/Benchmark/StreamingPolicyMeasurementTests.cs` | byte observer の可否で全 run を止めず、固定 fixture と区間の時間測定を出す。Tick 外の snapshot・oracle・出力は時間区間外 |
-| Tick-scoped trace | 実装 head `cde8872c` にある `unity/Assets/OneStarMaker/Tests/Streaming/Benchmark/StreamingRequestRecorder.cs` と `StreamingBenchmarkRunner.cs` | `BeginTick` / `EndTick`（または同等の明示境界）を追加し、`Observation` が Tick ごとの要求 identity/kind/priority 列を保持する。記録 decorator は trace run のみに接続し、計時 run には装着しない |
+| 条件実行・時間測定 | 実装 head `cde8872c` にある `unity/Assets/OneStarMaker/Tests/Streaming/Benchmark/StreamingPolicyMeasurementTests.cs` | byte を扱わず、固定 fixture と区間の時間・照会数を出す。Tick 外の snapshot・oracle・出力は時間区間外 |
+| Tick-scoped trace | 実装 head `cde8872c` にある `unity/Assets/OneStarMaker/Tests/Streaming/Benchmark/StreamingRequestRecorder.cs`（変更しない）と `StreamingBenchmarkRunner.cs`（`Observation` に `controller.Tick` の経過 ticks を加えるだけ） | recorder と runner の既存の差替口は変えない。Tick 境界は test の loop が `runner.Tick` の前後で recorder の件数を読んで切る。記録 decorator は trace run のみに接続し、計時 run には装着しない |
 | 照会数・構造 | `StreamingBenchmarkBackend`、Runner、Metrics | 計時 run の backend 累計 `IsLoadedCallCount` の Tick 前後差を、計時区間外で取得。snapshot の `Peek` は照会数に含めず、期待 prefix・上限を検査 |
 | 負例・集計 | 既存 Measurement/Metrics tests | byte deferred の明示、時間/照会欠測の拒否、record 集計の不正入力を検査 |
 | 公開契約 | Runtime/Framework/API/asmdef の変更なし | 既存の test-only 境界内。必要な追加 file は A2 で責務・置き場所を確認 |
 
-固定 A2 base `a34d482c` にこの2 file は存在しないが、実装 head `cde8872c` には両方存在し、本案はその実装物を編集対象として扱う。基準 SHA と編集対象 head を混同しない。実装規模は benchmark C# file 4〜6 file の局所変更を想定し、runtime file 0、依存/asmdef 0、新しい計測基盤 0。サイズを縮小する理由に参照数0を使わない。
+固定 A2 base `a34d482c` にこの2 file は存在しないが、実装 head `cde8872c` には両方存在し、本案はその実装物を編集対象として扱う。基準 SHA と編集対象 head を混同しない。実装規模は test-only の局所変更: `StreamingPolicyMeasurementTests.cs`（byte 経路の削除と時間・照会の記録）、`StreamingBenchmarkRunner.cs`（`Observation` に経過 ticks を追加）、必要なら既存の Metrics / Tests の1〜2 file。`StreamingRequestRecorder.cs` は変更しない。runtime file 0、依存/asmdef 0、新しい計測基盤 0、observer・注入口 0。サイズを縮小する理由に参照数0を使わない。
 
 ### 10.6 テスト・証拠計画
 
 - B の起点 filter: 現行の revision 3 の通常 Streaming filter と固定された必要 case を用いる。6条件測定だけを変更した時も、対象変更に応じた局所確認を行う。
-- B の早期確認: 現行 implementation head で10,000候補×160 Tickの smoke を実行し、runner の保持と同一 run の収束後50 Tick窓が成立するか確認する。以前の別 head の smoke は代用しない。byte observer failure が formal measurement を止めない負例、時間/照会数の不正・欠測負例、既知の同期 CPU 処理による時間計測器の正の対照、時間・照会数を出す正式 fixture の限定実行も行う。異常系を通常の成功 filter に混ぜない。smoke は6×5の正式測定に代えない。
-- C の判定必須: 通常 Streaming guard の必要集合、正式6条件×5反復、時間計測器の正の対照と byte-unavailable の synthetic 負例、独立 record/XML 照合、全 EditMode filter の回帰、Unity/runner 自然終了を実施する。全 EditMode は namespace だけで代用せず、raw XML の全 executed name と skip/inconclusive/fail を読む。inconclusive・skip・fail は pass に数えない。既知の25 VFX inconclusive が実際に現れた場合は、結果が出る前に過去の別 slice の owner 受容を適用せず、当該 raw XML・範囲・原因を提示して owner がこの slice の GO 可否を明示するまで NO-GO/未判定として停止する。結果がない段階では受容・拒否のいずれも推測しない。
+- B の早期確認: 現行 implementation head で10,000候補×160 Tickの smoke を実行し、runner の保持と同一 run の収束後50 Tick窓が成立するか確認する。以前の別 head の smoke は代用しない。byte 数値欄を含む合成 record の拒否、時間/照会数の不正・欠測負例、既知の同期 CPU 処理による時間計測器の正の対照、時間・照会数を出す正式 fixture の限定実行も行う。異常系を通常の成功 filter に混ぜない。smoke は6×5の正式測定に代えない。
+- C の判定必須: 通常 Streaming guard の必要集合、正式6条件×5反復、時間計測器の正の対照と byte 数値欄の合成 record 拒否、独立 record/XML 照合、全 EditMode filter の回帰（C で固定 head に対し1回だけ実行。B は代表条件の実疎通まで。適用除外は設けない）、Unity/runner 自然終了を実施する。全 EditMode は namespace だけで代用せず、raw XML の全 executed name と skip/inconclusive/fail を読む。inconclusive・skip・fail は pass に数えない。既知の25 VFX inconclusive が実際に現れた場合は、結果が出る前に過去の別 slice の owner 受容を適用せず、当該 raw XML・範囲・原因を提示して owner がこの slice の GO 可否を明示するまで NO-GO/未判定として停止する。結果がない段階では受容・拒否のいずれも推測しない。
 - C の独立照合: 判定担当が6条件×5反復×160 Tickの期待 record 集合・開始完了数・leaf 集合を固定条件から独立に導き、XML、生 TestContext.Out、step、runner/Unity exit、observation を照合する。6条件の正式 leaf は時間・照会数・構造・trace と全 run 完了が揃った場合だけ Passed になる。byte deferred 行は要求された marker と byte 数値欄の不存在を確認する。synthetic 正負例は通常成功 run と分けて検査する。
 - C': 判定 C と同一 commit の完全 diff、必要な試験 bundle、生 XML/raw records と機械照合を、C 所見・NO-GO 誘導を含めない blind bundle から監査する。C'/最終保存 bundle は同じ commit から作成する。C' には過去の発見 C 所見・判定 C 結論を渡さず、履歴上の証拠は検証対象に必要な場合の範囲を A3 で固定する。
 - 既存証拠の適用範囲: B4 `b4-normal-run.md` の 252/252 は旧実装 head の通常 Streaming suite の限定証拠、判定 C `judgment-c-final.md` は通常252/252と6条件の byte 陽性対照失敗の根拠、`allocation-spike-record.md` は API/thread の診断に限る。いずれも revision4 head の時間・照会数正式測定や全 EditMode を証明しない。新 head の判定用 bundle と raw result は C で新規取得し、Artifact Storage stage→別 fetch→期待 hash と全 entry の照合→必要 entry閲覧を確認して C' と次担当へ渡す。参照/hash の実値は取得案内だけに置く。
@@ -268,9 +277,9 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 
 ### 10.8 A2 入力と固定
 
-- A2 用 base: `a34d482c836cc25decba2f26ab9d6985b4293a75` の clean detached checkout。現 branch の可変 working tree は入力にしない。
-- A2 用 HANDOFF copy: §10.1〜§10.8 を含むこの文書の固定 copy。SHA-256 と固定先は、内容確定後に同一 PC の `handoff-guides/s-9-2/revision4-a2-packet.md` に記録する。
-- A1 で改訂する S-9 program §9 のスライス順・責務・限界は base には含まれないため、同時点の program 固定 copy も補助入力に含める。A2 packet にその固定先と SHA-256 を記録し、可変 source tree は入力にしない。
+- 影響再レビューの base: `a34d482c836cc25decba2f26ab9d6985b4293a75` の clean detached checkout。加えて implementation head `cde8872c98c958ef175aceee11e875117a091665` の固定 tree と、base→head の固定 diff を同じ入力に含める（外部レビューの指摘1）。tree SHA・diff の SHA-256 は取得案内 `handoff-guides/s-9-2/revision4-a2-latest-packet.md` に記録する。現 branch の可変 working tree は入力にしない。
+- A2 用 HANDOFF copy: §0・§10 を含む、この commit 時点のこの文書の固定 copy。SHA-256 と固定先は同じ案内 `revision4-a2-latest-packet.md` に記録する（以後の編集は新しい copy とする）。
+- A1 で改訂する S-9 program §9 のスライス順・責務・限界は base には含まれないため、同時点の program 固定 copy も補助入力に含める。同じ案内にその固定先と SHA-256 を記録し、可変 source tree は入力にしない。
 - A2 観点: (1) architecture gate は runner/measurement test/metrics の責務、依存、テスト可能性、既存 filter/record の副作用、byte slice 分離と program 順序を見る。(2) measurement/acceptance review は6×5×160の計時・照会出力、欠測と負例、全 EditMode/C/C' と証拠再利用の境界を見る。2担当には同じ base と同じ HANDOFF hash を渡し、互いの結果を見せない。目的レビューは目的/利用者の原文を変えていないため前 revision のレビューを再利用する。
 - 目的・利用者の改訂、C' 予約担当の使用、A3凍結、B/C/C' の実行はこの A1 packet に含めない。
 
@@ -294,3 +303,21 @@ A2 初回: architecture gate は GPT-5.6-Luna、measurement/acceptance review �
 | Measurement 10: byte unavailable の注入点と時間計測器の正の対照がない | 採用 | byte observer 自体を実行せず、synthetic unavailable marker を record/leaf 判定へ渡す test-only seam で非短絡を確認。時間計測関数は既知同期 CPU 処理の正の経過値を得る test-only positive control を設ける。どちらも正式測定値に混ぜない。 |
 
 この統合は測定結果や VFX suite の結果を仮定しない。設計変更の影響を受ける Architecture gate と Measurement/acceptance review を新しい固定入力で再レビューし、その後に PR 上で外部計画レビューを受ける。人間の A3 凍結承認と B 開始承認は未取得であり、ここでは記録しない。
+
+### 10.10 外部計画レビュー（PR #239 issuecomment-7428570401）の採否
+
+外部レビューは revision 4 A1 draft（head `894191f1`）を対象にした静的レビューで、A3 の owner 承認・Phase C/C' の GO を代行しない。以下は統合版（この commit）に対する採否と根拠である。現 head の code は `git show cde8872c:...` と grep で照合した。
+
+| 指摘 | 採否 | 統合内容・根拠 |
+|---|---|---|
+| 1. 固定入力に implementation head `cde8872c` の tree/diff を含める | 採用 | §10.8。base は差分の起点として残す。 |
+| 2. byte 依存が陽性対照だけでなく全経路に及ぶ | 採用 | 現 head の `StreamingPolicyMeasurementTests.cs` は、冒頭の陽性対照（L93〜96 付近）、`unavailable` 判定（L176〜182）、空区間（L254〜257）、各 Tick（L272〜276）、分布と raw record に byte API・値を使う。revision 4 の実装ではこれらを全て削除し、marker だけを出す。陽性対照だけを外す案は採らない。 |
+| 3. unused observer 注入基盤を要求していないか | 採用（計画から削除） | synthetic `unavailable` の test-only seam を削除。現 head に observer は無い。byte の有無は record validator の拒否で検査する（§10.4 負例）。 |
+| 4. 二重 full workload | 一部採用 | trace run を反復ごとから条件ごと1本（反復1の時間 run と組）に縮小。時間 run の5反復は維持する。時間と照会の受入は時間 run だけで完結し、trace は要求列と P/Q 一致の検査に限る。 |
+| 5. 不要な request recorder 再設計 | 採用（BeginTick/EndTick は作らない） | `StreamingRequestRecorder` は変更しない。要求は `controller.Tick` の呼出しでしか発生しないため、test の loop が `runner.Tick` の前後で件数を読めば Tick 境界になる。runner は時間の区間のため `Observation` に経過 ticks を加える（test-only）。 |
+| 6. revision 4 の優先範囲と残存する旧条件 | 採用 | §10.4 の適用表。GO 文・再開条件・§5 の byte 記述を明示的に置換する。 |
+| 7. leaf・filter と検証対象の整合 | 採用 | 負例・正の対照・record 拒否は既存 `S92_Aggregation` の本体に置き、通常 filter の期待集合を変えない。正式 leaf 名 `S92_AC5_6_Measurement` も変えない。 |
+| 8. 全 EditMode の適用除外と 25 VFX inconclusive の境界 | 採用（決定） | B は代表条件の実疎通まで。C で固定 head に対し全 EditMode を1回実行し、適用除外は設けない。理由: test-only でも Streaming の benchmark は既存の test assembly と同じ run で検証する共通経路であり、個別の除外は判定 C の証拠範囲を owner 承認なしに狭める。25 VFX inconclusive は結果が出る前に受容も拒否も決めず、raw XML を提示して owner 判断まで GO を保留する（§10.6 の規則を維持）。 |
+| 9. S-9-2-byte の直後着手と S-9-4a の非阻止 | 採用 | program §9 に bounded 試行（最大2経路、各々既知割当の正例確認まで）と、不成立でも S-9-4a を止めない規則を追記。 |
+
+判断の残り: 受入境界（I1〜I3・S1〜S3・時間・照会・構造・trace）は変えていない。人間の A3 凍結承認と B 開始承認は未取得で、この節は記録しない。
