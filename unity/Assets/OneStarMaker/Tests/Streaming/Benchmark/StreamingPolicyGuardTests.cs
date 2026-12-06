@@ -264,6 +264,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             public readonly List<string[]> Requests = new();
             public readonly List<string> IssueWaits = new();
             public readonly List<string> LoadWaits = new();
+            public StreamingBenchmarkMetrics.Result Window = null!;
         }
 
         private static void AssertTraceStates(IReadOnlyList<StreamingBenchmarkRunner.Observation> observations,
@@ -345,7 +346,10 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
                 }
             }
             var m = StreamingBenchmarkMetrics.Measure(observations, 0, 0, ticks - 1);
+            trace.Window = m;
             Assert.That(m.Valid, Is.True, m.Error);
+            TestContext.Out.WriteLine($"S92TRACE|{name}|window|start=0|end={ticks - 1}|complete={m.WindowComplete}|" +
+                $"outside={m.WindowOutside}|pendingAdd={m.WindowPendingAdd}|pendingRemove={m.WindowPendingRemove}|adds={m.WindowAdds}|removes={m.WindowRemoves}");
             TestContext.Out.WriteLine($"S92TRACE|{name}|summary|maxIssueWait={m.MaxIssueWait}|maxLoadWait={m.MaxLoadWait}|" +
                 $"stale={m.StaleCompleted}|reentered={m.StaleReentered}|staleTicks={m.MaxStaleTicks}|continuing={m.ContinuingIntervals}");
             foreach (var tick in m.Ticks)
@@ -375,6 +379,9 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             var waitMetrics = StreamingBenchmarkMetrics.Measure(wait.Observations, 0, 0, 7);
             Assert.That(waitMetrics.MaxIssueWait, Is.EqualTo(2));
             Assert.That(waitMetrics.MaxLoadWait, Is.EqualTo(4));
+            // A and B are pending for ticks 0–1 and 2–3 respectively; both are issued once.
+            Assert.That(wait.Window.WindowComplete, Is.True);
+            Assert.That((wait.Window.WindowOutside, wait.Window.WindowPendingAdd, wait.Window.WindowPendingRemove, wait.Window.WindowAdds, wait.Window.WindowRemoves), Is.EqualTo((0L, 4L, 0L, 2L, 0L)));
             var swapped = Trace("slot-wait-swapped", Candidates(("A", 1), ("B", 0)), new StreamingPolicySettings(2, 3, 1), 2, 3,
                 t => new[] { Vector3.zero }, 8);
             Assert.That(swapped.Observations[0].Q.PendingAdd, Is.EquivalentTo(new[] { "B" }));
@@ -396,6 +403,9 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             Assert.That(retain.Requests, Is.EqualTo(new[] { new[] { "add:A:0" }, Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>(), Array.Empty<string>() }));
             Assert.That(retain.IssueWaits, Is.EquivalentTo(new[] { "A@0=0" }));
             Assert.That(retain.LoadWaits, Is.EquivalentTo(new[] { "A@0=2" }));
+            // A is pending at 0–1, then remains within retain through tick 7.
+            Assert.That(retain.Window.WindowComplete, Is.True);
+            Assert.That((retain.Window.WindowOutside, retain.Window.WindowPendingAdd, retain.Window.WindowPendingRemove, retain.Window.WindowAdds, retain.Window.WindowRemoves), Is.EqualTo((0L, 2L, 0L, 1L, 0L)));
             var stale = Trace("stale-reentry", Candidates(("A", 0)), new StreamingPolicySettings(1, 2, 1), 2, 4,
                 t => new[] { new Vector3(t == 1 || t == 2 ? 100 : 0, 0, 0) }, 8);
             AssertTraceStates(stale.Observations,
@@ -415,6 +425,10 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             Assert.That(staleMetrics.StaleCompleted, Is.EqualTo(1));
             Assert.That(staleMetrics.StaleReentered, Is.EqualTo(1));
             Assert.That(staleMetrics.MaxStaleTicks, Is.EqualTo(3));
+            // A is outside retain only at 2; Add is pending at 0–1 and 5–6,
+            // Remove at 1–4, with Add requests at 0 and 5 and Remove at 1.
+            Assert.That(stale.Window.WindowComplete, Is.True);
+            Assert.That((stale.Window.WindowOutside, stale.Window.WindowPendingAdd, stale.Window.WindowPendingRemove, stale.Window.WindowAdds, stale.Window.WindowRemoves), Is.EqualTo((1L, 4L, 4L, 2L, 1L)));
         }
     }
 }
