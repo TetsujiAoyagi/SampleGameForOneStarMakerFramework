@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice。status: revision 4 判定 C NO-GO。owner は今回の VFX 25 件を受容済み。全 EditMode の別 failure と observation 欠測を分離し A1 に戻す。revision 3 は凍結済みのまま履歴で、その実装は Phase C 判定 NO-GO（byte allocation 経路未成立）と allocation 原因探究スパイク完了まで記録済み。revision 4 の A2 初回と影響観点の再レビュー、PR #239 外部計画レビューの採否は §10.9〜§10.12 に記録。
-- branch: `codex/streaming-s9-2`。統合後の implementation base: `163181e0dae0e64b5522ed23fff5d68e21098c6c`。implementation head: `ae3fdf2d64691560621bcc89d28a2125da36a632`。旧判定の implementation base / head は `a34d482c836cc25decba2f26ab9d6985b4293a75` / `30c75825932fd12b9f91995a8cd5286aa6a0b1c0` のまま保持する。
+- branch: `codex/streaming-s9-2`。統合後の implementation base: `163181e0dae0e64b5522ed23fff5d68e21098c6c`。implementation head: `cfb519f69cc49e70db3622cda73409591f7a60a4`。旧判定の implementation base / head は `a34d482c836cc25decba2f26ab9d6985b4293a75` / `30c75825932fd12b9f91995a8cd5286aa6a0b1c0` のまま保持する。
 - 再開調査（2026-12-06）: PR #244 を含む `develop` `163181e0dae0e64b5522ed23fff5d68e21098c6c` を `ae3fdf2d64691560621bcc89d28a2125da36a632` に競合なく統合した。#244 は旧 failure の test を固定時計を使う正値・ゼロ対照へ変更したが、旧 run の elapsed は欠測のままで、旧 failure の根因を確定したものではない。旧証拠の head と NO-GO は変更しない。統合後の Streaming 差分はないが Content その他の変更も入るので旧全件結果を統合後の検証としない。
 - 次の担当: 統合 head の差分と既存レビューの再利用範囲を評価し、flow.md の検証前の独立レビューを揃える。判定担当は別 session で、凍結条件の通常 Streaming、formal、全 EditMode と独立照合を observation と生証拠付きで取得する。全 EditMode の1回制限は固定 head ごとに適用し、旧 head での失敗を新 head の成功に書き換えない。独立照合を script で行うなら隔離環境・合成 fixture の条件を先に満たす。C' は必要な検証が成立した後。今回の統合だけで GO としない。
 - 再開時の受取確認: 旧判定と elapsed 限定診断2件の bundle を別 fetch し、期待 hash 検証は全件 complete。旧判定と logged 診断の記録を確認した。検証前の独立レビューは盲検 packet と取得案内を未用意のため未着手。統合 commit をレビュー対象にするときは checkout HEAD と固定入力を揃え、凍結 snapshot、所見を含まない B 結果、完全 diff、T0/T1 を用意してから再依頼する。
@@ -21,6 +21,8 @@
 - A3 凍結記録（revision 3 以前、履歴）: owner が 2026-12-04 に計画確認後の凍結と B 開始を承認。revision 2 は B 限定の早期疎通経路を追加、revision 3 はその実行で判明した通常 filter を変更する。受入境界は変えない。revision 3 Phase A snapshot と B 早期疎通の原記録、B の限定検証記録はローカル固定済み、受取未確認。取得案内は同一 PC の `handoff-guides/s-9-2` にあり、旧通常 XML を含む早期疎通と B 限定検証の双方を次担当に渡す。Phase B result（B4 通常 filter run）の XML・step・Unity log・observation・runner stdout/stderr は Artifact Storage にローカル固定し、B 担当が fetch と期待 hash 照合を確認した。発見 C 担当も fetch・期待 hash 照合・閲覧を確認済み。判定 C evidence は同じ取得案内から fetch・期待 hash 照合・必要な XML、step、log、observation、独立チェック記録の閲覧まで完了した。C' blind bundle は未生成（NO-GO のため停止）。
 - allocation 原因探究スパイクの次担当票: `handoff-guides/s-9-2/allocation-spike-record.md`。このスパイクは判定 C の NO-GO を変更せず、正式測定・全 EditMode 回帰・C'・merge を実行しない。原結果の取得案内、期待 hash、fetch 検証結果はこの案内に分離して記録した。
 - 途中修正の由来: 前 B session（Codex / OpenAI、モデル詳細は未確認）が `StreamingPolicyGuardTests.cs` に 14 行を追加後、利用上限で中断した。同 session の実行記録に適用差分と作業ツリーの blob `7b9f19c232e97c5c4921fec60183f0cbc06c3fe5` が一致し、該当 session の稼働 process は確認されなかった。元の引継ぎ commit は `6c290e673566a6f2633aeb59fa8fccd39f7d6196`、元の implementation head は `50acf5e51f3dd759340766094d641fea38728472`。この途中修正は未判定であり、発見 C・判定 C の証拠ではない。
+
+- 引継ぎ票（Tick 境界修正）: 次担当は指摘担当による修正差分レビュー。実装 head は上記、引継ぎ commit はこの票の commit。凍結条件に合わせ move の記録と分布を Tick 0〜15 / 16〜c に揃えた。T0 と凍結通常 filter の限定 T1 は完了、原記録は同一 PC の取得案内 `handoff-guides/s-9-2/tick-boundary-phase-b.md` から取得する。ローカル固定・送信側 fetch 確認済み、受取側確認は未実施。判定 C・正式測定・全 EditMode・証拠監査・merge は未実施。PR 更新と push は依頼により待機。
 
 ## 1. 目的と対象外
 
@@ -156,6 +158,8 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 - A3 統合: Codex / OpenAI。PR #239 の owner 外部再レビューは revision 1 を支持。owner の今回の指示に従い限定疎通経路を追加し、上記の固定版再レビューを反映して revision 2 を凍結した。revision 3 の経路変更は受入境界を変えず、owner の今回の凍結・B 開始の承認と上記差分レビューに基づき凍結する。Phase A のレビューは実装・測定の証拠ではない。
 
 ## 6. Phase B 実装結果
+
+- Tick 境界の差し戻し修正: move の分布と Tick 記録を共通判定で 0〜15 moving、16〜c converging とし、c=16 の収束 1 標本と c=30 の区間・50 Tick 窓を検査。contract audit 0 errors、docs audit 0 errors（既存警告 2）、offline .NET 5 suite 成功、diff check 成功。凍結通常 filter は 252 Passed、failed / inconclusive / skipped 0、測定 Explicit なし。Unity および runner 自然終了・exit 0。先行する単一 leaf run も 1 Passed だが凍結 T1 と数えない。正式測定・全回帰・判定 C は行っていない。
 
 ### revision 4 Phase B（2026-12-05）
 
