@@ -5,28 +5,27 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-4。分け方の判断は §2.5）
-- status: `A`（A3 統合案 rev.2。外部計画レビュー 1 巡目と、判定 C の答え分けの見直しを反映。凍結の前）
+- status: `B`（Phase A revision 3 で凍結。Phase B の前）
 - branch: `claude/content-unit-overlay`（`develop` の `0ab96e51` から切った。PR の base は `develop`）
 - implementation base commit: `0ab96e51`（`develop`、2026-12-06。S4-4b-3 の merge（PR #243）の後）。Phase B は開始の時の `develop` に base を取り直す（§4）
 - implementation head commit: `未固定`
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: 承認者 owner（root）、2026-12-06、対象 Phase A revision 3（この記録を含む commit の本文）。根拠: PR #246 の外部計画レビュー 2 巡目が blocker なしで凍結を推奨し、その局所の補完 2 件（§2.7 の E1 の表の行と既定の出口、record の逐次の書き方）と照合の試行の読みの分かれ（§5.1）を本文で閉じた。owner がチャットで「Blocker なし、凍結しよ」と指示した
 - risk: `high`（program の行のまま。公開の口（`ContentUnitAcquisition`・`ContentOverlayPlanner`）に member を足し、起動の設定の契約（key の排他と新しい key）を変え、session の層・影・解除の順と、gate の延長に上書きの層を足す）
 - owner: root（依頼者）
 - created: 2026-12-06
 - expires: 2027-01-31、または Phase D で harvest・削除した時点
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」「単位に分けた revision の登録」「単位の追加」「単位の索引と取得」、[18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「上書きの build と逆引き」と §4「単位に分けた build」（:195 の「Editor の Play の入口と SampleGame は単位を使わない」は S4-4b-3 の後から古い）、[35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「単位に分けた revision の入口」の「重ねる経路」、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7（上書きの起動の設定と単位の起動の設定の排他）、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §5.3・§8 の S4-4b-4 と後続の行、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（単位の base に上書きを重ねた Play の実測）
-- Phase A snapshot の取得案内・状態: 不要の見込み（A3 凍結 script・機械向けの期待値 file を置かない。合成の場合と期待の答え、誤った実装の patch の M-1〜M-21 は本文 §5 にあり、判定 C の照合 script と patch は判定 C が凍結版の本文から書く）。A3 で確定する
+- Phase A snapshot の取得案内・状態: 不要（A3 で確定。A3 凍結 script・機械向けの期待値 file を置かない。合成の場合と期待の答え、誤った実装の patch の M-1〜M-21 は本文 §5 にあり、判定 C の照合 script と patch は判定 C が凍結版の本文から書く）
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の外部計画レビュー 2 巡目（1 巡目の反映の確認。§5.1 の B-1〜B-5 と C-1〜C-10）。その後に照合の試行（§5）をして、owner の凍結を受ける。
-  - 引き継ぐ commit: この票を含む commit（SHA は PR の状態ブロックで渡す）。implementation head は `未固定`。
-  - 読む範囲: 本書の全節。
-  - 必要な権限: repo の読みだけ（反映は主担当が commit）。Unity・Artifact Storage・資格情報は要らない。
-  - 停止規則: 外部計画レビューの 2 巡目以降の指摘が計画を止められるのは、常時契約への違反か、不変条件を破る具体的な順序を示した時か、判定 C の答えが §2.7 の表の外へ出る（否定が未判定・肯定へ落ちる）具体的な観測を示した時だけ（flow.md「計画の外部レビュー」）。
-  - 引き渡さないもの: なし。
-
+  - 次の Phase・役割: Phase B（実装）。開始の時に `develop` に base を取り直し（§4）、§4 の順序で D-1〜D-11 を実装し、§5 の offline の test と実機の case の driver（`tools/s44b4-content-unit-overlay.ps1`、`ContentUnitOverlayCases`）と record の書き方（JSON Lines の逐次の追記）を作る。
+  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は `未固定`。
+  - 読む範囲: 本書の全節。§5.1 は採否の経緯で、実装の正は §2〜§5 の本文。
+  - 必要な権限: repo の読み書きと commit・push（branch `claude/content-unit-overlay`、PR #246）。Unity Editor のコンパイル確認と対象を限定した Editor 操作はしてよい（osm-unity-editor）。Unity の batch test と実機の case の実行・判定は判定 C の責任で、B は実行しない。Artifact Storage・資格情報は要らない。
+  - 停止規則: §4 の差し戻しの条件（§3 に無い公開の型・member・状態・依存・asmdef の参照が要る、D-5 の R が閉包の和から決まらない、起動の段で供給を待てない）か、本文と code・他の文書が衝突した時は実装を止めて Phase A に戻す。新しい事実は先に分類する（phases-and-handoff.md「新しい事実の分類」）。B の出口で commit・push し、§0 の implementation head と票を書き、PR の状態ブロックを更新する。次の担当は動作確認（§5「操作・実行時・目視の検証経路」の E1 を 1 回、B 以外の実行担当）。
+  - 引き渡さないもの: 照合の試行の script と合成の record（凍結の前の版に対して作った物。判定 C は凍結版から書き直す）。
 ### 実測の方法
 
 - base `0ab96e51` の main checkout（clean）で code と文書を読んだ。行数は `wc -l`。Unity は起動していない。
@@ -98,7 +97,7 @@
 - **D-5 上書きの要る単位の導出。** 計画が `BuildRequired` の時、記録の和から次の集合を作る: 上書きに入れる root の asset の GUID と、編集の検出（`ContentOverlayEditDetection`）が `Changed`・`Moved` とした asset の GUID の和を G とし、単位ごとの記録の閉包（その単位の全ての root の閉包の asset の和。単位の directory に写る物はこの和に入る）が G と交わる単位の集合を R とする。起動の組 = WithAncestors(bootstrap ∪ R)。記録の和が `Present` でない時（D-3 の `Missing`・`Unsupported`・`Invalid`）は R を索引の全ての単位にする（要るか示せない時は少なくしない）。導出は記録の和と別の internal static `ContentUnitOverlayRequirement`（新しい file）に置く（記録の和は publish の形式に従い、R は Unity の登録の事実（E1 の答え）に従って変わる。E1 が否定された時の後退先も R だけを変える）。計画の結果（`ContentOverlayPlan`）に単位の base の時だけ `RequiredBaseUnits`（起動の組そのもの。bootstrap の組を含み、登録の順）を持たせる。理由: 後から足した単位が上書きの版を隠すのは、その単位の directory に上書きと同じ id の物がある時だけで、単位の directory の中身は閉包の和で決まる（18 章 §4。開発の複製は直接参照する単位の全てに写る。閉包は推移的なので、編集した asset に依存する物を持つ単位は編集した asset の写しも持つ）。上書きの root と同じ id の物（root の asset の写し）と、編集した asset の写し（作り直せない root の単位に写っていても）を持つ単位が R に入るので、R の外の単位を後から足しても、上書きの root と編集した asset の版は変わらない。R の外の単位が持つ編集していない共有の asset の写しは、後から足すと id で引く経路がその単位の写しになりうるが、値は base と同じで、実体の同一性は今の契約でも保証しない（13 章「単位に分けた revision の登録」の「保証しないこと」）。script をまとめた file は単位の間で native の id が衝突し bytes が違う（S4-4b-0 の D1）が、閉包の asset ではないので G・R に数えない。単位を後から足しても script を持つ物の class と値が正しかったのは S4-4b-0 と S4-4b-2 の実測の範囲で、上書きの層の上に足した形は E1 の `GroupData` の欄が測る。上書きだけが使う script の型（base に無い型）は測らない（§2.8）。
 - **D-6 起動は bootstrap の組を登録し、供給で起動の組の残りを足してから上書きを足す。** 起動の key に `content:unitOverlayBaseUnits`（起動の組から bootstrap の組を除いた単位の名前を登録の順に `,` で連ねた値。明示の空文字は「残りなし」）を足す。**単位の上書きの key は 3 つの組で、欠けを空と読まない（fail closed）。** key の組み合わせの判定は `ContentUnitStartup.Decide` に集め、新しい key の存在も「単位の設定がある」の判定に入れる（今の `present` の集合に足す。新しい key だけの config が `None` に落ちて目的 build の判定へ流れないため）。判定の表（上から順に当てる。拒否は全て `Rejected` で起動の失敗）:
 
-  | 単位の 6 key | `editor:contentOverlayPath`・`editor:contentOverlayIdentity` | `content:unitOverlayBaseUnits` | 答え |
+  | 単位の 6 key（どれか 1 つでもあれば「在る」。今の `present`） | `editor:contentOverlayPath`・`editor:contentOverlayIdentity` | `content:unitOverlayBaseUnits` | 答え |
   |---|---|---|---|
   | 無い | どちらも無い | 無い | `None`（今のまま。上書きの判定・目的 build の起動へ進む） |
   | 無い | 任意 | 在る | `Rejected`（新しい key は単位の起動の key） |
@@ -168,12 +167,12 @@
 
 ### 2.7 判定定義と停止規則
 
-判定 C の答えは軸ごとに 3 つ: **成り立つ**、**成り立たない**（NO-GO。戻り先つき）、**分からない**（証拠不足。NO-GO で、設計の答えにしない）。**分からないは「製品の観測まで届かなかった」時だけ**に限る。製品の操作が始まった後の失敗・例外・停止・Unity の異常終了・どの版でもない値は、同じ case の対照が成り立っている限り「成り立たない」に入れる（測りたい否定を未判定へ逃がさない）。逆に、対照が崩れた case の主の欄からは、成り立つとも成り立たないとも答えない。
+判定 C の答えは軸ごとに 3 つ: **成り立つ**、**成り立たない**（NO-GO。戻り先つき）、**分からない**（証拠不足。NO-GO で、設計の答えにしない）。**分からないは「製品の観測まで届かなかった」時だけ**に限る。判定 C は case ごとに、分からないの条件を先に当て、当たらない時に成り立つ・成り立たないの表を当てる。製品の操作が始まった後の失敗・例外・停止・Unity の異常終了・どの版でもない値は、同じ case の対照が成り立っている限り「成り立たない」に入れる（測りたい否定を未判定へ逃がさない）。逆に、対照が崩れた case の主の欄からは、成り立つとも成り立たないとも答えない。
 
 | 軸 | 成り立つ | 成り立たない | 分からない（証拠不足） | 分からない時の出口 |
 |---|---|---|---|---|
-| D・P・R・E（offline） | AC の小項目ごとに判定 C の表が test の完全名を結び、全 EditMode 回帰の XML でその test が `Passed`。小項目に名指しした M の patch を当てると名指しの test が赤 | 小項目の test が `Failed`（§5 の既知の受容の signature に当たらない失敗は全て含む） | 小項目に test が無い・XML に無い・`Passed` でない（`Inconclusive`・`Skipped`・`Ignored`）。名指しの M の patch で名指しの test が赤にならない（その test は誤った実装を区別できない） | B に戻して test を足すか強める |
-| X（実機 E1〜E4） | case の record の全ての欄が §5 の期待と一致 | 対照の欄が期待どおりの case で、主の欄が期待と違う、製品の要求の開始の行の後に結果の行が無い、値がどの版でもない。戻り先は下の E1 の表と、E2〜E4 は実装の欠陥（B） | record が無い。製品の操作の前（fixture の build・publish・取得・patch の適用）で止まった。対照の欄が期待と違う。E1 の (b) の読みが native へ行っていない（cache・台帳から返った） | B（driver と case は B の成果物）に戻して直す。対照が崩れた理由が製品の振る舞いと示されたら「成り立たない」へ移す |
+| D・P・R・E（offline） | AC の小項目ごとに判定 C の表が test の完全名を結び、全 EditMode 回帰の XML でその test が `Passed`。小項目に名指しした M の patch を当てると名指しの test が赤 | 小項目の test が `Failed`（§5 の既知の受容の signature に当たらない失敗は全て含む）。戻り先は B | 小項目に test が無い・XML に無い・`Passed` でない（`Inconclusive`・`Skipped`・`Ignored`）。名指しの M の patch で名指しの test が赤にならない（その test は誤った実装を区別できない） | B に戻して test を足すか強める |
+| X（実機 E1〜E4） | case の record の全ての欄が §5 の期待と一致 | 対照の欄が期待どおりの case で、主の欄が期待と違う、製品の要求の開始の行の後に結果の行が無い、値がどの版でもない。戻り先は下の E1 の表と、E2〜E4 は実装の欠陥（B） | record が無い、または製品の要求の開始の行が 1 つも無い。製品の操作の前（fixture の build・publish・取得・patch の適用）で止まった。測定の土台の条件が崩れた（E1 では 3 つの Play の上書きの identity と digest が等しくない）。対照 (a) の値が期待と違うのは土台の崩れではなく、E1 の表の最後の行（成り立たない）で読む。E1 の (b) の読みが native へ行っていない（cache・台帳から返った） | B（driver と case は B の成果物）に戻して直す。対照が崩れた理由が製品の振る舞いと示されたら「成り立たない」へ移す |
 | 機械検査（AC-X2） | 通る | 違反 | 走っていない・出力が無い | 走らせる |
 
 - record（case の JSON）と XML が完成していれば、その後の Unity の終了の stall は答えを変えない（[Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)。止めた run も証拠に入れる）。
@@ -182,13 +181,18 @@
 
   | (a) | (b) の値 | (b) の native の記録と offline | (c) | 答え | 戻り先 |
   |---|---|---|---|---|---|
-  | 上書きの版 | 上書きの版 | load は上書きの native が受けた | 上書きの版 | 成り立つ | — |
+  | 上書きの版 | 上書きの版 | load は上書きの native が受け、登録の順が（起動の組 → 上書き → `U2`） | 上書きの版 | 成り立つ | — |
+  | 上書きの版 | 上書きの版 | 同上 | 上書きの版でない・例外・結果の行が無い | D-1 の主の問いは肯定。ただし必須の後退先の診断と S6（同じ process の次の Play）が成り立たないので、軸 X は成り立たない | NO-GO。B で調べる（原因を断定する証拠が無ければ原因未確定のまま） |
+  | 上書きの版 | 上書きの版 | load を単位の native が受けた、または登録の順が違う | 任意 | 成り立たない。値が合っても契約（D-6 の順・D-8 の解決）に反する実装の欠陥で、値だけで GO にしない | B |
   | 上書きの版 | base の版 | load は上書きの native が受け、登録の順が（起動の組 → 上書き → `U2`）、上書きの登録は成功してその root に key がある。同じ head で AC-R3・AC-R4 が成り立つ | 上書きの版 | 成り立たない。Unity の事実「同じ id の root を持たない単位を上書きの上に足すと、上書きの root が隠れる」で、後退先が回復することも同じ case で示された | NO-GO。program に事実と後退先（§2.2 の (i)。R を全単位にする `ContentUnitOverlayRequirement` の変更）を書き、Phase A の新しい revision（担当が勝手に後退先を実装しない） |
   | 上書きの版 | base の版 | 同上 | 上書きの版でない | 成り立たない、原因未確定（後退先でも回復しない） | NO-GO。Phase A の新しい revision で原因を調べる所から。program に Unity の制約として確定して書かない |
   | 上書きの版 | base の版 | load を単位の native が受けた、登録の順が違う、上書きの登録が失敗、AC-R3・AC-R4 のどちらかが成り立たない | 任意 | 成り立たない。実装の欠陥（解決・route・起動の順） | B |
   | 上書きの版 | どの版でもない・例外・結果の行が無い | 任意 | 任意 | 成り立たない、原因未確定 | B（切り分けて、Unity の事実なら上の 2 行目の条件を満たす証拠を揃えて Phase A へ） |
   | 上書きの版でない | 任意 | 任意 | 任意 | 成り立たない。後から足す単位の無い Play で上書きが出ないので、D-1 の問いでなく単位の base に重ねる形の実装の欠陥 | B（B が Unity の事実と示したら Phase A） |
 
+  | 上の行のどれにも当たらない観測済みの期待との不一致 | | | | 成り立たない、原因未確定（既定の出口） | B |
+
+  **2 つの問いを混ぜない:** 判定 C の答え（成り立つ・成り立たない・分からない）は「機能が成り立つか」で、表の「Unity の事実・実装の欠陥・原因未確定」は「なぜ成り立たないか」の分類である。原因の分類に証拠が足りない時は原因未確定と書き、答え（成り立たない）を分からないへ下げない。
   版の見分け: `TexU1` は幅と画素の SHA-256（patch が両方を変える。S4-4b-1 の記録の形）、`GroupData` は class（`== null` でなく期待の型）と値の欄。base の版でも上書きの版でもない値は「どの版でもない」。E1 が期待どおりなら、この問いは「成り立つ」で閉じる。
 - **E2〜E4 と S6:** 後から足す単位を測る問いを持たない（E2・E3 は起動の組が全単位、E4 は上書きなし）ので、欄の不一致は実装の欠陥（B）。E3 の `SceneU2` の直接参照が base の版なのは期待（I1 の例外）で、上書きの版なら作り直せない root の契約を破る実装の欠陥。
 - **停止規則:** 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
@@ -273,29 +277,30 @@
   - **E4（編集なしで計画が `NotRequired`）:** 期待: 上書きの key を置かず、単位の Play で `SceneU1` を要求すると `Group`・`U1` が足される（S4-4b-3 と同じ）。経路 Built + open scenes の route は AC-E4 の offline の test が持つ（実機の case にしない）。
   - 各 case の終わりに close の後の native の一覧 0 件。E1 の (a)〜(c) は同じ process の続く Play で、(b) の後の (c) が成り立つことが S6（同じ process の次の Play（上書きあり））を兼ねる。
   - 記録の欄（case ごとの JSON。Play ごとに分ける）: 計画の状態・上書きの root（`NotInBase` の印を含む）・作り直せない root と理由（単位と目的 build の両方）、`RequiredBaseUnits` と起動の key の全ての値、上書きの identity と directory の digest、登録の順（D-7 の台帳の snapshot の読み口と native の包みの登録の列の両方）、上書きの層の登録の成否とその root の key、要求ごとに開始と結果の行（通し番号つき。例外は型と文言）・load を受けた native の名前と entry・「その要求が native へ行ったか（cache・台帳から返ったか）」・解決が選んだ層と供給元・値（版の見分けの欄）・実体の同一性、起動の後の供給の組の記録、close の後の一覧の件数。
+- **record の書き方（異常終了でも否定を残す）:** case の record は、通し番号つきの行を 1 行ずつ追記して flush する形（JSON Lines）で書き、Play の開始、各要求の開始と結果、各 Play の終わりをその時点で file に残す。終わりにまとめて書く形にしない（(a) の結果を残した後に (b) の要求の開始の直後で Unity が異常終了すると、まとめて書く形では開始の行ごと失われ、成り立たないが「record が無い」（分からない）へ消える）。判定 C は、開始の行があり結果の行が無い要求を「結果の行が無い」と読む（§2.7）。
 - **判定 C が証明する範囲と、残す実証:** 実機の case は製品の計画・上書きの build・起動の関数（`Install` の (1)(2)）・session・route・供給・native を通す。通らないのは、Save と Refresh、SampleGame の上書きの段の `Prepare`（SampleGame の `SceneResourceMap` を読むので合成 fixture を選べない）、入口の ledger と `PurposeLaunchSettings` の置く値から config を読む initializer の数行（`onInstalled` の lambda と 2 つの log の行）、実際の Play ボタン。これらは offline の test が持つ: 入口の判定・置く値・1 回の ledger・record（AC-E1・AC-E2。今の入口の test の形）、key の値の関数（AC-E2）、key の判定の表（AC-R5 の (b)）、配線の行（AC-R5 の (d)）。入口と起動は key の名前と値の関数を Framework の 1 か所で共有するので、間の受け渡しは offline の両側の test で閉じる。実際の Play ボタンで単位の base に上書きを重ねた Play を通す実証は、SampleGame が単位で遊べるようになる S4-4b-5 に送る（§2.8）。Built + open scenes の実機の Play も同じ理由で S4-4b-5 に送り、本スライスは AC-E4 の offline の置く値と route の test で閉じる（複製の供給元は initializer の `WireContentResolution` が Editor の時だけ作り（:916-926）、実機の case は initializer を通らない）。
 - **誤った実装の patch の検査（判定 C。凍結版から判定 C が書く。期待: 各 patch で名指しの test か E の欄が赤）:** M-1 R を上書きの root の持ち主の単位だけにする（E3・AC-P3 の R-B が赤）。M-2 起動が上書きを先に足し、起動の組の残りを後で足す（E1・E3・AC-R5 が赤）。M-3 解決で単位の層を先に引く（AC-R4 の (a)・E2 が赤）。M-4 影を `common` の層だけで計算する（AC-R2 が赤）。M-5 上書きの root の id を `_nativeIds` に足さない（AC-R3 が赤）。M-6 照合の digest を bootstrap の単位の manifest の digest にする（AC-R1・AC-P4 が赤）。M-7 記録の和で 1 つの単位の記録だけを読む（AC-P1 が赤）。M-8 記録の和が `Missing` の時 R を空にする（AC-P2 の (a)・R-E が赤）。M-9 上書きを台帳の先頭に入れる（AC-R6 の (a) が赤）。M-10 起動が上書きの層の失敗を握って単位だけの Play に入る（AC-R5 が赤）。M-11 `StoreUnitRecordsAsync` が受信した bytes の自前の hash で照合する（AC-D1 が赤）。M-12 入口が `NotRequired` でも上書きの key を置く（AC-E2 が赤）。M-13 記録の和で group を比べて矛盾にする（AC-P1・AC-P2 の (b) が赤）。M-14 上書きに `Full` だけがある key で未登録の単位を待たずに上書きの `Full` を返す（AC-R4 の (e) が赤）。M-15 `Install` が `onInstalled` を起動の段の待ちの後にだけ呼ぶ（AC-R6 の (d) が赤）。M-16 G を `Changed`・`Moved` だけから作る（AC-P3 の R-F が赤）。M-17 記録そのものが無い単位を版 0 と読む（AC-P2 の (c) が赤）。M-18 上書きの 2 key があり新しい key が無い config を空の集合と読む（AC-R5 の (b) の欠けと明示の空の対照が赤）。M-19 新しい key の存在を `present` に入れず、新しい key だけの config を `None` にする（AC-R5 の (b) が赤）。M-20 `FormatWired` が上書きのある単位の route で `route.Provider` を読む（AC-R5 の (d) が赤）。M-21 上書きの native を `_backendFor` でなく `UnityContentDirectoryBackend` で作る（AC-R1 の fake の native の登録の一覧が赤）。M の検出の根拠は振る舞いの test の失敗に置き、順序の assert に置かない（program「S4-4b-3 から移送した入力」の (2)）。M を判定 C の実行担当の worktree（HANDOFF だけが違う commit）で流した時は、元の head との差が HANDOFF だけである `git diff --stat` を evidence に入れる（同 (1)）。構造レビューと機械検査の生の出力を evidence bundle に入れる（同 (3)）。
 - **照合の方式:** 判定 C の offline 実行（判定 C が凍結版の本文から照合 script を書く）。合成の場合の期待（A3 で凍結）:
 
-| 場合 | 条件（記録の和の root: `common` の `ProbeState`、`Boot` の `Boot`・`TexCommon`、`Group` の `GroupData`、`U1` の `SceneU1`・`TexU1`、`U2` の `SceneU2`・`TexU2`。閉包は fixture の参照どおり） | 期待 |
+| 場合 | 条件（記録の和の root: `common` の `ProbeState`、`Boot` の `Boot`・`TexCommon`、`Group` の `GroupData`、`U1` の `SceneU1`・`TexU1`、`U2` の `SceneU2`・`TexU2`。閉包は fixture の参照どおり（`SceneU1`・`SceneU2` → `TexCommon`、`GroupData`・`ProbeState` → 同じ script、`Boot` は `TexCommon` を参照しない）で、他の単位の root の asset も越えて続く。索引の単位の並び（登録の順）は `common`・`Boot`・`Group`・`U1`・`U2`。bootstrap の組は `{common, Boot}`（`Boot` と祖先）） | 期待 |
 |---|---|---|
 | P-A | 編集なし | `NotRequired`、上書き root なし、作り直せない root なし |
 | P-B | `TexU1` を変更 | `BuildRequired`、上書き `{TexU1}`、作り直せない なし |
 | P-C | `TexCommon` を変更 | `BuildRequired`、上書き `{TexCommon, SceneU1, SceneU2}` |
 | P-D | `TexCommon` を変更、`U2` の source なし | `BuildRequired`、上書き `{TexCommon, SceneU1}`、作り直せない `{SceneU2: SourceAbsent}` |
-| P-E | 手元に新しい root `TexNew` を `Group` の folder に足す（宣言の選択に入る） | `BuildRequired`、上書き `{TexNew}`（`NotInBase` でなく上書きに入る。今の目的 build の規則と同じ） |
+| P-E | 手元に新しい root `TexNew` を `Group` の folder に足す（宣言の選択に入る） | `BuildRequired`、上書き `{TexNew}`（`NotInBase` の印つきで、拒まれずに上書きに入る。今の目的 build の規則と同じ） |
 | P-F | `U2` の閉包の記録が版 0（`sourceFiles` はある）、`TexU1` を変更 | 同じ状態の目的 build（閉包の記録だけ版 0）と同じ分類（`RecordMissing` の規則）。上書きに `TexU1` が入る |
-| P-G | offline の `OverlayPlanWorld` だけの場合: base で `U1` の root の依存（root でない asset）だった `X` を、手元の選択で新しく root に選ぶ。編集なし | `BuildRequired`、上書き `{X}`（`NotInBase`） |
-| R-A | P-B | `{common, Boot, Group, U1}` |
-| R-B | P-D | 全単位 `{common, Boot, Group, U1, U2}`（`U2` は `TexCommon` の写しを持つ） |
+| P-G | offline の `OverlayPlanWorld` だけの場合: base で `U1` の root の依存（root でない asset）だった `X` を、手元の選択で新しく root に選ぶ。編集なし | `BuildRequired`、上書き `{X}`（`NotInBase`。`X` を参照する root は編集が無いので作り直さない） |
+| R-A | P-B | `{common, Boot, Group, U1}`、key の値 `Group,U1` |
+| R-B | P-D | 全単位 `{common, Boot, Group, U1, U2}`（`U2` は `TexCommon` の写しを持つ）、key の値 `Group,U1,U2` |
 | R-C | P-A | 出さない |
-| R-D | P-E | `{common, Boot}`（`TexNew` はどの単位の閉包にも無いので R は空で、起動の組は bootstrap の組だけ。folder の持ち主の単位 `Group` は入らない） |
-| R-E | P-F | 全単位 |
-| R-F | P-G | `{common, Boot, Group, U1}`（`X` は `U1` の閉包に在る） |
+| R-D | P-E | `{common, Boot}`（`TexNew` はどの単位の閉包にも無いので R は空で、起動の組は bootstrap の組だけ。folder の持ち主の単位 `Group` は入らない）。key の値は明示の空文字 |
+| R-E | P-F | 全単位、key の値 `Group,U1,U2` |
+| R-F | P-G | `{common, Boot, Group, U1}`（`X` は `U1` の閉包に在る）、key の値 `Group,U1` |
 
   起動の組は `RequiredBaseUnits` に bootstrap の組を足した値ではなく、`RequiredBaseUnits` 自身が WithAncestors(bootstrap ∪ R) である（D-5）。`content:unitOverlayBaseUnits` はそこから bootstrap の組を除いた値（D-6）。
 - **判定 C の照合 script:** 判定 C の offline 実行。機械向けの期待値 file を git にも Phase A snapshot にも置かない（上の表が人間の読む正本）。
-- **照合の試行:** A3 で凍結の直前に行う（phase-a.md）。
+- **照合の試行:** 実施済み（§5.1 の末尾）。
 - **機械検査:** `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`、offline の .NET テスト（CI）。
 - **操作・実行時・目視の検証経路:** 上の実機の case の driver を判定 C の実行担当が流す（画像の判断なし。値と同一性の比較だけ）。動作確認は Phase B の head で E1 を 1 回（B 以外の実行担当）。
 - **未知の操作経路:** 起動の段で供給の取得を待つこと（D-6）は今の起動に無い。未確認。初回確認は Phase B の offline の起動の test と動作確認の E1。不成立なら §4 の差し戻しの条件。
@@ -336,7 +341,7 @@
 
 - **影響する A2 観点の再レビュー:** 外部計画レビュー（Draft PR）の 1 巡目が全体を読むので、A2 の観点を A3 の統合案でもう一度回さない。阻害の 2 件（A-1・A-2）は指摘した担当の直し方どおりで、他の担当の観点を変える内容ではない。
 - **A3 統合担当・モデル:** 本 session（Claude Opus 5.5）。
-- **照合の試行:** 未実施（phase-a.md のとおり、外部計画レビューの反映の後・凍結の直前に行う）。
+- **照合の試行:** 実施済み。結果はこの節の末尾。
 
 #### 外部計画レビュー 1 巡目（PR #246 のコメント、2026-12-06、rev.1 `6d1c03c5`）と rev.2 の採否
 
@@ -366,6 +371,26 @@ owner の依頼（2026-12-06）:「S4 系は判定 C で成功・失敗・分か
 | C-8 | E2・E3 で不一致が出た時、E1 の Unity の事実の読みへ流れうる | §2.7 の E2〜E4 の項（後から足す単位を測らないので実装の欠陥） |
 | C-9 | 上書きのある単位の route で `FormatWired` が `route.Provider` を読むと起動が落ちる（S4-4b-3 の計画レビューが見つけた形と同じ）。offline の test が無いと、判定 C の実機の case は initializer を通らないので見逃す | D-6 と AC-R5 の (d)、M-20 |
 | C-10 | E1 の後退先の診断 (c) を「失敗の時だけ」にすると、判定 C が結果を見てから追加の Play を決める分岐になり、(b) が失敗した run で (c) が無ければ答えが「原因未確定」にしか届かない | (c) を毎回取る（同じ process の続く Play。S6 を兼ねる） |
+
+
+#### 外部計画レビュー 2 巡目（PR #246 のコメント、2026-12-06、rev.2 `5b46e8ce`）と rev.3 の採否
+
+結論は「B-1・B-5 は解消、B-2・B-3 は解消の方向、B-4 は受容。判定の表の小さな補完と照合の試行を経て凍結・Phase B へ」。blocker なし。
+
+| # | 指摘 | 採否と反映 |
+|---|---|---|
+| B2-1 | E1 の表に「(a) 正常・(b) 上書きの版で native も正しい・(c) だけ失敗」の行が無い。(b) が上書きの版でも native の受け口・登録の順が違えば値だけで GO にしない。表の末尾に既定の出口を置く | 採用。§2.7 の E1 の表に 2 行と既定の出口（成り立たない、原因未確定、B）を足し、「機能が成り立つか」と「なぜ成り立たないか」を混ぜない一文を置いた |
+| B2-2 | case の JSON を終わりにまとめて書くと、(b) の要求の開始の直後の異常終了で開始の行も失われ、「record が無い」（分からない）へ消える | 採用。§5 に record を JSON Lines で 1 行ずつ追記して flush する書き方を置き、§2.7 の分からないの条件を「開始の行が 1 つも無い」に絞った。照合の試行の E1-S7 で、成り立たない（原因未確定）に写ることを確かめた |
+| B2-3 | 索引への所属など索引の要る検査は、純関数の `Decide` と索引を読む `Install` の責務を混ぜず、native の登録の前に拒む | 実装の注意として受ける（設計の変更なし。D-6 の表の答えは同じで、どちらの関数で拒むかは B が既存の責務に合わせて決める） |
+| B2-4 | 実際の Play ボタンの両経路は S4-4b-5 の受け入れ条件へ確実に引き継ぐ（Phase D で program に harvest）。この slice の GO を実 Play ボタンの実証済みに広げない | 採用。§2.8 にあり、Phase D の harvest で program の S4-4b-5 の行へ移す |
+
+#### 照合の試行（2026-12-06、rev.3 の凍結の直前）
+
+- **入力:** HANDOFF の固定 copy の抜粋（§2.1〜§2.7 と §5 の実機の case〜照合の方式。rev.2 に B2-1・B2-2 を反映した版、sha256 `8d16ec7c060ef08936cb8acc47e6035721fca9cb5c47508874c69f4b686905fa`）と、合成の場合の条件だけの一覧（sha256 `33c302d233a87a3e231c1076b5d8852f72ceba92638a0dac1cda69a9d5203a9a`）。場合は P-A〜P-G、R-A〜R-F と key の値、D-6 の判定の K-1〜K-7、offline の行の O-1〜O-4、E1 の観測の E1-S1〜E1-S13（B2-1・B2-2 の観測と、§2.7 の各行を含む）。主担当は試行の前に期待を固定した。
+- **担当:** 起草・統合をしていない Claude Opus 5.5 の subagent（`独立性制約あり`）。抜粋は §5 の表の期待を含むので**盲検でない**。担当は表を写さず規則から導いたと報告した。外部への通信は無い環境で、script と合成の record は scratchpad に置いた（git にも snapshot にも入れない）。
+- **結果（試行した版の結果で、凍結版の検証ではない）:** 37 件（P 7・R 6・K 7・O 4・E1 13）の全てが主担当の期待と一致、不一致 0、未実施 0。
+- **読み方の分かれ（答えを変えうる物）と採否:** (1) 索引の単位の並び → §5 の表の条件に登録の順を書いた。(2) bootstrap の組 → `{common, Boot}` を書いた。(3) `Boot` が `TexCommon` を参照するか → fixture を確かめ、参照しないと書いた。(4) 単位の閉包が他の単位の root を越えるか → 越えると書いた（D-5 の「推移的」のとおり）。(5) P-E の `NotInBase` の印 → 印つきで上書きに入ると直した（P-G と同じ）。(6) P-G で `X` を参照する root を作り直すか → 作り直さないと書いた。(7) D-6 の「単位の 6 key が在る」→ どれか 1 つでも（今の `present`）と書いた。(8) offline の成り立たない時の戻り先 → B と書いた。(9) E1-S9 で対照 (a) の値の不一致を「対照の欄が違う＝分からない」と読むか → 土台の崩れは identity と digest で、(a) の値の不一致は E1 の表の最後の行（成り立たない）と書いた。(10) 分からないと表の行の当てる順 → 分からないを先に当てると書いた（E1-S10・S11 が成り立つへ落ちない）。答えを変えない読み（P-F の分類の中身、既知の受容の signature の一覧が抜粋の外、`GroupData` の欄が場合に無い等）は本文を変えていない。直した所の期待の文言は表の値と同じで、凍結版の本文と整合する（P-E は印の書き方だけを P-G に揃えた）。
+- **影響する A2 観点の再レビュー:** 要らない。rev.2・rev.3 の変更は起動の key の判定、判定の表、観測の口と record の書き方で、A2 の阻害の観点（route の供給元、記録の和の group）を変えていない。外部計画レビューの 2 巡目が rev.1 から rev.2 の差分を全体として確かめた。
 
 ## 6. Phase B 実装結果
 
