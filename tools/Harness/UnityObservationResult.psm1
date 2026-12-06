@@ -134,21 +134,26 @@ function Get-UnityObservationResult {
             if ($i -eq $domains.Count - 1 -and -not [string]::IsNullOrEmpty($domain.reloadBeforeUtc)) { throw '最後の domain が復帰していません' }
         }
         $selected = @($terminal.selected); $results = @($terminal.results); $events = @($terminal.events)
-        if ($selected.Count -lt 1 -or $selected.Count -ne $results.Count) { throw '選択と結果の数が一致しません' }
+        if ($selected.Count -lt 1) { throw '選択が空です' }
         $ids = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-        for ($i = 0; $i -lt $selected.Count; $i++) {
-            $s = $selected[$i]; $r = $results[$i]
+        foreach ($s in $selected) {
             if ([string]::IsNullOrEmpty($s.id) -or -not $ids.Add([string]$s.id) -or
-                $s.id -cne $r.id -or $s.name -cne $r.name -or $s.fullname -cne $r.fullname -or
+                [string]::IsNullOrEmpty($s.name) -or [string]::IsNullOrEmpty($s.fullname) -or
                 [string]::IsNullOrEmpty($s.uniqueName) -or [string]::IsNullOrEmpty($s.assemblyName) -or
-                [string]::IsNullOrEmpty($s.runState) -or
-                $r.result -cnotin @('Passed','Failed','Inconclusive','Skipped')) { throw '選択/終端 leaf が不正です' }
+                [string]::IsNullOrEmpty($s.runState)) { throw '選択 leaf が不正です' }
         }
         $xmlCases = [Collections.Generic.List[object]]::new()
         if ($null -eq $XmlText) { throw 'XML がありません' }
         $settings = [Xml.XmlReaderSettings]::new(); $settings.DtdProcessing = [Xml.DtdProcessing]::Prohibit; $settings.XmlResolver = $null
         $reader = [Xml.XmlReader]::Create([IO.StringReader]::new([string]$XmlText),$settings)
         try { $xml = [Xml.XmlDocument]::new(); $xml.XmlResolver = $null; $xml.Load($reader) } finally { $reader.Dispose() }
+        if ($xml.DocumentElement.Name -cne 'test-run') { throw 'XML root が test-run ではありません' }
+        $rootResult = $xml.DocumentElement.GetAttribute('result')
+        if ($rootResult -cnotin @('Passed','Failed','Inconclusive','Skipped')) { throw 'XML root result が不正です' }
+        if (($rootResult -ceq 'Passed' -and @($results | Where-Object { $_.result -ceq 'Failed' }).Count -gt 0) -or
+            ($rootResult -ceq 'Skipped' -and @($results | Where-Object { $_.result -cne 'Skipped' }).Count -gt 0) -or
+            ($rootResult -ceq 'Failed' -and @($results | Where-Object { $_.result -ceq 'Failed' }).Count -eq 0) -or
+            ($rootResult -ceq 'Inconclusive' -and @($results | Where-Object { $_.result -ceq 'Inconclusive' }).Count -eq 0)) { throw 'XML root と leaf が矛盾します' }
         foreach ($node in $xml.DocumentElement.SelectNodes('.//test-case')) { $xmlCases.Add($node) }
         if ($xmlCases.Count -ne $results.Count) { throw 'XML leaf 件数が一致しません' }
         for ($i = 0; $i -lt $results.Count; $i++) {
@@ -166,6 +171,24 @@ function Get-UnityObservationResult {
                 [string]::IsNullOrEmpty($event.utc)) { throw 'callback event の順序または identity が不正です' }
             if ($event.kind -ceq 'started' -and ($event.result -cne '' -or $event.label -cne '')) { throw 'started event に結果があります' }
             $lastSequence = [long]$event.sequence; $lastTicks = [long]$event.ticks
+        }
+        $resultIds = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        foreach ($r in $results) {
+            if (-not $ids.Contains([string]$r.id) -or -not $resultIds.Add([string]$r.id) -or
+                $r.result -cnotin @('Passed','Failed','Inconclusive','Skipped')) { throw '終端 leaf が不正です' }
+        }
+        $matched = @($selected | Where-Object { $resultIds.Contains([string]$_.id) })
+        if ($matched.Count -ne $results.Count) { throw '選択と結果の数が一致しません' }
+        for ($i=0; $i -lt $results.Count; $i++) {
+            if ($matched[$i].id -cne $results[$i].id -or $matched[$i].name -cne $results[$i].name -or
+                $matched[$i].fullname -cne $results[$i].fullname) { throw '選択/終端 leaf の順序または名前が不正です' }
+        }
+        foreach ($s in $selected) {
+            if ($resultIds.Contains([string]$s.id)) { continue }
+            $started = @($events | Where-Object { $_.id -ceq $s.id -and $_.kind -ceq 'started' })
+            $finished = @($events | Where-Object { $_.id -ceq $s.id -and $_.kind -ceq 'finished' })
+            if ($started.Count -ne 1 -or $finished.Count -ne 1 -or $started[0].sequence -ge $finished[0].sequence -or
+                $finished[0].result -cne 'Skipped' -or $finished[0].label -cne 'Explicit(Parent)') { throw '結果にない leaf の callback が不正です' }
         }
         foreach ($r in $results) {
             $started = @($events | Where-Object { $_.id -ceq $r.id -and $_.kind -ceq 'started' })

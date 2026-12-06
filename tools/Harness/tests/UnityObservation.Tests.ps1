@@ -93,6 +93,66 @@ Run 'failed XML outcome remains separate from observation completeness' {
     $result=Policy $state $id $project $expectedPid $null '' $failedXml
     Assert ($result.status -ceq 'incomplete' -and @($result.failure).Count -gt 0) 'nonexecuted failed leaf lost incomplete classification'
 }
+Run 'explicit parent omissions and inconclusive combinations' {
+    foreach ($count in 0..2) {
+        $state=New-Fixture $id $project $expectedPid
+        $state.results[0].result='Inconclusive'; $state.events[1].result='Inconclusive'
+        for ($i=0; $i -lt $count; $i++) {
+            $leaf=[ordered]@{id="omitted$i";name='O';fullname='Suite.O';uniqueName='Tests/Suite/O';assemblyName='OneStarMaker.Tests.TestObservation.Editor';runState='Runnable'}
+            $state.selected += $leaf
+            $state.events += [ordered]@{sequence=(5+$i*2);domainOrdinal=0;kind='started';id=$leaf.id;result='';label='';utc='2026-10-01T00:00:00Z';ticks=9007199254741992L}
+            $state.events += [ordered]@{sequence=(6+$i*2);domainOrdinal=0;kind='finished';id=$leaf.id;result='Skipped';label='Explicit(Parent)';utc='2026-10-01T00:00:00Z';ticks=9007199254741992L}
+        }
+        $xmlInc="<test-run result='Passed'><test-case id='1' name='A' fullname='Suite.A' result='Inconclusive'/></test-run>"
+        Assert ((Policy $state $id $project $expectedPid $null '' $xmlInc).status -ceq 'complete') "valid combination $count rejected"
+        if ($count -gt 0) {
+            $state.events[-1].label='explicit(Parent)'
+            Assert ((Policy $state $id $project $expectedPid $null '' $xmlInc).status -ceq 'invalid') 'case-folded label accepted'
+            $state.events[-1].label='Explicit(Parent)'; $state.selected[-1].uniqueName=''
+            Assert ((Policy $state $id $project $expectedPid $null '' $xmlInc).status -ceq 'invalid') 'missing identity accepted'
+        }
+    }
+}
+Run 'explicit parent callback negative controls' {
+    foreach ($mutation in @('missing-start','missing-finish','duplicate-start','reverse','start-label','other-id','wrong-result','assembly','runstate')) {
+        $state=New-Fixture $id $project $expectedPid
+        $state.selected += [ordered]@{id='omitted';name='O';fullname='Suite.O';uniqueName='Tests/Suite/O';assemblyName='OneStarMaker.Tests.TestObservation.Editor';runState='Runnable'}
+        $start=[ordered]@{sequence=5;domainOrdinal=0;kind='started';id='omitted';result='';label='';utc='2026-10-01T00:00:00Z';ticks=9007199254741992L}
+        $finish=[ordered]@{sequence=6;domainOrdinal=0;kind='finished';id='omitted';result='Skipped';label='Explicit(Parent)';utc='2026-10-01T00:00:00Z';ticks=9007199254741992L}
+        if ($mutation -eq 'start-label') { $start.label='unexpected' }
+        if ($mutation -eq 'other-id') { $finish.id='other' }
+        if ($mutation -eq 'wrong-result') { $finish.result='Passed' }
+        if ($mutation -eq 'assembly') { $state.selected[-1].assemblyName='' }
+        if ($mutation -eq 'runstate') { $state.selected[-1].runState='' }
+        if ($mutation -eq 'reverse') { $state.events += $finish; $state.events += $start; $finish.sequence=5; $start.sequence=6 }
+        else {
+            if ($mutation -ne 'missing-start') { $state.events += $start }
+            if ($mutation -eq 'duplicate-start') {
+                $copy=ConvertFrom-Json -InputObject (ConvertTo-Json -InputObject $start) -AsHashtable; $copy.sequence=6; $state.events += $copy; $finish.sequence=7
+            }
+            if ($mutation -ne 'missing-finish') { $state.events += $finish }
+        }
+        Assert ((Policy $state $id $project $expectedPid).status -ceq 'invalid') "mutation $mutation accepted"
+    }
+}
+Run 'xml root contradictions are rejected' {
+    $state=New-Fixture $id $project $expectedPid
+    foreach ($invalidXml in @("<other result='Passed'><test-case id='1' name='A' fullname='Suite.A' result='Passed'/></other>","<test-run result='Failed'><test-case id='1' name='A' fullname='Suite.A' result='Passed'/></test-run>","<test-run result='Unknown'><test-case id='1' name='A' fullname='Suite.A' result='Passed'/></test-run>")) {
+        Assert ((Policy $state $id $project $expectedPid $null '' $invalidXml).status -ceq 'invalid') 'invalid root accepted'
+    }
+}
+Run 'xml leaf and existing skipped controls' {
+    $state=New-Fixture $id $project $expectedPid
+    foreach ($bad in @("<test-run result='Passed'></test-run>","<test-run result='Passed'><test-case id='2' name='A' fullname='Suite.A' result='Passed'/></test-run>","<test-run result='Passed'><test-case id='1' name='A' fullname='Suite.A' result='Passed' label='X'/></test-run>","<test-run result='Passed'><test-case id='1' name='A' fullname='Suite.A' result='Passed'/><test-case id='2' name='B' fullname='Suite.B' result='Passed'/></test-run>")) {
+        Assert ((Policy $state $id $project $expectedPid $null '' $bad).status -ceq 'invalid') 'mismatched xml accepted'
+    }
+    $state.results[0].result='Skipped'; $state.results[0].label='Explicit'; $state.events=@()
+    $skipped="<test-run result='Skipped'><test-case id='1' name='A' fullname='Suite.A' result='Skipped' label='Explicit'/></test-run>"
+    Assert ((Policy $state $id $project $expectedPid $null '' $skipped).status -ceq 'complete') 'skipped 0/0 rejected'
+    $state.events=@([ordered]@{sequence=3;domainOrdinal=0;kind='started';id='1';result='';label='';utc='2026-10-01T00:00:00Z';ticks=9007199254740994L},[ordered]@{sequence=4;domainOrdinal=0;kind='finished';id='1';result='Skipped';label='Explicit';utc='2026-10-01T00:00:01Z';ticks=9007199254741992L})
+    Assert ((Policy $state $id $project $expectedPid $null '' $skipped).status -ceq 'complete') 'skipped 1/1 rejected'
+    $state.events=@($state.events[0]); Assert ((Policy $state $id $project $expectedPid $null '' $skipped).status -ceq 'invalid') 'skipped 1/0 accepted'
+}
 Run 'wrong invocation and PID' {
     $state=New-Fixture $id $project $expectedPid
     Assert ((Policy $state ([guid]::NewGuid().ToString()) $project $expectedPid).status -ceq 'invalid') 'wrong invocation passed'

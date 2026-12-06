@@ -200,5 +200,72 @@ namespace OneStarMaker.Tests.Editor.TestObservation
                 Assert.That(state.status, Is.EqualTo(root == "Unexpected" ? "invalid" : "incomplete"), root);
             }
         }
+        [TestCase(0)]
+        [TestCase(1)]
+        [TestCase(2)]
+        public void ExplicitParentOmissionsAndInconclusiveAreComplete(int count)
+        {
+            var state = TestObservationState.Create("invocation", "project", 123, 1000);
+            state.Bootstrap("domain", "boot", 10, 1000);
+            var leaves = new System.Collections.Generic.List<TestLeaf> { Leaf("normal") };
+            for (var i = 0; i < count; i++) leaves.Add(Leaf("omitted" + i));
+            state.RunStarted(leaves, "start", 20);
+            state.Event("started", "normal", "", "", "event", 21);
+            state.Event("finished", "normal", "Inconclusive", "", "event", 22);
+            for (var i = 0; i < count; i++) {
+                state.Event("started", "omitted" + i, "", "", "event", 23 + i * 2);
+                state.Event("finished", "omitted" + i, "Skipped", "Explicit(Parent)", "event", 24 + i * 2);
+            }
+            state.RunFinished(new[] { Result("normal", "Inconclusive") }, "finish", 40, "Passed");
+            Assert.That(state.status, Is.EqualTo("complete"));
+        }
+
+        [TestCase("label")]
+        [TestCase("missing")]
+        [TestCase("duplicate")]
+        [TestCase("identity")]
+        [TestCase("started-result")]
+        public void InvalidExplicitParentOmissionIsRejected(string mutation)
+        {
+            var state = TestObservationState.Create("invocation", "project", 123, 1000);
+            state.Bootstrap("domain", "boot", 10, 1000);
+            var leaf = Leaf("omitted");
+            if (mutation == "identity") leaf.uniqueName = "";
+            state.RunStarted(new[] { leaf }, "start", 20);
+            state.Event("started", leaf.id, mutation == "started-result" ? "Passed" : "", "", "event", 21);
+            if (mutation != "missing") state.Event("finished", leaf.id, "Skipped", mutation == "label" ? "explicit(Parent)" : "Explicit(Parent)", "event", 22);
+            if (mutation == "duplicate") state.Event("finished", leaf.id, "Skipped", "Explicit(Parent)", "event", 23);
+            state.RunFinished(Array.Empty<TestResultLeaf>(), "finish", 30);
+            Assert.That(state.status, Is.Not.EqualTo("complete"), mutation);
+        }
+        [TestCase(false)]
+        [TestCase(true)]
+        public void ExistingSkippedLeafAllowsZeroOrOneCallbackPair(bool pair)
+        {
+            var state = TestObservationState.Create("invocation", "project", 123, 1000);
+            state.Bootstrap("domain", "boot", 10, 1000);
+            state.RunStarted(new[] { Leaf("skipped") }, "start", 20);
+            if (pair) {
+                state.Event("started", "skipped", "", "", "event", 21);
+                state.Event("finished", "skipped", "Skipped", "Explicit", "event", 22);
+            }
+            var result = Result("skipped", "Skipped"); result.label = "Explicit";
+            state.RunFinished(new[] { result }, "finish", 30, "Skipped");
+            Assert.That(state.status, Is.EqualTo("complete"));
+        }
+
+        [Test]
+        public void RetainedResultsMustPreserveSelectionOrder()
+        {
+            var state = TestObservationState.Create("invocation", "project", 123, 1000);
+            state.Bootstrap("domain", "boot", 10, 1000);
+            state.RunStarted(new[] { Leaf("first"), Leaf("second") }, "start", 20);
+            state.Event("started", "first", "", "", "event", 21);
+            state.Event("finished", "first", "Passed", "", "event", 22);
+            state.Event("started", "second", "", "", "event", 23);
+            state.Event("finished", "second", "Passed", "", "event", 24);
+            state.RunFinished(new[] { Result("second"), Result("first") }, "finish", 30);
+            Assert.That(state.status, Is.EqualTo("invalid"));
+        }
     }
 }

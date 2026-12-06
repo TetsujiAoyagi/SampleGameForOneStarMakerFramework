@@ -174,11 +174,43 @@ namespace OneStarMaker.Editor.TestObservation
         private void ValidateResults()
         {
             if (!runFinished) return;
-            var selectedIds = selected.Select(x => x.id).ToArray();
+            foreach (var leaf in selected)
+                if (string.IsNullOrEmpty(leaf.id) || string.IsNullOrEmpty(leaf.name) || string.IsNullOrEmpty(leaf.fullname) ||
+                    string.IsNullOrEmpty(leaf.uniqueName) || string.IsNullOrEmpty(leaf.assemblyName) || string.IsNullOrEmpty(leaf.runState))
+                    Fail("選択 leaf の identity が欠測しました");
+            if (selected.Select(x => x.id).Distinct(StringComparer.Ordinal).Count() != selected.Count)
+                Fail("選択 leaf の ID が重複しました");
+            long previousSequence = 0, previousTicks = 0;
+            foreach (var item in events)
+            {
+                if (!selected.Any(x => x.id == item.id) || (item.kind != "started" && item.kind != "finished") ||
+                    item.sequence <= previousSequence || item.ticks < previousTicks ||
+                    item.ticks < clock.runStartedTicks || item.ticks > clock.runFinishedTicks ||
+                    item.domainOrdinal < 0 || item.domainOrdinal >= domains.Count || string.IsNullOrEmpty(item.utc) ||
+                    (item.kind == "started" && (item.result != "" || item.label != "")) ||
+                    (item.kind == "finished" && !KnownResult(item.result)))
+                    Fail("callback event の順序または identity が不正です");
+                previousSequence = item.sequence;
+                previousTicks = item.ticks;
+            }
+            var resultIdSet = new HashSet<string>(results.Select(x => x.id), StringComparer.Ordinal);
+            var omitted = selected.Where(x => !resultIdSet.Contains(x.id)).ToArray();
+            foreach (var leaf in omitted)
+            {
+                var started = events.Where(x => x.id == leaf.id && x.kind == "started").ToArray();
+                var finished = events.Where(x => x.id == leaf.id && x.kind == "finished").ToArray();
+                if (started.Length != 1 || finished.Length != 1 || started[0].sequence >= finished[0].sequence ||
+                    finished[0].result != "Skipped" || finished[0].label != "Explicit(Parent)")
+                    Fail("結果にない leaf の callback が不正です: " + leaf.id);
+            }
+            var selectedIds = selected.Where(x => resultIdSet.Contains(x.id)).Select(x => x.id).ToArray();
             var resultIds = results.Select(x => x.id).ToArray();
             if (!selectedIds.SequenceEqual(resultIds, StringComparer.Ordinal)) Fail("選択と終端 leaf の ID/順序が不一致です");
             foreach (var result in results)
             {
+                var match = selected.FirstOrDefault(x => x.id == result.id);
+                if (match == null || match.name != result.name || match.fullname != result.fullname)
+                    Fail("選択と終端 leaf の名前が不一致です");
                 if (!KnownResult(result.result)) { Fail("未知の終端 result です: " + result.result); continue; }
                 var started = events.Where(x => x.id == result.id && x.kind == "started").ToArray();
                 var finished = events.Where(x => x.id == result.id && x.kind == "finished").ToArray();
@@ -188,6 +220,8 @@ namespace OneStarMaker.Editor.TestObservation
                     Fail("実行 leaf の callback が欠測しました: " + result.id, false);
                 if (result.result == "Skipped" && started.Length != finished.Length)
                     Fail("Skipped の callback が片方だけです: " + result.id);
+                if (started.Length == 1 && finished.Length == 1 && started[0].sequence >= finished[0].sequence)
+                    Fail("callback の開始/終了順序が逆です: " + result.id);
                 if (finished.Length == 1 && (finished[0].result != result.result || finished[0].label != result.label))
                     Fail("callback と終端結果が不一致です: " + result.id);
             }
@@ -198,7 +232,7 @@ namespace OneStarMaker.Editor.TestObservation
             if (!KnownResult(rootResult)) { Fail("未知の RunFinished root result です: " + rootResult); return; }
             // root の Failed は通常の test failure でも起こる。観測の完全性と XML の成否を混ぜない。
             // leaf に現れない suite/setup failure は観測結果が足りず incomplete、矛盾した root は invalid とする。
-            if (rootResult == "Passed" && results.Any(x => x.result == "Failed" || x.result == "Inconclusive"))
+            if (rootResult == "Passed" && results.Any(x => x.result == "Failed"))
                 Fail("RunFinished root と leaf result が矛盾します");
             if (rootResult == "Skipped" && results.Any(x => x.result != "Skipped"))
                 Fail("RunFinished root と leaf result が矛盾します");
