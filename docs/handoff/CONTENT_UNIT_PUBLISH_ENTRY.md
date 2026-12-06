@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-7。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PUBLISH_ENTRY` に決めた）
-- status: `A`（A3 統合案 rev.2。外部計画レビューの 1 巡目を反映。2 巡目待ち。未凍結）
+- status: `B`（Phase A revision 1 を凍結。次は Phase B）
 - branch: `claude/content-unit-publish-entry`（`develop` の `2058ea2a` から切った。PR の base は `develop`）
 - implementation base commit: `2058ea2a`（`develop`、2026-12-07。S4-4b-4 のマージの後）
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 承認者 owner（root）、2026-12-07、対象 Phase A revision 1（A3 統合案の rev.3。外部計画レビューの 2 巡目の指摘 1・2 と非阻害を反映した本文。§5.1）。根拠: 外部計画レビューの 2 巡目が「設計は承認。判定 C の文言の修正を済ませて A3 凍結・Phase B へ」と推奨し、owner が会話で「コメント来たので確認して その後で凍結しよ」と指示した。凍結版の commit はこの記録を含む commit（SHA は票の外で渡す）
 - risk: `normal`（program の行のまま。§2.3 の D-6 に理由）
 - owner: root（依頼者）
 - created: 2026-12-07
@@ -20,11 +20,22 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割と作業: Phase A の A3 の外部計画レビュー（Draft PR の統合案を読む。1 巡目は全体）。その後、進行役が採否を §5.1 に記録し、owner の凍結の判断を受けて凍結版を commit する。
-  - 読む範囲: 既定どおり（Phase A は全節）。
-  - 必要な権限: なし（読むだけ）。
-  - 停止規則: owner の凍結の前に Phase B へ入らない。
-  - 引き渡さないもの: なし（外部計画レビューは本書と PR を読んでよい）。
+  - **次の Phase・役割:** Phase B（実装）。続けて発見 C（構造・契約のレビュー）、判定 C（検証）まで、**進行役**が CLI で担当を起こして進める（owner の指定、2026-12-07。owner は寝ていて答えられない）。動作確認は対象なし（§5）。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
+  - **引き継ぐ commit:** この票を含む commit（凍結版。SHA は進行役の起動指示で渡す）。implementation base `2058ea2a`、implementation head は B が固定する。
+  - **読む範囲:** 進行役は §0・§2・§5・§5.1 の末尾の 2 巡目の表と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「PR 状態ブロック」「実行担当と判断担当」。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
+  - **進行役の手順:**
+    1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-publish-entry`。PR #248 の状態ブロックの `引き継ぐ commit` が同じ SHA。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。この project を開いている Editor があれば Unity の batch は失敗するので、その時は待つ。
+    2. Phase B の担当を起こす（下の「担当の起こし方」）。B は main checkout の同じ branch で §4 の順に実装し、T0・T1（§5 の起点 filter）を流し、§6 に実装の結果と「AC の小項目 → test の完全名（TestCase ごと）→ assert の行の範囲」の対応表を書き、実装と票を commit する（票の書き方は phases-and-handoff.md「引継ぎ票」の (a) か (b)）。push はしない。
+    3. B の process の終了を待ち、commit を確かめる（差分が §3 の file と HANDOFF だけ、implementation head の欄が規則どおり）。整理の要る中間 commit があれば publish-and-history.md に従って整理してから、branch を push し、PR の本文の要約と状態ブロックを B の完了に更新する（PR は Draft のままでよい）。
+    4. 発見 C の担当を起こす（新しい session、B の会話を渡さない）。発見 C は §2.7 の構造の軸の項目を全て含む構造レビューの記録と、阻害・非阻害の指摘を最終メッセージで返す。進行役が §7 に写して commit する。阻害の指摘があれば B を起こし直して修正させ（修正 1 巡につき 1 commit）、発見 C には修正差分だけを読ませる。B と発見 C の往復は phase-c.md の上限（4 巡）まで。
+    5. 判定 C: 実行担当と判断担当を別の session にする。実行担当は (a) implementation head で全 EditMode 回帰 1 回（`pwsh tools/run-tests.ps1`、空 filter）、(b) head から作った捨てる detached worktree で、共用の基準 run 1 回と M-1〜M-23（M-5 は欠番）の patch を 1 件ずつ当てた名指しの test の run。patch は凍結版 §5 の M の文から自分で書き、製品の code だけを変える。Unity の実行は直列にする（同時に 2 つの Unity を走らせない。program の U11 の (aq)）。証拠は §5 の evidence bundle の中身で、[review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md) に従って `evidence stage` で固定する（task `content-unit-publish-entry`）。判断担当は実行担当の process が終わった後に起こし、bundle を取得して §2.7 の順と表で軸ごとに成り立つ・成り立たない・分からないを出す。判定は実行しない。進行役が §7 に写して commit・push し、状態ブロックを「判定 C 完了」にする（結論は状態ブロックに書かない）。
+    6. 判定 C が NO-GO なら、戻り先（§2.7）が B の時だけ B に修正させ、修正差分の発見 C と、[取り直し](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容)で決めた範囲の判定 C をやり直す。戻り先が Phase A の時と、§4 の「Phase B から Phase A へ差し戻す条件」に当たった時は、事実と一次証拠を §7 に書いて止まる（設計を足さない）。
+    7. 止まる時と終わる時: §0 の票を次の担当（Phase D の owner、または止まった理由）へ書き換えて commit・push し、PR の状態ブロックを更新し、最終メッセージに経過・各担当の結果・未完了の事を書く。
+  - **担当の起こし方（owner の指定、2026-12-07）:** 担当は進行役が CLI で background に起こす（`claude -p --model opus --permission-mode auto --output-format stream-json --verbose -n <名前> "<指示>"`。start_session のカードは使わない）。Claude の担当は Opus（Fable・Sonnet は使わない）。**Codex は利用の制限中で使わない（owner、2026-12-07）。** cursor-agent・cursor[bot] も使わない。担当への指示は「`docs/handoff/CONTENT_UNIT_PUBLISH_ENTRY.md` の §0 の引継ぎ票に従って <Phase と役割> を行う。引き継ぐ commit は <SHA>。」と、役割に固有の入力（読む範囲・worktree・前の bundle の取得案内の所在）だけにする。担当の完了は result の行ではなく process の終了で待つ（result の後も process が生きている間は `--resume` しない）。発見 C・判定 C の担当は、B と同じ model である事を「独立性制約あり（同じ系列の別 session）」と記録する。
+  - **担当に共通の非対話の前提:** owner は答えられない。担当は確認を求めず、停止規則で止まる。他の担当を起こさない。B 以外の担当は HANDOFF を編集せず、commit・push・PR へのコメントをしない（記録・push・状態ブロックの更新は進行役）。結果は最終メッセージに全部書く。Bash の 1 回の呼び出しは 10 分までなので、Unity を伴う run は `Start-Process` で切り離し、10 分以内の前景の確かめ（results.xml の完成、log の終了行、process の生存）を繰り返して待つ。turn を終えると担当の session は終わるので、run の終わりを待たずに turn を終えない。Unity の終了の stall は [Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) の停止規則で止め、止めた run も XML が揃っていれば証拠にする。既知の受容（`-nographics` の VFX の `Inconclusive`、content build の staging の `Directory.Move` の access denied、終了の stall）は差し戻しにしない。
+  - **必要な権限:** main checkout の読み書きと branch への通常の push（進行役だけ。force push と develop・main への push はしない）、Unity 6000.6.9f1 の batch 実行、Artifact Storage の通常操作（fetch・stage・inspect。AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。資格情報の操作が要る時は止まる。
+  - **停止規則:** 凍結条件（§2）を変えない。設計判断が要る時・凍結済みの条件の意味が変わる読みが要る時は止まって §7 に書く。機械向けの期待値・生成した fixture の値を git に入れない。
+  - **引き渡さないもの:** 前の担当の会話。発見 C に B の会話、判定 C の判断担当に発見 C の会話を渡さない（記録された §7 と bundle は読んでよい）。
 
 ### 実測の方法
 
@@ -105,7 +116,7 @@ enum の値の順は契約にしない（整数で比べる使い手を作らな
 - **このスライスが答える問い:** 単位に分けた revision を、test ではなく Framework の公開の入口 1 つで出せて、その結果を今の取得（版 2 の head の調停と索引の探索）がそのまま見つけ、失敗の時は取得元の head が欠けた revision を指さずに止まった段が分かるか。
 - **不変条件:**
   - **I1 head は公開を終えた revision だけを指す。** 入口が書く head は、同じ呼び出しで索引の公開まで終えた revision と、その索引の digest を指す。崩しうる経路: publish の前か publish の失敗の後に head を書く、publish の結果でない revision（前回の結果、別の request の結果）を head の書き手へ渡す、版 1 の書き手（`Write`）で単位の revision を書く。探索した境界: `WriteUnits` は公開先の索引を読み直して publish の結果の digest・revision・directory 名と照合する（:56-68）ので、索引が publish の後に変わった時は書かない。入口が守るのは順と、渡す値が同じ呼び出しの publish の結果であることである。
-  - **I2 失敗した呼び出しは今の head を変えない。** `Rejected`・`BuildFailed`・`PublishFailed`・`HeadFailed` のどれでも、取得元の head は呼び出しの前の bytes と最終書き込み時刻のまま（無かった時は無いまま）。**例外（書き手の今の契約）:** `HeadFailed` で書き手が backup を戻せなかった時だけ head が無く、その事実と backup の path が結果の `Failure` の診断にある（D-4）。崩しうる経路: publish の失敗を握って head へ進む、head の失敗を巻き戻すつもりで head を消す・前の bytes を読み直して書き戻す（bytes は同じでも、書き手の「head が無い瞬間を見せない」契約を破る）、`Failure` を包み直して診断を落とす、取得元の root を build の workspace の下に置いて build が head を消す（D-3 の (4)）。探索した境界: 書き手の置き換えの失敗の戻し（`RestoreIfHeadMissing`）は書き手の契約で、入口は触らない。並んだ書き手（同じ root への別の呼び出し）が書いた head は I2 の対象外（後から書いた方が勝つ今の契約）。
+  - **I2 失敗した呼び出しは今の head を変えない。** `Rejected`・`BuildFailed`・`PublishFailed`・`HeadFailed` のどれでも、取得元の head は呼び出しの前の bytes と最終書き込み時刻のまま（無かった時は無いまま）。**例外（書き手の今の契約）:** `HeadFailed` で書き手が backup を戻せなかった時だけ head が無く、その事実と backup の path が結果の `Failure` の診断にある（D-4）。取得元の root と workspace の重なりの保証は D-3 の (4) の範囲（正規化した path の字面。別名は見ない）に限る。崩しうる経路: publish の失敗を握って head へ進む、head の失敗を巻き戻すつもりで head を消す・前の bytes を読み直して書き戻す（bytes は同じでも、書き手の「head が無い瞬間を見せない」契約を破る）、`Failure` を包み直して診断を落とす、取得元の root を build の workspace の下に置いて build が head を消す（D-3 の (4)）。探索した境界: 書き手の置き換えの失敗の戻し（`RestoreIfHeadMissing`）は書き手の契約で、入口は触らない。並んだ書き手（同じ root への別の呼び出し）が書いた head は I2 の対象外（後から書いた方が勝つ今の契約）。
   - **I3 publish できない呼び出しで build も公開もしない。** D-3 の 4 つの条件のどれかに当たる呼び出しは、Unity の build（coordinator）を呼ばず、取得元の root に file も directory も作らず、取得元の root に在る物を消さない。崩しうる経路: 検査を build の後（publish の段）にだけ置く、`Units`・`Mode`・subset・取得元の root の位置の検査の 1 つを落とす、検査の前に取得元の root を作る、取得元の root を workspace の下に置いたまま Full の build へ進む（build が workspace を消す。D-3 の (4)）。
   - **I4 head の失敗で公開物を消さない。** `HeadFailed` の時、公開した単位と索引は残り、結果の `Published` がそれを指す。崩しうる経路: head の失敗を publish の失敗と同じに扱って公開物を消す。
   - **I5 記録の写しの結果は cache の中身と食い違わない。** `Failed` の文書と `Reason` が「どれも置かない」と言うのは、写しを 1 つも置かない経路（予算の不足、installed なし）だけである（D-8 の (i)）。`Canceled` を返した時は写しを 1 つも置いていない。崩しうる経路: IO の失敗の文を「置いていない」のままにする、最後の source を読んだ後の取消で書き込みへ進む、取消を `WriteUnitRecords` の後にも見て置いた写しを `Canceled` と報告する。
@@ -138,7 +149,7 @@ enum の値の順は契約にしない（整数で比べる使い手を作らな
 
 ### 2.7 判定定義と停止規則
 
-判定 C の答えは軸ごとに 3 つ: **成り立つ**、**成り立たない**（NO-GO。戻り先は B）、**分からない**（証拠不足。NO-GO で、設計の答えにしない）。**分からないは「製品の振る舞いの観測まで届かなかった」時だけ**に限る。判定 C は小項目ごとに次の順で当てる: (1) 全回帰の XML が完成していなければ分からない。(2) 小項目の test が全回帰の XML で受容外の `Failed` なら成り立たない（基準 run・M の条件は当てない）。(3) それ以外で分からないの条件に当たれば分からない。(4) 残りは成り立つの条件を当てる。製品の code が compile できない・製品の code の例外で test が落ちたのは観測が届いた結果なので「成り立たない」に入れ、分からないへ逃がさない。
+判定 C の答えは軸ごとに 3 つ: **成り立つ**、**成り立たない**（NO-GO。戻り先は B）、**分からない**（証拠不足。NO-GO で、設計の答えにしない）。**分からないは「製品の振る舞いの観測まで届かなかった」時だけ**に限る。判定 C は小項目ごとに次の順で当てる（外部計画レビュー 2 巡目の指摘 1）: (1) patch を当てていない implementation head の全回帰の run で、製品の code（`unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` の test でない asmdef）の compile error が、その run の Unity の log（`error CS` の行と file の path）か `run-tests.ps1` の step の記録で確定したら、XML が無くても全ての小項目が成り立たない（戻り先は B）。test・fixture の asmdef の compile error と、環境の失敗（Unity が起動しない・project が別の Editor で開かれている・license 等）は製品の反証に入れない（分からない。流し直す）。(2) 完成した全回帰の XML で、小項目の test が受容外の `Failed` なら成り立たない（基準 run・M の条件は当てない）。(3) (1)・(2) のどちらも確かめられず観測が欠けた時（XML が完成していない、test が XML に無い等）と、分からないの条件に当たる時は分からない。(4) 残りは成り立つの条件を当てる。M の patch を当てた tree の compile error は今のとおり検出に数えず、その M は分からない。製品の code が compile できない（上の (1) で確定した時）・製品の code の例外で test が落ちたのは観測が届いた結果なので「成り立たない」に入れ、分からないへ逃がさない。
 
 | 軸 | 成り立つ | 成り立たない | 分からない（証拠不足） | 分からない時の出口 |
 |---|---|---|---|---|
@@ -147,7 +158,8 @@ enum の値の順は契約にしない（整数で比べる使い手を作らな
 | AC-R5（今の経路を変えない） | 全回帰の XML の failed 0（既知の受容を除く）で root result `Passed`。AC-X1 の差分の一覧に既存の test の file の変更が `ContentUnitRecordCopyTests.cs` の追加・`Reason` の検査の追加の外に無く、`BuildContentCoordinator.cs` が無い | 既存の test が受容外の `Failed`。差分の一覧に変えないと決めた file がある | 全回帰の XML が完成していない。差分の一覧が無い | 流し直す・一覧を取る |
 | 機械検査（AC-X1） | 通る | 違反 | 走っていない・出力が無い | 走らせる |
 
-- **赤の条件（M の検出の読み方）:** 名指しの test が `Failed` で、その失敗の位置（XML の stack trace の test の file の行）が、その小項目を観測する assert の行（§6 の対応表に Phase B が assert の行の範囲を書く。範囲は Arrange の行と `Run` の前の行を含まない。発見 C の構造レビューで範囲が観測の行だけであることを読む）にある時だけ「検出」とする。stack trace の test assembly の frame のどれかが範囲にあれば検出（helper の中の assert を含む）。SetUp・TearDown・fixture の失敗、compile の失敗、名指しの test でない test だけの失敗、assert の行の外の例外（観測の前に落ちた）は検出に数えない（その M は分からない）。M は 1 件ずつ元の tree に当て、同じ worktree で patch なしの基準 run を先に 1 回取る。
+- **赤の条件（M の検出の読み方）:** 名指しの test が `Failed` で、その失敗の位置（XML の stack trace の test の file の行）が、その小項目を観測する assert の行（§6 の対応表に Phase B が assert の行の範囲を書く。範囲は Arrange の行と `Run` の前の行を含まない。発見 C の構造レビューで範囲が観測の行だけであることを読む）にある時だけ「検出」とする。stack trace の test assembly の frame のどれかが範囲にあれば検出（helper の中の assert を含む）。SetUp・TearDown・fixture の失敗、compile の失敗、名指しの test でない test だけの失敗、assert の行の外の例外（観測の前に落ちた）は検出に数えない（その M は分からない）。M は 1 件ずつ元の tree に当てる。基準 run（patch なし）は、同じ head・同じ worktree・同じ環境で、名指しの test を全て含む filter で 1 回取れば全ての M に共用してよい（その run で対象の test が全て `Passed` であること。外部計画レビュー 2 巡目の非阻害）。
+- **観測の前に落ちない書き方（Phase B への共通の指示。外部計画レビュー 2 巡目の指摘 2）:** どの test も、file を読む・欄を辿る前に、その前提を assert する。成功の経路はまず `State` が `Released`、要る結果の欄が非 null、読む file が在ることを assert してから中身を読む。失敗の経路はまず `State`、後段の関数の呼び出しの回数、保存すべき file の存在を assert してから bytes・時刻を読む。例外が出ない契約を持つ呼び出し（`Run`、取得の調停、索引の探索）は `Assert.That(() => …, Throws.Nothing)` で囲むか、結果を受けた直後に状態を assert する。例: M-19 では head が消えるので、head の bytes を `File.ReadAllBytes` で読む前に `File.Exists` を assert する（assert の外の `FileNotFoundException` で落ちると赤の条件に数えられない）。M-1・M-2 でも head の書き手の段で失敗しうるので、`State` の assert を先に置く。§6 の対応表の assert の範囲はこれらの前提の assert を含める。
 - **判定 C の入力の固定:** 全回帰と M の検査は同じ implementation head（M は head に patch を当てた tree）で取る。M の検査を判定 C の実行担当の worktree（元の head と HANDOFF だけが違う commit）で流した時は、元の head との差が HANDOFF だけである `git diff --stat` の出力を evidence bundle に入れる。
 - **GO:** 全ての軸が「成り立つ」。**NO-GO:** どれかの軸が「成り立たない」か「分からない」。判定 C の結論には、軸ごとの答えと、NO-GO なら理由の種類を書く。
 - XML が完成していれば、その後の Unity の終了の stall は答えを変えない（[Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)。止めた run も証拠に入れる）。
@@ -253,7 +265,7 @@ enum の値の順は契約にしない（整数で比べる使い手を作らな
 - 高コスト証拠: なし。
 - 判定 C の照合 script の方式: なし（合成の場合と期待値の表を持たない。答えは XML の test の結果と M の patch の検査）。
 - 判定 C の手順に取り込む運用（「S4-4b-3 から移送した入力」の CP-F1・CP-F4・CP-F5）: (1) M の検査を判定 C の実行担当の worktree（元の head と HANDOFF だけが違う commit）で流した時は、元の head との差が HANDOFF だけである `git diff --stat` の出力を evidence bundle に入れる。(2) enum の順を動かす M は本スライスに無い（該当なし）。(3) 発見 C の構造レビューの記録と機械検査（AC-X1）の生の出力を evidence bundle に入れる。
-- 判定 C の evidence bundle に入れる物: 全回帰の XML と log、M ごとの基準 run と patch の run の XML と patch 自体、§2.7 の `git diff --stat`（該当する時）、発見 C の構造レビューの記録と機械検査（AC-X1）の生の出力（「S4-4b-3 から移送した入力」の CP-F5 の (3)）。
+- 判定 C の evidence bundle に入れる物: 全回帰の XML と log、基準 run（共用してよい）と M ごとの patch の run の XML と patch 自体、§2.7 の `git diff --stat`（該当する時）、発見 C の構造レビューの記録と機械検査（AC-X1）の生の出力（「S4-4b-3 から移送した入力」の CP-F5 の (3)）。
 - 機械検査: `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`、`#nullable enable` と `record` の grep、差分の file の一覧と §3 の照合、publisher 2 つの差分が comment だけであること。
 - A0/A1 主担当・モデル・ベンダー: Anthropic Claude（進行役の session）。
 - 独立レビュー・証拠の監査の担当: 省略（`risk: normal`）。
@@ -320,6 +332,19 @@ enum の値の順は契約にしない（整数で比べる使い手を作らな
   | JC-8 | TestCase の欠けを §6 の書き漏れと区別できない | 採用 | §2.7 に case の数の下限 |
   | JC-9 | `Reason` の語の検査が「契約ではない」と矛盾、全語を並べる文が通る | 採用 | D-5・AC-R2（ordinal で含み、他の語を含まない） |
   | JC-10 | 入口が拒みすぎない約束の対照が無い | 採用 | AC-R2 の 2 つ目の対照（取得元の root が `<ArtifactsRoot>` なら build を呼び `PublishFailed`）、D-3 に publish の段が止めることを明記 |
+
+#### 外部計画レビュー 2 巡目（PR #248 のコメント、2026-12-06T16:07Z、rev.2 `bc123109`）と rev.3 の採否
+
+判定は「前回の P1・P2 は解消。設計は承認。判定 C の文言の修正を済ませて A3 凍結・Phase B へ進むことを推奨」。
+
+| 指摘 | 内容 | 採否 | 反映 |
+|---|---|---|---|
+| 1 | §2.7 の順の (1) が XML の欠けを無条件に分からないにし、XML を作れない製品の compile error を成り立たないにできない | 採用 | §2.7 の当てる順の (1) に、patch なしの head の run の log か step で製品の compile error が確定したら成り立たないを置き、test・fixture の compile error と環境の失敗は分からないに分けた |
+| 2 | 観測の前の予期しない例外（M-19 で head が消えて `ReadAllBytes` が投げる等）が assert の外で落ち、赤の条件に数えられない | 採用 | §2.7 に「観測の前に落ちない書き方」の共通の指示を足した（M・test の追加はしない） |
+| 非阻害 | 基準 run は同じ head・環境・対象の test の全件 `Passed` なら複数の M に共用してよい | 採用 | §2.7 の赤の条件と §5 の evidence bundle の読みを揃えた |
+| 補足 | I2 の保証に D-3 の保証の範囲を参照させる | 採用 | I2 |
+
+- 影響する A2 観点の再レビュー: 行わない。判定 C の読み方の文言の修正で、設計・AC の観測の対象は変えていない。3 巡目は求められていない（flow.md の計画の外部レビュー: 前巡の阻害の指摘が閉じ、修正差分に新しい阻害の指摘が無い）。
 
 ## 6. Phase B 実装結果
 
