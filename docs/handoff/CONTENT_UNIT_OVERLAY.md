@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-4。分け方の判断は §2.5）
-- status: `動作確認 完了`（Phase A revision 4 で凍結。動作確認で E1 が製品の観測まで届かず、B へ差し戻した。§6「動作確認」）
+- status: `Phase B 完了`（Phase A revision 4 で凍結。動作確認で E1 が製品の観測まで届かず B へ差し戻し、B が case の出力先を直した。§6「動作確認」「差し戻しの修正」）
 - branch: `claude/content-unit-overlay`（`develop` の `0ab96e51` から切った。PR の base は `develop`）
 - implementation base commit: `163181e0`（`develop`、2026-12-06。Phase B の開始で branch に merge した。`0ab96e51` からの差は telemetry の file だけで、§3 の file に触れない）
-- implementation head commit: `07c4f6fa`
+- implementation head commit: `3c401c0b`（前の head `07c4f6fa` から、実機の case の出力先だけを直した）
 - A3 凍結記録: 承認者 owner（root）、2026-12-06、対象 Phase A revision 4（A3 統合案 `20f839f5` の本文。この記録を含む commit が凍結版）。根拠: 影響する観点の再レビュー 2 件が阻害 0 件、非阻害 8 件を採用（§5.1「Phase A revision 4」）。owner がチャットで「いや後続でいいよ、今の案で凍結しよ」と指示した（「後続」は Play 1 回分の config の層。§2.8）。外部計画レビューの 2 巡目の形で rev.4 の差分を読むことはしない
 - 前の凍結: Phase A revision 3（owner、2026-12-06、commit `03739b3e`）。Phase B が §6 の衝突で中断し、revision 4 で置き換えた
 - risk: `high`（program の行のまま。公開の口（`ContentUnitAcquisition`・`ContentOverlayPlanner`）に member を足し、起動の設定の契約（key の排他と新しい key）を変え、session の層・影・解除の順と、gate の延長に上書きの層を足す）
@@ -21,10 +21,10 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（動作確認からの差し戻し）。§6「動作確認」の観測で、Build の case が `BuildContentCoordinator.Build` の出力先の検査で例外になり、E1 は Play を 1 つも始めずに終わった。driver と case を直し、T1 で触った所を確かめて B の出口へ。その後、動作確認（B 以外の実行担当。driver `-Only Build,E1` を 1 回）をもう一度行う。この往復は B と発見 C の差し戻しの巡に数える。
+  - 次の Phase・役割: 動作確認（2 回目。B 以外の実行担当）。implementation head で driver を `pwsh -NoProfile -Command "& ./tools/s44b4-content-unit-overlay.ps1 -Only Build,E1 -RunId <id>"` で 1 回流し、E1 の (a)〜(c) の生の観測を §6「動作確認」へ足す（1 回目の観測は消さない）。差が無ければ次は発見 C と独立レビュー。この往復は B と発見 C の差し戻しの巡に数える。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は上の欄。
-  - 読む範囲: 差し戻しの B の既定（§0〜§8）。観測は §6「動作確認」。
-  - 必要な権限: Unity の Editor の compile の確認と T1（起点 filter）、repo の書き込み。Artifact Storage・資格情報は要らない。
+  - 読む範囲: 動作確認の既定（§0、§5、§6）。直した物は §6「差し戻しの修正」。
+  - 必要な権限: Unity の batch の起動（driver）、TestResults と外部 root（`D:\ovr\s44b4\`）への書き込み。Artifact Storage・資格情報は要らない。各 case の Unity は test の後に終了の stall に入りうる（§6「差し戻しの修正」の B の確認で 2 回とも入った）。results.xml の完成を見て、Harness README の手順で止め、note を残す。
   - 停止規則: 凍結版の §2.7 と §4。Unity の終了の stall は Harness README の停止規則。
   - 引き渡さないもの: 動作確認の会話。
 ### 実測の方法
@@ -456,6 +456,16 @@ owner の依頼（2026-12-06）:「S4 系は判定 C で成功・失敗・分か
   - 保存先: 主の worktree の `TestResults/scenario/s44b4/opcheck-78b5b1a5/`（`driver.jsonl`、`evidence/Build/1/build.json`、`evidence/E1/1/E1.jsonl`、`base/<case>/1/runner-1/` の unity.log・results.xml・step.json）。状態: ローカル（未保存・未昇格）。
 - 検証経路の期待と違う観測と、B への差し戻し: 期待（引継ぎ票: E1 の (a)〜(c) に計画・上書きの build・起動・要求の開始と結果の行がある）と違う。E1 は製品の観測まで届かない。driver と case の欠陥として B へ差し戻した。原因の調査と再実行はしていない。
 - `未実施` の条件と理由・担当: なし（E1 を 1 回流した。届かなかったことが観測）。
+
+### 差し戻しの修正（2026-12-06）
+
+- 担当: Claude Opus 5.5（差し戻しの Phase B の session。前の Phase B と動作確認の会話を持たない）。
+- **原因:** `ContentUnitOverlayCases.Artifacts(name)` が build の出力先を `TestResults/<name>`（`bs4-units`・`bs4-whole`・`bs4-overlay`）にしていた。`BuildContentCoordinator.Build` は出力先を `artifacts/bs2b` か `TestResults/bs3-fixture` の下に限るので、Build の case の最初の build が例外になった。S4-4b-3 の case（`ContentUnitCases`）は `TestResults/bs3-fixture` を使っている。外部 root（`S44B4_ROOT`）は取得元・公開・cache・record の置き場で、build の出力先ではない（1 回目の観測の「外部 root」はこの区別の前の読み）。
+- **分類:** B 適応（case の欠陥。製品・凍結した期待・driver は変えない）。
+- **修正（`3c401c0b`）:** 出力先を `TestResults/bs3-fixture/<name>` にした（子の folder は単位・目的 build・上書きで work を共有しないよう分けたまま）。触ったのは case の 1 行とそのコメントだけ。
+- **確かめた事（T0・T1）:** `contract-audit` は違反 0 件。T1 は、変えた helper を使うのが `[Explicit]` の実機の case だけなので、起点 filter の EditMode ではなく driver を `-Only Build,E1 -RunId bdev-3c401c0b` で 1 回流した（B の開発の確認で、動作確認の代わりにしない）。Build は `results.xml` Passed、`rec/build.json` は `succeeded=True`・問題 0 件・`bootstrapUnits` は `common`・`Boot`。E1 は `results.xml` Passed、`rec/E1.jsonl` は 130 行で、`plan`・`overlay-build`（成功）・(a)〜(c) の `decision`・`installed`・`native`・`request-start`・`request-end` の行がある。合否は読んでいない（判定 C）。
+- **終了の stall:** Build と E1 の Unity は、どちらも test と log の完成の後に既知の終了の stall（thread 1 本で CPU 時間が増える）に入った。Harness README の確かめ方（command line・作成の時刻・親の `run-tests.ps1`）を満たしたので CIM の `Terminate` で止め、note を `base/<case>/1/forced-stop-note.txt` に置いた。強制終了した取得なので成功の証拠にしない。原因の調査はしていない（停止規則）。
+- 保存先: 主の worktree の `TestResults/scenario/s44b4/bdev-3c401c0b/` と外部 root `D:\ovr\s44b4\bdev-3c401c0b\`。状態: ローカル（未保存・未昇格）。
 
 ### 中断の記録（rev.3 の Phase B、2026-12-06）
 
