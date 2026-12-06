@@ -5,12 +5,12 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-4。分け方の判断は §2.5）
-- status: `動作確認 完了`（Phase A revision 4 で凍結。1 回目の動作確認で B へ差し戻し、B が case の出力先を直し、2 回目の動作確認は期待との差なし。§6。次はレビューの工程）
+- status: `C`（Phase A revision 5 で凍結（rev.4 の表の字面の訂正）。1 回目の動作確認で B へ差し戻し、B が case の出力先を直し、2 回目の動作確認は期待との差なし（§6）。レビューの工程: 独立レビューは阻害 0 件、発見 C の阻害の指摘 1 件を rev.5 で直し、発見 C の確認を待つ（§7・§8））
 - branch: `claude/content-unit-overlay`（`develop` の `0ab96e51` から切った。PR の base は `develop`）
 - implementation base commit: `163181e0`（`develop`、2026-12-06。Phase B の開始で branch に merge した。`0ab96e51` からの差は telemetry の file だけで、§3 の file に触れない）
 - implementation head commit: `3c401c0b`（前の head `07c4f6fa` から、実機の case の出力先だけを直した）
-- A3 凍結記録: 承認者 owner（root）、2026-12-06、対象 Phase A revision 4（A3 統合案 `20f839f5` の本文。この記録を含む commit が凍結版）。根拠: 影響する観点の再レビュー 2 件が阻害 0 件、非阻害 8 件を採用（§5.1「Phase A revision 4」）。owner がチャットで「いや後続でいいよ、今の案で凍結しよ」と指示した（「後続」は Play 1 回分の config の層。§2.8）。外部計画レビューの 2 巡目の形で rev.4 の差分を読むことはしない
-- 前の凍結: Phase A revision 3（owner、2026-12-06、commit `03739b3e`）。Phase B が §6 の衝突で中断し、revision 4 で置き換えた
+- A3 凍結記録: 承認者 owner（root）、2026-12-06、対象 Phase A revision 5（§5 の表の索引の並びと R-B・R-E の key の値の字面を、凍結した定義（D-5・D-6・D-10 の「登録の順」）どおりに直しただけ。§5.1「Phase A revision 5」）。根拠: 発見 C の阻害の指摘（§7）。owner が会話で「rev.5 で凍結」を選んだ。この記録を含む commit が凍結版
+- 前の凍結: Phase A revision 4（凍結版 commit `5df12c8f`。承認者 owner（root）、2026-12-06、対象 Phase A revision 4（A3 統合案 `20f839f5` の本文）。根拠: 影響する観点の再レビュー 2 件が阻害 0 件、非阻害 8 件を採用（§5.1「Phase A revision 4」）。owner がチャットで「いや後続でいいよ、今の案で凍結しよ」と指示した（「後続」は Play 1 回分の config の層。§2.8）。外部計画レビューの 2 巡目の形で rev.4 の差分を読むことはしない）。その前は revision 3（owner、2026-12-06、commit `03739b3e`。Phase B が §6 の衝突で中断し、revision 4 で置き換えた）
 - risk: `high`（program の行のまま。公開の口（`ContentUnitAcquisition`・`ContentOverlayPlanner`）に member を足し、起動の設定の契約（key の排他と新しい key）を変え、session の層・影・解除の順と、gate の延長に上書きの層を足す）
 - owner: root（依頼者）
 - created: 2026-12-06
@@ -288,7 +288,7 @@
 - **誤った実装の patch の検査（判定 C。凍結版から判定 C が書く。期待: 各 patch で名指しの test か E の欄が赤）:** M-1 R を上書きの root の持ち主の単位だけにする（E3・AC-P3 の R-B が赤）。M-2 起動が上書きを先に足し、起動の組の残りを後で足す（E1・E3・AC-R5 が赤）。M-3 解決で単位の層を先に引く（AC-R4 の (a)・E2 が赤）。M-4 影を `common` の層だけで計算する（AC-R2 が赤）。M-5 上書きの root の id を `_nativeIds` に足さない（AC-R3 が赤）。M-6 照合の digest を bootstrap の単位の manifest の digest にする（AC-R1・AC-P4 が赤）。M-7 記録の和で 1 つの単位の記録だけを読む（AC-P1 が赤）。M-8 記録の和が `Missing` の時 R を空にする（AC-P2 の (a)・R-E が赤）。M-9 上書きを台帳の先頭に入れる（AC-R6 の (a) が赤）。M-10 起動が上書きの層の失敗を握って単位だけの Play に入る（AC-R5 が赤）。M-11 `StoreUnitRecordsAsync` が受信した bytes の自前の hash で照合する（AC-D1 が赤）。M-12 入口が `NotRequired` でも上書きの key を置く（AC-E2 が赤）。M-13 記録の和で group を比べて矛盾にする（AC-P1・AC-P2 の (b) が赤）。M-14 上書きに `Full` だけがある key で未登録の単位を待たずに上書きの `Full` を返す（AC-R4 の (e) が赤）。M-15 `Install` が `onInstalled` を起動の段の待ちの後にだけ呼ぶ（AC-R6 の (d) が赤）。M-16 G を `Changed`・`Moved` だけから作る（AC-P3 の R-F が赤）。M-17 記録そのものが無い単位を版 0 と読む（AC-P2 の (c) が赤）。M-18 上書きの 2 key があり新しい key が無い config を bootstrap の組だけと読む（AC-R5 の (b) の欠けの行が赤）。M-19 新しい key の存在を `present` に入れず、新しい key だけの config を `None` にする（AC-R5 の (b) が赤）。M-20 `FormatWired` が上書きのある単位の route で `route.Provider` を読む（AC-R5 の (d) が赤）。M-21 上書きの native を `_backendFor` でなく `UnityContentDirectoryBackend` で作る（AC-R1 の fake の native の登録の一覧が赤）。M-22 計画の `UnitOverlayBaseUnitsValue` が `RequiredBaseUnits` から bootstrap の組を除いて連ねる（rev.3 の形。AC-P3 の R-A〜R-F の key の値が赤）。M-23 `Install` が値の bootstrap の組の包含を確かめない（AC-R5 の (b) の `Install` の行が赤）。M-24 `Install` が値の単位の索引への所属を確かめない（AC-R5 の (b) の `Install` の行が赤。登録の一覧が空でない）。M-25 入口が要約の値が bootstrap の組だけの時に key を置かない（AC-E2 の `common,Boot` の Play が赤）。M の検出の根拠は振る舞いの test の失敗に置き、順序の assert に置かない（program「S4-4b-3 から移送した入力」の (2)）。M を判定 C の実行担当の worktree（HANDOFF だけが違う commit）で流した時は、元の head との差が HANDOFF だけである `git diff --stat` を evidence に入れる（同 (1)）。構造レビューと機械検査の生の出力を evidence bundle に入れる（同 (3)）。
 - **照合の方式:** 判定 C の offline 実行（判定 C が凍結版の本文から照合 script を書く）。合成の場合の期待（A3 で凍結）:
 
-| 場合 | 条件（記録の和の root: `common` の `ProbeState`、`Boot` の `Boot`・`TexCommon`、`Group` の `GroupData`、`U1` の `SceneU1`・`TexU1`、`U2` の `SceneU2`・`TexU2`。閉包は fixture の参照どおり（`SceneU1`・`SceneU2` → `TexCommon`、`GroupData`・`ProbeState` → 同じ script、`Boot` は `TexCommon` を参照しない）で、他の単位の root の asset も越えて続く。索引の単位の並び（登録の順）は `common`・`Boot`・`Group`・`U1`・`U2`。bootstrap の組は `{common, Boot}`（`Boot` と祖先）） | 期待 |
+| 場合 | 条件（記録の和の root: `common` の `ProbeState`、`Boot` の `Boot`・`TexCommon`、`Group` の `GroupData`、`U1` の `SceneU1`・`TexU1`、`U2` の `SceneU2`・`TexU2`。閉包は fixture の参照どおり（`SceneU1`・`SceneU2` → `TexCommon`、`GroupData`・`ProbeState` → 同じ script、`Boot` は `TexCommon` を参照しない）で、他の単位の root の asset も越えて続く。索引の単位の並び（登録の順）は `common`・`Boot`・`Group`・`U2`・`U1`（深さ → 名前の ordinal。rev.5 で直した）。bootstrap の組は `{common, Boot}`（`Boot` と祖先）） | 期待 |
 |---|---|---|
 | P-A | 編集なし | `NotRequired`、上書き root なし、作り直せない root なし |
 | P-B | `TexU1` を変更 | `BuildRequired`、上書き `{TexU1}`、作り直せない なし |
@@ -298,10 +298,10 @@
 | P-F | `U2` の閉包の記録が版 0（`sourceFiles` はある）、`TexU1` を変更 | 同じ状態の目的 build（閉包の記録だけ版 0）と同じ分類（`RecordMissing` の規則）。上書きに `TexU1` が入る |
 | P-G | offline の `OverlayPlanWorld` だけの場合: base で `U1` の root の依存（root でない asset）だった `X` を、手元の選択で新しく root に選ぶ。編集なし | `BuildRequired`、上書き `{X}`（`NotInBase`。`X` を参照する root は編集が無いので作り直さない） |
 | R-A | P-B | `{common, Boot, Group, U1}`、key の値 `common,Boot,Group,U1` |
-| R-B | P-D | 全単位 `{common, Boot, Group, U1, U2}`（`U2` は `TexCommon` の写しを持つ）、key の値 `common,Boot,Group,U1,U2` |
+| R-B | P-D | 全単位 `{common, Boot, Group, U1, U2}`（`U2` は `TexCommon` の写しを持つ）、key の値 `common,Boot,Group,U2,U1` |
 | R-C | P-A | 出さない |
 | R-D | P-E | `{common, Boot}`（`TexNew` はどの単位の閉包にも無いので R は空で、起動の組は bootstrap の組だけ。folder の持ち主の単位 `Group` は入らない）。key の値は `common,Boot`（空でない） |
-| R-E | P-F | 全単位、key の値 `common,Boot,Group,U1,U2` |
+| R-E | P-F | 全単位、key の値 `common,Boot,Group,U2,U1` |
 | R-F | P-G | `{common, Boot, Group, U1}`（`X` は `U1` の閉包に在る）、key の値 `common,Boot,Group,U1` |
 
   起動の組は `RequiredBaseUnits` に bootstrap の組を足した値ではなく、`RequiredBaseUnits` 自身が WithAncestors(bootstrap ∪ R) である（D-5）。`content:unitOverlayBaseUnits` は `RequiredBaseUnits` を登録の順にそのまま連ねた値（D-6。rev.4）。
@@ -421,6 +421,13 @@ owner の依頼（2026-12-06）:「S4 系は判定 C で成功・失敗・分か
 - **外部計画レビュー:** owner が受けずに凍結すると決めた（§0 の A3 凍結記録）。
 - **A3 統合担当・モデル:** Claude Opus 5.5（rev.4 の session。rev.1〜rev.3 と Phase B の session とは別）。
 
+#### Phase A revision 5（2026-12-06、発見 C の阻害の指摘から）
+
+- **変えた物:** §5 の表の条件の列の「索引の単位の並び（登録の順）」を `common`・`Boot`・`Group`・`U2`・`U1` に、R-B・R-E の key の値を `common,Boot,Group,U2,U1` にした。他の文・AC・D-x・M は変えていない。
+- **理由:** rev.4 の表の字面は、照合の試行の読み方の分かれ (1) で足した前提「並びは `common`・`Boot`・`Group`・`U1`・`U2`」から作った。製品の索引の登録の順は「単位の木の深さ → 名前の ordinal」（`ContentRevisionIndex.cs:162`・:326、13 章）で、合成の木では `U2` が `U1` の前に来る。D-5（`RequiredBaseUnits` は登録の順）・D-6・D-10（その値を登録の順にそのまま連ねる）の定義からは新しい字面になる。Phase B は §6 で定義の側を読みとして記録したが、字面で照合すると正しい実装が R-B・R-E で成り立たないので、合否の変わる読みとして発見 C が阻害にした（phases-and-handoff.md の決定記録の規則）。集合・保証・E1〜E4・M は変わらない。
+- **再レビュー:** 発見 C（指摘した担当）が修正差分を確かめる。実装と offline の test（`ContentUnitOverlayPlannerTests` の期待）は既に新しい字面なので変えない。
+- **A3:** owner が 2026-12-06 に会話で承認した（§0）。
+
 ## 6. Phase B 実装結果
 
 - 状態: 実装完了（2026-12-06。B の出口）。担当: Claude Opus 5.5（rev.4 の凍結の後の Phase B の session。中断した前の Phase B の session とは別）。
@@ -488,11 +495,33 @@ owner の依頼（2026-12-06）:「S4 系は判定 C で成功・失敗・分か
 
 ## 7. Phase C
 
-未着手。
+### 発見 C（レビューの工程、1 巡目）
+
+- 対象: implementation head `3c401c0b`（引き継ぐ commit `4465ca2a`。照合は一致）。担当は Anthropic（Claude Opus 5.5、`claude -p`）の新しい session（B と同じ model。`独立性制約あり`、共通の盲点がありうる）。独立レビューの所見を見ていない。
+- 実行した事: `163181e0..3c401c0b` の完全 diff（51 file、`docs/handoff` を除く）と head の tree を読んだ。`contract-audit` は exit 0・違反 0 件。Unity は流していない（再現が要る欠陥が無かった）。
+- 構造: §3 の置き場・依存どおり（asmdef の変更なし、新規・編集した `.cs` は全て `#nullable enable`、`record`・偽 null の誤用・`Task.Delay`・`Thread.Sleep` なし）。公開面は §3 にある物だけで、§4 の Phase A へ差し戻す条件に当たらない。§3 の表との差（阻害でない）: `ContentAcquireLauncher.cs` が表に無い（写しの port と Warning・attempt の追記だけで AC-E3 の配線）、`BuildContentOverlayBase.cs` は変えずに既存の overload を使う（D-4 のとおり）、行数は見込みを少し超えた（Layers 703（見込み 660）、Startup 376（350）、Acquisition 611（560））が「分けない」判断の理由は崩れていない。D-1〜D-11 は code で照合して合っていた。
+- **阻害の指摘 DC-1:** AC-P3 の R-B・R-E の key の値が、凍結した字面 `common,Boot,Group,U1,U2` と食い違う。製品の索引は深さ → 名前の ordinal で並べ（`ContentRevisionIndex.cs:162`・:326）、offline の test は `common,Boot,Group,U2,U1` を期待にする（`ContentUnitOverlayPlannerTests.cs:209`・:241）。字面で照合すると定義どおりの実装が成り立たないになり、読みで合否が反転するので、決定記録で閉じられない。修正先は Phase A の表の字面（実装は直さない）。→ owner の承認で Phase A revision 5 として直した（§5.1）。発見 C の確認を待つ。
+- 後続の入力:
+  - DC-F1: E1 の record の Play ごとの `overlayDigest` は Prepare で 1 回計った値の写しで、§2.7 の「分からない」の条件（3 つの Play で digest が違う）は構造上出ない。上書きの identity は Play ごとに session の層から実測している。上書きは case の中で 1 回だけ作るので前提は作り方で保たれる。判定 C は digest の一致をそう読む。
+  - DC-F2: 13・18・35・04 章に「単位の base に上書きを重ねない」趣旨の記述が残る（Phase D の harvest で直す。§0 の harvest 先）。
+  - 確かめて問題の無かった事: R の導出は閉包の asset だけを見るが、閉包の記録の読みが root 自身の GUID を必須にする（`ContentSourceClosureRecord.cs:167`）ので root の持ち主の単位は落ちない。写しの保存の IO 失敗は `ContentDeliveryException` に包まれ、取得の結果を変えない。
+
+### 独立レビューとの突き合わせ（両方の記録の後）
+
+- 発見 C と独立レビュー（§8）で重なる指摘は無い。独立レビューは阻害 0 件。DC-1 は Phase A revision 5 で直した（発見 C の確認の後に未解決 0 件になる）。
 
 ## 8. Phase C'
 
-- 状態: 独立レビュー 未実施、証拠の監査 未実施
+- 状態: 独立レビュー 完了（1 巡目）、証拠の監査 未実施
+
+### 独立レビュー（検証の前）
+
+- 担当: OpenAI（Codex CLI、`gpt-5.6-luna`、effort medium）の新しい session。B・発見 C（どちらも Anthropic）と別の系列。プローブは通り、本番の log に上限の行は無かった。
+- 入力（blind）: 凍結した Phase A（commit `5df12c8f` の本書、revision 4）、`4465ca2a` の本書の §6 だけ、`163181e0..3c401c0b` の完全 diff（`docs/handoff/` を除く）、`3c401c0b` の tree（`docs/handoff/` は program だけ、`unity/Assets/Packages` を除く）、規則の写し（AGENTS.md、phase-c-prime.md、flow.md、phases-and-handoff.md、review-evidence.md）。発見 C の所見、§7、PR は渡していない。静的なレビューで、テストは流していない。
+- 1 巡目: 阻害の指摘 0 件。
+- 後続の入力: IR-F1: T2・T3 は判定 C で確かめる。IR-F2: 動作確認の Unity は終了の時に止めたので、record は成功の判定の根拠に使わない（判定 C の証拠で読む）。IR-F3: 実際の Play の button の経路（Save・Refresh・ledger・initializer・config の適用）の接続は、凍結どおり後続の S4-4b-5 の対象。
+- 残存リスク（担当の記述）: 実機での Unity の native の登録の順・解決の結果・終了の後の後始末は静的には確定しない。
+- 見られなかった範囲: テスト・Unity の実行・PR・他の版の HANDOFF・他のレビューの所見。
 
 ## 9. Phase D
 
