@@ -2,12 +2,12 @@
 
 ## 0. メタデータ
 
-- type: slice。status: Phase A revision 1 凍結、次は Phase B。
-- branch: `codex/observation-explicit-results`。implementation base: `163181e0dae0e64b5522ed23fff5d68e21098c6c`。implementation head: 未固定。
+- type: slice。status: Phase B 中断、Phase A に差し戻し。
+- branch: `codex/observation-explicit-results`。implementation base: `163181e0dae0e64b5522ed23fff5d68e21098c6c`。implementation head: `49ac207f60e0858decb5169fac1d5f08617102ec`（未完成 WIP、run 入力とは未照合）。
 - risk: high（共通の観測ゲートの完全性を変更するため）。owner: 依頼者。created: 2026-12-06。expires: 完了または revision 置換。
 - harvest to: `tools/Harness/README.md` の Unity 内観測契約と、必要な Editor テスト内の説明。
 - A3 凍結: owner が 2026-12-06 に「凍結してよいです、進めて」と承認。対象は PR #247 の `6e31dfdc9d6ecea89906cd706d61913082940e83` に示した revision 1 の計画。Phase A snapshot は同一 PC の `handoff-guides/unity-observation-explicit-results/phase-a-revision1.md` を参照。B result / 判定 evidence / C′ blind は未生成。
-- 引継ぎ票: 次は Phase B。基点・引継ぎ commit・本票を照合し、上記 snapshot と PR #239 判定 bundle `handoff-guides/s-9-2/judgment-ab3-all.md` を別 fetch、期待 hash と全 entry 検証・必要 raw 閲覧する。reference・hash 実値は本書に置かない。§0〜§5 を読み、凍結済み範囲で実装と T0・§5 の B 限定 T1 を実施する。判定 C の全回帰・証拠監査・merge は実施しない。実 Unity fixture が予定の callback を生まない場合は不成立として A に戻す。
+- 引継ぎ票: 次は Phase A。引継ぎ commit は本 HANDOFF commit、implementation head は上記 WIP。`handoff-guides/unity-observation-explicit-results/phase-b-exploration.md` の取得案内から別 fetch し raw を確認する。初回 run の fixture では §5 の結果 tree 非出現が成立しなかったため、B は推測で fixture を変えず中断した。run 中に source を変更したため compiled input と WIP commit は一致を証明できず、固定 source の再実行結果を推測しない。XML と terminal の label 差も実測された。検証経路と設計境界を A で扱う。正式 T1、発見 C、判定 C、独立レビュー、merge は未実施。
 
 ## 1. 目的と対象外
 
@@ -68,7 +68,12 @@
 
 ## 6. Phase B 実装結果
 
-- 未実施。
+- WIP `49ac207f60e0858decb5169fac1d5f08617102ec` に Editor state・PowerShell consumer・正負例と fixture を保全した。未完成であり、受入れ可能な実装とは判定しない。
+- 初回探索: Unity 6000.6.9f1、EditMode、nographics、指定 fixture filter。selected 4 / results 4。parameterized 2 leaf は started → finished `Skipped / Explicit(Parent)` だが results に存在し、XML は同 leaf を `Skipped / Explicit` とした。terminal は complete / sealed、consumer は XML と terminal の label 不一致で invalid、step failed。Unity 実 exit 0、runner exit 1、保持 handle の signal を確認し自然終了。想定された result tree 非出現は再現せず A に戻す。
+- 初回 Unity 起動後にソースを編集したため、compiled 入力は WIP commit と一致を証明できない。実行は探索扱いで正式 T1 ではない。意図的 Inconclusive 単独 run・状態 unit T1・全件回帰は未実行。S2 実 Unity の成立も未確認。
+- T0: PowerShell offline 観測 20 / gate 21 / runner 31 は成功（各々の実行時点での source）。contract-audit 成功、docs-audit 成功（警告 3）。WIP 最終版の audit は未再実行。
+- 探索 raw は local stage 済み、送信側 fetch と全 7 entry hash 一致を確認。取得案内は `handoff-guides/unity-observation-explicit-results/phase-b-exploration.md`。受信側の別 fetch は未実施。A snapshot と #239 raw は B 側で別 fetch・全 entry 検証、必要 raw を閲覧済み。
+- 担当: Codex / OpenAI。
 
 ## 7. Phase C
 
