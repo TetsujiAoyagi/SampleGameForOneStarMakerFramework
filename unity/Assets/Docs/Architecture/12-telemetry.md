@@ -147,6 +147,10 @@ namespace OneStarMaker.Foundation.Telemetry
 }
 ```
 
+通常の span は開始時に時刻源と開始 tick を捕捉し、`FinishSpan` まで保持する。開始・終了の UTC は記録時刻で、所要時間は別の `Stopwatch.GetTimestamp()` と `Frequency` から測る。時計調整により終了 UTC が開始 UTC より前になることもあり、UTC の差から `ElapsedMs` を再計算しない。`Stopwatch` の精度や単調性をすべての platform で無条件に保証するものではない。nullable の `default(TelemetrySpan)` は既存互換のため UTC 差分で処理する。
+
+`FinishSpan` は対象が current span なら解除し、level で除外される場合も経過時間を返す。閾値は負値で無効、超過判定は厳密に `>`。超過時の alert 通知は sink 書込みより先で、購読者が例外を投げるとその record は sink へ書かれない。Scene の finally 内で `FinishSpan` が投げた場合は、その例外が body 側の例外より優先される。
+
 ### 4.2 TelemetryLevel
 
 ```csharp

@@ -79,6 +79,8 @@ kind の増殖は禁止。増やすのは `TelemetryStartType`（name）と payl
 | `unityFrameAtStart` / `unityFrameAtEnd` | 任意 | |
 | `payload` | ✅ | kind × name ごとのオブジェクト（§3） |
 
+span の UTC 開始・終了は記録時刻であり、`elapsedMs` は独立した経過時間である。時計調整によって終了 UTC が開始 UTC を下回ることもあるため、consumer は UTC 差分から所要時間を再計算しない。測定経路は [12 章](12-telemetry.md#41-apptelemetry-static-class) を参照。
+
 ---
 
 ## 3. Payload（未設定は省略。0 埋め禁止）

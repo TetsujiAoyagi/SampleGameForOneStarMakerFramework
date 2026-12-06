@@ -46,7 +46,8 @@ namespace OneStarMaker.Foundation.Telemetry
         public long EndTimestampUtcTicks { get; }
 
         /// <summary>
-        /// 所要時間 (ms)。
+        /// 所要時間 (ms)。span の UTC 開始・終了時刻とは独立して測定する。
+        /// 時計調整により終了 UTC が開始 UTC より前になることもある。
         /// Kind=Span では必須の意味を持つ。Sample では wire 互換のため 0 を置き得るが、
         /// export 側ではキーを省略する（0 を「計測結果」と読ませない）。
         /// </summary>
