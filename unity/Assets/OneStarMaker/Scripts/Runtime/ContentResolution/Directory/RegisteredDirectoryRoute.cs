@@ -30,7 +30,8 @@ namespace OneStarMaker.Runtime.ContentResolution
     /// </para>
     /// <para>
     /// 単位に分けた revision の session（<see cref="ContentDirectorySession.VerifiedUnits"/> が null でない。供給を付けた物も付けない物も）では、
-    /// 供給元を 1 つ（<see cref="UnitsProvider"/>）作る。base の層の供給元は無く、<see cref="Provider"/> を読むと拒む。互換の基準の contentSet と
+    /// 単位の供給元（<see cref="UnitsProvider"/>）を作り、session が上書きの層を持てば上書きの層の供給元（<see cref="OverlayProvider"/>）をその前に置く。
+    /// base の層の供給元は無く、<see cref="Provider"/> を読むと拒む。互換の基準の contentSet と
     /// target は索引の値で、revision は固定しない（候補の identity は単位ごとに違う）。
     /// </para>
     /// <para>
@@ -140,15 +141,23 @@ namespace OneStarMaker.Runtime.ContentResolution
             if (units != null)
             {
                 var unitsProvider = new RegisteredUnitsProvider(session);
+                // 上書きを重ねた単位の session: 目的 build の上書きと同じく、上書きの層の供給元を単位の供給元の前に置く
+                // （先頭の snapshot の供給元はその前のまま）。上書きの層が選ばれた要求は単位の供給元が NotFound を返す。
+                var unitsOverlayProvider = session.OverlayLayer == null
+                    ? null
+                    : new RegisteredDirectoryProvider(session, true, RegisteredDirectoryProvider.OverlayId);
                 var unitsEnvelope = new ContentCompatibilityEnvelope(
                     units.ContentSet,
                     units.Target,
                     ContentManifestValidation.SupportedUnityVersion,
                     ContentManifestValidation.SupportedRootSchemaVersion,
                     revision: null);
-                var unitsPolicy = new ResolutionPolicy(WithLeading(leadingProvider, new IContentProvider[] { unitsProvider }),
+                var unitsProviders = unitsOverlayProvider == null
+                    ? new IContentProvider[] { unitsProvider }
+                    : new IContentProvider[] { unitsOverlayProvider, unitsProvider };
+                var unitsPolicy = new ResolutionPolicy(WithLeading(leadingProvider, unitsProviders),
                     new ContentCompatibilityRule(unitsEnvelope));
-                route = new RegisteredDirectoryRoute(null, null, unitsProvider, unitsEnvelope, unitsPolicy,
+                route = new RegisteredDirectoryRoute(null, unitsOverlayProvider, unitsProvider, unitsEnvelope, unitsPolicy,
                     new ContentRequestLoader(assetManagement, unitsPolicy));
                 notCreatedReason = string.Empty;
                 return true;

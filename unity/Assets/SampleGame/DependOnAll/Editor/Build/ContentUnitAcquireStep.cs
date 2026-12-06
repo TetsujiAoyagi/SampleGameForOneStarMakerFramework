@@ -28,10 +28,11 @@ namespace SampleGame.DependOnAll.Editor.Build
     internal sealed class ContentUnitStepResult
     {
         internal ContentUnitStepResult(string state, string reason, string revision, string indexSha256, string targetOriginId,
-            ContentDigestAuthority authority, ContentUnitIndexSearchResult search, ContentUnitAcquisitionResult? acquisition)
+            ContentDigestAuthority authority, ContentUnitIndexSearchResult search, ContentUnitAcquisitionResult? acquisition,
+            ContentUnitRecordsResult? records = null)
         {
             State = state; Reason = reason; Revision = revision; IndexSha256 = indexSha256; TargetOriginId = targetOriginId;
-            Authority = authority; Search = search; Acquisition = acquisition;
+            Authority = authority; Search = search; Acquisition = acquisition; Records = records;
         }
 
         internal string State { get; }
@@ -45,6 +46,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>組の取得の結果（索引を見つけた時だけ）。</summary>
         internal ContentUnitAcquisitionResult? Acquisition { get; }
         internal bool Acquired => Acquisition?.State == ContentUnitAcquisitionState.Acquired;
+        /// <summary>単位の記録の写しの結果（組を取れた時だけ。<see cref="State"/> を変えない）。</summary>
+        internal ContentUnitRecordsResult? Records { get; }
     }
 
     /// <summary>
@@ -54,6 +57,8 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// 索引が壊れている・別の revision の物・取消なら取得の失敗（全体の取得を呼ばない）。</item>
     /// <item>pin が無ければ今の取得を呼び、調停が単位の revision を返した時だけ、その revision と索引の digest で索引を探して単位の段へ進む。</item>
     /// <item>単位の段は bootstrap の組を取る。単位の段に入った後の失敗は取得の失敗で終わり、目的 build の取得や下位の取得元の head へ移らない。</item>
+    /// <item>組を取れた時（<see cref="ContentUnitAcquisitionState.Acquired"/>）だけ、続けて索引の全ての単位の記録の写しを置く（上書きの計画が読む）。
+    /// 選んでいない単位の content は取らず、transport.json だけを読む。写しの失敗と取消は組の取得の結果を変えない（呼び手が注意と attempt に残す）。</item>
     /// </list>
     /// 索引の source の列は取得元の設定と同じ順（手元 → LAN）で、port（<see cref="ContentAcquirePorts.ArtifactSources"/>）が作る。
     /// 記録（選んだ base）の保存はしない（呼び手が結果の欄を作る時に、組を取れた時だけ書く）。
@@ -75,7 +80,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                         return new ContentAcquireWork(await ports.Acquire(request, settings.Origins, store, progress, token), null);
                     if (search.State != ContentUnitIndexSearchState.Found)
                         return new ContentAcquireWork(null, Failed(search, request.Pin.Revision, request.Pin.ManifestSha256, "", ContentDigestAuthority.Pinned));
-                    return new ContentAcquireWork(null, await AcquireSetAsync(ports, settings, request, store, search, request.Pin.Revision,
+                    return new ContentAcquireWork(null, await AcquireSetAsync(ports, settings, request, store, search, sources, request.Pin.Revision,
                         request.Pin.ManifestSha256, "", ContentDigestAuthority.Pinned, unitProgress, token));
                 }
                 finally { Dispose(sources); }
@@ -91,21 +96,28 @@ namespace SampleGame.DependOnAll.Editor.Build
                 var search = await ContentUnitAcquisition.FindIndexAsync(headSources, request.ContentSet, request.Target, revision, digest, token);
                 if (search.State != ContentUnitIndexSearchState.Found)
                     return new ContentAcquireWork(whole, Failed(search, revision, digest, whole.TargetOriginId ?? "", ContentDigestAuthority.Declared));
-                return new ContentAcquireWork(whole, await AcquireSetAsync(ports, settings, request, store, search, revision, digest,
+                return new ContentAcquireWork(whole, await AcquireSetAsync(ports, settings, request, store, search, headSources, revision, digest,
                     whole.TargetOriginId ?? "", ContentDigestAuthority.Declared, unitProgress, token));
             }
             finally { Dispose(headSources); }
         }
 
         private static async Task<ContentUnitStepResult> AcquireSetAsync(ContentAcquirePorts ports, ContentAcquireSettings settings,
-            ContentAcquisitionRequest request, ContentCacheStore store, ContentUnitIndexSearchResult search, string revision, string digest,
-            string targetOrigin, ContentDigestAuthority authority, IProgress<ContentUnitAcquisitionProgress> unitProgress, CancellationToken token)
+            ContentAcquisitionRequest request, ContentCacheStore store, ContentUnitIndexSearchResult search, IReadOnlyList<IContentArtifactSource> sources,
+            string revision, string digest, string targetOrigin, ContentDigestAuthority authority, IProgress<ContentUnitAcquisitionProgress> unitProgress,
+            CancellationToken token)
         {
             // 祖先の単位は組の取得が足すので、選ぶのは bootstrap の単位だけ。
             var unitRequest = new ContentUnitAcquisitionRequest(request.ContentSet, request.Target, request.UnityVersion, request.RootSchemaVersion,
                 revision, digest, new[] { search.Index!.BootstrapUnit }, request.DiskBudgetBytes);
             var result = await ports.AcquireUnits(unitRequest, search.Source!, settings.Origins, store, unitProgress, token);
-            return new ContentUnitStepResult(result.State.ToString(), result.Reason, revision, digest, targetOrigin, authority, search, result);
+            ContentUnitRecordsResult? records = null;
+            if (result.State == ContentUnitAcquisitionState.Acquired)
+            {
+                // 写しの予約は取った組を追い出さない。失敗・取消は取得の状態を変えない。
+                records = await ports.StoreUnitRecords(sources, store, result.Index!, request.DiskBudgetBytes, result.Selected, token);
+            }
+            return new ContentUnitStepResult(result.State.ToString(), result.Reason, revision, digest, targetOrigin, authority, search, result, records);
         }
 
         private static ContentUnitStepResult Failed(ContentUnitIndexSearchResult search, string revision, string digest, string targetOrigin,

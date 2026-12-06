@@ -1,0 +1,39 @@
+diff --git a/unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/Fixture/Boot/Group/GroupData.asset b/unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/Fixture/Boot/Group/GroupData.asset
+index 891d75e7..3b6e9aa7 100644
+--- a/unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/Fixture/Boot/Group/GroupData.asset
++++ b/unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/Fixture/Boot/Group/GroupData.asset
+@@ -12,5 +12,5 @@ MonoBehaviour:
+   m_Script: {fileID: 11500000, guid: b8293d2fee0a0864faf2b6b10c3044e3, type: 3}
+   m_Name: GroupData
+   m_EditorClassIdentifier: OneStarMaker.Tests.ContentUnitProbes::OneStarMaker.Tests.ContentUnitProbes.ProbeState
+-  _tag: group-data
+-  _value: 22
++  _tag: group-data-v2
++  _value: 222
+diff --git a/unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/Fixture/Boot/Group/U1/TexU1.asset b/unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/Fixture/Boot/Group/U1/TexU1.asset
+index 6a63d7d0..e74ecf97 100644
+--- a/unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/Fixture/Boot/Group/U1/TexU1.asset
++++ b/unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/Fixture/Boot/Group/U1/TexU1.asset
+@@ -12,9 +12,9 @@ Texture2D:
+     Hash: 00000000000000000000000000000000
+   m_IsAlphaChannelOptional: 0
+   serializedVersion: 4
+-  m_Width: 4
++  m_Width: 8
+   m_Height: 4
+-  m_CompleteImageSize: 64
++  m_CompleteImageSize: 128
+   m_MipsStripped: 0
+   m_TextureFormat: 4
+   m_MipCount: 1
+@@ -39,8 +39,8 @@ Texture2D:
+   m_LightmapFormat: 0
+   m_ColorSpace: 1
+   m_PlatformBlob: 
+-  image data: 64
+-  _typelessdata: ff1000ffd71000ffaf1000ff871000ffff1032ffd71032ffaf1032ff871032ffff1064ffd71064ffaf1064ff871064ffff1096ffd71096ffaf1096ff871096ff
++  image data: 128
++  _typelessdata: 00c800ff1ec800ff3cc800ff5ac800ff78c800ff96c800ffb4c800ffd2c800ff00c83cff1ec83cff3cc83cff5ac83cff78c83cff96c83cffb4c83cffd2c83cff00c878ff1ec878ff3cc878ff5ac878ff78c878ff96c878ffb4c878ffd2c878ff00c8b4ff1ec8b4ff3cc8b4ff5ac8b4ff78c8b4ff96c8b4ffb4c8b4ffd2c8b4ff
+   m_StreamData:
+     serializedVersion: 2
+     offset: 0

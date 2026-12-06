@@ -129,9 +129,28 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static PlayEntryOverlayPorts OverlayPorts(BuildPurposeDeclaration declaration, ContentInstallResult baseInstall,
             IReadOnlyList<string> suppliedSceneKeys, string overlayContentSet, Func<double> now)
         {
+            if (baseInstall == null) throw new ArgumentNullException(nameof(baseInstall));
+            return OverlayPorts(declaration, (plan, snapshot, resolution) => ContentOverlayPlanner.Plan(baseInstall, plan, snapshot, suppliedSceneKeys,
+                overlayContentSet, ArtifactsRoot, declaration, resolution.Requirements), overlayContentSet, now);
+        }
+
+        /// <summary>
+        /// 単位に分けた revision を base にした入口の上書きの段の port（Editor の Play だけ。遊べる Player は単位の base を受けない）。
+        /// 計画は単位の base の overload で、要約に計画の起動の組の key の値（<c>ContentOverlayPlan.UnitOverlayBaseUnitsValue</c>）を写す。
+        /// </summary>
+        internal static PlayEntryOverlayPorts OverlayPorts(BuildPurposeDeclaration declaration, ContentUnitOverlayBase unitBase,
+            IReadOnlyList<string> suppliedSceneKeys, string overlayContentSet, Func<double> now)
+        {
+            if (unitBase == null) throw new ArgumentNullException(nameof(unitBase));
+            return OverlayPorts(declaration, (plan, snapshot, resolution) => ContentOverlayPlanner.Plan(unitBase, plan, snapshot, suppliedSceneKeys,
+                overlayContentSet, ArtifactsRoot, declaration, resolution.Requirements), overlayContentSet, now);
+        }
+
+        private static PlayEntryOverlayPorts OverlayPorts(BuildPurposeDeclaration declaration,
+            Func<BuildPlan, BuildMaterializationSnapshot, BuildPurposeResolution, ContentOverlayPlan> planOverlay, string overlayContentSet, Func<double> now)
+        {
             if (string.IsNullOrWhiteSpace(overlayContentSet)) throw new ArgumentException("The overlay content set is empty.", nameof(overlayContentSet));
             if (declaration == null) throw new ArgumentNullException(nameof(declaration));
-            if (baseInstall == null) throw new ArgumentNullException(nameof(baseInstall));
             BuildPlan? plan = null;
             BuildMaterializationSnapshot? snapshot = null;
             BuildPurposeResolution? resolution = null;
@@ -166,8 +185,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 Plan = () =>
                 {
                     if (plan == null || snapshot == null || resolution == null) throw new InvalidOperationException("The selection has not been prepared.");
-                    overlay = ContentOverlayPlanner.Plan(baseInstall, plan, snapshot, suppliedSceneKeys, overlayContentSet,
-                        ArtifactsRoot, declaration, resolution.Requirements);
+                    overlay = planOverlay(plan, snapshot, resolution);
                     return new PlayEntryOverlayPlanSummary(
                         overlay.State switch
                         {
@@ -178,7 +196,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                         overlay.OverlayRoots.Count,
                         overlay.Unbuildable.Select(x => new PlayEntryUnbuildableRoot(x.Root.LogicalKey, x.Root.Kind, x.Root.Representation,
                             x.Reason.ToString())).ToArray(),
-                        overlay.OverlayRoots.Select(x => x.Root.LogicalKey).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray());
+                        overlay.OverlayRoots.Select(x => x.Root.LogicalKey).Distinct(StringComparer.Ordinal).OrderBy(x => x, StringComparer.Ordinal).ToArray(),
+                        overlay.UnitOverlayBaseUnitsValue);
                 },
                 AcknowledgeAndReuse = () =>
                 {

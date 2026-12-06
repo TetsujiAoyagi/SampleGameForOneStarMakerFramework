@@ -23,7 +23,9 @@ namespace SampleGame.DependOnAll.Editor.Build
             Func<Task, TimeSpan, bool>? waitForWorker = null,
             Func<ContentAcquireSettings, IReadOnlyList<IContentArtifactSource>>? artifactSources = null,
             Func<ContentUnitAcquisitionRequest, IContentArtifactSource, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore,
-                IProgress<ContentUnitAcquisitionProgress>, CancellationToken, Task<ContentUnitAcquisitionResult>>? acquireUnits = null)
+                IProgress<ContentUnitAcquisitionProgress>, CancellationToken, Task<ContentUnitAcquisitionResult>>? acquireUnits = null,
+            Func<IReadOnlyList<IContentArtifactSource>, ContentCacheStore, ContentRevisionIndex, long, IReadOnlyList<string>, CancellationToken,
+                Task<ContentUnitRecordsResult>>? storeUnitRecords = null)
         {
             EditorBusyReason = editorBusyReason;
             LoadSettings = loadSettings;
@@ -34,6 +36,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             ArtifactSources = artifactSources ?? ContentUnitAcquireStep.DefaultSources;
             AcquireUnits = acquireUnits ?? ((request, source, origins, store, progress, token) =>
                 ContentUnitAcquisition.AcquireAsync(request, source, origins, store, token, progress));
+            StoreUnitRecords = storeUnitRecords ?? ContentUnitAcquisition.StoreUnitRecordsAsync;
         }
 
         /// <summary>
@@ -42,7 +45,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// </summary>
         internal ContentAcquirePorts WithAcquire(Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore,
             IProgress<ContentAcquisitionProgress>, CancellationToken, Task<ContentAcquisitionResult>> acquire) =>
-            new(EditorBusyReason, LoadSettings, UtcNow, SaveSelection, acquire, WaitForWorker, ArtifactSources, AcquireUnits);
+            new(EditorBusyReason, LoadSettings, UtcNow, SaveSelection, acquire, WaitForWorker, ArtifactSources, AcquireUnits, StoreUnitRecords);
 
         /// <summary>
         /// script の reload の直前の処理が、取り消した取得の worker の task の終わりを上限まで待つ口。上限までに終わったか（成功・
@@ -72,6 +75,12 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>単位の組の取得（既定は進捗つきの <see cref="ContentUnitAcquisition.AcquireAsync(ContentUnitAcquisitionRequest, IContentArtifactSource, IReadOnlyList{ContentAcquisitionOrigin}, ContentCacheStore, CancellationToken, IProgress{ContentUnitAcquisitionProgress})"/>）。</summary>
         internal Func<ContentUnitAcquisitionRequest, IContentArtifactSource, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore,
             IProgress<ContentUnitAcquisitionProgress>, CancellationToken, Task<ContentUnitAcquisitionResult>> AcquireUnits { get; }
+        /// <summary>
+        /// 単位の記録の写しを置く（既定は <see cref="ContentUnitAcquisition.StoreUnitRecordsAsync"/>）。単位の段が組の取得の成功の後に 1 回呼ぶ。
+        /// thread pool の上で呼ばれる。
+        /// </summary>
+        internal Func<IReadOnlyList<IContentArtifactSource>, ContentCacheStore, ContentRevisionIndex, long, IReadOnlyList<string>, CancellationToken,
+            Task<ContentUnitRecordsResult>> StoreUnitRecords { get; }
     }
 
     /// <summary>取得の開始のたびに読む設定（Delivery 窓の cache root・budget、入口の RunPurpose、host の取得元の列とそれを決めた値）。</summary>
@@ -528,6 +537,10 @@ namespace SampleGame.DependOnAll.Editor.Build
                 outcome.interruption = interruption;
                 outcome.reason = ReloadCanceledReason;
             }
+            // 単位の記録の写し（上書きの計画が読む）の失敗と取消は、取得の状態を変えずに注意として残す。取得の操作のやり直しで置き直せる。
+            if (units?.Records != null && !units.Records.IsSuccess)
+                warnings.Add("The unit records (transport.json of every unit) were not all saved (" + units.Records.State + "): " + units.Records.Reason +
+                             " Building local edits on this base needs them; acquire again to save them.");
             if (result != null && result.RemovedInstalls.Count != 0)
                 warnings.Add("Installs observed to disappear from the cache during this acquisition (the install's capacity check can remove "
                              + "old installs; other operations may also have removed them): " + string.Join(", ", result.RemovedInstalls));
@@ -792,7 +805,16 @@ namespace SampleGame.DependOnAll.Editor.Build
                     {
                         stage = x.Stage.ToString(), origin = x.OriginId, outcome = x.Outcome, reason = unit.Unit + ": " + x.Reason, readManifest = x.ReadManifest,
                     }))).ToArray();
+            if (units.Records != null)
+                outcome.attempts = outcome.attempts.Concat(new[]
+                {
+                    new ContentAcquireOutcome.Attempt
+                        { stage = UnitRecordsStage, origin = "", outcome = units.Records.State.ToString(), reason = units.Records.Reason, readManifest = true },
+                }).ToArray();
         }
+
+        /// <summary>単位の記録の写しの attempt の段の名前。</summary>
+        internal const string UnitRecordsStage = "UnitRecords";
 
         private static void Fill(ContentAcquireOutcome outcome, ContentAcquisitionResult result)
         {

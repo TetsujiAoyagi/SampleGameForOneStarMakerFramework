@@ -4,8 +4,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using OneStarMaker.Editor.Build.Content;
 using OneStarMaker.Editor.PlaySnapshot;
 using OneStarMaker.Foundation.Config;
+using OneStarMaker.Runtime.BuildContent.Distribution;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.SceneSystem;
 using UnityEditor;
@@ -163,14 +165,30 @@ namespace SampleGame.DependOnAll.Editor.Build
             return EditorUtility.DisplayDialog("Play with local edits", message, "Save and continue", "Cancel");
         }
 
-        /// <summary>上書きの段の実物。base は候補の検証した install、他の供給元は今準備した複製のうち map にある Scene。</summary>
+        /// <summary>
+        /// 上書きの段の実物。base は候補の検証した install（目的 build）か、単位の候補の revision（索引の digest で同一性を決める）。
+        /// 他の供給元は今準備した複製のうち map にある Scene。
+        /// </summary>
         private static PlayEntryOverlayResult RunOverlay(PlayEntryFacts facts)
         {
-            var install = facts.Candidate?.Install
-                          ?? throw new InvalidOperationException("The verified installed revision has no install result for the overlay plan.");
+            var candidate = facts.Candidate ?? throw new InvalidOperationException("The overlay plan needs a verified candidate.");
+            var declaration = SampleGameBuildPurposes.Find(facts.RunPurpose);
             var supplied = PlayEntryOverlay.SuppliedSceneKeys(PlaySnapshotSession.Declaration.Select(x => x.Identity), ReadSceneResourceMapNames());
-            var ports = SampleGameContentBuild.OverlayPorts(SampleGameBuildPurposes.Find(facts.RunPurpose), install, supplied,
-                SampleGameContentBuild.OverlayContentSetOf(SampleGameBuildPurposes.Find(facts.RunPurpose)), () => EditorApplication.timeSinceStartup);
+            var overlayContentSet = SampleGameContentBuild.OverlayContentSetOf(declaration);
+            PlayEntryOverlayPorts ports;
+            if (candidate.Form == ContentRevisionForm.Units)
+            {
+                // 単位の候補を選んだのと同じ設定の関数で cache root を読む（入口と launcher で 2 つに読まない）。
+                var unitBase = new ContentUnitOverlayBase(ContentAcquireLauncher.LoadSettings().CacheRoot, declaration.Name, VerifyPlayLauncher.Target,
+                    candidate.Revision, candidate.IndexSha256);
+                ports = SampleGameContentBuild.OverlayPorts(declaration, unitBase, supplied, overlayContentSet, () => EditorApplication.timeSinceStartup);
+            }
+            else
+            {
+                var install = candidate.Install
+                              ?? throw new InvalidOperationException("The verified installed revision has no install result for the overlay plan.");
+                ports = SampleGameContentBuild.OverlayPorts(declaration, install, supplied, overlayContentSet, () => EditorApplication.timeSinceStartup);
+            }
             return PlayEntryOverlay.Run(ports);
         }
 

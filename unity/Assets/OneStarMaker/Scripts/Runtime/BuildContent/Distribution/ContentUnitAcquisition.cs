@@ -145,6 +145,44 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public bool IsSuccess => State == ContentUnitAcquisitionState.Acquired;
     }
 
+    public enum ContentUnitRecordsState
+    {
+        /// <summary>索引の全ての単位の記録の写しが cache に在る（置いた、または同じ bytes が既に在った）。</summary>
+        Stored,
+        /// <summary>一部の単位の記録を取得元から読めなかった・digest が合わなかった。他の単位の写しは置いた。</summary>
+        Incomplete,
+        /// <summary>写しを置けなかった（予算が足りない・IO の失敗・その revision の単位が installed でない）。どの写しも置いていない。</summary>
+        Failed,
+        /// <summary>呼び手の取消。どの写しも置いていない。</summary>
+        Canceled,
+    }
+
+    public sealed class ContentUnitRecordResult
+    {
+        internal ContentUnitRecordResult(string unit, bool stored, string reason) { Unit = unit; Stored = stored; Reason = reason; }
+
+        public string Unit { get; }
+        /// <summary>索引の digest と一致する bytes を得た（写しを置けたかは <see cref="ContentUnitRecordsResult.State"/> で読む）。</summary>
+        public bool Stored { get; }
+        public string Reason { get; }
+    }
+
+    /// <summary><see cref="ContentUnitAcquisition.StoreUnitRecordsAsync"/> の結果。</summary>
+    public sealed class ContentUnitRecordsResult
+    {
+        internal ContentUnitRecordsResult(ContentUnitRecordsState state, string reason, ContentDeliveryFailureCode? failureCode,
+            IReadOnlyList<ContentUnitRecordResult> units)
+        { State = state; Reason = reason; FailureCode = failureCode; Units = units; }
+
+        public ContentUnitRecordsState State { get; }
+        public string Reason { get; }
+        /// <summary>cache の書き込みの失敗の code（<see cref="ContentUnitRecordsState.Failed"/> で cache が投げた時だけ）。</summary>
+        public ContentDeliveryFailureCode? FailureCode { get; }
+        /// <summary>読んだ単位ごとの結果（索引の順。取消の時は途中まで）。</summary>
+        public IReadOnlyList<ContentUnitRecordResult> Units { get; }
+        public bool IsSuccess => State == ContentUnitRecordsState.Stored;
+    }
+
     /// <summary>
     /// 選んだ単位の取得: 索引を取って pin した digest で照合し、選んだ単位にその祖先の単位を足し（子は祖先の物を key で引きうるので、
     /// 祖先を欠いた組を作らない）、単位ごとに今の取得（<see cref="ContentAcquisition"/>）を pin（単位の identity と索引の manifest の digest）で呼ぶ。
@@ -417,6 +455,104 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 internal UnitMeter(SetProgress owner, int position) { _owner = owner; _position = position; }
                 public void Report(ContentAcquisitionProgress value) => _owner.Report(_position, value.DeliveredBytes, _owner._completed + value.DeliveredBytes);
             }
+        }
+
+        /// <summary>
+        /// 索引の全ての単位の記録（単位の <c>transport.json</c>）を取得元の列から読み、索引の manifestSha256 で照合して cache に写しとして置く。
+        /// 上書きの計画が、bootstrap の組の外の単位の記録（sourceFiles・sourceClosure・index）を読むために使う。
+        /// </summary>
+        /// <remarks>
+        /// <para>
+        /// 保証: 単位の content（<c>content/</c> の下）を開かない。費用: 全ての単位の <c>transport.json</c>（metadata）を読む。
+        /// 単位ごとに列の先頭から読み、digest が索引の値と等しい最初の bytes を使う（受信した bytes の hash を根拠にしない）。
+        /// どの取得元でも読めない・合わない単位は結果に失敗として残し、他の単位の写しは置く。
+        /// </para>
+        /// <para>
+        /// 写しは 1 回の transaction・1 回の予約でまとめて置き、予算が足りなければどれも置かない（<see cref="ContentUnitRecordsState.Failed"/>）。
+        /// 予約の容量の確保は <paramref name="protectedUnits"/>（呼び手の組と登録済みの単位の名前）を追い出さない。
+        /// その revision の単位が 1 つも installed でなければ置かない（写しだけを残さない）。同じ bytes の写しは書き直さない。
+        /// 単位の取得（<see cref="AcquireAsync(ContentUnitAcquisitionRequest, IContentArtifactSource, IReadOnlyList{ContentAcquisitionOrigin}, ContentCacheStore, CancellationToken)"/>）
+        /// の結果を変えない別の段で、呼び手は組の取得が成功した後に呼ぶ。
+        /// </para>
+        /// </remarks>
+        public static async Task<ContentUnitRecordsResult> StoreUnitRecordsAsync(IReadOnlyList<IContentArtifactSource> sources, ContentCacheStore store,
+            ContentRevisionIndex index, long diskBudgetBytes, IReadOnlyList<string> protectedUnits, CancellationToken cancellationToken)
+        {
+            if (sources == null || sources.Any(x => x == null)) throw new ArgumentNullException(nameof(sources));
+            if (store == null) throw new ArgumentNullException(nameof(store));
+            if (index == null || !index.IsValid) throw new ArgumentException("A verified revision index is required.", nameof(index));
+            if (diskBudgetBytes <= 0) throw new ArgumentOutOfRangeException(nameof(diskBudgetBytes));
+            if (protectedUnits == null) throw new ArgumentNullException(nameof(protectedUnits));
+            var protectedRevisions = protectedUnits.Select(x => (index.FindUnit(x) ?? throw new ArgumentException(
+                "The revision index has no unit named " + x + ".", nameof(protectedUnits))).Identity).ToArray();
+            var outcomes = new List<ContentUnitRecordResult>(index.Units.Count);
+            var verified = new List<KeyValuePair<string, byte[]>>(index.Units.Count);
+            try
+            {
+                foreach (var unit in index.Units)
+                {
+                    var skipped = new List<string>();
+                    byte[]? accepted = null;
+                    for (var i = 0; i < sources.Count && accepted == null; i++)
+                    {
+                        cancellationToken.ThrowIfCancellationRequested();
+                        byte[] bytes;
+                        try { bytes = await ReadIndexAsync(sources[i], unit.Identity + "/transport.json", cancellationToken); }
+                        catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested) { throw; }
+                        catch (Exception ex)
+                        {
+                            // 不在・不通・上限を超える大きさ・取得口の例外は、この source に記録が無いのと同じく次へ進む。
+                            skipped.Add("source " + i + ": " + ex.Message);
+                            continue;
+                        }
+                        if (string.Equals(ContentDeliveryFiles.Sha256(bytes), unit.ManifestSha256, StringComparison.Ordinal)) accepted = bytes;
+                        else skipped.Add("source " + i + ": the bytes have another digest");
+                    }
+                    if (accepted == null)
+                    {
+                        outcomes.Add(new ContentUnitRecordResult(unit.Name, false, "No source had the record with the index digest (" +
+                            string.Join("; ", skipped) + ")."));
+                        continue;
+                    }
+                    verified.Add(new KeyValuePair<string, byte[]>(unit.Name, accepted));
+                    outcomes.Add(new ContentUnitRecordResult(unit.Name, true, "Verified."));
+                }
+            }
+            catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
+            {
+                return new ContentUnitRecordsResult(ContentUnitRecordsState.Canceled, "Canceled by the caller; no record copy was saved.", null, outcomes);
+            }
+            if (verified.Count != 0)
+            {
+                try
+                {
+                    if (!store.WriteUnitRecords(index.ContentSet, index.Revision, verified, diskBudgetBytes, protectedRevisions))
+                        return new ContentUnitRecordsResult(ContentUnitRecordsState.Failed, "No unit of the revision is installed; no record copy was saved.",
+                            null, outcomes);
+                }
+                catch (ContentDeliveryException ex)
+                {
+                    return new ContentUnitRecordsResult(ContentUnitRecordsState.Failed, "The record copies could not be saved (" + ex.Code + "): " + ex.Message,
+                        ex.Code, outcomes);
+                }
+            }
+            var failed = outcomes.Where(x => !x.Stored).Select(x => x.Unit).ToArray();
+            return failed.Length == 0
+                ? new ContentUnitRecordsResult(ContentUnitRecordsState.Stored, "Saved the records of " + string.Join(", ", outcomes.Select(x => x.Unit)) + ".",
+                    null, outcomes)
+                : new ContentUnitRecordsResult(ContentUnitRecordsState.Incomplete, "The records of " + string.Join(", ", failed) +
+                    " were not available; the others were saved. Acquire again to retry.", null, outcomes);
+        }
+
+        /// <summary>
+        /// 索引の単位ごとの記録の bytes（登録の順）。写しか installed の <c>transport.json</c> を索引の digest で照合し直し、
+        /// どちらも無い・合わない単位は null（「記録なし」）。呼ぶのは上書きの計画（Editor）だけ。
+        /// </summary>
+        internal static IReadOnlyList<KeyValuePair<string, byte[]?>> ReadUnitRecords(ContentCacheStore store, ContentRevisionIndex index)
+        {
+            if (store == null) throw new ArgumentNullException(nameof(store));
+            if (index == null || !index.IsValid) throw new ArgumentException("A verified revision index is required.", nameof(index));
+            return store.ReadUnitRecords(index);
         }
 
         /// <summary>索引に対して、cache の単位ごとの状態と revision の全体・一部・無いを返す。content の file は開かない。</summary>

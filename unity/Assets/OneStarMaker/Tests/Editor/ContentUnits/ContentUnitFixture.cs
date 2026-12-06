@@ -52,6 +52,8 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
         internal static string GroupDataKey => AttachedAssetDescription.LogicalKey(Group, "GroupData");
         internal static string TexU1Key => AttachedAssetDescription.LogicalKey(U1, "TexU1");
         internal static string TexU2Key => AttachedAssetDescription.LogicalKey(U2, "TexU2");
+        /// <summary>TexCommon を Boot の付随 asset にした map（<see cref="CreateMap(List{UnityEngine.Object}, bool)"/> の第 2 引数）だけの key。</summary>
+        internal static string TexCommonKey => AttachedAssetDescription.LogicalKey(Boot, "TexCommon");
 
         // probe の固定値。
         internal const string ProbeStateTag = "common-state";
@@ -120,9 +122,14 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
         /// memory の SceneResourceMap（graph は Boot → {Group → U1, U2}）。Boot の付随 asset は ProbeState、Group は Scene を持たない論理 node で
         /// GroupData を付随 asset に持つ。U1・U2 は TexU1・TexU2。作った物は <paramref name="created"/> に足す（呼び手が破棄する）。
         /// </summary>
-        internal static SceneResourceMap CreateMap(List<UnityEngine.Object> created)
+        /// <param name="texCommonIsBootRoot">
+        /// 真なら TexCommon も Boot の付随 asset（root）にする（S4-4b-4 の上書きの case だけ。上書きの計画の合成の場合は TexCommon を Boot の root に数える）。
+        /// 偽（既定）は S4-4b-1〜S4-4b-3 の case の形のまま。
+        /// </param>
+        internal static SceneResourceMap CreateMap(List<UnityEngine.Object> created, bool texCommonIsBootRoot = false)
         {
-            SceneResource Node(string identity, LoadType load, string? scenePath, string attachedName, string attachedPath)
+            SceneResource Node(string identity, LoadType load, string? scenePath, string attachedName, string attachedPath,
+                string? secondName = null, string? secondPath = null)
             {
                 var resource = ScriptableObject.CreateInstance<SceneResource>();
                 created.Add(resource);
@@ -130,14 +137,19 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
                 // Scene の payload を持たない論理 node（Group）も、payload の無い description を持つ（description の無い node は materializer が拒む）。
                 Set(resource, "_sceneAssetDescription", new SceneAssetDescription(identity, load, scenePath == null ? new List<AssetPayload>()
                     : new List<AssetPayload> { new(string.Empty, new AssetReference(Guid(scenePath))) }));
-                Set(resource, "_attachedAssets", new List<AttachedAssetDescription>
+                var attached = new List<AttachedAssetDescription>
                 {
                     new(attachedName, new List<AssetPayload> { new(string.Empty, new AssetReference(Guid(attachedPath))) })
-                });
+                };
+                if (secondName != null && secondPath != null)
+                    attached.Add(new AttachedAssetDescription(secondName, new List<AssetPayload> { new(string.Empty, new AssetReference(Guid(secondPath))) }));
+                Set(resource, "_attachedAssets", attached);
                 return resource;
             }
 
-            var boot = Node(Boot, LoadType.NecessaryAlways, BootPath, "ProbeState", ProbeStatePath);
+            var boot = texCommonIsBootRoot
+                ? Node(Boot, LoadType.NecessaryAlways, BootPath, "ProbeState", ProbeStatePath, "TexCommon", TexCommonPath)
+                : Node(Boot, LoadType.NecessaryAlways, BootPath, "ProbeState", ProbeStatePath);
             var group = Node(Group, LoadType.OnDemand, null, "GroupData", GroupDataPath);
             var u1 = Node(U1, LoadType.OnDemand, SceneU1Path, "TexU1", TexU1Path);
             var u2 = Node(U2, LoadType.OnDemand, SceneU2Path, "TexU2", TexU2Path);

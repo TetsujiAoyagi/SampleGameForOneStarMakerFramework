@@ -184,7 +184,8 @@ namespace OneStarMaker.Runtime.BuildContent
         /// 同じ revision の単位の組を、最初の load の前に 1 つの session として登録する（単位の木の親 → 子、同じ深さは名前の ordinal 順）。
         /// 予約の中で組を検証し直し（cache の索引の写しを pin した digest で照合、祖先の欠け、各単位の receipt と manifest と content）、
         /// native の登録の後に各単位の root を索引と照合する。失敗は例外で返し、登録した単位を逆順に解除し、部分的な session を返さない。
-        /// 層は作った後に足せず、外せない。単位に分けた base に上書きは重ねない（<paramref name="overlayPath"/> を渡すと拒む）。
+        /// 層は外せない。足せるのは、要求の時点の供給の単位（<see cref="AppendUnitsInSection"/>）と、最初の load の前の上書きの層
+        /// （<see cref="AppendOverlayInSection"/>）だけ。登録の口の引数で上書きを重ねない（<paramref name="overlayPath"/> を渡すと拒む）。
         /// </summary>
         internal static ContentDirectorySession RegisterVerifiedUnits(VerifiedRevisionUnits units, string? overlayPath = null)
             => RegisterVerifiedUnits(units, _ => new UnityContentDirectoryBackend(), overlayPath);
@@ -195,8 +196,8 @@ namespace OneStarMaker.Runtime.BuildContent
         {
             if (units == null) throw new ArgumentNullException(nameof(units));
             if (backendFor == null) throw new ArgumentNullException(nameof(backendFor));
-            // 上書きの計画は base の manifest の sourceFiles と閉包の記録を読むが、単位に分けた base ではそれが単位に散る。
-            // 揃える規則が決まるまで、単位の列に上書きを重ねない（native の登録の前に拒む）。
+            // 単位の列に上書きを足す口は AppendOverlayInSection だけにする（上書きより先に登録する単位を供給で足してから、
+            // 最初の load の前の区間で足す）。登録の口の引数では受けない（native の登録の前に拒む）。
             if (overlayPath != null)
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
                     "An overlay cannot be stacked on a revision divided into units.", units.Revision, units.Target);
@@ -293,6 +294,45 @@ namespace OneStarMaker.Runtime.BuildContent
             }
             return result;
         }
+
+        /// <summary>
+        /// 単位の列の session に上書きの層を足す区間（main thread、同期。<c>await</c> を挟まない）。上書きの native は単位の native と同じ作り方
+        /// （登録の口が受けた <c>backendFor</c>）に上書きの identity を渡して作る。gate の延長 → native の登録 → 上書きの root の記録と
+        /// 単位の revision の identity の照合 → 影 → 層の列と影の差し替え → 延長の commit の順で、失敗は all-or-nothing（<see cref="ContentDirectoryLayers.AppendOverlay"/>）。
+        /// 巻き戻しの解除が失敗した時は session を止めた状態にし、供給も止める。
+        /// </summary>
+        /// <remarks>
+        /// 最初の load の前であることを前提の検査にする: 発行中の native の処理か生きている token があれば足さない（13 章の「上書きの登録は
+        /// 最初の load の前」を、単位の session でも保つ）。
+        /// </remarks>
+        /// <exception cref="ContentDirectoryException">
+        /// 単位の session でない・上書きの層が既にある・受付を止めた・発行中の処理か生きている token がある・上書きの identity が単位の形・
+        /// path か identity が不正（<see cref="ContentDirectoryFailureCode.InvalidConfiguration"/>。何も登録しない）、gate の延長の拒否。
+        /// native の登録・照合の失敗は例外にせず、結果で返す。
+        /// </exception>
+        internal AppendResult AppendOverlayInSection(string overlayPath, string overlayIdentity)
+        {
+            var units = _verifiedUnits;
+            if (units == null || _backendFor == null || _layers.Overlay != null || !IsAccepting
+                || Volatile.Read(ref _pendingOperations) != 0 || Volatile.Read(ref _liveTokens) != 0
+                || string.IsNullOrWhiteSpace(overlayIdentity) || ContentRevisionIndex.IsUnitIdentity(overlayIdentity))
+                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                    "An overlay layer can be added once to an accepting unit session before its first load, with an overlay identity that is not a unit identity.",
+                    BuildIdentity, Target);
+            if (!ContentRevisionGate.TryNormalize(overlayIdentity, Target, overlayPath, out var normalized) || !Directory.Exists(normalized))
+                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                    "Overlay content directory path or identity is invalid, or the path does not exist.", BuildIdentity, Target);
+            var result = _layers.AppendOverlay(Target, new ContentDirectoryLayers.Layer(true, normalized, overlayIdentity, _backendFor(overlayIdentity)));
+            if (result.Retained)
+            {
+                _faulted = true;
+                _supply?.Stop();
+            }
+            return result;
+        }
+
+        /// <summary>後始末の台帳の snapshot（登録の順の層の identity）。test と判定の実機の case が登録の順を観測するための読み口。</summary>
+        internal IReadOnlyList<string> LedgerSnapshot() => _layers.LedgerSnapshot();
 
         /// <summary>
         /// 単位の列の session の停止の通知（明示 close が load の gate を取る前に呼ぶ）。受付を止め、供給を止め、追加の待ちの load を起こす。

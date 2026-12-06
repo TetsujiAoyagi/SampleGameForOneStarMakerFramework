@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Foundation.Config;
 using OneStarMaker.Runtime.BuildContent;
@@ -25,11 +26,14 @@ namespace OneStarMaker.Runtime
     internal sealed class ContentUnitStartupSettings
     {
         internal ContentUnitStartupSettings(string cacheRoot, string contentSet, string revision, string indexSha256, long diskBudgetBytes,
-            string? originDirectory, Uri? originHttp, string representation)
+            string? originDirectory, Uri? originHttp, string representation, ContentUnitOverlaySettings? overlay = null)
         {
             CacheRoot = cacheRoot; ContentSet = contentSet; Revision = revision; IndexSha256 = indexSha256; DiskBudgetBytes = diskBudgetBytes;
-            OriginDirectory = originDirectory; OriginHttp = originHttp; Representation = representation;
+            OriginDirectory = originDirectory; OriginHttp = originHttp; Representation = representation; Overlay = overlay;
         }
+
+        /// <summary>単位の base に重ねる上書き（上書きの 2 key と <see cref="ContentUnitStartup.UnitOverlayBaseUnitsKey"/> の組）。無ければ null。</summary>
+        internal ContentUnitOverlaySettings? Overlay { get; }
 
         /// <summary>content cache の root（絶対 path）。</summary>
         internal string CacheRoot { get; }
@@ -44,6 +48,23 @@ namespace OneStarMaker.Runtime
         /// <summary>供給の HTTP の取得元（絶対の http/https）。無ければ null。</summary>
         internal Uri? OriginHttp { get; }
         internal string Representation { get; }
+    }
+
+    /// <summary>単位の base に重ねる上書きの起動の設定。</summary>
+    internal sealed class ContentUnitOverlaySettings
+    {
+        internal ContentUnitOverlaySettings(string path, string identity, IReadOnlyList<string> baseUnits)
+        { Path = path; Identity = identity; BaseUnits = baseUnits; }
+
+        /// <summary>上書きの directory の path（<c>editor:contentOverlayPath</c>）。</summary>
+        internal string Path { get; }
+        /// <summary>上書きの build の identity（<c>editor:contentOverlayIdentity</c>）。</summary>
+        internal string Identity { get; }
+        /// <summary>
+        /// 上書きの層より前に登録する単位（起動の組そのもの。bootstrap の組を含み、登録の順。空にならない）。索引への所属と
+        /// bootstrap の組の包含は、索引を読む Install が native の登録の前に確かめる。
+        /// </summary>
+        internal IReadOnlyList<string> BaseUnits { get; }
     }
 
     internal sealed class ContentUnitStartupDecision
@@ -83,6 +104,12 @@ namespace OneStarMaker.Runtime
         internal const string DiskBudgetBytesKey = "content:unitDiskBudgetBytes";
         internal const string OriginDirectoryKey = "content:unitOriginDirectory";
         internal const string OriginHttpKey = "content:unitOriginHttp";
+        /// <summary>
+        /// 単位の base に上書きを重ねる Play の、上書きの層より前に登録する単位（起動の組そのもの。bootstrap の組を含むので空にならない）を
+        /// 登録の順に <c>,</c> で連ねた値。上書きの 2 key と組で置き、欠けを空と読まない。値を空にしないのは、Editor の Play の入口が値を
+        /// 渡す口が process の環境変数だけで、空文字を置くと変数が消えるため（空を意味のある値にすると key の欠けと区別できない）。
+        /// </summary>
+        internal const string UnitOverlayBaseUnitsKey = "content:unitOverlayBaseUnits";
 
         /// <summary>単位の 6 key。どれか 1 つでもあれば単位の設定と読む（空文字を含む）。</summary>
         internal static readonly IReadOnlyList<string> UnitKeys = Array.AsReadOnly(new[]
@@ -97,11 +124,11 @@ namespace OneStarMaker.Runtime
         private const string RuntimeModeKey = "content:runtimeMode";
         private const string BuildIdentityKey = "content:buildIdentity";
         private const string RepresentationKey = "content:representation";
-        // 単位の設定と同時に置けない key（今の 3 つの起動の分岐の入口と、上書きの 3 key）。
+        // 単位の設定と同時に置けない key（今の 3 つの起動の分岐の入口と、上書きの digest の key）。上書きの path と identity は
+        // content:unitOverlayBaseUnits と組で単位の上書きの Play になる（Decide の判定の表）。digest は目的 build の上書き（installed の pair）の key のまま。
         private static readonly string[] ExclusiveKeys =
         {
-            "content:installedRevisionPath", "content:manifestSha256", "content:directoryPath",
-            ContentOverlayStartup.OverlayPathKey, ContentOverlayStartup.OverlayIdentityKey, ContentOverlayStartup.OverlayDigestKey,
+            "content:installedRevisionPath", "content:manifestSha256", "content:directoryPath", ContentOverlayStartup.OverlayDigestKey,
         };
 
         /// <summary>
@@ -110,11 +137,24 @@ namespace OneStarMaker.Runtime
         /// </summary>
         /// <param name="isEditorPlay">Editor の Play Mode か。</param>
         /// <param name="requiredPlayer">Player の protected config（required JSON）の起動か。</param>
+        /// <remarks>
+        /// 単位の上書きの key の組（上から順に当てる。拒否は全て <see cref="ContentUnitStartupKind.Rejected"/>）:
+        /// 単位の 6 key も <see cref="UnitOverlayBaseUnitsKey"/> も無ければ <see cref="ContentUnitStartupDecision.None"/>（上書きの判定・目的 build の起動へ進む）。
+        /// 単位の 6 key が無く <see cref="UnitOverlayBaseUnitsKey"/> がある、単位の key があり上書きの 2 key が無く <see cref="UnitOverlayBaseUnitsKey"/> がある、
+        /// 上書きの 2 key の片方だけ、上書きの 2 key があり <see cref="UnitOverlayBaseUnitsKey"/> が無い（欠けを空と読まない）、path か identity が空・空白、
+        /// 値が空文字・空の要素・重複・単位の名前の形でない要素を持つ、は拒む。値の単位が索引にあり bootstrap の組を全て含むことは、索引を読む
+        /// <see cref="Install(ContentUnitStartupSettings, string, AssetManagement.AssetManagement)"/> が native の登録の前に確かめる。
+        /// </remarks>
         internal static ContentUnitStartupDecision Decide(AppConfig config, bool isEditorPlay, bool requiredPlayer)
         {
             if (config == null) throw new ArgumentNullException(nameof(config));
-            var present = UnitKeys.Where(config.ContainsKey).ToArray();
+            var unitKeys = UnitKeys.Where(config.ContainsKey).ToArray();
+            var hasBaseUnits = config.ContainsKey(UnitOverlayBaseUnitsKey);
+            var present = hasBaseUnits ? unitKeys.Concat(new[] { UnitOverlayBaseUnitsKey }).ToArray() : unitKeys;
             if (present.Length == 0) return ContentUnitStartupDecision.None;
+            // 新しい key だけの config を None に落とさない（目的 build の判定へ流さない）。
+            if (unitKeys.Length == 0)
+                return Reject(UnitOverlayBaseUnitsKey + " is a key of a revision divided into units and needs the unit keys.");
             if (requiredPlayer) return Reject("A Player cannot start a revision divided into units (" + string.Join(", ", present) + ").");
             if (!isEditorPlay) return Reject("A revision divided into units is only available in Editor Play Mode.");
             var mode = config.ContainsKey(RuntimeModeKey) ? config.GetString(RuntimeModeKey) : null;
@@ -156,8 +196,38 @@ namespace OneStarMaker.Runtime
             }
             if (originDirectory == null && originHttp == null)
                 return Reject("A revision divided into units needs " + OriginDirectoryKey + " or " + OriginHttpKey + " to supply the other units.");
+
+            ContentUnitOverlaySettings? overlay = null;
+            var hasPath = config.ContainsKey(ContentOverlayStartup.OverlayPathKey);
+            var hasIdentity = config.ContainsKey(ContentOverlayStartup.OverlayIdentityKey);
+            if (!hasPath && !hasIdentity && hasBaseUnits)
+                return Reject(UnitOverlayBaseUnitsKey + " needs an overlay (" + ContentOverlayStartup.OverlayPathKey + " and " +
+                              ContentOverlayStartup.OverlayIdentityKey + ").");
+            if (hasPath != hasIdentity)
+                return Reject("An overlay on a revision divided into units needs both " + ContentOverlayStartup.OverlayPathKey + " and " +
+                              ContentOverlayStartup.OverlayIdentityKey + ".");
+            if (hasPath)
+            {
+                // 欠けを空集合と読まない: 上書きより先に登録する単位が分からないまま上書きを足すと、後から足す単位が上書きの版を隠しうる。
+                if (!hasBaseUnits)
+                    return Reject("An overlay on a revision divided into units needs " + UnitOverlayBaseUnitsKey + ".");
+                var overlayPath = config.GetString(ContentOverlayStartup.OverlayPathKey, string.Empty);
+                var overlayIdentity = config.GetString(ContentOverlayStartup.OverlayIdentityKey, string.Empty);
+                if (string.IsNullOrWhiteSpace(overlayPath) || string.IsNullOrWhiteSpace(overlayIdentity))
+                    return Reject(ContentOverlayStartup.OverlayPathKey + " and " + ContentOverlayStartup.OverlayIdentityKey + " must not be empty.");
+                var value = config.GetString(UnitOverlayBaseUnitsKey, string.Empty);
+                // 値は起動の組そのもので bootstrap の組を含むので、空文字は正しい値になりえない（欠けと同じく拒む）。
+                if (value.Length == 0)
+                    return Reject(UnitOverlayBaseUnitsKey + " must list the units to register before the overlay (it is never empty).");
+                var baseUnits = value.Split(',');
+                if (baseUnits.Any(x => !ContentRevisionIndex.IsValidUnitName(x)))
+                    return Reject(UnitOverlayBaseUnitsKey + " must list unit names separated by ',' without empty elements.");
+                if (baseUnits.Distinct(StringComparer.Ordinal).Count() != baseUnits.Length)
+                    return Reject(UnitOverlayBaseUnitsKey + " must not list a unit twice.");
+                overlay = new ContentUnitOverlaySettings(overlayPath, overlayIdentity, Array.AsReadOnly(baseUnits));
+            }
             return ContentUnitStartupDecision.Units(new ContentUnitStartupSettings(Path.GetFullPath(cacheRoot), contentSet, revision, digest, budget,
-                originDirectory == null ? null : Path.GetFullPath(originDirectory), originHttp, representation));
+                originDirectory == null ? null : Path.GetFullPath(originDirectory), originHttp, representation, overlay));
 
             static ContentUnitStartupDecision Reject(string reason) => ContentUnitStartupDecision.Rejected(reason);
         }
@@ -201,8 +271,14 @@ namespace OneStarMaker.Runtime
         /// bootstrap の組を登録して AssetManagement に install し、要求の時点の供給を付けた session を返す。
         /// </summary>
         internal static UniTask<ContentDirectorySession> Install(ContentUnitStartupSettings settings, string target, AssetManagement.AssetManagement assetManagement)
+            => Install(settings, target, assetManagement, null, CancellationToken.None);
+
+        /// <param name="onInstalled">bootstrap の組を install して供給を付けた直後に session を受ける（起動の所有者が持つ）。</param>
+        /// <param name="cancellationToken">上書きの前に起動の組の残りを供給で足す待ちの取消（起動の取消）。</param>
+        internal static UniTask<ContentDirectorySession> Install(ContentUnitStartupSettings settings, string target, AssetManagement.AssetManagement assetManagement,
+            Action<ContentDirectorySession>? onInstalled, CancellationToken cancellationToken)
             => Install(settings, target, assetManagement, _ => new UnityContentDirectoryBackend(),
-                (session, origins, store, digest, budget) => new ContentUnitSupply(session, origins, store, digest, budget));
+                (session, origins, store, digest, budget) => new ContentUnitSupply(session, origins, store, digest, budget), onInstalled, cancellationToken);
 
         /// <param name="backendFor">単位の名前ごとの native の口（test は fake か記録の包みを渡す）。</param>
         /// <param name="createSupply">供給の作り方（取得元の列・store・索引の digest・予算は key から作った物を渡す。test は包みを渡す）。</param>
@@ -211,15 +287,30 @@ namespace OneStarMaker.Runtime
         /// contentSet・revision・target の違い、<c>content:buildIdentity</c> が索引の revision と違う、組の単位の欠け）は何も登録しない。
         /// install の前の失敗は session を閉じ、install の後の失敗（供給の作成・付けの失敗）は AssetManagement ごと閉じる
         /// （AssetManagement が閉じた session を握り続けない）。
+        /// <para>
+        /// 上書きの設定がある時は、(1) bootstrap の組の登録・install・供給の後に <paramref name="onInstalled"/> を呼び、(2) 設定の単位から
+        /// bootstrap の組を除いた単位を値の順に供給で足して待ち（祖先は供給が足す。cache にあれば取得元を開かない）、最後に上書きの層を足す
+        /// （<see cref="ContentDirectorySession.AppendOverlayInSection"/>）。どの段も最初の Scene と asset の load の前に終わる。(2) の失敗は
+        /// 起動の失敗で、単位だけの Play へやり直さない。上書きの設定がある時は <paramref name="onInstalled"/> を必須にする（無ければ何も登録せずに
+        /// InvalidConfiguration）。受けた呼び手が session を所有し、(2) の失敗の後始末（close。close の解除が失敗したら Play 停止の解除と巻き戻しの
+        /// 保留）は呼び手の今の起動の失敗の経路だけが行う（ここは閉じない。後始末の所有者を 1 つにし、ここで close の失敗を扱う口を作らない）。
+        /// (2) の待ちの間の Play 停止は、所有者が持つ session の停止が供給を止めて待ちを終わらせ、登録と gate を今の経路で返す。
+        /// </para>
         /// </remarks>
         internal static async UniTask<ContentDirectorySession> Install(ContentUnitStartupSettings settings, string target,
             AssetManagement.AssetManagement assetManagement, Func<string, IContentNativeDirectory> backendFor,
-            Func<ContentDirectorySession, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, string, long, ContentUnitSupply> createSupply)
+            Func<ContentDirectorySession, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, string, long, ContentUnitSupply> createSupply,
+            Action<ContentDirectorySession>? onInstalled = null, CancellationToken cancellationToken = default)
         {
             if (settings == null) throw new ArgumentNullException(nameof(settings));
             if (assetManagement == null) throw new ArgumentNullException(nameof(assetManagement));
             if (backendFor == null) throw new ArgumentNullException(nameof(backendFor));
             if (createSupply == null) throw new ArgumentNullException(nameof(createSupply));
+            var overlay = settings.Overlay;
+            if (overlay != null && onInstalled == null)
+                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                    "An overlay on a revision divided into units needs the caller to own the session (onInstalled) before the overlay is added.",
+                    settings.Revision, target);
             var store = new ContentCacheStore(settings.CacheRoot);
             VerifiedRevisionUnits verified;
             try { verified = InstalledRevisionUnits.VerifyBootstrap(store, settings.ContentSet, settings.Revision, settings.IndexSha256, target); }
@@ -229,6 +320,21 @@ namespace OneStarMaker.Runtime
                     "The bootstrap units of " + settings.Revision + " are not installed as the revision index " + settings.IndexSha256 + " describes (" +
                     ex.Code + "): " + ex.Message, settings.Revision, target);
             }
+            IReadOnlyList<string> remaining = Array.Empty<string>();
+            if (overlay != null)
+            {
+                // 索引を読んだ後の検査（純関数の Decide では索引を読まない）。native の登録の前に拒む。値は起動の組そのものなので、
+                // 全ての単位が索引にあり、bootstrap の組を全て含む。値の中の bootstrap の組の位置は見ない（bootstrap の組は (1) で先に登録する）。
+                var unknown = overlay.BaseUnits.Where(x => verified.Index.FindUnit(x) == null).ToArray();
+                if (unknown.Length != 0)
+                    throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration, UnitOverlayBaseUnitsKey +
+                        " lists units not in the revision index (" + string.Join(", ", unknown) + ").", settings.Revision, target);
+                var missing = verified.UnitNames.Where(x => !overlay.BaseUnits.Contains(x, StringComparer.Ordinal)).ToArray();
+                if (missing.Length != 0)
+                    throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration, UnitOverlayBaseUnitsKey +
+                        " does not contain the bootstrap set (missing " + string.Join(", ", missing) + ").", settings.Revision, target);
+                remaining = overlay.BaseUnits.Where(x => !verified.UnitNames.Contains(x, StringComparer.Ordinal)).ToArray();
+            }
             var session = ContentDirectorySession.RegisterVerifiedUnits(verified, backendFor);
             try { assetManagement.InstallContentDirectory(session); }
             catch
@@ -236,9 +342,10 @@ namespace OneStarMaker.Runtime
                 await session.CloseAsync();
                 throw;
             }
+            ContentUnitSupply supply;
             try
             {
-                var supply = createSupply(session, Origins(settings), store, settings.IndexSha256, settings.DiskBudgetBytes);
+                supply = createSupply(session, Origins(settings), store, settings.IndexSha256, settings.DiskBudgetBytes);
                 session.AttachUnitSupply(supply);
             }
             catch
@@ -246,6 +353,15 @@ namespace OneStarMaker.Runtime
                 await assetManagement.CloseContentDirectoryAsync();
                 throw;
             }
+            onInstalled?.Invoke(session);
+            if (overlay == null) return session;
+            // ここから先の失敗は session の所有者（onInstalled を受けた呼び手）の起動の失敗の経路が後始末する。
+            foreach (var unit in remaining)
+                await supply.EnsureRegisteredAsync(unit, cancellationToken);
+            var appended = session.AppendOverlayInSection(overlay.Path, overlay.Identity);
+            if (appended.Failure != null)
+                throw appended.Failure as ContentDirectoryException ?? new ContentDirectoryException(ContentDirectoryFailureCode.RegistrationFailed,
+                    "The overlay layer could not be added to the revision divided into units.", settings.Revision, target, innerException: appended.Failure);
             return session;
         }
 
