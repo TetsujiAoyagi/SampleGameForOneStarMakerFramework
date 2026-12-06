@@ -2,12 +2,12 @@
 
 ## 0. メタデータ
 
-- type: slice。status: Phase A1 draft、未凍結。
+- type: slice。status: Phase A revision 1 凍結、次は Phase B。
 - branch: `codex/observation-explicit-results`。implementation base: `163181e0dae0e64b5522ed23fff5d68e21098c6c`。implementation head: 未固定。
 - risk: high（共通の観測ゲートの完全性を変更するため）。owner: 依頼者。created: 2026-12-06。expires: 完了または revision 置換。
 - harvest to: `tools/Harness/README.md` の Unity 内観測契約と、必要な Editor テスト内の説明。
-- A3 凍結: 未承認。Phase A snapshot / B result / evidence / C′ blind: 未生成。
-- 引継ぎ票: A1 の固定 input と設計レビューを行う。基点は上記、Git 外の PR #239 判定 bundle は `handoff-guides/s-9-2/judgment-ab3-all.md` から別 fetch し、hash と全 entry を検証して raw を読む。reference・hash 実値は本書に置かない。設計が凍結されるまで製品コード変更・判定を行わない。
+- A3 凍結: owner が 2026-12-06 に「凍結してよいです、進めて」と承認。対象は PR #247 の `6e31dfdc9d6ecea89906cd706d61913082940e83` に示した revision 1 の計画。Phase A snapshot は同一 PC の `handoff-guides/unity-observation-explicit-results/phase-a-revision1.md` を参照。B result / 判定 evidence / C′ blind は未生成。
+- 引継ぎ票: 次は Phase B。基点・引継ぎ commit・本票を照合し、上記 snapshot と PR #239 判定 bundle `handoff-guides/s-9-2/judgment-ab3-all.md` を別 fetch、期待 hash と全 entry 検証・必要 raw 閲覧する。reference・hash 実値は本書に置かない。§0〜§5 を読み、凍結済み範囲で実装と T0・§5 の B 限定 T1 を実施する。判定 C の全回帰・証拠監査・merge は実施しない。実 Unity fixture が予定の callback を生まない場合は不成立として A に戻す。
 
 ## 1. 目的と対象外
 
@@ -64,7 +64,7 @@
 - owner 提供の PR #247 外部レビュー（issuecomment-7459142378、head `d61e4498`）を確認。別々の Unity run と両検査器の組合せ fixture、#247 / #239 の基準分離と VFX signature 照合、除外前の全 selected / event 検査と XML root の確認を採用。上記候補基準は取得・raw を確認したが、宣言との差分補正の網羅性は未検証であり、判定前に成立しなければ GO にしない。保存済み payload の consumer は `UnityChecks.psm1` が `UnityObservationResult.psm1` を呼び、`UnityGatePolicy.psm1` が別途 selected / case の同数と全 Passed を要求することを確認。H1 gate の基準は変えず関連 offline test を T0 に含める。#239 の6 ID・件数を #247 の期待値にしない。
 - この差分の影響 A2: architecture 担当が fixed base `163181e0` と copy SHA-256 `17daa62fc7a417cab84c99b4b79f32d678200bbb6ddaef59c09b3ab1616c4e99` を照合し、T1 分離、T2 基準、selected 検査、Harness consumer に blocker なし。Streaming 9 file 差分と gate 制約を基点で確認した。baseline の網羅性・parameterized leaf 導出・実 Unity fixture は未検証。
 - owner 提供の外部差分レビュー（issuecomment-7459298742、head `a1163994`）は前回3指摘を解消、新 blocker なしと判断。S2 の実 Unity 上の root / leaf 組合せと T2 前の基準導出を、追加の検証や保証を増やさない確認事項として §5 に明記した。既存条件・責務・filter を変えないため影響 A2 の再実施は不要と判断。レビュー担当はローカル raw・fixture を直接確認していない。
-- 凍結判断・B 着手は未実施。
+- 凍結判断: owner が 2026-12-06 に revision 1 を承認。凍結前計画は `6e31dfdc9d6ecea89906cd706d61913082940e83`。限定 T1 の経路と対象は §5。基準集合の網羅性と新 fixture の実 Unity 再現は未検証のまま、失敗・欠測を成功としない。B 着手時に上記 snapshot を受取側で別取得する。
 
 ## 6. Phase B 実装結果
 
