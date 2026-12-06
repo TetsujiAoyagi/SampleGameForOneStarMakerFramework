@@ -63,6 +63,8 @@ namespace OneStarMaker.Editor.Build.Content
                 ?? throw new InvalidOperationException("Outcome report is invalid.");
             if (outcome.identity != result.Identity)
                 throw new InvalidOperationException("Build result and outcome identity do not match.");
+            // publish できる条件は版 1 の ContentTransportPublisher.Publish と ContentUnitRelease の受け付けの検査（request から決まる分を build の前に）にも写る。
+            // 変える時は 3 か所を揃える。ここは build の結果（report の file）に対する検査で、入口の検査があっても残す。
             if (outcome.buildMode != nameof(BuildContentMode.Full))
                 throw new InvalidOperationException("Only a Full build can be published (buildMode='" + outcome.buildMode + "').");
             if (outcome.overlay)

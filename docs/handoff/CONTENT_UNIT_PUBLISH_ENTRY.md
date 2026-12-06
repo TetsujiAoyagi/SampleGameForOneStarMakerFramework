@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-7。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PUBLISH_ENTRY` に決めた）
-- status: `B`（Phase A revision 1 を凍結。次は Phase B）
+- status: `C`（Phase B 完了。次は発見 C）
 - branch: `claude/content-unit-publish-entry`（`develop` の `2058ea2a` から切った。PR の base は `develop`）
 - implementation base commit: `2058ea2a`（`develop`、2026-12-07。S4-4b-4 のマージの後）
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 承認者 owner（root）、2026-12-07、対象 Phase A revision 1（A3 統合案の rev.3。外部計画レビューの 2 巡目の指摘 1・2 と非阻害を反映した本文。§5.1）。根拠: 外部計画レビューの 2 巡目が「設計は承認。判定 C の文言の修正を済ませて A3 凍結・Phase B へ」と推奨し、owner が会話で「コメント来たので確認して その後で凍結しよ」と指示した。凍結版の commit はこの記録を含む commit（SHA は票の外で渡す）
 - risk: `normal`（program の行のまま。§2.3 の D-6 に理由）
 - owner: root（依頼者）
@@ -16,11 +16,12 @@
 - expires: 2027-01-31、または Phase D で harvest・削除した時点
 - harvest to: [18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「配信用 transport の公開境界」（単位の revision を出す入口の契約）と §4「単位に分けた build」、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位の索引と取得」の記録の写しの保存の契約と「まだ保証しないこと（単位の記録の写しの保存）」、program §8 の S4-4b-7 の行・§5.3 の結論・「S4-4b-4 から移送した入力」の S4-3c-2 の項（記録の写しの保存の失敗の契約）
 - Phase A snapshot の取得案内・状態: 不要（A3 凍結 script・機械向けの期待値 file を置かない。判定 C の答えは test の結果と §5 の誤った実装の patch の検査で、patch は判定 C が凍結版の本文から書く）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 不要（implementation head の commit で固定する。stage を使わない）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - **次の Phase・役割:** Phase B（実装）。続けて発見 C（構造・契約のレビュー）、判定 C（検証）まで、**進行役**が CLI で担当を起こして進める（owner の指定、2026-12-07。owner は寝ていて答えられない）。動作確認は対象なし（§5）。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
+  - **Phase B の完了（2026-12-07）:** 実装・test・§6 をこの票を含む 1 つの commit で切った（引継ぎ票の (b)。implementation head はこの commit）。push と PR の状態ブロックの更新は進行役が行う（手順 3）。
+  - **次の Phase・役割:** 発見 C（構造・契約のレビュー。進行役の手順 4 から）。Phase B は完了。続けて判定 C（検証）まで、**進行役**が CLI で担当を起こして進める（owner の指定、2026-12-07。owner は寝ていて答えられない）。動作確認は対象なし（§5）。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
   - **引き継ぐ commit:** この票を含む commit（凍結版。SHA は進行役の起動指示で渡す）。implementation base `2058ea2a`、implementation head は B が固定する。
   - **読む範囲:** 進行役は §0・§2・§5・§5.1 の末尾の 2 巡目の表と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「PR 状態ブロック」「実行担当と判断担当」。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
@@ -348,7 +349,48 @@ enum の値の順は契約にしない（整数で比べる使い手を作らな
 
 ## 6. Phase B 実装結果
 
-未着手。
+- 担当: Phase B の担当（Anthropic Claude Opus、進行役とは別の session）。base `2058ea2a`、凍結版 `ba21dc62` から実装した。
+- 変更した file（§3 の 7 file と meta だけ。SampleGame・`SampleGameContentBatch`・実機の case・`BuildContentCoordinator.cs` は変えていない）:
+
+  | file | 内容 | 行数（今 → 後） |
+  |---|---|---|
+  | `Scripts/Editor/Build/Content/ContentUnitRelease.cs`（新規、`.meta` も） | `ContentUnitRelease.Run`（public は `Stages.Default` に委ねるだけ）、internal の `Run(request, originRoot, Stages)` と `Stages`（`Default`・`WithBuild`・`WithPublish`・`WithHead`）、`ContentUnitReleaseResult`、`ContentUnitReleaseState`。受け付けの検査（D-3 の 4 条件。当たった全ての条件の文を `Units:`・`Mode:`・`Subset:`・`OriginRoot:` で始め、他の条件の語を含めない）、段の順と例外の扱い（D-4）、欄（D-5） | 0 → 162 |
+  | `ContentTransportPublisher.cs`・`ContentUnitPublisher.cs` | D-3 の互いを指す comment（追加 1 行・2 行、判定の行は変えていない） | 266・226 → 267・228 |
+  | `Scripts/Runtime/BuildContent/Distribution/ContentUnitAcquisition.cs` | `ContentUnitRecordsState.Failed`・`Canceled` の XML 文書、`StoreUnitRecordsAsync` の remarks、`verified.Count != 0` の分岐の中で `WriteUnitRecords` の直前の取消の点、`Reason` を code で分けた（`BudgetUnsatisfied` は `no record copy was saved`、他は `copies saved before the failure may remain`） | 611 → 628 |
+  | `ContentCacheStore.Units.cs` | `WriteUnitRecords` の summary（予算の不足は書く前、IO の失敗は先に置いた写しが残る） | 172 → 173 |
+  | `Tests/Editor/Build/Units/ContentUnitReleaseTests.cs`（新規、`.meta` も） | AC-R1〜R4 の 13 method・19 case | 0 → 499（予想 300 を超えたのは、前提の assert と D-5 の欄の helper を test ごとに置いたため。新規 file で警報の対象外） |
+  | `Tests/BuildContent/Distribution/ContentUnitRecordCopyTests.cs` | AC-C1・AC-C3 の 2 method と fake の source、AC-C2 の `Reason` の検査 4 行 | 230 → 340 |
+
+- B 適応（設計を変えない実装詳細）: test の artifacts root は `UnitTopology.NewArtifactsRoot` でなく同じ `TestResults/bs3-fixture` の下の短い名前（`r` + 6 字）にした（§2.10 の path の長さ。AC-R2 (4) の取得元の root の下の最長の path は約 220 字）。contentSet は `7`、workspace の単位は `U1`。AC-R2 (4) の前の head と公開物は、同じ test が `<root>/o` へ入口で出した物を workspace の下へ写して置いた。AC-R3 の前の head は、同じ取得元の root へ入口で出した版 2 の head（最終書き込み時刻を 2001-01-01 UTC に固定）。
+- 新しい事実: なし（Phase A へ差し戻す条件に当たる事実は無かった。D-3 の subset は `BuildPlan.ExcludedContent` の `NotInSubset` で、preflight の `excluded` も同じ欄から書く。workspace は単位も宣言なしも `<ArtifactsRoot>/work` の下）。
+- 実行した検査:
+  - T1: `pwsh tools/run-tests.ps1 -Filter '<§5 の起点 filter のまま>'`、2026-12-07。step `status=passed`・`exitCode=0`、XML total 111・passed 111・failed 0・inconclusive 0、root `Passed`。Unity は自然終了（終了後に `Unity.exe` 0 件）。TestResults の GUID 子 directory の証拠は B の作業 tree の外へ固定していない（判定 C が head で取り直す）。
+  - T0: `pwsh tools/contract-audit.ps1` errors 0・warnings 0（検査 1〜9）。`pwsh tools/docs-audit.ps1` errors 0（warnings 3 は既存の検査 3 の harvest の頃合い）。
+  - 新規・編集の `.cs` は全て先頭が `#nullable enable`、`record` なし、Runtime の asmdef に `UnityEditor` なし、asmdef の変更なし。publisher 2 つの `git diff -U0` の追加・削除の行は全て `//` の comment の行。
+- 未実行: 全 EditMode 回帰（T2。判定 C）、M の patch の検査（判定 C）。Editor の対話の compile 確認は行っていない（T1 の batch の compile で代えた。`error CS` なし）。
+- AC の小項目 → test の完全名（TestCase ごと）→ assert の行の範囲（file は上の 2 つ。範囲は `Run`・`StoreUnitRecordsAsync` の後の観測の行で、`Run` を `Throws.Nothing`・`Assert.Throws` で囲む test はその行を含む。Arrange の helper `PriorHead`（:79-86）の assert は範囲に入れない。共通の helper は `AssertHeadUnchanged` :89-94、`AssertFields` :97-136、`AssertReasonNames` :276-281 で、呼んだ test の範囲に含める）:
+
+  前置: `R.` = `OneStarMaker.Tests.Editor.Build.Units.ContentUnitReleaseTests.`、`C.` = `OneStarMaker.Tests.BuildContent.Distribution.ContentUnitRecordCopyTests.`
+
+  | AC の小項目 | test の完全名 | assert の行の範囲 | 名指しの M |
+  |---|---|---|---|
+  | AC-R1 (a)〜(d) | `R.Run_PublishesUnitsIndexAndHead_AndAcquisitionFindsTheRevision` | ReleaseTests :178-211、`AssertFields` | M-1、M-2 |
+  | AC-R1 (e) | `R.Run_Twice_TheHeadPointsAtTheSecondRevision` | ReleaseTests :225-244、`AssertFields` | M-14（M-1・M-2 も赤になりうる） |
+  | AC-R2 (1)〜(3) | `R.Run_RejectsBeforeBuild("Units")`・`("Mode")`・`("Subset")` | ReleaseTests :268-273、`AssertReasonNames`、`AssertFields` | M-3（"Units"）、M-4（"Mode"）、M-6（"Subset"） |
+  | AC-R2 (4) | `R.Run_OriginRootUnderTheWorkspace_IsRejectedAndKeepsTheHead("unit")`・`("work")` | ReleaseTests :303-309、`AssertHeadUnchanged`、`AssertReasonNames`、`AssertFields` | M-19 |
+  | AC-R2 対照 1 | `R.Run_PublishableRequest_CallsTheBuildOnce` | ReleaseTests :320-322 | — |
+  | AC-R2 対照 2 | `R.Run_OriginRootIsTheArtifactsRoot_IsNotRejected` | ReleaseTests :333-337、`AssertFields` | — |
+  | AC-R3 (a)・(a') | `R.Run_BuildFailure_DoesNotPublishOrWriteTheHead("result")`・`("exception")` | ReleaseTests :356-371、`AssertHeadUnchanged`、`AssertFields` | M-7（"result"）、M-16（"exception"） |
+  | AC-R3 (b)・(b')・前の head なし | `R.Run_PublishFailure_LeavesTheHead("withHead")`・`("withoutHead")`・`("argument")` | ReleaseTests :387-395、`AssertHeadUnchanged`、`AssertFields` | M-8、M-17（"argument"）、M-22 |
+  | AC-R3 (c)・(c')、AC-R4 | `R.Run_HeadFailure_KeepsThePublishAndThePreviousHead("writer")`・`("io")` | ReleaseTests :414-430、`AssertHeadUnchanged`、`AssertFields` | M-9、M-10、M-15（"io"）、M-18、M-21（"io"） |
+  | AC-R3 (d) | `R.Run_HeadCleanupDiagnostics_StillReleased` | ReleaseTests :452-455、`AssertFields` | M-23 |
+  | AC-R3 (e) | `R.Run_BuildArgumentException_PropagatesWithoutLaterStages` | ReleaseTests :472-477、`AssertHeadUnchanged` | M-20 |
+  | AC-R3 (f) | `R.Run_HeadRestoreFailure_ReturnsTheSameExceptionWithItsDiagnostics` | ReleaseTests :491-496、`AssertHeadUnchanged`、`AssertFields` | M-21 |
+  | AC-R3 (g) | 上の AC-R1〜R3 の各 test の `AssertFields`（D-5 の表の 6 行。`BuildFailed` の 2 行は "result"・"exception" で分かれる） | `AssertFields` :97-136 | M-22 |
+  | AC-C1 | `C.IoFailureAfterTheFirstCopy_FailedSaysCopiesMayRemain` | RecordCopyTests :191-197 | M-11 |
+  | AC-C2 | `C.BudgetWithoutRoom_SavesNoCopy_AndDoesNotEvictTheProtectedSet`、`C.NoInstalledUnit_SavesNoCopy` | RecordCopyTests :142-148、:170-173 | M-12（予算の不足の test） |
+  | AC-C3 | `C.CancelAfterTheLastRead_SavesNothing`（読みの前の取消は今の `C.Canceled_SavesNoCopy`） | RecordCopyTests :211-213（:292-293） | M-13 |
+  | AC-C1 の文書、AC-R5、AC-X1、構造の軸 | 発見 C の構造レビューと判定 C の全回帰・差分の一覧（§2.7） | — | — |
 
 ### 動作確認
 
