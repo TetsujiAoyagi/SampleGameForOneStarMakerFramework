@@ -59,7 +59,9 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
         private const string OverlaySet = "s44b4-overlay";
 
         private static string Target => BuildContentCoordinator.TargetName;
-        private static string Artifacts(string name) => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "TestResults", name));
+        // build の出力先は coordinator が許す test 用の root（TestResults/bs3-fixture）の下に置く。それ以外の root は coordinator が
+        // 例外で拒む（BuildContentCoordinator.Build の出力先の検査）。単位・目的 build・上書きで work を共有しないよう子の folder を分ける。
+        private static string Artifacts(string name) => Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "TestResults", "bs3-fixture", name));
 
         /// <summary>patch が当てる上書きの版の値（版の見分け。base の版は <see cref="F.Textures"/> と probe の定数）。</summary>
         internal static readonly (string Path, int Width, int Height, Func<int, int, Color32> Pixel)[] EditedTextures =
