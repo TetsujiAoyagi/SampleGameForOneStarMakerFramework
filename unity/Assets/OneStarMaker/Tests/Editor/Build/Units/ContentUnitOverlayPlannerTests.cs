@@ -361,7 +361,8 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         public void UnitWithoutItsRecord_StopsThePlan_NamingTheUnit()
         {
             var unitBase = Units();
-            unitBase.Records[4] = new KeyValuePair<string, byte[]?>("U2", null);
+            var u2 = unitBase.Records.FindIndex(x => x.Key == "U2");
+            unitBase.Records[u2] = new KeyValuePair<string, byte[]?>("U2", null);
             _world.Edit("Assets/Fx/U1/TexU1.png", "v2");
 
             var failure = Assert.Throws<InvalidOperationException>(() => PlanUnits(unitBase));

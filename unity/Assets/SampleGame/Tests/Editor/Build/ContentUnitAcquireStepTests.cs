@@ -297,7 +297,7 @@ namespace SampleGame.Tests.Editor.Build
                 sequences.Add(string.Join(",", _calls));
             }
             Assert.That(sequences.Distinct().Count(), Is.EqualTo(1), string.Join(" | ", sequences));
-            Assert.That(sequences[0], Is.EqualTo("acquire,sources,units,save"));
+            Assert.That(sequences[0], Is.EqualTo("acquire,sources,units,records,save"));
         }
 
         // (vii): 2 番目の source でだけ digest が合う
