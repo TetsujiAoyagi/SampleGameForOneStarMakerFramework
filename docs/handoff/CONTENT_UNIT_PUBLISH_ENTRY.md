@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-7。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PUBLISH_ENTRY` に決めた）
-- status: `C`（発見 C 完了。次は判定 C）
+- status: `D`（判定 C 完了。次は Phase D）
 - branch: `claude/content-unit-publish-entry`（`develop` の `2058ea2a` から切った。PR の base は `develop`）
 - implementation base commit: `2058ea2a`（`develop`、2026-12-07。S4-4b-4 のマージの後）
 - implementation head commit: `5efbe4b78dd47c7a586584b6ba9e8d431d05bc48`
@@ -17,12 +17,13 @@
 - harvest to: [18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「配信用 transport の公開境界」（単位の revision を出す入口の契約）と §4「単位に分けた build」、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位の索引と取得」の記録の写しの保存の契約と「まだ保証しないこと（単位の記録の写しの保存）」、program §8 の S4-4b-7 の行・§5.3 の結論・「S4-4b-4 から移送した入力」の S4-3c-2 の項（記録の写しの保存の失敗の契約）
 - Phase A snapshot の取得案内・状態: 不要（A3 凍結 script・機械向けの期待値 file を置かない。判定 C の答えは test の結果と §5 の誤った実装の patch の検査で、patch は判定 C が凍結版の本文から書く）
 - Phase B result snapshot の取得案内・状態: 不要（implementation head の commit で固定する。stage を使わない）
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 判定 C の bundle（1 つ。task `content-unit-publish-entry`）はローカル固定済み（未昇格）。取得案内は owner の手元の取得案内の置き場（git 管理外）にあり、判断担当の別 session が案内の reference と期待 hash で fetch し、228 file の hash の一致と中身の閲覧を確かめた
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
   - **Phase B の完了（2026-12-07）:** 実装・test・§6 を 1 つの commit で切った（引継ぎ票の (b)。implementation head は上の欄の commit）。進行役が push し、PR の状態ブロックを更新した。
   - **発見 C の完了（2026-12-07）:** 阻害の指摘なし（§7）。B への差し戻しは 0 巡。
-  - **次の Phase・役割:** 判定 C（検証。進行役の手順 5 から）。Phase B と発見 C は完了。判定 C まで、**進行役**が CLI で担当を起こして進める（owner の指定、2026-12-07。owner は寝ていて答えられない）。動作確認は対象なし（§5）。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
+  - **判定 C の完了（2026-12-07）:** 実行担当と判断担当を別 session で行い、判断担当の記録を §7 に写した。判定 evidence を取った implementation head はローカルの軽量 tag `evidence/content-unit-publish-entry/1`（push しない）で到達可能に保つ。
+  - **次の Phase・役割:** Phase D（マージの判断、owner）。判定 C の結論と、Phase D で harvest する先は §7 と §0 の harvest to。独立レビューと証拠の監査は省略（risk: normal）。進行役は判定 C の記録と PR の状態ブロックの更新で止まった。
   - **引き継ぐ commit:** この票を含む commit（SHA は進行役の起動指示で渡す）。implementation base・head は上の欄。
   - **読む範囲:** 進行役は §0・§2・§5・§5.1 の末尾の 2 巡目の表と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「PR 状態ブロック」「実行担当と判断担当」。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
@@ -410,6 +411,25 @@ enum の値の順は契約にしない（整数で比べる使い手を作らな
   - N3: 注入した build の関数が null を返すと `NullReferenceException` が入口の外へ出る（:94）。internal の注入だけで届き、既定の coordinator は null を返さない。後続の入力にしない。
   - N4: `StoreUnitRecordsAsync` の remarks（:479）は読みの最中の取消（`ReadAsync` の token）を書いていない。どちらも `Canceled`（写しなし）で I5 は変わらない。文面の精度だけ。
 - 差し戻し: なし（0 巡）。
+
+### 判定 C（1 回目、2026-12-07、implementation head `5efbe4b7`）
+
+- 担当: 実行担当と判断担当を別の新しい session にした（どちらも Anthropic Claude Opus。B・発見 C と同じ系列で、独立性制約あり（同じ系列の別 session）。判断担当に B・発見 C・実行担当の会話を渡していない）。
+- 入力: 全 EditMode 回帰は main checkout の `1ba99fd3`（implementation head との差は HANDOFF だけ）、基準 run と M の run は implementation head そのものの捨てる detached worktree。evidence bundle は §0 の欄の 1 つ（全回帰の XML・log・step、基準 run と M ごとの patch・filter・tree の diff stat・XML・log、発見 C の記録の全文、AC-X1 の生の出力、入力の `git diff --stat`、実行担当の script）。
+- §2.7 の順の適用: (1) 全回帰と M・基準の 24 本の unity.log に `error CS` なし。(2) 全回帰の XML は total 3529・passed 3453・failed 0・inconclusive 25・skipped 51、root `Passed`。受容外の `Failed` なし。(3) XML は完成し、名指しの test は全て XML にあり `Passed`。基準 run（filter `ContentUnitReleaseTests|ContentUnitRecordCopyTests`）は 32/32 `Passed`。(4) 成り立つの条件を当てた。
+- 軸ごとの答え:
+
+  | 軸 | 答え | 根拠の要約 |
+  |---|---|---|
+  | R・C（offline） | 成り立つ | §6 の全ての小項目の test が全回帰で `Passed`、TestCase の数は下限以上。M-1〜M-23（M-5 は欠番）の 22 件は、名指しの test のどれかが §6 の assert の範囲の中で `Failed`（例: M-14 は `Run_Twice…` だけの filter で ReleaseTests :237、M-19 は :304、M-13 は RecordCopyTests :212 で `Stored`。AC-C3 の前提「base の code では `Stored`」も確かめられた）。patch は凍結版 §5 の文どおりで製品の 1 file だけを変え、compile error・SetUp/TearDown の失敗・範囲の外の例外なし |
+  | 構造 | 成り立つ | 発見 C の記録が全項目を file:行つきで「一致」。publisher 2 つの `git diff -U0` は comment でない行 0 |
+  | AC-R5 | 成り立つ | 全回帰 failed 0・root `Passed`（既存の `BuildContentUnitsTests`・`ContentOriginHeadWriterTests`・`ContentUnitRevisionArbitrationTests`・`SampleGameContentBatch`・`ContentUnitIndexSearch`・`ContentUnitAcquireStep` を含む）。差分に `BuildContentCoordinator.cs`・SampleGame・asmdef なし。既存の test の file の変更は `ContentUnitRecordCopyTests.cs` の追加だけ |
+  | 機械検査（AC-X1） | 成り立つ | `contract-audit` errors 0・warnings 0、`docs-audit` errors 0、`#nullable enable`・`record`・`UnityEditor`・asmdef・`Task.Delay`/`Thread.Sleep` の違反なし |
+
+- 結論: **GO**（全ての軸が成り立つ）。
+- 既知の失敗の受容（判断担当）: 全回帰の step は `failed`・exit 1（理由は Inconclusive と Unity の終了コード 2）。Inconclusive 25 件は全て `SampleGame.Tests.Rendering.Vfx` の `-nographics`（No graphics device）で、直前の S4-4b-4 の判定 C の全回帰（3508 件、Inconclusive 25、Skipped 51）と signature が同じ。増えた 21 件は本スライスの新しい case の数と同じ。終了コード 2 は既知の観測で、process は自然に終了した。結ぶ先は `tools/Harness/README.md` の既知の観測と §5 の合格の条件（`-nographics` の VFX の `Inconclusive` は既知）。
+- 実行の経過で答えを変えない事: 実行担当の driver が結果の directory を作成時刻で選び fixture の directory を拾ったので、M-01 の途中で driver だけを止めて直し、runner が出す結果の marker で選び直した。基準 run と M-01 は流し直さず、どちらも正常に終わった run の XML から集め直した。M-01 の runner の exit code だけが取れていない（XML は完成）。経緯は bundle の README と driver の log にある。
+- 未解決の指摘: なし（発見 C の非阻害 N2〜N4 は答えを変えない）。
 
 ## 8. Phase C'
 
