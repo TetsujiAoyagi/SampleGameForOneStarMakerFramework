@@ -26,7 +26,9 @@
   - 読む範囲: 動作確認の既定（§0、§5、§6）。直した物は §6「差し戻しの修正」。
   - 必要な権限: Unity の batch の起動（driver）、TestResults と外部 root（`D:\ovr\s44b4\`）への書き込み。Artifact Storage・資格情報は要らない。各 case の Unity は test の後に終了の stall に入りうる（§6「差し戻しの修正」の B の確認で 2 回とも入った）。results.xml の完成を見て、Harness README の手順で止め、note を残す。
   - 停止規則: 凍結版の §2.7 と §4。Unity の終了の stall は Harness README の停止規則。
-  - 引き渡さないもの: 動作確認の会話。
+  - 担当の起こし方（owner の指定、2026-12-06）: 残りの工程（動作確認・発見 C・独立レビュー・判定 C・証拠の監査）は進行役（差し戻しの B の session）が CLI を background で起動する（`claude -p` / `codex exec`。start_session のカードは使わない）。Claude の担当は Opus（Fable・Sonnet は使わない）。Codex は `-m gpt-5.6-luna` と effort medium だけ（Astra・Sol は使わない）。使う前に最小のプローブで確かめ、本番の log の冒頭に上限の行が無いことも確かめる。cursor-agent と cursor[bot] は使わない。担当の完了は result の行ではなく process の終了で待つ。
+  - 非対話の前提: owner は答えられない。担当は確認を求めず、停止規則で止まる。他の担当を起こさない。HANDOFF を編集せず、commit・push・PR へのコメントをしない（HANDOFF への記録、push と PR #246 の状態ブロックの更新は進行役が行う）。結果は最終メッセージに全部書く。Bash の 1 回の呼び出しは 10 分までなので、Unity を伴う run は `Start-Process` で切り離し、10 分以内の前景の確かめ（results.xml の完成、record の行、process の生存）を繰り返して待つ。turn を終えると担当の session は終わるので、run の終わりを待たずに turn を終えない。
+  - 引き渡さないもの: 動作確認の会話、B の会話。
 ### 実測の方法
 
 - base `0ab96e51` の main checkout（clean）で code と文書を読んだ。行数は `wc -l`。Unity は起動していない。
