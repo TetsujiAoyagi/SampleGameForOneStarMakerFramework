@@ -142,6 +142,8 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That(result.State, Is.EqualTo(ContentUnitRecordsState.Failed), result.Reason);
             Assert.That(result.FailureCode, Is.EqualTo(ContentDeliveryFailureCode.BudgetUnsatisfied));
             Assert.That(Directory.Exists(RecordsDirectory()) && Directory.GetFiles(RecordsDirectory()).Length != 0, Is.False, "どの写しも置かない");
+            Assert.That(result.Reason, Does.Contain("no record copy was saved"), "予約は書く前なので、何も置いていないと書く");
+            Assert.That(result.Reason, Does.Not.Contain("may remain"));
             var cache = ContentUnitAcquisition.Inspect(store, Index());
             Assert.That(cache.IsInstalled("common") && cache.IsInstalled("boot"), Is.True, "呼び手の組を追い出さない");
         }
@@ -167,6 +169,114 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
 
             Assert.That(result.State, Is.EqualTo(ContentUnitRecordsState.Failed), result.Reason);
             Assert.That(Directory.Exists(RecordsDirectory()), Is.False);
+            Assert.That(result.Reason, Does.Contain("no record copy was saved"));
+            Assert.That(result.Reason, Does.Not.Contain("may remain"));
+        }
+
+        [Test]
+        public async Task IoFailureAfterTheFirstCopy_FailedSaysCopiesMayRemain()
+        {
+            var store = _fixture.Store();
+            await AcquireBootSet(store);
+            // installed でない単位を 2 つ選ぶ（installed の単位は写しが無くても ReadUnitRecords が installed の transport.json を返すので、
+            // 写しの在りかは file で直接見る）。写しは索引の順に置くので、前の A を置いた後に B の置き換えで失敗させる。
+            var uninstalled = Index().Units.Select(x => x.Name).Where(x => !BootSet.Contains(x)).ToArray();
+            Assert.That(uninstalled.Length, Is.GreaterThanOrEqualTo(2), "fixture の前提");
+            var a = uninstalled[0];
+            var b = uninstalled[1];
+            Directory.CreateDirectory(Copy(b));
+
+            var result = await Store(store);
+
+            Assert.That(result.State, Is.EqualTo(ContentUnitRecordsState.Failed), result.Reason);
+            Assert.That(result.FailureCode, Is.EqualTo(ContentDeliveryFailureCode.IoFailure), result.Reason);
+            Assert.That(result.Reason, Does.Contain("may remain"));
+            Assert.That(result.Reason, Does.Not.Contain("no record copy was saved"), "先に置いた写しが残るので、置いていないと書かない");
+            Assert.That(File.Exists(Copy(a)), Is.True, "失敗の前に置いた A の写しが残る");
+            Assert.That(ContentDeliveryFiles.Sha256(File.ReadAllBytes(Copy(a))), Is.EqualTo(Index().FindUnit(a)!.ManifestSha256));
+            Assert.That(File.Exists(Copy(b)), Is.False, "B の写しは置けていない");
+        }
+
+        [Test]
+        public async Task CancelAfterTheLastRead_SavesNothing()
+        {
+            var store = _fixture.Store();
+            await AcquireBootSet(store);
+            using var cancellation = new CancellationTokenSource();
+            var last = Index().Units.Last().Identity + "/transport.json";
+            using var source = new CancelAfterReading(new LocalContentArtifactSource(_origin), last, cancellation);
+
+            var result = await Store(store, token: cancellation.Token, sources: new IContentArtifactSource[] { source });
+
+            Assert.That(source.LastStreamEnded, Is.True, "最後の単位の stream を読み終えた後（Dispose の中）で取り消した");
+            Assert.That(result.State, Is.EqualTo(ContentUnitRecordsState.Canceled), result.Reason);
+            Assert.That(Directory.Exists(RecordsDirectory()), Is.False, "書き込みへ進まない");
+        }
+
+        /// <summary>
+        /// 指定の path の stream が最後の読みで 0 を返した後、その stream の Dispose の中で token を取り消す source。
+        /// 読みの最中の取消は ReadAsync に渡した token で今の code でも Canceled になるので、最後の読みを終えた後の点を作る。
+        /// </summary>
+        private sealed class CancelAfterReading : IContentArtifactSource
+        {
+            private readonly IContentArtifactSource _inner;
+            private readonly string _path;
+            private readonly CancellationTokenSource _cancellation;
+
+            internal CancelAfterReading(IContentArtifactSource inner, string path, CancellationTokenSource cancellation)
+            { _inner = inner; _path = path; _cancellation = cancellation; }
+
+            internal bool LastStreamEnded { get; private set; }
+
+            public async Task<Stream> OpenReadAsync(string relativePath, CancellationToken cancellationToken)
+            {
+                var stream = await _inner.OpenReadAsync(relativePath, cancellationToken);
+                return relativePath == _path ? new CancelOnDispose(stream, this) : stream;
+            }
+
+            public void Dispose() => _inner.Dispose();
+
+            private sealed class CancelOnDispose : Stream
+            {
+                private readonly Stream _inner;
+                private readonly CancelAfterReading _owner;
+                private bool _ended;
+
+                internal CancelOnDispose(Stream inner, CancelAfterReading owner) { _inner = inner; _owner = owner; }
+
+                public override bool CanRead => true;
+                public override bool CanSeek => false;
+                public override bool CanWrite => false;
+                public override long Length => _inner.Length;
+                public override long Position { get => _inner.Position; set => throw new NotSupportedException(); }
+                public override void Flush() { }
+                public override int Read(byte[] buffer, int offset, int count) => Ended(_inner.Read(buffer, offset, count));
+                public override async Task<int> ReadAsync(byte[] buffer, int offset, int count, CancellationToken cancellationToken)
+                    => Ended(await _inner.ReadAsync(buffer, offset, count, cancellationToken));
+                public override long Seek(long offset, SeekOrigin origin) => throw new NotSupportedException();
+                public override void SetLength(long value) => throw new NotSupportedException();
+                public override void Write(byte[] buffer, int offset, int count) => throw new NotSupportedException();
+
+                private int Ended(int read)
+                {
+                    if (read == 0) _ended = true;
+                    return read;
+                }
+
+                protected override void Dispose(bool disposing)
+                {
+                    if (disposing)
+                    {
+                        _inner.Dispose();
+                        if (_ended && !_owner._cancellation.IsCancellationRequested)
+                        {
+                            _owner.LastStreamEnded = true;
+                            _owner._cancellation.Cancel();
+                        }
+                    }
+                    base.Dispose(disposing);
+                }
+            }
         }
 
         [Test]

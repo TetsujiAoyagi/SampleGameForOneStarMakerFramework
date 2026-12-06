@@ -47,6 +47,7 @@ namespace OneStarMaker.Editor.Build.Content
             // 印の無い絞り（public な BuildPlan.WithSelectedSubset から記録なしで作った plan）は preflight の除外の理由 code で拒む。
             // excluded の行は `stableKey|reason|dimension|value` だが key に `|` が入りうるので、どの区切りに理由 code があっても拒む
             // （誤って一致するのは拒む側だけ）。
+            // publish できる条件は ContentUnitPublisher.Publish（単位の publish）と ContentUnitRelease の受け付けの検査（request から決まる分）にも写る。変える時は 3 か所を揃える。
             if (outcome.overlay)
                 throw new InvalidOperationException("An overlay build cannot be published.");
             if (preflight.excluded.Any(x => x.Split('|').Contains(nameof(OneStarMaker.Build.Selection.BuildExclusionReasonCode.NotInSubset))))

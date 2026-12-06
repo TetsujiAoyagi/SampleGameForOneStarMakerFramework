@@ -220,6 +220,8 @@ Editor の Play の入口と起動の設定は単位に分けた revision を受
 - **失敗:** 途中の単位で失敗したら、先に公開した単位の directory を消し、消せなかった path を outcome の issue（`UnitContentLeftBehind`）と `units.json` に残す（revision の一部の単位を成功に見せない）。
 - **配布での共有の意味:** 軸 B の「複数の子が使う物は親の folder へ上げる」は、配布では共有にならない。祖先の単位に入るのは祖先の Scene と、key で引く root だけで、
   子の root が直接参照する祖先の持ち主の asset は、それを使う単位の全てに写る。状態を共有する物は持ち主の単位の root にして key で引く（13 章「単位に分けた revision の登録」）。
+- **出す入口:** build・publish・版 2 の head を 1 回で行う公開の入口は `ContentUnitRelease.Run`（下の「配信用 transport の公開境界」の「単位に分けた revision を出す入口」）。
+- **出す入口:** build・publish・版 2 の head を 1 回で行う公開の入口は `ContentUnitRelease.Run`（下の「配信用 transport の公開境界」の「単位に分けた revision を出す入口」）。
 - **確かめた範囲:** 合成 fixture 1 つ（5 単位、単位の木の深さ 3、1 つの texture を 2 つの単位が直接参照）の製品の build・publish・取得・登録（[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)
   「製品の経路で単位を作って載せる（Editor、6000.6.9f1）」）。SampleGame の今の置き場が軸 B に合っているか（payload を持たない論理 node、`Seasons/Materials/` の共有の置き場、
   兄弟の lighting data の参照、SceneGraph と folder の親子のずれ）は、SampleGame を単位に分ける時に adapter の検査が示す。
@@ -462,7 +464,15 @@ publish は manifest に、base の build の時点の root ごとの依存閉�
   公開の前に、索引の entry の一覧が各単位の manifest の `index` と build の時に記録した単位の root の entry と一致することを確かめる。
 - **やり直し:** 同じ result の publish のやり直しで単位の公開物が既に在る時は、その `transport.json` の digest が今回の値と同じなら再利用し、違えば失敗する（索引は公開しない）。
   比べるのは `transport.json` の digest だけで、公開済みの `content/` の file の中身は見ない。公開済みの file の外部での削除・改ざんは、取得の時の検証で見つかり、再公開で直す。
-- **head:** `PublishUnits` 自身は取得元の head を書かない。単位に分けた revision の head（版 2。[13 章](13-resource-system.md)「取得元と取得」の head）は、呼び手が publish の結果を `ContentOriginHeadWriter.WriteUnits(result)` に渡して書く。head の digest は公開先の `<revision>/revision.json` の bytes から作り、publish の結果の digest と違えば（publish の後に索引が変わった）書かない。置き換えと失敗の規則は下の head の書き手と同じで、版 1 と版 2 の head は互いに置き換えられる。今の呼び手は test だけで、製品の入口（menu）は無い。head と pin の file から単位の revision を選ぶ入口は [§35](35-declared-play-path.md)「単位に分けた revision の入口」。
+- **head:** `PublishUnits` 自身は取得元の head を書かない。単位に分けた revision の head（版 2。[13 章](13-resource-system.md)「取得元と取得」の head）は、呼び手が publish の結果を `ContentOriginHeadWriter.WriteUnits(result)` に渡して書く。head の digest は公開先の `<revision>/revision.json` の bytes から作り、publish の結果の digest と違えば（publish の後に索引が変わった）書かない。置き換えと失敗の規則は下の head の書き手と同じで、版 1 と版 2 の head は互いに置き換えられる。3 つの段を順に呼ぶ製品の入口は次の `ContentUnitRelease`（S4-4b-7）で、host は自分で順に呼ばずにそれを使う。head と pin の file から単位の revision を選ぶ入口は [§35](35-declared-play-path.md)「単位に分けた revision の入口」。
+
+**単位に分けた revision を出す入口**（`ContentUnitRelease.Run(request, originRoot)`、`OneStarMaker.Build.Content`、Framework の Editor。S4-4b-7）: 単位に分けた build、`PublishUnits`、`WriteUnits` を、この順に 1 回の呼び出しで行う。host（menu、CI の batch、build の script）は単位に分けた build の request と取得元の root だけを渡し、単位・索引・head の置き場は取得元の root の下の今の規則で決まる。Framework は host の宣言を作れないので menu を持たず、menu と batch は host がこの入口を呼んで作る（SampleGame は program の S4-4b-5）。log と Editor の UI（dialog・progress bar）は出さず、batch mode の CI から呼べる。
+
+- **受け付け（build の前）:** `Units` が null、`Mode` が `Full` でない、plan の除外に `NotInSubset` がある、取得元の root が `<request.ArtifactsRoot>/work` と同じかその下にある、のどれかに当たれば Unity の build を呼ばず、取得元の root に何も作らずに `Rejected` を返す（`Reason` は当たった条件の語 `Units`・`Mode`・`Subset`・`OriginRoot` を含む）。最後の条件は、Full の build が adapter を呼ぶ前に workspace の中身を消すので、workspace の下に置いた取得元の前の公開物と head を消さないためである。比べるのは `Path.GetFullPath` で正規化した path の字面だけで、junction・symbolic link の別名は解決しない。取得元の root が `<ArtifactsRoot>` やその祖先である形は入口では拒まず、publish の段の今の検査が止める。上書きは検査しない（上書きの request は `Units` を持てない）。publish できる条件は版 1 の publisher・単位の publisher・入口の 3 か所に写り、互いを指す comment がある。publish の段の検査（build の後の report の照合）は残る。
+- **段の順と結果:** 結果 `ContentUnitReleaseResult` の `State`（`ContentUnitReleaseState`）は `Released`・`Rejected`・`BuildFailed`・`PublishFailed`・`HeadFailed` で、欄（`Build`・`Published`・`Head`・`Failure`）は到達した段の成果物だけを持つ。成功でない build は `BuildFailed`、publish の例外は `PublishFailed`（head を書かない。先に置いた単位が残るのは `PublishUnits` の今の契約）、head の例外は `HeadFailed`（公開物は消さない。消すと書き手の置き換えの成功の後の後片付けの失敗と区別できず、head が消えた revision を指しうる）。head の後片付けの診断は `Released` を変えない。段の例外は結果に入れて返し（`Failure` は包み直さない同じ instance）、外へ投げるのは呼び手の誤りだけ（引数の検査と、build の段が投げる `ArgumentException`）。enum の値の順は契約にしない。
+- **head:** head は最後の段で、同じ呼び出しで索引の公開まで終えた revision だけを指す。失敗した呼び出しは今の head の bytes と最終書き込み時刻を変えない。例外は書き手が backup を戻せなかった時で、head が無く、backup の path が `Failure`（`ContentOriginHeadWriteException`）の診断にある。
+- **並んだ呼び出し:** 入口は lock を持たない。同じ取得元の root への head の書き込みは書き手の規則どおり後から書いた方が勝つが、これは head の書き手の競合の話で、入口全体の並行を許す意味ではない。build の workspace（`<ArtifactsRoot>/work/<target>.units/<contentSet>/<unit>`）は同じ artifacts root・contentSet の呼び出しで共有され、Full の build がその中身を消すので、host は同じ workspace を使う呼び出しを直列にする（S4-4b-7 の外部実装レビューの非阻害の指摘）。
+- **確かめた範囲:** offline の EditMode（段を注入した分岐の test と、fake の adapter の coordinator で既定の publish と head の実 file を通し、今の取得の調停 `ContentAcquisition.AcquireAsync` と索引の探索が出した revision を見つける test）。Unity の実 build を通した呼び出しと、実データの単位を出すことは S4-4b-5 が確かめる。
 
 consumer は manifest の contentSet/revision、固定 target `StandaloneWindows64-Player`、互換 schema と
 受信 bytes の digest を照合する。配信層は logical key、Variant、Unity Object の依存解決を再実装せず、

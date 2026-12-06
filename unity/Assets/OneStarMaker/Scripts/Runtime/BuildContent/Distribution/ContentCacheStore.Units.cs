@@ -90,7 +90,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// <summary>
         /// 検証済みの単位の記録の bytes をまとめて置く（1 回の transaction・1 回の予約）。その revision の単位が 1 つも installed でなければ
         /// 書かずに false（写しだけを残さない）。同じ bytes が既に在る単位は書き直さず、予約にも数えない。
-        /// 予算が足りない時は <see cref="ContentDeliveryFailureCode.BudgetUnsatisfied"/> を投げ、どの写しも置かない。
+        /// 予算が足りない時は <see cref="ContentDeliveryFailureCode.BudgetUnsatisfied"/> を投げ、どの写しも置かない（予約は書く前）。
+        /// 予約の後は file ごとに置き換えるので、途中の IO の失敗（<see cref="ContentDeliveryFailureCode.IoFailure"/>）では先に置いた写しが残る（巻き戻さない）。
         /// </summary>
         /// <param name="protectedRevisions">容量の確保で追い出さない同じ contentSet の単位の identity（呼び手の組と登録済みの単位）。</param>
         internal bool WriteUnitRecords(string set, string revision, IReadOnlyList<KeyValuePair<string, byte[]>> records, long budgetBytes,

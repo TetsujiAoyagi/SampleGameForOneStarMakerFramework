@@ -151,9 +151,15 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         Stored,
         /// <summary>一部の単位の記録を取得元から読めなかった・digest が合わなかった。他の単位の写しは置いた。</summary>
         Incomplete,
-        /// <summary>写しを置けなかった（予算が足りない・IO の失敗・その revision の単位が installed でない）。どの写しも置いていない。</summary>
+        /// <summary>
+        /// 写しを置けなかった。何が残るかは cache が返した失敗の code で 2 つに分かれる。
+        /// (i) 予算の不足（<see cref="ContentDeliveryFailureCode.BudgetUnsatisfied"/>。予約は書く前に行う）と、その revision の単位が 1 つも
+        /// installed でない時（<see cref="ContentUnitRecordsResult.FailureCode"/> は null）は、どの写しも置いていない。
+        /// (ii) それ以外の code（<see cref="ContentDeliveryFailureCode.IoFailure"/> ほか）は、失敗の前に置いた検証済みの写しが残りうる
+        /// （写しは file ごとに置き換えるので巻き戻さない。読む側は写しを索引の digest で照合し直すので、残った写しが誤った記録にはならない）。
+        /// </summary>
         Failed,
-        /// <summary>呼び手の取消。どの写しも置いていない。</summary>
+        /// <summary>呼び手の取消（最後の点は写しを置く直前）。どの写しも置いていない。</summary>
         Canceled,
     }
 
@@ -469,6 +475,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// </para>
         /// <para>
         /// 写しは 1 回の transaction・1 回の予約でまとめて置き、予算が足りなければどれも置かない（<see cref="ContentUnitRecordsState.Failed"/>）。
+        /// 予約の後の置き換えは file ごとなので、途中の IO の失敗では先に置いた写しが残りうる（同じ <see cref="ContentUnitRecordsState.Failed"/> で、
+        /// <c>Reason</c> は残りうると書く）。取消は各 source を読む前と、写しを置く直前に見る。置き始めた後は見ない（cache の transaction の中で止めない）。
         /// 予約の容量の確保は <paramref name="protectedUnits"/>（呼び手の組と登録済みの単位の名前）を追い出さない。
         /// その revision の単位が 1 つも installed でなければ置かない（写しだけを残さない）。同じ bytes の写しは書き直さない。
         /// 単位の取得（<see cref="AcquireAsync(ContentUnitAcquisitionRequest, IContentArtifactSource, IReadOnlyList{ContentAcquisitionOrigin}, ContentCacheStore, CancellationToken)"/>）
@@ -524,6 +532,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             }
             if (verified.Count != 0)
             {
+                // 最後の取消の点。最後の source を読み終えた後の取消を書き込みへ進めない。WriteUnitRecords を呼んだ後は見ない
+                // （置き始めた写しを Canceled と報告しない）。検証できた単位が 0 件なら書かないので、今の結果（Incomplete）のまま。
+                if (cancellationToken.IsCancellationRequested)
+                    return new ContentUnitRecordsResult(ContentUnitRecordsState.Canceled, "Canceled by the caller; no record copy was saved.", null, outcomes);
                 try
                 {
                     if (!store.WriteUnitRecords(index.ContentSet, index.Revision, verified, diskBudgetBytes, protectedRevisions))
@@ -532,8 +544,13 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 }
                 catch (ContentDeliveryException ex)
                 {
-                    return new ContentUnitRecordsResult(ContentUnitRecordsState.Failed, "The record copies could not be saved (" + ex.Code + "): " + ex.Message,
-                        ex.Code, outcomes);
+                    // 予算の不足は書く前の予約で止まるので何も置いていない。それ以外（IO の失敗ほか）は file ごとの置き換えの途中でありうるので、
+                    // 先に置いた写しが残りうると書く（書く前の失敗も含めて「残りうる」は偽にならない）。
+                    var saved = ex.Code == ContentDeliveryFailureCode.BudgetUnsatisfied
+                        ? "no record copy was saved"
+                        : "copies saved before the failure may remain";
+                    return new ContentUnitRecordsResult(ContentUnitRecordsState.Failed,
+                        "The record copies could not be saved (" + ex.Code + "); " + saved + ": " + ex.Message, ex.Code, outcomes);
                 }
             }
             var failed = outcomes.Where(x => !x.Stored).Select(x => x.Unit).ToArray();
