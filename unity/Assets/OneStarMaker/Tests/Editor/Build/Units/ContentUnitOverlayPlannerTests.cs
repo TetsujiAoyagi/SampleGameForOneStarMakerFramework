@@ -23,7 +23,8 @@ namespace OneStarMaker.Tests.Editor.Build.Units
     {
         private const string Declaration = "fx-declaration";
         private static readonly string[] Bootstrap = { "common", "Boot" };
-        private static readonly string[] AllUnits = { "common", "Boot", "Group", "U1", "U2" };
+        // 索引の単位の並び（登録の順）は単位の木の親 → 子、同じ深さは名前の ordinal 順（ContentRevisionIndex）。Group と U2 が同じ深さ。
+        private static readonly string[] AllUnits = { "common", "Boot", "Group", "U2", "U1" };
 
         private OverlayPlanWorld _world = null!;
         private OverlayPlanWorld.RootDef _probe = null!, _boot = null!, _texCommon = null!, _group = null!, _sceneU1 = null!, _texU1 = null!, _sceneU2 = null!, _texU2 = null!;
@@ -111,7 +112,9 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             var indexBytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(file));
             var index = ContentRevisionIndex.Read(indexBytes, OverlayPlanWorld.Sha(indexBytes));
             Assert.That(index.IsValid, Is.True, index.Failure + ": " + index.Detail);
-            return new UnitBase(index, records, manifests);
+            // 記録は索引の単位の順で渡す（ContentUnitAcquisition.ReadUnitRecords と同じ順）。
+            var ordered = index.Units.Select(u => records.Single(r => r.Key == u.Name)).ToList();
+            return new UnitBase(index, ordered, manifests);
         }
 
         private ContentOverlayPlan PlanUnits(UnitBase unitBase, IEnumerable<OverlayPlanWorld.RootDef>? selected = null)
@@ -203,7 +206,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             Assert.That(Unbuildable(plan), Is.EqualTo(new[] { "SceneU2:SourceAbsent" }));
             Assert.That(plan.RequiredBaseUnits, Is.EqualTo(AllUnits),
                 "U2 の root は作り直せないが、U2 の directory は編集した TexCommon の写しを持つので、上書きより先に登録する");
-            Assert.That(Value(plan), Is.EqualTo("common,Boot,Group,U1,U2"));
+            Assert.That(Value(plan), Is.EqualTo("common,Boot,Group,U2,U1"));
         }
 
         [Test]
@@ -235,7 +238,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             AssertSameClassification(plan, PlanWhole(whole));
             Assert.That(Overlay(plan), Does.Contain("TexU1"));
             Assert.That(plan.RequiredBaseUnits, Is.EqualTo(AllUnits), "要るか示せない時は少なくしない");
-            Assert.That(Value(plan), Is.EqualTo("common,Boot,Group,U1,U2"));
+            Assert.That(Value(plan), Is.EqualTo("common,Boot,Group,U2,U1"));
         }
 
         [Test]

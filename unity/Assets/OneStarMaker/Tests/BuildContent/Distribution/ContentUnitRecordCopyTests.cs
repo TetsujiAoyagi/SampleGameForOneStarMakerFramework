@@ -194,7 +194,8 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
 
             var records = ContentUnitAcquisition.ReadUnitRecords(store, Index());
 
-            Assert.That(records.Select(x => x.Key), Is.EqualTo(new[] { "common", "boot", "group", "u1", "u2" }));
+            Assert.That(records.Select(x => x.Key), Is.EqualTo(Index().Units.Select(x => x.Name)), "索引の単位の順");
+            Assert.That(records.Select(x => x.Key).OrderBy(x => x, StringComparer.Ordinal), Is.EqualTo(new[] { "boot", "common", "group", "u1", "u2" }));
             Assert.That(records.Single(x => x.Key == "u2").Value, Is.Null, "書き換えた写しを根拠にしない");
             Assert.That(ContentDeliveryFiles.Sha256(records.Single(x => x.Key == "common").Value!), Is.EqualTo(Index().FindUnit("common")!.ManifestSha256),
                 "installed の単位は installed の transport.json で読める");

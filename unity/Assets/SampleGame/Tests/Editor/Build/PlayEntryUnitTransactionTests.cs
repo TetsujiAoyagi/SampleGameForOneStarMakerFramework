@@ -100,7 +100,6 @@ namespace SampleGame.Tests.Editor.Build
                 RunPurpose = "spring-full", Route = _route, Candidate = selection.Candidate, CandidateFailure = selection.Failure,
                 CandidateWarnings = selection.Warnings, HasOnePlayLedger = _applied1,
                 OpenScenes = snapshot ? new[] { ("Title", "Assets/SampleGame/Scenes/Title.unity") } : Array.Empty<(string, string)>(),
-                ReusableScenes = snapshot ? new[] { "Assets/SampleGame/Scenes/Title.unity" } : Array.Empty<string>(),
             };
             if (_applied1)
                 facts.EnvironmentLayer = new PlayEntryConfigLayer(new Dictionary<string, string> { [PlayEntryDecision.RuntimeModeKey] = "directory" });

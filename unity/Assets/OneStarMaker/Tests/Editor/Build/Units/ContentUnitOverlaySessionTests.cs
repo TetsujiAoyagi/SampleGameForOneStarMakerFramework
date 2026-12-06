@@ -485,13 +485,17 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             w.SetOverlayRoot(new[] { Obj("TexU1", GuidNew) }, w.Record());
             w.Start();
             Assert.That(w.AddOverlay().Failure, Is.Null);
-            w.OverlayNative.FailUnregisterCount = 1;
+            // close の解除と Play 停止の解除の両方を失敗させる（今の経路: close の失敗 → Play 停止の解除 → 巻き戻しの保留）。
+            w.OverlayNative.FailUnregisterCount = 2;
             var mark = w.Log.Count;
 
             try { await w.Assets.CloseContentDirectoryAsync(); }
-            catch (Exception) { /* close の解除の失敗は保留に渡る */ }
-
+            catch (Exception) { /* close の解除の失敗 */ }
             Assert.That(w.Log.Skip(mark).Where(x => x.Contains("unregister")), Is.EqualTo(new[] { "overlay unregister-failed" }), "上書きを外せないので単位を外さない");
+            w.Assets.CompleteContentDirectoryPlayStop();
+
+            Assert.That(w.Log.Skip(mark).Where(x => x.Contains("unregister")), Is.EqualTo(new[] { "overlay unregister-failed", "overlay unregister-failed" }),
+                "Play 停止の解除でも上書きの後ろの単位を外さない");
             Assert.That(ContentDirectoryLayers.HasPendingRollback, Is.True);
             // 次の登録は再試行の後に通る。
             var next = w.Fixture.Register("common");
