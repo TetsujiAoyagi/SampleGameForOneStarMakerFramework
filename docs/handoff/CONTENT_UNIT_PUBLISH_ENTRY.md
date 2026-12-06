@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-7。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PUBLISH_ENTRY` に決めた）
-- status: `C`（Phase B 完了。次は発見 C）
+- status: `C`（発見 C 完了。次は判定 C）
 - branch: `claude/content-unit-publish-entry`（`develop` の `2058ea2a` から切った。PR の base は `develop`）
 - implementation base commit: `2058ea2a`（`develop`、2026-12-07。S4-4b-4 のマージの後）
-- implementation head commit: この票を含む commit
+- implementation head commit: `5efbe4b78dd47c7a586584b6ba9e8d431d05bc48`
 - A3 凍結記録: 承認者 owner（root）、2026-12-07、対象 Phase A revision 1（A3 統合案の rev.3。外部計画レビューの 2 巡目の指摘 1・2 と非阻害を反映した本文。§5.1）。根拠: 外部計画レビューの 2 巡目が「設計は承認。判定 C の文言の修正を済ませて A3 凍結・Phase B へ」と推奨し、owner が会話で「コメント来たので確認して その後で凍結しよ」と指示した。凍結版の commit はこの記録を含む commit（SHA は票の外で渡す）
 - risk: `normal`（program の行のまま。§2.3 の D-6 に理由）
 - owner: root（依頼者）
@@ -20,9 +20,10 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - **Phase B の完了（2026-12-07）:** 実装・test・§6 をこの票を含む 1 つの commit で切った（引継ぎ票の (b)。implementation head はこの commit）。push と PR の状態ブロックの更新は進行役が行う（手順 3）。
-  - **次の Phase・役割:** 発見 C（構造・契約のレビュー。進行役の手順 4 から）。Phase B は完了。続けて判定 C（検証）まで、**進行役**が CLI で担当を起こして進める（owner の指定、2026-12-07。owner は寝ていて答えられない）。動作確認は対象なし（§5）。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
-  - **引き継ぐ commit:** この票を含む commit（凍結版。SHA は進行役の起動指示で渡す）。implementation base `2058ea2a`、implementation head は B が固定する。
+  - **Phase B の完了（2026-12-07）:** 実装・test・§6 を 1 つの commit で切った（引継ぎ票の (b)。implementation head は上の欄の commit）。進行役が push し、PR の状態ブロックを更新した。
+  - **発見 C の完了（2026-12-07）:** 阻害の指摘なし（§7）。B への差し戻しは 0 巡。
+  - **次の Phase・役割:** 判定 C（検証。進行役の手順 5 から）。Phase B と発見 C は完了。判定 C まで、**進行役**が CLI で担当を起こして進める（owner の指定、2026-12-07。owner は寝ていて答えられない）。動作確認は対象なし（§5）。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
+  - **引き継ぐ commit:** この票を含む commit（SHA は進行役の起動指示で渡す）。implementation base・head は上の欄。
   - **読む範囲:** 進行役は §0・§2・§5・§5.1 の末尾の 2 巡目の表と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「PR 状態ブロック」「実行担当と判断担当」。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
     1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-publish-entry`。PR #248 の状態ブロックの `引き継ぐ commit` が同じ SHA。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。この project を開いている Editor があれば Unity の batch は失敗するので、その時は待つ。
@@ -398,7 +399,17 @@ enum の値の順は契約にしない（整数で比べる使い手を作らな
 
 ## 7. Phase C
 
-未着手。
+### 発見 C（1 回目、2026-12-07、implementation head `5efbe4b7`）
+
+- 担当: Anthropic Claude Opus の新しい session（B の会話を渡していない）。独立性制約あり（同じ系列の別 session。B と同じ model で、共通の盲点がありうる）。入力は implementation head の detached worktree。記録の全文は PR #248 のコメントと判定 C の evidence bundle にある。
+- 結論: 阻害の指摘なし。§2.7 の構造の軸の項目は全て「一致」（AC-C1 の文書 `ContentUnitAcquisition.cs:154-161`、AC-R5 の差分の範囲、publisher 2 つの `git diff -U0` は comment の 3 行だけ（`ContentTransportPublisher.cs:50`、`ContentUnitPublisher.cs:66-67`）、互いを指す comment の 3 か所（他に `ContentUnitRelease.cs:117-119`）、public の `Run` が `Stages.Default` に委ねるだけ（`ContentUnitRelease.cs:73`）、`WriteUnitRecords` の後に token を見ない（`ContentUnitAcquisition.cs:533-538`、最後の参照は :537）、D-1〜D-8、§6 の assert の範囲が観測の行だけ、観測の前に落ちない書き方）。
+- 機械検査（AC-X1）: `contract-audit` errors 0・warnings 0、`docs-audit` errors 0（warnings 3 は既存の harvest の頃合い）、`#nullable enable`・`record`・`UnityEditor`・asmdef の差分は違反なし。
+- 非阻害の指摘（凍結条件・常時契約の違反ではない）:
+  - N1（判定 C への申し送り）: M-14 の run は `Run_Twice_TheHeadPointsAtTheSecondRevision` だけの filter で流す。M-14 の patch は前回の publish の結果を process 全体の static に持つので、同じ process で先に `Run_PublishesUnits…` が走ると、`Run_Twice` の 1 回目の呼び出しに TearDown で消えた root の結果が渡り、§6 の範囲の外の前提の assert（ReleaseTests :220）で落ちて偽の「分からない」になる。§6 の対応表は M-14 を (e) の行だけに名指ししているので、§6 で読めば単独の filter になる（§5 の「名指しの test だけを `-Filter` で流す」）。進行役の読み: 名指しの test の選び方は §6 の対応表の行に従い、凍結条件を変えない。
+  - N2: `Stages` の `WithPublish`・`WithHead`（`ContentUnitRelease.cs:158-159`）は D-7 の文に無いが、internal で失敗の経路の test だけが使う。D-7 の範囲内。
+  - N3: 注入した build の関数が null を返すと `NullReferenceException` が入口の外へ出る（:94）。internal の注入だけで届き、既定の coordinator は null を返さない。後続の入力にしない。
+  - N4: `StoreUnitRecordsAsync` の remarks（:479）は読みの最中の取消（`ReadAsync` の token）を書いていない。どちらも `Canceled`（写しなし）で I5 は変わらない。文面の精度だけ。
+- 差し戻し: なし（0 巡）。
 
 ## 8. Phase C'
 
