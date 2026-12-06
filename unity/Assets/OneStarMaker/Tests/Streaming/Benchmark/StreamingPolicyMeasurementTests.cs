@@ -95,7 +95,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
         private static string PhaseForTick(string condition, int tick, long convergence)
         {
             if (tick > convergence && tick <= convergence + 50) return "quiet-window";
-            if (condition == "move") return tick <= 16 ? "moving" : tick <= convergence ? "converging" : "after-window";
+            if (condition == "move") return tick < 16 ? "moving" : tick <= convergence ? "converging" : "after-window";
             return tick <= convergence ? "initial" : "after-window";
         }
 
@@ -240,8 +240,8 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
                 WriteDistribution(condition, count, repetition, "requests", samples.Where(x => x.Adds + x.Removes > 0));
                 WriteDistribution(condition, count, repetition, "quiet", samples.Where(x => x.Adds + x.Removes == 0 && x.Delivered == 0));
                 WriteDistribution(condition, count, repetition, "initial", samples.Where((x, i) => condition != "move" && i <= convergence), condition != "move");
-                WriteDistribution(condition, count, repetition, "moving", samples.Where((x, i) => condition == "move" && i <= 16), condition == "move");
-                WriteDistribution(condition, count, repetition, "converging", samples.Where((x, i) => condition == "move" && i > 16 && i <= convergence), condition == "move" && convergence > 16);
+                WriteDistribution(condition, count, repetition, "moving", samples.Where((x, i) => condition == "move" && PhaseForTick(condition, i, convergence) == "moving"), condition == "move");
+                WriteDistribution(condition, count, repetition, "converging", samples.Where((x, i) => condition == "move" && PhaseForTick(condition, i, convergence) == "converging"), condition == "move");
                 WriteDistribution(condition, count, repetition, "quiet-window", samples.Where((x, i) => i > convergence && i <= convergence + 50));
                 for (var tick = 0; tick < samples.Count; tick++)
                 {
@@ -315,10 +315,19 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             Assert.That(PhaseForTick("scale54", 0, 0), Is.EqualTo("initial"));
             Assert.That(PhaseForTick("scale54", 51, 0), Is.EqualTo("after-window"));
             Assert.That(PhaseForTick("scale54", 61, 60), Is.EqualTo("quiet-window"));
-            Assert.That(PhaseForTick("move", 16, 30), Is.EqualTo("moving"));
+            Assert.That(PhaseForTick("move", 15, 30), Is.EqualTo("moving"));
+            Assert.That(PhaseForTick("move", 16, 30), Is.EqualTo("converging"));
             Assert.That(PhaseForTick("move", 17, 30), Is.EqualTo("converging"));
+            Assert.That(PhaseForTick("move", 30, 30), Is.EqualTo("converging"));
             Assert.That(PhaseForTick("move", 31, 30), Is.EqualTo("quiet-window"));
             Assert.That(PhaseForTick("move", 81, 30), Is.EqualTo("after-window"));
+            foreach (var convergence in new[] { 16, 30 })
+            {
+                var ticks = Enumerable.Range(0, 160).ToArray();
+                Assert.That(ticks.Where(tick => PhaseForTick("move", tick, convergence) == "moving"), Is.EqualTo(Enumerable.Range(0, 16)));
+                Assert.That(ticks.Where(tick => PhaseForTick("move", tick, convergence) == "converging"), Is.EqualTo(Enumerable.Range(16, convergence - 15)));
+                Assert.That(ticks.Where(tick => PhaseForTick("move", tick, convergence) == "quiet-window"), Is.EqualTo(Enumerable.Range(convergence + 1, 50)));
+            }
         }
     }
 }
