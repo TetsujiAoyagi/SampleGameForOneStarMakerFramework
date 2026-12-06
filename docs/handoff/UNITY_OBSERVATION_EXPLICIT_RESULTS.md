@@ -52,6 +52,7 @@
 - 操作経路: 同一 PC の Unity 6000.6.9f1 を使用し、限定 fixture と全件を標準 runner で実施。現状の raw bundle の fetch と検証成功は保存経路の疎通であり、未実装の挙動の成功ではない。C / C′ は Stage / fetch で固定 raw を取得する。
 - 高コスト証拠: なし。判定 C の独自照合 script: なし（既存 test と raw の対照を読む）。A2: 同一固定 input を architecture gate と別の担当が読み、目的レビューには §1 の目的・利用者だけを渡す。C′ は未関与 session を予約する。
 - 未確認: 新設 fixture と各 filter で Unity の result tree と Explicit(Parent) イベント、および別 run の Inconclusive が記載の条件で再現できるか。A1 は保存済み run の実測のみを確認し、未実装 fixture は Unity test / Build なしで成功を主張しない。実経路の初回は A3 の明示する B 限定 T1 で行い、不成立なら A に戻す。限定 fixture と本番形の run で確認し、上記の狭い条件で必要な情報を得られない場合は B で推測実装せず A へ返す。
+- S2 の実 Unity 上の成立: T1 の Inconclusive 単独 run の root が `Inconclusive` の場合、その run は `Passed` root / Inconclusive leaf の実証ではない。T1 でこの組合せが自然に現れなければ、既定の T2 全 EditMode の VFX run で XML root の実値・Inconclusive leaf と observer の状態を確認する。callback root の値は v1 に保存されないため XML root との同一性は主張しない。T2 でも当該組合せを確認できない場合、unit/offline の正例だけで S2 の実 Unity 成立とはしない。T2 用の基準集合の補正・網羅性確認は全件 run の前に開始し、導出できないまま実行して成功としない。追加の全件 run は要求しない。
 
 ### 5.1 A2 の独立レビューと A3 の採否
 
@@ -62,6 +63,7 @@
 - A2 差分再確認: architecture 担当が固定 copy SHA-256 `cc8df3f78ffdfc03cdda6e6f9544741980de079b7060dd572d65be6c536a4dfc` と `d0470fac3185ecdd954ef297aabecae3f0af65530354197926fe4a0a787d5b4d` を base `163181e0` で読み、外部指摘による変更に blocker なしと判断。基準 XML の網羅性・宣言からの導出は未検証のため、判定前の照合と、導出不能は GO にしない条件を追記。Unity は未実行。
 - owner 提供の PR #247 外部レビュー（issuecomment-7459142378、head `d61e4498`）を確認。別々の Unity run と両検査器の組合せ fixture、#247 / #239 の基準分離と VFX signature 照合、除外前の全 selected / event 検査と XML root の確認を採用。上記候補基準は取得・raw を確認したが、宣言との差分補正の網羅性は未検証であり、判定前に成立しなければ GO にしない。保存済み payload の consumer は `UnityChecks.psm1` が `UnityObservationResult.psm1` を呼び、`UnityGatePolicy.psm1` が別途 selected / case の同数と全 Passed を要求することを確認。H1 gate の基準は変えず関連 offline test を T0 に含める。#239 の6 ID・件数を #247 の期待値にしない。
 - この差分の影響 A2: architecture 担当が fixed base `163181e0` と copy SHA-256 `17daa62fc7a417cab84c99b4b79f32d678200bbb6ddaef59c09b3ab1616c4e99` を照合し、T1 分離、T2 基準、selected 検査、Harness consumer に blocker なし。Streaming 9 file 差分と gate 制約を基点で確認した。baseline の網羅性・parameterized leaf 導出・実 Unity fixture は未検証。
+- owner 提供の外部差分レビュー（issuecomment-7459298742、head `a1163994`）は前回3指摘を解消、新 blocker なしと判断。S2 の実 Unity 上の root / leaf 組合せと T2 前の基準導出を、追加の検証や保証を増やさない確認事項として §5 に明記した。既存条件・責務・filter を変えないため影響 A2 の再実施は不要と判断。レビュー担当はローカル raw・fixture を直接確認していない。
 - 凍結判断・B 着手は未実施。
 
 ## 6. Phase B 実装結果
