@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-4。分け方の判断は §2.5）
-- status: `C`（Phase A revision 5 で凍結（rev.4 の表の字面の訂正）。1 回目の動作確認で B へ差し戻し、B が case の出力先を直し、2 回目の動作確認は期待との差なし（§6）。レビューの工程: 独立レビューは阻害 0 件、発見 C の阻害の指摘 1 件を rev.5 で直し、発見 C の確認を待つ（§7・§8））
+- status: `C`（Phase A revision 5 で凍結（rev.4 の表の字面の訂正）。動作確認は 2 回目で期待との差なし（§6）。レビューの工程は未解決の阻害の指摘なしで終えた（§7・§8）。次は判定 C（検証の工程））
 - branch: `claude/content-unit-overlay`（`develop` の `0ab96e51` から切った。PR の base は `develop`）
 - implementation base commit: `163181e0`（`develop`、2026-12-06。Phase B の開始で branch に merge した。`0ab96e51` からの差は telemetry の file だけで、§3 の file に触れない）
 - implementation head commit: `3c401c0b`（前の head `07c4f6fa` から、実機の case の出力先だけを直した）
@@ -21,13 +21,17 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: レビューの工程（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#工程)）。発見 C と独立レビュー（C' の前半）を同じ head で並べて行う。発見 C は Anthropic Opus の新しい session、独立レビューは OpenAI（Codex CLI、`gpt-5.6-luna`、effort medium）の新しい session に blind の packet（凍結した Phase A、所見を含まない §6、`163181e0..3c401c0b` の完全 diff（`docs/handoff/` を除く）、head の tree、規則の写し）を渡す。進行役が両方を起こし、結果を §7・§8 に写し、両方の記録の後に突き合わせる。
-  - 次の作業（発見 C）: implementation head `3c401c0b` の構造・契約・凍結した失敗経路を見る（phase-c.md の発見 C）。§3 の責務マップと実際の配置・依存・寿命、§6 の B 適応の分類、§4 の Phase A へ差し戻す条件を照合し、`pwsh tools/contract-audit.ps1` を流す。GO の判定はしない。Unity の実行は再現が要る欠陥がある時だけ（範囲と理由を書く）。指摘は「阻害の指摘」（根拠の凍結条件か常時契約、位置、失敗の筋書き）と「後続の入力」に分け、最終メッセージに全部書く。
-  - 読む範囲: 発見 C は §0〜§8（SKILL.md の表の Phase C の行）。独立レビューは packet だけ。
-  - 必要な権限: 発見 C は担当の worktree の読み取りと contract-audit の実行（commit はしない）。Unity は再現が要る時だけ（Harness README の停止規則を先に読む）。Artifact Storage・資格情報は要らない。
+  - 次の Phase・役割: 判定 C（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#工程) の検証）。実行担当 2 つ（J-A・J-B）と判断担当を別々の Anthropic Opus の新しい session にする（B と同じ model。`独立性制約あり`）。進行役が J-A と J-B を別々の worktree（どちらも引き継ぐ commit の detached）で並べて起こし、両方の process が終わった後に判断担当を起こし、結果を §7 に写す。C'（証拠の監査）は範囲に入れない。
+  - 次の作業（実行担当 J-A）: 引き継ぐ commit の worktree（§0 の照合の後。製品の tree は implementation head `3c401c0b` と同じ）で、(a) 全 EditMode 回帰（`pwsh tools/run-tests.ps1`、空 filter）を 1 回。(b) 実機の case の driver `pwsh -NoProfile -Command "& ./tools/s44b4-content-unit-overlay.ps1 -RunId <id> -Head <引き継ぐ commit>"`（全 case: Build・E1〜E4）を 1 回。Unity は 1 つずつ流す。生の証拠（XML、Unity の log、driver の jsonl と Build・E の record、停止の note、引き継ぐ commit と `3c401c0b` の `git diff --stat`）を 1 つの evidence bundle にして Artifact Storage でローカル固定し、取得案内を main checkout の git 管理外の取得案内の置き場（既存の取得案内と同じ所、名前は `content-unit-overlay-judgment-c-run-a.txt`）に置く（reference と packageSha256 の実値は tracked の文書に書かない）。
+  - 次の作業（実行担当 J-B）: 引き継ぐ commit の別の worktree で、§5 の M-1〜M-25 の誤った実装の patch の検査。patch は凍結版 §5 の各 M の文から自分で書き、製品の code だけを変え、1 件ずつ元の tree から独立に当てて、名指しの test（§6 の AC と test の対応で class を引く）だけを `-Filter` で流し、戻したことを `git status` と diff で確かめる。無変更の tree で同じ filter を 1 回流す（Passed の基準）。各 M の patch・diff・XML・Unity の log、引き継ぐ commit と `3c401c0b` の `git diff --stat` を 1 つの evidence bundle にしてローカル固定し、取得案内を同じ置き場（`content-unit-overlay-judgment-c-run-b.txt`）に置く。E の欄で検出する M（M-2 の E1・E3 など）は、offline の名指しの test の赤で検出できれば実機の case を流さない（流さなかった欄を書く）。
+  - 実行担当に共通: 判定（GO / NO-GO / 証拠不足）はしない。最終メッセージに、実行した物・結果の要約（件数、exit、stall と停止）・取得案内の file 名・未実行の物を出す。既知の終了の stall は Harness README の停止規則で止め、note を証拠に入れる（止めた run も XML と record が揃っていれば証拠として扱う）。
+  - 次の作業（判断担当）: J-A・J-B の process が終わった後に起こす。両方の evidence bundle を取得案内から fetch して検証し、§2.7 と §5 の照合の方式で軸ごとに GO / NO-GO / 証拠不足を出す。(1) 照合 script を自分で書き、record の複製に offline で実行する（§5 の表の期待と E1〜E4 の期待、§2.7 の表。製品の code で期待を作らない）。合成の場合（P-A〜P-G・R-A〜R-F の期待を崩した入力）でも script が正しく否定するかを確かめる。(2) offline の軸は §6 の AC と test の対応で XML の test 名・結果を読む。(3) M-1〜M-25 は、各 patch が凍結版の M の文どおりの誤りで、無変更の tree で Passed・patch で assert の失敗の理由で Failed の時だけ検出の成功とする（検出の根拠は振る舞いの test に置く）。(4) 構造レビュー（§3 の責務マップと diff）と機械検査（`contract-audit`・`docs-audit`）を自分で流し、出力を残す。全回帰の失敗は flow.md の既知の失敗の受容の条件で読む。最終メッセージに、軸ごとの判定と根拠、総合、照合 script の本文と出力の要約、未解決の指摘を出す。照合 script・出力は evidence bundle にしてローカル固定し、取得案内を同じ置き場（`content-unit-overlay-judgment-c-judge.txt`）に置く。
+  - 読む範囲: 実行担当は §0・§5・§6（SKILL.md の表の Phase C の行の HANDOFF の節のうち実行に要る所）。判断担当は §0〜§8。
+  - 必要な権限: 担当ごとの worktree の読み書き（commit はしない）、Unity 6000.6.9f1 の batch 実行（sandbox 外の承認済みの経路。[Harness README](../../tools/Harness/README.md) の停止規則を先に読む）、Artifact Storage の evidence stage・fetch（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。資格情報は要らない。
+  - 停止規則: 指摘が §4 の「Phase B から Phase A へ差し戻す条件」に当たれば、条件と一次証拠を最終メッセージに書いて止まる（進行役が §7 に書いて owner に返す）。設計判断を足さない。取り直しは flow.md に従う。
   - 担当の起こし方（owner の指定、2026-12-06）: 残りの工程（動作確認・発見 C・独立レビュー・判定 C・証拠の監査）は進行役（差し戻しの B の session）が CLI を background で起動する（`claude -p` / `codex exec`。start_session のカードは使わない）。Claude の担当は Opus（Fable・Sonnet は使わない）。Codex は `-m gpt-5.6-luna` と effort medium だけ（Astra・Sol は使わない）。使う前に最小のプローブで確かめ、本番の log の冒頭に上限の行が無いことも確かめる。cursor-agent と cursor[bot] は使わない。担当の完了は result の行ではなく process の終了で待つ。
   - 非対話の前提: owner は答えられない。担当は確認を求めず、停止規則で止まる。他の担当を起こさない。HANDOFF を編集せず、commit・push・PR へのコメントをしない（HANDOFF への記録、push と PR #246 の状態ブロックの更新は進行役が行う）。結果は最終メッセージに全部書く。Bash の 1 回の呼び出しは 10 分までなので、Unity を伴う run は `Start-Process` で切り離し、10 分以内の前景の確かめ（results.xml の完成、record の行、process の生存）を繰り返して待つ。turn を終えると担当の session は終わるので、run の終わりを待たずに turn を終えない。
-  - 引き渡さないもの: 動作確認の会話、B の会話。独立レビューに発見 C の所見を渡さない（逆も同じ）。
+  - 引き渡さないもの: B・動作確認・レビューの工程の担当の会話。
 ### 実測の方法
 
 - base `0ab96e51` の main checkout（clean）で code と文書を読んだ。行数は `wc -l`。Unity は起動していない。
@@ -500,7 +504,7 @@ owner の依頼（2026-12-06）:「S4 系は判定 C で成功・失敗・分か
 - 対象: implementation head `3c401c0b`（引き継ぐ commit `4465ca2a`。照合は一致）。担当は Anthropic（Claude Opus 5.5、`claude -p`）の新しい session（B と同じ model。`独立性制約あり`、共通の盲点がありうる）。独立レビューの所見を見ていない。
 - 実行した事: `163181e0..3c401c0b` の完全 diff（51 file、`docs/handoff` を除く）と head の tree を読んだ。`contract-audit` は exit 0・違反 0 件。Unity は流していない（再現が要る欠陥が無かった）。
 - 構造: §3 の置き場・依存どおり（asmdef の変更なし、新規・編集した `.cs` は全て `#nullable enable`、`record`・偽 null の誤用・`Task.Delay`・`Thread.Sleep` なし）。公開面は §3 にある物だけで、§4 の Phase A へ差し戻す条件に当たらない。§3 の表との差（阻害でない）: `ContentAcquireLauncher.cs` が表に無い（写しの port と Warning・attempt の追記だけで AC-E3 の配線）、`BuildContentOverlayBase.cs` は変えずに既存の overload を使う（D-4 のとおり）、行数は見込みを少し超えた（Layers 703（見込み 660）、Startup 376（350）、Acquisition 611（560））が「分けない」判断の理由は崩れていない。D-1〜D-11 は code で照合して合っていた。
-- **阻害の指摘 DC-1:** AC-P3 の R-B・R-E の key の値が、凍結した字面 `common,Boot,Group,U1,U2` と食い違う。製品の索引は深さ → 名前の ordinal で並べ（`ContentRevisionIndex.cs:162`・:326）、offline の test は `common,Boot,Group,U2,U1` を期待にする（`ContentUnitOverlayPlannerTests.cs:209`・:241）。字面で照合すると定義どおりの実装が成り立たないになり、読みで合否が反転するので、決定記録で閉じられない。修正先は Phase A の表の字面（実装は直さない）。→ owner の承認で Phase A revision 5 として直した（§5.1）。発見 C の確認を待つ。
+- **阻害の指摘 DC-1:** AC-P3 の R-B・R-E の key の値が、凍結した字面 `common,Boot,Group,U1,U2` と食い違う。製品の索引は深さ → 名前の ordinal で並べ（`ContentRevisionIndex.cs:162`・:326）、offline の test は `common,Boot,Group,U2,U1` を期待にする（`ContentUnitOverlayPlannerTests.cs:209`・:241）。字面で照合すると定義どおりの実装が成り立たないになり、読みで合否が反転するので、決定記録で閉じられない。修正先は Phase A の表の字面（実装は直さない）。→ owner の承認で Phase A revision 5 として直した（§5.1）。発見 C が解消を確かめた（下の突き合わせ）。
 - 後続の入力:
   - DC-F1: E1 の record の Play ごとの `overlayDigest` は Prepare で 1 回計った値の写しで、§2.7 の「分からない」の条件（3 つの Play で digest が違う）は構造上出ない。上書きの identity は Play ごとに session の層から実測している。上書きは case の中で 1 回だけ作るので前提は作り方で保たれる。判定 C は digest の一致をそう読む。
   - DC-F2: 13・18・35・04 章に「単位の base に上書きを重ねない」趣旨の記述が残る（Phase D の harvest で直す。§0 の harvest 先）。
@@ -508,7 +512,8 @@ owner の依頼（2026-12-06）:「S4 系は判定 C で成功・失敗・分か
 
 ### 独立レビューとの突き合わせ（両方の記録の後）
 
-- 発見 C と独立レビュー（§8）で重なる指摘は無い。独立レビューは阻害 0 件。DC-1 は Phase A revision 5 で直した（発見 C の確認の後に未解決 0 件になる）。
+- 発見 C と独立レビュー（§8）で重なる指摘は無い。独立レビューは阻害 0 件。DC-1 は Phase A revision 5（凍結版 `ed7adc29`）で直し、発見 C（同じ session の再開。DC-1 と決定だけを渡した）が修正差分を確かめて解消とした（R-A・R-D・R-F、AC、D-x、M、E1〜E4 は変わっていない。R-B の集合の表記は順序を持たない）。
+- 未解決の阻害の指摘: なし。判定 C へ進む。
 
 ## 8. Phase C'
 
