@@ -60,6 +60,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **S4-4b-3（完了）:** `PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-4b-3（Play の入口と起動の key で単位に分けた revision を使う）は PR #243 で完了し、HANDOFF `CONTENT_UNIT_PLAY_ENTRY.md` は harvest の後に削除した。結論は program §5.3、入口の契約は Architecture 35 章、起動の key は 04 章 §4.7、配信の契約は 13 章、実測は `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`、後続の入力は program の「S4-4b-3 から移送した入力」にある。
 
+**S4-4b-4（完了）:** `PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-4b-4（単位に分けた base に手元の上書きを重ねる）は PR #246 で実装し、HANDOFF `CONTENT_UNIT_OVERLAY.md` は harvest の後に削除した。結論は program §5.3、登録・解決・単位の記録の写しの契約は Architecture 13 章、上書きの計画は 18 章、起動の key は 04 章 §4.7、入口の重ねる経路は 35 章、実測は `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`、後続の入力は program の「S4-4b-4 から移送した入力」にある。
+
 **開発ワークフロー V2:** owner が 2026-12-05 に恒久の規則として採用した（PR #241・#242）。規則は `.agents/skills/osm-workflow/references/flow.md`、導入の理由と基準の値は同じ場所の `workflow-rationale.md` に移し、提案の文書は削除した。
 
 **参照フライトの予備確認:** `STREAMING_REFERENCE_FLIGHT_SPIKE.md` は、取り下げた S-9-1 の計画で確かめた事実の `research` の記録。実装指示ではない。owner は root、期限は 2027-01-31 または S-9-5 の HANDOFF への取り込み。harvest 先は S-9-5 の A0。

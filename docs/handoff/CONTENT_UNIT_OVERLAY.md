@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-4。分け方の判断は §2.5）
-- status: `D`（判定 C GO（§7）、独立レビュー 完了・証拠の監査 PASS（§8）。次は Phase D の保存・引渡し確認と harvest、その後に owner のマージ判断。Phase A は revision 5 で凍結）
+- status: `D`（判定 C GO（§7）、独立レビュー 完了・証拠の監査 PASS（§8）。Phase D の保存・引渡し確認と harvest は §9 に済んだ。次は進行役の取り込み・push と owner のマージ判断。Phase A は revision 5 で凍結）
 - branch: `claude/content-unit-overlay`（`develop` の `0ab96e51` から切った。PR の base は `develop`）
 - implementation base commit: `163181e0`（`develop`、2026-12-06。Phase B の開始で branch に merge した。`0ab96e51` からの差は telemetry の file だけで、§3 の file に触れない）
 - implementation head commit: `adb83054`（判定 C の JC-1・JC-2 の修正。test と実機の case の code だけで、製品の code は `3c401c0b` と同じ。その前は `3c401c0b`（case の出力先の修正）、`07c4f6fa`）
@@ -17,11 +17,12 @@
 - expires: 2027-01-31、または Phase D で harvest・削除した時点
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「base と上書きの登録契約」「単位に分けた revision の登録」「単位の追加」「単位の索引と取得」、[18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「上書きの build と逆引き」と §4「単位に分けた build」（:195 の「Editor の Play の入口と SampleGame は単位を使わない」は S4-4b-3 の後から古い）、[35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「単位に分けた revision の入口」の「重ねる経路」、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7（上書きの起動の設定と単位の起動の設定の排他）、[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §5.3・§8 の S4-4b-4 と後続の行、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（単位の base に上書きを重ねた Play の実測）
 - Phase A snapshot の取得案内・状態: 不要（A3 で確定。A3 凍結 script・機械向けの期待値 file を置かない。合成の場合と期待の答え、誤った実装の patch の M-1〜M-25 は本文 §5 にあり、判定 C の照合 script と patch は判定 C が凍結版の本文から書く）
-- Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成
-- C' blind bundle の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 不要（Phase B の結果は本書 §6 にあり、C' の blind 入力には `4465ca2a` の本書の §6 を入れた）
+- evidence bundle の取得案内・状態: 確認済み（ローカル固定、未昇格。task `content-unit-overlay`）。判定 C の実行担当の bundle 4 つ（run-a・run-b・run-2・run-3）、判断担当の bundle 3 つ（judge・judge-2・judge-3）、レビューの出力の bundle 1 つ（Phase D で固定。§9）。取得案内は main checkout の git 管理外の取得案内の置き場（§9 のとおり 2 か所に分かれている）
+- C' blind bundle の取得案内・状態: 確認済み（ローカル固定、未昇格）。証拠の監査の 1 巡目と 2 巡目の blind bundle（blind-1・blind-2）。取得案内は同じ置き場
 - 引継ぎ票:
-  - 次の Phase・役割: Phase D（[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md) の「Phase D: 保存・引渡しと後始末」と [review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md#phase-d-の保存引渡し確認)）。Anthropic Opus の新しい session。(1) 保存・引渡し確認: §0〜§8 の取得案内（判定 C の run-a・run-b・run-2・run-3・judge・judge-2・judge-3、C' の blind-1・blind-2）を別 session で fetch して閲覧できることを確かめ、`evidence schedule status` の確認をする。(2) harvest: §0 の harvest to の各文書へ恒久の知見だけを写し（既存の契約を緩める読みを残さない。DC-F2: 13・18・35・04 章に残る「単位の base に上書きを重ねない」趣旨の記述を直す）、§7・§8 と judge・C' の後続の入力を program の「S4-4b-4 から移送した入力」へ移す。(3) HANDOFF の削除。worktree の新しい local branch（`claude/content-unit-overlay` の先端から）に commit し、push しない（進行役が取り込んで push する）。マージはしない（owner の判断）。
+  - Phase D（2026-12-06）: 保存・引渡し確認と harvest は §9 に済んだ。次は進行役が `claude/content-unit-overlay-phase-d` の commit を取り込んで push し、owner がマージを判断する。本書は harvest の後に削除する（同じ branch の次の commit）。
+  - 以下は Phase D の担当への票（記録として残す）。次の Phase・役割: Phase D（[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md) の「Phase D: 保存・引渡しと後始末」と [review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md#phase-d-の保存引渡し確認)）。Anthropic Opus の新しい session。(1) 保存・引渡し確認: §0〜§8 の取得案内（判定 C の run-a・run-b・run-2・run-3・judge・judge-2・judge-3、C' の blind-1・blind-2）を別 session で fetch して閲覧できることを確かめ、`evidence schedule status` の確認をする。(2) harvest: §0 の harvest to の各文書へ恒久の知見だけを写し（既存の契約を緩める読みを残さない。DC-F2: 13・18・35・04 章に残る「単位の base に上書きを重ねない」趣旨の記述を直す）、§7・§8 と judge・C' の後続の入力を program の「S4-4b-4 から移送した入力」へ移す。(3) HANDOFF の削除。worktree の新しい local branch（`claude/content-unit-overlay` の先端から）に commit し、push しない（進行役が取り込んで push する）。マージはしない（owner の判断）。
   - 以下の J-3・J-2・J-A・J-B・判断担当の作業の文は判定 C の記録として残す。
   - 次の作業（実行担当 J-3）: 引き継ぐ commit の worktree（製品・test・case の tree は implementation head `adb83054` と同じ。照合する）で、(a) 開始の前に、この PC で他の Unity（`Unity.exe`）が動いていないことを CIM で確かめて記録し、動いていれば終わるまで待つ（人の Unity・他の session の Unity を止めない）。(b) 全 EditMode 回帰（`pwsh tools/run-tests.ps1`、空 filter）を 1 回。走っている間も他の Unity の起動の有無を数分ごとに記録する。(c) `pwsh tools/contract-audit.ps1` と `pwsh tools/docs-audit.ps1` を流し、生の出力（stdout と exit code）を file に残す。生の証拠（XML、Unity の log、step.json、停止の note、他の Unity の有無の記録、機械検査の出力、引き継ぐ commit と `adb83054` の `git diff --stat`）を 1 つの evidence bundle にしてローカル固定し、取得案内を取得案内の置き場（`content-unit-overlay-judgment-c-run-3.txt`）に置く。所在 task は `content-unit-overlay`。下の「実行担当に共通」に従う。
   - 次の作業（実行担当 J-2）: 引き継ぐ commit の worktree で、(a) 実機の case の driver を全 case（Build・E1〜E4）で 1 回（`-Head <引き継ぐ commit>`）、(b) M-5・M-24・M-25 の名指しの class（`ContentUnitOverlaySessionTests`・`ContentUnitOverlayStartupTests`・`PlayEntryUnitTransactionTests`）の無変更の基準 run と、1 巡目の J-B の bundle の M-5・M-24・M-25 の patch（取得案内 `content-unit-overlay-judgment-c-run-b.txt` から fetch。当たらなければ凍結版の M の文から書き直し、そう書く）を 1 件ずつ当てた run。生の証拠を 1 つの evidence bundle にしてローカル固定し、取得案内を同じ置き場（`content-unit-overlay-judgment-c-run-2.txt`）に置く。所在 task は `content-unit-overlay`。下の「実行担当に共通」に従う。
@@ -584,4 +585,32 @@ owner の依頼（2026-12-06）:「S4 系は判定 C で成功・失敗・分か
 
 ## 9. Phase D
 
-未着手。
+### Evidence の保存・引渡し確認（2026-12-06）
+
+- 担当: Phase A〜C' に関与していない Anthropic Opus の新しい session（進行役が起こした。非対話）。引き継いだ commit `a492dd79`（local branch `claude/content-unit-overlay-phase-d`、`claude/content-unit-overlay` の先端と同じ）。implementation head `adb83054` は HEAD の祖先で、差は本書だけ。
+- 判定の入力と C' の入力: 取得案内 9 つ（判定 C の run-a・run-b・run-2・run-3・judge・judge-2・judge-3、C' の blind-1・blind-2）の reference と期待 packageSha256 で、非仮想化の pwsh から別 process の `fetch` を 1 つずつ実行し、9 つとも `passed`（file の数は 39・7・32・16・16・6・9・88・17）、各 bundle の README を読めた。状態: **確認済み**（ローカル固定、未昇格）。
+- レビューの出力: 発見 C（1 巡目と DC-1 の確認）、独立レビュー（指示書・起動 script・最終メッセージ・Codex の log）、証拠の監査（1 巡目の指示書・1 回目の断・1 巡目の結果・2 巡目への決定記録・2 巡目の結果）の 12 file は進行役の作業 file にしか無かったので、加工せずに同じ task に `evidence stage` で固定し、別 process の `fetch` で `passed`・12 file、2 巡目の結果を読めた。取得案内は `content-unit-overlay-review-outputs.txt`。状態: **確認済み**（ローカル固定、未昇格）。判定 C の所見（judgement*.md）は判断担当の bundle にあり、この bundle に入れていない。
+- 取得案内の置き場: main checkout の git 管理外の 2 か所に分かれている（`artifacts/handoff-guides/` の下の 2 つの folder と `docs/agents/evidence-guides/`）。judge は前者だけ、run-a・run-b・run-2 は両方（内容は同じ）、他は後者だけにある。今回の取得はどちらからでも成り立った。置き場を 1 つにするかは workflow の改善の候補（PR に書く）。
+- 昇格しない理由: 読み手は同じ PC・同じ Windows ユーザーの session と owner で、Cloud・別 host の読み手も owner の昇格の指示も無い（review-evidence「保存先とリモートへの配布」の既定）。保持は Storage の条件（task の終了 + 30 日）。task `content-unit-overlay` は `active/end-not-recorded`（version 1）で、終了はマージの判断の後に owner の決定で記録する。
+- 未保存分: 無い。所見と決定は本書（git 履歴）にあり、結論と後続は harvest 先と program に移した。B の動作確認と T1 の run（主・動作確認の worktree の `TestResults/scenario/s44b4/` と外部 root）は判定の入力にしていないので保存しない。
+- Evidence の日次清掃 job: `pwsh tools/artifacts.ps1 evidence schedule status` が `passed`（登録あり、次回 2026-12-07 03:00）。job 自身の前回の結果は `partial`（blocked 16、OS の lastResult 2）で、この確認の基準の外なので直していない。
+
+### 判定 C と C' の突き合わせ
+
+- 判定 C（§7、最終 head `adb83054`）は総合 GO（D・P・R・E・全回帰・X（実機 E1〜E4）・機械検査）、証拠の監査（§8、2 巡目）は PASS・阻害なし、独立レビュー（§8、別の系列の Codex）は阻害なし。全回帰の値（J-3: 3508 件、failed 0、Inconclusive 25 は `-nographics` の VFX、skipped 51）、実機の case の照合（判定 C の照合 script と証拠の監査の独立の照合 script が、J-2 の E1〜E4 の全ての欄を期待と一致と読み、E1 は §2.7 の表の 1 行目）、M-1〜M-25 の検出（両方とも 25 件が凍結版の M の文どおりで、名指しの test が assert の失敗で赤）は食い違わない。
+- 1 巡目の全回帰の失敗 1 件は、判定 C が並行の Unity の汚染と読み、証拠の監査は受容の証拠の欠け（CP-1）とした。最終 head の直列の全回帰（J-3）で failed 0 になり、両方の記録が一致した。機械検査の生の出力の欠け（CP-2）も J-3 で埋まった。
+- 独立性: Phase A〜C' と Phase D の担当は、独立レビュー（OpenAI の Codex）を除き全て Anthropic Opus の別々の session（`独立性制約あり`。共通の盲点がありうる）。
+
+### 決定記録と harvest
+
+- harvest（[ドキュメント方針](../README.md) に従い、恒久の知見だけを観測と契約として書いた。凍結した契約を緩める読みは足していない）:
+  - 13 章: 「単位の base に重ねる上書き」を新設（起動の組、口と条件、区間と照合、影、追加との関係、解決、route、解除、測った設定）。「単位の索引と取得」に「単位の記録の写し」と写しの掃除の既知の欠けを足し、budget の対象に写しを足した。「base と上書きの登録契約」の個数・時点・照合・範囲、「単位に分けた revision の登録」の identity と役割、「単位の追加」の上書きとの関係、供給元の数と route の `OverlayProvider`、「まだ保証しないこと」の供給元の行の「単位の session に上書きを重ねない」趣旨を直した（DC-F2）。
+  - 18 章: §4「単位に分けた build」の「Editor の Play の入口と起動の設定は単位を使わない」を直し（DC-F2）、「上書きの build と逆引き」に「単位に分けた base」（計画の単位の overload、記録の和、base の identity、起動の組）を足した。
+  - 35 章: 「重ねる経路」を拒否から介入（Built + open scenes と Built + local edits の置く値・key・`Blocked`）に書き換え、経路 8・9 の文、取得の操作の単位の段の記録の写し、record の `overlayBaseUnits`、確かめた範囲を直した（DC-F2）。
+  - 04 章 §4.7: 単位の起動の排他から上書きの 2 key を外し（digest は残す）、「単位の base に重ねる上書きの起動の設定」（判定の表、`Install` の (1)(2)、`onInstalled`、log の行、key の正本）を足した（DC-F2）。
+  - 実測の事実: 「単位の base に上書きを重ねる（Editor、6000.6.9f1）」（J-2 の record の値）と、「測り直し」に `ContentUnitOverlayCases` と driver の起動、Unity の test の process を同時に 2 つ走らせない観測を足した。
+  - program: §5.3 に結論、§8 の S4-4b-4 を完了に、S4-4b-5 の行の入力、「S4-4b-4 から移送した入力」（S4-4b-5・S4-4b-6・S4-3b-2・S4-3c-2・S4-4d・S4-5 と次の判定 C の行。§2.8、§7 の DC-F1・F-1、§8 の IR-F3 と証拠の監査の後続の入力）、U11 の (aq)〜(au)（F-1・F-2、Play 1 回分の config の層、積み直し、重なった assert の行）。
+  - docs/README.md に S4-4b-4 の段落、driver と offline の test のコメントが本書を指す所は harvest 先と本書の commit を指すように直した（コメントだけ。製品の振る舞い・テスト・asmdef は変えていない）。
+- 機械検査: `docs-audit` errors 0（警告 3 は検査 3 の harvest の頃合い。本書の削除で 1 件減る）、`contract-audit` errors 0。
+- 後始末の残り（マージの後）: WIP の local branch `claude/content-unit-overlay-b-wip`（`10caeb5a`）は §6 のとおり取り込み済みだが `claude/content-unit-overlay` の祖先ではないので、`git branch -d` では消えない。判定 C・動作確認の worktree（`osm-s44b4-dc`・`-op`・`-ja`・`-jb`・`-j2`・`-jd`、どれも clean・detached）と検証用の checkout X は進行役の後始末。
+- 人間に返す事項: マージの判断だけ（未決事項 なし）。

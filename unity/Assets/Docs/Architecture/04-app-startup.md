@@ -350,7 +350,7 @@ digest を置かない Editor の Play の登録は上書きの中身の hash �
 `content:firstScene` は今の directory の Play と同じ扱いである。bootstrap の組は key で渡さず、起動が key の digest で照合した索引から導く。
 `ReadContentDirectoryConfiguration` は、上書きの判定の直後、`addressables` の早い return と Player の分岐より前に `ContentUnitStartup.Decide`（internal。config を加工せずに受ける純関数）を呼ぶ。
 6 key のどれも無ければ今までと同じ分岐である。1 つでもあれば（空文字を含む）単位の設定として読み、次は全て BeforeSceneLoad の `InvalidConfiguration` の起動の失敗にし、key を無視して別の分岐で始めない:
-必須の key の欠け・空・形の違い、取得元が 0、`content:runtimeMode` が `directory` でない（`addressables` と無指定を含む）、installed の pair・`content:directoryPath`・上書きの 3 key のどれかとの同時、
+必須の key の欠け・空・形の違い、取得元が 0、`content:runtimeMode` が `directory` でない（`addressables` と無指定を含む）、installed の pair・`content:directoryPath`・`editor:contentOverlayDigest` のどれかとの同時、上書きの 2 key（path・identity）を下の「単位の base に重ねる上書きの起動の設定」の組で置かない同時、
 Player の protected config の起動、Editor の Play でない起動。
 directory を登録する段（`InstallConfiguredContentDirectoryAsync`）は、上書きと installed の分岐より前に単位の分岐を置き、`ContentUnitStartup.Install` が cache の索引の写しを key の digest で照合し、
 bootstrap の組を検証して `RegisterVerifiedUnits` で登録し、AssetManagement に install し、要求の時点の供給（`ContentUnitSupply`。取得元の id は `content-units-directory`・`content-units-http`、
@@ -360,8 +360,22 @@ bootstrap の組を検証して `RegisterVerifiedUnits` で登録し、AssetMana
 目的 build の起動の経路は close の失敗を log してから元の例外を投げ直す）。
 成功すると `[AppInit] Content directory registered: identity=<revision> from=units bootstrap=<名前の列>` の 1 行を出し、route の行（`[AppInit] Content resolution: wired=true provider=registered-content-units …`）は
 単位の供給元の id と identity を出す。単位の session の宣言（下の「宣言と config の不一致」の比較の相手）は `common` の単位の宣言である。
-key の名前の正本は Runtime の internal の `ContentUnitStartup` で、SampleGame の入口は同じ文字列を書き、同じ集合であることを test で照合する（Framework の Editor が公開し直す定数は無い）。
+key の名前の正本は Runtime の internal の `ContentUnitStartup` で、SampleGame の入口は単位の 6 key の同じ文字列を書き、同じ集合であることを test で照合する（6 key を Framework の Editor が公開し直す定数は無い）。
 入口がこの key を置く規則は [§35](35-declared-play-path.md)「単位に分けた revision の入口」、起動の key から始めた Play の実測は [実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「起動の key から単位の revision を始める（Editor、6000.6.9f1）」。
+
+**単位の base に重ねる上書きの起動の設定（S4-4b-4）:** 単位に分けた revision の Editor の Play に手元の上書きを 1 つ重ねる時は、単位の 6 key に加えて上書きの 2 key（`editor:contentOverlayPath`・`editor:contentOverlayIdentity`）と
+`content:unitOverlayBaseUnits`（上書きの層より前に登録する単位の組。上書きの計画の `RequiredBaseUnits` の名前を登録の順に `,` で連ねた値で、bootstrap の組を含むので空にならない）を置く。3 つは組で、欠けを空と読まない（fail closed）。
+判定は `ContentUnitStartup.Decide` に集め、上から順に当てる: 単位の 6 key も新しい key も無ければ今までの分岐（上書きの判定・目的 build の起動へ進む）。単位の 6 key が無く新しい key がある、単位の key があり上書きの 2 key が無く新しい key がある、上書きの 2 key の片方だけ、
+上書きの 2 key があり新しい key が無い、path か identity が空・空白、新しい key の値が空文字・空の要素（`a,,b`）・重複・単位の名前の形でない要素を持つ、は全て BeforeSceneLoad の `InvalidConfiguration` の起動の失敗にする（新しい key だけの config も、目的 build の判定へ流さずに拒む）。
+値の単位が索引に在り bootstrap の組を全て含むことは、索引を読む `ContentUnitStartup.Install` が native の登録の前に確かめ、外れれば何も登録しない起動の失敗にする（値の中の bootstrap の単位の位置は見ない）。
+`editor:contentOverlayDigest` は今のまま単位の key と排他で、単位の判定が今までの分岐でない時は `ContentOverlayStartup.Decide`（installed の pair を要る上書きの判定）を呼ばない。
+起動の段は `ContentUnitStartup.Install` の中で順に進む: (1) bootstrap の組を登録し、AssetManagement に install して供給を付け、呼び手から受けた `onInstalled(session)` を呼ぶ（initializer は session を自分の field に持ち、以後の Play 停止と起動の失敗の後始末がこの session を今の経路で解除する）。
+(2) 新しい key の値から bootstrap の組を除いた各単位を値の順に供給の `EnsureRegisteredAsync` で足して待ち（祖先は供給が足す。cache にあれば取得元を開かない。取消は initializer の token）、その後に上書きの層を足す（[§13](13-resource-system.md)「単位の base に重ねる上書き」）。
+どの段も最初の Scene と asset の load の前に終わる。上書きの設定がある時は `onInstalled` を必須にし（無ければ native の登録の前に `InvalidConfiguration`）、(2) の失敗（供給の取得の失敗、上書きの層の失敗）は起動の失敗で、受けた呼び手が今の起動の失敗の経路で session を閉じ（close の解除が失敗したら Play 停止の解除と巻き戻しの保留に渡す）、
+単位だけの Play へやり直さない。(2) の待ちの間の Play 停止は、session の停止が供給を止めて待ちを終わらせ、登録と gate を今の経路で返す。
+成功すると単位の登録の行に加えて上書きつきの登録の行（`[AppInit] Content overlay registered: identity=… baseRevision=<revision> path=…`）を出し、route の行は単位の供給元に加えて ` overlayProvider=registered-content-overlay` を書く。
+Runtime が network から起動しない契約（[§13](13-resource-system.md)「DIST transport と disk cache の境界」）は変わらない（取得元の列は起動の key で渡され、Play の途中の取得と同じ供給の口を通る）。新しい key の名前の正本は `ContentUnitStartup.UnitOverlayBaseUnitsKey` で、`ContentOverlayPlayConfig.UnitOverlayBaseUnitsKey` が公開し直す。
+入口がこの key を置く規則は [§35](35-declared-play-path.md)「単位に分けた revision の入口」の「重ねる経路」、実測は [実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「単位の base に上書きを重ねる（Editor、6000.6.9f1）」。
 
 Editorのdirectory sessionと遊べる Player の session はAfterSceneLoadでUICommon / SceneResourceMapより先に登録する（§4.6「起動の構成」）。起動時に選んだ
 representation は Scene lifecycle の間固定する。通常の Editor directory Play と遊べる Player は UICommon Scene と

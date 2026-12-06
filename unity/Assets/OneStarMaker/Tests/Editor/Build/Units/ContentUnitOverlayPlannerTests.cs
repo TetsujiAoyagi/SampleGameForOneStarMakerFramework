@@ -17,7 +17,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
     /// 世界は判定の合成 fixture と同じ形: common {ProbeState}、Boot {Boot, TexCommon}、Group {GroupData}、U1 {SceneU1, TexU1}、U2 {SceneU2, TexU2}。
     /// SceneU1・SceneU2 → TexCommon、GroupData・ProbeState → 同じ script、SceneU1 → X（root でない依存）。Boot は TexCommon を参照しない。
     /// 目的 build の manifest（<see cref="OverlayPlanWorld.Publish"/>）から、publisher の絞り方と同じ規則で単位の記録を作り（group は単位ごとに振る）、
-    /// 目的 build に重ねる計画と同じ分類になることと、表の期待（HANDOFF の P-A〜P-G、R-A〜R-F。計画の method で算出しない）を確かめる。
+    /// 目的 build に重ねる計画と同じ分類になることと、表の期待（S4-4b-4 の HANDOFF §5 の P-A〜P-G、R-A〜R-F。git の commit a492dd79 の docs/handoff/CONTENT_UNIT_OVERLAY.md。計画の method で算出しない）を確かめる。
     /// </summary>
     public sealed class ContentUnitOverlayPlannerTests
     {

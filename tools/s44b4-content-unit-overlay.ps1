@@ -14,7 +14,8 @@
     E の record は JSON Lines で、要求の開始の行はその時点で file に残る（異常終了でも「開始の行があり結果の行が無い」と読める）。
     各 case の body は、基盤が失敗を記録しても、その case の record を evidence/<case>/<試行>/ へ退避してから戻る。
 
-    この driver は合否を判定しない。答えは判定の担当が record から読む（期待と答えの写し方は docs/handoff/CONTENT_UNIT_OVERLAY.md の §2.7 と §5）。
+    この driver は合否を判定しない。答えは判定の担当が record から読む（観測の値は docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md の「単位の base に上書きを重ねる（Editor、6000.6.9f1）」、
+    期待と答えの写し方は git の commit a492dd799ac60b23566f5c607f494ded66a25d8b の docs/handoff/CONTENT_UNIT_OVERLAY.md の §2.7 と §5）。
     exit 0 は基盤の操作が全て通り、選んだ case が最後まで走ったことだけを示す。
 .PARAMETER RunId
     run の id（英数字と間の . _ -、32 文字まで）。Unity 側の record にも同じ値が入る。省けば UTC の時刻から作る
