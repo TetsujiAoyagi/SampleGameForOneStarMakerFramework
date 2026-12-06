@@ -110,6 +110,13 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             }
         }
 
+        // 失敗の型が違う時や失敗が無い時も、cast の例外でなく assert の失敗として赤にする（誤った実装の検出の根拠を assert に置く）。
+        private static ContentDirectoryFailureCode CodeOf(Exception? failure)
+        {
+            Assert.That(failure, Is.InstanceOf<ContentDirectoryException>(), failure?.ToString() ?? "no failure");
+            return ((ContentDirectoryException)failure!).Code;
+        }
+
         private static Task With(Func<World, Task> body) => F.WithAsync(async fixture =>
         {
             var world = new World(fixture);
@@ -169,6 +176,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             var result = w.AddOverlay();
 
             Assert.That(result.Failure, Is.InstanceOf<ContentDirectoryException>());
+            Assert.That(result.Failure, Is.InstanceOf<ContentDirectoryException>(), result.Failure?.ToString() ?? "no failure");
             var error = (ContentDirectoryException)result.Failure!;
             Assert.That(error.Code, Is.EqualTo(ContentDirectoryFailureCode.OverlayBaseMismatch), error.Message);
             StringAssert.Contains(variant == "unit" ? "revision" : field, error.Message);
@@ -191,7 +199,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
 
             var result = w.AddOverlay();
 
-            Assert.That(((ContentDirectoryException)result.Failure!).Code, Is.EqualTo(ContentDirectoryFailureCode.OverlayBaseMissing));
+            Assert.That(CodeOf(result.Failure), Is.EqualTo(ContentDirectoryFailureCode.OverlayBaseMissing));
             Assert.That(w.Log.Skip(mark), Is.EqualTo(new[] { "overlay register", "overlay unregister" }));
             Assert.That(w.CanDeleteOverlay(), Is.True);
             Assert.That(w.Session.OverlayLayer, Is.Null);
@@ -291,7 +299,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
 
             var result = w.Session.AppendUnitsInSection(appended);
 
-            Assert.That(((ContentDirectoryException)result.Failure!).Code, Is.EqualTo(ContentDirectoryFailureCode.EntryAmbiguous));
+            Assert.That(CodeOf(result.Failure), Is.EqualTo(ContentDirectoryFailureCode.EntryAmbiguous));
             Assert.That(w.Log.Skip(mark), Is.EqualTo(new[] { "u2 register", "u2 unregister" }));
             Assert.That(w.CanDeleteUnit("u2"), Is.True);
             Assert.That(w.Session.OverlayLayer, Is.Not.Null, "上書きの層はそのまま");

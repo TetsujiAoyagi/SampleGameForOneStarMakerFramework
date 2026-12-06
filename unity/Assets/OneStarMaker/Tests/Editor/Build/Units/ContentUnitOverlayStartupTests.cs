@@ -29,6 +29,13 @@ namespace OneStarMaker.Tests.Editor.Build.Units
     {
         private const string OverlayIdentity = "s44overlay-start";
 
+        // 失敗の型が違う時や失敗が無い時も、cast の例外でなく assert の失敗として赤にする（誤った実装の検出の根拠を assert に置く）。
+        private static ContentDirectoryFailureCode CodeOf(Exception? failure)
+        {
+            Assert.That(failure, Is.InstanceOf<ContentDirectoryException>(), failure?.ToString() ?? "no failure");
+            return ((ContentDirectoryException)failure!).Code;
+        }
+
         private static string OverlayPath(F f) => Path.Combine(f.Root, "overlay");
 
         private static ContentUnitStartupSettings Settings(F f, string baseUnits)
@@ -166,7 +173,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             var assets = new AssetManagement();
             var handed = false;
             var thrown = await CatchAsync(async () => await Install(f, Settings(f, value), assets, _ => handed = true));
-            Assert.That(((ContentDirectoryException)thrown).Code, Is.EqualTo(ContentDirectoryFailureCode.InvalidConfiguration), thrown.Message);
+            Assert.That(CodeOf(thrown), Is.EqualTo(ContentDirectoryFailureCode.InvalidConfiguration), thrown.Message);
             Assert.That(thrown.Message, Does.Contain(named));
             Assert.That(Registers(f), Is.Empty, "native の登録の前に拒む");
             Assert.That(handed, Is.False, "onInstalled を呼ばない");
@@ -180,7 +187,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             Overlay(f);
             var assets = new AssetManagement();
             var thrown = await CatchAsync(async () => await Install(f, Settings(f, "common,boot,group,u1"), assets));
-            Assert.That(((ContentDirectoryException)thrown).Code, Is.EqualTo(ContentDirectoryFailureCode.InvalidConfiguration), thrown.Message);
+            Assert.That(CodeOf(thrown), Is.EqualTo(ContentDirectoryFailureCode.InvalidConfiguration), thrown.Message);
             Assert.That(Registers(f), Is.Empty);
             Assert.That(f.NoReservation(), Is.True);
         });
@@ -216,7 +223,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
 
             var thrown = await CatchAsync(async () => await Install(f, Settings(f, "common,boot,group,u1"), assets, s => handed = s));
 
-            Assert.That(((ContentDirectoryException)thrown).Code, Is.EqualTo(ContentDirectoryFailureCode.OverlayBaseMismatch));
+            Assert.That(CodeOf(thrown), Is.EqualTo(ContentDirectoryFailureCode.OverlayBaseMismatch));
             Assert.That(f.Log.Count(x => x == "overlay register"), Is.EqualTo(f.Log.Count(x => x == "overlay unregister")), "上書きの層は区間で巻き戻した");
             await assets.CloseContentDirectoryAsync();
             Assert.That(handed!.IsClosed, Is.True);
@@ -261,7 +268,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             ContentDirectorySession? handed = null;
 
             var thrown = await CatchAsync(async () => await Install(f, Settings(f, "common,boot,group,u1"), assets, s => handed = s));
-            Assert.That(((ContentDirectoryException)thrown).Code, Is.EqualTo(ContentDirectoryFailureCode.OverlayBaseMismatch));
+            Assert.That(CodeOf(thrown), Is.EqualTo(ContentDirectoryFailureCode.OverlayBaseMismatch));
             Assert.That(handed!.IsClosed, Is.False, "onInstalled を受けた所有者が後始末する");
 
             // 所有者の今の起動の失敗の後始末: close（u1 の解除が失敗）→ Play 停止の解除（また失敗）→ 巻き戻しの保留。

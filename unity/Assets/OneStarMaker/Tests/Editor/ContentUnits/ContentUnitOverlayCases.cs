@@ -353,6 +353,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             ContentUnitSupply? supply = null;
             ContentDirectorySession? owned = null;
             var handles = new List<IAssetHandle>();
+            var probes = new List<UnitProbe>();
             var startupBatches = 0;
             try
             {
@@ -381,7 +382,13 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
                     handles.Add(handle);
                     return handle.Value;
                 };
-                foreach (var request in play.Requests) await RequestAsync(route!, request, play.Name, log, handles);
+                foreach (var request in play.Requests) await RequestAsync(route!, request, play.Name, log, handles, probes);
+                // load した Scene の probe は Start（async void）で key を引く。後の要求の load の間に走り出すので、後始末の前に引き終わりを待つ。
+                // 待たずに release と close へ進むと、引いた handle が release の後に足され、close が live token で失敗する（判定 C の JC-1、E2）。
+                var frames = 0;
+                for (; frames < 600 && probes.Exists(x => x != null && !x.Resolved); frames++) await UniTask.Yield();
+                log.Add(play.Name, "probes", "", new[] { "frames=" + frames }.Concat(probes.Select(x => x == null ? "(destroyed)"
+                    : "probe=" + x.Tag + "|resolved=" + x.Resolved + "|failure=" + (x.Failure ?? ""))).ToArray());
                 LogBatches(log, play.Name, "after-requests", supply, startupBatches);
             }
             catch (Exception ex) { log.Add(play.Name, "problem", "startup", "failure=" + ex.GetType().FullName + ": " + ex.Message); }
@@ -412,7 +419,8 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
                 .Concat(records.Skip(from).Select(x => "batch=" + x.Number + "|" + string.Join(",", x.Units) + "|" + x.State + "|" + (x.Failure ?? ""))).ToArray());
         }
 
-        private static async UniTask RequestAsync(RegisteredDirectoryRoute route, RequestSpec spec, string play, CaseLog log, List<IAssetHandle> handles)
+        private static async UniTask RequestAsync(RegisteredDirectoryRoute route, RequestSpec spec, string play, CaseLog log, List<IAssetHandle> handles,
+            List<UnitProbe> probes)
         {
             var nativeLoadsBefore = log.NativeLoads;
             log.Add(play, "request-start", spec.Label, "key=" + spec.Key, "type=" + spec.Type);
@@ -433,7 +441,10 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
                         values.Add("rendererTexture=" + (texture == null ? "(none)" : TextureValue(texture)));
                     }
                     foreach (var probe in roots.SelectMany(x => x.GetComponentsInChildren<UnitProbe>()))
+                    {
                         values.Add("probe=" + probe.Tag + "|" + probe.Value);
+                        probes.Add(probe);
+                    }
                 }
                 else if (spec.Type == "Texture")
                 {

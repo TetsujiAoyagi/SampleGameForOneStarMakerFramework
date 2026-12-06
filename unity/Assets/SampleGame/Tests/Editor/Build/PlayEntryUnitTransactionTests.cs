@@ -238,7 +238,9 @@ namespace SampleGame.Tests.Editor.Build
             AssertUnitValues(values);
             Assert.That(values[OverlayPathName], Is.EqualTo("C:/overlay/content"));
             Assert.That(values[OverlayIdentityName], Is.EqualTo("overlay-identity"));
-            Assert.That(values[BaseUnitsName], Is.EqualTo(value), "bootstrap の組だけの値でも key を置く");
+            // key が無い時も indexer の例外でなく assert の失敗として赤にする（誤った実装の検出の根拠を assert に置く）。
+            Assert.That(values.TryGetValue(BaseUnitsName, out var baseUnits), Is.True, "bootstrap の組だけの値でも key を置く");
+            Assert.That(baseUnits, Is.EqualTo(value));
             Assert.That(values.Where(x => x.Value.Length == 0).Select(x => x.Key), Is.Empty, "環境変数は空文字を運べない");
 
             PlayEntryRecord.BeginPlanned(Facts(), _planned);
