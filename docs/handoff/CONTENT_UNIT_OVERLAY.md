@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-4。分け方の判断は §2.5）
-- status: `C'`（判定 C は 2 巡目で GO（§7）。証拠の監査 1 巡目は FAIL（CP-1・CP-2。証拠の欠け、§8）で、判定 C の証拠を足す（実行担当 J-3）。Phase A は revision 5 で凍結）
+- status: `D`（判定 C GO（§7）、独立レビュー 完了・証拠の監査 PASS（§8）。次は Phase D の保存・引渡し確認と harvest、その後に owner のマージ判断。Phase A は revision 5 で凍結）
 - branch: `claude/content-unit-overlay`（`develop` の `0ab96e51` から切った。PR の base は `develop`）
 - implementation base commit: `163181e0`（`develop`、2026-12-06。Phase B の開始で branch に merge した。`0ab96e51` からの差は telemetry の file だけで、§3 の file に触れない）
 - implementation head commit: `adb83054`（判定 C の JC-1・JC-2 の修正。test と実機の case の code だけで、製品の code は `3c401c0b` と同じ。その前は `3c401c0b`（case の出力先の修正）、`07c4f6fa`）
@@ -21,7 +21,8 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の証拠の追加（証拠の監査 1 巡目の CP-1・CP-2、§8）。実行担当 J-3（Anthropic Opus の新しい session、1 つ）。その後に進行役が判定 C の判断担当の session を再開して判定を更新させ、証拠の監査 2 巡目を起こす。
+  - 次の Phase・役割: Phase D（[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md) の「Phase D: 保存・引渡しと後始末」と [review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md#phase-d-の保存引渡し確認)）。Anthropic Opus の新しい session。(1) 保存・引渡し確認: §0〜§8 の取得案内（判定 C の run-a・run-b・run-2・run-3・judge・judge-2・judge-3、C' の blind-1・blind-2）を別 session で fetch して閲覧できることを確かめ、`evidence schedule status` の確認をする。(2) harvest: §0 の harvest to の各文書へ恒久の知見だけを写し（既存の契約を緩める読みを残さない。DC-F2: 13・18・35・04 章に残る「単位の base に上書きを重ねない」趣旨の記述を直す）、§7・§8 と judge・C' の後続の入力を program の「S4-4b-4 から移送した入力」へ移す。(3) HANDOFF の削除。worktree の新しい local branch（`claude/content-unit-overlay` の先端から）に commit し、push しない（進行役が取り込んで push する）。マージはしない（owner の判断）。
+  - 以下の J-3・J-2・J-A・J-B・判断担当の作業の文は判定 C の記録として残す。
   - 次の作業（実行担当 J-3）: 引き継ぐ commit の worktree（製品・test・case の tree は implementation head `adb83054` と同じ。照合する）で、(a) 開始の前に、この PC で他の Unity（`Unity.exe`）が動いていないことを CIM で確かめて記録し、動いていれば終わるまで待つ（人の Unity・他の session の Unity を止めない）。(b) 全 EditMode 回帰（`pwsh tools/run-tests.ps1`、空 filter）を 1 回。走っている間も他の Unity の起動の有無を数分ごとに記録する。(c) `pwsh tools/contract-audit.ps1` と `pwsh tools/docs-audit.ps1` を流し、生の出力（stdout と exit code）を file に残す。生の証拠（XML、Unity の log、step.json、停止の note、他の Unity の有無の記録、機械検査の出力、引き継ぐ commit と `adb83054` の `git diff --stat`）を 1 つの evidence bundle にしてローカル固定し、取得案内を取得案内の置き場（`content-unit-overlay-judgment-c-run-3.txt`）に置く。所在 task は `content-unit-overlay`。下の「実行担当に共通」に従う。
   - 次の作業（実行担当 J-2）: 引き継ぐ commit の worktree で、(a) 実機の case の driver を全 case（Build・E1〜E4）で 1 回（`-Head <引き継ぐ commit>`）、(b) M-5・M-24・M-25 の名指しの class（`ContentUnitOverlaySessionTests`・`ContentUnitOverlayStartupTests`・`PlayEntryUnitTransactionTests`）の無変更の基準 run と、1 巡目の J-B の bundle の M-5・M-24・M-25 の patch（取得案内 `content-unit-overlay-judgment-c-run-b.txt` から fetch。当たらなければ凍結版の M の文から書き直し、そう書く）を 1 件ずつ当てた run。生の証拠を 1 つの evidence bundle にしてローカル固定し、取得案内を同じ置き場（`content-unit-overlay-judgment-c-run-2.txt`）に置く。所在 task は `content-unit-overlay`。下の「実行担当に共通」に従う。
   - 以下の J-A・J-B・判断担当の作業の文は 1 巡目の記録として残す。
@@ -544,10 +545,13 @@ owner の依頼（2026-12-06）:「S4 系は判定 C で成功・失敗・分か
   - 実行担当 J-2（Anthropic Opus の新しい session。Unity は直列）: driver（run id `jc2-d8b1b009`、全 case）は Build・E1〜E4 とも XML Passed 1/1・`base=ok`・`failure=[]`・restore clean。record は 133・76・71・53 行で全て `case-end completed=True`、全ての Play で `sessionClosed=True`・`liveNatives=0`（E2 を含む）、E2 の `probes` は `frames=2`・`u1`・`u2` とも `resolved=True`。Build・E1・E2・E3 は XML の後の終了の stall を手順で止めた（note あり）、E4 は自然終了。driver の終了コードは取れていない。M-5・M-24・M-25 は 1 巡目の J-B の patch（hash 照合済み、書き直していない）を当て、無変更の基準（3 class、46 件）は全て Passed、3 件とも名指しの test が赤（M-5: `Expected: instance of <ContentDirectoryException> But was: null`、M-24: u9 の行が `Expected: instance of ContentDirectoryException But was: System.ArgumentException` と、前の case の登録の連鎖に見える 5 件、M-25: `bootstrap の組だけの値でも key を置く Expected: True But was: False`）。`error CS` 0、戻した後の status・diff は空。evidence bundle はローカル固定・別 process で読み戻し済み（取得案内 `content-unit-overlay-judgment-c-run-2.txt`）。
   - 判断担当（1 巡目の session の再開。JC-1・JC-2 への修正差分と J-2 の証拠だけを渡した）: **総合 GO。** D・P・R・E・X（実機）・機械検査が全て成り立つ。JC-1・JC-2 は解消。照合 script は 1 巡目の物を変えずに J-2 の record に流し、全ての欄が期待と一致（合成の否定 27 件も期待どおり）。M-24 の根拠は u9 の行の assert で、連鎖の 5 件は根拠にしていない。全回帰・D・P 軸・M の 22 件は 1 巡目の結果を再利用（変わったのは test 3 class の assert と、全回帰では Skipped になる実機の case だけで、fixture・SetUp・runner は同じ。変わった 3 class は J-2 の基準 run で Passed）。`contract-audit`・`docs-audit` は `d8b1b009` で errors 0。判断の bundle はローカル固定（取得案内 `content-unit-overlay-judgment-c-judge-2.txt`。`judgement2.md` は C' の blind 入力に入れない）。
   - 未解決の阻害の指摘: なし。非阻害: `MismatchedRecord_…` の test に同じ assert の行が 2 行重なる（振る舞いは変わらない）。後続の入力: F-1（Unity の test の process の同時実行は定数の revision の fixture が user 共通の lock で干渉する。実行担当は直列に流す）、F-2（driver の process の終了コードが 2 巡とも取れていない。判定には使っていない）。
+- **証拠の追加（証拠の監査 1 巡目の CP-1・CP-2 から。implementation head `adb83054`、引き継ぐ commit `0af502b0`）:**
+  - 実行担当 J-3（Anthropic Opus の新しい session）: 開始の前と実行中（約 3 分ごと、17 回）に CIM で Unity の process を記録し、この run の Unity と子の import worker だけだった。全 EditMode 回帰は 3508 件、Passed 3432・**Failed 0**・Inconclusive 25（全て `SampleGame.Tests.Rendering.Vfx` の `-nographics`）・Skipped 51、step は Inconclusive を理由に failed・exit 1、`error CS` 0。XML の後の終了の stall を手順で止めた（note あり）。`contract-audit` exit 0・errors 0・warnings 0、`docs-audit` exit 0・errors 0（警告 3 件は検査 3 の harvest の頃合い）。生の出力を含む bundle はローカル固定・別 process で読み戻し済み（取得案内 `content-unit-overlay-judgment-c-run-3.txt`）。J-3 の後に PC が再起動したが、J-3 は再起動の前に bundle と取得案内まで終えていた。
+  - 判断担当（同じ session の再開。証拠の監査の 2 件の欠けを決定記録として渡した）: **総合 GO。** 全回帰の軸は J-A を J-3 で置き換えた（最終 head の証拠そのものなので再利用の説明は要らない。J-A と 1 巡目の流し直しは経緯として残す）。J-A と結果が違うのは 1 巡目に落ちた `…("attach fails")` が Passed になった 1 件だけで、同時実行の汚染の読みと整合する。Failed 0 なので既知の失敗の受容は使わない。機械検査の軸は J-3 の生の出力。最終の軸: D・P・R・E・全回帰・X（実機 E1〜E4、J-2）・機械検査が全て成り立つ。未解決の阻害の指摘なし。判断の bundle はローカル固定（取得案内 `content-unit-overlay-judgment-c-judge-3.txt`。`judgement3.md` は C' の blind 入力に入れない）。
 
 ## 8. Phase C'
 
-- 状態: 独立レビュー 完了（1 巡目）、証拠の監査 1 巡目 FAIL（CP-1・CP-2）、2 巡目へ
+- 状態: 独立レビュー 完了（1 巡目）、証拠の監査 完了（2 巡目、PASS）
 
 ### 証拠の監査（1 巡目）
 
@@ -561,6 +565,13 @@ owner の依頼（2026-12-06）:「S4 系は判定 C で成功・失敗・分か
 - 後続の入力: `UnitRegistrationFixture` の identity が固定で lock が machine 全体で共有される（実行の手順で並行を禁じるか、fixture の revision を run ごとに変える）。E1 の上書きの digest は Play ごとの実測でない（DC-F1 と同じ）。(b) の台帳の snapshot は起動の直後だけ。失敗した `Install` の登録が process に残り後続の test が連鎖して落ちる（M の赤の読みを曇らせる）。driver の終了コードが取れていない。
 - 見られなかった範囲: AC の小項目と test の完全名の対応表、機械検査の出力、外部 root の中身、offline の .NET テスト、`ContentUnitStartupInstallTests` が head で単独なら通るかの証拠。
 - **進行役の処置:** CP-1・CP-2 は観測の欠落（CP-1）と収録の不備（CP-2）。最終の head `adb83054` では全回帰を取っていないので、実行担当 J-3 が他の Unity の無い状態で全 EditMode 回帰を直列に 1 回流し、`contract-audit`・`docs-audit` の生の出力と合わせて bundle にする。その後、判定 C の判断担当が判定を更新し、証拠の監査 2 巡目（同じ担当の再開。自分の指摘への決定記録と新しい bundle だけを渡す）を行う。
+
+### 証拠の監査（2 巡目）
+
+- 担当: 1 巡目と同じ session の再開（Anthropic Opus、`独立性制約あり`）。入力: C' blind bundle 2 巡目（取得案内 `content-unit-overlay-c-prime-blind-2.txt`。CP-1・CP-2 への決定記録と J-3 の bundle（加工なし））。判定 C の判断担当の所見・判定は渡していない。範囲は CP-1・CP-2 の解消と J-3 の bundle だけ。
+- **結果: PASS（阻害の指摘 0 件）。** CP-1: J-3 の bundle の 15 件の sha256・bytes が一致、対象の tree は `adb83054` と同じ、全回帰は Failed 0（J-A と test の名前の集合が完全に一致し、結果が変わったのは `…("attach fails")` の Failed → Passed の 1 件だけ、AC の class は全て Passed）、開始の前と実行中に他の Unity は無かった（1 巡目に干渉の疑われた `Build.Units` の時間帯の前後の標本にも無い）、停止は Harness README の手順どおりで §2.7 により証拠に入る。§2.7 の offline の軸の条件を受容に頼らずに満たす。CP-2: `contract-audit`・`docs-audit` の生の出力で errors 0、asmdef の変更 0・`#nullable enable`・`record` なしを full.diff で補助的に確かめた。
+- 後続の入力: Unity の有無の記録は約 3 分ごとの標本で、短い process は見えない（並行の無さの示し方として粗い。手順で並行を禁じるか、fixture の revision を run ごとに変える案と合わせる）。runner の pwsh の終了コードは直接取れていない。
+- 見られなかった範囲: 決定記録の範囲の外（他の finding、実機の case と M の再読、全 diff）、生の command line、Unity の実行。
 
 ### 独立レビュー（検証の前）
 
