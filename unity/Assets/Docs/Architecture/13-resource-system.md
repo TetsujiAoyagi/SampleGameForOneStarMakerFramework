@@ -107,7 +107,7 @@ directory Scene は `ReleaseSceneTokenAfterPlayStop` で token だけ返し、`R
 
 開発時の Editor の Play と遊べる Player で、取得した目的 build（base）に手元で build した上書きを重ねる時の文である。
 上書きの作り方は [18 章](18-asset-description.md)「上書きの build と逆引き（現況）」、実測は
-[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) の 2 つの上書きの節と、6000.6.9f1 の測り直しの節と、部分 checkout の上書きの節と、Windows の Player の上書きの節。load の後の登録の native の実測は、同じ文書の「load の後の登録」の節と、同じ revision から別々に build した directory を load の後に足した「同じ revision の単位を load の後に足す」の節。
+[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) の 2 つの上書きの節と、6000.6.9f1 の測り直しの節と、部分 checkout の上書きの節と、Windows の Player の上書きの節。load の後の登録の native の実測は、同じ文書の「load の後の登録」の節と、同じ revision から別々に build した directory を load の後に足した「同じ revision の単位を load の後に足す」の節。単位に分けた base に上書きを重ねた実測は同じ文書の「単位の base に上書きを重ねる（Editor、6000.6.9f1）」の節。
 「禁止」は未測定のため契約で塞ぐ意味で、後続が測れば解ける。
 
 **強制する実装（S3-2）:** internal の `ContentDirectorySession.RegisterVerifiedWithOverlay(VerifiedInstalledRevision, overlayPath, overlayIdentity)` が、
@@ -128,8 +128,8 @@ Editor の directory Play と遊べる Player（S4-2）で、検証済みの bas
 S3-4b は見直しの条件（program §5.3）に当たらずに縦断を実証したので暫定を解き、上書きの方式を見直す時にだけ外す。
 
 - **順序:** base を先に、上書きを後に登録する。逆の順では base の版が出た（実測）。
-- **個数:** base 1 つと上書き 0 か 1 つ。編集が増えたら、和集合の編集で上書きを作り直す（2 つ以上は未測定のため禁止）。単位に分けた revision（下の「単位に分けた revision の登録」）は、選んだ単位とその祖先の組を base の代わりに 1 回の口で登録し、上書きは重ねない。その session にだけ、同じ索引のまだ登録していない単位を後から足せる（下の「単位の追加」）。
-- **時点:** 両方の登録を、最初の Scene と asset の load より前に終える（load の後の登録は禁止。製品の口を通さない native の登録を Editor で測った実測はある（実測の事実の「load の後の登録」「同じ revision の単位を load の後に足す」。後者では、後から足した directory が起動の時に重ねた上書きの版を root の要求から隠した）が、製品の経路では確かめていない）。例外は、単位に分けた revision の session に、同じ検証済みの索引の単位を足すことだけである（S4-4b-2 が禁止をこの範囲に限って解いた。下の「単位の追加」）。base・上書き・directory の path の session の層は登録の口の引数だけで決まり、層を足す member を持たない（呼ぶと `InvalidConfiguration`）。層を外す member はどの session にも無い。
+- **個数:** base 1 つと上書き 0 か 1 つ。編集が増えたら、和集合の編集で上書きを作り直す（2 つ以上は未測定のため禁止）。単位に分けた revision（下の「単位に分けた revision の登録」）は、選んだ単位とその祖先の組を base の代わりに 1 回の口で登録する。その session にだけ、同じ索引のまだ登録していない単位を後から足せ（下の「単位の追加」）、上書きを 1 つ重ねられる（下の「単位の base に重ねる上書き」。2 つ以上と積み直しは同じく禁止）。
+- **時点:** 両方の登録を、最初の Scene と asset の load より前に終える（load の後の登録は禁止。製品の口を通さない native の登録を Editor で測った実測はある（実測の事実の「load の後の登録」「同じ revision の単位を load の後に足す」。後者では、後から足した directory が起動の時に重ねた上書きの版を root の要求から隠した）が、製品の経路では確かめていない）。例外は、単位に分けた revision の session に、同じ検証済みの索引の単位を足すことだけである（S4-4b-2 が禁止をこの範囲に限って解いた。下の「単位の追加」）。単位の session に上書きの層を足す口も、最初の load の前だけ通る（下の「単位の base に重ねる上書き」）。base・上書き・directory の path の session の層は登録の口の引数だけで決まり、層を足す member を持たない（呼ぶと `InvalidConfiguration`）。層を外す member はどの session にも無い。
 - **同じ id の物:** 上書きの登録中は、上書きにある id の物の base の版を選べない。どちらの root から引いても上書きの版を得る（実測。製品の既定の制約として受け入れた）。
 - **logical key の解決:** (logical key, kind, 実効の表現) の単位で層を選ぶ（設計上の規則で、実測には依らない）。要求の表現を上書き → base の順に引き、
   どちらにも無く要求の表現が `Full` でなければ `Full` を同じ順に引く（表現を指定しない要求は `Full` だけ）。key だけの単位にすると、
@@ -148,13 +148,14 @@ S3-4b は見直しの条件（program §5.3）に当たらずに縦断を実証�
   記録の無い root は `OverlayBaseMissing`、記録を持つ root を base や単独の directory として登録すると `InvalidRoot` で、どれも load を受け付ける前に
   上書き → base の順に巻き戻す。digest は小文字 16 進 64 字（receipt の `manifestSha256` と同じ形）で、上書きの build はこの形でない値を report の前に拒む。
   検証済みでない base（`directoryPath` の明示、Player に同梱した directory）には重ねられない。照合が保証するのは「記録した base 以外に重ねない」ことで、
-  記録は上書きの build の呼び手が渡した値の写しなので、上書きがその base の内容から作られたことは保証しない。
+  記録は上書きの build の呼び手が渡した値の写しなので、上書きがその base の内容から作られたことは保証しない。単位に分けた base では、digest の欄は索引 `revision.json` の SHA-256 で
+  （欄の意味は「base の revision の入口の file の SHA-256」。下の「単位の base に重ねる上書き」）、目的 build の記録を持つ上書きと単位の base、単位の記録を持つ上書きと目的 build の組は、この欄で `OverlayBaseMismatch` になる。
 - **解除:** Play の終わりまで両方を保持し、どちらから載せた物も全て離してから、上書き → base の順に解除する。途中の解除と base を先に解除する順は禁止（後から登録した側の解除が、先に登録した側から載せた物を Error なしに壊した実測がある。load の後に足した directory の途中の解除も、その登録の後に先の directory の root の id から要求して保持した物を Error なしに壊した）。
   明示 close と自動の解除は、どちらの層の token・処理・失敗した後始末が残る間もどちらの層も解除しない。Play 停止だけは今までどおり token を待たない。
   どの経路も層の列の 1 つの method（`TryUnregisterAll`）で逆順に 1 層ずつ解除し、上書きの解除が失敗したら base を解除せず、成功した層は再び解除せず、
   全ての層を解除してから予約を返す。登録の巻き戻しと Play 停止で解除が失敗した層の列は、process に 1 つの再試行として保留し、次の登録が native の登録の前に走らせる
   （失敗すれば登録を拒む）。解除しない 1 層の登録と OS の read lease は、Play に入る時の domain reload でも Play の中の compile の reload でも消え、その後の登録・解除・削除の lease が成り立った（S4-4c、測った範囲は下の「測った設定」）。この方式を変える証拠は無いが、複数の層・Scene・複数の directory・非同期の install と reload の競合では確かめていない。
-- **範囲:** 上書きを重ねるのは Editor の Play と、Windows の遊べる Player（`content:playerKind` = `playable`）に installed の pair（Player と同じ build の検証済みの revision）を渡した起動だけである（S4-2 で Player の禁止をこの範囲で解いた）。遊べる Player では上書きの digest の key が必須で、native の登録の前に Player が digest を取り直して比べる（[04 章](04-app-startup.md#47-設定の読み込みappconfig) §4.7「上書きの起動の設定」）。動作確認の Player（`smoke`）と、installed の pair の無い Player（同梱の directory）には重ねず、起動の失敗にする。base は Player と同じ build の revision だけで、別に build した base を Player に載せる形は無い。Player は要求時解決を配線しないので record は付かず、層の選び方と id による影は content 入口が守る。上の順序・個数・時点・照合・解除は Player でも同じ口が守る。
+- **範囲:** 単位に分けた base に重ねるのは Editor の Play だけである（遊べる Player の上書きは Player 自身の build の install だけを base にし、単位の base を受けない）。上書きを重ねるのは Editor の Play と、Windows の遊べる Player（`content:playerKind` = `playable`）に installed の pair（Player と同じ build の検証済みの revision）を渡した起動だけである（S4-2 で Player の禁止をこの範囲で解いた）。遊べる Player では上書きの digest の key が必須で、native の登録の前に Player が digest を取り直して比べる（[04 章](04-app-startup.md#47-設定の読み込みappconfig) §4.7「上書きの起動の設定」）。動作確認の Player（`smoke`）と、installed の pair の無い Player（同梱の directory）には重ねず、起動の失敗にする。base は Player と同じ build の revision だけで、別に build した base を Player に載せる形は無い。Player は要求時解決を配線しないので record は付かず、層の選び方と id による影は content 入口が守る。上の順序・個数・時点・照合・解除は Player でも同じ口が守る。
 - **実体の重複:** 上書きの root と base の root の両方が直接参照する共有 asset は実体が 2 つになり、状態を持つ asset（参照の同一性で共有する ScriptableObject 等）は別の実体に分かれる。上書きの build は、`Assets/` の下の該当 asset の一覧を preflight に出す（実測で一覧と実体の数が合った）。
 - **上書きの中身:** 上書きの root は build の時の手元の版で作られる。渡していない手元の編集も、上書きの root が直接参照していれば入るので、同じ Play に同じ asset の 2 つの版が出うる（実測）。
 - **作り直せない root:** 手元の編集の影響を受けるが手元の source で作り直せない root（[18 章](18-asset-description.md)「上書きの build と逆引き」の計画の分類。呼び手がその集合を認めた時だけ上書きが作られる）は、上書きに版を持たない。その root の entry は base から載り（record は base を指す）、その root が直接参照する asset は base の build の時の bytes で出る（Scene の直接参照は Scene のある directory の中で解決される。合成 fixture、製品の build 経路、6000.6.9f1 の実測）。同じ asset を直接参照する root が上書きに入っていれば、同じ Play に手元の版も出る（上の「上書きの中身」と同じ性質）。上書きにある id の物をこの root から id で引いた時の版は、上の「同じ id の物」と「id による影」のとおりで、この root のための別の規則は無い。
@@ -178,8 +179,8 @@ S3-4b は見直しの条件（program §5.3）に当たらずに縦断を実証�
 - **順序と時点:** 単位の木の親 → 子、同じ深さは名前の ordinal 順で登録する。順を変える口は無い。bootstrap の組は base と同じく最初の load の前に 1 回の口で登録する。
   後から足した単位を含め、解除は Play の終わりに層の列の逆順（最後に足した単位が先）で、上の「解除」の規則がそのまま当たる。祖先は常に子より先に足すので、逆順は常に子 → 親になる。
 - **identity と役割:** 単位の identity は `<revision>.u.<unit>` である。今の口（installed の pair の `RegisterVerified`、管理下の path の `Register`、上書きの層）は、
-  identity が単位の形（`.u.` を含む）の directory を native の登録の前に `InvalidConfiguration` で拒む（索引との結び付きを迂回させない）。単位の口に上書きを渡しても
-  `InvalidConfiguration` で拒む。層は役割（base・上書き・単位）を持ち、上書きの判定を層の数で決めない。単位の session の `BuildIdentity` は revision、`VerifiedRevision` は null で、
+  identity が単位の形（`.u.` を含む）の directory を native の登録の前に `InvalidConfiguration` で拒む（索引との結び付きを迂回させない）。単位の口（`RegisterVerifiedUnits`）に上書きを渡しても
+  `InvalidConfiguration` で拒み、単位の session に上書きを足すのは下の「単位の base に重ねる上書き」の口だけである。層は役割（base・上書き・単位）を持ち、上書きの判定を層の数で決めない。単位の session の `BuildIdentity` は revision、`VerifiedRevision` は null で、
   組は `VerifiedUnits` に持つ。単位に分けない session の `BuildIdentity`・`Declaration`・cache の prefix と key・上書きの判定は今までと同じである。
 - **要求の答え:** 1 つの `(logical key, kind)` の全ての表現は 1 つの単位にあり、root の key は単位の間で重ならない（build と索引の読みが守る。[18 章](18-asset-description.md) §4）。
   key の単位を索引で決め、その単位の層の中だけで今の規則（要求の表現 → `Full`）で引くので、答えは登録した単位の集合と順に依らない。key の単位が登録されていなければ
@@ -202,7 +203,7 @@ resolver も Scene も host も参照しない。以下は全て internal で、
 - **追加の口:** 単位の session（`VerifiedUnits` を持つ session）にだけ、追加の区間の口（`ContentDirectorySession.AppendUnitsInSection`、層の `ContentDirectoryLayers.AppendUnits`）と、供給を付ける
   `AttachUnitSupply` がある。追加が受けるのは、session を登録した時と同じ索引の digest の、まだ登録していない単位の組と、その組を取得の lease の中で検証した結果だけで、登録済みの単位を渡すと
   `InvalidConfiguration` で拒む。base・上書き・directory の path の session と、単位でない登録の gate は追加を拒む（`InvalidConfiguration`）。session の `VerifiedUnits` は追加のたびに「登録済み ∪ 足した単位」に替わる。
-  層を外す口は無い（外すのは終わりだけ）。単位の session に上書きを重ねない拒否は今のまま。
+  層を外す口は無い（外すのは終わりだけ）。上書きを重ねた単位の session への追加は、下の「単位の base に重ねる上書き」の「追加との関係」の検査も通る。
 - **組と順:** 要求された単位 X に対し、供給は `WithAncestors({X})` から登録済みの単位を除いた組を、登録の順（親 → 子、同じ深さは名前の ordinal 順）で足す。子を祖先より先に足さない。
   答えは登録した単位の集合と順に依らない（上の「要求の答え」）ので、bootstrap の組と追加の順の違いで要求の意味は変わらない。
 - **gate:** 単位の登録は `Reserve` の時に単位の登録の印を持つ。`ContentRevisionGate.Extend` は、登録が現役で単位の登録である時だけ、足す単位の層の OS の read lease を取って同じ 1 件の登録に加え、
@@ -251,6 +252,35 @@ resolver も Scene も host も参照しない。以下は全て internal で、
   （[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「要求の時点で単位を取得して足す（Editor、6000.6.9f1）」）。巻き戻し・止めた状態・停止の各順序は fake の native と取得元の offline の test で確かめた。
   Domain Reload 有効の Play と Play の中の script の compile の間の取得と追加、描画、Player、HTTP の取得元、実データ（SampleGame）、同じ cache root を使う別の process は確かめていない。
 
+**単位の base に重ねる上書き（S4-4b-4）:** 単位に分けた revision を base にした Editor の Play で、手元の上書きを 1 つ重ねる。編集の載り方（どの root が上書きの版で出るか、作り直せない root、記録した base 以外に重ねない照合）は、単位に分けない base に重ねた時と同じである。
+上の「base と上書きの登録契約」の順序・同じ id の物・logical key の解決・id による影・照合・解除の規則は、base を「索引が決める key の単位の層」に置き換えてそのまま当たる。
+Unity は同じ id の物を後から登録した directory から読み、登録の順を指定する口が無いので（実測の事実「同じ revision の単位を load の後に足す」の O-B）、上書きの版を隠しうる単位を上書きより先に登録し、それ以外の単位だけを上書きの後に足す。
+
+- **起動の組:** 上書きの層より前に登録する単位の組は、上書きの計画が導く `ContentOverlayPlan.RequiredBaseUnits`（bootstrap の組 ∪ 上書きの要る単位 R ∪ その祖先、登録の順）である。R は、上書きに入れる root の asset と編集の検出が `Changed`・`Moved` とした asset の GUID の集合 G について、
+  単位ごとの記録の閉包（その単位の全ての root の閉包の asset の和。単位の directory に写る物はこの和に入る）が G と交わる単位の集合で、記録の和が揃わない時（閉包の記録の版 0・未対応・壊れている）は索引の全ての単位にする（要るか示せない時は少なくしない）。
+  上書きの root と同じ id の物（root の asset の写し）と、編集した asset の写し（作り直せない root の単位に写っていても）を持つ単位が R に入るので、R の外の単位を後から足しても上書きの root と編集した asset の版は変わらない。
+  R の外の単位が持つ編集していない共有の asset の写しは、後から足すと id で引く経路がその単位の写しになりうるが、値は base と同じで、実体の同一性は上の「保証しないこと」のとおり保証しない。script をまとめた file は閉包の asset でないので G・R に数えない。
+  導出は Framework の Editor の internal の `ContentUnitOverlayRequirement` にあり、計画の作り方は [18 章](18-asset-description.md)「上書きの build と逆引き」の「単位に分けた base」。起動の組を起動へ渡す key は [04 章](04-app-startup.md#47-設定の読み込みappconfig) §4.7「単位の base に重ねる上書きの起動の設定」。
+- **口と条件:** internal の `ContentDirectorySession.AppendOverlayInSection(overlayPath, overlayIdentity)` だけが単位の session に上書きの層を足す。通るのは、単位の session で、上書きの層がまだ無く、受付が止まっておらず、発行中の native の処理と生きている token が 0（最初の load の前であることを前提の検査にする）、
+  上書きの identity が単位の形（`.u.`）でない時だけで、外れれば何も登録せずに `InvalidConfiguration` である。上書きの native は単位の session の native の作り方に上書きの identity を渡して作る。
+- **区間と照合:** main thread の 1 つの同期の区間で、gate の `Extend` → native の登録 → 上書きの root の記録と、session の `VerifiedUnits`（contentSet・revision・target・索引の digest）と単位の root の宣言の名前（全単位で同じ）の 5 欄の ordinal の照合 → 影の計算 → 層の列と影の copy-on-write の差し替え →
+  上書きの root の entry の native の id を単位の id の集合に足す → 延長の `Commit` を `await` を挟まずに行う。記録の無い root は `OverlayBaseMissing`、欄の違いは `OverlayBaseMismatch`（違う欄の名前を理由に書く）。失敗は単位の追加と同じ all-or-nothing で、上書きの層を解除して延長を `Dispose` し、
+  登録済みの単位と session はそのまま使える。巻き戻しの解除が失敗した時は延長を `Commit` して session を止めた状態にし、供給も止める（上の「単位の追加」の「失敗」の (iv) と同じ）。
+- **影:** 公開済みの上書きでない全ての層（`common` に限らない起動の組の全ての単位）の entry のうち、上書きの root の entry と native の id が同じ物を影にする。影の entry は loader でも content 入口でも単位の層から引かれず、別の表現を選ぶ要求は `EntryMissing` で拒む（上の「id による影」と同じ）。
+  単位に分けない base の上書きでは公開済みの上書きでない層は base 1 つなので、答えは前と同じである。
+- **追加との関係:** 上書きの後の単位の追加は、足す単位の root の entry と、上書きの root の entry を含む登録済みの id の集合との重なりを今の追加の検査で見て、重なれば組の全ての単位を巻き戻して `EntryAmbiguous` で失敗する（上書きの層と登録済みの単位はそのまま使える）。
+  起動の組の導出が正しければ起きない防御の検査で、通った単位の層には影が生じないので、追加で影を計算し直さない。追加の差し替えは上書きの層・影・上書きの root の id の集合を保つ。
+- **解決:** `(logical key, kind, 実効の表現)` で、上書きの要求の表現 → key の単位の層の要求の表現（影なら飛ばす）→ 要求の表現が `Full` でなければ上書きの `Full` → 単位の層の `Full`（影なら飛ばす）の順に引く。上書きにだけある root は索引に無いので、索引で key の単位を決める前に上書きを引く。
+  上書きに要求の表現があれば、key の単位が未登録でも上書きで答える（供給を呼ばない）。上書きに要求の表現が無く、索引がその key の単位に要求の表現（`Full` でない）があると示し、その単位が未登録なら、上書きの `Full` へ落ちる前に未登録の単位の結果を返す（供給が足してから引き直す）。
+  索引がその表現を示さなければ上書きの `Full` → 単位の `Full` へ進む。これで答えは登録した単位の集合に依らない（上の「要求の答え」の不変）。
+- **route:** 上書きの層を持つ単位の session の route は、上書きの供給元（`registered-content-overlay`、由来 `ContentOverlay`）を単位の供給元（`registered-content-units`）の前に置き（Editor snapshot の供給元はその前のまま）、`OverlayProvider` と `UnitsProvider` の両方を持つ。
+  上書きの候補の identity・由来・互換の事実は単位に分けない base の上書きと同じ欄で（下の「登録した directory の供給元」の「上書きを重ねた登録の候補」）、base の値は索引の contentSet と revision（`.u.` なし）である。単位の供給元は、解決が上書きの層を選んだ要求に `NotFound` を返す。
+- **解除:** 層の台帳は登録の順（起動の組の単位 → 上書き → 後から足した単位）で、終わりは逆順（後から足した単位 → 上書き → 起動の組の子 → 親）に解除する。上書きの解除が失敗したら起動の組の単位を解除せず、今の巻き戻しの保留に渡す。順を変える口は無い。
+- **測った設定:** Domain Reload 無効の Editor の Play、`-nographics`、同じ `Library` で同じ source の状態から目的 build と単位の revision の両方を build した合成 fixture 1 つ、手元の directory の取得元。後から足した単位が上書きの版を隠さないこと（上書きの root を最初に load する前に、起動の組の外の単位を足した Play）、
+  起動の組を全単位にした Play、編集した asset が作り直せない root の単位に写った Play、close の後の native の一覧 0 件と同じ process の次の Play を確かめた（[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「単位の base に上書きを重ねる（Editor、6000.6.9f1）」）。
+  巻き戻し・止めた状態・解決の各順序・解除の失敗は fake の native の offline の test で確かめた。実際の Play ボタン（Save・Refresh・SampleGame の上書きの段・入口の ledger・製品の initializer）を通した Play、Built + open scenes の実機の Play、Player、Domain Reload 有効の Play、
+  起動の段の供給の取得の途中の reload、描画、HTTP の取得元、実データ（SampleGame。R の大きさ）、上書きだけが使う script の型を単位を後から足した後に読むこと、上書きの積み直しと 2 つ以上の上書きは確かめていない。
+
 ### DIST transport と disk cache の境界
 
 OSM transport manifest v1 は UTF-8 JSON で、product、contentSet、revision、
@@ -265,7 +295,7 @@ timeout、404、切断、hash mismatch は active install にしない。同じ 
 上書きしない。HTTP と local directory は同じ validation/install 経路を使い、Runtime は network から起動しない。
 
 disk cache の transaction は install、inspect、known-good pin、eviction、cleanup を同じ root 内で
-直列化する。budget は installed、staging、tombstone と単位の索引の写し（`indexes/`。下の「単位の索引と取得」）の実 file bytes と新規 request の予約を数える。
+直列化する。budget は installed、staging、tombstone と単位の索引の写しと単位の記録の写し（`indexes/`。下の「単位の索引と取得」）の実 file bytes と新規 request の予約を数える。
 known-good、今回 request、利用 lease を持つ revision を強制削除しない。known-good は register/load 成功後に
 caller が明示的に昇格し、install 成功だけでは昇格しない。
 
@@ -342,8 +372,15 @@ receipt は単位に分けない build と同じである。
 - **索引の写し:** cache の transaction の中で一時 file と rename で書き、同じ bytes が既に在れば書き直さない（取り直しに余分な空きを求めない）。書く前に install と同じ規則で bytes を予約し、cache の使用量に数える。
   読む側は常に呼び手の pin した digest で照合し直し、写しを根拠にしない（無い・合わない時は「索引が無い」）。その revision の最後の単位を追い出し・削除する同じ transaction の中で消す。
   今の掃除は `indexes/` を壊れた file として扱わない。
+- **単位の記録の写し**（`ContentUnitAcquisition.StoreUnitRecordsAsync(sources, store, index, diskBudgetBytes, protectedUnits, token)`。S4-4b-4）: 上書きの計画は全ての root の記録を要するが、単位の記録（単位の `transport.json` の `sourceFiles`・`sourceClosure`・`index`）は
+  各単位の閉包に絞られて散る（[18 章](18-asset-description.md)「配信用 transport の公開境界」）。この口は索引の全ての単位の `<単位の identity>/transport.json` の bytes を取得元の列から読み、単位ごとに列の先頭から、索引の `manifestSha256` と digest が等しい最初の bytes を使い（受信した bytes の hash を根拠にしない）、
+  `<cache root>/indexes/<contentSet>/<revision>.units/<unit>.json` に置く。**保証するのは単位の content（`content/` の下）を開かないことで、費用として全ての単位の `transport.json`（metadata）を読む。** 写しは 1 回の transaction・1 回の予約でまとめて置き、
+  予約は install と同じ規則で使用量に数え、容量の確保は呼び手が渡した単位（取得した組と登録済みの単位）を追い出さない。同じ bytes は書き直さない。結果は `Stored`（全ての写しが在る）・`Incomplete`（読めない・合わない単位を失敗として残し、他の写しは置いた）・
+  `Failed`（予算が足りない・その revision の単位が 1 つも installed でない時は、どれも置かない。IO の失敗では、失敗の前に置いた検証済みの写しが残りうる。下の「まだ保証しないこと」）・`Canceled` で、単位の取得の結果を変えない別の段である。読むのは Framework の Editor の計画だけで、internal の `ReadUnitRecords` が単位ごとに写しか installed の `transport.json` を索引の digest で照合し直し、
+  どちらも無い・合わない単位を「記録なし」で返す（写しを根拠にしない）。写しの directory は、その revision の最後の単位を追い出す同じ transaction で索引の写しと一緒に消える。呼ぶのは SampleGame の取得の操作の単位の段で、組の取得が `Acquired` の後に 1 回呼ぶ（[35 章](35-declared-play-path.md)「単位に分けた revision の入口」）。
 - **cache の読み口**（`ContentUnitAcquisition.Inspect(store, index)`）: 索引に対して単位ごとに installed（receipt の digest が索引と一致）か無いかと、revision として `Whole` / `Partial` / `None` を返す。
-- **まだ保証しないこと:** 最後の単位の追い出しで、tombstone への移動の後に tombstone の削除が失敗した経路と、写しの削除そのものが IO で失敗した経路では、installed の単位が 0 の revision の写しが残り、
+- **まだ保証しないこと（単位の記録の写しの保存）:** 写しは 1 つの予約の後に file ごとに置き換えるので、途中の IO の失敗では、それまでに置いた写しが残ったまま `Failed` を返す（複数 file の巻き戻しは無い）。残った写しは読みが索引の digest で照合し直すので誤った記録にはならず、取得のやり直しで揃う。取消は source を読む前にだけ見るので、最後の source を読んだ後に取り消されても書き込みへ進む。`Failed` の結果の文面と最後の取消の点を合わせるのは後続（program の「S4-4b-4 から移送した入力」の外部実装レビューの指摘 1）。記録の写しの失敗は、通常の Built の取得の失敗に上げない。
+- **まだ保証しないこと:** 最後の単位の追い出しで、tombstone への移動の後に tombstone の削除が失敗した経路と、写しの削除そのものが IO で失敗した経路では、installed の単位が 0 の revision の写し（索引の写しと単位の記録の写し）が残り、
   使用量に数え続ける（後の掃除も写しを消さない）。`Acquired` は読み直しの時点の事実で、その後に別の操作が組の単位を消すことは止めない（登録の予約の中の再検証が部分的な組を拒む）。
   HTTP の取得元から単位と版 2 の head を取ることは確かめていない（経路は同じ相対 path の読みで、測ったのは手元の directory の取得元）。取得の合流は要求の時点の追加の供給と SampleGame の host の取得の操作の中だけにあり、`AcquireAsync` は合流しない。
 
@@ -585,9 +622,9 @@ Editor の snapshot の Play では、台帳は外で読んだ Scene（Play 前�
 #### 登録した directory の供給元（`Directory/`）
 
 実在の供給元は、検証済みの installed revision から登録した session の層を答える `RegisteredDirectoryProvider`（internal）と、単位に分けた revision の session を答える `RegisteredUnitsProvider`（internal）である。
-1 つの directory の登録には供給元 1 つ（id `registered-content-directory`）、base に上書きを重ねた登録には層ごとに 1 つ（上書き `registered-content-overlay` → base の順）、単位の session には 1 つ（id `registered-content-units`）を作る。
+1 つの directory の登録には供給元 1 つ（id `registered-content-directory`）、base に上書きを重ねた登録には層ごとに 1 つ（上書き `registered-content-overlay` → base の順）、単位の session には 1 つ（id `registered-content-units`）、上書きを重ねた単位の session には上書き `registered-content-overlay` → 単位の順に 2 つを作る。
 `RegisteredDirectoryRoute.TryCreate` が、登録した session と実物の `AssetManagement` から、供給元・互換の基準・policy・loader を組み立てる。起動の配線と test は同じ関数を使う。
-`Provider` は base の層の供給元で、上書きの層の供給元は `OverlayProvider` にある（起動の log と既存の利用者が読む意味を変えない）。単位の session の route は base の層の供給元を持たず（`Provider` を読むと例外）、`UnitsProvider` を持つ。
+`Provider` は base の層の供給元で、上書きの層の供給元は `OverlayProvider` にある（起動の log と既存の利用者が読む意味を変えない）。単位の session の route は base の層の供給元を持たず（`Provider` を読むと例外）、`UnitsProvider` を持ち、上書きを重ねた単位の session では `OverlayProvider` も持つ（上の「単位の base に重ねる上書き」の route）。
 
 - **対象は検証済みの登録だけ。** session が `VerifiedInstalledRevision`（contentSet・revision・target・manifest の SHA-256 と、検証で読んだ manifest の Unity の版・root schema の版）か、単位の組の `VerifiedUnits`（下の「単位に分けた revision の供給元」）を持つ時だけ組み立てる。持たない登録（`directoryPath` の明示、Player に同梱した directory など、installed cache の外の path）には「作らない」と理由を返す。検証済みの登録で組み立てが失敗した時（その session を登録していない `AssetManagement`、受付を止めた session）は例外を投げる。結果はこの 3 通りだけである。
 - **候補の値の出所。** identity は登録の検証済みの 4 欄、受け入れ根拠は `VerifiedDigest`、経路は `ContentDirectory`。互換の事実（`osm.compat.engineVersion` / `osm.compat.rootSchemaVersion`）は検証で読んだ manifest の値から作る。基準は contentSet と target が登録の検証済みの値、engine と root schema が `ContentManifestValidation` の定数（この runtime が受け付ける値）で、revision は固定しない。事実と基準を同じ定数から作ると判定が常に通るので、出所を分けている。
@@ -657,7 +694,7 @@ loader が成功として返す record の候補の identity は、その handle
 
 #### まだ保証しないこと
 
-- 供給元は登録した session の層（base と任意の上書き 1 つ、または単位の組）と、Editor の snapshot の Play の複製だけである。上書きを Play に載せる入口、Local / LAN の供給元は無い。要求の時点の install は、単位に分けた revision の session に単位の供給を付けた時だけで（上の「単位の追加」）、供給を作って付けるのは起動（単位の起動の key がある Editor の Play）と Play の検証の driver で、先読みは無い。
+- 供給元は登録した session の層（base と任意の上書き 1 つ、または単位の組と任意の上書き 1 つ）と、Editor の snapshot の Play の複製だけである。上書きを Play に載せる入口、Local / LAN の供給元は無い。要求の時点の install は、単位に分けた revision の session に単位の供給を付けた時だけで（上の「単位の追加」）、供給を作って付けるのは起動（単位の起動の key がある Editor の Play）と Play の検証の driver で、先読みは無い。
 - 要求の時点の追加の待ちには、取得と、発行中の native の load の終わり（追加の待ち）が入る。別の単位の並列の取得と、待ちを短くする最適化は無い。load の途中の登録は測っておらず、重ねない形で閉じているだけである。走っている組に後から合流した要求は、関係の無い単位の失敗を共有しうる。
 - 取得元（上の「取得元と取得」）の実装は手元の directory と HTTP（LAN）だけで、cloud の取得元、認証、取得の自動の再試行と途中からの再開は無い。Framework の調停は同時の取得を合流しない（合流は SampleGame の host の取得の操作と、要求の時点の追加の単位の供給の中だけにある）。取得元が持つ revision の一覧（head より多い物）と、互換でない head の下の古い互換な revision へ進むことも無い。
 - 契約に反して thread を塞ぐ取得元の呼び出しは、取得を止めないが、塞がれた thread はその呼び出しが戻るまで戻らない。永久に戻らない取得元を繰り返し呼んだ時の thread と資源の蓄積は保証せず、隔離や回収の仕組みは無い。`ContentOrigins.Directory` は UNC の path も拒まないが、file の操作が同期なので、SMB の失敗で thread pool の thread を長く塞ぎうる（速やかに Task を返す契約の外）。

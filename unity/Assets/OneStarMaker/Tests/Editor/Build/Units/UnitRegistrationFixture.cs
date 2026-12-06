@@ -49,12 +49,26 @@ namespace OneStarMaker.Tests.Editor.Build.Units
 
         internal static string Identity(string unit) => ContentRevisionIndex.UnitIdentity(Revision, unit);
 
+        /// <summary>単位の root に足す entry（索引の root と native の root の両方に入る）。表現を Full 以外にできる。</summary>
+        internal readonly struct ExtraRoot
+        {
+            internal ExtraRoot(string unit, string key, BuildContentKind kind, string representation, string guid)
+            { Unit = unit; Key = key; Kind = kind; Representation = representation; Guid = guid; }
+            internal string Unit { get; }
+            internal string Key { get; }
+            internal BuildContentKind Kind { get; }
+            internal string Representation { get; }
+            internal string Guid { get; }
+        }
+
         /// <param name="acquire">cache に取る単位（祖先は自動）。既定は全ての単位（u1 と u2）。</param>
-        internal static async Task<UnitRegistrationFixture> CreateAsync(IReadOnlyList<string>? acquire = null)
+        /// <param name="extra">単位の root に足す entry（既定は無し）。</param>
+        internal static async Task<UnitRegistrationFixture> CreateAsync(IReadOnlyList<string>? acquire = null, IReadOnlyList<ExtraRoot>? extra = null)
         {
             var root = Path.Combine(Path.GetTempPath(), "osm-s44b1-units", Guid.NewGuid().ToString("N").Substring(0, 10));
             var origin = Path.Combine(root, "origin");
-            var index = Publish(origin);
+            extra ??= Array.Empty<ExtraRoot>();
+            var index = Publish(origin, extra);
             var sha = ContentDeliveryFiles.Sha256(index);
             var fixture = new UnitRegistrationFixture(root, sha);
             var result = await ContentUnitAcquisition.AcquireAsync(
@@ -64,7 +78,12 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), result.Reason);
             foreach (var (name, _, roots) in Tree)
                 fixture.Natives[name] = new OverlayRegistrationFixture.LayerNative(name, fixture.Log)
-                    { Root = fixture.NewRoot(Identity(name), roots.Select(x => Entry(x.Key, x.Kind, x.Guid)).ToArray()) };
+                {
+                    Root = fixture.NewRoot(Identity(name), roots.Select(x => Entry(x.Key, x.Kind, x.Guid))
+                        .Concat(extra.Where(x => x.Unit == name).Select(x => x.Kind == BuildContentKind.Scene
+                            ? OverlayRegistrationFixture.SceneEntry(x.Key, x.Representation, x.Guid)
+                            : OverlayRegistrationFixture.ObjectEntry(x.Key, x.Representation, x.Guid))).ToArray())
+                };
             return fixture;
         }
 
@@ -114,15 +133,16 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             if (Directory.Exists(Root)) Directory.Delete(Root, true);
         }
 
-        internal static async Task WithAsync(Func<UnitRegistrationFixture, Task> body, IReadOnlyList<string>? acquire = null)
+        internal static async Task WithAsync(Func<UnitRegistrationFixture, Task> body, IReadOnlyList<string>? acquire = null,
+            IReadOnlyList<ExtraRoot>? extra = null)
         {
-            var fixture = await CreateAsync(acquire);
+            var fixture = await CreateAsync(acquire, extra);
             try { await body(fixture); }
             finally { await fixture.CleanupAsync(); }
         }
 
         // 単位の公開物（transport.json と content/payload.bin）と索引を取得元の root に書き、索引の bytes を返す。
-        private static byte[] Publish(string origin)
+        private static byte[] Publish(string origin, IReadOnlyList<ExtraRoot> extra)
         {
             var units = new List<ContentRevisionIndexUnitFile>();
             foreach (var (name, parent, roots) in Tree)
@@ -141,7 +161,10 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 units.Add(new ContentRevisionIndexUnitFile
                 {
                     name = name, parent = parent, identity = identity, manifestSha256 = ContentDeliveryFiles.Sha256(manifest), contentBytes = payload.Length,
-                    roots = roots.Select(x => new ContentTransportIndexEntry { logicalKey = x.Key, kind = x.Kind.ToString(), representation = "Full" }).ToArray()
+                    roots = roots.Select(x => new ContentTransportIndexEntry { logicalKey = x.Key, kind = x.Kind.ToString(), representation = "Full" })
+                        .Concat(extra.Where(x => x.Unit == name)
+                            .Select(x => new ContentTransportIndexEntry { logicalKey = x.Key, kind = x.Kind.ToString(), representation = x.Representation }))
+                        .ToArray()
                 });
             }
             var bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(new ContentRevisionIndexFile

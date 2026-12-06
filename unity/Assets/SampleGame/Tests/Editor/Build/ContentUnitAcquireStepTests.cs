@@ -36,7 +36,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             _world = new UnitRevisionWorld();
             _calls.Clear(); _opened.Clear(); _acquireRequests.Clear();
-            _unitRequest = null; _unitSource = null; _sources = null; _lastView = null; _sourcesOverride = null; _unitsOverride = null;
+            _unitRequest = null; _unitSource = null; _sources = null; _lastView = null; _sourcesOverride = null; _unitsOverride = null; _recordsOverride = null;
             _origin = new LoggedOrigin(ContentOrigins.Directory("samplegame-local-publish", _world.Origin));
         }
 
@@ -47,6 +47,9 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         private IContentArtifactSource Logged(string name, string root) => new LoggedSource(_opened, name, new LocalContentArtifactSource(root));
+
+        // 記録の写しの口の差し替え（null は製品の StoreUnitRecordsAsync を呼ぶ）。どちらも呼び出しを "records" と記録する。
+        private Func<ContentUnitRecordsResult>? _recordsOverride;
 
         private ContentAcquirePorts Ports(string pinPath = "") => new(
             () => null,
@@ -65,6 +68,12 @@ namespace SampleGame.Tests.Editor.Build
                 var result = await ContentUnitAcquisition.AcquireAsync(request, source, origins, store, token, progress);
                 _lastView = ContentAcquireLauncher.Progress;
                 return result;
+            },
+            (sources, store, index, budget, protectedUnits, token) =>
+            {
+                _calls.Add("records");
+                return _recordsOverride != null ? Task.FromResult(_recordsOverride())
+                    : ContentUnitAcquisition.StoreUnitRecordsAsync(sources, store, index, budget, protectedUnits, token);
             });
 
         private async Task<ContentAcquireOutcome> RunAsync(ContentAcquirePorts ports, string trigger = ContentAcquireTriggers.Manual)
@@ -104,7 +113,7 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(outcome.form, Is.EqualTo("units"));
             Assert.That(outcome.revision, Is.EqualTo(UnitRevisionWorld.Revision));
             Assert.That(outcome.manifestSha256, Is.EqualTo(_world.IndexSha));
-            Assert.That(_calls, Is.EqualTo(new[] { "acquire", "sources", "units", "save" }));
+            Assert.That(_calls, Is.EqualTo(new[] { "acquire", "sources", "units", "records", "save" }));
             Assert.That(_unitRequest!.IndexSha256, Is.EqualTo(_world.IndexSha));
             Assert.That(_unitRequest.Units, Is.EqualTo(new[] { "boot" }));
             Assert.That(_origin.Queries.Count(x => x == "(head)"), Is.GreaterThanOrEqualTo(1));
@@ -128,7 +137,7 @@ namespace SampleGame.Tests.Editor.Build
             _world.WriteHead();
             var outcome = await RunAsync(Ports(_world.WritePin(UnitRevisionWorld.Revision, _world.IndexSha)));
             Assert.That(outcome.state, Is.EqualTo("Acquired"), outcome.reason);
-            Assert.That(_calls, Is.EqualTo(new[] { "sources", "units", "save" }));
+            Assert.That(_calls, Is.EqualTo(new[] { "sources", "units", "records", "save" }));
             Assert.That(_origin.Queries.Where(x => x == "(head)"), Is.Empty, "revision を指定しない照会 0");
             Assert.That(_opened, Does.Contain("s0:" + UnitRevisionWorld.Revision + "/revision.json"));
             Assert.That(_unitRequest!.IndexSha256, Is.EqualTo(_world.IndexSha));
@@ -210,6 +219,69 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(ContentRevisionIndex.IsUnitIdentity(outcome.playRevision), Is.False, shape);
         }
 
+        // ─── 単位の記録の写し（上書きの計画が読む。組の取得の後に 1 回） ───
+
+        private ContentRevisionIndex Index() => ContentRevisionIndex.Read(_world.IndexBytes, _world.IndexSha);
+
+        private string[] UnitsWithoutRecord() => ContentUnitAcquisition.ReadUnitRecords(new ContentCacheStore(_world.Cache), Index())
+            .Where(x => x.Value == null).Select(x => x.Key).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+
+        [Test]
+        public async Task Acquired_SavesTheRecordOfEveryUnit_AfterTheSet_WithoutOpeningOtherUnitContent()
+        {
+            _world.WriteHead();
+            var outcome = await RunAsync(Ports());
+            Assert.That(outcome.state, Is.EqualTo("Acquired"), outcome.reason);
+            Assert.That(_calls.IndexOf("records"), Is.GreaterThan(_calls.IndexOf("units")), "組の取得の後");
+            Assert.That(UnitsWithoutRecord(), Is.Empty, "索引の全ての単位の記録が読める");
+            Assert.That(outcome.attempts.Single(x => x.stage == ContentAcquireLauncher.UnitRecordsStage).outcome, Is.EqualTo("Stored"));
+            Assert.That(outcome.warnings.Where(x => x.Contains("unit records")), Is.Empty);
+            AssertOnlyBootstrapPayloadsOpened();
+        }
+
+        [TestCase(ContentUnitRecordsState.Failed)]
+        [TestCase(ContentUnitRecordsState.Incomplete)]
+        [TestCase(ContentUnitRecordsState.Canceled)]
+        public async Task RecordsNotSaved_LeaveTheAcquisitionState_AndAreAWarningAndAnAttempt(object stateValue)
+        {
+            var state = (ContentUnitRecordsState)stateValue;
+            _world.WriteHead();
+            _recordsOverride = () => new ContentUnitRecordsResult(state, "fixture " + state, null, Array.Empty<ContentUnitRecordResult>());
+            var outcome = await RunAsync(Ports());
+            Assert.That(outcome.state, Is.EqualTo("Acquired"), "写しの失敗と取消は取得の状態を変えない");
+            Assert.That(_calls, Does.Contain("save"));
+            Assert.That(outcome.warnings.Any(x => x.Contains("unit records") && x.Contains(state.ToString())), Is.True, string.Join(" | ", outcome.warnings));
+            var attempt = outcome.attempts.Single(x => x.stage == ContentAcquireLauncher.UnitRecordsStage);
+            Assert.That((attempt.outcome, attempt.reason), Is.EqualTo((state.ToString(), "fixture " + state)));
+        }
+
+        [Test]
+        public async Task SetNotAcquired_SavesNoRecord()
+        {
+            _world.WriteHead();
+            _unitsOverride = () => new ContentUnitAcquisitionResult(ContentUnitAcquisitionState.UnitFailed, "fixture", null, Array.Empty<string>(),
+                Array.Empty<ContentUnitAcquisitionUnitResult>(), null);
+            var outcome = await RunAsync(Ports());
+            Assert.That(outcome.state, Is.Not.EqualTo("Acquired"));
+            Assert.That(_calls, Has.None.EqualTo("records"));
+            Assert.That(outcome.attempts.Where(x => x.stage == ContentAcquireLauncher.UnitRecordsStage), Is.Empty);
+        }
+
+        [Test]
+        public async Task AcquiringAgainAfterMissingRecords_SavesThem()
+        {
+            // 写しの欠けた cache（上書きの計画は記録の無い単位で止まる）から、取得の操作のやり直しで回復する。
+            _world.WriteHead();
+            _recordsOverride = () => new ContentUnitRecordsResult(ContentUnitRecordsState.Failed, "fixture", null, Array.Empty<ContentUnitRecordResult>());
+            await RunAsync(Ports());
+            Assert.That(UnitsWithoutRecord(), Is.Not.Empty, "bootstrap の組の外の単位は記録が無い");
+
+            _recordsOverride = null;
+            var again = await RunAsync(Ports());
+            Assert.That(again.state, Is.EqualTo("Acquired"), again.reason);
+            Assert.That(UnitsWithoutRecord(), Is.Empty);
+        }
+
         // (vi): 3 つのきっかけが同じ段を通る
         [Test]
         public async Task EveryTrigger_GoesThroughTheSamePortSequence()
@@ -225,7 +297,7 @@ namespace SampleGame.Tests.Editor.Build
                 sequences.Add(string.Join(",", _calls));
             }
             Assert.That(sequences.Distinct().Count(), Is.EqualTo(1), string.Join(" | ", sequences));
-            Assert.That(sequences[0], Is.EqualTo("acquire,sources,units,save"));
+            Assert.That(sequences[0], Is.EqualTo("acquire,sources,units,records,save"));
         }
 
         // (vii): 2 番目の source でだけ digest が合う

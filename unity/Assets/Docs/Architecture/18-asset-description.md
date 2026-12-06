@@ -192,7 +192,7 @@ root と依存閉包を照合し、欠損・衝突を build 前の構造化 issu
 `BuildContentRequest` に任意の単位の宣言 `BuildUnitLayout`（public、`OneStarMaker.Build.Selection`）を渡すと、coordinator は同じ選択・projection から、
 1 つの revision を単位ごとの正規の Content Directory に分けて build する。宣言の無い build は今の 1 directory の経路をそのまま通る（単位のために transport manifest の DTO・生成 root の serialize の欄・install の receipt に欄を足していない）。
 単位は配布・取得・install・登録の単位で、取得と登録の規則は [13 章](13-resource-system.md)「単位の索引と取得」「単位に分けた revision の登録」にある。
-Editor の Play の入口・起動の設定・SampleGame の宣言は単位を使わない（SampleGame は単位に分けていない）。
+Editor の Play の入口と起動の設定は単位に分けた revision を受ける（[35 章](35-declared-play-path.md)「単位に分けた revision の入口」、[04 章](04-app-startup.md#47-設定の読み込みappconfig) §4.7。単位の base に手元の上書きを重ねる計画は下の「上書きの build と逆引き」の「単位に分けた base」）。SampleGame の宣言は単位を持たない（SampleGame は単位に分けていない）。
 
 - **宣言:** 単位の木（単位の名前と親。親の無い単位は予約名 `common` の 1 つ）、bootstrap の単位、root（logical key と表現）→ 単位、asset の GUID → 持ち主の単位を持つ値である。
   core（Selection）は folder も SceneGraph も知らず、Unity を参照しない。BuildSystem を単独で使う利用者は宣言を自分で作って渡す。
@@ -320,6 +320,16 @@ Editor の Play の入口・起動の設定・SampleGame の宣言は単位を�
     読めない、file が欠けた・書き換わった）は null で、呼び手は build する。記録に無い file が増えただけでは拒まない。返す結果の preflight は前回の
     build の記録で、今回の分類と理由の正本は今回の計画である。鍵に入らない入力（script、project の設定、package）は既知の制約で、Framework の
     build の code の意味を変えた時は `KeyVersion` を上げる。
+  - **単位に分けた base（S4-4b-4）:** `ContentOverlayPlanner.Plan(ContentUnitOverlayBase, plan, snapshot, suppliedSceneKeys, overlayContentSet, artifactsRoot, declaration, requirements)` は、単位に分けて publish した revision を base にする
+    （`ContentUnitOverlayBase` は cache root・contentSet・target・revision（`.u.` の無い名前）・索引の digest）。base の読み方だけが違い、manifest を読んだ後の分類・逆引き・認め・再利用の規則は目的 build の overload と同じ芯を通る（目的 build の overload は今の読みの検査を芯の外で保つ）。
+    - **記録の和:** cache の索引の写しを索引の digest で照合し、全ての単位の記録（[13 章](13-resource-system.md)「単位の索引と取得」の「単位の記録の写し」。写しか installed の `transport.json` を索引の digest で照合し直した物）を 1 つの base の記録に合わせる（internal の `ContentUnitBaseRecord`）。
+      `sourceFiles` と `index` は和、`sourceClosure` は root と asset の和を取ってから group を振り直す（group の番号は単位ごとに振られ、同じ asset が単位ごとに別の group に入るのが正しい記録の形なので、group は比べない）。作った記録は今の閉包の記録の読みの検査にそのまま通す。
+      同じ path（大文字小文字を無視）の `sourceFiles` が単位の間で違う sha256、同じ GUID の asset が違う path、`index` の和が索引の root の和と違う、宣言の名前が単位の間で違う記録は `RecordInvalid`、どれかの単位の閉包の記録が版 0 なら `RecordMissing`、未対応の版なら `RecordUnsupported` の規則が当たる。
+      **単位の記録そのもの（`transport.json`）が無い・照合に合わない単位があれば、計画は例外で止まる**（`sourceFiles` も欠けるので、目的 build の版 0 と同じ分類にしない。理由に単位の名前を書く。S4-4b-4 より前の取得で作った cache はこの形になり、取得の操作をやり直せば写しが置かれる）。
+    - **base の identity:** （contentSet、revision、target、索引の digest、宣言の名前）。上書きの build はこれを root の上書きの印の 5 欄に書き、欄も型も足さない（`BaseManifestSha256` の欄は「base の revision の入口の file の SHA-256」と読み、目的 build なら `transport.json`、単位の revision なら `revision.json`）。
+      再利用の鍵も同じ identity から作るので、索引の digest が違えば再利用しない。登録の照合は [13 章](13-resource-system.md)「単位の base に重ねる上書き」。
+    - **起動の組:** 計画が `BuildRequired` の時だけ `ContentOverlayPlan.RequiredBaseUnits`（上書きの層より前に登録する単位。bootstrap の組とその祖先を含み、索引の登録の順）と、それを `,` で連ねた `UnitOverlayBaseUnitsValue`（起動の key の値。空にならない）を持つ。
+      導出の規則は [13 章](13-resource-system.md)「単位の base に重ねる上書き」の「起動の組」。目的 build の base と `NotRequired`・`UnbuildableOnly` の計画では null で、上書きの key を置かない。
   - **検出に現れないもの（既知の制約）:** 閉包が持たない依存（script、`Packages/`、import 時の依存、project の設定）。削除（消した asset は source の
     欠けになり、他の編集が当たれば作り直せない root になる）。記録の無い base で、依存の file だけが欠けた root と、既にある asset だけを指す root の
     宣言を手元で足した場合（後者は base にも上書きにも無い root になり、Play では解決の失敗になる。古い版は出ない）。build の間に書き換えて戻した

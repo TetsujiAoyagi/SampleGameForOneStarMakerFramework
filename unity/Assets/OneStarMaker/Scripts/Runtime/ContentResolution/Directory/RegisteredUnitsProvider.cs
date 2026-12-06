@@ -74,15 +74,26 @@ namespace OneStarMaker.Runtime.ContentResolution
             if (!TryMapKind(request.Kind, out var kind))
                 return NotFound();
             var units = _session.VerifiedUnits!;
+            // 上書きを重ねた単位の session: 層の解決（session と共有）が上書きの層を選んだ要求には候補を返さない。上書きの候補は
+            // 上書きの供給元（SourceKind が ContentOverlay）が返す。1 つの供給元から 2 種の候補を返すと resolver が捨てる。
+            var resolution = _session.ResolveEntry(request.LogicalKey, kind, request.Representation);
+            if (resolution.Layer != null && resolution.Layer.IsOverlay)
+                return new ValueTask<ContentAvailability>(new ContentAvailability(ContentAvailabilityStatus.NotFound,
+                    reason: "The overlay layer holds the entry for this request and was selected."));
             var unitName = units.Index.FindUnitOf(kind, request.LogicalKey, request.Representation);
             if (unitName == null)
                 return NotFound();
             string representation;
             if (_session.HasUnit(unitName))
             {
-                var entry = _session.ResolveEntry(request.LogicalKey, kind, request.Representation).Entry;
+                var entry = resolution.Entry;
                 if (entry == null) return NotFound();
                 representation = ContentEntryMatch.EffectiveRepresentation(entry.Representation);
+            }
+            else if (_session.OverlayLayer != null && resolution.UnregisteredUnit == null)
+            {
+                // 上書きを重ねた session で、解決が未登録の単位を指さない（上書きの Full で答える要求）。単位の候補を出さない。
+                return NotFound();
             }
             else
             {

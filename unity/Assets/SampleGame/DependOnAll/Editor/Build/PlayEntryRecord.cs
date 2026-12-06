@@ -161,6 +161,11 @@ namespace SampleGame.DependOnAll.Editor.Build
             public string indexSha256 = "";
             public string candidateSource = "";
             public string[] bootstrapUnits = Array.Empty<string>();
+            /// <summary>
+            /// 単位の base に上書きを重ねた Play で置いた、上書きの層より前に登録する単位の key（<c>content:unitOverlayBaseUnits</c>）の値。
+            /// 目的 build と上書きの無い Play では空。
+            /// </summary>
+            public string overlayBaseUnits = "";
             public bool variantProfileActive;
             // Runtime の log だけでは initializer の成功を判定できない。
             public string initializer = Unknown;
@@ -515,6 +520,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                     indexSha256 = Chosen(facts, plan)?.IndexSha256 ?? "",
                     candidateSource = Chosen(facts, plan)?.Source ?? "",
                     bootstrapUnits = Chosen(facts, plan)?.BootstrapUnits.ToArray() ?? Array.Empty<string>(),
+                    overlayBaseUnits = plan.Overlay is { RegistersOverlay: true } ? plan.Overlay.UnitOverlayBaseUnits ?? "" : "",
                     variantProfileActive = facts?.HasVariantProfile ?? false,
                     observing = observing,
                     acquisition = plan.Acquisition ?? new Acquisition(),
