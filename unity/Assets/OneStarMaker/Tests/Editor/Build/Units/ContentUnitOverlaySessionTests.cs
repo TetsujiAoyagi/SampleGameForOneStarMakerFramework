@@ -402,6 +402,50 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             finally { await w.CloseAsync(); }
         }, null, new[] { new F.ExtraRoot("u2", "TexU2", BuildContentKind.Object, "Whitebox", "d1000000000000000000000000000001") });
 
+        // ─── AC-E4: 経路 Built + open scenes の単位の route（上書きなし） ───
+
+        /// <summary>開いている Scene の複製の供給元の代わり。宣言した key にだけ、複製の由来と受け入れ根拠の候補を返す。</summary>
+        private sealed class SnapshotLikeProvider : IContentProvider
+        {
+            private readonly string _key;
+            internal SnapshotLikeProvider(string key) => _key = key;
+            internal int Finds;
+            public string Id => "test-snapshot";
+            public ContentSourceKind SourceKind => ContentSourceKind.EditorSnapshot;
+
+            public ValueTask<ContentAvailability> FindAsync(ContentRequest request, CancellationToken cancellationToken)
+            {
+                Finds++;
+                if (request.Kind != ContentKind.Scene || request.LogicalKey != _key)
+                    return new ValueTask<ContentAvailability>(new ContentAvailability(ContentAvailabilityStatus.NotFound));
+                return new ValueTask<ContentAvailability>(new ContentAvailability(ContentAvailabilityStatus.Available, new ContentCandidate(Id, SourceKind,
+                    request.LogicalKey, request.Kind, request.Representation, default, null, ContentAcceptanceBasis.OpenSceneSnapshot,
+                    ContentLoadPath.AlreadyLoadedScene)));
+            }
+        }
+
+        [Test]
+        public Task UnitRouteWithASnapshotProvider_PutsItFirst_OpenSceneKeysComeFromIt_OtherKeysFromTheUnits() => With(async w =>
+        {
+            w.Start("common", "boot");
+            var snapshot = new SnapshotLikeProvider("SceneU2");
+            Assert.That(RegisteredDirectoryRoute.TryCreate(w.Session, w.Assets, snapshot, out var route, out var reason), Is.True, reason);
+            Assert.That(route!.Policy.Providers.Select(x => x.Id), Is.EqualTo(new[] { "test-snapshot", RegisteredUnitsProvider.UnitsId }));
+
+            // 開いている Scene の key は複製から（u2 は未登録のまま、供給を呼ばない）。
+            var scene = await new ContentResolver().ResolveAsync(new ContentRequest("SceneU2", ContentKind.Scene, "Full"), route.Policy, CancellationToken.None);
+            Assert.That(scene.Candidate?.ProviderId, Is.EqualTo("test-snapshot"));
+            Assert.That(w.Supply.Records, Is.Empty);
+            Assert.That(w.Session.HasUnit("u2"), Is.False);
+
+            // 他の key は単位の供給元から（未登録の単位は供給が足す）。
+            var outcome = await route.Loader.LoadAssetAsync<Texture2D>(Asset("TexU2"), AssetOwner.Manual);
+            Assert.That(outcome.Record.Candidate.ProviderId, Is.EqualTo(RegisteredUnitsProvider.UnitsId));
+            Assert.That(w.Session.HasUnit("u2"), Is.True);
+            Assert.That(snapshot.Finds, Is.GreaterThanOrEqualTo(2), "複製の供給元は先頭で毎回 probe される");
+            w.Assets.Release(outcome.Handle);
+        });
+
         // ─── AC-R6: 解除の順と巻き戻し ───
 
         [Test]
