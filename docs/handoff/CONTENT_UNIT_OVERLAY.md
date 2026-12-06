@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-4。分け方の判断は §2.5）
-- status: `Phase B 完了`（Phase A revision 4 で凍結。動作確認で E1 が製品の観測まで届かず B へ差し戻し、B が case の出力先を直した。§6「動作確認」「差し戻しの修正」）
+- status: `動作確認 完了`（Phase A revision 4 で凍結。1 回目の動作確認で B へ差し戻し、B が case の出力先を直し、2 回目の動作確認は期待との差なし。§6。次はレビューの工程）
 - branch: `claude/content-unit-overlay`（`develop` の `0ab96e51` から切った。PR の base は `develop`）
 - implementation base commit: `163181e0`（`develop`、2026-12-06。Phase B の開始で branch に merge した。`0ab96e51` からの差は telemetry の file だけで、§3 の file に触れない）
 - implementation head commit: `3c401c0b`（前の head `07c4f6fa` から、実機の case の出力先だけを直した）
@@ -21,14 +21,13 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 動作確認（2 回目。B 以外の実行担当）。implementation head で driver を `pwsh -NoProfile -Command "& ./tools/s44b4-content-unit-overlay.ps1 -Only Build,E1 -RunId <id>"` で 1 回流し、E1 の (a)〜(c) の生の観測を §6「動作確認」へ足す（1 回目の観測は消さない）。差が無ければ次は発見 C と独立レビュー。この往復は B と発見 C の差し戻しの巡に数える。
-  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は上の欄。
-  - 読む範囲: 動作確認の既定（§0、§5、§6）。直した物は §6「差し戻しの修正」。
-  - 必要な権限: Unity の batch の起動（driver）、TestResults と外部 root（`D:\ovr\s44b4\`）への書き込み。Artifact Storage・資格情報は要らない。各 case の Unity は test の後に終了の stall に入りうる（§6「差し戻しの修正」の B の確認で 2 回とも入った）。results.xml の完成を見て、Harness README の手順で止め、note を残す。
-  - 停止規則: 凍結版の §2.7 と §4。Unity の終了の stall は Harness README の停止規則。
+  - 次の Phase・役割: レビューの工程（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#工程)）。発見 C と独立レビュー（C' の前半）を同じ head で並べて行う。発見 C は Anthropic Opus の新しい session、独立レビューは OpenAI（Codex CLI、`gpt-5.6-luna`、effort medium）の新しい session に blind の packet（凍結した Phase A、所見を含まない §6、`163181e0..3c401c0b` の完全 diff（`docs/handoff/` を除く）、head の tree、規則の写し）を渡す。進行役が両方を起こし、結果を §7・§8 に写し、両方の記録の後に突き合わせる。
+  - 次の作業（発見 C）: implementation head `3c401c0b` の構造・契約・凍結した失敗経路を見る（phase-c.md の発見 C）。§3 の責務マップと実際の配置・依存・寿命、§6 の B 適応の分類、§4 の Phase A へ差し戻す条件を照合し、`pwsh tools/contract-audit.ps1` を流す。GO の判定はしない。Unity の実行は再現が要る欠陥がある時だけ（範囲と理由を書く）。指摘は「阻害の指摘」（根拠の凍結条件か常時契約、位置、失敗の筋書き）と「後続の入力」に分け、最終メッセージに全部書く。
+  - 読む範囲: 発見 C は §0〜§8（SKILL.md の表の Phase C の行）。独立レビューは packet だけ。
+  - 必要な権限: 発見 C は担当の worktree の読み取りと contract-audit の実行（commit はしない）。Unity は再現が要る時だけ（Harness README の停止規則を先に読む）。Artifact Storage・資格情報は要らない。
   - 担当の起こし方（owner の指定、2026-12-06）: 残りの工程（動作確認・発見 C・独立レビュー・判定 C・証拠の監査）は進行役（差し戻しの B の session）が CLI を background で起動する（`claude -p` / `codex exec`。start_session のカードは使わない）。Claude の担当は Opus（Fable・Sonnet は使わない）。Codex は `-m gpt-5.6-luna` と effort medium だけ（Astra・Sol は使わない）。使う前に最小のプローブで確かめ、本番の log の冒頭に上限の行が無いことも確かめる。cursor-agent と cursor[bot] は使わない。担当の完了は result の行ではなく process の終了で待つ。
   - 非対話の前提: owner は答えられない。担当は確認を求めず、停止規則で止まる。他の担当を起こさない。HANDOFF を編集せず、commit・push・PR へのコメントをしない（HANDOFF への記録、push と PR #246 の状態ブロックの更新は進行役が行う）。結果は最終メッセージに全部書く。Bash の 1 回の呼び出しは 10 分までなので、Unity を伴う run は `Start-Process` で切り離し、10 分以内の前景の確かめ（results.xml の完成、record の行、process の生存）を繰り返して待つ。turn を終えると担当の session は終わるので、run の終わりを待たずに turn を終えない。
-  - 引き渡さないもの: 動作確認の会話、B の会話。
+  - 引き渡さないもの: 動作確認の会話、B の会話。独立レビューに発見 C の所見を渡さない（逆も同じ）。
 ### 実測の方法
 
 - base `0ab96e51` の main checkout（clean）で code と文書を読んだ。行数は `wc -l`。Unity は起動していない。
@@ -468,6 +467,19 @@ owner の依頼（2026-12-06）:「S4 系は判定 C で成功・失敗・分か
 - **確かめた事（T0・T1）:** `contract-audit` は違反 0 件。T1 は、変えた helper を使うのが `[Explicit]` の実機の case だけなので、起点 filter の EditMode ではなく driver を `-Only Build,E1 -RunId bdev-3c401c0b` で 1 回流した（B の開発の確認で、動作確認の代わりにしない）。Build は `results.xml` Passed、`rec/build.json` は `succeeded=True`・問題 0 件・`bootstrapUnits` は `common`・`Boot`。E1 は `results.xml` Passed、`rec/E1.jsonl` は 130 行で、`plan`・`overlay-build`（成功）・(a)〜(c) の `decision`・`installed`・`native`・`request-start`・`request-end` の行がある。合否は読んでいない（判定 C）。
 - **終了の stall:** Build と E1 の Unity は、どちらも test と log の完成の後に既知の終了の stall（thread 1 本で CPU 時間が増える）に入った。Harness README の確かめ方（command line・作成の時刻・親の `run-tests.ps1`）を満たしたので CIM の `Terminate` で止め、note を `base/<case>/1/forced-stop-note.txt` に置いた。強制終了した取得なので成功の証拠にしない。原因の調査はしていない（停止規則）。
 - 保存先: 主の worktree の `TestResults/scenario/s44b4/bdev-3c401c0b/` と外部 root `D:\ovr\s44b4\bdev-3c401c0b\`。状態: ローカル（未保存・未昇格）。
+
+### 動作確認（2 回目）
+
+- 対象 head: `3c401c0b`（implementation head）。checkout は引き継ぐ commit `21ad2203`（`3c401c0b` との差は HANDOFF だけ。`git diff --stat` で確認）。2026-12-06。
+- 実行担当・環境・コマンド: Phase B とも 1 回目の動作確認とも別の session（Anthropic Opus、`claude -p`）。同じ PC、基盤が用意した checkout X（Unity 6000.6.9f1）。`pwsh -NoProfile -Command "& ./tools/s44b4-content-unit-overlay.ps1 -Only Build,E1 -RunId opcheck2-21ad2203"` を `Start-Process` で切り離して起動（06:26:29〜06:38:07 UTC 頃）。
+- 生の観測（合否は書かない）:
+  - driver は `[s44b4] done` で終わった（終了コードは `Start-Process` のため取れていない）。`driver.jsonl` の `case-end` は Build・E1 とも `base=ok`・`failure=[]`、`terminationConfirmed` 真・`unityExitCodePresent` 真、restore の `gitStatusSame`・`headSame`・`indexClean` は全て真。
+  - results.xml: Build は `Passed`・total 1・asserts 0（約 125 秒）、E1 は `Passed`・total 1・asserts 0（約 41 秒）。
+  - 終了の stall: Build と E1 の Unity は、どちらも results.xml と log の完成の後に既知の stall（thread 1 本、CPU 時間が増える）に入った。Harness README の確かめ方を満たして CIM の `Terminate` で止め、note を `base/<case>/1/forced-stop-note.txt` に置いた。
+  - `rec/build.json`: `succeeded=True`・`problems=[]`・`bootstrapUnits=[common, Boot]`・`units` 5 件、revision・`indexSha256`・`wholeRevision` に値がある。
+  - `rec/E1.jsonl`: 130 行、最後は `case-end completed=True`。共通の段は `acquire`（Acquired、installed=Boot,common）、`unit-records`（common・Boot・Group・U2・U1 を Stored）、`plan` の単位の行（`requiredBaseUnits` と `unitOverlayBaseUnitsValue` はどちらも `common,Boot,Group,U1`、上書きの root は `Group:GroupData`・`U1:TexU1`）、`plan` の目的 build の行（どちらも null）、`overlay-build`（succeeded=True）。(a)〜(c) のどれにも `play-start`・`keys`・`decision`（kind=Units）・`onInstalled`・`installed`・`wired`・`native`・`request-start`・`request-end`・`batches`・`closed`・`play-end` の行がある。`installed` の bootstrap は (a)・(b) が `common,Boot,Group,U1`、(c) が `common,Boot,Group,U1,U2`。要求の結果は、TexU1（8x4、3 つの Play で同じ hash）と GroupData（`group-data-v2|222`）が (a)〜(c) とも `registered-content-overlay`、(b) の SceneU2 と TexU2（4x8）が `registered-content-units`（candidate は `...u.U2`）。`closed` は全て `sessionClosed=True`・`liveNatives=0`・`pendingRollback=False`。
+  - 保存先: 動作確認の worktree の `TestResults/scenario/s44b4/opcheck2-21ad2203/` と外部 root `D:\ovr\s44b4\opcheck2-21ad2203\`。状態: ローカル（未保存・未昇格）。
+- 検証経路の期待との差: なし。`未実施` の条件: なし。次はレビューの工程（発見 C と独立レビュー）。
 
 ### 中断の記録（rev.3 の Phase B、2026-12-06）
 
