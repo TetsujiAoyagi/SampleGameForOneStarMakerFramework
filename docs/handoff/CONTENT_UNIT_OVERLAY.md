@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-4。分け方の判断は §2.5）
-- status: `B 完了`（Phase A revision 4 で凍結。Phase B を終え、動作確認へ。§6）
+- status: `動作確認 完了`（Phase A revision 4 で凍結。動作確認で E1 が製品の観測まで届かず、B へ差し戻した。§6「動作確認」）
 - branch: `claude/content-unit-overlay`（`develop` の `0ab96e51` から切った。PR の base は `develop`）
 - implementation base commit: `163181e0`（`develop`、2026-12-06。Phase B の開始で branch に merge した。`0ab96e51` からの差は telemetry の file だけで、§3 の file に触れない）
 - implementation head commit: `07c4f6fa`
@@ -21,12 +21,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 動作確認（Phase B の後。B 以外の実行担当）。implementation head の checkout で driver `pwsh tools/s44b4-content-unit-overlay.ps1 -Only Build,E1` を 1 回流し、`rec/build.json` と `rec/E1.jsonl` から、E1 の (a)〜(c) が製品の観測まで届く（計画・上書きの build・起動・要求の開始と結果の行がある）かを確かめる。届かなければ driver と case の欠陥として B に戻す。値が §5 の期待と合うかの判断は判定 C の責任で、動作確認は答えを出さない。その後、発見 C と独立レビュー（`risk: high`）。
+  - 次の Phase・役割: Phase B（動作確認からの差し戻し）。§6「動作確認」の観測で、Build の case が `BuildContentCoordinator.Build` の出力先の検査で例外になり、E1 は Play を 1 つも始めずに終わった。driver と case を直し、T1 で触った所を確かめて B の出口へ。その後、動作確認（B 以外の実行担当。driver `-Only Build,E1` を 1 回）をもう一度行う。この往復は B と発見 C の差し戻しの巡に数える。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は上の欄。
-  - 読む範囲: 動作確認の既定（§0、§5、§6）。§6 の新しい事実（索引の単位の並びと R-B・R-E の key の値の読み、`TexCommon` を root にした map）は判定 C も読む。
-  - 必要な権限: Unity の batch（実機の検証の基盤が checkout X を用意する）と repo の読み。Artifact Storage・資格情報は要らない。
+  - 読む範囲: 差し戻しの B の既定（§0〜§8）。観測は §6「動作確認」。
+  - 必要な権限: Unity の Editor の compile の確認と T1（起点 filter）、repo の書き込み。Artifact Storage・資格情報は要らない。
   - 停止規則: 凍結版の §2.7 と §4。Unity の終了の stall は Harness README の停止規則。
-  - 引き渡さないもの: Phase B の会話。
+  - 引き渡さないもの: 動作確認の会話。
 ### 実測の方法
 
 - base `0ab96e51` の main checkout（clean）で code と文書を読んだ。行数は `wc -l`。Unity は起動していない。
@@ -444,6 +444,18 @@ owner の依頼（2026-12-06）:「S4 系は判定 C で成功・失敗・分か
   - AC-X1: `ContentUnitOverlayCases`（driver）。
 - **未実施:** 全 EditMode 回帰（T2）と実機の case（T3）は判定 C。動作確認（E1 を 1 回、B 以外の実行担当）は次の担当。`docs-audit` は B の出口で流した（下の「検証」）。
 - **作業の保存:** branch `claude/content-unit-overlay`（PR #246）。WIP の branch `claude/content-unit-overlay-b-wip` は取り込んだので要らない（消すのは Phase D の後始末）。
+
+### 動作確認
+
+- 対象 head: `07c4f6fa`（implementation head）。checkout は引き継ぐ commit `78b5b1a5`（`07c4f6fa` との差は HANDOFF だけ）。2026-12-06。
+- 条件ごとの実行担当・環境・実行したコマンド: E1 の (a)〜(c) の製品の観測への到達。実行担当は Phase B と別の session（B の会話を持たない）。同じ PC、基盤が用意した checkout X（Unity 6000.6.9f1）。コマンドは `pwsh -NoProfile -Command "& ./tools/s44b4-content-unit-overlay.ps1 -Only Build,E1 -RunId opcheck-78b5b1a5"`（先に `pwsh -File` で `-Only Build,E1` を渡した 1 回は、値が 1 つの文字列になり、基盤が `-Only` に case の列に無い名前があると返して exit 1。Unity は起動していない）。
+- 生の観測（合否は書かない）と保存先・状態:
+  - driver は exit 0。Build（03:42:53〜03:47:34 UTC）と E1（03:47:35〜03:48:13 UTC）の Unity は、どちらも `terminationConfirmed` 真、終了コードあり、restore で git status・HEAD が同じ、index が clean。results.xml は両方とも `result="Passed"`・`asserts="0"`（Build 0.13 秒、E1 0.07 秒）。
+  - `rec/build.json`: `succeeded=false`、`revision`・`indexSha256`・`wholeRevision` は空、`units` と `bootstrapUnits` は空配列。`problems` は 1 件: `build case failed: System.ArgumentException: Output root must be inside artifacts/bs2b or TestResults/bs3-fixture.`（`BuildContentCoordinator.Build` の `BuildContentCoordinator.cs:54`。`ContentUnitOverlayCases.Build` の `ContentUnitOverlayCases.cs:90` が呼ぶ）。case の外部 root（`S44B4_ROOT`）は `D:\ovr\s44b4\<run id>\units`。
+  - `rec/E1.jsonl`: 3 行だけ。`case-start`、`build-record`（`succeeded=False`、revision などは空）、`case-end`（`completed=True`）。`plan`・`overlay-build`・`decision`・`native`・`request-start`・`request-end` の行は無く、(a)〜(c) の Play の行も無い。
+  - 保存先: 主の worktree の `TestResults/scenario/s44b4/opcheck-78b5b1a5/`（`driver.jsonl`、`evidence/Build/1/build.json`、`evidence/E1/1/E1.jsonl`、`base/<case>/1/runner-1/` の unity.log・results.xml・step.json）。状態: ローカル（未保存・未昇格）。
+- 検証経路の期待と違う観測と、B への差し戻し: 期待（引継ぎ票: E1 の (a)〜(c) に計画・上書きの build・起動・要求の開始と結果の行がある）と違う。E1 は製品の観測まで届かない。driver と case の欠陥として B へ差し戻した。原因の調査と再実行はしていない。
+- `未実施` の条件と理由・担当: なし（E1 を 1 回流した。届かなかったことが観測）。
 
 ### 中断の記録（rev.3 の Phase B、2026-12-06）
 
