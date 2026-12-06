@@ -5,9 +5,9 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-4。分け方の判断は §2.5）
-- status: `B`（Phase A revision 3 で凍結。Phase B の前）
+- status: `A`（Phase A revision 3 で凍結した後、Phase B が本文と code の衝突を見つけて中断。revision 4 の前。§6）
 - branch: `claude/content-unit-overlay`（`develop` の `0ab96e51` から切った。PR の base は `develop`）
-- implementation base commit: `0ab96e51`（`develop`、2026-12-06。S4-4b-3 の merge（PR #243）の後）。Phase B は開始の時の `develop` に base を取り直す（§4）
+- implementation base commit: `163181e0`（`develop`、2026-12-06。Phase B の開始で branch に merge した。`0ab96e51` からの差は telemetry の file だけで、§3 の file に触れない）
 - implementation head commit: `未固定`
 - A3 凍結記録: 承認者 owner（root）、2026-12-06、対象 Phase A revision 3（この記録を含む commit の本文）。根拠: PR #246 の外部計画レビュー 2 巡目が blocker なしで凍結を推奨し、その局所の補完 2 件（§2.7 の E1 の表の行と既定の出口、record の逐次の書き方）と照合の試行の読みの分かれ（§5.1）を本文で閉じた。owner がチャットで「Blocker なし、凍結しよ」と指示した
 - risk: `high`（program の行のまま。公開の口（`ContentUnitAcquisition`・`ContentOverlayPlanner`）に member を足し、起動の設定の契約（key の排他と新しい key）を変え、session の層・影・解除の順と、gate の延長に上書きの層を足す）
@@ -20,11 +20,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。開始の時に `develop` に base を取り直し（§4）、§4 の順序で D-1〜D-11 を実装し、§5 の offline の test と実機の case の driver（`tools/s44b4-content-unit-overlay.ps1`、`ContentUnitOverlayCases`）と record の書き方（JSON Lines の逐次の追記）を作る。
+  - 次の Phase・役割: Phase A revision 4（A1 の修正 → 影響する観点の再レビュー → A3 → owner の凍結）。§6 の「新しい事実」の衝突（`content:unitOverlayBaseUnits` の明示の空文字は Play の入口の環境変数で運べない）を本文で閉じる。担当の提案は §6 にある。凍結の後は Phase B を local の WIP（§6「作業の保存」）から続ける。
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は `未固定`。
-  - 読む範囲: 本書の全節。§5.1 は採否の経緯で、実装の正は §2〜§5 の本文。
-  - 必要な権限: repo の読み書きと commit・push（branch `claude/content-unit-overlay`、PR #246）。Unity Editor のコンパイル確認と対象を限定した Editor 操作はしてよい（osm-unity-editor）。Unity の batch test と実機の case の実行・判定は判定 C の責任で、B は実行しない。Artifact Storage・資格情報は要らない。
-  - 停止規則: §4 の差し戻しの条件（§3 に無い公開の型・member・状態・依存・asmdef の参照が要る、D-5 の R が閉包の和から決まらない、起動の段で供給を待てない）か、本文と code・他の文書が衝突した時は実装を止めて Phase A に戻す。新しい事実は先に分類する（phases-and-handoff.md「新しい事実の分類」）。B の出口で commit・push し、§0 の implementation head と票を書き、PR の状態ブロックを更新する。次の担当は動作確認（§5「操作・実行時・目視の検証経路」の E1 を 1 回、B 以外の実行担当）。
+  - 読む範囲: 本書の全節（§6 を先に）。
+  - 必要な権限: repo の読み書きと commit・push（branch `claude/content-unit-overlay`、PR #246）。Unity・Artifact Storage・資格情報は要らない。
+  - 停止規則: rev.4 で変えるのは §6 の衝突に触れる本文（D-6 の判定の表と値、D-10 の値の関数、§5 の R-A〜R-F の key の値、AC-R5 (b) の対照、AC-E2）と、§6 の B 適応を本文へ写すことだけ。それ以外の決定を変える必要が出たら、変える理由を A3 の採否に書く。
   - 引き渡さないもの: 照合の試行の script と合成の record（凍結の前の版に対して作った物。判定 C は凍結版から書き直す）。
 ### 実測の方法
 
@@ -394,7 +394,19 @@ owner の依頼（2026-12-06）:「S4 系は判定 C で成功・失敗・分か
 
 ## 6. Phase B 実装結果
 
-未着手。
+- 状態: 中断（2026-12-06。Phase A revision 4 へ差し戻し）。担当: Claude Opus 5.5、本 session。
+- base の取り直し: `origin/develop` の `163181e0` を branch に merge した（§0）。
+- **新しい事実（分類: A 再開。凍結した起動の設定の契約（fail-closed の key の組）の変更が要る）:** Play の入口が Play へ値を渡す口は process の環境変数だけで（`ContentDeliveryPlayBridge` が `Environment.SetEnvironmentVariable` で置く）、空文字を置くと変数が消える。実測: Unity 6000.6.9f1 の Editor（Mono 6.13）で、変数に `x` を置いた後に空文字を置くと `GetEnvironmentVariable` は null を返し、`GetEnvironmentVariables` にも無い（`PurposeLaunchSettings.SnapshotPlay` のコメントの観測と同じ）。D-6 は `content:unitOverlayBaseUnits` の明示の空文字を「残りなし」と読み、欠けを `Rejected` にするので、起動の組が bootstrap の組だけの計画（§5 の R-D、bootstrap の単位の閉包にだけある asset の編集）では、入口が空文字の key を置いても起動では key の欠けになり、起動の失敗になる。fail-closed なので誤った版は出ないが、目的の「操作を変えずに Play」がこの計画で成り立たない。判定 C の実機の case は `DecideFromValues` に値を直接渡すので、この欠けを観測しない。
+- **衝突する本文:** D-6 の判定の表の「在る。空文字か正しい列」、D-10 の `UnitOverlayBaseUnitsValue` の「残りが無ければ空文字」、§5 の R-D の「key の値は明示の空文字」、AC-R5 (b) の明示の空文字の対照、AC-E2。
+- **担当の提案（rev.4 で決める）:** key の値を起動の組そのもの（`RequiredBaseUnits`。bootstrap の組を含み、登録の順）にして、値が空にならない形にする。`Decide` は空文字・空の要素・重複を拒み、`Install` は値が bootstrap の組を全て含み、全ての単位が索引にあることを native の登録の前に確かめ、値から bootstrap の組を除いた単位を順に供給で足す。「欠けを空と読まない」と判定の表の他の行は変えない。
+- **B 適応として記録する物（rev.4 の本文へ写す）:**
+  - `ContentOverlayPlayConfig` は `OneStarMaker.Editor` にあり `OneStarMaker.Build.Content` を参照しない（asmdef の参照は足さない）。値の関数は計画の型を受けられないので、計画の `RequiredBaseUnits` と bootstrap の組を受ける（`UnitOverlayBaseUnitsValue(IReadOnlyList<string>?, IEnumerable<string>)`）。入口と実機の case が同じ関数で値を作る点（rev.2 の C-5）は変わらない。
+  - D-6 の表の「索引に無い単位・bootstrap の組の単位」は、索引を読む `Install` が native の登録の前に拒む（外部計画レビュー 2 巡目の B2-3）。`Decide` は形（空の要素・重複・単位の名前の形）だけを拒む。
+  - `onInstalled` を受けた呼び手が session を所有するので、(2) の失敗の後始末（close と、close の解除の失敗の時の Play 停止の解除と巻き戻しの保留）は呼び手（initializer の今の起動の失敗の経路）が行い、`Install` は閉じない。`onInstalled` を渡さない呼び手では `Install` が閉じる。
+  - 層を足す口の member の検査（`ContentOverlaySessionTests`・`ContentUnitSessionTests` の既存の test）に `AppendOverlayInSection`・`AppendOverlay` を足した（D-7 が足す口）。
+  - D-4 の照合は今の値を受ける `FindMismatch` の overload を使い、新しい overload を作らない（A-7 のとおり）。
+- **実装の進み（WIP。implementation head は固定していない）:** D-2（記録の写し）、D-3〜D-5（記録の和・R・Planner の単位の overload・`RequiredBaseUnits`）、D-7〜D-9（上書きの層・影・解決・route）、D-6（`Decide`・`Install`・initializer の配線と `FormatWired`）と、それぞれの offline の test を書いた。D-10 は `ContentUnitAcquireStep` の写しの段だけで、入口の判定・上書きの段・record、実機の case と driver は未着手。Editor のコンパイルは通った（2026-12-06）。Unity の test は流していない（B は流さない）。`contract-audit` は WIP では流していない。
+- **作業の保存:** local の branch `claude/content-unit-overlay-b-wip`（push していない。この PC だけにある）。
 
 ## 7. Phase C
 
