@@ -614,3 +614,11 @@ owner の依頼（2026-12-06）:「S4 系は判定 C で成功・失敗・分か
 - 機械検査: `docs-audit` errors 0（警告 3 は検査 3 の harvest の頃合い。本書の削除で 1 件減る）、`contract-audit` errors 0。
 - 後始末の残り（マージの後）: WIP の local branch `claude/content-unit-overlay-b-wip`（`10caeb5a`）は §6 のとおり取り込み済みだが `claude/content-unit-overlay` の祖先ではないので、`git branch -d` では消えない。判定 C・動作確認の worktree（`osm-s44b4-dc`・`-op`・`-ja`・`-jb`・`-j2`・`-jd`、どれも clean・detached）と検証用の checkout X は進行役の後始末。
 - 人間に返す事項: マージの判断だけ（未決事項 なし）。
+
+### 外部実装レビュー（owner の依頼、2026-12-06）
+
+- 対象: Phase A revision 5、implementation head `adb83054`（PR head `a492dd79`。HANDOFF が残った head で受けた）。PR #246 のコメント（2026-12-06T14:47Z）。静的な確認で、ローカル固定の evidence bundle の取得と Unity の実行はしていない（C・C' の証拠の独立の再監査ではない）。
+- 結論（レビューの記述）: 主設計を支持。Phase C の GO を覆す主要な欠陥は見つからない。Phase D の harvest と、下の指摘 1 の局所の整理を経てマージを推奨。A0/A1 への差し戻し・追加の分割・実機 E1〜E4 の全面の再実行は求めない。
+- **指摘 1（P2）:** `ContentCacheStore.WriteUnitRecords` は 1 つの予約の後に file ごとに置き換えるので、途中の IO の失敗で先の写しが残るが、`ContentUnitRecordsState.Failed` は「どの写しも置いていない」と書く。`StoreUnitRecordsAsync` の取消の検査は source を読む前だけ。部分の保存は digest の照合で整合を壊さず再取得で回復するので、複数 file の巻き戻しは過剰。契約と結果の文面を合わせ、書き込みの直前を最後の取消の点にする。**採否: 後続（owner が「後続が妥当」と決めた）。** program の「S4-4b-4 から移送した入力」の S4-3c-2 の項へ送った。13 章の harvest は、Phase D の担当が実装の文面どおり「IO の失敗でも置かない」と写していたので、観測どおり（IO の失敗では検証済みの写しが残りうる、最後の取消の点）に直し、「まだ保証しないこと」に足した。
+- **指摘 2（Phase D）:** 実証済みと後続への入力を分ける（13・18・35 章の契約、program §8 の S4-4b-4 の表示、S4-4b-5 の受け入れ条件として実際の Play ボタンの 2 経路と S4-4b-4 の完了を前提に、検証基盤の後続の入力）。**採否: 採用（Phase D の harvest で扱った）。** 進行役が harvest を照合した: 13 章に digest の意味（単位の base では索引の SHA-256）・起動の組と順・metadata の費用（全単位の `transport.json` を読む）・後から足す単位の制約、18・35 章の介入と record、program §8 の S4-4b-4 を完了、「S4-4b-4 から移送した入力」の S4-4b-5 の (1) に実際の Play ボタンの 2 経路、次の判定 C の行に検証基盤の入力（digest の Play ごとの実測、並行の Unity の干渉、`Install` の失敗の連鎖、台帳の snapshot、driver の終了コード）があった。足りなかった S4-4b-5 の行の開始の条件に、S4-4b-4 の Phase D を足した。
+- 回帰: 文書と program だけの変更なので取り直しは無い（flow.md の「`docs/` と HANDOFF だけの変更は何も取り直さない」）。
