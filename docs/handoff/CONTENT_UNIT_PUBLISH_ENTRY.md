@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-7。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PUBLISH_ENTRY` に決めた）
-- status: `D`（判定 C 完了。次は Phase D）
+- status: `D`（判定 C GO・外部実装レビュー阻害なし。Phase D の保存・引渡し確認と harvest は §9 に済んだ。owner がマージを指示した）
 - branch: `claude/content-unit-publish-entry`（`develop` の `2058ea2a` から切った。PR の base は `develop`）
 - implementation base commit: `2058ea2a`（`develop`、2026-12-07。S4-4b-4 のマージの後）
 - implementation head commit: `5efbe4b78dd47c7a586584b6ba9e8d431d05bc48`
@@ -17,9 +17,10 @@
 - harvest to: [18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「配信用 transport の公開境界」（単位の revision を出す入口の契約）と §4「単位に分けた build」、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位の索引と取得」の記録の写しの保存の契約と「まだ保証しないこと（単位の記録の写しの保存）」、program §8 の S4-4b-7 の行・§5.3 の結論・「S4-4b-4 から移送した入力」の S4-3c-2 の項（記録の写しの保存の失敗の契約）
 - Phase A snapshot の取得案内・状態: 不要（A3 凍結 script・機械向けの期待値 file を置かない。判定 C の答えは test の結果と §5 の誤った実装の patch の検査で、patch は判定 C が凍結版の本文から書く）
 - Phase B result snapshot の取得案内・状態: 不要（implementation head の commit で固定する。stage を使わない）
-- evidence bundle の取得案内・状態: 判定 C の bundle（1 つ。task `content-unit-publish-entry`）はローカル固定済み（未昇格）。取得案内は owner の手元の取得案内の置き場（git 管理外）にあり、判断担当の別 session が案内の reference と期待 hash で fetch し、228 file の hash の一致と中身の閲覧を確かめた
+- evidence bundle の取得案内・状態: 確認済み（ローカル固定、未昇格。§9）。判定 C の bundle（1 つ。task `content-unit-publish-entry`）。取得案内は owner の手元の取得案内の置き場（git 管理外）にあり、判断担当の別 session が案内の reference と期待 hash で fetch し、228 file の hash の一致と中身の閲覧を確かめた
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
+  - **Phase D（2026-12-07）:** 外部実装レビュー（PR #248 のコメント）は阻害なし。owner が会話で Phase D・マージ・後始末を指示した。保存・引渡し確認と harvest は §9 に済んだ。本書は harvest の後に削除する（同じ branch の次の commit）。
   - **Phase B の完了（2026-12-07）:** 実装・test・§6 を 1 つの commit で切った（引継ぎ票の (b)。implementation head は上の欄の commit）。進行役が push し、PR の状態ブロックを更新した。
   - **発見 C の完了（2026-12-07）:** 阻害の指摘なし（§7）。B への差し戻しは 0 巡。
   - **判定 C の完了（2026-12-07）:** 実行担当と判断担当を別 session で行い、判断担当の記録を §7 に写した。判定 evidence を取った implementation head はローカルの軽量 tag `evidence/content-unit-publish-entry/1`（push しない）で到達可能に保つ。
@@ -437,4 +438,25 @@ enum の値の順は契約にしない（整数で比べる使い手を作らな
 
 ## 9. Phase D
 
-未着手。
+### 外部実装レビュー（2026-12-07、PR head `b498a048`）
+
+- 結論: 阻害の指摘なし。判定 C の GO を支持し、Phase D へ進むことを推奨（全文は PR #248 のコメント）。外部のレビューは bundle を直接閲覧・再実行しておらず、証拠の監査の代わりではない（レビュー自身がそう書いた）。
+- 非阻害 1 件: `ContentUnitRelease` の comment の「後から書いた方が勝つ」が、入口全体の並行を安全と誤読させうる。build の workspace を共有し Full の build が中身を消すので、host が直列にする前提と、取得元の root の包含の検査が正規化した字面だけで別名を解決しないことを公開の契約に残す。採った: comment を head の書き手の競合に限る文に直し（製品の振る舞いは変えない comment だけの変更で、[取り直し](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容)の範囲は無い）、18 章「単位に分けた revision を出す入口」の「並んだ呼び出し」と program の「S4-4b-7 から移送した入力」の S4-4b-5 の (2) に書いた。
+
+### Evidence の保存・引渡し確認（2026-12-07）
+
+- 判定 C の bundle: 取得案内（main checkout の git 管理外の `docs/agents/evidence-guides/`）の reference と期待 packageSha256 で、非仮想化の pwsh から別 process の `fetch` を実行し `passed`。MANIFEST の 228 file の SHA-256 を全て照合して一致し、`run-summary.md` を読めた。状態: **確認済み**（ローカル固定、未昇格）。
+- 未保存分: 無い。発見 C の記録の全文は bundle と PR のコメント、判断担当の答えと受容の判断は §7（git 履歴）、結論と後続は harvest 先と program に移した。B の T1 の run（B の作業 tree の `TestResults`）は判定の入力にしていないので保存しない。
+- 昇格しない理由: 読み手は同じ PC・同じ Windows ユーザーの session と owner で、Cloud・別 host の読み手も owner の昇格の指示も無い。保持は Storage の条件（task の終了 + 30 日）。
+- Evidence の日次清掃 job: `evidence schedule status` が `passed`（登録あり、次回 2026-12-08 03:00）。job 自身の前回の結果は `partial`（blocked 14、OS の lastResult 2）で、この確認の基準の外なので直していない。
+
+### harvest（2026-12-07）
+
+- 18 章: §4「単位に分けた build」に出す入口への参照、「配信用 transport の公開境界」に「単位に分けた revision を出す入口」（受け付け・段の順と結果・head・並んだ呼び出し・確かめた範囲）。head の段落の「今の呼び手は test だけ」を直した。
+- 13 章: 「単位の索引と取得」に「記録の写しの失敗と取消」を足し、「まだ保証しないこと（単位の記録の写しの保存）」を消した（掃除の失敗の経路の「まだ保証しないこと」は S4-3c-2 のまま残す）。
+- program: §8 の S4-4b-7 の行を完了に、§5.3 に結論、「S4-4b-3 から移送した入力」の S4-4b-7 の項と CP-F1・CP-F5 の (1)(3)、「S4-4b-4 から移送した入力」の S4-4b-7 の項を閉じ、「S4-4b-7 から移送した入力」と U11 の (aw)（発見 C の N3・N4）を足した。`docs/README.md` に段落を足した。
+- 発見 C の N1（M-14 の filter）は判定 C が従ったので後続にしない。N2 は D-7 の範囲内。
+
+### マージの判断
+
+- owner（2026-12-07、会話）:「外部レビューしてblockerなし phaseDやってマージして後始末して」。

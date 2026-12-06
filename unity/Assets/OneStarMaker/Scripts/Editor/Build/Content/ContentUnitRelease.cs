@@ -63,7 +63,9 @@ namespace OneStarMaker.Editor.Build.Content
     /// <para>
     /// 段の例外は結果に入れて返す。外へ投げるのは呼び手の誤りだけ: 引数の検査と、build の段が投げる <see cref="ArgumentException"/>
     /// （coordinator の出力の root・contentSet の誤り）。log と Editor の UI は出さない（batch mode の CI から呼べるように。log は呼び手が結果から出す）。
-    /// lock は持たず、同じ取得元の root へ並んだ呼び出しは head の書き手と同じく後から書いた方が勝つ。
+    /// lock は持たない。同じ取得元の root への head の書き込みは、head の書き手と同じく後から書いた方が勝つ（head の書き手の競合の話に限る）。
+    /// build の workspace は同じ artifacts root・contentSet の呼び出しで共有され、Full の build がその中身を消すので、
+    /// 同じ workspace を使う呼び出しを並行させない（host が直列にする）。取得元の root と workspace の重なりの検査は正規化した path の字面だけで、別名は解決しない。
     /// </para>
     /// </remarks>
     public static class ContentUnitRelease
