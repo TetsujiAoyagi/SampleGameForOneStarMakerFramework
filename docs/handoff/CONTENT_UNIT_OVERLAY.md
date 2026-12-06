@@ -5,12 +5,12 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-4。分け方の判断は §2.5）
-- status: `A`（Phase A revision 3 で凍結した後、Phase B が本文と code の衝突を見つけて中断（§6）。revision 4 の A3 統合案まで済み、owner の凍結待ち（§5.1「Phase A revision 4」））
+- status: `B`（Phase A revision 4 で凍結。Phase B は local の WIP から続ける。§6）
 - branch: `claude/content-unit-overlay`（`develop` の `0ab96e51` から切った。PR の base は `develop`）
 - implementation base commit: `163181e0`（`develop`、2026-12-06。Phase B の開始で branch に merge した。`0ab96e51` からの差は telemetry の file だけで、§3 の file に触れない）
 - implementation head commit: `未固定`
-- A3 凍結記録（revision 4）: 未凍結（owner の承認待ち）
-- A3 凍結記録（revision 3。revision 4 の凍結で置き換わる）: 承認者 owner（root）、2026-12-06、対象 Phase A revision 3（この記録を含む commit の本文）。根拠: PR #246 の外部計画レビュー 2 巡目が blocker なしで凍結を推奨し、その局所の補完 2 件（§2.7 の E1 の表の行と既定の出口、record の逐次の書き方）と照合の試行の読みの分かれ（§5.1）を本文で閉じた。owner がチャットで「Blocker なし、凍結しよ」と指示した
+- A3 凍結記録: 承認者 owner（root）、2026-12-06、対象 Phase A revision 4（A3 統合案 `20f839f5` の本文。この記録を含む commit が凍結版）。根拠: 影響する観点の再レビュー 2 件が阻害 0 件、非阻害 8 件を採用（§5.1「Phase A revision 4」）。owner がチャットで「いや後続でいいよ、今の案で凍結しよ」と指示した（「後続」は Play 1 回分の config の層。§2.8）。外部計画レビューの 2 巡目の形で rev.4 の差分を読むことはしない
+- 前の凍結: Phase A revision 3（owner、2026-12-06、commit `03739b3e`）。Phase B が §6 の衝突で中断し、revision 4 で置き換えた
 - risk: `high`（program の行のまま。公開の口（`ContentUnitAcquisition`・`ContentOverlayPlanner`）に member を足し、起動の設定の契約（key の排他と新しい key）を変え、session の層・影・解除の順と、gate の延長に上書きの層を足す）
 - owner: root（依頼者）
 - created: 2026-12-06
@@ -21,11 +21,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A revision 4 の凍結（owner の承認）→ Phase B。凍結の担当は owner の承認の事実を上の「A3 凍結記録（revision 4）」に書き、凍結版を commit する（外部計画レビューの 2 巡目の形で rev.4 の差分を読むかは owner が決める）。Phase B は local の WIP（§6「作業の保存」）から続け、rev.4 の本文に合わせて WIP の値の関数を `ContentOverlayPlan.UnitOverlayBaseUnitsValue` に置き換え（D-10、D4-6）、上書きの設定のある `Install` で `onInstalled` を必須にする（D-6、D4-5）。
-  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は `未固定`。
-  - 読む範囲: 凍結の担当は §5.1「Phase A revision 4」と、そこに挙げた本文の箇所。Phase B は既定（§0〜§5。§6 も読む）。
-  - 必要な権限: repo の読み書きと commit・push（branch `claude/content-unit-overlay`、PR #246）。凍結に Unity は要らない（Phase B の Unity の要否は Phase B の規則に従う）。Artifact Storage・資格情報は要らない。
-  - 停止規則: 凍結の前に本文を変える必要が出たら、変える理由を §5.1「Phase A revision 4」の採否に足す。Phase B は凍結版の §4 の差し戻しの条件に従う。
+  - 次の Phase・役割: Phase B（実装）。local の branch `claude/content-unit-overlay-b-wip` の WIP（§6「作業の保存」）から続け、凍結版を branch に取り込んでから進める。WIP の値の関数を `ContentOverlayPlan.UnitOverlayBaseUnitsValue` に置き換え（D-10、§5.1 の D4-6）、上書きの設定のある `Install` で `onInstalled` を必須にし（D-6、D4-5）、D-6 の表の値の形と `Install` の検査を rev.4 の本文に合わせる。その後に §4 の残り（D-10 の入口、実機の case と driver）へ進む。
+  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR の状態ブロックで渡す）。implementation head は `未固定`。B は上の A3 凍結記録（対象 revision 4）と、この票の次担当 B を照合してから始める。
+  - 読む範囲: 既定（§0〜§5）と §6（中断の記録と WIP の進み）。
+  - 必要な権限: repo の読み書きと commit・push（branch `claude/content-unit-overlay`、PR #246）。Unity の要否は Phase B の規則（flow.md の T1）に従う。Artifact Storage・資格情報は要らない。
+  - 停止規則: 凍結版の §4 の差し戻しの条件に従う。
   - 引き渡さないもの: rev.3 の照合の試行の script と合成の record、rev.4 の再レビューの会話（所見は §5.1 の採否にある）。
 ### 実測の方法
 
@@ -212,6 +212,7 @@
 - 記録の写しの掃除の失敗の経路（索引の写しの既知の欠けと同じ形）: S4-3c-2。
 - 上書きの積み直しと 2 つ以上の上書き: 行なし（program の行の撤去の条件のとおり、測るまで扱わない）。
 - Domain Reload 有効の Play と、起動の段の供給の取得の途中の reload: S4-4d。
+- Editor の Play 1 回分の config の層（今の入口が Play へ値を渡せる口は process の環境変数だけで、空文字を運べない。rev.4 は値を空にしない形で避けた）: 後続（行なし）。owner の言葉（2026-12-06）:「後続の案としては専用の設定ファイルかScriptableObjectかつくるかな」。
 - 上書きだけが使う script の型（base に無い型）を、上書きの層の上に単位を後から足した後に読むこと（script をまとめた file の native の id が単位の間で衝突する。D-5）: S4-4b-5（SampleGame の実データで script の差が出る行）。今の遊べる Player の上書きでも script の差は止めも知らせもしない（owner の決定、2026-11-24）。
 
 ### 2.9 owner の裁定を待つ項目
@@ -416,12 +417,12 @@ owner の依頼（2026-12-06）:「S4 系は判定 C で成功・失敗・分か
 
 - **停止規則との照合:** 票が変えてよいとした範囲（D-6・D-10・§5 の key の値・AC-R5 (b)・AC-E2・B 適応）の外で変えたのは、AC-P3（計画の欄の期待を足した）、§3 の 3 行、M-18・M-22〜M-25、§5 の E1 の値の作り方。どれも D4-1〜D4-8 の帰結で、他の決定（D-1〜D-5・D-7〜D-9・D-11、§2.7 の判定の表、不変条件と成立条件）は変えていない。目的・利用者の欄は変えていないので、目的レビューのやり直しは要らない。
 - **照合の試行:** やり直さない。理由: rev.4 で期待が変わったのは key の値と D-6 の表の値の形の行だけで、key の値は rev.3 の試行で一致した `RequiredBaseUnits`（R-A〜R-F）を順にそのまま連ねた物、表の行は (i) が全ての行を反証の対象にした。試行の規則は直した後のやり直しを求めない。記録した 37 件は rev.3 の試行した版の結果で、rev.4 の検証ではない。
-- **外部計画レビュー:** rev.4 の差分は PR #246 に push する。2 巡目の規則（前巡の指摘の解消と修正差分だけを読む）で受けるかは owner が凍結の時に決める。
+- **外部計画レビュー:** owner が受けずに凍結すると決めた（§0 の A3 凍結記録）。
 - **A3 統合担当・モデル:** Claude Opus 5.5（rev.4 の session。rev.1〜rev.3 と Phase B の session とは別）。
 
 ## 6. Phase B 実装結果
 
-- 状態: 中断（2026-12-06。Phase A revision 4 へ差し戻し。rev.4 は A3 統合案まで済み、凍結待ち）。担当: Claude Opus 5.5、本 session。
+- 状態: 中断（2026-12-06。Phase A revision 4 へ差し戻し。rev.4 は 2026-12-06 に凍結。Phase B を WIP から再開する）。担当: Claude Opus 5.5、本 session。
 - base の取り直し: `origin/develop` の `163181e0` を branch に merge した（§0）。
 - **新しい事実（分類: A 再開。凍結した起動の設定の契約（fail-closed の key の組）の変更が要る）:** Play の入口が Play へ値を渡す口は process の環境変数だけで（`ContentDeliveryPlayBridge` が `Environment.SetEnvironmentVariable` で置く）、空文字を置くと変数が消える。実測: Unity 6000.6.9f1 の Editor（Mono 6.13）で、変数に `x` を置いた後に空文字を置くと `GetEnvironmentVariable` は null を返し、`GetEnvironmentVariables` にも無い（`PurposeLaunchSettings.SnapshotPlay` のコメントの観測と同じ）。D-6 は `content:unitOverlayBaseUnits` の明示の空文字を「残りなし」と読み、欠けを `Rejected` にするので、起動の組が bootstrap の組だけの計画（§5 の R-D、bootstrap の単位の閉包にだけある asset の編集）では、入口が空文字の key を置いても起動では key の欠けになり、起動の失敗になる。fail-closed なので誤った版は出ないが、目的の「操作を変えずに Play」がこの計画で成り立たない。判定 C の実機の case は `DecideFromValues` に値を直接渡すので、この欠けを観測しない。
 - **衝突する本文:** D-6 の判定の表の「在る。空文字か正しい列」、D-10 の `UnitOverlayBaseUnitsValue` の「残りが無ければ空文字」、§5 の R-D の「key の値は明示の空文字」、AC-R5 (b) の明示の空文字の対照、AC-E2。
