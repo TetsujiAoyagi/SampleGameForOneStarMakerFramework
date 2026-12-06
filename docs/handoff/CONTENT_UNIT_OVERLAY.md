@@ -21,7 +21,7 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#工程) の検証）。実行担当 2 つ（J-A・J-B）と判断担当を別々の Anthropic Opus の新しい session にする（B と同じ model。`独立性制約あり`）。進行役が J-A と J-B を別々の worktree（どちらも引き継ぐ commit の detached）で並べて起こし、両方の process が終わった後に判断担当を起こし、結果を §7 に写す。C'（証拠の監査）は範囲に入れない。
+  - 次の Phase・役割: 判定 C の判断担当（実行担当 J-A・J-B は終えた。生の結果は §7「判定 C」の「実行担当」）。Anthropic Opus の新しい session（B と同じ model。`独立性制約あり`）。取得案内は main checkout の git 管理外の取得案内の置き場の `content-unit-overlay-judgment-c-run-a.txt`（J-A）と `content-unit-overlay-judgment-c-run-b.txt`（J-B）。所在 task は J-A が `content-unit-overlay`、J-B が `s4-4b-4-content-unit-overlay`（実行担当が別々に start した）。
   - 次の作業（実行担当 J-A）: 引き継ぐ commit の worktree（§0 の照合の後。製品の tree は implementation head `3c401c0b` と同じ）で、(a) 全 EditMode 回帰（`pwsh tools/run-tests.ps1`、空 filter）を 1 回。(b) 実機の case の driver `pwsh -NoProfile -Command "& ./tools/s44b4-content-unit-overlay.ps1 -RunId <id> -Head <引き継ぐ commit>"`（全 case: Build・E1〜E4）を 1 回。Unity は 1 つずつ流す。生の証拠（XML、Unity の log、driver の jsonl と Build・E の record、停止の note、引き継ぐ commit と `3c401c0b` の `git diff --stat`）を 1 つの evidence bundle にして Artifact Storage でローカル固定し、取得案内を main checkout の git 管理外の取得案内の置き場（既存の取得案内と同じ所、名前は `content-unit-overlay-judgment-c-run-a.txt`）に置く（reference と packageSha256 の実値は tracked の文書に書かない）。
   - 次の作業（実行担当 J-B）: 引き継ぐ commit の別の worktree で、§5 の M-1〜M-25 の誤った実装の patch の検査。patch は凍結版 §5 の各 M の文から自分で書き、製品の code だけを変え、1 件ずつ元の tree から独立に当てて、名指しの test（§6 の AC と test の対応で class を引く）だけを `-Filter` で流し、戻したことを `git status` と diff で確かめる。無変更の tree で同じ filter を 1 回流す（Passed の基準）。各 M の patch・diff・XML・Unity の log、引き継ぐ commit と `3c401c0b` の `git diff --stat` を 1 つの evidence bundle にしてローカル固定し、取得案内を同じ置き場（`content-unit-overlay-judgment-c-run-b.txt`）に置く。E の欄で検出する M（M-2 の E1・E3 など）は、offline の名指しの test の赤で検出できれば実機の case を流さない（流さなかった欄を書く）。
   - 実行担当に共通: 判定（GO / NO-GO / 証拠不足）はしない。最終メッセージに、実行した物・結果の要約（件数、exit、stall と停止）・取得案内の file 名・未実行の物を出す。既知の終了の stall は Harness README の停止規則で止め、note を証拠に入れる（止めた run も XML と record が揃っていれば証拠として扱う）。
@@ -29,7 +29,7 @@
   - 読む範囲: 実行担当は §0・§5・§6（SKILL.md の表の Phase C の行の HANDOFF の節のうち実行に要る所）。判断担当は §0〜§8。
   - 必要な権限: 担当ごとの worktree の読み書き（commit はしない）、Unity 6000.6.9f1 の batch 実行（sandbox 外の承認済みの経路。[Harness README](../../tools/Harness/README.md) の停止規則を先に読む）、Artifact Storage の evidence stage・fetch（AGENTS.md の Artifact Storage の通常操作の必読文書を先に読む）。資格情報は要らない。
   - 停止規則: 指摘が §4 の「Phase B から Phase A へ差し戻す条件」に当たれば、条件と一次証拠を最終メッセージに書いて止まる（進行役が §7 に書いて owner に返す）。設計判断を足さない。取り直しは flow.md に従う。
-  - 担当の起こし方（owner の指定、2026-12-06）: 残りの工程（動作確認・発見 C・独立レビュー・判定 C・証拠の監査）は進行役（差し戻しの B の session）が CLI を background で起動する（`claude -p` / `codex exec`。start_session のカードは使わない）。Claude の担当は Opus（Fable・Sonnet は使わない）。Codex は `-m gpt-5.6-luna` と effort medium だけ（Astra・Sol は使わない）。使う前に最小のプローブで確かめ、本番の log の冒頭に上限の行が無いことも確かめる。cursor-agent と cursor[bot] は使わない。担当の完了は result の行ではなく process の終了で待つ。
+  - 担当の起こし方（owner の指定、2026-12-06）: 残りの工程（動作確認・発見 C・独立レビュー・判定 C・証拠の監査）は進行役（差し戻しの B の session）が CLI を background で起動する（`claude -p` / `codex exec`。start_session のカードは使わない）。Claude の担当は Opus（Fable・Sonnet は使わない）。Codex は `-m gpt-5.6-luna` と effort medium だけ（Astra・Sol は使わない）。**Codex は 2026-12-06 の独立レビューの後に利用の上限に達し、以後使えない（owner）。** 証拠の監査（C'）は §5 の代わりのとおり、Phase A〜C に関与していない Anthropic Opus の新しい session で `独立性制約あり` とする。cursor-agent と cursor[bot] は使わない。担当の完了は result の行ではなく process の終了で待つ。
   - 非対話の前提: owner は答えられない。担当は確認を求めず、停止規則で止まる。他の担当を起こさない。HANDOFF を編集せず、commit・push・PR へのコメントをしない（HANDOFF への記録、push と PR #246 の状態ブロックの更新は進行役が行う）。結果は最終メッセージに全部書く。Bash の 1 回の呼び出しは 10 分までなので、Unity を伴う run は `Start-Process` で切り離し、10 分以内の前景の確かめ（results.xml の完成、record の行、process の生存）を繰り返して待つ。turn を終えると担当の session は終わるので、run の終わりを待たずに turn を終えない。
   - 引き渡さないもの: B・動作確認・レビューの工程の担当の会話。
 ### 実測の方法
@@ -514,6 +514,13 @@ owner の依頼（2026-12-06）:「S4 系は判定 C で成功・失敗・分か
 
 - 発見 C と独立レビュー（§8）で重なる指摘は無い。独立レビューは阻害 0 件。DC-1 は Phase A revision 5（凍結版 `ed7adc29`）で直し、発見 C（同じ session の再開。DC-1 と決定だけを渡した）が修正差分を確かめて解消とした（R-A・R-D・R-F、AC、D-x、M、E1〜E4 は変わっていない。R-B の集合の表記は順序を持たない）。
 - 未解決の阻害の指摘: なし。判定 C へ進む。
+
+### 判定 C
+
+- 対象: implementation head `3c401c0b`（引き継ぐ commit `387cee11`。実行担当 2 つとも照合は一致し、`git diff --stat 3c401c0b 387cee11` の差は HANDOFF だけ）。
+- **実行担当**（Anthropic Opus の別々の新しい session 2 つ。B と同じ model。`独立性制約あり`。判定はしていない）:
+  - J-A（全 EditMode 回帰と実機の case）: 全回帰は 3508 件、Passed 3431・**Failed 1**・Inconclusive 25・Skipped 51、step は failed・exit 1、Unity は自然終了（終了コード 2、stall なし）。失敗は `OneStarMaker.Tests.Editor.Build.Units.ContentUnitStartupInstallTests.FailureAfterInstall_ClosesTheAssetManagementDirectory("attach fails")`（`attach fails: gate の予約が残らない  Expected: True  But was: False`、`ContentUnitStartupInstallTests.cs:258`、`UnitRegistrationFixture.WithAsync` の `UnitRegistrationFixture.cs:140-141` から。fixture はこのスライスで変えた（+30 −7）、test の file は変えていない）。原因の調査と単独の再実行はしていない。Inconclusive 25 は全て `SampleGame.Tests.Rendering.Vfx` の `-nographics`。driver（run id `jca-387cee11`）は Build・E1〜E4 とも `base=ok`・`failure=[]`・XML Passed 1/1・restore clean。Build・E1・E2 は XML の後の終了の stall を Harness README の手順で止めた（note あり）、E3・E4 は自然終了。`build.json` は `succeeded=True`・問題なし・`bootstrapUnits=[common, Boot]`。E1〜E4 の record は 130・70・70・50 行で、どれも最後は `case-end completed=True`。driver の process の終了コードは取れていない（stdout は `[s44b4] done` で終わる）。外部 root の中身は bundle に無い（印の file だけ。record は bundle にある）。evidence bundle は 39 file、ローカル固定、作成した session で読み戻し済み。
+  - J-B（M-1〜M-25）: 無変更の tree の基準 run（7 class の和の filter）は 167 件全て Passed・exit 0・自然終了。patch は凍結版 §5 の M の文から書き、製品の code だけを変え、1 件ずつ当てて §6 の対応表の class だけを流し、`git apply -R` の後の `git status`・diff は 25 件とも空。25 件とも名指しの test に Failed が 1 件以上（`error CS` 0、exit 1、stall なし）。M-5（`NullReferenceException`）と M-25（`KeyNotFoundException`）は失敗が例外の形だけ。M-10・M-15・M-21・M-23・M-24 は assert の失敗に例外の形が混じる（M-23・M-24 の一部は先の失敗の登録が process に残った連鎖に見える）。M の文の外の判断（M-25 の「bootstrap の組だけ」を要素 2 つ以下で表す、M-18 は `Decide` と `Install` の 2 か所、M-6 は計画の base の identity と session の照合の 2 か所）は bundle の README にある。E の実機の case は流していない（どの M も offline の名指しの test が赤）。evidence bundle はローカル固定、別 process で読み戻し済み。
 
 ## 8. Phase C'
 
