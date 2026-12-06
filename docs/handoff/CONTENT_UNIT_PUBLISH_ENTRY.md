@@ -1,0 +1,291 @@
+# 単位に分けた revision を取得元へ出す製品の入口 — S4-4b-7
+
+## 0. メタデータ
+
+このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
+
+- type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-7。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PUBLISH_ENTRY` に決めた）
+- status: `A`（A3 統合案。外部計画レビュー待ち。未凍結）
+- branch: `claude/content-unit-publish-entry`（`develop` の `2058ea2a` から切った。PR の base は `develop`）
+- implementation base commit: `2058ea2a`（`develop`、2026-12-07。S4-4b-4 のマージの後）
+- implementation head commit: 未固定
+- A3 凍結記録: 未凍結
+- risk: `normal`（program の行のまま。§2.3 の D-6 に理由）
+- owner: root（依頼者）
+- created: 2026-12-07
+- expires: 2027-01-31、または Phase D で harvest・削除した時点
+- harvest to: [18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「配信用 transport の公開境界」（単位の revision を出す入口の契約）と §4「単位に分けた build」、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位の索引と取得」の記録の写しの保存の契約と「まだ保証しないこと（単位の記録の写しの保存）」、program §8 の S4-4b-7 の行・§5.3 の結論・「S4-4b-4 から移送した入力」の S4-3c-2 の項（記録の写しの保存の失敗の契約）
+- Phase A snapshot の取得案内・状態: 不要（A3 凍結 script・機械向けの期待値 file を置かない。判定 C の答えは test の結果と §5 の誤った実装の patch の検査で、patch は判定 C が凍結版の本文から書く）
+- Phase B result snapshot の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
+- 引継ぎ票:
+  - 次の Phase・役割と作業: Phase A の A3 の外部計画レビュー（Draft PR の統合案を読む。1 巡目は全体）。その後、進行役が採否を §5.1 に記録し、owner の凍結の判断を受けて凍結版を commit する。
+  - 読む範囲: 既定どおり（Phase A は全節）。
+  - 必要な権限: なし（読むだけ）。
+  - 停止規則: owner の凍結の前に Phase B へ入らない。
+  - 引き渡さないもの: なし（外部計画レビューは本書と PR を読んでよい）。
+
+### 実測の方法
+
+- base `2058ea2a` の main checkout（clean）で code と文書を読んだ。行数は `wc -l`。Unity は起動していない。
+- 計画の入力: program §8 の S4-4b-7・S4-4b-5・S4-4b-6・S4-3c-2 の行、「S4-4b-1 から移送した入力」の `BUILDSYSTEM_STANDALONE_ENTRY.md` の再開の項、「S4-4b-3 から移送した入力」の S4-4b-7 の項・「次に判定 C で誤った実装の patch の検査と Play の record を使う行」の項（CP-F1・CP-F4・CP-F5）、「S4-4b-4 から移送した入力」の S4-3c-2 の 2 項。S4-4b-3 の HANDOFF（削除済み。commit `dd6fc082` の親）の §2.5・§2.6 の「素の project の公開の経路」と外部計画レビューの追加 2。
+- 読んだ code: `ContentOriginHeadWriter`（`WriteUnits` :54-69、`WriteDraft` の置き換えと失敗の規則）、`ContentTransportPublisher.PublishUnits` :21、`ContentUnitPublisher.Publish`（:50-90 の受け付けの検査。Full・上書きでない・subset でない・単位の report の成功を build の後の report の file から確かめる）、`BuildContentCoordinator.Build`（:41-85。出力の root を `artifacts/bs2b` か `TestResults/bs3-fixture` に限る。`request.Units` があれば `BuildContentUnits` へ）、`BuildContentRequest`（単位の constructor は public）、`SampleGameContentBatch`（版 1 の build → publish → head の host の batch。段の注入 `Stages` と終了コード）、`ContentUnitEntryCases.Build`（:44-80。test の case が `BuildCore` の後に `ContentUnitPublishResult` を組み立てて `WriteUnits` を呼ぶ。版 2 の head の唯一の呼び手）、`ContentCacheStore.WriteUnitRecords`（`ContentCacheStore.Units.cs` :96-127）、`ContentCacheStore.Execute`（:124-138。IO の例外を `IoFailure` に包む）、`ContentUnitAcquisition.StoreUnitRecordsAsync`（:478-545）と `ContentUnitRecordsState`（:148-158）。
+
+## 1. 目的と対象外
+
+- 目的: Framework の利用者が、単位に分けた revision を取得元へ出す作業（単位に分けた build、単位と索引の publish、版 2 の head の書き込み）を、test の code ではなく Framework の 1 つの公開の操作で行えるようにする。失敗した時は、取得元の head が欠けた revision を指さず、どの段で止まったかを呼び手が区別できるようにする。あわせて、単位の記録の写しを cache に置く操作の失敗の結果を、実際に cache に残る物と食い違わないようにする。
+- 利用者: host application の Editor の code（menu、CI の batch、build の script）を書く開発者。SampleGame を持たない project の開発者を含む。
+- 対象外:
+  - SampleGame の単位の宣言（境界の node・bootstrap の node）と、SampleGame の menu・batch からこの入口を呼ぶこと（S4-4b-5。宣言が無いと SampleGame の request を作れない）。
+  - build の入力の公開の入口（`BuildUnitLayout` を含む build の入力の型と、生成物の root の読み口）の作り直し（`BUILDSYSTEM_STANDALONE_ENTRY.md` の再開。§2.8）。
+  - build の出力の root の制限（`artifacts/bs2b` か `TestResults/bs3-fixture`）を解くこと（X7。program [ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md)）。
+  - 版 1（単位に分けない目的 build）の batch（`SampleGameContentBatch`）をこの入口の形へ寄せること。
+  - 取得元の掃除（索引から指されない公開物の削除）、同じ root への書き手の排他（今の head の書き手と同じく後から書いた方が勝つ）。
+  - 単位の記録の写しの掃除の失敗の経路（program の「S4-4b-4 から移送した入力」の S4-3c-2 の 2 つ目の項。§2.6）。
+- 現況:
+  - 単位に分けた build（`BuildContentCoordinator.Build` に `BuildUnitLayout` を持つ `BuildContentRequest`）、publish（`ContentTransportPublisher.PublishUnits`）、版 2 の head（`ContentOriginHeadWriter.WriteUnits`）は、どれも public で在る。3 つを順に呼ぶ製品の code は無く、呼ぶのは test の case（`ContentUnitEntryCases.Build`、`ContentUnitCases.BuildCore`）だけである。S4-4b-3 の Phase D は、SampleGame の無い project の公開の経路の欠けの (a) としてこれを program に残した。
+  - publish の受け付けの検査（Full であること・上書きでないこと・subset でないこと）は、build の後に report の file を読んで行う。publish できない request でも Unity の build は最後まで走る。
+  - 版 1 には host の batch（`SampleGameContentBatch.Run`）があり、build → publish → 結果 file → head の順と、head の失敗で公開物を消さない規則を持つ。版 2 にはその順と規則を持つ物が無い。
+  - `StoreUnitRecordsAsync` の `Failed` は「どの写しも置いていない」と書くが、`WriteUnitRecords` は 1 回の予約の後に file ごとに置き換えるので、途中の IO の失敗では先に置いた写しが残る。取消の検査は各 source を読む前だけで、最後の source を読んだ後の取消は書き込みへ進む（S4-4b-4 の外部実装レビューの指摘 1、P2。owner が 2026-12-06 に後続と決め、2026-12-07 に本スライスへ混ぜるよう依頼した）。
+- UC ごとの利用者の入力:
+
+  | UC | 利用者が選ぶ・入れるもの（誰がいつ） | 機械が決めるもの | 目的からの正当化 |
+  |---|---|---|---|
+  | UC1 単位に分けた revision を出す | 単位に分けた build の request（plan・snapshot・contentSet・出力の root・宣言・単位の宣言。開発時の宣言と、host の code が build の時に組む。今の単位の build と同じ入力で、新しい入力は無い） | mode は Full（request の値が Full でなければ入口が拒む）。revision の identity、単位の identity、索引の digest、head の版（2）と path（取得元の root の下の今の規則） | build の request は build そのものの入力で、入口が減らせない |
+  | | 取得元の root（host の code が build の時に渡す） | 単位と索引と head の置き場は、この root の下の今の規則（`<root>/<単位の identity>/`、`<root>/<revision>/revision.json`、head の相対 path） | 取得する側が読む場所は host が決める（取得元の設定は host の物）。1 つの root で 3 つの置き場が決まるので、置き場を別々に入れさせない |
+  | UC2 記録の写しを置く | なし（利用者の操作は増えない。結果の文面と取消の点だけが変わる） | — | — |
+
+## 2. 意思決定と受け入れ境界
+
+### 2.1 用語
+
+- **出す（release）:** 単位に分けた build、単位と索引の publish、版 2 の head の書き込みを、この順に 1 回の呼び出しで行うこと。
+- **取得元の root:** publish の先で、head を置く directory。今の `PublishUnits` の `publishRoot` と、`WriteUnits` が head を書く「索引の directory の親」は同じ directory である。
+- **段:** 受け付け（build の前の request の検査）、build、publish、head の 4 つ。
+
+### 2.2 理想の形と根
+
+- **理想:** host は「何を、どこへ出すか」（request と取得元の root）だけを渡し、段の順、段の失敗の時に何を残し何を変えないか、結果の分類は Framework が 1 か所で持つ。publish できない request は Unity の build を始める前に拒む。版 1 の host の batch と同じ規則（head は最後、head の失敗で公開物を消さない）を、host ごとに書き直さない。
+- **根:** 3 つの段の部品は Framework にあるが、順と失敗の規則を持つ物が無い。版 1 では host（`SampleGameContentBatch`）がそれを持ち、版 2 では test の case が持つ。publish の受け付けの検査が publish の段にしか無いので、build の前に拒む口も無い。
+- **記録の写しの根:** 契約の文面（どれも置かない）が、実装（予約は 1 回、置き換えは file ごと）と合っていない。理想は (a) 全部を置くか何も置かないか、(b) 部分を許して文面をそれに合わせるか、のどちらかである。(a) は複数 file の巻き戻しが要り、写しは読む時に索引の digest で照合し直すので、部分の写しが誤った記録になる経路が無い。(b) を採る（owner が 2026-12-06 に採った外部実装レビューの方針）。
+
+### 2.3 設計の決定（担当が決めた物。理由つき）
+
+- **D-1 置き場は Framework の Editor（`OneStarMaker.Build.Content`）の公開の static class `ContentUnitRelease` 1 つ。** program の行は「Framework の Editor か host か」を A1 に委ねた。host に置くと SampleGame の無い project の欠け（S4-4b-3 の (a)）が残るので Framework に置く。3 つの段の部品と同じ asmdef なので、asmdef の参照は増えない。menu にしない: Framework は host の宣言（plan・snapshot・単位の宣言を作る materialization と tag の policy）を持たないので、Framework の menu は request を作れない。menu と batch は host が入口を呼んで作る（SampleGame は S4-4b-5）。
+- **D-2 入口は 1 つ:** `ContentUnitReleaseResult Run(BuildContentRequest request, string originRoot)`。build 済みの結果から publish と head だけを行う入口は作らない（今の使い手は無く、`PublishUnits` と `WriteUnits` を順に呼べば書ける）。
+- **D-3 受け付けの検査（build の前）:** 次のどれかに当たる request は、Unity の build を呼ばず（注入した build の関数も coordinator も呼ばず）、取得元の root に何も作らずに `Rejected` を返す: `Units` が null、`Mode` が `Full` でない、plan の除外に `BuildExclusionReasonCode.NotInSubset` がある（`BuildPlan.ExcludedContent` の `ReasonCode` で見る。publisher と同じ enum 名）。これらは `ContentUnitPublisher.Publish` が build の後に report から拒む条件のうち、request から決まる物である。上書きは検査しない: 公開の型の上で、上書きの request（`BuildContentRequest` の上書きの constructor 2 つ）は `Units` を持てず（`Units` は単位の constructor だけが入れる get-only の欄）、`Units` が null の検査に必ず当たる（A2 の AG-1・CX-2。上書きの検査は届かない分岐になり、誤った実装の検査で区別できない）。publish の段の `outcome.overlay` の検査は残る。publish できる条件は、版 1 の publisher、単位の publisher、入口の 3 か所に写る（入口は request から決まる分だけ）。条件を変える時に 3 か所を揃えるよう、入口と 2 つの publisher の受け付けの検査に互いを指す comment を置く（A2 の AG-5）。publish の段の検査は残す（report の file の照合は build の結果に対する検査で、request の検査で置き換えられない）。取得元の root の path の検査（build の content の source の外であること等）は publish の段の契約のまま入口に写さない。`originRoot` が null・空白なら `ArgumentException`（呼び手の誤り。coordinator の出力の root の誤りと同じ扱い）。
+- **D-4 段の順と失敗の規則:**
+  - build の結果が成功でなければ `BuildFailed`（`Build` に結果）。publish も head もしない。
+  - publish が例外を投げれば `PublishFailed`（`Failure` に例外）。head は書かない。publish の途中の失敗で先に置いた単位が残るのは `PublishUnits` の今の契約のまま（索引を公開しないので、どの head からも指されない）。
+  - head の書き込みが例外を投げれば `HeadFailed`（`Published` に publish の結果、`Failure` に例外）。公開物は消さない（版 1 の batch と同じ。消すと head の書き手が置き換えに成功した後の後片付けの失敗と区別できず、head が消えた revision を指しうる）。head は書き手の契約どおり前の bytes のまま（無かった時は無いまま）。
+  - head の書き込みが成功すれば `Released`（`Build`・`Published`・`Head` が揃う。`Head.Diagnostics` は後片付けの失敗で、成否を変えない）。
+  - 段の例外は result に入れて返し、入口の外へ投げない。外へ投げるのは呼び手の誤りの 2 つだけ: 入口の引数の検査（`request` が null、`originRoot` が null・空白。`ArgumentException`）と、build の段が投げる `ArgumentException`（coordinator の出力の root・contentSet の誤り。今の `Build` のまま）。build の段のそれ以外の例外（preflight・hash・report の IO 等）は `BuildFailed`（`Build` は null、`Failure` に例外）。publish の段と head の段は例外の型に依らず全てを結果に入れる（publish の `ArgumentException` も `PublishFailed`、head の段の `ContentOriginHeadWriteException` 以外の例外も `HeadFailed`。A2 の AG-2・CX-10）。
+  - `HeadFailed` の時の head: 書き手の契約で、置き換えの失敗の時は前の bytes に戻る（無かった時は無いまま）。書き手が戻せなかった時だけ、head が無く backup が残り、その path が `ContentOriginHeadWriteException.Diagnostics`（結果の `Failure`）にある。入口はこの区別を消さず、`Failure` をそのまま渡す（目的レビューの「head が変わったかを呼び手が見分けられる」）。
+- **D-5 結果の型:** `ContentUnitReleaseResult`（public sealed、`internal` の constructor）は `State`（`ContentUnitReleaseState`: `Released`・`Rejected`・`BuildFailed`・`PublishFailed`・`HeadFailed`）、`Reason`（人が読む文。契約ではない）、`Build`（`BuildContentResult?`）、`Published`（`ContentUnitPublishResult?`）、`Head`（`ContentOriginHeadWriteResult?`）、`Failure`（`Exception?`）、`IsSuccess`（`State == Released`）を持つ。enum の値の順は契約にしない（整数で比べる使い手を作らない）。ログは出さない（呼び手が結果から出す。Framework の入口に log の口を足さない）。dialog・progress bar 等の Editor の UI を出さない（batch mode の CI から呼べるように。目的レビュー）。
+- **D-6 risk は `normal`。** 公開の型を 3 つ（入口・結果・状態の enum）足すが、既存の public の 3 つの段を順に呼ぶ合成で、新しい状態・寿命・並行処理・依存を持たない。head の書き手の並行の契約（後から書いた方が勝つ）は今のまま。高リスクの例の「公開 API」に字面では当たるが、[Phase A の内部フロー](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#phase-a-の内部フロー) の例は観点と独立性を割り当てるための物で、契約の面積が小さく既存の部品の契約を変えないので program の行の `normal` を変えない。
+- **D-7 test のための段の注入:** `internal` の overload `Run(request, originRoot, Stages stages)` を置き、public の `Run(request, originRoot)` は `Run(request, originRoot, Stages.Default)` に委ねるだけにする（構造レビューで確かめる）。`Stages` は build・publish・head の 3 つの関数を持ち、既定（`Stages.Default`）は `new BuildContentCoordinator().Build`・`ContentTransportPublisher.PublishUnits`・`ContentOriginHeadWriter.WriteUnits`。`Stages.Default.WithBuild(...)` で build だけを差し替えられる。成功の経路の test（AC-R1）は既定の publish と head をそのまま使い、build だけを fake の adapter の coordinator（internal の constructor）に差し替える。こうしないと既定の publish・head の配線（版 1 の書き手の誤配線など）をどの test も通らない（A2 の CX-1）。失敗の注入は失敗の経路の test だけで使う。受け付けの検査は注入した build の関数を呼ぶ前に行う（呼ばれた回数で観測する）。
+- **D-8 記録の写しの保存の契約（S4-4b-4 の外部実装レビューの指摘 1 の方針のまま）:**
+  - `Failed` の意味を、cache が返した失敗の code で 2 つに分けて書く（A2 の AG-4・CX-5）: (i) 予算の不足（`ContentDeliveryFailureCode.BudgetUnsatisfied`。予約は書く前に行う）と、その revision の単位が 1 つも installed でない時（`WriteUnitRecords` が false）は、どの写しも置かない。`Reason` は `no record copy was saved` を含み、`may remain` を含まない。(ii) それ以外の code（`IoFailure` ほか）は、失敗の前に置いた検証済みの写しが残りうる。`Reason` は `may remain` を含み、`no record copy was saved` を含まない（書く前の失敗も含めて「残りうる」と言うのは偽にならない側に倒した）。`ContentUnitRecordsState.Failed` の XML 文書、`StoreUnitRecordsAsync` の remarks、`WriteUnitRecords` の summary（「どの写しも置かない」が予算の不足だけを指すこと）を同じ語で直す。
+  - 取消の最後の点は、`verified.Count != 0` の分岐の中、`WriteUnitRecords` を呼ぶ直前とする（A2 の AG-3・CX-11）。そこで token が取り消されていれば `Canceled`（写しを置かない）を返す。検証できた単位が 0 件なら取消を見ず、今の結果（`Incomplete`）のまま。一部の単位だけ検証できた時にこの点で取り消されると、今の `Incomplete` でなく `Canceled` になる（I6 の例外。取消を尊重する側に倒す）。`WriteUnitRecords` を呼んだ後に token を見ない（cache の transaction の中で止めない。構造レビューで確かめる。A2 の CX-9）。
+  - 複数 file の巻き戻しは作らない。記録の写しの失敗を取得の失敗に上げない今の形（13 章）は変えない。`WriteUnitRecords` の書き方（1 回の予約、file ごとの置き換え）は変えない。
+
+### 2.4 このスライスの問いと、進める最低条件
+
+- **このスライスが答える問い:** 単位に分けた revision を、test ではなく Framework の公開の入口 1 つで出せて、その結果を今の取得（版 2 の head の調停と索引の探索）がそのまま見つけ、失敗の時は取得元の head が欠けた revision を指さずに止まった段が分かるか。
+- **不変条件:**
+  - **I1 head は公開を終えた revision だけを指す。** 入口が書く head は、同じ呼び出しで索引の公開まで終えた revision と、その索引の digest を指す。崩しうる経路: publish の前か publish の失敗の後に head を書く、publish の結果でない revision（前回の結果、別の request の結果）を head の書き手へ渡す、版 1 の書き手（`Write`）で単位の revision を書く。探索した境界: `WriteUnits` は公開先の索引を読み直して publish の結果の digest・revision・directory 名と照合する（:56-68）ので、索引が publish の後に変わった時は書かない。入口が守るのは順と、渡す値が同じ呼び出しの publish の結果であることである。
+  - **I2 失敗した呼び出しは今の head を変えない。** `Rejected`・`BuildFailed`・`PublishFailed`・`HeadFailed` のどれでも、取得元の head は呼び出しの前の bytes と最終書き込み時刻のまま（無かった時は無いまま）。**例外（書き手の今の契約）:** `HeadFailed` で書き手が backup を戻せなかった時だけ head が無く、その事実と backup の path が結果の `Failure` の診断にある（D-4）。崩しうる経路: publish の失敗を握って head へ進む、head の失敗を巻き戻すつもりで head を消す・前の bytes を読み直して書き戻す（bytes は同じでも、書き手の「head が無い瞬間を見せない」契約を破る）、`Failure` を包み直して診断を落とす。探索した境界: 書き手の置き換えの失敗の戻し（`RestoreIfHeadMissing`）は書き手の契約で、入口は触らない。並んだ書き手（同じ root への別の呼び出し）が書いた head は I2 の対象外（後から書いた方が勝つ今の契約）。
+  - **I3 publish できない request で build も公開もしない。** D-3 の 3 つの条件のどれかに当たる request は、Unity の build（coordinator）を呼ばず、取得元の root に file も directory も作らない。崩しうる経路: 検査を build の後（publish の段）にだけ置く、`Units`・`Mode`・subset の検査の 1 つを落とす、検査の前に取得元の root を作る。
+  - **I4 head の失敗で公開物を消さない。** `HeadFailed` の時、公開した単位と索引は残り、結果の `Published` がそれを指す。崩しうる経路: head の失敗を publish の失敗と同じに扱って公開物を消す。
+  - **I5 記録の写しの結果は cache の中身と食い違わない。** `Failed` の文書と `Reason` が「どれも置かない」と言うのは、写しを 1 つも置かない経路（予算の不足、installed なし）だけである（D-8 の (i)）。`Canceled` を返した時は写しを 1 つも置いていない。崩しうる経路: IO の失敗の文を「置いていない」のままにする、最後の source を読んだ後の取消で書き込みへ進む、取消を `WriteUnitRecords` の後にも見て置いた写しを `Canceled` と報告する。
+  - **I6 今の経路を変えない。** `BuildContentCoordinator.Build`・`PublishUnits`・`WriteUnits`・`Write`・版 1 の batch・`StoreUnitRecordsAsync` の成功・`Incomplete`・予算の不足の結果と置く写しは今と同じ。崩しうる経路: D-3 の検査を publisher か coordinator へ移して今の呼び手（Incremental の単位の build を作る test）を壊す、記録の写しの取消の点を足す時に `Incomplete` の判定の順を変える（D-8 の、一部だけ検証できた時の取消は例外として決めた）。
+- **成立条件:**
+  - **S1 出せる:** 単位に分けた request と取得元の root で入口を 1 回呼ぶと `Released` が返り、取得元の root に単位・索引・版 2 の head が在り、今の取得の調停（`ContentAcquisition.AcquireAsync`、pin なし、その root の directory の取得元）が `UnitRevision` を返し、その revision と索引の digest が結果の `Published` と等しく、索引の探索（`ContentUnitIndexSearch.FindIndexAsync`）がその revision と digest で索引を返す。取得元の root に別の revision が既に公開されていても同じ（2 回目の呼び出しの head は 2 回目の revision を指す）。
+  - **S2 止まった段が分かる:** 段ごとの失敗が D-4 の状態と欄で返る。
+  - **S3 記録の写しの取消の点:** 最後の source を読んだ後に取り消すと `Canceled` で、写しを置かない。
+
+### 2.5 受け入れ条件
+
+軸は 2 つ: **R**（出す入口）、**C**（記録の写し）。どれも offline の EditMode の test で、AC の小項目ごとに test の完全名を §5 の表で結ぶ。
+
+- **AC-R1（S1、I1）** 合成の単位の topology（`UnitTopology`）と fake の adapter（`BuildContentUnitsTests.UnitAdapter` と同じ形）を持つ coordinator を段に渡して入口を呼ぶと `Released` で、(a) 取得元の root に索引の単位ごとの `<identity>/transport.json` と `<revision>/revision.json` と版 2 の head が在る、(b) head を `ContentOriginHead.Read` で読むと版 2 で、revision と `manifestSha256` が `Published.Revision`・`Published.IndexSha256` と等しい、(c) `ContentAcquisition.AcquireAsync`（pin なし、`ContentOrigins.Directory` でその root を `AcceptDeclared` で渡す）が `UnitRevision` を返し、`Revision`・`IndexSha256` が (b) と等しい、(d) `ContentUnitIndexSearch.FindIndexAsync` がその revision と digest で索引を見つける、(e) 同じ取得元の root で 2 回目を呼ぶ（1 回目の revision R0 の公開物が在る）と `Released` で、head と (c) の結果は 2 回目の `Published` の revision と digest を指し、R0 の公開物は残る。呼び出しは build だけを差し替えた `Stages.Default.WithBuild(...)`（D-7）で、publish と head は既定のまま。期待の revision と digest は入口の結果と、test が `<root>/<結果の revision>/revision.json` の bytes から求めた SHA-256 の両方で突き合わせる（入口の method で期待を算出しない）。失敗例: 版 1 の書き手で書く実装は (b)・(c) が落ちる。head を取得元の root でない所へ書く実装は (a)・(c) が落ちる。取得元の root の索引を列挙して選ぶ実装は (e) が落ちる。
+- **AC-R2（I3）** 3 つの request は、それぞれ 1 つの条件だけに当たり、他の条件は満たす（A2 の CX-3）: (1) `Units` なし（7 引数の constructor で `Mode` は `Full`、subset なし）、(2) `Mode` が `Incremental`（`Units` あり、subset なし）、(3) subset（`Full`、`Units` あり、plan は `WithSelectedSubset`）。それぞれ `Rejected` で、注入した build の関数の呼び出しは 0 回、取得元の root は呼び出しの前に無ければ無いまま（在れば、再帰の file の一覧と各 file の SHA-256 と最終書き込み時刻が同じ）。`Reason` は当たった条件の語（`Units`・`Mode`・`Subset`）を含む。対照として、3 つの条件のどれにも当たらない request は build の関数を 1 回呼ぶ。失敗例: 検査を publish の段にだけ持つ実装は build の関数を 1 回呼ぶ。1 つの検査を落とす実装はその request で `Rejected` でない。
+- **AC-R3（I2、S2）** 取得元の root に前の head（版 1 か版 2 の有効な head。最終書き込み時刻を過去の固定値にしておく）を置いた状態で、全ての件で head の bytes と最終書き込み時刻が前と同じ（A2 の CX-7）: (a) build の関数が成功でない結果を返すと `BuildFailed`、publish と head の関数の呼び出しは 0 回。(a') build の関数が `ArgumentException` でない例外（`IOException`）を投げると `BuildFailed`、`Build` は null、`Failure` がその例外。(b) publish の関数が例外を投げると `PublishFailed`、`Failure` がその例外、head の関数の呼び出しは 0 回。(b') publish の関数が `ArgumentException` を投げても `PublishFailed`（外へ投げない）。(c) head の段で置き換えが失敗すると `HeadFailed`、`Failure` が書き手の `ContentOriginHeadWriteException`（既定の書き手を、置き換えが失敗する `Operations` で包んだ関数を注入する。test は internal の `WriteUnits(published, operations)` を使ってよい）。(c') head の関数が `IOException` を投げても `HeadFailed`。前の head が無い場合の (b) で head が作られない。(d) 対照: head の段が成功し `Head.Diagnostics` が空でない（後片付けの失敗を注入する）時は `Released`。失敗例: publish の失敗を握って head へ進む実装は (b) で head の関数を呼ぶ。`ContentOriginHeadWriteException` だけを捕まえる実装は (c') で入口の外へ例外が出る。
+- **AC-R4（I4、S2）** AC-R3 の (c) で、公開した単位の directory と索引の file は残り、`Published` の `IndexPath` と各単位の `Path` が在る file・directory を指す。`Build` も結果に在る。失敗例: head の失敗で公開物を消す実装はここで落ちる。
+- **AC-R5（I6）** 既存の `BuildContentUnitsTests`・`ContentOriginHeadWriterTests`・`ContentUnitRevisionArbitrationTests` と、`SampleGameContentBatch` の test が今の期待のまま通る（判定必須の全回帰の中で読む）。`BuildContentCoordinator` は変えない（Phase B の差分にその file が無い）。`ContentTransportPublisher`・`ContentUnitPublisher` の受け付けの検査の判定は変えず、差分は D-3 の互いを指す comment だけ（構造レビューで読む）。
+- **AC-C1（I5）** fixture の索引で installed でない 2 つの単位（索引の順で前の物を A、後の物を B）を選び、B の写しの path に先に directory を作って置き換えを失敗させると、`StoreUnitRecordsAsync` は `Failed`・`FailureCode` が `IoFailure`、`Reason` は `may remain` を含み `no record copy was saved` を含まない。A の写しの file（fixture の `Copy(A)` の path）が在り、その bytes の SHA-256 は索引の A の `manifestSha256` と等しい。B の写しの file は無い（A2 の CX-8: installed の単位は写しが無くても `ReadUnitRecords` が installed の `transport.json` を返すので、写しの在りかは file で直接見る）。`ContentUnitRecordsState.Failed` の XML 文書が (i) と (ii) を分けて書く（構造レビューで読む）。
+- **AC-C2（I5、I6）** 予算の不足の `Failed`（今の test）は、写しを 1 つも置かず、`Reason` が `no record copy was saved` を含み `may remain` を含まない。installed の単位が無い時の `Failed` も同じ。
+- **AC-C3（S3、I5）** 最後の単位の stream が最後の `ReadAsync` で 0 を返した後（その stream の `Dispose` の中）に token を取り消す fake の source で、`StoreUnitRecordsAsync` は `Canceled`、写しの directory が無い（`WriteUnitRecords` を呼ばない）。前提: base の code ではこの fake で `Stored` になる（`ReadIndexAsync` は `ReadAsync` に token を渡すので、読みの最中に取り消す fake は base でも `Canceled` になり、取消の点を区別できない。A2 の CX-4）。最初の単位の読みの前の取消も今と同じ `Canceled`（今の test）。失敗例: 取消の検査を読みの前にだけ持つ実装は写しを置いて `Stored` を返す。
+- **AC-X1（機械検査）** `contract-audit`・`docs-audit` が通り、新しい・編集した `.cs` の先頭に `#nullable enable`、`record` なし、Runtime の asmdef に `UnityEditor` なし、asmdef の参照の追加なし。Phase B の commit が変える file は §3 の責務マップの file だけ（program の §8 の教訓どおり、Phase A の commit が変えた文書は数えない）。
+
+### 2.6 スライス分割の判断（A1 の終わり）
+
+- 契機: 独立した変更理由が混在する（出す入口と、記録の写しの保存の契約）。
+- 判断: 分けない。理由: (1) owner が 2026-12-07 に、S4-4b-4 で後続にした小さな修正を本スライスへ混ぜるよう依頼した。(2) 2 つは触る file・asmdef・test が重ならず（Editor の `Build.Content` と Runtime の `Distribution`）、AC と test を別に持つので、片方の失敗が他方の判定を曇らせない。(3) 記録の写しの修正は 2 か所の文面と 1 つの取消の点で、独立のスライスにすると Phase の固定費が中身を上回る。
+- program の割り当ての変更: 「S4-4b-4 から移送した入力」の S4-3c-2 の 1 つ目の項（記録の写しの保存の失敗の契約）を S4-4b-7 へ移す。2 つ目の項（記録の写しの掃除の失敗の経路）は S4-3c-2 に残す: 索引の写しの既知の欠けと同じ形（最後の単位の追い出しの tombstone・削除の失敗で写しが残り使用量に数え続ける）で、直すなら cache の修理（S4-3c-2 の主題）と同じ仕組みで両方を直すのが筋で、写しだけを先に直すと修理の経路が 2 つになる。提供する機能・保証・優先順は変えない移し替えなので担当が決め、program を同じ変更で直す。
+- 判定 C の運用の項（「S4-4b-3 から移送した入力」の CP-F1・CP-F4・CP-F5。「S4-4b-7 か S4-4b-5 の A1」と宛てられている）を本スライスの §5 の判定 C の手順に取り込む（(2) の enum の順を動かす M は本スライスに無いので、該当なしと記録する）。
+
+### 2.7 判定定義と停止規則
+
+判定 C の答えは軸ごとに 3 つ: **成り立つ**、**成り立たない**（NO-GO。戻り先は B）、**分からない**（証拠不足。NO-GO で、設計の答えにしない）。
+
+| 軸 | 成り立つ | 成り立たない | 分からない（証拠不足） | 分からない時の出口 |
+|---|---|---|---|---|
+| R・C（offline） | AC の小項目ごとに §5 の表が test の完全名を結び、全 EditMode 回帰の XML でその test が `Passed`。小項目に名指しした M の patch を当てると名指しの test が赤 | 小項目の test が `Failed`（既知の受容の条件に当たらない失敗は全て含む） | 小項目に test が無い・XML に無い・`Passed` でない（`Inconclusive`・`Skipped`・`Ignored`）。名指しの M の patch で名指しの test が赤にならない | B に戻して test を足すか強める |
+| 構造（AC-C1 の文書、AC-R5 の差分の範囲、D-1〜D-8 の形。public の `Run` が `Stages.Default` に委ねるだけであること、`WriteUnitRecords` の呼び出しの後に token を見ないこと、受け付けの検査の互いを指す comment） | 発見 C の構造レビューで責務マップと一致 | 一致しない | 構造レビューの記録が無い | 発見 C を取る |
+| 機械検査（AC-X1） | 通る | 違反 | 走っていない・出力が無い | 走らせる |
+
+- **GO:** 全ての軸が「成り立つ」。**NO-GO:** どれかの軸が「成り立たない」か「分からない」。判定 C の結論には、軸ごとの答えと、NO-GO なら理由の種類を書く。
+- XML が完成していれば、その後の Unity の終了の stall は答えを変えない（[Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)。止めた run も証拠に入れる）。
+- **停止規則:** 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
+- A3 後の例外承認: なし
+- 決定記録: なし
+
+### 2.8 ここでは答えない問いと所有する後続
+
+- SampleGame の単位の宣言と、SampleGame の menu・batch からこの入口を呼んで実データの単位を出すこと、実際の Play ボタンで単位の revision を遊ぶこと: **S4-4b-5**（S4-4b-7 の Phase D の後）。本スライスの入口を使う。
+- 先読みの policy と取得の並列: **S4-4b-6**。
+- build の入力の公開の入口と生成物の読み口（`BuildUnitLayout` を同じ型のまま public の build の入力に載せる）: **`BUILDSYSTEM_STANDALONE_ENTRY.md` の再開**。本スライスは build の入力の型を変えないので、その再開の条件・計画を変えない。再開した A1 が public の build の入口から単位の revision を出す時は、本スライスの入口を呼ぶか同じ順と規則に従うかを決める（program の再開の項に 1 行足す）。
+- 単位の記録の写しの掃除の失敗の経路: **S4-3c-2**（§2.6）。
+- 版 1 の batch を Framework の入口へ寄せること: 所有の後続なし（program §10 の U11 に足す）。今の使い手（SampleGame）の動きは変わらず、寄せる理由が今は無い。
+
+### 2.9 owner の裁定を待つ項目
+
+なし（D-1〜D-8、risk、分割と program の移し替えは担当が決めた。owner には凍結の時に全体の承認だけを求める）。
+
+### 2.10 本文へ転記した実装制約
+
+- 新規・編集する Unity 側の `.cs` は先頭に `#nullable enable`。`record` を使わない。Editor の code（`UnityEditor`）を Runtime の asmdef に置かない。asmdef の参照を足さない（`ContentUnitRelease` は `OneStarMaker.Build.Content` の中で閉じ、test は今の `OneStarMaker.Tests.Editor`・`OneStarMaker.Tests` の参照で足りる）。
+- 公開 API の log の抽象は `ILogger<T>`。本スライスの入口は log を出さない（D-5）。
+- test で `Task.Delay`・`Thread.Sleep` を使わない。取消は token を fake の source の中で取り消して起こす。
+- Unity の偽 null: 破棄されうる `UnityEngine.Object` に `?.`・`??`・`is null` を使わない（本スライスの code は `UnityEngine.Object` を扱わない見込み）。
+- path の予算（`tools/path-budget.json`）: 新しい file の repo 相対 path が予算に収まること（`unity/Assets/OneStarMaker/Scripts/Editor/Build/Content/ContentUnitRelease.cs` は既存の隣の file と同じ深さ）。
+- 参照 0 を削除理由にしない。`ContentUnitEntryCases`・`ContentUnitCases` の 3 段の合成は、実機の case の基盤として今のまま残す（入口へ寄せるのは S4-4b-5 が case を書く時の判断）。
+
+## 3. 責務マップ
+
+| file | 責務 | 変更理由 | 所有者・寿命 | 依存 | 公開面 | テスト境界 | 配置の理由 | 行数（今 → 予想） |
+|---|---|---|---|---|---|---|---|---|
+| `unity/Assets/OneStarMaker/Scripts/Editor/Build/Content/ContentUnitRelease.cs`（新規） | 単位に分けた revision を出す段の順と、段の失敗の時に残す物・変えない物と結果の分類（orchestration） | 出す手順の契約が変わる時 | 状態を持たない static。呼び出しの間だけ | 同じ asmdef の `BuildContentCoordinator`・`ContentTransportPublisher`・`ContentOriginHeadWriter`、`OneStarMaker.Build.Selection`（`BuildExclusionReasonCode`） | `ContentUnitRelease.Run`、`ContentUnitReleaseResult`、`ContentUnitReleaseState`（public）。`Stages` と注入の overload（internal） | 段を注入して Unity なしで全ての分岐を test できる。fake の adapter の coordinator で publish と head の実 file まで通せる | 3 つの段の部品と同じ asmdef・namespace（Framework の Editor の配信用 transport の公開境界）。host に置かない理由は D-1 | 0 → 約 160 |
+| `unity/Assets/OneStarMaker/Scripts/Editor/Build/Content/ContentTransportPublisher.cs`・`ContentUnitPublisher.cs` | 今のまま（publish の受け付けの検査） | publish できる条件の写しが入口にもあること（D-3。A2 の AG-5） | 今のまま | 今のまま | なし | 今の test | 今の場所 | 266・226 → +2 程度（comment だけ） |
+| `unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/Distribution/ContentUnitAcquisition.cs` | `StoreUnitRecordsAsync` の最後の取消の点と `Failed` の文、`ContentUnitRecordsState.Failed` の文書 | 記録の写しの保存の契約 | 今のまま | 今のまま | 文書だけ変わる（型・member は増えない） | `ContentUnitRecordCopyTests` | 今の場所 | 611 → 約 625（500 行の警報は既存。本スライスは契約の文面と 1 つの検査だけで責務を足さないので分けない） |
+| `unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/Distribution/ContentCacheStore.Units.cs` | `WriteUnitRecords` の XML 文書（IO の失敗で先に置いた写しが残りうる） | 同上 | 今のまま | 今のまま | なし（internal） | 同上 | 今の場所 | 172 → 約 175 |
+| `unity/Assets/OneStarMaker/Tests/Editor/Build/Units/ContentUnitReleaseTests.cs`（新規） | AC-R1〜R4 | 入口の契約の test | test | `UnitTopology`、`BuildContentUnitsTests.UnitAdapter`（internal の入れ子。必要なら同じ形の fake をこの file に持つ）、Runtime の取得の公開の口 | なし | offline、Unity の build なし | 単位の build の test の隣 | 0 → 約 300 |
+| `unity/Assets/OneStarMaker/Tests/BuildContent/Distribution/ContentUnitRecordCopyTests.cs` | AC-C1〜C3 を足す | 記録の写しの契約の test | test | 今のまま | なし | offline | 今の場所 | 230 → 約 320 |
+
+- 文書（Phase D の harvest）: 18 章・13 章・program（§0 の harvest to）。Phase B は code と test だけを変え、文書は変えない。
+- 予想の増分で 500 行・50% の警報が出るのは新規 file だけ（新規は警報の対象外）と `ContentUnitAcquisition.cs`（既存の超過。判断は表のとおり）。
+
+## 4. 実装計画
+
+- 変更対象: §3 の 7 file（publisher 2 つは comment だけ）。
+- 順序: (1) `ContentUnitRelease` と test（AC-R1〜R4）。(2) 記録の写しの文書・文・取消の点と test（AC-C1〜C3）。(3) T1（§5 の起点 filter）、T0（`contract-audit`・`docs-audit`）。(4) commit して PR へ push。
+- Phase B から Phase A へ差し戻す条件: D-3 の 4 条件を request から決められない（例: subset の印が plan に残らない経路がある）。入口のために `PublishUnits`・`WriteUnits`・coordinator の契約か公開面を変える必要がある。asmdef の参照が要る。記録の写しの取消の点を足すと `Incomplete` か予算の不足の結果が変わる。
+- 対象外を維持する方法: SampleGame・`SampleGameContentBatch`・実機の case の code に触れない（差分の file の一覧で確かめる）。
+
+## 5. テストとレビュー計画
+
+- 単体テスト: §3 の 2 つの test の file。AC の小項目と test の対応（test の名前は Phase B が決め、§6 にこの表を完全名で写す。判定 C はその表で読む）:
+
+  | AC の小項目 | test（予定の名前） | 名指しの M |
+  |---|---|---|
+  | AC-R1 (a)〜(e) | `ContentUnitReleaseTests.Run_PublishesUnitsIndexAndHead_AndAcquisitionFindsTheRevision`、(e) は `Run_Twice_TheHeadPointsAtTheSecondRevision` | M-1、M-2、M-14 |
+  | AC-R2（3 件と対照） | `ContentUnitReleaseTests.Run_RejectsBeforeBuild`（TestCase 3 つ）、`Run_PublishableRequest_CallsTheBuildOnce` | M-3、M-4、M-6 |
+  | AC-R3 (a)・(a') | `ContentUnitReleaseTests.Run_BuildFailure_DoesNotPublishOrWriteTheHead`（失敗の結果と例外の 2 件） | M-7、M-16 |
+  | AC-R3 (b)・(b')・前の head なし | `ContentUnitReleaseTests.Run_PublishFailure_LeavesTheHead`（前の head あり・なし、`ArgumentException` の 3 件） | M-8、M-17 |
+  | AC-R3 (c)・(c')、AC-R4 | `ContentUnitReleaseTests.Run_HeadFailure_KeepsThePublishAndThePreviousHead`（書き手の失敗と `IOException` の 2 件） | M-9、M-10、M-15、M-18 |
+  | AC-R3 (d) | `ContentUnitReleaseTests.Run_HeadCleanupDiagnostics_StillReleased` | M-10 |
+  | AC-C1 | `ContentUnitRecordCopyTests.IoFailureAfterTheFirstCopy_FailedSaysCopiesMayRemain` | M-11 |
+  | AC-C2 | 今の `ContentUnitRecordCopyTests.BudgetWithoutRoom_SavesNoCopy_AndDoesNotEvictTheProtectedSet`・`NoInstalledUnit_SavesNoCopy` に `Reason` の検査を足す | M-12 |
+  | AC-C3 | `ContentUnitRecordCopyTests.CancelAfterTheLastRead_SavesNothing`（読みの前の取消は今の `Canceled_SavesNoCopy`） | M-13 |
+
+- 誤った実装の patch（判定 C が凍結版のこの文から書き、製品の code だけを変え、1 件ずつ元の tree から当てて名指しの test だけを `-Filter` で流す。成り立つの条件は名指しの test のどれかが赤になること）:
+  - M-1 `Stages.Default` の head の関数を版 1 の `ContentOriginHeadWriter.Write`（索引の directory を渡す）にする。
+  - M-2 `Stages.Default` の head の関数へ渡す publish の結果の `IndexPath` を 1 段深い path に作り直す（head が取得元の root に置かれない誤り）。
+  - M-3 受け付けの検査から `Units` の null の検査を外す。
+  - M-4 受け付けの検査から `Mode` の検査を外す。
+  - M-5 欠番（A2 の AG-1・CX-2 で上書きの検査を D-3 から外した）。
+  - M-6 受け付けの検査から subset の検査を外す。
+  - M-7 build の結果が成功でなくても publish の段へ進む。
+  - M-8 publish の例外を握って head の段へ進む。
+  - M-9 head の失敗の時に公開物（索引の file）を消す。
+  - M-10 head の段の結果に依らず `Released` を返す。
+  - M-11 IO の失敗の `Reason` を base の文（`The record copies could not be saved (` + code + `): ` + message）のまま残す。
+  - M-12 予算の不足の `Reason` を IO の失敗と同じ `may remain` の文にする（区別を消す）。
+  - M-13 書き込みの直前の取消の検査を外す。
+  - M-14 head の段へ渡す publish の結果を、取得元の root の `*/revision.json` を名前順に列挙した先頭から作る。
+  - M-15 head の段で `ContentOriginHeadWriteException` だけを捕まえ、他の例外は外へ投げる。
+  - M-16 build の段の例外を全て外へ投げる（`ArgumentException` 以外も）。
+  - M-17 publish の段の `ArgumentException` を外へ投げる。
+  - M-18 head の失敗の時に、呼び出しの前に読んだ head の bytes を書き戻す。
+  - enum の順を動かす M は無い（「S4-4b-3 から移送した入力」の CP-F4 の (2) は該当なし）。
+
+- 差し戻し中の起点 `-Filter`（C が根拠付きで変更可）: `ContentUnitReleaseTests|ContentUnitRecordCopyTests|BuildContentUnitsTests|ContentOriginHeadWriterTests|ContentUnitRevisionArbitrationTests|ContentUnitIndexSearch|SampleGameContentBatch|ContentUnitAcquireStep`（変えた型と、その型が呼ぶ段・取得の口を参照する既存の test）。T1 は Phase B の担当が流してよい。
+- 判定必須テスト（GO 候補 head）: 全 EditMode 回帰（`pwsh tools/run-tests.ps1`、空 filter）1 回。合格は XML の failed 0 と root result `Passed`（`-nographics` の VFX の `Inconclusive` は既知。[flow.md](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容) の既知の失敗の受容に従う）。加えて M-1〜M-18（M-5 は欠番）の patch の検査。
+- 全 EditMode 回帰の適用除外: なし。
+- 統合・Unity テスト: 上の EditMode だけ。Unity の build（実の adapter）は通さない。理由: 入口は今の coordinator を呼ぶだけで、Unity の build の段の code は変えない（実の build は S4-4b-1〜S4-4b-4 の実機の case が同じ coordinator で通している）。実データで入口を通すのは S4-4b-5。
+- 操作・実行時・目視条件の検証経路: 対象なし（offline の test だけで閉じる）。
+- 未知の操作経路の疎通結果: なし。
+- 人間の判断が必要な条件: なし。
+- 高コスト証拠: なし。
+- 判定 C の照合 script の方式: なし（合成の場合と期待値の表を持たない。答えは XML の test の結果と M の patch の検査）。
+- 判定 C の手順に取り込む運用（「S4-4b-3 から移送した入力」の CP-F1・CP-F4・CP-F5）: (1) M の検査を判定 C の実行担当の worktree（元の head と HANDOFF だけが違う commit）で流した時は、元の head との差が HANDOFF だけである `git diff --stat` の出力を evidence bundle に入れる。(2) enum の順を動かす M は本スライスに無い（該当なし）。(3) 発見 C の構造レビューの記録と機械検査（AC-X1）の生の出力を evidence bundle に入れる。
+- 機械検査: `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`、`#nullable enable` と `record` の grep、差分の file の一覧と §3 の照合、publisher 2 つの差分が comment だけであること。
+- A0/A1 主担当・モデル・ベンダー: Anthropic Claude（進行役の session）。
+- 独立レビュー・証拠の監査の担当: 省略（`risk: normal`）。
+- 独立性の推奨（別系列）を満たせない場合の記録: A2 は同じ系列の別 session（§5.1 に記録する）。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+- A2 独立レビュー（2026-12-07。3 件とも Anthropic Claude Opus の別 session（subagent）。起草と同じ系列で、共通の盲点がありうる。互いの指摘を渡していない）:
+  - **目的レビュー:** 入力は §1 の目的と利用者の原文だけ（sha256 `a98aae4b1a4b88f14594aba8bf6a171fa2813a291947907c6f7e7dfaa5580781`）。問いは固定の 2 つ。
+  - **アーキテクチャゲート:** 入力は固定 base `2058ea2a` の clean な detached checkout と、A1 の本書の固定 copy（sha256 `bbb2e29ae8a75fb20ce1510bb763df1080a6d1ffddfd553d56c6d201c836ad3f`）。architecture-gates.md の 7 項目。
+  - **反例（誤った実装が GO になる経路と観測の口）:** 入力は同じ base と copy。計画の対象は実装済みと仮定する枠を prompt に書いた。
+- A3 統合担当・モデル: 進行役（Anthropic Claude Opus、A1 と同じ session）。
+- A3 の採否:
+
+  | 指摘 | 内容 | 採否 | 反映 |
+  |---|---|---|---|
+  | 目的-1 | 1 つの公開の操作で 3 段を終える、head は最後、止まった段を型で返す | 採用（初稿のまま） | D-1・D-4・D-5 |
+  | 目的-2 | head の段の失敗で head が変わったかを呼び手が見分けられる | 採用 | 初稿の I2 は書き手が backup を戻せなかった時を落としていた。I2 に例外を書き、D-4 に `Failure` の診断で見分けると書いた |
+  | 目的-3 | 結果と cache の実物が食い違わない | 採用（初稿のまま） | D-8・I5 |
+  | 目的-4 | batch mode で完走し UI に依存しない | 採用 | D-5 に「Editor の UI を出さない」 |
+  | 目的-5 | 段ごとの公開 API・rollback・再開・retry・単位ごとの明細・progress callback・Framework の menu・head の版の指定・cache の修復の tool・process をまたぐ lock を作らない | 採用（初稿のどれも作らない） | D-1・D-2・D-4・§1 の対象外 |
+  | 目的-6 | 段を「単位の publish」と「索引の publish」に分けて返す | 不採用 | `PublishUnits` は索引の公開が commit point で、どちらで止まっても head は書かず、呼び手の次の手（やり直し）も同じ。区別が呼び手の判断を変えない |
+  | AG-1・CX-2（阻害） | 上書きの検査は公開の型の上で届かず、M-5 が何も検出しない | 採用 | D-3 から上書きを外し、理由を書いた。AC-R2・M-5（欠番）・I3 |
+  | AG-2・CX-10 | 段の例外の扱いの境界が未定（build の `ArgumentException` 以外、publish の `ArgumentException`、head の書き手の例外以外、診断つきの成功） | 採用 | D-4、AC-R3 の (a')・(b')・(c')・(d)、M-15〜M-17 |
+  | AG-3・CX-11 | 取消の点の位置で、検証 0 件の時の結果が変わる | 採用 | D-8（`verified.Count != 0` の分岐の中。一部だけ検証できた時の `Canceled` を I6 の例外として決めた） |
+  | AG-4・CX-5（阻害） | `Reason` を code で分ける規則と、固定の文字列が無いので M-11・M-12 が検出できない | 採用 | D-8 の (i)・(ii) と固定の語（`no record copy was saved`・`may remain`）、AC-C1・AC-C2・M-11 |
+  | AG-5 | publish できる条件が 3 か所に写る | 採用 | D-3 に互いを指す comment、§3 に publisher 2 つの行（comment だけ）、AC-R5 を合わせた |
+  | CX-1（阻害） | 段を全部注入すると既定の publish・head の配線をどの test も通らない | 採用 | D-7（public は既定に委ねるだけ、`WithBuild` で build だけ差し替え）、AC-R1、M-1・M-2 を既定を変える patch に |
+  | CX-3（阻害） | AC-R2 の request が複数の条件に当たり、M-3 が検出できない | 採用 | AC-R2 を 1 条件だけに当たる 3 件と対照に |
+  | CX-4（阻害） | 読みの最中の取消は base でも `Canceled` になり、取消の点を区別できない | 採用 | AC-C3 の取消の時点を最後の stream の `Dispose` の中に、base で `Stored` になる前提を明記 |
+  | CX-6（阻害） | 空の root で 1 回呼ぶだけでは、索引を列挙して選ぶ誤った実装が通る | 採用 | S1、AC-R1 (e)、M-14 |
+  | CX-7（阻害） | 前の bytes を書き戻す誤った実装が bytes の比較を通る | 採用 | I2、AC-R2・AC-R3 で最終書き込み時刻も比べる、M-18 |
+  | CX-8 | installed の単位では写しの在りかを `ReadUnitRecords` で観測できない | 採用 | AC-C1（installed でない単位、file で直接） |
+  | CX-9 | `WriteUnitRecords` の後に token を見ないことは test で判定できない | 採用 | §2.7 の構造の軸 |
+  | CX-12 | `FindIndexAsync` の型の名前の誤り | 採用 | S1・AC-R1 を `ContentUnitIndexSearch` に |
+
+- 影響する A2 観点の再レビュー: 行わない。変更は各担当の修正案を採った物で、構成（入口の置き場・段の順・結果の型・記録の写しの方針）は A1 から変えていない。外部計画レビューの 1 巡目（全体を読む）が統合案を見る。目的・利用者の 2 欄の文言は変えていないので、目的レビューのやり直しは要らない。
+- 照合の試行: 対象外（判定 C の照合 script を置かない。§5）。
+
+## 6. Phase B 実装結果
+
+未着手。
+
+### 動作確認
+
+対象なし（§5）。
+
+## 7. Phase C
+
+未着手。
+
+## 8. Phase C'
+
+- 状態（工程ごと）: 独立レビュー 省略（risk: normal）、証拠の監査 省略（risk: normal）。
+
+## 9. Phase D
+
+未着手。
