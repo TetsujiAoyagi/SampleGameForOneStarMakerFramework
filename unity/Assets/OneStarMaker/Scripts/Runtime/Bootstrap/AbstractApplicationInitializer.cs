@@ -841,6 +841,17 @@ namespace OneStarMaker.Runtime
         {
             var configuration = _contentDirectoryConfiguration
                 ?? throw new InvalidOperationException("Content directory configuration is unavailable.");
+            if (configuration.Units != null)
+            {
+                // 単位に分けた revision: bootstrap の組を登録して install し、供給を付ける。失敗の時の後片付けは Install が持つ。
+                if (_assetManagement is not AssetManagement.AssetManagement unitAssets)
+                    throw new InvalidOperationException("The configured asset manager cannot install a content directory session.");
+                var unitSession = await ContentUnitStartup.Install(configuration.Units, ContentDirectoryTarget, unitAssets);
+                _contentDirectorySession = unitSession;
+                WarnOnDeclarationMismatch(unitSession.Declaration, configuration.Representation);
+                Debug.Log(ContentUnitStartup.FormatRegistered(unitSession));
+                return;
+            }
             // 上書きの決定がある時だけ 2 層で登録する。その例外は握らず起動の失敗にし、base だけの登録へやり直さない。
             var overlay = configuration.Overlay;
             if (overlay != null && configuration.VerifiedRevision == null)
@@ -923,9 +934,7 @@ namespace OneStarMaker.Runtime
             }
 
             _contentLoader = route!.Loader;
-            var identity = route.Provider.Identity;
-            Debug.Log($"[AppInit] Content resolution: wired=true provider={route.Provider.Id} contentSet={identity.ContentSet} " +
-                      $"revision={identity.Revision} target={identity.Target} manifestSha256={identity.Digest}");
+            Debug.Log(FormatWired(route));
 #if UNITY_EDITOR
             if (snapshot != null)
             {
@@ -938,6 +947,19 @@ namespace OneStarMaker.Runtime
             }
 #endif
             return route.FallbackRepresentation;
+        }
+
+        /// <summary>
+        /// 配線に成功した時の 1 行。単位の session の route は base の層の供給元を持たない（<see cref="RegisteredDirectoryRoute.Provider"/> は投げる）ので、
+        /// 単位の供給元の id と identity を出す。
+        /// </summary>
+        internal static string FormatWired(RegisteredDirectoryRoute route)
+        {
+            if (route == null) throw new ArgumentNullException(nameof(route));
+            var provider = (IContentProvider?)route.UnitsProvider ?? route.Provider;
+            var identity = route.UnitsProvider != null ? route.UnitsProvider.Identity : route.Provider.Identity;
+            return $"[AppInit] Content resolution: wired=true provider={provider.Id} contentSet={identity.ContentSet} " +
+                   $"revision={identity.Revision} target={identity.Target} manifestSha256={identity.Digest}";
         }
 
 #if UNITY_EDITOR
@@ -1248,6 +1270,17 @@ namespace OneStarMaker.Runtime
                 installedRoot.Length > 0 && installedDigest.Length > 0);
             if (overlay.Kind == ContentOverlayStartupKind.Rejected)
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration, overlay.Reason);
+            // 単位に分けた revision の key も、addressables の早い return と Player の分岐より前に見る（明示の単位の key を黙って捨てない。
+            // Player の起動は単位の key を拒む）。判定は config をそのまま渡し、key の名前と排他の規則は ContentUnitStartup が持つ。
+            var units = ContentUnitStartup.Decide(config, Application.isEditor && Application.isPlaying, UseRequiredPlayerFileConfiguration);
+            if (units.Kind == ContentUnitStartupKind.Rejected)
+                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration, units.Reason);
+            if (units.Kind == ContentUnitStartupKind.Units)
+            {
+                var settings = units.Settings!;
+                return new ContentDirectoryConfiguration(settings.CacheRoot, settings.Revision, settings.Representation, ReadEditorFirstScene(config), null,
+                    units: settings);
+            }
             if (UseRequiredPlayerFileConfiguration)
             {
                 var baked=_bakedPlayerContent ?? throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,"Baked Player content configuration is unavailable.");
@@ -1312,8 +1345,8 @@ namespace OneStarMaker.Runtime
         private sealed class ContentDirectoryConfiguration
         {
             internal ContentDirectoryConfiguration(string path, string buildIdentity, string representation, string firstScene,OneStarMaker.Runtime.BuildContent.Distribution.VerifiedInstalledRevision? verifiedRevision,
-                ContentOverlayStartupDecision? overlay = null)
-            { Path = path; BuildIdentity = buildIdentity; Representation = representation; FirstScene = firstScene;VerifiedRevision=verifiedRevision; Overlay = overlay; }
+                ContentOverlayStartupDecision? overlay = null, ContentUnitStartupSettings? units = null)
+            { Path = path; BuildIdentity = buildIdentity; Representation = representation; FirstScene = firstScene;VerifiedRevision=verifiedRevision; Overlay = overlay; Units = units; }
             internal string Path { get; }
             internal string BuildIdentity { get; }
             internal string Representation { get; }
@@ -1321,6 +1354,8 @@ namespace OneStarMaker.Runtime
             internal OneStarMaker.Runtime.BuildContent.Distribution.VerifiedInstalledRevision? VerifiedRevision { get; }
             /// <summary>重ねる上書き（<see cref="ContentOverlayStartupKind.Overlay"/> の決定）。無ければ null。検証済みの base の分岐だけが持つ。</summary>
             internal ContentOverlayStartupDecision? Overlay { get; }
+            /// <summary>単位に分けた revision の起動の設定（<see cref="ContentUnitStartupKind.Units"/> の決定）。無ければ null。</summary>
+            internal ContentUnitStartupSettings? Units { get; }
         }
 
         /// <summary>

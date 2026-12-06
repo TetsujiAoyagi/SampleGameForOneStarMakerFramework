@@ -77,6 +77,23 @@ namespace SampleGame.DependOnAll.Editor.Build
             return values;
         }
 
+        /// <summary>
+        /// 単位に分けた revision の Play の環境変数の集合（<see cref="ContentDeliveryPlayBridge.UnitContentValues"/> の上に、bootstrap の単位の
+        /// manifest の宣言の runtime 既定値と初回 Scene を置く）。
+        /// </summary>
+        internal static IReadOnlyList<KeyValuePair<string, string>> UnitPlay(string cacheRoot, string contentSet, string revision, string indexSha256,
+            long diskBudgetBytes, string originRoot, string lanBaseUrl, string representation, IEnumerable<KeyValuePair<string, string>> runtimeDefaults,
+            string firstScene)
+        {
+            if (string.IsNullOrWhiteSpace(firstScene)) throw new ArgumentException("First scene is required.", nameof(firstScene));
+            var values = new List<KeyValuePair<string, string>>(ContentDeliveryPlayBridge.UnitContentValues(cacheRoot, contentSet, revision, indexSha256,
+                diskBudgetBytes, originRoot, lanBaseUrl, representation));
+            values.Add(new KeyValuePair<string, string>(EnvironmentName(FirstSceneKey), firstScene));
+            foreach (var pair in runtimeDefaults)
+                values.Add(new KeyValuePair<string, string>(EnvironmentName(pair.Key), pair.Value));
+            return values;
+        }
+
         /// <summary><see cref="DirectoryPlay"/> が置く config key。値は install の後まで決まらないが、競合の検査は install の前に行う。</summary>
         internal static IReadOnlyList<string> DirectoryPlayConfigKeys(IEnumerable<KeyValuePair<string, string>> runtimeDefaults) =>
             ContentDeliveryPlayBridge.ContentConfigKeys.Append(FirstSceneKey).Concat(runtimeDefaults.Select(x => x.Key)).ToArray();

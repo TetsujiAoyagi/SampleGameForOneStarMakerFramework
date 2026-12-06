@@ -83,6 +83,8 @@ namespace OneStarMaker.Foundation.Telemetry
         public long ParentSpanId { get; }
         public TelemetryStartType Name { get; }
         internal long StartTimestampUtcTicks { get; }
+        internal ITelemetryClock? Clock { get; }
+        internal long StartTimestamp { get; }
 
         /// <summary>span 開始時に観測した player-loop frame。非 main thread では null。</summary>
         internal int? UnityFrameAtStart { get; }
@@ -103,7 +105,9 @@ namespace OneStarMaker.Foundation.Telemetry
             Name = name;
             Tags = tags;
             UnityFrameAtStart = unityFrameAtStart;
-            StartTimestampUtcTicks = DateTime.UtcNow.Ticks;
+            Clock = TelemetryClock.Current;
+            StartTimestampUtcTicks = Clock.UtcTicks;
+            StartTimestamp = Clock.Timestamp;
         }
     }
 
@@ -254,7 +258,11 @@ namespace OneStarMaker.Foundation.Telemetry
             if (!span.HasValue) return 0.0f;
             var s = span.Value;
 
-            var elapsed = (DateTime.UtcNow.Ticks - s.StartTimestampUtcTicks) / (double)TimeSpan.TicksPerMillisecond;
+            var clock = s.Clock;
+            // A nullable default span was historically accepted and has no captured clock.
+            var elapsed = clock == null
+                ? (DateTime.UtcNow.Ticks - s.StartTimestampUtcTicks) / (double)TimeSpan.TicksPerMillisecond
+                : (clock.Timestamp - s.StartTimestamp) * (1000.0 / clock.Frequency);
             s_spanContext.ClearIfCurrent(s.SpanId);
 
             if (level < Level) return elapsed;
@@ -271,7 +279,7 @@ namespace OneStarMaker.Foundation.Telemetry
                 parentSpanId: s.ParentSpanId,
                 name: s.Name,
                 startTimestampUtcTicks: s.StartTimestampUtcTicks,
-                endTimestampUtcTicks: DateTime.UtcNow.Ticks,
+                endTimestampUtcTicks: clock?.UtcTicks ?? DateTime.UtcNow.Ticks,
                 elapsedMs: elapsed,
                 isSuccess: isSuccess,
                 metadata: metadata,

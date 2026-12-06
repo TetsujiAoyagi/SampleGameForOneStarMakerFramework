@@ -38,6 +38,9 @@ namespace SampleGame.DependOnAll.Editor.Build
         public string bytesOrigin = "";
         /// <summary><c>Pinned</c> か <c>Declared</c>（対象が決まらなければ空）。</summary>
         public string digestAuthority = "";
+        /// <summary>取得した revision の形。<c>"units"</c> なら単位の段の結果で、<see cref="manifestSha256"/> は索引の digest、<see cref="units"/> は組。</summary>
+        public string form = "";
+        public string[] units = Array.Empty<string>();
         public Attempt[] attempts = Array.Empty<Attempt>();
         public string[] removedInstalls = Array.Empty<string>();
         public string[] diagnostics = Array.Empty<string>();
@@ -138,5 +141,11 @@ namespace SampleGame.DependOnAll.Editor.Build
         public string originId = "";
         public long deliveredBytes;
         public long totalBytes;
+        /// <summary>単位の段だけ: 今の単位と、その組の中の番号・数、単位の delivered / total（上の 2 つは組の値）。</summary>
+        public string unit = "";
+        public int unitPosition;
+        public int unitCount;
+        public long unitDeliveredBytes;
+        public long unitTotalBytes;
     }
 }

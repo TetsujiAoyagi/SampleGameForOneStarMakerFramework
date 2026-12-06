@@ -49,6 +49,19 @@ namespace OneStarMaker.Runtime.ContentResolution
 
         public string Id => UnitsId;
 
+        /// <summary>
+        /// 登録した revision の identity（revision と索引の digest）。起動の log の 1 行に出す値で、候補の照合には使わない
+        /// （候補は単位ごとの identity と manifest の digest で照合する）。
+        /// </summary>
+        internal ContentIdentity Identity
+        {
+            get
+            {
+                var units = _session.VerifiedUnits!;
+                return new ContentIdentity(units.ContentSet, units.Revision, units.Target, units.IndexSha256);
+            }
+        }
+
         public ContentSourceKind SourceKind => ContentSourceKind.ContentDirectory;
 
         public ValueTask<ContentAvailability> FindAsync(ContentRequest request, CancellationToken cancellationToken)

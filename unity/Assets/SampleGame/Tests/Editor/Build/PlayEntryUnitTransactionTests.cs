@@ -1,0 +1,261 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading.Tasks;
+using NUnit.Framework;
+using OneStarMaker.Foundation.Config;
+using OneStarMaker.Runtime;
+using OneStarMaker.Runtime.AssetManagement;
+using OneStarMaker.Runtime.BuildContent;
+using OneStarMaker.Runtime.BuildContent.Distribution;
+using SampleGame.DependOnAll.Editor.Build;
+
+namespace SampleGame.Tests.Editor.Build
+{
+    /// <summary>
+    /// 単位に分けた revision の入口の transaction（AC-C2 の transaction の行、AC-C3）と、入口が置いた値から起動の登録までの接続（AC-C6）。
+    /// port の形は <see cref="PlayEntryAcquisitionTransactionTests"/> と同じ。ただし <c>CollectFacts</c> は temp の cache に対する製品の候補の判定と
+    /// bridge の関数を呼び、取得の port は終わる時に temp の取得元から bootstrap の組を公開の取得で install する（World が候補と値を自作しない）。
+    /// </summary>
+    public sealed class PlayEntryUnitTransactionTests
+    {
+        private readonly List<string> _calls = new();
+        private readonly List<IReadOnlyList<KeyValuePair<string, string>>> _applied = new();
+        private UnitRevisionWorld _world = null!;
+        private PlayEntryRoute _route = PlayEntryRoute.Built;
+        private bool _applied1;
+        private string _running = "";
+        private readonly Dictionary<string, ContentAcquireOutcome> _outcomes = new();
+        private int _starts;
+        private PlayEntryPlan? _blocked;
+        private PlayEntryPlan? _planned;
+        private PlayEntryTransaction _transaction = null!;
+
+        private static readonly string[] Effects = { "Apply", "Enter", "Prepare", "Enumerate", "Confirm", "Save", "Imports", "Overlay" };
+
+        [SetUp]
+        public void SetUp()
+        {
+            _world = new UnitRevisionWorld();
+            _calls.Clear();
+            _applied.Clear();
+            _outcomes.Clear();
+            _route = PlayEntryRoute.Built;
+            _applied1 = false;
+            _running = "";
+            _starts = 0;
+            _blocked = _planned = null;
+            PlayEntryTransaction? transaction = null;
+            transaction = new PlayEntryTransaction(new PlayEntryPorts
+            {
+                CollectFacts = _ => { _calls.Add("Collect"); return Facts(); },
+                CancelPlay = () => _calls.Add("Cancel"),
+                IsIdle = () => true,
+                ApplyForOnePlay = environment => { _calls.Add("Apply"); _applied.Add(environment); _applied1 = true; },
+                EnterPlaymode = () => { _calls.Add("Enter"); transaction!.OnExitingEditMode(); },
+                PublishPlanned = (_, plan) => { _calls.Add("Planned:" + plan.Rule); _planned = plan; },
+                PublishBlocked = (_, plan) => { _calls.Add("Blocked:" + plan.Rule); _blocked = plan; },
+                PrepareSnapshot = () => _calls.Add("Prepare"),
+                ReleaseSnapshot = () => _calls.Add("Release"),
+                EnumerateUnsavedAssets = () => { _calls.Add("Enumerate"); return Array.Empty<string>(); },
+                ConfirmSaveAssets = (_, _) => { _calls.Add("Confirm"); return true; },
+                SaveAssets = () => _calls.Add("Save"),
+                ApplyImports = () => _calls.Add("Imports"),
+                RunOverlay = _ => { _calls.Add("Overlay"); throw new InvalidOperationException("the overlay stage must not run"); },
+                StartAcquisition = () =>
+                {
+                    _calls.Add("Start");
+                    _starts++;
+                    _running = "op-units";
+                    return new ContentAcquireStart(ContentAcquireStartKind.Started, 3, "op-units", "", "");
+                },
+                RunningAcquisitionId = () => _running,
+                FindAcquisitionOutcome = id => _outcomes.TryGetValue(id, out var outcome) ? outcome : null,
+                SameAcquisitionInputs = _ => (true, ""),
+            });
+            _transaction = transaction;
+        }
+
+        [TearDown] public void TearDown() => _world.Dispose();
+
+        // 製品の候補の判定（launcher と同じ設定）と記録の読み。
+        private PlayEntryFacts Facts()
+        {
+            var selection = PlayEntryCandidates.Select(_world.Cache, SampleGameBuildPurposes.SpringFull, VerifyPlayLauncher.Target,
+                SampleGameBuildPurposes.FirstSceneOf,
+                ContentBaseSelection.Read(_world.SelectionPath, _world.Cache, UnitRevisionWorld.Set, VerifyPlayLauncher.Target), null, _world.Settings());
+            var snapshot = PlayEntryDecision.IsSnapshotRoute(_route);
+            var facts = new PlayEntryFacts
+            {
+                RunPurpose = "spring-full", Route = _route, Candidate = selection.Candidate, CandidateFailure = selection.Failure,
+                CandidateWarnings = selection.Warnings, HasOnePlayLedger = _applied1,
+                OpenScenes = snapshot ? new[] { ("Title", "Assets/SampleGame/Scenes/Title.unity") } : Array.Empty<(string, string)>(),
+                ReusableScenes = snapshot ? new[] { "Assets/SampleGame/Scenes/Title.unity" } : Array.Empty<string>(),
+            };
+            if (_applied1)
+                facts.EnvironmentLayer = new PlayEntryConfigLayer(new Dictionary<string, string> { [PlayEntryDecision.RuntimeModeKey] = "directory" });
+            return facts;
+        }
+
+        private void Press() { _transaction.OnExitingEditMode(); _transaction.OnTick(); }
+        private int Count(string call) => _calls.Count(x => x == call);
+
+        // 取得の port の終わり: bootstrap の組を公開の取得で install し、launcher と同じく記録の単位の entry を書く。
+        private async Task FinishAcquisitionAsync(string state = "Acquired", bool install = true)
+        {
+            if (install)
+            {
+                await _world.InstallBootstrapAsync();
+                ContentBaseSelection.Write(_world.SelectionPath, _world.Record(UnitRevisionWorld.At(100)).Entry!);
+            }
+            _outcomes["op-units"] = new ContentAcquireOutcome { operation = 3, operationId = "op-units", trigger = ContentAcquireTriggers.PlayEntry,
+                state = state, reason = state, revision = UnitRevisionWorld.Revision, form = "units" };
+            _running = "";
+        }
+
+        private Dictionary<string, string> AppliedValues() => _applied.Single().ToDictionary(x => x.Key, x => x.Value);
+
+        private void AssertUnitValues(Dictionary<string, string> values)
+        {
+            Assert.That(values["SAMPLEGAME_CONTENT__RUNTIMEMODE"], Is.EqualTo("directory"));
+            Assert.That(values["SAMPLEGAME_CONTENT__BUILDIDENTITY"], Is.EqualTo(UnitRevisionWorld.Revision));
+            Assert.That(values["SAMPLEGAME_CONTENT__UNITCACHEROOT"], Is.EqualTo(Path.GetFullPath(_world.Cache)));
+            Assert.That(values["SAMPLEGAME_CONTENT__UNITCONTENTSET"], Is.EqualTo(UnitRevisionWorld.Set));
+            Assert.That(values["SAMPLEGAME_CONTENT__UNITREVISIONINDEXSHA256"], Is.EqualTo(_world.IndexSha));
+            Assert.That(values["SAMPLEGAME_CONTENT__UNITDISKBUDGETBYTES"], Is.EqualTo(UnitRevisionWorld.Budget.ToString()));
+            Assert.That(values["SAMPLEGAME_CONTENT__UNITORIGINDIRECTORY"], Is.EqualTo(Path.GetFullPath(_world.Origin)));
+            Assert.That(values["SAMPLEGAME_CONTENT__UNITORIGINHTTP"], Is.EqualTo(UnitRevisionWorld.Lan));
+            Assert.That(values.Keys, Has.None.EqualTo("SAMPLEGAME_CONTENT__INSTALLEDREVISIONPATH"));
+        }
+
+        // ─── AC-C3 ───
+
+        [Test]
+        public async Task Cold_AcquiresOnceThenEntersWithTheUnitValues()
+        {
+            Press();
+            Assert.That(_starts, Is.EqualTo(1));
+            Assert.That(_calls.Intersect(Effects), Is.Empty);
+            await FinishAcquisitionAsync();
+            _transaction.OnTick();
+            Assert.That(Count("Enter"), Is.EqualTo(1));
+            Assert.That(_starts, Is.EqualTo(1));
+            AssertUnitValues(AppliedValues());
+        }
+
+        [Test]
+        public async Task Warm_EntersWithoutAcquiringWithTheSameValues()
+        {
+            await FinishAcquisitionAsync();
+            Press();
+            Assert.That(_starts, Is.Zero);
+            Assert.That(Count("Enter"), Is.EqualTo(1));
+            AssertUnitValues(AppliedValues());
+        }
+
+        [TestCase("UnitFailed")]
+        [TestCase("Canceled")]
+        public async Task FailedOrCanceledWithoutAnyCandidate_DoesNotEnter(string state)
+        {
+            Press();
+            await FinishAcquisitionAsync(state, install: false);
+            _transaction.OnTick();
+            Assert.That(Count("Enter"), Is.Zero);
+            Assert.That(_blocked!.Rule, Is.EqualTo(PlayEntryRule.NoVerifiedCandidate));
+        }
+
+        [Test]
+        public async Task CanceledWithAnInstalledWholeBuild_EntersWithTheWarningAsBefore()
+        {
+            Press();
+            await _world.InstallWholeAsync("r-whole", UnitRevisionWorld.At(5));
+            await FinishAcquisitionAsync("Canceled", install: false);
+            _transaction.OnTick();
+            Assert.That(Count("Enter"), Is.EqualTo(1));
+            Assert.That(_planned!.Revision, Is.EqualTo("r-whole"));
+            Assert.That(_planned.Warnings.Any(x => x.Contains("cancel", StringComparison.OrdinalIgnoreCase)), Is.True, string.Join(" | ", _planned.Warnings));
+        }
+
+        // ─── AC-C2: 重ねる経路（transaction の副作用 0、取得の後も rule のまま Blocked） ───
+
+        [TestCase("BuiltWithOpenScenes")]
+        [TestCase("BuiltWithLocalEdits")]
+        public async Task OverlayRouteWithAUnitCandidate_IsBlockedWithoutAnyEffect(string routeName)
+        {
+            _route = (PlayEntryRoute)Enum.Parse(typeof(PlayEntryRoute), routeName);
+            await FinishAcquisitionAsync();
+            Press();
+            Assert.That(_blocked!.Rule, Is.EqualTo(PlayEntryRule.UnitRevisionCannotCarryScenes));
+            Assert.That(_calls.Intersect(Effects), Is.Empty, string.Join(",", _calls));
+        }
+
+        [TestCase("BuiltWithOpenScenes")]
+        [TestCase("BuiltWithLocalEdits")]
+        public async Task OverlayRouteBecomingAUnitCandidateAfterTheAcquisition_IsBlockedWithTheNewRule(string routeName)
+        {
+            _route = (PlayEntryRoute)Enum.Parse(typeof(PlayEntryRoute), routeName);
+            Press();
+            Assert.That(_starts, Is.EqualTo(1));
+            await FinishAcquisitionAsync();
+            _transaction.OnTick();
+            Assert.That(_blocked!.Rule, Is.EqualTo(PlayEntryRule.UnitRevisionCannotCarryScenes));
+            Assert.That(_blocked.Reason, Does.Not.Contain("state changed"));
+            Assert.That(_calls.Intersect(Effects), Is.Empty, string.Join(",", _calls));
+        }
+
+        // ─── AC-C6: 入口が置いた値から起動の登録まで ───
+
+        private sealed class Values : IConfigProvider
+        {
+            private readonly Dictionary<string, string> _values;
+            internal Values(Dictionary<string, string> values) => _values = values;
+            public void Load(Dictionary<string, string> store) { foreach (var pair in _values) store[pair.Key] = pair.Value; }
+        }
+
+        [Test]
+        public async Task ColdEntryValues_StartTheBootstrapSetWithTheSettingsOrigins()
+        {
+            Press();
+            await FinishAcquisitionAsync();
+            _transaction.OnTick();
+            var environment = AppliedValues();
+            // 環境変数の名前を config の key へ戻す（EnvironmentVariableConfigProvider と同じ規則: 接頭辞を除き、__ を : にする）。
+            var keys = environment.ToDictionary(x => x.Key.Substring("SAMPLEGAME_".Length).Replace("__", ":").ToLowerInvariant(), x => x.Value);
+            var expectedKeys = new[] { "content:runtimemode", "content:buildidentity", "content:representation", "content:firstscene",
+                    "world:cellcompanionset" }.Concat(ContentUnitStartup.UnitKeys.Select(x => x.ToLowerInvariant())).OrderBy(x => x).ToArray();
+            Assert.That(keys.Keys.OrderBy(x => x), Is.EqualTo(expectedKeys), "D-10 の単位の Play の key の集合");
+            foreach (var forbidden in new[] { "content:installedrevisionpath", "content:manifestsha256", "content:directorypath",
+                         "editor:contentoverlaypath", "editor:contentoverlayidentity", "editor:contentoverlaydigest" })
+                Assert.That(keys.ContainsKey(forbidden), Is.False, forbidden);
+
+            var decision = ContentUnitStartup.Decide(new AppConfig(new IConfigProvider[] { new Values(keys) }), true, false);
+            Assert.That(decision.Kind, Is.EqualTo(ContentUnitStartupKind.Units), decision.Reason);
+            var assets = new AssetManagement();
+            IReadOnlyList<ContentAcquisitionOrigin>? origins = null;
+            ContentCacheStore? store = null;
+            long budget = 0;
+            var session = await ContentUnitStartup.Install(decision.Settings!, VerifyPlayLauncher.Target, assets, _world.Native,
+                (s, o, st, digest, b) => { origins = o; store = st; budget = b; return new ContentUnitSupply(s, o, st, digest, b, action => action()); });
+            try
+            {
+                Assert.That(_world.NativeLog.Where(x => x.EndsWith(" register")), Is.EqualTo(new[] { "common register", "boot register" }));
+                Assert.That(budget, Is.EqualTo(UnitRevisionWorld.Budget));
+                Assert.That(Path.GetFullPath(store!.RootPath).TrimEnd('\\'), Is.EqualTo(Path.GetFullPath(_world.Cache).TrimEnd('\\')));
+                Assert.That(origins!.Select(x => x.Origin.Id), Is.EqualTo(new[] { ContentUnitStartup.DirectoryOriginId, ContentUnitStartup.HttpOriginId }));
+                Assert.That(origins.Select(x => x.Trust), Is.All.EqualTo(ContentOriginTrust.AcceptDeclared));
+                var unit = UnitRevisionWorld.Identity("u2");
+                var found = await origins[0].Origin.FindAsync(new ContentOriginQuery(UnitRevisionWorld.Set, VerifyPlayLauncher.Target, unit),
+                    System.Threading.CancellationToken.None);
+                Assert.That(found.Kind, Is.EqualTo(ContentOriginAnswerKind.Found), "手元の取得元の root が設定の root: " + found.Reason);
+                using var http = (HttpContentArtifactSource)origins[1].Origin.OpenArtifacts(
+                    new ContentOriginEntry(UnitRevisionWorld.Set, VerifyPlayLauncher.Target, unit, null, unit));
+                Assert.That(http.BaseUri.AbsoluteUri, Is.EqualTo(UnitRevisionWorld.Lan + unit + "/"));
+            }
+            finally { await assets.CloseContentDirectoryAsync(); }
+            Assert.That(session.IsClosed, Is.True);
+        }
+    }
+}
