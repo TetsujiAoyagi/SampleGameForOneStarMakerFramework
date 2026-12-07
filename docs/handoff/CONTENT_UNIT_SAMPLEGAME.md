@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-5。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_SAMPLEGAME` に決めた）
-- status: `C`（発見 C の 1 回目の阻害 F-1 を B の差し戻しの修正（2 巡目）で直した（§6）。次は発見 C の修正差分の確認。）
+- status: `C`（発見 C は 2 回目で収束（§7）。次は判定 C。）
 - branch: `claude/content-unit-samplegame`（`develop` の `9ed15527` から切った。PR の base は `develop`）
 - implementation base commit: `9ed15527`（`develop`、2026-12-07。S4-4b-7 のマージの後）
-- implementation head commit: この票を含む commit
+- implementation head commit: `21d2f12e6e4848f8d9e2b17da76a145c0eade6e4`（差し戻しの修正 2 巡目。前の head は `f970eb17`、`50abf0eb`）
 - A3 凍結記録: 承認者 owner（root）、2026-12-07、対象 Phase A revision 1（A3 統合案に外部計画レビュー 1 巡目・2 巡目の指摘と 3 巡目の非阻害のメモを反映した本文。§5.1）。根拠: 外部計画レビューの 3 巡目（`4e9ae15f` の確認）が「追加の阻害事項なし。owner の凍結判断に進んでよい」とし、owner が会話で「コメント来たので確認して それ終わったら凍結しよ」と指示した。凍結版の commit はこの記録を含む commit（SHA は票の外で渡す）
 - risk: `normal`（program の行のまま。§2.3 の D-8 に理由）
 - owner: root（依頼者）
@@ -20,8 +20,8 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - **次の Phase・役割:** 発見 C の修正差分の確認（2 巡目）。B の差し戻しの修正（2 巡目。§7 の F-1 と N-2・N-1 のコメント、§6 の「差し戻しの修正（2 巡目）」）は済み、push はしていない。発見 C は前の implementation head `f970eb17` からこの票を含む commit までの差分（test の 2 file と §6）だけを読み、F-1 が閉じたかと修正差分に新しい阻害が無いかを返す。進行役は先に手順 4 の push と状態ブロックの更新を行い、その後、発見 C の担当を起こして修正差分を読ませ、判定 C（検証）まで CLI で担当を起こして進める（owner の指定、2026-12-07。owner は別の業務で長い間答えられない）。B と発見 C の巡は、動作確認の差し戻しで 1 巡目、F-1 で 2 巡目を使う（上限 4 巡）。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
-  - **引き継ぐ commit:** この票を含む commit（B の差し戻しの修正 2 巡目の commit で、implementation head も兼ねる。SHA は進行役の起動指示で渡し、push の後は PR #249 の状態ブロックの `引き継ぐ commit` 行にも書く）。implementation base `9ed15527`。implementation head は §0 の欄。発見 C 1 回目の記録 commit（`0a21d96e`）までは進行役が push した。
+  - **次の Phase・役割:** 判定 C（§0 の進行役の手順 6。実行担当と判断担当を別の session にする）。発見 C は 2 回目で収束した（§7）。対象は implementation head（§0 の欄）。進行役は判定 C の担当を CLI で起こして進める（owner の指定、2026-12-07。owner は別の業務で長い間答えられない）。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
+  - **引き継ぐ commit:** この票を含む commit（発見 C 2 回目の記録 commit。SHA は進行役の起動指示で渡す。PR #249 の状態ブロックの `引き継ぐ commit` 行にもある）。implementation base `9ed15527`。implementation head は §0 の欄。
   - **読む範囲:** 進行役は §0・§2・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
     1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-samplegame`。PR #249 の状態ブロックの `引き継ぐ commit` が同じ SHA。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。この project を開いている Editor があれば Unity の batch は失敗するので、その時は待つ。
@@ -513,6 +513,14 @@
 - **決定記録（進行役、発見 C の推奨を採る。どの条件の合否も変えない読みの確定）:**
   - N-1: M-20（close を待たずに投げる形）は、2 つの catch に届く状態では close が最初の await の前に同期に完了する（`ContentDirectorySession.CloseAsync` と、競合の無い `SemaphoreSlim.WaitAsync`）ので等価な変異で、どの test でも殺せない。M-20 のチェックリストの答えは「構造レビューで両方の catch が close を `await` している事を確かめた（:345、:358）」と読む。AC-S1 (a) の観測の 3 点（同じ例外、close の試行、Error の 1 行）は test が assert している。`ContentUnitStartupInstallTests.cs` :279 のコメントは事実と違うので、B が F-1 の修正で同じ class に触れる時に直す（触れない時は後続の入力）。
   - §6 の動作確認の 2 回目の注記（E2 の前に 1 回目の run の選んだ base の記録が有った）は期待との差に数えない。`ContentBaseSelection.Read` は正規化した cache root が一致する entry だけを返し、残った entry の cache root は 1 回目の run の物だった。`PlayEntryCandidates.Select` は `<cacheRoot>/installed` が無ければ記録を読む前に候補なしで返す。判定 C の判断担当は、`e2-selection-before.json` の entry の `cacheRoot` が今回の cache root と違う事を確かめれば同じ読みで足りる。
+
+### 発見 C（2 回目、修正差分 `f970eb17..21d2f12e`）
+
+- 担当: 1 回目と別の Anthropic Claude Opus の CLI の session（独立性制約あり、同じ系列の別 session）。修正差分だけを読み、Unity は実行していない。全文の記録は PR #249 のコメント（発見 C 2 回目）にある。
+- **F-1 は閉じた。** `DefinitionOutsideUnitFolders_IsStillUnownedHostAsset` の後半（host の root の外 `Assets/Other/U1Definition.asset` の U1 の定義）は、正しい実装で issue 0 件・`AssetOwners` に GUID が無い・planner が通る。凍結文の M-22（`!owners.TryGetValue(…) || 一致`）では :240 が赤になる（:242 と前半は緑のまま）。
+- N-1（:279-280 のコメント、§6 の M-20 の欄）と N-2（§6 の対応表の行番号）は直った事を今の file と全件照合して確かめた。
+- 新しい阻害: なし。非阻害: N-9（M-22 を「host の root の下の持ち主の無い定義だけ common にする」形で書くとどの assert でも殺せないが、その形では `UnownedHostAsset` が必ず出て release が止まり製品の挙動は正しい実装と同じ。判定 C の (b) は凍結文の自然な形で当てる。対応不要）、N-10（1 回目の F-1 の記録の行番号: 持ち主の無い host の asset の検査は :227 ではなく :229）。
+- 発見 C は収束した（未解決の阻害なし）。B と発見 C の巡は 2 巡を使った。次は判定 C。
 
 ## 8. Phase C'
 
