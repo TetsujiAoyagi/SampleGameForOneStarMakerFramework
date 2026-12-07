@@ -90,7 +90,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     + Encoding.UTF8.GetByteCount(JsonUtility.ToJson(marker, true)));
                 var reservedBytes = checked(manifest.TotalBytes + metadataBytes);
                 _store.EnsureCapacityUnsafe(reservedBytes, request.DiskBudgetBytes,
-                    manifest.ContentSet, manifest.Revision, request.ProtectedRevisions);
+                    manifest.ContentSet, manifest.Revision, request.ProtectedRevisions, request.Evict, request.ReclaimFirstRevisions);
                 try
                 {
                     var content = Path.Combine(staging, "content");

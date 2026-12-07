@@ -151,6 +151,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public int RootSchemaVersion { get; }
         public long DiskBudgetBytes { get; }
         public IReadOnlyList<string> ProtectedRevisions { get; }
+        /// <summary>偽なら容量の確保は installed の content を追い出さない（<see cref="ContentAcquisitionRequest.Evict"/>）。既定は真。</summary>
+        internal bool Evict { get; set; } = true;
+        /// <summary>追い出す時に先に回収する revision（<see cref="ContentAcquisitionRequest.ReclaimFirstRevisions"/>）。既定は空。</summary>
+        internal IReadOnlyList<string> ReclaimFirstRevisions { get; set; } = Array.Empty<string>();
     }
 
     public sealed class ContentInstallResult

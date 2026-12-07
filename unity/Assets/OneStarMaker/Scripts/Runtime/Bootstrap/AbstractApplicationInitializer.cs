@@ -507,6 +507,10 @@ namespace OneStarMaker.Runtime
                     {
                         case PlayerFirstSceneRoute.Editor:
                             await LoadEditorFirstSceneAsync(progress, ct);
+                            // 単位の列の session だけ、初回 Scene の後に起動に要らなかった単位を cache へ先読みする（登録はしない）。
+                            // 初回 Scene の load の後なので、先読みの取得の I/O は起動の段と競わない。StartPrefetch は投げない。
+                            if (_contentDirectorySession?.VerifiedUnits != null)
+                                ContentUnitStartup.StartPrefetch(_contentDirectorySession);
                             break;
                         case PlayerFirstSceneRoute.Smoke:
                             await RunPlayerContentSmokeAsync(progress, ct);

@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-6。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PREFETCH` に決めた）
-- status: `B`（A3 凍結済み。次は Phase B）
+- status: `動作確認`（Phase B 完了。次は動作確認）
 - branch: `claude/content-unit-prefetch`（`develop` の `92964fd6` から切った。PR の base は `develop`）
 - implementation base commit: `92964fd6`（`develop`、2026-12-07。S4-4b-5 のマージの後）
-- implementation head commit: `未固定`
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 承認者 owner（root）、2026-12-07、対象 Phase A revision 1（A3 統合案に外部計画レビュー 1〜3 巡目の指摘を反映し、照合の試行の読み方を閉じた本文。§5.1）。根拠: 外部計画レビュー 3 巡目（`ce4decbe` の確認）が阻害なしで凍結を推奨し、owner が会話で「凍結しよ」と承認した。
 - risk: `high`（program の行は `normal`。A1 が上げた。理由は §2.3 の D-8）
 - owner: root（依頼者）
@@ -16,11 +16,12 @@
 - expires: 2027-01-31、または Phase D で harvest・削除した時点
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の登録」の「単位の追加」（先読みと記録）、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7（起動の後の先読みの開始）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（先読みのある Play の待ちの内訳）、program §5.3 と §8 の S4-4b-6 の行
 - Phase A snapshot の取得案内・状態: 不要（A3 の時点に機械向けの期待値 file・合成 fixture の file・script は無い。判定 C の照合 script は「判定 C の offline 実行」で、A3 で凍結するのは §5 の合成の場合 C-1〜C-6 の条件と期待する答え（本文）だけ。判定 C はその本文から合成の record を作って script を一度通してから原記録へ当てる）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 未生成（B は stage を使わず、実装は commit で固定した。T1 の生の結果は B の手元の `TestResults` にあり、判定の証拠にはしない）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（risk: high なので独立レビューと証拠の監査を行う）
 - 引継ぎ票:
-  - **次の Phase・役割:** Phase B（実装）→ 動作確認 → 発見 C ＋ 独立レビュー → 判定 C → 証拠の監査（risk: high なので全工程）。進行役（orchestrator）が担当を起こして回し、各 Phase の記録を本書と PR に残す。
+  - **次の Phase・役割:** 動作確認（Phase B は完了。§6）→ 発見 C ＋ 独立レビュー → 判定 C → 証拠の監査（risk: high なので全工程）。進行役（orchestrator）が担当を起こして回し、各 Phase の記録を本書と PR に残す。進行役の手順は 3 から続ける。動作確認の driver は `tools/s44b6-samplegame-prefetch.ps1`（§6）。
+  - **Phase B が見つけた、凍結本文の読みに関わる事実（判定 C・証拠の監査は §6「新しい事実と分類」の 1 を先に読む）:** offline の fixture の索引の順は `group`・`u2`・`u1` で、本文の一部の括弧書き（AC-F2 (iii) の「u2」、AC-F6 (b) の「u1 の先読みの仕事が Failed」）と §5 の「索引の順が名前の順と同じ」は D-1 の順と合わない。B は D-1 のとおりに実装し、test は D-1 の順で同じ条件を確かめた（B 適応に分類）。
   - **引き継ぐ commit:** この票を含む commit（A3 凍結版。SHA は PR #250 の状態ブロックの `引き継ぐ commit` 行と起動指示にある）。implementation base `92964fd6`。implementation head は §0 の欄（`未固定`）。
   - **読む範囲:** 進行役は §0・§2・§3・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md)、[review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md)、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
@@ -359,7 +360,79 @@
 
 ## 6. Phase B 実装結果
 
-未着手
+- 担当: Claude Opus 5.5（Anthropic）、新しい session。implementation base `92964fd6`、引き継いだ commit `f14d8e0d`（A3 凍結版 revision 1）。implementation head はこの票を含む commit（§0）。
+- 開始の照合: 渡された SHA と HEAD が一致、作業 tree は clean、branch `claude/content-unit-prefetch`、PR #250 の状態ブロックの `引き継ぐ commit` が `f14d8e0d`、§0 の A3 凍結記録・revision 1・票の次担当 B を確かめた。他の `Unity.exe` は無かった（CIM）。
+
+### 実装（§4 の順）
+
+- (1) 記録の型を `ContentUnitSupplyRecords.cs`（新規、135 行）へ出した: 状態の enum、種別 `ContentUnitSupplyBatchKind { Request, Prefetch }`、段 `ContentUnitSupplyStage`、記録に種別・`DeliveredBytes`・`AlreadyInstalled`・段の所要（`QueueMs`〜`SectionMs`、`TotalMs`）と D-5 の log の 1 行の書式（`FormatLog`）。段は「今の段を閉じて次の段を始める」連続の差で持つので、届いた段の和は `TotalMs` に等しい。
+- (2) `ContentUnitSupply`（499 → 683 行。§3 の非分割の判断のまま）: constructor に internal の時計の引数（既定は `Stopwatch`）。要求に受けた時刻を持たせ、組を始める時に列の待ちを起点から測る。段の時刻は `_sync` の中で入れる（取得の後 → 検証、検証の後 → 受け渡し、main thread の継続が `BeginAppendWait` を呼ぶ前 → 追加の待ち、区間を持った時 → 区間）。`Finish` は状態 → 待ち手 → `Done` → log の順で、`Succeeded`・`Failed` だけを書く。区間の結果で終わる組は main thread でその場で書き、他は `postToMain` で渡し、継続は走る時に `_sync` の中で停止を確かめ直す。渡す口・log の受け手の例外は飲み込む。
+- (2b) 取得の「追い出さない」と「先に回収する列」: `ContentAcquisitionRequest`・`ContentInstallRequest` に internal の `Evict`（既定 true）と `ReclaimFirstRevisions`（既定 空）、`ContentAcquisition` が install の要求へ写し、`ContentInstaller` が `EnsureCapacityUnsafe` へ、`MakeRoom` が受ける。`MakeRoom` は `evict=false` なら候補を空にし（staging と tombstone の掃除は今どおり）、`reclaimFirst` の key（pin・対象・保護を除く）を install の時刻の順で今の規則の候補より先に置く。`AcquireLeasedAsync` に internal の引数 2 つ。public の面は変えていない。`WriteRevisionIndex`・`WriteUnitRecords` は、供給の経路（`AcquireLeasedAsync`）が呼ばないので変えていない（D-10 の具体化 (2)。§3 の表はこの 2 つを並べるが、具体化の文に従った）。
+- (3) worker の仕事の選び方: `NextBatch(...) ?? NextPrefetch()`（要求が先、`NextBatch` は変えていない）。`NextPrefetch` は `_sync` の中で、`index.Units` の順で未登録・未試行の最初の単位を 1 つ選び、記録を作る。先読みの仕事（`RunPrefetchAsync`）は `AcquireLeasedAsync(evict: false)` → 取得の状態が `Acquired` の単位を「先読みが新しく入れた単位」に記録（`AlreadyInstalled` は入れない。検証の失敗でも入れる）→ `InstalledRevisionVerifier.VerifyInsideLease`（単位 1 つ）→ lease を返す。失敗・停止で `_prefetchHalted`。要求の組は、先読みが新しく入れた未登録の単位（組の単位を除く）を `reclaimFirst` に渡し、取得の後の cache の状態で回収された単位を記録から外す。要求は先読みの仕事に合流しない（`EnsureRegisteredAsync` の合流の条件に `Kind == Request` を足した。T1 の 1 回目で、合流して登録なしに終わる誤り（M-9 と同じ形）を AC-P4 の test が見つけた）。
+- `ContentDirectorySession`: `BeginAppendWait` が待ちに入った回数 `AppendWaitEntries`（internal）。
+- (4) `ContentUnitStartup.StartPrefetch(ContentDirectorySession?)`（投げない。供給の口の例外は Warning 1 行）。`AbstractApplicationInitializer` の初回 Scene の switch の Editor の case で、`LoadEditorFirstSceneAsync` の後に、`_contentDirectorySession?.VerifiedUnits != null` の時だけ呼ぶ。
+- (5) offline の test: `ContentUnitPrefetchTests.cs`（新規、24 case、全て `[Timeout(60000)]`）。harness に、単位ごとに独立に止めて放せる取得元の gate（`GatedOrigin.Gate`）、時計の注入（`ManualClock`）、boot 以外の native の登録の hook（`HookedNative`）、どの thread で書かれた log も受けて main thread かを残す `SupplyLogCapture`（`Application.logMessageReceivedThreaded`。main thread だけで呼ばれる `logMessageReceived` より強く、worker で書く誤りを thread で見る）を足した。fixture に `u3`（`withU3` の時だけ）と `PayloadBytes`。既定の木は変えていない。
+- (6) 実機の driver: `tools/s44b6-samplegame-prefetch.ps1`（新規。s44b5 の driver を写し、scenario 名を `s44b6` にした。s44b5 は base の対照として変えずに残した）。E2 で Title の Stable の後に、記録器に `kind=Prefetch` の行が 2 行か `state=Failed` の行が出るまで待つ（180 秒、timedOut を記録して進む。証拠 `e2-prefetch-log-recorder.json`）、その後に `ReadInstalledUnits`、E3 の開始の操作の直前の記録器の件数と probe の時刻（`e3.recorderStart`・`recorderTimeBeforeSend`）、E4 の停止の直前の記録器の全区間（`e4-before-stop-log-recorder.json`）、初回 Scene の行と先読みの行の index・時刻（`e2.timing`）を残す。probe（`SampleGameUnitPlayProbe`）は変えていない（記録器が main thread の log を種類・時刻つきで持つので足りた）。driver は PowerShell の parser で構文だけを確かめ、Unity では走らせていない（動作確認の担当が走らせる）。
+
+### 新しい事実と分類
+
+1. **offline の fixture の索引の順は名前の順でも file の並びでもない（B 適応）。** `ContentRevisionIndex.Units` は「単位の木の親 → 子、同じ深さは名前の ordinal 順」（`ContentRevisionIndex.cs` :162、:326）なので、fixture の索引の順は `common, boot, group, u2, u1`（`u3` を足すと `group, u2, u3, u1`）。本文は「fixture と SampleGame の索引の順が名前の順と同じ」（§5 の殺せない誤り）と見て、括弧書きで単位を名指ししていた。D-1 は「`index.Units` の順。今の `NextBatch` が組の単位を並べる順と同じ」で、理由 (3)（祖先が先に流れる）もこの順に依る。B は D-1 のとおりに実装し（設計・契約・責務を変えないので B 適応）、test は D-1 の順で次のように読んだ。判定 C と証拠の監査はこの読みを確かめること（合否が変わりうる読みなので、owner か Phase A が違う読みを選ぶならその指示に従う）。
+   - AC-P1 (a)「索引の順」: test は `revision.json` の単位と親から、上の規則で順を自分で数える（製品の型で算出しない）。期待は `group, u2, u1`。fixture では名前の順（`group, u1, u2`）と違うので、§5 の「名前の順で選ぶ誤りは test で殺せない」は offline では殺せるようになった（`:41`、`:52`）。
+   - AC-F2 (ii)「2 つ目の仕事」は `u2`、(iii)「最後の仕事（u2。…）」は最後の仕事 `u1`（括弧の名前ではなく「最後の仕事」で読んだ）。
+   - AC-F6 (b)「u1 の先読みの仕事が Failed」: 索引の順では `group` の次は前からあった `u2`（`AlreadyInstalled` で `Succeeded`、0 bytes）で、次に bytes を足すのは `u3`（`u1` と同じ大きさ）。test は「`group` が `Succeeded`、`u2` が `AlreadyInstalled` で `Succeeded`、`u3` が予算で `Failed`、以後を始めない」を確かめ、予算の前提は `u1`・`u3` の両方で assert した。その後の `SceneU3` の要求の確保が `group` だけを消し、`u2` が残り、`SceneU2` が成功することは本文のとおり。この順では `u2` が `AlreadyInstalled` で先読みされるので、M-23（`AlreadyInstalled` の単位を先に回収する列に入れる）も同じ test の `:461` が殺す（install の時刻が古い `u2` が先に消える）。
+   - AC-E1 の SampleGame の順（`InGameScene` → `Season_Spring`）は動作確認の実データで確かめる（この B では読んでいない）。
+2. **AC-P3 の「SceneU1 を要求」は供給の `EnsureRegisteredAsync("u1")` で出した（B 適応）。** loader の準備の口は待ちの列に入る時点を test から観測できないので、列に入るのが呼び出しの中で同期な供給の口を使った（同じ単位の要求で、条件の意味は変わらない）。AC-P2・AC-F1・AC-F5・AC-F6 の要求は loader で出した。
+3. **AC-F3 の「Install の後に StartPrefetch を呼ばずに」は製品の `ContentUnitStartup.Install` で組んだ。**
+4. 新しい不確実性で後続へ送る物: なし。
+
+### T0・T1
+
+- `pwsh tools/contract-audit.ps1`: errors 0、warnings 0（検査 1〜9）。`pwsh tools/docs-audit.ps1`: 違反なし（警告 2 件は他の HANDOFF の既存の物）。
+- T1（`pwsh tools/run-tests.ps1 -Filter 'OneStarMaker\.Tests\.Editor\.Build\.Units\.|OneStarMaker\.Tests\.BuildContent\.Distribution\.|OneStarMaker\.Tests\.Editor\.Build\.ContentDirectorySessionTests\.|SampleGame\.Tests\.Editor\.Build\.ContentUnitAcquireStepTests\.|SampleGame\.Tests\.Editor\.Build\.ContentInstallTestOperationTests\.'`）。§5 の起点 filter に、変えた型を参照する既存の test（session・単位の取得・install）を検索で足した。
+  - 1 回目: test の file の `using` の欠けで compile error（Unity は test を走らせずに終わった）。
+  - 2 回目: 704 件中 47 件 Failed。根は 2 つ: 製品の合流の誤り（上の (3)）と、test が索引の順を `group, u1, u2` と書いていたこと（上の 1）。1 件が `[Timeout]` で止まり、後始末が走らずに登録が残って、後の test が「A content directory is already registered」で連鎖して落ちた。
+  - 3 回目（修正の後、最終の tree）: step `status=passed`・`exitCode=0`、XML root `Passed`、total 704・passed 704・failed 0・inconclusive 0・skipped 0、所要 1265 秒。Unity は自分で終わった（終了の stall なし）。
+- 未実行（判定 C の範囲）: 全 EditMode 回帰、§5 の M の patch の検査、実機の case E。動作確認も未実施（次の担当）。
+
+### AC の小項目 → test → 名指しの M を殺す assert
+
+test の完全名の接頭辞 `N` = `OneStarMaker.Tests.Editor.Build.Units.ContentUnitPrefetchTests.`。行は `unity/Assets/OneStarMaker/Tests/Editor/Build/Units/ContentUnitPrefetchTests.cs` の行。
+
+| AC の小項目 | test の完全名（TestCase ごと） | 名指しの M と殺す assert の行 |
+|---|---|---|
+| AC-P1 (a)〜(i) | `N.Prefetch_AcquiresEachUnregisteredUnitInIndexOrder_WithoutRegisteringOrWaitingForLoads` | M-1 :59・:61・:63、M-2 :52、M-7 :64・:54（と `[Timeout]`）、M-10 :57、M-14 :54、M-19 :65。名前の順で選ぶ誤り :41・:52 |
+| AC-P2 (a)(b) | `N.AfterPrefetch_RequestsDeliverNoBytes_AndAnswerLikeTheFullRegistration` | M-10 :98・:99 |
+| AC-P2 (c) | `N.WithoutPrefetch_TheSameRequestDeliversTheBytesOfTheMissingUnits` | M-10 :121 |
+| AC-P3 (a)〜(e) | `N.ARequestDuringTheFirstPrefetch_RunsNext_AndTheRemainingPrefetchSkipsTheRegisteredUnits` | M-3 :147・:148、M-13 :161・:162、M-18 :161（と `[Timeout]`） |
+| AC-P4 | `N.ARequestForTheRunningPrefetchUnit_WaitsForIt_AndAddsItInTheNextBatchWithoutBytes` | M-9 :182 |
+| AC-F1 (i) | `N.PrefetchFailure_StopsFurtherPrefetch_ButNotTheSupplyOrTheRequests("acquire")` | M-4 :229・:247、M-5 :228 |
+| AC-F1 (ii) | `N.PrefetchFailure_StopsFurtherPrefetch_ButNotTheSupplyOrTheRequests("verify")` | M-4 :229・:247、M-5 :228 |
+| AC-F2 (i) | `N.Stop_CancelsTheRunningPrefetch_StartsNoMore_AndWritesNoLateLog(1,False)`、`(1,True)` | :286、:289〜:290（半端な install なし）、:292 |
+| AC-F2 (ii) | `N.Stop_CancelsTheRunningPrefetch_StartsNoMore_AndWritesNoLateLog(2,False)`、`(2,True)` | M-6 :286、M-21 :286 |
+| AC-F2 (iii) | `N.Stop_CancelsTheRunningPrefetch_StartsNoMore_AndWritesNoLateLog(3,False)`、`(3,True)` | M-21 :286、M-15 :297 |
+| AC-F3 | 既存の `OneStarMaker.Tests.Editor.Build.Units.ContentUnitDemandTests.*`・`ContentUnitStartupInstallTests.*`・`ContentUnitOverlayStartupTests.*`（T1 で全て Passed）、`N.Install_WithoutStartPrefetch_RecordsNothing` | — |
+| AC-F4 (a)(b)(c) | `N.StartPrefetch_DoesNothingWithoutASupply_AfterTheStop_OrTheSecondTime` | M-16 :355・:356 |
+| AC-F5 (a) | `N.PrefetchUnderABudget_RemovesNoInstalledContent("control")` | — |
+| AC-F5 (b) | `N.PrefetchUnderABudget_RemovesNoInstalledContent("budget")` | M-20 :409・:410・:417 |
+| AC-F5 (c) | `N.PrefetchUnderABudget_RemovesNoInstalledContent("origin")` | :409・:410 |
+| AC-F6 (a) | `N.RequestCapacity_ReclaimsTheUnitsThePrefetchInstalled_BeforeOlderCache(False)` | — |
+| AC-F6 (b) | `N.RequestCapacity_ReclaimsTheUnitsThePrefetchInstalled_BeforeOlderCache(True)` | M-22 :461、M-23 :453・:461 |
+| AC-O1 (a)(b) | `N.StageDurations_FollowTheClock_AndAddUpToTheTotal` | M-17 :514・:519・:520 |
+| AC-O1 (c)(f) | `N.EndLogs_AreWrittenOnTheMainThread_InTheRecordedForm` | M-8 :547 |
+| AC-O1 (d) | `N.RollbackFailure_StillWritesTheFailedRequestLine` | :576・:577 |
+| AC-O1 (e) | `N.ALogDispatchThatThrows_StillEndsTheWaitersAndTheWorker` | M-11 :590（と `[Timeout]`） |
+| AC-O2 | 構造レビュー（下の検索の出力） | — |
+| AC-E1 | 実機の case E（driver `tools/s44b6-samplegame-prefetch.ps1`） | — |
+
+- M-12（要求の組の保護の列に先読みした単位を足す）は構造レビュー: `ContentUnitSupply.RunBatchAsync` の `protectedRevisions` は今のまま（登録した単位 ∪ 組の単位）で、先読みした単位は `reclaimFirst` にだけ入る。
+- AC-O2 の検索（`grep -rn "StartPrefetch(" --include=*.cs unity/Assets | grep -v "/Tests/"`、この head）:
+
+```text
+unity/Assets/OneStarMaker/Scripts/Runtime/Bootstrap/AbstractApplicationInitializer.cs:513:                                ContentUnitStartup.StartPrefetch(_contentDirectorySession);
+unity/Assets/OneStarMaker/Scripts/Runtime/Bootstrap/ContentUnitStartup.cs:397:        internal static void StartPrefetch(ContentDirectorySession? session)
+unity/Assets/OneStarMaker/Scripts/Runtime/Bootstrap/ContentUnitStartup.cs:399:            try { session?.Supply?.StartPrefetch(); }
+unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupply.cs:171:        internal bool StartPrefetch()
+```
 
 ### 動作確認
 

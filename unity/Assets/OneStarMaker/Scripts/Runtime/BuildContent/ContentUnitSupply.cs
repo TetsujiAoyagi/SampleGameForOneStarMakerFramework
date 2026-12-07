@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Diagnostics;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -36,6 +37,21 @@ namespace OneStarMaker.Runtime.BuildContent
     /// 後で古い継続が走っても放棄を見て何もしない。継続は自分の session だけを持ち、次の Play の session に作用しない）。(c) 区間の所有: 区間が
     /// 最後まで走り、終わりに lease を返す。状態の移り変わりは全て <c>_sync</c> の中で行う。
     /// </para>
+    /// <para>
+    /// 先読み: <see cref="StartPrefetch"/> の後、worker は待ちの列に要求が無い時だけ先読みの仕事を 1 つずつ始める。仕事の対象は、始める時点で
+    /// まだ登録していない・この供給でまだ試していない最初の単位（索引の順）で、祖先を含めない（祖先は索引の順で先に流れる）。仕事は 1 単位を取得し、
+    /// lease の中で単位 1 つとして検証し、lease を worker の thread で返して終わる。session に足さない（受け渡し・追加の待ち・区間に入らず、遊びの
+    /// load を止めない。登録は要求の時点のまま）。要求は待ちの列で先読みより先に始まり、走っている先読みの仕事は止めない（要求が待つのはその 1 つの
+    /// 終わりまで）。要求は走っている先読みの仕事に合流しない（先読みは登録しないので、要求は次の組で installed を確かめて足す）。
+    /// 先読みの仕事が失敗したら以後の先読みを始めない（取得元が落ちている時に同じ失敗を繰り返さない）が、供給・session・要求は止めない。
+    /// 先読みの取得は cache の installed の content を追い出さず、予算に収まらなければ何も消さずに失敗する（要求されていない取得に cache を
+    /// 減らす権利を持たせない）。要求の組の容量の確保は、この供給の先読みが新しく install した未登録の単位を他の cache より先に回収する
+    /// （先読みが空きを使ったせいで、先読みが無ければ残った単位を消さない）。
+    /// </para>
+    /// <para>
+    /// 記録と log: 組・仕事ごとに段の所要（注入できる単調時計）と新しく取った bytes を記録し、<c>Succeeded</c>・<c>Failed</c> で終わった時に
+    /// main thread で 1 行の log を書く。worker で終わった物は main thread へ渡し、渡した継続は走る時に停止を確かめ直す（停止の後・次の Play で書かない）。
+    /// </para>
     /// </remarks>
     internal sealed class ContentUnitSupply
     {
@@ -44,23 +60,38 @@ namespace OneStarMaker.Runtime.BuildContent
         private readonly ContentCacheStore _store;
         private readonly long _diskBudgetBytes;
         private readonly Action<Action> _postToMain;
+        private readonly Func<long> _clock;
         private readonly CancellationTokenSource _stop = new();
         private readonly List<Request> _queue = new();
         private readonly List<ContentUnitSupplyBatchRecord> _records = new();
+        // 先読みで試した単位（成否を問わず、この供給では 2 度試さない）。
+        private readonly HashSet<string> _prefetchTried = new(StringComparer.Ordinal);
+        // この供給の先読みが新しく install した（取得の状態が Acquired だった）未登録の単位。要求の組の容量の確保が先に回収する。
+        // AlreadyInstalled だった単位は入れない（先読みが無くても cache に在った物で、先に消すと先読みが無い時より悪くなる）。
+        private readonly HashSet<string> _speculative = new(StringComparer.Ordinal);
         private Batch? _running;
         private Task _worker = Task.CompletedTask;
         private bool _workerActive;
         private bool _stopped;
+        private bool _prefetchStarted;
+        private bool _prefetchHalted;
         private Hold? _hold;
 
         /// <param name="indexSha256">配線が使うつもりの索引の digest。session の検証済みの値と違えば拒む。</param>
         /// <param name="postToMain">main thread へ継続を渡す口。null なら作った thread（main thread）の SynchronizationContext を使う。</param>
+        /// <param name="clockMs">記録の段の時刻を読む単調時計（ms）。null なら <see cref="Stopwatch"/>。test が段の所要を決めるために渡す。</param>
         /// <exception cref="ContentDirectoryException">
         /// session が単位の列でない、store の cache root か索引の digest が session の値と違う（<see cref="ContentDirectoryFailureCode.InvalidConfiguration"/>）。
         /// </exception>
         internal ContentUnitSupply(ContentDirectorySession session, IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store,
-            string indexSha256, long diskBudgetBytes, Action<Action>? postToMain = null)
+            string indexSha256, long diskBudgetBytes, Action<Action>? postToMain = null, Func<long>? clockMs = null)
         {
+            if (clockMs != null) _clock = clockMs;
+            else
+            {
+                var stopwatch = Stopwatch.StartNew();
+                _clock = () => stopwatch.ElapsedMilliseconds;
+            }
             Session = session ?? throw new ArgumentNullException(nameof(session));
             _origins = origins == null || origins.Any(x => x == null) ? throw new ArgumentNullException(nameof(origins)) : origins.ToArray();
             _store = store ?? throw new ArgumentNullException(nameof(store));
@@ -115,22 +146,45 @@ namespace OneStarMaker.Runtime.BuildContent
                 // 合流は組がまだ終わっていない時だけ。Finish は状態を _sync の中で先に変え、待ち手の写しはその後に取るので、ここで Running を
                 // 見た待ち手は必ず組の結果を受ける。worker が _running を外すのは Finish の後で別の thread なので、終わった組がしばらく _running に
                 // 残る。そこへ合流すると誰にも終えられない待ち手になる。終わった組の単位を求める要求は待ちの列に入り、次の組で取り直す。
-                if (_running != null && _running.Record.State == ContentUnitSupplyBatchState.Running
+                // 先読みの仕事には合流しない（先読みは登録しないので、合流すると登録なしに終わる）。要求は列に入り、先読みの仕事の
+                // 終わりの後の次の組で installed を確かめて足す。
+                if (_running != null && _running.Record.Kind == ContentUnitSupplyBatchKind.Request
+                    && _running.Record.State == ContentUnitSupplyBatchState.Running
                     && _running.Units.Contains(unitName, StringComparer.Ordinal))
                     task = _running.AddWaiter(waitToken);
                 else
                 {
-                    var request = new Request(unitName, new Waiter(waitToken));
+                    var request = new Request(unitName, new Waiter(waitToken), _clock());
                     _queue.Add(request);
                     task = request.Waiter.Task;
-                    if (!_workerActive)
-                    {
-                        _workerActive = true;
-                        _worker = Task.Run(RunAsync);
-                    }
+                    EnsureWorker();
                 }
             }
             await task;
+        }
+
+        /// <summary>
+        /// 先読みを始める（1 回だけ効く）。止まった後・2 回目は何もしない。投げない（起動の try の中から呼ばれ、先読みの有無で起動を失敗させない）。
+        /// 先読みの対象と順は worker が仕事を始める時に選ぶので、ここでは対象を渡さない。
+        /// </summary>
+        /// <returns>この呼び出しで先読みを始めたか。</returns>
+        internal bool StartPrefetch()
+        {
+            lock (_sync)
+            {
+                if (_stopped || _prefetchStarted) return false;
+                _prefetchStarted = true;
+                EnsureWorker();
+                return true;
+            }
+        }
+
+        // _sync の中で呼ぶ。
+        private void EnsureWorker()
+        {
+            if (_workerActive) return;
+            _workerActive = true;
+            _worker = Task.Run(RunAsync);
         }
 
         /// <summary>
@@ -216,16 +270,39 @@ namespace OneStarMaker.Runtime.BuildContent
                         _running = null;
                         return;
                     }
-                    batch = NextBatch(out satisfied);
+                    // 要求を先にする。待ちの列が空の時だけ次の先読みの仕事を始める（先読みは列に入れない）。
+                    batch = NextBatch(out satisfied) ?? NextPrefetch();
                     _running = batch;
                     if (batch == null) _workerActive = false;
                 }
                 foreach (var waiter in satisfied) waiter.Succeed();
                 if (batch == null) return;
-                try { await RunBatchAsync(batch); }
+                try
+                {
+                    if (batch.Record.Kind == ContentUnitSupplyBatchKind.Prefetch) await RunPrefetchAsync(batch);
+                    else await RunBatchAsync(batch);
+                }
                 catch (Exception ex) { Finish(batch, ContentUnitSupplyBatchState.Failed, ex); }
                 lock (_sync) _running = null;
             }
+        }
+
+        // _sync の中で呼ぶ。索引の順で、登録していない・まだ試していない最初の単位を 1 つ選ぶ（祖先を含めない）。
+        // 対象を仕事を始める時に選ぶので、先読みの途中で要求が登録した単位は記録を作らずに飛ばす。
+        private Batch? NextPrefetch()
+        {
+            if (!_prefetchStarted || _prefetchHalted) return null;
+            var units = Session.VerifiedUnits!;
+            var registered = new HashSet<string>(units.UnitNames, StringComparer.Ordinal);
+            var next = units.Index.Units.Select(x => x.Name).FirstOrDefault(x => !registered.Contains(x) && !_prefetchTried.Contains(x));
+            if (next == null) return null;
+            _prefetchTried.Add(next);
+            var record = new ContentUnitSupplyBatchRecord(_records.Count + 1, new[] { next }, ContentUnitSupplyBatchKind.Prefetch);
+            var now = _clock();
+            record.Begin(now);
+            record.Enter(ContentUnitSupplyStage.Acquire, now);
+            _records.Add(record);
+            return new Batch(record.Units, record, Array.Empty<Waiter>());
         }
 
         // _sync の中で呼ぶ。
@@ -249,8 +326,73 @@ namespace OneStarMaker.Runtime.BuildContent
             foreach (var member in members) _queue.Remove(member);
             var ordered = index.Units.Select(x => x.Name).Where(batchUnits.Contains).ToArray();
             var record = new ContentUnitSupplyBatchRecord(_records.Count + 1, ordered);
+            // 列の待ちは組の待ち手のうち最も早い要求を受けた時から（走っている組に後から合流した待ち手は数えない）。
+            var requestedAt = members.Min(x => x.RequestedAt);
+            record.Begin(requestedAt);
+            record.Enter(ContentUnitSupplyStage.Queue, requestedAt);
+            record.Enter(ContentUnitSupplyStage.Acquire, _clock());
             _records.Add(record);
             return new Batch(ordered, record, members.Select(x => x.Waiter));
+        }
+
+        // worker の thread。先読みの仕事: 1 単位の取得（追い出さない）→ lease の中で単位 1 つの検証 → lease を返して終わる。
+        // session に足さない（受け渡し・追加の待ち・区間・native の登録に入らない）。lease の持ち主は常に worker で、停止は取得の token で届く。
+        private async Task RunPrefetchAsync(Batch batch)
+        {
+            var registered = Session.VerifiedUnits!;
+            var index = registered.Index;
+            var unit = index.FindUnit(batch.Units[0])!;
+            // 保護の列は要求の組と同じ規則（登録した単位 ∪ 仕事の単位）。追い出さないので、ここでは予算の確保が消す物は無い。
+            var protectedRevisions = registered.UnitNames.Concat(batch.Units).Select(x => index.FindUnit(x)!.Identity).ToArray();
+            var acquisition = await ContentUnitAcquisition.AcquireLeasedAsync(index, batch.Units, index.UnityVersion,
+                ContentManifestValidation.SupportedRootSchemaVersion, _diskBudgetBytes, protectedRevisions, _origins, _store, _stop.Token,
+                evict: false, reclaimFirst: Array.Empty<string>());
+            var result = acquisition.Result;
+            lock (_sync)
+            {
+                // 新しく install した単位は、この後の検証が失敗しても cache に在るので、先に回収する列に入れる。
+                Count(batch.Record, index, result, _speculative);
+                // 取得で終わった仕事は取得の段が終わりまでを持つ（検証の段に入らない）。
+                if (result.IsSuccess) batch.Record.Enter(ContentUnitSupplyStage.Verify, _clock());
+            }
+            if (!result.IsSuccess)
+            {
+                if (result.State == ContentUnitAcquisitionState.Canceled && _stop.IsCancellationRequested)
+                    Finish(batch, ContentUnitSupplyBatchState.Stopped, StoppedException());
+                else Finish(batch, ContentUnitSupplyBatchState.Failed, new ContentUnitSupplyException(result.State,
+                    "Prefetch of unit " + unit.Name + " was not acquired (" + result.State + "): " + result.Reason));
+                return;
+            }
+            try
+            {
+                AfterAcquiredForTest?.Invoke(batch.Units);
+                // 単位 1 つの検証（索引の digest と単位の identity）。祖先と登録は見ない（祖先が未登録でも、登録済みの単位でもよい）。
+                InstalledRevisionVerifier.VerifyInsideLease(Path.Combine(registered.CacheRoot, "installed", registered.ContentSet, unit.Identity),
+                    unit.ManifestSha256, registered.ContentSet, unit.Identity, registered.Target);
+            }
+            catch (Exception ex)
+            {
+                acquisition.Dispose();
+                Finish(batch, ContentUnitSupplyBatchState.Failed, ex);
+                return;
+            }
+            acquisition.Dispose();
+            Finish(batch, ContentUnitSupplyBatchState.Succeeded, null);
+        }
+
+        // _sync の中で呼ぶ。始めた単位ごとの取得の状態から、新しく取った bytes と AlreadyInstalled の数を記録する。
+        private static void Count(ContentUnitSupplyBatchRecord record, ContentRevisionIndex index, ContentUnitAcquisitionResult result,
+            HashSet<string>? acquired)
+        {
+            foreach (var started in result.Units)
+            {
+                if (started.Result.State == ContentAcquisitionState.Acquired)
+                {
+                    record.DeliveredBytes += index.FindUnit(started.Unit)!.ContentBytes;
+                    acquired?.Add(started.Unit);
+                }
+                else if (started.Result.State == ContentAcquisitionState.AlreadyInstalled) record.AlreadyInstalled++;
+            }
         }
 
         // worker の thread。取得 → lease の中の検証 → 保留点 → main thread へ渡し、区間の終わりか放棄を待つ。
@@ -259,9 +401,25 @@ namespace OneStarMaker.Runtime.BuildContent
             var registered = Session.VerifiedUnits!;
             var index = registered.Index;
             var protectedRevisions = registered.UnitNames.Concat(batch.Units).Select(x => index.FindUnit(x)!.Identity).ToArray();
+            string[] reclaimFirst;
+            lock (_sync)
+            {
+                // 登録した単位はもう先読みの物ではない。組の単位は保護するので回収の列に入れない。
+                _speculative.RemoveWhere(x => registered.UnitNames.Contains(x, StringComparer.Ordinal));
+                reclaimFirst = _speculative.Where(x => !batch.Units.Contains(x, StringComparer.Ordinal)).Select(x => index.FindUnit(x)!.Identity).ToArray();
+            }
             var acquisition = await ContentUnitAcquisition.AcquireLeasedAsync(index, batch.Units, index.UnityVersion,
-                ContentManifestValidation.SupportedRootSchemaVersion, _diskBudgetBytes, protectedRevisions, _origins, _store, _stop.Token);
+                ContentManifestValidation.SupportedRootSchemaVersion, _diskBudgetBytes, protectedRevisions, _origins, _store, _stop.Token,
+                evict: true, reclaimFirst: reclaimFirst);
             var result = acquisition.Result;
+            lock (_sync)
+            {
+                Count(batch.Record, index, result, null);
+                // 回収した（もう installed でない）単位を先読みの記録から外す（次の要求はそれを取り直す）。
+                var cache = result.Cache;
+                if (cache != null) _speculative.RemoveWhere(x => !cache.IsInstalled(x));
+                if (result.IsSuccess) batch.Record.Enter(ContentUnitSupplyStage.Verify, _clock());
+            }
             if (!result.IsSuccess)
             {
                 if (result.State == ContentUnitAcquisitionState.Canceled && _stop.IsCancellationRequested)
@@ -283,6 +441,8 @@ namespace OneStarMaker.Runtime.BuildContent
                 Finish(batch, ContentUnitSupplyBatchState.Failed, ex);
                 return;
             }
+            // 受け渡しの段は検証の終わりから main thread の継続が追加の待ちに入るまで（test の保留点の待ちを含む）。
+            lock (_sync) batch.Record.Enter(ContentUnitSupplyStage.Handoff, _clock());
             Hold? hold;
             lock (_sync) hold = _hold;
             if (hold != null) await hold.WaitAsync();
@@ -333,7 +493,10 @@ namespace OneStarMaker.Runtime.BuildContent
         private async UniTaskVoid RunSectionAsync(Batch batch, Handoff handoff, VerifiedRevisionUnits appended)
         {
             lock (_sync)
+            {
                 if (handoff.State != HandoffState.HandedToMain) return;
+                batch.Record.Enter(ContentUnitSupplyStage.AppendWait, _clock());
+            }
             Session.BeginAppendWait();
             try
             {
@@ -343,6 +506,7 @@ namespace OneStarMaker.Runtime.BuildContent
                     if (handoff.State != HandoffState.HandedToMain) return;
                     handoff.State = HandoffState.SectionOwned;
                     batch.Record.SectionEntries++;
+                    batch.Record.Enter(ContentUnitSupplyStage.Section, _clock());
                 }
                 Exception? failure;
                 try
@@ -357,24 +521,63 @@ namespace OneStarMaker.Runtime.BuildContent
                     // 延長が足す単位の登録の lease を取った後（または何も登録しなかった後）に、取得の lease を返す。
                     handoff.Acquisition.Dispose();
                 }
-                if (failure == null) Finish(batch, ContentUnitSupplyBatchState.Succeeded, null);
-                else Finish(batch, ContentUnitSupplyBatchState.Failed, failure);
+                // 区間の結果で終わる組は main thread に居るので、log をその場で書く（巻き戻しの失敗で供給が止まった後でも、その Play の結果なので書く）。
+                if (failure == null) Finish(batch, ContentUnitSupplyBatchState.Succeeded, null, onMainThread: true);
+                else Finish(batch, ContentUnitSupplyBatchState.Failed, failure, onMainThread: true);
             }
-            catch (Exception ex) { Finish(batch, ContentUnitSupplyBatchState.Failed, ex); }
+            catch (Exception ex) { Finish(batch, ContentUnitSupplyBatchState.Failed, ex, onMainThread: true); }
             finally { Session.EndAppendWait(); }
         }
 
-        private void Finish(Batch batch, ContentUnitSupplyBatchState state, Exception? failure)
+        // 状態 → 待ち手 → Done → log の順。投げない（待ち手と Done を必ず終える。log の渡しは最後で、渡す口の例外は飲み込む）。
+        // onMainThread は呼び手が main thread に居る時だけ真（区間の結果で終わる要求の組）。それ以外は worker か停止の経路で、log を main thread へ渡す。
+        private void Finish(Batch batch, ContentUnitSupplyBatchState state, Exception? failure, bool onMainThread = false)
         {
+            ContentUnitSupplyBatchRecord? logged;
             lock (_sync)
             {
                 if (batch.Record.State != ContentUnitSupplyBatchState.Running) return;
                 batch.Record.State = state;
                 batch.Record.Failure = failure?.Message;
+                batch.Record.Close(_clock());
+                // 先読みの仕事が成功以外で終わったら以後の先読みを始めない（停止の後は worker が終わるので、ここでは失敗の時だけ効く）。
+                if (batch.Record.Kind == ContentUnitSupplyBatchKind.Prefetch && state != ContentUnitSupplyBatchState.Succeeded) _prefetchHalted = true;
+                logged = state is ContentUnitSupplyBatchState.Succeeded or ContentUnitSupplyBatchState.Failed ? batch.Record.Snapshot() : null;
             }
             if (failure == null) batch.SucceedWaiters();
             else batch.FailWaiters(failure);
             batch.Done.TrySetResult(true);
+            if (logged != null) WriteLog(logged, onMainThread);
+        }
+
+        // log は常に main thread で書く。渡した継続は走る時に停止を確かめ直す（停止の前に渡した継続が、停止の後・次の Play で走っても書かない）。
+        private void WriteLog(ContentUnitSupplyBatchRecord record, bool onMainThread)
+        {
+            if (onMainThread)
+            {
+                Emit(record);
+                return;
+            }
+            try
+            {
+                _postToMain(() =>
+                {
+                    lock (_sync)
+                        if (_stopped) return;
+                    Emit(record);
+                });
+            }
+            catch (Exception) { /* 渡す口の失敗でこの行は失われる。log は観測の土台で、組の結果を変えない。 */ }
+        }
+
+        private static void Emit(ContentUnitSupplyBatchRecord record)
+        {
+            try
+            {
+                if (record.State == ContentUnitSupplyBatchState.Failed) UnityEngine.Debug.LogWarning(record.FormatLog());
+                else UnityEngine.Debug.Log(record.FormatLog());
+            }
+            catch (Exception) { /* log の受け手の例外で組の終わりを変えない（Finish は投げない）。 */ }
         }
 
         private OperationCanceledException StoppedException()
@@ -398,9 +601,11 @@ namespace OneStarMaker.Runtime.BuildContent
 
         private sealed class Request
         {
-            internal Request(string unit, Waiter waiter) { Unit = unit; Waiter = waiter; }
+            internal Request(string unit, Waiter waiter, long requestedAt) { Unit = unit; Waiter = waiter; RequestedAt = requestedAt; }
             internal string Unit { get; }
             internal Waiter Waiter { get; }
+            // 要求を受けた時の供給の時計の値（列の待ちの起点）。
+            internal long RequestedAt { get; }
         }
 
         // 待ち手 1 人。token の取消はこの待ち手だけを止める。結果は最初の 1 回だけ。
@@ -466,27 +671,6 @@ namespace OneStarMaker.Runtime.BuildContent
     {
         public abstract Task Reached { get; }
         public abstract void Release();
-    }
-
-    internal enum ContentUnitSupplyBatchState { Running, Succeeded, Failed, Stopped, Abandoned }
-
-    /// <summary>
-    /// 供給の組 1 つの記録（観測用）。番号、単位の名前（登録の順）、受け渡しの物の最後の状態、区間に入った回数、
-    /// 区間の中の native の登録の呼び出しの回数、失敗の文。
-    /// </summary>
-    internal sealed class ContentUnitSupplyBatchRecord
-    {
-        internal ContentUnitSupplyBatchRecord(int number, IReadOnlyList<string> units) { Number = number; Units = units; }
-
-        internal int Number { get; }
-        internal IReadOnlyList<string> Units { get; }
-        internal ContentUnitSupplyBatchState State { get; set; }
-        internal int SectionEntries { get; set; }
-        internal int RegisterCalls { get; set; }
-        internal string? Failure { get; set; }
-
-        internal ContentUnitSupplyBatchRecord Snapshot()
-            => new(Number, Units) { State = State, SectionEntries = SectionEntries, RegisterCalls = RegisterCalls, Failure = Failure };
     }
 
     /// <summary>要求の時点の取得の失敗。取得の結果の状態と理由を持つ。</summary>

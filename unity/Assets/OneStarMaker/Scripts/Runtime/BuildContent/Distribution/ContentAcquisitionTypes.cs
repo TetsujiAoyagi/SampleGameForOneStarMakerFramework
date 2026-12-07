@@ -70,6 +70,18 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public ContentPin? Pin { get; }
         /// <summary>この取得の install が追い出さない revision（同じ contentSet）。空なら今までどおり、今回の対象だけを守る。</summary>
         public IReadOnlyList<string> ProtectedRevisions { get; }
+
+        /// <summary>
+        /// 偽なら、この取得の install の容量の確保は installed の content を 1 つも追い出さず、予算に収まらなければ何も消さずに失敗する
+        /// （staging と tombstone の掃除は今どおり）。既定は真（今の振る舞い）。単位の供給の先読み（要求されていない取得）だけが偽を渡す。
+        /// </summary>
+        internal bool Evict { get; set; } = true;
+
+        /// <summary>
+        /// 追い出す時に、今の規則の候補より先に回収する revision（同じ contentSet の identity）。pin・今回の対象・<see cref="ProtectedRevisions"/>
+        /// は守る。既定は空（今の振る舞い）。単位の供給の要求の組が、同じ供給の先読みが新しく install した未登録の単位を渡す。
+        /// </summary>
+        internal IReadOnlyList<string> ReclaimFirstRevisions { get; set; } = Array.Empty<string>();
     }
 
     /// <summary>取得の終わり方。取得の成否だけで、Play が使う revision は呼び手（host）が別に確かめる。</summary>

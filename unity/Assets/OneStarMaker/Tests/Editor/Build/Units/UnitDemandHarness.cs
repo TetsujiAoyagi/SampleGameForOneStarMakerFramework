@@ -46,10 +46,16 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             return harness;
         }
 
-        internal IContentNativeDirectory BackendFor(string name) => name == "boot" ? Boot : Fixture.Natives[name];
+        /// <summary>boot 以外の単位の native の登録の時に、単位の名前で呼ぶ（区間の中で時計を進めるため）。</summary>
+        internal Action<string>? OnRegister { get; set; }
+
+        internal IContentNativeDirectory BackendFor(string name)
+            => name == "boot" ? Boot : new HookedNative(Fixture.Natives[name], () => OnRegister?.Invoke(name));
 
         /// <summary>組を登録して AssetManagement に install し、供給を付けて route を組む。</summary>
-        internal void Start(string[] bootstrap, Action<Action>? postToMain = null, bool attachSupply = true, long budget = 1024 * 1024)
+        /// <param name="clock">供給の段の時刻の時計（ms）。null なら製品の既定（Stopwatch）。</param>
+        internal void Start(string[] bootstrap, Action<Action>? postToMain = null, bool attachSupply = true, long budget = 1024 * 1024,
+            Func<long>? clock = null)
         {
             Session = ContentDirectorySession.RegisterVerifiedUnits(Fixture.Verify(bootstrap), BackendFor);
             Assets = new AssetManagement();
@@ -57,7 +63,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             if (attachSupply)
             {
                 Supply = new ContentUnitSupply(Session, new[] { new ContentAcquisitionOrigin(Origin, ContentOriginTrust.AcceptDeclared) },
-                    Fixture.Store, Fixture.IndexSha, budget, postToMain);
+                    Fixture.Store, Fixture.IndexSha, budget, postToMain, clock);
                 Session.AttachUnitSupply(Supply);
             }
             Assert.That(RegisteredDirectoryRoute.TryCreate(Session, Assets, out var route, out var reason), Is.True, reason);
@@ -101,7 +107,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             foreach (var texture in _textures) if (texture != null) UnityEngine.Object.DestroyImmediate(texture);
         }
 
-        internal static async Task WithAsync(Func<UnitDemandHarness, Task> body, IReadOnlyList<string>? acquire = null)
+        internal static async Task WithAsync(Func<UnitDemandHarness, Task> body, IReadOnlyList<string>? acquire = null, bool withU3 = false)
         {
             await UnitRegistrationFixture.WithAsync(async fixture =>
             {
@@ -117,8 +123,78 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                     if (harness.Session != null && !harness.Session.IsClosed) harness.Session.CompletePlayStop();
                     harness.DestroyTextures();
                 }
-            }, acquire);
+            }, acquire, null, withU3);
         }
+    }
+
+    /// <summary>単位の native の包み。登録の時に hook を呼んでから中身へ渡す（他は中身のまま）。</summary>
+    internal sealed class HookedNative : IContentNativeDirectory
+    {
+        private readonly IContentNativeDirectory _inner;
+        private readonly Action _onRegister;
+
+        internal HookedNative(IContentNativeDirectory inner, Action onRegister) { _inner = inner; _onRegister = onRegister; }
+
+        public bool Register(string path) { _onRegister(); return _inner.Register(path); }
+        public BuildContentRoot[] GetRoots() => _inner.GetRoots();
+        public void Unregister() => _inner.Unregister();
+        public UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object => _inner.LoadObjectAsync<T>(entry);
+        public UniTask<IBackendInstance> InstantiateAsync(BuildContentEntry entry, Transform? parent, bool worldSpace) => _inner.InstantiateAsync(entry, parent, worldSpace);
+        public void Release(IBackendAsset asset) => _inner.Release(asset);
+        public UniTask UnloadSceneAsync(IBackendScene scene) => _inner.UnloadSceneAsync(scene);
+        public UniTask<IBackendScene> LoadSceneAsync(BuildContentEntry entry, SceneLoadOptions options) => _inner.LoadSceneAsync(entry, options);
+    }
+
+    /// <summary>test が進める時計（ms）。worker の thread からも読む。</summary>
+    internal sealed class ManualClock
+    {
+        private long _now = 1000;
+        internal long Now => Interlocked.Read(ref _now);
+        internal void Advance(long ms) => Interlocked.Add(ref _now, ms);
+    }
+
+    /// <summary>
+    /// 供給の終わりの log（<c>[ContentUnits] supply</c> の行）を、どの thread で書かれても受けて、書かれた thread が main thread かと一緒に残す。
+    /// 行の数を待つ口は signal で起きる（時間で待たない）。
+    /// </summary>
+    internal sealed class SupplyLogCapture : IDisposable
+    {
+        internal const string Prefix = "[ContentUnits] supply ";
+        private readonly object _sync = new();
+        private readonly int _mainThread = Thread.CurrentThread.ManagedThreadId;
+        private readonly List<(string Line, LogType Type, bool OnMain)> _lines = new();
+        private readonly List<(int Count, TaskCompletionSource<bool> Reached)> _waits = new();
+
+        internal SupplyLogCapture() => Application.logMessageReceivedThreaded += OnLog;
+
+        internal IReadOnlyList<(string Line, LogType Type, bool OnMain)> Lines { get { lock (_sync) return _lines.ToArray(); } }
+
+        /// <summary>行が <paramref name="count"/> 行以上になった時に終わる。</summary>
+        internal Task WaitForAsync(int count)
+        {
+            lock (_sync)
+            {
+                if (_lines.Count >= count) return Task.CompletedTask;
+                var reached = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+                _waits.Add((count, reached));
+                return reached.Task;
+            }
+        }
+
+        private void OnLog(string condition, string stackTrace, LogType type)
+        {
+            if (!condition.StartsWith(Prefix, StringComparison.Ordinal)) return;
+            List<TaskCompletionSource<bool>> done;
+            lock (_sync)
+            {
+                _lines.Add((condition, type, Thread.CurrentThread.ManagedThreadId == _mainThread));
+                done = _waits.Where(x => _lines.Count >= x.Count).Select(x => x.Reached).ToList();
+                _waits.RemoveAll(x => _lines.Count >= x.Count);
+            }
+            foreach (var reached in done) reached.TrySetResult(true);
+        }
+
+        public void Dispose() => Application.logMessageReceivedThreaded -= OnLog;
     }
 
     /// <summary>boot の native。Scene の load を <see cref="Hold"/> の後は signal（<see cref="Release"/>）まで終えない（発行中の native の処理を作る）。</summary>
@@ -185,7 +261,46 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             }
         }
 
-        internal void ReleaseAll() { lock (_sync) { _match = null; _release?.TrySetResult(true); } }
+        internal void ReleaseAll()
+        {
+            lock (_sync)
+            {
+                _match = null;
+                _release?.TrySetResult(true);
+                foreach (var gate in _gates) gate.Release();
+            }
+        }
+
+        private readonly List<OpenGate> _gates = new();
+
+        /// <summary>
+        /// 条件に当たる最初の open を、返す gate の <see cref="OpenGate.Release"/> まで止める（他の gate と独立に、いくつでも置ける）。
+        /// 止めた open は取得の token の取消でも抜ける。
+        /// </summary>
+        internal OpenGate Gate(Func<string, bool> match)
+        {
+            var gate = new OpenGate(match);
+            lock (_sync) _gates.Add(gate);
+            return gate;
+        }
+
+        /// <summary>独立に止めて放せる open の gate 1 つ。</summary>
+        internal sealed class OpenGate
+        {
+            private readonly TaskCompletionSource<bool> _blocked = new(TaskCreationOptions.RunContinuationsAsynchronously);
+            private readonly TaskCompletionSource<bool> _release = new(TaskCreationOptions.RunContinuationsAsynchronously);
+
+            internal OpenGate(Func<string, bool> match) => Match = match;
+
+            internal Func<string, bool> Match { get; }
+            internal bool Used { get; set; }
+            /// <summary>当たった open が止まった時に終わる。</summary>
+            internal Task Blocked => _blocked.Task;
+            internal bool IsBlocked => _blocked.Task.IsCompleted;
+            internal Task ReleaseTask => _release.Task;
+            internal void MarkBlocked() => _blocked.TrySetResult(true);
+            internal void Release() => _release.TrySetResult(true);
+        }
 
         public Task<ContentOriginAnswer> FindAsync(ContentOriginQuery query, CancellationToken cancellationToken)
         {
@@ -200,10 +315,20 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             Task release;
             lock (_sync)
             {
-                if (_match == null || !_match(path)) return;
-                _match = null;
-                _blocked!.TrySetResult(true);
-                release = _release!.Task;
+                var gate = _gates.FirstOrDefault(x => !x.Used && x.Match(path));
+                if (gate != null)
+                {
+                    gate.Used = true;
+                    gate.MarkBlocked();
+                    release = gate.ReleaseTask;
+                }
+                else
+                {
+                    if (_match == null || !_match(path)) return;
+                    _match = null;
+                    _blocked!.TrySetResult(true);
+                    release = _release!.Task;
+                }
             }
             var wait = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             using (token.Register(() => wait.TrySetCanceled(token)))

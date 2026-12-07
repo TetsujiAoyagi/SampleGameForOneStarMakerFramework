@@ -187,14 +187,24 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             => Execute<IReadOnlyList<ContentDeleteResult>>(() => MakeRoom(0, budgetBytes, null));
 
         // protectedRevisions は同じ contentSet の revision で、今回の対象と同じく追い出さない（単位の取得が、同じ組の先に入れた単位を守る）。
-        // この 1 回の容量の確保にだけ効き、永続しない。
+        // evict が偽なら何も追い出さない。reclaimFirst は同じ contentSet の revision で、追い出す時に今の規則の候補より先に回収する。
+        // どれもこの 1 回の容量の確保にだけ効き、永続しない。
         internal void EnsureCapacityUnsafe(long requestedBytes, long budgetBytes, string requestedSet, string requestedRevision,
-            IEnumerable<string>? protectedRevisions = null)
+            IEnumerable<string>? protectedRevisions = null, bool evict = true, IEnumerable<string>? reclaimFirst = null)
             => MakeRoom(requestedBytes, budgetBytes, requestedSet + "\n" + requestedRevision,
-                (protectedRevisions ?? Array.Empty<string>()).Select(x => requestedSet + "\n" + x));
+                (protectedRevisions ?? Array.Empty<string>()).Select(x => requestedSet + "\n" + x), evict,
+                (reclaimFirst ?? Array.Empty<string>()).Select(x => requestedSet + "\n" + x));
 
+        /// <param name="evict">
+        /// 偽なら installed の content を 1 つも消さず、予算に収まらなければ <see cref="ContentDeliveryFailureCode.BudgetUnsatisfied"/> を投げる
+        /// （staging と tombstone の掃除は走る。どちらも installed の content ではない）。要求されていない先読みの取得が cache を減らさないため。
+        /// </param>
+        /// <param name="reclaimFirstKeys">
+        /// 追い出す時に、今の規則（<see cref="ContentEvictionPolicy"/>）の候補より先に回収する key。pin・今回の対象・保護の key は守る。
+        /// それでも足りない時だけ今の規則の候補へ進む。
+        /// </param>
         private List<ContentDeleteResult> MakeRoom(long requestedBytes, long budgetBytes, string? requestedKey,
-            IEnumerable<string>? protectedKeys = null)
+            IEnumerable<string>? protectedKeys = null, bool evict = true, IEnumerable<string>? reclaimFirstKeys = null)
         {
             if (requestedBytes < 0 || budgetBytes < 0)
                 throw new ContentDeliveryException(ContentDeliveryFailureCode.BudgetUnsatisfied, "Disk budget cannot be negative.");
@@ -217,7 +227,14 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 throw new ContentDeliveryException(ContentDeliveryFailureCode.BudgetUnsatisfied, "Cache byte total overflowed.", ex,
                     long.MaxValue, budgetBytes);
             }
-            foreach (var entry in ContentEvictionPolicy.Select(snapshot.Entries, pins, required > budgetBytes ? required - budgetBytes : 0))
+            var first = new HashSet<string>(reclaimFirstKeys ?? Array.Empty<string>(), StringComparer.Ordinal);
+            var candidates = !evict ? Array.Empty<ContentCacheEntry>()
+                : snapshot.Entries.Where(x => first.Contains(x.ContentSet + "\n" + x.Revision) && !pins.Contains(x.ContentSet + "\n" + x.Revision))
+                    .OrderBy(x => x.InstalledUtc).ThenBy(x => x.Revision, StringComparer.Ordinal)
+                    .Concat(ContentEvictionPolicy.Select(snapshot.Entries, pins, required > budgetBytes ? required - budgetBytes : 0)
+                        .Where(x => !first.Contains(x.ContentSet + "\n" + x.Revision)))
+                    .ToArray();
+            foreach (var entry in candidates)
             {
                 if (required <= budgetBytes) break;
                 if (!ContentRevisionGate.TryAcquireDelete(entry.Revision, entry.Target, Path.Combine(entry.RevisionRoot, "content"),
