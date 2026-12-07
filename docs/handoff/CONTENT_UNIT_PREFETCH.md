@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-6。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PREFETCH` に決めた）
-- status: `A`（A3 統合案。外部計画レビュー 1 巡目の指摘を反映した版。2 巡目の前）
+- status: `A`（A3 統合案。外部計画レビュー 2 巡目の指摘を反映した版。3 巡目（修正差分の確認）の前）
 - branch: `claude/content-unit-prefetch`（`develop` の `92964fd6` から切った。PR の base は `develop`）
 - implementation base commit: `92964fd6`（`develop`、2026-12-07。S4-4b-5 のマージの後）
 - implementation head commit: `未固定`
@@ -20,7 +20,7 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（risk: high なので独立レビューと証拠の監査を行う）
 - 引継ぎ票:
-  - **次の Phase・役割:** Phase A の A3（外部計画レビュー 2 巡目と凍結）。2 巡目は 1 巡目の指摘の解消と修正差分だけを読む。採否を §5.1 に記録し、凍結の直前に照合の試行（§5）を 1 回行い、owner の凍結判断を §0 に記録してから凍結版を commit する。
+  - **次の Phase・役割:** Phase A の A3（外部計画レビューの修正差分の確認と凍結）。次の巡は 2 巡目の指摘の解消と修正差分だけを読む。採否を §5.1 に記録し、凍結の直前に照合の試行（§5）を 1 回行い、owner の凍結判断を §0 に記録してから凍結版を commit する。
   - **引き継ぐ commit:** この票を含む commit（A3 統合案。SHA は PR の状態ブロックの `引き継ぐ commit` 行）。
   - **必要な権限:** 読み取りと、この branch への通常の push（PR の更新）。Unity・Build は使わない。
   - **停止規則:** 外部計画レビューの 2 巡目以降の指摘が計画を止められるのは、常時契約への違反か、不変条件を破る具体的な順序を示した時だけ（[計画の外部レビュー](../../.agents/skills/osm-workflow/references/flow.md#計画の外部レビュー)）。目的・利用者の 2 欄を変えたら目的レビューをやり直す。
@@ -88,12 +88,15 @@
 - **D-9 先読みを始める所は Framework の起動の終わり、置き場は `ContentUnitStartup`。** `ContentUnitStartup` に `StartPrefetch(ContentDirectorySession)`（internal）を足す。session に供給が付いていれば供給の先読みの開始の口を呼ぶ。供給が無い・止まっている・既に始めた時は何もしない。**投げない**（起動の try の中で呼ぶので、投げると起動の失敗の後始末に入る。A2-ARCH-07）。`AbstractApplicationInitializer` は、初回 Scene の switch（:503-519。`FirstScene.Length != 0` の時だけ入る）の Editor の case で、`LoadEditorFirstSceneAsync` が成功した後に、session が単位の列の時だけ 1 回呼ぶ。`FirstScene` が空なら先読みしない。先読みの仕事の選択と実行は `ContentUnitSupply` が持つ。
   - 理由: (1) 初回 Scene の load の後なら、先読みの取得の I/O が起動の段（UICommon・SceneResourceMap・Title）と競わない。(2) 単位の session と供給の寿命の持ち主は起動の配線と session で、host は session を持たないので、host に口を出さない（公開 API を足さない）。(3) Player は単位の key を拒むので（04 章 §4.7）、呼ぶ所は Editor の経路だけ。
   - 上書きのある起動（`Install` の :381-389）は、起動の中で残りの base の単位を要求として登録し終え、`AppendOverlayInSection` を同期に呼んでから戻るので、先読みは上書きの後に始まり、対象は残った単位だけになる（A2-ARCH が順を確かめた）。
-- **D-10 先読みの仕事の検証と、先読みは installed の content を消さない。**
+- **D-10 先読みの仕事の検証、先読みは installed の content を消さない、要求は先読みした単位を先に回収する。**
   - lease の中の検証は、単位 1 つの `InstalledRevisionVerifier.VerifyInsideLease`（索引の digest と単位の identity で、祖先と登録を見ない）。要求の組の `VerifyAppendInsideLease` は使わない（1 単位の仕事では祖先が欠けて必ず失敗し、登録済みの単位を拒むため。A2-ARCH-03）。
   - **先読みの取得は、cache の installed の content をどの revision の物も消さない。** 取得の中の容量の確保（installer の content の予約 `EnsureCapacityUnsafe`、索引の写し `WriteRevisionIndex`、単位の記録の写し `WriteUnitRecords`）は、どれも `ContentCacheStore.MakeRoom` を通り、今は pin と保護の列に無い revision を実際に消す（:196-246。消した後に install が失敗しても戻らない）。先読みの取得ではこの 3 つの確保を「追い出さない」形で行う: 追い出さずに予算に収まらなければ、何も消さずに `BudgetUnsatisfied` を投げる（staging と tombstone の掃除は今どおり走る。どちらも installed の content ではない）。先読みの仕事は `Failed` になり、D-4 で以後の先読みを始めない。
   - 理由: 外部計画レビュー 1 巡目の P1-1。先読みが追い出せると、同じ revision の未登録の installed の単位（前の Play で取った物）を消し、その単位の取得元が使えない時に、先読みが無ければ `AlreadyInstalled` で成功した要求を失敗させる（I2 の違反）。先読みは要求されていない取得なので、cache の中身を減らす権利を持たせない。保護の列に同じ revision の全ての単位を足す形は、他の revision の content を要求なしに消す副作用を残すので採らない。
   - 実装の形: `MakeRoom` に「追い出さない」の引数を足し、3 つの確保の口と、取得の要求（`ContentAcquisitionRequest`・`ContentInstallRequest`）に internal の欄で運ぶ。公開の型の public の面（constructor・property）は変えない。既定は今の振る舞い（追い出す）で、要求の組・Play を押した時の取得・他の呼び手は変わらない。供給の先読みの仕事だけが「追い出さない」を渡す。
-  - 先読みの保護の列は要求の組と同じ規則（登録した単位 ∪ 仕事の単位）。要求の組の列は今のまま（先読みした単位を足さない。足すと、先読みが cache を埋めた時に要求の取得が空きを作れず I2 を破る。A2-ARCH-11）。要求の取得は今どおり先読みした単位を追い出しうる（その要求の待ちには取得が戻る）。保持の方針は S4-3c-2。
+  - **要求の組の容量の確保は、この Play の先読みが新しく install した未登録の単位を、他の cache より先に回収する。** 追い出しの順（`ContentEvictionPolicy.Select`）は install の時刻の古い順だけなので、先読みが成功して空きを使うと、後の要求の確保が前からあった installed の単位（先読みの無い時なら残った物）を先に消しうる（外部計画レビュー 2 巡目の P1）。供給は、この Play で先読みの仕事が `Acquired` で入れた単位（`AlreadyInstalled` だった単位は含めない）の identity を記録し、要求の組の取得に「先に回収する列」として渡す。`MakeRoom` は、pin・要求の対象・保護の列（登録した単位 ∪ 組の単位）を守った上で、先に回収する列の単位を今の規則の候補より先に消し、それでも足りない時だけ今の規則の候補へ進む。回収した単位は先読みの記録から外す（次の要求はそれを取り直す）。
+  - 理由: 先読みが新しく入れた物を全て回収すれば、cache の中身は先読みが無かった時に戻る（先読みは何も消さないので、先読みが増やしたのは新しく入れた単位と、その索引・単位の記録の写しだけ）。だから要求の確保が消す既存の cache は、先読みが無い時に消す物を越えない。一般の cache で、投機的に先に取った物を低い優先で入れ、実際に使われるまでは先に捨てる形と同じ考え方で、ここではこの Play の中だけの記録（永続の印を cache に書かない）に留める。Play をまたいだ扱い（前の Play の先読みで残った単位）は、ただの installed の単位で、保持の方針は S4-3c-2。
+  - 実装の形: 「追い出さない」と同じ経路（取得の要求 → install の要求 → `EnsureCapacityUnsafe`・`WriteRevisionIndex`・`WriteUnitRecords` → `MakeRoom`）で、internal の「先に回収する列」を運ぶ。既定は空で、今の振る舞いと同じ。
+  - 先読みの保護の列は要求の組と同じ規則（登録した単位 ∪ 仕事の単位）。要求の組の保護の列は今のまま（先読みした単位を保護に足さない。足すと、先読みが cache を埋めた時に要求の取得が空きを作れず I2 を破る。A2-ARCH-11）。
 
 ### 2.4 このスライスの問いと、進める最低条件
 
@@ -105,7 +108,8 @@
   - **I2 先読みは要求を悪くしない。** 先読みが無い時に成功する要求は、先読みがあっても成功し同じ答え（単位・root の key・表現・値）を返す。先読みの失敗で要求・session・起動は失敗しない。要求の組は、まだ始まっていない先読みの仕事より先に始まる。
     - 崩しうる経路: 先読みの失敗で供給を止める（`Stop` や `_faulted`）。先読みの仕事を要求と同じ FIFO の列に並べる。先読みの失敗の例外を要求の待ち手へ渡す。先読みが cache に半端な install を残し要求の取得が `AlreadyInstalled` と読む。先読みの lease が要求の取得の削除・置き換えを拒む。要求の組の保護の列に先読みした単位を足し、要求の取得が予算の空きを作れない（D-10）。先読みの取得が予算の確保で同じ revision の未登録の installed の単位を消し、その単位の取得元が使えない時に要求が失敗する（外部計画レビューの P1-1。D-10 の「追い出さない」で塞ぐ）。`StartPrefetch` が投げて起動を失敗させる（D-9）。
     - 探索した境界: `ContentUnitSupply` の worker と `Stop`、`ContentUnitAcquisition.AcquireLeasedAsync` の保護する revision の列（:314-350）と索引の写し（:254-268）、`ContentInstaller` の transaction の lock（:43）と容量の確保（:92-93）、`ContentCacheStore.MakeRoom`（:196-246）と単位の写しの確保（`.Units.cs` :31-41、:96-115）、`AbstractApplicationInitializer` の起動の try（:503-536）。未確認: `ContentCacheStore` の lease の内部は呼び出しだけ読んだ。
-    - 成り立つ範囲: I2 はこの session の revision の要求について言う。先読みは他の revision の content も消さないので、他の session・revision の取得の成否も先読みで悪くならない。要求の取得が先読みした単位を追い出すのは今の規則のまま（その後の要求の待ちに取得が戻るだけで、成否は先読みが無い時と同じ）。
+    - 崩しうる経路（2 巡目の P1）: 先読みが空きを使い、後の要求の確保が install の時刻の古い順で前からあった未登録の単位を消し、その単位の取得元が使えない時にその単位の要求が失敗する。D-10 の「先に回収する列」で塞ぐ。
+    - 成り立つ範囲: I2 は、この session の 1 本の worker が順に行う要求について言う（先読みが無い同じ順の要求と比べる）。先読みは installed の content を消さず（D-10）、要求の確保は先読みが新しく入れた単位を先に回収する。同じ cache root を別の session・process が同時に取得する時の成否（transaction の lock の `Busy`。`ContentCacheStore.AcquireTransaction`）は今どおり保証しない（今回の実装の対象ではない）。
   - **I3 止めたらその Play の物を残さない。** 先読みの仕事が走っている・始まる前に Play を止める・session を閉じると、worker は終わり、取得の lease は返り、半端な install は公開されず、以後の先読みの仕事は始まらず、Play の後に全ての単位の削除の lease が取れ、停止の後に先読みの log は書かれない（次の Play の記録器に入らない）。
     - 崩しうる経路: 先読みの取得に供給の停止の token を渡さない。worker が停止の後に次の先読みの仕事を始める。先読みの仕事の lease の返却を成功の経路で忘れる。停止の前に渡した log の継続が停止の後・次の Play で走って書く。
     - 探索した境界: `ContentUnitSupply.Stop`（:140-172）、`RunAsync`（:205-229）、`RunBatchAsync` の lease の返却（:265-305）、session の停止の経路は呼び出しだけ。
@@ -142,6 +146,8 @@
 - **AC-F4（I2、D-9）:** `StartPrefetch` を (a) 供給の無い session（単位でない session）、(b) 供給を止めた後、(c) 2 回続けて呼ぶと、例外が無く、(a)(b) は記録 0・worker が走らず、(c) は先読みの仕事の記録が AC-P1 (a) と同じ 3 つ（2 回目は何もしない）。
 - **AC-F5（I2、D-10）:** 予算つきの対照（外部計画レビューの P1-1）。fixture を `{boot, u2}`（祖先の `common` を含む）を cache に取る形で作り、取得元の `u2` の content を `Directory.Move` で外して `u2` の取得元を使えなくする。供給の予算は、今の cache の使用量に、`group` を入れるには足りない余りを足した値にする（test が fixture の cache の file の大きさから数える。祖先を含む）。(a) 対照（先読みなし）: `SceneU2` の要求が成功する（`u2` は `AlreadyInstalled`）。(b) 先読みあり: `StartPrefetch` の後、`group` の先読みの仕事が `Failed`（予算）、以後の先読みの仕事の記録が無い、`u2` の receipt と content が残り installed のまま、cache の削除の結果が 0 件（何も消していない）、その後の `SceneU2` の要求が成功する。(c) 先読みの仕事の取得を予算以外の理由で失敗させても（`group` の取得元を外す）、`u2` が残る。
   - 不合格の例: `u2` が cache から消える、`SceneU2` の要求が取得の失敗で終わる、先読みが他の単位を消して `group` を入れる。
+- **AC-F6（I2、D-10。先読みが成功して空きを使った後の対照。外部計画レビュー 2 巡目の P1）:** fixture に、`boot` の直下の独立した単位 `u3` を足す形（既定の木は変えず、test が求めた時だけ足す）を使う。`{boot, u2}` を cache に取り（`u2` が前からあった単位 B）、取得元の `u2` の content を外す。予算は、先読みが無い時に `u3` を足しても収まり、先読みが `group` を入れた後では `u1` が収まらない値にする（test が cache の file の大きさから数える）。(a) 対照（先読みなし）: `SceneU3` の要求が成功し、`u2` は installed のまま、その後の `SceneU2` の要求が成功する。(b) 先読みあり: `group` の先読みの仕事が `Succeeded`、`u1` の先読みの仕事が `Failed`（予算、何も消さない）、その後の `SceneU3` の要求が成功し、その確保が消したのは `group` だけで、`u2` は installed のまま、その後の `SceneU2` の要求が成功する。AC-F5 はそのまま残す。
+  - 不合格の例: `SceneU3` の要求の確保が `u2` を消す、`SceneU2` の要求が取得の失敗で終わる、`AlreadyInstalled` だった単位を先に回収する。
 - **AC-O1（S4、D-5）:** (a) 時計を注入し、段ごとに進めた量（取得元の包みと保留点で段の中に止めて時計を進める）と記録の段の所要が一致し、届いた段の和が `totalMs` に等しい（要求の組と先読みの仕事の各 1 つ）、(b) 先読みの仕事に `queueMs`・`handoffMs`・`appendWaitMs`・`sectionMs` が無く、要求の組には全てが在る、(c) 終わりの log が main thread で 1 行（test の供給は `postToMain` を null にし既定の main thread の context を使う。`Application.logMessageReceived` で受けた時の thread が main thread）、D-5 の形で欄が記録と一致、`Failed` は Warning、(d) 区間の巻き戻しの失敗（既存の `RollbackFailure_StopsTheSession_…` の手順）で終わった要求の組の Warning の log が 1 行在る、(e) log の渡し口が投げても、組の待ち手と `Done` が終わる、(f) 取得で失敗した先読みの仕事の記録は `acquireMs` を持ち、`verifyMs` 以後を持たず、`acquireMs` が `totalMs` に等しい。
 - **AC-O2（D-9）:** 構造レビュー。`StartPrefetch` の呼び手は `AbstractApplicationInitializer` の初回 Scene の switch の Editor の case の `LoadEditorFirstSceneAsync` の後の 1 か所だけ。供給の先読みの開始の口の呼び手は `StartPrefetch` だけ。Player の経路・単位でない分岐・起動の失敗の経路・`Install` の中からは呼ばれない。両方の呼び出しの検索の出力を証拠に入れる。
 - **AC-E1（S3、S4、I1）:** §5 の実機の case E で、log の記録器の区間を index で区切って読む。(a) 記録器の `[AppInit] Editor content directory first scene: scene=Title` の行（`AbstractApplicationInitializer` :557）より後に、`kind=Prefetch state=Succeeded` の行が `InGameScene`・`Season_Spring` の順にちょうど 1 行ずつ、`kind=Prefetch` の他の行が無い、(b) 2 行の `deliveredBytes` が、E1 の証拠 `unit-InGameScene-transport.json`・`unit-Season_Spring-transport.json` の `files[].size` の和にそれぞれ等しい、(c) 開始の操作を送る前の記録器の区間に `kind=Request` の行が 0（区間は記録器の始め → 開始の操作を送る直前の index）、(d) 開始の操作の後に `InGameSession` と初期の Cell が Stable、(e) E4 の停止の直前に読んだ区間で、開始の操作の後の `kind=Request` の行が 1 行以上あり、全て `state=Succeeded`・`deliveredBytes=0` で、単位に `InGameScene`・`Season_Spring` を含み、`queueMs`・`acquireMs`・`verifyMs`・`handoffMs`・`appendWaitMs`・`sectionMs`・`totalMs` が `-` でない、(f) E2〜E4 の区間の記録器の Error・Exception・Assert が 0、(g) 季節の候補の identity が `<revision>.u.Season_Spring`（S4-4b-5 の AC と同じ読み方）、(h) E2 の前の cache の listing が空。
@@ -204,13 +210,13 @@
 | `OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupply.cs` | 先読みの開始の口（1 回だけ効く）、worker の仕事の選び方（要求があれば要求の組、無ければ次の先読みの単位を `_sync` の中で選ぶ）、先読みの仕事の実行（取得 → 単位 1 つの検証 → lease の返却）、失敗で以後を始めない、停止で始めない。段の時刻の計測（注入した時計）、記録の欄、終わりの log（D-5 の時機と thread） | session（供給は session に 1 回付く。今と同じ） | 既存の取得・検証の口だけ。internal | `UnitDemandHarness` の offline test | 499 → 約 640。500 行を超える。分割の判断: 先読みの仕事は worker・停止・lease の状態（`_sync` の中の同じ状態）を共有し、先読みの lease は常に worker が持つので既存の (a) の規則だけで足りる。別の型に出すと lease の持ち主の規則が 2 か所に分かれる（I3 の経路が増える）ので分けない。記録の型と log の書式は別 file へ出す（状態を持たない） |
 | `OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupplyRecords.cs`（新規） | `ContentUnitSupplyBatchRecord`（欄を足す）・`ContentUnitSupplyBatchKind`・状態の enum・log の 1 行の書式 | 型だけ | internal | AC-O1 | 0 → 約 110 |
 | `OneStarMaker/Scripts/Runtime/BuildContent/ContentDirectorySession.cs` | 追加の待ちに入った回数の internal の読み口 | session | internal | AC-P1 (f) | 720 → 約 725（既存の超過。読み口 1 つで分割しない） |
-| `OneStarMaker/Scripts/Runtime/BuildContent/Distribution/ContentCacheStore.cs`・`ContentCacheStore.Units.cs` | `MakeRoom` に「追い出さない」の引数（既定は追い出す）。`EnsureCapacityUnsafe`・`WriteRevisionIndex`・`WriteUnitRecords` がそれを受けて渡す | cache の transaction | internal の引数だけ | AC-F5、既存の cache の test | 454 → 約 462、173 → 約 178 |
-| `OneStarMaker/Scripts/Runtime/BuildContent/Distribution/ContentAcquisitionTypes.cs`・`ContentTransportManifest.cs`（`ContentInstallRequest`）・`ContentAcquisition.cs`・`ContentInstaller.cs`・`ContentUnitAcquisition.cs` | 取得の要求と install の要求に internal の「追い出さない」の欄（既定は false）を置き、取得 → install → 容量の確保へ運ぶ。`AcquireLeasedAsync` に internal の引数を足し、索引の写しと単位の記録の写しにも渡す | 取得 | public の面は変えない（internal の欄・引数だけ） | AC-F5、既存の取得の test | 189 → 約 193、ContentTransportManifest は数行、371 → 約 373、186 → 約 187、628 → 約 640（既存の超過。引数の運びだけで分割しない） |
+| `OneStarMaker/Scripts/Runtime/BuildContent/Distribution/ContentCacheStore.cs`・`ContentCacheStore.Units.cs` | `MakeRoom` に「追い出さない」と「先に回収する列」の引数（既定は今の振る舞い）。`EnsureCapacityUnsafe`・`WriteRevisionIndex`・`WriteUnitRecords` がそれを受けて渡す。`ContentEvictionPolicy` は変えない（先に回収する列は policy の候補の前に置く） | cache の transaction | internal の引数だけ | AC-F5、既存の cache の test | 454 → 約 462、173 → 約 178 |
+| `OneStarMaker/Scripts/Runtime/BuildContent/Distribution/ContentAcquisitionTypes.cs`・`ContentTransportManifest.cs`（`ContentInstallRequest`）・`ContentAcquisition.cs`・`ContentInstaller.cs`・`ContentUnitAcquisition.cs` | 取得の要求と install の要求に internal の「追い出さない」の欄（既定は false）と「先に回収する列」（既定は空）を置き、取得 → install → 容量の確保へ運ぶ。`AcquireLeasedAsync` に internal の引数を足し、索引の写しと単位の記録の写しにも渡す | 取得 | public の面は変えない（internal の欄・引数だけ） | AC-F5、既存の取得の test | 189 → 約 193、ContentTransportManifest は数行、371 → 約 373、186 → 約 187、628 → 約 640（既存の超過。引数の運びだけで分割しない） |
 | `OneStarMaker/Scripts/Runtime/Bootstrap/ContentUnitStartup.cs` | `StartPrefetch(ContentDirectorySession)`: 供給があれば先読みの開始の口を呼ぶ。投げない | 起動の配線 | internal | AC-F4、AC-O2 | 400 → 約 415 |
 | `OneStarMaker/Scripts/Runtime/Bootstrap/AbstractApplicationInitializer.cs` | 初回 Scene の switch の Editor の case の `LoadEditorFirstSceneAsync` の後に、単位の session の時だけ `StartPrefetch` を 1 回 | 起動 | 変えない | AC-O2（構造）、AC-E1 | 1538 → 約 1542（既存の超過。呼び出しだけで分割しない） |
 | `OneStarMaker/Tests/Editor/Build/Units/ContentUnitPrefetchTests.cs`（新規） | AC-P1〜P4・F1・F2・F4・O1 | test | `UnitDemandHarness` | — | 0 → 約 550 |
 | `OneStarMaker/Tests/Editor/Build/Units/UnitDemandHarness.cs` | bootstrap の組だけの fixture で組む形、取得元の包みを単位ごとに独立に止めて放せる形（今は 1 つずつ）、時計の注入、log の main thread の受信 | test | — | — | 234 → 約 300 |
-| `OneStarMaker/Tests/Editor/Build/Units/UnitRegistrationFixture.cs` | 変えない見込み（`acquire` の引数で bootstrap の組だけを取れる。単位の content の bytes の固定値を test が数える口が無ければ足す） | test | — | — | 180 → 180〜195 |
+| `OneStarMaker/Tests/Editor/Build/Units/UnitRegistrationFixture.cs` | `acquire` の引数で bootstrap の組だけを取れる（今のまま）。AC-F6 のために、test が求めた時だけ `boot` の直下に独立した単位 `u3` を足す形（既定の木は変えない）。単位の content の bytes の固定値を test が数える口が無ければ足す | test | — | — | 180 → 約 210 |
 | `SampleGame/DependOnAll/Editor/Verification/SampleGameUnitPlayProbe.cs` | 変えない見込み（記録器が log を読む。足りなければ読みの口を足すだけ、製品の動きは変えない） | — | — | — | 293 → 293〜310 |
 | driver（`tools/s44b5-samplegame-units.ps1` を引数で広げるか、写した `tools/s44b6-samplegame-prefetch.ps1`） | case E（E1 は S4-4b-5 と同じ。E2E4: Title の後に先読みの log を待ち（timedOut を記録して進む）、installed は先読みの log の後に読み、開始の操作の直前の記録器の index を保存し、季節の Stable の後・E4 の停止の直前に記録器を読む）。S4-4b-5 の E2 の期待（Title の時点で installed は bootstrap だけ）は使わない。どちらの file にするかは B が決める（判定の答えを変えない実装の詳細。base の s44b5 の E2E4 を対照として流せる状態を保つ） | 検証 | 実機の検証の基盤 | AC-E1 | 334 → 約 390 |
 | 文書（Phase D） | 13 章・04 章・実測の事実・program | — | — | docs-audit | — |
@@ -248,8 +254,10 @@
   - M-19 先読みの成功の経路で lease を返さない → AC-P1 (h)
   - M-20 先読みの取得が「追い出さない」を運ばない（または `MakeRoom` が引数を無視する）→ AC-F5 (b)
   - M-21 停止が `Succeeded` の記録を `Stopped` に書き換える → AC-F2 (ii)(iii)
+  - M-22 要求の組が「先に回収する列」を渡さない（または `MakeRoom` が今の規則の候補を先に消す）→ AC-F6 (b)
+  - M-23 先に回収する列に `AlreadyInstalled` だった単位を入れる → AC-F6 の不合格の例（構造レビューで D-10 の文言と照合）
   - 殺せないと分かっている誤り: 先読みの順を単位の名前の順にする誤りは、fixture と SampleGame の索引の順が名前の順と同じなので test では殺せない。構造レビューが順の選び方の code を D-1 の文言と照合する。
-  - 判定 C は M-1・M-3・M-4・M-6・M-7・M-8・M-9・M-13・M-15・M-18・M-20 の patch を当てて名指しの test が赤（`Failed`、`[Timeout]` を含む）になるかを、implementation head から作った捨てる worktree で流す。他の M は発見 C の構造レビューで、殺す assert が名指しの test にあるかを確かめる。
+  - 判定 C は M-1・M-3・M-4・M-6・M-7・M-8・M-9・M-13・M-15・M-18・M-20・M-22 の patch を当てて名指しの test が赤（`Failed`、`[Timeout]` を含む）になるかを、implementation head から作った捨てる worktree で流す。他の M は発見 C の構造レビューで、殺す assert が名指しの test にあるかを確かめる。
 - 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.Editor.Build.Units` と `OneStarMaker.Tests.BuildContent.Distribution`（容量の確保と取得・install の限定回帰。D-10 で cache の確保を変えるため）（C が根拠付きで変更可）
 - 判定必須テスト: 最終の全 EditMode 回帰 1 回、M の検査、case E 1 回。
 - 全 EditMode 回帰の適用除外: なし
@@ -327,6 +335,10 @@
   - P2-2（deliveredBytes の意味、失敗の時の段の計上）: 採用。§2.1 と D-5、AC-O1 (f)。
   - P2-3（program の行の `EnsureRegisteredAsync` の候補の文）: 採用。program の行を cache だけの先読みに合わせて直した。
   - 影響する A2 観点の再レビューの要否: 要らないと判断した。D-10 の変更は cache の確保に internal の引数を足す物で、依存・所有者・寿命・公開面を変えず、外部計画レビュー 2 巡目が修正差分を読む。
+- **外部計画レビュー 2 巡目（PR #250 のコメント、対象 `77cc2fd2`）と採否:** 1 巡目の P1-1・P1-2 と P2 3 件は解消と判定された。修正差分から I2 の反例が 1 件。
+  - P1（先読みが空きを使うと、後の要求の確保が前からあった単位を先に消す）: 採用。`ContentEvictionPolicy.Select`（install の時刻の古い順 → contentSet → revision）に先読みの物を先に捨てる規則が無いことを確かめた。推奨の 1 つ目（この Play で新しく入れた投機の単位を、既存の保護を守った上で既存の cache より先に回収する。`AlreadyInstalled` は投機に数えない）を採った（D-10）。2 つ目（I2 を限定し owner が受容する）は、保証を弱めるので採らない。AC-F6（推奨された対照）、M-22・M-23、fixture の `u3`、§3 の行を直した。AC-F5 は残した。
+  - I2 の成り立つ範囲の文（他の session の同時の取得）: 採用。1 本の worker の中の保証と、同じ cache root への他の session の同時の操作（`Busy`）を保証しない境界を分けて書いた。
+  - 影響する A2 観点の再レビューの要否: 要らないと判断した。変更は D-10 の確保に internal の列を 1 つ足す物で、依存・所有者・寿命・公開面を変えない。外部計画レビューの次の巡が修正差分を読む。
 - **照合の試行:** 未実施（凍結の直前に行う）。
 
 ## 6. Phase B 実装結果
