@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-6。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PREFETCH` に決めた）
-- status: `証拠の監査`（判定 C 1 巡目が完了。次は証拠の監査）
+- status: `Phase D`（証拠の監査 1 巡目が完了。次は owner のマージ判断）
 - branch: `claude/content-unit-prefetch`（`develop` の `92964fd6` から切った。PR の base は `develop`）
 - implementation base commit: `92964fd6`（`develop`、2026-12-07。S4-4b-5 のマージの後）
 - implementation head commit: `289d2c994dbf93386aa6bc2492e724fa343a29fd`
@@ -18,27 +18,21 @@
 - Phase A snapshot の取得案内・状態: 不要（A3 の時点に機械向けの期待値 file・合成 fixture の file・script は無い。判定 C の照合 script は「判定 C の offline 実行」で、A3 で凍結するのは §5 の合成の場合 C-1〜C-6 の条件と期待する答え（本文）だけ。判定 C はその本文から合成の record を作って script を一度通してから原記録へ当てる）
 - Phase B result snapshot の取得案内・状態: 未生成（B は stage を使わず、実装は commit で固定した。T1 の生の結果は B の手元の `TestResults` にあり、判定の証拠にはしない）
 - evidence bundle の取得案内・状態: 判定 C 1 巡目の実行の bundle と判断担当の照合 script はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-judgement-c-run-1`・`content-unit-prefetch-judgement-c-scripts-1`）
-- C' blind bundle の取得案内・状態: 独立レビュー 1 巡目の blind 入力はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-independent-review-1`）。証拠の監査の blind bundle は未生成
+- C' blind bundle の取得案内・状態: 独立レビュー 1 巡目の blind 入力はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-independent-review-1`）。証拠の監査 1 巡目の blind packet と判定の bundle の blind 版、監査担当の照合 script はローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-evidence-audit-1`・`content-unit-prefetch-judgement-c-run-1-blind`・`content-unit-prefetch-evidence-audit-1-result`）
 - 引継ぎ票:
-  - **次の Phase・役割:** 証拠の監査（Phase B・動作確認・発見 C 1 巡目・独立レビュー 1 巡目・判定 C 1 巡目は完了。§6〜§8。B へ戻していない。単位の順の読み方は §7 の DR-1）。進行役（orchestrator）が担当を起こして回し、各 Phase の記録を本書と PR に残す。進行役の手順は 7 から続ける。case E の driver は `tools/s44b6-samplegame-prefetch.ps1`（§6）。
-  - **Phase B が見つけた、凍結本文の読みに関わる事実（判定 C・証拠の監査は §6「新しい事実と分類」の 1 を先に読む）:** offline の fixture の索引の順は `group`・`u2`・`u1` で、本文の一部の括弧書き（AC-F2 (iii) の「u2」、AC-F6 (b) の「u1 の先読みの仕事が Failed」）と §5 の「索引の順が名前の順と同じ」は D-1 の順と合わない。B は D-1 のとおりに実装し、test は D-1 の順で同じ条件を確かめた（B 適応に分類）。
-  - **引き継ぐ commit:** この票を含む commit（判定 C の記録 commit。SHA は PR #250 の状態ブロックの `引き継ぐ commit` 行と起動指示で渡す）。implementation base `92964fd6`。implementation head は §0 の欄（`289d2c99`。この記録 commit は動かさない）。
-  - **読む範囲:** 進行役は §0・§2・§3・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md)、[review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md)、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
-  - **進行役の手順:**
-    1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-prefetch`。PR #250 の状態ブロックの `引き継ぐ commit` が同じ SHA。§0 の A3 凍結記録・対象 revision・票の次担当 B を確かめる。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。
-    2. Phase B の担当を起こす。B は main checkout の同じ branch で §4 の順に実装し、T0・T1（§5 の起点 filter）を流し、§6 に実装の結果と「AC の小項目 → test の完全名（TestCase ごと）→ 名指しの M を殺す assert の行」の対応表を書き、実装と票を commit する（票の書き方は phases-and-handoff.md「引継ぎ票」の (a) か (b)）。push はしない。
-    3. 動作確認: B の commit の後、B 以外の新しい担当に §5 の検証経路の case E を driver で 1 回流させ、§6 の「動作確認」に対象 head・コマンド・生の観測・期待との差を書かせて commit させる（合否は書かない）。期待と違う観測があれば B に戻す（この往復は B と発見 C の巡に数える。最初の動作確認は数えない）。
-    4. commit を確かめる（差分が §3 の file と HANDOFF だけ、implementation head の欄が規則どおり）。branch を push し、PR の本文の要約と状態ブロックを B と動作確認の完了に更新する（PR は Draft のままでよい）。
-    5. 読むレビュー（同じ head、互いの所見を渡さない）: (a) 発見 C の担当は §2.7 の構造の軸の項目と §5 の M の一覧（各 M を殺す assert が名指しの test にあるか、殺せない誤りの構造の照合）を含む構造レビューの記録と、阻害・非阻害の指摘を最終メッセージで返す。(b) 独立レビュー（C' の前半）の担当は、[phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md) と [review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md) の blind の入力（所見を含まない bundle。進行役が作る）だけで code を読む。進行役は両方の記録を §7・§8 に写して commit する。阻害の指摘があれば B を起こし直して修正させ（修正 1 巡につき 1 commit）、指摘した担当には修正差分だけを読ませる。B と発見 C の往復は phase-c.md の上限（4 巡）まで。
-    6. 判定 C: 実行担当と判断担当を別の session にする。実行担当は implementation head で (a) 全 EditMode 回帰 1 回（`pwsh tools/run-tests.ps1`、空 filter）、(b) head から作った捨てる detached worktree で、共用の基準 run 1 回と §5 の M の patch（判定 C の列の M）を 1 件ずつ当てた名指しの test の run（patch は凍結版 §5 の M の文から自分で書き、製品の code だけを変える）、(c) 実機の case E を 1 回。Unity の実行は直列にする。証拠は review-evidence.md に従って `evidence stage` で固定する（task `content-unit-prefetch`）。判断担当は実行担当の process が終わった後に起こし、bundle を取得して §2.7 の表で軸ごとに答え、照合 script（§5。C-1〜C-6 で一度通してから原記録へ）で AC-E1 を読む。判断担当は Unity を実行しない。進行役が §7 に写して commit・push し、状態ブロックを「判定 C 完了」にする（結論は状態ブロックに書かない）。
-    7. 証拠の監査（C' の後半）: 判定 C に関わっていない新しい担当が、判定の bundle から作った blind bundle だけで、証拠が凍結条件を満たすかを確かめる（phase-c-prime.md）。進行役が §8 に写す。
-    8. NO-GO・阻害なら、戻り先（§2.7）が B の時だけ B に修正させ、修正差分のレビューと、[取り直し](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容)で決めた範囲の判定 C と証拠の監査をやり直す。戻り先が Phase A の時と、§4 の「Phase B から Phase A へ差し戻す条件」に当たった時は、事実と一次証拠を §7 に書いて止まる（設計を足さない）。
-    9. 止まる時と終わる時: §0 の票を次の担当（Phase D の owner、または止まった理由）へ書き換えて commit・push し、PR の状態ブロックを更新し、最終メッセージに経過・各担当の結果・未完了の事・flow.md の「効果の測定」の値を書く。
-  - **担当の起こし方（owner の指定、2026-12-07）:** 担当は進行役が CLI で background に起こす（`claude -p --model opus --permission-mode auto --output-format stream-json --verbose -n <名前> "<指示>"`。launcher で `[Console]::OutputEncoding` と `$OutputEncoding` を UTF-8 にしてから呼ぶ）。Claude の担当は Opus（Fable・Sonnet は使わない）。**Codex はクレジットの上限で使わない（owner、2026-12-07）。** cursor-agent・cursor[bot] も使わない。担当への指示は「`docs/handoff/CONTENT_UNIT_PREFETCH.md` の §0 の引継ぎ票に従って <Phase と役割> を行う。引き継ぐ commit は <SHA>。」と、役割に固有の入力（worktree・bundle の取得案内の所在）だけにする。担当の完了は result の行ではなく process の終了で待つ。別の系列が使えないので、発見 C・判定 C・独立レビュー・証拠の監査は B と同じ model の別 session で、「独立性制約あり（同じ系列の別 session。共通の盲点がありうる）」と記録する。
-  - **担当に共通の非対話の前提:** owner は答えられない。担当は確認を求めず、停止規則で止まる。他の担当を起こさない。B（と動作確認の担当）以外の担当は HANDOFF を編集せず、commit・push・PR へのコメントをしない（記録・push・状態ブロックの更新は進行役）。結果は最終メッセージに全部書く。Unity を伴う run は `Start-Process` で切り離し、10 分以内の前景の確かめを繰り返して待つ。run の終わりを待たずに turn を終えない。Unity の終了の stall は [Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) の停止規則で止め、止めた run も XML・結果 file が揃っていれば証拠にする。既知の受容（`-nographics` の VFX の `Inconclusive`、content build の staging の `Directory.Move` の access denied、終了の stall）は差し戻しにしない。担当が自分で開いた Editor は、未保存の変更を確かめてから閉じる。
-  - **必要な権限:** main checkout の読み書きと branch への通常の push（進行役だけ。force push と develop・main への push はしない）、Unity 6000.6.9f1 の batch 実行と窓のある Editor の起動、Artifact Storage の通常操作（fetch・stage・inspect）。資格情報の操作が要る時は止まる。
-  - **停止規則:** 凍結条件（§2）を変えない。設計判断が要る時・凍結済みの条件の意味が変わる読みが要る時は止まって §7 に書く。Scene・Prefab・SceneResource・map の asset を変えない。機械向けの期待値・照合 script の本体を git に入れない。
-  - **引き渡さないもの:** 前の担当の会話。発見 C に B の会話、独立レビューに発見 C の所見、判定 C の判断担当に発見 C・独立レビューの会話、証拠の監査に判定 C の結論と所見を渡さない（blind の入力は phase-c-prime.md と review-evidence.md のとおり）。
+  - **次の Phase・役割:** Phase D（owner のマージ判断）。Phase B・動作確認・発見 C 1 巡目・独立レビュー 1 巡目・判定 C 1 巡目・証拠の監査 1 巡目は完了（§6〜§8）。阻害の指摘はどの段にも無く、B へ戻していない。単位の順の読み方は §7 の DR-1（判定 C・証拠の監査とも異議なし）。
+  - **引き継ぐ commit:** この票を含む commit（証拠の監査の記録 commit。SHA は PR #250 の状態ブロックの `引き継ぐ commit` 行にある）。implementation base は `92964fd6`、implementation head は §0 の欄（`289d2c99`。記録 commit は動かさない）。
+  - **Phase D でする事（phases-and-handoff.md の「Phase D」、review-evidence.md の「Phase D の保存・引渡し確認」）:**
+    - 判定 C（§7）と証拠の監査（§8）の所見を突き合わせる。どちらも GO・阻害なしで、構造の軸は判定 C だけが答えた。
+    - 後続の入力の扱いを決める。対象は独立レビューの F-2〜F-5、発見 C の N-2・N-3、判定 C の残存リスク、証拠の監査の EA-1〜EA-5。
+    - Evidence の保存と引渡しを確かめる。
+      - 対象: 取得案内 `content-unit-prefetch-independent-review-1`・`-judgement-c-run-1`・`-judgement-c-run-1-blind`・`-judgement-c-scripts-1`・`-evidence-audit-1`・`-evidence-audit-1-result`。
+      - 状態: どれもローカル固定済み（未昇格）。
+      - 置き場: owner の手元の取得案内の置き場。
+    - harvest 先（§0）へ写してから HANDOFF を削除し、PR 本文の要約を最終 head に合わせ、`develop` へマージする。
+    - task `content-unit-prefetch` を終える。
+    - 判定しない観測を報告する（§6・§7・§8 の待ちの値）。
+  - **後始末の残り:** 進行役の detached worktree（`osm-b6ir`・`osm-b6dc`）は外した。実行担当の原 source（`D:\ovr\jcb6`）、case E の run root（`TestResults/scenario/s44b6/`、`D:\ovr\s44b6\`）は残してある（Phase D の判断で消す）。
 
 ### 実測の方法
 
@@ -514,7 +508,7 @@ unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupply.cs:171:
 
 ## 8. Phase C'
 
-- 独立レビュー: 完了（1 巡目）。証拠の監査: 未実施。
+- 独立レビュー: 完了（1 巡目）。証拠の監査: 完了（1 巡目）。
 
 ### 独立レビュー 1 巡目（対象 head `289d2c99`、2026-12-07）
 
@@ -527,6 +521,35 @@ unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupply.cs:171:
   - F-5（後続の入力、S4-4d・S4-3c-2）: 先読みの失敗は一時的な transaction の `Busy` でもその Play の残りの先読みを止める（D-4 の設計どおり。case E では当たりにくく、当たれば「成り立たない」の向きに出る）。
 - 残存リスク（担当の記録）: 実機の単位の順と Title の時点の要求 0 は判定 C の case E が観測する。`MakeRoom` で回収の列の単位の削除が lease で拒まれた時の量は推論だけで test していない。先読みの I/O の遊びへの負荷は AC の外。
 - 発見 C と独立レビューの突き合わせ（両方を記録した後）: 阻害の指摘はどちらも 0。索引の順の食い違いを独立に同じく挙げた（DR-1）。独立レビューの F-2〜F-5 は発見 C に無く、発見 C の N-2・N-3 は独立レビューに無い。どれも阻害ではない。
+
+### 証拠の監査 1 巡目（対象 head `289d2c99`、2026-12-08）
+
+- 担当: Claude Opus 5.5 の新しい session（実装・判定・独立レビューと同じ系列。`独立性制約あり`。共通の盲点がありうる）。実装にも判定にも関わっていない。PR・可変な HANDOFF・発見 C と判定 C の所見と結論は渡していない。Unity は実行していない。
+- 入力:
+  - blind packet（凍結した計画、§6、完全 diff（`docs/handoff/` を除く）、T0・T1、C' 用決定記録 版 1（F-1 への決定だけ）、規則の写し。取得案内 `content-unit-prefetch-evidence-audit-1`）。
+  - 判定 C の実行の bundle から HANDOFF の写しだけを除いた blind 版（取得案内 `content-unit-prefetch-judgement-c-run-1-blind`。除いた写しが §7・§8 の所見を含むので、実行担当に作り直させた。他の file は同じ bytes）。
+  - head の detached worktree。
+  - 監査担当の照合 script と結果の全文は、ローカル固定済み（未昇格。`content-unit-prefetch-evidence-audit-1-result`）。
+- 結果: 阻害の指摘なし。証拠は凍結条件を満たす。
+  - 成り立つ: P・F・O、E、機械検査、M の検査 12 件。
+  - 構造の軸は blind 入力の外（発見 C の記録で判定 C が答える物）なので、答えていない。
+  - 自分の照合 script を C-1〜C-6 で期待どおりに通した後、原記録で AC-E1 (a)〜(h) を満たした。
+  - packet と bundle は fetch の sha256 と 293 file の hash で照合し、不一致 0。
+  - C' 用決定記録（F-1）への異議なし。
+- 指摘（全て minor、後続の入力）:
+  - EA-1: M の run の `applied.diff` が cp932 で読まれて化けた（当てた patch の bytes は `git apply` のとおりで、答えは変わらない）。
+  - EA-2: (a) の全回帰の `step.json` に対象 head の機械の記録が無い。
+  - EA-3: driver の `e3.recorderStart` は件数なのに、名前が境の index に見える。
+  - EA-4: driver の `e2.timing` 等の時刻が地域の書式で秒の精度に落ちる。
+  - EA-5: §6 の表の「M-4 を殺す assert :229・:247」には実際は届かず、log の待ちの `[Timeout]` で落ちる。M-13 は `Failed` でなく余分な `Succeeded` の記録を (c) が殺す。
+- 残存リスク（担当の記録）:
+  - 失敗の経路の証拠は offline の test だけ。
+  - E1 の batch の終了 stall を driver.jsonl は `forced=false` と書く（note で補う）。
+  - 直後に操作した時の待ちは示さない。
+- 判定しない観測:
+  - 初回 Scene → 2 つ目の先読み: 2.856 秒。
+  - 開始の操作 → `Spring_Cell_0_4` の Stable の probe: 4.54 秒以内。
+  - 季節に入る要求の組の所要は 568 ms と 2018 ms。`acquireMs` は 421・1361、`verifyMs` は 128・645 で、D-2 の予測どおり 0 でない。
 
 ## 9. Phase D
 
