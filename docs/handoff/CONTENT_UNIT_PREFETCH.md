@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-6。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PREFETCH` に決めた）
-- status: `Phase D`（証拠の監査 1 巡目が完了。次は owner のマージ判断）
+- status: `Phase B`（2 巡目、限定修正。Phase D の外部レビューの P1 で差し戻し。§7 の DR-2）
 - branch: `claude/content-unit-prefetch`（`develop` の `92964fd6` から切った。PR の base は `develop`）
 - implementation base commit: `92964fd6`（`develop`、2026-12-07。S4-4b-5 のマージの後）
 - implementation head commit: `289d2c994dbf93386aa6bc2492e724fa343a29fd`
@@ -20,19 +20,47 @@
 - evidence bundle の取得案内・状態: 判定 C 1 巡目の実行の bundle と判断担当の照合 script はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-judgement-c-run-1`・`content-unit-prefetch-judgement-c-scripts-1`）
 - C' blind bundle の取得案内・状態: 独立レビュー 1 巡目の blind 入力はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-independent-review-1`）。証拠の監査 1 巡目の blind packet と判定の bundle の blind 版、監査担当の照合 script はローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-evidence-audit-1`・`content-unit-prefetch-judgement-c-run-1-blind`・`content-unit-prefetch-evidence-audit-1-result`）
 - 引継ぎ票:
-  - **次の Phase・役割:** Phase D（owner のマージ判断）。Phase B・動作確認・発見 C 1 巡目・独立レビュー 1 巡目・判定 C 1 巡目・証拠の監査 1 巡目は完了（§6〜§8）。阻害の指摘はどの段にも無く、B へ戻していない。単位の順の読み方は §7 の DR-1（判定 C・証拠の監査とも異議なし）。
-  - **引き継ぐ commit:** この票を含む commit（証拠の監査の記録 commit。SHA は PR #250 の状態ブロックの `引き継ぐ commit` 行にある）。implementation base は `92964fd6`、implementation head は §0 の欄（`289d2c99`。記録 commit は動かさない）。
-  - **Phase D でする事（phases-and-handoff.md の「Phase D」、review-evidence.md の「Phase D の保存・引渡し確認」）:**
-    - 判定 C（§7）と証拠の監査（§8）の所見を突き合わせる。どちらも GO・阻害なしで、構造の軸は判定 C だけが答えた。
-    - 後続の入力の扱いを決める。対象は独立レビューの F-2〜F-5、発見 C の N-2・N-3、判定 C の残存リスク、証拠の監査の EA-1〜EA-5。
-    - Evidence の保存と引渡しを確かめる。
-      - 対象: 取得案内 `content-unit-prefetch-independent-review-1`・`-judgement-c-run-1`・`-judgement-c-run-1-blind`・`-judgement-c-scripts-1`・`-evidence-audit-1`・`-evidence-audit-1-result`。
-      - 状態: どれもローカル固定済み（未昇格）。
-      - 置き場: owner の手元の取得案内の置き場。
-    - harvest 先（§0）へ写してから HANDOFF を削除し、PR 本文の要約を最終 head に合わせ、`develop` へマージする。
-    - task `content-unit-prefetch` を終える。
-    - 判定しない観測を報告する（§6・§7・§8 の待ちの値）。
-  - **後始末の残り:** 進行役の detached worktree（`osm-b6ir`・`osm-b6dc`）は外した。実行担当の原 source（`D:\ovr\jcb6`）、case E の run root（`TestResults/scenario/s44b6/`、`D:\ovr\s44b6\`）は残してある（Phase D の判断で消す）。
+  - **次の Phase・役割:** Phase B 2 巡目（限定修正）→ 修正差分のレビュー → 判定 C 2 巡目 → 証拠の監査 2 巡目。
+    - 1 巡目は証拠の監査まで完了した（§6〜§8）。
+    - Phase D の外部レビュー（owner、2026-12-07）が I2 の反例 P1 を挙げたので、B へ戻した（§7 の DR-2）。
+    - 進行役が担当を起こして回し、各 Phase の記録を本書と PR に残す。進行役の手順は 2 から、下の「2 巡目の範囲」で回す。
+  - **2 巡目の範囲（DR-2。凍結条件は変えない）:**
+    - **B の修正 (1) P1:**
+      - 要求の組が終わった時（成功・失敗・停止のどれでも）、取得が `Acquired`・`AlreadyInstalled` まで進んだ単位を、先読みの記録（`_speculative`）から外す。
+      - 取得に着いていない単位は外さない。
+      - 取得・登録・lease の責務は変えない。
+    - **B の修正 (2) test:** I2 を確かめる対照の test を 1 件（TestCase は先読みなし・ありの 2 つ）足す。中身は DR-2 の順序。
+    - **B の修正 (3) F-3:** `failure=` の欄が改行を含んでも、log が 1 行のままにする（形は B が決め、§6 に書く）。
+    - **B の修正 (4) N-3:** 停止の時機の remarks を 1 行足す。
+    - **B の修正 (5) EA-5:** §6 の対応表の M-4・M-13 の行に、実際に殺す所の注記を足す。
+    - **B の記録:** §6 に「2 巡目」の小節を足す（変更、AC・M との対応、T0・T1）。
+    - **T1:** `ContentUnitPrefetchTests` と、AC-F3 の 3 class（`ContentUnitDemandTests`・`ContentUnitStartupInstallTests`・`ContentUnitOverlayStartupTests`）。
+    - **動作確認・case E:** 取り直さない。修正は要求の組の失敗の後と log の失敗の行だけを変え、case E が観測する成功の経路は変わらない。判定 C・証拠の監査は 1 巡目の case E の証拠を使う。この判断に異議があれば、根拠とともに書く。
+    - **修正差分のレビュー:** 指摘した外部レビューは起こせないので、新しい担当が修正差分（1 巡目の head..2 巡目の head）だけを読む。
+    - **判定 C 2 巡目:**
+      - (a) 2 巡目の head での全 EditMode 回帰 1 回。
+      - (b) 捨てる worktree での基準 run と、M-24・M-25 の patch の run（1 件ずつの run で）。
+      - (c) は無し。
+      - 判断担当は、1 巡目の bundle の case E と M の 12 件を、2 巡目の head に対して有効か判断して使う。
+    - **証拠の監査 2 巡目:** 修正差分、2 巡目の証拠、1 巡目の blind 版の bundle で行う。
+    - **後続の入力:** EA-1〜EA-4・F-2・F-5 は、このスライスで直さない（§7 の DR-2）。
+  - **引き継ぐ commit:** この票を含む commit（差し戻しの記録 commit。SHA は PR #250 の状態ブロックの `引き継ぐ commit` 行と起動指示で渡す）。implementation base は `92964fd6`。implementation head は §0 の欄で、B の 2 巡目の commit で動く。
+  - **読む範囲:** 進行役は §0・§2・§3・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md)、[review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md)、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
+  - **進行役の手順:**
+    1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-prefetch`。PR #250 の状態ブロックの `引き継ぐ commit` が同じ SHA。§0 の A3 凍結記録・対象 revision・票の次担当 B を確かめる。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。
+    2. Phase B の担当を起こす。B は main checkout の同じ branch で §4 の順に実装し、T0・T1（§5 の起点 filter）を流し、§6 に実装の結果と「AC の小項目 → test の完全名（TestCase ごと）→ 名指しの M を殺す assert の行」の対応表を書き、実装と票を commit する（票の書き方は phases-and-handoff.md「引継ぎ票」の (a) か (b)）。push はしない。
+    3. 動作確認: B の commit の後、B 以外の新しい担当に §5 の検証経路の case E を driver で 1 回流させ、§6 の「動作確認」に対象 head・コマンド・生の観測・期待との差を書かせて commit させる（合否は書かない）。期待と違う観測があれば B に戻す（この往復は B と発見 C の巡に数える。最初の動作確認は数えない）。
+    4. commit を確かめる（差分が §3 の file と HANDOFF だけ、implementation head の欄が規則どおり）。branch を push し、PR の本文の要約と状態ブロックを B と動作確認の完了に更新する（PR は Draft のままでよい）。
+    5. 読むレビュー（同じ head、互いの所見を渡さない）: (a) 発見 C の担当は §2.7 の構造の軸の項目と §5 の M の一覧（各 M を殺す assert が名指しの test にあるか、殺せない誤りの構造の照合）を含む構造レビューの記録と、阻害・非阻害の指摘を最終メッセージで返す。(b) 独立レビュー（C' の前半）の担当は、[phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md) と [review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md) の blind の入力（所見を含まない bundle。進行役が作る）だけで code を読む。進行役は両方の記録を §7・§8 に写して commit する。阻害の指摘があれば B を起こし直して修正させ（修正 1 巡につき 1 commit）、指摘した担当には修正差分だけを読ませる。B と発見 C の往復は phase-c.md の上限（4 巡）まで。
+    6. 判定 C: 実行担当と判断担当を別の session にする。実行担当は implementation head で (a) 全 EditMode 回帰 1 回（`pwsh tools/run-tests.ps1`、空 filter）、(b) head から作った捨てる detached worktree で、共用の基準 run 1 回と §5 の M の patch（判定 C の列の M）を 1 件ずつ当てた名指しの test の run（patch は凍結版 §5 の M の文から自分で書き、製品の code だけを変える）、(c) 実機の case E を 1 回。Unity の実行は直列にする。証拠は review-evidence.md に従って `evidence stage` で固定する（task `content-unit-prefetch`）。判断担当は実行担当の process が終わった後に起こし、bundle を取得して §2.7 の表で軸ごとに答え、照合 script（§5。C-1〜C-6 で一度通してから原記録へ）で AC-E1 を読む。判断担当は Unity を実行しない。進行役が §7 に写して commit・push し、状態ブロックを「判定 C 完了」にする（結論は状態ブロックに書かない）。
+    7. 証拠の監査（C' の後半）: 判定 C に関わっていない新しい担当が、判定の bundle から作った blind bundle だけで、証拠が凍結条件を満たすかを確かめる（phase-c-prime.md）。進行役が §8 に写す。
+    8. NO-GO・阻害なら、戻り先（§2.7）が B の時だけ B に修正させ、修正差分のレビューと、[取り直し](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容)で決めた範囲の判定 C と証拠の監査をやり直す。戻り先が Phase A の時と、§4 の「Phase B から Phase A へ差し戻す条件」に当たった時は、事実と一次証拠を §7 に書いて止まる（設計を足さない）。
+    9. 止まる時と終わる時: §0 の票を次の担当（Phase D の owner、または止まった理由）へ書き換えて commit・push し、PR の状態ブロックを更新し、最終メッセージに経過・各担当の結果・未完了の事・flow.md の「効果の測定」の値を書く。
+  - **担当の起こし方（owner の指定、2026-12-07）:** 担当は進行役が CLI で background に起こす（`claude -p --model opus --permission-mode auto --output-format stream-json --verbose -n <名前> "<指示>"`。launcher で `[Console]::OutputEncoding` と `$OutputEncoding` を UTF-8 にしてから呼ぶ）。Claude の担当は Opus（Fable・Sonnet は使わない）。**Codex はクレジットの上限で使わない（owner、2026-12-07）。** cursor-agent・cursor[bot] も使わない。担当への指示は「`docs/handoff/CONTENT_UNIT_PREFETCH.md` の §0 の引継ぎ票に従って <Phase と役割> を行う。引き継ぐ commit は <SHA>。」と、役割に固有の入力（worktree・bundle の取得案内の所在）だけにする。担当の完了は result の行ではなく process の終了で待つ。別の系列が使えないので、発見 C・判定 C・独立レビュー・証拠の監査は B と同じ model の別 session で、「独立性制約あり（同じ系列の別 session。共通の盲点がありうる）」と記録する。
+  - **担当に共通の非対話の前提:** owner は答えられない。担当は確認を求めず、停止規則で止まる。他の担当を起こさない。B（と動作確認の担当）以外の担当は HANDOFF を編集せず、commit・push・PR へのコメントをしない（記録・push・状態ブロックの更新は進行役）。結果は最終メッセージに全部書く。Unity を伴う run は `Start-Process` で切り離し、10 分以内の前景の確かめを繰り返して待つ。run の終わりを待たずに turn を終えない。Unity の終了の stall は [Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) の停止規則で止め、止めた run も XML・結果 file が揃っていれば証拠にする。既知の受容（`-nographics` の VFX の `Inconclusive`、content build の staging の `Directory.Move` の access denied、終了の stall）は差し戻しにしない。担当が自分で開いた Editor は、未保存の変更を確かめてから閉じる。
+  - **必要な権限:** main checkout の読み書きと branch への通常の push（進行役だけ。force push と develop・main への push はしない）、Unity 6000.6.9f1 の batch 実行と窓のある Editor の起動、Artifact Storage の通常操作（fetch・stage・inspect）。資格情報の操作が要る時は止まる。
+  - **停止規則:** 凍結条件（§2）を変えない。設計判断が要る時・凍結済みの条件の意味が変わる読みが要る時は止まって §7 に書く。Scene・Prefab・SceneResource・map の asset を変えない。機械向けの期待値・照合 script の本体を git に入れない。
+  - **引き渡さないもの:** 前の担当の会話。発見 C に B の会話、独立レビューに発見 C の所見、判定 C の判断担当に発見 C・独立レビューの会話、証拠の監査に判定 C の結論と所見を渡さない（blind の入力は phase-c-prime.md と review-evidence.md のとおり）。
 
 ### 実測の方法
 
@@ -505,6 +533,31 @@ unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupply.cs:171:
   - M の検査は、patch の 1 つの形が名指しの test で落ちることを示すだけ。M-20 の「`MakeRoom` が引数を無視する」形は流していない。
   - 回収の列の削除が lease で拒まれた時の量は test していない。
   - 各 run の `applied.diff` の日本語の comment が化けて保存された。code の行が在ることは判断担当が確かめた。
+
+### 決定記録 DR-2（版 1、2026-12-08、進行役。適用 head `289d2c99`）: Phase D 外部レビューの P1 と B への差し戻し
+
+- 指摘: Phase D の外部レビュー（owner、PR #250 のコメント、2026-12-07）の P1。要求で実際に取得済みになった単位が、組の失敗の後も先読みの物として優先回収される。発見 C・独立レビュー・判定 C・証拠の監査はどれも捕えていない（全て同じ系列の別 session）。
+- 事実（`289d2c99`）:
+  - `ContentUnitSupply.cs` が先読みの記録から単位を外すのは、:408（登録済み）と :420（もう installed でない）だけ。
+  - `ContentUnitAcquisition.AcquireUnitsAsync` は、組の途中の単位が失敗すると残りを始めずに返し、先に取った単位は cache に残る。
+  - 反例の順序は次のとおり。
+    1. `group` を先読みする。
+    2. `u1` を要求する（組は `group`・`u1`）。`u1` が取得元の失敗で失敗し、組が失敗する。
+    3. `group` は installed・未登録のまま、先読みの記録に残る。
+    4. 独立の `u3` を要求して空きが要ると、先読みなしでは古い `u2` が、先読みありでは `group` が回収される。
+    5. 取得元の無い `group` を要求すると、先読みなしでは成功し、先読みありでは失敗しうる。
+  - これは I2（同じ worker の中の要求の成否は先読みが無い時と同じ）の反例で、凍結条件への違反である。
+- 決定:
+  - 戻し先は B（限定修正）。D-10 の「この Play で先読みが新しく入れた単位を先に回収する」の境界を「要求の取得が進んだ単位は先読みの物でない」に合わせる修正で、設計・契約・凍結条件を変えない。I2 を「成功した組だけ」に狭める道（owner の契約判断）は取らない。
+  - 修正と test の範囲は §0 の「2 巡目の範囲」。
+  - 判定 C の列に次の M を足す（M-1〜M-23 の意味は変えない）。
+    - M-24「要求の組の終わりに、取得が進んだ単位を先読みの記録から外さない（組の失敗の時）」。対照の test の先読みありの TestCase が殺す。
+    - M-25「`failure=` の欄に改行をそのまま書く」。F-3 の test が殺す。
+  - 外部レビューの非阻害の指摘のうち、F-3 と N-3 の remarks、EA-5 の注記はこの巡で入れる。
+  - 終了 stall、証拠の head の識別（EA-2）、文字化け（EA-1）、driver の欄名と時刻の精度（EA-3・EA-4）、Busy（F-5）、回収の拒否の policy は、後続の入力に送る。
+    - EA-3・EA-4 は最適化のスライスで、測定の case と driver をまとめて決め直す時の入力にする。
+  - case E は取り直さない（理由は §0）。
+- 異議の出口: 判定 C・証拠の監査は、この決定が凍結条件の意味・合否を変えていることを示せれば異議を出せる。その時は進行役が止まり、Phase A の revision として owner に返す。
 
 ## 8. Phase C'
 
