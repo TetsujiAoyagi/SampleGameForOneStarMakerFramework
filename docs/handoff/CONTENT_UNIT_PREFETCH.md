@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-6。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PREFETCH` に決めた）
-- status: `停止（owner の判断待ち）`（2 巡目の修正差分のレビューが I2 の反例 R2-1 を挙げた。§7）
+- status: `Phase A`（revision 2。R2-1 への owner の決定で再開。§7）
 - branch: `claude/content-unit-prefetch`（`develop` の `92964fd6` から切った。PR の base は `develop`）
 - implementation base commit: `92964fd6`（`develop`、2026-12-07。S4-4b-5 のマージの後）
 - implementation head commit: この票を含む commit
@@ -20,17 +20,27 @@
 - evidence bundle の取得案内・状態: 判定 C 1 巡目の実行の bundle と判断担当の照合 script はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-judgement-c-run-1`・`content-unit-prefetch-judgement-c-scripts-1`）
 - C' blind bundle の取得案内・状態: 独立レビュー 1 巡目の blind 入力はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-independent-review-1`）。証拠の監査 1 巡目の blind packet と判定の bundle の blind 版、監査担当の照合 script はローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-evidence-audit-1`・`content-unit-prefetch-judgement-c-run-1-blind`・`content-unit-prefetch-evidence-audit-1-result`）
 - 引継ぎ票:
-  - **次の Phase・役割:** owner の判断（止まった）。2 巡目の修正差分のレビューが、DR-2 の限定修正で塞げない I2 の反例 R2-1 を挙げた（§7 の「修正差分のレビュー 2 巡目と停止」）。進行役は §0 の手順 8 で止まった。
-  - **owner が決める事:**
-    - (1) Phase A revision 2 で D-10 に「要求が先読みの単位を使った時に install の時刻を合わせる」を足し、B へ戻す（進行役の推奨）。
-    - (2) I2 の成り立つ範囲を狭めて、今の head で判定 C へ進める。
-    - 詳細と費用は §7 にある。
-  - **今の状態:**
-    - implementation head は `ff04ee25`（P1 の修正、F-3・N-3・EA-5 は入った。T1 は 84/84 Passed）。
-    - 判定 C 2 巡目・証拠の監査 2 巡目は未実施。
-    - 1 巡目の判定 C・証拠の監査の証拠は、`289d2c99` に対する物として残っている（取得案内は owner の手元の置き場。どれもローカル固定済み（未昇格））。
-  - **引き継ぐ commit:** この票を含む commit（停止の記録 commit。SHA は PR #250 の状態ブロックの `引き継ぐ commit` 行にある）。implementation base は `92964fd6`。
-  - **再開の仕方:** owner の決定を §7 の決定記録に書いてから、以前の進行役の手順（手順 2 以降、または (2) なら手順 6 以降）で回す。担当の起こし方・非対話の前提・停止規則は 1 巡目と同じ（git の `28e7633f` の §0 の票）。
+  - **次の Phase・役割:** Phase A revision 2（A1 改訂案 → A2 反証レビュー → A3 統合案）。
+    - 入力は §7 の「修正差分のレビュー 2 巡目と停止」の R2-1・R2-2 と、「owner の決定（2026-12-08）」。
+    - A3 統合案を commit・push したら、進行役は止まる。外部計画レビュー（owner が頼む）と owner の凍結を待つ。
+  - **改訂の対象:**
+    - D-10 と I2 の成り立つ範囲の具体化（要求が触った単位の回収の順の扱い）。
+    - それを確かめる AC（R2-1 の順序の対照と、R2-2「取得に着いていない単位は外さない」）。
+    - M（判定 C の列）、§3 の責務マップ、§4 の順、§5 の検証経路と起点 filter、§2.10 の実装制約で、改訂に要る所だけ。
+    - 他の凍結条件（D-1〜D-9、I1・I3・I4、S1〜S4、AC-P・AC-E1 など）は変えない。変えないと成り立たないと分かったら、その事実を書いて止まる。
+  - **改訂の約束（owner の決定）:**
+    - `installedUtc` の書き換えと、`_speculative` の管理を使い session の中で回収の順を補正する方式を比べ、既存の責務を保つ最小の物を選ぶ。
+    - 比べる時に考える事は §7 の owner の決定にある（新しい取得との順、組の途中の失敗、既存の cache の再利用、時計の同値・逆行、`AlreadyInstalled` の早期 return）。
+    - 永続化・cache の管理全体の再設計はしない。
+    - 計画の根拠は、implementation head `ff04ee25` の code を読んで確かめる。
+  - **A1 の担当:** 1 つの新しい session。改訂を §2〜§5 に直接書き（改訂した所は「revision 2」と分かるようにする）、§5.1 に改訂の記録を書く。commit はしない（同一 PC の A2 は commit なしで渡す）。
+  - **A2 の担当:** A1 に関わっていない新しい session 2 つ。互いの所見は渡さない。
+    - 観点 A2-R2-1: 選んだ方式の I2 の反例と、既存の責務・常時契約への違反。
+    - 観点 A2-R2-2: 受け入れ条件と M の判定 C の答え分け（誤った実装が GO になる反例、否定の結果が「分からない」へ落ちる道）。
+    - どちらにも「計画の対象は実装済みと仮定せず、計画の文と今の code で反証する」枠を固定する。
+  - **A3:** A1 の担当（再開）が A2 の指摘の採否と理由を §5.1 に書いて統合する。進行役が commit・push し、PR の状態ブロックを「Phase A revision 2 の A3 統合案、外部計画レビュー待ち」にする。
+  - **引き継ぐ commit:** この票を含む commit。implementation base は `92964fd6`、implementation head は `ff04ee25`（改訂の凍結の後、B 3 巡目で動く）。
+  - **担当の起こし方:** 1 巡目と同じ（claude CLI、`--model opus`。Codex・Fable・Sonnet・cursor-agent は使わない。独立性制約ありと記録する）。
   - **後始末の残り:** case E の checkout `osm-v/s44b6-X`、実行担当の原 source `D:\ovr\jcb6`、case E の run root（`TestResults/scenario/s44b6/`、`D:\ovr\s44b6\`）。
 
 ### 実測の方法
@@ -590,6 +600,21 @@ unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupply.cs:171:
   - 「要求が触った単位どうしの回収の順は、実際の install の時刻で決まり、先読みなしと違いうる（その単位の取得元が使えない時だけ成否が変わる）」を I2 の成り立つ範囲に書く。
   - 今の head `ff04ee25` に R2-2 の test を足して、判定 C と証拠の監査へ進める。
   - 外部計画レビュー 2 巡目と Phase D の外部レビューは、I2 を狭めるなら owner の判断にするよう求めている。計画は 2 度、狭める道を採らなかった。
+
+### owner の決定（2026-12-08、外部レビューと相談した結果。R2-1 への答え）
+
+- (1) を採る。I2 は狭めず、Phase A revision 2 として進める。
+- `installedUtc` を書き換える実装は再検討する。物理的な install の時刻と、回収の優先の順を決める論理的な時刻・順は別の情報である。
+- I2 の保証の範囲がこの session の中なので、既存の `_speculative` の管理を使う方式も比較して検討する。要求によって普通の cache に昇格した単位の回収の順を、session の中で補正する方式である。
+- 考慮する事:
+  - 普通の要求による新しい取得との順
+  - 組の途中の失敗
+  - 既存の cache の再利用
+  - 時計の同値・逆行
+  - `ContentAcquisition` の `AlreadyInstalled` の早期 return の経路は installer を通らない事
+- 永続化や cache の管理全体の再設計は求めない。既存の責務を保ち、I2 を成り立たせる最小の実装を選ぶ。
+- R2-1・R2-2 の検証は行う。
+- Phase A の統合案（A3）ができたら、外部計画レビューを受けてから凍結する。
 
 ## 8. Phase C'
 
