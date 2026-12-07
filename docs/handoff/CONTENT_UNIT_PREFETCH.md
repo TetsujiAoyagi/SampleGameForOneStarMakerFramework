@@ -5,11 +5,12 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-6。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PREFETCH` に決めた）
-- status: `Phase A`（revision 2。外部計画レビュー 1 巡目と owner の Q1・Q2 の決定を統合した。owner の凍結待ち）
+- status: `Phase B`（Phase A revision 2 を凍結した。B 3 巡目へ）
 - branch: `claude/content-unit-prefetch`（`develop` の `92964fd6` から切った。PR の base は `develop`）
 - implementation base commit: `92964fd6`（`develop`、2026-12-07。S4-4b-5 のマージの後）
 - implementation head commit: この票を含む commit
 - A3 凍結記録: 承認者 owner（root）、2026-12-07、対象 Phase A revision 1（A3 統合案に外部計画レビュー 1〜3 巡目の指摘を反映し、照合の試行の読み方を閉じた本文。§5.1）。根拠: 外部計画レビュー 3 巡目（`ce4decbe` の確認）が阻害なしで凍結を推奨し、owner が会話で「凍結しよ」と承認した。
+- A3 凍結記録（revision 2）: 承認者 owner（root）、2026-12-08、対象 Phase A revision 2（commit `cd2ee67d` の本文。A3 統合案 `7b331dc0` に外部計画レビュー（revision 2 の 1 巡目）と owner の Q1・Q2・I2 の保証の範囲の決定を反映した本文。§2.9・§5.1）。根拠: owner が進行役の起動指示で「Phase A revision 2（commit cd2ee67d の本文）を凍結する」と承認した。凍結の記録はこの欄の追記だけで、本文は `cd2ee67d` から変えていない。
 - risk: `high`（program の行は `normal`。A1 が上げた。理由は §2.3 の D-8）
 - owner: root（依頼者）
 - created: 2026-12-07
@@ -20,7 +21,7 @@
 - evidence bundle の取得案内・状態: 判定 C 1 巡目の実行の bundle と判断担当の照合 script はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-judgement-c-run-1`・`content-unit-prefetch-judgement-c-scripts-1`）
 - C' blind bundle の取得案内・状態: 独立レビュー 1 巡目の blind 入力はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-independent-review-1`）。証拠の監査 1 巡目の blind packet と判定の bundle の blind 版、監査担当の照合 script はローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-evidence-audit-1`・`content-unit-prefetch-judgement-c-run-1-blind`・`content-unit-prefetch-evidence-audit-1-result`）
 - 引継ぎ票:
-  - **次の Phase・役割:** owner の凍結 → 進行役（新しい session）が回す（B 3 巡目 → 修正差分のレビュー → 判定 C 2 巡目 → 証拠の監査 2 巡目）。
+  - **次の Phase・役割:** Phase B 3 巡目（進行役が起こす）→ 修正差分のレビュー → 判定 C 2 巡目 → 証拠の監査 2 巡目。revision 2 は 2026-12-08 に owner が凍結した（上の A3 凍結記録（revision 2））。
     - Phase A revision 2 は A1・A2（2 観点）・A3 と、外部計画レビュー 1 巡目の統合まで完了した（§5.1）。Q1・Q2 は owner が決めた（§2.9）。
     - 凍結の前に残る問いは無い。
   - **凍結の手順（進行役）:**
