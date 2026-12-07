@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-6。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PREFETCH` に決めた）
-- status: `発見 C ＋ 独立レビュー`（Phase B と動作確認が完了。次は読むレビュー）
+- status: `判定 C`（読むレビューが完了。阻害の指摘なし。次は判定 C）
 - branch: `claude/content-unit-prefetch`（`develop` の `92964fd6` から切った。PR の base は `develop`）
 - implementation base commit: `92964fd6`（`develop`、2026-12-07。S4-4b-5 のマージの後）
 - implementation head commit: `289d2c994dbf93386aa6bc2492e724fa343a29fd`
@@ -18,11 +18,11 @@
 - Phase A snapshot の取得案内・状態: 不要（A3 の時点に機械向けの期待値 file・合成 fixture の file・script は無い。判定 C の照合 script は「判定 C の offline 実行」で、A3 で凍結するのは §5 の合成の場合 C-1〜C-6 の条件と期待する答え（本文）だけ。判定 C はその本文から合成の record を作って script を一度通してから原記録へ当てる）
 - Phase B result snapshot の取得案内・状態: 未生成（B は stage を使わず、実装は commit で固定した。T1 の生の結果は B の手元の `TestResults` にあり、判定の証拠にはしない）
 - evidence bundle の取得案内・状態: 未生成
-- C' blind bundle の取得案内・状態: 未生成（risk: high なので独立レビューと証拠の監査を行う）
+- C' blind bundle の取得案内・状態: 独立レビュー 1 巡目の blind 入力はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-independent-review-1`）。証拠の監査の blind bundle は未生成
 - 引継ぎ票:
-  - **次の Phase・役割:** 発見 C ＋ 独立レビュー（Phase B と動作確認は完了。§6。動作確認は期待との差が無く、B へ戻していない）→ 判定 C → 証拠の監査（risk: high なので全工程）。進行役（orchestrator）が担当を起こして回し、各 Phase の記録を本書と PR に残す。進行役の手順は 4 から続ける。case E の driver は `tools/s44b6-samplegame-prefetch.ps1`（§6）。
+  - **次の Phase・役割:** 判定 C（Phase B・動作確認・発見 C 1 巡目・独立レビュー 1 巡目は完了。§6〜§8。読むレビューに阻害の指摘は無く、B へ戻していない。単位の順の読み方は §7 の DR-1）→ 証拠の監査（risk: high なので全工程）。進行役（orchestrator）が担当を起こして回し、各 Phase の記録を本書と PR に残す。進行役の手順は 6 から続ける。case E の driver は `tools/s44b6-samplegame-prefetch.ps1`（§6）。
   - **Phase B が見つけた、凍結本文の読みに関わる事実（判定 C・証拠の監査は §6「新しい事実と分類」の 1 を先に読む）:** offline の fixture の索引の順は `group`・`u2`・`u1` で、本文の一部の括弧書き（AC-F2 (iii) の「u2」、AC-F6 (b) の「u1 の先読みの仕事が Failed」）と §5 の「索引の順が名前の順と同じ」は D-1 の順と合わない。B は D-1 のとおりに実装し、test は D-1 の順で同じ条件を確かめた（B 適応に分類）。
-  - **引き継ぐ commit:** この票を含む commit（動作確認の記録 commit。SHA は PR #250 の状態ブロックの `引き継ぐ commit` 行と起動指示で渡す）。implementation base `92964fd6`。implementation head は §0 の欄（`289d2c99`。この記録 commit は動かさない）。
+  - **引き継ぐ commit:** この票を含む commit（読むレビューの記録 commit。SHA は PR #250 の状態ブロックの `引き継ぐ commit` 行と起動指示で渡す）。implementation base `92964fd6`。implementation head は §0 の欄（`289d2c99`。この記録 commit は動かさない）。
   - **読む範囲:** 進行役は §0・§2・§3・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md)、[review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md)、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
     1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-prefetch`。PR #250 の状態ブロックの `引き継ぐ commit` が同じ SHA。§0 の A3 凍結記録・対象 revision・票の次担当 B を確かめる。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。
@@ -194,7 +194,7 @@
 - XML が完成していれば、その後の Unity の終了の stall は答えを変えない（[Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)）。
 - **停止規則:** 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
 - A3 後の例外承認: なし
-- 決定記録: なし
+- 決定記録: §7 の DR-1（A3 の後、進行役。単位の順は S1・D-1 の索引の順で読む）
 
 ### 2.8 ここでは答えない問いと所有する後続
 
@@ -457,11 +457,42 @@ unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupply.cs:171:
 
 ## 7. Phase C
 
-未着手
+### 発見 C 1 巡目（対象 head `289d2c99`、引き継いだ commit `ff6302a1`、2026-12-07）
+
+- 担当: Claude Opus 5.5 の新しい session（B・動作確認・A2 と同じ系列。`独立性制約あり`。共通の盲点がありうる）。B の会話は渡していない。Unity は実行していない。
+- 結果: 阻害の指摘なし。後続の入力なし。
+- 構造レビュー（§2.7 の構造の行）: §3 の責務マップと実物を照合した。`ContentUnitSupply.cs` 683 行（予想約 640）・`UnitDemandHarness.cs` 359 行（予想約 300）・`ContentUnitPrefetchTests.cs` 683 行（予想約 550）は、変更理由が 1 つで非分割を妥当とした。`WriteRevisionIndex`・`WriteUnitRecords` を変えていないのは D-10 の具体化 (2) のとおり（呼び手が `AcquireLeasedAsync` の経路に無いことを確かめた）。D-1〜D-10 の形を code で確かめた。AC-O2 の 2 つの検索を head で流し直し、§6 の出力と同じ（`StartPrefetch` の呼び手は `AbstractApplicationInitializer.cs` :513 と `ContentUnitStartup.cs` :399 の各 1 か所）。M-12 は成り立つ（要求の組の `protectedRevisions` は今のまま、先読みした単位は `reclaimFirst` にだけ入る）。
+- 構造で確かめる M を殺す assert（`ContentUnitPrefetchTests.cs` の行）: M-2 :52、M-5 :225・:228、M-7 :54・:64、M-10 :57・:98・:121、M-11 :589〜590（`[Timeout]`）、M-12 構造、M-14 :54、M-16 :356、M-17 :514・:519〜520、M-19 :65、M-21 :286、M-23 :461、名前の順で選ぶ誤り :41・:52。
+- 機械検査: `contract-audit` errors 0・warnings 0、`docs-audit` errors 0（warnings 2 件は他の HANDOFF の既存の物）。
+- 非阻害: N-1 索引の順の読み方を判定 C の前に決定記録に残す（下の DR-1）。N-2 AC の観測の取り方の差（AC-O1 (c) は `logMessageReceivedThreaded` で書いた thread を見る、AC-F5 (b) の「削除 0 件」は installed の listing の前後の一致で見る、AC-P2 (b) は全ての単位を最初から登録した session と答えを比べる。意味は変わらない）。N-3 観測（停止が先読みの取得の後・検証の前に入ると、その仕事は停止の後に `Succeeded` で終わる。log・新しい記録は無く lease は返るので I3・AC-F2 に違反しない。class の remarks に 1 行あると親切）。
+
+### 決定記録 DR-1（版 1、2026-12-07、進行役。適用 head `289d2c99`）: AC の括弧書きの単位名と索引の順
+
+- 指摘: Phase B の §6「新しい事実と分類」の 1、発見 C 1 巡目の N-1、独立レビュー 1 巡目の F-1（major、阻害ではない、判定 C の前に読み方の確定を求めた）。3 つは互いの所見を見ずに同じ事実を挙げた。
+- 事実: 製品の索引の順（`index.Units`）は「深さ → 名前の ordinal 順」（`ContentRevisionIndex.cs` :162・:326）。fixture の索引の順は `group, u2, u1`、`u3` を足すと `group, u2, u3, u1`。凍結文は「file の順 = 名前の順 = 索引の順」を前提に、§2.5 の共通の前提（「期待する単位の順は test が fixture の索引の file（`revision.json`）の単位の並びから読む」）、AC-F2 (iii)・AC-F6 (b) の括弧書き、§5 の殺せない誤りを書いた。この前提は fixture で成り立たない（SampleGame の `spring-full` の `InGameScene`・`Season_Spring` は名前の順と索引の順が同じで、AC-E1 には効かない）。
+- 決定: 単位の順は S1・D-1 の「索引の順」（`index.Units` の順）で読み、括弧書きの単位名は、その規則から導いた例示として読む。
+  - §2.5 の共通の前提の「`revision.json` の単位の並びから読む」は「`revision.json` の単位から、索引の順の規則（深さ → 名前の ordinal 順）で test が数える」。期待を製品の method で算出しない規則は変えない。
+  - AC-F2 (iii) の「最後の仕事（`u2`。前の 2 つは先に済ませる）」は「索引の順で最後の先読みの仕事（fixture では `u1`）。前の 2 つ（`group`・`u2`）は先に済ませる」。
+  - AC-F6 (b) の「`u1` の先読みの仕事が `Failed`（予算、何も消さない）」は「`group` の後に bytes を足す次の先読みの仕事（fixture では `u3`。`u2` は `AlreadyInstalled` で bytes を足さず `Succeeded`）が `Failed`（予算、何も消さない）、以後の先読みの仕事が無い」。予算の前提は D-10 の具体化 (3) の両側（先読みなしでは `u3` が回収なしに収まる、先読みありでは `u3` に `group` の回収が要る）で変えない。
+  - §5 の「名前の順の誤りは test では殺せない」は、offline の fixture では成り立たない（索引の順が名前の順と違い、AC-P1 (a) の順の assert が殺す）。実機の case E では殺せないので、構造レビューでの照合は残す。
+- 理由: 文言どおりの読み（`u1` が予算で失敗する、file の並びの順で仕事が走る）は、D-1（凍結）に従う実装では起きない。文言どおりに満たす実装は D-1 と S1 に違反する。受け入れ条件は最低条件 S1 の詳細で、S1 と D-1 は「索引の順」で一致しているので、どの実装の合否も、凍結文の全体（S1・D-1 と AC）に照らした合否から変わらない。確かめる性質（先読みが空きを使い、次に bytes を足す先読みが何も消さずに予算で失敗し、要求の確保は先読みが新しく入れた単位だけを回収して前からあった `u2` を残す）は変えない。
+- 異議の出口: 判定 C・証拠の監査は、この読みが凍結条件の意味・合否を変えていることを示せれば異議を出せる。その時は進行役が止まり、Phase A の revision として owner に返す。
 
 ## 8. Phase C'
 
-未着手
+- 独立レビュー: 完了（1 巡目）。証拠の監査: 未実施。
+
+### 独立レビュー 1 巡目（対象 head `289d2c99`、2026-12-07）
+
+- 担当: Claude Opus 5.5 の新しい session（B と同じ系列。`独立性制約あり`。共通の盲点がありうる）。入力は blind bundle だけ（凍結した計画、§6、base..head の完全 diff（`docs/handoff/` を除く）、head の機械検査の出力、B の T1 の最後の run、規則の写し。取得案内は owner の手元の置き場の `content-unit-prefetch-independent-review-1`）と、head の detached worktree。PR・可変な HANDOFF・発見 C の所見は渡していない。発見 C と同じ時期に、互いの所見を渡さずに行った。
+- 結果: 阻害の指摘なし。
+  - F-1（major、読み方の確定が要る）: AC の括弧書きの単位名と索引の順の食い違い → §7 の DR-1 で確定した。
+  - F-2（minor、後続の入力）: B の T1 の `step.json` に head・tree の識別が無く、run の終わりが head の commit より前（cwd は main checkout）。判定 C の全回帰が head で走るので合否に効かない。
+  - F-3（minor、後続の入力）: `ContentUnitSupplyRecords.cs` :128 が `failure=` の後に例外の文を加工せずに付ける。改行を含む失敗文だと 1 行の形が崩れる（`Failed` の行だけ。改行を含む理由を作る所は見つかっていない）。
+  - F-4（minor、後続の入力）: AC-P3 の要求を loader でなく `EnsureRegisteredAsync("u1")` で出している（§6 の B 適応 2）。loader は同じ口を呼び、AC-P2・F1・F5・F6 が loader の経路で通る。
+  - F-5（後続の入力、S4-4d・S4-3c-2）: 先読みの失敗は一時的な transaction の `Busy` でもその Play の残りの先読みを止める（D-4 の設計どおり。case E では当たりにくく、当たれば「成り立たない」の向きに出る）。
+- 残存リスク（担当の記録）: 実機の単位の順と Title の時点の要求 0 は判定 C の case E が観測する。`MakeRoom` で回収の列の単位の削除が lease で拒まれた時の量は推論だけで test していない。先読みの I/O の遊びへの負荷は AC の外。
+- 発見 C と独立レビューの突き合わせ（両方を記録した後）: 阻害の指摘はどちらも 0。索引の順の食い違いを独立に同じく挙げた（DR-1）。独立レビューの F-2〜F-5 は発見 C に無く、発見 C の N-2・N-3 は独立レビューに無い。どれも阻害ではない。
 
 ## 9. Phase D
 
