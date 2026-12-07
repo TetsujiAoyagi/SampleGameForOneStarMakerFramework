@@ -3,7 +3,7 @@
     S4-4b-5（SampleGame を単位に分けた revision で出して遊ぶ）の実機の case E1〜E4 の列を実行する。
 .DESCRIPTION
     動作確認と判定 C の実行担当が呼ぶ driver。実機の検証の基盤（tools/Harness/Scenario.psm1）の上の scenario `s44b5` で、
-    検証用の checkout X を 1 つ使い、HANDOFF（docs/handoff/CONTENT_UNIT_SAMPLEGAME.md）§5 の検証経路の順に走らせる。
+    検証用の checkout X を 1 つ使い、HANDOFF の §5 の検証経路の順に走らせる（HANDOFF は harvest の後に削除した。git の commit ae61213d3a9368c983ee4ff9a68911d05776737c の docs/handoff/CONTENT_UNIT_SAMPLEGAME.md）。
 
     - E1: batch の Unity で SampleGameUnitReleaseBatch.Run（spring-full）を呼び、run の取得元の root へ単位の revision を出す。
     - E2E4: 窓のある Editor で、空の cache から Play ボタン（EnterPlaymode）を押して Title まで（E2）、Title の開始の操作を 1 回だけ
