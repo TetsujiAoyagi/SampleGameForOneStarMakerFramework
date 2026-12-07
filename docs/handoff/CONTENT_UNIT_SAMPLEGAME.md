@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-5。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_SAMPLEGAME` に決めた）
-- status: `C`（外部実装レビューの P1 を B が直し、発見 C の 3 回目で収束（§7）。次は判定 C の取り直し。）
+- status: `D`（判定 C の取り直し完了（§7）。次は Phase D の owner のマージの判断。）
 - branch: `claude/content-unit-samplegame`（`develop` の `9ed15527` から切った。PR の base は `develop`）
 - implementation base commit: `9ed15527`（`develop`、2026-12-07。S4-4b-7 のマージの後）
 - implementation head commit: `95c5578e17f350eeaacd1fe535e2d4331e3a60f2`（差し戻しの修正 3 巡目。前の head は `21d2f12e`、`f970eb17`、`50abf0eb`）
@@ -17,11 +17,11 @@
 - harvest to: [18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md) §4「単位に分けた build」（SampleGame の宣言、SceneResource の定義の asset の持ち主）と「単位に分けた revision を出す入口」、[27 章](../../unity/Assets/Docs/Architecture/27-folder-structure.md) §3（軸 B と配布の単位の関係）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の供給元」（host の規約を SampleGame で満たした事実）、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7（起動の失敗の後始末）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（SampleGame の単位の build と Play）、program §8 の S4-4b-5・S4-4b-8・S4-4b-9 の行・§5.3 の結論・§9.1 の利用者表
 - Phase A snapshot の取得案内・状態: 不要（A3 凍結 script・機械向けの期待値 file を置かない。offline の軸の答えは test の結果と §5 の誤った実装の patch の検査、実機の軸の答えは §5 の case の record で、期待は本文の規則から判定 C が導く）
 - Phase B result snapshot の取得案内・状態: 未生成（B は stage しない。T1 の生の出力は §6 に要約し、原本は main checkout の ignore される `TestResults/` にある）
-- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の実行担当の bundle 1 と判断担当の照合 1 の 2 つ。取得案内は owner の手元の取得案内の置き場（git 管理外）にあり、判断担当が別 session で取得と閲覧を確かめた。
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の実行担当の bundle 1（`21d2f12e`）と bundle 2（`95c5578e` の取り直し）、判断担当の照合 1・照合 2 の 4 つ。取得案内は owner の手元の取得案内の置き場（git 管理外）。bundle 1・bundle 2・照合 1 は別 session の取得と閲覧を確かめた。照合 2 の別 session での取得は未確認。
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - **次の Phase・役割:** 判定 C の取り直し（§0 の進行役の手順 6・7。実行担当と判断担当を別の session にする）。対象は implementation head（§0 の欄）。前の判定 C（`21d2f12e`）の証拠のうち、修正差分が入力・条件に届かないと説明できる物は判断担当が再利用を記録し、届く物を取り直す（flow.md の取り直し）。進行役は判定 C の担当を CLI で起こして進める。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
-  - **引き継ぐ commit:** この票を含む commit（発見 C 3 回目の記録 commit。SHA は進行役の起動指示で渡す。PR #249 の状態ブロックの `引き継ぐ commit` 行にもある）。implementation base `9ed15527`。implementation head は §0 の欄。
+  - **次の Phase・役割:** Phase D（owner のマージの判断と、保存・引渡しの確認、harvest）。進行役は判定 C の取り直しの記録と PR の状態ブロックの更新で止まった。独立レビューと証拠の監査は省略（risk: normal）。進行役の手順と担当の起こし方の下の項は、ここまでの経過の記録として残す。
+  - **引き継ぐ commit:** この票を含む commit（判定 C の取り直しの記録 commit。SHA は PR #249 の状態ブロックの `引き継ぐ commit` 行にある）。implementation base `9ed15527`。implementation head は §0 の欄。
   - **読む範囲:** 進行役は §0・§2・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
     1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-samplegame`。PR #249 の状態ブロックの `引き継ぐ commit` が同じ SHA。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。この project を開いている Editor があれば Unity の batch は失敗するので、その時は待つ。
@@ -564,6 +564,16 @@
 - **外部実装レビューの P1 は閉じた。** `Install` の 1 つ目の catch は close が投げた時に Error の 1 行の後で `session.CompletePlayStop()` を呼び、元の例外を投げ直す。`CloseNowForPlayStop` が未解除の層から解除を続け、失敗なら `DeferRollback` へ預けて予約を gate に残し、次の登録の前の `RetryPendingRollback` が解除し直す。この経路は投げない（供給・eviction は null、`TryUnregisterAll` は例外を戻り値で返す）ので I3 と AC-S1 (a) の 3 点は保たれ、close が成功する単独の失敗の結果も変わらない。remarks は事実と合う。test は reflection と GC を消し、保留が在る・予約が残る・次の登録の後に保留が消える・解除の log・次の close の後に予約が残らない、の 5 つの assert を足した（修正の前の製品は :291 で落ちる。code を読んだ結論で、patch の run はしていない）。§6 の対応表の行番号は今の file と一致する。
 - 新しい阻害: なし。非阻害: N-11（後続の入力。目的 build の起動の経路 `AbstractApplicationInitializer.cs` :874-888 に同じ形の穴が base から在る。本スライスはこの file を変えていない）、N-12（起動の失敗の経路から Play 停止の名前の口を呼ぶ。harvest で 04 章 §4.7 を書く時は「install の段の失敗で close も失敗したら保留の巻き戻しへ預ける」と書き、Play 停止の口である事を文書の契約にしない）、N-13（取り直しの範囲の情報: 変わった製品の経路は 1 つ目の catch の close の失敗の時だけで E1〜E4 と L・R の code は通らない。名指しの test が変わったのは M-13 だけ。§7 の判定 C の記録の :276・:314 は `21d2f12e` の行番号）。
 - 発見 C は収束した。B と発見 C の巡は 3 巡を使った（上限 4 巡）。次は判定 C の取り直し（範囲は判断担当が決めて記録する）。
+
+### 判定 C の取り直し（最終 implementation head `95c5578e`）
+
+- **結論: GO。** 全ての軸（L・R・S・P・M、構造、AC-X1）が最終 head で「成り立つ」。戻り先なし、追加の取り直しなし。
+- 担当: 実行担当と判断担当は、前の判定 C の担当とも別の Anthropic Claude Opus の CLI の session（独立性制約あり、同じ系列の別 session、共通の盲点がありうる）。判断担当は実行担当の最終メッセージと発見 C の会話を受け取らず、Unity を実行していない。
+- 取り直した物（実行担当、最終 head、Unity は直列で 5 本、全て自然終了）: (1) startup・registration の 7 class（main checkout、HEAD `79fdec3c`）138 件 Passed・failed 0。test 名の集合は前の全回帰の同じ 7 class の 138 件と一致し、test から `ContentUnitStartup.Install` を呼ぶ 3 class と保留の巻き戻しを assert する class を含む。(2) 捨てる worktree で AC-S1 の名指しの 2 本: 基準 2 件 Passed。M-13 の patch で (a) が Failed（`LogAssert.Expect` の Error の行 :276）、M-14 の patch で (b) が Failed（同 :315）。追加の観測として修正の前の catch（`21d2f12e` の形）を当てると (a) が新しい assert の :291（保留が在る）で落ち、足した assert が外部実装レビューの P1 の形を殺す事を実行で確かめた。(3) AC-X1 は最終 head で違反なし（AC-S1 の test の file の reflection も 0 件）。
+- 再利用した物と根拠（判断担当が決めた。flow.md の取り直し）: 修正差分 `21d2f12e..95c5578e` が変える製品の経路は `Install` の 1 つ目の catch で close も投げた時だけで、test でそこに入るのは名指しの test 1 本だけ（他の呼び手は毎回新しい `AssetManagement` を作り、Play が条件の case と initializer の経路は EditMode で通らない）。test の変更が触れる process に 1 つの状態は、通った時の終わりの状態を test 自身が assert し（:297、:300）、前の形が強制的に作っていた状態と同じなので後続の class が見る状態は変わらない。共有 fixture は変わっていない。よって全 EditMode 回帰の 7 class 以外の結果、L・R の offline の test と M-1・M-21・M-22・M-23 の patch の run（名指しの test と patch の対象の file は差分に無い）、実機の case E1〜E4 と AC-M1 の集計（E1 の code が `ContentUnitStartup` から使うのは定数 1 つ、E2 は install が成功していて catch に入らない）は前の判定 C（`21d2f12e`）の証拠を使う。
+- 既知の失敗の受容: 受容の手続きが要る失敗はない（前の全回帰の Inconclusive 25 件は既知の受容、failed 0）。
+- 行番号: 前の判定 C の記録の :276・:314 は `21d2f12e` の行番号で、最終 head では M-13 の型の assert が :284、Error の行の `LogAssert.Expect` は (a) :276・(b) :315。
+- 証拠: 取り直しの bundle 2 と判断担当の照合 2 は task `content-unit-samplegame` で `evidence stage` 済み（locality `local`）。判断担当は bundle 1・bundle 2・照合 1 を別 session で fetch して hash を全件照合した。照合 2 の別 session での取得の確認は未実施（Phase D の引渡しの確認で行う）。取得案内は owner の手元の取得案内の置き場（git 管理外）にある。
 
 ## 8. Phase C'
 
