@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-5。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_SAMPLEGAME` に決めた）
-- status: `B`（Phase B の実装と T0・T1 を終えて commit し、動作確認を 1 回行った。期待との差が 1 点あり B へ差し戻す。§6 の「動作確認」）
+- status: `B`（Phase B の実装と T0・T1 を終えて commit し、動作確認を 1 回行った。期待との差 1 点を B が直した（§6 の「差し戻しの修正（1 巡目）」）。次は動作確認のやり直し）
 - branch: `claude/content-unit-samplegame`（`develop` の `9ed15527` から切った。PR の base は `develop`）
 - implementation base commit: `9ed15527`（`develop`、2026-12-07。S4-4b-7 のマージの後）
-- implementation head commit: `50abf0eb46d7329b714eabf2ef1f21156ea5a593`
+- implementation head commit: `f970eb179f6ee07c3a27195a72d0feb0c85561d5`（差し戻しの修正。前の head は `50abf0eb`）
 - A3 凍結記録: 承認者 owner（root）、2026-12-07、対象 Phase A revision 1（A3 統合案に外部計画レビュー 1 巡目・2 巡目の指摘と 3 巡目の非阻害のメモを反映した本文。§5.1）。根拠: 外部計画レビューの 3 巡目（`4e9ae15f` の確認）が「追加の阻害事項なし。owner の凍結判断に進んでよい」とし、owner が会話で「コメント来たので確認して それ終わったら凍結しよ」と指示した。凍結版の commit はこの記録を含む commit（SHA は票の外で渡す）
 - risk: `normal`（program の行のまま。§2.3 の D-8 に理由）
 - owner: root（依頼者）
@@ -20,8 +20,8 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - **次の Phase・役割:** Phase B への差し戻し（進行役の手順 3 の「期待と違う観測があれば B に戻して直させる」。動作確認は済み、§6 の「動作確認」の期待との差 1 点を B が直し、直した後の動作確認を経て発見 C へ進む）。続けて発見 C（構造・契約のレビュー）、判定 C（検証）まで、**進行役**が CLI で担当を起こして進める（owner の指定、2026-12-07。owner は別の業務で長い間答えられない）。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
-  - **引き継ぐ commit:** この票を含む commit（動作確認の記録 commit。SHA は進行役の起動指示で渡す。PR #249 の状態ブロックの `引き継ぐ commit` 行にもある）。implementation base `9ed15527`。implementation head は §0 の欄。B の commit と動作確認の記録 commit は push していない（手順 4 は進行役）。
+  - **次の Phase・役割:** 動作確認のやり直し（進行役の手順 3。進行役が別の実行担当を起こし、§5 の E1〜E4 を implementation head で driver により 1 回流させ、§6 の「動作確認」に新しい回として対象 head・コマンド・生の観測・期待との差を書かせて commit させる）。B は §6 の「動作確認」の期待との差 1 点を直した（§6 の「差し戻しの修正（1 巡目）」。この往復は B と発見 C の巡の 1 巡目に数える）。期待との差が無ければ発見 C へ進む。続けて発見 C（構造・契約のレビュー）、判定 C（検証）まで、**進行役**が CLI で担当を起こして進める（owner の指定、2026-12-07。owner は別の業務で長い間答えられない）。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
+  - **引き継ぐ commit:** この票を含む commit（差し戻しの修正の記録 commit。SHA は進行役の起動指示で渡す。PR #249 の状態ブロックの `引き継ぐ commit` 行にもある）。implementation base `9ed15527`。implementation head は §0 の欄。B の commit、動作確認の記録 commit、差し戻しの修正とその記録の commit は push していない（手順 4 は進行役）。
   - **読む範囲:** 進行役は §0・§2・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
     1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-samplegame`。PR #249 の状態ブロックの `引き継ぐ commit` が同じ SHA。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。この project を開いている Editor があれば Unity の batch は失敗するので、その時は待つ。
@@ -462,6 +462,17 @@
 - **E4（停止）:** `ExitPlaymode` を送り、約 46 秒後の読みで `isPlaying` 偽・`isPlayingOrWillChangePlaymode` 偽。区間の記録器は 1 件増えて、`Error`・`Exception`・`Assert` 0。Editor は基盤の adapter で閉じた（終了コード 0、強制なし）。終了の後の cache root には索引と 4 単位の installed の file がある。Cleanup は管理する 2 file（`OSMContentOrigin.json`・`OSMContentDelivery.json`）を書く前へ戻した。終了の後、main checkout と検証用の checkout はどちらも clean。
 - **期待との差:** 1 点。**E2 の区間の記録器の `Exception` が 1（AC-P2 (g) の期待は 0。§5 の除外の 1 句には当たらない）**。それに伴って、入口の record の `record.state` が、入口の行の時点の `EnteredPlay` から後で `StartupFailed` に変わっている。他の観測（E1 の値、E2 の (a)〜(f)、E3 の (a)〜(d)、E4）に期待との差は無い。凍結版の規則により、この差を持って B へ戻す（最初の動作確認なので巡に数えない）。直すのが製品・driver・probe のどれか、凍結した数え方に当たるかは B が決める（凍結した条件の意味が変わるなら Phase A へ戻す）。原因の調査と再実行はしていない。
 - 未実施: なし（E1〜E4 を全て 1 回実施した）。
+
+### 差し戻しの修正（1 巡目）
+
+- 担当: Phase B（Anthropic Claude Opus、CLI の別 session。2026-12-07）。引き継いだ commit `d9c34688`。main checkout の branch `claude/content-unit-samplegame`。修正の commit は `f970eb17`（1 commit、push していない）。動作確認の再実行はしていない。
+- 原因: 動作確認の E2 の例外は Unity の Search の起動時の索引だった。Editor.log（`r20261207-005543` の `base/E2E4/1/editor-1.log`）で、起動の 2 回目の domain reload に `ScheduleIndexationOnStartup MainProcess:True IndexOnStartup:True`（:321）があり、索引の開始の行 `Start Indexing on Editor startup`（:809）は `Entering Playmode`（:724）と入口の `EnteredPlay` の行（:796）の後に出て、その直後に `SearchDatabase.EnumerateAll` の `ArgumentOutOfRangeException`（:823）が出た。索引は起動の後の遅延呼び出し（`EditorApplication.Internal_CallDelayFunctions` → `SearchInit.IndexationOnStartup`）で始まり、その時刻は Play の操作と関係なく決まる。入口の record の `StartupFailed` は同じ 1 件による（`PlayEntryRecord.ObserveLog` は観測の窓の中の `Exception` の log を全て数える。:288-）。製品・probe の欠陥ではない。
+- 同じ形の過去の観測: main checkout の `TestResults/scenario/` の窓のある Editor の log 35 本は全て `IndexOnStartup:True` で、索引の開始が Play の後に来た run のうち s44c の b1・b2 の 4 本と s94b-ac11 の op1 で同じ `SearchDatabase+<EnumerateAll>` の例外が出ていた。検証用の checkout は UserSettings を持たないので、`UserSettings/Search.settings` は既定（`indexOnEditorStartup` が真）になる。
+- 修正（driver だけ。`tools/s44b5-samplegame-units.ps1`）: `Set-RunSettings` で、基盤の「Editor を開く前の設定 file の書き込み」（`Set-ScenarioFile`）により `unity/UserSettings/Search.settings` を 1 行 `indexOnEditorStartup = false` で書く（E1 と E2E4 の両方。管理する file なので Cleanup が書く前の bytes へ戻す）。製品・probe・test・Scene・asset は変えていない。
+- 修正の確かめ（2026-12-07）: 検証用の checkout `osm-v/s44b5-X`（HEAD `50abf0eb`）に同じ 1 行の file を置き、窓のある Editor（6000.6.9f1）を driver を通さずに 1 回起動した。log の 2 つの `ScheduleIndexationOnStartup` が `IndexOnStartup:False` になり、2 回目の `ScheduleIndexationOnStartup` の行が出てから 100 秒以上（動作確認の E2 では起動から索引の開始まで約 50 秒）待った間に `Start Indexing`・`[Indexing]`・`Exception` の行は出なかった。Editor を正常に閉じた（未保存の変更なし）後も file の bytes は書いた時と同じ（SHA-256 `00134902…5cea3c`）で、Unity が書き換えないので Cleanup の照合（今の bytes が書いた物と同じ時だけ戻す）が通る。終わった後に file を元の bytes（`{}`）へ戻し、checkout の working tree は clean。Play は送っていない（動作確認はしていない）。
+- 凍結条件との関係: AC-P2 (g)・AC-P3 (d)・E4 の数え方（記録器の `Error`・`Exception`・`Assert`、除外は 1 句だけ）は変えていない。§5 の共通の初期状態の項目（経路・RunPurpose・pin・選んだ base の記録・cache root・空の Scene）も変えていない。止めたのは製品の経路に関わらない Editor の背景の仕事で、区間の観測から製品の例外を除く読みではないので、凍結条件の意味は変わらない（B 適応。Phase A は再開しない）。
+- T0・T1（触った所）: driver の構文解析の error 0。Harness の driver の走査（`Get-DriverScanFindings`）0 件。`-DryRun`（run id `dry-b2fix`、Unity を起動しない）で 3 case とも `base` `ok`・exit 0。`pwsh tools/contract-audit.ps1` 違反なし、`pwsh tools/docs-audit.ps1` 検査 1・2 違反なし（警告 3 件は既存の HANDOFF の印）。Unity側の `.cs` の変更が無いので EditMode の起点 filter は流していない（前の T1 の 2 回目の結果の入力に届かない）。
+- 未実行: 動作確認のやり直し（E1〜E4。進行役が別の実行担当を起こす）。
 
 ## 7. Phase C
 
