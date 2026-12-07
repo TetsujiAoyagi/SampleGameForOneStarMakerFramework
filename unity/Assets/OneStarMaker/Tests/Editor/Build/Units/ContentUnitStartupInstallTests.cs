@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Reflection;
 using System.Threading;
 using System.Text.RegularExpressions;
 using System.Threading.Tasks;
@@ -270,6 +269,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             var assets = new AssetManagement();
             var other = new OtherPort();
             assets.InstallContentDirectory(other);
+            ContentDirectorySession? next = null;
             try
             {
                 foreach (var native in fixture.Natives.Values) native.FailUnregisterCount = 1;
@@ -286,24 +286,25 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 Assert.That(thrown.InnerException, Is.Null);
                 Assert.That(thrown.StackTrace, Does.Contain("InstallContentDirectory"), "install の段で投げた例外");
                 Assert.That(calls.Count, Is.Zero);
+
+                // この session は誰にも渡っていないので、解除できなかった登録は次の登録の前の再試行へ預けられ、予約は gate に残る。
+                Assert.That(ContentDirectoryLayers.HasPendingRollback, Is.True, "解除できなかった登録の持ち主を巻き戻しの再試行へ引き渡す");
+                Assert.That(fixture.NoReservation(), Is.False, "解除が通るまで予約を返さない（native の登録が残ったまま削除を許さない）");
+
+                // 本来の復旧の経路: 解除が通るようになった後の次の登録は、保留の再試行で残りを解除してから通る。
+                foreach (var native in fixture.Natives.Values) native.FailUnregisterCount = 0;
+                next = fixture.Register("common");
+                Assert.That(ContentDirectoryLayers.HasPendingRollback, Is.False, "次の登録の前の再試行で解除が通った");
+                Assert.That(fixture.Log, Does.Contain("common unregister").And.Contain("boot unregister"), "失敗した install が登録した 2 単位が解除された");
+                await next.CloseAsync();
+                Assert.That(fixture.NoReservation(), Is.True, "再試行と次の close の後に予約が残らない");
             }
             finally
             {
+                if (next != null && !next.IsClosed) await next.CloseAsync();
                 await assets.CloseContentDirectoryAsync();
-                ForgetOwnerlessRegistration();
             }
         }, new[] { "boot" });
-
-        // install の段で失敗し後始末の close も失敗した session は、Install の中で失われて誰も持たない（残った登録の片付けと再試行は
-        // 呼び手の Play の停止の契約で、この test の範囲の外）。後続の test へ残さないよう、process に 1 つの登録の印を外し、
-        // 失われた session が持っていた OS の read lease の handle を finalizer で閉じる（test だけの片付け。製品の経路ではない）。
-        private static void ForgetOwnerlessRegistration()
-        {
-            typeof(ContentRevisionGate).GetField("_registration", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, null);
-            GC.Collect();
-            GC.WaitForPendingFinalizers();
-            GC.Collect();
-        }
 
         [Test]
         public Task SupplyFailure_WithCloseFailure_KeepsTheOriginalAndLogsTheClose() => UnitRegistrationFixture.WithAsync(async fixture =>
