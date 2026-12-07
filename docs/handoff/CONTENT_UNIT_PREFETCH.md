@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-6。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PREFETCH` に決めた）
-- status: `動作確認`（Phase B 完了。次は動作確認）
+- status: `発見 C ＋ 独立レビュー`（Phase B と動作確認が完了。次は読むレビュー）
 - branch: `claude/content-unit-prefetch`（`develop` の `92964fd6` から切った。PR の base は `develop`）
 - implementation base commit: `92964fd6`（`develop`、2026-12-07。S4-4b-5 のマージの後）
-- implementation head commit: この票を含む commit
+- implementation head commit: `289d2c994dbf93386aa6bc2492e724fa343a29fd`
 - A3 凍結記録: 承認者 owner（root）、2026-12-07、対象 Phase A revision 1（A3 統合案に外部計画レビュー 1〜3 巡目の指摘を反映し、照合の試行の読み方を閉じた本文。§5.1）。根拠: 外部計画レビュー 3 巡目（`ce4decbe` の確認）が阻害なしで凍結を推奨し、owner が会話で「凍結しよ」と承認した。
 - risk: `high`（program の行は `normal`。A1 が上げた。理由は §2.3 の D-8）
 - owner: root（依頼者）
@@ -20,9 +20,9 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（risk: high なので独立レビューと証拠の監査を行う）
 - 引継ぎ票:
-  - **次の Phase・役割:** 動作確認（Phase B は完了。§6）→ 発見 C ＋ 独立レビュー → 判定 C → 証拠の監査（risk: high なので全工程）。進行役（orchestrator）が担当を起こして回し、各 Phase の記録を本書と PR に残す。進行役の手順は 3 から続ける。動作確認の driver は `tools/s44b6-samplegame-prefetch.ps1`（§6）。
+  - **次の Phase・役割:** 発見 C ＋ 独立レビュー（Phase B と動作確認は完了。§6。動作確認は期待との差が無く、B へ戻していない）→ 判定 C → 証拠の監査（risk: high なので全工程）。進行役（orchestrator）が担当を起こして回し、各 Phase の記録を本書と PR に残す。進行役の手順は 4 から続ける。case E の driver は `tools/s44b6-samplegame-prefetch.ps1`（§6）。
   - **Phase B が見つけた、凍結本文の読みに関わる事実（判定 C・証拠の監査は §6「新しい事実と分類」の 1 を先に読む）:** offline の fixture の索引の順は `group`・`u2`・`u1` で、本文の一部の括弧書き（AC-F2 (iii) の「u2」、AC-F6 (b) の「u1 の先読みの仕事が Failed」）と §5 の「索引の順が名前の順と同じ」は D-1 の順と合わない。B は D-1 のとおりに実装し、test は D-1 の順で同じ条件を確かめた（B 適応に分類）。
-  - **引き継ぐ commit:** この票を含む commit（A3 凍結版。SHA は PR #250 の状態ブロックの `引き継ぐ commit` 行と起動指示にある）。implementation base `92964fd6`。implementation head は §0 の欄（`未固定`）。
+  - **引き継ぐ commit:** この票を含む commit（動作確認の記録 commit。SHA は PR #250 の状態ブロックの `引き継ぐ commit` 行と起動指示で渡す）。implementation base `92964fd6`。implementation head は §0 の欄（`289d2c99`。この記録 commit は動かさない）。
   - **読む範囲:** 進行役は §0・§2・§3・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md)、[review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md)、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
     1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-prefetch`。PR #250 の状態ブロックの `引き継ぐ commit` が同じ SHA。§0 の A3 凍結記録・対象 revision・票の次担当 B を確かめる。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。
@@ -436,7 +436,24 @@ unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupply.cs:171:
 
 ### 動作確認
 
-未着手
+- 担当: Claude Opus 5.5（Anthropic）、B 以外の新しい session（実行担当）。合否は書かない。開始の照合: 渡された SHA `289d2c99` と HEAD が一致、作業 tree は clean、branch `claude/content-unit-prefetch`。他の `Unity.exe` は無かった（CIM）。
+- 対象 head: `289d2c994dbf93386aa6bc2492e724fa343a29fd`（implementation head）。コマンド: `pwsh -NoProfile -File tools/s44b6-samplegame-prefetch.ps1 -RunId r20261207-oc1 -Head 289d2c994dbf93386aa6bc2492e724fa343a29fd`（`Start-Process` で切り離し）。checkout X は基盤の既定（`osm-v\s44b6-X`、新規に作成）。driver の終了 0、3 case とも `base=ok`・`gitStatusSame=true`、Cleanup が管理する 3 file を戻した。
+- 証拠の場所（実行担当の手元。上げていない）: main checkout の `TestResults/scenario/s44b6/r20261207-oc1/`（`driver.jsonl`、`base/`、`evidence/E1/1/`・`evidence/E2E4/1/`、`notes/e1-batch-exit-stall-stop.md`）。外部 root `D:\ovr\s44b6\r20261207-oc1\`（origin・cache）。
+- **E1:** revision `20261207T135850218Z-c2d3aaa36a8d4ac7b7060f2281197eaa`（`indexSha256=caff19d9…`、`state=Released`、`exitCode 0`。単位は `common`・`OutGameScene`・`InGameScene`・`Season_Spring`）。batch の Unity は revision を書いた後（log の最後の書き込み 14:03Z）に終了の stall に入った（thread 1、CPU 時間が増え続けた）。Harness README の停止規則のとおり、command line が checkout X を指す・作成が run の開始より後・PID が `batch-start` の pid であることを確かめ、14:20Z に CIM の `Terminate` で止めた。基盤の record は `process-exit` を `exitCode 0`・`forced=false` と書くが、強制終了である（note に止めた時刻・PID・確かめた値）。既知の受容（§0）。
+- **E2E4 の生の観測**（記録器の index は E4 の停止の直前の全区間 `e4-before-stop-log-recorder.json`、count 24）:
+  - E2 の前の cache の listing: `files: []`。
+  - index 18 `[AppInit] Editor content directory first scene: scene=Title identity=… stable=True`（14:21:47.041Z）。
+  - index 19 `kind=Prefetch units=InGameScene state=Succeeded deliveredBytes=1245188 alreadyInstalled=0 queueMs=- acquireMs=398 verifyMs=119 handoffMs=- appendWaitMs=- sectionMs=- totalMs=517 registerCalls=0`（14:21:47.571Z）。
+  - index 21 `kind=Prefetch units=Season_Spring state=Succeeded deliveredBytes=5393110 alreadyInstalled=0 … acquireMs=1779 verifyMs=619 … totalMs=2398 registerCalls=0`（14:21:49.963Z）。記録器の全体で `kind=Prefetch` の行はこの 2 行だけ。
+  - E1 の `unit-InGameScene-transport.json` の `files[].size` の和 1,245,188（15 file）、`unit-Season_Spring-transport.json` は 5,393,110（171 file）。
+  - 先読みの待ち: `timedOut=false`（14:22:08.598Z に観測）。`ReadInstalledUnits`: 4 単位とも installed（`presence=Whole`）。
+  - 開始の操作の直前の記録器の件数 22（index 0〜21）。この区間の `kind=Request` の行は 0。開始の操作は 14:22:14.475Z に送った。
+  - 開始の操作の後: index 22 `kind=Request units=InGameScene state=Succeeded deliveredBytes=0 alreadyInstalled=1 queueMs=2 acquireMs=359 verifyMs=126 handoffMs=10 appendWaitMs=0 sectionMs=10 totalMs=507 registerCalls=1`、index 23 `kind=Request units=Season_Spring state=Succeeded deliveredBytes=0 alreadyInstalled=1 queueMs=0 acquireMs=1334 verifyMs=656 handoffMs=2 appendWaitMs=0 sectionMs=7 totalMs=1999 registerCalls=1`。
+  - `InGameSession` が Stable（probe 14:22:18.145Z）、`Spring_Cell_0_4` が Stable で record あり、revision `…c2d3aaa36a8d4ac7b7060f2281197eaa.u.Season_Spring`（probe 14:22:18.965Z）。`Spring_Lighting`・`PlayerScene` も record あり。
+  - 記録器の errors・exceptions・asserts: E4 の停止の直前の全区間で 0/0/0、停止の後の全体（count 25、index 24 は `Application quitting.`）でも 0/0/0。Warning は index 20 の DebugSocket の接続の失敗（DebugStudio を起動していない）の 1 行。
+  - E4: `ExitPlaymode` の後に Play が止まり、窓のある Editor は自然終了（`signaled=true`・`exitCode 0`・`forced=false`）。
+- **判定しない観測:** 初回 Scene の log → 2 つ目の先読みの log は 2.92 秒（記録器の時刻）。開始の操作 → `Spring_Cell_0_4` の Stable は probe の観測で 4.49 秒以内（probe の読みの時刻なので上限。季節に入る 2 つ目の要求の組の log は開始の操作の 3.09 秒後）。
+- 検証経路（§5）の期待との差: なし。B へ戻していない。未実施: なし。
 
 ## 7. Phase C
 
