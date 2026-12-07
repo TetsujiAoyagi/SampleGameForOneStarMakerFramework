@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-6。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PREFETCH` に決めた）
-- status: `判定 C`（読むレビューが完了。阻害の指摘なし。次は判定 C）
+- status: `証拠の監査`（判定 C 1 巡目が完了。次は証拠の監査）
 - branch: `claude/content-unit-prefetch`（`develop` の `92964fd6` から切った。PR の base は `develop`）
 - implementation base commit: `92964fd6`（`develop`、2026-12-07。S4-4b-5 のマージの後）
 - implementation head commit: `289d2c994dbf93386aa6bc2492e724fa343a29fd`
@@ -17,12 +17,12 @@
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の登録」の「単位の追加」（先読みと記録）、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7（起動の後の先読みの開始）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（先読みのある Play の待ちの内訳）、program §5.3 と §8 の S4-4b-6 の行
 - Phase A snapshot の取得案内・状態: 不要（A3 の時点に機械向けの期待値 file・合成 fixture の file・script は無い。判定 C の照合 script は「判定 C の offline 実行」で、A3 で凍結するのは §5 の合成の場合 C-1〜C-6 の条件と期待する答え（本文）だけ。判定 C はその本文から合成の record を作って script を一度通してから原記録へ当てる）
 - Phase B result snapshot の取得案内・状態: 未生成（B は stage を使わず、実装は commit で固定した。T1 の生の結果は B の手元の `TestResults` にあり、判定の証拠にはしない）
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 判定 C 1 巡目の実行の bundle と判断担当の照合 script はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-judgement-c-run-1`・`content-unit-prefetch-judgement-c-scripts-1`）
 - C' blind bundle の取得案内・状態: 独立レビュー 1 巡目の blind 入力はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-independent-review-1`）。証拠の監査の blind bundle は未生成
 - 引継ぎ票:
-  - **次の Phase・役割:** 判定 C（Phase B・動作確認・発見 C 1 巡目・独立レビュー 1 巡目は完了。§6〜§8。読むレビューに阻害の指摘は無く、B へ戻していない。単位の順の読み方は §7 の DR-1）→ 証拠の監査（risk: high なので全工程）。進行役（orchestrator）が担当を起こして回し、各 Phase の記録を本書と PR に残す。進行役の手順は 6 から続ける。case E の driver は `tools/s44b6-samplegame-prefetch.ps1`（§6）。
+  - **次の Phase・役割:** 証拠の監査（Phase B・動作確認・発見 C 1 巡目・独立レビュー 1 巡目・判定 C 1 巡目は完了。§6〜§8。B へ戻していない。単位の順の読み方は §7 の DR-1）。進行役（orchestrator）が担当を起こして回し、各 Phase の記録を本書と PR に残す。進行役の手順は 7 から続ける。case E の driver は `tools/s44b6-samplegame-prefetch.ps1`（§6）。
   - **Phase B が見つけた、凍結本文の読みに関わる事実（判定 C・証拠の監査は §6「新しい事実と分類」の 1 を先に読む）:** offline の fixture の索引の順は `group`・`u2`・`u1` で、本文の一部の括弧書き（AC-F2 (iii) の「u2」、AC-F6 (b) の「u1 の先読みの仕事が Failed」）と §5 の「索引の順が名前の順と同じ」は D-1 の順と合わない。B は D-1 のとおりに実装し、test は D-1 の順で同じ条件を確かめた（B 適応に分類）。
-  - **引き継ぐ commit:** この票を含む commit（読むレビューの記録 commit。SHA は PR #250 の状態ブロックの `引き継ぐ commit` 行と起動指示で渡す）。implementation base `92964fd6`。implementation head は §0 の欄（`289d2c99`。この記録 commit は動かさない）。
+  - **引き継ぐ commit:** この票を含む commit（判定 C の記録 commit。SHA は PR #250 の状態ブロックの `引き継ぐ commit` 行と起動指示で渡す）。implementation base `92964fd6`。implementation head は §0 の欄（`289d2c99`。この記録 commit は動かさない）。
   - **読む範囲:** 進行役は §0・§2・§3・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md)、[review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md)、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
     1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-prefetch`。PR #250 の状態ブロックの `引き継ぐ commit` が同じ SHA。§0 の A3 凍結記録・対象 revision・票の次担当 B を確かめる。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。
@@ -477,6 +477,40 @@ unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupply.cs:171:
   - §5 の「名前の順の誤りは test では殺せない」は、offline の fixture では成り立たない（索引の順が名前の順と違い、AC-P1 (a) の順の assert が殺す）。実機の case E では殺せないので、構造レビューでの照合は残す。
 - 理由: 文言どおりの読み（`u1` が予算で失敗する、file の並びの順で仕事が走る）は、D-1（凍結）に従う実装では起きない。文言どおりに満たす実装は D-1 と S1 に違反する。受け入れ条件は最低条件 S1 の詳細で、S1 と D-1 は「索引の順」で一致しているので、どの実装の合否も、凍結文の全体（S1・D-1 と AC）に照らした合否から変わらない。確かめる性質（先読みが空きを使い、次に bytes を足す先読みが何も消さずに予算で失敗し、要求の確保は先読みが新しく入れた単位だけを回収して前からあった `u2` を残す）は変えない。
 - 異議の出口: 判定 C・証拠の監査は、この読みが凍結条件の意味・合否を変えていることを示せれば異議を出せる。その時は進行役が止まり、Phase A の revision として owner に返す。
+
+### 判定 C 1 巡目（対象 head `289d2c99`、引き継いだ commit `ff45c857`、2026-12-07〜08）
+
+- 担当: 実行担当と判断担当を別の session にした。どちらも Claude Opus 5.5 の新しい session（B・動作確認・発見 C・独立レビューと同じ系列。`独立性制約あり`。共通の盲点がありうる）。判断担当には発見 C・独立レビューの会話を渡していない。判断担当は Unity を実行していない。
+- 結論: **GO**。全ての軸（P・F・O・E・構造・機械検査）が「成り立つ」。戻し先なし。DR-1 への異議なし。
+- 証拠: 実行担当の bundle（294 file、ローカル固定済み（未昇格）。取得案内 `content-unit-prefetch-judgement-c-run-1`）と、判断担当の照合 script・合成の record・結果の全文（ローカル固定済み（未昇格）。取得案内 `content-unit-prefetch-judgement-c-scripts-1`）。判断担当は fetch の packageSha256 と 294 file の hash を照合し、不一致 0。
+- (a) 全 EditMode 回帰 1 回（main checkout の `ff45c857`。head との差は HANDOFF だけで有効）: total 3586・passed 3510・failed 0・inconclusive 25（全て `SampleGame.Tests.Rendering.Vfx` の既知の受容）・skipped 51（名指しの test は 0）。`ContentUnitPrefetchTests` 24 case と AC-F3 の 3 class（Demand 33・StartupInstall 12・OverlayStartup 12）は全て `Passed`。XML の完成の後に終了の stall。停止規則で止めた。
+- (b) M の patch（捨てる detached worktree、`289d2c99`）: 共用の基準 run は 24/24 `Passed`。判定 C の列の 12 件（M-1・3・4・6・7・8・9・13・15・18・20・22）は、どれも `ContentUnitSupply.cs` だけを変えて compile error 0。名指しの test は全て `Failed` だった。
+  - class 全体の run では、M-1 と M-4 の verify に前の test の後始末の欠けによる連鎖（already registered）が混ざった。そのため 1 件ずつの run（XML の total 1）を足して確かめ、そちらでも全て `Failed`。
+  - `[Timeout]` で落ちたもの: M-1・3・4・7・18。assert で落ちたもの: M-6・8・9・13・15・22。
+  - M-20 は `:404` の `Records.Single()` の例外で落ちた。log は、追い出せる先読みが `u2` を消して `group` を入れ、`u2` の先読みが `Failed` になった事を示す。AC-F5 (b) の数の確かめそのものなので、殺したと読む。
+  - M-6 の形: 製品は停止の後の先読みを 2 つの仕組みで防いでいる（worker の `_stopped` の確かめと、`Stopped` でも立つ `_prefetchHalted`）。そこで両方を停止の分岐の中だけで外した。判断担当は、M-6 の文どおりの誤りを作る最小の形で、M-5 を混ぜていないと判断した。
+  - M-13 の注記: 文は「要求が登録した単位の先読みが `Failed`」と予想したが、実際は `u1` の先読みが余分な `Succeeded`（AlreadyInstalled）になった。AC-P3 (c) が状態に関係なく殺すので、判定は変わらない。
+- (c) 実機の case E 1 回（`r20261207-jc1`）: 3 case とも base ok。E1 の batch は revision を出した後に終了の stall に入り、停止規則で止めた。照合 script（git の外）は C-1〜C-6 の 6/6 で凍結の期待と一致した後、原記録で AC-E1 (a)〜(h) を全て満たした。
+  - (a) 初回 Scene [18] の後に、[19] `InGameScene`・[21] `Season_Spring` の先読み。
+  - (b) bytes が transport.json と一致。
+  - (c) 開始の前の Request 0。
+  - (d) 2 Scene が Stable。
+  - (e) 要求の行 [22]・[23] が `deliveredBytes=0` で、段の欄は全て値あり。
+  - (f) 0/0/0。
+  - (g) identity が一致。
+  - (h) E2 の前の cache は空。
+- 構造: AC-O2 の検索を head で流し直した（`StartPrefetch(` の呼び手は :513、供給の口の呼び手は :399 で各 1 か所）。D-1 は `ContentUnitSupply.cs` :292-306、D-3 は :274、D-10 は :349・:403・:409・:413。発見 C の記録の殺す assert の行を head で確かめた。
+- 機械検査: `contract-audit` errors 0・warnings 0、`docs-audit` errors 0（warnings 2 件は他の HANDOFF の既存の物）。
+- DR-1: 異議なし。文言どおりの順を満たす実装は S1・D-1 に違反するので、GO になる実装の集合は変わらない。AC-E1 は SampleGame の順がどちらの読みでも同じなので影響しない。
+- 判定しない観測（Phase D で報告）:
+  - 初回 Scene → 2 つ目の先読みは約 2.86 秒。
+  - 開始の操作 → 季節に入る要求の組の log は約 2.94 秒。
+  - `Spring_Cell_0_4` の Stable は約 4.54 秒以内。
+  - この case は先読みが済んでから操作するので、普段の Play で何秒縮むか、直後に操作した時に遅くならないかは示さない。
+- 残存リスク（担当の記録）:
+  - M の検査は、patch の 1 つの形が名指しの test で落ちることを示すだけ。M-20 の「`MakeRoom` が引数を無視する」形は流していない。
+  - 回収の列の削除が lease で拒まれた時の量は test していない。
+  - 各 run の `applied.diff` の日本語の comment が化けて保存された。code の行が在ることは判断担当が確かめた。
 
 ## 8. Phase C'
 
