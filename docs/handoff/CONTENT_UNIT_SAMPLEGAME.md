@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-5。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_SAMPLEGAME` に決めた）
-- status: `A`（A3 統合案の外部計画レビュー 2 巡目の反映版。owner の凍結の判断待ち。未凍結）
+- status: `B`（Phase A revision 1 を凍結。次は Phase B）
 - branch: `claude/content-unit-samplegame`（`develop` の `9ed15527` から切った。PR の base は `develop`）
 - implementation base commit: `9ed15527`（`develop`、2026-12-07。S4-4b-7 のマージの後）
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 承認者 owner（root）、2026-12-07、対象 Phase A revision 1（A3 統合案に外部計画レビュー 1 巡目・2 巡目の指摘と 3 巡目の非阻害のメモを反映した本文。§5.1）。根拠: 外部計画レビューの 3 巡目（`4e9ae15f` の確認）が「追加の阻害事項なし。owner の凍結判断に進んでよい」とし、owner が会話で「コメント来たので確認して それ終わったら凍結しよ」と指示した。凍結版の commit はこの記録を含む commit（SHA は票の外で渡す）
 - risk: `normal`（program の行のまま。§2.3 の D-8 に理由）
 - owner: root（依頼者）
 - created: 2026-12-07
@@ -20,11 +20,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割と作業: owner の凍結の判断（外部計画レビューは 2 巡で完了: 前巡の阻害が閉じ、修正差分に新しい阻害が無い）。凍結の後、進行役が凍結記録と次担当 B を書いた凍結版を commit する。
-  - 読む範囲: 既定どおり（Phase A は全節）。
-  - 必要な権限: なし（読むだけ）。
-  - 停止規則: owner の凍結の前に Phase B へ入らない。
-  - 引き渡さないもの: なし（外部計画レビューは本書と PR を読んでよい）。
+  - 次の Phase・役割と作業: Phase B（実装）。§4 の順に実装し、T0・T1（§5 の起点 filter）を流し、§6 に実装の結果と「AC の小項目 → test の完全名（TestCase ごと）→ 名指しの M を殺す assert の行」の対応表、AC-L3 (i) の所要、probe の疎通の結果（eval から probe の型を参照できたか、開始の操作を送れたか）を書いて commit し、出口で動作確認（§5 の検証経路の E1〜E4 を 1 回。B の session が行ってよく、観測は判定の入力にしない）を行って §6 の「動作確認」に記録する。初期の Cell の名前と record の `acquisition.state` の成功の字面は動作確認で写す。続く Phase は発見 C（構造・契約のレビュー）と判定 C（検証）。独立レビューと証拠の監査は省略（risk: normal）。
+  - 引き継ぐ commit: この票を含む commit（凍結版。SHA は起動指示で渡す。PR がある間は PR の状態ブロックの `引き継ぐ commit` 行）。implementation base `9ed15527`、implementation head は B が固定する。
+  - 読む範囲: 既定どおり（Phase B は §0〜§5）。
+  - 必要な権限: Unity の Editor の操作（probe の疎通と動作確認の窓のある Editor、`tools/unity-editor.cmd`）、T1 の Unity の EditMode の実行（A3 で起点 filter を凍結したので B が流してよい）、動作確認の batch の実 build（`SampleGameUnitReleaseBatch`）。資格情報は要らない。
+  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たれば止めて Phase A へ戻す（設計判断を増やさない）。季節に入る操作は D-6 の受付の定義で読み、受付に至らない操作の手段の不成立だけを B 適応で選び直す。Unity の実行は直列。push は publish-and-history.md の公開点に従う。
+  - 引き渡さないもの: なし。
 
 ### 実測の方法
 
@@ -304,7 +305,7 @@
   - **E3（季節に入る）:** probe で `IsSceneStable("Title")` と `start-button` の在りかを上限（120 秒）まで読み直し、揃ったら probe の開始の操作を 1 回だけ送る（受付。probe が送った時刻を返す。送り直さない）。その後、probe で `IsSceneStable("InGameSession")`・`IsSceneStable("Spring_Cell_0_4")`・installed の真偽・`GetContentLoadRecord` の 3 つ（`Spring_Cell_0_4`・`Spring_Lighting`・`PlayerScene`）を上限（各 120 秒）まで読み直す。driver は `SwitchScene` も `AddScene` も送らない（D-6）。
   - **E4（停止）:** `EditorApplication.ExitPlaymode()` を送り、`-QuietMs` の後に Play の状態が止まったことを読む eval で確かめ、probe の `StopLogRecorder()` で記録器を外して中身を取り、Editor.log の区間と一緒に退避する。Editor を基盤の adapter で閉じる。
   - **Error の数え方:** probe の記録器（D-5）の `LogType` が `Error`・`Exception`・`Assert` の記録を区間ごとに数える。除くのは `Failed to handle /api/exec request: Main thread operation timed out`（eval を移行中に送った時の既知の行。[実測の事実](../../.agents/skills/osm-unity-editor/references/editor-eval-facts.md)）の 1 句だけ。Editor.log の文字列の grep では数えない（正常な行にも `errors=0` が出る）。
-  - **保存する証拠:** E1〜E4 の record（送る eval の code・時刻・原応答、読む eval の応答）、Editor.log の区間と offset、probe の記録器の中身、batch の log、`last-unit-result.json`、取得元の root の head・索引・各単位の `transport.json`・`units.json` の写し、D-7 の (a)〜(d) の集計の出力。対象 head は検証用の worktree の HEAD。判定 C は evidence bundle で受け渡す。
+  - **保存する証拠:** E1〜E4 の record（送る eval の code・時刻・原応答、読む eval の応答）、Editor.log の区間と offset、probe の記録器の中身、batch の log、`last-unit-result.json`、取得元の root の head・索引・各単位の `transport.json`・`units.json`・`preflight.json` の写し、D-7 の (a)〜(d) の集計の出力（外部計画レビュー 3 巡目の非阻害のメモ。今の run の成果物を退避するだけで、新しい run は要らない）。対象 head は検証用の worktree の HEAD。判定 C は evidence bundle で受け渡す。
   - **担当:** 動作確認は Phase B の session が出口で 1 回行ってよい（観測は判定の入力にしない）。判定 C の実行担当が判定の run を 1 回取る。
 - 未知の操作経路の疎通結果と、必要な検証支援・確認地点:
   - 実際の Play ボタン（`EnterPlaymode` の eval）で製品の initializer を走らせる経路: 既知（S4-3a・S4-3d の driver が同じ形で通した）。
