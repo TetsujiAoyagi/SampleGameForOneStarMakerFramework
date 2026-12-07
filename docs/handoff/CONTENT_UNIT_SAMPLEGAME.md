@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-5。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_SAMPLEGAME` に決めた）
-- status: `D`（判定 C 完了（§7）。次は Phase D の owner のマージの判断。）
+- status: `B`（判定 C の後の外部実装レビューの P1 を採り、B の差し戻しの修正（3 巡目）へ戻した（§7）。）
 - branch: `claude/content-unit-samplegame`（`develop` の `9ed15527` から切った。PR の base は `develop`）
 - implementation base commit: `9ed15527`（`develop`、2026-12-07。S4-4b-7 のマージの後）
 - implementation head commit: `21d2f12e6e4848f8d9e2b17da76a145c0eade6e4`（差し戻しの修正 2 巡目。前の head は `f970eb17`、`50abf0eb`）
@@ -20,8 +20,8 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の実行担当の bundle 1 と判断担当の照合 1 の 2 つ。取得案内は owner の手元の取得案内の置き場（git 管理外）にあり、判断担当が別 session で取得と閲覧を確かめた。
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - **次の Phase・役割:** Phase D（owner のマージの判断と、保存・引渡しの確認、harvest）。進行役は判定 C の記録と PR の状態ブロックの更新で止まった。独立レビューと証拠の監査は省略（risk: normal）。進行役の手順と担当の起こし方の下の項は、ここまでの経過の記録として残す。
-  - **引き継ぐ commit:** この票を含む commit（判定 C の記録 commit。SHA は PR #249 の状態ブロックの `引き継ぐ commit` 行にある）。implementation base `9ed15527`。implementation head は §0 の欄。
+  - **次の Phase・役割:** Phase B の差し戻しの修正（3 巡目。§7 の外部実装レビューの P1）。修正は 1 commit（製品の `ContentUnitStartup` の (a) の catch と remarks、AC-S1 (a) の test と §6）で、T1 は startup・registration の関連の filter（`ContentUnitStartupInstallTests` と保留の巻き戻しの既存の test）を流し、§6 に修正と理由を書き、票を発見 C の修正差分の確認へ向けて commit する（push はしない）。その後、進行役が発見 C に修正差分を読ませ、判定 C の判断担当が取り直しの範囲を決め、判定 C まで CLI で担当を起こして進める。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行う。
+  - **引き継ぐ commit:** この票を含む commit（外部実装レビューの採否の記録 commit。SHA は進行役の起動指示で渡す。PR #249 の状態ブロックの `引き継ぐ commit` 行にもある）。implementation base `9ed15527`。implementation head は §0 の欄。
   - **読む範囲:** 進行役は §0・§2・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
     1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-samplegame`。PR #249 の状態ブロックの `引き継ぐ commit` が同じ SHA。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。この project を開いている Editor があれば Unity の batch は失敗するので、その時は待つ。
@@ -537,6 +537,13 @@
   - AC-M1（大小は合否にしない）: (a) 祖先の root の asset を子の閉包に持つ形 111 件（全て Season_Spring の root が InGameScene の `DemoCellLit.mat` を参照）、(b) 単位の間で同じ path で bytes の違う file は `BuildManifestHash.txt` の 1 件、(c) 単位ごとの build の所要と bytes（bootstrap の組は全体の 0.2803）、(d) common に入った定義の asset 446 件、`duplications` 1 件。
 - 記録だけ（判定を変えない）: E3 の Editor.log の区間は 0 bytes（game が log を出していない。AC-P3 は Editor.log を使わない）。Editor.log の `ObjectDisposedException` は E4 の区間の後の Editor の終了の時の物で区間の外。
 - 証拠: 実行担当の bundle と判断担当の照合 script（本体と出力）は task `content-unit-samplegame` で `evidence stage` 済み（locality `local`）。判断担当が別 session で fetch し、222 件の hash を照合した。取得案内は owner の手元の取得案内の置き場（git 管理外）にある 2 つ（判定 C の bundle 1、判断担当の照合 1）。
+
+### 外部実装レビュー（`dfca11a9`、implementation head `21d2f12e`）と進行役の採否
+
+- 外部レビュー（PR #249 のコメント、owner が依頼。静的に差分と関連 code・記録を読んだ物）は本筋の GO を支持し、P1 を 1 件出した。
+- **P1（採る。阻害として B へ戻す、3 巡目）:** install の段の失敗の後始末の close も失敗した時（`ContentUnitStartup.Install` の 1 つ目の catch）、session の持ち主が居なくなる。進行役が code で確かめた事実: `InstallContentDirectory` が投げたので `AssetManagement` は session を持たず、`onInstalled` の前なので initializer も持たない（`AbstractApplicationInitializer` の起動の失敗の後始末は `_contentDirectorySession != null` が条件）。`ContentDirectorySession.CloseNow` は解除の失敗を `_closeFailure` に残すだけで、`CloseNowForPlayStop` や登録の途中の失敗のように `DeferRollback` へ預けないので、残った登録を誰も再試行しない。AC-S1 (a) の test が `ContentRevisionGate._registration` を reflection で外し GC に頼るのはこの穴のため。この形は base から在る（以前は close の失敗が元の例外を置き換えていた）が、このスライスが足した remarks の「残った登録の片付けと再試行は呼び手の Play の停止が受け持つ」は (a) では事実と違う。供給の段（2 つ目の catch）は、close の失敗で `AssetManagement` が directory を持ち続け、Play 停止の `CloseNowForPlayStop` が `DeferRollback` へ預けるので穴は無い。
+- 採否の根拠: 直し方（(a) の close が失敗した時に既存の保留の巻き戻しの経路へ預ける）は凍結条件の観測（I3、AC-S1 (a) の 3 点）と単独の失敗の結果を変えず、§4 の Phase A へ差し戻す条件に当たらない。B 適応で直す。test は private の gate の改変と GC に頼らず、再試行で解除が通り次の登録が通る事を確かめる形にする。
+- 非阻害（harvest の時に確かめる）: 実測の値（起動の組 28.03%、common の定義 446、複製 1、同名・異 bytes の file 1 件）は shader の描画を示さないので S4-4b-9 の問いを保ち、S4-4b-6 の入力にする。evidence は local の固定で未昇格なので Phase D の引渡しの確認を行う。
 
 ## 8. Phase C'
 
