@@ -287,9 +287,9 @@ namespace OneStarMaker.Runtime
         /// contentSet・revision・target の違い、<c>content:buildIdentity</c> が索引の revision と違う、組の単位の欠け）は何も登録しない。
         /// install の前の失敗は session を閉じ、install の後の失敗（供給の作成・付けの失敗）は AssetManagement ごと閉じる
         /// （AssetManagement が閉じた session を握り続けない）。この 2 つの後始末の close が失敗しても、投げるのは元の失敗のままで、
-        /// close の失敗は Error の log に 1 行残す（元の失敗の診断を失わない）。残った登録の片付けと再試行は、install の前の失敗では
-        /// session が誰にも渡っていないので、ここで次の登録の前の巻き戻しの再試行へ預ける（予約は解除が通るまで gate に残る）。install の後の
-        /// 失敗では AssetManagement が directory を持ち続け、呼び手の Play の停止が同じ再試行へ預ける。
+        /// close の失敗は Error の log に 1 行残す（元の失敗の診断を失わない）。どちらの段の失敗も <paramref name="onInstalled"/> の前で
+        /// 呼び手は session を持たないので、残った登録の片付けと再試行はここで次の登録の前の巻き戻しの再試行へ預ける（予約は解除が通るまで
+        /// gate に残る）。install の後の失敗では AssetManagement の directory も外す（呼び手の後始末は AssetManagement の directory を閉じない）。
         /// <para>
         /// 上書きの設定がある時は、(1) bootstrap の組の登録・install・供給の後に <paramref name="onInstalled"/> を呼び、(2) 設定の単位から
         /// bootstrap の組を除いた単位を値の順に供給で足して待ち（祖先は供給が足す。cache にあれば取得元を開かない）、最後に上書きの層を足す
@@ -365,7 +365,15 @@ namespace OneStarMaker.Runtime
             {
                 try { await assetManagement.CloseContentDirectoryAsync(); }
                 catch (Exception cleanupException)
-                { UnityEngine.Debug.LogError($"[AppInit] Content directory cleanup after unit supply failure failed: {cleanupException}"); }
+                {
+                    UnityEngine.Debug.LogError($"[AppInit] Content directory cleanup after unit supply failure failed: {cleanupException}");
+                    // close が投げると AssetManagement は directory を持ち続けるが、onInstalled の前なので呼び手はこの session を持たず、
+                    // 呼び手の起動の失敗の後始末と Play 停止は AssetManagement の directory を閉じない。ここで手放すと解除できなかった
+                    // 登録の持ち主が居なくなるので、1 つ目の catch と同じ経路（未解除の層からもう 1 度解除し、失敗なら予約を gate に
+                    // 残したまま次の登録の前の再試行へ預ける）で持ち主を引き渡し、AssetManagement からも外す。この経路は投げない
+                    // （供給は close の BeginStop で止まっていて、eviction は onInstalled の前の load の無い cache を走査するだけ）。
+                    assetManagement.CompleteContentDirectoryPlayStop();
+                }
                 throw;
             }
             onInstalled?.Invoke(session);

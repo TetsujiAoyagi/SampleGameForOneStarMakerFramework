@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-5。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_SAMPLEGAME` に決めた）
-- status: `B`（判定 C の取り直しの後の外部実装レビュー 2 回目の P1 の残りを採り、B の差し戻しの修正（4 巡目）へ戻した（§7）。）
+- status: `C`（外部実装レビュー 2 回目の P1 の残り（供給の段の二重失敗）の差し戻しの修正（4 巡目）を終え（§6）、発見 C の修正差分の確認へ渡す。）
 - branch: `claude/content-unit-samplegame`（`develop` の `9ed15527` から切った。PR の base は `develop`）
 - implementation base commit: `9ed15527`（`develop`、2026-12-07。S4-4b-7 のマージの後）
-- implementation head commit: `95c5578e17f350eeaacd1fe535e2d4331e3a60f2`（差し戻しの修正 3 巡目。前の head は `21d2f12e`、`f970eb17`、`50abf0eb`）
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 承認者 owner（root）、2026-12-07、対象 Phase A revision 1（A3 統合案に外部計画レビュー 1 巡目・2 巡目の指摘と 3 巡目の非阻害のメモを反映した本文。§5.1）。根拠: 外部計画レビューの 3 巡目（`4e9ae15f` の確認）が「追加の阻害事項なし。owner の凍結判断に進んでよい」とし、owner が会話で「コメント来たので確認して それ終わったら凍結しよ」と指示した。凍結版の commit はこの記録を含む commit（SHA は票の外で渡す）
 - risk: `normal`（program の行のまま。§2.3 の D-8 に理由）
 - owner: root（依頼者）
@@ -20,8 +20,8 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の実行担当の bundle 1（`21d2f12e`）と bundle 2（`95c5578e` の取り直し）、判断担当の照合 1・照合 2 の 4 つ。取得案内は owner の手元の取得案内の置き場（git 管理外）。bundle 1・bundle 2・照合 1 は別 session の取得と閲覧を確かめた。照合 2 の別 session での取得は未確認。
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - **次の Phase・役割:** Phase B の差し戻しの修正（4 巡目。§7 の「外部実装レビュー 2 回目」の P1 の残り）。修正は 1 commit（製品の `ContentUnitStartup` の 2 つ目の catch と remarks、AC-S1 (b) の test と §6）で、T1 は startup・registration の関連の 7 class を流し、§6 に修正と理由を書き、票を発見 C の修正差分の確認へ向けて commit する（push はしない）。その後、進行役が発見 C に修正差分を読ませ、判定 C の取り直し（範囲は判断担当が決める）まで CLI で担当を起こして進める。B と発見 C の巡はこれで上限の 4 巡目。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行う。
-  - **引き継ぐ commit:** この票を含む commit（外部実装レビュー 2 回目の採否の記録 commit。SHA は進行役の起動指示で渡す。PR #249 の状態ブロックの `引き継ぐ commit` 行にもある）。implementation base `9ed15527`。implementation head は §0 の欄。
+  - **次の Phase・役割:** 発見 C（4 回目。差し戻しの修正（4 巡目）の修正差分 `95c5578e..<この票を含む commit>` だけを読み、§7 の「外部実装レビュー 2 回目」の P1 の残り（供給の段の二重失敗）が閉じたかと新しい阻害の有無を返す）。B の 4 巡目の修正の内容と理由は §6「差し戻しの修正（4 巡目）」。前の implementation head は `95c5578e`（その前は `21d2f12e`、`f970eb17`、`50abf0eb`）。B と発見 C の巡はこれで上限の 4 巡目なので、発見 C が阻害を返したら B へ戻さず、残る指摘と根拠を §7 に書いて owner に返す（§7 の採否の根拠）。収束したら判定 C の判断担当が[取り直し](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容)の範囲を決め、判定 C まで進行役が CLI で担当を起こして進める（下の進行役の手順の 5〜8）。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行う。
+  - **引き継ぐ commit:** この票を含む commit（B の差し戻しの修正（4 巡目）の commit で、implementation head も兼ねる。SHA は進行役の起動指示で渡す。進行役が push の後に PR #249 の状態ブロックの `引き継ぐ commit` 行へ書く）。implementation base `9ed15527`。implementation head は §0 の欄。
   - **読む範囲:** 進行役は §0・§2・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
     1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-samplegame`。PR #249 の状態ブロックの `引き継ぐ commit` が同じ SHA。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。この project を開いている Editor があれば Unity の batch は失敗するので、その時は待つ。
@@ -419,7 +419,7 @@
 - B 適応（凍結条件の合否を変えない実装の詳細。Phase A は再開しない）:
   - gateway に足した口は 2 つ（`AssetPathOf` と `IsMainAsset`）。§3 は 1 member と書くが、main asset かの判定を materializer の側に置かないと、fake の gateway の test で M-24 を殺せない（判定を Unity の実装に隠すと test が見られない）。差し戻しの条件の「gateway に口を足す以外の方法」には当たらない。
   - AC-S1 (a) の「元の例外そのもの」は `Is.SameAs` でなく、型（`InvalidOperationException`）・message・`InnerException` が null・stack trace に `InstallContentDirectory` で読む。install の段の例外は `AssetManagement` が作る instance で test は参照を受け取れず、Unity の Mono では `AppDomain.FirstChanceException` が届かなかった（T1 の 1 回目で確かめた）。close の失敗は `ContentDirectoryException` なので、置き換え・包み直しはどれかの assert が落ちる（M-13 を殺す）。(b) は `Is.SameAs(calls.Throw)` のまま。
-  - AC-S1 (a) の後始末: install の段で失敗し close も失敗した session は `Install` の中で失われて誰も持たず、登録の印と OS の read lease が process に残って後続の test を落とした（T1 の 1 回目で同じ class の 7 件が連鎖して落ちた）。初めは test の finally で reflection と GC の finalizer で片付けたが、これは製品の持ち主の穴で、差し戻しの修正（3 巡目）で製品を直して reflection と GC の片付けを消した（下の「差し戻しの修正（3 巡目）」）。(b) は `AssetManagement` が directory を持ったままなので、解除を通るようにして閉じ直す。
+  - AC-S1 (a) の後始末: install の段で失敗し close も失敗した session は `Install` の中で失われて誰も持たず、登録の印と OS の read lease が process に残って後続の test を落とした（T1 の 1 回目で同じ class の 7 件が連鎖して落ちた）。初めは test の finally で reflection と GC の finalizer で片付けたが、これは製品の持ち主の穴で、差し戻しの修正（3 巡目）で製品を直して reflection と GC の片付けを消した（下の「差し戻しの修正（3 巡目）」）。(b) は初め test の finally で解除を通るようにして手で閉じ直していたが、これも製品の持ち主の穴を補っていたので、差し戻しの修正（4 巡目）で製品を直して手の close を消した（下の「差し戻しの修正（4 巡目）」）。
   - AC-L1 の test は、§3 の外の `UnitTopology.cs` を変えず、test の file の中で `UnitTopology` の snapshot に合成の root `Map` の閉包と node の GUID を足して作り直す（`MapFixture`）。
   - probe の `start-button` は `UICommon` の `PanelRenderer` の root ではなく、`TitleView.Root`（public）から引く（`PanelRenderer` は root を公開しない。同じ element）。
   - driver の Play の入口の設定（経路 Built・RunPurpose）は、Editor を開く前の file の書き込みでなく、Editor の起動の後の eval で public の `EditorUserSettings.SetConfigValue` に書く（`EditorUserSettings.asset` の値は符号化されていて手で書けない）。選んだ base の記録は製品が書く file なので管理する file にしない（記録は cache root の key で引くので、run ごとの新しい cache root では前の記録に当たらない。E2 の前に有無と中身を証拠に残す）。pin の file があれば case を止める。
@@ -427,7 +427,7 @@
 - T0: `pwsh tools/contract-audit.ps1` 違反なし（errors=0 warnings=0、検査 1〜9）。`pwsh tools/docs-audit.ps1` 検査 1・2 違反なし（警告 3 件は既存の HANDOFF の §7・§8 の印で今回の差分と無関係）。新しい・編集した `.cs` は全て先頭が `#nullable enable`、`record` なし。driver と probe に `GetField(`・`GetMethod(`・`GetProperty(`・`BindingFlags`・`Type.GetType(` は 0 件。driver は Harness の driver の走査（`Get-DriverScanFindings` の禁止の command・型・文字列）に当たる語を持たない（offline test の一覧には足していない。その test は §3 の外）。Editor の compile は batch の起動（`-batchmode -quit`）で error 0。
 - T1（§5 の起点 filter そのまま、`pwsh tools/run-tests.ps1 -Filter '<起点 filter>'`）: 1 回目は 171 件中 10 件 Failed（AC-S1 (a) の test の不備と、その残りの登録の連鎖。製品の不成立ではない）。直した後の 2 回目は step `status=passed`・exit 0、XML total 171・passed 171・failed 0・inconclusive 0・skipped 0、root result `Passed`（process の所要 93.8 秒、XML の duration 44.0 秒）。
 - AC-L3 (i) の所要（T1 の 2 回目の XML の test の duration）: `EveryDeclaration_HasNoLayoutIssue` 6.96 秒（6 宣言、宣言ごとに実データの materialize・解決・合成）、`Layout_MatchesTheFolderTree` spring-full 1.15 秒・all-full 1.28 秒、`DirectReads_AreInTheBootstrapOrAncestorUnits` 1.14 秒、`EveryNodeCarriesItsDefinitionAsset` 0.81 秒。
-- AC の小項目 → test の完全名 → 名指しの M を殺す assert の行（行は差し戻しの修正 2 巡目の commit の file）:
+- AC の小項目 → test の完全名 → 名指しの M を殺す assert の行（行は差し戻しの修正 4 巡目の commit の file。4 巡目で動いたのは AC-S1 (b) の行だけ）:
 
   | AC の小項目 | test の完全名（TestCase） | 名指しの M → 殺す assert |
   |---|---|---|
@@ -444,7 +444,7 @@
   | AC-R1 終了コード | `SampleGame.Tests.Editor.Build.SampleGameUnitReleaseBatchTests.ExitCode_FollowsTheReleaseState`（`Released`・`Rejected`・`BuildFailed`・`PublishFailed`・`HeadFailed`・`Throws`）、`…LayoutIssue_ExitsThreeWithoutRelease`、`…MissingOrUnknownPurpose_ExitsTwo`（`Missing`・`NoValue`・`ValueIsOption`・`Unknown`） | M-8 → `SampleGameUnitReleaseBatchTests.cs` :66（HeadFailed）、M-9 → :81 |
   | AC-R1 request と結果 file | `…SampleGameUnitReleaseBatchTests.Released_PassesAUnitRequestAndWritesTheUnitResultFile` | M-10 → :121、M-11 → :131 の `ReadResult`（`last-unit-result.json` の存在）と :142-143、M-12 → :128 |
   | AC-S1 (a) | `OneStarMaker.Tests.Editor.Build.Units.ContentUnitStartupInstallTests.InstallFailure_WithCloseFailure_KeepsTheOriginalAndLogsTheClose` | M-13 → `ContentUnitStartupInstallTests.cs` :284（型が close の例外になる）、:285・:287 も落ちる、M-15 → :276 の `LogAssert.Expect`（log が無いと test の終わりに失敗）、M-20 → 殺せない（等価な変異。§7 の決定記録 N-1。:281 は close の試行だけを見る）。3 巡目の持ち主の引き渡し（M でない。外部実装レビューの P1）→ :291（保留の巻き戻し）・:292（予約が残る）・:297-298（次の登録の前の再試行で解除が通る）・:300 |
-  | AC-S1 (b) | `…ContentUnitStartupInstallTests.SupplyFailure_WithCloseFailure_KeepsTheOriginalAndLogsTheClose` | M-14 → :320、M-15 → :315、M-20 → 殺せない（同じく N-1。:319 は close の試行だけを見る） |
+  | AC-S1 (b) | `…ContentUnitStartupInstallTests.SupplyFailure_WithCloseFailure_KeepsTheOriginalAndLogsTheClose` | M-14 → :321、M-15 → :316、M-20 → 殺せない（同じく N-1。:320 は close の試行だけを見る）。4 巡目の持ち主の引き渡し（M でない。外部実装レビュー 2 回目の P1 の残り）→ :325（AssetManagement が directory を外す）・:326（保留の巻き戻し）・:327（予約が残る）・:332-333（次の登録の前の再試行で解除が通る）・:335 |
   | AC-S1 (c) | `…ContentUnitStartupInstallTests.InstallFailure_ClosesTheSessionAndLeavesNoReservation`、`…FailureAfterInstall_ClosesTheAssetManagementDirectory`（既存） | 変えていない |
 
   - M-17 の注: adapter は asset の型を知らない（snapshot は path と GUID だけ）ので、「SceneResource 型の asset は common」は path（`.asset`）で近似するしかなく、その近似は `SceneResourceWithoutNode` と `ScriptableObject` の case で落ちる。
@@ -512,6 +512,20 @@
 - T0: `pwsh tools/contract-audit.ps1` 違反なし（errors=0 warnings=0、検査 1〜9）。`pwsh tools/docs-audit.ps1` 検査 1・2 違反なし（警告 3 件は既存の HANDOFF の §7・§8 の印）。触った 2 本の `.cs` の先頭は `#nullable enable` のまま、`record` なし、test の file の reflection は 0 件になった。
 - T1（startup・registration の関連。`pwsh tools/run-tests.ps1 -Filter 'ContentUnitStartupInstallTests|ContentUnitOverlayStartupTests|ContentOverlaySessionTests|ContentUnitOverlaySessionTests|ContentUnitDemandTests|ContentDirectorySessionTests|PlayEntryUnitTransactionTests'`、main checkout。`ContentUnitStartup.Install` を呼ぶ test の class と保留の巻き戻しを assert する既存の test の class）: step `status=passed`・exit 0、XML total 138・passed 138・failed 0・inconclusive 0・skipped 0、root result `Passed`（XML の duration 238.9 秒）。Unity は自然に終わり、`Unity.exe` は残っていない。
 - 未実行: 修正の前の製品に新しい assert を当てて赤になる事の run（code では、`CompletePlayStop` が無いと保留が作られず :291 で落ちる）。全 EditMode 回帰と実機の case（判定 C。取り直しの範囲は判定 C の判断担当が決める）。動作確認は、driver・probe の変更が無く、変えた経路（起動の install の失敗と close の失敗が重なる時）は実機の case が通らないので対象なし。
+
+### 差し戻しの修正（4 巡目）
+
+- 担当: Phase B（Anthropic Claude Opus、CLI の別 session。2026-12-07）。引き継いだ commit `434d1ce2`。main checkout の branch `claude/content-unit-samplegame`。修正は 1 commit（この §6 と §0 の票を含む commit。implementation head は §0 の欄）で、push していない。前の implementation head は `95c5578e`。
+- 対象: §7 の「外部実装レビュー 2 回目」の P1 の残り（供給の段の失敗の後始末の close も失敗した時、`AssetManagement` が directory を持ったまま initializer に手放され、解除できなかった登録の持ち主が居なくなる）。変えた file は `ContentUnitStartup.cs`（§3 の file）と `ContentUnitStartupInstallTests.cs`（§3 の file）と本書だけ。
+- 製品の修正（`ContentUnitStartup.Install` の 2 つ目の catch）: `assetManagement.CloseContentDirectoryAsync()` が投げたら、今の Error の 1 行を残した後に `assetManagement.CompleteContentDirectoryPlayStop()` を呼び、元の例外を `throw;` で投げ直す。この既存の internal の口は、`AssetManagement` が持つ session の `CompletePlayStop()`（未解除の層からもう 1 度解除し、失敗すれば予約を gate に残したまま `DeferRollback` で次の登録の前の `RetryPendingRollback` へ預ける）を呼び、`AssetManagement` の `_contentDirectory` を外す。外部レビューの最小の修正候補そのもので、もう 1 つの案（initializer の終了の側が `AssetManagement` の保持の状態で回収する）は §3 の外の `AbstractApplicationInitializer.cs` を変え、単位でない目的 build の経路（N-11）にも触れるので採らない。
+- 理由: close が投げると `AssetManagement` は directory を持ち続けるが、`onInstalled` の前なので initializer の `_contentDirectorySession` は null で、起動の失敗の close も `ReleaseAll()` の中の `CompleteContentDirectoryPlayStop()` も通らず、`_assetManagement = null` で手放される（§7 の進行役の確認）。ここで持ち主を引き渡すと、呼び手の後始末が `AssetManagement` の directory を見ない今の形のままで登録が回収される。この経路は投げない: 供給は close の最初の `BeginStop` で止まっていて（`ContentUnitSupply.Stop` は 2 回目は何もしない）、eviction は `onInstalled` の前で load の無い cache を prefix で走査するだけ、`TryUnregisterAll` は失敗を戻り値で返し、`DeferRollback` は lock の中の代入だけ。よって元の例外を置き換えない。1 つ目の catch（3 巡目）と同じく try で包まない。
+- remarks: 「install の後の失敗では AssetManagement が directory を持ち続け、呼び手の Play の停止が同じ再試行へ預ける」は事実と違ったので、どちらの段の失敗も `onInstalled` の前で呼び手は session を持たないので、ここで次の登録の前の再試行へ預け、install の後の失敗では `AssetManagement` の directory も外す、に直した。3 巡目の記録の「2 つ目の catch は §7 のとおり穴が無い」と、§6 の B 適応の「(b) は解除を通るようにして閉じ直す」の誤りは、§7 の 2 回目の採否の記録と上の B 適応の項のとおり。
+- test（AC-S1 (b) の `SupplyFailure_WithCloseFailure_KeepsTheOriginalAndLogsTheClose`）: finally の「失敗の注入を外して手で close する」を本筋から外し、3 巡目の (a) と同じ形で続けて assert する: `AssetManagement` が session を握り続けない（:325）、保留の巻き戻しが在る（:326）、予約が gate に残る（:327）、解除が通るようにした後の次の登録（`fixture.Register("common")`）が保留の再試行の後に通り、保留が消える（:332）、失敗した供給の段が登録した 2 単位の解除が log にある（:333）、次の session の close の後に予約が残らない（:335）。finally は assert が途中で落ちた時に後続の test へ残さない片付けだけ（通った時は何もしない）。今の 2 点（close の試行 :320、同じ例外 `Is.SameAs` :321）と `LogAssert.Expect`（:316）は変えていない（M-14・M-15・M-20 の読みは同じで、行が 1 ずつ下がった）。section の見出しのコメント（後始末の close の失敗の登録を誰が解除し直すか）も事実に合わせた。
+- 凍結条件との関係: I3 と AC-S1 (a)(b)(c) の観測は変えず（(b) の観測を足しただけ）、close が成功する単独の失敗の結果は変わらない（`CompleteContentDirectoryPlayStop` は close が投げた時だけ呼ぶ）。状態・寿命・asmdef の依存・公開 API を足さず、既存の後始末の経路へ持ち主を渡すだけなので、§4 の Phase A へ差し戻す条件に当たらない（B 適応）。D-4 の所有・再試行の契約（U11 の (ao)）は変えていない。
+- T0: `pwsh tools/contract-audit.ps1` 違反なし（検査 1〜9）。`pwsh tools/docs-audit.ps1` 検査 1・2 違反なし（警告 3 件は既存の HANDOFF の §7・§8 の印）。触った 2 本の `.cs` の先頭は `#nullable enable` のまま、`record` なし、reflection なし。
+- T1（startup・registration の関連の 7 class、3 巡目と同じ filter。`pwsh tools/run-tests.ps1 -Filter 'ContentUnitStartupInstallTests|ContentUnitOverlayStartupTests|ContentOverlaySessionTests|ContentUnitOverlaySessionTests|ContentUnitDemandTests|ContentDirectorySessionTests|PlayEntryUnitTransactionTests'`、main checkout）: step `status=passed`・exit 0、XML total 138・passed 138・failed 0・inconclusive 0・skipped 0、root result `Passed`（XML の duration 239.0 秒、process 282 秒）。Unity は自然に終わり、`Unity.exe` は残っていない。
+- 修正の前の製品で赤になる事の確かめ（追加の観測。判定の入力にしない）: main checkout の working tree で 2 つ目の catch の `CompleteContentDirectoryPlayStop()` の 1 行だけを一時的に消し、`OneStarMaker.Tests.Editor.Build.Units.ContentUnitStartupInstallTests` を 1 回流した: total 12・passed 11・failed 1、落ちたのは `SupplyFailure_WithCloseFailure_KeepsTheOriginalAndLogsTheClose` だけで、:325（`Expected: False But was: True`、`AssetManagement` が session を握り続ける）。finally の片付けで同じ class の後続の 11 件は通った。終わった後に file を修正の後の bytes へ戻した（commit の file は T1 で流した物と同じ）。
+- 未実行: 全 EditMode 回帰と実機の case（判定 C。取り直しの範囲は判定 C の判断担当が決める。外部レビューは成功の経路の E1〜E4 と全回帰のやり直しを求めていない）。動作確認は、driver・probe の変更が無く、変えた経路（起動の供給の段の失敗と close の失敗が重なる時）は実機の case が通らないので対象なし。
 
 ## 7. Phase C
 
