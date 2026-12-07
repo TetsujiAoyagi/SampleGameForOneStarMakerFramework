@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-5。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_SAMPLEGAME` に決めた）
-- status: `C`（発見 C は 2 回目で収束（§7）。次は判定 C。）
+- status: `D`（判定 C 完了（§7）。次は Phase D の owner のマージの判断。）
 - branch: `claude/content-unit-samplegame`（`develop` の `9ed15527` から切った。PR の base は `develop`）
 - implementation base commit: `9ed15527`（`develop`、2026-12-07。S4-4b-7 のマージの後）
 - implementation head commit: `21d2f12e6e4848f8d9e2b17da76a145c0eade6e4`（差し戻しの修正 2 巡目。前の head は `f970eb17`、`50abf0eb`）
@@ -17,11 +17,11 @@
 - harvest to: [18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md) §4「単位に分けた build」（SampleGame の宣言、SceneResource の定義の asset の持ち主）と「単位に分けた revision を出す入口」、[27 章](../../unity/Assets/Docs/Architecture/27-folder-structure.md) §3（軸 B と配布の単位の関係）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の供給元」（host の規約を SampleGame で満たした事実）、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7（起動の失敗の後始末）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（SampleGame の単位の build と Play）、program §8 の S4-4b-5・S4-4b-8・S4-4b-9 の行・§5.3 の結論・§9.1 の利用者表
 - Phase A snapshot の取得案内・状態: 不要（A3 凍結 script・機械向けの期待値 file を置かない。offline の軸の答えは test の結果と §5 の誤った実装の patch の検査、実機の軸の答えは §5 の case の record で、期待は本文の規則から判定 C が導く）
 - Phase B result snapshot の取得案内・状態: 未生成（B は stage しない。T1 の生の出力は §6 に要約し、原本は main checkout の ignore される `TestResults/` にある）
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の実行担当の bundle 1 と判断担当の照合 1 の 2 つ。取得案内は owner の手元の取得案内の置き場（git 管理外）にあり、判断担当が別 session で取得と閲覧を確かめた。
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - **次の Phase・役割:** 判定 C（§0 の進行役の手順 6。実行担当と判断担当を別の session にする）。発見 C は 2 回目で収束した（§7）。対象は implementation head（§0 の欄）。進行役は判定 C の担当を CLI で起こして進める（owner の指定、2026-12-07。owner は別の業務で長い間答えられない）。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
-  - **引き継ぐ commit:** この票を含む commit（発見 C 2 回目の記録 commit。SHA は進行役の起動指示で渡す。PR #249 の状態ブロックの `引き継ぐ commit` 行にもある）。implementation base `9ed15527`。implementation head は §0 の欄。
+  - **次の Phase・役割:** Phase D（owner のマージの判断と、保存・引渡しの確認、harvest）。進行役は判定 C の記録と PR の状態ブロックの更新で止まった。独立レビューと証拠の監査は省略（risk: normal）。進行役の手順と担当の起こし方の下の項は、ここまでの経過の記録として残す。
+  - **引き継ぐ commit:** この票を含む commit（判定 C の記録 commit。SHA は PR #249 の状態ブロックの `引き継ぐ commit` 行にある）。implementation base `9ed15527`。implementation head は §0 の欄。
   - **読む範囲:** 進行役は §0・§2・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
     1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-samplegame`。PR #249 の状態ブロックの `引き継ぐ commit` が同じ SHA。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。この project を開いている Editor があれば Unity の batch は失敗するので、その時は待つ。
@@ -521,6 +521,22 @@
 - N-1（:279-280 のコメント、§6 の M-20 の欄）と N-2（§6 の対応表の行番号）は直った事を今の file と全件照合して確かめた。
 - 新しい阻害: なし。非阻害: N-9（M-22 を「host の root の下の持ち主の無い定義だけ common にする」形で書くとどの assert でも殺せないが、その形では `UnownedHostAsset` が必ず出て release が止まり製品の挙動は正しい実装と同じ。判定 C の (b) は凍結文の自然な形で当てる。対応不要）、N-10（1 回目の F-1 の記録の行番号: 持ち主の無い host の asset の検査は :227 ではなく :229）。
 - 発見 C は収束した（未解決の阻害なし）。B と発見 C の巡は 2 巡を使った。次は判定 C。
+
+### 判定 C（implementation head `21d2f12e`）
+
+- **結論: GO。** 5 つの軸（L・R・S の offline、P の実機、M の測定）と構造の軸・AC-X1 が全て「成り立つ」。戻り先なし、取り直しなし。
+- 担当: 実行担当と判断担当は別の Anthropic Claude Opus の CLI の session（B・動作確認・発見 C とも別の session）。同じ系列なので「独立性制約あり（同じ系列の別 session）」で、共通の盲点がありうる。判断担当は実行担当の最終メッセージと発見 C の会話を受け取らず、Unity を実行していない。独立レビューと証拠の監査は省略（risk: normal）。
+- 実行（実行担当、Unity は直列、終了の stall なし・強制終了なし）:
+  - (a) 全 EditMode 回帰（main checkout、HEAD は発見 C 2 回目の記録 commit `5869e67f`。implementation head との差は HANDOFF だけ）: root `Passed`、total 3562 / passed 3486 / failed 0 / inconclusive 25 / skipped 51。`step` は `failed`・exit 1（Unity の終了コード 2）で、理由は Inconclusive。25 件は全て `SampleGame.Tests.Rendering.Vfx` の「No graphics device」で、§0・§5 の既知の受容（`-nographics` の VFX の `Inconclusive`）に当たる。failed 0 なので flow.md の失敗の受容の手続きは要らない。§6 の対応表の名指しの test は TestCase を含め全て XML にあり Passed。
+  - (b) M の patch（implementation head からの捨てる detached worktree。共用の基準 run 12/12 Passed、compile error 0）: M-1（:190、`SampleGameUnitLayoutTests.cs` :80 の 2 件）、M-21（:215）、M-22（:240）、M-23（:258）、M-13（名指しの test の `LogAssert.Expect` :276）、M-14（同 :314）で、6 件とも名指しの test が XML で `Failed`。判断担当は M-13・M-14 を、§2.7 の「名指しの test が `Failed` で、その test の assert の行に失敗がある」を満たすので赤と読んだ（型の assert :284・:319 の結果は XML からは見えない）。
+  - (c) 実機の case E1〜E4（driver、基盤の検証用の checkout を implementation head に切り替え）: 3 case とも基盤の失敗なし、batch と Editor は自然に終了。
+- 判断（照合 script で 43 項目、失敗 0）:
+  - AC-P1: 終了コード 0・`Released`、head（版 2、form `units`）の `manifestSha256`・結果 file の `indexSha256`・`revision.json` の bytes の SHA-256 が一致、単位は `{common, OutGameScene, InGameScene, Season_Spring}`、`units.json` の親子・bootstrap・AC-L3 の root の割り当てが一致。
+  - AC-P2: 空の cache・pin なしから `PlayEntry` / `Started` / `Acquired`、`bootstrapUnits` は `[common, OutGameScene]`、起動の行（units・UICommon・SceneResourceMap）が各 1 行、`Built` / `Units`、Title の候補は `registered-content-units` / OutGameScene の単位、installed は common と OutGameScene だけ、記録器の Error・Exception・Assert は 0。前の run が残した選んだ base の記録 2 件は cache root が今回と違い、§7 の決定記録の読みで足りる。
+  - AC-P3: 開始の操作の受付の後、InGameSession と `Spring_Cell_0_4` が Stable、installed は 4 単位とも真、3 つの候補の revision・digest が期待どおり、記録器 0 件。E4 は停止を確認し Error 系 0。
+  - AC-M1（大小は合否にしない）: (a) 祖先の root の asset を子の閉包に持つ形 111 件（全て Season_Spring の root が InGameScene の `DemoCellLit.mat` を参照）、(b) 単位の間で同じ path で bytes の違う file は `BuildManifestHash.txt` の 1 件、(c) 単位ごとの build の所要と bytes（bootstrap の組は全体の 0.2803）、(d) common に入った定義の asset 446 件、`duplications` 1 件。
+- 記録だけ（判定を変えない）: E3 の Editor.log の区間は 0 bytes（game が log を出していない。AC-P3 は Editor.log を使わない）。Editor.log の `ObjectDisposedException` は E4 の区間の後の Editor の終了の時の物で区間の外。
+- 証拠: 実行担当の bundle と判断担当の照合 script（本体と出力）は task `content-unit-samplegame` で `evidence stage` 済み（locality `local`）。判断担当が別 session で fetch し、222 件の hash を照合した。取得案内は owner の手元の取得案内の置き場（git 管理外）にある 2 つ（判定 C の bundle 1、判断担当の照合 1）。
 
 ## 8. Phase C'
 
