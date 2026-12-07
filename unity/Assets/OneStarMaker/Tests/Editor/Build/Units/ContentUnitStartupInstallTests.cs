@@ -276,7 +276,8 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 LogAssert.Expect(LogType.Error, new Regex("cleanup after unit install failure failed"));
                 var calls = new SupplyCalls();
                 var thrown = await CatchAsync<Exception>(async () => await Install(fixture, Settings(fixture), assets, calls));
-                // 投げた時点で close が試みられている（close を待たずに投げる形では、まだ解除を試みていない）。
+                // 投げた時点で close が試みられている。この fixture では close が最初の await の前に同期に完了するので、close を
+                // 待たずに投げる形とは区別できない（待つ事は code の構造で確かめる）。
                 Assert.That(fixture.Log.Count(x => x.EndsWith(" unregister-failed")), Is.GreaterThanOrEqualTo(1), "close の解除が試みられた");
                 // install の段の元の例外そのもの: AssetManagement が作る instance を test は受け取れないので、型・message・投げた場所で見る
                 // （close の失敗は ContentDirectoryException で、置き換えや包み直しはどれかが変わる）。

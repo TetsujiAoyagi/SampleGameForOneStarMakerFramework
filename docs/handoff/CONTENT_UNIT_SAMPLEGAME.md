@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-5。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_SAMPLEGAME` に決めた）
-- status: `B`（Phase B・動作確認（やり直しを含む）の後、発見 C の 1 回目が阻害 F-1 を出した（§7）。次は B の差し戻しの修正（2 巡目）。）
+- status: `C`（発見 C の 1 回目の阻害 F-1 を B の差し戻しの修正（2 巡目）で直した（§6）。次は発見 C の修正差分の確認。）
 - branch: `claude/content-unit-samplegame`（`develop` の `9ed15527` から切った。PR の base は `develop`）
 - implementation base commit: `9ed15527`（`develop`、2026-12-07。S4-4b-7 のマージの後）
-- implementation head commit: `f970eb179f6ee07c3a27195a72d0feb0c85561d5`（差し戻しの修正。前の head は `50abf0eb`）
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 承認者 owner（root）、2026-12-07、対象 Phase A revision 1（A3 統合案に外部計画レビュー 1 巡目・2 巡目の指摘と 3 巡目の非阻害のメモを反映した本文。§5.1）。根拠: 外部計画レビューの 3 巡目（`4e9ae15f` の確認）が「追加の阻害事項なし。owner の凍結判断に進んでよい」とし、owner が会話で「コメント来たので確認して それ終わったら凍結しよ」と指示した。凍結版の commit はこの記録を含む commit（SHA は票の外で渡す）
 - risk: `normal`（program の行のまま。§2.3 の D-8 に理由）
 - owner: root（依頼者）
@@ -20,8 +20,8 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - **次の Phase・役割:** Phase B の差し戻しの修正（2 巡目。§7 の発見 C 1 回目の阻害 F-1 と、同じ commit で直す N-2・N-1 のコメント）。修正は test の file と §6 の対応表の 1 commit で、T1 は `SceneResourceUnitLayoutTests`（と触れた class）だけを流し、票を発見 C の修正差分の確認へ向けて commit する（push はしない）。その後、進行役が発見 C に修正差分だけを読ませ、判定 C（検証）まで CLI で担当を起こして進める（owner の指定、2026-12-07。owner は別の業務で長い間答えられない）。B と発見 C の巡は、動作確認の差し戻しで 1 巡目、F-1 で 2 巡目を使う（上限 4 巡）。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
-  - **引き継ぐ commit:** この票を含む commit（発見 C 1 回目の記録 commit。SHA は進行役の起動指示で渡す。PR #249 の状態ブロックの `引き継ぐ commit` 行にもある）。implementation base `9ed15527`。implementation head は §0 の欄。動作確認のやり直しの記録 commit（`2a2dc02e`）までは進行役が push した。
+  - **次の Phase・役割:** 発見 C の修正差分の確認（2 巡目）。B の差し戻しの修正（2 巡目。§7 の F-1 と N-2・N-1 のコメント、§6 の「差し戻しの修正（2 巡目）」）は済み、push はしていない。発見 C は前の implementation head `f970eb17` からこの票を含む commit までの差分（test の 2 file と §6）だけを読み、F-1 が閉じたかと修正差分に新しい阻害が無いかを返す。進行役は先に手順 4 の push と状態ブロックの更新を行い、その後、発見 C の担当を起こして修正差分を読ませ、判定 C（検証）まで CLI で担当を起こして進める（owner の指定、2026-12-07。owner は別の業務で長い間答えられない）。B と発見 C の巡は、動作確認の差し戻しで 1 巡目、F-1 で 2 巡目を使う（上限 4 巡）。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
+  - **引き継ぐ commit:** この票を含む commit（B の差し戻しの修正 2 巡目の commit で、implementation head も兼ねる。SHA は進行役の起動指示で渡し、push の後は PR #249 の状態ブロックの `引き継ぐ commit` 行にも書く）。implementation base `9ed15527`。implementation head は §0 の欄。発見 C 1 回目の記録 commit（`0a21d96e`）までは進行役が push した。
   - **読む範囲:** 進行役は §0・§2・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
     1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-samplegame`。PR #249 の状態ブロックの `引き継ぐ commit` が同じ SHA。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。この project を開いている Editor があれば Unity の batch は失敗するので、その時は待つ。
@@ -427,15 +427,15 @@
 - T0: `pwsh tools/contract-audit.ps1` 違反なし（errors=0 warnings=0、検査 1〜9）。`pwsh tools/docs-audit.ps1` 検査 1・2 違反なし（警告 3 件は既存の HANDOFF の §7・§8 の印で今回の差分と無関係）。新しい・編集した `.cs` は全て先頭が `#nullable enable`、`record` なし。driver と probe に `GetField(`・`GetMethod(`・`GetProperty(`・`BindingFlags`・`Type.GetType(` は 0 件。driver は Harness の driver の走査（`Get-DriverScanFindings` の禁止の command・型・文字列）に当たる語を持たない（offline test の一覧には足していない。その test は §3 の外）。Editor の compile は batch の起動（`-batchmode -quit`）で error 0。
 - T1（§5 の起点 filter そのまま、`pwsh tools/run-tests.ps1 -Filter '<起点 filter>'`）: 1 回目は 171 件中 10 件 Failed（AC-S1 (a) の test の不備と、その残りの登録の連鎖。製品の不成立ではない）。直した後の 2 回目は step `status=passed`・exit 0、XML total 171・passed 171・failed 0・inconclusive 0・skipped 0、root result `Passed`（process の所要 93.8 秒、XML の duration 44.0 秒）。
 - AC-L3 (i) の所要（T1 の 2 回目の XML の test の duration）: `EveryDeclaration_HasNoLayoutIssue` 6.96 秒（6 宣言、宣言ごとに実データの materialize・解決・合成）、`Layout_MatchesTheFolderTree` spring-full 1.15 秒・all-full 1.28 秒、`DirectReads_AreInTheBootstrapOrAncestorUnits` 1.14 秒、`EveryNodeCarriesItsDefinitionAsset` 0.81 秒。
-- AC の小項目 → test の完全名 → 名指しの M を殺す assert の行（行は B の commit の file）:
+- AC の小項目 → test の完全名 → 名指しの M を殺す assert の行（行は差し戻しの修正 2 巡目の commit の file）:
 
   | AC の小項目 | test の完全名（TestCase） | 名指しの M → 殺す assert |
   |---|---|---|
   | AC-L1 (1) | `OneStarMaker.Tests.Editor.Build.Units.SceneResourceUnitLayoutTests.DefinitionAssetInChildFolder_IsOwnedByCommon` | M-1 → `SceneResourceUnitLayoutTests.cs` :190（持ち主が common）・:197（planner が通る） |
-  | AC-L1 (2)〜(5) | `…SceneResourceUnitLayoutTests.NonDefinitionOrMisplacedAsset_IsStillRejected`（`"ScriptableObject"`・`"SceneResourceWithoutNode"`・`"IdentityNamedAsset"`・`"DefinitionInSiblingFolder"`。引数は kind・path・definitionOf） | M-3・M-16 → :218（ScriptableObject）、M-17 → :218（SceneResourceWithoutNode）、M-18 → :218（IdentityNamedAsset）、M-21 → :218（DefinitionInSiblingFolder）。どれも :216 の `Single()` と :217 の code も同じ失敗を出す |
-  | AC-L1 (6) | `…SceneResourceUnitLayoutTests.DefinitionOutsideUnitFolders_IsStillUnownedHostAsset` | M-22 → :227 の `Single()` と :229 |
-  | AC-L1 root の割り当て | `…SceneResourceUnitLayoutTests.DefinitionRule_DoesNotChangeRootAssignment` | M-23 → :246。(1) の :194-195 も同じ |
-  | AC-L1 overload の値の検査 | `…SceneResourceUnitLayoutTests.DefinitionAssetGuid_RejectsNonCanonicalValues`（6 件: 大文字 32 桁、31 桁、33 桁、16 進でない、ハイフンつき、空） | M-19 → :259-261 |
+  | AC-L1 (2)〜(5) | `…SceneResourceUnitLayoutTests.NonDefinitionOrMisplacedAsset_IsStillRejected`（`"ScriptableObject"`・`"SceneResourceWithoutNode"`・`"IdentityNamedAsset"`・`"DefinitionInSiblingFolder"`。引数は kind・path・definitionOf） | M-3・M-16 → :215（ScriptableObject）、M-17 → :215（SceneResourceWithoutNode）、M-18 → :215（IdentityNamedAsset）、M-21 → :215（DefinitionInSiblingFolder）。どれも最初に落ちるのは :215（持ち主が U1 でなく common になる）で、:216-218 には届かない（2 巡目で直した） |
+  | AC-L1 (6) | `…SceneResourceUnitLayoutTests.DefinitionOutsideUnitFolders_IsStillUnownedHostAsset`（1 つの method に 2 つの配置: host の root の下の定義と、host の root の外の定義） | M-22 → :240（host の root の外の定義が `AssetOwners` に入らない）。前半の host の root の下の配置（:227・:229-230）は、持ち主の無い asset の検査が規則 (vi) の前の表を読むので M-22 でも緑のまま（発見 C 1 回目の F-1。2 巡目で後半を足した） |
+  | AC-L1 root の割り当て | `…SceneResourceUnitLayoutTests.DefinitionRule_DoesNotChangeRootAssignment` | M-23 → :258（(1) の test では定義の asset が root でないので M-23 を殺さない。2 巡目で直した） |
+  | AC-L1 overload の値の検査 | `…SceneResourceUnitLayoutTests.DefinitionAssetGuid_RejectsNonCanonicalValues`（6 件: 大文字 32 桁、31 桁、33 桁、16 進でない、ハイフンつき、空） | M-19 → :271-273 |
   | 既存の期待（GUID が全て null の snapshot） | `…SceneResourceUnitLayoutTests` の既存 10 件 | 変えていない |
   | AC-L1b | `OneStarMaker.Tests.Editor.Build.SceneResourceContentMaterializerTests.DefinitionAssetGuid_IsTheMainAssetGuid_OrNullWithoutAnAssetOrForASubAsset` | M-2 → `SceneResourceContentMaterializerTests.cs` :82、M-4 → :83、M-24 → :85（:84 は asset の無い SceneResource） |
   | AC-L2 | `SampleGame.Tests.Editor.Build.SampleGameUnitLayoutTests.EveryNodeCarriesItsDefinitionAsset` | M-2・M-4 → `SampleGameUnitLayoutTests.cs` :33（期待は `AssetDatabase.TryGetGUIDAndLocalFileIdentifier` と `IsMainAsset` で map の一覧から求める） |
@@ -443,8 +443,8 @@
   | AC-L4 | `…SampleGameUnitLayoutTests.DirectReads_AreInTheBootstrapOrAncestorUnits` | M-6 → :92（Title が起動の組の外）、(b) は :113 |
   | AC-R1 終了コード | `SampleGame.Tests.Editor.Build.SampleGameUnitReleaseBatchTests.ExitCode_FollowsTheReleaseState`（`Released`・`Rejected`・`BuildFailed`・`PublishFailed`・`HeadFailed`・`Throws`）、`…LayoutIssue_ExitsThreeWithoutRelease`、`…MissingOrUnknownPurpose_ExitsTwo`（`Missing`・`NoValue`・`ValueIsOption`・`Unknown`） | M-8 → `SampleGameUnitReleaseBatchTests.cs` :66（HeadFailed）、M-9 → :81 |
   | AC-R1 request と結果 file | `…SampleGameUnitReleaseBatchTests.Released_PassesAUnitRequestAndWritesTheUnitResultFile` | M-10 → :121、M-11 → :131 の `ReadResult`（`last-unit-result.json` の存在）と :142-143、M-12 → :128 |
-  | AC-S1 (a) | `OneStarMaker.Tests.Editor.Build.Units.ContentUnitStartupInstallTests.InstallFailure_WithCloseFailure_KeepsTheOriginalAndLogsTheClose` | M-13 → `ContentUnitStartupInstallTests.cs` :283・:286（close の例外が出る）、M-15 → :276 の `LogAssert.Expect`（log が無いと test の終わりに失敗）、M-20 → :280 |
-  | AC-S1 (b) | `…ContentUnitStartupInstallTests.SupplyFailure_WithCloseFailure_KeepsTheOriginalAndLogsTheClose` | M-14 → :318、M-15 → :313、M-20 → :317 |
+  | AC-S1 (a) | `OneStarMaker.Tests.Editor.Build.Units.ContentUnitStartupInstallTests.InstallFailure_WithCloseFailure_KeepsTheOriginalAndLogsTheClose` | M-13 → `ContentUnitStartupInstallTests.cs` :284（型が close の例外になる）、:285・:287 も落ちる、M-15 → :276 の `LogAssert.Expect`（log が無いと test の終わりに失敗）、M-20 → 殺せない（等価な変異。§7 の決定記録 N-1。:281 は close の試行だけを見る） |
+  | AC-S1 (b) | `…ContentUnitStartupInstallTests.SupplyFailure_WithCloseFailure_KeepsTheOriginalAndLogsTheClose` | M-14 → :319、M-15 → :314、M-20 → 殺せない（同じく N-1。:318 は close の試行だけを見る） |
   | AC-S1 (c) | `…ContentUnitStartupInstallTests.InstallFailure_ClosesTheSessionAndLeavesNoReservation`、`…FailureAfterInstall_ClosesTheAssetManagementDirectory`（既存） | 変えていない |
 
   - M-17 の注: adapter は asset の型を知らない（snapshot は path と GUID だけ）ので、「SceneResource 型の asset は common」は path（`.asset`）で近似するしかなく、その近似は `SceneResourceWithoutNode` と `ScriptableObject` の case で落ちる。
@@ -488,6 +488,17 @@
 - 凍結条件との関係: AC-P2 (g)・AC-P3 (d)・E4 の数え方（記録器の `Error`・`Exception`・`Assert`、除外は 1 句だけ）は変えていない。§5 の共通の初期状態の項目（経路・RunPurpose・pin・選んだ base の記録・cache root・空の Scene）も変えていない。止めたのは製品の経路に関わらない Editor の背景の仕事で、区間の観測から製品の例外を除く読みではないので、凍結条件の意味は変わらない（B 適応。Phase A は再開しない）。
 - T0・T1（触った所）: driver の構文解析の error 0。Harness の driver の走査（`Get-DriverScanFindings`）0 件。`-DryRun`（run id `dry-b2fix`、Unity を起動しない）で 3 case とも `base` `ok`・exit 0。`pwsh tools/contract-audit.ps1` 違反なし、`pwsh tools/docs-audit.ps1` 検査 1・2 違反なし（警告 3 件は既存の HANDOFF の印）。Unity側の `.cs` の変更が無いので EditMode の起点 filter は流していない（前の T1 の 2 回目の結果の入力に届かない）。
 - 未実行: 動作確認のやり直し（E1〜E4。進行役が別の実行担当を起こす）。
+
+### 差し戻しの修正（2 巡目）
+
+- 担当: Phase B（Anthropic Claude Opus、CLI の別 session。2026-12-07）。引き継いだ commit `0a21d96e`。main checkout の branch `claude/content-unit-samplegame`。修正は 1 commit（この §6 と §0 の票を含む commit。implementation head は §0 の欄）で、push していない。前の implementation head は `f970eb17`。
+- 対象: §7 の発見 C 1 回目の阻害 F-1 と、同じ commit で直すと決めた N-2（対応表の行番号）と N-1 のコメント。製品の code・driver・probe・Scene・asset は変えていない。
+- F-1 の修正（B 適応。test だけ）: `SceneResourceUnitLayoutTests.DefinitionOutsideUnitFolders_IsStillUnownedHostAsset` に 2 つ目の配置を足した。U1 の定義の asset を host の root の外（`Assets/Other/U1Definition.asset`）に置いて Map の閉包に入れ、issue が 0 件（:239）、`AssetOwners` にその GUID が無い（:240）、planner が通る（:242）を assert する。規則 (vi) を持ち主の無い定義まで広げる形（M-22、判定 C が書く「`!owners.TryGetValue(…) || 一致`」）では配布の表にその GUID が common で入るので :240 が落ちる（code を読んだ結論。patch を当てた run はしていない。patch の検査は判定 C の (b)）。前半の host の root の下の配置はそのまま残した。method の名前は変えていない（判定 C の名指しの test の名前のまま）。凍結条件は変えず、D-2 の (3)「host の root の外なら持ち主なしのまま」を test で見える形にしただけ。
+- N-1 のコメント: `ContentUnitStartupInstallTests.cs` :279-280 のコメントを、事実（この fixture では close が最初の await の前に同期に完了するので、close を待たずに投げる形と区別できない。待つ事は code の構造で確かめる）に直した。assert は変えていない。コメントが 1 行増えたので、この class の :280 以降の行番号は 1 ずつ下がった。
+- N-2: §6 の対応表の行番号を直した。M-3・M-16〜M-18・M-21 は :215 で先に落ちる。M-23 の「(1) の :194-195 も同じ」は消した（(1) では定義の asset が root でない）。F-1 の修正と N-1 のコメントで動いた行（M-22 → :240、M-23 → :258、M-19 → :271-273、AC-S1 の M-13 → :284、M-14 → :319、M-15 → :314）も今の file に合わせ、M-20 の欄は §7 の決定記録 N-1 の読み（等価な変異で殺せない）にした。
+- T0: `pwsh tools/contract-audit.ps1` 違反なし（errors=0 warnings=0、検査 1〜9）。`pwsh tools/docs-audit.ps1` 検査 1・2 違反なし（警告 3 件は既存の HANDOFF の §7・§8 の印）。触った 2 本の `.cs` の先頭は `#nullable enable` のまま、`record` なし。
+- T1（触った 2 class だけ。`pwsh tools/run-tests.ps1 -Filter 'OneStarMaker.Tests.Editor.Build.Units.SceneResourceUnitLayoutTests;OneStarMaker.Tests.Editor.Build.Units.ContentUnitStartupInstallTests'`、main checkout）: step `status=passed`・exit 0、XML total 37・passed 37・failed 0・inconclusive 0・skipped 0、root result `Passed`（process の所要 68.9 秒、XML の duration 19.4 秒）。Unity は自然に終わり、終わった後に `Unity.exe` は残っていない。起点 filter の他の class は、差分（test の 2 file だけ）が入力に届かないので流していない。
+- 未実行: M-22 の patch を当てた run（判定 C の (b)）、全 EditMode 回帰と実機の case（判定 C）。動作確認は、製品・driver・probe の変更が無いので対象なし。
 
 ## 7. Phase C
 

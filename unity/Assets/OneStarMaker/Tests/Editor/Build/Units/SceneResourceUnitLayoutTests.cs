@@ -228,6 +228,18 @@ namespace OneStarMaker.Tests.Editor.Build.Units
 
             Assert.That(issue.Code, Is.EqualTo(SceneResourceUnitLayoutIssueCode.UnownedHostAsset));
             Assert.That((issue.Path, issue.LogicalKey), Is.EqualTo((loose.Path, "Map")));
+
+            // host の root の外にある定義の asset は持ち主なしのまま残る（D-2 の (3)）。host の root の下の形だけでは、持ち主の無い
+            // asset の検査が規則 (vi) の前の表を読むので、規則を持ち主の無い定義へ広げる誤りも同じ issue を出して区別できない。
+            // その誤りが見えるのは、ここで持ち主の表に common が入る形だけである。
+            var outside = (Guid: U1Definition.Guid, Path: "Assets/Other/U1Definition.asset");
+            var (outsidePlan, outsideSnapshot) = MapFixture(new Dictionary<string, string> { { "U1", outside.Guid } }, new[] { outside });
+            var result = SceneResourceUnitLayout.Create(outsidePlan, outsideSnapshot, UnitTopology.Input());
+
+            Assert.That(result.Issues, Is.Empty, string.Join("\n", result.Issues));
+            Assert.That(result.Layout!.AssetOwners.ContainsKey(outside.Guid), Is.False, "host の root の外の定義は持ち主なし（common に上げない）");
+            var units = PlanUnits(outsidePlan, outsideSnapshot, result.Layout!);
+            Assert.That(units.IsValid, Is.True, string.Join("\n", units.Issues));
         }
 
         [Test]
