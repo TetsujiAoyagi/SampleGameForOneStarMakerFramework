@@ -356,8 +356,10 @@ directory を登録する段（`InstallConfiguredContentDirectoryAsync`）は、
 bootstrap の組を検証して `RegisterVerifiedUnits` で登録し、AssetManagement に install し、要求の時点の供給（`ContentUnitSupply`。取得元の id は `content-units-directory`・`content-units-http`、
 当たる順は directory → HTTP、どちらも申告を認める）を付ける。native の登録の前の失敗（写しの digest の違い、索引の contentSet・revision・target の違い、`content:buildIdentity` が索引の revision と違う、
 組の単位の欠け）は何も登録しない。install の前の失敗は session を閉じ、install の後の失敗（供給の作成・付けの失敗）は AssetManagement ごと閉じてから起動の失敗にする（閉じた session を握り続けない）。
-閉じる処理そのものが失敗した時は、close の例外が元の例外を置き換え（元の例外は log されない）、登録と予約が残りうる（close の失敗で登録を保持するのは `ContentDirectorySession.CloseAsync` の既存の設計。
-目的 build の起動の経路は close の失敗を log してから元の例外を投げ直す）。
+閉じる処理そのものが失敗した時も、投げるのは元の例外のままで、close の失敗は Error の log に 1 行残す（目的 build の起動の経路と同じ形）。
+install・供給のどちらの段の失敗も呼び手が session を受け取る前なので、後始末の close が失敗したら、残った登録をここで保留の巻き戻し（次の登録の前の再試行。予約は解除が通るまで gate に残る）へ預け、
+供給の段の失敗では AssetManagement の directory も外す（呼び手の起動の失敗の後始末は AssetManagement の directory を閉じない）。目的 build の起動の経路の install の失敗の後の close の失敗は、
+Error の log を残して元の例外を投げ直すが、残った登録を預けない（session の持ち主が居なくなる。program の U11 の (ao)）。
 成功すると `[AppInit] Content directory registered: identity=<revision> from=units bootstrap=<名前の列>` の 1 行を出し、route の行（`[AppInit] Content resolution: wired=true provider=registered-content-units …`）は
 単位の供給元の id と identity を出す。単位の session の宣言（下の「宣言と config の不一致」の比較の相手）は `common` の単位の宣言である。
 key の名前の正本は Runtime の internal の `ContentUnitStartup` で、SampleGame の入口は単位の 6 key の同じ文字列を書き、同じ集合であることを test で照合する（6 key を Framework の Editor が公開し直す定数は無い）。

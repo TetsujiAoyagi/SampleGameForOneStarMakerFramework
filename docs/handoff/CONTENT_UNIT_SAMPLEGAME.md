@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-5。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_SAMPLEGAME` に決めた）
-- status: `D`（判定 C の取り直し 2 回目完了（§7）。次は Phase D の owner のマージの判断。）
+- status: `D`（判定 C の取り直し 2 回目 GO・最終版の外部実装レビュー阻害なし。Phase D の保存・引渡し確認と harvest は §9 に済んだ。owner がマージを指示した）
 - branch: `claude/content-unit-samplegame`（`develop` の `9ed15527` から切った。PR の base は `develop`）
 - implementation base commit: `9ed15527`（`develop`、2026-12-07。S4-4b-7 のマージの後）
 - implementation head commit: `888e920d087bcaf476ebf99afefa69b9a7affa8c`（差し戻しの修正 4 巡目。前の head は `95c5578e`、`21d2f12e`、`f970eb17`、`50abf0eb`）
@@ -17,9 +17,10 @@
 - harvest to: [18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md) §4「単位に分けた build」（SampleGame の宣言、SceneResource の定義の asset の持ち主）と「単位に分けた revision を出す入口」、[27 章](../../unity/Assets/Docs/Architecture/27-folder-structure.md) §3（軸 B と配布の単位の関係）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の供給元」（host の規約を SampleGame で満たした事実）、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7（起動の失敗の後始末）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（SampleGame の単位の build と Play）、program §8 の S4-4b-5・S4-4b-8・S4-4b-9 の行・§5.3 の結論・§9.1 の利用者表
 - Phase A snapshot の取得案内・状態: 不要（A3 凍結 script・機械向けの期待値 file を置かない。offline の軸の答えは test の結果と §5 の誤った実装の patch の検査、実機の軸の答えは §5 の case の record で、期待は本文の規則から判定 C が導く）
 - Phase B result snapshot の取得案内・状態: 未生成（B は stage しない。T1 の生の出力は §6 に要約し、原本は main checkout の ignore される `TestResults/` にある）
-- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の実行担当の bundle 1（`21d2f12e`）・bundle 2（`95c5578e`）・bundle 3（`888e920d`）と、判断担当の照合 1・2・3 の 6 つ。取得案内は owner の手元の取得案内の置き場（git 管理外）。照合 3 以外は別 session の取得と閲覧を確かめた。照合 3 の別 session での取得は未確認。
+- evidence bundle の取得案内・状態: 確認済み（ローカル固定、未昇格。§9）。判定 C の実行担当の bundle 1（`21d2f12e`）・bundle 2（`95c5578e`）・bundle 3（`888e920d`）と、判断担当の照合 1・2・3 の 6 つ。取得案内は owner の手元の取得案内の置き場（git 管理外）。6 つとも別 session の取得を確かめた（照合 3 は Phase D で進行役が確かめた）。
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
+  - **Phase D（2026-12-07）:** 最終版の外部実装レビュー（PR #249 のコメント）は阻害なし・マージ推奨。owner が会話で Phase D・マージ・後始末を指示した。保存・引渡し確認と harvest は §9 に済んだ。本書の削除・push・PR の操作・マージ・task の終了は進行役が行う。
   - **次の Phase・役割:** Phase D（owner のマージの判断と、保存・引渡しの確認、harvest）。進行役は判定 C の取り直し 2 回目の記録と PR の状態ブロックの更新で止まった。独立レビューと証拠の監査は省略（risk: normal）。B と発見 C の巡は上限の 4 巡を使った。進行役の手順と担当の起こし方の下の項は、ここまでの経過の記録として残す。
   - **引き継ぐ commit:** この票を含む commit（判定 C の取り直し 2 回目の記録 commit。SHA は PR #249 の状態ブロックの `引き継ぐ commit` 行にある）。implementation base `9ed15527`。implementation head は §0 の欄。
   - **読む範囲:** 進行役は §0・§2・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
@@ -619,4 +620,31 @@
 
 ## 9. Phase D
 
-未着手。
+### 外部実装レビューの経過（PR #249 のコメント）
+
+- 1 回目（`dfca11a9`、implementation head `21d2f12e`）: 本筋の GO を支持し、P1 を 1 件（install の段の二重失敗で登録の持ち主が居なくなる）。採って B の 3 巡目で直した（§7）。
+- 2 回目（`d54e1d88`、implementation head `95c5578e`）: 1 つ目の catch の P1 が閉じた事と証拠の再利用を支持し、P1 の残りを 1 件（供給の段の二重失敗）。採って B の 4 巡目で直した（§7）。
+- 最終版（`dfb0aa5c`、implementation head `888e920d`）: P1 の残りは解消、新しい阻害なし、Phase D・マージを推奨。N-11 を D の harvest で program の後続の入力に残す事、N-14・N-15 を非阻害とする判断を支持した。外部のレビューは静的に code と記録を読んだ物で、Unity の再実行と bundle の直接の監査はしておらず、証拠の監査の代わりではない（レビュー自身がそう書いた）。
+- 1 回目の非阻害（実測の値は shader の描画を示さないので S4-4b-9 の問いを保ち、S4-4b-6 の入力にする）は program の「S4-4b-5 から移送した入力」に書いた。
+
+### Evidence の保存・引渡し確認（2026-12-07）
+
+- 判定 C の bundle 1・2・3 と判断担当の照合 1・2: 判断担当が別 session で取得案内の reference と期待 hash で fetch し、hash を照合した（§7）。照合 3: 進行役が別 session で fetch して `passed`、6 file を閲覧した。状態: **確認済み**（6 つとも locality local の固定、未昇格）。取得案内は owner の手元の取得案内の置き場（git 管理外）にある。
+- 未保存分: 無い。発見 C・外部実装レビューの全文は PR #249 のコメント、判断担当の答えと取り直しの範囲は §7（git 履歴）、結論と後続は harvest 先と program に移した。B の T1 と動作確認の run（main checkout の ignore される `TestResults/`）は判定の入力にしていないので保存しない。
+- 昇格しない理由: 読み手は同じ PC・同じ Windows ユーザーの session と owner で、Cloud・別 host の読み手も owner の昇格の指示も無い。保持は Storage の条件（task の終了 + 30 日）。
+- Evidence の日次清掃 job: `evidence schedule status` が `passed`（進行役が確かめた）。
+
+### harvest（2026-12-07）
+
+- 18 章: §4「単位に分けた build」の「SampleGame の宣言は単位を持たない」を SampleGame の単位の宣言と出す batch の現況に直し、adapter の規則 (vi)（定義の asset の配布の持ち主）を足し、重なっていた「出す入口」の 2 行を 1 行にし、「確かめた範囲」に実データを足した。「単位に分けた revision を出す入口」の「確かめた範囲」に Unity の実 build を足した。「SampleGame の宣言と Editor build」に `SampleGameUnitReleaseBatch` を足した（同じ workspace を直列にする根拠を含む。D-3）。
+- 27 章 §3.4: 定義の asset は軸 B の node の folder に置いたまま、配布では common に入る事（規則 (vi)）と、SampleGame の境界の 3 段。
+- 13 章「単位に分けた revision の供給元」: 直接の読みの host の規約 (a)(b) を SampleGame の境界と置き場で満たした事実。
+- 04 章 §4.7: 起動の後始末の close の失敗の文を、元の例外を保ち close の失敗を Error の 1 行に残し、残った登録を保留の巻き戻しへ預ける形に直した（N-12 のとおり、Play 停止の口の名前を契約にしない）。
+- `CONTENT_DIRECTORY_BUILD_FACTS.md`: 節「SampleGame を単位に分けて出し、Play ボタンで遊ぶ（Editor、6000.6.9f1）」、冒頭の範囲の 1 文、「測り直し」の段落、「確かめていないこと」の実データの重複の量。
+- program: §8 の S4-4b-5 の行を完了に、S4-4b-8・S4-4b-9・S4-4b-6 の行の開始の条件と入力、§5.3 の結論、§9.1 の利用者表の S4-4b-5 の行、S4-4b-5 の受領の項（「S4-4b-2 から移送した入力」「S4-4b-3 から移送した入力」「S4-4b-7 から移送した入力」）を閉じ、「S4-4b-5 から移送した入力」と U11 の (ax)〜(ba)、(ao) への N-11 を足した。D-7 の (a)（祖先の root の asset を子の root が直接参照する形を build で拒むか）の判断は U11 の (ba)。`docs/README.md` に段落を足した。
+- `ContentUnitStartup.cs`: 2 つ目の catch のコメントの「供給は close の BeginStop で止まっていて」を事実（この catch では供給はまだ session に付いていない）に直した（N-14。コメントだけで code は変えていない。[取り直し](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容)の範囲は無い）。
+- 対応不要で閉じた物: N-1・N-2・N-6・N-7・N-9・N-10・N-13・N-15・N-16（§7 で閉じたか、取り直しの範囲の情報）。
+
+### マージの判断
+
+- owner（2026-12-07、会話）:「外部レビューしてコメント来た blockerなし / phaseDやってマージして後始末して」。

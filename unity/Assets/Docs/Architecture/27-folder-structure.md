@@ -191,6 +191,9 @@ Full と Whitebox の payload は同じ Scene 名を使う（`Variants/Whitebox/
 1 つの revision を単位に分けて build する時（[18 章](18-asset-description.md) §4「単位に分けた build」）、BuildSystem はこの軸 B を前提に、置き場の folder から asset の持ち主の単位を決め、
 兄弟の単位の folder の asset を閉包に入れる root を build の前に拒む（直し方は「最寄りの共通の親の folder へ移す」）。ただし「親の folder へ上げる」は配布では共有にならない。
 祖先の単位に入るのは祖先の Scene と key で引く root だけで、子の root が直接参照する親の folder の asset は、それを使う単位の全てに写る。
+例外は node を定義する SceneResource の `.asset`（定義の asset）で、置き場はこの軸 B のとおり node の folder のまま、配布では `common` の単位に入る（18 章 §4「単位に分けた build」の規則 (vi)）。
+SceneResourceMap は全ての定義の asset を直接参照し、起動の時に直接読まれるので、索引の中身を全ての単位の祖先に置くためである。定義の asset を Common の folder へ動かさない。
+SampleGame は境界を 3 段（`common` の下に `OutGame/` の `OutGameScene` と `InGame/` の `InGameScene`、`InGameScene` の下に `Seasons/<季節>/` の `Season_<季節>`）にし、この木と folder の親子のまま単位に分けた（Cell の粒度の単位は使わない。18 章「SampleGame の宣言と Editor build」）。
 
 ---
 
@@ -283,6 +286,7 @@ Editor open の途中で Unity API が失敗したときの完全復元は対象
 
 | 日付 | 内容 |
 |---|---|
+| 2026-12-07 | 定義の asset は node の folder に置いたまま配布では `common` に入ることと、SampleGame の単位の境界の 3 段を追加（S4-4b-5 の harvest） |
 | 2026-12-04 | 単位に分けた build が軸 B から持ち主を決めることと、親の folder へ上げた asset が配布では共有にならないことを追加（S4-4b-1 の harvest） |
 | 2026-11-03 | Season Atmosphere・Cell の職種 Scene・major Event のフォルダ例、Full / Whitebox の同名、World Workspace の Role ごとに開く Scene の組を追加（S-4 program の harvest） |
 | 2026-10-27 | World Workspace が Season Atmosphere VFX も作れる現況（S-4d3）と、無題の Scene からの作成の失敗を追加 |

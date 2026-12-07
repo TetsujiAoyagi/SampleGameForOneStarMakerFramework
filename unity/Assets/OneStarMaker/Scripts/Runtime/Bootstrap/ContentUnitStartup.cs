@@ -371,7 +371,8 @@ namespace OneStarMaker.Runtime
                     // 呼び手の起動の失敗の後始末と Play 停止は AssetManagement の directory を閉じない。ここで手放すと解除できなかった
                     // 登録の持ち主が居なくなるので、1 つ目の catch と同じ経路（未解除の層からもう 1 度解除し、失敗なら予約を gate に
                     // 残したまま次の登録の前の再試行へ預ける）で持ち主を引き渡し、AssetManagement からも外す。この経路は投げない
-                    // （供給は close の BeginStop で止まっていて、eviction は onInstalled の前の load の無い cache を走査するだけ）。
+                    // （この catch では供給はまだ session に付いていない（作成か付けが投げたので session の供給は null）。eviction は
+                    // onInstalled の前の load の無い cache を走査するだけ）。
                     assetManagement.CompleteContentDirectoryPlayStop();
                 }
                 throw;
