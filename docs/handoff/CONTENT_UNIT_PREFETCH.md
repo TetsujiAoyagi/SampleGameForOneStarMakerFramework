@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-6。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PREFETCH` に決めた）
-- status: `Phase A`（revision 2。R2-1 への owner の決定で再開。§7）
+- status: `Phase A`（revision 2 の A3 統合案。外部計画レビューと owner の判断（§2.9 の Q1・Q2）と凍結を待つ）
 - branch: `claude/content-unit-prefetch`（`develop` の `92964fd6` から切った。PR の base は `develop`）
 - implementation base commit: `92964fd6`（`develop`、2026-12-07。S4-4b-5 のマージの後）
 - implementation head commit: この票を含む commit
@@ -20,9 +20,10 @@
 - evidence bundle の取得案内・状態: 判定 C 1 巡目の実行の bundle と判断担当の照合 script はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-judgement-c-run-1`・`content-unit-prefetch-judgement-c-scripts-1`）
 - C' blind bundle の取得案内・状態: 独立レビュー 1 巡目の blind 入力はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-independent-review-1`）。証拠の監査 1 巡目の blind packet と判定の bundle の blind 版、監査担当の照合 script はローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-evidence-audit-1`・`content-unit-prefetch-judgement-c-run-1-blind`・`content-unit-prefetch-evidence-audit-1-result`）
 - 引継ぎ票:
-  - **次の Phase・役割:** Phase A revision 2（A1 改訂案 → A2 反証レビュー → A3 統合案）。
-    - 入力は §7 の「修正差分のレビュー 2 巡目と停止」の R2-1・R2-2 と、「owner の決定（2026-12-08）」。
-    - A3 統合案を commit・push したら、進行役は止まる。外部計画レビュー（owner が頼む）と owner の凍結を待つ。
+  - **次の Phase・役割:** 外部計画レビュー（owner が頼む）と owner の判断・凍結。
+    - Phase A revision 2 の A1・A2（2 観点）・A3 は完了した（§5.1）。
+    - owner の判断が要るのは §2.9 の Q1（取得元の成否を先読みに結び付ける文。狭めるかどうかの判断つき）と Q2（時計の同値の扱い）。
+    - 凍結の後は進行役が B 3 巡目 → 修正差分のレビュー → 判定 C → 証拠の監査を回す（1 巡目の進行役の手順。担当の起こし方は下）。
   - **改訂の対象:**
     - D-10 と I2 の成り立つ範囲の具体化（要求が触った単位の回収の順の扱い）。
     - それを確かめる AC（R2-1 の順序の対照と、R2-2「取得に着いていない単位は外さない」）。
@@ -115,6 +116,32 @@
   - 実装の形: 「追い出さない」と同じ経路（取得の要求 → install の要求 → `EnsureCapacityUnsafe` → `MakeRoom`）で、internal の「先に回収する列」を運ぶ。既定は空で、今の振る舞いと同じ。
   - 具体化（外部計画レビュー 3 巡目の Phase B への注意。条件の意味は変えない）: (1) 先に回収する列に入れる根拠は、仕事全体の `Succeeded` ではなく単位の取得の結果が `Acquired` だったこと（install の後に lease の中の検証が失敗して仕事が `Failed` でも、新しく installed になった単位は列に入れる）。`AlreadyInstalled` は入れない。回収した単位・その後に登録した単位は列から外す。(2) `AcquireLeasedAsync`（:308-350）は索引の写しを置かない。「追い出さない」と「先に回収する列」は、供給の先読みの仕事と要求の組が実際に通る確保の口だけに通し、`WriteRevisionIndex`・`WriteUnitRecords` は実際の呼び出しの経路が無ければ変えない。先読みのために新しく写しを書かない。(3) AC-F6 の test は、予算（metadata を含む）について「先読みなしでは `u3` が回収なしに収まる」「先読みありでは `u3` に `group` の回収が要る」の両側の前提を assert してから本題を確かめる。
   - 先読みの保護の列は要求の組と同じ規則（登録した単位 ∪ 仕事の単位）。要求の組の保護の列は今のまま（先読みした単位を保護に足さない。足すと、先読みが cache を埋めた時に要求の取得が空きを作れず I2 を破る。A2-ARCH-11）。
+  - **revision 2: 要求が先読みの単位を使った時の回収の順の補正（§7 の R2-1、owner の決定 2026-12-08。A3 で A2 の指摘を統合）。**
+    - 根拠（`ff04ee25` の code）: 要求の取得が先読みの単位を `AlreadyInstalled` で使うと、供給はその単位を先読みの記録（`_speculative`）から外す（`ContentUnitSupply.cs` :423-424）。その単位の receipt の `installedUtc` は先読みの時のまま残る。`AlreadyInstalled` は到着点の段の早期 return（`ContentAcquisition.cs` :162-164 → `ObserveArrival` :267-296）か installer の再利用（`ContentInstaller.cs` :63-72）で返り、どちらも receipt を書かない（`installedUtc` を書くのは新しい install の :80 だけ）。追い出しの順は `installedUtc` の古い順（`ContentEvictionPolicy.Select` :18、`ContentCacheStore.MakeRoom` :231-236）。先読みが無ければ、その単位は要求が新しく install し、その時の時刻を持つ。だから要求が触った先読みの単位どうし、またはそれと要求が新しく入れた単位の回収の順が、先読みが無い時と逆になりうる（R2-1 の順序）。
+    - **決定（方式 B'）:** 供給は、要求の組の取得で `AlreadyInstalled` だった単位のうち、その時に先読みの記録にあった単位（以下「昇格した単位」）について、その単位の取得の直前に読んだ時計の値を「回収の順の時刻」として session の中（供給の memory）に持つ。要求の組の容量の確保は、`ContentEvictionPolicy` の順を決める時に、昇格した単位だけ receipt の `installedUtc` の代わりにこの時刻を使う。receipt・cache の file は書かない。先に回収する列（先読みの記録）の扱いは今のまま。
+      - 時計: 供給が持つ壁の時計 1 つ（既定は `DateTime.UtcNow`）を、補正の読みと installer の `installedUtc` の両方に使う（A2-R2-2-01）。installer は時計を install の要求の internal の欄で受け、既定は今と同じ `DateTime.UtcNow`（installer の責務は変えない）。供給にある段の所要の単調時計（D-5 の `clockMs`、ms）とは別の引数で、補正にも `installedUtc` にも単調時計を使わない（A2-R2-1-04）。
+      - 読む位置: 単位ごとの `ContentAcquisition.AcquireAsync` を呼ぶ直前（A2-R2-1-02 の (a)）。先読みが無い run の installer の読み（:80、その単位の転送・検証の前）と同じく「その単位の取得の始め」に置く。組の取得が返った後にまとめて読まない（組の中の後の単位が新しく install した時刻より後になり、組の中の順が逆になるため。M-27）。
+      - 昇格した単位の時刻は最初に昇格した時の 1 回だけ決め、後の要求が同じ単位をまた `AlreadyInstalled` で使っても変えない（先読みが無ければ、最初の要求の install の時刻のまま変わらない。M-32）。
+      - 昇格の時刻を捨てるのは、その単位が取得の後の cache で installed でなくなった時と、要求がその単位を新しく install した（`Acquired`）時（receipt の時刻が本物になる）。この session の操作だけなら前者で足り、後者は取得の後の cache が読めなかった（`result.Cache` が null の）時の受け皿（M-33 は両方を外す誤り）。登録した単位は保護の列にあるので、時刻が残っても候補にならない。
+      - 取得に着いて失敗した単位（到着点の検証の失敗など、状態が `Acquired`・`AlreadyInstalled` 以外）と、取得に着いていない単位は、昇格せず先読みの記録に残る（今の :423-424 の状態の条件のまま。本文で明記する。A2-R2-2-05）。
+      - 補正の鍵は `MakeRoom` の他の列と同じ `ContentSet + "\n" + Revision`（`EnsureCapacityUnsafe` が単位の identity に要求の contentSet を付ける。A2-R2-1-03）。
+      - 先読みの仕事（`evict: false`）の確保は何も消さないので、補正を渡さない。Play を押した時の取得・起動の `Install`・明示の `ContentCacheStore.Evict`・他の session は今の振る舞いのまま（既定は補正なし）。補正は要求の組の取得の要求に載せる物で、store・static には持たない。
+    - 実装の形: `ContentUnitAcquisition.AcquireUnitsAsync` が単位ごとの `ContentAcquisition.AcquireAsync` の直前に時計を読み、`ContentUnitAcquisitionUnitResult` の internal の欄に持たせる。時計は `AcquireLeasedAsync` の internal の引数で受け、取得の要求 → install の要求の internal の欄で installer へも渡す（既定は `DateTime.UtcNow`）。供給は constructor の internal の引数で壁の時計を受ける。補正（鍵 → 時刻）は「先に回収する列」と同じ経路（取得の要求 → install の要求 → `EnsureCapacityUnsafe` → `MakeRoom`）で internal の欄として運ぶ。`ContentEvictionPolicy.Select` に順の時刻を読む省略可能な引数を足し（既定は `InstalledUtc`、同じ時刻の時の `ContentSet` → `Revision` の順は変えない）、`MakeRoom` が補正を引いて渡す。順の規則は policy の 1 か所に残す（`MakeRoom` に同じ順の式を写さない）。policy の注記（:11-12「インストール日時と固定 tie-break のみ」）を補正の時刻を含む形に直す。公開の型の public の面は変えない。
+    - **方式の比較**（owner が挙げた方式と、他の最小の案）:
+      - A `installedUtc` の書き換え（昇格した単位の receipt を要求の時刻で書き直す）: 不採用。(1) `AlreadyInstalled` を返す経路が 3 つ（到着点の早期 return、installer の再利用、install の失敗の後の到着の読み直し `ContentAcquisition.cs` :228-235）あり、早期 return と読み直しは installer の transaction の外なので、書き直しの transaction と lock を取得の側へ足すことになる（取得・cache の責務に触る）。(2) installer は公開した revision を上書きしない規則（`ContentInstaller.cs` :65）で、receipt は `InstalledRevisionVerifier`（:80）が読む検証の対象なので、他の reader の lease の下で書き換えることになる。(3) 物理の install の時刻と回収の順の論理の時刻を 1 つの欄に混ぜ、永続する（次の Play・他の session・明示の `Evict` の順も変える。I2 の範囲はこの session の中で、永続化の再設計は求められていない）。I2 の成否は B' と同じ（下の考慮点）なので、責務と永続の変化が小さい B' を採る。
+      - B' 昇格した単位の順の時刻を session の memory で補正する（採用）: 新しく書く file が無く、取得の 3 つの経路のどれで `AlreadyInstalled` になっても供給が単位ごとの結果から決められ、補正は要求の組の確保にだけ効く。
+      - E 昇格した単位を候補の末尾に置く（時計を使わない論理の順）: 不採用。昇格の後に要求が新しく install した単位より後ろへ回るので、先読みが無ければ先に消える昇格した単位を残し、後から入れた単位を先に消す（I2 の反例）。要求が新しく入れた単位まで同じ論理の順へ入れると、先読みに関係の無い単位の追い出しの順を変える（既存の責務を変える）。
+      - F 組の取得が返った後に、その時刻で昇格した単位を補正する: 不採用。組 `{X（昇格）, Y（新しく install）}` で X の時刻が Y の install の時刻より後になり、先読みが無い時（X → Y の順に install）と逆になる（M-27）。
+      - G 昇格した単位を保護の列に足す: 不採用（A2-ARCH-11 と同じ。要求が空きを作れず I2 を破る）。
+      - H 昇格した単位を先に回収する列に残す: 不採用（DR-2 の P1 そのもの）。
+      - J 要求の時点に先読みの単位の取得元へ問い合わせ、先読みが無い run の成否を確かめてから昇格する（A2-R2-1-01 が「in-session で I2 を成り立たせる唯一の道」とした物）: 不採用。成否は転送と検証を終えるまで分からず、確かめるには取り直すのと同じ費用が要り、要求の待ちから取得を除く先読みの目的を消す。取得元の照会を pin の取得へ足すのは取得の責務も変える。§2.9 の Q1 で owner に返す。
+    - **考慮点ごとの I2**（B'。比べる 2 つの run の定めは §2.4 の I2 の「比べる 2 つの run」。§2.9 の Q1・Q2 の答えに依る所は名指しする）:
+      - 普通の要求の新しい取得との順: 要求が新しく入れた単位 Y の時刻は installer が読んだ値で、両方の run で同じ時計の読み。昇格した単位 X の時刻は、X の取得の直前に同じ時計で読んだ値で、先読みが無い run で X を install した時の読みに対応する。X と Y の前後（別の組でも同じ組の中でも）は両方の run で同じ順の読みなので、policy の順は同じ。成り立つ。
+      - 組の途中の失敗: 時刻は単位ごとに取得の直前に読むので、組が後の単位で失敗しても、取得に着いた単位の時刻は決まる（先読みが無い run でも、失敗の前の単位は install され時刻を持つ）。取得に着いていない単位は昇格せず、先読みの記録に残る（先読みが無い run には在らず、先に回収するのが正しい。R2-2）。成り立つ。
+      - 既存の cache の再利用: 前からあった単位（先読みの仕事でも `AlreadyInstalled` だった物を含む）は先読みの記録に無いので昇格せず、receipt の時刻のまま（先読みが無い run でも同じ時刻）。要求がそれを `AlreadyInstalled` で使っても補正しない。成り立つ。
+      - 時計の同値・逆行: 補正の時刻は installer と同じ時計の読みで、同じ時刻の時の順は policy の既存の規則（`ContentSet` → `Revision`）のまま。比べる 2 つの run の対応する点の読みが同じなら、同値・逆行でも両方の run の policy の答えは同じ（成り立つ）。ただし、先読みは単位の転送を要求の時点から除くので、実際の時計では昇格した単位の読みと次の新しい install の読みの間が先読みの無い run より縮み、先読みありの run だけが同値になりうる（A2-R2-1-02）。その同値を「比べる 2 つの run」に含めるか（Q2 (b)）、session の通し番号で同値を分けるか（Q2 (c)）は §2.9 の Q2。時計を単調に直さない・同値に連番を足さない（Q2 (c) を選ばない限り）のは、直すと同じ読みに policy を当てた順から外れるため。
+      - `AlreadyInstalled` の早期 return が installer を通らない事: 補正は供給が単位ごとの取得の状態（`started.Result.State`）と取得の直前の時計の読みから決め、installer にも receipt にも依らないので、早期 return・installer の再利用・到着の読み直しのどれでも同じ。成り立つ。
+      - 取得元の成否が先読みの後に変わる事、cache の file が外から壊れる事（A2-R2-1-01、A1 の未解決 2）: 先読みが取った単位の取得元が要求の時点に使えない場合、先読みが無い run ではその要求の取得が失敗して単位が cache に無く、先読みありの run では単位が場所を取る。この場合はどの in-session の方式でも I2 は成り立たない（H は DR-2 の順序で、B' はこの順序で破れる。要求が成功して登録する変形では revision 1 の設計でも破れる）。成り立たせるには J が要る。§2.9 の Q1 で、比べ方の結び付けの文を足すか（狭めの判断は §5.1）を owner に返す。
 
 ### 2.4 このスライスの問いと、進める最低条件
 
@@ -128,6 +155,11 @@
     - 探索した境界: `ContentUnitSupply` の worker と `Stop`、`ContentUnitAcquisition.AcquireLeasedAsync` の保護する revision の列（:314-350）と索引の写し（:254-268）、`ContentInstaller` の transaction の lock（:43）と容量の確保（:92-93）、`ContentCacheStore.MakeRoom`（:196-246）と単位の写しの確保（`.Units.cs` :31-41、:96-115）、`AbstractApplicationInitializer` の起動の try（:503-536）。未確認: `ContentCacheStore` の lease の内部は呼び出しだけ読んだ。
     - 崩しうる経路（2 巡目の P1）: 先読みが空きを使い、後の要求の確保が install の時刻の古い順で前からあった未登録の単位を消し、その単位の取得元が使えない時にその単位の要求が失敗する。D-10 の「先に回収する列」で塞ぐ。
     - 成り立つ範囲: I2 は、この session の 1 本の worker が順に行う要求について言う（先読みが無い同じ順の要求と比べる）。先読みは installed の content を消さず（D-10）、要求の確保は先読みが新しく入れた単位を先に回収する。同じ cache root を別の session・process が同時に取得する時の成否（transaction の lock の `Busy`。`ContentCacheStore.AcquireTransaction`）は今どおり保証しない（今回の実装の対象ではない）。
+    - 崩しうる経路（revision 2、§7 の R2-1）: 要求が先読みの単位を `AlreadyInstalled` で使って先読みの記録から外した後、その単位の回収の順が先読みの時の `installedUtc` のまま残り、要求が触った単位どうし（または要求が新しく入れた単位との）回収の順が先読みが無い時と逆になる。その単位の取得元が使えない時に後の要求が失敗する。D-10 の revision 2 の補正（方式 B'）で塞ぐ。補正を組の取得の後にまとめて付ける、先読みでない単位にも付ける、補正を policy の時刻の順に入れずに末尾・先頭に置く、取得に着いていない単位まで先読みの記録から外す、も同じ所を崩す（M-27・M-28・M-30・M-31）。
+    - 比べる 2 つの run（revision 2 で明記）: 「先読みが無い同じ順の要求」は、要求の順と各取得元の成否に加え、時計の読みが対応する点で同じ run とする。対応する点は、要求の取得が単位ごとに取得の始めに読む時計の値（新しく install した単位では installer が `installedUtc` に書く値、先読みありで昇格した単位では、その単位の取得の直前に読んだ値）。今の追い出しの順は時計の読みの関数なので、読みを揃えない比べ方では、先読みが無い run どうしでも順が定まらない。時計の同値・逆行はこの読みに含めて比べる。
+      - 未決（§2.9。外部計画レビューと owner の判断を待つ。担当は狭める決定をしていない）:
+        - Q1 取得元の成否の結び付け: 「先読みが取れた単位について、先読みが無い run のその単位の要求の時点の取得は成功したとみなす。cache の file を外から変えた run は比べる対象にしない」を足すか。足さなければ、§2.3 の D-10 の考慮点の最後の行のとおり、I2 は先読みの後に取得元が落ちる run で成り立たない（J を作らない限り）。
+        - Q2 先読みが縮めた間の時計の同値: 上の「読みが対応する点で同じ」に、実際の時計で先読みありの run だけに生じる同値を含めて読むか（(b)）、policy の順の鍵に session の通し番号を足して同値を分けるか（(c)）。
   - **I3 止めたらその Play の物を残さない。** 先読みの仕事が走っている・始まる前に Play を止める・session を閉じると、worker は終わり、取得の lease は返り、半端な install は公開されず、以後の先読みの仕事は始まらず、Play の後に全ての単位の削除の lease が取れ、停止の後に先読みの log は書かれない（次の Play の記録器に入らない）。
     - 崩しうる経路: 先読みの取得に供給の停止の token を渡さない。worker が停止の後に次の先読みの仕事を始める。先読みの仕事の lease の返却を成功の経路で忘れる。停止の前に渡した log の継続が停止の後・次の Play で走って書く。
     - 探索した境界: `ContentUnitSupply.Stop`（:140-172）、`RunAsync`（:205-229）、`RunBatchAsync` の lease の返却（:265-305）、session の停止の経路は呼び出しだけ。
@@ -166,6 +198,50 @@
   - 不合格の例: `u2` が cache から消える、`SceneU2` の要求が取得の失敗で終わる、先読みが他の単位を消して `group` を入れる。
 - **AC-F6（I2、D-10。先読みが成功して空きを使った後の対照。外部計画レビュー 2 巡目の P1）:** fixture に、`boot` の直下の独立した単位 `u3` を足す形（既定の木は変えず、test が求めた時だけ足す）を使う。`{boot, u2}` を cache に取り（`u2` が前からあった単位 B）、取得元の `u2` の content を外す。予算は、先読みが無い時に `u3` を足しても収まり、先読みが `group` を入れた後では `u1` が収まらない値にする（test が cache の file の大きさから数える）。(a) 対照（先読みなし）: `SceneU3` の要求が成功し、`u2` は installed のまま、その後の `SceneU2` の要求が成功する。(b) 先読みあり: `group` の先読みの仕事が `Succeeded`、`u1` の先読みの仕事が `Failed`（予算、何も消さない）、その後の `SceneU3` の要求が成功し、その確保が消したのは `group` だけで、`u2` は installed のまま、その後の `SceneU2` の要求が成功する。AC-F5 はそのまま残す。
   - 不合格の例: `SceneU3` の要求の確保が `u2` を消す、`SceneU2` の要求が取得の失敗で終わる、`AlreadyInstalled` だった単位を先に回収する。
+- **AC-F7（revision 2。I2、D-10 の回収の順の補正。R2-1 の順序の対照）:** fixture に、test が求めた時だけ `pair`（`boot` の直下、root `PairData`）・`u4`（`pair` の子、root `SceneU4`）・`u5`（`u1` の子、root `SceneU5`）を `u3` と一緒に足した木を使う（既定の木と `u3` だけの木は変えない）。索引の順は DR-1 の規則で `common, boot, group, pair, u2, u3, u1, u4, u5`（test が数える）。この木の `u4` の payload は、AC-F8 の予算が組めるよう、`group`・`u1`・`u2` のどれよりも大きく、そのうち小さい 2 つの和より小さくする（A3 で採った A2-R2-2-02。test の木だけ）。
+  - 時計（A3 で採った A2-R2-2-01）: どの場合も、供給に壁の時計を注入する（補正の読みと installer の `installedUtc` の両方に届く）。時計は、fixture を作った後の時刻から始まり、読むたびに 1 秒進む値を返す（(iv) は下の固定の区間を持つ）。先読みなし（対照）と先読みありの run は同じ規則の時計を使う。実際の時計の刻みに答えを依らせない。
+  - (i)〜(vi) は、先読みなし（対照）と先読みありを、同じ構成・同じ要求の順・同じ規則の時計で流す。要求の確保が消した単位は、installed の listing の前後で数える。期待は、両方の run で消した単位が同じで、場合ごとに下に書いた単位であること。
+  - 予算は、各場合の空きの要る要求が、その時の候補のどれか 1 つを消せば収まり、何も消さなければ収まらない値にする（test が cache の file の大きさから数え、両側の前提を assert する）。
+  - (i) R2-1 の順序（M-26・M-29）:
+    - 構成: cache は `{boot}`。取得元の `u2`・`u1`・`u4` の content を外す。
+    - 先読みありの前提: `group`・`pair` の仕事がこの順に `Succeeded`（新しく install）、`u2` の仕事が `Failed` で、以後の仕事が無い。
+    - 要求の順: `SceneU4`（組 `{pair, u4}`）が `u4` で失敗 → `SceneU1`（組 `{group, u1}`）が `u1` で失敗 → `SceneU3` が成功（空きが要る）。
+    - 期待: (a) `SceneU3` の確保が消したのは `pair` だけで、`group` は installed のまま。(b) その後に取得元の `group` の content を外して `GroupData` を要求すると成功し、その組の `group` は `AlreadyInstalled`。(c) 対照も (a)(b) と同じ。(d) 先読みありで、`group`・`pair` の receipt の `installedUtc` は、先読みの仕事の後に読んだ値から変わっていない（補正は file に書かない）。
+  - (ii) 組の中の順（M-27）:
+    - 構成: cache は `{boot}`。取得元の `pair`・`u5` の content を外す。
+    - 先読みありの前提: `group` の仕事が `Succeeded`、`pair` の仕事が `Failed` で、以後の仕事が無い。
+    - 要求の順: `SceneU5`（組 `{group, u1, u5}`。`group` は先読みありで `AlreadyInstalled`、`u1` は新しく install、`u5` で失敗）→ `SceneU3` が成功（空きが要る）。
+    - 期待: (a) 確保が消したのは `group` だけで、`u1` は installed のまま。(b) 対照も同じ。
+  - (iii) 前からあった単位（M-28）:
+    - 構成: cache は `{boot, pair}`（`pair` が前からあった単位。receipt の時刻は fixture を作った時の実際の時計）。取得元の `u2`・`u1`・`u4` の content を外す。
+    - 先読みありの前提: `group` が新しく install で `Succeeded`、`pair` が `AlreadyInstalled` で `Succeeded`、`u2` が `Failed` で、以後の仕事が無い。
+    - 要求の順: `SceneU1`（組 `{group, u1}`）が失敗 → `SceneU4`（組 `{pair, u4}`）が失敗 → `SceneU3` が成功（空きが要る）。
+    - 期待: (a) 確保が消したのは `pair` だけ。(b) その後に取得元の `group` を外して `GroupData` を要求すると成功。(c) 対照も同じ。
+  - (iv) 時計の同値と逆行（M-30a・M-30b1・M-30b2・M-30c）: 時計は、test が指定した要求の間だけ固定の値を返し、他の時は上の 1 秒ずつ進む値を返す。対照の run も同じ規則の時計を使う（対照では、固定の区間の中の install がその値を `installedUtc` に書く）。
+    - (α) 同値: (iii) の構成。`SceneU1` の間だけ、`pair` の receipt の `installedUtc` と同じ値を返す。期待: `SceneU3` の確保が消したのは `group` だけ（同じ時刻の時の `Revision` の順で `<revision>.u.group` が `<revision>.u.pair` より前）。対照も同じ。
+    - (β) 逆行（前からあった単位より前）: (iii) の構成。`SceneU1` の間だけ、`pair` の receipt の `installedUtc` より 1 tick 前の値を返す。期待: 消したのは `group` だけ。対照も同じ。
+    - (γ) 逆行（2 つの昇格の間）: (i) の構成。`SceneU4` の間だけ値 V を、`SceneU1` の間だけ V より 1 tick 前の値を返す（V は fixture を作った後の時刻）。期待: `SceneU3` の確保が消したのは `group` だけ。対照も同じ（(i) の (b) はこの場合に課さない。`group` が消えるので）。
+    - (α) の期待は §2.9 の Q2 に依る（Q2 (c) を選ぶなら、同じ時刻では通し番号の大きい `group` が後になり、期待は `pair`。その時は M-30c の意味も入れ替わる）。
+  - (v) 昇格の時刻の上書き（M-32）:
+    - 構成: cache は `{boot}`。取得元の `pair`・`u1`・`u4` の content を外す。
+    - 先読みありの前提: `group` の仕事が `Succeeded`、`pair` の仕事が `Failed` で、以後の仕事が無い。
+    - 要求の順: `SceneU1`（組 `{group, u1}`）が失敗 → 取得元の `pair` を戻し、`SceneU4`（組 `{pair, u4}`。`pair` は新しく install）が失敗 → もう一度 `SceneU1` が失敗（`group` は `AlreadyInstalled`）→ `SceneU3` が成功（空きが要る）。
+    - 期待: (a) 確保が消したのは `group` だけで、`pair` は installed のまま。(b) その後に取得元の `pair` を外して `PairData` を要求すると成功。(c) 対照も同じ。
+  - (vi) 昇格の時刻を捨てる（M-33）:
+    - 構成: cache は `{boot}`。取得元の `pair`・`u1`・`u4` の content を外す。
+    - 先読みありの前提: (v) と同じ。
+    - 要求の順: `SceneU1`（組 `{group, u1}`）が失敗 → `SceneU3` が成功（空きが要る。候補は `group` だけ）→ 取得元の `pair` を戻し、`SceneU4`（`pair` は新しく install）が失敗 → `SceneU1`（`group` は取得元から新しく install）が失敗 → `SceneU2` が成功（空きが要る）。
+    - 期待: (a) `SceneU3` の確保が消したのは `group`、`SceneU2` の確保が消したのは `pair` だけで、`group` は installed のまま。(b) その後に取得元の `group` を外して `GroupData` を要求すると成功。(c) 対照も同じ。
+  - 不合格の例: (i) で `group` が消え、`GroupData` の要求が取得の失敗で終わる（補正なし）。(ii) で `u1` が消える（組の後にまとめて補正）。(iii) で `group` が消える（前からあった単位も補正、または補正した単位を候補の先頭に置く）。(iv) で `pair` が消える（補正した単位を末尾に置く、時計を単調に直す、同じ時刻に別の順を足す）。(v) で `pair` が消える（後の `AlreadyInstalled` で時刻を上書き）。(vi) で `group` が消える（古い補正が残る）。(i)(d) で receipt が書き換わる。対照と先読みありで消した単位が違う。
+- **AC-F8（revision 2。D-10。§7 の R2-2「取得に着いていない単位は先読みの記録から外さない」の仕組みの test）:** AC-F7 の木と時計を使う。この AC は I2 の対照ではなく、D-10 の revision 2 の「取得に着いていない単位、取得に着いて失敗した単位は先読みの記録に残る」の仕組みの test で、対照の run を持たない（cache の file を壊すので、先読みが無い run とは比べられない。A3 で採った A2-R2-2-05）。
+  - 構成: cache は `{boot, u2}`（`u2` が前からあった単位）。取得元の `u4`・`u5` の content を外す。
+  - 前提: 先読みは `group`・`pair`・`u3`・`u1` が新しく install で `Succeeded`、`u2` が `AlreadyInstalled` で `Succeeded`、`u4` が `Failed` で、以後の仕事が無い。
+  - 要求の順:
+    1. `PairData`・`SceneU3` を要求して成功（どちらも `AlreadyInstalled`。登録して保護の列に入る）。
+    2. `group` の cache の content の file を壊し、`SceneU1` を要求する。組 `{group, u1}` は `group` の到着点の検証の失敗で失敗し、`u1` の取得は始まらない（取得の結果の単位ごとの状態で assert する）。
+    3. 取得元の `u4` の content を戻し、`SceneU4` を要求して成功（空きが要る）。予算は、候補（`group`・`u1`・`u2`）のどの 2 つを消しても収まり、どの 1 つでも収まらない値にする。test は cache の file の大きさから数え、両側の前提（先読みが全て入る、最も大きい 1 つを消しても収まらない、最も小さい 2 つを消せば収まる）を assert する。
+  - 期待: (a) 3 の確保が消したのは `group`・`u1` で、`u2` は installed のまま。(b) その後に取得元の `u2` の content を外して `SceneU2` を要求すると成功する。
+  - 不合格の例: `u2` が消える（組の単位を全て先読みの記録から外す、取得に着いていない `u1` だけを外す、取得に着いて失敗した `group` を外す）、`SceneU2` の要求が取得の失敗で終わる。
 - **AC-O1（S4、D-5）:** (a) 時計を注入し、段ごとに進めた量（取得元の包みと保留点で段の中に止めて時計を進める）と記録の段の所要が一致し、届いた段の和が `totalMs` に等しい（要求の組と先読みの仕事の各 1 つ）、(b) 先読みの仕事に `queueMs`・`handoffMs`・`appendWaitMs`・`sectionMs` が無く、要求の組には全てが在る、(c) 終わりの log が main thread で 1 行（test の供給は `postToMain` を null にし既定の main thread の context を使う。`Application.logMessageReceived` で受けた時の thread が main thread）、D-5 の形で欄が記録と一致、`Failed` は Warning、(d) 区間の巻き戻しの失敗（既存の `RollbackFailure_StopsTheSession_…` の手順）で終わった要求の組の Warning の log が 1 行在る、(e) log の渡し口が投げても、組の待ち手と `Done` が終わる、(f) 取得で失敗した先読みの仕事の記録は `acquireMs` を持ち、`verifyMs` 以後を持たず、`acquireMs` が `totalMs` に等しい。
 - **AC-O2（D-9）:** 構造レビュー。`StartPrefetch` の呼び手は `AbstractApplicationInitializer` の初回 Scene の switch の Editor の case の `LoadEditorFirstSceneAsync` の後の 1 か所だけ。供給の先読みの開始の口の呼び手は `StartPrefetch` だけ。Player の経路・単位でない分岐・起動の失敗の経路・`Install` の中からは呼ばれない。両方の呼び出しの検索の出力を証拠に入れる。
 - **AC-E1（S3、S4、I1）:** §5 の実機の case E で、log の記録器の区間を index で区切って読む。(a) 記録器の `[AppInit] Editor content directory first scene: scene=Title` の行（`AbstractApplicationInitializer` :557）より後に、`kind=Prefetch state=Succeeded` の行が `InGameScene`・`Season_Spring` の順にちょうど 1 行ずつ、`kind=Prefetch` の他の行が無い、(b) 2 行の `deliveredBytes` が、E1 の証拠 `unit-InGameScene-transport.json`・`unit-Season_Spring-transport.json` の `files[].size` の和にそれぞれ等しい、(c) 開始の操作を送る前の記録器の区間に `kind=Request` の行が 0（区間は記録器の始め → 開始の操作を送る直前の index）、(d) 開始の操作の後に `InGameSession` と初期の Cell が Stable、(e) E4 の停止の直前に読んだ区間で、開始の操作の後の `kind=Request` の行が 1 行以上あり、全て `state=Succeeded`・`deliveredBytes=0` で、単位に `InGameScene`・`Season_Spring` を含み、`queueMs`・`acquireMs`・`verifyMs`・`handoffMs`・`appendWaitMs`・`sectionMs`・`totalMs` が `-` でない、(f) E2〜E4 の区間の記録器の Error・Exception・Assert が 0、(g) 季節の候補の identity が `<revision>.u.Season_Spring`（S4-4b-5 の AC と同じ読み方）、(h) E2 の前の cache の listing が空。
@@ -189,7 +265,7 @@
 |---|---|---|---|---|
 | P・F・O（offline） | AC の小項目ごとに §5 の表が test の完全名を結び、全 EditMode 回帰の XML でその test が `Passed`。§5 の patch の検査で、M を当てると名指しの test が `Failed`（`[Timeout]` による失敗を含む） | 名指しの test が `Failed`、または M の patch で名指しの test が `Passed` のまま | 表に無い小項目、XML に無い test、`Skipped`・`Inconclusive`・`Ignored` の test、M の検査を流していない | 判定 C が流す。test が無ければ B へ戻す。M の patch が compile しない時は、判定 C が M の意味を保って直して流し、直した差分を証拠に入れる |
 | E（実機） | case E の record・Editor.log・記録器の出力が AC-E1 の全ての小項目を満たす | 小項目のどれかが観測で否定される。待ちの上限で timedOut を記録して先へ進んだ結果、小項目が満たされない時も含む | 基盤の失敗（Editor が起きない、probe が呼べない、driver の基盤の操作の失敗）で record が無い | 判定 C が case を流し直す。同じ head で 2 回基盤の失敗で完走せず、同じ環境で base `92964fd6` の `tools/s44b5-samplegame-units.ps1` の E2E4（対照）が完走したら「成り立たない」 |
-| 構造（AC-O2、D-1〜D-10 の形、M-2・M-5・M-7・M-10・M-12 を殺す assert の所在） | 発見 C の構造レビューの記録が各項目を満たし、各 M について殺す assert の test の完全名と行が書かれている | 違反、または殺す assert が無い | 記録が無い | 判定 C が記録を求める |
+| 構造（AC-O2、D-1〜D-10 の形（revision 2 の D-10 の補正を含む）、M-2・M-5・M-7・M-10・M-12 と revision 2 の M-29 を殺す assert の所在。revision 2 の照合の項目: 補正の時計が壁の時計で、段の所要の単調時計（`clockMs`）を補正にも `installedUtc` にも使っていない、補正を store・static に持たず要求の組の取得の要求にだけ載せる（明示の `Evict`・起動の `Install`・先読みの仕事に効かない）、補正の読みが単位の取得の直前にある） | 発見 C の構造レビューの記録が各項目を満たし、各 M について殺す assert の test の完全名と行が書かれている | 違反、または殺す assert が無い | 記録が無い | 判定 C が記録を求める |
 | 機械検査 | `contract-audit`・`docs-audit` が通る | 違反 | 走っていない | 走らせる |
 
 - **GO:** 全ての軸が「成り立つ」。**NO-GO:** どれかの軸が「成り立たない」か「分からない」。
@@ -197,7 +273,7 @@
 - XML が完成していれば、その後の Unity の終了の stall は答えを変えない（[Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)）。
 - **停止規則:** 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
 - A3 後の例外承認: なし
-- 決定記録: §7 の DR-1（A3 の後、進行役。単位の順は S1・D-1 の索引の順で読む）
+- 決定記録: §7 の DR-1（A3 の後、進行役。単位の順は S1・D-1 の索引の順で読む）、DR-2（B への差し戻し、M-24・M-25）
 
 ### 2.8 ここでは答えない問いと所有する後続
 
@@ -211,7 +287,18 @@
 
 ### 2.9 owner の裁定を待つ項目
 
-なし（D-1〜D-10、risk、分割と program の移し替えは担当が決めた。owner には凍結の時に全体の承認だけを求める）。
+revision 1: なし（D-1〜D-10、risk、分割と program の移し替えは担当が決めた。owner には凍結の時に全体の承認だけを求める）。
+
+revision 2（A3 統合案。外部計画レビューに見せ、owner が凍結の前に答える。担当は I2 を狭める決定をしていない。狭めたかどうかの担当の判断は §5.1 の「I2 の比べ方の判断」）:
+
+- **Q1 取得元の成否の結び付け（A2-R2-1-01）。** 足りない価値判断: I2 が「先読みが取った後にその単位の取得元が落ちる run」「cache の file を外から変えた run」まで保証するか。
+  - (1) 結び付けの文を足す（推奨）: §2.4 の I2 の「比べる 2 つの run」に「先読みが取れた単位について、先読みが無い run のその単位の要求の時点の取得は成功したとみなす。cache の file を外から変えた run は比べる対象にしない」を足す。B' のまま、test の追加なしで I2 が成り立つ。担当の判断では文言の上で狭める（理由は §5.1）。
+  - (2) 足さない: その run でも I2 を保つには D-10 の J（要求の時点に取得元へ問い合わせて成否を確かめる）が要る。転送と検証を伴うので、先読みの目的（要求の待ちから取得を除く）を消し、pin の取得の責務も変える。J を作らないなら、その run で I2 は成り立たないまま凍結することになる。
+  - 推奨の理由: revision 1 の凍結の設計も、同じ run（要求が成功して登録する変形）で I2 を満たしていなかった（A2-R2-1-01 の「この順序の性質」）。(1) は、達成できる範囲を明文化する物で、凍結時の設計の保証を減らさない。
+- **Q2 先読みが縮めた間の時計の同値（A2-R2-1-02）。** 足りない価値判断: 実際の時計の刻みが粗い時に、先読みありの run だけに生じる同値（昇格した単位の読みと次の新しい install の読みが同じ値になる）で回収の順が名前の順に決まり、先読みが無い run と逆になりうる事を、I2 の比べ方に含めるか。発生には、空きの不足・後の取得元の喪失・子の名前が親より ordinal で前・刻みの中に 2 つの読みが入る事が重なる必要がある。Unity の Mono の `DateTime.UtcNow` の刻みは測っていない。
+  - (b) 含める: 「比べる 2 つの run」の文のまま（読みが対応する点で同じ run と比べる。担当の判断では、実際の時計で先読みありの run だけに生じる同値を定義が吸収するので、実質的に狭める）。読む位置を取得の直前にした（D-10）ので非対称は縮むが、無くならない。
+  - (c) 分ける: policy の順の鍵を（時刻、この session の取得が読んだ通し番号（session の外の entry は 0）、`ContentSet`、`Revision`）の辞書順にする。I2 は狭めない。代わりに、同じ時刻の entry の順が名前の順から「この session の取得の順」に変わる。これは先読みの無い session の要求の組にも及ぶ（時刻が tick まで同じ時だけ）ので、D-10 revision 1 の「既定は今の振る舞い」と I4 の「既存の要求の組の振る舞いを変えない」に触る（凍結条件の変更）。(c) を選ぶ時の差し替え: D-10 の revision 2 に通し番号の鍵を足す、AC-F7 (iv)(α) の期待を `pair` にする、M-30c の意味を入れ替える、子の名前が親より ordinal で前の test だけの単位の組で同値を作る場合を AC-F7 に足す。
+  - 担当の推奨: (c)。owner の決定「I2 は狭めない」に合い、変わるのは tick まで同じ時刻の entry の順だけで、その順は今も名前による任意の順だから。ただし凍結条件に触るので担当では決めない。
 
 ### 2.10 本文へ転記した実装制約
 
@@ -220,6 +307,7 @@
 - `ZLogger*` を公開面に出さない（本スライスの log は既存の `Debug.Log` の形に揃える）。
 - テストで `Task.Delay`・`Thread.Sleep` を使わない。止める・進めるは取得元の包みと保留点の signal、時計の注入で行う。
 - 公開 API を足さない（`StartPrefetch`、先読みの開始の口、記録の欄、時計の引数、追加の待ちの回数の読み口は internal）。
+- revision 2: 回収の順の補正は供給の memory と取得の要求の internal の欄だけで運び、receipt・pin・cache の file に書かない（D-10 の方式 B'）。壁の時計の引数（供給・`AcquireLeasedAsync`・取得の要求・install の要求）、取得の直前の時刻の欄、`ContentEvictionPolicy.Select` の順の時刻の引数は internal で、既定は今の振る舞い（`DateTime.UtcNow`、補正なし）。
 - path は `tools/path-budget.json` の予算に従う。
 
 ## 3. 責務マップ
@@ -229,13 +317,20 @@
 | `OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupply.cs` | 先読みの開始の口（1 回だけ効く）、worker の仕事の選び方（要求があれば要求の組、無ければ次の先読みの単位を `_sync` の中で選ぶ）、先読みの仕事の実行（取得 → 単位 1 つの検証 → lease の返却）、失敗で以後を始めない、停止で始めない。段の時刻の計測（注入した時計）、記録の欄、終わりの log（D-5 の時機と thread） | session（供給は session に 1 回付く。今と同じ） | 既存の取得・検証の口だけ。internal | `UnitDemandHarness` の offline test | 499 → 約 640。500 行を超える。分割の判断: 先読みの仕事は worker・停止・lease の状態（`_sync` の中の同じ状態）を共有し、先読みの lease は常に worker が持つので既存の (a) の規則だけで足りる。別の型に出すと lease の持ち主の規則が 2 か所に分かれる（I3 の経路が増える）ので分けない。記録の型と log の書式は別 file へ出す（状態を持たない） |
 | `OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupplyRecords.cs`（新規） | `ContentUnitSupplyBatchRecord`（欄を足す）・`ContentUnitSupplyBatchKind`・状態の enum・log の 1 行の書式 | 型だけ | internal | AC-O1 | 0 → 約 110 |
 | `OneStarMaker/Scripts/Runtime/BuildContent/ContentDirectorySession.cs` | 追加の待ちに入った回数の internal の読み口 | session | internal | AC-P1 (f) | 720 → 約 725（既存の超過。読み口 1 つで分割しない） |
-| `OneStarMaker/Scripts/Runtime/BuildContent/Distribution/ContentCacheStore.cs`・`ContentCacheStore.Units.cs` | `MakeRoom` に「追い出さない」と「先に回収する列」の引数（既定は今の振る舞い）。`EnsureCapacityUnsafe`・`WriteRevisionIndex`・`WriteUnitRecords` がそれを受けて渡す。`ContentEvictionPolicy` は変えない（先に回収する列は policy の候補の前に置く） | cache の transaction | internal の引数だけ | AC-F5、既存の cache の test | 454 → 約 462、173 → 約 178 |
+| `OneStarMaker/Scripts/Runtime/BuildContent/Distribution/ContentCacheStore.cs`・`ContentCacheStore.Units.cs` | `MakeRoom` に「追い出さない」と「先に回収する列」の引数（既定は今の振る舞い）。`EnsureCapacityUnsafe`・`WriteRevisionIndex`・`WriteUnitRecords` がそれを受けて渡す。`ContentEvictionPolicy` は変えない（先に回収する列は policy の候補の前に置く。revision 2 で順の時刻の省略可能な引数を足す。表の末尾の行） | cache の transaction | internal の引数だけ | AC-F5、既存の cache の test | 454 → 約 462、173 → 約 178 |
 | `OneStarMaker/Scripts/Runtime/BuildContent/Distribution/ContentAcquisitionTypes.cs`・`ContentTransportManifest.cs`（`ContentInstallRequest`）・`ContentAcquisition.cs`・`ContentInstaller.cs`・`ContentUnitAcquisition.cs` | 取得の要求と install の要求に internal の「追い出さない」の欄（既定は false）と「先に回収する列」（既定は空）を置き、取得 → install → 容量の確保へ運ぶ。`AcquireLeasedAsync` に internal の引数を足し、索引の写しと単位の記録の写しにも渡す | 取得 | public の面は変えない（internal の欄・引数だけ） | AC-F5、既存の取得の test | 189 → 約 193、ContentTransportManifest は数行、371 → 約 373、186 → 約 187、628 → 約 640（既存の超過。引数の運びだけで分割しない） |
 | `OneStarMaker/Scripts/Runtime/Bootstrap/ContentUnitStartup.cs` | `StartPrefetch(ContentDirectorySession)`: 供給があれば先読みの開始の口を呼ぶ。投げない | 起動の配線 | internal | AC-F4、AC-O2 | 400 → 約 415 |
 | `OneStarMaker/Scripts/Runtime/Bootstrap/AbstractApplicationInitializer.cs` | 初回 Scene の switch の Editor の case の `LoadEditorFirstSceneAsync` の後に、単位の session の時だけ `StartPrefetch` を 1 回 | 起動 | 変えない | AC-O2（構造）、AC-E1 | 1538 → 約 1542（既存の超過。呼び出しだけで分割しない） |
 | `OneStarMaker/Tests/Editor/Build/Units/ContentUnitPrefetchTests.cs`（新規） | AC-P1〜P4・F1・F2・F4・O1 | test | `UnitDemandHarness` | — | 0 → 約 550 |
 | `OneStarMaker/Tests/Editor/Build/Units/UnitDemandHarness.cs` | bootstrap の組だけの fixture で組む形、取得元の包みを単位ごとに独立に止めて放せる形（今は 1 つずつ）、時計の注入、log の main thread の受信 | test | — | — | 234 → 約 300 |
 | `OneStarMaker/Tests/Editor/Build/Units/UnitRegistrationFixture.cs` | `acquire` の引数で bootstrap の組だけを取れる（今のまま）。AC-F6 のために、test が求めた時だけ `boot` の直下に独立した単位 `u3` を足す形（既定の木は変えない）。単位の content の bytes の固定値を test が数える口が無ければ足す | test | — | — | 180 → 約 210 |
+| `OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupply.cs`（revision 2） | 昇格した単位の回収の順の時刻（鍵 `ContentSet`+改行+`Revision` → 時刻）を `_sync` の中で持つ。要求の組の取得の後に、`AlreadyInstalled` で、その時に先読みの記録にあった単位へ、その単位の取得の直前の時刻を 1 回だけ付けてから先読みの記録から外す。取得の後に installed でない単位と、`Acquired` で取り直した単位から外す。要求の組の取得へ補正を渡す。時計の引数は 2 つ: 段の所要の単調時計 `clockMs`（D-5、ms）と、補正と `installedUtc` の壁の時計（`DateTime`、既定は `DateTime.UtcNow`）。名前を分け、取り違えを構造レビューで見る | session | internal | AC-F7・F8 | 690 → 約 720（非分割の判断は上の行のまま。補正は先読みの記録と同じ `_sync` の状態で、別の型へ出すと記録の出入りが 2 か所に分かれる） |
+| `OneStarMaker/Scripts/Runtime/BuildContent/Distribution/ContentEvictionPolicy.cs`（revision 2） | `Select` に順の時刻を読む省略可能な引数（既定は `InstalledUtc`）。同じ時刻の時の順（`ContentSet` → `Revision`）は変えない（§2.9 の Q2 で (c) を選ぶ時だけ通し番号を足す）。順の規則はここの 1 か所に残す。:11-12 の注記を補正の時刻を含む形に直す | 型だけ | internal | AC-F7、既存の cache の test | 23 → 約 28 |
+| `OneStarMaker/Scripts/Runtime/BuildContent/Distribution/ContentCacheStore.cs`（revision 2） | `EnsureCapacityUnsafe`・`MakeRoom` が補正を受け、policy の順の時刻に使う（先に回収する列・pin・保護の扱いは変えない） | cache の transaction | internal の引数だけ | AC-F7 | 471 → 約 476 |
+| `ContentAcquisitionTypes.cs`・`ContentTransportManifest.cs`・`ContentAcquisition.cs`・`ContentInstaller.cs`（同じ directory、revision 2） | 取得の要求と install の要求に internal の補正の欄（既定は空）と壁の時計の欄（既定は `DateTime.UtcNow`）を置き、確保と installer へ運ぶ（「先に回収する列」と同じ経路）。installer は `installedUtc` をその時計で読む（:80。読む位置と責務は変えない） | 取得 | public の面は変えない | AC-F7 | 各数行 |
+| `OneStarMaker/Scripts/Runtime/BuildContent/Distribution/ContentUnitAcquisition.cs`（revision 2） | `AcquireUnitsAsync` が単位ごとの `ContentAcquisition.AcquireAsync` を呼ぶ直前に壁の時計を読み、`ContentUnitAcquisitionUnitResult` の internal の欄に持たせる。`AcquireLeasedAsync` に壁の時計と補正の internal の引数（時計は取得の要求へも渡す） | 取得 | public の面は変えない | AC-F7 (ii)(iv) | 635 → 約 645（既存の超過。引数の運びだけで分割しない） |
+| `OneStarMaker/Tests/Editor/Build/Units/ContentUnitPrefetchReclaimOrderTests.cs`（新規、revision 2） | AC-F7・AC-F8。`ContentUnitPrefetchTests.cs` が 769 行あり、変更理由（回収の順）が別なので別 file にする | test | `UnitDemandHarness` | — | 0 → 約 400 |
+| `OneStarMaker/Tests/Editor/Build/Units/UnitRegistrationFixture.cs`・`UnitDemandHarness.cs`（revision 2） | fixture: test が求めた時だけ `pair`・`u4`・`u5` を `u3` と一緒に足した木（既定の木と `u3` だけの木は変えない）。その木の `u4` の payload を AC-F8 の予算のために大きくする。harness: 供給に壁の時計を注入する口（読むたびに進む値、指定の要求の間の固定の値）と、installed の listing の前後で消した単位を数える口（無ければ足す） | test | — | — | 197 → 約 215、359 → 約 390 |
 | `SampleGame/DependOnAll/Editor/Verification/SampleGameUnitPlayProbe.cs` | 変えない見込み（記録器が log を読む。足りなければ読みの口を足すだけ、製品の動きは変えない） | — | — | — | 293 → 293〜310 |
 | driver（`tools/s44b5-samplegame-units.ps1` を引数で広げるか、写した `tools/s44b6-samplegame-prefetch.ps1`） | case E（E1 は S4-4b-5 と同じ。E2E4: Title の後に先読みの log を待ち（timedOut を記録して進む）、installed は先読みの log の後に読み、開始の操作の直前の記録器の index を保存し、季節の Stable の後・E4 の停止の直前に記録器を読む）。S4-4b-5 の E2 の期待（Title の時点で installed は bootstrap だけ）は使わない。どちらの file にするかは B が決める（判定の答えを変えない実装の詳細。base の s44b5 の E2E4 を対照として流せる状態を保つ） | 検証 | 実機の検証の基盤 | AC-E1 | 334 → 約 390 |
 | 文書（Phase D） | 13 章・04 章・実測の事実・program | — | — | docs-audit | — |
@@ -244,7 +339,8 @@
 
 - 変更対象: §3 の表。
 - 順序: (1) 記録の型を別 file へ出す（振る舞いは変えない。AC-F3 で確かめる）→ (2) 時計と段の時刻、記録の欄と log（D-5）→ (2b) 取得の「追い出さない」の欄と `MakeRoom` の引数（D-10。既定の振る舞いは変えない）→ (3) worker の仕事の選び方と先読みの仕事（D-1・D-3・D-4・D-10）→ (4) `StartPrefetch` と initializer の呼び出し（D-9）→ (5) offline の test と harness → (6) 実機の case E の driver。
-- Phase B から Phase A へ差し戻す条件: 先読みを登録なしで実装できない（単位 1 つの検証が lease の中で成り立たない等）、先読みの仕事と要求の組が同じ単位の取得で競る時に installer の規則で片方が失敗する、先読みを始める点が初回 Scene の load の後に取れない、段の時刻を連続の差で取れない（和が `totalMs` に一致しない構造）。
+- 順序（revision 2。B 3 巡目、implementation head `ff04ee25` から）: (7a) 壁の時計の引数（供給・取得・install の要求）と、`ContentUnitAcquisition` の単位ごとの取得の直前の時刻の欄 → (7b) 補正の欄の運び、`ContentEvictionPolicy.Select` の順の時刻の引数、`MakeRoom`（既定の振る舞いは変えない。既存の Distribution の test で確かめる）→ (7c) 供給の昇格と補正の管理（D-10 の revision 2）→ (7d) fixture・harness と AC-F7・AC-F8 の test。case E の driver と probe は変えない。
+- Phase B から Phase A へ差し戻す条件: 先読みを登録なしで実装できない（単位 1 つの検証が lease の中で成り立たない等）、先読みの仕事と要求の組が同じ単位の取得で競る時に installer の規則で片方が失敗する、先読みを始める点が初回 Scene の load の後に取れない、段の時刻を連続の差で取れない（和が `totalMs` に一致しない構造）。revision 2: 単位ごとの取得の直前の時刻を取れない（取得の経路が単位ごとの呼び出しを持たない）、補正を policy の順の時刻に入れる形で AC-F7 の対照と先読みありの答えが一致しない構造が見つかった、補正のために receipt・cache の file へ書く必要が出た。
 - 対象外を維持する方法: 先読みの仕事は 1 本の worker の中で流す（並列にしない）。区間・追加の待ち・受け渡しの口を先読みの経路から呼ばない（I1 の構造レビュー）。走っている先読みの仕事を要求で止める口を作らない。
 
 ## 5. テストとレビュー計画
@@ -275,10 +371,25 @@
   - M-21 停止が `Succeeded` の記録を `Stopped` に書き換える → AC-F2 (ii)(iii)
   - M-22 要求の組が「先に回収する列」を渡さない（または `MakeRoom` が今の規則の候補を先に消す）→ AC-F6 (b)
   - M-23 先に回収する列に `AlreadyInstalled` だった単位を入れる → AC-F6 の不合格の例（構造レビューで D-10 の文言と照合）
+  - M-24・M-25 は §7 の DR-2 で足した（意味と殺す test は DR-2 と §6 の 2 巡目の表のまま）。
+  - M-26（revision 2）要求が先読みの単位を `AlreadyInstalled` で使っても回収の順を補正しない（`ff04ee25` の形）→ AC-F7 (i)
+  - M-27（revision 2）補正の時刻を組の取得が返った後にまとめて読む（組の中の順が逆になる）→ AC-F7 (ii)
+  - M-28（revision 2）先読みでない単位（前からあった単位、先読みの仕事で `AlreadyInstalled` だった単位）にも補正を付ける → AC-F7 (iii)
+  - M-29（revision 2）補正を receipt の `installedUtc` の書き換えで行う（file に書く）→ AC-F7 (i)(d)（構造レビューで D-10 の方式 B' と照合）
+  - M-30a（revision 2）補正した単位を policy の時刻の順に入れず候補の末尾に置く → AC-F7 (ii)・(iv)(α)(β)(γ)
+  - M-30b1（revision 2）補正の時刻を、その単位の receipt の `installedUtc` を下限にして単調に直す → AC-F7 (iv)(α)(β)
+  - M-30b2（revision 2）補正の時刻を、直前に付けた補正の時刻より 1 tick 後を下限にして単調に直す → AC-F7 (iv)(γ)
+  - M-30c（revision 2）同じ時刻の時に、補正した単位を他の entry の後に置く順を足す → AC-F7 (iv)(α)（§2.9 の Q2 で (c) を選ぶなら意味を入れ替える）
+  - M-31（revision 2、§7 の R2-2）要求の組の取得の後に、取得に着いていない単位も先読みの記録から外す（組の単位を全て外す）→ AC-F8
+  - M-32（revision 2）昇格の時刻を、後の要求の `AlreadyInstalled` で上書きする → AC-F7 (v)
+  - M-33（revision 2）昇格の時刻を、installed でなくなった時にも `Acquired` の時にも捨てない（両方を外す patch。この session の操作だけでは片方だけを外しても答えは変わらない。D-10）→ AC-F7 (vi)
+  - 殺せないと分かっている誤り（revision 2）: 補正の時計を単位の取得の直後に読む誤りは、注入した時計の下では `AlreadyInstalled` の取得の中に時計の読みが無いので順が変わらず、test では殺せない。構造レビューが読む位置を D-10 の文言と照合する。補正の時計に段の所要の単調時計を使う誤り、補正を store・static に持つ誤りも構造レビュー（§2.7 の構造の行）。
   - 殺せないと分かっている誤り: 先読みの順を単位の名前の順にする誤りは、fixture と SampleGame の索引の順が名前の順と同じなので test では殺せない。構造レビューが順の選び方の code を D-1 の文言と照合する。
-  - 判定 C は M-1・M-3・M-4・M-6・M-7・M-8・M-9・M-13・M-15・M-18・M-20・M-22 の patch を当てて名指しの test が赤（`Failed`、`[Timeout]` を含む）になるかを、implementation head から作った捨てる worktree で流す。他の M は発見 C の構造レビューで、殺す assert が名指しの test にあるかを確かめる。
+  - 判定 C は M-1・M-3・M-4・M-6・M-7・M-8・M-9・M-13・M-15・M-18・M-20・M-22、DR-2 の M-24・M-25、revision 2 の M-26・M-27・M-28・M-30a・M-30b1・M-30b2・M-30c・M-31・M-32・M-33 の patch を当てて名指しの test が赤（`Failed`、`[Timeout]` を含む）になるかを、implementation head から作った捨てる worktree で流す。他の M は発見 C の構造レビューで、殺す assert が名指しの test にあるかを確かめる。
 - 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.Editor.Build.Units` と `OneStarMaker.Tests.BuildContent.Distribution`（容量の確保と取得・install の限定回帰。D-10 で cache の確保を変えるため）（C が根拠付きで変更可）
+  - revision 2 の起点 `-Filter`: 上の 2 つに `SampleGame.Tests.Editor.Build.ContentUnitAcquireStepTests`（`ContentUnitAcquisitionUnitResult` を組み立てる test で、revision 2 はその型に internal の欄を足す）と `SampleGame.Tests.Editor.Build.PlayEntryUnitTransactionTests`（`new ContentUnitSupply(` で供給を作り要求の組を流す test で、revision 2 は供給の constructor と要求の組の取得の要求を変える。A2-R2-2-06）を足す。どちらも検索で見つけた参照。`ContentEvictionPolicy`・`MakeRoom` の既定の経路の回帰は `OneStarMaker.Tests.BuildContent.Distribution` が持つ。明示の `Evict` を使う `OneStarMaker.Tests.Editor.Build.BuildContentDirectoryIntegrationTests` は既定の経路だけなので、判定 C の全回帰で見る。
 - 判定必須テスト: 最終の全 EditMode 回帰 1 回、M の検査、case E 1 回。
+  - revision 2 の head でも、全 EditMode 回帰と M の検査（上の列の全て）は取り直す。case E は取り直さない（DR-2 と同じ扱い）。理由: revision 2 は、要求の組の確保が追い出す時の候補の順だけを変え、追い出しが要らない確保の答えは変えない。case E は空の cache から 4 単位の全 bytes（10 MB 未満。§1 の現況の比と §6 の E1 の transport.json の和から）を、driver が置く配信の設定の予算 10 GiB（`tools/s44b6-samplegame-prefetch.ps1` :108）の下で取るので、追い出しに入らない。case E が観測する行と値は変わらない。
 - 全 EditMode 回帰の適用除外: なし
 - 統合・Unity テスト: 上記。
 - 操作・実行時・目視条件の検証経路（AC-E1）:
@@ -360,6 +471,65 @@
   - 影響する A2 観点の再レビューの要否: 要らないと判断した。変更は D-10 の確保に internal の列を 1 つ足す物で、依存・所有者・寿命・公開面を変えない。外部計画レビューの次の巡が修正差分を読む。
 - **外部計画レビュー 3 巡目（対象 `ce4decbe`）:** 阻害なし。照合の試行 → owner の凍結 → Phase B を推奨。Phase B への注意 3 点（投機の根拠は単位の `Acquired`、確保の引数は実際の経路だけ、AC-F6 の予算の両側の前提）は D-10 の具体化として本文に書いた（条件の意味は変えない）。
 - **照合の試行（2026-12-07、凍結の直前）:** 起草・統合をしていない新しい担当（Claude Opus 5.5 の subagent。同じ model なので `独立性制約あり`。C' 用の担当ではない）に、本書の固定 copy（sha256 `882bd1328ef89681b8cf799da8a06ba42a6376a58ab31e3650f5cc04a1f3edc2`）から D-5 の log の形・AC-E1・§2.7 の E の行・§5 の照合の方式と C-1〜C-6 だけを抜いた入力を渡した。渡した本文に期待する答えが含まれるので盲検ではない。担当は Python の script と合成の record を自分で作って当てた。結果: 一致 6・不一致 0・未実施 0（C-1 成り立つ、C-2〜C-6 成り立たない。主担当が上の期待と突き合わせた）。読み方を選んだ所は 15 件で、合成の場合の答えを変える物は無かった。実データで答えが分かれうる 4 件（(a) の範囲と単位の一致、初回 Scene の行が無い時、(e) の単位の和集合と全ての行への課し方）は、本文の AC-E1 の「読み方」で、試行の担当の読みのとおりに閉じた（期待の文言 C-1〜C-6 は変えていない。直した後の整合を主担当が確かめた）。件数は試行した版の結果で、凍結版の検証ではない。試行の script と record は捨てた（git にも snapshot にも入れない）。
+
+- **Phase A revision 2 の A1（2026-12-08、改訂案。§0 の票、§7 の R2-1・R2-2 と owner の決定）:**
+  - 担当: Claude Opus 5.5（Anthropic）の新しい session（revision 2 の A1 主担当）。main checkout の HEAD `485774ae`（引き継いだ commit）で読んだ。`ff04ee25..485774ae` の差分は本書だけなので、code は implementation head `ff04ee25` の物。Unity は実行していない。commit していない。
+  - 確かめた code の事実（`ff04ee25`）:
+    - 供給は要求の取得で `Acquired`・`AlreadyInstalled` だった単位を先読みの記録から外す（`ContentUnitSupply.cs` :423-424）。取得に着いていない単位は外さない。
+    - `AlreadyInstalled` を返す経路は 3 つ: 到着点の早期 return（`ContentAcquisition.cs` :162-164）、installer の再利用（`ContentInstaller.cs` :63-72）、install の失敗の後の到着の読み直し（`ContentAcquisition.cs` :227-235）。どれも receipt を書かない。`installedUtc` を書くのは新しい install（`ContentInstaller.cs` :80）だけ。
+    - 追い出しの順: 先に回収する列（install の時刻の順）→ `ContentEvictionPolicy.Select`（`InstalledUtc` → `ContentSet` → `Revision`）。`ContentCacheStore.MakeRoom` :230-236。
+    - 単位ごとの取得は `ContentUnitAcquisition.AcquireUnitsAsync`（:364-397）が順に呼び、途中の失敗で残りを始めない。
+    - installed の判定（`ReadUnitStates`、`ContentCacheStore.Units.cs` :57-69）は receipt だけを見る。content の破損は到着点の検証（`ObserveArrival` の `ValidateInstalled`）で見つかる（AC-F8 の構成が依る）。
+  - 選んだ方式: B'（昇格した単位の回収の順の時刻を session の memory で補正）。比べた方式（A `installedUtc` の書き換え、E 論理の末尾、F 組の後にまとめて補正、G 保護、H 先に回収する列に残す）と、考慮点ごとの I2 は D-10 の revision 2 の段。A と B' は I2 の成否が同じで、A は取得の 3 つの経路に receipt の書き直しの transaction を足し、公開した revision の file を書き換え、session の外へ永続する。そのため B' を最小とした。
+  - 改訂した所: §2.3 の D-10（revision 2 の段）、§2.4 の I2（revision 2 の崩しうる経路と、比べる 2 つの run）、§2.5 の AC-F7・AC-F8、§2.7 の構造の行と決定記録の行、§2.10、§3（revision 2 の行と、`ContentCacheStore` の行の `ContentEvictionPolicy` の注記）、§4（revision 2 の順序と差し戻しの条件）、§5（M-24・M-25 の参照、M-26〜M-31、判定 C の M の列、revision 2 の起点 filter、判定必須テストの注記）。
+  - 変えていない凍結条件: D-1〜D-9、D-10 の revision 1 の文、I1・I3・I4、S1〜S4、AC-P1〜P4・AC-F1〜F6・AC-O1・O2・AC-E1、C-1〜C-6、§2.6・§2.8・§2.9。変えないと成り立たない所は見つからなかった。
+  - I2 の「比べる 2 つの run」の文: I2 の保証の範囲は狭めていないと判断した。今の追い出しの順は時計の読みの関数なので、読みを揃えない比べ方では、先読みが無い run どうしでも答えが定まらない。そのため、比べ方を定めた文として書いた。owner の決定の「時計の同値・逆行」は、この比べ方の下で成り立つ（D-10 の考慮点）。A2-R2-1 は、この文が I2 を実質的に狭めていないかを反証の対象にすること。
+  - 目的・利用者の文言: 変えていない（目的レビューのやり直しは要らない）。
+  - A2 へ渡す時の注意（観点は §0 の票のまま）: 入力版は base `485774ae` の clean な detached checkout と、この改訂案の固定 copy（sha256 は渡す時に記録する）。A2-R2-1 には D-10 の revision 2 の段と I2 を、A2-R2-2 には AC-F7・AC-F8 と §5 の M-26〜M-31 を、計画の文と `ff04ee25` の code で反証させる。
+  - 未解決の点（A2・A3 で閉じる）:
+    - 補正の時刻を読む位置（単位の取得の戻りの直後）は、先読みが無い run の installer の読み（install の始め、:80）と同じ点ではない。比べる 2 つの run の定めで「対応する点」として揃えた。A2 が、この定めで答えが変わる順序を示せれば、読む位置か定めを直す。
+    - 先読みの後・要求の前に、先読みの単位の cache の file が外から壊れる場合: 要求は到着点の失敗で終わり、先読みが無ければ取得元から取れた。外の操作による cache の変化は、I2 の範囲（この session の worker の要求）の外と読む。ただし本文にはまだ明記していない。明記すると範囲の文を足すことになるので、A3 で採否を決める。
+    - AC-F7・AC-F8 の予算（1 つ・2 つの回収で収まる値）を、fixture の単位の大きさで両側の前提とも満たせるか。B が前提の assert で確かめる。満たせない時は、fixture の payload の大きさを test の木だけで変える（既定の木は変えない）。
+
+- **Phase A revision 2 の A2（2026-12-08）:** 観点ごとに 1 つ、計 2 件。どちらも Claude Opus 5.5 の新しい session（A1 と同じ系列、`独立性制約あり`）で、互いの所見と A1 の会話は渡していない。枠は「計画の対象は実装済みと仮定せず、計画の文と今の code で反証する」。入力版は進行役が固定した（base `485774ae` の checkout と A1 の改訂案）。
+  - A2-R2-1（I2 の反例と、既存の責務・常時契約への違反）: 4 件（blocker 1、major 1、minor 2）。常時契約の違反は無し。計画の code の行は全て合っていると確かめた。
+  - A2-R2-2（受け入れ条件と M の判定 C の答え分け）: 6 件（blocker 1、major 2、minor 3）。
+- **A3 統合担当:** revision 2 の A1 主担当（再開。Claude Opus 5.5）。
+- **採否:**
+  - A2-R2-1-01（blocker。先読みの後に取得元が落ちると B' でも I2 が破れる）: 事実は採用。反例の順序を code で確かめた（pin の取得は取得元を照会せず、到着点の `AlreadyInstalled` で返る `ContentAcquisition.cs` :111-116・:162-164）。直し方（結び付けの文）は、担当では決めず §2.9 の Q1 にした。理由は、I2 の比べ方の範囲を変える文だから。狭めずに済む案として J（要求の時点に取得元へ問い合わせる）を比べたが、先読みの目的を消し、取得の責務も変えるので採らなかった（D-10 の方式の比較）。D-10 の考慮点に「取得元の成否が先読みの後に変わる事」の行を足した。A1 の未解決 2（cache の file が外から壊れる）も、同じ Q1 に入れた。
+  - A2-R2-1-02（major。補正の読みが installer より遅く同値が増え、定義がそれを隠す）:
+    - (a) 読む位置を単位の取得の直前にする: 採用（D-10）。
+    - (b) 残る同値を比べ方に含める・(c) 通し番号で分ける: 担当では決めず §2.9 の Q2 にした。(b) は担当の判断で実質的に狭める。(c) は狭めないが、凍結条件（D-10 revision 1 の「既定は今の振る舞い」、I4）に触る。担当の推奨は (c)。
+    - 子の名前が親より前の組で同値を作る case: 注入した時計の下では、(b) なら対照も同じ同値になり答えが分かれないので、今は足さない。Q2 で (c) を選ぶ時に足す（§2.9 に書いた）。
+    - 殺す M（読む位置を取得の後に置く）: 注入した時計の下では殺せないので、構造レビューで照合する（§5 の殺せない誤り）。
+  - A2-R2-1-03（minor。古い補正が入れ替わった単位に残る）:
+    - 鍵を `ContentSet` + 改行 + `Revision` に揃える: 採用（D-10）。
+    - receipt の時刻を一緒に持ち、一致する時だけ使う: 不採用。古い補正が当たるには、自分の供給の外の操作（別の session・process の再 install）が要る。I2 の範囲（この session の worker）の外で、範囲の中では、installed でなくなった時の除去か `Acquired` の除去が必ず先に効く。そのために receipt の時刻を取得の結果へ運ぶ欄を足すのは、要る分を超える。
+  - A2-R2-1-04（minor。policy の注記と 2 つの時計）: 採用（§3 の policy と供給の行、§2.7 の構造の行の照合の項目）。
+  - A2-R2-2-01（blocker。AC-F7 が installer の実時計の刻みに依り、判定 C の答えが両方向に誤る）: 採用。
+    - 壁の時計を 1 つにし、補正と installer の両方へ internal の欄で運ぶ（既定は `DateTime.UtcNow`。installer の読む位置と責務は変えない）。
+    - test は読むたびに 1 秒進む値を注入し、先読みなし・ありの両方の run で同じ規則の時計を使う。
+    - これで (iv) にも対照の run が付いた（D-10、§2.10、§3、AC-F7）。
+    - 指示の「製品の責務を変えずに判定 C が答え分けられる形」に当たると判断した。変えるのは時計の出どころの注入だけで、`installedUtc` を書く者・時点・意味は変えない。
+  - A2-R2-2-02（major。AC-F8 の予算が組めない）: 採用。AC-F7・F8 の木だけで `u4` の payload を大きくし、両側の前提の assert を本文に書いた。A1 の未解決 3 はこれで閉じた。
+  - A2-R2-2-03（major。「1 回だけ決める」「捨てる」の M と AC が無い）: 採用（M-32・M-33、AC-F7 (v)・(vi)）。M-33 について、この session の操作だけでは 2 つの除去の片方だけを外しても答えが変わらない事を D-10 と M の文に書いた。
+  - A2-R2-2-04（minor。M-30 が 3 つの誤りを 1 つにまとめている）: 採用。M-30a・M-30b1・M-30b2・M-30c に分け、b2 を殺す AC-F7 (iv)(γ)（2 つの昇格の間の逆行）を足した。
+  - A2-R2-2-05（minor。AC-F8 が外から壊す構成で対照を持たない）: 採用（1 つ目の案）。AC-F8 を R2-2 の仕組みの test と明記した。「取得に着いて失敗した単位も外さない」を D-10 に書き、AC-F8 の不合格の例に足した。2 つ目の案（外から壊さない構成）は試したが採らなかった。この fixture の木では、`group` を回収させる要求と、`u1` を未着にした後に空きの要る要求の 2 つが要るが、索引の順と先読みの止まり方から、未取得の独立した単位を 2 つ残せないため。
+  - A2-R2-2-06（minor。起点 filter の漏れ）: 採用（`PlayEntryUnitTransactionTests` を足した）。付記の「補正を store・static に持ち、明示の `Evict`・`Install` に効かせる誤り」は、§2.7 の構造の行の照合の項目に入れた。
+- **I2 の比べ方の判断（owner の決定「I2 は狭めない」に照らして。外部計画レビューに見せる問い）:**
+  - A1 の「比べる 2 つの run」（時計の読みを揃える）: 狭めないと判断した。今の追い出しの順は時計の読みの関数なので、読みを揃えなければ、先読みの無い run どうしでも答えが定まらない。
+  - ただし A2-R2-1-02 の指摘のとおり、実際の時計では、先読みありの run だけに生じる同値をこの定義が吸収する。その部分は実質的に狭めると判断を改め、§2.9 の Q2 にした。読む位置を直前にしたので非対称は縮むが、無くならない。
+  - A2-R2-1-01 の結び付けの文（§2.9 の Q1 (1)）: 文言の上で狭めると判断した。今の I2 の文（先読みが無い時に成功する要求は先読みがあっても成功する）は、取得元の成否が時刻で変わる run を除いていないため。ただし revision 1 の凍結の設計も、その run では I2 を満たしていなかった。狭めずに済む案（J）は先読みの目的を消す。そのため推奨は (1) で、決定は owner に返す。
+  - 本文の I2 の「比べる 2 つの run」は A1 の文のまま（読む位置だけ直した）で、Q1・Q2 の未決を名指しした。凍結の前に owner の答えで閉じる。
+- **影響する A2 観点の再レビューの要否:** 要らないと判断した。
+  - 変更は A2 の指摘をそのまま入れた物か、owner へ返した物で、新しい責務・依存・公開面は足していない。足したのは internal の時計の欄と、test の木の payload。
+  - Q2 で (c) を選ぶなら、policy の順の鍵が変わるので、その差分は外部計画レビューが読む。
+- **目的・利用者の文言:** 変えていない。
+- **凍結した他の条件:** 変えていない（D-1〜D-9、D-10 の revision 1 の文、I1・I3・I4、S1〜S4、AC-P・AC-F1〜F6・AC-O・AC-E1、C-1〜C-6）。Q2 (c) は I4 と D-10 revision 1 に触るので、owner に返した。
+- **残る未解決:**
+  - §2.9 の Q1・Q2（owner の答えを待つ）。
+  - Unity の Mono の `DateTime.UtcNow` の刻みは測っていない。Q2 の判断の材料で、測るなら判定 C の前に B が 1 行の観測で取れる。凍結の条件にはしない。
+  - AC-F7 の各場合の予算（1 つの回収で収まる、何も消さなければ収まらない）は、B が前提の assert で確かめる。(vi) は空きの要る要求が 2 つあり、どちらも 1 つの回収で収まる必要がある。
 
 ## 6. Phase B 実装結果
 
