@@ -46,7 +46,8 @@ namespace OneStarMaker.Runtime.BuildContent
     /// 先読みの仕事が失敗したら以後の先読みを始めない（取得元が落ちている時に同じ失敗を繰り返さない）が、供給・session・要求は止めない。
     /// 先読みの取得は cache の installed の content を追い出さず、予算に収まらなければ何も消さずに失敗する（要求されていない取得に cache を
     /// 減らす権利を持たせない）。要求の組の容量の確保は、この供給の先読みが新しく install した未登録の単位を他の cache より先に回収する
-    /// （先読みが空きを使ったせいで、先読みが無ければ残った単位を消さない）。
+    /// （先読みが空きを使ったせいで、先読みが無ければ残った単位を消さない）。要求の取得が進んだ単位は、組の成否に関わらず先読みの物から外す。
+    /// 停止が先読みの仕事の取得の後・検証の前に入ると、その仕事は停止の後に <c>Succeeded</c> で終わりうる（log は書かず、次の仕事は始めず、lease は worker が返す）。
     /// </para>
     /// <para>
     /// 記録と log: 組・仕事ごとに段の所要（注入できる単調時計）と新しく取った bytes を記録し、<c>Succeeded</c>・<c>Failed</c> で終わった時に
@@ -415,6 +416,12 @@ namespace OneStarMaker.Runtime.BuildContent
             lock (_sync)
             {
                 Count(batch.Record, index, result, null);
+                // 要求の取得が進んだ（Acquired・AlreadyInstalled だった）単位は、この後に組が成功・失敗・停止のどれで終わっても、もう先読みの物で
+                // ない（先読みが無くても、この要求がその単位を cache に置いた）。組が失敗した後も先に回収すると、先読みが無い時なら残った単位を
+                // 後の要求の確保が消し、その単位の取得元が使えない時に要求を失敗させる。取得に着いていない単位は外さない。組が終わるまで次の組・
+                // 仕事は始まらない（worker は 1 本）ので、取得の直後に外すのは組の終わりに外すのと同じ。
+                foreach (var started in result.Units)
+                    if (started.Result.State is ContentAcquisitionState.Acquired or ContentAcquisitionState.AlreadyInstalled) _speculative.Remove(started.Unit);
                 // 回収した（もう installed でない）単位を先読みの記録から外す（次の要求はそれを取り直す）。
                 var cache = result.Cache;
                 if (cache != null) _speculative.RemoveWhere(x => !cache.IsInstalled(x));

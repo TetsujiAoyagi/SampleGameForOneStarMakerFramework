@@ -107,6 +107,8 @@ namespace OneStarMaker.Runtime.BuildContent
         /// <summary>
         /// 終わりの log の 1 行（<c>[ContentUnits] supply batch=… kind=… units=… state=… deliveredBytes=… alreadyInstalled=… queueMs=… acquireMs=…
         /// verifyMs=… handoffMs=… appendWaitMs=… sectionMs=… totalMs=… registerCalls=…</c>。入らなかった段は <c>-</c>、失敗は末尾に <c>failure=&lt;文&gt;</c>）。
+        /// 失敗の文は例外の message で改行を含みうるので、行を 1 行に保つために CR・LF を 2 文字の <c>\r</c>・<c>\n</c> で書く（他の文字は変えない。
+        /// 記録の <see cref="Failure"/> は元の文のまま）。
         /// 書式は待ちの内訳を log から読む利用者と照合の script の入力なので、欄の名前と順を変える時は両方を直す。
         /// </summary>
         internal string FormatLog()
@@ -125,7 +127,7 @@ namespace OneStarMaker.Runtime.BuildContent
             Field(line, "sectionMs", SectionMs);
             Field(line, "totalMs", TotalMs);
             line.Append(" registerCalls=").Append(RegisterCalls.ToString(CultureInfo.InvariantCulture));
-            if (State == ContentUnitSupplyBatchState.Failed) line.Append(" failure=").Append(Failure);
+            if (State == ContentUnitSupplyBatchState.Failed) line.Append(" failure=").Append(Failure?.Replace("\r", "\\r").Replace("\n", "\\n"));
             return line.ToString();
         }
 

@@ -598,6 +598,91 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             }), "索引の順は group・u2・u1。u2 の失敗で以後を始めない");
         }, BootOnly);
 
+        // ─── I2 の対照（Phase D の外部レビューの P1）: 要求の取得が進んだ単位は、組が失敗しても先読みの物として先に回収しない ───
+        // 順: group を先読み → u1 を要求（組は group・u1。u1 の取得元の失敗で組が失敗し、group は installed のまま）→ 独立の u3 を要求（空きが要る）
+        // → 取得元の無い group を要求。先読みが無い時に成功する要求は、先読みがあっても成功し、回収される単位も同じ。
+
+        [TestCase(false)]
+        [TestCase(true)]
+        [Timeout(TimeoutMs)]
+        public async Task AUnitAFailedRequestAcquired_IsNotReclaimedAsPrefetched(bool prefetch)
+        {
+            var sizes = await InstalledSizesAsync(withU3: true);
+            await H.WithAsync(async h =>
+            {
+                Directory.Move(Path.Combine(h.Fixture.Origin, F.Identity("u1")), Path.Combine(h.Fixture.Origin, F.Identity("u1")) + ".aside");
+                var used = CacheBytes(h.Fixture);
+                // group を入れた後に u3 が 1 byte だけ収まらない予算（install の予約は install した単位の directory の大きさと同じ）。
+                var budget = used + sizes["group"] + sizes["u3"] - 1;
+                Assert.That(used + sizes["group"], Is.LessThanOrEqualTo(budget), "前提: group は回収なしに入る");
+                Assert.That(used + sizes["group"] + sizes["u3"], Is.GreaterThan(budget), "前提: group の後の u3 には回収が要る");
+                Assert.That(used - sizes["u2"] + sizes["group"] + sizes["u3"], Is.LessThanOrEqualTo(budget), "前提: u2 の回収で u3 が収まる");
+                h.Start(Bootstrap, budget: budget);
+                Assert.That(PrefetchOrder(h), Is.EqualTo(new[] { "group", "u2", "u3", "u1" }));
+                AssertNotInstalled(h, new[] { "group", "u1", "u3" });
+                AssertInstalled(h, new[] { "u2" }, "前提: u2 は前からあった");
+
+                if (prefetch)
+                {
+                    ContentUnitStartup.StartPrefetch(h.Session);
+                    await h.Supply.WhenWorkerDoneAsync();
+                    var records = h.Supply.Records;
+                    Assert.That(records.Select(x => x.Units[0] + ":" + x.State), Is.EqualTo(new[] { "group:Succeeded", "u2:Succeeded", "u3:Failed" }),
+                        "group を先読みで新しく入れ、u3 の先読みは予算で失敗して以後を始めない");
+                    Assert.That(records[0].DeliveredBytes, Is.Positive, "group は先読みが新しく入れた");
+                    AssertInstalled(h, new[] { "group" }, "先読みの後");
+                }
+
+                // u1 を要求する。組は group・u1 で、group の取得の後に u1 の取得元の失敗で組が失敗する。group は installed で未登録のまま残る。
+                var error = await CatchAsync<ContentUnitSupplyException>(h.Supply.EnsureRegisteredAsync("u1", CancellationToken.None).AsTask());
+                Assert.That(error.State, Is.EqualTo(ContentUnitAcquisitionState.UnitFailed));
+                var failed = h.Supply.Records.Last();
+                Assert.That(failed.Kind + ":" + string.Join(",", failed.Units) + ":" + failed.State, Is.EqualTo("Request:group,u1:Failed"));
+                Assert.That(failed.AlreadyInstalled, Is.EqualTo(prefetch ? 1 : 0), "先読みありでは group は AlreadyInstalled、なしでは要求が取った");
+                Assert.That(h.Session.HasUnit("group"), Is.False);
+                AssertInstalled(h, new[] { "group", "u2" }, "組の失敗の後");
+
+                // 独立の u3 を要求する（空きが要る）。先読みの有無に関わらず、install の時刻が古い u2 を回収し、group は残る。
+                await h.Loader.LoadSceneAsync(H.Scene("SceneU3"));
+                Assert.That(h.Session.HasUnit("u3"), Is.True);
+                AssertInstalled(h, new[] { "group", "u3" }, "group を先読みの物として先に回収しない");
+                AssertNotInstalled(h, new[] { "u2" }, "回収したのは先読みが無い時と同じ u2");
+
+                // 取得元の無い group を要求すると、先読みが無い時と同じく AlreadyInstalled で成功する。
+                Directory.Move(Path.Combine(h.Fixture.Origin, F.Identity("group")), Path.Combine(h.Fixture.Origin, F.Identity("group")) + ".aside");
+                await h.Supply.EnsureRegisteredAsync("group", CancellationToken.None);
+                var added = h.Supply.Records.Last();
+                Assert.That(added.Kind + ":" + string.Join(",", added.Units) + ":" + added.State, Is.EqualTo("Request:group:Succeeded"));
+                Assert.That(added.AlreadyInstalled, Is.EqualTo(1));
+                Assert.That(added.DeliveredBytes, Is.Zero);
+                Assert.That(h.Session.HasUnit("group"), Is.True);
+            }, new[] { "u2" }, withU3: true);
+        }
+
+        // ─── 終わりの log の失敗の文が改行を含んでも、log は 1 行のまま ───
+
+        [Test, Timeout(TimeoutMs)]
+        public Task AFailureTextWithLineBreaks_IsLoggedOnOneLine() => H.WithAsync(async h =>
+        {
+            using var logs = new SupplyLogCapture();
+            h.Start(Bootstrap);
+            AssertNotInstalled(h, PrefetchOrder(h));
+            const string text = "first\nsecond\r\nthird";
+            h.Supply.AfterAcquiredForTest = _ => throw new InvalidOperationException(text);
+
+            ContentUnitStartup.StartPrefetch(h.Session);
+            await h.Supply.WhenWorkerDoneAsync();
+            await logs.WaitForAsync(1);
+
+            var record = h.Supply.Records.Single();
+            Assert.That(record.State, Is.EqualTo(ContentUnitSupplyBatchState.Failed));
+            Assert.That(record.Failure, Is.EqualTo(text), "記録の失敗の文は元のまま");
+            var line = logs.Lines.Single();
+            Assert.That(line.Type, Is.EqualTo(LogType.Warning));
+            Assert.That(line.Line, Does.Not.Contain("\n").And.Not.Contain("\r"), "log は 1 行");
+            Assert.That(line.Line, Does.EndWith(" failure=first\\nsecond\\r\\nthird"), "CR・LF は 2 文字の \\r・\\n で書く");
+        }, BootOnly);
+
         // ─── 組み立て ───
 
         private static Func<string, bool> ContentOf(string unit) => path => path.StartsWith(F.Identity(unit) + "/content/", StringComparison.Ordinal);
@@ -654,7 +739,8 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                        + " queueMs=" + V(r.QueueMs) + " acquireMs=" + V(r.AcquireMs) + " verifyMs=" + V(r.VerifyMs) + " handoffMs=" + V(r.HandoffMs)
                        + " appendWaitMs=" + V(r.AppendWaitMs) + " sectionMs=" + V(r.SectionMs) + " totalMs=" + V(r.TotalMs)
                        + " registerCalls=" + r.RegisterCalls;
-            return r.State == ContentUnitSupplyBatchState.Failed ? line + " failure=" + r.Failure : line;
+            // 失敗の文の CR・LF は 2 文字の \r・\n で書く（log を 1 行に保つ）。
+            return r.State == ContentUnitSupplyBatchState.Failed ? line + " failure=" + r.Failure?.Replace("\r", "\\r").Replace("\n", "\\n") : line;
         }
 
         private static List<string> Answers(ContentDirectorySession session)
