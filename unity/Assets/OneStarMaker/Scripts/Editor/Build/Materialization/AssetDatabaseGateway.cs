@@ -13,6 +13,10 @@ namespace OneStarMaker.Editor.Build.Materialization
         string[] GetDependencies(string path);
         bool FileExists(string path);
         bool IsFolder(string path);
+        // object を保存している asset の path。asset に保存されていない object は空。
+        string AssetPathOf(UnityEngine.Object asset);
+        // object がその path の main asset か（sub-asset でないか）。
+        bool IsMainAsset(UnityEngine.Object asset);
     }
 
     internal sealed class UnityAssetDatabaseGateway : IAssetDatabaseGateway
@@ -22,5 +26,7 @@ namespace OneStarMaker.Editor.Build.Materialization
         public string[] GetDependencies(string path) => AssetDatabase.GetDependencies(path, true);
         public bool FileExists(string path) => File.Exists(path);
         public bool IsFolder(string path) => AssetDatabase.IsValidFolder(path);
+        public string AssetPathOf(UnityEngine.Object asset) => AssetDatabase.GetAssetPath(asset);
+        public bool IsMainAsset(UnityEngine.Object asset) => AssetDatabase.IsMainAsset(asset);
     }
 }

@@ -221,7 +221,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                     : string.Join("; ", result.Issues.Select(x => x.Code + " " + x.Key + ": " + x.Detail)) + " (outcome: " + result.OutcomePath + ")",
                 result.ReuseRecordFailure);
 
-        private static BuildMaterializationResult Materialize()
+        internal static BuildMaterializationResult Materialize()
         {
             var map = AssetDatabase.LoadAssetAtPath<SceneResourceMap>(MapPath);
             if (map == null) throw new InvalidOperationException("SceneResourceMap is missing: " + MapPath);
@@ -232,7 +232,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             return materialized;
         }
 
-        private static SampleGameBootstrapComposition ComposeBootstrap(BuildMaterializationSnapshot snapshot, BuildPlan plan)
+        internal static SampleGameBootstrapComposition ComposeBootstrap(BuildMaterializationSnapshot snapshot, BuildPlan plan)
         {
             var uiGuid = RequireGuid(SampleGameBootstrapContentComposer.UiCommonPath);
             var mapGuid = RequireGuid(SampleGameBootstrapContentComposer.SceneResourceMapPath);

@@ -649,6 +649,9 @@ Editor の snapshot の Play では、台帳は外で読んだ Scene（Play 前�
     そのため直接の読みの content は、読む時点で登録済みの単位に在る必要がある。(a) 起動の時に直接読む物（UICommon・SceneResourceMap）は bootstrap の組に置く。(b) `SceneBase` の付随 asset は、その Scene の node か祖先の node が宣言した物だけを読み、
     単位の木は SceneGraph の木から作り、asset の持ち主は [27 章](27-folder-structure.md) §3.4 の軸 B の置き場（宣言した node の folder）から決まるので、その Scene の単位か祖先の単位に在り、Scene を loader で準備した時点で登録済みである。
     軸 B に反して付随 asset を兄弟の node の folder に置くと兄弟の単位に入り、読む時点で未登録なら `EntryMissing` になる（host の置き場の規約の違反）。起動の時の検査は無い。
+    SampleGame はこの規約を境界と置き場で満たす: UICommon と SceneResourceMap は合成の root として `common`、初回 Scene の `Title` は bootstrap の単位 `OutGameScene` に入り（bootstrap の組 `{common, OutGameScene}`）、
+    付随 asset の root は宣言した node の Scene の単位かその祖先の単位に入る（`SampleGameUnitLayoutTests` が `spring-full` の layout で確かめ、実際の Play ボタンの起動と季節に入る要求の区間に Error・Exception の log は無かった。
+    実測の事実「SampleGame を単位に分けて出し、Play ボタンで遊ぶ（Editor、6000.6.9f1）」）。
 - **寿命。** 供給元は session と同じ寿命で、session の token を取らず native の load もしない。供給元が生きていても close は完了する。close と Play 停止の後は `Unavailable` を返す。
 - **置き場。** `Directory/` は BuildContent の session・索引・定数と、`AssetManagement` の internal の問い合わせ 1 つ（`IsInstalledContentDirectory`）を使う連携部分である。参照の向きは `Directory/` → BuildContent・AssetManagement・`Core/` の一方向で、AssetManagement と BuildSystem 本体は `ContentResolution` を参照しない。`Core/` は Unity と BuildContent を参照せず、loader は BuildContent を知らない。`EditorSnapshot/` も連携部分で、`Core/` と、`AssetManagement` の internal の預かる口・預け元を据える口・預け元の port を使い、Bootstrap と BuildContent を参照しない（宣言は配線が値に写して渡す）。
 
