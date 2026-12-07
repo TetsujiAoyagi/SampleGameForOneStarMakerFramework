@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-6。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PREFETCH` に決めた）
-- status: `A`（A3 統合案。外部計画レビュー 2 巡目の指摘を反映した版。3 巡目（修正差分の確認）の前）
+- status: `B`（A3 凍結済み。次は Phase B）
 - branch: `claude/content-unit-prefetch`（`develop` の `92964fd6` から切った。PR の base は `develop`）
 - implementation base commit: `92964fd6`（`develop`、2026-12-07。S4-4b-5 のマージの後）
 - implementation head commit: `未固定`
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: 承認者 owner（root）、2026-12-07、対象 Phase A revision 1（A3 統合案に外部計画レビュー 1〜3 巡目の指摘を反映し、照合の試行の読み方を閉じた本文。§5.1）。根拠: 外部計画レビュー 3 巡目（`ce4decbe` の確認）が阻害なしで凍結を推奨し、owner が会話で「凍結しよ」と承認した。
 - risk: `high`（program の行は `normal`。A1 が上げた。理由は §2.3 の D-8）
 - owner: root（依頼者）
 - created: 2026-12-07
@@ -20,11 +20,24 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（risk: high なので独立レビューと証拠の監査を行う）
 - 引継ぎ票:
-  - **次の Phase・役割:** Phase A の A3（外部計画レビューの修正差分の確認と凍結）。次の巡は 2 巡目の指摘の解消と修正差分だけを読む。採否を §5.1 に記録し、凍結の直前に照合の試行（§5）を 1 回行い、owner の凍結判断を §0 に記録してから凍結版を commit する。
-  - **引き継ぐ commit:** この票を含む commit（A3 統合案。SHA は PR の状態ブロックの `引き継ぐ commit` 行）。
-  - **必要な権限:** 読み取りと、この branch への通常の push（PR の更新）。Unity・Build は使わない。
-  - **停止規則:** 外部計画レビューの 2 巡目以降の指摘が計画を止められるのは、常時契約への違反か、不変条件を破る具体的な順序を示した時だけ（[計画の外部レビュー](../../.agents/skills/osm-workflow/references/flow.md#計画の外部レビュー)）。目的・利用者の 2 欄を変えたら目的レビューをやり直す。
-  - **引き渡さないもの:** A1・A2 の会話。C' の予約の担当に、本書の §5.1 の A2 の所見を渡さない。
+  - **次の Phase・役割:** Phase B（実装）→ 動作確認 → 発見 C ＋ 独立レビュー → 判定 C → 証拠の監査（risk: high なので全工程）。進行役（orchestrator）が担当を起こして回し、各 Phase の記録を本書と PR に残す。
+  - **引き継ぐ commit:** この票を含む commit（A3 凍結版。SHA は PR #250 の状態ブロックの `引き継ぐ commit` 行と起動指示にある）。implementation base `92964fd6`。implementation head は §0 の欄（`未固定`）。
+  - **読む範囲:** 進行役は §0・§2・§3・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md)、[review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md)、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
+  - **進行役の手順:**
+    1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-prefetch`。PR #250 の状態ブロックの `引き継ぐ commit` が同じ SHA。§0 の A3 凍結記録・対象 revision・票の次担当 B を確かめる。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。
+    2. Phase B の担当を起こす。B は main checkout の同じ branch で §4 の順に実装し、T0・T1（§5 の起点 filter）を流し、§6 に実装の結果と「AC の小項目 → test の完全名（TestCase ごと）→ 名指しの M を殺す assert の行」の対応表を書き、実装と票を commit する（票の書き方は phases-and-handoff.md「引継ぎ票」の (a) か (b)）。push はしない。
+    3. 動作確認: B の commit の後、B 以外の新しい担当に §5 の検証経路の case E を driver で 1 回流させ、§6 の「動作確認」に対象 head・コマンド・生の観測・期待との差を書かせて commit させる（合否は書かない）。期待と違う観測があれば B に戻す（この往復は B と発見 C の巡に数える。最初の動作確認は数えない）。
+    4. commit を確かめる（差分が §3 の file と HANDOFF だけ、implementation head の欄が規則どおり）。branch を push し、PR の本文の要約と状態ブロックを B と動作確認の完了に更新する（PR は Draft のままでよい）。
+    5. 読むレビュー（同じ head、互いの所見を渡さない）: (a) 発見 C の担当は §2.7 の構造の軸の項目と §5 の M の一覧（各 M を殺す assert が名指しの test にあるか、殺せない誤りの構造の照合）を含む構造レビューの記録と、阻害・非阻害の指摘を最終メッセージで返す。(b) 独立レビュー（C' の前半）の担当は、[phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md) と [review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md) の blind の入力（所見を含まない bundle。進行役が作る）だけで code を読む。進行役は両方の記録を §7・§8 に写して commit する。阻害の指摘があれば B を起こし直して修正させ（修正 1 巡につき 1 commit）、指摘した担当には修正差分だけを読ませる。B と発見 C の往復は phase-c.md の上限（4 巡）まで。
+    6. 判定 C: 実行担当と判断担当を別の session にする。実行担当は implementation head で (a) 全 EditMode 回帰 1 回（`pwsh tools/run-tests.ps1`、空 filter）、(b) head から作った捨てる detached worktree で、共用の基準 run 1 回と §5 の M の patch（判定 C の列の M）を 1 件ずつ当てた名指しの test の run（patch は凍結版 §5 の M の文から自分で書き、製品の code だけを変える）、(c) 実機の case E を 1 回。Unity の実行は直列にする。証拠は review-evidence.md に従って `evidence stage` で固定する（task `content-unit-prefetch`）。判断担当は実行担当の process が終わった後に起こし、bundle を取得して §2.7 の表で軸ごとに答え、照合 script（§5。C-1〜C-6 で一度通してから原記録へ）で AC-E1 を読む。判断担当は Unity を実行しない。進行役が §7 に写して commit・push し、状態ブロックを「判定 C 完了」にする（結論は状態ブロックに書かない）。
+    7. 証拠の監査（C' の後半）: 判定 C に関わっていない新しい担当が、判定の bundle から作った blind bundle だけで、証拠が凍結条件を満たすかを確かめる（phase-c-prime.md）。進行役が §8 に写す。
+    8. NO-GO・阻害なら、戻り先（§2.7）が B の時だけ B に修正させ、修正差分のレビューと、[取り直し](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容)で決めた範囲の判定 C と証拠の監査をやり直す。戻り先が Phase A の時と、§4 の「Phase B から Phase A へ差し戻す条件」に当たった時は、事実と一次証拠を §7 に書いて止まる（設計を足さない）。
+    9. 止まる時と終わる時: §0 の票を次の担当（Phase D の owner、または止まった理由）へ書き換えて commit・push し、PR の状態ブロックを更新し、最終メッセージに経過・各担当の結果・未完了の事・flow.md の「効果の測定」の値を書く。
+  - **担当の起こし方（owner の指定、2026-12-07）:** 担当は進行役が CLI で background に起こす（`claude -p --model opus --permission-mode auto --output-format stream-json --verbose -n <名前> "<指示>"`。launcher で `[Console]::OutputEncoding` と `$OutputEncoding` を UTF-8 にしてから呼ぶ）。Claude の担当は Opus（Fable・Sonnet は使わない）。**Codex はクレジットの上限で使わない（owner、2026-12-07）。** cursor-agent・cursor[bot] も使わない。担当への指示は「`docs/handoff/CONTENT_UNIT_PREFETCH.md` の §0 の引継ぎ票に従って <Phase と役割> を行う。引き継ぐ commit は <SHA>。」と、役割に固有の入力（worktree・bundle の取得案内の所在）だけにする。担当の完了は result の行ではなく process の終了で待つ。別の系列が使えないので、発見 C・判定 C・独立レビュー・証拠の監査は B と同じ model の別 session で、「独立性制約あり（同じ系列の別 session。共通の盲点がありうる）」と記録する。
+  - **担当に共通の非対話の前提:** owner は答えられない。担当は確認を求めず、停止規則で止まる。他の担当を起こさない。B（と動作確認の担当）以外の担当は HANDOFF を編集せず、commit・push・PR へのコメントをしない（記録・push・状態ブロックの更新は進行役）。結果は最終メッセージに全部書く。Unity を伴う run は `Start-Process` で切り離し、10 分以内の前景の確かめを繰り返して待つ。run の終わりを待たずに turn を終えない。Unity の終了の stall は [Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) の停止規則で止め、止めた run も XML・結果 file が揃っていれば証拠にする。既知の受容（`-nographics` の VFX の `Inconclusive`、content build の staging の `Directory.Move` の access denied、終了の stall）は差し戻しにしない。担当が自分で開いた Editor は、未保存の変更を確かめてから閉じる。
+  - **必要な権限:** main checkout の読み書きと branch への通常の push（進行役だけ。force push と develop・main への push はしない）、Unity 6000.6.9f1 の batch 実行と窓のある Editor の起動、Artifact Storage の通常操作（fetch・stage・inspect）。資格情報の操作が要る時は止まる。
+  - **停止規則:** 凍結条件（§2）を変えない。設計判断が要る時・凍結済みの条件の意味が変わる読みが要る時は止まって §7 に書く。Scene・Prefab・SceneResource・map の asset を変えない。機械向けの期待値・照合 script の本体を git に入れない。
+  - **引き渡さないもの:** 前の担当の会話。発見 C に B の会話、独立レビューに発見 C の所見、判定 C の判断担当に発見 C・独立レビューの会話、証拠の監査に判定 C の結論と所見を渡さない（blind の入力は phase-c-prime.md と review-evidence.md のとおり）。
 
 ### 実測の方法
 
@@ -95,7 +108,8 @@
   - 実装の形: `MakeRoom` に「追い出さない」の引数を足し、3 つの確保の口と、取得の要求（`ContentAcquisitionRequest`・`ContentInstallRequest`）に internal の欄で運ぶ。公開の型の public の面（constructor・property）は変えない。既定は今の振る舞い（追い出す）で、要求の組・Play を押した時の取得・他の呼び手は変わらない。供給の先読みの仕事だけが「追い出さない」を渡す。
   - **要求の組の容量の確保は、この Play の先読みが新しく install した未登録の単位を、他の cache より先に回収する。** 追い出しの順（`ContentEvictionPolicy.Select`）は install の時刻の古い順だけなので、先読みが成功して空きを使うと、後の要求の確保が前からあった installed の単位（先読みの無い時なら残った物）を先に消しうる（外部計画レビュー 2 巡目の P1）。供給は、この Play で先読みの仕事が `Acquired` で入れた単位（`AlreadyInstalled` だった単位は含めない）の identity を記録し、要求の組の取得に「先に回収する列」として渡す。`MakeRoom` は、pin・要求の対象・保護の列（登録した単位 ∪ 組の単位）を守った上で、先に回収する列の単位を今の規則の候補より先に消し、それでも足りない時だけ今の規則の候補へ進む。回収した単位は先読みの記録から外す（次の要求はそれを取り直す）。
   - 理由: 先読みが新しく入れた物を全て回収すれば、cache の中身は先読みが無かった時に戻る（先読みは何も消さないので、先読みが増やしたのは新しく入れた単位と、その索引・単位の記録の写しだけ）。だから要求の確保が消す既存の cache は、先読みが無い時に消す物を越えない。一般の cache で、投機的に先に取った物を低い優先で入れ、実際に使われるまでは先に捨てる形と同じ考え方で、ここではこの Play の中だけの記録（永続の印を cache に書かない）に留める。Play をまたいだ扱い（前の Play の先読みで残った単位）は、ただの installed の単位で、保持の方針は S4-3c-2。
-  - 実装の形: 「追い出さない」と同じ経路（取得の要求 → install の要求 → `EnsureCapacityUnsafe`・`WriteRevisionIndex`・`WriteUnitRecords` → `MakeRoom`）で、internal の「先に回収する列」を運ぶ。既定は空で、今の振る舞いと同じ。
+  - 実装の形: 「追い出さない」と同じ経路（取得の要求 → install の要求 → `EnsureCapacityUnsafe` → `MakeRoom`）で、internal の「先に回収する列」を運ぶ。既定は空で、今の振る舞いと同じ。
+  - 具体化（外部計画レビュー 3 巡目の Phase B への注意。条件の意味は変えない）: (1) 先に回収する列に入れる根拠は、仕事全体の `Succeeded` ではなく単位の取得の結果が `Acquired` だったこと（install の後に lease の中の検証が失敗して仕事が `Failed` でも、新しく installed になった単位は列に入れる）。`AlreadyInstalled` は入れない。回収した単位・その後に登録した単位は列から外す。(2) `AcquireLeasedAsync`（:308-350）は索引の写しを置かない。「追い出さない」と「先に回収する列」は、供給の先読みの仕事と要求の組が実際に通る確保の口だけに通し、`WriteRevisionIndex`・`WriteUnitRecords` は実際の呼び出しの経路が無ければ変えない。先読みのために新しく写しを書かない。(3) AC-F6 の test は、予算（metadata を含む）について「先読みなしでは `u3` が回収なしに収まる」「先読みありでは `u3` に `group` の回収が要る」の両側の前提を assert してから本題を確かめる。
   - 先読みの保護の列は要求の組と同じ規則（登録した単位 ∪ 仕事の単位）。要求の組の保護の列は今のまま（先読みした単位を保護に足さない。足すと、先読みが cache を埋めた時に要求の取得が空きを作れず I2 を破る。A2-ARCH-11）。
 
 ### 2.4 このスライスの問いと、進める最低条件
@@ -151,6 +165,7 @@
 - **AC-O1（S4、D-5）:** (a) 時計を注入し、段ごとに進めた量（取得元の包みと保留点で段の中に止めて時計を進める）と記録の段の所要が一致し、届いた段の和が `totalMs` に等しい（要求の組と先読みの仕事の各 1 つ）、(b) 先読みの仕事に `queueMs`・`handoffMs`・`appendWaitMs`・`sectionMs` が無く、要求の組には全てが在る、(c) 終わりの log が main thread で 1 行（test の供給は `postToMain` を null にし既定の main thread の context を使う。`Application.logMessageReceived` で受けた時の thread が main thread）、D-5 の形で欄が記録と一致、`Failed` は Warning、(d) 区間の巻き戻しの失敗（既存の `RollbackFailure_StopsTheSession_…` の手順）で終わった要求の組の Warning の log が 1 行在る、(e) log の渡し口が投げても、組の待ち手と `Done` が終わる、(f) 取得で失敗した先読みの仕事の記録は `acquireMs` を持ち、`verifyMs` 以後を持たず、`acquireMs` が `totalMs` に等しい。
 - **AC-O2（D-9）:** 構造レビュー。`StartPrefetch` の呼び手は `AbstractApplicationInitializer` の初回 Scene の switch の Editor の case の `LoadEditorFirstSceneAsync` の後の 1 か所だけ。供給の先読みの開始の口の呼び手は `StartPrefetch` だけ。Player の経路・単位でない分岐・起動の失敗の経路・`Install` の中からは呼ばれない。両方の呼び出しの検索の出力を証拠に入れる。
 - **AC-E1（S3、S4、I1）:** §5 の実機の case E で、log の記録器の区間を index で区切って読む。(a) 記録器の `[AppInit] Editor content directory first scene: scene=Title` の行（`AbstractApplicationInitializer` :557）より後に、`kind=Prefetch state=Succeeded` の行が `InGameScene`・`Season_Spring` の順にちょうど 1 行ずつ、`kind=Prefetch` の他の行が無い、(b) 2 行の `deliveredBytes` が、E1 の証拠 `unit-InGameScene-transport.json`・`unit-Season_Spring-transport.json` の `files[].size` の和にそれぞれ等しい、(c) 開始の操作を送る前の記録器の区間に `kind=Request` の行が 0（区間は記録器の始め → 開始の操作を送る直前の index）、(d) 開始の操作の後に `InGameSession` と初期の Cell が Stable、(e) E4 の停止の直前に読んだ区間で、開始の操作の後の `kind=Request` の行が 1 行以上あり、全て `state=Succeeded`・`deliveredBytes=0` で、単位に `InGameScene`・`Season_Spring` を含み、`queueMs`・`acquireMs`・`verifyMs`・`handoffMs`・`appendWaitMs`・`sectionMs`・`totalMs` が `-` でない、(f) E2〜E4 の区間の記録器の Error・Exception・Assert が 0、(g) 季節の候補の identity が `<revision>.u.Season_Spring`（S4-4b-5 の AC と同じ読み方）、(h) E2 の前の cache の listing が空。
+  - 読み方（照合の試行で閉じた。条件の意味は変えない）: (a) の「`kind=Prefetch` の他の行が無い」は記録器の全体（初回 Scene の行より前を含む）で数え、`Failed` の行も他の行に数える。先読みの行の単位は `units` がその名前ちょうど 1 つの行（先読みの仕事は 1 単位）。初回 Scene の行が無ければ (a) は成り立たない。初回 Scene の行が複数あれば最初の 1 行を境にする。(e) の「単位に `InGameScene`・`Season_Spring` を含み」は開始の操作の後の `kind=Request` の行の単位の和集合で読み（季節に入る要求は 2 つの組に分かれうる）、`deliveredBytes=0` と段の欄は開始の操作の後の全ての `kind=Request` の行に課す。区間の境の index はその index を含む。
   - 不合格の例: 先読みの行が無い・`Failed`・初回 Scene の行より前、`deliveredBytes` が transport.json の和と違う、開始の前に要求の組の行がある、季節に入る組の `deliveredBytes` が 0 でない、段の欄が `-`。
   - 判定しない観測（Phase D で測定の条件と一緒に報告する）: 初回 Scene の log から 2 つ目の先読みの log までの経過と、開始の操作から季節の Scene の Stable までの経過（記録器の時刻から）。この case は先読みが済むまで待ってから操作するので、先読みが済んだ後の要求から取得が消えることを示し、普段の Play で何秒縮むか・直後に操作した時に遅くならないかは示さない（D-3 の 1 単位の待ちは AC-P3・P4 が順で確かめる）。
 
@@ -339,7 +354,8 @@
   - P1（先読みが空きを使うと、後の要求の確保が前からあった単位を先に消す）: 採用。`ContentEvictionPolicy.Select`（install の時刻の古い順 → contentSet → revision）に先読みの物を先に捨てる規則が無いことを確かめた。推奨の 1 つ目（この Play で新しく入れた投機の単位を、既存の保護を守った上で既存の cache より先に回収する。`AlreadyInstalled` は投機に数えない）を採った（D-10）。2 つ目（I2 を限定し owner が受容する）は、保証を弱めるので採らない。AC-F6（推奨された対照）、M-22・M-23、fixture の `u3`、§3 の行を直した。AC-F5 は残した。
   - I2 の成り立つ範囲の文（他の session の同時の取得）: 採用。1 本の worker の中の保証と、同じ cache root への他の session の同時の操作（`Busy`）を保証しない境界を分けて書いた。
   - 影響する A2 観点の再レビューの要否: 要らないと判断した。変更は D-10 の確保に internal の列を 1 つ足す物で、依存・所有者・寿命・公開面を変えない。外部計画レビューの次の巡が修正差分を読む。
-- **照合の試行:** 未実施（凍結の直前に行う）。
+- **外部計画レビュー 3 巡目（対象 `ce4decbe`）:** 阻害なし。照合の試行 → owner の凍結 → Phase B を推奨。Phase B への注意 3 点（投機の根拠は単位の `Acquired`、確保の引数は実際の経路だけ、AC-F6 の予算の両側の前提）は D-10 の具体化として本文に書いた（条件の意味は変えない）。
+- **照合の試行（2026-12-07、凍結の直前）:** 起草・統合をしていない新しい担当（Claude Opus 5.5 の subagent。同じ model なので `独立性制約あり`。C' 用の担当ではない）に、本書の固定 copy（sha256 `882bd1328ef89681b8cf799da8a06ba42a6376a58ab31e3650f5cc04a1f3edc2`）から D-5 の log の形・AC-E1・§2.7 の E の行・§5 の照合の方式と C-1〜C-6 だけを抜いた入力を渡した。渡した本文に期待する答えが含まれるので盲検ではない。担当は Python の script と合成の record を自分で作って当てた。結果: 一致 6・不一致 0・未実施 0（C-1 成り立つ、C-2〜C-6 成り立たない。主担当が上の期待と突き合わせた）。読み方を選んだ所は 15 件で、合成の場合の答えを変える物は無かった。実データで答えが分かれうる 4 件（(a) の範囲と単位の一致、初回 Scene の行が無い時、(e) の単位の和集合と全ての行への課し方）は、本文の AC-E1 の「読み方」で、試行の担当の読みのとおりに閉じた（期待の文言 C-1〜C-6 は変えていない。直した後の整合を主担当が確かめた）。件数は試行した版の結果で、凍結版の検証ではない。試行の script と record は捨てた（git にも snapshot にも入れない）。
 
 ## 6. Phase B 実装結果
 
