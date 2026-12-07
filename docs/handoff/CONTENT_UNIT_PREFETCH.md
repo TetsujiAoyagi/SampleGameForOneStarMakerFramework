@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-6。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PREFETCH` に決めた）
-- status: `Phase C`（B 3 巡目を終えた。修正差分のレビューへ）
+- status: `Phase C`（B 3 巡目と修正差分のレビュー 3 巡目を終えた。判定 C 2 巡目へ）
 - branch: `claude/content-unit-prefetch`（`develop` の `92964fd6` から切った。PR の base は `develop`）
 - implementation base commit: `92964fd6`（`develop`、2026-12-07。S4-4b-5 のマージの後）
 - implementation head commit: この票を含む commit
@@ -21,7 +21,7 @@
 - evidence bundle の取得案内・状態: 判定 C 1 巡目の実行の bundle と判断担当の照合 script はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-judgement-c-run-1`・`content-unit-prefetch-judgement-c-scripts-1`）
 - C' blind bundle の取得案内・状態: 独立レビュー 1 巡目の blind 入力はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-independent-review-1`）。証拠の監査 1 巡目の blind packet と判定の bundle の blind 版、監査担当の照合 script はローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-evidence-audit-1`・`content-unit-prefetch-judgement-c-run-1-blind`・`content-unit-prefetch-evidence-audit-1-result`）
 - 引継ぎ票:
-  - **次の Phase・役割:** 修正差分のレビュー（進行役が起こす。`ff04ee25..<この票を含む commit>` を読む）→ 判定 C 2 巡目 → 証拠の監査 2 巡目。B 3 巡目は 2026-12-08 に終えた（§6 の「3 巡目」。AC-F7 (v) の手順の B 適応と M-33 の patch の注意は同じ所の「新しい事実と分類」の 1・2。レビューと判定 C はこの読みを確かめる）。
+  - **次の Phase・役割:** 判定 C 2 巡目（進行役が起こす。実行担当 → 判断担当）→ 証拠の監査 2 巡目。B 3 巡目（§6 の「3 巡目」）と修正差分のレビュー 3 巡目（§7、阻害なし）は 2026-12-08 に終えた。AC-F7 (v) の手順・`u4` の大きさ・M-33 の patch の読み方は §7 の DR-3。
     - Phase A revision 2 は A1・A2（2 観点）・A3 と、外部計画レビュー 1 巡目の統合まで完了した（§5.1）。Q1・Q2 は owner が決めた（§2.9）。
     - 凍結の前に残る問いは無い。
   - **凍結の手順（進行役）:**
@@ -307,7 +307,7 @@
 - XML が完成していれば、その後の Unity の終了の stall は答えを変えない（[Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)）。
 - **停止規則:** 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
 - A3 後の例外承認: なし
-- 決定記録: §7 の DR-1（A3 の後、進行役。単位の順は S1・D-1 の索引の順で読む）、DR-2（B への差し戻し、M-24・M-25）
+- 決定記録: §7 の DR-1（A3 の後、進行役。単位の順は S1・D-1 の索引の順で読む）、DR-2（B への差し戻し、M-24・M-25）、DR-3（revision 2 の後、進行役。AC-F7 (v) の手順と `u4` の大きさの読み方、M-33 の patch）
 
 ### 2.8 ここでは答えない問いと所有する後続
 
@@ -927,6 +927,32 @@ unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupply.cs:171:
 - 永続化や cache の管理全体の再設計は求めない。既存の責務を保ち、I2 を成り立たせる最小の実装を選ぶ。
 - R2-1・R2-2 の検証は行う。
 - Phase A の統合案（A3）ができたら、外部計画レビューを受けてから凍結する。
+
+### 修正差分のレビュー 3 巡目（対象 `ff04ee25..5da6ded9`、2026-12-08）
+
+- 担当: Claude Opus 5.5 の新しい session（B と同じ系列。`独立性制約あり`。共通の盲点がありうる）。B の会話・前のレビューの会話は渡していない。Unity は実行していない。
+- 結果: 阻害の指摘なし。R2-1・R2-2 は閉じた。Phase A へ戻す物なし。
+- 構造（§2.7 の構造の行、revision 2 の照合の項目）:
+  - 論理の取得順は `ContentUnitSupply` の instance の field（:78-79）だけに持ち、取得の要求 → install の要求 → `EnsureCapacityUnsafe` → `MakeRoom` → `ContentEvictionPolicy.Select` へ internal の欄・引数で運ぶ。`ContentEvictionPolicy` は field を持たない。receipt・pin・cache の file への書き込みは無い。
+  - 番号は `result.Units` の単位ごとに付ける（:430-435）。組に 1 つの番号を付けない。時計は順を持たない entry の並べ方だけに使う。
+  - 明示の `Evict`（`ContentCacheStore.cs` :187）、Play を押した時の取得（`ContentUnitAcquisition.cs` :256、`ContentCacheStore.Units.cs` :40・:115）、先読みの仕事（:355-357）は順の列を渡さない。
+  - 候補の順は、先に回収する列 → 順を持たない entry（今の規則）→ 順を持つ entry（列の順）。昇格の判定は先読みの記録から外す処理（:441-442）の前、installed でない単位の番号は :447 で捨てる。
+- M を殺す assert（`ContentUnitPrefetchReclaimOrderTests.cs`。patch の振る舞いを test の手順に沿って code の上で辿った）: M-26 :63（(i) `True`）、M-27 :93（(ii) `True`。対照は M-27 でも通る）、M-28 :125（(iii) 両方）、M-32 :156（(iv) 両方）、M-33 :204（(v) 両方。:434 の上書きと :447 の掃除の両方を外す patch）、M-31 :255（AC-F8。全部外す・`u1` だけ外す・`group` を外すのどの形も殺す）、M-29 :61・:67 と構造（`installedUtc` を書く code が差分に無い）。組に 1 つの番号を付ける誤りと、順を store・static に持つ誤りは構造で照合し、無い。
+- §6 の 3 巡目の B 適応 1〜3: どれも凍結した AC の確かめる性質と合否を変えない（下の DR-3）。
+- 非阻害: N-1 §2.5 の AC-F7 (v) の手順と `u4` の payload の文が test と食い違ったまま（→ DR-3 で読み方を確定した）。N-2 判定 C の M-33 の patch は 2 か所を当て、理由を証拠に書く。N-3 観測: `_acquireOrder` の掃除は `result.Cache != null` の時だけ走るが、installed でない entry は候補に出ず、取り直し・入れ直しで番号は上書きされるので答えは変わらない。N-4 M-27 は (ii) の `True` だけが殺す（§6 の表のとおり）。
+
+### 決定記録 DR-3（版 1、2026-12-08、進行役。適用 head `5da6ded9`）: AC-F7 (v) の手順と `u4` の大きさの読み方
+
+- 指摘: B 3 巡目の §6「新しい事実と分類」の 1・3、修正差分のレビュー 3 巡目の N-1。
+- 事実:
+  - AC-F7 (v) の凍結した手順（`SceneU3` の成功 → `pair` を新しく install → `group` を取り直し → `SceneU2` が `pair` を回収）は、どの実装でも組めない。`SceneU3` に空きが要るので `S0 + group + u3 > 予算`、`SceneU3` の成功で `u3` は登録されて以後保護されるので、`group` の取り直しの確保は `pair` を回収するしかない（B とレビューが互いの会話なしに同じ式を確かめた）。
+  - §2.5 の `u4` の payload の大小の条件（「`group`・`u1`・`u2` のどれよりも大きく、小さい 2 つの和より小さい」）は、AC-F8 の予算を組むための手段として書かれた。予算が比べるのは単位の directory の大きさ（payload に単位ごとの metadata が足される）で、payload の数 bytes の差では AC-F8 の両側の前提（どの 1 つを消しても収まらず、どの 2 つを消せば収まる）が成り立たない。
+- 決定:
+  - AC-F7 (v) は、§6 の 3 巡目の 1 に書いた手順（cache は `{boot, pair}`、`SceneU1` の失敗 → `SceneU4` を登録の前で落とす → `SceneU1` の失敗（`group` を取り直す）→ `SceneU3` の成功、期待は `u4` だけが消え、`group` が installed のまま、取得元を外した `group` の要求が成功し、対照も同じ）で読む。確かめる性質（回収の後に取り直した単位は前の順を残さず新しい順を持ち、最後の確保は間に取った単位を先に回収する）と予算の規則（空きの要る要求は、何も消さなければ収まらず、候補の 1 つを消せば収まる）は変えない。
+  - `u4` の大きさは、AC-F8 の両側の前提を installed の directory の大きさで満たす事で読む（test が要求の時点の cache の大きさから assert する。`u4` の payload は 511 bytes）。payload の数値の条件は手段の例示として読む。
+  - 判定 C の M-33 の patch は、`Acquired` で番号を上書きしない事と、installed でない単位の番号を捨てる掃除を外す事の両方を当てる（片方だけでは振る舞いが変わらない。M-33 の文「前の順を残す」はこの 2 つで初めて起こる）。
+- 理由: 文言どおりの (v) は全ての実装を前提で落とすので、合否を分けない。差し替えた手順で D-10 の revision 2 に従う実装は通り、M-33 は落ちる。差し替えた手順が追加で求める事（検証で落とした `u4` も `Acquired` で順を持つ、前からある `pair` は順を持つ `u4` より先に消える）は D-10 の revision 2 が既に定める性質だけなので、GO になる実装の集合は凍結文の全体（I2・D-10・AC-F7）に照らした集合から変わらない。
+- 異議の出口: 判定 C・証拠の監査は、この読みが凍結条件の意味・合否を変えていることを示せれば異議を出せる。その時は進行役が止まり、Phase A の revision として owner に返す。
 
 ## 8. Phase C'
 
