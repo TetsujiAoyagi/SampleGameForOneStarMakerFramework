@@ -188,12 +188,15 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
         // protectedRevisions は同じ contentSet の revision で、今回の対象と同じく追い出さない（単位の取得が、同じ組の先に入れた単位を守る）。
         // evict が偽なら何も追い出さない。reclaimFirst は同じ contentSet の revision で、追い出す時に今の規則の候補より先に回収する。
-        // どれもこの 1 回の容量の確保にだけ効き、永続しない。
+        // acquireOrder は同じ contentSet の revision の論理の取得順（先頭が最も早い）で、今の規則の候補のうち列の revision を列の順で最後に並べる
+        // （ContentEvictionPolicy）。どれもこの 1 回の容量の確保にだけ効き、永続しない。
         internal void EnsureCapacityUnsafe(long requestedBytes, long budgetBytes, string requestedSet, string requestedRevision,
-            IEnumerable<string>? protectedRevisions = null, bool evict = true, IEnumerable<string>? reclaimFirst = null)
+            IEnumerable<string>? protectedRevisions = null, bool evict = true, IEnumerable<string>? reclaimFirst = null,
+            IEnumerable<string>? acquireOrder = null)
             => MakeRoom(requestedBytes, budgetBytes, requestedSet + "\n" + requestedRevision,
                 (protectedRevisions ?? Array.Empty<string>()).Select(x => requestedSet + "\n" + x), evict,
-                (reclaimFirst ?? Array.Empty<string>()).Select(x => requestedSet + "\n" + x));
+                (reclaimFirst ?? Array.Empty<string>()).Select(x => requestedSet + "\n" + x),
+                (acquireOrder ?? Array.Empty<string>()).Select(x => requestedSet + "\n" + x).ToArray());
 
         /// <param name="evict">
         /// 偽なら installed の content を 1 つも消さず、予算に収まらなければ <see cref="ContentDeliveryFailureCode.BudgetUnsatisfied"/> を投げる
@@ -203,8 +206,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// 追い出す時に、今の規則（<see cref="ContentEvictionPolicy"/>）の候補より先に回収する key。pin・今回の対象・保護の key は守る。
         /// それでも足りない時だけ今の規則の候補へ進む。
         /// </param>
+        /// <param name="acquireOrderKeys">今の規則の候補の順に渡す論理の取得順の key（<see cref="ContentEvictionPolicy.Select"/>）。既定は空。</param>
         private List<ContentDeleteResult> MakeRoom(long requestedBytes, long budgetBytes, string? requestedKey,
-            IEnumerable<string>? protectedKeys = null, bool evict = true, IEnumerable<string>? reclaimFirstKeys = null)
+            IEnumerable<string>? protectedKeys = null, bool evict = true, IEnumerable<string>? reclaimFirstKeys = null,
+            IReadOnlyList<string>? acquireOrderKeys = null)
         {
             if (requestedBytes < 0 || budgetBytes < 0)
                 throw new ContentDeliveryException(ContentDeliveryFailureCode.BudgetUnsatisfied, "Disk budget cannot be negative.");
@@ -231,7 +236,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             var candidates = !evict ? Array.Empty<ContentCacheEntry>()
                 : snapshot.Entries.Where(x => first.Contains(x.ContentSet + "\n" + x.Revision) && !pins.Contains(x.ContentSet + "\n" + x.Revision))
                     .OrderBy(x => x.InstalledUtc).ThenBy(x => x.Revision, StringComparer.Ordinal)
-                    .Concat(ContentEvictionPolicy.Select(snapshot.Entries, pins, required > budgetBytes ? required - budgetBytes : 0)
+                    .Concat(ContentEvictionPolicy.Select(snapshot.Entries, pins, required > budgetBytes ? required - budgetBytes : 0, acquireOrderKeys)
                         .Where(x => !first.Contains(x.ContentSet + "\n" + x.Revision)))
                     .ToArray();
             foreach (var entry in candidates)

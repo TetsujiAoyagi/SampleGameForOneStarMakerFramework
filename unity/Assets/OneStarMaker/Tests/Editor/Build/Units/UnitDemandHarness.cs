@@ -107,7 +107,8 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             foreach (var texture in _textures) if (texture != null) UnityEngine.Object.DestroyImmediate(texture);
         }
 
-        internal static async Task WithAsync(Func<UnitDemandHarness, Task> body, IReadOnlyList<string>? acquire = null, bool withU3 = false)
+        internal static async Task WithAsync(Func<UnitDemandHarness, Task> body, IReadOnlyList<string>? acquire = null, bool withU3 = false,
+            bool withPair = false)
         {
             await UnitRegistrationFixture.WithAsync(async fixture =>
             {
@@ -123,7 +124,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                     if (harness.Session != null && !harness.Session.IsClosed) harness.Session.CompletePlayStop();
                     harness.DestroyTextures();
                 }
-            }, acquire, null, withU3);
+            }, acquire, null, withU3, withPair);
         }
     }
 

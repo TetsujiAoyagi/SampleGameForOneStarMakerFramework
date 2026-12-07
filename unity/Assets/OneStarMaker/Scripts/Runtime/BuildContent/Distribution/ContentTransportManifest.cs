@@ -155,6 +155,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         internal bool Evict { get; set; } = true;
         /// <summary>追い出す時に先に回収する revision（<see cref="ContentAcquisitionRequest.ReclaimFirstRevisions"/>）。既定は空。</summary>
         internal IReadOnlyList<string> ReclaimFirstRevisions { get; set; } = Array.Empty<string>();
+        /// <summary>追い出す時の候補の順の論理の取得順（<see cref="ContentAcquisitionRequest.AcquireOrderRevisions"/>）。既定は空。</summary>
+        internal IReadOnlyList<string> AcquireOrderRevisions { get; set; } = Array.Empty<string>();
     }
 
     public sealed class ContentInstallResult

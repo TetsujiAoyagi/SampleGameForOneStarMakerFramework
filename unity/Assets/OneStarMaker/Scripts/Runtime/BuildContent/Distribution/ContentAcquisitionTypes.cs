@@ -82,6 +82,12 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// は守る。既定は空（今の振る舞い）。単位の供給の要求の組が、同じ供給の先読みが新しく install した未登録の単位を渡す。
         /// </summary>
         internal IReadOnlyList<string> ReclaimFirstRevisions { get; set; } = Array.Empty<string>();
+
+        /// <summary>
+        /// 追い出す時の候補の順に使う論理の取得順の revision（同じ contentSet の identity。先頭が最も早い）。今の規則の候補のうち列の revision を、
+        /// 列に無い候補の後に列の順で並べる。既定は空（今の振る舞い）。単位の供給の要求の組が、この session で要求が初めて取った単位を渡す。
+        /// </summary>
+        internal IReadOnlyList<string> AcquireOrderRevisions { get; set; } = Array.Empty<string>();
     }
 
     /// <summary>取得の終わり方。取得の成否だけで、Play が使う revision は呼び手（host）が別に確かめる。</summary>

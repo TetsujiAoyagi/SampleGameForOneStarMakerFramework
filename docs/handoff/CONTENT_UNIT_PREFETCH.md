@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-6。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PREFETCH` に決めた）
-- status: `Phase B`（Phase A revision 2 を凍結した。B 3 巡目へ）
+- status: `Phase C`（B 3 巡目を終えた。修正差分のレビューへ）
 - branch: `claude/content-unit-prefetch`（`develop` の `92964fd6` から切った。PR の base は `develop`）
 - implementation base commit: `92964fd6`（`develop`、2026-12-07。S4-4b-5 のマージの後）
 - implementation head commit: この票を含む commit
@@ -17,11 +17,11 @@
 - expires: 2027-01-31、または Phase D で harvest・削除した時点
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の登録」の「単位の追加」（先読みと記録）、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7（起動の後の先読みの開始）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（先読みのある Play の待ちの内訳）、program §5.3 と §8 の S4-4b-6 の行
 - Phase A snapshot の取得案内・状態: 不要（A3 の時点に機械向けの期待値 file・合成 fixture の file・script は無い。判定 C の照合 script は「判定 C の offline 実行」で、A3 で凍結するのは §5 の合成の場合 C-1〜C-6 の条件と期待する答え（本文）だけ。判定 C はその本文から合成の record を作って script を一度通してから原記録へ当てる）
-- Phase B result snapshot の取得案内・状態: 未生成（B は stage を使わず、実装は commit で固定した。T1 の生の結果は B の手元の `TestResults` にあり、判定の証拠にはしない。2 巡目も同じ）
+- Phase B result snapshot の取得案内・状態: 未生成（B は stage を使わず、実装は commit で固定した。T1 の生の結果は B の手元の `TestResults` にあり、判定の証拠にはしない。2 巡目・3 巡目も同じ）
 - evidence bundle の取得案内・状態: 判定 C 1 巡目の実行の bundle と判断担当の照合 script はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-judgement-c-run-1`・`content-unit-prefetch-judgement-c-scripts-1`）
 - C' blind bundle の取得案内・状態: 独立レビュー 1 巡目の blind 入力はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-independent-review-1`）。証拠の監査 1 巡目の blind packet と判定の bundle の blind 版、監査担当の照合 script はローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-evidence-audit-1`・`content-unit-prefetch-judgement-c-run-1-blind`・`content-unit-prefetch-evidence-audit-1-result`）
 - 引継ぎ票:
-  - **次の Phase・役割:** Phase B 3 巡目（進行役が起こす）→ 修正差分のレビュー → 判定 C 2 巡目 → 証拠の監査 2 巡目。revision 2 は 2026-12-08 に owner が凍結した（上の A3 凍結記録（revision 2））。
+  - **次の Phase・役割:** 修正差分のレビュー（進行役が起こす。`ff04ee25..<この票を含む commit>` を読む）→ 判定 C 2 巡目 → 証拠の監査 2 巡目。B 3 巡目は 2026-12-08 に終えた（§6 の「3 巡目」。AC-F7 (v) の手順の B 適応と M-33 の patch の注意は同じ所の「新しい事実と分類」の 1・2。レビューと判定 C はこの読みを確かめる）。
     - Phase A revision 2 は A1・A2（2 観点）・A3 と、外部計画レビュー 1 巡目の統合まで完了した（§5.1）。Q1・Q2 は owner が決めた（§2.9）。
     - 凍結の前に残る問いは無い。
   - **凍結の手順（進行役）:**
@@ -43,7 +43,7 @@
       - script は結果の XML の root が閉じた事を完成の合図にする。
       - 完成の後も Unity が残っていたら、Harness README の停止規則（所有の確認と CPU の増え方）で止めて note を残し、終了する。
     - 担当は、その script を background で動かし、終了の通知で再開する。Harness 本体は変えない。
-  - **引き継ぐ commit:** この票を含む commit（revision 2 の外部計画レビューの統合 commit。SHA は PR #250 の状態ブロックの `引き継ぐ commit` 行にある）。implementation base は `92964fd6`、implementation head は `ff04ee25`（B 3 巡目で動く）。
+  - **引き継ぐ commit:** この票を含む commit（B 3 巡目の実装と票の commit。SHA は進行役が起動指示と PR #250 の状態ブロックの `引き継ぐ commit` 行で渡す）。implementation base は `92964fd6`、implementation head は §0 の欄（この票を含む commit）。修正差分のレビューの対象は `ff04ee25..` implementation head。
   - **読む範囲:** 進行役は §0・§2・§3・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md)、[review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md)、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
     1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-prefetch`。PR #250 の状態ブロックの `引き継ぐ commit` が同じ SHA。§0 の A3 凍結記録・対象 revision・票の次担当 B を確かめる。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。
@@ -764,6 +764,36 @@ unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupply.cs:171:
 - T1（§0 の「2 巡目の範囲」の T1。`pwsh tools/run-tests.ps1 -Filter 'OneStarMaker\.Tests\.Editor\.Build\.Units\.(ContentUnitPrefetchTests|ContentUnitDemandTests|ContentUnitStartupInstallTests|ContentUnitOverlayStartupTests)\.'`、main checkout の作業 tree（この commit の内容と同じ）、1 回）: step `status=passed`・`exitCode=0`、XML root `Passed`、total 84・passed 84・failed 0・inconclusive 0・skipped 0（`ContentUnitPrefetchTests` 27（1 巡目の 24 と新しい 3）、`ContentUnitDemandTests` 33、`ContentUnitStartupInstallTests` 12、`ContentUnitOverlayStartupTests` 12）、所要 283 秒。Unity は自分で終わった（終了の stall なし）。compile error なし。
 - 未実行（判定 C 2 巡目の範囲）: 全 EditMode 回帰、M-24・M-25 の patch の run。動作確認・case E は取り直さない（§0 の「2 巡目の範囲」。この B は異議なし: 変更は要求の組の取得の後の先読みの記録の扱いと `Failed` の log の文字だけで、case E が観測する成功の経路（先読みの成功、`deliveredBytes=0` の要求の組の成功、log の欄）の値と行を変えない）。
 - 新しい事実: なし。後続へ送る物: なし。
+
+### 3 巡目（Phase A revision 2。D-10 の論理の取得順）
+
+- 担当: Claude Opus 5.5（Anthropic）、新しい session。引き継いだ commit `71e48ee4`（revision 2 の凍結の記録）。開始の照合: 渡された SHA と HEAD が一致、作業 tree は clean、branch `claude/content-unit-prefetch`、implementation head 欄 `ff04ee25` は HEAD の祖先で、そこから HEAD までの差分は本書だけ、PR #250 の状態ブロックの `引き継ぐ commit` が同じ SHA で implementation base / head が §0 と一致、§0 の A3 凍結記録（revision 2）・票の次担当 B を確かめた。他の `Unity.exe` は無かった（CIM）。
+- 変更（§4 の revision 2 の順。2 巡目の P1 の修正・F-3・N-3・EA-5 は残した）:
+  - (7a) 順の列の運び: `ContentAcquisitionRequest`・`ContentInstallRequest` に internal の `AcquireOrderRevisions`（既定 空）。`ContentAcquisition` が install の要求へ写し、`ContentInstaller` が `EnsureCapacityUnsafe` へ、`MakeRoom` が `ContentEvictionPolicy.Select` へ渡す。`AcquireLeasedAsync`・`AcquireUnitsAsync` に internal の引数 `acquireOrder`。`Select` は省略可能な引数（鍵 `ContentSet`+改行+`Revision` の列）で、列に無い entry を今の規則（`InstalledUtc` → `ContentSet` → `Revision`）で並べた後に、列の entry を列の順で並べる（既定は空で今の答え）。:11-12 の注記を直した。先に回収する列・pin・保護の扱い、installer の時計と `installedUtc` は変えていない。public の面は変えていない。
+  - (7b) `ContentUnitSupply`（690 → 711 行）: `_acquireOrder`（単位の名前 → 通し番号）と `_nextAcquireOrder` を `_sync` の中で持つ。要求の組の取得の後、`result.Units` の順に、状態が `Acquired` の単位と、`AlreadyInstalled` でその時に `_speculative` にあった単位へ次の番号を付ける（上書き。取り直しは新しい番号）。昇格の判定は 2 巡目の「先読みの記録から外す」の前に置いた。既存の entry の再利用（`_speculative` に無い `AlreadyInstalled`）は付けず更新しない。取得の後の cache で installed でない単位の番号を、先読みの記録と同じ所で捨てる。要求の組の取得の前に、番号の順の identity の列を `acquireOrder` で渡す。先読みの仕事（`evict: false`）には渡さない。cache・receipt・store・static には持たない。class の remarks の先読みの段落に 1 文足した。
+  - (7c) fixture: `TreeWithPair`（`u3` の木に `pair`（`boot` の子、root `PairData`）・`u4`（`pair` の子、`SceneU4`）・`u5`（`u1` の子、`SceneU5`））と `withPair` の引数。既定の木と `u3` の木は変えていない。harness の `WithAsync` に `withPair`。test `ContentUnitPrefetchReclaimOrderTests.cs`（新規、363 行、全て `[Timeout(60000)]`。消した単位は製品の cache の検査で読んだ installed の前後の差で数える）。
+  - `ContentUnitAcquisitionUnitResult` には欄を足していない（§5 の起点 filter の注は「足す」と見込んでいたが、番号は供給が `result.Units` の状態から付けるので要らなかった。filter はそのまま流した）。case E の driver と probe は変えていない。
+- 新しい事実と分類（判定 C・証拠の監査はこの読みを確かめること。違う読みを選ぶなら Phase A へ）:
+  1. **AC-F7 (v) の手順は、固定の予算では組めない（B 適応で手順を替えた）。** (v) は `SceneU3` の成功（空きが要り `group` を回収）→ `pair` を新しく install → `group` を取り直し → `SceneU2` が `pair` を回収、と書く。`SceneU3` に空きが要るので `S0 + group + u3 > 予算`（`S0` は common・boot）。`SceneU3` の成功で `u3` は登録され、以後ずっと保護の列に入る。その後に `pair` と `group` が両方 installed になるには `S0 + u3 + pair + group <= 予算` が要り、`pair > 0` なので前の式と両立しない（`group` の取り直しの確保が `pair` を回収してしまう）。供給の予算は constructor で固定。そこで同じ性質（回収の後に取り直した単位は前の順を残さず新しい順を持ち、最後の確保は間に取った単位を先に回収する）と同じ予算の規則（空きの要る要求は、何も消さなければ収まらず、候補のどれか 1 つを消せば収まる）を保つ手順にした: cache は `{boot, pair}`（`pair` が前からある entry）、取得元の `u2`・`u1` を外す。先読みありの前提は `group` が `Succeeded`、`pair` が `AlreadyInstalled` で `Succeeded`、`u2` が `Failed`。`SceneU1`（組 `{group, u1}`）が失敗（`group` 順 1）→ `SceneU4`（組 `{pair, u4}`）を登録の前の検証で落とし（test の hook `AfterAcquiredForTest`。`u4` は新しく install して順 2、未登録のまま）、その確保が `group` を回収 → `SceneU1` が失敗（`group` を取得元から取り直し、その確保は前からある `pair` を回収）→ `SceneU3` が成功（空きが要る。候補は `u4` と `group`）。期待は `SceneU3` の確保が消したのは `u4` だけで、`group` は installed のまま、取得元を外した `group` の要求が成功し、対照も同じ。予算の各段の両側は test が assert する。
+  2. **M-33 は 2 か所を外して初めて誤りになる。** 回収された単位の番号は、その確保をした要求の組の取得の後に「installed でない単位の番号を捨てる」（D-10 の revision 2 の掃除）で消えるので、`Acquired` で番号を上書きしない（`TryAdd` 等）だけの patch は答えを変えない（取り直しの時に残っている番号が無い）。判定 C の M-33 の patch は、上書きをやめることと、その掃除を外すことの両方を当てる（それで (v) の :204 が殺す）。掃除は本文どおり残した。
+  3. **u4 の payload の大小は installed の directory の大きさで組んだ（B 適応）。** A3 は「`u4` の payload を `group`・`u1`・`u2` のどれよりも大きく、そのうち小さい 2 つの和より小さく」と書いたが、AC-F8 の予算が比べるのは単位の directory の大きさ（payload に単位ごとの metadata（transport.json・receipt・staging の所有の印）が足される）で、payload の差（数 bytes）では「どの 1 つを消しても収まらない」が成り立たない。`u4` の payload を 511 bytes にし、directory の大きさで「どの 1 つでも収まらず、どの 2 つでも収まる」を test が要求の時点の cache の大きさから assert する（AC-F8 の両側の前提のとおり）。
+  4. AC-F7・AC-F8 の要求は供給の `EnsureRegisteredAsync(<単位>)` で出した（1 巡目の B 適応 2 と同じ。`SceneU4` は `u4` 等）。
+  5. 後続へ送る物: なし。
+- T0: `pwsh tools/contract-audit.ps1` errors 0・warnings 0（検査 1〜9）。`pwsh tools/docs-audit.ps1` errors 0（warnings 3 件は 2 巡目と同じ物）。
+- T1（§5 の revision 2 の起点 filter に、1 巡目に足した `SampleGame.Tests.Editor.Build.ContentInstallTestOperationTests` を加えた `-Filter 'OneStarMaker\.Tests\.Editor\.Build\.Units\.|OneStarMaker\.Tests\.BuildContent\.Distribution\.|SampleGame\.Tests\.Editor\.Build\.ContentUnitAcquireStepTests\.|SampleGame\.Tests\.Editor\.Build\.PlayEntryUnitTransactionTests\.|SampleGame\.Tests\.Editor\.Build\.ContentInstallTestOperationTests\.'`、main checkout の作業 tree（この commit の内容と同じ）、進行役の見張りの script で 1 回）: step `status=passed`・`exitCode=0`、XML の完成の後に Unity は自分で終わった（終了の stall なし、強制の停止なし）。total 710・passed 710・failed 0・inconclusive 0・skipped 0、所要 1327 秒。compile error 0。内訳（`Passed`）: `ContentUnitPrefetchReclaimOrderTests` 11、`ContentUnitPrefetchTests` 27、`ContentUnitDemandTests` 33、`PlayEntryUnitTransactionTests` 13、`ContentUnitAcquireStepTests` 18、`OneStarMaker.Tests.BuildContent.Distribution` 458。`ContentInstallTestOperationTests` はこの filter の名前で 0 件だった（完全名の名前空間が filter と違う。§5 の起点 filter の外なので追っていない）。
+- 未実行（判定 C 2 巡目の範囲）: 全 EditMode 回帰、§5 の判定 C の列の M の patch の run。動作確認・case E は取り直さない（§5。この B は異議なし: revision 2 は要求の組の確保が追い出す時の候補の順だけを変え、case E は追い出しに入らない）。
+- AC・M との対応（3 巡目で足した物）。test の完全名の接頭辞 `R` = `OneStarMaker.Tests.Editor.Build.Units.ContentUnitPrefetchReclaimOrderTests.`。行は `ContentUnitPrefetchReclaimOrderTests.cs` の行。
+
+| AC の小項目 | test の完全名（TestCase ごと） | 名指しの M と殺す assert の行 |
+|---|---|---|
+| AC-F7 (i) (a)〜(d) | `R.PromotedUnits_AreReclaimedInTheRequestOrder_NotThePrefetchInstallOrder(False)`（対照）、`(True)` | M-26 :63（`True`）。M-29 :61・:67（`True`） |
+| AC-F7 (ii) (a)(b) | `R.OrdinaryAcquisitionsInTheBatch_AreOrderedAfterThePromotedUnit(False)`（対照）、`(True)` | M-27 :93（`True`） |
+| AC-F7 (iii) (a)〜(c) | `R.PreexistingUnits_AreNotPromoted_AndGoBeforeTheSessionEntries(False)`、`(True)` | M-28 :125（両方） |
+| AC-F7 (iv) (a)〜(c) | `R.ALaterReuse_DoesNotRenewTheOrder(False)`、`(True)` | M-32 :156（両方） |
+| AC-F7 (v)（上の 1 の手順） | `R.AUnitAcquiredAgainAfterItsReclaim_TakesANewOrder(False)`、`(True)` | M-33 :204（両方。patch は上の 2） |
+| AC-F8 (a)(b) | `R.UnitsTheRequestDidNotReach_StayPrefetched_AndAreReclaimedFirst` | M-31 :255 |
+
+- 構造で照合する revision 2 の項目（§2.7 の構造の行）: 論理の取得順は `ContentUnitSupply` の `_acquireOrder`（instance の field）と、要求の組の取得の要求の `AcquireOrderRevisions` にだけ載る（明示の `Evict` は `MakeRoom(0, budget, null)` で列を渡さず、Play を押した時の取得・先読みの仕事は既定の空）。番号は `result.Units` の単位ごとに取得の順で付ける（組に 1 つの番号を付けない）。時計は順に使わない。
 
 ## 7. Phase C
 
