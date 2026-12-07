@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-5。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_SAMPLEGAME` に決めた）
-- status: `B`（Phase A revision 1 を凍結。次は Phase B）
+- status: `B`（Phase B の実装と T0・T1 を終えて commit。次は動作確認、続けて発見 C）
 - branch: `claude/content-unit-samplegame`（`develop` の `9ed15527` から切った。PR の base は `develop`）
 - implementation base commit: `9ed15527`（`develop`、2026-12-07。S4-4b-7 のマージの後）
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 承認者 owner（root）、2026-12-07、対象 Phase A revision 1（A3 統合案に外部計画レビュー 1 巡目・2 巡目の指摘と 3 巡目の非阻害のメモを反映した本文。§5.1）。根拠: 外部計画レビューの 3 巡目（`4e9ae15f` の確認）が「追加の阻害事項なし。owner の凍結判断に進んでよい」とし、owner が会話で「コメント来たので確認して それ終わったら凍結しよ」と指示した。凍結版の commit はこの記録を含む commit（SHA は票の外で渡す）
 - risk: `normal`（program の行のまま。§2.3 の D-8 に理由）
 - owner: root（依頼者）
@@ -16,12 +16,12 @@
 - expires: 2027-01-31、または Phase D で harvest・削除した時点
 - harvest to: [18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md) §4「単位に分けた build」（SampleGame の宣言、SceneResource の定義の asset の持ち主）と「単位に分けた revision を出す入口」、[27 章](../../unity/Assets/Docs/Architecture/27-folder-structure.md) §3（軸 B と配布の単位の関係）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の供給元」（host の規約を SampleGame で満たした事実）、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7（起動の失敗の後始末）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（SampleGame の単位の build と Play）、program §8 の S4-4b-5・S4-4b-8・S4-4b-9 の行・§5.3 の結論・§9.1 の利用者表
 - Phase A snapshot の取得案内・状態: 不要（A3 凍結 script・機械向けの期待値 file を置かない。offline の軸の答えは test の結果と §5 の誤った実装の patch の検査、実機の軸の答えは §5 の case の record で、期待は本文の規則から判定 C が導く）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 未生成（B は stage しない。T1 の生の出力は §6 に要約し、原本は main checkout の ignore される `TestResults/` にある）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - **次の Phase・役割:** Phase B（実装と出口の動作確認）。続けて発見 C（構造・契約のレビュー）、判定 C（検証）まで、**進行役**が CLI で担当を起こして進める（owner の指定、2026-12-07。owner は別の業務で長い間答えられない）。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
-  - **引き継ぐ commit:** この票を含む commit（SHA は進行役の起動指示で渡す。PR #249 の状態ブロックの `引き継ぐ commit` 行にもある）。implementation base `9ed15527`、implementation head は B が固定する。
+  - **次の Phase・役割:** 動作確認（下の進行役の手順 3。B の実装は済み、§6 に結果）。続けて発見 C（構造・契約のレビュー）、判定 C（検証）まで、**進行役**が CLI で担当を起こして進める（owner の指定、2026-12-07。owner は別の業務で長い間答えられない）。独立レビューと証拠の監査は省略（risk: normal）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
+  - **引き継ぐ commit:** この票を含む commit（SHA は進行役の起動指示で渡す。PR #249 の状態ブロックの `引き継ぐ commit` 行にもある）。implementation base `9ed15527`。implementation head は §0 の欄（この票を含む commit。次の記録 commit はこの commit の SHA を欄に書く）。B の commit は push していない（手順 4 は進行役）。
   - **読む範囲:** 進行役は §0・§2・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
     1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-samplegame`。PR #249 の状態ブロックの `引き継ぐ commit` が同じ SHA。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。この project を開いている Editor があれば Unity の batch は失敗するので、その時は待つ。
@@ -413,7 +413,42 @@
 
 ## 6. Phase B 実装結果
 
-未着手。
+- 担当: Phase B（Anthropic Claude Opus、CLI の別 session。2026-12-07）。main checkout の branch `claude/content-unit-samplegame` で §4 の (1)〜(7) を行った。push はしていない。
+- 変えた file: §3 の責務マップの file と、新しい file の `.meta`（Unity が生成）と新しい folder `Verification` の `.meta`。`SampleGameContentBatch.cs`・Scene・Prefab・SceneResource・map の asset・Play の入口の code・`UnitTopology.cs` は変えていない。`SampleGameContentBuild.cs`（`Materialize`・`ComposeBootstrap`）と `SeasonSceneTagPolicy.cs`（`FindSeason`）の差分は `private` → `internal` だけ。`AppInitializer.cs` は `CurrentSceneDirector` の 1 member、2 つの `AssemblyInfo.cs` は IVT の 1 行ずつ（Selection の行は行末の comment つき）。
+- 実装の要点: (1) `BuildGraphNode` に internal の `DefinitionAssetGuid` と overload（null か 32 桁の小文字の 16 進。public の constructor は委ねるだけ）。materializer は gateway の `AssetPathOf`・`IsMainAsset` で main asset の時だけ GUID を入れる。adapter の規則 (vi) は (iii) の表を写した配布の表だけを上書きし、(iv) と持ち主の無い asset の検査は (iii) の表のまま。(2) `SampleGameUnitLayout`（境界 3 段、季節は plan の root から `FindSeason` で導く）。(3) `SampleGameUnitReleaseBatch`（`Stages` は準備と release の 2 つ。core は値として設定 file の path・artifacts root・結果 file の directory を受け、`Outcome`（終了コードと理由）を返す。core は error の log を出さず、public の `Run()` が失敗の理由を 1 行の error にする: Unity Test Framework は期待しない error の log を失敗にし、SampleGame の test の asmdef は LogAssert を持たないため）。結果 file `last-unit-result.json` は状態・理由・revision・索引の digest・head の path・取得元の root・単位（名前・identity・manifestSha256）・layout の issue・単位ごとの持ち主の件数・common に入った定義の asset の件数を持つ。(4) `ContentUnitStartup.Install` の 2 つの catch を「close を try で包み、失敗は `Debug.LogError` で 1 行、元の例外を `throw;`」にし、remarks を直した。(5) probe（public static、全 method が JSON を返し例外は `error` 欄）。(6) driver `tools/s44b5-samplegame-units.ps1`（case は `E1`、`E2E4`（E2〜E4 を 1 つの Editor で続ける）、`Cleanup`）。
+- B 適応（凍結条件の合否を変えない実装の詳細。Phase A は再開しない）:
+  - gateway に足した口は 2 つ（`AssetPathOf` と `IsMainAsset`）。§3 は 1 member と書くが、main asset かの判定を materializer の側に置かないと、fake の gateway の test で M-24 を殺せない（判定を Unity の実装に隠すと test が見られない）。差し戻しの条件の「gateway に口を足す以外の方法」には当たらない。
+  - AC-S1 (a) の「元の例外そのもの」は `Is.SameAs` でなく、型（`InvalidOperationException`）・message・`InnerException` が null・stack trace に `InstallContentDirectory` で読む。install の段の例外は `AssetManagement` が作る instance で test は参照を受け取れず、Unity の Mono では `AppDomain.FirstChanceException` が届かなかった（T1 の 1 回目で確かめた）。close の失敗は `ContentDirectoryException` なので、置き換え・包み直しはどれかの assert が落ちる（M-13 を殺す）。(b) は `Is.SameAs(calls.Throw)` のまま。
+  - AC-S1 (a) の後始末: install の段で失敗し close も失敗した session は `Install` の中で失われて誰も持たず（U11 の (ao) のまま）、登録の印と OS の read lease が process に残って後続の test を落とした（T1 の 1 回目で同じ class の 7 件が連鎖して落ちた）。test の finally で `ContentRevisionGate` の private static `_registration` を reflection で外し、GC の finalizer で lease の handle を閉じる（test だけの片付け。製品は変えない）。(b) は `AssetManagement` が directory を持ったままなので、解除を通るようにして閉じ直す。
+  - AC-L1 の test は、§3 の外の `UnitTopology.cs` を変えず、test の file の中で `UnitTopology` の snapshot に合成の root `Map` の閉包と node の GUID を足して作り直す（`MapFixture`）。
+  - probe の `start-button` は `UICommon` の `PanelRenderer` の root ではなく、`TitleView.Root`（public）から引く（`PanelRenderer` は root を公開しない。同じ element）。
+  - driver の Play の入口の設定（経路 Built・RunPurpose）は、Editor を開く前の file の書き込みでなく、Editor の起動の後の eval で public の `EditorUserSettings.SetConfigValue` に書く（`EditorUserSettings.asset` の値は符号化されていて手で書けない）。選んだ base の記録は製品が書く file なので管理する file にしない（記録は cache root の key で引くので、run ごとの新しい cache root では前の記録に当たらない。E2 の前に有無と中身を証拠に残す）。pin の file があれば case を止める。
+- probe の疎通（§4 の (5) の後）: main checkout の窓のある Editor（6000.6.9f1）で、eval `return SampleGame.DependOnAll.Editor.Verification.SampleGameUnitPlayProbe.ReadPlayState();` が compile されて JSON（`isPlaying:false`）を返した（eval から SampleGame の Editor の public の型を参照できる）。`StartLogRecorder`・`StopLogRecorder` も通り、記録器は Play の入口の 1 行を `LogType` つき（`Warning`）で記録した。**開始の操作の送信は B では確かめていない:** main checkout は利用者の Variant の profile が選ばれていて、Play の入口が `ConflictingState`（`A Variant profile is active and overrides the representation`）で Play を拒んだ。利用者の設定を変えて Play することは自動の権限の判定に拒まれたので、選択は元の値に戻した（file の SHA-256 は開始の前と同じ）。`start-button` の送信と季節に入るまでの初回確認は動作確認（検証用の checkout は UserSettings を持たず profile が無い）で行う。受付に至らなければ §5 のとおり B 適応で送り方を選び直す。Editor は未保存の変更 0 を確かめてから閉じ、working tree に差分は残っていない。
+- T0: `pwsh tools/contract-audit.ps1` 違反なし（errors=0 warnings=0、検査 1〜9）。`pwsh tools/docs-audit.ps1` 検査 1・2 違反なし（警告 3 件は既存の HANDOFF の §7・§8 の印で今回の差分と無関係）。新しい・編集した `.cs` は全て先頭が `#nullable enable`、`record` なし。driver と probe に `GetField(`・`GetMethod(`・`GetProperty(`・`BindingFlags`・`Type.GetType(` は 0 件。driver は Harness の driver の走査（`Get-DriverScanFindings` の禁止の command・型・文字列）に当たる語を持たない（offline test の一覧には足していない。その test は §3 の外）。Editor の compile は batch の起動（`-batchmode -quit`）で error 0。
+- T1（§5 の起点 filter そのまま、`pwsh tools/run-tests.ps1 -Filter '<起点 filter>'`）: 1 回目は 171 件中 10 件 Failed（AC-S1 (a) の test の不備と、その残りの登録の連鎖。製品の不成立ではない）。直した後の 2 回目は step `status=passed`・exit 0、XML total 171・passed 171・failed 0・inconclusive 0・skipped 0、root result `Passed`（process の所要 93.8 秒、XML の duration 44.0 秒）。
+- AC-L3 (i) の所要（T1 の 2 回目の XML の test の duration）: `EveryDeclaration_HasNoLayoutIssue` 6.96 秒（6 宣言、宣言ごとに実データの materialize・解決・合成）、`Layout_MatchesTheFolderTree` spring-full 1.15 秒・all-full 1.28 秒、`DirectReads_AreInTheBootstrapOrAncestorUnits` 1.14 秒、`EveryNodeCarriesItsDefinitionAsset` 0.81 秒。
+- AC の小項目 → test の完全名 → 名指しの M を殺す assert の行（行は B の commit の file）:
+
+  | AC の小項目 | test の完全名（TestCase） | 名指しの M → 殺す assert |
+  |---|---|---|
+  | AC-L1 (1) | `OneStarMaker.Tests.Editor.Build.Units.SceneResourceUnitLayoutTests.DefinitionAssetInChildFolder_IsOwnedByCommon` | M-1 → `SceneResourceUnitLayoutTests.cs` :190（持ち主が common）・:197（planner が通る） |
+  | AC-L1 (2)〜(5) | `…SceneResourceUnitLayoutTests.NonDefinitionOrMisplacedAsset_IsStillRejected`（`"ScriptableObject"`・`"SceneResourceWithoutNode"`・`"IdentityNamedAsset"`・`"DefinitionInSiblingFolder"`。引数は kind・path・definitionOf） | M-3・M-16 → :218（ScriptableObject）、M-17 → :218（SceneResourceWithoutNode）、M-18 → :218（IdentityNamedAsset）、M-21 → :218（DefinitionInSiblingFolder）。どれも :216 の `Single()` と :217 の code も同じ失敗を出す |
+  | AC-L1 (6) | `…SceneResourceUnitLayoutTests.DefinitionOutsideUnitFolders_IsStillUnownedHostAsset` | M-22 → :227 の `Single()` と :229 |
+  | AC-L1 root の割り当て | `…SceneResourceUnitLayoutTests.DefinitionRule_DoesNotChangeRootAssignment` | M-23 → :246。(1) の :194-195 も同じ |
+  | AC-L1 overload の値の検査 | `…SceneResourceUnitLayoutTests.DefinitionAssetGuid_RejectsNonCanonicalValues`（6 件: 大文字 32 桁、31 桁、33 桁、16 進でない、ハイフンつき、空） | M-19 → :259-261 |
+  | 既存の期待（GUID が全て null の snapshot） | `…SceneResourceUnitLayoutTests` の既存 10 件 | 変えていない |
+  | AC-L1b | `OneStarMaker.Tests.Editor.Build.SceneResourceContentMaterializerTests.DefinitionAssetGuid_IsTheMainAssetGuid_OrNullWithoutAnAssetOrForASubAsset` | M-2 → `SceneResourceContentMaterializerTests.cs` :82、M-4 → :83、M-24 → :85（:84 は asset の無い SceneResource） |
+  | AC-L2 | `SampleGame.Tests.Editor.Build.SampleGameUnitLayoutTests.EveryNodeCarriesItsDefinitionAsset` | M-2・M-4 → `SampleGameUnitLayoutTests.cs` :33（期待は `AssetDatabase.TryGetGUIDAndLocalFileIdentifier` と `IsMainAsset` で map の一覧から求める） |
+  | AC-L3 (i) | `…SampleGameUnitLayoutTests.EveryDeclaration_HasNoLayoutIssue`、`…SampleGameUnitLayoutTests.Layout_MatchesTheFolderTree`（`"spring-full"`・`"all-full"`） | M-1 → :80、M-5 → :57（spring-full）と :44（`EmptyUnit`）、M-6 → :58、M-7 → :44（`UnitFolderMissing`）。root の割り当ての literal は :70 |
+  | AC-L4 | `…SampleGameUnitLayoutTests.DirectReads_AreInTheBootstrapOrAncestorUnits` | M-6 → :92（Title が起動の組の外）、(b) は :113 |
+  | AC-R1 終了コード | `SampleGame.Tests.Editor.Build.SampleGameUnitReleaseBatchTests.ExitCode_FollowsTheReleaseState`（`Released`・`Rejected`・`BuildFailed`・`PublishFailed`・`HeadFailed`・`Throws`）、`…LayoutIssue_ExitsThreeWithoutRelease`、`…MissingOrUnknownPurpose_ExitsTwo`（`Missing`・`NoValue`・`ValueIsOption`・`Unknown`） | M-8 → `SampleGameUnitReleaseBatchTests.cs` :66（HeadFailed）、M-9 → :81 |
+  | AC-R1 request と結果 file | `…SampleGameUnitReleaseBatchTests.Released_PassesAUnitRequestAndWritesTheUnitResultFile` | M-10 → :121、M-11 → :131 の `ReadResult`（`last-unit-result.json` の存在）と :142-143、M-12 → :128 |
+  | AC-S1 (a) | `OneStarMaker.Tests.Editor.Build.Units.ContentUnitStartupInstallTests.InstallFailure_WithCloseFailure_KeepsTheOriginalAndLogsTheClose` | M-13 → `ContentUnitStartupInstallTests.cs` :283・:286（close の例外が出る）、M-15 → :276 の `LogAssert.Expect`（log が無いと test の終わりに失敗）、M-20 → :280 |
+  | AC-S1 (b) | `…ContentUnitStartupInstallTests.SupplyFailure_WithCloseFailure_KeepsTheOriginalAndLogsTheClose` | M-14 → :318、M-15 → :313、M-20 → :317 |
+  | AC-S1 (c) | `…ContentUnitStartupInstallTests.InstallFailure_ClosesTheSessionAndLeavesNoReservation`、`…FailureAfterInstall_ClosesTheAssetManagementDirectory`（既存） | 変えていない |
+
+  - M-17 の注: adapter は asset の型を知らない（snapshot は path と GUID だけ）ので、「SceneResource 型の asset は common」は path（`.asset`）で近似するしかなく、その近似は `SceneResourceWithoutNode` と `ScriptableObject` の case で落ちる。
+- 未実行: 全 EditMode 回帰、M の patch の検査、実機の case E1〜E4（判定 C と動作確認の担当）。Title の開始の操作の送信（上の probe の疎通）。
 
 ### 動作確認
 

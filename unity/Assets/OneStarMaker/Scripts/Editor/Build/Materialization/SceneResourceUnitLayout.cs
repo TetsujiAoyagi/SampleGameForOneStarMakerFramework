@@ -102,6 +102,12 @@ namespace OneStarMaker.Editor.Build.Materialization
     /// host の root の下で持ち主の無い asset が選んだ root の閉包にあれば issue（置き場の規約の違反を素通りさせない）。
     /// (iv) root の単位は root の asset の持ち主。持ち主が無ければ宣言した node の単位、node も無い合成の root は common。
     /// (v) root の無い単位は issue。graph の探索と閉包の取り直しはせず、snapshot の graph と閉包の path だけを読む。
+    /// (vi) node の定義の asset（<c>BuildGraphNode.DefinitionAssetGuid</c>）の持ち主は、(iii) の folder の持ち主がその node の単位（(i)）と
+    /// 同じ時だけ common に変える。定義の asset は scene graph の索引（SceneResourceMap）の中身で、索引は起動の時に直接読まれるので、
+    /// 配布では全ての単位の祖先である common に置く。folder の持ち主が node の単位と違う（軸 B の誤り）・持ち主が無い・GUID が null の
+    /// 定義は (iii) のまま（planner の兄弟の検査と持ち主の無い host の asset の検査が今どおり拒む）。root の単位（(iv)）は (vi) の前の
+    /// 持ち主で決め、(vi) は root の単位を変えない。GUID は materializer が実物の asset から求めた値だけが入る前提で信じる
+    /// （folder の照合はしない。欄は internal で、host は入れられない）。
     /// </remarks>
     public static class SceneResourceUnitLayout
     {
@@ -206,6 +212,14 @@ namespace OneStarMaker.Editor.Build.Materialization
             foreach (var entry in snapshot.Dependencies.SelectMany(x => x.Entries))
                 if (OwnerOf(entry.Path) is { } owner) owners[entry.Guid] = owner;
 
+            // (vi) 定義の asset の配布の持ち主。(iii) の表（owners）は (iv) の root の単位と持ち主の無い asset の検査に使うので変えず、
+            // layout へ渡す表だけを写して上書きする。
+            var distributionOwners = new Dictionary<string, string>(owners, StringComparer.Ordinal);
+            foreach (var node in nodes.Values)
+                if (node.DefinitionAssetGuid is { } definition && owners.TryGetValue(definition, out var folderOwner)
+                    && string.Equals(folderOwner, UnitOfNode(node.Identity), StringComparison.Ordinal))
+                    distributionOwners[definition] = BuildUnitLayout.CommonUnit;
+
             // (iv) root の単位と、(iii) の選んだ root の閉包の検査。
             var assignments = new List<BuildUnitRootAssignment>();
             foreach (var candidate in plan.SelectedContent)
@@ -225,7 +239,7 @@ namespace OneStarMaker.Editor.Build.Materialization
             var layout = new BuildUnitLayout(
                 new[] { new BuildUnitDeclaration(BuildUnitLayout.CommonUnit, null) }
                     .Concat(boundary.Select(x => new BuildUnitDeclaration(x, unitParents[x]))),
-                input.BootstrapNode, assignments, owners);
+                input.BootstrapNode, assignments, distributionOwners);
             return new SceneResourceUnitLayoutResult(layout, issues);
         }
 

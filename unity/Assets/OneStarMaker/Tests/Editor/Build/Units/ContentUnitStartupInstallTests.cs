@@ -4,7 +4,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Reflection;
 using System.Threading;
+using System.Text.RegularExpressions;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -15,6 +17,7 @@ using OneStarMaker.Runtime.BuildContent;
 using OneStarMaker.Runtime.BuildContent.Distribution;
 using OneStarMaker.Runtime.ContentResolution;
 using UnityEngine;
+using UnityEngine.TestTools;
 
 namespace OneStarMaker.Tests.Editor.Build.Units
 {
@@ -256,6 +259,70 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             Assert.That(session.IsClosed, Is.True, shape);
             Assert.That(fixture.Log.Count(x => x.EndsWith(" unregister")), Is.EqualTo(2), shape + ": 登録した 2 単位を解除した");
             Assert.That(fixture.NoReservation(), Is.True, shape + ": gate の予約が残らない");
+        }, new[] { "boot" });
+
+        // ─── 後始末の close も失敗した時に元の失敗を保つ ───
+        // close の失敗は native の unregister の失敗で作る（登録は再試行のために残り、fixture の片付けが解除し直す）。
+
+        [Test]
+        public Task InstallFailure_WithCloseFailure_KeepsTheOriginalAndLogsTheClose() => UnitRegistrationFixture.WithAsync(async fixture =>
+        {
+            var assets = new AssetManagement();
+            var other = new OtherPort();
+            assets.InstallContentDirectory(other);
+            try
+            {
+                foreach (var native in fixture.Natives.Values) native.FailUnregisterCount = 1;
+                LogAssert.Expect(LogType.Error, new Regex("cleanup after unit install failure failed"));
+                var calls = new SupplyCalls();
+                var thrown = await CatchAsync<Exception>(async () => await Install(fixture, Settings(fixture), assets, calls));
+                // 投げた時点で close が試みられている（close を待たずに投げる形では、まだ解除を試みていない）。
+                Assert.That(fixture.Log.Count(x => x.EndsWith(" unregister-failed")), Is.GreaterThanOrEqualTo(1), "close の解除が試みられた");
+                // install の段の元の例外そのもの: AssetManagement が作る instance を test は受け取れないので、型・message・投げた場所で見る
+                // （close の失敗は ContentDirectoryException で、置き換えや包み直しはどれかが変わる）。
+                Assert.That(thrown.GetType(), Is.EqualTo(typeof(InvalidOperationException)), "close の失敗で置き換えない・包み直さない");
+                Assert.That(thrown.Message, Is.EqualTo("A content directory session is already installed."));
+                Assert.That(thrown.InnerException, Is.Null);
+                Assert.That(thrown.StackTrace, Does.Contain("InstallContentDirectory"), "install の段で投げた例外");
+                Assert.That(calls.Count, Is.Zero);
+            }
+            finally
+            {
+                await assets.CloseContentDirectoryAsync();
+                ForgetOwnerlessRegistration();
+            }
+        }, new[] { "boot" });
+
+        // install の段で失敗し後始末の close も失敗した session は、Install の中で失われて誰も持たない（残った登録の片付けと再試行は
+        // 呼び手の Play の停止の契約で、この test の範囲の外）。後続の test へ残さないよう、process に 1 つの登録の印を外し、
+        // 失われた session が持っていた OS の read lease の handle を finalizer で閉じる（test だけの片付け。製品の経路ではない）。
+        private static void ForgetOwnerlessRegistration()
+        {
+            typeof(ContentRevisionGate).GetField("_registration", BindingFlags.NonPublic | BindingFlags.Static)!.SetValue(null, null);
+            GC.Collect();
+            GC.WaitForPendingFinalizers();
+            GC.Collect();
+        }
+
+        [Test]
+        public Task SupplyFailure_WithCloseFailure_KeepsTheOriginalAndLogsTheClose() => UnitRegistrationFixture.WithAsync(async fixture =>
+        {
+            var assets = new AssetManagement();
+            var calls = new SupplyCalls { Throw = new InvalidOperationException("fixture supply failure") };
+            foreach (var native in fixture.Natives.Values) native.FailUnregisterCount = 1;
+            LogAssert.Expect(LogType.Error, new Regex("cleanup after unit supply failure failed"));
+            try
+            {
+                var thrown = await CatchAsync<Exception>(async () => await Install(fixture, Settings(fixture), assets, calls));
+                Assert.That(fixture.Log.Count(x => x.EndsWith(" unregister-failed")), Is.GreaterThanOrEqualTo(1), "close の解除が試みられた");
+                Assert.That(thrown, Is.SameAs(calls.Throw), "供給の段の元の例外そのもの（close の失敗で置き換えない）");
+            }
+            finally
+            {
+                // close に失敗した AssetManagement は directory を持ったまま（再試行のため）。解除を通るようにして閉じ直し、後続の test へ残さない。
+                foreach (var native in fixture.Natives.Values) native.FailUnregisterCount = 0;
+                if (calls.Session != null && assets.IsInstalledContentDirectory(calls.Session)) await assets.CloseContentDirectoryAsync();
+            }
         }, new[] { "boot" });
     }
 }

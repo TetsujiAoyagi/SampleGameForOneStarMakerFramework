@@ -36,6 +36,9 @@ namespace SampleGame.DependOnAll
     {
         private static readonly AppInitializer s_instance = new();
 
+        /// <summary>実行中の SceneDirector（Editor の検証の probe が型で読む口。新しい状態を持たず、base の値を返すだけ）。</summary>
+        internal static SceneDirector? CurrentSceneDirector => s_instance.SceneDirector;
+
         private CameraSystemHost? _cameraSystemHost;
         private CinemachineCameraBackend? _cameraBackend;
         private RuntimeCameraSystem? _cameraSystem;

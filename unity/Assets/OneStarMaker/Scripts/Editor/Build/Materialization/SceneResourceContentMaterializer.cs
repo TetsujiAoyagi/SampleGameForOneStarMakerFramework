@@ -54,12 +54,13 @@ namespace OneStarMaker.Editor.Build.Materialization
         // 1 node 分の graph 入力。全 node の検査が終わるまで BuildGraphNode は作らない（不正入力で部分的な graph を公開しない）。
         private sealed class NodeDraft
         {
-            public NodeDraft(string identity, string? parent, IReadOnlyList<string> children, BuildGraphLoad load)
-            { Identity = identity; Parent = parent; Children = children; Load = load; }
+            public NodeDraft(string identity, string? parent, IReadOnlyList<string> children, BuildGraphLoad load, string? definitionAssetGuid)
+            { Identity = identity; Parent = parent; Children = children; Load = load; DefinitionAssetGuid = definitionAssetGuid; }
             public string Identity { get; }
             public string? Parent { get; }
             public IReadOnlyList<string> Children { get; }
             public BuildGraphLoad Load { get; }
+            public string? DefinitionAssetGuid { get; }
             public List<string> SceneRepresentations { get; } = new();
             public List<BuildGraphAttachedAsset> AttachedAssets { get; } = new();
         }
@@ -104,7 +105,7 @@ namespace OneStarMaker.Editor.Build.Materialization
                 }
 
                 var draft = new NodeDraft(logical, ParentIdentity(resource, issues), ChildIdentities(resource, issues),
-                    ScenePayloadMappingPolicy.Load(resource.LoadType));
+                    ScenePayloadMappingPolicy.Load(resource.LoadType), DefinitionAssetGuid(resource));
                 drafts.Add(draft);
 
                 foreach (var payload in resource.SceneAssetDescription.Payloads)
@@ -181,9 +182,20 @@ namespace OneStarMaker.Editor.Build.Materialization
 
             var snapshot = issues.Count == 0
                 ? new BuildMaterializationSnapshot(candidates, tags, requirements, dependencies,
-                    drafts.Select(x => new BuildGraphNode(x.Identity, x.Parent, x.Children, x.Load, x.SceneRepresentations, x.AttachedAssets)), absences)
+                    drafts.Select(x => new BuildGraphNode(x.Identity, x.Parent, x.Children, x.Load, x.SceneRepresentations, x.AttachedAssets,
+                        x.DefinitionAssetGuid)), absences)
                 : null;
             return new BuildMaterializationResult(snapshot, issues);
+        }
+
+        // node を定義する asset（その SceneResource を main asset に持つ file）の GUID。単位の adapter が定義の asset の配布の持ち主を
+        // common にする時の出所で、実物の object から求める（path の名前や型から推測しない）。asset に保存されていない SceneResource と
+        // sub-asset の SceneResource は、その file を定義の asset と呼べないので null（adapter の規則が効かず、置き場の検査が今どおり働く）。
+        private string? DefinitionAssetGuid(SceneResource resource)
+        {
+            var path = _gateway.AssetPathOf(resource);
+            if (string.IsNullOrEmpty(path) || !_gateway.IsMainAsset(resource)) return null;
+            return AssetDependencySnapshotBuilder.NormalizeGuid(_gateway.PathToGuid(path));
         }
 
         private static string? ParentIdentity(SceneResource resource, ICollection<BuildMaterializationIssue> issues)

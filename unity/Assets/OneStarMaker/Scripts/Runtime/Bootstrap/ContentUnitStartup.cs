@@ -286,14 +286,15 @@ namespace OneStarMaker.Runtime
         /// 組は key の digest で照合した索引から導き、cache の写しの中身を根拠にしない。native の登録の前の失敗（写しの digest の違い、索引の
         /// contentSet・revision・target の違い、<c>content:buildIdentity</c> が索引の revision と違う、組の単位の欠け）は何も登録しない。
         /// install の前の失敗は session を閉じ、install の後の失敗（供給の作成・付けの失敗）は AssetManagement ごと閉じる
-        /// （AssetManagement が閉じた session を握り続けない）。
+        /// （AssetManagement が閉じた session を握り続けない）。この 2 つの後始末の close が失敗しても、投げるのは元の失敗のままで、
+        /// close の失敗は Error の log に 1 行残す（元の失敗の診断を失わない）。残った登録の片付けと再試行は呼び手の Play の停止が受け持つ。
         /// <para>
         /// 上書きの設定がある時は、(1) bootstrap の組の登録・install・供給の後に <paramref name="onInstalled"/> を呼び、(2) 設定の単位から
         /// bootstrap の組を除いた単位を値の順に供給で足して待ち（祖先は供給が足す。cache にあれば取得元を開かない）、最後に上書きの層を足す
         /// （<see cref="ContentDirectorySession.AppendOverlayInSection"/>）。どの段も最初の Scene と asset の load の前に終わる。(2) の失敗は
         /// 起動の失敗で、単位だけの Play へやり直さない。上書きの設定がある時は <paramref name="onInstalled"/> を必須にする（無ければ何も登録せずに
         /// InvalidConfiguration）。受けた呼び手が session を所有し、(2) の失敗の後始末（close。close の解除が失敗したら Play 停止の解除と巻き戻しの
-        /// 保留）は呼び手の今の起動の失敗の経路だけが行う（ここは閉じない。後始末の所有者を 1 つにし、ここで close の失敗を扱う口を作らない）。
+        /// 保留）は呼び手の今の起動の失敗の経路だけが行う（ここは閉じない。後始末の所有者を 1 つにし、(2) の段に限ってここで close の失敗を扱う口を作らない）。
         /// (2) の待ちの間の Play 停止は、所有者が持つ session の停止が供給を止めて待ちを終わらせ、登録と gate を今の経路で返す。
         /// </para>
         /// </remarks>
@@ -339,7 +340,11 @@ namespace OneStarMaker.Runtime
             try { assetManagement.InstallContentDirectory(session); }
             catch
             {
-                await session.CloseAsync();
+                // close の失敗で元の失敗を置き換えない（目的 build の起動の経路と同じ形）。どちらも onInstalled の前なので、
+                // 呼び手がこの session を二重に閉じる経路は無い。
+                try { await session.CloseAsync(); }
+                catch (Exception cleanupException)
+                { UnityEngine.Debug.LogError($"[AppInit] Content directory cleanup after unit install failure failed: {cleanupException}"); }
                 throw;
             }
             ContentUnitSupply supply;
@@ -350,7 +355,9 @@ namespace OneStarMaker.Runtime
             }
             catch
             {
-                await assetManagement.CloseContentDirectoryAsync();
+                try { await assetManagement.CloseContentDirectoryAsync(); }
+                catch (Exception cleanupException)
+                { UnityEngine.Debug.LogError($"[AppInit] Content directory cleanup after unit supply failure failed: {cleanupException}"); }
                 throw;
             }
             onInstalled?.Invoke(session);
