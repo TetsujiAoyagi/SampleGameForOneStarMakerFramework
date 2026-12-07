@@ -8,7 +8,7 @@
     - E1: batch の Unity で SampleGameUnitReleaseBatch.Run（spring-full）を呼び、run の取得元の root へ単位の revision を出す。
     - E2E4: 窓のある Editor で、空の cache から Play ボタン（EnterPlaymode）を押して Title まで（E2）、Title の開始の操作を 1 回だけ
       送って季節に入るまで（E3）、ExitPlaymode で止めるまで（E4）を 1 つの Editor で続けて行う（E3 は E2 の Play の中で行う）。
-    - Cleanup: この run が書いた管理する file（取得元と cache の設定）を書く前へ戻す。
+    - Cleanup: この run が書いた管理する file（取得元と cache の設定、Search の起動時の索引を止める設定）を書く前へ戻す。
 
     checkout の用意と事前確認、process の起動と終了の確認、Editor の adapter、run の root と外部 root、証拠の置き場は基盤が持つ
     （契約は tools/Harness/README.md の「実機の検証の scenario」）。この file が持つのは、case の列、設定 file、操作の送り方・待ち・
@@ -50,6 +50,7 @@ $deliverySettings = 'unity/UserSettings/OSMContentDelivery.json'
 $originSettings = 'unity/UserSettings/OSMContentOrigin.json'
 $pinFile = 'unity/UserSettings/OSMContentPin.json'
 $selectionRecord = 'unity/UserSettings/OSMContentBaseSelection.json'
+$searchSettings = 'unity/UserSettings/Search.settings'
 $resultFile = 'artifacts/bs2b/batch/last-unit-result.json'
 $reportsRelative = 'artifacts/bs2b/reports'
 $headRelative = ".origin/$purpose/$target.json"
@@ -96,6 +97,12 @@ function Set-RunSettings([psobject]$Context) {
     $cache = Get-ScenarioDirectory $Context -Purpose 'cache'
     [void](Set-ScenarioFile $Context -Checkout 'X' -Path $originSettings -Content (ConvertTo-Json -InputObject ([ordered]@{ originRoot=$origin; lanBaseUrl='' })))
     [void](Set-ScenarioFile $Context -Checkout 'X' -Path $deliverySettings -Content (ConvertTo-Json -InputObject ([ordered]@{ cacheRoot=$cache; budget=10737418240 })))
+    # Unity の Search の起動時の索引（Preferences の Index on editor startup。UserSettings を持たない検証用の checkout では既定で有効）を止める。
+    # 索引は起動の後の遅延呼び出しで始まり、Play に入った後に走ると UnityEditor.Search の中で ArgumentOutOfRangeException を出すことがある
+    # （OSM・SampleGame の frame の無い Editor の例外。動作確認の E2 の記録器に 1 件入り、入口の record も StartupFailed にした）。
+    # 製品の経路に関わらない Editor の背景の仕事を区間の外へ出すだけで、区間の Error・Exception の数え方は変えない。
+    # Unity はこの 1 行の file を起動・終了で書き換えなかった（2026-12-07、6000.6.9f1 の窓のある Editor で確かめた）ので、Cleanup の照合で戻せる。
+    [void](Set-ScenarioFile $Context -Checkout 'X' -Path $searchSettings -Content "indexOnEditorStartup = false`n")
     $root = $Context.Roots['X']
     if (-not $Context.DryRun -and (Test-Path -LiteralPath (Join-Path $root $pinFile))) { throw "pin の file があります（共通の初期状態は pin なし）: $(Join-Path $root $pinFile)" }
     Write-ScenarioRecord $Context ([ordered]@{ step='settings'; originRoot=$origin; cacheRoot=$cache })
