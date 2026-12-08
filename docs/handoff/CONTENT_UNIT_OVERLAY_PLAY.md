@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-8。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_OVERLAY_PLAY` に決めた）
-- status: `C`（Phase B・動作確認・発見 C を完了し、Phase A revision 3 で AC-P2 (c) の `from=units bootstrap=` の行の期待の集合と AC-U1 (b) の字面を直して凍結し直した（§5.1）。次は判定 C。implementation head は変えていない。revision 1 の B は D-2 の probe の要求の口が asmdef の参照の追加なしに compile できず「A 再開」で止まり、revision 2 で凍結し直した。§5.1）
+- status: `D`（判定 C を完了（§7）。次は Phase D の owner のマージの判断。Phase A は revision 3 で凍結、implementation head `12a9f1fd`）
 - branch: `claude/content-unit-overlay-play`（`develop` の `abad2229` から切った。PR の base は `develop`）
 - implementation base commit: `abad2229`（`develop`、2026-12-08。S4-4b-6 の harvest と Harness の watcher のマージの後）
 - implementation head commit: `12a9f1fd`
@@ -17,9 +17,10 @@
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の供給元」（付随 asset の読みと複製の単位）・「単位の base に重ねる上書き」の確かめた範囲、[35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「単位に分けた revision の入口」の「重ねる経路」と「確かめた範囲」、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7（複製の単位を起動で揃える段）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（SampleGame の単位の base に重ねる Play と、上書きだけが使う script の型）、program §8 の S4-4b-8 の行・§5.3 の結論・移送の項
 - Phase A snapshot の取得案内・状態: 不要（A3 凍結 script・機械向けの期待値 file を置かない。offline の軸の答えは test の結果と §5 の誤った実装の patch の検査、実機の軸の答えは §5 の case の record で、期待は本文の規則から判定 C が導く）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成。Evidence の task は新しい taskId `content-unit-overlay-play` で始める（前のスライスの `content-unit-prefetch-r2` は catalog が上限 1 MiB の手前の約 996 KB で、使い回さない。owner の申し送り、2026-12-08）
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。task `content-unit-overlay-play` に判定 C の実行担当の bundle（run-1）と判断担当の照合 script・出力の bundle（judge-1）の 2 つを `evidence stage` で置き、どちらも別 process の fetch で hash を確かめた。取得案内は main checkout の git 管理外の取得案内の置き場（進行役の起動指示で owner が指定した所）にある（引渡し先: Phase D の owner。file 名は進行役の最終メッセージで渡す）
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
+  - **判定 C の出口（2026-12-08、進行役）:** 判定 C の実行担当と判断担当を別 session で起こし（どちらも Anthropic Claude Opus。独立性制約あり（同じ系列の別 session。共通の盲点がありうる））、判断担当の結果を §7 に写した。**次の Phase・役割:** Phase D（owner のマージの判断）。**引き継ぐ commit:** この票を含む commit（SHA は進行役の最終メッセージと PR #252 の状態ブロックで渡す）。implementation base `abad2229`、implementation head `12a9f1fd`。以下の票の項は経過の記録。
   - **Phase A revision 3 の出口（2026-12-08）:** 主担当は下の owner の指示の 2 つの字面（AC-P2 (a)(c)、AC-U1 (b)）だけを直して凍結した（§5.1 の「revision 3」）。§2.7 の判定の表・§5 の M の一覧と名指しの test・目的・検証経路は変えていない。§5・§2.7 には直した字面を引く所が無く、変えていない。**次の Phase・役割: 判定 C**（implementation head は `12a9f1fd` のまま。B の変更は要らない。実行担当と判断担当を別の session にする）。進行役は下の「進行役の手順」の 5 から続ける。**引き継ぐ commit:** この票を含む commit（Phase A revision 3 の凍結版。SHA は進行役が判定 C の担当の起動指示と PR #252 の状態ブロックの `引き継ぐ commit` 行で渡す）。判定 C の判断担当は AC-P2 (a)(c) と AC-U1 (b) を revision 3 の本文で読む。push はしていない。下の項目は経過の記録として残す。
   - **owner の revision 3 の指示（2026-12-08）:** 動作確認の期待との差（§6）と発見 C の F-1（§7）について、進行役が「revision 3 で AC-P2 (c) の `bootstrap=` の行の期待の集合を `{common, OutGameScene, InGameScene}` に直し、起動の組 `{common, OutGameScene}` は入口の record の `bootstrapUnits` で (a) に読む項目として残す。同じ revision で AC-U1 (b) の字面を実の索引の順（深さ → 名前。B の test の期待）に揃える。判定の表・M・目的は変えない」と提案し、owner が会話で「okです、、、」と答えた。**次の Phase・役割:** Phase A revision 3 の主担当（進行役が起こす）。上の 2 つの字面だけを直し（§2.5 の AC の本文と、それを引く §5・§2.7 の所）、§5.1 に revision 3 の記録を書き、§0 の A3 凍結記録を revision 3 にして、票を次担当の判定 C（implementation head `12a9f1fd` のまま。B の変更は要らない）に書き換えて凍結版を commit する（push はしない）。上の範囲を超える変更が要る時は凍結せず、案と理由を §5.1 に書いて commit し、止まる。凍結の後、進行役は「進行役の手順」の 5 から続ける。
   - **Phase B と動作確認の出口（revision 2、2026-12-08）:** B は §4 の (3)〜(6) と動作確認（E1〜E6 を 1 回。run `oc3`）を終え、implementation head を `12a9f1fd`（§0 の欄）に固定した。引き継ぐ commit はこの票を含む記録 commit（HANDOFF だけを変える。SHA は進行役が渡す）。**次の担当は発見 C**（§0〜§8 を読む。構造レビューは §2.7 の構造の軸と §5 の M の一覧）。動作確認の期待との差は 1 件（AC-P2 (c) の `bootstrap=` の行の名前。§6 の「動作確認」）。その行を出す製品の code は今回の差分の外（`ContentUnitStartup.FormatRegistered`。S4-4b-5 の物）にあり、凍結の字面を変えるのは凍結条件の読みなので、B では直さない。進行役は、この差を判定 C の読みに渡すか、Phase A の revision で字面を直すかを、発見 C の前に決める。push はしていない。B の動作確認の観測は判定の入力にしない（判定 C の実行担当が取り直す）。
@@ -538,6 +539,170 @@
 **B に戻す阻害の指摘: 0 件。凍結条件の欠陥: 1 件（F-1、戻り先は Phase A）。**
 
 HANDOFF の編集、commit、push、PR へのコメントはしていません。
+
+### 判定 C（1 回目、2026-12-08）
+
+- 対象: implementation head `12a9f1fd`、Phase A revision 3（`9233d270`）。実行担当と判断担当は進行役が CLI で起こした別の session（Anthropic Claude Opus。独立性制約あり（同じ系列の別 session。共通の盲点がありうる））。判断担当は Unity を実行していない。
+- 実行担当: (a) 全 EditMode 回帰 1 回、(b) 基準 run と M-1・M-2・M-4 の patch の run（捨てる detached worktree。終わった後に外した）、(c) 実機の E1〜E6（driver の run 1 回）。Unity の実行は 7 回で全て直列、取り直し 0 回。E1 の batch の終了の stall は停止規則で止め、note を証拠に残した。証拠は §0 の evidence bundle の欄。
+- 下は判断担当の最終メッセージの写し（見出しの段だけ変え、ローカルの path の行を除いた）。
+
+
+**結論: GO。** §2.7 の軸（U・P・根 2・O・M・構造・機械検査）はすべて「成り立つ」で、戻り先はありません。Unity は実行していません。HANDOFF の編集・commit・push・PR へのコメントもしていません。main checkout の作業 tree は clean のままです。
+
+#### 開始の照合と入力
+- **照合:**
+  - HEAD は `9233d270`（渡された SHA と一致）。branch は `claude/content-unit-overlay-play`、作業 tree は clean です。
+  - implementation head `12a9f1fd` は HEAD の祖先で、HEAD との差は HANDOFF だけでした。
+  - PR #252 の状態ブロックの `引き継ぐ commit` は `9233d270`、base / head は `abad2229` / `12a9f1fd` で、§0 と一致しました。
+  - PR timeline には、外部計画レビュー rev.2（10:38Z）の後に新しいコメントはありません。
+- **読んだ物:**
+  - HANDOFF の §0〜§8（revision 3 の本文）
+  - `SKILL.md`、`flow.md`、`phase-c.md`、`review-evidence.md`、`phases-and-handoff.md` の指定の節
+  - Artifacts README の事前承認、Harness README の停止規則
+- **bundle 1（実行担当）:** 取得案内 `content-unit-overlay-play-judgement-c-run-1.txt` のとおり、この session で fetch しました（status passed）。`files-index.tsv` の 326 file は、size と sha256 がすべて一致しました。
+- **照合 script:** 凍結版 §5 の「判定 C の offline 実行」に従い、revision 3 の本文から書いて原記録の複製に当てました。合成 fixture の期待は凍結されていない（§5「照合の試行は対象外」）ので、事前の fixture の実行はしていません。
+- **独立性:** 判断担当は Anthropic Claude Opus の新しい session です。実行担当・B・発見 C とは別の session ですが、同じ系列なので共通の盲点がありえます。
+
+#### 軸ごとの答え
+
+| 軸 | 答え | 根拠（一次の観測） |
+|---|---|---|
+| U | 成り立つ | 下の「U 軸」 |
+| P | 成り立つ | 下の「P 軸」 |
+| 根 2 | 成り立つ | 下の「根 2」 |
+| O | 成り立つ | 下の「O 軸」 |
+| M | 成り立つ | 下の「M 軸」 |
+| 構造 | 成り立つ | 発見 C の構造レビュー（§7）が責務マップと一致し、AC-U2 も読めると記録している |
+| 機械検査 | 成り立つ | 下の「機械検査」 |
+
+##### U 軸
+**(a) 全 EditMode 回帰（main checkout、空 filter）**
+- XML の root は `Passed`。total 3607・passed 3531・failed 0・inconclusive 25・skipped 51、compile error 0 です。
+- §6 の表の 7 つの完全名（AC-U1 (a)〜(g)）は XML に 1 件ずつあり、すべて `Passed` でした。
+- 名前に Snapshot を含む既存の test 126 件も、`Passed` でない物は 0 件です（M-8 の回帰の側）。
+- **既知の受容（通常の完全成功とは書かない）:** step は `status=failed`・exit 1 で、理由は Inconclusive と Unity の終了コード 2 です。
+  - Inconclusive の 25 件は全部 `SampleGame.Tests.Rendering.Vfx` で、message は 1 種類（「VFX Graph を有効にできない: No graphics device (GraphicsDeviceType.Null)」）だけでした。
+  - これは凍結版が既知とした `-nographics` の VFX と同じ signature です。他に `Passed`・`Inconclusive`・`Skipped` 以外の結果はありません。
+  - Unity は自分で終わりました（`forcedStop=false`）。
+
+**(b) 基準 run と M の patch**
+- 3 つの patch はどれも製品の code `ContentUnitStartup.cs` 1 file だけを変えています。凍結版の M の文どおりの中身で、compile error 0、head.txt は `12a9f1fd`、戻した後の status は clean です。
+- 基準 run は 7/7 `Passed` でした。
+
+| M | 結果 | 落ちた所 |
+|---|---|---|
+| M-1 | 2/2 `Failed` | どちらも「native の登録の列」の assert（actual が空） |
+| M-2 | (b) の case が `Failed`、(a) の case は `Passed` | (b) の登録の列の assert（index 0 が `group register`、期待は `u2 register`）。(a) で通るのは §6 の表の予告どおり |
+| M-4 | `SupplyFailure_Throws` が `Failed` | 「Expected ContentUnitSupplyException but the call succeeded.」 |
+
+##### P 軸（E1〜E4。検証用の checkout はすべての case の前後で `12a9f1fd`）
+**AC-P1（E1）:**
+- 結果 file は `Released`・`exitCode=0`、revision は `20261208T123457526Z-b0ad0b63…` です。
+- 単位は `{common, OutGameScene, InGameScene, Season_Spring}` です。
+- head の `manifestSha256` `c9f052af…` は、判断担当が `revision.json` の bytes から求めた SHA-256 と一致しました。
+- batch の Unity は、結果 file と log の後に既知の終了の stall に入り、実行担当が停止規則で `Terminate` しました（note あり）。
+
+**AC-P2（E2）:**
+- **(a)** rule は `LocalEditsRoute`、`contentForm=Units`、取得は `PlayEntry`・`Acquired`・E1 の revision、`bootstrapUnits=[common, OutGameScene]` です。
+- **(b)** 上書きは `Built`・root 2 つです。manifest の `LoadableScenes` の key は `{Title, Result}` で、`overlayBaseUnits=common,InGameScene,OutGameScene`（先頭が `common`）です。
+- **(c)** Editor.log の行は次の順に 1 行ずつありました（行番号 607 → 628 → 656 → 1046 → 1146 → 1217）。`overlayCheck` は `matched` です。
+  1. `supply batch=1 kind=Request units=InGameScene state=Succeeded`
+  2. `from=units bootstrap=common,OutGameScene,InGameScene`（identity は E1 の revision）
+  3. `Content overlay registered`（`baseRevision` は E1 の revision）
+  4. `wired=true … overlayProvider=registered-content-overlay`
+  5. `ensured=- skipped=0`
+  6. `request: scene=OutGameScene stable=true`
+- **起動の済み:** 上の 6 の行と `ReadScene("OutGameScene")` の Stable が揃った後に、Title を要求していました。
+- **(d)** `ReadRequest("Title")` は `Succeeded` です。Loaded の時点の候補は `registered-content-overlay`・`ContentOverlay` で、`ReadScene("Title")` の候補も同じです。`OverlayMarker-Title` は見つかり、null は 0、型の列に `SampleGame.Common.OverlayScriptMarker` があります。
+- **(e)** 記録器に `[OverlayScriptMarker] scene=Title marker=title-overlay type=SampleGame.Common.OverlayScriptMarker` がちょうど 1 行あります。D-3 の型の完全名は、bundle の patch（repo の patch の LF の写しと一致）から判断担当が導きました。
+- **(f)** 記録器の Error・Exception・Assert は 0、missing script の Warning は 0 です。game の log の区間の entry は 81 件あり、Error・Critical は 0 でした。
+
+**AC-P3（E3）:**
+- **(a)**
+  - 記録器の index 32 に `supply batch=2 kind=Request units=Season_Spring state=Succeeded` があり、`Result` を送る直前の件数 33 より前です。
+  - `InGameSession`・`Spring_Cell_0_4` は Stable で、`Spring_Cell_0_4` の候補は `registered-content-units`（`…u.Season_Spring`）です。
+  - 要求の前の `ReadScene("Result")` は `stable=false`・`hasRecord=false`、`ReadRequest("Result")` は `requested=false` でした。
+- **(b)**
+  - `Succeeded` で、遷移に Loaded と Stable があります。候補は `registered-content-overlay`・`ContentOverlay` です。
+  - `OverlayMarker-Result` は見つかり（`sceneName=Result`）、null は 0、型の列に D-3 の型があります。
+  - 要求の後の記録器に `[OverlayScriptMarker] scene=Result marker=result-overlay type=…OverlayScriptMarker` がちょうど 1 行あります。その後の `scene=Title` の行は、Session を出た後の 2 回目で、AG-5 の予告どおりです。
+- **(c)** 記録器の Error・Exception・Assert は 0、missing script の Warning は 0 です。game の log の区間の entry は 362 件あり、Error・Critical は 0 でした。
+- **E4:** Play は期限内に止まり、記録器の Error・Exception・Assert は 0 です。
+
+##### 根 2（AC-P3 (d) の前提は判断担当が自分で確かめた）
+- **E1 の build と単位の対応:** E1 の 4 build を、layout の `BinaryArtifacts` の `ContentHash` の集合と、単位の `transport.json` の file の名前で結びました。`e1-bh0`=common、`bh1`=InGameScene、`bh2`=OutGameScene、`bh3`=Season_Spring で、各 build の全ての artifact が 1 つの単位の file に含まれます。
+- **(i) 同じ id で bytes が違う script の file:**
+  - `bh3`（Season_Spring）と上書きの build `e2e4-bh0` は、どちらも script をまとめた file を持ちます（`SourceAssets` が全て `.cs`）。file の id はどちらも `a2a42d71dddef12e8889849faf59bdd7.cfid` です。
+  - cfid → `.cf` は manifest の artifact の参照の順で引きました。上書きの側は上書きの manifest JSON の `ContentHash` とも一致します。
+  - bytes の SHA-256 は Season_Spring が `b1c777e8…`、上書きが `b04c7a55…` で、違います。
+- **(ii) 型の集合:** 上書きの `ScriptsOnlyCache.yaml` の `usedScripts` と layout には `SampleGame.Common.OverlayScriptMarker`（`OverlayScriptMarker.cs`）があり、Season_Spring の側にはありません。
+- **結論:** 前提は成り立ちます。そのうえで (b) の観測（null 0・型あり・marker の行あり）が満たされ、`OverlayMarker-Result` に帰属する missing script の Warning も 0 です。つまり、後から足した `Season_Spring` の script の file は、上書きだけの型を隠しませんでした（Editor の Play での観測。§2.8 のとおり Player には広げません）。
+
+##### O 軸（E5・E6）
+- **(a)** rule は `SnapshotRoute`、`contentForm=Units`、取得は `PlayEntry`・`Acquired`・E1 の revision、`bootstrapUnits=[common, OutGameScene]` です。Play の前の cache root は空で、pin はありません。
+- **(b)** Stable で、`sourceKind=EditorSnapshot`・`providerId=editor-play-snapshot` です。
+- **(c)** `snapshot units:` の行はちょうど 1 行で、`ensured={Season_Spring}`・`skipped=0` です。行の順は次のとおりです（行番号 624 → 645 → 679 → 699）。
+  1. `supply batch=1 kind=Request units=InGameScene,Season_Spring state=Succeeded`
+  2. `units:` の行
+  3. `intake:` の行
+  4. `request: scene=Spring_Event_MultiCellProof stable=true`
+- **(d)**
+  - 区間の game の log（235 entry）に `Create SeasonMajorEventScene Spring_Event_MultiCellProof` が 1 行あり、VFX の失敗の 2 種の行は 0、Error・Critical は 0 です。記録器の Error 系も 0 です。
+  - **anchor は判断担当が自分で確かめました:** `git show 12a9f1fd:` の `Spring_Event_MultiCellProof.unity` に、script GUID `a4cf705bbef13a34ba11c9d6752f4b74` の component が 2 つあり、2 つとも `_vfxAsset: Burst` です。E5 の checkout は patch なしの `12a9f1fd` です。
+- **(e)** 4 単位とも `installed=true` です（revision は E1 の物）。
+- **E6:** Play は期限内に止まり、記録器の Error 系は 0 です。
+
+##### M 軸（AC-M1。D-5 の規則で E1 の `transport.json` から数えた）
+- 記録の和は `Present` です。`sourceFiles` 1216 path に sha256 の矛盾は無く、宣言は `spring-full` の 1 つ、`index` の和は索引の root の和と等しく、GUID の path の矛盾もありません。
+- 索引の順は `common, InGameScene, OutGameScene, Season_Spring` で、全体は 9,093,622 bytes です。
+
+| 編集 | 上書きの root | R | 起動の組 | bytes（比） |
+|---|---|---|---|---|
+| (a) `Title.unity` | 1（Title） | OutGameScene | common, OutGameScene | 2,455,323（0.27） |
+| (b) `Spring_Cell_0_4.unity` | 1 | Season_Spring | 4 単位すべて | 9,093,622（1.0） |
+| (c) `DemoCellLit.mat` | 112 | InGameScene, Season_Spring | 4 単位すべて | 9,093,622（1.0） |
+| (d) `Spring_Cell_0_4.asset` | 1（`samplegame:bootstrap:scene-resource-map`） | common | common, OutGameScene | 2,455,323（0.27） |
+| (e) patch の組（`OutGameScene` を除く） | 2（Title, Result） | InGameScene, OutGameScene | common, InGameScene, OutGameScene | 3,700,512（0.4069） |
+
+- (e) は実の Play の `overlayBaseUnits`（集合と順）と root の数 2 に一致します。
+- E2 の後の記録と違う path（`source-file-changes.json`）は `Result.unity`・`Title.unity` の 2 つだけでした。
+
+##### 機械検査（AC-X1）
+- `contract-audit` は exit 0 で違反なしです。`docs-audit` は exit 0 で、警告 2 件は既存の `DEBUG_COMMAND_VISION.md`・`PLAY_CONTENT_RESOLUTION_PROGRAM.md` です。
+- asmdef の差分は `SampleGame.DependOnAll.Editor.asmdef` の `references` の `UniTask` の 1 行だけです。
+- 変更した `.cs` 4 本と patch の中の型は、先頭が `#nullable enable` です。
+- `record` の宣言は 0 です（判断担当も probe を grep で確かめた）。
+- Runtime の差分に `UnityEditor` は 0 件です。driver と probe の reflection の grep は 0 件です。
+- 新しい file の path は最長 95 文字で、予算は 150 です。
+- `AbstractApplicationInitializer.cs` の差分は、段 `ensure-snapshot-units` の呼び出しと log 1 行（と comment 2 行）だけでした（判断担当も `git diff` で確かめた）。
+- 差分の file は、§3 の file、HANDOFF、program の S4-4b-8 の行（Phase A の commit）だけです。
+
+#### 決定記録（どの条件の合否も変えない読み方の確定）
+1. **AC-P1 の「終了コード 0」は、結果 file の `exitCode=0` と、batch がその値で `EditorApplication.Exit(code)` を呼ぶ code（`SampleGameUnitReleaseBatch.Run`）で読みました。**
+   - process は結果 file と log の終わり（shutdown の経路の `Cleanup mono` まで）の後の既知の stall で、外から `Terminate` で止められています。
+   - 凍結版 §2.7 の「XML・結果 file が揃っていれば、その後の終了 stall は答えを変えない」と、§0 の担当の前提に従いました。
+   - Harness README の「強制終了した取得は成功証拠にしない」は、終了の完了が証明されない取得についての文です。ここでは結果 file が stall の前に完成しているので、答えを変えません。
+2. **AC-P3 (d) の build と単位の結び方:** §6 は「`transport.json` の `files[].path`（`<cfid>.cf` 等）」と書いていますが、実際の file の名前は cfid ではなく `ContentHash` でした。`ContentHash` で結ぶと、4 build とも 1 つの単位に一意に決まります。結び方の字面の差で、前提の答えは変わりません。
+3. **game の log の到達範囲（§5 の「分からない」の扱い）:**
+   - E4・E6 の区間には entry が 0 件です。これは logger が Play の停止の始まりに閉じるためです（`Application.quitting` → `ReleaseAll` → `FrameworkServiceSet.Dispose` が `LoggerFactory` を Dispose する。`AbstractApplicationInitializer.cs` :1113-1148、`FrameworkServiceSet.cs` :94）。最後の entry は E2E4 が 12:49:12.642Z（停止の送信の直前）、E5E6 が 12:46:03.774Z です。
+   - E4・E6 の AC は記録器だけで判定する定めなので、合否には使っていません。製品の Error にも読み替えていません。
+   - game の log の file は検証用の checkout に残るので、`_001.log` には前の run（oc3、11:25Z 台）の entry も入っています。区間の選択は `Timestamp` で行いました。
+   - E2・E3・E5 の区間には entry があり（81・362・235 件）、到達範囲の内側です。
+
+#### 非阻害の指摘（後続の入力。現スライスを拡張しない）
+- **N-a:** 実機の検証の基盤は、外から `Terminate` した batch を `forced=false`・exit 0 と記録します（E1。README の既知の記録の仕方、program §10 の U11）。判定の読みは note に依っています。
+- **N-b:** 検証用の checkout の game の log が run をまたいで残ります。driver が case の開始の前の file を退避の対象から除くか、区間で切り出せば、照合が単純になります。
+- **N-c:** §6 の「`<cfid>.cf`」の字面（決定記録 2）は、harvest の時に `ContentHash` の名前に直す入力です。
+
+#### 証拠（判断担当が固定した物）
+- 照合 script `judge_c.py` と出力（`judge-result.json`、AC-M1 の数え `acm1-counts.json`）を、task `content-unit-overlay-play` に `evidence stage` で固定しました（bundle 2、locality `local`）。
+- 別 process の fetch は status passed で、4 file の hash が原 file と一致しました。
+- 取得案内は git 管理外の取得案内の置き場の `content-unit-overlay-play-judgement-c-judge-1.txt` です（reference と packageSha256 の実値はここだけにあり、HANDOFF には転記しません）。
+
+#### 進行役へ
+- §7 に写す結論は GO（全軸「成り立つ」、未決事項なし）です。
+- 判定必須のうち未実行の物はありません（全回帰 1 回、M-1・M-2・M-4、E1〜E6 をすべて照合した）。
+- 独立レビューと証拠の監査は、`risk: normal` で省略です。
 
 ## 8. Phase C'
 
