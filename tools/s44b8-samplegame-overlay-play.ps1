@@ -288,11 +288,12 @@ function Save-Interval([psobject]$Context, [psobject]$Session, [string]$Name, [l
 
 function Set-EntrySettings([psobject]$Context, [psobject]$Session, [string]$Route, [string]$Scene) {
     # Play の入口の設定（Editor の利用者の設定の値。tools/s44b5 と同じ口）と、開いておく Scene 1 つ（保存しない）。
+    # eval の C# に空の文字列の literal（2 つ続く引用符）を書かない。送る経路で引用符 1 つに潰れて compile できなかった（動作確認の 2 回目の run）。
     [void](Send-ScenarioEditor $Context $Session -Code "UnityEditor.EditorUserSettings.SetConfigValue(`"OSM.PlayEntry.RunPurpose`", `"$script:purpose`"); UnityEditor.EditorUserSettings.SetConfigValue(`"OSM.PlayEntry.Route`", `"$Route`"); return `"set`";")
     [void](Send-ScenarioEditor $Context $Session -Code "UnityEditor.SceneManagement.EditorSceneManager.OpenScene(`"$Scene`", UnityEditor.SceneManagement.OpenSceneMode.Single); return `"opened`";")
     return [ordered]@{
         entrySettings = "$(Read-ScenarioEditor $Context $Session -Code 'return UnityEditor.EditorUserSettings.GetConfigValue("OSM.PlayEntry.RunPurpose") + "|" + UnityEditor.EditorUserSettings.GetConfigValue("OSM.PlayEntry.Route");')"
-        openScenes = "$(Read-ScenarioEditor $Context $Session -Code 'var s = new System.Collections.Generic.List<string>(); for (var i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++) { var x = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i); s.Add(x.path + (x.isDirty ? "*" : "")); } return string.Join("|", s);')"
+        openScenes = "$(Read-ScenarioEditor $Context $Session -Code 'var s = new System.Collections.Generic.List<string>(); for (var i = 0; i < UnityEngine.SceneManagement.SceneManager.sceneCount; i++) { var x = UnityEngine.SceneManagement.SceneManager.GetSceneAt(i); s.Add(x.path + (x.isDirty ? "*" : string.Empty)); } return string.Join("|", s);')"
         probe = Read-Probe $Context $Session 'ReadPlayState()'
     }
 }
