@@ -448,7 +448,82 @@
 
 ## 7. Phase C
 
-未着手
+### 発見 C（1 巡目、2026-12-08）
+
+- 担当: 進行役が CLI で起こした Anthropic Claude Opus の session（B と別 session。独立性制約あり（同じ系列の別 session。共通の盲点がありうる））。対象 implementation head 、引き継いだ commit 。
+- 進行役の扱い: B に戻す阻害の指摘は 0 件。F-1（AC-P2 (c) の字面の欠陥、戻り先 Phase A）は Phase B の動作確認の期待との差（§6）と同じ事実で、判定 C の前に owner の判断を待つ。下は担当の最終メッセージの写し（見出しの段だけ変えた）。
+
+#### 発見 C（構造レビュー）の結果: S4-4b-8 `CONTENT_UNIT_OVERLAY_PLAY`
+
+**結論:** B に戻す阻害の指摘は 0 件です。ただし凍結した本文そのものに 1 件の誤りがあり、このまま判定 C に進むと P の軸が答えを出せません。判定 C の前に処理が要ります（F-1）。GO の判定はしていません。
+
+#### 開始の照合と入力
+- HEAD は `12745a11` で、渡された SHA と一致しました。branch は `claude/content-unit-overlay-play`、作業 tree は clean です。§0 の implementation head 欄 `12a9f1fd` も渡された値と一致しました。
+- レビューした差分は `abad2229..12a9f1fd` です。実装の commit は `cc91a717`、`e1beb04b`、`0c130ede`、`12a9f1fd` の 4 つ。PR timeline は読んでいません（この役割の入力ではないため）。
+- 読んだ物:
+  - HANDOFF の §0〜§8
+  - `SKILL.md`、`flow.md`、`phase-c.md`
+  - 変更した全ての file
+  - 根拠を確かめるための code: `ContentRevisionIndex` :232 と :325-326、`RegisteredUnitsProvider` :83、`ContentUnitSupply` :149、`SceneDirector.Loading` :452 と :701、`AbstractApplicationInitializer` :420-560 と :866-872、`ContentUnitStartup.FormatRegistered` :461-466、`UnitRegistrationFixture` :34-36、`.gitattributes` :170-174
+- 独立性: B と同じ系列（Claude Opus）の別 session です。共通の盲点がありえます。B の会話は受け取っていません。
+- 機械検査: `pwsh tools/contract-audit.ps1` は `errors=0 warnings=0`（checks 1〜9）。
+  - 差分の asmdef は `SampleGame.DependOnAll.Editor.asmdef` だけで、変更は `references` に `UniTask` を 1 つ足しただけでした。
+  - driver と probe の差分に `GetField(`、`GetMethod(`、`GetProperty(`、`BindingFlags`、`Type.GetType(` は 0 件。
+  - 変更した `.cs` 4 本（patch の中の型も含む）は先頭に `#nullable enable` があり、`record` はありません。
+  - 差分の file は §3 の file、HANDOFF、program の S4-4b-8 の行（Phase A の commit `ea75c9a1` で変えた物）だけです。
+
+#### 構造の軸（§2.7）と AC-U2
+| 項目 | 結果 |
+|---|---|
+| 段の位置（M-7） | `ensure-snapshot-units`（:483-489）は `RequestsSnapshotScenes` の分岐の中で、`intake-editor-snapshots`（:493）と `request-snapshot-scenes`（:498）より前にある |
+| 単位の session の時だけ（M-8） | `_contentDirectorySession?.VerifiedUnits != null` の時だけ呼ぶ。関数の側にも、単位の session でなければ空を返す防御がある（AG-4 のとおり） |
+| await してから進む（M-9） | :487 で `await` し、続く取り込みは直列。並行には起こさない |
+| 例外を握らない・片付けが残らない（M-10） | try/catch を足していない。失敗すると既存の catch（:543 の `AfterSceneLoad failed` と後始末）へ行く。複製を load する前なので、lifecycle の外に残る複製は無い。取消は既存の :538 で扱われる |
+| 取り込みと要求の段の中身 | 変わっていない。initializer の差分は段 1 つと log 1 行（と理由の comment 2 行）だけ |
+| 表現の引き方 | 起動の表現 `sceneVariant`（`SceneDirector` の `_sceneVariant` と同じ値）を `FindUnitOf(Scene, id, repr)` に渡している。索引の fallback（その表現が無ければ Full）は loader（`RegisteredUnitsProvider` :83）と同じ呼び方 |
+| 揃える順 | `Index.Units`（深さ → 名前の順）で並べる。登録済みの単位は除き、祖先は供給が足す |
+| probe（D-2） | public の追加は `RequestScene` と `ReadRequest` の 2 つ。`StartLogRecorder` と `StopLogRecorder` には、要求の記録の消去と購読の解除を足した（§3 の寿命の定めのとおり）。購読は `AddScene` の前に付け、Stable・Removed・CancelCleanedUp・Faulted・Canceled・記録器の開始と停止で外す。偽 null の使い方は正しい（`== null` を使い、`?.` は Unity Object でない型だけ）。reflection は無い |
+| asmdef | `UniTask` を 1 つ足しただけ。依存は Game → 第三者の package の向き |
+| driver | case の列、設定、操作の送り方、待ち、退避だけを持つ。合否は判定しない（冒頭の comment と code の両方で確かめた） |
+| patch（D-3） | 型は `SampleGame.Common.OverlayScriptMarker` で、Runtime の asmdef `SampleGame.Common` の下に置いている。`#nullable enable` あり。Scene 2 つの GameObject の名前と field の値は D-3 のとおり |
+
+→ 構造の軸は責務マップと一致しています。AC-U2 は構造レビューで成り立つと読めます。
+
+#### M の一覧の照合
+- **M-1、M-2、M-3、M-4、M-5、M-6、M-11:** §6 の表のとおり、名指しの test に M を殺す assert があることを test の file で確かめました。
+  - M-1: (a) の登録の列の assert が殺す。
+  - M-2: (b) の登録の列の assert が殺す（先頭の identity の単位だけだと `group,u1` だけになる）。
+  - M-3: (b) の返り値の assert と、「同じ単位を 2 回取らない」の assert が殺す。
+  - M-4: `CatchAsync` の「the call succeeded」が殺す。
+  - M-5 と M-6: 呼び出しが投げると test が落ちる。
+  - M-11: (f) の、Full では索引に無いことを示す前提の assert と、登録の列の assert が殺す。
+- **M-7〜M-10:** 上の表のとおり、構造で殺せます。M-8 は全回帰の既存の snapshot の test でも見ます（判定 C）。
+- **AC-U1 (b) の B の読み:** 索引は深さ → 名前の順に並ぶ（`ContentRevisionIndex` :326）。test の木では `group` と `u2` が深さ 2、`u1` が深さ 3 なので（fixture :34-36）、索引の順は `common, boot, group, u2, u1` です。凍結した字面（`Group, U1, U2`、返り値 `[U1, U2]`）は木の書き順を索引の順と誤って読んでいました。B の読み（登録の列 `u2, group, u1`、返り値 `[u2, u1]`、並びは u1 を先にする）は、凍結した規則「索引の順」と目的「並びの順に揃える実装を殺す」を保っています。合否の意味は変えないと判断します。
+
+#### 指摘
+
+**F-1（凍結条件の欠陥。戻り先は Phase A。B に戻すものではない）**
+- **事実:** AC-P2 (c) は `from=units bootstrap=` の行の名前の集合を `{common, OutGameScene}` としています。しかしこの行を作る `ContentUnitStartup.FormatRegistered`（:461-466）は `session.VerifiedUnits.UnitNames`、つまりその時点で登録済みの全単位を出します。initializer がこれを出すのは `Install` が返った後（:869）で、その時には起動の組の残り（`InGameScene`）も登録済みです。上書きのある Play では、正しい値は `{common, OutGameScene, InGameScene}`（AC-P2 (b) の `overlayBaseUnits` と同じ集合）になります。動作確認の観測もこの値でした。
+- **影響:** 判定 C がこのまま照合すると、P の軸は「成り立たない（B）」になります。しかしこの行は §3 の外で、S4-4b-5 の製品の log です。B は直せないので、判定 C と B の間が空回りします。
+- **推奨:** 判定 C の前に Phase A revision 3 で字面を直し、owner の凍結を得てください。
+  - 判定 C の読みで済ませる案は採りません。小項目の合否を変える読みは担当が決められる範囲の外だからです。
+  - 直し方: (c) の集合を `{common, OutGameScene, InGameScene}` にする。bootstrap の組 `{common, OutGameScene}` は record の `bootstrapUnits` で読む項目を (a) に足して残す。
+  - 同じ revision で AC-U1 (b) の字面も実の索引の順に直すことを勧めます。今は本文と test の期待が食い違ったままになっているためです。
+
+**非阻害（後続の入力）**
+- N-1: 新しい patch の置き場 `UnitOverlayPlayEdits/*.patch` には、`.gitattributes` の `text eol=lf` の行がありません。driver が Prepare で LF の写しを作って回避しています（B 適応。§3 の外なので触っていない）。後続のスライスで `.gitattributes` に 1 行足せば、写しは不要になります。
+- N-2: 製品の log の `bootstrap=` という名前は、上書きのある Play では bootstrap の組でなく「`Install` の後に登録済みの単位」を出しています。F-1 の原因です。名前か中身を直すかを、harvest の時に 13 章か 04 章 §4.7 の記述として決める入力に送ります。今のスライスでは変えません。
+- N-3: probe は 539 行、driver は 516 行で、500 行の警報を越えています。B が §6 で理由を書いており、責務は D-2 のとおりです。分けるのは、probe に要求の種類が増えた時の判断に回します。
+- N-4: driver の E3 は、季節の Scene の Stable を待って期限が切れても `RequestScene("Result")` を送ります。その場合は AC-P3 (a) の順で NO-GO になり、証拠に残るので判定はできます。測り方としては、送らずに止まる方が根 2 の「分からない」と切り分けやすいです。判定 C の結論は変えません。
+- N-5: probe の `ObserveObject` は、読み込み済みの全 Scene から名前で探します。記録の `sceneName` で、要求した Scene の物かを判定 C が確かめられます。
+
+#### 未確認（このレビューの範囲外）
+- Unity の実行（T1・T2・T3）と、M-1・M-2・M-4 の patch を当てた run。どちらも判定 C で行います。
+- `docs-audit`（Phase C の手順では求められていない）。
+
+**B に戻す阻害の指摘: 0 件。凍結条件の欠陥: 1 件（F-1、戻り先は Phase A）。**
+
+HANDOFF の編集、commit、push、PR へのコメントはしていません。
 
 ## 8. Phase C'
 
