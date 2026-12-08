@@ -41,7 +41,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 複数スライス計画（構図の正本、空間プロトコルの Plan など）も作業台に置いてよい。ただし harvest 先と期限を本文に書くこと。作業指示だけに限らない。
 §7 / §8 を持たない長期計画は検査3 の網に掛からない。harvest 期限を本文に書くこと。
 
-**program は次の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。
+**program は次の6件。** Artifact Storage は完了（保留list付き）で、他の5件は進行中。
 
 | ファイル | 役割 | 実装キューか |
 |---|---|---|
@@ -52,7 +52,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **未承認の単一スライス候補:** `UI_ACCESSIBILITY_BUTTON_PILOT.md` は Button の Windows Narrator 最初の実証に向けた A1 改稿（A2・PR コメントを照合）。実装キューではなく、検証経路と人間の A3 合意が未成立。owner は root、期限は 2026-11-05 または置換 revision、harvest 先は Architecture §6。上記 program 4件とは別に保持する。
 
-**未承認の program 候補:** `CONTENT_CACHE_STRATEGY.md` は content の disk cache の戦略（保持・片付けと修理・先読みの保証・検証の費用）の A0 planning packet で、`PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-3c-2 の行を 3 行に置き換える案である。実装キューではない。計画（A0 revision 2、外部の計画レビュー 1 巡目を反映）は PR #254 でマージし、owner が 2026-12-09 に S4-3c-2 の着手を指示した。文書 §10 の 3 件の明示の確認は、各スライスの A3 の凍結で行う。Architecture 13 章の契約は、各スライスの実装と一緒に変える。owner は root、期限は 2027-01-31 または各スライスの HANDOFF への取り込み、harvest 先は Architecture §13・§35 と `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`。上記 program とは別に保持する。
+**Content の disk cache の戦略:** `CONTENT_CACHE_STRATEGY.md` は content の disk cache の戦略（保持・片付けと修理・先読みの保証・検証の費用）の A0 planning packet で、`PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-3c-2 の行を 3 行に置き換える案である。実装キューではない。計画（A0 revision 2、外部の計画レビュー 1 巡目を反映）は `program` として owner が 2026-12-09 に採用し（PR #254。文書 §10 の D-1〜D-3 を推奨どおり採用）、S4-3c-2 の着手を指示した。Architecture 13 章の契約は、各スライスの実装と一緒に変える。owner は root、期限は 2027-01-31 または各スライスの HANDOFF への取り込み、harvest 先は Architecture §13・§35 と `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`。上記 program とは別に保持する。
 
 **未承認の Runtime リファクタ候補（program 1 件 + 4 スライス。うち ASSET_CYCLE と BOOTSTRAP は完了）:** `ASSET_BUILDSYSTEM_INDEPENDENCE.md`（AssetManagement 単独・BuildSystem 単独・OSM での併用を可能にする program の A0。構成案と順序は owner 決定済み）、`RUNTIME_REFACTOR_ASSET_CYCLE.md`（その最初の段: 共有 3 型を共通契約 `Runtime/AssetBuildContracts/` へ移す。PR #165 で完了し、本書は削除済み）、`RUNTIME_REFACTOR_BOOTSTRAP.md`（`AbstractApplicationInitializer` から旧リモートカタログ・UICommon 取得・常駐サービスを分ける。PR #166 で完了し、本書は削除済み）、`RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md`（BOOTSTRAP から切り出した Content Directory 起動の facade。A0 入力だけで、program の順序の 3 番目。A1 未着手）、`BUILDSYSTEM_STANDALONE_ENTRY.md`（program の順序の 2 番目。BuildSystem を SceneResourceMap 無しで使うための public な入口 2 つ: build の入力と、生成物の root の検査・解決の読み口。**延期中**: A1 改稿までで止め、A2 未実施・A3 未凍結。owner が 2026-11-27 に決め、再開は `PLAY_CONTENT_RESOLUTION_PROGRAM.md` の S4-4 の Phase D の後。順序の 3 番目以降も同じく進まない。出力先の固定（X7）は別の小スライスに分ける案）。owner は root、期限は 2026-11-30 または置換 revision。harvest 先は各文書の §0。**未裁定（owner）:** 日付の期限（program の 2026-11-30 ほか）は再開の条件より前に来る見込みだが、書き換えていない。program の列の後ろの順序（S4-4・S4-5 との関係）も未裁定（`BUILDSYSTEM_STANDALONE_ENTRY.md` §0「延期と再開」）。
 
