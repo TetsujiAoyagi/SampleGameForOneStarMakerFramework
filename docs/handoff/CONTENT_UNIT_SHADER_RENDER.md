@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-9。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_SHADER_RENDER` に決めた）
-- status: `C`（Phase B と動作確認を終えた。次は実行担当）
+- status: `D`（判定 C を完了（§7）。スパイクは GO（描画の答えは行 O）。次は Phase D の owner のマージの判断と harvest。Phase A は revision 1 で凍結、implementation head `8daf785c`）
 - branch: `claude/content-unit-shader-render`（`develop` の `7925ed8c` から切った。PR の base は `develop`）
 - implementation base commit: `7925ed8c`（`develop`、2026-12-08。S4-4b-8 のマージの後）
 - implementation head commit: `8daf785c268ab02da73c817be3403057b713d167`
@@ -17,9 +17,10 @@
 - harvest to: [実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（新しい節「単位の間で id が同じで bytes の違う shader（Editor、6000.6.9f1）」と、「SampleGame を単位に分けて出し、Play ボタンで遊ぶ」の「複製と同じ path」の読みの訂正）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の登録」の「保証しないこと」（答えが保証の範囲を変える時だけ）、[18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「単位に分けた build」の「配布での共有の意味」（同上）、[Harness README](../../tools/Harness/README.md)「実機の検証の scenario」（`Invoke-ScenarioTests -WithGraphics`）、program §8 の S4-4b-9 の行・§5.3 の結論・移送の項
 - Phase A snapshot の取得案内・状態: 不要（A3 凍結 script・機械向けの期待値 file を置かない。答えは判断担当が凍結版の §2.5 の規則で生の記録から導く）
 - Phase B result snapshot の取得案内・状態: 不要（スパイクの工程。判定の入力は実行担当の evidence bundle。動作確認の生の記録は B の手元の driver の run root（RunId `opcheck1`）に残し、判定の入力にしない）
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。task `content-unit-shader-render` に実行担当の bundle（exec-1。全 EditMode 回帰と driver の run `exec1` の全記録）と判断担当の照合 script・出力の bundle（judge-1）の 2 つを `evidence stage` で置き、どちらも別 process の fetch で確かめた。取得案内は main checkout の git 管理外の取得案内の置き場にある（引渡し先: Phase D の owner。file 名は進行役の最終メッセージで渡す）
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` のスパイクで、独立レビューと証拠の監査を置かない。§5）
 - 引継ぎ票:
+  - **判定 C の出口（2026-12-09）:** 実行担当（全 EditMode 回帰 1 回と driver の 1 run）と判断担当（§2.5 の規則の offline の照合）を終えた（§7）。スパイクは GO で、B へ戻す指摘は無い。**次の Phase・役割: Phase D**（owner。マージの判断、harvest（§0 の harvest to）、HANDOFF の削除、Phase D の保存・引渡し確認）。**引き継ぐ commit:** この票を含む記録 commit（SHA は進行役の最終メッセージと PR #253 の状態ブロックで渡す）。implementation head は §0 の欄の SHA（この記録 commit は HANDOFF だけを変える）。
   - **Phase B の出口（2026-12-09）:** §4 の順に実装し、T0・T1 と動作確認（driver の 1 run）を終えた（§6）。差し戻しの条件と graphics device の `Null` には当たらなかった。**次の Phase・役割: 実行担当**（進行役が新しい session で起こす。下の進行役の手順 3 から）。**引き継ぐ commit:** この票を含む記録 commit（SHA は進行役が起動指示と PR #253 の状態ブロックで渡す）。implementation head は §0 の欄の SHA（実装 commit。この記録 commit は HANDOFF だけを変える）。push はしていない（手順 3 で進行役が行う）。
   - **Phase A の出口（凍結、2026-12-09）:** 外部計画レビュー 2 巡目の整合 3 点を入れて revision 1 で凍結した（§5.1）。**次の Phase・役割: Phase B**（進行役が起こす）。**引き継ぐ commit:** この票を含む commit（凍結版。SHA は進行役の起動指示と PR #253 の状態ブロックの `引き継ぐ commit` 行で渡す）。implementation base `7925ed8c`、implementation head は `未固定`。
   - **工程（flow.md の「スパイク・`research`」の行）:** Phase B（§4 の順に実装し、T0・T1 と動作確認を 1 回）→ 実行担当（新しい session。全 EditMode 回帰 1 回と driver の 1 run）→ 判断担当（新しい session。§2.5 の規則で生の記録から答えを出し、AC-7 の照合をし、基盤の差分を読む）→ owner（Phase D）。発見 C・独立レビュー・証拠の監査は置かない（§5）。
@@ -352,7 +353,121 @@
 
 ## 7. Phase C
 
-（スパイクの工程では、実行担当と判断担当の結果をここに書く）
+- 工程: flow.md の「スパイク・`research`」の行（実行担当 → 判断担当）。発見 C・独立レビュー・証拠の監査は置かない（§5）。
+- 独立性: 実行担当・判断担当は、進行役が CLI で起こした Anthropic Claude Opus の別 session（B とも互いにも別）。独立性制約あり（同じ系列の別 session。共通の盲点がありうる）。判断担当に実行担当の会話を渡していない。
+- 対象: implementation head `8daf785c`、引き継いだ commit `5701d713`。取り直し: なし（判断担当の判断）。B へ戻した回数: 0。
+
+### 実行担当（2026-12-09）
+
+- 開始の照合: HEAD・PR の状態ブロック・渡された SHA が `5701d713` で一致、作業 tree は clean、implementation head は HEAD の祖先で差分は HANDOFF だけ。開始前の `Unity.exe` は 0（CIM）。task `content-unit-shader-render` を `workflow-task start` で開始した（version 1）。
+- **(a) 全 EditMode 回帰（空 filter、main checkout の `5701d713`。implementation head との差は HANDOFF だけ）:** XML の root result `Passed`、total 3616、passed 3531、failed 0、inconclusive 25（全て `SampleGame.Tests.Rendering.Vfx.*` の PlayTests、`-nographics` の既知の受容）、skipped 60（全て `[Explicit]`。spike の 9 件を含む）、compile error 0。step は `failed`・exit 1（Inconclusive と Unity の終了コード 2 による。既知の受容）。止めずに終わった（`forcedStop=false`）。XML の区間で約 37 分。
+- **(b) driver の 1 run（RunId `exec1`、`-Head 8daf785c`）:** driver の exit 0、E1・S・Cleanup は全て `base=ok`、各 case の後の `git status` は変わらない。
+  - E1: `Released`、4 単位、layout 4 つを退避。約 2 分、止めずに終わった。
+  - S: 9 process が D-3 の順に走り、全て `passed`・`total` 1・`stepIsCurrent`・`terminationConfirmed`・`withGraphics=true`。build の process は XML（Passed 1/1）の完成の約 17 分後も Unity が残り（thread 1 つで CPU 時間が増え続けた。既知の終了 stall）、Harness README の停止規則で所有を確かめて CIM で止め、note を run root に置いた。round の 8 process は停止が要らなかった。
+  - Cleanup: 管理する file 3 つを戻した。
+- 証拠: 回帰の出力一式と run root 全体、実行の要約、base..implementation head の diff・stat・name-status、全 file の bytes・SHA-256 の一覧を `evidence stage` で固定（190 file、locality local）。別 process の fetch が passed。
+- 終わった時の状態: `Unity.exe` 0、main checkout `5701d713` clean、検証用の checkout `8daf785c` clean。Unity の実行は回帰 1 回と driver の 10 process（E1 1、S 9）。
+
+### 判断担当（2026-12-09）
+
+- 下は判断担当の最終メッセージの写し（見出しの段と、ローカルの path の書き方だけを変えた）。照合 script の本体は git に入れていない（judge-1 の bundle にある）。
+
+**結論: スパイクは GO で正常に終わりました。** 描画の答えは行 O「壊れない」で、bytes の答え、実データの答え、AC-7 の照合もそろいました。B へ戻す指摘はありません。HANDOFF の編集、commit、push は票のとおり行っていません。§7 への記録は進行役の担当です。
+
+#### 開始の照合
+- HEAD は渡された `5701d713` と一致し、作業 tree は clean、branch は `claude/content-unit-shader-render` でした。
+- implementation head `8daf785c` は HEAD の祖先で、HEAD との差分は HANDOFF だけです。
+- PR #253 の状態ブロックの「引き継ぐ commit」と base / head も一致しました。
+- bundle（取得案内 `content-unit-shader-render-exec-1.txt`）は、この別 session で fetch が passed になり、190 file を読めました。
+
+#### 照合の方法
+凍結版 §2.5 の規則から照合 script を書き、Python で offline 実行しました。Unity は実行していません。
+
+#### 受け入れ条件
+- **AC-1（S1）: 成立。**
+  - 3 単位の Lit の `ID` は全て `60e222f2…cfid` でした。
+  - `ContentHash` は UP が `d1e5d7ea…`、UE と UA が `8f7b3fb3…` です。UP と UE の間で衝突が起きています。
+  - 単位ごとに manifest と layout が 1 対 1 で対になりました。
+  - `.mat` の `m_ValidKeywords` は MatPlain が空、MatEmit が `_EMISSION` で、D-2 のとおりです。
+- **AC-4（S2）: R0・RA とも成立。**
+  - 全画素の dump から求めた色は L が黒、R が赤、B が背景で、P は青でした。
+  - Error は 0 件、`anythingCompiling` は偽、有効な Light は 0、runtime の keyword は D-2 のとおりでした。
+  - R0 の shader は AssetDatabase の Lit（pass 9）です。RA の shader は同じ `EntityId` で、AssetDatabase には無い写し（pass 5）でした。
+- **S0: 成立。** 主の round 4 つ（RPE・REP・RBoth・RBothRev）に probe の印はありません。
+- **AC-5: 主の 4 round の全確認点が正しい色でした。**
+  - 載せていない領域は背景、Error・Exception・Assert は 0 件、XML の test は `Passed` で、process は自分で終わりました。
+  - 2 回の描画の差（揺れ）は 0.0 でした。
+- **AC-7: 食い違いなし。**
+  - harness が記録した領域の平均と、dump から求めた平均の差は 0.01 以内でした。
+  - step と XML の結果は 9 process 全てで `passed`・`Passed`・total 1・`withGraphics=true` です。
+  - driver が呼んだ process の順は Build→RPE→REP→RBoth→RBothRev→PP→PE→RA→R0 で、D-3 と一致しました。
+  - Editor.log の Play 区間で「Error」「Exception」に当たる行は 13 行ありました。どれも通常の Log の stack trace の行で、引数の型名 `System.Exception` に当たったものです。区間の log の先頭行は全て通常の Log・Warning なので、record の Error 0 件と一致します。
+- **AC-6: 表を作れたので成立**（下の実データの答え）。
+
+#### 描画の答え: 行 O「壊れない」（この範囲で）
+- 主の round の全確認点で、2 つの material の shader の `EntityId` は**違いました**（RPE の C2、REP の C2、RBoth、RBothRev）。同じ id の Lit の写しは 1 つの実体に寄らず、各 Scene はそれぞれ自分の単位から載った写しで描かれました。どの単位の写しかは推定です。
+- variant の記録では、寄った時に色が変わって見える組でした。UP の写しは ForwardLit に `_EMISSION` の variant を 1 つも持たず（40 個中 0 個。うち fragment が 32 個）、UE の写しは `_EMISSION` の有無の両方を持ちます。描画が壊れなかったのは寄らなかったからで、寄った場合を見えなかったからではありません。
+- 測ったのは、各 material が 1 つの単位にだけあり Scene の直接参照から載る経路です。
+
+#### bytes の答え
+- **PP（単位 UP、probe は `_EMISSION` を有効にした）**
+  - 観測は「期待した描画にならなかった」です。P は黒で、2 回とも (0,0,0) でした。
+  - 原因の読み: UP の記録は Lit の callback が 32 回あり、ForwardLit の variant 40 個のどれも `_EMISSION` を持ちません。記録の条件を満たすので、**Editor の Play の描画は単位の写しの variant に依ると読めます**。
+  - 同じ仕組みの probe が R0・RA では青になったので、keyword の切り替えは効いています。
+- **PE（単位 UE、probe は `_EMISSION` を無効にした）**
+  - 観測は「期待した描画になった」です。P は黒でした。
+  - 原因の読み: UE の記録には `_EMISSION` の無い ForwardLit の variant がある（fragment 64 個中 32 個）ので、凍結した規則の条件に当たらず、**原因は不明**です。記録は、要る variant が UE の写しにあることと矛盾しません。
+- どちらの読みにも D-4 の限界が付きます。記録は build の途中の variant の一覧で、bytes の棚卸しではなく、描画が実際に使った pass も見ていません。
+- 後続へは「単位の写しの variant に依ると読める」側で写します。行 O はこの範囲の Editor での事実です。最終の bytes に variant が欠けていると実証したとは書きません。
+
+#### 正しい描画の比べ方
+RA（分けない同じ root の 1 つの build）の描画を基準にし、色は material の設計から導いた分類で比べます。RA と R0 の領域の値の差は 0.0、揺れの最大も 0.0 で、分類の閾値に比べて十分小さい値でした。
+
+#### 実データの答え（`spring-full` の 4 単位）
+単位ごとの項目数（built-in を除く）は common 40、InGameScene 12、OutGameScene 14、Season_Spring 158 です。2 つ以上の単位にある `ID` は 6 つで、うち衝突が 3、重複が 3 でした。
+
+| `ID` | 状態 | 種類 | 単位と root の注記 | 中身 |
+|---|---|---|---|---|
+| `0000…f000…` | 衝突 | built-in | 4 単位とも非 root | common だけ hash が違う |
+| `60e222f2…`（Lit） | 衝突 | shader | InGameScene・Season_Spring、両方とも非 root | hash は `28c84655…` と `31d26bac…` |
+| `a2a42d71…` | 衝突 | script | 4 単位とも非 root | 4 つとも hash が違う（既知の種類） |
+| `343caec6…` | 重複 | shader | InGameScene・Season_Spring、非 root | `FallbackError.shader` |
+| `99d29784…` | 重複 | shader | InGameScene・Season_Spring、非 root | `FallbackShader.shader` |
+| `5704d354…` | 重複 | その他 | InGameScene が root、Season_Spring が非 root | `DemoCellLit.mat` |
+
+- 内訳: 衝突は built-in 1・shader 1・script 1、重複は shader 2・その他 1 です。注記が「不明」の行は 0 でした。
+- 実データにも Lit の衝突があります（InGameScene と Season_Spring）。合成の答えをこの組に当てはめると、Scene の直接参照の経路では各単位の写しで描かれる見込みです。
+- ただし実データでは `DemoCellLit.mat` が両方の単位に複製されています。これは測った経路の外なので、§2.8 に従い行 O として S4-5 の入力に送ります。
+
+#### 全 EditMode 回帰
+- XML の root result は `Passed` で、総数 3616、passed 3531、failed 0、inconclusive 25、skipped 60 でした。
+- Inconclusive の 25 件は全て VFX の test で、message は `No graphics device (GraphicsDeviceType.Null)` でした。凍結済みの既知の受容に当たります。step の `failed` と Unity の exit 2 はこの件によるものです。
+- skipped の中には spike の 9 test が `Explicit` として入っています。
+- `Directory.Move` の失敗は 0 件でした。
+
+#### 基盤の変更と recorder の差分を読んだ結果（指摘なし）
+- **基盤（D-7）:** `Scenario.psm1` と `ScenarioUnity.psm1` が足すのは、`-WithGraphics` を `run-tests.ps1` へ渡すことと、step の照合に `withGraphics` を足すことだけです。
+  - 欄の無い test の step は今回の物と読まず隔離します。Unity を起動しない preflight の step だけは照合を免除します。offline test はこれらの場合を網羅しています。
+  - process を止めない契約は保たれています。
+  - `run-tests.ps1` は 2026-10-01 から test の step に `withGraphics` を書いています。
+- **recorder:** 凍結した制約の 4 点を満たしています。
+  - 旗は `Begin` と `End` で立てて下ろし、各 build の呼び出しを try/finally で囲んでいます。
+  - variant の list を読むだけで変えません。
+  - 書き先は static で渡し、callback の中で環境変数を読みません。
+  - 旗が下りていれば何もせずに返ります。
+- **B が理由つきで設計を変えずに合わせた 1 点を、そのまま受け入れました。** build の間だけ `Assets/OsmSpikeShaderRoots` に一時の root asset を置く形です。I1 は保たれています。build の前後の `git status` が空で、case の後の復元でも `gitStatusSame` が true でした。
+
+#### 成果の範囲に足す観測
+- batch では `allowAsyncCompilation` が始めから false で、round の後も false に戻っていました。
+- 検証用の checkout の `Library/ShaderCache` は 1076 file のまま、8 round の前後で 1 つも増減・更新されませんでした。cache は温まった状態です。
+- 独立性: 実行担当と判断担当は、B と同じ系列（Opus）の別 session です。共通の盲点がありえます。実行担当の会話は受け取っていません。
+
+#### 引き渡すもの・未完了
+- 照合 script と出力を `evidence stage` で固定しました（task `content-unit-shader-render`、4 file、locality は local）。取得案内は main checkout の git 管理外の取得案内の置き場（judge-1） にあります。別 process の fetch は passed でした。
+- 元の file は判断担当の手元の git の ignore の対象の folder にある。
+- 取り直す物はありません。この session の Unity の実行は 0 回です。
+- 未決事項はありません。次は、進行役が §7 に記録して状態ブロックを更新し、owner の Phase D へ渡すことです。
+
 
 ## 8. Phase C'
 
