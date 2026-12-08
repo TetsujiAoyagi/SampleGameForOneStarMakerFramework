@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-6。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PREFETCH` に決めた）
-- status: `Phase C`（判定 C 2 巡目を終えた。証拠の監査 2 巡目へ）
+- status: `Phase C`（証拠の監査 2 巡目が EA2-1（最終 head の M の 12 件の欠落）を出した。判定 C 3 巡目へ）
 - branch: `claude/content-unit-prefetch`（`develop` の `92964fd6` から切った。PR の base は `develop`）
 - implementation base commit: `92964fd6`（`develop`、2026-12-07。S4-4b-5 のマージの後）
 - implementation head commit: この票を含む commit
@@ -19,9 +19,9 @@
 - Phase A snapshot の取得案内・状態: 不要（A3 の時点に機械向けの期待値 file・合成 fixture の file・script は無い。判定 C の照合 script は「判定 C の offline 実行」で、A3 で凍結するのは §5 の合成の場合 C-1〜C-6 の条件と期待する答え（本文）だけ。判定 C はその本文から合成の record を作って script を一度通してから原記録へ当てる）
 - Phase B result snapshot の取得案内・状態: 未生成（B は stage を使わず、実装は commit で固定した。T1 の生の結果は B の手元の `TestResults` にあり、判定の証拠にはしない。2 巡目・3 巡目も同じ）
 - evidence bundle の取得案内・状態: 判定 C 1 巡目の実行の bundle と判断担当の照合 script はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-judgement-c-run-1`・`content-unit-prefetch-judgement-c-scripts-1`）。判定 C 2 巡目の実行の bundle と判断担当の照合 script もローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-judgement-c-run-2`・`content-unit-prefetch-judgement-c-scripts-2`。scripts-2 は task `content-unit-prefetch` の catalog の上限のため task `content-unit-prefetch-r2` に置いた。§7 の判定 C 2 巡目）
-- C' blind bundle の取得案内・状態: 独立レビュー 1 巡目の blind 入力はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-independent-review-1`）。証拠の監査 1 巡目の blind packet と判定の bundle の blind 版、監査担当の照合 script はローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-evidence-audit-1`・`content-unit-prefetch-judgement-c-run-1-blind`・`content-unit-prefetch-evidence-audit-1-result`）
+- C' blind bundle の取得案内・状態: 独立レビュー 1 巡目の blind 入力はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-independent-review-1`）。証拠の監査 1 巡目の blind packet と判定の bundle の blind 版、監査担当の照合 script はローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-evidence-audit-1`・`content-unit-prefetch-judgement-c-run-1-blind`・`content-unit-prefetch-evidence-audit-1-result`）。証拠の監査 2 巡目の blind packet、判定の bundle の stage し直し 2 件、監査担当の照合 script もローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-evidence-audit-2`・`content-unit-prefetch-judgement-c-run-2-r2`・`content-unit-prefetch-judgement-c-run-1-blind-r2`・`content-unit-prefetch-evidence-audit-2-result`。task `content-unit-prefetch-r2`）
 - 引継ぎ票:
-  - **次の Phase・役割:** 証拠の監査 2 巡目（進行役が起こす）。B 3 巡目（§6 の「3 巡目」）、修正差分のレビュー 3 巡目（§7、阻害なし）、判定 C 2 巡目（§7、GO、DR-3 への異議なし）は 2026-12-08 に終えた。AC-F7 (v) の手順・`u4` の大きさ・M-33 の patch の読み方は §7 の DR-3。task `content-unit-prefetch` の catalog は上限に達しているので、2 巡目の新しい stage は task `content-unit-prefetch-r2` に置く（Phase D の task の終了は両方の task で記録する）。
+  - **次の Phase・役割:** 判定 C 3 巡目（進行役が起こす。実行担当 → 判断担当。範囲は §8 の証拠の監査 2 巡目の「進行役の決定」）→ 証拠の監査 3 巡目。証拠の監査 2 巡目（§8、EA2-1 で NO-GO、戻り先は判定 C）は 2026-12-08 に終えた。B 3 巡目（§6 の「3 巡目」）、修正差分のレビュー 3 巡目（§7、阻害なし）、判定 C 2 巡目（§7、GO、DR-3 への異議なし）は 2026-12-08 に終えた。AC-F7 (v) の手順・`u4` の大きさ・M-33 の patch の読み方は §7 の DR-3。task `content-unit-prefetch` の catalog は上限に達しているので、2 巡目の新しい stage は task `content-unit-prefetch-r2` に置く（Phase D の task の終了は両方の task で記録する）。
     - Phase A revision 2 は A1・A2（2 観点）・A3 と、外部計画レビュー 1 巡目の統合まで完了した（§5.1）。Q1・Q2 は owner が決めた（§2.9）。
     - 凍結の前に残る問いは無い。
   - **凍結の手順（進行役）:**
@@ -36,7 +36,7 @@
     - 修正差分のレビューは、新しい担当が `ff04ee25..<B 3 巡目の head>` を読む。
     - 判定 C 2 巡目:
       - 実行担当は最終 head で、(a) 全 EditMode 回帰 1 回と、(b) 捨てる worktree での基準 run、§5 の判定 C の列の M（M-24・M-25 と revision 2 の M）の 1 件ずつの run を流す。
-      - 判断担当は、1 巡目の case E と M の 12 件の証拠を、最終 head に対して有効か判断して使う。
+      - 判断担当は、1 巡目の case E の証拠を、最終 head に対して有効か判断して使う。M の 12 件は §5 のとおり最終 head で取り直す（この行は当初「1 巡目の M の 12 件を使う」と書いて §5 より狭かった。§8 の EA2-1）。
     - 証拠の監査 2 巡目は、修正差分、2 巡目の証拠、1 巡目の blind 版の bundle で行う。
   - **Unity の待ち方（owner の指示、2026-12-08）:** 担当が Unity の終わりを確認の繰り返しで待つと、確認のたびに会話の全文を送り直してトークンを使う。
     - 進行役は、Unity の run を見張る script を用意して担当に使わせる。
@@ -1089,6 +1089,28 @@ unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupply.cs:171:
   - 初回 Scene → 2 つ目の先読み: 2.856 秒。
   - 開始の操作 → `Spring_Cell_0_4` の Stable の probe: 4.54 秒以内。
   - 季節に入る要求の組の所要は 568 ms と 2018 ms。`acquireMs` は 421・1361、`verifyMs` は 128・645 で、D-2 の予測どおり 0 でない。
+
+### 証拠の監査 2 巡目（対象 head `5da6ded9`、2026-12-08）
+
+- 担当: Claude Opus 5.5 の新しい session（実装・判定・独立レビューと同じ系列。`独立性制約あり`。共通の盲点がありうる）。実装にも判定にも関わっていない。PR・HANDOFF・発見 C と判定 C の所見と結論は渡していない。Unity は実行していない。
+- 入力:
+  - blind packet（凍結した計画 revision 2 の §0〜§5、§6 の 1〜3 巡目、完全 diff と修正差分 `289d2c99..5da6ded9`（`docs/handoff/` を除く）、T0・T1、C' 用決定記録 版 1（F-1）・版 2（EA-1〜EA-5）、規則の写し。取得案内 `content-unit-prefetch-evidence-audit-2`）。
+  - 判定 C 2 巡目の実行の bundle と、1 巡目の実行の bundle の blind 版。どちらも task `content-unit-prefetch` の catalog の上限で fetch できなくなったので、進行役が元の source（hash を照合して一致）から task `content-unit-prefetch-r2` に stage し直した（取得案内 `content-unit-prefetch-judgement-c-run-2-r2`・`content-unit-prefetch-judgement-c-run-1-blind-r2`）。
+  - head の detached worktree。
+  - 監査担当の照合 script と結果の全文は、ローカル固定済み（未昇格。`content-unit-prefetch-evidence-audit-2-result`、task `content-unit-prefetch-r2`）。
+- 結果: **阻害の指摘 1 件（EA2-1）。** E の軸・機械検査・revision 2 の AC・最終 head で流した M の 8 件は凍結条件を満たす。P・F・O の軸は EA2-1 で「分からない」（NO-GO）。戻り先は判定 C（B へは戻さない）。構造の軸は blind 入力の外なので答えていない。
+  - 前巡の指摘の扱い: F-1 は 3 巡目の test も索引の順で読む。EA-1 は 2 巡目の patch・applied.diff が妥当な UTF-8 で一致。EA-2 は 2 巡目も同じ状態（答えに効かない）。EA-3・EA-4 は修正差分が `tools`・SampleGame・Bootstrap を変えない。EA-5 の注記は直っている。決定記録への異議なし。
+  - case E の再利用: 修正差分は driver・probe・SampleGame・起動の配線を変えず、製品の変更（要求の組の後の記録と論理の取得順、`Select` の順、`failure=` の改行）は case E の観測に届かない。空の cache・予算 10 GiB・取る bytes 約 6.6 MB で追い出しに入らない。自分の照合 script を C-1〜C-6 で期待どおりに通した後、原記録 `r20261207-jc1` で AC-E1 (a)〜(h) を満たした。
+  - AC-F7 (v): 凍結本文の手順は固定の予算では両立しない事を不等式で確かめ、替えた手順が同じ性質と予算の規則を保つと読んだ（DR-3 は入力に無かった）。
+- 指摘:
+  - EA2-1（blocker、必須証拠の欠落）: 凍結版 §5 は「revision 2 の head でも、全 EditMode 回帰と M の検査（上の列の全て）は取り直す」と定め、§2.7 は「M の検査を流していない」を「分からない」とする。1 巡目の M の 12 件（M-1・3・4・6・7・8・9・13・15・18・20・22）は最終 head で流していない。M-22 の patch は最終 head に当たらない。
+  - EA2-2（minor、記録）: AC-F7 (v) の手順の替えの読み方を確定する決定記録が C' の入力に無い。
+  - EA2-3（minor、後続の入力）: AC-F8 の「`u1` の取得は始まらない」を test は組の記録の合計（`0:0`）で確かめ、単位ごとの状態では見ていない。始まって失敗しても投機中に残るので答えは同じ。
+- 残存リスク（担当の記録）: I2 の非-1〜非-4 は保証の外。M-33 の 1 か所の形は比べ方の範囲で等価な変異。case E の再利用は論証に依る。全回帰と case E の log の本文は読んでいない。
+- 進行役の決定（2026-12-08）:
+  - EA2-1 を採る。凍結条件は §5 の取り直しの文で、§0 の票（判定 C 2 巡目の判断担当が 1 巡目の M の 12 件を有効か判断して使う）と、それに従った進行役の起動指示は §5 より狭かった。票の誤りなので、凍結条件は変えない。
+  - 戻り先は判定 C。判定 C 3 巡目として、実行担当が最終 head の捨てる worktree で基準 run と M の 12 件を流し（M-22 は意味を保って最終 head に当たる形に直し、直した差分を証拠に入れる。§2.7 の出口）、判断担当が P・F・O の軸を答え直す。全回帰・M の 8 件・case E は 2 巡目の証拠を使う（§5 の取り直しは最終 head で満たされている）。その後、証拠の監査 3 巡目が EA2-1 の解消と新しい run を見る。
+  - EA2-2: §7 の DR-3 が AC-F7 (v) の読み方の決定記録で、C' 用決定記録 版 3 に入れて 3 巡目に渡す。EA2-3: 後続の入力。
 
 ## 9. Phase D
 
