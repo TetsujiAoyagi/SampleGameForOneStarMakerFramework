@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-6。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PREFETCH` に決めた）
-- status: `Phase C`（証拠の監査 2 巡目が EA2-1（最終 head の M の 12 件の欠落）を出した。判定 C 3 巡目へ）
+- status: `Phase C`（判定 C 3 巡目を終えた。証拠の監査 3 巡目へ）
 - branch: `claude/content-unit-prefetch`（`develop` の `92964fd6` から切った。PR の base は `develop`）
 - implementation base commit: `92964fd6`（`develop`、2026-12-07。S4-4b-5 のマージの後）
-- implementation head commit: この票を含む commit
+- implementation head commit: `5da6ded9e6b704bdc6e70805b8aad8649aeec1a5`（B 3 巡目の実装と票の commit。その後の commit は HANDOFF の記録だけ）
 - A3 凍結記録: 承認者 owner（root）、2026-12-07、対象 Phase A revision 1（A3 統合案に外部計画レビュー 1〜3 巡目の指摘を反映し、照合の試行の読み方を閉じた本文。§5.1）。根拠: 外部計画レビュー 3 巡目（`ce4decbe` の確認）が阻害なしで凍結を推奨し、owner が会話で「凍結しよ」と承認した。
 - A3 凍結記録（revision 2）: 承認者 owner（root）、2026-12-08、対象 Phase A revision 2（commit `cd2ee67d` の本文。A3 統合案 `7b331dc0` に外部計画レビュー（revision 2 の 1 巡目）と owner の Q1・Q2・I2 の保証の範囲の決定を反映した本文。§2.9・§5.1）。根拠: owner が進行役の起動指示で「Phase A revision 2（commit cd2ee67d の本文）を凍結する」と承認した。凍結の記録はこの欄の追記だけで、本文は `cd2ee67d` から変えていない。
 - risk: `high`（program の行は `normal`。A1 が上げた。理由は §2.3 の D-8）
@@ -18,10 +18,10 @@
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の登録」の「単位の追加」（先読みと記録）、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7（起動の後の先読みの開始）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（先読みのある Play の待ちの内訳）、program §5.3 と §8 の S4-4b-6 の行
 - Phase A snapshot の取得案内・状態: 不要（A3 の時点に機械向けの期待値 file・合成 fixture の file・script は無い。判定 C の照合 script は「判定 C の offline 実行」で、A3 で凍結するのは §5 の合成の場合 C-1〜C-6 の条件と期待する答え（本文）だけ。判定 C はその本文から合成の record を作って script を一度通してから原記録へ当てる）
 - Phase B result snapshot の取得案内・状態: 未生成（B は stage を使わず、実装は commit で固定した。T1 の生の結果は B の手元の `TestResults` にあり、判定の証拠にはしない。2 巡目・3 巡目も同じ）
-- evidence bundle の取得案内・状態: 判定 C 1 巡目の実行の bundle と判断担当の照合 script はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-judgement-c-run-1`・`content-unit-prefetch-judgement-c-scripts-1`）。判定 C 2 巡目の実行の bundle と判断担当の照合 script もローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-judgement-c-run-2`・`content-unit-prefetch-judgement-c-scripts-2`。scripts-2 は task `content-unit-prefetch` の catalog の上限のため task `content-unit-prefetch-r2` に置いた。§7 の判定 C 2 巡目）
+- evidence bundle の取得案内・状態: 判定 C 1 巡目の実行の bundle と判断担当の照合 script はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-judgement-c-run-1`・`content-unit-prefetch-judgement-c-scripts-1`）。判定 C 2 巡目の実行の bundle と判断担当の照合 script もローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-judgement-c-run-2`・`content-unit-prefetch-judgement-c-scripts-2`。scripts-2 は task `content-unit-prefetch` の catalog の上限のため task `content-unit-prefetch-r2` に置いた。§7 の判定 C 2 巡目）。判定 C 3 巡目の実行の bundle と判断担当の照合 script もローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-judgement-c-run-3`・`content-unit-prefetch-judgement-c-scripts-3`。task `content-unit-prefetch-r2`）
 - C' blind bundle の取得案内・状態: 独立レビュー 1 巡目の blind 入力はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-independent-review-1`）。証拠の監査 1 巡目の blind packet と判定の bundle の blind 版、監査担当の照合 script はローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-evidence-audit-1`・`content-unit-prefetch-judgement-c-run-1-blind`・`content-unit-prefetch-evidence-audit-1-result`）。証拠の監査 2 巡目の blind packet、判定の bundle の stage し直し 2 件、監査担当の照合 script もローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-evidence-audit-2`・`content-unit-prefetch-judgement-c-run-2-r2`・`content-unit-prefetch-judgement-c-run-1-blind-r2`・`content-unit-prefetch-evidence-audit-2-result`。task `content-unit-prefetch-r2`）
 - 引継ぎ票:
-  - **次の Phase・役割:** 判定 C 3 巡目（進行役が起こす。実行担当 → 判断担当。範囲は §8 の証拠の監査 2 巡目の「進行役の決定」）→ 証拠の監査 3 巡目。証拠の監査 2 巡目（§8、EA2-1 で NO-GO、戻り先は判定 C）は 2026-12-08 に終えた。B 3 巡目（§6 の「3 巡目」）、修正差分のレビュー 3 巡目（§7、阻害なし）、判定 C 2 巡目（§7、GO、DR-3 への異議なし）は 2026-12-08 に終えた。AC-F7 (v) の手順・`u4` の大きさ・M-33 の patch の読み方は §7 の DR-3。task `content-unit-prefetch` の catalog は上限に達しているので、2 巡目の新しい stage は task `content-unit-prefetch-r2` に置く（Phase D の task の終了は両方の task で記録する）。
+  - **次の Phase・役割:** 証拠の監査 3 巡目（進行役が起こす。EA2-1 の解消と判定 C 3 巡目の run を見る）。判定 C 3 巡目（§7、GO）は 2026-12-08 に終えた。証拠の監査 2 巡目（§8、EA2-1 で NO-GO、戻り先は判定 C）は 2026-12-08 に終えた。B 3 巡目（§6 の「3 巡目」）、修正差分のレビュー 3 巡目（§7、阻害なし）、判定 C 2 巡目（§7、GO、DR-3 への異議なし）は 2026-12-08 に終えた。AC-F7 (v) の手順・`u4` の大きさ・M-33 の patch の読み方は §7 の DR-3。task `content-unit-prefetch` の catalog は上限に達しているので、2 巡目の新しい stage は task `content-unit-prefetch-r2` に置く（Phase D の task の終了は両方の task で記録する）。
     - Phase A revision 2 は A1・A2（2 観点）・A3 と、外部計画レビュー 1 巡目の統合まで完了した（§5.1）。Q1・Q2 は owner が決めた（§2.9）。
     - 凍結の前に残る問いは無い。
   - **凍結の手順（進行役）:**
@@ -1044,6 +1044,60 @@ unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupply.cs:171:
   - scripts-1 の fetch が `unconfirmed` を返した（ZIP の hash は期待と一致）。
   - 回収の列の削除が lease で拒まれた時の量は test していない（I2 の非-2。保証の外）。
 
+
+### 判定 C 3 巡目（対象 head `5da6ded9`、引き継いだ commit `563da7f7`、2026-12-08）
+
+- 担当: 実行担当と判断担当を別の session にした。判断担当は Claude Opus 5.5 の新しい session（B・動作確認・発見 C・独立レビュー・修正差分のレビュー・1〜2 巡目の判定・証拠の監査と同じ系列。`独立性制約あり`。共通の盲点がありうる）。発見 C・独立レビュー・修正差分のレビュー・証拠の監査の会話は渡されていない。判断担当は Unity を実行していない。範囲は §8 の証拠の監査 2 巡目の「進行役の決定」（EA2-1）。
+- 開始の照合: HEAD `563da7f7`（渡された SHA と一致）、作業 tree は clean、branch `claude/content-unit-prefetch`。`5da6ded9` は HEAD の祖先で、差は HANDOFF だけ。PR #250 の状態ブロックの `引き継ぐ commit` は `563da7f7`、implementation base / head は `92964fd6` / `5da6ded9`。
+  - 記録の不備（非阻害）: §0 の implementation head 欄は `5da6ded9` の後の記録 commit（`9b55106e`・`a389d133`・`563da7f7`）でも句「この票を含む commit」のまま。phases-and-handoff.md「引継ぎ票」の規則では、HANDOFF だけの commit で欄が句なら停止に当たる。判断担当は、起動指示と状態ブロックが implementation head `5da6ded9` を実値で渡し、祖先と差分の照合が通るので、implementation head は特定できると読んで進めた。進行役は次の記録 commit で欄を `5da6ded9e6b704bdc6e70805b8aad8649aeec1a5` にする。
+- 結論: **GO**。全ての軸（P・F・O・E・構造・機械検査）が「成り立つ」。戻り先なし。EA2-1（最終 head の M の 12 件の欠落）は解消した。DR-3 への異議なし（DR-1・DR-2 への異議もなし）。
+- 証拠:
+  - 3 巡目の実行担当の bundle 3（177 file、ローカル固定済み（未昇格）。取得案内 `content-unit-prefetch-judgement-c-run-3`、task `content-unit-prefetch-r2`）。判断担当は fetch（status passed）し、`files-index.tsv`（行末の CR を除いて読んだ）の 175 file の hash と bytes を照合して不一致 0、欠け 0、余分な file 0。
+  - 2 巡目の判断担当の照合 script と結果（取得案内 `content-unit-prefetch-judgement-c-scripts-2`）。fetch（status passed）。1 巡目の 15 run の結果（`round1-isolated.txt`）を突き合わせに使った。
+  - 判断担当の照合 script・出力・この結果の全文: ローカル固定済み（未昇格。取得案内 `content-unit-prefetch-judgement-c-scripts-3`、task `content-unit-prefetch-r2`）。 進行役が別 process の fetch で読戻し passed（2026-12-08）。
+- (b) M の 12 件（3 巡目。捨てる detached worktree `5da6ded9`）:
+  - どの run も `head.txt` が `5da6ded9e6b704bdc6e70805b8aad8649aeec1a5`、unity.log の `error CS` 0、`stall-note.json` なし、XML 1 つ。M の run の `applied.diff` は保存した patch と bytes が同じで、変える file は製品の `ContentUnitSupply.cs` だけ。
+  - 判断担当が一時 index（`5da6ded9` を read-tree）で `git apply --cached --check` を流し、12 の patch は全て当たり、1 巡目の M-22 の patch は当たらない事を確かめた。
+  - 共用の基準 run（patch なし）: step passed・exit 0、XML `Passed` 12/12（15 run の名指しの TestCase の和）。
+  - 名指しの test は §6 の表の行から選ばれ、15 run の全てで XML total 1・`Failed`（root `Failed(Child)`、step failed・exit 1）:
+    - M-1: `N.Prefetch_AcquiresEachUnregisteredUnitInIndexOrder_WithoutRegisteringOrWaitingForLoads` が `[Timeout]`（60000 ms）で `Failed`。
+    - M-3: `N.ARequestDuringTheFirstPrefetch_RunsNext_AndTheRemainingPrefetchSkipsTheRegisteredUnits` が `[Timeout]` で `Failed`。
+    - M-4: `N.PrefetchFailure_StopsFurtherPrefetch_ButNotTheSupplyOrTheRequests("acquire")`・`("verify")` が両方 `[Timeout]` で `Failed`。
+    - M-6: `N.Stop_CancelsTheRunningPrefetch_StartsNoMore_AndWritesNoLateLog(2,False)`・`(2,True)` が `Failed`（:286「停止の後に新しい記録が無く、成功の記録は書き換わらない」）。
+    - M-7: `N.Prefetch_AcquiresEachUnregisteredUnitInIndexOrder_WithoutRegisteringOrWaitingForLoads` が `[Timeout]` で `Failed`。
+    - M-8: `N.EndLogs_AreWrittenOnTheMainThread_InTheRecordedForm` が `Failed`（:547「(c) main thread で書く」、`< False, False, True >`）。
+    - M-9: `N.ARequestForTheRunningPrefetchUnit_WaitsForIt_AndAddsItInTheNextBatchWithoutBytes` が `Failed`（:182「合流して登録なしに終わらない」）。
+    - M-13: `N.ARequestDuringTheFirstPrefetch_RunsNext_AndTheRemainingPrefetchSkipsTheRegisteredUnits` が `Failed`（:158〜:161 の 1 つの assert の文「(c) 要求が登録した単位の先読みは無く、残りの u2 が走る」）。
+    - M-15: `N.Stop_CancelsTheRunningPrefetch_StartsNoMore_AndWritesNoLateLog(3,False)`・`(3,True)` が `Failed`（:297「停止の前に渡した継続は停止の後に書かない」、期待 0・実際 3）。
+    - M-18: `N.ARequestDuringTheFirstPrefetch_RunsNext_AndTheRemainingPrefetchSkipsTheRegisteredUnits` が `[Timeout]` で `Failed`。
+    - M-20: `N.PrefetchUnderABudget_RemovesNoInstalledContent("budget")` が `Failed`（label `Error`。:404 の `Records.Single()` が `InvalidOperationException: Sequence contains more than one element`。追い出しを許した先読みが `group` の取得に成功して次の仕事へ進み、記録が 1 つでなくなった）。
+    - M-22: `N.RequestCapacity_ReclaimsTheUnitsThePrefetchInstalled_BeforeOlderCache(True)` が `Failed`（:461「u2 は installed のまま」、helper :710）。
+  - 判断担当は 12 の patch を M の文と照らし、どれも文の誤りを作る形と読んだ。11 件は index 行と `@@` 行を除いて 1 巡目の patch と同じ本文（実行担当の `round1-vs-round3-body-compare.txt`）で、1 巡目と同じ名指しの test が `Failed` だった（2 巡目の判断担当の `round1-isolated.txt`）。
+- M-22 の直し（§2.7 の出口。bundle 3 の `b-mpatch/m22-fix/`）が M の意味を保つ事:
+  - 直した差分は、revision 2 が同じ呼び出しに足した `acquireOrder:` の引数を残し、`reclaimFirst:` だけを `Array.Empty<string>()` にする。M-22 の文「要求の組が『先に回収する列』を渡さない」は、この 1 つの引数だけを指す。`acquireOrder` も空にすると M-22 にない別の誤り（論理の取得順を渡さない）が混ざるので、残す形が文に忠実。
+  - 最終 head の `RunBatchAsync`（:407-450）では、`_acquireOrder` に番号を付けるのは要求の組の取得の後だけ（:430-435）。AC-F6 (b) の test（:425-465）では `SceneU3` がこの Play の最初の要求の組なので、渡す論理の取得順に回収の候補は無く、1 巡目の head と同じく、先に回収する列を空にすると候補は今の規則（`installedUtc` の古い順）になる。前からあった `u2` が先読みの入れた `group` より先に消え、:461 が落ちる。実際の失敗の位置と文もこれと一致する。
+- 再利用した証拠（2 巡目、同じ implementation head `5da6ded9`）: 全 EditMode 回帰 1 回、M-24〜M-33 の 8 件、case E（1 巡目の `r20261207-jc1` を最終 head に使う根拠は §7 の判定 C 2 巡目）、構造の記録。`5da6ded9..563da7f7` は HANDOFF だけなので（flow.md「`docs/` と HANDOFF だけの変更は何も取り直さない」）、2 巡目の答えをそのまま使う。判断担当はこれらを読み直していない（§7 の判定 C 2 巡目と、証拠の監査 2 巡目が E の軸・機械検査・revision 2 の AC・M の 8 件を満たすとした記録に依る）。
+- 機械検査（判断担当が HEAD `563da7f7` の main checkout で流し直した）: `contract-audit` exit 0（errors 0・warnings 0、検査 1〜9）。`docs-audit` exit 0（errors 0、warnings 3 件は検査 3 の「§7・§8 が両方埋まっている」の通知。本書と他の 2 つの HANDOFF）。
+- 軸ごとの答え（§2.7）:
+
+| 軸 | 答え | 根拠 |
+|---|---|---|
+| P・F・O（offline） | 成り立つ | §6 の表の全ての小項目に test の完全名がある。最終 head の全回帰（2 巡目）でその 38 case が全て `Passed`。判定 C の列の M 20 件は全て最終 head `5da6ded9` の run で名指しの test が `Failed`（M-24〜M-33 の 8 件は 2 巡目、M-1・3・4・6・7・8・9・13・15・18・20・22 の 12 件は 3 巡目。`[Timeout]` による失敗は M-1・M-3・M-4・M-7・M-18）。M-22 は意味を保って直した差分を証拠に入れた |
+| E（実機） | 成り立つ | 2 巡目の答えのまま（1 巡目の case E の記録が AC-E1 (a)〜(h) を満たし、照合 script は C-1〜C-6 で 6/6 の後に原記録へ。最終 head への再利用の根拠と前提（空の cache、予算 10 GiB、追い出しなし）は §7 の判定 C 2 巡目）。implementation head は変わっていない |
+| 構造 | 成り立つ | 2 巡目の答えのまま（発見 C 1 巡目と修正差分のレビュー 2・3 巡目の記録が各項目を満たし、各 M の殺す assert の完全名と行がある）。implementation head は変わっていない |
+| 機械検査 | 成り立つ | `contract-audit`・`docs-audit` とも exit 0・errors 0（HEAD `563da7f7`） |
+
+- DR-3 への異議: なし。3 巡目の証拠（M の 12 件）は AC-F7 (v) に届かず、2 巡目の判断担当が書いた理由を変える事実は無い。
+- 取り直しの範囲（flow.md の「取り直し」）: 最終 head で M の 12 件と基準 run を取り直した（§5 の「M の検査（上の列の全て）は取り直す」と、§8 の進行役の決定のとおり）。全回帰・M の 8 件・case E は 2 巡目の証拠で、§5 の取り直しは最終 head で揃った。
+- 判定しない観測（後続の入力。§6 の表の「殺す assert の行」との違い。§2.7 の合否は名指しの test の `Failed` で決まり、答えは変わらない）:
+  - M-1 は :59・:61・:63、M-3 は :147・:148 と書かれているが、どちらも `[Timeout]` で落ちた。
+  - M-20 は :409・:410・:417 と書かれているが、その前の :404 の `Single()` が例外で落ちた（M の誤りが記録の数に出た）。
+  - M-13 は :161・:162 と書かれているが、:158 から始まる 1 つの assert の文で落ちた（1 巡目の EA-5 の注記と同じ形）。
+- 残存リスク（担当の記録）:
+  - M の検査は、patch の 1 つの形が名指しの test で落ちる事を示すだけ。M-20 の「`MakeRoom` が引数を無視する」形と、M-22 の「`MakeRoom` が今の規則の候補を先に消す」形は流していない。M-28 の後半の形も流していない（2 巡目と同じ）。
+  - M-22 の直した patch は、AC-F6 (b) の test の時点で論理の取得順に回収の候補が無いので、1 巡目の patch と同じ候補の並びを作る。論理の取得順が候補を持つ場面の M-22 は、この test では観測しない。
+  - E・構造・全回帰・M の 8 件は 2 巡目の答えの再利用で、判断担当は原記録を読み直していない。
+  - §0 の implementation head 欄の句（上の開始の照合）。
 
 ## 8. Phase C'
 
