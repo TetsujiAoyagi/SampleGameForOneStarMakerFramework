@@ -3,7 +3,7 @@
     S4-4b-8（SampleGame の単位の base に手元の編集と開いた Scene を重ねて遊ぶ）の実機の case E1〜E6 の列を実行する。
 .DESCRIPTION
     動作確認と判定 C の実行担当が呼ぶ driver。実機の検証の基盤（tools/Harness/Scenario.psm1）の上の scenario `s44b8` で、
-    検証用の checkout X を 1 つ使い、HANDOFF（docs/handoff/CONTENT_UNIT_OVERLAY_PLAY.md）の §5 の検証経路の順に走らせる。
+    検証用の checkout X を 1 つ使い、HANDOFF の §5 の検証経路の順に走らせる（HANDOFF は harvest の後に削除した。git の commit d2d85a9195c190422c82bdcfb4edb6dacfd274fe の docs/handoff/CONTENT_UNIT_OVERLAY_PLAY.md）。
 
     - Prepare: 固定 patch（UnitOverlayPlayEdits/overlay-script.patch）を LF にした写しを、X の管理する file に置く。
     - E1: batch の Unity で SampleGameUnitReleaseBatch.Run（spring-full）を呼び、run の取得元の root へ単位の revision を出す（patch なし）。
