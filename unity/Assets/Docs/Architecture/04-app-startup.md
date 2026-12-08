@@ -364,6 +364,9 @@ Error の log を残して元の例外を投げ直すが、残った登録を預
 単位の供給元の id と identity を出す。単位の session の宣言（下の「宣言と config の不一致」の比較の相手）は `common` の単位の宣言である。
 key の名前の正本は Runtime の internal の `ContentUnitStartup` で、SampleGame の入口は単位の 6 key の同じ文字列を書き、同じ集合であることを test で照合する（6 key を Framework の Editor が公開し直す定数は無い）。
 入口がこの key を置く規則は [§35](35-declared-play-path.md)「単位に分けた revision の入口」、起動の key から始めた Play の実測は [実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「起動の key から単位の revision を始める（Editor、6000.6.9f1）」。
+起動の後の先読み（S4-4b-6）: 単位の列の session で Editor の初回 Scene の load（stage `load-editor-first-scene`）に成功した後、initializer は internal の `ContentUnitStartup.StartPrefetch(session)` を 1 回呼び、供給がまだ要求されていない単位を索引の順に 1 つずつ cache へ取り始める（登録はしない。規則は [§13](13-resource-system.md)「単位の追加」の「先読み」）。
+初回 Scene が空の起動、Player、単位でない session では呼ばない。`StartPrefetch` は投げないので、先読みの失敗は起動の失敗にならず、起動の失敗の後始末にも入らない。上書きのある起動では、残りの base の単位を足して上書きの層を足した後に始まるので、対象は残った単位だけになる。
+key・host の口・止める設定は無い。先読みの仕事と要求の組は終わりに `[ContentUnits] supply batch=… kind=<Request|Prefetch> …` の 1 行を出す。SampleGame の Play ボタンでの実測は [実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「起動の後に単位を先読みする（Editor、6000.6.9f1）」。
 
 **単位の base に重ねる上書きの起動の設定（S4-4b-4）:** 単位に分けた revision の Editor の Play に手元の上書きを 1 つ重ねる時は、単位の 6 key に加えて上書きの 2 key（`editor:contentOverlayPath`・`editor:contentOverlayIdentity`）と
 `content:unitOverlayBaseUnits`（上書きの層より前に登録する単位の組。上書きの計画の `RequiredBaseUnits` の名前を登録の順に `,` で連ねた値で、bootstrap の組を含むので空にならない）を置く。3 つは組で、欠けを空と読まない（fail closed）。

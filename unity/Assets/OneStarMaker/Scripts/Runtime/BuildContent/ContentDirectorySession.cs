@@ -238,8 +238,12 @@ namespace OneStarMaker.Runtime.BuildContent
         {
             if (_appendWaiting) return;
             _appendWaiting = true;
+            AppendWaitEntries++;
             _appendReleased = new UniTaskCompletionSource();
         }
+
+        /// <summary>追加の待ちに入った回数（main thread。観測用）。先読みの仕事が追加の待ちに入らない（遊びの load を止めない）ことを数える。</summary>
+        internal int AppendWaitEntries { get; private set; }
 
         /// <summary>追加の待ちを終え、待たされた load を起こす（何度呼んでもよい）。待たされた load は受付と解決をやり直してから native へ渡す。</summary>
         internal void EndAppendWait()

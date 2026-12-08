@@ -389,6 +389,17 @@ namespace OneStarMaker.Runtime
             return session;
         }
 
+        /// <summary>
+        /// 起動の後の先読みを始める（Editor の初回 Scene の load の後に起動の配線が 1 回呼ぶ）。session に供給が付いていれば供給の先読みの開始の口を
+        /// 呼ぶ。供給が無い（単位でない session）・止まっている・既に始めた時は何もしない。先読みの対象と順は供給が決める。
+        /// </summary>
+        /// <remarks>投げない: 起動の try の中から呼ばれ、先読みの開始の失敗で起動の失敗の後始末に入らない（失敗は Warning の 1 行に留める）。</remarks>
+        internal static void StartPrefetch(ContentDirectorySession? session)
+        {
+            try { session?.Supply?.StartPrefetch(); }
+            catch (Exception ex) { UnityEngine.Debug.LogWarning("[ContentUnits] The prefetch could not start: " + ex.Message); }
+        }
+
         /// <summary>登録に成功した時の 1 行（<c>from=units bootstrap=&lt;名前の列&gt;</c>）。</summary>
         internal static string FormatRegistered(ContentDirectorySession session)
         {

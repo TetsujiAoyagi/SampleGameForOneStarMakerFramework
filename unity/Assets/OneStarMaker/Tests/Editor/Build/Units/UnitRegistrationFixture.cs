@@ -17,7 +17,8 @@ namespace OneStarMaker.Tests.Editor.Build.Units
     /// <summary>
     /// 単位の列の登録の単体 test の組み立て。単位を temp の取得元に公開し、製品の単位の取得で temp の cache に install する（索引の写しも置く）。
     /// native は単位ごとに fake（登録・解除を共通の log に書く）で、root は索引の root と同じ entry を持つ合成の物。
-    /// 木は common → boot → {group → u1, u2}。
+    /// 木は common → boot → {group → u1, u2}。test が求めた時だけ boot の直下に独立した u3 を足す（既定の木は変えない）。
+    /// 回収の順の test が求めた時だけ、u3 に加えて pair（boot の直下）・u4（pair の子）・u5（u1 の子）を足す。
     /// </summary>
     internal sealed class UnitRegistrationFixture
     {
@@ -35,9 +36,38 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             ("u2", "boot", new[] { ("SceneU2", BuildContentKind.Scene, "a1000000000000000000000000000006"), ("TexU2", BuildContentKind.Object, "a1000000000000000000000000000007") }),
         };
 
+        /// <summary>既定の木に、boot の直下の独立した単位 u3 を足した木（予算の対照の test が使う）。</summary>
+        internal static readonly (string Name, string Parent, (string Key, BuildContentKind Kind, string Guid)[] Roots)[] TreeWithU3 =
+            Tree.Concat(new[] { ("u3", "boot", new[] { ("SceneU3", BuildContentKind.Scene, "a1000000000000000000000000000008") }) }).ToArray();
+
+        /// <summary>u3 の木に pair・u4・u5 を足した木（回収の順の test が使う）。索引の順は common, boot, group, pair, u2, u3, u1, u4, u5。</summary>
+        internal static readonly (string Name, string Parent, (string Key, BuildContentKind Kind, string Guid)[] Roots)[] TreeWithPair =
+            TreeWithU3.Concat(new[]
+            {
+                ("pair", "boot", new[] { ("PairData", BuildContentKind.Object, "a1000000000000000000000000000009") }),
+                ("u4", "pair", new[] { ("SceneU4", BuildContentKind.Scene, "a100000000000000000000000000000a") }),
+                ("u5", "u1", new[] { ("SceneU5", BuildContentKind.Scene, "a100000000000000000000000000000b") }),
+            }).ToArray();
+
         private readonly List<UnityEngine.Object> _objects = new();
 
-        private UnitRegistrationFixture(string root, string indexSha) { Root = root; IndexSha = indexSha; }
+        private UnitRegistrationFixture(string root, string indexSha,
+            (string Name, string Parent, (string Key, BuildContentKind Kind, string Guid)[] Roots)[] tree)
+        { Root = root; IndexSha = indexSha; Units = tree; }
+
+        private static (string Name, string Parent, (string Key, BuildContentKind Kind, string Guid)[] Roots)[] TreeFor(bool withU3, bool withPair)
+            => withPair ? TreeWithPair : withU3 ? TreeWithU3 : Tree;
+
+        /// <summary>この fixture の木（索引の単位の順）。</summary>
+        internal (string Name, string Parent, (string Key, BuildContentKind Kind, string Guid)[] Roots)[] Units { get; }
+
+        /// <summary>単位の content の bytes（公開した payload.bin の大きさ。fixture の固定値で、製品の method で算出しない）。</summary>
+        internal static long PayloadBytes(string unit) => Encoding.UTF8.GetByteCount(PayloadText(unit));
+
+        // u4 だけは大きくする: 回収の順の test（先に回収する列の 2 つを消して初めて u4 が入る予算）が、installed の directory の大きさで
+        // 「group・u1・u2 のどの 1 つを消しても収まらず、どの 2 つを消せば収まる」を組めるように（directory は payload に加えて単位ごとの
+        // metadata を持つので、payload の差だけでは足りない）。u4 を取る木は回収の順の test の物だけ。
+        private static string PayloadText(string unit) => unit == "u4" ? "payload-u4-" + new string('w', 500) : "payload-" + unit;
 
         internal string Root { get; }
         internal string CacheRoot => Path.Combine(Root, "cache");
@@ -63,20 +93,24 @@ namespace OneStarMaker.Tests.Editor.Build.Units
 
         /// <param name="acquire">cache に取る単位（祖先は自動）。既定は全ての単位（u1 と u2）。</param>
         /// <param name="extra">単位の root に足す entry（既定は無し）。</param>
-        internal static async Task<UnitRegistrationFixture> CreateAsync(IReadOnlyList<string>? acquire = null, IReadOnlyList<ExtraRoot>? extra = null)
+        /// <param name="withU3">boot の直下に独立した単位 u3 を足した木で公開する（既定は足さない）。</param>
+        /// <param name="withPair">u3 に加えて pair・u4・u5 を足した木（<see cref="TreeWithPair"/>）で公開する（既定は足さない）。</param>
+        internal static async Task<UnitRegistrationFixture> CreateAsync(IReadOnlyList<string>? acquire = null, IReadOnlyList<ExtraRoot>? extra = null,
+            bool withU3 = false, bool withPair = false)
         {
             var root = Path.Combine(Path.GetTempPath(), "osm-s44b1-units", Guid.NewGuid().ToString("N").Substring(0, 10));
             var origin = Path.Combine(root, "origin");
             extra ??= Array.Empty<ExtraRoot>();
-            var index = Publish(origin, extra);
+            var tree = TreeFor(withU3, withPair);
+            var index = Publish(origin, extra, tree);
             var sha = ContentDeliveryFiles.Sha256(index);
-            var fixture = new UnitRegistrationFixture(root, sha);
+            var fixture = new UnitRegistrationFixture(root, sha, tree);
             var result = await ContentUnitAcquisition.AcquireAsync(
                 new ContentUnitAcquisitionRequest(Set, Target, UnityVersion, 2, Revision, sha, acquire ?? new[] { "u1", "u2" }, 1024 * 1024),
                 new LocalContentArtifactSource(origin), new[] { new ContentAcquisitionOrigin(ContentOrigins.Directory("o", origin), ContentOriginTrust.AcceptDeclared) },
                 fixture.Store, CancellationToken.None);
             Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), result.Reason);
-            foreach (var (name, _, roots) in Tree)
+            foreach (var (name, _, roots) in tree)
                 fixture.Natives[name] = new OverlayRegistrationFixture.LayerNative(name, fixture.Log)
                 {
                     Root = fixture.NewRoot(Identity(name), roots.Select(x => Entry(x.Key, x.Kind, x.Guid))
@@ -111,7 +145,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         /// <summary>どの単位の登録の予約も gate に残っていないか（単位ごとの削除の許可が取れるか）。</summary>
         internal bool NoReservation()
         {
-            foreach (var (name, _, _) in Tree)
+            foreach (var (name, _, _) in Units)
             {
                 if (!Directory.Exists(UnitRoot(name))) continue;
                 if (!ContentRevisionGate.TryAcquireDelete(Identity(name), Target, Path.Combine(UnitRoot(name), "content"), out var lease, out _)) return false;
@@ -134,21 +168,22 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         }
 
         internal static async Task WithAsync(Func<UnitRegistrationFixture, Task> body, IReadOnlyList<string>? acquire = null,
-            IReadOnlyList<ExtraRoot>? extra = null)
+            IReadOnlyList<ExtraRoot>? extra = null, bool withU3 = false, bool withPair = false)
         {
-            var fixture = await CreateAsync(acquire, extra);
+            var fixture = await CreateAsync(acquire, extra, withU3, withPair);
             try { await body(fixture); }
             finally { await fixture.CleanupAsync(); }
         }
 
         // 単位の公開物（transport.json と content/payload.bin）と索引を取得元の root に書き、索引の bytes を返す。
-        private static byte[] Publish(string origin, IReadOnlyList<ExtraRoot> extra)
+        private static byte[] Publish(string origin, IReadOnlyList<ExtraRoot> extra,
+            (string Name, string Parent, (string Key, BuildContentKind Kind, string Guid)[] Roots)[] tree)
         {
             var units = new List<ContentRevisionIndexUnitFile>();
-            foreach (var (name, parent, roots) in Tree)
+            foreach (var (name, parent, roots) in tree)
             {
                 var identity = Identity(name);
-                var payload = Encoding.UTF8.GetBytes("payload-" + name);
+                var payload = Encoding.UTF8.GetBytes(PayloadText(name));
                 Directory.CreateDirectory(Path.Combine(origin, identity, "content"));
                 File.WriteAllBytes(Path.Combine(origin, identity, "content", "payload.bin"), payload);
                 var manifest = Encoding.UTF8.GetBytes(JsonUtility.ToJson(new ContentTransportManifest

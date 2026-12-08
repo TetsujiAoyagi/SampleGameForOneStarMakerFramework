@@ -309,11 +309,16 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// <para>
         /// 組（<paramref name="units"/>）は呼び手が欠けた分だけを登録の順で渡す（索引の祖先を自動で足さない）。
         /// <paramref name="protectedRevisions"/> は容量の確保で追い出さない単位の identity（組と登録済みの単位）。
+        /// <paramref name="evict"/> が偽なら、容量の確保は installed の content を 1 つも追い出さず、予算に収まらなければ何も消さずに失敗する
+        /// （要求されていない先読みの取得）。<paramref name="reclaimFirst"/> は、追い出す時に今の規則の候補より先に回収する単位の identity
+        /// （同じ供給の先読みが新しく install した未登録の単位）。<paramref name="acquireOrder"/> は、追い出す時の候補の順に使う論理の取得順の
+        /// 単位の identity（この session で要求が初めて取った単位。先頭が最も早い）。どれも組の各単位の install の容量の確保にだけ効く。
         /// </para>
         /// </remarks>
         internal static async Task<ContentUnitLeasedAcquisition> AcquireLeasedAsync(ContentRevisionIndex index, IReadOnlyList<string> units,
             string unityVersion, int rootSchemaVersion, long diskBudgetBytes, IReadOnlyList<string> protectedRevisions,
-            IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken)
+            IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken,
+            bool evict = true, IReadOnlyList<string>? reclaimFirst = null, IReadOnlyList<string>? acquireOrder = null)
         {
             if (index == null || !index.IsValid) throw new ArgumentException("A verified revision index is required.", nameof(index));
             if (units == null || units.Count == 0) throw new ArgumentException("Choose at least one unit.", nameof(units));
@@ -321,7 +326,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             if (origins == null || origins.Any(x => x == null)) throw new ArgumentNullException(nameof(origins));
             if (store == null) throw new ArgumentNullException(nameof(store));
             var run = await AcquireUnitsAsync(index, units, index.ContentSet, index.Target, unityVersion, rootSchemaVersion, diskBudgetBytes,
-                protectedRevisions ?? throw new ArgumentNullException(nameof(protectedRevisions)), origins, store, cancellationToken, null);
+                protectedRevisions ?? throw new ArgumentNullException(nameof(protectedRevisions)), origins, store, cancellationToken, null,
+                evict, reclaimFirst ?? Array.Empty<string>(), acquireOrder ?? Array.Empty<string>());
             if (run.State == ContentUnitAcquisitionState.Acquired)
             {
                 // 組の最後の読み直し（ここでは写しを置かないので、取り終えた直後の読みが最後の読み）。
@@ -358,7 +364,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         // 全ての単位が Acquired・AlreadyInstalled なら Acquired を返すが、これは組の完全さの判定ではない（判定は呼び手の最後の読み直しが持つ）。
         private static async Task<UnitRun> AcquireUnitsAsync(ContentRevisionIndex index, IReadOnlyList<string> selected, string contentSet, string target,
             string unityVersion, int rootSchemaVersion, long diskBudgetBytes, IReadOnlyList<string> protectedRevisions,
-            IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken, SetProgress? meter)
+            IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken, SetProgress? meter,
+            bool evict = true, IReadOnlyList<string>? reclaimFirst = null, IReadOnlyList<string>? acquireOrder = null)
         {
             var started = new List<ContentUnitAcquisitionUnitResult>();
             var anyInstalled = false;
@@ -369,7 +376,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     var name = selected[position];
                     var unit = index.FindUnit(name)!;
                     var result = await ContentAcquisition.AcquireAsync(new ContentAcquisitionRequest(contentSet, target, unityVersion,
-                            rootSchemaVersion, diskBudgetBytes, new ContentPin(unit.Identity, unit.ManifestSha256), protectedRevisions),
+                            rootSchemaVersion, diskBudgetBytes, new ContentPin(unit.Identity, unit.ManifestSha256), protectedRevisions)
+                        {
+                            Evict = evict, ReclaimFirstRevisions = reclaimFirst ?? Array.Empty<string>(),
+                            AcquireOrderRevisions = acquireOrder ?? Array.Empty<string>()
+                        },
                         origins, store, cancellationToken, meter?.ForUnit(position));
                     started.Add(new ContentUnitAcquisitionUnitResult(name, unit.Identity, result));
                     if (result.State == ContentAcquisitionState.Canceled)
