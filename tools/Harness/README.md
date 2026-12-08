@@ -212,6 +212,22 @@ tempまたは保存先が消えた場合、部分変更を示すエラー、未�
 
 SampleGameのContent Directory統合fixtureは、HTTP/local installからsource disposeとserver worker終了までを一つのoperationとして登録してから開始する。TearDownはcancel、task終端の観測、delivery削除の順に進む。10秒のdeadlineで終端を確認できなければdeliveryの絶対pathを残して失敗にし、使用中の資源を強制解放・削除しない。取消要求だけを解放完了とみなさず、未消費のoperation faultとcleanup faultは保持する。独立したfixture/copy/空親のcleanupは引き続き試みる。
 
+## Unity の run を見張る
+
+`tools/Harness/watch-unity-run.ps1` は `tools/run-tests.ps1` を切り離して起動し、結果の XML の完成まで見張って、終わったら要約を 1 回だけ出す。Unity の終わりを確認の繰り返しで待つと、agent は確認のたびに会話の全文を送り直してトークンを使う。agent はこの script を background で動かし、process の終了の通知で再開する（runner そのものは変えない）。
+
+```powershell
+pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter '<run-tests.ps1 の -Filter>' -OutputRoot <空の新しい directory>
+```
+
+- **引数:** `-Filter`・`-WithGraphics` は `run-tests.ps1` へそのまま渡す。`-OutputRoot` は空か無い directory でなければならない（run の directory を 1 つに特定するため）。`-RepoRoot` を省けば script の checkout。`-GraceSeconds`（120）・`-CpuSampleSeconds`（30）・`-PollSeconds`（15）・`-MaxMinutes`（240）は既定のままでよい。`-RunnerScript`・`-UnityProcessName` は test 用の差し替え口。
+- **完成の合図と停止:** 合図は `results.xml` の root（`</test-run>`）が閉じた事。完成の後 `-GraceSeconds` を過ぎても runner が生きていれば、下の停止規則のとおりに止める。自分の run の Unity か（親 PID が runner の pwsh、command line が `<RepoRoot>\unity` を指す、作成時刻が run の開始より後）を CIM で確かめ、CPU 時間を 2 回読み、`Invoke-CimMethod Terminate` で止め、run の directory に `stall-note.json`（止めた時刻・PID・command line・thread 数・CPU 時間の増え方）を残す。確かめられなければ何も止めずに exit 3 で返す（owner へ返す）。
+- **出力:** `<OutputRoot>\watch-summary.json` と、標準出力の 1 行 `WATCH_SUMMARY <JSON>`。欄は `watchExit`・`runDirectory`・`xmlComplete`・`forcedStop`・`stallNote`・`stepStatus`・`stepExitCode`・`counts`・`compileErrors`・`stepFailure`・`nonPassedCases`（`Passed` でない test case の結果と完全名）・`unityAtStart`（開始の時に動いていた Unity）など。runner の標準出力・標準エラーは `<OutputRoot>\runner-stdout.txt`・`runner-stderr.txt`。
+- **終了コード:** 0 は見張りが終わった事で、test の合否ではない（合否は `stepStatus`・`counts`・`nonPassedCases` と XML で読む）。3 は止めるべき Unity を自分の run の物と確かめられなかった（何も止めていない）。4 は `-MaxMinutes` を超えた（何も止めていない）。
+- **読み方:** `forcedStop` が真の run は、step が `passed`・exit 0 でも自然終了の証明ではない（下の停止規則）。XML が完成していれば結果の判定には使える。強制で止めた事は `stall-note.json` を同じ証拠に入れて示す。
+- **呼び手の handle:** script は redirect なし（ShellExecute）で launcher の pwsh を起こし、launcher が runner を子として起こして、runner の標準出力・標準エラーを process の単位で file へ向ける（`run-tests.ps1` は印を `[Console]::Out` へ書くので、pwsh の中の redirect では取れない）。runner と Unity は呼び手の標準出力の handle を継承しないので、exit 3 で Unity が残っても、background の呼び手には script の終了が届く。summary の `launcherPid` はこの launcher、`runnerPid` は runner の pwsh（Unity の親）。
+- offline の test は `pwsh -NoProfile -File tools/Harness/tests/WatchUnityRun.Tests.ps1`（実 Unity を起こさず、fake の runner と止まったままの子の pwsh で、自然終了・強制の停止・確かめられない子・XML の無い run・空でない `-OutputRoot` を確かめる）。
+
 ## Unity終了時の既知native stallと調査の停止規則
 
 Unity 6000.6.0f1で、全EditModeの957件Passed・skip0・観測complete後にnative終了処理が停滞する事象が確認されている。各失敗runの二つのdumpはregister/stackが同じままCPU時間が増加し、停止位置 `Unity.dll+0x37d50c6` は一致PDBで `_mi_page_free_collect+0xc6` に解決した。呼出経路は `_mi_auto_process_done → mi_theap_collect → mi_theap_collect_ex → _mi_page_free_collect`。対象heapの必要bytesがなく、heap破損の起因、double-free、Unity/OSMどちらの関与も未確定である。
