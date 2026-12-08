@@ -132,14 +132,16 @@ function Set-RunSettings([psobject]$Context, [string]$Cache) {
 
 function Save-BuildHistory([psobject]$Context, [string]$Name, [string[]]$Before) {
     # 区間の前後の一覧の差で、区間に作られた build の directory を選び、その file を全て退避する（AC-P3 (d) の layout）。
+    # 証拠の名前は 64 文字までなので、directory は番号で呼び、番号と directory の名前の対応を返り値（case の記録）に残す。
     $root = Join-Path $Context.Roots['X'] $script:buildHistory
     $created = @(Get-ChildNames $root | Where-Object { $Before -notcontains $_ } | Sort-Object)
-    foreach ($directory in $created) {
-        foreach ($file in @(Get-ChildItem -LiteralPath (Join-Path $root $directory) -File -Force)) {
-            [void](Save-Evidence $Context -Name "$Name-buildhistory-$directory-$($file.Name)" -Path $file.FullName)
-        }
+    $saved = @()
+    for ($i = 0; $i -lt $created.Count; $i++) {
+        $files = @(Get-ChildItem -LiteralPath (Join-Path $root $created[$i]) -File -Force | Sort-Object Name)
+        foreach ($file in $files) { [void](Save-Evidence $Context -Name "$Name-bh$i-$($file.Name)" -Path $file.FullName) }
+        $saved += [ordered]@{ prefix="$Name-bh$i-"; directory=$created[$i]; files=@($files | ForEach-Object { $_.Name }) }
     }
-    return $created
+    return $saved
 }
 
 function Save-GameLogs([psobject]$Context, [string]$Name, [DateTime]$SinceUtc) {
@@ -477,9 +479,12 @@ $runLocalEdits = {
         $full = if ([IO.Path]::IsPathRooted($contentPath)) { $contentPath } else { Join-Path $context.Roots['X'] $contentPath }
         $directory = if (Test-Path -LiteralPath $full -PathType Leaf) { Split-Path -Parent $full } else { $full }
         Save-Json $context 'overlay-output-listing.json' (Get-FileListing $directory -Hash)
-        foreach ($file in @(Get-ChildItem -LiteralPath $directory -File -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -eq '.json' })) {
-            [void](Save-Evidence $context -Name "overlay-output-$($file.Name)" -Path $file.FullName)
+        # 証拠の名前は 64 文字までなので番号で呼ぶ（file の相対 path は上の一覧にある。番号は一覧の .json の順）。
+        $jsonFiles = @(Get-ChildItem -LiteralPath $directory -File -Recurse -Force -ErrorAction SilentlyContinue | Where-Object { $_.Extension -eq '.json' } | Sort-Object FullName)
+        for ($i = 0; $i -lt $jsonFiles.Count; $i++) {
+            [void](Save-Evidence $context -Name "overlay-output-$i.json" -Path $jsonFiles[$i].FullName)
         }
+        Save-Json $context 'overlay-output-json-index.json' @($jsonFiles | ForEach-Object { $_.FullName })
     }
     return $summary
 }
