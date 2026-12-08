@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-6。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_PREFETCH` に決めた）
-- status: `Phase C`（B 3 巡目と修正差分のレビュー 3 巡目を終えた。判定 C 2 巡目へ）
+- status: `Phase C`（判定 C 2 巡目を終えた。証拠の監査 2 巡目へ）
 - branch: `claude/content-unit-prefetch`（`develop` の `92964fd6` から切った。PR の base は `develop`）
 - implementation base commit: `92964fd6`（`develop`、2026-12-07。S4-4b-5 のマージの後）
 - implementation head commit: この票を含む commit
@@ -18,10 +18,10 @@
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の登録」の「単位の追加」（先読みと記録）、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7（起動の後の先読みの開始）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（先読みのある Play の待ちの内訳）、program §5.3 と §8 の S4-4b-6 の行
 - Phase A snapshot の取得案内・状態: 不要（A3 の時点に機械向けの期待値 file・合成 fixture の file・script は無い。判定 C の照合 script は「判定 C の offline 実行」で、A3 で凍結するのは §5 の合成の場合 C-1〜C-6 の条件と期待する答え（本文）だけ。判定 C はその本文から合成の record を作って script を一度通してから原記録へ当てる）
 - Phase B result snapshot の取得案内・状態: 未生成（B は stage を使わず、実装は commit で固定した。T1 の生の結果は B の手元の `TestResults` にあり、判定の証拠にはしない。2 巡目・3 巡目も同じ）
-- evidence bundle の取得案内・状態: 判定 C 1 巡目の実行の bundle と判断担当の照合 script はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-judgement-c-run-1`・`content-unit-prefetch-judgement-c-scripts-1`）
+- evidence bundle の取得案内・状態: 判定 C 1 巡目の実行の bundle と判断担当の照合 script はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-judgement-c-run-1`・`content-unit-prefetch-judgement-c-scripts-1`）。判定 C 2 巡目の実行の bundle と判断担当の照合 script もローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-judgement-c-run-2`・`content-unit-prefetch-judgement-c-scripts-2`。scripts-2 は task `content-unit-prefetch` の catalog の上限のため task `content-unit-prefetch-r2` に置いた。§7 の判定 C 2 巡目）
 - C' blind bundle の取得案内・状態: 独立レビュー 1 巡目の blind 入力はローカル固定済み（未昇格。owner の手元の取得案内の置き場、`content-unit-prefetch-independent-review-1`）。証拠の監査 1 巡目の blind packet と判定の bundle の blind 版、監査担当の照合 script はローカル固定済み（未昇格。同じ置き場、`content-unit-prefetch-evidence-audit-1`・`content-unit-prefetch-judgement-c-run-1-blind`・`content-unit-prefetch-evidence-audit-1-result`）
 - 引継ぎ票:
-  - **次の Phase・役割:** 判定 C 2 巡目（進行役が起こす。実行担当 → 判断担当）→ 証拠の監査 2 巡目。B 3 巡目（§6 の「3 巡目」）と修正差分のレビュー 3 巡目（§7、阻害なし）は 2026-12-08 に終えた。AC-F7 (v) の手順・`u4` の大きさ・M-33 の patch の読み方は §7 の DR-3。
+  - **次の Phase・役割:** 証拠の監査 2 巡目（進行役が起こす）。B 3 巡目（§6 の「3 巡目」）、修正差分のレビュー 3 巡目（§7、阻害なし）、判定 C 2 巡目（§7、GO、DR-3 への異議なし）は 2026-12-08 に終えた。AC-F7 (v) の手順・`u4` の大きさ・M-33 の patch の読み方は §7 の DR-3。task `content-unit-prefetch` の catalog は上限に達しているので、2 巡目の新しい stage は task `content-unit-prefetch-r2` に置く（Phase D の task の終了は両方の task で記録する）。
     - Phase A revision 2 は A1・A2（2 観点）・A3 と、外部計画レビュー 1 巡目の統合まで完了した（§5.1）。Q1・Q2 は owner が決めた（§2.9）。
     - 凍結の前に残る問いは無い。
   - **凍結の手順（進行役）:**
@@ -953,6 +953,97 @@ unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentUnitSupply.cs:171:
   - 判定 C の M-33 の patch は、`Acquired` で番号を上書きしない事と、installed でない単位の番号を捨てる掃除を外す事の両方を当てる（片方だけでは振る舞いが変わらない。M-33 の文「前の順を残す」はこの 2 つで初めて起こる）。
 - 理由: 文言どおりの (v) は全ての実装を前提で落とすので、合否を分けない。差し替えた手順で D-10 の revision 2 に従う実装は通り、M-33 は落ちる。差し替えた手順が追加で求める事（検証で落とした `u4` も `Acquired` で順を持つ、前からある `pair` は順を持つ `u4` より先に消える）は D-10 の revision 2 が既に定める性質だけなので、GO になる実装の集合は凍結文の全体（I2・D-10・AC-F7）に照らした集合から変わらない。
 - 異議の出口: 判定 C・証拠の監査は、この読みが凍結条件の意味・合否を変えていることを示せれば異議を出せる。その時は進行役が止まり、Phase A の revision として owner に返す。
+
+### 判定 C 2 巡目（対象 head `5da6ded9`、引き継いだ commit `9b55106e`、2026-12-08）
+
+- 担当: 実行担当と判断担当を別の session にした。判断担当は Claude Opus 5.5 の新しい session（B・動作確認・発見 C・独立レビュー・修正差分のレビュー・1 巡目の判定と同じ系列。`独立性制約あり`。共通の盲点がありうる）。発見 C・独立レビュー・修正差分のレビューの会話は渡されていない。判断担当は Unity を実行していない。
+- 開始の照合: HEAD `9b55106e`（渡された SHA と一致）、作業 tree は clean、branch `claude/content-unit-prefetch`。`9b55106e` と implementation head `5da6ded9` の差は HANDOFF だけ（bundle 2 の `x-machine/diff-stat-implhead-to-handover.txt`）。
+- 結論: **GO**。全ての軸（P・F・O・E・構造・機械検査）が「成り立つ」。戻し先なし。DR-3 への異議なし（DR-1・DR-2 への異議もなし）。
+- 証拠:
+  - 2 巡目の実行担当の bundle 2（112 file、ローカル固定済み（未昇格）。取得案内 `content-unit-prefetch-judgement-c-run-2`）。判断担当は fetch（status passed）し、`files-index.tsv` の 110 file の hash と大きさを照合して不一致 0、余分な file 0。
+  - 1 巡目の実行担当の bundle 1（取得案内 `content-unit-prefetch-judgement-c-run-1`）。fetch（status passed）、294 file の照合で不一致 0。
+  - 1 巡目の判断担当の照合 script（取得案内 `content-unit-prefetch-judgement-c-scripts-1`）。fetch は 2 回とも `status=failed`・`reasonCode=unconfirmed` を返した。取得 operation に落ちた ZIP の sha256 は取得案内の期待 packageSha256 と一致し、展開された `ace1.py`・`synth.py` を使った。
+  - 判断担当の照合 script・合成の record・結果の全文: ローカル固定済み（未昇格。取得案内 `content-unit-prefetch-judgement-c-scripts-2`）。判断担当の `evidence stage` は task `content-unit-prefetch` で 2 回 `unconfirmed` だった（`catalog.json` が 1,048,483 bytes で 1 MiB の上限まで残り 93 bytes。Artifacts README「理由を返さない失敗の原因」の catalog の上限の行）。進行役が [Artifact Storage program](BUILD_SYSTEM_ARTIFACT_STORAGE_PROGRAM.md) の「Evidence task catalogの上限」の運用（新しい taskId で保存し直す）に従い、新しい task `content-unit-prefetch-r2` を立てて同じ 5 file（hash を照合して一致）を stage し、別 process の fetch で読戻し passed。scripts-1 の fetch の `unconfirmed` も同じ原因と読む（取得した ZIP の sha256 は期待値と一致）。
+- (a) 全 EditMode 回帰 1 回（2 巡目。main checkout の `9b55106e`。head との差は HANDOFF だけなので有効）:
+  - XML root `Passed`、total 3600・passed 3524・failed 0・inconclusive 25（全て `SampleGame.Tests.Rendering.Vfx`）・skipped 51。unity.log の `error CS` は 0。
+  - skipped 51 件は `PlayerKindEndToEndTests` 13・`OverlayFromLocalEditsR8Tests` 2・`ContentUnits.*Cases` 16・`PlayerOverlayEndToEndTests` 20 で、名指しの test は含まない（1 巡目と同じ 51 件）。
+  - §6 の 3 つの表の名指しの test は 23 method・38 case が全て、期待した TestCase の数で `Passed`（`ContentUnitPrefetchTests` 27、`ContentUnitPrefetchReclaimOrderTests` 11）。
+  - AC-F3 の 3 class（Demand 33・StartupInstall 12・OverlayStartup 12）、§5 の revision 2 の起点の `PlayEntryUnitTransactionTests` 13・`ContentUnitAcquireStepTests` 18、`OneStarMaker.Tests.BuildContent.Distribution` 458、明示の `Evict` を使う `BuildContentDirectoryIntegrationTests` 1 も全て `Passed`。
+  - step は `status=failed`・`exitCode=1`。失敗の文は「Inconclusive のテストがあります」だけ（`-nographics` の VFX。既知の受容）。XML の完成の後に Unity が終了の stall に入り、見張りの script が停止規則で CIM Terminate した（強制終了。`stall-note.json`）。XML が完成しているので答えは変わらない（§2.7）。
+- (b) M の patch（2 巡目。捨てる detached worktree、`5da6ded9`）:
+  - 共用の基準 run: step passed、XML `Passed` 14/14、compile error 0。
+  - 8 件はどれも製品の code だけを変え（M-25 は `ContentUnitSupplyRecords.cs`、他は `ContentUnitSupply.cs`）、`applied.diff` は保存した patch と bytes が同じで、compile error 0。どの run の Unity も自分で終わった。判断担当は各 patch を M の文と照らし、文の誤りを作る形と読んだ。
+  - 名指しの test は全て `Failed`。対照の TestCase は `Passed`:
+    - M-24: `N.AUnitAFailedRequestAcquired_IsNotReclaimedAsPrefetched(True)` が `Failed`（:710 ← :648）。`(False)` は `Passed`。
+    - M-25: `N.AFailureTextWithLineBreaks_IsLoggedOnOneLine` が `Failed`（:682）。
+    - M-26: `R.PromotedUnits_AreReclaimedInTheRequestOrder_NotThePrefetchInstallOrder(True)` が `Failed`（:63。期待 `pair`、実際は `group`）。`(False)` は `Passed`。
+    - M-27: `R.OrdinaryAcquisitionsInTheBatch_AreOrderedAfterThePromotedUnit(True)` が `Failed`（:93。期待 `group`、実際は `u1`）。`(False)` は `Passed`。
+    - M-28: `R.PreexistingUnits_AreNotPromoted_AndGoBeforeTheSessionEntries(False)`・`(True)` が `Failed`（:125）。
+    - M-31: `R.UnitsTheRequestDidNotReach_StayPrefetched_AndAreReclaimedFirst` が `Failed`（:255。期待 `group`・`u1`、実際は `group`・`u2`）。
+    - M-32: `R.ALaterReuse_DoesNotRenewTheOrder(False)`・`(True)` が `Failed`（:156）。
+    - M-33: `R.AUnitAcquiredAgainAfterItsReclaim_TakesANewOrder(False)`・`(True)` が `Failed`（:204。期待 `u4`、実際は `group`）。DR-3 のとおり 2 か所を当てた。
+- 1 巡目の M 12 件（M-1・3・4・6・7・8・9・13・15・18・20・22）を最終 head へ再利用した。根拠:
+  - 1 巡目の 1 件ずつの run（15 run）を読み直し、どれも XML total 1・名指しの test が `Failed`・compile error 0（基準 run は 24/24 `Passed`）。
+  - `289d2c99..5da6ded9` の製品の差分は次の 5 つで、どれも要求の組の取得の後か、追い出しの候補の順か、`Failed` の行の文字だけに効く。
+    1. `ContentUnitSupply.RunBatchAsync` の取得の後で、先読みの記録から外す処理と論理の取得順の付与・掃除。
+    2. 要求の組の取得の要求へ順の列を運ぶ処理（取得の要求 → install の要求 → `EnsureCapacityUnsafe` → `MakeRoom`）。
+    3. `ContentEvictionPolicy.Select` の順の列の引数（既定は空で今の答え）。
+    4. `FormatLog` の `failure=` の CR・LF の書き換え。
+    5. class の remarks。
+  - 先読みの仕事の選び方、worker・停止・lease、段の時刻、log の渡し、`StartPrefetch`・initializer は変わっていない（`ContentUnitSupply.cs` の hunk は :46・:69・:402 の 3 つだけ）。
+  - test の側: `ContentUnitPrefetchTests.cs` の差分は :598 より後の追加と `ExpectedLine` の改行の書き換えだけで、1 巡目の 24 case の行と殺す assert の行は変わらない。fixture の `TreeFor`・`PayloadText` の変更は `withPair` の木（`u4`）にだけ効き、harness の `withPair` は既定 false なので、1 巡目の test の組み立ては同じ。
+  - 1 巡目の 12 の patch を `5da6ded9` に一時 index で当てると、11 件はそのまま当たる。M-22 は呼び出しの行（`acquireOrder:` の引数が増えた）で当たらないが、意味は最終 head でも同じ:
+    - AC-F6 (b) の test（:427-465）では `SceneU3` が最初の要求の組で、その時の論理の取得順は空、先読みの記録は `{group}` で、1 巡目の head と同じ。
+    - 先に回収する列を空にすると、候補は今の規則（`installedUtc` の古い順）になり、前からあった `u2` が先に消えて :461 の assert が落ちる。
+  - 最終 head の全回帰で 27 case が全て `Passed`（M を当てない基準）。
+  - 再利用で残る差: 1 巡目の M の run は `289d2c99` の code に当てた物で、最終 head では流していない（M-22 は code の経路で読んだ）。
+- (c) 実機の case E: 取り直していない（§0・§5）。1 巡目の `r20261207-jc1`（対象 head `289d2c99`。driver の `base/*/before.head.txt` が `289d2c99`）を最終 head `5da6ded9` の証拠に使った。
+  - 有効と読む根拠: `289d2c99..5da6ded9` に `tools/`・`unity/Assets/SampleGame/`・`Scripts/Runtime/Bootstrap/` の変更は無い（driver `tools/s44b6-samplegame-prefetch.ps1` の sha256 は両方で同じ）。製品の差分は上の 5 つで、case E が観測する経路で効くのは要求の組の取得の後の記録の処理だけ。その処理は追い出しの答えにしか影響せず、`Succeeded` の行の欄と値を変えない。その処理は最終 head の全回帰の要求の組の test（Demand・PlayEntryUnitTransaction 等）で例外なく通っている。
+  - case E の前提が変わらない事: 空の cache（記録の AC-E1 (h)、E2 の前の listing の file 0）。予算 10 GiB（`5da6ded9` の driver :108 `budget=10737418240`）。追い出しは起きない（E1 の 4 単位の transport.json の size の和は 9,093,620 bytes で、予算より十分小さい。`MakeRoom` は必要量が予算以下なら候補を作らない）。
+  - 照合 script: 1 巡目の `ace1.py`・`synth.py` を再利用した（sha256 は scripts-1 の物と同じ）。`synth.py` で作り直した C-1〜C-6 は scripts-1 の合成の record と同じ bytes。C-1〜C-6 に当てると 6/6 で凍結の期待と一致した（C-1 成り立つ、C-2 は (a)(b)、C-3 は (a)、C-4 は (c)、C-5 は (e)、C-6 は (a)(b) で成り立たない）。その後に原記録へ当てた。
+  - 原記録で AC-E1 (a)〜(h) を全て満たした:
+    - (a) 初回 Scene [18] の後に、[19] `InGameScene`・[21] `Season_Spring` の `Prefetch Succeeded`。他の先読みの行は無い。
+    - (b) `deliveredBytes` 1,245,188・5,393,110 が transport.json の和と一致。
+    - (c) 境 0..21 に `Request` 0。
+    - (d) `InGameSession`・`Spring_Cell_0_4` が Stable。
+    - (e) [22]・[23] が `Succeeded`・`deliveredBytes=0`、単位の和集合は `InGameScene`・`Season_Spring`、段の欄は全て値あり。
+    - (f) 0/0/0。
+    - (g) identity が `20261207T160632933Z-3a06a45c….u.Season_Spring`。
+    - (h) cache の listing は空。
+    - 先読みの待ちは `timedOut=false`。
+- 構造（§2.7 の構造の行）:
+  - 発見 C 1 巡目（`289d2c99`）は、AC-O2、D-1〜D-10（revision 1）の形、M-2 :52・M-5 :225・:228・M-7 :54・:64・M-10 :57・:98・:121・M-12（構造）を記録した。最終 head までの差分は、これらの code と test の行に届かない（上の hunk の範囲）。
+  - 修正差分のレビュー 2 巡目は、DR-2 の修正（:423-424 の当時の行）と M-24 :648・M-25 :682 を記録した。3 巡目（`ff04ee25..5da6ded9`）は、revision 2 の照合の項目と M-26・27・28・29・31・32・33 の殺す assert を記録した。この 3 つの記録で §2.7 の構造の行の各項目が揃う。
+  - 判断担当が head で流し直した物:
+    - AC-O2 の検索: `StartPrefetch(` の呼び手は `AbstractApplicationInitializer.cs` :513、供給の口の呼び手は `ContentUnitStartup.cs` :399 の各 1 か所。供給の口の定義は remarks の追加で :171 → :179 に動いた。
+    - 論理の取得順は `ContentUnitSupply` の instance の field（:78-79）だけに持ち、渡すのは要求の組の取得（:419・:423）だけ。先読みの仕事は `evict: false`・順の列なし。明示の `Evict`（`ContentCacheStore.cs` :187）と単位の写しの確保（`ContentCacheStore.Units.cs` :40・:115）は列を渡さない。
+    - 番号は `result.Units` の単位ごとに付ける（:430-435）。組に 1 つの番号を付ける形は無い。
+    - `installedUtc` を書くのは新しい install（`ContentInstaller.cs` :80）だけ（M-29 の構造）。
+    - `ContentEvictionPolicy` は field を持たない。順を持つ entry は `Rank` が先の鍵なので、時計を読まない（時計は順を持たない entry だけを並べる）。
+- 機械検査（`5da6ded9` の worktree）: `contract-audit` exit 0（errors 0・warnings 0、検査 1〜9）。`docs-audit` exit 0（errors 0、warnings 3 件は検査 3 の「§7・§8 が両方埋まっている」の通知。本書と他の 2 つの HANDOFF）。
+- 軸ごとの答え（§2.7）:
+
+| 軸 | 答え | 根拠 |
+|---|---|---|
+| P・F・O（offline） | 成り立つ | §6 の表の全ての小項目に test の完全名がある。最終 head の全回帰でその 38 case が全て `Passed`。判定 C の列の M 20 件は全て名指しの test が `Failed`（M-24〜M-33 の 8 件は最終 head で流した。M-1〜M-22 の 12 件は 1 巡目の run を上の根拠で再利用） |
+| E（実機） | 成り立つ | 1 巡目の case E の記録が AC-E1 (a)〜(h) を全て満たす（照合 script は C-1〜C-6 で 6/6 の後に原記録へ）。最終 head への再利用の根拠と前提（空の cache、予算 10 GiB、追い出しなし）は上 |
+| 構造 | 成り立つ | 発見 C 1 巡目と修正差分のレビュー 2・3 巡目の記録が各項目を満たし、各 M の殺す assert の完全名と行がある。判断担当が head で主な項目を流し直し、記録と一致 |
+| 機械検査 | 成り立つ | `contract-audit`・`docs-audit` とも exit 0・errors 0 |
+
+- DR-3 への異議: なし。理由:
+  - (1) 凍結した (v) の手順は、`SceneU3` の成功で `u3` が登録されて保護に入った後に、`group` の取り直しの確保が `pair` を消すしかない。そのため最後の `SceneU2` が `pair` を消す期待はどの実装でも満たせない（判断担当も式を辿って確かめた）。合否を分けない。
+  - (2) 差し替えた手順が実装に求める事は、どれも D-10 の revision 2 が既に定める性質である。検証で落とした `u4` は `Acquired` なので順を持つ。前からある `pair` は順を持たず、session の entry より先に回収される。取り直した `group` は新しい番号を持つ。test は予算の両側の前提を各段で assert している（:174-186）。
+  - (3) `u4` の payload の数値の条件は、test の組み立ての手段の文である。実際の payload は 511 bytes で、文言の「小さい 2 つの和より小さい」を満たさない。それでも AC-F8 の両側の前提（directory の大きさで、どの 1 つを消しても収まらず、どの 2 つを消せば収まる）は test が assert しており（:252-253）、製品の実装の合否を変えない。
+  - (4) M-33 の 2 か所の patch: 掃除（:447）が回収した単位の番号を消すので、「上書きしない」だけでは取り直しの時に残る番号が無く、振る舞いが変わらない。2 か所で初めて文の誤りになる。
+  - 以上から、GO になる実装の集合は凍結文の全体に照らした集合から変わらない。
+- 取り直しの範囲（flow.md の「取り直し」）: 最終 head で (a) 全回帰と (b) 8 件の M を取り直した。1 巡目の case E と M 12 件は上の根拠で再利用した。この範囲は §0・§5 の指定のとおり。
+- 判定しない観測（Phase D で報告。1 巡目の記録の値で、対象 head は `289d2c99`）: 初回 Scene → 2 つ目の先読みは約 2.86 秒、開始の操作 → 季節に入る要求の組の log は約 2.94 秒、`Spring_Cell_0_4` の Stable は約 4.54 秒以内。この case は先読みが済んでから操作するので、普段の Play で何秒縮むかと、直後に操作した時に遅くならないかは示さない。
+- 残存リスク（担当の記録）:
+  - M の検査は、patch の 1 つの形が名指しの test で落ちる事を示すだけ。M-28 は文の前半の形（前からあった単位にも順を付ける）だけを流した。後半の形（session の entry を前からある entry より前に置く）は流していない（(iii) の :125 で落ちると code の上で読んだ）。M-20 の「`MakeRoom` が引数を無視する」形も流していない（1 巡目と同じ）。
+  - M-1〜M-22 の 12 件と case E は `289d2c99` の run の再利用。M-22 は patch が最終 head に当たらず、code の経路で有効と読んだ。
+  - scripts-1 の fetch が `unconfirmed` を返した（ZIP の hash は期待と一致）。
+  - 回収の列の削除が lease で拒まれた時の量は test していない（I2 の非-2。保証の外）。
+
 
 ## 8. Phase C'
 
