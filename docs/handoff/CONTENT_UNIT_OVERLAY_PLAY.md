@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-8。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_OVERLAY_PLAY` に決めた）
-- status: `B`（Phase A revision 1 を凍結。次は Phase B）
+- status: `A`（Phase B が「A 再開」の事実で止まった。D-2 の probe の要求の口が asmdef の参照の追加なしに compile できない。§6）
 - branch: `claude/content-unit-overlay-play`（`develop` の `abad2229` から切った。PR の base は `develop`）
 - implementation base commit: `abad2229`（`develop`、2026-12-08。S4-4b-6 の harvest と Harness の watcher のマージの後）
 - implementation head commit: `未固定`
@@ -20,8 +20,10 @@
 - evidence bundle の取得案内・状態: 未生成。Evidence の task は新しい taskId `content-unit-overlay-play` で始める（前のスライスの `content-unit-prefetch-r2` は catalog が上限 1 MiB の手前の約 996 KB で、使い回さない。owner の申し送り、2026-12-08）
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - **次の Phase・役割:** Phase B（実装）→ 動作確認 → 発見 C → 判定 C。`risk: normal` なので独立レビューと証拠の監査は省く（§5）。**進行役**（orchestrator）が担当を CLI で起こして回し、各 Phase の記録を本書と PR #252 に残す（owner は答えられない、2026-12-08）。Phase D（マージの判断）は owner が行うので、進行役は判定 C の記録と PR の状態ブロックの更新で止まる。
-  - **引き継ぐ commit:** この票を含む commit（A3 凍結版。SHA は進行役の起動指示と PR #252 の状態ブロックの `引き継ぐ commit` 行で渡す）。implementation base `abad2229`。implementation head は §0 の欄（`未固定`）。
+  - **Phase B の停止（2026-12-08、B の出口で書き換え）:** B は §4 の順の (1)(2)（D-1 と AC-U1）を実装して T0・T1 を流し、(3) probe の `RequestScene` で止まった。D-2 は probe が `SceneDirector.AddScene` を呼んで待たずに続きを付ける形だが、probe の asmdef（`SampleGame.DependOnAll.Editor`）は UniTask を参照せず、`AddScene` の呼び出しが CS0012 で compile できない（§6 に一次の観測）。asmdef の参照を足さず（AC-X1、AGENTS.md）、reflection を置かず（AC-X1）、§3 の外の file に責務を足さずに D-2 を満たす経路が無いので、[新しい事実の分類](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#新しい事実の分類)の「A 再開」（計画外の依存。asmdef を含む）に当たる。(4) patch・(5) driver・動作確認は行っていない。
+  - **次の Phase・役割:** **進行役**が Phase A へ戻す（revision 2 で、probe が Scene を要求する口の依存を決める。§6 の「Phase A へ戻す事実」）。凍結の後は Phase B（§4 の (3) から）→ 動作確認 → 発見 C → 判定 C で、`risk: normal` なので独立レビューと証拠の監査は省く（§5）。Phase D（マージの判断）は owner が行う。
+  - **引き継ぐ commit:** この票を含む commit（B の停止の記録。SHA は B の起動指示を出した進行役へ最終メッセージで渡す）。implementation base `abad2229`。implementation head は §0 の欄（`未固定`。この commit は D-1 と AC-U1 だけの途中の実装で、レビューの対象に固定しない）。
+  - **以下は A3 凍結版の票（revision 1 の進行の手順。revision 2 の凍結で書き換える）:**
   - **読む範囲:** 進行役は §0・§2・§3・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md)、[Harness README](../../tools/Harness/README.md) の実機の検証の scenario と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
     1. 開始の照合: 渡された SHA と HEAD が一致し、作業 tree が clean で、branch が `claude/content-unit-overlay-play`。PR #252 の状態ブロックの `引き継ぐ commit` が同じ SHA。§0 の A3 凍結記録・対象 revision・票の次担当 B を確かめる。他の `Unity.exe` が動いていないか CIM で確かめ、動いていれば記録して終わるまで待つ（人や他の session の Unity を止めない）。
@@ -361,11 +363,44 @@
 
 ## 6. Phase B 実装結果
 
-未着手
+- 開始の照合（2026-12-08）: 渡された SHA `79fd803c` と HEAD が一致、作業 tree は clean、branch `claude/content-unit-overlay-play`。PR #252 の状態ブロックの `引き継ぐ commit` も `79fd803c`。§0 に A3 凍結記録（revision 1）と票の次担当 B がある。implementation head 欄は `未固定`。他の `Unity.exe` は無かった（CIM）。
+- 実装（§4 の (1)(2)。差分は §3 の file だけ）:
+  - `ContentUnitStartup.EnsureSnapshotUnitsAsync(session, identities, representation, token)`: 単位の session でなければ空を返す。供給が無ければ `InvalidOperationException`。identity ごとに `ContentRevisionIndex.FindUnitOf(Scene, identity, representation)` で単位を引き（表現の fallback は索引の答えのまま: その表現の entry が無ければ Full。loader の単位の供給元 `RegisteredUnitsProvider` :83 と同じ呼び方）、登録済みでない物を索引の順（`ContentRevisionIndex.Units`）に重複なく `EnsureRegisteredAsync` で待つ。返り値はその名前の列（祖先と登録済みを含まない）。例外は握らない。
+  - `ContentUnitStartup.FormatSnapshotUnits(session, identities, representation, ensured)`: `[AppInit] Editor play snapshot units: ensured=<, で連ねた名前、無ければ -> skipped=<索引に無い identity の数>`。skipped の数え方は上と同じ引き方。
+  - `AbstractApplicationInitializer`: `RequestsSnapshotScenes` の分岐の中、`intake-editor-snapshots` の前に、`_contentDirectorySession?.VerifiedUnits != null` の時だけ段 `ensure-snapshot-units` を置き、`snapshotPlan.Requested` の identity と `sceneVariant`（SceneDirector の要求と同じ表現。`_contentDirectoryConfiguration.Representation`）で上の関数を await してから、1 行を `Debug.Log` で出す。取り込みと要求の段の中身は変えていない。
+  - `ContentUnitStartupSnapshotUnitsTests`（新規）: 下の表。
+- HANDOFF との差（B 適応。条件の合否は変えない）:
+  - **関数の引数に表現を足した。** D-1 は「起動の設定の表現で引く」と定め、§3 の名前は `EnsureSnapshotUnitsAsync(session, identities, token)` だった。session は起動の設定の表現を持たないので、initializer が `sceneVariant` を渡す。
+  - **AC-U1 (b) の字面の順と返り値は、test の木の実の索引の順で読んだ。** D-1 と AC-U1 (b) の規則は「索引の順」だが、(b) の字面（登録の列 `Group`・`U1`・`U2`、返り値 `[U1, U2]`、並び `U2`・`U1`・`U1` の別・`Boot`）は木の file の順（common, boot, group, u1, u2）を索引の順と見ていた。索引は単位を深さ → 名前の順に並べる（`ContentRevisionIndex.Read` :326。`UnitRegistrationFixture` の `TreeWithPair` の doc comment の順もこの規則）ので、test の木の索引の順は common, boot, group, u2, u1 である。字面の並びでは索引の順（u2 → u1）と並びの順が同じになり、(b) の目的（並びの順に揃える実装を殺す）が成り立たない。そこで (b) の並びを `SceneU1`・`SceneU1b`・`SceneU2`・`Boot` にし（並びは u1 → u2、索引は u2 → u1）、期待を登録の列 `u2`・`group`・`u1`、返り値 `[u2, u1]`、供給の組 `u2` と `group,u1` にした。並びの順に揃える実装は登録の列が `group`・`u1`・`u2`、返り値が `[u1, u2]` になって落ちる。§2 は変えていない（判定 C はこの読みを凍結版の規則「索引の順」と照らして確かめる）。
+  - **AC-U1 の fixture の単位の名前は小文字**（`common`・`boot`・`group`・`u1`・`u2`。Scene の key は `Boot`・`SceneU1`・`SceneU2`）。`ExtraRoot` で `u1` に `SceneU1b`（Full）、`u2` に `SceneU2Low`（`Low` だけ）を足した。
+- AC の小項目 → test の完全名 → 名指しの M を殺す assert（T1 の XML で全て `Passed`）:
+
+  | AC | test の完全名（`OneStarMaker.Tests.Editor.Build.Units.ContentUnitStartupSnapshotUnitsTests.`） | 名指しの M を殺す assert |
+  |---|---|---|
+  | (a) | `EnsuresTheUnitsOfTheCopiedScenesInIndexOrder("SceneU1","group register,u1 register","u1","group,u1")` | M-1: 1 つ目の assert（登録の列が空で落ちる）。M-2: 先頭の identity の単位だけを揃える形はこの case では通る（identity が 1 つ）ので下の (b) で殺す |
+  | (b) | `EnsuresTheUnitsOfTheCopiedScenesInIndexOrder("SceneU1,SceneU1b,SceneU2,Boot","u2 register,group register,u1 register","u2,u1","u2\|group,u1")` | M-1: 登録の列の assert。M-2（先頭の 1 つの単位だけ）: 登録の列が `group`・`u1` だけで落ちる。M-3（重複を除かない）: 返り値の assert（`[u1, u1, u2]` 等）と「同じ単位を 2 回取らない」の assert。ただし重複を除かずに呼ぶ前ごとに登録済みを確かめ直す形は、2 回目が `EnsureRegisteredAsync` の登録済みの即時の return で何もしないので挙動が同じで、殺せない（欠けとしての害も無い） |
+  | (c) | `SkipsIdentitiesTheIndexDoesNotHave` | M-5: 呼び出しが投げて test が落ちる（例外の assert でなく test の失敗） |
+  | (d) | `SupplyFailure_Throws` | M-4: `CatchAsync<ContentUnitSupplyException>` の「the call succeeded」の `Assert.Fail` |
+  | (e) | `DoesNothingWithoutAUnitSession` | M-6: 呼び出しが投げて test が落ちる |
+  | (f) | `UsesTheConfiguredRepresentation` | M-11: 登録の列の assert（Full で引くと `SceneU2Low` を飛ばし、登録の列が空） |
+  | (g) | `UnitSessionWithoutSupply_Throws` | — |
+
+  - M-7・M-8・M-9・M-10 は構造（発見 C）。M-8 は全回帰の既存の snapshot の test も見る。
+- T0: `pwsh tools/contract-audit.ps1` は `errors=0 warnings=0`（checks 1〜9）。`pwsh tools/docs-audit.ps1` は規則 1・2 の違反なし、Warning 2 件は既存の `DEBUG_COMMAND_VISION.md`・`PLAY_CONTENT_RESOLUTION_PROGRAM.md`（本スライスの file でない）。新しい・編集した `.cs` 3 本の先頭に `#nullable enable`、`record` なし。asmdef の変更なし。
+- T1（§5 の起点 filter をそのまま。`tools/Harness/watch-unity-run.ps1` 越しに `run-tests.ps1` を 1 回、main checkout、2026-12-08 08:55〜08:58 UTC）: XML は total 112・passed 112・failed 0・inconclusive 0、compile error 0、step `passed`・exit 0。新しい test 7 件（上の表の TestCase ごと）は全て `Passed`。XML の完成の後に既知の Unity の終了 stall が起き、watcher が 120 秒の猶予の後に `Terminate` で止めた（`forcedStop=true`、`stall-note.json` あり）。B の確かめとしてだけ記録し、判定の入力にしない。原出力は session の scratchpad に置き、Evidence に保存していない。
+- **Phase A へ戻す事実（§4 の (3) で止まった）:**
+  - D-2 は probe の `RequestScene` が `AppInitializer.CurrentSceneDirector` の public の `AddScene` を呼び、待たずに続きを付け（`Forget`）、要求の終わり（`Succeeded`・`Faulted`・`Canceled`）を記録する形である。`AddScene` は戻り値が `UniTask`、引数 `afterOnLoadedTask` が `Func<UniTask>?` で、probe の asmdef `SampleGame.DependOnAll.Editor` の `references` に `UniTask` が無い（`R3.dll` は自動参照の precompiled で使える）。
+  - 一次の観測: base の `Library/ScriptAssemblies` の `OneStarMaker.Runtime.dll`・`OneStarMaker.Foundation.dll` を参照する scratch の C# project で `d.AddScene("Title", null, CancellationToken.None);` を compile すると `error CS0012: 型 'UniTask' は、参照されていないアセンブリに定義されています`。同じ project に `UniTask.dll` の参照だけを足すと成功（警告 0・エラー 0）。
+  - D-2 を変えずに満たす経路を探した: `SceneDirector` と `SceneDirectorStreamingBackend` の Scene を足す公開の口は全て UniTask を返す。SampleGame の Runtime に UniTask を使わない Scene の要求の口は無い（`AddScene` の呼び手は製品と game の流れだけ）。前の driver（`tools/s43a-local-origin.ps1` :79-95）は reflection で `AddScene` を呼んでおり、本スライスは driver と probe の reflection を禁じた（AC-X1）。
+  - 分類: 「A 再開」（凍結済み条件を満たすのに計画外の依存（asmdef を含む）の変更が要る）。asmdef の参照の追加は AGENTS.md で設計判断であり、AC-X1 も「asmdef の参照の追加なし」と定める。B の側で選べる形（probe の asmdef に `UniTask` を足す、Scene の要求の口を §3 の外の SampleGame の Runtime に置く、`AddScene` を driver の eval に移して probe を要求の記録の口だけにする）はどれも §3 の責務マップか AC-X1・§2.7 の構造の軸（probe の追加は 2 method）を変えるので、B では選ばない。
+  - B の推奨（Phase A の判断の材料。決定ではない）: probe の asmdef `SampleGame.DependOnAll.Editor` の `references` に `UniTask` を 1 つ足す形が最も小さい。依存の向き（Game → Framework、SampleGame の Editor → 第三者の package）は変わらず、D-2 の probe の形（2 method、reflection なし）と §2.7 の判定の表を変えずに済む。AC-X1 の「asmdef の参照の追加なし」と §3 の asmdef の行を revision 2 で書き換えることになる。
+- 未実行: §4 の (3) probe の 2 method、(4) patch `overlay-script.patch`、(5) driver `tools/s44b8-samplegame-overlay-play.ps1`、(8) 動作確認（E1〜E6）。D-1 の段の実機の観測（AC-O1 (c)）も無い。Editor の窓のある compile の確認は行っていない（T1 の batch の compile が通った）。
+- implementation head commit: `未固定`（この commit は D-1 と AC-U1 だけの途中の実装。revision 2 の凍結の後に B が続きを実装し、出口で固定する）
+- Phase B 担当・モデル・ベンダー: Anthropic Claude Opus（進行役が CLI で起こした B の session。Phase A の session とは別）
 
 ### 動作確認
 
-未着手
+- 未実施（理由: Phase B が §4 の (3) で「A 再開」の事実で止まり、検証経路の driver・probe・patch が無い。担当: revision 2 の凍結の後の Phase B の session）
 
 ## 7. Phase C
 

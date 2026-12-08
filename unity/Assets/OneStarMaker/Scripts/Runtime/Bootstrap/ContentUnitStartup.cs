@@ -400,6 +400,63 @@ namespace OneStarMaker.Runtime
             catch (Exception ex) { UnityEngine.Debug.LogWarning("[ContentUnits] The prefetch could not start: " + ex.Message); }
         }
 
+        /// <summary>
+        /// Editor の Play の複製（開いている Scene の写し）を要求する前に、複製の Scene の entry を持つ単位（索引の答え）を供給で登録する。
+        /// <para>
+        /// 複製の load は loader の準備（単位の供給元の <c>PrepareAsync</c>）を通らないが、Scene の付随 asset の読みは「Scene の単位は準備で
+        /// 登録済み」を前提に供給を通らない。前提を崩すのは複製の経路の方なので、複製の経路の起動がここで前提を満たし直す。
+        /// 起動は複製の物理の load（取り込み）より前に呼び、完了を待ってから取り込みへ進む（複製を load する前に失敗すれば、片付ける複製が無い）。
+        /// </para>
+        /// </summary>
+        /// <param name="identities">要求する複製の Scene の identity（宣言の並び順）。</param>
+        /// <param name="representation">起動の設定の表現（SceneDirector の要求と同じ値）。その表現の entry が無ければ Full で引く（索引の fallback）。</param>
+        /// <returns>この呼び出しが揃えた単位（呼んだ時点で登録済みでなかった物）の名前を索引の順に重複なく。祖先は含めない（供給が足す）。</returns>
+        /// <remarks>
+        /// 単位の session でなければ何もしない（目的 build・directory の path の起動を変えない）。索引に無い identity（base に無い新しい Scene の
+        /// 複製）は飛ばす。単位の session なのに供給が無い時は <see cref="InvalidOperationException"/>。供給の失敗は握らずにそのまま投げる
+        /// （起動の失敗にし、単位だけの複製なしの Play へやり直さない）。
+        /// </remarks>
+        internal static async UniTask<IReadOnlyList<string>> EnsureSnapshotUnitsAsync(ContentDirectorySession session, IReadOnlyList<string> identities,
+            string? representation, CancellationToken cancellationToken)
+        {
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            if (identities == null) throw new ArgumentNullException(nameof(identities));
+            var units = session.VerifiedUnits;
+            if (units == null) return Array.Empty<string>();
+            var supply = session.Supply ?? throw new InvalidOperationException(
+                "The content directory session is a revision divided into units but has no unit supply to register the units of the play snapshot scenes.");
+            var wanted = new HashSet<string>(StringComparer.Ordinal);
+            foreach (var identity in identities)
+            {
+                var unit = UnitOfSnapshotScene(units.Index, identity, representation);
+                if (unit != null && !session.HasUnit(unit)) wanted.Add(unit);
+            }
+            // 索引の順（親が子より先）。並びの順で足さない: 揃える順を宣言の並びに依らせない。
+            var ordered = units.Index.Units.Select(x => x.Name).Where(wanted.Contains).ToArray();
+            foreach (var unit in ordered)
+                await supply.EnsureRegisteredAsync(unit, cancellationToken);
+            return Array.AsReadOnly(ordered);
+        }
+
+        /// <summary>
+        /// 複製の単位を揃えた段の 1 行（<c>[AppInit] Editor play snapshot units: ensured=&lt;名前の列、無ければ -&gt; skipped=&lt;索引に無い identity の数&gt;</c>）。
+        /// 複製の要求の行は要求の中の祖先の load の後に出るので、揃える段が取り込みと要求より前に走ったことはこの行の位置で読む。
+        /// </summary>
+        internal static string FormatSnapshotUnits(ContentDirectorySession session, IReadOnlyList<string> identities, string? representation,
+            IReadOnlyList<string> ensured)
+        {
+            if (session == null) throw new ArgumentNullException(nameof(session));
+            if (identities == null) throw new ArgumentNullException(nameof(identities));
+            if (ensured == null) throw new ArgumentNullException(nameof(ensured));
+            var index = session.VerifiedUnits?.Index ?? throw new ArgumentException("The session is not a unit session.", nameof(session));
+            var skipped = identities.Count(x => UnitOfSnapshotScene(index, x, representation) == null);
+            return "[AppInit] Editor play snapshot units: ensured=" + (ensured.Count == 0 ? "-" : string.Join(",", ensured)) + " skipped=" + skipped;
+        }
+
+        // 複製の Scene の単位は loader の単位の供給元と同じ引き方（Scene の kind、要求の表現、その表現が無ければ Full）で索引に聞く。
+        private static string? UnitOfSnapshotScene(ContentRevisionIndex index, string identity, string? representation)
+            => index.FindUnitOf(BuildContentKind.Scene, identity, representation);
+
         /// <summary>登録に成功した時の 1 行（<c>from=units bootstrap=&lt;名前の列&gt;</c>）。</summary>
         internal static string FormatRegistered(ContentDirectorySession session)
         {
