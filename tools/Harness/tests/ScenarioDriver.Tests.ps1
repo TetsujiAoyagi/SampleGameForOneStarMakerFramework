@@ -283,8 +283,7 @@ try {
         Run 'AC8 AC9 drivers hold only cases and declared evidence' {
             foreach ($driver in @((Join-Path $repoUnderTest 'tools/s42-player-overlay.ps1'), (Join-Path $repoUnderTest 'tools/Harness/scenario-editor-smoke.ps1'),
                     (Join-Path $repoUnderTest 'tools/s43a-local-origin.ps1'), (Join-Path $repoUnderTest 'tools/s43b-lan-origin.ps1'),
-                    (Join-Path $repoUnderTest 'tools/s43c-acquire-triggers.ps1'), (Join-Path $repoUnderTest 'tools/s43d-base-selection.ps1'),
-                    (Join-Path $repoUnderTest 'tools/s44b9-shader-units.ps1'))) {
+                    (Join-Path $repoUnderTest 'tools/s43c-acquire-triggers.ps1'), (Join-Path $repoUnderTest 'tools/s43d-base-selection.ps1'))) {
                 $findings = Get-DriverScanFindings $driver
                 Assert (@($findings).Count -eq 0) "$([IO.Path]::GetFileName($driver)): $(@($findings) -join '; ')"
             }
@@ -307,30 +306,6 @@ try {
             & $smoke -RunId 'd2' -DryRun -Token 'token-0001' *>&1 | Out-Null
             $records = Read-Records (Get-RunRoot $fx 'editor-smoke' 'd2')
             Assert ($LASTEXITCODE -eq 0 -and @($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-end' -and $_.base -ceq 'ok' }).Count -eq 2) "smoke dry-run exit $LASTEXITCODE"
-        }
-
-        Run 'S4-4b-9 the shader units scenario dry-run passes E1, S and Cleanup in order and starts no Unity' {
-            $fx = New-FixtureRepo
-            $place = Join-Path $fx.Fixture 'osm-v'
-            Invoke-Git $fx.Repo @('worktree', 'add', '-q', '--detach', (Join-Path $place 's44b9-X')) | Out-Null
-            $r = Invoke-ScenarioCheckoutOperation -Operation register -Path (Join-Path $place 's44b9-X') -RepoRoot $fx.Repo
-            Assert $r.Ok 'register s44b9-X'
-            $driver = Join-Path $repoUnderTest 'tools/s44b9-shader-units.ps1'
-            $global:LASTEXITCODE = 0
-            & $driver -RunId 'd1' -DryRun *>&1 | Out-Null
-            $code = $LASTEXITCODE
-            $records = Read-Records (Get-RunRoot $fx 's44b9' 'd1')
-            $ends = @($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-end' })
-            $order = ($ends | ForEach-Object { $_.case }) -join ','
-            Assert ($code -eq 0 -and $order -ceq 'E1,S,Cleanup' -and @($ends | Where-Object { $_.base -cne 'ok' }).Count -eq 0) "s44b9 dry-run exit $code order $order"
-            # S の body は 9 process（build と 8 round）を D-3 の順に、完全名の ^…$ の filter で呼ぶ。
-            $s = @($ends | Where-Object { $_.case -ceq 'S' })[0]
-            $names = @($s.body.processes | ForEach-Object { $_.process }) -join ','
-            $tests = @($s.body.processes | ForEach-Object { $_.test })
-            Assert ($names -ceq 'Build,RPE,REP,RBoth,RBothRev,PP,PE,RA,R0' -and $tests[1] -ceq 'OneStarMaker.Tests.Editor.Spikes.ShaderUnits.ShaderUnitRounds.RPE') "s44b9 processes $names"
-            Assert (@($records | Where-Object { $_.Contains('event') -and $_.event -cin 'editor-start', 'batch-start', 'command', 'test-run' }).Count -eq 0) 'dry-run started a process'
-            Assert ((Invoke-Git (Join-Path $place 's44b9-X') @('status', '--porcelain')) -eq $null) 's44b9-X not clean'
-            Assert (-not [IO.Directory]::Exists((Join-Path (Get-RunRoot $fx 's44b9' 'd1') 'evidence'))) 'dry-run saved evidence'
         }
 
         Run 'AC9 the S4-3a scenario dry-run passes every case on prepared checkouts and starts no Unity' {
