@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（スパイク。[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-9。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_SHADER_RENDER` に決めた）
-- status: `B`（Phase A は revision 1 で凍結。次は Phase B）
+- status: `C`（Phase B と動作確認を終えた。次は実行担当）
 - branch: `claude/content-unit-shader-render`（`develop` の `7925ed8c` から切った。PR の base は `develop`）
 - implementation base commit: `7925ed8c`（`develop`、2026-12-08。S4-4b-8 のマージの後）
-- implementation head commit: `未固定`
+- implementation head commit: `8daf785c268ab02da73c817be3403057b713d167`
 - A3 凍結記録: 承認者 owner（root）、2026-12-09、対象 Phase A revision 1（外部計画レビュー 2 巡目の整合 3 点を入れた本文。§5.1）。根拠: 外部計画レビュー 2 巡目の「新規の阻害なし」と、owner の会話の「コメント来たので確認して / それから凍結しよ」。凍結版の commit はこの記録を含む commit（SHA は票の外で渡す）
 - risk: `normal`（program の行のまま。§2.3 の D-8）
 - owner: root（依頼者）
@@ -16,10 +16,11 @@
 - expires: 2027-01-31、または Phase D で harvest・削除した時点
 - harvest to: [実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（新しい節「単位の間で id が同じで bytes の違う shader（Editor、6000.6.9f1）」と、「SampleGame を単位に分けて出し、Play ボタンで遊ぶ」の「複製と同じ path」の読みの訂正）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の登録」の「保証しないこと」（答えが保証の範囲を変える時だけ）、[18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「単位に分けた build」の「配布での共有の意味」（同上）、[Harness README](../../tools/Harness/README.md)「実機の検証の scenario」（`Invoke-ScenarioTests -WithGraphics`）、program §8 の S4-4b-9 の行・§5.3 の結論・移送の項
 - Phase A snapshot の取得案内・状態: 不要（A3 凍結 script・機械向けの期待値 file を置かない。答えは判断担当が凍結版の §2.5 の規則で生の記録から導く）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 不要（スパイクの工程。判定の入力は実行担当の evidence bundle。動作確認の生の記録は B の手元の driver の run root（RunId `opcheck1`）に残し、判定の入力にしない）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` のスパイクで、独立レビューと証拠の監査を置かない。§5）
 - 引継ぎ票:
+  - **Phase B の出口（2026-12-09）:** §4 の順に実装し、T0・T1 と動作確認（driver の 1 run）を終えた（§6）。差し戻しの条件と graphics device の `Null` には当たらなかった。**次の Phase・役割: 実行担当**（進行役が新しい session で起こす。下の進行役の手順 3 から）。**引き継ぐ commit:** この票を含む記録 commit（SHA は進行役が起動指示と PR #253 の状態ブロックで渡す）。implementation head は §0 の欄の SHA（実装 commit。この記録 commit は HANDOFF だけを変える）。push はしていない（手順 3 で進行役が行う）。
   - **Phase A の出口（凍結、2026-12-09）:** 外部計画レビュー 2 巡目の整合 3 点を入れて revision 1 で凍結した（§5.1）。**次の Phase・役割: Phase B**（進行役が起こす）。**引き継ぐ commit:** この票を含む commit（凍結版。SHA は進行役の起動指示と PR #253 の状態ブロックの `引き継ぐ commit` 行で渡す）。implementation base `7925ed8c`、implementation head は `未固定`。
   - **工程（flow.md の「スパイク・`research`」の行）:** Phase B（§4 の順に実装し、T0・T1 と動作確認を 1 回）→ 実行担当（新しい session。全 EditMode 回帰 1 回と driver の 1 run）→ 判断担当（新しい session。§2.5 の規則で生の記録から答えを出し、AC-7 の照合をし、基盤の差分を読む）→ owner（Phase D）。発見 C・独立レビュー・証拠の監査は置かない（§5）。
   - **読む範囲:** 進行役は §0・§2・§3・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md)、[Harness README](../../tools/Harness/README.md) の実機の検証の scenario と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
@@ -317,7 +318,37 @@
 
 ## 6. Phase B 実装結果
 
-（未着手）
+- 担当: Phase B の session（Anthropic Claude Opus。進行役が CLI で起こした別 session）。implementation head `8daf785c`（base `7925ed8c` から実装 commit 1 つ）。
+- 差分の file: §3 の行のとおり（基盤の `Scenario.psm1`・`ScenarioUnity.psm1`・offline test 2 つ・README、driver `tools/s44b9-shader-units.ps1`、`unity/Assets/OneStarMaker/Tests/Editor/Spikes/`（folder の `.meta`、fixture 4 つと `.meta`、`.cs` 5 つと `.meta`））。製品の Runtime・Editor の code、SampleGame の asset、`*.asmdef` の差分は無い。
+- 実装:
+  - **基盤（D-7）:** `Invoke-ScenarioTests -WithGraphics` を `Invoke-ScenarioTestRunner` を通して `run-tests.ps1 -WithGraphics` へ渡し、`test-run` の行に `withGraphics` を残す。今回の step の照合に「step の `withGraphics` が switch と同じ」を足した。`run-tests.ps1` の `preflight` の step（path 予算で Unity を起動しない）はこの欄を持たないので、その時だけ欄を照合しない（`run-tests.ps1` は §3 の外で変えない）。test の step に欄が無い・値が違う時は今回の step と読まず、既存の規則どおり隔離する。README の判定の文と body の関数の説明を合わせた。
+  - **fixture（D-2）:** 一時の eval（commit しない）で作った。`.mat` は `m_ValidKeywords` が `MatPlain` は空・`MatEmit` は `_EMISSION`、`m_LightmapFlags` は 4・2、URP の AssetVersion（version 10）つき。Scene は quad（collider を外し、影・light probe・反射 probe を切った）1 つと、ambient Flat 黒・skybox なし・反射 0・fog なし。quad は 0.8 倍で、`ScenePlain` は (-0.5,0.5,0)、`SceneEmit` は (0.5,0.5,0)。
+  - **build の process（`ShaderUnitBuilds.Build`）:** UP・UE・UA を `CleanBuildCache`・`Uncompressed`・define なしで別々に build し、build ごとに variant の記録（`variants/<unit>.jsonl`）、callback の回数、`BuildManifestHash` で対にした `layouts/<unit>/ContentLayout.json`、出力の全 file の一覧（相対 path・size・SHA-256）を record に書く。
+  - **round（`ShaderUnitRounds.<round>`）:** 8 つの test。登録・load・解除は製品の `UnityContentDirectoryBackend`（R0 は `EditorSceneManager.LoadSceneAsyncInPlayMode`）。描画と読みは `ShaderUnitCamera`（D-5 の条件）。
+  - **driver:** case `E1`・`S`・`Cleanup`。S は 9 process を D-3 の順に、完全名を escape した `^…$` と `-ExpectedTotal 1` で呼び、最後に外部 root の `shader/` の全 file を証拠 `evidence/S/<試行>/s-<相対 path>` へ写す（対応表は `s.json` の `saved`）。offline test の構文木の走査の一覧に足し、dry-run の順（`E1,S,Cleanup` と S の 9 process）の test を足した。
+- **B 適応（設計を変えない実装の詳細。理由つき）:**
+  1. **root の一時 asset。** `BuildContentDirectoryParameters` の root は `rootAssetPaths`（asset の path）だけを受ける（6000.6.9f1 の `UnityEditor.xml`）。D-2 の「メモリ上の `BuildContentRoot`（S4-4b-0 と同じ）」は、S4-4b-0 と製品の adapter と同じく、build の間だけ `Assets/OsmSpikeShaderRoots/Root_<unit>.asset` に置いて finally で消す形にした。始める時に folder があれば消さずに止め、前後の `git status` が違えば test を失敗にする（I1）。§2.9 の「`Assets/` の下に asset を作らない」はこの build の process の一時 root だけを例外とし、round は何も作らない。
+  2. **Game の起動を静める。** Play に入ると製品の bootstrap が必ず起動する。S4-4b-0・VFX の PlayTests と同じく、process の環境変数で content の mode を `addressables`、DebugSocket を無効にし（接頭辞は Framework の型から見つける）、round 開始の印の前に bootstrap の Scene lifecycle の接続を待つ（上限 3000 frame）。起動の log を round の区間に混ぜないため。
+  3. **camera の補足。** `allowHDR`・`allowMSAA` を切った（RenderTexture は ARGBHalf、色は線形のまま読む）。
+- **領域（§2.4。RenderTexture の画素の半開区間 [x0,x1)×[y0,y1)、y は下から）:** L = [6,26)×[38,58)、R = [38,58)×[38,58)、P = [22,42)×[6,26)、B = [0,10)×[0,10)。1 単位が 32 画素で、0.8 倍の quad の内側 20×20 画素。probe の quad は (0,-0.5,0)。
+- **record の書式:** run の外部 root の `shader/` の下（driver が環境変数 `OSM_S44B9_RUN` で渡す）。
+  - `records/<process>.jsonl`（`build`、各 round 名）: 1 行 1 JSON。全行に `process`・`seq`（file の順）・`type`・`at`（UTC）・`head`・`unity`。先頭の `scope` に成果の範囲・`graphicsDeviceType`・色空間・target・Enter Play Mode。印は `type=mark` の `mark`（`enter-play`・`round-start`・`checkpoint-start`/`checkpoint-end`（`checkpoint`）・`probe-start`/`probe-end`・`round-end`・`exit-play`）。log は `type=log`（`logType`・`message`・`stackTrace`・`mainThread`。`logMessageReceivedThreaded` を受けた時に書く）。round の主な行: `round-header`（列、`shaderCacheBefore`）、`bootstrap`、`play-state`、`camera`、`op-begin`/`op-end`（register・load・load-editor）、`checkpoint`（`capture`: `anythingCompilingBefore`/`After`・`enabledLights`・`enabledCameras`・`renders[]` の `regions` の L・R・P・B の線形の RGBA の平均と dump・PNG の名前、`materials[]`: 名前・`materialEntityId`・`shader`・`shaderEntityId`・`shaderInAssetDatabase`・`shaderKeywords`・`emissionEnabled`・`passCount`、`sameShaderEntityId`）、`probe`（`probeMaterial` に `sourceShaderEntityId`・`sameShaderAsSource`・`requestedEmission`）、`round-error`（印の後の例外と位置）、`round-cleanup`、`process-end`（`shaderCacheAfter`、`git status`）。build の行: `build-start`/`build-end`（`litCallbacks`・`otherCallbacks`・`recordErrors`）、`layout`、`inventory`。
+  - `dumps/<round>-<C1|C2|P>-r<1|2>.json`: `pixels[y][x]` が線形の [r,g,b,a]（`origin` bottom-left）。同名の `.png` は sRGB 8 bit（見るだけ）。
+  - `variants/<unit>.jsonl`: Lit の variant 1 つが 1 行（`call`・`pass`・`passType`・`snippet`・`platform`・`keywords`）。
+  - `out/<unit>/`（build の出力）、`layouts/<unit>/ContentLayout.json`。
+- **T0・T1:** `pwsh tools/contract-audit.ps1` exit 0、`pwsh tools/docs-audit.ps1` exit 0（警告 3 件は既存の program の節）、`ScenarioUnity.Tests.ps1` 30 件 failed 0（D-7 の test を含む）、`ScenarioDriver.Tests.ps1` 20 件 failed 0（driver の走査と dry-run を含む）、`#nullable enable` は新しい `.cs` 5 つの先頭、`record` の型なし。compile は main checkout の Editor（6000.6.9f1）で `error CS` なし、動作確認の build の process の起動でも compile error なし。
+- **fixture の保存の確かめ（§4 (2)・(6)）:** main checkout で Editor を閉じた後の `git status` に fixture の差分なし。検証用の checkout では Unity を 10 回起動し（E1 の batch と S の 9 process）、各 case の後の `git status --porcelain` が空（基盤の `after.status`）。
+- 全 EditMode 回帰: 未実行（実行担当の (a)）。
+
+### 動作確認
+
+- 対象 head `8daf785c`。実行担当: Phase B の session（観測は判定の入力にしない）。コマンド: `pwsh -NoProfile -File tools/s44b9-shader-units.ps1 -RunId opcheck1 -Head 8daf785c`（main checkout から。検証用の checkout `osm-v\s44b9-X` は基盤が作った）。driver の exit 0、case は E1・S・Cleanup の全てが `base=ok`。
+- **E1:** batch は publish を終えた（`last-unit-result.json` は `state=Released`、4 単位）。log の終わり（約 10 分の時点）の後、process が thread 1 つで CPU を使い続けた（既知の終了 stall）。Harness README の停止規則で、command line・作成時刻・`batch-start` の PID を確かめて CIM の `Terminate` で止め、note（時刻・PID・確かめた値）を run root の `stall-note-E1.json` に置いた。基盤の記録は `forced=false`・終了コード 0 と書く（README の既知の事実）。4 単位とも content の直下に Unity の manifest（`SerializedFiles` を持つ `.json`）1 つと `BuildManifestHash.txt` があり、区間に作られた BuildHistory の 4 つの layout と `BuildManifestHash` で 1 対 1 に対になった（§5 の未確認の経路の初回確認）。
+- **S:** 9 process とも step `passed`・`total` 1・`stepIsCurrent`・終了の確認あり、`withGraphics=true`。各 round 約 45 秒。全 process の `graphicsDeviceType` は `Direct3D11`（`Null` ではない）。`Camera.Render()` と RenderTexture の読みは成り立った（`SubmitRenderRequest` への切替は不要）。
+  - build: UP・UE・UA とも `Succeeded`、Lit の callback は各 32 回・他 8 回・記録の失敗 0（content の build で `IPreprocessShaders` は呼ばれた）。Lit の serialized file の `ID` は 3 つとも `60e222f25a95302c94c80eef3f2e71ce.cfid`、`ContentHash` は UP が `d1e5d7ea…`、UE と UA が `8f7b3fb3…`。
+  - round: 全 round で印が列のとおり揃い、主の round に probe の印なし、`round-start`〜`round-end` の Error・Exception・Assert 0（process 全体でも 0）、有効な Light 0、描画の後の `anythingCompiling` 偽、解除の後の登録 0。領域の線形の平均（2 回の描画で同じ値）: 載せた `ScenePlain` の L は (0,0,0)、載せた `SceneEmit` の R は (1,0,0)、載せていない領域と B は約 (0.214,0.214,0.214)。probe の P は R0・RA が (0,0,1)、PP が (0,0,0)、PE が (0,0,0)。R0 の両 material の shader は `AssetDatabase.Contains` 真で同じ `EntityId`（pass 9）、RA は偽で同じ `EntityId`（pass 5）。主の round の両 material の shader の `EntityId` は C2・C1 とも違った。
+- **期待との差:** なし（検証経路の手順はそのまま実行でき、§5 の未確認の経路 4 つは成り立ち、record・dump・証拠の退避は §2.5 の照合に要る物が揃った。描画の答えは判断担当が出す）。未実施: なし。
+- Unity の実行（この session）: main checkout の Editor 1 回（fixture の作成と compile の確認、約 25 分）、動作確認の Unity 10 process（E1 約 32 分（stall の約 22 分を含む）、S 約 8 分）。
 
 ## 7. Phase C
 
