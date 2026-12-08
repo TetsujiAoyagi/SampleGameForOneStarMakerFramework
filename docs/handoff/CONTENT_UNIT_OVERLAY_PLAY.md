@@ -1,0 +1,330 @@
+# SampleGame の単位の base に手元の編集と開いた Scene を重ねて遊ぶ — S4-4b-8
+
+## 0. メタデータ
+
+このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
+
+- type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-8。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_OVERLAY_PLAY` に決めた）
+- status: `A`（A3 統合案。外部計画レビュー待ち）
+- branch: `claude/content-unit-overlay-play`（`develop` の `abad2229` から切った。PR の base は `develop`）
+- implementation base commit: `abad2229`（`develop`、2026-12-08。S4-4b-6 の harvest と Harness の watcher のマージの後）
+- implementation head commit: `未固定`
+- A3 凍結記録: `未凍結`
+- risk: `normal`（program の行のまま。§2.3 の D-7 に理由）
+- owner: root（依頼者）
+- created: 2026-12-08
+- expires: 2027-01-31、または Phase D で harvest・削除した時点
+- harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位に分けた revision の供給元」（付随 asset の読みと複製の単位）・「単位の base に重ねる上書き」の確かめた範囲、[35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「単位に分けた revision の入口」の「重ねる経路」と「確かめた範囲」、[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7（複製の単位を起動で揃える段）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（SampleGame の単位の base に重ねる Play と、上書きだけが使う script の型）、program §8 の S4-4b-8 の行・§5.3 の結論・移送の項
+- Phase A snapshot の取得案内・状態: 不要（A3 凍結 script・機械向けの期待値 file を置かない。offline の軸の答えは test の結果と §5 の誤った実装の patch の検査、実機の軸の答えは §5 の case の record で、期待は本文の規則から判定 C が導く）
+- Phase B result snapshot の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未生成。Evidence の task は新しい taskId `content-unit-overlay-play` で始める（前のスライスの `content-unit-prefetch-r2` は catalog が上限 1 MiB の手前の約 996 KB で、使い回さない。owner の申し送り、2026-12-08）
+- C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
+- 引継ぎ票: A3 の凍結の時に書く（今の段は A3 統合案の外部計画レビュー。Draft PR で読む）
+
+### 実測の方法
+
+- base `abad2229` の main checkout（clean）で code と文書を読んだ。行数は `wc -l`。Unity の build・test・窓のある Editor は使っていない。
+- code の調査は同じ系列の subagent 2 件（読むだけ。手元の編集の経路と、開いた Scene の経路・script の型）に頼み、結論のうち設計に使う物（付随 asset の読みが供給を通らないこと、複製の load が単位を揃えないこと、snapshot の経路で先読みが始まらないこと、`ResultScene` の Stable で Session を出ること、付随 asset を持つ node）を主担当が code で確かめた。
+- 計画の入力: program §8 の S4-4b-8 の行、§5.3 の S4-4b-4・S4-4b-5・S4-4b-6 の結論、「S4-4b-4 から移送した入力」の S4-4b-8 の (1)〜(3)、「S4-4b-5 から移送した入力」の S4-4b-8 の項（「S4-4b-7 から移送した入力」の判定 C の運用の (1)）、「S4-4b-6 から移送した入力」の判定 C と証拠の運用の (1)〜(7)。
+- 読んだ code（主な物）: `PlayEntryInterceptor`（:133-193、:267-340）、`PlayEntryTransaction.Proceed`（:341-419）、`PlayEntryDecision.DecideSnapshot`（:284-359）、`PurposeLaunchSettings`（:84-135）、`PlayEntryCandidates`（:142、:158-161）、`SampleGameContentBuild.OverlayPorts`（:141-215）、`ContentOverlayPlanner`（:115-145）、`ContentUnitBaseRecord`（:53-150）、`ContentUnitOverlayRequirement`（:192-207）、`ContentUnitAcquireStep`（:110-119）、`ContentUnitStartup.Install`（:304-399）、`AbstractApplicationInitializer`（:469-513、:646-660、:855-863、:926-975）、`RegisteredDirectoryRoute`（:141-199）、`ContentRequestLoader`（:65-154）、`SceneDirector.Loading`（:186-211、:451-452、:657-691）、`SceneBase`（:49-61、:176-198）、`AssetManagement.ContentDirectory`（:81、:128）、`ContentDirectorySession.ResolveForLoad`（:104-128）、`SeasonMajorEventScene.OnLoadedImpl`（:102-136）、`ResultScene`（:39-44）、`SampleGameUnitPlayProbe`、`tools/s44b5-samplegame-units.ps1`、`tools/s43a-local-origin.ps1`（:51、:476-487）。
+
+## 1. 目的と対象外
+
+- 目的: SampleGame の開発者が、単位に分けて出した SampleGame の revision を base にして、今の操作のまま Play ボタンで、手元の編集（経路 Built + local edits）と開いている Scene（経路 Built + open scenes）を重ねて遊べるようにする。重ねた Play でも、編集した物と開いた Scene は手元の版で出て、Play の途中で後から足した単位がそれを隠さず、上書きだけが使う script の型の物も正しく読め、Play の前に取るのは起動に要る単位と編集の正しさに要る単位だけにとどめる。
+- 利用者: SampleGame を Editor で作る開発者（経路を選び、Scene を開いて、Play ボタンを押す人）。
+- 対象外:
+  - 同じ id で bytes の違う shader の描画（S4-4b-9）。
+  - 先読み（S4-4b-6 の先読みは初回 Scene の後に始まり、snapshot の経路は初回 Scene を置かないので始まらない。§2.8）、待ちの短縮（S4-4b-10・S4-4b-11）。
+  - HTTP の取得元（S4-3b-2）、Player（S4-5）、Domain Reload 有効の Play（S4-4d）、取得の途中の失敗と cache の片付け（S4-3c-2）。
+  - 上書きの積み直しと 2 つ以上の上書き（S4-4b-4 の対象外のまま）。
+  - 付随 asset の読みを要求の時点の単位の追加に繋ぐこと（content 入口の契約の変更。§2.3 の D-1 の退けた形 (b)）。
+  - 宣言 `spring-full` 以外の宣言の実 build（S4-4b-5 と同じく layout だけ）。
+- 現況（base `abad2229`）:
+
+| 部品 | 今あるもの | 実データの Play ボタンで確かめていないこと・欠け |
+|---|---|---|
+| 入口の重ねる経路（`PlayEntryDecision`・`PlayEntryTransaction`・`PlayEntryInterceptor.RunOverlay`） | 単位の候補で Built + local edits と Built + open scenes を拒まず介入する。手順は未保存の asset の確認 → 複製 → `Refresh` → 上書きの段 → 1 回の ledger → 計画の公開 → `EnterPlaymode`（S4-4b-4） | 実際の Play ボタンで単位の候補に重ねたことが無い（S4-4b-4 は合成 fixture で入口の offline の test と、test が作った key の Play だけ） |
+| 上書きの段（`SampleGameContentBuild.OverlayPorts` の単位の overload） | `Prepare` が実の SceneResourceMap を materialize し、計画の単位の overload が記録の和から R を導き `UnitOverlayBaseUnitsValue` を要約に写す | 実データの記録の和（`common` の定義の asset 446 件、2 単位に複製された `DemoCellLit.mat`）で通したことが無い |
+| 起動（`ContentUnitStartup.Install`） | bootstrap の組の登録 → `onInstalled` → 起動の組の残りを供給で足す → 上書きの層、の順（:304-391） | 起動の組の残りを供給が実の取得元から取る経路を実データで通したことが無い |
+| 開いた Scene の複製（snapshot の供給元） | route は snapshot → 上書き → 単位の順（`RegisteredDirectoryRoute` :141-163）。複製の load は `AlreadyLoadedScene` の経路で `PrepareAsync` を呼ばない（`ContentRequestLoader` :65-66、:141-154） | **複製の load は複製の単位を登録しない。** Scene の付随 asset の読み（`SceneBase.LoadAttachedAssetAsync` → `AssetManagement.LoadContentAssetAsync` → `ContentDirectorySession.GetObjectKey`）は loader と供給を通らず、その単位が未登録なら `EntryMissing`（`ContentDirectorySession` :104-128）。13 章はこの読みを「Scene を loader で準備したので単位は登録済み」という host の規約に置く（13 章 :658-661）が、複製はこの前提を破る |
+| 先読み（`ContentUnitStartup.StartPrefetch`） | 初回 Scene の段の後だけで始まる（`AbstractApplicationInitializer` :503-513） | snapshot の経路（両方の重ねる経路）は初回 Scene を置かないので、先読みは始まらない（観測の事実。§2.8） |
+| 上書きだけが使う script の型 | 上書きの層の後から足した単位の script をまとめた file は、上書きの file と native の id が同じで bytes が違いうる（実測の事実「同じ revision の単位を load の後に足す」、13 章 :190）。R は script の file を数えない（13 章 :272） | 上書きの層の上に単位を足した後に、上書きだけが使う型の物を読んだことが無い（13 章 :292、実測の事実 :410） |
+| probe（`SampleGameUnitPlayProbe`） | log の記録器・入口の record・load の記録・installed の単位・Title の開始の操作 | 任意の Scene を要求する口が無い |
+
+- UC ごとの利用者の入力:
+
+| UC | 利用者が選ぶ・入れるもの（誰がいつ） | 機械が決めるもの | 目的からの正当化 |
+|---|---|---|---|
+| UC1 手元の編集を重ねて Play（Built + local edits） | 経路と RunPurpose（今のまま。窓の操作、実行時）、開いておく Scene（今のまま）、未保存の asset の確認への答え（今のまま） | 単位の候補、記録の和、上書きの root、起動の組、置く key | 目的は「今の操作のまま」。新しい入力は 0 |
+| UC2 開いた Scene を重ねて Play（Built + open scenes） | 経路と RunPurpose、開いておく Scene（今のまま） | 単位の候補、複製、**複製の単位（本スライスで起動が索引から導いて揃える）** | 複製の単位は索引が決めるので利用者に選ばせない |
+
+自己点検: 目的は「今の操作のまま」。利用者の新しい入力は 0。複製の単位と起動の組は機械が導く。
+
+## 2. 意思決定と受け入れ境界
+
+### 2.1 用語
+
+- **単位の base:** 単位に分けた revision の候補（35 章「単位に分けた revision の入口」）。SampleGame では `spring-full` の 4 単位（`common`・`OutGameScene`・`InGameScene`・`Season_Spring`）。
+- **起動の組:** 上書きのある単位の Play で上書きより前に登録する単位（bootstrap の組 ∪ R ∪ 祖先。S4-4b-4 の D-5）。値は `content:unitOverlayBaseUnits`。
+- **後から足す単位:** 起動の組の外で、Play の途中の要求で供給が足す単位。上書きの層より後に登録される。
+- **複製:** 経路の snapshot が開いている Scene から作る Play の前の写し（35 章の行 8）。
+- **複製の単位:** 複製の Scene の identity の entry を索引が置く単位（`ContentRevisionIndex.FindUnitOf`）。
+- **付随 asset:** SceneResource の node が宣言する asset（`AttachedAssetDescription`、key は `<owner>:<name>`）。Scene は自分と祖先の node の付随 asset を名前で読む（`SceneBase.LoadAttachedAssetAsync`）。
+- **上書きだけの型:** base の build に無く、上書きの build だけが使う script の class。
+
+### 2.2 理想の形と根
+
+- **理想:** 単位の base に重ねた Play は、単位に分けない base に重ねた Play と、どの読みにも同じ答えを返す。利用者は base が単位かを意識せず、Play の前の取得は起動と編集に要る単位だけで、後から足す単位は手元の版を隠さない。
+- **根 1（code で確かめた欠け）:** 付随 asset の読みは「Scene の単位は loader の準備で登録済み」を前提に供給を通らないが、複製の load は準備を通らないので、複製の単位が未登録のまま付随 asset を読みうる。前提を崩したのは複製の経路の方なので、複製の経路が前提を満たし直すのが根に近い。
+- **根 2（未知）:** 上書きの層の後から足した単位の script をまとめた file が、上書きだけの型の解決を奪うか。Unity の登録の後勝ちは root の要求で測ったが（S4-4b-0 の O-B）、script の file は R に数えておらず、測っていない。
+- **根 3（未通過）:** 入口・上書きの段・起動の段の実データの経路を Play ボタンから通したことが無い。
+
+### 2.3 設計の決定（担当が決めた物。理由つき）
+
+- **D-1 単位の session で複製を要求する前に、複製の単位を供給で揃える。**
+  - 起動（`AbstractApplicationInitializer`）は、snapshot の計画が複製を要求する時（`snapshotPlan.RequestsSnapshotScenes`）で、content directory の session が単位の session の時、**段 `intake-editor-snapshots`（複製の物理の load）の前に**段 `ensure-snapshot-units` を置き、その完了を await してから取り込みと要求へ進む（並行に起こさない）。段は、要求する複製（`snapshotPlan.Requested`）の identity ごとに索引の `FindUnitOf(Scene, identity, representation)` で単位を引き（表現は loader の単位の供給元と同じ規則で引く: 起動の設定の表現（`content:representation`）で引き、その表現の entry が無ければ Full で引く。正確な fallback は `RegisteredUnitsProvider` :79-106 と同じにし、Phase B が §6 に写す）、引けた単位のうち登録済みでない物を索引の順に重複なく供給の `EnsureRegisteredAsync` で揃える（祖先は供給が足す。cache にあれば取得元を開かない。取消は起動の token）。
+  - **取り込みの前に置く理由（A2 の AG-1）:** 複製の unload は取り込みと要求の 2 段がそれぞれの catch で行い、起動の失敗の後始末は Unity の Scene を unload しない（:594-596、:630-635、:656-664）。複製を load する前に揃えれば、この段の失敗で片付ける複製が無く、後始末は今の経路のままで足りる。取り込みと要求の段の中身と順は変えない。
+  - 単位を引く関数と揃える順は Runtime の `ContentUnitStartup` の internal static（`EnsureSnapshotUnitsAsync(session, identities, token)`。登録済みでなく揃えた単位の名前の列を索引の順に返す。既に登録済みの単位は含めない）に置き、initializer は呼ぶだけにする（offline の test が同じ関数を通す。S4-4b-4 の D-6 と同じ理由）。initializer は段の終わりに 1 行 `[AppInit] Editor play snapshot units: ensured=<揃えた単位の名前を , で連ねた値、無ければ -> skipped=<索引に無い identity の数>` を `Debug.Log` で出す（書式は `ContentUnitStartup` の internal の関数 1 つに置く）。複製の要求の log の行（`[AppInit] Editor play snapshot request:`）は `AddScene` の終わりの後に出て、要求の中の祖先の load でも供給の行は出るので、揃える段が複製の取り込み・要求より前に走ったことを観測できるのはこの行だけである（行は取り込みの log の行 `[AppInit] Editor play snapshot intake:` より前に出る）。
+  - 索引に無い identity（base に無い新しい Scene の複製）は飛ばす（複製そのものは snapshot が答える。その node の付随 asset は base に無いので、今の契約どおり読みの時点で答えが決まる）。単位の session でない時（目的 build・directory の path）は何もしない（今の経路を変えない）。
+  - `EnsureRegisteredAsync` の失敗は起動の失敗にする（今の起動の組の残りの失敗と同じ規則。単位だけの複製なしの Play へやり直さない）。段は複製を load する前なので、起動の失敗の後始末は今の経路のままで片付く物が残らない。Play の終了による取消（`OperationCanceledException`）は今の起動と同じく取消として扱う（:520-523）。単位の session なのに供給が付いていない（`Supply` が null）時は `InvalidOperationException` で起動の失敗にする（A2 の AG-2。`Install` は `onInstalled` の前に供給を付けるので、通常は起きない防御）。
+  - **判定の所有（A2 の AG-4）:** 単位の session かを決めるのは initializer（段の有無と log のため。今の `StartPrefetch` の呼び方 :503-505 と同じ形）で、関数は単位の session でない時に何もしない防御を持つ。
+  - 上書きのある単位の Play では、起動の組は `Install` の中で上書きより前に揃い、この段は上書きの層の後（`Install` の後）に走る。この段が足す単位は後から足す単位と同じ扱いで、上書きの root と native の id が重なれば今の追加の検査が `EntryAmbiguous` で拒む（S4-4b-4 の D-1・D-7。R の導出が正しければ起きない）。
+  - **退けた形:** (a) 何もしない（SampleGame の今の木では、複製の祖先の `Season_Spring` の子 `Spring_Lighting` が loader で先に載って単位を揃える見込みで、付随 asset の読みが通りうる。しかし通るかは load の順に依り、規約の前提を満たす者が居ない）。(b) content 入口（`AssetManagement.LoadContentAssetAsync`）を、未登録の単位の `EntryMissing` で供給へ繋ぐ（付随 asset の全ての読みが要求の時点の取得を持つ。13 章の content 入口の契約と gate の順を全ての host で変え、本スライスの問いに要らない）。(c) 複製の load（`LoadAlreadyLoadedSceneAsync`）で単位の供給元の `PrepareAsync` を呼ぶ（snapshot の候補は単位の供給元の物でなく、loader が別の供給元の準備を呼ぶ形を作る）。(d) 起動の key で複製の単位を入口から渡す（入口は索引を引けるが、Runtime が既に索引と供給を持ち、key を足すと入口と起動の 2 か所で同じ導出をする）。
+- **D-2 実機の case は SampleGame の Editor の型つきの probe と driver で行う（S4-4b-5 の D-5 の形のまま）。** probe に足すのは、任意の Scene を要求する `RequestScene(identity)`（`AppInitializer.CurrentSceneDirector` の public の `AddScene` を `CancellationToken.None` で呼んで待たずに投げ（`Forget`）、送った事実と時刻を返す。要求の失敗は Error の log として記録器に入る。A2 の AG-5）の 1 つだけ。driver（`tools/s44b8-samplegame-overlay-play.ps1`、新規）は §9.1 の基盤の上に case の列・設定・操作の送り方・待ち・退避だけを持ち、reflection を置かない。
+- **D-3 手元の編集は固定 patch 1 つ（`UnitOverlayPlayEdits/overlay-script.patch`、新規）で当てる。** patch は (i) `SampleGame.Common` の asmdef（`unity/Assets/SampleGame/Common/`。`Title`（OutGame）と `Result`（InGame）の両方から使え、Editor の依存が無い。A2 の AG-6）の folder に、新しい `MonoBehaviour` の型（以下 `OverlayScriptMarker`。名前は Phase B が決め、§6 に写す）を足す: string の serialized field を 1 つ持ち、`Awake` で `[OverlayScriptMarker] scene=<Scene 名> marker=<field の値> type=<GetType().FullName>` を `Debug.Log` で 1 行出す（Editor・test・Verification の assembly に置かない。上書きの build が使う型にする。file の先頭に `#nullable enable`）。(ii) `Title.unity`（`OutGameScene` の単位）に、この component を持つ GameObject を 1 つ足し、field を `title-overlay` にする。(iii) `Result.unity`（`InGameScene` の単位）に同じ GameObject を足し、field を `result-overlay` にする。
+  - **選んだ理由:** `Title` は OnDemand（`Title.asset` の `_loadType: 0`）で、snapshot の Play は初回 Scene を置かず `OutGameScene` も Title を要求しないので、Title は起動の後に probe の `RequestScene("Title")` で載せる（S4-3a・S4-3d の driver も Title を明示に要求した。A2 の CX-2）。後から足す単位が無い時点で上書きから載るので対照になる。`Result` の単位 `InGameScene` は R に入り起動の組の残りとして供給が実の取得元から取る（起動の段の取得の経路を通す）。`Season_Spring` は R に入らず、季節に入る時に上書きの層の後から足される。`Result` は季節に入る流れで載らない（`ResultScene` は Session の終わりの Scene）ので、probe が季節に入った後に要求すれば、上書きの層の後に単位を足した後に上書きの root を初めて載せる順になる（根 2 を測る順）。marker を型の `Awake` が出すので、Scene が Stable のままか直ぐに抜けるか（`ResultScene.OnStabledImpl` は Session を出る）に依らず log の記録器が受ける。script が解決できなければ `Awake` は走らず、Unity は missing script の Warning を出す。
+  - patch は `Scene`・`Prefab`・`SceneResource`・map の asset を git に変えない（patch は検証用の checkout に case の間だけ当たり、基盤が戻す）。置き場は既存の `SampleGame/Tests/Editor/Build/PlayerOverlayEdits/` の隣（`.meta` を付ける）。
+- **D-4 開いた Scene の case は `Spring_Event_MultiCellProof.unity` を 1 つだけ開く。** その node は `Season_Spring` の単位にあり、付随 asset `Burst`（VFX）を持ち、`SeasonMajorEventScene.OnLoadedImpl` が付随 asset を名前で読む（失敗すると `Major event VFX source failed to load` を Error で残す。:117-127）。SampleGame で付随 asset を持つ node は、この Event・`Spring_Events_4_2`・`InGameSession` の 3 つで、`Season_Spring` の単位の Scene を開く利用者の操作として最も単純な物を選んだ。初回 Scene は置かれないので、起動は複製の要求から始まる（35 章の行 8）。
+- **D-5 起動の組の大きさは、実の Play 1 回と、E1 の出力からの offline の数えで測る（合否に使わない値と、合否に使う値を分ける）。** 合否に使うのは D-3 の編集の Play の起動の組（§2.5 の AC-P2）。代表の編集ごとの起動の組の大きさ（program の行の問い）は、判定 C が E1 の出力の各単位の `transport.json`（`sourceClosure`）から、次の規則（S4-4b-4 の D-5 と今の計画の導出 `ContentUnitBaseRecord`・`ContentUnitOverlayRequirement`・`ContentOverlayPlanner` :228-240 を書き下した物。A2 の CX-6）で数え、証拠に残す（AC-M1。数の大小は合否にしない）: (1) 記録の和は全ての単位の `sourceFiles`・`sourceClosure`・`index` の和で、同じ path の `sourceFiles` の sha256 が違う・宣言の名前が違う・`index` の和が索引の root の和と違う・同じ GUID の path が違う、のどれかがあれば和は `Present` でなく、R は索引の全ての単位。(2) 編集は、記録の和の `sourceFiles` の path の今の sha256 が記録と違う物（`Changed`）と GUID の path が違う物（`Moved`）で、新しく足した file（`Added`）は G に入れない。(3) 上書きの root は閉包に編集した asset を持つ root から、開いた Scene として届ける root と作り直せない root を除いた物。(4) G = 上書きの root の GUID ∪ 編集した asset の GUID、R = 単位ごとの閉包（その単位の全ての root の閉包の asset の和）が G と交わる単位、起動の組 = `WithAncestors(bootstrap ∪ R)` を索引の順に並べた物。代表の編集は次の 5 つ: (a) `Title.unity`、(b) `Spring_Cell_0_4.unity`、(c) `Assets/SampleGame/InGame/InGameSession/Seasons/Materials/DemoCellLit.mat`、(d) SceneResource の定義の asset 1 つ（`Spring_Cell_0_4.asset`）、(e) D-3 の patch の組（`Title.unity` と `Result.unity`）。(a)〜(d) は開いた Scene を置かない形で数え、(e) は実の Play と同じく開いた Scene `OutGameScene` を届ける root として除いて数える。実の Play の (e) と offline の (e) が同じ答えになることを AC-M1 で照合する（数えの規則を実の計画と結ぶ）。
+- **D-6 判定 C の運用の移送の項の扱い。** 「S4-4b-7 から移送した入力」の (1)（上書きの digest を測定の土台に置く時は Play ごとに計る）は、本スライスが Play をまたいで上書きの digest を比べないので当たらない（上書きの identity は Play ごとに登録の行から読む）。「S4-4b-6 から移送した入力」の (1)〜(7) は §5 の判定 C の手順に取り込む。
+- **D-7 risk は `normal`。** Runtime の変更は起動の 1 段（既存の供給の `EnsureRegisteredAsync` を、既存の起動の組の残りと同じ規則で複製の単位に呼ぶ）で、状態・寿命・所有者・並行処理・公開 API・asmdef の依存を変えない。目的 build と directory の path の起動は通らない分岐で変わらない。SampleGame の変更は検証の probe の 1 method と driver と patch。
+
+### 2.4 このスライスの問いと、進める最低条件
+
+- **このスライスが答える問い:** SampleGame の単位に分けた revision を base に、実際の Play ボタンで、経路 Built + local edits（Save・Refresh・上書きの段の `Prepare`・入口の ledger・製品の initializer の `onInstalled`・起動の組の残りの取得・上書きの層）と経路 Built + open scenes（複製の取り込みと複製の単位の揃え、Play の途中の単位の要求）を通し、後から足した単位が上書きと上書きだけの型を隠さないか。
+- **不変条件:**
+  - **I1 後から足した単位が手元の版を隠さない。** 上書きの登録中に上書きの root を載せると、Play の途中にどの単位を足した後でも上書きの版で、上書きだけの型の component は解決され、field は上書きの値。崩しうる経路: R の導出が実データで起動の組から編集の単位を落とす（記録の和の矛盾を `Present` と読む、`common` の定義の asset の規則 (vi) で閉包を誤る）、起動が上書きを起動の組の残りより先に足す、後から足した単位の script をまとめた file が上書きの file と同じ native の id で解決を奪う（根 2）。探索した境界: 入口の上書きの段・計画・起動・層・route。未確認: Unity が script の file の id をどの directory で解決するか（実測の事実の推測は「Scene の直接参照は Scene の directory の中」）。
+  - **I2 付随 asset を未登録の単位から読まない。** 単位の session で複製を要求する時、複製の Scene と祖先の Scene の付随 asset の読みは `EntryMissing` にならない（複製の単位とその祖先が要求の前に登録されている）。崩しうる経路: 複製の load が準備を通らない（今の形）、揃える段を複製の要求の後に置く、索引の単位でなく node の folder や宣言から単位を推す、揃える段の失敗を握って複製を要求する。
+  - **I3 黙って縮退しない。** 上書きの key のある Play は上書きの層が登録できなければ起動の失敗で、単位だけの Play に入らない。複製の単位を揃えられなければ起動の失敗で、複製を要求しない。崩しうる経路: `EnsureSnapshotUnitsAsync` の例外を Warning にする、入口が計画の例外を「編集なし」と読む（今の `Blocked` を崩す）。
+  - **I4 今の経路を変えない。** 目的 build の候補の重ねる経路、単位の候補の経路 Built（S4-4b-5・S4-4b-6 の初回 Scene と先読み）、directory の path の起動は今と同じ答えを返す。崩しうる経路: 揃える段を単位の session でない時にも走らせる、先読みの開始の条件を変える、snapshot の計画の段の順を変える。
+- **成立条件:**
+  - **S1 手元の編集の Play が起動する:** D-3 の patch を当てた checkout で、経路 Built + local edits の Play ボタンを押すと、上書きの計画が `BuildRequired`・上書きの root 2 つで上書きを build し、入口が単位の key・上書きの 2 key・`content:unitOverlayBaseUnits` を 1 回の ledger で置き、起動が bootstrap の組を登録して `InGameScene` を供給で取って足してから上書きを登録し、`Title` が上書きから読まれ、対照の marker が出る。
+  - **S2 後から足した単位が隠さない:** 同じ Play で季節に入ると `Season_Spring` が後から足され、その後に要求した `Result` が上書きから読まれ、上書きだけの型の marker が上書きの値で出る。
+  - **S3 開いた Scene の Play が起動する:** 経路 Built + open scenes で `Spring_Event_MultiCellProof` を開いて Play ボタンを押すと、Play を押した時の取得が bootstrap の組を取り、起動が複製の単位（`Season_Spring` と祖先 `InGameScene`）を複製の要求の前に揃え、複製が snapshot から読まれて Stable になり、付随 asset の読みの失敗が無い。
+  - **S4 測った:** 代表の編集ごとの起動の組（D-5）が証拠に在る。
+
+### 2.5 受け入れ条件
+
+軸は 4 つ: **U**（複製の単位の揃え。offline）、**P**（手元の編集の Play。実機）、**O**（開いた Scene の Play。実機）、**M**（測定。E1 の出力から offline）。offline の小項目は §5 の表で test の完全名を結ぶ。
+
+- **AC-U1（I2、I3、S3。Runtime）** `ContentUnitStartup.EnsureSnapshotUnitsAsync` を、今の単位の test の合成の木（`UnitRegistrationFixture`。`common` → `Boot` → `Group` → `U1`、`Boot` → `U2`。`U1` の別の Scene と表現つきの Scene は fixture の `ExtraRoot` で足す。A2 の AG-7）と fake の native・取得元で bootstrap の組だけを登録した単位の session に対して呼ぶ。(a) identity の列が `U1` の Scene の時、呼んだ後に `U1`・`Group` が登録され（fake の native の登録の列に `Group`・`U1` がこの順）、`U2` は登録されず、返り値は `[U1]`。(b) `U1` の Scene と `U2` の Scene と `Boot` の Scene を並べた時、登録の列は `Group`・`U1`・`U2`（索引の順。`Boot` は既に登録済みで足さない）で、返り値は索引の順で重複が無く、供給の組の記録は単位ごとに重複が無い。返り値は `[U1, U2]`（A2 の CX-7）。並びは `U2` の Scene・`U1` の Scene・`U1` の別の Scene・`Boot` の Scene の順にする（索引の順と並びの順を違えて、並びの順に揃える実装を殺す）。(c) 索引に無い identity だけの時、登録の列は変わらず、例外を投げない。(d) 取得元が `U1` の取得に失敗する時、例外を投げ（型は供給の今の失敗の型のまま）、`U1` は登録されない。(e) 単位の session でない session（目的 build の登録）では何もせず、例外を投げない。(f) Full の entry を持たず起動の表現の entry だけを持つ Scene（`ExtraRoot` で `U2` に置く）の identity では `U2` を揃える（A2 の AG-3）。(g) 単位の session で供給が付いていない時は `InvalidOperationException`（A2 の AG-2）。失敗例: 何もしない実装は (a) で、索引の単位でなく先頭の単位だけを揃える実装は (b) で、失敗を握る実装は (d) で、表現を渡さず Full だけで引く実装は (f) で落ちる。
+- **AC-U2（I2、I4。Runtime の配線）** 構造レビュー（発見 C）で、`AbstractApplicationInitializer` の段 `ensure-snapshot-units` が `RequestsSnapshotScenes` の分岐の中で `IntakeEditorSnapshotsAsync` の前にあり、単位の session の時だけ `EnsureSnapshotUnitsAsync` を `snapshotPlan.Requested` の identity で呼び、**その完了を await してから取り込みと要求を始め（並行に起こさない。A2 の CX-3）**、例外を握らず、揃えた単位の 1 行を出すと読める。取り込みと要求の段の中身は差分に無い。実機の観測は AC-O1 (c)。
+- **AC-P1（S1、S2 の前提）** 実機の case E1（§5）: S4-4b-5 と同じ `SampleGameUnitReleaseBatch.Run`（`spring-full`、run ごとの取得元の root）を **patch を当てない** checkout で 1 回呼び、終了コード 0・結果 file `Released`・索引の単位の名前の集合が `{common, OutGameScene, InGameScene, Season_Spring}`・head の `manifestSha256` が driver が `revision.json` の bytes から求めた SHA-256 と等しい。
+- **AC-P2（S1、I1、I3）** 実機の case E2（手元の編集）: D-3 の patch を当てた同じ checkout で、§5 の共通の初期状態（経路 Built + local edits、RunPurpose `spring-full`、pin の file なし、この case の空の cache root、`OutGameScene.unity` だけを開く）から Play ボタンを押す。起動が済んだ（入口の record が Play に入ったことを示し、区間の Editor.log に `[AppInit] Content resolution:` の行がある）後に、probe の `RequestScene("Title")` を 1 回送る（A2 の CX-2）。区間は `EnterPlaymode` を送った時から `Title` の記録が取れて Stable になった時まで（上の要求を含む）。
+  - (a) 入口の record の rule が `LocalEditsRoute`、`contentForm` が `Units`、`acquisition` が Play を押した時の取得を記録し `revision` が E1 の revision。
+  - (b) record の上書きの `state` が `Built`、上書きの root の数が 2 で、上書きの出力（record の `contentPath`）の manifest の root の logical key の集合が `{Title, Result}`（A2 の CX-5。読む file は Phase B が §6 に写す）。`overlayBaseUnits` の単位の集合が `{common, OutGameScene, InGameScene}` で、値の先頭が `common`（祖先が子より先）。
+  - (c) 区間の Editor.log の行の順: `[ContentUnits] supply batch=` の `kind=Request` の行（`units=InGameScene`、`state=Succeeded`）→ `from=units bootstrap=` の行（名前の集合 `{common, OutGameScene}`、identity が E1 の revision）→ `[AppInit] Content overlay registered:` の行（`baseRevision` が E1 の revision）→ `[AppInit] Content resolution:` の行（A2 の CX-1。供給の行は `Install` の中、登録の 2 行は `Install` が返った後に initializer が出す。:855-862、`ContentUnitStartup` :384-391）。`[AppInit] Content resolution:` の行に `overlayProvider=registered-content-overlay` がある。record の `overlayCheck` が一致（matched）。
+  - (d) `GetContentLoadRecord("Title")` の候補の `ProviderId` が `registered-content-overlay`（`SourceKind` が `ContentOverlay`）。
+  - (e) この区間の log の記録器に `[OverlayScriptMarker] scene=Title marker=title-overlay` の行がちょうど 1 行あり（区間は E2 に限る。E3 で `ResultScene` が Session を出て Title へ戻ると 2 回目の行が出うる。A2 の AG-5）、`type=` が D-3 の型の完全名。
+  - (f) 区間の記録器の `Error`・`Exception`・`Assert` が 0（§5 の除外の 1 句を除く）、missing script の Warning（`The referenced script` を含む Warning）が 0。
+  - 失敗例: 起動の組から `InGameScene` を落とす実装は (b)(c) で落ちる。上書きを供給の前に足す実装は、後から足す `InGameScene` が上書きの root と native の id で重なり追加の検査が `EntryAmbiguous` で拒むので、(c) の `state=Succeeded` と (d) で落ちる（登録の行の順では殺せない。A2 の CX-1）。上書きを登録しない実装は (d)(e) で落ちる。
+- **AC-P3（S2、I1）** 実機の case E3（後から足す）: E2 の Play の中で、Title の開始の操作を 1 回送り（S4-4b-5 の D-6 のまま。受付の定義も同じ）、季節に入るのを待つ。その後に probe の `RequestScene("Result")` を 1 回送る。上限は各 120 秒。
+  - (a) 開始の操作の後、`[ContentUnits] supply batch=` の `kind=Request` の行で `units=` に `Season_Spring` を含む行が `state=Succeeded` であり、それが `RequestScene` を送るより前にある（前後は、driver が `RequestScene` を送る直前に読んだ記録器の件数で決める。A2 の CX-8）。`IsSceneStable("InGameSession")` と `IsSceneStable("Spring_Cell_0_4")` が真（S4-4b-5 の初期の Cell。§6 の値で読む）。`GetContentLoadRecord("Spring_Cell_0_4")` の候補の `ProviderId` が `registered-content-units`（手元で触っていない物は base の単位から読まれる。目的レビューの「上書き無しとの一致」）。
+  - (b) `RequestScene` の後、log の記録器に `[OverlayScriptMarker] scene=Result marker=result-overlay` の行がちょうど 1 行あり、`type=` が D-3 の型の完全名。driver は `RequestScene` の直後から `ReadScene("Result")` を読み直し、記録が読めれば候補の `ProviderId` が `registered-content-overlay`（`ResultScene` は Stable で Session を出て unload され、unload の後は記録が読めない。読めたかを record に残す）。
+  - (c) 開始の操作から (b) の観測までの区間の記録器の `Error`・`Exception`・`Assert` が 0（除外の 1 句を除く）、missing script の Warning が 0。
+  - E4: `ExitPlaymode` を送ってから Play の状態が止まるまでの区間の記録器の `Error`・`Exception`・`Assert` が 0。
+  - 失敗例: 後から足した単位の script の file が上書きだけの型の解決を奪う形（根 2）は、(b) の marker が出ないか値が違い、missing script の Warning が出て落ちる。後から足した単位が上書きの root を隠して base の `Result` が読まれる形（I1 の製品の欠け）は、marker も Warning も出ず、読めた記録の provider が単位で落ちる（2 つの形の戻り先は §2.7 で分ける。A2 の CX-4）。季節に入る前に `Result` を要求する driver は (a) の順で落ちる（後から足す順を測っていない）。
+- **AC-O1（S3、I2）** 実機の case E5（開いた Scene）: patch を当てない checkout、別の空の cache root、経路 Built + open scenes、`Spring_Event_MultiCellProof.unity` だけを開いて Play ボタンを押す。区間は `EnterPlaymode` を送った時から (b) の観測まで（上限は取得を含めて 600 秒）。
+  - (a) record の rule が `SnapshotRoute`、`contentForm` が `Units`、`acquisition` が Play を押した時の取得を記録し `revision` が E1 の revision、`bootstrapUnits` が `{common, OutGameScene}`。`EnterPlaymode` の前の cache root は空。
+  - (b) `IsSceneStable("Spring_Event_MultiCellProof")` が真で、`GetContentLoadRecord("Spring_Event_MultiCellProof")` の候補の `SourceKind` が `EditorSnapshot`（`ProviderId` が `editor-play-snapshot`）。
+  - (c) 区間の Editor.log に `[AppInit] Editor play snapshot units:` の行がちょうど 1 行あり、`ensured=` の名前の集合が `{Season_Spring}`。行の順は `[ContentUnits] supply batch=` の `kind=Request` の行で `units=` に `Season_Spring` を含む行（`state=Succeeded`）→ `[AppInit] Editor play snapshot units:` の行 → `[AppInit] Editor play snapshot intake:` の行 → `[AppInit] Editor play snapshot request:` の `Spring_Event_MultiCellProof` の行。
+  - (d) 区間に `Major event VFX source failed to load` と `Major event VFX source loaded nothing` の行が無く、記録器の `Error`・`Exception`・`Assert` が 0（除外の 1 句を除く）。
+  - (e) (b) の時点で installed の真偽が 4 単位とも真（`common`・`OutGameScene` は Play を押した時の取得、`InGameScene`・`Season_Spring` は Play の途中の要求の取得。`EnterPlaymode` の前の空の cache から見て、Play の途中に未取得の単位を取ったことを示す）。
+  - E6: `ExitPlaymode` の区間の記録器の `Error`・`Exception`・`Assert` が 0。
+  - 失敗例: 複製の単位を揃えない実装は、今の木の load の順では (d) を通りうる（要求の中の祖先の load が単位を足す）ので、(c) の揃える段の行の欠けで落ちる。揃える段を取り込みか要求の後に置く実装は、行の順が違い（要求の後なら `Season_Spring` が既に登録済みで `ensured=-`）、(c) で落ちる。揃える段を await せずに並行に起こす実装は (c) の行の順を通りうるので、構造レビュー（AC-U2）で殺す。
+- **AC-M1（S4）** D-5 の代表の編集 (a)〜(e) ごとに、上書きの root の数・R・起動の組・起動の組の bytes（E1 の各単位の `transport.json` の file の合計）と全体の bytes に対する比が evidence bundle に在る（判定 C の script が E1 の出力から数える。数の大小は合否にしない）。(e) の起動の組は AC-P2 (b) の `overlayBaseUnits` の集合と等しく、(e) の上書きの root の数は 2（数えの規則を実の計画と結ぶ。等しくなければ「分からない」で、判定 C が数えの規則の読みを §7 に書く）。E2 の driver は Play の後に、E1 の記録の和の `sourceFiles` の path ごとに検証用の checkout の今の file の sha256 を求め、記録と違う path の一覧を証拠に残す（製品の型を参照しない。上書きの root の数が 2 でない時に、patch の外の file の検出を判定 C が名指せるようにする。A2 の CX-6）。
+- **AC-X1（機械検査）** `contract-audit`・`docs-audit` が通り、新しい・編集した `.cs` の先頭に `#nullable enable`、`record` なし、Runtime の asmdef に `UnityEditor` なし、asmdef の参照の追加なし、新しい file の path が `tools/path-budget.json` の予算に収まる。Phase B の commit が変える file は §3 の責務マップの file だけ。driver と probe に `GetField(`・`GetMethod(`・`GetProperty(`・`BindingFlags`・`Type.GetType(` が 0 件。patch の新しい型の file は `unity/Assets/SampleGame/Common/` の下で先頭に `#nullable enable` がある。`AbstractApplicationInitializer.cs` の差分は段 `ensure-snapshot-units` の呼び出しと 1 行の log だけで、取り込みと要求の段の中身は変わらない。
+
+### 2.6 スライス分割の判断（A1 の終わり）
+
+- 契機: 独立して失敗しうる未知が複数ある（実データの上書きの計画、起動の組の残りの取得、上書きだけの型、複製の付随 asset）。変更理由が 2 つある（Runtime の複製の単位の揃えと、検証の driver）。
+- 判断: 分けない。理由: (1) 4 つの未知はどれも program の行の問い（2 つの重ねる経路を実データで通す）の部品で、行の問いがこの組を 1 つの行に置いた。(2) 実機の case は 1 つの run の中で直列に互いに独立に観測でき（E2・E3 と E5 は別の Editor・別の cache root）、§2.7 の表で未知ごとに答えを分けられる。(3) Runtime の変更は複製の経路の前提を満たし直す 1 段で、E5 の観測と同じ問いに属する（分けると E5 が欠けを持ったまま走る）。
+- program の割り当ての変更: なし（先読みが snapshot の経路で始まらない事実は §2.8 で S4-4b-10 の入力に送る。行の割り当ては変えない）。
+
+### 2.7 判定定義と停止規則
+
+判定 C の答えは軸ごとに 3 つ: **成り立つ**、**成り立たない**（NO-GO）、**分からない**（証拠不足。NO-GO で、設計の答えにしない）。
+
+| 軸 | 成り立つ | 成り立たない（戻り先） | 分からない（証拠不足） | 分からない時の出口 |
+|---|---|---|---|---|
+| U（offline） | AC-U1 の小項目ごとに §5 の表が test の完全名を結び、全 EditMode 回帰の XML でその test が `Passed`。§5 の M-1・M-2・M-4 の patch を当てると名指しの test が赤（XML で `Failed`）。AC-U2 は発見 C の構造レビューで読める | 小項目の test が `Failed`（B） | 小項目に test が無い・XML に無い・`Passed` でない。M の patch が compile できない・当たらない・名指しの test が XML に無い（赤と読まず、判定 C が patch を書き直して取り直す） | B に戻して test を足す（patch の不成立は判定 C） |
+| P（実機） | E1〜E4 の record・Editor.log・記録器・保存した出力が AC-P1〜P3 の全ての小項目を満たす | 小項目のどれかが観測で否定される（B）。**ただし AC-P3 (b) で、`Title` の対照の marker（AC-P2 (e)）が出て、`Result` について missing script の Warning があるか、marker の値が違うか、読めた記録の provider が上書きなのに marker が出ない時は、根 2 の否定として Phase A へ戻す**（後から足した単位が上書きだけの型を隠す。設計の答え: 起動の組の導出に script の型を入れる等を新しい revision で決める）。`Result` の marker も Warning も出ず、記録が読めないか provider が単位の時は、上書きの root が隠れた製品の欠け（I1）として B へ戻す（A2 の CX-4）。`Title` の対照の marker も出ない時は、上書きだけの型が後から足すことに依らず読めない事実として Phase A へ戻す | case が走っていない・record か区間が無い・観測が空・記録器が reload で消えた。開始の操作が受付に至らない（S4-4b-5 の D-6）。`RequestScene` が送れない。上書きの root の数が 2 でない、または root の key が `{Title, Result}` でない（E2 の driver の sha256 の一覧で patch の外の file を名指せれば、初期状態を選び直す B 適応で取り直す。名指せず検出の規則の誤りなら B へ戻す） | 判定 C の実行担当が取り直す。受付・要求の不成立と root の数の違いは B 適応 |
+| O（実機） | E5・E6 の観測が AC-O1 の全ての小項目を満たす | 小項目のどれかが観測で否定される（B） | case が走っていない・観測が空・`Spring_Event_MultiCellProof` から始める game の流れが content と関係の無い例外で止まる（stack に `ContentDirectory`・`ContentUnits`・`EntryMissing` が無い。B 適応で開く Scene を D-4 の条件の中で選び直す） | 判定 C の実行担当が取り直す。開く Scene の選び直しは B 適応 |
+| M | AC-M1 の値が在り、(e) が実の計画と一致 | — | 値が無い、(e) が一致しない | 判定 C が数え直す |
+| 構造（D-1〜D-3 の形。揃える段の位置・単位の session だけ・例外を握らない、probe の追加が 1 method、driver が操作・待ち・退避だけ、patch の型が Runtime の asmdef） | 発見 C の構造レビューで責務マップと一致 | 一致しない（B） | 記録が無い | 発見 C を取る |
+| 機械検査（AC-X1） | 通る | 違反（B） | 走っていない | 走らせる |
+
+- **GO:** 全ての軸が「成り立つ」。**NO-GO:** どれかの軸が「成り立たない」か「分からない」。判定 C の結論には、軸ごとの答えと、NO-GO なら戻り先を書く。
+- XML・結果 file が揃っていれば、その後の Unity の終了の stall は答えを変えない（[Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)）。
+- **停止規則:** 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
+- A3 後の例外承認: なし
+- 決定記録: なし
+
+### 2.8 ここでは答えない問いと所有する後続
+
+- snapshot の経路（Built + open scenes・Built + local edits）で先読みが始まらないこと（初回 Scene の段の後だけで始まる）: **S4-4b-10**（先読みの開始と停止の policy）の入力に送る。本スライスは事実として記録し、E3 の後から足す順の前提に使う。
+- 付随 asset の読みを要求の時点の単位の追加に繋ぐこと（content 入口の契約）: 所有の行なし。program の U11 に足す（D-1 の退けた形 (b)。複製以外の経路で付随 asset を Scene の準備より先に読む host が出た時に決める）。
+- 同じ id で bytes の違う shader の描画: **S4-4b-9**。
+- 上書きだけの型が後から足すことで隠れた時の設計（起動の組の導出への script の型の追加など）: 本スライスの判定で否定された時に Phase A の新しい revision で決める（§2.7）。成り立てば問いは閉じる。
+- Player の上書きの script の型: **S4-5**（今の owner の決定 2026-11-24 のまま）。
+
+### 2.9 owner の裁定を待つ項目
+
+なし（D-1〜D-7、risk、分割しないこと、移送の扱いは担当が決めた。owner には凍結の時に全体の承認だけを求める）。
+
+### 2.10 本文へ転記した実装制約
+
+- 依存は Game → Framework の一方向。asmdef の参照を足さない。SampleGame の Editor から Runtime の internal を呼ばない（probe は public の `SceneDirector.AddScene` を `AppInitializer.CurrentSceneDirector` で呼ぶ）。D-1 の段は `AbstractApplicationInitializer` の段の順のうち取り込みの前に 1 段を足すだけで、他の段の順と中身を変えない。
+- 新規・編集する Unity 側の `.cs` は先頭に `#nullable enable`。`record` を使わない。Runtime の asmdef に `UnityEditor` を置かない。
+- 公開 API の log の抽象は `ILogger<T>`。D-1 の段の log は今の起動の経路と同じ `Debug.Log` の形（公開 API の面を変えない）。
+- `SceneState` を変えない。Update の登録を変えない。
+- test で `Task.Delay`・`Thread.Sleep` を使わない。
+- Unity の偽 null: 破棄されうる `UnityEngine.Object` に `?.`・`??`・`is null` を使わない。
+- path の予算: 新しい file の repo 相対 path が `tools/path-budget.json` の予算に収まること。上書きの出力の path（`artifacts/bs2b/spring-full-local-edits/…` の下）が Harness README の注意に収まるかは動作確認で確かめ、§6 に写す。
+- Scene・Prefab・SceneResource・map の asset を git で変えない（D-3 の patch は検証用の checkout にだけ当たる）。
+- Unity の test と build は Phase C（判定 C）が流す。Phase B は T1（§5 の起点 filter）を流してよい。実機の case は動作確認と判定 C。
+- 参照 0 を削除理由にしない。
+- 実機の case の driver と probe に reflection を置かない。
+
+## 3. 責務マップ
+
+| file | 責務 | 変更理由 | 所有者・寿命 | 依存 | 公開面 | テスト境界 | 配置の理由 | 行数（今 → 予想） |
+|---|---|---|---|---|---|---|---|---|
+| `unity/Assets/OneStarMaker/Scripts/Runtime/Bootstrap/ContentUnitStartup.cs` | `EnsureSnapshotUnitsAsync`: 複製の identity から索引の単位を引き、索引の順に重複なく供給で揃える | 複製の単位の揃え（D-1） | 状態なし static。session と供給の寿命は今のまま | 今のまま（session の索引と `Supply`） | internal の 1 method | AC-U1 | 単位の起動の段の置き場（起動の組の残りを揃える `Install` と同じ型）。offline の test が initializer と同じ関数を通す | 411 → 約 450 |
+| `unity/Assets/OneStarMaker/Scripts/Runtime/Bootstrap/AbstractApplicationInitializer.cs` | 段 `ensure-snapshot-units` で上の関数を呼ぶ | 同上 | 今のまま | 今のまま | なし | AC-U2（構造）・AC-O1（実機） | 起動の段の順を持つ場所 | 1542 → 約 1552 |
+| `unity/Assets/OneStarMaker/Tests/Editor/Build/Units/ContentUnitStartupSnapshotUnitsTests.cs`（新規） | AC-U1 | test | test | `UnitRegistrationFixture`（`ExtraRoot` つき）と fake の native・取得元 | なし | offline | install の test の隣（346 行の file を膨らませない） | 0 → 約 200 |
+| `unity/Assets/SampleGame/DependOnAll/Editor/Verification/SampleGameUnitPlayProbe.cs` | `RequestScene(identity)` を足す | E3 の操作 | static | `AppInitializer.CurrentSceneDirector`、`SceneDirector.AddScene` | public の 1 method | 動作確認と判定 C | 既存の probe | 293 → 約 315 |
+| `unity/Assets/SampleGame/Tests/Editor/Build/UnitOverlayPlayEdits/overlay-script.patch`（新規、`.meta` つき） | D-3 の固定の編集（`SampleGame/Common/` の新しい型の `.cs` と `.meta`、`Title.unity`・`Result.unity` の GameObject） | E2・E3 の編集 | 検証用の checkout に case の間だけ当たる | なし | なし | 実機 | 既存の patch の置き場の隣 | 新規 |
+| `tools/s44b8-samplegame-overlay-play.ps1`（新規） | 実機の case E1〜E6 の列、設定、操作の送り方・待ち・退避 | 実機の検証 | run の間 | §9.1 の基盤（`Scenario.psm1`）、probe | なし | 基盤の offline test は今のまま | S4-4b-5・S4-4b-6 の driver と同じ置き場 | 0 → 約 420 |
+
+- 文書（Phase D の harvest）: §0 の harvest to。Phase B は code と test と driver と patch だけを変え、文書は変えない（program の S4-4b-8 の行の HANDOFF 名は Phase A の commit で書く）。
+- 500 行・50% の警報: `AbstractApplicationInitializer.cs` は今 1542 行で警報の対象だが、本スライスの増分は 10 行程度の段の呼び出しだけで、責務を足さない（段の中身は `ContentUnitStartup`）。分けない。driver は約 420 行の見込みで、6 case の列と待ち・退避が大半。分けない。
+
+## 4. 実装計画
+
+- 変更対象: §3 の file。
+- 順序: (1) `EnsureSnapshotUnitsAsync` と AC-U1。(2) initializer の段。(3) probe の `RequestScene`。(4) patch（新しい型・`Title`・`Result`）。(5) driver（E1〜E6）。(6) T1（§5 の起点 filter）、T0（`contract-audit`・`docs-audit`）。(7) commit して PR へ push。(8) 動作確認（§5 の検証経路を 1 回）。
+- Phase B から Phase A へ差し戻す条件: 複製の単位を揃えるのに session・供給の所有か寿命の変更、公開 API、asmdef の参照が要る。取り込みの前に揃える段を置けない（snapshot の計画の `Requested` が取り込みの前に決まっていない等）。動作確認で上書きだけの型の否定（§2.7 の P の Phase A へ戻す行）が出た（判定 C を待たずに止まって §6 に書く）。上書きの計画が実データで `Invalid`・例外になり、記録の和か R の規則の変更が要る。
+- 対象外を維持する方法: 目的 build の上書き・Player の上書き・入口の判定と置く値・先読みの code に触れない（差分の file の一覧で確かめる）。
+
+## 5. テストとレビュー計画
+
+- 単体テスト: §3 の test の file。AC の小項目と test の対応（test の名前は Phase B が決め、§6 にこの表を完全名で写す。判定 C はその表で読む）:
+
+  | AC の小項目 | test（予定の名前） | 名指しの M |
+  |---|---|---|
+  | AC-U1 (a)(b) | `ContentUnitStartupSnapshotUnitsTests.EnsuresTheUnitsOfTheCopiedScenesInIndexOrder`（TestCase 2 つ） | M-1、M-2、M-3 |
+  | AC-U1 (c) | `ContentUnitStartupSnapshotUnitsTests.SkipsIdentitiesTheIndexDoesNotHave` | M-5 |
+  | AC-U1 (d) | `ContentUnitStartupSnapshotUnitsTests.SupplyFailure_Throws` | M-4 |
+  | AC-U1 (e) | `ContentUnitStartupSnapshotUnitsTests.DoesNothingWithoutAUnitSession` | M-6 |
+  | AC-U1 (f) | `ContentUnitStartupSnapshotUnitsTests.UsesTheConfiguredRepresentation` | M-11 |
+  | AC-U1 (g) | `ContentUnitStartupSnapshotUnitsTests.UnitSessionWithoutSupply_Throws` | — |
+
+- 誤った実装の一覧: 全件を test の設計と発見 C の構造レビューのチェックリストにする。**判定 C が patch を書いて Unity に当てるのは M-1・M-2・M-4 の 3 件**（揃えない・索引の単位を誤る・失敗を握る、が I2・I3 の直接の反例）。patch は凍結版のこの文から書き、製品の code だけを変え、1 件ずつ元の tree から当てて名指しの test だけを `-Filter` で流す。
+  - M-1 `EnsureSnapshotUnitsAsync` が何もしない。
+  - M-2 索引の `FindUnitOf` でなく、複製の identity の先頭の 1 つの単位だけを揃える。
+  - M-3 単位の重複を除かず、同じ単位に `EnsureRegisteredAsync` を 2 回呼ぶ（供給の組の記録が 2 つになる）。
+  - M-4 `EnsureRegisteredAsync` の例外を握って Warning にする。
+  - M-5 索引に無い identity で例外を投げる。
+  - M-6 単位の session でない時に session の索引を読んで例外を投げる。
+  - M-7（構造）initializer の段を `IntakeEditorSnapshotsAsync` か `RequestSnapshotScenesAsync` の後に置く。実機の AC-O1 (c) と構造レビューで殺す。
+  - M-9（構造）段を await せず、取り込みか要求と並行に起こす。構造レビュー（AC-U2）で殺す（実機の行の順を通りうる。A2 の CX-3）。
+  - M-10（構造）段の失敗で複製が lifecycle の外に load されたまま残る形（段を取り込みの後に置き、catch で複製を unload しない）。構造レビューで殺す（A2 の AG-1）。
+  - M-11 表現を渡さず Full だけで `FindUnitOf` を引く。AC-U1 (f) で殺す。
+  - M-8（構造）段を単位の session でない時にも呼ぶ。構造レビューと全回帰の既存の snapshot の test で殺す。
+  - enum の順を動かす M は無い（本スライスは enum を足さない）。
+
+- 差し戻し中の起点 `-Filter`（C が根拠付きで変更可）: `ContentUnitStartupSnapshotUnitsTests|ContentUnitStartupInstallTests|ContentUnitStartup|EditorPlaySnapshot|ContentUnitSupply|RegisteredDirectoryRoute|AbstractApplicationInitializer`（変えた型と、それを参照する既存の test）。T1 は Phase B の担当が流してよい。
+- 判定必須テスト（GO 候補 head）: 全 EditMode 回帰（`pwsh tools/run-tests.ps1`、空 filter）1 回。合格は XML の failed 0 と root result `Passed`（`-nographics` の VFX の `Inconclusive` は既知。[flow.md](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容) の既知の失敗の受容に従う）。M-1・M-2・M-4 の patch の検査。実機の case E1〜E6 を 1 回。
+- 全 EditMode 回帰の適用除外: なし。
+- 統合・Unity テスト: 上の EditMode と、実機の case（E1 は batch の実 build、E2〜E6 は窓のある Editor）。
+- 操作・実行時・目視条件の検証経路（実機の case。driver `tools/s44b8-samplegame-overlay-play.ps1` が §9.1 の基盤の上で順に行う。基盤の process・worktree・証拠の退避の規則は Harness README のまま）:
+  - **共通の初期状態:** 判定の対象の head の検証用の checkout X を 1 つ。run の外部 root に取得元の root を 1 つ、case ごとの空の cache root（E5 用と E2 用の 2 つ）を作る。基盤の管理する file で、`UserSettings/OSMContentOrigin.json`（`originRoot` を run の取得元の root）、`UserSettings/OSMContentDelivery.json`（`cacheRoot` を case の cache root。予算 10 GiB）、`UserSettings/Search.settings`（`indexOnEditorStartup = false`。S4-4b-5 の事実）を書き、pin の file を置かない（在れば止まる）。選んだ base の記録は cache root の key で引くので、case ごとの新しい cache root では前の case の記録に当たらない。Play の入口の設定（経路・RunPurpose `spring-full`）は case ごとに eval で書く（S4-4b-5 の driver と同じ口）。Unity の実行は直列。
+  - **E1（出す。patch なし）:** S4-4b-5 の driver の E1 と同じ（`Invoke-ScenarioBatch`、`-executeMethod SampleGame.DependOnAll.Editor.Build.SampleGameUnitReleaseBatch.Run -osmPurpose spring-full`、上限 120 分、`-KillOnTimeout`）。観測と退避も同じ（終了コード、`last-unit-result.json`、head・索引・各単位の `transport.json`・`units.json`）。
+  - **E5・E6（開いた Scene。patch なし、E5 の cache root）:** 窓のある Editor を起動し ready を待つ。`Spring_Event_MultiCellProof.unity` だけを開く eval（`EditorSceneManager.OpenScene(path, Single)`。保存しない）を送る。経路を Built + open scenes にする eval を送る。cache root の file の一覧（空）を記録する。probe の `StartLogRecorder()` を送る。`EnterPlaymode` を送り、Editor.log の offset を記録する。probe の `ReadEntryRecord`・`ReadScene("Spring_Event_MultiCellProof")` を、記録が取れて Stable になるまで上限（600 秒）つきで読み直す。読めた時に probe の `ReadInstalledUnits`。E6 は `ExitPlaymode` を送り、Play の状態が止まるのを読む eval で確かめ、`StopLogRecorder()` で記録器を外して退避し、Editor を閉じる。
+  - **E2〜E4（手元の編集。patch `overlay-script.patch`、E2 の cache root）:** 基盤が patch を当てた checkout で窓のある Editor を起動し ready を待つ（新しい型の compile を含む）。`OutGameScene.unity` だけを開く eval を送る。経路を Built + local edits にする eval を送る。未保存の asset の確認の答え（SessionState `OSM.PlayEntry.SaveAssetsResponse.v1`）を `cancel` にする eval を送る（patch は disk の編集で、Dirty の asset は無い見込み。確認が出たら Play は `Blocked` になり、観測で分かる。S4-3a の driver の tripwire と同じ）。cache root の一覧（空）を記録し、`StartLogRecorder()`、`EnterPlaymode` を送り offset を記録する。probe で record を上限（上書きの build と取得を含めて 900 秒）つきで読み直し、Play に入って区間の Editor.log に `[AppInit] Content resolution:` の行が出たら probe の `RequestScene("Title")` を 1 回送り、`ReadScene("Title")` を記録が取れて Stable になるまで上限 120 秒で読み直す。E3 は S4-4b-5 の E3 と同じ手順で開始の操作を 1 回送り、`InGameSession`・`Spring_Cell_0_4` の Stable を上限 120 秒で待ち、記録器の件数を読んでから `RequestScene("Result")` を 1 回送り、直後から `ReadScene("Result")` を読み直しつつ、記録器に `scene=Result` の marker の行か missing script の Warning が出るまで上限 120 秒で記録器を読み直す。E4 は E6 と同じ。Editor を閉じた後、driver は E1 の記録の和の `sourceFiles` の path ごとに checkout の今の file の sha256 を求め、記録と違う path の一覧を証拠に残す（AC-M1）。
+  - **Error の数え方:** probe の記録器の `LogType` が `Error`・`Exception`・`Assert` の記録を区間ごとに数える。除くのは `Failed to handle /api/exec request: Main thread operation timed out`（eval を移行中に送った時の既知の行）の 1 句だけ。missing script の Warning は `LogType.Warning` の記録の本文で数える。Editor.log の文字列の grep で Error を数えない。
+  - **保存する証拠:** case ごとの record（送る eval の code・時刻・原応答、読む eval の応答）、Editor.log の区間と offset、記録器の中身、batch の log、`last-unit-result.json`、取得元の head・索引・各単位の `transport.json`・`units.json`、cache root の一覧、E2 の後の記録と違う path の一覧、D-5 の数えの出力。対象 head は検証用の checkout の HEAD。
+  - **担当:** 動作確認は Phase B の session が出口で 1 回行ってよい（観測は判定の入力にしない）。判定 C の実行担当が判定の run を 1 回取る。
+- 未知の操作経路の疎通結果と、必要な検証支援・確認地点:
+  - Play ボタン・入口の record・load の記録・Title の開始の操作: 既知（S4-4b-5・S4-4b-6 の driver と probe）。
+  - 経路 Built + local edits を driver から選び、patch を当てた checkout で `OutGameScene` を開いて Play し、Title を probe で要求する: 既知（S4-3a・S4-3d の driver。目的 build の候補で Title を明示に要求した）。単位の候補で通すのは未確認。初回確認は動作確認（担当: Phase B の session。確認地点: 動作確認の E2）。
+  - 経路 Built + open scenes で季節の単位の Scene を開いて始める: 未確認（game の流れが Event の Scene から始まって content と関係の無い例外を出さないか）。初回確認は動作確認の E5。不成立時: §2.7 の O の「分からない」の行のとおり、D-4 の条件（`Season_Spring` の単位で付随 asset を読む Scene）の中で開く Scene を選び直す（B 適応。§6 に記録）。
+  - probe の `RequestScene("Result")` を季節の中で送る: 未確認（`ResultScene` の Stable で Session を出る流れが Error を出さないか）。初回確認は動作確認の E3。不成立時: `InGameScene` の単位の root の Scene で季節に入る流れで載らない物を選び直すか、marker の観測を変えずに要求の手段を選び直す（B 適応）。
+  - 上書きの build の所要（`Title`・`Result` の 2 root）: 未測定。E2 の上限 900 秒は S4-4b-5 の単位の build の所要（1 単位 18〜24 秒）から余裕を取った値。
+- 人間の判断が必要な条件: なし。
+- 高コスト証拠: 実機の case E1〜E6（実 build と窓のある Editor 2 回）。取得の手順は上の検証経路。期待の導出: AC-P1〜P3・AC-O1 の値は E1 の結果 file と、case が取得元の root の file から自分で求めた値と、本文の literal（単位の集合、marker の字面、provider の id）から導き、製品の method で算出しない。AC-M1 の数えは E1 の `transport.json` から D-5 の規則で判定 C が数える。
+- 判定 C の照合 script の方式: 判定 C の offline 実行（判定 C が凍結版の本文から、case の record と Editor.log と出力を AC と突き合わせる script を書く）。照合の試行は対象外（合成 fixture の期待を凍結しない）。
+- 判定 C の手順に取り込む運用（「S4-4b-6 から移送した入力」の判定 C と証拠の運用）: (1) M の run の差分は UTF-8 で保存する。(2) 全回帰と M の各 run に対象 head の機械の記録（`head.txt`）を入れる。(3) 名指しの test の表の「殺す assert の行」は、落ちた所を書くか `[Timeout]` で落ちる型と書く。(4) AC の「取得は始まらない」系の読みは、単位ごとの状態で見る（本スライスでは AC-O1 (e) の installed の真偽）。(5) 票は凍結版の取り直しの範囲を写して書く。(6) 全回帰の XML が failed 0・root `Passed` でも `step.json` が既知の Inconclusive で `failed` になる時は既知の受容と書き、通常の完全成功と書かない。(7) Evidence の task は `content-unit-overlay-play` で、catalog が上限に近づいたら新しい taskId で保存し直す（[Artifact Storage program](BUILD_SYSTEM_ARTIFACT_STORAGE_PROGRAM.md) の「Evidence task catalogの上限」）。加えて、M の検査を判定 C の実行担当の worktree で流した時は元の head との差が HANDOFF だけである `git diff --stat` を evidence に入れ、発見 C の構造レビューの記録と機械検査の生の出力を evidence に入れる（S4-4b-5 の運用のまま）。
+- 機械検査: `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`、`#nullable enable` と `record` の grep、差分の file の一覧と §3 の照合、driver と probe の reflection の grep。
+- A0/A1 主担当・モデル・ベンダー: Anthropic Claude（進行役の session）。code の調査は同じ系列の subagent 2 件（読むだけ）を使い、設計に使う結論を主担当が code で確かめた。
+- 独立レビュー・証拠の監査の担当: 省略（`risk: normal`）。
+- 独立性の推奨（別系列）を満たせない場合の記録: A2 は同じ系列の別 session（§5.1 に記録する）。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+- A2 独立レビュー（2026-12-08。3 件とも Anthropic Claude Opus の別 session（subagent）。起草と同じ系列で、共通の盲点がありうる。互いの指摘を渡していない）:
+  - **目的レビュー:** 入力は §1 の目的と利用者の原文だけ（sha256 `f07be52df21cd979cf89a7d1f418a598b8a8c60fac98cc7090e28b37821dfdb3`）。問いは固定の 2 つ。tool は使っていない。
+  - **アーキテクチャゲート:** 入力は固定 base `abad2229` の clean な detached checkout と、A1 の本書の固定 copy（sha256 `3eb5fbac65be2a76af7b2f836028367f91f36020e575cfc53325d8a51850f222`）。architecture-gates.md の項目。阻害 1・非阻害 6。
+  - **反例と判定 C の答え分け:** 入力は同じ base と copy。計画の対象は実装済みと仮定する枠を prompt に書いた。阻害 3・非阻害 5。
+- A3 統合担当・モデル: 進行役（Anthropic Claude Opus、A1 と同じ session）。
+- A3 の採否:
+
+  | 指摘 | 内容 | 採否 | 反映 |
+  |---|---|---|---|
+  | 目的-1 | 起動の操作が今と同じ | 採用（初稿のまま） | UC の表（新しい入力 0） |
+  | 目的-2 | 編集した物は手元の版で出る | 採用（初稿のまま） | AC-P2 (d)(e)・AC-P3 (b) |
+  | 目的-3 | 開いている Scene は保存していない変更も含めて手元の版 | 一部採用 | 複製が snapshot から読まれることは AC-O1 (b)。保存していない変更を複製に含めることは S0-d の今の契約で単位の候補に依らないので、本スライスの AC にしない |
+  | 目的-4 | 後から足した単位が上書きを隠さない、順序に依らない | 採用 | AC-P3（後から足した後に初めて載せる順を作る）。「どの順でも」は S4-4b-4 の契約（R の単位を先に登録）で、実データでは 1 つの順を測る |
+  | 目的-5 | 上書きだけの型が欠けず・Missing にならず・値で出る | 採用（初稿のまま） | D-3・AC-P2 (e)(f)・AC-P3 (b)(c) |
+  | 目的-6 | Play 前に取る単位が最小で、記録から数えられる | 採用 | AC-P2 (b)(c)・AC-O1 (a)(e)・AC-M1 |
+  | 目的-7 | 触っていない asset は base と同じ内容 | 採用 | AC-P3 (a) に `Spring_Cell_0_4` の候補が単位の供給元であることを足した |
+  | 目的-8 | 失敗は黙らない | 採用（初稿のまま） | I3、D-1 の失敗の規則、AC-U1 (d)(g) |
+  | 目的（作らない物） | 追加の入力・専用の経路・全量の取得・書き戻し・合成・型の移行・Player・常駐 UI | 採用（初稿のどれも作らない） | §1 の対象外、D-1（入口の key を足さない） |
+  | AG-1（阻害） | 揃える段の失敗で複製が unload されず残る | 採用 | D-1 の段を取り込みの前へ移した（案 (ii)）。AC-O1 (c) の行の順、AC-U2、AC-X1、§4 の差し戻しの条件、M-10 |
+  | AG-2 | 単位の session で `Supply` が null の扱い | 採用 | D-1、AC-U1 (g) |
+  | AG-3 | `FindUnitOf` に表現を渡していない | 採用 | D-1（loader の単位の供給元と同じ規則で引く）、AC-U1 (f)、M-11 |
+  | AG-4 | 単位の session の判定が 2 か所 | 採用 | D-1 の判定の所有の項 |
+  | AG-5 | `RequestScene` の待ちと token、Title の 2 回目の marker | 採用 | D-2（`Forget`・`None`）、AC-P2 (e) の区間 |
+  | AG-6 | 新しい型の asmdef が未定 | 採用 | D-3（`SampleGame.Common`）、AC-X1 |
+  | AG-7 | fixture の指定が実態とずれる | 採用 | AC-U1、§3（`UnitRegistrationFixture` と `ExtraRoot`） |
+  | CX-1（阻害） | AC-P2 (c) の行の順が実際と逆 | 採用 | AC-P2 (c) の順と失敗例 |
+  | CX-2（阻害） | E2 で Title が載らない | 採用 | D-3 の理由、AC-P2 の区間、検証経路の E2（`RequestScene("Title")`） |
+  | CX-3（阻害） | 揃える段を並行に起こす実装が GO になる | 採用 | D-1（await してから取り込みへ）、AC-U2、M-9 |
+  | CX-4 | 根 2 の否定と上書きの root の隠れが区別できない | 採用 | AC-P3 (b) の provider の読み直しと失敗例、§2.7 の P の戻り先の分け方 |
+  | CX-5 | root の数だけでは上書きの root が決まらない | 採用 | AC-P2 (b)（manifest の root の key） |
+  | CX-6 | D-5 の数えの規則が実の導出を書き切っていない、root の数の違いの原因を名指せない | 採用 | D-5 の規則 (1)〜(4)、AC-M1 と検証経路の E2 の sha256 の一覧、§2.7 |
+  | CX-7 | AC-U1 (b) の返り値が未定 | 採用 | D-1（登録済みを含めない）、AC-U1 (b) |
+  | CX-8 | AC-P3 (a) の前後の基準 | 採用 | AC-P3 (a)、検証経路の E3（記録器の件数） |
+
+- 影響する A2 観点の再レビューの要否: 要らない。阻害の 4 件は指摘した観点の案どおりの修正（段の位置、行の順、Title の要求、await の明記）で、他の観点の前提（目的、責務の配置、asmdef、所有者・寿命）を変えていない。目的・利用者の欄は変えていない（目的レビューのやり直しは不要）。外部計画レビュー（Draft PR）で全体を読む。
+
+## 6. Phase B 実装結果
+
+未着手
+
+### 動作確認
+
+未着手
+
+## 7. Phase C
+
+未着手
+
+## 8. Phase C'
+
+未着手
+
+## 9. Phase D
+
+未着手
