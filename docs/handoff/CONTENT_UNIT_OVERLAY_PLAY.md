@@ -450,7 +450,7 @@
 
 ### 発見 C（1 巡目、2026-12-08）
 
-- 担当: 進行役が CLI で起こした Anthropic Claude Opus の session（B と別 session。独立性制約あり（同じ系列の別 session。共通の盲点がありうる））。対象 implementation head 、引き継いだ commit 。
+- 担当: 進行役が CLI で起こした Anthropic Claude Opus の session（B と別 session。独立性制約あり（同じ系列の別 session。共通の盲点がありうる））。対象 implementation head `12a9f1fd`、引き継いだ commit `12745a11`。
 - 進行役の扱い: B に戻す阻害の指摘は 0 件。F-1（AC-P2 (c) の字面の欠陥、戻り先 Phase A）は Phase B の動作確認の期待との差（§6）と同じ事実で、判定 C の前に owner の判断を待つ。下は担当の最終メッセージの写し（見出しの段だけ変えた）。
 
 #### 発見 C（構造レビュー）の結果: S4-4b-8 `CONTENT_UNIT_OVERLAY_PLAY`
