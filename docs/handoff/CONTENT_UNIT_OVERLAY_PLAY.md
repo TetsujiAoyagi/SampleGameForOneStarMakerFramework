@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`（[program](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-4b-8。HANDOFF 名は着手の時に決めると program にあり、本書で `CONTENT_UNIT_OVERLAY_PLAY` に決めた）
-- status: `A`（Phase B が「A 再開」の事実で止まった。D-2 の probe の要求の口が asmdef の参照の追加なしに compile できない。§6）
+- status: `A`（Phase B が「A 再開」の事実で止まった。D-2 の probe の要求の口が asmdef の参照の追加なしに compile できない。§6。owner の指示で revision 2 を行う）
 - branch: `claude/content-unit-overlay-play`（`develop` の `abad2229` から切った。PR の base は `develop`）
 - implementation base commit: `abad2229`（`develop`、2026-12-08。S4-4b-6 の harvest と Harness の watcher のマージの後）
 - implementation head commit: `未固定`
@@ -22,8 +22,9 @@
 - 引継ぎ票:
   - **Phase B の停止（2026-12-08、B の出口で書き換え）:** B は §4 の順の (1)(2)（D-1 と AC-U1）を実装して T0・T1 を流し、(3) probe の `RequestScene` で止まった。D-2 は probe が `SceneDirector.AddScene` を呼んで待たずに続きを付ける形だが、probe の asmdef（`SampleGame.DependOnAll.Editor`）は UniTask を参照せず、`AddScene` の呼び出しが CS0012 で compile できない（§6 に一次の観測）。asmdef の参照を足さず（AC-X1、AGENTS.md）、reflection を置かず（AC-X1）、§3 の外の file に責務を足さずに D-2 を満たす経路が無いので、[新しい事実の分類](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#新しい事実の分類)の「A 再開」（計画外の依存。asmdef を含む）に当たる。(4) patch・(5) driver・動作確認は行っていない。
   - **進行役の停止（2026-12-08）:** 進行役は B の停止の commit の差分（§3 の file と本書だけ）を確かめ、probe の asmdef `SampleGame.DependOnAll.Editor` の `references` に `UniTask` が無いこと、`SceneDirector.AddScene` が `UniTask` を返すこと（`SceneDirector.Loading.cs` :38）を code で確かめた。revision 2 の凍結は owner の承認が要り、進行役の起動指示（owner は答えられない、判定 C の記録で止まる）の範囲の外なので、Phase A を起こさずにここで止まった。発見 C・判定 C は行っていない。
-  - **次の Phase・役割:** Phase A revision 2（owner が起こす Phase A の主担当。probe が Scene を要求する口の依存を決め、A2・A3 の範囲を決めて凍結する。§6 の「Phase A へ戻す事実」と B の推奨）。凍結の後は Phase B（§4 の (3) から）→ 動作確認 → 発見 C → 判定 C で、`risk: normal` なので独立レビューと証拠の監査は省く（§5）。Phase D（マージの判断）は owner が行う。
-  - **引き継ぐ commit:** この票を含む commit（B の停止の記録。SHA は B の起動指示を出した進行役へ最終メッセージで渡す）。implementation base `abad2229`。implementation head は §0 の欄（`未固定`。この commit は D-1 と AC-U1 だけの途中の実装で、レビューの対象に固定しない）。
+  - **owner の差し戻しの指示（2026-12-08）:** 進行役の停止の報告に owner が会話で「しゃーないすね、なんとなくすぐ終わりそうな気もするのでこのまま差し戻し頼む」と答えた。進行役は同じ起動のまま Phase A revision 2 の担当を CLI で起こし、凍結の後に下の手順の 2 から続ける。
+  - **次の Phase・役割:** Phase A revision 2 の主担当（進行役が起こす）。§6 の「Phase A へ戻す事実」と B の推奨を入力に、probe が Scene を要求する口の依存を決め、revision 2 の本文（§2・§3・§4・§5 の影響する所と §5.1 の採否）を書く。A2・A3 で再レビューする観点の要否と理由を記録する（外部計画レビューの担当は「担当の起こし方」の範囲で選ぶ。置けなければ理由を記録する）。**凍結の承認の範囲:** owner の上の指示は、revision 2 の変更が「probe の asmdef に参照を足して D-2 の形を保ち、AC-X1 と §3 の asmdef の行をそれに合わせて書き換える」範囲に収まる時の凍結の承認として扱う。担当はその範囲に収まれば §0 の A3 凍結記録を revision 2 に書き換え、票を次担当 B（§4 の (3) から）に書き換えて凍結版を commit する（push はしない）。範囲を超える変更（目的・利用者・判定の表・M の一覧・他の AC の意味を変える）が要る時は凍結せず、§5.1 に案と理由を書いて commit し、止まる。凍結の後は Phase B（§4 の (3) から）→ 動作確認 → 発見 C → 判定 C で、`risk: normal` なので独立レビューと証拠の監査は省く（§5）。Phase D（マージの判断）は owner が行う。
+  - **引き継ぐ commit:** この票を含む commit（owner の差し戻しの指示の記録。SHA は進行役が担当の起動指示で渡す）。implementation base `abad2229`。implementation head は §0 の欄（`未固定`。B の停止の commit `cc91a717` は D-1 と AC-U1 だけの途中の実装で、レビューの対象に固定しない）。
   - **以下は A3 凍結版の票（revision 1 の進行の手順。revision 2 の凍結で書き換える）:**
   - **読む範囲:** 進行役は §0・§2・§3・§4・§5 と、[SKILL.md](../../.agents/skills/osm-workflow/SKILL.md)、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)、[phases-and-handoff.md](../../.agents/skills/osm-workflow/references/phases-and-handoff.md) の「引継ぎ票」「動作確認（Phase B の後）」「PR 状態ブロック」「実行担当と判断担当」、[review-evidence.md](../../.agents/skills/osm-workflow/references/review-evidence.md)、[Harness README](../../tools/Harness/README.md) の実機の検証の scenario と停止規則。各担当は SKILL.md の「作業ごとの読み先」の表のとおり。
   - **進行役の手順:**
