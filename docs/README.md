@@ -66,6 +66,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **S4-4b-5（完了）:** `PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-4b-5（SampleGame を単位に分けた revision で出し、Play ボタンで遊ぶ）は PR #249 で実装し、HANDOFF `CONTENT_UNIT_SAMPLEGAME.md` は harvest の後に削除した。結論は program §5.3、定義の asset の持ち主の規則と SampleGame の単位の batch は Architecture 18 章、軸 B との関係は 27 章 §3.4、直接の読みの host の規約は 13 章、起動の失敗の後始末は 04 章 §4.7、実測は `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`、後続の入力は program の「S4-4b-5 から移送した入力」にある。
 
+**S4-4b-6（完了）:** `PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-4b-6（起動の後に単位を要求の前に cache へ取る先読み）は PR #250 で実装し、HANDOFF `CONTENT_UNIT_PREFETCH.md` は harvest の後に削除した。結論は program §5.3、先読み・要求の確保の回収の順・先読みが要求を悪くしない範囲と保証しないこと・記録の log の契約は Architecture 13 章「単位の追加」、起動の後の開始は 04 章 §4.7、実測は `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`、後続の入力は program の「S4-4b-6 から移送した入力」にある。
+
 **開発ワークフロー V2:** owner が 2026-12-05 に恒久の規則として採用した（PR #241・#242）。規則は `.agents/skills/osm-workflow/references/flow.md`、導入の理由と基準の値は同じ場所の `workflow-rationale.md` に移し、提案の文書は削除した。
 
 **参照フライトの予備確認:** `STREAMING_REFERENCE_FLIGHT_SPIKE.md` は、取り下げた S-9-1 の計画で確かめた事実の `research` の記録。実装指示ではない。owner は root、期限は 2027-01-31 または S-9-5 の HANDOFF への取り込み。harvest 先は S-9-5 の A0。
