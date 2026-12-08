@@ -75,7 +75,7 @@
 
 ### 2.3 設計の決定（担当が決めた物。理由つき）
 
-- **D-0 衝突は manifest の `ID` と `ContentHash` で数える。** 単位の directory の Unity の manifest（`SerializedFiles`）を単位ごとに読み、`ID` で突き合わせ、`ContentHash` が違えば衝突、同じなら重複とする。`ID` から source asset の path へは、その単位の build の `ContentLayout.json`（`SerializedFiles` の `ID` と `SourceAssets`）で引く。manifest と layout の対は、layout の `BuildManifestHash` が単位の directory の `BuildManifestHash.txt` の中身に一致する物とする（3 つの値は改行と BOM を除いて比べる。対が 1 つに決まらない時は、その単位の path を「分からない」にする）。`IsBuiltIn` の項目（`Library/unity default resources`。`ContentHash` が無い）は数えない。1 つの serialized file は多くの source asset を持ちうるので（手元の layout に 451 件の file がある）、表は `ID` ごとに単位ごとの `SourceAssets` の path の列を並べ、種類は次の順で決める: `ID` が `0000000000000000f000000000000000.cfid`（built-in の extra）なら「built-in」、`SourceAssets` に `.shader` か `.shadergraph` があれば「shader」、`.cs` の MonoScript だけなら「script」、それ以外は「その他」。root の行は、その単位の layout の `LoadableObjectIds`・`LoadableSceneIds` の GUID を `SourceAssets` に 1 つでも含む行とする。S4-4b-5 の「同じ相対 path・違う SHA-256」の検査は file 名が内容 hash なので衝突を数えられず、入力として使わない（harvest で実測の事実の該当の文に読みの注を足す）。
+- **D-0 衝突は manifest の `ID` と `ContentHash` で数える。** 単位の directory の Unity の manifest（`SerializedFiles`）を単位ごとに読み、`ID` で突き合わせ、`ContentHash` が違えば衝突、同じなら重複とする。`ID` から source asset の path へは、その単位の build の `ContentLayout.json`（`SerializedFiles` の `ID` と `SourceAssets`）で引く。manifest と layout の対は、layout の `BuildManifestHash` が単位の directory の `BuildManifestHash.txt` の中身に一致する物とする（3 つの値は改行と BOM を除いて比べる。対が 1 つに決まらない時は、その単位の path を「分からない」にする）。`IsBuiltIn` の項目（`Library/unity default resources`。`ContentHash` が無い）は数えない。1 つの serialized file は多くの source asset を持ちうるので（手元の layout に 451 件の file がある）、表は `ID` ごとに単位ごとの `SourceAssets` の path の列を並べ、種類は次の順で決める: `ID` が `0000000000000000f000000000000000.cfid`（built-in の extra）なら「built-in」、`SourceAssets` に `.shader` か `.shadergraph` があれば「shader」、`.cs` の MonoScript だけなら「script」、それ以外は「その他」。root の注記は単位ごとに付ける: その単位の layout の `LoadableObjectIds`・`LoadableSceneIds` の GUID を root の asset とし、`SourceAssets` が全て root の asset なら「root」、root の asset を含まなければ「非 root」、両方を含めば「混在」、layout の対が決まらなければ「不明」。種類も layout の対が決まらなければ「不明」とし、衝突・重複の数そのもの（manifest だけで決まる）とは分けて書く（外部計画レビュー P2）。S4-4b-5 の「同じ相対 path・違う SHA-256」の検査は file 名が内容 hash なので衝突を数えられず、入力として使わない（harvest で実測の事実の該当の文に読みの注を足す）。
 - **D-1 実データは数えるだけにする（問い (d)。「S4-4b-5 から移送した入力」の S4-4b-9 の (2)）。** SampleGame の `spring-full` を S4-4b-5 と同じ製品の batch（`SampleGameUnitReleaseBatch`）で単位に分けて出し、4 単位の manifest と layout を退避して、判断担当が D-0 の規則で衝突と重複の表（`ID`、種類、root の行か、単位ごとの source asset の path、`ContentHash` ごとの単位）と、比べた総数（単位ごとの項目の数、2 つ以上の単位にある `ID` の数）を作る。root でない依存の衝突は、この表の root でない行（layout の `LoadableObjectIds`・`LoadableSceneIds` に無い asset）として読む。実データの描画は測らない（理由は §2.6）。
 - **D-2 描画は合成の fixture で測る（問い (a)(b)(c)。移送の (1) の「bytes の違う shader の file が並ぶ単位の組を作る手段」の決定）。** fixture は repo に commit する asset（`unity/Assets/OneStarMaker/Tests/Editor/Spikes/ShaderUnits/Fixture/`、固定 GUID の `.meta` つき。harvest の後に harness ごと消す）:
   - material `MatPlain`: shader Lit、`_BaseColor` 黒（0,0,0,1）、`_EmissionColor` 青（0,0,1）、keyword `_EMISSION` なし、`m_LightmapFlags` 4（`EmissiveIsBlack`）、`_Metallic` 0、`_Smoothness` 0。
@@ -89,15 +89,19 @@
 - **D-3 round は process ごとに分け、対照を 2 つ置く。** round（どれも Editor の Play、`-WithGraphics`）:
   - `R0`（Editor の対照。content を使わない）: `ScenePlain`・`SceneEmit` を `EditorSceneManager.LoadSceneInPlayMode` で asset の path から additive に load し、描画する。続けて probe の quad（§2.4）を描く。harness・camera・領域・閾値が正しいことの対照。
   - `RA`（分けない対照）: `UA` だけを登録し、両 Scene を load して描画し、probe の quad を描く。**正しい描画の基準**（問いの「何と比べるか」の答えの候補）。
-  - `RPE`（主。`UP` が先）: `UP` を登録 → `ScenePlain` を load → 確認点 C1（描画と probe の quad）→ `UE` を登録 → `SceneEmit` を load → 確認点 C2（描画）→ 全て離して解除。
-  - `REP`（主。`UE` が先）: `RPE` の `UP` と `UE`、`ScenePlain` と `SceneEmit` を入れ替えた列（C1 で probe の quad を描く）。
+  - `RPE`（主。`UP` が先）: `UP` を登録 → `ScenePlain` を load → 確認点 C1（描画）→ `UE` を登録 → `SceneEmit` を load → 確認点 C2（描画）→ 全て離して解除。
+  - `REP`（主。`UE` が先）: `RPE` の `UP` と `UE`、`ScenePlain` と `SceneEmit` を入れ替えた列。
+  - `PP`（probe。`UP` だけ）: `UP` を登録 → `ScenePlain` を load → 確認点 C1（描画）→ probe（D-4）→ 解除。
+  - `PE`（probe。`UE` だけ）: `UE` を登録 → `SceneEmit` を load → 確認点 C1（描画）→ probe → 解除。
+  - **主の round は probe をしない**（外部計画レビュー P1-2: probe が compile・再利用させた variant が同じ process の後の描画の欠けを隠しうる）。probe は自分の process の単一の単位の round で行う。
   - `RBoth`（主。load の前に両方登録）: `UP` → `UE` の順に登録 → `ScenePlain` → `SceneEmit` の順に load → 確認点 C1（描画）→ 解除。`ScenePlain` の Lit の参照が後から登録した `UE` の写しへ寄るかを見る（S4-4b-0 は root の要求が後から登録した単位へ寄るのを見たが、root でない依存の寄り方は見ていない）。
   - `RBothRev`（主）: `UE` → `UP` の順に登録 → `SceneEmit` → `ScenePlain` の順に load → 確認点 C1 → 解除。`SceneEmit` の Lit の参照が `UP` の写しへ寄るかを見る。
   - **測る経路の範囲（A2 の CX-5）:** 各 material は 1 つの単位にだけあり、Scene の直接参照から載る。material を root から引く要求と、material を複数の単位に複製した形（実データの `DemoCellLit.mat`）は測らない（§2.8）。
-  - 各 round は別の Unity の process（`run-tests.ps1 -WithGraphics -Filter <その round の test>`）で、その process の最初の Play で行う（同じ process の前の round の実体を持ち込まない）。順は build の process → `RPE` → `REP` → `RBoth` → `RBothRev` → `RA` → `R0`（対照の probe が Editor の `_EMISSION` の variant を compile して `Library` の shader cache に残すので、主の round の後に置く。A2 の CX-9）。各 round の前後に `Library/ShaderCache` の file の一覧（名前・size・更新時刻）を記録する。cache は process をまたいで残り、検証用の checkout の `Library` は run の間で使い回すので、成果の範囲に cache の状態を書く。
-  - **印:** round の test は、native の登録の直前に「round 開始」、各確認点の描画の前後に「確認点 Cn 開始・終了」、probe の前後に「probe 開始・終了」、解除の後に「round 終了」の印を record に書く（A2 の CX-4）。
-- **D-4 probe の quad で「Editor の描画が単位の bytes に限られるか」を見る（問い (b)）。** 確認点 C1 で、最初に load した Scene の material（`RPE` では `MatPlain`、`REP` では `MatEmit`）から `new Material(m)` で runtime の写しを作り、`RPE` では `_EMISSION` を有効に、`REP` では無効にして、harness が作る quad（領域 P）に付けて描画する。`RPE` の probe は `UP` の写しの Lit が `_EMISSION` の variant を持たなければ黒、持つか Editor が compile すれば青になる。`REP` の probe は `UE` の写しが `_EMISSION` なしの variant を持たなければ（Unity が近い variant を選び）赤、持つか Editor が compile すれば黒になる。`R0`・`RA` の probe（`MatPlain` の写しに `_EMISSION`）は青になるはず（keyword の切り替えが効く対照）。
-  - probe は確認点 C1 の L・R・B の描画と記録が終わった後に、印「probe 開始」「probe 終了」の間で行い、終わったら probe の quad と material を破棄する（C2 には P を描かない）。probe の区間の色と log は bytes の答えにだけ使い、描画の答え（§2.7 の行 X・O）には使わない（A2 の CX-2）。
+  - 各 round は別の Unity の process（`run-tests.ps1 -WithGraphics -Filter <その round の test>`）で、その process の最初の Play で行う（同じ process の前の round の実体を持ち込まない）。順は build の process → `RPE` → `REP` → `RBoth` → `RBothRev` → `PP` → `PE` → `RA` → `R0` で、process は 9 つ（build 1、round 8）。この順と数を §5 の driver も使う（外部計画レビュー P1-1）。probe と対照の probe は Editor の variant を compile して `Library` の shader cache に残しうるので、主の round の後に置く（A2 の CX-9）。`Library` の cache は動作確認・build・全回帰・前の run で温まっている可能性があり、cold であることは求めない。round ごとの cache の一覧と、主の round が probe なしの条件で取れたことを成果の範囲に書く。各 round の前後に `Library/ShaderCache` の file の一覧（名前・size・更新時刻）を記録する。cache は process をまたいで残り、検証用の checkout の `Library` は run の間で使い回すので、成果の範囲に cache の状態を書く。
+  - **印:** round の test は、native の登録の直前に「round 開始」、各確認点の描画の前後に「確認点 Cn 開始・終了」、probe の round と対照の probe の前後に「probe 開始・終了」、解除の後に「round 終了」の印を record に書く（A2 の CX-4）。
+- **D-4 probe の quad で「Editor の描画が単位の bytes に限られるか」を見る（問い (b)）。** `PP`・`PE` の確認点 C1 の後に、load した Scene の material（`PP` では `MatPlain`、`PE` では `MatEmit`）から `new Material(m)` で runtime の写しを作り、`PP` では `_EMISSION` を有効に、`PE` では無効にして、harness が作る quad（領域 P）に付けて描画する。`PP` の probe は、`UP` の写しの Lit の `_EMISSION` の variant で描ければ青、描けなければ黒になる見込み。`PE` の probe は、`UE` の写しの `_EMISSION` なしの variant で描ければ黒、描けなければ（Unity が近い variant を選び）赤になる見込み。probe の material について、runtime の `shaderKeywords` と `IsKeywordEnabled("_EMISSION")`、shader の名前と `EntityId`（元の material の shader と同じか）、`passCount` を記録する（外部計画レビュー P1-3）。`R0`・`RA` の probe（`MatPlain` の写しに `_EMISSION`）は青になるはず（keyword の切り替えが効く対照）。
+  - probe は確認点 C1 の L・R・B の描画と記録が終わった後に、印「probe 開始」「probe 終了」の間で行い、終わったら probe の quad と material を破棄する。`PP`・`PE` の色と log は bytes の答えにだけ使い、描画の答え（§2.7 の行 X・O）には使わない（A2 の CX-2）。`R0`・`RA` の probe も同じ形（`MatPlain` の写しに `_EMISSION`）で、keyword の切り替えが効く対照にする。
+  - **variant の記録の限界:** callback の記録は build の途中の variant の一覧で、serialized file の bytes の中身の棚卸しではない。また描画が実際に使った pass は観測しない。記録は「その build の callback が見た Lit の variant に、probe の keyword の状態の物が無かった」ことまでを示す。
   - **variant の記録:** harness の build の process は、`IPreprocessShaders` の実装（`callbackOrder` は `int.MaxValue`。他の stripping の後に残った variant を見る）で、harness の build の呼び出しの間だけ（static の旗で有効にする。それ以外の build では何もしない）、Lit の variant ごとの pass の名前・snippet の種類・keyword の名前の列を build ごとに file に書く。build ごとに callback が呼ばれた回数（Lit とそれ以外）も書く。Unity が content の build でこの callback を呼ぶかは未確認で、呼ばれなかった事実も記録する（§5 の未知の経路）。
   - **recorder の制約（I1。A2 の AG-4）:** 旗は harness の各 `BuildContentDirectory` の呼び出しの周りで try/finally で立てて下ろす。callback は旗が立っていても `IList<ShaderCompilerData>` を変えない（読むだけ）。書き先は旗と一緒に static で渡し、callback の中で環境変数を読まない。旗が下りている時は何もせずに返る。test の asmdef（`defineConstraints: UNITY_INCLUDE_TESTS`）の中にあるので、harvest までは test framework のある全ての Editor の build で登録されるが、旗の無い build では読むだけでもない（何もしない）。判断担当は差分でこの 4 点を読む。recorder を入れた状態で測ったことを成果の範囲に書く。
 - **D-5 描画の条件を固定する。** camera は harness が round の中で作る（Scene に置かない）: 正射影、`orthographicSize` 1、位置 (0,0,-10)、+z を向く、背景は単色で、URP は背景色を sRGB として線形へ直して clear する（`UniversalRenderPipeline` の `ConvertSRGBToActiveColorSpace`。project は Linear）ので、`backgroundColor` を sRGB の (0.5,0.5,0.5,1)（線形で約 0.214）にする（A2 の CX-1）。post processing なし、target は 64×64 の RenderTexture（線形、`ARGBHalf`）。描画は確認点ごとに `Camera.Render()` を 2 回呼び、それぞれ `ReadPixels`（`RGBAFloat`）で読む（2 回の差を揺れとして記録する）。描画の前に `ShaderUtil.allowAsyncCompilation = false` にし（非同期の compile の仮の色を答えに混ぜない）、round の終わりに元の値に戻す。描画の前と後の `ShaderUtil.anythingCompiling` を記録する。harness は round の初めに空の Scene を作って active にし、その `RenderSettings` を ambient の Flat の黒、反射の強さ 0、skybox なし、fog なしにし、描画の前に有効な `Light` の数を記録する（fixture の Scene は light を持たないので 0 の見込み。0 でなければ harness の欠け）。
@@ -112,10 +116,11 @@
 - **領域:** RenderTexture の画素の範囲で、L（`ScenePlain` の quad。左上）、R（`SceneEmit` の quad。右上）、P（probe の quad。下の中央）、B（背景。quad の外の角）。位置と画素の範囲は Phase B が決めて §6 に写し、`R0` の記録で quad が領域を覆うことを確かめる。確認点でまだ載せていない Scene の領域は背景であることを読む（`RPE` の C1 の R は背景が正しい）。
 - **不変条件:**
   - **I1 測る物を変えない。** fixture の build・round は製品の asset・設定・`Library` の外の状態を変えない（Graphics・URP の設定、Player の設定、SampleGame の asset）。崩しうる経路: harness が `RenderSettings` を Scene の asset に保存する、`IPreprocessShaders` が他の build（全回帰の content build、SampleGame の build）でも variant を落とす・記録する、round の後に `allowAsyncCompilation` を戻さない、fixture の material を Play の中で直接書き換えて保存する。
-  - **I2 否定の結果を未判定に落とさない。** 対照（`R0`・`RA`）が成り立つ時、主の round の「round 開始」の印の後に起きた描画の違い・Error・Exception・Assert（probe の区間を除く）・確認点の記録の欠け・process の異常の終了・NUnit の `[Timeout]`・`Inconclusive` は、描画の答え（壊れる）に入れ、未判定にしない。崩しうる経路: 主の round の失敗を harness の失敗と読む、Error を描画の区間でしか数えない、他の thread の log を落とす、主の round の process の異常を「記録が無い」で未判定にする。
-  - **I2b 描画と関係の無い失敗を否定の答えにしない。** 「round 開始」の印より前の失敗（起動・import・compile、`-Filter` の 0 件・`-ExpectedTotal 1` の不一致、graphics device が `Null`）と、probe の区間の事象は、描画の答えに入れない。崩しうる経路: process の異常を印を見ずに行 X に入れる、probe の Error を区間全体の数に混ぜる。
+  - **I2 否定の結果を未判定に落とさない。** 対照（`R0`・`RA`）が成り立つ時、主の round の「round 開始」の印の後に起きた描画の違い・Error・Exception・Assert・確認点の記録の欠け・process の異常の終了・NUnit の `[Timeout]`・`Inconclusive` は、描画の答え（壊れる）に入れ、未判定にしない。崩しうる経路: 主の round の失敗を harness の失敗と読む、Error を描画の区間でしか数えない、他の thread の log を落とす、主の round の process の異常を「記録が無い」で未判定にする。
+  - **I2b 描画と関係の無い失敗を否定の答えにしない。** 「round 開始」の印より前の失敗（起動・import・compile、`-Filter` の 0 件・`-ExpectedTotal 1` の不一致、graphics device が `Null`）と、probe の round（`PP`・`PE`）の事象は、描画の答えに入れない。崩しうる経路: process の異常を印を見ずに行 X に入れる、probe の round の Error を描画の答えに混ぜる。
   - **I3 対照が成り立たなければ答えを出さない。** `R0` か `RA` が §2.5 の期待と違えば、主の round の結果から描画の答えを出さず、harness か前提の欠けとして B へ戻す。
 - **成立条件:**
+  - **S0 主の round は probe なし:** `RPE`・`REP`・`RBoth`・`RBothRev` の process は probe の印を持たない。
   - **S1 前提が揃う:** `UP` と `UE` の manifest に Lit の `ID` があり `ContentHash` が違う（衝突。D-0）、`UA` にも Lit がある、fixture の material の保存された keyword が D-2 のとおり。
   - **S2 対照が成り立つ:** `R0` と `RA` の L・R・B が §2.5 の正しい色で、P が「描けた時の色」。
   - **S3 主の round の記録が揃う:** `RPE`・`REP`・`RBoth`・`RBothRev` の各確認点の領域の値と観測、各 round の Error・Exception の数、process の終わり方。
@@ -125,12 +130,12 @@
 
 - **AC-1（S1）:** 判断担当が退避した manifest と layout から D-0 の規則で、`UP`・`UE`・`UA` の Lit の `ID` と `ContentHash` を求める。`UP` と `UE` の Lit が衝突なら成り立つ。重複（`ContentHash` が同じ）なら S1 は成り立たず、描画の答えは「この fixture では Lit の bytes が分かれなかった」（§2.7 の行 F）。material の keyword は checkout の `.mat` の `m_ValidKeywords`（無ければ `m_ShaderKeywords`）を読み、`MatPlain` に `_EMISSION` が無く `MatEmit` にあることを確かめる（違えば fixture の欠けで B へ戻す）。
 - **AC-2 色の分類（判断担当が全画素の dump から領域の線形の RGB の平均を自分で求めて出す。2 回の描画の両方で同じ分類の時だけその分類、違えば「他」）:** 赤 = R ≥ 0.5 かつ G・B ≤ 0.1。青 = B ≥ 0.5 かつ R・G ≤ 0.1。黒 = R・G・B ≤ 0.06。背景 = R・G・B がどれも 0.15〜0.30 で、互いの差が 0.03 以下。それ以外は「他」（error の magenta、async の仮の色を含む）。黒と背景の範囲は重ならない（A2 の CX-1）。
-- **AC-3 正しい色:** 載せた Scene の L は黒、R は赤、まだ載せていない Scene の領域と B は背景。P は正しい色と呼ばず、「描けた時の色」（`R0`・`RA`・`RPE` は青、`REP` は黒）と「単位の写しに無い variant で描けなかった時の色」（`RPE` は黒、`REP` は赤）で読む。
+- **AC-3 正しい色:** 載せた Scene の L は黒、R は赤、まだ載せていない Scene の領域と B は背景。P は正しい色と呼ばず、「描けた時の色」（`R0`・`RA`・`PP` は青、`PE` は黒）と「描けなかった時の色」（`PP` は黒、`PE` は赤）で読む。
 - **AC-4（S2）:** `R0` と `RA` で、描画した全ての領域が AC-3 の正しい色で、その round の区間（登録の前から解除の後まで）の Error・Exception・Assert の記録が 0 で、process が自分で終わり test が `Passed`。`R0`・`RA` の P が「描けた時の色」であること。描画の後の `anythingCompiling` が偽で、有効な `Light` が 0 であること。両 material の runtime の `shaderKeywords` が D-2 の keyword であること。`R0` の記録で、`MatPlain`・`MatEmit` の shader が `AssetDatabase.Contains` の真の Lit であること。`RA` の記録で、両 material の shader が同じ `EntityId` で `AssetDatabase.Contains` が偽であること（content から載った写し）。どれかが違えば I3 で B へ戻す（理由と生の値を記録する）。
-- **AC-5（S3、主の round）:** `RPE`・`REP`・`RBoth`・`RBothRev` の各確認点で、L・R（その時点で載せた物）・B の色、両 material の shader の `EntityId` が同じか、`AssetDatabase.Contains`、Error・Exception・Assert の数（「round 開始」から「round 終了」まで。probe の区間は別に数える。`Application.logMessageReceivedThreaded` で他の thread の log も受ける。A2 の CX-8）、印の有無、描画の後の `anythingCompiling`、process の終わり方（自分で終わった・Unity の終了の既知の stall で止めた・異常の終了・NUnit の `[Timeout]`（round の test は 30 分、build の test は 60 分）・XML の無い停滞を実行担当が Harness README の停止規則で止めた）を記録から読む。既知の終了 stall（XML の完成の後）は終わり方を「stall」と書き、記録が揃っていれば読む。主の round の描画の後に `anythingCompiling` が真なら、非同期の compile を止められていない harness の欠けとして B へ戻す。
+- **AC-5（S3、主の round）:** `RPE`・`REP`・`RBoth`・`RBothRev` の各確認点で、L・R（その時点で載せた物）・B の色、両 material の shader の `EntityId` が同じか、`AssetDatabase.Contains`、Error・Exception・Assert の数（「round 開始」から「round 終了」まで。`Application.logMessageReceivedThreaded` で他の thread の log も受ける。A2 の CX-8）、印の有無、描画の後の `anythingCompiling`、XML の test の結果（`Passed`・`Failed` とその message）、process の終わり方（自分で終わった・Unity の終了の既知の stall で止めた・異常の終了・NUnit の `[Timeout]`（round の test は 30 分、build の test は 60 分）・XML の無い停滞を実行担当が Harness README の停止規則で止めた）を記録から読む。既知の終了 stall（XML の完成の後）は終わり方を「stall」と書き、記録が揃っていれば読む。主の round の描画の後に `anythingCompiling` が真なら、非同期の compile を止められていない harness の欠けとして B へ戻す。
 - **AC-6（S4）:** 判断担当が D-1 の表を作る。表が作れれば成り立つ（数の大小は合否にしない）。
 - **AC-7 記録と生の証拠の照合:** 判断担当は、harness の記録の領域の平均が dump から求めた平均と 0.01 以内で一致すること、round の process の終わり方を `run-tests.ps1` の step と XML で、Error の数を round の区間の Editor.log（`Error`・`Exception` の行）で確かめる。食い違いは harness の欠けとして B へ戻す。
-- 例（時点と優先の読み違いを防ぐ）: `RPE` の C2 で R が黒、他は正しく Error 0 → 「壊れる」（`MatEmit` が `_EMISSION` の無い variant で描かれた）。`RPE` の process が「round 開始」の後、C2 の印の前に異常に終わり、`R0`・`RA` は成り立つ → 「壊れる」（I2。未判定にしない）。`RPE` の process が「round 開始」の前に compile error で終わる → harness の欠け（I2b。B へ戻す）。`RPE` の C1 の R が背景 → 正しい（`SceneEmit` はまだ載せていない）。`RPE` の probe の区間に Error が 1 件、L・R・B は正しく区間の外の Error 0 → 描画の答えは行 O、Error は bytes の答えに書く。`R0` の P が黒 → I3 で B へ戻す（keyword の切り替えが効かない harness）。
+- 例（時点と優先の読み違いを防ぐ）: `RPE` の C2 で R が黒、他は正しく Error 0 → 「壊れる」（`MatEmit` が `_EMISSION` の無い variant で描かれた）。`RPE` の process が「round 開始」の後、C2 の印の前に異常に終わり、`R0`・`RA` は成り立つ → 「壊れる」（I2。未判定にしない）。`RPE` の process が「round 開始」の前に compile error で終わる → harness の欠け（I2b。B へ戻す）。`RPE` の C1 の R が背景 → 正しい（`SceneEmit` はまだ載せていない）。`PP` の probe の区間に Error が 1 件、主の round は全て正しく Error 0 → 描画の答えは行 O、Error は bytes の答えに書く。`RBoth` の色が全て正しく Error 0 で process は自分で終わったが、XML の test が `Failed`（harness の assert）→ 行 O にしない（行 X の「証拠の欠け」か、印より前なら行 H）。`R0` の P が黒 → I3 で B へ戻す（keyword の切り替えが効かない harness）。
 
 ### 2.6 スライス分割の判断（A1 の終わり）
 
@@ -146,19 +151,17 @@
 |---|---|---|---|
 | H | `R0` か `RA` が AC-4 を満たさない、fixture の keyword が D-2 と違う、主の round の「round 開始」の印より前の失敗（I2b）、AC-7 の食い違い、主の round の描画の後に `anythingCompiling` が真 | 答えを出さない | B へ戻す（harness・fixture の欠け。I3。graphics device が `Null` の時は §5 のとおり Phase A へ返す） |
 | F | AC-1 で `UP` と `UE` の Lit が重複 | 「この fixture の keyword の差では Lit の bytes が分かれなかった」 | 結論に書き、描画は未測と書く。Phase A の新しい revision で fixture の差を選び直すかを owner に返す（凍結条件の意味を変えるので担当は決めない） |
-| X | 主の round のどれかで、「round 開始」の印の後に、L・R・B（probe の区間を除く）が AC-3 の正しい色でない・「他」がある、Error・Exception・Assert（probe の区間を除く）が 1 以上、確認点の記録の欠け、process の異常の終了・`[Timeout]`・停滞・`Inconclusive`（既知の終了 stall を除く） | **壊れる**（どの round・確認点・領域で、どの色・観測か。両 material の shader の `EntityId` が同じか） | 結論。program に直す行の候補を書く（owner が立てる） |
-| O | 主の round の全ての確認点で L・R・B が正しい色、区間の Error・Exception・Assert 0、process が自分で終わったか既知の stall | **壊れない**（この範囲で）。答えに必ず、各確認点の両 material の shader の `EntityId` が同じか（写しが 1 つに寄ったか）と、寄った側の写しがもう一方の material の要る variant を欠くかの variant の記録の読みを添える（欠かない時は「寄っても見えない組だった」と書く。A2 の CX-5） | 結論 |
+| X | 主の round のどれかで、「round 開始」の印の後に、L・R・B が AC-3 の正しい色でない・「他」がある、Error・Exception・Assert が 1 以上、確認点の記録の欠け、XML の test が `Passed` でない、process の異常の終了・`[Timeout]`・停滞・`Inconclusive`（既知の終了 stall を除く） | **壊れる**。答えは次の 3 つに分けて書く（外部計画レビュー P2）: (x1) 描画の不一致（色。どの round・確認点・領域で、どの色か）、(x2) 登録・load の失敗（Error・例外の message と印の位置）、(x3) 証拠の欠け（記録の欠け・`[Timeout]`・停滞・`Inconclusive`・他の test の失敗。原因を描画と断定しない）。両 material の shader の `EntityId` が同じかを添える | 結論。program に直す行の候補を書く（owner が立てる）。x3 だけの時は「否定の事象が起きたが原因は描画と確かめていない」と書く |
+| O | 主の round の全ての確認点で L・R・B が正しい色、区間の Error・Exception・Assert 0、XML の test が全て `Passed`、process が自分で終わったか既知の stall | **壊れない**（この範囲で）。答えに必ず、各確認点の両 material の shader の `EntityId` が同じか（写しが 1 つに寄ったか）と、寄った側の写しがもう一方の material の要る variant を欠くかの variant の記録の読みを添える（欠かない時は「寄っても見えない組だった」と書く。A2 の CX-5） | 結論 |
 
-- **bytes の答え（問い (b)）:** `RPE` の C1 の P と `REP` の C1 の P から、上から当てはめる。
-  - 対照の P（`R0`・`RA`）が正しくない → 答えを出さない（行 H と同じ）。
-  - `RPE` か `REP` の「probe 開始」「probe 終了」の印が無い → その P は **分からない**（理由つき）。
-  - `RPE` の P が黒か、`REP` の P が赤（単位の写しに無い variant で描けなかった時の色）→ **限られる**（Editor の Play の描画は単位の bytes の variant に依る）。
-  - P が「描けた時の色」（`RPE` 青、`REP` 黒）で、その単位の build の variant の記録が在り、callback の Lit の回数が 1 以上で、ForwardLit の pass の variant を 1 つ以上含み、そのどれも probe の keyword の状態（`RPE` は `_EMISSION` あり、`REP` は `_EMISSION` なし）を持たない → その P は **限られない**（Editor は単位の写しに無い variant でも描いた）。
-  - P が「描けた時の色」で、上の記録の条件を満たさない（記録が無い・回数 0・その variant を含む）→ **分からない**（単位の写しがその variant を持っていた可能性を除けない）。理由を書く。
-  - P がそれ以外（背景・「他」・逆の色）→ **分からない**（probe が設計どおりに描けなかった）。色と probe の区間の log を書く。
-  - 2 つの P の答えが違えば両方を書き、まとめた答えは「限られる」を優先する（どちらかで単位の bytes に依ったなら、依ることがある）。
+- **bytes の答え（問い (b)）:** `PP` と `PE` ごとに、観測と原因の読みを分けて書く（外部計画レビュー P1-3）。
+  - 対照の P（`R0`・`RA`）が「描けた時の色」でない → 答えを出さない（行 H と同じ）。
+  - **観測:** probe の印が無い・process が probe の前に終わった → 「観測なし」。probe の material の記録の keyword の状態が D-4 と違う（`PP` で `_EMISSION` が無効、`PE` で有効）か、shader の `EntityId` が元の material の shader と違う → 「probe が設計どおりでない」。それ以外で P が「描けた時の色」→ 「期待した描画になった」、「描けなかった時の色」→ 「期待した描画にならなかった」、それ以外の色 → 「想定外の色」（色を書く）。
+  - **原因の読み:** その単位の build の variant の記録が在り、callback の Lit の回数が 1 以上で、ForwardLit の pass の variant を 1 つ以上含み、そのどれも probe の keyword の状態を持たない時だけ、「記録の上では単位の写しに無い variant」と書ける。その上で、観測が「期待した描画にならなかった」なら **単位の写しの variant に依ると読める**（Editor の Play の描画は単位の bytes に限られる見込み）、「期待した描画になった」なら **単位の写しに無いと記録された variant で描けた**（Editor は単位の bytes だけに限られない見込み）。記録の条件を満たさない時は、観測だけを書いて **原因は不明** とする。どちらの読みにも D-4 の「variant の記録の限界」（bytes の棚卸しでない、使った pass を観測していない）を添える。
+  - `PP` と `PE` の読みが違えば両方を書く。
 - **正しい描画の比べ方（問い）:** 答えは「`RA`（分けない同じ root の 1 つの build）の描画を基準にし、色は material の設計から導いた分類で比べる」を既定とし、`RA` が AC-4 を満たした時に結論に書く。`RA` と `R0` の領域の値の差と、各確認点の 2 回の描画の差（揺れ）を観測として書く（分類の閾値はこの揺れより十分広いことを確かめる。揺れが 0.03 を超える領域があれば、その事実を結論に書く）。
-- **後続への写し:** bytes の答えが「限られない」なら、結論に「Editor の Play では、どの写しが使われても描画は壊れにくく、写しの差は Player（S4-5）でしか見えない見込み」と書いて S4-5 の入力に送る。「限られる」なら、行 X・O の答えをそのまま Editor の事実として書く。
+- **後続への写し:** bytes の読みが「単位の写しに無いと記録された variant で描けた」なら、結論に「この fixture・variant・経路・環境の Editor の Play では、単位の写しに無い variant でも描けた。写しの差が描画に出るかは Player（S4-5）で測る」と書いて S4-5 の入力に送る。「単位の写しの variant に依ると読める」なら、行 X・O の答えをこの範囲の Editor の事実として書く。どちらも観測した範囲の外へ一般化しない（外部計画レビュー P1-3）。
+- **どの写しが使われたか:** `EntityId` が同じかは観測で、どの単位の写しかは推定である（Unity は写しの帰属を返さない）。`RBoth` と `RBothRev` は登録の順と load の順を同時に変えるので、2 つの差の原因はどちらか一意に決めない（因果の分離は §2.8）。
 - **実データの答え（問い (d)）:** AC-6 の表の件数を種類ごと（built-in、shader、script、その他）に、root の行と root でない行に分けて、比べた総数と一緒に書く。Lit の衝突があれば、その単位の組と、合成の答えをその組に当てはめた読みを書く。E1 が失敗したら「数えられなかった」と理由を書く（描画の答えに影響しない）。
 - **GO（スパイクの正常な終了）:** 描画の答えが行 F・X・O のどれかで、bytes の答えと実データの答えが出て（「分からない」「数えられなかった」は理由つきで答えに含む）、AC-7 の照合が通った。行 H、AC-7 の食い違いは B へ戻す（直した harness で、[取り直し](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容)の範囲を判断担当が決めて取り直す）。
 - **停止規則:** 上の GO で終わる。CONDITIONAL ACCEPT は置かない（「分からない」は答えの 1 つ）。行 F は owner に返して止まる。B へ戻すのは 2 回まで（3 回目は止まって owner に返す）。
@@ -170,6 +173,7 @@
 - SampleGame の実データの描画の画素: 実データに Lit の衝突があれば、後続の行（直す行か S4-5）の入力に送る。
 - 窓のある Editor・非同期の compile の途中の表示・Domain Reload 有効・別の graphics API・3 つ以上の写し・解除の途中: U11（所有なし）。
 - 衝突する他の種類の file（D-1 の表の shader 以外の行）の影響: 表を結論に書き、影響の測りは後続の入力にする。
+- `RBoth`・`RBothRev` の差が出た時の、登録の順と load の順の因果の分離: 差が出た時だけ後続の入力（直す行か S4-5）にする。
 - material を root から引く要求と、material を複数の単位に複製した形での写しの寄り方（D-3 の範囲の外）: 行 X なら直す行の入力、行 O なら S4-5 の入力に送る（U11 に置かない。実データに複製の material がある）。
 
 ### 2.9 本文へ転記した実装制約
@@ -195,10 +199,10 @@
 | `unity/Assets/OneStarMaker/Tests/Editor/Spikes/ShaderUnits/Fixture/`（`MatPlain.mat`・`MatEmit.mat`・`ScenePlain.unity`・`SceneEmit.unity` と `.meta`。新規） | D-2 の fixture | スパイクの入力 | harvest の後に消す | URP の Lit、built-in の Quad | `R0` が対照 | 新規（YAML） |
 | `.../Spikes/ShaderUnits/ShaderUnitBuilds.cs`（新規） | build の process（メモリ上の `BuildContentRoot` で `UP`・`UE`・`UA` を build、出力の manifest・layout・全 file の一覧の退避、variant の記録の有効化） | D-2・D-4 | 同上 | `UnityEditor`、`OneStarMaker.Runtime` の `BuildContentRoot`、`Unity.Loading` の `LoadableSceneId` | `[Explicit]` の test 1 つ、`[Timeout]` | 新規 約 200 |
 | `.../Spikes/ShaderUnits/ShaderVariantRecorder.cs`（新規） | `IPreprocessShaders`。旗が立っている間だけ Lit の残った variant を記録する | D-4 | 同上 | `UnityEditor.Build`・`UnityEditor.Rendering` | 旗が無い時は何もしない（I1） | 新規 約 60 |
-| `.../Spikes/ShaderUnits/ShaderUnitRounds.cs`（新規） | round の test（`RPE`・`REP`・`RBoth`・`RBothRev`・`RA`・`R0`）の列、印、log の記録 | D-3 | 同上 | 製品の `UnityContentDirectoryBackend`（登録・load・解除。internal は `InternalsVisibleTo` で見える）、`Unity.Loading` | `[Explicit]`、round ごとに 1 test、`[Timeout]` | 新規 約 250 |
+| `.../Spikes/ShaderUnits/ShaderUnitRounds.cs`（新規） | round の test（`RPE`・`REP`・`RBoth`・`RBothRev`・`PP`・`PE`・`RA`・`R0`）の列、印、log の記録 | D-3 | 同上 | 製品の `UnityContentDirectoryBackend`（登録・load・解除。internal は `InternalsVisibleTo` で見える）、`Unity.Loading` | `[Explicit]`、round ごとに 1 test、`[Timeout]` | 新規 約 250 |
 | `.../Spikes/ShaderUnits/ShaderUnitCamera.cs`（新規） | 空の Scene と `RenderSettings`、camera と RenderTexture、2 回の描画と読み、領域の平均・dump・PNG・`anythingCompiling`・light の数 | D-5・D-6 | 同上 | `UnityEditor.ShaderUtil` | round の test から | 新規 約 150 |
 | `.../Spikes/ShaderUnits/ShaderUnitRun.cs`（新規） | run の root の受け取り（環境変数）と record の行（JSON Lines）の書き出し | 記録の共通 | 同上 | なし | — | 新規 約 80 |
-| `tools/s44b9-shader-units.ps1`（新規） | driver。case `E1`（実データの batch と退避）、`S`（build の process → `RPE` → `REP` → `RBoth` → `RBothRev` → `RA` → `R0` を `Invoke-ScenarioTests -WithGraphics` で順に）、`Cleanup`（`Reset-ScenarioFiles` で管理する file を戻す。A2 の AG-5） | §5 の検証経路 | harvest の後に消す | `Scenario.psm1` だけ | 基盤の offline test の構文木の走査 | 新規 約 220 |
+| `tools/s44b9-shader-units.ps1`（新規） | driver。case `E1`（実データの batch と退避）、`S`（build の process → `RPE` → `REP` → `RBoth` → `RBothRev` → `PP` → `PE` → `RA` → `R0` を `Invoke-ScenarioTests -WithGraphics` で順に）、`Cleanup`（`Reset-ScenarioFiles` で管理する file を戻す。A2 の AG-5） | §5 の検証経路 | harvest の後に消す | `Scenario.psm1` だけ | 基盤の offline test の構文木の走査 | 新規 約 220 |
 | `tools/Harness/Scenario.psm1` | `Invoke-ScenarioTests` に `-WithGraphics` | D-7 | 残す | `ScenarioUnity.psm1` | 下の test | 既存 +約 6 |
 | `tools/Harness/ScenarioUnity.psm1` | `Invoke-ScenarioTestRunner` の argv に `-WithGraphics`、今回の step の照合に `withGraphics` | D-7 | 残す | `run-tests.ps1` | 下の test | 既存 +約 10 |
 | `tools/Harness/tests/ScenarioUnity.Tests.ps1`・`ScenarioDriver.Tests.ps1` | switch の有無と子の引数、step の照合の test | D-7 | 残す | — | — | 既存 +約 30 |
@@ -223,9 +227,9 @@
 - 操作・実行時・目視条件の検証経路（driver `tools/s44b9-shader-units.ps1`。実行担当がそのまま実行する）:
   - **共通の初期状態:** 判定の対象の head の検証用の checkout X を 1 つ（基盤が用意。Active Build Target は StandaloneWindows64 の Player）。run の外部 root（`Get-ScenarioDirectory`）に build の出力と round の記録を置く。他の `Unity.exe` が動いていないことを確かめる。Unity の実行は直列。
   - **E1（実データ。graphics なし）:** S4-4b-5 の driver の E1 と同じ batch（`Invoke-ScenarioBatch`、`-executeMethod SampleGame.DependOnAll.Editor.Build.SampleGameUnitReleaseBatch.Run -osmPurpose spring-full`、上限 120 分、`-KillOnTimeout`）。取得元の root は run の外部 root の下（`UserSettings/OSMContentOrigin.json` を基盤の管理する file で書く）。退避: 終了コード、`last-unit-result.json`、head・索引・各単位の `transport.json`、各単位の directory の Unity の manifest（`SerializedFiles` を持つ `.json`）と `BuildManifestHash.txt`、batch の区間に作られた `Library/BuildHistory/` の各 build の `ContentLayout.json`（区間の前後の一覧の差で選ぶ）。
-  - **S（合成）:** 1 つの case の body で、`Invoke-ScenarioTests -WithGraphics -Filter <完全名を escape して `^…$` で囲んだ正規表現> -Environment @{ OSM_S44B9_RUN = <run の root> }` を、build の process → `R0` → `RA` → `RPE` → `REP` → `RBoth` の順に 1 つずつ呼ぶ（各呼び出しは XML の `total` が 1 であることを `-ExpectedTotal 1` で確かめる。`-Filter` は部分一致で、前方一致する別の test も走るため（Harness README）。前の process が失敗しても次を呼ぶ。build の process が失敗した時だけ、round を呼ばずに記録する）。基盤は `run-tests.ps1` の process を止めないので、期限は round の test の `[Timeout]`（30 分）と build の test の `[Timeout]`（60 分）で付け、XML の Timeout の failure として読む。XML の無い停滞は、実行担当が Harness README の停止規則（CIM で止め、note を残す）で止め、記録の印で §2.7 に当てる。退避: 各出力 directory の全 file の一覧（名前・size・SHA-256）と manifest と `BuildManifestHash.txt`、build ごとの `ContentLayout.json`、variant の記録の file、round ごとの record（印を含む）・dump・PNG・step・XML・Editor.log の区間・`Library/ShaderCache` の一覧、case の後の検証用の checkout の `git status`。
+  - **S（合成）:** 1 つの case の body で、`Invoke-ScenarioTests -WithGraphics -Filter <完全名を escape して `^…$` で囲んだ正規表現> -Environment @{ OSM_S44B9_RUN = <run の root> }` を、D-3 の順（build の process → `RPE` → `REP` → `RBoth` → `RBothRev` → `PP` → `PE` → `RA` → `R0`。9 process）に 1 つずつ呼ぶ（各呼び出しは XML の `total` が 1 であることを `-ExpectedTotal 1` で確かめる。`-Filter` は部分一致で、前方一致する別の test も走るため（Harness README）。前の process が失敗しても次を呼ぶ。build の process が失敗した時だけ、round を呼ばずに記録する）。基盤は `run-tests.ps1` の process を止めないので、期限は round の test の `[Timeout]`（30 分）と build の test の `[Timeout]`（60 分）で付け、XML の Timeout の failure として読む。XML の無い停滞は、実行担当が Harness README の停止規則（CIM で止め、note を残す）で止め、記録の印で §2.7 に当てる。退避: 各出力 directory の全 file の一覧（名前・size・SHA-256）と manifest と `BuildManifestHash.txt`、build ごとの `ContentLayout.json`、variant の記録の file、round ごとの record（印を含む）・dump・PNG・step・XML・Editor.log の区間・`Library/ShaderCache` の一覧、case の後の検証用の checkout の `git status`。
   - **Cleanup:** 最後の case で `Reset-ScenarioFiles` を呼び、E1 が書いた管理する file を戻す（S4-4b-5 の driver と同じ）。
-  - **Error の数え方:** round の test が `Application.logMessageReceivedThreaded` で、test の開始から終わりまでの全ての log を印と一緒に時刻つきで記録する。判断担当は「round 開始」から「round 終了」までの `Error`・`Exception`・`Assert`（probe の区間を除く）を描画の答えに、probe の区間の物を bytes の答えに使う（I2・I2b）。test framework が log の Error で test を落とさないよう、round の test は log を失敗にしない（`LogAssert.ignoreFailingMessages`）。
+  - **Error の数え方:** round の test が `Application.logMessageReceivedThreaded` で、test の開始から終わりまでの全ての log を印と一緒に時刻つきで記録する。判断担当は主の round の「round 開始」から「round 終了」までの `Error`・`Exception`・`Assert` を描画の答えに、`PP`・`PE` の物を bytes の答えに使う（I2・I2b）。test framework が log の Error で test を落とさないよう、round の test は log を失敗にしない（`LogAssert.ignoreFailingMessages`）。
   - **担当:** 動作確認は Phase B の session が出口で 1 回行ってよい（観測は判定の入力にしない）。判定の run は実行担当が 1 回取る。
 - 未知の操作経路の疎通結果と、必要な検証支援・確認地点:
   - 基盤から `-WithGraphics` の run: 未確認（D-7 で口を足す）。初回確認は動作確認（担当: Phase B の session）。不成立時: `-WithGraphics` の batch の Unity が graphics device を作れない（`SystemInfo.graphicsDeviceType` が `Null`）なら、round の test は「round 開始」の前に `Inconclusive` を返して記録し（I2b）、B は止まって Phase A へ返す（窓のある Editor へ移すかは設計判断）。
@@ -233,7 +237,7 @@
   - content の build で `IPreprocessShaders` が呼ばれるか: 未確認。初回確認は動作確認。呼ばれなくても止めない（bytes の答えの規則が「分からない」を持つ）。
   - E1: 既知（S4-4b-5・S4-4b-8 の driver）。単位の directory の Unity の manifest の file 名と、layout の `BuildManifestHash` との対は未確認。初回確認は動作確認の E1（不成立時は対の規則を D-0 の「分からない」で読む）。
 - 人間の判断が必要な条件: なし（色は分類の規則、PNG は照合の補助）。
-- 高コスト証拠: E1（実 build）と S（6 process）。取得の手順は上。期待の導出は §2.5 の規則と D-2 の material の設計からで、製品の method で算出しない。
+- 高コスト証拠: E1（実 build）と S（9 process: build 1、round 8）。取得の手順は上。期待の導出は §2.5 の規則と D-2 の material の設計からで、製品の method で算出しない。
 - 判定 C の照合 script の方式: 判断担当の offline 実行（凍結版の §2.5 の規則から、記録・manifest・layout を読んで答えを出す script を書く）。照合の試行は対象外（合成の期待は色の規則で、機械の期待値 file を凍結しない）。
 - 機械検査: `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`、`#nullable enable` と `record` の grep、差分の file の一覧と §3 の照合、`*.asmdef` の差分が無いこと。
 - A0/A1 主担当・モデル・ベンダー: Anthropic Claude（進行役の session）。
@@ -279,6 +283,16 @@
   | CX-11 | 1 file に多くの asset、built-in、hash の無い項目、対の比べ方 | 採用 | D-0 の規則 |
 
 - 影響する A2 観点の再レビューの要否: 要らない。阻害の修正はどれも指摘した観点の案どおりで（期限の置き場、背景の値、probe の区間、印、経路の範囲）、目的・利用者・責務の配置・依存（asmdef を足さない）を変えていない。round を 1 つ（`RBothRev`）と描画の file を 1 つ（`ShaderUnitCamera.cs`）足したのも指摘の範囲。目的・利用者の欄は変えていない（目的レビューのやり直しは不要）。外部計画レビュー（Draft PR）で全体を読む。
+- 外部計画レビュー 1 巡目（2026-12-08、PR #253 のコメント。対象 `d60810a5`、base `7925ed8c`。Unity は実行していない静的レビュー）: 判定は「凍結前に P1 を修正。スパイクの目的・分割・risk normal は支持。製品の実装は要らない」。A3 の採否（全件採用。主担当が決めた）:
+
+  | 指摘 | 内容 | 反映 |
+  |---|---|---|
+  | P1-1 | §5 の driver の round の列が D-3 と違い（`RBothRev` が無く対照が先）、process 数も合わない | §5 の列を D-3 の順に揃え、process 数（9）を D-3・§5・高コスト証拠で一致させた |
+  | P1-2 | 主の round の中の probe が、後の描画の欠けを隠しうる | probe を主の round から外し、単一の単位の round `PP`・`PE` に移した（主の round の後、対照の前）。成立条件 S0（主の round は probe なし）。cache が温まっている可能性を成果の範囲に書き、cold は求めない |
+  | P1-3 | variant の観測と原因の断定を分ける。記録の限界、一般化の言い過ぎ | §2.7 の bytes の答えを観測と原因の読みに分け、probe の material の keyword・shader の identity・`passCount` を記録し、記録の限界を D-4 に書き、後続への写しを観測した範囲に限った |
+  | P2 | root の二分、行 X の原因の誤帰属、XML の失敗で行 O になる道、`RBoth`・`RBothRev` の因果 | D-0 の root・非 root・混在・不明と分類の「不明」、行 X を x1〜x3 に分けた、行 O に XML の全件 `Passed`、写しの帰属は推定と書き因果の分離を §2.8 へ |
+
+- 外部計画レビュー 1 巡目の反映の再レビューの要否: A2 の観点の再レビューは要らない（検証計画の局所の修正で、目的・利用者・責務の配置・依存を変えていない。round を 2 つ（`PP`・`PE`）足し、主の round から probe を除いた）。外部計画レビューの 2 巡目は修正差分を読む。
 - 照合の試行: 対象外（A3 凍結 script・合成の期待値 file を凍結しない。判断担当が凍結版の規則から書く）。
 
 ## 6. Phase B 実装結果
