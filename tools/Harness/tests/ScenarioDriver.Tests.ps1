@@ -39,7 +39,7 @@ $script:s42StepOrder = @('X1', 'X2', 'X-LaunchPlayable', 'X-BuildSmoke', 'X-Laun
 # 子の pwsh でこれを起動する。呼ばれた時点の X と Y の編集対象の bytes、環境変数、引数を log に残し、
 # plan（filter の末尾の名前ごとの status・件数・marker の有無・nested repo の作成）に従って step を書く。
 $script:fakeRunner = @'
-param([string]$Filter = '', [string]$OutputRoot = '')
+param([string]$Filter = '', [string]$OutputRoot = '', [switch]$WithGraphics)
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
 $plan = @{}
@@ -62,7 +62,7 @@ if (-not $entry.marker) { exit 1 }
 $out = if ($OutputRoot) { $OutputRoot } else { Join-Path $root 'TestResults' }
 $dir = Join-Path $out ([Guid]::NewGuid().ToString('N'))
 [void][IO.Directory]::CreateDirectory($dir)
-$step = [ordered]@{ schemaVersion=1; recordKind='unity-test-step'; name='unity-tests'; kind='test'; status=$entry.status; exitCode=0; projectPath=(Join-Path $root 'unity'); filter=$Filter; counts=@{ total=$entry.total }; process=@{ exitCode=0 } }
+$step = [ordered]@{ schemaVersion=1; recordKind='unity-test-step'; name='unity-tests'; kind='test'; status=$entry.status; exitCode=0; projectPath=(Join-Path $root 'unity'); filter=$Filter; withGraphics=[bool]$WithGraphics; counts=@{ total=$entry.total }; process=@{ exitCode=0 } }
 $stepPath = Join-Path $dir 'step.json'
 [IO.File]::WriteAllText($stepPath, ($step | ConvertTo-Json -Depth 4))
 [Console]::Out.WriteLine("UNITY_TEST_RESULT $stepPath")
