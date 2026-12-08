@@ -3,7 +3,7 @@
     S4-4b-6（要求の前に単位を cache へ取る先読み）の実機の case E（E1〜E4）の列を実行する。
 .DESCRIPTION
     動作確認と判定 C の実行担当が呼ぶ driver。実機の検証の基盤（tools/Harness/Scenario.psm1）の上の scenario `s44b6` で、
-    検証用の checkout X を 1 つ使い、HANDOFF（docs/handoff/CONTENT_UNIT_PREFETCH.md）の §5 の検証経路の順に走らせる。
+    検証用の checkout X を 1 つ使い、HANDOFF の §5 の検証経路の順に走らせる（HANDOFF は harvest の後に削除した。git の commit cb2593613b0e13ddf1deee2790ff23bf41fb41f7 の docs/handoff/CONTENT_UNIT_PREFETCH.md）。
     S4-4b-5 の driver（tools/s44b5-samplegame-units.ps1）を写して、E2 に先読みの log の待ちを、E4 の前に記録器の全区間の退避を足した。
     s44b5 の driver は base の対照として流せるように変えずに残す。
 
