@@ -3,9 +3,11 @@ Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $watcher = Join-Path $repo 'tools/Harness/watch-unity-run.ps1'
+Import-Module (Join-Path $repo 'tools/Harness/WatchUnityRun.psm1') -Force
 
 # 実 Unity を起動しない。runner は fake の script で、Unity の代わりに止まったままの子の pwsh を起こす。
 # 見張りの script は run の終わりを自分で待つので、test は watcher の process の終了だけを待つ（時間待ちを書かない）。
+# 停止の手順（WatchUnityRun.psm1）は、process の読み取りと Terminate を差し替えて in-process で確かめる。
 $failed = [Collections.Generic.List[string]]::new()
 $executed = 0
 function Assert($condition, [string]$message) { if (-not $condition) { throw $message } }
@@ -21,14 +23,17 @@ $root = Join-Path ([IO.Path]::GetTempPath()) ("osm-watch-test-" + [Guid]::NewGui
 $marker = [IO.Path]::GetFileName($root)
 
 # fake の runner: run-tests.ps1 と同じく -OutputRoot の下に run の directory を 1 つ作る。振る舞いは環境変数で選ぶ。
-$fakeRunner = Join-Path $root 'fake-run-tests.ps1'
+# 空白を含む path に置き、runner の path の受け渡しも確かめる。
+$fakeDir = Join-Path $root 'fake runner'
+[void][IO.Directory]::CreateDirectory($fakeDir)
+$fakeRunner = Join-Path $fakeDir 'fake-run-tests.ps1'
 [IO.File]::WriteAllText($fakeRunner, @'
-param([string]$OutputRoot, [string]$Filter = '', [switch]$WithGraphics)
+param([string]$OutputRoot, [string]$Filter = '', [string]$Platform = '', [string]$UnityRoot = '', [string]$UnityExe = '', [switch]$WithGraphics)
 $ErrorActionPreference = 'Stop'
 $mode = $env:OSM_WATCH_FAKE_MODE
 $run = Join-Path $OutputRoot ([Guid]::NewGuid().ToString())
 [void][IO.Directory]::CreateDirectory($run)
-[IO.File]::WriteAllText((Join-Path $run 'args.txt'), "filter=$Filter graphics=$WithGraphics")
+[IO.File]::WriteAllText((Join-Path $run 'args.json'), ([ordered]@{ outputRoot = $OutputRoot; filter = $Filter; platform = $Platform; unityRoot = $UnityRoot; unityExe = $UnityExe; graphics = [bool]$WithGraphics } | ConvertTo-Json))
 [Console]::Out.WriteLine('FAKE_RUNNER_MARKER')
 $xml = "<test-run result='Failed' total='2' passed='1' failed='1'><test-case fullname='A.Pass' result='Passed'/><test-case fullname='A.Fail' result='Failed'/></test-run>"
 function Write-Step([string]$status, [int]$code, [string[]]$compileErrors) {
@@ -36,26 +41,40 @@ function Write-Step([string]$status, [int]$code, [string[]]$compileErrors) {
     [IO.File]::WriteAllText((Join-Path $run 'step.json'), ($step | ConvertTo-Json -Depth 4))
 }
 if ($mode -eq 'noxml') { Write-Step 'failed' 1 @('CS1002'); exit 1 }
-[IO.File]::WriteAllText((Join-Path $run 'results.xml'), $xml)
+$xmlPath = Join-Path $run 'results.xml'
+[IO.File]::WriteAllText($xmlPath, $xml)
 if ($mode -eq 'natural') { Write-Step 'failed' 1 @(); exit 1 }
-# stall と foreign: Unity の代わりに止まったままの子を起こし、終わるまで待つ（run-tests.ps1 が Unity を待つのと同じ）。
-$tag = if ($mode -eq 'stall') { $env:OSM_WATCH_FAKE_PROJECT } else { 'not-the-project' }
-$child = Start-Process -FilePath 'pwsh' -ArgumentList @('-NoProfile', '-Command', "while (`$true) { Start-Sleep -Seconds 1 } # $tag $env:OSM_WATCH_FAKE_MARKER") -WindowStyle Hidden -PassThru
+if ($mode -eq 'nostep') { exit 1 }
+if ($mode -eq 'badstep') { [IO.File]::WriteAllText((Join-Path $run 'step.json'), '{ not json'); exit 1 }
+# stall・linger・foreign: Unity の代わりに止まったままの子を起こし、終わるまで待つ（run-tests.ps1 が Unity を待つのと同じ）。
+# 子の argv は Unity と同じ -projectPath と -testResults を持つ。foreign は別の project を指す。
+$projectArg = if ($mode -eq 'foreign') { $env:OSM_WATCH_FAKE_PROJECT + '-other' } else { $env:OSM_WATCH_FAKE_PROJECT }
+$info = [Diagnostics.ProcessStartInfo]::new('pwsh')
+$info.UseShellExecute = $false
+$info.CreateNoWindow = $true
+foreach ($a in @('-NoProfile', '-Command', "[Threading.ManualResetEvent]::new(`$false).WaitOne() # $env:OSM_WATCH_FAKE_MARKER", '-projectPath', $projectArg, '-testResults', $xmlPath)) { $info.ArgumentList.Add($a) }
+$child = [Diagnostics.Process]::Start($info)
 $child.WaitForExit()
 Write-Step 'passed' 0 @()
+# linger: Unity が止まった後も runner が終わらない。
+if ($mode -eq 'linger') { [void][Threading.ManualResetEvent]::new($false).WaitOne() }
 exit 0
 '@, [Text.UTF8Encoding]::new($false))
 
-function Invoke-Watcher([string]$mode, [string]$name, [string[]]$extra = @()) {
-    $out = Join-Path $root $name
+function Get-WatcherArgv([string]$mode, [string]$out, [string[]]$extra) {
     $env:OSM_WATCH_FAKE_MODE = $mode
     $env:OSM_WATCH_FAKE_PROJECT = Join-Path $repo 'unity'
     $env:OSM_WATCH_FAKE_MARKER = $marker
-    $argv = @('-NoProfile', '-File', $watcher, '-RepoRoot', $repo, '-OutputRoot', $out, '-RunnerScript', $fakeRunner,
-        '-UnityProcessName', 'pwsh.exe', '-GraceSeconds', '0', '-CpuSampleSeconds', '0', '-PollSeconds', '1', '-MaxMinutes', '5') + $extra
-    # 出力は file へ。pipe で受けると、止めなかった子が handle を継承した時に終わりを待ち続けうる。
-    $log = Join-Path $root "$name.watch.txt"
-    $p = Start-Process -FilePath 'pwsh' -ArgumentList $argv -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err"
+    return @('-NoProfile', '-File', $watcher, '-RepoRoot', $repo, '-OutputRoot', $out, '-RunnerScript', $fakeRunner,
+        '-UnityProcessName', 'pwsh.exe', '-GraceSeconds', '0', '-CpuSampleSeconds', '0', '-PollSeconds', '1', '-StopConfirmSeconds', '30',
+        '-MaxMinutes', '5') + $extra
+}
+function Invoke-Watcher([string]$mode, [string]$name, [string[]]$extra = @()) {
+    $out = Join-Path $root $name
+    $argv = Get-WatcherArgv $mode $out $extra
+    # 出力は file へ。pipe で受ける場合は下の専用の test で確かめる。
+    $log = Join-Path $root "$($name.Replace(' ', '-')).watch.txt"
+    $p = Start-Process -FilePath 'pwsh' -ArgumentList (Join-WindowsArguments $argv) -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err"
     $p.WaitForExit()
     $code = $p.ExitCode
     $lines = @([IO.File]::ReadAllLines($log)) + @([IO.File]::ReadAllLines("$log.err"))
@@ -63,25 +82,97 @@ function Invoke-Watcher([string]$mode, [string]$name, [string[]]$extra = @()) {
     $summary = if ([IO.File]::Exists($summaryPath)) { [IO.File]::ReadAllText($summaryPath) | ConvertFrom-Json } else { $null }
     return [pscustomobject]@{ Code = $code; Lines = @($lines | ForEach-Object { "$_" }); Summary = $summary; Out = $out }
 }
+function Get-FixtureProcesses { @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($marker) }) }
 function Stop-FixtureProcesses {
-    # この test の marker を command line に持つ子だけを止める（他の pwsh に触れない）。
-    Get-CimInstance Win32_Process -Filter "Name='pwsh.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($marker) } |
-        ForEach-Object { [void](Invoke-CimMethod -InputObject $_ -MethodName Terminate) }
+    # この test の marker を command line に持つ process（fake の runner と子）だけを止める（他の pwsh に触れない）。
+    Get-FixtureProcesses | ForEach-Object { [void](Invoke-CimMethod -InputObject $_ -MethodName Terminate) }
+}
+
+# 停止の手順の test 用の process の値（CIM の Win32_Process と同じ欄）。
+$project = Join-Path $root 'proj dir\unity'
+$xmlPath = Join-Path $root 'run\results.xml'
+$runStart = [DateTime]::UtcNow.AddMinutes(-5)
+function New-FakeProcess([int]$id = 4242, [int]$parent = 77, [DateTime]$created = [DateTime]::UtcNow.AddMinutes(-4), [string]$projectArg = $project, [string]$xmlArg = $xmlPath) {
+    [pscustomobject]@{ ProcessId = $id; Name = 'Unity.exe'; ParentProcessId = $parent; CreationDate = $created
+        CommandLine = 'Unity.exe ' + (Join-WindowsArguments @('-batchmode', '-projectPath', $projectArg, '-runTests', '-testResults', $xmlArg))
+        KernelModeTime = 100; UserModeTime = 200; ThreadCount = 40 }
+}
+function Get-Identity($p) {
+    Get-OwnedUnityIdentity -Process $p -ProcessName 'Unity.exe' -RunnerPid 77 -RunnerCreatedUtc $runStart -ProjectPath $project -XmlPath $xmlPath -RunStartedUtc $runStart
+}
+function Invoke-Stop($first, [scriptblock]$getProcess, [scriptblock]$terminate, [string]$notePath, [int]$confirm = 0) {
+    Invoke-OwnedUnityStop -First $first -Identity (Get-Identity $first).Identity -GetProcess $getProcess -Terminate $terminate `
+        -NotePath $notePath -NoteBase ([ordered]@{ rule = 'test' }) -SampleSeconds 0 -ConfirmSeconds $confirm
 }
 
 try {
-    Run 'natural exit summarizes the step and non-passed cases without stopping anything' {
-        $r = Invoke-Watcher 'natural' 'natural' @('-Filter', 'A.B')
+    Run 'arguments with spaces, quotes and trailing backslashes survive the Windows command line' {
+        $values = @('plain', 'a b', 'x"y', 'C:\p q\', '', 'tail\\', 'Name~Suite.Case("x y")', "tab`there")
+        $argv = @(Split-WindowsCommandLine ('prog ' + (Join-WindowsArguments $values)))
+        Assert ($argv.Count -eq $values.Count + 1) "count $($argv.Count)"
+        for ($i = 0; $i -lt $values.Count; $i++) { Assert ($argv[$i + 1] -ceq $values[$i]) "arg $i [$($argv[$i + 1])] != [$($values[$i])]" }
+    }
+
+    Run 'ownership requires the exact project and results paths, the runner parent and a later creation time' {
+        Assert ((Get-Identity (New-FakeProcess)).Verified) "own process rejected: $((Get-Identity (New-FakeProcess)).Reasons -join ',')"
+        Assert (-not (Get-Identity (New-FakeProcess -projectArg "$project-other")).Verified) 'a project path that only starts with the project was accepted'
+        Assert (-not (Get-Identity (New-FakeProcess -xmlArg (Join-Path $root 'other\results.xml'))).Verified) 'another run''s results path was accepted'
+        Assert (-not (Get-Identity (New-FakeProcess -parent 78)).Verified) 'another parent was accepted'
+        Assert (-not (Get-Identity (New-FakeProcess -created $runStart.AddMinutes(-10))).Verified) 'a process older than the run was accepted'
+    }
+
+    Run 'a changed identity after the CPU sample never reaches Terminate' {
+        $note = Join-Path $root 'identity-note.json'
+        $first = New-FakeProcess
+        $reused = New-FakeProcess -created ([DateTime]::UtcNow)   # 同じ PID の別の process
+        $calls = [Collections.Generic.List[object]]::new()
+        $r = Invoke-Stop $first { param($id) $reused }.GetNewClosure() { param($p) $calls.Add($p); [pscustomobject]@{ ReturnValue = 0 } }.GetNewClosure() $note
+        Assert ($r.Outcome -ceq 'identity-changed') "outcome $($r.Outcome)"
+        Assert ($calls.Count -eq 0) 'Terminate was called'
+        Assert (([IO.File]::ReadAllText($note) | ConvertFrom-Json).kind -ceq 'stall-not-stopped') 'note kind'
+    }
+
+    Run 'a stop request is noted before Terminate and a failed Terminate is not a stop' {
+        foreach ($case in @(
+            @{ name = 'return'; terminate = { param($p) [pscustomobject]@{ ReturnValue = 2 } } },
+            @{ name = 'throw'; terminate = { param($p) throw 'access denied' } })) {
+            $note = Join-Path $root "terminate-$($case.name).json"
+            $first = New-FakeProcess
+            $seenBefore = [Collections.Generic.List[string]]::new()
+            $terminate = $case.terminate
+            $wrapped = { param($p) $seenBefore.Add(([IO.File]::ReadAllText($note) | ConvertFrom-Json).state); & $terminate $p }.GetNewClosure()
+            $r = Invoke-Stop $first { param($id) $first }.GetNewClosure() $wrapped $note
+            Assert ($r.Outcome -ceq 'terminate-failed') "$($case.name): outcome $($r.Outcome)"
+            Assert ($seenBefore.Count -eq 1 -and $seenBefore[0] -ceq 'terminate-requested') "$($case.name): note before Terminate [$($seenBefore -join ',')]"
+            $written = [IO.File]::ReadAllText($note) | ConvertFrom-Json
+            Assert ($written.state -ceq 'terminate-failed') "$($case.name): note state $($written.state)"
+            if ($case.name -eq 'throw') { Assert ($written.terminateError -like '*access denied*') 'terminate error not noted' }
+            else { Assert ($written.terminateReturn -eq 2) 'terminate return not noted' }
+        }
+    }
+
+    Run 'a process still alive after Terminate is reported as not confirmed' {
+        $note = Join-Path $root 'unconfirmed.json'
+        $first = New-FakeProcess
+        $r = Invoke-Stop $first { param($id) $first }.GetNewClosure() { param($p) [pscustomobject]@{ ReturnValue = 0 } } $note
+        Assert ($r.Outcome -ceq 'stop-not-confirmed') "outcome $($r.Outcome)"
+        Assert (([IO.File]::ReadAllText($note) | ConvertFrom-Json).state -ceq 'stop-not-confirmed') 'note state'
+    }
+
+    Run 'natural exit passes arguments with spaces and summarizes the step and non-passed cases' {
+        $filterValue = 'A.B;Name~"x y"'
+        $r = Invoke-Watcher 'natural' 'natural run' @('-Filter', $filterValue, '-Platform', 'PlayMode', '-UnityExe', 'C:\U nity\Unity.exe', '-WithGraphics')
         Assert ($r.Code -eq 0) "exit $($r.Code): $($r.Lines -join ' | ')"
         Assert ($null -ne $r.Summary) 'no watch-summary.json'
         Assert (-not $r.Summary.forcedStop) 'forced stop on a natural exit'
         Assert ($r.Summary.stepStatus -ceq 'failed' -and $r.Summary.stepExitCode -eq 1) "step $($r.Summary.stepStatus)/$($r.Summary.stepExitCode)"
+        Assert ($r.Summary.launcherExitCode -eq 1 -and $r.Summary.runnerExitCode -eq 1 -and $r.Summary.launcherState -ceq 'exited') "launcher $($r.Summary.launcherState)/$($r.Summary.launcherExitCode)/$($r.Summary.runnerExitCode)"
         Assert (@($r.Summary.nonPassedCases).Count -eq 1 -and $r.Summary.nonPassedCases[0] -ceq "Failed`tA.Fail") "nonPassed $($r.Summary.nonPassedCases -join ',')"
         Assert ($r.Summary.compileErrors -eq 0) "compileErrors $($r.Summary.compileErrors)"
         Assert ($r.Summary.xmlComplete) 'xml not complete in the summary'
         Assert (@($r.Lines | Where-Object { $_ -like 'WATCH_SUMMARY {*' }).Count -eq 1) 'no single WATCH_SUMMARY line'
-        $argsText = [IO.File]::ReadAllText((Join-Path $r.Summary.runDirectory 'args.txt'))
-        Assert ($argsText -ceq 'filter=A.B graphics=False') "runner args $argsText"
+        $a = [IO.File]::ReadAllText((Join-Path $r.Summary.runDirectory 'args.json')) | ConvertFrom-Json
+        Assert ($a.filter -ceq $filterValue -and $a.platform -ceq 'PlayMode' -and $a.unityExe -ceq 'C:\U nity\Unity.exe' -and $a.graphics -and $a.outputRoot -ceq $r.Out -and $a.unityRoot -ceq '') "runner args $($a | ConvertTo-Json -Compress)"
         $stdoutText = [IO.File]::ReadAllText((Join-Path $r.Out 'runner-stdout.txt'))
         Assert ($stdoutText.Contains('FAKE_RUNNER_MARKER')) "runner stdout not captured: [$stdoutText]"
     }
@@ -90,14 +181,24 @@ try {
         try {
             $r = Invoke-Watcher 'stall' 'stall'
             Assert ($r.Code -eq 0) "exit $($r.Code): $($r.Lines -join ' | ')"
-            Assert ($r.Summary.forcedStop) 'not stopped'
-            Assert ($null -ne $r.Summary.xmlCompletedAt) 'xml completion not seen'
+            Assert ($r.Summary.forcedStop -and $r.Summary.stopConfirmed -and $r.Summary.runnerExitedAfterStop) 'not stopped'
+            Assert ($r.Summary.watchReason -ceq 'runner-exited-after-forced-stop') "reason $($r.Summary.watchReason)"
             $note = [IO.File]::ReadAllText((Join-Path $r.Summary.runDirectory 'stall-note.json')) | ConvertFrom-Json
-            Assert ($note.kind -ceq 'forced-stop-after-xml-complete') "note kind $($note.kind)"
+            Assert ($note.kind -ceq 'forced-stop-after-xml-complete' -and $note.state -ceq 'stopped' -and $note.terminateReturn -eq 0) "note $($note.kind)/$($note.state)"
             Assert ($note.parentRunnerPid -eq $r.Summary.runnerPid) 'note parent pid'
-            Assert ($note.commandLine.Contains((Join-Path $repo 'unity'))) 'note command line'
             Assert ($r.Summary.stepStatus -ceq 'passed') "runner did not finish after the stop: $($r.Summary.stepStatus)"
-            Assert (@(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($marker) }).Count -eq 0) 'fixture process left alive'
+            Assert (@(Get-FixtureProcesses).Count -eq 0) 'fixture process left alive'
+        } finally { Stop-FixtureProcesses }
+    }
+
+    Run 'a runner that does not end after the stop is reported and nothing more is stopped' {
+        try {
+            $r = Invoke-Watcher 'linger' 'linger' @('-PostStopSeconds', '2')
+            Assert ($r.Code -eq 6) "exit $($r.Code): $($r.Lines -join ' | ')"
+            Assert ($r.Summary.stopConfirmed -and $r.Summary.runnerExitedAfterStop -eq $false -and -not $r.Summary.launcherExited) 'post-stop state'
+            $note = [IO.File]::ReadAllText((Join-Path $r.Summary.runDirectory 'stall-note.json')) | ConvertFrom-Json
+            Assert ($note.runnerExitedAfterStop -eq $false) 'note does not record the runner still alive'
+            Assert (@(Get-FixtureProcesses | Where-Object { $_.ProcessId -eq $r.Summary.runnerPid }).Count -eq 1) 'the runner was stopped'
         } finally { Stop-FixtureProcesses }
     }
 
@@ -108,8 +209,25 @@ try {
             Assert (-not $r.Summary.forcedStop) 'forced stop on an unverified child'
             $note = [IO.File]::ReadAllText((Join-Path $r.Summary.runDirectory 'stall-note.json')) | ConvertFrom-Json
             Assert ($note.kind -ceq 'stall-not-stopped') "note kind $($note.kind)"
-            $alive = @(Get-CimInstance Win32_Process -Filter "Name='pwsh.exe'" | Where-Object { $_.CommandLine -and $_.CommandLine.Contains($marker) -and $_.CommandLine.Contains('not-the-project') })
+            Assert (@($note.children[0].reasons) -contains '-projectPath does not match') "reasons $($note.children[0].reasons -join ',')"
+            $alive = @(Get-FixtureProcesses | Where-Object { $_.CommandLine.Contains('-other') })
             Assert ($alive.Count -eq 1) "unverified child count $($alive.Count)"
+        } finally { Stop-FixtureProcesses }
+    }
+
+    Run 'a caller reading the watcher through pipes sees EOF while an unverified child is still alive' {
+        try {
+            $info = [Diagnostics.ProcessStartInfo]::new('pwsh')
+            foreach ($a in (Get-WatcherArgv 'foreign' (Join-Path $root 'pipe') @())) { $info.ArgumentList.Add($a) }
+            $info.UseShellExecute = $false; $info.CreateNoWindow = $true
+            $info.RedirectStandardOutput = $true; $info.RedirectStandardError = $true
+            $p = [Diagnostics.Process]::Start($info)
+            $out = $p.StandardOutput.ReadToEndAsync(); $err = $p.StandardError.ReadToEndAsync()
+            # EOF は watcher の終了の後に届く。届かなければ 120 秒で失敗にする（時間で進めるのではなく、上限）。
+            Assert ([Threading.Tasks.Task]::WaitAll(@($out, $err), 120000)) 'pipe EOF did not arrive'
+            Assert ($p.WaitForExit(120000) -and $p.ExitCode -eq 3) "exit $($p.ExitCode)"
+            Assert ($out.Result.Contains('WATCH_SUMMARY')) 'no summary on the pipe'
+            Assert (@(Get-FixtureProcesses | Where-Object { $_.CommandLine.Contains('-other') }).Count -eq 1) 'the foreign child was not alive at EOF'
         } finally { Stop-FixtureProcesses }
     }
 
@@ -118,6 +236,14 @@ try {
         Assert ($r.Code -eq 0) "exit $($r.Code)"
         Assert (-not $r.Summary.xmlComplete -and $null -eq $r.Summary.xmlCompletedAt) 'xml completion on a run without XML'
         Assert ($r.Summary.compileErrors -eq 1 -and -not $r.Summary.forcedStop) "compileErrors $($r.Summary.compileErrors)"
+    }
+
+    Run 'a runner that ends without a readable step is a watcher failure, not a completed run' {
+        $missing = Invoke-Watcher 'nostep' 'nostep'
+        Assert ($missing.Code -eq 2 -and $missing.Summary.watchReason -ceq 'runner-exited-without-step') "missing: $($missing.Code) $($missing.Summary.watchReason)"
+        $bad = Invoke-Watcher 'badstep' 'badstep'
+        Assert ($bad.Code -eq 2 -and $bad.Summary.watchReason -ceq 'step-unreadable' -and $bad.Summary.stepReadError) "bad: $($bad.Code) $($bad.Summary.watchReason)"
+        Assert ($bad.Summary.xmlComplete -and @($bad.Summary.nonPassedCases).Count -eq 1) 'xml summary lost with an unreadable step'
     }
 
     Run 'a non-empty OutputRoot is rejected before starting the runner' {

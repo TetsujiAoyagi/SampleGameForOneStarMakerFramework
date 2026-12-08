@@ -214,19 +214,25 @@ SampleGameのContent Directory統合fixtureは、HTTP/local installからsource 
 
 ## Unity の run を見張る
 
-`tools/Harness/watch-unity-run.ps1` は `tools/run-tests.ps1` を切り離して起動し、結果の XML の完成まで見張って、終わったら要約を 1 回だけ出す。Unity の終わりを確認の繰り返しで待つと、agent は確認のたびに会話の全文を送り直してトークンを使う。agent はこの script を background で動かし、process の終了の通知で再開する（runner そのものは変えない）。
+`tools/Harness/watch-unity-run.ps1` は `tools/run-tests.ps1` を切り離して起動し、結果の XML の完成まで見張って、終わったら要約を 1 回だけ出す。run の終わりを確認の繰り返しで待たずに、この script の process の終了を 1 回待てば済む（runner そのものは変えない）。Windows・pwsh・CIM・Unity の実行環境で使う CLI で、host に固有の設定や hook は要らない。
 
 ```powershell
 pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter '<run-tests.ps1 の -Filter>' -OutputRoot <空の新しい directory>
 ```
 
-- **引数:** `-Filter`・`-WithGraphics` は `run-tests.ps1` へそのまま渡す。`-OutputRoot` は空か無い directory でなければならない（run の directory を 1 つに特定するため）。`-RepoRoot` を省けば script の checkout。`-GraceSeconds`（120）・`-CpuSampleSeconds`（30）・`-PollSeconds`（15）・`-MaxMinutes`（240）は既定のままでよい。`-RunnerScript`・`-UnityProcessName` は test 用の差し替え口。
-- **完成の合図と停止:** 合図は `results.xml` の root（`</test-run>`）が閉じた事。完成の後 `-GraceSeconds` を過ぎても runner が生きていれば、下の停止規則のとおりに止める。自分の run の Unity か（親 PID が runner の pwsh、command line が `<RepoRoot>\unity` を指す、作成時刻が run の開始より後）を CIM で確かめ、CPU 時間を 2 回読み、`Invoke-CimMethod Terminate` で止め、run の directory に `stall-note.json`（止めた時刻・PID・command line・thread 数・CPU 時間の増え方）を残す。確かめられなければ何も止めずに exit 3 で返す（owner へ返す）。
-- **出力:** `<OutputRoot>\watch-summary.json` と、標準出力の 1 行 `WATCH_SUMMARY <JSON>`。欄は `watchExit`・`runDirectory`・`xmlComplete`・`forcedStop`・`stallNote`・`stepStatus`・`stepExitCode`・`counts`・`compileErrors`・`stepFailure`・`nonPassedCases`（`Passed` でない test case の結果と完全名）・`unityAtStart`（開始の時に動いていた Unity）など。runner の標準出力・標準エラーは `<OutputRoot>\runner-stdout.txt`・`runner-stderr.txt`。
-- **終了コード:** 0 は見張りが終わった事で、test の合否ではない（合否は `stepStatus`・`counts`・`nonPassedCases` と XML で読む）。3 は止めるべき Unity を自分の run の物と確かめられなかった（何も止めていない）。4 は `-MaxMinutes` を超えた（何も止めていない）。
-- **読み方:** `forcedStop` が真の run は、step が `passed`・exit 0 でも自然終了の証明ではない（下の停止規則）。XML が完成していれば結果の判定には使える。強制で止めた事は `stall-note.json` を同じ証拠に入れて示す。
-- **呼び手の handle:** script は redirect なし（ShellExecute）で launcher の pwsh を起こし、launcher が runner を子として起こして、runner の標準出力・標準エラーを process の単位で file へ向ける（`run-tests.ps1` は印を `[Console]::Out` へ書くので、pwsh の中の redirect では取れない）。runner と Unity は呼び手の標準出力の handle を継承しないので、exit 3 で Unity が残っても、background の呼び手には script の終了が届く。summary の `launcherPid` はこの launcher、`runnerPid` は runner の pwsh（Unity の親）。
-- offline の test は `pwsh -NoProfile -File tools/Harness/tests/WatchUnityRun.Tests.ps1`（実 Unity を起こさず、fake の runner と止まったままの子の pwsh で、自然終了・強制の停止・確かめられない子・XML の無い run・空でない `-OutputRoot` を確かめる）。
+- **待ち方:** background の実行と完了の通知は host の任意の機能で、使えれば使う。無ければ前景で待つか、同じ process を host の待機の機能で待つ。通知が来ない事を理由に新しい run を起動しない。shell の timeout や取消で呼び手が先に終わっても、切り離した runner と Unity は生き続けうる。その時は `<OutputRoot>\launcher.json`（runner の PID と状態）と `watch-summary.json` の有無を見て、runner の PID が生きていれば CIM で確かめ、その run を待つか owner へ渡す。同じ checkout で別の run を重ねない。
+- **対象:** 通常の run。`-Filter`・`-Platform`・`-UnityRoot`・`-UnityExe`・`-WithGraphics` は `run-tests.ps1` へそのまま渡す（省けば渡さない）。`-ObserveUnity` の run は見張りの対象にせず、従来どおり `run-tests.ps1` を直接使う。`-OutputRoot` は空か無い directory でなければならない（run の directory を 1 つに特定するため）。`-RepoRoot` を省けば script の checkout。時間の引数は既定のままでよい。`-RunnerScript`・`-UnityProcessName` は test 用の差し替え口。
+- **完成の合図と停止:** 合図は `results.xml` の root（`</test-run>`）が閉じた事。完成の後 `-GraceSeconds`（120）を過ぎても runner が生きていれば、下の停止規則のとおりに止める。手順は `WatchUnityRun.psm1`。
+  - 自分の run の Unity かを CIM で確かめる。名前、親が runner の pwsh（launcher が記録した PID と作成時刻）、argv の `-projectPath` が `<RepoRoot>\unity`・`-testResults` がその run の `results.xml` と完全に一致、作成時刻が run の開始と runner の作成より後。1 つに確かめられなければ何も止めずに exit 3。
+  - CPU 時間を `-CpuSampleSeconds`（30）あけて 2 回読む。2 回目の前に PID・名前・親・作成時刻・command line を読み直し、1 回目と違えば止めずに exit 3（PID の再利用の恐れ）。
+  - 止める要求を `stall-note.json` に書いてから `Invoke-CimMethod Terminate` を呼ぶ。戻り値・例外、CIM で居なくなった事（`-StopConfirmSeconds`、60）を同じ note に書き足す。戻り値が 0 でない・例外・止まった事を確かめられない時は exit 5 で、追加で何も止めない。
+  - 止めた後は runner の後処理と終了を `-PostStopSeconds`（600）まで待つ。終わらなければ exit 6 で、runner も launcher も止めない。
+- **時間の上限:** `-MaxMinutes`（240）は停止の手順に入る前の見張りにだけ効く。超えたら何も止めずに exit 4。停止の手順に入った後は、`-CpuSampleSeconds`・`-StopConfirmSeconds`・`-PostStopSeconds` の分だけ上限を越えうる。
+- **出力:** `<OutputRoot>\watch-summary.json` と、標準出力の 1 行 `WATCH_SUMMARY <JSON>`。主な欄は `watchExit`・`watchReason`・`runDirectory`・`launcherExited`・`launcherExitCode`・`launcherState`・`runnerExitCode`・`xmlComplete`・`forcedStop`（Terminate を要求した）・`stopConfirmed`・`runnerExitedAfterStop`・`stallNote`・`stepPresent`・`stepReadError`・`stepStatus`・`stepExitCode`・`counts`・`compileErrors`・`stepFailure`・`nonPassedCases`（`Passed` でない test case の結果と完全名）・`unityAtStart`（開始の時に動いていた Unity）。runner の標準出力・標準エラーは `<OutputRoot>\runner-stdout.txt`・`runner-stderr.txt`。
+- **終了コード:** 0 は見張りが終わった事（runner が終わり step が読めた）で、test の合否ではない。test の失敗で終わった run も 0。2 は見張りの異常（launcher が runner を起動できない、runner が step を残さずに終わった、step が読めない、script の例外）。3 は止めるべき Unity を自分の run の物と確かめられなかった（何も止めていない）。4 は `-MaxMinutes` を超えた（何も止めていない）。5 は Terminate が成り立たなかった。6 は止めた後も runner が終わらない。
+- **読み方:** 合否の正式な判定は、従来どおり step と原証拠（XML・ログ）と下の停止規則で読む。summary は入口にすぎない。`forcedStop` が真の run、終わりを確かめられない run（exit 2〜6）、summary が無いか読めない run は、step が `passed`・exit 0 でも成功証拠にしない。強制で止めた事は `stall-note.json` を同じ証拠に入れて示す。
+- **呼び手の handle:** script は redirect なし（ShellExecute）で launcher の pwsh を起こし、launcher が runner を子として起こして、runner の標準出力・標準エラーを process の単位で file へ向ける（`run-tests.ps1` は印を `[Console]::Out` へ書くので、pwsh の中の redirect では取れない）。runner の引数は Windows の規則で quote し、空白を含む path・filter を 1 つの引数に保つ。runner と Unity は呼び手の標準出力の handle を継承しないので、exit 3 で Unity が残っても、pipe で読む呼び手にも EOF が届く。summary の `launcherPid` はこの launcher、`runnerPid` は runner の pwsh（Unity の親）。
+- offline の test は `pwsh -NoProfile -File tools/Harness/tests/WatchUnityRun.Tests.ps1`。実 Unity を起こさず、停止の手順は process の読み取りと Terminate を差し替えて（identity の変化・Terminate の失敗・止まらない process）、見張りの全体は fake の runner と止まったままの子の pwsh で（自然終了・空白を含む引数・強制の停止・止めた後に終わらない runner・確かめられない子・pipe の EOF・XML の無い run・step の無い run と読めない run・空でない `-OutputRoot`）確かめる。
 
 ## Unity終了時の既知native stallと調査の停止規則
 
