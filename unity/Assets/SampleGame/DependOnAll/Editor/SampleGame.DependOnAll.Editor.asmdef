@@ -12,7 +12,8 @@
         "OneStarMaker.Build.Materialization",
         "OneStarMaker.Build.Content",
         "Unity.Addressables",
-        "Unity.Addressables.Editor"
+        "Unity.Addressables.Editor",
+        "UniTask"
     ],
     "includePlatforms": [
         "Editor"

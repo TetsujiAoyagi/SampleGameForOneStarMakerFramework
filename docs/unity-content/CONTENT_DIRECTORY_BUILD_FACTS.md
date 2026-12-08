@@ -407,7 +407,7 @@ Build と E1〜E4 を別の Unity process で 1 回ずつ走らせた。native �
 - **E4（編集なし）:** 計画は `NotRequired` で `RequiredBaseUnits` は無く、上書きの key を置かずに単位の Play になった（登録の行は `bootstrap=common,Boot`、route の行に上書きの供給元は無い）。`SceneU1` を要求すると供給が `Group`・`U1` を 1 つの組で足した。
 - **窓と終了:** どの Play も close の後に session は閉じ、native の一覧は 0 件だった。Build・E1・E2・E3 の process は XML と record を書いた後に終わらず外から止め（[Harness README](../../tools/Harness/README.md) の既知の終了 stall）、E4 の process は自然に終わった。
 
-測っていないもの（結果を変えうる）: 実際の Play ボタン（SampleGame の上書きの段・Save と Refresh・入口の ledger・製品の initializer）を通した Play、Built + open scenes の実機の Play（offline の test だけ）、Unity が root でない依存の物の id をどの directory で解決するか（Scene の直接参照は Scene の directory の中、`Loadable` の root は後勝ちまでで、prefab の依存は測っていない）、上書きだけが使う script の型を単位を後から足した後に読むこと、上書きの積み直しと 2 つ以上の上書き、HTTP の取得元、Player、Domain Reload 有効の Play と起動の段の取得の途中の reload、描画（`-nographics`）、性能と待ちの長さ、実データ（SampleGame。起動の組の大きさ）、別の PC・`Library`。fixture は 1 つ。
+測っていないもの（結果を変えうる。実際の Play ボタン・Built + open scenes の実機の Play・上書きだけが使う script の型・実データの起動の組の大きさは、後の「SampleGame の単位の base に重ねる Play」が SampleGame で測った）: 実際の Play ボタン（SampleGame の上書きの段・Save と Refresh・入口の ledger・製品の initializer）を通した Play、Built + open scenes の実機の Play（offline の test だけ）、Unity が root でない依存の物の id をどの directory で解決するか（Scene の直接参照は Scene の directory の中、`Loadable` の root は後勝ちまでで、prefab の依存は測っていない）、上書きだけが使う script の型を単位を後から足した後に読むこと、上書きの積み直しと 2 つ以上の上書き、HTTP の取得元、Player、Domain Reload 有効の Play と起動の段の取得の途中の reload、描画（`-nographics`）、性能と待ちの長さ、実データ（SampleGame。起動の組の大きさ）、別の PC・`Library`。fixture は 1 つ。
 
 ## SampleGame を単位に分けて出し、Play ボタンで遊ぶ（Editor、6000.6.9f1）
 
@@ -434,6 +434,37 @@ SampleGame の宣言 `spring-full` を製品の `SampleGameUnitReleaseBatch`（[
 この case は先読みが済んでから操作するので、普段の Play で要求の待ちが何秒縮むか、先読みの途中で操作した時に要求が遅れないかは示さない（要求は走っている 1 単位の先読みの終わりまで待つ）。上の S4-4b-5 の節の値（季節の Scene の Stable まで約 4 秒）は別の run・別の build で、比べて短縮の率を言わない。
 
 測っていないもの（結果を変えうる）: 先読みの途中の要求、予算に収まらない先読みと要求の確保の回収（offline の test だけ）、HTTP の取得元、Player、Domain Reload 有効の Play、描画、別の PC・`Library`、同じ cache root を使う別の process、繰り返し（判定と動作確認の 2 run）。
+
+## SampleGame の単位の base に重ねる Play（Editor、6000.6.9f1）
+
+上の「SampleGame を単位に分けて出し、Play ボタンで遊ぶ」と同じ宣言 `spring-full` を製品の `SampleGameUnitReleaseBatch` で出し（E1）、窓のある Editor で空の cache から実際の Play ボタンを押して、単位に分けた revision を base に 2 つの重ねる経路を通した（[35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「単位に分けた revision の入口」の「重ねる経路」）。
+経路 Built + open scenes は `Season_Spring` の単位の `Spring_Event_MultiCellProof` だけを開いた Play（E5）と停止（E6）、経路 Built + local edits は固定 patch（`SampleGame.Common` に新しい `MonoBehaviour` の型 `OverlayScriptMarker` を足し、`Awake` で 1 行を出す GameObject を `Title`（`OutGameScene` の単位）と `Result`（`InGameScene` の単位）に置く）を当てて `OutGameScene` を開いた Play（E2）、季節に入った後の `Result` の要求（E3）、停止（E4）である
+（2026-12-08、S4-4b-8、PR #252、driver `tools/s44b8-samplegame-overlay-play.ps1`、判定の run `r20261208-jc1`・implementation head `12a9f1fd`、動作確認の run `oc3` も同じ head で同じ形の観測だった。Unity 6000.6.9f1、Active Build Target は StandaloneWindows64 の Player、Enter Play Mode は Domain Reload 無効、batch の Unity と窓のある Editor を 1 つずつ、1 台の PC、取得元は手元の directory）。
+観測は製品の log の行（main thread の `Application.logMessageReceived` の記録器）、入口の record、SampleGame の Editor の型つきの probe（`SampleGameUnitPlayProbe` の `RequestScene`・`ReadRequest`。要求の終わり、`Loaded` の時点の候補、名前で探した GameObject の component の型と missing script の数）、game の log（ZLogger の JSON）である。
+
+- **E5（開いた Scene を重ねる）:** rule `SnapshotRoute`、Play を押した時の取得は bootstrap の組 `{common, OutGameScene}` の `Acquired`。区間の Editor.log に次の順で 1 行ずつあった: `[ContentUnits] supply batch=1 kind=Request units=InGameScene,Season_Spring state=Succeeded` → `[AppInit] Editor play snapshot units: ensured=Season_Spring skipped=0` → `[AppInit] Editor play snapshot intake: scene=Spring_Event_MultiCellProof …` → `[AppInit] Editor play snapshot request: scene=Spring_Event_MultiCellProof stable=true`。
+  複製は `sourceKind=EditorSnapshot`・`providerId=editor-play-snapshot` で Stable、installed は 4 単位。game の log の区間に `Create SeasonMajorEventScene Spring_Event_MultiCellProof` が 1 行あり、付随 asset（VFX の `Burst`。Scene の YAML に 2 つ）の読みの失敗の行と `Error`・`Critical` は 0 だった（失敗の log が無いことによる間接の観測で、VFX の描画は見ていない）。E6 の停止は期限内だった。
+- **E2（手元の編集を重ねる）:** rule `LocalEditsRoute`、上書きは `Built`・root 2 つ（`Title`・`Result`）、`content:unitOverlayBaseUnits` は `common,InGameScene,OutGameScene`。起動の行は次の順だった: `[ContentUnits] supply batch=1 kind=Request units=InGameScene state=Succeeded` → `[AppInit] Content directory registered: … from=units bootstrap=common,OutGameScene,InGameScene` → `[AppInit] Content overlay registered: …` → `[AppInit] Content resolution: wired=true … overlayProvider=registered-content-overlay` → `[AppInit] Editor play snapshot units: ensured=- skipped=0` → `[AppInit] Editor play snapshot request: scene=OutGameScene stable=true`。
+  登録の行の `bootstrap=` は `Install` が返った時点で登録済みの全単位で、入口の record の `bootstrapUnits` は `[common, OutGameScene]` だった（[04 章](../../unity/Assets/Docs/Architecture/04-app-startup.md) §4.7）。起動の後に `Title` を要求すると、`Loaded` の時点の候補は `registered-content-overlay`（由来 `ContentOverlay`）、GameObject `OverlayMarker-Title` の missing script は 0 で、`[OverlayScriptMarker] scene=Title …` の行が 1 行あった。
+- **E3（単位を後から足した後に上書きの root を初めて載せる）:** 開始の操作で季節に入り、`[ContentUnits] supply batch=2 kind=Request units=Season_Spring state=Succeeded` の後に、まだ載っていない `Result` を初めて要求した。候補は `registered-content-overlay`、`OverlayMarker-Result` の missing script は 0 で型 `SampleGame.Common.OverlayScriptMarker` があり、marker の行が 1 行あった。
+  このとき `Season_Spring` の build と上書きの build は、どちらも script をまとめた file を同じ id（`a2a42d71dddef12e8889849faf59bdd7.cfid`）で持ち、bytes の SHA-256 は違い、`OverlayScriptMarker` は上書きの側の `ScriptsOnlyCache.yaml` の `usedScripts` にだけあった。後から足した単位の script の file は、上書きだけが使う型の解決を隠さなかった。
+  Editor では型が domain に compile 済みで script の file の id に依らず解決されうるので、これは Editor の Play の観測で、Player には広げない。E4 の停止は期限内だった。
+- **起動の組の大きさ（合否にしない値）:** E1 の各単位の `transport.json` の記録（`sourceFiles`・`sourceClosure`・`index`）から、上書きの計画の規則（[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位の base に重ねる上書き」の「起動の組」）で代表の編集ごとに数えた。比は起動の組の単位の file の bytes の和を全単位の和（9,093,622 bytes）で割った値で、上書きの build の bytes・実際に取った bytes・待ちの時間ではない。
+
+  | 編集 | 上書きの root | R | 起動の組 | bytes の比 |
+  |---|---|---|---|---|
+  | `Title.unity` | 1 | `OutGameScene` | `common`・`OutGameScene` | 0.27 |
+  | `Spring_Cell_0_4.unity` | 1 | `Season_Spring` | 4 単位すべて | 1.0 |
+  | `Seasons/Materials/DemoCellLit.mat` | 112 | `InGameScene`・`Season_Spring` | 4 単位すべて | 1.0 |
+  | `Spring_Cell_0_4.asset`（SceneResource の定義） | 1（SceneResourceMap） | `common` | `common`・`OutGameScene` | 0.27 |
+  | patch の組（`Title`・`Result` と新しい script） | 2 | `InGameScene`・`OutGameScene` | `common`・`InGameScene`・`OutGameScene` | 0.4069 |
+
+  最後の行は E2 の実の Play の `content:unitOverlayBaseUnits` と root の数に一致した。季節の Scene 1 つや広く共有された material の編集では、起動の組は全ての単位になった。
+- **build と単位の結び方:** 単位の `transport.json` の `files[].path` の名前は file の id（cfid）ではなく `ContentHash` で、layout の `BinaryArtifacts` の `ContentHash` の集合と結ぶと、E1 の 4 つの build（`Library/BuildHistory/` の directory）はそれぞれ 1 つの単位に決まった。
+- **窓と終了:** E2・E3・E5 の区間の記録器の `Error`・`Exception`・`Assert` は 0、missing script の Warning は 0、game の log の区間の `Error`・`Critical` は 0。E1 の batch は結果 file と log の後に既知の終了の stall に入り、外から止めた（[Harness README](../../tools/Harness/README.md) の既知の終了 stall）。窓のある Editor は自然に終わった。
+  game の log は Play の停止の始まりで logger が閉じる（`Application.quitting` → `ReleaseAll` → `FrameworkServiceSet.Dispose` が `LoggerFactory` を Dispose する）ので、停止の区間（E4・E6）には entry が無かった。
+
+測っていないもの（結果を変えうる）: Player（上書きの script の型を含む）、描画、snapshot の経路での先読み（初回 Scene を置かないので始まらない）、上書きの積み直しと 2 つ以上の上書き、HTTP の取得元、Domain Reload 有効の Play、`spring-full` 以外の宣言、待ちの長さ、別の PC・`Library`、繰り返し（判定と動作確認の 2 run）。
 
 ## 確かめていないこと
 

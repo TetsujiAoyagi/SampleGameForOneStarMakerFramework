@@ -478,6 +478,16 @@ namespace OneStarMaker.Runtime
 
                 if (snapshotPlan.RequestsSnapshotScenes)
                 {
+                    // 単位の session では、複製の Scene の単位を複製の load より前に供給で揃え、完了を待ってから取り込む（並行に起こさない）。
+                    // 複製の load は loader の準備を通らず、Scene の付随 asset の読みは単位の登録を前提にするため。load の前なので失敗しても片付ける複製は無い。
+                    if (_contentDirectorySession?.VerifiedUnits != null)
+                    {
+                        progress.Stage = "ensure-snapshot-units";
+                        var snapshotIdentities = snapshotPlan.Requested.Select(x => x.Identity).ToArray();
+                        var ensuredUnits = await ContentUnitStartup.EnsureSnapshotUnitsAsync(_contentDirectorySession, snapshotIdentities, sceneVariant, ct);
+                        Debug.Log(ContentUnitStartup.FormatSnapshotUnits(_contentDirectorySession, snapshotIdentities, sceneVariant, ensuredUnits));
+                    }
+
                     // 宣言の複製を全て物理的に load して照合する。封じは IAssetManagement の Addressables の取得経路だけが対象で、
                     // この段は IAssetManagement を通らず、Scene の台帳にも触らない（lifecycle に入れるのは次の段の明示の要求だけ）。
                     progress.Stage = "intake-editor-snapshots";

@@ -270,6 +270,7 @@ Unity は同じ id の物を後から登録した directory から読み、登�
   単位ごとの記録の閉包（その単位の全ての root の閉包の asset の和。単位の directory に写る物はこの和に入る）が G と交わる単位の集合で、記録の和が揃わない時（閉包の記録の版 0・未対応・壊れている）は索引の全ての単位にする（要るか示せない時は少なくしない）。
   上書きの root と同じ id の物（root の asset の写し）と、編集した asset の写し（作り直せない root の単位に写っていても）を持つ単位が R に入るので、R の外の単位を後から足しても上書きの root と編集した asset の版は変わらない。
   R の外の単位が持つ編集していない共有の asset の写しは、後から足すと id で引く経路がその単位の写しになりうるが、値は base と同じで、実体の同一性は上の「保証しないこと」のとおり保証しない。script をまとめた file は閉包の asset でないので G・R に数えない。
+  後から足した単位の script をまとめた file が上書きの file と同じ id で bytes が違っても、Editor の Play では上書きだけが使う script の型は解決された（下の「測った設定」。Editor では型が domain に compile 済みで、script の file の id に依らず解決されうるので、Player には広げない）。
   導出は Framework の Editor の internal の `ContentUnitOverlayRequirement` にあり、計画の作り方は [18 章](18-asset-description.md)「上書きの build と逆引き」の「単位に分けた base」。起動の組を起動へ渡す key は [04 章](04-app-startup.md#47-設定の読み込みappconfig) §4.7「単位の base に重ねる上書きの起動の設定」。
 - **口と条件:** internal の `ContentDirectorySession.AppendOverlayInSection(overlayPath, overlayIdentity)` だけが単位の session に上書きの層を足す。通るのは、単位の session で、上書きの層がまだ無く、受付が止まっておらず、発行中の native の処理と生きている token が 0（最初の load の前であることを前提の検査にする）、
   上書きの identity が単位の形（`.u.`）でない時だけで、外れれば何も登録せずに `InvalidConfiguration` である。上書きの native は単位の session の native の作り方に上書きの identity を渡して作る。
@@ -288,8 +289,10 @@ Unity は同じ id の物を後から登録した directory から読み、登�
 - **解除:** 層の台帳は登録の順（起動の組の単位 → 上書き → 後から足した単位）で、終わりは逆順（後から足した単位 → 上書き → 起動の組の子 → 親）に解除する。上書きの解除が失敗したら起動の組の単位を解除せず、今の巻き戻しの保留に渡す。順を変える口は無い。
 - **測った設定:** Domain Reload 無効の Editor の Play、`-nographics`、同じ `Library` で同じ source の状態から目的 build と単位の revision の両方を build した合成 fixture 1 つ、手元の directory の取得元。後から足した単位が上書きの版を隠さないこと（上書きの root を最初に load する前に、起動の組の外の単位を足した Play）、
   起動の組を全単位にした Play、編集した asset が作り直せない root の単位に写った Play、close の後の native の一覧 0 件と同じ process の次の Play を確かめた（[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「単位の base に上書きを重ねる（Editor、6000.6.9f1）」）。
-  巻き戻し・止めた状態・解決の各順序・解除の失敗は fake の native の offline の test で確かめた。実際の Play ボタン（Save・Refresh・SampleGame の上書きの段・入口の ledger・製品の initializer）を通した Play、Built + open scenes の実機の Play、Player、Domain Reload 有効の Play、
-  起動の段の供給の取得の途中の reload、描画、HTTP の取得元、実データ（SampleGame。R の大きさ）、上書きだけが使う script の型を単位を後から足した後に読むこと、上書きの積み直しと 2 つ以上の上書きは確かめていない。
+  巻き戻し・止めた状態・解決の各順序・解除の失敗は fake の native の offline の test で確かめた。
+  SampleGame の実データ（宣言 `spring-full`）では、実際の Play ボタン（Save・Refresh・SampleGame の上書きの段・入口の ledger・製品の initializer）で経路 Built + local edits と Built + open scenes を 1 回ずつ通した（S4-4b-8）。上書きの root は上書きの供給元から読まれ、
+  季節に入って `Season_Spring` を後から足した後に初めて載せた上書きの root でも、上書きだけが使う script の型が解決された（missing script 0）。代表の編集ごとの起動の組の大きさも数えた（実測の事実「SampleGame の単位の base に重ねる Play（Editor、6000.6.9f1）」）。
+  Player、Domain Reload 有効の Play、起動の段の供給の取得の途中の reload、描画、HTTP の取得元、上書きの積み直しと 2 つ以上の上書きは確かめていない。
 
 ### DIST transport と disk cache の境界
 
@@ -659,9 +662,12 @@ Editor の snapshot の Play では、台帳は外で読んだ Scene（Play 前�
     そのため直接の読みの content は、読む時点で登録済みの単位に在る必要がある。(a) 起動の時に直接読む物（UICommon・SceneResourceMap）は bootstrap の組に置く。(b) `SceneBase` の付随 asset は、その Scene の node か祖先の node が宣言した物だけを読み、
     単位の木は SceneGraph の木から作り、asset の持ち主は [27 章](27-folder-structure.md) §3.4 の軸 B の置き場（宣言した node の folder）から決まるので、その Scene の単位か祖先の単位に在り、Scene を loader で準備した時点で登録済みである。
     軸 B に反して付随 asset を兄弟の node の folder に置くと兄弟の単位に入り、読む時点で未登録なら `EntryMissing` になる（host の置き場の規約の違反）。起動の時の検査は無い。
+    (c) Editor の Play の開いた Scene の複製は loader の準備を通らずに load される（下の「Editor snapshot の供給元」）ので、(b) の規約だけでは複製の Scene の単位が登録済みにならない。起動が複製を load する前に複製の単位を供給で揃える（[04 章](04-app-startup.md#47-設定の読み込みappconfig) §4.7「単位に分けた revision の起動の設定」の段 `ensure-snapshot-units`。S4-4b-8）。
+    付随 asset の読みを要求の時点の取得に繋ぐ形（content 入口の契約の変更）は採っていない。
     SampleGame はこの規約を境界と置き場で満たす: UICommon と SceneResourceMap は合成の root として `common`、初回 Scene の `Title` は bootstrap の単位 `OutGameScene` に入り（bootstrap の組 `{common, OutGameScene}`）、
     付随 asset の root は宣言した node の Scene の単位かその祖先の単位に入る（`SampleGameUnitLayoutTests` が `spring-full` の layout で確かめ、実際の Play ボタンの起動と季節に入る要求の区間に Error・Exception の log は無かった。
-    実測の事実「SampleGame を単位に分けて出し、Play ボタンで遊ぶ（Editor、6000.6.9f1）」）。
+    実測の事実「SampleGame を単位に分けて出し、Play ボタンで遊ぶ（Editor、6000.6.9f1）」）。開いた Scene の複製でも、`Season_Spring` の単位の `Spring_Event_MultiCellProof` だけを開いた Play で、
+    起動が複製の単位を揃えた後に、その Scene が付随 asset（VFX の `Burst`）を読む区間に読みの失敗の log は無かった（失敗の log が無いことによる間接の観測で、VFX の描画は見ていない。実測の事実「SampleGame の単位の base に重ねる Play（Editor、6000.6.9f1）」）。
 - **寿命。** 供給元は session と同じ寿命で、session の token を取らず native の load もしない。供給元が生きていても close は完了する。close と Play 停止の後は `Unavailable` を返す。
 - **置き場。** `Directory/` は BuildContent の session・索引・定数と、`AssetManagement` の internal の問い合わせ 1 つ（`IsInstalledContentDirectory`）を使う連携部分である。参照の向きは `Directory/` → BuildContent・AssetManagement・`Core/` の一方向で、AssetManagement と BuildSystem 本体は `ContentResolution` を参照しない。`Core/` は Unity と BuildContent を参照せず、loader は BuildContent を知らない。`EditorSnapshot/` も連携部分で、`Core/` と、`AssetManagement` の internal の預かる口・預け元を据える口・預け元の port を使い、Bootstrap と BuildContent を参照しない（宣言は配線が値に写して渡す）。
 

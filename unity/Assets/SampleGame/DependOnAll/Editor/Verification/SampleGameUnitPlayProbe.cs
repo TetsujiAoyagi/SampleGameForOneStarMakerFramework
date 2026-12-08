@@ -4,12 +4,17 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.BuildContent.Distribution;
 using OneStarMaker.Runtime.ContentResolution;
+using OneStarMaker.Runtime.SceneSystem;
+using R3;
 using SampleGame.DependOnAll.Editor.Build;
 using SampleGame.OutGame.Title;
 using UnityEditor;
 using UnityEngine;
+using UnityEngine.SceneManagement;
 using UnityEngine.UIElements;
 
 namespace SampleGame.DependOnAll.Editor.Verification
@@ -36,9 +41,10 @@ namespace SampleGame.DependOnAll.Editor.Verification
         private static readonly List<LogEntry> Entries = new();
         private static bool s_recording;
 
-        /// <summary>記録器を空にして登録する（既に登録していれば空にするだけ）。</summary>
+        /// <summary>記録器を空にして登録する（既に登録していれば空にするだけ）。Scene の要求の記録も空にする。</summary>
         public static string StartLogRecorder() => Guard(() =>
         {
+            ClearRequests();
             lock (Gate)
             {
                 Entries.Clear();
@@ -54,9 +60,10 @@ namespace SampleGame.DependOnAll.Editor.Verification
         /// <summary>記録器の今の件数と、<paramref name="fromIndex"/> 以降の記録と種類ごとの件数（区間の境は driver が件数で持つ）。</summary>
         public static string ReadLogRecorder(int fromIndex) => Guard(() => Json(Snapshot(fromIndex)));
 
-        /// <summary>記録器を外し、全ての記録を返す。</summary>
+        /// <summary>記録器を外し、全ての記録を返す。Scene の要求の購読も外す（要求の記録は残し、ReadRequest で読める）。</summary>
         public static string StopLogRecorder() => Guard(() =>
         {
+            UnsubscribeRequests();
             RecorderState state;
             lock (Gate)
             {
@@ -188,6 +195,197 @@ namespace SampleGame.DependOnAll.Editor.Verification
             return Json(start);
         });
 
+        // ─── Scene の要求 ───
+        // 季節の中で載らない Scene（OnDemand の Title、Session の終わりの Result）を Play の途中で載せ、その Scene がどの供給元から
+        // 読まれ、置いた GameObject の script が解決されたかを、要求ごとの記録に残す。Result は Stable で Session を出て unload され、
+        // unload の後は GetContentLoadRecord が null を返すので、候補と component は Loaded の通知の時点で取り、区間の後に読む。
+
+        private static readonly Dictionary<string, SceneRequest> Requests = new(StringComparer.Ordinal);
+
+        /// <summary>
+        /// SceneDirector の public の AddScene で Scene を 1 回要求し、待たずに送った事実と時刻を返す。要求の終わり・状態の遷移・
+        /// Loaded の時点の候補と <paramref name="observedObject"/>（空でなければ）の名前の GameObject の component は
+        /// <see cref="ReadRequest"/> で読む。同じ identity を 2 回要求しない（driver が送るのは 1 回だけ。2 回目は error を返す）。
+        /// </summary>
+        public static string RequestScene(string identity, string observedObject) => Guard(() =>
+        {
+            var director = AppInitializer.CurrentSceneDirector;
+            var sent = new RequestSent { identity = identity, observedObject = observedObject ?? "", time = Now(), hasSceneDirector = director != null };
+            if (director == null) return Json(sent);
+            var request = new SceneRequest(identity, observedObject ?? "");
+            lock (Gate)
+            {
+                if (Requests.ContainsKey(identity)) throw new InvalidOperationException("The scene was already requested in this recording: " + identity);
+                Requests[identity] = request;
+            }
+            // 購読は AddScene を呼ぶ前に付ける（要求の中で同期に進む遷移と Loaded の通知を落とさない）。外すのは Stable か unload に
+            // 達した時、要求が Faulted・Canceled で終わった時、記録器の開始・停止の時（どの道でも購読を残さない）。
+            request.Attach(director.OnSceneEvent.Subscribe(e => OnSceneEvent(request, director, e)));
+            request.Record.sentTime = Now();
+            RunRequest(director, request).Forget();
+            sent.sent = true;
+            sent.sentTime = request.Record.sentTime;
+            return Json(sent);
+        });
+
+        /// <summary>その identity の要求の記録。要求していなければ requested=false。</summary>
+        public static string ReadRequest(string identity) => Guard(() =>
+        {
+            SceneRequest? request;
+            lock (Gate) Requests.TryGetValue(identity, out request);
+            if (request == null) return Json(new RequestRecord { identity = identity, time = Now() });
+            return Json(request.Snapshot());
+        });
+
+        private static async UniTaskVoid RunRequest(SceneDirector director, SceneRequest request)
+        {
+            // 取消の token は渡さない（driver の要求は Play の終わりまで生きる。Play の終了で SceneDirector が取り消せば Canceled に残る）。
+            try
+            {
+                await director.AddScene(request.Identity, null, CancellationToken.None);
+                request.Finish("Succeeded", "");
+            }
+            catch (OperationCanceledException ex)
+            {
+                request.Finish("Canceled", ex.GetType().FullName + ": " + ex.Message);
+            }
+            catch (Exception ex)
+            {
+                // 要求の失敗は記録の Faulted と Error の log の両方に残す（記録器と Editor.log のどちらからも読めるように）。
+                request.Finish("Faulted", ex.GetType().FullName + ": " + ex.Message);
+                Debug.LogError("[SampleGameUnitPlayProbe] RequestScene failed: scene=" + request.Identity + " " + ex.GetType().FullName + ": " + ex.Message);
+            }
+        }
+
+        private static void OnSceneEvent(SceneRequest request, SceneDirector director, SceneEvent sceneEvent)
+        {
+            if (!string.Equals(sceneEvent.SceneIdentify, request.Identity, StringComparison.Ordinal)) return;
+            request.AddTransition(sceneEvent.Type + ":" + sceneEvent.State + "@" + Now());
+            if (sceneEvent.Type == SceneEventType.StateChanged && sceneEvent.State == SceneState.Loaded)
+            {
+                // load の記録は Loaded の遷移より前に付く（SceneDirector が Unity の Scene の load の直後に付ける）。
+                var record = director.GetContentLoadRecord(request.Identity);
+                request.CaptureLoaded(record?.Candidate, ObserveObject(request.ObservedObject));
+            }
+            if (sceneEvent.State == SceneState.Stable || sceneEvent.Type == SceneEventType.Removed || sceneEvent.Type == SceneEventType.CancelCleanedUp)
+                request.Detach();
+        }
+
+        private static ComponentObservation ObserveObject(string name)
+        {
+            // component の型は名前の文字列で比べる（検証の patch が足す型を compile-time に参照しない。patch の無い checkout でも compile させる）。
+            var observation = new ComponentObservation { name = name };
+            if (name.Length == 0) return observation;
+            for (var i = 0; i < SceneManager.sceneCount; i++)
+            {
+                var scene = SceneManager.GetSceneAt(i);
+                if (!scene.isLoaded) continue;
+                foreach (var root in scene.GetRootGameObjects())
+                {
+                    foreach (var transform in root.GetComponentsInChildren<Transform>(true))
+                    {
+                        if (transform == null || transform.gameObject.name != name) continue;
+                        var components = transform.gameObject.GetComponents<Component>();
+                        observation.found = true;
+                        observation.sceneName = scene.name;
+                        observation.missingScripts = components.Count(x => x == null);
+                        observation.componentTypes = components.Where(x => x != null).Select(x => x.GetType().FullName ?? "").ToArray();
+                        return observation;
+                    }
+                }
+            }
+            return observation;
+        }
+
+        private static void ClearRequests()
+        {
+            UnsubscribeRequests();
+            lock (Gate) Requests.Clear();
+        }
+
+        private static void UnsubscribeRequests()
+        {
+            SceneRequest[] requests;
+            lock (Gate) requests = Requests.Values.ToArray();
+            foreach (var request in requests) request.Detach();
+        }
+
+        /// <summary>要求 1 つの記録と購読。購読の解除は何度呼んでもよい。</summary>
+        private sealed class SceneRequest
+        {
+            private readonly List<string> _transitions = new();
+            private IDisposable? _subscription;
+
+            public SceneRequest(string identity, string observedObject)
+            {
+                Identity = identity;
+                ObservedObject = observedObject;
+                Record = new RequestRecord { identity = identity, observedObject = observedObject, requested = true };
+            }
+
+            public string Identity { get; }
+            public string ObservedObject { get; }
+            public RequestRecord Record { get; }
+
+            public void Attach(IDisposable subscription)
+            {
+                lock (Gate) { _subscription = subscription; Record.subscribed = true; }
+            }
+
+            public void Detach()
+            {
+                IDisposable? subscription;
+                lock (Gate) { subscription = _subscription; _subscription = null; Record.subscribed = false; }
+                subscription?.Dispose();
+            }
+
+            public void AddTransition(string value)
+            {
+                lock (Gate) _transitions.Add(value);
+            }
+
+            public void CaptureLoaded(ContentCandidate? candidate, ComponentObservation component)
+            {
+                lock (Gate)
+                {
+                    Record.loadedObserved = true;
+                    Record.loadedTime = Now();
+                    Record.component = component;
+                    if (candidate == null) return;
+                    Record.hasRecord = true;
+                    Record.providerId = candidate.ProviderId;
+                    Record.sourceKind = candidate.SourceKind.ToString();
+                    Record.logicalKey = candidate.LogicalKey;
+                    Record.representation = candidate.Representation;
+                    Record.contentSet = candidate.Identity.ContentSet;
+                    Record.revision = candidate.Identity.Revision;
+                    Record.digest = candidate.Identity.Digest;
+                }
+            }
+
+            public void Finish(string outcome, string error)
+            {
+                lock (Gate)
+                {
+                    Record.outcome = outcome;
+                    Record.error = error;
+                    Record.endTime = Now();
+                }
+                if (outcome != "Succeeded") Detach();
+            }
+
+            public RequestRecord Snapshot()
+            {
+                lock (Gate)
+                {
+                    var copy = JsonUtility.FromJson<RequestRecord>(JsonUtility.ToJson(Record));
+                    copy.time = Now();
+                    copy.transitions = _transitions.ToArray();
+                    return copy;
+                }
+            }
+        }
+
         private static Button? FindStartButton()
         {
             foreach (var view in UnityEngine.Object.FindObjectsByType<TitleView>(FindObjectsInactive.Exclude))
@@ -278,6 +476,54 @@ namespace SampleGame.DependOnAll.Editor.Verification
         {
             public string name = "";
             public bool installed;
+        }
+
+        [Serializable]
+        private sealed class RequestSent
+        {
+            public string identity = "";
+            public string observedObject = "";
+            public string time = "";
+            public bool hasSceneDirector;
+            public bool sent;
+            public string sentTime = "";
+        }
+
+        [Serializable]
+        private sealed class RequestRecord
+        {
+            public string identity = "";
+            public string observedObject = "";
+            public bool requested;
+            public string time = "";
+            public string sentTime = "";
+            // Pending（終わっていない）・Succeeded・Faulted・Canceled。
+            public string outcome = "Pending";
+            public string error = "";
+            public string endTime = "";
+            public bool subscribed;
+            public string[] transitions = Array.Empty<string>();
+            public bool loadedObserved;
+            public string loadedTime = "";
+            public bool hasRecord;
+            public string providerId = "";
+            public string sourceKind = "";
+            public string logicalKey = "";
+            public string representation = "";
+            public string contentSet = "";
+            public string revision = "";
+            public string digest = "";
+            public ComponentObservation component = new();
+        }
+
+        [Serializable]
+        private sealed class ComponentObservation
+        {
+            public string name = "";
+            public bool found;
+            public string sceneName = "";
+            public int missingScripts;
+            public string[] componentTypes = Array.Empty<string>();
         }
 
         [Serializable]
