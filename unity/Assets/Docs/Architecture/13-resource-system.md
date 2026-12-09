@@ -340,6 +340,16 @@ budget の値は、cache root の予算の記録（`control/budget.json`）が�
   名前、bytes、根の持ち主）を載せる。
 - **観測:** `Inspect` は entry ごとの分類・利用の順・最後の利用の時刻・根の持ち主と、根の列（期限と有効か）、予算の記録、回収できる量を返す。
   記録が読めない時も投げず、その欄は「記録なし」の値になる。
+- **測った設定:** 根・利用の順・回収の順・入るかの確認・組の確認・記録の欠落と破損・予算の記録・観測は、一時 directory の EditMode の test
+  （Unity 6000.6.9f1、NTFS。時刻は store の internal の時計の口で進め、別の session は同じ cache root の新しい store と供給、利用の記録の書き込みの
+  失敗は別の handle が `FileShare.Read` で `usage.json` を開いたままにして置き換えだけを失敗させた物）で示した。誤った実装（根を確保の要求と同じ
+  contentSet でしか効かせない、単位の根を名前の完全一致で照合する、時計の逆行を期限切れと読む、入るかを確かめずに消してから失敗する、
+  入るかの確認の回収できる量に写しを数えない、記録の予算を使わない、など 45 件）を当てると、どれも名指しの test が落ちた。実機は SampleGame の
+  1 つの Editor で Play を 2 回押す case で、Play の成功の後に選択の根と起動の根が書かれ、別の contentSet の取得が容量を使っても Play に使った単位は
+  残って根の無い entry が回収され、取得元を止めた次の Play が同じ revision で入った（[CONTENT_DIRECTORY_BUILD_FACTS](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)
+  「保持の根が Play に使った単位を残す」）。この case の投機の単位は 0 件で（先読みが入れた単位に同じ Play の要求が着いた）、投機を先に回収する
+  ことは offline の test だけで示した。合間の回収の `Evict` は、Editor の起動の時点で cache が空だったので実機では走っていない（見送りの行だけ）。
+  別の Editor・古い版の OSM の process との競り、2 つ以上の持ち主、期限の実時間の経過、Player、HTTP の取得元、Domain Reload 有効の Play は測っていない。
 
 物理削除は exclusive delete lease を取得し、lease の下で root 包含、reparse point を含まないこと、名前、receipt（通常の追い出し）を
 確かめてから tombstone へ rename する。tombstone は登録できない置き場で、物理削除失敗時は残って使用量に数え続け、次の片付けの対象になる。
