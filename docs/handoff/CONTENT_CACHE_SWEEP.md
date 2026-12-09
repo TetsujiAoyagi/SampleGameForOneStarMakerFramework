@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（Phase A revision 1 を凍結した。Phase B の着手待ち）
+- status: `C`（Phase B の実装と出口の動作確認を終えた。発見 C と独立レビューの着手待ち）
 - branch: `claude/s4-3c-2-cache-sweep`
 - implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
-- implementation head commit: `未固定`
+- implementation head commit: `53166a2a`
 - A3 凍結記録: owner（root）が 2026-12-09 に凍結した。対象は revision 1（外部計画レビュー 2 巡目を反映した commit `b0e0f670` の本文。この凍結の記録だけを足した commit が凍結版）。根拠: 外部計画レビュー 2 巡目（PR #255）の「2 点を反映すれば A3 を凍結して Phase B へ進めてよい」と、その反映の後に凍結するという owner の会話での指示。未決事項はなし
 - risk: `high`（自動の削除の範囲と、失敗の時に拒否する契約（13 章の「破損 receipt は削除を止める」）を変える。公開 API を足す）
 - owner: root（依頼者）
@@ -15,16 +15,16 @@
 - harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md`「DIST transport と disk cache の境界」「単位の索引と取得」「取得元と取得」の到着点の段と「まだ保証しないこと」（契約は Phase B が実装と一緒に書き換える。harvest で足すのは結論と実測だけ）、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（実機の case E の観測）、`docs/handoff/CONTENT_CACHE_STRATEGY.md` §6.1 の S4-3c-2 の行と `PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-3c-2 の行（結論の pointer）
 - 上位の計画: [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md)（A0。§3.3・§6.2・§6.3・§8 の S4-3c-2・§13 の「S4-3c-2 の A1 へ渡す入力」）。owner が 2026-12-09 に §10 の D-1〜D-3 を推奨どおり採用した。この HANDOFF は D-1 の形（§3.3 の破損の区別を含む）を前提にする
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値 file と照合 script は作らない。§5 の「判定 C の照合 script の方式」）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 不要（実装は commit で固定した。T1 と動作確認の原記録は B の worktree の `TestResults/`（git 管理外）にあり、B の観測なので判定の入力にしない）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）と、その出口の動作確認。
-  - 次の作業: §4 の順序で実装し、§5 の起点 filter で T1 を流し、§5 の表の test を全て書く。出口で実機の case E の driver（`tools/s43c2-cache-repair.ps1`）を 1 回走らせて動作確認を §6 に記録し（未知の経路「1 つの Editor で Play を 2 回」の初回確認を含む）、実装を PR #255 へ push し、PR の本文の要約と状態ブロックを実装に合わせる。
-  - 読む範囲: 既定のとおり（§0〜§5）。§2.6 と §5.1 の外部計画レビューの採否も、AC の読み方の根拠として読む。
-  - 必要な権限: Unity の EditMode の限定 run（起点 filter。A3 で凍結したので Phase B が流してよい）、窓のある Editor と batch の Unity（動作確認の case E）、PR #255 への push。資格情報は要らない。
-  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たれば止めて Phase A へ返す。設計判断を増やさない。全 EditMode 回帰・誤った実装の patch の run・判定の証拠は取らない（判定 C の担当）。S4-3c-3・S4-3c-4 の範囲（追い出しの順、根、最終利用、投機の印、検証の省略）と、lock を狭める行の範囲を入れない。
-  - 引き渡さないもの: なし。
+  - 次の Phase・役割: 発見 C（構造・契約のレビュー）と、その所見を渡さない独立レビュー（risk: high なので両方）。
+  - 次の作業: implementation head（上の欄）の完全 diff を、§2・§3・§5 と §6 の「HANDOFF との差」に照らして読む。差し戻しは修正差分だけを確かめる。
+  - 読む範囲: 既定のとおり（発見 C は §0〜§8、独立レビューは所定の blind 入力だけ）。
+  - 必要な権限: 読むだけ。T1 の限定 run を差し戻しの修正で流す時は §5 の起点 filter（Unity の EditMode の限定 run）。
+  - 停止規則: 全 EditMode 回帰・誤った実装の patch（P1〜P17）・実機の case E の判定の証拠は取らない（判定 C の担当）。独立レビューに発見 C の所見を渡さない。
+  - 引き渡さないもの: B の session が取った動作確認の観測（判定の入力にしない）。
 ## 1. 目的と対象外
 
 - 目的: OSM を使う開発者が、content の cache が壊れた・半端な状態になっても、cache を操作せずに作業を続けられる。壊れと片付けの失敗が関係の無い取得を止めず、壊れた revision は次の取得の中で自動で取り直され、残った物は次の片付けで回収される。その間も、検証していない bytes を Unity に渡さず、使用中の物を消さない。
@@ -380,19 +380,45 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 
 ## 6. Phase B 実装結果
 
-- 実装:
-- HANDOFF との差:
-- 未実行:
-- implementation head commit:
-- Phase B 担当・モデル・ベンダー:
+- 実装: §3 の責務マップのとおり。`ContentCacheDamage`（新規）、`ContentCacheStore.Sweep.cs`（新規。sweep の (1)〜(5)、`ClassifyInstalledUnsafe`、`QuarantineUnsafe`、計測の walk と削除の前の安全の確認、`last-sweep.json`）、`ContentCacheStore.Maintenance.cs`（新規。`Clear`・`Verify`）、`ContentCacheStore.cs`（`MakeRoom` の前段の置き換え、`Inspect` の欄、`ReadPinFile` の分類、通常の追い出しの安全の確認、A1-10 の公開型）、installer の修理の枝、調停の到着点の分類と `ForArrival(observation, evict)`、`Repaired` と診断、`ReadJson` の失敗の投げ分け、verifier の manifest を返す overload と receipt の投げ分け、供給の log の `repaired=`、SampleGame の理由の文、probe の故障の注入、driver `tools/s43c2-cache-repair.ps1`、13 章の契約の書き換え。§5 の表の test は全て表の名前で書いた（表は変えていない）。
+- 期待を直した既存の test（§4 の 4 件と、同じ規則の変更の直接の帰結）:
+  - §4 の表の 4 件: `CorruptReceipt_StopsEvictionInsteadOfBecomingADeleteCandidate` は名前を `CorruptReceipt_IsQuarantinedBySweepInsteadOfStoppingEviction` に変えて `Deleted` を期待、`ContentAcquisitionRulesTests.Arrival` は `ConfirmedCorrupt`（evict 真で Proceed・偽で ArrivalFailure）と `Unverified` の行に、`CorruptReceiptOfTheTarget_IsTheCacheSide` は `Acquired` と `Repaired`、`CorruptKnownGood_IsTheCacheSideAndOtherOriginsAreNotTried` は名前を `CorruptKnownGood_IsSweptAndTheTargetIsAcquired` に変えて `Acquired`。
+  - `ContentAcquisitionRulesTests.EveryArrivalAndPreReadValueIsInTheTable`（観測の値の数 5 → 6。A1-1 の `CorruptOrUnverified` の分割）、`ContentAcquisitionRulesTests.InstallFailure_IsDecidedByEvidenceAndTheReRead_NotByTheCode`（code の数 13 → 14。A1-10 の `UsageUnknown`）。
+  - `ContentDeliveryFailureMatrixTests.DeleteFailure_LeavesOwnedTombstoneAndNextEvictionRetriesCleanup`（残った tombstone が同じ identity の確保を `InstallConflict` で拒む期待 → 拒まず tombstone が残る。A1-6）。
+  - `ContentInstallerTests.Install_ExistingRevisionDifferentDigest_LeavesFinalUnchanged`（installer の衝突の code `IntegrityMismatch` → `InstallConflict`。AC8・A1-3）。
+  - `ContentUnitPrefetchReclaimOrderTests.UnitsTheRequestDidNotReach_StayPrefetched_AndAreReclaimedFirst`（要求の組を失敗させる手段に「group の content を壊す」を使っていたが、S2 の修理で成功に変わる。test の意図（要求が着かなかった単位を先に回収する）を保ち、失敗の手段を「group の content を排他で開いたまま要求する」（判定できない → `ArrivalFailure`）に替えた）。
+  - `ContentUnitPrefetchTests` の log の 1 行の期待の組み立てに `repaired=` を足した（A1-13）。
+- HANDOFF との差（B 適応。契約・責務配置は変えていない）:
+  - `ContentCacheStore.cs` は 538 行（予想 470）。増えたのは A1-10 の公開型（`ContentVerifyResult`・`ContentCacheSweepRecord`・`ContentCacheSnapshot` の欄）の doc と、通常の追い出しの安全の確認（`EvictEntry`）。変更理由は §3 と同じなので分けていない。
+  - `ClassifyInstalledUnsafe` に `verifyContent`（構造の判定か全 hash か）と `takeReadLease`（削除の lease の下で読みの lease を取らない）の 2 つの引数を足した（§2.1 の 3 つの mode を 1 つの関数で行うため）。
+  - `ContentInstallResult` に internal の `Repaired`・`RepairReason` を足した（installer から調停へ修理を渡す内部の欄。公開面は §3 の `ContentAcquisitionResult.Repaired` だけ）。
+  - reparse point の検出の失敗の inner に internal の印 `ContentReparsePointException`（`IOException` の派生）を置いた。外側の code は今のまま（既存の呼び手と test の期待を変えない）で、判定は inner を辿って判定できないに倒す（§2.1・I3 (f)）。
+  - 隔離は写しを消さない（最後の単位の隔離で孤立した写しは同じ sweep の (4) か、`Verify`・`Clear` の最後の片付けが消す）。修理の直後に同じ revision を取り直すので、隔離の時点で写しを消すと取り直した単位の写しが無くなるため。
+  - `Verify`・`Clear` は取消の無い時に最後に staging・tombstone・写し・control の段を行う（S3 の「1 回の `Verify` の後に `GarbageBytes` が 0」と S5 の「写しも消す」のため）。`last-sweep.json` には `Clear` は返した結果を、`Verify` は隔離と片付けの削除の結果を書く。
+- 未実行: 全 EditMode 回帰、誤った実装の patch（P1〜P17）、実機の case E の判定の証拠（判定 C の担当）。
+- T1（起点 filter は §5 のとおり。原記録は B の worktree の `TestResults/t1-run*`、git 管理外）:
+  - run 1（実装の途中。新しい test を入れる前）: 361 件、失敗 5（上の期待を直した 5 件）。18.6 分（Library の無い worktree の初回 import を含む）。
+  - run 2: test の compile error（`Exception.HResult` の setter）で 0.3 分で終わった。
+  - run 3: `IdentityCollision_IsNotReplaced` の installer を直接呼ぶ case が `Assert.ThrowsAsync` の main thread の同期の待ちで止まり（test の書き方の欠陥）、自分の run の Unity と確かめて CIM で止めた（20.8 分。止めた note を同じ run の directory に置いた。証拠にしない）。test を `await` で受ける形に直した。
+  - run 4: 569 件、Passed 565・失敗 4。失敗は test の欠陥 2 種（`EvictFalse_ChangesNoInstalledEntry` の T5〜T7 は、壊した後に別の entry を入れたので、その install の片付けが壊れた対象を先に隔離していた。`PhysicalDeleteFailure_IsCountedUntilNextSweep` は、再帰の削除が read-only の file の前の file を物理に消すので残りの bytes が sweep の前より少なく、製品の値（残った実の bytes）が正しかった）。16.2 分。
+  - run 5（直した 2 つの test の限定 filter。製品の code は run 4 と同じ）: 6 件全て Passed、step `passed`・exit 0。0.85 分。
+  - 機械検査: `pwsh tools/contract-audit.ps1`（errors 0）、`pwsh tools/docs-audit.ps1`（errors 0、警告 3 は既存の HANDOFF の検査 3）。Editor のコンパイルは T1 の batch の Unity で確かめた（compile error 0）。
+- implementation head commit: `53166a2a`
+- Phase B 担当・モデル・ベンダー: Anthropic、Claude Opus 5.5（Phase A の A1・A3 と同じ系列の別 session）。
 
 ### 動作確認
 
-- 対象 head:
-- 条件ごとの実行担当・環境・実行したコマンド:
-- 生の観測と保存先・状態:
-- 検証経路の期待と違う観測と、B への差し戻し:
-- `未実施` の条件と理由・担当:
+- 対象 head: `53166a2a`
+- 条件ごとの実行担当・環境・実行したコマンド: AC12（実機の case E）を Phase B の session が 1 回。この PC、基盤が用意した検証用の checkout X（`osm-v/s43c2-X`、`53166a2a` の detached）、run ごとの外部 root（`<drive>\ovr\s43c2\opcheck1`）。`pwsh -NoProfile -File tools/s43c2-cache-repair.ps1 -RunId opcheck1 -Head 53166a2a`（`Start-Process` で切り離して起動）。
+- 生の観測と保存先・状態（原記録は B の worktree の `TestResults/scenario/s43c2/opcheck1`。git 管理外、ローカル固定済み（未昇格）。B の観測なので判定の入力にしない）:
+  - E1: `SampleGameUnitReleaseBatch.Run` が revision `20261209T020336592Z-6e186500ebbf4a7ca6ecbb51a2fb6cab` を出した（`last-unit-result.json` は `state=Released`、head と索引は 11:07:58 に書かれた）。その後 batch が log を書かずに CPU を使い続けた（既知の終了の stall と同じ症状）ので、自分の run の batch（親が driver の pwsh、command line が checkout X の project、作成が run の開始の後）と確かめて CIM の `Terminate` で止めた。基盤の記録は `exited`・終了コード 0・`forced` 偽と書く（Harness README のとおり外から止めた終了を区別しない）。止めた時刻・PID・確かめた値は `TestResults/opcheck/e1-stall-note.txt`。
+  - E2: 空の cache から Play、入口の record は `state=EnteredPlay`、先読みの 2 行（`InGameScene`・`Season_Spring` が `Succeeded`）、開始を送って季節の Stable、ExitPlaymode で停止。
+  - E3: probe が `…u.Season_Spring/content/044a2c5ccf375d4aeb46954c40796d8d.cf`（17484 bytes、SHA-256 `b479d208…28b5`）を消した（`deleted=true`）。その時点の Editor log の長さ 205490 bytes。
+  - E4（E3 の長さより後の log）: 入口の record は `state=EnteredPlay`。`kind=Prefetch units=Season_Spring state=Failed … repaired=0`（理由は「Installed file set differs from the manifest」の `ArrivalFailure`）。`kind=Request units=Season_Spring state=Succeeded deliveredBytes=5375385 alreadyInstalled=0 repaired=1`。取得元の索引（E1 の `revision.json`）の `Season_Spring` の `contentBytes` は 5375385。`InGameSession`・`Spring_Cell_0_4` が Stable。
+  - E5: 消した path の file が在り、17484 bytes、SHA-256 `b479d208…28b5`（E3 と同じ）。ExitPlaymode で停止、Editor は終了コード 0・強制なし、3 case とも checkout は元に戻った（`gitStatusSame`・`headSame`・`indexClean`）。
+  - 未知の操作経路「1 つの Editor で Play を 2 回」は、上のとおり E2 の停止の後に E4 の Play が入口・取得・季節まで通った（初回確認）。
+- 検証経路の期待と違う観測と、B への差し戻し: なし（AC12 の (1)〜(4) の観測は検証経路の期待と差が無い。合否は書かない）。
+- `未実施` の条件と理由・担当: なし。
 
 ## 7. Phase C
 
