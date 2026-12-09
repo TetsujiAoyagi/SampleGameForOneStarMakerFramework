@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（発見 C が阻害の指摘 2 件で差し戻した。Phase B の差し戻しの着手待ち）
+- status: `C`（差し戻し 1 巡目の修正を終えた。発見 C の修正差分の確認待ち）
 - branch: `claude/s4-3c-3-cache-retention`
 - implementation base commit: `443272d5`（`develop` の head、2026-12-09。PR #256 のマージ）
-- implementation head commit: `9e5ffbcb`
+- implementation head commit: `94313b33`
 - A3 凍結記録: owner（root）が 2026-12-10 に凍結した。対象は revision 1（外部計画レビュー 3 回目を反映した commit `5f378708` の本文。この凍結の記録だけを足した commit が凍結版）。根拠: 外部計画レビュー 3 回目（PR #257）の「A3 の凍結と Phase B への移行を推奨。新しい凍結の阻害は無い」と、その確認の後に凍結するという owner の会話での指示（「それ終わったら凍結しよ」）。A1-12 の公開の欄の追加は、この凍結が承認した。未決事項はなし
 - risk: `high`（自動の削除の対象を決める規則と、凍結済みの保証（13 章の「先読みが要求を悪くしない範囲」と S4-4b-6 の I2）を変える。公開 API を足し、`MarkKnownGood` を置き換える）
 - owner: root（依頼者）
@@ -19,15 +19,16 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（差し戻し、1 巡目）。
-  - 次の作業: §7「発見 C」の阻害の指摘 B-1・B-2 を直す。B-1 は 13 章の 2 か所の文を I4 と実装に揃える（文書だけ）。B-2 は `CheckDemandFits` の組の下限を I2 の「その入口が実際に予約する索引の写しの bytes」に合わせて直し、指摘の順序が追い出し 0 件で失敗する事を AC7 の名指しの test（`D.ContentUnitAcquisitionTests.SetCheck_ReservesTheIndexLikeWriteRevisionIndex`）に足す TestCase で示す（名前・置き場を変えたら §5 の表を同じ commit で直す）。あわせて §7 の「読み方の確定」の選択を §6 の「決めた事」に足す。後続スライスの入力（§7）は実装しない。修正の後に §6 の T1 の filter で T1 を流し、§6 に修正・T1 の結果・動作確認を流し直したかとその理由を足す。動作確認（case F）は、直しが case F の操作・観測の経路に届く時だけ流し直す。
-  - 読む範囲: 既定のとおり（差し戻しなので §0〜§8）。
-  - 必要な権限: Unity の T1 の実行（sandbox 外の承認済みの経路）。資格情報は要らない。
-  - 停止規則: 直しが §2.1 の「回収できる量」や A1-11 の定義そのものの変更（凍結条件の意味の変更）を要すると判断したら、実装せずに Phase A へ返し、理由を §6 に書く。判定 C の証拠（全 EditMode 回帰、誤った実装の patch の run、判定の case F）は取らない。
-  - 出口: 修正の commit を切り、implementation head 欄を引継ぎ票の規則（`phases-and-handoff.md` の「引継ぎ票」）で更新する。票を次の担当「発見 C（修正差分の確認）」に書き換えて記録 commit を切る。push と PR #257 の本文・状態ブロックの更新は進行役が行う（担当は push しない）。
+  - 次の Phase・役割: Phase C の発見 C（修正差分の確認。差し戻し 1 巡目の後）。
+  - 次の作業: §7「発見 C」の阻害の指摘 B-1・B-2 が、修正差分（`9e5ffbcb..94313b33`。HANDOFF を除く）で閉じたかと、修正差分に新しい阻害の指摘が無いかを確かめ、§7 に記録する（修正の内容・T1・対照の run・動作確認を流し直さない理由は §6「差し戻し 1 巡目の修正」）。閉じていれば票を次の担当（判定 C）に書き換える。閉じていない・新しい阻害があれば、違反根拠を付けて B へ戻す（2 巡目）。
+  - 読む範囲: 既定のとおり（§0〜§8）。修正差分の確認なので、§6 の「差し戻し 1 巡目の修正」と §7 の「発見 C」を先に読む。
+  - 必要な権限: なし（読むだけ。Unity の実行も資格情報も要らない）。
+  - 停止規則: 修正差分の外を全体のレビューとして読み直さない（[工程](../../.agents/skills/osm-workflow/references/flow.md#工程) の「差し戻しの後は、指摘した担当が修正差分だけを確かめる」）。判定 C の証拠（判定の限定 run、誤った実装の patch の run、判定の case F、全回帰）は取らない。
+  - 出口: 確認の結果を §7 に書いて記録 commit を切る（implementation head 欄は `94313b33` のまま）。push と PR #257 の本文・状態ブロックの更新は進行役が行う（担当は push しない）。
   - 起動の形: 進行役が CLI の非対話の session として起こす。他の担当（subagent を除く session・外部 CLI）を起こさない。
   - owner の不在: 担当は確認を求めず、決められる事は決めて記録し、止まる時はこの票の停止規則で止まって理由を該当の節に書く。資格情報の入力と機械データの commit が要る所だけは、行わずに止まる。
-  - 引き渡さないもの: 発見 C の所見（§7）を独立レビューへ渡さない（独立レビューは進行役が、所見を含まない固定入力で並行に起こす）。
+  - 引き渡さないもの: 発見 C の所見（§7）を、独立レビュー・証拠の監査（C'）の入力へ渡さない。
+
 ## 1. 目的と対象外
 
 - 目的: OSM を使う開発者が、content の cache を操作しなくても、今の作業に要る content を容量の圧力で失わず、要らなくなった物（特に、先読みが入れて使われなかった物）から先に回収される。そのために何を残すかを、入れた時刻ではなく、host が宣言した「今の作業に要る revision」と、最後に使った順で決める。
@@ -541,6 +542,7 @@ path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` か
   - 組の確認の下限は単位の content の bytes（索引の `ContentBytes`）で、単位ごとの予約の上乗せ（transport.json・receipt・印）を含まない（A1-11 の「下限」の読み）。このため `D.ContentUnitAcquisitionTests.BudgetThatCannotHoldTheSet_FailsInsteadOfEvictingAnAncestor`（予算 = 4 単位の directory の bytes − 1）は確認を通り、今までどおり祖先を入れてから u1 で失敗する（期待は変えていない）。
   - AC7 (h) の `U.ContentUnitDemandTests.DemandSetCheck_ReservesNoIndex`: 供給は登録の前の検証で索引の写しを digest で読むので、(g2) の「同じ path の違う bytes の写し」を要求の全体に置けない（置くと検証が失敗する。初回の run で確かめた）。組の確認と取得の間だけ違う bytes にし、供給の test の口 `AfterAcquiredForTest`（取得の後・検証の前）で元の bytes に戻す形にした。口の中で写しが違う bytes のままだった事を assert する。
   - AC7 (j) の `U.ContentUnitDemandTests.SetCheckFailure_IsReadFromTheSupplyFailure`: 単位 fixture は content が小さく、組の下限と単位ごとの予約の間に区間を置けないので、空きの無い cache で組を要求して供給の実際の失敗（組 `Failed`、例外の `CapacityHolders`、単位が 1 つも入らない）を読む形にした。「u1 だけ入らない」形の区別は `D.ContentUnitAcquisitionTests.InfeasibleSet_EvictsNothingAndInstallsNothing`（`SupplyDemand` の TestCase）が見る。
+  - 読めない pin（`ContentPinRead` の `Problem` が空でない）の時、host は選択の根を宣言しない（`ContentRetentionHost.cs:126`。前の根を変えない）。A1-17 (1) が決めていない場合で、外す（null の宣言）より守る側に倒した。宣言が `Written` でないので、合間の回収もその回は見送る（A1-16）。発見 C の「読み方の確定」を差し戻しの修正で記録した（凍結条件の合否を変えない）。
   - T1 の filter に、§5 の起点の filter の外で変えた型を参照する test を足した: `OneStarMaker.Tests.BuildContent.Distribution.ContentRetentionRecordsTests`（新規。起点の名前に当たらない）、`OneStarMaker.Tests.BuildContent.Distribution.HttpContentOriginTests`（予算と known-good に触れる）、`SampleGame.Tests.Editor.Build.ContentAcquireLauncherTests`（`ContentAcquirePorts` を変えた）、`SampleGame.Tests.Editor.Build.ContentUnitAcquireStepTests`（単位の取得の結果の型）。
 - 失敗の注入の初回確認（§5「失敗の注入」）: 成立。別の handle が `FileShare.Read` で `usage.json` を開いたままにすると、store の読みは通り、置き換えだけが失敗する。`D.ContentCacheRetentionTests.FailedUsageWrite_DoesNotFailTheInstall`（3 つの枝）と `U.ContentUnitDemandTests.FailedPromotion_*` は、注入の下で bytes が前と同じ事と、注入なしの対照で bytes が変わる事を assert して `Passed`。internal の継ぎ目は足していない。
 - T1:
@@ -569,6 +571,20 @@ path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` か
   - (9) 窓のある Editor の log に合間の回収の行が 1 回（`[ContentRetention] idle reclaim skipped: the cache root has no installed content.`。Editor の起動の時点で cache は空）、F1 の batch の log には 0 件。
   - driver の欠陥（`9e5ffbcb` で直した。記録だけで、製品・probe・手順は変えていない）: receipt の `installedUtc` を `ConvertFrom-Json` が地域の書式の時刻の文字列に変えていた（上の (4) の時刻は原記録の receipt で読める）、F5 の `requestLines` が `-split` を関数の引数と解釈して空だった（上の (7) は保存した `f5-editor-log.txt` から数えた）。直した 2 つの式は、この run の証拠で offline に確かめた（2 件・ISO の文字列）。
 - 静的検査: `pwsh tools/contract-audit.ps1` errors=0 warnings=0。`pwsh tools/docs-audit.ps1` errors=0（warnings 3 件は他の HANDOFF の既存の物）。AC17 (d) の検索（`unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/` に `_speculative`・`_acquireOrder`・`reclaimFirst`・`acquireOrder`・`ReclaimFirstRevisions`・`AcquireOrderRevisions`）は 0 件。
+
+### 差し戻し 1 巡目の修正（2026-12-10）
+
+- 修正 commit: `94313b33`（base は `9e5ffbcb`。`810cee86` までの HANDOFF の記録の上に切った）。変えた file は 4 つ: `ContentCacheStore.cs`・`ContentCacheStore.Retention.cs`（製品）、`ContentUnitAcquisitionTests.cs`（test）、`13-resource-system.md`（文書）。新しい事実の分類は 2 件とも B 適応（凍結した I2・I4 と A1-11 の規則に実装・文書を揃える直しで、§2.1 の「回収できる量」と A1-11 の定義、公開 API・状態・所有・依存は変えていない）。
+- B-1（文書だけ）: 13 章の 2 か所（「回収の順」と「保持の記録」）を、I4 と実装（`ReadRetentionUnsafe` が判定できない・別の版の `usage.json` を記録なしとして読む）に揃えた。「利用の記録が判定できない時は、記録が無い時と同じに読む（全て利用済み・順 0、順は `installedUtc` の順に落ちる。候補は作り、追い出しは起きる）」と書き、候補を作らないのは先読みの確保と根の記録が判定できない時だけにした。書き換えないこと（`SetBudget` は `RecordUnreadable`）は変えていない。
+- B-2（製品）: `CheckDemandFits` は、同じ bytes の索引の写しが在って索引の予約を 0 と数えた時、その revision の写し（索引と単位の記録）を回収できる量に数えない（`ReclaimableUnsafe` の `keptCopy`）。写しを「残る」と「消える」の両方に数えていたのを、残る側だけにした。回収した後の状態で数えて予約を全ての bytes にするのと、索引の分は同じ答えになる。I2 の組の下限（「その入口が実際に予約する索引の写しの bytes」）の読みは変えていない。供給の要求（`indexBytes` が null）・写しの bytes が違う時・`MakeRoom`（install・写しの確保・`Evict`）は変わらない。13 章の「組の確認」の文に、この数え方を 1 句足した。
+- 決めた事: 写しを数えないのは、組の確認が予約 0 と数えた revision（組の contentSet と revision）の写しだけにした。単位の記録の写しも一緒に数えない（最後の単位と一緒に消える同じ写しの組なので、索引だけを外すと半分だけ二重に数える）。単位の記録の写しは上乗せ（I2 の外）なので、確認を厳しくする側にだけ効く。
+- test: AC7 (g) の名指しの test `D.ContentUnitAcquisitionTests.SetCheck_ReservesTheIndexLikeWriteRevisionIndex` に TestCase `g4-same-copy-of-a-revision-whose-units-are-all-candidates` を足した（名前と置き場は変えていないので §5 の表は直していない）。形: u1 の組を取った後に祖先の common・boot の entry を消し（祖先が前に回収された後の形）、revision に残る単位（group・u1）と目的 build の `c1` が全て候補、同じ bytes の写しが在る cache で、組 `[u2]`（common・boot・u2）を取る。予算は「写しを予約 0 と回収できる量の両方に数えると確認を通る」「写しを残すなら候補を全て回収しても入らない」「写しも消えるなら索引の書き直しで入らない」の 3 つを自分の原値で assert する値。期待: `UnitFailed`・理由に `BudgetUnsatisfied`・`Units` 0 件・追い出し 0 件・`c1` の bytes が同じ・group と u1 が在る・写しの bytes が同じ。
+- 対照の run（直しの前の振る舞いの確認。証拠にしない）: 製品の直しだけを戻した tree で、名指しの test の限定 filter（`OneStarMaker.Tests.BuildContent.Distribution.ContentUnitAcquisitionTests.SetCheck_ReservesTheIndexLikeWriteRevisionIndex`）を流した。`TestResults/b-r1-control/f59b7bd5-31a6-4368-91e5-2198d4c5d18e/results.xml`: 4 件中 3 Passed・1 Failed（g4）。g4 は `Expected: UnitFailed / But was: Incomplete`、理由は「The units common, boot, u2 were installed, but the revision index copy could not be saved (BudgetUnsatisfied …)」で、発見 C の B-2 の順序（候補を消して単位を入れてから、索引の写しの確保が追い出し 0 件で失敗する）と同じ。run の後に直しを戻し（`git apply`）、下の T1 はその tree で流した。
+- T1:
+  - 最終: `TestResults/b-r1-t1-final/89e9bfae-8334-421c-bce5-99f736a765d4/results.xml`（filter は §6 の T1 と同じ `TestResults/t1-filter.txt`）。995 件（前回の 994 件に g4 の 1 件）、995 Passed・0 Failed・0 Skipped・0 Inconclusive、root `Passed`。step は `passed`・exit 0、XML は完成、強制の停止なし（見張りの `forcedStop` 偽）。対象の tree は `94313b33` と同じ。
+  - 途中の run（証拠にしない）: `TestResults/b-r1-t1`（995 件中 994 Passed・1 Failed。g4 の fixture の前提の assert（単位の記録の写しが在る）が誤りで、この fixture の索引は単位の記録の写しを置かない。前提の assert を外した。写しの bytes は在れば数え、無ければ 0）。
+- 動作確認（case F）: 流し直していない。理由: B-1 は文書だけ。B-2 で答えが変わるのは、公開の組の取得（索引の bytes を渡す入口）で予約する単位が 1 つ以上あり、かつ同じ bytes の写しが既に在る時だけである。case F の F2 は空の cache から始まり、最初の取得の時点で写しは無い（直しの前と同じ数え方）。F2・F5 の supply の要求は `indexBytes` が null で変わらない。F5 の単位は全て installed（`alreadyInstalled` が `units` の数と同じ）で、予約 0 で確認が直しの行の前に戻る。F3 の詰め物は installer の `MakeRoom` を通り、`CheckDemandFits` を通らない。よって直しは case F の操作・観測の経路に届かない。
+- 静的検査: `pwsh tools/contract-audit.ps1` errors=0 warnings=0（修正の後の tree）。`pwsh tools/docs-audit.ps1` errors=0（warnings 4 件は §7/§8 が埋まった HANDOFF の harvest の頃合いの既存の警告で、この HANDOFF を含む）。
 
 ## 7. Phase C
 
