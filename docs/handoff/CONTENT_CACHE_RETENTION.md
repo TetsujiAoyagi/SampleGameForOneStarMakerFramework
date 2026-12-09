@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C が差し戻し 1 巡目の修正差分を確かめ、阻害の指摘は閉じた。判定 C 待ち）
+- status: `C`（判定 C が `94313b33` で GO（§7）。証拠の監査（C' の後半）待ち）
 - branch: `claude/s4-3c-3-cache-retention`
 - implementation base commit: `443272d5`（`develop` の head、2026-12-09。PR #256 のマージ）
 - implementation head commit: `94313b33`
@@ -16,15 +16,15 @@
 - 上位の計画: [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md)（A0。§3.2・§3.4・§6.1・§6.3 の S4-3c-3 の行・§8 の S4-3c-3・§9）と、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の「S4-3c-2 から移送した入力」の S4-3c-3 の項。owner は 2026-12-09 に A0 の §10 の D-2・D-3 を推奨どおり採用した。この HANDOFF はその形を前提にする
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値 file と照合 script は作らない。§5）
 - Phase B result snapshot の取得案内・状態: 未生成（stage は使っていない。T1 の XML と case F の run の root は §6 の path に在る）
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未生成（判定 C の証拠は §7 の「証拠の置き場」の path に在る。stage は進行役）
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の判定 C（GO 候補 head `94313b33`。レビュー（発見 C の 1 巡目と修正差分の確認、C' の独立レビュー 1 巡目）に未解決の阻害は無い）。
-  - 次の作業: §5 の判定必須テストを `94313b33` で取り、§2.3 の判定定義で GO / NO-GO / 判定不能を決めて §7 に書く。(1) §5 の表の test の限定 run（起点 filter。§6 の T1 の filter `TestResults/t1-filter.txt` と同じ集合でよい。表の test 名が全て XML に在って `Passed` かを見る。§6 の T1 は B の証拠で、判定の run の代わりにしない）。(2) 誤った実装の patch P1〜P45 の run（§5 の「誤った実装の patch の run の規則」。patch の file は言明から書き、patch ごとに diff・head・名指しの TestCase の XML の fullname・落ちた assertion の文を記録する）。(3) 実機の case F（§5 の手順と `tools/s43c3-cache-retention.ps1`）。全 EditMode 回帰は流さない（全回帰ゲートで後に 1 回）。
-  - 読む範囲: 既定のとおり（§0〜§8）。§2.3・§2.6・§5 を先に読む。§7 の発見 C の所見は判定の入力ではない（阻害は閉じた）。
+  - 次の Phase・役割: Phase C' の証拠の監査（判定 C は `94313b33` で GO。§7）。その前に進行役が、判定 C の evidence bundle と C' 用 blind bundle を stage する。
+  - 次の作業: 進行役は §7 の判定 C の「証拠の置き場」の path（限定 run の XML、`TestResults/c-judge/` の patch の file・run・記録、case F の run の root）から evidence bundle と C' 用 blind bundle を作って stage する（§7 の本文と発見 C の所見は blind bundle に入れない）。C' は、証拠が凍結条件（§2.3 の判定定義、§5 の「殺した」の規則、AC18 の (1)〜(9) と run の分類）を満たすかを、生の証拠から確かめる。patch の言明と実際の patch の対応（P13・P15L・P29M のように言明を写すために書き方を選んだ patch を含む）も見る。全回帰ゲートは、証拠の監査の PASS と所見の突き合わせの後に、最終の head で 1 回流す（§5 の実行条件）。
+  - 読む範囲: 進行役は §0 と §7 の判定 C。C' は所定の blind 入力だけ。
   - 必要な権限: Unity Editor の起動（batch と窓あり）と sandbox の外の実行。資格情報は要らない。Unity のテストの前に [osm-unity-editor](../../.agents/skills/osm-unity-editor/SKILL.md) と [Harness README の停止規則](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) を読む。
-  - 停止規則: §2.3 の判定定義と §5 の「殺した」・判定不能の分類をその場で変えない。製品の code・test を変えない（patch は当てて戻し、戻した後に working tree が clean である事を確かめる）。NO-GO の観測が出たら、違反根拠を付けて B へ戻す。
-  - 出口: 判定の記録を §7 に書いて記録 commit を切る。evidence bundle と C' 用 blind bundle の stage、push、PR #257 の本文・状態ブロックの更新は進行役が行う。
+  - 停止規則: C' は §2.3 の判定定義と §5 の分類をその場で変えない。証拠が凍結条件を満たさない所を見つけたら、根拠を付けて記録し、取り直しか B への差し戻しの要否を書く。
+  - 出口: C' の記録を §8 に書く。push と PR #257 の本文・状態ブロックの更新は進行役が行う。
   - 起動の形: 進行役が CLI の非対話の session として起こす。他の担当（subagent を除く session・外部 CLI）を起こさない。
   - owner の不在: 担当は確認を求めず、決められる事は決めて記録し、止まる時はこの票の停止規則で止まって理由を該当の節に書く。資格情報の入力と機械データの commit が要る所だけは、行わずに止まる。
   - 引き渡さないもの: 発見 C・判定 C の所見と結論を、C' の証拠の監査の入力へ渡さない（C' に渡すのは §5 が決めた patch の run の記録と証拠だけ）。
@@ -630,6 +630,37 @@ path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` か
 - 判定必須のうち未実行: 全て（判定 C が `94313b33` で取る）。
 - B と発見 C の差し戻しの巡: 1 巡目で収束した（上限 4 巡）。
 - 全回帰ゲート: 未実施
+
+### 判定 C（2026-12-10）
+
+- **判定: GO**（GO 候補 head `94313b33`。AC1〜AC18 が全て成立）。
+- 種別・入力: 判定 C。引き継ぐ commit `f8bbc168`（開始時の HEAD と一致、作業ツリーは clean。`94313b33..f8bbc168` は HANDOFF だけ、`94313b33` は HEAD の祖先、PR #257 の状態ブロックの `引き継ぐ commit`・implementation base / head と一致）。PR の timeline に、外部実装レビューなど判定の前に読むべき新着は無かった。全ての run は `f8bbc168` の checkout（`unity/` の tree は `94313b33` と同じ）、case F は checkout X を `94313b33` にして取った。
+- 担当: Anthropic の Claude Opus 5.5。進行役が起こした非対話の CLI session で、実装・動作確認・発見 C の session とは別（subagent は使っていない）。実装と同じ系列なので、共通の盲点がありうる。
+- 証拠の置き場（この checkout の `TestResults/`、git の外）: 限定 run `c-limited/`、patch の run `c-judge/`（`patches/` の patch の file、`runs/<patch>/` の run、`patch-runs.jsonl`（patch ごとの head・変えた file・filter・時刻・戻した後の clean）、`patch-table.md`・`patch-report.json`（名指しの TestCase の XML の fullname・結果・落ちた assertion の文・patch なしの結果）、`make-patches.py`（patch の生成）・`run-patches.ps1`・`read-patch-runs.py`、`ac17d-search.txt`、`limited-table-check.txt`）、case F `scenario/s43c3/c-f1/`。
+- **(1) 受け入れ条件の表の test の限定 run: 成立。** filter は `TestResults/t1-filter.txt`（§6 の T1 と同じ集合）。`c-limited/826ecf5f-8c8c-4885-8673-abf609f6f46a/results.xml`: 995 件、995 Passed・0 Failed・0 Skipped・0 Inconclusive、root `Passed`。step は `passed`・exit 0、見張りの `forcedStop` 偽（自然終了）、所要約 29 分。§5 の表の test 79 個は全て XML に在って全ての case が `Passed`（`limited-table-check.txt`）。
+- **AC17 (d) の検索: 該当 0 件。** `grep -rnE "_speculative|_acquireOrder|reclaimFirst|acquireOrder|ReclaimFirstRevisions|AcquireOrderRevisions" unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/` の終了コード 1（出力なし。`ac17d-search.txt`）。
+- **(2) 誤った実装の patch の run: P1〜P45 の全ての言明で、名指しの test が赤になった。** patch は言明から書き（`make-patches.py`）、1 つずつ当てて名指しの test を含む class の限定 filter で流し、戻した後に working tree が clean である事を確かめた。全ての run で compile error 0、XML は完成、強制の停止なし。名指しの TestCase は全て、同じ fullname が patch なしの限定 run で `Passed`。patch ごとの diff・head・XML の fullname・落ちた assertion の文は `patch-table.md` にある。読みを要した patch は次のとおり（どれも §5 の「殺した」の規則の当てはめで、分類は変えていない）:
+  - P15: 最初の patch は単位の content を最初の単位だけにしたが、公開の組の取得の索引の bytes を足したまま残した。この形は名指しの test の `SupplyDemand` の case だけを赤にし、`PublicSet` の case は緑だった（この fixture では最初の単位 + 索引で既に入らない）。言明は「最初の単位の bytes **だけ**で行う」なので、索引も足さない形 P15L を書いて流し、`PublicSet`・`SupplyDemand` の両方が期待の assertion（「単位の取得を始めていない」）で赤になった。P15 の判定は P15L で行う。最初の run は記録として残す（索引の bytes を数えたまま単位を最初の 1 つに絞る誤りは、公開の入口の case では見えない）。
+  - P29: 最初の patch（回収できる量の算出そのものから写しを外す）は、名指しの test の中の AC15 の assert（`Inspect().ReclaimableBytes` が写しを含む）で落ち、AC7 (d) の期待の assertion（拒まれずに `Acquired`）まで届かなかった。§5 の「別の assertion での失敗」に当たりうるので殺したに数えず、同じ言明を入るかの確認（`MakeRoom`）の回収できる量にだけ写しを数えない形 P29M で流した。P29M は AC7 (d) の assertion（`Expected: Acquired / But was: ArrivalFailure`、理由は何も追い出さずに `BudgetUnsatisfied`）で赤になった。P29 の判定は P29M で行う。
+  - P13: 「足すだけで古い選択の根を残す」を素直に書くと、同じ持ち主・contentSet に選択の根が 2 件ある記録が内容の検査で確定した破損になり、片付けが記録ごと消す（古い根が残らず、言明が実現しない）。古い根が効き続けるよう、選択の根の重複を拒む検査も外す形で書いた（run は 1 回。`replace`・`clear` の両方が期待の assertion で赤）。
+  - P4: 名指しの test の「前提: group は投機」の assert で落ちた。言明が入れる誤り（先読みの公開が投機を記録しない）を直接見る assert で、AC3 の文の「（投機）」に当たり、誤りに無関係な setup の失敗ではない。言明のどの写し方でも記録が無ければ分類は利用済みになり、この assert で止まる。殺したと数えた。
+  - P5・P35・P38: 期待の assertion が見る操作そのもの（P5 は session 2 の要求の組、P35 は既に在る entry への要求の取得、P38 は記録の予算で入るはずの install）が、patch の誤りによる例外（P5 は候補が無く何も追い出さない `BudgetUnsatisfied`、P35 は利用の記録の失敗、P38 は manifest の検査の `BudgetUnsatisfied`）で失敗した。P5 は test の注記が「守れば候補が無く失敗する」と決めている落ち方である。殺したと数えた。
+  - P36: patch は A1-3 の「読めない記録（判定できない・別の版）」を空で上書きする形。名指しの test の `Version2` の case が期待の assertion（`ReleaseOwner` が `RecordUnreadable` のはずが `Written`）で赤。言明が名指す「判定できない」の 2 case（`Exclusive` は排他で開いたまま、`Hidden` は読みと属性の読みを拒否）は緑のままだが、どちらも置き換えそのものが物理的に失敗するので、誤った実装も正しい実装と同じ戻り値と bytes になる（この fixture では誤りが観測できる差を生まない）。殺したと数えた。
+  - 名指しの test の一部の case が緑のままの patch（P2 の (c) 以外、P9〜P11 の他の小項目、P14 の `RootsOnly`、P17 の `Version2`、P18 の `Install` 以外の枝、P25 の `startupFailed`・`blocked`・`source`、P34 の `usage.json` の `Exclusive` 以外、P35 の `AlreadyInstalled` 以外の枝、P40 の `PublicSet`、P44 の (g2) 以外）は、§5 の表が名指した小項目・case か、言明の誤りが届く case（P17 は判定できない記録、P18 は新しい install の公開、P25 は観測中に起動の値を返す entered・closedTwice、P34 は判定できない `usage.json`）が赤になり、誤りが届かない case が緑のままだった。
+- **(3) 実機の case F: 観測 (1)〜(9) が全て合う。run の分類は成立**（不成立の条件のどれにも当たらない）。`pwsh -NoProfile -File tools/s43c3-cache-retention.ps1 -RunId c-f1 -Head 94313b3359f2fb08eecfa2cc2a61e315353d1b73`、run の root は `TestResults/scenario/s43c3/c-f1/`（`driver.jsonl`、証拠は `evidence/F1/1/`・`evidence/F2F5/1/`）。F1・F2F5・Cleanup とも `base=ok`、exit 0。revision R は `20261209T212530202Z-85700bddc9024425ad03cac91144c5be`。
+  - F1 の batch の Unity は、R を出し終えた（log の `released revision=…`、21:27Z に log が閉じた）後に既知の終了 stall に入った（1 thread のまま CPU 時間が 30 秒で 30 秒増える）。Harness README の停止規則のとおり、親が自分の driver の pwsh、command line が checkout X、作成時刻が case の開始の後である事を CIM で確かめ、`evidence` と同じ run の `base/F1/1/stall-note.json` に値を書いてから Terminate で止めた（戻り値 0、CIM で居なくなった事を確認）。driver の `case-end` は README の注記どおり `exited`・`forced` 偽と書いている。F1 の成果（取得元の R と索引）は止める前に揃っており、観測 (1)〜(9) は F1 の終了の仕方に依らない。stall の原因調査はしていない。
+  - (1) F2 の `roots.json`: 持ち主は checkout X の `unity` の path（ローカルの path なので原記録の `roots.json` だけに在る。driver が A1-20 の規則で checkout X の path から作った期待と同じ）、contentSet `spring-full`、revision R、digest `9f4e933b…db1cc`。この digest は取得元の索引の写し（`evidence/F1/1/revision.json`・`evidence/F2F5/1/revision.json`）を判定 C が `sha256sum` した値と一致。選択の根と起動の根の両方が在り、起動の根の名指しは `common`・`OutGameScene`（F2 の Play record の `bootstrapUnits` と同じ集合）。
+  - (2) F2 の `budget.json` は 10737418240。
+  - (3) `Used_F2` = common・OutGameScene・InGameScene・Season_Spring、`Spec_F2`・`Other_F2` は空（F2 の先読みが入れた InGameScene・Season_Spring は同じ Play の要求が着いた）。F2 の `Inspect` で 4 単位とも `Used`（順 5〜8）で根の持ち主を持つ。
+  - (4) `S=0`・`G=8388608`・`X` の directory 8389612 bytes・`U1=18652665`・`B=22846969`・`S < G/2`。`Y` の directory 8389612 bytes、`Y` の前後の使用量は 18652665 のまま。`X` の `installedUtc`（21:49:14Z）は `Used_F2` の全ての単位（21:47:40〜21:47:50Z）より後。`S = 0` なので、この run は「投機を先に回収する」事の証明にならない（§5 のとおり不成立にはしない。証明は AC3 の offline の test が受け持つ）。
+  - (5) `Y` は `Acquired`。`Y` の前後の installed の差で消えたのは `probe-filler/filler-x` だけで、`Used_F2` は全て在る。`LastSweep` の `Area=Installed` の `Deleted` は `probe-filler/filler-x`（`Evicted (Used).`）だけで、差と同じ。
+  - (6) F2・F5 の Play record とも `EnteredPlay`・`directory`・`Units`・revision R・`indexSha256` と `candidateDigest` が (1) の digest。季節の Stable（InGameSession・Spring_Cell_0_4）と記録（Spring_Cell_0_4・Spring_Lighting・PlayerScene が `stable` かつ `hasRecord`）が両方の Play に在る。
+  - (7) F4 の後に取得元の directory が無い（`originExists=false`）、設定の取得元は 1 つ。F4 で記録した長さより後の log（`f5-editor-log.txt`）の `kind=Request` の行は 2 件（InGameScene・Season_Spring）で、どちらも `Succeeded`・`deliveredBytes=0`・`alreadyInstalled=1`・`failure=` なし・`usageRecord=ok`。run の全ての log に `usageRecord=failed` は 0 件。
+  - (8) F5 の後の `budget.json` は 22846969（`B` のまま）。
+  - (9) 窓のある Editor の log（`base/F2F5/1/editor-1.log`）に合間の回収の行が 1 回（`idle reclaim skipped: the cache root has no installed content.`。Editor の起動の時点で cache は空）、F1 の batch の log には 0 件。
+- 検証の後の head の変更: なし（判定の run は全て同じ head。再利用の表は該当なし）。
+- 実行の経過（証拠にしない）: patch の run の script は P2 の後に一度止まった（戻した file の中身は HEAD と同じだが、git の stat の判定が残って dirty と出た。戻した後に patch が触った file を `git checkout` で揃えてから clean を確かめる形に直して再開した）。P3 の後にも一度止まった（`-File` 越しに配列を渡したため最初の 1 件だけが流れた）。どちらも run の中身には影響せず、流し直した run は無い。case F は最初の起動で `-Head` に誤った完全な SHA を渡し、driver が事前の検査で止めた（何も起動していない）。
+- 判定 C と発見 C の所見を、C' の証拠の監査の入力へ渡さない。C' に渡すのは patch の run の記録と証拠（上の `c-judge/` と case F の run の root、限定 run の XML）である。
 
 ## 8. Phase C'
 
