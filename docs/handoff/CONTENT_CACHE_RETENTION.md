@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C の P2 の取り直しが殺したに当たり、戻した後の clean も確かめた。判定 C の GO（`94313b33`）は変わらない。証拠の監査 2 巡目待ち。前: 証拠の監査 1 巡目が P2 の run の clean の証拠の欠けで FAIL（§8））
+- status: `C`（判定 C GO・証拠の監査 PASS・所見の突き合わせ済み。全回帰ゲート待ち）
 - branch: `claude/s4-3c-3-cache-retention`
 - implementation base commit: `443272d5`（`develop` の head、2026-12-09。PR #256 のマージ）
 - implementation head commit: `94313b33`
@@ -19,15 +19,14 @@
 - evidence bundle の取得案内・状態: 判定 C（head `f8bbc168`、製品の tree は `94313b33`）の限定 run・patch の run・case F の生の証拠を進行役が生成した（evidence stage・local、task `s4-3c-3`、586 file。別 process の fetch（status passed、586 file）で読み戻した）。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-3/s43c3-judge-evidence-guide.md`。bundle 2（判定 C の P2 の取り直し `c-judge-r2`、evidence stage・local、task `s4-3c-3`、11 file。別 process の fetch（status passed、11 file）で読み戻した）の取得案内は同じ置き場の `evidence-guides/s4-3c-3/s43c3-ev2-guide.md`
 - C' blind bundle の取得案内・状態: 証拠の監査の bundle を進行役が生成した（evidence stage・local、task `s4-3c-3-cprime`、599 file。凍結版の計画、所見を含まない §6（`4941e341` の版）、完全 diff `443272d5..94313b33`、source（catalog の上限のため code と文書を `source.zip` にまとめ、中の file の SHA-256 の索引を同じ bundle に入れた）、T1、判定 C と同じ生の証拠、工程の規則、作業の指示。別 process の fetch（status passed、599 file）で読み戻した）。所見を含まない取得案内は同じ置き場の `evidence-guides/s4-3c-3/s43c3-cprime-audit-guide.md`。2 巡目の bundle（凍結版の計画、C' 用決定記録、P2 の取り直しと前の記録、限定 run、自分の 1 巡目の出力、規則、作業の指示。evidence stage・local、task `s4-3c-3-cprime`、36 file。別 process の fetch（status passed、36 file）で読み戻した）の取得案内は同じ置き場の `evidence-guides/s4-3c-3/s43c3-cp2-guide.md`
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C' の証拠の監査 2 巡目（1 巡目の阻害の指摘 B1 が閉じたかの確認。GO 候補 head は `94313b33` のまま）。
-  - 次の作業: 進行役が P2 の取り直しの証拠（`TestResults/c-judge-r2/` の全体: `run-p2-r2.ps1`・`patch-runs.jsonl`・`read-p2-r2.py`・`patch-report.json`・`P2/` の run）を evidence stage に入れて配り、証拠の監査 2 巡目を新しい session で起こす。監査の範囲は B1（P2 の apply → run → revert → clean の確認）の取り直しの証拠だけで、1 巡目に PASS 側で読んだ範囲（限定 run、P1・P3〜P45、case F）は読み直さない（それらの証拠は変わっていない）。
-  - 読む範囲: 進行役は §0、§7 の判定 C の「取り直し（P2）」、§8 の証拠の監査 1 巡目。監査の担当は所定の blind 入力だけ（判定 C の所見を含めない）。
-  - 必要な権限: Artifact Storage の通常操作（stage・fetch。事前承認の範囲）。Unity・資格情報は要らない。
-  - 停止規則: §2.3 の判定定義と §5 の分類を変えない。2 巡目が新しい阻害の指摘を出したら、その違反根拠と範囲を §8 に書いて、取り直しの範囲を進行役が決める。
-  - 出口: 証拠の監査 2 巡目が PASS なら、進行役が判定 C と証拠の監査の所見を突き合わせ、全回帰ゲート（最終の head で空 filter の T2 を 1 回）へ進む。
-  - 起動の形: 進行役が CLI の非対話の session として起こす。
+  - 次の Phase・役割: Phase C の全回帰ゲート（検証の側の実行担当）。判定 C の GO（`94313b33`）、証拠の監査の PASS（2 巡目）、所見の突き合わせ（§8）は済んだ。
+  - 次の作業: この票を含む commit（最終の head。`94313b33` との差は HANDOFF だけ）で、空 filter の `pwsh tools/run-tests.ps1`（EditMode、`-WithGraphics` を付けない）を 1 回流す。合否は runner の成功契約（step の `status=passed`・`exitCode=0`、自然終了）で読む。描画を要する test の Inconclusive は §5 の実行条件のとおり XML の読みで許すが、step の失敗の理由が Inconclusive だけである事を確かめる。XML の完成の後に既知の終了 stall で止めた run は、Harness README の停止規則どおりに止め、`stall-note.json` を添えれば通過にできる（[全回帰ゲート](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)）。§7 の全回帰ゲートの欄に、流した head、コマンド、step の `status`・`exitCode`、XML の件数（total / passed / failed / skipped / inconclusive）と root の result、受容した失敗、所要時間、証拠の置き場を書く。
+  - 読む範囲: §0、§5 の実行条件、§7 の全回帰ゲートの欄。判定 C・証拠の監査の所見は読まなくてよい。
+  - 必要な権限: Unity Editor の batch 起動と sandbox の外の実行。資格情報は要らない。Unity のテストの前に [osm-unity-editor](../../.agents/skills/osm-unity-editor/SKILL.md) と [Harness README の停止規則](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) を読む。
+  - 停止規則: 1 回だけ流す（落ちても流し直さない）。受容できない失敗（Inconclusive 以外の失敗、0 件、XML 未完成のまま止まった run）は、事実を §7 に書いて止まる（B へ戻すかは進行役が決める）。製品の code・test を変えない。
+  - 出口: §7 の全回帰ゲートの欄を書いて記録 commit を切る。push、PR #257 の本文・状態ブロックの更新は進行役が行う（担当は push しない）。
+  - 起動の形: 進行役が CLI の非対話の session として起こす。他の担当（subagent を除く session・外部 CLI）を起こさない。
   - owner の不在: 担当は確認を求めず、決められる事は決めて記録し、止まる時はこの票の停止規則で止まって理由を該当の節に書く。資格情報の入力と機械データの commit が要る所だけは、行わずに止まる。
-  - 引き渡さないもの: 判定 C の所見と結論を、証拠の監査の入力へ渡さない。証拠の監査の所見（§8）のうち、取り直しの範囲（B1）の外の読みは、判定 C の入力にしない（所見の突き合わせは全回帰ゲートの前に進行役が行う）。
 
 ## 1. 目的と対象外
 
@@ -692,7 +691,16 @@ path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` か
   - 見られなかった範囲: 実行・再現、PR・network・git、実装の diff の一般的なレビュー、bundle の外の証拠。
 - 外部実装レビュー（owner が頼んだ外部再レビュー、PR #257 のコメント、2026-12-10、head `207dd446`）: P2 だけの取り直しを支持し、製品の差し戻し・全 patch の流し直しは求めない。証拠の阻害 1 件（P1-E1）: P29 と P15 で、判定 C が採用した run（P29M・P15L）と証拠の監査 1 巡目の読み（表と同じ名前の patch で殺した、別の名前の patch は表の外の補助）が食い違うので、凍結した言明ごとに有効な run を 1 つに対応付けて原記録で照合する事。あわせて P3 以降の run が当てる前に clean だった事を記録で確かめ、§7 の「全て clean」と P2 の例外の不一致を最終の記録で明示する事。
   - 進行役の扱い: 証拠の監査 2 巡目の範囲に足した。外部レビューの期待する結論は渡さず、凍結した規則と 4 つの run（P15・P15L・P29・P29M）の原記録と patch の script を渡し、言明ごとの採用 run を監査の担当に決めさせる（依頼の文面は範囲の指示として渡したので、監査の独立性に「どの patch を見るか」の指示が入った事を制約として記録する）。範囲を足す前に起こした 2 巡目の session は、読み始めの段で止めて捨てた（出力なし）。
-- 証拠の監査: 2 巡目の作業中（入力は §0 の 2 巡目の bundle に P15・P15L・P29・P29M の patch と run を足した版。取得案内は `evidence-guides/s4-3c-3/s43c3-cp2b-guide.md`）。
+- 証拠の監査（2 巡目、head `94313b33`）: PASS（阻害の指摘なし）。
+  - 担当: 1 巡目と同じ Codex CLI（`gpt-5.6-luna`、effort high）の新しい session。入力は §0 の 2 巡目の bundle（取得案内 `s43c3-cp2b-guide.md`、71 file）を進行役が fetch した写し。
+  - B1: 解消。P2 の取り直しは同じ patch の file（SHA-256 一致）、compile error 0、名指しの `("UnitRoot")` が期待の assertion で `Failed`、patch なしで `Passed`、戻した直後と揃え直した後の `git status --porcelain` が空、自然終了・XML 完成。
+  - P15・P29 の採用 run（監査の読み）: P15 は表と同じ名前の patch（P15L は索引の予約も外す 2 つ目の誤りを含むので不採用）。P29 も表と同じ名前の patch（P29M は別の誤りとして不採用）。
+  - P2 以外の当てる前の clean: `run-patches.ps1` が当てる前に `git status --porcelain` を確かめ、dirty なら止まる。P2 以外の 46 run は戻した後に clean。値として当てる前の clean は記録に無いが、guard と連続した run の記録で確かめられる。
+- 所見の突き合わせ（判定 C と証拠の監査。owner の不在のため進行役が行った、2026-12-10）:
+  - P2: 判定 C の取り直しの記録と監査 2 巡目が合う。§7 の判定 C の「戻した後に working tree が clean」は、P2 の最初の run だけ記録が `cleanAfterRevert: false` で、取り直しで clean を記録した（最初の run は残してある）。
+  - P15: 監査の読みを採った。P15L は言明（「最初の単位の bytes だけで行う」）に加えて索引の予約を外す誤りを入れるので、誤りを 1 つだけ入れる patch でない。P15（元の patch）は `("SupplyDemand")` が期待の assertion で `Failed`、patch なしで `Passed`。`("PublicSet")` は緑のままだが、表は test を case なしで名指ししており、case の一部が赤なら殺したと読むのは他の case なしの名指し（P17・P25・P34・P36 など）と同じ読みで、判定 C も監査もこの読みを使っている。判定 C の P15L の採用は取り消す。
+  - P29: 判定 C の読み（P29M）を採った。最初の P29（`ContentEvictionPolicy.Reclaimable` の写しの bytes を 0 にする）は、名指しの test の 572 行の AC15 の assertion（`Inspect().ReclaimableBytes`、`Expected: 11535385 / But was: 10486809`）で落ち、AC7 (d) の期待の assertion（580 行の `Acquired`）に届かない。§5 の「別の assertion での失敗」に当たり、殺したに数えない。P29M は `MakeRoom` の入るかの確認の回収できる量を `candidates.Sum(x => x.Bytes)` にする。`Reclaimable` は「候補の bytes の和 + 写しの bytes」なので、これは確認の回収できる量から写しだけを外す 1 つの誤りで、言明（AC7、§2.5 の表の「回収できる量に写しを数えない」→ AC7 (d)）を写している。580 行の `Expected: Acquired / But was: ArrivalFailure`（何も追い出さずに `BudgetUnsatisfied`）で `Failed`、patch なしで `Passed`。監査が P29M を「候補の bytes 全体を使う別の誤り」とした読みは code と合わない。外部再レビュー（P1-E1）の「P29M を採用 run とし、最初の P29 を AC7 (d) の判定証拠にしない」とも合う。
+  - 結論: 45 の言明はどれも有効な run 1 つ（P15 は P15、P29 は P29M、他は表と同じ名前）で殺したに当たる。判定 C の GO と証拠の監査の PASS は変わらない。外部再レビューの P1-E1 はこの記録で閉じた。
 
 ## 9. Phase D
 
