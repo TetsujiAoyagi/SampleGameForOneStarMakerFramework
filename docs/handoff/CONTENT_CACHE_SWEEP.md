@@ -1,0 +1,383 @@
+# S4-3c-2 収束する掃除と自動の修理（HANDOFF、Phase A revision 1）
+
+## 0. メタデータ
+
+- type: `slice`
+- status: `A`（A3 統合案。外部計画レビュー待ち）
+- branch: `claude/s4-3c-2-cache-sweep`
+- implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
+- implementation head commit: `未固定`
+- A3 凍結記録: `未凍結`
+- risk: `high`（自動の削除の範囲と、失敗の時に拒否する契約（13 章の「破損 receipt は削除を止める」）を変える。公開 API を足す）
+- owner: root（依頼者）
+- created: 2026-12-09
+- expires: 2027-01-31、または Phase D の harvest
+- harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md`「DIST transport と disk cache の境界」「単位の索引と取得」「取得元と取得」の到着点の段と「まだ保証しないこと」（契約は Phase B が実装と一緒に書き換える。harvest で足すのは結論と実測だけ）、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（実機の case E の観測）、`docs/handoff/CONTENT_CACHE_STRATEGY.md` §6.1 の S4-3c-2 の行と `PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-3c-2 の行（結論の pointer）
+- 上位の計画: [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md)（A0。§3.3・§6.2・§6.3・§8 の S4-3c-2・§13 の「S4-3c-2 の A1 へ渡す入力」）。owner が 2026-12-09 に §10 の D-1〜D-3 を推奨どおり採用した。この HANDOFF は D-1 の形（§3.3 の破損の区別を含む）を前提にする
+- Phase A snapshot の取得案内・状態: 不要（機械向けの期待値 file と照合 script は作らない。§5 の「判定 C の照合 script の方式」）
+- Phase B result snapshot の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: 未生成
+- 引継ぎ票:
+  - 次の Phase・役割: Phase A の A3（外部計画レビューの反映と、owner の凍結）。
+  - 次の作業: Draft PR の外部計画レビューの指摘を §5.1 の基準で採否し、レビュー 1 巡につき 1 commit で直す。owner の凍結の判断と対象 revision を §0 に書き、次の担当を Phase B にした凍結版を commit する。
+  - 必要な権限: なし（文書だけを変える）。
+  - 停止規則: 人間の凍結の前に Phase B へ進まない。目的・利用者の 2 欄を変えたら、§5.1 の規則で目的レビューをやり直してから凍結する。S4-3c-3・S4-3c-4 の範囲（追い出しの順、根、最終利用、投機の印、検証の省略）と、lock を狭める行の範囲をこのスライスに入れない。
+  - 引き渡さないもの: なし。
+
+## 1. 目的と対象外
+
+- 目的: OSM を使う開発者が、content の cache が壊れた・半端な状態になっても、cache を操作せずに作業を続けられる。壊れと片付けの失敗が関係の無い取得を止めず、壊れた revision は次の取得の中で自動で取り直され、残った物は次の片付けで回収される。その間も、検証していない bytes を Unity に渡さず、使用中の物を消さない。
+- 利用者: (a) 編集する開発者（1 台の PC に複数の checkout を持ち、1 つの cache root を分け合う）。(b) 遊ぶだけの人（source を持たず、content だけで Play する）。(c) host application を作る人（cache root を決め、明示の操作を呼ぶ code を書く）。(d) 観測の UI と明示の操作の menu を作る S5 の担当。
+
+（2 欄は A0（上位の計画の §1）の目的と利用者から、このスライスが答える部分を切り出して書いた。A0 の文言そのものは変えていないので、A2 の前の人間の承認は要らない。）
+
+- 対象外（所有は §2 の「ここでは答えない問い」）: 追い出しの順の規則（`installedUtc` の順は今のまま）、保持の根と最終利用と投機の印（`known-good.json` の作り替えを含む）、予算の置き場、合間の回収（`Trim`）、検証の省略（指紋）、cache root の lock の範囲、別の process との競りの保証、取得の途中の domain reload、UI と menu、同じ名前で digest の違う entry の置き換え、先読みの経路での installed の修理。
+- 現況（base `1c4a4c86` で読んだ。上位の計画の §2 は `e693748b` で読んだ物で、その後の差分は計画の文書だけなので code の事実は同じ）:
+  - **壊れた receipt で全ての確保が止まる。** `ContentCacheStore.MakeRoom`（`ContentCacheStore.cs:210`）は staging と tombstone の掃除の後に `InspectUnsafe` を呼び、`CorruptPaths` が 1 件でもあれば `InstallConflict` を投げる（`:225`）。`MakeRoom` は install・索引の写し・単位の記録の写しの全ての書き込みの前に走るので、関係の無い revision の取得も止まる。先読み（`evict: false`）も同じ。
+  - **一時的な読みの失敗と破損を区別しない。** `ContentDeliveryFiles.ReadJson`（`ContentDeliveryFiles.cs:91`）は `IOException`・`UnauthorizedAccessException`（共有違反・access denied・file が無い）を、構文の誤りと同じ `InvalidManifest` に包む。`InspectUnsafe` はこれを `CorruptPaths` に入れる。`InstalledRevisionVerifier.NormalizeFailures`（`InstalledRevisionVerifier.cs:102`）は I/O を `IoFailure` に、`FormatException`・`ArgumentException` を `InvalidManifest` に写すが、`File.ReadAllBytes` の「file が無い」も `IoFailure` になる。
+  - **壊れた entry は取り直せない。** 取得の調停の到着点の観測（`ContentAcquisition.ObserveArrival`、`ContentAcquisition.cs:267`）は、receipt が読めない entry と再検証に落ちた entry をまとめて `CorruptOrUnverified` と観測し、`ContentAcquisitionRules.ForArrival`（`ContentAcquisitionRules.cs:80`）がそれを `ArrivalFailure` で終える（コメントに「壊れた install を直す操作はこのスライスの外」）。installer の `Directory.Exists(final)` の枝（`ContentInstaller.cs:63`）も再検証が投げて終わる。
+  - **印の無い staging と、印の読めない tombstone は消えない。** `CleanupStaging`（`:344`）・`CleanupTombstones`（`:360`）は印を検証できない directory を `DeleteFailed` にするだけで、使用量（`MeasureManagedBytes`）に数え続ける。staging は install の transaction の中でだけ作られる（`ContentInstaller.cs:43` の `AcquireTransaction` の区間）。
+  - **残った tombstone は同じ identity の取り直しを拒む。** `RejectRequestedTombstone`（`:276`）は、要求の identity の tombstone が残る間（印が読めない tombstone が 1 つでもある時も）`InstallConflict` を投げる。
+  - **壊れた `known-good.json` で全ての確保が止まる。** `ReadPinFile`（`:389`）は不正な中身で `InstallConflict` を投げ、`MakeRoom` の最初で呼ばれる。製品の書き手は無い（test だけ）。
+  - **写しの残り。** 索引の写しと単位の記録の写しは、最後の単位の追い出しの同じ transaction の中で消すが、tombstone の削除か写しの削除が失敗すると残り、使用量に数え続ける（`:255` の catch）。写しの書き込み（`WriteRevisionIndex`・`WriteUnitRecords`・`MarkKnownGood`）が途中で落ちると、`*.tmp` が `indexes/`・`control/` に残り、消す経路が無い。
+  - **再利用の検証は 1 回の呼び出しで 2 回の全 hash。** `ValidateInstalledUnsafe`（`:86`）は `InstalledRevisionVerifier.Verify` と `ReadValidatedManifestInsideLease` を続けて呼び、どちらも `ReadVerifiedManifest` の最後で `VerifyTree` を走らせる。
+  - **削除の lease の key。** `RevisionProcessLease`（`RevisionProcessLease.cs:44`）の OS の lease は、identity と target の key と、content の path の key（`Path.GetFullPath(path).ToUpperInvariant()` の SHA-256）の 2 つを取る。削除は両方を排他で取る。store が受ける target は `StandaloneWindows64-Player` の 1 つだけで、`ValidateReceipt` は他の target を拒む。
+  - **先読みの経路。** 先読み（`ContentUnitSupply.RunPrefetchAsync`、`ContentUnitSupply.cs:347`）は `ContentUnitAcquisition.AcquireLeasedAsync(evict: false)` を呼び、単位ごとに `ContentAcquisition`（`Evict = false`）→ installer → `EnsureCapacityUnsafe(evict: false)` を通る。索引の写しと単位の記録の写しは書かない（`AcquireLeasedAsync` は写しを書かない。`WriteRevisionIndex` は `AcquireAsync` だけ、`WriteUnitRecords` は `StoreUnitRecordsAsync` だけが呼ぶ）。
+  - **明示の口と観測。** `Inspect`・`Evict`・`MarkKnownGood` は public。`Evict` と `MarkKnownGood` の製品の呼び手は 0 件。`Inspect` の製品の呼び手は取得の調停（`ContentAcquisition.cs:270`・`:355`）と SampleGame の候補の選択（`PlayEntryCandidates.cs:75`・`:294`）。SampleGame は `Inspect` が失敗した時に「The content cache cannot be read」だけを返し、pin がある時も pin の行を足さない（`PlayEntryCandidates.cs:79`）。
+- UC ごとの利用者の入力:
+
+| UC | 利用者が選ぶ・入れるもの | 機械が決めるもの | 誰がいつ決めるか | 目的からの正当化 |
+|---|---|---|---|---|
+| UC1 壊れた・半端な cache で Play・取得をする | なし | 何が壊れか（確定した破損・判定できない・identity の衝突）、何を消すか、取り直すか | 自動導出（取得と容量の確保の中） | 目的が「cache を操作せずに続けられる」なので、入力を置かない |
+| UC2 cache を空にする（`Clear`） | 呼ぶ時点 | 消す物（使用中を除く全て）、使用中で見送った物 | 実行時の操作（host の code、後に S5 の menu） | 根と保持を越えて消すのは利用者の意思でしか起きてはいけない（上位の計画 §3.3 の「自動と明示の境界」）。容量を返したい時の手段 |
+| UC3 cache を全て検証する（`Verify`） | 呼ぶ時点 | 全 entry の全 hash、確定した破損の隔離 | 実行時の操作（同） | 全 hash は時間を大きく使うので、自動では走らせず、疑わしい時の手段に残す（同） |
+| UC4 cache の状態を読む（`Inspect`） | 呼ぶ時点 | 使用量、ごみの量、壊れ・判定できない物の一覧、最後の片付けの結果 | 実行時の操作 | 何が容量を持ち、なぜ消えたかを利用者（d）が示せること。観測で、削除の許可ではない |
+
+予算・cache root・pin の入力は今のまま（このスライスで増やさない）。
+
+## 2. 意思決定と受け入れ境界
+
+- このスライスが答える問い: cache が壊れた・半端な状態から、利用者の操作なしに、関係の無い取得を止めず、次の取得と次の片付けで一貫した状態へ戻るか。その時、使用中の物を消さず、検証していない bytes を使わず、一時的な読みの失敗で有効な cache を失わないか。
+
+### 2.1 用語
+
+- **ごみ:** `staging/` と `tombstone/` の下の全て、`indexes/` の下の `*.tmp` と installed の単位が 0 の revision の写し（索引の写しと `<revision>.units` の directory）、`control/` の下の `*.tmp`、installed の下で破損が確定した entry。
+- **確定した破損**（自動で隔離してよい物）: bytes を読めた上で、receipt の構文か必須の欄が不正、receipt の `version` が 1 未満、receipt の `contentSet`・`revision` が置き場の path と合わない、`transport.json` の digest が receipt と違う、manifest が不正、file の集合・size・hash が manifest と違う、または file・directory が無い。「無い」と確定するのは、親の directory の列挙に成功し、その結果に名前が無い時だけである（`FileNotFoundException`・`DirectoryNotFoundException` の例外だけでは確定しない。列挙で確かめ直す）。
+- **判定できない**（隔離せず、結果で返し、次の機会に判定し直す物）: open・read・列挙が一時的な理由で失敗した（共有違反、access denied、その他の `IOException`、取消、transaction・lease が取れない）、reparse point を含む、上のどれにも当たらない例外と失敗の code（**分類できない物は判定できないに倒す**）。例外は inner を辿って分類し、包んだ側の code だけで確定しない。
+- **別の版:** receipt の `version` が 2 以上か `target` が `StandaloneWindows64-Player` でない（別の版の OSM が書いた物かもしれない。cache root は checkout をまたいで共有する）。判定できない物と同じく自動では消さず、`Clear` でだけ消す。`control/` の下の、この版が知らない file（`*.tmp` を除く）も同じく消さない。
+- **identity の衝突:** 同じ revision の名前で digest が違い、receipt がそれ自身として正しい entry（取得の調停の `DifferentDigest`）。破損ではない。判定の順は「receipt の構文と置き場 → receipt の digest と `transport.json` の自己一致 → 木と manifest → 期待の digest との比較」で、自己一致まで通った entry が期待と違えば衝突、それより前で落ちれば破損とする。
+- **容量の対象:** `UsedBytes`・`GarbageBytes`・予算は今どおり `installed`・`staging`・`tombstone`・`indexes` の実 bytes を数える。`control/` の下（`transaction.lock`・`known-good.json`・`last-sweep.json`・`*.tmp`）は容量の契約の外で、`control/` の消せなかった物は結果（`Area = Control`）にだけ残る。
+- **sweep:** 次の段を順に行う冪等な片付け。transaction の中でだけ走る。(1) `staging/` の下を全て消す。(2) `tombstone/` の下を全て消す。(3) installed の下で破損が確定した entry を、削除の lease が取れた時だけ隔離する。(4) `indexes/` の下のごみを消す。(5) `control/` の下の `known-good.json`・`last-sweep.json` が確定した破損なら消し、`*.tmp` を消す。消せなかった物は結果に残して次の sweep が続ける。**先読みの確保では (1)(2) だけを行う。** sweep は file を hash しない（content の破損は取得の修理と `Verify` が見つける）。
+- **隔離:** 削除の lease を取り、lease の下で判定をやり直し（まだ確定した破損であることを確かめる）、tombstone へ rename し、物理に消す（今の `DeleteRevision` と同じ列）。lease の identity は、receipt に依らず置き場の path から作る（revision は directory の名前、target は `StandaloneWindows64-Player`、path は `<entry>/content`）。
+- **cache root の path:** lease の path の key は文字列で作るので、I1 の process をまたぐ保証は、同じ cache root を同じ path の文字列（`Path.GetFullPath` の後、大小文字を除く）で開いた process の間で成り立つ。8.3 の短い名前や別の alias で同じ実体を開いた process の間の排他は、今の追い出しと同じく保証しない（§2.5 の A1-15）。
+
+### 2.2 進める最低条件
+
+**不変条件**（起きてはいけないこと）:
+
+- **I1 使用中の entry を消さない。** 登録・読み・取得の lease を持つ entry（別の process の lease を含む）は、sweep・取得の中の修理・`Clear`・`Verify` のどれでも installed から消えない。結果は `DeferredBusy`。
+  - 崩しうる既存の経路: (a) 隔離の lease を receipt の値で作ると、壊れた receipt の自己申告で別の identity の lease を取り、登録中の entry を消しうる（今の `DeleteRevision` は receipt の値で lease を取る）。(b) 隔離の lease の identity（directory の名前）と、登録が使った identity の大小文字が違うと identity の key が別になる。path の key（大文字にした絶対 path）が同じなので排他は効く、と読んだ（`RevisionProcessLease.cs:56`）。(c) `staging/` を印に依らず消すと、別の process の install の途中の staging を消しうる。install は staging を transaction の区間の中でだけ作り（`ContentInstaller.cs:43`〜`:130`）、sweep も transaction の中で走るので、同時には在りえない、と読んだ。(d) `tombstone/` を lease 無しで消すと、tombstone の中の file を誰かが使っていれば壊す。tombstone の path は登録できない（`InstalledRevisionVerifier.IsPublishedRoot` は `installed/<set>/<revision>` の形だけを通す）ので、登録・読みの lease の対象にならない、と読んだ。(e) 取得の修理が lease の取れない entry を、lease 無しで消す・別の場所へ動かす。
+  - 探索した境界: `ContentRevisionGate`（`AcquireRead`・`TryAcquireDelete`・`Reserve`）、`RevisionProcessLease` の key、`ContentInstaller` の transaction の区間、`InstalledRevisionVerifier.IsPublishedRoot`、`ContentCacheStore` の削除の経路（`MakeRoom`・`DeleteRevision`・`CleanupStaging`・`CleanupTombstones`）。
+  - 範囲の外（§2.1 の「cache root の path」）: 同じ実体を 8.3 の短い名前と長い名前の別々の cache root として開いた 2 つの process（A2 の反証レビューが順序を示した）。`Path.GetFullPath` は短い名前を展開しないので path の key が別になる。今の追い出し（`MakeRoom`）も同じ key で lease を取るので、このスライスが作る穴ではない。
+  - 未確認: 1 つの process の中で、登録の経路と cache の経路が同じ root を違う文字列で組み立てる経路（どちらも host が渡す cache root の絶対 path から組み立てる、と読んだが網羅していない）。
+- **I2 検証していない bytes を登録に渡さない。** 隔離と取り直しの間に書き換えられた entry を、登録は今どおり拒む。
+  - 崩しうる既存の経路: (a) 修理の後の取得の結果（`Acquired`）を、登録が再検証の代わりに使う。今の登録は予約の中で再検証する（`ContentDirectorySession`・`ContentUnitStartup`）。このスライスはその経路を変えない。(b) 再利用の検証の 2 回の hash を 1 回にする時に、0 回にする（検証の結果を返さずに manifest だけを読む）。
+  - 探索した境界: `ContentCacheStore.ValidateInstalled`、`InstalledRevisionVerifier`、`ContentUnitAcquisition.VerifyInstalledSet`（登録の前の検証の入口として名前だけ確かめた）。
+  - 未確認: 登録の予約の中の再検証の全ての呼び手（このスライスは変えないので、名前の確認に留めた）。
+- **I3 一時的な読みの失敗と、別の版の OSM が書いた物で、有効な entry を消さない。** 有効な entry の receipt・manifest・content の読みが一時的に失敗しても（共有違反、access denied、取消）、receipt の `version` が 2 以上・`target` が今の値でなくても、その entry は sweep・修理・`Verify` で消えない。
+  - 崩しうる既存の経路: (a) `ReadJson` が I/O を `InvalidManifest` に包む（`ContentDeliveryFiles.cs:108`）ので、包みを見て破損とすると共有違反で消える。(b) `InspectUnsafe` が `ContentDeliveryException` を全て `CorruptPaths` に入れる（`ContentCacheStore.cs:157`）。(c) `NormalizeFailures` が「file が無い」と「共有違反」を同じ `IoFailure` にする。(d) `ValidateReceipt` が `version != 1` と未知の target を `InvalidManifest` にする（`:440`）。(e) `VerifyTree` の列挙・hash の open の失敗が `IOException` のまま上がる。(f) `MeasureTree` の reparse point の検出が `InstallConflict` を、`VerifyTree` の検出が `IntegrityMismatch` を投げる（どちらも包んだ code だけを見ると破損に読める）。(g) `OperationCanceledException`・`UnauthorizedAccessException` が `ContentDeliveryException` の inner に包まれて上がる（`Execute`・`NormalizeFailures`・installer の catch）。(h) 「file が無い」の例外が、別の process の途中の操作による一時的な消失である。(i) 後で足された `ContentDeliveryFailureCode` の値。
+  - 探索した境界: `ContentDeliveryFiles.ReadJson`・`VerifyTree`・`Sha256`、`InstalledRevisionVerifier.ReadVerifiedManifest`・`NormalizeFailures`、`ContentCacheStore.InspectUnsafe`・`ValidateReceipt`・`ReadPinFile`・`MeasureTree`。
+  - 未確認: 取消（`OperationCanceledException`）が `VerifyTree` の中から上がる経路（今の `VerifyTree` は token を受けない）。
+- **I4 identity の衝突を置き換えない。** 同じ revision の名前で digest が違い、receipt がそれ自身として正しい entry は、取得の修理で消えず、取得は今どおり `ArrivalDigestConflict` で終わる。
+  - 崩しうる既存の経路: (a) installer の `Directory.Exists(final)` の枝は、要求の digest で `Verify` を呼ぶ。receipt の digest が違えば `IntegrityMismatch` を投げる（`InstalledRevisionVerifier.cs:78`〜`:83`。同じ code に `version` と target の不一致もまとまる）。これを「確定した破損」と読むと、別の checkout の有効な pin を消す。(b) 到着点の観測で、receipt の digest を読む前に再検証を走らせる。(c) sweep (3) が receipt の digest を期待の値と比べる。
+  - 探索した境界: `ContentAcquisition.ObserveArrival`、`ContentInstaller.InstallCore`、sweep の (3) の判定（receipt の構文と置き場だけを見る）。
+  - 未確認: なし。
+- **I5 先読みの確保は installed を消さない。** 先読みの取得（`Evict = false`）は、壊れた entry を含めて installed の content を 1 つも消さず、隔離もしない。壊れた対象に当たった先読みは諦める（S4-4b-6 の契約が文字どおり成り立つ）。
+  - 崩しうる既存の経路: (a) `MakeRoom(evict: false)` が sweep の (3)(4)(5) を走らせる。(b) 取得の調停が `Evict` を見ずに修理へ進む。(c) installer の修理の枝が `Evict` を見ない。(d) 先読みが写し（`WriteRevisionIndex`・`WriteUnitRecords`）を書けば、その `MakeRoom` は既定の `evict: true` で走る。今の先読みは写しを書かない、と読んだ（現況の「先読みの経路」）。
+  - 探索した境界: `ContentUnitSupply.RunPrefetchAsync` → `ContentUnitAcquisition.AcquireLeasedAsync` → `ContentAcquisition` → `ContentInstaller` → `EnsureCapacityUnsafe`。写しを書く 2 つの関数の呼び手。
+  - 未確認: なし。
+- **I6 返した容量に、物理に消えていない bytes を数えない。** 消せなかった物（tombstone へ rename しただけの物を含む）は使用量に数え続ける。確保の判定は、削除の後に実の bytes を数え直した値で行う。
+  - 崩しうる既存の経路: (a) 削除の結果の件数や entry の `Bytes` から空きを足し算する。今は削除のたびに `MeasureManagedBytes` を数え直す（`:264`）。(b) 修理で隔離した後の予約を、隔離の前に数えた使用量で行う。(c) sweep の結果を「消した」と数えて `GarbageBytes` を 0 と報告する。
+  - 探索した境界: `MakeRoom`、`MeasureManagedBytes`、installer の予約の順。
+  - 未確認: なし。
+- **I7 どこで落ちても、次の sweep が一貫した状態へ寄せる。** install・削除・隔離・sweep・写しの書き込みの列のどの切れ目で process が落ちても、障害が無ければ次の sweep の後に S1〜S3 が成り立つ（一貫した状態とは、この 3 つの観測値が成り立つことを指す）。sweep の 1 つの段の失敗は、後の段を止めない。
+  - 崩しうる既存の経路（切れ目ごと）: install（staging の directory を作った後・印の前、印の後・file の途中、receipt の後・rename の前）、削除（tombstone の directory を作った後・印の前、印の後・rename の前、rename の後・payload の削除の途中、payload の削除の後・印の削除の前）、写しの書き込み（`*.tmp` を書いた後・Replace の前）、`known-good.json` の書き込み（同じ）、最後の単位の追い出しの後・写しの削除の前。
+  - 探索した境界: `ContentInstaller.InstallCore`、`ContentCacheStore.DeleteRevision`・`DeleteTombstone`・`MarkKnownGood`、`ContentCacheStore.Units.cs` の `WriteRevisionIndex`・`WriteUnitRecords`・`RemoveRevisionIndexIfLastUnitUnsafe`。
+  - 未確認: NTFS の rename の途中の電源断（rename は 1 点と仮定する）。
+
+**成立条件**（起きなければならないこと）。壊れの種類（以下 T）は次の 12 個: T1 印の在る staging、T2 印の無い staging、T3 印の読める tombstone、T4 印の読めない tombstone、T5 receipt の無い entry、T6 構文の壊れた receipt、T7 別の identity を指す receipt、T8 content の file が消えた entry、T9 content の file が変わった entry、T10 installed の単位が 0 の revision の索引の写しと単位の記録の写し、T11 中身の壊れた `known-good.json`、T12 `indexes/`・`control/` に残った `*.tmp`。「障害が無い時」は、取得元に届き、実の容量が足り、lease と OS が削除を拒まない時を指す。
+
+- **S1 関係の無い取得を止めない。** どの T を入れた cache でも、関係の無い revision の取得が、残りの予算に入る限り `Acquired` になる。
+- **S2 壊れた revision 自身が 1 回の取得で直る。** 障害が無い時、T5〜T9 の entry の revision の取得が、利用者の操作なしに 1 回の呼び出しで `Acquired` になり、その結果の entry が登録の前の検証（`ValidateInstalled`）を通る。T3・T4 の tombstone が元にした revision と、T10 の写しの revision の取得も 1 回で `Acquired` になる（残った tombstone が取り直しを拒まない）。
+- **S3 1 回の片付けでごみが残らない。** 障害が無い時、T1〜T7・T10〜T12 は 1 回の sweep の後、T8・T9 は 1 回の `Verify` の後（sweep は hash しないので content の破損を見つけない。取得の中で見つかれば S2 が直す）、`Inspect` の `GarbageBytes` が 0 で、`UsedBytes` が有効な entry の bytes と、installed の単位を持つ revision の写しの bytes の和に等しい。
+- **S4 障害の時は残りを報告し、障害が去れば片付く。** 削除の lease を別の process が持つ時・物理の削除が失敗する時は、消せなかった物を結果（`DeferredBusy`・`DeleteFailed`）に残し、その bytes を `UsedBytes`・`GarbageBytes` に数え続ける。障害を取り除いた後の次の sweep で S3 が成り立つ。
+- **S5 明示の操作。** `Clear` は使用中の entry を除いて installed・staging・tombstone・写しを全て消し、使用中の entry と、その revision の写しを残して `DeferredBusy` を返す。`Verify` は全ての installed の entry をそれ自身の receipt の digest で全 hash し、確定した破損を隔離し、entry ごとに `Valid`・`Quarantined`・`DeferredBusy`・`Undetermined`・`Foreign`・`DeleteFailed` を返す。どちらも取消を受け、取消の後に手を付けていない entry は消さず `Undetermined` で返す。片付けを走らせた操作（容量の確保・`Clear`・`Verify`）の後、`Inspect` の `LastSweep` がその時刻と結果を返す。
+- **S6 実機。** SampleGame の単位の revision（`spring-full`）で、cache に入った `Season_Spring` の単位の content の file を 1 つ消してから Play ボタンを押し、操作なしに季節に入る。その要求の取得が `Season_Spring` の単位を取り直す。
+
+### 2.3 受け入れ条件
+
+AC の「test」は Phase B が書く EditMode の test（完全名は §5 の表）。期待は製品の method で算出せず、fixture が書いた bytes と、fixture が知る大きさから決める。
+
+| AC | 条件 | 検証する条件 | 合格例 / 不合格例 |
+|---|---|---|---|
+| AC1 | T1〜T12 のそれぞれを入れた cache（どの case にも、壊れていない・lease の無い・今回の取得と関係の無い正常な entry を 1 つ置く）で、関係の無い revision の取得が `Acquired`。T6・T7・T11 で `InstallConflict` を投げない。取得の前後で正常な entry の receipt と content の bytes が同じ | S1 | 不合格: 壊れた receipt で今どおり `InstallConflict`（今の `CorruptReceipt_StopsEviction…` の期待）。関係の無い正常な entry まで消す |
+| AC2 | 壊れを入れた後、その revision への最初の取得の呼び出し（`ContentAcquisition.AcquireAsync` の 1 回。間に他の取得・sweep を挟まない。内部の取り直しは 1 回まで）で、T5〜T9 は `Acquired`、結果の entry が `ValidateInstalled` を通り、content の bytes が取得元の bytes と同じ。結果の `Repaired` が真で、`Diagnostics` に隔離の 1 行がある。T3・T4・T10 の revision の最初の取得も `Acquired` | S2 | 不合格: 2 回目の取得で初めて直る。`AlreadyInstalled` を返す（壊れを見ない） |
+| AC3 | T1〜T7・T10〜T12 で 1 回の sweep（`Evict(long.MaxValue)` の 1 回）の後、T8・T9 で 1 回の `Verify` の後、`GarbageBytes == 0` かつ `UsedBytes` が fixture の数えた有効な bytes（AC1 の正常な entry を含む）に等しく、正常な entry の receipt と content の bytes が sweep の前と同じ。T11・T12 の `control/` の物は file が無くなる | S3 | 不合格: rename した tombstone の分を引いて 0 と報告する（AC4 が殺す）。正常な entry も隔離して `UsedBytes` を合わせる |
+| AC4 | (a) 削除の lease を別の process（子 process で `RevisionProcessLease` の read を持つ）が持つ T5〜T7 の entry と、(b) 物理の削除が失敗する（read-only の file）T3・T5 で、sweep の結果に `DeferredBusy` / `DeleteFailed` があり、`UsedBytes`・`GarbageBytes` がその bytes を含む。(c) read-only の `control/*.tmp` は `Area = Control` の `DeleteFailed` で返り、取得は失敗しない。障害を外した後の次の sweep で AC3 の値になる。(d) sweep の 1 つの段の失敗（(b)）の後も、後の段（staging・写し・control）が片付く | S4、I6、I7 | 不合格: tombstone へ rename した時点で `GarbageBytes` から引く。1 つの段の失敗で後の段を止める |
+| AC5 | 登録の lease（`ContentRevisionGate.Reserve`）・読みの lease・別の process の lease を持つ entry を、壊れ（T6・T8）を入れて sweep・取得・`Clear`・`Verify` に当てても、directory が installed に残る。`Clear` と `Verify` の結果は `DeferredBusy` | I1、S5 | 不合格: 壊れた receipt の自己申告（別の revision の名前）で lease を取って消す |
+| AC6 | 取得の修理の中で、隔離の後・install の前に別の手で content を書き換えた entry（test の hook）を、登録の前の検証が拒む。`ValidateInstalled` は content の 1 byte を変えた entry を拒み、1 回の呼び出しで `VerifyTree` を 1 回だけ走らせる（test の hook で数える） | I2 | 不合格: 0 回（検証を飛ばす）か 2 回 |
+| AC7 | (a) 有効な entry の receipt・`transport.json`・content の file を `FileShare.None` で開いたまま sweep・取得・`Verify` を走らせても、その entry は残り、結果は `Undetermined`（取得は `ArrivalFailure`）。(b) content の下に junction（reparse point）を置いた entry も残り `Undetermined`。(c) receipt の `version` を 2 にした entry、`target` を別の値にした entry、`control/` の未知の file も、sweep・取得・`Verify` で残る（entry は `Foreign`。`Clear` では消える）。(d) `ContentCacheDamage` の単体 test で、inner に `OperationCanceledException`・`UnauthorizedAccessException`・共有違反の `IOException` を持つ `ContentDeliveryException`（code は `IntegrityMismatch`・`InvalidManifest`）が `Undetermined`、表に無い code と例外型が `Undetermined`、`FileNotFoundException` だけ（親の列挙で確かめていない）が `Undetermined` | I3 | 不合格: 共有違反の読みを破損として消す。新しい版の receipt を消す。包んだ側の code だけで確定する |
+| AC8 | 同じ revision の名前で digest の違う、正しい entry が在る時、その名前の取得は `ArrivalDigestConflict` で終わり、entry の receipt と bytes が変わらない。installer を直接呼んでも（到着点の観測を経ない）entry は残り `InstallConflict` | I4 | 不合格: installer の再検証の `IntegrityMismatch` を破損と読んで消す |
+| AC9 | 先読みの取得（`Evict = false`）を T5〜T9 の対象と、T6 の別の entry の在る cache に当てても、installed の directory の集合が変わらない。先読みは失敗し、続く要求の取得が対象を直す（`ContentUnitSupply` の経路で） | I5 | 不合格: 先読みが壊れた対象を隔離する |
+| AC10 | §2.2 の I7 の切れ目ごとに、その時点の disk の状態を fixture で明示して作る（install: staging の directory だけ・印だけ・印と file の一部・receipt まで。削除: tombstone の directory だけ・印だけ・印と rename 済みの payload・payload の一部・印だけ残った物。写し: `*.tmp` だけ・`*.tmp` と旧い写し。最後の単位の追い出しの後に写しが残った物。`known-good.json.*.tmp`）。rename の失敗は `MoveDirectory` の差し替えで作る。各 case で、次の sweep の後に AC3 の値になり、関係の無い取得が `Acquired` になる | I7 | 不合格: 印を書く前の staging が残る。receipt まで書いた staging を完成した entry と読む |
+| AC11 | `Clear` の後、使用中でない entry（`Foreign` を含む）・staging・tombstone・写しが 0 件、使用中の entry と、その revision の写しが残る。`Verify` は T8・T9 を `Quarantined`、有効な entry を `Valid` にする。取消の済んだ token を渡した `Verify`・`Clear` は entry を 1 つも消さず、全て `Undetermined` で返す | S5 | 不合格: `Clear` が使用中の entry の写しまで消し、登録中の revision の索引が読めなくなる |
+| AC12 | 実機の case E（§5 の検証経路）で、`Season_Spring` の単位の file を 1 つ消した cache から Play を押し、操作なしに季節の Stable に入る。E3 の時点で記録した Editor log の長さより後の行だけを読み、(1) `kind=Request` で `Season_Spring` を含む supply の行が `repaired=1` で、`deliveredBytes` が取得元の索引の `Season_Spring` の content の bytes に等しく、(2) `kind=Prefetch` で `Season_Spring` の行は無いか、`state=Failed` か `repaired=0`。Play の後、消した file が取得元と同じ SHA-256 で在る | S6、I5 | 不合格: 季節に入れない（今の `ArrivalFailure`）。先読みが直して要求の `repaired=0`。E2 の行を E4 の証拠に使う |
+| AC13 | SampleGame の候補の選択で、pin がある時に `Inspect` が失敗すると、理由の文に pin の行（`ContentPinRead.Describe()`）が入る | 上位の計画 §6.3 の移送の入力 | 不合格: 今どおり「cannot be read」だけ |
+| AC14 | sweep を走らせた操作の後、`Inspect().LastSweep` の UTC がその操作の前後の時刻の間にあり、結果の件数がその操作の返した結果の件数に等しい。中身の壊れた `last-sweep.json`（確定した破損）は次の sweep が消して書き直し、書けない（read-only の）`last-sweep.json` でも sweep と取得は失敗しない | S5、I7 | 不合格: 記録が書けないと取得が失敗する。`LastSweep` が前の操作の値のまま |
+
+誤った実装が GO になる反例と、それを殺す AC: 壊れた entry を見ないで S1 を通す（AC2・AC3）。使用中を含めて全部消して S3 を通す（AC5）。読めなかった物を全て破損として消して S2 を通す（AC7）。rename の時点で容量を返したと数える（AC4）。修理を installer の再検証の失敗全般に掛ける（AC8）。先読みにも修理を掛ける（AC9）。再利用の検証の重複を除く時に検証を消す（AC6）。新しい版の OSM の receipt を壊れとして消す（AC7）。隔離の lease を壊れた receipt の値で作る（AC5）。今回の取得と関係の無い正常な entry を消す（AC1・AC3）。reparse point・取消・包んだ例外を破損と読む（AC7）。sweep の 1 つの段の失敗で残りの段を止める（AC4）。実機で先読みが直す・前の Play の log を拾う（AC12）。
+
+### 2.4 ここでは答えない問いと所有する後続スライス
+
+- 追い出しの順（根・最終利用・投機の印）、`known-good.json` を根に作り替えること、予算の置き場、合間の回収（`Trim`）、先読みの保証の置き換え（S4-4b-6 の I2）と組の途中の失敗の片付け: S4-3c-3（`CONTENT_CACHE_STRATEGY.md` §6.1）。
+- 検証の省略（指紋）と費用の測定: S4-3c-4（同）。
+- cache root の lock を狭めること、取得の途中でも読める観測の読み、別の process との競りの保証、`Verify` の全 hash の間も他の取得を止めない形（entry ごとの区間）: lock を狭める行（S4-4b-10 の前提。同 §6.1）。
+- 同じ cache root を別の path の文字列（8.3 の短い名前、alias）で開いた process の間の lease の同一（cache root の実体を一意に表す path を求め、lease の key に使うこと）: 同じく lock を狭める行（別の process との競りの入力。A2 の反証レビューが示した順序を渡す。今の追い出しにも同じ穴がある）。
+- UI と明示の操作の menu、隔離と回収の log の 1 行の形の整理: S5（同 §9.3）。
+- 索引の写しの path の規則の重複（U11 の (ay)・(an)）: 今の受領先のまま（同 §6.3）。
+
+### 2.5 担当が決めた設計（A1）
+
+上位の計画 §13 の「S4-3c-2 の A1 へ渡す入力」と §12 の未確認に答える。どれも D-1 の採用の範囲の中の技術的判断である。
+
+- **A1-1 破損の判定を 1 か所の policy にする。** internal の `ContentCacheDamage`（新しい file）が、(a) 例外（inner を辿る）を `Confirmed`・`Undetermined` に分け、(b) receipt の値を置き場の path と任意の期待の digest に照らして `Valid`・`Confirmed`・`Foreign`・`IdentityCollision` に分け、(c) `control/` の記録の読みを `Valid`・`Confirmed`・`Undetermined`・`Foreign` に分ける。今 receipt を判定している `ContentCacheStore.ValidateReceipt`・verifier の receipt の照合（`InstalledRevisionVerifier.cs:78`〜`:83`）・`ReadPinFile` は、この分類を使う形に変える（verifier は receipt の不一致を `IntegrityMismatch` にまとめず、衝突・別の版・破損を分けて投げる。§5 の表の `IntegrityMismatch → Confirmed` は content の検証の段の失敗に限る）。判定の材料にするため、`ContentDeliveryFiles.ReadJson` は I/O の失敗を `IoFailure`（inner に元の例外）で、構文と欄の誤りを `InvalidManifest` で投げ分ける。`NormalizeFailures` も inner を保つ。「無い」の確定は親の列挙で確かめる（§2.1）。今の code との対応: `CorruptOrUnverified` を `ConfirmedCorrupt` と `Unverified` に分ける。`CacheUnreadable` は `Undetermined` のまま。`DifferentDigest` は identity の衝突のまま。
+- **A1-2 削除の lease は path から同定する。** 隔離は lease の identity を置き場の path から作る（§2.1）。store が受ける target は 1 つだけなので、有効な entry の lease と同じ key になる。directory の名前が `ContentManifestValidation.Segment` を通らない entry と、`installed/<set>` の直下の file など、同定できない物は消さずに `Undetermined` で返す（`GarbageBytes` に数える）。
+- **A1-3 判定と隔離は store の 2 つの internal の関数に置き、どちらも transaction の中で呼ぶ。** `ClassifyInstalledUnsafe(set, revision, expectedDigest?)` が 1 つの entry を `Valid`（検証済みの manifest を返す）・`Confirmed`・`Undetermined`・`Foreign`・`IdentityCollision` に分け、`QuarantineUnsafe(entryPath, reason)` が隔離する（§2.1）。呼び手は 4 つ: sweep の (3)（期待の digest なし。hash しない構造の判定だけ）、`Verify`（期待なし。それ自身の receipt の digest で全 hash）、`Clear`（判定せず消す）、installer の `Directory.Exists(final)` の枝（期待の digest あり）。installer は orchestration だけを持つ: `Valid` なら今どおり `AlreadyInstalled`、`Confirmed` かつ `request.Evict` が真なら隔離して同じ transaction の中で install へ進み、`IdentityCollision` なら今どおり `InstallConflict`（I4）、それ以外は今どおり失敗。調停の到着点の観測も `ValidateInstalled` を通して同じ判定を使い、`ConfirmedCorrupt` かつ `Evict` が真の時だけ段 3 へ進む（`ForArrival` が観測と `Evict` を受ける）。観測は隔離しない（観測と隔離の間の lock の無い窓で判定を使わない）。修理は 1 回の取得に 1 回で、取り直しの失敗は今の段 3 の規則で終える。S4-3c-4 が検証を省く時に触るのは `ClassifyInstalledUnsafe` の 1 か所になる。
+- **A1-4 `Evict` を「installed を変えてよいか」の 1 つの switch にする。** internal の `Evict` が偽の取得（先読み）は、追い出し・sweep の (3)(4)(5)・修理のどれもしない。`known-good.json` も読まない（何も消さないので要らない）。壊れた receipt でも投げない。
+- **A1-5 staging と tombstone は置き場の所有で消す。** root の包含と reparse point の検査を通れば、印の有無で分けない。印の読める tombstone は今どおり元の path の削除の lease を取ってから消し、印の読めない tombstone は lease 無しで消す（I1 の (d)）。tombstone の印の検証から digest の必須を外す（隔離した entry の digest は分からないことがある）。撤去の条件: lock を狭める行が install の transaction を外す時に、staging の生存の lock に置き換える（上位の計画 §6.2）。
+- **A1-6 `RejectRequestedTombstone` を外す。** 残った tombstone は `tombstone/<guid>` に在り、元の `installed/` の path とは別の置き場なので、同じ identity を取り直しても bytes が混ざらない。tombstone の片付けが取る lease は元の path なので、取り直した entry が登録中なら片付けが `DeferredBusy` で待つ（tombstone の中だけを消すので、取り直した entry には触れない）。規則を残すと、物理の削除が失敗した 1 つの tombstone がその identity の取り直しを止め続ける（G3）。
+- **A1-7 再利用の検証は 1 回の hash。** `InstalledRevisionVerifier` に、検証の結果と読んだ manifest の組を返す internal の overload を足し、`ClassifyInstalledUnsafe`（と `ValidateInstalledUnsafe`）はそれを使う。`VerifiedInstalledRevision` の形は変えない（起動と session が保持する値に file の一覧を乗せない）。`ReadValidatedManifestInsideLease` の他の呼び手は変えない。
+- **A1-8 `known-good.json` の読みで止めない。** 読み手（`ReadPinFile`）は A1-1 (c) の分類を返し、sweep の (5) はそれを使うだけにする（判定を 2 か所に書かない）。確定した破損は sweep の (5) が消し、判定できない・別の版の時は消さずにその回の保護を空として扱う（製品の書き手が無く、根への作り替えは S4-3c-3）。S4-3c-3 が `control/` に記録を足す時も、読み手が分類を返す同じ形にする。
+- **A1-9 写しのごみ。** sweep の (4) は `indexes/<set>/` の下で、installed の単位が 0 の revision の `<revision>.json` と `<revision>.units`、と全ての `*.tmp` を消す。単位でない revision（目的 build）の写しは今は無いので対象外の形は作らない。
+- **A1-10 公開の口**（型と欄の全て。§3 の公開面と同じ）:
+  - `ContentCacheStore.Clear(CancellationToken)` → `IReadOnlyList<ContentDeleteResult>`、`ContentCacheStore.Verify(CancellationToken)` → `IReadOnlyList<ContentVerifyResult>`。どちらも transaction を操作の全体で持つ（その間の他の取得は `Busy`。13 章に S5 の制約として書く）。取消は entry の間で見る。
+  - `ContentDeleteStatus` の末尾に `Undetermined`・`Foreign` を足す（既存の値の順を変えない）。
+  - `ContentDeleteResult` に `Area`（新しい public の enum `ContentCacheArea`: `Installed`・`Staging`・`Tombstone`・`Index`・`Control`）、`ContentSet`（無ければ空）、`Path`（root からの相対 path）を足す。`Key` は今の意味（revision の名前か directory）のまま残す。
+  - 新しい public の型 `ContentVerifyResult`（`ContentSet`・`Revision`・`Path`・`Status`・`Reason`）と enum `ContentVerifyStatus`（`Valid`・`Quarantined`・`DeferredBusy`・`Undetermined`・`Foreign`・`DeleteFailed`）。
+  - `ContentCacheSnapshot` に `UnverifiedPaths`（判定できない）、`ForeignPaths`（別の版）、`UsedBytes`、`GarbageBytes`、`LastSweep`（新しい public の型 `ContentCacheSweepRecord`: `Utc` と `Results`（`IReadOnlyList<ContentDeleteResult>`）。記録が無い・読めない時は null）を足し、`CorruptPaths` は確定した破損だけにする。
+  - `ContentAcquisitionResult` に `Repaired`（bool）を足す。
+  - `Evict`・`MarkKnownGood`・`Inspect` の形は変えない（`Evict` は sweep を含む）。sweep を単独で呼ぶ public の口は作らない（呼び手が無い。合間の回収は S4-3c-3 の `Trim`）。
+- **A1-11 最後の sweep の結果は `control/last-sweep.json` に置く。** 失っても作り直せる写しで、書けなくても sweep と取得を失敗にしない。`Inspect` が読み、確定した破損なら sweep の (5) が消す。
+- **A1-12 取得の途中でも読める観測の読みは足さない。** lock を取らずに読む値の一貫性は、lock を狭める行が install の区間を変える時に一緒に決める方が、2 度作らずに済む。それまで `Inspect` が取得の間に `Busy` になりうることを S5 の制約として 13 章に書く。
+- **A1-13 log。** Runtime の store は logger を持たないので、隔離は結果（`ContentDeleteResult`、取得の `Diagnostics` の 1 行と `Repaired`）で返す。単位の供給の終わりの log の 1 行（`[ContentUnits] supply …`）に `repaired=<組の中の修理した単位の数>` を足す（既存の log の行に欄を 1 つ足すだけで、新しい log を作らない）。
+- **A1-14 SampleGame の理由の文。** `PlayEntryCandidates.Select` の `Inspect` の失敗の文に、pin がある時は `pinned.Describe()` を前に付ける。`ResolvePlayerBase` は pin を受けないので変えない。`CorruptPaths` に加えて、set の下の `UnverifiedPaths` を「Unreadable receipt: …」、`ForeignPaths` を「Receipt from another OSM version: …」の行として理由に足す。
+- **A1-15 cache root の path の alias は扱わない。** 8.3 の短い名前などで同じ実体を別の cache root として開いた process の間の lease の同一は、今の追い出しにも在る穴で、このスライスの変更が作る物ではない。直すには cache root の実体の path（`GetFinalPathNameByHandle` など）を lease の key に使う変更が要り、登録・読み・削除の全ての lease の key を変える（lock と process の調停の設計）。lock を狭める行の「別の process との競り」の入力へ送り、I1 の範囲を §2.1 の「cache root の path」と書く。保証を今より弱めるものではない（今も同じ key で追い出す）。
+- **A1-16 file の分け方。** 自動の片付け（sweep・判定・隔離・`last-sweep.json`）は `ContentCacheStore.Sweep.cs`、明示の操作（`Clear`・`Verify`）は `ContentCacheStore.Maintenance.cs` の partial に置く。前者は S4-3c-3 の `Trim` と保持の規則で、後者は S5 の menu・取消・進捗で変わる。
+
+- スライス分割の判断: 検討の契機は「独立した変更理由の混在」。片付け（sweep）・取得の修理・明示の口（`Clear`・`Verify`・状態）・再利用の検証の重複の除去・SampleGame の理由の文が入る。片付けと修理と明示の口は「何を消してよいか」の 1 つの判断（§2.1 の破損の区別）を共有し、分けると同じ判断を 2 つのスライスが別々に凍結する。重複の除去は修理と同じ枝（`ValidateInstalled`）を書き換えるので、上位の計画が同じスライスに置いた。SampleGame の文は 1 行で、cache が読めない時の利用者への説明という同じ変更理由。高リスクで独立に失敗しうる未知は、実機の case E の 1 つ（既存の S4-4b-6 の driver の写しで、操作の経路は既知）。**分割しない。**
+
+- 判定定義: GO は、§2.2 の I1〜I7・S1〜S6 の全てが §2.3 の AC で示され（§5 の表の test が XML に在って `Passed`）、判定必須テストが通り、実機の case E の観測が AC12 の値に合う時。表の test が XML に無い・`Passed` でない AC は証拠不足で NO-GO。§5 の誤った実装の patch を当てた時に名指しの test が赤にならなければ、その AC は示されていない（NO-GO）。
+- 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
+- A3 後の例外承認: なし
+- 決定記録: なし
+- 本文へ転記した実装制約:
+  - Unity 側の C# で `record` を使わない。新規・編集する `.cs` の先頭に `#nullable enable` を置く。
+  - 破棄されうる `UnityEngine.Object` に `?.`・`??`・`is null` を使わない（このスライスの code は Unity の object を扱わない見込み）。
+  - test で `Task.Delay`・`Thread.Sleep` を使わない。順序は hook と signal で作る。
+  - 依存は Game → Framework の一方向。asmdef の参照を足さない（このスライスの変更は既存の asmdef の中で閉じる）。公開 API のログは `ILogger<T>` だが、このスライスは log の抽象を足さない（A1-13）。
+  - `SceneState` に触れない。Update の登録に触れない。
+  - path は `tools/path-budget.json`（repo 相対 150 文字）に従う。新しい file の path は既存の `Distribution/` の中に置く。
+  - `Editor` の code を Runtime の asmdef に置かない（SampleGame の probe は `DependOnAll/Editor` の中）。
+- 未決事項: なし
+
+## 3. 責務マップ
+
+| file | 責務 | 変更理由 | 所有・寿命 | 依存 | 公開面 | テスト境界 | 現在行数 → 予想 |
+|---|---|---|---|---|---|---|---|
+| `Runtime/BuildContent/Distribution/ContentCacheDamage.cs`（新規） | 例外（inner を辿る）・receipt の値・`control/` の記録の読みを分類する policy（A1-1） | 何を壊れと確定してよいか | 状態なし（static） | `ContentDeliveryException`、`ContentInstallReceipt`、`System.IO` の例外型 | internal | Unity なしの純粋な単体 test（例外と receipt の表） | 0 → 130 |
+| `Runtime/BuildContent/Distribution/ContentCacheStore.Sweep.cs`（新規、partial） | sweep の (1)〜(5)、`ClassifyInstalledUnsafe`、`QuarantineUnsafe`（path から同定する隔離）、`last-sweep.json` | 自動で何を片付けてよいか・どう片付けるか | cache root（store の `_root`）。transaction の中だけ | `ContentCacheDamage`、`ContentRevisionGate`、`InstalledRevisionVerifier` | internal | 一時 directory の EditMode test | 0 → 280 |
+| `Runtime/BuildContent/Distribution/ContentCacheStore.Maintenance.cs`（新規、partial） | `Clear`・`Verify`（取消を受ける） | 明示の操作の形（S5 の menu・取消・進捗） | 同上 | Sweep の internal の関数 | public: `Clear(CancellationToken)`・`Verify(CancellationToken)` | 同上 | 0 → 120 |
+| `Runtime/BuildContent/Distribution/ContentCacheStore.cs` | 容量の確保（`MakeRoom`）、観測（`Inspect`）、`MarkKnownGood`、結果の型 | 容量の確保の規則と、観測の値 | 同上 | 上と同じ | A1-10 の型と欄の全て: `ContentDeleteStatus`（`Undetermined`・`Foreign`）、`ContentDeleteResult`（`Area`・`ContentSet`・`Path`）、`ContentCacheArea`、`ContentVerifyResult`、`ContentVerifyStatus`、`ContentCacheSweepRecord`、`ContentCacheSnapshot`（`UnverifiedPaths`・`ForeignPaths`・`UsedBytes`・`GarbageBytes`・`LastSweep`） | 同上 | 476 → 470（掃除の code を Sweep へ移し、型を足す） |
+| `Runtime/BuildContent/Distribution/ContentCacheStore.Units.cs` | 写しの読み書き | 変えない（sweep の (4) が写しの置き場の関数を使うだけ） | — | — | — | — | 173 → 173 |
+| `Runtime/BuildContent/Distribution/ContentInstaller.cs` | 1 回の install。`Directory.Exists(final)` の枝は判定の結果で分ける orchestration だけ（A1-3） | install の公開 | 1 回の呼び出し | store の `ClassifyInstalledUnsafe`・`QuarantineUnsafe` | 変えない | 既存の `ContentInstallerTests` | 187 → 200 |
+| `Runtime/BuildContent/Distribution/InstalledRevisionVerifier.cs` | installed の検証。検証の結果と manifest の組を返す internal の overload（A1-7）。receipt の不一致を分類で投げ分ける | 再利用の検証の重複の除去、失敗の inner を保つ | 状態なし | `ContentCacheDamage` | internal（`VerifiedInstalledRevision` は変えない） | 既存の test | 139 → 155 |
+| `Runtime/BuildContent/Distribution/ContentDeliveryFiles.cs` | JSON の読みの失敗の code を分ける | 判定の材料 | 状態なし | — | internal。影響先: Distribution の外の呼び手（`AbstractApplicationInitializer.cs:1354`、`ContentDirectorySession.cs:148`）の例外の code が変わる（今は code で分岐しない。既存の test の期待を確かめる） | `ContentCacheDamageTests` | 155 → 160 |
+| `Runtime/BuildContent/Distribution/ContentAcquisition.cs` | 到着点の観測の分類、`Repaired` と診断 | 修理へ進む条件 | 1 回の取得 | `ContentCacheDamage` | `ContentAcquisitionResult.Repaired` | 既存の `ContentAcquisitionTests` | 372 → 395 |
+| `Runtime/BuildContent/Distribution/ContentAcquisitionRules.cs` | `ForArrival(observation, evict)` | 段の規則 | 状態なし | — | internal | `ContentAcquisitionRulesTests` | 125 → 135 |
+| `Runtime/BuildContent/Distribution/ContentAcquisitionTypes.cs` | `Repaired` の欄 | 結果の形 | — | — | public | — | 207 → 212 |
+| `Runtime/BuildContent/ContentUnitSupply.cs`・`ContentUnitSupplyRecords.cs` | 組の記録に修理の数、log の欄 | 観測の欄 | 供給の寿命 | — | internal | 既存の供給の test | 711 → 714、137 → 142 |
+| `SampleGame/DependOnAll/Editor/Build/PlayEntryCandidates.cs` | 理由の文 | 利用者への説明 | — | — | internal | `PlayEntryCandidatesTests` | 333 → 340 |
+| `SampleGame/DependOnAll/Editor/Verification/SampleGameUnitPlayProbe.cs` | 実機の case E の、cache の単位の file を 1 つ消す操作（故障の注入。class の doc に 1 文足す）と、file の SHA-256 の読み | 検証の観測と操作 | Editor の検証の間 | — | internal（eval から呼ぶ） | 実機の case だけ | 539 → 570 |
+| `tools/s43c2-cache-repair.ps1`（新規） | 実機の case E の driver | 検証の手順 | run | `tools/Harness/Scenario.psm1` | — | `-DryRun` | 0 → 380（`tools/s44b6-samplegame-prefetch.ps1` の写し） |
+| `unity/Assets/Docs/Architecture/13-resource-system.md` | 契約の文 | 契約の変更（実装と一緒に） | — | — | 公開文書 | `docs-audit` | 1083 → 1100 |
+
+- 行数の警報: `ContentCacheStore.cs` は掃除を足すと 500 を超えるので、自動の片付けを `ContentCacheStore.Sweep.cs`、明示の操作を `ContentCacheStore.Maintenance.cs` の partial に分ける。分ける理由は行数ではなく変更理由（容量の確保の規則、自動の片付けの規則、明示の操作の形は、S4-3c-3 と S5 で別々に変わる。A1-16）。同じ `_root`・transaction・lease を使い、所有と寿命が同じなので、別の class にはせず partial にする（`ContentCacheStore.Units.cs` の前例）。判定の policy（`ContentCacheDamage`）は状態を持たず、Unity なしで表で test できるので別の file にする。`ContentUnitSupply.cs`（711）と `SampleGameUnitPlayProbe.cs`（539）は既に閾値を超えているが、足すのは数行の欄と probe の 1 操作で、変更理由（供給の記録、Play の検証の観測）が既存と同じなので分けない。
+- 新しい中核ロジックの単体テスト: `ContentCacheDamage` は例外の表で、sweep は一時 directory の fixture で、Unity の Player も AssetDatabase も使わずに test できる。
+
+## 4. 実装計画
+
+- 変更対象: §3 の表の file と、test（§5）。
+- 順序:
+  1. `ContentCacheDamage` と `ReadJson`・`NormalizeFailures` の失敗の分け方、その単体 test。
+  2. `ContentCacheStore.Sweep.cs`（sweep、判定、隔離、`last-sweep.json`）と `ContentCacheStore.Maintenance.cs`（`Clear`・`Verify`）と、`MakeRoom` の前段の置き換え（`CorruptPaths` の throw と `RejectRequestedTombstone` を外し、`evict` が偽なら (1)(2) だけ）、`ReadPinFile` の扱い、`Inspect` の欄。
+  3. `InstalledRevisionVerifier.Verify` が manifest を返す形と `ValidateInstalled` の 1 回の hash。
+  4. installer の修理の枝、調停の到着点の分類と `ForArrival`、`Repaired` と診断。
+  5. 供給の記録と log の `repaired`、SampleGame の理由の文。
+  6. 既存の test の期待の更新（下の表）と新しい test。
+  7. 13 章の契約の書き換え（「破損 receipt や pin は… 削除を停止する」を新しい区別に、「tombstone は再登録できず」の後の取り直しの扱い、到着点の段（`:470` 付近）、「まだ保証しないこと」の staging・壊れた install・写しの掃除の項（`:396`・`:727`）を閉じ、`Inspect` が取得の間に `Busy` になりうることを S5 の制約として書く）。
+  8. 実機の case E の probe の操作と driver（`tools/s44b6-samplegame-prefetch.ps1` を写し、E2 の後に Play を止め、probe で単位の file を消し、E3 で Play を押し直す）。
+- 期待が変わる既存の test（上位の計画 §7 の K3）:
+
+| test | 今の期待 | 新しい期待 |
+|---|---|---|
+| `OneStarMaker.Tests.BuildContent.Distribution.ContentDeliveryFailureMatrixTests.CorruptReceipt_StopsEvictionInsteadOfBecomingADeleteCandidate` | `Evict(0)` が `InstallConflict` | 壊れた entry を隔離して `Deleted`（名前と期待を変える。AC1・AC3） |
+| `OneStarMaker.Tests.BuildContent.Distribution.ContentAcquisitionRulesTests`（`CorruptOrUnverified` → `ArrivalFailure` の case） | `End/ArrivalFailure` | `ConfirmedCorrupt` は `Evict` 真で `Proceed`・偽で `End/ArrivalFailure`、`Unverified` は `End/ArrivalFailure` |
+| `OneStarMaker.Tests.BuildContent.Distribution.ContentAcquisitionTests.CorruptReceiptOfTheTarget_IsTheCacheSide` | `ArrivalFailure` | `Acquired` と `Repaired`（AC2） |
+| `OneStarMaker.Tests.BuildContent.Distribution.ContentAcquisitionTests.CorruptKnownGood_IsTheCacheSideAndOtherOriginsAreNotTried` | `ArrivalFailure` | sweep の (5) が消して `Acquired`（AC1） |
+
+  他の既存の test が新しい規則で赤になったら、Phase B はそれが上の 4 件と同じ規則の変更（§2.1・§2.5 の決定の直接の帰結）かを確かめ、そうなら期待を直して §6 に列挙する。そうでなければ Phase A へ戻す。
+- Phase B から Phase A へ差し戻す条件: §3 に無い公開 API・状態・asmdef の参照が要る。§2.1 の区別で決まらない失敗の分類が要る（例: `ContentCacheDamage` の表に無い例外型が、隔離するか否かの答えを変える）。先読みの経路が写しを書く・修理へ進む経路が見つかる（I5 の前提が崩れる）。登録の予約の中の再検証を変えないと AC6 が成り立たない。
+- 対象外を維持する方法: `ContentEvictionPolicy` を変えない（diff に出れば違反）。`known-good.json` の形と `MarkKnownGood` を変えない。`ContentUnitSupply` の `_speculative`・`_acquireOrder` を変えない。lock の取り方（`AcquireTransaction` の区間）を変えない。
+
+## 5. テストとレビュー計画
+
+- 単体テスト: `ContentCacheDamage` の表。例外: 親の列挙で確かめた不在 → `Confirmed`、例外だけの `FileNotFoundException`・`DirectoryNotFoundException` → `Undetermined`、HResult 32・33 の `IOException`・`UnauthorizedAccessException`・その他の `IOException`・`OperationCanceledException` → `Undetermined`（`ContentDeliveryException` の inner に在っても同じ）、content の検証の段の `InvalidManifest`・`IntegrityMismatch`・`MissingFile`（inner が I/O でない） → `Confirmed`、reparse point → `Undetermined`、`Busy`・`LockUnavailable`・表に無い code と例外型 → `Undetermined`。receipt: `version` 2・未知の target → `Foreign`、`version` 0・欄の欠け・置き場の不一致 → `Confirmed`、自己一致を通り期待の digest と違う → `IdentityCollision`。`control/` の記録: 同じ規則と、未知の file 名 → `Foreign`。
+- AC と test の完全名（Phase B が書く。名前は担当が変えてよいが、表を同じ commit で更新する。表・XML に無い・`Passed` でない小項目は証拠不足）:
+
+| AC | test |
+|---|---|
+| AC1 | `OneStarMaker.Tests.BuildContent.Distribution.ContentCacheSweepTests.UnrelatedAcquisition_Succeeds`（T1〜T12 の TestCase） |
+| AC2 | `…ContentCacheRepairTests.DamagedRevision_IsAcquiredInOneCall`（T5〜T9）、`…ContentCacheRepairTests.RevisionOfLeftover_IsAcquiredInOneCall`（T3・T4・T10） |
+| AC3 | `…ContentCacheSweepTests.OneSweep_LeavesNoGarbage`（T1〜T7・T10〜T12）、`…ContentCacheMaintenanceTests.OneVerify_LeavesNoGarbage`（T8・T9） |
+| AC4 | `…ContentCacheSweepTests.HeldByAnotherProcess_IsReportedAndCountedThenSwept`、`…ContentCacheSweepTests.PhysicalDeleteFailure_IsCountedUntilNextSweep` |
+| AC5 | `…ContentCacheMaintenanceTests.LeasedEntry_SurvivesSweepRepairClearAndVerify`（登録・読み・別の process の lease × T6・T8） |
+| AC6 | `…ContentCacheRepairTests.ChangedBetweenQuarantineAndInstall_IsRejectedByValidation`、`…ContentCacheRepairTests.ValidateInstalled_HashesOnceAndRejectsAChangedByte` |
+| AC7 | `…ContentCacheSweepTests.TransientReadFailure_KeepsTheEntry`（receipt・transport・content の各 file）、`…ContentCacheSweepTests.ReparsePoint_KeepsTheEntry`、`…ContentCacheSweepTests.ForeignReceipt_KeepsTheEntryUntilClear`（`control/` の未知の file を含む）、`…ContentCacheDamageTests.WrappedAndUnknownFailures_AreUndetermined` |
+| AC8 | `…ContentCacheRepairTests.IdentityCollision_IsNotReplaced`（調停の経路と installer の直接の呼び出し） |
+| AC9 | `OneStarMaker.Tests.Editor.Build.Units.ContentUnitPrefetchTests.Prefetch_DoesNotRepairAndTheRequestDoes`、`…ContentCacheRepairTests.EvictFalse_ChangesNoInstalledEntry` |
+| AC10 | `…ContentCacheSweepTests.CrashCut_IsConvergedByNextSweep`（I7 の切れ目の TestCase） |
+| AC11 | `…ContentCacheMaintenanceTests.Clear_RemovesAllButLeased`、`…ContentCacheMaintenanceTests.Verify_QuarantinesContentDamage`、`…ContentCacheMaintenanceTests.CanceledToken_RemovesNothing` |
+| AC12 | 実機の case E（下の検証経路） |
+| AC13 | `SampleGame.Tests.Editor.Build.PlayEntryCandidatesTests.CacheUnreadableWithPin_NamesThePin` |
+| AC14 | `…ContentCacheSweepTests.LastSweep_IsRecordedAndNeverFailsTheOperation` |
+
+- 判定 C が当てる誤った実装の patch（それぞれ名指しの test が赤になることを確かめる。patch は判定 C が凍結版の本文から書く）: (P1) `ContentCacheDamage` が全ての `IoFailure` を `Confirmed` にする → AC7。(P2) 隔離の lease を receipt の値で作る → AC5。(P3) installer の修理を receipt の digest を見ずに再検証の失敗全般に掛ける → AC8。(P4) `ForArrival` が `Evict` を見ない → AC9。(P5) sweep が tombstone へ rename した時点の bytes を `GarbageBytes` から引く → AC4。(P6) `ValidateInstalled` が `VerifyTree` を呼ばない → AC6。(P7) sweep の (1) を印の在る staging だけにする → AC1・AC3（T2）。(P8) `RejectRequestedTombstone` を残す → AC2（T3・T4）。(P9) reparse point を `Confirmed` にする → AC7。(P10) inner を辿らず、包んだ側の code だけで分類する → AC7。(P11) sweep の 1 つの段の例外で残りの段を止める → AC4。(P12) sweep が今回の取得と関係の無い正常な entry も隔離する → AC1・AC3。
+- 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.BuildContent.Distribution.ContentCache|OneStarMaker.Tests.BuildContent.Distribution.ContentInstallerTests|OneStarMaker.Tests.BuildContent.Distribution.ContentDeliveryFailureMatrixTests|OneStarMaker.Tests.BuildContent.Distribution.ContentAcquisition|OneStarMaker.Tests.BuildContent.Distribution.ContentOriginGuardTests|OneStarMaker.Tests.BuildContent.Distribution.ContentUnit|OneStarMaker.Tests.BuildContent.ContentRevisionGateTests|OneStarMaker.Tests.Editor.Build.Units.ContentUnitPrefetch|OneStarMaker.Tests.Editor.Build.Units.ContentUnitDemandTests|SampleGame.Tests.Editor.Build.PlayEntryCandidatesTests|SampleGame.Tests.Editor.Build.PlayEntryAcquisitionTransactionTests`。変えた型・member を参照する既存の test を検索で足してよい（C も根拠付きで変えてよい。受け入れ条件の追加ではない）。T1 の Unity 実行は、この filter を A3 で凍結するので Phase B が流してよい。
+- 判定必須テスト: 全 EditMode 回帰（XML の failed 0、root の result `Passed`）、§5 の表の test が全て XML に在って `Passed`、誤った実装の patch P1〜P8 での名指しの test の赤（限定の filter）、実機の case E。
+- 全 EditMode 回帰の適用除外: なし
+- 統合・Unity テスト: 実機の case E だけ。
+- 操作・実行時・目視条件の検証経路（AC12）:
+  - 担当: 動作確認は Phase B の session が出口で 1 回（判定の入力にはしない）。判定 C の実行担当が GO 候補 head で 1 回。
+  - 環境・初期状態: この PC、検証用の checkout X（基盤が `<主の worktree の親>\osm-v\s43c2-X` を用意）、run ごとの空の cache root と取得元の root（基盤の外部 root）。pin の file は置かない。
+  - 操作（driver `tools/s43c2-cache-repair.ps1`。case の列）: `E1` batch の Unity で `SampleGameUnitReleaseBatch.Run`（`spring-full`）を呼び、取得元へ単位の revision を出す（S4-4b-6 と同じ）。`E2E5` 窓のある Editor で、(E2) 空の cache から Play ボタンを押して Title まで進め、先読みの log が 2 行（`kind=Prefetch`）か失敗の行が出るまで待ち（上限 180 秒）、Title の開始を 1 回送って季節の Stable まで進め、ExitPlaymode で止める。(E3) probe で `installed/<set>/<revision>.u.Season_Spring/content` の下の file のうち path の順で最初の 1 つの path と SHA-256 を記録し、その file を消し、その時点の Editor log の bytes の長さを record に残す（E4 の観測はこの長さより後の行だけを読む）。(E4) もう一度 Play ボタンを押して Title まで、先読みの log を待ち、開始を 1 回送って季節の Stable まで進める。(E5) 消した path の file の在否と SHA-256 を probe で読み、記録器の全区間を退避して ExitPlaymode で止める。`Cleanup` 管理する file を戻す。
+  - 観測と合否: (1) E4 で季節の Stable の記録がある。(2) E3 で記録した長さより後の Editor log に、`kind=Request` で `Season_Spring` を含む supply の行があり、`repaired=1`、`deliveredBytes` が E1 で取得元に出た索引（`<origin>/<revision>/index.json` を driver が `ConvertFrom-Json` で読む。製品の method を使わない）の `Season_Spring` の content の bytes に等しい。(3) E5 で消した path の file が在り、SHA-256 が E3 で記録した値に等しい。(4) 同じ範囲の `kind=Prefetch` で `Season_Spring` を含む行は、無いか、`state=Failed` か `repaired=0`（先読みが直した時は (2) を証拠にしない。合否に使う）。構造・値の検査だけで、画像は使わない。
+  - 対象版・保存証拠: driver の `driver.jsonl`、`base/` の Editor log、`evidence/` の probe の JSON（E3・E5）と記録器の退避、取得元の索引の写し。判定 C の evidence bundle に入れ、C' は blind bundle で読む。
+- 未知の操作経路の疎通: 新しい操作は probe の「cache の単位の file を 1 つ消す」だけで、file の削除は Editor の C# で行う（driver に削除の code を書かない基盤の規則に従う）。Play の押し直し（1 つの Editor で Play を 2 回）は S4-4b-6 の driver が行っていない。**未確認。初回確認は Phase B の動作確認**（理由: Unity の実行が要る。担当: Phase B の session。確認地点: 動作確認の E2E5。不成立なら、E4 を Editor の再起動の後の別の case に分ける形へ driver を直す。基盤は Editor の再起動を offline test でだけ示しているので、その場合は判定 C の前に動作確認で疎通を取る）。
+- 人間の判断が必要な条件: なし
+- 高コスト証拠: なし（実機の case E は Editor の 1 run で、不可逆な操作を含まない）
+- 判定 C の照合 script の方式: なし（照合は AC12 の 4 つの観測を判定 C が原記録から読む。値の導出の規則は上の「観測と合否」のとおりで、機械向けの期待値 file を作らない）
+- 機械検査: `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`、offline の .NET テスト（CI）。
+- A0/A1 主担当・モデル・ベンダー: A0 は上位の計画（PR #254）。A1 は Anthropic（Claude Opus 5.5）。
+- 独立レビュー・証拠の監査の担当・モデル・ベンダー: 未定（Phase C の開始の時に、Phase A〜C に関与していない系列を優先して選ぶ。Phase A の A2 で使った系列は §5.1 に記録する）。
+- 独立性の推奨（別系列）を満たせない場合の記録: A2 の記録を §5.1 に書く。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+- A2 独立レビュー（3 件、2026-12-09。互いの所見は渡していない。入力版: 固定 base `1c4a4c861c32bd49c7dad5c619f405c9593f52b8` の clean な detached checkout と、HANDOFF の A1 の copy sha256 `da2960c8a7892ae834c5ae78862c8653d3daf34e7236081c2534ffb03d7c4054`。3 件とも照合を通った）:
+  - **R1 目的レビュー**（Anthropic、Claude Opus。起草と同じ model の別 session の subagent。独立性制約あり）。入力は §1 の目的と利用者の原文だけ（sha256 `d9c3cb17a3ed93a9f8f9197b47d44b8e10bf52423d614f103291efedb1b4b7be`）。続けて同じ担当に A0（`CONTENT_CACHE_STRATEGY.md` の指定の節だけ）を渡し、初稿を見ない代替構成を出させた（R1b）。目的レビューのやり直しが要る時のために、未関与の担当を 1 件残す。
+  - **R2 アーキテクチャゲート**（Anthropic、Claude Opus。同じく別 session の subagent。独立性制約あり）。
+  - **R3 不変条件の反証と、誤った実装が GO になる反例**（OpenAI、Codex CLI `gpt-5.6-luna`、effort medium。read-only の sandbox。計画対象は実装済みと仮定する枠を prompt に固定した）。
+  - 同じ系列（Anthropic）の 2 件には共通の盲点がありうる。R3 は別系列。
+- A3 統合担当・モデル: Anthropic、Claude Opus 5.5（A1 と同じ session）。
+- A3 の採否（主担当が決めた。目的・利用者の 2 欄は変えていないので、目的レビューのやり直しは要らない）:
+
+| 指摘 | 採否 | 反映先 | 理由 |
+|---|---|---|---|
+| R3-1（阻害）8.3 の短い名前で同じ cache root を開いた 2 つの process で、path の key が別になり I1 が破れる | 一部採用（範囲を明記して移送） | §2.1「cache root の path」、I1、§2.4、A1-15 | 順序は正しい。ただし今の追い出しも同じ key で lease を取るので、このスライスが作る穴ではなく、直すには全ての lease の key を変える（process の調停の設計）。I1 の範囲を書き、lock を狭める行の「別の process との競り」へ送る。保証を今より弱めない |
+| R3-2 reparse point・取消・包んだ例外・未知の code・一時的な不在が AC で閉じていない | 採用 | §2.1、I3 の (f)〜(i)、AC7 (b)(d)、§5 の単体 test、P9・P10 | 分類できない物は判定できないに倒す既定と、inner を辿る規則を書いた。不在は親の列挙で確かめる（R1b の案と同じ） |
+| R3-3 `control/` の bytes が容量の契約にあるか不明 | 採用（契約の外と明記） | §2.1「容量の対象」、AC4 (c) | 予算の数え方を変えない（`last-sweep.json` を毎回書くので、数えると既存の予算の test の値が揺れる）。消せなかった物は結果に残す |
+| R3-4 AC10 が切れ目の状態を作るか不明 | 採用 | AC10、I7 | 切れ目ごとの disk の状態を列挙し、「一貫した状態」を S1〜S3 の観測値と定義した。kill の再現ではなく状態の fixture で作る（同じ状態になるので） |
+| R3-5 関係の無い正常な entry の保持を AC が直接見ない | 採用 | AC1・AC3、P12 | |
+| R3-6 AC12 の log の範囲が曖昧で、E2 の行を E4 の証拠に使える | 採用 | AC12、§5 の検証経路 | E3 の時点の log の長さを記録し、その後だけを読む。製品の log に run の id は足さない（範囲で足りる） |
+| R3-7 AC12 が先読みの修理を合否に使わない | 採用 | AC12、§5 の検証経路 (4) | |
+| R3-8 P1〜P8 が I3・I7 の誤りを殺さない | 一部採用 | §5 の P9〜P12 | P13（短い名前）は R3-1 と同じく範囲の外 |
+| R2-F1 receipt の値の判定が 4 か所に残り、1 か所の policy でない | 採用 | A1-1、§3 | `ContentCacheDamage` が receipt の値も分類し、verifier は receipt の不一致を投げ分ける |
+| R2-F2 修理の判定が調停と installer の 2 経路にある | 採用 | A1-3、§3 | 判定を store の `ClassifyInstalledUnsafe` 1 つにし、installer は orchestration だけにした |
+| R2-F3 新しい公開型が責務マップに無い | 採用 | A1-10、§3 | |
+| R2-F4 `LastSweep` と `last-sweep.json` に AC が無い | 採用（第一案） | S5、AC14 | 観測の能力は削らない |
+| R2-F5 `Verify`・`Clear` に取消が無く、全 hash の間 transaction を持つ | 一部採用 | A1-10、S5、AC11、§2.4 | 取消を足す。transaction を entry ごとに切る形は lock を狭める行へ送り、それまでの制約を 13 章に書く |
+| R2-F6 `ContentDeleteResult.Key` の意味が混ざる | 採用 | A1-10 | `ContentSet` と `Path` を足し、`Key` は今の意味のまま残す |
+| R2-F7 `Foreign` と判定できないが公開面で区別できない | 採用 | A1-10、A1-14 | |
+| R2-F8 `Sweep.cs` に変更理由が 2 つ | 採用 | A1-16、§3 | |
+| R2-F9 `known-good.json` の判定が 2 か所、`control/` の未知の file の扱い | 採用 | A1-8、§2.1 | |
+| R2-F10 manifest を `VerifiedInstalledRevision` に持たせると寿命が変わる | 採用 | A1-7、§3 | |
+| R2-F11 `ReadJson` の code の変更の影響先 | 採用 | §3 | |
+| R2-F12 行番号の誤り | 採用 | §1、I4 | |
+| R2-F13 probe の doc | 採用 | §3 | |
+| R1 目的レビュー（保証 G1〜G10、作らない物 N1〜N10、文言の曖昧さ） | 突き合わせの結果、初稿に無い保証は無かった。N5（root の長い排他）は R2-F5 と同じ扱い。文言の曖昧さ（「半端」に他の process の取得の途中を含むか、取り直しの上限、取得元に届かない時）は、§2.1・I1 (c)・A1-3（1 回まで）・S2 の「障害が無い時」で答えている | — | 2 欄は変えない |
+| R1b 代替構成: 隔離の直前に排他の lease の下で判定をやり直す | 採用 | §2.1「隔離」 | |
+| R1b 代替構成: 判定の順（自己一致の後に期待と比べる） | 採用 | §2.1「identity の衝突」 | |
+| R1b 代替構成: sweep が file の有無と size も見る（hash はしない） | 不採用 | — | 全ての容量の確保で manifest を読み全 file を stat する費用が増える（G7）。content の破損は取得と `Verify` で足りる。費用の判断は S4-3c-4 |
+| R1b 代替構成: `Verify` の全 hash を transaction の外で行い、install の guid で照合する | 不採用（移送） | §2.4 | lock の区間を変える設計で、lock を狭める行が持つ。それまでは取消で抑える |
+| R1b 代替構成: Editor の起動の後と Play の後に sweep を走らせる | 不採用 | — | 合間の回収は S4-3c-3 の範囲（上位の計画 §4） |
+| R1b 代替構成: `evict` の bool を列挙に変える | 不採用 | — | internal の名前で、意味（A1-4）を書けば足りる |
+
+- 影響する A2 観点の再レビューの要否: 要らない。変更は指摘への直接の反映で、新しい状態・依存・公開 API の追加は R2 が求めた型の列挙と、R2-F5 の取消の引数だけである。外部計画レビューが統合案の全体を読む。
+- 照合の試行: 対象外（判定 C の照合 script を作らない）。
+
+## 6. Phase B 実装結果
+
+- 実装:
+- HANDOFF との差:
+- 未実行:
+- implementation head commit:
+- Phase B 担当・モデル・ベンダー:
+
+### 動作確認
+
+- 対象 head:
+- 条件ごとの実行担当・環境・実行したコマンド:
+- 生の観測と保存先・状態:
+- 検証経路の期待と違う観測と、B への差し戻し:
+- `未実施` の条件と理由・担当:
+
+## 7. Phase C
+
+- 種別:
+- 使用した evidence bundle の取得案内・状態:
+- 構造適合:
+- 現在の問いを阻害する findings:
+- 後続スライスへ移送する findings:
+- 実行したテストコマンドと `-Filter`、対象を選んだ理由:
+- テスト結果:
+- 判定必須のうち未実行:
+- 未確認事項:
+- 担当・モデル:
+
+## 8. Phase C'
+
+- 担当方式:
+- 状態（工程ごと）: 独立レビュー 未実施、証拠の監査 未実施
+- 種別と巡:
+- 受け取った決定記録の版:
+- 使用した blind audit bundle の取得案内・状態:
+- 確認範囲・方法:
+- 判定:
+- 現在の問いを阻害する findings:
+- 後続スライスへ移送する findings:
+- 残存リスク:
+- 監査できなかった範囲:
+- 独立性:
+- 発見 C / 判定 C 結論の事前閲覧・設計実装への関与:
+- 担当・モデル:
+
+## 9. Phase D
+
+- C / C' の突合:
+- マージ判断:
+- 必要な Evidence の保存・取得・必須内容の閲覧確認:
+- 取得案内の引渡し確認:
+- harvest:
+- 削除確認:
+- 通常の task 終了・後始末の状態と未完了事項:
