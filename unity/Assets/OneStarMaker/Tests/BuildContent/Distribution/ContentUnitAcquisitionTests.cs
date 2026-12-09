@@ -276,6 +276,239 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.Throws<ArgumentException>(() => UnitOriginFixture.Request(_indexSha, Array.Empty<string>()));
         }
 
+        // ─── 組の確認（HANDOFF S4-3c-3 の I2・A1-11） ───
+
+        private void Republish(Func<string, int>? sizeOf = null, Action<ContentRevisionIndexFile>? change = null)
+        {
+            _index = UnitOriginFixture.Publish(_origin, change, 64, sizeOf);
+            _indexSha = ContentDeliveryFiles.Sha256(_index);
+        }
+
+        // 単位の組と同じ cache に、目的 build の entry（回収の候補）を製品の取得で入れる。
+        private async Task InstallWhole(string name, int payload)
+        {
+            var digest = OriginFixture.Publish(_origin, name, new string('w', payload));
+            var result = await ContentAcquisition.AcquireAsync(_fixture.Request(new ContentPin(name, digest), 64L * 1024 * 1024),
+                new[] { OriginFixture.Accept(ContentOrigins.Directory("o1", _origin)) }, _fixture.Store(), CancellationToken.None);
+            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.Acquired), result.Reason);
+        }
+
+        private string EntryPath(string name) => Path.Combine(_fixture.CacheRoot, "installed", OriginFixture.Set, name);
+
+        private string UnitEntry(string unit) => EntryPath(UnitOriginFixture.Identity(unit));
+
+        // 供給の要求の入口（写しを置かない）。組は索引の祖先を足した登録の順で渡す。
+        private async Task<ContentUnitAcquisitionResult> AcquireLeased(string[] units, long budget)
+        {
+            var index = Index();
+            var selected = index.WithAncestors(units);
+            using var leased = await ContentUnitAcquisition.AcquireLeasedAsync(index, selected, OriginFixture.UnityVersion, 2, budget,
+                selected.Select(x => index.FindUnit(x)!.Identity).ToArray(), new[] { OriginFixture.Accept(_recording) }, _fixture.Store(),
+                CancellationToken.None, ContentAcquisitionIntent.Demand);
+            return leased.Result;
+        }
+
+        private string[] Evicted()
+            => _fixture.Store().Inspect().LastSweep!.Results
+                .Where(x => x.Area == ContentCacheArea.Installed && x.Status == ContentDeleteStatus.Deleted && x.Reason.StartsWith("Evicted", StringComparison.Ordinal))
+                .Select(x => x.Key).ToArray();
+
+        // (c) u1 相当の最初の単位は候補を 1 件回収すれば入るが、組の下限は候補を全て回収しても入らない → 追い出し 0 件、単位も入らずに失敗する。
+        // 公開の組の取得と供給の要求の両方の入口。
+        [TestCase("PublicSet")]
+        [TestCase("SupplyDemand")]
+        public async Task InfeasibleSet_EvictsNothingAndInstallsNothing(string entry)
+        {
+            Republish(name => name switch { "common" => 500, "boot" => 500, "u2" => 5000, _ => 64 });
+            await InstallWhole("c1", 600);
+            var used = ManagedBytes();
+            var c1 = TreeBytes(EntryPath("c1"));
+            var budget = used + 1000;
+            Assert.That(used + 500 + 1400 - c1, Is.LessThanOrEqualTo(budget), "前提: 最初の単位（common）は c1 を回収すれば入る");
+            Assert.That(used + 500 + 500 + 5000 - c1, Is.GreaterThan(budget), "前提: 組の下限は候補を全て回収しても入らない");
+
+            var result = entry == "PublicSet" ? await Acquire(new[] { "u2" }, budget: budget) : await AcquireLeased(new[] { "u2" }, budget);
+
+            Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.UnitFailed), result.Reason);
+            Assert.That(result.Units, Is.Empty, "単位の取得を始めていない");
+            StringAssert.Contains("BudgetUnsatisfied", result.Reason);
+            Assert.That(result.CapacityHolders.Select(x => x.Name), Does.Contain("c1"));
+            Assert.That(Evicted(), Is.Empty);
+            Assert.That(Directory.Exists(EntryPath("c1")), Is.True);
+            Assert.That(InstalledUnits(), Is.Empty);
+        }
+
+        // (e) 確定した破損の大きな entry が在る cache で、片付けの後なら入る組 → 組の確認が拒まない（確認は片付けの後の使用量で行う）。
+        [Test]
+        public async Task SetCheck_RunsAfterTheSweep()
+        {
+            await InstallWhole("rbad", 30000);
+            File.WriteAllText(Path.Combine(EntryPath("rbad"), "receipt.json"), "{ broken");
+            var damaged = TreeBytes(EntryPath("rbad"));
+            var budget = ManagedBytes() - damaged + 12000;
+            Assert.That(ManagedBytes() + 4 * 64 + _index.LongLength, Is.GreaterThan(budget), "前提: 片付けの前の使用量では入らない");
+
+            var result = await Acquire(new[] { "u1" }, budget: budget);
+
+            Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), result.Reason);
+            Assert.That(Directory.Exists(EntryPath("rbad")), Is.False, "片付けが隔離した");
+        }
+
+        // (f) 組の単位が全て正常に installed で、同じ bytes の索引の写しも在り、使用量が既に予算を超えている → 確認は拒まず、組は成功する。
+        [Test]
+        public async Task SetCheck_ReservesNothingForAFullyInstalledSet()
+        {
+            Assert.That((await Acquire(new[] { "u1" })).State, Is.EqualTo(ContentUnitAcquisitionState.Acquired));
+            var budget = ManagedBytes() - 1;
+
+            var again = await Acquire(new[] { "u1" }, budget: budget);
+            var leased = await AcquireLeased(new[] { "u1" }, budget);
+
+            Assert.That(again.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), again.Reason);
+            Assert.That(leased.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), leased.Reason);
+            Assert.That(again.Units.Select(x => x.Result.State), Is.All.EqualTo(ContentAcquisitionState.AlreadyInstalled));
+        }
+
+        // (g) 索引の予約は WriteRevisionIndex と同じ規則で、片付けの後の状態から数える。予算は「組の content の bytes だけなら候補を回収して入るが、
+        // 索引の bytes を足すと候補を全て回収しても入らない」値。(g1) 同じ bytes の写しが在る → 予約 0 で成功。(g2) 違う bytes の写し → 追い出し 0 件で失敗。
+        // (g3) その revision の最後の単位が確定した破損で、片付けが隔離して写しも消える → 追い出し 0 件で失敗。
+        [TestCase("g1-same-copy")]
+        [TestCase("g2-different-copy")]
+        [TestCase("g3-copy-swept-with-the-last-unit")]
+        public async Task SetCheck_ReservesTheIndexLikeWriteRevisionIndex(string shape)
+        {
+            // 索引の bytes を単位ごとの上乗せ（manifest・receipt・marker）より十分大きくする（u1 の root を足して索引を太らせる）。
+            Republish(change: file =>
+            {
+                var u1 = file.units.Single(x => x.name == "u1");
+                u1.roots = u1.roots.Concat(Enumerable.Range(0, 1500).Select(i => new ContentTransportIndexEntry
+                    { logicalKey = "Pad" + i.ToString("D4"), kind = "Object", representation = "Full" })).ToArray();
+            });
+            Assert.That((await Acquire(new[] { "u1" }, budget: 64L * 1024 * 1024)).State, Is.EqualTo(ContentUnitAcquisitionState.Acquired));
+            await InstallWhole("c1", 600);
+            var copy = IndexCopy();
+            Assert.That(File.ReadAllBytes(copy), Is.EqualTo(_index), "前提: 同じ bytes の写しが在る");
+            var installedUnits = new[] { "common", "boot", "group", "u1" };
+            long candidates;
+            long usedAfterSweep;
+            int pendingUnits;
+            if (shape.StartsWith("g3", StringComparison.Ordinal))
+            {
+                foreach (var unit in installedUnits) File.WriteAllText(Path.Combine(UnitEntry(unit), "receipt.json"), "{ broken");
+                usedAfterSweep = ManagedBytes() - installedUnits.Sum(x => TreeBytes(UnitEntry(x))) - new FileInfo(copy).Length;
+                candidates = TreeBytes(EntryPath("c1"));
+                pendingUnits = 3;
+            }
+            else
+            {
+                if (shape.StartsWith("g2", StringComparison.Ordinal))
+                {
+                    var changed = File.ReadAllBytes(copy);
+                    changed[0] ^= 0x20;
+                    File.WriteAllBytes(copy, changed);
+                }
+                usedAfterSweep = ManagedBytes();
+                candidates = TreeBytes(EntryPath("c1")) + TreeBytes(UnitEntry("group")) + TreeBytes(UnitEntry("u1"));
+                pendingUnits = 1;
+            }
+            var pendingContent = pendingUnits * 64L;
+            var allowance = 1500L * pendingUnits + 500;
+            var budget = usedAfterSweep + pendingContent - candidates + allowance;
+            Assert.That(usedAfterSweep + pendingContent - candidates, Is.LessThanOrEqualTo(budget), "前提: content だけなら候補を回収して入る");
+            Assert.That(usedAfterSweep + pendingContent + _index.LongLength - candidates, Is.GreaterThan(budget), "前提: 索引を足すと入らない");
+            var c1Before = TreeBytes(EntryPath("c1"));
+
+            var result = await Acquire(new[] { "u2" }, budget: budget);
+
+            if (shape.StartsWith("g1", StringComparison.Ordinal))
+            {
+                Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), result.Reason);
+                Assert.That(TreeBytes(UnitEntry("u2")) - 64, Is.LessThanOrEqualTo(allowance), "成功する側の実際の予約（上乗せ）も予算に入る");
+                return;
+            }
+            Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.UnitFailed), result.Reason);
+            StringAssert.Contains("BudgetUnsatisfied", result.Reason);
+            Assert.That(result.Units, Is.Empty, "始めた単位は 0 件");
+            Assert.That(Evicted(), Is.Empty, "追い出しは 0 件");
+            Assert.That(TreeBytes(EntryPath("c1")), Is.EqualTo(c1Before), "正常な候補は bytes が同じまま在る");
+            if (shape.StartsWith("g3", StringComparison.Ordinal))
+            {
+                Assert.That(InstalledUnits(), Is.Empty, "片付けが壊れた単位を隔離した");
+                Assert.That(File.Exists(copy), Is.False, "最後の単位と一緒に写しも消えた");
+            }
+            else Assert.That(InstalledUnits(), Is.EqualTo(new[] { "boot", "common", "group", "u1" }));
+        }
+
+        // (i) 単位が installed かは、名前の在否でなく receipt の digest と target の一致で数える（digest の違う同名の entry は「installed でない」）。
+        [Test]
+        public async Task SetCheck_CountsUnitsByReceiptDigest()
+        {
+            Republish(name => name == "u2" ? 20000 : 64);
+            var other = _fixture.OriginRoot(2);
+            var otherDigest = OriginFixture.Publish(other, UnitOriginFixture.Identity("u2"), "another publication");
+            var otherResult = await ContentAcquisition.AcquireAsync(_fixture.Request(new ContentPin(UnitOriginFixture.Identity("u2"), otherDigest)),
+                new[] { OriginFixture.Accept(ContentOrigins.Directory("o2", other)) }, _fixture.Store(), CancellationToken.None);
+            Assert.That(otherResult.State, Is.EqualTo(ContentAcquisitionState.Acquired), "前提: 同じ名前で digest の違う entry");
+            var budget = ManagedBytes() + 2 * 64 + _index.LongLength + 4000;
+
+            var result = await Acquire(new[] { "u2" }, budget: budget);
+
+            Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.UnitFailed), result.Reason);
+            StringAssert.Contains("BudgetUnsatisfied", result.Reason);
+            Assert.That(result.Units, Is.Empty, "名前で数えると確認を通り、単位の取得が始まる");
+        }
+
+        // (j) 確認の失敗は、公開の組の取得の実際の結果（UnitFailed・Units が 0 件・CapacityHolders が 1 件以上）から読める。
+        [Test]
+        public async Task SetCheckFailure_IsReadFromTheResult()
+        {
+            await InstallWhole("c1", 600);
+            var store = _fixture.Store();
+            var c1Digest = OriginFixture.Publish(_origin, "c1", new string('w', 600));
+            Assert.That(store.DeclareSelection("owner", OriginFixture.Set, new ContentRetentionRoot(OriginFixture.Set, "c1", c1Digest)),
+                Is.EqualTo(ContentRootWriteStatus.Written));
+
+            var result = await Acquire(new[] { "u1" }, budget: ManagedBytes());
+
+            Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.UnitFailed), result.Reason);
+            Assert.That(result.Units, Is.Empty);
+            var holder = result.CapacityHolders.Single(x => x.Name == "c1");
+            Assert.That(holder.Kind, Is.EqualTo(ContentCapacityHolderKind.Root));
+            Assert.That(holder.RootOwners, Is.EqualTo(new[] { "owner" }));
+            Assert.That(holder.Bytes, Is.EqualTo(TreeBytes(EntryPath("c1"))));
+        }
+
+        // AC8（I3）: 確認を通る組の最後の単位の確保で回収する候補の削除を、別の process の模擬の lease が拒む → 組は失敗し、入った単位は検証を通り、
+        // 先の単位の確保で消えた entry は戻らず、staging は次の片付けの後に空。
+        [Test]
+        public async Task SetFailingAfterTheCheck_IsNotRolledBack()
+        {
+            Republish(name => name switch { "common" => 4000, "boot" => 100, "u2" => 4000, _ => 64 });
+            await InstallWhole("c1", 4000);
+            await InstallWhole("c2", 4000);
+            using (OneStarMaker.Runtime.BuildContent.RevisionProcessLease.AcquireRead("c2", OriginFixture.Target, Path.Combine(EntryPath("c2"), "content")))
+            {
+                var result = await Acquire(new[] { "u2" }, budget: ManagedBytes() + 2000);
+
+                Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.UnitFailed), result.Reason);
+                Assert.That(result.Units.Select(x => x.Unit + ":" + x.Result.State).Take(2), Is.EqualTo(new[] { "common:Acquired", "boot:Acquired" }));
+                Assert.That(result.Units.Last().Unit, Is.EqualTo("u2"));
+                Assert.That(result.Units.Last().Result.State, Is.Not.EqualTo(ContentAcquisitionState.Acquired));
+            }
+            Assert.That(InstalledUnits(), Is.EqualTo(new[] { "boot", "common" }), "入った単位は巻き戻さない");
+            var store = _fixture.Store();
+            foreach (var unit in new[] { "common", "boot" })
+            {
+                var identity = UnitOriginFixture.Identity(unit);
+                Assert.DoesNotThrow(() => store.ValidateInstalled(UnitEntry(unit), Index().FindUnit(unit)!.ManifestSha256, OriginFixture.Set, identity,
+                    OriginFixture.Target));
+            }
+            Assert.That(Directory.Exists(EntryPath("c1")), Is.False, "先の単位の確保で消えた entry は戻らない");
+            Assert.That(Directory.Exists(EntryPath("c2")), Is.True);
+            store.Evict(long.MaxValue);
+            Assert.That(_fixture.Staging(), Is.Empty);
+        }
+
         // 別の cache root で u1 を取り、4 つの単位の installed の bytes と索引の写しの bytes を測る（root の path の長さは cache と同じ）。
         private async Task<(long Units, long IndexCopy)> TrialSizes()
         {

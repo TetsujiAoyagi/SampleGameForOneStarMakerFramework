@@ -19,7 +19,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
     {
         T1StagingWithMarker = 1, T2StagingWithoutMarker, T3TombstoneReadableMarker, T4TombstoneUnreadableMarker,
         T5MissingReceipt, T6BrokenReceipt, T7ReceiptOfAnotherIdentity, T8MissingContentFile, T9ChangedContentFile,
-        T10OrphanIndexCopy, T11BrokenKnownGood, T12LeftoverTemporaryFiles,
+        T10OrphanIndexCopy, T11BrokenRoots, T12LeftoverTemporaryFiles,
     }
 
     /// <summary>
@@ -67,17 +67,19 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             return digest;
         }
 
-        internal ContentAcquisitionRequest Request(string revision, long budget = 1024 * 1024, bool evict = true)
+        internal ContentAcquisitionRequest Request(string revision, long budget = 1024 * 1024,
+            ContentAcquisitionIntent intent = ContentAcquisitionIntent.Demand)
         {
             var request = _origin.Request(new ContentPin(revision, _digests[revision]), budget);
-            request.Evict = evict;
+            request.Intent = intent;
             return request;
         }
 
         internal ContentAcquisitionOrigin[] Origins() => new[] { OriginFixture.Accept(ContentOrigins.Directory("o1", OriginRoot)) };
 
-        internal Task<ContentAcquisitionResult> AcquireAsync(string revision, long budget = 1024 * 1024, bool evict = true, ContentCacheStore? store = null)
-            => ContentAcquisition.AcquireAsync(Request(revision, budget, evict), Origins(), store ?? Store(), CancellationToken.None);
+        internal Task<ContentAcquisitionResult> AcquireAsync(string revision, long budget = 1024 * 1024,
+            ContentAcquisitionIntent intent = ContentAcquisitionIntent.Demand, ContentCacheStore? store = null)
+            => ContentAcquisition.AcquireAsync(Request(revision, budget, intent), Origins(), store ?? Store(), CancellationToken.None);
 
         /// <summary>取得元に出して製品の取得で入れる（Acquired でなければ失敗）。</summary>
         internal async Task InstallAsync(string revision, string? payload = null)
@@ -181,8 +183,8 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
                     Write(Path.Combine(CacheRoot, "indexes", Set, UnitRevision + ".json"), new string('i', 150));
                     Write(Path.Combine(CacheRoot, "indexes", Set, UnitRevision + ".units", "u1.json"), new string('j', 120));
                     break;
-                case CacheDamage.T11BrokenKnownGood:
-                    Write(Path.Combine(CacheRoot, "control", "known-good.json"), "{ broken");
+                case CacheDamage.T11BrokenRoots:
+                    Write(Path.Combine(CacheRoot, "control", "roots.json"), "{ broken");
                     break;
                 case CacheDamage.T12LeftoverTemporaryFiles:
                     Write(Path.Combine(CacheRoot, "indexes", Set, "rx.json." + Guid.NewGuid().ToString("N") + ".tmp"), new string('t', 90));
@@ -252,6 +254,12 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         }
 
         internal FileStream Lock(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.None);
+
+        /// <summary>
+        /// 記録の置き換えの失敗の注入: 別の handle が、読みを共有して削除と書き込みを共有しない形で file を開いたままにする
+        /// （読みは通り、置き換えだけが失敗する）。test は注入が効いた事（置き換えの後の bytes が前と同じ）を自分で確かめる。
+        /// </summary>
+        internal FileStream HoldAgainstReplace(string path) => new(path, FileMode.Open, FileAccess.Read, FileShare.Read);
 
         /// <summary>junction を作る（管理者権限は要らない）。外は TearDown が先に外す。</summary>
         internal void Junction(string link, string target)

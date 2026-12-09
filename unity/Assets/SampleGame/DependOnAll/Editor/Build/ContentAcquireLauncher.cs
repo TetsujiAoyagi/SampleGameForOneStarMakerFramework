@@ -25,8 +25,10 @@ namespace SampleGame.DependOnAll.Editor.Build
             Func<ContentUnitAcquisitionRequest, IContentArtifactSource, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore,
                 IProgress<ContentUnitAcquisitionProgress>, CancellationToken, Task<ContentUnitAcquisitionResult>>? acquireUnits = null,
             Func<IReadOnlyList<IContentArtifactSource>, ContentCacheStore, ContentRevisionIndex, long, IReadOnlyList<string>, CancellationToken,
-                Task<ContentUnitRecordsResult>>? storeUnitRecords = null)
+                Task<ContentUnitRecordsResult>>? storeUnitRecords = null,
+            Func<ContentRetentionHost.Inputs, ContentRetentionDeclaration>? declareSelection = null)
         {
+            DeclareSelection = declareSelection ?? (_ => new ContentRetentionDeclaration("Skipped", Array.Empty<string>()));
             EditorBusyReason = editorBusyReason;
             LoadSettings = loadSettings;
             UtcNow = utcNow;
@@ -45,7 +47,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// </summary>
         internal ContentAcquirePorts WithAcquire(Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore,
             IProgress<ContentAcquisitionProgress>, CancellationToken, Task<ContentAcquisitionResult>> acquire) =>
-            new(EditorBusyReason, LoadSettings, UtcNow, SaveSelection, acquire, WaitForWorker, ArtifactSources, AcquireUnits, StoreUnitRecords);
+            new(EditorBusyReason, LoadSettings, UtcNow, SaveSelection, acquire, WaitForWorker, ArtifactSources, AcquireUnits, StoreUnitRecords, DeclareSelection);
 
         /// <summary>
         /// script の reload の直前の処理が、取り消した取得の worker の task の終わりを上限まで待つ口。上限までに終わったか（成功・
@@ -67,6 +69,11 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal Func<ContentAcquireSettings> LoadSettings { get; }
         internal Func<DateTime> UtcNow { get; }
         internal Action<ContentBaseSelectionEntry> SaveSelection { get; }
+        /// <summary>
+        /// この checkout の選択の根の宣言（<see cref="ContentRetentionHost.DeclareSelection(ContentRetentionHost.Inputs)"/>）。取得の開始の snapshot と、
+        /// 組を取れて選んだ base を保存した直後に main thread で呼ぶ。既定は何もしない（単体 test の cache に根を書かない）。製品の口だけが宣言する。
+        /// </summary>
+        internal Func<ContentRetentionHost.Inputs, ContentRetentionDeclaration> DeclareSelection { get; }
         /// <summary>取得の本体。thread pool の上（同期 context なし）で呼ばれる。</summary>
         internal Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, IProgress<ContentAcquisitionProgress>,
             CancellationToken, Task<ContentAcquisitionResult>> Acquire { get; }
@@ -355,7 +362,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             }
             // (2) 設定の読みと要求の作りはここで 1 回だけ（worker は読み直さない）。投げても外へ出さない。
             Snapshot snapshot;
-            try { snapshot = TakeSnapshot(ports); }
+            try { snapshot = TakeSnapshot(ports, declare: true); }
             catch (Exception ex) { return NotStarted(trigger, ContentAcquireStartKind.Refused, string.Empty, ex.Message); }
             // (3) 走っている操作の状態・取消・snapshot は、後の Start の成否に依らず変えない。
             var running = _running;
@@ -438,8 +445,9 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal sealed class Snapshot
         {
             internal Snapshot(ContentAcquireSettings settings, BuildPurposeDeclaration declaration, ContentPinRead pin,
-                ContentAcquisitionRequest request, ContentAcquireKey key)
+                ContentAcquisitionRequest request, ContentAcquireKey key, IReadOnlyList<string>? retentionWarnings = null)
             {
+                RetentionWarnings = retentionWarnings ?? Array.Empty<string>();
                 Settings = settings;
                 Declaration = declaration;
                 Pin = pin;
@@ -453,9 +461,12 @@ namespace SampleGame.DependOnAll.Editor.Build
             internal ContentPinRead Pin { get; }
             internal ContentAcquisitionRequest Request { get; }
             internal ContentAcquireKey Key { get; }
+            /// <summary>開始の時の選択の根の宣言が返した警告（予算の記録と設定の違い）。結果の Warning に載せる。</summary>
+            internal IReadOnlyList<string> RetentionWarnings { get; }
         }
 
-        private static Snapshot TakeSnapshot(ContentAcquirePorts ports)
+        // declare は取得の開始だけが真（入力の比べ直しは選択の評価ではないので、根を書かない）。
+        private static Snapshot TakeSnapshot(ContentAcquirePorts ports, bool declare = false)
         {
             var settings = ports.LoadSettings();
             var declaration = SampleGameBuildPurposes.Find(settings.RunPurpose);
@@ -467,7 +478,12 @@ namespace SampleGame.DependOnAll.Editor.Build
                 settings.DiskBudgetBytes, pin.RequirePin());
             var key = new ContentAcquireKey(declaration.Name, settings.CacheRoot, settings.DiskBudgetBytes, settings.OriginRoot, settings.LanBaseUrl,
                 pin.KeyRevision, pin.KeyManifestSha256);
-            return new Snapshot(settings, declaration, pin, request, key);
+            // 取得の開始も選択の評価: この checkout の選択の根を宣言する（pin は取得の前に書かれるので、まだ cache に無い revision を指しうる）。
+            var declared = declare
+                ? ports.DeclareSelection(new ContentRetentionHost.Inputs(settings.CacheRoot, declaration.Name, pin,
+                    ContentBaseSelection.Read(settings.SelectionPath, settings.CacheRoot, declaration.Name, VerifyPlayLauncher.Target), settings.DiskBudgetBytes)).Warnings
+                : Array.Empty<string>();
+            return new Snapshot(settings, declaration, pin, request, key, declared);
         }
 
         // (i) worker を始めて task を返す。main thread の Start の同期の区間で呼ぶ。
@@ -546,6 +562,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                              + "old installs; other operations may also have removed them): " + string.Join(", ", result.RemovedInstalls));
 
             ContentBaseSelectionRead selection = default!;
+            var retentionWarnings = op.Snapshot.RetentionWarnings;
             // 単位の段は組を取れた時（Acquired）だけ記録を書く。単位の段に入った後の失敗では記録に触れない（既存の記録の bytes を変えない）。
             var acquired = units != null ? units.Acquired : result!.State is ContentAcquisitionState.Acquired or ContentAcquisitionState.AlreadyInstalled;
             var acquiredRevision = units != null ? units.Revision : result!.Revision;
@@ -571,6 +588,9 @@ namespace SampleGame.DependOnAll.Editor.Build
                     ports.SaveSelection(entry);
                     outcome.selectionSaved = true;
                     selection = new ContentBaseSelectionRead(entry, string.Empty);
+                    // 選んだ base を保存した直後に、同じ規則で選択の根を宣言し直す（pin が無ければ、この base が根になる）。
+                    retentionWarnings = ports.DeclareSelection(new ContentRetentionHost.Inputs(settings.CacheRoot, declaration.Name, op.Snapshot.Pin,
+                        selection, settings.DiskBudgetBytes)).Warnings;
                 }
                 catch (Exception ex)
                 {
@@ -596,6 +616,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                                  + (play.Candidate == null ? play.Failure : "it uses " + outcome.playRevision) + ".");
             }
             else outcome.playReason = PlayNotCheckedReason;
+            warnings.AddRange(retentionWarnings);
             outcome.warnings = warnings.ToArray();
             outcome.finishedUtc = ports.UtcNow().ToString("O");
             foreach (var warning in outcome.warnings) Debug.LogWarning(LogPrefix + "#" + op.Operation + " " + warning);
@@ -879,7 +900,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             () => DateTime.UtcNow,
             entry => ContentBaseSelection.Write(ContentBaseSelection.DefaultPath, entry),
             (request, origins, store, progress, token) => ContentAcquisition.AcquireAsync(request, origins, store, token, progress),
-            ContentAcquirePorts.WaitWithoutThrowing);
+            ContentAcquirePorts.WaitWithoutThrowing, declareSelection: ContentRetentionHost.DeclareSelection);
 
         /// <summary>取得の設定（入口の候補の判定も同じ関数で読む）。</summary>
         internal static ContentAcquireSettings LoadSettings()

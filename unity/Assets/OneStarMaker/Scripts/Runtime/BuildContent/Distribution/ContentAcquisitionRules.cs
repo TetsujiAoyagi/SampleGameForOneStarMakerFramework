@@ -81,16 +81,16 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         private static ContentAcquisitionDecision Next(ContentOriginFailureKind kind) => new(ContentAcquisitionAction.NextOrigin, default, kind);
         private static readonly ContentAcquisitionDecision ProceedDecision = new(ContentAcquisitionAction.Proceed, default, ContentOriginFailureKind.None);
 
-        /// <param name="evict">
-        /// installed を変えてよい取得か（<see cref="ContentAcquisitionRequest.Evict"/>）。確定した破損は、真の時だけ段 3 へ進み、installer が
-        /// transaction の中で判定し直して隔離し、取り直す。偽（先読み）は壊れた対象に当たれば諦める（installed を 1 つも消さない）。
+        /// <param name="intent">
+        /// 取得の意図（<see cref="ContentAcquisitionRequest.Intent"/>）。installed を変えてよいのは要求の取得だけで、確定した破損は要求の時だけ段 3 へ進み、
+        /// installer が transaction の中で判定し直して隔離し、取り直す。先読みは壊れた対象に当たれば諦める（installed を 1 つも消さない）。
         /// </param>
-        internal static ContentAcquisitionDecision ForArrival(ContentArrivalObservation observation, bool evict) => observation switch
+        internal static ContentAcquisitionDecision ForArrival(ContentArrivalObservation observation, ContentAcquisitionIntent intent) => observation switch
         {
             ContentArrivalObservation.Absent => ProceedDecision,
             ContentArrivalObservation.SameDigestVerified => End(ContentAcquisitionState.AlreadyInstalled),
             ContentArrivalObservation.DifferentDigest => End(ContentAcquisitionState.ArrivalDigestConflict),
-            ContentArrivalObservation.ConfirmedCorrupt when evict => ProceedDecision,
+            ContentArrivalObservation.ConfirmedCorrupt when intent == ContentAcquisitionIntent.Demand => ProceedDecision,
             _ => End(ContentAcquisitionState.ArrivalFailure),
         };
 

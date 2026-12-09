@@ -3,6 +3,7 @@
 using System.Collections.Generic;
 using System.Globalization;
 using System.Text;
+using OneStarMaker.Runtime.BuildContent.Distribution;
 
 namespace OneStarMaker.Runtime.BuildContent
 {
@@ -54,6 +55,11 @@ namespace OneStarMaker.Runtime.BuildContent
         internal int AlreadyInstalled { get; set; }
         /// <summary>取得が壊れた entry を隔離してから取り直した（<see cref="Distribution.ContentAcquisitionResult.Repaired"/>）単位の数。</summary>
         internal int Repaired { get; set; }
+        /// <summary>
+        /// 取得が着いた単位の利用の記録の成否（1 つでも失敗なら <see cref="ContentUsageRecordOutcome.Failed"/>）。失敗の時、その単位は古い分類のまま
+        /// （先読みが入れた単位なら投機のまま、根が在っても守られない）。次に要求の取得が着いた時にもう一度書く。
+        /// </summary>
+        internal ContentUsageRecordOutcome UsageRecord { get; set; }
 
         internal long? QueueMs => _stageMs[(int)ContentUnitSupplyStage.Queue];
         internal long? AcquireMs => _stageMs[(int)ContentUnitSupplyStage.Acquire];
@@ -100,7 +106,7 @@ namespace OneStarMaker.Runtime.BuildContent
             var copy = new ContentUnitSupplyBatchRecord(Number, Units, Kind)
             {
                 State = State, SectionEntries = SectionEntries, RegisterCalls = RegisterCalls, Failure = Failure,
-                DeliveredBytes = DeliveredBytes, AlreadyInstalled = AlreadyInstalled, Repaired = Repaired, TotalMs = TotalMs,
+                DeliveredBytes = DeliveredBytes, AlreadyInstalled = AlreadyInstalled, Repaired = Repaired, UsageRecord = UsageRecord, TotalMs = TotalMs,
             };
             _stageMs.CopyTo(copy._stageMs, 0);
             return copy;
@@ -108,7 +114,8 @@ namespace OneStarMaker.Runtime.BuildContent
 
         /// <summary>
         /// 終わりの log の 1 行（<c>[ContentUnits] supply batch=… kind=… units=… state=… deliveredBytes=… alreadyInstalled=… repaired=… queueMs=… acquireMs=…
-        /// verifyMs=… handoffMs=… appendWaitMs=… sectionMs=… totalMs=… registerCalls=…</c>。入らなかった段は <c>-</c>、失敗は末尾に <c>failure=&lt;文&gt;</c>）。
+        /// verifyMs=… handoffMs=… appendWaitMs=… sectionMs=… totalMs=… registerCalls=… usageRecord=…</c>。入らなかった段は <c>-</c>、
+        /// <c>usageRecord</c> は利用の記録の成否（<c>ok</c>・<c>failed</c>、書いていなければ <c>-</c>）、失敗は末尾に <c>failure=&lt;文&gt;</c>）。
         /// 失敗の文は例外の message で改行を含みうるので、行を 1 行に保つために CR・LF を 2 文字の <c>\r</c>・<c>\n</c> で書く（他の文字は変えない。
         /// 記録の <see cref="Failure"/> は元の文のまま）。
         /// 書式は待ちの内訳を log から読む利用者と照合の script の入力なので、欄の名前と順を変える時は両方を直す。
@@ -130,6 +137,12 @@ namespace OneStarMaker.Runtime.BuildContent
             Field(line, "sectionMs", SectionMs);
             Field(line, "totalMs", TotalMs);
             line.Append(" registerCalls=").Append(RegisterCalls.ToString(CultureInfo.InvariantCulture));
+            line.Append(" usageRecord=").Append(UsageRecord switch
+            {
+                ContentUsageRecordOutcome.Recorded => "ok",
+                ContentUsageRecordOutcome.Failed => "failed",
+                _ => "-",
+            });
             if (State == ContentUnitSupplyBatchState.Failed) line.Append(" failure=").Append(Failure?.Replace("\r", "\\r").Replace("\n", "\\n"));
             return line.ToString();
         }

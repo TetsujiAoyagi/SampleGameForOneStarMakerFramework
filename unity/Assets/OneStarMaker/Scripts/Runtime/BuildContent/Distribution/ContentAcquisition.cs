@@ -93,6 +93,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             private string? _targetOriginId;
             private ContentDigestAuthority? _authority;
             private bool _repaired;
+            private IReadOnlyList<ContentCapacityHolder> _capacityHolders = Array.Empty<ContentCapacityHolder>();
 
             internal Run(ContentAcquisitionRequest request, IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store,
                 ContentAcquisitionHooks? hooks, IProgress<ContentAcquisitionProgress>? progress, CancellationToken caller)
@@ -161,13 +162,13 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 // ─── 段 2: 到着点を見る ───
                 token.ThrowIfCancellationRequested();
                 var arrival = ObserveArrival(recordBefore: true);
-                var decision = ContentAcquisitionRules.ForArrival(arrival.Observation, _request.Evict);
-                if (decision.Action == ContentAcquisitionAction.End) return Finish(decision.State, arrival.Reason, arrival.Install);
+                var decision = ContentAcquisitionRules.ForArrival(arrival.Observation, _request.Intent);
+                if (decision.Action == ContentAcquisitionAction.End) return Finish(decision.State, arrival.Reason, arrival.Install, usageRecord: NoteArrival(arrival));
 
                 // ─── 段 3: 取得元から取る ───
                 var installRequest = new ContentInstallRequest(_digest!, _request.ContentSet, _revision!, _request.Target,
                     _request.UnityVersion, _request.RootSchemaVersion, _request.DiskBudgetBytes, _request.ProtectedRevisions)
-                { Evict = _request.Evict, ReclaimFirstRevisions = _request.ReclaimFirstRevisions, AcquireOrderRevisions = _request.AcquireOrderRevisions };
+                { Intent = _request.Intent };
                 var anyIntegrity = false;
                 for (var i = 0; i < _origins.Count; i++)
                 {
@@ -219,6 +220,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     catch (Exception ex)
                     {
                         CollectStagingDiagnostics(ex);
+                        _capacityHolders = ContentCapacityHolder.From(ex);
                         var code = (ex as ContentDeliveryException)?.Code;
                         var present = Directory.Exists(_store.RevisionRoot(_request.ContentSet, _revision!));
                         decision = ContentAcquisitionRules.ForInstallFailure(code, guard.SourceFailureObserved, guard.DeliveredMismatch, present);
@@ -229,10 +231,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         {
                             Attempt(ContentAcquisitionStage.Fetch, origin, "ArrivedMeanwhile", failure, guard.ManifestRead);
                             var again = ObserveArrival(recordBefore: false);
-                            var final = ContentAcquisitionRules.ForArrival(again.Observation, _request.Evict);
+                            var final = ContentAcquisitionRules.ForArrival(again.Observation, _request.Intent);
                             // 読み直しの間に消えた時は、帰属を確かめられないので到着点の側の失敗にする。
                             return final.Action == ContentAcquisitionAction.End
-                                ? Finish(final.State, again.Reason, again.Install)
+                                ? Finish(final.State, again.Reason, again.Install, usageRecord: NoteArrival(again))
                                 : Finish(ContentAcquisitionState.ArrivalFailure, "The target appeared and disappeared during the install: " + failure);
                         }
                         var kind = decision.Kind == ContentOriginFailureKind.Integrity ? "Integrity"
@@ -253,7 +255,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         installed.RevisionRoot, guard.ManifestRead);
                     return Finish(decision.State, installed.AlreadyInstalled
                         ? "Another operation installed the target meanwhile; it was re-verified." : "Installed from " + origin.Origin.Id + ".",
-                        installed, installed.AlreadyInstalled ? null : origin.Origin.Id);
+                        installed, installed.AlreadyInstalled ? null : origin.Origin.Id, installed.UsageRecord);
                 }
                 decision = ContentAcquisitionRules.ForExhausted(anyIntegrity);
                 return Finish(decision.State, anyIntegrity
@@ -263,12 +265,21 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
             private readonly struct Arrival
             {
-                internal Arrival(ContentArrivalObservation observation, string reason, ContentInstallResult? install)
-                { Observation = observation; Reason = reason; Install = install; }
+                internal Arrival(ContentArrivalObservation observation, string reason, ContentInstallResult? install, string? receiptMark = null)
+                { Observation = observation; Reason = reason; Install = install; ReceiptMark = receiptMark; }
                 internal ContentArrivalObservation Observation { get; }
                 internal string Reason { get; }
                 internal ContentInstallResult? Install { get; }
+                /// <summary>正常と判定した entry の receipt の <c>installedUtc</c>（利用の行の印）。</summary>
+                internal string? ReceiptMark { get; }
             }
+
+            // 到着点の観測が正常と判定した entry の利用の記録。観測は自分の transaction を閉じてから戻るので、別の transaction で書く。
+            // 書けなくても取得の結果は変えない（I4）。結果の欄に出る（I7）。
+            private ContentUsageRecordOutcome NoteArrival(Arrival arrival)
+                => arrival.Observation == ContentArrivalObservation.SameDigestVerified && arrival.ReceiptMark != null
+                    ? _store.NoteArrival(_request.ContentSet, _revision!, arrival.ReceiptMark, _request.Intent)
+                    : ContentUsageRecordOutcome.None;
 
             // 到着点の観測。判定は store の 1 か所（登録の前の検証と同じ ClassifyInstalledUnsafe）で、観測は隔離しない
             // （観測と隔離の間の lock の無い窓で判定を使わない。隔離は installer が transaction の中で判定し直してから行う）。
@@ -295,7 +306,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 {
                     case ContentCacheVerdict.Valid:
                         return new Arrival(ContentArrivalObservation.SameDigestVerified, "The target is already installed and was re-verified.",
-                            new ContentInstallResult(root, Path.Combine(root, "content"), judgement.Manifest!, true));
+                            new ContentInstallResult(root, Path.Combine(root, "content"), judgement.Manifest!, true), judgement.Receipt!.installedUtc);
                     case ContentCacheVerdict.IdentityCollision:
                         return new Arrival(ContentArrivalObservation.DifferentDigest, judgement.Reason, null);
                     case ContentCacheVerdict.Confirmed:
@@ -353,7 +364,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             }
 
             internal ContentAcquisitionResult Finish(ContentAcquisitionState state, string reason, ContentInstallResult? install = null,
-                string? bytesOriginId = null)
+                string? bytesOriginId = null, ContentUsageRecordOutcome usageRecord = ContentUsageRecordOutcome.None)
             {
                 // 取得元の後片付けを結果を作る前に済ませ、その失敗を診断に入れる（返した結果を後から変えない。遅れた分は入らない）。
                 // 破棄の待ちは呼び手の取消で打ち切る（塞いだ破棄で結果を返せなくならない）。
@@ -373,7 +384,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 }
                 while (_cleanupFailures.TryDequeue(out var cleanup)) _diagnostics.Add(cleanup);
                 return new ContentAcquisitionResult(state, reason, install, _revision, _digest, _targetOriginId, bytesOriginId, _authority,
-                    _attempts.ToArray(), removed, _diagnostics.ToArray(), _indexSha256, _repaired);
+                    _attempts.ToArray(), removed, _diagnostics.ToArray(), _indexSha256, _repaired, _capacityHolders, usageRecord);
             }
 
             private static bool SamePath(string left, string right) =>

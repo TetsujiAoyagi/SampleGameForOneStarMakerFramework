@@ -732,6 +732,50 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 .OrderBy(Depth).ThenBy(x => x, StringComparer.Ordinal).ToArray();
         }
 
+        // ─── S4-3c-3 の AC11 (a): 先読みの取得が利用済みの単位に着いても（AlreadyInstalled）、分類と利用の順を変えない ───
+
+        [Test, Timeout(TimeoutMs)]
+        public async Task PrefetchArrivingAtAUsedUnit_DoesNotDemoteIt()
+        {
+            await H.WithAsync(async h =>
+            {
+                h.Start(Bootstrap);
+                await h.Supply.EnsureRegisteredAsync("u1", CancellationToken.None);
+                Assert.That(string.Join(",", h.Supply.Records.Last().Units), Is.EqualTo("group,u1"), "前提: 要求の組が group と u1 を取った");
+                await h.CloseAsync();
+                var before = UsageOf(h.Fixture, "group", "u1");
+                Assert.That(before.Values.Select(x => x.Class).Distinct(), Is.EqualTo(new[] { ContentRetentionClass.Used }), "前提: 利用済み");
+                Assert.That(before.Values.All(x => x.UseOrder > 0), Is.True, "前提: 利用の順を持つ");
+
+                var next = H.For(h.Fixture);
+                try
+                {
+                    next.Start(Bootstrap);
+                    ContentUnitStartup.StartPrefetch(next.Session);
+                    await next.Supply.WhenWorkerDoneAsync();
+                    var arrived = next.Supply.Records.Where(x => x.Kind == ContentUnitSupplyBatchKind.Prefetch && (x.Units[0] == "group" || x.Units[0] == "u1")).ToArray();
+                    Assert.That(arrived.Select(x => x.Units[0] + ":" + x.State + ":" + x.AlreadyInstalled),
+                        Is.EquivalentTo(new[] { "group:Succeeded:1", "u1:Succeeded:1" }), "先読みが利用済みの単位に着いた");
+                }
+                finally
+                {
+                    await next.CloseAsync();
+                    next.DestroyTextures();
+                }
+                Assert.That(UsageOf(h.Fixture, "group", "u1"), Is.EqualTo(before), "分類・利用の順・最後の利用の時刻は同じ");
+            });
+        }
+
+        private static Dictionary<string, (ContentRetentionClass Class, long UseOrder, DateTime? LastUsedUtc)> UsageOf(F f, params string[] units)
+        {
+            var entries = f.Store.Inspect().Entries;
+            return units.ToDictionary(x => x, x =>
+            {
+                var entry = entries.Single(e => e.Revision == F.Identity(x));
+                return (entry.Class, entry.UseOrder, entry.LastUsedUtc);
+            });
+        }
+
         private static void AssertNotInstalled(H h, IEnumerable<string> units, string message = "前提: 先読みの前は installed でない")
         {
             var cache = ContentUnitAcquisition.Inspect(h.Fixture.Store, h.Fixture.Verify("common").Index);
@@ -772,7 +816,8 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                        + " deliveredBytes=" + r.DeliveredBytes + " alreadyInstalled=" + r.AlreadyInstalled + " repaired=" + r.Repaired
                        + " queueMs=" + V(r.QueueMs) + " acquireMs=" + V(r.AcquireMs) + " verifyMs=" + V(r.VerifyMs) + " handoffMs=" + V(r.HandoffMs)
                        + " appendWaitMs=" + V(r.AppendWaitMs) + " sectionMs=" + V(r.SectionMs) + " totalMs=" + V(r.TotalMs)
-                       + " registerCalls=" + r.RegisterCalls;
+                       + " registerCalls=" + r.RegisterCalls
+                       + " usageRecord=" + (r.UsageRecord == ContentUsageRecordOutcome.Recorded ? "ok" : r.UsageRecord == ContentUsageRecordOutcome.Failed ? "failed" : "-");
             // 失敗の文の CR・LF は 2 文字の \r・\n で書く（log を 1 行に保つ）。
             return r.State == ContentUnitSupplyBatchState.Failed ? line + " failure=" + r.Failure?.Replace("\r", "\\r").Replace("\n", "\\n") : line;
         }

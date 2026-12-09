@@ -166,7 +166,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     || !(file.path.StartsWith("Assets/", StringComparison.Ordinal) || file.path.StartsWith("Packages/", StringComparison.Ordinal))
                     || !Relative(file.path) || !Hash(file.sha256))
                     Fail(ContentDeliveryFailureCode.InvalidManifest, "Source file entry is invalid.");
-            if (request.DiskBudgetBytes <= 0 || total > request.DiskBudgetBytes)
+            // 合計と予算の比較は、installer の容量の確保（実効の予算: cache root の予算の記録が在ればその値）に任せる。
+            // 呼び手の値でここで落とすと、記録の予算なら入る取得を拒む。
+            if (request.DiskBudgetBytes <= 0)
                 throw new ContentDeliveryException(ContentDeliveryFailureCode.BudgetUnsatisfied, "Manifest exceeds the disk budget.",
                     requiredBytes: total, availableBytes: request.DiskBudgetBytes);
             return new ValidatedContentManifest(digest, value, (ContentTransportFile[])value.files.Clone(), total);

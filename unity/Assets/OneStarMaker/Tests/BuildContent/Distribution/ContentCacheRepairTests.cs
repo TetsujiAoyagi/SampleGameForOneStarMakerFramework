@@ -176,7 +176,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             var names = _f.InstalledNames();
             var damaged = Directory.Exists(_f.Entry(F.Damaged)) ? _f.Snapshot(F.Damaged) : null;
 
-            var result = await _f.AcquireAsync(F.Damaged, evict: false);
+            var result = await _f.AcquireAsync(F.Damaged, intent: ContentAcquisitionIntent.Speculative);
 
             Assert.That(result.State, Is.Not.EqualTo(ContentAcquisitionState.Acquired), result.Reason);
             Assert.That(result.Repaired, Is.False);
@@ -192,7 +192,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         {
             await _f.InjectAsync(damage);
 
-            var result = await _f.AcquireAsync(F.Damaged, evict: false);
+            var result = await _f.AcquireAsync(F.Damaged, intent: ContentAcquisitionIntent.Speculative);
 
             Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.ArrivalFailure), result.Reason);
             Assert.That(result.Attempts.Where(x => x.Stage == ContentAcquisitionStage.Fetch).Select(x => x.Outcome + ": " + x.Reason), Is.Empty,

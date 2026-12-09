@@ -28,8 +28,8 @@ namespace SampleGame.DependOnAll.Editor.Verification
     /// 型の依存は compile-time に置き、名前の文字列で型や member を引かない。
     /// </para>
     /// <para>
-    /// cache を変えるのは故障の注入の <see cref="DeleteFirstUnitFile"/> だけで、壊れた cache からの取り直しを確かめる case（S4-3c-2 の case E）
-    /// が Play の外で 1 回呼ぶ。file の削除を driver ではなくここで行うのは、driver に削除の code を書かない検証の基盤の規則のため。
+    /// cache を変えるのは故障の注入の <see cref="DeleteFirstUnitFile"/>（壊れた cache からの取り直しを確かめる S4-3c-2 の case E が Play の外で
+    /// 1 回呼ぶ）と、保持の case（S4-3c-3 の case F）の <see cref="InstallFiller"/>・<see cref="SetBudget"/> だけである。file の削除を driver ではなくここで行うのは、driver に削除の code を書かない検証の基盤の規則のため。
     /// </para>
     /// </summary>
     public static class SampleGameUnitPlayProbe
@@ -242,6 +242,202 @@ namespace SampleGame.DependOnAll.Editor.Verification
             start.sentTime = Now();
             return Json(start);
         });
+
+        // ─── 保持の観測と詰め物（S4-3c-3 の case F） ───
+
+        /// <summary>詰め物の revision の contentSet（Play の contentSet と別。根が contentSet をまたいで効くかを見る）。</summary>
+        public const string FillerSet = "probe-filler";
+
+        /// <summary>
+        /// cache root（Play の入口の設定）の <see cref="ContentCacheStore.Inspect"/> の写し（entry の名前・bytes・分類・利用の順・根の持ち主、根、
+        /// 予算の記録、最後の片付けの削除の結果）と、<c>control/</c> の <c>roots.json</c>・<c>usage.json</c>・<c>budget.json</c> の原文。cache は書かない。
+        /// </summary>
+        public static string ReadRetention() => Guard(() =>
+        {
+            var cacheRoot = ContentAcquireLauncher.LoadSettings().CacheRoot;
+            var snapshot = new ContentCacheStore(cacheRoot).Inspect();
+            var control = Path.Combine(cacheRoot, "control");
+            return Json(new RetentionObservation
+            {
+                time = Now(), cacheRoot = cacheRoot, usedBytes = snapshot.UsedBytes, hasBudget = snapshot.BudgetBytes != null,
+                budgetBytes = snapshot.BudgetBytes ?? 0, reclaimableBytes = snapshot.ReclaimableBytes, usageComplete = snapshot.UsageComplete,
+                entries = snapshot.Entries.Select(x => new RetentionEntry
+                {
+                    contentSet = x.ContentSet, name = x.Revision, bytes = x.Bytes, retentionClass = x.Class.ToString(), useOrder = x.UseOrder,
+                    installedUtc = x.InstalledUtc.ToString("o"), lastUsedUtc = x.LastUsedUtc?.ToString("o") ?? "", rootOwners = x.RootOwners.ToArray(),
+                }).ToArray(),
+                roots = snapshot.Roots.Select(x => new RetentionRootRow
+                {
+                    owner = x.Owner, kind = x.Kind.ToString(), contentSet = x.ContentSet, revision = x.Revision, digest = x.Digest,
+                    launchedUnits = x.LaunchedUnits.ToArray(), lastActivityUtc = x.LastActivityUtc.ToString("o"), isActive = x.IsActive,
+                }).ToArray(),
+                lastSweepUtc = snapshot.LastSweep?.Utc.ToString("o") ?? "",
+                lastSweep = (snapshot.LastSweep?.Results ?? Array.Empty<ContentDeleteResult>()).Select(x => new RetentionDeleteRow
+                {
+                    status = x.Status.ToString(), area = x.Area.ToString(), contentSet = x.ContentSet, key = x.Key, reason = x.Reason,
+                }).ToArray(),
+                rootsJson = ReadText(Path.Combine(control, "roots.json")), usageJson = ReadText(Path.Combine(control, "usage.json")),
+                budgetJson = ReadText(Path.Combine(control, "budget.json")),
+            });
+        });
+
+        /// <summary>
+        /// 詰め物の revision（contentSet <see cref="FillerSet"/>、content は <paramref name="contentBytes"/> bytes の file 1 つ）を、自分で組み立てた
+        /// <c>transport.json</c> で Framework の installer（<see cref="ContentInstaller"/>）に渡し、同じ cache root に入れる。installer には
+        /// <paramref name="budgetBytes"/> を渡す（予算の記録が在れば installer は記録を使う）。組み立てた取得元は temp に置き、終わったら消す。
+        /// 結果（入ったか、失敗の code）と前後の使用量を返す。
+        /// </summary>
+        public static string InstallFiller(string revision, long contentBytes, long budgetBytes) => Guard(() =>
+        {
+            var cacheRoot = ContentAcquireLauncher.LoadSettings().CacheRoot;
+            var store = new ContentCacheStore(cacheRoot);
+            var published = Path.Combine(Path.GetTempPath(), "osm-s43c3-filler", revision);
+            if (Directory.Exists(published)) Directory.Delete(published, true);
+            Directory.CreateDirectory(Path.Combine(published, "content"));
+            var observation = new FillerInstall { time = Now(), revision = revision, contentBytes = contentBytes, budgetBytes = budgetBytes };
+            try
+            {
+                var payload = Path.Combine(published, "content", "filler.bin");
+                using (var stream = new FileStream(payload, FileMode.CreateNew, FileAccess.Write)) stream.SetLength(contentBytes);
+                var manifest = new ContentTransportManifest
+                {
+                    version = 1, product = "OneStarMaker", contentSet = FillerSet, revision = revision, target = VerifyPlayLauncher.Target,
+                    unityVersion = Application.unityVersion, rootSchemaVersion = 2, playerConfigSchemaVersion = 1,
+                    files = new[] { new ContentTransportFile { path = "filler.bin", size = contentBytes, sha256 = ReadFile(payload).sha256 } },
+                };
+                var bytes = System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(manifest));
+                File.WriteAllBytes(Path.Combine(published, "transport.json"), bytes);
+                observation.manifestSha256 = ReadFile(Path.Combine(published, "transport.json")).sha256;
+                observation.usedBefore = store.Inspect().UsedBytes;
+                var request = new ContentInstallRequest(observation.manifestSha256, FillerSet, revision, VerifyPlayLauncher.Target, Application.unityVersion, 2,
+                    budgetBytes);
+                using var source = new LocalContentArtifactSource(published);
+                try
+                {
+                    // installer の継続を main thread へ戻さない（eval は main thread で同期に待つ）。
+                    var result = System.Threading.Tasks.Task.Run(() => new ContentInstaller(store).InstallAsync(request, source, CancellationToken.None))
+                        .GetAwaiter().GetResult();
+                    observation.state = result.AlreadyInstalled ? "AlreadyInstalled" : "Acquired";
+                    observation.revisionRoot = result.RevisionRoot;
+                    observation.directoryBytes = Directory.GetFiles(result.RevisionRoot, "*", SearchOption.AllDirectories).Sum(x => new FileInfo(x).Length);
+                }
+                catch (ContentDeliveryException ex)
+                {
+                    observation.state = ex.Code.ToString();
+                    observation.error = ex.Message;
+                }
+                observation.usedAfter = store.Inspect().UsedBytes;
+                return Json(observation);
+            }
+            finally
+            {
+                if (Directory.Exists(published)) Directory.Delete(published, true);
+            }
+        });
+
+        /// <summary>cache root の予算の記録を書く（<see cref="ContentCacheStore.SetBudget"/>）。書いた状態を返す。</summary>
+        public static string SetBudget(long bytes) => Guard(() => Json(new BudgetWrite
+        {
+            time = Now(), bytes = bytes, status = new ContentCacheStore(ContentAcquireLauncher.LoadSettings().CacheRoot).SetBudget(bytes).ToString(),
+        }));
+
+        /// <summary>directory を別の名前へ移す（取得元を止める・戻す）。移した後の両方の在否を返す。</summary>
+        public static string MoveDirectory(string from, string to) => Guard(() =>
+        {
+            Directory.Move(from, to);
+            return Json(new DirectoryMove { time = Now(), from = from, to = to, fromExists = Directory.Exists(from), toExists = Directory.Exists(to) });
+        });
+
+        private static string ReadText(string path) => File.Exists(path) ? File.ReadAllText(path) : "";
+
+        [Serializable]
+        private sealed class RetentionObservation
+        {
+            public string time = "";
+            public string cacheRoot = "";
+            public long usedBytes;
+            public bool hasBudget;
+            public long budgetBytes;
+            public long reclaimableBytes;
+            public bool usageComplete;
+            public RetentionEntry[] entries = Array.Empty<RetentionEntry>();
+            public RetentionRootRow[] roots = Array.Empty<RetentionRootRow>();
+            public string lastSweepUtc = "";
+            public RetentionDeleteRow[] lastSweep = Array.Empty<RetentionDeleteRow>();
+            public string rootsJson = "";
+            public string usageJson = "";
+            public string budgetJson = "";
+        }
+
+        [Serializable]
+        private sealed class RetentionEntry
+        {
+            public string contentSet = "";
+            public string name = "";
+            public long bytes;
+            public string retentionClass = "";
+            public long useOrder;
+            public string installedUtc = "";
+            public string lastUsedUtc = "";
+            public string[] rootOwners = Array.Empty<string>();
+        }
+
+        [Serializable]
+        private sealed class RetentionRootRow
+        {
+            public string owner = "";
+            public string kind = "";
+            public string contentSet = "";
+            public string revision = "";
+            public string digest = "";
+            public string[] launchedUnits = Array.Empty<string>();
+            public string lastActivityUtc = "";
+            public bool isActive;
+        }
+
+        [Serializable]
+        private sealed class RetentionDeleteRow
+        {
+            public string status = "";
+            public string area = "";
+            public string contentSet = "";
+            public string key = "";
+            public string reason = "";
+        }
+
+        [Serializable]
+        private sealed class FillerInstall
+        {
+            public string time = "";
+            public string revision = "";
+            public long contentBytes;
+            public long budgetBytes;
+            public string manifestSha256 = "";
+            public string state = "";
+            public string error = "";
+            public string revisionRoot = "";
+            public long directoryBytes;
+            public long usedBefore;
+            public long usedAfter;
+        }
+
+        [Serializable]
+        private sealed class BudgetWrite
+        {
+            public string time = "";
+            public long bytes;
+            public string status = "";
+        }
+
+        [Serializable]
+        private sealed class DirectoryMove
+        {
+            public string time = "";
+            public string from = "";
+            public string to = "";
+            public bool fromExists;
+            public bool toExists;
+        }
 
         // ─── Scene の要求 ───
         // 季節の中で載らない Scene（OnDemand の Title、Session の終わりの Result）を Play の途中で載せ、その Scene がどの供給元から

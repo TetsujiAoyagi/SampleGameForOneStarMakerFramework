@@ -8,6 +8,7 @@ using System.Threading;
 using System.Threading.Tasks;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Runtime;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.BuildContent;
@@ -788,6 +789,170 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             var path = Path.Combine(Path.GetTempPath(), "osm-s44b2-" + Guid.NewGuid().ToString("N").Substring(0, 10));
             Directory.CreateDirectory(path);
             return path;
+        }
+        // ═══ S4-3c-3: 供給の要求の組の確認（AC7 (h)(j)）と、利用の記録の失敗（AC9 (h1)(h2)） ═══
+
+        private const int RetentionTimeoutMs = 60000;
+
+        // AC7 (h): 供給の要求（索引の写しを置かない）は、組の確認に索引の bytes を足さない。cache に同じ path の違う bytes の写しを置き（公開の組の取得なら
+        // 索引の bytes を予約する形）、予算を「組の content だけなら候補（前からあった u2）を回収して入るが、索引の bytes を足すと入らない」値にする。
+        [Test, Timeout(RetentionTimeoutMs)]
+        public async Task DemandSetCheck_ReservesNoIndex()
+        {
+            var sizes = await RetentionSizesAsync();
+            await H.WithAsync(async h =>
+            {
+                var copy = h.Fixture.Store.RevisionIndexPath(F.Set, F.Revision);
+                var index = File.ReadAllBytes(Path.Combine(h.Fixture.Origin, F.Revision, ContentRevisionIndex.FileName));
+                Assert.That(File.ReadAllBytes(copy), Is.EqualTo(index), "前提: 同じ bytes の写しが在る（起動は写しを digest で読む）");
+                var changed = (byte[])index.Clone();
+                changed[0] ^= 0x20;
+                long g = sizes["group"], u1 = sizes["u1"], u2 = sizes["u2"];
+                var used = RetentionCacheBytes(h.Fixture);
+                var budget = used - u2 + g + u1;
+                Assert.That(used + g + u1, Is.GreaterThan(budget), "前提: 何も消さなければ収まらない");
+                // 組の確認の下限は content の bytes（単位ごとの予約の上乗せを含まない）。索引の bytes を足した下限が、候補を全て回収した空きを超える。
+                Assert.That(used - u2 + F.PayloadBytes("group") + F.PayloadBytes("u1") + index.Length, Is.GreaterThan(budget),
+                    "前提: 索引の bytes を足すと候補を全て回収しても入らない");
+                h.Start(Bootstrap, budget: budget);
+                // 組の確認の時点では、同じ path・同じ長さの違う bytes の写しにする（公開の組の取得なら索引の bytes を全て予約する形。使用量は変わらない）。
+                // 登録の前の検証は写しを digest で読むので、取得の後・登録の前の口で元の bytes に戻す。
+                File.WriteAllBytes(copy, changed);
+                byte[]? seenAfterAcquire = null;
+                h.Supply.AfterAcquiredForTest = _ => { seenAfterAcquire = File.ReadAllBytes(copy); File.WriteAllBytes(copy, index); };
+
+                await h.Supply.EnsureRegisteredAsync("u1", CancellationToken.None);
+                h.Supply.AfterAcquiredForTest = null;
+                var record = h.Supply.Records.Last();
+                Assert.That(string.Join(",", record.Units) + ":" + record.State, Is.EqualTo("group,u1:Succeeded"), "(h) 候補を回収して成功する");
+                Assert.That(seenAfterAcquire, Is.EqualTo(changed), "組の確認と取得の間、写しは違う bytes のままだった（供給は写しを書かない）");
+                var cache = ContentUnitAcquisition.Inspect(h.Fixture.Store, h.Fixture.Verify("common").Index);
+                Assert.That(cache.IsInstalled("u2"), Is.False, "u2 を回収した");
+            }, new[] { "u2" });
+        }
+
+        // AC7 (j): 確認の失敗を供給の実際の失敗から読む（store の口を直接呼ばない）。空きが無く候補も無い cache で組 {group, u1} を要求する → 組は Failed、
+        // 例外が容量を持つ物を名指しし、組の単位は 1 つも入らない。「u1 だけ入らない」形の区別は D の InfeasibleSet_…（SupplyDemand）が見る
+        // （この fixture の単位は content が小さく、組の下限と単位ごとの予約の間に区間を置けない）。
+        [Test, Timeout(RetentionTimeoutMs)]
+        public async Task SetCheckFailure_IsReadFromTheSupplyFailure()
+        {
+            await H.WithAsync(async h =>
+            {
+                h.Start(Bootstrap, budget: RetentionCacheBytes(h.Fixture));
+                var error = await CatchAsync<ContentUnitSupplyException>(h.Supply.EnsureRegisteredAsync("u1", CancellationToken.None).AsTask());
+                var record = h.Supply.Records.Last();
+                Assert.That(string.Join(",", record.Units) + ":" + record.State, Is.EqualTo("group,u1:Failed"));
+                Assert.That(record.Failure, Does.Contain("BudgetUnsatisfied"));
+                Assert.That(error.CapacityHolders, Is.Not.Empty, "容量を持つ物（session の保護の単位）を名指しする");
+                var cache = ContentUnitAcquisition.Inspect(h.Fixture.Store, h.Fixture.Verify("common").Index);
+                Assert.That(cache.IsInstalled("group") || cache.IsInstalled("u1"), Is.False, "組の単位を 1 つも始めない");
+            }, BootOnly);
+        }
+
+        [Test, Timeout(RetentionTimeoutMs)]
+        public async Task FailedPromotion_IsLoggedAndTheUnitStaysSpeculative()
+        {
+            await H.WithAsync(async h =>
+            {
+                await FailPromotionAsync(h);
+                // (h1) 注入を外し、供給を止めて lease を返してから、新しい store で予算を超える取得 → 投機のままの group が最初に消える。
+                var store = h.Fixture.Store;
+                var results = store.Evict(store.Inspect().UsedBytes - 1);
+                var deleted = results.Where(x => x.Status == ContentDeleteStatus.Deleted && x.Area == ContentCacheArea.Installed).ToArray();
+                Assert.That(deleted.Select(x => x.Key), Is.EqualTo(new[] { F.Identity("group") }), "(h1) 投機の group が最初に消える");
+                Assert.That(deleted[0].Reason, Does.Contain("Speculative"));
+            }, BootOnly, withPair: true);
+        }
+
+        [Test, Timeout(RetentionTimeoutMs)]
+        public async Task FailedPromotion_IsRetriedOnTheNextArrival()
+        {
+            await H.WithAsync(async h =>
+            {
+                await FailPromotionAsync(h);
+                // (h2) 注入を外し、同じ cache root の新しい session と供給（group は未登録）で要求がもう一度 group に着く → 利用済みになり、予算を超える取得で残る。
+                using var capture = new SupplyLogCapture();
+                var next = H.For(h.Fixture);
+                try
+                {
+                    next.Start(Bootstrap);
+                    await next.Supply.EnsureRegisteredAsync("u1", CancellationToken.None);
+                    var record = next.Supply.Records.Last();
+                    Assert.That(string.Join(",", record.Units) + ":" + record.State + ":" + record.AlreadyInstalled, Is.EqualTo("group,u1:Succeeded:2"));
+                    Assert.That(record.UsageRecord, Is.EqualTo(ContentUsageRecordOutcome.Recorded));
+                    await capture.WaitForAsync(1);
+                    Assert.That(capture.Lines.Select(x => x.Line).Single(x => x.Contains(" units=group,u1 ")), Does.Contain(" usageRecord=ok"));
+                }
+                finally
+                {
+                    await next.CloseAsync();
+                    next.DestroyTextures();
+                }
+                var store = h.Fixture.Store;
+                Assert.That(store.Inspect().Entries.Single(x => x.Revision == F.Identity("group")).Class, Is.EqualTo(ContentRetentionClass.Used), "(h2) 利用済み");
+                var error = Assert.Throws<ContentDeliveryException>(() => store.Evict(store.Inspect().UsedBytes - 1));
+                Assert.That(error!.Code, Is.EqualTo(ContentDeliveryFailureCode.BudgetUnsatisfied), "根の revision の利用済みの単位は全て守られる");
+                Assert.That(Directory.Exists(h.Fixture.UnitRoot("group")), Is.True, "(h2) group は残る");
+            }, BootOnly, withPair: true);
+        }
+
+        // AC9 (h) の共通: 先読みが group・pair を入れ（投機）、revision を根にする。注入なしの対照（pair に着く要求）は usageRecord=ok。
+        // usage.json の置き換えを失敗させて要求が group に着く → 組は成功し、usage.json の bytes は前と同じ、log の行は usageRecord=failed、group は投機のまま。
+        // 最後に注入を外し、session を止めて lease を返す。
+        private static async Task FailPromotionAsync(H h)
+        {
+            using var capture = new SupplyLogCapture();
+            Directory.Move(Path.Combine(h.Fixture.Origin, F.Identity("u2")), Path.Combine(h.Fixture.Origin, F.Identity("u2")) + ".aside");
+            h.Start(Bootstrap);
+            ContentUnitStartup.StartPrefetch(h.Session);
+            await h.Supply.WhenWorkerDoneAsync();
+            Assert.That(h.Supply.Records.Select(x => x.Units[0] + ":" + x.State), Is.EqualTo(new[] { "group:Succeeded", "pair:Succeeded", "u2:Failed" }),
+                "前提: 先読みが group・pair を入れた");
+            Assert.That(h.Fixture.Store.DeclareSelection("owner", F.Set, new ContentRetentionRoot(F.Set, F.Revision, h.Fixture.IndexSha)),
+                Is.EqualTo(ContentRootWriteStatus.Written));
+            var usage = Path.Combine(h.Fixture.CacheRoot, "control", "usage.json");
+
+            // 注入なしの対照: 同じ操作で usage.json の bytes が変わり、行は usageRecord=ok。
+            var controlBefore = File.ReadAllBytes(usage);
+            var lines = capture.Lines.Count;
+            await h.Supply.EnsureRegisteredAsync("u4", CancellationToken.None);
+            Assert.That(string.Join(",", h.Supply.Records.Last().Units), Is.EqualTo("pair,u4"));
+            await capture.WaitForAsync(lines + 1);
+            Assert.That(capture.Lines.Select(x => x.Line).Single(x => x.Contains(" units=pair,u4 ")), Does.Contain(" usageRecord=ok"), "対照");
+            Assert.That(File.ReadAllBytes(usage), Is.Not.EqualTo(controlBefore), "対照: 注入なしでは usage.json が書き換わる");
+
+            // 注入: 読みを共有し、削除と書き込みを共有しない handle で開いたままにする。
+            var before = File.ReadAllBytes(usage);
+            lines = capture.Lines.Count;
+            using (new FileStream(usage, FileMode.Open, FileAccess.Read, FileShare.Read))
+            {
+                await h.Supply.EnsureRegisteredAsync("u1", CancellationToken.None);
+                var record = h.Supply.Records.Last();
+                Assert.That(string.Join(",", record.Units) + ":" + record.State, Is.EqualTo("group,u1:Succeeded"), "組は成功する");
+                Assert.That(record.AlreadyInstalled, Is.EqualTo(1), "group は先読みが入れた entry");
+                Assert.That(record.UsageRecord, Is.EqualTo(ContentUsageRecordOutcome.Failed));
+                Assert.That(File.ReadAllBytes(usage), Is.EqualTo(before), "注入が効いた: usage.json の bytes は前と同じ");
+            }
+            await capture.WaitForAsync(lines + 1);
+            Assert.That(capture.Lines.Select(x => x.Line).Single(x => x.Contains(" units=group,u1 ")), Does.Contain(" usageRecord=failed"));
+            await h.CloseAsync();
+            Assert.That(h.Fixture.Store.Inspect().Entries.Single(x => x.Revision == F.Identity("group")).Class, Is.EqualTo(ContentRetentionClass.Speculative),
+                "記録の書き込みが失敗した group は投機のまま");
+        }
+
+        private static long RetentionCacheBytes(F f)
+            => new[] { "installed", "staging", "tombstone", "indexes" }.Sum(x => RetentionDirectoryBytes(Path.Combine(f.CacheRoot, x)));
+
+        private static long RetentionDirectoryBytes(string root)
+            => Directory.Exists(root) ? Directory.GetFiles(root, "*", SearchOption.AllDirectories).Sum(x => new FileInfo(x).Length) : 0;
+
+        // 全ての単位を取った別の fixture で、単位ごとの installed の directory の大きさ（install の予約と同じ bytes）を測る。
+        private static async Task<Dictionary<string, long>> RetentionSizesAsync()
+        {
+            var fixture = await F.CreateAsync(new[] { "u1", "u2" });
+            try { return fixture.Units.ToDictionary(x => x.Name, x => RetentionDirectoryBytes(fixture.UnitRoot(x.Name))); }
+            finally { await fixture.CleanupAsync(); }
         }
     }
 }

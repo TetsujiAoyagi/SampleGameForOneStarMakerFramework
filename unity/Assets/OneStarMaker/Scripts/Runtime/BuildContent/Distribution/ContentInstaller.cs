@@ -69,8 +69,12 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     // 判定の読みの lease は判定の中で返しているので、隔離の削除の lease と衝突しない。
                     var judgement = _store.ClassifyInstalledUnsafe(manifest.ContentSet, manifest.Revision, digest, verifyContent: true, takeReadLease: true);
                     if (judgement.Verdict == ContentCacheVerdict.Valid)
-                        return new ContentInstallResult(final, Path.Combine(final, "content"), manifest, true);
-                    if (judgement.Verdict != ContentCacheVerdict.Confirmed || !request.Evict)
+                        return new ContentInstallResult(final, Path.Combine(final, "content"), manifest, true)
+                        {
+                            // 再利用の枝も取得が entry に着いた時点（要求なら利用済みと新しい番号、先読みなら変えない）。失敗は結果を変えない。
+                            UsageRecord = _store.NoteUseUnsafe(manifest.ContentSet, manifest.Revision, judgement.Receipt!.installedUtc, request.Intent, published: false),
+                        };
+                    if (judgement.Verdict != ContentCacheVerdict.Confirmed || request.Intent != ContentAcquisitionIntent.Demand)
                         throw judgement.ToException(ContentDeliveryFailureCode.InstallConflict);
                     var quarantine = _store.QuarantineUnsafe(manifest.ContentSet, manifest.Revision, ContentQuarantineMode.Verified, digest);
                     if (Directory.Exists(final))
@@ -102,8 +106,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 _store.RequireWritablePlace(staging);
                 _store.RequireWritablePlace(final);
                 _store.EnsureCapacityUnsafe(reservedBytes, request.DiskBudgetBytes,
-                    manifest.ContentSet, manifest.Revision, request.ProtectedRevisions, request.Evict, request.ReclaimFirstRevisions,
-                    request.AcquireOrderRevisions);
+                    manifest.ContentSet, manifest.Revision, request.ProtectedRevisions, request.Intent);
                 try
                 {
                     var content = Path.Combine(staging, "content");
@@ -126,9 +129,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     // 一時的な失敗（監視 tool の handle）だけを移し直す。final が既にある時は移し直さずに失敗する。
                     _store.MoveDirectory(staging, final);
                     // ownership marker は opaque な install metadata として残す。
-                    // 公開後の cleanup failure で成功した immutable install を失敗へ変えない。
+                    // 公開後の cleanup failure で成功した immutable install を失敗へ変えない。利用の記録（要求なら利用済み、先読みなら投機）も同じで、
+                    // 書けなくても公開した install を失敗にしない（保持の保証だけが劣り、結果の欄に出る）。
+                    var usage = _store.NoteUseUnsafe(manifest.ContentSet, manifest.Revision, receipt.installedUtc, request.Intent, published: true);
                     return new ContentInstallResult(final, Path.Combine(final, "content"), manifest, false)
-                        { Repaired = repairReason != null, RepairReason = repairReason ?? string.Empty };
+                        { Repaired = repairReason != null, RepairReason = repairReason ?? string.Empty, UsageRecord = usage };
                 }
                 catch (OperationCanceledException ex) { CleanupAfterFailure(staging, ex); NoteRepair(ex, repairReason); throw; }
                 catch (ContentDeliveryException ex) { CleanupAfterFailure(staging, ex); NoteRepair(ex, repairReason); throw; }

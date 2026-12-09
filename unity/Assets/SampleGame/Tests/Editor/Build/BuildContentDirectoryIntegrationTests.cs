@@ -392,8 +392,9 @@ namespace OneStarMaker.Tests.Editor.Build
                     await session.CloseAsync();
                 }
                 var store = new ContentCacheStore(Path.Combine(_deliveryRoot, "http-cache"));
-                store.MarkKnownGood(store.ValidateInstalled(_installedRoot, _manifestDigest,
-                    "fixture", identity, BuildContentCoordinator.TargetName));
+                store.ValidateInstalled(_installedRoot, _manifestDigest, "fixture", identity, BuildContentCoordinator.TargetName);
+                Assert.That(store.DeclareSelection("integration-test", "fixture", new ContentRetentionRoot("fixture", identity, _manifestDigest)),
+                    Is.EqualTo(ContentRootWriteStatus.Written));
             });
             yield return new ExitPlayMode();
 

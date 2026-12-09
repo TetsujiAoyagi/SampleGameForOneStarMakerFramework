@@ -58,8 +58,8 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             AssertNoGarbageOnDisk();
             Assert.That(_f.InstalledNames(), Is.EqualTo(new[] { F.Healthy }));
             Assert.That(_f.Snapshot(F.Healthy), Is.EqualTo(healthy));
-            if (damage == CacheDamage.T11BrokenKnownGood)
-                Assert.That(File.Exists(Path.Combine(_f.CacheRoot, "control", "known-good.json")), Is.False);
+            if (damage == CacheDamage.T11BrokenRoots)
+                Assert.That(File.Exists(Path.Combine(_f.CacheRoot, "control", "roots.json")), Is.False);
         }
 
         private void AssertNoGarbageOnDisk()
@@ -113,7 +113,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             await _f.InstallAsync("rb5");
             File.Delete(Path.Combine(_f.Entry("rb5"), "receipt.json"));
             F.MakeReadOnly(_f.Payload("rb5"));
-            var controlTemporary = Path.Combine(_f.CacheRoot, "control", "known-good.json.0123.tmp");
+            var controlTemporary = Path.Combine(_f.CacheRoot, "control", "roots.json.0123.tmp");
             F.Write(controlTemporary, "{}");
             F.MakeReadOnly(controlTemporary);
             await _f.InjectAsync(CacheDamage.T2StagingWithoutMarker);
@@ -330,7 +330,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             var snapshot = _f.Store().Inspect();
             var reuse = await _f.AcquireAsync(F.Healthy);
             var fresh = await _f.AcquireAsync(F.Unrelated);
-            var prefetch = await _f.AcquireAsync("rpre", evict: false);
+            var prefetch = await _f.AcquireAsync("rpre", intent: ContentAcquisitionIntent.Speculative);
 
             Assert.That(snapshot.UsageComplete, Is.False);
             Assert.That(reuse.State, Is.EqualTo(ContentAcquisitionState.AlreadyInstalled), reuse.Reason);
@@ -401,7 +401,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
                     F.Write(Path.Combine(_f.CacheRoot, "indexes", F.Set, "ru.units", "u2.json.2.tmp"), "tmp");
                     break;
                 case "KnownGoodTemporary":
-                    F.Write(Path.Combine(_f.CacheRoot, "control", "known-good.json.3.tmp"), "{}");
+                    F.Write(Path.Combine(_f.CacheRoot, "control", "roots.json.3.tmp"), "{}");
                     break;
                 case "RenameFailedDuringQuarantine":
                 {
@@ -455,90 +455,23 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That((await _f.AcquireAsync(F.Unrelated)).State, Is.EqualTo(ContentAcquisitionState.Acquired));
         }
 
-        // AC15 (a)(b): 有効な known-good.json を排他で開いたまま（保護の意思が読めない）、予算を超える取得は正常な entry を 1 つも消さずに
-        // BudgetUnsatisfied で終わり（ごみは片付く）、空き容量に入る取得は Acquired。
+        // S4-3c-3 の AC9 (f): 前の版の保護の記録（known-good.json）は、この版が退役させた名前として片付けが消し、確保を止めない。
+        // 読めない保護の記録の主張（I8）は roots.json に移した（ContentCacheRetentionTests.UnreadableRoots_ProtectEveryValidEntryAndAreNotOverwritten）。
         [Test]
-        public async Task UnreadableKnownGood_ProtectsEveryValidEntry()
-        {
-            await _f.InstallAsync("ra", new string('a', 600));
-            await _f.InstallAsync("rb", new string('b', 600));
-            var store = _f.Store();
-            store.MarkKnownGood(store.ValidateInstalled(_f.Entry("ra"), _f.Digest("ra"), F.Set, "ra", F.Target));
-            await _f.InjectAsync(CacheDamage.T2StagingWithoutMarker);
-            _f.Publish("rbig", new string('g', 600));
-            _f.Publish("rsmall", new string('s', 10));
-            var used = F.Bytes(Path.Combine(_f.CacheRoot, "installed"));
-
-            using (_f.Lock(Path.Combine(_f.CacheRoot, "control", "known-good.json")))
-            {
-                var big = await _f.AcquireAsync("rbig", used + 100);
-                Assert.That(big.State, Is.EqualTo(ContentAcquisitionState.ArrivalFailure), big.Reason);
-                StringAssert.Contains("BudgetUnsatisfied", string.Join("\n", big.Attempts.Select(x => x.Reason)));
-                Assert.That(_f.InstalledNames(), Is.EqualTo(new[] { "ra", "rb" }));
-                Assert.That(_f.Children("staging"), Is.Empty, "ごみは片付く");
-
-                var small = await _f.AcquireAsync("rsmall", used + 2000);
-                Assert.That(small.State, Is.EqualTo(ContentAcquisitionState.Acquired), small.Reason);
-                Assert.That(_f.InstalledNames(), Is.EqualTo(new[] { "ra", "rb", "rsmall" }));
-            }
-        }
-
-        // AC15 (c)(d): 読めない・別の版の known-good.json を MarkKnownGood は上書きしない。確定した破損は sweep の (5) が消し、MarkKnownGood は書ける。
-        [Test]
-        public async Task UnreadableKnownGood_IsNotOverwrittenByMarkKnownGood()
+        public async Task RetiredKnownGoodFile_IsSwept()
         {
             await _f.InstallAsync("ra");
-            var store = _f.Store();
-            var install = store.ValidateInstalled(_f.Entry("ra"), _f.Digest("ra"), F.Set, "ra", F.Target);
-            store.MarkKnownGood(install);
             var path = Path.Combine(_f.CacheRoot, "control", "known-good.json");
-            var original = File.ReadAllBytes(path);
-            using (_f.Lock(path))
-                Assert.That(Assert.Throws<ContentDeliveryException>(() => store.MarkKnownGood(install))!.Code, Is.EqualTo(ContentDeliveryFailureCode.InstallConflict));
-            Assert.That(File.ReadAllBytes(path), Is.EqualTo(original));
+            F.Write(path, "{\"version\":1,\"items\":[{\"contentSet\":\"" + F.Set + "\",\"revision\":\"ra\",\"digest\":\"" + _f.Digest("ra") + "\"}]}");
+            Assert.That(File.Exists(path), Is.True, "前提: 前の版の記録が在る");
+            _f.Publish("rb", new string('b', 300));
 
-            F.Write(path, "{\"version\":2,\"items\":[]}");
-            var future = File.ReadAllBytes(path);
-            Assert.Throws<ContentDeliveryException>(() => store.MarkKnownGood(install));
-            _f.Store().Evict(long.MaxValue);
-            Assert.That(File.ReadAllBytes(path), Is.EqualTo(future), "別の版の記録は sweep も消さない");
+            var result = await _f.AcquireAsync("rb");
 
-            F.Write(path, "{ broken");
-            _f.Store().Evict(long.MaxValue);
+            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.Acquired), result.Reason);
             Assert.That(File.Exists(path), Is.False);
-            Assert.DoesNotThrow(() => store.MarkKnownGood(install));
-            Assert.That(File.Exists(path), Is.True);
-        }
-
-        // AC15 (a)(c)、独立レビュー IR1-1: 在るが File.Exists に見えない known-good.json（file の属性と中身の読みを拒み、親の列挙も拒む）を、
-        // 記録なし（空の保護）と読まない。予算を超える取得は正常な entry を 1 つも消さずに BudgetUnsatisfied、MarkKnownGood は書き換えずに失敗する。
-        [Test]
-        public async Task HiddenKnownGood_ProtectsEveryValidEntryAndIsNotOverwritten()
-        {
-            await _f.InstallAsync("ra", new string('a', 600));
-            await _f.InstallAsync("rb", new string('b', 600));
-            var store = _f.Store();
-            var install = store.ValidateInstalled(_f.Entry("ra"), _f.Digest("ra"), F.Set, "ra", F.Target);
-            store.MarkKnownGood(install);
-            var control = Path.Combine(_f.CacheRoot, "control");
-            var path = Path.Combine(control, "known-good.json");
-            var original = File.ReadAllBytes(path);
-            _f.Publish("rbig", new string('g', 600));
-            var used = F.Bytes(Path.Combine(_f.CacheRoot, "installed"));
-
-            _f.Deny(path, "RD,RA");
-            _f.DenyListing(control);
-            Assert.That(File.Exists(path), Is.False, "前提: File.Exists が在る記録を見ない");
-
-            var big = await _f.AcquireAsync("rbig", used + 100);
-            Assert.That(big.State, Is.EqualTo(ContentAcquisitionState.ArrivalFailure), big.Reason);
-            StringAssert.Contains("BudgetUnsatisfied", string.Join("\n", big.Attempts.Select(x => x.Reason)));
-            Assert.That(_f.InstalledNames(), Is.EqualTo(new[] { "ra", "rb" }));
-            Assert.That(Assert.Throws<ContentDeliveryException>(() => store.MarkKnownGood(install))!.Code,
-                Is.EqualTo(ContentDeliveryFailureCode.InstallConflict));
-
-            _f.RemoveDenies();
-            Assert.That(File.ReadAllBytes(path), Is.EqualTo(original));
+            Assert.That(_f.Store().Inspect().LastSweep!.Results.Any(x => x.Area == ContentCacheArea.Control && x.Key == "known-good.json"
+                && x.Status == ContentDeleteStatus.Deleted), Is.True);
         }
 
         // AC7 (e)、独立レビュー IR1-2: 表に無い型の例外（receipt の読みから包まれずに上がる InvalidOperationException）は、その entry の判定に

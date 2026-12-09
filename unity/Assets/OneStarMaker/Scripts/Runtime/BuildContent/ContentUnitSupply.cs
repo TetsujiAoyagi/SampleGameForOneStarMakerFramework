@@ -45,9 +45,9 @@ namespace OneStarMaker.Runtime.BuildContent
     /// 終わりまで）。要求は走っている先読みの仕事に合流しない（先読みは登録しないので、要求は次の組で installed を確かめて足す）。
     /// 先読みの仕事が失敗したら以後の先読みを始めない（取得元が落ちている時に同じ失敗を繰り返さない）が、供給・session・要求は止めない。
     /// 先読みの取得は cache の installed の content を追い出さず、予算に収まらなければ何も消さずに失敗する（要求されていない取得に cache を
-    /// 減らす権利を持たせない）。要求の組の容量の確保は、この供給の先読みが新しく install した未登録の単位を他の cache より先に回収する
-    /// （先読みが空きを使ったせいで、先読みが無ければ残った単位を消さない）。要求の取得が進んだ単位は、組の成否に関わらず先読みの物から外す。
-    /// 要求が初めて取った単位（先読みからの昇格を含む）は、壁時計でなくこの session の論理の取得順で、session の前からある entry の後に回収する。
+    /// 減らす権利を持たせない）。先読みが公開した単位は cache の利用の記録に投機として残り、要求の取得が着くと（組の成否に関わらず）利用済みになる。
+    /// 回収の順（投機 → 利用済み、それぞれ利用の順）は cache の記録が決め、供給は投機の印も取得の順も memory に持たない
+    /// （Play と process をまたいで同じ順になる）。
     /// 停止が先読みの仕事の取得の後・検証の前に入ると、その仕事は停止の後に <c>Succeeded</c> で終わりうる（log は書かず、次の仕事は始めず、lease は worker が返す）。
     /// </para>
     /// <para>
@@ -68,15 +68,6 @@ namespace OneStarMaker.Runtime.BuildContent
         private readonly List<ContentUnitSupplyBatchRecord> _records = new();
         // 先読みで試した単位（成否を問わず、この供給では 2 度試さない）。
         private readonly HashSet<string> _prefetchTried = new(StringComparer.Ordinal);
-        // この供給の先読みが新しく install した（取得の状態が Acquired だった）未登録の単位。要求の組の容量の確保が先に回収する。
-        // AlreadyInstalled だった単位は入れない（先読みが無くても cache に在った物で、先に消すと先読みが無い時より悪くなる）。
-        private readonly HashSet<string> _speculative = new(StringComparer.Ordinal);
-        // この session で要求が初めて取った単位の論理の取得順（単位の名前 → 通し番号。時計は使わない）。要求の組の容量の確保は、session の前から
-        // ある entry を今の規則で並べた後に、これらを番号の小さい順に並べる（先読みの有無で同じ取得の順なら、同じ回収の順になる）。
-        // 番号を付けるのは要求の取得で Acquired だった単位（取り直しは付け直す）と、AlreadyInstalled でその時に先読みの記録にあった単位（昇格）だけ。
-        // 既存の entry の再利用では付けず、更新もしない。cache・receipt・store には書かない（この session の memory だけ）。
-        private readonly Dictionary<string, long> _acquireOrder = new(StringComparer.Ordinal);
-        private long _nextAcquireOrder;
         private Batch? _running;
         private Task _worker = Task.CompletedTask;
         private bool _workerActive;
@@ -354,12 +345,12 @@ namespace OneStarMaker.Runtime.BuildContent
             var protectedRevisions = registered.UnitNames.Concat(batch.Units).Select(x => index.FindUnit(x)!.Identity).ToArray();
             var acquisition = await ContentUnitAcquisition.AcquireLeasedAsync(index, batch.Units, index.UnityVersion,
                 ContentManifestValidation.SupportedRootSchemaVersion, _diskBudgetBytes, protectedRevisions, _origins, _store, _stop.Token,
-                evict: false, reclaimFirst: Array.Empty<string>());
+                ContentAcquisitionIntent.Speculative);
             var result = acquisition.Result;
             lock (_sync)
             {
-                // 新しく install した単位は、この後の検証が失敗しても cache に在るので、先に回収する列に入れる。
-                Count(batch.Record, index, result, _speculative);
+                // 新しく install した単位は、この後の検証が失敗しても cache に在り、cache の利用の記録に投機として残る。
+                Count(batch.Record, index, result);
                 // 取得で終わった仕事は取得の段が終わりまでを持つ（検証の段に入らない）。
                 if (result.IsSuccess) batch.Record.Enter(ContentUnitSupplyStage.Verify, _clock());
             }
@@ -368,7 +359,7 @@ namespace OneStarMaker.Runtime.BuildContent
                 if (result.State == ContentUnitAcquisitionState.Canceled && _stop.IsCancellationRequested)
                     Finish(batch, ContentUnitSupplyBatchState.Stopped, StoppedException());
                 else Finish(batch, ContentUnitSupplyBatchState.Failed, new ContentUnitSupplyException(result.State,
-                    "Prefetch of unit " + unit.Name + " was not acquired (" + result.State + "): " + result.Reason));
+                    "Prefetch of unit " + unit.Name + " was not acquired (" + result.State + "): " + result.Reason, result.CapacityHolders));
                 return;
             }
             try
@@ -388,19 +379,19 @@ namespace OneStarMaker.Runtime.BuildContent
             Finish(batch, ContentUnitSupplyBatchState.Succeeded, null);
         }
 
-        // _sync の中で呼ぶ。始めた単位ごとの取得の状態から、新しく取った bytes と AlreadyInstalled の数と、修理した単位の数を記録する。
-        private static void Count(ContentUnitSupplyBatchRecord record, ContentRevisionIndex index, ContentUnitAcquisitionResult result,
-            HashSet<string>? acquired)
+        // _sync の中で呼ぶ。始めた単位ごとの取得の状態から、新しく取った bytes と AlreadyInstalled の数と、修理した単位の数と、
+        // 利用の記録の成否（1 つでも失敗なら failed、書いた単位が在れば ok、書いていなければ記録なし）を記録する。
+        private static void Count(ContentUnitSupplyBatchRecord record, ContentRevisionIndex index, ContentUnitAcquisitionResult result)
         {
             foreach (var started in result.Units)
             {
                 if (started.Result.Repaired) record.Repaired++;
                 if (started.Result.State == ContentAcquisitionState.Acquired)
-                {
                     record.DeliveredBytes += index.FindUnit(started.Unit)!.ContentBytes;
-                    acquired?.Add(started.Unit);
-                }
                 else if (started.Result.State == ContentAcquisitionState.AlreadyInstalled) record.AlreadyInstalled++;
+                if (started.Result.UsageRecord == ContentUsageRecordOutcome.Failed) record.UsageRecord = ContentUsageRecordOutcome.Failed;
+                else if (started.Result.UsageRecord == ContentUsageRecordOutcome.Recorded && record.UsageRecord == ContentUsageRecordOutcome.None)
+                    record.UsageRecord = ContentUsageRecordOutcome.Recorded;
             }
         }
 
@@ -410,43 +401,15 @@ namespace OneStarMaker.Runtime.BuildContent
             var registered = Session.VerifiedUnits!;
             var index = registered.Index;
             var protectedRevisions = registered.UnitNames.Concat(batch.Units).Select(x => index.FindUnit(x)!.Identity).ToArray();
-            string[] reclaimFirst;
-            string[] acquireOrder;
-            lock (_sync)
-            {
-                // 登録した単位はもう先読みの物ではない。組の単位は保護するので回収の列に入れない。
-                _speculative.RemoveWhere(x => registered.UnitNames.Contains(x, StringComparer.Ordinal));
-                reclaimFirst = _speculative.Where(x => !batch.Units.Contains(x, StringComparer.Ordinal)).Select(x => index.FindUnit(x)!.Identity).ToArray();
-                acquireOrder = _acquireOrder.OrderBy(x => x.Value).Select(x => index.FindUnit(x.Key)!.Identity).ToArray();
-            }
+            // 要求の取得は、着いた単位を cache の利用の記録で利用済みにする（組の成否に依らない。先読みが入れた単位もここで投機でなくなる）。
+            // 回収の順は cache の記録が決めるので、供給からは何も渡さない。
             var acquisition = await ContentUnitAcquisition.AcquireLeasedAsync(index, batch.Units, index.UnityVersion,
                 ContentManifestValidation.SupportedRootSchemaVersion, _diskBudgetBytes, protectedRevisions, _origins, _store, _stop.Token,
-                evict: true, reclaimFirst: reclaimFirst, acquireOrder: acquireOrder);
+                ContentAcquisitionIntent.Demand);
             var result = acquisition.Result;
             lock (_sync)
             {
-                Count(batch.Record, index, result, null);
-                // 論理の取得順: 取得の結果の単位の並び（単位を取得した順）で番号を付ける。組が後の単位で失敗しても、取得に着いた単位は番号を持つ
-                // （先読みが無くても、この要求がその単位を cache に置いた）。昇格の判定は、下で先読みの記録から外す前に行う。
-                foreach (var started in result.Units)
-                {
-                    if (started.Result.State == ContentAcquisitionState.Acquired
-                        || (started.Result.State == ContentAcquisitionState.AlreadyInstalled && _speculative.Contains(started.Unit)))
-                        _acquireOrder[started.Unit] = ++_nextAcquireOrder;
-                }
-                // 要求の取得が進んだ（Acquired・AlreadyInstalled だった）単位は、この後に組が成功・失敗・停止のどれで終わっても、もう先読みの物で
-                // ない（先読みが無くても、この要求がその単位を cache に置いた）。組が失敗した後も先に回収すると、先読みが無い時なら残った単位を
-                // 後の要求の確保が消し、その単位の取得元が使えない時に要求を失敗させる。取得に着いていない単位は外さない。組が終わるまで次の組・
-                // 仕事は始まらない（worker は 1 本）ので、取得の直後に外すのは組の終わりに外すのと同じ。
-                foreach (var started in result.Units)
-                    if (started.Result.State is ContentAcquisitionState.Acquired or ContentAcquisitionState.AlreadyInstalled) _speculative.Remove(started.Unit);
-                // 回収した（もう installed でない）単位を先読みの記録と論理の取得順から外す（次の要求はそれを取り直し、取り直しは新しい番号を持つ）。
-                var cache = result.Cache;
-                if (cache != null)
-                {
-                    _speculative.RemoveWhere(x => !cache.IsInstalled(x));
-                    foreach (var gone in _acquireOrder.Keys.Where(x => !cache.IsInstalled(x)).ToArray()) _acquireOrder.Remove(gone);
-                }
+                Count(batch.Record, index, result);
                 if (result.IsSuccess) batch.Record.Enter(ContentUnitSupplyStage.Verify, _clock());
             }
             if (!result.IsSuccess)
@@ -454,7 +417,7 @@ namespace OneStarMaker.Runtime.BuildContent
                 if (result.State == ContentUnitAcquisitionState.Canceled && _stop.IsCancellationRequested)
                     Finish(batch, ContentUnitSupplyBatchState.Stopped, StoppedException());
                 else Finish(batch, ContentUnitSupplyBatchState.Failed, new ContentUnitSupplyException(result.State,
-                    "Units " + string.Join(", ", batch.Units) + " were not acquired (" + result.State + "): " + result.Reason));
+                    "Units " + string.Join(", ", batch.Units) + " were not acquired (" + result.State + "): " + result.Reason, result.CapacityHolders));
                 return;
             }
             var handoff = new Handoff(acquisition);
@@ -702,11 +665,21 @@ namespace OneStarMaker.Runtime.BuildContent
         public abstract void Release();
     }
 
-    /// <summary>要求の時点の取得の失敗。取得の結果の状態と理由を持つ。</summary>
+    /// <summary>要求の時点の取得の失敗。取得の結果の状態と理由と、容量の不足で失敗した時の容量の持ち主を持つ。</summary>
     internal sealed class ContentUnitSupplyException : Exception
     {
-        internal ContentUnitSupplyException(ContentUnitAcquisitionState state, string message) : base(message) => State = state;
+        internal ContentUnitSupplyException(ContentUnitAcquisitionState state, string message,
+            IReadOnlyList<ContentCapacityHolder>? capacityHolders = null) : base(message)
+        {
+            State = state;
+            CapacityHolders = capacityHolders ?? Array.Empty<ContentCapacityHolder>();
+        }
 
         internal ContentUnitAcquisitionState State { get; }
+        /// <summary>
+        /// 容量の不足で失敗した時、容量を持っている entry と残る理由（組の確認で拒んだ時も、単位の取得が容量で失敗した時も）。それ以外は空。
+        /// 利用者が例外の <c>Data</c> を掘らずに「なぜ入らないか」を読める。
+        /// </summary>
+        public IReadOnlyList<ContentCapacityHolder> CapacityHolders { get; }
     }
 }
