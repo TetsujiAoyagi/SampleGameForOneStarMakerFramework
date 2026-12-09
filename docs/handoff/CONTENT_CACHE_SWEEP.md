@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（独立レビュー 1 巡目の差し戻し。発見 C は阻害なし）
+- status: `C`（Phase B の差し戻しの修正 1 巡目を終えた。独立レビューの修正差分の確認待ち。発見 C は阻害なし）
 - branch: `claude/s4-3c-2-cache-sweep`
 - implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
-- implementation head commit: `53166a2a`
+- implementation head commit: `d230385a`（差し戻しの修正 1 巡目。前の head は `53166a2a`）
 - A3 凍結記録: owner（root）が 2026-12-09 に凍結した。対象は revision 1（外部計画レビュー 2 巡目を反映した commit `b0e0f670` の本文。この凍結の記録だけを足した commit が凍結版）。根拠: 外部計画レビュー 2 巡目（PR #255）の「2 点を反映すれば A3 を凍結して Phase B へ進めてよい」と、その反映の後に凍結するという owner の会話での指示。未決事項はなし
 - risk: `high`（自動の削除の範囲と、失敗の時に拒否する契約（13 章の「破損 receipt は削除を止める」）を変える。公開 API を足す）
 - owner: root（依頼者）
@@ -19,12 +19,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の差し戻しの修正（独立レビューとの 1 巡目）。
-  - 次の作業: §8 の阻害の指摘 IR1-1・IR1-2 の採否を決め、採るなら修正し、それぞれを製品の経路で殺す test を足す（IR1-1 は在るが `File.Exists` に見えない・読めない `known-good.json`、IR1-2 は表に無い型の例外が entry の判定に留まり `Undetermined`・`UnverifiedPaths` になること）。§7 の M1 は移送だが、同じ巡で直してよい（直すなら §7 に書く）。§7 の R1 は決定記録として §2 の「決定記録」に書く（合否は変えない）。修正の後に T1（§5 の起点 filter。修正箇所に絞ってよい）と `contract-audit` を流し、§6 に「差し戻しの修正（1 巡目）」の小節を足し、implementation head 欄を修正の commit に更新する。
-  - 読む範囲: §0〜§8。
-  - 必要な権限: Unity の EditMode の限定 run（起点 filter）。push はしない（進行役が行う）。
-  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たれば止める。全 EditMode 回帰・P1〜P17・判定の case E は取らない。実機の動作確認は、修正が Play の経路（取得・供給・SampleGame）に届く時だけ流す。
-  - 引き渡さないもの: なし。
+  - 次の Phase・役割: 独立レビュー 2 巡目（修正差分の確認）。指摘した担当（§8 の独立レビュー）が、IR1-1・IR1-2 の解消と修正差分だけを読む。発見 C は阻害の指摘が無かったので再読は要らない（flow.md の「差し戻しの後は、指摘した担当が修正差分だけを確かめる」）。
+  - 次の作業: 修正差分 `53166a2a..d230385a`（`docs/handoff` を除く）と §6 の「差し戻しの修正（1 巡目）」の採否を読み、IR1-1・IR1-2 が閉じたか、修正差分に新しい阻害の指摘が無いかを判定する。阻害が無ければ判定 C（T2・T3・P1〜P17・実機の case E）へ進む。
+  - 読む範囲: 独立レビューは所定の blind 入力（進行役が commit から作る packet。凍結した計画、§6 の修正の小節、修正差分、head の source、T1 の XML）。
+  - 必要な権限: 読みだけ（独立レビュー）。push は進行役が行う。
+  - 停止規則: 修正差分に、常時契約への違反か不変条件を破る具体的な順序を示す指摘があれば差し戻す。それ以外は決定記録で閉じる。
+  - 引き渡さないもの: なし（T1 の原記録は B の worktree の `TestResults/t1-run6`〜`t1-run8`、git 管理外。B の観測なので判定の入力にしない）。
 ## 1. 目的と対象外
 
 - 目的: OSM を使う開発者が、content の cache が壊れた・半端な状態になっても、cache を操作せずに作業を続けられる。壊れと片付けの失敗が関係の無い取得を止めず、壊れた revision は次の取得の中で自動で取り直され、残った物は次の片付けで回収される。その間も、検証していない bytes を Unity に渡さず、使用中の物を消さない。
@@ -422,6 +422,23 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
   - 未知の操作経路「1 つの Editor で Play を 2 回」は、上のとおり E2 の停止の後に E4 の Play が入口・取得・季節まで通った（初回確認）。
 - 検証経路の期待と違う観測と、B への差し戻し: なし（AC12 の (1)〜(4) の観測は検証経路の期待と差が無い。合否は書かない）。
 - `未実施` の条件と理由・担当: なし。
+
+### 差し戻しの修正（1 巡目）
+
+- 対象: 独立レビュー 1 巡目（§8）の阻害の指摘 2 件。implementation head `53166a2a` → `d230385a`。
+- IR1-1（採る）: `ReadPinFile` は `File.Exists` の偽を不在と読んでいた。`control/` の記録の在否を親の列挙で確かめる `ControlRecordPresence`（在る・無い・列挙できない）に替え、列挙に名前が無い時だけ記録なし、列挙できない時は判定できない（I8 のとおり全ての正常な entry を保護、`MarkKnownGood` は `InstallConflict`）とした。読みの例外は型で選ばずに分類へ渡し、読みの間に消えたと列挙で確かめ直した時だけ記録なしにする（前の code は同じ所で `File.Exists` をもう 1 度使っていた）。`last-sweep.json` の読みも同じ形にした。決定記録 R3、13 章の「保護の記録」に 1 文。
+- IR1-2（採る）: `ClassifyInstalledUnsafe` の 4 つの catch を型で選ばない形（`OutOfMemoryException` を除く）にし、例外を `ContentCacheDamage.ClassifyFailure` に渡す。合わせて `ClassifyFailure` は包まれていない `FormatException`・`ArgumentException`・`InvalidDataException` を判定できないにした（今まで確定した破損。§7 の未確認の項。決定記録 R2）。これで表に無い型の例外は 1 つの entry の判定に留まり、`Inspect` は `UnverifiedPaths`、sweep は消さず、取得は修理せずに `ArrivalFailure`、`Verify` は `Undetermined` を返す。`ReadJson`・`Execute` の catch は変えていない（`ReadJson` の他の呼び手の例外の型を変えず、`Execute` は entry の判定の外の操作の失敗を表すため。entry の判定が全ての例外を捕まえるので、判定の経路からは届かない）。
+- 足した test（§5 の表に同じ commit で足した）: `ContentCacheSweepTests.HiddenKnownGood_ProtectsEveryValidEntryAndIsNotOverwritten`（file の属性と中身の読みの Deny と `control/` の列挙の Deny で `File.Exists` が偽になる前提を assert し、予算を超える取得が正常な entry を消さずに `BudgetUnsatisfied`、`MarkKnownGood` が `InstallConflict`、記録の bytes が同じ）、`UnknownFailureType_StaysInTheEntryJudgement`（receipt の読みから包まれない `InvalidOperationException`）、`UnknownFailureTypeInTheTree_IsUndetermined`（verifier の木の検証から同じ）。`ContentCacheDamageTests` の表の包まれていない `FormatException` を確定から判定できないへ移し、`ArgumentException`・`InvalidDataException` を足した。前の code では、1 件目は保護が空になって `ra` が追い出され、2・3 件目は `Inspect`・`Verify` が例外で落ちる（code を読んで確かめた。前の code に当てた run はしていない）。
+- B 適応: test だけが使う internal の通知 `ContentDeliveryFiles.ReadJsonObserved`（`ReadJson` の 1 回ごとに読みの前に path で呼ぶ）を足した。A1-10 の「test だけが使う internal の通知」と同じ種類で、製品の口は渡さない。fixture に任意の権利の `Deny` と、付けた順の逆に外す `RemoveDenies` を足した（`DenyListing` はこれを使う）。
+- §7 の M1（移送）は直していない（S5 のまま）。R1 は §2 の決定記録に書いた。
+- 実機の動作確認は流していない: 修正は取得の経路の関数に在るが、変わるのは「前は捕まえずに投げた型の例外」と「在るが `File.Exists` に見えない・列挙できない `known-good.json`」の時だけで、case E の条件（pin の file なし、例外なし）の振る舞いは前と同じ（列挙で不在 → 空の保護）。判定 C が最終 head で case E を取る。
+- T1（原記録は B の worktree の `TestResults/t1-run6`〜`t1-run8`、git 管理外。どれも `tools/Harness/watch-unity-run.ps1` 越し、強制の停止なし）:
+  - run 6（§5 の起点 filter）: compile error（`ReadLastSweepFile` の局所変数名の衝突 CS0136）で 1.4 分で終わった。名前を直した。
+  - run 7（同じ filter）: 572 件、Passed 571・失敗 1。16.5 分。失敗は `HiddenKnownGood_…` の最後の bytes の読みで、製品の assert（前提・保護・`InstallConflict`）は全て通った後、test の後始末が Deny を付けた順に外したため、`control/` の列挙の Deny が残る間に file の Deny に icacls が届かなかった（test の欠陥）。外す順を逆にした。
+  - run 8（fixture を使う `OneStarMaker.Tests.BuildContent.Distribution.ContentCache` に限定。製品の code は run 7 と同じ）: 97 件全て Passed、step `passed`・exit 0。3.0 分。
+- 機械検査: `pwsh tools/contract-audit.ps1`（errors 0、warnings 0）、`pwsh tools/docs-audit.ps1`（errors 0、警告 4 は既存の HANDOFF の検査 3。この HANDOFF の警告は §7・§8 が埋まったため）。Editor のコンパイルは run 7・8 の batch の Unity で確かめた（compile error 0）。
+- Unity の実行: 3 回、合計 20.9 分。
+- 担当・モデル: Anthropic、Claude Opus 5.5（B と同じ系列の別 session）。
 
 ## 7. Phase C
 
