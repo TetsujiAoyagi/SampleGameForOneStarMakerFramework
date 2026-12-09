@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（証拠の監査 1 巡目が P2 の run の clean の証拠の欠けで FAIL。判定 C の P2 の取り直し待ち。前: 判定 C が `94313b33` で GO（§7）。証拠の監査（C' の後半）待ち）
+- status: `C`（判定 C の P2 の取り直しが殺したに当たり、戻した後の clean も確かめた。判定 C の GO（`94313b33`）は変わらない。証拠の監査 2 巡目待ち。前: 証拠の監査 1 巡目が P2 の run の clean の証拠の欠けで FAIL（§8））
 - branch: `claude/s4-3c-3-cache-retention`
 - implementation base commit: `443272d5`（`develop` の head、2026-12-09。PR #256 のマージ）
 - implementation head commit: `94313b33`
@@ -19,13 +19,13 @@
 - evidence bundle の取得案内・状態: 判定 C（head `f8bbc168`、製品の tree は `94313b33`）の限定 run・patch の run・case F の生の証拠を進行役が生成した（evidence stage・local、task `s4-3c-3`、586 file。別 process の fetch（status passed、586 file）で読み戻した）。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-3/s43c3-judge-evidence-guide.md`
 - C' blind bundle の取得案内・状態: 証拠の監査の bundle を進行役が生成した（evidence stage・local、task `s4-3c-3-cprime`、599 file。凍結版の計画、所見を含まない §6（`4941e341` の版）、完全 diff `443272d5..94313b33`、source（catalog の上限のため code と文書を `source.zip` にまとめ、中の file の SHA-256 の索引を同じ bundle に入れた）、T1、判定 C と同じ生の証拠、工程の規則、作業の指示。別 process の fetch（status passed、599 file）で読み戻した）。所見を含まない取得案内は同じ置き場の `evidence-guides/s4-3c-3/s43c3-cprime-audit-guide.md`
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の判定 C（取り直し。証拠の監査 1 巡目の阻害の指摘 B1 による。GO 候補 head は `94313b33` のまま）。
-  - 次の作業: 誤った実装の patch P2 の run だけを、§5 の「誤った実装の patch の run の規則」どおりに取り直す。clean な checkout（`94313b33` と製品の tree が同じ head）で `TestResults/c-judge/patches/P2.patch` を当て、P2 の名指しの test を含む class の限定 filter で流し、patch を戻し、戻した後に working tree が clean である事を `git status --porcelain` が空である事で確かめて記録する（patch の file は変えない）。前の run（`TestResults/c-judge/runs/P2/`）は消さずに残し、取り直しは別の置き場（`TestResults/c-judge-r2/P2/`）に置く。記録（head・変えた file・filter・時刻・戻した後の clean・名指しの TestCase の XML の fullname と結果・落ちた assertion の文・patch なしの限定 run の同じ TestCase の結果）を `TestResults/c-judge-r2/` に置き、§7 の判定 C に「取り直し（P2）」の項として書く。取り直しの run が殺したに当たり clean も確かめられれば、判定 C の GO は変わらない。他の patch・限定 run・case F は取り直さない（流し直しの理由が無い）。
-  - 読む範囲: §0、§5 の「誤った実装の patch の run の規則」と patch の表の P2、§7 の判定 C、§8 の証拠の監査 1 巡目。
-  - 必要な権限: Unity Editor の batch 起動と sandbox の外の実行。資格情報は要らない。Unity のテストの前に [osm-unity-editor](../../.agents/skills/osm-unity-editor/SKILL.md) と [Harness README の停止規則](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) を読む。
-  - 停止規則: §2.3 の判定定義と §5 の分類をその場で変えない。製品の code・test を変えない。取り直しの run で P2 の名指しの TestCase が赤にならない、または戻した後に clean にならない時は、その事実を §7 に書いて止まる（GO を書かない）。
-  - 出口: §7 に取り直しの記録を書いて記録 commit を切る。evidence の stage、push、PR #257 の本文・状態ブロックの更新、証拠の監査 2 巡目の起動は進行役が行う（担当は push しない）。
-  - 起動の形: 進行役が CLI の非対話の session として起こす。他の担当（subagent を除く session・外部 CLI）を起こさない。
+  - 次の Phase・役割: Phase C' の証拠の監査 2 巡目（1 巡目の阻害の指摘 B1 が閉じたかの確認。GO 候補 head は `94313b33` のまま）。
+  - 次の作業: 進行役が P2 の取り直しの証拠（`TestResults/c-judge-r2/` の全体: `run-p2-r2.ps1`・`patch-runs.jsonl`・`read-p2-r2.py`・`patch-report.json`・`P2/` の run）を evidence stage に入れて配り、証拠の監査 2 巡目を新しい session で起こす。監査の範囲は B1（P2 の apply → run → revert → clean の確認）の取り直しの証拠だけで、1 巡目に PASS 側で読んだ範囲（限定 run、P1・P3〜P45、case F）は読み直さない（それらの証拠は変わっていない）。
+  - 読む範囲: 進行役は §0、§7 の判定 C の「取り直し（P2）」、§8 の証拠の監査 1 巡目。監査の担当は所定の blind 入力だけ（判定 C の所見を含めない）。
+  - 必要な権限: Artifact Storage の通常操作（stage・fetch。事前承認の範囲）。Unity・資格情報は要らない。
+  - 停止規則: §2.3 の判定定義と §5 の分類を変えない。2 巡目が新しい阻害の指摘を出したら、その違反根拠と範囲を §8 に書いて、取り直しの範囲を進行役が決める。
+  - 出口: 証拠の監査 2 巡目が PASS なら、進行役が判定 C と証拠の監査の所見を突き合わせ、全回帰ゲート（最終の head で空 filter の T2 を 1 回）へ進む。
+  - 起動の形: 進行役が CLI の非対話の session として起こす。
   - owner の不在: 担当は確認を求めず、決められる事は決めて記録し、止まる時はこの票の停止規則で止まって理由を該当の節に書く。資格情報の入力と機械データの commit が要る所だけは、行わずに止まる。
   - 引き渡さないもの: 判定 C の所見と結論を、証拠の監査の入力へ渡さない。証拠の監査の所見（§8）のうち、取り直しの範囲（B1）の外の読みは、判定 C の入力にしない（所見の突き合わせは全回帰ゲートの前に進行役が行う）。
 
@@ -660,6 +660,15 @@ path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` か
   - (9) 窓のある Editor の log（`base/F2F5/1/editor-1.log`）に合間の回収の行が 1 回（`idle reclaim skipped: the cache root has no installed content.`。Editor の起動の時点で cache は空）、F1 の batch の log には 0 件。
 - 検証の後の head の変更: なし（判定の run は全て同じ head。再利用の表は該当なし）。
 - 実行の経過（証拠にしない）: patch の run の script は P2 の後に一度止まった（戻した file の中身は HEAD と同じだが、git の stat の判定が残って dirty と出た。戻した後に patch が触った file を `git checkout` で揃えてから clean を確かめる形に直して再開した）。P3 の後にも一度止まった（`-File` 越しに配列を渡したため最初の 1 件だけが流れた）。どちらも run の中身には影響せず、流し直した run は無い。case F は最初の起動で `-Head` に誤った完全な SHA を渡し、driver が事前の検査で止めた（何も起動していない）。
+- **取り直し（P2）（2026-12-10）: 殺した。戻した後の clean も確かめた。判定 C の GO は変わらない。** 証拠の監査 1 巡目の B1（§8。前の run の `cleanAfterRevert: false`）による。
+  - 担当: Anthropic の Claude Opus 5.5。進行役が起こした非対話の CLI session で、実装・発見 C・判定 C の最初の session・証拠の監査とは別（subagent は使っていない）。実装と同じ系列なので、共通の盲点がありうる。
+  - 入力・head: 引き継ぐ commit `207dd446`（開始時の HEAD と一致、作業ツリーは clean。`git diff 94313b33 207dd446 -- . ':!docs'` は空で、製品と test の tree は `94313b33` と同じ）。patch は `TestResults/c-judge/patches/P2.patch` を変えずに使った（SHA-256 `6523f498…2d49`）。前の run `TestResults/c-judge/runs/P2/` は残した。
+  - 手順: `TestResults/c-judge-r2/run-p2-r2.ps1`（元の `run-patches.ps1` と同じ手順。`git apply -R` の直後の status と file の blob の照合を足した）。当てる前の `git status --porcelain` が空 → `git apply` → 見張り付きの限定 run → `git apply -R`（exit 0）→ patch が触った file を `git checkout` → `git status --porcelain` が空。変えた file は `unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/Distribution/ContentRetentionRecords.cs` だけ。filter は `OneStarMaker.Tests.BuildContent.Distribution.ContentCacheRetentionTests`。時刻は 2026-12-09T22:16:07Z〜22:19:10Z（UTC）。
+  - 戻した後の clean: `git apply -R` の直後の時点で、すでに `git status --porcelain` が空で、作業ツリーの file の blob（`ad0ce67d`）は HEAD の blob と同じだった。`git checkout` の後も空（`cleanAfterRevert: true`）。記録は `TestResults/c-judge-r2/patch-runs.jsonl`。
+  - run: 見張りの exit 0、`forcedStop` 偽（自然終了）、XML は完成、compile error 0。69 件のうち 66 Passed・3 Failed（step は test の失敗で `failed`・exit 1）。XML は `TestResults/c-judge-r2/P2/d00ec94e-cf5a-486d-91e0-06762dfb3713/results.xml`。
+  - 名指しの TestCase: `OneStarMaker.Tests.BuildContent.Distribution.ContentCacheRetentionTests.RootedOlderEntry_SurvivesAndUnrootedNewerIsEvicted("UnitRoot")`（(c)）が `Failed`。落ちた assertion は test の 82 行目の、追い出されたのが根の無い新しい entry だけである事を見る期待の assertion で、文は `Expected: "set/r2.u.a" / But was: "set/r1.u.a"`（根のある単位の entry が消えた）。patch なしの限定 run（`c-limited/826ecf5f-…/results.xml`）で同じ fullname は `Passed`。`("Selection")`・`("Launch")` は patch でも `Passed`（単位の根の照合に届かない case。前の run と同じ）。§5 の「殺した」の (i)〜(iii) を満たす。
+  - 名指し以外の失敗: `FormlessRoot_ProtectsWholeAndUnitEntries` と `RootedRevision_ValidatesWithoutAnyOrigin("Units")`。どちらも単位の根を名前で照合する所に届く test で、patch なしでは `Passed`。前の run と同じ 3 件の構成。読み出しは `TestResults/c-judge-r2/patch-report.json`（`read-p2-r2.py`）。
+  - 他の patch・限定 run・case F は取り直していない（取り直しの理由が無い。製品の tree は変わっていない）。
 - 判定 C と発見 C の所見を、C' の証拠の監査の入力へ渡さない。C' に渡すのは patch の run の記録と証拠（上の `c-judge/` と case F の run の root、限定 run の XML）である。
 
 ## 8. Phase C'
@@ -681,7 +690,7 @@ path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` か
   - 進行役の受け取り: 指摘を受け入れ、判定 C（取り直し）へ返した（§0 の引継ぎ票）。違反根拠は §5 の patch の run の規則で、示されている。
   - 他の読み（阻害しない。所見の突き合わせで扱う）: 限定 run は 995 件 Passed で §5 の表の test が全て在る。case F の観測 (1)〜(9) は記録と合い、F1 の停止は Harness README の条件を満たす（case F は成立）。case F は投機の単位が 0 件で投機の優先は実証していない（§5 の分類では不成立にならない。AC3 の offline の test が受け持つ）。P1〜P45 は全て殺した（P2 は上の B1 つき）。`P15L` と `P29M` は表の外の補助の run として数えていない。
   - 見られなかった範囲: 実行・再現、PR・network・git、実装の diff の一般的なレビュー、bundle の外の証拠。
-- 証拠の監査: 2 巡目の待ち（判定 C の P2 の取り直しの後）。
+- 証拠の監査: 2 巡目の待ち（判定 C の P2 の取り直しは済んだ。§7）。
 
 ## 9. Phase D
 
