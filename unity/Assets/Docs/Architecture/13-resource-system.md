@@ -340,13 +340,17 @@ policy で、1 つの entry の判定は store の `ClassifyInstalledUnsafe` が
 - **隔離:** 削除の lease は receipt に依らず置き場の path から作り（壊れた receipt の自己申告で別の identity の lease を取らない）、lease の
   下で判定をやり直して、まだ確定した破損の時だけ tombstone へ rename して消す。使用中（登録・読み・別の process の lease）の entry は
   消さずに `DeferredBusy`。削除の前の安全の確認（reparse point を含まない、root の包含、名前が `Segment` を通る）は計測の walk とは別の
-  契約で、通常の追い出しの候補にも掛かる（成り立たない entry は消さずに `Undetermined` で飛ばし、次の候補へ進む）。
+  契約で、通常の追い出しの候補と、最後の単位の追い出しが同じ transaction で消す写しにも掛かる（成り立たない entry は消さずに
+  `Undetermined` で飛ばし、次の候補へ進む。成り立たない写しは残し、次の片付けが報告する）。書き込みの側も、install の staging と final、
+  隔離と追い出しの tombstone は、作成と rename の前に root の包含と、cache root から書き先までに reparse point が無いことを確かめ、
+  成り立たなければ書かずに失敗する（計測が置き場そのものの junction を 0 と数えても、その link を通して cache の外へ書かない・移さない）。
 - **取得の中の修理:** 到着点の観測で対象が確定した破損なら、installed を変えてよい取得（先読みでない）は段 3 へ進み、installer が
   transaction の中で判定し直して隔離し、同じ呼び出しの中で取り直す（1 回の取得に 1 回）。結果の `Repaired` が真になり、`Diagnostics` に
   隔離の 1 行が載る（単位の供給の終わりの log は `repaired=<組の中の修理した単位の数>`）。登録は `Repaired` を再検証の代わりにしない。
   観測が判定できない・別の版なら `ArrivalFailure`、identity の衝突なら `ArrivalDigestConflict` で、どちらも消さない。
 - **使用量:** 数えるのは cache root の下の物理の bytes で、reparse point は辿らずその link 自身を 0 と数える。列挙・属性・大きさの読みが
-  失敗した部分木は「不明」で、`Inspect` は投げずに `UsageComplete = false` と測れた分（下限）の `UsedBytes` を返す。不明の間、新しい
+  失敗した部分木は「不明」で（置き場や部分木を「無い」と読むのは親の列挙で確かめた時だけ。属性の読みが拒まれた時の `Exists` の偽は
+  不在の根拠にしない）、`Inspect` は投げずに `UsageComplete = false` と測れた分（下限）の `UsedBytes` を返す。不明の間、新しい
   bytes の予約は何も追い出さずに `UsageUnknown` で失敗し、予約の要らない再利用（`AlreadyInstalled`）と片付けの他の段は続く。
   `GarbageBytes` は staging・tombstone・確定した破損・写しのごみ・同定できない物の bytes。`control/` の下は容量の契約の外。
 - **保護の記録:** `known-good.json` の確定した破損は保護の意思を表さないので片付けが消す。判定できない・別の版の時は消さず、その回の

@@ -97,6 +97,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     + Encoding.UTF8.GetByteCount(JsonUtility.ToJson(receipt, true))
                     + Encoding.UTF8.GetByteCount(JsonUtility.ToJson(marker, true)));
                 var reservedBytes = checked(manifest.TotalBytes + metadataBytes);
+                // 書く置き場（staging と final）は、容量の確保（追い出しを含む）と作成の前に root の包含と reparse point を確かめる。
+                // 計測は置き場そのものの junction を 0 bytes と数えるので、確かめないと junction の先（cache の外）へ書く。
+                _store.RequireWritablePlace(staging);
+                _store.RequireWritablePlace(final);
                 _store.EnsureCapacityUnsafe(reservedBytes, request.DiskBudgetBytes,
                     manifest.ContentSet, manifest.Revision, request.ProtectedRevisions, request.Evict, request.ReclaimFirstRevisions,
                     request.AcquireOrderRevisions);

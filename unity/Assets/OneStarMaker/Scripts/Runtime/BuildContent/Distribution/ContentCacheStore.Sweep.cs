@@ -343,6 +343,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         private void DeleteEntry(string root, string set, string revision, string digest)
         {
             var tombRoot = Path.Combine(_root, "tombstone", Guid.NewGuid().ToString("N"));
+            // 移し先の置き場（tombstone/）そのものが junction なら、installed の entry を cache の外へ移してしまう（source の側の SafeToDelete は移し先を見ない）。
+            RequireWritablePlace(tombRoot);
             Directory.CreateDirectory(tombRoot);
             var marker = new Tombstone
             {
@@ -403,6 +405,19 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             }
         }
 
+        /// <summary>
+        /// 書き込みの前の置き場の確認（計測の walk とは別の契約）: 書き先が cache root に含まれ、cache root から書き先までの祖先に reparse point が無いこと。
+        /// 成り立たなければ投げる（何も作らない）。計測は置き場そのものの junction を 0 bytes と数えて先へ進むので、その link を書き込みの許可にしない。
+        /// 呼び手は staging・final・tombstone の作成と rename の前に呼ぶ。
+        /// </summary>
+        internal void RequireWritablePlace(string path)
+        {
+            var full = Path.GetFullPath(path);
+            if (!full.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+                throw new ContentDeliveryException(ContentDeliveryFailureCode.InstallConflict, "The write target is outside the cache root.");
+            ContentDeliveryFiles.RejectReparseAncestors(Path.GetPathRoot(_root)!, full);
+        }
+
         private long MeasureManagedBytes() => MeasureManagedUsage().Bytes;
 
         private (long Bytes, bool Complete) MeasureManagedUsage()
@@ -429,7 +444,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             try
             {
                 if (File.Exists(root)) return (new FileInfo(root).Length, true);
-                if (!Directory.Exists(root)) return (0, true);
+                // Exists の偽は不在の根拠にしない（属性の読みが拒まれた在る置き場も偽になる）。親の列挙で無いと確かめた時だけ 0・完全。
+                if (!Directory.Exists(root)) return (0, ConfirmedAbsent(root));
                 if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) return (0, true);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (0, false); }
@@ -451,6 +467,18 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { complete = false; }
             }
             return (total, complete);
+        }
+
+        // 在否の確定（§2.1 の「無い」と同じ規則）: 親の列挙に名前が無い時だけ真。列挙できない・名前が在る時は偽（不明）。
+        private static bool ConfirmedAbsent(string path)
+        {
+            try
+            {
+                var trimmed = path.TrimEnd(Path.DirectorySeparatorChar);
+                var parent = Path.GetDirectoryName(trimmed);
+                return parent != null && ContentCacheDamage.AbsentByListing(parent, Path.GetFileName(trimmed));
+            }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { return false; }
         }
 
         // 片付けの段の列挙。祖先に reparse point があれば投げる（その段は Stage が失敗として記録し、後の段へ進む）。
