@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（Phase B の差し戻しの修正 1 巡目を終えた。独立レビューの修正差分の確認待ち。発見 C は阻害なし）
+- status: `C`（レビューが収束した。判定 C の着手待ち）
 - branch: `claude/s4-3c-2-cache-sweep`
 - implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
 - implementation head commit: `d230385a`（差し戻しの修正 1 巡目。前の head は `53166a2a`）
@@ -19,12 +19,13 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 独立レビュー 2 巡目（修正差分の確認）。指摘した担当（§8 の独立レビュー）が、IR1-1・IR1-2 の解消と修正差分だけを読む。発見 C は阻害の指摘が無かったので再読は要らない（flow.md の「差し戻しの後は、指摘した担当が修正差分だけを確かめる」）。
-  - 次の作業: 修正差分 `53166a2a..d230385a`（`docs/handoff` を除く）と §6 の「差し戻しの修正（1 巡目）」の採否を読み、IR1-1・IR1-2 が閉じたか、修正差分に新しい阻害の指摘が無いかを判定する。阻害が無ければ判定 C（T2・T3・P1〜P17・実機の case E）へ進む。
-  - 読む範囲: 独立レビューは所定の blind 入力（進行役が commit から作る packet。凍結した計画、§6 の修正の小節、修正差分、head の source、T1 の XML）。
-  - 必要な権限: 読みだけ（独立レビュー）。push は進行役が行う。
-  - 停止規則: 修正差分に、常時契約への違反か不変条件を破る具体的な順序を示す指摘があれば差し戻す。それ以外は決定記録で閉じる。
-  - 引き渡さないもの: なし（T1 の原記録は B の worktree の `TestResults/t1-run6`〜`t1-run8`、git 管理外。B の観測なので判定の入力にしない）。
+  - 次の Phase・役割: 判定 C。**実行担当**と**判断担当**を別 session にする（同じ model の別 session。独立性制約あり）。この票は実行担当が先に読み、判断担当は実行担当の記録の後に読む。
+  - 次の作業（実行担当）: GO 候補 head（implementation head 欄、`d230385a`）で次を取り、生の結果を変えずに残す。(1) 全 EditMode 回帰（空 filter）1 回。(2) §5 の誤った実装の patch P1〜P17 を凍結版の本文（§5 の P の各文と、指した AC）だけから書き、patch ごとに head へ当てて、名指しの test を含む限定の filter で 1 回ずつ流す（patch の file と当てた diff を証拠に入れる。patch を当てた tree は commit しない）。(3) 実機の case E を driver `tools/s43c2-cache-repair.ps1` で 1 回（§5 の検証経路）。(4) `contract-audit`。終わったら Artifact Storage の通常操作（`tools/Artifacts/README.md` の事前承認の範囲）で、task `s4-3c-2` を開始し、生の結果（XML、runner の log、patch、case E の `driver.jsonl`・Editor log・probe の JSON・取得元の索引の写し、contract-audit の出力）を evidence bundle として stage し、取得案内を main checkout の `docs/agents/evidence-guides/s4-3c-2/` に置く。§7 には実行の事実（コマンド、filter、件数、時間、stall の停止）だけを書き、判定はしない。
+  - 次の作業（判断担当）: 取得案内で evidence bundle を fetch し、patch が凍結版の本文に忠実か（誤った実装を正しく表すか）を確かめた上で、§2.6 の答え分けと §2「判定定義」で GO / NO-GO を決め、§7 に書く。全 EditMode 回帰の失敗は flow.md の「既知の失敗の受容」で読む。GO なら、証拠の監査用の C' blind bundle（凍結した計画 `26e19c3a` の HANDOFF、所見を含まない §6、`docs/handoff` を除く `1c4a4c86..d230385a` の完全 diff、evidence bundle と同じ生の証拠。発見 C・判定 C・独立レビューの所見と決定記録 R1 は入れない）を stage し、所見を含まない取得案内を同じ置き場に置く。
+  - 読む範囲: §0〜§8。
+  - 必要な権限: Unity の EditMode の batch run（全回帰と patch ごとの限定 run）、窓のある Editor と batch の Unity（case E）、Artifact Storage の通常操作（fetch・stage）。push・PR は進行役が行う。資格情報は要らない。
+  - 停止規則: 実装を直さない（欠陥を見つけたら判断担当が NO-GO と根拠を書いて止まる）。凍結版に無い条件で判定しない。Unity の終了 stall は `tools/Harness/README.md` の停止規則で止め、XML と record が揃えば証拠として扱う。証拠の取得が凍結した手順で成り立たない時は、欠けた条件と理由を書いて止まる。
+  - 引き渡さないもの: なし（B の T1 と動作確認の原記録は判定の入力にしない）。
 ## 1. 目的と対象外
 
 - 目的: OSM を使う開発者が、content の cache が壊れた・半端な状態になっても、cache を操作せずに作業を続けられる。壊れと片付けの失敗が関係の無い取得を止めず、壊れた revision は次の取得の中で自動で取り直され、残った物は次の片付けで回収される。その間も、検証していない bytes を Unity に渡さず、使用中の物を消さない。
@@ -459,12 +460,12 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 ## 8. Phase C'
 
 - 担当方式: AI（外部 CLI）。独立レビューは所見を含まない packet（凍結した計画 `26e19c3a` の HANDOFF、`b518fef1` の §6、`docs/handoff` を除く `1c4a4c86..53166a2a` の完全 diff、head の source、規則、T1 の XML）で渡した。PR・HANDOFF §7 は見せていない。
-- 状態（工程ごと）: 独立レビュー 1 巡目済み・差し戻し中、証拠の監査 未実施
-- 種別と巡: 独立レビュー 1 巡目（head `53166a2a`、2026-12-09）。巡ごとの所見の全文は PR のコメント。
-- 受け取った決定記録の版: なし（1 巡目）
+- 状態（工程ごと）: 独立レビュー 完了（2 巡目で阻害なし）、証拠の監査 未実施
+- 種別と巡: 独立レビュー 1 巡目（head `53166a2a`、2026-12-09、阻害 2 件で差し戻し）、2 巡目（修正差分 `53166a2a..d230385a`、2026-12-09、阻害なし・軽微なし。IR1-1・IR1-2 とも解消）。巡ごとの所見の全文は PR のコメント。
+- 受け取った決定記録の版: 2 巡目に R2・R3（§2 の決定記録、記録 commit `8269e6b9`）だけを渡した（R1 は発見 C の読みなので渡していない）
 - 使用した blind audit bundle の取得案内・状態: 独立レビューは bundle を使わず、進行役が commit から作った packet（上）。証拠の監査は未実施。
 - 確認範囲・方法: 静的なレビュー（Unity は実行していない）。凍結した計画 §1〜§5、§6、完全 diff の全部と周辺の source。
-- 判定: 阻害の指摘 2 件（差し戻し）。
+- 判定: 1 巡目は阻害の指摘 2 件（差し戻し）。2 巡目は阻害なしで、独立レビューを完了した。
 - 現在の問いを阻害する findings:
   - IR1-1（I8、AC15）: `ReadPinFile`（`ContentCacheStore.cs:459`）が `File.Exists` の false を「記録なし」として空の保護を返す。`File.Exists` は権限が足りない時も false を返すので、在るが読めない `known-good.json` で保護対象が通常の追い出しに入りうる。
   - IR1-2（I3、§2.1「分類できない物は判定できないに倒す」、AC7 (e)）: 判定の catch（`ContentCacheStore.Sweep.cs:253`〜`:295`）は `ContentDeliveryException`・`IOException`・`UnauthorizedAccessException` だけを捕まえ、`ReadJson`（`ContentDeliveryFiles.cs:112`〜`:120`）と `Execute`（`ContentCacheStore.cs:226`〜`:239`）も他の型を通すので、表に無い型の例外が entry の判定を越えて cache 全体の操作を失敗させる。`ContentCacheDamageTests` は分類の helper だけを見ている。
