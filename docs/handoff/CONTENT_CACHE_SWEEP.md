@@ -19,7 +19,6 @@
 - evidence bundle の取得案内・状態: 生成済み（判定 C の実行担当、evidence stage・local）。判断担当が別 session の fetch（status passed、326 file）で必須の内容を閲覧できることを確かめた。取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`
 - C' blind bundle の取得案内・状態: 未生成（判定 C が NO-GO のため作らない）
 - 引継ぎ票:
-- 引継ぎ票:
   - 次の Phase・役割: Phase B（判定 C の NO-GO による差し戻し）。判定は §7「判定 C（判断担当）」にある。
   - 次の作業: 製品の code は直さない（判定 C は製品の欠陥を見つけていない。欠けているのは、誤った実装 P4・P11 を殺す test である）。§2.2 と AC の文の範囲で test を足し、§5 の表の AC9・AC4 の行に同じ commit で足す。(1) AC9（I5 の崩しうる経路 (b)）: 取得の調停の段の規則が `Evict` が偽の `ConfirmedCorrupt` を段 3 へ進めないことを示す test。既存の `OneStarMaker.Tests.BuildContent.Distribution.ContentAcquisitionRulesTests.Arrival` の `("ConfirmedCorrupt", false, "End", "ArrivalFailure")` の case が該当すると読んだ（表に足すだけでよいか、取得の経路の test を書くかは B が決める）。(2) AC4 (d)・I7（「sweep の 1 つの段の失敗は、後の段を止めない」）: sweep の 1 つの段が例外で失敗する（例: その段の置き場の列挙を ACL の Deny で拒む）cache で、後の段（staging・写し・control）が片付き、失敗した段が結果に残る test。今の AC4 の test は段の中の物理の削除の失敗（結果に残り、例外にならない）だけを作るので、P11（段の例外で残りの段を止める）を通す。足した test が evidence bundle の `c-patches/P4/P4.patch`・`c-patches/P11/P11.patch` を当てた tree で赤になることを、B が T1 として確かめてよい（B の観測なので判定の入力にしない）。test の追加で AC の文・製品の契約を変える必要が出たら、`新しい事実の分類` で A 再開かを判断する。終わったら §6 に追記し、票を判定 C（修正差分の確認と、§7 の判断担当の記録にある取り直しの範囲）へ更新する。
   - 読む範囲: §0〜§8（既定）。特に §2.2 の I5・I7、AC4・AC9、§5 の表と P4・P11、§7「判定 C（判断担当）」。
