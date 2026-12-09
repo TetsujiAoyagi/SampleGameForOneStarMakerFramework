@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（レビューが収束した。判定 C の着手待ち）
+- status: `C`（判定 C の実行担当が生の結果を取った。判断担当の着手待ち）
 - branch: `claude/s4-3c-2-cache-sweep`
 - implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
 - implementation head commit: `d230385a`（差し戻しの修正 1 巡目。前の head は `53166a2a`）
@@ -16,11 +16,11 @@
 - 上位の計画: [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md)（A0。§3.3・§6.2・§6.3・§8 の S4-3c-2・§13 の「S4-3c-2 の A1 へ渡す入力」）。owner が 2026-12-09 に §10 の D-1〜D-3 を推奨どおり採用した。この HANDOFF は D-1 の形（§3.3 の破損の区別を含む）を前提にする
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値 file と照合 script は作らない。§5 の「判定 C の照合 script の方式」）
 - Phase B result snapshot の取得案内・状態: 不要（実装は commit で固定した。T1 と動作確認の原記録は B の worktree の `TestResults/`（git 管理外）にあり、B の観測なので判定の入力にしない）
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 生成済み（判定 C の実行担当、evidence stage・local）。取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C。**実行担当**と**判断担当**を別 session にする（同じ model の別 session。独立性制約あり）。この票は実行担当が先に読み、判断担当は実行担当の記録の後に読む。
-  - 次の作業（実行担当）: GO 候補 head（implementation head 欄、`d230385a`）で次を取り、生の結果を変えずに残す。(1) 全 EditMode 回帰（空 filter）1 回。(2) §5 の誤った実装の patch P1〜P17 を凍結版の本文（§5 の P の各文と、指した AC）だけから書き、patch ごとに head へ当てて、名指しの test を含む限定の filter で 1 回ずつ流す（patch の file と当てた diff を証拠に入れる。patch を当てた tree は commit しない）。(3) 実機の case E を driver `tools/s43c2-cache-repair.ps1` で 1 回（§5 の検証経路）。(4) `contract-audit`。終わったら Artifact Storage の通常操作（`tools/Artifacts/README.md` の事前承認の範囲）で、task `s4-3c-2` を開始し、生の結果（XML、runner の log、patch、case E の `driver.jsonl`・Editor log・probe の JSON・取得元の索引の写し、contract-audit の出力）を evidence bundle として stage し、取得案内を main checkout の `docs/agents/evidence-guides/s4-3c-2/` に置く。§7 には実行の事実（コマンド、filter、件数、時間、stall の停止）だけを書き、判定はしない。
+  - 次の Phase・役割: 判定 C の**判断担当**（実行担当とは別 session。同じ model の別 session。独立性制約あり）。実行担当の作業は終わり、実行の事実は §7「判定 C（実行担当）」、生の結果は evidence bundle（取得案内は上の欄）にある。
+  - 次の作業（実行担当。2026-12-09 に終えた。記録は §7）: GO 候補 head（implementation head 欄、`d230385a`）で次を取り、生の結果を変えずに残す。(1) 全 EditMode 回帰（空 filter）1 回。(2) §5 の誤った実装の patch P1〜P17 を凍結版の本文（§5 の P の各文と、指した AC）だけから書き、patch ごとに head へ当てて、名指しの test を含む限定の filter で 1 回ずつ流す（patch の file と当てた diff を証拠に入れる。patch を当てた tree は commit しない）。(3) 実機の case E を driver `tools/s43c2-cache-repair.ps1` で 1 回（§5 の検証経路）。(4) `contract-audit`。終わったら Artifact Storage の通常操作（`tools/Artifacts/README.md` の事前承認の範囲）で、task `s4-3c-2` を開始し、生の結果（XML、runner の log、patch、case E の `driver.jsonl`・Editor log・probe の JSON・取得元の索引の写し、contract-audit の出力）を evidence bundle として stage し、取得案内を main checkout の `docs/agents/evidence-guides/s4-3c-2/` に置く。§7 には実行の事実（コマンド、filter、件数、時間、stall の停止）だけを書き、判定はしない。
   - 次の作業（判断担当）: 取得案内で evidence bundle を fetch し、patch が凍結版の本文に忠実か（誤った実装を正しく表すか）を確かめた上で、§2.6 の答え分けと §2「判定定義」で GO / NO-GO を決め、§7 に書く。全 EditMode 回帰の失敗は flow.md の「既知の失敗の受容」で読む。GO なら、証拠の監査用の C' blind bundle（凍結した計画 `26e19c3a` の HANDOFF、所見を含まない §6、`docs/handoff` を除く `1c4a4c86..d230385a` の完全 diff、evidence bundle と同じ生の証拠。発見 C・判定 C・独立レビューの所見と決定記録 R1 は入れない）を stage し、所見を含まない取得案内を同じ置き場に置く。
   - 読む範囲: §0〜§8。
   - 必要な権限: Unity の EditMode の batch run（全回帰と patch ごとの限定 run）、窓のある Editor と batch の Unity（case E）、Artifact Storage の通常操作（fetch・stage）。push・PR は進行役が行う。資格情報は要らない。
@@ -456,6 +456,54 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 - 判定必須のうち未実行: 全て（全 EditMode 回帰、P1〜P17、実機の case E）。判定 C の担当。
 - 未確認事項: `ContentCacheDamage.ClassifyFailure` は包まれていない `ArgumentException`・`FormatException` も `Confirmed` にする。今の呼び手は全て `ContentDeliveryException` で包んでから渡す、と読んだ（到達しない）。§2.2 の I1 の未確認（1 つの process の中で root を違う文字列で組み立てる経路）はそのまま。
 - 担当・モデル: Anthropic、Claude Opus 5.5（A1・A3・B と同じ系列の別 session。共通の盲点がありうる）。独立レビューの所見は受け取っていない。
+
+### 判定 C（実行担当）
+
+実行の事実だけを書く。判定はしていない（判断担当が別 session で行う）。
+
+- 対象: implementation base / head `1c4a4c86` / `d230385a`。引き継いだ commit `03cfd889`（HEAD と一致・clean、`d230385a` は祖先で差分は HANDOFF だけ、PR #255 の状態ブロックと一致）。実行は `d230385a` と同じ tree の worktree（Library の無い新しい worktree）。2026-12-09。
+- 使用した evidence bundle の取得案内・状態: main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`（evidence stage、local。326 file。別 process の fetch で読み戻した）。原記録は実行担当の worktree の `TestResults/`（git 管理外）。
+- (1) 全 EditMode 回帰（空 filter）1 回: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -OutputRoot TestResults/c-full`（`Start-Process` で切り離して起動。`-WithGraphics` なし）。XML: total 3720、passed 3644、failed 0、inconclusive 25（`SampleGame.Tests.Rendering.Vfx` の PlayTests）、skipped 51、root の result `Passed`。step は `failed`・exit 1（`failure` は Inconclusive と「Unity process が正常終了しませんでした: 2」）。Unity の終了コード 2、強制の停止なし（`forcedStop` 偽、自然終了）、compile error 0。45.3 分（初回 import を含む）。
+- (2) 誤った実装の patch P1〜P17: §5 の P の各文と指した AC だけから書き、patch ごとに HEAD へ `git apply` で当て、`watch-unity-run.ps1 -Filter <filter> -OutputRoot TestResults/c-P<n>` で 1 回ずつ流し、`git apply -R` で戻して patch の file が HEAD と一致することを毎回確かめた（17 回とも一致、tree は clean）。patch を当てた tree は commit していない。filter は指した AC の §5 の表の test の完全名を正規表現で escape して `|` でつないだ物（`c-patches/P<n>/filter.txt`）。各 patch が変えた所（`c-patches/P<n>/P<n>.patch`）:
+  - P1 `ClassifyFailure`: 鎖に code `IoFailure` の `ContentDeliveryException` があれば `Confirmed`。P9 同: `ContentReparsePointException` を `Confirmed`。P10 同: 鎖を一番外の例外だけにする。
+  - P2 `QuarantineUnsafe`: receipt を読み、申告された contentSet・revision・target で削除の lease を取る（読めない時だけ置き場の path）。P15 同: `Explicit` の時は削除の lease を取らない。
+  - P3 installer: 判定が `Valid` 以外なら（`Evict` が真の時）全て隔離へ進み、隔離のやり直しに要求の digest を渡さない。
+  - P4 `ForArrival`: `ConfirmedCorrupt` の `when evict` を外す（installer は変えていない）。
+  - P5 `InspectUnsafe`: `GarbageBytes` に tombstone の bytes を足さない。
+  - P6 `ValidateInstalledUnsafe`: 構造の判定と、verifier の `VerifyTree` を飛ばす読み（verifier に `verifyTree` の引数を足した）で返す。
+  - P7 sweep (1): `staging-owner.json` の在る staging だけを消す。P11 `SweepUnsafe`: 段が例外で失敗したら残りの段を走らせない（段の中の削除の失敗の結果は変えていない）。P12 sweep (3): 構造の判定が `Valid` の entry も `Explicit` で隔離する。
+  - P8 `MakeRoom`: sweep の後に base `1c4a4c86` の `RejectRequestedTombstone` をそのまま呼ぶ。P13 `MakeRoom`: `known-good.json` が `Valid` でない時の `protectAll` を偽にする（`MarkKnownGood` は変えていない）。
+  - P14 `Measure`: 読めない部分木で `Complete` を偽にしない（0 と数える）。
+  - P16 `ClassifyInstalledUnsafe`: 自己一致 → 木（それ自身の digest で全 hash）→ 期待の digest との比較、の順にする。
+  - P17 `EvictEntry`: 削除の前の安全の確認（`SafeToDelete`）を外す。
+- patch ごとの run（AC、件数、所要。どれも強制の停止なし・compile error 0。失敗の test の完全名は各 `watch-summary.json` の `nonPassedCases` と XML）:
+
+| patch | AC | total | passed | failed | step / Unity の終了コード | 分 |
+|---|---|---|---|---|---|---|
+| P1 | AC7 | 12 | 9 | 3 | failed / 2 | 1.75 |
+| P2 | AC5 | 11 | 8 | 3 | failed / 2 | 1.09 |
+| P3 | AC8 | 4 | 3 | 1 | failed / 2 | 0.71 |
+| P4 | AC9 | 6 | 6 | 0 | passed / 0 | 0.99 |
+| P5 | AC4 | 2 | 1 | 1 | failed / 2 | 0.83 |
+| P6 | AC6 | 4 | 2 | 2 | failed / 2 | 1.22 |
+| P7 | AC1・AC3 | 24 | 23 | 1 | failed / 2 | 1.40 |
+| P8 | AC2 | 9 | 8 | 1 | failed / 2 | 1.06 |
+| P9 | AC7 | 12 | 11 | 1 | failed / 2 | 1.69 |
+| P10 | AC7 | 12 | 11 | 1 | failed / 2 | 1.61 |
+| P11 | AC4 | 2 | 2 | 0 | passed / 0 | 0.91 |
+| P12 | AC1・AC3 | 24 | 0 | 24 | failed / 2 | 1.40 |
+| P13 | AC15 | 3 | 1 | 2 | failed / 2 | 0.92 |
+| P14 | AC7 | 12 | 11 | 1 | failed / 2 | 1.61 |
+| P15 | AC5 | 11 | 2 | 9 | failed / 2 | 1.04 |
+| P16 | AC8 | 4 | 2 | 2 | failed / 2 | 0.72 |
+| P17 | AC7 | 12 | 10 | 2 | failed / 2 | 1.61 |
+
+- 判定の入力にしない試行 1 回: 最初の連続 run の script が順序つきの辞書を整数で引いて位置の index になり、P1 の patch に AC5 の filter が付いた（11 件全て Passed、1.14 分。`c-P1-attempt1-wrongfilter`・`c-patches-attempt1/NOTE.txt`）。連続 run の親の pwsh（自分が起動した物）だけを CIM で止め、Unity と watcher は自然に終わるまで待ち、tree を `git apply -R` で戻し、script を直して P1 から流し直した（上の表）。
+- (3) 実機の case E 1 回: `pwsh -NoProfile -File tools/s43c2-cache-repair.ps1 -RunId c1 -Head d230385adac7abf83ff83dfcc0881389be8e1a9f`（`Start-Process` で切り離して起動。checkout X `osm-v/s43c2-X` は基盤が `53166a2a` から対象の commit に合わせた。外部 root `D:\ovr\s43c2\c1`）。E1・E2E5・Cleanup の 3 case とも `base=ok`。E1 の batch は 130 秒で自然終了（終了コード 0、signaled、強制なし。終了の stall は起きなかった）。E2E5 の窓のある Editor は終了コード 0、signaled、強制なし。3 case とも checkout は元に戻った（`gitStatusSame`・`headSame`・`indexClean`）。run は 04:18:49〜04:25:00 UTC（6.2 分）。AC12 の観測の原記録は `scenario/s43c2/c1/`（`driver.jsonl`、`base/` の Editor log、`evidence/E2E5/1/` の `e3.json`・`e4-editor-log.txt`・`e5.json`、`evidence/E1/1/revision.json`）。
+- (4) `pwsh tools/contract-audit.ps1`: errors 0、warnings 0（exit 0、15 秒）。
+- Unity の終了 stall の停止: なし（どの Unity も止めていない）。
+- Unity の実行: test の run 19 回（全回帰 1、patch 17、判定の入力にしない試行 1。合計 67.0 分）と case E の 1 run（batch と窓のある Editor の 2 process、6.2 分）。合計 73.2 分。
+- 担当・モデル: Anthropic、Claude Opus 5.5（A1・A3・B・発見 C と同じ系列の別 session）。patch は凍結版の本文から実行担当が書いた。
 
 ## 8. Phase C'
 
