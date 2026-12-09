@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C GO・証拠の監査 PASS・所見の突き合わせ済み・全回帰ゲート通過（head `f302965b`）。Phase D 待ち）
+- status: `D`（全回帰ゲート通過。Phase D の harvest 待ち）
 - branch: `claude/s4-3c-3-cache-retention`
 - implementation base commit: `443272d5`（`develop` の head、2026-12-09。PR #256 のマージ）
 - implementation head commit: `94313b33`
@@ -16,13 +16,17 @@
 - 上位の計画: [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md)（A0。§3.2・§3.4・§6.1・§6.3 の S4-3c-3 の行・§8 の S4-3c-3・§9）と、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の「S4-3c-2 から移送した入力」の S4-3c-3 の項。owner は 2026-12-09 に A0 の §10 の D-2・D-3 を推奨どおり採用した。この HANDOFF はその形を前提にする
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値 file と照合 script は作らない。§5）
 - Phase B result snapshot の取得案内・状態: 未生成（stage は使っていない。T1 の XML と case F の run の root は §6 の path に在る）
-- evidence bundle の取得案内・状態: 判定 C（head `f8bbc168`、製品の tree は `94313b33`）の限定 run・patch の run・case F の生の証拠を進行役が生成した（evidence stage・local、task `s4-3c-3`、586 file。別 process の fetch（status passed、586 file）で読み戻した）。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-3/s43c3-judge-evidence-guide.md`。bundle 2（判定 C の P2 の取り直し `c-judge-r2`、evidence stage・local、task `s4-3c-3`、11 file。別 process の fetch（status passed、11 file）で読み戻した）の取得案内は同じ置き場の `evidence-guides/s4-3c-3/s43c3-ev2-guide.md`
+- evidence bundle の取得案内・状態: 判定 C（head `f8bbc168`、製品の tree は `94313b33`）の限定 run・patch の run・case F の生の証拠を進行役が生成した（evidence stage・local、task `s4-3c-3`、586 file。別 process の fetch（status passed、586 file）で読み戻した）。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-3/s43c3-judge-evidence-guide.md`。bundle 2（判定 C の P2 の取り直し `c-judge-r2`、evidence stage・local、task `s4-3c-3`、11 file。別 process の fetch（status passed、11 file）で読み戻した）の取得案内は同じ置き場の `evidence-guides/s4-3c-3/s43c3-ev2-guide.md`。全回帰ゲートの証拠（判定 C・C' の入力ではない。evidence stage・local、task `s4-3c-3`、8 file。別 process の fetch（status passed、8 file）で読み戻した）の取得案内は同じ置き場の `evidence-guides/s4-3c-3/s43c3-gate-guide.md`
 - C' blind bundle の取得案内・状態: 証拠の監査の bundle を進行役が生成した（evidence stage・local、task `s4-3c-3-cprime`、599 file。凍結版の計画、所見を含まない §6（`4941e341` の版）、完全 diff `443272d5..94313b33`、source（catalog の上限のため code と文書を `source.zip` にまとめ、中の file の SHA-256 の索引を同じ bundle に入れた）、T1、判定 C と同じ生の証拠、工程の規則、作業の指示。別 process の fetch（status passed、599 file）で読み戻した）。所見を含まない取得案内は同じ置き場の `evidence-guides/s4-3c-3/s43c3-cprime-audit-guide.md`。2 巡目の bundle（凍結版の計画、C' 用決定記録、P2 の取り直しと前の記録、限定 run、自分の 1 巡目の出力、規則、作業の指示。evidence stage・local、task `s4-3c-3-cprime`、36 file。別 process の fetch（status passed、36 file）で読み戻した）の取得案内は同じ置き場の `evidence-guides/s4-3c-3/s43c3-cp2-guide.md`
 - 引継ぎ票:
-  - 次の Phase・役割: 進行役による push と PR #257 の本文・状態ブロックの更新、その後 Phase D（owner のマージの判断）。全回帰ゲートは head `f302965b` で通過した（§7 の全回帰ゲート）。
-  - 次の作業: 全回帰ゲートの記録 commit を push し、PR #257 の状態ブロックの `引き継ぐ commit` をその commit にする。通過した head からマージする head までの差分が文書と HANDOFF だけなら全回帰を流し直さない（[全回帰ゲート](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)の「通過の後に head が変わった時」）。
-  - 読む範囲: §0、§7 の全回帰ゲート。
-  - 停止規則: 製品の code・test を変えない。`unity/` の中の文書でない file や runner の入力が変わったら、その head で全回帰ゲートを流し直す。
+  - 次の Phase・役割: Phase D（保存・引渡しの確認の記録と harvest）。判定 C GO（`94313b33`）、証拠の監査 PASS（2 巡目）、所見の突き合わせ（§8、owner が P29M の採用を確認）、外部実装レビュー 2 回目（阻害なし）、全回帰ゲート通過（`f302965b`、§7）は済んだ。owner はマージを指示済み（「全回帰ゲート通ったらPhaseDを進めて / PhaseDが終わったらマージして後始末して」）。
+  - 次の作業: (1) §9 を [テンプレート](../../.agents/skills/osm-workflow/references/handoff-template.md) の §9 の項目で書く。保存・取得の確認は §0 の取得案内の行の結果（進行役が各 bundle を別 process の fetch で読み戻した）を再利用し、Phase D のための再 stage・再取得・Unity の再テストはしない。Evidence の日次清掃の `evidence schedule status` は進行役が流して `failed`・`scheduler-identity-mismatch` だった（この確認では直さず、owner が Artifacts README の「自動清掃」の切替手順で処置する。未完了事項に書く）。task の終了と worktree の後始末はマージの後に進行役が行う（未完了事項に書く）。(2) harvest: §0 の harvest to に挙げた先（13 章、`35-declared-play-path.md`、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（case F の観測）、`docs/handoff/CONTENT_CACHE_STRATEGY.md` §6.1 の S4-3c-3 の行、`PLAY_CONTENT_RESOLUTION_PROGRAM.md`）へ、恒久的に残す結論と実測だけを書く。§7 の後続スライスの入力（Play を押すたびの余分な `Inspect` → S4-3c-4、外から届かない `CapacityHolders` → S5 など）を移送先の文書に移す。case F の driver `tools/s43c3-cache-retention.ps1` を残すなら、前のスライスと同じく program の driver の表に登録する。`docs/README.md` に関係する段落があれば直す。前のスライスの Phase D（`191b0125`・`345efe34`）を形の手本にする。(3) `pwsh tools/docs-audit.ps1` と `pwsh tools/contract-audit.ps1` を流す。(4) §9 と harvest を 1 つの記録 commit に切り、その後に HANDOFF を `git rm` する commit を切る（harvest で HANDOFF への link が残らない事を grep で確かめる）。
+  - 読む範囲: §0〜§9 と harvest 先の文書。
+  - 必要な権限: なし（文書の編集と audit の script だけ。Unity も資格情報も要らない）。
+  - 停止規則: 凍結条件の意味・合否を変える記述をしない。製品の code・test を変えない。harvest 先の文書の構成を変える判断が要る時は、最小の追記に留めて §9 に理由を書く。
+  - 出口: 2 つの commit（harvest と §9 の記録、HANDOFF の削除）。push、PR #257 の本文・状態ブロックの更新、マージ、task の終了、後始末は進行役が行う（担当は push しない）。
+  - 起動の形: 進行役が CLI の非対話の session として起こす。他の担当（subagent を除く session・外部 CLI）を起こさない。
+  - owner の不在: 担当は確認を求めず、決められる事は決めて記録し、止まる時はこの票の停止規則で止まって理由を該当の節に書く。資格情報の入力と機械データの commit が要る所だけは、行わずに止まる。
 
 ## 1. 目的と対象外
 
@@ -671,7 +675,7 @@ path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` か
 - **結果: 通過**（既知の終了 stall で止めた run の例外と、§5 で凍結した Inconclusive の扱いを当てた。受容した test の失敗は無い）。
 - 担当: Anthropic の Claude Opus 5.5。進行役が起こした非対話の CLI session で、実装の session とは別（subagent は使っていない）。
 - head: `f302965b`（開始時の HEAD と一致、作業ツリーは clean。`git diff --name-only 94313b33 f302965b` は `docs/handoff/CONTENT_CACHE_RETENTION.md` だけ）。
-- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -OutputRoot D:\repositories\unity\osm-c3b\TestResults\full-gate`（空 filter、EditMode、`-WithGraphics` なし。runner は `tools/run-tests.ps1`、Unity 6000.6.9f1、`-nographics -batchmode`）。開始の時に動いていた Unity は無かった（`unityAtStart` 空）。1 回だけ流した。
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -OutputRoot <この checkout の TestResults/full-gate>`（空 filter、EditMode、`-WithGraphics` なし。runner は `tools/run-tests.ps1`、Unity 6000.6.9f1、`-nographics -batchmode`）。開始の時に動いていた Unity は無かった（`unityAtStart` 空）。1 回だけ流した。
 - step（invocation `3ed7f824-2de6-44f5-9926-4d649474a579`）: `status=failed`・`exitCode=1`、`filter` 空、`withGraphics` 偽、compile error 0。`failure` は「Inconclusive のテストがあります」の 1 件だけ。
 - XML の件数: total 3885 / passed 3809 / failed 0 / skipped 51 / inconclusive 25、root の result `Passed`。
   - Inconclusive 25 件は全て `SampleGame.Tests.Rendering.Vfx` の test で、理由は全て「この環境では VFX Graph を有効化しない: No graphics device (GraphicsDeviceType.Null)」。§5 の実行条件（描画を要する test の Inconclusive を XML の読みで許す）に当たる。
@@ -711,6 +715,8 @@ path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` か
   - P15: 監査の読みを採った。P15L は言明（「最初の単位の bytes だけで行う」）に加えて索引の予約を外す誤りを入れるので、誤りを 1 つだけ入れる patch でない。P15（元の patch）は `("SupplyDemand")` が期待の assertion で `Failed`、patch なしで `Passed`。`("PublicSet")` は緑のままだが、表は test を case なしで名指ししており、case の一部が赤なら殺したと読むのは他の case なしの名指し（P17・P25・P34・P36 など）と同じ読みで、判定 C も監査もこの読みを使っている。判定 C の P15L の採用は取り消す。
   - P29: 判定 C の読み（P29M）を採った。最初の P29（`ContentEvictionPolicy.Reclaimable` の写しの bytes を 0 にする）は、名指しの test の 572 行の AC15 の assertion（`Inspect().ReclaimableBytes`、`Expected: 11535385 / But was: 10486809`）で落ち、AC7 (d) の期待の assertion（580 行の `Acquired`）に届かない。§5 の「別の assertion での失敗」に当たり、殺したに数えない。P29M は `MakeRoom` の入るかの確認の回収できる量を `candidates.Sum(x => x.Bytes)` にする。`Reclaimable` は「候補の bytes の和 + 写しの bytes」なので、これは確認の回収できる量から写しだけを外す 1 つの誤りで、言明（AC7、§2.5 の表の「回収できる量に写しを数えない」→ AC7 (d)）を写している。580 行の `Expected: Acquired / But was: ArrivalFailure`（何も追い出さずに `BudgetUnsatisfied`）で `Failed`、patch なしで `Passed`。監査が P29M を「候補の bytes 全体を使う別の誤り」とした読みは code と合わない。外部再レビュー（P1-E1）の「P29M を採用 run とし、最初の P29 を AC7 (d) の判定証拠にしない」とも合う。
   - 結論: 45 の言明はどれも有効な run 1 つ（P15 は P15、P29 は P29M、他は表と同じ名前）で殺したに当たる。判定 C の GO と証拠の監査の PASS は変わらない。外部再レビューの P1-E1 はこの記録で閉じた。
+  - owner の確認（2026-12-10、会話）: 「P29M採用でいいよ、そのまま進めて」。P29 の採用 run を P29M とする突き合わせを owner が承認した。
+- 外部実装レビュー 2 回目（owner が頼んだ外部再レビュー、PR #257 のコメント、head `f302965b`）: P1-E1 は解消、新しい阻害なし、全回帰ゲートの継続を支持。P15 の元の patch の採用と、P29M の採用（`ContentEvictionPolicy.Reclaimable` と `MakeRoom` の容量の確認の code で確かめた）を妥当とし、監査の PASS を書き換えずに突き合わせとして残す扱いを支持した。`94313b33..f302965b` は HANDOFF だけである事を確かめた。
 
 ## 9. Phase D
 
