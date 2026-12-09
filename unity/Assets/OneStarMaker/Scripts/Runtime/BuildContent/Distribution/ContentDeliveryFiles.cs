@@ -72,7 +72,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     // file symlink を見落とし、検証した root 外の bytes を登録できてしまう。
                     if ((File.GetAttributes(current) & FileAttributes.ReparsePoint) != 0)
                         throw new ContentDeliveryException(ContentDeliveryFailureCode.InvalidManifest,
-                            "Managed content cannot traverse a reparse point.");
+                            "Managed content cannot traverse a reparse point.", new ContentReparsePointException(current));
                 }
                 catch (FileNotFoundException) { }
                 catch (DirectoryNotFoundException) { }
@@ -106,14 +106,25 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     ContentManifestValidation.RequireObjectFields(json, "version", "items");
                 return JsonUtility.FromJson<T>(json) ?? throw new FormatException();
             }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or FormatException or ArgumentException)
+            catch (ContentDeliveryException) { throw; }
+            // 読めなかった（共有違反、access denied、file が無い）と、読めたが中身が誤っている、を分けて投げる。
+            // 前者を破損と読むと一時的な読みの失敗で有効な cache を失う（ContentCacheDamage が inner を辿って判定できないに倒す）。
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException)
+            {
+                throw new ContentDeliveryException(ContentDeliveryFailureCode.IoFailure, "JSON metadata could not be read.", ex);
+            }
+            catch (Exception ex) when (ex is FormatException or ArgumentException)
             {
                 throw new ContentDeliveryException(ContentDeliveryFailureCode.InvalidManifest, "JSON metadata is invalid.", ex);
             }
         }
 
+        /// <summary>test だけが使う通知: <see cref="VerifyTree"/> の 1 回ごとに、hash の前に呼ぶ（再利用の検証が 1 回だけ全 hash することを数える）。</summary>
+        internal static Action? VerifyTreeObserved { get; set; }
+
         internal static void VerifyTree(string contentRoot, ValidatedContentManifest manifest)
         {
+            VerifyTreeObserved?.Invoke();
             RejectReparseAncestors(Path.GetPathRoot(Path.GetFullPath(contentRoot))!, contentRoot);
             var files = new List<string>();
             if (Directory.Exists(contentRoot))
@@ -128,7 +139,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         var attributes = File.GetAttributes(path);
                         if ((attributes & FileAttributes.ReparsePoint) != 0)
                             throw new ContentDeliveryException(ContentDeliveryFailureCode.IntegrityMismatch,
-                                "Installed content contains a reparse point.");
+                                "Installed content contains a reparse point.", new ContentReparsePointException(path));
                         if ((attributes & FileAttributes.Directory) != 0) pending.Push(path);
                         else files.Add(path);
                     }

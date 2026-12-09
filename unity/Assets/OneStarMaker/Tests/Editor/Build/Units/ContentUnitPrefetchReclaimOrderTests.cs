@@ -235,12 +235,12 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 await SucceedAsync(h, "pair", alreadyInstalled: 1);
                 await SucceedAsync(h, "u3", alreadyInstalled: 1);
 
-                // 2. group の cache の content を壊す（大きさは変えない）。組 {group, u1} は group の到着点の検証で失敗し、u1 の取得は始まらない。
+                // 2. group の cache の content を排他で開いたまま要求する。組 {group, u1} は group の到着点の検証が判定できずに失敗し、
+                // u1 の取得は始まらない（壊れた content は S4-3c-2 から要求の取得が取り直して成功するので、一時的な読みの失敗で失敗させる）。
                 var payload = Path.Combine(h.Fixture.UnitRoot("group"), "content", "payload.bin");
-                var bytes = File.ReadAllBytes(payload);
-                bytes[0] ^= 0x01;
-                File.WriteAllBytes(payload, bytes);
-                var error = await CatchAsync<ContentUnitSupplyException>(h.Supply.EnsureRegisteredAsync("u1", CancellationToken.None).AsTask());
+                ContentUnitSupplyException error;
+                using (new FileStream(payload, FileMode.Open, FileAccess.Read, FileShare.None))
+                    error = await CatchAsync<ContentUnitSupplyException>(h.Supply.EnsureRegisteredAsync("u1", CancellationToken.None).AsTask());
                 Assert.That(error.Message, Does.Contain("Unit group was not acquired (ArrivalFailure)"), "group は取得に着いて失敗した");
                 var failed = h.Supply.Records.Last();
                 Assert.That(failed.Kind + ":" + string.Join(",", failed.Units) + ":" + failed.State, Is.EqualTo("Request:group,u1:Failed"));

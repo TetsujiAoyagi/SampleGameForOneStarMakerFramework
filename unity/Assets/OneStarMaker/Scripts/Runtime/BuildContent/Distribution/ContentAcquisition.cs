@@ -92,6 +92,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             private string? _indexSha256;
             private string? _targetOriginId;
             private ContentDigestAuthority? _authority;
+            private bool _repaired;
 
             internal Run(ContentAcquisitionRequest request, IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store,
                 ContentAcquisitionHooks? hooks, IProgress<ContentAcquisitionProgress>? progress, CancellationToken caller)
@@ -160,7 +161,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 // ─── 段 2: 到着点を見る ───
                 token.ThrowIfCancellationRequested();
                 var arrival = ObserveArrival(recordBefore: true);
-                var decision = ContentAcquisitionRules.ForArrival(arrival.Observation);
+                var decision = ContentAcquisitionRules.ForArrival(arrival.Observation, _request.Evict);
                 if (decision.Action == ContentAcquisitionAction.End) return Finish(decision.State, arrival.Reason, arrival.Install);
 
                 // ─── 段 3: 取得元から取る ───
@@ -228,7 +229,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         {
                             Attempt(ContentAcquisitionStage.Fetch, origin, "ArrivedMeanwhile", failure, guard.ManifestRead);
                             var again = ObserveArrival(recordBefore: false);
-                            var final = ContentAcquisitionRules.ForArrival(again.Observation);
+                            var final = ContentAcquisitionRules.ForArrival(again.Observation, _request.Evict);
                             // 読み直しの間に消えた時は、帰属を確かめられないので到着点の側の失敗にする。
                             return final.Action == ContentAcquisitionAction.End
                                 ? Finish(final.State, again.Reason, again.Install)
@@ -242,6 +243,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         continue;
                     }
                     // rename が終われば取消は効かない。成功の後に token を見て取消へ変えない。
+                    if (installed.Repaired)
+                    {
+                        _repaired = true;
+                        _diagnostics.Add("Quarantined the damaged install of " + _revision + " and acquired it again: " + installed.RepairReason);
+                    }
                     decision = ContentAcquisitionRules.ForInstallSuccess(installed.AlreadyInstalled);
                     Attempt(ContentAcquisitionStage.Fetch, origin, installed.AlreadyInstalled ? "AlreadyInstalled" : "Installed",
                         installed.RevisionRoot, guard.ManifestRead);
@@ -264,6 +270,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 internal ContentInstallResult? Install { get; }
             }
 
+            // 到着点の観測。判定は store の 1 か所（登録の前の検証と同じ ClassifyInstalledUnsafe）で、観測は隔離しない
+            // （観測と隔離の間の lock の無い窓で判定を使わない。隔離は installer が transaction の中で判定し直してから行う）。
+            // Inspect は観測の前後の差（RemovedInstalls）のためだけに読む。別の entry の壊れや測れない部分木では投げない。
             private Arrival ObserveArrival(bool recordBefore)
             {
                 ContentCacheSnapshot snapshot;
@@ -276,22 +285,23 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 var root = _store.RevisionRoot(_request.ContentSet, _revision!);
                 // installer の再利用の経路と同じく path で見る（Windows では大小文字だけが違う directory も在ると読む）。
                 if (!Directory.Exists(root)) return new Arrival(ContentArrivalObservation.Absent, string.Empty, null);
-                var entry = snapshot.Entries.FirstOrDefault(x => SamePath(x.RevisionRoot, root));
-                if (entry == null)
-                    return new Arrival(ContentArrivalObservation.CorruptOrUnverified,
-                        "The cache side failed: the installed " + _revision + " has an unreadable or corrupt receipt.", null);
-                if (!string.Equals(entry.ManifestSha256, _digest, StringComparison.Ordinal))
-                    return new Arrival(ContentArrivalObservation.DifferentDigest,
-                        "The installed " + _revision + " has digest " + entry.ManifestSha256 + ", not the target " + _digest + ".", null);
-                try
-                {
-                    var install = _store.ValidateInstalled(entry.RevisionRoot, _digest!, _request.ContentSet, _revision!, _request.Target);
-                    return new Arrival(ContentArrivalObservation.SameDigestVerified, "The target is already installed and was re-verified.", install);
-                }
+                ContentEntryJudgement judgement;
+                try { judgement = _store.JudgeInstalled(_request.ContentSet, _revision!, _digest!); }
                 catch (ContentDeliveryException ex)
                 {
-                    return new Arrival(ContentArrivalObservation.CorruptOrUnverified,
-                        "The cache side failed: the installed " + _revision + " failed verification: " + ex.Message, null);
+                    return new Arrival(ContentArrivalObservation.CacheUnreadable, "The content cache cannot be read: " + ex.Message, null);
+                }
+                switch (judgement.Verdict)
+                {
+                    case ContentCacheVerdict.Valid:
+                        return new Arrival(ContentArrivalObservation.SameDigestVerified, "The target is already installed and was re-verified.",
+                            new ContentInstallResult(root, Path.Combine(root, "content"), judgement.Manifest!, true));
+                    case ContentCacheVerdict.IdentityCollision:
+                        return new Arrival(ContentArrivalObservation.DifferentDigest, judgement.Reason, null);
+                    case ContentCacheVerdict.Confirmed:
+                        return new Arrival(ContentArrivalObservation.ConfirmedCorrupt, "The cache side failed: " + judgement.Reason, null);
+                    default:
+                        return new Arrival(ContentArrivalObservation.Unverified, "The cache side failed: " + judgement.Reason, null);
                 }
             }
 
@@ -335,6 +345,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
             private void CollectStagingDiagnostics(Exception ex)
             {
+                if (ex.Data.Contains("ContentDeliveryQuarantined"))
+                    _diagnostics.Add("Quarantined the damaged install of " + _revision + " but could not acquire it again: " + ex.Data["ContentDeliveryQuarantined"]);
                 if (ex.Data.Contains("ContentDeliveryStagingPath"))
                     _diagnostics.Add("Staging could not be removed: " + ex.Data["ContentDeliveryStagingPath"]
                                      + " (" + (ex.Data["ContentDeliveryCleanupFailure"] as Exception)?.Message + ")");
@@ -361,7 +373,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 }
                 while (_cleanupFailures.TryDequeue(out var cleanup)) _diagnostics.Add(cleanup);
                 return new ContentAcquisitionResult(state, reason, install, _revision, _digest, _targetOriginId, bytesOriginId, _authority,
-                    _attempts.ToArray(), removed, _diagnostics.ToArray(), _indexSha256);
+                    _attempts.ToArray(), removed, _diagnostics.ToArray(), _indexSha256, _repaired);
             }
 
             private static bool SamePath(string left, string right) =>

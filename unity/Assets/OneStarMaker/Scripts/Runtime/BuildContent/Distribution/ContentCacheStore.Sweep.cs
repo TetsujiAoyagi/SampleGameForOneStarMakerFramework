@@ -1,0 +1,560 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Globalization;
+using System.IO;
+using System.Linq;
+
+namespace OneStarMaker.Runtime.BuildContent.Distribution
+{
+    /// <summary>隔離の削除の許可（lease の下でやり直す内容）。</summary>
+    internal enum ContentQuarantineMode
+    {
+        /// <summary>sweep の (3): 構造の判定（receipt の構文と置き場）をやり直し、まだ確定した破損の時だけ消す。</summary>
+        Structural,
+        /// <summary><c>Verify</c> と取得の修理: 全 hash を含む判定をやり直し、まだ確定した破損の時だけ消す。</summary>
+        Verified,
+        /// <summary><c>Clear</c>: 破損の判定はしない（lease、root の包含、reparse point、名前は確かめる）。</summary>
+        Explicit,
+    }
+
+    /// <summary>1 つの installed の entry の判定の結果（<see cref="ContentCacheStore.ClassifyInstalledUnsafe"/>）。</summary>
+    internal sealed class ContentEntryJudgement
+    {
+        internal ContentEntryJudgement(ContentCacheVerdict verdict, string reason, ContentInstallReceipt? receipt = null,
+            ValidatedContentManifest? manifest = null, Exception? failure = null)
+        {
+            Verdict = verdict;
+            Reason = reason;
+            Receipt = receipt;
+            Manifest = manifest;
+            Failure = failure;
+        }
+        internal ContentCacheVerdict Verdict { get; }
+        internal string Reason { get; }
+        /// <summary>receipt の構造が読めた時の receipt（衝突の時は entry 自身の digest を示す）。</summary>
+        internal ContentInstallReceipt? Receipt { get; }
+        /// <summary>全 hash まで通った時（<see cref="ContentCacheVerdict.Valid"/> で content を検証した時）の manifest。</summary>
+        internal ValidatedContentManifest? Manifest { get; }
+        internal Exception? Failure { get; }
+
+        /// <summary>判定を呼び手の失敗にする。元の失敗が <see cref="ContentDeliveryException"/> なら code を保つ。</summary>
+        internal ContentDeliveryException ToException(ContentDeliveryFailureCode collisionCode)
+        {
+            if (Verdict == ContentCacheVerdict.IdentityCollision) return new ContentDeliveryException(collisionCode, Reason);
+            // 列挙で不在を確かめた receipt・manifest（I/O の失敗として読んだ物）は、破損として返す。
+            if (Failure is ContentDeliveryException delivery)
+                return new ContentDeliveryException(Verdict == ContentCacheVerdict.Confirmed && delivery.Code == ContentDeliveryFailureCode.IoFailure
+                    ? ContentDeliveryFailureCode.InvalidManifest : delivery.Code, Reason, delivery);
+            var code = Verdict switch
+            {
+                ContentCacheVerdict.Foreign => ContentDeliveryFailureCode.CompatibilityMismatch,
+                ContentCacheVerdict.Confirmed => ContentDeliveryFailureCode.InvalidManifest,
+                _ => ContentDeliveryFailureCode.IoFailure,
+            };
+            return new ContentDeliveryException(code, Reason, Failure);
+        }
+    }
+
+    // 自動の片付け: sweep の段、1 つの entry の判定と隔離、計測、最後の片付けの記録（HANDOFF S4-3c-2 の §2.1・A1-3・A1-5・A1-9・A1-11）。
+    // 変更理由は「自動で何を片付けてよいか・どう片付けるか」で、容量の確保の規則（ContentCacheStore.cs）と明示の操作
+    // （ContentCacheStore.Maintenance.cs）とは別に変わる。全ての関数は transaction の中で呼ぶ。
+    public sealed partial class ContentCacheStore
+    {
+        [Flags]
+        private enum SweepStages
+        {
+            Staging = 1, Tombstones = 2, Installed = 4, Indexes = 8, Control = 16,
+            /// <summary>先読みの確保: installed を変えない段だけ。</summary>
+            Leftovers = Staging | Tombstones,
+            All = Staging | Tombstones | Installed | Indexes | Control,
+        }
+
+        /// <summary>test だけが使う通知: 隔離の削除の lease を取った直後に、entry の path で呼ぶ（lease の下の判定のやり直しを試す）。</summary>
+        internal Action<string>? QuarantineLeaseAcquired { get; set; }
+
+        // sweep: 冪等な片付け。1 つの段の失敗は後の段を止めず、消せなかった物は結果に残して次の sweep が続ける。file を hash しない。
+        private void SweepUnsafe(List<ContentDeleteResult> results, SweepStages stages)
+        {
+            if ((stages & SweepStages.Staging) != 0) Stage(results, ContentCacheArea.Staging, () => SweepStaging(results));
+            if ((stages & SweepStages.Tombstones) != 0) Stage(results, ContentCacheArea.Tombstone, () => SweepTombstones(results));
+            if ((stages & SweepStages.Installed) != 0) Stage(results, ContentCacheArea.Installed, () => SweepInstalled(results));
+            if ((stages & SweepStages.Indexes) != 0) Stage(results, ContentCacheArea.Index, () => SweepIndexes(results));
+            if ((stages & SweepStages.Control) != 0) Stage(results, ContentCacheArea.Control, () => SweepControl(results));
+        }
+
+        private static void Stage(List<ContentDeleteResult> results, ContentCacheArea area, Action stage)
+        {
+            try { stage(); }
+            catch (Exception ex) when (ex is not OutOfMemoryException)
+            {
+                results.Add(new ContentDeleteResult(ContentDeleteStatus.DeleteFailed, area.ToString(), "Sweep stage failed: " + ex.Message, area,
+                    string.Empty, string.Empty));
+            }
+        }
+
+        // (1) staging は install の transaction の区間の中でだけ作られ、sweep も transaction の中で走るので、印に依らず全て消す（A1-5）。
+        // 撤去の条件: install の transaction を外す時に、staging の生存の lock に置き換える。
+        private void SweepStaging(List<ContentDeleteResult> results)
+        {
+            foreach (var item in ListOrThrow(Path.Combine(_root, "staging")))
+                results.Add(DeleteLeftover(item, ContentCacheArea.Staging, Path.GetFileName(item), string.Empty, null));
+        }
+
+        // (2) 印の読める tombstone は元の path の削除の lease を取ってから消す（元の identity を取り直して登録中なら待つ）。
+        // 印の読めない tombstone は lease 無しで消す（tombstone の path は登録できないので、登録・読みの lease の対象にならない）。
+        private void SweepTombstones(List<ContentDeleteResult> results)
+        {
+            foreach (var item in ListOrThrow(Path.Combine(_root, "tombstone")))
+            {
+                var marker = Directory.Exists(item) ? ReadTombstoneMarker(item) : null;
+                if (marker == null)
+                {
+                    results.Add(DeleteLeftover(item, ContentCacheArea.Tombstone, Path.GetFileName(item), string.Empty, null));
+                    continue;
+                }
+                if (!ContentRevisionGate.TryAcquireDelete(marker.revision, marker.target, marker.contentPath, out var lease, out var rejection))
+                {
+                    results.Add(Rejected(marker.revision, rejection, ContentCacheArea.Tombstone, marker.contentSet, Relative(item)));
+                    continue;
+                }
+                try { results.Add(DeleteLeftover(item, ContentCacheArea.Tombstone, marker.revision, marker.contentSet, DeleteTombstone)); }
+                finally { lease!.Dispose(); }
+            }
+        }
+
+        private Tombstone? ReadTombstoneMarker(string directory)
+        {
+            try
+            {
+                var marker = ContentDeliveryFiles.ReadJson<Tombstone>(Path.Combine(directory, "marker.json"));
+                var original = RevisionRoot(marker.contentSet, marker.revision);
+                return marker.version == 1 && SamePath(marker.cacheRoot, _root) && SamePath(marker.revisionRoot, original)
+                       && SamePath(marker.contentPath, Path.Combine(original, "content")) && marker.target == SupportedTarget
+                    ? marker : null;
+            }
+            catch (Exception ex) when (ex is ContentDeliveryException or IOException or UnauthorizedAccessException or ArgumentException) { return null; }
+        }
+
+        // staging・tombstone・写しの物理の削除。削除の前の安全の確認（reparse point を含まない、root の包含）が成り立たなければ消さない。
+        private ContentDeleteResult DeleteLeftover(string item, ContentCacheArea area, string key, string contentSet, Action<string>? deleteDirectory)
+        {
+            var relative = Relative(item);
+            try
+            {
+                if (!SafeToDelete(item, out var reason))
+                    return new ContentDeleteResult(ContentDeleteStatus.Undetermined, key, reason, area, contentSet, relative);
+                if (Directory.Exists(item))
+                {
+                    if (deleteDirectory != null) deleteDirectory(item);
+                    else Directory.Delete(item, true);
+                }
+                else File.Delete(item);
+                return new ContentDeleteResult(ContentDeleteStatus.Deleted, key, area + " cleanup completed.", area, contentSet, relative);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ContentDeliveryException)
+            {
+                return new ContentDeleteResult(ContentDeleteStatus.DeleteFailed, key, ex.Message, area, contentSet, relative);
+            }
+        }
+
+        // (3) installed の下で構造の判定（receipt の構文と置き場。hash しない）が確定した破損の entry を、削除の lease が取れた時だけ隔離する。
+        // receipt の digest を期待の値と比べない（期待の値を持たないので、衝突と破損を取り違えない）。
+        private void SweepInstalled(List<ContentDeleteResult> results)
+        {
+            foreach (var setItem in ListOrThrow(Path.Combine(_root, "installed")))
+            {
+                var set = Path.GetFileName(setItem);
+                if (!Directory.Exists(setItem) || !ContentManifestValidation.Segment(set)) continue;
+                foreach (var entryItem in ListOrThrow(setItem))
+                {
+                    var name = Path.GetFileName(entryItem);
+                    if (!Directory.Exists(entryItem) || !ContentManifestValidation.Segment(name)) continue;
+                    var judgement = ClassifyInstalledUnsafe(set, name, null, verifyContent: false, takeReadLease: false);
+                    if (judgement.Verdict == ContentCacheVerdict.Confirmed)
+                        results.Add(QuarantineUnsafe(set, name, ContentQuarantineMode.Structural, null));
+                }
+            }
+        }
+
+        // (4) indexes の下の一時 file と、installed の単位が 0 の revision の写し（索引の写しと単位の記録の写し）。
+        private void SweepIndexes(List<ContentDeleteResult> results)
+        {
+            foreach (var item in IndexGarbage())
+                results.Add(DeleteLeftover(item, ContentCacheArea.Index, Path.GetFileName(item), Path.GetFileName(Path.GetDirectoryName(item)) ?? string.Empty, null));
+        }
+
+        private List<string> IndexGarbage()
+        {
+            var garbage = new List<string>();
+            var indexes = Path.Combine(_root, "indexes");
+            if (!Directory.Exists(indexes)) return garbage;
+            foreach (var setItem in SafeList(indexes) ?? Array.Empty<string>())
+            {
+                var set = Path.GetFileName(setItem);
+                if (!Directory.Exists(setItem)) continue;
+                foreach (var item in SafeList(setItem) ?? Array.Empty<string>())
+                {
+                    var name = Path.GetFileName(item);
+                    if (name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) { garbage.Add(item); continue; }
+                    var directory = Directory.Exists(item);
+                    var suffix = directory ? ".units" : ".json";
+                    if (!name.EndsWith(suffix, StringComparison.OrdinalIgnoreCase)) continue;
+                    var revision = name.Substring(0, name.Length - suffix.Length);
+                    if (!ContentManifestValidation.Segment(set) || !ContentManifestValidation.Segment(revision)) continue;
+                    bool orphan;
+                    try { orphan = !InstalledUnitsUnsafe(set, revision).Any(); }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ContentDeliveryException) { continue; }
+                    if (orphan) garbage.Add(item);
+                    else if (directory)
+                        garbage.AddRange((SafeList(item) ?? Array.Empty<string>()).Where(x => x.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)));
+                }
+            }
+            return garbage;
+        }
+
+        // (5) control の下の確定した破損の記録と一時 file。判定できない・別の版の記録と、この版が知らない file は消さない。
+        private void SweepControl(List<ContentDeleteResult> results)
+        {
+            var directory = Path.Combine(_root, "control");
+            if (!Directory.Exists(directory)) return;
+            foreach (var item in ListOrThrow(directory))
+            {
+                if (Directory.Exists(item)) continue;
+                var name = Path.GetFileName(item);
+                var kind = ContentCacheDamage.ClassifyControlName(name);
+                var remove = kind switch
+                {
+                    ContentControlFile.Temporary => true,
+                    ContentControlFile.KnownGood => ReadPinFile().Verdict == ContentCacheVerdict.Confirmed,
+                    ContentControlFile.LastSweep => ReadLastSweepFile().Verdict == ContentCacheVerdict.Confirmed,
+                    _ => false,
+                };
+                if (remove) results.Add(DeleteLeftover(item, ContentCacheArea.Control, name, string.Empty, null));
+            }
+        }
+
+        /// <summary>
+        /// 1 つの installed の entry を判定する（HANDOFF S4-3c-2 の A1-3）。判定の順は「receipt の構文と置き場 → receipt の digest と
+        /// <c>transport.json</c> の自己一致 → 期待の digest との比較 → 木と manifest」で固定する。<paramref name="verifyContent"/> が偽なら
+        /// 1 段目だけ（構造の判定。<see cref="ContentCacheVerdict.Valid"/> は「構造が読めた」の意味で、正常と確かめた物ではない）。
+        /// 投げない。<paramref name="revision"/> は directory の名前。
+        /// </summary>
+        internal ContentEntryJudgement ClassifyInstalledUnsafe(string set, string revision, string? expectedDigest, bool verifyContent, bool takeReadLease)
+        {
+            if (!ContentManifestValidation.Segment(set) || !ContentManifestValidation.Segment(revision))
+                return new ContentEntryJudgement(ContentCacheVerdict.Undetermined, "The entry name cannot be identified.");
+            var root = Path.Combine(_root, "installed", set, revision);
+            try { ContentDeliveryFiles.RejectReparseAncestors(Path.GetPathRoot(_root)!, root); }
+            catch (Exception ex) when (ex is ContentDeliveryException or IOException or UnauthorizedAccessException)
+            { return new ContentEntryJudgement(ContentCacheVerdict.Undetermined, ex.Message, failure: ex); }
+
+            ContentInstallReceipt receipt;
+            try { receipt = ContentDeliveryFiles.ReadJson<ContentInstallReceipt>(Path.Combine(root, "receipt.json")); }
+            catch (Exception ex) when (ex is ContentDeliveryException or IOException or UnauthorizedAccessException)
+            {
+                var verdict = ContentCacheDamage.ClassifyFailure(ex, () => ContentCacheDamage.AbsentByListing(root, "receipt.json"));
+                return new ContentEntryJudgement(verdict, "The installed " + revision + " has an unreadable or corrupt receipt: " + ex.Message, failure: ex);
+            }
+            var receiptVerdict = ContentCacheDamage.ClassifyReceipt(receipt, set, revision);
+            if (receiptVerdict != ContentCacheVerdict.Valid)
+                return new ContentEntryJudgement(receiptVerdict, receiptVerdict == ContentCacheVerdict.Foreign
+                    ? "The installed " + revision + " has a receipt from another version of the cache."
+                    : "The installed " + revision + " has a receipt that does not match its place.");
+            if (!verifyContent) return new ContentEntryJudgement(ContentCacheVerdict.Valid, "The receipt is readable.", receipt);
+
+            string transportDigest;
+            try
+            {
+                var transport = Path.Combine(root, "transport.json");
+                ContentDeliveryFiles.RejectReparseAncestors(Path.GetPathRoot(_root)!, transport);
+                transportDigest = ContentDeliveryFiles.Sha256(File.ReadAllBytes(transport));
+            }
+            catch (Exception ex) when (ex is ContentDeliveryException or IOException or UnauthorizedAccessException)
+            {
+                var verdict = ContentCacheDamage.ClassifyFailure(ex, () => ContentCacheDamage.AbsentByListing(root, "transport.json"));
+                return new ContentEntryJudgement(verdict, "The installed " + revision + " has an unreadable transport manifest: " + ex.Message, receipt, failure: ex);
+            }
+            var digestVerdict = ContentCacheDamage.ClassifyDigests(receipt.manifestSha256, transportDigest, expectedDigest);
+            if (digestVerdict == ContentCacheVerdict.IdentityCollision)
+                return new ContentEntryJudgement(digestVerdict, "The installed " + revision + " has digest " + receipt.manifestSha256
+                    + ", not the target " + expectedDigest + ".", receipt);
+            if (digestVerdict != ContentCacheVerdict.Valid)
+                return new ContentEntryJudgement(digestVerdict, "The installed " + revision + " has a transport manifest that differs from its receipt.", receipt);
+
+            try
+            {
+                var verified = InstalledRevisionVerifier.VerifyWithManifest(root, receipt.manifestSha256, set, revision, SupportedTarget, takeReadLease);
+                return new ContentEntryJudgement(ContentCacheVerdict.Valid, "The installed " + revision + " was verified.", receipt, verified.Manifest);
+            }
+            catch (ContentDeliveryException ex)
+            {
+                var verdict = ContentCacheDamage.ClassifyFailure(ex);
+                return new ContentEntryJudgement(verdict, "The installed " + revision + " failed verification: " + ex.Message, receipt, failure: ex);
+            }
+        }
+
+        /// <summary>
+        /// 1 つの entry を隔離する（削除の lease → lease の下で判定のやり直し → tombstone へ rename → 物理の削除）。
+        /// lease の identity は receipt に依らず置き場の path から作る（壊れた receipt の自己申告で別の identity の lease を取らない）。
+        /// 呼び手は同じ process の読みの lease を、これを呼ぶ前に返しておく（読みの台帳が自分の削除を拒むため）。
+        /// installed の path が空いたが tombstone が残った時は <see cref="ContentDeleteStatus.DeleteFailed"/>（残りは次の sweep の (2) が消す）。
+        /// </summary>
+        internal ContentDeleteResult QuarantineUnsafe(string set, string revision, ContentQuarantineMode mode, string? expectedDigest)
+        {
+            var root = Path.Combine(_root, "installed", set, revision);
+            var relative = Relative(root);
+            if (!ContentManifestValidation.Segment(set) || !ContentManifestValidation.Segment(revision))
+                return new ContentDeleteResult(ContentDeleteStatus.Undetermined, revision, "The entry name cannot be identified.", ContentCacheArea.Installed, set, relative);
+            if (!ContentRevisionGate.TryAcquireDelete(revision, SupportedTarget, Path.Combine(root, "content"), out var lease, out var rejection))
+                return Rejected(revision, rejection, ContentCacheArea.Installed, set, relative);
+            try
+            {
+                QuarantineLeaseAcquired?.Invoke(root);
+                if (!SafeToDelete(root, out var unsafeReason))
+                    return new ContentDeleteResult(ContentDeleteStatus.Undetermined, revision, unsafeReason, ContentCacheArea.Installed, set, relative);
+                string digest = string.Empty;
+                if (mode != ContentQuarantineMode.Explicit)
+                {
+                    // 古い判定の結果や reason の文字列を削除の許可にしない。lease の下でやり直した判定が確定した破損の時だけ消す。
+                    var again = ClassifyInstalledUnsafe(set, revision, expectedDigest, mode == ContentQuarantineMode.Verified, takeReadLease: false);
+                    if (again.Verdict != ContentCacheVerdict.Confirmed)
+                        return new ContentDeleteResult(again.Verdict == ContentCacheVerdict.Foreign ? ContentDeleteStatus.Foreign : ContentDeleteStatus.Undetermined,
+                            revision, "Not quarantined; the judgement under the deletion lease is " + again.Verdict + ": " + again.Reason,
+                            ContentCacheArea.Installed, set, relative);
+                    digest = again.Receipt?.manifestSha256 ?? string.Empty;
+                }
+                DeleteEntry(root, set, revision, digest);
+                return new ContentDeleteResult(ContentDeleteStatus.Deleted, revision, mode == ContentQuarantineMode.Explicit ? "Cleared." : "Quarantined.",
+                    ContentCacheArea.Installed, set, relative);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ContentDeliveryException or ArgumentException)
+            {
+                var freed = !Directory.Exists(root);
+                return new ContentDeleteResult(ContentDeleteStatus.DeleteFailed, revision,
+                    (freed ? "The entry was moved to a tombstone that could not be removed: " : "") + ex.Message, ContentCacheArea.Installed, set, relative);
+            }
+            finally { lease!.Dispose(); }
+        }
+
+        // tombstone へ rename してから物理に消す。rename は 1 点なので、途中で落ちても installed には完成した entry か無いかのどちらかが残る。
+        private void DeleteEntry(string root, string set, string revision, string digest)
+        {
+            var tombRoot = Path.Combine(_root, "tombstone", Guid.NewGuid().ToString("N"));
+            Directory.CreateDirectory(tombRoot);
+            var marker = new Tombstone
+            {
+                version = 1, cacheRoot = _root, revisionRoot = root, contentPath = Path.Combine(root, "content"),
+                contentSet = set, revision = revision, target = SupportedTarget, digest = digest,
+            };
+            ContentDeliveryFiles.WriteJson(Path.Combine(tombRoot, "marker.json"), marker);
+            MoveDirectory(root, Path.Combine(tombRoot, "revision"));
+            DeleteTombstone(tombRoot);
+        }
+
+        private static void DeleteTombstone(string directory)
+        {
+            // payload 削除に失敗しても marker を先に消さず、次回の所有確認を可能にする。
+            var payload = Path.Combine(directory, "revision");
+            if (Directory.Exists(payload)) Directory.Delete(payload, true);
+            var marker = Path.Combine(directory, "marker.json");
+            if (File.Exists(marker)) File.Delete(marker);
+            Directory.Delete(directory, true);
+        }
+
+        /// <summary>
+        /// 削除の前の安全の確認（計測の walk とは別の契約）: root の包含、祖先と木の全てに reparse point を含まないこと、木を列挙できること。
+        /// 成り立たなければ消さない（計測で 0 と数えた link を削除の許可にしない）。
+        /// </summary>
+        private bool SafeToDelete(string path, out string reason)
+        {
+            reason = string.Empty;
+            var full = Path.GetFullPath(path);
+            if (!full.StartsWith(_root + Path.DirectorySeparatorChar, StringComparison.OrdinalIgnoreCase))
+            {
+                reason = "The path is outside the cache root.";
+                return false;
+            }
+            try
+            {
+                ContentDeliveryFiles.RejectReparseAncestors(Path.GetPathRoot(_root)!, full);
+                if (!Directory.Exists(full)) return true;
+                var pending = new Stack<string>();
+                pending.Push(full);
+                while (pending.Count != 0)
+                    foreach (var item in Directory.GetFileSystemEntries(pending.Pop()))
+                    {
+                        var attributes = File.GetAttributes(item);
+                        if ((attributes & FileAttributes.ReparsePoint) != 0)
+                        {
+                            reason = "The entry contains a reparse point and is never deleted automatically.";
+                            return false;
+                        }
+                        if ((attributes & FileAttributes.Directory) != 0) pending.Push(item);
+                    }
+                return true;
+            }
+            catch (Exception ex) when (ex is ContentDeliveryException or IOException or UnauthorizedAccessException)
+            {
+                reason = "The entry cannot be checked before deletion: " + ex.Message;
+                return false;
+            }
+        }
+
+        private long MeasureManagedBytes() => MeasureManagedUsage().Bytes;
+
+        private (long Bytes, bool Complete) MeasureManagedUsage()
+        {
+            long total = 0;
+            var complete = true;
+            foreach (var name in new[] { "installed", "staging", "tombstone", "indexes" })
+            {
+                var part = Measure(Path.Combine(_root, name));
+                total = checked(total + part.Bytes);
+                complete &= part.Complete;
+            }
+            return (total, complete);
+        }
+
+        /// <summary>
+        /// 計測の walk（投げない）。物理に在る bytes を数え、reparse point は辿らずその link 自身を 0 と数える（先の bytes は置き場の外）。
+        /// 列挙・属性・大きさの読みが失敗した部分木は数えずに <c>Complete</c> を偽にする（0 と数えたことにしない）。削除の許可は示さない。
+        /// </summary>
+        private static (long Bytes, bool Complete) Measure(string root)
+        {
+            long total = 0;
+            var complete = true;
+            try
+            {
+                if (File.Exists(root)) return (new FileInfo(root).Length, true);
+                if (!Directory.Exists(root)) return (0, true);
+                if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) return (0, true);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (0, false); }
+            var pending = new Stack<string>();
+            pending.Push(root);
+            while (pending.Count != 0)
+            {
+                string[] items;
+                try { items = Directory.GetFileSystemEntries(pending.Pop()); }
+                catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { complete = false; continue; }
+                foreach (var item in items)
+                    try
+                    {
+                        var attributes = File.GetAttributes(item);
+                        if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
+                        if ((attributes & FileAttributes.Directory) != 0) pending.Push(item);
+                        else total = checked(total + new FileInfo(item).Length);
+                    }
+                    catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { complete = false; }
+            }
+            return (total, complete);
+        }
+
+        // 片付けの段の列挙。祖先に reparse point があれば投げる（その段は Stage が失敗として記録し、後の段へ進む）。
+        private string[] ListOrThrow(string directory)
+        {
+            ContentDeliveryFiles.RejectReparseAncestors(Path.GetPathRoot(_root)!, directory);
+            if (!Directory.Exists(directory)) return Array.Empty<string>();
+            return Directory.GetFileSystemEntries(directory).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
+        }
+
+        // 観測の列挙。読めなければ path を判定できない物として記録し、空として続ける。
+        private static string[] ListOrReport(string directory, List<string> unverified)
+        {
+            var items = SafeList(directory);
+            if (items == null) unverified.Add(directory);
+            return items ?? Array.Empty<string>();
+        }
+
+        private static string[]? SafeList(string directory)
+        {
+            try
+            {
+                if (!Directory.Exists(directory)) return Array.Empty<string>();
+                if ((File.GetAttributes(directory) & FileAttributes.ReparsePoint) != 0) return null;
+                return Directory.GetFileSystemEntries(directory).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
+        }
+
+        private static string[] Directories(string root)
+        {
+            ContentDeliveryFiles.RejectReparseAncestors(Path.GetPathRoot(Path.GetFullPath(root))!, root);
+            if (!Directory.Exists(root)) return Array.Empty<string>();
+            var directories = Directory.GetDirectories(root);
+            foreach (var directory in directories)
+                ContentDeliveryFiles.RejectReparseAncestors(root, directory);
+            return directories;
+        }
+
+        // ─── 最後の片付けの記録（control/last-sweep.json。失っても作り直せる写しで、書けなくても片付けと取得を失敗にしない） ───
+
+        private void WriteLastSweep(IReadOnlyList<ContentDeleteResult> results)
+        {
+            try
+            {
+                ReplaceControlFile(ContentCacheDamage.LastSweepName, new SweepFile
+                {
+                    version = 1,
+                    utc = DateTime.UtcNow.ToString("O", CultureInfo.InvariantCulture),
+                    results = results.Select(x => new SweepItem
+                    {
+                        status = x.Status.ToString(), area = x.Area.ToString(), contentSet = x.ContentSet, key = x.Key, path = x.Path, reason = x.Reason,
+                    }).ToArray(),
+                });
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ContentDeliveryException) { /* 記録は写しで、失敗を取得へ伝えない */ }
+        }
+
+        private ContentCacheSweepRecord? ReadLastSweep()
+        {
+            var read = ReadLastSweepFile();
+            return read.Verdict == ContentCacheVerdict.Valid ? read.Value : null;
+        }
+
+        private (ContentCacheVerdict Verdict, ContentCacheSweepRecord? Value) ReadLastSweepFile()
+        {
+            var directory = Path.Combine(_root, "control");
+            var path = Path.Combine(directory, ContentCacheDamage.LastSweepName);
+            if (!File.Exists(path)) return (ContentCacheVerdict.Valid, null);
+            SweepFile file;
+            try { file = ContentDeliveryFiles.ReadJson<SweepFile>(path); }
+            catch (ContentDeliveryException ex)
+            {
+                return (ContentCacheDamage.ClassifyFailure(ex, () => ContentCacheDamage.AbsentByListing(directory, ContentCacheDamage.LastSweepName)), null);
+            }
+            var results = new List<ContentDeleteResult>();
+            var valid = DateTime.TryParse(file.utc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var utc) && file.results != null;
+            if (valid)
+                foreach (var item in file.results!)
+                {
+                    if (item == null || !Enum.TryParse<ContentDeleteStatus>(item.status, out var status)
+                        || !Enum.TryParse<ContentCacheArea>(item.area, out var area)) { valid = false; break; }
+                    results.Add(new ContentDeleteResult(status, item.key ?? "", item.reason ?? "", area, item.contentSet ?? "", item.path ?? ""));
+                }
+            var verdict = ContentCacheDamage.ClassifyRecord(file.version, valid);
+            return (verdict, verdict == ContentCacheVerdict.Valid ? new ContentCacheSweepRecord(utc.ToUniversalTime(), results) : null);
+        }
+
+        [Serializable]
+        private sealed class SweepFile
+        {
+            public int version = 1;
+            public string utc = "";
+            public SweepItem[] results = Array.Empty<SweepItem>();
+        }
+
+        [Serializable]
+        private sealed class SweepItem
+        {
+            public string status = "";
+            public string area = "";
+            public string contentSet = "";
+            public string key = "";
+            public string path = "";
+            public string reason = "";
+        }
+    }
+}

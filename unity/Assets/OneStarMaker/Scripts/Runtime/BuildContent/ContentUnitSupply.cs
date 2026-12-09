@@ -388,12 +388,13 @@ namespace OneStarMaker.Runtime.BuildContent
             Finish(batch, ContentUnitSupplyBatchState.Succeeded, null);
         }
 
-        // _sync の中で呼ぶ。始めた単位ごとの取得の状態から、新しく取った bytes と AlreadyInstalled の数を記録する。
+        // _sync の中で呼ぶ。始めた単位ごとの取得の状態から、新しく取った bytes と AlreadyInstalled の数と、修理した単位の数を記録する。
         private static void Count(ContentUnitSupplyBatchRecord record, ContentRevisionIndex index, ContentUnitAcquisitionResult result,
             HashSet<string>? acquired)
         {
             foreach (var started in result.Units)
             {
+                if (started.Result.Repaired) record.Repaired++;
                 if (started.Result.State == ContentAcquisitionState.Acquired)
                 {
                     record.DeliveredBytes += index.FindUnit(started.Unit)!.ContentBytes;

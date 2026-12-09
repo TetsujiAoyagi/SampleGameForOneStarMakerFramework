@@ -52,6 +52,8 @@ namespace OneStarMaker.Runtime.BuildContent
         internal long DeliveredBytes { get; set; }
         /// <summary>取得の状態が AlreadyInstalled だった単位の数。</summary>
         internal int AlreadyInstalled { get; set; }
+        /// <summary>取得が壊れた entry を隔離してから取り直した（<see cref="Distribution.ContentAcquisitionResult.Repaired"/>）単位の数。</summary>
+        internal int Repaired { get; set; }
 
         internal long? QueueMs => _stageMs[(int)ContentUnitSupplyStage.Queue];
         internal long? AcquireMs => _stageMs[(int)ContentUnitSupplyStage.Acquire];
@@ -98,14 +100,14 @@ namespace OneStarMaker.Runtime.BuildContent
             var copy = new ContentUnitSupplyBatchRecord(Number, Units, Kind)
             {
                 State = State, SectionEntries = SectionEntries, RegisterCalls = RegisterCalls, Failure = Failure,
-                DeliveredBytes = DeliveredBytes, AlreadyInstalled = AlreadyInstalled, TotalMs = TotalMs,
+                DeliveredBytes = DeliveredBytes, AlreadyInstalled = AlreadyInstalled, Repaired = Repaired, TotalMs = TotalMs,
             };
             _stageMs.CopyTo(copy._stageMs, 0);
             return copy;
         }
 
         /// <summary>
-        /// 終わりの log の 1 行（<c>[ContentUnits] supply batch=… kind=… units=… state=… deliveredBytes=… alreadyInstalled=… queueMs=… acquireMs=…
+        /// 終わりの log の 1 行（<c>[ContentUnits] supply batch=… kind=… units=… state=… deliveredBytes=… alreadyInstalled=… repaired=… queueMs=… acquireMs=…
         /// verifyMs=… handoffMs=… appendWaitMs=… sectionMs=… totalMs=… registerCalls=…</c>。入らなかった段は <c>-</c>、失敗は末尾に <c>failure=&lt;文&gt;</c>）。
         /// 失敗の文は例外の message で改行を含みうるので、行を 1 行に保つために CR・LF を 2 文字の <c>\r</c>・<c>\n</c> で書く（他の文字は変えない。
         /// 記録の <see cref="Failure"/> は元の文のまま）。
@@ -118,7 +120,8 @@ namespace OneStarMaker.Runtime.BuildContent
                 .Append(" units=").Append(string.Join(",", Units))
                 .Append(" state=").Append(State)
                 .Append(" deliveredBytes=").Append(DeliveredBytes.ToString(CultureInfo.InvariantCulture))
-                .Append(" alreadyInstalled=").Append(AlreadyInstalled.ToString(CultureInfo.InvariantCulture));
+                .Append(" alreadyInstalled=").Append(AlreadyInstalled.ToString(CultureInfo.InvariantCulture))
+                .Append(" repaired=").Append(Repaired.ToString(CultureInfo.InvariantCulture));
             Field(line, "queueMs", QueueMs);
             Field(line, "acquireMs", AcquireMs);
             Field(line, "verifyMs", VerifyMs);

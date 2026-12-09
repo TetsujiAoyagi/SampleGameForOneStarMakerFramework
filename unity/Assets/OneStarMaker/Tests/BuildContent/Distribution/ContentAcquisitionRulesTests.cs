@@ -8,13 +8,13 @@ using OneStarMaker.Runtime.BuildContent.Distribution;
 
 namespace OneStarMaker.Tests.BuildContent.Distribution
 {
-    /// <summary>止まる規則の表（AC2）。installer の失敗は 12 個の code と未知の例外を、証拠と読み直しの全ての組で表の行に 1 つずつ割り当てる。</summary>
+    /// <summary>止まる規則の表（AC2）。installer の失敗は 13 個の code（S4-3c-2 で UsageUnknown を足した）と未知の例外を、証拠と読み直しの全ての組で表の行に 1 つずつ割り当てる。</summary>
     public sealed class ContentAcquisitionRulesTests
     {
         private static IEnumerable<TestCaseData> InstallFailureCases()
         {
             var codes = Enum.GetValues(typeof(ContentDeliveryFailureCode)).Cast<ContentDeliveryFailureCode?>().Append(null).ToArray();
-            Assert.That(codes, Has.Length.EqualTo(13));
+            Assert.That(codes, Has.Length.EqualTo(14));
             foreach (var code in codes)
             foreach (var source in new[] { false, true })
             foreach (var delivered in new[] { false, true })
@@ -39,14 +39,21 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         }
 
         // 規則の型は internal なので、test の引数は名前で受ける（public の test method に internal の型を出さない）。
-        [TestCase("Absent", "Proceed", null)]
-        [TestCase("SameDigestVerified", "End", "AlreadyInstalled")]
-        [TestCase("DifferentDigest", "End", "ArrivalDigestConflict")]
-        [TestCase("CorruptOrUnverified", "End", "ArrivalFailure")]
-        [TestCase("CacheUnreadable", "End", "ArrivalFailure")]
-        public void Arrival(string observation, string action, string? state)
+        // 確定した破損は installed を変えてよい取得（evict が真）だけが段 3 へ進んで取り直し、先読み（偽）は諦める。
+        // 判定できない・別の版の entry はどちらでも消さずに止める。
+        [TestCase("Absent", true, "Proceed", null)]
+        [TestCase("SameDigestVerified", true, "End", "AlreadyInstalled")]
+        [TestCase("DifferentDigest", true, "End", "ArrivalDigestConflict")]
+        [TestCase("ConfirmedCorrupt", true, "Proceed", null)]
+        [TestCase("ConfirmedCorrupt", false, "End", "ArrivalFailure")]
+        [TestCase("Unverified", true, "End", "ArrivalFailure")]
+        [TestCase("Unverified", false, "End", "ArrivalFailure")]
+        [TestCase("CacheUnreadable", true, "End", "ArrivalFailure")]
+        [TestCase("Absent", false, "Proceed", null)]
+        [TestCase("DifferentDigest", false, "End", "ArrivalDigestConflict")]
+        public void Arrival(string observation, bool evict, string action, string? state)
         {
-            var decision = ContentAcquisitionRules.ForArrival(Parse<ContentArrivalObservation>(observation));
+            var decision = ContentAcquisitionRules.ForArrival(Parse<ContentArrivalObservation>(observation), evict);
             Assert.That(decision.Action.ToString(), Is.EqualTo(action));
             if (state != null) Assert.That(decision.State.ToString(), Is.EqualTo(state));
         }
@@ -70,7 +77,8 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         [Test]
         public void EveryArrivalAndPreReadValueIsInTheTable()
         {
-            Assert.That(Enum.GetNames(typeof(ContentArrivalObservation)), Has.Length.EqualTo(5));
+            // S4-3c-2 で CorruptOrUnverified を ConfirmedCorrupt と Unverified に分けた。
+            Assert.That(Enum.GetNames(typeof(ContentArrivalObservation)), Has.Length.EqualTo(6));
             Assert.That(Enum.GetNames(typeof(ContentPreReadOutcome)), Has.Length.EqualTo(9));
         }
 

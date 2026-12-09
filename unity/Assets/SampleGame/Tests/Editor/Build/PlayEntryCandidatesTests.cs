@@ -301,6 +301,22 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(selection.Failure, Does.Contain("rev-1").And.Contain(pin).And.Contain("not installed"));
         }
 
+        // S4-3c-2 の AC13: pin がある時に cache が読めない（lock が取れない）と、理由の文に pin の行が入る。
+        [Test]
+        public async Task CacheUnreadableWithPin_NamesThePin()
+        {
+            await InstallAsync("rev-1", "spring-full", "Full", "Full");
+            var pin = PinFile("spring-full", "rev-1", new string('a', 64));
+            var expected = ContentPinFile.Read(pin, "spring-full", VerifyPlayLauncher.Target).Describe();
+
+            PlayEntryCandidateSelection selection;
+            using (new ContentCacheStore(_cache).AcquireTransaction())
+                selection = SelectPinned(pin);
+
+            Assert.That(selection.Candidate, Is.Null);
+            Assert.That(selection.Failure, Does.StartWith(expected).And.Contain("cannot be read"));
+        }
+
         [Test]
         public async Task Pin_SameAsAnInstall_IsTheCandidate_EvenWhenTheSelectionRecordAndTheNewestInstallPointElsewhere()
         {

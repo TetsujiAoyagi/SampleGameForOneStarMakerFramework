@@ -193,6 +193,40 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             Assert.That(h.Count("u2 register"), Is.EqualTo(1));
         }, BootOnly);
 
+        // ─── S4-3c-2 の AC9: 先読みは壊れた単位を直さず（installed を変えない）、続く要求の取得が直す ───
+
+        [Test, Timeout(TimeoutMs)]
+        public Task Prefetch_DoesNotRepairAndTheRequestDoes() => H.WithAsync(async h =>
+        {
+            var content = Path.Combine(h.Fixture.UnitRoot("group"), "content");
+            var file = Directory.GetFiles(content, "*", SearchOption.AllDirectories).OrderBy(x => x, StringComparer.Ordinal).First();
+            var bytes = File.ReadAllBytes(file);
+            bytes[0] ^= 0x5a;
+            File.WriteAllBytes(file, bytes);
+            var installed = Path.Combine(h.Fixture.CacheRoot, "installed", F.Set);
+            string[] Names() => Directory.GetDirectories(installed).Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToArray()!;
+            var before = Names();
+            h.Start(Bootstrap);
+
+            ContentUnitStartup.StartPrefetch(h.Session);
+            await h.Supply.WhenWorkerDoneAsync();
+
+            var prefetch = h.Supply.Records.Single(x => x.Kind == ContentUnitSupplyBatchKind.Prefetch && x.Units.SequenceEqual(new[] { "group" }));
+            Assert.That(prefetch.State, Is.EqualTo(ContentUnitSupplyBatchState.Failed), "先読みは壊れた対象に当たれば諦める");
+            Assert.That(prefetch.Repaired, Is.Zero);
+            Assert.That(Names(), Is.EqualTo(before), "先読みは installed を 1 つも消さない");
+            Assert.That(File.ReadAllBytes(file), Is.EqualTo(bytes), "壊れた単位も隔離しない");
+
+            await h.Supply.EnsureRegisteredAsync("group", CancellationToken.None);
+
+            var request = h.Supply.Records.Single(x => x.Kind == ContentUnitSupplyBatchKind.Request);
+            Assert.That(request.State, Is.EqualTo(ContentUnitSupplyBatchState.Succeeded), request.Failure);
+            Assert.That(request.Repaired, Is.EqualTo(1));
+            Assert.That(request.DeliveredBytes, Is.EqualTo(F.PayloadBytes("group")));
+            Assert.That(request.FormatLog(), Does.Contain(" repaired=1 "));
+            Assert.That(h.Session.HasUnit("group"), Is.True);
+        }, new[] { "common", "boot", "group" });
+
         // ─── AC-F1: 先読みの失敗は要求と session を失敗させず、以後の先読みを始めない ───
 
         [TestCase("acquire")]
@@ -735,7 +769,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         {
             static string V(long? value) => value?.ToString(CultureInfo.InvariantCulture) ?? "-";
             var line = "[ContentUnits] supply batch=" + r.Number + " kind=" + r.Kind + " units=" + string.Join(",", r.Units) + " state=" + r.State
-                       + " deliveredBytes=" + r.DeliveredBytes + " alreadyInstalled=" + r.AlreadyInstalled
+                       + " deliveredBytes=" + r.DeliveredBytes + " alreadyInstalled=" + r.AlreadyInstalled + " repaired=" + r.Repaired
                        + " queueMs=" + V(r.QueueMs) + " acquireMs=" + V(r.AcquireMs) + " verifyMs=" + V(r.VerifyMs) + " handoffMs=" + V(r.HandoffMs)
                        + " appendWaitMs=" + V(r.AppendWaitMs) + " sectionMs=" + V(r.SectionMs) + " totalMs=" + V(r.TotalMs)
                        + " registerCalls=" + r.RegisterCalls;

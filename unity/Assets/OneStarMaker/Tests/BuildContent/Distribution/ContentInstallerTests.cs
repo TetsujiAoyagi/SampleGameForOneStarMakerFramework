@@ -19,7 +19,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         public async Task Install_ExistingRevisionDifferentDigest_LeavesFinalUnchanged()
         {
             // 同じ revision に別 digest を載せようとしても final は上書きせず、
-            // 既存 receipt の再検証が IntegrityMismatch で閉じる。
+            // 既存 entry は identity の衝突で、installer は置き換えずに InstallConflict で閉じる（S4-3c-2 の AC8）。
             var root = Path.Combine(Path.GetTempPath(), "osm-dist", Guid.NewGuid().ToString("N"));
             Directory.CreateDirectory(root);
             try
@@ -32,7 +32,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
 
                 var mutated = Encoding.UTF8.GetBytes("evil");
                 var error = await CaptureInstallFailure(root, mutated, "rev");
-                Assert.That(error.Code, Is.EqualTo(ContentDeliveryFailureCode.IntegrityMismatch));
+                Assert.That(error.Code, Is.EqualTo(ContentDeliveryFailureCode.InstallConflict));
                 Assert.That(File.ReadAllBytes(installed), Is.EqualTo(original));
                 var receipt = File.ReadAllText(Path.Combine(root, "installed", "set", "rev", "receipt.json"));
                 Assert.That(receipt, Does.Contain(first.ManifestSha256));
