@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C'`（判定 C（2 回目）の判断担当が判定を終え、証拠の監査の blind bundle を作った。次は証拠の監査。記録は §7「判定 C（判断担当、2 回目）」）
+- status: `D`（証拠の監査が阻害なし・軽微なしで完了した。C・C' が揃い、Phase D（owner のマージ判断）の待ち。記録は §8）
 - branch: `claude/s4-3c-2-cache-sweep`
 - implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
 - implementation head commit: `e35aad4a`
@@ -17,14 +17,15 @@
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値 file と照合 script は作らない。§5 の「判定 C の照合 script の方式」）
 - Phase B result snapshot の取得案内・状態: 不要（実装は commit で固定した。T1 と動作確認の原記録は B の worktree の `TestResults/`（git 管理外）にあり、B の観測なので判定の入力にしない）
 - evidence bundle の取得案内・状態: bundle 1（`d230385a` の判定 C の実行担当、evidence stage・local。判断担当が別 session の fetch（status passed、326 file）で必須の内容を閲覧できることを確かめた）の取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`。bundle 2（`e35aad4a` の判定 C（2 回目）の実行担当、取り直しの 3 run、evidence stage・local。作成した session の別 process の fetch で読み戻した。判定 C（2 回目）の判断担当が別 session の fetch（status passed、31 file）で必須の内容を閲覧できることを確かめた）の取得案内は同じ置き場の `evidence-guides/s4-3c-2/s43c2-judge-run2-evidence-guide.md`
-- C' blind bundle の取得案内・状態: 証拠の監査の bundle を判定 C（2 回目）の判断担当が生成した（evidence stage・local、399 file。作成した session の別 process の fetch（status passed）で読み戻した。証拠の監査の担当の取得・閲覧は未確認）。所見を含まない取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-cprime-audit-guide.md`
+- C' blind bundle の取得案内・状態: 証拠の監査の bundle を判定 C（2 回目）の判断担当が生成した（evidence stage・local、399 file。作成した session の別 process の fetch（status passed）で読み戻した。証拠の監査の進行役が取得した。CLI の fetch は task の catalog の上限（`record-limit`）で `unconfirmed` になったが、fetch が残した ZIP の SHA-256 が取得案内の packageSha256 と一致し、展開した 399 file が manifest の hash と全件一致したので、その展開を監査の入力にした）。所見を含まない取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-cprime-audit-guide.md`
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C'、証拠の監査（検証の後）。
-  - 次の作業: C' 用の取得案内（`evidence-guides/s4-3c-2/s43c2-cprime-audit-guide.md`）で blind bundle を取得し、bundle の中の凍結した計画・実装結果・完全 diff・判定 C の生の証拠だけから、証拠が凍結条件を満たすかを監査する。
-  - 読む範囲: なし（所定の blind 入力だけ。この HANDOFF と PR は読まない）。
-  - 必要な権限: evidence bundle の fetch（Artifact Storage の通常操作）。Unity は要らない。push・PR は進行役が行う。資格情報は要らない。
-  - 停止規則: C' の規則のとおり（実装・判定に関わっていない session が行う）。
-  - 引き渡さないもの: 発見 C と判定 C の結論・指摘（§7）、独立レビュー以外の担当の所見、PR の会話。C' 用の取得案内だけを渡す。
+  - 次の Phase・役割: Phase D（owner）。
+  - 次の作業: §7 の判定 C（2 回目、GO）と §8 の C'（独立レビュー 完了・証拠の監査 阻害なし）を突合し、マージを判断する。マージ後は harvest（§0 の harvest to）、task `s4-3c-2` の終了、worktree の後始末。
+  - 読む範囲: §0〜§9。
+  - 必要な権限: PR #255 のマージ（owner）。Artifact Storage の通常操作。
+  - 停止規則: Phase D の規則のとおり。
+  - 引き渡さないもの: なし。
+  - 申し送り: task `s4-3c-2` の catalog が 1 MiB の上限に達し、このままでは同じ task の fetch・stage が `unconfirmed`（内部は `record-limit`）になる。Phase D で bundle を R2 へ昇格・取得する時は、この上限を先に扱う（README「理由を返さない失敗の原因」の catalog の上限の行。fetch も記録の書き込みで上限に当たることは README に無い観測）。
 
 ## 1. 目的と対象外
 
@@ -579,21 +580,21 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 ## 8. Phase C'
 
 - 担当方式: AI（外部 CLI）。独立レビューは所見を含まない packet（凍結した計画 `26e19c3a` の HANDOFF、`b518fef1` の §6、`docs/handoff` を除く `1c4a4c86..53166a2a` の完全 diff、head の source、規則、T1 の XML）で渡した。PR・HANDOFF §7 は見せていない。
-- 状態（工程ごと）: 独立レビュー 完了（2 巡目で阻害なし）、証拠の監査 未実施
-- 種別と巡: 独立レビュー 1 巡目（head `53166a2a`、2026-12-09、阻害 2 件で差し戻し）、2 巡目（修正差分 `53166a2a..d230385a`、2026-12-09、阻害なし・軽微なし。IR1-1・IR1-2 とも解消）。巡ごとの所見の全文は PR のコメント。
+- 状態（工程ごと）: 独立レビュー 完了（2 巡目で阻害なし）、証拠の監査 完了（阻害なし・軽微なし）
+- 種別と巡: 独立レビュー 1 巡目（head `53166a2a`、2026-12-09、阻害 2 件で差し戻し）、2 巡目（修正差分 `53166a2a..d230385a`、2026-12-09、阻害なし・軽微なし。IR1-1・IR1-2 とも解消）。証拠の監査 1 巡目（head `e35aad4a`、2026-12-09、判定 C（2 回目）の証拠、阻害なし・軽微なし）。巡ごとの所見の全文は PR のコメント。
 - 受け取った決定記録の版: 2 巡目に R2・R3（§2 の決定記録、記録 commit `8269e6b9`）だけを渡した（R1 は発見 C の読みなので渡していない）
-- 使用した blind audit bundle の取得案内・状態: 独立レビューは bundle を使わず、進行役が commit から作った packet（上）。証拠の監査は未実施。
-- 確認範囲・方法: 静的なレビュー（Unity は実行していない）。凍結した計画 §1〜§5、§6、完全 diff の全部と周辺の source。
-- 判定: 1 巡目は阻害の指摘 2 件（差し戻し）。2 巡目は阻害なしで、独立レビューを完了した。
+- 使用した blind audit bundle の取得案内・状態: 独立レビューは bundle を使わず、進行役が commit から作った packet（上）。証拠の監査は判定 C（2 回目）の判断担当が作った blind bundle（取得案内 `evidence-guides/s4-3c-2/s43c2-cprime-audit-guide.md`、399 file、packageSha256 `65607e72…9630`）を加工せずに展開し、head `e35aad4a` の source の関係する部分と規則を添えた packet で渡した（HANDOFF のある worktree の外）。bundle の中を所見の語で grep し、発見 C・判定 C の結論・指摘が無いことを確かめた（当たったのは C' 自身の前巡への決定記録 R2・R3、diff の中の code の comment、実行担当の script の取り直しの範囲を指す 1 行）。決定記録は R2・R3 のまま新たに渡していない。
+- 確認範囲・方法: 静的なレビュー（Unity は実行していない）。独立レビューは凍結した計画 §1〜§5、§6、完全 diff の全部と周辺の source。証拠の監査は凍結した計画 §2・§2.3・§2.6・§5 を正として、全 EditMode 回帰の XML、§5 の表の test の在否と結果、P1〜P17 の patch の本文・filter・赤の test、`d230385a..e35aad4a` の差分（追加の test 2 件だけ）、case E の driver・E3〜E5・取得元の revision・log・SHA-256 を突き合わせた。
+- 判定: 独立レビューは 1 巡目が阻害の指摘 2 件（差し戻し）、2 巡目が阻害なしで完了。証拠の監査は阻害なし・軽微なしで、証拠は凍結した計画の GO の条件を満たすとした（`d230385a` の証拠は、差分が判定用の test 2 件の追加だけで製品の code・fixture・実機の経路に届かないので `e35aad4a` に使える。P1〜P17 は §5 の指す箇所だけに指定の誤りを作り、名指しの test が patch の誤りで赤）。
 - 現在の問いを阻害する findings:
   - IR1-1（I8、AC15）: `ReadPinFile`（`ContentCacheStore.cs:459`）が `File.Exists` の false を「記録なし」として空の保護を返す。`File.Exists` は権限が足りない時も false を返すので、在るが読めない `known-good.json` で保護対象が通常の追い出しに入りうる。
   - IR1-2（I3、§2.1「分類できない物は判定できないに倒す」、AC7 (e)）: 判定の catch（`ContentCacheStore.Sweep.cs:253`〜`:295`）は `ContentDeliveryException`・`IOException`・`UnauthorizedAccessException` だけを捕まえ、`ReadJson`（`ContentDeliveryFiles.cs:112`〜`:120`）と `Execute`（`ContentCacheStore.cs:226`〜`:239`）も他の型を通すので、表に無い型の例外が entry の判定を越えて cache 全体の操作を失敗させる。`ContentCacheDamageTests` は分類の helper だけを見ている。
 - 後続スライスへ移送する findings: なし
-- 残存リスク: （証拠の監査の後に書く）
-- 監査できなかった範囲: 全 EditMode 回帰、P1〜P17、実機の case E（判定 C の担当）。ACL の下の `File.Exists` と未知の例外の Unity 上の再現。
+- 残存リスク: Vfx の Inconclusive 25 件は `GraphicsDeviceType.Null` の既知の受容範囲で、graphics のある環境での再検証は見ていない。判定 C・証拠の監査とも Unity の独自の再現はしていない（判定 C の生の証拠に依る）。
+- 監査できなかった範囲: 独立レビューは全 EditMode 回帰、P1〜P17、実機の case E（判定 C の担当）、ACL の下の `File.Exists` と未知の例外の Unity 上の再現。証拠の監査は Unity の再実行、PR・remote・インターネット、全 diff の一般的なレビュー、graphics のある環境での Vfx。
 - 独立性: 独立性制約あり（A2 に関与した系列）。Codex は Phase A の A2（R3 不変条件の反証）を担った。B・発見 C（Anthropic）とは別系列。
-- 発見 C / 判定 C 結論の事前閲覧・設計実装への関与: なし（発見 C の所見は渡していない。設計・実装に関与していない）。
-- 担当・モデル: OpenAI、Codex CLI `gpt-5.6-luna`、effort medium、read-only の sandbox。
+- 発見 C / 判定 C 結論の事前閲覧・設計実装への関与: なし（発見 C の所見・判定 C の結論は渡していない。設計・実装・判定に関与していない）。
+- 担当・モデル: OpenAI、Codex CLI `gpt-5.6-luna`、effort medium、read-only の sandbox（独立レビュー 2 巡と証拠の監査は各々新しい session。証拠の監査は 5.2 分）。
 
 ## 9. Phase D
 
