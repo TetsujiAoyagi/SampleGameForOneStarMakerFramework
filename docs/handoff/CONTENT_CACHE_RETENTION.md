@@ -20,10 +20,11 @@
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: Phase B（実装）と、その出口の動作確認。
-  - 次の作業: §4 の順序で実装し、§5 の起点 filter で T1 を流し、§5 の表の test を全て書く。最初の fault の test で「失敗の注入」の方法を確かめる（§5）。出口で実機の case F の driver（`tools/s43c3-cache-retention.ps1`）を 1 回走らせて動作確認を §6 に記録し（未知の経路 (i)(ii) の初回確認と、`Other_F2` が空かの確認を含む）、実装を PR #257 へ push し、PR の本文の要約と状態ブロックを実装に合わせる。
+  - 次の作業: §4 の順序で実装し、§5 の起点 filter で T1 を流し、§5 の表の test を全て書く。最初の fault の test で「失敗の注入」の方法を確かめる（§5）。出口で実機の case F の driver（`tools/s43c3-cache-retention.ps1`）を 1 回走らせて動作確認を §6 に記録し（未知の経路 (i)(ii) の初回確認と、`Other_F2` が空かの確認を含む）、実装と記録を commit して終える（push と PR #257 の本文・状態ブロックの更新は進行役が行う。B は push しない）。出口は引継ぎ票の (a) の形（実装 commit の後に、implementation head 欄へその SHA を書いた記録 commit）にし、§6 に実装の要約・T1 の結果（XML の path と件数）・動作確認の結果・期待を変えた既存の test の一覧を書く。
   - 読む範囲: 既定のとおり（§0〜§5）。§2.6 と §5.1 の採否も、AC の読み方の根拠として読む。
   - 必要な権限: Unity の EditMode の限定 run（起点 filter。A3 で凍結したので Phase B が流してよい）、窓のある Editor と batch の Unity（動作確認の case F）、PR #257 への push。資格情報は要らない。
   - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たれば止めて Phase A へ返す。設計判断を増やさない。全 EditMode 回帰・誤った実装の patch の run・判定の証拠は取らない（判定 C の担当）。S4-3c-4 の範囲（検証の省略、receipt の形式の変更）と、lock を狭める行の範囲を入れない。
+  - 起動の形: この Phase は進行役が CLI の非対話の session として起こす。他の担当（subagent を除く session・外部 CLI）を起こさない。長い Unity の run は `Start-Process` で切り離し、10 分以内の前景の確かめを繰り返して待つ（turn を終えると session が終わる）。
   - owner の不在: 凍結の後、owner は応答できない。担当は確認を求めず、決められる事は決めて記録し、止まる時はこの票の停止規則で止まって理由を §6（または該当の Phase の節）に書く。資格情報の入力と機械データの commit が要る所だけは、行わずに止まる。
   - 引き渡さないもの: なし。
 
