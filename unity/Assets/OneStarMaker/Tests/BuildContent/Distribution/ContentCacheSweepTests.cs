@@ -145,6 +145,39 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             AssertNoGarbageOnDisk();
         }
 
+        // AC4 (d)・I7: sweep の 1 つの段が例外で失敗しても（tombstone の置き場の列挙を ACL の Deny で拒む）、後の段（写し・control）は片付き、
+        // 失敗した段は結果に残る。段の中の削除の失敗（上の test）は例外にならないので、段の例外で残りの段を止める実装はこの test だけが落とす。
+        [Test]
+        public async Task FailedSweepStage_DoesNotStopTheLaterStages()
+        {
+            await _f.InstallAsync(F.Healthy);
+            var healthyBytes = F.Bytes(_f.Entry(F.Healthy));
+            var tomb = _f.Tombstone(readableMarker: true);
+            await _f.InjectAsync(CacheDamage.T2StagingWithoutMarker);
+            await _f.InjectAsync(CacheDamage.T10OrphanIndexCopy);
+            await _f.InjectAsync(CacheDamage.T12LeftoverTemporaryFiles);
+            var tombstones = Path.Combine(_f.CacheRoot, "tombstone");
+            _f.DenyListing(tombstones);
+            Assert.Catch(() => Directory.GetFileSystemEntries(tombstones), "前提: tombstone の置き場を列挙できない");
+
+            var results = _f.Store().Evict(long.MaxValue);
+
+            Assert.That(results.Where(x => x.Area == ContentCacheArea.Tombstone).Select(x => (x.Status, x.Key)),
+                Is.EqualTo(new[] { (ContentDeleteStatus.DeleteFailed, nameof(ContentCacheArea.Tombstone)) }), "失敗した段が結果に残る");
+            Assert.That(_f.Children("staging"), Is.Empty, "前の段の staging が片付く");
+            Assert.That(Directory.GetFileSystemEntries(Path.Combine(_f.CacheRoot, "indexes", F.Set)), Is.Empty, "後の段の写しと一時 file が片付く");
+            Assert.That(Directory.GetFiles(Path.Combine(_f.CacheRoot, "control"), "*.tmp"), Is.Empty, "後の段の control の一時 file が片付く");
+            Assert.That(_f.Store().Inspect().UsageComplete, Is.False, "列挙できない tombstone を 0 bytes と数えない");
+            Assert.That(_f.InstalledNames(), Is.EqualTo(new[] { F.Healthy }));
+
+            _f.RemoveDenies();
+            Assert.That(Directory.Exists(tomb), Is.True, "失敗した段の tombstone は次の sweep まで残る");
+            _f.Store().Evict(long.MaxValue);
+            var after = _f.Store().Inspect();
+            Assert.That((after.GarbageBytes, after.UsedBytes, after.UsageComplete), Is.EqualTo((0L, healthyBytes, true)));
+            AssertNoGarbageOnDisk();
+        }
+
         // AC5 (b): 隔離の削除の lease を取った直後に receipt を正しい物へ書き戻すと、lease の下の判定のやり直しで隔離されない。
         [Test]
         public async Task JudgementChangedUnderLease_IsNotQuarantined()

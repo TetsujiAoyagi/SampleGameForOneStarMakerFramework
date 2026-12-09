@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（判定 C の判断担当が NO-GO と判定した。Phase B へ差し戻し。根拠は §7「判定 C（判断担当）」）
+- status: `C`（判定 C の NO-GO の差し戻しを Phase B が直した。次は判定 C。差し戻しの根拠は §7「判定 C（判断担当）」、修正は §6「差し戻しの修正（2 巡目）」）
 - branch: `claude/s4-3c-2-cache-sweep`
 - implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
-- implementation head commit: `d230385a`（差し戻しの修正 1 巡目。前の head は `53166a2a`）
+- implementation head commit: この票を含む commit
 - A3 凍結記録: owner（root）が 2026-12-09 に凍結した。対象は revision 1（外部計画レビュー 2 巡目を反映した commit `b0e0f670` の本文。この凍結の記録だけを足した commit が凍結版）。根拠: 外部計画レビュー 2 巡目（PR #255）の「2 点を反映すれば A3 を凍結して Phase B へ進めてよい」と、その反映の後に凍結するという owner の会話での指示。未決事項はなし
 - risk: `high`（自動の削除の範囲と、失敗の時に拒否する契約（13 章の「破損 receipt は削除を止める」）を変える。公開 API を足す）
 - owner: root（依頼者）
@@ -19,11 +19,11 @@
 - evidence bundle の取得案内・状態: 生成済み（判定 C の実行担当、evidence stage・local）。判断担当が別 session の fetch（status passed、326 file）で必須の内容を閲覧できることを確かめた。取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`
 - C' blind bundle の取得案内・状態: 未生成（判定 C が NO-GO のため作らない）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（判定 C の NO-GO による差し戻し）。判定は §7「判定 C（判断担当）」にある。
-  - 次の作業: 製品の code は直さない（判定 C は製品の欠陥を見つけていない。欠けているのは、誤った実装 P4・P11 を殺す test である）。§2.2 と AC の文の範囲で test を足し、§5 の表の AC9・AC4 の行に同じ commit で足す。(1) AC9（I5 の崩しうる経路 (b)）: 取得の調停の段の規則が `Evict` が偽の `ConfirmedCorrupt` を段 3 へ進めないことを示す test。既存の `OneStarMaker.Tests.BuildContent.Distribution.ContentAcquisitionRulesTests.Arrival` の `("ConfirmedCorrupt", false, "End", "ArrivalFailure")` の case が該当すると読んだ（表に足すだけでよいか、取得の経路の test を書くかは B が決める）。(2) AC4 (d)・I7（「sweep の 1 つの段の失敗は、後の段を止めない」）: sweep の 1 つの段が例外で失敗する（例: その段の置き場の列挙を ACL の Deny で拒む）cache で、後の段（staging・写し・control）が片付き、失敗した段が結果に残る test。今の AC4 の test は段の中の物理の削除の失敗（結果に残り、例外にならない）だけを作るので、P11（段の例外で残りの段を止める）を通す。足した test が evidence bundle の `c-patches/P4/P4.patch`・`c-patches/P11/P11.patch` を当てた tree で赤になることを、B が T1 として確かめてよい（B の観測なので判定の入力にしない）。test の追加で AC の文・製品の契約を変える必要が出たら、`新しい事実の分類` で A 再開かを判断する。終わったら §6 に追記し、票を判定 C（修正差分の確認と、§7 の判断担当の記録にある取り直しの範囲）へ更新する。
-  - 読む範囲: §0〜§8（既定）。特に §2.2 の I5・I7、AC4・AC9、§5 の表と P4・P11、§7「判定 C（判断担当）」。
-  - 必要な権限: Unity の EditMode の batch run（T1 の限定 run）。push・PR は進行役が行う。資格情報は要らない。
-  - 停止規則: 製品の code を変えない（変える必要が出たら理由を §6 に書いて止まる）。凍結版の AC の文を変えない。Unity の終了 stall は `tools/Harness/README.md` の停止規則で止める。
+  - 次の Phase・役割: Phase C、判定 C（判定 C の NO-GO による差し戻しの修正 2 巡目の後）。
+  - 次の作業: 修正差分（前の implementation head `d230385a` からの差分。test の 2 file と HANDOFF だけで、製品の code・共有の fixture・SetUp・runner は変えていない）を確かめ、§7「判定 C（判断担当）」の記録にある取り直しの範囲を確定して取り直す（記録の読みでは、足した test を含む AC9・AC4 の名指しの test の限定 run（patch なしの head）と、evidence bundle の `c-patches/P4/P4.patch`・`c-patches/P11/P11.patch` の限定 run。filter は §5 の表の AC9・AC4 の行の全ての test）。他の判定必須の証拠の再利用の可否と、P4・P11 以外の 15 件の patch の忠実さの精査（§7 の判断担当が行っていない）も判定 C が決める。B の T1（§6）は B の観測なので判定の入力にしない。
+  - 読む範囲: §0〜§8（既定）。特に §5 の表の AC9・AC4 の行、§6「差し戻しの修正（2 巡目）」、§7「判定 C（判断担当）」。
+  - 必要な権限: Unity の EditMode の batch run（限定 run）。evidence bundle の fetch（Artifact Storage の通常操作）。push・PR は進行役が行う。資格情報は要らない。
+  - 停止規則: 判定 C の規則のとおり（実行担当と判断担当を分ける）。Unity の終了 stall は `tools/Harness/README.md` の停止規則で止める。
   - 引き渡さないもの: なし。
 ## 1. 目的と対象外
 
@@ -280,12 +280,12 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 | AC1 | `OneStarMaker.Tests.BuildContent.Distribution.ContentCacheSweepTests.UnrelatedAcquisition_Succeeds`（T1〜T12 の TestCase） |
 | AC2 | `…ContentCacheRepairTests.DamagedRevision_IsAcquiredInOneCall`（T5〜T9）、`…ContentCacheRepairTests.RevisionOfLeftover_IsAcquiredInOneCall`（T3・T4・T10）、`…ContentCacheRepairTests.UndeletableTombstoneOfTheSameIdentity_DoesNotBlockTheAcquisition` |
 | AC3 | `…ContentCacheSweepTests.OneSweep_LeavesNoGarbage`（T1〜T7・T10〜T12）、`…ContentCacheMaintenanceTests.OneVerify_LeavesNoGarbage`（T8・T9） |
-| AC4 | `…ContentCacheSweepTests.HeldByAnotherProcess_IsReportedAndCountedThenSwept`、`…ContentCacheSweepTests.PhysicalDeleteFailure_IsCountedUntilNextSweep` |
+| AC4 | `…ContentCacheSweepTests.HeldByAnotherProcess_IsReportedAndCountedThenSwept`、`…ContentCacheSweepTests.PhysicalDeleteFailure_IsCountedUntilNextSweep`、`…ContentCacheSweepTests.FailedSweepStage_DoesNotStopTheLaterStages`（(d) の段の例外。差し戻しの修正 2 巡目で足した） |
 | AC5 | `…ContentCacheMaintenanceTests.LeasedEntry_SurvivesSweepRepairClearAndVerify`（登録・読み・別の process の lease × T6・T7・T8）、`…ContentCacheSweepTests.JudgementChangedUnderLease_IsNotQuarantined`、`…ContentCacheRepairTests.RepairReleasesTheReadLeaseBeforeDeleting` |
 | AC6 | `…ContentCacheRepairTests.RepairedEntry_ChangedByte_IsRejectedByValidation`、`OneStarMaker.Tests.Editor.Build.Units.ContentUnitSessionTests.RepairedUnitChangedBeforeRegistration_IsRejectedBeforeNativeRegistration`、`…ContentUnitSessionTests.MismatchedIndexCopyOrReceipt_IsRejectedBeforeNativeRegistration`（既存）、`…ContentCacheRepairTests.ValidateInstalled_HashesOnceAndRejectsAChangedByte` |
 | AC7 | `…ContentCacheSweepTests.TransientReadFailure_KeepsTheEntry`（receipt・transport・content の各 file）、`…ContentCacheSweepTests.ReparsePoint_KeepsTheEntry`、`…ContentCacheSweepTests.ForeignReceipt_KeepsTheEntryUntilClear`（`control/` の未知の file を含む）、`…ContentCacheDamageTests.WrappedAndUnknownFailures_AreUndetermined`、`…ContentCacheSweepTests.OtherEntryJunction_IsNotFollowedAndUsageIsComplete`、`…ContentCacheSweepTests.JunctionEntry_IsNeverAnEvictionCandidate`、`…ContentCacheSweepTests.OtherEntryUnlistable_UsageUnknownBlocksOnlyNewReservations`、`…ContentCacheSweepTests.UnknownFailureType_StaysInTheEntryJudgement`、`…ContentCacheSweepTests.UnknownFailureTypeInTheTree_IsUndetermined`（この 2 件は差し戻しの修正 1 巡目で足した。AC7 (e) の「表に無い例外型」を製品の経路で） |
 | AC8 | `…ContentCacheRepairTests.IdentityCollision_IsNotReplaced`（正しい entry と payload の壊れた entry × 調停の経路と installer の直接の呼び出し） |
-| AC9 | `OneStarMaker.Tests.Editor.Build.Units.ContentUnitPrefetchTests.Prefetch_DoesNotRepairAndTheRequestDoes`、`…ContentCacheRepairTests.EvictFalse_ChangesNoInstalledEntry` |
+| AC9 | `OneStarMaker.Tests.Editor.Build.Units.ContentUnitPrefetchTests.Prefetch_DoesNotRepairAndTheRequestDoes`、`…ContentCacheRepairTests.EvictFalse_ChangesNoInstalledEntry`、`…ContentCacheRepairTests.EvictFalse_EndsAtTheArrivalWithoutReachingTheOrigin`（T5〜T9）、`…ContentAcquisitionRulesTests.Arrival`（既存。`ConfirmedCorrupt` と `evict` 偽の TestCase）（この 2 件は差し戻しの修正 2 巡目で足した。I5 の経路 (b) を調停の段で） |
 | AC10 | `…ContentCacheSweepTests.CrashCut_IsConvergedByNextSweep`（I7 の切れ目の TestCase） |
 | AC11 | `…ContentCacheMaintenanceTests.Clear_RemovesAllButLeased`、`…ContentCacheMaintenanceTests.Verify_QuarantinesContentDamage`、`…ContentCacheMaintenanceTests.CanceledToken_RemovesNothing`、`…ContentCacheMaintenanceTests.CanceledMidway_KeepsUntouchedEntries`、`…ContentCacheMaintenanceTests.VerifyOnHealthyCache_RemovesNothing`、`…ContentCacheMaintenanceTests.Clear_KeepsUnidentifiableAndReparseEntries` |
 | AC12 | 実機の case E（下の検証経路） |
@@ -438,6 +438,20 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
   - run 8（fixture を使う `OneStarMaker.Tests.BuildContent.Distribution.ContentCache` に限定。製品の code は run 7 と同じ）: 97 件全て Passed、step `passed`・exit 0。3.0 分。
 - 機械検査: `pwsh tools/contract-audit.ps1`（errors 0、warnings 0）、`pwsh tools/docs-audit.ps1`（errors 0、警告 4 は既存の HANDOFF の検査 3。この HANDOFF の警告は §7・§8 が埋まったため）。Editor のコンパイルは run 7・8 の batch の Unity で確かめた（compile error 0）。
 - Unity の実行: 3 回、合計 20.9 分。
+- 担当・モデル: Anthropic、Claude Opus 5.5（B と同じ系列の別 session）。
+
+### 差し戻しの修正（2 巡目）
+
+- 対象: 判定 C（判断担当）の NO-GO（§7。誤った実装 P4・P11 で名指しの test が赤にならない）。前の implementation head `d230385a`。製品の code は変えていない（判定 C は製品の欠陥を見つけていない）。共有の fixture（`ContentCacheFixture`）・SetUp・runner も変えていない。AC の文と製品の契約は変えていない（新しい事実なし）。
+- 足した test（§5 の表の AC9・AC4 の行に同じ commit で足した）:
+  - AC9（I5 の経路 (b)）: `ContentCacheRepairTests.EvictFalse_EndsAtTheArrivalWithoutReachingTheOrigin`（T5〜T9）。installed を変えない取得（`Evict` 偽）が壊れた対象で `ArrivalFailure` になり、取得の結果の `Attempts` に段 3（`ContentAcquisitionStage.Fetch`）の記録が無く、`Repaired` が偽。installer の修理の枝も `Evict` を見るので、installed の集合と失敗だけでは調停の段の誤りを区別できないため、調停が段 3 へ進んだかを直接見る（`ForArrival` の文字どおりの誤りだけでなく、調停が `Evict` を渡さない誤りも落とす）。加えて既存の `ContentAcquisitionRulesTests.Arrival` の `("ConfirmedCorrupt", false, "End", "ArrivalFailure")` の case を表に足した（規則の単体）。
+  - AC4 (d)・I7: `ContentCacheSweepTests.FailedSweepStage_DoesNotStopTheLaterStages`。`tombstone/` の列挙を ACL の Deny（現在の user の ListDirectory）で拒んで段 (2) を例外で失敗させ（前提として列挙が投げることを assert）、結果に `Area = Tombstone` の `DeleteFailed`（段の失敗の 1 行）が残り、前の段の staging（T2）と後の段の写し（T10）・`indexes/` と `control/` の `*.tmp`（T12）が片付き、`UsageComplete` が偽（列挙できない tombstone を 0 と数えない）、正常な entry が残る。Deny を外した次の sweep で AC3 の値（`GarbageBytes` 0、`UsedBytes` が正常な entry の bytes、`UsageComplete` 真、disk にごみなし）になる。後の段に installed の壊れた entry を置かなかったのは、隔離が tombstone の置き場へ rename するので、Deny が隔離の成否に混ざるため。
+- T1（原記録は B の worktree の `TestResults/t1-run9-head`・`t1-run-P4`・`t1-run-P11`、連続 run の script と時刻の記録は `TestResults/t1-r2-sequence.*`。git 管理外。どれも `tools/Harness/watch-unity-run.ps1` 越し、強制の停止なし、compile error 0。B の観測なので判定の入力にしない）:
+  - run 9（patch なしの head。filter は `ContentCache`・`ContentAcquisitionRulesTests`・`ContentUnitPrefetchTests` の 3 つの前方一致）: 265 件全て Passed、step `passed`・exit 0。4.78 分。
+  - P4 を当てた tree（patch は判定 C の実行担当の worktree の `TestResults/c-patches/P4/P4.patch`（sha256 `91d985f7…b8be`）を `git apply` で当て、run の後に `git apply -R` で戻し、製品の tree が clean なことを確かめた。filter は §5 の AC9 の行の 4 つの test）: 21 件、Passed 15・失敗 6。赤は足した 2 件の全て（`Arrival("ConfirmedCorrupt",False,"End","ArrivalFailure")` が `Proceed`、`EvictFalse_EndsAtTheArrivalWithoutReachingTheOrigin` の T5〜T9 の 5 件が段 3 の `ArrivedMeanwhile` の記録）。前からの 2 つの test は Passed（判定 C の観測と同じ）。1.28 分。
+  - P11 を当てた tree（同じ手順。patch の sha256 `a593aff8…ecee`。filter は §5 の AC4 の行の 3 つの test）: 3 件、Passed 2・失敗 1。赤は `FailedSweepStage_DoesNotStopTheLaterStages`（後の段の写しと `*.tmp` が `indexes/` に残った）。1.28 分。
+- 機械検査: `pwsh tools/contract-audit.ps1`（exit 0）。
+- Unity の実行: 3 回、合計 7.3 分。
 - 担当・モデル: Anthropic、Claude Opus 5.5（B と同じ系列の別 session）。
 
 ## 7. Phase C

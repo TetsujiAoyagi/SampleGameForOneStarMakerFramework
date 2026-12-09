@@ -183,5 +183,21 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That(_f.InstalledNames(), Is.EqualTo(names));
             Assert.That(_f.Snapshot(F.Damaged), Is.EqualTo(damaged));
         }
+
+        // AC9（I5 の経路 (b)）: installed を変えない取得は、壊れた対象を到着点の段（調停の段の規則）で諦め、取得元の段へ進まない。
+        // installer の修理の枝も Evict を見るので、installed の集合と取得の失敗だけでは、調停が Evict を見ずに段 3 へ進む誤りを区別できない。
+        // 同じ壊れで Evict が真なら段 3 へ進んで取り直す（DamagedRevision_IsAcquiredInOneCall）。
+        [TestCaseSource(nameof(EntryDamage))]
+        public async Task EvictFalse_EndsAtTheArrivalWithoutReachingTheOrigin(CacheDamage damage)
+        {
+            await _f.InjectAsync(damage);
+
+            var result = await _f.AcquireAsync(F.Damaged, evict: false);
+
+            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.ArrivalFailure), result.Reason);
+            Assert.That(result.Attempts.Where(x => x.Stage == ContentAcquisitionStage.Fetch).Select(x => x.Outcome + ": " + x.Reason), Is.Empty,
+                "取得元の段へ進まない");
+            Assert.That(result.Repaired, Is.False);
+        }
     }
 }
