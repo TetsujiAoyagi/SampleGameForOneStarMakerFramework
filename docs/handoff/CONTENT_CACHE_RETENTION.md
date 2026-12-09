@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C GO・証拠の監査 PASS・所見の突き合わせ済み。全回帰ゲート待ち）
+- status: `C`（判定 C GO・証拠の監査 PASS・所見の突き合わせ済み・全回帰ゲート通過（head `f302965b`）。Phase D 待ち）
 - branch: `claude/s4-3c-3-cache-retention`
 - implementation base commit: `443272d5`（`develop` の head、2026-12-09。PR #256 のマージ）
 - implementation head commit: `94313b33`
@@ -19,14 +19,10 @@
 - evidence bundle の取得案内・状態: 判定 C（head `f8bbc168`、製品の tree は `94313b33`）の限定 run・patch の run・case F の生の証拠を進行役が生成した（evidence stage・local、task `s4-3c-3`、586 file。別 process の fetch（status passed、586 file）で読み戻した）。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-3/s43c3-judge-evidence-guide.md`。bundle 2（判定 C の P2 の取り直し `c-judge-r2`、evidence stage・local、task `s4-3c-3`、11 file。別 process の fetch（status passed、11 file）で読み戻した）の取得案内は同じ置き場の `evidence-guides/s4-3c-3/s43c3-ev2-guide.md`
 - C' blind bundle の取得案内・状態: 証拠の監査の bundle を進行役が生成した（evidence stage・local、task `s4-3c-3-cprime`、599 file。凍結版の計画、所見を含まない §6（`4941e341` の版）、完全 diff `443272d5..94313b33`、source（catalog の上限のため code と文書を `source.zip` にまとめ、中の file の SHA-256 の索引を同じ bundle に入れた）、T1、判定 C と同じ生の証拠、工程の規則、作業の指示。別 process の fetch（status passed、599 file）で読み戻した）。所見を含まない取得案内は同じ置き場の `evidence-guides/s4-3c-3/s43c3-cprime-audit-guide.md`。2 巡目の bundle（凍結版の計画、C' 用決定記録、P2 の取り直しと前の記録、限定 run、自分の 1 巡目の出力、規則、作業の指示。evidence stage・local、task `s4-3c-3-cprime`、36 file。別 process の fetch（status passed、36 file）で読み戻した）の取得案内は同じ置き場の `evidence-guides/s4-3c-3/s43c3-cp2-guide.md`
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の全回帰ゲート（検証の側の実行担当）。判定 C の GO（`94313b33`）、証拠の監査の PASS（2 巡目）、所見の突き合わせ（§8）は済んだ。
-  - 次の作業: この票を含む commit（最終の head。`94313b33` との差は HANDOFF だけ）で、空 filter の `pwsh tools/run-tests.ps1`（EditMode、`-WithGraphics` を付けない）を 1 回流す。合否は runner の成功契約（step の `status=passed`・`exitCode=0`、自然終了）で読む。描画を要する test の Inconclusive は §5 の実行条件のとおり XML の読みで許すが、step の失敗の理由が Inconclusive だけである事を確かめる。XML の完成の後に既知の終了 stall で止めた run は、Harness README の停止規則どおりに止め、`stall-note.json` を添えれば通過にできる（[全回帰ゲート](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)）。§7 の全回帰ゲートの欄に、流した head、コマンド、step の `status`・`exitCode`、XML の件数（total / passed / failed / skipped / inconclusive）と root の result、受容した失敗、所要時間、証拠の置き場を書く。
-  - 読む範囲: §0、§5 の実行条件、§7 の全回帰ゲートの欄。判定 C・証拠の監査の所見は読まなくてよい。
-  - 必要な権限: Unity Editor の batch 起動と sandbox の外の実行。資格情報は要らない。Unity のテストの前に [osm-unity-editor](../../.agents/skills/osm-unity-editor/SKILL.md) と [Harness README の停止規則](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) を読む。
-  - 停止規則: 1 回だけ流す（落ちても流し直さない）。受容できない失敗（Inconclusive 以外の失敗、0 件、XML 未完成のまま止まった run）は、事実を §7 に書いて止まる（B へ戻すかは進行役が決める）。製品の code・test を変えない。
-  - 出口: §7 の全回帰ゲートの欄を書いて記録 commit を切る。push、PR #257 の本文・状態ブロックの更新は進行役が行う（担当は push しない）。
-  - 起動の形: 進行役が CLI の非対話の session として起こす。他の担当（subagent を除く session・外部 CLI）を起こさない。
-  - owner の不在: 担当は確認を求めず、決められる事は決めて記録し、止まる時はこの票の停止規則で止まって理由を該当の節に書く。資格情報の入力と機械データの commit が要る所だけは、行わずに止まる。
+  - 次の Phase・役割: 進行役による push と PR #257 の本文・状態ブロックの更新、その後 Phase D（owner のマージの判断）。全回帰ゲートは head `f302965b` で通過した（§7 の全回帰ゲート）。
+  - 次の作業: 全回帰ゲートの記録 commit を push し、PR #257 の状態ブロックの `引き継ぐ commit` をその commit にする。通過した head からマージする head までの差分が文書と HANDOFF だけなら全回帰を流し直さない（[全回帰ゲート](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)の「通過の後に head が変わった時」）。
+  - 読む範囲: §0、§7 の全回帰ゲート。
+  - 停止規則: 製品の code・test を変えない。`unity/` の中の文書でない file や runner の入力が変わったら、その head で全回帰ゲートを流し直す。
 
 ## 1. 目的と対象外
 
@@ -669,6 +665,20 @@ path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` か
   - 名指し以外の失敗: `FormlessRoot_ProtectsWholeAndUnitEntries` と `RootedRevision_ValidatesWithoutAnyOrigin("Units")`。どちらも単位の根を名前で照合する所に届く test で、patch なしでは `Passed`。前の run と同じ 3 件の構成。読み出しは `TestResults/c-judge-r2/patch-report.json`（`read-p2-r2.py`）。
   - 他の patch・限定 run・case F は取り直していない（取り直しの理由が無い。製品の tree は変わっていない）。
 - 判定 C と発見 C の所見を、C' の証拠の監査の入力へ渡さない。C' に渡すのは patch の run の記録と証拠（上の `c-judge/` と case F の run の root、限定 run の XML）である。
+
+### 全回帰ゲート（2026-12-10）
+
+- **結果: 通過**（既知の終了 stall で止めた run の例外と、§5 で凍結した Inconclusive の扱いを当てた。受容した test の失敗は無い）。
+- 担当: Anthropic の Claude Opus 5.5。進行役が起こした非対話の CLI session で、実装の session とは別（subagent は使っていない）。
+- head: `f302965b`（開始時の HEAD と一致、作業ツリーは clean。`git diff --name-only 94313b33 f302965b` は `docs/handoff/CONTENT_CACHE_RETENTION.md` だけ）。
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -OutputRoot D:\repositories\unity\osm-c3b\TestResults\full-gate`（空 filter、EditMode、`-WithGraphics` なし。runner は `tools/run-tests.ps1`、Unity 6000.6.9f1、`-nographics -batchmode`）。開始の時に動いていた Unity は無かった（`unityAtStart` 空）。1 回だけ流した。
+- step（invocation `3ed7f824-2de6-44f5-9926-4d649474a579`）: `status=failed`・`exitCode=1`、`filter` 空、`withGraphics` 偽、compile error 0。`failure` は「Inconclusive のテストがあります」の 1 件だけ。
+- XML の件数: total 3885 / passed 3809 / failed 0 / skipped 51 / inconclusive 25、root の result `Passed`。
+  - Inconclusive 25 件は全て `SampleGame.Tests.Rendering.Vfx` の test で、理由は全て「この環境では VFX Graph を有効化しない: No graphics device (GraphicsDeviceType.Null)」。§5 の実行条件（描画を要する test の Inconclusive を XML の読みで許す）に当たる。
+  - Skipped 51 件は全て `Explicit`（名前を選んで走らせる Player の end-to-end・ContentUnit の case・R8）。
+- 終了: XML の完成（23:22:04Z）の後、Unity（PID 22116、親は runner の pwsh PID 2668、command line はこの checkout の `unity` と今回の `results.xml`、作成 22:36:04Z は run の開始の後）が 1 thread のまま CPU 時間が 30 秒で約 29.8 秒増え、既知の終了 stall と一致した。見張りが停止規則どおり CIM の `Terminate` で止めた（23:24:35Z、戻り値 0、居なくなった事を確認）。見張りの summary は `watchExit=0`・`xmlComplete` 真・`forcedStop` 真・`stopConfirmed` 真・`runnerExitedAfterStop` 真。stall の原因調査はしていない。
+- 所要時間: run の開始 22:36:02Z から見張りの終了 23:24:36Z まで約 48.5 分（XML の duration 2725 秒、約 45.4 分）。
+- 証拠の置き場（この checkout の `TestResults/full-gate/`、git の外）: `watch-summary.json`・`launcher.json`・`runner-stdout.txt`・`runner-stderr.txt`、run の directory `3ed7f824-2de6-44f5-9926-4d649474a579/`（`results.xml`・`step.json`・`unity.log`・`stall-note.json`）。判定 C の evidence bundle と C' の blind bundle には入れない。
 
 ## 8. Phase C'
 
