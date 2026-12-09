@@ -438,7 +438,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// 単位の組の確認（I2）: 組の最初の単位を入れる前に、組の下限の bytes が、回収できる量を全て回収すれば入るかを確かめる。追い出さない。
         /// 自分の transaction を取り、要求の確保と同じ片付けを走らせ（<c>last-sweep.json</c> は今どおり書かれる）、片付けの後の状態から数える。
         /// 組の下限は、正常に installed でない単位（receipt の digest と target が索引と合わない・無い）の content の bytes の和に、
-        /// <paramref name="indexBytes"/>（索引の写しを置く入口だけが渡す）の予約（<see cref="WriteRevisionIndex"/> と同じ規則: 同じ bytes の写しが在れば 0）を足した値。
+        /// <paramref name="indexBytes"/>（索引の写しを置く入口だけが渡す）の予約（<see cref="WriteRevisionIndex"/> と同じ規則: 同じ bytes の写しが在れば 0。その時は写しが残る前提なので、その写しを回収できる量に数えない）を足した値。
         /// 単位ごとの manifest・receipt・marker と単位の記録の写しは取る前に分からないので入れない（それで足りない組は途中で失敗し、巻き戻さない）。
         /// 入らなければ <see cref="ContentDeliveryFailureCode.BudgetUnsatisfied"/>（容量の持ち主つき）を投げる。予約が 0 なら確かめない。
         /// </summary>
@@ -454,7 +454,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 long requested = 0;
                 foreach (var unit in units)
                     if (!UnitInstalledUnsafe(contentSet, unit)) requested = checked(requested + unit.ContentBytes);
-                if (indexBytes != null && !SameIndexCopyUnsafe(contentSet, revision, indexBytes)) requested = checked(requested + indexBytes.LongLength);
+                // 同じ bytes の写しが在る時は予約を 0 と数える。その写しは残る前提なので、回収できる量にも数えない（ReclaimableUnsafe の keptCopy）。
+                var keepsCopy = indexBytes != null && SameIndexCopyUnsafe(contentSet, revision, indexBytes);
+                if (indexBytes != null && !keepsCopy) requested = checked(requested + indexBytes.LongLength);
                 if (requested == 0) return true;
                 var usage = MeasureManagedUsage();
                 // 測れない部分が在る時は確かめない（単位の確保が UsageUnknown で、何も追い出さずに失敗する）。
@@ -465,7 +467,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 var candidates = retention.RootsUnreadable ? Array.Empty<ContentCacheEntry>()
                     : snapshot.Entries.Where(x => IsCandidate(x, pins)).ToArray();
                 var required = checked(usage.Bytes + requested);
-                if (required > budget && required - ReclaimableUnsafe(candidates) > budget)
+                if (required > budget && required - ReclaimableUnsafe(candidates, keepsCopy ? (contentSet, revision) : null) > budget)
                     throw WithHolders(new ContentDeliveryException(ContentDeliveryFailureCode.BudgetUnsatisfied,
                         "The unit set does not fit even after reclaiming every candidate; nothing was evicted.", requiredBytes: required, availableBytes: budget),
                         snapshot.Entries, pins, retention, results);

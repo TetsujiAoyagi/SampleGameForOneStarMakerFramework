@@ -245,7 +245,7 @@ resolver も Scene も host も参照しない。以下は全て internal で、
     自分の単位と関係の無い単位の失敗を共有しうる（組ごとの all-or-nothing と直列の worker の制約）。供給の停止で終わった待ち手は停止を理由にした失敗を受ける。
   - **保護:** 取得の request の保護の key に、組の単位と登録済みの全ての単位を入れる。予算が足りなければ取得の失敗（`BudgetUnsatisfied`）で、要求は失敗する。登録済みの単位は gate の lease で、
     取得中の組は取得の保護と取得の lease で守る。それ以外（別の revision、選んでいない単位）は今の追い出しの規則のまま。
-  - **組の確認（S4-3c-3）:** 要求の組の取得（公開の `ContentUnitAcquisition.AcquireAsync` と供給の要求）は、最初の単位の前に 1 回、組が入るかを確かめる（store の internal の `CheckDemandFits`。自分の transaction で要求の確保と同じ片付けを走らせ、追い出さずに戻る）。組の bytes は下限で、正常に installed でない単位（receipt の digest と target が索引と合わない物を含む）の content の bytes と、公開の組の取得なら索引の写しの予約（同じ bytes の写しが在れば 0）を、片付けの後の状態から数える。供給の要求は写しを置かないので索引を数えない。「使用量 + 下限 − 回収できる量 > 予算」なら何も消さずに組は `UnitFailed`（`Units` は空、理由に `BudgetUnsatisfied`、結果・供給の例外の `CapacityHolders` に容量の持ち主）で終わる。予約が 0（組が全て正常に installed）なら拒まない。確認を通った組が後の単位で失敗しても、それまでの単位の確保が消した entry は戻らない（cache は巻き戻さない。入った単位は installed のまま検証を通る）。
+  - **組の確認（S4-3c-3）:** 要求の組の取得（公開の `ContentUnitAcquisition.AcquireAsync` と供給の要求）は、最初の単位の前に 1 回、組が入るかを確かめる（store の internal の `CheckDemandFits`。自分の transaction で要求の確保と同じ片付けを走らせ、追い出さずに戻る）。組の bytes は下限で、正常に installed でない単位（receipt の digest と target が索引と合わない物を含む）の content の bytes と、公開の組の取得なら索引の写しの予約（同じ bytes の写しが在れば 0。その時はその写しが残る前提なので、回収できる量に写しを数えない）を、片付けの後の状態から数える。供給の要求は写しを置かないので索引を数えない。「使用量 + 下限 − 回収できる量 > 予算」なら何も消さずに組は `UnitFailed`（`Units` は空、理由に `BudgetUnsatisfied`、結果・供給の例外の `CapacityHolders` に容量の持ち主）で終わる。予約が 0（組が全て正常に installed）なら拒まない。確認を通った組が後の単位で失敗しても、それまでの単位の確保が消した entry は戻らない（cache は巻き戻さない。入った単位は installed のまま検証を通る）。
   - **先読み（S4-4b-6）:** 起動の後に、まだ要求されていない単位を cache へ取っておき、要求の時点の待ちから取得を除く。登録はしない（登録は今どおり要求の時点）。
     - 始める所: 起動（`AbstractApplicationInitializer`）が、Editor の初回 Scene の load に成功した後に、session が単位の列の時だけ internal の `ContentUnitStartup.StartPrefetch` を 1 回呼ぶ（初回 Scene が空なら呼ばない）。供給が無い・止まっている・既に始めた時は何もせず、投げない。上書きのある起動では、上書きの層を足した後に始まるので、対象は残りの単位だけになる。host に口は無く、先読みを止める設定も無い。
     - 対象と順: 先読みの仕事は 1 つの単位で、仕事を始める時点で未登録の、この Play でまだ試していない単位を索引の順（`index.Units` の順。祖先が先）に 1 つずつ選ぶ。worker は待ちの列に要求があれば要求の組を先に作り、要求が無い時だけ次の先読みの仕事を始める。走っている先読みの仕事は止めないので、要求が待たされるのは走っている 1 単位の取得の終わりまで。要求の単位が走っている先読みの単位でも合流しない（要求は次の組で installed を確かめて足す）。
@@ -331,8 +331,9 @@ budget の値は、cache root の予算の記録（`control/budget.json`）が�
   transaction でその行を消し、要求の確保は snapshot の後に installed に無い行と印の合わない行を落とす。取得の結果は記録の成否を internal の欄に持ち、
   記録の書き込みの失敗は取得を失敗させない。
 - **回収の順:** 回収の候補（正常な entry から、根が守る entry・今回の対象・呼び手の保護の列を除いた物）を、投機（利用の順）→ 利用済み（利用の順）の順に、
-  同じ順の中は `installedUtc` → `ContentSet` → `Revision` で並べる（`ContentEvictionPolicy`）。先読みの確保と、利用の記録・根の記録が判定できない時は
-  候補を作らない（追い出しが要れば `BudgetUnsatisfied`）。
+  同じ順の中は `installedUtc` → `ContentSet` → `Revision` で並べる（`ContentEvictionPolicy`）。先読みの確保と、根の記録が判定できない時は
+  候補を作らない（追い出しが要れば `BudgetUnsatisfied`）。利用の記録が判定できない時は、記録が無い時と同じに読む（全て利用済み・順 0 で、
+  順は `installedUtc` の順に落ちる。候補は作り、追い出しは起きる）。
 - **入るかの確認:** 新しい bytes を予約する確保は、片付けの後に「使用量 + 要求の bytes − 回収できる量 > 予算」なら何も消さずに `BudgetUnsatisfied` で失敗する。
   回収できる量は候補の bytes に、installed の単位が全て候補である単位の revision の写し（索引と単位の記録）の bytes を足した値。`Evict`（要求 0）には掛けない。
   `BudgetUnsatisfied` の失敗は `Data["CapacityHolders"]` と、取得の結果の `CapacityHolders` に容量の持ち主（根・今回の対象と保護・消せなかった物、contentSet、
@@ -383,8 +384,8 @@ policy で、1 つの entry の判定は store の `ClassifyInstalledUnsafe` が
   `GarbageBytes` は staging・tombstone・確定した破損・写しのごみ・同定できない物の bytes。`control/` の下は容量の契約の外。
 - **保持の記録:** `roots.json`・`usage.json`・`budget.json` の確定した破損は意思を表さないので片付けが消す（失っても host の入力から作り直せる写し）。
   判定できない・別の版の `roots.json` の時は消さず、その回の確保は全ての正常な entry を保護として扱い（追い出しが要れば `BudgetUnsatisfied`）、
-  `DeclareSelection`・`MarkLaunched`・`ReleaseOwner` は記録を書き換えずに `RecordUnreadable` を返す。判定できない・別の版の `usage.json` の時は候補を
-  作らず、`budget.json` の時は渡された予算を使い、どちらも書き換えない（`SetBudget` は `RecordUnreadable`）。前の版の `known-good.json` は退役した名前として片付けが消す。
+  `DeclareSelection`・`MarkLaunched`・`ReleaseOwner` は記録を書き換えずに `RecordUnreadable` を返す。判定できない・別の版の `usage.json` の時は記録が
+  無い時と同じに読み（順は `installedUtc` の順に落ち、追い出しは起きる）、`budget.json` の時は渡された予算を使い、どちらも書き換えない（`SetBudget` は `RecordUnreadable`）。前の版の `known-good.json` は退役した名前として片付けが消す。
   記録が無いと読むのは `control/` の列挙に名前が無い時だけで、在るが属性の読めない記録と、列挙できない `control/` は判定できない物に倒す。
 - **明示の操作:** `Clear(token)` は使用中の entry を除いて installed（別の版を含む）・staging・tombstone・写しを全て消し（使用中の entry と
   その revision の写しは残す）、`Verify(token)` は全ての entry をそれ自身の receipt の digest で全 hash して確定した破損を隔離し、entry ごとに

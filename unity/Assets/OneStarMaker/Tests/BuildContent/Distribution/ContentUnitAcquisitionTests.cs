@@ -372,9 +372,13 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         // (g) 索引の予約は WriteRevisionIndex と同じ規則で、片付けの後の状態から数える。予算は「組の content の bytes だけなら候補を回収して入るが、
         // 索引の bytes を足すと候補を全て回収しても入らない」値。(g1) 同じ bytes の写しが在る → 予約 0 で成功。(g2) 違う bytes の写し → 追い出し 0 件で失敗。
         // (g3) その revision の最後の単位が確定した破損で、片付けが隔離して写しも消える → 追い出し 0 件で失敗。
+        // (g4) 同じ bytes の写しが在り（予約 0）、その revision の installed の単位が全て候補（組の単位と祖先は installed でない。祖先が前に回収された後の形）
+        // → 写しを「残る（予約 0）」と「消える（回収できる）」の両方には数えない。候補を全て回収すると写しも消えて索引の書き直しが要る、入らない組なので、
+        // 追い出し 0 件で失敗する（両方に数えると、候補を消して単位を入れてから、索引の写しの確保で失敗する）。
         [TestCase("g1-same-copy")]
         [TestCase("g2-different-copy")]
         [TestCase("g3-copy-swept-with-the-last-unit")]
+        [TestCase("g4-same-copy-of-a-revision-whose-units-are-all-candidates")]
         public async Task SetCheck_ReservesTheIndexLikeWriteRevisionIndex(string shape)
         {
             // 索引の bytes を単位ごとの上乗せ（manifest・receipt・marker）より十分大きくする（u1 の root を足して索引を太らせる）。
@@ -392,7 +396,18 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             long candidates;
             long usedAfterSweep;
             int pendingUnits;
-            if (shape.StartsWith("g3", StringComparison.Ordinal))
+            long copies = 0;
+            var unitRecords = Path.Combine(_fixture.CacheRoot, "indexes", OriginFixture.Set, UnitOriginFixture.Revision + ".units");
+            if (shape.StartsWith("g4", StringComparison.Ordinal))
+            {
+                // 組 [u2] の単位（common・boot・u2）は installed でなく、その revision に残る単位（group・u1）は全て候補。
+                foreach (var unit in new[] { "common", "boot" }) Directory.Delete(UnitEntry(unit), true);
+                usedAfterSweep = ManagedBytes();
+                candidates = TreeBytes(EntryPath("c1")) + TreeBytes(UnitEntry("group")) + TreeBytes(UnitEntry("u1"));
+                copies = new FileInfo(copy).Length + TreeBytes(unitRecords);
+                pendingUnits = 3;
+            }
+            else if (shape.StartsWith("g3", StringComparison.Ordinal))
             {
                 foreach (var unit in installedUnits) File.WriteAllText(Path.Combine(UnitEntry(unit), "receipt.json"), "{ broken");
                 usedAfterSweep = ManagedBytes() - installedUnits.Sum(x => TreeBytes(UnitEntry(x))) - new FileInfo(copy).Length;
@@ -413,9 +428,20 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             }
             var pendingContent = pendingUnits * 64L;
             var allowance = 1500L * pendingUnits + 500;
-            var budget = usedAfterSweep + pendingContent - candidates + allowance;
-            Assert.That(usedAfterSweep + pendingContent - candidates, Is.LessThanOrEqualTo(budget), "前提: content だけなら候補を回収して入る");
-            Assert.That(usedAfterSweep + pendingContent + _index.LongLength - candidates, Is.GreaterThan(budget), "前提: 索引を足すと入らない");
+            var budget = usedAfterSweep + pendingContent - candidates - copies + allowance;
+            if (shape.StartsWith("g4", StringComparison.Ordinal))
+            {
+                Assert.That(usedAfterSweep + pendingContent - candidates - copies, Is.LessThanOrEqualTo(budget),
+                    "前提: 写しを予約 0 と回収できる量の両方に数えると、確認を通る");
+                Assert.That(usedAfterSweep + pendingContent - candidates, Is.GreaterThan(budget), "前提: 写しを残すなら、候補を全て回収しても入らない");
+                Assert.That(usedAfterSweep + pendingContent - candidates - copies + _index.LongLength, Is.GreaterThan(budget),
+                    "前提: 写しも消えるなら、索引の書き直しの予約で入らない");
+            }
+            else
+            {
+                Assert.That(usedAfterSweep + pendingContent - candidates, Is.LessThanOrEqualTo(budget), "前提: content だけなら候補を回収して入る");
+                Assert.That(usedAfterSweep + pendingContent + _index.LongLength - candidates, Is.GreaterThan(budget), "前提: 索引を足すと入らない");
+            }
             var c1Before = TreeBytes(EntryPath("c1"));
 
             var result = await Acquire(new[] { "u2" }, budget: budget);
@@ -435,6 +461,11 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             {
                 Assert.That(InstalledUnits(), Is.Empty, "片付けが壊れた単位を隔離した");
                 Assert.That(File.Exists(copy), Is.False, "最後の単位と一緒に写しも消えた");
+            }
+            else if (shape.StartsWith("g4", StringComparison.Ordinal))
+            {
+                Assert.That(InstalledUnits(), Is.EqualTo(new[] { "group", "u1" }), "その revision の候補の単位も消えていない");
+                Assert.That(File.ReadAllBytes(copy), Is.EqualTo(_index), "写しも残る");
             }
             else Assert.That(InstalledUnits(), Is.EqualTo(new[] { "boot", "common", "group", "u1" }));
         }

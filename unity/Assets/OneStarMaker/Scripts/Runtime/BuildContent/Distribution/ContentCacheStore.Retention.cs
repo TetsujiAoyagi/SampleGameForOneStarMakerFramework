@@ -420,7 +420,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         }
 
         // 回収できる量（§2.1）。写しの数え方は ContentEvictionPolicy.Reclaimable。読めない置き場は写しを数えない側に倒す。
-        private long ReclaimableUnsafe(IReadOnlyCollection<ContentCacheEntry> candidates)
+        // keptCopy は、組の確認が「残る」と数えて予約を 0 にした写しの revision（contentSet と revision）。同じ写しを「消える（回収できる）」
+        // 側にも数えると、写しを消してから索引を書き直す予約が要る組を、入ると読んでしまう（追い出してから失敗する）ので、その revision の写しは数えない。
+        private long ReclaimableUnsafe(IReadOnlyCollection<ContentCacheEntry> candidates, (string Set, string Revision)? keptCopy = null)
             => ContentEvictionPolicy.Reclaimable(candidates,
                 (set, revision) =>
                 {
@@ -429,6 +431,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 },
                 (set, revision) =>
                 {
+                    if (keptCopy is { } kept && string.Equals(kept.Set, set, StringComparison.Ordinal)
+                                             && string.Equals(kept.Revision, revision, StringComparison.Ordinal)) return 0;
                     try { return checked(Measure(RevisionIndexPath(set, revision)).Bytes + Measure(UnitRecordsDirectory(set, revision)).Bytes); }
                     catch (Exception ex) when (ex is not OutOfMemoryException) { return 0; }
                 });
