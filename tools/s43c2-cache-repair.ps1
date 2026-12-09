@@ -3,7 +3,7 @@
     S4-3c-2（収束する掃除と自動の修理）の実機の case E（E1〜E5）の列を実行する。
 .DESCRIPTION
     動作確認と判定 C の実行担当が呼ぶ driver。実機の検証の基盤（tools/Harness/Scenario.psm1）の上の scenario `s43c2` で、
-    検証用の checkout X を 1 つ使い、HANDOFF（docs/handoff/CONTENT_CACHE_SWEEP.md）の §5 の検証経路の順に走らせる。
+    検証用の checkout X を 1 つ使い、HANDOFF の §5 の検証経路の順に走らせる（HANDOFF は harvest の後に削除した。git の commit 191b0125698ec6a267ac36b13264d9a7e57bdf3e の docs/handoff/CONTENT_CACHE_SWEEP.md）。
     S4-4b-6 の driver（tools/s44b6-samplegame-prefetch.ps1）を写して、1 つの Editor で Play を 2 回押す形にした（E2 の後に Play を止め、
     probe で cache の単位の file を 1 つ消し、E4 で Play を押し直す）。s44b6 の driver は変えずに残す。
 
