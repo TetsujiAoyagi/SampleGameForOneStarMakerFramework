@@ -314,7 +314,11 @@ function Get-InstalledListing([string]$Cache) {
         Get-ChildItem -LiteralPath $_.FullName -Directory | Sort-Object -Property Name | ForEach-Object {
             $receipt = Join-Path $_.FullName 'receipt.json'
             $utc = ''
-            if (Test-Path -LiteralPath $receipt) { try { $utc = "$((Get-Content -Raw -LiteralPath $receipt | ConvertFrom-Json).installedUtc)" } catch { $utc = '' } }
+            # receipt の文字列をそのまま読む（ConvertFrom-Json は ISO の時刻を DateTime にして、地域の書式の文字列に変える）。
+            if (Test-Path -LiteralPath $receipt) {
+                $match = [regex]::Match((Get-Content -Raw -LiteralPath $receipt), '"installedUtc"\s*:\s*"([^"]*)"')
+                if ($match.Success) { $utc = $match.Groups[1].Value }
+            }
             [ordered]@{ contentSet=$set; name=$_.Name
                 bytes=[long](@(Get-ChildItem -LiteralPath $_.FullName -File -Recurse -Force | Measure-Object -Property Length -Sum).Sum)
                 installedUtc=$utc }
@@ -442,8 +446,8 @@ function Invoke-RetentionCase([psobject]$Context, [psobject]$Session, [psobject]
     $f5.entryRecordAfter = Read-Probe $Context $Session 'ReadEntryRecord()'
     $f5.retention = Read-Probe $Context $Session 'ReadRetention()'
     $f5.installed = Get-InstalledListing $Settings.Cache
-    $f5.requestLines = @(Read-LogText $Session $f4.logLength -split "`n" | ForEach-Object { $_.TrimEnd("`r") } |
-        Where-Object { $_ -match '^\[ContentUnits\] supply .*\bkind=Request\b' })
+    $f5.requestLines = @([regex]::Matches((Read-LogText $Session $f4.logLength), '^\[ContentUnits\] supply .*\bkind=Request\b.*$',
+        [Text.RegularExpressions.RegexOptions]::Multiline) | ForEach-Object { $_.Value.TrimEnd("`r") })
     [void](Save-Evidence $Context -Name 'f5-entry-record.json' -Content $f5.entryRecordAfter)
     Save-ControlRecords $Context $Settings 'f5'
     [void](Save-Evidence $Context -Name 'f5.json' -Content (ConvertTo-Json -InputObject $f5 -Depth 8))
