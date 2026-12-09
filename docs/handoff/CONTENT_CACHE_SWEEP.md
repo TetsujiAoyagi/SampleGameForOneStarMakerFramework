@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C（2 回目）の実行担当が取り直しの範囲の run を終えた。次は判定 C（2 回目）の判断担当。記録は §7「判定 C（実行担当、2 回目）」）
+- status: `C'`（判定 C（2 回目）の判断担当が判定を終え、証拠の監査の blind bundle を作った。次は証拠の監査。記録は §7「判定 C（判断担当、2 回目）」）
 - branch: `claude/s4-3c-2-cache-sweep`
 - implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
 - implementation head commit: `e35aad4a`
@@ -16,15 +16,15 @@
 - 上位の計画: [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md)（A0。§3.3・§6.2・§6.3・§8 の S4-3c-2・§13 の「S4-3c-2 の A1 へ渡す入力」）。owner が 2026-12-09 に §10 の D-1〜D-3 を推奨どおり採用した。この HANDOFF は D-1 の形（§3.3 の破損の区別を含む）を前提にする
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値 file と照合 script は作らない。§5 の「判定 C の照合 script の方式」）
 - Phase B result snapshot の取得案内・状態: 不要（実装は commit で固定した。T1 と動作確認の原記録は B の worktree の `TestResults/`（git 管理外）にあり、B の観測なので判定の入力にしない）
-- evidence bundle の取得案内・状態: bundle 1（`d230385a` の判定 C の実行担当、evidence stage・local。判断担当が別 session の fetch（status passed、326 file）で必須の内容を閲覧できることを確かめた）の取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`。bundle 2（`e35aad4a` の判定 C（2 回目）の実行担当、取り直しの 3 run、evidence stage・local。作成した session の別 process の fetch で読み戻した。判断担当の別 session の取得・閲覧は未確認）の取得案内は同じ置き場の `evidence-guides/s4-3c-2/s43c2-judge-run2-evidence-guide.md`
-- C' blind bundle の取得案内・状態: 未生成（判定 C が NO-GO のため作らない）
+- evidence bundle の取得案内・状態: bundle 1（`d230385a` の判定 C の実行担当、evidence stage・local。判断担当が別 session の fetch（status passed、326 file）で必須の内容を閲覧できることを確かめた）の取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`。bundle 2（`e35aad4a` の判定 C（2 回目）の実行担当、取り直しの 3 run、evidence stage・local。作成した session の別 process の fetch で読み戻した。判定 C（2 回目）の判断担当が別 session の fetch（status passed、31 file）で必須の内容を閲覧できることを確かめた）の取得案内は同じ置き場の `evidence-guides/s4-3c-2/s43c2-judge-run2-evidence-guide.md`
+- C' blind bundle の取得案内・状態: 証拠の監査の bundle を判定 C（2 回目）の判断担当が生成した（evidence stage・local、399 file。作成した session の別 process の fetch（status passed）で読み戻した。証拠の監査の担当の取得・閲覧は未確認）。所見を含まない取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-cprime-audit-guide.md`
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C、判定 C（2 回目）の判断担当。
-  - 次の作業: §7「判定 C（実行担当、2 回目）」の生の結果（evidence bundle 2）と、再利用の候補の証拠（evidence bundle 1）を読み、取り直しの範囲・他の証拠の再利用の可否・P4・P11 以外の 15 件の patch の忠実さを決めて判定する。実行担当は判定・取り直しの範囲の確定をしていない。
-  - 読む範囲: §0〜§8（既定）。特に §5 の表の AC9・AC4 の行、§6「差し戻しの修正（2 巡目）」、§7「判定 C（判断担当）」と「判定 C（実行担当、2 回目）」。
-  - 必要な権限: evidence bundle の fetch（Artifact Storage の通常操作）。Unity は要らない（追加の run が要ると判断したら実行担当を別に立てる）。push・PR は進行役が行う。資格情報は要らない。
-  - 停止規則: 判定 C の規則のとおり（実行担当と判断担当を分ける）。
-  - 引き渡さないもの: なし。
+  - 次の Phase・役割: Phase C'、証拠の監査（検証の後）。
+  - 次の作業: C' 用の取得案内（`evidence-guides/s4-3c-2/s43c2-cprime-audit-guide.md`）で blind bundle を取得し、bundle の中の凍結した計画・実装結果・完全 diff・判定 C の生の証拠だけから、証拠が凍結条件を満たすかを監査する。
+  - 読む範囲: なし（所定の blind 入力だけ。この HANDOFF と PR は読まない）。
+  - 必要な権限: evidence bundle の fetch（Artifact Storage の通常操作）。Unity は要らない。push・PR は進行役が行う。資格情報は要らない。
+  - 停止規則: C' の規則のとおり（実装・判定に関わっていない session が行う）。
+  - 引き渡さないもの: 発見 C と判定 C の結論・指摘（§7）、独立レビュー以外の担当の所見、PR の会話。C' 用の取得案内だけを渡す。
 
 ## 1. 目的と対象外
 
@@ -557,6 +557,24 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 - Unity の終了 stall の停止: なし（どの Unity も止めていない）。
 - Unity の実行: 3 回、合計 4.33 分（series の開始 04:55:53 から終了 05:00:14 UTC）。
 - 担当・モデル: Anthropic、Claude Opus 5.5（A1・A3・B・発見 C・前回の実行担当と判断担当と同じ系列の別 session）。
+
+### 判定 C（判断担当、2 回目）
+
+- 判定: **GO**（2026-12-09）。§2「判定定義」の全てを最終 head `e35aad4a` で満たす。§2.2 の I1〜I8・S1〜S6 は §2.3 の AC の test で示され（§5 の表の 42 の test が全て XML に在って全ての case が `Passed`）、判定必須テスト（全 EditMode 回帰、P1〜P17、実機の case E）が通り、どの誤った実装の patch でも指した AC の名指しの test が赤になる。動作確認の `未実施` は無い。
+- 対象: implementation base / head `1c4a4c86` / `e35aad4a`。引き継いだ commit `a5446d67`（HEAD と一致・clean、`e35aad4a` は祖先で差分は HANDOFF だけ）。PR #255 の head も `a5446d67` で一致した。状態ブロックは `引き継ぐ commit` が `1ed1a243`、implementation head が `d230385a` のままで、B の出口と実行担当の記録の後に更新されていなかった（前の 2 回と同じく進行役の更新待ちと読み、起動指示の SHA・HEAD・PR の head の一致で引き継いだ）。PR の timeline に判定 C（1 回目）の comment より新しい comment・review は無かった。
+- 使用した evidence bundle: bundle 2 と bundle 1 を §0 の取得案内でこの session から fetch した（どちらも status passed、31 file・326 file）。B の T1 と動作確認の原記録は入力にしていない。
+- 修正差分のレビュー（NO-GO を出した担当として `d230385a..e35aad4a` だけを読んだ）: `unity/` の差分は `ContentCacheRepairTests.cs`・`ContentCacheSweepTests.cs` への test の method の追加だけで、製品の code、共有の fixture（`ContentCacheFixture`）、SetUp・TearDown、runner、driver・probe、既存の test の期待は変わっていない。`EvictFalse_EndsAtTheArrivalWithoutReachingTheOrigin` の期待（`Evict` 偽の取得は段 3 へ進まず `ArrivalFailure`、`Repaired` 偽）は A1-3 の「`ConfirmedCorrupt` かつ `Evict` が真の時だけ段 3 へ進む」の文字どおりの帰結。`FailedSweepStage_DoesNotStopTheLaterStages` は AC4 (d) と I7 の「1 つの段の失敗は後の段を止めない」を段の例外で見る（AC4 (d) の「(b) の後」の読みは既存の `PhysicalDeleteFailure_IsCountedUntilNextSweep` が後の段の staging・写しを見て閉じている）。Deny は test の一時 directory だけに付き、fixture の TearDown が外す。両 file とも `#nullable enable`。阻害の指摘: なし。
+- 取り直しの範囲（確定）と、最終 head へ再利用した証拠: 修正差分は test の method の追加だけで、他の test の入力（製品の code・fixture・SetUp・runner・期待）に届かず、足した test の副作用は test ごとの一時 directory に留まる。製品の code・driver・probe が同じなので case E の入力にも届かない。そこで次を `e35aad4a` の証拠として再利用する: bundle 1 の全 EditMode 回帰（`d230385a`）、P1〜P3・P5〜P10・P12〜P17 の限定 run（`d230385a`。test の追加は既存の赤を緑にしない）、実機の case E（`d230385a`）。取り直したのは bundle 2 の 3 run（`e35aad4a`。patch なしの head の AC9・AC4 の行の全ての test、P4、P11）と、`contract-audit`（test の file が変わったため。判断担当がこの worktree の HEAD `a5446d67` で実行。`docs/handoff` の外の tree は `e35aad4a` と同じ）。元の証拠の head は書き換えていない。
+- 判定必須の各項目（どれも原記録をこの session で読んだ）:
+  - 全 EditMode 回帰（`d230385a`、bundle 1 の `c-full`）: XML の root `Passed`、total 3720・passed 3644・failed 0・inconclusive 25（全て `SampleGame.Tests.Rendering.Vfx`、`-WithGraphics` なし）・skipped 51（全て既存の 7 class（`PlayerOverlayEndToEndTests`・`PlayerKindEndToEndTests`・`ContentUnits` の case 群など）で、§5 の表の test は無い）。凍結の条件（failed 0、root `Passed`）を満たす。step の `failed`・Unity の終了コード 2 は Inconclusive による。
+  - §5 の表の test: 42 の test の全ての case が `Passed`。40 は `c-full` に在り、足した 2 つ（`EvictFalse_EndsAtTheArrivalWithoutReachingTheOrigin` の T5〜T9、`FailedSweepStage_DoesNotStopTheLaterStages`）は bundle 2 の `cr2-head`（`e35aad4a`、24 件全て `Passed`）に在る。AC9・AC4 の行の他の test も `cr2-head` で `Passed`。
+  - 誤った実装の patch: 17 件とも §5 の P の各文の誤りを、文が指す所だけで表す（patch の本文を全て読んだ。P1 鎖の `IoFailure` を確定、P2 隔離の lease を receipt の申告で取る、P3 修理を `Valid` 以外の全てに掛け期待の digest を渡さない、P4 `ForArrival` が `Evict` を見ない、P5 tombstone の bytes を `GarbageBytes` に数えない、P6 `ValidateInstalled` が木を検証しない、P7 印の在る staging だけを消す、P8 base の `RejectRequestedTombstone` を残す、P9 reparse point を確定、P10 一番外の例外だけで分類、P11 段の例外で残りの段を止める、P12 構造の判定が `Valid` の entry も隔離、P13 判定できない記録で `protectAll` を偽、P14 読めない部分木を 0 と数える、P15 `Clear` が削除の lease を取らない、P16 木の検証を期待の digest との比較より先にする、P17 通常の追い出しの削除の前の安全の確認を外す）。どの patch でも指した AC の名指しの test が赤になり、赤の message は patch が入れた誤りの観測（例: P4 は取得元の段の記録 `ArrivedMeanwhile`、P11 は後の段の写しと `*.tmp` が `indexes/` に残る、P12 は正常の対照の `UsedBytes` が 0）で、compile error・SetUp の失敗による赤は無い。17 回とも patch を戻した後の tree は HEAD と一致した（各 `series.jsonl`）。P4・P11 は bundle 1 と同じ bytes の patch（sha256 が一致）を `e35aad4a` に当てた。
+  - 実機の case E（`d230385a`、bundle 1 の `scenario/s43c2/c1`）: 3 case とも `base=ok`。(1) E4 で入口 `state=EnteredPlay`、`InGameSession`・`Spring_Cell_0_4` が `stable=true`。(2) E3 の log の長さ 204814 bytes より後の Editor log に `kind=Request units=Season_Spring state=Succeeded deliveredBytes=5375387 … repaired=1`、取得元の索引（`evidence/E1/1/revision.json`）の `Season_Spring` の `contentBytes` が 5375387。(3) E5 で消した file が在り 17484 bytes、SHA-256 `b479d208…28b5` が E3 と同じ。(4) 同じ範囲の `kind=Prefetch units=Season_Spring` は `state=Failed`・`repaired=0`。4 つとも AC12 の値に合う。
+  - `contract-audit`（HEAD `a5446d67`）: errors 0、warnings 0、exit 0。
+- 後続スライスへ移送する findings: なし（新しい物は無い。発見 C の M1・M2 はそのまま）。
+- 証拠の監査の入力: blind bundle を作り stage した（§0 の C' blind bundle の欄）。凍結した計画（`26e19c3a`）、Phase B の実装結果（`b518fef1` の §6）、C' 自身の前巡の指摘への決定記録 R2・R3（`8269e6b9`）、`docs/handoff` を除く完全 diff と実装 commit の間の差分、B の T1（run 4・5・7・8・9-head）、bundle 1・2 の生の証拠の全て、上の `contract-audit` の出力と、構成の README。HANDOFF の §7・§8、PR、commit message（`e35aad4a` の message は判定 C の所見を含む）は入れていない。
+- Unity の実行: なし。
+- 担当・モデル: Anthropic、Claude Opus 5.5（A1・A3・B・発見 C・前の実行担当と判断担当と同じ系列の別 session。共通の盲点がありうる）。
 
 ## 8. Phase C'
 
