@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C'`（判定 C（3 回目）の判断担当が implementation `04edc1a5` を GO と判定した。証拠の監査（`04edc1a5` の証拠）の待ち）
+- status: `D`（判定 C（3 回目、`04edc1a5`）GO、証拠の監査 2 巡目 阻害なし・軽微なし。owner が 2026-12-09 に Phase D とマージを指示した。harvest の担当の待ち）
 - branch: `claude/s4-3c-2-cache-sweep`
 - implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
 - implementation head commit: `04edc1a5`
@@ -19,13 +19,13 @@
 - evidence bundle の取得案内・状態: bundle 1（`d230385a` の判定 C の実行担当、evidence stage・local。判断担当が別 session の fetch（status passed、326 file）で必須の内容を閲覧できることを確かめた）の取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`。bundle 2（`e35aad4a` の判定 C（2 回目）の実行担当、取り直しの 3 run、evidence stage・local。作成した session の別 process の fetch で読み戻した。判定 C（2 回目）の判断担当が別 session の fetch（status passed、31 file）で必須の内容を閲覧できることを確かめた）の取得案内は同じ置き場の `evidence-guides/s4-3c-2/s43c2-judge-run2-evidence-guide.md`。bundle 3（`04edc1a5` の判定 C（3 回目）の実行担当、全 EditMode 回帰・P1〜P22・case E・`contract-audit`、evidence stage・local、task `s4-3c-2-r3`、391 file。作成した session の別 process の fetch（status passed、391 file）で読み戻した。判定 C（3 回目）の判断担当が別 session の fetch（status passed、391 file）で必須の内容を閲覧できることを確かめた）の取得案内は同じ置き場の `evidence-guides/s4-3c-2/s43c2-judge-run3-evidence-guide.md`
 - C' blind bundle の取得案内・状態: implementation head `04edc1a5` の証拠の監査の bundle を判定 C（3 回目）の判断担当が生成した（evidence stage・local、task `s4-3c-2-r3-cprime`、466 file。作成した session の別 process の fetch（status passed、466 file）で読み戻した）。所見を含まない取得案内は同じ置き場の `evidence-guides/s4-3c-2/s43c2-cprime-audit-r3-guide.md`。前の head `e35aad4a` の bundle（下）は前の証拠の監査の入力で、今回の監査の入力ではない。前の bundle: 証拠の監査の bundle を判定 C（2 回目）の判断担当が生成した（evidence stage・local、399 file。作成した session の別 process の fetch（status passed）で読み戻した。証拠の監査の進行役が取得した。CLI の fetch は task の catalog の上限（`record-limit`）で `unconfirmed` になったが、fetch が残した ZIP の SHA-256 が取得案内の packageSha256 と一致し、展開した 399 file が manifest の hash と全件一致したので、その展開を監査の入力にした）。所見を含まない取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-cprime-audit-guide.md`
 - 引継ぎ票:
-  - 次の Phase・役割: 証拠の監査（C' の後半、2 巡目）。進行役が、実装・判定に関わっていない担当を新しい session で起こす。
-  - 次の作業: implementation head `04edc1a5` の証拠が凍結した計画の GO の条件を満たすかの監査。入力は §0 の C' blind bundle（`04edc1a5`、task `s4-3c-2-r3-cprime`）の所見を含まない取得案内だけ。巡ごとの範囲は review-evidence.md のとおり（前巡の head `e35aad4a` からの修正差分とその影響経路を中心に、生の証拠の全体）。
-  - 読む範囲: 監査の担当は HANDOFF を読まない（所定の blind 入力だけ）。進行役は §0。
-  - 必要な権限: Artifact Storage の通常操作（fetch）。Unity は要らない。
-  - 停止規則: 製品と test を直さない。監査は phase-c-prime.md の後半のとおり。
-  - 引き渡さないもの: 監査の担当に、発見 C・判定 C の結論と所見、§7・§8、PR、commit message を渡さない。bundle の file を加工しない。
-  - 申し送り: blind bundle は task `s4-3c-2-r3-cprime` に在る（task `s4-3c-2` の catalog は上限に達しているので分けた）。完全 diff の中の test の comment にレビューの指摘の名前（`IR1-1`・`IR1-2`・`EX-1`・`EX-2`）があるのは実装の bytes で、bundle の README に書いた。
+  - 次の Phase・役割: Phase D の harvest の担当（マージ・task の終了・worktree の後始末は進行役が行う）。
+  - 次の作業: §9 の「必要な Evidence の保存・取得・必須内容の閲覧確認」と「取得案内の引渡し確認」を埋める（採用した bundle は §0 の取得案内の欄。Phase D のためだけに再 publish・再取得・Unity の再テストはしない。`evidence schedule status` を非仮想化の pwsh で流し `passed` を確かめる）。その後、§0 の harvest to の各文書へ結論と実測を反映し（13 章の契約は Phase B が書いたので、足すのは結論と実測だけ）、slice 用の一時の道具（case E の driver など）の扱いを決めて §9 の harvest に書く。最後に HANDOFF を削除する。commit は 2 つ（「Phase D の証拠の確認と harvest」と「HANDOFF の削除」）。
+  - 読む範囲: §0〜§9。
+  - 必要な権限: 文書の編集、Artifact Storage の通常操作（`schedule status`・fetch）。push・マージ・`workflow-task.ps1 end` はしない（進行役が行う）。
+  - 停止規則: 製品の code と test を変えない。harvest で契約を緩める読みを書かない。
+  - 引き渡さないもの: なし。
+  - 申し送り: bundle は task `s4-3c-2`（bundle 1・2、前の C' の bundle。catalog が上限）、`s4-3c-2-r3`（bundle 3）、`s4-3c-2-r3-cprime`（今回の C' の bundle）に在る。
 
 ## 1. 目的と対象外
 
@@ -669,12 +669,12 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 ## 8. Phase C'
 
 - 担当方式: AI（外部 CLI）。独立レビューは所見を含まない packet（凍結した計画 `26e19c3a` の HANDOFF、`b518fef1` の §6、`docs/handoff` を除く `1c4a4c86..53166a2a` の完全 diff、head の source、規則、T1 の XML）で渡した。PR・HANDOFF §7 は見せていない。
-- 状態（工程ごと）: 独立レビュー 完了（2 巡目で阻害なし）、証拠の監査 完了（阻害なし・軽微なし）
-- 種別と巡: 独立レビュー 1 巡目（head `53166a2a`、2026-12-09、阻害 2 件で差し戻し）、2 巡目（修正差分 `53166a2a..d230385a`、2026-12-09、阻害なし・軽微なし。IR1-1・IR1-2 とも解消）。証拠の監査 1 巡目（head `e35aad4a`、2026-12-09、判定 C（2 回目）の証拠、阻害なし・軽微なし）。巡ごとの所見の全文は PR のコメント。
+- 状態（工程ごと）: 独立レビュー 完了（2 巡目で阻害なし。Phase D 前の外部レビューの修正差分も阻害なし）、証拠の監査 完了（2 巡目、`04edc1a5` で阻害なし・軽微なし）
+- 種別と巡: 独立レビュー 1 巡目（head `53166a2a`、2026-12-09、阻害 2 件で差し戻し）、2 巡目（修正差分 `53166a2a..d230385a`、2026-12-09、阻害なし・軽微なし。IR1-1・IR1-2 とも解消）。証拠の監査 1 巡目（head `e35aad4a`、2026-12-09、判定 C（2 回目）の証拠、阻害なし・軽微なし）。証拠の監査 2 巡目（head `04edc1a5`、2026-12-09、判定 C（3 回目）の全部を取り直した証拠、阻害なし・軽微なし）。巡ごとの所見の全文は PR のコメント。
 - 受け取った決定記録の版: 2 巡目に R2・R3（§2 の決定記録、記録 commit `8269e6b9`）だけを渡した（R1 は発見 C の読みなので渡していない）
-- 使用した blind audit bundle の取得案内・状態: 独立レビューは bundle を使わず、進行役が commit から作った packet（上）。証拠の監査は判定 C（2 回目）の判断担当が作った blind bundle（取得案内 `evidence-guides/s4-3c-2/s43c2-cprime-audit-guide.md`、399 file、packageSha256 `65607e72…9630`）を加工せずに展開し、head `e35aad4a` の source の関係する部分と規則を添えた packet で渡した（HANDOFF のある worktree の外）。bundle の中を所見の語で grep し、発見 C・判定 C の結論・指摘が無いことを確かめた（当たったのは C' 自身の前巡への決定記録 R2・R3、diff の中の code の comment、実行担当の script の取り直しの範囲を指す 1 行）。決定記録は R2・R3 のまま新たに渡していない。
-- 確認範囲・方法: 静的なレビュー（Unity は実行していない）。独立レビューは凍結した計画 §1〜§5、§6、完全 diff の全部と周辺の source。証拠の監査は凍結した計画 §2・§2.3・§2.6・§5 を正として、全 EditMode 回帰の XML、§5 の表の test の在否と結果、P1〜P17 の patch の本文・filter・赤の test、`d230385a..e35aad4a` の差分（追加の test 2 件だけ）、case E の driver・E3〜E5・取得元の revision・log・SHA-256 を突き合わせた。
-- 判定: 独立レビューは 1 巡目が阻害の指摘 2 件（差し戻し）、2 巡目が阻害なしで完了。証拠の監査は阻害なし・軽微なしで、証拠は凍結した計画の GO の条件を満たすとした（`d230385a` の証拠は、差分が判定用の test 2 件の追加だけで製品の code・fixture・実機の経路に届かないので `e35aad4a` に使える。P1〜P17 は §5 の指す箇所だけに指定の誤りを作り、名指しの test が patch の誤りで赤）。
+- 使用した blind audit bundle の取得案内・状態: 独立レビューは bundle を使わず、進行役が commit から作った packet（上）。証拠の監査は判定 C（2 回目）の判断担当が作った blind bundle（取得案内 `evidence-guides/s4-3c-2/s43c2-cprime-audit-guide.md`、399 file、packageSha256 `65607e72…9630`）を加工せずに展開し、head `e35aad4a` の source の関係する部分と規則を添えた packet で渡した（HANDOFF のある worktree の外）。bundle の中を所見の語で grep し、発見 C・判定 C の結論・指摘が無いことを確かめた（当たったのは C' 自身の前巡への決定記録 R2・R3、diff の中の code の comment、実行担当の script の取り直しの範囲を指す 1 行）。決定記録は R2・R3 のまま新たに渡していない。2 巡目は判定 C（3 回目）の判断担当が作った blind bundle（取得案内 `evidence-guides/s4-3c-2/s43c2-cprime-audit-r3-guide.md`、task `s4-3c-2-r3-cprime`、466 file、packageSha256 `95eadac8…7d50`）を進行役が別 session の fetch（status passed）で取得し、加工せずに展開して head `04edc1a5` の source の関係する部分（`BuildContent/Distribution`、13 章、`tools/Harness`、case E の driver）と規則を添えた packet で渡した。bundle の中の指摘の名前は決定記録 R2・R3 と diff の中の test の comment だけ（bundle の README がそう明記）。
+- 確認範囲・方法: 静的なレビュー（Unity は実行していない）。独立レビューは凍結した計画 §1〜§5、§6、完全 diff の全部と周辺の source。証拠の監査は凍結した計画 §2・§2.3・§2.6・§5 を正として、全 EditMode 回帰の XML、§5 の表の test の在否と結果、P1〜P17 の patch の本文・filter・赤の test、`d230385a..e35aad4a` の差分（追加の test 2 件だけ）、case E の driver・E3〜E5・取得元の revision・log・SHA-256 を突き合わせた。2 巡目は同じ観点で、全 EditMode 回帰の XML（3733 件）、§5 の表の全 test、P1〜P22 の patch・filter・赤の test・戻した記録、`e35aad4a..04edc1a5` の差分と関係する source、case E の driver・E2〜E5 の原証拠・E1 の停止の note、contract-audit を突き合わせた（3.7 分）。
+- 判定: 独立レビューは 1 巡目が阻害の指摘 2 件（差し戻し）、2 巡目が阻害なしで完了。証拠の監査は阻害なし・軽微なしで、証拠は凍結した計画の GO の条件を満たすとした（`d230385a` の証拠は、差分が判定用の test 2 件の追加だけで製品の code・fixture・実機の経路に届かないので `e35aad4a` に使える。P1〜P17 は §5 の指す箇所だけに指定の誤りを作り、名指しの test が patch の誤りで赤）。2 巡目も阻害なし・軽微なし（P1〜P22 とも忠実で名指しの test が赤。E1 の終了の停止は E1 の process の終了を合格の根拠にせず、E2〜E5 の原証拠で case E が成り立つとした）。
 - 現在の問いを阻害する findings:
   - IR1-1（I8、AC15）: `ReadPinFile`（`ContentCacheStore.cs:459`）が `File.Exists` の false を「記録なし」として空の保護を返す。`File.Exists` は権限が足りない時も false を返すので、在るが読めない `known-good.json` で保護対象が通常の追い出しに入りうる。
   - IR1-2（I3、§2.1「分類できない物は判定できないに倒す」、AC7 (e)）: 判定の catch（`ContentCacheStore.Sweep.cs:253`〜`:295`）は `ContentDeliveryException`・`IOException`・`UnauthorizedAccessException` だけを捕まえ、`ReadJson`（`ContentDeliveryFiles.cs:112`〜`:120`）と `Execute`（`ContentCacheStore.cs:226`〜`:239`）も他の型を通すので、表に無い型の例外が entry の判定を越えて cache 全体の操作を失敗させる。`ContentCacheDamageTests` は分類の helper だけを見ている。
@@ -691,8 +691,8 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 
 ## 9. Phase D
 
-- C / C' の突合:
-- マージ判断:
+- C / C' の突合: 判定 C（3 回目、§7）は `04edc1a5` で GO、新しい移送なし（M1・M2 は移送済みのまま）。証拠の監査 2 巡目（§8）は同じ生証拠から阻害なし・軽微なし。両者の結論は一致し、食い違う所見は無い。両者とも E1 の batch の終了の停止は E1 の process の終了を根拠にせず、E2〜E5 の原証拠で case E が成り立つと読んだ。Phase D 前の外部レビュー（EX-1・EX-2）は修正差分のレビューと外部の再レビュー（PR のコメント、2026-12-09）で解消、追加の阻害なし。残存リスクは §8 のとおり（Vfx の Inconclusive 25 件、Unity の独自の再現なし）。
+- マージ判断: owner が 2026-12-09 12:27 UTC に会話で「外部レビューで阻害なし。コメントを確認した後に Phase D をやってマージして後始末して」と指示した。外部の再レビューの条件（判定 C 3 回目の GO と最新 head の証拠の監査の阻害なし）が揃ったので、進行役がマージする。
 - 必要な Evidence の保存・取得・必須内容の閲覧確認:
 - 取得案内の引渡し確認:
 - harvest:
