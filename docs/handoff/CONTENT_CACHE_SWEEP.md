@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（Phase B の実装と出口の動作確認を終えた。発見 C と独立レビューの着手待ち）
+- status: `B`（独立レビュー 1 巡目の差し戻し。発見 C は阻害なし）
 - branch: `claude/s4-3c-2-cache-sweep`
 - implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
 - implementation head commit: `53166a2a`
@@ -19,12 +19,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（構造・契約のレビュー）と、その所見を渡さない独立レビュー（risk: high なので両方）。
-  - 次の作業: implementation head（上の欄）の完全 diff を、§2・§3・§5 と §6 の「HANDOFF との差」に照らして読む。差し戻しは修正差分だけを確かめる。
-  - 読む範囲: 既定のとおり（発見 C は §0〜§8、独立レビューは所定の blind 入力だけ）。
-  - 必要な権限: 読むだけ。T1 の限定 run を差し戻しの修正で流す時は §5 の起点 filter（Unity の EditMode の限定 run）。
-  - 停止規則: 全 EditMode 回帰・誤った実装の patch（P1〜P17）・実機の case E の判定の証拠は取らない（判定 C の担当）。独立レビューに発見 C の所見を渡さない。
-  - 引き渡さないもの: B の session が取った動作確認の観測（判定の入力にしない）。
+  - 次の Phase・役割: Phase B の差し戻しの修正（独立レビューとの 1 巡目）。
+  - 次の作業: §8 の阻害の指摘 IR1-1・IR1-2 の採否を決め、採るなら修正し、それぞれを製品の経路で殺す test を足す（IR1-1 は在るが `File.Exists` に見えない・読めない `known-good.json`、IR1-2 は表に無い型の例外が entry の判定に留まり `Undetermined`・`UnverifiedPaths` になること）。§7 の M1 は移送だが、同じ巡で直してよい（直すなら §7 に書く）。§7 の R1 は決定記録として §2 の「決定記録」に書く（合否は変えない）。修正の後に T1（§5 の起点 filter。修正箇所に絞ってよい）と `contract-audit` を流し、§6 に「差し戻しの修正（1 巡目）」の小節を足し、implementation head 欄を修正の commit に更新する。
+  - 読む範囲: §0〜§8。
+  - 必要な権限: Unity の EditMode の限定 run（起点 filter）。push はしない（進行役が行う）。
+  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たれば止める。全 EditMode 回帰・P1〜P17・判定の case E は取らない。実機の動作確認は、修正が Play の経路（取得・供給・SampleGame）に届く時だけ流す。
+  - 引き渡さないもの: なし。
 ## 1. 目的と対象外
 
 - 目的: OSM を使う開発者が、content の cache が壊れた・半端な状態になっても、cache を操作せずに作業を続けられる。壊れと片付けの失敗が関係の無い取得を止めず、壊れた revision は次の取得の中で自動で取り直され、残った物は次の片付けで回収される。その間も、検証していない bytes を Unity に渡さず、使用中の物を消さない。
@@ -438,20 +438,22 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 
 ## 8. Phase C'
 
-- 担当方式:
-- 状態（工程ごと）: 独立レビュー 未実施、証拠の監査 未実施
-- 種別と巡:
-- 受け取った決定記録の版:
-- 使用した blind audit bundle の取得案内・状態:
-- 確認範囲・方法:
-- 判定:
+- 担当方式: AI（外部 CLI）。独立レビューは所見を含まない packet（凍結した計画 `26e19c3a` の HANDOFF、`b518fef1` の §6、`docs/handoff` を除く `1c4a4c86..53166a2a` の完全 diff、head の source、規則、T1 の XML）で渡した。PR・HANDOFF §7 は見せていない。
+- 状態（工程ごと）: 独立レビュー 1 巡目済み・差し戻し中、証拠の監査 未実施
+- 種別と巡: 独立レビュー 1 巡目（head `53166a2a`、2026-12-09）。巡ごとの所見の全文は PR のコメント。
+- 受け取った決定記録の版: なし（1 巡目）
+- 使用した blind audit bundle の取得案内・状態: 独立レビューは bundle を使わず、進行役が commit から作った packet（上）。証拠の監査は未実施。
+- 確認範囲・方法: 静的なレビュー（Unity は実行していない）。凍結した計画 §1〜§5、§6、完全 diff の全部と周辺の source。
+- 判定: 阻害の指摘 2 件（差し戻し）。
 - 現在の問いを阻害する findings:
-- 後続スライスへ移送する findings:
-- 残存リスク:
-- 監査できなかった範囲:
-- 独立性:
-- 発見 C / 判定 C 結論の事前閲覧・設計実装への関与:
-- 担当・モデル:
+  - IR1-1（I8、AC15）: `ReadPinFile`（`ContentCacheStore.cs:459`）が `File.Exists` の false を「記録なし」として空の保護を返す。`File.Exists` は権限が足りない時も false を返すので、在るが読めない `known-good.json` で保護対象が通常の追い出しに入りうる。
+  - IR1-2（I3、§2.1「分類できない物は判定できないに倒す」、AC7 (e)）: 判定の catch（`ContentCacheStore.Sweep.cs:253`〜`:295`）は `ContentDeliveryException`・`IOException`・`UnauthorizedAccessException` だけを捕まえ、`ReadJson`（`ContentDeliveryFiles.cs:112`〜`:120`）と `Execute`（`ContentCacheStore.cs:226`〜`:239`）も他の型を通すので、表に無い型の例外が entry の判定を越えて cache 全体の操作を失敗させる。`ContentCacheDamageTests` は分類の helper だけを見ている。
+- 後続スライスへ移送する findings: なし
+- 残存リスク: （証拠の監査の後に書く）
+- 監査できなかった範囲: 全 EditMode 回帰、P1〜P17、実機の case E（判定 C の担当）。ACL の下の `File.Exists` と未知の例外の Unity 上の再現。
+- 独立性: 独立性制約あり（A2 に関与した系列）。Codex は Phase A の A2（R3 不変条件の反証）を担った。B・発見 C（Anthropic）とは別系列。
+- 発見 C / 判定 C 結論の事前閲覧・設計実装への関与: なし（発見 C の所見は渡していない。設計・実装に関与していない）。
+- 担当・モデル: OpenAI、Codex CLI `gpt-5.6-luna`、effort medium、read-only の sandbox。
 
 ## 9. Phase D
 
