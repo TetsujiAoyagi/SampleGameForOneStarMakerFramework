@@ -126,7 +126,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         }
 
         /// <summary>
-        /// <c>control/</c> の版つきの記録の版の分類（<c>known-good.json</c>・<c>last-sweep.json</c>）。版が 1 で中身の検査を通れば
+        /// <c>control/</c> の版つきの記録の版の分類（<c>roots.json</c>・<c>usage.json</c>・<c>budget.json</c>・<c>last-sweep.json</c>）。版が 1 で中身の検査を通れば
         /// <see cref="ContentCacheVerdict.Valid"/>、版が 2 以上なら別の版、それ以外（版が 1 未満、中身の誤り）は確定した破損。
         /// </summary>
         internal static ContentCacheVerdict ClassifyRecord(int version, bool contentValid)
@@ -140,13 +140,15 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         internal static ContentControlFile ClassifyControlName(string name)
         {
             if (string.Equals(name, "transaction.lock", StringComparison.OrdinalIgnoreCase)) return ContentControlFile.Lock;
-            if (string.Equals(name, KnownGoodName, StringComparison.OrdinalIgnoreCase)) return ContentControlFile.KnownGood;
+            if (string.Equals(name, ContentRetentionRecords.RootsName, StringComparison.OrdinalIgnoreCase)) return ContentControlFile.Roots;
+            if (string.Equals(name, ContentRetentionRecords.UsageName, StringComparison.OrdinalIgnoreCase)) return ContentControlFile.Usage;
+            if (string.Equals(name, ContentRetentionRecords.BudgetName, StringComparison.OrdinalIgnoreCase)) return ContentControlFile.Budget;
+            if (string.Equals(name, ContentRetentionRecords.RetiredKnownGoodName, StringComparison.OrdinalIgnoreCase)) return ContentControlFile.Retired;
             if (string.Equals(name, LastSweepName, StringComparison.OrdinalIgnoreCase)) return ContentControlFile.LastSweep;
             if (name.EndsWith(".tmp", StringComparison.OrdinalIgnoreCase)) return ContentControlFile.Temporary;
             return ContentControlFile.Foreign;
         }
 
-        internal const string KnownGoodName = "known-good.json";
         internal const string LastSweepName = "last-sweep.json";
 
         /// <summary>親の directory の列挙に成功し、その結果に <paramref name="name"/> が無い時だけ真（大小文字を区別しない）。列挙の失敗は投げる。</summary>
@@ -180,5 +182,6 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         }
     }
 
-    internal enum ContentControlFile { Lock, KnownGood, LastSweep, Temporary, Foreign }
+    /// <summary><c>control/</c> の直下の file の種別。<see cref="Retired"/> はこの版が退役させた名前（前の版の <c>known-good.json</c>）で、片付けが消す。</summary>
+    internal enum ContentControlFile { Lock, Roots, Usage, Budget, LastSweep, Retired, Temporary, Foreign }
 }

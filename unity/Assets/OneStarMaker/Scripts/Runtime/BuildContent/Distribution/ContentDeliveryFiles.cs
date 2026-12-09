@@ -109,8 +109,12 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 else if (typeof(T).Name == "Tombstone")
                     ContentManifestValidation.RequireObjectFields(json, "version", "cacheRoot", "revisionRoot",
                         "contentPath", "contentSet", "revision", "target", "digest");
-                else if (typeof(T).Name == "KnownGoodFile")
-                    ContentManifestValidation.RequireObjectFields(json, "version", "items");
+                else if (typeof(T) == typeof(ContentRootsFile))
+                    ContentManifestValidation.RequireObjectFields(json, "version", "owners");
+                else if (typeof(T) == typeof(ContentUsageFile))
+                    ContentManifestValidation.RequireObjectFields(json, "version", "next", "rows");
+                else if (typeof(T) == typeof(ContentBudgetFile))
+                    ContentManifestValidation.RequireObjectFields(json, "version", "bytes");
                 return JsonUtility.FromJson<T>(json) ?? throw new FormatException();
             }
             catch (ContentDeliveryException) { throw; }

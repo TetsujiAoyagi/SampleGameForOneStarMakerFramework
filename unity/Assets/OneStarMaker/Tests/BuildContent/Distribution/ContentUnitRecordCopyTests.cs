@@ -62,6 +62,37 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
                 return Directory.Exists(root) ? Directory.GetFiles(root, "*", SearchOption.AllDirectories).Sum(f => new FileInfo(f).Length) : 0L;
             });
 
+        // S4-3c-3 の AC16: 索引の写しと単位の記録の写しの確保（WriteRevisionIndex・WriteUnitRecords）も、有効な根が守る entry を追い出さない。
+        [TestCase("IndexCopy")]
+        [TestCase("UnitRecords")]
+        public async Task CopyReservation_KeepsRootedEntries(string copy)
+        {
+            var store = _fixture.Store();
+            await AcquireBootSet(store);
+            var digest = OriginFixture.Publish(_origin, "rooted", new string('r', 4000));
+            var installed = await ContentAcquisition.AcquireAsync(_fixture.Request(new ContentPin("rooted", digest)),
+                new[] { OriginFixture.Accept(ContentOrigins.Directory("o1", _origin)) }, store, CancellationToken.None);
+            Assert.That(installed.State, Is.EqualTo(ContentAcquisitionState.Acquired), installed.Reason);
+            Assert.That(store.DeclareSelection("owner", OriginFixture.Set, new ContentRetentionRoot(OriginFixture.Set, "rooted", digest)),
+                Is.EqualTo(ContentRootWriteStatus.Written));
+            var rooted = Path.Combine(_fixture.CacheRoot, "installed", OriginFixture.Set, "rooted");
+            var budget = ManagedBytes() + 10;
+
+            if (copy == "IndexCopy")
+            {
+                var failure = Assert.Throws<ContentDeliveryException>(() => store.WriteRevisionIndex(OriginFixture.Set, UnitOriginFixture.Revision,
+                    new byte[4096], budget, BootSet.Select(UnitOriginFixture.Identity)))!;
+                Assert.That(failure.Code, Is.EqualTo(ContentDeliveryFailureCode.BudgetUnsatisfied));
+            }
+            else
+            {
+                var result = await Store(store, budget);
+                Assert.That(result.State, Is.EqualTo(ContentUnitRecordsState.Failed), result.Reason);
+                Assert.That(result.FailureCode, Is.EqualTo(ContentDeliveryFailureCode.BudgetUnsatisfied));
+            }
+            Assert.That(Directory.Exists(rooted), Is.True, "根の entry は写しの確保でも追い出されない");
+        }
+
         [Test]
         public async Task StoreUnitRecords_SavesEveryUnitRecordCheckedByTheIndexDigest_AndOpensNoContent()
         {

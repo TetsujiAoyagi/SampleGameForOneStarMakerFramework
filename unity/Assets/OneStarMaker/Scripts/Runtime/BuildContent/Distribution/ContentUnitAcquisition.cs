@@ -129,8 +129,12 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
     public sealed class ContentUnitAcquisitionResult
     {
         internal ContentUnitAcquisitionResult(ContentUnitAcquisitionState state, string reason, ContentRevisionIndex? index,
-            IReadOnlyList<string> selected, IReadOnlyList<ContentUnitAcquisitionUnitResult> units, ContentRevisionCacheState? cache)
-        { State = state; Reason = reason; Index = index; Selected = selected; Units = units; Cache = cache; }
+            IReadOnlyList<string> selected, IReadOnlyList<ContentUnitAcquisitionUnitResult> units, ContentRevisionCacheState? cache,
+            IReadOnlyList<ContentCapacityHolder>? capacityHolders = null)
+        {
+            State = state; Reason = reason; Index = index; Selected = selected; Units = units; Cache = cache;
+            CapacityHolders = capacityHolders ?? Array.Empty<ContentCapacityHolder>();
+        }
 
         public ContentUnitAcquisitionState State { get; }
         public string Reason { get; }
@@ -143,6 +147,12 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// <summary>終わりの時点の cache の状態（索引を検証できた時だけ）。</summary>
         public ContentRevisionCacheState? Cache { get; }
         public bool IsSuccess => State == ContentUnitAcquisitionState.Acquired;
+        /// <summary>
+        /// 組が容量の不足で失敗した時、容量を持っている entry と残る理由。組の確認（最初の単位の前）で拒んだ時は <see cref="State"/> が
+        /// <see cref="ContentUnitAcquisitionState.UnitFailed"/>・<see cref="Units"/> が空・<see cref="Reason"/> が <c>BudgetUnsatisfied</c> を含み、
+        /// どの entry も追い出していない。単位の取得が容量で失敗した時は、その単位の結果の値。それ以外は空。
+        /// </summary>
+        public IReadOnlyList<ContentCapacityHolder> CapacityHolders { get; }
     }
 
     public enum ContentUnitRecordsState
@@ -253,8 +263,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             var selected = index.WithAncestors(request.Units);
             var protectedRevisions = selected.Select(x => index.FindUnit(x)!.Identity).ToArray();
             var meter = progress == null ? null : SetProgress.Start(index, selected, store, progress);
+            // 索引の写しを置く入口なので、組の確認は索引の bytes の予約を含める（WriteRevisionIndex と同じ規則）。
             var run = await AcquireUnitsAsync(index, selected, request.ContentSet, request.Target, request.UnityVersion, request.RootSchemaVersion,
-                request.DiskBudgetBytes, protectedRevisions, origins, store, cancellationToken, meter);
+                request.DiskBudgetBytes, protectedRevisions, origins, store, cancellationToken, meter, ContentAcquisitionIntent.Demand, bytes);
             var state = run.State;
             var notes = run.Reason;
             // 索引の写しは、この取得で単位が 1 つ以上 installed になった時だけ置く（cache 側も単位が無ければ書かない）。
@@ -273,7 +284,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             if (state != ContentUnitAcquisitionState.Acquired)
             {
                 if (indexFailure != null) notes += " (The revision index copy could not be saved: " + indexFailure + ")";
-                return new ContentUnitAcquisitionResult(state, notes, index, selected, run.Started, TryInspect(store, index));
+                return new ContentUnitAcquisitionResult(state, notes, index, selected, run.Started, TryInspect(store, index), run.CapacityHolders);
             }
             if (indexFailure != null)
                 return new ContentUnitAcquisitionResult(ContentUnitAcquisitionState.Incomplete, "The units " + string.Join(", ", selected) +
@@ -309,16 +320,15 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// <para>
         /// 組（<paramref name="units"/>）は呼び手が欠けた分だけを登録の順で渡す（索引の祖先を自動で足さない）。
         /// <paramref name="protectedRevisions"/> は容量の確保で追い出さない単位の identity（組と登録済みの単位）。
-        /// <paramref name="evict"/> が偽なら、容量の確保は installed の content を 1 つも追い出さず、予算に収まらなければ何も消さずに失敗する
-        /// （要求されていない先読みの取得）。<paramref name="reclaimFirst"/> は、追い出す時に今の規則の候補より先に回収する単位の identity
-        /// （同じ供給の先読みが新しく install した未登録の単位）。<paramref name="acquireOrder"/> は、追い出す時の候補の順に使う論理の取得順の
-        /// 単位の identity（この session で要求が初めて取った単位。先頭が最も早い）。どれも組の各単位の install の容量の確保にだけ効く。
+        /// <paramref name="intent"/> が先読みなら、容量の確保は installed の content を 1 つも追い出さず、予算に収まらなければ何も消さずに失敗し
+        /// （要求されていない先読みの取得）、公開した単位は投機として記録される。要求なら、最初の単位の前に組の確認をする（写しを置かないので
+        /// 索引の bytes は足さない）。回収の順は cache の利用の記録が決め、呼び手の memory を渡さない。
         /// </para>
         /// </remarks>
         internal static async Task<ContentUnitLeasedAcquisition> AcquireLeasedAsync(ContentRevisionIndex index, IReadOnlyList<string> units,
             string unityVersion, int rootSchemaVersion, long diskBudgetBytes, IReadOnlyList<string> protectedRevisions,
             IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken,
-            bool evict = true, IReadOnlyList<string>? reclaimFirst = null, IReadOnlyList<string>? acquireOrder = null)
+            ContentAcquisitionIntent intent = ContentAcquisitionIntent.Demand)
         {
             if (index == null || !index.IsValid) throw new ArgumentException("A verified revision index is required.", nameof(index));
             if (units == null || units.Count == 0) throw new ArgumentException("Choose at least one unit.", nameof(units));
@@ -327,7 +337,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             if (store == null) throw new ArgumentNullException(nameof(store));
             var run = await AcquireUnitsAsync(index, units, index.ContentSet, index.Target, unityVersion, rootSchemaVersion, diskBudgetBytes,
                 protectedRevisions ?? throw new ArgumentNullException(nameof(protectedRevisions)), origins, store, cancellationToken, null,
-                evict, reclaimFirst ?? Array.Empty<string>(), acquireOrder ?? Array.Empty<string>());
+                intent, null);
             if (run.State == ContentUnitAcquisitionState.Acquired)
             {
                 // 組の最後の読み直し（ここでは写しを置かないので、取り終えた直後の読みが最後の読み）。
@@ -338,8 +348,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         " are not installed after the acquisition; acquire again with the same index digest.", cache);
             }
             if (run.State != ContentUnitAcquisitionState.Acquired)
-                return new ContentUnitLeasedAcquisition(new ContentUnitAcquisitionResult(run.State, run.Reason, index, units, run.Started, TryInspect(store, index)),
-                    Array.Empty<IDisposable>());
+                return new ContentUnitLeasedAcquisition(new ContentUnitAcquisitionResult(run.State, run.Reason, index, units, run.Started, TryInspect(store, index),
+                    run.CapacityHolders), Array.Empty<IDisposable>());
             var leases = new List<IDisposable>(units.Count);
             try
             {
@@ -362,13 +372,29 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
         // 組の単位を順に今の取得（pin は単位の identity と索引の manifest の digest）で呼ぶ。途中の単位で失敗したら残りを始めない。
         // 全ての単位が Acquired・AlreadyInstalled なら Acquired を返すが、これは組の完全さの判定ではない（判定は呼び手の最後の読み直しが持つ）。
+        // 要求の取得は、最初の単位の前に組の確認をする（I2: 回収できる量を全て回収しても組の下限が入らなければ、何も追い出さずに UnitFailed）。
+        // indexBytes は索引の写しを置く入口（公開の組の取得）だけが渡す。供給の要求は写しを置かないので null。
         private static async Task<UnitRun> AcquireUnitsAsync(ContentRevisionIndex index, IReadOnlyList<string> selected, string contentSet, string target,
             string unityVersion, int rootSchemaVersion, long diskBudgetBytes, IReadOnlyList<string> protectedRevisions,
             IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken, SetProgress? meter,
-            bool evict = true, IReadOnlyList<string>? reclaimFirst = null, IReadOnlyList<string>? acquireOrder = null)
+            ContentAcquisitionIntent intent, byte[]? indexBytes)
         {
             var started = new List<ContentUnitAcquisitionUnitResult>();
             var anyInstalled = false;
+            if (intent == ContentAcquisitionIntent.Demand)
+            {
+                var units = selected.Select(x => index.FindUnit(x)!)
+                    .Select(x => new ContentDemandUnit(x.Identity, x.ManifestSha256, target, x.ContentBytes)).ToArray();
+                try { store.CheckDemandFits(contentSet, index.Revision, units, indexBytes, diskBudgetBytes, protectedRevisions); }
+                catch (ContentDeliveryException ex) when (ex.Code == ContentDeliveryFailureCode.BudgetUnsatisfied)
+                {
+                    return new UnitRun(ContentUnitAcquisitionState.UnitFailed, "The unit set " + string.Join(", ", selected) + " does not fit the cache budget ("
+                        + ex.Code + ": " + ex.Message + " required " + ex.RequiredBytes + ", available " + ex.AvailableBytes + "); nothing was evicted.",
+                        started, anyInstalled, null, ContentCapacityHolder.From(ex));
+                }
+                // それ以外の失敗（lock・IO）は確認を飛ばし、単位の取得がそれぞれの失敗を返す（確認は追い出しを増やさない側にだけ効く）。
+                catch (ContentDeliveryException) { }
+            }
             try
             {
                 for (var position = 0; position < selected.Count; position++)
@@ -377,17 +403,14 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     var unit = index.FindUnit(name)!;
                     var result = await ContentAcquisition.AcquireAsync(new ContentAcquisitionRequest(contentSet, target, unityVersion,
                             rootSchemaVersion, diskBudgetBytes, new ContentPin(unit.Identity, unit.ManifestSha256), protectedRevisions)
-                        {
-                            Evict = evict, ReclaimFirstRevisions = reclaimFirst ?? Array.Empty<string>(),
-                            AcquireOrderRevisions = acquireOrder ?? Array.Empty<string>()
-                        },
+                        { Intent = intent },
                         origins, store, cancellationToken, meter?.ForUnit(position));
                     started.Add(new ContentUnitAcquisitionUnitResult(name, unit.Identity, result));
                     if (result.State == ContentAcquisitionState.Canceled)
                         return new UnitRun(ContentUnitAcquisitionState.Canceled, "Canceled by the caller while acquiring unit " + name + ".", started, anyInstalled, null);
                     if (result.State != ContentAcquisitionState.Acquired && result.State != ContentAcquisitionState.AlreadyInstalled)
                         return new UnitRun(ContentUnitAcquisitionState.UnitFailed, "Unit " + name + " was not acquired (" + result.State + "): " + result.Reason,
-                            started, anyInstalled, null);
+                            started, anyInstalled, null, result.CapacityHolders);
                     anyInstalled = true;
                     meter?.Completed(position);
                 }
@@ -408,14 +431,20 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         private sealed class UnitRun
         {
             internal UnitRun(ContentUnitAcquisitionState state, string reason, List<ContentUnitAcquisitionUnitResult> started, bool anyInstalled,
-                ContentRevisionCacheState? cache)
-            { State = state; Reason = reason; Started = started.ToArray(); AnyInstalled = anyInstalled; Cache = cache; }
+                ContentRevisionCacheState? cache, IReadOnlyList<ContentCapacityHolder>? capacityHolders = null)
+            {
+                State = state; Reason = reason; Started = started.ToArray(); AnyInstalled = anyInstalled; Cache = cache;
+                CapacityHolders = capacityHolders ?? Array.Empty<ContentCapacityHolder>();
+            }
 
             private UnitRun(ContentUnitAcquisitionState state, string reason, IReadOnlyList<ContentUnitAcquisitionUnitResult> started, bool anyInstalled,
-                ContentRevisionCacheState? cache)
-            { State = state; Reason = reason; Started = started; AnyInstalled = anyInstalled; Cache = cache; }
+                ContentRevisionCacheState? cache, IReadOnlyList<ContentCapacityHolder> capacityHolders)
+            { State = state; Reason = reason; Started = started; AnyInstalled = anyInstalled; Cache = cache; CapacityHolders = capacityHolders; }
 
-            internal UnitRun With(ContentUnitAcquisitionState state, string reason, ContentRevisionCacheState? cache) => new(state, reason, Started, AnyInstalled, cache);
+            internal UnitRun With(ContentUnitAcquisitionState state, string reason, ContentRevisionCacheState? cache)
+                => new(state, reason, Started, AnyInstalled, cache, CapacityHolders);
+
+            internal IReadOnlyList<ContentCapacityHolder> CapacityHolders { get; }
 
             internal ContentUnitAcquisitionState State { get; }
             internal string Reason { get; }

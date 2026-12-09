@@ -209,24 +209,24 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         }
 
         [Test]
-        public async Task CorruptKnownGood_IsSweptAndTheTargetIsAcquired([Values] OriginKind kind)
+        public async Task CorruptRoots_IsSweptAndTheTargetIsAcquired([Values] OriginKind kind)
         {
-            // 壊れた known-good.json は保護の意思を表さない確定した破損で、片付けの (5) が消して取得を止めない（S4-3c-2 の AC1）。
-            // 不合格例: 壊れた known-good.json の InvalidManifest を、全ての取得元で数えて「整合性の失敗」で終わる。
+            // 壊れた roots.json は保護の意思を表さない確定した破損で、片付けの (5) が消して取得を止めない（S4-3c-2 の AC1、S4-3c-3 の AC9 (a)）。
+            // 不合格例: 壊れた roots.json の InvalidManifest を、全ての取得元で数えて「整合性の失敗」で終わる。
             var first = _fixture.OriginRoot(1);
             var second = _fixture.OriginRoot(2);
             OriginFixture.Publish(first, "r1");
             OriginFixture.WriteHead(first, "r1");
             OriginFixture.Publish(second, "r1");
             Directory.CreateDirectory(Path.Combine(_fixture.CacheRoot, "control"));
-            File.WriteAllText(Path.Combine(_fixture.CacheRoot, "control", "known-good.json"), "{ broken");
+            File.WriteAllText(Path.Combine(_fixture.CacheRoot, "control", "roots.json"), "{ broken");
 
             var result = await Acquire(OriginFixture.Create(kind, "o1", first), OriginFixture.Create(kind, "o2", second));
 
             Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.Acquired), result.Reason);
             Assert.That(Outcomes(result), Is.EqualTo(new[] { "Target:Target", "Fetch:Installed" }));
             Assert.That(_fixture.Installed(), Is.EqualTo(new[] { "set/r1" }));
-            Assert.That(File.Exists(Path.Combine(_fixture.CacheRoot, "control", "known-good.json")), Is.False);
+            Assert.That(File.Exists(Path.Combine(_fixture.CacheRoot, "control", "roots.json")), Is.False);
         }
 
         [Test]

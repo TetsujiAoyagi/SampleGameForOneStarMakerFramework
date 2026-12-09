@@ -39,7 +39,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         }
 
         // 規則の型は internal なので、test の引数は名前で受ける（public の test method に internal の型を出さない）。
-        // 確定した破損は installed を変えてよい取得（evict が真）だけが段 3 へ進んで取り直し、先読み（偽）は諦める。
+        // 確定した破損は installed を変えてよい取得（要求。evict が真）だけが段 3 へ進んで取り直し、先読み（偽）は諦める。
         // 判定できない・別の版の entry はどちらでも消さずに止める。
         [TestCase("Absent", true, "Proceed", null)]
         [TestCase("SameDigestVerified", true, "End", "AlreadyInstalled")]
@@ -53,7 +53,8 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         [TestCase("DifferentDigest", false, "End", "ArrivalDigestConflict")]
         public void Arrival(string observation, bool evict, string action, string? state)
         {
-            var decision = ContentAcquisitionRules.ForArrival(Parse<ContentArrivalObservation>(observation), evict);
+            var decision = ContentAcquisitionRules.ForArrival(Parse<ContentArrivalObservation>(observation),
+                evict ? ContentAcquisitionIntent.Demand : ContentAcquisitionIntent.Speculative);
             Assert.That(decision.Action.ToString(), Is.EqualTo(action));
             if (state != null) Assert.That(decision.State.ToString(), Is.EqualTo(state));
         }

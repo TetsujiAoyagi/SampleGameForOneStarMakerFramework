@@ -54,7 +54,7 @@
 | バジェット未定義の AssetType | キャッシュせず即解放（明示オプトイン方式。バジェットを定義しない限り従来挙動） |
 | 公開 API | `IAssetManagement` に Content Directory 用の型付き Object / Scene / Prefab 入口を追加。既存 Addressables API の署名と既定挙動は維持 |
 | テレメトリ結合 | `AssetResidentCache.GetSnapshot()` をテレメトリ層がポーリング（配線は次パス）。AssetManagement にリアクティブ依存（R3）を持ち込まない判断 |
-| 配信 cache | transport の取得・検証・disk budget・known-good pin・物理削除は DIST が所有。`AssetResidentCache` のメモリ budget と混同しない |
+| 配信 cache | transport の取得・検証・disk budget・保持の記録（根・利用の順・予算）・物理削除は DIST が所有。`AssetResidentCache` のメモリ budget と混同しない |
 | 要求時解決 | `Runtime/ContentResolution/` の任意の層が、要求に対する候補の探索と由来の記録を持つ。`IAssetManagement` に member を足さず、所有と解放は既存の API のまま。この層を使わない AssetManagement と BuildSystem の単独利用は変わらない |
 
 ### Unity 6.6 Content Directories の実証済み境界
@@ -245,15 +245,16 @@ resolver も Scene も host も参照しない。以下は全て internal で、
     自分の単位と関係の無い単位の失敗を共有しうる（組ごとの all-or-nothing と直列の worker の制約）。供給の停止で終わった待ち手は停止を理由にした失敗を受ける。
   - **保護:** 取得の request の保護の key に、組の単位と登録済みの全ての単位を入れる。予算が足りなければ取得の失敗（`BudgetUnsatisfied`）で、要求は失敗する。登録済みの単位は gate の lease で、
     取得中の組は取得の保護と取得の lease で守る。それ以外（別の revision、選んでいない単位）は今の追い出しの規則のまま。
+  - **組の確認（S4-3c-3）:** 要求の組の取得（公開の `ContentUnitAcquisition.AcquireAsync` と供給の要求）は、最初の単位の前に 1 回、組が入るかを確かめる（store の internal の `CheckDemandFits`。自分の transaction で要求の確保と同じ片付けを走らせ、追い出さずに戻る）。組の bytes は下限で、正常に installed でない単位（receipt の digest と target が索引と合わない物を含む）の content の bytes と、公開の組の取得なら索引の写しの予約（同じ bytes の写しが在れば 0。その時はその写しが残る前提なので、回収できる量に写しを数えない）を、片付けの後の状態から数える。供給の要求は写しを置かないので索引を数えない。「使用量 + 下限 − 回収できる量 > 予算」なら何も消さずに組は `UnitFailed`（`Units` は空、理由に `BudgetUnsatisfied`、結果・供給の例外の `CapacityHolders` に容量の持ち主）で終わる。予約が 0（組が全て正常に installed）なら拒まない。確認を通った組が後の単位で失敗しても、それまでの単位の確保が消した entry は戻らない（cache は巻き戻さない。入った単位は installed のまま検証を通る）。
   - **先読み（S4-4b-6）:** 起動の後に、まだ要求されていない単位を cache へ取っておき、要求の時点の待ちから取得を除く。登録はしない（登録は今どおり要求の時点）。
     - 始める所: 起動（`AbstractApplicationInitializer`）が、Editor の初回 Scene の load に成功した後に、session が単位の列の時だけ internal の `ContentUnitStartup.StartPrefetch` を 1 回呼ぶ（初回 Scene が空なら呼ばない）。供給が無い・止まっている・既に始めた時は何もせず、投げない。上書きのある起動では、上書きの層を足した後に始まるので、対象は残りの単位だけになる。host に口は無く、先読みを止める設定も無い。
     - 対象と順: 先読みの仕事は 1 つの単位で、仕事を始める時点で未登録の、この Play でまだ試していない単位を索引の順（`index.Units` の順。祖先が先）に 1 つずつ選ぶ。worker は待ちの列に要求があれば要求の組を先に作り、要求が無い時だけ次の先読みの仕事を始める。走っている先読みの仕事は止めないので、要求が待たされるのは走っている 1 単位の取得の終わりまで。要求の単位が走っている先読みの単位でも合流しない（要求は次の組で installed を確かめて足す）。
     - 検証と失敗: 仕事の lease の中の検証は単位 1 つ（`InstalledRevisionVerifier.VerifyInsideLease`）。取得・検証・予算で失敗すると、その仕事の記録を `Failed` にして Warning の log を 1 行出し、以後の先読みを始めない。要求・session・起動は失敗させず、要求の組は今どおり自分で取得する。供給の停止は走っている仕事を要求の組と同じ token で取り消し、以後の仕事を始めない。停止の後に先読みの log は書かない。
-    - cache を消さない: 先読みの取得の容量の確保は追い出さない形で行い（`MakeRoom` の internal の引数）、予算に収まらなければ何も消さずに `BudgetUnsatisfied` で失敗する。片付けは staging と tombstone の段だけを行い、installed を変えない（壊れた対象に当たった先読みは隔離も取り直しもせずに諦め、続く要求の取得が直す。下の「壊れと片付け」）。
-    - 要求の確保の回収の順（供給の要求の組だけ。先読みの有無に関わらず効く）: (1) 投機中の entry（この Play の先読みが `Acquired` で入れ、まだ要求の取得に着いていない単位）を先に回収する。(2) session の前からある entry を今の policy の順（`installedUtc` → `ContentSet` → `Revision`）。(3) この session で要求が初めて取った entry を論理の取得順（供給の中の通し番号。時計を読まない）の小さい順。番号は要求の組の取得の結果の単位ごとに取得の順で付き、対象は `Acquired`（回収の後の取り直しを含む。前の番号は残さない）と、投機中だった単位の `AlreadyInstalled`（昇格）である。前からある entry の再利用では昇格も番号の更新もしない。組が途中で失敗しても、取得に着いた単位は番号を持って投機中から外れ、着いていない単位と着いて失敗した単位は投機中に残る。投機中の印と番号は供給の instance の memory にだけ持ち、receipt・pin・cache の file には書かない（物理の install の時刻は変えない）。要求の組の保護の列に投機中の単位を足さない。順の規則は `ContentEvictionPolicy.Select` の 1 か所にあり、順の列の既定は空で今の答えと同じ。非供給の経路（Play を押した時の取得、明示の `ContentCacheStore.Evict`、別の session）は変わらない。壁時計が逆行・同値の時、供給の要求の確保の答えは今の policy と違いうる（意図した変更）。
-    - 先読みが要求を悪くしない範囲: 先読みの失敗・停止は要求を失敗させない。先読みが済んだ単位の要求は取得元から取らずに（`AlreadyInstalled`）同じ答えを返す。先読みは installed の content を消さない。上の回収の順と投機中の印は、どの順序でも成り立つ。要求の確保が回収する entry と要求の成否が先読みの無い時と同じであることは、それまでの要求の確保が全て「確保の時に投機中の entry を全て回収できる（その組の保護の列に無く、削除の lease が取れる）」を満たす時に限って保証する。比べる相手は同じ session の同じ順の要求で、先読みの cache hit で省いた取得元からの取得は、先読みの無い時には同じ時点に正常に取れたと仮定する（予算・受け入れ・検証・登録の成功は仮定しない）。
-    - 保証しないこと（cache の保持の後続 S4-3c-3 の入力。S4-3c-2 の片付けと修理はこの範囲を変えていない）: 要求の組が投機中の単位を含むと、その単位は組の保護の列に入って回収できず、組の前の単位の確保が、先読みが無ければ要らなかった既存の entry を回収しうる。投機中の entry の削除の lease が取れない時、確保は代わりに既存の entry を回収しうる。その後の cache の中身と要求の成否は先読みの無い時と違いうる。組が途中で失敗した時の cache の片付けの規則は決めていない。同じ cache root を別の session・process が同時に使う時の成否（transaction の lock の `Busy`）と、停止の後の取消が installer に届くまでの file lock の窓（すぐ次の Play の取得の `Busy`）は、今どおり保証しない。
-  - **観測と検証用の口:** 供給は組と先読みの仕事ごとの記録（番号（組と先読みの仕事で共通の、始めた順）、種別 `Request` / `Prefetch`、単位の名前、受け渡しの物の最後の状態、区間に入った回数、区間の中の native の登録の呼び出しの回数、取った bytes、`AlreadyInstalled` だった単位の数、段の所要）を持つ。段の所要は同じ単調時計（既定は `Stopwatch`）の連続する時刻の差で、`queueMs`（要求の組だけ。最も早い要求を受けた時 → 組を始めた時）・`acquireMs`・`verifyMs`・`handoffMs`（要求の組だけ）・`appendWaitMs`・`sectionMs`・`totalMs` である。入らなかった段は値を持たず、届いた段の和は `totalMs` に等しい。組・仕事が `Succeeded` か `Failed` で終わった時に main thread で 1 行の log を出す（`[ContentUnits] supply batch=<番号> kind=<Request|Prefetch> units=<名前,…> state=<状態> deliveredBytes=<n> alreadyInstalled=<n> queueMs=… acquireMs=… verifyMs=… handoffMs=… appendWaitMs=… sectionMs=… totalMs=… registerCalls=<n>`。入らなかった段は `-`。`Failed` は Warning で末尾に `failure=<文>`（CR・LF は `
+    - cache を消さない: 先読みの取得（取得の意図 `Speculative`）の容量の確保は追い出さない形で行い、予算に収まらなければ何も消さずに `BudgetUnsatisfied` で失敗する。片付けは staging と tombstone の段だけを行い、installed を変えない（壊れた対象に当たった先読みは隔離も取り直しもせずに諦め、続く要求の取得が直す。下の「壊れと片付け」）。先読みが新しく入れた entry は、利用の記録に投機として残る（下の「保持の根と利用の順」）。
+    - 要求の確保の回収の順（S4-3c-3 で cache の記録に移した）: 供給は投機の印と取得の順を memory に持たない。要求の組の取得は取得の意図 `Demand`、先読みは `Speculative` で、回収の順と分類は cache root の利用の記録（`control/usage.json`）から読む（下の「保持の根と利用の順」）。要求の取得が着いた単位（新しく入れた・既に在った）は利用済みになり、新しい番号を持つ。先読みの取得が既に在る単位に着いても、分類と番号は変えない。組が途中で失敗しても、取得に着いた単位は利用済みになり、着いていない単位と着いて失敗した単位は投機のままである。要求の組の保護の列は、組の単位と登録済みの全ての単位（投機の単位も組の単位なら守る）。
+    - 先読みが要求を悪くしない範囲（S4-3c-3 で置き換えた）: (a) 先読みは installed の content を消さない。(b) 要求の確保は、投機の entry を、利用済み・根の entry より先に回収する（組の自分の単位を除く）。(c) 投機の entry の回収が拒まれた時（削除の lease が取れない）に代わりに消えうるのは、根でも使用中でもない entry だけである。(d) 先読みの失敗・停止は要求を失敗させない。先読みが済んだ単位の要求は取得元から取らずに（`AlreadyInstalled`）同じ答えを返す。先読みの無い時と回収する entry が同じであることは保証しない。組の確認と巻き戻さない規則は上の「組の確認」。
+    - 保証しないこと: 組が途中で失敗した時に、それまでの単位の確保が消した entry は戻らない（cache は巻き戻さない）。利用の記録の書き込みが失敗した単位は、取得に着いても投機のまま残り（結果の欄と供給の log の `usageRecord=failed`）、次に要求の取得が着いた時にやり直す。それまでの間、その単位は利用済みより先に回収されうる（起動に使った単位は起動の根が名指しして守る）。同じ cache root を別の session・process が同時に使う時の成否（transaction の lock の `Busy`）と、停止の後の取消が installer に届くまでの file lock の窓（すぐ次の Play の取得の `Busy`）は、今どおり保証しない。
+  - **観測と検証用の口:** 供給は組と先読みの仕事ごとの記録（番号（組と先読みの仕事で共通の、始めた順）、種別 `Request` / `Prefetch`、単位の名前、受け渡しの物の最後の状態、区間に入った回数、区間の中の native の登録の呼び出しの回数、取った bytes、`AlreadyInstalled` だった単位の数、段の所要）を持つ。段の所要は同じ単調時計（既定は `Stopwatch`）の連続する時刻の差で、`queueMs`（要求の組だけ。最も早い要求を受けた時 → 組を始めた時）・`acquireMs`・`verifyMs`・`handoffMs`（要求の組だけ）・`appendWaitMs`・`sectionMs`・`totalMs` である。入らなかった段は値を持たず、届いた段の和は `totalMs` に等しい。組・仕事が `Succeeded` か `Failed` で終わった時に main thread で 1 行の log を出す（`[ContentUnits] supply batch=<番号> kind=<Request|Prefetch> units=<名前,…> state=<状態> deliveredBytes=<n> alreadyInstalled=<n> queueMs=… acquireMs=… verifyMs=… handoffMs=… appendWaitMs=… sectionMs=… totalMs=… registerCalls=<n> usageRecord=<ok|failed|->`。`usageRecord` は取得が着いた単位の利用の記録の成否（1 つでも失敗なら `failed`、書いていなければ `-`）。入らなかった段は `-`。`Failed` は Warning で末尾に `failure=<文>`（CR・LF は `
 `・`
 ` の 2 文字に書き換え、1 行に保つ）。`Stopped`・`Abandoned` は書かない）。log は観測の土台で、値の解釈は利用者が行う。先読みの後も、要求の組の取得（installer は installed の単位の content も検証し直す）と lease の中の検証の所要は 0 にならない。取得と検証の後・main thread へ渡す前に
     test だけが設定する保留点（`InstallHoldForTest`。test の signal だけで抜け、停止では抜けない）があり、製品の配線は設定しない。
@@ -307,10 +308,48 @@ install は caller が明示した local NTFS cache の `staging` で全 file �
 timeout、404、切断、hash mismatch は active install にしない。同じ revision の異なる manifest は
 上書きしない。HTTP と local directory は同じ validation/install 経路を使い、Runtime は network から起動しない。
 
-disk cache の transaction は install、inspect、known-good pin、eviction、cleanup を同じ root 内で
+disk cache の transaction は install、inspect、保持の記録の書き込み、eviction、cleanup を同じ root 内で
 直列化する。budget は installed、staging、tombstone と単位の索引の写しと単位の記録の写し（`indexes/`。下の「単位の索引と取得」）の実 file bytes と新規 request の予約を数える。
-known-good、今回 request、利用 lease を持つ revision を強制削除しない。known-good は register/load 成功後に
-caller が明示的に昇格し、install 成功だけでは昇格しない。
+budget の値は、cache root の予算の記録（`control/budget.json`）が正常に読めればその値、無ければ呼び手が渡した値である（manifest の事前の判定も同じ値を使う）。
+記録を書くのは明示の `SetBudget(bytes)` だけで、Framework は自分では書かない。`Evict(target)` の `target` は明示の目標で、記録に依らない。
+根が守る entry、今回 request、利用 lease を持つ revision を強制削除しない。根は host が明示的に書き、install 成功だけでは根にならない。
+
+#### 保持の根と利用の順
+
+- **根:** 持ち主（host が渡す不透明な名前。SampleGame では checkout の project の root の path を正規化した文字列）は contentSet ごとに、
+  選択の根（`DeclareSelection(owner, contentSet, root?)`。null で外す）と起動の根（`MarkLaunched(owner, root, units)`）を 0〜1 件ずつ持つ。
+  根は contentSet・revision・digest（目的 build は manifest の digest、単位の revision は索引の digest）の組で、まだ cache に無い revision を指してよい。
+  `ReleaseOwner(owner)` はその持ち主の根を全て外す。根を書くたびに持ち主の最後の活動が今の時刻になり、期限（持ち主ごと。既定 14 日）を過ぎた根は守らない。
+  時計が最後の活動より前なら有効とし、未来の最後の活動は誰かが根の記録を書く時にその時刻へ丸める。期限の 2 倍を過ぎた持ち主は、次の書き込みで記録から落ちる。
+- **根が守る entry:** 有効な根の contentSet の entry のうち、名前が revision と同じで receipt の digest が根の digest と同じ物（目的 build）と、
+  名前が `<revision>.u.` で始まる物（単位。digest は照合しない）で、どちらも分類が投機でない物。起動の根が名指しした単位は分類に依らず守る。
+  根は確保の要求の contentSet に依らず効く。
+- **利用の記録:** entry ごとの分類（投機・利用済み）と利用の順（cache root に 1 つの通し番号。時計を読まない）を `control/usage.json` に持つ。
+  要求の取得が entry に着く（installer の公開、再利用、到着点の観測が正常と判定した時）たびに利用済みと新しい番号を書き、先読みの取得は新しく入れた時だけ
+  投機と番号を書く。`MarkLaunched` は名指しの単位と目的 build の entry を利用済みにして番号を進める。記録の無い entry は利用済み・番号 0 である。
+  行は receipt の `installedUtc` の印で entry と照合し、印の合わない行は読まない（取り直した entry は古い分類を引き継がない）。entry の回収・隔離は同じ
+  transaction でその行を消し、要求の確保は snapshot の後に installed に無い行と印の合わない行を落とす。取得の結果は記録の成否を internal の欄に持ち、
+  記録の書き込みの失敗は取得を失敗させない。
+- **回収の順:** 回収の候補（正常な entry から、根が守る entry・今回の対象・呼び手の保護の列を除いた物）を、投機（利用の順）→ 利用済み（利用の順）の順に、
+  同じ順の中は `installedUtc` → `ContentSet` → `Revision` で並べる（`ContentEvictionPolicy`）。先読みの確保と、根の記録が判定できない時は
+  候補を作らない（追い出しが要れば `BudgetUnsatisfied`）。利用の記録が判定できない時は、記録が無い時と同じに読む（全て利用済み・順 0 で、
+  順は `installedUtc` の順に落ちる。候補は作り、追い出しは起きる）。
+- **入るかの確認:** 新しい bytes を予約する確保は、片付けの後に「使用量 + 要求の bytes − 回収できる量 > 予算」なら何も消さずに `BudgetUnsatisfied` で失敗する。
+  回収できる量は候補の bytes に、installed の単位が全て候補である単位の revision の写し（索引と単位の記録）の bytes を足した値。`Evict`（要求 0）には掛けない。
+  `BudgetUnsatisfied` の失敗は `Data["CapacityHolders"]` と、取得の結果の `CapacityHolders` に容量の持ち主（根・今回の対象と保護・消せなかった物、contentSet、
+  名前、bytes、根の持ち主）を載せる。
+- **観測:** `Inspect` は entry ごとの分類・利用の順・最後の利用の時刻・根の持ち主と、根の列（期限と有効か）、予算の記録、回収できる量を返す。
+  記録が読めない時も投げず、その欄は「記録なし」の値になる。
+- **測った設定:** 根・利用の順・回収の順・入るかの確認・組の確認・記録の欠落と破損・予算の記録・観測は、一時 directory の EditMode の test
+  （Unity 6000.6.9f1、NTFS。時刻は store の internal の時計の口で進め、別の session は同じ cache root の新しい store と供給、利用の記録の書き込みの
+  失敗は別の handle が `FileShare.Read` で `usage.json` を開いたままにして置き換えだけを失敗させた物）で示した。誤った実装（根を確保の要求と同じ
+  contentSet でしか効かせない、単位の根を名前の完全一致で照合する、時計の逆行を期限切れと読む、入るかを確かめずに消してから失敗する、
+  入るかの確認の回収できる量に写しを数えない、記録の予算を使わない、など 45 件）を当てると、どれも名指しの test が落ちた。実機は SampleGame の
+  1 つの Editor で Play を 2 回押す case で、Play の成功の後に選択の根と起動の根が書かれ、別の contentSet の取得が容量を使っても Play に使った単位は
+  残って根の無い entry が回収され、取得元を止めた次の Play が同じ revision で入った（[CONTENT_DIRECTORY_BUILD_FACTS](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)
+  「保持の根が Play に使った単位を残す」）。この case の投機の単位は 0 件で（先読みが入れた単位に同じ Play の要求が着いた）、投機を先に回収する
+  ことは offline の test だけで示した。合間の回収の `Evict` は、Editor の起動の時点で cache が空だったので実機では走っていない（見送りの行だけ）。
+  別の Editor・古い版の OSM の process との競り、2 つ以上の持ち主、期限の実時間の経過、Player、HTTP の取得元、Domain Reload 有効の Play は測っていない。
 
 物理削除は exclusive delete lease を取得し、lease の下で root 包含、reparse point を含まないこと、名前、receipt（通常の追い出し）を
 確かめてから tombstone へ rename する。tombstone は登録できない置き場で、物理削除失敗時は残って使用量に数え続け、次の片付けの対象になる。
@@ -353,8 +392,10 @@ policy で、1 つの entry の判定は store の `ClassifyInstalledUnsafe` が
   不在の根拠にしない）、`Inspect` は投げずに `UsageComplete = false` と測れた分（下限）の `UsedBytes` を返す。不明の間、新しい
   bytes の予約は何も追い出さずに `UsageUnknown` で失敗し、予約の要らない再利用（`AlreadyInstalled`）と片付けの他の段は続く。
   `GarbageBytes` は staging・tombstone・確定した破損・写しのごみ・同定できない物の bytes。`control/` の下は容量の契約の外。
-- **保護の記録:** `known-good.json` の確定した破損は保護の意思を表さないので片付けが消す。判定できない・別の版の時は消さず、その回の
-  確保は全ての正常な entry を保護として扱い（追い出しが要れば `BudgetUnsatisfied`）、`MarkKnownGood` はその記録を書き換えずに失敗する。
+- **保持の記録:** `roots.json`・`usage.json`・`budget.json` の確定した破損は意思を表さないので片付けが消す（失っても host の入力から作り直せる写し）。
+  判定できない・別の版の `roots.json` の時は消さず、その回の確保は全ての正常な entry を保護として扱い（追い出しが要れば `BudgetUnsatisfied`）、
+  `DeclareSelection`・`MarkLaunched`・`ReleaseOwner` は記録を書き換えずに `RecordUnreadable` を返す。判定できない・別の版の `usage.json` の時は記録が
+  無い時と同じに読み（順は `installedUtc` の順に落ち、追い出しは起きる）、`budget.json` の時は渡された予算を使い、どちらも書き換えない（`SetBudget` は `RecordUnreadable`）。前の版の `known-good.json` は退役した名前として片付けが消す。
   記録が無いと読むのは `control/` の列挙に名前が無い時だけで、在るが属性の読めない記録と、列挙できない `control/` は判定できない物に倒す。
 - **明示の操作:** `Clear(token)` は使用中の entry を除いて installed（別の版を含む）・staging・tombstone・写しを全て消し（使用中の entry と
   その revision の写しは残す）、`Verify(token)` は全ての entry をそれ自身の receipt の digest で全 hash して確定した破損を隔離し、entry ごとに
@@ -573,7 +614,7 @@ LAN の取得元は `ContentOrigins.Http(id, baseUri)` である（下の「HTTP
 - **移動の再試行:** installer の staging → final の公開と、削除・隔離の tombstone への移動は、coordinator の公開と同じ
   `ContentStagingMove` の条件と上限（18 章 §4「選択済み content の Content Directory build」）で一時的な失敗を移し直す。移し直しの待ちの間も
   cache の lock は持ったままである。
-- **古い install を消しうる:** installer の容量の確保は、budget を超える時に今回の対象でも known-good でもない古い install を消す。
+- **古い install を消しうる:** installer の容量の確保は、budget を超える時に今回の対象でも根が守る entry でもない install を、上の「回収の順」で消す。
   取得は成功だけでなく、失敗や取消で終わっても、今まで Play が使っていた revision を消しうる。結果の `RemovedInstalls` は、調停が
   installer の呼び出しの前後で cache を読んだ観測の差（`<contentSet>/<revision>`）で、transaction の外で読むので他の操作の削除も
   入りうる（原因の帰属ではない）。staging の片付けの失敗は `Diagnostics` に載る。
@@ -783,7 +824,8 @@ loader が成功として返す record の候補の identity は、その handle
 - head の書き手は 1 つの取得元の root に同時に 1 つを前提にし、直列化しない。前提が破れても他の書き手の head は壊さない（後から書いた方が勝つ）が、置き換えの部分失敗の後に別の書き手が head を置いていた時は、前の head が backup の名前のまま残る（診断に path が出る）。
 - 取得の途中の script の compile（domain reload）: Framework の取得は reload を知らず、止めるのは呼び手の取消だけである。SampleGame の host の取得の操作は reload の直前に取り消し、worker の終わりを上限 5 秒まで待つ（[35 章](35-declared-play-path.md)「宣言からの Play 経路」の「script の reload の直前の取消」）。この上限は callback が main thread を返すまでの物で、**reload が始まるまでの上限（SLA）ではない**。取得の中には取消の token を見ない区間がある: 内容の検証（`ContentDeliveryFiles.VerifyTree` の hash）、容量の確保の追い出し（`EnsureCapacityUnsafe`）、最後の `MoveDirectory`、取得元の呼び出しを打ち切った後も続く thread（`ContentOriginCallScope`）。これらの区間の長さは測っておらず、5 秒を超えれば reload は worker が止まるまで待つ（利用者に見える freeze）。実機で見た切り所は content の 1 つ目の file の EOF の前（staging の書き込みの途中）と LAN の送信の途中の 2 種類だけで、各 1 回、worker は 12〜16 ms で止まり、lock は開け、`installed/` と `staging/` は空で、次の取得は `Acquired` だった。他の区間で reload に切られた時の cache の状態は測っていない。止めた後の取得は自動で再開しない。
 - Play に入った直後（初回 Scene の統合の間）の domain reload で、Content Directory の登録の解除が Unity の native で crash する（[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「製品の Play の入口を通した Play の中の reload（Editor、6000.6.9f1）」）。Framework の登録の解除の順は直しておらず、この窓に reload が来ない保証は無い。
-- cache の明示の操作の製品の呼び手（known-good の昇格、`Evict`・`Clear`・`Verify` の menu）は無い。追い出しの順は `installedUtc` の順のままで、保持の根・最終利用・合間の回収は無い。
+- cache の明示の操作の製品の呼び手（`Evict`・`Clear`・`Verify`・予算・根の解除の menu）と、entry が使用中かの表示は無い。根を書く製品の呼び手は SampleGame の host（35 章）だけで、Player の根の持ち主と回収の時点は無い。
+- 保持（S4-3c-3）で保証しないこと: 古い版の OSM の checkout が同じ cache root を使う時、その process は根を読まずに `installedUtc` の順で消す。head を追う取得の成功から選択の根を書くまでの窓に、別の process の確保が走りうる。取得も起動の成功も経ない利用（失敗で終わった Play、Play の外の登録）は利用の順を進めない。単位の根は revision の全ての単位を守る（使っていない単位も守りすぎる）。保持の記録を失った間・読めない間は、根と分類の無い答え（全てを保護、または候補なし）になる。利用の記録の書き込みに失敗した単位の昇格は次の到着まで遅れる（上の「先読み」）。同じ時刻の印での取り直しは別の個体と見分けられない（行を消す書き込みと公開の書き込みが続けて失敗し、時計の逆行で同じ印が出た時だけ）。
 - pin の出所は SampleGame の Editor の checkout ごとの pin の file だけで、pin を書く製品の口（VCS の adapter・CI）は無く、pin と checkout の対応の正しさは判定しない。遊べる Player の入口は pin を読まない（Player の base は Player の build に固定されている）。
 - Editor snapshot は Scene の要求にだけ答え、開いている Scene が参照する asset・prefab の手元の版を届けない。未要求の複製を要求まで load しないこと、snapshot の無い配線済みの Play で Unity が載せた同名の Scene を拒むことも無い。
 - game の code が `SceneManager` を直接呼んで載せた同名の Scene は扱わない。同じ identity を `SceneDirector` と loader の直接の呼び手が同時に持つ使い方は保証しない（台帳は identity ごとに 1 件で参照を数えないので、片方の unload がもう片方の Scene を離す）。`SceneDirector` の unload の Phase 2 と Phase 3 の間（`ExecuteAfterUnLoad` の `await`）に同じ identity を再び要求すると、Phase 3 の `ReleaseScene` が新しい entry を消しうる。directory の Scene も snapshot の Scene も同じである。

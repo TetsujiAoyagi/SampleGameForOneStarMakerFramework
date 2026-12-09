@@ -126,11 +126,15 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That(ContentCacheDamage.ClassifyRecord(1, false), Is.EqualTo(ContentCacheVerdict.Confirmed));
             Assert.That(ContentCacheDamage.ClassifyRecord(0, true), Is.EqualTo(ContentCacheVerdict.Confirmed));
             Assert.That(ContentCacheDamage.ClassifyRecord(2, false), Is.EqualTo(ContentCacheVerdict.Foreign));
-            Assert.That(ContentCacheDamage.ClassifyControlName("known-good.json"), Is.EqualTo(ContentControlFile.KnownGood));
+            // 保持の記録 3 つと、この版が退役させた名前（前の版の保護の記録）。知らない名前は別の版の物として消さない。
+            Assert.That(ContentCacheDamage.ClassifyControlName("roots.json"), Is.EqualTo(ContentControlFile.Roots));
+            Assert.That(ContentCacheDamage.ClassifyControlName("usage.json"), Is.EqualTo(ContentControlFile.Usage));
+            Assert.That(ContentCacheDamage.ClassifyControlName("budget.json"), Is.EqualTo(ContentControlFile.Budget));
+            Assert.That(ContentCacheDamage.ClassifyControlName("known-good.json"), Is.EqualTo(ContentControlFile.Retired));
             Assert.That(ContentCacheDamage.ClassifyControlName("last-sweep.json"), Is.EqualTo(ContentControlFile.LastSweep));
             Assert.That(ContentCacheDamage.ClassifyControlName("transaction.lock"), Is.EqualTo(ContentControlFile.Lock));
-            Assert.That(ContentCacheDamage.ClassifyControlName("known-good.json.0a.tmp"), Is.EqualTo(ContentControlFile.Temporary));
-            Assert.That(ContentCacheDamage.ClassifyControlName("roots.json"), Is.EqualTo(ContentControlFile.Foreign));
+            Assert.That(ContentCacheDamage.ClassifyControlName("roots.json.0a.tmp"), Is.EqualTo(ContentControlFile.Temporary));
+            Assert.That(ContentCacheDamage.ClassifyControlName("pins.json"), Is.EqualTo(ContentControlFile.Foreign));
         }
 
         private static string Describe(Exception failure)

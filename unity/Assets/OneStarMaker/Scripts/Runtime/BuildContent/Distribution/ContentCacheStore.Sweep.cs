@@ -214,7 +214,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             return garbage;
         }
 
-        // (5) control の下の確定した破損の記録と一時 file。判定できない・別の版の記録と、この版が知らない file は消さない。
+        // (5) control の下の確定した破損の記録、一時 file、この版が退役させた名前。判定できない・別の版の記録と、この版が知らない file は消さない。
         private void SweepControl(List<ContentDeleteResult> results)
         {
             var directory = Path.Combine(_root, "control");
@@ -227,7 +227,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 var remove = kind switch
                 {
                     ContentControlFile.Temporary => true,
-                    ContentControlFile.KnownGood => ReadPinFile().Verdict == ContentCacheVerdict.Confirmed,
+                    // この版が退役させた保護の記録（前の版の known-good.json）。製品の書き手が無かったので、失う保護の意思は無い。
+                    ContentControlFile.Retired => true,
+                    ContentControlFile.Roots => ReadRootsFile().Verdict == ContentCacheVerdict.Confirmed,
+                    ContentControlFile.Usage => ReadUsageFile().Verdict == ContentCacheVerdict.Confirmed,
+                    ContentControlFile.Budget => ReadBudgetFile().Verdict == ContentCacheVerdict.Confirmed,
                     ContentControlFile.LastSweep => ReadLastSweepFile().Verdict == ContentCacheVerdict.Confirmed,
                     _ => false,
                 };
@@ -327,6 +331,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     digest = again.Receipt?.manifestSha256 ?? string.Empty;
                 }
                 DeleteEntry(root, set, revision, digest);
+                // 隔離・明示の削除も、同じ transaction で利用の行を消す（取り直した entry に古い分類を渡さない）。
+                ForgetUsageRowUnsafe(set, revision);
                 return new ContentDeleteResult(ContentDeleteStatus.Deleted, revision, mode == ContentQuarantineMode.Explicit ? "Cleared." : "Quarantined.",
                     ContentCacheArea.Installed, set, relative);
             }
@@ -545,33 +551,21 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
         private (ContentCacheVerdict Verdict, ContentCacheSweepRecord? Value) ReadLastSweepFile()
         {
-            var directory = Path.Combine(_root, "control");
-            var path = Path.Combine(directory, ContentCacheDamage.LastSweepName);
-            switch (ControlRecordPresence(directory, ContentCacheDamage.LastSweepName))
-            {
-                case false: return (ContentCacheVerdict.Valid, null);
-                case null: return (ContentCacheVerdict.Undetermined, null);
-            }
-            SweepFile file;
-            try { file = ContentDeliveryFiles.ReadJson<SweepFile>(path); }
-            catch (Exception ex) when (ex is not OutOfMemoryException)
-            {
-                var vanished = false;
-                var failure = ContentCacheDamage.ClassifyFailure(ex,
-                    () => vanished = ContentCacheDamage.AbsentByListing(directory, ContentCacheDamage.LastSweepName));
-                return (vanished ? ContentCacheVerdict.Valid : failure, null);
-            }
+            var read = ReadControlRecord<SweepFile>(ContentCacheDamage.LastSweepName, x => x.version, x => ToSweepRecord(x) != null);
+            return (read.Verdict, read.Value == null ? null : ToSweepRecord(read.Value));
+        }
+
+        private static ContentCacheSweepRecord? ToSweepRecord(SweepFile file)
+        {
+            if (!DateTime.TryParse(file.utc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var utc) || file.results == null) return null;
             var results = new List<ContentDeleteResult>();
-            var valid = DateTime.TryParse(file.utc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var utc) && file.results != null;
-            if (valid)
-                foreach (var item in file.results!)
-                {
-                    if (item == null || !Enum.TryParse<ContentDeleteStatus>(item.status, out var status)
-                        || !Enum.TryParse<ContentCacheArea>(item.area, out var area)) { valid = false; break; }
-                    results.Add(new ContentDeleteResult(status, item.key ?? "", item.reason ?? "", area, item.contentSet ?? "", item.path ?? ""));
-                }
-            var verdict = ContentCacheDamage.ClassifyRecord(file.version, valid);
-            return (verdict, verdict == ContentCacheVerdict.Valid ? new ContentCacheSweepRecord(utc.ToUniversalTime(), results) : null);
+            foreach (var item in file.results)
+            {
+                if (item == null || !Enum.TryParse<ContentDeleteStatus>(item.status, out var status)
+                    || !Enum.TryParse<ContentCacheArea>(item.area, out var area)) return null;
+                results.Add(new ContentDeleteResult(status, item.key ?? "", item.reason ?? "", area, item.contentSet ?? "", item.path ?? ""));
+            }
+            return new ContentCacheSweepRecord(utc.ToUniversalTime(), results);
         }
 
         [Serializable]

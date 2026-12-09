@@ -163,10 +163,11 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             var goodPayload = Encoding.UTF8.GetBytes("known-good");
             var goodManifest = CreateManifest("good", goodPayload);
             var good = await InstallFromServer(goodManifest, Serialize(goodManifest), goodPayload);
-            store.MarkKnownGood(good);
+            Assert.That(store.DeclareSelection("owner", good.ContentSet, new ContentRetentionRoot(good.ContentSet, good.Revision, good.ManifestSha256)),
+                Is.EqualTo(ContentRootWriteStatus.Written));
 
             var goodBytesBefore = File.ReadAllBytes(Path.Combine(good.ContentPath, "payload.bin"));
-            var pinPath = Path.Combine(CacheRoot, "control", "known-good.json");
+            var pinPath = Path.Combine(CacheRoot, "control", "roots.json");
             var pinBefore = File.ReadAllBytes(pinPath);
             var nextPayload = Encoding.UTF8.GetBytes("next-revision");
             var badManifest = CreateManifest("next", nextPayload, sha256: new string('0', 64));
@@ -182,7 +183,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             var retryManifest = CreateManifest("next", nextPayload);
             var retry = await InstallFromServer(retryManifest, Serialize(retryManifest), nextPayload);
             Assert.That(File.ReadAllBytes(Path.Combine(retry.ContentPath, "payload.bin")), Is.EqualTo(nextPayload));
-            Assert.That(File.ReadAllBytes(pinPath), Is.EqualTo(pinBefore), "取得成功だけでは明示的な known-good 昇格を行わない。");
+            Assert.That(File.ReadAllBytes(pinPath), Is.EqualTo(pinBefore), "取得の成功だけでは根を書かない（根を書くのは host の宣言）。");
         }
 
         private async Task<ContentInstallResult> InstallFromServer(ContentTransportManifest manifest, byte[] manifestBytes, byte[] payload)

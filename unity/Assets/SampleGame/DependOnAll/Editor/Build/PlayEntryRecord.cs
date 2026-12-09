@@ -162,6 +162,11 @@ namespace SampleGame.DependOnAll.Editor.Build
             public string candidateSource = "";
             public string[] bootstrapUnits = Array.Empty<string>();
             /// <summary>
+            /// 選んだ候補の digest（単位なら索引の digest、目的 build なら install の manifest の digest）。起動の根の照合に使う。
+            /// 候補が無い・この欄の無い古い形の record では空で、起動の根を書かない。
+            /// </summary>
+            public string candidateDigest = "";
+            /// <summary>
             /// 単位の base に上書きを重ねた Play で置いた、上書きの層より前に登録する単位の key（<c>content:unitOverlayBaseUnits</c>）の値。
             /// 目的 build と上書きの無い Play では空。
             /// </summary>
@@ -381,17 +386,42 @@ namespace SampleGame.DependOnAll.Editor.Build
             Save(document);
         }
 
-        /// <summary>Edit mode に戻った。観測を閉じ、record は読めるまま残す。</summary>
-        internal static void StopObserving()
+        /// <summary>content の候補で入った Play の起動（起動の根の値）。</summary>
+        internal sealed class Launch
+        {
+            internal Launch(string contentSet, string revision, string digest, IReadOnlyList<string> bootstrapUnits)
+            { ContentSet = contentSet; Revision = revision; Digest = digest; BootstrapUnits = bootstrapUnits; }
+            internal string ContentSet { get; }
+            internal string Revision { get; }
+            internal string Digest { get; }
+            internal IReadOnlyList<string> BootstrapUnits { get; }
+        }
+
+        /// <summary>
+        /// 観測が終わった Play の起動の値: content の候補を選んだ Play の観測が <c>EnteredPlay</c> のまま閉じた時だけ返す（観測の窓の中の失敗は
+        /// 閉じるまで分からないので、観測中は返さない）。経路 Source・素通り・候補の digest の無い record は null。record は値を返すだけで cache を書かない。
+        /// </summary>
+        internal static Launch? LaunchOf(Document? document)
+        {
+            if (document == null || document.record.observing || document.record.state != nameof(PlayEntryState.EnteredPlay)) return null;
+            var record = document.record;
+            if (record.revision.Length == 0 || record.revision == Unknown || record.candidateDigest.Length == 0 || document.policy.runPurpose.Length == 0)
+                return null;
+            return new Launch(document.policy.runPurpose, record.revision, record.candidateDigest, record.bootstrapUnits.ToArray());
+        }
+
+        /// <summary>Edit mode に戻った。観測を閉じ、record は読めるまま残す。この呼び出しが観測を閉じた時は、起動の値（<see cref="LaunchOf"/>）を返す。</summary>
+        internal static Launch? StopObserving()
         {
             var document = Load();
-            if (document == null || !document.record.observing) return;
+            if (document == null || !document.record.observing) return null;
             // 起動が要求時解決の行に届かずに終わった Play でも、計画した上書きの登録の行が無ければ食い違いとして残す。
             if (ChecksOverlay(document) && document.record.overlayCheck.Length == 0 && document.policy.overlay.identity.Length != 0
                 && document.record.enteredPlayTime > 0)
                 MarkOverlayMismatch(document, "The overlay " + document.policy.overlay.identity + " was planned, but startup did not report registering it.");
             document.record.observing = false;
             Save(document);
+            return LaunchOf(document);
         }
 
         // 食い違いは起動の失敗として数える（最初の失敗が無ければこれを最初の失敗にする）。Warning で 1 回出す。
@@ -520,6 +550,9 @@ namespace SampleGame.DependOnAll.Editor.Build
                     indexSha256 = Chosen(facts, plan)?.IndexSha256 ?? "",
                     candidateSource = Chosen(facts, plan)?.Source ?? "",
                     bootstrapUnits = Chosen(facts, plan)?.BootstrapUnits.ToArray() ?? Array.Empty<string>(),
+                    candidateDigest = Chosen(facts, plan) is { } chosen
+                        ? chosen.Form == OneStarMaker.Runtime.BuildContent.Distribution.ContentRevisionForm.Units ? chosen.IndexSha256 : chosen.Install?.ManifestSha256 ?? ""
+                        : "",
                     overlayBaseUnits = plan.Overlay is { RegistersOverlay: true } ? plan.Overlay.UnitOverlayBaseUnits ?? "" : "",
                     variantProfileActive = facts?.HasVariantProfile ?? false,
                     observing = observing,

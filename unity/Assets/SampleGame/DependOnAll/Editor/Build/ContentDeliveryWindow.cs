@@ -25,9 +25,11 @@ namespace SampleGame.DependOnAll.Editor.Build
         private void OnEnable() => _settings = LoadSettings();
 
         /// <summary>窓の設定（cache root・disk budget）。検証 Play と From published directory も同じ設定を読む。</summary>
-        internal static Settings LoadSettings() =>
-            File.Exists(SettingsPath)
-                ? JsonUtility.FromJson<Settings>(File.ReadAllText(SettingsPath)) ?? new Settings()
+        internal static Settings LoadSettings() => LoadSettings(SettingsPath);
+
+        private static Settings LoadSettings(string path) =>
+            File.Exists(path)
+                ? JsonUtility.FromJson<Settings>(File.ReadAllText(path)) ?? new Settings()
                 : new Settings();
 
         private void OnDisable()
@@ -184,10 +186,16 @@ namespace SampleGame.DependOnAll.Editor.Build
                 _settings.preparedRevision, _settings.preparedSet, _settings.representation);
         }
 
-        private void Save()
+        private void Save() => Save(SettingsPath, _settings, new ContentRetentionPorts());
+
+        /// <summary>窓の保存（test は設定の file と store の口を差し替える）。</summary>
+        internal static void Save(string settingsPath, Settings settings, ContentRetentionPorts ports)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-            File.WriteAllText(SettingsPath, JsonUtility.ToJson(_settings, true));
+            var previous = LoadSettings(settingsPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);
+            File.WriteAllText(settingsPath, JsonUtility.ToJson(settings, true));
+            // 予算の欄を変えた保存だけが cache root の予算の記録を書く（他の欄だけの保存は、別の checkout が書いた値を上書きしない）。
+            ContentRetentionHost.SaveBudget(ports, VerifyPlayLauncher.ResolveCacheRoot(settings.cacheRoot), previous.budget, settings.budget);
         }
 
         [Serializable]

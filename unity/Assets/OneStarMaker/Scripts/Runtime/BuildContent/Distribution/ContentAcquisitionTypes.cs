@@ -72,22 +72,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public IReadOnlyList<string> ProtectedRevisions { get; }
 
         /// <summary>
-        /// 偽なら、この取得の install の容量の確保は installed の content を 1 つも追い出さず、予算に収まらなければ何も消さずに失敗する
-        /// （staging と tombstone の掃除は今どおり）。既定は真（今の振る舞い）。単位の供給の先読み（要求されていない取得）だけが偽を渡す。
+        /// 取得の意図。<see cref="ContentAcquisitionIntent.Speculative"/>（単位の供給の先読みだけが渡す）なら、この取得の install の容量の確保は
+        /// installed の content を 1 つも追い出さず、予算に収まらなければ何も消さずに失敗し（staging と tombstone の掃除は今どおり）、
+        /// 公開した entry は投機として記録される。既定は <see cref="ContentAcquisitionIntent.Demand"/>（要求の取得。着いた entry は利用済みになる）。
         /// </summary>
-        internal bool Evict { get; set; } = true;
-
-        /// <summary>
-        /// 追い出す時に、今の規則の候補より先に回収する revision（同じ contentSet の identity）。pin・今回の対象・<see cref="ProtectedRevisions"/>
-        /// は守る。既定は空（今の振る舞い）。単位の供給の要求の組が、同じ供給の先読みが新しく install した未登録の単位を渡す。
-        /// </summary>
-        internal IReadOnlyList<string> ReclaimFirstRevisions { get; set; } = Array.Empty<string>();
-
-        /// <summary>
-        /// 追い出す時の候補の順に使う論理の取得順の revision（同じ contentSet の identity。先頭が最も早い）。今の規則の候補のうち列の revision を、
-        /// 列に無い候補の後に列の順で並べる。既定は空（今の振る舞い）。単位の供給の要求の組が、この session で要求が初めて取った単位を渡す。
-        /// </summary>
-        internal IReadOnlyList<string> AcquireOrderRevisions { get; set; } = Array.Empty<string>();
+        internal ContentAcquisitionIntent Intent { get; set; } = ContentAcquisitionIntent.Demand;
     }
 
     /// <summary>取得の終わり方。取得の成否だけで、Play が使う revision は呼び手（host）が別に確かめる。</summary>
@@ -164,8 +153,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         internal ContentAcquisitionResult(ContentAcquisitionState state, string reason, ContentInstallResult? install, string? revision,
             string? manifestSha256, string? targetOriginId, string? bytesOriginId, ContentDigestAuthority? authority,
             IReadOnlyList<ContentAcquisitionAttempt> attempts, IReadOnlyList<string> removedInstalls, IReadOnlyList<string> diagnostics,
-            string? indexSha256 = null, bool repaired = false)
+            string? indexSha256 = null, bool repaired = false, IReadOnlyList<ContentCapacityHolder>? capacityHolders = null,
+            ContentUsageRecordOutcome usageRecord = ContentUsageRecordOutcome.None)
         {
+            CapacityHolders = capacityHolders ?? Array.Empty<ContentCapacityHolder>();
+            UsageRecord = usageRecord;
             Repaired = repaired;
             IndexSha256 = indexSha256;
             State = state;
@@ -209,5 +201,15 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// 登録はこの値を再検証の代わりにしない（予約の中で再検証する）。
         /// </summary>
         public bool Repaired { get; }
+        /// <summary>
+        /// 容量が足りずに失敗した時（cache の失敗が <see cref="ContentDeliveryFailureCode.BudgetUnsatisfied"/>）、容量を持っている entry と残る理由
+        /// （根・今回の対象と保護・消せなかった物）。それ以外は空。
+        /// </summary>
+        public IReadOnlyList<ContentCapacityHolder> CapacityHolders { get; }
+        /// <summary>
+        /// 取得が着いた entry の利用の記録の成否。<see cref="ContentUsageRecordOutcome.Failed"/> の時も取得の結果は変えない
+        /// （その entry は古い分類のまま、根が在っても投機なら守られない。次に要求の取得が着いた時にもう一度書く）。
+        /// </summary>
+        internal ContentUsageRecordOutcome UsageRecord { get; }
     }
 }

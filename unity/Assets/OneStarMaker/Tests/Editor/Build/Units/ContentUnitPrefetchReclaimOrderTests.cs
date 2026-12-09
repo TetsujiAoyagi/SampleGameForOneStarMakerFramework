@@ -18,8 +18,8 @@ using F = OneStarMaker.Tests.Editor.Build.Units.UnitRegistrationFixture;
 namespace OneStarMaker.Tests.Editor.Build.Units
 {
     /// <summary>
-    /// 要求の組の容量の確保の回収の順（論理の取得順）。この session で要求が初めて取った単位（普通の新しい取得と、先読みからの昇格）は、
-    /// 壁時計でなく要求の取得の順で、session の前からある entry の後に回収する。各場合を先読みなし（対照）と先読みありで同じ構成・同じ要求の順で流し、
+    /// 要求の組の容量の確保の回収の順。S4-3c-3 から、順は cache root の利用の記録（投機 → 利用済み、それぞれ利用の順。時計を読まない）で決まる。
+    /// 要求の取得が着いた単位（新しい取得、先読みからの昇格、既に在った単位の再利用）は新しい利用の順を持ち、着いていない単位より後に回収する。各場合を先読みなし（対照）と先読みありで同じ構成・同じ要求の順で流し、
     /// 要求の確保が消した単位（installed の前後の差）が両方の run で同じ、場合ごとの期待の単位であることを確かめる。
     /// 木は u3 に pair・u4・u5 を足した物（索引の順 common, boot, group, pair, u2, u3, u1, u4, u5）。予算は cache の file の大きさから数え、
     /// 空きの要る要求の両側の前提（何も消さなければ収まらず、その時の候補を指定の数だけ消せば収まる）を assert してから本題を確かめる。
@@ -95,7 +95,8 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             }, BootOnly, withPair: true);
         }
 
-        // ─── (iii) 前からあった単位は昇格させず、session の entry より前に回収する ───
+        // ─── (iii) 前からあった単位も、利用の順で並ぶ（S4-3c-3 で cache の利用の記録に移した）───
+        // pair は session の前からあるが、この session の要求（u4 の組）が group の後に着くので、利用の順は group より後ろになり、group が先に回収される。
 
         [TestCase(false)]
         [TestCase(true)]
@@ -122,18 +123,19 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 await FailAsync(h, "u1", "group,u1", alreadyInstalled: prefetch ? 1 : 0);
                 await FailAsync(h, "u4", "pair,u4", alreadyInstalled: 1);
 
-                Assert.That(await SucceedAsync(h, "u3"), Is.EqualTo(new[] { "pair" }), "(a)(c) 確保が消したのは前からあった pair だけ");
-                Aside(h, "group");
-                await SucceedAsync(h, "group", alreadyInstalled: 1);
+                Assert.That(await SucceedAsync(h, "u3"), Is.EqualTo(new[] { "group" }), "(a)(c) 確保が消したのは利用の順の古い group だけ");
+                AssertInstalled(h, "pair");
+                Aside(h, "pair");
+                await SucceedAsync(h, "pair", alreadyInstalled: 1);
             }, new[] { "pair" }, withPair: true);
         }
 
-        // ─── (iv) 既に順を持つ単位を、後の要求の AlreadyInstalled で付け直さない ───
+        // ─── (iv) 後の要求が既に在る単位に着くと（AlreadyInstalled）、利用の順が進む（S4-3c-3 の AC4 (a)。前は付け直さなかった）───
 
         [TestCase(false)]
         [TestCase(true)]
         [Timeout(TimeoutMs)]
-        public async Task ALaterReuse_DoesNotRenewTheOrder(bool prefetch)
+        public async Task ALaterReuse_RenewsTheOrder(bool prefetch)
         {
             var sizes = await InstalledSizesAsync();
             await H.WithAsync(async h =>
@@ -153,10 +155,10 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 Assert.That(pairBatch.DeliveredBytes, Is.EqualTo(F.PayloadBytes("pair")), "pair は新しく install した");
                 await FailAsync(h, "u1", "group,u1", alreadyInstalled: 1);
 
-                Assert.That(await SucceedAsync(h, "u3"), Is.EqualTo(new[] { "group" }), "(a)(c) 確保が消したのは group だけ");
-                AssertInstalled(h, "pair");
-                Aside(h, "pair");
-                await SucceedAsync(h, "pair", alreadyInstalled: 1);
+                Assert.That(await SucceedAsync(h, "u3"), Is.EqualTo(new[] { "pair" }), "(a)(c) group の順は後の要求で進んだので、確保が消したのは pair だけ");
+                AssertInstalled(h, "group");
+                Aside(h, "group");
+                await SucceedAsync(h, "group", alreadyInstalled: 1);
             }, BootOnly, withPair: true);
         }
 
@@ -257,6 +259,62 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 Aside(h, "u2");
                 await SucceedAsync(h, "u2", alreadyInstalled: 1);
             }, new[] { "u2" }, withPair: true);
+        }
+
+        // ─── S4-3c-3 の AC3 (a)(b): 前の session の先読みが入れた単位（投機）は、利用済みより先に回収する。根は投機を守らない ───
+
+        [Test, Timeout(TimeoutMs)]
+        public Task SpeculativeUnitOfAnEarlierSession_IsReclaimedBeforeUsedUnits() => EarlierSessionAsync(rooted: false);
+
+        [Test, Timeout(TimeoutMs)]
+        public Task RootDoesNotProtectSpeculativeUnits() => EarlierSessionAsync(rooted: true);
+
+        // session 1: u2 を要求で取り（利用済み）、その後に先読みが group を入れる（投機）。session 1 を止める。
+        // session 2（新しい store と供給）: 要求の組 {pair, u4} の確保が予算を超え、候補（u2・group）のどれか 1 つを消せば入る → group が消え、u2 が残る
+        // （install の時刻の古い順なら u2 が消える）。rooted では revision を根にしても同じ（根は投機を守らない。守れば候補が無く失敗する）。
+        private static async Task EarlierSessionAsync(bool rooted)
+        {
+            var sizes = await InstalledSizesAsync();
+            await H.WithAsync(async h =>
+            {
+                Aside(h, "pair", "u3", "u1", "u4", "u5");
+                h.Start(Bootstrap, budget: 1024 * 1024);
+                await SucceedAsync(h, "u2");
+                ContentUnitStartup.StartPrefetch(h.Session);
+                await h.Supply.WhenWorkerDoneAsync();
+                var group = h.Supply.Records.Single(x => x.Kind == ContentUnitSupplyBatchKind.Prefetch && x.Units[0] == "group");
+                Assert.That(group.State + ":" + (group.DeliveredBytes > 0), Is.EqualTo("Succeeded:True"), "前提: 先読みが group を新しく入れた");
+                await h.CloseAsync();
+
+                var entries = h.Fixture.Store.Inspect().Entries;
+                Assert.That(entries.Single(x => x.Revision == F.Identity("group")).Class, Is.EqualTo(ContentRetentionClass.Speculative), "前提: group は投機");
+                Assert.That(entries.Single(x => x.Revision == F.Identity("u2")).Class, Is.EqualTo(ContentRetentionClass.Used), "前提: u2 は利用済み");
+                Assert.That(entries.Single(x => x.Revision == F.Identity("u2")).InstalledUtc,
+                    Is.LessThanOrEqualTo(entries.Single(x => x.Revision == F.Identity("group")).InstalledUtc), "前提: install の時刻は u2 が古い");
+                if (rooted)
+                    Assert.That(h.Fixture.Store.DeclareSelection("owner", F.Set, new ContentRetentionRoot(F.Set, F.Revision, h.Fixture.IndexSha)),
+                        Is.EqualTo(ContentRootWriteStatus.Written));
+
+                Restore(h, "pair");
+                Restore(h, "u4");
+                long g = sizes["group"], u2 = sizes["u2"], need = sizes["pair"] + sizes["u4"];
+                var used = CacheBytes(h.Fixture);
+                var budget = used + need - Math.Min(g, u2);
+                Assert.That(used + need, Is.GreaterThan(budget), "前提: {pair, u4} は何も消さなければ収まらない");
+                Assert.That(used + need - Math.Min(g, u2), Is.LessThanOrEqualTo(budget), "前提: 候補のどれか 1 つを消せば収まる");
+                var next = H.For(h.Fixture);
+                try
+                {
+                    next.Start(Bootstrap, budget: budget);
+                    Assert.That(await SucceedAsync(next, "u4"), Is.EqualTo(new[] { "group" }), "(a) session 2 の確保が消したのは前の session の投機の group だけ");
+                    AssertInstalled(next, "u2");
+                }
+                finally
+                {
+                    await next.CloseAsync();
+                    next.DestroyTextures();
+                }
+            }, BootOnly, withPair: true);
         }
 
         // ─── 組み立て ───

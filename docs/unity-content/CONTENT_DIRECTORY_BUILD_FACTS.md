@@ -494,6 +494,22 @@ SampleGame の宣言 `spring-full` を製品の `SampleGameUnitReleaseBatch`（[
 
 測っていないもの（結果を変えうる）: 登録の後に file が消えた時、Player、HTTP の取得元、Domain Reload 有効の Play、要求の組の途中の修理の失敗、同じ cache root を使う別の process、別の PC・`Library`、繰り返し（3 run）。壊れの種類ごとの片付けと修理は offline の test だけで示した（13 章の「測った設定」）。
 
+## 保持の根が Play に使った単位を残す（Editor、6000.6.9f1）
+
+上の「壊れた単位を要求の取得が直す」と同じ宣言 `spring-full`・同じ製品の入口で、cache の保持の根と利用の順（[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「DIST transport と disk cache の境界」の「保持の根と利用の順」。host が根を書く時点は [35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「cache の保持の根」）を入れた head を測った（2026-12-10、S4-3c-3、PR #257、driver `tools/s43c3-cache-retention.ps1`、判定の run は `c-f1`・製品の tree は `94313b33`。Unity 6000.6.9f1、Enter Play Mode は Domain Reload 無効、batch の Unity と窓のある Editor を 1 つずつ、1 台の PC、取得元は手元の directory、空の cache から始め、pin の file は置かず、設定の予算は既定の 10 GiB）。単位の revision `R` を出し（F1）、空の cache から Play ボタンで季節に入って Play を止め（F2）、Editor の probe が別の contentSet `probe-filler` の詰め物の revision `X` を Framework の installer で入れ、予算の記録を `X` の後の使用量 + 詰め物の半分に置いて同じ大きさの `Y` を入れ（F3）、取得元の directory を退避し（F4）、同じ Editor でもう一度 Play ボタンを押して季節に入った（F5）。期待の集合は製品の分類でなく、Play record・Editor log の supply の行・file system から作った。
+
+- **根:** F2 の後の `control/roots.json` に、checkout の path を正規化した持ち主の名前で、revision `R`・digest が取得元の索引の SHA-256 の選択の根と起動の根が在った。起動の根の名指しは `common`・`OutGameScene`（Play record の bootstrap の単位と同じ）。予算の記録の種は設定の既定の 10737418240 だった。
+- **分類:** F2 が使った 4 単位（`common`・`OutGameScene`・`InGameScene`・`Season_Spring`）は全て利用済み（利用の順 5〜8）で、根の持ち主を持った。先読みが入れた `InGameScene`・`Season_Spring` には同じ Play の要求が着いたので、投機の単位は 0 件だった。
+- **回収:** 詰め物は 8 MiB（directory は 8389612 bytes）、`X` の後の使用量は 18652665 bytes、記録の予算は 22846969 bytes で、`X` は `R` の単位より後に入った。`Y` は `Acquired` で、前後の installed の差で消えたのは `X` だけ（`LastSweep` の削除は `Evicted (Used).` の 1 件で、差と同じ）、`R` の単位は全て残った。入れた時刻の順なら `R` の単位が `X` より先に消える。
+- **取得元なしの Play:** F5 は取得元の directory が無い状態で `EnteredPlay` になり、F2 と同じ経路・revision `R`・索引の digest で季節が Stable になった。要求の supply の行は 2 件（`InGameScene`・`Season_Spring`）で、どちらも `Succeeded`・`deliveredBytes=0`・`alreadyInstalled=1`・`usageRecord=ok` だった。run の全ての log に `usageRecord=failed` は無かった。
+- **予算の記録:** F5 の後も記録は 22846969 のままで、host は設定（10 GiB）と違っても記録を書き換えなかった。
+- **合間の回収:** 行は窓のある Editor の log に 1 回（Editor の起動の時点で cache が空なので `idle reclaim skipped: the cache root has no installed content.`）、F1 の batch の log に 0 回だった。
+- **終了:** 窓のある Editor は自然に終わった。F1 の batch は revision を出した後に既知の終了 stall に入り、外から止めた（[Harness README](../../tools/Harness/README.md) の既知の終了 stall）。
+
+同じ driver の動作確認の run（head `ca5afbaa`。判定の入力ではない）も同じ形だった（使用量と予算は 3 bytes 違い、投機の単位は 0 件、入口の行に記録と設定の違いの警告が出た）。
+
+測っていないもの（結果を変えうる）: 投機の単位が在る時の回収の順（offline の test だけ）、合間の回収の `Evict`、期限の実時間の経過、2 つ以上の checkout が同じ cache root を分け合う形、古い版の OSM の process、別の Editor の同時の取得、Player、HTTP の取得元、Domain Reload 有効の Play、別の PC・`Library`、繰り返し（判定と動作確認の 2 run）。
+
 ## 確かめていないこと
 
 - 増分 build cache の仕組みの全体（出力の file ごとの build instruction のハッシュで再利用を決め、Scene の鍵は Scene の file のバイトであることまでは、上の「製品の build 経路で作った上書きと、prefab を編集した後の差分 build」で trace から読み、Scene の `.meta` のバイトも鍵に入ることを「印の形と検知の鍵」で観察した。他の asset の種類の鍵、cache の置き場と寿命は確かめていない）。
