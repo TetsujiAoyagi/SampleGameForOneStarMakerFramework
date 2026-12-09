@@ -230,7 +230,7 @@ pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter '<run-tests.ps1 
 - **時間の上限:** `-MaxMinutes`（240）は停止の手順に入る前の見張りにだけ効く。超えたら何も止めずに exit 4。停止の手順に入った後は、`-CpuSampleSeconds`・`-StopConfirmSeconds`・`-PostStopSeconds` の分だけ上限を越えうる。
 - **出力:** `<OutputRoot>\watch-summary.json` と、標準出力の 1 行 `WATCH_SUMMARY <JSON>`。主な欄は `watchExit`・`watchReason`・`runDirectory`・`launcherExited`・`launcherExitCode`・`launcherState`・`runnerExitCode`・`xmlComplete`・`forcedStop`（Terminate を要求した）・`stopConfirmed`・`runnerExitedAfterStop`・`stallNote`・`stepPresent`・`stepReadError`・`stepStatus`・`stepExitCode`・`counts`・`compileErrors`・`stepFailure`・`nonPassedCases`（`Passed` でない test case の結果と完全名）・`unityAtStart`（開始の時に動いていた Unity）。runner の標準出力・標準エラーは `<OutputRoot>\runner-stdout.txt`・`runner-stderr.txt`。
 - **終了コード:** 0 は見張りが終わった事（runner が終わり step が読めた）で、test の合否ではない。test の失敗で終わった run も 0。2 は見張りの異常（launcher が runner を起動できない、runner が step を残さずに終わった、step が読めない、script の例外）。3 は止めるべき Unity を自分の run の物と確かめられなかった（何も止めていない）。4 は `-MaxMinutes` を超えた（何も止めていない）。5 は Terminate が成り立たなかった。6 は止めた後も runner が終わらない。
-- **読み方:** 合否の正式な判定は、従来どおり step と原証拠（XML・ログ）と下の停止規則で読む。summary は入口にすぎない。`forcedStop` が真の run、終わりを確かめられない run（exit 2〜6）、summary が無いか読めない run は、step が `passed`・exit 0 でも成功証拠にしない。強制で止めた事は `stall-note.json` を同じ証拠に入れて示す。
+- **読み方:** 合否の正式な判定は、従来どおり step と原証拠（XML・ログ）と下の停止規則で読む。summary は入口にすぎない。`forcedStop` が真の run、終わりを確かめられない run（exit 2〜6）、summary が無いか読めない run は、step が `passed`・exit 0 でも成功証拠にしない（`forcedStop` が真の run についての例外は、停止規則の節に書いた全回帰ゲートの 1 つだけ）。強制で止めた事は `stall-note.json` を同じ証拠に入れて示す。
 - **呼び手の handle:** script は redirect なし（ShellExecute）で launcher の pwsh を起こし、launcher が runner を子として起こして、runner の標準出力・標準エラーを process の単位で file へ向ける（`run-tests.ps1` は印を `[Console]::Out` へ書くので、pwsh の中の redirect では取れない）。runner の引数は Windows の規則で quote し、空白を含む path・filter を 1 つの引数に保つ。runner と Unity は呼び手の標準出力の handle を継承しないので、exit 3 で Unity が残っても、pipe で読む呼び手にも EOF が届く。summary の `launcherPid` はこの launcher、`runnerPid` は runner の pwsh（Unity の親）。
 - offline の test は `pwsh -NoProfile -File tools/Harness/tests/WatchUnityRun.Tests.ps1`。実 Unity を起こさず、停止の手順は process の読み取りと Terminate を差し替えて（identity の変化・Terminate の失敗・止まらない process）、見張りの全体は fake の runner と止まったままの子の pwsh で（自然終了・空白を含む引数・強制の停止・止めた後に終わらない runner・確かめられない子・pipe の EOF・XML の無い run・step の無い run と読めない run・空でない `-OutputRoot`）確かめる。
 
@@ -240,7 +240,7 @@ Unity 6000.6.0f1で、全EditModeの957件Passed・skip0・観測complete後にn
 
 製品・fixtureの寿命、native連携、観測/runner、Editor/Package環境を比較した限定調査では原因を確定できなかった。同じ実装・Editor・設定で行った正式再取得は、957件Passedと必須offline/auditの成功に加え、Unity/runner/Harnessの保持process handleがsignalになり、実exit0で自然終了した。native stallへの修復変更はなく、非再現を修復の因果証明とは扱わない。元の失敗run、dump、固定仕様・承認値はGit外の正規recordと原証拠に保持する。
 
-終了ログや `GetExitCodeProcess=0` だけでは終了完了と判断しない。この事象ではexitCode0でもprocess handleが未signalだった。正常終了の確認には保持handleのsignalと実終了コードを併用し、強制終了した取得は成功証拠にしない。
+終了ログや `GetExitCodeProcess=0` だけでは終了完了と判断しない。この事象ではexitCode0でもprocess handleが未signalだった。正常終了の確認には保持handleのsignalと実終了コードを併用し、強制終了した取得は成功証拠にしない。例外は1つだけで、全回帰ゲートの run は、XMLの完成の後に下の規則どおり止めた場合に限り通過にできる（条件は [osm-workflow の全回帰ゲート](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)。判定 C の証拠や他の gate には広げない）。
 
 **同じ事象の次回再開では、最初の1回だけ限定調査を行い、それ以上の原因調査を続けない。** 既存証拠との差分と同一症状かを確認し、追加取得が必要なら仮説・変更条件・観測・終了条件を先に記録して最大1回に限定する。同じ症状が続けば既知リスクとして受け入れ、追加dump、filter二分探索、無変更の全件run反復、別session/taskへの持越しで調査回数を増やさない。明示的な新しいユーザー指示なしに調査を再開しない。
 
