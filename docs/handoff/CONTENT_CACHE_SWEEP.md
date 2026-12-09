@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（Phase D 前の外部レビュー（PR #255 のコメント、2026-12-09）の差し戻し。C（2 回目）は GO、C' は阻害なしで完了していた。指摘 EX-1・EX-2 は §8）
+- status: `B` 完了（Phase D 前の外部レビュー（PR #255 のコメント、2026-12-09）の差し戻しの修正。EX-1・EX-2 と補足の 1 件を §6 の「差し戻しの修正（Phase D 前の外部レビュー）」で直した。C（2 回目）の GO と C' の阻害なしは `e35aad4a` に対する物）
 - branch: `claude/s4-3c-2-cache-sweep`
 - implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
-- implementation head commit: `e35aad4a`
+- implementation head commit: `04edc1a5`
 - A3 凍結記録: owner（root）が 2026-12-09 に凍結した。対象は revision 1（外部計画レビュー 2 巡目を反映した commit `b0e0f670` の本文。この凍結の記録だけを足した commit が凍結版）。根拠: 外部計画レビュー 2 巡目（PR #255）の「2 点を反映すれば A3 を凍結して Phase B へ進めてよい」と、その反映の後に凍結するという owner の会話での指示。未決事項はなし
 - risk: `high`（自動の削除の範囲と、失敗の時に拒否する契約（13 章の「破損 receipt は削除を止める」）を変える。公開 API を足す）
 - owner: root（依頼者）
@@ -19,17 +19,15 @@
 - evidence bundle の取得案内・状態: bundle 1（`d230385a` の判定 C の実行担当、evidence stage・local。判断担当が別 session の fetch（status passed、326 file）で必須の内容を閲覧できることを確かめた）の取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`。bundle 2（`e35aad4a` の判定 C（2 回目）の実行担当、取り直しの 3 run、evidence stage・local。作成した session の別 process の fetch で読み戻した。判定 C（2 回目）の判断担当が別 session の fetch（status passed、31 file）で必須の内容を閲覧できることを確かめた）の取得案内は同じ置き場の `evidence-guides/s4-3c-2/s43c2-judge-run2-evidence-guide.md`
 - C' blind bundle の取得案内・状態: 証拠の監査の bundle を判定 C（2 回目）の判断担当が生成した（evidence stage・local、399 file。作成した session の別 process の fetch（status passed）で読み戻した。証拠の監査の進行役が取得した。CLI の fetch は task の catalog の上限（`record-limit`）で `unconfirmed` になったが、fetch が残した ZIP の SHA-256 が取得案内の packageSha256 と一致し、展開した 399 file が manifest の hash と全件一致したので、その展開を監査の入力にした）。所見を含まない取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-cprime-audit-guide.md`
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の差し戻しの修正（Phase D 前の外部レビュー）。
-  - 次の作業: §8 の EX-1・EX-2 を、それぞれ先に反証の fixture で確かめる。fixture は製品の経路（`MakeRoom`・install・追い出し）を通し、`e35aad4a` の製品で赤になることを確かめてから直す。赤にならなければ製品を変えず、その観測を §6 に書く。
-    - EX-1: 置き場（`installed`・`staging`・`tombstone`・`indexes`）そのものの属性の読みを ACL で拒んだ fixture で、使用量が 0・完全と数えられ、上限を超える予約が通ることを確かめる。直すなら、在否を確かめられた時だけ `(0, true)` とし、不明なら `Complete=false` にする（新しい予約は `UsageUnknown`、正常な再利用は続ける）。IR1-1 の三値の判定を使えるなら使う。同じ入口を持つ `SafeList`・`Directories` が、不明な列挙を「単位なし」と読んで索引の写しを消す経路も同じ fixture の型で確かめ、成り立てば同じく直す。
-    - EX-2: `staging/`・`tombstone/` そのものを、cache の外の sentinel を持つ directory への junction にした fixture で、install が外へ書くこと、追い出しが installed を外へ移すことを確かめる。直すなら、書く置き場（staging・final・tombstone）の作成・rename の前に containment と祖先の reparse point を拒む（既存の `RejectReparseAncestors` を使う局所の修正）。関係の無い正常な entry の再利用は止めない。
-    - `RemoveRevisionIndexIfLastUnitUnsafe`（`ContentCacheStore.Units.cs:160`）が `SafeToDelete` を迂回する件は、同じ境界に揃えるか、後続の課題として §2 の決定記録と §6 に理由つきで書くかを決める。
-    - 足した test は §5 の表へ AC と一緒に足し、それぞれを殺す誤った実装の patch（P18 から。修正を戻す形でよい）を §5 の patch の表に足す。
-    - 修正の後に T1（§5 の起点 filter。修正箇所に絞ってよい）と `contract-audit` を流し、§6 に「差し戻しの修正（Phase D 前の外部レビュー）」の小節を足し、implementation head 欄を修正の commit に更新する。
-  - 読む範囲: §0〜§8。
-  - 必要な権限: Unity の EditMode の限定 run（起点 filter）。ACL・junction の fixture の作成（既存の fixture と同じく test の一時 directory の中）。push はしない（進行役が行う）。
-  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たれば止める。全 EditMode 回帰・P1〜P17 の再実行・判定の case E は取らない。範囲は EX-1・EX-2 と上の 1 件に限り、M1 など移送済みの指摘は扱わない。
-  - 引き渡さないもの: なし。
+  - 次の Phase・役割: レビュー（修正差分）→ 検証（判定 C）→ 証拠の監査。flow.md の「差し戻しの後は、指摘した担当が修正差分だけを確かめる」と「最終 head の成立」に従う。
+  - 次の作業:
+    - 修正差分 `e35aad4a..04edc1a5` のレビュー（EX-1・EX-2 を出した Phase D 前の外部レビューの担当が修正差分だけを読む。§6 の「差し戻しの修正（Phase D 前の外部レビュー）」と §2 の決定記録 R3 の追記・R4 を添える）。
+    - 判定 C: 取り直しの範囲を判断担当が決めて記録する（入力は §6 の同じ小節の「取り直しの範囲の入力」。製品の code が変わったので、全 EditMode 回帰・P1〜P17・実機の case E の再利用は、変更が届かないと説明できる範囲に限る）。P18〜P22（§5）は判定必須として当てる。
+    - 証拠の監査: 修正差分と取り直した証拠（`evidence/<taskId>/<n>` の tag の扱いは flow.md のとおり）。
+  - 読む範囲: §0〜§8（既定どおり）。
+  - 必要な権限: 判定 C は Unity の EditMode（全回帰と patch ごとの限定 run）と、取り直すなら実機の case E（検証用の checkout X）。
+  - 停止規則: レビューで新しい阻害の指摘が出れば Phase B へ戻す。判定 C は §2 の判定定義に従う。
+  - 引き渡さないもの: 証拠の監査（C'）に発見 C・判定 C の結論・指摘を渡さない。
   - 申し送り: task `s4-3c-2` の catalog は 1 MiB の上限に達している。この後の判定 C・証拠の監査の bundle は別の task id に置く。
 
 ## 1. 目的と対象外
@@ -216,7 +214,8 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 - 決定記録（Phase B の差し戻しの修正 1 巡目で記録。どれも合否を変えない読みの確定）:
   - R1（発見 C の §7）: AC14 の「結果の件数がその操作の返した結果の件数に等しい」は、`ContentDeleteResult` を返す操作（容量の確保・`Evict`・`Clear`）に当てる。`Verify` の `LastSweep.Results` は隔離と片付けの削除の結果（A1-10 が `Results` の型を `ContentDeleteResult` に固定したため。§6 の B 適応と同じ読み）。
   - R2（独立レビューの IR1-2 と §7 の未確認）: §2.1 の「分類できない物は判定できないに倒す」を、包まれていない例外にも当てる。`ContentCacheDamage.ClassifyFailure` が確定した破損にするのは、列挙で確かめた不在と、`ContentDeliveryException` の code（content の検証の段の不一致）だけで、包まれていない `FormatException`・`ArgumentException`・`InvalidDataException` は判定できない（構文の誤りを読んだ所は `InvalidManifest` に包んで投げるので、包みの無い物はどこで起きたか分からない）。1 つの entry の判定（`ClassifyInstalledUnsafe`）は型で選ばずに例外を捕まえてこの分類に渡す。
-  - R3（独立レビューの IR1-1）: `control/` の記録が「無い」と読むのは、§2.1 の「無い」の確定と同じく親の列挙に名前が無い時だけ。`File.Exists` の偽（権限が足りない、属性が読めない、directory）は不在の根拠にしない。列挙できない時は判定できない（`known-good.json` は I8 のとおり全ての正常な entry を保護する）。
+  - R3（独立レビューの IR1-1）: `control/` の記録が「無い」と読むのは、§2.1 の「無い」の確定と同じく親の列挙に名前が無い時だけ。`File.Exists` の偽（権限が足りない、属性が読めない、directory）は不在の根拠にしない。列挙できない時は判定できない（`known-good.json` は I8 のとおり全ての正常な entry を保護する）。 同じ読みを使用量の計測（§2.1 の「測れない使用量」）の置き場と部分木にも当てる（Phase D 前の外部レビューの EX-1。§6）。
+  - R4（Phase D 前の外部レビューの EX-2 の補足）: 最後の単位の追い出しが同じ transaction で消す写し（`RemoveRevisionIndexIfLastUnitUnsafe`）も、§2.1 の「削除の前の安全の確認」を通す（後続の課題へ送らず、同じ境界に揃える）。理由: 片付けの (4) が同じ写しを `DeleteLeftover`（`SafeToDelete`）で消すので、同じ物の削除の規則を 2 つ持たない。変更は局所で、成り立たない写しは残り、次の片付けの (4) が `Undetermined` で報告する（§2.1 の「reparse point を含む物は自動では消さない」）。合否は変わらない。
 - 本文へ転記した実装制約:
   - Unity 側の C# で `record` を使わない。新規・編集する `.cs` の先頭に `#nullable enable` を置く。
   - 破棄されうる `UnityEngine.Object` に `?.`・`??`・`is null` を使わない（このスライスの code は Unity の object を扱わない見込み）。
@@ -290,7 +289,7 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 | AC4 | `…ContentCacheSweepTests.HeldByAnotherProcess_IsReportedAndCountedThenSwept`、`…ContentCacheSweepTests.PhysicalDeleteFailure_IsCountedUntilNextSweep`、`…ContentCacheSweepTests.FailedSweepStage_DoesNotStopTheLaterStages`（(d) の段の例外。差し戻しの修正 2 巡目で足した） |
 | AC5 | `…ContentCacheMaintenanceTests.LeasedEntry_SurvivesSweepRepairClearAndVerify`（登録・読み・別の process の lease × T6・T7・T8）、`…ContentCacheSweepTests.JudgementChangedUnderLease_IsNotQuarantined`、`…ContentCacheRepairTests.RepairReleasesTheReadLeaseBeforeDeleting` |
 | AC6 | `…ContentCacheRepairTests.RepairedEntry_ChangedByte_IsRejectedByValidation`、`OneStarMaker.Tests.Editor.Build.Units.ContentUnitSessionTests.RepairedUnitChangedBeforeRegistration_IsRejectedBeforeNativeRegistration`、`…ContentUnitSessionTests.MismatchedIndexCopyOrReceipt_IsRejectedBeforeNativeRegistration`（既存）、`…ContentCacheRepairTests.ValidateInstalled_HashesOnceAndRejectsAChangedByte` |
-| AC7 | `…ContentCacheSweepTests.TransientReadFailure_KeepsTheEntry`（receipt・transport・content の各 file）、`…ContentCacheSweepTests.ReparsePoint_KeepsTheEntry`、`…ContentCacheSweepTests.ForeignReceipt_KeepsTheEntryUntilClear`（`control/` の未知の file を含む）、`…ContentCacheDamageTests.WrappedAndUnknownFailures_AreUndetermined`、`…ContentCacheSweepTests.OtherEntryJunction_IsNotFollowedAndUsageIsComplete`、`…ContentCacheSweepTests.JunctionEntry_IsNeverAnEvictionCandidate`、`…ContentCacheSweepTests.OtherEntryUnlistable_UsageUnknownBlocksOnlyNewReservations`、`…ContentCacheSweepTests.UnknownFailureType_StaysInTheEntryJudgement`、`…ContentCacheSweepTests.UnknownFailureTypeInTheTree_IsUndetermined`（この 2 件は差し戻しの修正 1 巡目で足した。AC7 (e) の「表に無い例外型」を製品の経路で） |
+| AC7 | `…ContentCacheSweepTests.TransientReadFailure_KeepsTheEntry`（receipt・transport・content の各 file）、`…ContentCacheSweepTests.ReparsePoint_KeepsTheEntry`、`…ContentCacheSweepTests.ForeignReceipt_KeepsTheEntryUntilClear`（`control/` の未知の file を含む）、`…ContentCacheDamageTests.WrappedAndUnknownFailures_AreUndetermined`、`…ContentCacheSweepTests.OtherEntryJunction_IsNotFollowedAndUsageIsComplete`、`…ContentCacheSweepTests.JunctionEntry_IsNeverAnEvictionCandidate`、`…ContentCacheSweepTests.OtherEntryUnlistable_UsageUnknownBlocksOnlyNewReservations`、`…ContentCacheSweepTests.UnknownFailureType_StaysInTheEntryJudgement`、`…ContentCacheSweepTests.UnknownFailureTypeInTheTree_IsUndetermined`（この 2 件は差し戻しの修正 1 巡目で足した。AC7 (e) の「表に無い例外型」を製品の経路で）、`…ContentCachePlaceTests.HiddenManagedArea_IsNotCountedAsEmpty`（`tombstone`・`indexes`）、`…ContentCachePlaceTests.HiddenInstalledSet_KeepsTheIndexCopies`、`…ContentCachePlaceTests.JunctionWritePlace_IsNotWrittenThrough`（`staging`・`installed`）、`…ContentCachePlaceTests.JunctionTombstonePlace_DoesNotMoveInstalledOut`、`…ContentCachePlaceTests.CopiesBehindAJunction_AreNotDeletedWithTheLastUnit`（この 5 件は Phase D 前の外部レビューの差し戻しの修正で足した。AC7 (d) の junction と列挙の拒否を、entry の中ではなく置き場そのものに当てる。I6 と書き込みの境界） |
 | AC8 | `…ContentCacheRepairTests.IdentityCollision_IsNotReplaced`（正しい entry と payload の壊れた entry × 調停の経路と installer の直接の呼び出し） |
 | AC9 | `OneStarMaker.Tests.Editor.Build.Units.ContentUnitPrefetchTests.Prefetch_DoesNotRepairAndTheRequestDoes`、`…ContentCacheRepairTests.EvictFalse_ChangesNoInstalledEntry`、`…ContentCacheRepairTests.EvictFalse_EndsAtTheArrivalWithoutReachingTheOrigin`（T5〜T9）、`…ContentAcquisitionRulesTests.Arrival`（既存。`ConfirmedCorrupt` と `evict` 偽の TestCase）（この 2 件は差し戻しの修正 2 巡目で足した。I5 の経路 (b) を調停の段で） |
 | AC10 | `…ContentCacheSweepTests.CrashCut_IsConvergedByNextSweep`（I7 の切れ目の TestCase） |
@@ -300,7 +299,7 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 | AC14 | `…ContentCacheSweepTests.LastSweep_IsRecordedAndNeverFailsTheOperation` |
 | AC15 | `…ContentCacheSweepTests.UnreadableKnownGood_ProtectsEveryValidEntry`、`…ContentCacheSweepTests.UnreadableKnownGood_IsNotOverwrittenByMarkKnownGood`、`…ContentCacheSweepTests.HiddenKnownGood_ProtectsEveryValidEntryAndIsNotOverwritten`（差し戻しの修正 1 巡目で足した。在るが `File.Exists` に見えない記録） |
 
-- 判定 C が当てる誤った実装の patch（それぞれ名指しの test が赤になることを確かめる。patch は判定 C が凍結版の本文から書く）: (P1) `ContentCacheDamage` が全ての `IoFailure` を `Confirmed` にする → AC7。(P2) 隔離の lease を receipt の値で作る → AC5。(P3) installer の修理を receipt の digest を見ずに再検証の失敗全般に掛ける → AC8。(P4) `ForArrival` が `Evict` を見ない → AC9。(P5) sweep が tombstone へ rename した時点の bytes を `GarbageBytes` から引く → AC4。(P6) `ValidateInstalled` が `VerifyTree` を呼ばない → AC6。(P7) sweep の (1) を印の在る staging だけにする → AC1・AC3（T2）。(P8) `RejectRequestedTombstone` を残す → AC2（T3・T4）。(P9) reparse point を `Confirmed` にする → AC7。(P10) inner を辿らず、包んだ側の code だけで分類する → AC7。(P11) sweep の 1 つの段の例外で残りの段を止める → AC4。(P12) sweep が今回の取得と関係の無い正常な entry も隔離する → AC1・AC3。(P13) 判定できない `known-good.json` を空の保護として扱う → AC15。(P14) 測れない部分木を 0 bytes と数える → AC7 (d)。(P15) `Clear` が削除の lease を取らずに消す → AC5。(P16) 判定の順で木を期待の digest との比較より先に見て、payload の壊れた別 digest の entry を破損として置き換える → AC8 (b)。(P17) 通常の追い出しが計測の walk だけを見て、reparse point を含む entry を消す → AC7 (d)。P1〜P17 は全て判定必須で、参考の patch は無い。
+- 判定 C が当てる誤った実装の patch（それぞれ名指しの test が赤になることを確かめる。patch は判定 C が凍結版の本文から書く）: (P1) `ContentCacheDamage` が全ての `IoFailure` を `Confirmed` にする → AC7。(P2) 隔離の lease を receipt の値で作る → AC5。(P3) installer の修理を receipt の digest を見ずに再検証の失敗全般に掛ける → AC8。(P4) `ForArrival` が `Evict` を見ない → AC9。(P5) sweep が tombstone へ rename した時点の bytes を `GarbageBytes` から引く → AC4。(P6) `ValidateInstalled` が `VerifyTree` を呼ばない → AC6。(P7) sweep の (1) を印の在る staging だけにする → AC1・AC3（T2）。(P8) `RejectRequestedTombstone` を残す → AC2（T3・T4）。(P9) reparse point を `Confirmed` にする → AC7。(P10) inner を辿らず、包んだ側の code だけで分類する → AC7。(P11) sweep の 1 つの段の例外で残りの段を止める → AC4。(P12) sweep が今回の取得と関係の無い正常な entry も隔離する → AC1・AC3。(P13) 判定できない `known-good.json` を空の保護として扱う → AC15。(P14) 測れない部分木を 0 bytes と数える → AC7 (d)。(P15) `Clear` が削除の lease を取らずに消す → AC5。(P16) 判定の順で木を期待の digest との比較より先に見て、payload の壊れた別 digest の entry を破損として置き換える → AC8 (b)。(P17) 通常の追い出しが計測の walk だけを見て、reparse point を含む entry を消す → AC7 (d)。(P18) 計測が `Exists` の偽を「無い」と読み、在るが属性の読めない置き場を 0 bytes・完全と数える → AC7 (d)（`HiddenManagedArea_IsNotCountedAsEmpty`）。(P19) installer が staging の置き場の確認（`RequireWritablePlace(staging)`）をしない → AC7 (d)（`JunctionWritePlace_IsNotWrittenThrough("staging")`）。(P20) installer が final の置き場の確認をしない → 同（`("installed")`）。(P21) `DeleteEntry` が tombstone の置き場の確認をしない → AC7 (d)（`JunctionTombstonePlace_DoesNotMoveInstalledOut`）。(P22) `RemoveRevisionIndexIfLastUnitUnsafe` が削除の前の安全の確認を通さずに写しを消す → AC7 (d)（`CopiesBehindAJunction_AreNotDeletedWithTheLastUnit`）。P18〜P22 は Phase D 前の外部レビューの差し戻しの修正で足した（それぞれ修正の 1 か所を戻す形）。P1〜P22 は全て判定必須で、参考の patch は無い。
 - 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.BuildContent.Distribution.ContentCache|OneStarMaker.Tests.BuildContent.Distribution.ContentInstallerTests|OneStarMaker.Tests.BuildContent.Distribution.ContentDeliveryFailureMatrixTests|OneStarMaker.Tests.BuildContent.Distribution.ContentAcquisition|OneStarMaker.Tests.BuildContent.Distribution.ContentOriginGuardTests|OneStarMaker.Tests.BuildContent.Distribution.ContentUnit|OneStarMaker.Tests.BuildContent.ContentRevisionGateTests|OneStarMaker.Tests.Editor.Build.Units.ContentUnitPrefetch|OneStarMaker.Tests.Editor.Build.Units.ContentUnitDemandTests|OneStarMaker.Tests.Editor.Build.Units.ContentUnitSessionTests|SampleGame.Tests.Editor.Build.PlayEntryCandidatesTests|SampleGame.Tests.Editor.Build.PlayEntryAcquisitionTransactionTests`。変えた型・member を参照する既存の test を検索で足してよい（C も根拠付きで変えてよい。受け入れ条件の追加ではない）。T1 の Unity 実行は、この filter を A3 で凍結するので Phase B が流してよい。
 - 判定必須テスト: 全 EditMode 回帰（XML の failed 0、root の result `Passed`）、§5 の表の test が全て XML に在って `Passed`、誤った実装の patch P1〜P17 での名指しの test の赤（patch ごとに限定の filter。赤にならない patch がある AC は示されていない）、実機の case E。
 - 全 EditMode 回帰の適用除外: なし
@@ -461,6 +460,30 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 - Unity の実行: 3 回、合計 7.3 分。
 - 担当・モデル: Anthropic、Claude Opus 5.5（B と同じ系列の別 session）。
 
+### 差し戻しの修正（Phase D 前の外部レビュー）
+
+- 対象: Phase D 前の外部レビュー（PR #255 のコメント、§8 の EX-1・EX-2 と補足の `RemoveRevisionIndexIfLastUnitUnsafe`）。前の implementation head `e35aad4a` → `04edc1a5`。M1 など移送済みの指摘は扱っていない。新しい事実の分類は B 適応（凍結した §2.1 の「測れない使用量」「削除の前の安全の確認」と 13 章の reparse point の契約を、置き場の単位でも成り立たせる不具合の修正。公開 API・状態・asmdef・責務配置は変えていない。`RequireWritablePlace` は store の internal の関数）。
+- 反証の fixture（新しい file `ContentCachePlaceTests`。既存の `ContentCacheFixture` の ACL の Deny と junction を使い、fixture は変えていない）を先に `e35aad4a` の製品で流した（製品の 3 file を HEAD に戻した tree）:
+  - EX-1（成り立った）: `HiddenManagedArea_IsNotCountedAsEmpty`（`tombstone`・`indexes`）。置き場に 200000 bytes を置き、置き場の属性の読み（RA）と cache root の列挙を Deny にすると `File.Exists`・`Directory.Exists` がともに偽（前提を assert）。`e35aad4a` では `Inspect().UsageComplete` が真（2 case とも赤）で、置き場の bytes を数えれば超える予算の取得が通る経路に在った。
+  - EX-1 の続き `SafeList`・`Directories`（成り立たなかった）: `HiddenInstalledSet_KeepsTheIndexCopies`（`installed/<set>` を同じ形で隠し、片付けの (4) を当てる）は `e35aad4a` で Passed。`Directories` は `Directory.Exists` の前に `RejectReparseAncestors` が置き場の属性を読み、拒まれると `UnauthorizedAccessException` を投げるので、`IndexGarbage` の catch が写しを残す。`SafeList` の「無い → 空」は削除に届かない（片付けの (4) の索引の set と `.units` の列挙と `Inspect` の報告だけ）。この 2 つは製品を変えていない。test は守りとして残す（殺す patch は置かない）。
+  - EX-2（成り立った）: `JunctionWritePlace_IsNotWrittenThrough("installed")`（`installed/<set>` が外の directory への junction）は `e35aad4a` で install が rename で外へ entry を公開した（赤）。`("staging")` は 1 回目の run で Passed だった: install は junction の先へ staging を書いたが、`VerifyTree` の `RejectReparseAncestors` が祖先の junction を拒んで失敗し、失敗の片付けが外の staging を消したので、rename の前後だけを見る観測では外へ書いた事実が残らなかった。test に `VerifyTreeObserved` での観測を足した 2 回目の run で赤（外に staging が在る）。`JunctionTombstonePlace_DoesNotMoveInstalledOut`（`tombstone/` が junction、片付けの (3) の隔離と通常の追い出し）は赤で、installed の 2 つの entry が `tombstone/<guid>/revision`（junction の先）へ移された。
+  - 補足の `RemoveRevisionIndexIfLastUnitUnsafe`: `CopiesBehindAJunction_AreNotDeletedWithTheLastUnit`（`<revision>.units` が junction）は `e35aad4a` で「reparse point の写しは自動では消さない」の assert だけが赤だった。Unity の Mono の `Directory.Delete(junction, true)` は link だけを消し、先の sentinel は残った（外の bytes は失っていない）。同じ写しを片付けの (4) は `SafeToDelete` で消すので、§2 の決定記録 R4 のとおり同じ境界に揃えた。
+- 修正（`04edc1a5`）:
+  - `Measure`（`ContentCacheStore.Sweep.cs`）: `File.Exists`・`Directory.Exists` がともに偽の時、親の列挙で名前が無いと確かめた時だけ `(0, true)`、確かめられない時は `(0, false)`（新しい `ConfirmedAbsent`。`ContentCacheDamage.AbsentByListing` を使う。§2 の決定記録 R3 の読みを計測へ当てた）。在るが見えない置き場で、新しい予約は `UsageUnknown`、正常な entry の再利用は `AlreadyInstalled` のまま（同じ test が確かめる）。
+  - 書く置き場の確認 `RequireWritablePlace`（store の internal。root の包含と、既存の `RejectReparseAncestors` で cache root から書き先までの reparse point を拒む）を、installer の staging と final（容量の確保の前。成り立たなければ何も追い出さず・何も作らずに失敗）と、`DeleteEntry` の tombstone（作成と rename の前。隔離・追い出しの結果は `DeleteFailed` で entry は installed に残る）で呼ぶ。関係の無い正常な entry の再利用は止めない（`("staging")` の case が `AlreadyInstalled` を確かめる）。
+  - `RemoveRevisionIndexIfLastUnitUnsafe`: 索引の写しと単位の記録の写しを `SafeToDelete` が通った時だけ消す（R4）。
+  - 13 章の「壊れと片付け」の隔離と使用量の段に、書き込みの側の確認と、写しの削除の確認、「無い」を親の列挙で確かめることを足した。
+- 足した test と patch: §5 の表の AC7 の行に 5 件、patch の表に P18〜P22。
+- T1 と patch の run（原記録は B の worktree の `TestResults/ex-*`、git 管理外。どれも `tools/Harness/watch-unity-run.ps1` 越し、強制の停止なし、compile error 0。B の観測なので判定の入力にしない）:
+  - 反証 1（`e35aad4a` の製品、`ContentCachePlaceTests`）: 7 件、Passed 2（`("staging")`・`HiddenInstalledSet_…`）・失敗 5。1.87 分。
+  - 反証 2（同じ製品、`JunctionWritePlace` の 2 case。観測を足した test）: 2 件とも失敗。0.72 分。
+  - T1（`04edc1a5` の tree、§5 の起点 filter の全体）: 585 件全て Passed、step `passed`・exit 0。16.57 分。
+  - P18〜P22（`04edc1a5` に 1 つずつ当て、`ContentCachePlaceTests` の 7 件を流し、`git checkout` で戻して製品の tree が clean なことを確かめた。patch は `TestResults/ex-P18.patch`〜`ex-P22.patch`）: 赤は P18 が `HiddenManagedArea_…` の 2 case、P19 が `JunctionWritePlace_…("staging")`、P20 が `("installed")`、P21 が `JunctionTombstonePlace_…`、P22 が `CopiesBehindAJunction_…` で、それぞれ名指しの test だけが失敗、他は Passed。各 0.75〜0.77 分。
+- 機械検査: `pwsh tools/contract-audit.ps1`（errors 0、warnings 0）、`pwsh tools/docs-audit.ps1`（errors 0、警告 4 は既存の HANDOFF の検査 3）。
+- 取り直しの範囲の入力（判断は判定 C）: 製品の変更は計測（`Measure`。容量の確保・`Inspect` の全ての経路）、installer の容量の確保の前、`DeleteEntry`（隔離・追い出し・`Clear`）、最後の単位の追い出しの写しの削除に届く。T1 の起点 filter は通ったが、全 EditMode 回帰・P1〜P17・実機の case E はこの head で取っていない（停止規則のとおり）。
+- Unity の実行: 8 回、合計 22.9 分。
+- 担当・モデル: Anthropic、Claude Opus 5.5（B と同じ系列の別 session）。
+
 ## 7. Phase C
 
 - 種別: 発見 C（構造・契約のレビュー）、1 回目。対象 implementation base / head `1c4a4c86` / `53166a2a`（引き継いだ記録 commit `b518fef1`、照合は一致）。巡ごとの所見の全文は PR のコメント。
@@ -596,7 +619,7 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
   - IR1-2（I3、§2.1「分類できない物は判定できないに倒す」、AC7 (e)）: 判定の catch（`ContentCacheStore.Sweep.cs:253`〜`:295`）は `ContentDeliveryException`・`IOException`・`UnauthorizedAccessException` だけを捕まえ、`ReadJson`（`ContentDeliveryFiles.cs:112`〜`:120`）と `Execute`（`ContentCacheStore.cs:226`〜`:239`）も他の型を通すので、表に無い型の例外が entry の判定を越えて cache 全体の操作を失敗させる。`ContentCacheDamageTests` は分類の helper だけを見ている。
 - Phase D 前の外部レビュー（PR #255 のコメント、2026-12-09、implementation `e35aad4a` の静的な読み。C・C' の証拠が偽という指摘ではなく、その入力に無かった境界）。進行役が code で成り立つことを確かめ、Phase B へ差し戻した:
   - EX-1（I6）: `Measure`（`ContentCacheStore.Sweep.cs:428`〜`:434`）は `File.Exists` と `Directory.Exists` がともに偽なら `(0, true)` を返す。置き場そのものの属性の読みが拒まれると、在る bytes を 0・完全と数え、`MakeRoom` が上限を超える予約を通しうる（IR1-1 と同じ形）。`SafeList`・`Directories` の同じ入口も確かめる。
-  - EX-2（base からの退行）: base（`1c4a4c86`）の `MeasureTree` は置き場の reparse point を拒んで投げていたが、今の `Measure` は置き場そのものの reparse point を `(0, true)` とする。その後 installer（`ContentInstaller.cs:107`〜）と `DeleteEntry`（`Sweep.cs:342`〜）は書き先の祖先を確かめずに `staging/<guid>`・`tombstone/<guid>` を作るので、junction の置き場を通して cache の外へ書きうる。補足: `RemoveRevisionIndexIfLastUnitUnsafe` が `SafeToDelete` を迂回する。
+  - EX-2（base からの退行）: base（`1c4a4c86`）の `MeasureTree` は置き場の reparse point を拒んで投げていたが、今の `Measure` は置き場そのものの reparse point を `(0, true)` とする。その後 installer（`ContentInstaller.cs:107`〜）と `DeleteEntry`（`Sweep.cs:342`〜）は書き先の祖先を確かめずに `staging/<guid>`・`tombstone/<guid>` を作るので、junction の置き場を通して cache の外へ書きうる。補足: `RemoveRevisionIndexIfLastUnitUnsafe` が `SafeToDelete` を迂回する。対処は §6 の「差し戻しの修正（Phase D 前の外部レビュー）」（implementation head `04edc1a5`）。
 - 後続スライスへ移送する findings: なし
 - 残存リスク: Vfx の Inconclusive 25 件は `GraphicsDeviceType.Null` の既知の受容範囲で、graphics のある環境での再検証は見ていない。判定 C・証拠の監査とも Unity の独自の再現はしていない（判定 C の生の証拠に依る）。
 - 監査できなかった範囲: 独立レビューは全 EditMode 回帰、P1〜P17、実機の case E（判定 C の担当）、ACL の下の `File.Exists` と未知の例外の Unity 上の再現。証拠の監査は Unity の再実行、PR・remote・インターネット、全 diff の一般的なレビュー、graphics のある環境での Vfx。
