@@ -599,7 +599,12 @@ path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` か
 
 ## 8. Phase C'
 
-（未着手）
+- 独立レビュー: 完了（1 巡目、head `9e5ffbcb`）。阻害の指摘なし。
+  - 担当: OpenAI の Codex CLI（`gpt-5.6-luna`、effort medium）の新しい session。実装（Anthropic）・発見 C（Anthropic の別 session）と別系列。発見 C と同時に起こし、発見 C の所見は渡していない。
+  - 入力（blind）: 凍結版 `ae1ddb94` の HANDOFF（Phase A snapshot の代わり）、§6 の Phase B の実装結果（`4941e341` の版。所見を含まない）、完全 diff（`0874dc44..9e5ffbcb`、HANDOFF を除く）、head の source、T1 の `results.xml`・`step.json`、工程の規則と `AGENTS.md`。PR は読んでいない。
+  - 後続・軽微: N1（§6 の implementation base の記載を `0874dc44` と読んだ）。進行役の読み: diff の起点の `0874dc44` は HANDOFF だけを足した commit で、implementation base は §0 の `443272d5` のまま。証拠の head と worktree の対応は判定 C の記録で確かめる。
+  - 見た範囲の制約: 所要は約 5 分・約 20 万 token。diff は hunk の索引と 2 区間を読み、主要な製品の source（`ContentCacheStore`・Retention・供給・host）を全文で読んだ。diff の全行を読んだとは言えない。発見 C が見つけた B-1・B-2 は挙げていない（独立レビューが見落とした欠陥として記録する）。
+- 証拠の監査: 未実施。
 
 ## 9. Phase D
 
