@@ -16,13 +16,13 @@
 - 上位の計画: [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md)（A0。§3.2・§3.4・§6.1・§6.3 の S4-3c-3 の行・§8 の S4-3c-3・§9）と、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の「S4-3c-2 から移送した入力」の S4-3c-3 の項。owner は 2026-12-09 に A0 の §10 の D-2・D-3 を推奨どおり採用した。この HANDOFF はその形を前提にする
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値 file と照合 script は作らない。§5）
 - Phase B result snapshot の取得案内・状態: 未生成（stage は使っていない。T1 の XML と case F の run の root は §6 の path に在る）
-- evidence bundle の取得案内・状態: 未生成（判定 C の証拠は §7 の「証拠の置き場」の path に在る。stage は進行役）
-- C' blind bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 判定 C（head `f8bbc168`、製品の tree は `94313b33`）の限定 run・patch の run・case F の生の証拠を進行役が生成した（evidence stage・local、task `s4-3c-3`、586 file。別 process の fetch（status passed、586 file）で読み戻した）。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-3/s43c3-judge-evidence-guide.md`
+- C' blind bundle の取得案内・状態: 証拠の監査の bundle を進行役が生成した（evidence stage・local、task `s4-3c-3-cprime`、599 file。凍結版の計画、所見を含まない §6（`4941e341` の版）、完全 diff `443272d5..94313b33`、source（catalog の上限のため code と文書を `source.zip` にまとめ、中の file の SHA-256 の索引を同じ bundle に入れた）、T1、判定 C と同じ生の証拠、工程の規則、作業の指示。別 process の fetch（status passed、599 file）で読み戻した）。所見を含まない取得案内は同じ置き場の `evidence-guides/s4-3c-3/s43c3-cprime-audit-guide.md`
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C' の証拠の監査（判定 C は `94313b33` で GO。§7）。その前に進行役が、判定 C の evidence bundle と C' 用 blind bundle を stage する。
+  - 次の Phase・役割: Phase C' の証拠の監査（判定 C は `94313b33` で GO。§7）。進行役が判定 C の evidence bundle と C' 用 blind bundle を stage した（上の 2 行）。
   - 次の作業: 進行役は §7 の判定 C の「証拠の置き場」の path（限定 run の XML、`TestResults/c-judge/` の patch の file・run・記録、case F の run の root）から evidence bundle と C' 用 blind bundle を作って stage する（§7 の本文と発見 C の所見は blind bundle に入れない）。C' は、証拠が凍結条件（§2.3 の判定定義、§5 の「殺した」の規則、AC18 の (1)〜(9) と run の分類）を満たすかを、生の証拠から確かめる。patch の言明と実際の patch の対応（P13・P15L・P29M のように言明を写すために書き方を選んだ patch を含む）も見る。全回帰ゲートは、証拠の監査の PASS と所見の突き合わせの後に、最終の head で 1 回流す（§5 の実行条件）。
   - 読む範囲: 進行役は §0 と §7 の判定 C。C' は所定の blind 入力だけ。
-  - 必要な権限: Unity Editor の起動（batch と窓あり）と sandbox の外の実行。資格情報は要らない。Unity のテストの前に [osm-unity-editor](../../.agents/skills/osm-unity-editor/SKILL.md) と [Harness README の停止規則](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) を読む。
+  - 必要な権限: C' はなし（blind bundle を読むだけ。Unity の実行も資格情報も要らない）。
   - 停止規則: C' は §2.3 の判定定義と §5 の分類をその場で変えない。証拠が凍結条件を満たさない所を見つけたら、根拠を付けて記録し、取り直しか B への差し戻しの要否を書く。
   - 出口: C' の記録を §8 に書く。push と PR #257 の本文・状態ブロックの更新は進行役が行う。
   - 起動の形: 進行役が CLI の非対話の session として起こす。他の担当（subagent を除く session・外部 CLI）を起こさない。
