@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `D`（証拠の監査が阻害なし・軽微なしで完了した。C・C' が揃い、Phase D（owner のマージ判断）の待ち。記録は §8）
+- status: `B`（Phase D 前の外部レビュー（PR #255 のコメント、2026-12-09）の差し戻し。C（2 回目）は GO、C' は阻害なしで完了していた。指摘 EX-1・EX-2 は §8）
 - branch: `claude/s4-3c-2-cache-sweep`
 - implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
 - implementation head commit: `e35aad4a`
@@ -19,13 +19,18 @@
 - evidence bundle の取得案内・状態: bundle 1（`d230385a` の判定 C の実行担当、evidence stage・local。判断担当が別 session の fetch（status passed、326 file）で必須の内容を閲覧できることを確かめた）の取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`。bundle 2（`e35aad4a` の判定 C（2 回目）の実行担当、取り直しの 3 run、evidence stage・local。作成した session の別 process の fetch で読み戻した。判定 C（2 回目）の判断担当が別 session の fetch（status passed、31 file）で必須の内容を閲覧できることを確かめた）の取得案内は同じ置き場の `evidence-guides/s4-3c-2/s43c2-judge-run2-evidence-guide.md`
 - C' blind bundle の取得案内・状態: 証拠の監査の bundle を判定 C（2 回目）の判断担当が生成した（evidence stage・local、399 file。作成した session の別 process の fetch（status passed）で読み戻した。証拠の監査の進行役が取得した。CLI の fetch は task の catalog の上限（`record-limit`）で `unconfirmed` になったが、fetch が残した ZIP の SHA-256 が取得案内の packageSha256 と一致し、展開した 399 file が manifest の hash と全件一致したので、その展開を監査の入力にした）。所見を含まない取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-cprime-audit-guide.md`
 - 引継ぎ票:
-  - 次の Phase・役割: Phase D（owner）。
-  - 次の作業: §7 の判定 C（2 回目、GO）と §8 の C'（独立レビュー 完了・証拠の監査 阻害なし）を突合し、マージを判断する。マージ後は harvest（§0 の harvest to）、task `s4-3c-2` の終了、worktree の後始末。
-  - 読む範囲: §0〜§9。
-  - 必要な権限: PR #255 のマージ（owner）。Artifact Storage の通常操作。
-  - 停止規則: Phase D の規則のとおり。
+  - 次の Phase・役割: Phase B の差し戻しの修正（Phase D 前の外部レビュー）。
+  - 次の作業: §8 の EX-1・EX-2 を、それぞれ先に反証の fixture で確かめる。fixture は製品の経路（`MakeRoom`・install・追い出し）を通し、`e35aad4a` の製品で赤になることを確かめてから直す。赤にならなければ製品を変えず、その観測を §6 に書く。
+    - EX-1: 置き場（`installed`・`staging`・`tombstone`・`indexes`）そのものの属性の読みを ACL で拒んだ fixture で、使用量が 0・完全と数えられ、上限を超える予約が通ることを確かめる。直すなら、在否を確かめられた時だけ `(0, true)` とし、不明なら `Complete=false` にする（新しい予約は `UsageUnknown`、正常な再利用は続ける）。IR1-1 の三値の判定を使えるなら使う。同じ入口を持つ `SafeList`・`Directories` が、不明な列挙を「単位なし」と読んで索引の写しを消す経路も同じ fixture の型で確かめ、成り立てば同じく直す。
+    - EX-2: `staging/`・`tombstone/` そのものを、cache の外の sentinel を持つ directory への junction にした fixture で、install が外へ書くこと、追い出しが installed を外へ移すことを確かめる。直すなら、書く置き場（staging・final・tombstone）の作成・rename の前に containment と祖先の reparse point を拒む（既存の `RejectReparseAncestors` を使う局所の修正）。関係の無い正常な entry の再利用は止めない。
+    - `RemoveRevisionIndexIfLastUnitUnsafe`（`ContentCacheStore.Units.cs:160`）が `SafeToDelete` を迂回する件は、同じ境界に揃えるか、後続の課題として §2 の決定記録と §6 に理由つきで書くかを決める。
+    - 足した test は §5 の表へ AC と一緒に足し、それぞれを殺す誤った実装の patch（P18 から。修正を戻す形でよい）を §5 の patch の表に足す。
+    - 修正の後に T1（§5 の起点 filter。修正箇所に絞ってよい）と `contract-audit` を流し、§6 に「差し戻しの修正（Phase D 前の外部レビュー）」の小節を足し、implementation head 欄を修正の commit に更新する。
+  - 読む範囲: §0〜§8。
+  - 必要な権限: Unity の EditMode の限定 run（起点 filter）。ACL・junction の fixture の作成（既存の fixture と同じく test の一時 directory の中）。push はしない（進行役が行う）。
+  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たれば止める。全 EditMode 回帰・P1〜P17 の再実行・判定の case E は取らない。範囲は EX-1・EX-2 と上の 1 件に限り、M1 など移送済みの指摘は扱わない。
   - 引き渡さないもの: なし。
-  - 申し送り: task `s4-3c-2` の catalog が 1 MiB の上限に達し、このままでは同じ task の fetch・stage が `unconfirmed`（内部は `record-limit`）になる。Phase D で bundle を R2 へ昇格・取得する時は、この上限を先に扱う（README「理由を返さない失敗の原因」の catalog の上限の行。fetch も記録の書き込みで上限に当たることは README に無い観測）。
+  - 申し送り: task `s4-3c-2` の catalog は 1 MiB の上限に達している。この後の判定 C・証拠の監査の bundle は別の task id に置く。
 
 ## 1. 目的と対象外
 
@@ -589,6 +594,9 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 - 現在の問いを阻害する findings:
   - IR1-1（I8、AC15）: `ReadPinFile`（`ContentCacheStore.cs:459`）が `File.Exists` の false を「記録なし」として空の保護を返す。`File.Exists` は権限が足りない時も false を返すので、在るが読めない `known-good.json` で保護対象が通常の追い出しに入りうる。
   - IR1-2（I3、§2.1「分類できない物は判定できないに倒す」、AC7 (e)）: 判定の catch（`ContentCacheStore.Sweep.cs:253`〜`:295`）は `ContentDeliveryException`・`IOException`・`UnauthorizedAccessException` だけを捕まえ、`ReadJson`（`ContentDeliveryFiles.cs:112`〜`:120`）と `Execute`（`ContentCacheStore.cs:226`〜`:239`）も他の型を通すので、表に無い型の例外が entry の判定を越えて cache 全体の操作を失敗させる。`ContentCacheDamageTests` は分類の helper だけを見ている。
+- Phase D 前の外部レビュー（PR #255 のコメント、2026-12-09、implementation `e35aad4a` の静的な読み。C・C' の証拠が偽という指摘ではなく、その入力に無かった境界）。進行役が code で成り立つことを確かめ、Phase B へ差し戻した:
+  - EX-1（I6）: `Measure`（`ContentCacheStore.Sweep.cs:428`〜`:434`）は `File.Exists` と `Directory.Exists` がともに偽なら `(0, true)` を返す。置き場そのものの属性の読みが拒まれると、在る bytes を 0・完全と数え、`MakeRoom` が上限を超える予約を通しうる（IR1-1 と同じ形）。`SafeList`・`Directories` の同じ入口も確かめる。
+  - EX-2（base からの退行）: base（`1c4a4c86`）の `MeasureTree` は置き場の reparse point を拒んで投げていたが、今の `Measure` は置き場そのものの reparse point を `(0, true)` とする。その後 installer（`ContentInstaller.cs:107`〜）と `DeleteEntry`（`Sweep.cs:342`〜）は書き先の祖先を確かめずに `staging/<guid>`・`tombstone/<guid>` を作るので、junction の置き場を通して cache の外へ書きうる。補足: `RemoveRevisionIndexIfLastUnitUnsafe` が `SafeToDelete` を迂回する。
 - 後続スライスへ移送する findings: なし
 - 残存リスク: Vfx の Inconclusive 25 件は `GraphicsDeviceType.Null` の既知の受容範囲で、graphics のある環境での再検証は見ていない。判定 C・証拠の監査とも Unity の独自の再現はしていない（判定 C の生の証拠に依る）。
 - 監査できなかった範囲: 独立レビューは全 EditMode 回帰、P1〜P17、実機の case E（判定 C の担当）、ACL の下の `File.Exists` と未知の例外の Unity 上の再現。証拠の監査は Unity の再実行、PR・remote・インターネット、全 diff の一般的なレビュー、graphics のある環境での Vfx。
