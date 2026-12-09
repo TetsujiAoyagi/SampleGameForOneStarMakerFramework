@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C が `94313b33` で GO（§7）。証拠の監査（C' の後半）待ち）
+- status: `C`（証拠の監査 1 巡目が P2 の run の clean の証拠の欠けで FAIL。判定 C の P2 の取り直し待ち。前: 判定 C が `94313b33` で GO（§7）。証拠の監査（C' の後半）待ち）
 - branch: `claude/s4-3c-3-cache-retention`
 - implementation base commit: `443272d5`（`develop` の head、2026-12-09。PR #256 のマージ）
 - implementation head commit: `94313b33`
@@ -19,15 +19,15 @@
 - evidence bundle の取得案内・状態: 判定 C（head `f8bbc168`、製品の tree は `94313b33`）の限定 run・patch の run・case F の生の証拠を進行役が生成した（evidence stage・local、task `s4-3c-3`、586 file。別 process の fetch（status passed、586 file）で読み戻した）。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-3/s43c3-judge-evidence-guide.md`
 - C' blind bundle の取得案内・状態: 証拠の監査の bundle を進行役が生成した（evidence stage・local、task `s4-3c-3-cprime`、599 file。凍結版の計画、所見を含まない §6（`4941e341` の版）、完全 diff `443272d5..94313b33`、source（catalog の上限のため code と文書を `source.zip` にまとめ、中の file の SHA-256 の索引を同じ bundle に入れた）、T1、判定 C と同じ生の証拠、工程の規則、作業の指示。別 process の fetch（status passed、599 file）で読み戻した）。所見を含まない取得案内は同じ置き場の `evidence-guides/s4-3c-3/s43c3-cprime-audit-guide.md`
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C' の証拠の監査（判定 C は `94313b33` で GO。§7）。進行役が判定 C の evidence bundle と C' 用 blind bundle を stage した（上の 2 行）。
-  - 次の作業: 進行役は §7 の判定 C の「証拠の置き場」の path（限定 run の XML、`TestResults/c-judge/` の patch の file・run・記録、case F の run の root）から evidence bundle と C' 用 blind bundle を作って stage する（§7 の本文と発見 C の所見は blind bundle に入れない）。C' は、証拠が凍結条件（§2.3 の判定定義、§5 の「殺した」の規則、AC18 の (1)〜(9) と run の分類）を満たすかを、生の証拠から確かめる。patch の言明と実際の patch の対応（P13・P15L・P29M のように言明を写すために書き方を選んだ patch を含む）も見る。全回帰ゲートは、証拠の監査の PASS と所見の突き合わせの後に、最終の head で 1 回流す（§5 の実行条件）。
-  - 読む範囲: 進行役は §0 と §7 の判定 C。C' は所定の blind 入力だけ。
-  - 必要な権限: C' はなし（blind bundle を読むだけ。Unity の実行も資格情報も要らない）。
-  - 停止規則: C' は §2.3 の判定定義と §5 の分類をその場で変えない。証拠が凍結条件を満たさない所を見つけたら、根拠を付けて記録し、取り直しか B への差し戻しの要否を書く。
-  - 出口: C' の記録を §8 に書く。push と PR #257 の本文・状態ブロックの更新は進行役が行う。
+  - 次の Phase・役割: Phase C の判定 C（取り直し。証拠の監査 1 巡目の阻害の指摘 B1 による。GO 候補 head は `94313b33` のまま）。
+  - 次の作業: 誤った実装の patch P2 の run だけを、§5 の「誤った実装の patch の run の規則」どおりに取り直す。clean な checkout（`94313b33` と製品の tree が同じ head）で `TestResults/c-judge/patches/P2.patch` を当て、P2 の名指しの test を含む class の限定 filter で流し、patch を戻し、戻した後に working tree が clean である事を `git status --porcelain` が空である事で確かめて記録する（patch の file は変えない）。前の run（`TestResults/c-judge/runs/P2/`）は消さずに残し、取り直しは別の置き場（`TestResults/c-judge-r2/P2/`）に置く。記録（head・変えた file・filter・時刻・戻した後の clean・名指しの TestCase の XML の fullname と結果・落ちた assertion の文・patch なしの限定 run の同じ TestCase の結果）を `TestResults/c-judge-r2/` に置き、§7 の判定 C に「取り直し（P2）」の項として書く。取り直しの run が殺したに当たり clean も確かめられれば、判定 C の GO は変わらない。他の patch・限定 run・case F は取り直さない（流し直しの理由が無い）。
+  - 読む範囲: §0、§5 の「誤った実装の patch の run の規則」と patch の表の P2、§7 の判定 C、§8 の証拠の監査 1 巡目。
+  - 必要な権限: Unity Editor の batch 起動と sandbox の外の実行。資格情報は要らない。Unity のテストの前に [osm-unity-editor](../../.agents/skills/osm-unity-editor/SKILL.md) と [Harness README の停止規則](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) を読む。
+  - 停止規則: §2.3 の判定定義と §5 の分類をその場で変えない。製品の code・test を変えない。取り直しの run で P2 の名指しの TestCase が赤にならない、または戻した後に clean にならない時は、その事実を §7 に書いて止まる（GO を書かない）。
+  - 出口: §7 に取り直しの記録を書いて記録 commit を切る。evidence の stage、push、PR #257 の本文・状態ブロックの更新、証拠の監査 2 巡目の起動は進行役が行う（担当は push しない）。
   - 起動の形: 進行役が CLI の非対話の session として起こす。他の担当（subagent を除く session・外部 CLI）を起こさない。
   - owner の不在: 担当は確認を求めず、決められる事は決めて記録し、止まる時はこの票の停止規則で止まって理由を該当の節に書く。資格情報の入力と機械データの commit が要る所だけは、行わずに止まる。
-  - 引き渡さないもの: 発見 C・判定 C の所見と結論を、C' の証拠の監査の入力へ渡さない（C' に渡すのは §5 が決めた patch の run の記録と証拠だけ）。
+  - 引き渡さないもの: 判定 C の所見と結論を、証拠の監査の入力へ渡さない。証拠の監査の所見（§8）のうち、取り直しの範囲（B1）の外の読みは、判定 C の入力にしない（所見の突き合わせは全回帰ゲートの前に進行役が行う）。
 
 ## 1. 目的と対象外
 
@@ -674,7 +674,14 @@ path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` か
   - 入力（blind）: 凍結版の HANDOFF、§6（`9c50c91b` の版。「差し戻し 1 巡目の修正」を含む）、修正差分、`94313b33` の source、修正後の T1 の `results.xml`・`step.json`、自分の 1 巡目の出力、工程の規則と `AGENTS.md`。発見 C の §7 は渡していない。ただし §6 の修正の記録は直した欠陥（B-1・B-2）の内容を書いているので、欠陥の存在自体は入力に含まれる（修正の妥当性の確認として扱い、独立の発見とは数えない）。
   - 読んだ範囲: 修正差分の全体と、`CheckDemandFits`・`ReclaimableUnsafe`・`ContentEvictionPolicy`・`ContentCacheStore.Units.cs`・test の fixture。`keptCopy` の当たる範囲（別の revision・set、候補でない単位が残る revision、片付けで写しが消える時）と g4 の前提の assert が直しの前後を区別する事を確かめた。
   - 軽微: g4 は単位の記録の写しが在る形の実例ではない（この fixture の索引は `.units/` を置かない）。製品の code は同じ revision の索引と `.units/` をまとめて外すので凍結条件の違反ではない。発見 C 2 巡目の「読み方の確定」と同じ読み。
-- 証拠の監査: 未実施。
+- 証拠の監査（1 巡目、head `94313b33`）: FAIL（阻害の指摘 1 件）。
+  - 担当: OpenAI の Codex CLI（`gpt-5.6-luna`、effort high）の新しい session。実装（Anthropic）・判定 C（Anthropic の別 session）と別系列で、実装にも判定にも関わっていない。
+  - 入力（blind）: §0 の C' blind bundle（task `s4-3c-3-cprime`、599 file）を進行役が fetch した写しと、その中の `source.zip` を展開した物。発見 C・判定 C の結論と所見、進行役の疑念は入れていない。PR は読んでいない。
+  - 阻害の指摘 B1: `evidence/c-judge/patch-runs.jsonl` の P2 の行が `cleanAfterRevert: false`。P2 の名指しの TestCase は `Failed`・compile error 0・patch なしで `Passed` なので殺したは成立するが、§5 の「戻した後に working tree が clean である事を確かめる」の証拠が無い。範囲: P2 の apply → run → revert → clean の確認だけの取り直し。
+  - 進行役の受け取り: 指摘を受け入れ、判定 C（取り直し）へ返した（§0 の引継ぎ票）。違反根拠は §5 の patch の run の規則で、示されている。
+  - 他の読み（阻害しない。所見の突き合わせで扱う）: 限定 run は 995 件 Passed で §5 の表の test が全て在る。case F の観測 (1)〜(9) は記録と合い、F1 の停止は Harness README の条件を満たす（case F は成立）。case F は投機の単位が 0 件で投機の優先は実証していない（§5 の分類では不成立にならない。AC3 の offline の test が受け持つ）。P1〜P45 は全て殺した（P2 は上の B1 つき）。`P15L` と `P29M` は表の外の補助の run として数えていない。
+  - 見られなかった範囲: 実行・再現、PR・network・git、実装の diff の一般的なレビュー、bundle の外の証拠。
+- 証拠の監査: 2 巡目の待ち（判定 C の P2 の取り直しの後）。
 
 ## 9. Phase D
 
