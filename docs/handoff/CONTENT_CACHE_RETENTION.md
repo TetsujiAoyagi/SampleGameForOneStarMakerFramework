@@ -638,6 +638,11 @@ path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` か
   - 入力（blind）: 凍結版 `ae1ddb94` の HANDOFF（Phase A snapshot の代わり）、§6 の Phase B の実装結果（`4941e341` の版。所見を含まない）、完全 diff（`0874dc44..9e5ffbcb`、HANDOFF を除く）、head の source、T1 の `results.xml`・`step.json`、工程の規則と `AGENTS.md`。PR は読んでいない。
   - 後続・軽微: N1（§6 の implementation base の記載を `0874dc44` と読んだ）。進行役の読み: diff の起点の `0874dc44` は HANDOFF だけを足した commit で、implementation base は §0 の `443272d5` のまま。証拠の head と worktree の対応は判定 C の記録で確かめる。
   - 見た範囲の制約: 所要は約 5 分・約 20 万 token。diff は hunk の索引と 2 区間を読み、主要な製品の source（`ContentCacheStore`・Retention・供給・host）を全文で読んだ。diff の全行を読んだとは言えない。発見 C が見つけた B-1・B-2 は挙げていない（独立レビューが見落とした欠陥として記録する）。
+- 独立レビュー 2 巡目: 完了（修正差分 `9e5ffbcb..94313b33`、HANDOFF を除く）。阻害の指摘なし。
+  - 担当: OpenAI の Codex CLI（`gpt-5.6-luna`、effort high。1 巡目の読みが浅かったので上げた）の新しい session。発見 C の 2 巡目と同時に起こした。
+  - 入力（blind）: 凍結版の HANDOFF、§6（`9c50c91b` の版。「差し戻し 1 巡目の修正」を含む）、修正差分、`94313b33` の source、修正後の T1 の `results.xml`・`step.json`、自分の 1 巡目の出力、工程の規則と `AGENTS.md`。発見 C の §7 は渡していない。ただし §6 の修正の記録は直した欠陥（B-1・B-2）の内容を書いているので、欠陥の存在自体は入力に含まれる（修正の妥当性の確認として扱い、独立の発見とは数えない）。
+  - 読んだ範囲: 修正差分の全体と、`CheckDemandFits`・`ReclaimableUnsafe`・`ContentEvictionPolicy`・`ContentCacheStore.Units.cs`・test の fixture。`keptCopy` の当たる範囲（別の revision・set、候補でない単位が残る revision、片付けで写しが消える時）と g4 の前提の assert が直しの前後を区別する事を確かめた。
+  - 軽微: g4 は単位の記録の写しが在る形の実例ではない（この fixture の索引は `.units/` を置かない）。製品の code は同じ revision の索引と `.units/` をまとめて外すので凍結条件の違反ではない。発見 C 2 巡目の「読み方の確定」と同じ読み。
 - 証拠の監査: 未実施。
 
 ## 9. Phase D
