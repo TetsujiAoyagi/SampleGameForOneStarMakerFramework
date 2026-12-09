@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C の NO-GO の差し戻しを Phase B が直した。次は判定 C。差し戻しの根拠は §7「判定 C（判断担当）」、修正は §6「差し戻しの修正（2 巡目）」）
+- status: `C`（判定 C（2 回目）の実行担当が取り直しの範囲の run を終えた。次は判定 C（2 回目）の判断担当。記録は §7「判定 C（実行担当、2 回目）」）
 - branch: `claude/s4-3c-2-cache-sweep`
 - implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
-- implementation head commit: この票を含む commit
+- implementation head commit: `e35aad4a`
 - A3 凍結記録: owner（root）が 2026-12-09 に凍結した。対象は revision 1（外部計画レビュー 2 巡目を反映した commit `b0e0f670` の本文。この凍結の記録だけを足した commit が凍結版）。根拠: 外部計画レビュー 2 巡目（PR #255）の「2 点を反映すれば A3 を凍結して Phase B へ進めてよい」と、その反映の後に凍結するという owner の会話での指示。未決事項はなし
 - risk: `high`（自動の削除の範囲と、失敗の時に拒否する契約（13 章の「破損 receipt は削除を止める」）を変える。公開 API を足す）
 - owner: root（依頼者）
@@ -16,15 +16,16 @@
 - 上位の計画: [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md)（A0。§3.3・§6.2・§6.3・§8 の S4-3c-2・§13 の「S4-3c-2 の A1 へ渡す入力」）。owner が 2026-12-09 に §10 の D-1〜D-3 を推奨どおり採用した。この HANDOFF は D-1 の形（§3.3 の破損の区別を含む）を前提にする
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値 file と照合 script は作らない。§5 の「判定 C の照合 script の方式」）
 - Phase B result snapshot の取得案内・状態: 不要（実装は commit で固定した。T1 と動作確認の原記録は B の worktree の `TestResults/`（git 管理外）にあり、B の観測なので判定の入力にしない）
-- evidence bundle の取得案内・状態: 生成済み（判定 C の実行担当、evidence stage・local）。判断担当が別 session の fetch（status passed、326 file）で必須の内容を閲覧できることを確かめた。取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`
+- evidence bundle の取得案内・状態: bundle 1（`d230385a` の判定 C の実行担当、evidence stage・local。判断担当が別 session の fetch（status passed、326 file）で必須の内容を閲覧できることを確かめた）の取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`。bundle 2（`e35aad4a` の判定 C（2 回目）の実行担当、取り直しの 3 run、evidence stage・local。作成した session の別 process の fetch で読み戻した。判断担当の別 session の取得・閲覧は未確認）の取得案内は同じ置き場の `evidence-guides/s4-3c-2/s43c2-judge-run2-evidence-guide.md`
 - C' blind bundle の取得案内・状態: 未生成（判定 C が NO-GO のため作らない）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C、判定 C（判定 C の NO-GO による差し戻しの修正 2 巡目の後）。
-  - 次の作業: 修正差分（前の implementation head `d230385a` からの差分。test の 2 file と HANDOFF だけで、製品の code・共有の fixture・SetUp・runner は変えていない）を確かめ、§7「判定 C（判断担当）」の記録にある取り直しの範囲を確定して取り直す（記録の読みでは、足した test を含む AC9・AC4 の名指しの test の限定 run（patch なしの head）と、evidence bundle の `c-patches/P4/P4.patch`・`c-patches/P11/P11.patch` の限定 run。filter は §5 の表の AC9・AC4 の行の全ての test）。他の判定必須の証拠の再利用の可否と、P4・P11 以外の 15 件の patch の忠実さの精査（§7 の判断担当が行っていない）も判定 C が決める。B の T1（§6）は B の観測なので判定の入力にしない。
-  - 読む範囲: §0〜§8（既定）。特に §5 の表の AC9・AC4 の行、§6「差し戻しの修正（2 巡目）」、§7「判定 C（判断担当）」。
-  - 必要な権限: Unity の EditMode の batch run（限定 run）。evidence bundle の fetch（Artifact Storage の通常操作）。push・PR は進行役が行う。資格情報は要らない。
-  - 停止規則: 判定 C の規則のとおり（実行担当と判断担当を分ける）。Unity の終了 stall は `tools/Harness/README.md` の停止規則で止める。
+  - 次の Phase・役割: Phase C、判定 C（2 回目）の判断担当。
+  - 次の作業: §7「判定 C（実行担当、2 回目）」の生の結果（evidence bundle 2）と、再利用の候補の証拠（evidence bundle 1）を読み、取り直しの範囲・他の証拠の再利用の可否・P4・P11 以外の 15 件の patch の忠実さを決めて判定する。実行担当は判定・取り直しの範囲の確定をしていない。
+  - 読む範囲: §0〜§8（既定）。特に §5 の表の AC9・AC4 の行、§6「差し戻しの修正（2 巡目）」、§7「判定 C（判断担当）」と「判定 C（実行担当、2 回目）」。
+  - 必要な権限: evidence bundle の fetch（Artifact Storage の通常操作）。Unity は要らない（追加の run が要ると判断したら実行担当を別に立てる）。push・PR は進行役が行う。資格情報は要らない。
+  - 停止規則: 判定 C の規則のとおり（実行担当と判断担当を分ける）。
   - 引き渡さないもの: なし。
+
 ## 1. 目的と対象外
 
 - 目的: OSM を使う開発者が、content の cache が壊れた・半端な状態になっても、cache を操作せずに作業を続けられる。壊れと片付けの失敗が関係の無い取得を止めず、壊れた revision は次の取得の中で自動で取り直され、残った物は次の片付けで回収される。その間も、検証していない bytes を Unity に渡さず、使用中の物を消さない。
@@ -533,6 +534,29 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
   - `contract-audit`: exit 0。
 - 差し戻しの後の取り直しの範囲（判断担当の読み。次の判定 C が修正差分を見て確定する）: B の変更が test の追加と §5 の表だけで、製品の code・共有の fixture・SetUp・runner を変えないなら、全 EditMode 回帰、P1〜P3・P5〜P10・P12〜P17 の限定 run、case E、`contract-audit` はその入力に届かないので再利用できる。取り直すのは、足した test を含む AC9・AC4 の名指しの test の限定 run（patch なしの head）と、P4・P11 の限定 run（bundle の同じ patch。足した test が赤になること）。共有の fixture を変えたら、それを使う test の範囲を取り直す。
 - 担当・モデル: Anthropic、Claude Opus 5.5（A1・A3・B・発見 C・実行担当と同じ系列の別 session。共通の盲点がありうる）。Unity は実行していない。
+
+### 判定 C（実行担当、2 回目）
+
+実行の事実だけを書く。判定はしていない（判断担当が別 session で行う）。取り直しの範囲は上の「判定 C（判断担当）」の記録のとおりで、範囲の外の run（全 EditMode 回帰、他の 15 件の patch、case E、`contract-audit`）は足していない。
+
+- 対象: implementation base / head `1c4a4c86` / `e35aad4a`。引き継いだ commit `e35aad4a`（HEAD と一致・clean、HEAD と親の差分に test の 2 file があるので implementation head は HEAD 自身。`d230385a..e35aad4a` の `unity/` の差分は `ContentCacheRepairTests.cs`・`ContentCacheSweepTests.cs` への test の追加だけ）。PR #255 の head は `e35aad4a` で一致したが、状態ブロックは `引き継ぐ commit` が `1ed1a243`、implementation head が `d230385a`、状態の行が差し戻しの作業中のままで、B の出口の後に更新されていなかった（進行役の更新待ちと読み、起動指示の SHA・HEAD・PR の head の一致で引き継いだ）。実行は前回と同じ worktree（Library あり）。2026-12-09。
+- 使った patch: evidence bundle 1 を別 process で fetch し（status passed）、`c-patches/P4/P4.patch`（sha256 `91d985f7…b8be`）・`c-patches/P11/P11.patch`（sha256 `a593aff8…ecee`）を使った（worktree の原 source の同じ file と hash が一致）。
+- 使用した evidence bundle の取得案内・状態: main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run2-evidence-guide.md`（evidence stage、local。31 file。別 process の fetch で読み戻した）。原記録は worktree の `TestResults/cr2-*`（git 管理外）。
+- 手順: 連続 run の script（`cr2-tools/run-cr2.ps1`）が、run ごとに tree の clean を確かめ、patch の run は `git apply` で当て、`tools/Harness/watch-unity-run.ps1 -Filter <filter> -OutputRoot TestResults/cr2-<run>` で 1 回流し、`git apply -R` で戻して patch の file が HEAD と一致すること・tree の clean を確かめた（2 回とも一致・clean）。sandbox 外で起動。patch を当てた tree は commit していない。filter は前回と同じ作り方（§5 の表の行の test の完全名を正規表現で escape して `|` でつなぐ。`cr2-patches/<run>/filter.txt`）。
+
+| run | filter（§5 の行） | total | passed | failed | step / Unity の終了コード | 分 |
+|---|---|---|---|---|---|---|
+| head（patch なし） | AC9・AC4 の全ての test（7 test） | 24 | 24 | 0 | passed・exit 0 / 0 | 1.78 |
+| P4 | AC9 の全ての test（4 test） | 21 | 15 | 6 | failed・exit 1 / 2 | 1.28 |
+| P11 | AC4 の全ての test（3 test） | 3 | 2 | 1 | failed・exit 1 / 2 | 1.27 |
+
+- head の XML の case: `ContentAcquisitionRulesTests.Arrival` 10、`EvictFalse_ChangesNoInstalledEntry` 5、`EvictFalse_EndsAtTheArrivalWithoutReachingTheOrigin` 5、`Prefetch_DoesNotRepairAndTheRequestDoes` 1、`FailedSweepStage_DoesNotStopTheLaterStages` 1、`HeldByAnotherProcess_IsReportedAndCountedThenSwept` 1、`PhysicalDeleteFailure_IsCountedUntilNextSweep` 1。全て `Passed`。
+- P4 の `Passed` でない case（`watch-summary.json` の `nonPassedCases`）: `ContentAcquisitionRulesTests.Arrival("ConfirmedCorrupt",False,"End","ArrivalFailure")`、`ContentCacheRepairTests.EvictFalse_EndsAtTheArrivalWithoutReachingTheOrigin` の `T5MissingReceipt`・`T6BrokenReceipt`・`T7ReceiptOfAnotherIdentity`・`T8MissingContentFile`・`T9ChangedContentFile`（6 件とも `Failed`）。
+- P11 の `Passed` でない case: `ContentCacheSweepTests.FailedSweepStage_DoesNotStopTheLaterStages`（`Failed`）。
+- 3 run とも watch の終了コード 0、強制の停止なし（`forcedStop` 偽）、compile error 0。P4・P11 の step の `failure` は「失敗したテストがあります」「XML root result が Passed ではありません」「Unity process が正常終了しませんでした: 2」。
+- Unity の終了 stall の停止: なし（どの Unity も止めていない）。
+- Unity の実行: 3 回、合計 4.33 分（series の開始 04:55:53 から終了 05:00:14 UTC）。
+- 担当・モデル: Anthropic、Claude Opus 5.5（A1・A3・B・発見 C・前回の実行担当と判断担当と同じ系列の別 session）。
 
 ## 8. Phase C'
 
