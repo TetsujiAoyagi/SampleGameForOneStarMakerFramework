@@ -252,7 +252,7 @@ resolver も Scene も host も参照しない。以下は全て internal で、
     - cache を消さない: 先読みの取得の容量の確保は追い出さない形で行い（`MakeRoom` の internal の引数）、予算に収まらなければ何も消さずに `BudgetUnsatisfied` で失敗する。片付けは staging と tombstone の段だけを行い、installed を変えない（壊れた対象に当たった先読みは隔離も取り直しもせずに諦め、続く要求の取得が直す。下の「壊れと片付け」）。
     - 要求の確保の回収の順（供給の要求の組だけ。先読みの有無に関わらず効く）: (1) 投機中の entry（この Play の先読みが `Acquired` で入れ、まだ要求の取得に着いていない単位）を先に回収する。(2) session の前からある entry を今の policy の順（`installedUtc` → `ContentSet` → `Revision`）。(3) この session で要求が初めて取った entry を論理の取得順（供給の中の通し番号。時計を読まない）の小さい順。番号は要求の組の取得の結果の単位ごとに取得の順で付き、対象は `Acquired`（回収の後の取り直しを含む。前の番号は残さない）と、投機中だった単位の `AlreadyInstalled`（昇格）である。前からある entry の再利用では昇格も番号の更新もしない。組が途中で失敗しても、取得に着いた単位は番号を持って投機中から外れ、着いていない単位と着いて失敗した単位は投機中に残る。投機中の印と番号は供給の instance の memory にだけ持ち、receipt・pin・cache の file には書かない（物理の install の時刻は変えない）。要求の組の保護の列に投機中の単位を足さない。順の規則は `ContentEvictionPolicy.Select` の 1 か所にあり、順の列の既定は空で今の答えと同じ。非供給の経路（Play を押した時の取得、明示の `ContentCacheStore.Evict`、別の session）は変わらない。壁時計が逆行・同値の時、供給の要求の確保の答えは今の policy と違いうる（意図した変更）。
     - 先読みが要求を悪くしない範囲: 先読みの失敗・停止は要求を失敗させない。先読みが済んだ単位の要求は取得元から取らずに（`AlreadyInstalled`）同じ答えを返す。先読みは installed の content を消さない。上の回収の順と投機中の印は、どの順序でも成り立つ。要求の確保が回収する entry と要求の成否が先読みの無い時と同じであることは、それまでの要求の確保が全て「確保の時に投機中の entry を全て回収できる（その組の保護の列に無く、削除の lease が取れる）」を満たす時に限って保証する。比べる相手は同じ session の同じ順の要求で、先読みの cache hit で省いた取得元からの取得は、先読みの無い時には同じ時点に正常に取れたと仮定する（予算・受け入れ・検証・登録の成功は仮定しない）。
-    - 保証しないこと（cache の保持と修理の後続 S4-3c-2 の入力）: 要求の組が投機中の単位を含むと、その単位は組の保護の列に入って回収できず、組の前の単位の確保が、先読みが無ければ要らなかった既存の entry を回収しうる。投機中の entry の削除の lease が取れない時、確保は代わりに既存の entry を回収しうる。その後の cache の中身と要求の成否は先読みの無い時と違いうる。組が途中で失敗した時の cache の片付けの規則は決めていない。同じ cache root を別の session・process が同時に使う時の成否（transaction の lock の `Busy`）と、停止の後の取消が installer に届くまでの file lock の窓（すぐ次の Play の取得の `Busy`）は、今どおり保証しない。
+    - 保証しないこと（cache の保持の後続 S4-3c-3 の入力。S4-3c-2 の片付けと修理はこの範囲を変えていない）: 要求の組が投機中の単位を含むと、その単位は組の保護の列に入って回収できず、組の前の単位の確保が、先読みが無ければ要らなかった既存の entry を回収しうる。投機中の entry の削除の lease が取れない時、確保は代わりに既存の entry を回収しうる。その後の cache の中身と要求の成否は先読みの無い時と違いうる。組が途中で失敗した時の cache の片付けの規則は決めていない。同じ cache root を別の session・process が同時に使う時の成否（transaction の lock の `Busy`）と、停止の後の取消が installer に届くまでの file lock の窓（すぐ次の Play の取得の `Busy`）は、今どおり保証しない。
   - **観測と検証用の口:** 供給は組と先読みの仕事ごとの記録（番号（組と先読みの仕事で共通の、始めた順）、種別 `Request` / `Prefetch`、単位の名前、受け渡しの物の最後の状態、区間に入った回数、区間の中の native の登録の呼び出しの回数、取った bytes、`AlreadyInstalled` だった単位の数、段の所要）を持つ。段の所要は同じ単調時計（既定は `Stopwatch`）の連続する時刻の差で、`queueMs`（要求の組だけ。最も早い要求を受けた時 → 組を始めた時）・`acquireMs`・`verifyMs`・`handoffMs`（要求の組だけ）・`appendWaitMs`・`sectionMs`・`totalMs` である。入らなかった段は値を持たず、届いた段の和は `totalMs` に等しい。組・仕事が `Succeeded` か `Failed` で終わった時に main thread で 1 行の log を出す（`[ContentUnits] supply batch=<番号> kind=<Request|Prefetch> units=<名前,…> state=<状態> deliveredBytes=<n> alreadyInstalled=<n> queueMs=… acquireMs=… verifyMs=… handoffMs=… appendWaitMs=… sectionMs=… totalMs=… registerCalls=<n>`。入らなかった段は `-`。`Failed` は Warning で末尾に `failure=<文>`（CR・LF は `
 `・`
 ` の 2 文字に書き換え、1 行に保つ）。`Stopped`・`Abandoned` は書かない）。log は観測の土台で、値の解釈は利用者が行う。先読みの後も、要求の組の取得（installer は installed の単位の content も検証し直す）と lease の中の検証の所要は 0 にならない。取得と検証の後・main thread へ渡す前に
@@ -364,6 +364,14 @@ policy で、1 つの entry の判定は store の `ClassifyInstalledUnsafe` が
 - **cache root の path:** lease の path の key は文字列（`Path.GetFullPath` の後、大小文字を除く）で作るので、process をまたぐ使用中の保護は、
   同じ cache root を同じ path の文字列で開いた process の間で成り立つ。8.3 の短い名前や別の alias で同じ実体を開いた process の間は、
   通常の追い出しと同じく保証しない。
+- **測った設定:** 区別・片付け・修理・明示の操作・使用量・保護の記録は、一時 directory の EditMode の test（Unity 6000.6.9f1、NTFS。
+  共有違反は `FileShare.None` で開いたままの file、読めない置き場と列挙の拒否は現在の user の ACL の Deny、reparse point は junction、物理の
+  削除の失敗は read-only の file、別の process の使用中は `RevisionProcessLease` を直接取った OS の lease、process の途中の停止は切れ目ごとの
+  disk の状態を fixture で作った物）で示した。誤った実装（修理を先読みにも掛ける、読めない物を破損と読む、測れない部分木を 0 と数える、
+  junction の置き場を通して書く、など 22 件）を当てると、どれも名指しの test が落ちた。実機は SampleGame の 1 つの Editor で Play を 2 回押す
+  case で、cache に入った単位の file を 1 つ消すと、次の Play の先読みは消さずに諦め、要求の取得が単位を取り直して季節に入った
+  （[CONTENT_DIRECTORY_BUILD_FACTS](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「壊れた単位を要求の取得が直す」）。
+  別の Editor・Player の実 process との競り、8.3 の名前で開いた cache root、rename の途中の電源断、Player での修理は測っていない。
 
 #### 目的 build の索引と選択
 

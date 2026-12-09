@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `D`（判定 C（3 回目、`04edc1a5`）GO、証拠の監査 2 巡目 阻害なし・軽微なし。owner が 2026-12-09 に Phase D とマージを指示した。harvest の担当の待ち）
+- status: `D`（判定 C（3 回目、`04edc1a5`）GO、証拠の監査 2 巡目 阻害なし・軽微なし。owner が 2026-12-09 に Phase D とマージを指示した。Phase D の保存・引渡し確認と harvest は §9 に済んだ。本書の削除は次の commit）
 - branch: `claude/s4-3c-2-cache-sweep`
 - implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
 - implementation head commit: `04edc1a5`
@@ -693,8 +693,23 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 
 - C / C' の突合: 判定 C（3 回目、§7）は `04edc1a5` で GO、新しい移送なし（M1・M2 は移送済みのまま）。証拠の監査 2 巡目（§8）は同じ生証拠から阻害なし・軽微なし。両者の結論は一致し、食い違う所見は無い。両者とも E1 の batch の終了の停止は E1 の process の終了を根拠にせず、E2〜E5 の原証拠で case E が成り立つと読んだ。Phase D 前の外部レビュー（EX-1・EX-2）は修正差分のレビューと外部の再レビュー（PR のコメント、2026-12-09）で解消、追加の阻害なし。残存リスクは §8 のとおり（Vfx の Inconclusive 25 件、Unity の独自の再現なし）。
 - マージ判断: owner が 2026-12-09 12:27 UTC に会話で「外部レビューで阻害なし。コメントを確認した後に Phase D をやってマージして後始末して」と指示した。外部の再レビューの条件（判定 C 3 回目の GO と最新 head の証拠の監査の阻害なし）が揃ったので、進行役がマージする。
-- 必要な Evidence の保存・取得・必須内容の閲覧確認:
-- 取得案内の引渡し確認:
-- harvest:
-- 削除確認:
-- 通常の task 終了・後始末の状態と未完了事項:
+- 必要な Evidence の保存・取得・必須内容の閲覧確認: 確認済み（2026-12-09、Phase D の担当。Phase D のためだけの再 publish・再取得・Unity の再テストはしていない。同じ bundle の確認済みの結果を使った）。
+  - 判定の入力: bundle 3（task `s4-3c-2-r3`、ローカル固定・未昇格、391 file。全 EditMode 回帰・P1〜P22・case E・`contract-audit`）。判定 C（3 回目）の判断担当が別 session の fetch（status passed、391 file）で必須の内容を読んだ（§7）。最終の GO はこの bundle だけに依り、bundle 1・2 は前の head の判定の入力で、今の結論の入力ではない（どちらも task `s4-3c-2` に在り、作成の時点で別 session の fetch を確かめた。§0）。
+  - 証拠の監査の入力: 今回の blind bundle（task `s4-3c-2-r3-cprime`、ローカル固定・未昇格、466 file）を進行役が別 session の fetch（status passed）で取得し、監査担当がその展開を読んだ（§8）。前の C' の bundle（task `s4-3c-2`、399 file）は、catalog の上限で fetch が `unconfirmed` になったが、ZIP の SHA-256 と manifest の全件の hash の一致で入力にした（§0）。
+  - 最終のレビュー所見: 発見 C、独立レビュー 2 巡、判定 C 3 回、証拠の監査 2 巡、Phase D 前の外部レビューと修正差分のレビュー・外部の再レビューの全文は PR #255 のコメントと git 履歴（本書の §6〜§8）。blind の入力と所見は別の task・別の bundle で分けたまま。
+  - 未保存分: B の T1 と動作確認の run（B の worktree の `TestResults/` と外部 root）は判定の入力にしていないので保存しない（B の `04edc1a5` の T1 は今回の blind bundle に写した）。判定 C（3 回目）の実行担当の原 source（その worktree の `TestResults/`）は、Phase D の harvest で case E の supply の行（E4 の `e4-editor-log.txt`）を読んだだけで、正本は bundle 3。
+  - 昇格しない理由: 読み手は同じ PC・同じ Windows ユーザーの session と owner で、Cloud・別 host の読み手も owner の昇格の指示も無い。保持は Storage の条件（task の終了 + 30 日）。task の終了は進行役が行う。
+  - Evidence の日次清掃 job: 非仮想化の pwsh で `pwsh tools/artifacts.ps1 evidence schedule status --profile osm --config <v2-config>` を実行し、`status` は `passed`（exit 0。scheduler は installed、次の run は 2026-12-10 03:00 local）。参考の観測: job の最後の run（2026-12-08T18:04Z）は `partial`・skipped 98・blocked 18・deleted 0、scheduler の lastResult 2。中身は分けて見ていない（この確認では直さない規則）。
+- 取得案内の引渡し確認: 確認済み。取得案内 5 つ（`evidence-guides/s4-3c-2/` の bundle 1・2・3 と C' の bundle 2 つ）は main checkout の git 管理外の取得案内の置き場（worktree の削除で消えない）に在ることを、Phase D の担当が確かめた。bundle 3 の案内は reference・期待 packageSha256・base / head・用途・所在 task・locality `local`・保持条件・引渡し先・取得手順を持つ。C' の案内は所見を含まない。reference と hash の実値は案内だけに在り、本書と PR には書いていない。
+- harvest: 済み（2026-12-09、この commit）。13 章の契約は Phase B が実装と一緒に書いたので、足したのは結論・実測・pointer だけ。契約を緩める読みは足していない。
+  - 13 章「DIST transport と disk cache の境界」の「壊れと片付け」: 「測った設定」を足した（offline の EditMode の fixture の作り方、誤った実装 22 件がどれも名指しの test で落ちたこと、実機の case の要旨と実測の節への pointer、測っていないもの）。「単位の追加」の「先読み」の「保証しないこと」の受領先を S4-3c-2 から S4-3c-3 に直した（CONTENT_CACHE_STRATEGY §6.3 が送った先。S4-3c-2 はこの範囲を変えていない）。
+  - `CONTENT_DIRECTORY_BUILD_FACTS.md`: 節「壊れた単位を要求の取得が直す（Editor、6000.6.9f1）」。判定の run `c3` の E4 の supply の行（先読みの `Season_Spring` は `Failed`・`repaired=0`、要求は `repaired=1`・`deliveredBytes` が索引の `contentBytes` と同じ 5375386、消した file は 29192 bytes なので修理は単位の content の全てを取り直す、要求の組の `acquireMs` 2468・`verifyMs` 669・`totalMs` 3152）、E5 の SHA-256 の一致、1 つの Editor で Play を 2 回、前の 2 run も同じ形、測っていないもの。短縮の率や比べ方は書いていない。
+  - CONTENT_CACHE_STRATEGY: §6.1 の S4-3c-2 の行を完了にして結論・契約・実測・後続への pointer を足し、§0 の status に完了を足し、引継ぎ票を次の S4-3c-3 の Phase A に書き換えた（開始の条件「S4-3c-2 の Phase D」を満たすため。§6.1 の順と D-2・D-3 は owner が採用済み）。
+  - program: §8 の S4-3c-2 の行を完了に、§5.3 に「壊れた cache の片付けと取得の中の修理」、§8 に「S4-3c-2 から移送した入力」（閉じた入力、S4-3c-3 へ送った入力、今回の GO の範囲、S4-3c-3 の M2 と `control/` の記録の形、S5 の M1 と `Busy`、lock を狭める行の 8.3 の alias・staging の規則の撤去の条件・`Verify` の区間・TOCTOU、未確認のまま残した事項）、§9.1 の利用者表に S4-3c-2 の行を足した。「S4-4b-6 から移送した入力」の S4-3c-2 の項に、S4-3c-3 へ送られたことを書いた。U11 の (t) を閉じた。
+  - `docs/README.md`: 「S4-3c-2（完了）」の段落と、戦略の段落に完了の 1 文。
+  - 対応不要で閉じた物: 発見 C の未確認（包まれていない例外の分類）は R2 で閉じた。IR1-1・IR1-2・EX-1・EX-2 と補足は §6 の修正で閉じた。
+  - slice 用の一時の道具の扱い: 実機の case E の driver `tools/s43c2-cache-repair.ps1` は残す。S4-4b-5・S4-4b-6 の driver と同じく、実機の検証の基盤の利用者として program §9.1 に行を足した（後続の S4-3c-3 の実機の case（根を書いた後の Play）の土台になる）。HANDOFF への参照は、削除の commit で、この harvest の commit の本書を指す形に直す（S4-4b-6 の driver と同じ）。SampleGame の probe の故障の注入（`SampleGameUnitPlayProbe` の単位の file の削除と SHA-256 の読み）は実装の一部で、製品の code と test を変えない停止規則のとおり触っていない。判定 C の連続 run の script・patch の作り方（`run-cr3.ps1`・`mkpatch.py`）と誤った実装の patch は実行担当の worktree の git 管理外に在り、bundle 3 に収録済みなので、repo には入れない。
+- 削除確認: 本書は次の commit で削除する（harvest の後）。
+- 通常の task 終了・後始末の状態と未完了事項: Phase D の担当は push・マージ・`workflow-task.ps1 end`・worktree の後始末をしていない（進行役が行う）。未完了事項（実装・マージの状態と分けて書く）:
+  - 進行役: push、PR #255 の状態ブロックの更新（Phase D の担当の開始の時点で `引き継ぐ commit` が `f93d276a`、状態の行が「証拠の監査（2 巡目）の実施中」のままだった。remote の branch の head は渡された `d07d05bc` と一致したので、更新待ちと読んで引き継いだ）と、本文の C / C' の結果の要約、効果の測定の値、マージ、task `s4-3c-2`・`s4-3c-2-r3`・`s4-3c-2-r3-cprime` の通常の終了、依頼範囲の作業領域（このスライスの worktree、検証用の checkout X、run の外部 root）の後始末。
+  - Evidence: bundle は全てローカル固定・未昇格。保持は task の終了 + 30 日。task `s4-3c-2` は catalog が 1 MiB の上限で、fetch が `unconfirmed` になる（中身は ZIP と manifest の hash で照合できる）。
