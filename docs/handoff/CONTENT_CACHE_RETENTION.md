@@ -1,0 +1,468 @@
+# S4-3c-3 保持の根と最終利用（HANDOFF、Phase A revision 1 の A3 統合案。未凍結）
+
+## 0. メタデータ
+
+- type: `slice`
+- status: `A`（A3 統合案。A2 の指摘を統合した。人間の凍結の前）
+- branch: `claude/s4-3c-3-cache-retention`
+- implementation base commit: `443272d5`（`develop` の head、2026-12-09。PR #256 のマージ）
+- implementation head commit: `未固定`
+- A3 凍結記録: `未凍結`
+- risk: `high`（自動の削除の対象を決める規則と、凍結済みの保証（13 章の「先読みが要求を悪くしない範囲」と S4-4b-6 の I2）を変える。公開 API を足し、`MarkKnownGood` を置き換える）
+- owner: root（依頼者）
+- created: 2026-12-09
+- expires: 2027-01-31、または Phase D の harvest
+- harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md`「DIST transport と disk cache の境界」「壊れと片付け」「単位の追加」の「先読み」「まだ保証しないこと」（契約は Phase B が実装と一緒に書き換える。harvest で足すのは結論と実測だけ）、`35-declared-play-path.md`（host が根を書く時点）、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（実機の case F の観測）、`docs/handoff/CONTENT_CACHE_STRATEGY.md` §6.1 の S4-3c-3 の行と `PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8（結論の pointer）
+- 上位の計画: [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md)（A0。§3.2・§3.4・§6.1・§6.3 の S4-3c-3 の行・§8 の S4-3c-3・§9）と、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の「S4-3c-2 から移送した入力」の S4-3c-3 の項。owner は 2026-12-09 に A0 の §10 の D-2・D-3 を推奨どおり採用した。この HANDOFF はその形を前提にする
+- Phase A snapshot の取得案内・状態: 不要（機械向けの期待値 file と照合 script は作らない。§5）
+- Phase B result snapshot の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: 未生成
+- 引継ぎ票:
+  - 次の Phase・役割: Phase A の A3（owner の外部計画レビューと、人間の凍結）。
+  - 次の作業: owner が、この統合案の commit を外部の計画レビューに出す。指摘を §5.1 に採否つきで足して統合案を改訂し、owner が凍結する。
+  - 必要な権限: なし（文書だけ）。
+  - 停止規則: 人間の凍結（A3）の前に Phase B へ進まない。この統合案を凍結版として扱わない。
+  - 引き渡さないもの: 外部の計画レビューに、§5.1 の A2 の指摘と採否を結論として渡さない（計画の本文と base の code から読ませる）。
+
+## 1. 目的と対象外
+
+- 目的: OSM を使う開発者が、content の cache を操作しなくても、今の作業に要る content を容量の圧力で失わず、要らなくなった物（特に、先読みが入れて使われなかった物）から先に回収される。そのために何を残すかを、入れた時刻ではなく、host が宣言した「今の作業に要る revision」と、最後に使った順で決める。
+- 利用者: (a) 編集する開発者（1 台の PC に複数の checkout を持ち、1 つの cache root を分け合う）。(b) 遊ぶだけの人（source を持たず、content だけで Play する）。(c) host application を作る人（cache root・予算・「今の作業に要る revision」を決める code を書く）。(d) 観測の UI と明示の操作の menu を作る S5 の担当。
+
+（2 欄は A0（上位の計画の §1）の目的と利用者から、このスライスが答える部分を切り出して書いた。A0 の文言そのものは変えていないので、A2 の前の人間の承認は要らない。）
+
+- 対象外（所有は §2.4）: 検証の省略（指紋）、cache root の lock の範囲と別の process との競りの保証、走っている先読みを要求で止める形、UI と menu、content hash による共有、複数の contentSet を別々の revision で重ねる入口、Player の実装、取得元の側の保持、古い版の OSM の checkout が同じ cache root を使う時の保護。
+- 現況（base `443272d5` で読んだ）:
+  - **残す順は入れた時刻だけ。** `ContentEvictionPolicy.Select`（`ContentEvictionPolicy.cs:15`）は、保護の key に無い entry を `InstalledUtc` → `ContentSet` → `Revision` の順に並べる。供給の要求の組だけが、memory の列（下）を渡して順を変える。
+  - **保護の記録に製品の書き手が無い。** `ContentCacheStore.MarkKnownGood`（`ContentCacheStore.cs:301`）の製品の呼び手は 0 件（test だけ）。`control/known-good.json` は contentSet ごとに 1 件（`contentSet`・`revision`・`digest`）で、保護の key は `contentSet + 改行 + revision`（entry の directory の名前）なので、単位の revision（entry は `<revision>.u.<unit>`）を表せない。`MarkKnownGood` は書く前に `ValidateInstalledUnsafe`（全 hash）を走らせる。読みは `ReadPinFile`（`:457`）で、判定できない・別の版の時は、その回の確保が正常な entry を 1 つも追い出さない（S4-3c-2 の I8）。
+  - **投機の印と取得の順は供給の memory だけにある。** `ContentUnitSupply` の `_speculative`（`ContentUnitSupply.cs:73`。この供給の先読みが `Acquired` で入れた未登録の単位）と `_acquireOrder`（`:78`。この session で要求が初めて取った単位の通し番号）は instance の memory で、`RunBatchAsync`（`:407`）が `reclaimFirst`・`acquireOrder` として 1 回の確保に渡す。次の Play・別の Editor には伝わらず、前の Play の先読みの残りは普通の entry として `InstalledUtc` の順に並ぶ。
+  - **入らない要求も、先に追い出してから失敗する。** `MakeRoom`（`ContentCacheStore.cs:348`）は候補を 1 件ずつ消し、最後に `required > budgetBytes` なら `BudgetUnsatisfied` を投げる。候補を全て消しても入らない要求が、消してから失敗する。単位の組（`ContentUnitAcquisition.AcquireUnitsAsync`、`ContentUnitAcquisition.cs:366`）は単位ごとに確保するので、後ろの単位が入らない組も、前の単位の確保で既存の entry を消す。
+  - **予算は呼び出しごとの引数。** `ContentInstallRequest.DiskBudgetBytes`・`ContentAcquisitionRequest.DiskBudgetBytes`・`ContentUnitAcquisitionRequest.DiskBudgetBytes`・`Evict(budgetBytes)`。SampleGame は checkout ごとの `UserSettings/OSMContentDelivery.json` の `budget`（既定 10 GiB。`ContentDeliveryWindow.cs:209`）を渡し、cache root の既定は Windows の user ごとに 1 つである。
+  - **回収の入口は書き込みの直前だけ。** `Evict` の製品の呼び手は 0 件。
+  - **host が持つ選択の入力。** SampleGame は checkout の pin（`ContentPinFile`、`UserSettings/OSMContentPin.json`）と、取得で選んだ base の記録（`ContentBaseSelection`、`UserSettings/OSMContentBaseSelection.json`。取得が組を取れた時に `ContentAcquirePorts.SaveSelection` が書く。`ContentAcquireLauncher.cs:571`）を持ち、Play の候補の選択（`PlayEntryInterceptor.cs:327`〜`:334`、`PlayEntryCandidates.Select`）にだけ使う。起動の観測は `PlayEntryRecord`（`MarkEnteredPlay`、`:276`。観測の終わりは `StopObserving`、`:385`）が持つ。
+  - **`control/` の記録の読みの形。** `ReadPinFile` と `ReadLastSweepFile`（`ContentCacheStore.Sweep.cs:546`）は、親の列挙で在否を確かめ、投げずに分類（正常・確定した破損・判定できない・別の版）を返す。`SweepControl`（`:218`）は確定した破損の記録と一時 file だけを消し、この版が知らない名前の file は消さない。
+  - **store に時計の口が無い。** install の時刻は `ContentInstaller` が `DateTime.UtcNow` を直接読む（`ContentInstaller.cs:88`）。
+- UC ごとの利用者の入力:
+
+| UC | 利用者が選ぶ・入れるもの | 機械が決めるもの | 誰がいつ決めるか | 目的からの正当化 |
+|---|---|---|---|---|
+| UC1 Play・取得をする（開発者） | なし（pin と取得元は今のまま。このスライスで増やさない） | 何を根にするか（今の pin か選んだ base、最後に起動に成功した revision）、分類、回収の順、根の期限 | 自動導出（host が選択の評価・取得の成功・起動の観測の終わりに書く。Framework が確保の時に読む） | 目的が「cache を操作しなくても」なので、入力を置かない |
+| UC2 host を作る（host の作者） | 持ち主の名前（不透明な文字列）、どの revision が今の作業に要るか、起動の成功の判定、根の期限（既定 14 日） | 根の和、期限の計算、保護 | 開発時の宣言（host の code が `DeclareSelection`・`MarkLaunched` を呼ぶ。持ち主を消す時は `ReleaseOwner`。A0 の D-3 の「持ち主ごとに宣言・解除できる」。このスライスの製品の呼び手は無く、S5 の menu が呼ぶ） | 「今の作業に要る revision」を知るのは host だけ（Framework は checkout・目的・VCS を知らない）。期限は消えた checkout の根を外すために要り、値は既定を持つ |
+| UC3 予算を変える（開発者） | 予算の値（変えたい時だけ） | cache root の予算の記録、違う値の検出 | 実行時の操作（SampleGame の Content Delivery の窓。後に S5） | 上限は利用者の storage の事情でしか決まらない。root に 1 つにするのは、checkout ごとの値が同じ root に渡って答えが分かれるのを無くすため |
+| UC4 容量を返す（`Evict`） | 呼ぶ時点と、空ける目標の bytes | 消す順（投機 → 利用済みの古い順）、根と使用中を残すこと | 実行時の操作（host の code、後に S5 の menu） | 普段は要らない（確保が回収する）。予算を下げた後や、今すぐ返したい時の手段 |
+| UC5 cache の状態を読む（`Inspect`） | 呼ぶ時点 | entry ごとの分類・根の持ち主・利用の順、根の一覧、予算、回収できる量 | 実行時の操作 | 何が容量を持ち、なぜ残っているかを利用者 (d) が示せること。観測で、削除の許可ではない |
+
+## 2. 意思決定と受け入れ境界
+
+- このスライスが答える問い: 今の作業に要る content が容量の圧力で消えず、要らない物（特に、使われなかった先読み）から先に回収されるか。その時、入らない要求が正常な entry を消さず、保持の記録を失っても取得と Play が止まらないか。
+
+### 2.1 用語
+
+- **entry**: `installed/<contentSet>/<名前>` の 1 つ（目的 build の revision か、1 つの単位 `<revision>.u.<unit>`）。
+- **持ち主**: host が渡す不透明な名前。SampleGame では checkout（project の root の path を正規化した文字列）。
+- **根**: 持ち主が「今の作業に要る」と書いた revision。持ち主は contentSet ごとに、**選択の根**（今の pin か、取得で選んだ base）を 0〜1 件、**起動の根**（最後に起動に成功した revision）を 0〜1 件持つ。根は contentSet・revision・digest（目的 build なら manifest の digest、単位の revision なら索引の digest）の組で、形（単位の revision か）を持たない（pin は形を持たず、cache に無い revision の形は host に分からない。`ContentPinFile.cs:16`〜`:31`）。まだ cache に無い revision を指してよい。
+- **有効な根**: 持ち主の最後の活動（その持ち主が根を書いた最後の時刻）から期限（持ち主ごとの値。既定 14 日）が過ぎていない根。今の時刻が最後の活動より前（時計の逆行）なら有効とする。未来の最後の活動は、誰かが根の記録を書く時に、その時刻へ丸める（進みすぎた時計で書いた根が、時計を戻した後に切れなくなるのを防ぐ）。
+- **根が守る entry**: 有効な根の contentSet の entry のうち、名前が revision と同じで receipt の digest が根の digest と同じ物（目的 build）と、名前が `<revision>.u.` で始まる物（単位）。どちらも分類が投機でない物に限る。根は、確保の要求の contentSet に依らず効く（別の contentSet の取得の確保でも守る）。
+- **分類**: entry ごとに 1 つ。**投機**（先読みの取得が入れて、要求の取得がまだ着いていない）、**利用済み**（それ以外）。利用の記録が無い entry は利用済みである。
+- **利用の順**: cache root に 1 つの通し番号（時計を読まない）。要求の取得が entry に着く（新しく入れた・既に在った）たびに、その entry が新しい番号を持つ。先読みの取得は、新しく入れた時だけ番号を持つ。host が起動の成功を書く時（`MarkLaunched`）、起動に使った entry も利用済みになり、新しい番号を持つ。記録が無い entry の番号は 0。
+- **要求の取得・先読みの取得**: 取得の意図（`Demand`・`Speculative`）。今の `Evict` の真偽（installed を変えてよいか）と同じ区別で、先読みの取得は installed を変えない。
+- **保持の記録**: `control/roots.json`（根）、`control/usage.json`（分類と利用の順）、`control/budget.json`（予算）。どれも失っても作り直せる写しで、正は host の入力（pin・選んだ base・設定）にある。
+- **回収の候補**: 正常な entry のうち、根が守る entry・今回の対象・呼び手がその 1 回に渡した保護の列を除いた物。使用中かどうか（lease）は候補の段では見ず、削除の時に lease が決める（今のまま）。
+- **回収できる量**: 回収の候補の entry の bytes の和に、installed の単位が全て候補である単位の revision の、索引の写しと単位の記録の写し（`indexes/<contentSet>/<revision>.json` と `.units/`）の bytes を足した値。最後の単位を消すと、同じ transaction で写しも消える（`ContentCacheStore.cs:433`、`ContentCacheStore.Units.cs:160`〜`:173`）ので、数えないと入る取得を拒む。
+
+### 2.2 進める最低条件
+
+**不変条件（起きてはいけないこと）:**
+
+- **I1 根・使用中・今回の対象は、自動の回収で消えない。** 有効な根が守る entry、lease を持つ entry、今回の対象と保護の列の entry は、容量の確保・`Evict`・先読みのどれでも消えない。例外は 2 つで、どちらも今のまま: 確定した破損の entry は片付けが隔離する（根が守るのは正常な content である）。`Clear` は根を越えて消す（利用者の明示の操作）。
+  - 主張を崩しうる経路: `MakeRoom` の候補の作り方（`ContentCacheStore.cs:384`〜`:390`）、`ContentEvictionPolicy.Select`、`EvictEntry`、供給が渡す `reclaimFirst`（保護より先に見る列。今回なくす）、`WriteRevisionIndex`・`WriteUnitRecords` の確保（`ContentCacheStore.Units.cs:40`・`:115`。同じ `MakeRoom`）、`Evict`。根の記録が読めない時の扱い（空の保護と読むと全てが候補になる）。期限の計算（時計の逆行で根が外れる）。単位の根の照合（名前の前置だけで守るので、守りすぎる側にだけ外れる）。
+  - 探索した境界: `MakeRoom` を呼ぶ全ての経路（install、索引の写し、単位の記録の写し、`Evict`）と、`EvictEntry`・`QuarantineUnsafe`・`Clear`・`Verify` の削除。未確認: 別の process が同じ時に走らせる確保（transaction が直列化するが、古い版の OSM の process は根を読まない。§2.4）。
+- **I2 入らない要求は、正常な entry を 1 つも消さずに失敗する。** 新しい bytes を予約する確保（要求の bytes が 0 より大きい確保: install、索引の写し、単位の記録の写し）は、回収できる量を全て回収しても予算に入らない時、追い出しを 1 件も行わずに `BudgetUnsatisfied` で失敗し、容量を持っている物を結果に入れる。単位の組は、最初の単位を入れる前に、組の下限（まだ installed でない単位の content の bytes の和に、未配置の索引の写しの bytes を足した値）でこれを確かめる。`Evict(target)` はこの確認の対象でない: 目標に届かなくても候補を順に回収し、届かなければ回収の後に `BudgetUnsatisfied` を返す（今のまま。明示の「できるだけ返す」操作）。
+  - この不変条件の外（I3 の形で失敗する）: 確認の後に別の process が lease や容量を取る場合。候補の削除が拒まれる場合（確認は lease を見ない）。組の下限は通るが、単位ごとの manifest・receipt・marker と単位の記録の写しの上乗せで入らない組（上乗せは取る前に分からない）。
+  - 主張を崩しうる経路: `MakeRoom` の追い出しの loop（消してから判定する）、`AcquireUnitsAsync` の単位ごとの確保、写しの書き込みの確保、確認を `Evict` にも掛ける実装（根が在る限り `Evict` が何も消さなくなる）、回収できる量に写しを数えない実装（入る取得を拒む）。
+- **I3 途中で失敗した組は巻き戻さず、検証していない物を残さない。** 確認を通った組が途中で失敗した時、入った単位は検証済みの entry として残り、回収した entry は戻らない。これ以外の半端な物（staging など）は次の片付けが消す（S4-3c-2 のまま）。
+  - 主張を崩しうる経路: `AcquireUnitsAsync` の途中の return、installer の失敗の後始末（`CleanupAfterFailure`）。変えない。
+- **I4 保持の記録の欠落と破損は、取得と Play を失敗させない。** 3 つの記録のどれが無くても・確定した破損でも、取得・登録の前の検証・Play は成功する（失われるのは保持の保証だけで、順は記録の無い形へ落ちる）。判定できない・別の版の `roots.json` は、S4-3c-2 の I8 のとおり全ての正常な entry を保護する（追い出しが要る確保だけが `BudgetUnsatisfied` になる）。判定できない・別の版の `usage.json`・`budget.json` は、記録が無い時と同じに読み、書き換えない。観測（`Inspect`）も同じで、どの記録がどの状態でも成功する（Play の候補の選択と取得の確かめが `Inspect` を読む）。
+  - 主張を崩しうる経路: 記録の読みの例外が `Execute` を通って `IoFailure` になる経路、利用の記録の書き込みの失敗が install・再利用の結果を変える経路、host の根の書き込みの失敗（`Busy`・読めない記録）が Play の入口を止める経路、`SweepControl` が知らない名前を消さない規則（`known-good.json` の残り）、`Inspect` が記録の読みの失敗を投げる経路、`ReleaseOwner`・`SetBudget` が読めない記録を上書きする経路。
+- **I5 根は選択を変えない。** どの revision で Play するかは、今どおり pin・取得元の head・選んだ base の記録が決める。根の記録は候補の選択に読まれない。
+  - 主張を崩しうる経路: `PlayEntryCandidates.Select`・`SelectPinned`、`ContentAcquireLauncher` の候補の確かめ（`:589`）。どちらも store の `Inspect` を読むので、`Inspect` に足す根の欄を選択に使う変更が入りうる。
+- **I6 先読みは installed を消さず、利用済みを投機に戻さない。** 先読みの取得は installed の entry を 1 つも消さない（今のまま）。既に在る entry に先読みの取得が着いても、その分類と利用の順は変わらない。取り直した entry は古い分類を引き継がず、その取得の意図から決まる。
+  - 主張を崩しうる経路: 利用の記録を書く所（installer の公開、再利用の枝、到着点の観測）が意図を見ない経路。前の entry の行が、同じ名前で取り直した entry に当たる経路（記録の書き込みに失敗した時）。先読みの確保が片付けの (3)(4)(5) へ進む経路（S4-3c-2 の I5）。
+
+**成立条件（起きなければならないこと）:**
+
+- **S1** 有効な根が守る古い entry と、根の無い新しい entry が在る cache に、予算を超える取得を入れると、消えるのは根の無い方である（目的 build の根と単位の根、選択の根と起動の根のそれぞれ）。
+- **S2** その後、取得元を使わずに、根の revision が登録の前の検証を通る。
+- **S3** 前の session の先読みが入れて要求が着かなかった単位は、新しい session の要求の確保で、利用済みの entry より先に消える。根の revision の単位でも同じである。
+- **S4** 要求の確保の候補の順は、投機（利用の順の小さい順）→ 利用済み（利用の順の小さい順。同じなら `InstalledUtc` → `ContentSet` → `Revision`）である。要求の取得が着いた entry は利用済みになり、最も後ろへ回る（既に在った entry に着いた時も）。
+- **S5** 活動の止まった持ち主の根は期限の後に外れ、その entry が候補に入る。期限の前に持ち主が根の口のどれかを呼べば（同じ根でも、null の宣言でも）期限は延びる。期限は持ち主ごとの値で、他の持ち主の期限に影響しない。
+- **S6** 2 人の持ち主が別の revision を根にした時、どちらも守られる。持ち主が選択の根を変えた・外した時、古い選択の根はその場で外れる（同じ revision が、その持ち主の起動の根か別の持ち主の根でなければ、候補に入る）。
+- **S7** cache root に予算の記録が在る時、容量の確保はその値を使い、呼び手が渡した値を使わない。記録の値は `Inspect` で読める。SampleGame は記録が無ければ自分の設定の値を書き、違う時は警告を出して記録の値を変えない。
+- **S8** SampleGame の host が、選択の評価のたびに選択の根を宣言し、取得が組を取れた時に宣言し直し、content の候補で入った Play の観測が成功で終わった時に起動の根を書く。その時、起動に使った entry（先読みが入れて、取得を経ずに登録された単位を含む）が利用済みになる。
+- **S9** 窓のある Editor の起動の後に 1 回、SampleGame が、この checkout の選択の根を宣言してから、合間の回収（片付けと、予算までの `Evict`）を呼ぶ。batch mode では呼ばない。
+- **S10** `Inspect` が entry ごとの分類・根の持ち主・利用の順と、根の一覧・予算・回収できる量を返す。
+- **S11（実機）** SampleGame の実際の Play の成功の後に根が書かれ、別の取得が容量を使った後、取得元を止めた状態でも、同じ revision で Play に入れる。
+
+### 2.3 受け入れ条件
+
+各条件は offline の EditMode の test（一時 directory の cache root）で示す。AC18 だけ実機。時刻は store の時計の口（§2.5 の A1-13）で進め、待たない。「別の session」は、同じ cache root に対する新しい store と新しい供給の instance である。「予算を超える取得」は、明示しない限り、候補を 1 件回収すれば入る大きさとする。
+
+| AC | 条件 | 内容（合否） |
+|---|---|---|
+| AC1 | S1・I1 | (a) 目的 build の entry `ra`（先に入れる）と `rb`（後）。`ra` を選択の根にして、`rc` の取得が予算を超える → `rb` が消え、`ra` が残り、`rc` は `Acquired`。(b) 同じ形で起動の根。(c) 単位の revision `R1` の単位 2 つ（先）と `R2` の単位（後）。`R1` を単位の根にする → `R2` の単位が消え、`R1` の単位が残る。(d) 根の digest が `ra` の receipt の digest と違う目的 build の根は `ra` を守らない（`ra` が消える）。合格例: 削除の結果に `ra` が無く、`installed/` に在る。不合格例: `rb` が残って `ra` が消える（今の順）。(e) contentSet `A` の根が守る entry は、別の contentSet `B` の取得の確保でも残る（`B` の取得が予算を超える時、消えるのは根の無い entry）。(f) 形を持たない根 1 つが、同じ名前の目的 build の entry（digest が合う）と `<revision>.u.` の単位の両方を守る |
+| AC2 | S2 | AC1 (a)(c) の後、取得元を 1 つも渡さずに、`ra` の `ValidateInstalled` と `R1` の `ContentUnitAcquisition.VerifyInstalledSet` が成功する |
+| AC3 | S3・I6 | session 1: 単位 `u_old` を要求で取る（利用済み）。その後、先読みが `u_spec` を入れる（投機）。session 1 を止める。session 2（新しい store と供給）: 要求の組 `u_new` の確保が予算を超える → `u_spec` が消え、`u_old` が残る。(b) 同じ形で、revision を単位の根にしても `u_spec` が先に消える（根は投機を守らない）。不合格例: `u_old` が消える（今の順は `InstalledUtc` の古い方）。(c) 投機の `u_spec` が、取得を経ずに起動に使われた（`MarkLaunched` に単位の名前が渡る）後は利用済みで、根が守る（予算を超える取得で消えない） |
+| AC4 | S4 | (a) 利用済みの `e1`・`e2`・`e3` を順に入れ、**新しい store で**（番号が cache root の記録から続く事を見る）`e1` に要求の取得がもう一度着く（`AlreadyInstalled`）→ 次に予算を超える取得で消えるのは `e2`。(b) 投機の `s1`・`s2`（この順に先読みが入れた）と利用済み `e1` → 回収の順は `s1`・`s2`・`e1`。(c) 利用の記録の無い entry 2 つは `InstalledUtc` の古い方が先。(d) 投機の `s1` に要求の取得が着く → 利用済みになり、(a) の規則で最も後ろへ回る。(e) 投機の `s1` の削除が lease で拒まれた時、次に消えるのは根の無い利用済みで、有効な根が守る entry は消えない（足りなければ `BudgetUnsatisfied`） |
+| AC5 | S5・I1 | 期限 14 日。(a) 最後の活動から 15 日進めると、根が守っていた entry が候補に入る。(b) 13 日目に同じ根を書き直し、さらに 13 日進めても守られる。(c) 時計を最後の活動より前へ戻しても守られる（1 日戻す・20 日戻すの TestCase。期限より大きい逆行でも外れない）。(d) 起動の根だけを持つ持ち主も、選択の根を書き直せば（null の宣言でも）期限が延びる（期限は持ち主の活動から数える）。(e) 期限 1 日の持ち主 `A` と 30 日の持ち主 `B`: 2 日進めると `A` の根だけが外れる。その後 `B` が書いても `A` の根は戻らず、`A` が書いても `B` の期限は変わらない。(f) 時計を 1 年進めて `A` が宣言し、時計を戻して `B` が宣言する → `A` の最後の活動は `B` が書いた時刻に丸められ、そこから 15 日で `A` の根が外れる。(g) 期限の 2 倍を過ぎた持ち主は、次に誰かが書いた時に記録から落ちる（それまでは期限切れの根として `Inspect` に出る） |
+| AC6 | S6 | (a) 持ち主 `A` が `ra`、`B` が `rb` を選択の根にする → 予算を超える取得はどちらも消さない（他に候補が無ければ `BudgetUnsatisfied`）。(b) `A` が選択の根を `rd` に変える → `ra` が候補に入る。(c) `A` が選択の根を外す（null）→ 同じ。(d) `A` の起動の根が `ra` なら、選択の根を変えても `ra` は守られる。(e) `ReleaseOwner(A)` は `A` の根を全て外し、`B` の根を変えない。(f) `A` が contentSet `c1` と `c2` に選択の根を持つ時、`c1` の宣言と `MarkLaunched` は `c2` の根を変えない。(g) 持ち主の名前は path の形（`d:/work/checkout a`）でも受け取る（TestCase の 1 人をこの形にする）。空・改行を含む名前は引数の誤り |
+| AC7 | I2 | (a) 根が守る entry と今回の対象だけで予算を超える取得 → 削除の結果に `Area=Installed` の `Deleted` が 0 件、`BudgetUnsatisfied`、失敗の `CapacityHolders` に根の entry（持ち主の名前と bytes）が在る。(b) 候補を全て回収しても入らない取得（候補が在る）→ `Deleted` が 0 件で失敗する。(c) 単位の組 `[u1, u2]` で、`u1` は候補を 1 件回収すれば入り、組の下限は候補を全て回収しても入らない → 追い出しが 0 件、`u1` も入らずに失敗する。公開の組の取得（`ContentUnitAcquisition.AcquireAsync`）と供給の要求（`AcquireLeasedAsync`）の両方の入口の TestCase。不合格例: `u1` を入れるために候補が消えてから失敗する。(d) 境界: 候補が他の単位の revision の最後の単位 `q`（10 MiB）とその写し（fixture が大きさを決める）で、空ける量が `q` の bytes より大きく `q` と写しの和以下の取得 → 拒まれずに `Acquired`（回収できる量に写しを数える）。(e) 確定した破損の大きな entry が在る cache で、片付けの後なら入る組 → 組の確認が拒まない（確認は片付けの後の使用量で行う） |
+| AC8 | I3 | 確認を通る組 `[u1, u2]`。`u2` の確保で回収する候補の削除の lease を、別の process の模擬（`RevisionProcessLease` を直接取る）が持つ → 組は失敗し、`u1` は installed のまま検証を通り、`u1` の確保で消えた entry は戻らず、staging は次の片付けの後に空である |
+| AC9 | I4 | (a) `roots.json`・`usage.json`・`budget.json` のそれぞれを、消した時・JSON として壊した時（確定した破損）に、取得が `Acquired`、`ValidateInstalled` が成功し、その取得の確保の片付けが壊れた記録を消す。(b) `usage.json` が無い時、順は AC4 (c) になる。(c) 判定できない `roots.json`（`FileShare.None` で開いたまま）、版 2 の `roots.json`、在るが属性の読めない `roots.json`（今の `HiddenKnownGood_…` の形）→ 予算を超える取得は正常な entry を消さずに `BudgetUnsatisfied`、予算に入る取得は成功、`DeclareSelection`・`MarkLaunched`・`ReleaseOwner` は記録を書き換えずに `RecordUnreadable` を返す（bytes が同じ）。(d) 判定できない・版 2 の `usage.json` と `budget.json` → 取得は成功し、記録は書き換えられない（bytes が同じ）。`SetBudget` は書き換えずに `RecordUnreadable` を返す。(e) 利用の記録の書き込みが失敗する（`control/usage.json` を read-only にする）時、install は `Acquired`、既に在る entry への要求の取得は `AlreadyInstalled`、先読みの公開は `Acquired` のまま（3 つの枝の TestCase）。(f) `control/known-good.json` が在る cache → 片付けが消し、確保は止まらない。(g) 3 つの記録 × 無い・壊れた・判定できない・版 2 で、`Inspect` が成功し（読めない記録の欄は「記録なし」の値）、SampleGame の `PlayEntryCandidates.Select` が、記録が正常な時と同じ候補を返す |
+| AC10 | I5 | SampleGame: cache に `ra`・`rb` が在り、`roots.json` に `ra` の根だけが在り、pin が `rb` を指す → `PlayEntryCandidates.Select` の候補は `rb`。pin が cache に無い `rx` を指す → 候補なし（`ra` へ切り替えない） |
+| AC11 | I6 | (a) 利用済みの `u1` に、別の session の先読みの取得が着く（`AlreadyInstalled`）→ `u1` の分類と利用の順は変わらない（`Inspect` の値が同じ）。(b) 投機の `u1` を回収した後、要求の取得が `u1` を取り直す → 利用済み。(c) 利用済みの `u1` を回収した後、先読みの取得が `u1` を取り直す → 投機。(d) `usage.json` の `u1` の行の install の時刻が receipt と違う（取り直しの後に記録の書き込みが失敗した形を fixture で作る）→ その行は読まれず、`u1` は記録なし（利用済み・順 0）。(e) 先読みの取得は、予算を超える時に installed の entry を 1 つも消さずに失敗する（既存の test のまま） |
+| AC12 | S7 | (a) `SetBudget(B)` の後、`B` より大きい値を渡した取得が `B` で判定される（`B` を超えると回収が起き、`BudgetUnsatisfied` の `availableBytes` は `B`）。manifest の合計が渡した値より大きく `B` より小さい取得は成功する（manifest の事前の判定も記録の値を使う。fixture の合計をこの範囲に置く）。索引の写しの確保と組の確認も `B` で判定される（TestCase）。(b) 記録が無い時は渡した値で判定され、記録は書かれない。(c) `Inspect().BudgetBytes` は記録の値（無ければ null）。(d) `Evict(target)` は記録に依らず `target` まで回収する。(e) SampleGame: 記録が無い → host の宣言が設定の値を `SetBudget` する。記録が設定と違う → host の宣言の結果に警告の 1 行（両方の値を含む）が載り、記録は変わらない。Content Delivery の窓の保存は、予算の欄を変えた時だけ `SetBudget` を呼ぶ（他の欄だけを変えた保存は呼ばない） |
+| AC13 | S8 | SampleGame の host（store を port で差し替える）: (a) pin がある選択の評価 → 持ち主の選択の根が pin の revision と digest になる。(b) pin が無く、選んだ base の記録がある → 記録の revision と digest。(c) どちらも無い → 選択の根を外す。(d) 取得が組を取れて `SaveSelection` が走った後 → (a)〜(c) と同じ規則で宣言し直される（pin が無ければ、その base が選択の根になる）。(e) content の候補で入った Play の観測が `EnteredPlay` のまま終わる → 起動の根が、その候補の revision と digest になり、record の bootstrap の単位の名前が `MarkLaunched` に渡る。`StartupFailed`・`Blocked` で終わる・候補を選ばなかった Play（経路 Source、素通り）→ `MarkLaunched` を呼ばない。(f) 根の書き込みが `Busy`・`RecordUnreadable` を返す・store が投げる → 選択の評価と Play の入口は今どおりの結果を返す。(g) 持ち主の名前は A1-20 の正規化の表（大小文字、`\` と `/`、末尾の区切りが違う同じ path → 同じ名前。別の path → 違う名前）に合う。(h) cache root に `installed/` が無い時、選択の評価は宣言を飛ばし、cache root を作らない |
+| AC14 | S9 | SampleGame の合間の回収: (a) Editor の session で 1 回だけ走る（domain reload の後の 2 回目の呼び出しは何もしない）。(b) cache root に `installed/` が無ければ何もせず、作らない。(c) transaction が取れない（`Busy`）時は飛ばして投げない。(d) 予算の記録が在る時だけ、その値まで `Evict` する（無ければ片付けだけ）。(e) batch mode（port の `isBatchMode` が真）では何もしない。(f) `Evict` の前に、選択の評価と同じ宣言をする: 期限の切れたこの checkout の pin の revision が、宣言の後の `Evict` で残る。(g) `Evict` が `BudgetUnsatisfied` で終わっても投げない（根だけで予算を超える cache） |
+| AC15 | S10 | `Inspect` の entry が分類（投機・利用済み）、根の持ち主の列、利用の順、最後に使った時刻を返し、snapshot が、記録に在る根の一覧（持ち主・種別・contentSet・revision・digest・最後の活動・期限・有効か）、`BudgetBytes`、`ReclaimableBytes`（§2.1 の回収できる量。AC7 (d) の fixture で、写しを含む値に合う）を返す。`Evict(target)` の削除の結果の `Reason` が、消した entry の分類を含む |
+| AC16 | I1・I2 | `Evict(0)` は、有効な根が守る entry と lease を持つ entry を残し、他の正常な entry を全て消してから `BudgetUnsatisfied`（`CapacityHolders` に残した物）を返す。残す物が無ければ成功する。索引の写しと単位の記録の写しの確保（`WriteRevisionIndex`・`WriteUnitRecords`）も根を守る |
+| AC17 | D-2 の置き換え | 供給: (a) 同じ session の先読みが入れた単位は、要求の組の確保で利用済みより先に消える（今の test の期待のまま）。(b) 要求の組が投機の単位を含む時、その単位は組の保護の列で守られ、取得が着いた時に利用済みになる。(c) 先読みの失敗・停止は要求を失敗させない（既存の test のまま）。(d) 供給は投機の列と取得の順の列を memory に持たない（`reclaimFirst`・`acquireOrder` の引数が無い。diff で確かめる） |
+| AC18 | S11（実機） | §5 の検証経路の case F |
+
+### 2.4 ここでは答えない問いと所有する後続スライス
+
+| 問い | 所有 |
+|---|---|
+| 検証の省略（指紋）と、確保のたびの木の走査の費用 | `CONTENT_CACHE_STRATEGY.md` §6.1 の S4-3c-4 |
+| cache root の lock を狭める、別の process との競り、走っている先読みを要求で止める、合間の回収を background へ移す | `PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-4b-10 の前提の行 |
+| 観測の UI、`Evict`・`Clear`・`Verify`・予算・根の解除の menu、entry が使用中かの表示 | 同 S5 |
+| Player の根の持ち主と、Player での回収の時点 | 同 S4-5 |
+| 古い版の OSM の checkout が同じ cache root を使う時、その process は根を読まずに `installedUtc` の順で消す | 所有なし（保証しないことに書く。版をまたぐ共有の契約は program の U11 へ入力として送る） |
+| head を追う取得で、取得の成功から選択の根を書くまでの窓（別の process の確保がその間に走る） | S4-4b-10 の前提の行（別の process との競りと同じ窓） |
+| 取得も起動の成功も経ない利用（失敗で終わった Play、Play の外の登録）で、entry の利用の順を進めること | S5（観測で順が合わないと分かった時の入力） |
+| 根の記録を持ち主ごとの file にして lock を取らずに書く形（別の checkout の取得中でも根が書ける。A2 の代替構成の案） | S4-4b-10 の前提の行（lock を狭める時の入力。今は Play の入口の `Inspect` が同じ lock で `Busy` になるので、根の書き込みだけを外しても入口は変わらない） |
+| content hash による共有、複数の contentSet を別々の revision で重ねる入口 | owner の未決定（`CONTENT_CACHE_STRATEGY.md` §3.2） |
+
+- スライス分割の判断: 分割しない。検討の契機は「独立した変更理由の混在」（保持の順、予算の置き場、合間の回収の時点）である。予算（S7）と合間の回収（S9）は、保持の順と変わる理由が違うが、どちらも小さく（予算は記録 1 つ・公開の口 1 つ・`MakeRoom` の 1 か所、合間の回収は host の 1 つの呼び出し）、このスライスが足す `control/` の記録の読みの形をそのまま使い、offline の test で閉じる。別のスライスにすると、Phase A〜D の 1 巡が、それぞれ数十行の変更のために要る。実機で独立に失敗しうる未知は case F の 2 つの操作（probe による詰め物の install、取得元を止めた Play）で、どちらも保持の問いの同じ筋の中にあり、不成立の時の形を §5 に決めた。上位の計画の割り当て（§4 の表、§8 の S4-3c-3 の 4・13）は変えない。
+- 判定定義: **GO** = AC1〜AC18 が全て成立（§5 の表の test が全て XML に在って `Passed`、誤った実装の patch が全て名指しの test を赤にする、実機の case F の観測が全て合う）。**NO-GO** = それ以外。
+- 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
+- A3 後の例外承認: なし
+- 決定記録: なし
+- 未決事項: なし
+
+### 2.5 担当が決めた設計（A1）
+
+- **A1-1 記録は 3 つに分ける。** `roots.json`（書き手は host の宣言）、`usage.json`（書き手は取得）、`budget.json`（書き手は明示の設定）。書き手と、読めない時の規則（I4）が違うので 1 つにしない。3 つとも読み手は S4-3c-2 の A1-8 の形（親の列挙で在否を確かめ、投げずに正常・確定した破損・判定できない・別の版を返す）で、今の `ReadPinFile`・`ReadLastSweepFile` と合わせて 1 つの読みの関数にまとめる。確定した破損と一時 file は片付けの (5) が消す。
+- **A1-2 `known-good.json` と `MarkKnownGood` を置き換える。** `MarkKnownGood` を削除し、`known-good.json` の名前を「この版が退役させた名前」として片付けの (5) が消す（製品の書き手が無かったので、失う保護の意思は無い）。置き換えであり、参照 0 を理由にした削除ではない（A0 の §3.2・§6.3 の決定）。
+- **A1-3 根の公開の口。** `ContentCacheStore` に `DeclareSelection(owner, contentSet, root?, lifetime)`（その持ち主・contentSet の選択の根を置き換える。null で外す）、`MarkLaunched(owner, root, lifetime)`（起動の根を置き換える）、`ReleaseOwner(owner)` を足す。`MarkLaunched` は起動に使った単位の名前の列（省略できる）を受け取り、根の revision の entry（目的 build の entry と、渡された単位）を利用済みにして番号を進める（A1-7）。3 つとも持ち主の最後の活動を今の時刻にし（null の宣言も活動である）、未来の最後の活動を今の時刻へ丸め、期限の 2 倍を過ぎた持ち主を記録から落とす（期限が切れただけの持ち主は、観測のために残す。持ち主の数は checkout の数で、落とす規則は記録が増え続けないためだけにある）。戻り値は `Written`・`RecordUnreadable`・`Busy` で、引数の誤り以外では投げない（I4）。読めない記録（判定できない・別の版）は、どの口も上書きしない。根は検証しない（cache に無い revision を指してよい。全 hash を走らせない）。持ち主の名前は空でなく改行を含まない文字列で、それ以外の検査をしない（path の文字を拒まない）。
+- **A1-4 根の照合。** 根は形を持たず、名前が revision と同じ entry を receipt の digest で、名前が `<revision>.u.` で始まる entry を前置だけで照合する（両方を守る）。照合は根の contentSet の中で行い、確保の要求の contentSet に依らない（今の保護の key は要求と同じ contentSet の物だけなので、根の保護はそれと別に全ての contentSet について作る）。単位で digest を照合しないのは、索引の写しを読んで hash する費用を確保のたびに払わないためで、同じ名前で中身の違う単位の revision（identity の衝突）を守りすぎる側にだけ外れる。根の digest は記録に残す（観測と、後で照合を締める時のため）。
+- **A1-5 期限は持ち主の活動から数え、壁時計を使う。** 順には時計を使わない（A1-6）。時計が要るのは期限（日の粒度）だけで、逆行は「有効」に倒す。
+- **A1-6 利用の順は cache root の通し番号にする。** A0 の K4（壁時計の逆行・同値）は、順を時計から切り離して閉じる。`usage.json` が次の番号を持ち、transaction の中で進める。最後に使った時刻も記録するが、観測（S5 の表示）にだけ使う。供給の `_acquireOrder`（session の中の論理の順）は、これが Play と process をまたいで同じ役を果たすので無くす。
+- **A1-7 利用を記録する時点は、取得が entry に着いた時だけにする。** 要求の取得が着いた時（installer の公開、再利用の枝、到着点の観測が正常と判定した時）に利用済みと新しい番号を書き、先読みの取得は公開した時だけ投機と番号を書く。1 回の要求の取得で番号が 2 回以上進んでもよい（順だけを使う）。登録の前の検証（取得を経ない Play）では記録しない: 登録の経路に cache の書き込みと transaction の取得を足さないためである。その代わりに、host が起動の成功を書く時（`MarkLaunched`。登録の経路の外の 1 回の transaction）に、起動に使った entry を利用済みにして番号を進める。これが無いと、前の session の先読みが入れた単位が、次の Play で取得を経ずに bootstrap の組として登録された時に投機のまま残り、根が守らず（根は投機を守らない）、毎回使う単位が最初に消える。失敗で終わった Play の利用は記録されない（§2.4）。
+  - 到着点の観測（`ContentAcquisition.ObserveArrival` → `JudgeInstalled`）は読み取りの口で、自分の transaction を閉じてから戻る。利用の記録は、別に transaction を取る internal の口（`NoteArrival(contentSet, 名前, receipt の時刻, 意図)`）で書き、`JudgeInstalled` に書き込みを足さない。2 つの transaction の間に entry が取り直されても、A1-8 の印で無害になる。この書き込みの `Busy`・失敗は取得の結果を変えない（I4）。
+- **A1-8 行の同定は install の時刻の印で行う。** `usage.json` の行は contentSet・entry の名前・receipt の `installedUtc` を持ち、receipt と印が合わない行は読まない（I6 の「取り直した entry は古い分類を引き継がない」を、記録の書き込みが失敗しても保つ）。installed に無い entry の行と印の合わない行は、容量の確保が snapshot を取った後に落とす。
+- **A1-9 投機から利用済みへ移す時点は、要求の取得が着いた時にする。** 今の `_speculative` を外す規則（取得に着いた単位は、組の成否に依らず、もう先読みの物でない）と同じで、登録の成功を待たない。
+- **A1-10 取得の意図を 1 つの internal の値にする。** `ContentAcquisitionRequest`・`ContentInstallRequest` の internal の `Evict`・`ReclaimFirstRevisions`・`AcquireOrderRevisions` を、internal の `Intent`（`Demand`・`Speculative`。既定は `Demand`）に置き換える。installed を変えてよいか（今の `Evict`）は `Intent == Demand` から導く。`EnsureCapacityUnsafe` と `MakeRoom` の `reclaimFirst`・`acquireOrder` の引数を無くす。
+- **A1-11 入るかの確認は、新しい bytes を予約する確保にだけ置く。** `MakeRoom` の追い出しの loop の前（片付けの後）に、要求の bytes が 0 より大きい時だけ、「使用量 + 要求の bytes − 回収できる量（§2.1）> 予算」なら追い出さずに失敗する。`Evict`（要求の bytes が 0）には掛けない: 掛けると、候補にならない bytes（根の entry、別の版の entry、候補でない revision の写し）が少しでも在る cache で、`Evict` が 1 件も消さなくなる。
+  - 単位の組の確認は、store の internal の口（`CheckDemandFits(contentSet, bytes, 保護の名前)`）で行う。自分の transaction を取り、要求の確保と同じ片付けを走らせ（`last-sweep.json` は今どおり書かれる）、同じ式で確かめて、追い出さずに戻る。`ContentUnitAcquisition.AcquireUnitsAsync` が、要求の取得の時だけ、最初の単位の前に 1 回呼ぶ（公開の組の取得と供給の要求の両方がここを通る）。
+  - 組の bytes は下限で、「確認の時点で installed でない単位の、索引の `ContentBytes` の和」に、索引の写しが未配置ならその bytes（組の前に memory に在る。`ContentUnitAcquisition.cs:230`・`:268`）を足す。単位ごとの manifest・receipt・marker と単位の記録の写しは取る前に分からないので入れない。下限を通って上乗せで足りない組は、I3 の形で途中で失敗する（I2 の外として明記した）。A0 の §3.4 の「写しと staging の予約を含む」からの変更で、理由は上乗せが取る前に分からない事である。
+- **A1-12 容量の持ち主は失敗の `Data` に入れる。** `BudgetUnsatisfied` の失敗に、今の `DeletionResults` と同じ形で `CapacityHolders`（種別（根・今回の対象と保護・消せなかった物）、contentSet、名前、bytes、根の持ち主の列）を入れる。
+- **A1-13 store に時計の口を足す。** internal の `UtcNow`（既定は `DateTime.UtcNow`）。期限と最後に使った時刻が読む。test が進める（`MoveDirectory` と同じ形の差し替え）。
+- **A1-14 予算は記録が在れば記録の値。Framework は自分では書かない。** `SetBudget(bytes)` が `budget.json` を書き、`MakeRoom` は記録が正常に読めた時だけその値を使う。記録が無い時は渡された値を使う（既存の呼び手と test の答えを変えない）。「最初の確保が渡された値を記録する」形は採らない: 既存の test の多くが同じ root に違う予算を続けて渡しており、暗黙の書き込みは Framework の全ての確保の答えを変える。記録を最初に書くのは host である（S7）。違う値の検出は、`Inspect().BudgetBytes` と host の設定の比較で host が行い、利用者に知らせる。`Evict(target)` の `target` は明示の目標で、記録に依らない。manifest の事前の判定（`ContentManifestValidation.cs:169` の `total > request.DiskBudgetBytes`）は呼び手の値を見ているので、合計と予算の比較を manifest の検査から外し、installer の確保（`MakeRoom` の確認。実効の予算を使う）に任せる。`DiskBudgetBytes <= 0` の検査は残す。失敗の種別（`BudgetUnsatisfied`）と `requiredBytes`・`availableBytes` は変えない。`SetBudget` の戻り値は根の口と同じ 3 つで、判定できない・別の版の `budget.json` を上書きしない。
+- **A1-15 `Evict` の名前は変えない。** A0 が `Trim` と呼んだ操作は、今の `Evict(target)` に新しい順と根を当てた物である。呼び手（test を含む）の多さに対して名前を変える利得が無い。S5 の menu の語は S5 が決める。
+- **A1-16 合間の回収は、Editor の起動の後に main thread で 1 回、同期で呼ぶ。** background で走らせると、その間に押した Play の取得と候補の選択が `Busy` で失敗する（lock を待たない今の規則）。main thread の同期なら、同じ Editor の中では Play と重ならない。所要は片付けと木の走査（hash しない）で、値を log の 1 行に出す（S4-3c-4 の測定の入力）。別の Editor が握っていれば飛ばす。batch mode（test の実行・build）では呼ばない: cache root の既定は user ごとに 1 つ（`VerifyPlayLauncher.cs:238`〜`:241`）で、batch の Unity の起動が開発者の cache に回収を掛ける事になる（既存の入口も batch mode を除く。`PlayEntryInterceptor.cs:270`）。`Evict` の前に、選択の評価と同じ宣言（A1-17 (1)）をする: しばらく開かなかった checkout の根は期限が切れているので、宣言の前に回収すると、戻ってきた本人の起動が自分の pin の revision を消す。`Evict` の `BudgetUnsatisfied`（根だけで予算を超える）は log の 1 行にして投げない。撤去の条件: lock を狭める行が、合間の回収を止められる・待たせない形にした時に background へ移す。
+- **A1-17 host が根を書く時点。**
+  - (1) 選択の評価（Play の押下の候補の選択と、取得の開始の snapshot）のたびに、pin が在れば pin、無ければ選んだ base の記録、どちらも無ければ null を選択の根として宣言する（pin は取得の前に書かれるので、まだ cache に無い revision を指す）。cache root に `installed/` が無い時は飛ばす（宣言は lock のために `control/` を作る。今の候補の選択は、未作成の root を探索のためだけに作らない。`PlayEntryCandidates.cs:65`）。その時の対象は取得の保護の key が守り、(2) が根を書く。
+  - (2) 取得が組を取れて `SaveSelection` が走った直後に、(1) と同じ規則で宣言し直す（pin が無ければ、選んだ base が根になる。head を追う取得は対象が取得の中で決まるので、根は取得の成功の後になる。取得の終わりから根を書くまでの窓は §2.4 に送る）。
+  - (3) 起動の根は、content の候補を選んだ Play の観測が `EnteredPlay` のまま終わった時だけ書く（`MarkEnteredPlay` の時点では、観測の窓の中の失敗がまだ分からない。経路 Source と素通りの Play は revision を持たない。`PlayEntryRecord.cs:517`〜`:518`）。呼ぶ場所は `PlayEntryInterceptor` の EnteredEditMode の処理（`PlayEntryInterceptor.cs:211`〜`:215`）で、`StopObserving` の直後である。`PlayEntryRecord` は値を返すだけで、cache を書かない（観測の record と cache の I/O を混ぜない）。照合に要る digest は record に無い（今の record は revision・contentForm と、単位の候補の `indexSha256` だけを持つ。`PlayEntryRecord.cs:153`〜`:191`）ので、候補を選んだ時に、候補の digest（単位なら索引の digest、目的 build なら receipt の manifest の digest）を record の欄に足す。`MarkLaunched` には、record の bootstrap の単位の名前を渡す（A1-7）。
+  - (4) 予算の種と照合は (1) の宣言と同じ呼び出しで行い、結果（書いた・違う時の警告の 1 行）を戻り値で返す。入口と取得が、その 1 行を今の警告の列に足す。`PlayEntryCandidates` は保持を知らないまま変えない（I5 の対象の module に保持への依存を入れない）。
+- **A1-18 host の置き場。** SampleGame の `DependOnAll/Editor/Build/` に 1 つの file（`ContentRetentionHost`）を足し、持ち主の名前・根の宣言・起動の根・合間の回収・予算の照合を置く。入口（`PlayEntryInterceptor`）・取得（`ContentAcquireLauncher`）・窓（`ContentDeliveryWindow`）は、それを 1 行で呼ぶ。根を書く時点・合間の回収・予算の照合は変わる理由が違うが、どれも「この checkout が cache root に何を宣言するか」の 1 つの責務で、同じ入力（持ち主の名前、cache root、pin と選んだ base の読み）を使い、合わせて 200 行に満たないので 1 つの file に置く。Framework の Editor adapter には置かない: cache root の場所を決めるのは host で、Framework の Editor の側に cache root を知る code が無い。
+- **A1-19 13 章の先読みの保証を置き換える（D-2）。** 「先読みが要求を悪くしない範囲」の、先読みの無い時と同じであることの保証（と、その前提の列）を外し、次の 4 つにする: (a) 先読みは installed の content を消さない。(b) 要求の確保は、投機の entry を、利用済み・根の entry より先に回収する（組の自分の単位を除く）。(c) 投機の entry の回収が拒まれた時に代わりに消えうるのは、根でも使用中でもない entry だけである。(d) 先読みの失敗・停止は要求を失敗させない。あわせて「cache は巻き戻さない」（I3）と、組の確認（I2）を書く。
+- **A1-20 持ち主の名前の正規化。** SampleGame の持ち主の名前は、project の root の絶対 path を、区切りを `/` に揃え、末尾の区切りを除き、小文字（invariant）にした文字列である。実機の driver は同じ規則を自分で適用して期待を作る（製品の method を呼ばない）。
+
+### 2.6 異常の検出と正常の識別（答え分け）
+
+判定 C が、誤った実装を GO にしないための対応。観測は全て `Inspect`・削除の結果・失敗の `Data`・`installed/` と `control/` の file の在否と bytes で、製品の method で期待を算出しない（期待は fixture が入れた順と大きさから手で決まる）。
+
+| 誤り | 今の観測で GO になるか | 落とす AC |
+|---|---|---|
+| 根を保護に足さない | AC1 が落ちる | AC1 |
+| 単位の根を名前の完全一致で照合する | AC1 (c) | AC1 |
+| 目的 build の根の digest を見ない | AC1 (d) | AC1 |
+| 投機の印を memory にだけ持つ | 同じ session の test（AC17 (a)）は通る。session をまたぐ AC3 が落とす | AC3 |
+| 根が投機の単位も守る | AC3 (b) | AC3 |
+| 既に在る entry への要求で順を進めない | AC4 (a) | AC4 |
+| 根を候補の最後に置く（除かない） | AC1 は通りうる（先に他が消えて足りる）。AC7 (a)・AC4 (e) が落とす | AC7 |
+| 期限を適用しない／最初の宣言から数える／逆行で外す | AC5 (a)／(b)／(c) | AC5 |
+| 持ち主を見ずに contentSet だけで根を置き換える | AC6 (a) | AC6 |
+| 選択の根を足すだけで古い物を外さない | AC6 (b) | AC6 |
+| 入るかの確認を置かない（消してから失敗する） | AC7 (b) | AC7 |
+| 組の確認を最初の単位の bytes だけで行う | AC7 (c) | AC7 |
+| 途中で失敗した組が、入った単位を消して巻き戻す | AC8 | AC8 |
+| 読めない根の記録を空の保護と読む | AC9 (c) | AC9 |
+| 利用の記録の読み・書きの失敗を取得の失敗にする | AC9 (a)(e) | AC9 |
+| 候補の選択が根へ切り替える | AC10 | AC10 |
+| 先読みの `AlreadyInstalled` で投機と書く | AC11 (a) | AC11 |
+| 取り直しで古い行の分類を引き継ぐ | AC11 (b)(c)(d) | AC11 |
+| 予算の記録が在っても渡された値を使う | AC12 (a) | AC12 |
+| host が違う予算を見つけた時に記録を書き換える | AC12 (e) | AC12 |
+| 起動の根を `EnteredPlayMode` の時点で書く | AC13 (e) | AC13 |
+| 合間の回収が domain reload のたびに走る | AC14 (a) | AC14 |
+| 根が、要求と同じ contentSet の確保でしか効かない | AC1 (a)〜(d) は 1 つの contentSet で閉じるので通る。AC1 (e) が落とす | AC1 |
+| 入るかの確認を `Evict` にも掛ける | AC16（根が在ると 1 件も消えない） | AC16 |
+| 回収できる量に写しを数えない | AC7 (d) | AC7 |
+| 組の確認を片付けの前の使用量で行う | AC7 (e) | AC7 |
+| 組の確認を公開の組の取得にだけ置く | AC7 (c) の供給の TestCase | AC7 |
+| 番号を store の instance ごとに 1 から始める | AC4 (a) の新しい store | AC4 |
+| 期限を持ち主ごとに持たず固定の 14 日にする／書いた人の期限で他の持ち主を判定する | AC5 (e) | AC5 |
+| 逆行を絶対値で判定する（大きく戻すと外れる） | AC5 (c) の 20 日 | AC5 |
+| 未来の最後の活動を丸めない | AC5 (f) | AC5 |
+| 起動に使った投機の単位を利用済みにしない | AC3 (c) | AC3 |
+| 記録が読めない時に `Inspect` が投げる | AC9 (g) | AC9 |
+| 利用の記録の失敗を、到着点・先読みの公開の枝では吸収しない | AC9 (e) | AC9 |
+| `ReleaseOwner`・`SetBudget` が読めない記録を上書きする | AC9 (c)(d) | AC9 |
+| 宣言・`MarkLaunched` が、持ち主の全ての contentSet の根を置き換える | AC6 (f) | AC6 |
+| 持ち主の名前を path の segment として検査して拒む | AC6 (g) | AC6 |
+| manifest の事前の判定が呼び手の予算を使い続ける | AC12 (a) の「合計 > 渡した値、合計 < B」 | AC12 |
+| 窓のどの保存でも `SetBudget` する（別の checkout の値を黙って上書きする） | AC12 (e) | AC12 |
+| 合間の回収が batch mode で走る／宣言の前に回収する／`BudgetUnsatisfied` を投げる | AC14 (e)／(f)／(g) | AC14 |
+| 選択の宣言が cache root を作る | AC13 (h) | AC13 |
+
+## 3. 責務マップ
+
+path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` からの相対。
+
+| file | 責務 | 変更理由 | 所有・寿命 | 依存 | 公開面 | テスト境界 | 現在行数 → 予想 |
+|---|---|---|---|---|---|---|---|
+| `Runtime/BuildContent/Distribution/ContentRetentionRecords.cs`（新規） | 3 つの記録の形（serialize する型）と、状態を持たない規則: 記録の値の検査、期限の判定、根と entry の照合、行の印の照合 | 何を根・利用の記録として正しいと読むか | 状態なし（static） | `ContentManifestValidation`、`ContentCacheDamage`（分類） | internal | 一時 directory も Unity の API も使わない純粋な test（値の表） | 0 → 170 |
+| `Runtime/BuildContent/Distribution/ContentCacheStore.Retention.cs`（新規、partial） | 記録の読み書き（transaction の中）、`DeclareSelection`・`MarkLaunched`・`ReleaseOwner`・`SetBudget`、利用の記録の書き込み（呼び手が transaction を持つ `NoteUseUnsafe` と、自分で取る `NoteArrival`）、行の掃除 | 保持の記録をいつ・どう書くか | cache root（store の `_root`）。transaction の中だけ | `ContentRetentionRecords`、`ReplaceControlFile` | public: 上の 4 つの口。internal: `NoteUseUnsafe`・`NoteArrival` | 一時 directory の EditMode test | 0 → 280 |
+| `Runtime/BuildContent/Distribution/ContentRetentionTypes.cs`（新規） | 保持の公開の型: `ContentRetentionRoot`、`ContentRootWriteStatus`、`ContentRetentionClass`、`ContentCapacityHolder`、`ContentCacheRootInfo` | 公開の値の形 | 値（不変） | — | public | 上の test が値を読む | 0 → 110 |
+| `Runtime/BuildContent/Distribution/ContentEvictionPolicy.cs` | 候補の順（投機 → 利用済み、利用の順）と、回収の候補・回収できる量の算出 | 何を先に消すか | 状態なし | `ContentCacheEntry`、分類と順の値 | internal | 純粋な test（順の表） | 32 → 80 |
+| `Runtime/BuildContent/Distribution/ContentCacheStore.cs` | 容量の確保（`MakeRoom`: 記録を読む、保護を作る、入るかの確認、追い出し）、組の確認の口（`CheckDemandFits`。自分の transaction、片付け、確認、追い出さない）、観測（`Inspect` の欄） | 容量の確保の規則と観測の値 | 同上 | 上の 3 つ | `ContentCacheEntry`（`Class`・`RootOwners`・`UseOrder`・`LastUsedUtc`）、`ContentCacheSnapshot`（`Roots`・`BudgetBytes`・`ReclaimableBytes`）。`MarkKnownGood` を削除。`KnownGoodFile` と `ReadPinFile` を Retention へ移して置き換える。internal: `CheckDemandFits` | 同上 | 554 → 560 |
+| `Runtime/BuildContent/Distribution/ContentCacheStore.Sweep.cs` | 片付けの (5) が 3 つの記録と退役した名前を扱う。記録の読みの共通の関数 | 記録の名前の追加 | 同上 | `ContentCacheDamage` | internal | 既存の `ContentCacheSweepTests` | 596 → 610 |
+| `Runtime/BuildContent/Distribution/ContentCacheDamage.cs` | `control/` の名前の分類に 3 つの記録と退役した名前 | 同上 | 状態なし | — | internal | `ContentCacheDamageTests` | 184 → 195 |
+| `Runtime/BuildContent/Distribution/ContentInstaller.cs` | 公開と再利用の枝で利用を記録する呼び出し。意図から installed を変えてよいかを導く | 取得の意図の受け渡し | 1 回の呼び出し | store の `NoteUseUnsafe` | 変えない | 既存の `ContentInstallerTests` | 207 → 215 |
+| `Runtime/BuildContent/Distribution/ContentAcquisition.cs`・`ContentAcquisitionTypes.cs`・`ContentTransportManifest.cs`・`ContentAcquisitionRules.cs` | internal の `Intent`（A1-10）。到着点の観測の後に `NoteArrival` を呼ぶ。`ContentAcquisitionRules.ForArrival(observation, bool evict)` と `ContentAcquisitionRequest.Evict` への cref（`ContentAcquisitionRules.cs:84`〜`:88`）を意図に置き換える | 同上 | 1 回の取得 | — | internal の欄の置き換えだけ（public の型と欄は変えない） | 既存の `ContentAcquisitionTests` | 384 → 392、213 → 205、240 → 236、— → ±0 |
+| `Runtime/BuildContent/Distribution/ContentManifestValidation.cs` | 合計と予算の比較（`:169` の `total > request.DiskBudgetBytes`）を外す（A1-14。`<= 0` の検査は残す） | 実効の予算の置き場 | 状態なし | — | internal | `ContentCacheBudgetTests`、既存の manifest の test | −1 行 |
+| `Runtime/BuildContent/Distribution/ContentUnitAcquisition.cs` | 組の確認（A1-11）の呼び出し。`evict`・`reclaimFirst`・`acquireOrder` の引数を意図 1 つに置き換える | 組の確保の規則 | 1 回の組 | store の確認の口 | internal | `ContentUnitAcquisitionTests` | 639 → 640 |
+| `Runtime/BuildContent/ContentUnitSupply.cs` | `_speculative`・`_acquireOrder`・`_nextAcquireOrder` と、それを渡す code を削る。先読みは `Speculative`、要求は `Demand` を渡す | 投機の印と順の置き場の移動 | 供給の寿命 | — | internal | `ContentUnitPrefetch*` の test | 712 → 680 |
+| `SampleGame/DependOnAll/Editor/Build/ContentRetentionHost.cs`（新規） | 持ち主の名前（A1-20）、選択の根と起動の根の宣言、合間の回収、予算の種・照合と警告の 1 行（A1-16〜A1-18） | host が cache root に何を宣言するか | Editor の session。状態は SessionState の 1 つの印（合間の回収を 1 回にする） | `ContentCacheStore`、`ContentPinRead`、`ContentBaseSelectionRead`、`ContentAcquireSettings`・`ContentDeliveryWindow.Settings`（cache root と予算）、`PlayEntryRecord` の値（revision・digest・bootstrap の単位） | internal | store・batch mode の判定・SessionState を port で差し替える EditMode test | 0 → 190 |
+| `SampleGame/DependOnAll/Editor/Build/PlayEntryInterceptor.cs`・`ContentAcquireLauncher.cs`・`ContentDeliveryWindow.cs` | host の関数を呼ぶ 1 行ずつ（選択の評価、`SaveSelection` の後、EnteredEditMode の `StopObserving` の直後）。host の警告の 1 行を今の警告の列に足す。窓は予算の欄を変えた保存で `SetBudget` する | 呼ぶ時点 | — | `ContentRetentionHost` | internal | 既存の Play の入口の test と AC13 | 379 → 390、約 900 → +6、212 → 225 |
+| `SampleGame/DependOnAll/Editor/Build/PlayEntryRecord.cs` | record に候補の digest の欄を足す（SessionState の record の形が変わる。古い形の record は digest が空で、起動の根を書かない）。観測の終わりの値（状態・revision・digest・bootstrap の単位）を返す。cache は書かない | 起動の根に要る値 | Editor の session（SessionState） | — | internal | 既存の `PlayEntryRecord` の test と AC13 (e) | 541 → 555 |
+| `SampleGame/DependOnAll/Editor/Verification/SampleGameUnitPlayProbe.cs` | 実機の case F の操作: 詰め物の revision を Framework の installer で入れる、取得元の directory を退避する、`Inspect` と `roots.json` を JSON で書き出す | 検証の操作と観測 | Editor の検証の間 | Framework の installer | internal（eval から呼ぶ） | 実機の case だけ | 既に閾値を超える（587）→ +100 |
+| `tools/s43c3-cache-retention.ps1`（新規） | 実機の case F の driver | 検証の手順 | run | `tools/Harness/Scenario.psm1` | — | `-DryRun` | 0 → 400（`tools/s43c2-cache-repair.ps1` の写し） |
+| `unity/Assets/Docs/Architecture/13-resource-system.md`・`35-declared-play-path.md` | 契約の文 | 契約の変更（実装と一緒に） | — | — | 公開文書 | `docs-audit` | — |
+
+- 行数の警報: `ContentCacheStore.cs`（554）と `ContentCacheStore.Sweep.cs`（596）は既に 500 を超えている。保持の記録の読み書きは、容量の確保・片付けと変わる理由が違う（何を記録するか・いつ書くか）ので、新しい partial（`ContentCacheStore.Retention.cs`）に置く。同じ `_root`・transaction を使い、所有と寿命が同じなので別の class にはしない（`Units`・`Sweep`・`Maintenance` の前例）。値の規則（期限・照合・印）は状態を持たず、file も Unity も無しに表で test できるので、別の static の class（`ContentRetentionRecords`）にする。保持の公開の型は `ContentRetentionTypes.cs` に置き、`ContentCacheStore.cs` を増やさない。`ContentCacheStore.cs` は `MarkKnownGood`・`KnownGoodFile`・`ReadPinFile` が出て、`MakeRoom` の確認・`CheckDemandFits`・`Inspect` の欄が入るので、ほぼ同じ行数に留まる見込みである（超えたら、Phase B は確認と回収できる量の算出を `ContentEvictionPolicy` へ寄せる）。`ContentUnitSupply.cs`（712）は減る。`SampleGameUnitPlayProbe.cs` は検証の操作を足すだけで、変更理由（Play の検証の操作と観測）が既存と同じなので分けない。
+- 新しい中核ロジックの単体テスト: 順（`ContentEvictionPolicy`）と記録の規則（`ContentRetentionRecords`）は純粋な関数の表で、記録の読み書きと確保は一時 directory の fixture（`ContentCacheFixture`）で、host は store の port で、Unity の Player も AssetDatabase も使わずに test できる。
+- `PlayEntryCandidates.cs` は変えない（I5。diff に出れば違反）。
+- 依存: asmdef の参照は足さない（`SampleGame.DependOnAll.Editor` は既に `OneStarMaker.Runtime` を参照し、Runtime の `InternalsVisibleTo` は 2 つの test の asmdef を含む。A2 が確かめた）。Framework は SampleGame を知らず、持ち主の名前の中身を読まない。
+
+## 4. 実装計画
+
+- 変更対象: §3 の表の file と、test（§5）。
+- 順序:
+  1. `ContentRetentionRecords` と `ContentEvictionPolicy` の順、その純粋な test。
+  2. store の時計の口、記録の読みの共通の関数、`ContentCacheStore.Retention.cs`（3 つの記録、公開の口、`NoteUseUnsafe`）、片付けの (5) と名前の分類、`MarkKnownGood` の削除。
+  3. `MakeRoom`（記録を読む → 保護 → 候補 → 入るかの確認 → 追い出し）と `Inspect` の欄、`CapacityHolders`。
+  4. 取得の意図（A1-10）と、installer・到着点の観測の利用の記録、組の確認（A1-11）。
+  5. 供給から `_speculative`・`_acquireOrder` を削る。
+  6. SampleGame の `ContentRetentionHost` と、それを呼ぶ 1 行ずつ。
+  7. 既存の test の期待の更新（下の表）と新しい test。
+  8. 13 章の契約の書き換え: 「DIST transport と disk cache の境界」の known-good の 2 文（`:310`〜`:313`）を根の契約に、「壊れと片付け」の「保護の記録」を `roots.json` に、「単位の追加」の「要求の確保の回収の順」「先読みが要求を悪くしない範囲」「保証しないこと」（`:253`〜`:255`）を A1-19 に、「古い install を消しうる」（`:576`）と「まだ保証しないこと」の cache の項（`:786`）を新しい規則に。§2.4 の「保証しないこと」の項（古い版の checkout、head を追う取得の窓、取得を経ない Play の順、単位の根の守りすぎ、記録を失った間）を書く。35 章に host が根を書く時点（A1-17）を書く。
+  9. 実機の case F の probe の操作と driver。
+- 期待が変わる既存の test:
+
+| test | 今の期待 | 新しい期待 |
+|---|---|---|
+| `OneStarMaker.Tests.Editor.Build.Units.ContentUnitPrefetchReclaimOrderTests.ALaterReuse_DoesNotRenewTheOrder` | 後の再利用は順を進めない | 要求の取得が着けば順が進む（名前と期待を変える。AC4 (a)） |
+| `…ContentUnitPrefetchReclaimOrderTests.PreexistingUnits_AreNotPromoted_AndGoBeforeTheSessionEntries` | session の前からある entry は、この session の entry より先 | 利用の順で並ぶ（記録の無い entry は順 0 で先。この session の要求が着いた entry は後ろ） |
+| `…ContentUnitPrefetchReclaimOrderTests` の残りの 4 件 | 供給の memory の列で順を作る | 同じ答えを、cache の記録から読む（期待の値は変えない。`reclaimFirst`・`acquireOrder` を渡す setup を消す） |
+| `…ContentUnitPrefetchTests` のうち、先読みの有無で回収する entry が同じであることを比べる test | 先読みの無い時と同じ | A1-19 の (a)〜(d) を確かめる形に書き換える（Phase B が該当の test を列挙して §6 に書く） |
+| `OneStarMaker.Tests.BuildContent.Distribution.ContentCacheSweepTests` の `MarkKnownGood` を使う 3 件（`:466`・`:493`・`:522`。`UnreadableKnownGood_ProtectsEveryValidEntry`・`UnreadableKnownGood_IsNotOverwrittenByMarkKnownGood`・`HiddenKnownGood_…`）、`ContentHttpArtifactSourceTests`（`:166`）、`SampleGame.Tests.Editor.Build.BuildContentDirectoryIntegrationTests`（`:395`） | `MarkKnownGood` で保護する | `DeclareSelection` で保護する。読めない記録の 2 件は `roots.json` に対する同じ主張（AC9 (c)）に名前ごと移す |
+| `ContentCacheSweepTests.HiddenKnownGood_ProtectsEveryValidEntryAndIsNotOverwritten`（`:516`）と、fixture の `T11BrokenKnownGood`（`:61`・`:184`） | 在るが読めない・壊れた known-good | `roots.json` に対する同じ主張（AC9 (a)(c)）。`known-good.json` 自体は退役した名前として消える（AC9 (f)） |
+| `ContentAcquisitionTests.CorruptKnownGood_IsSweptAndTheTargetIsAcquired`（`:212`） | 壊れた known-good が片付けで消える | 壊れた `roots.json` に名前ごと移す（AC9 (a)） |
+| `ContentCacheDamageTests`（`:129`。`control/` の名前の分類が `KnownGood`） | known-good の分類 | 3 つの記録と退役した名前の分類 |
+| `ContentHttpArtifactSourceTests`（`:160`〜`:185`。known-good の bytes が残る事を assert する） | `MarkKnownGood` の記録が残る | `DeclareSelection` の `roots.json` の bytes が残る |
+| test の fixture `ContentCacheFixture.cs:73`（`request.Evict = evict`） | 真偽 | 意図（`Demand`・`Speculative`）を渡す |
+| manifest の合計が予算を超える事を manifest の検査で落とす test（在れば。Phase B が検索して §6 に書く） | manifest の検査が `BudgetUnsatisfied` | 同じ種別と値が installer の確保から返る（A1-14） |
+
+  他の既存の test が新しい規則で赤になったら、Phase B は、それが上の表と同じ規則の変更（§2.5 の決定の直接の帰結）かを確かめ、そうなら期待を直して §6 に列挙する。そうでなければ Phase A へ戻す。予算の記録は Framework が自分では書かないので（A1-14）、予算を呼び出しごとに変える既存の test の答えは変わらない。変わったら Phase A へ戻す。
+- Phase B から Phase A へ差し戻す条件: §3 に無い公開 API・状態・asmdef の参照が要る。利用の記録を、登録の経路（`ContentRevisionGate`・`ContentDirectorySession`）から書かないと AC が成り立たない。`Inspect` の根の欄を候補の選択が読まないと既存の Play の入口の test が通らない（I5）。入るかの確認が、回収できる量に写しを数えた後も、既存の「回収して入る」取得を拒む（数え方が使用量の数え方とまだ合わない）。manifest の合計と予算の比較を確保へ移すと、既存の test の失敗の種別・値・download の有無が変わる。先読みの経路が `roots.json` を読む・installed を変える必要が出る（I6）。host の根の宣言が、Play の入口の同期の区間に、利用者が気づく待ちを足す。
+- 対象外を維持する方法: lock の取り方（`AcquireTransaction` の区間）を変えない。`InstalledRevisionVerifier`・`ContentDeliveryFiles.VerifyTree`・登録の経路（`ContentRevisionGate`・`ContentDirectorySession`）を変えない（diff に出れば違反）。`Clear`・`Verify`・片付けの (1)〜(4) の規則を変えない。public の request の型の欄（`DiskBudgetBytes`・`ProtectedRevisions`）を変えない。
+
+## 5. テストとレビュー計画
+
+- 単体テスト: `ContentEvictionPolicy` の順の表（投機・利用済み・順 0・同値の tie-break・保護の除外）。`ContentRetentionRecords` の表（期限の前後と逆行、目的 build と単位の照合、digest の不一致、印の不一致、値の検査で確定した破損になる形（持ち主の空・重複、同じ持ち主と contentSet に選択の根が 2 件、負の番号）、版 2 → 別の版）。
+- AC と test の完全名（Phase B が書く。名前は担当が変えてよいが、表を同じ commit で更新する。表・XML に無い・`Passed` でない小項目は証拠不足）。`D` = `OneStarMaker.Tests.BuildContent.Distribution`、`U` = `OneStarMaker.Tests.Editor.Build.Units`、`S` = `SampleGame.Tests.Editor.Build`:
+
+| AC | test |
+|---|---|
+| AC1 | `D.ContentCacheRetentionTests.RootedOlderEntry_SurvivesAndUnrootedNewerIsEvicted`（(a)(b)(c) の TestCase）、`D.ContentCacheRetentionTests.WholeRootWithAnotherDigest_DoesNotProtect`、`D.ContentCacheRetentionTests.Root_ProtectsAcrossContentSets`（(e)）、`D.ContentCacheRetentionTests.FormlessRoot_ProtectsWholeAndUnitEntries`（(f)） |
+| AC2 | `D.ContentCacheRetentionTests.RootedRevision_ValidatesWithoutAnyOrigin`（目的 build と単位） |
+| AC3 | `U.ContentUnitPrefetchReclaimOrderTests.SpeculativeUnitOfAnEarlierSession_IsReclaimedBeforeUsedUnits`、`U.ContentUnitPrefetchReclaimOrderTests.RootDoesNotProtectSpeculativeUnits`、`D.ContentCacheRetentionTests.LaunchedSpeculativeUnit_BecomesUsedAndRooted`（(c)） |
+| AC4 | `D.ContentCacheRetentionTests.DemandArrival_MovesTheEntryToTheBack`、`D.ContentEvictionPolicyTests.Order_IsSpeculativeThenUsedByUseOrder`、`D.ContentCacheRetentionTests.UnrecordedEntries_FallBackToInstallTime`、`D.ContentCacheRetentionTests.DemandArrival_PromotesASpeculativeEntry`、`D.ContentCacheRetentionTests.RefusedSpeculativeEntry_IsReplacedOnlyByUnrootedEntries` |
+| AC5 | `D.ContentCacheRetentionTests.Root_ExpiresAfterTheOwnerStopsWriting`（(a)〜(d)(g) の TestCase）、`D.ContentCacheRetentionTests.Lifetime_IsPerOwner`（(e)）、`D.ContentCacheRetentionTests.FutureActivity_IsClampedOnTheNextWrite`（(f)） |
+| AC6 | `D.ContentCacheRetentionTests.RootsOfTwoOwners_AreBothProtected`、`D.ContentCacheRetentionTests.ReplacedOrClearedSelectionRoot_IsReleasedAtOnce`、`D.ContentCacheRetentionTests.LaunchedRoot_SurvivesASelectionChange`、`D.ContentCacheRetentionTests.ReleaseOwner_RemovesOnlyThatOwner`、`D.ContentCacheRetentionTests.RootWrites_AreScopedToOneContentSet`（(f)）、`D.ContentCacheRetentionTests.OwnerName_AcceptsPathsAndRejectsEmptyOrMultiline`（(g)） |
+| AC7 | `D.ContentCacheRetentionTests.InfeasibleRequest_EvictsNothingAndNamesTheHolders`（(a)(b)）、`D.ContentUnitAcquisitionTests.InfeasibleSet_EvictsNothingAndInstallsNothing`（(c)。公開の組の取得と供給の要求の TestCase）、`D.ContentCacheRetentionTests.Feasibility_CountsCopiesOfFullyReclaimableRevisions`（(d)）、`D.ContentUnitAcquisitionTests.SetCheck_RunsAfterTheSweep`（(e)） |
+| AC8 | `D.ContentUnitAcquisitionTests.SetFailingAfterTheCheck_IsNotRolledBack` |
+| AC9 | `D.ContentCacheRetentionTests.MissingOrCorruptRecord_NeverFailsAcquisitionOrValidation`（3 つの記録 × 無い・壊れた）、`D.ContentCacheRetentionTests.UnreadableRoots_ProtectEveryValidEntryAndAreNotOverwritten`、`D.ContentCacheRetentionTests.UnreadableUsageOrBudget_IsIgnoredAndNotOverwritten`、`D.ContentCacheRetentionTests.FailedUsageWrite_DoesNotFailTheInstall`、`D.ContentCacheSweepTests.RetiredKnownGoodFile_IsSwept`、`D.ContentCacheRetentionTests.Inspect_SucceedsWhateverTheRecordsAre` と `S.PlayEntryCandidatesTests.Candidates_AreTheSameWhateverTheRetentionRecordsAre`（(g)） |
+| AC10 | `S.PlayEntryCandidatesTests.RootNeverChangesTheSelection` |
+| AC11 | `U.ContentUnitPrefetchTests.PrefetchArrivingAtAUsedUnit_DoesNotDemoteIt`、`D.ContentCacheRetentionTests.ReacquiredEntry_TakesItsClassFromTheNewAcquisition`（(b)(c)）、`D.ContentCacheRetentionTests.StaleUsageRow_IsNotApplied`、`U.ContentUnitPrefetchTests` の既存の「先読みは追い出さない」test（Phase B が完全名を書く） |
+| AC12 | `D.ContentCacheBudgetTests.RecordedBudget_OverridesTheCallValue`、`D.ContentCacheBudgetTests.NoRecord_UsesTheCallValueAndWritesNothing`、`D.ContentCacheBudgetTests.Evict_UsesItsTargetNotTheRecord`、`S.ContentRetentionHostTests.Budget_IsSeededWhenAbsentAndOnlyWarnedWhenDifferent`、`S.ContentRetentionHostTests.WindowSave_SetsTheRootBudget`、`D.ContentCacheBudgetTests.ManifestLargerThanTheCallValue_FitsTheRecordedBudget`、`D.ContentCacheBudgetTests.CopiesAndSetCheck_UseTheRecordedBudget`、`D.ContentCacheBudgetTests.SetBudget_DoesNotOverwriteAnUnreadableRecord` |
+| AC13 | `S.ContentRetentionHostTests.SelectionRoot_FollowsPinThenRecordThenNone`、`S.ContentRetentionHostTests.AcquiredBase_BecomesTheSelectionRoot`、`S.ContentRetentionHostTests.LaunchedRoot_IsWrittenOnlyWhenObservationEndsEntered`、`S.ContentRetentionHostTests.RootWriteFailure_DoesNotChangeTheEntryResult`、`S.ContentRetentionHostTests.OwnerName_IsStablePerCheckout`、`S.ContentRetentionHostTests.Declaration_IsSkippedWhileTheCacheRootHasNoInstalled`（(h)） |
+| AC14 | `S.ContentRetentionHostTests.IdleReclaim_RunsOncePerEditorSession`（(a)〜(d)）、`S.ContentRetentionHostTests.IdleReclaim_SkipsBatchMode_DeclaresFirst_AndNeverThrows`（(e)(f)(g)） |
+| AC15 | `D.ContentCacheRetentionTests.Inspect_ReportsClassOwnersOrderRootsBudgetAndReclaimable`、`D.ContentCacheRetentionTests.Evict_ReasonNamesTheClass` |
+| AC16 | `D.ContentCacheRetentionTests.EvictToZero_KeepsRootsAndLeasedEntries`、`D.ContentUnitRecordCopyTests.CopyReservation_KeepsRootedEntries`。`EvictToZero_…` は `BudgetUnsatisfied` と `CapacityHolders` も見る |
+| AC17 | `U.ContentUnitPrefetchReclaimOrderTests` の残る test（(a)(b)）、`U.ContentUnitPrefetchTests` の既存の失敗・停止の test（(c)。Phase B が完全名を書く）。(d) は発見 C が diff で確かめる |
+| AC18 | 実機の case F（下の検証経路） |
+
+- 誤った実装の patch（patch ごとの言明、受け入れ条件、名指しの test。patch の file は判定 C の担当が言明から書く。名指しの test を含む class の限定 filter で流す）:
+
+| patch | 言明（製品の code に入れる誤り） | AC | 名指しの test |
+|---|---|---|---|
+| P1 | `MakeRoom` が根の entry を保護に足さない | AC1 | `…RootedOlderEntry_SurvivesAndUnrootedNewerIsEvicted` |
+| P2 | 単位の根を、名前の完全一致で照合する | AC1 | 同（(c) の TestCase） |
+| P3 | 目的 build の根の照合で digest を比べない | AC1 | `…WholeRootWithAnotherDigest_DoesNotProtect` |
+| P4 | 先読みの公開が利用の記録を書かない（投機が記録に残らない） | AC3 | `…SpeculativeUnitOfAnEarlierSession_IsReclaimedBeforeUsedUnits` |
+| P5 | 根の照合が分類を見ない（投機の単位も守る） | AC3 | `…RootDoesNotProtectSpeculativeUnits` |
+| P6 | 既に在る entry への要求の取得が番号を進めない | AC4 | `…DemandArrival_MovesTheEntryToTheBack` |
+| P7 | 順が投機と利用済みを分けず、番号だけで並べる | AC4 | `…Order_IsSpeculativeThenUsedByUseOrder` |
+| P8 | 根を候補から除かず、候補の最後に置く | AC7・AC4 | `…InfeasibleRequest_EvictsNothingAndNamesTheHolders`、`…RefusedSpeculativeEntry_IsReplacedOnlyByUnrootedEntries` |
+| P9 | 期限を見ない（根が切れない） | AC5 | `…Root_ExpiresAfterTheOwnerStopsWriting`（(a)） |
+| P10 | 根を書き直しても最後の活動を進めない | AC5 | 同（(b)） |
+| P11 | 今の時刻が最後の活動より前の時に、期限切れと読む | AC5 | 同（(c)） |
+| P12 | 選択の根を contentSet だけで置き換える（別の持ち主の根を消す） | AC6 | `…RootsOfTwoOwners_AreBothProtected` |
+| P13 | 選択の根を足すだけで、同じ持ち主の古い選択の根を残す | AC6 | `…ReplacedOrClearedSelectionRoot_IsReleasedAtOnce` |
+| P14 | 入るかの確認をしない（消してから失敗する） | AC7 | `…InfeasibleRequest_EvictsNothingAndNamesTheHolders`（(b)） |
+| P15 | 組の確認を、最初の単位の bytes だけで行う | AC7 | `…InfeasibleSet_EvictsNothingAndInstallsNothing` |
+| P16 | 組が途中で失敗した時に、その組が入れた単位を消す | AC8 | `…SetFailingAfterTheCheck_IsNotRolledBack` |
+| P17 | 判定できない `roots.json` を、記録なし（空の保護）と読む | AC9 | `…UnreadableRoots_ProtectEveryValidEntryAndAreNotOverwritten` |
+| P18 | 利用の記録の書き込みの失敗を install の失敗にする | AC9 | `…FailedUsageWrite_DoesNotFailTheInstall` |
+| P19 | pin の revision が cache に無い時、候補の選択が根の revision を返す | AC10 | `…RootNeverChangesTheSelection` |
+| P20 | 先読みの取得が `AlreadyInstalled` の entry に投機を書く | AC11 | `…PrefetchArrivingAtAUsedUnit_DoesNotDemoteIt` |
+| P21 | 公開の時に、同じ名前の既存の行が在ればその分類を保つ | AC11 | `…ReacquiredEntry_TakesItsClassFromTheNewAcquisition` |
+| P22 | 行の印（install の時刻）を照合しない | AC11 | `…StaleUsageRow_IsNotApplied` |
+| P23 | 予算の記録が在っても、渡された値で判定する | AC12 | `…RecordedBudget_OverridesTheCallValue` |
+| P24 | host が、記録と設定が違う時に設定の値で記録を書き換える | AC12 | `…Budget_IsSeededWhenAbsentAndOnlyWarnedWhenDifferent` |
+| P25 | 起動の根を `MarkEnteredPlay` の時点で書く | AC13 | `…LaunchedRoot_IsWrittenOnlyWhenObservationEndsEntered` |
+| P26 | 合間の回収が session の印を見ない | AC14 | `…IdleReclaim_RunsOncePerEditorSession` |
+| P27 | 根の保護を、確保の要求と同じ contentSet の根だけで作る | AC1 | `…Root_ProtectsAcrossContentSets` |
+| P28 | 入るかの確認を、要求の bytes が 0 の `Evict` にも掛ける | AC16 | `…EvictToZero_KeepsRootsAndLeasedEntries` |
+| P29 | 回収できる量に索引の写しと単位の記録の写しを数えない | AC7 | `…Feasibility_CountsCopiesOfFullyReclaimableRevisions` |
+| P30 | `usage.json` の次の番号を読まず、store の instance ごとに 1 から数える | AC4 | `…DemandArrival_MovesTheEntryToTheBack` |
+| P31 | 期限を根を読む時の固定の 14 日で判定する（持ち主の値を使わない） | AC5 | `…Lifetime_IsPerOwner` |
+| P32 | 根を書く時に、未来の最後の活動を丸めない | AC5 | `…FutureActivity_IsClampedOnTheNextWrite` |
+| P33 | `MarkLaunched` が、渡された単位を利用済みにしない | AC3 | `…LaunchedSpeculativeUnit_BecomesUsedAndRooted` |
+| P34 | `Inspect` が、判定できない `usage.json` の読みの失敗を投げる | AC9 | `…Inspect_SucceedsWhateverTheRecordsAre` |
+| P35 | 到着点の `NoteArrival` の失敗を取得の失敗にする | AC9 | `…FailedUsageWrite_DoesNotFailTheInstall`（`AlreadyInstalled` の TestCase） |
+| P36 | `ReleaseOwner` が、判定できない `roots.json` を空の記録で上書きする | AC9 | `…UnreadableRoots_ProtectEveryValidEntryAndAreNotOverwritten` |
+| P37 | `DeclareSelection` が、その持ち主の全ての contentSet の選択の根を置き換える | AC6 | `…RootWrites_AreScopedToOneContentSet` |
+| P38 | manifest の検査が、呼び手の予算との比較を残す | AC12 | `…ManifestLargerThanTheCallValue_FitsTheRecordedBudget` |
+| P39 | 合間の回収が、宣言の前に `Evict` する | AC14 | `…IdleReclaim_SkipsBatchMode_DeclaresFirst_AndNeverThrows` |
+| P40 | 組の確認を、公開の組の取得（`AcquireAsync`）にだけ置く | AC7 | `…InfeasibleSet_EvictsNothingAndInstallsNothing`（供給の TestCase） |
+
+- 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.BuildContent.Distribution.ContentCache|OneStarMaker.Tests.BuildContent.Distribution.ContentEvictionPolicyTests|OneStarMaker.Tests.BuildContent.Distribution.ContentInstallerTests|OneStarMaker.Tests.BuildContent.Distribution.ContentDeliveryFailureMatrixTests|OneStarMaker.Tests.BuildContent.Distribution.ContentAcquisition|OneStarMaker.Tests.BuildContent.Distribution.ContentHttpArtifactSourceTests|OneStarMaker.Tests.BuildContent.Distribution.ContentUnit|OneStarMaker.Tests.Editor.Build.Units.ContentUnitPrefetch|OneStarMaker.Tests.Editor.Build.Units.ContentUnitDemandTests|OneStarMaker.Tests.Editor.Build.Units.ContentUnitSessionTests|SampleGame.Tests.Editor.Build.PlayEntry|SampleGame.Tests.Editor.Build.ContentRetentionHostTests|SampleGame.Tests.Editor.Build.BuildContentDirectoryIntegrationTests`。変えた型・member を参照する既存の test を検索で足してよい（C も根拠付きで変えてよい。受け入れ条件の追加ではない）。T1 の Unity 実行は、この filter を A3 で凍結するので Phase B が流してよい。
+- 判定必須テスト: 上の表の test の限定 run（表の test が全て XML に在って `Passed`）、誤った実装の patch P1〜P40 の run（名指しの test の赤）、実機の case F。全 EditMode 回帰は含めない。
+- 全回帰ゲートの適用除外: なし（証拠の監査と外部実装レビューの後に、最終の head で 1 回流す）
+- 全回帰ゲートの実行条件: `-WithGraphics` を付けずに流し、描画を要する test の Inconclusive を XML の読みで許す（step の `failed` の理由が Inconclusive だけである事を確かめる）。
+- 統合・Unity テスト: 実機の case F だけ。
+- 操作・実行時・目視条件の検証経路（AC18）:
+  - 担当: 動作確認は Phase B の session が出口で 1 回（判定の入力にはしない）。判定 C の実行担当が GO 候補 head で 1 回。
+  - 環境・初期状態: この PC、検証用の checkout X（基盤が用意する）、run ごとの空の cache root と取得元の root（基盤の外部 root）。pin の file は置かない。checkout X の設定の予算は既定（10 GiB）のままにする。大きさは全て、driver が F2 の後の `Inspect` の写しから決める（`spring-full` の大きさと、Play の間に先読みが入れた量を前提にしない）。
+  - 操作（driver `tools/s43c3-cache-retention.ps1`。case の列）:
+    - `F1` batch の Unity で `SampleGameUnitReleaseBatch.Run`（`spring-full`）を呼び、取得元へ単位の revision `R` を出す（S4-3c-2 の E1 と同じ）。
+    - `F2` 窓のある Editor で、空の cache から Play ボタンを押して Title まで進め、開始を 1 回送って季節の Stable まで進め、ExitPlaymode で止める。起動の観測の終わり（`StopObserving`）を待ってから、probe が `Inspect` の写し（entry の名前・bytes・分類・根の持ち主）と `control/roots.json`・`control/budget.json` の bytes を書き出す。driver が写しから、分類が投機の `R` の単位の bytes の和 `S` を読み、詰め物の大きさ `G = 2S + 8 MiB`（MiB に切り上げ）を決める。
+    - `F3` probe が、別の contentSet（`probe-filler`）の詰め物の revision `X`（content は `G` bytes の file 1 つ）を、Framework の installer で同じ cache root に入れる。probe が `Inspect` の使用量 `U1` を書き出し、driver が予算 `B = U1 + G/2` を決め、probe が `SetBudget(B)` を呼ぶ。続けて同じ大きさの `Y` を入れる（installer には `2B` を渡す。記録の `B` が使われる）。`Y` に空ける量は `G/2` と `Y` の上乗せの和で、`S` より大きい（投機を全て回収しても足りない）。`X` も回収すれば入る。probe が `Y` の取得の結果と、`Inspect` の写し（`LastSweep` の削除の結果を含む）を書き出す。
+    - `F4` probe が取得元の directory を別の名前へ退避する（取得元を止める）。その時点の Editor log の bytes の長さを record に残す。
+    - `F5` 同じ Editor でもう一度 Play ボタンを押して Title まで、開始を 1 回送って季節の Stable まで進める（F2 と同じ経路）。記録器の全区間を退避して ExitPlaymode で止める。probe が `control/budget.json` の bytes を書き出す。
+    - `Cleanup` 取得元の directory と、管理する file を戻す。
+  - driver が合否の前に確かめる前提（成り立たなければ case は不成立で、合否に数えない。手順を直して流し直す）: F2 の写しに、分類が利用済みの `R` の単位が 1 つ以上在る。F5 の `kind=Request` の supply の行の単位が、全て F2 の写しで利用済みだった単位である（F5 が F2 で投機だった単位を要求したら、経路が揃っていない）。
+  - 観測と合否（構造・値の検査だけ。画像は使わない）:
+    - (1) F2 の `roots.json` に、持ち主が A1-20 の規則で checkout X の path から決まる名前（driver が自分で正規化する）で、contentSet が `spring-full` の宣言の名前、revision が `R`、digest が取得元の索引の file の SHA-256（driver が `Get-FileHash` で読む）である根が、選択と起動の両方に在る。
+    - (2) F2 の `budget.json` の値が、設定の既定（10 GiB）である（host が種を書いた）。
+    - (3) F3 の `Y` が `Acquired`。F3 の後の `installed/` に、F2 の写しで分類が利用済みだった `R` の単位が全て在る。`LastSweep` の `Area=Installed` の `Deleted` に `X` が在り、他の `Area=Installed` の `Deleted` は、どれも F2 の写しで分類が投機だった `R` の単位である（`Area` が他の行は片付けの結果なので見ない）。
+    - (4) F5 で季節の Stable の記録が在る。
+    - (5) F4 で記録した長さより後の Editor log に、`kind=Request` の supply の行が 1 件以上在り、全て `deliveredBytes=0` である。
+    - (6) F5 の後の `budget.json` の値が `B` のままである（設定の 10 GiB と違っても、host は記録を書き換えない）。
+  - 誤った実装が落ちる所: 今の順（`installedUtc` の古い順）と、根を効かせない実装（利用の順だけ）は、`R` の利用済みの単位が `X` より先に消えるので (3) が落ちる。根が要求と同じ contentSet でしか効かない実装も、`Y` の contentSet が `probe-filler` なので同じく (3) が落ちる。根を書かない実装は (1) が落ちる。予算の記録を使わない実装は、`2B` で判定して何も回収しないので (3) の `X` の削除が落ちる。
+  - 対象版・保存証拠: driver の `driver.jsonl`、Editor log、probe の JSON（F2・F3）、記録器の退避、取得元の索引の写し。判定 C の evidence bundle に入れ、C' は blind bundle で読む。
+- 未知の操作経路の疎通: 新しい操作は 2 つで、どちらも **未確認。初回確認は Phase B の動作確認**（理由: Unity の実行が要る。担当: Phase B の session。確認地点: 動作確認の F3 と F5）。(i) probe が詰め物の manifest（`transport.json`）を自分で組み立てて Framework の installer に渡す操作。不成立（manifest の検査を通らない）なら、Phase A へ戻す（詰め物の大きさを F2 の観測から決められる事が、観測 (3) の答え分けの前提である。別の revision の取得に置き換えると大きさを選べない）。(ii) 取得元を止めた状態で、pin なしの Play が選んだ base の記録の revision で入ること。不成立（取得元の失敗が Play を止める）なら、`F4` で probe が pin の file を `R` と索引の digest で置く。どちらの直しも検証の手順の変更で、受け入れ条件は変えない。
+- 人間の判断が必要な条件: なし
+- 高コスト証拠: なし（実機の case F は Editor の 1 run と batch の 1 run で、不可逆な操作を含まない）
+- 判定 C の照合 script の方式: なし（照合は AC18 の 6 つの観測と driver の前提を判定 C が原記録から読む。値の導出の規則は上の「観測と合否」のとおりで、機械向けの期待値 file を作らない）
+- 機械検査: `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`、offline の .NET テスト（CI）。
+- A0/A1 主担当・モデル・ベンダー: A0 は上位の計画（PR #254）。A1 は Anthropic（Claude Fable 5.2。owner が起こした session）。
+- 独立レビュー・証拠の監査の担当・モデル・ベンダー: 未定（Phase C の開始の時に、Phase A〜C に関与していない系列を優先して選ぶ。Phase A の A2 で使った系列は §5.1 に記録する）。
+- 独立性の推奨（別系列）を満たせない場合の記録: A2 は 3 件とも起草と同じ系列で行った（§5.1）。別系列の読みは、凍結の前に owner が出す外部の計画レビューが受け持つ。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+**A2 の記録（2026-12-09）。** 入力版は、固定 base `443272d5` の clean な detached checkout と、A1 初稿の固定 copy（sha256 `38c5c796b898b7d1accba4e2aac21194ffc8fc6799cad39fb61352f4aecc5070`）。3 件とも Anthropic の Claude Opus の、互いに独立した別 session で行い、各担当に他の担当の指摘を渡していない。起草（Claude Fable 5.2）と同じ系列なので、共通の盲点がありうる。
+
+| レビュー | 観点 | 入力 |
+|---|---|---|
+| アーキテクチャゲート | 責務・依存の向き・公開面・行数・計画が書いた code の事実 | 初稿の copy と base の code |
+| 反証 | 不変条件を破る順序、誤った実装が GO になる AC、実機の case の答え分け、2 通りに読める条件 | 同上 |
+| 目的レビュー | 目的と利用者の原文だけから、保証すべき事と作らない事 | §1 の 2 欄の原文（sha256 `b09c33984ce59f55777e9296ab13e48f77348da12dac4ac008e4b193e9fae48d`）だけ |
+| 代替構成（high risk） | A0 だけから別の構成を出す | 目的レビューの担当に、回答の記録の後で A0 の該当節と base の code を渡した。初稿は渡していない |
+
+**目的レビューの回答と初稿の突き合わせ。** 保証すべき事の 10 項は、初稿の I1・I6・S1〜S10 と対応した。食い違いは 3 つで、どれも計画を変えない:
+
+- 「経過時間での期限切れを作らない」: 回答が指すのは entry の TTL で、初稿に無い。根の期限（持ち主の活動から 14 日）は別の物で、回答は「宣言がいつ外れるかは原文から読み取れない」とした。これは A0 の D-3（owner が採用済み）が決めている。
+- 「容量の圧力が無い時の定期回収を作らない」: 合間の回収（S9）は予算の記録までの回収と片付けだけで、予算の中に収まっている cache からは何も消さない。A0 の §8 の項である。
+- 「要る物だけで予算を超えた時の扱いは読み取れない」: I2 と AC7 (a) が決めている（失敗し、容量の持ち主を返す）。
+
+**採否。** `AR` はアーキテクチャゲート、`R`・`C`・`D` は反証、`ALT` は代替構成の番号。
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| AR-1・R1・C1 入るかの確認を `Evict` に掛けると、根が在る限り何も消えない | 採用 | I2、A1-11、AC16、P28 |
+| AR-2・R3 回収できる量に写しを数えない。組の確認が片付けの前の使用量を見る | 採用 | §2.1「回収できる量」、A1-11、AC7 (d)(e)、AC15、P29 |
+| R2 組の下限を通って上乗せで足りない組が I2 を破る。索引の写しの bytes は組の前に分かる | 採用 | I2 の「この不変条件の外」、A1-11（索引の写しを下限に入れる） |
+| AR-3 pin から作る根の形を host が決められない | 採用 | 根から形を外した（§2.1、A1-4、AC1 (f)） |
+| AR-4 起動の根の digest が record に無い。record の中で cache を書く | 採用 | A1-17 (3)、§3 の `PlayEntryRecord.cs` の行、AC13 (e) |
+| AR-5・C4 合間の回収が batch mode で走る | 採用 | A1-16、AC14 (e) |
+| AR-6 選択の宣言が cache root を作る | 採用 | A1-17 (1)、AC13 (h)、AC14 (b) |
+| AR-7 到着点で利用を書く口と、組の確認の口が責務マップに無い | 採用 | A1-7（`NoteArrival`）、A1-11（`CheckDemandFits`）、§3 |
+| AR-8 予算の警告が `PlayEntryCandidates` に保持への依存を入れる | 採用 | A1-17 (4)。`PlayEntryCandidates.cs` は変えない |
+| AR-9 host の非分割の理由と依存の記載 | 採用 | A1-18、§3 |
+| AR-10 公開の型の置き場。`ReleaseOwner` の根拠 | 採用 | §3 の `ContentRetentionTypes.cs`、UC2（A0 の D-3 の「解除」） |
+| AR-11 行の参照の誤り | 採用 | I1、§3 の行数 |
+| AR-12 表に無い呼び手と既存の test | 採用 | §3 の `ContentAcquisitionRules.cs`、§4 の表、AC9 (c) の「属性の読めない記録」 |
+| R4 取得を経ずに登録された投機の単位が、根に守られず最初に消える | 採用 | `MarkLaunched` が起動に使った entry を利用済みにする（§2.1、A1-3、A1-7、S8、AC3 (c)、P33） |
+| R5 合間の回収が、この checkout の宣言の前に走る | 採用 | A1-16、S9、AC14 (f)、P39 |
+| R6 進みすぎた時計で書いた根が切れない | 採用 | §2.1、A1-3、AC5 (f)、P32 |
+| R7 記録が読めない時の `Inspect` を AC が見ない | 採用 | I4、AC9 (g)、P34 |
+| R8 根が要求と同じ contentSet でしか効かない実装が GO になる | 採用 | §2.1、A1-4、AC1 (e)、P27、case F の (3) |
+| R9・R10・R11・R12・R14・R15 誤った実装を分けられない TestCase | 採用 | AC5 (c)(e)、AC4 (a)、AC9 (e)(c)(d)、AC6 (f)(g)、P30・P31・P35〜P37 |
+| R13・C6 manifest の事前の判定が呼び手の予算を使う | 採用 | A1-14、§3 の `ContentManifestValidation.cs`、AC12 (a)、P38 |
+| C2 期限切れの根の一覧と、書くたびに落とす規則 | 採用 | A1-3（落とすのは期限の 2 倍の後）、AC5 (g)、AC15 |
+| C3 null の宣言が活動か | 採用 | A1-3、S5、AC5 (d) |
+| C5 窓の保存が `SetBudget` を呼ぶ条件 | 採用 | AC12 (e) |
+| C8 壊れた記録が消える時点 | 採用 | AC9 (a) |
+| C9 組の確認の入口 | 採用 | AC7 (c)、P40 |
+| D1・D2・D6 case F の大きさが前提に頼り、根を効かせない実装でも合う・正しい実装でも追い出しが起きない | 採用 | 大きさと予算を F2・F3 の `Inspect` から決める形に書き直した（§5） |
+| D3・D4・D5・D7 `LastSweep` の範囲、空で真になる観測、持ち主の名前の正規化、F5 の経路 | 採用 | §5 の観測 (3)(5) と前提、A1-20 |
+| ALT 根を持ち主ごとの file にし、lock を取らずに書く | 不採用（後続へ入力） | 別の checkout の取得中に根の書き込みが `Busy` になる事への案である。今は Play の入口の `Inspect` が同じ lock で `Busy` になるので、根の書き込みだけを lock から外しても入口は変わらない。lock を狭める行（§2.4）へ入力として送った |
+| ALT 予算、組の確認、host の配線と実機を別のスライスにする | 不採用 | §2.4 の分割の判断のとおり。予算は記録 1 つと確認の 1 か所、組の確認は同じ式の 1 つの口で、どちらも offline の test で閉じる。起動の成功の定義は A1-17 (3) がこの計画で決めた。凍結の前の外部の計画レビューが分割を求めた時は、Framework（記録・順・確認）と host（配線・実機）の境で切る |
+| ALT A0 の §8 の 7（記録を壊しても取得は失敗しない）と S4-3c-2 の I8 の優先が書かれていない | 採用済み（初稿のまま） | I4 が分けている: 確定した破損は片付けて進む。判定できない・別の版の `roots.json` だけが I8 に従う |
+| ALT A0 が、写しの書き込みの確保で投機を先に回収する経路に触れていない | 採用済み（初稿のまま） | 順は `MakeRoom` の 1 か所で決まり、写しの確保も同じ順と根を使う（AC16） |
+
+保留の指摘は無い。
+
+## 6. Phase B 実装結果
+
+（未着手）
+
+## 7. Phase C
+
+（未着手）
+
+## 8. Phase C'
+
+（未着手）
+
+## 9. Phase D
+
+（未着手）
