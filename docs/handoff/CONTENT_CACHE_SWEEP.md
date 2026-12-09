@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B` 完了（Phase D 前の外部レビュー（PR #255 のコメント、2026-12-09）の差し戻しの修正。EX-1・EX-2 と補足の 1 件を §6 の「差し戻しの修正（Phase D 前の外部レビュー）」で直した。C（2 回目）の GO と C' の阻害なしは `e35aad4a` に対する物）
+- status: `C`（Phase D 前の外部レビューの差し戻しの修正（implementation `04edc1a5`）の修正差分のレビューが阻害なしで完了。判定 C（3 回目）の実行担当の待ち）
 - branch: `claude/s4-3c-2-cache-sweep`
 - implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
 - implementation head commit: `04edc1a5`
@@ -19,16 +19,13 @@
 - evidence bundle の取得案内・状態: bundle 1（`d230385a` の判定 C の実行担当、evidence stage・local。判断担当が別 session の fetch（status passed、326 file）で必須の内容を閲覧できることを確かめた）の取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`。bundle 2（`e35aad4a` の判定 C（2 回目）の実行担当、取り直しの 3 run、evidence stage・local。作成した session の別 process の fetch で読み戻した。判定 C（2 回目）の判断担当が別 session の fetch（status passed、31 file）で必須の内容を閲覧できることを確かめた）の取得案内は同じ置き場の `evidence-guides/s4-3c-2/s43c2-judge-run2-evidence-guide.md`
 - C' blind bundle の取得案内・状態: 証拠の監査の bundle を判定 C（2 回目）の判断担当が生成した（evidence stage・local、399 file。作成した session の別 process の fetch（status passed）で読み戻した。証拠の監査の進行役が取得した。CLI の fetch は task の catalog の上限（`record-limit`）で `unconfirmed` になったが、fetch が残した ZIP の SHA-256 が取得案内の packageSha256 と一致し、展開した 399 file が manifest の hash と全件一致したので、その展開を監査の入力にした）。所見を含まない取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-cprime-audit-guide.md`
 - 引継ぎ票:
-  - 次の Phase・役割: レビュー（修正差分）→ 検証（判定 C）→ 証拠の監査。flow.md の「差し戻しの後は、指摘した担当が修正差分だけを確かめる」と「最終 head の成立」に従う。
-  - 次の作業:
-    - 修正差分 `e35aad4a..04edc1a5` のレビュー（EX-1・EX-2 を出した Phase D 前の外部レビューの担当が修正差分だけを読む。§6 の「差し戻しの修正（Phase D 前の外部レビュー）」と §2 の決定記録 R3 の追記・R4 を添える）。
-    - 判定 C: 取り直しの範囲を判断担当が決めて記録する（入力は §6 の同じ小節の「取り直しの範囲の入力」。製品の code が変わったので、全 EditMode 回帰・P1〜P17・実機の case E の再利用は、変更が届かないと説明できる範囲に限る）。P18〜P22（§5）は判定必須として当てる。
-    - 証拠の監査: 修正差分と取り直した証拠（`evidence/<taskId>/<n>` の tag の扱いは flow.md のとおり）。
-  - 読む範囲: §0〜§8（既定どおり）。
-  - 必要な権限: 判定 C は Unity の EditMode（全回帰と patch ごとの限定 run）と、取り直すなら実機の case E（検証用の checkout X）。
-  - 停止規則: レビューで新しい阻害の指摘が出れば Phase B へ戻す。判定 C は §2 の判定定義に従う。
-  - 引き渡さないもの: 証拠の監査（C'）に発見 C・判定 C の結論・指摘を渡さない。
-  - 申し送り: task `s4-3c-2` の catalog は 1 MiB の上限に達している。この後の判定 C・証拠の監査の bundle は別の task id に置く。
+  - 次の Phase・役割: 判定 C（3 回目）の実行担当。判断担当は別の session。
+  - 次の作業: implementation head `04edc1a5` で判定の証拠を取り直す。範囲は全部で、前の証拠は再利用しない: 全 EditMode 回帰、誤った実装の patch P1〜P22（§5。P18〜P22 は新しい）、実機の case E。理由: 製品の変更が計測（容量の確保と `Inspect` の全ての経路）、installer の容量の確保の前、`DeleteEntry`（隔離・追い出し・`Clear`）に届き、installer は case E の経路に在るので、変更が届かないと説明できる範囲が無い。取り方は判定 C（1 回目）の実行担当の手順（§7）と同じ。記録は §7 に「判定 C（3 回目）の実行担当」の小節で足す。
+  - 読む範囲: §0〜§8。
+  - 必要な権限: Unity の EditMode（全回帰と patch ごとの限定 run）、実機の case E（検証用の checkout X）、Artifact Storage の通常操作。
+  - 停止規則: 判断はしない（GO / NO-GO は判断担当）。製品と test を直さない。patch を当てた tree は commit しない。
+  - 引き渡さないもの: なし。
+  - 申し送り: task `s4-3c-2` の catalog は 1 MiB の上限に達している。この回の evidence bundle は新しい task id `s4-3c-2-r3` に置く。
 
 ## 1. 目的と対象外
 
@@ -620,6 +617,7 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 - Phase D 前の外部レビュー（PR #255 のコメント、2026-12-09、implementation `e35aad4a` の静的な読み。C・C' の証拠が偽という指摘ではなく、その入力に無かった境界）。進行役が code で成り立つことを確かめ、Phase B へ差し戻した:
   - EX-1（I6）: `Measure`（`ContentCacheStore.Sweep.cs:428`〜`:434`）は `File.Exists` と `Directory.Exists` がともに偽なら `(0, true)` を返す。置き場そのものの属性の読みが拒まれると、在る bytes を 0・完全と数え、`MakeRoom` が上限を超える予約を通しうる（IR1-1 と同じ形）。`SafeList`・`Directories` の同じ入口も確かめる。
   - EX-2（base からの退行）: base（`1c4a4c86`）の `MeasureTree` は置き場の reparse point を拒んで投げていたが、今の `Measure` は置き場そのものの reparse point を `(0, true)` とする。その後 installer（`ContentInstaller.cs:107`〜）と `DeleteEntry`（`Sweep.cs:342`〜）は書き先の祖先を確かめずに `staging/<guid>`・`tombstone/<guid>` を作るので、junction の置き場を通して cache の外へ書きうる。補足: `RemoveRevisionIndexIfLastUnitUnsafe` が `SafeToDelete` を迂回する。対処は §6 の「差し戻しの修正（Phase D 前の外部レビュー）」（implementation head `04edc1a5`）。
+  - 修正差分のレビュー（`e35aad4a..04edc1a5`、2026-12-09）: 阻害なし・軽微なし（軽微な留保として、`ConfirmedAbsent` の列挙と別 process の作成・削除の間の TOCTOU は凍結した計画の対象外で、この差分で広がっていない）。EX-1・EX-2・補足とも解消とした。外部レビューの担当本人は呼べないので、進行役が外部レビューの所見の全文・修正差分・§6 の小節と決定記録 R3 の追記・R4・head の source・凍結した計画・T1 の XML の packet を作り、Codex CLI `gpt-5.6-luna`（effort medium、read-only、新しい session、2.6 分）が代わりに確かめた（独立性制約あり（A2 に関与した系列））。所見の全文は PR のコメント。
 - 後続スライスへ移送する findings: なし
 - 残存リスク: Vfx の Inconclusive 25 件は `GraphicsDeviceType.Null` の既知の受容範囲で、graphics のある環境での再検証は見ていない。判定 C・証拠の監査とも Unity の独自の再現はしていない（判定 C の生の証拠に依る）。
 - 監査できなかった範囲: 独立レビューは全 EditMode 回帰、P1〜P17、実機の case E（判定 C の担当）、ACL の下の `File.Exists` と未知の例外の Unity 上の再現。証拠の監査は Unity の再実行、PR・remote・インターネット、全 diff の一般的なレビュー、graphics のある環境での Vfx。
