@@ -2,7 +2,7 @@
 
 全担当が着手の前に読む。工程の順序、独立性の条件、テストの段、全回帰ゲート、検証の後の取り直しと既知の失敗の受容はこの文書を正とする。他の参照文書の記述と食い違う所はこの文書が優先する。食い違いを見つけた担当は、作業の範囲で参照文書の側を直すか、PR に書いて次の改善へ送る。
 
-owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案と PR #242）。導入の理由と基準の値は [導入理由の実測記録](workflow-rationale.md#工程の順序を入れ替えた理由--ワークフロー-v2) にある。ワークフローは使いながら直す。効かない所が出たら、§効果の測定の値を根拠に直す。2026-12-09 に、全回帰を判定 C から外して最後のゲートにし、誤った実装の patch の run を再利用する条件を足した（[理由](workflow-rationale.md#全回帰を判定-c-から外した理由)）。
+owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案と PR #242）。導入の理由と基準の値は [導入理由の実測記録](workflow-rationale.md#工程の順序を入れ替えた理由--ワークフロー-v2) にある。ワークフローは使いながら直す。効かない所が出たら、§効果の測定の値を根拠に直す。2026-12-09 に、全回帰を判定 C から外して最後のゲートにし、誤った実装の patch の run を再利用する条件を足した（[理由](workflow-rationale.md#全回帰を判定-c-から外した理由)）。この 2 つは、2026-12-09 より後に A3 で凍結する計画から適用する。全回帰を判定必須テストとして凍結済みの計画は、凍結した条件を優先する。その計画をこの規則へ移すのは凍結条件の変更なので、owner の承認を HANDOFF の A3 後の例外承認に記録してから移す。
 
 ## 工程
 
@@ -21,7 +21,7 @@ owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案
 | 全回帰ゲート | Phase C の最終段 | 読む作業が全部済んだ最終の head で T2 を **1 回**流し、合否だけを見る（下の「全回帰ゲート」） | 通過 |
 | マージ | Phase D | 現行どおり | owner の判断 |
 
-**外部実装レビュー。** owner が望む時に頼む。位置は証拠の監査の後、全回帰ゲートの前（Phase C の最終段）を標準とし、レビューの工程で頼んでもよい。どちらで届いても、阻害の指摘は B へ戻す。検証の後に届いた指摘で head が変わったら、下の「取り直し」の範囲だけを取り直す。全回帰はまだ流していないので、ここで製品が変わっても全回帰の回数は増えない。
+**外部実装レビュー。** owner が望む時に頼む。頼める時は、発見 C・独立レビューと同じ時期（レビューの工程）に頼む。検証の前に届けば、patch の run・実機の証拠・証拠の監査の取り直しが要らない。owner の都合で遅れる時は、証拠の監査の後、全回帰ゲートの前（Phase C の最終段）で受ける。どちらで届いても、阻害の指摘は B へ戻す。検証の後に届いた指摘で head が変わったら、下の「取り直し」の範囲だけを取り直す。全回帰はまだ流していないので、ここで製品が変わっても全回帰の回数は増えない。
 
 工程の深さは HANDOFF §0 の既存の欄で決める。
 
@@ -73,10 +73,12 @@ owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案
   - owner が頼んだ外部実装レビューに、未解決の阻害の指摘が無い
   - 判定 C と証拠の監査の所見の突き合わせ
 - **流す担当。** 検証の側の実行担当（判定 C の実行担当でよい。実装の session は流さない）。空 filter の `pwsh tools/run-tests.ps1` を 1 回流す。起動と停止の規則は [phase-c.md](phase-c.md) の判定 C と同じ。
-- **合否。** 1 件以上を実行し、XML の failed が 0 で root の result が `Passed` なら通過。`-WithGraphics` を付けない run が Inconclusive で exit 1 になる場合の読みは [Harness README](../../../../tools/Harness/README.md#読み違えやすい結果) に従う。failed がある時は、判断担当が下の「既知の失敗の受容」を当て、全部を受容できれば通過。見るのは合否だけで、個々の test の結果を受け入れ条件へ対応付けない。
-- **記録。** HANDOFF §7 の全回帰ゲートの欄に、流した head、コマンド、XML の件数（total / passed / failed / skipped）と root の result、受容した失敗と結んだ既知の課題、所要時間を書く。XML と log は Evidence として保存するが、判定 C の evidence bundle と C' の blind bundle には入れない。
+- **合否。** runner の成功契約（[Unity test runner の機械結果](../../../../tools/Harness/README.md#unity-test-runner-の機械結果)）を弱めない。通過は次を全部満たす run である: 今回の invocation の `step.json` が在って `status=passed`・`exitCode=0`、空 filter、対象が最終の head、Unity が自然終了している。そのうえで XML の件数（1 件以上、failed 0）と root の result を照合する。step の無い run、強制で止めた run、終わりを確かめられない run は、XML が完成していても通過にしない（[停止規則](../../../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則)）。見るのは合否だけで、個々の test の結果を受け入れ条件へ対応付けない。
+- **限定した例外は A3 で凍結する。** 描画の条件（`-WithGraphics` で Inconclusive 0 を取るか、付けずに描画を要する test の Inconclusive を XML の読みで許すか）と、XML の完成の後の既知の終了 stall で止めた run を XML の読みで許すかは、HANDOFF §5 の全回帰ゲートの実行条件に書いて凍結する。書いていない計画では、step の `failed` と強制終了はそのまま不成立である（[読み違えやすい結果](../../../../tools/Harness/README.md#読み違えやすい結果)）。
+- **既知の失敗の受容の範囲。** 下の「既知の失敗の受容」は、正常に終わった run の test の failed にだけ当てる。実行基盤の不成立（step の欠落、強制終了、compile error、path 予算の違反）には当てない。全部を受容できれば通過とする。
+- **記録。** HANDOFF §7 の全回帰ゲートの欄に、流した head、コマンド、step の `status`・`exitCode`、XML の件数（total / passed / failed / skipped）と root の result、受容した失敗と結んだ既知の課題、所要時間を書く。XML・log・`step.json` と、停止・終了の原記録（見張りの summary、止めた run なら `stall-note.json`）は Evidence として保存するが、判定 C の evidence bundle と C' の blind bundle には入れない。
 - **落ちた時。** 受容できない失敗は B へ戻す。修正差分をレビューし、判定 C は下の「取り直し」の範囲（修正の影響範囲）だけを取り直す。`risk: high` では修正差分と取り直した証拠の証拠の監査も行う。その後、新しい最終の head でゲートを流す。
-- **通過の後に head が変わった時。** 通過した head からマージする head までの差分（`git diff --name-only <通過した head> <マージする head>`）が次の file だけなら流し直さない（harvest と HANDOFF の削除はこれに当たる）: 文書（`docs/`、`unity/Assets/Docs/`、その他の `.md`）と HANDOFF、`unity/` の外に在って runner（`tools/run-tests.ps1` と `tools/Harness/`）でない file。それ以外（`unity/` の中の文書でない file、runner）が 1 つでも在れば、その head で流し直す。
+- **通過の後に head が変わった時。** 通過した head からマージする head までの差分（`git diff --name-only <通過した head> <マージする head>`）が、全 EditMode の実行の入力に届かない file だけなら流し直さない。文書（`docs/`、`unity/Assets/Docs/`、その他の `.md`）と HANDOFF は届かない（harvest と HANDOFF の削除はこれに当たる）。それ以外の file は、`unity/` の外に在り、runner とその入力（`tools/run-tests.ps1`、`tools/Harness/`、`tools/path-budget.json`、runner が読む他の file）でない事を、判断担当が file ごとに理由を付けて記録した物だけを届かないと扱う。`unity/` の中の文書でない file、runner とその入力、届かないと記録できない file が 1 つでも在れば、その head で流し直す。
 
 ## 取り直しと既知の失敗の受容
 
@@ -93,11 +95,12 @@ owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案
 
 **誤った実装の patch** は、受け入れ条件を破る誤りを 1 つだけ製品の code に入れる patch である。A3 で受け入れ条件ごとに「どの誤りを入れると、どの test が赤になるか」（patch の言明と、名指しの test）を凍結したスライスで使う。patch の file は判定 C の担当が言明から書き、evidence bundle に入れる。patch ごとに、当てた head で名指しの test を含む限定 filter を流す。名指しの test が赤にならない patch が在る受け入れ条件は、守られていない。
 
-検証の後に head が変わったら（元の head → 新しい head）、次の順で決める。`D` は `git diff --name-only <元の head> <新しい head> -- . ':!docs'` が返す file の一覧である。
+検証の後に head が変わったら、次の順で決める。**元の head** は、その run を実際に取った head である。差し戻しが重なった時も、patch ごとに「その run を取った head」から新しい head までの累積の差分で点検する。直前の head との差分だけで、前に再利用した証拠を繰り越さない。`D` は `git diff --name-only <元の head> <新しい head> -- . ':!docs'` が返す file の一覧である。
 
 1. `D` が空（`docs/` と HANDOFF だけの変更）なら、全部を再利用する。
 2. `D` が空でなければ、受け入れ条件の表の test の限定 run（patch なし）を、新しい head で 1 run 取り直す。表の test が全部 XML に在って `Passed` である事を見る。
-3. patch の run は、patch ごとに次の 4 点を点検する。全部を満たせば再利用し、1 つでも満たさなければ右の範囲を新しい head で取り直す。
+3. patch の run は、patch ごとに次の 4 点を点検する。1 つでも満たさなければ、右の範囲を新しい head で取り直す。4 点は機械的に無効と決まる最低限の条件で、全部を満たした patch は 4 へ進む。
+4. `D` に製品の file が在る時は、修正差分のレビューで、patch ごとに「誤りを入れる所から名指しの test の assert までの経路（誤りへの到達と、結果の観測）に、変更が届かない」と言えるかを判断担当が見る。届かないと言える patch だけを再利用し、届く patch と分からない patch は取り直す。`D` が test の側の file だけなら、4 点を満たした patch を再利用する。
 
 | 点検 | 確かめ方 | 満たさない時に取り直す範囲 |
 |---|---|---|
@@ -107,16 +110,16 @@ owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案
 | 4. 修正の元になった阻害の指摘が、その patch の受け入れ条件を違反根拠に挙げていない | 指摘の記録の違反根拠（[blocker の基準](phases-and-handoff.md#blocker-の基準)） | その受け入れ条件の行の patch 全部 |
 
 - **点検 2 の読み方。** file への差分が、新しい test method と、それだけが使う member の追加だけなら、既存の名指しの test は変わっていない。`git diff --numstat` の削除が 0 でない時と、追加の行が既存の method・SetUp・TearDown・field・その class の helper の中に在る時は、その行を使う test が変わったと扱う。どの test が使うかを絞れなければ、その file の test 全部が変わったと扱う。
-- **点検 3 の入力。** 名指しの test の class が継承する基底、`[SetUp]`・`[OneTimeSetUp]`・`[TearDown]`・`[SetUpFixture]` を持つ型、test から呼ぶ共有の helper・fake・builder、test が読む data の file、test の asmdef。runner（`tools/run-tests.ps1` と Harness）、`Packages/`、`ProjectSettings/` が `D` に在れば、全 patch を取り直す。
-- **それ以外の製品の file の変更では取り直さない。** この点検は、patch の file でも名指しの test でもない製品の file の変更が、誤りから test の assert までの経路を変える場合を拾わない。修正差分のレビューがその経路を見つけたら、判断担当がその patch を取り直しへ足す。裁量は足す方向だけで、点検を満たさない patch を再利用へ戻す事はできない。
+- **点検 3 の入力。** 名指しの test の class が継承する基底、`[SetUp]`・`[OneTimeSetUp]`・`[TearDown]`・`[SetUpFixture]` を持つ型、test から呼ぶ共有の helper・fake・builder、test が読む data の file、test の asmdef。runner とその入力（`tools/run-tests.ps1`、`tools/Harness/`、`tools/path-budget.json`、runner が読む他の file）、`Packages/`、`ProjectSettings/` が `D` に在れば、全 patch を取り直す。
+- **手順 4 の見方。** 4 点検は、patch の file でも名指しの test でもない製品の file の変更が経路を変える場合を拾わない（例: patch は A の戻り値を誤らせる。修正は下流の B の fallback だけを変える。A の誤りが B で隠れれば、元の head の赤は新しい head の証拠にならない）。見るのは修正差分と、patch の言明が通る経路だけで、依存を追跡する仕組みも全 code の読み直しも要らない。判断は取り直しへ足す方向だけで、4 点検を満たさない patch を再利用へ戻す事はできない。
 - **当て直し。** 同じ bytes が当たらない時は、言明を変えずに、patch を新しい head の行へ書き直して流す。元の patch と書き直した patch の両方を bundle に入れ、変えた hunk と、言明に関わる行を変えていない事を記録する。言明そのものが新しい head で成り立たない（狙う処理が消えた、名指しの test が別の理由で赤になる）なら当て直しにせず、[新しい事実の分類](phases-and-handoff.md#新しい事実の分類) で扱う。
 - **足した物。** 修正で足した名指しの test と、それに対する patch は、新しい head で取る。
 
-**記録の形。** 判定 C の記録に、元の head、新しい head、`D` を出したコマンドと、patch ごとの次の表を書く。扱いは `再利用` / `取り直し` / `当て直して取り直し` / `新規` のどれかにする。再利用した run は元の evidence bundle のまま参照し、新しい bundle へ写さない。この表と `D` は事実の記録なので、証拠の監査の入力に入れる。
+**記録の形。** 判定 C の記録に、新しい head と、patch ごとの次の表を書く。再利用の行には、run を取った head（`D` の起点）と、手順 4 を当てた時は届かないと言える理由を書く。扱いは `再利用` / `取り直し` / `当て直して取り直し` / `新規` のどれかにする。再利用した run は元の evidence bundle のまま参照し、新しい bundle へ写さない。この表と `D` は事実の記録なので、証拠の監査の入力に入れる。
 
 | patch | 受け入れ条件 | 名指しの test | run を取った head | 扱い | 理由 |
 |---|---|---|---|---|---|
-| P3 | AC2 | `<test の完全名>` | `<元の head>` | 再利用 | 点検 1〜4 を満たす |
+| P3 | AC2 | `<test の完全名>` | `<元の head>` | 再利用 | 点検 1〜4 を満たす。修正は `<file>` の `<処理>` だけで、P3 の誤り（`<処理>`）から assert までの経路に無い |
 | P14 | AC7 | `<test の完全名>` | `<新しい head>` | 当て直して取り直し | 点検 1（`<file>` が `D` に在る）。同じ bytes が当たらない |
 
 **既知の失敗の受容。** 判定 C の限定 run と全回帰ゲートの失敗は、次を全部満たす時に判断担当の判断で受容できる。満たせなければ、このスライスの欠陥として調べる。`run-tests.ps1` の exit code の意味（1 件以上かつ failed 0）は変えない。受容は判定の読みである。
