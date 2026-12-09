@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（Phase D 前の外部レビューの差し戻しの修正（implementation `04edc1a5`）の修正差分のレビューが阻害なしで完了。判定 C（3 回目）の実行担当の待ち）
+- status: `C`（判定 C（3 回目）の実行担当が implementation `04edc1a5` で判定の証拠を取り直した。判定 C（3 回目）の判断担当の待ち）
 - branch: `claude/s4-3c-2-cache-sweep`
 - implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
 - implementation head commit: `04edc1a5`
@@ -16,16 +16,16 @@
 - 上位の計画: [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md)（A0。§3.3・§6.2・§6.3・§8 の S4-3c-2・§13 の「S4-3c-2 の A1 へ渡す入力」）。owner が 2026-12-09 に §10 の D-1〜D-3 を推奨どおり採用した。この HANDOFF は D-1 の形（§3.3 の破損の区別を含む）を前提にする
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値 file と照合 script は作らない。§5 の「判定 C の照合 script の方式」）
 - Phase B result snapshot の取得案内・状態: 不要（実装は commit で固定した。T1 と動作確認の原記録は B の worktree の `TestResults/`（git 管理外）にあり、B の観測なので判定の入力にしない）
-- evidence bundle の取得案内・状態: bundle 1（`d230385a` の判定 C の実行担当、evidence stage・local。判断担当が別 session の fetch（status passed、326 file）で必須の内容を閲覧できることを確かめた）の取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`。bundle 2（`e35aad4a` の判定 C（2 回目）の実行担当、取り直しの 3 run、evidence stage・local。作成した session の別 process の fetch で読み戻した。判定 C（2 回目）の判断担当が別 session の fetch（status passed、31 file）で必須の内容を閲覧できることを確かめた）の取得案内は同じ置き場の `evidence-guides/s4-3c-2/s43c2-judge-run2-evidence-guide.md`
+- evidence bundle の取得案内・状態: bundle 1（`d230385a` の判定 C の実行担当、evidence stage・local。判断担当が別 session の fetch（status passed、326 file）で必須の内容を閲覧できることを確かめた）の取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`。bundle 2（`e35aad4a` の判定 C（2 回目）の実行担当、取り直しの 3 run、evidence stage・local。作成した session の別 process の fetch で読み戻した。判定 C（2 回目）の判断担当が別 session の fetch（status passed、31 file）で必須の内容を閲覧できることを確かめた）の取得案内は同じ置き場の `evidence-guides/s4-3c-2/s43c2-judge-run2-evidence-guide.md`。bundle 3（`04edc1a5` の判定 C（3 回目）の実行担当、全 EditMode 回帰・P1〜P22・case E・`contract-audit`、evidence stage・local、task `s4-3c-2-r3`、391 file。作成した session の別 process の fetch（status passed、391 file）で読み戻した）の取得案内は同じ置き場の `evidence-guides/s4-3c-2/s43c2-judge-run3-evidence-guide.md`
 - C' blind bundle の取得案内・状態: 証拠の監査の bundle を判定 C（2 回目）の判断担当が生成した（evidence stage・local、399 file。作成した session の別 process の fetch（status passed）で読み戻した。証拠の監査の進行役が取得した。CLI の fetch は task の catalog の上限（`record-limit`）で `unconfirmed` になったが、fetch が残した ZIP の SHA-256 が取得案内の packageSha256 と一致し、展開した 399 file が manifest の hash と全件一致したので、その展開を監査の入力にした）。所見を含まない取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-cprime-audit-guide.md`
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（3 回目）の実行担当。判断担当は別の session。
-  - 次の作業: implementation head `04edc1a5` で判定の証拠を取り直す。範囲は全部で、前の証拠は再利用しない: 全 EditMode 回帰、誤った実装の patch P1〜P22（§5。P18〜P22 は新しい）、実機の case E。理由: 製品の変更が計測（容量の確保と `Inspect` の全ての経路）、installer の容量の確保の前、`DeleteEntry`（隔離・追い出し・`Clear`）に届き、installer は case E の経路に在るので、変更が届かないと説明できる範囲が無い。取り方は判定 C（1 回目）の実行担当の手順（§7）と同じ。記録は §7 に「判定 C（3 回目）の実行担当」の小節で足す。
+  - 次の Phase・役割: 判定 C（3 回目）の判断担当。
+  - 次の作業: implementation head `04edc1a5` の判定。入力は §7 の「判定 C（実行担当、3 回目）」の記録と evidence bundle 3（§0 の取得案内）。範囲は全部を取り直したので、前の bundle 1・2 の証拠は再利用の入力ではない。判定の後は、証拠の監査の入力（blind bundle）を作る（前回と同じ手順）。記録は §7 に「判定 C（判断担当、3 回目）」の小節で足す。
   - 読む範囲: §0〜§8。
-  - 必要な権限: Unity の EditMode（全回帰と patch ごとの限定 run）、実機の case E（検証用の checkout X）、Artifact Storage の通常操作。
-  - 停止規則: 判断はしない（GO / NO-GO は判断担当）。製品と test を直さない。patch を当てた tree は commit しない。
-  - 引き渡さないもの: なし。
-  - 申し送り: task `s4-3c-2` の catalog は 1 MiB の上限に達している。この回の evidence bundle は新しい task id `s4-3c-2-r3` に置く。
+  - 必要な権限: Artifact Storage の通常操作（fetch・stage）。Unity は要らない（取り直しが要ると判断した時だけ）。
+  - 停止規則: 製品と test を直さない。判定は §2「判定定義」と §2.6 の答え分けのとおり。
+  - 引き渡さないもの: 証拠の監査の blind bundle に、発見 C・判定 C の結論と所見、§7・§8、PR を入れない。
+  - 申し送り: bundle 3 は task `s4-3c-2-r3` に在る（task `s4-3c-2` の catalog は上限に達している）。E1 の batch は終了 stall になり、実行担当が Harness README の停止規則で止めた（§7）。
 
 ## 1. 目的と対象外
 
@@ -601,6 +601,52 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 - 証拠の監査の入力: blind bundle を作り stage した（§0 の C' blind bundle の欄）。凍結した計画（`26e19c3a`）、Phase B の実装結果（`b518fef1` の §6）、C' 自身の前巡の指摘への決定記録 R2・R3（`8269e6b9`）、`docs/handoff` を除く完全 diff と実装 commit の間の差分、B の T1（run 4・5・7・8・9-head）、bundle 1・2 の生の証拠の全て、上の `contract-audit` の出力と、構成の README。HANDOFF の §7・§8、PR、commit message（`e35aad4a` の message は判定 C の所見を含む）は入れていない。
 - Unity の実行: なし。
 - 担当・モデル: Anthropic、Claude Opus 5.5（A1・A3・B・発見 C・前の実行担当と判断担当と同じ系列の別 session。共通の盲点がありうる）。
+
+### 判定 C（実行担当、3 回目）
+
+実行の事実だけを書く。判定はしていない（判断担当が別 session で行う）。範囲は §0 の引継ぎ票のとおり全部（全 EditMode 回帰、P1〜P22、実機の case E）で、前の証拠は再利用していない。
+
+- 対象: implementation base / head `1c4a4c86` / `04edc1a5`。引き継いだ commit `1365fb70`（HEAD と一致・clean、`04edc1a5` は祖先で差分は HANDOFF だけ）。PR #255 の head・状態ブロックの `引き継ぐ commit` も `1365fb70`、implementation base / head は §0 と一致した。実行は前の 2 回と同じ worktree（Library あり）。2026-12-09。
+- 使用した evidence bundle の取得案内・状態: main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run3-evidence-guide.md`（evidence stage、local、task `s4-3c-2-r3`。391 file。別 process の fetch で読み戻した）。原記録は worktree の `TestResults/cr3-*` と `TestResults/scenario/s43c2/c3`（git 管理外）。
+- (1) 全 EditMode 回帰（空 filter）1 回: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -OutputRoot TestResults/cr3-full`（`Start-Process` で切り離して起動、sandbox 外。`-WithGraphics` なし）。XML: total 3733、passed 3657、failed 0、inconclusive 25（全て `SampleGame.Tests.Rendering.Vfx`）、skipped 51（既存の 7 class: `ContentUnitCases` 4・`ContentUnitDemandCases` 5・`ContentUnitEntryCases` 2・`ContentUnitOverlayCases` 5・`OverlayFromLocalEditsR8Tests` 2・`PlayerKindEndToEndTests` 13・`PlayerOverlayEndToEndTests` 20）、root の result `Passed`。step は `failed`・exit 1（`failure` は Inconclusive と「Unity process が正常終了しませんでした: 2」）。Unity の終了コード 2、強制の停止なし（`forcedStop` 偽、自然終了）、compile error 0。41.9 分。
+- (2) 誤った実装の patch P1〜P22: patch ごとに HEAD へ `git apply` で当て、`watch-unity-run.ps1 -Filter <filter> -OutputRoot TestResults/cr3-P<n>` で 1 回ずつ流し、`git apply -R` で戻して patch の file が HEAD と一致し tree が clean なことを毎回確かめた（22 回とも一致・clean。連続 run の script `cr3-tools/run-cr3.ps1`、記録 `cr3-patches/series.jsonl`）。patch を当てた tree は commit していない。filter は指した AC の §5 の表の行の全ての test の完全名を正規表現で escape して `|` でつないだ物（前の 2 回と同じ作り方。AC4・AC7・AC9 の行は今の §5 の表の行で、追加の test を含む）。使った patch:
+  - P1〜P13・P15〜P17: 判定 C（1 回目）の実行担当の patch と同じ bytes（bundle 1 の `c-patches/P<n>/P<n>.patch`。P4 の sha256 `91d985f7…`、P11 `a593aff8…` は bundle 2 と同じ）。`04edc1a5` に offset だけで当たった。
+  - P14: bundle 1 の patch は修正の行（`Measure` の `ConfirmedAbsent`）と context が重なって当たらないので、同じ 3 つの catch の変更（読めない部分木を 0 と数え `Complete` を偽にしない）を `04edc1a5` の行に当て直した。`ConfirmedAbsent` の行は変えていない。
+  - P18〜P22: §5 の文から書いた（`cr3-tools/mkpatch.py`）。P18 `Measure` の `Exists` の偽を `(0, true)` に戻す。P19 installer の `RequireWritablePlace(staging)` を外す。P20 同 `RequireWritablePlace(final)` を外す。P21 `DeleteEntry` の `RequireWritablePlace(tombRoot)` を外す。P22 `RemoveRevisionIndexIfLastUnitUnsafe` の 2 つの `SafeToDelete` を外す。
+- patch ごとの run（どれも強制の停止なし・compile error 0、watch の終了コード 0、step は `failed`・exit 1。Unity の終了コードと失敗の test の完全名は各 `watch-summary.json` と XML）:
+
+| patch | AC | total | passed | failed | `Passed` でない case | 分 |
+|---|---|---|---|---|---|---|
+| P1 | AC7 | 19 | 16 | 3 | `WrappedAndUnknownFailures_AreUndetermined`、`TransientReadFailure_KeepsTheEntry("receipt.json")`・`("content/payload.bin")` | 2.53 |
+| P2 | AC5 | 11 | 8 | 3 | `LeasedEntry_SurvivesSweepRepairClearAndVerify` の T7 × 3 | 1.28 |
+| P3 | AC8 | 4 | 3 | 1 | `IdentityCollision_IsNotReplaced(True,True)` | 0.78 |
+| P4 | AC9 | 21 | 15 | 6 | `Arrival("ConfirmedCorrupt",False,"End","ArrivalFailure")`、`EvictFalse_EndsAtTheArrivalWithoutReachingTheOrigin` の T5〜T9 | 1.28 |
+| P5 | AC4 | 3 | 2 | 1 | `PhysicalDeleteFailure_IsCountedUntilNextSweep` | 1.03 |
+| P6 | AC6 | 4 | 2 | 2 | `RepairedEntry_ChangedByte_IsRejectedByValidation`、`ValidateInstalled_HashesOnceAndRejectsAChangedByte` | 1.28 |
+| P7 | AC1・AC3 | 24 | 23 | 1 | `OneSweep_LeavesNoGarbage(T2StagingWithoutMarker)` | 1.53 |
+| P8 | AC2 | 9 | 8 | 1 | `UndeletableTombstoneOfTheSameIdentity_DoesNotBlockTheAcquisition` | 1.28 |
+| P9 | AC7 | 19 | 18 | 1 | `WrappedAndUnknownFailures_AreUndetermined` | 2.28 |
+| P10 | AC7 | 19 | 18 | 1 | `WrappedAndUnknownFailures_AreUndetermined` | 2.28 |
+| P11 | AC4 | 3 | 2 | 1 | `FailedSweepStage_DoesNotStopTheLaterStages` | 1.28 |
+| P12 | AC1・AC3 | 24 | 0 | 24 | 全て（`UnrelatedAcquisition_Succeeds` T1〜T12、`OneSweep_LeavesNoGarbage` の 10、`OneVerify_LeavesNoGarbage` の 2） | 1.53 |
+| P13 | AC15 | 3 | 1 | 2 | `UnreadableKnownGood_ProtectsEveryValidEntry`、`HiddenKnownGood_ProtectsEveryValidEntryAndIsNotOverwritten` | 1.02 |
+| P14 | AC7 | 19 | 18 | 1 | `OtherEntryUnlistable_UsageUnknownBlocksOnlyNewReservations` | 2.28 |
+| P15 | AC5 | 11 | 2 | 9 | `LeasedEntry_SurvivesSweepRepairClearAndVerify` の T6・T7・T8 × 3 | 1.27 |
+| P16 | AC8 | 4 | 2 | 2 | `IdentityCollision_IsNotReplaced(True,True)`・`(True,False)` | 0.77 |
+| P17 | AC7 | 19 | 17 | 2 | `JunctionEntry_IsNeverAnEvictionCandidate(True)`・`(False)` | 2.28 |
+| P18 | AC7 | 19 | 17 | 2 | `HiddenManagedArea_IsNotCountedAsEmpty("tombstone")`・`("indexes")` | 2.27 |
+| P19 | AC7 | 19 | 18 | 1 | `JunctionWritePlace_IsNotWrittenThrough("staging")` | 2.28 |
+| P20 | AC7 | 19 | 18 | 1 | `JunctionWritePlace_IsNotWrittenThrough("installed")` | 2.28 |
+| P21 | AC7 | 19 | 18 | 1 | `JunctionTombstonePlace_DoesNotMoveInstalledOut` | 2.27 |
+| P22 | AC7 | 19 | 18 | 1 | `CopiesBehindAJunction_AreNotDeletedWithTheLastUnit` | 2.28 |
+
+- (3) 実機の case E 1 回: `pwsh -NoProfile -File tools/s43c2-cache-repair.ps1 -RunId c3 -Head 04edc1a50c9006f549dd250a41325e7dcee99160`（`Start-Process` で切り離して起動、sandbox 外。checkout X `osm-v/s43c2-X` は基盤が `d230385a` から対象の commit に合わせた。外部 root `D:\ovr\s43c2\c3`）。E1・E2E5・Cleanup の 3 case とも `base=ok`、3 case とも checkout は元に戻った（`gitStatusSame`・`headSame`・`indexClean`）。run は 11:50:42〜12:03:12 UTC（12.5 分）。
+  - E1: `last-unit-result.json` は `state=Released`（revision `20261209T115213819Z-c10b822a3b9d4287bbf459df9af4d0dc`、11:53:59 UTC に書かれた）。その後 batch の log が 11:54 UTC の終了時の memory の報告で止まり、thread 1 で CPU を使い続けた（30 秒で user 時間 30 秒の増加）。Harness README の停止規則で、自分の run の batch（PID が `driver.jsonl` の `batch-start` の PID、親がこの run の driver の pwsh、command line が checkout X の project、作成が run の開始の後）と確かめ、11:59:03 UTC に CIM の `Terminate` で止めた（戻り値 0、CIM で居なくなったことを確かめた）。基盤の記録は `signaled`・終了コード 0・`forced` 偽と書く（外から止めた終了を区別しない）。note は `scenario/s43c2/c3/e1-stall-note.txt`。
+  - E2E5（窓のある Editor は終了コード 0、signaled、強制なし）。AC12 の観測の原記録: E3（`evidence/E2E5/1/e3.json`）は `…u.Season_Spring/content/021f8134db2eac5cce00dc1154de2847.cf`（29192 bytes、SHA-256 `8b2035d3…f43a`）を消した（`deleted=true`）、その時点の Editor log の長さ 204855 bytes。E4（`e4.json`・`e4-editor-log.txt`、E3 の長さより後の log）: 入口の record は `state=EnteredPlay`、`InGameSession`・`Spring_Cell_0_4` が `stable=true`。`kind=Prefetch units=Season_Spring state=Failed deliveredBytes=0 … repaired=0`（理由は「Installed file set differs from the manifest」の `ArrivalFailure`）。`kind=Request units=Season_Spring state=Succeeded deliveredBytes=5375386 alreadyInstalled=0 repaired=1`。取得元の索引（`evidence/E1/1/revision.json`）の `Season_Spring` の `contentBytes` は 5375386。E5（`e5.json`）: 消した path の file が在り、29192 bytes、SHA-256 `8b2035d3…f43a`。
+- (4) `pwsh tools/contract-audit.ps1`: errors 0、warnings 0（exit 0、17 秒。`cr3-contract-audit.txt`）。
+- Unity の終了 stall の停止: 1 回（case E の E1 の batch。上の note）。test の run の Unity は止めていない。
+- Unity の実行: test の run 23 回（全回帰 1 の 41.9 分、patch 22 の合計 37.4 分。合計 79.3 分）と case E の 1 run（batch と窓のある Editor の 2 process、12.5 分）。合計 91.8 分。
+- 担当・モデル: Anthropic、Claude Opus 5.5（A1・A3・B・発見 C・前の実行担当と判断担当と同じ系列の別 session）。P14 の当て直しと P18〜P22 は実行担当が §5 の文から書いた。
 
 ## 8. Phase C'
 
