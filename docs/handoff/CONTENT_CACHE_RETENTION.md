@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（差し戻し 1 巡目の修正を終えた。発見 C の修正差分の確認待ち）
+- status: `C`（発見 C が差し戻し 1 巡目の修正差分を確かめ、阻害の指摘は閉じた。判定 C 待ち）
 - branch: `claude/s4-3c-3-cache-retention`
 - implementation base commit: `443272d5`（`develop` の head、2026-12-09。PR #256 のマージ）
 - implementation head commit: `94313b33`
@@ -19,15 +19,15 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の発見 C（修正差分の確認。差し戻し 1 巡目の後）。
-  - 次の作業: §7「発見 C」の阻害の指摘 B-1・B-2 が、修正差分（`9e5ffbcb..94313b33`。HANDOFF を除く）で閉じたかと、修正差分に新しい阻害の指摘が無いかを確かめ、§7 に記録する（修正の内容・T1・対照の run・動作確認を流し直さない理由は §6「差し戻し 1 巡目の修正」）。閉じていれば票を次の担当（判定 C）に書き換える。閉じていない・新しい阻害があれば、違反根拠を付けて B へ戻す（2 巡目）。
-  - 読む範囲: 既定のとおり（§0〜§8）。修正差分の確認なので、§6 の「差し戻し 1 巡目の修正」と §7 の「発見 C」を先に読む。
-  - 必要な権限: なし（読むだけ。Unity の実行も資格情報も要らない）。
-  - 停止規則: 修正差分の外を全体のレビューとして読み直さない（[工程](../../.agents/skills/osm-workflow/references/flow.md#工程) の「差し戻しの後は、指摘した担当が修正差分だけを確かめる」）。判定 C の証拠（判定の限定 run、誤った実装の patch の run、判定の case F、全回帰）は取らない。
-  - 出口: 確認の結果を §7 に書いて記録 commit を切る（implementation head 欄は `94313b33` のまま）。push と PR #257 の本文・状態ブロックの更新は進行役が行う（担当は push しない）。
+  - 次の Phase・役割: Phase C の判定 C（GO 候補 head `94313b33`。レビュー（発見 C の 1 巡目と修正差分の確認、C' の独立レビュー 1 巡目）に未解決の阻害は無い）。
+  - 次の作業: §5 の判定必須テストを `94313b33` で取り、§2.3 の判定定義で GO / NO-GO / 判定不能を決めて §7 に書く。(1) §5 の表の test の限定 run（起点 filter。§6 の T1 の filter `TestResults/t1-filter.txt` と同じ集合でよい。表の test 名が全て XML に在って `Passed` かを見る。§6 の T1 は B の証拠で、判定の run の代わりにしない）。(2) 誤った実装の patch P1〜P45 の run（§5 の「誤った実装の patch の run の規則」。patch の file は言明から書き、patch ごとに diff・head・名指しの TestCase の XML の fullname・落ちた assertion の文を記録する）。(3) 実機の case F（§5 の手順と `tools/s43c3-cache-retention.ps1`）。全 EditMode 回帰は流さない（全回帰ゲートで後に 1 回）。
+  - 読む範囲: 既定のとおり（§0〜§8）。§2.3・§2.6・§5 を先に読む。§7 の発見 C の所見は判定の入力ではない（阻害は閉じた）。
+  - 必要な権限: Unity Editor の起動（batch と窓あり）と sandbox の外の実行。資格情報は要らない。Unity のテストの前に [osm-unity-editor](../../.agents/skills/osm-unity-editor/SKILL.md) と [Harness README の停止規則](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) を読む。
+  - 停止規則: §2.3 の判定定義と §5 の「殺した」・判定不能の分類をその場で変えない。製品の code・test を変えない（patch は当てて戻し、戻した後に working tree が clean である事を確かめる）。NO-GO の観測が出たら、違反根拠を付けて B へ戻す。
+  - 出口: 判定の記録を §7 に書いて記録 commit を切る。evidence bundle と C' 用 blind bundle の stage、push、PR #257 の本文・状態ブロックの更新は進行役が行う。
   - 起動の形: 進行役が CLI の非対話の session として起こす。他の担当（subagent を除く session・外部 CLI）を起こさない。
   - owner の不在: 担当は確認を求めず、決められる事は決めて記録し、止まる時はこの票の停止規則で止まって理由を該当の節に書く。資格情報の入力と機械データの commit が要る所だけは、行わずに止まる。
-  - 引き渡さないもの: 発見 C の所見（§7）を、独立レビュー・証拠の監査（C'）の入力へ渡さない。
+  - 引き渡さないもの: 発見 C・判定 C の所見と結論を、C' の証拠の監査の入力へ渡さない（C' に渡すのは §5 が決めた patch の run の記録と証拠だけ）。
 
 ## 1. 目的と対象外
 
@@ -611,6 +611,24 @@ path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` か
 - 読み方の確定（凍結条件の合否を変えない）: host は読めない pin の時に選択の根を宣言しない（`ContentRetentionHost.cs:126`。前の根を変えない）。A1-17 (1) が決めていない場合で、外す（null）より守る側に倒しており、合間の回収もその回は見送る。B は差し戻しの修正の時に、この選択を §6 の「決めた事」に足す。
 - 判定必須のうち未実行: 全て（判定 C が GO 候補 head で取る）。
 - B と発見 C の差し戻しの巡: これを受けた修正が 1 巡目（上限 4 巡）。
+- 全回帰ゲート: 未実施
+
+### 発見 C（修正差分の確認、2026-12-10）
+
+- 種別・入力: 発見 C（差し戻し 1 巡目の修正差分の確認）。引き継ぐ commit `9c50c91b`（開始時の HEAD と一致、作業ツリーは clean）。対象は `9e5ffbcb..94313b33` の HANDOFF を除く 4 file（`ContentCacheStore.cs`・`ContentCacheStore.Retention.cs`・`ContentUnitAcquisitionTests.cs`・`13-resource-system.md`）。`94313b33..9c50c91b` は HANDOFF だけである事を確かめた。
+- 担当: Anthropic の Claude Opus 5.5。進行役が起こした非対話の CLI session で、1 巡目の発見 C・実装の session とは別（subagent は使っていない）。実装と同じ系列なので、共通の盲点がありうる。
+- 実行した確認（Unity は流していない）:
+  - `pwsh tools/contract-audit.ps1`: errors=0 warnings=0（`94313b33` と同じ tree）。
+  - §6 の 2 つの XML を読んだ（`osm-c3b` の worktree の `TestResults/` に在る）。T1 の最終 `b-r1-t1-final/89e9bfae-…/results.xml`: total 995・passed 995・failed 0、root `Passed`、g4 の TestCase は `Passed`。対照 `b-r1-control/f59b7bd5-…/results.xml`: total 4・passed 3・failed 1、g4 は `Failed`。§6 の記録と合う。
+  - 読めない `usage.json` の扱いの突き合わせ: 候補を空にするのは `RootsUnreadable`（`ContentCacheStore.cs:349`・`:407`・`:467`）と先読みの確保・測れない使用量だけで、利用の記録の読めなさは条件に無い。13 章で `usage.json` の扱いを書く行（`:254`・`:327`・`:333`〜`:336`・`:385`〜`:388`）に、候補を作らないと書く所は残っていない。
+- **B-1: 閉じた。** 13 章の 2 か所（`:333`〜`:336`、`:386`〜`:388`）が「記録が無い時と同じに読む（`installedUtc` の順に落ち、追い出しは起きる）、書き換えない」になり、I4 と実装に合う。候補を作らない場合は先読みの確保と根の記録が判定できない時だけで、これも実装と合う。
+- **B-2: 閉じた。** `CheckDemandFits` は同じ bytes の写しが在って索引の予約を 0 と数えた時、その revision（組の contentSet と revision）の写しを `ReclaimableUnsafe` の `keptCopy` で回収できる量から外す（`ContentCacheStore.cs:457`〜`:470`、`ContentCacheStore.Retention.cs:425`〜`:438`）。1 巡目の順序（候補を全て回収すると写しも消えて索引の書き直しが要る組）では、確認が「写しが残る状態」の和（使用量 + 組の content − 候補）で判定するので、入らない組は追い出し 0 件で `UnitFailed` になる。写しが消える状態の和は、索引の分だけ見ればこれと同じ値（写しの `C` を回収して `C` を予約し直す）で、どちらの状態でも I2 の下限は越えない。`MakeRoom`（install・写しの確保・`Evict`）と供給の要求（`indexBytes` が null）の呼び方は変わらない（`:349`・`:411` は引数なし）。test の g4 は、1 巡目の順序の形（祖先の common・boot を消し、revision に残る group・u1 と `c1` が全て候補、同じ bytes の写しが在る）で、前提の 3 つの assert と、追い出し 0 件・`UnitFailed`・group と u1 と写しが残る事を見る。対照の run で、直しの前の tree で g4 が `Incomplete` に落ちる（1 巡目の順序が再現する）事が XML で確かめられる。
+- 新しい阻害の指摘: なし。
+- 読み方の確定（凍結条件の合否を変えない）: B が「決めた事」で単位の記録の写し（`.units/`）も一緒に外した分は、写しが消える状態で数える時より、確認を最大でその revision の `.units/` の bytes だけ厳しくする。この幅で入る組を拒みうるが、写しが消える状態では新しい組の単位の記録の写しを書き直す上乗せ（I2 の外。取る前に分からない）が要り、凍結した AC で入る事を求めている形でもないので、阻害にしない。§6 の「決めた事」の記述（確認を厳しくする側にだけ効く）と合う。
+- 1 巡目の「読み方の確定」（読めない pin で選択の根を宣言しない）は、B が §6 の「決めた事」に記録した（§6 の差し戻し前の「決めた事」の項）。
+- 後続スライスの入力: 1 巡目のとおり（追加なし）。
+- 判定必須のうち未実行: 全て（判定 C が `94313b33` で取る）。
+- B と発見 C の差し戻しの巡: 1 巡目で収束した（上限 4 巡）。
 - 全回帰ゲート: 未実施
 
 ## 8. Phase C'
