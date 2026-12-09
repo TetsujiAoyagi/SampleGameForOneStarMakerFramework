@@ -27,6 +27,10 @@ namespace SampleGame.DependOnAll.Editor.Verification
     /// どの method も例外を外へ投げず、JSON の <c>error</c> 欄に例外の型と message を入れて返す（eval の失敗と probe の内部の失敗を区別する）。
     /// 型の依存は compile-time に置き、名前の文字列で型や member を引かない。
     /// </para>
+    /// <para>
+    /// cache を変えるのは故障の注入の <see cref="DeleteFirstUnitFile"/> だけで、壊れた cache からの取り直しを確かめる case（S4-3c-2 の case E）
+    /// が Play の外で 1 回呼ぶ。file の削除を driver ではなくここで行うのは、driver に削除の code を書かない検証の基盤の規則のため。
+    /// </para>
     /// </summary>
     public static class SampleGameUnitPlayProbe
     {
@@ -163,6 +167,50 @@ namespace SampleGame.DependOnAll.Editor.Verification
                 units = state.Units.Select(x => new UnitState { name = x.Key, installed = x.Value }).ToArray(),
             });
         });
+
+        // ─── 故障の注入（S4-3c-2 の case E） ───
+
+        /// <summary>
+        /// cache の installed の単位（<c>&lt;revision&gt;.u.&lt;unit&gt;</c>）の content の下の file のうち、相対 path の序数の順で最初の 1 つを消し、
+        /// 消す前の path・大きさ・SHA-256 を返す。cache root と contentSet は Play の入口の設定（取得元と cache の設定、RunPurpose）から読む。
+        /// </summary>
+        public static string DeleteFirstUnitFile(string revision, string unit) => Guard(() =>
+        {
+            var settings = ContentAcquireLauncher.LoadSettings();
+            var content = Path.Combine(settings.CacheRoot, "installed", settings.RunPurpose, revision + ContentRevisionIndex.UnitSeparator + unit, "content");
+            var path = Directory.GetFiles(content, "*", SearchOption.AllDirectories)
+                .OrderBy(x => Path.GetRelativePath(content, x).Replace(Path.DirectorySeparatorChar, '/'), StringComparer.Ordinal)
+                .FirstOrDefault() ?? throw new FileNotFoundException("The unit has no content file in the cache.", content);
+            var file = ReadFile(path);
+            File.Delete(path);
+            file.deleted = !File.Exists(path);
+            return Json(file);
+        });
+
+        /// <summary>file の在否・大きさ・SHA-256（無ければ exists=false）。</summary>
+        public static string ReadFileSha256(string path) => Guard(() => Json(ReadFile(path)));
+
+        private static UnitFile ReadFile(string path)
+        {
+            var file = new UnitFile { time = Now(), path = path, exists = File.Exists(path) };
+            if (!file.exists) return file;
+            file.bytes = new FileInfo(path).Length;
+            using var stream = File.OpenRead(path);
+            using var sha = System.Security.Cryptography.SHA256.Create();
+            file.sha256 = string.Concat(sha.ComputeHash(stream).Select(x => x.ToString("x2")));
+            return file;
+        }
+
+        [Serializable]
+        private sealed class UnitFile
+        {
+            public string time = "";
+            public string path = "";
+            public bool exists;
+            public long bytes;
+            public string sha256 = "";
+            public bool deleted;
+        }
 
         /// <summary>Title の開始の操作を送れる状態か（Title が Stable で、start-button が在るか）。送らない。</summary>
         public static string ReadTitleStart() => Guard(() =>

@@ -60,16 +60,24 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 }
                 var manifest = ContentManifestValidation.Validate(dto, digest, request);
                 var final = _store.RevisionRoot(manifest.ContentSet, manifest.Revision);
+                string? repairReason = null;
                 if (Directory.Exists(final))
                 {
-                    // final は上書きせず、同一 digest の完全再検証だけを再利用とする。
-                    using (ContentRevisionGate.AcquireRead(manifest.Revision, manifest.Target,
-                               Path.Combine(final, "content")))
-                    {
-                        InstalledRevisionVerifier.Verify(final, digest, manifest.ContentSet,
-                            manifest.Revision, manifest.Target);
+                    // final は上書きせず、同一 digest の完全再検証だけを再利用とする。判定は store の 1 か所（ClassifyInstalledUnsafe）で、
+                    // installer は結果で分けるだけ: 正常なら再利用、確定した破損かつ installed を変えてよい取得なら隔離して同じ transaction の中で
+                    // install へ進む（修理は 1 回の install に 1 回）、identity の衝突は置き換えない、それ以外は今どおり失敗。
+                    // 判定の読みの lease は判定の中で返しているので、隔離の削除の lease と衝突しない。
+                    var judgement = _store.ClassifyInstalledUnsafe(manifest.ContentSet, manifest.Revision, digest, verifyContent: true, takeReadLease: true);
+                    if (judgement.Verdict == ContentCacheVerdict.Valid)
                         return new ContentInstallResult(final, Path.Combine(final, "content"), manifest, true);
-                    }
+                    if (judgement.Verdict != ContentCacheVerdict.Confirmed || !request.Evict)
+                        throw judgement.ToException(ContentDeliveryFailureCode.InstallConflict);
+                    var quarantine = _store.QuarantineUnsafe(manifest.ContentSet, manifest.Revision, ContentQuarantineMode.Verified, digest);
+                    if (Directory.Exists(final))
+                        throw new ContentDeliveryException(quarantine.Status == ContentDeleteStatus.DeferredBusy
+                                ? ContentDeliveryFailureCode.Busy : ContentDeliveryFailureCode.InstallConflict,
+                            "The damaged install of " + manifest.Revision + " could not be quarantined: " + quarantine.Reason);
+                    repairReason = judgement.Reason + " (" + quarantine.Status + ": " + quarantine.Reason + ")";
                 }
                 var receipt = new ContentInstallReceipt
                 {
@@ -89,6 +97,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     + Encoding.UTF8.GetByteCount(JsonUtility.ToJson(receipt, true))
                     + Encoding.UTF8.GetByteCount(JsonUtility.ToJson(marker, true)));
                 var reservedBytes = checked(manifest.TotalBytes + metadataBytes);
+                // 書く置き場（staging と final）は、容量の確保（追い出しを含む）と作成の前に root の包含と reparse point を確かめる。
+                // 計測は置き場そのものの junction を 0 bytes と数えるので、確かめないと junction の先（cache の外）へ書く。
+                _store.RequireWritablePlace(staging);
+                _store.RequireWritablePlace(final);
                 _store.EnsureCapacityUnsafe(reservedBytes, request.DiskBudgetBytes,
                     manifest.ContentSet, manifest.Revision, request.ProtectedRevisions, request.Evict, request.ReclaimFirstRevisions,
                     request.AcquireOrderRevisions);
@@ -115,13 +127,15 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     _store.MoveDirectory(staging, final);
                     // ownership marker は opaque な install metadata として残す。
                     // 公開後の cleanup failure で成功した immutable install を失敗へ変えない。
-                    return new ContentInstallResult(final, Path.Combine(final, "content"), manifest, false);
+                    return new ContentInstallResult(final, Path.Combine(final, "content"), manifest, false)
+                        { Repaired = repairReason != null, RepairReason = repairReason ?? string.Empty };
                 }
-                catch (OperationCanceledException ex) { CleanupAfterFailure(staging, ex); throw; }
-                catch (ContentDeliveryException ex) { CleanupAfterFailure(staging, ex); throw; }
+                catch (OperationCanceledException ex) { CleanupAfterFailure(staging, ex); NoteRepair(ex, repairReason); throw; }
+                catch (ContentDeliveryException ex) { CleanupAfterFailure(staging, ex); NoteRepair(ex, repairReason); throw; }
                 catch (Exception ex)
                 {
                     CleanupAfterFailure(staging, ex);
+                    NoteRepair(ex, repairReason);
                     var wrapped = new ContentDeliveryException(ContentDeliveryFailureCode.IoFailure,
                         "Content install failed before publication.", ex);
                     CopyCleanupDiagnostics(ex, wrapped);
@@ -178,9 +192,15 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             }
         }
 
+        // 隔離した後に install が失敗した時も、隔離したことを呼び手の診断に残す（entry は戻らない。次の取得が取り直す）。
+        private static void NoteRepair(Exception failure, string? repairReason)
+        {
+            if (repairReason != null) failure.Data["ContentDeliveryQuarantined"] = repairReason;
+        }
+
         private static void CopyCleanupDiagnostics(Exception source, Exception destination)
         {
-            foreach (var key in new[] { "ContentDeliveryCleanupFailure", "ContentDeliveryStagingPath" })
+            foreach (var key in new[] { "ContentDeliveryCleanupFailure", "ContentDeliveryStagingPath", "ContentDeliveryQuarantined" })
                 if (source.Data.Contains(key)) destination.Data[key] = source.Data[key];
         }
     }

@@ -209,8 +209,9 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         }
 
         [Test]
-        public async Task CorruptKnownGood_IsTheCacheSideAndOtherOriginsAreNotTried([Values] OriginKind kind)
+        public async Task CorruptKnownGood_IsSweptAndTheTargetIsAcquired([Values] OriginKind kind)
         {
+            // 壊れた known-good.json は保護の意思を表さない確定した破損で、片付けの (5) が消して取得を止めない（S4-3c-2 の AC1）。
             // 不合格例: 壊れた known-good.json の InvalidManifest を、全ての取得元で数えて「整合性の失敗」で終わる。
             var first = _fixture.OriginRoot(1);
             var second = _fixture.OriginRoot(2);
@@ -222,9 +223,10 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
 
             var result = await Acquire(OriginFixture.Create(kind, "o1", first), OriginFixture.Create(kind, "o2", second));
 
-            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.ArrivalFailure), result.Reason);
-            Assert.That(Outcomes(result), Is.EqualTo(new[] { "Target:Target", "Fetch:ArrivalFailure" }));
-            Assert.That(_fixture.Installed(), Is.Empty);
+            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.Acquired), result.Reason);
+            Assert.That(Outcomes(result), Is.EqualTo(new[] { "Target:Target", "Fetch:Installed" }));
+            Assert.That(_fixture.Installed(), Is.EqualTo(new[] { "set/r1" }));
+            Assert.That(File.Exists(Path.Combine(_fixture.CacheRoot, "control", "known-good.json")), Is.False);
         }
 
         [Test]
@@ -257,8 +259,10 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
 
             var result = await Acquire(OriginFixture.Create(kind, "o1", root));
 
-            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.ArrivalFailure), result.Reason);
-            StringAssert.Contains("cache side", result.Reason);
+            // 壊れた receipt は確定した破損で、同じ 1 回の取得の中で隔離して取り直す（S4-3c-2 の AC2）。
+            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.Acquired), result.Reason);
+            Assert.That(result.Repaired, Is.True);
+            Assert.That(result.Diagnostics, Has.Some.Contains("Quarantined"));
         }
 
         [Test]

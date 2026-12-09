@@ -2,6 +2,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text;
 using System.Threading;
 using System.Threading.Tasks;
@@ -52,16 +53,18 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         }
 
         [Test]
-        public void CorruptReceipt_StopsEvictionInsteadOfBecomingADeleteCandidate()
+        public void CorruptReceipt_IsQuarantinedBySweepInsteadOfStoppingEviction()
         {
+            // 壊れた receipt（構文の誤り）は確定した破損で、片付けが隔離する。関係の無い確保を止めない（S4-3c-2 の AC1・AC3）。
             var root = CreateTemporaryDirectory();
             try
             {
                 var revisionRoot = Path.Combine(root, "installed", "set", "revision");
                 Directory.CreateDirectory(revisionRoot);
                 File.WriteAllText(Path.Combine(revisionRoot, "receipt.json"), "{");
-                var error = Assert.Throws<ContentDeliveryException>(() => new ContentCacheStore(root).Evict(0));
-                Assert.That(error!.Code, Is.EqualTo(ContentDeliveryFailureCode.InstallConflict));
+                var results = new ContentCacheStore(root).Evict(0);
+                Assert.That(results.Single(x => x.Area == ContentCacheArea.Installed).Status, Is.EqualTo(ContentDeleteStatus.Deleted));
+                Assert.That(Directory.Exists(revisionRoot), Is.False);
             }
             finally
             {
@@ -123,12 +126,10 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
                 var failure = Assert.Throws<ContentDeliveryException>(() => store.Evict(0));
                 Assert.That(failure!.Code, Is.EqualTo(ContentDeliveryFailureCode.BudgetUnsatisfied));
 
+                // 残った tombstone は同じ identity の確保を拒まない（S4-3c-2 の A1-6）。消せない間は DeleteFailed で残り続ける。
                 using (store.AcquireTransaction())
-                {
-                    var conflict = Assert.Throws<ContentDeliveryException>(() =>
-                        store.EnsureCapacityUnsafe(0, long.MaxValue, "set", "revision"));
-                    Assert.That(conflict!.Code, Is.EqualTo(ContentDeliveryFailureCode.InstallConflict));
-                }
+                    Assert.DoesNotThrow(() => store.EnsureCapacityUnsafe(0, long.MaxValue, "set", "revision"));
+                Assert.That(Directory.GetDirectories(Path.Combine(root, "tombstone")), Is.Not.Empty);
 
                 // Windows の recursive delete は read-only file を物理削除できない。
                 // 属性を戻した後の明示 retry だけが tombstone cleanup を完了する。

@@ -164,8 +164,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         internal ContentAcquisitionResult(ContentAcquisitionState state, string reason, ContentInstallResult? install, string? revision,
             string? manifestSha256, string? targetOriginId, string? bytesOriginId, ContentDigestAuthority? authority,
             IReadOnlyList<ContentAcquisitionAttempt> attempts, IReadOnlyList<string> removedInstalls, IReadOnlyList<string> diagnostics,
-            string? indexSha256 = null)
+            string? indexSha256 = null, bool repaired = false)
         {
+            Repaired = repaired;
             IndexSha256 = indexSha256;
             State = state;
             Reason = reason;
@@ -201,7 +202,12 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// cache の transaction の外で読んだ観測の差で、他の操作の削除も入りうる（原因の帰属ではない）。
         /// </summary>
         public IReadOnlyList<string> RemovedInstalls { get; }
-        /// <summary>結果を変えない診断（片付けに失敗した staging の path、観測できなかった事実）。</summary>
+        /// <summary>結果を変えない診断（片付けに失敗した staging の path、観測できなかった事実、隔離した壊れた entry）。</summary>
         public IReadOnlyList<string> Diagnostics { get; }
+        /// <summary>
+        /// この呼び出しが、対象の revision の確定した破損の entry を隔離してから取り直した（<see cref="Diagnostics"/> に隔離の 1 行がある）。
+        /// 登録はこの値を再検証の代わりにしない（予約の中で再検証する）。
+        /// </summary>
+        public bool Repaired { get; }
     }
 }

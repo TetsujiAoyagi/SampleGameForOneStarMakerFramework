@@ -147,6 +147,38 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             return Task.CompletedTask;
         });
 
+        // S4-3c-2 の AC6: 修理で取り直した単位も、登録の予約の中の再検証を通る。検証の後に content の bytes が 1 byte 変われば、
+        // 予約の中の再検証が拒み、native の登録は始まらない（取得の Repaired を再検証の代わりにしない）。
+        [Test]
+        public Task RepairedUnitChangedBeforeRegistration_IsRejectedBeforeNativeRegistration() => UnitRegistrationFixture.WithAsync(async f =>
+        {
+            var file = Directory.GetFiles(Path.Combine(f.UnitRoot("boot"), "content"), "*", SearchOption.AllDirectories)
+                .OrderBy(x => x, StringComparer.Ordinal).First();
+            FlipByte(file);
+            var repaired = await ContentUnitAcquisition.AcquireAsync(new ContentUnitAcquisitionRequest(UnitRegistrationFixture.Set, UnitRegistrationFixture.Target,
+                    UnitRegistrationFixture.UnityVersion, 2, UnitRegistrationFixture.Revision, f.IndexSha, new[] { "boot" }, 1024 * 1024),
+                new LocalContentArtifactSource(f.Origin),
+                new[] { new ContentAcquisitionOrigin(ContentOrigins.Directory("o", f.Origin), ContentOriginTrust.AcceptDeclared) },
+                f.Store, System.Threading.CancellationToken.None);
+            Assert.That(repaired.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), repaired.Reason);
+            Assert.That(repaired.Units.Single(x => x.Unit == "boot").Result.Repaired, Is.True);
+
+            var verified = f.Verify("common", "boot");
+            FlipByte(file);
+            var error = Assert.Throws<ContentDirectoryException>(() => ContentDirectorySession.RegisterVerifiedUnits(verified, name => f.Natives[name]));
+            Assert.That(error!.InnerException, Is.InstanceOf<ContentDeliveryException>());
+            StringAssert.Contains("boot", error.InnerException!.Message);
+            Assert.That(f.Log, Is.Empty);
+            Assert.That(f.NoReservation(), Is.True);
+        });
+
+        private static void FlipByte(string path)
+        {
+            var bytes = File.ReadAllBytes(path);
+            bytes[0] ^= 0x5a;
+            File.WriteAllBytes(path, bytes);
+        }
+
         [Test]
         public Task MissingAncestor_IsRejectedBeforeAndInsideTheReservation() => UnitRegistrationFixture.WithAsync(f =>
         {

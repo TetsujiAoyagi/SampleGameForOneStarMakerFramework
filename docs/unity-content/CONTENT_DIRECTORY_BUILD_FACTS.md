@@ -480,6 +480,20 @@ SampleGame の宣言 `spring-full` を製品の `SampleGameUnitReleaseBatch`（[
 
 測っていないもの（結果を変えうる）: Player、窓のある Editor、非同期の compile の途中の表示、Domain Reload 有効の Play、別の graphics API、3 つ以上の写し、解除の途中、material を root から引く要求と複数の単位に複製した material、実データの描画の画素、built-in の extra と script の file の衝突の影響、冷えた shader cache、別の PC・`Library`。harness は製品に残さず、git の commit `8daf785c` の `unity/Assets/OneStarMaker/Tests/Editor/Spikes/ShaderUnits/` と driver `tools/s44b9-shader-units.ps1` にある。その commit を取り出し、Editor を閉じて `pwsh -NoProfile -File tools/s44b9-shader-units.ps1 -RunId <id> -Head <commit>` を実行すると、実機の検証の基盤（[Harness README](../../tools/Harness/README.md) の「実機の検証の scenario」）が検証用の checkout で E1（実データの batch）と S（build と 8 round）を走らせる。
 
+## 壊れた単位を要求の取得が直す（Editor、6000.6.9f1）
+
+上の「起動の後に単位を先読みする」と同じ宣言 `spring-full`・同じ製品の入口で、cache の片付けと取得の中の修理（[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「DIST transport と disk cache の境界」の「壊れと片付け」）を入れた head を測った（2026-12-09、S4-3c-2、PR #255、driver `tools/s43c2-cache-repair.ps1`、判定の run は `c3`・head `04edc1a5`。Unity 6000.6.9f1、Enter Play Mode は Domain Reload 無効、batch の Unity と窓のある Editor を 1 つずつ、1 台の PC、取得元は手元の directory、空の cache から始めた）。単位を出し（E1）、空の cache から Play ボタンで季節に入って Play を止め（E2）、Editor の probe で cache の `installed/<set>/<revision>.u.Season_Spring/content` の下の file を path の順で 1 つ消し（E3）、同じ Editor でもう一度 Play ボタンを押して季節に入り（E4）、消した file を読んだ（E5）。値は E3 の時点の Editor log の長さより後の行だけから読んだ。
+
+- **先読みは壊れた単位を直さない:** E4 の `kind=Prefetch` の行は 2 つで、`InGameScene` は `state=Succeeded`・`alreadyInstalled=1`、`Season_Spring` は `state=Failed`・`deliveredBytes=0`・`repaired=0`（理由は installed の単位の検証の「Installed file set differs from the manifest」の `ArrivalFailure`）だった。
+- **要求が 1 回の取得で直す:** 開始の操作の後の `Season_Spring` の要求の組の行は 1 つで、`state=Succeeded`・`deliveredBytes=5375386`・`alreadyInstalled=0`・`repaired=1`・`registerCalls=1`。`deliveredBytes` は E1 の索引（`revision.json`）の `Season_Spring` の `contentBytes` と同じで、消した file は 29192 bytes だった。修理は消えた file だけでなく単位の content の全てを取得元から取り直す。この組の `acquireMs` は 2468、`verifyMs` は 669、`totalMs` は 3152（同じ Play の `InGameScene` の要求の組は cache から `totalMs` 429）。`InGameSession`・`Spring_Cell_0_4` は Stable になった。
+- **取り直した bytes:** E5 で消した path の file が在り、大きさと SHA-256 が E3 で消す前に記録した値と同じだった。
+- **1 つの Editor で Play を 2 回:** E2 の停止の後の E4 の Play も、入口・取得・季節まで通った。
+- **窓と終了:** 窓のある Editor は自然に終わった（終了コード 0）。E1 の batch は revision を書いた後に終了の stall に入り、外から止めた（[Harness README](../../tools/Harness/README.md) の既知の終了 stall）。
+
+同じ driver の前の 2 run（動作確認の head `53166a2a`、判定の 1 回目の head `d230385a`。どちらも消した file は 17484 bytes）も、先読みが `Failed`・`repaired=0`、要求が `repaired=1` で `deliveredBytes` が索引の `contentBytes` と同じだった。
+
+測っていないもの（結果を変えうる）: 登録の後に file が消えた時、Player、HTTP の取得元、Domain Reload 有効の Play、要求の組の途中の修理の失敗、同じ cache root を使う別の process、別の PC・`Library`、繰り返し（3 run）。壊れの種類ごとの片付けと修理は offline の test だけで示した（13 章の「測った設定」）。
+
 ## 確かめていないこと
 
 - 増分 build cache の仕組みの全体（出力の file ごとの build instruction のハッシュで再利用を決め、Scene の鍵は Scene の file のバイトであることまでは、上の「製品の build 経路で作った上書きと、prefab を編集した後の差分 build」で trace から読み、Scene の `.meta` のバイトも鍵に入ることを「印の形と検知の鍵」で観察した。他の asset の種類の鍵、cache の置き場と寿命は確かめていない）。

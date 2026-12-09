@@ -45,8 +45,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         SameDigestVerified,
         /// <summary>在り、receipt の digest が対象と違う。</summary>
         DifferentDigest,
-        /// <summary>在るが receipt を読めない・壊れている、または digest は同じだが再検証が通らない。</summary>
-        CorruptOrUnverified,
+        /// <summary>在り、確定した破損（store の判定。bytes を読めた上の不一致か、列挙で確かめた不在）。installed を変えてよい取得だけが取り直す。</summary>
+        ConfirmedCorrupt,
+        /// <summary>在るが判定できない（一時的な読みの失敗、reparse point、lease が取れない）か、別の版の OSM が書いた物。消さず、使わない。</summary>
+        Unverified,
     }
 
     /// <summary>段 1・段 3 の照会の結果（guard が受け止めた後）。</summary>
@@ -79,12 +81,16 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         private static ContentAcquisitionDecision Next(ContentOriginFailureKind kind) => new(ContentAcquisitionAction.NextOrigin, default, kind);
         private static readonly ContentAcquisitionDecision ProceedDecision = new(ContentAcquisitionAction.Proceed, default, ContentOriginFailureKind.None);
 
-        internal static ContentAcquisitionDecision ForArrival(ContentArrivalObservation observation) => observation switch
+        /// <param name="evict">
+        /// installed を変えてよい取得か（<see cref="ContentAcquisitionRequest.Evict"/>）。確定した破損は、真の時だけ段 3 へ進み、installer が
+        /// transaction の中で判定し直して隔離し、取り直す。偽（先読み）は壊れた対象に当たれば諦める（installed を 1 つも消さない）。
+        /// </param>
+        internal static ContentAcquisitionDecision ForArrival(ContentArrivalObservation observation, bool evict) => observation switch
         {
             ContentArrivalObservation.Absent => ProceedDecision,
             ContentArrivalObservation.SameDigestVerified => End(ContentAcquisitionState.AlreadyInstalled),
             ContentArrivalObservation.DifferentDigest => End(ContentAcquisitionState.ArrivalDigestConflict),
-            // 壊れた install を直す操作はこのスライスの外。cache の側の失敗として止める。
+            ContentArrivalObservation.ConfirmedCorrupt when evict => ProceedDecision,
             _ => End(ContentAcquisitionState.ArrivalFailure),
         };
 
