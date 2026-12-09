@@ -18,7 +18,7 @@ description: >-
 4. PR の base は `develop` とする。
 5. 前の Phase から引き継ぐときは、起動時に渡された引き継ぐ commit の SHA と自分の worktree の HEAD、§0 の implementation head 欄を [引継ぎ票](references/phases-and-handoff.md#引継ぎ票) の手順で照合し、食い違えば引き継がずに停止する。C' は PR を読まない。
 6. HANDOFF は下の「作業ごとの読み先」の HANDOFF の節から読み、引継ぎ票に「読む範囲」があればそれに従う。必要なら範囲外も読む。コードは検索で場所を絞って必要な行範囲を読み、長いコマンド出力は絞ってから見る。依拠する内容は担当が自分で読み、要約に置き換えない。この項目は各 Phase の入力の定めを変えない。C' は所定の blind 入力だけを読み、レビュー対象として固定した完全 diff と、全文読むと定めた文書は絞らない。
-7. **工程の順序。** どの担当も、着手の前に [工程・独立性・テストの段・取り直し](references/flow.md) を全文読む。実装の出口で PR へ push し、読むレビューを検証の前に全部終え、全回帰と実機の証拠は原則 1 回取る。参照文書と食い違う所は `flow.md` が優先する。
+7. **工程の順序。** どの担当も、着手の前に [工程・独立性・テストの段・全回帰ゲート・取り直し](references/flow.md) を全文読む。実装の出口で PR へ push し、発見 C と独立レビューを検証の前に終え、実機の証拠は検証で原則 1 回取り、全回帰は証拠の監査と外部実装レビューの後に最終の head で 1 回流す。参照文書と食い違う所は `flow.md` が優先する。
 
 [Phase と HANDOFF](references/phases-and-handoff.md) は、下の「作業ごとの読み先」が指定する節を全文読み、指定外の節は依拠するときに読む。指定の無い作業で HANDOFF を作成・更新する場合は全文読む。ドキュメントを変更する場合は [ドキュメント方針](references/docs-policy.md) も全文読む。cursor-agent CLI へジョブを投げる場合は [cursor-agent](references/cursor-agent.md) を先に読む。規則を緩める・消すかを判断するときは [導入理由の実測記録](references/workflow-rationale.md) を確認する。
 
