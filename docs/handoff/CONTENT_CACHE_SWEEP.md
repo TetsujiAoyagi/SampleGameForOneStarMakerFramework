@@ -422,16 +422,19 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 
 ## 7. Phase C
 
-- 種別:
-- 使用した evidence bundle の取得案内・状態:
-- 構造適合:
-- 現在の問いを阻害する findings:
+- 種別: 発見 C（構造・契約のレビュー）、1 回目。対象 implementation base / head `1c4a4c86` / `53166a2a`（引き継いだ記録 commit `b518fef1`、照合は一致）。巡ごとの所見の全文は PR のコメント。
+- 使用した evidence bundle の取得案内・状態: 未生成（発見 C は commit `53166a2a` の完全 diff を git から直接読んだ。テスト未実行の入力）。
+- 構造適合: 適合。§3 の file と責務、partial の分け方（Sweep・Maintenance）、`ContentCacheDamage` の単体 test、asmdef・Runtime / Editor・Game → Framework の境界は計画どおり。A1-1〜A1-16 は全て実装に在る（`RejectRequestedTombstone`・`CorruptOrUnverified`・`MeasureTree` は消えた）。§6 の B 適応 5 件は契約・責務配置を変えない。新規・編集の `.cs` は全て `#nullable enable`、`record`・`Task.Delay`・`Thread.Sleep` なし。§5 の表の test は全て表の名前で在る。行数の警報: `ContentCacheStore.Sweep.cs` が 560 行（予想 280）で、§6 の「HANDOFF との差」に説明が無い（下の M2）。
+- 現在の問いを阻害する findings: なし。
 - 後続スライスへ移送する findings:
-- 実行したテストコマンドと `-Filter`、対象を選んだ理由:
-- テスト結果:
-- 判定必須のうち未実行:
-- 未確認事項:
-- 担当・モデル:
+  - M1（S5「隔離と回収の log の 1 行の形の整理」）: 修理で隔離した後に容量の確保（`ContentInstaller.cs:100`、try の外）が失敗すると、隔離が取得の結果（`Diagnostics`・`Repaired`）にも `LastSweep` にも残らない。最低条件・AC の違反ではない（S2 は障害の無い時）。
+  - M2（S4-3c-3）: `ContentCacheStore.Sweep.cs` が、容量の確保と通常の追い出し（`ContentCacheStore.cs`）・写し（`Units.cs`）も使う計測・削除の基本の関数を持つ。同じ partial・同じ所有と寿命なので凍結条件の違反ではない。`Trim` を足す時に置き場を決める入力。
+- 決定記録で確定する読み: R1 AC14 の「結果の件数がその操作の返した結果の件数に等しい」は、`ContentDeleteResult` を返す操作（容量の確保・`Evict`・`Clear`）に当てる。`Verify` の `LastSweep.Results` は隔離と片付けの削除の結果（A1-10 が `Results` の型を `ContentDeleteResult` に固定したため。§6 の B 適応と同じ読み）。合否は変わらない。
+- 実行したテストコマンドと `-Filter`、対象を選んだ理由: `pwsh tools/contract-audit.ps1` だけ。阻害する指摘が無く、修正の確認が要らないので Unity は流していない。
+- テスト結果: contract-audit errors 0、warnings 0。
+- 判定必須のうち未実行: 全て（全 EditMode 回帰、P1〜P17、実機の case E）。判定 C の担当。
+- 未確認事項: `ContentCacheDamage.ClassifyFailure` は包まれていない `ArgumentException`・`FormatException` も `Confirmed` にする。今の呼び手は全て `ContentDeliveryException` で包んでから渡す、と読んだ（到達しない）。§2.2 の I1 の未確認（1 つの process の中で root を違う文字列で組み立てる経路）はそのまま。
+- 担当・モデル: Anthropic、Claude Opus 5.5（A1・A3・B と同じ系列の別 session。共通の盲点がありうる）。独立レビューの所見は受け取っていない。
 
 ## 8. Phase C'
 
