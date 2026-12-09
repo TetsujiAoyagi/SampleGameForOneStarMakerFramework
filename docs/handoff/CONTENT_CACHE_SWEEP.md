@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C の実行担当が生の結果を取った。判断担当の着手待ち）
+- status: `B`（判定 C の判断担当が NO-GO と判定した。Phase B へ差し戻し。根拠は §7「判定 C（判断担当）」）
 - branch: `claude/s4-3c-2-cache-sweep`
 - implementation base commit: `1c4a4c86`（`develop` の head、2026-12-09。PR #254 のマージ）
 - implementation head commit: `d230385a`（差し戻しの修正 1 巡目。前の head は `53166a2a`）
@@ -16,16 +16,16 @@
 - 上位の計画: [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md)（A0。§3.3・§6.2・§6.3・§8 の S4-3c-2・§13 の「S4-3c-2 の A1 へ渡す入力」）。owner が 2026-12-09 に §10 の D-1〜D-3 を推奨どおり採用した。この HANDOFF は D-1 の形（§3.3 の破損の区別を含む）を前提にする
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値 file と照合 script は作らない。§5 の「判定 C の照合 script の方式」）
 - Phase B result snapshot の取得案内・状態: 不要（実装は commit で固定した。T1 と動作確認の原記録は B の worktree の `TestResults/`（git 管理外）にあり、B の観測なので判定の入力にしない）
-- evidence bundle の取得案内・状態: 生成済み（判定 C の実行担当、evidence stage・local）。取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`
-- C' blind bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 生成済み（判定 C の実行担当、evidence stage・local）。判断担当が別 session の fetch（status passed、326 file）で必須の内容を閲覧できることを確かめた。取得案内は main checkout の git 管理外の取得案内の置き場の `evidence-guides/s4-3c-2/s43c2-judge-run-evidence-guide.md`
+- C' blind bundle の取得案内・状態: 未生成（判定 C が NO-GO のため作らない）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の**判断担当**（実行担当とは別 session。同じ model の別 session。独立性制約あり）。実行担当の作業は終わり、実行の事実は §7「判定 C（実行担当）」、生の結果は evidence bundle（取得案内は上の欄）にある。
-  - 次の作業（実行担当。2026-12-09 に終えた。記録は §7）: GO 候補 head（implementation head 欄、`d230385a`）で次を取り、生の結果を変えずに残す。(1) 全 EditMode 回帰（空 filter）1 回。(2) §5 の誤った実装の patch P1〜P17 を凍結版の本文（§5 の P の各文と、指した AC）だけから書き、patch ごとに head へ当てて、名指しの test を含む限定の filter で 1 回ずつ流す（patch の file と当てた diff を証拠に入れる。patch を当てた tree は commit しない）。(3) 実機の case E を driver `tools/s43c2-cache-repair.ps1` で 1 回（§5 の検証経路）。(4) `contract-audit`。終わったら Artifact Storage の通常操作（`tools/Artifacts/README.md` の事前承認の範囲）で、task `s4-3c-2` を開始し、生の結果（XML、runner の log、patch、case E の `driver.jsonl`・Editor log・probe の JSON・取得元の索引の写し、contract-audit の出力）を evidence bundle として stage し、取得案内を main checkout の `docs/agents/evidence-guides/s4-3c-2/` に置く。§7 には実行の事実（コマンド、filter、件数、時間、stall の停止）だけを書き、判定はしない。
-  - 次の作業（判断担当）: 取得案内で evidence bundle を fetch し、patch が凍結版の本文に忠実か（誤った実装を正しく表すか）を確かめた上で、§2.6 の答え分けと §2「判定定義」で GO / NO-GO を決め、§7 に書く。全 EditMode 回帰の失敗は flow.md の「既知の失敗の受容」で読む。GO なら、証拠の監査用の C' blind bundle（凍結した計画 `26e19c3a` の HANDOFF、所見を含まない §6、`docs/handoff` を除く `1c4a4c86..d230385a` の完全 diff、evidence bundle と同じ生の証拠。発見 C・判定 C・独立レビューの所見と決定記録 R1 は入れない）を stage し、所見を含まない取得案内を同じ置き場に置く。
-  - 読む範囲: §0〜§8。
-  - 必要な権限: Unity の EditMode の batch run（全回帰と patch ごとの限定 run）、窓のある Editor と batch の Unity（case E）、Artifact Storage の通常操作（fetch・stage）。push・PR は進行役が行う。資格情報は要らない。
-  - 停止規則: 実装を直さない（欠陥を見つけたら判断担当が NO-GO と根拠を書いて止まる）。凍結版に無い条件で判定しない。Unity の終了 stall は `tools/Harness/README.md` の停止規則で止め、XML と record が揃えば証拠として扱う。証拠の取得が凍結した手順で成り立たない時は、欠けた条件と理由を書いて止まる。
-  - 引き渡さないもの: なし（B の T1 と動作確認の原記録は判定の入力にしない）。
+- 引継ぎ票:
+  - 次の Phase・役割: Phase B（判定 C の NO-GO による差し戻し）。判定は §7「判定 C（判断担当）」にある。
+  - 次の作業: 製品の code は直さない（判定 C は製品の欠陥を見つけていない。欠けているのは、誤った実装 P4・P11 を殺す test である）。§2.2 と AC の文の範囲で test を足し、§5 の表の AC9・AC4 の行に同じ commit で足す。(1) AC9（I5 の崩しうる経路 (b)）: 取得の調停の段の規則が `Evict` が偽の `ConfirmedCorrupt` を段 3 へ進めないことを示す test。既存の `OneStarMaker.Tests.BuildContent.Distribution.ContentAcquisitionRulesTests.Arrival` の `("ConfirmedCorrupt", false, "End", "ArrivalFailure")` の case が該当すると読んだ（表に足すだけでよいか、取得の経路の test を書くかは B が決める）。(2) AC4 (d)・I7（「sweep の 1 つの段の失敗は、後の段を止めない」）: sweep の 1 つの段が例外で失敗する（例: その段の置き場の列挙を ACL の Deny で拒む）cache で、後の段（staging・写し・control）が片付き、失敗した段が結果に残る test。今の AC4 の test は段の中の物理の削除の失敗（結果に残り、例外にならない）だけを作るので、P11（段の例外で残りの段を止める）を通す。足した test が evidence bundle の `c-patches/P4/P4.patch`・`c-patches/P11/P11.patch` を当てた tree で赤になることを、B が T1 として確かめてよい（B の観測なので判定の入力にしない）。test の追加で AC の文・製品の契約を変える必要が出たら、`新しい事実の分類` で A 再開かを判断する。終わったら §6 に追記し、票を判定 C（修正差分の確認と、§7 の判断担当の記録にある取り直しの範囲）へ更新する。
+  - 読む範囲: §0〜§8（既定）。特に §2.2 の I5・I7、AC4・AC9、§5 の表と P4・P11、§7「判定 C（判断担当）」。
+  - 必要な権限: Unity の EditMode の batch run（T1 の限定 run）。push・PR は進行役が行う。資格情報は要らない。
+  - 停止規則: 製品の code を変えない（変える必要が出たら理由を §6 に書いて止まる）。凍結版の AC の文を変えない。Unity の終了 stall は `tools/Harness/README.md` の停止規則で止める。
+  - 引き渡さないもの: なし。
 ## 1. 目的と対象外
 
 - 目的: OSM を使う開発者が、content の cache が壊れた・半端な状態になっても、cache を操作せずに作業を続けられる。壊れと片付けの失敗が関係の無い取得を止めず、壊れた revision は次の取得の中で自動で取り直され、残った物は次の片付けで回収される。その間も、検証していない bytes を Unity に渡さず、使用中の物を消さない。
@@ -504,6 +504,22 @@ AC の「test」は Phase B が書く EditMode の test（完全名は §5 の�
 - Unity の終了 stall の停止: なし（どの Unity も止めていない）。
 - Unity の実行: test の run 19 回（全回帰 1、patch 17、判定の入力にしない試行 1。合計 67.0 分）と case E の 1 run（batch と窓のある Editor の 2 process、6.2 分）。合計 73.2 分。
 - 担当・モデル: Anthropic、Claude Opus 5.5（A1・A3・B・発見 C と同じ系列の別 session）。patch は凍結版の本文から実行担当が書いた。
+
+### 判定 C（判断担当）
+
+- 判定: **NO-GO**（2026-12-09）。製品の欠陥ではなく証拠の不足である。誤った実装の patch P4・P11 で、指した AC の名指しの test が 1 件も赤にならず、§2「判定定義」の「§5 の誤った実装の patch を当てた時に名指しの test が赤にならなければ、その AC は示されていない（NO-GO）」と §2.6 の「patch で赤にならない test は『示されていない』で NO-GO」に当たる。AC9（I5 の経路 (b)）と AC4 (d)（I7 の「1 つの段の失敗は後の段を止めない」）が示されていない。
+- 対象: implementation base / head `1c4a4c86` / `d230385a`。引き継いだ commit `efa3c2ed`（HEAD と一致・clean、`d230385a` は祖先で差分は HANDOFF だけ）。PR #255 の head も `efa3c2ed` で、状態ブロックの implementation base / head は §0 と一致した。状態ブロックの `引き継ぐ commit` は `03cfd889` のままで、実行担当の記録 commit の後に更新されていなかった（進行役の更新待ちと読み、起動指示の SHA と PR の head の一致で引き継いだ）。PR の timeline に独立レビュー 2 巡目より新しい comment は無かった。
+- 使用した evidence bundle: §0 の取得案内で別 session から fetch した（status passed、326 file。新しい worktree なので `tools/Artifacts/README.md` の 3 project の Release build を先に作った。最初の fetch は DLL が無く `unconfirmed`）。B の T1 と動作確認の原記録は入力にしていない。
+- patch の忠実さ: P4（`ForArrival` の `ConfirmedCorrupt when evict` から `when evict` を外す）と P11（`SweepUnsafe` で段の例外の後の段を走らせない）は、§5 の P の文と指した AC のとおりで、誤った実装を正しく表す。赤にならない理由はどちらも test の側にある。
+  - P4: installer の修理の枝が `request.Evict` を別に見る（`ContentInstaller.cs:73`）ので、調停だけが `Evict` を見なくても先読みは installed を変えず失敗する。AC9 の名指しの test（`Prefetch_DoesNotRepairAndTheRequestDoes`、`EvictFalse_ChangesNoInstalledEntry` の T5〜T9）は installed の集合と先読みの失敗だけを見るので、調停の段の誤りを区別できない（6 件全て Passed）。I5 は経路 (b) と (c) を別々に挙げている。
+  - P11: sweep の段の中の物理の削除の失敗は結果（`DeleteFailed`）に残り、例外にならない（`ContentCacheStore.Sweep.cs` の `SweepStaging`・`SweepTombstones` → `DeleteLeftover`）。AC4 の名指しの test（`HeldByAnotherProcess_IsReportedAndCountedThenSwept`、`PhysicalDeleteFailure_IsCountedUntilNextSweep`）は段の例外を作らないので、段の例外で残りを止める実装を通す（2 件とも Passed）。
+- 他の判定必須の証拠（読んだ結果。NO-GO を変えない）:
+  - 全 EditMode 回帰: XML の root `Passed`、total 3720・passed 3644・failed 0・inconclusive 25・skipped 51。Inconclusive は全て `SampleGame.Tests.Rendering.Vfx`（`-WithGraphics` なしの run）。凍結の条件（failed 0、root `Passed`）を満たす。step の `failed`・Unity の終了コード 2 は Inconclusive による（failed の test は無いので既知の失敗の受容は要らない）。§5 の表の test は全て XML に在り、全ての case が `Passed`。
+  - 他の patch: P1〜P3・P5〜P10・P12〜P17 の 15 件は、どれも指した AC の名指しの test が赤になった（compile error 0、強制の停止なし）。赤の test の完全名は bundle の XML。P12 では正常の対照（AC1・AC3 の全 case）が赤になり、消しすぎを落とす。この 15 件の patch が本文に忠実かの精査は、P4・P11 で NO-GO が決まったので行っていない（次の判定 C が行う）。
+  - 実機の case E（AC12）: (1) E4 で入口 `state=EnteredPlay`、`InGameSession`・`Spring_Cell_0_4` が Stable。(2) E3 の log の長さ 204814 bytes より後の行に `kind=Request units=Season_Spring state=Succeeded deliveredBytes=5375387 … repaired=1`、取得元の索引（`evidence/E1/1/revision.json`）の `Season_Spring` の `contentBytes` が 5375387。(3) E5 で消した file が在り、17484 bytes、SHA-256 が E3 と同じ `b479d208…28b5`。(4) 同じ範囲の `kind=Prefetch units=Season_Spring` は `state=Failed`・`repaired=0`。4 つとも AC12 の値に合う。
+  - `contract-audit`: exit 0。
+- 差し戻しの後の取り直しの範囲（判断担当の読み。次の判定 C が修正差分を見て確定する）: B の変更が test の追加と §5 の表だけで、製品の code・共有の fixture・SetUp・runner を変えないなら、全 EditMode 回帰、P1〜P3・P5〜P10・P12〜P17 の限定 run、case E、`contract-audit` はその入力に届かないので再利用できる。取り直すのは、足した test を含む AC9・AC4 の名指しの test の限定 run（patch なしの head）と、P4・P11 の限定 run（bundle の同じ patch。足した test が赤になること）。共有の fixture を変えたら、それを使う test の範囲を取り直す。
+- 担当・モデル: Anthropic、Claude Opus 5.5（A1・A3・B・発見 C・実行担当と同じ系列の別 session。共通の盲点がありうる）。Unity は実行していない。
 
 ## 8. Phase C'
 
