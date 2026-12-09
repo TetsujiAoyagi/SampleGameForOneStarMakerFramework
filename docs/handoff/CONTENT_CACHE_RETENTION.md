@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（Phase A revision 1 を凍結した。Phase B の着手待ち）
+- status: `C`（Phase B の実装と出口の動作確認を終えた。発見 C の着手待ち）
 - branch: `claude/s4-3c-3-cache-retention`
 - implementation base commit: `443272d5`（`develop` の head、2026-12-09。PR #256 のマージ）
-- implementation head commit: `未固定`
+- implementation head commit: `9e5ffbcb`
 - A3 凍結記録: owner（root）が 2026-12-10 に凍結した。対象は revision 1（外部計画レビュー 3 回目を反映した commit `5f378708` の本文。この凍結の記録だけを足した commit が凍結版）。根拠: 外部計画レビュー 3 回目（PR #257）の「A3 の凍結と Phase B への移行を推奨。新しい凍結の阻害は無い」と、その確認の後に凍結するという owner の会話での指示（「それ終わったら凍結しよ」）。A1-12 の公開の欄の追加は、この凍結が承認した。未決事項はなし
 - risk: `high`（自動の削除の対象を決める規則と、凍結済みの保証（13 章の「先読みが要求を悪くしない範囲」と S4-4b-6 の I2）を変える。公開 API を足し、`MarkKnownGood` を置き換える）
 - owner: root（依頼者）
@@ -15,17 +15,17 @@
 - harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md`「DIST transport と disk cache の境界」「壊れと片付け」「単位の追加」の「先読み」「まだ保証しないこと」（契約は Phase B が実装と一緒に書き換える。harvest で足すのは結論と実測だけ）、`35-declared-play-path.md`（host が根を書く時点）、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（実機の case F の観測）、`docs/handoff/CONTENT_CACHE_STRATEGY.md` §6.1 の S4-3c-3 の行と `PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8（結論の pointer）
 - 上位の計画: [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md)（A0。§3.2・§3.4・§6.1・§6.3 の S4-3c-3 の行・§8 の S4-3c-3・§9）と、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の「S4-3c-2 から移送した入力」の S4-3c-3 の項。owner は 2026-12-09 に A0 の §10 の D-2・D-3 を推奨どおり採用した。この HANDOFF はその形を前提にする
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値 file と照合 script は作らない。§5）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 未生成（stage は使っていない。T1 の XML と case F の run の root は §6 の path に在る）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）と、その出口の動作確認。
-  - 次の作業: §4 の順序で実装し、§5 の起点 filter で T1 を流し、§5 の表の test を全て書く。最初の fault の test で「失敗の注入」の方法を確かめる（§5）。出口で実機の case F の driver（`tools/s43c3-cache-retention.ps1`）を 1 回走らせて動作確認を §6 に記録し（未知の経路 (i)(ii) の初回確認と、`Other_F2` が空かの確認を含む）、実装と記録を commit して終える（push と PR #257 の本文・状態ブロックの更新は進行役が行う。B は push しない）。出口は引継ぎ票の (a) の形（実装 commit の後に、implementation head 欄へその SHA を書いた記録 commit）にし、§6 に実装の要約・T1 の結果（XML の path と件数）・動作確認の結果・期待を変えた既存の test の一覧を書く。
-  - 読む範囲: 既定のとおり（§0〜§5）。§2.6 と §5.1 の採否も、AC の読み方の根拠として読む。
-  - 必要な権限: Unity の EditMode の限定 run（起点 filter。A3 で凍結したので Phase B が流してよい）、窓のある Editor と batch の Unity（動作確認の case F）、PR #257 への push。資格情報は要らない。
-  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たれば止めて Phase A へ返す。設計判断を増やさない。全 EditMode 回帰・誤った実装の patch の run・判定の証拠は取らない（判定 C の担当）。S4-3c-4 の範囲（検証の省略、receipt の形式の変更）と、lock を狭める行の範囲を入れない。
-  - 起動の形: この Phase は進行役が CLI の非対話の session として起こす。他の担当（subagent を除く session・外部 CLI）を起こさない。長い Unity の run は `Start-Process` で切り離し、10 分以内の前景の確かめを繰り返して待つ（turn を終えると session が終わる）。
-  - owner の不在: 凍結の後、owner は応答できない。担当は確認を求めず、決められる事は決めて記録し、止まる時はこの票の停止規則で止まって理由を §6（または該当の Phase の節）に書く。資格情報の入力と機械データの commit が要る所だけは、行わずに止まる。
+  - 次の Phase・役割: 発見 C（実装の点検と差し戻しの判断）。
+  - 次の作業: implementation head（§0 の欄）の実装を §2〜§5 と突き合わせ、§6 の記録（T1 の結果、動作確認の観測、期待を変えた既存の test、実装の選択）を確かめる。差し戻しが要れば B へ返す。動作確認の観測は B の session が取ったので、判定 C の入力にしない（判定 C の実行担当が GO 候補 head で case F をもう一度走らせる）。
+  - 読む範囲: 既定のとおり（§0〜§6）。§2.6 と §5.1 の採否も、AC の読み方の根拠として読む。
+  - 必要な権限: 読み取りだけ（発見 C は Unity を実行しない）。資格情報は要らない。
+  - 停止規則: 設計判断が要る所見は Phase A へ返す。判定 C の証拠（全 EditMode 回帰、誤った実装の patch の run、case F の判定の run）は取らない。
+  - 起動の形: 進行役が起こす。進行役は B の出口の後に branch を push し、PR #257 の本文と状態ブロック（implementation head `9e5ffbcb`、引き継ぐ commit）を更新する（B は push していない）。
+  - owner の不在: 担当は確認を求めず、決められる事は決めて記録し、止まる時はこの票の停止規則で止まって理由を該当の節に書く。資格情報の入力と機械データの commit が要る所だけは、行わずに止まる。
   - 引き渡さないもの: なし。
 
 ## 1. 目的と対象外
@@ -325,13 +325,13 @@ path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` か
 | AC8 | `D.ContentUnitAcquisitionTests.SetFailingAfterTheCheck_IsNotRolledBack` |
 | AC9 | `D.ContentCacheRetentionTests.MissingOrCorruptRecord_NeverFailsAcquisitionOrValidation`（3 つの記録 × 無い・壊れた）、`D.ContentCacheRetentionTests.UnreadableRoots_ProtectEveryValidEntryAndAreNotOverwritten`、`D.ContentCacheRetentionTests.UnreadableUsageOrBudget_IsIgnoredAndNotOverwritten`、`D.ContentCacheRetentionTests.FailedUsageWrite_DoesNotFailTheInstall`、`D.ContentCacheSweepTests.RetiredKnownGoodFile_IsSwept`、`D.ContentCacheRetentionTests.Inspect_SucceedsWhateverTheRecordsAre` と `S.PlayEntryCandidatesTests.Candidates_AreTheSameWhateverTheRetentionRecordsAre`（(g)）、`U.ContentUnitDemandTests.FailedPromotion_IsLoggedAndTheUnitStaysSpeculative`（(h1)）、`U.ContentUnitDemandTests.FailedPromotion_IsRetriedOnTheNextArrival`（(h2)） |
 | AC10 | `S.PlayEntryCandidatesTests.RootNeverChangesTheSelection` |
-| AC11 | `U.ContentUnitPrefetchTests.PrefetchArrivingAtAUsedUnit_DoesNotDemoteIt`、`D.ContentCacheRetentionTests.ReacquiredEntry_TakesItsClassFromTheNewAcquisition`（(b)(c)）、`D.ContentCacheRetentionTests.StaleUsageRow_IsNotApplied`、`U.ContentUnitPrefetchTests` の既存の「先読みは追い出さない」test（Phase B が完全名を書く）、`D.ContentCacheRetentionTests.EvictedEntry_LosesItsUsageRow`（(f)）、`D.ContentCacheRetentionTests.ReacquiredEntry_ReplacesALeftoverRow`（(g)） |
+| AC11 | `U.ContentUnitPrefetchTests.PrefetchArrivingAtAUsedUnit_DoesNotDemoteIt`、`D.ContentCacheRetentionTests.ReacquiredEntry_TakesItsClassFromTheNewAcquisition`（(b)(c)）、`D.ContentCacheRetentionTests.StaleUsageRow_IsNotApplied`、`U.ContentUnitPrefetchTests.PrefetchUnderABudget_RemovesNoInstalledContent`（既存の「先読みは追い出さない」test）、`D.ContentCacheRetentionTests.EvictedEntry_LosesItsUsageRow`（(f)）、`D.ContentCacheRetentionTests.ReacquiredEntry_ReplacesALeftoverRow`（(g)） |
 | AC12 | `D.ContentCacheBudgetTests.RecordedBudget_OverridesTheCallValue`、`D.ContentCacheBudgetTests.NoRecord_UsesTheCallValueAndWritesNothing`、`D.ContentCacheBudgetTests.Evict_UsesItsTargetNotTheRecord`、`S.ContentRetentionHostTests.Budget_IsSeededWhenAbsentAndOnlyWarnedWhenDifferent`、`S.ContentRetentionHostTests.WindowSave_SetsTheRootBudget`、`D.ContentCacheBudgetTests.ManifestLargerThanTheCallValue_FitsTheRecordedBudget`、`D.ContentCacheBudgetTests.CopiesAndSetCheck_UseTheRecordedBudget`、`D.ContentCacheBudgetTests.SetBudget_DoesNotOverwriteAnUnreadableRecord` |
 | AC13 | `S.ContentRetentionHostTests.SelectionRoot_FollowsPinThenRecordThenNone`、`S.ContentRetentionHostTests.AcquiredBase_BecomesTheSelectionRoot`、`S.ContentRetentionHostTests.LaunchedRoot_IsWrittenOnlyWhenObservationEndsEntered`、`S.ContentRetentionHostTests.RootWriteFailure_DoesNotChangeTheEntryResult`、`S.ContentRetentionHostTests.OwnerName_IsStablePerCheckout`、`S.ContentRetentionHostTests.Declaration_IsSkippedWhileTheCacheRootHasNoInstalled`（(h)） |
 | AC14 | `S.ContentRetentionHostTests.IdleReclaim_RunsOncePerEditorSession`（(a)〜(d)）、`S.ContentRetentionHostTests.IdleReclaim_SkipsBatchMode_DeclaresFirst_AndNeverThrows`（(e)(f)(g)）、`S.ContentRetentionHostTests.IdleReclaim_IsSkippedUnlessTheDeclarationWasWritten`（(h)(i)） |
 | AC15 | `D.ContentCacheRetentionTests.Inspect_ReportsClassOwnersOrderRootsBudgetAndReclaimable`、`D.ContentCacheRetentionTests.Evict_ReasonNamesTheClass` |
 | AC16 | `D.ContentCacheRetentionTests.EvictToZero_KeepsRootsAndLeasedEntries`、`D.ContentUnitRecordCopyTests.CopyReservation_KeepsRootedEntries`。`EvictToZero_…` は `BudgetUnsatisfied` と `CapacityHolders` も見る |
-| AC17 | `U.ContentUnitPrefetchReclaimOrderTests` の残る test（(a)(b)）、`U.ContentUnitPrefetchTests` の既存の失敗・停止の test（(c)。Phase B が完全名を書く）。(d) は AC17 (d) の検索の該当 0 件で確かめる（判定 C が GO 候補の head で検索し、command と出力を記録する） |
+| AC17 | `U.ContentUnitPrefetchReclaimOrderTests` の残る test（(a)(b)。`PromotedUnits_AreReclaimedInTheRequestOrder_NotThePrefetchInstallOrder`、`OrdinaryAcquisitionsInTheBatch_AreOrderedAfterThePromotedUnit`、`PreexistingUnits_AreNotPromoted_AndGoBeforeTheSessionEntries`、`ALaterReuse_RenewsTheOrder`、`AUnitAcquiredAgainAfterItsReclaim_TakesANewOrder`、`UnitsTheRequestDidNotReach_StayPrefetched_AndAreReclaimedFirst`）、`U.ContentUnitPrefetchTests.PrefetchFailure_StopsFurtherPrefetch_ButNotTheSupplyOrTheRequests` と `U.ContentUnitPrefetchTests.Stop_CancelsTheRunningPrefetch_StartsNoMore_AndWritesNoLateLog`（(c)）。(d) は AC17 (d) の検索の該当 0 件で確かめる（判定 C が GO 候補の head で検索し、command と出力を記録する） |
 | AC18 | 実機の case F（下の検証経路） |
 
 - 誤った実装の patch（patch ごとの言明、受け入れ条件、名指しの test。patch の file は判定 C の担当が言明から書く。名指しの test を含む class の限定 filter で流す）:
@@ -530,7 +530,45 @@ path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` か
 
 ## 6. Phase B 実装結果
 
-（未着手）
+- 実装 commit: `e2743230`（実装）と `9e5ffbcb`（case F の driver の記録の欠陥の修正。implementation head）（base は凍結版 `0874dc44`）。push の前に進行役が、途中の WIP commit `426d2f17` と実装 commit `ca5afbaa` を 1 つにまとめた（tree は `ca5afbaa` と同じ。T1 と動作確認の記録の「`ca5afbaa`」は、この tree を指す）。
+- 実装の要約（§4 の順）:
+  - Framework（`OneStarMaker.Runtime`）: 保持の記録 3 つ（`ContentRetentionRecords.cs`。`roots.json`・`usage.json`・`budget.json` の形・内容の検査・期限・照合 `Protects`・行の印 `RowApplies`）、公開の型（`ContentRetentionTypes.cs`。`ContentRootWriteStatus`・`ContentRetentionClass`・`ContentRootKind`・`ContentRetentionRoot`・`ContentCacheRootInfo`・`ContentCapacityHolder(Kind)`）、store の口（`ContentCacheStore.Retention.cs`。`DeclareSelection`・`MarkLaunched`・`ReleaseOwner`・`SetBudget`、internal の `UtcNow`・`NoteUseUnsafe`・`NoteArrival`・`CheckDemandFits`（`ContentCacheStore.cs`）・行の掃除）、順（`ContentEvictionPolicy.Order`・`Reclaimable`・`Holders`）、`MakeRoom` の入るかの確認と容量の持ち主、`Inspect` の新しい欄（`Roots`・`BudgetBytes`・`ReclaimableBytes`、entry の `Class`・`UseOrder`・`LastUsedUtc`・`RootOwners`）、取得の意図 `ContentAcquisitionIntent`（`Evict`・`ReclaimFirstRevisions`・`AcquireOrderRevisions` を置き換え）、結果の `CapacityHolders`（公開）と `UsageRecord`（internal）、供給の memory の列の撤去と log の `usageRecord=` 欄、`MarkKnownGood`・`known-good.json` の置き換え（退役した名前として片付けが消す）、manifest の事前の判定の予算の比較を外した（記録の予算で `MakeRoom` が判定する）。
+  - SampleGame: `ContentRetentionHost`（持ち主の名前、選択の根・起動の根、予算の種と照合、合間の回収）、`PlayEntryRecord` の `candidateDigest` と起動の値（`Launch`・`LaunchOf`・`StopObserving` の戻り値）、`PlayEntryInterceptor`（候補の段の宣言、EnteredEditMode の `MarkLaunched`）、`ContentAcquireLauncher`（開始の snapshot と base の保存の後の宣言、警告の列）、`ContentDeliveryWindow`（予算の欄を変えた保存だけ `SetBudget`。test のために保存を `internal static Save(path, settings, ports)` にした）、case F の probe の操作（`SampleGameUnitPlayProbe` の `ReadRetention`・`InstallFiller`・`SetBudget`・`MoveDirectory`）。
+  - driver: `tools/s43c3-cache-retention.ps1`（`tools/s43c2-cache-repair.ps1` の写し。F1・F2F5・Cleanup）。
+  - 文書: 13 章（配信 cache の行、transaction と予算の段落、「保持の根と利用の順」、「保持の記録」、「組の確認」、先読みの回収の順と A1-19 の (a)〜(d)、保証しないこと、log の書式、古い install、まだ保証しないことの cache の項と §2.4 の項）、35 章（「cache の保持の根」の項。A1-17・A1-16）。
+  - 行数: `ContentCacheStore.cs` は 602 行（§3 の見込み 560 より多い。`CheckDemandFits` と `MakeRoom` の確認を同じ file に置いた）。`ContentRetentionHost.cs` は 254 行（見込み 190。port の既定の実装と XML 文書の分）。他は見込みの範囲。
+- 決めた事（設計判断を増やさない範囲の実装の選択）:
+  - 組の確認の下限は単位の content の bytes（索引の `ContentBytes`）で、単位ごとの予約の上乗せ（transport.json・receipt・印）を含まない（A1-11 の「下限」の読み）。このため `D.ContentUnitAcquisitionTests.BudgetThatCannotHoldTheSet_FailsInsteadOfEvictingAnAncestor`（予算 = 4 単位の directory の bytes − 1）は確認を通り、今までどおり祖先を入れてから u1 で失敗する（期待は変えていない）。
+  - AC7 (h) の `U.ContentUnitDemandTests.DemandSetCheck_ReservesNoIndex`: 供給は登録の前の検証で索引の写しを digest で読むので、(g2) の「同じ path の違う bytes の写し」を要求の全体に置けない（置くと検証が失敗する。初回の run で確かめた）。組の確認と取得の間だけ違う bytes にし、供給の test の口 `AfterAcquiredForTest`（取得の後・検証の前）で元の bytes に戻す形にした。口の中で写しが違う bytes のままだった事を assert する。
+  - AC7 (j) の `U.ContentUnitDemandTests.SetCheckFailure_IsReadFromTheSupplyFailure`: 単位 fixture は content が小さく、組の下限と単位ごとの予約の間に区間を置けないので、空きの無い cache で組を要求して供給の実際の失敗（組 `Failed`、例外の `CapacityHolders`、単位が 1 つも入らない）を読む形にした。「u1 だけ入らない」形の区別は `D.ContentUnitAcquisitionTests.InfeasibleSet_EvictsNothingAndInstallsNothing`（`SupplyDemand` の TestCase）が見る。
+  - T1 の filter に、§5 の起点の filter の外で変えた型を参照する test を足した: `OneStarMaker.Tests.BuildContent.Distribution.ContentRetentionRecordsTests`（新規。起点の名前に当たらない）、`OneStarMaker.Tests.BuildContent.Distribution.HttpContentOriginTests`（予算と known-good に触れる）、`SampleGame.Tests.Editor.Build.ContentAcquireLauncherTests`（`ContentAcquirePorts` を変えた）、`SampleGame.Tests.Editor.Build.ContentUnitAcquireStepTests`（単位の取得の結果の型）。
+- 失敗の注入の初回確認（§5「失敗の注入」）: 成立。別の handle が `FileShare.Read` で `usage.json` を開いたままにすると、store の読みは通り、置き換えだけが失敗する。`D.ContentCacheRetentionTests.FailedUsageWrite_DoesNotFailTheInstall`（3 つの枝）と `U.ContentUnitDemandTests.FailedPromotion_*` は、注入の下で bytes が前と同じ事と、注入なしの対照で bytes が変わる事を assert して `Passed`。internal の継ぎ目は足していない。
+- T1:
+  - 最終: `TestResults/b-t1-final/97fa2a83-1525-4b78-b201-5c25e14f32aa/results.xml`（filter は `TestResults/t1-filter.txt` と同じ。§5 の起点 filter に上の 4 つを足した物）。994 件、994 Passed・0 Failed・0 Skipped・0 Inconclusive。step は `passed`・exit 0、XML は完成、強制の停止なし。対象 head は `ca5afbaa` の tree と同じ（`9e5ffbcb` は driver だけを変えた）。§5 の表の test 名（79 個）は全て XML に在って `Passed`。
+  - 途中の run（証拠にしない）: `TestResults/b-t1-1`（新しい test の `Assert.ThrowsAsync` が main thread を塞いで止まった。CIM の Terminate で止め、`stall-note.json` を残した。`ContentCacheRepairTests` の注記と同じ原因で、`await` で受ける形に直した）、`b-t1-2`（compile error: using の欠け）、`b-t1-3`（994 件中 987 Passed・7 Failed。下の期待を変えた 4 件と、test の誤り 3 件を直した）、`b-fix1`・`b-fix2`（直した class だけの確かめ）。
+- 期待を変えた既存の test:
+  - `OneStarMaker.Tests.Editor.Build.Units.ContentUnitPrefetchReclaimOrderTests.ALaterReuse_DoesNotRenewTheOrder` → `ALaterReuse_RenewsTheOrder`（名前と期待。後の要求が group に着くと順が進むので、確保が消すのは pair。§4 の表のとおり）。
+  - `…ContentUnitPrefetchReclaimOrderTests.PreexistingUnits_AreNotPromoted_AndGoBeforeTheSessionEntries`（期待だけ。前からあった pair も、この session の要求（u4 の組）が group の後に着くので後ろになり、確保が消すのは group。§4 の表の「この session の要求が着いた entry は後ろ」）。名前は §4・§5 の表に合わせて変えていない。
+  - `…ContentUnitPrefetchReclaimOrderTests` の残りの 4 件: 期待は変えていない（供給に順の列を渡す setup は元から test に無く、同じ答えを cache の記録から読む）。
+  - `OneStarMaker.Tests.Editor.Build.Units.ContentUnitPrefetchTests` の log の行の期待（`ExpectedLine`。`EndLogs_AreWrittenOnTheMainThread_InTheRecordedForm` ほか）: 末尾に `usageRecord=` の欄を足した。
+  - `OneStarMaker.Tests.BuildContent.Distribution.ContentCacheSweepTests`: `UnreadableKnownGood_ProtectsEveryValidEntry`・`UnreadableKnownGood_IsNotOverwrittenByMarkKnownGood`・`HiddenKnownGood_ProtectsEveryValidEntryAndIsNotOverwritten` を外し、同じ主張を `roots.json` に対して `D.ContentCacheRetentionTests.UnreadableRoots_ProtectEveryValidEntryAndAreNotOverwritten` に移した。`RetiredKnownGoodFile_IsSwept` を足した。一時 file の名前を `roots.json.*.tmp` にした。
+  - `OneStarMaker.Tests.BuildContent.Distribution.ContentAcquisitionTests.CorruptKnownGood_IsSweptAndTheTargetIsAcquired` → `CorruptRoots_IsSweptAndTheTargetIsAcquired`（壊れた `roots.json`）。
+  - `ContentCacheDamageTests`（control の名前の分類）、`ContentAcquisitionRulesTests`（真偽から意図への写し）、`ContentCacheFixture`（`T11BrokenKnownGood` → `T11BrokenRoots`、意図の引数）、`ContentCacheRepairTests`・`ContentCacheSweepTests` の `evict: false`（→ `ContentAcquisitionIntent.Speculative`。setup だけ）、`ContentHttpArtifactSourceTests`・`SampleGame.Tests.Editor.Build.BuildContentDirectoryIntegrationTests`（`MarkKnownGood` → `DeclareSelection`）。
+- 動作確認（case F、1 回。判定の入力にしない）: 対象 head `ca5afbaa`（実装の commit。driver の記録の欠陥 2 つを直した `9e5ffbcb` は製品と probe を変えていない）。`pwsh -NoProfile -File tools/s43c3-cache-retention.ps1 -RunId b-f1 -Head ca5afbaa`、run の root は `TestResults/scenario/s43c3/b-f1/`（`driver.jsonl`、証拠は `evidence/F1/1/`・`evidence/F2F5/1/`。checkout X は 基盤が用意した checkout（`osm-v` の `s43c3-X`）、外部 root は 基盤の外部 root の `s43c3/b-f1`）。F1・F2F5・Cleanup とも `base=ok`、Editor は自然終了（強制なし、終了コード 0）。検証経路の期待との差は無い（合否は書かない）。
+  - 未知の経路 (i)（probe が組み立てた詰め物の manifest を Framework の installer に渡す）: 成立。`X`・`Y` とも `Acquired`。
+  - 未知の経路 (ii)（取得元を止めた状態で、pin なしの Play が選んだ base の記録の revision で入る）: 成立。F4 で取得元の directory を退避し（`originExists=false`、設定の取得元は 1 つ）、F5 は `EnteredPlay`・同じ revision・`indexSha256` が索引の digest。pin の file は置いていない。
+  - `Other_F2` は空。`Used_F2` = common・OutGameScene・InGameScene・Season_Spring（bootstrap は common・OutGameScene）、`Spec_F2` は空（F2 の先読みが入れた InGameScene・Season_Spring は同じ Play の要求が着いた）。よって `S = 0`、`G = 8 MiB`（この run は「投機を先に回収する」事の証明にならない。§5 のとおり不成立にはしない）。
+  - (1) `roots.json` の持ち主は checkout X の `unity` の path を driver と同じ規則で正規化した名前（driver の正規化と同じ）、contentSet `spring-full`、revision R `20261209T172052585Z-dfaea1a4dfdd4ae1a8ed73a7827bc441`、digest は取得元の索引の SHA-256 `3b8b303e…7ab1c`。選択と起動の両方の根が在り、起動の根の名指しは common・OutGameScene（record の `bootstrapUnits` と同じ）。
+  - (2) F2 の `budget.json` は 10737418240。
+  - (3) F2 の `Inspect` で `Used_F2` の 4 単位は全て `Used`（順 5〜8）、根の持ち主を持つ。
+  - (4) `S=0`・`G=8388608`・`X` の directory 8389612 bytes・`U1=18652668`・`B=22846972`・`S < G/2`。`Y` の directory 8389612 bytes、`Y` の前後の使用量は 18652668 のまま。`X` の `installedUtc`（17:27:47）は `Used_F2` の全ての単位（17:26:14〜17:26:24）より後。
+  - (5) `Y` は `Acquired`。`Y` の前後の installed の差で消えたのは `probe-filler/filler-x` だけで、`Used_F2` は全て在る。`LastSweep` の `Area=Installed` の `Deleted` は `probe-filler/filler-x`（`Evicted (Used).`）だけで、差と同じ。
+  - (6) F2・F5 とも record は `EnteredPlay`・`directory`・`Units`・revision R・`indexSha256` と `candidateDigest` が (1) の digest。季節の Stable（InGameSession・Spring_Cell_0_4）と記録（Spring_Cell_0_4・Spring_Lighting・PlayerScene）が両方の Play に在る。
+  - (7) F4 の後の Editor log（`f5-editor-log.txt`）に `kind=Request` の行が 2 件（InGameScene・Season_Spring）、どちらも `Succeeded`・`deliveredBytes=0`・`alreadyInstalled=1`・`failure=` なし・`usageRecord=ok`。どの supply の行にも `usageRecord=failed` は無い。
+  - (8) F5 の後の `budget.json` は 22846972（`B` のまま）。F5 の入口の行に、記録と設定（10 GiB）の違いの警告が出た。
+  - (9) 窓のある Editor の log に合間の回収の行が 1 回（`[ContentRetention] idle reclaim skipped: the cache root has no installed content.`。Editor の起動の時点で cache は空）、F1 の batch の log には 0 件。
+  - driver の欠陥（`9e5ffbcb` で直した。記録だけで、製品・probe・手順は変えていない）: receipt の `installedUtc` を `ConvertFrom-Json` が地域の書式の時刻の文字列に変えていた（上の (4) の時刻は原記録の receipt で読める）、F5 の `requestLines` が `-split` を関数の引数と解釈して空だった（上の (7) は保存した `f5-editor-log.txt` から数えた）。直した 2 つの式は、この run の証拠で offline に確かめた（2 件・ISO の文字列）。
+- 静的検査: `pwsh tools/contract-audit.ps1` errors=0 warnings=0。`pwsh tools/docs-audit.ps1` errors=0（warnings 3 件は他の HANDOFF の既存の物）。AC17 (d) の検索（`unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/` に `_speculative`・`_acquireOrder`・`reclaimFirst`・`acquireOrder`・`ReclaimFirstRevisions`・`AcquireOrderRevisions`）は 0 件。
 
 ## 7. Phase C
 
