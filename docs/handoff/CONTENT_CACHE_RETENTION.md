@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（Phase B の実装と出口の動作確認を終えた。発見 C の着手待ち）
+- status: `B`（発見 C が阻害の指摘 2 件で差し戻した。Phase B の差し戻しの着手待ち）
 - branch: `claude/s4-3c-3-cache-retention`
 - implementation base commit: `443272d5`（`develop` の head、2026-12-09。PR #256 のマージ）
 - implementation head commit: `9e5ffbcb`
@@ -19,16 +19,15 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（実装の点検と差し戻しの判断）。
-  - 次の作業: implementation head（§0 の欄）の実装を §2〜§5 と突き合わせ、§6 の記録（T1 の結果、動作確認の観測、期待を変えた既存の test、実装の選択）を確かめる。差し戻しが要れば B へ返す。動作確認の観測は B の session が取ったので、判定 C の入力にしない（判定 C の実行担当が GO 候補 head で case F をもう一度走らせる）。
-  - 読む範囲: 既定のとおり（§0〜§6）。§2.6 と §5.1 の採否も、AC の読み方の根拠として読む。
-  - 必要な権限: 読み取りが基本。欠陥の再現・修正の確かめに要る時だけ、§5 の起点 filter の限定 run を流してよい（理由と範囲を §7 に書く）。資格情報は要らない。
-  - 停止規則: 設計判断が要る所見は Phase A へ返す。判定 C の証拠（全 EditMode 回帰、誤った実装の patch の run、case F の判定の run）は取らない。
-  - 出口: 所見を §7 の「発見 C」に、阻害の指摘（違反根拠の凍結条件・常時契約つき）と後続スライスの入力に分けて書き、記録 commit を切って終える（implementation head 欄は `9e5ffbcb` のまま）。阻害の指摘が在れば、この票を次の担当「Phase B（差し戻し）」に書き換える。無ければ「判定 C（実行担当）」に書き換える。push と PR #257 の本文・状態ブロックの更新は進行役が行う（担当は push しない）。
+  - 次の Phase・役割: Phase B（差し戻し、1 巡目）。
+  - 次の作業: §7「発見 C」の阻害の指摘 B-1・B-2 を直す。B-1 は 13 章の 2 か所の文を I4 と実装に揃える（文書だけ）。B-2 は `CheckDemandFits` の組の下限を I2 の「その入口が実際に予約する索引の写しの bytes」に合わせて直し、指摘の順序が追い出し 0 件で失敗する事を AC7 の名指しの test（`D.ContentUnitAcquisitionTests.SetCheck_ReservesTheIndexLikeWriteRevisionIndex`）に足す TestCase で示す（名前・置き場を変えたら §5 の表を同じ commit で直す）。あわせて §7 の「読み方の確定」の選択を §6 の「決めた事」に足す。後続スライスの入力（§7）は実装しない。修正の後に §6 の T1 の filter で T1 を流し、§6 に修正・T1 の結果・動作確認を流し直したかとその理由を足す。動作確認（case F）は、直しが case F の操作・観測の経路に届く時だけ流し直す。
+  - 読む範囲: 既定のとおり（差し戻しなので §0〜§8）。
+  - 必要な権限: Unity の T1 の実行（sandbox 外の承認済みの経路）。資格情報は要らない。
+  - 停止規則: 直しが §2.1 の「回収できる量」や A1-11 の定義そのものの変更（凍結条件の意味の変更）を要すると判断したら、実装せずに Phase A へ返し、理由を §6 に書く。判定 C の証拠（全 EditMode 回帰、誤った実装の patch の run、判定の case F）は取らない。
+  - 出口: 修正の commit を切り、implementation head 欄を引継ぎ票の規則（`phases-and-handoff.md` の「引継ぎ票」）で更新する。票を次の担当「発見 C（修正差分の確認）」に書き換えて記録 commit を切る。push と PR #257 の本文・状態ブロックの更新は進行役が行う（担当は push しない）。
   - 起動の形: 進行役が CLI の非対話の session として起こす。他の担当（subagent を除く session・外部 CLI）を起こさない。
   - owner の不在: 担当は確認を求めず、決められる事は決めて記録し、止まる時はこの票の停止規則で止まって理由を該当の節に書く。資格情報の入力と機械データの commit が要る所だけは、行わずに止まる。
-  - 引き渡さないもの: 発見 C の所見を独立レビューへ渡さない（独立レビューは進行役が、所見を含まない固定入力で並行に起こす）。
-
+  - 引き渡さないもの: 発見 C の所見（§7）を独立レビューへ渡さない（独立レビューは進行役が、所見を含まない固定入力で並行に起こす）。
 ## 1. 目的と対象外
 
 - 目的: OSM を使う開発者が、content の cache を操作しなくても、今の作業に要る content を容量の圧力で失わず、要らなくなった物（特に、先読みが入れて使われなかった物）から先に回収される。そのために何を残すかを、入れた時刻ではなく、host が宣言した「今の作業に要る revision」と、最後に使った順で決める。
@@ -573,7 +572,30 @@ path は `unity/Assets/OneStarMaker/Scripts/` と `unity/Assets/SampleGame/` か
 
 ## 7. Phase C
 
-（未着手）
+### 発見 C（2026-12-10、差し戻し）
+
+- 種別・入力: 発見 C。implementation base `443272d5` / head `9e5ffbcb` の commit 固定の完全な差分（引き継ぐ commit `f2793ded`。`9e5ffbcb` からの差分が HANDOFF だけである事を確かめた）。evidence bundle・stage は使っていない（未生成）。
+- 担当: Anthropic の Claude Opus 5.5。進行役が起こした非対話の CLI session で、実装と動作確認の session とは別（subagent は使っていない）。実装と同じ系列なので、共通の盲点がありうる。
+- 読んだ範囲: §0〜§6（§2.6・§5.1 を含む）、Framework の製品の差分（`Distribution/` の保持の記録・順・容量の確保・取得の意図・組の確認、供給）、SampleGame の host と配線、AC の主な test、13 章・35 章の差分。probe と driver は手順の流れだけを読んだ。
+- 実行した確認（Unity は流していない）:
+  - `pwsh tools/contract-audit.ps1`: errors=0 warnings=0。
+  - §5 の表の test 名 79 個が head の code に在り、§6 の T1 の XML（994 件、994 Passed・0 Failed・0 Inconclusive、root `Passed`）で全て `Passed`。§6 の記録と合う。
+  - AC17 (d) の検索（`unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/` で `_speculative|_acquireOrder|reclaimFirst|acquireOrder|ReclaimFirstRevisions|AcquireOrderRevisions`）: 0 件。判定 C の検索の代わりにはしない。
+  - §3・§4 が「diff に出れば違反」とした file（`PlayEntryCandidates.cs`・`InstalledRevisionVerifier`・`ContentRevisionGate`・`ContentDirectorySession`）と asmdef は差分に無い。`ContentDeliveryFiles.cs` の変更は `ReadJson` の欄の検査（`KnownGoodFile` を 3 つの記録へ置き換えた帰結）だけで、`VerifyTree` は変わっていない。
+  - 新規・変更の Unity 側の `.cs` は全て先頭が `#nullable enable` で、`record` は無い。
+- 構造適合: 責務マップと合う。依存の向き・asmdef・Runtime と Editor の境界は計画どおり。行数の説明（分割の命令ではない）:
+  - `ContentCacheStore.cs` は 602 行（500 を超え、見込みは 560）。回収できる量の算出は `ContentEvictionPolicy.Reclaimable` に寄せてあり、残ったのは transaction・片付け・file の読みを伴う `MakeRoom` の確認と `CheckDemandFits` で、状態を持たない policy へは移せない。§3 の「超えたら寄せる」はこの範囲で満たしたと読む。
+  - `ContentCacheStore.Retention.cs` は 447 行（見込みは 280）。取得の意図・利用の記録の結果・組の単位の internal の型 3 つと、記録の読みの共通の関数 `ReadControlRecord`（§3 は Sweep.cs に置くとした）の分で、変更理由は「保持の記録の読み書き」の 1 つのまま。分割は要らない。
+- 阻害の指摘（B へ戻す。どちらも B 適応で直せると読む）:
+  - **B-1 13 章が、読めない `usage.json` の時の振る舞いを実装・凍結条件と逆に書いている。** 違反根拠: I4（「判定できない・別の版の `usage.json`・`budget.json` は、記録が無い時と同じに読み」）と §4 の 8（13 章の契約を凍結した決定へ書き換える。harvest もこの文に頼る）。一次証拠: `13-resource-system.md:334`〜`:335`「先読みの確保と、利用の記録・根の記録が判定できない時は候補を作らない」、`:386`〜`:387`「判定できない・別の版の `usage.json` の時は候補を作らず」。実装は `ContentCacheStore.cs:407` で候補を空にするのが `RootsUnreadable` の時だけで、読めない `usage.json` は `ReadRetentionUnsafe`（`ContentCacheStore.Retention.cs:327`）が記録なし（全て利用済み・順 0、`InstalledUtc` の順）として読み、追い出しは起きる。公開の契約が実際より強い保護を約束している。直し: 2 か所の文を「記録が無い時と同じに読み（順は `installedUtc` の順に落ちる）、書き換えない」に揃える。
+  - **B-2 公開の組の取得の組の確認が、同じ bytes の索引の写しを「予約 0」と「回収できる量」の両方に数え、入らない組で追い出してから失敗する。** 違反根拠: I2（「入らない要求は、正常な entry を 1 つも消さずに失敗する」。組の下限は「その入口が実際に予約する索引の写しの bytes」を足す）。一次証拠: `CheckDemandFits` は同じ bytes の写しが在れば索引の予約を 0 にし（`ContentCacheStore.cs:457`）、同じ候補で回収できる量を数える（`:468`）。回収できる量は、installed の単位が全て候補である単位の revision の写しを足す（`ContentEvictionPolicy.cs:49`）ので、組の revision の写しが「残る（予約 0）」と「消える（回収できる）」の両方に数えられる。順序: contentSet `A` の単位の revision `R` に、installed の単位は `R.u.sib` だけ（組の単位とその祖先は installed でない。例えば祖先が前に回収された後）で、`R` の索引の写し（`C` bytes。新しい索引と同じ bytes）が在り、他に候補でない物（根の entry など）`P` が在る。予算 `B` を `P + b + 上乗せ ≤ B < P + b + C`（`b` は組 `[u1]` の content の bytes、`C` は上乗せより大きい）に置いて、`ContentUnitAcquisition.AcquireAsync` で `[u1]` を取る → 組の確認は `使用量 + b − (sib + C) = P + b ≤ B` で通る → `u1` の確保が `R.u.sib` を回収し、最後の単位なので写しも消える（`ContentCacheStore.Units.cs:160`〜`:173`）→ `u1` が入る → `WriteRevisionIndex` は `C` の予約が要り、候補が無いので追い出し 0 件で `BudgetUnsatisfied` → 組は `Incomplete`。全てを回収した状態では `P + b + C > B` で入らない組なのに、正常な `R.u.sib` が消えた。I2 の「この不変条件の外」（上乗せ・別の process・削除の拒否）のどれにも当たらない。AC7 (g1) は祖先（common・boot）が installed で保護されるので、`R` の単位が全て候補にならず、この形を通らない。直しの方向（B 適応の範囲と読む。違えば A へ返す）: 索引の予約を同じ bytes の写しのために 0 と数えた時は、その revision の写しを回収できる量に数えない（回収した後の状態で数えるなら、予約を全ての bytes にするのと同じ）。供給の要求（`indexBytes` が null）には効かない。AC7 の名指しの test（`D.ContentUnitAcquisitionTests.SetCheck_ReservesTheIndexLikeWriteRevisionIndex`）に、この順序の TestCase（追い出し 0 件・`UnitFailed`・`Units` 0 件）を足して示す。
+- 後続スライスの入力（現スライスでは実装しない）:
+  - host の `RecordedBudget` は store の `Inspect` を丸ごと呼ぶ（`ContentRetentionHost.cs:48`）ので、Play の押下ごとに宣言の transaction に加えて木の走査が 1 回増える（候補の選択の `Inspect` と合わせて 2 回）。§4 の「Play の入口の同期の区間に、利用者が気づく待ちを足す」に当たるかの実測は §6 に無い。今の観測で待ちを示す証拠は無いので阻害にしない。確保・観測のたびの木の走査の費用として S4-3c-4（`CONTENT_CACHE_STRATEGY.md` §6.1）へ送る。予算の記録だけを読む internal の口にすれば走査は要らない。
+  - `ContentUnitSupplyException` は base から `internal` の型なので、A1-12 の `public` の `CapacityHolders` は外の利用者から読めない。公開面の扱いは観測の UI（S5）の入力にする。
+- 読み方の確定（凍結条件の合否を変えない）: host は読めない pin の時に選択の根を宣言しない（`ContentRetentionHost.cs:126`。前の根を変えない）。A1-17 (1) が決めていない場合で、外す（null）より守る側に倒しており、合間の回収もその回は見送る。B は差し戻しの修正の時に、この選択を §6 の「決めた事」に足す。
+- 判定必須のうち未実行: 全て（判定 C が GO 候補 head で取る）。
+- B と発見 C の差し戻しの巡: これを受けた修正が 1 巡目（上限 4 巡）。
+- 全回帰ゲート: 未実施
 
 ## 8. Phase C'
 
