@@ -451,27 +451,43 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// <summary>
         /// <c>known-good.json</c> の読み（HANDOFF S4-3c-2 の A1-8）。投げずに分類を返す: 無い・正しい → <see cref="ContentCacheVerdict.Valid"/>（無い時は空）、
         /// 中身の誤り → 確定した破損（保護の意思を表さない）、読めない → 判定できない、版 2 以上 → 別の版。
+        /// 「無い」は親の列挙で確かめた時だけ（<see cref="ControlRecordPresence"/>）。読めない記録を空の保護として通常の追い出しへ渡さない（I8）。
         /// </summary>
         private (ContentCacheVerdict Verdict, KnownGoodFile? Value) ReadPinFile()
         {
             var directory = System.IO.Path.Combine(_root, "control");
             var path = System.IO.Path.Combine(directory, ContentCacheDamage.KnownGoodName);
-            if (!File.Exists(path)) return (ContentCacheVerdict.Valid, new KnownGoodFile());
+            switch (ControlRecordPresence(directory, ContentCacheDamage.KnownGoodName))
+            {
+                case false: return (ContentCacheVerdict.Valid, new KnownGoodFile());
+                case null: return (ContentCacheVerdict.Undetermined, null);
+            }
             KnownGoodFile value;
             try { value = ContentDeliveryFiles.ReadJson<KnownGoodFile>(path); }
-            catch (ContentDeliveryException ex)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                if (ContentCacheDamage.ClassifyFailure(ex, () => ContentCacheDamage.AbsentByListing(directory, ContentCacheDamage.KnownGoodName))
-                    is var verdict && verdict != ContentCacheVerdict.Confirmed)
-                    return (verdict, null);
-                // 読みの間に消えたと列挙で確かめた時は記録なし。それ以外の確定した破損は中身の誤り。
-                return File.Exists(path) ? (ContentCacheVerdict.Confirmed, null) : (ContentCacheVerdict.Valid, new KnownGoodFile());
+                // 列挙の後、読みの間に消えたと列挙で確かめ直した時だけ記録なし。それ以外は分類のとおり（確定した破損は中身の誤り）。
+                var vanished = false;
+                var verdict = ContentCacheDamage.ClassifyFailure(ex,
+                    () => vanished = ContentCacheDamage.AbsentByListing(directory, ContentCacheDamage.KnownGoodName));
+                if (vanished) return (ContentCacheVerdict.Valid, new KnownGoodFile());
+                return (verdict, null);
             }
             var sets = new HashSet<string>(StringComparer.Ordinal);
             var contentValid = value.items != null && value.items.All(item => item != null && ContentManifestValidation.Segment(item.contentSet)
                 && ContentManifestValidation.Segment(item.revision) && ContentManifestValidation.Hash(item.digest) && sets.Add(item.contentSet));
             var classified = ContentCacheDamage.ClassifyRecord(value.version, contentValid);
             return (classified, classified == ContentCacheVerdict.Valid ? value : null);
+        }
+
+        /// <summary>
+        /// <c>control/</c> の記録が在るか: 親の列挙に名前が在れば真、列挙に成功して名前が無ければ偽、列挙できなければ null（判定できない）。
+        /// <see cref="File.Exists(string)"/> は使わない: 権限が足りない・属性が読めない時も偽を返すので、在るが読めない記録を「記録なし」と読む。
+        /// </summary>
+        private static bool? ControlRecordPresence(string directory, string name)
+        {
+            try { return !ContentCacheDamage.AbsentByListing(directory, name); }
+            catch (Exception ex) when (ex is not OutOfMemoryException) { return null; }
         }
 
         // control/ の記録を一時 file から置き換える（途中で落ちた一時 file は sweep の (5) が消す）。

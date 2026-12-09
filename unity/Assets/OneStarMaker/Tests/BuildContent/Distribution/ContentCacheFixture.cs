@@ -50,7 +50,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         public void Dispose()
         {
             foreach (var held in _held) held.Dispose();
-            foreach (var path in _denied) Run("icacls", "\"" + path + "\" /remove:d \"" + Account + "\"");
+            RemoveDenies();
             foreach (var junction in _junctions.Where(Directory.Exists)) Directory.Delete(junction, false);
             if (Directory.Exists(Root))
                 foreach (var file in Directory.GetFiles(Root, "*", SearchOption.AllDirectories))
@@ -263,11 +263,22 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         }
 
         /// <summary>現在の user に、その directory の列挙（ListDirectory）の Deny の ACL を付ける。TearDown が外す。</summary>
-        internal void DenyListing(string directory)
+        internal void DenyListing(string directory) => Deny(directory, "RD");
+
+        /// <summary>現在の user に、その path の <paramref name="rights"/>（icacls の略号。継承しない）の Deny の ACL を付ける。TearDown が外す。</summary>
+        internal void Deny(string path, string rights)
         {
-            var exit = Run("icacls", "\"" + directory + "\" /deny \"" + Account + "\":(RD)");
+            var exit = Run("icacls", "\"" + path + "\" /deny \"" + Account + "\":(" + rights + ")");
             Assert.That(exit, Is.Zero, "icacls /deny failed");
-            _denied.Add(directory);
+            _denied.Add(path);
+        }
+
+        /// <summary>test が足した Deny の ACL を、TearDown を待たずに外す（外した後の bytes を読むため）。
+        /// 付けた順の逆に外す（親の列挙の Deny が残る間は、属性の読めない子の file の ACL に icacls が届かない）。</summary>
+        internal void RemoveDenies()
+        {
+            for (var i = _denied.Count - 1; i >= 0; i--) Run("icacls", "\"" + _denied[i] + "\" /remove:d \"" + Account + "\"");
+            _denied.Clear();
         }
 
         private static string Account => Environment.UserDomainName + "\\" + Environment.UserName;

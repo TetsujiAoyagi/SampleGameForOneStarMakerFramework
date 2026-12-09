@@ -476,5 +476,95 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.DoesNotThrow(() => store.MarkKnownGood(install));
             Assert.That(File.Exists(path), Is.True);
         }
+
+        // AC15 (a)(c)、独立レビュー IR1-1: 在るが File.Exists に見えない known-good.json（file の属性と中身の読みを拒み、親の列挙も拒む）を、
+        // 記録なし（空の保護）と読まない。予算を超える取得は正常な entry を 1 つも消さずに BudgetUnsatisfied、MarkKnownGood は書き換えずに失敗する。
+        [Test]
+        public async Task HiddenKnownGood_ProtectsEveryValidEntryAndIsNotOverwritten()
+        {
+            await _f.InstallAsync("ra", new string('a', 600));
+            await _f.InstallAsync("rb", new string('b', 600));
+            var store = _f.Store();
+            var install = store.ValidateInstalled(_f.Entry("ra"), _f.Digest("ra"), F.Set, "ra", F.Target);
+            store.MarkKnownGood(install);
+            var control = Path.Combine(_f.CacheRoot, "control");
+            var path = Path.Combine(control, "known-good.json");
+            var original = File.ReadAllBytes(path);
+            _f.Publish("rbig", new string('g', 600));
+            var used = F.Bytes(Path.Combine(_f.CacheRoot, "installed"));
+
+            _f.Deny(path, "RD,RA");
+            _f.DenyListing(control);
+            Assert.That(File.Exists(path), Is.False, "前提: File.Exists が在る記録を見ない");
+
+            var big = await _f.AcquireAsync("rbig", used + 100);
+            Assert.That(big.State, Is.EqualTo(ContentAcquisitionState.ArrivalFailure), big.Reason);
+            StringAssert.Contains("BudgetUnsatisfied", string.Join("\n", big.Attempts.Select(x => x.Reason)));
+            Assert.That(_f.InstalledNames(), Is.EqualTo(new[] { "ra", "rb" }));
+            Assert.That(Assert.Throws<ContentDeliveryException>(() => store.MarkKnownGood(install))!.Code,
+                Is.EqualTo(ContentDeliveryFailureCode.InstallConflict));
+
+            _f.RemoveDenies();
+            Assert.That(File.ReadAllBytes(path), Is.EqualTo(original));
+        }
+
+        // AC7 (e)、独立レビュー IR1-2: 表に無い型の例外（receipt の読みから包まれずに上がる InvalidOperationException）は、その entry の判定に
+        // 留まり判定できないになる。Inspect は投げずに UnverifiedPaths に入れ、sweep は消さず、関係の無い取得は Acquired、その revision の取得は
+        // 修理せずに ArrivalFailure、Verify はその entry を Undetermined・他を Valid で返す。
+        [Test]
+        public async Task UnknownFailureType_StaysInTheEntryJudgement()
+        {
+            await _f.InstallAsync(F.Healthy);
+            await _f.InstallAsync(F.Damaged);
+            var healthy = _f.Snapshot(F.Healthy);
+            var damaged = _f.Snapshot(F.Damaged);
+            _f.Publish(F.Unrelated, new string('n', 300));
+            var receipt = Path.Combine("installed", F.Set, F.Damaged, "receipt.json");
+            ContentDeliveryFiles.ReadJsonObserved = path =>
+            {
+                if (path.EndsWith(receipt, StringComparison.OrdinalIgnoreCase)) throw new InvalidOperationException("injected unknown failure");
+            };
+            try
+            {
+                var snapshot = _f.Store().Inspect();
+                Assert.That(snapshot.UnverifiedPaths.Select(x => Path.GetFullPath(x)), Has.Member(Path.GetFullPath(_f.Entry(F.Damaged))));
+                Assert.That(snapshot.CorruptPaths, Is.Empty);
+
+                var swept = _f.Store().Evict(long.MaxValue);
+                Assert.That(swept.Where(x => x.Area == ContentCacheArea.Installed), Is.Empty);
+
+                var unrelated = await _f.AcquireAsync(F.Unrelated);
+                Assert.That(unrelated.State, Is.EqualTo(ContentAcquisitionState.Acquired), unrelated.Reason);
+                var target = await _f.AcquireAsync(F.Damaged);
+                Assert.That(target.State, Is.EqualTo(ContentAcquisitionState.ArrivalFailure), target.Reason);
+                Assert.That(target.Repaired, Is.False);
+
+                var verified = _f.Store().Verify(default);
+                Assert.That(verified.Single(x => x.Revision == F.Damaged).Status, Is.EqualTo(ContentVerifyStatus.Undetermined));
+                Assert.That(verified.Single(x => x.Revision == F.Healthy).Status, Is.EqualTo(ContentVerifyStatus.Valid));
+            }
+            finally { ContentDeliveryFiles.ReadJsonObserved = null; }
+            Assert.That(_f.Snapshot(F.Damaged), Is.EqualTo(damaged));
+            Assert.That(_f.Snapshot(F.Healthy), Is.EqualTo(healthy));
+        }
+
+        // AC7 (e)、独立レビュー IR1-2 の続き: 全 hash の段（verifier の木の検証）から包まれずに上がる型の例外も、Verify と取得の到着点の判定に留まる。
+        [Test]
+        public async Task UnknownFailureTypeInTheTree_IsUndetermined()
+        {
+            await _f.InstallAsync(F.Damaged);
+            var before = _f.Snapshot(F.Damaged);
+            ContentDeliveryFiles.VerifyTreeObserved = () => throw new InvalidOperationException("injected unknown failure");
+            try
+            {
+                var verified = _f.Store().Verify(default);
+                Assert.That(verified.Single().Status, Is.EqualTo(ContentVerifyStatus.Undetermined), verified.Single().Reason);
+                var target = await _f.AcquireAsync(F.Damaged);
+                Assert.That(target.State, Is.EqualTo(ContentAcquisitionState.ArrivalFailure), target.Reason);
+                Assert.That(target.Repaired, Is.False);
+            }
+            finally { ContentDeliveryFiles.VerifyTreeObserved = null; }
+            Assert.That(_f.Snapshot(F.Damaged), Is.EqualTo(before));
+        }
     }
 }

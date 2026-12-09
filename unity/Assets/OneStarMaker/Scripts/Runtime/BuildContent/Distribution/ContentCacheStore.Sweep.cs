@@ -239,7 +239,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// 1 つの installed の entry を判定する（HANDOFF S4-3c-2 の A1-3）。判定の順は「receipt の構文と置き場 → receipt の digest と
         /// <c>transport.json</c> の自己一致 → 期待の digest との比較 → 木と manifest」で固定する。<paramref name="verifyContent"/> が偽なら
         /// 1 段目だけ（構造の判定。<see cref="ContentCacheVerdict.Valid"/> は「構造が読めた」の意味で、正常と確かめた物ではない）。
-        /// 投げない。<paramref name="revision"/> は directory の名前。
+        /// 投げない。<paramref name="revision"/> は directory の名前。どの段の例外も型で選ばずに捕まえて <see cref="ContentCacheDamage.ClassifyFailure"/> に渡す
+        /// （表に無い型の例外は判定できないになり、この entry の判定に留まる。1 つの entry の想定外の失敗で cache 全体の操作を止めない）。
         /// </summary>
         internal ContentEntryJudgement ClassifyInstalledUnsafe(string set, string revision, string? expectedDigest, bool verifyContent, bool takeReadLease)
         {
@@ -247,12 +248,12 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 return new ContentEntryJudgement(ContentCacheVerdict.Undetermined, "The entry name cannot be identified.");
             var root = Path.Combine(_root, "installed", set, revision);
             try { ContentDeliveryFiles.RejectReparseAncestors(Path.GetPathRoot(_root)!, root); }
-            catch (Exception ex) when (ex is ContentDeliveryException or IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             { return new ContentEntryJudgement(ContentCacheVerdict.Undetermined, ex.Message, failure: ex); }
 
             ContentInstallReceipt receipt;
             try { receipt = ContentDeliveryFiles.ReadJson<ContentInstallReceipt>(Path.Combine(root, "receipt.json")); }
-            catch (Exception ex) when (ex is ContentDeliveryException or IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 var verdict = ContentCacheDamage.ClassifyFailure(ex, () => ContentCacheDamage.AbsentByListing(root, "receipt.json"));
                 return new ContentEntryJudgement(verdict, "The installed " + revision + " has an unreadable or corrupt receipt: " + ex.Message, failure: ex);
@@ -271,7 +272,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 ContentDeliveryFiles.RejectReparseAncestors(Path.GetPathRoot(_root)!, transport);
                 transportDigest = ContentDeliveryFiles.Sha256(File.ReadAllBytes(transport));
             }
-            catch (Exception ex) when (ex is ContentDeliveryException or IOException or UnauthorizedAccessException)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 var verdict = ContentCacheDamage.ClassifyFailure(ex, () => ContentCacheDamage.AbsentByListing(root, "transport.json"));
                 return new ContentEntryJudgement(verdict, "The installed " + revision + " has an unreadable transport manifest: " + ex.Message, receipt, failure: ex);
@@ -288,7 +289,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 var verified = InstalledRevisionVerifier.VerifyWithManifest(root, receipt.manifestSha256, set, revision, SupportedTarget, takeReadLease);
                 return new ContentEntryJudgement(ContentCacheVerdict.Valid, "The installed " + revision + " was verified.", receipt, verified.Manifest);
             }
-            catch (ContentDeliveryException ex)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
                 var verdict = ContentCacheDamage.ClassifyFailure(ex);
                 return new ContentEntryJudgement(verdict, "The installed " + revision + " failed verification: " + ex.Message, receipt, failure: ex);
@@ -518,12 +519,19 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         {
             var directory = Path.Combine(_root, "control");
             var path = Path.Combine(directory, ContentCacheDamage.LastSweepName);
-            if (!File.Exists(path)) return (ContentCacheVerdict.Valid, null);
+            switch (ControlRecordPresence(directory, ContentCacheDamage.LastSweepName))
+            {
+                case false: return (ContentCacheVerdict.Valid, null);
+                case null: return (ContentCacheVerdict.Undetermined, null);
+            }
             SweepFile file;
             try { file = ContentDeliveryFiles.ReadJson<SweepFile>(path); }
-            catch (ContentDeliveryException ex)
+            catch (Exception ex) when (ex is not OutOfMemoryException)
             {
-                return (ContentCacheDamage.ClassifyFailure(ex, () => ContentCacheDamage.AbsentByListing(directory, ContentCacheDamage.LastSweepName)), null);
+                var vanished = false;
+                var failure = ContentCacheDamage.ClassifyFailure(ex,
+                    () => vanished = ContentCacheDamage.AbsentByListing(directory, ContentCacheDamage.LastSweepName));
+                return (vanished ? ContentCacheVerdict.Valid : failure, null);
             }
             var results = new List<ContentDeleteResult>();
             var valid = DateTime.TryParse(file.utc, CultureInfo.InvariantCulture, DateTimeStyles.RoundtripKind, out var utc) && file.results != null;

@@ -88,10 +88,17 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             File.WriteAllText(path, JsonUtility.ToJson(value, true), new UTF8Encoding(false));
         }
 
+        /// <summary>
+        /// test だけが使う通知: <see cref="ReadJson{T}"/> の 1 回ごとに、読みの前に path で呼ぶ。下の catch が包まない型の例外を
+        /// ここから投げて、その例外が cache の entry の判定に留まることを製品の経路で試す（HANDOFF S4-3c-2 の独立レビュー IR1-2）。
+        /// </summary>
+        internal static Action<string>? ReadJsonObserved { get; set; }
+
         internal static T ReadJson<T>(string path) where T : class
         {
             try
             {
+                ReadJsonObserved?.Invoke(path);
                 RejectReparseAncestors(Path.GetPathRoot(Path.GetFullPath(path))!, path);
                 var json = File.ReadAllText(path, new UTF8Encoding(false, true));
                 if (typeof(T) == typeof(ContentInstallReceipt))

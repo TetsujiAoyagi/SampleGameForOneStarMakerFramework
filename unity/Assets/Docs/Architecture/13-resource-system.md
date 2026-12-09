@@ -351,6 +351,7 @@ policy で、1 つの entry の判定は store の `ClassifyInstalledUnsafe` が
   `GarbageBytes` は staging・tombstone・確定した破損・写しのごみ・同定できない物の bytes。`control/` の下は容量の契約の外。
 - **保護の記録:** `known-good.json` の確定した破損は保護の意思を表さないので片付けが消す。判定できない・別の版の時は消さず、その回の
   確保は全ての正常な entry を保護として扱い（追い出しが要れば `BudgetUnsatisfied`）、`MarkKnownGood` はその記録を書き換えずに失敗する。
+  記録が無いと読むのは `control/` の列挙に名前が無い時だけで、在るが属性の読めない記録と、列挙できない `control/` は判定できない物に倒す。
 - **明示の操作:** `Clear(token)` は使用中の entry を除いて installed（別の版を含む）・staging・tombstone・写しを全て消し（使用中の entry と
   その revision の写しは残す）、`Verify(token)` は全ての entry をそれ自身の receipt の digest で全 hash して確定した破損を隔離し、entry ごとに
   `ContentVerifyStatus` を返す。どちらも取消を entry の間で見て、手を付けていない entry は消さずに `Undetermined` で返す。どちらも

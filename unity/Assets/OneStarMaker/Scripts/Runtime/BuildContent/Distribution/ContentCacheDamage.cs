@@ -87,9 +87,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         ContentDeliveryFailureCode.CompatibilityMismatch or ContentDeliveryFailureCode.TargetMismatch => ContentCacheVerdict.Foreign,
                         _ => ContentCacheVerdict.Undetermined,
                     };
-                // 構文の誤り（JsonUtility の ArgumentException、UTF-8 の復号の失敗、必須の欄の欠け）。
-                if (item is FormatException or InvalidDataException or ArgumentException) return ContentCacheVerdict.Confirmed;
             }
+            // 包まれていない例外は、型が構文の誤りに見えても（FormatException・ArgumentException）判定できない。
+            // 構文の誤りを読んだ所（ReadJson・verifier）は InvalidManifest に包んで投げるので、包みの無い物はどこで起きたか分からない
+            // （path の組み立てや想定外の経路の ArgumentException を破損と読んで消さない）。
             return ContentCacheVerdict.Undetermined;
         }
 

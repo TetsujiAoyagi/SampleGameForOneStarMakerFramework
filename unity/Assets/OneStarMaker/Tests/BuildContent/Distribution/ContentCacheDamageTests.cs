@@ -46,6 +46,10 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
                 Wrap(ContentDeliveryFailureCode.Busy, new ContentDirectoryException(ContentDirectoryFailureCode.RevisionBusy, "busy", "r", "t")),
                 new NotSupportedException(),
                 new InvalidOperationException(),
+                // 包まれていない構文の誤りに見える型も、どこで起きたか分からないので判定できない（構文の誤りを読んだ所は InvalidManifest に包む）。
+                new FormatException(),
+                new ArgumentException("path"),
+                new InvalidDataException(),
                 new OperationCanceledException(),
                 new FileNotFoundException(),
                 new DirectoryNotFoundException(),
@@ -71,7 +75,6 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
                 Wrap(ContentDeliveryFailureCode.IdentityMismatch, null),
                 Wrap(ContentDeliveryFailureCode.InvalidManifest, new FormatException()),
                 Wrap(ContentDeliveryFailureCode.InvalidManifest, new ArgumentException("json")),
-                new FormatException(),
             };
             foreach (var failure in confirmed)
                 Assert.That(ContentCacheDamage.ClassifyFailure(failure), Is.EqualTo(ContentCacheVerdict.Confirmed), Describe(failure));
