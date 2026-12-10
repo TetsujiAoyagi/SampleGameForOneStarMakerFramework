@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（発見 C が阻害の指摘 1 件で差し戻した。Phase B の差し戻しの着手待ち。独立レビューは同じ head で別に進む）
+- status: `C`（Phase B が発見 C の阻害の指摘 B-1 を直した（差し戻し 1 巡目）。発見 C の修正差分の確認の着手待ち）
 - branch: `claude/s4-3c-4-verify-cost`
 - implementation base commit: `4e2bcfbf`（`develop` の head、2026-12-10。PR #257 のマージ）
-- implementation head commit: `fac5107e`
+- implementation head commit: `55d28ce782d7961a68dcd48a8f17f568a7ff6f42`
 - A3 凍結記録: owner（root）が 2026-12-10 に凍結した。対象は revision 1（外部計画レビュー 2 巡目を反映した commit `b1240966` の本文。この凍結の記録だけを足した commit が凍結版）。根拠: 外部計画レビュー 2 巡目（PR #259）の「残る P1 1 件を閉じた後の A3 凍結を推奨」と、その対応の後に凍結するという owner の会話での指示（「その対応終わったら凍結しよ」）。§2.7 の D-4 には owner の個別の答えが無いまま凍結した。計画はどちらの答えでも変わらず、既定（使うたびの全 hash のまま）で進む。D-4 は owner の答えを待つ事項として残す（このスライスを止めない）
 - risk: `high`（検証していない bytes を使わない、という契約の実装そのもの（hash の計算）と、置き場の外を辿らない・使用量を物理の bytes で数える、という削除の安全の実装（木の走査）を書き換える。公開 API を 1 つ足す）
 - owner: root（依頼者）
@@ -19,13 +19,13 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（差し戻し、1 巡目）。
-  - 次の作業: §7「発見 C」の阻害の指摘 B-1 を直す。`ContentDeliveryFiles.VerifyTree` が列挙で同じ path（大小文字を区別しない）を 2 度見たら、file の集合の不一致（`IntegrityMismatch`、今の "Installed file set differs from the manifest." と同じ）で失敗させる。直しを示す test を AC4 の名指しの test の近く（例: `D.ContentCachePlaceTests` に `CaseOnlyDuplicateFile_FailsVerifyTree`）に足す。大小文字を区別する directory は、この PC では管理者権限なしで作れた（§7 の観測）。作れない環境では Ignore にする。test を足したら §5 の AC4 の行と P15 の近くに、その test と、直しを外す誤った実装の patch（`P23 VerifyTree が列挙の重複を集合に潰して通す`）を同じ commit で足す（受け入れ条件の意味は変えない。I1 の確認の例を足すだけ）。後続スライスの入力（§7）は実装しない。修正の後に、触った所の T1（§5 の起点 filter のうち `OneStarMaker.Tests.BuildContent.Distribution.ContentCachePlaceTests` と `ContentCacheSweepTests` と `ContentCacheRepairTests` で足りる）を流し、§6 に修正・T1 の結果を足す。動作確認は流し直さない（直しは列挙の 1 か所の分岐で、T3 の操作・観測の経路と値を変えない）。
-  - 読む範囲: 既定のとおり（差し戻しなので §0〜§8）。
-  - 必要な権限: Unity の T1 の実行（sandbox 外の承認済みの経路、`tools/Harness/watch-unity-run.ps1` 越し）。資格情報は要らない。
-  - 停止規則: 直しが I1・I2 の意味や A1-3（大小文字を区別しない引き当て）の変更を要すると判断したら、実装せずに Phase A へ返し、理由を §6 に書く。T1 の filter で `OverlayFromLocalEditsR8Tests` を名指さない（§6 の T1）。判定 C の証拠（限定 run、誤った実装の patch の run、T3）と全回帰は取らない。D-4 は owner の答えを待つ事項のままで、このスライスを止めない。
-  - 出口: 修正の commit を切り、implementation head 欄を引継ぎ票の規則（`phases-and-handoff.md` の「引継ぎ票」）で更新する。票を次の担当「発見 C（修正差分の確認）」に書き換えて記録 commit を切る。
-  - 引き渡さないもの: 発見 C の所見（§7）を独立レビューへ渡さない。
+  - 次の Phase・役割: Phase C の発見 C（差し戻しの修正差分の確認。B-1 を挙げた担当の工程）。
+  - 次の作業: 前の implementation head `fac5107e` から implementation head 欄の commit までの修正差分だけを読み、§7 の B-1 が閉じたか、修正差分に新しい阻害の指摘が無いかを確かめる（flow.md の「差し戻しの後は、指摘した担当が修正差分だけを確かめる」）。修正と T1 の結果は §6 の「差し戻し 1 巡目の修正」。結論を §7 の発見 C に書き足し、閉じたなら票を判定 C（GO 候補 head の限定 run、P1〜P23 の誤った実装の patch の run、T3）へ書き換えて記録 commit を切る。新しい阻害の指摘があれば B へ戻す（2 巡目、上限 4 巡）。
+  - 読む範囲: §0、§2.2 の I1・I2、§2.5 の A1-3、§5 の AC4 の行と P15・P23、§6、§7。
+  - 必要な権限: なし（読むだけ。Unity は流さない）。
+  - 停止規則: 修正差分の確認を全体の再レビューに広げない。判定 C の証拠（限定 run、誤った実装の patch の run、T3）と全回帰は取らない。D-4 は owner の答えを待つ事項のままで、このスライスを止めない。
+  - 出口: §7 に結論を書き、票を次の担当に書き換えて記録 commit を切る（implementation head 欄は SHA のまま変えない）。
+  - 引き渡さないもの: 発見 C の所見（§7）を独立レビュー・証拠の監査へ渡さない。
 - 進行役の運用（Phase B から全回帰ゲートまで、全ての担当に当てる）:
   - owner は途中で答えられない。担当は確認や承認を求めて待たない。止まるのは停止規則と、人間に返す判断（osm-workflow の SKILL の「人間に返す判断」）に当たった時だけで、その時は理由を最終メッセージに書いて終える。
   - 担当は他の担当・session を起こさない（担当の中の subagent は使ってよい）。
@@ -401,6 +401,16 @@
   - Unity は XML の完成の後に既知の終了 stall になり、見張りが停止規則のとおり止めた（`forcedStop` 真、`stopConfirmed` 真、`runnerExitedAfterStop` 真、`stall-note.json` あり）。強制で止めた run なので、この T1 は成功の証拠にしない（判定 C の限定 run が受け入れ条件の証拠）。証拠はこの PC の `TestResults/s4-3c-4-b-t1/`（git の外。push しない）。
 - 実行していない物: T3（判定 C の担当）、誤った実装の patch の run（判定 C）、全回帰（全回帰ゲート）、Player（A1-2 で対象外）。
 - 未解決の指摘: なし。
+
+### 差し戻し 1 巡目の修正（2026-12-10、修正の commit `55d28ce7`）
+
+- 対象: §7 の発見 C の阻害の指摘 B-1（大小文字を区別する directory の上で、manifest に無い大小文字だけ違う file が `VerifyTree` を通る）。B 適応として直した（I1・I2 の意味と A1-3 の大小文字を区別しない引き当ては変えていない。Phase A へは返さない）。
+- 修正: `ContentDeliveryFiles.VerifyTree` の列挙で、`files.Add` が偽を返した（大小文字を区別しない同じ path を 2 度見た）ら、今の集合の不一致と同じ `ContentDeliveryException(IntegrityMismatch, "Installed file set differs from the manifest.")` で投げる。大小文字を区別しない volume では列挙が同じ path を 2 度返さないので、`CaseOnlyDifferentDirectories_Verify`（G3）の答えは変わらない。
+- test: `D.ContentCachePlaceTests.CaseOnlyDuplicateFile_FailsVerifyTree` を足した。1 file の entry を製品の取得で入れ、`content` を大小文字を区別する directory に置き換え（空の directory に `fsutil file setCaseSensitiveInfo` で属性を付けてから file を移し、名前を戻す。fixture の `ContentCacheFixture.CaseSensitive`。属性を付けられない環境では Ignore）、manifest どおりなら検証を通る事を前提として確かめた後、`PAYLOAD.BIN`（別の bytes）を隣に置くと `IntegrityMismatch` で落ちる事を見る。§5 の AC4 の行と P23 を同じ commit で足した（受け入れ条件の意味は変えていない）。
+- 機械検査: `pwsh tools/contract-audit.ps1` は errors 0・warnings 0（検査 1〜9）。
+- T1（`tools/Harness/watch-unity-run.ps1` 越し、2026-12-10、修正の commit と同じ内容の tree）: filter は `OneStarMaker\.Tests\.BuildContent\.Distribution\.(ContentCachePlaceTests|ContentCacheSweepTests|ContentCacheRepairTests)\.`。結果: step `passed`・exit 0、total 97、passed 97、failed 0、skipped 0、inconclusive 0、compile error 0、Unity は自然終了（`forcedStop` 偽）、test の実行は約 2 分。足した test は Ignore にならずに走り `Passed`（この PC では属性を付けられた）。証拠はこの PC の `TestResults/s4-3c-4-b2-t1/`（git の外。push しない）。判定 C の証拠ではない。
+- 誤った実装の patch（P23）の run は取っていない（判定 C）。動作確認は流し直していない（直しは列挙の 1 か所の分岐で、T3 の操作・観測の経路と値を変えない）。
+- 未解決の指摘: なし。§7 の後続スライスの入力（manifest が `a.bin`、disk が `A.bin` だけの entry）は実装していない。
 
 ### 動作確認（Phase B の後）
 
