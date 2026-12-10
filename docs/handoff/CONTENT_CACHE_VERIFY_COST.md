@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（Phase B の実装と動作確認を終えた。発見 C・独立レビューの待ち）
+- status: `B`（発見 C が阻害の指摘 1 件で差し戻した。Phase B の差し戻しの着手待ち。独立レビューは同じ head で別に進む）
 - branch: `claude/s4-3c-4-verify-cost`
 - implementation base commit: `4e2bcfbf`（`develop` の head、2026-12-10。PR #257 のマージ）
 - implementation head commit: `fac5107e`
@@ -19,12 +19,13 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C と独立レビュー（risk `high` なので両方。互いの所見を渡さない）。動作確認は済んだ（§6 の「動作確認（Phase B の後）」。未実施は なし）。
-  - 次の作業: 発見 C は §6 の「B 適応」の 2 点（増分の handle の作り直しを遅らせた形、`VerifyTree` の列挙の後の消失が判定できないになる窓）と、§4 の「対象外を維持する方法」（`ContentAcquisition.cs` は変えていない）を diff で確かめる。独立レビューは C' の所定の blind 入力で行う。
-  - 読む範囲: 発見 C は既定（§0〜§8）。
-  - 必要な権限: 発見 C・独立レビューは読むだけ（Unity を要しない）。全回帰は流さない（全回帰ゲートで 1 回）。
-  - 停止規則: 判定 C の限定 run と全回帰で `OverlayFromLocalEditsR8Tests` を filter で名指さない（§6 の T1。`[Explicit]` の手の手順の test が走る）。D-4（指紋の照合）は owner の答えを待つ事項のままで、このスライスを止めない。
-  - 引き渡さないもの: 独立レビューに発見 C の所見を渡さない。
+  - 次の Phase・役割: Phase B（差し戻し、1 巡目）。
+  - 次の作業: §7「発見 C」の阻害の指摘 B-1 を直す。`ContentDeliveryFiles.VerifyTree` が列挙で同じ path（大小文字を区別しない）を 2 度見たら、file の集合の不一致（`IntegrityMismatch`、今の "Installed file set differs from the manifest." と同じ）で失敗させる。直しを示す test を AC4 の名指しの test の近く（例: `D.ContentCachePlaceTests` に `CaseOnlyDuplicateFile_FailsVerifyTree`）に足す。大小文字を区別する directory は、この PC では管理者権限なしで作れた（§7 の観測）。作れない環境では Ignore にする。test を足したら §5 の AC4 の行と P15 の近くに、その test と、直しを外す誤った実装の patch（`P23 VerifyTree が列挙の重複を集合に潰して通す`）を同じ commit で足す（受け入れ条件の意味は変えない。I1 の確認の例を足すだけ）。後続スライスの入力（§7）は実装しない。修正の後に、触った所の T1（§5 の起点 filter のうち `OneStarMaker.Tests.BuildContent.Distribution.ContentCachePlaceTests` と `ContentCacheSweepTests` と `ContentCacheRepairTests` で足りる）を流し、§6 に修正・T1 の結果を足す。動作確認は流し直さない（直しは列挙の 1 か所の分岐で、T3 の操作・観測の経路と値を変えない）。
+  - 読む範囲: 既定のとおり（差し戻しなので §0〜§8）。
+  - 必要な権限: Unity の T1 の実行（sandbox 外の承認済みの経路、`tools/Harness/watch-unity-run.ps1` 越し）。資格情報は要らない。
+  - 停止規則: 直しが I1・I2 の意味や A1-3（大小文字を区別しない引き当て）の変更を要すると判断したら、実装せずに Phase A へ返し、理由を §6 に書く。T1 の filter で `OverlayFromLocalEditsR8Tests` を名指さない（§6 の T1）。判定 C の証拠（限定 run、誤った実装の patch の run、T3）と全回帰は取らない。D-4 は owner の答えを待つ事項のままで、このスライスを止めない。
+  - 出口: 修正の commit を切り、implementation head 欄を引継ぎ票の規則（`phases-and-handoff.md` の「引継ぎ票」）で更新する。票を次の担当「発見 C（修正差分の確認）」に書き換えて記録 commit を切る。
+  - 引き渡さないもの: 発見 C の所見（§7）を独立レビューへ渡さない。
 - 進行役の運用（Phase B から全回帰ゲートまで、全ての担当に当てる）:
   - owner は途中で答えられない。担当は確認や承認を求めて待たない。止まるのは停止規則と、人間に返す判断（osm-workflow の SKILL の「人間に返す判断」）に当たった時だけで、その時は理由を最終メッセージに書いて終える。
   - 担当は他の担当・session を起こさない（担当の中の subagent は使ってよい）。
@@ -414,7 +415,34 @@
 
 ## 7. Phase C
 
-（未着手）
+### 発見 C（2026-12-10、差し戻し）
+
+- 種別・入力: 発見 C。implementation base `4e2bcfbf` / head `fac5107e` の commit で固定した完全な差分（引き継ぐ commit `322edb75`。`fac5107e` からの差分が HANDOFF だけである事を確かめた）。evidence bundle・stage は使っていない（未生成）。
+- 開始の照合: 渡された SHA と HEAD は一致し、作業ツリーは clean。PR #259 の head も `322edb75`。PR の状態ブロックの `引き継ぐ commit` は `fac5107e`（動作確認の記録の前の値）のままで、渡された SHA と食い違っていた。状態ブロックの他の行も「動作確認（作業中）」で、動作確認の記録 commit の後に更新されていないだけと読み、引き継いだ（HEAD・票・PR の head が揃っており、照合が防ぐ「別の commit を引き継ぐ」には当たらない）。状態ブロックの更新は進行役が行う。PR の timeline に、`fac5107e` の後のレビュー・コメントは無かった。
+- 担当: Anthropic の Claude Opus 5.5。新しい session で、Phase A・B・動作確認の session とは別（subagent は使っていない）。実装と同じ系列なので、共通の盲点がありうる。
+- 読んだ範囲: §0〜§6（§2.6・§5.1 を含む）、製品の差分の全て（`ContentSha256` の全文、`ContentDeliveryFiles`、`ContentOriginGuard` の先読みと `GuardStream`、`ContentCacheStore` の `Measure`・`ReadBudget`・`Execute`・記録の読み、`ContentAcquisitionRules`、`ContentSourceAdvisor`、SampleGame の host）、13 章と上位の計画の差分、`ContentSha256Tests` の選択・失敗の注入・並行の test。他の test は名前と §5 の表の対応だけを見た。
+- 実行した確認（Unity は流していない）:
+  - `pwsh tools/contract-audit.ps1`: errors=0 warnings=0（検査 1〜9）。
+  - §5 の表の test 名 29 個（AC1〜AC7。P7・P9 の名指しを含む）が head の code に 1 つずつ在る。
+  - 新規・変更の Unity 側の `.cs` は全て先頭が `#nullable enable` で、追加の行に `record`・`Task.Delay`・`Thread.Sleep` は無い。
+  - §4 が「diff に出れば阻害の候補」とした `ContentAcquisition.cs`・`ContentUnitAcquisition.cs`・`InstalledRevisionVerifier.cs` と asmdef は差分に無い。A1-2b の例外は、enum の値 1 つ（`HashUnavailable`）、`ForPreRead` の写し 1 行、先読みの catch 1 つだけで、計画の範囲に収まる。`ContentSourceAdvisor` は `VerifyWithManifest`（同じ lease の 1H）に替わっただけ。
+  - `ReadBudget` は `Inspect` と同じ `Execute`（同じ transaction lock、同じ例外の写し）の中で、`ReadRetentionUnsafe` と同じ `ReadBudgetFile().Value?.bytes` を返す（I5 の値と `Busy` の扱いが `Inspect` と一致する）。
+  - 大小文字を区別する directory の観測（B-1 の根拠）: この PC の C:（NTFS）の scratchpad で、管理者権限なしに `fsutil file setCaseSensitiveInfo <dir> enable` が通り、その下に作った directory も同じ属性を継いだ。そこに `a.bin` と `A.bin` を置くと、`DirectoryInfo.GetFileSystemInfos()` は 2 つとも返し、`StringComparer.OrdinalIgnoreCase` の `HashSet<string>` への 2 つ目の `Add` は偽を返した。
+- B 適応の 2 点（§6）の確認:
+  - 増分の handle の作り直しを遅らせた形: 受け入れる。`GuardStream` は 1 つの file に 1 つで、stream を開く前に作った handle を最初の `Finish` まで使う。遅れて作るのは `Finish` の後に再び使われた時だけで、その作成の失敗は追加・完了の段の失敗として読みの失敗で投げ、不一致として記録しない。reset の意味（終えた後は空の状態から）は `IncrementalHash.GetHashAndReset` と同じ。
+  - `VerifyTree` の列挙の後の消失が判定できない（`FileNotFoundException`）になる窓: 受け入れる。確定した破損を減らす側の変化（I2 の向き）で、lock の中の協調する書き手との間では起きない（I4 の境界と同じ）。
+- 構造適合: 責務マップと合う。依存の向き・asmdef・Runtime と Editor の境界（native は `UNITY_EDITOR_WIN` の時だけ compile）は計画どおり。公開 API は `ReadBudget` の 1 つだけ。行数の説明（分割の命令ではない）:
+  - `ContentSha256.cs` は 369 行（見込みは 150）。差は、test の差し替えの口（`ContentSha256NativeCalls`、`OverrideNativeForTests`）、`SafeHandle` の派生、managed の状態、選択の規則の説明の comment で、変更の理由は「SHA-256 の計算」の 1 つのまま。非分割が妥当。
+  - `ContentCacheStore.Sweep.cs` は 608 行（既存由来の超過。この変更は test の通知 2 つと `Measure` の歩き方だけで責務を足していない）。非分割が妥当。
+  - `ContentSha256Tests.cs` は 493 行（見込みは 200）。AC1〜AC3 の case と、失敗の注入（`NativeFaults`）・閉じる順を記録する取得元（`CloseOrderOrigin`）の fixture の分。
+- 阻害の指摘（B へ戻す。B 適応で直せると読む）:
+  - **B-1 大小文字を区別する directory の上で、manifest に無い file が `VerifyTree` を通る。** 違反根拠: I1（「manifest の file の集合・size・SHA-256 と一致しない content は、どの経路でも検証を通らない」）。一次証拠: `ContentDeliveryFiles.cs` の `VerifyTree` は、列挙した file の相対 path を `HashSet<string>(StringComparer.OrdinalIgnoreCase)` に入れ（`files.Add(...)` の戻り値を見ない）、その集合を manifest の path の列と `SequenceEqual` で比べる。base は列挙した file を `List<string>` に入れていたので、数の違いで不一致になっていた。順序: cache root を大小文字を区別する NTFS の directory の下に置く（WSL から作った directory、または `fsutil file setCaseSensitiveInfo`。この PC では管理者権限なしで作れ、子の directory が属性を継ぐ）→ installed の entry の manifest は `content/a.bin` だけ → `a.bin` の隣に `A.bin`（manifest に無い bytes）が置かれる → `VerifyInsideLease` → 列挙は 2 つを返すが集合は `a.bin` か `A.bin` の 1 つになり、manifest の列と大小文字を区別せずに一致する → `files.Contains("a.bin")` は真で、`Resolve` の path（正しい大小文字の `a.bin`）の hash と size は一致する → 検証が通る。base では同じ順序で `IntegrityMismatch` だった（この変更が入れた退行）。`ContentLocalNtfs.Require` は volume が NTFS かだけを見るので、この directory を拒まない。staging の検証・再利用・候補・起動・登録の全ての検証が `VerifyTree` を通るので、全ての経路に当たる。直しの方向（B 適応の範囲と読む。違えば A へ返す）: `files.Add` が偽を返したら、今の集合の不一致と同じ `IntegrityMismatch` で投げる。A1-3 の大小文字を区別しない引き当て（G3 の `Data/a.bin` と `data/b.bin`）は変えない（大小文字を区別しない volume では、列挙が同じ path を 2 度返す事は無い）。
+- 後続スライスの入力（現スライスでは実装しない）:
+  - 大小文字を区別する directory の上で、manifest が `a.bin`、disk が `A.bin` だけの entry: base は `FileInfo.Exists` の偽で `MissingFile`（確定した破損。取得の中の修理が直す）、head は集合の引き当てが通った後の hash の open が `FileNotFoundException`（判定できない）になり、自動では直らない（壊れた entry を判定できないのまま残す）。I2 は逆向き（失敗を破損と読む事）を禁じる条件で、こちらはどの凍結条件にも違反しない。B 適応の 2 点目の窓と同じ分類の変化。直すなら、引き当てで得た列挙の実の名前と manifest の path を大小文字を区別して比べる形が要り、大小文字を区別する directory の扱いを決める事になる。Phase D の harvest で上位の program の「S4-3c-4 から移送した入力」に書く。
+  - PR #259 の状態ブロックの `引き継ぐ commit` と「次の担当」が、動作確認の記録 commit `322edb75` の後に更新されていない（上の開始の照合）。進行役が直す。
+- 判定 C への読みの注意（凍結条件の合否を変えない）: AC1〜AC3 の native を使う test は、`ContentSha256.DefaultNativeCalls` が null の時に `Assert.Ignore` になる。Windows の Editor で native の口が誤って null を返す実装は、これらの test を落とさずに Skipped にする。判定 C は表の test が全て `Passed` である事を見る（flow.md の規則のまま）ので、Skipped を通過と読まない。
+- 判定必須のうち未実行: 全て（判定 C が GO 候補 head で取る）。
+- B と発見 C の差し戻しの巡: これを受けた修正が 1 巡目（上限 4 巡）。
 
 ### 全回帰ゲート
 
