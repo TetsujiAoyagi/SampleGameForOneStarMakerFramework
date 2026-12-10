@@ -231,7 +231,7 @@ ViewModel は View と Model の仲介。Undo/Redo は ViewModel のコマンド
 
 | # | チェック | タイミング | 重大度 |
 |---|---|---|---|
-| V-1 | サイクル検出 | Edge 作成時 + Generate 時 | Error |
+| V-1 | サイクル検出（Edge 作成時はそのグラフ内、Generate 時は全グラフの Edge を結合して検出する。グラフを跨ぐ閉路も Error） | Edge 作成時 + Generate 時 | Error |
 | V-2 | Identity 重複 | ノード作成/リネーム時 + Generate 時 | Error |
 | V-3 | Identity 空文字 | ノード作成時 + Generate 時 | Error |
 | V-4 | 空 Payloads（シーン参照なし） | Generate 時 | **Info** |

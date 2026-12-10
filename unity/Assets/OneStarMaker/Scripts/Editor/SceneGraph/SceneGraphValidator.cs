@@ -146,7 +146,11 @@ namespace OneStarMaker.Editor.SceneGraph
             IReadOnlyList<SceneGraphEdges> allGraphEdges,
             List<ValidationResult> results)
         {
-            // V-1: サイクル検出（全 Edge を結合して DFS）
+            // V-1: サイクル検出。Generate は全グラフの Edge を 1 本の木として SceneResource に書くので、
+            // グラフ（ファイル）を跨いだ閉路も同じ閉路として扱う。全 Edge を親 → 子の隣接に結合して DFS する。
+            var adjacency = new Dictionary<SceneNodeData, List<(SceneNodeData Child, string GraphName)>>();
+            var order = new List<SceneNodeData>();
+
             foreach (var graphEdges in allGraphEdges)
             {
                 if (graphEdges == null) continue;
@@ -154,15 +158,117 @@ namespace OneStarMaker.Editor.SceneGraph
                 foreach (var edge in graphEdges.Edges)
                 {
                     if (edge.Parent == null || edge.Child == null) continue;
+
                     if (edge.Parent == edge.Child)
                     {
                         results.Add(new ValidationResult(
                             Severity.Error,
                             $"Self-referencing edge in '{graphEdges.GraphName}': {edge.Parent.Identity}.",
                             edge.Parent));
+                        continue;
                     }
+
+                    if (!adjacency.TryGetValue(edge.Parent, out var children))
+                    {
+                        children = new List<(SceneNodeData, string)>();
+                        adjacency.Add(edge.Parent, children);
+                        order.Add(edge.Parent);
+                    }
+                    children.Add((edge.Child, graphEdges.GraphName));
                 }
             }
+
+            // 白（未訪問）/ 灰（DFS の経路上）/ 黒（完了）。灰への辺が閉路を閉じる。
+            var onPath = new HashSet<SceneNodeData>();
+            var done = new HashSet<SceneNodeData>();
+            var path = new List<SceneNodeData>();
+            var pathGraphs = new List<string>();
+            var reported = new HashSet<string>();
+
+            foreach (var root in order)
+            {
+                if (done.Contains(root)) continue;
+                VisitForCycles(root, adjacency, onPath, done, path, pathGraphs, reported, results);
+            }
+        }
+
+        private static void VisitForCycles(
+            SceneNodeData node,
+            Dictionary<SceneNodeData, List<(SceneNodeData Child, string GraphName)>> adjacency,
+            HashSet<SceneNodeData> onPath,
+            HashSet<SceneNodeData> done,
+            List<SceneNodeData> path,
+            List<string> pathGraphs,
+            HashSet<string> reported,
+            List<ValidationResult> results)
+        {
+            onPath.Add(node);
+            path.Add(node);
+
+            if (adjacency.TryGetValue(node, out var children))
+            {
+                foreach (var (child, graphName) in children)
+                {
+                    if (done.Contains(child)) continue;
+
+                    if (onPath.Contains(child))
+                    {
+                        pathGraphs.Add(graphName);
+                        ReportCycle(child, path, pathGraphs, reported, results);
+                        pathGraphs.RemoveAt(pathGraphs.Count - 1);
+                        continue;
+                    }
+
+                    pathGraphs.Add(graphName);
+                    VisitForCycles(child, adjacency, onPath, done, path, pathGraphs, reported, results);
+                    pathGraphs.RemoveAt(pathGraphs.Count - 1);
+                }
+            }
+
+            path.RemoveAt(path.Count - 1);
+            onPath.Remove(node);
+            done.Add(node);
+        }
+
+        /// <summary>
+        /// path の末尾から closingNode へ戻る辺で閉じた閉路を 1 件の Error にする。
+        /// pathGraphs[i] は path[i] → path[i + 1] の辺（末尾は閉じる辺）のグラフ名。
+        /// 同じ閉路（同じノード列の回転）は 1 回だけ報告する。
+        /// </summary>
+        private static void ReportCycle(
+            SceneNodeData closingNode,
+            List<SceneNodeData> path,
+            List<string> pathGraphs,
+            HashSet<string> reported,
+            List<ValidationResult> results)
+        {
+            var startIndex = path.LastIndexOf(closingNode);
+            var count = path.Count - startIndex;
+
+            // 回転に依らない鍵: instance ID 列を最小値から始まるように回す。
+            var ids = new int[count];
+            var minOffset = 0;
+            for (int i = 0; i < count; i++)
+            {
+                ids[i] = path[startIndex + i].GetInstanceID();
+                if (ids[i] < ids[minOffset]) minOffset = i;
+            }
+            var key = new System.Text.StringBuilder();
+            for (int i = 0; i < count; i++)
+            {
+                key.Append(ids[(minOffset + i) % count]).Append(',');
+            }
+            if (!reported.Add(key.ToString())) return;
+
+            var message = new System.Text.StringBuilder("Cycle detected: ");
+            for (int i = 0; i < count; i++)
+            {
+                message.Append(path[startIndex + i].Identity)
+                    .Append(" -[").Append(pathGraphs[startIndex + i]).Append("]-> ");
+            }
+            message.Append(closingNode.Identity).Append('.');
+
+            results.Add(new ValidationResult(Severity.Error, message.ToString(), closingNode));
         }
 
         private static void ValidateSceneAssetDescriptions(
