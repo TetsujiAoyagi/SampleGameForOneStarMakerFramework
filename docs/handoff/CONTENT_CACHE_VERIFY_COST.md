@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C が差し戻し 1 巡目の修正差分を確かめ、B-1 が閉じた。判定 C の着手待ち）
+- status: `C`（判定 C の実行を終えた。判定 C の判断の着手待ち）
 - branch: `claude/s4-3c-4-verify-cost`
 - implementation base commit: `4e2bcfbf`（`develop` の head、2026-12-10。PR #257 のマージ）
 - implementation head commit: `55d28ce782d7961a68dcd48a8f17f568a7ff6f42`
@@ -19,11 +19,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の判定 C（検証の工程。判断担当と、Unity を流す実行担当）。
-  - 次の作業: implementation head 欄の commit（GO 候補 head）で、§5 の判定必須を取る。(1) 受け入れ条件の表（AC1〜AC7）の test の限定 run（patch なし）。(2) P1〜P23 の誤った実装の patch の run（patch の file は言明から判定 C の担当が書き、patch ごとに名指しの test を含む限定 filter を流す）。(3) T3 の測定 1・2（AC8・AC9）。照合して GO / NO-GO を §7 の判定 C に書き、evidence bundle を作る。全回帰（T2）は流さない（全回帰ゲート）。
-  - 読む範囲: 既定（SKILL.md の表の Phase C。§0〜§8、§5.1 を除く）。§7 の発見 C は、限定 run の読みの注意（Skipped を通過と読まない）を含む。
-  - 必要な権限: Unity（`pwsh tools/run-tests.ps1` を sandbox 外の承認済み経路で起動。`tools/Harness/watch-unity-run.ps1` 越し）、窓のある Editor の起動と `tools/unity-editor.cmd eval`（T3）。資格情報は要らない。
-  - 停止規則: 限定 filter と全回帰で `OverlayFromLocalEditsR8Tests` を名指さない（§6 の T1 の注記）。表の test が XML に在って `Passed` である事を見て、Skipped（`Assert.Ignore`。native の口が null の時の AC1〜AC3、属性を付けられない環境の `CaseOnlyDuplicateFile_FailsVerifyTree`）を通過と読まない。D-4 は owner の答えを待つ事項のままで、このスライスを止めない。
+  - 次の Phase・役割: Phase C の判定 C の判断担当（検証の工程の判断）。実行担当の工程は終えた（§7 の「判定 C（実行）」）。
+  - 次の作業: 下の「判断担当」の項のとおり。生の結果はこの PC の `TestResults/s4-3c-4-judge/`（git の外。入口は `COMMANDS.md` と `commands.log`）。
+  - 読む範囲: 既定（SKILL.md の表の Phase C。§0〜§8、§5.1 を除く）。§7 の「判定 C（実行）」は実行の事実だけで、合否を含まない。
+  - 必要な権限: Unity は要らない（取り直しが要れば自分で流さず理由を書いて終える）。evidence bundle と C' の blind bundle の作成と stage（Artifact Storage の通常操作。`tools/Artifacts/README.md` の事前承認の範囲）。資格情報は要らない。
+  - 停止規則: 表の test が XML に在って `Passed` である事を見て、Skipped を通過と読まない。D-4 は owner の答えを待つ事項のままで、このスライスを止めない。
   - 出口: §7 に判定 C を書き、票を証拠の監査（C' の後半）へ書き換えて記録 commit を切る（implementation head 欄は SHA のまま変えない）。
   - 引き渡さないもの: 発見 C・判定 C の所見を証拠の監査へ渡さない（C' は所定の blind 入力だけを読む）。
   - 判定 C の担当の分け方（進行役が決めた。別の session で、実行担当が先、判断担当が後）:
@@ -472,6 +472,49 @@
 - 後続スライスの入力: 前回の 2 件のまま（足す物なし）。
 - 判定 C への読みの注意（凍結条件の合否を変えない）: `CaseOnlyDuplicateFile_FailsVerifyTree` は大小文字を区別する directory を作れない環境で Ignore になる。前回の注意と同じく、表の test が `Passed` である事を見て、Skipped を通過と読まない。`ContentCacheFixture` に足したのは method 1 つ（既存の member は変えていない）。
 - 結論: 差し戻しの修正は収束した。発見 C に未解決の阻害の指摘は無い。独立レビューは阻害の指摘を出していない（§8）ので、レビューの工程を出て判定 C へ進む。
+
+### 判定 C（実行）（2026-12-10）
+
+- 担当: Anthropic の Claude Opus 5.5。新しい session（Phase A・B・動作確認・発見 C の session とは別。subagent は使っていない）。合否・GO / NO-GO は書かない（判断担当）。
+- 開始の照合: 渡された SHA `f0dbb341` と HEAD は一致し、作業ツリーは clean。implementation head `55d28ce7` は HEAD の祖先で、そこから HEAD までの差分は HANDOFF だけ。PR #259 の head と状態ブロックの `引き継ぐ commit`・implementation base / head も一致した。PR の timeline に、独立レビューの全文の後の新しいレビュー・コメントは無かった。
+- 対象: 全 run を HEAD `f0dbb3418ba7aaac62d493ca2f30754db8725d3a`（製品の code は implementation head `55d28ce7` と同じ）の main checkout で取った。Unity 6000.6.9f1。batch の run は `tools/Harness/watch-unity-run.ps1` 越し（sandbox 外）で、1 本ずつ順に流した。batch の run と T3 の Editor は重ねていない。
+- 生の結果の置き場: この PC の `TestResults/s4-3c-4-judge/`（git の外。push しない）。`COMMANDS.md`（使ったコマンド）、`commands.log`（run ごとの filter・head・当てた patch・見張りの終了コード・外した後の clean）、`make_patches.py` と `patches/P1.patch`〜`P23.patch`、`runs/<name>/`（`watch-summary.json`・`launcher.json`・runner の標準出力と標準エラー・`<guid>/results.xml`・`unity.log`・`step.json`）、`t3/`（送った C#・結果の file・`git status` の前後）。
+- patch の書き方の事実（言明どおりかの確認は判断担当）: 各 patch は製品の 1 file（P4・P14・P20 は同じ file の複数の hunk）だけを変える。P1 は完了（`BCryptFinishHash`）の状態だけを見ない形。P10 は、記録の判定が確定した破損の時に記録を読み直して値を返し、読めなければ null を返す形。P14 は、最初に作った handle を static に持って共有し、終えた後も使えるよう CNG の再利用の flag（`BCRYPT_HASH_REUSABLE_FLAG`）で作る形。P19 は選択の値も managed にする形。全ての patch は HEAD で `git apply --check` が通り、run ごとに当てて流し、`git apply -R` で外して `git status --short` が空に戻った（commit していない）。
+
+| run | filter（名指しの test。`D.` = `OneStarMaker.Tests.BuildContent.Distribution.`） | step の status / exit | total / passed / failed / skipped / inconclusive | Unity の終了 | 名指しの test の結果 |
+|---|---|---|---|---|---|
+| 限定 run（patch なし） | §5 の表の AC1〜AC7 の test 全て（34 method） | passed / 0 | 74 / 74 / 0 / 0 / 0 | 自然終了 | 表の test 34 method が全て XML に在り、全 case が `Passed` |
+| P1 | `D.ContentSha256Tests.NativeFailure_ThrowsInsteadOfReturning` | failed / 1 | 8 / 6 / 2 / 0 / 0 | 自然終了（Unity の終了コード 2） | `("finish","bytes")`・`("finish","file")` が Failed |
+| P2 | `D.ContentSha256Tests.File_MatchesManagedAcrossBufferBoundaries`、`ChangedByteAfterTheFirstBuffer_FailsVerification` | failed / 1 | 8 / 4 / 4 / 0 / 0 | 同上 | `File_…(1048577)`・`(3145728)`、`ChangedByte…("last")`・`("afterTheFirstBuffer")` が Failed |
+| P3 | `D.ContentSha256Tests.Bytes_MatchManagedForKnownInputs` | failed / 1 | 6 / 0 / 6 / 0 / 0 | 同上 | 6 case 全て Failed |
+| P4 | `D.ContentSha256Tests.NativeFailure_ThrowsInsteadOfReturning` | failed / 1 | 8 / 0 / 8 / 0 / 0 | 同上 | 8 case 全て Failed |
+| P5 | `D.ContentCacheRepairTests.HashFailure_IsUndeterminedAndNotQuarantined` | failed / 1 | 1 / 0 / 1 / 0 / 0 | 同上 | Failed |
+| P6 | `D.ContentOriginGuardTests.MultiChunkDelivery_IsAcceptedAsMatched` | failed / 1 | 2 / 0 / 2 / 0 / 0 | 同上 | 2 case 全て Failed |
+| P7 | `D.ContentCachePlaceTests.ReparseInsideContent_FailsVerifyTree` | failed / 1 | 2 / 0 / 2 / 0 / 0 | 同上 | 2 case 全て Failed |
+| P8 | `D.ContentCachePlaceTests.JunctionInsideTheCache_IsNotCounted` | failed / 1 | 4 / 0 / 4 / 0 / 0 | 同上 | 4 case 全て Failed |
+| P9 | `D.ContentCacheSweepTests.OtherEntryUnlistable_UsageUnknownBlocksOnlyNewReservations` | failed / 1 | 1 / 0 / 1 / 0 / 0 | 同上 | Failed |
+| P10 | `D.ContentCacheBudgetTests.ReadBudget_EqualsInspectBudgetInEveryRecordState` | passed / 0 | 5 / 5 / 0 / 0 / 0 | 自然終了 | 5 case 全て `Passed`（patch の file の変更は compile された: `unity.log` に `OneStarMaker.Runtime.dll` の Csc） |
+| P11 | `D.ContentSourceAdvisorTests.Inspect_HashesEachRevisionOnce` | failed / 1 | 1 / 0 / 1 / 0 / 0 | 自然終了（Unity の終了コード 2） | Failed |
+| P12 | `D.ContentCacheBudgetTests.ReadBudget_DoesNotWalkInstalled` | failed / 1 | 1 / 0 / 1 / 0 / 0 | 同上 | Failed |
+| P13 | `SampleGame.Tests.Editor.Build.ContentRetentionHostTests.RecordedBudget_ReadsWithoutWalking` | failed / 1 | 1 / 0 / 1 / 0 / 0 | 同上 | Failed |
+| P14 | `D.ContentSha256Tests.ConcurrentHashes_MatchManaged` | failed / 1 | 1 / 0 / 1 / 0 / 0 | 同上 | Failed |
+| P15 | `D.ContentCachePlaceTests.CaseOnlyDifferentDirectories_Verify` | failed / 1 | 1 / 0 / 1 / 0 / 0 | 同上 | Failed |
+| P16 | `D.ContentCachePlaceTests.JunctionInsideTheCache_IsNotCounted` | failed / 1 | 4 / 0 / 4 / 0 / 0 | 同上 | 4 case 全て Failed |
+| P17 | `D.ContentSha256Tests.GuardHashFailure_ClosesStreamAndSourceOnce` | failed / 1 | 3 / 2 / 1 / 0 / 0 | 同上 | `("create")` が Failed（run は約 2 分） |
+| P18 | `D.ContentSha256Tests.GuardHashFailure_ClosesStreamAndSourceOnce` | failed / 1 | 3 / 2 / 1 / 0 / 0 | 同上 | `("finish")` が Failed |
+| P19 | `D.ContentSha256Tests.WindowsEditor_SelectsNative` | failed / 1 | 1 / 0 / 1 / 0 / 0 | 同上 | Failed |
+| P20 | `D.ContentSha256Tests.Guard_UsesTheNativeIncrementalHash` | failed / 1 | 1 / 0 / 1 / 0 / 0 | 同上 | Failed |
+| P21 | `D.ContentAcquisitionTests.PreReadHashFailure_EndsAsArrivalFailure` | failed / 1 | 1 / 0 / 1 / 0 / 0 | 同上 | Failed |
+| P22 | `D.ContentSha256Tests.DeclaredSizeDiffers_FailsVerification` | failed / 1 | 1 / 0 / 1 / 0 / 0 | 同上 | Failed |
+| P23 | `D.ContentCachePlaceTests.CaseOnlyDuplicateFile_FailsVerifyTree` | failed / 1 | 1 / 0 / 1 / 0 / 0 | 同上 | Failed（Ignore ではない） |
+
+- 全 24 run で、見張りの終了コードは 0（`runner-exited`）、`forcedStop` は偽（終了 stall は起きず、止めた run は無い）、compile error 0、`stall-note.json` なし。filter の形は `<class>\.(<method>|…)(\(|$)` で、実際の文字列は `commands.log` の `COMMAND` 行。所要は限定 run が約 3 分、patch の run が各約 1 分（P17 は約 2 分）。step が `failed` の run の `failure` は「失敗したテストがあります」「XML root result が Passed ではありません」「Unity process が正常終了しませんでした: 2」の 3 行。
+- T3（`t3/t3-result.txt`）: 窓のある Editor は閉じていたので自分で `unity open` で起動し、`ready` の後に eval で background thread を起こす C# を送った（`"started"` が返り、結果の file に `DONE` と `cleanup ok`。`ERR` なし）。測定の前の `ContentSha256.Selected` は `Unselected`、測定 1 の後は `Native`。
+  - 測定 1: 指定の revision（`spring-full/20261124T012454079Z-acf9b18d0b714e9b8ab84e2eefad2c0d`、`content` の下 253 file、6,671,508 bytes）が在った（置き換えていない）。warm の後、`InstalledRevisionVerifier.VerifyInsideLease` 5 回の ms は 275、246、242、241、251。
+  - 測定 2: 128 entry（各 8 directory × 32 file × 1 KiB）の `Inspect()` 3 回は 784、770、801 ms で、3 回とも `Entries.Count` 128、`UsageComplete` 真、`CorruptPaths` 0 件。`Evict(long.MaxValue)` 3 回は 1,246、1,283、1,274 ms で、結果は 3 回とも 0 件。一時 directory は削除した。
+  - 送った C# は動作確認の C# と同じ手順（`t3/t3.cs`）。cmd の 1 行の上限を超えたので、行頭の空白・空行を除き、reflection の BindingFlags の組を同じ値の整数に替えた形（`t3/t3-sent.cs`）を送った。
+  - 測定の後、Dirty の Scene 0・`Assets/` の Dirty の asset 0 を確かめて `EditorApplication.Exit(0)` で閉じ、process と `unity/Temp/UnityLockfile` の消滅を確かめた。`git status --short` は前後とも空。
+- 実行していない物: 全回帰（全回帰ゲート）。取り直し・追加の run は無い。
 
 ### 全回帰ゲート
 
