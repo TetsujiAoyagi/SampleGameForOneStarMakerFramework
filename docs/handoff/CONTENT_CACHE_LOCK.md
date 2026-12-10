@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（レビューの工程を終えた。発見 C・独立レビューとも未解決の阻害の指摘なし（§7・§8）。判定 C の準備を終えた（§7）。判定 C の実行から）
+- status: `C`（レビューの工程を終えた。発見 C・独立レビューとも未解決の阻害の指摘なし（§7・§8）。判定 C の準備と実行を終えた（§7）。判定 C の判断から）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
 - implementation head commit: `491fbe6a`
@@ -18,9 +18,8 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の実行担当。この後、判定 C の判断担当（判断。実行担当と別の session）を起こす。HANDOFF の読む範囲は既定（§0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
-  - 入力: 判定 C の実行指示書（§7 の「判定 C の準備」。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-prep-guide.md`）。fetch した写しの `INSTRUCTIONS.md` が手順の正本。
-  - 次の作業（実行）: 実行指示書のコマンドだけを流し（順は限定 run → T3 → patch の run）、生の結果（XML、`step.json`、log、T3 の record）を evidence の置き場に置く。patch は 1 run に 1 本で、run の後に worktree を `491fbe6a` の tree に戻したことを確かめる。合否と GO / NO-GO は書かない。既知の失敗（content build の `Directory.Move` の access denied、`-nographics` の VFX の Inconclusive、XML の後の Unity の終了 stall）は生のまま記録する。
+  - 次の Phase・役割: 判定 C の判断担当（判断。実行担当・準備と別の session）。HANDOFF の読む範囲は既定（§0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
+  - 入力: 判定 C の実行指示書（取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-prep-guide.md`）と、実行担当の生の結果（置き場は同じ取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-run-location.md`。実行の記録はその directory の `executor-notes.md`）。§7 の「判定 C の実行」。
   - 次の作業（判断）: 実行担当の生の結果を、凍結条件（§2.3・§2.7・§5）と照合して GO / NO-GO を §7 に書き、evidence bundle と C' の blind bundle の取得案内を §0 に書く。動作確認の T3 の観測（§6、B 以外の session が `175ec058` で取った）は、GO 候補 head が変わったので判定の入力にしない（判定 C の実行担当が `491fbe6a` で取る）。
   - 必要な権限: 準備と判断は読むことと evidence の置き場への保存。実行は Unity の batch の process の起動と [実機の検証の scenario](../../tools/Harness/README.md#実機の検証の-scenario) の基盤の検証の checkout。
   - 停止規則: 判定必須テストの失敗は判断担当が NO-GO として B へ戻す（既知の失敗の受容は `flow.md` の条件で判断担当が決める）。T3 の B の process の置き場は、判断担当が基盤の拡張を要すると読めば、新しい事実の分類で扱う（受け入れ条件の観測は変えない）。§5 の死の case の前提が外れた時は Phase A へ戻す。
@@ -505,6 +504,16 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
   - patch の run: `run-patches.ps1` が 1 run に 1 本を当て、限定 filter で `watch-unity-run.ps1` を 1 回流し、外して tree が `491fbe6a` と同じ（`docs/handoff` を除く）ことを確かめる。偽の見張りで当てる・外す・filter の受け渡しを確かめた（3 本）。
   - T3（AC14）: 動作確認の driver と probe（同じ bytes、`491fbe6a` に当たる）を §5 の経路のまま使う。driver の変更は基盤の module を読む checkout を引数にしたことだけ（差分を同じ置き場に入れた）。B と後の短い process は、同じ checkout の 2 つ目の batch が起動しなければ Warm が作る `unity/` の写しから起こす（driver が選ぶ）。
 - 判定必須のうち未実行: 全部（限定 run、patch の run 52、T3）。実行担当が流す。
+
+### 判定 C の実行（2026-12-11）
+
+- 担当・独立性: 判定 C の実行担当。B・動作確認・発見 C・独立レビュー・判定 C の準備と別の新しい session（Anthropic、Claude Opus 5.5）。引き継いだ commit `654c53e4`（`491fbe6a` からの差分は HANDOFF だけ）と PR の状態ブロックを照合した。実行指示書は取得案内で fetch（status passed）し、`MANIFEST.sha256` の全件の一致を確かめた。合否と GO / NO-GO は書かない（判断担当）。製品の code と test は変えていない。
+- 対象 head: `491fbe6a`（worktree の HEAD `654c53e4`、`docs/handoff` を除く tree が同じ）。順は指示書のとおり限定 run → T3 → patch の run。Unity の run は重ねていない。
+- 限定 run（1 run）: 見張りの終了コード 0、runner は自然終了（強制の停止なし）。
+- T3（AC14、RunId `c-t3-1`、1 回の呼び出し）: driver の終了コード 0、5 case（Prep・Warm・Normal・Death・Cleanup）とも基盤の `base` は ok。同じ checkout の 2 つ目の batch は起動せず（Unity の「同じ project が開いている」）、driver は B と後の短い process を Warm の写しから起こした（指示書の想定の経路）。run の root は evidence の置き場へ写した。
+- patch の run（52 本、各 1 回）: 見張りの終了コードは 52 本とも 0。`run-patches.ps1` は 3 回、patch を外した後の tracked の `M` で止まった（P04・P07・P16 の後）。3 回とも内容は `491fbe6a` と同じ（差分 0、blob の hash が一致）で index の stat だけが合わず、その file を HEAD から書き戻して（bytes は同じ）残りを `-Only` で続けた。止まった patch は流し直していない。P44 は XML の完成の後に見張りが既知の終了 stall の停止規則で Unity を止めた（`stall-note.json` は置き場に在る）。
+- 既知の失敗の生の観測: compile error 0、Inconclusive 0、content build の `Directory.Move` の access denied は log に無い。
+- 生の結果の所在: 取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-run-location.md`。実行の記録（コマンド、時刻、終了コード、止まった点と処置）はその directory の `executor-notes.md`。
 
 ### 全回帰ゲート
 
