@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C は GO、証拠の監査は PASS（§7・§8）。次は全回帰ゲート（最終の head））
+- status: `C`（判定 C は GO、証拠の監査は PASS、全回帰ゲートは通過（`7ec1a993`）（§7・§8）。次は Phase D（owner のマージ判断））
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
 - implementation head commit: `37bd6550`
@@ -18,10 +18,10 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の生の結果は 2 つの bundle に分かれる。(1) head `37bd6550` の取り直し（限定 run 1、patch の run 29）: 取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-evidence-2-guide.md`（判断担当（取り直し）が別 process の fetch で読み戻しを確かめた）。(2) head `491fbe6a` の前の run（再利用した patch の run 23 本と T3 `c-t3-1` を含む）: 同じ置き場の `s43c5-judge-evidence-guide.md`。実行指示書は同じ置き場の `s43c5-judge-prep-guide.md`（前）と `s43c5-judge-prep-2-guide.md`（取り直し。再利用の扱いの表 `reuse-table.md` を含む）。どの bundle も判定の結論・所見を含まない
 - C' blind bundle の取得案内・状態: 未生成（証拠の監査の packet は進行役が固定入力から作る。引継ぎ票）
 - 引継ぎ票:
-  - 次の Phase・役割: 全回帰ゲート（Phase C の最終段）の実行担当。検証の側の新しい session（実装の session は流さない）。HANDOFF の読む範囲は §0、§5 の「全回帰ゲートの実行条件」、§7 の「全回帰ゲート」。§1.4 と §5.1 は経緯で、読まなくてよい。
-  - 次の作業: 引き継ぐ commit（implementation head `37bd6550` からの差分は HANDOFF だけ）で、空 filter の `pwsh tools/run-tests.ps1` を 1 回流す（`-WithGraphics` は付けない。§5）。起動と停止は `phase-c.md` の判定 C と同じ規則と Harness README の停止規則に従う。合否は `flow.md` の「全回帰ゲート」で読む: 今回の invocation の `step.json` が `status=passed`・`exitCode=0`、または `failed` の理由（`failure`）が描画を要する test の Inconclusive だけ（§5 で凍結）。XML の件数（1 件以上、failed 0）と root の result を照合する。XML の完成の後の既知の終了 stall で止めた run は、`flow.md` の例外の条件（`stall-note.json`・見張りの summary の `stopConfirmed`・`runnerExitedAfterStop`）を全部満たす時だけ通過と読む。test の failed は `flow.md` の「既知の失敗の受容」の条件で読む（受容の対象は content build の `Directory.Move` の access denied だけで、差分の中の失敗や新しい種類には広げない）。§7 の全回帰ゲートの欄に、流した head、コマンド、step の `status`・`exitCode`、XML の件数（total / passed / failed / skipped / inconclusive）と root の result、受容した失敗と結んだ既知の課題、所要時間を書き、状態を `通過（<SHA>）` か不成立にする。XML・log・`step.json`・停止の原記録は Evidence として保存し（`review-evidence.md`）、取得案内の所在を §7 に書く（判定 C の bundle と C' の bundle には入れない）。製品の code と test は変えない。
-  - 必要な権限: Unity の batch の process の起動（`AGENTS.md` の Unity Editor の運用と Harness README の停止規則）、Artifact Storage の通常操作。
-  - 停止規則: 受容できない失敗は不成立として記録し、原因を調べずに止める（B へ戻すのは進行役）。通過でも不成立でも、Phase D（マージ判断と harvest）はしない。
+  - 次の Phase・役割: Phase D（owner のマージ判断と、その後の harvest・HANDOFF の削除）。Phase C と C' の工程は全て終わった（判定 C は GO、証拠の監査は PASS、全回帰ゲートは通過）。HANDOFF の読む範囲は §0、§7、§8。
+  - 次の作業: owner がマージを判断する。マージする head が通過した head `7ec1a993` と違う時は、`flow.md` の「通過の後に head が変わった時」で流し直しの要否を決める。全回帰ゲートの証拠の取得案内は §7 の全回帰ゲートの欄にある。
+  - 必要な権限: マージの判断は owner。harvest・HANDOFF の削除・Evidence の保存と引渡しの確認は Phase D の担当（`review-evidence.md` の「Phase D の保存・引渡し確認」）と Artifact Storage の通常操作。
+  - 停止規則: マージする head で全回帰ゲートの流し直しが要ると決まった時は、マージせずにその head でゲートを流す。
   - 引き渡さないもの: なし。
   - 進行の条件（Phase B から全回帰ゲートまで共通）: 各担当は進行役が CLI の非対話の session で起こす。owner は応答できないので、確認を求めずに停止規則で決め、止まる時は理由を最終メッセージに書いて終える。他の担当を起こさない。担当は自分の worktree で commit までを行い、push と PR の状態ブロックの更新は進行役が行う。
   - 引き継ぐ commit: この票を含む commit（実値は起動の指示と PR の状態ブロックで渡す）。
@@ -664,7 +664,16 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 
 ### 全回帰ゲート
 
-- 状態: 未実施
+- 状態: 通過（`7ec1a993`）
+- 担当・独立性: 全回帰ゲートの実行担当。実装（B）の session ではない新しい session（Anthropic、Claude Opus 5.5）。引き継いだ commit `7ec1a993` を worktree の HEAD と照合した。`37bd6550` からの差分は HANDOFF だけ（`git diff --stat`）。製品の code と test は変えていない。
+- 流した head: `7ec1a993`（製品の tree は implementation head `37bd6550` と同じ）。開始の時に Unity の process は無かった。
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -OutputRoot <repo の外の空の directory>`（空 filter、`-WithGraphics` なし。runner は `tools/run-tests.ps1`。非仮想化の `pwsh`、sandbox の外）。invocation `a47577f9-153d-4c04-95d7-9d224c49d8ce`。
+- step: `status=failed`・`exitCode=1`。`failure` は `Inconclusive のテストがあります` の 1 行だけ（§5 で凍結した扱い）。compile error 0。step の `filter` は空、`withGraphics` は false。
+- XML: total 4039 / passed 3963 / failed 0 / skipped 51 / inconclusive 25、root の result `Passed`。Inconclusive の 25 件は全て `SampleGame.Tests.Rendering.Vfx` の描画を要する test。
+- 終了: XML の完成の後の既知の終了 stall で、見張りが自分の run の Unity（PID 20788、親は runner の pwsh、command line と作成時刻を確かめた）を止めた。XML の完成は 22:55:53Z、止める要求は 22:58:24Z（猶予 120 秒の後、30 秒の間に thread 1 のまま CPU 時間が増えた）。`stall-note.json` が在り、見張りの summary は `forcedStop`・`stopConfirmed`・`runnerExitedAfterStop` が真、見張りの終了コード 0、止めた後に runner が終わって今回の invocation の `step.json` が在る。`flow.md` の終了 stall の例外の条件を全部満たすので、自然終了の run と同じに読む。stall の原因は調べていない（停止規則）。
+- 受容した失敗: なし（test の failed 0）。log の access denied の 1 行は通った test（`ContentStagingMoveTests` の AC2）が自分の観測として書いた行で、content build の `Directory.Move` の失敗ではない。結んだ既知の課題: Unity の既知の終了 stall（Harness README）。
+- 所要時間: 見張りの全体 53 分 40 秒（XML の実行 50 分 17 秒）。
+- 証拠: XML・log・`step.json`・`stall-note.json`・見張りの summary・launcher・runner の出力を evidence stage で固定した（local、task `s4-3c-5`、9 file。別 process の fetch で status passed、XML と step の hash が元と一致）。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-gate-guide.md`。判定 C の bundle と C' の bundle には入れていない。
 
 ## 8. Phase C'
 
