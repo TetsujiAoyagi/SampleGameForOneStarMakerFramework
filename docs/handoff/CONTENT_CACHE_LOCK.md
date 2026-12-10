@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C を終えた。阻害の指摘なし（§7）。独立レビューの結果を待つ）
+- status: `B`（独立レビューの阻害の指摘 1 件（§8）で差し戻した。C' の指摘による差し戻しの 1 巡目）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
 - implementation head commit: `175ec058`
@@ -18,11 +18,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C は完了した（§7。阻害の指摘なし）。並行の独立レビューが記録された後、その所見と §7 を突き合わせ、どちらにも未解決の阻害の指摘が無ければ検証の工程（判定 C）。HANDOFF の読む範囲は既定（判定 C は §0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
-  - 次の作業: 独立レビューに阻害の指摘があれば B へ戻す（その時は §7 の後続の入力も B が読んでよい）。無ければ判定 C が、GO 候補 head（今は `175ec058`）で、§2.3 の AC の test の限定 run、§2.7 の誤った実装の patch の run、T3 の正式な取得を行う（T3 の動作確認の観測は B 以外の session が implementation head で取ったので、GO 候補 head が同じなら判定の入力にしてよい）。
-  - 必要な権限: 発見 C・独立レビューは読むだけ。判定 C は Unity の batch の process の起動と、[実機の検証の scenario](../../tools/Harness/README.md#実機の検証の-scenario) の基盤の検証の checkout。
-  - 停止規則: 阻害の指摘は B へ戻す（発見 C の巡に数える）。T3 の B の process の置き場（§6 の「動作確認」の移し方）は、判定 C が基盤の拡張を要すると読めば、新しい事実の分類で扱う（受け入れ条件の観測は変えない）。
-  - 引き渡さないもの: 独立レビューに発見 C の所見を渡さない。
+  - 次の Phase・役割: Phase B（差し戻しの修正。C' の指摘による 1 巡目）。HANDOFF の読む範囲は §0〜§8（§7 の後続の入力も読んでよい）。§1.4 と §5.1 は経緯で、読まなくてよい。
+  - 次の作業: §8 の独立レビューの阻害の指摘 1 を直す。指摘の採否と直し方は B が決め、決定と理由を §6 に書く。凍結した A1-1 (c) は公開の段の lease の待ちで取消を見ると定め、AC6 は取消の切れ目の後始末を求める。13 章の「最後の読みの後の取消は見ない」の既存の test とは、実際に待っている間だけ取消を見る形で両立しうる（B が code で確かめる）。両立しない時は `phases-and-handoff.md` の「新しい事実の分類」で扱い、凍結条件を B の判断で変えない。修正には、取消を見る経路を赤にする test を足し、触った所の T1 を流す。出口で新しい implementation head を固定し、§6 に修正を書き、引継ぎ票を「独立レビュー（修正差分の確認）と発見 C（修正差分の確認）」へ更新する。
+  - 必要な権限: Unity の Editor（compile の確かめ）と、触った所の Unity の test の実行（`pwsh tools/run-tests.ps1 -Filter ...`）。
+  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」と「新しい事実の分類」。C' の指摘による差し戻しの上限は 3 巡（`phase-c.md`）。T3 の B の process の置き場（§6 の「動作確認」の移し方）は、判定 C が基盤の拡張を要すると読めば、新しい事実の分類で扱う（受け入れ条件の観測は変えない）。
+  - 引き渡さないもの: 独立レビューの担当に発見 C の所見（§7）を渡さない。
   - 進行の条件（Phase B から全回帰ゲートまで共通）: 各担当は進行役が CLI の非対話の session で起こす。owner は応答できないので、確認を求めずに停止規則で決め、止まる時は理由を最終メッセージに書いて終える。他の担当を起こさない。担当は自分の worktree で commit までを行い、push と PR の状態ブロックの更新は進行役が行う。
   - 引き継ぐ commit: この票を含む commit（実値は起動の指示と PR の状態ブロックで渡す）。
 
@@ -483,7 +483,12 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 未実施、証拠の監査 未実施
+- 状態（工程ごと）: 独立レビュー 完了（1 巡目、阻害の指摘 1 件で差し戻し）、証拠の監査 未実施
+- 独立レビュー 1 巡目（2026-12-11、対象 implementation head `175ec058`）:
+  - 担当・独立性: Codex CLI（gpt-5.6-luna、reasoning effort high、`--sandbox workspace-write`）。B・発見 C（どちらも Anthropic）と別系列。新しい session。入力は進行役が worktree の外に作った blind の packet だけ（凍結した revision 1 の HANDOFF（`b9340ba0`）、`3b25c546` の §6 と §2.7、HANDOFF を除く `86dd4cb0..175ec058` の完全 diff、head の関係する code・test・13 章・`AGENTS.md`、T1 の run の記録、規則）。発見 C の所見・PR・git の履歴は渡していない。test は実行していない。全文は PR のコメント。
+  - **阻害の指摘 1: 公開の段の lease の待ちが取消を見ない。** 違反: 凍結した A1-1 (c)（読みの lease が取れない時は「lock の外で A1-3 の上限まで取消を見て待ち」）、AC6 の取消の切れ目、I6。証拠: `ContentInstaller.cs:429-461`（`Publish(..., CancellationToken.None)`、`PauseAsync(CancellationToken.None)`）、§6 の B の記録。順序: 新しい identity の install が転送と全 hash を終える → 同じ revision 名の削除の lease が公開の段の読みの lease を拒む → 呼び手が取り消す → 待ちは取消を見ず、lease が上限内に返れば公開して `Installed`、返らなければ `Busy`（`Canceled` で片付けない）。
+  - 後続の入力（違反根拠なし）: 13 章の「最後の読みの後は取消を見ない」と A1-1 の関係の明文化、`ContentInstaller` の規模、T1 の XML の root が driver 専用の skip で `Passed` でないこと、同じ identity の合流での `transport.json` の重複の読みが S3 の「1 回」に入るか。
+  - 突き合わせ（進行役、両方の記録の後）: 発見 C（§7）は同じ箇所を後続の入力の 3 として読んだ（修理の合流の取消）が、A1-1 (c) の lease の待ちの取消は違反として挙げていない。独立レビューの指摘は凍結条件の文言に照らして違反根拠を持つので、阻害として B へ戻す。
 
 ## 9. Phase D
 
