@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C の NO-GO（§7 の J-1）を受けた差し戻し 2 巡目の修正を終え、発見 C の修正差分の確認待ち）
+- status: `C`（差し戻し 2 巡目の修正差分を発見 C が確かめ、J-1 は閉じた。判定 C の取り直し（実行）待ち）
 - branch: `claude/s4-3c-4-verify-cost`
 - implementation base commit: `4e2bcfbf`（`develop` の head、2026-12-10。PR #257 のマージ）
 - implementation head commit: `93898d47fadb4fefde84c186fccf51af66852059`
@@ -19,16 +19,16 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。task `content-cache-verify-cost` に判定 C の生の結果の bundle（judge-1。限定 run・patch の run 23・T3）を `evidence stage` で置き、別 process の fetch で確かめた。取得案内は main checkout の git 管理外の取得案内の置き場にある（引渡し先: 進行役・次の判定 C・証拠の監査・Phase D の owner。file 名は判断担当の最終メッセージで渡す）
 - C' blind bundle の取得案内・状態: 未生成（判定 C が NO-GO で、証拠の監査はこの head で始めない。GO の判定 C の入力から作る）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の発見 C（修正差分の確認。判定 C の J-1 を受けた差し戻し 2 巡目）。
-  - 次の作業: 前の implementation head `55d28ce7` から `93898d47` までの修正差分（`ContentCacheBudgetTests.cs` の test の case 2 つと、§5 の AC6 の行の書き換え）が J-1 を閉じるかを確かめ、§7 に書く。新しい阻害が無ければ票を判定 C（実行）へ書き換える。判定 C は §7 の判定 C の「取り直しの見込み」と §6 の「差し戻し 2 巡目の修正」を入力に、[限定 run と patch の run の再利用](../../.agents/skills/osm-workflow/references/flow.md#限定-run-と-patch-の-run-の再利用) の点検で範囲を決める。
-  - 読む範囲: §0、§2.2 の I5、§2.3 の AC6、§2.5 の A1-4、§5 の AC6 の行と P10・P12・P13、§6 の「差し戻し 2 巡目の修正」、§7 の判定 C。
-  - 必要な権限: なし（Unity は流さない）。
-  - 停止規則: 修正が AC6 の意味（4 つの記録の状態で `Inspect().BudgetBytes` と同じ値）を変えていると読んだら、阻害として B へ戻す。
-  - 出口: 確認の記録 commit を切り、票を判定 C（実行）へ書き換える。
+  - 次の Phase・役割: Phase C の判定 C（実行）。差し戻し 2 巡目の後の取り直し。
+  - 次の作業: §7 の「発見 C の修正差分の確認（差し戻し 2 巡目）」の点検のとおり、GO 候補 head（implementation head `93898d47`。引き継ぐ commit の checkout で流す）で次の 4 run を 1 本ずつ取る。(1) 限定 run（§5 の表の AC1〜AC7 の test 全て、patch なし。filter の形は §7 の「判定 C（実行）」の限定 run と同じ）、(2) P10・P12・P13 の patch の run（名指しの test の限定 filter）。patch の file は judge-1 の `TestResults/s4-3c-4-judge/patches/P10.patch`・`P12.patch`・`P13.patch` の同じ bytes を使う（発見 C の記録の時点で HEAD に `git apply --check` が通った。通らなければ流さずに止め、理由を書いて終える）。他の 20 の patch の run と T3 は流さない（judge-1 を再利用。可否は判断担当が確定する）。patch はこの checkout に当てて流し、run ごとに外して `git status --short` が空に戻る事を確かめる（commit しない）。`OverlayFromLocalEditsR8Tests` を filter で名指さない（§6）。生の結果（XML・`step.json`・見張りの summary・停止の記録、使った patch の写し、使ったコマンドの一覧）を git の外の `TestResults/s4-3c-4-judge-2/` に置き、HANDOFF には実行の事実（run ごとの filter・head・`step.json` の status・件数・名指しの test の結果）だけを §7 の新しい「判定 C（実行）（取り直し）」に書いて記録 commit を切る。合否・GO / NO-GO は書かない。票を判断担当へ書き換える。
+  - 読む範囲: §0、§5（AC の表、誤った実装の patch の表、全回帰ゲートの前までの実行条件）、§6 の T1 の `OverlayFromLocalEditsR8Tests` の注意、§7 の「判定 C（実行）」（filter・コマンドの形と記録の形）と「発見 C の修正差分の確認（差し戻し 2 巡目）」の取り直しの点検。
+  - 必要な権限: Unity の batch の run（sandbox 外。`tools/Harness/watch-unity-run.ps1` 越し）。
+  - 停止規則: 終了 stall は `tools/Harness/README.md` の停止規則に従う。patch が当たらない、compile error が出る、限定 run の集合が XML に揃わない時は、流し直しで埋めずに事実を書いて終える。
+  - 出口: 実行の記録 commit を切り、票を判定 C（判断）へ書き換える。
   - 引き渡さないもの: 発見 C・判定 C の所見を証拠の監査へ渡さない（C' は所定の blind 入力だけを読む）。
   - 判定 C の担当の分け方（進行役が決めた。別の session で、実行担当が先、判断担当が後）:
-    - **実行担当**（判定 C の実行）: §5 の言明から P1〜P23 の patch の file を書き、(1) 限定 run（patch なし）、(2) patch ごとの限定 run、(3) T3 の測定 1・2 を、GO 候補 head で 1 回ずつ取る。patch はこの checkout に当てて流し、run ごとに外して `git status --short` が空に戻る事を確かめる（commit しない）。Unity の batch の run と T3 の窓のある Editor は重ねない。生の結果（XML・`step.json`・見張りの summary・停止の記録、patch の file、T3 の C# と結果の file、使ったコマンドの一覧）を git の外の `TestResults/s4-3c-4-judge/` に置き、HANDOFF には実行の事実（run ごとの filter・head・`step.json` の status・件数）だけを §7 の「判定 C（実行）」に書いて記録 commit を切る。合否・GO / NO-GO は書かない。票を判断担当へ書き換える。
-    - **判断担当**（判定 C の判断）: patch が §5 の言明どおりか（誤りを 1 つだけ入れているか）を patch の file で確かめ、生の結果を §2.3 の AC と §5 の表で照合して GO / NO-GO を §7 の判定 C に書く。evidence bundle と C' の blind bundle を `review-evidence.md` と `tools/Artifacts/README.md` の規則で作って stage し、取得案内を所定の置き場に書く。票を証拠の監査へ書き換えて記録 commit を切る。実行の取り直しが要れば、自分で流さず理由を書いて終える（進行役が実行担当を起こす）。
+    - **実行担当**（判定 C の実行）: 上の「次の作業」。
+    - **判断担当**（判定 C の判断）: 取り直しの 4 run の生の結果を §2.3 の AC と §5 の表で照合し、[限定 run と patch の run の再利用](../../.agents/skills/osm-workflow/references/flow.md#限定-run-と-patch-の-run-の再利用) の記録の形で patch ごとの再利用の表（P1〜P23、run を取った head、扱い、理由）と T3 の再利用の理由を確定して、GO / NO-GO を §7 に書く。evidence bundle（取り直した run。再利用した run は judge-1 のまま参照する）と C' の blind bundle を `review-evidence.md` と `tools/Artifacts/README.md` の規則で作って stage し、取得案内を所定の置き場に書く。票を証拠の監査へ書き換えて記録 commit を切る。実行の取り直しが要れば、自分で流さず理由を書いて終える（進行役が実行担当を起こす）。
 - 進行役の運用（Phase B から全回帰ゲートまで、全ての担当に当てる）:
   - owner は途中で答えられない。担当は確認や承認を求めて待たない。止まるのは停止規則と、人間に返す判断（osm-workflow の SKILL の「人間に返す判断」）に当たった時だけで、その時は理由を最終メッセージに書いて終える。
   - 担当は他の担当・session を起こさない（担当の中の subagent は使ってよい）。
@@ -551,6 +551,28 @@
 - 差し戻しの後の判定 C の取り直しの見込み（次の判断担当が [限定 run と patch の run の再利用](../../.agents/skills/osm-workflow/references/flow.md#限定-run-と-patch-の-run-の再利用) の点検で決める。ここでは決めない）: 直しが `ContentCacheBudgetTests.cs` の test だけなら、限定 run 1 回、AC6 の行の patch（点検 4。P10・P12・P13）の取り直し、他の patch は点検 1〜3 を見て再利用、T3 は製品の code が変わらなければ入力に届かない。
 - evidence bundle: 判定 C の生の結果（限定 run・patch の run 23・T3。206 file と、0 byte の 26 file を載せた file の一覧、base..implementation head の差分）を `evidence stage` で置き、別 process の fetch で読み戻した（judge-1。§0 の取得案内）。差し戻しの後の判定 C が再利用する run の「元の evidence bundle」になる。C' の blind bundle は作っていない（NO-GO なので証拠の監査はこの head で始めない。最終の判定 C の入力から作る）。
 - B と発見 C の差し戻しの巡: これを受けた修正は判定 C の NO-GO による差し戻しで、B-1 の 1 巡目に続く 2 巡目に数える（上限 4 巡）。
+
+### 発見 C の修正差分の確認（2026-12-10、差し戻し 2 巡目、head `93898d47`）
+
+- 種別・入力: 発見 C（修正差分の確認。J-1 を受けた差し戻し 2 巡目）。前の implementation head `55d28ce7` から `93898d47` までの修正差分（引き継ぐ commit `7d279ef3`）。evidence bundle・stage は使っていない（judge-1 の patch の file だけを、取り直しの点検のために読んだ）。
+- 開始の照合: 渡された SHA と HEAD は一致し、作業ツリーは clean。implementation head `93898d47` は HEAD の祖先で、そこから HEAD までの差分は HANDOFF だけ。PR #259 の状態ブロックの `引き継ぐ commit`（`7d279ef3`）・implementation base / head（`4e2bcfbf` / `93898d47`）も一致した。PR の timeline に、独立レビューの全文の後の新しいレビュー・コメントは無かった。
+- 担当: Anthropic の Claude Opus 5.5。新しい session（B・判定 C の実行と判断・前の発見 C の session とは別。subagent は使っていない）。J-1 を挙げたのは判定 C の判断担当で、修正差分の確認は票のとおり発見 C の工程で行った。実装と同じ系列なので、共通の盲点がありうる。
+- 読んだ範囲: §0、§2.2 の I5、§2.3 の AC6、§2.5 の A1-4、§5 の AC6 の行と P10・P12・P13、§6 の「差し戻し 2 巡目の修正」、§7 の判定 C。修正差分の全て（`ContentCacheBudgetTests.cs` の +6 行、§5 の AC6 の行）。答え分けの判断のために、`ReadBudget`・`ReadRetentionUnsafe`・`ReadControlRecord`・`ContentCacheDamage.ClassifyRecord`・`ContentRetentionRecords.BudgetContentValid`・`ContentDeliveryFiles.ReadJson` の予算の記録の欄の検査と、judge-1 の `P10.patch` を読んだ。
+- 実行した確認（Unity は流していない）: `pwsh tools/contract-audit.ps1` は違反なし。
+- J-1: **閉じた（読みで確かめた。P10 の run は判定 C が取る）。**
+  - 足した 2 case は、どちらも `ReadJson` の欄の検査（`version` と `bytes` が在る）を通って値に読める確定した破損の記録である。`{"version":1,"bytes":0}` は `BudgetContentValid` の偽（`bytes > 0` でない）、`{"version":0,"bytes":5}` は `ClassifyRecord` の版 1 未満で、どちらも `Confirmed`。`ReadControlRecord` は `Valid` でない時に値を null にするので、head の `ReadBudget` と `Inspect().BudgetBytes` はどちらも null（期待値と一致。§6 の T1 で 7 case が `Passed`）。
+  - P10（judge-1 の `P10.patch`）は判定が `Confirmed` の時に記録を読み直して `bytes` を返すので、2 case で 0 と 5 を返し、`Is.EqualTo(null)` が落ちる。読み直しの `ReadJson` は欄が揃っているので投げず、patch の catch の null に逃げない。
+- AC6 の意味を変えていない事: 足したのは「壊れた」（確定した破損）の fixture 2 つで、期待値は I5 のとおり null、`Inspect().BudgetBytes` との一致の assert もそのまま。既存の 5 case（JSON として読めない `broken` を含む）は残っている。test の名前と他の AC6 の test は変わらない。
+- 新しい阻害の指摘: なし。
+- 後続スライスの入力: 前回の 2 件のまま（足す物なし）。
+- 判定 C の取り直しの点検（[限定 run と patch の run の再利用](../../.agents/skills/osm-workflow/references/flow.md#限定-run-と-patch-の-run-の再利用) の 4 点。機械で決まる所を確かめた。表の確定と記録は判定 C の判断担当）:
+  - `D` = `git diff --name-only f0dbb341 HEAD -- . ':!docs'`（judge-1 の全 run を取った head から）は `unity/Assets/OneStarMaker/Tests/BuildContent/Distribution/ContentCacheBudgetTests.cs` の 1 file だけ（numstat 6 / 0）。製品の file は無い（手順 4 は「test の側の file だけ」の場合）。
+  - 点検 1: P1〜P23 の patch が触る file はどれも `D` に無い。23 の patch は全て HEAD で `git apply --check` が通る（同じ bytes のまま流せる）。
+  - 点検 2: `D` の file が定義する名指しの test は P10（`ReadBudget_EqualsInspectBudgetInEveryRecordState`）と P12（`ReadBudget_DoesNotWalkInstalled`）。削除 0 で、追加の行は全て P10 の test の method（属性と switch）の中なので、変わったのは P10 の名指しの test だけ。
+  - 点検 3: `D` の file が宣言する型は test class の `ContentCacheBudgetTests` だけで、他の test の基底・SetUp・共有の helper ではない。runner とその入力、`Packages/`、`ProjectSettings/` は `D` に無い。
+  - 点検 4: J-1 は AC6 を違反根拠に挙げるので、AC6 の行の patch（P10・P12・P13）は取り直す。
+  - したがって取り直すのは、限定 run（§5 の表の全 test、patch なし）1 run と、P10・P12・P13 の patch の run。他の 20 の patch（P1〜P9、P11、P14〜P23）は点検 1〜4 を満たし、`D` が test の側だけなので再利用（元の head `f0dbb341`、judge-1）。T3 は、製品の code も T3 の C#・手順も変わっていないので入力に届かず、再利用（judge-1）。
+- 結論: 差し戻しの修正は収束した。発見 C に未解決の阻害の指摘は無い。独立レビューは阻害の指摘を出していない（§8）ので、判定 C の取り直しへ進む。
 
 ### 全回帰ゲート
 
