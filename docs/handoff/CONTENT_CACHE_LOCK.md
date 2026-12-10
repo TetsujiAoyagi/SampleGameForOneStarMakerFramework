@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（レビューの工程を終えた。発見 C・独立レビューとも未解決の阻害の指摘なし（§7・§8）。判定 C の準備から）
+- status: `C`（レビューの工程を終えた。発見 C・独立レビューとも未解決の阻害の指摘なし（§7・§8）。判定 C の準備を終えた（§7）。判定 C の実行から）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
 - implementation head commit: `491fbe6a`
@@ -18,9 +18,9 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の判断担当（準備）。この後、判定 C の実行担当（別の session）、判定 C の判断担当（判断。実行担当と別の session）の順に起こす。HANDOFF の読む範囲は既定（§0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
-  - 次の作業（準備）: GO 候補 head `491fbe6a` で、§5 の判定必須テストを実行担当がそのまま流せる形にする。(1) §2.3 の AC の test の完全名（§2.7 の表）から限定 run の filter を作る。(2) §2.7 の誤った実装の表の各行を、言明から patch の file に書く（1 行 1 patch、行を減らさない）。patch ごとに当てる file、名指しの test、その限定 filter を表にする。各 patch が `491fbe6a` に `git apply --check` で当たることを確かめる（compile と run は実行担当）。(3) T3（AC14）の手順は §5 と §6 の「動作確認」の経路（B の process は `unity/` の写しから起こす移し方を含む）で、実行担当が流すコマンドとして書く。これらを実行指示書として、worktree の外の evidence の置き場（`review-evidence.md` に従う）に固定し、所在を §7 に書く。製品の code と test は変えない。Unity の run はしない。
-  - 次の作業（実行）: 実行指示書のコマンドだけを流し、生の結果（XML、`step.json`、log、T3 の record）を evidence の置き場に置く。patch は 1 run に 1 本で、run の後に worktree を `491fbe6a` の tree に戻したことを確かめる。合否と GO / NO-GO は書かない。既知の失敗（content build の `Directory.Move` の access denied、`-nographics` の VFX の Inconclusive、XML の後の Unity の終了 stall）は生のまま記録する。
+  - 次の Phase・役割: 判定 C の実行担当。この後、判定 C の判断担当（判断。実行担当と別の session）を起こす。HANDOFF の読む範囲は既定（§0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
+  - 入力: 判定 C の実行指示書（§7 の「判定 C の準備」。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-prep-guide.md`）。fetch した写しの `INSTRUCTIONS.md` が手順の正本。
+  - 次の作業（実行）: 実行指示書のコマンドだけを流し（順は限定 run → T3 → patch の run）、生の結果（XML、`step.json`、log、T3 の record）を evidence の置き場に置く。patch は 1 run に 1 本で、run の後に worktree を `491fbe6a` の tree に戻したことを確かめる。合否と GO / NO-GO は書かない。既知の失敗（content build の `Directory.Move` の access denied、`-nographics` の VFX の Inconclusive、XML の後の Unity の終了 stall）は生のまま記録する。
   - 次の作業（判断）: 実行担当の生の結果を、凍結条件（§2.3・§2.7・§5）と照合して GO / NO-GO を §7 に書き、evidence bundle と C' の blind bundle の取得案内を §0 に書く。動作確認の T3 の観測（§6、B 以外の session が `175ec058` で取った）は、GO 候補 head が変わったので判定の入力にしない（判定 C の実行担当が `491fbe6a` で取る）。
   - 必要な権限: 準備と判断は読むことと evidence の置き場への保存。実行は Unity の batch の process の起動と [実機の検証の scenario](../../tools/Harness/README.md#実機の検証の-scenario) の基盤の検証の checkout。
   - 停止規則: 判定必須テストの失敗は判断担当が NO-GO として B へ戻す（既知の失敗の受容は `flow.md` の条件で判断担当が決める）。T3 の B の process の置き場は、判断担当が基盤の拡張を要すると読めば、新しい事実の分類で扱う（受け入れ条件の観測は変えない）。§5 の死の case の前提が外れた時は Phase A へ戻す。
@@ -495,6 +495,16 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 - **阻害の指摘: なし。** 取消を見る点は、実際に待ちへ入る時（`waiter` が `Expired` でない時）だけに足された。待たずに公開できた時、公開の区間、final が現れた時の再利用は今どおり取消を見ないので、13 章の「最後の点の後の取消は `Acquired`」とその既存の test には届かない。Distribution 以外の test で削除の lease を持つ物（`Editor/Build/Units`・`ContentUnits`・SampleGame の build の test）は lease の有無を確かめて直ぐ返す probe で、公開の段の待ちの間に取り消す case は無いと読んだ（B の T1 の範囲の理由と同じ）。13 章の「公開の lease」「取消」の例外の書き方は code と一致する。
 - 後続の入力: 新しい物は無い。§7 の発見 C の後続の入力の 3（final が現れた後の再利用・修理の経路の `CancellationToken.None`）は、この修正の範囲の外のまま残る。
 - 判定 C への注記（patch の run の再利用の点検の材料。判断は判定 C）: `D` の製品の file は `ContentInstaller.cs`（公開の待ちの 1 行）と `ContentOriginGuard.cs`（注記だけ。code は同じ）、test の側は `ContentCacheConcurrencyTests.Failures.cs`（新しい test method の追加だけ。削除の行 0）。
+
+### 判定 C の準備（2026-12-11）
+
+- 担当・独立性: 判定 C の判断担当（準備）。B・動作確認・発見 C・独立レビューと別の新しい session（Anthropic、Claude Opus 5.5。発見 C・B と同じ系列で、共通の盲点がありうる）。入力は §0〜§8 と GO 候補 head `491fbe6a` の code・test。引き継いだ commit `454b7b36`（`491fbe6a` からの差分は HANDOFF だけ）と PR の状態ブロックを照合した。Unity の run はしていない。製品の code と test は変えていない。
+- 実行指示書: repo の外に固定した（evidence stage・local、task `s4-3c-5`、66 file。別 process の fetch（status passed）で `MANIFEST.sha256` の 65 件の hash の一致を確かめた）。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-prep-guide.md`。中身:
+  - 限定 run: §2.3 の後の AC の test の完全名の一覧（展開して 90 件、`expected-names.txt`）を全て含む 1 本の filter（`limited-filter.txt`。`ContentCacheConcurrencyTests` の AC の接頭辞、`ContentStagingReservationTests`、SampleGame の 2 class の `AC10_`）。filter が 90 件の名前の全てに当たることを確かめた。
+  - 誤った実装の patch: §2.7 の表の 52 行（表の行を数えた値）を 1 行 1 patch（`P01`〜`P52`、表の行の順）。各 patch は言明の誤りを 1 つだけ製品の code に入れ、`誤った実装 Pnn:` の注記を持つ。言明に「または」が在る行は、どちらを入れたかを注記に書いた。patch ごとの当てる file・名指しの test（§2.7 の右の列の AC の test）・限定 filter（その AC の test に絞る）は `patch-table.md` と `patch-runs.json`。52 本とも `491fbe6a` の tree（working tree と index）と `454b7b36` の worktree に `git apply --check` で当たる。当てる file は製品の Distribution の 10 file、`RevisionProcessLease.cs`、SampleGame の host の 2 file で、test は変えない。
+  - patch の run: `run-patches.ps1` が 1 run に 1 本を当て、限定 filter で `watch-unity-run.ps1` を 1 回流し、外して tree が `491fbe6a` と同じ（`docs/handoff` を除く）ことを確かめる。偽の見張りで当てる・外す・filter の受け渡しを確かめた（3 本）。
+  - T3（AC14）: 動作確認の driver と probe（同じ bytes、`491fbe6a` に当たる）を §5 の経路のまま使う。driver の変更は基盤の module を読む checkout を引数にしたことだけ（差分を同じ置き場に入れた）。B と後の短い process は、同じ checkout の 2 つ目の batch が起動しなければ Warm が作る `unity/` の写しから起こす（driver が選ぶ）。
+- 判定必須のうち未実行: 全部（限定 run、patch の run 52、T3）。実行担当が流す。
 
 ### 全回帰ゲート
 
