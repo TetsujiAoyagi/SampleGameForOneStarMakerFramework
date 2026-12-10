@@ -144,7 +144,12 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                             throw new ContentDeliveryException(ContentDeliveryFailureCode.IntegrityMismatch,
                                 "Installed content contains a reparse point.", new ContentReparsePointException(item.FullName));
                         if ((attributes & FileAttributes.Directory) != 0) pending.Push((DirectoryInfo)item);
-                        else files.Add(Path.GetRelativePath(contentRoot, item.FullName).Replace('\\', '/'));
+                        // 大小文字を区別する directory（WSL や fsutil の setCaseSensitiveInfo で作れ、管理者権限は要らない）では、
+                        // 列挙が a.bin と A.bin の両方を返す。集合に潰すと manifest に無い方の bytes が数えられずに検証を通るので、
+                        // 同じ path を 2 度見たら file の集合の不一致として拒む（大小文字を区別しない volume では起きない）。
+                        else if (!files.Add(Path.GetRelativePath(contentRoot, item.FullName).Replace('\\', '/')))
+                            throw new ContentDeliveryException(ContentDeliveryFailureCode.IntegrityMismatch,
+                                "Installed file set differs from the manifest.");
                     }
                 }
             }

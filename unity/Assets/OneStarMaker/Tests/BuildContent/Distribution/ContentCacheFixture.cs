@@ -103,6 +103,16 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             if (exit != 0) Assert.Ignore("file symlink needs Developer Mode or the symlink privilege");
         }
 
+        /// <summary>
+        /// 空の directory を大小文字を区別する directory にする（NTFS の per-directory の属性。管理者権限は要らない）。
+        /// 作れない環境（NTFS でない、OS が対応しない）では test を Ignore にする。
+        /// </summary>
+        internal void CaseSensitive(string directory)
+        {
+            var exit = Run("fsutil.exe", "file setCaseSensitiveInfo \"" + directory + "\" enable");
+            if (exit != 0) Assert.Ignore("a case-sensitive directory could not be made here (fsutil setCaseSensitiveInfo failed)");
+        }
+
         internal ContentAcquisitionRequest Request(string revision, long budget = 1024 * 1024,
             ContentAcquisitionIntent intent = ContentAcquisitionIntent.Demand)
         {

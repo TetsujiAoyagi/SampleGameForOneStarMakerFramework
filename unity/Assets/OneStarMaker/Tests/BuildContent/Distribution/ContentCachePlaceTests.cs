@@ -243,6 +243,30 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.DoesNotThrow(() => _f.VerifyEntry("rcase"));
         }
 
+        // AC4・I1（発見 C の B-1）: 大小文字を区別する directory の上で、manifest の file の隣に大小文字だけ違う file（manifest に無い
+        // bytes）が在る entry は、列挙が同じ path（大小文字を区別しない）を 2 度返すので、file の集合の不一致で検証に落ちる。
+        [Test]
+        public async Task CaseOnlyDuplicateFile_FailsVerifyTree()
+        {
+            _f.PublishFiles("rdup", new[] { ("payload.bin", Bytes(150, 8)) });
+            var acquired = await _f.AcquireAsync("rdup");
+            Assert.That(acquired.State, Is.EqualTo(ContentAcquisitionState.Acquired), acquired.Reason);
+            var content = Path.Combine(_f.Entry("rdup"), "content");
+            // 属性は空の directory に付けてから file を移し、名前を content に戻す（名前を変えても属性は残る）。
+            var sensitive = content + ".case";
+            Directory.CreateDirectory(sensitive);
+            _f.CaseSensitive(sensitive);
+            File.Move(Path.Combine(content, "payload.bin"), Path.Combine(sensitive, "payload.bin"));
+            Directory.Delete(content);
+            Directory.Move(sensitive, content);
+            Assert.DoesNotThrow(() => _f.VerifyEntry("rdup"), "前提: manifest どおりの中身なら、大小文字を区別する directory でも通る");
+            File.WriteAllBytes(Path.Combine(content, "PAYLOAD.BIN"), Bytes(150, 9));
+            Assert.That(Directory.GetFiles(content).Length, Is.EqualTo(2), "前提: 大小文字だけ違う 2 つの file が並ぶ");
+
+            var error = Assert.Throws<ContentDeliveryException>(() => _f.VerifyEntry("rdup"));
+            Assert.That(error!.Code, Is.EqualTo(ContentDeliveryFailureCode.IntegrityMismatch), error.ToString());
+        }
+
         // AC5: 正常な cache（入れ子・空の directory を含む）の使用量は、item ごとに属性と大きさを問い直す歩き方の合計と bytes まで一致する。
         [Test]
         public async Task Measure_EqualsTheItemByItemWalk()
