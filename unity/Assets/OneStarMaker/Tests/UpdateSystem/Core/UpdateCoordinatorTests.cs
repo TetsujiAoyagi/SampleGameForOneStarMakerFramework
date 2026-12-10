@@ -1,10 +1,12 @@
 #nullable enable
 
 using System;
+using System.Text.RegularExpressions;
 using NUnit.Framework;
 using OneStarMaker.Foundation.UpdateSystem;
 using OneStarMaker.Foundation.UpdateSystem.Configuration;
 using OneStarMaker.Foundation.UpdateSystem.World;
+using UnityEngine.TestTools;
 
 namespace OneStarMaker.Tests.UpdateSystem
 {
@@ -24,7 +26,9 @@ namespace OneStarMaker.Tests.UpdateSystem
     /// ActivatePendingRegistrations / ApplyStructuralChanges を跨いで初めて反映される。
     /// </description></item>
     /// <item><description>
-    /// 例外伝播 — Element が投げた例外は握り潰さずフレームを中断して伝播し、
+    /// 例外 — managed Element の Update / LateUpdate の例外はその Element だけを止めてログに出し、
+    /// 同じフレームの他の Element と後の Layer を続ける（AGENTS.md の常時契約）。
+    /// start と native backend と mainThread apply の例外は伝播し、
     /// それでも registry と native state を壊れた状態で残さない。
     /// </description></item>
     /// <item><description>
@@ -357,7 +361,7 @@ namespace OneStarMaker.Tests.UpdateSystem
         }
 
         [Test]
-        public void RunUpdate_update例外はフレームを中断して伝播し次フレームで再開する()
+        public void RunUpdate_update例外はそのElementだけを止めログに出し同じフレームの他Elementは走る()
         {
             var survivor = new RecordingElement();
             var failing = new RecordingElement
@@ -369,17 +373,19 @@ namespace OneStarMaker.Tests.UpdateSystem
             _coordinator.RegisterElement("Gameplay", survivor, executionOrder: 20);
             _coordinator.ActivatePendingRegistrations();
 
-            Assert.Throws<InvalidOperationException>(() => _coordinator.RunUpdate(1f, 1f));
+            LogAssert.Expect(UnityEngine.LogType.Error, new Regex("update failed"));
+            Assert.DoesNotThrow(() => _coordinator.RunUpdate(1f, 1f));
+            Assert.AreEqual(1, survivor.Events.FindAll(e => e == "update").Count, "同じフレームで後続の Element が走る");
 
             failing.OnUpdateAction = null;
             _coordinator.RunUpdate(1f, 1f);
 
             Assert.AreEqual(2, failing.Events.FindAll(e => e == "update").Count);
-            Assert.AreEqual(1, survivor.Events.FindAll(e => e == "update").Count);
+            Assert.AreEqual(2, survivor.Events.FindAll(e => e == "update").Count);
         }
 
         [Test]
-        public void RunLateUpdate_lateUpdate例外はフレームを中断して伝播し次フレームで再開する()
+        public void RunLateUpdate_lateUpdate例外はそのElementだけを止めログに出し同じフレームの他Elementは走る()
         {
             var survivor = new RecordingElement();
             var failing = new RecordingElement
@@ -391,13 +397,64 @@ namespace OneStarMaker.Tests.UpdateSystem
             _coordinator.RegisterElement("Gameplay", survivor, executionOrder: 20);
             _coordinator.ActivatePendingRegistrations();
 
-            Assert.Throws<InvalidOperationException>(() => _coordinator.RunLateUpdate(1f, 1f));
+            LogAssert.Expect(UnityEngine.LogType.Error, new Regex("late update failed"));
+            Assert.DoesNotThrow(() => _coordinator.RunLateUpdate(1f, 1f));
+            Assert.AreEqual(1, survivor.Events.FindAll(e => e == "late-update").Count, "同じフレームで後続の Element が走る");
 
             failing.OnLateUpdateAction = null;
             _coordinator.RunLateUpdate(1f, 1f);
 
             Assert.AreEqual(2, failing.Events.FindAll(e => e == "late-update").Count);
-            Assert.AreEqual(1, survivor.Events.FindAll(e => e == "late-update").Count);
+            Assert.AreEqual(2, survivor.Events.FindAll(e => e == "late-update").Count);
+        }
+
+        [Test]
+        public void RunUpdate_前のLayerのElementが投げても後のLayerは同じフレームで走る()
+        {
+            var failing = new RecordingElement
+            {
+                OnUpdateAction = _ => throw new InvalidOperationException("early layer failed")
+            };
+            var later = new RecordingElement();
+
+            _coordinator.RegisterElement("Early", failing, layerOrder: 10);
+            _coordinator.RegisterElement("Later", later, layerOrder: 20);
+            _coordinator.ActivatePendingRegistrations();
+
+            LogAssert.Expect(UnityEngine.LogType.Error, new Regex("early layer failed"));
+            _coordinator.RunUpdate(1f, 1f);
+
+            CollectionAssert.AreEqual(new[] { "start", "update" }, later.Events);
+        }
+
+        [Test]
+        public void ApplyStructuralChanges_投げたフレームに要求した登録解除も適用され次フレームから走らない()
+        {
+            var survivor = new RecordingElement();
+            var failing = new RecordingElement();
+            failing.OnUpdateAction = _ =>
+            {
+                // 投げる前に自分の登録解除を要求する Element。例外でフレームの末尾が飛ばされると解除が持ち越される。
+                Assert.That(_coordinator.TryGetHandle(failing, out var handle), Is.True);
+                _coordinator.RequestUnregister(handle);
+                throw new InvalidOperationException("update failed after unregister");
+            };
+
+            _coordinator.RegisterElement("Gameplay", failing, executionOrder: 10);
+            _coordinator.RegisterElement("Gameplay", survivor, executionOrder: 20);
+            _coordinator.ActivatePendingRegistrations();
+
+            LogAssert.Expect(UnityEngine.LogType.Error, new Regex("update failed after unregister"));
+            _coordinator.RunUpdate(1f, 1f);
+            _coordinator.RunLateUpdate(1f, 1f);
+            _coordinator.ApplyMainThreadChanges();
+            Assert.AreEqual(1, _coordinator.ApplyStructuralChanges());
+
+            _coordinator.RunUpdate(1f, 1f);
+
+            Assert.AreEqual(1, failing.Events.FindAll(e => e == "update").Count, "解除後は走らない");
+            Assert.AreEqual(2, survivor.Events.FindAll(e => e == "update").Count);
+            Assert.That(_coordinator.TryGetHandle(failing, out _), Is.False, "registry からも外れる");
         }
 
         [Test]
