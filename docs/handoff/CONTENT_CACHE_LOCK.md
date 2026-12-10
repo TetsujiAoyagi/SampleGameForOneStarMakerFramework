@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（Phase B の実装を終えた。動作確認の前）
+- status: `B`（Phase B の実装と動作確認を終えた。発見 C と独立レビューの前）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
 - implementation head commit: `175ec058`
@@ -18,11 +18,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の動作確認の担当。HANDOFF の読む範囲は既定（§0〜§6）。§1.4 と §5.1 は経緯で、読まなくてよい。
-  - 次の作業: §5 の T3（AC14、正常の case と死の case）を implementation head で 1 回軽く流し、未知の操作経路の疎通（2 つの Unity の batch の process を同じ checkout で起こせるか、§5 の「未知の操作経路の疎通結果」）と、record の観測と合否の値を §6 に書き足す。疎通しない時は §5 の移し方（2 つの検証の checkout）を試し、それも成り立たなければ AC14 を「未確認」として理由を書く。製品の code は変えない（動作確認で製品の欠陥を見つけたら、直さずに §6 に書いて止める）。終わったら引継ぎ票を判定 C の担当へ更新する。
-  - 必要な権限: Unity の batch の process の起動（`AGENTS.md` の Unity Editor の運用と Harness README の停止規則に従う）と、[実機の検証の scenario](../../tools/Harness/README.md#実機の検証の-scenario) の基盤の検証の checkout。
-  - 停止規則: §5 の死の case の前提が別の process で成り立たなければ（A を終わらせた後も生存が「生きている」、または A が生きている間に「死んでいる」）、新しい事実として Phase A へ戻す。設計の判断を増やさない（`phases-and-handoff.md` の「新しい事実の分類」）。
-  - 引き渡さないもの: なし。
+  - 次の Phase・役割: レビューの工程（発見 C = 構造・契約のレビューと、その所見を渡さない独立レビュー）。HANDOFF の読む範囲は既定（発見 C は §0〜§8、独立レビューは所定の blind 入力だけ）。§1.4 と §5.1 は経緯で、読まなくてよい。
+  - 次の作業: implementation head の完全 diff を読む。動作確認（§6 の「動作確認」）は T3 の 1 回を取り、検証経路の期待との差は無かった。判定 C は、レビューが収束した後に T3 の正式な取得と誤った実装の patch の run を行う（T3 の動作確認の観測は B 以外の session が implementation head で取ったので、GO 候補 head が同じなら判定の入力にしてよい）。
+  - 必要な権限: 発見 C・独立レビューは読むだけ。判定 C は Unity の batch の process の起動と、[実機の検証の scenario](../../tools/Harness/README.md#実機の検証の-scenario) の基盤の検証の checkout。
+  - 停止規則: 阻害の指摘は B へ戻す（発見 C の巡に数える）。T3 の B の process の置き場（§6 の「動作確認」の移し方）は、判定 C が基盤の拡張を要すると読めば、新しい事実の分類で扱う（受け入れ条件の観測は変えない）。
+  - 引き渡さないもの: 独立レビューに発見 C の所見を渡さない。
   - 進行の条件（Phase B から全回帰ゲートまで共通）: 各担当は進行役が CLI の非対話の session で起こす。owner は応答できないので、確認を求めずに停止規則で決め、止まる時は理由を最終メッセージに書いて終える。他の担当を起こさない。担当は自分の worktree で commit までを行い、push と PR の状態ブロックの更新は進行役が行う。
   - 引き継ぐ commit: この票を含む commit（実値は起動の指示と PR の状態ブロックで渡す）。
 
@@ -347,7 +347,7 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
   - 観測と合否: B の 3 つの操作の結果（成功、`Busy` でない、B の install が `Installed`）、B の `Inspect` の `Reservations` に A の予約が 1 件、A の結果が `Installed`、最後の `Inspect` の `Reservations` が空・staging が 0。どれも record の値の検査で、画像は使わない。
   - 死の case（同じ checkout・同じ fixture・同じ driver の signal を使う。cache root は正常の case と別の空の一時 directory にして、同じ revision が既に installed で転送に入らない事を避ける）: A をもう 1 度、予約と staging を作って転送の途中で止め、A が「読みの前で待っている」の印を書いた事（転送に入った事）を signal で確かめる。B（短い process）が `Inspect` で A の予約（生存が「生きている」）を記録し、片付けを 1 回行って A の 3 つの物が残ることを記録して終わる。driver が A を `Stop-Process -Force` で終わらせ、process の終了を確かめる。次の短い process が片付けを 1 回行い、A の 3 つの物が消えたこと（`Inspect` の `Reservations` が空、staging の guid が無い）を記録し、同じ identity の install が `Installed` になることを記録する。生存の判定が「生きている」「死んでいる」以外（判定できない）になった時は、その値を記録し、死と読まない。前提が別の process で成り立たなければ（A を終わらせた後も生存が「生きている」、または A が生きている間に「死んでいる」）、判定 C は NO-GO ではなく新しい事実として Phase A へ戻す。
   - 対象版・保存証拠・受け渡し: GO 候補 head。record（JSON の行）、両方の process の log、`step.json` を evidence bundle に入れる。
-- 未知の操作経路の疎通結果: 未確認。初回確認は Phase C（B の動作確認で 1 回）。2 つの Unity の batch の process を同じ checkout で起こす形は、Unity の project の lock（`Temp/UnityLockfile`）で 2 つ目が起動できない可能性がある。不成立の時は、同じ revision の 2 つの検証の checkout（基盤が用意する）で A・B を別の checkout から起こす形へ移す（cache root は同じ一時 directory を渡す）。それも成り立たない時は AC14 を「未確認」で判定 C に渡し、owner に返す（AI が取れない証拠を暗黙の人間作業にしない）。
+- 未知の操作経路の疎通結果: 動作確認（2026-12-10、§6）で確かめた。同じ checkout の 2 つ目の Unity の batch は起動しない（終了コード 1）。B を同じ commit の patch を当てた project の写しから起こす形で成り立った。以下は凍結時の記述。未確認。初回確認は Phase C（B の動作確認で 1 回）。2 つの Unity の batch の process を同じ checkout で起こす形は、Unity の project の lock（`Temp/UnityLockfile`）で 2 つ目が起動できない可能性がある。不成立の時は、同じ revision の 2 つの検証の checkout（基盤が用意する）で A・B を別の checkout から起こす形へ移す（cache root は同じ一時 directory を渡す）。それも成り立たない時は AC14 を「未確認」で判定 C に渡し、owner に返す（AI が取れない証拠を暗黙の人間作業にしない）。
 - 人間の判断が必要な条件: なし。
 - 高コスト証拠: なし（T3 は数分の batch。不可逆の操作は無い）。
 - 残る危険（性能の保証ではない）: lock の待ちの上限 10 秒と、短い区間の長さ（片付けと走査は cache の file の数に比例する。S4-3c-4 の実測で 128 entry・32,768 file の `Evict(long.MaxValue)` が約 1.2 秒。隔離の区間は 1 つの entry の物理の削除の長さ）。main thread の呼び手は最大で上限まで待つ。HTTP の取得元と大きい cache の値は測っていない。
@@ -453,7 +453,13 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 - **13 章:** A1-12 の範囲（transaction の段落・予約・合流・公開の lease・使用量と予算・入るかの確認・片付けの段 (1)・使用量の書き手・隔離・修理・`Clear`・`Verify`・cache root の path・まだ保証しないことの lock の行）に加え、同じ事実の古い書き方が残って code と食い違う 3 か所を直した: 「取得元と取得」の「呼べる thread」（同時の 2 つの取得は `ArrivalFailure` → 合流・並行）と「転送の間の cache の lock」（install の全体で lock → 区間と lease、`AcquireHeldAsync`）、「保持で保証しないこと」の選択の根までの窓（host の保持で閉じた。宣言が書けなかった時は守らない）。
 - **機械検査:** `contract-audit` errors 0・warnings 0、`docs-audit` errors 0（warnings 4 は既存の HANDOFF の harvest の催促）、新規・編集の `.cs` は全て `#nullable enable`。
 - **証拠の場所（この PC の scratchpad、commit しない）:** 反例の run `run-b0-ac9-ac12`、最後の T1 `run-b6-t1`（`watch-summary.json`・`results.xml`）。止めた run（`run-b2-t1` の deadlock、`run-b4-t1` の timeout の連鎖の途中）と観測の run `run-b5-observe` は切り分けに使った。
-- **残り:** T3（AC14）は動作確認の担当が 1 回流す（§5）。全 EditMode 回帰は流していない。
+- **残り:** 全 EditMode 回帰は流していない。
+- **動作確認（2026-12-10、B の session と別の session、対象 implementation head `175ec058`）:** §5 の T3（AC14）を正常の case と死の case で 1 回ずつ流した。検証経路の期待との差は **無い**。未実施の条件は **なし**。合否は書かない（判定 C）。
+  - 経路: 基盤の scenario `t3lock`（RunId `t3-r1`、検証用の checkout `osm-v/t3lock-A`、`pwsh` から起動）。driver と probe は製品に残さない: probe（`CacheLockT3Probe`、`SampleGame.DependOnAll.Editor.Verification`）は patch で当て、case の終わりに基盤が戻した（5 case とも `restore` の `gitStatusSame`・`headSame`・`indexClean` が真、隔離 0、driver の exit 0）。A の取得元は spring-full の installed の revision（253 file、6,671,509 bytes）の写しを読み、最初の content の file（`content/044a2c5c….cf`）の読みの前に印を書いて signal の file を待つ。
+  - **疎通:** A が読みの前で待つ間に、同じ checkout で B の batch を起こすと、Unity は project の path を受けた直後に終了コード 1 で終わった（約 0.5 秒、log に lock の文言は無い。record は書かれない）。§5 の移し方の「2 つの検証の checkout」は、基盤が case ごとに 1 つの checkout を使い、case の helper の終了を case の終わりで待つので、別の checkout の process を同時に置けない。代わりに、patch を当てた同じ commit の `unity/` の写し（Library を含む、Temp・Logs を除く）を run の外部 root に置き、B と後の短い process をそこから起こした。A は検証用の checkout から起こした。cache root は両方に同じ一時 directory を渡した。
+  - **正常の case:** B の `Inspect` は成功（45〜52 ms）、`Reservations` に A の予約が 1 件（spring-full の同じ revision、7,040,097 bytes、`isLive` 真）。B の合成の content（`t3-synthetic-0001`）の install は `Installed`（187 ms）。B の `Evict(10 GiB)` は成功（`Busy` でない）で、結果は A の staging の 1 件の `DeferredBusy`（`A live install owns this reservation`）。どれも A が待っている間（A の印から signal まで約 113 秒）。signal の後の A の結果は `Installed`、A の process は終了コード 0。最後の短い process の片付け（`Evict(long.MaxValue)`）は削除 0、`Inspect` の `Reservations` は空・`ReservedBytes` 0・entry 2、staging は空。
+  - **死の case**（別の空の cache root）: A の印の後、B（短い process）の `Inspect` に A の予約 1 件（`isLive` 真）。片付けの前後とも staging に A の 3 つ（`<guid>.lock`・`<guid>.reservation.json`・`<guid>/`）が在り、片付けは `DeferredBusy`。driver が A を `Stop-Process -Force` で終わらせ、CIM で 1.2 秒後に居ないことを確かめた（基盤の記録は終了コード -1、`forced` 偽 = 基盤ではなく driver が止めた）。次の短い process の前の staging は `<guid>.reservation.json` と `<guid>/` で、生存の file は消えていた。片付けは同じ guid の 2 件を `Deleted`、その後の `Inspect` の `Reservations` は空・staging は空、同じ identity の install は `Installed`（766 ms）。生存の判定が「判定できない」になった観測は無い（前提は別の process で成り立った）。
+  - 証拠（この PC、commit しない）: run の root `TestResults/scenario/t3lock/t3-r1`（`driver.jsonl`、`base/<case>/1/` の A・B・短い process の Unity の log、`evidence/<case>/1/` の record の JSON、`driver-src/` に driver と patch）。`step.json` は無い（`run-tests.ps1` を使わない batch の経路）。
 
 ## 7. Phase C
 
