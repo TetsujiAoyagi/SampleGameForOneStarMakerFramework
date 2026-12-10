@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（Phase B の実装を終えた。動作確認と、発見 C・独立レビューの待ち）
+- status: `C`（Phase B の実装と動作確認を終えた。発見 C・独立レビューの待ち）
 - branch: `claude/s4-3c-4-verify-cost`
 - implementation base commit: `4e2bcfbf`（`develop` の head、2026-12-10。PR #257 のマージ）
-- implementation head commit: この票を含む commit
+- implementation head commit: `fac5107e`
 - A3 凍結記録: owner（root）が 2026-12-10 に凍結した。対象は revision 1（外部計画レビュー 2 巡目を反映した commit `b1240966` の本文。この凍結の記録だけを足した commit が凍結版）。根拠: 外部計画レビュー 2 巡目（PR #259）の「残る P1 1 件を閉じた後の A3 凍結を推奨」と、その対応の後に凍結するという owner の会話での指示（「その対応終わったら凍結しよ」）。§2.7 の D-4 には owner の個別の答えが無いまま凍結した。計画はどちらの答えでも変わらず、既定（使うたびの全 hash のまま）で進む。D-4 は owner の答えを待つ事項として残す（このスライスを止めない）
 - risk: `high`（検証していない bytes を使わない、という契約の実装そのもの（hash の計算）と、置き場の外を辿らない・使用量を物理の bytes で数える、という削除の安全の実装（木の走査）を書き換える。公開 API を 1 つ足す）
 - owner: root（依頼者）
@@ -19,10 +19,10 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 動作確認（Phase B の後。実装の担当以外）。その後に発見 C と独立レビュー（risk `high` なので両方。互いの所見を渡さない）。
-  - 次の作業: §5 の「動作確認（Phase B の後）」のとおり、T3 と同じ手順を 1 回軽く流す（値の合否は見ず、`DONE` まで走る事と `Entries.Count` を見る）。結果を §6 の後ろに足して commit する。発見 C は §6 の「B 適応」の 2 点（増分の handle の作り直しを遅らせた形、`VerifyTree` の列挙の後の消失が判定できないになる窓）と、§4 の「対象外を維持する方法」（`ContentAcquisition.cs` は変えていない）を diff で確かめる。
-  - 読む範囲: 動作確認は既定（§0・§5・§6）。発見 C は既定（§0〜§8）。
-  - 必要な権限: Unity の Editor（`tools/unity-editor.cmd` の `eval`）。全回帰は流さない（全回帰ゲートで 1 回）。
+  - 次の Phase・役割: 発見 C と独立レビュー（risk `high` なので両方。互いの所見を渡さない）。動作確認は済んだ（§6 の「動作確認（Phase B の後）」。未実施は なし）。
+  - 次の作業: 発見 C は §6 の「B 適応」の 2 点（増分の handle の作り直しを遅らせた形、`VerifyTree` の列挙の後の消失が判定できないになる窓）と、§4 の「対象外を維持する方法」（`ContentAcquisition.cs` は変えていない）を diff で確かめる。独立レビューは C' の所定の blind 入力で行う。
+  - 読む範囲: 発見 C は既定（§0〜§8）。
+  - 必要な権限: 発見 C・独立レビューは読むだけ（Unity を要しない）。全回帰は流さない（全回帰ゲートで 1 回）。
   - 停止規則: 判定 C の限定 run と全回帰で `OverlayFromLocalEditsR8Tests` を filter で名指さない（§6 の T1。`[Explicit]` の手の手順の test が走る）。D-4（指紋の照合）は owner の答えを待つ事項のままで、このスライスを止めない。
   - 引き渡さないもの: 独立レビューに発見 C の所見を渡さない。
 - 進行役の運用（Phase B から全回帰ゲートまで、全ての担当に当てる）:
@@ -399,6 +399,18 @@
   - Unity は XML の完成の後に既知の終了 stall になり、見張りが停止規則のとおり止めた（`forcedStop` 真、`stopConfirmed` 真、`runnerExitedAfterStop` 真、`stall-note.json` あり）。強制で止めた run なので、この T1 は成功の証拠にしない（判定 C の限定 run が受け入れ条件の証拠）。証拠はこの PC の `TestResults/s4-3c-4-b-t1/`（git の外。push しない）。
 - 実行していない物: T3（判定 C の担当）、誤った実装の patch の run（判定 C）、全回帰（全回帰ゲート）、Player（A1-2 で対象外）。
 - 未解決の指摘: なし。
+
+### 動作確認（Phase B の後）
+
+- 実行: 2026-12-10、B の session とは別の新しい session（実装の担当以外）。対象 head `fac5107e`（main checkout、branch `claude/s4-3c-4-verify-cost`）。Editor 6000.6.9f1（閉じていたので `unity open` で起動し、測定の後に未保存の変更（Dirty の Scene・`Assets/` の asset）が 0 である事を確かめて `EditorApplication.Exit(0)` で閉じた。process と `unity/Temp/UnityLockfile` の消滅を確かめた）。`git status --short` は前後とも空。
+- 手順: §5 の T3 と同じ。`tools/unity-editor.cmd eval` で background thread を起こす C# を送り、`"started"` が返った。結果の file に `DONE` が出た（`ERR` なし）。測定 2 の一時 directory（`%TEMP%` の下）は削除した（`cleanup ok`）。
+- 生の観測:
+  - 実装の選択の観測 `ContentSha256.Selected` は、測定の前（この Editor の起動の後で、まだ hash していない時点）に `Unselected`。
+  - 測定 1: 指定の revision（`spring-full/20261124T012454079Z-acf9b18d0b714e9b8ab84e2eefad2c0d`、`content` の下 253 file、6,671,508 bytes）が在った。warm の後、`InstalledRevisionVerifier.VerifyInsideLease` 5 回の ms は 282、235、226、240、272。
+  - 測定 2: 128 entry（各 8 directory × 32 file × 1 KiB）の `Inspect()` 3 回は 769、723、722 ms で、3 回とも `Entries.Count` 128、`UsageComplete` 真、`CorruptPaths` 0 件。`Evict(long.MaxValue)` 3 回は 1,239、1,203、1,201 ms で、結果は 3 回とも 0 件。
+- 検証経路の期待との差: なし（`DONE` まで走り、`Entries.Count` は 128）。値の合否は見ていない（判定 C）。
+- 未実施: なし。
+- 証拠: 送った C# の全文と結果の file はこの PC の `TestResults/s4-3c-4-opcheck/`（git の外。push しない）。
 
 ## 7. Phase C
 
