@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（判定 C が NO-GO。AC6 の test の fixture の追加（§7 の J-1）の差し戻し待ち）
+- status: `C`（判定 C の NO-GO（§7 の J-1）を受けた差し戻し 2 巡目の修正を終え、発見 C の修正差分の確認待ち）
 - branch: `claude/s4-3c-4-verify-cost`
 - implementation base commit: `4e2bcfbf`（`develop` の head、2026-12-10。PR #257 のマージ）
-- implementation head commit: `55d28ce782d7961a68dcd48a8f17f568a7ff6f42`
+- implementation head commit: `93898d47fadb4fefde84c186fccf51af66852059`
 - A3 凍結記録: owner（root）が 2026-12-10 に凍結した。対象は revision 1（外部計画レビュー 2 巡目を反映した commit `b1240966` の本文。この凍結の記録だけを足した commit が凍結版）。根拠: 外部計画レビュー 2 巡目（PR #259）の「残る P1 1 件を閉じた後の A3 凍結を推奨」と、その対応の後に凍結するという owner の会話での指示（「その対応終わったら凍結しよ」）。§2.7 の D-4 には owner の個別の答えが無いまま凍結した。計画はどちらの答えでも変わらず、既定（使うたびの全 hash のまま）で進む。D-4 は owner の答えを待つ事項として残す（このスライスを止めない）
 - risk: `high`（検証していない bytes を使わない、という契約の実装そのもの（hash の計算）と、置き場の外を辿らない・使用量を物理の bytes で数える、という削除の安全の実装（木の走査）を書き換える。公開 API を 1 つ足す）
 - owner: root（依頼者）
@@ -19,12 +19,12 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。task `content-cache-verify-cost` に判定 C の生の結果の bundle（judge-1。限定 run・patch の run 23・T3）を `evidence stage` で置き、別 process の fetch で確かめた。取得案内は main checkout の git 管理外の取得案内の置き場にある（引渡し先: 進行役・次の判定 C・証拠の監査・Phase D の owner。file 名は判断担当の最終メッセージで渡す）
 - C' blind bundle の取得案内・状態: 未生成（判定 C が NO-GO で、証拠の監査はこの head で始めない。GO の判定 C の入力から作る）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（差し戻し 2 巡目の修正。判定 C の NO-GO の阻害 J-1）。
-  - 次の作業: §7 の判定 C の J-1 の直しの方向のとおり、`D.ContentCacheBudgetTests.ReadBudget_EqualsInspectBudgetInEveryRecordState` に値を持つ確定した破損の記録の case を足す（期待値 null）。製品の code が null を返さなければ製品も直す。T1 は `ContentCacheBudgetTests` と `ContentRetentionHostTests` の範囲で流し、§6 に「差し戻し 2 巡目の修正」として書く（§5 の表の名前を変えたら同じ commit で更新）。誤った実装の patch の run（P10 ほか）は取らない（判定 C）。
-  - 読む範囲: §0、§2.2 の I5、§2.3 の AC6、§2.5 の A1-4、§5 の AC6 の行と P10・P12・P13、§6、§7 の判定 C。
-  - 必要な権限: Unity（T1 を `tools/Harness/watch-unity-run.ps1` 越しに流す）。資格情報は要らない。
-  - 停止規則: 直しが AC6 の意味（4 つの記録の状態で `Inspect().BudgetBytes` と同じ値）を変える必要があると分かったら、直さずに理由を書いて Phase A へ返す。
-  - 出口: 修正 commit と記録 commit を切り、implementation head を修正 commit に更新して、票を発見 C の修正差分の確認へ書き換える。その後の判定 C は §7 の判定 C の「取り直しの見込み」を入力に、再利用の点検で範囲を決める。
+  - 次の Phase・役割: Phase C の発見 C（修正差分の確認。判定 C の J-1 を受けた差し戻し 2 巡目）。
+  - 次の作業: 前の implementation head `55d28ce7` から `93898d47` までの修正差分（`ContentCacheBudgetTests.cs` の test の case 2 つと、§5 の AC6 の行の書き換え）が J-1 を閉じるかを確かめ、§7 に書く。新しい阻害が無ければ票を判定 C（実行）へ書き換える。判定 C は §7 の判定 C の「取り直しの見込み」と §6 の「差し戻し 2 巡目の修正」を入力に、[限定 run と patch の run の再利用](../../.agents/skills/osm-workflow/references/flow.md#限定-run-と-patch-の-run-の再利用) の点検で範囲を決める。
+  - 読む範囲: §0、§2.2 の I5、§2.3 の AC6、§2.5 の A1-4、§5 の AC6 の行と P10・P12・P13、§6 の「差し戻し 2 巡目の修正」、§7 の判定 C。
+  - 必要な権限: なし（Unity は流さない）。
+  - 停止規則: 修正が AC6 の意味（4 つの記録の状態で `Inspect().BudgetBytes` と同じ値）を変えていると読んだら、阻害として B へ戻す。
+  - 出口: 確認の記録 commit を切り、票を判定 C（実行）へ書き換える。
   - 引き渡さないもの: 発見 C・判定 C の所見を証拠の監査へ渡さない（C' は所定の blind 入力だけを読む）。
   - 判定 C の担当の分け方（進行役が決めた。別の session で、実行担当が先、判断担当が後）:
     - **実行担当**（判定 C の実行）: §5 の言明から P1〜P23 の patch の file を書き、(1) 限定 run（patch なし）、(2) patch ごとの限定 run、(3) T3 の測定 1・2 を、GO 候補 head で 1 回ずつ取る。patch はこの checkout に当てて流し、run ごとに外して `git status --short` が空に戻る事を確かめる（commit しない）。Unity の batch の run と T3 の窓のある Editor は重ねない。生の結果（XML・`step.json`・見張りの summary・停止の記録、patch の file、T3 の C# と結果の file、使ったコマンドの一覧）を git の外の `TestResults/s4-3c-4-judge/` に置き、HANDOFF には実行の事実（run ごとの filter・head・`step.json` の status・件数）だけを §7 の「判定 C（実行）」に書いて記録 commit を切る。合否・GO / NO-GO は書かない。票を判断担当へ書き換える。
@@ -414,6 +414,17 @@
 - T1（`tools/Harness/watch-unity-run.ps1` 越し、2026-12-10、修正の commit と同じ内容の tree）: filter は `OneStarMaker\.Tests\.BuildContent\.Distribution\.(ContentCachePlaceTests|ContentCacheSweepTests|ContentCacheRepairTests)\.`。結果: step `passed`・exit 0、total 97、passed 97、failed 0、skipped 0、inconclusive 0、compile error 0、Unity は自然終了（`forcedStop` 偽）、test の実行は約 2 分。足した test は Ignore にならずに走り `Passed`（この PC では属性を付けられた）。証拠はこの PC の `TestResults/s4-3c-4-b2-t1/`（git の外。push しない）。判定 C の証拠ではない。
 - 誤った実装の patch（P23）の run は取っていない（判定 C）。動作確認は流し直していない（直しは列挙の 1 か所の分岐で、T3 の操作・観測の経路と値を変えない）。
 - 未解決の指摘: なし。§7 の後続スライスの入力（manifest が `a.bin`、disk が `A.bin` だけの entry）は実装していない。
+
+### 差し戻し 2 巡目の修正（2026-12-10、修正の commit `93898d47`）
+
+- 対象: §7 の判定 C の阻害の指摘 J-1（AC6 の test が、確定した破損の記録の値を返す実装（P10）を赤にしない）。B 適応として直した（AC6 と I5 の意味は変えていない。Phase A へは返さない）。
+- 修正: test だけ。`D.ContentCacheBudgetTests.ReadBudget_EqualsInspectBudgetInEveryRecordState` に、値を持つ確定した破損の記録の case を 2 つ足した（期待値 null）。`brokenZeroBytes` は `{"version":1,"bytes":0}`（`ContentRetentionRecords.BudgetContentValid` の偽）、`brokenVersionZero` は `{"version":0,"bytes":5}`（`ContentCacheDamage.ClassifyRecord` の版が 1 未満）。既存の `broken`（JSON として読めない）は残した。§5 の AC6 の行の case の説明を同じ commit で書き換えた（test の名前は変えていない）。
+- 製品の code は変えていない: `ReadBudget` は `ReadBudgetFile().Value?.bytes` で、`ReadControlRecord` は分類が `Valid` でない時に値を null にする（`ContentCacheStore.Retention.cs:376`〜`377`）。足した 2 case は head で `Passed`（下の T1）。
+- P10 との対応（読みで確かめた。patch の run は取っていない）: 判定 C の P10 は確定した破損の時に記録を読み直して `bytes` を返すので、足した 2 case では 0 と 5 を返し、期待値 null と食い違う。
+- 機械検査: `pwsh tools/contract-audit.ps1` は errors 0・warnings 0（検査 1〜9）。
+- T1（`tools/Harness/watch-unity-run.ps1` 越し、2026-12-10、修正の commit と同じ内容の tree）: filter は `OneStarMaker\.Tests\.BuildContent\.Distribution\.ContentCacheBudgetTests\.|SampleGame\.Tests\.Editor\.Build\.ContentRetentionHostTests\.`。結果: step `passed`・exit 0、total 37、passed 37、failed 0、skipped 0、inconclusive 0、compile error 0、Unity は自然終了（`forcedStop` 偽）、所要 約 1 分 15 秒。`ReadBudget_EqualsInspectBudgetInEveryRecordState` の 7 case が全て `Passed`。証拠はこの PC の `TestResults/s4-3c-4-b3-t1/`（git の外。push しない）。判定 C の証拠ではない。
+- 実行していない物: 誤った実装の patch の run（P10 ほか。判定 C）、T3（製品の code を変えていないので入力に届かない。判断は判定 C）、動作確認（同じ理由で流し直していない）。
+- 未解決の指摘: なし。
 
 ### 動作確認（Phase B の後）
 
