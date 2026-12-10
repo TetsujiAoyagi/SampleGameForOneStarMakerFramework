@@ -26,6 +26,9 @@
   - 停止規則: 限定 filter と全回帰で `OverlayFromLocalEditsR8Tests` を名指さない（§6 の T1 の注記）。表の test が XML に在って `Passed` である事を見て、Skipped（`Assert.Ignore`。native の口が null の時の AC1〜AC3、属性を付けられない環境の `CaseOnlyDuplicateFile_FailsVerifyTree`）を通過と読まない。D-4 は owner の答えを待つ事項のままで、このスライスを止めない。
   - 出口: §7 に判定 C を書き、票を証拠の監査（C' の後半）へ書き換えて記録 commit を切る（implementation head 欄は SHA のまま変えない）。
   - 引き渡さないもの: 発見 C・判定 C の所見を証拠の監査へ渡さない（C' は所定の blind 入力だけを読む）。
+  - 判定 C の担当の分け方（進行役が決めた。別の session で、実行担当が先、判断担当が後）:
+    - **実行担当**（判定 C の実行）: §5 の言明から P1〜P23 の patch の file を書き、(1) 限定 run（patch なし）、(2) patch ごとの限定 run、(3) T3 の測定 1・2 を、GO 候補 head で 1 回ずつ取る。patch はこの checkout に当てて流し、run ごとに外して `git status --short` が空に戻る事を確かめる（commit しない）。Unity の batch の run と T3 の窓のある Editor は重ねない。生の結果（XML・`step.json`・見張りの summary・停止の記録、patch の file、T3 の C# と結果の file、使ったコマンドの一覧）を git の外の `TestResults/s4-3c-4-judge/` に置き、HANDOFF には実行の事実（run ごとの filter・head・`step.json` の status・件数）だけを §7 の「判定 C（実行）」に書いて記録 commit を切る。合否・GO / NO-GO は書かない。票を判断担当へ書き換える。
+    - **判断担当**（判定 C の判断）: patch が §5 の言明どおりか（誤りを 1 つだけ入れているか）を patch の file で確かめ、生の結果を §2.3 の AC と §5 の表で照合して GO / NO-GO を §7 の判定 C に書く。evidence bundle と C' の blind bundle を `review-evidence.md` と `tools/Artifacts/README.md` の規則で作って stage し、取得案内を所定の置き場に書く。票を証拠の監査へ書き換えて記録 commit を切る。実行の取り直しが要れば、自分で流さず理由を書いて終える（進行役が実行担当を起こす）。
 - 進行役の運用（Phase B から全回帰ゲートまで、全ての担当に当てる）:
   - owner は途中で答えられない。担当は確認や承認を求めて待たない。止まるのは停止規則と、人間に返す判断（osm-workflow の SKILL の「人間に返す判断」）に当たった時だけで、その時は理由を最終メッセージに書いて終える。
   - 担当は他の担当・session を起こさない（担当の中の subagent は使ってよい）。
