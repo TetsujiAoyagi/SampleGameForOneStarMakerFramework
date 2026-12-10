@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案（A2 の 3 件を反映）。外部計画レビューの待ち。未凍結）
+- status: `A`（A3 統合案。A2 の 3 件と外部計画レビュー 1 巡目（PR #259、対象 `79bc8a0c`）を反映した。外部計画レビュー 2 巡目の待ち。未凍結）
 - branch: `claude/s4-3c-4-verify-cost`
 - implementation base commit: `4e2bcfbf`（`develop` の head、2026-12-10。PR #257 のマージ）
 - implementation head commit: `未固定`
@@ -20,7 +20,7 @@
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: Phase A の主担当（外部計画レビューの反映）。その後 owner の凍結（A3）。
-  - 次の作業: Draft PR の外部計画レビューの指摘を §5.1 の A3 の採否と同じ基準で採否し、本文を直す。§2.7 の D-4 の owner の答えを §2.7 に記録する。
+  - 次の作業: 外部計画レビュー 2 巡目（前巡の指摘の解消と修正差分）の指摘を §5.1 の採否と同じ基準で採否し、本文を直す。§2.7 の D-4 の owner の答えを §2.7 に記録する。
   - 必要な権限: Phase A の文書の変更には無い。
   - 停止規則: 人間の凍結（A3）の前に Phase B へ進まない。使うたびの全 hash を省く形（指紋の照合）をこのスライスに入れない（§2.7 の D-4。owner が採ると答えても、このスライスではなく後続の行にする）。lock の範囲を変えない。13 章の契約は計画の段階で書き換えず、実装と一緒に変える。
   - 引き渡さないもの: なし。
@@ -73,6 +73,8 @@
   file 1 つあたり約 0.45 ms で、entry の数ではなく file の数に比例する。同じ 128 entry の installed（33,024 file）を、製品の歩き方（`Directory.GetFileSystemEntries` の後に item ごとに `File.GetAttributes`、file ごとに `new FileInfo(path).Length`）で歩くと 6,567〜7,147 ms、`DirectoryInfo.GetFileSystemInfos()` が返す item の `Attributes` と `Length`（列挙の時に OS が返す値）を使うと 258〜281 ms で、file 数と bytes の合計は一致した。名前だけの列挙は 165〜180 ms。**走査の待ちのほぼ全ては、item ごとに属性と大きさを OS に問い直す呼び出しである。**
   - **実測 4（cold と置き場）。** OS の file cache を空にする手段（管理者権限か再起動）を使っていないので、cold は測っていない。1 回だけ、まだ読まれていなかった D:（SATA の HDD）の上の entry を 4 KiB ずつ読むのに 3,731 ms かかった（2 回目以降は約 105 ms）。cache root の既定の置き場の在る C:（NVMe の SSD）に同じ entry を写した warm の値は、open と close 69〜103 ms、読むだけ 81〜89 ms、製品の hash 582〜597 ms で、D: の warm と変わらなかった。
   - **上位の計画の読みとの差。** 上位の計画 §2.4 の (2) は「1H が 5 MB で 645 ms かかる理由は未測定」とし、§3.5 は費用を回数（同じ entry を何度 hash するか）の問題として、余地を指紋の照合（検証を省く形）に置いた。実測では、warm の 1H の待ちの大半は hash の実装の定数で、木の走査の待ちのほぼ全ては属性の問い直しである。どちらも保証を変えずに減らせる。指紋の照合が保証を変えずには得られない利得は、cold で file の bytes を disk から読む時間（実測 4 の HDD の 1 回）だけになる。
+  - **実測 5（列挙の値の時点）。** Editor の Mono で、directory を `DirectoryInfo.GetFileSystemInfos()` で列挙した後、値を読む前に file を 1 つ消し、別の file に 50 bytes 足した。消した file の item は `Attributes = Archive`・`Length = 100`（列挙の時の値）、足した file は `Length = 100`（足す前の値）を返した。**列挙の値は列挙の時点の写しで、読む時に OS へ問い直さない**（遅延で読む実装の `(FileAttributes)(-1)` は現れない）。
+  - **測っていない事。** 実の Play の経路での全 hash の回数と bytes（上の回数は code を読んで数えた値）、確保 1 回と Play 1 回の lock を握る区間の内訳、cold の値（実測 4）。このスライスの判断はこれらに依らない（回数も lock も変えない）。後続の判断（§2.7 の D-4、§2.4）にこれらを使うなら、その時に測る。
 - UC ごとの利用者の入力: なし（このスライスは利用者の入力を増やさず、変えない。公開の口 `ReadBudget` は host の作者が呼べるが、呼ぶ必要は無い（今の `Inspect().BudgetBytes` と同じ値を返す））。
 
 ## 2. 意思決定と受け入れ境界
@@ -99,8 +101,9 @@
   - hash の失敗の時の呼び手ごとの扱い（今のまま。このスライスで変えない）: 検証の経路（`VerifyTree`、`ReadVerifiedManifest`、`ClassifyInstalledUnsafe`）は判定できないの失敗。`ContentCacheStore.Units.cs:151` は「記録なし」として飲み込む。`ContentUnitIndexSearch.cs:95` は try の外で、検索から例外がそのまま出る。`ContentOriginGuard` は受信の失敗。
 - **I3 置き場の外を辿らない。** 木の走査（`VerifyTree` の列挙、`Measure`）は、今どおり reparse point の先へ進まない。`VerifyTree` は content の中の reparse point を見つけたら失敗し、`Measure` はその link 自身を 0 と数えて先を数えない。
   - 崩しうる経路: 列挙の値の属性に reparse point の印が入らない runtime（Mono の `FileSystemInfo` が列挙の値を持たず、後で問い直す・問い直さずに既定の値を返す）。directory の junction と file の symlink の両方。`SearchOption.AllDirectories` や `EnumerateFileSystemInfos` の再帰の指定で、junction の先へ進む。
-- **I4 使用量は物理の bytes で数え、測れない部分を 0 と数えない。** `Measure` と `MeasureManagedUsage` は今どおりの bytes を返し、列挙・属性・大きさの読みが失敗した部分木は数えずに `Complete` を偽にする（S4-3c-3 の I6 の前提）。
-  - 崩しうる経路: 今は item ごとの `GetAttributes` の失敗を item ごとに捕まえる（`ContentCacheStore.Sweep.cs:468`・`:473`）。列挙の値に移ると失敗する単位が directory の列挙になる。列挙の値の `Length` が古い（列挙の後に書き換わった file）。値を遅延で読む実装では、列挙の後に消えた item の `Attributes` が `(FileAttributes)(-1)`（全ての bit が立ち、reparse point と読まれる）になり、その item を 0 と数えて `Complete` を真のまま返す。directory の `Length` を足す。
+- **I4 使用量は物理の bytes で数え、測れない部分を 0 と数えない。** `Measure` と `MeasureManagedUsage` は今どおりの bytes を返し、列挙・属性・大きさの読みが失敗した部分木は数えずに `Complete` を偽にする（S4-3c-3 の I6 の前提。13 章「使用量」）。
+  - **測る時点の境界（外部計画レビュー 1 巡目の P1-1 で明示した）。** 値は directory の列挙の時点の写しである（実測 5）。列挙の後の変更（消えた file、伸びた file）は、その回の値に入らない。今の歩き方も item ごとの読みの時点の写しで、読みの後の変更は入らない（今との違いは、列挙と読みの間の窓が無くなること。その窓で消えた item を今は `Complete` の偽にしていたが、これは競りの結果で、13 章の契約が約束する検出ではない）。cache の中を書く製品の操作は全て transaction lock の中で走り、走査も同じ lock の中で走るので、協調する書き手との間でこの窓は生じない。lock の外の書き手（別の製品でない process、手の操作）との競りは、13 章が今も保証していない範囲（「まだ保証しないこと」の別の process との競り）のままで、このスライスは広げも狭めもしない。この境界を 13 章の「使用量」に書く。
+  - 崩しうる経路: 今は item ごとの `GetAttributes` の失敗を item ごとに捕まえる（`ContentCacheStore.Sweep.cs:468`・`:473`）。列挙の値に移ると失敗する単位が directory の列挙になる。列挙の値の `Length` が古い（列挙の後に書き換わった file）。directory の `Length` を足す。
 - **I5 予算の照合の答えを変えない。** host の予算の照合（`ContentRetentionHost` の `RecordedBudget`）は、今の `Inspect().BudgetBytes` と同じ値（記録が無い・読めない・別の版・確定した破損なら null、正常なら値）を返し、lock が取れない時は今どおり投げる（`Busy` を null にしない。null は host が設定の値で記録を作る合図になる。`ContentRetentionHost.cs:135`）。
 - **I6 検証の回数・位置と lock を変えない。** 全 hash は今の全ての経路で今の回数だけ、今の lease・lock の中で走る（`ContentSourceAdvisor` の重複だけが 2H から 1H になる）。digest を path・更新時刻で覚えて使い回さない。lock を握る区間を延ばさず、新しい lock を取らない。
   - 崩しうる経路: 差し替えのついでの digest の memo、hash を lease の外へ移すこと。
@@ -116,11 +119,11 @@
 
 | AC | 検証する条件 | 中身 |
 |---|---|---|
-| AC1 | I1・I2 | native の hash の口は、既知の値（空の入力、`"abc"`、1 回の読みの buffer の境界をまたぐ大きさ（buffer − 1・buffer・buffer + 1 bytes）、0 byte の file、乱数の 3 MiB）で `SHA256Managed` と同じ小文字 hex を返す。file の口と bytes の口と、受信の途中の口（`GuardStream` の書き方。分けて渡した bytes の合計。終えた後に同じ口で次の file を hash して、前の file の bytes が混ざらない（reset の意味））の 3 つで確かめる。8 つの thread で別々の入力を同時に hash して、全て `SHA256Managed` と一致する |
+| AC1 | I1・I2 | native の hash の口は、既知の値（空の入力、`"abc"`、1 回の読みの buffer の境界をまたぐ大きさ（buffer − 1・buffer・buffer + 1 bytes）、0 byte の file、乱数の 3 MiB）で `SHA256Managed` と同じ小文字 hex を返す。file の口と bytes の口と、受信の途中の口（`GuardStream` の書き方。分けて渡した bytes の合計。終えた後に同じ口で次の file を hash して、前の file の bytes が混ざらない（reset の意味））の 3 つで確かめる。8 つの thread で別々の入力を同時に hash して、全て `SHA256Managed` と一致する。Windows の Editor では選んだ実装が native である（常に managed に落ちる実装を落とす）。差し替えの口で native の関数が `DllNotFoundException` を投げる形にして最初に選ばせると managed が選ばれ、digest が一致する |
 | AC2 | I1・I6（失敗経路） | installed の entry を `VerifyInsideLease` で 1 回通した後、content の 1 file の 1 byte を変え、size と更新時刻を元に戻すと、2 回目の `VerifyInsideLease` が `IntegrityMismatch` で失敗する。file の最後の 1 byte を変えた場合と、1 回の読みの buffer の境界の直後の 1 byte を変えた場合の両方（途中までしか hash しない実装と、digest を覚えて使い回す実装を落とす） |
-| AC3 | I1・I2（失敗経路） | native の呼び出しが失敗の状態を返すように差し替えた（test の口。全ての呼び出し・file の口だけ・N 回目以降だけ、を選べる）時、(a) `ContentDeliveryFiles.Sha256` は値を返さずに投げる、(b) `ClassifyInstalledUnsafe(verifyContent: true)` はその entry を判定できないにする（確定した破損にしない）、(c) 要求の取得の自動の修理がその entry を隔離しない（S4-3c-2 の取得の中の修理の経路。file の口だけを失敗させ、manifest と transport の digest は通す。test は `VerifyTreeObserved` が鳴った後に失敗した事も assert する）、(d) 受信の照合（`ContentOriginGuard`）がその file を一致として受けない |
+| AC3 | I1・I2（失敗経路） | native の呼び出しが失敗の状態を返すように差し替えた（test の口。全ての呼び出し・file の口だけ・N 回目以降だけ、を選べる）時、(a) `ContentDeliveryFiles.Sha256` は値を返さずに投げる、(b) `ClassifyInstalledUnsafe(verifyContent: true)` はその entry を判定できないにする（確定した破損にしない）、(c) 要求の取得の自動の修理がその entry を隔離しない（S4-3c-2 の取得の中の修理の経路。file の口だけを失敗させ、manifest と transport の digest は通す。test は `VerifyTreeObserved` が鳴った後に失敗した事も assert する）、(d) 受信の照合（`ContentOriginGuard`）で、増分の hash の作成・追加・完了のそれぞれを失敗させた時、本物の guard と scope を通して、呼び手の取消なしで有限の時間で失敗し、stream と取得口がこの順に 1 回ずつ閉じ（作成の失敗では stream を開かない）、その file を一致として受けず、取得元の bytes の不一致として記録しない。成功の時には受信の途中の口の native の呼び出しが観測される（`IncrementalHash` のままの実装を落とす） |
 | AC4 | I3・I2（失敗経路） | content の中に directory の junction と file の symlink を置いた entry で、`VerifyTree` が `ContentReparsePointException` を内に持つ失敗を投げる（今の test の期待のまま）。cache の 4 つの置き場の中に junction を置いた時、`Measure` は先の bytes を数えない（junction の先に 1 MiB の file を置き、`UsedBytes` が増えない）。manifest が大小文字だけ違う directory の区切り（`Data/a.bin` と `data/b.bin`）を持つ entry を install した後、`VerifyInsideLease` が通る |
-| AC5 | I4（失敗経路） | 列挙できない directory（access denied を注入できない時は、列挙の途中に消える directory）を含む cache で、`Inspect().UsageComplete` が偽になり、新しい bytes を予約する確保が `UsageUnknown` で何も追い出さずに失敗する（今の test の期待のまま）。列挙の後に消えた file（列挙の値の属性が読めない item。test の口で列挙と属性の読みの間に消す）があれば `Complete` は偽になる。正常な cache（入れ子・空の directory を含む）では `UsedBytes` が base の歩き方の合計と bytes まで一致する（同じ fixture を両方の歩き方で数える test） |
+| AC5 | I4（失敗経路） | 列挙できない directory（access denied を注入できない時は、列挙の途中に消える directory）を含む cache で、`Inspect().UsageComplete` が偽になり、新しい bytes を予約する確保が `UsageUnknown` で何も追い出さずに失敗する（今の test の期待のまま）。列挙の時点の境界（I4）: 列挙の後・値を使う前に file を 1 つ消す（`Measure` の列挙と値の使用の間の test の口。本物の file system の上で消す）と、`Measure` は投げず、その file を列挙の時の大きさで数える（境界の通りの値で、`Complete` を偽にしない）。正常な cache（入れ子・空の directory を含む）では `UsedBytes` が base の歩き方の合計と bytes まで一致する（同じ fixture を両方の歩き方で数える test） |
 | AC6 | I5・S3 | `ContentCacheStore.ReadBudget()` は、予算の記録が無い・壊れた・別の版・正常の 4 つで `Inspect().BudgetBytes` と同じ値を返す。lock を別の store が握っている時は `Inspect` と同じ例外の code で投げる（null を返さない）。走査の観測の口（`Measure` が 1 回走るごとに鳴る internal の通知。`VerifyTreeObserved` と同じ扱い）が、`ReadBudget` の 1 回で 0 回鳴る（`Inspect` の 1 回では 1 回以上鳴る事を同じ test で対照に取る）。SampleGame の host の port（`CacheStorePort`。test から触れるよう internal にする）の `RecordedBudget` を実の store で呼ぶと、観測の口が 0 回鳴り、値が `Inspect().BudgetBytes` と同じ |
 | AC7 | S4・I6 | `ContentSourceAdvisor.InspectInstalled` が installed の revision 1 つあたり `VerifyTreeObserved` を 1 回だけ鳴らす |
 | AC8 | S1 | §5 の T3 の測定 1 の値 |
@@ -142,9 +145,11 @@
 
 ### 2.5 担当が決めた設計（A1）
 
-- **A1-1 hash の口を 1 つにする。** `Distribution` に internal の `ContentSha256` を置き、bytes・file・増分（受信の途中）の 3 つの口を持たせる。Windows の Editor では CNG の増分の API（`BCryptCreateHash` / `BCryptHashData` / `BCryptFinishHash` / `BCryptDestroyHash`）を、SHA-256 の pseudo handle（`BCRYPT_SHA256_ALG_HANDLE`。Windows 10 以降。Unity 6 の Editor の動く範囲）で使う（algorithm の handle を開かないので、domain reload で handle が漏れない）。hash の object の buffer は CNG に任せる（`pbHashObject = IntPtr.Zero`・`cbHashObject = 0`。managed の `byte[]` を渡すと、呼び出しの後に GC が動かして memory を壊す）。hash の handle は `SafeHandle` の派生で持ち、呼び出しごと・増分の口ごとに作り、static に共有しない（並行の hash の競合を作らない）。増分の口の「終えて値を得る」は handle を閉じ、次の file のために新しい handle を作る（`GuardStream.CheckEndOfFile` が `IncrementalHash.GetHashAndReset` の意味で使う。`ContentOriginGuard.cs:311`）。file は固定の大きさの buffer（1 MiB 前後。値は B が決めて記録する）で `Read` の戻り値を見て EOF まで読み、1 回の `BCryptHashData` に渡す長さは buffer の大きさ以下（`ULONG` の桁あふれを作らない）。`ContentDeliveryFiles.Sha256` の 2 つの口と `ContentOriginGuard.GuardStream` は `ContentSha256` を呼ぶ。理由: 実測 2 で、1H の待ちの約 7 割が managed の実装だった。同じ algorithm なので、保証は変わらない。
-- **A1-2 native は Windows の Editor に限る。native が無い時は managed へ落とす。失敗した時は落とさずに投げる。** native の経路は `UNITY_EDITOR_WIN` の時だけ compile し、Player と他の platform は今の managed（`SHA256.Create()`）のままにする（理由: Player（IL2CPP）の `bcrypt.dll` の経路を確かめていない。`DllNotFoundException` 以外の形で失敗すると Player の起動が全て `IoFailure` になる。Player の native は S4-5 か、Player を証拠にする次のスライスの入力にする）。Editor で `bcrypt.dll` が読めない（`DllNotFoundException`・`EntryPointNotFoundException`）時だけ、process の中で 1 回だけ判定して managed を使う。呼び出しが失敗の状態を返した時は、managed で計算し直さずに `IOException` の派生（判定できないに分類される型。I2）で投げる。理由: 読めない環境で動けなくなる理由は無いが、呼び出しの途中の失敗を黙って別の実装で埋めると、失敗の原因を隠す。test は失敗の状態を返す差し替えの口（internal の static。`VerifyTreeObserved` と同じ扱い）で I2 を確かめる。
-- **A1-3 走査は列挙の値を使う。** `VerifyTree` の列挙と `Measure` は、`DirectoryInfo.GetFileSystemInfos()`（または `EnumerateFileSystemInfos()`）が返す item の `Attributes` と `Length` を使い、item ごとの `File.GetAttributes` と `new FileInfo(path)` をやめる。reparse point の判定・directory の判定・大きさは列挙の値から取る。directory の列挙が失敗した時の扱いは今と同じ（`Measure` はその部分木を数えずに `Complete` を偽、`VerifyTree` は投げる）。`VerifyTree` の file ごとの `new FileInfo(path).Exists` / `Length` も、列挙で得た値を path で引いて使う。path の引き当ては大小文字を区別しない（`StringComparer.OrdinalIgnoreCase`。今の集合の比較 `ContentDeliveryFiles.cs:159`〜`162` と、大小文字を区別しない NTFS の上の `FileInfo` の今の動きに合わせる）。列挙の値の上で `Refresh()`・`Exists` を呼ばない。`Attributes` が `(FileAttributes)(-1)` の item は読めない item とし、`Measure` はその部分を数えずに `Complete` を偽にし、`VerifyTree` は判定できないの失敗（`IOException` の派生）で投げる。再帰は今どおり自前の stack で行い、`SearchOption.AllDirectories` と再帰の指定を使わない（前例: Runtime の `ContentOverlayDigest.Collect` の `EnumerateFileSystemInfos`）。理由: 実測 3 で、走査の待ちのほぼ全てが item ごとの問い直しだった。列挙の値が reparse point の印を持つことは AC4 で確かめる（I3 の未確認を test で閉じる）。
+- **A1-1 hash の口を 1 つにする。** `Distribution` に internal の `ContentSha256` を置き、bytes・file・増分（受信の途中）の 3 つの口を持たせる。Windows の Editor では CNG の増分の API（`BCryptCreateHash` / `BCryptHashData` / `BCryptFinishHash` / `BCryptDestroyHash`）を、SHA-256 の pseudo handle（`BCRYPT_SHA256_ALG_HANDLE`。Windows 10 以降。Unity 6 の Editor の動く範囲）で使う（algorithm の handle を開かないので、domain reload で handle が漏れない）。hash の object の buffer は CNG に任せる（`pbHashObject = IntPtr.Zero`・`cbHashObject = 0`。managed の `byte[]` を渡すと、呼び出しの後に GC が動かして memory を壊す）。hash の handle は `SafeHandle` の派生で持ち、呼び出しごと・増分の口ごとに作り、static に共有しない（並行の hash の競合を作らない）。増分の口の「終えて値を得る」は handle を閉じ、次の file のために新しい handle を作る（`GuardStream.CheckEndOfFile` が `IncrementalHash.GetHashAndReset` の意味で使う。`ContentOriginGuard.cs:311`）。file は固定の大きさの buffer（1 MiB 前後。値は B が決めて記録する）で `Read` の戻り値を見て EOF まで読み、1 回の `BCryptHashData` に渡す長さは buffer の大きさ以下（`ULONG` の桁あふれを作らない）。
+  - **`GuardStream` の所有（外部計画レビュー 1 巡目の P1-2）。** 今の `ContentOriginGuard.OpenReadAsync` は scope から stream を開いた後に `GuardStream` を作る。`OpenStreamAsync` は開いた stream を数え（`ContentOriginCallScope.cs:107` の `_streams++`）、`CloseStream`・`ReleaseStream` を通らない限り取得口を閉じない（`:196`）。増分の hash の初期化を `GuardStream` の field の初期化子に置いたまま、その失敗で投げると、stream が呼び手に返らず誰も閉じず、取消の無い取得口の close が終わらない。だから増分の hash は stream を開く**前に**作り、stream を開くのに失敗したらその hash を閉じる。`GuardStream` の `Dispose` は、hash の handle の破棄が失敗しても stream を `finally` で閉じ、元の失敗を上書きしない。hash の追加（`BCryptHashData`）・完了（`BCryptFinishHash`）の失敗は読みの失敗として投げ、取得元の bytes の不一致（digest の違い）として記録しない。
+  - **選択の観測（同 P2）。** `ContentSha256` は、選んだ実装（native か managed か）を internal の値で示す。native の呼び出しは internal の差し替えの口（P/Invoke の関数を表す delegate の組。test が状態の値を返す偽物に替える）を通し、失敗の注入は製品の native の呼び出しの層で行う（managed で計算した後に人工的に投げる形にしない）。差し替えの口は呼び出しの数も数えられ、AC3 (d) が受信の途中の口の native の呼び出しを観測する。`ContentDeliveryFiles.Sha256` の 2 つの口と `ContentOriginGuard.GuardStream` は `ContentSha256` を呼ぶ。理由: 実測 2 で、1H の待ちの約 7 割が managed の実装だった。同じ algorithm なので、保証は変わらない。
+- **A1-2 native は Windows の Editor に限る。native が無い時は managed へ落とす。失敗した時は落とさずに投げる。** native の経路は `UNITY_EDITOR_WIN` の時だけ compile し、Player と他の platform は今の managed（`SHA256.Create()`）のままにする（理由: Player（IL2CPP）の `bcrypt.dll` の経路を確かめていない。`DllNotFoundException` 以外の形で失敗すると Player の起動が全て `IoFailure` になる。Player の native は S4-5 か、Player を証拠にする次のスライスの入力にする）。Editor で `bcrypt.dll` が読めない（`DllNotFoundException`・`EntryPointNotFoundException`）時だけ、process の中で 1 回だけ（最初の hash の時に）判定して managed を使う。選んだ後の呼び出しの失敗では managed へ落とさない。呼び出しが失敗の状態を返した時は、managed で計算し直さずに `IOException` の派生（判定できないに分類される型。I2）で投げる。理由: 読めない環境で動けなくなる理由は無いが、呼び出しの途中の失敗を黙って別の実装で埋めると、失敗の原因を隠す。test は失敗の状態を返す差し替えの口（internal の static。`VerifyTreeObserved` と同じ扱い）で I2 を確かめる。
+- **A1-3 走査は列挙の値を使う。** `VerifyTree` の列挙と `Measure` は、`DirectoryInfo.GetFileSystemInfos()`（または `EnumerateFileSystemInfos()`）が返す item の `Attributes` と `Length` を使い、item ごとの `File.GetAttributes` と `new FileInfo(path)` をやめる。reparse point の判定・directory の判定・大きさは列挙の値から取る。directory の列挙が失敗した時の扱いは今と同じ（`Measure` はその部分木を数えずに `Complete` を偽、`VerifyTree` は投げる）。`VerifyTree` の file ごとの `new FileInfo(path).Exists` / `Length` も、列挙で得た値を path で引いて使う。path の引き当ては大小文字を区別しない（`StringComparer.OrdinalIgnoreCase`。今の集合の比較 `ContentDeliveryFiles.cs:159`〜`162` と、大小文字を区別しない NTFS の上の `FileInfo` の今の動きに合わせる）。列挙の値は列挙の時点の写しとして使い（実測 5）、`Refresh()`・`Exists` で問い直さない（I4 の境界）。`VerifyTree` の size の照合は列挙の値の `Length` ではなく、hash の口が実際に読んだ bytes の数で行う（file の口は digest と読んだ bytes の数を返す。size と digest が同じ読みの bytes を対象にする。I1）。再帰は今どおり自前の stack で行い、`SearchOption.AllDirectories` と再帰の指定を使わない（前例: Runtime の `ContentOverlayDigest.Collect` の `EnumerateFileSystemInfos`）。理由: 実測 3 で、走査の待ちのほぼ全てが item ごとの問い直しだった。列挙の値が reparse point の印を持つことは AC4 で確かめる（I3 の未確認を test で閉じる）。
 - **A1-4 予算だけを読む公開の口。** `ContentCacheStore` に `public long? ReadBudget()` を足す。transaction の中で `control/budget.json` だけを読み、`Inspect().BudgetBytes` と同じ規則（記録が無い・判定できない・別の版・確定した破損なら null）で返す。SampleGame の `ContentRetentionHost` の port（`CacheStorePort.RecordedBudget`）がこれを呼ぶ。理由: S4-3c-3 の発見 C の後続の入力（Play の押下ごとに 1 回増えた走査）。host の側の答えは変えない。`Inspect` の観測値（`BudgetBytes`）は残す。「確定した破損と記録なしの両方が null」という今の `Inspect` の読みを公開の口として固定するので、13 章にそう書く。test のために、走査の観測の口（internal の static の通知。`Measure` の 1 回ごとに鳴る）を足し、SampleGame の `CacheStorePort` を internal にする。
 - **A1-5 `ContentSourceAdvisor` の重複を除く。** `Verify` と `ReadValidatedManifestInsideLease` の組を `VerifyWithManifest` に置き換える（同じ lease の中の 1H で、検証と manifest を得る）。
 - **A1-6 変えない物。** H の回数（Play の 3H ほか。§2.4）、lock と lease の取り方・範囲、`Inspect` の返す値の意味（`Entries` は receipt の構造が読めた entry、`UsedBytes` は物理の bytes）、`ContentCacheDamage` の分類、取消を見ない区間の位置（長さだけが短くなる）。削除の前の安全の確認の走査（`SafeToDelete`、`ContentCacheStore.Sweep.cs:394`）は、追い出す entry ごとにだけ走り Play の経路に無いので、今の歩き方のまま残す（削除の安全の判定を、測っていない利得のために変えない）。
@@ -168,7 +173,11 @@
 | host の port が `ReadBudget` ではなく今のまま `Inspect` を呼ぶ | AC6（実の store の port の test） |
 | hash の object を static に共有する | AC1（並行の hash） |
 | 列挙の値を大小文字を区別する辞書で引く | AC4（大小文字だけ違う区切り） |
-| 遅延の属性の `-1` を reparse point と読んで完全と返す | AC5（列挙の後に消えた file） |
+| 再帰の指定（`SearchOption.AllDirectories`）で junction の先へ進む | AC4 |
+| 増分の hash の初期化の失敗で、開いた stream を閉じない | AC3 (d) |
+| 増分の hash の失敗を取得元の bytes の不一致と記録する | AC3 (d) |
+| 常に managed を選ぶ | AC1（選んだ実装） |
+| `GuardStream` が `IncrementalHash` のまま | AC3 (d)（native の呼び出しの観測） |
 | digest を path・更新時刻で覚えて使い回す | AC2（2 回目の検証） |
 
 速くなったことだけで合格にしない: AC8・AC9 は待ちの値で、AC1〜AC7 が赤なら値に依らず NO-GO である。
@@ -214,7 +223,7 @@
 | `unity/Assets/Docs/Architecture/13-resource-system.md` | 契約 | 「まだ保証しないこと」の取消を見ない区間の長さ、hash の実装の注記、`ReadBudget` | — |
 
 - 行数の警報: `ContentCacheStore.Sweep.cs`（590）は既に 500 行を超えている。この変更は数行で責務を足さないので分割しない（既存由来）。`ContentSha256` を `ContentDeliveryFiles` に入れずに分けるのは、P/Invoke と fallback の判定と test の口が独立して変わる理由を持つため。
-- 配置・依存・所有者・寿命: `ContentSha256` は `OneStarMaker.Runtime` の `Distribution`（今の hash の口と同じ asmdef、同じ namespace。参照を足さない）。algorithm の handle は process の寿命（static に 1 回開き、閉じない。domain reload で作り直される）。増分の hash の handle は `IDisposable` で、`GuardStream` の寿命に従う。
+- 配置・依存・所有者・寿命: `ContentSha256` は `OneStarMaker.Runtime` の `Distribution`（今の hash の口と同じ asmdef、同じ namespace。参照を足さない）。algorithm の handle は開かない（SHA-256 の pseudo handle。A1-1）。hash の handle は呼び出しごと（bytes・file の口）か `GuardStream` ごと（増分の口）に作り、`SafeHandle` で閉じる。実装の選択（native か managed か）は process の中の static の値で、domain reload で作り直される。
 - テスト境界: `ContentSha256` は file system と Unity に依らず test できる（AC1・AC3）。走査の変更は既存の fixture（`ContentCacheFixture` の `Junction` ほか）の上で test する。
 - file ごとの依存・種別・公開の境界・単体 test の範囲（アーキテクチャゲートの欄）:
 
@@ -240,11 +249,11 @@
 
 | AC | test |
 |---|---|
-| AC1 | `D.ContentSha256Tests.Bytes_MatchManagedForKnownInputs`、`D.ContentSha256Tests.File_MatchesManagedAcrossBufferBoundaries`、`D.ContentSha256Tests.Incremental_MatchesOneShot`、`D.ContentSha256Tests.Incremental_ResetsBetweenFiles`、`D.ContentSha256Tests.ConcurrentHashes_MatchManaged` |
+| AC1 | `D.ContentSha256Tests.Bytes_MatchManagedForKnownInputs`、`D.ContentSha256Tests.File_MatchesManagedAcrossBufferBoundaries`、`D.ContentSha256Tests.Incremental_MatchesOneShot`、`D.ContentSha256Tests.Incremental_ResetsBetweenFiles`、`D.ContentSha256Tests.ConcurrentHashes_MatchManaged`、`D.ContentSha256Tests.WindowsEditor_SelectsNative`、`D.ContentSha256Tests.MissingNativeLibrary_FallsBackToManaged` |
 | AC2 | `D.ContentSha256Tests.ChangedByteAfterTheFirstBuffer_FailsVerification`（最後の 1 byte と境界の直後の TestCase。size と更新時刻を戻した 2 回目の検証） |
-| AC3 | `D.ContentSha256Tests.NativeFailure_ThrowsInsteadOfReturning`（(a)）、`D.ContentCacheRepairTests.HashFailure_IsUndeterminedAndNotQuarantined`（(b)(c)）、`D.ContentSha256Tests.NativeFailure_FailsTheOriginGuard`（(d)） |
+| AC3 | `D.ContentSha256Tests.NativeFailure_ThrowsInsteadOfReturning`（(a)）、`D.ContentCacheRepairTests.HashFailure_IsUndeterminedAndNotQuarantined`（(b)(c)）、`D.ContentSha256Tests.GuardHashFailure_ClosesStreamAndSourceOnce`（(d)。作成・追加・完了の TestCase）、`D.ContentSha256Tests.Guard_UsesTheNativeIncrementalHash`（(d) の成功の側） |
 | AC4 | 既存の reparse の test（B が完全名を列挙する）、`D.ContentCachePlaceTests.JunctionInsideTheCache_IsNotCounted`、`D.ContentCachePlaceTests.CaseOnlyDifferentDirectories_Verify` |
-| AC5 | 既存の `UsageComplete` の test（B が完全名を列挙する）、`D.ContentCachePlaceTests.Measure_EqualsTheItemByItemWalk`、`D.ContentCachePlaceTests.FileVanishingAfterEnumeration_MakesUsageIncomplete` |
+| AC5 | 既存の `UsageComplete` の test（B が完全名を列挙する）、`D.ContentCachePlaceTests.Measure_EqualsTheItemByItemWalk`、`D.ContentCachePlaceTests.FileVanishingAfterEnumeration_IsCountedAtTheListingSize` |
 | AC6 | `D.ContentCacheBudgetTests.ReadBudget_EqualsInspectBudgetInEveryRecordState`、`D.ContentCacheBudgetTests.ReadBudget_DoesNotWalkInstalled`、`D.ContentCacheBudgetTests.ReadBudget_ThrowsBusyLikeInspect`、`S.ContentRetentionHostTests.RecordedBudget_ReadsWithoutWalking`、`S.ContentRetentionHostTests` の予算の既存の test（B が完全名を列挙する） |
 | AC7 | `D.ContentSourceAdvisorTests.Inspect_HashesEachRevisionOnce`（新しい file） |
 
@@ -259,7 +268,7 @@
 | P3 | 小文字ではなく大文字の hex を返す | AC1 | `Bytes_MatchManagedForKnownInputs` |
 | P4 | native の失敗の時に managed で計算し直して値を返す | AC3 | `NativeFailure_ThrowsInsteadOfReturning` |
 | P5 | native の失敗を `ContentDeliveryException(IntegrityMismatch)` で投げる | AC3 | `HashFailure_IsUndeterminedAndNotQuarantined` |
-| P6 | `GuardStream` の増分の hash が最後の部分を渡さずに終える | AC1・AC3 | `Incremental_MatchesOneShot`、`NativeFailure_FailsTheOriginGuard` |
+| P6 | `GuardStream` の増分の hash が最後の部分を渡さずに終える | AC1 | `Incremental_MatchesOneShot` |
 | P7 | `VerifyTree` の列挙が列挙の値の reparse point の印を見ない | AC4 | 既存の `VerifyTree` の reparse の test（B が名指す） |
 | P8 | `Measure` が列挙の値の reparse point の印を見ない | AC4 | `JunctionInsideTheCache_IsNotCounted` |
 | P9 | `Measure` が directory の列挙の失敗を握り潰し、`Complete` を真のまま返す | AC5 | 既存の `UsageComplete` の test（B が名指す） |
@@ -269,7 +278,11 @@
 | P13 | host の port の `RecordedBudget` が `Store.Inspect().BudgetBytes` を呼ぶ（今の形） | AC6 | `S.ContentRetentionHostTests.RecordedBudget_ReadsWithoutWalking` |
 | P14 | hash の handle を static に 1 つ持ち、呼び出しの間で共有する | AC1 | `D.ContentSha256Tests.ConcurrentHashes_MatchManaged` |
 | P15 | `VerifyTree` の列挙の値の引き当てを大小文字を区別する辞書にする | AC4 | `D.ContentCachePlaceTests.CaseOnlyDifferentDirectories_Verify` |
-| P16 | `Measure` が `Attributes == (FileAttributes)(-1)` の item を reparse point として 0 と数え、`Complete` を真のまま返す | AC5 | `D.ContentCachePlaceTests.FileVanishingAfterEnumeration_MakesUsageIncomplete` |
+| P16 | `Measure` の再帰を `DirectoryInfo.GetFileSystemInfos("*", SearchOption.AllDirectories)` にする | AC4 | `D.ContentCachePlaceTests.JunctionInsideTheCache_IsNotCounted` |
+| P17 | 増分の hash を stream を開いた後に作り、その失敗の時に stream を閉じない | AC3 | `D.ContentSha256Tests.GuardHashFailure_ClosesStreamAndSourceOnce`（作成の TestCase） |
+| P18 | 増分の hash の完了の失敗を取得元の digest の不一致として記録する | AC3 | `D.ContentSha256Tests.GuardHashFailure_ClosesStreamAndSourceOnce`（完了の TestCase） |
+| P19 | 実装の選択が常に managed を返す | AC1 | `D.ContentSha256Tests.WindowsEditor_SelectsNative` |
+| P20 | `GuardStream` が `IncrementalHash` のまま | AC3 | `D.ContentSha256Tests.Guard_UsesTheNativeIncrementalHash` |
 
   限定 filter は名指しの test の完全名。P7・P9 の名指しは B が既存の test から選び、§6 に書く（名指しが無ければ発見 C の阻害）。
 - 全回帰ゲートの適用除外: なし
@@ -277,7 +290,7 @@
 - 統合・Unity テスト: T1 は実装の担当が流してよい（起点 filter を凍結するので）。
 - 操作・実行時・目視条件の検証経路:
   - **T3 測定 1（AC8）と測定 2（AC9）。** 担当: 判定 C の実行担当（B の session でない）。環境: この PC、GO 候補 head の checkout、窓のある Editor（`tools/unity-editor.cmd status` が `ready`。閉じていれば `unity open` で起動し、自分で起動した Editor だけを測定の後に閉じる）。操作: `tools/unity-editor.cmd eval <UTF-8 Base64>` で、background thread を起こして結果を file に書き、すぐに `"started"` を返す C# を送る（main thread の 5 秒の上限を避けるため。`.agents/skills/osm-unity-editor/references/editor-eval-facts.md`）。結果の file に `DONE` か `ERR` が出るまで待つ。
-    - 測定 1: `artifacts/bs4/players/installed/spring-full/20261124T012454079Z-acf9b18d0b714e9b8ab84e2eefad2c0d`（253 file、6,671,508 bytes。無ければ同じ 253 file の別の revision を使い、使った revision と file 数・bytes を記録する）に対して、reflection で internal の `InstalledRevisionVerifier.VerifyInsideLease(root, digest, contentSet, revision, target)`（値は `receipt.json` から読む）を 5 回呼び、Stopwatch の ms を記録する。1 回目の前に同じ entry の全 file を 1 回読む（warm にする）。
+    - 測定 1: `artifacts/bs4/players/installed/spring-full/20261124T012454079Z-acf9b18d0b714e9b8ab84e2eefad2c0d`（253 file、6,671,508 bytes。無い時は、別の revision に置き換えて固定の閾値と比べない。置き換えるなら、base `4e2bcfbf` の detached な checkout（窓のある Editor）と GO 候補 head で、同じ置き換えの revision・同じ手順を 1 回ずつ測り、閾値の代わりに「head の中央値 ≤ その run の base の中央値の 50%」で読む。使った revision の file 数・bytes・大きさの分布を記録する）に対して、reflection で internal の `InstalledRevisionVerifier.VerifyInsideLease(root, digest, contentSet, revision, target)`（値は `receipt.json` から読む）を 5 回呼び、Stopwatch の ms を記録する。1 回目の前に同じ entry の全 file を 1 回読む（warm にする）。
     - 測定 2: 一時 directory に cache root を作り、`installed/spring-full/<revision>` を 128 個（各 8 directory × 32 file × 1 KiB、`receipt.json` は上の entry の receipt の `revision` を directory の名前に置き換えた物、`transport.json` は上の entry の写し）作り、`new ContentCacheStore(root).Inspect()` を 3 回呼んで ms を記録する。`Entries.Count` が 128 である事も記録する。続けて同じ store の `Evict(long.MaxValue)` を 3 回呼んで ms を記録する（観測。合否に使わない）。
     - 観測と合否: §2.3 の合格例・不合格例。保存する証拠: 送った C# の全文、結果の file、head の SHA、Editor の版、`git status --short` の前後。証拠の bundle に入れる。
   - 動作確認（Phase B の後）: T3 と同じ手順を 1 回、実装の担当以外が軽く流す（値の合否は見ず、`DONE` まで走る事と `Entries.Count` を見る）。
@@ -303,7 +316,7 @@
 | G1 | アーキ | AC6 の test は `ReadBudget => Inspect().BudgetBytes` と host の port の `Inspect` を赤にできない | 採用 | AC6 を走査の観測の口（0 回）と実の store の port の test にした。P12・P13。`CacheStorePort` を internal に |
 | G2 | アーキ | 失敗の差し替えを全ての呼び出しに当てると、AC3 (c) は manifest の hash（`ContentInstaller.cs:47`）で止まり content の経路を通らない | 採用 | AC3 の差し替えを選択式にし、(c) は file の口だけを失敗させ、`VerifyTreeObserved` の後の失敗を assert する |
 | G3 | アーキ | 列挙の値を大小文字を区別して引くと、大小文字だけ違う区切りの entry が `MissingFile`（確定した破損）になり、隔離と取り直しを繰り返す | 採用 | A1-3 に `OrdinalIgnoreCase` を明記。I2 の経路、AC4 の fixture、P15 |
-| G4 | アーキ | 遅延の属性 `(FileAttributes)(-1)` を reparse point と読み、消えた item を 0 と数えて完全と返しうる | 採用 | A1-3 に `Refresh`・`Exists` を呼ばない事と `-1` の扱いを明記。I4 の経路、AC5、P16 |
+| G4 | アーキ | 遅延の属性 `(FileAttributes)(-1)` を reparse point と読み、消えた item を 0 と数えて完全と返しうる | 採用の後に置き換えた | 一度 A1-3・AC5・P16 に `-1` の扱いを入れたが、外部計画レビュー 1 巡目の P1-1 と実測 5 で、Mono の列挙の値は列挙の時点の写しで `-1` は現れないと分かった。`-1` の扱いは外し、I4 の測る時点の境界に置き換えた（下の E1） |
 | G5 | アーキ | native の handle の所有: hash の object に managed の配列を渡さない、`SafeHandle`、`BCryptOpenAlgorithmProvider` の漏れ、reset の意味、static の共有 | 採用 | A1-1 を pseudo handle・`pbHashObject = IntPtr.Zero`・`SafeHandle`・呼び出しごとの handle・終えたら作り直す形にした。AC1 に reset と並行、P14 |
 | G6 | アーキ | Windows の IL2CPP の Player が確かめていない native の経路に乗る | 採用 | 担当が「Editor に限る」を選んだ（A1-2。Player の起動を判定必須に足すより、問いを広げない）。§2.4 の行を Player 全体にした |
 | G7 | アーキ | I1 の「探索した境界」に `Sha256` の他の呼び手が抜けている | 採用 | I1 に呼び手を列挙し、I2 に呼び手ごとの失敗の扱い（今のまま）を書いた |
@@ -329,6 +342,21 @@
 
 - 目的・利用者の欄は変えていないので、目的レビューのやり直しは要らない。採った変更（G1〜G6・A1・A5）は受け入れ条件と設計を変えたが、影響する A2 の観点（アーキテクチャゲート）の再レビューは、外部計画レビューの 1 巡目がこの統合案の全体を読むので、別に行わない。
 - 照合の試行: 対象外（照合 script を使わない。§5）。
+
+### 外部計画レビュー 1 巡目（PR #259 のコメント、対象 `79bc8a0c`、2026-12-10 に反映）
+
+結論は「指摘の反映の後の GO を推奨。今の A3 の凍結には阻害 2 件」。D-4 の推奨（今は採らない）に賛成（owner の決定の代行ではない、とレビューが明記）。
+
+| # | 指摘 | 採否 | 反映先・理由 |
+|---|---|---|---|
+| E1（P1-1） | 列挙の時点の値を使う設計と、列挙の後の消失を検出する AC5 が両立しない。P16 は遅延の実装だけの反例。測る時点の境界を既存の契約と照合して明示するか、再確認を残すか | 採用（境界を明示する側） | 先に Editor の Mono で再現した（§1 の実測 5: 列挙の後に消した file も列挙の時の値を返し、`-1` は現れない）。13 章「使用量」の契約は「読みが失敗した部分木は不明」で、読みの後の変更の検出は約束していないので、境界の明示は保証の変更ではない（owner に返さない）。I4 に境界と理由（協調する書き手は lock の中、lock の外の書き手は今も保証の外）を書き、AC5 を本物の file system で消す境界の test にし、P16 を再帰の指定の誤りに替えた。`VerifyTree` の size は hash の口が読んだ bytes の数で照合する（A1-3。size と digest が同じ読みを対象にする） |
+| E2（P1-2） | `GuardStream` の増分の hash の初期化の失敗で stream の所有を失い、取得口の close が終わらない | 採用 | code で確かめた（`ContentOriginCallScope.cs:107` の数え上げと `:196`）。A1-1 に「hash を stream の前に作る、`Dispose` は stream を `finally` で閉じ元の失敗を上書きしない、追加・完了の失敗を取得元の不一致と記録しない」を書いた。AC3 (d) を作成・追加・完了の 3 つの失敗で、本物の guard と scope を通す形にし、P17・P18 を足した |
+| E3（P2） | §3 の handle の寿命が A1-1 の pseudo handle と矛盾 | 採用 | §3 を直した |
+| E4（P2） | digest の一致だけでは常に managed に落ちる実装を落とせない。fallback の選択と、選択の後の失敗で落とさない事を識別する。失敗の注入を製品の native の層で行う。`GuardStream` の native の呼び出しを観測する | 採用 | A1-1 に選んだ実装の観測と native の呼び出しの差し替えの口、A1-2 に「最初の hash の時に 1 回だけ選ぶ」。AC1・AC3 (d)、P19・P20 |
+| E5（P2） | T3 の測定 1 の置き換えの revision は bytes と大きさの分布も揃えるか、同じ fixture の base と head で比べる | 採用 | 置き換える時は base と head を同じ run の同じ fixture で測り、比で読む（§5 の T3） |
+| E6（P2） | 上位の計画が求めた Play の実経路の回数・bytes、lock の内訳の未測定を明記する | 採用 | §1 の「測っていない事」 |
+
+- 前巡の阻害（E1・E2）は本文で閉じた。目的・利用者の欄は変えていない。採った変更は受け入れ条件と設計を変えたので、影響する A2 の観点（アーキテクチャゲート）の再レビューの代わりに、外部計画レビュー 2 巡目（前巡の指摘の解消と修正差分）で確かめる。
 
 ## 6. Phase B 実装結果
 
