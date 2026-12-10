@@ -308,6 +308,24 @@ install は caller が明示した local NTFS cache の `staging` で全 file �
 timeout、404、切断、hash mismatch は active install にしない。同じ revision の異なる manifest は
 上書きしない。HTTP と local directory は同じ validation/install 経路を使い、Runtime は network から起動しない。
 
+検証の SHA-256（staging・再利用・候補・起動・登録の検証、受信した bytes の照合）は 1 つの口（`ContentSha256`）で計算する。Windows の Editor では
+Windows の CNG（`bcrypt.dll`）、Player と他の platform では managed の実装で、どちらも同じ algorithm・同じ digest である。`bcrypt.dll` が読めない
+Editor だけ、process の中で最初の hash の時に managed を選ぶ。native を選んだ後の呼び出しの失敗は別の実装で計算し直さず、hash を計算できなかった
+失敗（`IOException` の派生）として投げる。この失敗は content の破損ではなく、cache の判定では「判定できない」で、entry を隔離しない。取得の
+manifest の先の読みの中で起きたら、取得は次の取得元へ進まずに `ArrivalFailure` で終わる（到着点の側の失敗。attempt の outcome は `HashUnavailable`）。
+file の size は、hash が実際に読んだ bytes の数で照合する（size と digest が同じ読みの bytes を対象にする）。検証の digest を path や更新時刻で覚えて
+使い回すことはせず、使うたびに全 file を読む。
+
+測った設定（検証と集計の費用、S4-3c-4）: hash の口・hash の失敗の扱い・列挙の値の走査（下の「壊れと片付け」の「使用量」）・`ReadBudget` は、一時 directory の
+EditMode の test（Unity 6000.6.9f1、NTFS。native の失敗は製品の P/Invoke の層の差し替えの口が失敗の状態を返した物、reparse point は junction と file の
+symlink、大小文字を区別する directory は `fsutil file setCaseSensitiveInfo` で属性を付けた物）で示した。誤った実装（失敗の状態を見ずに出力を返す、最初の
+buffer の分だけを hash する、native の失敗を managed で計算し直す、hash の失敗を破損と読む、列挙の値の reparse point の印を見ない、大小文字を区別して
+引く、列挙の重複を集合に潰す、size の照合を抜く、など 23 件）を当てると、どれも名指しの test が落ちた。待ちは同じ PC の窓のある Editor の warm の値で、
+SampleGame の installed の revision 1 つ（253 file、約 6.7 MB）の検証 1 回が約 0.8 秒から約 0.25 秒に、合成の cache（128 entry × 256 file）の `Inspect`
+1 回が約 15 秒から約 0.8 秒になった（[CONTENT_DIRECTORY_BUILD_FACTS](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「検証と集計の費用」）。
+hash の回数・位置・lock は変えていない。cold の読み（OS の file cache に無い bytes）、実の Play の経路の hash の回数と bytes、lock を握る区間の内訳、
+Player、実 project の規模の cache は測っていない。
+
 disk cache の transaction は install、inspect、保持の記録の書き込み、eviction、cleanup を同じ root 内で
 直列化する。budget は installed、staging、tombstone と単位の索引の写しと単位の記録の写し（`indexes/`。下の「単位の索引と取得」）の実 file bytes と新規 request の予約を数える。
 budget の値は、cache root の予算の記録（`control/budget.json`）が正常に読めればその値、無ければ呼び手が渡した値である（manifest の事前の判定も同じ値を使う）。
@@ -340,6 +358,10 @@ budget の値は、cache root の予算の記録（`control/budget.json`）が�
   名前、bytes、根の持ち主）を載せる。
 - **観測:** `Inspect` は entry ごとの分類・利用の順・最後の利用の時刻・根の持ち主と、根の列（期限と有効か）、予算の記録、回収できる量を返す。
   記録が読めない時も投げず、その欄は「記録なし」の値になる。
+- **予算だけの読み:** `ReadBudget()` は `control/budget.json` だけを読み、木を歩かずに `Inspect().BudgetBytes` と同じ値を返す。記録が無い・
+  判定できない・別の版・確定した破損は、どれも null で区別しない（「使える記録が無い」）。cache の lock が取れない時は `Inspect` と同じ例外の
+  code で投げ、null を返さない（null は host が設定の値で記録を作る合図になる）。host が操作のたびに予算を照合する時はこの口を使う（SampleGame の
+  host は Play の押下ごとに呼ぶ）。
 - **測った設定:** 根・利用の順・回収の順・入るかの確認・組の確認・記録の欠落と破損・予算の記録・観測は、一時 directory の EditMode の test
   （Unity 6000.6.9f1、NTFS。時刻は store の internal の時計の口で進め、別の session は同じ cache root の新しい store と供給、利用の記録の書き込みの
   失敗は別の handle が `FileShare.Read` で `usage.json` を開いたままにして置き換えだけを失敗させた物）で示した。誤った実装（根を確保の要求と同じ
@@ -392,6 +414,12 @@ policy で、1 つの entry の判定は store の `ClassifyInstalledUnsafe` が
   不在の根拠にしない）、`Inspect` は投げずに `UsageComplete = false` と測れた分（下限）の `UsedBytes` を返す。不明の間、新しい
   bytes の予約は何も追い出さずに `UsageUnknown` で失敗し、予約の要らない再利用（`AlreadyInstalled`）と片付けの他の段は続く。
   `GarbageBytes` は staging・tombstone・確定した破損・写しのごみ・同定できない物の bytes。`control/` の下は容量の契約の外。
+  属性と大きさは directory の列挙が item ごとに返す値（列挙の時点の写し）で読み、item ごとに問い直さない。だから列挙の後に消えた・伸びた
+  file は、その回の値に列挙の時の大きさで入り、`UsageComplete` を偽にしない（読めない部分木の「不明」は、列挙・属性の読みの失敗だけを指す）。
+  cache の中を書く製品の操作は全て transaction の lock の中で走り、計測も同じ lock の中で走るので、協調する書き手との間でこの差は生じない。
+  lock の外の書き手（製品でない process、手の操作）との競りは、下の「まだ保証しないこと」の別の process との競りのままである。
+  内容の検証（`VerifyTree`）の木の列挙も同じ列挙の値で reparse point を判定し、path の引き当ては大小文字を区別しない（NTFS の上で大小文字だけ違う
+  directory の区切りを持つ manifest を、不在と読まない）。削除の前の安全の確認の walk は、item ごとに属性を読み直す今の歩き方のままである。
 - **保持の記録:** `roots.json`・`usage.json`・`budget.json` の確定した破損は意思を表さないので片付けが消す（失っても host の入力から作り直せる写し）。
   判定できない・別の版の `roots.json` の時は消さず、その回の確保は全ての正常な entry を保護として扱い（追い出しが要れば `BudgetUnsatisfied`）、
   `DeclareSelection`・`MarkLaunched`・`ReleaseOwner` は記録を書き換えずに `RecordUnreadable` を返す。判定できない・別の版の `usage.json` の時は記録が
@@ -822,10 +850,13 @@ loader が成功として返す record の候補の identity は、その handle
 - 取得の外で検証した revision を登録の前に取得が消さないことは、同じ Editor の中で SampleGame の host の Play の入口の拒否が塞ぐだけである。同じ cache root を使う別の process（別の Editor）との競りは保証しない。要求の時点の追加は、登録済みの単位を gate の lease で、取得中の組を取得の保護と取得の lease で守り、それ以外（別の revision、選んでいない単位）は今の追い出しの規則のままである。
 - LAN の取得元の実機の確認は、同じ PC の loopback の模擬の HTTP server（遅延・切断・状態 code を注入する test の道具）だけで、実の 2 台の間の LAN と、別の PC で build・publish した content は確かめていない。
 - head の書き手は 1 つの取得元の root に同時に 1 つを前提にし、直列化しない。前提が破れても他の書き手の head は壊さない（後から書いた方が勝つ）が、置き換えの部分失敗の後に別の書き手が head を置いていた時は、前の head が backup の名前のまま残る（診断に path が出る）。
-- 取得の途中の script の compile（domain reload）: Framework の取得は reload を知らず、止めるのは呼び手の取消だけである。SampleGame の host の取得の操作は reload の直前に取り消し、worker の終わりを上限 5 秒まで待つ（[35 章](35-declared-play-path.md)「宣言からの Play 経路」の「script の reload の直前の取消」）。この上限は callback が main thread を返すまでの物で、**reload が始まるまでの上限（SLA）ではない**。取得の中には取消の token を見ない区間がある: 内容の検証（`ContentDeliveryFiles.VerifyTree` の hash）、容量の確保の追い出し（`EnsureCapacityUnsafe`）、最後の `MoveDirectory`、取得元の呼び出しを打ち切った後も続く thread（`ContentOriginCallScope`）。これらの区間の長さは測っておらず、5 秒を超えれば reload は worker が止まるまで待つ（利用者に見える freeze）。実機で見た切り所は content の 1 つ目の file の EOF の前（staging の書き込みの途中）と LAN の送信の途中の 2 種類だけで、各 1 回、worker は 12〜16 ms で止まり、lock は開け、`installed/` と `staging/` は空で、次の取得は `Acquired` だった。他の区間で reload に切られた時の cache の状態は測っていない。止めた後の取得は自動で再開しない。
+- 取得の途中の script の compile（domain reload）: Framework の取得は reload を知らず、止めるのは呼び手の取消だけである。SampleGame の host の取得の操作は reload の直前に取り消し、worker の終わりを上限 5 秒まで待つ（[35 章](35-declared-play-path.md)「宣言からの Play 経路」の「script の reload の直前の取消」）。この上限は callback が main thread を返すまでの物で、**reload が始まるまでの上限（SLA）ではない**。取得の中には取消の token を見ない区間がある: 内容の検証（`ContentDeliveryFiles.VerifyTree` の hash）、容量の確保の追い出し（`EnsureCapacityUnsafe`）、最後の `MoveDirectory`、取得元の呼び出しを打ち切った後も続く thread（`ContentOriginCallScope`）。検証の hash と容量の確保の木の走査は、
+保証を変えずに実装の定数を下げた（Windows の Editor の native の SHA-256 と、列挙の値の走査。S4-3c-4）ので、同じ cache ではこれらの区間は前より短い。
+それでも区間の長さは cache と content の大きさに比例し、上限は無い。上限として測ってはおらず、5 秒を超えれば reload は worker が止まるまで待つ（利用者に見える freeze）。実機で見た切り所は content の 1 つ目の file の EOF の前（staging の書き込みの途中）と LAN の送信の途中の 2 種類だけで、各 1 回、worker は 12〜16 ms で止まり、lock は開け、`installed/` と `staging/` は空で、次の取得は `Acquired` だった。他の区間で reload に切られた時の cache の状態は測っていない。止めた後の取得は自動で再開しない。
 - Play に入った直後（初回 Scene の統合の間）の domain reload で、Content Directory の登録の解除が Unity の native で crash する（[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「製品の Play の入口を通した Play の中の reload（Editor、6000.6.9f1）」）。Framework の登録の解除の順は直しておらず、この窓に reload が来ない保証は無い。
 - cache の明示の操作の製品の呼び手（`Evict`・`Clear`・`Verify`・予算・根の解除の menu）と、entry が使用中かの表示は無い。根を書く製品の呼び手は SampleGame の host（35 章）だけで、Player の根の持ち主と回収の時点は無い。
 - 保持（S4-3c-3）で保証しないこと: 古い版の OSM の checkout が同じ cache root を使う時、その process は根を読まずに `installedUtc` の順で消す。head を追う取得の成功から選択の根を書くまでの窓に、別の process の確保が走りうる。取得も起動の成功も経ない利用（失敗で終わった Play、Play の外の登録）は利用の順を進めない。単位の根は revision の全ての単位を守る（使っていない単位も守りすぎる）。保持の記録を失った間・読めない間は、根と分類の無い答え（全てを保護、または候補なし）になる。利用の記録の書き込みに失敗した単位の昇格は次の到着まで遅れる（上の「先読み」）。同じ時刻の印での取り直しは別の個体と見分けられない（行を消す書き込みと公開の書き込みが続けて失敗し、時計の逆行で同じ印が出た時だけ）。
+- 大小文字を区別する directory（NTFS の directory ごとの属性。WSL が作る directory など）の上の cache は扱いを決めていない。manifest の file の隣に大小文字だけ違う file が在る entry は検証を通らない（`IntegrityMismatch`）が、manifest の `a.bin` に対して disk の名前が `A.bin` だけの entry は、path の引き当て（大小文字を区別しない）を通った後の hash の open が不在で失敗し、「判定できない」になる。確定した破損ではないので隔離されず、自動では直らない（S4-3c-4 の発見 C）。
 - pin の出所は SampleGame の Editor の checkout ごとの pin の file だけで、pin を書く製品の口（VCS の adapter・CI）は無く、pin と checkout の対応の正しさは判定しない。遊べる Player の入口は pin を読まない（Player の base は Player の build に固定されている）。
 - Editor snapshot は Scene の要求にだけ答え、開いている Scene が参照する asset・prefab の手元の版を届けない。未要求の複製を要求まで load しないこと、snapshot の無い配線済みの Play で Unity が載せた同名の Scene を拒むことも無い。
 - game の code が `SceneManager` を直接呼んで載せた同名の Scene は扱わない。同じ identity を `SceneDirector` と loader の直接の呼び手が同時に持つ使い方は保証しない（台帳は identity ごとに 1 件で参照を数えないので、片方の unload がもう片方の Scene を離す）。`SceneDirector` の unload の Phase 2 と Phase 3 の間（`ExecuteAfterUnLoad` の `await`）に同じ identity を再び要求すると、Phase 3 の `ReleaseScene` が新しい entry を消しうる。directory の Scene も snapshot の Scene も同じである。

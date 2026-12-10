@@ -35,7 +35,8 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         internal const string IdleReclaimKey = "OSM.ContentRetention.IdleReclaimTried.v1";
 
-        private sealed class CacheStorePort : IContentRetentionStore
+        /// <summary>製品の port（test は実の store の上でこれを呼ぶ）。</summary>
+        internal sealed class CacheStorePort : IContentRetentionStore
         {
             private readonly string _root;
             private ContentCacheStore? _store;
@@ -45,7 +46,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             public ContentRootWriteStatus DeclareSelection(string owner, string contentSet, ContentRetentionRoot? root) => Store.DeclareSelection(owner, contentSet, root);
             public ContentRootWriteStatus MarkLaunched(string owner, ContentRetentionRoot root, IReadOnlyList<string> units) => Store.MarkLaunched(owner, root, units);
             public ContentRootWriteStatus SetBudget(long bytes) => Store.SetBudget(bytes);
-            public long? RecordedBudget() => Store.Inspect().BudgetBytes;
+            // 予算の記録だけを読む（installed を歩かない。Play の押下ごとに走るので Inspect を使わない）。
+            public long? RecordedBudget() => Store.ReadBudget();
             public IReadOnlyList<ContentDeleteResult> Evict(long budgetBytes) => Store.Evict(budgetBytes);
         }
     }

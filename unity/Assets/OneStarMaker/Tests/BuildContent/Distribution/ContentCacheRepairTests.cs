@@ -1,5 +1,7 @@
 #nullable enable
 
+using System;
+using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Threading;
@@ -30,6 +32,42 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             CacheDamage.T5MissingReceipt, CacheDamage.T6BrokenReceipt, CacheDamage.T7ReceiptOfAnotherIdentity,
             CacheDamage.T8MissingContentFile, CacheDamage.T9ChangedContentFile,
         };
+
+        // HANDOFF S4-3c-4 の AC3 (b)(c): hash を計算できない時、(b) 全 hash を含む判定は判定できない（確定した破損にしない）、
+        // (c) 要求の取得の自動の修理はその entry を隔離しない。(c) は file の口だけを失敗させ（manifest と transport の digest は通す）、
+        // content の木の検証に入った後に失敗した事を通知の順で確かめる。
+        [Test]
+        public async Task HashFailure_IsUndeterminedAndNotQuarantined()
+        {
+            var faults = new NativeFaults(ContentSha256Tests.RequireNative());
+            await _f.InstallAsync(F.Healthy);
+            var before = _f.Snapshot(F.Healthy);
+            var order = new List<string>();
+            ContentDeliveryFiles.VerifyTreeObserved = () => { lock (order) order.Add("verify"); };
+            faults.BeforeFailure = what => { lock (order) order.Add("fail:" + what); };
+            ContentEntryJudgement judged;
+            ContentAcquisitionResult result;
+            using (ContentSha256.OverrideNativeForTests(faults.Calls))
+            {
+                faults.Fail("create", _ => true);
+                judged = _f.Store().JudgeInstalled(F.Set, F.Healthy, _f.Digest(F.Healthy));
+                faults.Fail("create", x => x == ContentSha256Entry.File);
+                lock (order) order.Clear();
+                result = await _f.AcquireAsync(F.Healthy);
+            }
+
+            Assert.That(judged.Verdict, Is.EqualTo(ContentCacheVerdict.Undetermined), judged.Reason);
+            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.ArrivalFailure), result.Reason);
+            Assert.That(result.Repaired, Is.False);
+            string[] seen;
+            lock (order) seen = order.ToArray();
+            var verified = Array.IndexOf(seen, "verify");
+            var failed = Array.IndexOf(seen, "fail:create:" + ContentSha256Entry.File);
+            Assert.That(verified, Is.GreaterThanOrEqualTo(0), string.Join(",", seen));
+            Assert.That(failed, Is.GreaterThan(verified), "content の木の検証に入った後に失敗した: " + string.Join(",", seen));
+            Assert.That(_f.InstalledNames(), Is.EqualTo(new[] { F.Healthy }));
+            Assert.That(_f.Snapshot(F.Healthy), Is.EqualTo(before), "隔離しない");
+        }
 
         // AC2: 壊れを入れた後の最初の取得の 1 回で Acquired。結果の entry は登録の前の検証を通り、content は取得元と同じ bytes。
         [TestCaseSource(nameof(EntryDamage))]

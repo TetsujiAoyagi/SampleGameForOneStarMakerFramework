@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `program`（複数スライスの計画。実装キューではない。各スライスは着手時に `slice` の HANDOFF を切る）
-- status: `A`（A0 revision 2。外部の計画レビュー 1 巡目を反映した。owner は 2026-12-09 に、§10 の D-1〜D-3 を推奨どおり採用し、計画のマージと S4-3c-2 の着手を指示した。S4-3c-2 は 2026-12-09 に完了した（PR #255。§6.1）。S4-3c-3 は 2026-12-10 に完了した（PR #257。§6.1）。S4-3c-4 は PR #259 で進行中。owner は 2026-12-10 に、lock を狭める行を S4-4b-10 の前提から独立のスライス S4-3c-5 に移すことを承認した（§6.1））
+- status: `A`（A0 revision 2。外部の計画レビュー 1 巡目を反映した。owner は 2026-12-09 に、§10 の D-1〜D-3 を推奨どおり採用し、計画のマージと S4-3c-2 の着手を指示した。S4-3c-2 は 2026-12-09 に完了した（PR #255。§6.1）。S4-3c-3 は 2026-12-10 に完了した（PR #257。§6.1）。S4-3c-4 は 2026-12-10 に完了し（PR #259。§6.1）、§6.1 の 3 行は全て済んだ。§10 の「後で owner に返す判断」（D-4）は owner が 2026-12-10 に答えた。owner は 2026-12-10 に、lock を狭める行を S4-4b-10 の前提から独立のスライス S4-3c-5 に移すことを承認した（§6.1 の 4 行目））
 - レビューの状態: 外部の計画レビュー 1 巡目（PR #254 のコメント、対象 `8f2cc2de`）。採否は §13。独立レビュー（A2）は各スライスで行う。§6・§8 はスライスの単位の仮の実装計画で、各スライスの設計の詳細（API の形、変える既存 test の一覧、test の列挙）は、そのスライスの A1 が書く
 - branch: なし（計画は PR #254 で `develop` へマージする。各スライスは自分の branch を `develop` から切る）
 - 調査の base: `e693748b`（`develop` の head、2026-12-09）。code の事実は全てこの base で読んだ。各スライスの着手時に head を取り直す
@@ -15,8 +15,8 @@
 - harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md`「DIST transport と disk cache の境界」「単位の索引と取得」「単位の追加」の「先読み」「まだ保証しないこと」、`35-declared-play-path.md`（根を書く時点）、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（費用の実測）
 - 関連: [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)（上位の program。§8 の S4-3c-2 の行と「移送した入力」の S4-3c-2 の項が、この文書の入力。この文書は S4-3c-2 の行を §6 の 3 行に分ける。上位の program の S4-3c-2・S4-4b-10・S5 の行には、この文書への pointer を足した（2026-12-09）。行そのものの書き直しは、各スライスの Phase D の harvest で行う）
 - 引継ぎ票:
-  - 次の Phase・役割: S4-3c-5（lock を狭める）の Phase A の主担当。A1 から始める。S4-3c-4 の進行は PR #259 の HANDOFF（`CONTENT_CACHE_VERIFY_COST.md`）の §0 が正（この票は S4-3c-4 の着手の票を置き換えた）。
-  - 開始の条件: S4-3c-4（PR #259）が `develop` にマージされている。同じ store の code（`ContentCacheStore`・`ContentDeliveryFiles` の走査と hash）を変えたので、測定と code の読みはマージの後の head で行う。未マージなら着手せずに止める。
+  - 次の Phase・役割: S4-3c-5（lock を狭める）の Phase A の主担当。A1 から始める。S4-3c-4 は 2026-12-10 に完了した（PR #259。§6.1 の 3 行目）。この文書の終了（§0 の harvest と削除。期限 2027-01-31）は、S4-3c-5 の Phase D の後に行う（S4-3c-4 の Phase D が書いた終了の票を、owner の S4-3c-5 の承認で置き換えた）。
+  - 開始の条件: S4-3c-4（PR #259）が `develop` にマージされている。同じ store の code（`ContentCacheStore`・`ContentDeliveryFiles` の走査と hash）を変えたので、測定と code の読みはマージの後の head で行う。未マージなら着手せずに止める（2026-12-10 の `86dd4cb0` で満たした）。
   - 次の作業: branch `claude/s4-3c-5-cache-lock`（Draft PR で公開済み）に `develop` の最新を merge する（S4-3c-4 の harvest がこの文書の §6.1 の 3 行目と上位の program を書き換えるので、衝突はその結論の pointer を残して解く）。`docs/handoff/` に S4-3c-5 の HANDOFF を切って A1 初稿を書き、同じ Draft PR を A3 統合案の PR として使う（PR の本文と状態ブロックを A1 の内容に書き換える）。最初の作業は測定で、確保 1 回・単位の取得 1 回・Play 1 回について、transaction lock を握る区間の内訳（取得元からの読み、staging の検証の hash、公開の rename、install の前後の観測、sweep と確保）と、待たされた側の `Busy` を cold と warm で取る（S4-3c-4 の §1 が「測っていない事」に残した値）。測定は設計の入力で、着手の可否を決める gate にしない。
   - 範囲（owner が 2026-12-10 に承認した。詳細と分割は A1 が決める）: 入れる: 取得元からの読みの間 lock を握らない形（予約と公開の短い区間）、§6.2 の妥協（`staging/` を置き場の所有で全て消す規則）を staging の生存の lock に置き換えること、lock の無い窓（対象を決める間、取得の終わりから lease を取るまで）、同じ cache root への同時の取得、取得の途中の `Inspect`、別の process との競り（§6.3）。入れない: 並列の取得そのものと、走っている先読みを要求で止める形（S4-4b-10）、検証を省く形（S4-3c-4 の D-4）。合間の回収と確保を background へ移すこと（上位の program の「S4-3c-3 から移送した入力」の lock を狭める行の項）を入れるかは、A1 の分割の検討で決める。
   - A0 の入力: この文書の §2.3 の G3・G6、§2.4 の (3)・(6)、§3.3 の「置き場の所有」、§5 の lock の範囲の行、§6.1 の 4 行目、§6.2 の妥協と撤去の条件、§6.3 の別の process の行、§9.3（S5 が取得の途中に読む物）。上位の program の S4-4b-10 の行と、「S4-3c-2 から移送した入力」「S4-3c-3 から移送した入力」の lock を狭める行の項。code の事実はこの文書の §2（`e693748b`）ではなく着手の時の head と 13 章「DIST transport と disk cache の境界」「壊れと片付け」「保持の根と利用の順」で読み直す。新しい A1 なので、利用者の入力の表・目的レビュー・分割の検討・不変条件と成立条件を適用する。
@@ -221,8 +221,8 @@ B を推奨する。B は C を妨げない（原則 5）ので、C は利得を
 |---|---|---|---|---|
 | 1 | **S4-3c-2 収束する掃除と自動の修理**（完了、2026-12-09、PR #255。結論は上位の program §5.3「壊れた cache の片付けと取得の中の修理」、契約は 13 章「壊れと片付け」、実測は `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`「壊れた単位を要求の取得が直す」、後続は上位の program の「S4-3c-2 から移送した入力」） | cache が壊れた・半端な状態から、利用者の操作なしに、関係の無い取得を止めず、次の取得で一貫した状態へ戻るか | high | この計画のマージの後（§10 の D-1 は採用済み） |
 | 2 | **S4-3c-3 保持の根と最終利用**（完了、2026-12-10、PR #257。結論は上位の program §5.3「保持の根と最終利用」、契約は 13 章「保持の根と利用の順」と「単位の追加」の「先読み」、host が根を書く時点は 35 章「cache の保持の根」、実測は `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`「保持の根が Play に使った単位を残す」、後続は上位の program の「S4-3c-3 から移送した入力」） | 今の作業に要る content が容量の圧力で消えず、要らない物（特に使われなかった先読み）から先に回収されるか | high | S4-3c-2 の Phase D（§10 の D-2・D-3 は採用済み） |
-| 3 | S4-3c-4 検証と集計の費用（測ってから） | 全 hash と木の走査を信頼の境界に寄せて、検証の信頼を保ったまま待ちを減らせるか | 測定の後に決める | S4-3c-3 の Phase D。先に測る。検証を省く形へ進むかは、測定の後に owner が決める（保証の変更） |
-| 4 | S4-3c-5 lock を狭める（Phase A 前。branch `claude/s4-3c-5-cache-lock`、HANDOFF 名は A1 で決める） | 取得元からの読みの間 cache root の lock を握らずに、予約と公開の安全と、install の途中の staging の生存を保てるか | high | S4-3c-4 の Phase D。2026-12-10 に owner が S4-4b-10 の前提から独立の行に移した（S4-4b-10 の開始の条件は当面満たせず、S5 の取得の途中の観測、合間の回収の background 化、別の process との競りもこの行を待つ） |
+| 3 | **S4-3c-4 検証と集計の費用**（完了、2026-12-10、PR #259。risk は測定の後に high に決めた。結論は上位の program §5.3「検証と集計の費用」、契約は 13 章「DIST transport と disk cache の境界」の hash の段落と「壊れと片付け」の「使用量」・「保持の根と利用の順」の「予算だけの読み」、実測は `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`「検証と集計の費用」、後続は上位の program の「S4-3c-4 から移送した入力」。検証を省く形は採らない（§10 の D-4）） | 全 hash と木の走査を信頼の境界に寄せて、検証の信頼を保ったまま待ちを減らせるか | 測定の後に決める | S4-3c-3 の Phase D。先に測る。検証を省く形へ進むかは、測定の後に owner が決める（保証の変更） |
+| 4 | S4-3c-5 lock を狭める（Phase A 前。branch `claude/s4-3c-5-cache-lock`、HANDOFF 名は A1 で決める） | 取得元からの読みの間 cache root の lock を握らずに、予約と公開の安全と、install の途中の staging の生存を保てるか | high | S4-3c-4 の Phase D（済み、2026-12-10）。2026-12-10 に owner が S4-4b-10 の前提から独立の行に移した（S4-4b-10 の開始の条件は当面満たせず、S5 の取得の途中の観測、合間の回収の background 化、別の process との競りもこの行を待つ） |
 | — | 観測の UI と明示の操作の menu | — | — | S5（契約は §9.3） |
 
 S4-3c-2 を 2 つに分ける理由: 片付け（何が壊れていても収束する）と、保持（何を残すか）は、変わる理由・危険・確かめ方が独立である。先に片付けを置くのは、保持の記録（根と利用の記録）自体を「失っても動く写し」として扱う土台になるからである。上位の program の行の risk（normal）は high に上げる（自動の削除の範囲と、失敗の時に拒否する契約を変えるため）。
@@ -338,7 +338,7 @@ S4-3c-2 を 2 つに分ける理由: 片付け（何が壊れていても収束�
 
 担当が決めた事（異議があればその項目だけ指してほしい）: 案 B を採る。S4-3c-2 を 3 行に分け、片付けを先にする。費用と lock を gate つきで後ろに置く。content hash の共有はこの計画で作らず、妨げない形（原則 5）だけを守る。「壊れた install を直す操作」と known-good 単独の呼び手は作らない。
 
-後で owner に返す判断: S4-3c-4 で、使うたびの全 hash を指紋の照合に置き換えるか（保証の変更。測定の後に返す。決めるまでの既定は全 hash のまま）。
+後で owner に返す判断: S4-3c-4 で、使うたびの全 hash を指紋の照合に置き換えるか（保証の変更。測定の後に返す。決めるまでの既定は全 hash のまま）。**D-4 として返し、owner が 2026-12-10 に答えた: 使うたびの全 hash のままにする（指紋の照合などの検証を省く形は今は採らない）。待ちが実際に困る所まで来たら改めて検討する（PR #259 のコメント）。** S4-3c-4 は検証の回数ではなく実装の定数を下げ（Windows の Editor の native の SHA-256 と列挙の値の走査）、warm の 1H は約 0.8 秒から約 0.25 秒になった（上位の program §5.3）。改めて検討する時の入力（cold の読み、同じ Play の中の 3H を 1H に寄せる形、receipt の識別子）は上位の program の U11 にある。
 
 ## 11. 類似事例（2026-12-09 調査。比較の材料で、採用の決定ではない）
 
@@ -362,13 +362,13 @@ S4-3c-2 を 2 つに分ける理由: 片付け（何が壊れていても収束�
 
 - 削除の lease を、receipt が読めない entry に対して path だけから同定できるか。今の削除は lease の key を revision・target・content の path から作り、target は receipt から読む。S4-3c-2 の A1。
 - 既存の build の履歴から、revision をまたぐ同じ bytes の割合と転送の所要を安く集計できるか（履歴の置き場と量を確かめていない）。
-- 1H の所要の内訳（5 MB の単位で 645 ms。hash の計算・file の open・その他）。S4-3c-4 の最初の測定。
+- 1H の所要の内訳（5 MB の単位で 645 ms。hash の計算・file の open・その他）。S4-3c-4 の最初の測定。S4-3c-4 が答えた: warm では約 7 割が managed の SHA-256 の実装で、open と読みは 1〜2 割、木の走査の待ちのほぼ全ては item ごとの属性の問い直しだった（`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`「検証と集計の費用」）。cold は測っていない。
 - 1 回の Play が複数の contentSet を別々の revision で重ねられるか。Play の入口（`PlayEntryInterceptor`・`PlayEntryCandidates`）を読んだ範囲では、base を 1 つ選んで手元の上書きを重ねる形だけが在る（網羅は未確認）。頻度で配布を分ける形（§3.2 の (a)）の前提で、この計画の外（上位の program の選択の行）が確かめる。
 - 根の持ち主の名前を host がどう作るか（checkout の path か、設定の値か）。S4-3c-3 が答えた: SampleGame は checkout の project の root の絶対 path を正規化した文字列にした（35 章「cache の保持の根」）。Framework は名前を不透明な文字列として受ける。
 - 残った tombstone が同じ identity の取り直しを拒む規則（`RejectRequestedTombstone`）を外せるか。外す理由は在る（置き場が別）が、登録の path との関係を A1 で確かめる。
 - 取得の途中でも読める観測の読みを足すか（lock を取らない読みが返す値の一貫性）。S4-3c-2 の A1。
 - 供給の memory の列（`_speculative`・`_acquireOrder`）を cache の記録で置き換えられるか。S4-3c-3 が答えた: 置き換えた（利用の記録 `control/usage.json` の分類と通し番号。13 章「保持の根と利用の順」）。
-- 実 project の規模での全 hash と木の走査の値。S4-3c-4 が測る。SampleGame の値は方式の閾値にしない（上位の program §5.3）。
+- 実 project の規模での全 hash と木の走査の値。S4-3c-4 が測る。SampleGame の値は方式の閾値にしない（上位の program §5.3）。S4-3c-4 は SampleGame の revision 1 つと合成の cache（128 entry × 256 file）だけを測った。実 project の規模・cold・HDD の上の cache は未確認のまま（上位の program の U11）。
 
 ## 13. 外部の計画レビューの採否
 

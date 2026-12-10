@@ -67,6 +67,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         ManifestInvalid, IdentityMismatch, TargetMismatch, Incompatible,
         /// <summary>対象の大きさが budget を超える（到着点の側）。</summary>
         OverBudget,
+        /// <summary>到着点の側で SHA-256 を計算できなかった（<see cref="ContentHashUnavailableException"/>）。取得元の証拠ではない。</summary>
+        HashUnavailable,
     }
 
     /// <summary>
@@ -105,6 +107,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             ContentPreReadOutcome.DigestMismatch or ContentPreReadOutcome.TooLarge => Next(ContentOriginFailureKind.Integrity),
             // digest が対象と同じ bytes は、どの取得元から来ても同じ。別の revision へも、次の取得元へも進まない。
             ContentPreReadOutcome.OverBudget => End(ContentAcquisitionState.ArrivalFailure),
+            // hash を計算できないのは到着点の側の失敗で、次の取得元でも同じく計算できない。
+            ContentPreReadOutcome.HashUnavailable => End(ContentAcquisitionState.ArrivalFailure),
             _ => End(ContentAcquisitionState.TargetUnusable),
         };
 

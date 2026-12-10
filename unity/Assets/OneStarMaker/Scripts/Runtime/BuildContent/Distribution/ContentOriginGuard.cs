@@ -3,7 +3,6 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
-using System.Security.Cryptography;
 using System.Threading;
 using System.Threading.Tasks;
 
@@ -139,6 +138,12 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             {
                 return (ContentPreReadOutcome.Unreachable, null, ex.Message);
             }
+            catch (ContentHashUnavailableException ex)
+            {
+                // 到着点の側で hash を計算できなかった。取得元の失敗でも bytes の不一致でもないので、結果に直して返す
+                // （公開の取得から例外を漏らさない。次の取得元へも進まない: ContentAcquisitionRules.ForPreRead）。
+                return (ContentPreReadOutcome.HashUnavailable, null, "transport.json could not be hashed: " + ex.Message);
+            }
             finally
             {
                 // 先の読みは installer へ渡した bytes ではない。open・read の失敗の観測 (i) も installer の段で取り直す。
@@ -185,19 +190,24 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 if (_openFailure == null) throw new OperationCanceledException("Content acquisition was canceled.", cancellationToken);
                 throw SourceFailure(_openFailure, cancellationToken);
             }
+            // 増分の hash は stream を開く前に作る。開いた後に作って失敗すると、stream が呼び手に返らず誰も閉じないので、
+            // scope が数えた stream が残って取得口の close が終わらない。作れなければ stream を開かずに投げる（取得元の失敗にしない）。
+            var hash = ContentSha256.CreateIncremental();
             Stream stream;
             try
             {
                 stream = await _scope.OpenStreamAsync(_inner, relativePath, cancellationToken);
             }
-            catch (Exception ex) when (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested)
+            catch (Exception ex)
             {
-                throw SourceFailure(ex, cancellationToken);
+                hash.Dispose();
+                if (ex is not OperationCanceledException || !cancellationToken.IsCancellationRequested) throw SourceFailure(ex, cancellationToken);
+                throw;
             }
             if (relativePath == ManifestPath) ManifestRead = true;
             _expected.TryGetValue(relativePath, out var expected);
             if (expected != null) ReportProgress(0);
-            return new GuardStream(this, stream, relativePath, expected);
+            return new GuardStream(this, stream, relativePath, expected, hash);
         }
 
         public void Dispose()
@@ -243,18 +253,20 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             private readonly Stream _inner;
             private readonly string _path;
             private readonly ContentTransportFile? _expected;
-            private readonly IncrementalHash _hash = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            private readonly ContentSha256.Incremental _hash;
             private byte[] _buffer = Array.Empty<byte>();
             private Task<int>? _pending;
             private long _delivered;
             private bool _disposed;
 
-            internal GuardStream(ContentOriginGuard owner, Stream inner, string path, ContentTransportFile? expected)
+            /// <param name="hash">呼び手が stream を開く前に作った増分の hash。この stream が所有し、破棄で閉じる。</param>
+            internal GuardStream(ContentOriginGuard owner, Stream inner, string path, ContentTransportFile? expected, ContentSha256.Incremental hash)
             {
                 _owner = owner;
                 _inner = inner;
                 _path = path;
                 _expected = expected;
+                _hash = hash;
             }
 
             /// <summary>調停の先の読み。証拠と test 用の通知を出さない。</summary>
@@ -280,7 +292,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 if (read > 0)
                 {
                     Array.Copy(_buffer, 0, buffer, offset, read);
-                    _hash.AppendData(_buffer, 0, read);
+                    // hash の失敗（ContentHashUnavailableException）は読みの失敗としてそのまま投げる。取得元の失敗 (i) にも
+                    // bytes の不一致 (ii) にも記録しない（到着点の側の失敗で、取得元の証拠ではない）。
+                    _hash.Append(_buffer, 0, read);
                     _delivered += read;
                     if (!Silent)
                     {
@@ -308,7 +322,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
             private void CheckEndOfFile()
             {
-                var digest = Hex(_hash.GetHashAndReset());
+                // 完了の失敗は投げる（下の不一致の記録へ進まない）。
+                var digest = _hash.Finish();
                 if (_path == ManifestPath)
                 {
                     if (digest != _owner._targetDigest) _owner.MarkMismatch("transport.json digest " + digest + " differs from the target.");
@@ -320,25 +335,18 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 }
             }
 
-            private static string Hex(byte[] bytes)
-            {
-                var chars = new char[bytes.Length * 2];
-                for (var i = 0; i < bytes.Length; i++)
-                {
-                    chars[i * 2] = "0123456789abcdef"[bytes[i] >> 4];
-                    chars[i * 2 + 1] = "0123456789abcdef"[bytes[i] & 15];
-                }
-                return new string(chars);
-            }
-
             protected override void Dispose(bool disposing)
             {
                 if (disposing && !_disposed)
                 {
                     _disposed = true;
-                    _hash.Dispose();
-                    // 打ち切った読みがまだ走っていれば、終わってから閉じる（読みの最中の stream を閉じない）。
-                    _owner._scope.CloseStream(_inner, _pending, "the stream of " + _path);
+                    try { _hash.Dispose(); }
+                    catch (Exception ex) when (ex is not OutOfMemoryException) { /* hash の handle の破棄の失敗で、stream の close と元の結果を変えない */ }
+                    finally
+                    {
+                        // 打ち切った読みがまだ走っていれば、終わってから閉じる（読みの最中の stream を閉じない）。
+                        _owner._scope.CloseStream(_inner, _pending, "the stream of " + _path);
+                    }
                 }
                 base.Dispose(disposing);
             }
