@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（Phase B が発見 C の阻害の指摘 B-1 を直した（差し戻し 1 巡目）。発見 C の修正差分の確認の着手待ち）
+- status: `C`（発見 C が差し戻し 1 巡目の修正差分を確かめ、B-1 が閉じた。判定 C の着手待ち）
 - branch: `claude/s4-3c-4-verify-cost`
 - implementation base commit: `4e2bcfbf`（`develop` の head、2026-12-10。PR #257 のマージ）
 - implementation head commit: `55d28ce782d7961a68dcd48a8f17f568a7ff6f42`
@@ -19,13 +19,13 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の発見 C（差し戻しの修正差分の確認。B-1 を挙げた担当の工程）。
-  - 次の作業: 前の implementation head `fac5107e` から implementation head 欄の commit までの修正差分だけを読み、§7 の B-1 が閉じたか、修正差分に新しい阻害の指摘が無いかを確かめる（flow.md の「差し戻しの後は、指摘した担当が修正差分だけを確かめる」）。修正と T1 の結果は §6 の「差し戻し 1 巡目の修正」。結論を §7 の発見 C に書き足し、閉じたなら票を判定 C（GO 候補 head の限定 run、P1〜P23 の誤った実装の patch の run、T3）へ書き換えて記録 commit を切る。新しい阻害の指摘があれば B へ戻す（2 巡目、上限 4 巡）。
-  - 読む範囲: §0、§2.2 の I1・I2、§2.5 の A1-3、§5 の AC4 の行と P15・P23、§6、§7。
-  - 必要な権限: なし（読むだけ。Unity は流さない）。
-  - 停止規則: 修正差分の確認を全体の再レビューに広げない。判定 C の証拠（限定 run、誤った実装の patch の run、T3）と全回帰は取らない。D-4 は owner の答えを待つ事項のままで、このスライスを止めない。
-  - 出口: §7 に結論を書き、票を次の担当に書き換えて記録 commit を切る（implementation head 欄は SHA のまま変えない）。
-  - 引き渡さないもの: 発見 C の所見（§7）を独立レビュー・証拠の監査へ渡さない。
+  - 次の Phase・役割: Phase C の判定 C（検証の工程。判断担当と、Unity を流す実行担当）。
+  - 次の作業: implementation head 欄の commit（GO 候補 head）で、§5 の判定必須を取る。(1) 受け入れ条件の表（AC1〜AC7）の test の限定 run（patch なし）。(2) P1〜P23 の誤った実装の patch の run（patch の file は言明から判定 C の担当が書き、patch ごとに名指しの test を含む限定 filter を流す）。(3) T3 の測定 1・2（AC8・AC9）。照合して GO / NO-GO を §7 の判定 C に書き、evidence bundle を作る。全回帰（T2）は流さない（全回帰ゲート）。
+  - 読む範囲: 既定（SKILL.md の表の Phase C。§0〜§8、§5.1 を除く）。§7 の発見 C は、限定 run の読みの注意（Skipped を通過と読まない）を含む。
+  - 必要な権限: Unity（`pwsh tools/run-tests.ps1` を sandbox 外の承認済み経路で起動。`tools/Harness/watch-unity-run.ps1` 越し）、窓のある Editor の起動と `tools/unity-editor.cmd eval`（T3）。資格情報は要らない。
+  - 停止規則: 限定 filter と全回帰で `OverlayFromLocalEditsR8Tests` を名指さない（§6 の T1 の注記）。表の test が XML に在って `Passed` である事を見て、Skipped（`Assert.Ignore`。native の口が null の時の AC1〜AC3、属性を付けられない環境の `CaseOnlyDuplicateFile_FailsVerifyTree`）を通過と読まない。D-4 は owner の答えを待つ事項のままで、このスライスを止めない。
+  - 出口: §7 に判定 C を書き、票を証拠の監査（C' の後半）へ書き換えて記録 commit を切る（implementation head 欄は SHA のまま変えない）。
+  - 引き渡さないもの: 発見 C・判定 C の所見を証拠の監査へ渡さない（C' は所定の blind 入力だけを読む）。
 - 進行役の運用（Phase B から全回帰ゲートまで、全ての担当に当てる）:
   - owner は途中で答えられない。担当は確認や承認を求めて待たない。止まるのは停止規則と、人間に返す判断（osm-workflow の SKILL の「人間に返す判断」）に当たった時だけで、その時は理由を最終メッセージに書いて終える。
   - 担当は他の担当・session を起こさない（担当の中の subagent は使ってよい）。
@@ -454,6 +454,21 @@
 - 判定 C への読みの注意（凍結条件の合否を変えない）: AC1〜AC3 の native を使う test は、`ContentSha256.DefaultNativeCalls` が null の時に `Assert.Ignore` になる。Windows の Editor で native の口が誤って null を返す実装は、これらの test を落とさずに Skipped にする。判定 C は表の test が全て `Passed` である事を見る（flow.md の規則のまま）ので、Skipped を通過と読まない。
 - 判定必須のうち未実行: 全て（判定 C が GO 候補 head で取る）。
 - B と発見 C の差し戻しの巡: これを受けた修正が 1 巡目（上限 4 巡）。
+
+### 発見 C の修正差分の確認（2026-12-10、差し戻し 1 巡目、head `55d28ce7`）
+
+- 種別・入力: 発見 C（B-1 を挙げた担当の工程）。前の implementation head `fac5107e` から `55d28ce7` までの修正差分（引き継ぐ commit `a759d52c`）。evidence bundle・stage は使っていない（未生成）。
+- 開始の照合: 渡された SHA と HEAD は一致し、作業ツリーは clean。implementation head `55d28ce7` は HEAD の祖先で、そこから HEAD までの差分は HANDOFF だけ。PR #259 の head と状態ブロックの `引き継ぐ commit`（`a759d52c`）・implementation base / head（`4e2bcfbf` / `55d28ce7`）も一致した。PR の timeline に、独立レビューの全文の後の新しいレビュー・コメントは無かった。
+- 担当: Anthropic の Claude Opus 5.5。新しい session（B-1 を挙げた発見 C の session とも、B の session とも別。subagent は使っていない）。実装と同じ系列なので、共通の盲点がありうる。
+- 読んだ範囲: §0、§2.2 の I1・I2、§2.5 の A1-3、§5 の AC4 の行と P15・P23、§6、§7。修正差分の全て（`ContentDeliveryFiles.VerifyTree` の 1 か所、`ContentCacheFixture.CaseSensitive`、`ContentCachePlaceTests.CaseOnlyDuplicateFile_FailsVerifyTree`）。重複の判断のために、修正の周りの `VerifyTree` の全体、`Resolve`、`ContentManifestValidation` の path の集合の検査を読んだ。
+- 実行した確認（Unity は流していない）: `pwsh tools/contract-audit.ps1` は違反なし（検査 1〜9）。
+- B-1: **閉じた。** 列挙が大小文字を区別しない同じ path を 2 度返すと、`files.Add` の偽で `IntegrityMismatch` を投げる。file の名前の重複（`a.bin` と `A.bin`）も、directory の名前の重複から生じる重複（`Data/a.bin` と `data/a.bin`）も同じ分岐に当たる。
+- 修正が有効な entry を落とさない事: `ContentManifestValidation` は manifest の path を `OrdinalIgnoreCase` の集合に入れて重複を `InvalidManifest` で拒むので、検証を通った manifest には大小文字だけ違う 2 つの path が無い。大小文字を区別する directory に有効な entry を入れても（G3 の `Data/a.bin` と `data/b.bin` は別の directory になる）、列挙の path は大小文字を区別せずに互いに異なり、新しい分岐に当たらない。大小文字を区別しない volume では、列挙が同じ path を 2 度返さない。I2（hash の失敗を破損と読まない）の経路は変わらない。
+- test と P23: 誤った実装（`files.Add` の戻り値を見ない）では、集合は 2 つの片方になり、集合の比較と `files.Contains` が大小文字を区別せずに通り、`Resolve` の path（manifest の大小文字の `payload.bin`）の hash と size が一致して検証が通るので、`Assert.Throws` が落ちる。前提の 2 つの assert（manifest どおりなら通る、file が 2 つ並ぶ）が、directory が大小文字を区別しない時に誤って通る事を防ぐ（区別しなければ `PAYLOAD.BIN` の書き込みが上書きになり、file の数の前提で落ちる）。`fsutil` が失敗する環境だけが Ignore になる。
+- 新しい阻害の指摘: なし。
+- 後続スライスの入力: 前回の 2 件のまま（足す物なし）。
+- 判定 C への読みの注意（凍結条件の合否を変えない）: `CaseOnlyDuplicateFile_FailsVerifyTree` は大小文字を区別する directory を作れない環境で Ignore になる。前回の注意と同じく、表の test が `Passed` である事を見て、Skipped を通過と読まない。`ContentCacheFixture` に足したのは method 1 つ（既存の member は変えていない）。
+- 結論: 差し戻しの修正は収束した。発見 C に未解決の阻害の指摘は無い。独立レビューは阻害の指摘を出していない（§8）ので、レビューの工程を出て判定 C へ進む。
 
 ### 全回帰ゲート
 
