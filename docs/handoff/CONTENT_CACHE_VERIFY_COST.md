@@ -19,12 +19,12 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。task `content-cache-verify-cost` に判定 C の生の結果の bundle を 2 つ、`evidence stage` で置き、どちらも別 process の fetch で確かめた。judge-1（限定 run・patch の run 23・T3。P1〜P9・P11・P14〜P23 と T3 はここから再利用）と judge-2（取り直しの限定 run・P10・P12・P13 と、再利用の表・`D`）。取得案内は main checkout の git 管理外の取得案内の置き場にある（引渡し先: 進行役・Phase D の owner。file 名は判断担当の最終メッセージで渡す）
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。証拠の監査の 1 巡目の入力を `evidence stage` で置き、別 process の fetch で確かめた。所見を含まない取得案内が上と同じ置き場にある（引渡し先: C' の担当・進行役。file 名は判断担当の最終メッセージで渡す）
 - 引継ぎ票:
-  - 次の Phase・役割: 進行役による push と PR #259 の状態ブロックの更新、その後 Phase D（owner のマージの判断）。全回帰ゲートは implementation head `93898d47` で通過した（§7 の「全回帰ゲート」）。
-  - 次の作業: 全回帰ゲートの記録 commit を push し、PR の状態ブロックの `引き継ぐ commit` をその commit に、全回帰ゲートを `通過（93898d47）` にする。Phase D は、通過した head からマージする head までの差分が文書と HANDOFF だけなら全回帰を流し直さない（`flow.md` の「全回帰ゲート」の「通過の後に head が変わった時」）。その後は osm-workflow の Phase D（保存・引渡し確認、harvest、HANDOFF の削除）。
-  - 読む範囲: §0、§7 の「全回帰ゲート」。
-  - 必要な権限: push と PR の本文の編集（進行役）。マージは owner。
-  - 停止規則: 製品の code・test を変えない。`unity/` の中の文書でない file や runner とその入力が変わったら、その head で全回帰ゲートを流し直す。D-4 は owner の答えを待つ事項のままで、このスライスを止めない。
-  - owner に返す事項: D-4（§2.7。既存）。全回帰ゲートの読み（§7 の「全回帰ゲート」の「読み」）は担当が技術的事実から決めた。異議があればその決定だけを指す。
+  - 次の Phase・役割: Phase D（保存・引渡し確認、harvest、HANDOFF の削除）の担当。全回帰ゲートは implementation head `93898d47` で通過した（§7 の「全回帰ゲート」）。
+  - owner の決定（2026-12-10、会話で。進行役が受けた）: (1) 全回帰ゲートを通ったら Phase D を行い、マージして後始末する（マージの判断。task 終了の Decision は `chat:20261210T0337Z:content-cache-verify-cost:completed`）。(2) D-4 の答え: 使うたびの全 hash のままにする（指紋の照合などの検証を省く形は今は採らない）。待ちが実際に困る所まで来たら改めて検討する（PR #259 の issuecomment-7574364144）。
+  - 次の作業: osm-workflow の SKILL の Phase D と `review-evidence.md` の「Phase D の保存・引渡し確認」に従う。(a) 採用した Evidence（judge-1・judge-2・C' の blind bundle の stage と別 process の fetch の確認済みの結果、全回帰ゲートの `TestResults/s4-3c-4-gate/`、T1・動作確認の生の記録）の保存・引渡しの確認と、`evidence schedule status` の確認（`passed` 以外は直さず記録する）。(b) §9 に、C と C' の突き合わせ（§8 の進行役の記録）、上の owner の決定、D-4 の答え、外部実装レビュー（PR #259 の 2026-12-10T03:29 のコメント、対象 `3bb32e86`。新しい阻害なし）、全回帰ゲートの読み（step の exit 2 と Inconclusive）を書く。§2.7 の D-4 と「未決事項」を owner の答えで閉じる。(c) harvest（§0 の harvest to）: 13 章の「まだ保証しないこと」ほかの恒久の知見、`CONTENT_DIRECTORY_BUILD_FACTS.md` に §1 と判定 C の実測、`CONTENT_CACHE_STRATEGY.md` §6.1 の S4-3c-4 の行を済みにして D-4 の答えを記録する（指紋の行は足さない）、`PLAY_CONTENT_RESOLUTION_PROGRAM.md` に結論の pointer と「S4-3c-4 から移送した入力」（§7 の発見 C の後続の入力: 大小文字を区別する directory で disk の名前だけが違う entry が判定できないのまま残る。§2.4 の後続の問い。全回帰ゲートで分かった Inconclusive の run の終了コード 2 の観測）。(d) harvest の記録 commit を切り、続けて HANDOFF を削除する commit を切る（S4-3c-3 の `5b6b98db`・`2baf4630` と同じ形）。
+  - 読む範囲: 全文（harvest のため）。
+  - 必要な権限: Artifact Storage の通常操作（`evidence schedule status`、必要なら fetch。`tools/Artifacts/README.md` の事前承認の範囲）。push・PR の本文・マージ・task の終了・後始末は進行役が行う。
+  - 停止規則: 製品の code・test・`tools/` を変えない（文書と HANDOFF だけ）。保存・引渡しに未完了が在れば、その事実を §9 に書き、HANDOFF の削除はせずに終える。
   - 引き渡さないもの: なし。
 - 進行役の運用（Phase B から全回帰ゲートまで、全ての担当に当てる）:
   - owner は途中で答えられない。担当は確認や承認を求めて待たない。止まるのは停止規則と、人間に返す判断（osm-workflow の SKILL の「人間に返す判断」）に当たった時だけで、その時は理由を最終メッセージに書いて終える。
