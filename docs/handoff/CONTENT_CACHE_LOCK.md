@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C は GO、証拠の監査は PASS、全回帰ゲートは通過（`7ec1a993`）（§7・§8）。次は Phase D（owner のマージ判断））
+- status: `B`（Phase D の前の外部実装レビューの P2（§7 の「外部実装レビュー」）を owner が直すと決めた。B 適応の差し戻し。全回帰ゲートの通過（`7ec1a993`）は新しい head で取り直す）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
 - implementation head commit: `37bd6550`
@@ -18,11 +18,11 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の生の結果は 2 つの bundle に分かれる。(1) head `37bd6550` の取り直し（限定 run 1、patch の run 29）: 取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-evidence-2-guide.md`（判断担当（取り直し）が別 process の fetch で読み戻しを確かめた）。(2) head `491fbe6a` の前の run（再利用した patch の run 23 本と T3 `c-t3-1` を含む）: 同じ置き場の `s43c5-judge-evidence-guide.md`。実行指示書は同じ置き場の `s43c5-judge-prep-guide.md`（前）と `s43c5-judge-prep-2-guide.md`（取り直し。再利用の扱いの表 `reuse-table.md` を含む）。どの bundle も判定の結論・所見を含まない
 - C' blind bundle の取得案内・状態: 未生成（証拠の監査の packet は進行役が固定入力から作る。引継ぎ票）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase D（owner のマージ判断と、その後の harvest・HANDOFF の削除）。Phase C と C' の工程は全て終わった（判定 C は GO、証拠の監査は PASS、全回帰ゲートは通過）。HANDOFF の読む範囲は §0、§7、§8。
-  - 次の作業: owner がマージを判断する。マージする head が通過した head `7ec1a993` と違う時は、`flow.md` の「通過の後に head が変わった時」で流し直しの要否を決める。全回帰ゲートの証拠の取得案内は §7 の全回帰ゲートの欄にある。
-  - 必要な権限: マージの判断は owner。harvest・HANDOFF の削除・Evidence の保存と引渡しの確認は Phase D の担当（`review-evidence.md` の「Phase D の保存・引渡し確認」）と Artifact Storage の通常操作。
-  - 停止規則: マージする head で全回帰ゲートの流し直しが要ると決まった時は、マージせずにその head でゲートを流す。
-  - 引き渡さないもの: なし。
+  - 次の Phase・役割: Phase B（外部実装レビューの P2 の修正。B 適応）。HANDOFF の読む範囲は §0〜§8（§7 の「外部実装レビュー」が入力）。§1.4 と §5.1 は経緯で、読まなくてよい。
+  - 次の作業: §7 の「外部実装レビュー」の P2 を直す。install の admission の合流の探索を、組の確認の credit（`JoinableTransfer`）と同じ条件（identity・digest・target が全て合う生きている転送の予約）にする。修理の所有の調停の `LiveFor` は変えない。digest の違う予約が並ぶ時の順序（A: X・D1 を転送の途中で止める → B: X・D2 を転送の途中で止める → C: X・D2）を signal で固定し、guid の順に依らない test を足す（C が B に合流して予約を足さず、取得元の content の読みが増えないこと。組の取得の形でも、credit と合流が一致して `BudgetUnsatisfied` にならないこと）。今の code で足した test が赤になることを確かめ（反例の確認）、触った所の T1 を流す。§2.7 の test の完全名の一覧に足した test を書き、§6 に修正を書く（§7 の指摘の文は写さない）。出口で新しい implementation head を固定し、引継ぎ票を修正差分の確認（発見 C と独立レビュー）へ更新する。その後は判定 C（取り直しは `flow.md` の 4 点検で判断担当が決める）→ 証拠の監査（修正差分と取り直した証拠）→ 全回帰ゲート（新しい最終の head）。
+  - 必要な権限: Unity の Editor（compile の確かめ）と、触った所の Unity の test の実行（`pwsh tools/run-tests.ps1 -Filter ...`）。
+  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」と「新しい事実の分類」。直すのに凍結条件・契約・公開 API の変更が要ると分かった時は B の判断で変えず、理由を書いて止める。
+  - 引き渡さないもの: 独立レビューと証拠の監査の担当に、発見 C・判定 C・外部実装レビューの所見を渡さない。
   - 進行の条件（Phase B から全回帰ゲートまで共通）: 各担当は進行役が CLI の非対話の session で起こす。owner は応答できないので、確認を求めずに停止規則で決め、止まる時は理由を最終メッセージに書いて終える。他の担当を起こさない。担当は自分の worktree で commit までを行い、push と PR の状態ブロックの更新は進行役が行う。
   - 引き継ぐ commit: この票を含む commit（実値は起動の指示と PR の状態ブロックで渡す）。
 
@@ -661,6 +661,13 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 - **判定必須のうち未実行: なし。** 未確認: なし。動作確認の `未実施`: なし。
 - 生の結果の評価の詳細（patch ごとの名指しの test の結果と message）は repo の外の `osm-lock-evidence/c-judge-decision-2.md`（所見を含むので証拠の監査には渡さない）。
 
+
+### 外部実装レビュー（Phase D の前、2026-12-11、対象 head `ae4f2c91` / implementation head `37bd6550`）
+
+- 担当: owner が頼んだ外部の静的レビュー（PR #260 のコメント）。C・C' の代わりではない。
+- **指摘 P2: 合流の探索と組の容量の credit が、digest の違う予約が並ぶ時に一致しない。** install の admission（`ContentInstaller.Admit`、`ContentInstaller.cs:214-217`）は `ContentStagingCensus.LiveFor`（`ContentStagingReservation.cs:110-111`。同じ identity の最初の 1 件を guid 順で返す）の 1 件の digest・target が合う時だけ合流する。組の確認の credit（`ContentCacheStore.JoinableTransfer`、`ContentCacheStore.cs:606-608`）は、identity・digest・target が全て合う生きている転送の予約を全件から探す。順序: A が X・D1 で転送を始めて止まる → B が X・D2 で始め、A と合流せず（A1-1 (a) の不一致の枝）転送の予約を作って止まる → guid 順で A が先に見える時、C が X・D2 を要求すると、組の確認は B の予約を credit するが、admission は A だけを見て B に合流せず 3 つ目の予約を作ろうとする。予算が A + B の分だけなら C は合流できるのに `BudgetUnsatisfied`、余裕があれば B と C が同じ内容を二重に転送する（S3 の「取得元から読むのは 1 回」、A1-2 の「credit した単位は合流する」の前提と食い違う）。最後の rename の排他は保たれ、二重公開・検証していない bytes の使用は起きない。
+- 決定（owner、2026-12-11、会話の指示）: このスライスで直す。分類は B 適応（凍結した A1-1 (a) は「同じ identity の生きている予約を見て、digest と target が同じなら合流」と書き、複数在る時にどれを見るかを定めていない。admission の合流の探索を組の credit と同じ条件にするのは、契約・責務・公開 API を変えない）。修理の所有の調停（`ContentInstaller.cs:299`、`ContentCacheStore.cs:319` の `LiveFor`）は identity 全体で見る別の用途なので変えない。
+- 他の所見（新しい阻害なし。後続・harvest の入力）: §6 の既知の取消の例外（final が在る時の再利用の合流は取消を見ない）、同じ identity の先読みの待ち、版の混じった process、別名の実機の未確認は harvest・後続へ残す。文脈の削減の試行は、最初の B の session の最大 context が基準とほぼ同じなので、文脈の問題が解けたとは結論しない。
 
 ### 全回帰ゲート
 
