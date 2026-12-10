@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案。A2 の 3 件を反映した。外部計画レビューの待ち。未凍結）
+- status: `A`（A3 統合案。A2 の 3 件と外部計画レビュー 1 巡目の 2 件を反映した。凍結の前の前提の確かめ（§1.4）を済ませた。未凍結）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: 未固定（A3 の凍結の時に、その時の `develop` の head を書く。A1 の code の読みと測定は `86dd4cb0`（S4-3c-4 をマージした `develop`）で行った）
 - implementation head commit: 未固定
@@ -19,7 +19,7 @@
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: Phase A の外部計画レビュー（owner が手配する）と、その後の主担当の採否（A3）。owner の凍結の前に Phase B へ進まない。
-  - 次の作業: 外部計画レビューの 1 巡目は全体を読む（§2〜§5 と §5.1 の採否）。主担当は指摘を A2 の指摘と同じ基準で採否し、1 巡につき 1 commit で直す。目的・利用者の 2 欄を変えた時は、目的レビューを未関与の担当でやり直す。
+  - 次の作業: 外部計画レビューの 2 巡目は、1 巡目の指摘の解消と修正差分だけを読む（§5.1 の外部計画レビュー 1 巡目の表）。2 巡目の指摘が計画を止められるのは、常時契約への違反か、不変条件を破る具体的な順序を示した時だけ。主担当は指摘を A2 の指摘と同じ基準で採否し、1 巡につき 1 commit で直す。指摘が無ければ owner の凍結へ進む。目的・利用者の 2 欄を変えた時は、目的レビューを未関与の担当でやり直す。
   - 必要な権限: 無い（読むだけ）。
   - 停止規則: 人間の凍結（A3）の前に Phase B へ進まない。13 章の契約は計画の段階で書き換えない。
   - 引き渡さないもの: なし。
@@ -37,7 +37,7 @@
   - 登録の前の検証（`InstalledRevisionVerifier.Verify`、`InstalledRevisionUnits.Verify`）は transaction を取らず、revision の読みの lease（`ContentRevisionGate.AcquireRead`）の中で全 hash する。一方、`ContentCacheStore.ValidateInstalled`・`JudgeInstalled` と installer の再利用の枝は、同じ全 hash を transaction の中で行う。
   - 片付け（sweep）は `staging/` の下を印に依らず全て消す（`ContentCacheStore.Sweep.cs:97`。上位の計画 §6.2 の妥協。撤去の条件は「install の transaction を外す時に staging の生存の lock に置き換える」）。
   - lock の無い窓: 単位の組の取得（`ContentUnitAcquisition.AcquireLeasedAsync`、`ContentUnitAcquisition.cs:328`）は組の全ての単位を取り終えてから読みの lease を取る。先に取った単位は、後の単位の取得の間と、取り終えてから lease を取るまでの間、別の process の容量の確保から守られない（呼び手の保護の列は自分の process の確保にだけ効く）。head を追う取得では、取得が成功してから host が選択の根を書くまでの間、同じ窓がある（上位の program の「S4-3c-3 から移送した入力」の lock を狭める行の (1)）。
-  - 13 章「cache root の path」は、lease の key が path の文字列なので 8.3 の短い名前などの別名で開いた process の間では保護が効かない、と書く。code の上では、`RevisionProcessLease`（`RevisionProcessLease.cs:54-58`）は path の key に加えて identity（revision 名と target）の key も取るので、revision の lease は別名でも衝突すると読める（A2 の指摘。実行しては確かめていない。§2.5 の A1-7）。
+  - 13 章「cache root の path」は、lease の key が path の文字列なので 8.3 の短い名前などの別名で開いた process の間では保護が効かない、と書く。code の上では、`RevisionProcessLease`（`RevisionProcessLease.cs:54-58`）は path の key に加えて identity（revision 名と target）の key も取るので、revision の lease は別名でも衝突すると読める（A2 の指摘。§1.4 で同じ process の中では確かめた。§2.5 の A1-7）。
   - `Clear`・`Verify`（`ContentCacheStore.Maintenance.cs`）は transaction を操作の全体で持つ。
 
 ### 1.1 実測（2026-12-10、A1）
@@ -73,6 +73,14 @@
 
 利用者の入力は増えない。host が書く code は、取得の口を保持つきの口に替えて、根の宣言の後に保持を返すだけである（§3）。
 
+### 1.4 凍結の前の前提の確かめ（2026-12-10、外部計画レビュー 1 巡目の提案）
+
+§4 の差し戻し条件のうち設計の根に当たる 2 つを、B の前に確かめた。test ではなく、使い捨ての小さな program と Editor の eval で、製品に何も残していない。
+
+- **生存の file（A1-2）:** Unity 6000.6.9f1 に同梱の Mono（6.13.0）で、file を `FileMode.CreateNew`・`FileShare.None`・`FileOptions.DeleteOnClose` で開いたまま待つ process（持ち主）と、同じ file を `FileShare.None` で開こうとする別の process（判定する側）を Windows の上で動かした。持ち主が生きている間の 2 回の判定は、どちらも `IOException`（HResult の下位 16 bit が 32、共有違反）で、file は在った。持ち主を `Stop-Process -Force`（`TerminateProcess`。`finally` も破棄も通らない）で終わらせ、終了を確かめた後の判定は `FileNotFoundException` で、file は消えていた。**前提は成り立つ。** 記録の無い・生存の file だけの場合と、読みの拒否（access denied）の場合は試していない（AC5 と T3 の死の case が見る）。
+- **path の別名（A1-7、AC12 の前半）:** 窓のある Editor（`86dd4cb0` と同じ製品の code）の eval で、一時 directory の長い名前の cache root に §1.1 の revision を install し、その content の path（長い名前）で revision の読みの lease（`ContentRevisionGate.AcquireRead`）を取った。同じ root を 8.3 の短い名前で開いた別の store の `Evict(0)` は `BudgetUnsatisfied` で終わり、entry は残った。lease を返した後の同じ `Evict(0)` は entry を `Deleted` で消した。**前提は同じ process の中で成り立つ。** process をまたぐ時は OS の lock の file の identity の key（`RevisionProcessLease.cs:54-58`）に依り、code を読んだだけである（T3 が別の process で見る）。
+- **副次の観測:** 最初の試行は eval が lease を返さずに例外で抜け、同じ Editor の中で、別の cache root の同じ revision 名の entry も、どの store からも追い出せなくなった（identity の key が cache root を含まないことの、安全側の過剰な保護。§2.4 の U11 の行）。Editor を開き直して消えた。
+
 ## 2. 意思決定と受け入れ境界
 
 - このスライスが答える問い: 取得元からの読みと検証の全 hash の間 cache root の transaction を握らずに、予約と公開の安全（予算を超えて書かない、同じ revision を二重に公開しない、検証していない bytes を公開しない）と、install の途中の staging の生存を保てるか。保てた時、同じ cache root の観測・別の取得・回収が、その間に `Busy` にならずに進むか。
@@ -81,9 +89,18 @@
 
 - **transaction**: `control/transaction.lock` の排他（今の名前のまま）。この文書の「lock」はこれを指す。
 - **短い区間**: transaction の中で行う、取得元にも content の全 hash にも触れない区間。admission（片付け、計測、予約、staging と予約の作成）、公開（rename、利用の記録、読みの lease の受け渡し）、観測、追い出しと隔離、写しの書き込み。
-- **予約**: install が admission で確保した bytes と、その install の identity（contentSet・revision）と staging の path の記録。持ち主の process が生きている間は、予約の lease（下）で生存を示す。
-- **予約の lease**: install の持ち主が、予約の記録の file を `FileShare.Read`・削除を許さない open で開いたまま持つ OS の handle。他の process は記録を読めるが、消せず、排他で開けない。持ち主が落ちれば OS が handle を閉じる。
-- **生きている予約**: 予約の lease が取れない（排他の open が共有違反になる）予約。取れた予約と、記録の無い staging は **死んだ予約** で、ごみである。
+- **予約**: install が admission で確保した bytes の権利。同じ guid の 3 つの物で表す: 生存の file `staging/<guid>.lock`、予約の記録 `staging/<guid>.reservation.json`（identity・digest・intent・予約の bytes・版）、staging の directory `staging/<guid>/`（A1-2）。
+- **生存の file**: install の持ち主が `FileShare.None`・`DeleteOnClose` で開いたまま持つ空の file。持ち主が落ちれば OS が handle を閉じて file が消える（§1.4）。
+- **生存の判定**: 生存の file を `FileShare.None` で開こうとした結果だけで決める。共有違反なら **生きている**、file が無い・開けたら **死んでいる**、それ以外の I/O の失敗なら **判定できない**。記録の中身は生存の判定に使わない。
+- **予約の扱い**（生存 × 記録）:
+
+| 生存 \ 記録 | 正常 | 欠落 | 読めない・壊れた |
+|---|---|---|---|
+| 生きている | 残す。予約の bytes を数える | 残す（`Undetermined`）。使用量は不明（新しい予約は `UsageUnknown`） | 同左 |
+| 判定できない | 残す（`Undetermined`）。使用量は不明 | 同左 | 同左 |
+| 死んでいる | 3 つとも消す（ごみ。消すまで物理の bytes を数える） | 同左 | 同左 |
+
+生存の file の無い guid（記録だけ、または directory だけ）は死んでいる。
 
 ### 2.2 進める最低条件
 
@@ -97,11 +114,11 @@
   - 崩しうる経路: 片付けの段 (1)（今は staging を全て消す）、`Clear`（staging を全て消す）、予約の記録と staging の対応を絶対 path の文字列で取る実装（8.3 の名前などの別名で開いた store が、生きている staging を「記録が指さない」と読む）、生きているが記録の読めない予約（共有の mode の組や監視の tool で一時的に読めない）を「記録の読めない staging」として消す経路、`ContentStagingMove` の再試行。
   - 探索した境界: `ContentCacheStore.Sweep.cs` の段 (1)〜(5)、`ContentCacheStore.Maintenance.cs`、`RevisionProcessLease`（path の key と identity の key の 2 つを取る）、`ContentRevisionGate`。
   - 未確認: 古い版の OSM の process（片付けが staging を全て消す。§1 の対象外）。
-- **I3 予算を超えて書かない。** どの時点でも、installed・tombstone・写し・死んだ staging の物理の bytes と、生きている予約の bytes の和が予算を超える予約を作らない。生きている予約の staging は、その予約の bytes を超えて書かない。予約の bytes が分からない生きている予約が在る間は、新しい予約を作らない（`UsageUnknown`）。
-  - 崩しうる経路: 2 つの install が lock の外で同時に書く時、互いの書き込み中の bytes を数えない admission。生きている予約の staging の実の bytes と予約の二重計上。予約の bytes が読めない生きている予約を 0 と数えること。単位の組の確認（`CheckDemandFits`）と写しの書き込みの確保（`WriteRevisionIndex`・`WriteUnitRecords`）が予約を数えないこと。公開の前に予約を外すこと。
+- **I3 予算を超えて書かない。** 新しい予約は、admission の時点の予算に対して、installed・tombstone・写し・死んだ予約の物理の bytes と、生きている予約の bytes と、新しい予約の bytes の和が予算を超えない時だけ作る。生きている予約は、その予約の bytes を超えて書かない。予約の bytes が分からない予約（§2.1 の表で使用量が不明の行）が在る間は、新しい予約を作らない（`UsageUnknown`）。予算を下げる変更（`SetBudget`）は、既に在る予約を取り消さない（その予約は admission の時点の予算で入った物で、書き終えるまで新しい予算を超えうる）。新しい予算は、その後の admission に、既に在る予約を数えて効く。会計は §2.5 の A1-2 の表。
+  - 崩しうる経路: 容量の確保の後に lock を返し、予約を lock の外で作る順序（2 つの admission が同じ空きを見る）。2 つの install が lock の外で同時に書く時、互いの書き込み中の bytes を数えない admission。予約の管理の file（記録・生存の file・受領の印）の bytes の計上漏れ。予算を下げた後の admission が既に在る予約を数えない順序。生きている予約の staging の実の bytes と予約の二重計上。予約の bytes が読めない生きている予約を 0 と数えること。単位の組の確認（`CheckDemandFits`）と写しの書き込みの確保（`WriteRevisionIndex`・`WriteUnitRecords`）が予約を数えないこと。公開の前に予約を外すこと。
   - 探索した境界: `EnsureCapacityUnsafe`、`CheckDemandFits`、`MakeRoom`、`MeasureManagedUsage`、`ContentEvictionPolicy`、`ContentInstaller` の `CopyExact`。
 - **I4 同じ identity を二重に公開しない・置き換えない。** 同じ contentSet・revision の install が 2 つ同時に走っても、final は 1 回だけ rename で現れ、どちらの install も他方の final・staging を消さず、上書きしない（同じ名前で digest の違う物は今どおり置き換えない）。
-  - 崩しうる経路: lock の外の install が、admission の時には無かった final を公開の時に見つける順序。待っている側が、先の install の失敗を「在る」と読む順序。壊れた entry に 2 つの install が並んで修理を試みる順序（一方の隔離が他方の読みの lease で `DeferredBusy` になる）。
+  - 崩しうる経路: lock の外の install が、admission の時には無かった final を公開の時に見つける順序。待っている側が、先の install の失敗を「在る」と読む順序。壊れた entry に 2 つの install が並んで修理を試みる順序（一方の隔離が他方の読みの lease で `DeferredBusy` になる、一方の読みの lease が他方の削除の lease で拒まれる）。
 - **I5 取得が検証した entry を、呼び手が lease を返すまで消さない。** 単位の組の取得と、host が使う保持つきの取得（A1-5）について、取得が検証した entry（到着点の判定、再利用の判定、公開のどれで検証したかに依らない）は、取得が呼び手へ渡す読みの lease を呼び手が返すまで、どの process の確保・隔離・`Clear` でも消えない。取得が成功しなかった時（失敗、取消、例外）は、取得が取った lease を全て返す。
   - 崩しうる経路: 単位の組の取得で、先に取った単位と組の最後の lease の間（§1 の現況）。1 つ目の単位が到着点で既に在ると判定された経路（installer を通らない）。head を追う取得で、取得の成功と host の選択の根の宣言の間（宣言は main thread の完了の処理で行う）。公開の後の観測（`Finish` の `Inspect`）の取消で結果が `Canceled` になり、lease が捨てられる経路。
   - 未確認: 登録の後に製品の外で file が消える場合（今も保証しない）。
@@ -110,7 +127,7 @@
 **成立条件**（起きなければならないこと）
 
 - **S1 取得元の読みと全 hash の間、lock を握らない。** install の持ち主が取得元を読んでいる間（`transport.json` の読みを含む）、staging を全 hash している間、到着点・再利用・登録の前の検証が全 hash している間、隔離の判定をやり直している間、同じ cache root の transaction を、同じ process の別の store からも別の process からも取れる。
-- **S2 観測と別の取得が待たされても失敗しない。** S1 の間に呼んだ `Inspect`・`ReadBudget`・別の revision の install・`Evict` は、`Busy` で失敗せずに終わる。lock は短い区間だけ握られ、取る側は上限（既定 10 秒）まで待つ。上限を超えた時だけ今どおり `Busy`。
+- **S2 観測と別の取得が待たされても失敗しない。** S1 の間に呼んだ `Inspect`・`ReadBudget`・別の revision の install・`Evict` は、`Busy` で失敗せずに終わる。lock は短い区間だけ握られ、取る側は上限（既定 10 秒）まで待つ。上限を超えた時だけ今どおり `Busy`。上限と短い区間の長さ（cache の file の数に比例する片付けと走査）は性能の保証ではなく、残る危険である（§5）。
 - **S3 同じ cache root への同時の取得が両方終わる。** 別の revision の 2 つの install は、予算に入る限り両方 `Installed` になる。同じ revision の 2 つの install は、一方が `Installed`、他方が先の公開を待ち、公開された entry を自分で全 hash して `AlreadyInstalled` になる（先が失敗・取消・死亡した時は、他方が自分で取る）。取得元から読むのは 1 回である。
 - **S4 取得の途中の観測が予約を示す。** S1 の間の `Inspect` は、生きている予約（contentSet・revision・bytes）を返し、生きている予約の staging をごみに数えない。予算が足りない時の容量の持ち主（`CapacityHolders`）に、生きている予約が入る。
 - **S5 path の別名でも使用中の保護が効く（今の code の確かめ）。** 同じ cache root を別の名前（8.3 の短い名前、または `subst` の drive）で開いた store の間で、revision の lease と予約の生存が互いに効く。新しい機構は全て cache root の中の file と、名前（guid）だけの対応で作るので、別名に依らない。revision の lease は今の code が identity の key（revision 名と target）でも衝突させるので、別名でも効くと読める（code を読んだだけ）。この slice は lease の key を変えず、test で確かめる（§2.5 の A1-7）。
@@ -123,19 +140,20 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 | AC | 検証する条件 | 中身 |
 |---|---|---|
 | AC1 | S1・S2 | install（A）を、(a) `transport.json` の読み、(b) content の file の読み、(c) staging の全 hash の途中（A1-10 の口）のそれぞれで止めた間に、上限 0 の別の store で `Inspect`・`ReadBudget`・`Evict(大きい予算)` を呼ぶと成功し、別の revision の install（B、止めない取得元）は `Installed`。A を進めると A も `Installed`。 |
-| AC2 | S2（失敗経路） | test が transaction の file を排他で開いたまま、上限 0 の store の `Inspect` は即座に `Busy`。上限を signal にした store の `Inspect` は、待ちの口に入ったことを観測した時点で終わっておらず、test が file を閉じると成功する。製品の既定の上限が 10 秒であることを口の値で見る。 |
-| AC3 | I3・S3・S4 | installed の entry に根を付けて守った cache で、予算 = installed の bytes + A の予約 + B の予約 − 1 とする。A を content の file を 1 つ書き終えた後で止め、B の install を呼ぶと、B は何も追い出さずに `BudgetUnsatisfied` で失敗し、`CapacityHolders` に A の予約（`Reserved`、A の contentSet・revision・予約の bytes）が入る。予算を 1 増やすと B は `Installed` で、A を進めると A も `Installed`。A・B の staging の書き込みの途中の各切れ目で、cache の物理の bytes は予算を超えない。単位の組の変種: A を止めた間の要求の単位の組の取得（`CheckDemandFits`）も、A の予約を数えて同じ境界で分かれる。 |
+| AC2 | S2（失敗経路） | lock の待ちの口（A1-3）を、test が進める偽の時計と signal にして: (a) test が transaction の file を排他で開いたまま、上限 0 の store の `Inspect` は即座に `Busy`。(b) 上限が非 0 の store の `Inspect` は、待ちの口に入ったことを観測した時点で終わっておらず、test が file を閉じると成功する。(c) 閉じずに偽の時計を上限まで進めると `Busy`。(d) 待ちの間に呼び手の取消を出すと `OperationCanceledException`（`Busy` にしない）。(e) lock の file の open が共有違反以外の I/O の失敗（test が `control` を読めなくする）なら、待たずに今どおり `LockUnavailable`。(f) 同じ identity の待ち（A1-4）の間に取消を出すと、待った側は `Canceled` で終わり、予約・staging を作っていない。(g) 製品の既定の上限が 10 秒であることを口の値で見る。 |
+| AC3 | I3・S3・S4 | 予約の bytes は A1-2 の式（content の file の size の和 + `transport.json` の bytes + 管理の上限 `M`）で、test は自分が作った fixture の file の大きさと凍結した `M` から計算する（製品の値を読まない）。installed の entry に根を付けて守った cache で、予算 = installed の物理の bytes + A の予約 + B の予約 − 1 とする。A を content の file を 1 つ書き終えた後で止め、B の install を呼ぶと、B は何も追い出さずに `BudgetUnsatisfied` で失敗し、`CapacityHolders` に A の予約（`Reserved`、A の contentSet・revision・予約の bytes、`Speculative` が偽）が入る。予算を 1 増やすと B は `Installed` で、A を進めると A も `Installed`。A・B の staging の書き込みの途中の各切れ目で、cache の物理の bytes は予算を超えない。単位の組の変種: A を止めた間の要求の単位の組の取得（`CheckDemandFits`）も、A の予約を数えて同じ境界で分かれる。予算を下げる変種: A を止めた間に `SetBudget` で予算を A の予約 − 1 まで下げても A は進めると `Installed` になり、その間の B の admission は A の予約を数えて `BudgetUnsatisfied`。先読みの変種: A が先読みの取得なら、B の `CapacityHolders` の A の行は `Speculative` が真。 |
 | AC4 | I4・I1・S3 | 同じ revision の 2 つの install（A を content の読みの途中で止め、B を後から呼ぶ）: B が同じ identity の待ちの口に入ったことを観測した時点で B は終わっていない。A を進めると A が `Installed`、B が `AlreadyInstalled` で、B の全 hash（A1-10 の口）が final に対して 1 回、取得元の content の読みは A の 1 回だけ。final は 1 つで、staging と予約の記録は 0。A の取得元が途中で失敗するよう変えると、A は失敗し、B は自分で取って `Installed`。A の生存の file の handle を test が閉じて A を「死んだ」状態にした時も、B は自分で取る。 |
-| AC5 | I2・I6（失敗経路） | 片付けの段 (1): 生きている予約（test が生存の file を持つ）の staging と記録は、片付け・`Clear` の後も残り、結果に `DeferredBusy` で載る。生存の file が生きていて記録が読めない（test が記録を排他で開く）予約も消えず（`Undetermined`）、その間の新しい予約は `UsageUnknown` で失敗する。生存の file を閉じた後の片付けで消え、使用量・予約に数えない。生存の file の無い staging、記録の無い staging、印の読めない staging は消える（今の「印に依らず全て消す」を残す）。予約の記録の file 名と staging の guid だけで対応を取り、別名（`subst` の drive）で開いた store の片付けも生きている staging を消さない。 |
-| AC6 | I6（失敗経路） | install の切れ目ごとに失敗を注入する: 予約の記録の書き込みの失敗（admission の失敗になる）、admission の後、取得元の読みの途中、全 hash の途中、全 hash の後・公開の前（A1-10 の口）、rename の失敗、取消。どの切れ目でも、install の失敗の後の片付けで staging と予約の記録が 0 になり、使用量が install の前と同じになる。失敗の後に、test が生存の file を排他で開けること（handle が閉じていること）を見る。 |
+| AC5 | I2・I3・I6（失敗経路） | 片付けの段 (1) と `Clear` を、§2.1 の生存 × 記録の表の 9 つの組（生存は test が生存の file を持つ・持たない・判定できない（test が生存の file の ACL を Deny にする）、記録は正常・欠落・壊れた）で: 生きている・判定できない組は 3 つの物が残り、結果に `DeferredBusy`・`Undetermined` で載る。生きていて記録が欠落・壊れた組と判定できない組の間は、新しい予約が `UsageUnknown` で失敗し、予約の要らない再利用と片付けの他の段は続く。死んでいる組は 3 つとも消え、使用量・予約に数えない。生存の file の無い staging、記録だけ・directory だけの guid、印の読めない staging は消える（今の「印に依らず全て消す」を残す）。予約の記録の file 名と staging の guid だけで対応を取り、別名（8.3 の短い名前）で開いた store の片付けも生きている staging を消さない。 |
+| AC6 | I6・I5（失敗経路） | install の切れ目ごとに失敗を注入する: 予約の記録の書き込みの失敗（admission の失敗になる）、admission の後、取得元の読みの途中、全 hash の途中、全 hash の後・公開の前（A1-10 の口）、公開の段の読みの lease の取得の失敗（test が同じ revision 名の別の contentSet の entry に削除の lease を持つ）、rename の失敗、取消。どの切れ目でも、install の失敗の後の片付けで staging と予約の 3 つの物が 0 になり、使用量が install の前と同じになり、失敗の後に test が生存の file を排他で開けるか file が無い（handle が閉じている）。注入の口が呼ばれたことを各 case で assert する。公開の段の lease の失敗では、待ちの口（A1-1 (c)）に入り、test が削除の lease を返すと同じ staging で公開して `Installed`（取得元の読みは 1 回）、返さずに偽の時計を上限まで進めると staging を捨てて `Busy` で、lease 無しで公開しない（final が現れない）。rename の後の失敗（予約の記録の削除の失敗、利用の記録の書き込みの失敗）では、結果は `Installed` のまま、読みの lease を持って返り（leased の口）、残った記録は次の片付けで消える。 |
 | AC7 | I1（失敗経路） | A の staging の全 hash の後・公開の前（A1-10 の口）で止めた間に、別の store の `Clear` と片付けを呼んでも、A の staging は消えず、A は `Installed` になり、登録の前の検証を通る。A を content の読みの途中で止めた時点で test が既に書かれた staging の file の 1 byte を書き換えてから進めると、A は `IntegrityMismatch` で失敗し、final は現れない。 |
 | AC8 | S1・I1・I5 | lock の外の全 hash: (a) 既に在る revision への install（`AlreadyInstalled`）、(b) `ContentAcquisition.AcquireAsync` の到着点の判定（既に在る revision）、(c) `ValidateInstalled` のそれぞれを全 hash の途中で止め、上限 0 の別の store の `Inspect` が成功する。その間に別の store の `Evict(0)` と `Clear` を呼んでも、その entry は消えず `DeferredBusy`（読みの lease）。 |
-| AC9 | I5（失敗経路を含む） | 単位の組の取得（`AcquireLeasedAsync`、2 単位）で、(a) 1 つ目を新しく取った後、(b) 1 つ目が既に在る（到着点で判定）時、それぞれ 2 つ目の取得元の manifest の事前の読み（`PreReadManifestAsync`）で止め、別の store の `Evict(0)` を呼ぶと、1 つ目は消えず `DeferredBusy`。結果の lease を返した後の `Evict(0)` では消える。2 つ目の取得が失敗・取消で終わった時、取得が返った後の別の store の `Evict(0)` は 1 つ目を消せる（lease が返っている）。今の code では (a)(b) の順序で 1 つ目が消えて `Incomplete` になる（反例の確認として B の前に 1 回流し、赤を記録する）。 |
-| AC10 | I5・I2 | head を追う取得（1 つの entry と、単位の revision の 2 つの形）で、host（`ContentAcquireLauncher`）が保持つきの取得（A1-5）を使う: 取得が成功してから host が完了の処理で選択の根を宣言するまでの間（port の test で、完了の処理の前に止める）、別の store の `Evict(0)` は取得した entry を消さず `DeferredBusy`。宣言の後、host は保持を返す。取得が失敗した時、host は前の選択の根を外さず（前の base の entry は根で守られたまま）、保持は空である。 |
+| AC9 | I5（失敗経路を含む） | 単位の組の取得（`AcquireLeasedAsync`、2 単位）で、(a) 1 つ目を新しく取った後、(b) 1 つ目が既に在る（到着点で判定）時、それぞれ 2 つ目の取得元の manifest の事前の読み（`PreReadManifestAsync`）で止め、別の store の `Evict(0)` を呼ぶと、1 つ目は消えず `DeferredBusy`。結果の lease を返した後の `Evict(0)` では消える。2 つ目の取得が失敗・取消で終わった時、取得が返った後の別の store の `Evict(0)` は 1 つ目を消せる（lease が返っている）。1 つ目の公開の後に利用の記録の書き込みが失敗しても、1 つ目は lease を持って組に残る。今の code では (a)(b) の順序で 1 つ目が消えて `Incomplete` になる（反例の確認として B の前に 1 回流し、赤を記録する）。 |
+| AC10 | I5・I2 | head を追う取得（1 つの entry と、単位の revision の 2 つの形）で、host（`ContentAcquireLauncher`）が保持つきの取得（A1-5）を使う: 取得が成功してから host が完了の処理で選択の根を宣言するまでの間（port の test で、完了の処理の前に止める）、別の store の `Evict(0)` は取得した entry を消さず `DeferredBusy`。host は `DeclareSelection` の呼び出しが返った後に、返った状態（`Written`・`RecordUnreadable`・失敗）に依らず保持を返す（port の test が 3 つの状態を返して、どれでも保持が返ることを見る）。根が書けなかった時の保証は今より強めない（保持を返した後の `Evict(0)` は entry を消せる）。取得が失敗した時、host は前の選択の根を外さず（前の base の entry は根で守られたまま）、保持は空である。 |
 | AC11 | S4 | AC1 (b) の A の読みの途中の `Inspect` が、`Reservations` に A の contentSet・revision・予約の bytes を 1 件返し、A の staging を `GarbageBytes` に数えず、`UsedBytes` に予約の bytes を含め、`Entries` に A を出さない。A の後は `Reservations` が空。 |
 | AC12 | S5・I2 | 同じ cache root を、長い名前と 8.3 の短い名前（`GetShortPathName` が長い名前と違う値を返す時だけ。返さない時は `subst` の drive）で開いた 2 つの store で: 一方が revision の読みの lease を持つ entry を、他方の `Evict(0)` が消さない。一方の生きている予約の staging を、他方の片付けが消さない。どちらの別名も作れない環境では証拠不足として扱い、合格にしない。今の code で前半が緑であることを B の前に 1 回確かめて記録する（赤なら新しい事実として Phase A へ戻す）。 |
-| AC13 | S6・I2 | `Verify` を 2 つ目の entry の全 hash の途中（A1-10 の口）で止め、上限 0 の別の store の `Inspect` と別の revision の install が成功する。`Clear` も entry の間（`MaintenanceEntryProcessed`。lock の外で呼ぶ）で止めて同じ。`Verify` の隔離と `Clear` の削除は、読みの lease を持つ entry を消さない（今の AC の期待のまま）。壊れた entry に 2 つの install が並んで修理を試みる時（一方を判定のやり直しの全 hash の途中で止める）、どちらも `Busy` で失敗せず、片方が隔離して取り直し、他方は `AlreadyInstalled`。 |
-| AC14 | I1〜I6（実機） | T3（§5）: 2 つの Unity の batch の process が同じ cache root を使い、process A が取得元の読みの途中で止まっている間に、process B の `Inspect`・別の revision の install・`Evict` が成功し、B の `Inspect` が A の予約を示し、A の staging を消さない。A を進めると A が `Installed`。両方の後の片付けで staging と予約の記録が 0。 |
+| AC13 | S6・I2・I4 | `Verify` を 2 つ目の entry の全 hash の途中（A1-10 の口）で止め、上限 0 の別の store の `Inspect` と別の revision の install が成功する。`Clear` も entry の間（`MaintenanceEntryProcessed`。lock の外で呼ぶ）で止めて同じ。`Verify` の隔離と `Clear` の削除は、読みの lease を持つ entry を消さない（今の AC の期待のまま）。壊れた entry に 2 つの install（A・B）が並ぶ修理（A1-9）を、順序を固定して答え分ける: (i) A が修理の予約を作り、削除の lease の中の判定のやり直しの全 hash で止まった間に B が到着点を観測する: B の読みの lease は拒まれ、B が修理の予約を見て同じ identity の待ちの口に入ったことを観測してから A を進めると、A が `Installed`（`Repaired`）、B が `AlreadyInstalled`。(ii) B が到着点の判定の全 hash（読みの lease）で止まった間に A が修理の予約を作る: A の削除の lease は拒まれ、A が lease の待ちの口に入ったことを観測してから B を進めると、B は確定した破損を見て修理の予約に合流し、A が隔離して `Installed`、B が `AlreadyInstalled`。(iii) 登録の代わりに test が読みの lease を持ち続ける: A は lease の待ちの上限（偽の時計）で修理の予約を返して `Busy`、entry は消えず、無限に再試行しない（取得元の読みは 0 回）。 |
+| AC14 | I1〜I6（実機） | T3（§5）: 2 つの Unity の batch の process が同じ cache root を使い、process A が取得元の読みの途中で止まっている間に、process B の `Inspect`・別の revision の install・`Evict` が成功し、B の `Inspect` が A の予約を示し、A の staging を消さない。A を進めると A が `Installed`。両方の後の片付けで staging と予約の記録が 0。死の case: A が予約と staging を作って転送の途中で止まった間に、B が `Inspect` で A の予約を見て片付けを行い A の物が残ることを記録し、driver が A を `finally` を通さずに終わらせ（`Stop-Process -Force`）、終了を確かめた後に、B（または次の process）の片付けで A の 3 つの物が消え、同じ identity の install が `Installed` になり、残る予約が 0。 |
+| AC15 | I3・I2（区間の 1 つ） | admission の中の 2 つの internal の口（容量の確保の後・予約の作成の前、生存の file の作成の後・staging の directory の作成の前）のそれぞれで止めた間に、上限 0 の別の store の `Inspect` は `Busy` を返す（2 つの点が同じ transaction の区間の中にある）。止めた点を進めると install は続く。 |
 
 時点の読み:
 
@@ -147,7 +165,7 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 
 | 問い | 所有 |
 |---|---|
-| 1 つの供給の中で互いに独立な単位を同時に取ること、走っている先読みを要求で止めること（同じ identity の待ち（A1-4）は上限を置かないので、別の process の先読みが遅い取得元で止まっていると、要求は待ち続ける。止める形の入力） | S4-4b-10（上位の program の行。この slice の後に始める） |
+| 1 つの供給の中で互いに独立な単位を同時に取ること、走っている先読みを要求で止めること（同じ identity の待ち（A1-4）は上限を置かないので、別の process の先読みが遅い取得元で止まっていると、要求は待ち続ける。止める形の入力。また、別の revision の先読みの予約が生きている間は、要求の取得が足りない分を先読みの予約だけで `BudgetUnsatisfied` になる。今は同じ場面が `Busy` で、先読みが終われば要求は投機の entry を追い出して入れた。失敗の率は変わらないが、失敗が一時的な物から恒久に見える物に変わる。`CapacityHolders` の `Speculative` で分けられるので、待つ・再試行する・先読みを止める policy の入力） | S4-4b-10（上位の program の行。この slice の後に始める） |
 | 合間の回収（`Evict`）を background へ移すこと | S5（上位の program の S5 の行。lock が短く待ちが有界になれば、同期の `Evict` が他の Editor を止めることも飛ばされることも無くなる。移すかは Editor の応答性の観測から決める） |
 | 根の記録を持ち主ごとの file にして lock を取らずに書くこと | 行を置かない。根の書き込みは短い区間の 1 つで、lock を待てるようになれば別の checkout の取得中でも書けるので、要らない（上位の program の「S4-3c-3 から移送した入力」の lock を狭める行の (2) を閉じる） |
 | revision の lease の identity の key が contentSet と cache root を含まないので、別の root・別の contentSet の同じ名前の revision どうしも互いの削除を拒む（安全側の過剰な保護） | 上位の program の U11（新しい項。保護を弱める方向の変更なので、困る観測が出てから） |
@@ -159,16 +177,26 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 
 理想の形: transaction は「cache の中の名前空間と容量の帳簿を一貫して変える」短い区間だけを守る。取得元の I/O と content の全 hash は、その対象を所有する lease（staging には予約の生存の file、installed の entry には revision の読みの lease）の中で lock の外に置く。lease を持つ物は誰も消さず、持ち主が落ちれば lease は OS が外し、片付けがごみとして回収する。今の code は、検証（登録の前）にはこの形を既に使っており、install と再利用・到着点の判定・隔離の判定・`Clear`・`Verify` だけが lock の全体に頼っている。この slice はその差を埋める。妥協は無い。
 
-- **A1-1 install を段に分ける。** (0) lock の前: 取得元から `transport.json` を読み、manifest を検証する。(a) admission（短い区間）: final が在れば lock を返して (b')。同じ identity の生きている予約が在れば lock を返して A1-4 の待ち。片付け、容量の確保（A1-2 の帳簿）、予約の作成（A1-2）、lock を返す。(b) 転送（lock の外、予約の生存の file の中）: 取得元の content の読みと staging の書き込み、全ての出力の stream を閉じた後に staging の全 hash。(c) 公開（短い区間）: final が無いことの確認（在れば自分の staging を消して (b')）、final の path の読みの lease を取る（A1-5）、rename、利用の記録、予約の記録を消して生存の file を閉じる、lock を返す。(b') 再利用: final の entry を lock の外で読みの lease の中で全 hash する（判定の 1 か所 `ClassifyInstalledUnsafe` を lock の外で呼べる形にする）。利用の記録は短い区間で書く。到着点の判定（`JudgeInstalled`）と `ValidateInstalled` も (b') と同じ形にする。**lock の区間の中に `await` を置かない**（main thread の呼び手が同期で待つので、区間の中の非同期の待ちは他の呼び手を上限まで止める）。
-- **A1-2 予約と生存。** 予約は `staging/<guid>/`（content）と、同じ guid の 2 つの file で表す: 生存の file `staging/<guid>.lock`（`FileMode.CreateNew`、`FileShare.None`、`FileOptions.DeleteOnClose` で開いたまま持つ）と、予約の記録 `staging/<guid>.reservation.json`（identity・digest・intent・予約の bytes・版。書いて閉じ、以後は書かない）。admission の lock の中で、生存の file → 記録 → staging の directory の順に作る。記録の書き込みに失敗したら admission の失敗（`IoFailure`）で、生存の file を閉じて返す（残りは死んだ予約としてごみになる）。生存の判定は記録を読む前に file 名だけで行う: 生存の file を `FileShare.None` で開こうとして共有違反なら生きている、file が無い・開けたら死んでいる、それ以外の I/O の失敗は判定できない。対応は guid の名前だけで取り、絶対 path を比べない。使用量は「物理の bytes（生きている予約と判定できない予約の staging を歩かない）+ 生きている予約の記録の bytes」で、生きている予約の記録が読めない・判定できない予約が在る間は使用量が不明で、新しい予約は `UsageUnknown`（予約の要らない再利用と片付けは続く）。`Inspect` の `UsedBytes` はこの値で、`ReservedBytes` と `Reservations`（contentSet・revision・bytes・生存）を足し、生きている予約の staging を `GarbageBytes` に数えない。入るかの確認（S4-3c-3）、単位の組の確認（`CheckDemandFits`）、写しの書き込みの確保も同じ使用量を使う。`ContentCapacityHolderKind` に `Reserved` を末尾に足す。片付けの「書き手は全て lock の中」の前提（`Measure` の注記）は「lock の外の書き手は生きている予約の staging だけで、計測はそこを歩かない」に直す。
-- **A1-3 lock を待つ。** transaction を取る口は、共有違反の間、上限（既定 10 秒）まで、呼び手の取消を見ながら取り直す。上限を超えたら今どおり `Busy`。上限は測定から決めた閾値ではない。短い区間は取得元と全 hash を含まないので、その長さは cache の file の数にだけ依り、普段は上限に届かない。上限が働くのは、止まった process や古い版の OSM の長い区間が lock を握り続ける時で、その時に呼び手（Editor の main thread を含む）を止め続けないための安全の値である。待ち方（上限と取り直しの間隔）は process の internal の静的な口に置き（`MeasureObserved` と同じ形）、test は signal か 0 に差し替えて TearDown で戻す。製品の中で作られる store（`PlayEntryCandidates.Select` の中など）にも同じ口が効く。lock の取得・待ち・`Busy` への写しは新しい file `ContentCacheLock.cs` に置き、`ContentCacheStore.cs` から外す。
+- **A1-1 install を段に分ける。** (0) lock の前: 取得元から `transport.json` を読み、manifest を検証し、予約の bytes を `checked` で計算する。(a) admission（1 つの短い区間）: final が在れば lock を返して (b')。同じ identity の生きている予約（修理の予約を含む）が在れば lock を返して A1-4 の待ち。片付け、容量の確保（A1-2 の会計）、予約の作成（生存の file → 記録 → staging の directory の順）を、lock を返さずに続けて行う。容量の確保と予約の作成の間で lock を返さない（AC15）。(b) 転送（lock の外、生存の file を持ったまま）: 取得元の content の読みと staging の書き込み、全ての出力の stream を閉じた後に staging の全 hash。(c) 公開（短い区間）: final が無いことの確認（在れば自分の staging を消して (b')）、final の path の読みの lease を取る（A1-5）、rename、利用の記録、予約の記録を消して生存の file を閉じる、lock を返す。読みの lease が取れない時（`ContentRevisionGate.AcquireRead` が `DeletionInProgress`・`RevisionBusy`。identity の key が contentSet と cache root を含まないので、別の root・別の contentSet の同じ名前の削除と当たりうる）は、lock を返し、staging と予約を持ったまま、lock の外で A1-3 の上限まで取消を見て待ち、(c) をやり直す。上限を超えたら staging と予約を片付けて `Busy` で失敗する。読みの lease 無しで公開しない。rename の後の失敗（予約の記録の削除、利用の記録の書き込み）は、今の契約（公開した install を失敗にしない）のまま結果を `Installed` にし、読みの lease を持って返す（残った記録は生存の file が閉じた後の片付けが消す）。(b') 再利用: final の entry を lock の外で読みの lease の中で全 hash する（判定の 1 か所 `ClassifyInstalledUnsafe` を lock の外で呼べる形にする）。利用の記録は短い区間で書く。到着点の判定（`JudgeInstalled`）と `ValidateInstalled` も (b') と同じ形にする。**lock の区間の中に `await` を置かない**。これは構造で閉じる: `ContentCacheLock` は区間を同期の delegate（`Func<T>`）だけで受け、`Task` を返す delegate を受ける口を持たない（main thread の呼び手が同期で待つので、区間の中の非同期の待ちは他の呼び手を上限まで止める）。**lease の待ちを transaction の中で行わない**（lease を持つ側が transaction を取り直すので、循環する）。
+- **A1-2 予約と生存。** 予約は §2.1 の 3 つの物で表す。生存の file は `FileMode.CreateNew`・`FileShare.None`・`FileOptions.DeleteOnClose` で開いたまま持つ空の file（§1.4 で別の process と強制終了を確かめた）。予約の記録は書いて閉じ、以後は書かない。admission の lock の中で、生存の file → 記録 → staging の directory の順に作る。記録の書き込みに失敗したら admission の失敗（`IoFailure`）で、生存の file を閉じて返す（残りは死んだ予約としてごみになる）。生存の判定と予約の扱いは §2.1 の表のとおりで、対応は guid の名前だけで取り、絶対 path を比べない。**予約の bytes** = content の file の size の和 + `transport.json` の bytes + 管理の上限 `M`（65,536 bytes。受領の印 `receipt.json`・置き場の印 `staging-owner.json`・予約の記録・生存の file の和の上限。admission は実際の 3 つの印の bytes の和が `M` を超えたら予約を作らずに `IoFailure` で失敗する）。加算は全て `checked` で、桁あふれは今どおり `BudgetUnsatisfied`。**会計:** 使用量 = 物理の bytes（生きている予約と、使用量が不明の予約の 3 つの物を歩かない）+ 生きている予約の bytes の和。
+
+| 時点 | 予約の bytes を数える | 物理の bytes を数える |
+|---|---|---|
+| admission（作成の直前） | 既に在る生きている予約 + 新しい予約 | installed・tombstone・写し・死んだ予約の 3 つの物 |
+| 転送中 | その予約（staging・記録・生存の file はここに含まれる） | 歩かない |
+| rename の直後（同じ区間で記録を消し、生存の file を閉じる） | 数えない（予約は無い） | final（installed） |
+| rename の後に記録の削除が失敗した | 数えない（生存の file が閉じたので死んだ予約） | final と残った記録（次の片付けが消す） |
+| 失敗・取消の後片付け（生存の file を持ったまま staging と記録を消し、最後に閉じる） | 閉じるまで数える | 閉じた後に残った物があれば、死んだ予約として数える |
+
+`Inspect` の `UsedBytes` はこの使用量で、`ReservedBytes` と `Reservations`（contentSet・revision・bytes・生存・`Speculative`）を足し、生きている予約の物を `GarbageBytes` に数えず、`Entries` に出さない。入るかの確認（S4-3c-3）、単位の組の確認（`CheckDemandFits`）、写しの書き込みの確保も同じ使用量を使う。`ContentCapacityHolderKind` に `Reserved` を末尾に足し、`ContentCapacityHolder` に公開の `Speculative`（予約の intent が先読みなら真。他の種類では偽）を足す。予約の記録の intent の用途はこの 1 つで、host が「先読みの予約のために入らない」と「本当の不足」を分ける入力にする（分けて待つか再試行するかの policy は S4-4b-10）。片付けの「書き手は全て lock の中」の前提（`Measure` の注記）は「lock の外の書き手は生きている予約の staging だけで、計測はそこを歩かない」に直す。
+- **A1-3 lock を待つ。** transaction を取る口は、共有違反の間、上限（既定 10 秒）まで、呼び手の取消を見ながら取り直す。上限を超えたら今どおり `Busy`。上限は測定から決めた閾値ではない。短い区間は取得元と全 hash を含まないので、その長さは cache の file の数にだけ依り、普段は上限に届かない。上限が働くのは、止まった process や古い版の OSM の長い区間が lock を握り続ける時で、その時に呼び手（Editor の main thread を含む）を止め続けないための安全の値である。待ち方（上限、取り直しの間隔、時計）は process の internal の静的な口に置き（`MeasureObserved` と同じ形）、test は signal か 0 に差し替えて TearDown で戻す。製品の中で作られる store（`PlayEntryCandidates.Select` の中など）にも同じ口が効く。lock の取得・待ち・`Busy` への写しは新しい file `ContentCacheLock.cs` に置き、`ContentCacheStore.cs` から外す。
 - **A1-4 同じ identity の待ち（合流）。** admission が同じ identity の生きている予約を見つけたら、lock を返し、その予約の生存の file が外れるのを呼び手の取消で待つ（上限は置かない。先の取得の取得元の読みは長くなりうるので、上限で切ると S3 が崩れる。止める形は S4-4b-10）。待ちは A1-3 と同じ口を使う。外れたら admission からやり直す（final が在れば (b') で自分で全 hash して `AlreadyInstalled`、無ければ自分で取る）。digest の違う同じ名前は合流せず、今どおり final の確認で identity の衝突になる。
 - **A1-5 検証した entry の読みの lease を呼び手へ渡す。** install の公開の段（rename の前に final の path で取る）、(b') の再利用の判定、到着点の判定（`ObserveArrival` と `ReapplyArrival` の枝）は、検証した entry の読みの lease を取ったまま返す。lease は公開の型の欄に載せず、internal の包み（`ContentUnitLeasedAcquisition` と同じ形）で運ぶ: internal の `ContentInstaller.InstallLeasedAsync`、`ContentAcquisition.AcquireLeasedAsync`（1 つの entry）、`ContentUnitAcquisition.AcquireLeasedAsync`（単位ごとに受け取り、組の最後に取り直さない）。host が使う公開の口として、`ContentAcquisition.AcquireHeldAsync` と `ContentUnitAcquisition.AcquireHeldAsync` を足し、どちらも公開の型 `ContentHeld<T>`（`IDisposable`、`Result`）を返す。成功でない結果は lease を持たない。公開の後の観測（`Finish` の `Inspect`）は取消を見ない（成功した公開を `Canceled` にしない）。返却の責任は §3 の表に書く。
-- **A1-6 host の保持。** SampleGame の host（`ContentAcquireLauncher` と `ContentUnitAcquireStep`）は、worker の取得を `AcquireHeldAsync` に替え、保持を `ContentAcquireWork` に載せて main thread の完了の処理へ運び、選択の根の宣言（今と同じ位置、main thread）の後に返す。取得が成功しなかった時は保持が空で、選択の根は今どおり書き換えない（前の base の根は残る）。完了の処理を通らずに終わる経路（取消、例外、Editor の停止）でも保持を返す。持ち主の名前と根の宣言の位置は変えない。
+- **A1-6 host の保持。** SampleGame の host（`ContentAcquireLauncher` と `ContentUnitAcquireStep`）は、worker の取得を `AcquireHeldAsync` に替え、保持を `ContentAcquireWork` に載せて main thread の完了の処理へ運び、選択の根の宣言（今と同じ位置、main thread）の `DeclareSelection` の呼び出しが返った後に、返った状態（`Written`・`RecordUnreadable`・例外を含む失敗）に依らず保持を返す。根が書けなかった時の保証は今より強めない（今どおり警告で示し、保持を返した後の entry は根で守られない）。取得が成功しなかった時は保持が空で、選択の根は今どおり書き換えない（前の base の根は残る）。完了の処理を通らずに終わる経路（取消、例外、Editor の停止）でも保持を返す。持ち主の名前と根の宣言の位置は変えない。
 - **A1-7 lease の key は変えない。** 今の `RevisionProcessLease` は path の key と identity（revision 名・target）の key の 2 つを取るので、revision の lease は path の別名でも衝突する（A2 の 2 件が code から指摘した。§1 の現況の「別名では保護が効かない」は、cache root の path の段落の今の 13 章の書き方を写した物で、code の上では成り立たないと読める）。新しい機構（transaction の待ち、予約、生存）は全て cache root の中の file と guid の名前で作るので、別名に依らない。AC12 で確かめ、13 章の「cache root の path」の段落を観測に合わせて書き直す。B の前の確かめで赤なら新しい事実として Phase A へ戻す。
 - **A1-8 片付けの段 (1) を生存で分ける。** `staging/` の下は、guid ごとに生存を判定し、生きている・判定できない予約の staging・記録・生存の file は残して `DeferredBusy`・`Undetermined` に載せ、他（生存の file の無い staging、記録の無い staging、死んだ予約の記録と生存の file の残り）は今どおり消す。印（`staging-owner.json`）の有無で分けない規則は残す。`Clear` も同じ規則。install の失敗の後片付けは、生存の file を持ったまま staging と記録を消し、最後に生存の file を閉じる。
-- **A1-9 隔離の判定と `Clear`・`Verify` を entry ごとの区間にする。** 確定した破損の隔離は、判定のやり直し（全 hash）を削除の lease の中・lock の外で行い、lock は tombstone への rename の区間だけ取る。install の修理の隔離が `DeferredBusy`（別の install が同じ entry を読んでいる）なら、失敗にせず admission から 1 回だけやり直す（2 回目の `DeferredBusy` は今どおり `Busy`）。`Verify` は entry ごとに読みの lease の中で lock の外で全 hash し、確定した破損の時だけ上の隔離を行う。`Clear` は entry ごとに短い区間で消す。取消の見方（entry の間）と結果の型は変えない。
-- **A1-10 test の観測の口。** `ContentDeliveryFiles.VerifyTreeObserved` を `Action<string>?`（hash する content の root）に変える。install の「全 hash の後・公開の前」の internal の口を足す。`MaintenanceEntryProcessed` は lock の外で呼ぶ。同じ identity の待ちと lock の待ちの口は A1-3 の口が signal を出す。
+- **A1-9 隔離の判定と `Clear`・`Verify` を entry ごとの区間にする。** **修理の所有者は修理の予約で 1 つに決める:** 到着点・再利用の判定が確定した破損を見た install は、admission の区間で同じ identity の予約（修理の予約。転送の予約と同じ物で、取り直しにそのまま使う）を作る。同じ identity の生きている予約が既に在れば、作らずに A1-4 の待ちへ合流する。修理の予約を持った install だけが削除の lease を取り、判定のやり直し（全 hash）を削除の lease の中・lock の外で行い、まだ確定した破損なら、1 つの短い区間で tombstone への rename・利用の行の削除・tombstone の物理の削除を行う（今の `QuarantineUnsafe` と同じ区間の中身。区間の長さは 1 つの entry の削除の長さで、§5 の残る危険）。その後、同じ予約で (b) 転送へ進む。**lease の競合の待ち:** 削除の lease が別の読みの lease（到着点を判定中の別の install、登録、読み）で拒まれた時と、読みの lease が別の削除の lease で拒まれた時は、transaction を持たずに、取消を見ながら A1-3 の上限まで待って取り直す。待った後に読みの lease が取れた側は到着点から観測し直し（修理の予約が在れば合流）、削除の lease が取れた側は判定をやり直す。上限を超えた修理は、修理の予約を返して今どおり `Busy` で失敗し、entry を消さない（登録などの長く続く無関係の lease の時。再試行は 1 回の install の中で繰り返さない）。`Verify` は entry ごとに読みの lease の中で lock の外で全 hash し、確定した破損の時だけ上の隔離の手順（修理の予約を作らず、削除の lease と区間）を行う。`Clear` は entry ごとに短い区間で消す。取消の見方（entry の間）と結果の型は変えない。
+- **A1-10 test の観測の口。** `ContentDeliveryFiles.VerifyTreeObserved` を `Action<string>?`（hash する content の root）に変える。install の「全 hash の後・公開の前」の internal の口と、admission の中の 2 つの口（容量の確保の後・予約の作成の前、生存の file の作成の後・staging の directory の作成の前。AC15）と、隔離の区間の中の口（AC13 (i)）を足す。`MaintenanceEntryProcessed` は lock の外で呼ぶ。lock の待ち・同じ identity の待ち・lease の競合の待ち・公開の lease の待ちの口は、A1-3 の口が signal を出し、偽の時計で上限を進められる。
 - **A1-11 変えない物。** 全 hash の回数と位置（staging 1、再利用・到着点・登録の前。合流した側も自分で全 hash する）、片付けの段 (2)〜(5)、回収の順と根、`installed/` の形と immutable、公開の rename の 1 点、tombstone への rename、lease の key、結果の失敗の code の意味（`Busy` は「上限まで待っても取れない」に意味が狭まる）、公開の結果の型の欄。
 - **A1-12 13 章の書き換え（Phase B が実装と一緒に）:** 「DIST transport と disk cache の境界」の transaction の段落（直列化する物と待ち、使用量に予約を足すこと）、「壊れと片付け」の段 (1)・使用量の「書き手は全て lock の中」・隔離・`Clear`・`Verify`・cache root の path、「保持の根と利用の順」の入るかの確認の使用量、「まだ保証しないこと」の lock の行。
 
@@ -215,6 +243,20 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 | `Inspect` が生きている予約の staging を `GarbageBytes` に数える、予約を `UsedBytes` に足さない、書き込み中を `Entries` に出す | AC11 |
 | staging の最後の出力の stream を閉じる前に全 hash を始める | AC7 の変種（全 hash の口の時点で、test の取得元が最後の出力の stream の破棄を観測していること）。B は test の取得元が書き込み側の stream の破棄を観測できる形にする |
 | 検証の後・公開の前に staging を書き換えられても公開する | AC7（読みの途中の書き換え） |
+| 公開の段で読みの lease が取れない時に、lease 無しで公開する | AC6（公開の lease の失敗の case で final が現れない） |
+| 公開の段で読みの lease が取れない時に、待たずに staging を捨てる、または上限を超えても待ち続ける | AC6（lease を返すと同じ staging で公開し、取得元の読みが 1 回。上限で `Busy`） |
+| rename の後の記録・利用の記録の失敗で、公開した install を失敗にする、または lease を捨てる | AC6・AC9 |
+| 容量の確保の後に lock を返し、予約を lock の外で作る | AC15 |
+| staging の directory を生存の file より先に作る | AC15（2 つ目の口の順序。口を通る前に directory が在れば test が赤にする） |
+| 予約の bytes から管理の file（記録・生存の file・印）を漏らす、または二重に数える | AC3（`M` から作る 1 byte の境界） |
+| 予算を下げた後の admission が既に在る予約を数えない、または予算を下げた時に既に在る予約を取り消す | AC3（予算を下げる変種） |
+| `Reserved` の行が先読みを示さない | AC3（先読みの変種） |
+| 生きていて記録の欠落・壊れた予約を消す、または 0 bytes と数える | AC5 |
+| lock の待ちの取消を `Busy` にする、共有違反以外の失敗も待つ、同じ identity の待ちの取消で予約を残す | AC2 (c)〜(f) |
+| host が `DeclareSelection` の失敗の時に保持を返さない、または保持を宣言の前に返す | AC10（3 つの状態） |
+| 修理の所有者を決めず、並んだ修理の一方が `Busy` になる | AC13 (i)(ii) |
+| 修理が lease の待ちを transaction の中で行う、または長く続く lease に無限に再試行する | AC13 (iii)（上限 0 の観測と、偽の時計の上限で `Busy`） |
+| 隔離の rename・利用の行の削除・物理の削除を別の区間に分ける | AC13 (i)（隔離の区間の口で止めた間の上限 0 の `Inspect` が `Busy`。B が実装する口を A1-10 に足す） |
 
 ## 3. 責務マップ
 
@@ -233,7 +275,7 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 | `Runtime/BuildContent/Distribution/ContentAcquisition.cs`・`ContentAcquisitionTypes.cs` | 1 つの entry の取得の調停 | A1-5（到着点の lease、internal の包み、公開の後の観測が取消を見ない）・A1-1（到着点の判定を lock の外へ） | 1 回の取得 | installer | `AcquireHeldAsync`（公開）、`ContentHeld<T>`（公開の新しい型） | 既存の取得の test | 395 → 約 450、215 → 約 250 |
 | `Runtime/BuildContent/Distribution/ContentUnitAcquisition.cs` | 単位の組の取得 | A1-5 | 1 回の組の取得 | 取得 | `AcquireHeldAsync`（公開） | `ContentUnitLeasedAcquisitionTests` | 668 → 約 690（警報は既に超えている。取り直しを消し、受け取りと公開の口を足す。変更理由は増えない） |
 | `Runtime/BuildContent/Distribution/ContentTransportManifest.cs` | install の結果の型 | A1-5（internal の包みの置き場。公開の欄は足さない） | 値 | なし | 変えない | 既存 | +10 |
-| `Runtime/BuildContent/Distribution/ContentRetentionTypes.cs` | 容量の持ち主の種類 | A1-2（`Reserved` を末尾に） | 値 | なし | enum の値を足す | 既存 | +3 |
+| `Runtime/BuildContent/Distribution/ContentRetentionTypes.cs` | 容量の持ち主の種類 | A1-2（`Reserved` を末尾に、`Speculative`） | 値 | なし | enum の値と公開の bool を足す | 既存 | +8 |
 | `Runtime/BuildContent/Distribution/ContentDeliveryFiles.cs` | 検証の木の hash | A1-10（観測の口の引数） | — | — | internal | 既存の口の利用者（test）も直す | +2 |
 | `SampleGame/DependOnAll/Editor/Build/ContentAcquireLauncher.cs`・`ContentUnitAcquireStep.cs` | host の取得の手順 | A1-6 | Editor の操作（保持は worker → 完了の処理） | Framework の公開の口だけ（Game → Framework） | 変えない | 既存の port の test（`ContentAcquireLauncherTests`・`ContentUnitAcquireStepTests`） | 約 +40 |
 | `unity/Assets/Docs/Architecture/13-resource-system.md` | 契約 | A1-12 | — | — | — | docs-audit | 段落の書き換え |
@@ -245,7 +287,7 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 
 | 経路 | 取る所 | 成功の時に返す者 | 失敗・取消・例外の時 |
 |---|---|---|---|
-| install の公開 | 公開の段（rename の前） | `InstallLeasedAsync` の呼び手 | 公開の前の失敗は lease を取っていない。rename の失敗は installer が返してから投げる |
+| install の公開 | 公開の段（rename の前） | `InstallLeasedAsync` の呼び手 | 公開の前の失敗は lease を取っていない。lease が取れない時は取らずに待ち、上限で `Busy`。rename の失敗は installer が返してから投げる。rename の後の記録の失敗は結果を変えず、lease は呼び手へ |
 | (b') 再利用、到着点の判定 | 判定の読みの lease をそのまま | `AcquireLeasedAsync`（1 つの entry）の呼び手 | 判定が正常でなければ判定の中で返す |
 | 公開の `ContentInstaller.InstallAsync`・`ContentAcquisition.AcquireAsync`・`ContentUnitAcquisition.AcquireAsync` | 内部の leased の口 | 結果を返す前に自分で返す（今の寿命） | 同じ |
 | 単位の組（`AcquireLeasedAsync`） | 単位ごとの取得 | `ContentUnitLeasedAcquisition` の持ち主（`ContentUnitSupply`、今のまま） | 組が成功でなければ、取った全ての lease を返してから返る |
@@ -257,8 +299,8 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 ## 4. 実装計画
 
 - 変更対象: §3。
-- 順序: (1) AC9 (a)(b) と AC12 の前半を今の code で流し、AC9 は赤、AC12 は緑を記録する（反例と前提の確認。AC12 が赤なら止めて Phase A へ戻す）。(2) `ContentCacheLock`（A1-3）と既存の test の待ちの口の差し替え。(3) 判定を lock の外へ（A1-1 の (b')、到着点、`ValidateInstalled`）と lease の受け渡し（A1-5）。(4) 予約と生存（A1-2）と片付けの段 (1)（A1-8）。(5) installer の段の分割（A1-1）と合流（A1-4）。(6) 隔離と `Clear`・`Verify`（A1-9）。(7) host の保持（A1-6）。(8) 観測の口（A1-10）は使う段で足す。(9) 13 章（A1-12）。
-- Phase B から Phase A へ差し戻す条件: 生存の file の open の組（`FileShare.None` と `DeleteOnClose`）で、他の process から生存を判定できない。予約の記録を書いて閉じた後に読めない組がある。`ContentHeld<T>` の形で host の保持を main thread へ運べない。AC12 の前半が今の code で赤。どれも責務・公開 API・寿命・前提の変更なので A の新しい revision にする。
+- 順序: (1) AC9 (a)(b) を今の code で流し、赤を記録する（反例の確認）。AC12 の前半と生存の file の前提は §1.4 で確かめた。test として書いた AC12 の前半が今の code で赤なら、止めて Phase A へ戻す。(2) `ContentCacheLock`（A1-3）と既存の test の待ちの口の差し替え。(3) 判定を lock の外へ（A1-1 の (b')、到着点、`ValidateInstalled`）と lease の受け渡し（A1-5）。(4) 予約と生存（A1-2）と片付けの段 (1)（A1-8）。(5) installer の段の分割（A1-1）と合流（A1-4）。(6) 隔離と `Clear`・`Verify`（A1-9）。(7) host の保持（A1-6）。(8) 観測の口（A1-10）は使う段で足す。(9) 13 章（A1-12）。
+- Phase B から Phase A へ差し戻す条件: 生存の file の open の組（`FileShare.None` と `DeleteOnClose`）で、他の process から生存を判定できない（§1.4 で成り立つと確かめた。T3 の死の case で外れた時を含む）。予約の記録を書いて閉じた後に読めない組がある。`ContentHeld<T>` の形で host の保持を main thread へ運べない。AC12 の前半が今の code で赤。どれも責務・公開 API・寿命・前提の変更なので A の新しい revision にする。
 - 対象外を維持する方法: 1 つの供給の中の取得は今どおり直列（`ContentUnitSupply` の worker の列は変えない）。先読みの停止の口を足さない。`Evict` の呼び手（host の合間の回収）の時点は変えない。lease の key を変えない。
 
 ## 5. テストとレビュー計画
@@ -266,7 +308,8 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 - 単体テスト: §2.3 の AC1〜AC13 は `ContentCacheConcurrencyTests`（新規）と既存の test の file に置く。予約の生存の判定と記録の読み（生きている・死んでいる・判定できない、記録の正常・確定した破損・判定できない・別の版）は `ContentStagingReservation` の単体 test にする。
 - 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.BuildContent.Distribution`、`OneStarMaker.Tests.BuildContent.ContentUnitSupply`（名前は B が既存の namespace で確かめる）と、`SampleGame.Tests.Editor.Build.ContentAcquireLauncherTests`・`SampleGame.Tests.Editor.Build.ContentUnitAcquireStepTests`・`SampleGame.Tests.Editor.Build.PlayEntryCandidatesTests`・`SampleGame.Tests.Editor.Build.ContentRetentionHostTests`（C が根拠付きで変えてよい）。
 - 判定必須テスト: AC1〜AC13 の test の限定 run（filter は B が test の完全名を確定した後、判定 C が AC の表から作る。表・XML に無い・`Passed` でない小項目は証拠不足）、下の誤った実装の patch の run、T3。
-- 誤った実装の patch: §2.7 の表の各行を 1 つずつ patch にする（言明 = 表の左の列、受け入れ条件と名指しの test = 右の列の AC の test。B が test の完全名を確定し、B の出口で表に test の完全名を書き足す。patch の file は判定 C の担当が言明から書く）。
+- 誤った実装の patch: §2.7 の表の各行を 1 つずつ patch にする（言明 = 表の左の列、受け入れ条件と名指しの test = 右の列の AC の test。B が test の完全名を確定し、B の出口で表に test の完全名を書き足す。patch の file は判定 C の担当が言明から書く）。行は減らさない（独立した誤りの識別力を落とさない）。
+- patch の run の束ね方と費用: patch は 1 本ごとに当てて compile し、その patch の名指しの test を含む限定 filter で 1 run 流す（1 run に 2 本以上を同時に当てない。同時に当てると、どちらの誤りで赤になったかを分けられない）。限定 filter は AC ごとの test の class に絞り（全体の filter を patch ごとに流さない）、同じ class の patch は続けて流して Editor の起動の前後の準備を共有できる所は共有する。起動の回数は patch の数とほぼ同じで、それは受け入れる費用である。差し戻しの後の取り直しは `flow.md` の「限定 run と patch の run の再利用」の 4 点検の範囲だけにする。全回帰はマージの前のゲートで 1 回で、この slice の指摘を理由に広い回帰や HTTP・HDD の実機を足さない。
 - 全回帰ゲートの適用除外: なし。
 - 全回帰ゲートの実行条件: `-WithGraphics` は付けない。描画を要する test（`-nographics` の VFX）の Inconclusive は、`step.json` の `failure` が Inconclusive だけであることを確かめて XML の failed 0 と root の result で読む（S4-3c-4 と同じ）。
 - 統合・Unity テスト: 上の EditMode。PlayMode は使わない。
@@ -275,10 +318,12 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
   - 環境・初期状態: [実機の検証の scenario](../../tools/Harness/README.md#実機の検証の-scenario) の基盤で、検証の checkout を用意し、Editor を閉じた状態から 2 つの Unity の batch の process（A・B）を起こす。2 つの process は同じ仮想化されない shell（`pwsh`）から起こし、起こし方を記録する（revision の lease は `LocalApplicationData` の下に在り、Claude の Bash から起こした process は別の `LocalApplicationData` を見ることがある。予約の生存は cache root の中なので影響を受けない）。cache root は一時 directory 1 つ、取得元は SampleGame の `spring-full` の installed の revision 1 つを手元の directory の取得元として読む形（§1.1 と同じ）と、別の revision 名の合成の小さい content 1 つ。A の取得元は、決めた content の file の読みの前に run の directory の signal の file を待つ（driver が置く test 用の取得元。製品に残さない）。
   - 操作: A を起こして install を始め、A が「読みの前で待っている」の印を書いたら、B を起こして `Inspect`・合成の content の install・`Evict(大きい予算)` を順に行い、結果を record に書いて終わる。B が終わった後に driver が signal を置き、A が終わる。最後に短い process で片付けを 1 回行い、`Inspect` を記録する。
   - 観測と合否: B の 3 つの操作の結果（成功、`Busy` でない、B の install が `Installed`）、B の `Inspect` の `Reservations` に A の予約が 1 件、A の結果が `Installed`、最後の `Inspect` の `Reservations` が空・staging が 0。どれも record の値の検査で、画像は使わない。
+  - 死の case（同じ checkout・同じ fixture・同じ driver の signal を使う）: A をもう 1 度、予約と staging を作って転送の途中で止める。B（短い process）が `Inspect` で A の予約（生存が「生きている」）を記録し、片付けを 1 回行って A の 3 つの物が残ることを記録して終わる。driver が A を `Stop-Process -Force` で終わらせ、process の終了を確かめる。次の短い process が片付けを 1 回行い、A の 3 つの物が消えたこと（`Inspect` の `Reservations` が空、staging の guid が無い）を記録し、同じ identity の install が `Installed` になることを記録する。生存の判定が「生きている」「死んでいる」以外（判定できない）になった時は、その値を記録し、死と読まない。前提が別の process で成り立たなければ（A を終わらせた後も生存が「生きている」、または A が生きている間に「死んでいる」）、判定 C は NO-GO ではなく新しい事実として Phase A へ戻す。
   - 対象版・保存証拠・受け渡し: GO 候補 head。record（JSON の行）、両方の process の log、`step.json` を evidence bundle に入れる。
 - 未知の操作経路の疎通結果: 未確認。初回確認は Phase C（B の動作確認で 1 回）。2 つの Unity の batch の process を同じ checkout で起こす形は、Unity の project の lock（`Temp/UnityLockfile`）で 2 つ目が起動できない可能性がある。不成立の時は、同じ revision の 2 つの検証の checkout（基盤が用意する）で A・B を別の checkout から起こす形へ移す（cache root は同じ一時 directory を渡す）。それも成り立たない時は AC14 を「未確認」で判定 C に渡し、owner に返す（AI が取れない証拠を暗黙の人間作業にしない）。
 - 人間の判断が必要な条件: なし。
 - 高コスト証拠: なし（T3 は数分の batch。不可逆の操作は無い）。
+- 残る危険（性能の保証ではない）: lock の待ちの上限 10 秒と、短い区間の長さ（片付けと走査は cache の file の数に比例する。S4-3c-4 の実測で 128 entry・32,768 file の `Evict(long.MaxValue)` が約 1.2 秒。隔離の区間は 1 つの entry の物理の削除の長さ）。main thread の呼び手は最大で上限まで待つ。HTTP の取得元と大きい cache の値は測っていない。
 - 判定 C の照合 script の方式: なし（offline の AC は test の assert で閉じ、T3 は record の値の検査を判定 C が record を読んで行う）。
 - 機械検査: `contract-audit`、`docs-audit`、`#nullable enable` の確認。
 - A0/A1 主担当・モデル・ベンダー: Anthropic（A0〜A3 の主担当は 1 つの session）。
@@ -323,6 +368,26 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 
 - 影響する A2 観点の再レビューの要否: 設計の変更（A1-2 の置き場、A1-5・A1-6 の host の保持、A1-7）は、指摘した担当の観点（R1・R2）の範囲で、指摘の内容をそのまま反映した物なので、A2 の再レビューは置かず、外部計画レビューの 1 巡目で全体を読んでもらう。
 - 主担当の点検（A3 の前）: 判定が GO・NO-GO の 2 値で「判定不能」が無い所は、AC12（別名が作れない環境は証拠不足）と T3（経路の不成立は未確認で owner に返す）に置いた。期待を製品自身の記録から作っている AC は無い（予約の bytes は test が manifest から計算する）。失敗の注入が効いたことは、AC6 で切れ目ごとに注入の口が呼ばれたことを assert させる（B への指示）。port の上の test だけで配線を見ない所は、AC10 を実の store の port で書き、T3 で実の process を使う。
+
+#### 外部計画レビュー 1 巡目（PR #260 のコメント 2 件と追記、対象 `aca1156f`、2026-12-10）
+
+1 件目（P1 3 件・P2 3 件）と、それとは独立に読んだ 2 件目（要修正 2 件・明確化 2 件）と、2 件目の追記（開発の費用）。どちらも設計の骨格（admission・転送・公開の分割、予約による容量の所有、lease の受け渡し、host の保持、1 つの slice）を支持し、指摘は契約の未決と検証の抜け。採否は主担当が A2 と同じ基準で決めた。目的・利用者の 2 欄は変えていない。
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| 1-P1-1: A1-9 の「1 回だけ即やり直す」では、並んだ修理で読みの lease の競合と隔離の競合のどちらも `Busy` になりうる。transaction の中で lease の解放を待たないこと、長く続く無関係の lease と無限の再試行を区別すること | 採用 | A1-9 を書き直した。修理の所有者を同じ identity の修理の予約で 1 つに決め（合流は A1-4 の待ち）、lease の競合は transaction の外で上限まで待つ。上限で修理の予約を返して `Busy`。lease の待ちを transaction の中で行わない（A1-1）。AC13 を 3 つの順序（(i) 読みの lease の競合、(ii) 隔離の競合、(iii) 長く続く lease）で答え分ける形にした |
+| 1-P1-2: 予約の bytes の算定（管理の file、二重計上、`checked`）と、admission の後に予算が下がった時の意味が閉じていない | 採用 | I3 を「admission の時点の予算」で書き直し、予算を下げても既に在る予約を取り消さず、新しい admission は既に在る予約を数えると決めた。予約の bytes を「content + `transport.json` + 管理の上限 `M`（65,536 bytes）」に固定し、生きている予約の 3 つの物を歩かない会計の表を A1-2 に置いた。AC3 は test が fixture と `M` から期待を作る形にし、予算を下げる変種を足した |
+| 1-P1-3: 実の process の死を AC14 が見ていない | 採用 | T3 に死の case を足した（同じ driver・fixture。`Stop-Process -Force` の後の片付けと同じ identity の install、判定できない値を死と読まない、別の process で前提が外れたら Phase A へ戻す）。前提そのものは §1.4 で凍結の前に確かめた |
+| 1-P2-1: §2.1・AC5 の生存の定義が A1-2 と食い違い、生存の file が在って記録の無い時が決まっていない | 採用 | §2.1 を生存の file だけで判定する形にし、生存 × 記録の表を置いた（生きていて記録の欠落・壊れた予約は残して使用量を不明にする）。AC5 を 9 つの組で答え分ける形にした |
+| 1-P2-2: AC2 が非 0 の上限の満了・共有違反以外の失敗・取消・同じ identity の待ちの取消を答え分けない。rename の後の失敗で公開と lease が失われないこと。host の `DeclareSelection` の「後」の意味 | 採用 | AC2 を (a)〜(g) に分けた（偽の時計の待ちの口）。rename の後の失敗は今の契約のまま `Installed` で lease を持って返す（A1-1 (c)、AC6・AC9）。host は呼び出しが返った後に状態に依らず保持を返し、根が書けない時の保証は強めない（A1-6、AC10） |
+| 1-P2-3: patch の run の費用と束ね方、10 秒と走査の長さを残る危険として書くこと | 採用 | §5 に patch の run の束ね方（1 run に 1 patch、AC ごとの class に絞った filter、取り直しは 4 点検の範囲）と残る危険を書いた。§2.7 の行は減らしていない |
+| 2-要修正 1: 公開の段で読みの lease が取れない時の結果が決まっていない（identity の key の衝突で別の root・contentSet の削除と当たる） | 採用 | A1-1 (c): staging と予約を持ったまま lock の外で上限まで待って公開をやり直し、上限で staging を片付けて `Busy`。lease 無しで公開しない。AC6 に切れ目を足し、§2.7 に 2 行足した |
+| 2-要修正 2: 容量の確保と予約の作成が 1 つの区間であること、生存の file が staging の directory より先であることを赤にする AC が無い。`await` の禁止を赤にする物が無い | 採用 | AC15（admission の中の 2 つの口で止めた間の上限 0 の `Inspect` が `Busy`）と §2.7 の 2 行を足した。`await` は `ContentCacheLock` が同期の delegate だけを受ける形にして構造で閉じた（A1-1） |
+| 2-明確化 1: 先読みの予約が要求の容量を塞ぐ時、失敗の意味が恒久に見える物に変わる。予約の記録の intent を読む者がいない | 採用 | §2.4 の S4-4b-10 の行の入力に足した。`ContentCapacityHolder` に公開の `Speculative` を足し、intent の用途をこれに決めた（A1-2、AC3 の先読みの変種） |
+| 2-明確化 2: 隔離の物理の削除と利用の行の削除の置き場 | 採用 | A1-9: rename・利用の行の削除・物理の削除を 1 つの区間で行うと書いた。区間の長さは §5 の残る危険 |
+| 2-追記: 生存の file と path の別名の前提を、凍結の前に測る | 採用 | §1.4 に結果を書いた。どちらも成り立った（別名は同じ process の中。process をまたぐ時は T3） |
+
+- 影響する観点の再レビュー: 変えた所は全て指摘の反映で、新しい責務・依存・公開の型は `ContentCapacityHolder.Speculative` だけ。外部計画レビューの 2 巡目が修正差分を読むので、A2 の再レビューは置かない。
 ## 6. Phase B 実装結果
 
 未着手。
