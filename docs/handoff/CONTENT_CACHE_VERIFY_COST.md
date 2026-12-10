@@ -20,11 +20,16 @@
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: Phase B（実装）の担当。
-  - 次の作業: §4 の順序で実装し、T1（§5 の起点 filter）を流し、§5 の AC の表の test の完全名を確定して §6 に結果を書く。実装の出口で PR #259 へ push する（公開点）。
+  - 次の作業: §4 の順序で実装し、T1（§5 の起点 filter）を流し、§5 の AC の表の test の完全名を確定して §6 に結果を書く。実装の出口で commit する（PR #259 への push は進行役が行う。下の「進行役の運用」）。
   - 読む範囲: 既定（§0〜§5）。
   - 必要な権限: Unity の Editor（compile の確認と T1）。`tools/run-tests.ps1` の起点 filter の run は、§5 が起点 filter を凍結したので B が流してよい（全回帰は流さない）。
   - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たったら止めて A へ返す。H の回数、lock・lease、`ContentAcquisition` の流れ（A1-2b の例外を除く）を変えない。指紋の照合（D-4）を入れない。Player の native を入れない。13 章は実装と一緒に変える。
   - 引き渡さないもの: なし。
+- 進行役の運用（Phase B から全回帰ゲートまで、全ての担当に当てる）:
+  - owner は途中で答えられない。担当は確認や承認を求めて待たない。止まるのは停止規則と、人間に返す判断（osm-workflow の SKILL の「人間に返す判断」）に当たった時だけで、その時は理由を最終メッセージに書いて終える。
+  - 担当は他の担当・session を起こさない（担当の中の subagent は使ってよい）。
+  - 担当は commit までを行い、push と PR の状態ブロックの更新は進行役が行う。担当は PR の本文を編集しない。
+  - Unity の test の run は `tools/Harness/watch-unity-run.ps1` 越しに起こし、その process の終了を待つ。終了 stall は `tools/Harness/README.md` の停止規則に従う。
 
 ## 1. 目的と対象外
 
