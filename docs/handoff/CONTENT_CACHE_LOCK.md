@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（独立レビューの阻害の指摘 1 件（§8）を B が直した。修正差分の確認待ち。C' の指摘による差し戻しの 1 巡目）
+- status: `C`（独立レビューの阻害の指摘 1 件（§8）を B が直した。発見 C の修正差分の確認は済み（§7、阻害の指摘なし）。独立レビューの修正差分の確認待ち。C' の指摘による差し戻しの 1 巡目）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
 - implementation head commit: この票を含む commit
@@ -18,8 +18,8 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 独立レビュー（修正差分の確認。§8 の指摘 1 を出した担当の側）と発見 C（修正差分の確認）。互いの所見を渡さない。HANDOFF の読む範囲は既定（独立レビューは所定の blind 入力、発見 C は §0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
-  - 次の作業: 修正差分（`175ec058` からこの票を含む commit まで。HANDOFF を除く）だけを読み、§8 の指摘 1 が閉じたかと、修正差分に新しい阻害の指摘が無いかを確かめる。B の修正と理由は §6 の「差し戻しの修正（C' の指摘 1）」。両方に未解決の阻害の指摘が無ければ、次は判定 C。
+  - 次の Phase・役割: 発見 C の修正差分の確認は完了した（§7 の「修正差分の確認」。阻害の指摘なし）。並行の独立レビュー（修正差分の確認。§8 の指摘 1 を出した担当の側）の記録を待ち、記録の後に進行役が両方を突き合わせる。独立レビューには §7 の所見を渡さない。HANDOFF の読む範囲は既定（独立レビューは所定の blind 入力、判定 C は §0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
+  - 次の作業: 独立レビューに未解決の阻害の指摘があれば B へ戻す（C' の指摘による差し戻しの 2 巡目）。無ければ判定 C が、GO 候補 head（独立レビューの記録を含む commit）で §5 の判定必須テストを取る。B の修正と理由は §6 の「差し戻しの修正（C' の指摘 1）」。
   - 必要な権限: なし（読むレビュー）。
   - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」と「新しい事実の分類」。C' の指摘による差し戻しの上限は 3 巡（`phase-c.md`）。T3 の B の process の置き場（§6 の「動作確認」の移し方）は、判定 C が基盤の拡張を要すると読めば、新しい事実の分類で扱う（受け入れ条件の観測は変えない）。
   - 引き渡さないもの: 独立レビューの担当に発見 C の所見（§7）を渡さない。
@@ -484,6 +484,15 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
   3. 公開の段で final が現れた後の再利用・修理の経路（`TransferAndPublish` の `FinalExists` の枝）は `CancellationToken.None` で、そこで修理の所有の合流や削除の lease の競合の合流（`WaitForReleaseAsync`、上限なし）に入ると、呼び手の取消でも止まらない。final が現れるのは digest の違う同じ名前の取得か古い版の process の時だけで、さらに修理の合流が要る稀な経路。13 章「同じ identity の合流」の「呼び手の取消で待つ」はこの経路では成り立たない（Phase D の harvest で例外として書く）。止める形は S4-4b-10。
   4. 同じ枝から修理へ進む時は `plan.Renew` を通らず、捨てた予約と同じ guid で修理の所有を作る（installer の「やり直す時は新しい guid」の意図と違う）。捨てた staging の削除が失敗して残った時だけ、その残りが生きている予約の directory になり転送が失敗しうる。古い版の process が前提の経路なので §1 の対象外。修理の経路を触る時に `Renew` を通す。
 - 独立レビューとの突き合わせ: 未実施（独立レビューの記録の後）。
+
+### 発見 C（修正差分の確認、2026-12-11）
+
+- 対象: `175ec058..491fbe6a` の HANDOFF を除く差分（`ContentInstaller.cs` 1 行と注記、`ContentOriginGuard.cs` の注記だけ、`ContentCacheConcurrencyTests.Failures.cs` の test 2 件、13 章 2 段落）。引き継いだ commit `491fbe6a`。前の発見 C・B と別の新しい session で、独立レビューの修正差分の確認の所見は見ていない。テストは流していない（読むレビュー）。
+- 機械検査: `contract-audit` を `491fbe6a` で流し errors 0・warnings 0。
+- **§8 の指摘 1: 閉じた。** 公開の lease が拒まれた時の待ちは `PauseAsync(cancellationToken)`（呼び手の token）になった。製品の待ち（`Task.Delay(interval, token)`）も test の偽の時計の待ちも、取消を `OperationCanceledException` で返し、待ちの前に来ていた取消も最初の `PauseAsync` で投げる。それは `TransferAndPublish` の `catch (OperationCanceledException) when (!published)` で `CleanupAfterFailure`（staging・記録を消してから生存の file を閉じる）を通り、`ContentAcquisition` の `when (token.IsCancellationRequested)` の枝で `Canceled` になる。lease を取らずに待つので、取消で捨てる lease は無い。A1-1 (c)「lock の外で A1-3 の上限まで取消を見て待ち」、AC6 の取消、I6 に合う。足した 2 件は、取消を見ない実装なら偽の時計の上限で `Busy` になり赤（B の赤の確認と符合する）、test の名前は §2.3 の AC6 の行と一致する。
+- **阻害の指摘: なし。** 取消を見る点は、実際に待ちへ入る時（`waiter` が `Expired` でない時）だけに足された。待たずに公開できた時、公開の区間、final が現れた時の再利用は今どおり取消を見ないので、13 章の「最後の点の後の取消は `Acquired`」とその既存の test には届かない。Distribution 以外の test で削除の lease を持つ物（`Editor/Build/Units`・`ContentUnits`・SampleGame の build の test）は lease の有無を確かめて直ぐ返す probe で、公開の段の待ちの間に取り消す case は無いと読んだ（B の T1 の範囲の理由と同じ）。13 章の「公開の lease」「取消」の例外の書き方は code と一致する。
+- 後続の入力: 新しい物は無い。§7 の発見 C の後続の入力の 3（final が現れた後の再利用・修理の経路の `CancellationToken.None`）は、この修正の範囲の外のまま残る。
+- 判定 C への注記（patch の run の再利用の点検の材料。判断は判定 C）: `D` の製品の file は `ContentInstaller.cs`（公開の待ちの 1 行）と `ContentOriginGuard.cs`（注記だけ。code は同じ）、test の側は `ContentCacheConcurrencyTests.Failures.cs`（新しい test method の追加だけ。削除の行 0）。
 
 ### 全回帰ゲート
 
