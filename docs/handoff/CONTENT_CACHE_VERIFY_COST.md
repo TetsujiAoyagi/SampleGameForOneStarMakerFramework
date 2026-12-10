@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（差し戻し 2 巡目の修正差分を発見 C が確かめ、J-1 は閉じた。判定 C の取り直し（実行）待ち）
+- status: `C`（判定 C の取り直し（実行）の 4 run を取った。判定 C の取り直し（判断）待ち）
 - branch: `claude/s4-3c-4-verify-cost`
 - implementation base commit: `4e2bcfbf`（`develop` の head、2026-12-10。PR #257 のマージ）
 - implementation head commit: `93898d47fadb4fefde84c186fccf51af66852059`
@@ -19,12 +19,12 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。task `content-cache-verify-cost` に判定 C の生の結果の bundle（judge-1。限定 run・patch の run 23・T3）を `evidence stage` で置き、別 process の fetch で確かめた。取得案内は main checkout の git 管理外の取得案内の置き場にある（引渡し先: 進行役・次の判定 C・証拠の監査・Phase D の owner。file 名は判断担当の最終メッセージで渡す）
 - C' blind bundle の取得案内・状態: 未生成（判定 C が NO-GO で、証拠の監査はこの head で始めない。GO の判定 C の入力から作る）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の判定 C（実行）。差し戻し 2 巡目の後の取り直し。
-  - 次の作業: §7 の「発見 C の修正差分の確認（差し戻し 2 巡目）」の点検のとおり、GO 候補 head（implementation head `93898d47`。引き継ぐ commit の checkout で流す）で次の 4 run を 1 本ずつ取る。(1) 限定 run（§5 の表の AC1〜AC7 の test 全て、patch なし。filter の形は §7 の「判定 C（実行）」の限定 run と同じ）、(2) P10・P12・P13 の patch の run（名指しの test の限定 filter）。patch の file は judge-1 の `TestResults/s4-3c-4-judge/patches/P10.patch`・`P12.patch`・`P13.patch` の同じ bytes を使う（発見 C の記録の時点で HEAD に `git apply --check` が通った。通らなければ流さずに止め、理由を書いて終える）。他の 20 の patch の run と T3 は流さない（judge-1 を再利用。可否は判断担当が確定する）。patch はこの checkout に当てて流し、run ごとに外して `git status --short` が空に戻る事を確かめる（commit しない）。`OverlayFromLocalEditsR8Tests` を filter で名指さない（§6）。生の結果（XML・`step.json`・見張りの summary・停止の記録、使った patch の写し、使ったコマンドの一覧）を git の外の `TestResults/s4-3c-4-judge-2/` に置き、HANDOFF には実行の事実（run ごとの filter・head・`step.json` の status・件数・名指しの test の結果）だけを §7 の新しい「判定 C（実行）（取り直し）」に書いて記録 commit を切る。合否・GO / NO-GO は書かない。票を判断担当へ書き換える。
-  - 読む範囲: §0、§5（AC の表、誤った実装の patch の表、全回帰ゲートの前までの実行条件）、§6 の T1 の `OverlayFromLocalEditsR8Tests` の注意、§7 の「判定 C（実行）」（filter・コマンドの形と記録の形）と「発見 C の修正差分の確認（差し戻し 2 巡目）」の取り直しの点検。
-  - 必要な権限: Unity の batch の run（sandbox 外。`tools/Harness/watch-unity-run.ps1` 越し）。
-  - 停止規則: 終了 stall は `tools/Harness/README.md` の停止規則に従う。patch が当たらない、compile error が出る、限定 run の集合が XML に揃わない時は、流し直しで埋めずに事実を書いて終える。
-  - 出口: 実行の記録 commit を切り、票を判定 C（判断）へ書き換える。
+  - 次の Phase・役割: Phase C の判定 C（判断）。差し戻し 2 巡目の後の取り直し。
+  - 次の作業: §7 の「判定 C（実行）（取り直し）」の 4 run（judge-2）の生の結果と、再利用の候補の judge-1 の run（P1〜P9、P11、P14〜P23 と T3）を、§2.3 の AC と §5 の表で照合する。下の「判断担当」のとおり、patch ごとの再利用の表と T3 の再利用の理由を確定して GO / NO-GO を §7 に書き、bundle を作って stage し、票を書き換えて記録 commit を切る。
+  - 読む範囲: §0、§2.3、§2.6、§5（AC の表、誤った実装の patch の表）、§6、§7 の「判定 C（実行）」「判定 C（NO-GO）」「発見 C の修正差分の確認（差し戻し 2 巡目）」の取り直しの点検、「判定 C（実行）（取り直し）」。
+  - 必要な権限: Artifact Storage の `evidence stage` と別 process の fetch（`tools/Artifacts/README.md` の事前承認の範囲）。Unity は流さない。
+  - 停止規則: 実行の取り直しが要れば、自分で流さず理由を書いて終える（進行役が実行担当を起こす）。
+  - 出口: GO / NO-GO の記録 commit を切り、票を GO なら証拠の監査へ、NO-GO なら Phase B へ書き換える。
   - 引き渡さないもの: 発見 C・判定 C の所見を証拠の監査へ渡さない（C' は所定の blind 入力だけを読む）。
   - 判定 C の担当の分け方（進行役が決めた。別の session で、実行担当が先、判断担当が後）:
     - **実行担当**（判定 C の実行）: 上の「次の作業」。
@@ -573,6 +573,24 @@
   - 点検 4: J-1 は AC6 を違反根拠に挙げるので、AC6 の行の patch（P10・P12・P13）は取り直す。
   - したがって取り直すのは、限定 run（§5 の表の全 test、patch なし）1 run と、P10・P12・P13 の patch の run。他の 20 の patch（P1〜P9、P11、P14〜P23）は点検 1〜4 を満たし、`D` が test の側だけなので再利用（元の head `f0dbb341`、judge-1）。T3 は、製品の code も T3 の C#・手順も変わっていないので入力に届かず、再利用（judge-1）。
 - 結論: 差し戻しの修正は収束した。発見 C に未解決の阻害の指摘は無い。独立レビューは阻害の指摘を出していない（§8）ので、判定 C の取り直しへ進む。
+
+### 判定 C（実行）（取り直し）（2026-12-10）
+
+- 担当: Anthropic の Claude Opus 5.5。新しい session（Phase A・B・動作確認・発見 C・判定 C の実行と判断・修正差分の確認の session とは別。subagent は使っていない）。合否・GO / NO-GO は書かない（判断担当）。
+- 開始の照合: 渡された SHA `299fc88a` と HEAD は一致し、作業ツリーは clean。implementation head `93898d47` は HEAD の祖先で、そこから HEAD までの差分は HANDOFF だけ。PR #259 の head（`299fc88a`）と状態ブロックの `引き継ぐ commit`・implementation base / head（`4e2bcfbf` / `93898d47`）も一致した。PR の timeline の最後は独立レビューの全文のコメントで、その後のレビュー・コメントは無かった。開始の時に Unity.exe は動いていなかった。
+- 対象: 4 run を HEAD `299fc88a8b5faf2054f80e6f8a355e827c63613a`（製品と test の code は implementation head `93898d47` と同じ）の main checkout で、1 本ずつ順に取った。Unity 6000.6.9f1。batch の run は `tools/Harness/watch-unity-run.ps1` 越し（sandbox 外）。T3 と他の 20 の patch の run は流していない（票のとおり）。
+- 生の結果の置き場: この PC の `TestResults/s4-3c-4-judge-2/`（git の外。push しない）。`COMMANDS.md`（使ったコマンド）、`commands.log`（run ごとの filter・head・当てた patch・見張りの終了コード・外した後の clean）、`runs.ps1`（judge-1 の `runs.ps1` の写しで、変えたのは出力先と先頭の comment だけ。filter の文字列は judge-1 と同じ）、`patches/P10.patch`・`P12.patch`・`P13.patch`（judge-1 の同じ bytes。`cmp` で確かめた）、`runs/<name>/`（`watch-summary.json`・`launcher.json`・runner の標準出力と標準エラー・`<guid>/results.xml`・`unity.log`・`step.json`）。
+- patch: 3 つとも HEAD で `git apply --check` が通り、同じ bytes のまま当てた。P10・P12 は `ContentCacheStore.Retention.cs`、P13 は `ContentRetentionHost.cs` の 1 file だけを変え、run の後に `git apply -R` で外して `git status --short` が空に戻った（commit していない）。
+
+| run | filter（名指しの test。`D.` = `OneStarMaker.Tests.BuildContent.Distribution.`） | step の status / exit | total / passed / failed / skipped / inconclusive | Unity の終了 | 名指しの test の結果 |
+|---|---|---|---|---|---|
+| 限定 run（patch なし） | §5 の表の AC1〜AC7 の test 全て（34 method。judge-1 の限定 run と同じ filter） | passed / 0 | 76 / 76 / 0 / 0 / 0 | 自然終了（Unity の終了コード 0） | 表の test 34 method が全て XML に在り、全 case が `Passed`（`ReadBudget_EqualsInspectBudgetInEveryRecordState` は 7 case。judge-1 の 74 case との差はこの 2 case） |
+| P10 | `D.ContentCacheBudgetTests.ReadBudget_EqualsInspectBudgetInEveryRecordState` | failed / 1 | 7 / 5 / 2 / 0 / 0 | 自然終了（Unity の終了コード 2） | `("brokenZeroBytes",null)` が Failed（`Expected: null But was: 0`）、`("brokenVersionZero",null)` が Failed（`Expected: null But was: 5`）。他の 5 case は `Passed` |
+| P12 | `D.ContentCacheBudgetTests.ReadBudget_DoesNotWalkInstalled` | failed / 1 | 1 / 0 / 1 / 0 / 0 | 同上 | Failed（`Expected: 0 But was: 7`） |
+| P13 | `SampleGame.Tests.Editor.Build.ContentRetentionHostTests.RecordedBudget_ReadsWithoutWalking` | failed / 1 | 1 / 0 / 1 / 0 / 0 | 同上 | Failed（`Expected: 0 But was: 7`） |
+
+- 4 run とも、見張りの終了コードは 0（`runner-exited`）、`forcedStop` は偽（終了 stall は起きず、止めた run は無い）、`xmlComplete` は真、`stall-note.json` なし、step の `compileErrors` は空、`unityAtStart` は空。patch の run の `unity.log` には、patch を当てた file の assembly の compile（P10・P12 は `OneStarMaker.Runtime.dll`、P13 は `SampleGame.DependOnAll.Editor.dll` の `Csc`）が在る。filter の形は `<class>\.(<method>|…)(\(|$)` で、実際の文字列は `commands.log` の `COMMAND` 行。所要は限定 run が約 3 分、patch の run が各約 1 分。step が `failed` の run の `failure` は、P10 が 3 行、P12・P13 が 4 行で、judge-1 の同じ run の形と同じ（`step.json` の中の文字列は文字化けして保存されている。judge-1 も同じ）。
+- 実行していない物: T3、P1〜P9・P11・P14〜P23 の patch の run（票のとおり judge-1 を再利用の候補にした。可否は判断担当）、全回帰（全回帰ゲート）。取り直し・追加の run は無い。
 
 ### 全回帰ゲート
 
