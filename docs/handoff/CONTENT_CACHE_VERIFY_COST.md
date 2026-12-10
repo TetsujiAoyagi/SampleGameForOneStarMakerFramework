@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C GO、証拠の監査 PASS、所見の突き合わせ済み。全回帰ゲートの待ち）
+- status: `C`（判定 C GO、証拠の監査 PASS、所見の突き合わせ済み、全回帰ゲート通過（`93898d47`）。Phase D（owner のマージの判断）の待ち）
 - branch: `claude/s4-3c-4-verify-cost`
 - implementation base commit: `4e2bcfbf`（`develop` の head、2026-12-10。PR #257 のマージ）
 - implementation head commit: `93898d47fadb4fefde84c186fccf51af66852059`
@@ -19,13 +19,13 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。task `content-cache-verify-cost` に判定 C の生の結果の bundle を 2 つ、`evidence stage` で置き、どちらも別 process の fetch で確かめた。judge-1（限定 run・patch の run 23・T3。P1〜P9・P11・P14〜P23 と T3 はここから再利用）と judge-2（取り直しの限定 run・P10・P12・P13 と、再利用の表・`D`）。取得案内は main checkout の git 管理外の取得案内の置き場にある（引渡し先: 進行役・Phase D の owner。file 名は判断担当の最終メッセージで渡す）
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。証拠の監査の 1 巡目の入力を `evidence stage` で置き、別 process の fetch で確かめた。所見を含まない取得案内が上と同じ置き場にある（引渡し先: C' の担当・進行役。file 名は判断担当の最終メッセージで渡す）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の最終段の全回帰ゲート（検証の側の実行担当。実装の session ではない新しい session）。
-  - 次の作業: implementation head `93898d47`（引き継ぐ commit の checkout で流す。そこからの差分は HANDOFF だけ）で、空 filter の全 EditMode 回帰を 1 回流す。`pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -OutputRoot <git の外の空の新しい directory、例 TestResults/s4-3c-4-gate/>`（`-Filter` を渡さない、`-WithGraphics` を付けない。§5 の全回帰ゲートの実行条件）。合否は `flow.md` の「全回帰ゲート」で読む: 今回の invocation の `step.json` が `status=passed`・`exitCode=0`、または `failed` の理由（`failure`）が描画を要する test の Inconclusive だけで、XML の failed 0・1 件以上、root の result を照合する。既知の終了 stall で止めた run は、`flow.md` の例外の条件（XML の完成の後に止めた、見張りの summary の `stopConfirmed` と `runnerExitedAfterStop` が真、`stall-note.json` あり）を全部満たせば通過に読む。test の failed があれば `flow.md` の「既知の失敗の受容」の 4 条件で受容できるかを見て、できなければ B へ戻す形で書く。§7 の「全回帰ゲート」の欄に、流した head、コマンド、step の `status`・`exitCode`（と `failure`）、XML の件数（total / passed / failed / skipped / inconclusive）と root の result、受容した失敗と結んだ既知の課題、所要時間、停止の記録の有無を書く。XML・log・`step.json`・見張りの summary（止めたなら `stall-note.json`）は git の外に残す（判定 C の bundle と C' の bundle には入れない）。記録 commit を切る。
-  - 読む範囲: §0、§5 の全回帰ゲートの 2 行（適用除外・実行条件）、§6 の T1 の `OverlayFromLocalEditsR8Tests` の注記、§7 の「全回帰ゲート」の欄。判定 C・証拠の監査の結論は合否の入力にしない。
-  - 必要な権限: Unity の batch の run（sandbox 外の承認済みの経路。`tools/Harness/watch-unity-run.ps1` 越し）。開いている Editor が在れば、自分が起動した物でない限り閉じずに止めて書く。
-  - 停止規則: 流すのは 1 回だけ。stall のために流し直さない。XML の完成の前に止めた run・runner が終わらない run・見張りの終了コードが 2〜6 の run は通過にせず、事実を書いて終える（流し直さない）。filter で `OverlayFromLocalEditsR8Tests` を名指さない（空 filter では `[Explicit]` は走らない）。D-4 は owner の答えを待つ事項のままで、このスライスを止めない。
-  - 出口: 通過なら §7 の「全回帰ゲート」の状態を `通過（93898d47）` にし、§0 の status を「全回帰ゲート通過。Phase D（owner のマージの判断）の待ち」に、票を Phase D に書き換えて記録 commit を切る。不通過なら、受容できない失敗を書き、票を Phase B（差し戻し）に書き換える。
-  - 引き渡さないもの: なし（証拠の監査は済んだ）。
+  - 次の Phase・役割: 進行役による push と PR #259 の状態ブロックの更新、その後 Phase D（owner のマージの判断）。全回帰ゲートは implementation head `93898d47` で通過した（§7 の「全回帰ゲート」）。
+  - 次の作業: 全回帰ゲートの記録 commit を push し、PR の状態ブロックの `引き継ぐ commit` をその commit に、全回帰ゲートを `通過（93898d47）` にする。Phase D は、通過した head からマージする head までの差分が文書と HANDOFF だけなら全回帰を流し直さない（`flow.md` の「全回帰ゲート」の「通過の後に head が変わった時」）。その後は osm-workflow の Phase D（保存・引渡し確認、harvest、HANDOFF の削除）。
+  - 読む範囲: §0、§7 の「全回帰ゲート」。
+  - 必要な権限: push と PR の本文の編集（進行役）。マージは owner。
+  - 停止規則: 製品の code・test を変えない。`unity/` の中の文書でない file や runner とその入力が変わったら、その head で全回帰ゲートを流し直す。D-4 は owner の答えを待つ事項のままで、このスライスを止めない。
+  - owner に返す事項: D-4（§2.7。既存）。全回帰ゲートの読み（§7 の「全回帰ゲート」の「読み」）は担当が技術的事実から決めた。異議があればその決定だけを指す。
+  - 引き渡さないもの: なし。
 - 進行役の運用（Phase B から全回帰ゲートまで、全ての担当に当てる）:
   - owner は途中で答えられない。担当は確認や承認を求めて待たない。止まるのは停止規則と、人間に返す判断（osm-workflow の SKILL の「人間に返す判断」）に当たった時だけで、その時は理由を最終メッセージに書いて終える。
   - 担当は他の担当・session を起こさない（担当の中の subagent は使ってよい）。
@@ -651,9 +651,23 @@
 - C' の blind bundle: 証拠の監査の 1 巡目の入力（256 file）を作り、`evidence stage` で置き、別 process の fetch で 256 file の SHA-256 が送信元と一致する事を確かめた（§0 の取得案内）。中身は、規則の写し、凍結版 `ca70dac7` の本書、head の §5 の表と §6 の実装結果・動作確認、base..head と独立レビューの head `fac5107e`..head の差分（`docs/handoff/` を除く）、再利用の表と `D`、judge-1・judge-2 の実行担当の生の記録の全 file。発見 C・判定 C の所見と結論、§7・§8 は入れていない。§5 の写しからは所見を引く 3 つの句を除き、除いた事を bundle の `derived-files.md` に書いた。
 - B と発見 C の差し戻しの巡: 2 巡（上限 4 巡）で収束した。
 
-### 全回帰ゲート
+### 全回帰ゲート（2026-12-10）
 
-- 状態: 未実施
+- 状態: 通過（93898d47）
+- 担当: Anthropic の Claude Opus 5.5。新しい session（実装の session ではない。subagent は使っていない）。
+- 流した head: 引き継ぐ commit `b9e656a5` の checkout。implementation head `93898d47` からの差分は `docs/handoff/CONTENT_CACHE_VERIFY_COST.md` だけである事を `git diff --name-only` で確かめた。作業ツリーは clean。開始の時に Unity は動いていなかった。
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -OutputRoot D:\repositories\unity\SampleGameForOneStarMakerFramework\TestResults\s4-3c-4-gate`（`-Filter` なし、`-WithGraphics` なし）。1 回だけ流した。
+- 見張り: 終了コード 0（`runner-exited`）、`xmlComplete` 真、`forcedStop` 偽（終了 stall は起きず、止めていない。`stall-note.json` なし）、compile error 0。
+- step（invocation `eddc92a4-c14b-4a24-ac85-2a884042fe0a`）: `status=failed`・`exitCode=1`、`filter` 空、`withGraphics` 偽、Unity 6000.6.9f1、`process.exitCode` 2。`failure` は「Inconclusive のテストがあります」と「Unity process が正常終了しませんでした: 2」の 2 行。
+- XML: total 3944 / passed 3868 / failed 0 / skipped 51 / inconclusive 25、root の result は `Passed`。
+  - Inconclusive 25 件は全て `SampleGame.Tests.Rendering.Vfx` で、理由は全て「この環境では VFX Graph を有効化しない: No graphics device (GraphicsDeviceType.Null)」。§5 の実行条件（描画を要する test の Inconclusive を許す）に当たる。
+  - Skipped 51 件は、理由の無い 49 件と、`OverlayFromLocalEditsR8Tests` の `[Explicit]` の 2 件（空 filter なので走っていない。T1 の注記のとおり）。
+- 読み（担当の決定）: `failure` の 2 行目は 1 行目と同じ原因で、描画を要する test の Inconclusive だけが step を `failed` にしたと読む。根拠: (1) `unity.log` は「Test run completed. Exiting with code 2 (Failed). One or more tests failed.」を出し、`OnError`・`RunError` の記録は無い。(2) この project の test-framework（`Library/PackageCache/com.unity.test-framework@01a8b42f9cf6`）の `CommandLineTest/RunStateCallbacks.cs` の `TestFinished` は、suite でない test の `Failed` **または `Inconclusive`** で状態を `OneOrMoreTestsExecutedWithOneOrMoreFailed` にし、`Executer.cs` はその状態を `ReturnCodes.Failed = 2` に写す（`RunError` は 3）。XML の failed は 0 なので、終了コード 2 を立てたのは Inconclusive の 25 件である。(3) Unity は自然終了した（見張りは止めていない）。flow.md が Inconclusive と一緒に免除しないとする「Unity の process の異常終了」（強制終了・crash・`RunError`）には当たらない。この読みは §5 の条件を広げない。Inconclusive の無い run で終了コード 2 が出れば、それは test の失敗であり、通過にはならない。
+  - 観測: `tools/Harness/README.md` の「読み違えやすい結果」は、同じ結果の集合で終了コードの 0 と 2 の両方を観測したと書き、原因を調べていない。上の source からは、自然終了した Inconclusive ありの run は 2 になる。前の S4-3c-3 のゲートの run は `Terminate` で止めた run で、`failure` は Inconclusive の 1 行だけだった（README の停止規則の「Terminate で止めた process は終了コードが 0 になりうる」）。README の観測を直すかは、このスライスの範囲の外とする（直すなら文書だけの変更）。
+- 受容した失敗: なし（test の failed は 0）。結んだ既知の課題: なし。
+- 所要: 見張りの全体 約 45 分 30 秒（12:31:35〜13:17:07 JST）。step の `durationMs` 2724549、XML の duration 2686 秒。
+- 停止の記録: なし（止めていない）。
+- 証拠の置き場: この PC の `TestResults/s4-3c-4-gate/`（`results.xml`・`unity.log`・`step.json`・`watch-summary.json`・`launcher.json`・runner の標準出力。git の外。判定 C と C' の bundle には入れていない）。
 
 ## 8. Phase C'
 
