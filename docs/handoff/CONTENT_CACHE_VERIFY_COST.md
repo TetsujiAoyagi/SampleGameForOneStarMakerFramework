@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C'`（証拠の監査待ち）
+- status: `C`（判定 C GO、証拠の監査 PASS、所見の突き合わせ済み。全回帰ゲートの待ち）
 - branch: `claude/s4-3c-4-verify-cost`
 - implementation base commit: `4e2bcfbf`（`develop` の head、2026-12-10。PR #257 のマージ）
 - implementation head commit: `93898d47fadb4fefde84c186fccf51af66852059`
@@ -19,14 +19,13 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。task `content-cache-verify-cost` に判定 C の生の結果の bundle を 2 つ、`evidence stage` で置き、どちらも別 process の fetch で確かめた。judge-1（限定 run・patch の run 23・T3。P1〜P9・P11・P14〜P23 と T3 はここから再利用）と judge-2（取り直しの限定 run・P10・P12・P13 と、再利用の表・`D`）。取得案内は main checkout の git 管理外の取得案内の置き場にある（引渡し先: 進行役・Phase D の owner。file 名は判断担当の最終メッセージで渡す）
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。証拠の監査の 1 巡目の入力を `evidence stage` で置き、別 process の fetch で確かめた。所見を含まない取得案内が上と同じ置き場にある（引渡し先: C' の担当・進行役。file 名は判断担当の最終メッセージで渡す）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C' の証拠の監査（1 巡目）。実装・判定に関わっていない新しい session。
-  - 次の作業: C' の blind bundle の取得案内（`content-cache-verify-cost-cprime-audit-1.txt`）で bundle を fetch し、中の `INSTRUCTIONS.md` に従って、判定 C の証拠が凍結条件を満たすかを監査する。code は commit `93898d47` から detached な checkout を作って読む。結論（PASS / FAIL）と指摘を §8 の「証拠の監査」に書き、票を書き換えて記録 commit を切る。
-  - 読む範囲: なし（HANDOFF と PR は読まない。所定の blind 入力だけを読む）。§8 への記録と票の書き換えのために、書く時にだけ §0 と §8 を開く。
-  - 必要な権限: Artifact Storage の fetch（`tools/Artifacts/README.md` の事前承認の範囲）。Unity は流さない（同じテストの再実行は必須にしない）。
-  - 停止規則: 証拠の不足が収録・転送の不備なら、理由を書いて終える（進行役が判定 C の判断担当に再梱包を頼む）。再観測が要るなら、欠けている凍結条件と範囲を書いて終える。
-  - 出口: PASS なら票を「全回帰ゲートの前の、判定 C と証拠の監査の所見の突き合わせ（進行役）」へ、FAIL なら阻害の指摘を B へ戻す形に書き換える。
-  - 引き渡さないもの: 発見 C・判定 C の所見（§7）と独立レビューの所見（§8）を証拠の監査へ渡さない。突き合わせは証拠の監査の記録の後に進行役が行う。
-  - 証拠の監査の後の工程（進行役が起こす）: 判定 C と証拠の監査の所見の突き合わせ、全回帰ゲート（§5 の実行条件。`OverlayFromLocalEditsR8Tests` を名指さない）、Phase D。
+  - 次の Phase・役割: Phase C の最終段の全回帰ゲート（検証の側の実行担当。実装の session ではない新しい session）。
+  - 次の作業: implementation head `93898d47`（引き継ぐ commit の checkout で流す。そこからの差分は HANDOFF だけ）で、空 filter の全 EditMode 回帰を 1 回流す。`pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -OutputRoot <git の外の空の新しい directory、例 TestResults/s4-3c-4-gate/>`（`-Filter` を渡さない、`-WithGraphics` を付けない。§5 の全回帰ゲートの実行条件）。合否は `flow.md` の「全回帰ゲート」で読む: 今回の invocation の `step.json` が `status=passed`・`exitCode=0`、または `failed` の理由（`failure`）が描画を要する test の Inconclusive だけで、XML の failed 0・1 件以上、root の result を照合する。既知の終了 stall で止めた run は、`flow.md` の例外の条件（XML の完成の後に止めた、見張りの summary の `stopConfirmed` と `runnerExitedAfterStop` が真、`stall-note.json` あり）を全部満たせば通過に読む。test の failed があれば `flow.md` の「既知の失敗の受容」の 4 条件で受容できるかを見て、できなければ B へ戻す形で書く。§7 の「全回帰ゲート」の欄に、流した head、コマンド、step の `status`・`exitCode`（と `failure`）、XML の件数（total / passed / failed / skipped / inconclusive）と root の result、受容した失敗と結んだ既知の課題、所要時間、停止の記録の有無を書く。XML・log・`step.json`・見張りの summary（止めたなら `stall-note.json`）は git の外に残す（判定 C の bundle と C' の bundle には入れない）。記録 commit を切る。
+  - 読む範囲: §0、§5 の全回帰ゲートの 2 行（適用除外・実行条件）、§6 の T1 の `OverlayFromLocalEditsR8Tests` の注記、§7 の「全回帰ゲート」の欄。判定 C・証拠の監査の結論は合否の入力にしない。
+  - 必要な権限: Unity の batch の run（sandbox 外の承認済みの経路。`tools/Harness/watch-unity-run.ps1` 越し）。開いている Editor が在れば、自分が起動した物でない限り閉じずに止めて書く。
+  - 停止規則: 流すのは 1 回だけ。stall のために流し直さない。XML の完成の前に止めた run・runner が終わらない run・見張りの終了コードが 2〜6 の run は通過にせず、事実を書いて終える（流し直さない）。filter で `OverlayFromLocalEditsR8Tests` を名指さない（空 filter では `[Explicit]` は走らない）。D-4 は owner の答えを待つ事項のままで、このスライスを止めない。
+  - 出口: 通過なら §7 の「全回帰ゲート」の状態を `通過（93898d47）` にし、§0 の status を「全回帰ゲート通過。Phase D（owner のマージの判断）の待ち」に、票を Phase D に書き換えて記録 commit を切る。不通過なら、受容できない失敗を書き、票を Phase B（差し戻し）に書き換える。
+  - 引き渡さないもの: なし（証拠の監査は済んだ）。
 - 進行役の運用（Phase B から全回帰ゲートまで、全ての担当に当てる）:
   - owner は途中で答えられない。担当は確認や承認を求めて待たない。止まるのは停止規則と、人間に返す判断（osm-workflow の SKILL の「人間に返す判断」）に当たった時だけで、その時は理由を最終メッセージに書いて終える。
   - 担当は他の担当・session を起こさない（担当の中の subagent は使ってよい）。
@@ -658,7 +657,7 @@
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 完了（head `fac5107e`）、証拠の監査 未実施
+- 状態（工程ごと）: 独立レビュー 完了（head `fac5107e`）、証拠の監査 完了（PASS、head `93898d47`）
 
 ### 独立レビュー（2026-12-10、head `fac5107e`）
 
@@ -668,6 +667,23 @@
 - 指摘: IR-01（should-fix）T1 の filter が `OverlayFromLocalEditsR8Tests` を名指して `[Explicit]` の test が走り、T1 の step は `failed`。Distribution の失敗ではない。→ 既に §0 の停止規則（判定 C・全回帰で名指さない）が扱っている。追加の対応は要らない。
 - 残存リスク・見られなかった範囲（レビューの記述）: T3・patch の run・全回帰・Player は未実施。AC8・AC9 の成立は静的には確かめられない。Player の `bcrypt.dll` の経路は計画どおり未検証。
 - 発見 C との突き合わせ（両方の記録の後、進行役）: 発見 C の B-1（大小文字を区別する directory の上で、列挙の重複が集合に潰れる）を独立レビューは挙げていない。独立レビューの IR-01 は発見 C の §7 にも T1 の読みとして在る。差し戻しの修正差分は B-1 を挙げた発見 C が確かめる。独立レビューは阻害の指摘を出していないので、修正差分の再レビューは行わない（修正差分と取り直した証拠は証拠の監査が見る）。
+
+### 証拠の監査（2026-12-10、1 巡目、head `93898d47`）
+
+- 担当: OpenAI の Codex CLI（`gpt-5.6-luna`、effort medium、`--sandbox read-only`）。新しい session。実装・判定に関わっていない系列。Unity・test は再実行していない。
+- blind の充足: 入力は worktree の外の packet だけ。判定 C の判断担当が stage した blind bundle（`content-cache-verify-cost-cprime-audit-1`、256 file）を進行役が fetch し、書き換えずに `bundle/` に置いた（fetch は passed、期待の packageSha256 と一致）。code は head `93898d47` の `git archive`。HANDOFF・PR・発見 C・判定 C・独立レビューの所見は渡していない。進行役が fetch の後に、bundle の Phase B の写しと再利用の表に所見の混入が無い事を確かめた（再利用の表の点検 4 の「修正の元の指摘の違反根拠は AC6」は、flow.md が監査の入力に定める事実の記録）。全文は PR #259 のコメント。
+- 結論: PASS。阻害の指摘なし。
+- 確かめた事（監査の記述）: base / head、限定 run（judge-1 で 74/74、judge-2 で 76/76）、P1〜P23 の全てで名指しの test が赤（P10・P12・P13 は head の変更の後に取り直し）、再利用の表（`D` は test の 1 file で製品の code を含まず、T3 と 20 の patch の再利用の理由が成り立つ）、T3（測定 1 の中央値 246 ms ≤ 407 ms、測定 2 の中央値 784 ms ≤ 3,801 ms、`Entries.Count` 128、`UsageComplete` 真、`DONE`）、限定 run に描画を要する test の Inconclusive が無い事。
+- 後続の入力（監査の記述。どれも計画の §1・§2.4 に既に在る）: 実の Play の経路の全 hash の回数・bytes と lock の区間は未測定、Player（IL2CPP）の native の hash は対象外、全回帰ゲートは未実施（後の工程）。
+- 見られなかった範囲: PR・HANDOFF・packet の外、全回帰ゲート、Player、実の Play の性能、Unity・test の再実行。
+- 同じ系列の盲点: 独立レビューと同じ系列（OpenAI）で、実装・判定（Anthropic）とは別。
+
+### 判定 C と証拠の監査の所見の突き合わせ（2026-12-10、進行役）
+
+- 判定 C（取り直し）の結論 GO と、証拠の監査の PASS は一致する。判定 C の側の未解決の阻害は無く、証拠の監査も阻害の指摘を出していない。
+- 判定 C の J-1（AC6 の fixture が P10 を赤にしない。差し戻し 2 巡目で直した）は、証拠の監査が judge-2 の P10 の赤（足した 2 case）と再利用の表で独立に確かめた。
+- 証拠の監査の後続の入力 3 件は、計画の §1「測っていない事」と §2.4、§5 の工程に既に在り、新しい入力ではない。発見 C の後続の入力（大小文字を区別する directory で disk の名前だけが違う entry が判定できないのまま残る）は、証拠の監査の範囲の外で、Phase D の harvest で上位の program へ移す。
+- 食い違い: なし。全回帰ゲートへ進む。
 
 ## 9. Phase D
 
