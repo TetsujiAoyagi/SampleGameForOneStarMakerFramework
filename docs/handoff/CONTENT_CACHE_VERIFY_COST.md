@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C の取り直し（実行）の 4 run を取った。判定 C の取り直し（判断）待ち）
+- status: `C'`（証拠の監査待ち）
 - branch: `claude/s4-3c-4-verify-cost`
 - implementation base commit: `4e2bcfbf`（`develop` の head、2026-12-10。PR #257 のマージ）
 - implementation head commit: `93898d47fadb4fefde84c186fccf51af66852059`
@@ -16,19 +16,17 @@
 - 上位の計画: [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md)（A0。§2.3 の G7、§2.4 の (1)(2)、§3.1 の原則 6、§3.5、§6.1 の 3 行目、§8 の S4-3c-4、§10 の「後で owner に返す判断」、§12）と、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の「S4-3c-3 から移送した入力」の S4-3c-4 の項
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値 file と照合 script は作らない。§5）
 - Phase B result snapshot の取得案内・状態: 不要（§5 は照合 script を使わない。T1 の生の結果はこの PC の `TestResults/s4-3c-4-b-t1/`。判定 C の証拠ではない）
-- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。task `content-cache-verify-cost` に判定 C の生の結果の bundle（judge-1。限定 run・patch の run 23・T3）を `evidence stage` で置き、別 process の fetch で確かめた。取得案内は main checkout の git 管理外の取得案内の置き場にある（引渡し先: 進行役・次の判定 C・証拠の監査・Phase D の owner。file 名は判断担当の最終メッセージで渡す）
-- C' blind bundle の取得案内・状態: 未生成（判定 C が NO-GO で、証拠の監査はこの head で始めない。GO の判定 C の入力から作る）
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。task `content-cache-verify-cost` に判定 C の生の結果の bundle を 2 つ、`evidence stage` で置き、どちらも別 process の fetch で確かめた。judge-1（限定 run・patch の run 23・T3。P1〜P9・P11・P14〜P23 と T3 はここから再利用）と judge-2（取り直しの限定 run・P10・P12・P13 と、再利用の表・`D`）。取得案内は main checkout の git 管理外の取得案内の置き場にある（引渡し先: 進行役・Phase D の owner。file 名は判断担当の最終メッセージで渡す）
+- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。証拠の監査の 1 巡目の入力を `evidence stage` で置き、別 process の fetch で確かめた。所見を含まない取得案内が上と同じ置き場にある（引渡し先: C' の担当・進行役。file 名は判断担当の最終メッセージで渡す）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の判定 C（判断）。差し戻し 2 巡目の後の取り直し。
-  - 次の作業: §7 の「判定 C（実行）（取り直し）」の 4 run（judge-2）の生の結果と、再利用の候補の judge-1 の run（P1〜P9、P11、P14〜P23 と T3）を、§2.3 の AC と §5 の表で照合する。下の「判断担当」のとおり、patch ごとの再利用の表と T3 の再利用の理由を確定して GO / NO-GO を §7 に書き、bundle を作って stage し、票を書き換えて記録 commit を切る。
-  - 読む範囲: §0、§2.3、§2.6、§5（AC の表、誤った実装の patch の表）、§6、§7 の「判定 C（実行）」「判定 C（NO-GO）」「発見 C の修正差分の確認（差し戻し 2 巡目）」の取り直しの点検、「判定 C（実行）（取り直し）」。
-  - 必要な権限: Artifact Storage の `evidence stage` と別 process の fetch（`tools/Artifacts/README.md` の事前承認の範囲）。Unity は流さない。
-  - 停止規則: 実行の取り直しが要れば、自分で流さず理由を書いて終える（進行役が実行担当を起こす）。
-  - 出口: GO / NO-GO の記録 commit を切り、票を GO なら証拠の監査へ、NO-GO なら Phase B へ書き換える。
-  - 引き渡さないもの: 発見 C・判定 C の所見を証拠の監査へ渡さない（C' は所定の blind 入力だけを読む）。
-  - 判定 C の担当の分け方（進行役が決めた。別の session で、実行担当が先、判断担当が後）:
-    - **実行担当**（判定 C の実行）: 上の「次の作業」。
-    - **判断担当**（判定 C の判断）: 取り直しの 4 run の生の結果を §2.3 の AC と §5 の表で照合し、[限定 run と patch の run の再利用](../../.agents/skills/osm-workflow/references/flow.md#限定-run-と-patch-の-run-の再利用) の記録の形で patch ごとの再利用の表（P1〜P23、run を取った head、扱い、理由）と T3 の再利用の理由を確定して、GO / NO-GO を §7 に書く。evidence bundle（取り直した run。再利用した run は judge-1 のまま参照する）と C' の blind bundle を `review-evidence.md` と `tools/Artifacts/README.md` の規則で作って stage し、取得案内を所定の置き場に書く。票を証拠の監査へ書き換えて記録 commit を切る。実行の取り直しが要れば、自分で流さず理由を書いて終える（進行役が実行担当を起こす）。
+  - 次の Phase・役割: Phase C' の証拠の監査（1 巡目）。実装・判定に関わっていない新しい session。
+  - 次の作業: C' の blind bundle の取得案内（`content-cache-verify-cost-cprime-audit-1.txt`）で bundle を fetch し、中の `INSTRUCTIONS.md` に従って、判定 C の証拠が凍結条件を満たすかを監査する。code は commit `93898d47` から detached な checkout を作って読む。結論（PASS / FAIL）と指摘を §8 の「証拠の監査」に書き、票を書き換えて記録 commit を切る。
+  - 読む範囲: なし（HANDOFF と PR は読まない。所定の blind 入力だけを読む）。§8 への記録と票の書き換えのために、書く時にだけ §0 と §8 を開く。
+  - 必要な権限: Artifact Storage の fetch（`tools/Artifacts/README.md` の事前承認の範囲）。Unity は流さない（同じテストの再実行は必須にしない）。
+  - 停止規則: 証拠の不足が収録・転送の不備なら、理由を書いて終える（進行役が判定 C の判断担当に再梱包を頼む）。再観測が要るなら、欠けている凍結条件と範囲を書いて終える。
+  - 出口: PASS なら票を「全回帰ゲートの前の、判定 C と証拠の監査の所見の突き合わせ（進行役）」へ、FAIL なら阻害の指摘を B へ戻す形に書き換える。
+  - 引き渡さないもの: 発見 C・判定 C の所見（§7）と独立レビューの所見（§8）を証拠の監査へ渡さない。突き合わせは証拠の監査の記録の後に進行役が行う。
+  - 証拠の監査の後の工程（進行役が起こす）: 判定 C と証拠の監査の所見の突き合わせ、全回帰ゲート（§5 の実行条件。`OverlayFromLocalEditsR8Tests` を名指さない）、Phase D。
 - 進行役の運用（Phase B から全回帰ゲートまで、全ての担当に当てる）:
   - owner は途中で答えられない。担当は確認や承認を求めて待たない。止まるのは停止規則と、人間に返す判断（osm-workflow の SKILL の「人間に返す判断」）に当たった時だけで、その時は理由を最終メッセージに書いて終える。
   - 担当は他の担当・session を起こさない（担当の中の subagent は使ってよい）。
@@ -591,6 +589,68 @@
 
 - 4 run とも、見張りの終了コードは 0（`runner-exited`）、`forcedStop` は偽（終了 stall は起きず、止めた run は無い）、`xmlComplete` は真、`stall-note.json` なし、step の `compileErrors` は空、`unityAtStart` は空。patch の run の `unity.log` には、patch を当てた file の assembly の compile（P10・P12 は `OneStarMaker.Runtime.dll`、P13 は `SampleGame.DependOnAll.Editor.dll` の `Csc`）が在る。filter の形は `<class>\.(<method>|…)(\(|$)` で、実際の文字列は `commands.log` の `COMMAND` 行。所要は限定 run が約 3 分、patch の run が各約 1 分。step が `failed` の run の `failure` は、P10 が 3 行、P12・P13 が 4 行で、judge-1 の同じ run の形と同じ（`step.json` の中の文字列は文字化けして保存されている。judge-1 も同じ）。
 - 実行していない物: T3、P1〜P9・P11・P14〜P23 の patch の run（票のとおり judge-1 を再利用の候補にした。可否は判断担当）、全回帰（全回帰ゲート）。取り直し・追加の run は無い。
+
+### 判定 C（取り直し）（2026-12-10、GO）
+
+- 担当: Anthropic の Claude Opus 5.5。新しい session（Phase A・B・動作確認・発見 C・判定 C の実行と判断・修正差分の確認・取り直しの実行の session とは別。subagent は使っていない）。実装と同じ系列なので、共通の盲点がありうる。Unity は流していない。
+- 開始の照合: 渡された SHA `abb240c9` と HEAD は一致し、作業ツリーは clean。implementation head `93898d47` は HEAD の祖先で、そこから HEAD までの差分は HANDOFF だけ。PR #259 の状態ブロックの `引き継ぐ commit`（`abb240c9`）・implementation base / head（`4e2bcfbf` / `93898d47`）も一致した。PR の timeline の最後は独立レビューの全文のコメントで、その後のレビュー・コメントは無かった。
+- 入力: judge-2 の生の結果（`TestResults/s4-3c-4-judge-2/`）の XML・`step.json`・見張りの summary・`commands.log`・patch の file を直接読んだ。再利用した run は judge-1 の生の結果（`TestResults/s4-3c-4-judge/`）の XML・見張りの summary・`commands.log`・`t3/t3-result.txt` を読み直した。
+- 新しい head: `93898d47`。judge-1 の 24 run は全て `f0dbb341`、judge-2 の 4 run は全て `299fc88a`（`commands.log` の `START` 行）で取った。どちらも製品と test の code は、その時の implementation head と同じ。
+- **結論: GO。** AC1〜AC9 が全て成り立ち、P1〜P23 の全ての patch で名指しの test が赤になる。凍結した操作・実行時の条件（T3）の証拠が揃っている。判定 C の側に未解決の阻害の指摘は無い。
+
+**再利用の点検**（[限定 run と patch の run の再利用](../../.agents/skills/osm-workflow/references/flow.md#限定-run-と-patch-の-run-の再利用)）:
+
+- `D` = `git diff --name-only f0dbb341 93898d47 -- . ':!docs'` = `unity/Assets/OneStarMaker/Tests/BuildContent/Distribution/ContentCacheBudgetTests.cs` の 1 file（numstat 6 / 0）。製品の file は無いので、手順 4 は「`D` が test の側の file だけ」の場合に当たる。
+- 手順 2: `D` が空でないので、限定 run を新しい head で取り直した（judge-2 の baseline）。
+- 点検 1: 23 の patch が触る file（`git apply --numstat`）はどれも `D` に無い。23 とも `93898d47` の tree で `git apply --check` が通る（この session で確かめた）。judge-2 の P10・P12・P13 の patch は judge-1 と同じ bytes（`cmp` で確かめた）。
+- 点検 2: `D` の file の差分は削除 0 で、追加の 6 行は全て `ReadBudget_EqualsInspectBudgetInEveryRecordState`（P10 の名指し）の属性と switch の中にある。同じ file の `ReadBudget_DoesNotWalkInstalled`（P12 の名指し）は変わっていない。
+- 点検 3: `D` の file が宣言する型は test class `ContentCacheBudgetTests` だけで、他の名指しの test の基底・SetUp・共有の helper・data ではない。runner とその入力、`Packages/`、`ProjectSettings/` は `D` に無い。
+- 点検 4: 修正の元になった阻害の指摘 J-1 の違反根拠は AC6 なので、AC6 の行の patch（P10・P12・P13）は取り直す。
+
+| patch | 受け入れ条件 | 名指しの test（`D.` = `OneStarMaker.Tests.BuildContent.Distribution.`） | run を取った head | 扱い | 理由 |
+|---|---|---|---|---|---|
+| P1 | AC3 | `D.ContentSha256Tests.NativeFailure_ThrowsInsteadOfReturning` | `f0dbb341` | 再利用 | 点検 1〜4 を満たす。`D` は test の側の file だけ |
+| P2 | AC1・AC2 | `D.ContentSha256Tests.File_MatchesManagedAcrossBufferBoundaries`、`D.ContentSha256Tests.ChangedByteAfterTheFirstBuffer_FailsVerification` | `f0dbb341` | 再利用 | 同上 |
+| P3 | AC1 | `D.ContentSha256Tests.Bytes_MatchManagedForKnownInputs` | `f0dbb341` | 再利用 | 同上 |
+| P4 | AC3 | `D.ContentSha256Tests.NativeFailure_ThrowsInsteadOfReturning` | `f0dbb341` | 再利用 | 同上 |
+| P5 | AC3 | `D.ContentCacheRepairTests.HashFailure_IsUndeterminedAndNotQuarantined` | `f0dbb341` | 再利用 | 同上 |
+| P6 | AC1・AC3 | `D.ContentOriginGuardTests.MultiChunkDelivery_IsAcceptedAsMatched` | `f0dbb341` | 再利用 | 同上 |
+| P7 | AC4 | `D.ContentCachePlaceTests.ReparseInsideContent_FailsVerifyTree` | `f0dbb341` | 再利用 | 同上 |
+| P8 | AC4 | `D.ContentCachePlaceTests.JunctionInsideTheCache_IsNotCounted` | `f0dbb341` | 再利用 | 同上 |
+| P9 | AC5 | `D.ContentCacheSweepTests.OtherEntryUnlistable_UsageUnknownBlocksOnlyNewReservations` | `f0dbb341` | 再利用 | 同上 |
+| P10 | AC6 | `D.ContentCacheBudgetTests.ReadBudget_EqualsInspectBudgetInEveryRecordState` | `299fc88a` | 取り直し | 点検 2（名指しの test が `D` で変わった）と点検 4（AC6）。同じ bytes の patch が当たった |
+| P11 | AC7 | `D.ContentSourceAdvisorTests.Inspect_HashesEachRevisionOnce` | `f0dbb341` | 再利用 | 点検 1〜4 を満たす。`D` は test の側の file だけ |
+| P12 | AC6 | `D.ContentCacheBudgetTests.ReadBudget_DoesNotWalkInstalled` | `299fc88a` | 取り直し | 点検 4（AC6）。同じ bytes の patch が当たった |
+| P13 | AC6 | `SampleGame.Tests.Editor.Build.ContentRetentionHostTests.RecordedBudget_ReadsWithoutWalking` | `299fc88a` | 取り直し | 同上 |
+| P14 | AC1 | `D.ContentSha256Tests.ConcurrentHashes_MatchManaged` | `f0dbb341` | 再利用 | 点検 1〜4 を満たす。`D` は test の側の file だけ |
+| P15 | AC4 | `D.ContentCachePlaceTests.CaseOnlyDifferentDirectories_Verify` | `f0dbb341` | 再利用 | 同上 |
+| P16 | AC4 | `D.ContentCachePlaceTests.JunctionInsideTheCache_IsNotCounted` | `f0dbb341` | 再利用 | 同上 |
+| P17 | AC3 | `D.ContentSha256Tests.GuardHashFailure_ClosesStreamAndSourceOnce`（`create`） | `f0dbb341` | 再利用 | 同上 |
+| P18 | AC3 | `D.ContentSha256Tests.GuardHashFailure_ClosesStreamAndSourceOnce`（`finish`） | `f0dbb341` | 再利用 | 同上 |
+| P19 | AC1 | `D.ContentSha256Tests.WindowsEditor_SelectsNative` | `f0dbb341` | 再利用 | 同上 |
+| P20 | AC3 | `D.ContentSha256Tests.Guard_UsesTheNativeIncrementalHash` | `f0dbb341` | 再利用 | 同上 |
+| P21 | AC3 | `D.ContentAcquisitionTests.PreReadHashFailure_EndsAsArrivalFailure` | `f0dbb341` | 再利用 | 同上 |
+| P22 | AC2 | `D.ContentSha256Tests.DeclaredSizeDiffers_FailsVerification` | `f0dbb341` | 再利用 | 同上 |
+| P23 | AC4 | `D.ContentCachePlaceTests.CaseOnlyDuplicateFile_FailsVerifyTree` | `f0dbb341` | 再利用 | 同上 |
+
+- **T3 の再利用（judge-1 の `t3/`、`f0dbb341`）。** T3 の入力は、Runtime の製品の code（`InstalledRevisionVerifier`、`ContentSha256`、`ContentCacheStore` ほか）、送った C#（`t3/t3.cs`・`t3-sent.cs`）、disk の上の測定 1 の revision、測定 2 が作る一時の cache、この PC と Editor の版である。`D` の file は test assembly の test class で、T3 の C# は test assembly の型を使わないので、変更は T3 の入力に届かない。
+- 再利用した run は judge-1 の evidence bundle のまま参照し、judge-2 の bundle へ写していない（表と `D` は judge-2 の bundle の meta と C' の blind bundle に事実の記録として入れた）。
+
+**照合:**
+
+| AC | 証拠 | 判定 |
+|---|---|---|
+| AC1〜AC5、AC7 | 限定 run（judge-2、patch なし）: §5 の表の 34 method が全て XML に在り、76 case が全て `Passed`（step `passed`・exit 0、runner・launcher の終了コード 0、見張りは `runner-exited`、`forcedStop` 偽、Skipped 0・Inconclusive 0。native を使う test と `CaseOnlyDuplicateFile_FailsVerifyTree` も Ignore になっていない）。patch の run（judge-1、再利用）: P1〜P9、P11、P14〜P23 の 20 run で名指しの test が `Failed`（全 run で `runner-exited`、`forcedStop` 偽、compile error 0。P17 は `("create")`、P18 は `("finish")` の case が赤） | 成立 |
+| AC6 | 限定 run（judge-2）: AC6 の test は全て `Passed`（`ReadBudget_EqualsInspectBudgetInEveryRecordState` は 7 case）。P10（judge-2）: `("brokenZeroBytes",null)` が `Expected: null But was: 0`、`("brokenVersionZero",null)` が `Expected: null But was: 5` で Failed。P12（judge-2）: `ReadBudget_DoesNotWalkInstalled` が `Expected: 0 But was: 7` で Failed。P13（judge-2）: `RecordedBudget_ReadsWithoutWalking` が `Expected: 0 But was: 7` で Failed。3 run とも compile error 0 で、patch を当てた file の assembly の `Csc` が `unity.log` に在る。step の `failure` の追加の 1 行（P12・P13）は `UnityTestResult.psm1` の「成功したテストがありません」（passed 0）で、異常の印ではない | 成立 |
+| AC8 | T3 の測定 1（judge-1、再利用。指定の revision、置き換えていない）: 275、246、242、241、251 ms。中央値 246 ms ≤ 閾値 407 ms。測定の後の `ContentSha256.Selected` は `Native` | 成立 |
+| AC9 | T3 の測定 2（judge-1、再利用）: `Inspect()` 784、770、801 ms。中央値 784 ms ≤ 閾値 3,801 ms。3 回とも `Entries.Count` 128、`UsageComplete` 真、`CorruptPaths` 0 件。`Evict(long.MaxValue)` 1,246〜1,283 ms（観測。合否に使わない） | 成立 |
+
+- 既知の失敗の受容: なし（受容した失敗は無い）。
+- 阻害の指摘: なし。J-1 は閉じた（P10 の名指しの test が、値を持つ確定した破損の記録の 2 case で赤になった）。
+- 後続スライスの入力: なし（発見 C の 2 件のまま）。
+- evidence bundle: judge-2 の生の結果（45 file。0 byte の 5 file は file の一覧にだけ載る）と meta（base..implementation head の差分、`D`、再利用の表）を `evidence stage` で置き、別 process の fetch で 45 file の SHA-256 が送信元と一致する事を確かめた（judge-2。§0 の取得案内）。再利用した run は judge-1 の bundle のまま。
+- C' の blind bundle: 証拠の監査の 1 巡目の入力（256 file）を作り、`evidence stage` で置き、別 process の fetch で 256 file の SHA-256 が送信元と一致する事を確かめた（§0 の取得案内）。中身は、規則の写し、凍結版 `ca70dac7` の本書、head の §5 の表と §6 の実装結果・動作確認、base..head と独立レビューの head `fac5107e`..head の差分（`docs/handoff/` を除く）、再利用の表と `D`、judge-1・judge-2 の実行担当の生の記録の全 file。発見 C・判定 C の所見と結論、§7・§8 は入れていない。§5 の写しからは所見を引く 3 つの句を除き、除いた事を bundle の `derived-files.md` に書いた。
+- B と発見 C の差し戻しの巡: 2 巡（上限 4 巡）で収束した。
 
 ### 全回帰ゲート
 
