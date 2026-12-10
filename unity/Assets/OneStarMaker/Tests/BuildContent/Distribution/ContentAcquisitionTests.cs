@@ -28,6 +28,35 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
 
         private static string[] Outcomes(ContentAcquisitionResult result) => result.Attempts.Select(x => x.Stage + ":" + x.Outcome).ToArray();
 
+        // HANDOFF S4-3c-4 の AC3 (e): manifest の先読みの hash を native の層で失敗させると、公開の取得は例外ではなく ArrivalFailure を返し、
+        // 次の取得元へ進まず、何も公開せず、attempt に先読みの失敗が残り、stream と取得口が閉じる。
+        [Test]
+        public async Task PreReadHashFailure_EndsAsArrivalFailure()
+        {
+            var faults = new NativeFaults(ContentSha256Tests.RequireNative());
+            var root1 = _fixture.OriginRoot(1);
+            OriginFixture.Publish(root1, "r1");
+            OriginFixture.WriteHead(root1, "r1");
+            var root2 = _fixture.OriginRoot(2);
+            OriginFixture.Publish(root2, "r1");
+            OriginFixture.WriteHead(root2, "r1");
+            var first = new CloseOrderOrigin(ContentOrigins.Directory("o1", root1));
+            var second = new WrappedOrigin("o2", ContentOrigins.Directory("o2", root2));
+            ContentAcquisitionResult result;
+            using (ContentSha256.OverrideNativeForTests(faults.Calls))
+            {
+                faults.Fail("append", x => x == ContentSha256Entry.Incremental);
+                result = await Acquire(first, second);
+            }
+
+            Assert.That(faults.Failures, Is.GreaterThan(0), "前提: 注入が効いた");
+            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.ArrivalFailure), result.Reason);
+            Assert.That(Outcomes(result), Does.Contain("Fetch:" + nameof(ContentPreReadOutcome.HashUnavailable)));
+            Assert.That(second.OpenArtifactsCalls, Is.Zero, "次の取得元へ進まない");
+            Assert.That(_fixture.Installed(), Is.Empty, "何も公開しない");
+            Assert.That(first.Events, Is.EqualTo(new[] { "source-open", "stream-open:transport.json", "stream-close:transport.json", "source-close" }));
+        }
+
         [Test]
         public async Task NotInstalled_IsAcquiredAndRecorded([Values] OriginKind kind)
         {

@@ -136,6 +136,14 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             });
         }
 
+        /// <summary>
+        /// 予算の記録（<c>control/budget.json</c>）だけを読む。<see cref="Inspect"/> の <see cref="ContentCacheSnapshot.BudgetBytes"/> と同じ値を返し、
+        /// installed を歩かない（host が Play の押下ごとに予算を照合するための口）。記録が無い・読めない（判定できない）・別の版・確定した破損の
+        /// どれでも null（どれも「使える記録が無い」で、区別しない）。cache の lock が取れない時は <see cref="Inspect"/> と同じ例外で投げる
+        /// （null を返さない: null は host が設定の値で記録を作る合図になる）。
+        /// </summary>
+        public long? ReadBudget() => Execute(() => ReadBudgetFile().Value?.bytes);
+
         private static void RequireOwner(string owner)
         {
             if (!ContentRetentionRecords.OwnerNameValid(owner))

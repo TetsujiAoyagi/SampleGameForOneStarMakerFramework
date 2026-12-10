@@ -67,6 +67,42 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             return digest;
         }
 
+        /// <summary>
+        /// 複数の file（入れ子の directory を含む）を持つ revision を取得元に出し、manifest の digest を返す。
+        /// path は manifest の書き方（<c>/</c> 区切り）で、大小文字だけ違う directory の区切りも書いたとおりに manifest へ載せる。
+        /// </summary>
+        internal string PublishFiles(string revision, IReadOnlyList<(string Path, byte[] Bytes)> files)
+        {
+            var directory = Path.Combine(OriginRoot, revision);
+            foreach (var (path, bytes) in files)
+            {
+                var full = Path.Combine(directory, "content", path.Replace('/', Path.DirectorySeparatorChar));
+                Directory.CreateDirectory(Path.GetDirectoryName(full)!);
+                File.WriteAllBytes(full, bytes);
+            }
+            var manifest = Encoding.UTF8.GetBytes(JsonUtility.ToJson(new ContentTransportManifest
+            {
+                version = 1, product = "OneStarMaker", contentSet = Set, revision = revision, target = Target,
+                unityVersion = OriginFixture.UnityVersion, rootSchemaVersion = 2, playerConfigSchemaVersion = 1,
+                files = files.Select(x => new ContentTransportFile { path = x.Path, size = x.Bytes.Length, sha256 = ContentDeliveryFiles.Sha256(x.Bytes) }).ToArray(),
+            }));
+            File.WriteAllBytes(Path.Combine(directory, "transport.json"), manifest);
+            var digest = ContentDeliveryFiles.Sha256(manifest);
+            _digests[revision] = digest;
+            return digest;
+        }
+
+        /// <summary>入れた revision を製品の検証（読みの lease の中の全 hash 1 回）に通す。</summary>
+        internal VerifiedInstalledRevision VerifyEntry(string revision, string? digest = null)
+            => InstalledRevisionVerifier.VerifyInsideLease(Entry(revision), digest ?? Digest(revision), Set, revision, Target);
+
+        /// <summary>file の symlink を作る（Developer Mode か権限が要る。作れなければ test を Ignore にする）。</summary>
+        internal void FileSymlink(string link, string target)
+        {
+            var exit = Run("cmd.exe", "/c mklink \"" + link + "\" \"" + target + "\"");
+            if (exit != 0) Assert.Ignore("file symlink needs Developer Mode or the symlink privilege");
+        }
+
         internal ContentAcquisitionRequest Request(string revision, long budget = 1024 * 1024,
             ContentAcquisitionIntent intent = ContentAcquisitionIntent.Demand)
         {

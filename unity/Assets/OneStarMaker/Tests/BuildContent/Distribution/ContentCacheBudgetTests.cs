@@ -140,5 +140,67 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That(status, Is.EqualTo(ContentRootWriteStatus.RecordUnreadable));
             Assert.That(C.ReadBytes(path), Is.EqualTo(original));
         }
+
+        // ─── 予算だけを読む口（HANDOFF S4-3c-4 の AC6） ───
+
+        // 記録が無い・壊れた（確定した破損）・別の版・読めない（判定できない）・正常の全てで、Inspect の予算と同じ値（正常だけが値、他は null）。
+        [TestCase("absent", null)]
+        [TestCase("broken", null)]
+        [TestCase("foreign", null)]
+        [TestCase("unreadable", null)]
+        [TestCase("valid", 4321L)]
+        public async Task ReadBudget_EqualsInspectBudgetInEveryRecordState(string state, long? expected)
+        {
+            await _c.Install(A, "ra");
+            var path = _c.Control(ContentRetentionRecords.BudgetName);
+            switch (state)
+            {
+                case "broken": C.Write(path, "{ broken"); break;
+                case "foreign": C.Write(path, "{\"version\":2,\"bytes\":5}"); break;
+                case "unreadable":
+                    Assert.That(_c.Store().SetBudget(5), Is.EqualTo(ContentRootWriteStatus.Written));
+                    _c.HoldExclusive(path);
+                    break;
+                case "valid": Assert.That(_c.Store().SetBudget(4321), Is.EqualTo(ContentRootWriteStatus.Written)); break;
+            }
+
+            var read = _c.Store().ReadBudget();
+            var inspected = _c.Store().Inspect().BudgetBytes;
+
+            Assert.That(read, Is.EqualTo(expected));
+            Assert.That(read, Is.EqualTo(inspected));
+        }
+
+        [Test]
+        public async Task ReadBudget_DoesNotWalkInstalled()
+        {
+            await _c.Install(A, "ra");
+            Assert.That(_c.Store().SetBudget(4321), Is.EqualTo(ContentRootWriteStatus.Written));
+            var walks = 0;
+            ContentCacheStore.MeasureObserved = () => walks++;
+            try
+            {
+                Assert.That(_c.Store().ReadBudget(), Is.EqualTo(4321L));
+                Assert.That(walks, Is.Zero, "予算だけを読む口は木を歩かない");
+                _c.Store().Inspect();
+                Assert.That(walks, Is.GreaterThan(0), "対照: Inspect は歩く");
+            }
+            finally { ContentCacheStore.MeasureObserved = null; }
+        }
+
+        // lock を別の store が握っている時は Inspect と同じ code で投げる（null を返すと host が設定の値で記録を作る合図になる）。
+        [Test]
+        public async Task ReadBudget_ThrowsBusyLikeInspect()
+        {
+            await _c.Install(A, "ra");
+            Assert.That(_c.Store().SetBudget(4321), Is.EqualTo(ContentRootWriteStatus.Written));
+            using (_c.Store().AcquireTransaction())
+            {
+                var read = Assert.Throws<ContentDeliveryException>(() => _c.Store().ReadBudget());
+                var inspect = Assert.Throws<ContentDeliveryException>(() => _c.Store().Inspect());
+                Assert.That(read!.Code, Is.EqualTo(inspect!.Code));
+                Assert.That(read.Code, Is.EqualTo(ContentDeliveryFailureCode.Busy));
+            }
+        }
     }
 }

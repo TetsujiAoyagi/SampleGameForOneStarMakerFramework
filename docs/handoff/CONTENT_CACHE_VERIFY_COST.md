@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（Phase A revision 1 を凍結した。Phase B の待ち）
+- status: `C`（Phase B の実装を終えた。動作確認と、発見 C・独立レビューの待ち）
 - branch: `claude/s4-3c-4-verify-cost`
 - implementation base commit: `4e2bcfbf`（`develop` の head、2026-12-10。PR #257 のマージ）
-- implementation head commit: `未固定`
+- implementation head commit: この票を含む commit
 - A3 凍結記録: owner（root）が 2026-12-10 に凍結した。対象は revision 1（外部計画レビュー 2 巡目を反映した commit `b1240966` の本文。この凍結の記録だけを足した commit が凍結版）。根拠: 外部計画レビュー 2 巡目（PR #259）の「残る P1 1 件を閉じた後の A3 凍結を推奨」と、その対応の後に凍結するという owner の会話での指示（「その対応終わったら凍結しよ」）。§2.7 の D-4 には owner の個別の答えが無いまま凍結した。計画はどちらの答えでも変わらず、既定（使うたびの全 hash のまま）で進む。D-4 は owner の答えを待つ事項として残す（このスライスを止めない）
 - risk: `high`（検証していない bytes を使わない、という契約の実装そのもの（hash の計算）と、置き場の外を辿らない・使用量を物理の bytes で数える、という削除の安全の実装（木の走査）を書き換える。公開 API を 1 つ足す）
 - owner: root（依頼者）
@@ -15,16 +15,16 @@
 - harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md`「DIST transport と disk cache の境界」の「まだ保証しないこと」（取消を見ない区間の長さ。契約の文は Phase B が実装と一緒に書き換える）、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（§1 の実測と判定 C の実測）、`docs/handoff/CONTENT_CACHE_STRATEGY.md` §6.1 の S4-3c-4 の行と `PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8（結論の pointer）
 - 上位の計画: [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md)（A0。§2.3 の G7、§2.4 の (1)(2)、§3.1 の原則 6、§3.5、§6.1 の 3 行目、§8 の S4-3c-4、§10 の「後で owner に返す判断」、§12）と、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の「S4-3c-3 から移送した入力」の S4-3c-4 の項
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値 file と照合 script は作らない。§5）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 不要（§5 は照合 script を使わない。T1 の生の結果はこの PC の `TestResults/s4-3c-4-b-t1/`。判定 C の証拠ではない）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）の担当。
-  - 次の作業: §4 の順序で実装し、T1（§5 の起点 filter）を流し、§5 の AC の表の test の完全名を確定して §6 に結果を書く。実装の出口で commit する（PR #259 への push は進行役が行う。下の「進行役の運用」）。
-  - 読む範囲: 既定（§0〜§5）。
-  - 必要な権限: Unity の Editor（compile の確認と T1）。`tools/run-tests.ps1` の起点 filter の run は、§5 が起点 filter を凍結したので B が流してよい（全回帰は流さない）。
-  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たったら止めて A へ返す。H の回数、lock・lease、`ContentAcquisition` の流れ（A1-2b の例外を除く）を変えない。指紋の照合（D-4）を入れない。Player の native を入れない。13 章は実装と一緒に変える。
-  - 引き渡さないもの: なし。
+  - 次の Phase・役割: 動作確認（Phase B の後。実装の担当以外）。その後に発見 C と独立レビュー（risk `high` なので両方。互いの所見を渡さない）。
+  - 次の作業: §5 の「動作確認（Phase B の後）」のとおり、T3 と同じ手順を 1 回軽く流す（値の合否は見ず、`DONE` まで走る事と `Entries.Count` を見る）。結果を §6 の後ろに足して commit する。発見 C は §6 の「B 適応」の 2 点（増分の handle の作り直しを遅らせた形、`VerifyTree` の列挙の後の消失が判定できないになる窓）と、§4 の「対象外を維持する方法」（`ContentAcquisition.cs` は変えていない）を diff で確かめる。
+  - 読む範囲: 動作確認は既定（§0・§5・§6）。発見 C は既定（§0〜§8）。
+  - 必要な権限: Unity の Editor（`tools/unity-editor.cmd` の `eval`）。全回帰は流さない（全回帰ゲートで 1 回）。
+  - 停止規則: 判定 C の限定 run と全回帰で `OverlayFromLocalEditsR8Tests` を filter で名指さない（§6 の T1。`[Explicit]` の手の手順の test が走る）。D-4（指紋の照合）は owner の答えを待つ事項のままで、このスライスを止めない。
+  - 引き渡さないもの: 独立レビューに発見 C の所見を渡さない。
 - 進行役の運用（Phase B から全回帰ゲートまで、全ての担当に当てる）:
   - owner は途中で答えられない。担当は確認や承認を求めて待たない。止まるのは停止規則と、人間に返す判断（osm-workflow の SKILL の「人間に返す判断」）に当たった時だけで、その時は理由を最終メッセージに書いて終える。
   - 担当は他の担当・session を起こさない（担当の中の subagent は使ってよい）。
@@ -259,12 +259,12 @@
 
 | AC | test |
 |---|---|
-| AC1 | `D.ContentSha256Tests.Bytes_MatchManagedForKnownInputs`、`D.ContentSha256Tests.File_MatchesManagedAcrossBufferBoundaries`、`D.ContentSha256Tests.Incremental_MatchesOneShot`、`D.ContentSha256Tests.Incremental_ResetsBetweenFiles`、`D.ContentSha256Tests.ConcurrentHashes_MatchManaged`、`D.ContentSha256Tests.WindowsEditor_SelectsNative`、`D.ContentSha256Tests.MissingNativeLibrary_FallsBackToManaged`（`DllNotFoundException` と `EntryPointNotFoundException` の TestCase） |
-| AC2 | `D.ContentSha256Tests.ChangedByteAfterTheFirstBuffer_FailsVerification`（最後の 1 byte と境界の直後の TestCase。size と更新時刻を戻した 2 回目の検証）、`D.ContentSha256Tests.DeclaredSizeDiffers_FailsVerification` |
-| AC3 | `D.ContentSha256Tests.NativeFailure_ThrowsInsteadOfReturning`（(a)）、`D.ContentCacheRepairTests.HashFailure_IsUndeterminedAndNotQuarantined`（(b)(c)）、`D.ContentSha256Tests.GuardHashFailure_ClosesStreamAndSourceOnce`（(d)。作成・追加・完了の TestCase）、`D.ContentSha256Tests.Guard_UsesTheNativeIncrementalHash`（(d) の成功の側）、`D.ContentAcquisitionTests.PreReadHashFailure_EndsAsArrivalFailure`（(e)）、`D.ContentOriginGuardTests.MultiChunkDelivery_IsAcceptedAsMatched`（P6。既存の guard の成功の test に複数の chunk の case が在れば B がそれを名指す） |
-| AC4 | 既存の reparse の test（B が完全名を列挙する）、`D.ContentCachePlaceTests.JunctionInsideTheCache_IsNotCounted`、`D.ContentCachePlaceTests.CaseOnlyDifferentDirectories_Verify` |
-| AC5 | 既存の `UsageComplete` の test（B が完全名を列挙する）、`D.ContentCachePlaceTests.Measure_EqualsTheItemByItemWalk`、`D.ContentCachePlaceTests.FileVanishingAfterEnumeration_IsCountedAtTheListingSize` |
-| AC6 | `D.ContentCacheBudgetTests.ReadBudget_EqualsInspectBudgetInEveryRecordState`、`D.ContentCacheBudgetTests.ReadBudget_DoesNotWalkInstalled`、`D.ContentCacheBudgetTests.ReadBudget_ThrowsBusyLikeInspect`、`S.ContentRetentionHostTests.RecordedBudget_ReadsWithoutWalking`、`S.ContentRetentionHostTests` の予算の既存の test（B が完全名を列挙する） |
+| AC1 | `D.ContentSha256Tests.Bytes_MatchManagedForKnownInputs`、`D.ContentSha256Tests.File_MatchesManagedAcrossBufferBoundaries`（両方とも 0・3（`"abc"`）・buffer − 1・buffer・buffer + 1・3 MiB の値。buffer は 1 MiB）、`D.ContentSha256Tests.Incremental_MatchesOneShot`、`D.ContentSha256Tests.Incremental_ResetsBetweenFiles`、`D.ContentSha256Tests.ConcurrentHashes_MatchManaged`、`D.ContentSha256Tests.WindowsEditor_SelectsNative`、`D.ContentSha256Tests.MissingNativeLibrary_FallsBackToManaged`（`DllNotFoundException` と `EntryPointNotFoundException` の TestCase） |
+| AC2 | `D.ContentSha256Tests.ChangedByteAfterTheFirstBuffer_FailsVerification`（`last` と `afterTheFirstBuffer` の TestCase。size と更新時刻を戻した 2 回目の検証）、`D.ContentSha256Tests.DeclaredSizeDiffers_FailsVerification` |
+| AC3 | `D.ContentSha256Tests.NativeFailure_ThrowsInsteadOfReturning`（(a)。作成・追加・完了・選んだ後の `DllNotFoundException` × bytes・file の口）、`D.ContentCacheRepairTests.HashFailure_IsUndeterminedAndNotQuarantined`（(b)(c)）、`D.ContentSha256Tests.GuardHashFailure_ClosesStreamAndSourceOnce`（(d)。`create`・`append`・`finish` の値）、`D.ContentSha256Tests.Guard_UsesTheNativeIncrementalHash`（(d) の成功の側）、`D.ContentAcquisitionTests.PreReadHashFailure_EndsAsArrivalFailure`（(e)）、`D.ContentAcquisitionRulesTests.PreRead`（`HashUnavailable` の TestCase。(e) の写し）、`D.ContentOriginGuardTests.MultiChunkDelivery_IsAcceptedAsMatched`（P6。既存の guard の test に、複数の chunk の正しい bytes を一致と受ける物は無かったので足した） |
+| AC4 | `D.ContentCachePlaceTests.ReparseInsideContent_FailsVerifyTree`（`directoryJunction`・`fileSymlink` の値。`VerifyTree` の reparse を直接見る既存の test は無かったので足した。file の symlink は Developer Mode か権限が無ければ Ignore）、既存の `D.ContentCacheSweepTests.ReparsePoint_KeepsTheEntry`、`D.ContentCachePlaceTests.JunctionInsideTheCache_IsNotCounted`、`D.ContentCachePlaceTests.CaseOnlyDifferentDirectories_Verify` |
+| AC5 | 既存の `D.ContentCacheSweepTests.OtherEntryUnlistable_UsageUnknownBlocksOnlyNewReservations`、`D.ContentCacheSweepTests.FailedSweepStage_DoesNotStopTheLaterStages`、`D.ContentCachePlaceTests.HiddenManagedArea_IsNotCountedAsEmpty`、`D.ContentCachePlaceTests.Measure_EqualsTheItemByItemWalk`、`D.ContentCachePlaceTests.FileVanishingAfterEnumeration_IsCountedAtTheListingSize` |
+| AC6 | `D.ContentCacheBudgetTests.ReadBudget_EqualsInspectBudgetInEveryRecordState`（無い・壊れた・別の版・読めない・正常の 5 つ）、`D.ContentCacheBudgetTests.ReadBudget_DoesNotWalkInstalled`、`D.ContentCacheBudgetTests.ReadBudget_ThrowsBusyLikeInspect`、`S.ContentRetentionHostTests.RecordedBudget_ReadsWithoutWalking`、`S.ContentRetentionHostTests` の予算の既存の test（`Budget_IsSeededWhenAbsentAndOnlyWarnedWhenDifferent`、`WindowSave_SetsTheRootBudget`、`IdleReclaim_SkipsBatchMode_DeclaresFirst_AndNeverThrows`） |
 | AC7 | `D.ContentSourceAdvisorTests.Inspect_HashesEachRevisionOnce`（新しい file） |
 
 - 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.BuildContent.Distribution` と `SampleGame.Tests.Editor.Build.ContentRetentionHostTests`、および変えた member（`ContentDeliveryFiles.Sha256`・`VerifyTree`・`Measure`・`GuardStream`・`ContentSourceAdvisor`）を参照する test を検索で足した範囲（T1）。
@@ -279,9 +279,9 @@
 | P4 | native の失敗の時に managed で計算し直して値を返す | AC3 | `NativeFailure_ThrowsInsteadOfReturning` |
 | P5 | native の失敗を `ContentDeliveryException(IntegrityMismatch)` で投げる | AC3 | `HashFailure_IsUndeterminedAndNotQuarantined` |
 | P6 | `GuardStream` の増分の hash が最後の chunk を渡さずに終える | AC1・AC3 | `D.ContentOriginGuardTests.MultiChunkDelivery_IsAcceptedAsMatched`（正しい bytes が複数の chunk で届き、一致として受けられる。native の呼び出しの数だけでは正しい bytes が渡った証拠にしない） |
-| P7 | `VerifyTree` の列挙が列挙の値の reparse point の印を見ない | AC4 | 既存の `VerifyTree` の reparse の test（B が名指す） |
+| P7 | `VerifyTree` の列挙が列挙の値の reparse point の印を見ない | AC4 | `D.ContentCachePlaceTests.ReparseInsideContent_FailsVerifyTree`（B が名指した。link の先は同じ bytes なので、印を見ない実装は検証を通す） |
 | P8 | `Measure` が列挙の値の reparse point の印を見ない | AC4 | `JunctionInsideTheCache_IsNotCounted` |
-| P9 | `Measure` が directory の列挙の失敗を握り潰し、`Complete` を真のまま返す | AC5 | 既存の `UsageComplete` の test（B が名指す） |
+| P9 | `Measure` が directory の列挙の失敗を握り潰し、`Complete` を真のまま返す | AC5 | `D.ContentCacheSweepTests.OtherEntryUnlistable_UsageUnknownBlocksOnlyNewReservations`（B が名指した既存の test。別の entry の `content` の列挙を拒む） |
 | P10 | `ReadBudget` が確定した破損の記録の値を返す | AC6 | `ReadBudget_EqualsInspectBudgetInEveryRecordState` |
 | P11 | `ContentSourceAdvisor` が `Verify` の後に `ReadValidatedManifestInsideLease` を呼ぶ（今の形） | AC7 | `Inspect_HashesEachRevisionOnce` |
 | P12 | `ReadBudget` を `Inspect().BudgetBytes` で書く | AC6 | `ReadBudget_DoesNotWalkInstalled` |
@@ -385,7 +385,20 @@
 
 ## 6. Phase B 実装結果
 
-（未着手）
+- 実装（§4 の順）: `ContentSha256`（新規。bytes・file・増分の 3 つの口、`UNITY_EDITOR_WIN` の時だけ CNG の P/Invoke、選択の観測 `Selected`、test の差し替えの口 `OverrideNativeForTests` と `ContentSha256NativeCalls`、失敗の型 `ContentHashUnavailableException : IOException`）。`ContentDeliveryFiles.Sha256` の 2 つの口は委ねるだけ。`VerifyTree` と `Measure` は `DirectoryInfo.GetFileSystemInfos()` の列挙の値。`GuardStream` は増分の口（stream を開く前に作る）。先読みは専用の型を捕まえて `ContentPreReadOutcome.HashUnavailable` を返し、`ForPreRead` は `End(ArrivalFailure)` に写す（`ContentAcquisition.cs` は変えていない。A1-2b の例外は enum の値 1 つと写しの 1 行と guard の catch だけ）。`ContentCacheStore.ReadBudget()`、test の通知 `MeasureObserved`・`MeasureListed`。`ContentSourceAdvisor` は `VerifyWithManifest`。SampleGame の `CacheStorePort` を internal にし `RecordedBudget` を `ReadBudget` へ。13 章（hash の実装と失敗の扱い、`ReadBudget`、使用量の測る時点の境界、取消を見ない区間の長さ）。
+- B が決めた値: file を読む buffer と 1 回の `BCryptHashData` に渡す長さの上限は 1 MiB（`ContentSha256.ChunkBytes`）。file の読みの buffer は thread ごとに 1 つを使い回す（呼び出しの間だけ CNG へ渡す入力なので、A1-1 の制約に触れない）。
+- B 適応（設計を変えない読み方の確定。発見 C が見る所）:
+  - 増分の口の「終えて値を得る」は handle を閉じ、次の handle は次に使う時に作る（A1-1 の「新しい handle を作る」を遅らせた形。reset の意味は同じで `Incremental_ResetsBetweenFiles` が見る。作成の失敗は、guard では stream を開く前の作成で出る）。
+  - `VerifyTree` の file の不在は、列挙の集合での引き当て（大小文字を区別しない）で `MissingFile` にする。列挙の後・hash の前に file が消えた競りは、今は `FileNotFoundException`（判定できない）になる。base では `FileInfo.Exists` の偽で `MissingFile`（確定した破損）になっていた窓で、確定した破損を減らす側の変化（I2 と同じ向き）。lock の中の協調する書き手との間では起きない（I4 の境界と同じ）。
+  - `ContentAcquisitionRulesTests` の enum の数の assert を 9 から 10 にし、`PreRead` に `HashUnavailable` の TestCase を足した（新しい値を足した事の写し）。
+  - test の補助: `ContentCacheFixture` に `PublishFiles`（複数・入れ子・大小文字だけ違う区切りの revision）・`VerifyEntry`・`FileSymlink` を足した。取得口と stream の open・close の順を記録する取得元は、既存の `RecordingOrigin`（`UnitOriginFixture.cs`）と名前が当たったので `CloseOrderOrigin` にした。native の失敗の注入は `NativeFaults`（本物の CNG を包み、口と段を選んで失敗の状態を返す）。`GuardHashFailure_ClosesStreamAndSourceOnce` は、閉じない実装で test が止まり続けないよう、呼び手の token に 60 秒の上限を付けた（成功の経路では待たず、鳴れば assert が落ちる）。
+- 機械検査: `pwsh tools/contract-audit.ps1` は errors 0・warnings 0（検査 1〜9）。`pwsh tools/docs-audit.ps1` は errors 0（警告 4 件は作業台の HANDOFF の §7・§8 の見出しで、この変更と無関係）。
+- Editor の compile: 2026-12-10 にこの PC の窓のある Editor（6000.6.9f1）で refresh・recompile し、compile error 0（1 回目は test の型の名前の衝突で失敗し、上の改名で直した）。変えた file から出る warning は無かった。
+- T1（起点 filter の限定 run。`tools/Harness/watch-unity-run.ps1` 越し、2026-12-10、作業中の tree（この commit と同じ内容））: filter は `OneStarMaker\.Tests\.BuildContent\.Distribution\.|SampleGame\.Tests\.Editor\.Build\.ContentRetentionHostTests|OneStarMaker\.Tests\.Editor\.Build\.(ContentOriginHeadWriterTests|ContentPurposeIndexPublishTests|RegisteredDirectoryProviderTests|Units\.BuildContentUnitsTests|EditorSnapshotCandidateIntegrationTests|OverlayFromLocalEditsIntegrationTests|OverlayFromLocalEditsR8Tests|OverlayRegistrationIntegrationTests|PurposeBuildIndexIntegrationTests|RegisteredDirectoryRouteIntegrationTests)|OneStarMaker\.Tests\.Editor\.ContentUnits\.`（`ContentDeliveryFiles.Sha256` を参照する他の assembly の test を検索で足した）。結果: total 852、passed 835、failed 1、skipped 16、inconclusive 0、compile error 0、所要 約 26 分。§5 の表の test と P7・P9 の名指しの test は 73 case が全て `Passed`（file の symlink の case も Ignore にならずに走った）。
+  - failed の 1 件は `OneStarMaker.Tests.Editor.Build.OverlayFromLocalEditsR8Tests.R8_PartialCheckout_PlansBuildsAndPlaysLikeR4`（`[Explicit]`。2 つの checkout にまたがる手の手順の (3)）。filter が class を名指したので `[Explicit]` の test が走り、(1) の package（`TestResults/s34a-r8-package/base.json`）が無いまま `OverlayFromLocalEditsR8Tests.cs:96` の `File.ReadAllText` で `DirectoryNotFoundException`。Distribution の code に届く前で、この変更と関係しない（切り分けは subagent。以前の run ではこの test は全て Skipped）。同じ run で (1) の `R8_ProduceBaseAndSourcesForACleanCheckout` も走って package を作ったので、それは消した。**判定 C の限定 filter と全回帰で、`OverlayFromLocalEditsR8Tests` を filter で名指さない**（全回帰の空 filter では `[Explicit]` は走らない）。
+  - Unity は XML の完成の後に既知の終了 stall になり、見張りが停止規則のとおり止めた（`forcedStop` 真、`stopConfirmed` 真、`runnerExitedAfterStop` 真、`stall-note.json` あり）。強制で止めた run なので、この T1 は成功の証拠にしない（判定 C の限定 run が受け入れ条件の証拠）。証拠はこの PC の `TestResults/s4-3c-4-b-t1/`（git の外。push しない）。
+- 実行していない物: T3（判定 C の担当）、誤った実装の patch の run（判定 C）、全回帰（全回帰ゲート）、Player（A1-2 で対象外）。
+- 未解決の指摘: なし。
 
 ## 7. Phase C
 
