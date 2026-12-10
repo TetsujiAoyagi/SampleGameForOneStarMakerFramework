@@ -6,7 +6,7 @@
 - status: `C`（レビューの工程を終えた。発見 C・独立レビューとも未解決の阻害の指摘なし（§7・§8）。判定 C の準備から）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
-- implementation head commit: この票を含む commit
+- implementation head commit: `491fbe6a`
 - A3 凍結記録: owner（root）が 2026-12-10 に凍結を承認した（会話の指示。対象は revision 1、この記録を含む commit。外部計画レビュー 3 巡（PR #260 のコメント）の後）。承認は I3 の保証の変更を含む: 予算を下げる変更（`SetBudget`）は既に在る予約を取り消さず、その予約は書き終えるまで新しい予算を超えうる（今は `SetBudget` と install が同じ transaction で直列なので起きない状態。外部計画レビュー 3 巡目の注記）。
 - risk: `high`（並行処理、lease の寿命と所有、cache の中の削除の規則、公開 API の追加）
 - owner: root（依頼者）
