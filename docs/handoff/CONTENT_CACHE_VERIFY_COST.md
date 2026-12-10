@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C の実行を終えた。判定 C の判断の着手待ち）
+- status: `B`（判定 C が NO-GO。AC6 の test の fixture の追加（§7 の J-1）の差し戻し待ち）
 - branch: `claude/s4-3c-4-verify-cost`
 - implementation base commit: `4e2bcfbf`（`develop` の head、2026-12-10。PR #257 のマージ）
 - implementation head commit: `55d28ce782d7961a68dcd48a8f17f568a7ff6f42`
@@ -16,15 +16,15 @@
 - 上位の計画: [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md)（A0。§2.3 の G7、§2.4 の (1)(2)、§3.1 の原則 6、§3.5、§6.1 の 3 行目、§8 の S4-3c-4、§10 の「後で owner に返す判断」、§12）と、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の「S4-3c-3 から移送した入力」の S4-3c-4 の項
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値 file と照合 script は作らない。§5）
 - Phase B result snapshot の取得案内・状態: 不要（§5 は照合 script を使わない。T1 の生の結果はこの PC の `TestResults/s4-3c-4-b-t1/`。判定 C の証拠ではない）
-- evidence bundle の取得案内・状態: 未生成
-- C' blind bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。task `content-cache-verify-cost` に判定 C の生の結果の bundle（judge-1。限定 run・patch の run 23・T3）を `evidence stage` で置き、別 process の fetch で確かめた。取得案内は main checkout の git 管理外の取得案内の置き場にある（引渡し先: 進行役・次の判定 C・証拠の監査・Phase D の owner。file 名は判断担当の最終メッセージで渡す）
+- C' blind bundle の取得案内・状態: 未生成（判定 C が NO-GO で、証拠の監査はこの head で始めない。GO の判定 C の入力から作る）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の判定 C の判断担当（検証の工程の判断）。実行担当の工程は終えた（§7 の「判定 C（実行）」）。
-  - 次の作業: 下の「判断担当」の項のとおり。生の結果はこの PC の `TestResults/s4-3c-4-judge/`（git の外。入口は `COMMANDS.md` と `commands.log`）。
-  - 読む範囲: 既定（SKILL.md の表の Phase C。§0〜§8、§5.1 を除く）。§7 の「判定 C（実行）」は実行の事実だけで、合否を含まない。
-  - 必要な権限: Unity は要らない（取り直しが要れば自分で流さず理由を書いて終える）。evidence bundle と C' の blind bundle の作成と stage（Artifact Storage の通常操作。`tools/Artifacts/README.md` の事前承認の範囲）。資格情報は要らない。
-  - 停止規則: 表の test が XML に在って `Passed` である事を見て、Skipped を通過と読まない。D-4 は owner の答えを待つ事項のままで、このスライスを止めない。
-  - 出口: §7 に判定 C を書き、票を証拠の監査（C' の後半）へ書き換えて記録 commit を切る（implementation head 欄は SHA のまま変えない）。
+  - 次の Phase・役割: Phase B（差し戻し 2 巡目の修正。判定 C の NO-GO の阻害 J-1）。
+  - 次の作業: §7 の判定 C の J-1 の直しの方向のとおり、`D.ContentCacheBudgetTests.ReadBudget_EqualsInspectBudgetInEveryRecordState` に値を持つ確定した破損の記録の case を足す（期待値 null）。製品の code が null を返さなければ製品も直す。T1 は `ContentCacheBudgetTests` と `ContentRetentionHostTests` の範囲で流し、§6 に「差し戻し 2 巡目の修正」として書く（§5 の表の名前を変えたら同じ commit で更新）。誤った実装の patch の run（P10 ほか）は取らない（判定 C）。
+  - 読む範囲: §0、§2.2 の I5、§2.3 の AC6、§2.5 の A1-4、§5 の AC6 の行と P10・P12・P13、§6、§7 の判定 C。
+  - 必要な権限: Unity（T1 を `tools/Harness/watch-unity-run.ps1` 越しに流す）。資格情報は要らない。
+  - 停止規則: 直しが AC6 の意味（4 つの記録の状態で `Inspect().BudgetBytes` と同じ値）を変える必要があると分かったら、直さずに理由を書いて Phase A へ返す。
+  - 出口: 修正 commit と記録 commit を切り、implementation head を修正 commit に更新して、票を発見 C の修正差分の確認へ書き換える。その後の判定 C は §7 の判定 C の「取り直しの見込み」を入力に、再利用の点検で範囲を決める。
   - 引き渡さないもの: 発見 C・判定 C の所見を証拠の監査へ渡さない（C' は所定の blind 入力だけを読む）。
   - 判定 C の担当の分け方（進行役が決めた。別の session で、実行担当が先、判断担当が後）:
     - **実行担当**（判定 C の実行）: §5 の言明から P1〜P23 の patch の file を書き、(1) 限定 run（patch なし）、(2) patch ごとの限定 run、(3) T3 の測定 1・2 を、GO 候補 head で 1 回ずつ取る。patch はこの checkout に当てて流し、run ごとに外して `git status --short` が空に戻る事を確かめる（commit しない）。Unity の batch の run と T3 の窓のある Editor は重ねない。生の結果（XML・`step.json`・見張りの summary・停止の記録、patch の file、T3 の C# と結果の file、使ったコマンドの一覧）を git の外の `TestResults/s4-3c-4-judge/` に置き、HANDOFF には実行の事実（run ごとの filter・head・`step.json` の status・件数）だけを §7 の「判定 C（実行）」に書いて記録 commit を切る。合否・GO / NO-GO は書かない。票を判断担当へ書き換える。
@@ -515,6 +515,31 @@
   - 送った C# は動作確認の C# と同じ手順（`t3/t3.cs`）。cmd の 1 行の上限を超えたので、行頭の空白・空行を除き、reflection の BindingFlags の組を同じ値の整数に替えた形（`t3/t3-sent.cs`）を送った。
   - 測定の後、Dirty の Scene 0・`Assets/` の Dirty の asset 0 を確かめて `EditorApplication.Exit(0)` で閉じ、process と `unity/Temp/UnityLockfile` の消滅を確かめた。`git status --short` は前後とも空。
 - 実行していない物: 全回帰（全回帰ゲート）。取り直し・追加の run は無い。
+
+### 判定 C（2026-12-10、NO-GO）
+
+- 担当: Anthropic の Claude Opus 5.5。新しい session（Phase A・B・動作確認・発見 C・判定 C の実行の session とは別。subagent は使っていない）。実装と同じ系列なので、共通の盲点がありうる。Unity は流していない。
+- 開始の照合: 渡された SHA `d07a6306` と HEAD は一致し、作業ツリーは clean。implementation head `55d28ce7` から HEAD までの差分は HANDOFF だけ。
+- 入力: 上の「判定 C（実行）」の生の結果（`TestResults/s4-3c-4-judge/`）。XML・`step.json`・patch の file・T3 の結果 file を直接読んだ。evidence bundle は下の §0 の取得案内（judge-1）。
+- **結論: NO-GO。** P10 の run で、名指しの test が赤にならなかった（AC6 の答え分けが立たない）。他の AC は成り立つ。製品の code の欠陥ではなく、AC6 の test の fixture が足りない。
+- patch が言明どおりか（patch の file を読んだ）: P1〜P23 は全て、製品の 1 file に言明の誤りを 1 つだけ入れている。読み方を決めた所:
+  - P14 は static の共有に加えて CNG の再利用の flag で handle を作る。flag は、共有した handle が終えた後も次の呼び出しで使えるための付随の変更で、逐次の呼び出しの答えは変えない（誤りは並行の共有だけ）。言明どおりと読む。
+  - P10 は、記録の判定が確定した破損の時に、記録を読み直して `bytes` を返す（JSON として読めなければ null）。言明（確定した破損の記録の値を返す）どおり。
+- 照合:
+
+| AC | 証拠 | 判定 |
+|---|---|---|
+| AC1〜AC5、AC7 | 限定 run（patch なし）: §5 の表の 34 method が全て XML に在り、74 case が全て `Passed`（step `passed`・exit 0、自然終了、Skipped 0。native を使う test と `CaseOnlyDuplicateFile_FailsVerifyTree` も Ignore になっていない）。patch の run: P1〜P9、P11、P14〜P23 で名指しの test が赤（failed の case と message は XML で読んだ。compile error 0。P2 の `ChangedByteAfterTheFirstBuffer_FailsVerification` は 2 回目の検証の前の install の段で落ちたが、patch の誤りによる赤で、同じ patch で `File_MatchesManagedAcrossBufferBoundaries` の buffer + 1 と 3 MiB も赤） | 成立 |
+| AC6 | 限定 run の AC6 の test は全て `Passed`。P12・P13 は名指しの test が赤（観測の口が 7 回鳴った）。**P10 は名指しの `ReadBudget_EqualsInspectBudgetInEveryRecordState` の 5 case が全て `Passed`**（step `passed`・exit 0。`unity.log` に `OneStarMaker.Runtime.dll` の compile が在り、patch は compile された） | **不成立**（答え分けが立たない） |
+| AC8 | T3 の測定 1（指定の revision。置き換えていない）: 275、246、242、241、251 ms。中央値 246 ms ≤ 閾値 407 ms。測定の後の `ContentSha256.Selected` は `Native` | 成立 |
+| AC9 | T3 の測定 2: `Inspect()` 784、770、801 ms。中央値 784 ms ≤ 閾値 3,801 ms。3 回とも `Entries.Count` 128、`UsageComplete` 真。`Evict(long.MaxValue)` 1,246〜1,283 ms（観測。合否に使わない） | 成立 |
+
+- **阻害の指摘（B へ戻す。B 適応で直せると読む）:**
+  - **J-1 AC6 の test が、確定した破損の記録の値を返す実装（P10）を赤にしない。** 違反根拠: AC6（「予算の記録が無い・壊れた・別の版・正常の 4 つで `Inspect().BudgetBytes` と同じ値を返す」）と I5（確定した破損なら null）の、§2.6 の答え分け（「`ReadBudget` が確定した破損の記録の値を返す」→ AC6）と §5 の P10。flow.md の「名指しの test が赤にならない patch が在る受け入れ条件は、守られていない」。一次証拠: test の `"broken"` の case は記録に `{ broken`（JSON として読めない）を書く。確定した破損の記録のうち、値を持たない物だけを使っているので、「値を返す」誤りは値が無くて null を返し、正しい実装と同じ答えになる。確定した破損のうち値を持つ記録（`ContentCacheDamage.ClassifyRecord` の `version < 1` か、`ContentRetentionRecords.BudgetContentValid` の偽（`bytes <= 0`）。例 `{"version":1,"bytes":0}`、`{"version":0,"bytes":5}`）が fixture に無い。製品の code（`ReadBudget` → `ReadBudgetFile().Value?.bytes`。`ReadControlRecord` は確定した破損の時に値を null にする）はこの記録で null を返すと読める（実行では確かめていない）。直しの方向（B 適応の範囲と読む。受け入れ条件の意味を変えない「壊れた」の fixture の追加）: `ReadBudget_EqualsInspectBudgetInEveryRecordState` に、値を持つ確定した破損の記録の case（上の例。期待値 null）を足し、head で `Passed`、P10 で赤になる事を確かめられる形にする。製品の code が null を返さないと分かったら、それは製品の欠陥として同じ巡で直す。
+- 後続スライスの入力: なし（発見 C の 2 件のまま）。
+- 差し戻しの後の判定 C の取り直しの見込み（次の判断担当が [限定 run と patch の run の再利用](../../.agents/skills/osm-workflow/references/flow.md#限定-run-と-patch-の-run-の再利用) の点検で決める。ここでは決めない）: 直しが `ContentCacheBudgetTests.cs` の test だけなら、限定 run 1 回、AC6 の行の patch（点検 4。P10・P12・P13）の取り直し、他の patch は点検 1〜3 を見て再利用、T3 は製品の code が変わらなければ入力に届かない。
+- evidence bundle: 判定 C の生の結果（限定 run・patch の run 23・T3。206 file と、0 byte の 26 file を載せた file の一覧、base..implementation head の差分）を `evidence stage` で置き、別 process の fetch で読み戻した（judge-1。§0 の取得案内）。差し戻しの後の判定 C が再利用する run の「元の evidence bundle」になる。C' の blind bundle は作っていない（NO-GO なので証拠の監査はこの head で始めない。最終の判定 C の入力から作る）。
+- B と発見 C の差し戻しの巡: これを受けた修正は判定 C の NO-GO による差し戻しで、B-1 の 1 巡目に続く 2 巡目に数える（上限 4 巡）。
 
 ### 全回帰ゲート
 
