@@ -439,12 +439,27 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             return (total, complete);
         }
 
+        /// <summary>test だけが使う通知: <see cref="Measure"/> の 1 回ごとに、歩く前に呼ぶ（木を歩かない口が 0 回であることを数える）。</summary>
+        internal static Action? MeasureObserved { get; set; }
+
+        /// <summary>
+        /// test だけが使う通知: <see cref="Measure"/> が 1 つの directory を列挙した後、列挙の値を使う前に、その directory の path で呼ぶ
+        /// （列挙の後の変更が、その回の値に入らない境界を本物の file system で試す）。
+        /// </summary>
+        internal static Action<string>? MeasureListed { get; set; }
+
         /// <summary>
         /// 計測の walk（投げない）。物理に在る bytes を数え、reparse point は辿らずその link 自身を 0 と数える（先の bytes は置き場の外）。
         /// 列挙・属性・大きさの読みが失敗した部分木は数えずに <c>Complete</c> を偽にする（0 と数えたことにしない）。削除の許可は示さない。
+        /// <para>
+        /// 属性と大きさは列挙が item ごとに返す値（列挙の時点の写し）を使い、item ごとに OS へ問い直さない（問い直しが待ちのほぼ全てだった）。
+        /// 列挙の後に消えた・伸びた file は、その回の値に列挙の時の大きさで入る。cache の中を書く製品の操作は全て transaction lock の中で走り、
+        /// この walk も同じ lock の中で走るので、協調する書き手との間でこの差は生じない。
+        /// </para>
         /// </summary>
         private static (long Bytes, bool Complete) Measure(string root)
         {
+            MeasureObserved?.Invoke();
             long total = 0;
             var complete = true;
             try
@@ -455,20 +470,23 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 if ((File.GetAttributes(root) & FileAttributes.ReparsePoint) != 0) return (0, true);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return (0, false); }
-            var pending = new Stack<string>();
-            pending.Push(root);
+            // 再帰は自前の stack で行う（再帰の指定は junction の先へ進む）。
+            var pending = new Stack<DirectoryInfo>();
+            pending.Push(new DirectoryInfo(root));
             while (pending.Count != 0)
             {
-                string[] items;
-                try { items = Directory.GetFileSystemEntries(pending.Pop()); }
+                var directory = pending.Pop();
+                FileSystemInfo[] items;
+                try { items = directory.GetFileSystemInfos(); }
                 catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { complete = false; continue; }
+                MeasureListed?.Invoke(directory.FullName);
                 foreach (var item in items)
                     try
                     {
-                        var attributes = File.GetAttributes(item);
+                        var attributes = item.Attributes;
                         if ((attributes & FileAttributes.ReparsePoint) != 0) continue;
-                        if ((attributes & FileAttributes.Directory) != 0) pending.Push(item);
-                        else total = checked(total + new FileInfo(item).Length);
+                        if ((attributes & FileAttributes.Directory) != 0) pending.Push((DirectoryInfo)item);
+                        else total = checked(total + ((FileInfo)item).Length);
                     }
                     catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { complete = false; }
             }

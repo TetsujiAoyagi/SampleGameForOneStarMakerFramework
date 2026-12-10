@@ -68,6 +68,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         [TestCase("TargetMismatch", "End", "TargetUnusable", "None")]
         [TestCase("Incompatible", "End", "TargetUnusable", "None")]
         [TestCase("OverBudget", "End", "ArrivalFailure", "None")]
+        [TestCase("HashUnavailable", "End", "ArrivalFailure", "None")]
         public void PreRead(string outcome, string action, string? state, string kind)
         {
             var decision = ContentAcquisitionRules.ForPreRead(Parse<ContentPreReadOutcome>(outcome));
@@ -80,7 +81,8 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         {
             // S4-3c-2 で CorruptOrUnverified を ConfirmedCorrupt と Unverified に分けた。
             Assert.That(Enum.GetNames(typeof(ContentArrivalObservation)), Has.Length.EqualTo(6));
-            Assert.That(Enum.GetNames(typeof(ContentPreReadOutcome)), Has.Length.EqualTo(9));
+            // S4-3c-4 で到着点の側の hash の失敗（HashUnavailable）を足した。
+            Assert.That(Enum.GetNames(typeof(ContentPreReadOutcome)), Has.Length.EqualTo(10));
         }
 
         private static T Parse<T>(string name) where T : struct => (T)Enum.Parse(typeof(T), name);

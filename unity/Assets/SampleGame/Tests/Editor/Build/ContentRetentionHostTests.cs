@@ -169,6 +169,28 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(store.Budget, Is.EqualTo(500));
         }
 
+        // S4-3c-4 の AC6: 製品の port の予算の照合は installed を歩かない（Play の押下ごとに走る）。値は Inspect の予算と同じ。
+        [Test]
+        public void RecordedBudget_ReadsWithoutWalking()
+        {
+            var entry = Path.Combine(_cache, "installed", Set, "r1", "content");
+            Directory.CreateDirectory(entry);
+            File.WriteAllBytes(Path.Combine(entry, "payload.bin"), new byte[4096]);
+            var store = new ContentCacheStore(_cache);
+            Assert.That(store.SetBudget(777), Is.EqualTo(ContentRootWriteStatus.Written));
+            var port = new ContentRetentionPorts.CacheStorePort(_cache);
+            var walks = 0;
+            ContentCacheStore.MeasureObserved = () => walks++;
+            try
+            {
+                var recorded = port.RecordedBudget();
+                Assert.That(walks, Is.Zero, "予算の照合で木を歩かない");
+                Assert.That(recorded, Is.EqualTo(store.Inspect().BudgetBytes).And.EqualTo(777L));
+                Assert.That(walks, Is.GreaterThan(0), "対照: Inspect は歩く");
+            }
+            finally { ContentCacheStore.MeasureObserved = null; }
+        }
+
         [Test]
         public void WindowSave_SetsTheRootBudget()
         {

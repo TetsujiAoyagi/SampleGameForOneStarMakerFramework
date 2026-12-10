@@ -25,7 +25,12 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         private F _f = null!;
 
         [SetUp] public void SetUp() => _f = new F();
-        [TearDown] public void TearDown() => _f.Dispose();
+        [TearDown]
+        public void TearDown()
+        {
+            ContentCacheStore.MeasureListed = null;
+            _f.Dispose();
+        }
 
         // EX-1: 置き場そのものの属性の読みを拒み、cache root の列挙も拒むと、在る置き場が File.Exists・Directory.Exists の両方で偽になる。
         // その bytes を 0・完全と数えると、上限を超える予約が通る。使用量は不明（UsageComplete 偽）で、新しい予約は UsageUnknown で失敗し、
@@ -177,6 +182,144 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That(File.Exists(Path.Combine(outside, Sentinel)), Is.True, "写しの junction の先を消さない");
             Assert.That(Directory.Exists(records), Is.True, "reparse point の写しは自動では消さない");
             Assert.That(File.Exists(copy), Is.False, "普通の索引の写しは最後の単位と一緒に消える");
+        }
+
+        // ─── 列挙の値の走査（HANDOFF S4-3c-4 の AC4・AC5） ───
+
+        // AC4: 4 つの置き場の中の junction は、その link 自身を 0 と数え、先の bytes を数えない（再帰の指定で先へ進む実装を落とす）。
+        [Test]
+        public async Task JunctionInsideTheCache_IsNotCounted([Values("installed", "staging", "tombstone", "indexes")] string place)
+        {
+            await _f.InstallAsync(F.Healthy);
+            var before = _f.Store().Inspect();
+            var outside = Outside();
+            F.Write(Path.Combine(outside, "big.bin"), new string('x', 1024 * 1024));
+            Directory.CreateDirectory(Path.Combine(_f.CacheRoot, place));
+            _f.Junction(Path.Combine(_f.CacheRoot, place, "jx"), outside);
+
+            var after = _f.Store().Inspect();
+
+            Assert.That(after.UsedBytes, Is.EqualTo(before.UsedBytes), "junction の先の 1 MiB を数えない");
+            Assert.That(after.UsageComplete, Is.True);
+        }
+
+        // AC4: content の中の directory の junction と file の symlink（中身は同じ bytes）を、検証は reparse point として拒む。
+        [Test]
+        public async Task ReparseInsideContent_FailsVerifyTree([Values("directoryJunction", "fileSymlink")] string kind)
+        {
+            _f.PublishFiles("rlink", new[] { ("payload.bin", Bytes(300, 1)), ("sub/x.bin", Bytes(200, 2)) });
+            var acquired = await _f.AcquireAsync("rlink");
+            Assert.That(acquired.State, Is.EqualTo(ContentAcquisitionState.Acquired), acquired.Reason);
+            Assert.DoesNotThrow(() => _f.VerifyEntry("rlink"));
+            var content = Path.Combine(_f.Entry("rlink"), "content");
+            var outside = Path.Combine(_f.Root, "linked");
+            Directory.CreateDirectory(outside);
+            string link;
+            if (kind == "directoryJunction")
+            {
+                link = Path.Combine(content, "sub");
+                Directory.Move(link, Path.Combine(outside, "sub"));
+                _f.Junction(link, Path.Combine(outside, "sub"));
+            }
+            else
+            {
+                link = Path.Combine(content, "payload.bin");
+                File.Move(link, Path.Combine(outside, "payload.bin"));
+                _f.FileSymlink(link, Path.Combine(outside, "payload.bin"));
+            }
+            Assert.That(File.GetAttributes(link) & FileAttributes.ReparsePoint, Is.EqualTo(FileAttributes.ReparsePoint), "前提: link を作った");
+
+            var error = Assert.Throws<ContentDeliveryException>(() => _f.VerifyEntry("rlink"));
+            Assert.That(Chain(error!).OfType<ContentReparsePointException>(), Is.Not.Empty, error!.ToString());
+        }
+
+        // AC4（G3）: manifest が大小文字だけ違う directory の区切りを持つ entry（disk の上は同じ directory）は、入り、検証を通る。
+        [Test]
+        public async Task CaseOnlyDifferentDirectories_Verify()
+        {
+            _f.PublishFiles("rcase", new[] { ("Data/a.bin", Bytes(120, 3)), ("data/b.bin", Bytes(80, 4)) });
+            var acquired = await _f.AcquireAsync("rcase");
+            Assert.That(acquired.State, Is.EqualTo(ContentAcquisitionState.Acquired), acquired.Reason);
+            Assert.DoesNotThrow(() => _f.VerifyEntry("rcase"));
+        }
+
+        // AC4・I1（発見 C の B-1）: 大小文字を区別する directory の上で、manifest の file の隣に大小文字だけ違う file（manifest に無い
+        // bytes）が在る entry は、列挙が同じ path（大小文字を区別しない）を 2 度返すので、file の集合の不一致で検証に落ちる。
+        [Test]
+        public async Task CaseOnlyDuplicateFile_FailsVerifyTree()
+        {
+            _f.PublishFiles("rdup", new[] { ("payload.bin", Bytes(150, 8)) });
+            var acquired = await _f.AcquireAsync("rdup");
+            Assert.That(acquired.State, Is.EqualTo(ContentAcquisitionState.Acquired), acquired.Reason);
+            var content = Path.Combine(_f.Entry("rdup"), "content");
+            // 属性は空の directory に付けてから file を移し、名前を content に戻す（名前を変えても属性は残る）。
+            var sensitive = content + ".case";
+            Directory.CreateDirectory(sensitive);
+            _f.CaseSensitive(sensitive);
+            File.Move(Path.Combine(content, "payload.bin"), Path.Combine(sensitive, "payload.bin"));
+            Directory.Delete(content);
+            Directory.Move(sensitive, content);
+            Assert.DoesNotThrow(() => _f.VerifyEntry("rdup"), "前提: manifest どおりの中身なら、大小文字を区別する directory でも通る");
+            File.WriteAllBytes(Path.Combine(content, "PAYLOAD.BIN"), Bytes(150, 9));
+            Assert.That(Directory.GetFiles(content).Length, Is.EqualTo(2), "前提: 大小文字だけ違う 2 つの file が並ぶ");
+
+            var error = Assert.Throws<ContentDeliveryException>(() => _f.VerifyEntry("rdup"));
+            Assert.That(error!.Code, Is.EqualTo(ContentDeliveryFailureCode.IntegrityMismatch), error.ToString());
+        }
+
+        // AC5: 正常な cache（入れ子・空の directory を含む）の使用量は、item ごとに属性と大きさを問い直す歩き方の合計と bytes まで一致する。
+        [Test]
+        public async Task Measure_EqualsTheItemByItemWalk()
+        {
+            await _f.InstallAsync(F.Healthy);
+            _f.PublishFiles("rnest", new[] { ("a/b/c.bin", Bytes(700, 5)), ("a/d.bin", Bytes(50, 6)), ("e.bin", Bytes(1, 7)) });
+            var acquired = await _f.AcquireAsync("rnest");
+            Assert.That(acquired.State, Is.EqualTo(ContentAcquisitionState.Acquired), acquired.Reason);
+            Directory.CreateDirectory(Path.Combine(_f.CacheRoot, "staging", "empty", "inner"));
+            F.Write(Path.Combine(_f.CacheRoot, "staging", "s1", "deep", "f.bin"), new string('s', 333));
+            _f.Tombstone(readableMarker: true);
+            await _f.InjectAsync(CacheDamage.T10OrphanIndexCopy);
+            var expected = new[] { "installed", "staging", "tombstone", "indexes" }.Sum(x => F.Bytes(Path.Combine(_f.CacheRoot, x)));
+
+            var snapshot = _f.Store().Inspect();
+
+            Assert.That(snapshot.UsedBytes, Is.EqualTo(expected));
+            Assert.That(snapshot.UsageComplete, Is.True);
+        }
+
+        // AC5（I4 の境界）: 列挙の後、値を使う前に消えた file は、その回の値に列挙の時の大きさで入る（投げず、Complete を偽にしない）。
+        [Test]
+        public async Task FileVanishingAfterEnumeration_IsCountedAtTheListingSize()
+        {
+            await _f.InstallAsync(F.Healthy);
+            var content = Path.GetFullPath(Path.Combine(_f.Entry(F.Healthy), "content"));
+            var listed = F.Bytes(_f.Entry(F.Healthy));
+            var deleted = false;
+            ContentCacheStore.MeasureListed = directory =>
+            {
+                if (deleted || !string.Equals(directory.TrimEnd(Path.DirectorySeparatorChar), content, StringComparison.OrdinalIgnoreCase)) return;
+                File.Delete(_f.Payload(F.Healthy));
+                deleted = true;
+            };
+
+            var snapshot = _f.Store().Inspect();
+            ContentCacheStore.MeasureListed = null;
+
+            Assert.That((deleted, File.Exists(_f.Payload(F.Healthy))), Is.EqualTo((true, false)), "前提: 列挙の後に本物の file system で消した");
+            Assert.That(snapshot.Entries.Single(x => x.Revision == F.Healthy).Bytes, Is.EqualTo(listed), "列挙の時の大きさで数える");
+            Assert.That(snapshot.UsageComplete, Is.True, "境界の通りの値で、使用量を不明にしない");
+        }
+
+        private static byte[] Bytes(int length, int seed)
+        {
+            var bytes = new byte[length];
+            new Random(seed).NextBytes(bytes);
+            return bytes;
+        }
+
+        private static IEnumerable<Exception> Chain(Exception error)
+        {
+            for (var item = error; item != null; item = item.InnerException) yield return item;
         }
 
         private string Outside()

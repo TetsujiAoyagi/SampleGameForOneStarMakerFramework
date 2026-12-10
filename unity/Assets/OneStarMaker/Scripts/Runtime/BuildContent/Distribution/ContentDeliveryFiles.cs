@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
-using System.Security.Cryptography;
 using System.Text;
 using UnityEngine;
 
@@ -33,20 +32,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
     internal static class ContentDeliveryFiles
     {
-        internal static string Sha256(byte[] bytes)
-        {
-            using var hash = SHA256.Create();
-            return Hex(hash.ComputeHash(bytes));
-        }
+        // hash の実装は ContentSha256 の 1 か所に置く（Windows の Editor は native、失敗は ContentHashUnavailableException）。
+        internal static string Sha256(byte[] bytes) => ContentSha256.Bytes(bytes);
 
-        internal static string Sha256(string path)
-        {
-            using var stream = File.OpenRead(path);
-            using var hash = SHA256.Create();
-            return Hex(hash.ComputeHash(stream));
-        }
-
-        private static string Hex(byte[] bytes) => string.Concat(bytes.Select(x => x.ToString("x2")));
+        internal static string Sha256(string path) => ContentSha256.File(path).Digest;
 
         internal static string Resolve(string root, string relative)
         {
@@ -137,38 +126,46 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         {
             VerifyTreeObserved?.Invoke();
             RejectReparseAncestors(Path.GetPathRoot(Path.GetFullPath(contentRoot))!, contentRoot);
-            var files = new List<string>();
+            // 列挙の値（列挙が item ごとに返す属性）で木を歩く。item ごとに属性を OS へ問い直すと、待ちのほぼ全てがその呼び出しになる。
+            // 引き当ては大小文字を区別しない（NTFS の上では Data/a.bin と data/b.bin が同じ directory に在る。区別すると有効な entry を
+            // MissingFile（確定した破損）と読み、隔離と取り直しを繰り返す）。
+            var files = new HashSet<string>(StringComparer.OrdinalIgnoreCase);
             if (Directory.Exists(contentRoot))
             {
-                var pending = new Stack<string>();
-                pending.Push(contentRoot);
+                var pending = new Stack<DirectoryInfo>();
+                pending.Push(new DirectoryInfo(contentRoot));
                 while (pending.Count != 0)
                 {
-                    // recursive enumeration の前に各 entry を検査し、junction の先へ探索を進めない。
-                    foreach (var path in Directory.GetFileSystemEntries(pending.Pop()))
+                    // 再帰の指定（SearchOption.AllDirectories）を使わず、各 item を検査してから進む（junction の先へ探索を進めない）。
+                    foreach (var item in pending.Pop().GetFileSystemInfos())
                     {
-                        var attributes = File.GetAttributes(path);
+                        var attributes = item.Attributes;
                         if ((attributes & FileAttributes.ReparsePoint) != 0)
                             throw new ContentDeliveryException(ContentDeliveryFailureCode.IntegrityMismatch,
-                                "Installed content contains a reparse point.", new ContentReparsePointException(path));
-                        if ((attributes & FileAttributes.Directory) != 0) pending.Push(path);
-                        else files.Add(path);
+                                "Installed content contains a reparse point.", new ContentReparsePointException(item.FullName));
+                        if ((attributes & FileAttributes.Directory) != 0) pending.Push((DirectoryInfo)item);
+                        // 大小文字を区別する directory（WSL や fsutil の setCaseSensitiveInfo で作れ、管理者権限は要らない）では、
+                        // 列挙が a.bin と A.bin の両方を返す。集合に潰すと manifest に無い方の bytes が数えられずに検証を通るので、
+                        // 同じ path を 2 度見たら file の集合の不一致として拒む（大小文字を区別しない volume では起きない）。
+                        else if (!files.Add(Path.GetRelativePath(contentRoot, item.FullName).Replace('\\', '/')))
+                            throw new ContentDeliveryException(ContentDeliveryFailureCode.IntegrityMismatch,
+                                "Installed file set differs from the manifest.");
                     }
                 }
             }
             var expected = manifest.Files.Select(x => x.path).OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
-            var actual = files.Select(x => Path.GetRelativePath(contentRoot, x).Replace('\\', '/'))
-                .OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
+            var actual = files.OrderBy(x => x, StringComparer.OrdinalIgnoreCase).ToArray();
             if (!expected.SequenceEqual(actual, StringComparer.OrdinalIgnoreCase))
                 throw new ContentDeliveryException(ContentDeliveryFailureCode.IntegrityMismatch,
                     "Installed file set differs from the manifest.");
             foreach (var entry in manifest.Files)
             {
                 var path = Resolve(contentRoot, entry.path);
-                var info = new FileInfo(path);
-                if (!info.Exists)
+                if (!files.Contains(entry.path))
                     throw new ContentDeliveryException(ContentDeliveryFailureCode.MissingFile, "Manifest file is missing.");
-                if (info.Length != entry.size || Sha256(path) != entry.sha256)
+                // size は列挙の値ではなく、hash が実際に読んだ bytes の数で照合する（size と digest が同じ読みの bytes を対象にする）。
+                var (digest, length) = ContentSha256.File(path);
+                if (length != entry.size || digest != entry.sha256)
                     throw new ContentDeliveryException(ContentDeliveryFailureCode.IntegrityMismatch,
                         "Installed file failed size or digest validation.");
             }
