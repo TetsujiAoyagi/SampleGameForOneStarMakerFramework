@@ -450,7 +450,16 @@
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 未実施、証拠の監査 未実施
+- 状態（工程ごと）: 独立レビュー 完了（head `fac5107e`）、証拠の監査 未実施
+
+### 独立レビュー（2026-12-10、head `fac5107e`）
+
+- 担当: OpenAI の Codex CLI（`gpt-5.6-luna`、effort medium、`--sandbox read-only`）。新しい session。Phase A〜C に関与していない系列。静的レビュー（test・Unity は実行していない）。
+- blind の充足: 入力は worktree の外の packet だけ。凍結版の HANDOFF（`ca70dac7` の blob）、Phase B の結果（head の §6 だけ）、base `4e2bcfbf`..`fac5107e` の完全な差分（HANDOFF を除く）、head の関係する code（`git archive`）、T1 の結果（XML・`step.json`・見張りの summary・`stall-note.json`）、規則（`AGENTS.md`、`phase-c-prime.md`、`flow.md`、blocker の基準）。発見 C の所見・PR は渡していない（発見 C の記録 commit `cfe554d1` の前に起動し、所見は互いに記録の後まで隔離した）。全文は PR #259 のコメント。
+- 結論: 阻害の指摘なし。
+- 指摘: IR-01（should-fix）T1 の filter が `OverlayFromLocalEditsR8Tests` を名指して `[Explicit]` の test が走り、T1 の step は `failed`。Distribution の失敗ではない。→ 既に §0 の停止規則（判定 C・全回帰で名指さない）が扱っている。追加の対応は要らない。
+- 残存リスク・見られなかった範囲（レビューの記述）: T3・patch の run・全回帰・Player は未実施。AC8・AC9 の成立は静的には確かめられない。Player の `bcrypt.dll` の経路は計画どおり未検証。
+- 発見 C との突き合わせ（両方の記録の後、進行役）: 発見 C の B-1（大小文字を区別する directory の上で、列挙の重複が集合に潰れる）を独立レビューは挙げていない。独立レビューの IR-01 は発見 C の §7 にも T1 の読みとして在る。差し戻しの修正差分は B-1 を挙げた発見 C が確かめる。独立レビューは阻害の指摘を出していないので、修正差分の再レビューは行わない（修正差分と取り直した証拠は証拠の監査が見る）。
 
 ## 9. Phase D
 
