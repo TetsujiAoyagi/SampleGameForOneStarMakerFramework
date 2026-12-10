@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C GO、証拠の監査 PASS、所見の突き合わせ済み、全回帰ゲート通過（`93898d47`）。Phase D（owner のマージの判断）の待ち）
+- status: `D`（全回帰ゲート通過（`93898d47`）。owner がマージを指示済み。Phase D の保存・引渡し確認と harvest は §9 に済んだ。本書の削除は次の commit）
 - branch: `claude/s4-3c-4-verify-cost`
 - implementation base commit: `4e2bcfbf`（`develop` の head、2026-12-10。PR #257 のマージ）
 - implementation head commit: `93898d47fadb4fefde84c186fccf51af66852059`
@@ -199,7 +199,8 @@
 
 - 測った事（§1）: warm の 1H の待ち（814 ms）の約 7 割は hash の実装で、native に替えると同じ entry の read + hash は約 120 ms になる（保証は変わらない。このスライスの A1-1）。残る warm の費用は file の open と読み（253 file で約 100〜200 ms）。指紋の照合が保証を変えずには得られない利得は、cold で bytes を disk から読む時間で、HDD の 1 回の観測では 6.7 MB に 3.7 秒だった（SSD の cold は測っていない）。
 - 失う物: size と更新時刻を保った書き換え・劣化は、次の全 hash まで見つからない（上位の計画 §3.5）。
-- **推奨: 今は採らない。** このスライスの後の値で、warm の Play の検証の待ちは SampleGame の規模で 1 押下あたり数百 ms になる見込みで、残る cold の読みは実 project の規模と置き場（SSD か HDD か）で大きく変わる。実 project の cold の値を測ってから決め直す（その時は上の 3H を 1H に寄せる問いも一緒に）。決めるまでの既定は全 hash のまま（上位の計画 §10）で、このスライスの計画はどちらの答えでも変わらない。
+- **owner の答え（2026-12-10、会話で。PR #259 のコメント）: 採らない。** 使うたびの全 hash のままにする。待ちが実際に困る所まで来たら改めて検討する。CONTENT_CACHE_STRATEGY.md §6.1 に行は足さない。改めて検討する時の入力は上位の program の U11 の (bk)・(bg)・(bh)。
+- **推奨（答えの前）: 今は採らない。** このスライスの後の値で、warm の Play の検証の待ちは SampleGame の規模で 1 押下あたり数百 ms になる見込みで、残る cold の読みは実 project の規模と置き場（SSD か HDD か）で大きく変わる。実 project の cold の値を測ってから決め直す（その時は上の 3H を 1H に寄せる問いも一緒に）。決めるまでの既定は全 hash のまま（上位の計画 §10）で、このスライスの計画はどちらの答えでも変わらない。
 - 選ばない時（採る時）に変わる事: CONTENT_CACHE_STRATEGY.md §6.1 に指紋の行を足し、その A1 が印の置き場（`control/`）、印を無効にする条件、明示の `Verify` との関係、receipt の識別子（§2.4 の 5 行目）を決める。このスライスの範囲は変わらない。
 
 - 担当が決めた事（異議があればその項目だけ指してほしい）: 検証の回数ではなく実装の定数を先に直す（A1-1〜A1-3）。予算だけを読む公開の口を足す（A1-4）。§2.4 の 3 行目（記録から bytes を足す）は、このスライスの後の値で要否を決める。
@@ -216,7 +217,7 @@
   - 公開 API のログの抽象は `ILogger<T>`（この変更は log を足さない）。
   - テストで `Task.Delay` / `Thread.Sleep` を使わない。
   - `allowUnsafeCode` は偽のまま。P/Invoke の入力は呼び出しの間だけ使う `byte[]`（`BCryptHashData` の入力と `BCryptFinishHash` の出力）と `IntPtr` で書き、CNG が呼び出しの後も使う memory（hash の object）に managed の配列を渡さない（A1-1）。
-- 未決事項: D-4（上の推奨。計画はどちらの答えでも変わらない）。
+- 未決事項: なし（D-4 は owner が 2026-12-10 に答えた。上の D-4）。
 
 ## 3. 責務マップ
 
@@ -701,4 +702,33 @@
 
 ## 9. Phase D
 
-（未着手）
+リポジトリルートの `.agents/skills/osm-workflow/references/review-evidence.md` の「Phase D の保存・引渡し確認」に従う。以下は公開可能な要約だけを記録し、内部台帳や機微なpathをこのtracked文書へ転記しない。実際の取得案内は次の担当が利用できる既存の引渡し先に残す。
+
+- 担当: Anthropic の Claude Opus 5.5。進行役が起こした新しい session（subagent は使っていない）。開始時に、渡された引き継ぐ commit `ea19638a` と HEAD の一致、作業ツリーが clean、implementation head 欄の `93898d47` が HEAD の祖先で `93898d47..ea19638a` が本書だけである事を確かめた。PR #259 の head も `ea19638a` で、timeline の最後は D-4 の owner の答えのコメント（その後のレビュー・コメントは無い）。
+- C / C' の突き合わせ: 済み（§8 の「所見の突き合わせ」、2026-12-10、進行役）。判定 C（取り直し）の GO と証拠の監査 1 巡目の PASS は一致し、食い違いは無い。J-1 は証拠の監査が judge-2 の P10 の赤と再利用の表で独立に確かめた。証拠の監査の後続の入力 3 件は計画の §1・§2.4 に既に在った。発見 C の後続の入力（大小文字を区別する directory）は下の harvest で上位の program へ移した。
+- 外部実装レビュー: PR #259 の 2026-12-10T03:29 のコメント（対象 `3bb32e86`、implementation head `93898d47`）。結論は「新しい阻害なし。判定 C の GO を支持」。非阻害の 2 点のうち、大小文字を区別する directory の後続の入力は下の harvest で移した。PR の概要（「P1〜P22」ほか）の同期は進行役が行う（下の未完了事項）。
+- 全回帰ゲートの読み: `93898d47` で通過（§7 の「全回帰ゲート」。step `failed`・exit 1、XML total 3944・failed 0・inconclusive 25・root `Passed`）。step の `failure` の 2 行（Inconclusive、Unity の終了コード 2）は、§5 の実行条件が許す描画を要する test（VFX）の Inconclusive だけが原因と、ゲートの担当が test-framework の source と `unity.log` で読んだ。Unity は自然終了で、止めていない。この読みは §5 の条件を広げない。終了コード 2 の観測は上位の program の「S4-3c-4 から移送した入力」へ移した（`tools/Harness/README.md` は runner の入力なので、この Phase D では直さない）。
+  - ゲートの後の差分: `93898d47` からこの記録の commit までは本書と `docs/` の文書と `unity/Assets/Docs/` の文書（13 章）だけで、全 EditMode の実行の入力に届かない（flow.md「通過の後に head が変わった時」）。次の削除の commit は本書を削除するだけである。ゲートは流し直さない。
+- マージ判断: owner がマージを指示済み（2026-12-10、会話で。進行役が受けた。task 終了の Decision は `chat:20261210T0337Z:content-cache-verify-cost:completed`）。マージは進行役が行う。
+- D-4: owner の答え（2026-12-10）は「使うたびの全 hash のまま。待ちが実際に困る所まで来たら改めて検討する」。§2.7 と「未決事項」を閉じ、CONTENT_CACHE_STRATEGY.md §10 に記録した（§6.1 に指紋の行は足さない）。
+- 必要なEvidenceの保存・取得・必須内容の閲覧確認: 確認済み（2026-12-10、Phase D の担当）。どれも task `content-cache-verify-cost`、ローカル固定（未昇格）。Phase D の担当が受け取り側として、取得案内の reference と期待 packageSha256 で別 process の fetch を行い（status passed）、各 bundle の file の一覧（bytes と SHA-256）の 0 byte でない全 file の hash が一致する事を確かめた。Unity の再テストはしていない。
+  - 判定の入力: judge-1（206 file。限定 run・patch の run 23・T3。0 byte の 26 file は一覧にだけ載る）と judge-2（45 file。取り直しの限定 run・P10・P12・P13、再利用の表と `D`）。
+  - 証拠の監査の入力: C' の blind bundle（256 file）。進行役が fetch して監査の担当へ渡したもの（§8）と同じ bundle。
+  - 全回帰ゲートと Phase B 側の生の記録: 未保存だったので、この Phase D で 1 つの bundle（29 file）として `evidence stage` で置き、別 process の fetch で 0 byte でない 27 file の hash の一致と、ゲートの XML の root（total 3944、failed 0、inconclusive 25、`Passed`）を確かめた。中身はゲートの XML・`step.json`・log・見張りの summary、B と差し戻し 2 巡の T1 の run 3 つ（B の T1 は終了 stall で止めた run で `stall-note.json` を含む）、動作確認の送った C# と結果、各 directory の説明と file の一覧。判定 C・C' の入力ではない。
+  - 最終のレビュー所見: 発見 C 3 回、独立レビュー、判定 C 2 回（NO-GO と取り直しの GO）、証拠の監査、外部実装レビュー、所見の突き合わせの全文は、git 履歴（本書の §6〜§8）と PR #259 のコメント。blind の入力と所見は別の bundle で分けたまま。
+  - 昇格しない理由: 読み手は同じ PC・同じ Windows ユーザーの session と owner で、Cloud・別 host の読み手も owner の昇格の指示も無い。保持は Storage の条件（task の終了 + 30 日）。
+  - Evidence の日次清掃 job: 非仮想化の pwsh で `pwsh tools/artifacts.ps1 evidence schedule status --profile osm --config <v2-config>` を流し、`failed`・`scheduler-identity-mismatch` だった。この確認では直さない（下の未完了事項）。task の状態は `active/end-not-recorded`（version 1、配送待ち 0）。
+- 取得案内の引渡し確認（削除予定worktreeだけに残さない）: 確認済み。取得案内 4 つ（judge-1、judge-2、C' の 1 巡目、全回帰ゲートと Phase B 側）が、main checkout の git 管理外の取得案内の置き場（この slice の branch の worktree ではなく、worktree の削除で消えない）に在る。どれも reference・期待 packageSha256・base / head・用途・task・保持条件・locality `local`・取得の手順・読み戻しの結果を持つ。C' の案内は発見 C・判定 C の結論と所見を含まない。reference と hash の実値は案内だけに在り、本書と PR には書いていない。
+- harvest: 済み（2026-12-10、この commit）。13 章の契約は Phase B が実装と一緒に書いたので、足したのは測った設定・保証しない事の 1 項・pointer だけ。契約を緩める読みは足していない。
+  - 13 章「DIST transport と disk cache の境界」: 検証の SHA-256 の段落の後に「測った設定」（offline の EditMode の fixture の作り方、誤った実装 23 件がどれも名指しの test で落ちた事、warm の待ちの前後と実測の節への pointer、hash の回数・位置・lock を変えていない事、測っていないもの）。「まだ保証しないこと」に、大小文字を区別する directory の上の cache の扱いを決めていない事（disk の名前だけが違う entry が判定できないのまま残る。発見 C の後続の入力）を 1 項足した。
+  - `CONTENT_DIRECTORY_BUILD_FACTS.md`: 節「検証と集計の費用（Editor、6000.6.9f1）」。§1 の実測 1〜5（1H の内訳、hash の実装、木の走査、列挙の値の時点、cold の 1 回の観測）と判定 C の T3 の値（動作確認の run も同じ形）、測っていないもの。revision の識別子・digest と checkout の path は書いていない。
+  - CONTENT_CACHE_STRATEGY: §0 の status に完了と D-4 の答え、§6.1 の 3 行目を完了にして結論・契約・実測・後続への pointer を足し、§10 の「後で owner に返す判断」に D-4 の答えと改めて検討する時の入力の置き場、§12 の未確認の 2 項（1H の内訳、実 project の規模）に S4-3c-4 の答えと残り。§6.1 の 3 行が全て済んだので、引継ぎ票をこの文書の終了（harvest と削除）の担当に書き換えた（残る 2 行は上位の program の S4-4b-10・S5 の行が持つ）。
+  - program: §5.3 に「検証と集計の費用」、§8 に「S4-3c-4 から移送した入力」（閉じた入力、今回の GO の範囲、S4-5 の Player の native の hash、全回帰ゲートの終了コード 2 の観測と Harness README の直し方、U11 の (bf)〜(bk)、未確認のまま残した事項）。「S4-3c-3 から移送した入力」の S4-3c-4 の項に、S4-3c-4 が閉じた事を書いた。U11 に (bf)（記録から bytes を足す）・(bg)（3H を 1H に寄せる）・(bh)（receipt の識別子）・(bi)（Editor の側の hash）・(bj)（大小文字を区別する directory）・(bk)（指紋を改めて検討する時の入力）を足した。§8 の表には S4-3c-4 の行が無く（CONTENT_CACHE_STRATEGY §6 が持つ）、足していない。§9.1 には足す行が無い（実機の case の driver を作っていない。T3 は Editor の eval）。
+  - `docs/README.md`: 「S4-3c-4（完了）」の段落と、戦略の段落に完了の 1 句。
+  - 対応不要で閉じた物: 発見 C の B-1 と判定 C の J-1 は差し戻しの修正で閉じた（§6・§7）。独立レビューの IR-01 は §0 の停止規則が扱っていた（§8）。§2.4 の各行は、上の program・U11・S4-5 の行に所有を移した（lock を狭める行の合間の回収の background は「S4-3c-3 から移送した入力」に既に在る）。
+  - slice 用の一時の道具: repo に足した物は無い。判定 C の patch の生成と連続 run の script と誤った実装の patch は判定の checkout の git 管理外に在り、bundle に収録済みなので、repo には入れない。T3 の C# も bundle に在る。
+- 削除確認: 本書は次の commit で削除する（harvest の後）。tracked の文書・道具から本書への link は `docs/handoff/CONTENT_CACHE_STRATEGY.md` の 2 か所（§0 の引継ぎ票と §6.1）だけで、どちらもこの commit で外した（grep で残りが無い事を確かめた）。他の文書は本書を名前でだけ指す（`docs/README.md` と program §5.3）。
+- 通常のtask終了・後始末の状態と未完了事項: Phase D の担当は push・PR の更新・マージ・`workflow-task.ps1 end`・後始末をしていない（進行役が行う）。未完了事項（実装・マージの状態と分けて書く）:
+  - 進行役: push、PR #259 の状態ブロック（`引き継ぐ commit` を削除の commit に）と本文の要約（「A3 案・実装なし」「P1〜P22」を実態の P1〜P23 と実装へ）・効果の測定の値の更新、マージ、task `content-cache-verify-cost` の通常の終了（Decision は上のマージ判断の行）、依頼範囲の作業領域（main checkout の `TestResults/` の S4-3c-4 の run の原 source は bundle に収録済み）の後始末。
+  - owner: Evidence の日次清掃 job の `scheduler-identity-mismatch` の処置（Artifacts README「自動清掃」の切替手順）。処置するまで、日次清掃が期待どおり走っている事は確かめられていない（S4-3c-3 の Phase D と同じ状態のまま）。
+  - Evidence: bundle は全てローカル固定・未昇格。保持は task の終了 + 30 日。

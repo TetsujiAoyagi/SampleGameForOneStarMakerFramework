@@ -510,6 +510,19 @@ SampleGame の宣言 `spring-full` を製品の `SampleGameUnitReleaseBatch`（[
 
 測っていないもの（結果を変えうる）: 投機の単位が在る時の回収の順（offline の test だけ）、合間の回収の `Evict`、期限の実時間の経過、2 つ以上の checkout が同じ cache root を分け合う形、古い版の OSM の process、別の Editor の同時の取得、Player、HTTP の取得元、Domain Reload 有効の Play、別の PC・`Library`、繰り返し（判定と動作確認の 2 run）。
 
+## 検証と集計の費用（Editor、6000.6.9f1）
+
+content の disk cache の全 hash（1 つの entry の全 file を 1 回 hash すること。以下 H）と、使用量を数える木の走査の待ちを、製品の code を窓のある Editor の eval から background thread で呼んで測った（2026-12-10、S4-3c-4、PR #259。Unity 6000.6.9f1、Mono 6.13.0、16 論理 CPU、1 台の PC、warm（測る前に同じ file を 1 回読んだ）。base は `4e2bcfbf`、head は `93898d47` と同じ製品の code）。H の対象は SampleGame の `spring-full` の installed の単位でない revision 1 つ（`content` の下 253 file、6,671,508 bytes、最大の file 1,029,880 bytes、中央値 17,484 bytes）、走査の対象は一時 directory に作った合成の cache（installed の entry 128 個、各 8 directory × 32 file × 1 KiB、正しい receipt）である。
+
+- **1H の内訳（base、5 回）:** `InstalledRevisionVerifier.VerifyInsideLease`（receipt・manifest の読みと検証を含む）809〜862 ms、うち file ごとの SHA-256 が 604〜607 ms。同じ file を 4 KiB ずつ読むだけなら 102〜109 ms、open と close だけなら 92〜147 ms、木の列挙と属性は 25〜27 ms。
+- **hash の実装:** Editor の Mono の `SHA256.Create()` は `SHA256Managed` で、memory の上の 8 MiB に 598〜617 ms（約 13 MiB/s）。`SHA256CryptoServiceProvider`・`SHA256Cng` も同じ（597・594 ms）。Windows の CNG（`bcrypt.dll` の `BCryptHash`）を P/Invoke で呼ぶと 4.0 ms（初回 44.6 ms）で digest は一致した。上の revision の全 file を `File.ReadAllBytes` と CNG で hash すると 114〜154 ms。1H の待ちの約 7 割は algorithm ではなく managed の実装だった。
+- **木の走査（base、3 回）:** `ContentCacheStore.Inspect()` は entry 1・8・32・128 個（256〜32,768 file）で 96〜167 ms・740〜786 ms・2,930〜2,959 ms・13,776〜15,649 ms、`Evict(long.MaxValue)`（片付けと走査だけで何も消さない）は 161〜165 ms・1,108〜1,138 ms・4,444〜4,505 ms・21,987〜24,796 ms で、file 1 つあたり約 0.45 ms、entry の数ではなく file の数に比例した。同じ 128 entry の installed（33,024 file）を item ごとに `File.GetAttributes` と `FileInfo.Length` で歩くと 6,567〜7,147 ms、`DirectoryInfo.GetFileSystemInfos()` の列挙の値の `Attributes` と `Length` を使うと 258〜281 ms（file 数と bytes の合計は一致）、名前だけの列挙は 165〜180 ms。待ちのほぼ全ては item ごとに属性と大きさを OS に問い直す呼び出しだった。
+- **列挙の値の時点:** Mono の `GetFileSystemInfos()` の後、値を読む前に file を 1 つ消し、別の file に 50 bytes 足すと、消した file の item は `Attributes = Archive`・`Length = 100`、足した file は `Length = 100`（足す前の値）を返した。列挙の値は列挙の時点の写しで、読む時に問い直さない（遅延の値 `(FileAttributes)(-1)` は現れない）。
+- **cold:** OS の file cache を空にする手段（管理者権限か再起動）を使っていないので測っていない。1 回だけ、まだ読まれていなかった HDD（SATA）の上の同じ revision を 4 KiB ずつ読むのに 3,731 ms かかった（2 回目以降は約 105 ms）。NVMe の SSD に写した warm の値は HDD の warm と変わらなかった（open と close 69〜103 ms、読むだけ 81〜89 ms、製品の hash 582〜597 ms）。
+- **head（判定の run）:** native の hash（Windows の Editor の CNG）と列挙の値の走査を入れた head で、同じ revision の `VerifyInsideLease` 5 回は 275・246・242・241・251 ms（中央値 246 ms。base の中央値 814 ms の約 30%）、合成の cache 128 entry の `Inspect()` 3 回は 784・770・801 ms（中央値 784 ms。base の中央値 15,207 ms の約 5%）で、3 回とも 128 entry・使用量は完全・破損 0。`Evict(long.MaxValue)` 3 回は 1,246〜1,283 ms で何も消さなかった。測定の後の実装の選択は native だった。動作確認の run（判定の入力ではない）も同じ形（226〜282 ms、722〜769 ms、1,201〜1,239 ms）だった。
+
+測っていないもの（結果を変えうる）: 実の Play の経路での H の回数と bytes（回数は code を読んで数えた。単位の revision の Play で cache に在り候補が見つかる時に 1 entry あたり 3H）、lock を握る区間の内訳、cold、実 project の規模と HDD の上の cache、Player（native の hash は Windows の Editor だけで、Player は managed のまま）、別の PC。
+
 ## 確かめていないこと
 
 - 増分 build cache の仕組みの全体（出力の file ごとの build instruction のハッシュで再利用を決め、Scene の鍵は Scene の file のバイトであることまでは、上の「製品の build 経路で作った上書きと、prefab を編集した後の差分 build」で trace から読み、Scene の `.meta` のバイトも鍵に入ることを「印の形と検知の鍵」で観察した。他の asset の種類の鍵、cache の置き場と寿命は確かめていない）。
