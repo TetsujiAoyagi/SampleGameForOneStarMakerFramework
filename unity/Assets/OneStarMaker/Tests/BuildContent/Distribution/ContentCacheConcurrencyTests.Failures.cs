@@ -9,6 +9,7 @@ using System.Threading.Tasks;
 using NUnit.Framework;
 using OneStarMaker.Runtime.BuildContent;
 using OneStarMaker.Runtime.BuildContent.Distribution;
+using UnityEngine;
 
 namespace OneStarMaker.Tests.BuildContent.Distribution
 {
@@ -226,6 +227,30 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That(Directory.Exists(StagingRoot) ? Directory.GetFileSystemEntries(StagingRoot) : Array.Empty<string>(), Is.Empty,
                 "installer が staging・予約の記録・生存の file を片付けた");
             AssertConverged(usedBefore);
+        }
+
+        // 公開の区間の中（rename の後）で呼び手が取り消す。公開の後の観測（Finish）は取消を見ないので、取得は Acquired で、
+        // 検証した entry の読みの lease を持って返る（成功した公開を Canceled にし、lease を捨てない。A1-5・I5）。
+        [Test]
+        public async Task AC6_CancelAfterThePublication_IsAcquiredAndKeepsTheLease()
+        {
+            var digest = Publish("ra", 40);
+            var store = _fixture.Store();
+            using var cancellation = new CancellationTokenSource();
+            var published = 0;
+            store.InstallHooks = new ContentInstallHooks { RecordDeleting = _ => { published++; cancellation.Cancel(); } };
+            using (var held = await Task.Run(() => ContentAcquisition.AcquireHeldAsync(_fixture.Request(new ContentPin("ra", digest)),
+                       new[] { OriginFixture.Accept(ContentOrigins.Directory("o1", OriginRoot)) }, store, cancellation.Token)))
+            {
+                Assert.That(published, Is.EqualTo(1), "公開の区間の中で取り消した");
+                Assert.That(held.Result.State, Is.EqualTo(ContentAcquisitionState.Acquired), held.Result.Reason);
+                Assert.That(held.IsHolding, Is.True, "読みの lease を持って返る");
+                var during = EvictAll(Observer());
+                Assert.That(during.Where(x => x.Key == "ra").Select(x => x.Status), Is.EqualTo(new[] { ContentDeleteStatus.DeferredBusy }), Describe(during));
+            }
+            var after = EvictAll(Observer());
+            Assert.That(after.Where(x => x.Key == "ra").Select(x => x.Status), Is.EqualTo(new[] { ContentDeleteStatus.Deleted }),
+                "保持を返した後は消せる: " + Describe(after));
         }
 
         [TestCase(true, TestName = "AC6_RecordDeletionFailsAfterRename_StaysInstalledWithTheLease")]
@@ -457,6 +482,65 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             _waiting.Wake();
             var resultB = await b;
             Assert.That(resultB.State, Is.EqualTo(ContentAcquisitionState.AlreadyInstalled), resultB.Reason);
+        }
+
+        // 修理の判定のやり直し（削除の lease の中の全 hash）は lock の外: その全 hash で止めた間の上限 0 の Inspect が成功する（S1）。
+        [Test]
+        public async Task AC13_RepairRejudgementHash_IsOutsideTheLock()
+        {
+            var digest = await DamagedEntry();
+            var store = _fixture.Store();
+            using var gate = new SemaphoreSlim(0);
+            var hashing = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var leased = 0;
+            var once = 0;
+            store.QuarantineLeaseAcquired = _ => Interlocked.Exchange(ref leased, 1);
+            ContentDeliveryFiles.VerifyTreeObserved = root =>
+            {
+                // 削除の lease を取った後の、final の全 hash（判定のやり直し）で 1 回だけ止める。
+                if (Volatile.Read(ref leased) == 0 || !root.StartsWith(Final("rx"), StringComparison.OrdinalIgnoreCase)
+                    || Interlocked.Exchange(ref once, 1) != 0) return;
+                hashing.TrySetResult(true);
+                gate.Wait();
+            };
+            var a = Acquire(store, "rx", digest);
+            await Reached(hashing.Task, a, "修理の判定のやり直しの全 hash");
+            Exception? observed = null;
+            try { Observer().Inspect(); }
+            catch (Exception ex) { observed = ex; }
+            finally { gate.Release(); }
+            Assert.That(observed, Is.Null, "上限 0 の Inspect は判定のやり直しの間も lock の外で成功する");
+            var result = await a;
+            Assert.That((result.State, result.Repaired), Is.EqualTo((ContentAcquisitionState.Acquired, true)), result.Reason);
+        }
+
+        // 隔離の tombstone への rename・物理の削除・利用の行の削除は 1 つの区間: 区間の口（入った時と出る前）が同じ番号で、その間に
+        // この process の区間が増えない。入った時は entry と利用の行が在り、出る前には entry・tombstone・利用の行のどれも無い。
+        [Test]
+        public async Task AC13_QuarantineRenameDeletionAndUsageRow_AreOneSection()
+        {
+            var digest = await DamagedEntry();
+            var store = _fixture.Store();
+            var usage = Path.Combine(_fixture.CacheRoot, "control", "usage.json");
+            var tombstone = Path.Combine(_fixture.CacheRoot, "tombstone");
+            bool HasRow() => File.Exists(usage)
+                && JsonUtility.FromJson<ContentUsageFile>(File.ReadAllText(usage)).rows.Any(x => x.contentSet == OriginFixture.Set && x.name == "rx");
+            bool HasTombstone() => Directory.Exists(tombstone) && Directory.GetFileSystemEntries(tombstone).Length > 0;
+            var entered = new List<(long Section, long Sections, bool Final, bool Row)>();
+            var leaving = new List<(long Section, long Sections, bool Final, bool Tombstone, bool Row)>();
+            store.QuarantineSectionEntered = section => entered.Add((section, ContentCacheLock.Sections, Directory.Exists(Final("rx")), HasRow()));
+            store.QuarantineSectionLeaving = section => leaving.Add((section, ContentCacheLock.Sections, Directory.Exists(Final("rx")), HasTombstone(), HasRow()));
+
+            var result = await Acquire(store, "rx", digest);
+
+            Assert.That((result.State, result.Repaired), Is.EqualTo((ContentAcquisitionState.Acquired, true)), result.Reason);
+            Assert.That(entered.Count, Is.EqualTo(1), "隔離の区間に 1 回入る");
+            Assert.That(leaving.Count, Is.EqualTo(1), "隔離の 3 つの操作を終えた後、同じ区間の中で出る口を通る");
+            Assert.That((entered[0].Final, entered[0].Row), Is.EqualTo((true, true)), "入った時は entry と利用の行が在る");
+            Assert.That((leaving[0].Final, leaving[0].Tombstone, leaving[0].Row), Is.EqualTo((false, false, false)),
+                "出る前に rename・物理の削除・利用の行の削除を全て終えている");
+            Assert.That(leaving[0].Section, Is.EqualTo(entered[0].Section), "同じ区間の番号");
+            Assert.That(leaving[0].Sections, Is.EqualTo(entered[0].Sections), "間で lock を返して取り直さない");
         }
 
         // (iii) 長く続く無関係の読みの lease: 修理は上限で所有を返して Busy、entry は消えず、取得元から読まない。

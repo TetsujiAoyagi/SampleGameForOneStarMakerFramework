@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（判定 C は NO-GO（§7 の判定 C の判断）。誤った実装の patch 4 本で名指しの test が赤にならず、AC の test を足す差し戻し）
+- status: `C`（判定 C の差し戻しの修正を B が終えた（§6）。修正差分の確認を待つ）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
-- implementation head commit: `491fbe6a`
+- implementation head commit: この票を含む commit
 - A3 凍結記録: owner（root）が 2026-12-10 に凍結を承認した（会話の指示。対象は revision 1、この記録を含む commit。外部計画レビュー 3 巡（PR #260 のコメント）の後）。承認は I3 の保証の変更を含む: 予算を下げる変更（`SetBudget`）は既に在る予約を取り消さず、その予約は書き終えるまで新しい予算を超えうる（今は `SetBudget` と install が同じ transaction で直列なので起きない状態。外部計画レビュー 3 巡目の注記）。
 - risk: `high`（並行処理、lease の寿命と所有、cache の中の削除の規則、公開 API の追加）
 - owner: root（依頼者）
@@ -18,12 +18,12 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。head `491fbe6a` の判定 C の生の結果。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-evidence-guide.md`（判断担当が別 process の fetch で読み戻しを確かめた）。実行指示書は同じ置き場の `s43c5-judge-prep-guide.md`
 - C' blind bundle の取得案内・状態: 未生成（判定 C が NO-GO なので証拠の監査を起動しない）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（判定 C の NO-GO の差し戻し。B 適応）。HANDOFF の読む範囲は既定（§0〜§5 と、差し戻しなので §6〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
-  - 入力: §7「判定 C の判断」の阻害の指摘 1〜4 と、各指摘の patch（実行指示書の bundle の `patches/P11.patch`・`P23.patch`・`P28.patch`・`P46.patch` と `patch-table.md`。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-prep-guide.md`）。
-  - 次の作業: §2.7 の 11・23・28・46 行目の誤りを、その行の AC（AC4、AC9 か AC6、AC13）の test が赤にするように test を足す（観測に要る internal の口は A1-10 の範囲で足してよい）。各指摘の patch を当てた code で足した test が赤になること、外すと緑になることを確かめ（赤の確認）、T1 を流す。§2.7 の test の完全名の一覧に足した test を書く。§6 には足した test とそれが赤にする §2.7 の行を書き、§7 の判定 C の判断の文を写さない（証拠の監査の blind の入力を汚さない）。製品の欠陥が見つかれば B 適応で直して記録する。出口の後は、修正差分の確認（発見 C と独立レビュー）→ 判定 C（取り直しは `flow.md` の 4 点検で次の判断担当が決める。P26 の書き直しは判定 C の準備が行う）。
-  - 必要な権限: Unity の batch の process の起動（T1 と赤の確認、sandbox の外の非仮想化の `pwsh`）。
-  - 停止規則: AC の範囲の中で赤にできない行が在れば、新しい事実の分類で Phase A へ戻す（凍結条件を変えない）。test を足すために製品の責務・公開面・寿命の変更が要るなら Phase A へ戻す。
-  - 引き渡さないもの: 判定 C の結論・所見を独立レビューと証拠の監査の担当に渡さない（C' の packet は固定入力から作る。§7 の判定 C の判断を入れない）。
+  - 次の Phase・役割: 修正差分の確認。発見 C（修正差分）と独立レビュー（修正差分）を別の session で行う。動作確認の対象は無い（製品の挙動を変えていない。T3 の経路に触れない）。HANDOFF の読む範囲は既定（発見 C は §0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
+  - 入力: 修正差分 `491fbe6a..`（implementation head）の HANDOFF を除く差分。test 2 file と、`ContentCacheStore.Sweep.cs` の test の口 1 つ。§6 の「差し戻しの修正（判定 C の差し戻し）」。
+  - 次の作業: 足した test が §2.7 の 11・23・28・46 行目の誤りを答え分けるかを読む。口の追加が A1-10 の範囲かも読む。両方に阻害の指摘が無ければ判定 C へ進む。判定 C では、取り直しを `flow.md` の 4 点検で次の判断担当が決める。P26 の書き直しは判定 C の準備が行う。
+  - 必要な権限: なし（読むレビュー。contract-audit の実行）。
+  - 停止規則: 阻害の指摘が在れば B へ戻す。
+  - 引き渡さないもの: 判定 C の結論・所見と発見 C の所見を独立レビューと証拠の監査の担当に渡さない（C' の packet は固定入力から作る。§7 の判定 C の判断を入れない）。
   - 進行の条件（Phase B から全回帰ゲートまで共通）: 各担当は進行役が CLI の非対話の session で起こす。owner は応答できないので、確認を求めずに停止規則で決め、止まる時は理由を最終メッセージに書いて終える。他の担当を起こさない。担当は自分の worktree で commit までを行い、push と PR の状態ブロックの更新は進行役が行う。
   - 引き継ぐ commit: この票を含む commit（実値は起動の指示と PR の状態ブロックで渡す）。
 
@@ -273,16 +273,16 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 - AC1: `D`AC1_ObserversAndOtherInstallsProceedWhileAnInstallReadsOrHashes(TransportRead / ContentRead / StagingHash)
 - AC2: `D`AC2a_ZeroLimit_IsBusyAtOnce、`D`AC2b_WaitsUntilTheHolderCloses、`D`AC2c_LimitReached_IsBusy、`D`AC2d_CancelWhileWaitingForTheLock_IsCanceledNotBusy、`D`AC2e_LockFileUnopenable_IsLockUnavailableWithoutWaiting、`D`AC2f_CancelWhileWaitingForTheSameIdentity_LeavesNoReservation、`D`AC2g_ProductDefaultLimit_IsTenSeconds
 - AC3: `D`AC3_BudgetExactlyFits_IsInstalled、`D`AC3_LiveReservationIsCounted_AndNamedAsCapacityHolder(False / True)（True が先読み）、`D`AC3_LoweredBudget_KeepsTheReservation_AndCountsItForTheNextAdmission、`D`AC3_UnitSetCheck_CountsTheReservation、`D`AC3_JoinCredit_BudgetFits_JoinsTheTransferAndAcquires、`D`AC3_JoinCredit_OneByteShort_FailsWithoutEvicting、`D`AC3_JoinCredit_OtherDigest_GetsNoCredit
-- AC4: `D`AC4_SameRevision_SecondJoinsTheFirst(Publishes / SourceFails / Dies)
+- AC4: `D`AC4_SameRevision_SecondJoinsTheFirst(Publishes / SourceFails / Dies)、`D`AC4_FinalAppearsBeforeThePublication_IsNotReplaced（判定 C の差し戻しで足した）
 - AC5: `D`AC5_StagingIsKeptOrRemovedByLiveness(生存 Live / Dead / Undetermined × 記録 Valid / Missing / Corrupt × 片付け Sweep / Clear の 18 件)、`D`AC5_LeftoversWithoutLivenessAreRemoved、`OneStarMaker.Tests.BuildContent.Distribution.ContentStagingReservationTests.`（Liveness_IsJudgedByTheLivenessFileOnly、Census_GroupsByGuidName_AndReadsTheRecord、LiveReservationWithoutReadableRecord_MakesUsageUnknown、Abandon_RemovesStagingAndRecordThenClosesTheLivenessFile）
-- AC6: `D`AC6_FailureAtEachCut_LeavesNoReservation(AfterAdmission / RecordWrite / SourceRead / Hashing / AfterHash / Rename / Cancel)、`D`AC6_PublishLeaseRejected_WaitsAndPublishesTheSameStaging、`D`AC6_PublishLeaseRejectedUntilTheLimit_IsBusyAndNotPublished、`D`AC6_PublishLeaseWaitCanceled_IsCanceledAndLeavesNoReservation、`D`AC6_PublishLeaseWaitCanceledBeforeTheWait_IsCanceledAndLeavesNoReservation（この 2 件は C' の指摘 1 の修正で足した）、`D`AC6_RecordDeletionFailsAfterRename_StaysInstalledWithTheLease、`D`AC6_UsageRecordFailsAfterRename_StaysInstalledWithTheLease
+- AC6: `D`AC6_FailureAtEachCut_LeavesNoReservation(AfterAdmission / RecordWrite / SourceRead / Hashing / AfterHash / Rename / Cancel)、`D`AC6_PublishLeaseRejected_WaitsAndPublishesTheSameStaging、`D`AC6_PublishLeaseRejectedUntilTheLimit_IsBusyAndNotPublished、`D`AC6_PublishLeaseWaitCanceled_IsCanceledAndLeavesNoReservation、`D`AC6_PublishLeaseWaitCanceledBeforeTheWait_IsCanceledAndLeavesNoReservation（この 2 件は C' の指摘 1 の修正で足した）、`D`AC6_CancelAfterThePublication_IsAcquiredAndKeepsTheLease（判定 C の差し戻しで足した）、`D`AC6_RecordDeletionFailsAfterRename_StaysInstalledWithTheLease、`D`AC6_UsageRecordFailsAfterRename_StaysInstalledWithTheLease
 - AC7: `D`AC7_VerifiedStagingSurvivesClearAndSweep_AndPublishes、`D`AC7_StagingRewrittenBeforeTheHash_IsNotPublished
 - AC8: `D`AC8_FullHashOfAnInstalledEntry_IsOutsideTheLockUnderTheReadLease(Reuse / Arrival / Validate)
-- AC9: `D`AC9a_FirstUnitAcquiredNewly_IsLeasedWhileTheSecondPreReads、`D`AC9b_FirstUnitAlreadyInstalled_IsLeasedWhileTheSecondPreReads、`D`AC9_SecondUnitDoesNotSucceed_ReturnsEveryLease(Fails / Canceled)、`D`AC9_UsageRecordFailsAfterPublishing_TheUnitKeepsItsLease
+- AC9: `D`AC9a_FirstUnitAcquiredNewly_IsLeasedWhileTheSecondPreReads、`D`AC9b_FirstUnitAlreadyInstalled_IsLeasedWhileTheSecondPreReads、`D`AC9_SecondUnitDoesNotSucceed_ReturnsEveryLease(Fails / Canceled)、`D`AC9_UsageRecordFailsAfterPublishing_TheUnitKeepsItsLease、`D`AC9_CancelAfterTheLastPublication_IsAcquiredAndKeepsEveryLease（判定 C の差し戻しで足した）
 - AC10: `S`ContentAcquireLauncherTests.AC10_AcquiredEntryHeldUntilTheSelectionIsDeclared_(Written / RecordUnreadable / Throws)、`S`ContentAcquireLauncherTests.AC10_FailedAcquisition_HoldsNothingAndDoesNotRedeclare、`S`ContentUnitAcquireStepTests.AC10_UnitSetHeldUntilTheSelectionIsDeclared_(Written / RecordUnreadable / Throws)
 - AC11: `D`AC11_InspectDuringTheTransfer_ShowsTheReservationButNotTheEntry
 - AC12: `D`AC12_ReadLeaseThroughTheLongName_ProtectsAgainstEvictionThroughTheAlias、`D`AC12_LiveReservationThroughTheLongName_SurvivesTheSweepThroughTheAlias（別名の種類は test の出力に `8.3` か `subst` で出る。どちらも作れない環境は Inconclusive）
-- AC13: `D`AC13_VerifyHashingTheSecondEntry_LetsOthersProceed、`D`AC13_ClearBetweenEntries_LetsOthersProceed、`D`AC13i_ArrivalDuringTheRepair_JoinsTheRepairOwner、`D`AC13ii_RepairWaitsForTheArrivalLease_ThenTheArrivalJoins、`D`AC13iii_LongLivedLease_RepairGivesUpAtTheLimit、`D`AC13_RepairCapacity_FitsAfterQuarantine_IsRepairedWithoutEvictingOthers、`D`AC13_RepairCapacity_DoesNotFit_IsBudgetUnsatisfiedAndNotesTheQuarantine、`D`AC13_RepairRejudgementBranches(Valid / Absent / IdentityCollision / Undetermined)
+- AC13: `D`AC13_VerifyHashingTheSecondEntry_LetsOthersProceed、`D`AC13_ClearBetweenEntries_LetsOthersProceed、`D`AC13i_ArrivalDuringTheRepair_JoinsTheRepairOwner、`D`AC13ii_RepairWaitsForTheArrivalLease_ThenTheArrivalJoins、`D`AC13iii_LongLivedLease_RepairGivesUpAtTheLimit、`D`AC13_RepairCapacity_FitsAfterQuarantine_IsRepairedWithoutEvictingOthers、`D`AC13_RepairCapacity_DoesNotFit_IsBudgetUnsatisfiedAndNotesTheQuarantine、`D`AC13_RepairRejudgementBranches(Valid / Absent / IdentityCollision / Undetermined)、`D`AC13_RepairRejudgementHash_IsOutsideTheLock、`D`AC13_QuarantineRenameDeletionAndUsageRow_AreOneSection（この 2 件は判定 C の差し戻しで足した）
 - AC15: `D`AC15_AdmissionHooksAreInsideOneSection、`D`AC15_AsyncDelegatesAreRejectedBeforeTheSection
 
 ## 3. 責務マップ
@@ -469,6 +469,23 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
   - 赤の確認: 待ちの 1 行だけを `CancellationToken.None` に戻した code で `ContentCacheConcurrencyTests\.AC6_PublishLease` を流し、total 4・passed 2（既存の 2 件）・failed 2（新しい 2 件。どちらも `The read lease of ra could not be taken for publication within the wait limit.` の `Busy`）。scratchpad の `run-b7-red`。
   - T1（修正の後）: `OneStarMaker\.Tests\.BuildContent\.Distribution` で total 835・passed 835・failed 0・skipped 0、step `passed`・exit 0、compile error 0、強制停止なし（自然終了、約 23 分）。scratchpad の `run-b8-t1`（`watch-summary.json`）。filter を Distribution に絞った理由: 変えた製品の code は installer の公開の段の待ちの 1 行（と注記）で、その経路の test（公開・取消・取得の guard・blocking）は全て Distribution の namespace に在り、SampleGame の host と `ContentUnits` の test には公開の lease を拒んで待ちに入る case が無い。
   - 機械検査: `contract-audit` errors 0・warnings 0。編集した `.cs` は `#nullable enable` のまま。全 EditMode 回帰は流していない（全回帰ゲートで 1 回）。
+
+- **差し戻しの修正（判定 C の差し戻し、2026-12-11、`491fbe6a` からの差分）:** §2.7 の 4 行を赤にする AC の test を足した。製品の code の挙動は変えていない。足した口は test だけが使う 1 つで、製品の欠陥は見つからなかった。凍結条件は変えていない。新しい事実の分類も要らなかった。
+  - 足した test と、それが赤にする §2.7 の行:
+    - `D`AC4_FinalAppearsBeforeThePublication_IsNotReplaced → 「公開の段で final の存在を確かめずに rename する」。A を content の読みで止めた間に、同じ revision 名で digest の違う B が A に合流せず先に公開する。A を進めると、公開の段で final を見つけて identity の衝突（`InstallConflict`）で失敗する。final は B の receipt のまま検証を通り、A の staging と予約は残らない。
+    - `D`AC6_CancelAfterThePublication_IsAcquiredAndKeepsTheLease と `D`AC9_CancelAfterTheLastPublication_IsAcquiredAndKeepsEveryLease → 「公開の後の観測が取消を見て、成功した公開を `Canceled` にし lease を捨てる」。公開の区間の中（rename の後、`RecordDeleting` の口）で呼び手が取り消す。1 つの entry は `AcquireHeldAsync`、単位の組は 2 つ目の単位の公開で取り消す。結果が `Acquired` で、lease を持って返ることを見る。その間の `Evict(0)` は `DeferredBusy`、返した後は `Deleted`。
+    - `D`AC13_RepairRejudgementHash_IsOutsideTheLock → 「隔離の判定のやり直しを lock の中で行う」。削除の lease を取った後の final の全 hash（判定のやり直し）で止めた間に、上限 0 の `Inspect` が成功する。
+    - `D`AC13_QuarantineRenameDeletionAndUsageRow_AreOneSection → 「隔離の rename・利用の行の削除・物理の削除を別の区間に分ける」。隔離の区間に入る口（`QuarantineSectionEntered`）と、出る前の口（新しく足した `QuarantineSectionLeaving`）を見る。2 つの口は同じ区間の番号で、間に process の区間（`ContentCacheLock.Sections`）が増えない。入った時は entry と利用の行（`control/usage.json`）が在り、出る前には entry・tombstone・利用の行のどれも無い。
+  - 足した口: `ContentCacheStore.QuarantineSectionLeaving`（`ContentCacheStore.Sweep.cs`。`QuarantineHeldUnsafe` の中で、3 つの操作の後に区間の番号で呼ぶ。A1-10 の範囲の test の観測の口で、製品は設定しない）。
+  - head での確認: 足した 5 件だけの限定 run は total 5・passed 5、step `passed`・exit 0、compile error 0、自然終了（scratchpad の `run-b9-new`）。
+  - 赤の確認: 判定 C の準備が作った `P11`・`P23`・`P28`・`P46` を 1 本ずつ当てて流した。各 run の filter は、その patch に対して足した test だけ。4 本とも、足した test が全て Failed になった。
+    - P11: `Expected: InstallConflict But was: IoFailure`。
+    - P23: 2 件とも `Expected: Acquired But was: Canceled`。
+    - P28: 上限 0 の `Inspect` が `Content cache lock is held by another operation beyond the wait limit`。
+    - P46: 区間を出る前の口の回数が 0。
+    - どの run も compile error 0、強制停止なし。patch を外した後の差分は当てる前と同じだった。外した code（head）で緑であることは `run-b9-new` で確かめた。scratchpad の `run-b10-red-P11`・`-P23`・`-P28`・`-P46`。
+  - T1（修正の後）: `OneStarMaker\.Tests\.BuildContent\.Distribution` で流した。結果は total 840・passed 840・failed 0・skipped 0（前回の 835 に足した 5 件）。step `passed`・exit 0、compile error 0、強制停止なし（自然終了、約 23 分）。scratchpad の `run-b11-t1`。filter を Distribution に絞った理由: 製品の code の変更は test の口 1 つ（製品は設定しない）だけで、足した test も既存の口の利用者も全て Distribution の namespace に在る。
+  - 機械検査: `contract-audit` errors 0・warnings 0。編集した `.cs` は `#nullable enable` のまま。全 EditMode 回帰は流していない。
 
 ## 7. Phase C
 

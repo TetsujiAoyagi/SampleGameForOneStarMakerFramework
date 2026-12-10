@@ -362,6 +362,12 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         internal Action<long>? QuarantineSectionEntered { get; set; }
 
         /// <summary>
+        /// test だけが使う通知: 隔離の区間の中で、tombstone への rename・物理の削除・利用の行の削除を終えた後（区間を出る前）に、区間の番号で呼ぶ。
+        /// <see cref="QuarantineSectionEntered"/> と同じ区間の番号で呼ばれ、その間に区間が増えないことで、3 つの操作が 1 つの区間に在ることを test が見る。
+        /// </summary>
+        internal Action<long>? QuarantineSectionLeaving { get; set; }
+
+        /// <summary>
         /// 隔離の区間の中身（呼び手が削除の lease と transaction を持つ）: 削除の前の安全の確認、tombstone への rename、利用の行の削除、物理の削除を
         /// 1 つの区間で行う（区間の長さは 1 つの entry の物理の削除の長さ）。投げない。
         /// </summary>
@@ -377,6 +383,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 DeleteEntry(root, set, revision, digest);
                 // 隔離・明示の削除も、同じ transaction で利用の行を消す（取り直した entry に古い分類を渡さない）。
                 ForgetUsageRowUnsafe(set, revision);
+                QuarantineSectionLeaving?.Invoke(section);
                 return new ContentDeleteResult(ContentDeleteStatus.Deleted, revision, deletedReason, ContentCacheArea.Installed, set, relative);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ContentDeliveryException or ArgumentException)

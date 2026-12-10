@@ -563,6 +563,35 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That(Directory.GetFiles(StagingRoot, "*" + ContentStagingReservation.RecordSuffix), Is.Empty);
         }
 
+        // admission の時には無かった final が、公開の時に在る（同じ名前で digest の違う、合流しない install が先に公開した）。
+        // A の公開の段は final の存在を確かめて rename せず、再利用の判定で identity の衝突として失敗し、先の final を置き換えない（I4）。
+        [Test]
+        public async Task AC4_FinalAppearsBeforeThePublication_IsNotReplaced()
+        {
+            var digestA = Publish("ra", 40, 50);
+            var otherOrigin = _fixture.OriginRoot(2);
+            var digestB = Publish(otherOrigin, "ra", "other", 30);
+            Assert.That(digestB, Is.Not.EqualTo(digestA));
+            var sourceA = Source("ra");
+            var hold = sourceA.Hold("content/f1.bin");
+            var installA = Install(_fixture.Store(), "ra", digestA, sourceA);
+            await Reached(hold.Reached, installA, "A の content の読み");
+
+            // B は digest が違うので A に合流せず、admission の時に final が無いので自分で取って先に公開する。
+            var installB = await Install(new ContentCacheStore(_fixture.CacheRoot), "ra", digestB, Source("ra", otherOrigin));
+            Assert.That(installB.AlreadyInstalled, Is.False);
+
+            hold.Release();
+            var error = await Thrown<ContentDeliveryException>(installA);
+            Assert.That(error!.Code, Is.EqualTo(ContentDeliveryFailureCode.InstallConflict), "公開の段で final を見つけ、identity の衝突で失敗する: " + error.Message);
+            var receipt = JsonUtility.FromJson<ContentInstallReceipt>(File.ReadAllText(Path.Combine(Final("ra"), "receipt.json")));
+            Assert.That(receipt.manifestSha256, Is.EqualTo(digestB), "先に公開した final を置き換えない");
+            Assert.DoesNotThrow(() => Observer().ValidateInstalled(Final("ra"), digestB, OriginFixture.Set, "ra", OriginFixture.Target));
+            Assert.That(_fixture.Installed(), Is.EqualTo(new[] { OriginFixture.Set + "/ra" }));
+            Observer().Evict(long.MaxValue);
+            Assert.That(Directory.GetFileSystemEntries(StagingRoot), Is.Empty, "A の staging と予約は残らない");
+        }
+
         /// <summary>test が持つ予約（生存の file の handle を test が持つ。別の process の install を模す）。</summary>
         private (FileStream? Owner, string Guid) FakeReservation(string revision, string digest, long bytes, bool live, string? record = null,
             bool directory = true)
@@ -683,6 +712,31 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             var during = EvictAll(Observer());
             Assert.That(during.Where(x => x.Key == UnitOriginFixture.Identity("common")).Select(x => x.Status),
                 Is.EqualTo(new[] { ContentDeleteStatus.DeferredBusy }), Describe(during));
+        }
+
+        // 最後の単位の公開の区間の中（rename の後）で呼び手が取り消す。公開の後の観測は取消を見ないので、組は Acquired で、
+        // 全ての単位の lease を持って返る（取消で成功した公開を Canceled にし、lease を捨てない。I5）。
+        [Test]
+        public async Task AC9_CancelAfterTheLastPublication_IsAcquiredAndKeepsEveryLease()
+        {
+            var (index, gate) = UnitOrigin();
+            var store = _fixture.Store();
+            using var cancellation = new CancellationTokenSource();
+            var published = 0;
+            store.InstallHooks = new ContentInstallHooks { RecordDeleting = _ => { if (Interlocked.Increment(ref published) == Pair.Length) cancellation.Cancel(); } };
+            using (var acquisition = await AcquirePair(index, gate, store, token: cancellation.Token))
+            {
+                Assert.That(published, Is.EqualTo(Pair.Length), "両方の単位を公開し、最後の公開の区間の中で取り消した");
+                Assert.That(cancellation.IsCancellationRequested, Is.True);
+                Assert.That(acquisition.Result.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), acquisition.Result.Reason);
+                var during = EvictAll(Observer());
+                foreach (var unit in Pair)
+                    Assert.That(during.Where(x => x.Key == UnitOriginFixture.Identity(unit)).Select(x => x.Status),
+                        Is.EqualTo(new[] { ContentDeleteStatus.DeferredBusy }), unit + " は組の lease で守られる: " + Describe(during));
+            }
+            var after = EvictAll(Observer());
+            Assert.That(after.Where(x => x.Key == UnitOriginFixture.Identity("common")).Select(x => x.Status),
+                Is.EqualTo(new[] { ContentDeleteStatus.Deleted }), "lease を返した後は消せる: " + Describe(after));
         }
 
         // ─── AC12: path の別名（8.3 の短い名前か subst の drive）で開いた store の間でも保護が効く ───
