@@ -23,6 +23,7 @@
   - 必要な権限: Unity の Editor（compile の確かめ）と、起点 filter の Unity の test の実行（`pwsh tools/run-tests.ps1 -Filter ...`。`AGENTS.md` の Unity Editor の運用と Harness README の停止規則に従う）。
   - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たれば止めて Phase A へ戻す。設計の判断を増やさない（`phases-and-handoff.md` の「新しい事実の分類」）。13 章の契約は実装と一緒に A1-12 の範囲だけ書き換える。
   - 引き渡さないもの: なし。
+  - 進行の条件（Phase B から全回帰ゲートまで共通）: 各担当は進行役が CLI の非対話の session で起こす。owner は応答できないので、確認を求めずに停止規則で決め、止まる時は理由を最終メッセージに書いて終える。他の担当を起こさない。担当は自分の worktree で commit までを行い、push と PR の状態ブロックの更新は進行役が行う。
   - 引き継ぐ commit: この票を含む commit（実値は起動の指示と PR の状態ブロックで渡す）。
 
 ## 1. 目的と対象外
