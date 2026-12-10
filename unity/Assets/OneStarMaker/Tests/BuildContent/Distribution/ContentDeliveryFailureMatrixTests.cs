@@ -40,6 +40,8 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             try
             {
                 var store = new ContentCacheStore(root);
+                // 待ちの上限 0 で今の期待（即座に Busy）を保つ。上限まで待つ形は ContentCacheConcurrencyTests の AC2。
+                using (ContentCacheTestWaiting.NoWait())
                 using (store.AcquireTransaction())
                 {
                     var error = Assert.Throws<ContentDeliveryException>(() => store.Inspect());

@@ -302,6 +302,8 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             OriginFixture.WriteHead(root, "r1");
             var store = _fixture.Store();
             ContentAcquisitionResult result;
+            // 待ちの上限 0 で「待っても取れない」を即座に作る。
+            using (ContentCacheTestWaiting.NoWait())
             using (store.AcquireTransaction())
                 result = await ContentAcquisition.AcquireAsync(_fixture.Request(), new[] { OriginFixture.Accept(OriginFixture.Create(kind, "o1", root)) },
                     store, CancellationToken.None);

@@ -128,6 +128,8 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Publish();
             FileStream? held = null;
             var calls = 0;
+            // 待ちの上限 0 で「待っても取れない」を即座に作る。
+            using var noWait = ContentCacheTestWaiting.NoWait();
             try
             {
                 var result = await Acquire(Origin(), new[] { "boot" }, afterIndexSaved: () =>

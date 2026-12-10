@@ -55,9 +55,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// <summary>
         /// 容量が足りない確保の後も残る正常な entry と、残る理由（今回の対象と保護の列 → 根 → それ以外は消せなかった・消さなかった候補）。
         /// <paramref name="rootsUnreadable"/> が真なら、根の記録が読めないので全ての entry を根として守った。
+        /// 書き込み中の転送の予約（<paramref name="reservations"/>）は <see cref="ContentCapacityHolderKind.Reserved"/> で末尾に足す。
         /// </summary>
         internal static ContentCapacityHolder[] Holders(IReadOnlyList<ContentCacheEntry> entries, ISet<string> pins, bool rootsUnreadable,
-            IReadOnlyList<ContentDeleteResult> results)
+            IReadOnlyList<ContentDeleteResult> results, IEnumerable<ContentReservationRecord>? reservations = null)
         {
             var deleted = new HashSet<string>(results.Where(x => x.Status == ContentDeleteStatus.Deleted && x.Area == ContentCacheArea.Installed)
                 .Select(x => x.ContentSet + "\n" + x.Key), StringComparer.Ordinal);
@@ -68,6 +69,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     : x.RootOwners.Count != 0 || rootsUnreadable ? ContentCapacityHolderKind.Root
                     : ContentCapacityHolderKind.NotReclaimed,
                     x.ContentSet, x.Revision, x.Bytes, x.RootOwners))
+                .Concat((reservations ?? Array.Empty<ContentReservationRecord>()).Select(x => new ContentCapacityHolder(
+                    ContentCapacityHolderKind.Reserved, x.contentSet, x.revision, x.bytes, Array.Empty<string>(), x.Speculative)))
                 .ToArray();
         }
     }

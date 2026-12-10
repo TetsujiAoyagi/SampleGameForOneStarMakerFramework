@@ -148,6 +148,49 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public bool ReadManifest { get; }
     }
 
+    /// <summary>
+    /// 取得の結果と、取得が検証した entry の読みの lease の保持（<see cref="ContentAcquisition.AcquireHeldAsync"/>・
+    /// <see cref="ContentUnitAcquisition.AcquireHeldAsync"/>）。保持の間、どの process の追い出し・隔離・<see cref="ContentCacheStore.Clear"/> も
+    /// その entry を消さない。成功でない結果は何も持たない。
+    /// <para>
+    /// 返却の責任は呼び手にある: host は取得の結果を使い終えた時（選択の根の宣言の呼び出しが返った後、その状態に依らず）に
+    /// <see cref="Dispose"/> する。宣言まで運ぶ間に取消・例外・停止で終わる経路でも返す。<see cref="Dispose"/> は何度呼んでもよく、
+    /// どの thread から呼んでもよい。
+    /// </para>
+    /// </summary>
+    public sealed class ContentHeld<T> : IDisposable where T : class
+    {
+        private IReadOnlyList<IDisposable>? _leases;
+
+        internal ContentHeld(T result, IReadOnlyList<IDisposable> leases)
+        {
+            Result = result ?? throw new ArgumentNullException(nameof(result));
+            _leases = leases ?? throw new ArgumentNullException(nameof(leases));
+        }
+
+        public T Result { get; }
+
+        /// <summary>まだ返していない lease を持つか。</summary>
+        public bool IsHolding => System.Threading.Volatile.Read(ref _leases) is { Count: > 0 };
+
+        /// <summary>lease を別の持ち主へ移す（以後この保持の Dispose は返さない）。</summary>
+        internal IReadOnlyList<IDisposable> TakeLeases()
+            => System.Threading.Interlocked.Exchange(ref _leases, null) ?? Array.Empty<IDisposable>();
+
+        public void Dispose()
+        {
+            var leases = System.Threading.Interlocked.Exchange(ref _leases, null);
+            if (leases == null) return;
+            Exception? failure = null;
+            for (var i = leases.Count - 1; i >= 0; i--)
+            {
+                try { leases[i].Dispose(); }
+                catch (Exception ex) { failure ??= ex; }
+            }
+            if (failure != null) throw failure;
+        }
+    }
+
     public sealed class ContentAcquisitionResult
     {
         internal ContentAcquisitionResult(ContentAcquisitionState state, string reason, ContentInstallResult? install, string? revision,

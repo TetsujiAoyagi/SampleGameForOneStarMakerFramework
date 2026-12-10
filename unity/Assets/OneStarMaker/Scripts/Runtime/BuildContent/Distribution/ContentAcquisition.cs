@@ -34,8 +34,13 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
     /// </para>
     /// <para>
     /// どの thread から呼んでもよい（Unity の main thread を要らない）。取得元の呼び出しは thread pool の上で行い
-    /// （<see cref="ContentOriginCallScope"/>）、呼び手の取消で待たずに打ち切る。同じ cache root に同時に 2 つ呼ぶと、後の方は cache の lock で
-    /// 到着点の側の失敗になる（合流はしない）。
+    /// （<see cref="ContentOriginCallScope"/>）、呼び手の取消で待たずに打ち切る。同じ cache root に同時に 2 つ呼んでもよい: cache の lock は短い区間
+    /// だけ握られ、取る側は上限まで待つ。同じ revision の 2 つの取得は合流し（後の方は先の公開を待って自分で全 hash する）、取得元から読むのは 1 回。
+    /// </para>
+    /// <para>
+    /// 取得が検証した entry（到着点の判定、再利用の判定、公開のどれでも）は、取得の間、revision の読みの lease で守られる。公開の口
+    /// （<see cref="AcquireAsync(ContentAcquisitionRequest, IReadOnlyList{ContentAcquisitionOrigin}, ContentCacheStore, CancellationToken)"/>）は
+    /// 結果を返す前に lease を返す。host が取得の結果を根の宣言まで守るには <see cref="AcquireHeldAsync"/> を使う。
     /// </para>
     /// </summary>
     public static class ContentAcquisition
@@ -60,15 +65,39 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken,
             IProgress<ContentAcquisitionProgress>? progress, ContentAcquisitionHooks? hooks)
         {
+            // 結果を返す前に lease を返す（今の寿命）。
+            using var held = await AcquireLeasedAsync(request, origins, store, cancellationToken, progress, hooks);
+            return held.Result;
+        }
+
+        /// <summary>
+        /// 取得して、成功（<see cref="ContentAcquisitionState.Acquired"/>・<see cref="ContentAcquisitionState.AlreadyInstalled"/>）なら検証した entry の
+        /// 読みの lease を保持に持たせて返す。保持を <see cref="IDisposable.Dispose"/> するまで、どの process の追い出し・隔離・<see cref="ContentCacheStore.Clear"/>
+        /// もその entry を消さない。成功でない結果は lease を持たない（空の保持）。host は根の宣言の後に保持を返す。
+        /// </summary>
+        public static Task<ContentHeld<ContentAcquisitionResult>> AcquireHeldAsync(ContentAcquisitionRequest request,
+            IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken,
+            IProgress<ContentAcquisitionProgress>? progress = null)
+            => AcquireLeasedAsync(request, origins, store, cancellationToken, progress, null);
+
+        internal static async Task<ContentHeld<ContentAcquisitionResult>> AcquireLeasedAsync(ContentAcquisitionRequest request,
+            IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken,
+            IProgress<ContentAcquisitionProgress>? progress, ContentAcquisitionHooks? hooks)
+        {
             if (request == null) throw new ArgumentNullException(nameof(request));
             if (origins == null || origins.Any(x => x == null)) throw new ArgumentNullException(nameof(origins));
             if (store == null) throw new ArgumentNullException(nameof(store));
             var run = new Run(request, origins, store, hooks, progress, cancellationToken);
-            try { return await run.ExecuteAsync(cancellationToken); }
+            try { return run.Hand(await run.ExecuteAsync(cancellationToken)); }
             catch (OperationCanceledException) when (cancellationToken.IsCancellationRequested)
             {
-                // installer は取消を受けて staging を片付け、lock を離してから投げている。ここでは待つものが無い。
-                return run.Finish(ContentAcquisitionState.Canceled, "Canceled by the caller.");
+                // installer は取消を受けて staging と予約を片付けてから投げている。ここでは待つものが無い。
+                return run.Hand(run.Finish(ContentAcquisitionState.Canceled, "Canceled by the caller."));
+            }
+            catch
+            {
+                run.ReleaseLease();
+                throw;
             }
         }
 
@@ -94,6 +123,25 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             private ContentDigestAuthority? _authority;
             private bool _repaired;
             private IReadOnlyList<ContentCapacityHolder> _capacityHolders = Array.Empty<ContentCapacityHolder>();
+            // 検証した entry の読みの lease（到着点の判定・再利用・公開のどれか）。成功の結果だけが呼び手へ渡し、それ以外は返す。
+            private IDisposable? _lease;
+
+            private void Keep(IDisposable? lease)
+            {
+                var previous = Interlocked.Exchange(ref _lease, lease);
+                previous?.Dispose();
+            }
+
+            internal void ReleaseLease() => Keep(null);
+
+            internal ContentHeld<ContentAcquisitionResult> Hand(ContentAcquisitionResult result)
+            {
+                var lease = Interlocked.Exchange(ref _lease, null);
+                if (result.State is ContentAcquisitionState.Acquired or ContentAcquisitionState.AlreadyInstalled && lease != null)
+                    return new ContentHeld<ContentAcquisitionResult>(result, new[] { lease });
+                lease?.Dispose();
+                return new ContentHeld<ContentAcquisitionResult>(result, Array.Empty<IDisposable>());
+            }
 
             internal Run(ContentAcquisitionRequest request, IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store,
                 ContentAcquisitionHooks? hooks, IProgress<ContentAcquisitionProgress>? progress, CancellationToken caller)
@@ -161,7 +209,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
                 // ─── 段 2: 到着点を見る ───
                 token.ThrowIfCancellationRequested();
-                var arrival = ObserveArrival(recordBefore: true);
+                var arrival = await ObserveArrivalAsync(recordBefore: true, token);
                 var decision = ContentAcquisitionRules.ForArrival(arrival.Observation, _request.Intent);
                 if (decision.Action == ContentAcquisitionAction.End) return Finish(decision.State, arrival.Reason, arrival.Install, usageRecord: NoteArrival(arrival));
 
@@ -210,7 +258,12 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
                     _installerCalled = true;
                     ContentInstallResult installed;
-                    try { installed = await new ContentInstaller(_store).InstallAsync(installRequest, guard, token); }
+                    try
+                    {
+                        var leased = await new ContentInstaller(_store).InstallLeasedAsync(installRequest, guard, token);
+                        installed = leased.Result;
+                        Keep(leased.TakeLease());
+                    }
                     catch (OperationCanceledException ex) when (token.IsCancellationRequested)
                     {
                         CollectStagingDiagnostics(ex);
@@ -230,7 +283,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         if (decision.Action == ContentAcquisitionAction.ReapplyArrival)
                         {
                             Attempt(ContentAcquisitionStage.Fetch, origin, "ArrivedMeanwhile", failure, guard.ManifestRead);
-                            var again = ObserveArrival(recordBefore: false);
+                            var again = await ObserveArrivalAsync(recordBefore: false, token);
                             var final = ContentAcquisitionRules.ForArrival(again.Observation, _request.Intent);
                             // 読み直しの間に消えた時は、帰属を確かめられないので到着点の側の失敗にする。
                             return final.Action == ContentAcquisitionAction.End
@@ -282,9 +335,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     : ContentUsageRecordOutcome.None;
 
             // 到着点の観測。判定は store の 1 か所（登録の前の検証と同じ ClassifyInstalledUnsafe）で、観測は隔離しない
-            // （観測と隔離の間の lock の無い窓で判定を使わない。隔離は installer が transaction の中で判定し直してから行う）。
+            // （隔離は installer が修理の所有と削除の lease の中で判定し直してから行う）。全 hash は cache の lock の外で、読みの lease の中で行い、
+            // 正常なら lease を持ったまま取得の結果へ渡す（到着点で既に在ると判定した entry も、取得の後まで守る）。
+            // 読みの lease が修理の削除で拒まれた時は、修理の予約に合流して観測し直す（JudgeLeasedAsync）。
             // Inspect は観測の前後の差（RemovedInstalls）のためだけに読む。別の entry の壊れや測れない部分木では投げない。
-            private Arrival ObserveArrival(bool recordBefore)
+            private async Task<Arrival> ObserveArrivalAsync(bool recordBefore, CancellationToken token)
             {
                 ContentCacheSnapshot snapshot;
                 try { snapshot = _store.Inspect(); }
@@ -295,16 +350,18 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 if (recordBefore) _before = snapshot;
                 var root = _store.RevisionRoot(_request.ContentSet, _revision!);
                 // installer の再利用の経路と同じく path で見る（Windows では大小文字だけが違う directory も在ると読む）。
-                if (!Directory.Exists(root)) return new Arrival(ContentArrivalObservation.Absent, string.Empty, null);
-                ContentEntryJudgement judgement;
-                try { judgement = _store.JudgeInstalled(_request.ContentSet, _revision!, _digest!); }
+                ContentEntryJudgement? judgement;
+                IDisposable? lease;
+                try { (judgement, lease) = await _store.JudgeLeasedAsync(_request.ContentSet, _revision!, _digest!, token); }
                 catch (ContentDeliveryException ex)
                 {
                     return new Arrival(ContentArrivalObservation.CacheUnreadable, "The content cache cannot be read: " + ex.Message, null);
                 }
+                if (judgement == null) return new Arrival(ContentArrivalObservation.Absent, string.Empty, null);
                 switch (judgement.Verdict)
                 {
                     case ContentCacheVerdict.Valid:
+                        Keep(lease);
                         return new Arrival(ContentArrivalObservation.SameDigestVerified, "The target is already installed and was re-verified.",
                             new ContentInstallResult(root, Path.Combine(root, "content"), judgement.Manifest!, true), judgement.Receipt!.installedUtc);
                     case ContentCacheVerdict.IdentityCollision:
@@ -366,6 +423,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             internal ContentAcquisitionResult Finish(ContentAcquisitionState state, string reason, ContentInstallResult? install = null,
                 string? bytesOriginId = null, ContentUsageRecordOutcome usageRecord = ContentUsageRecordOutcome.None)
             {
+                // 公開・到着点の後のこの観測は取消を見ない（成功した公開を Canceled にせず、lease を捨てない）。
                 // 取得元の後片付けを結果を作る前に済ませ、その失敗を診断に入れる（返した結果を後から変えない。遅れた分は入らない）。
                 // 破棄の待ちは呼び手の取消で打ち切る（塞いだ破棄で結果を返せなくならない）。
                 _guard?.Dispose();
