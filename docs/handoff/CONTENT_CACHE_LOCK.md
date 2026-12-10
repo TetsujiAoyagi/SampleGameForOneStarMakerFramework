@@ -572,7 +572,7 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 完了（2 巡。1 巡目の阻害の指摘 1 件は B の修正で閉じた。未解決の阻害の指摘なし）、証拠の監査 未実施
+- 状態（工程ごと）: 独立レビュー 完了（3 巡。1 巡目の阻害の指摘 1 件は B の修正で閉じた。未解決の阻害の指摘なし）、証拠の監査 未実施
 - 独立レビュー 1 巡目（2026-12-11、対象 implementation head `175ec058`）:
   - 担当・独立性: Codex CLI（gpt-5.6-luna、reasoning effort high、`--sandbox workspace-write`）。B・発見 C（どちらも Anthropic）と別系列。新しい session。入力は進行役が worktree の外に作った blind の packet だけ（凍結した revision 1 の HANDOFF（`b9340ba0`）、`3b25c546` の §6 と §2.7、HANDOFF を除く `86dd4cb0..175ec058` の完全 diff、head の関係する code・test・13 章・`AGENTS.md`、T1 の run の記録、規則）。発見 C の所見・PR・git の履歴は渡していない。test は実行していない。全文は PR のコメント。
   - **阻害の指摘 1: 公開の段の lease の待ちが取消を見ない。** 違反: 凍結した A1-1 (c)（読みの lease が取れない時は「lock の外で A1-3 の上限まで取消を見て待ち」）、AC6 の取消の切れ目、I6。証拠: `ContentInstaller.cs:429-461`（`Publish(..., CancellationToken.None)`、`PauseAsync(CancellationToken.None)`）、§6 の B の記録。順序: 新しい identity の install が転送と全 hash を終える → 同じ revision 名の削除の lease が公開の段の読みの lease を拒む → 呼び手が取り消す → 待ちは取消を見ず、lease が上限内に返れば公開して `Installed`、返らなければ `Busy`（`Canceled` で片付けない）。
@@ -582,6 +582,10 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
   - 担当・独立性: 1 巡目と同じ設定（Codex CLI、gpt-5.6-luna、effort high）の新しい session。入力は 1 巡目の packet に、1 巡目の所見の全文、B の決定記録 v1（§6 の「差し戻しの修正（C' の指摘 1）」の写し）、修正差分、`491fbe6a` の Distribution の code・test と 13 章を足した物。発見 C の所見は渡していない。test は実行していない。全文は PR のコメント。
   - 結果: 指摘 1 は閉じた（`ContentInstaller.cs:456-475` の待ちが取消を見て既存の片付けへ入る。足した 2 件の test は取消を見ない実装を偽の時計で `Busy` にして赤にする。待たない公開の取消は今どおり見ない）。新しい阻害の指摘なし。後続の入力: 証拠の監査で足した 2 件の test の固定 head の実行結果を見ること。
   - 突き合わせ（進行役）: 発見 C の修正差分の確認（§7）も阻害の指摘なし。両方に未解決の阻害の指摘が無いので、判定 C へ進む。GO 候補 head は `491fbe6a`。
+- 独立レビュー 3 巡目（2026-12-11、修正差分 `491fbe6a..37bd6550`、判定 C の差し戻しの test の追加）:
+  - 担当・独立性: 前の巡と同じ設定（Codex CLI、gpt-5.6-luna、effort high）の新しい session。入力は前の packet に、修正差分、§6 の「差し戻しの修正（判定 C の差し戻し）」の写し、`37bd6550` の §2.7 と Distribution の code・test を足した物。発見 C・判定 C の所見は渡していない。test は実行していない。全文は PR のコメント。
+  - 結果: 新しい阻害の指摘なし。足した 5 件の test は §2.7 の名指しの 4 行の誤りを赤にし、正しい実装で緑と読める。足した口 `QuarantineSectionLeaving` は A1-10 の範囲で、製品の挙動を変えない。
+  - 突き合わせ（進行役）: 発見 C の修正差分の確認（§7）も阻害の指摘なし。判定 C（取り直し）へ進む。GO 候補 head は `37bd6550`。
 
 ## 9. Phase D
 
