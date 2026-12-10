@@ -144,8 +144,12 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         // ─── 予算だけを読む口（HANDOFF S4-3c-4 の AC6） ───
 
         // 記録が無い・壊れた（確定した破損）・別の版・読めない（判定できない）・正常の全てで、Inspect の予算と同じ値（正常だけが値、他は null）。
+        // 確定した破損は、JSON として読めない記録に加えて、値を持つ記録（bytes が 0、版が 1 未満）も置く。値を持たない記録だけでは、
+        // 確定した破損の記録の値を返す誤った実装も null を返して通ってしまう。
         [TestCase("absent", null)]
         [TestCase("broken", null)]
+        [TestCase("brokenZeroBytes", null)]
+        [TestCase("brokenVersionZero", null)]
         [TestCase("foreign", null)]
         [TestCase("unreadable", null)]
         [TestCase("valid", 4321L)]
@@ -156,6 +160,8 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             switch (state)
             {
                 case "broken": C.Write(path, "{ broken"); break;
+                case "brokenZeroBytes": C.Write(path, "{\"version\":1,\"bytes\":0}"); break;
+                case "brokenVersionZero": C.Write(path, "{\"version\":0,\"bytes\":5}"); break;
                 case "foreign": C.Write(path, "{\"version\":2,\"bytes\":5}"); break;
                 case "unreadable":
                     Assert.That(_c.Store().SetBudget(5), Is.EqualTo(ContentRootWriteStatus.Written));
