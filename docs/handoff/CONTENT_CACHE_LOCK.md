@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C は GO（§7 の判定 C の判断（取り直し）。head `37bd6550`）。次は証拠の監査（C' の後半）。全回帰ゲートは未実施）
+- status: `C`（判定 C は GO、証拠の監査は PASS（§7・§8）。次は全回帰ゲート（最終の head））
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
 - implementation head commit: `37bd6550`
@@ -18,12 +18,11 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の生の結果は 2 つの bundle に分かれる。(1) head `37bd6550` の取り直し（限定 run 1、patch の run 29）: 取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-evidence-2-guide.md`（判断担当（取り直し）が別 process の fetch で読み戻しを確かめた）。(2) head `491fbe6a` の前の run（再利用した patch の run 23 本と T3 `c-t3-1` を含む）: 同じ置き場の `s43c5-judge-evidence-guide.md`。実行指示書は同じ置き場の `s43c5-judge-prep-guide.md`（前）と `s43c5-judge-prep-2-guide.md`（取り直し。再利用の扱いの表 `reuse-table.md` を含む）。どの bundle も判定の結論・所見を含まない
 - C' blind bundle の取得案内・状態: 未生成（証拠の監査の packet は進行役が固定入力から作る。引継ぎ票）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C' の証拠の監査（後半）。判定 C は GO（§7）。証拠の監査の担当は HANDOFF を読まない（所定の blind 入力だけ）。packet を作る進行役は §0、§7 の「判定 C の準備（取り直し）」の扱いの表と `D`、§8 を読む。
-  - 入力（blind。進行役が固定入力から作る）: 凍結した revision 1 の HANDOFF（`b9340ba0`）、所見を含まない Phase B の実装結果（§6。発見 C・判定 C の所見を除く）、HANDOFF を除く `86dd4cb0..37bd6550` の完全 diff と T0・T1 の結果、C' 用決定記録（独立レビュー 1 巡目の指摘 1 への決定 v1。§8）、判定 C の evidence bundle の 2 つ（§0 の (1)(2)）と実行指示書の 2 つ（patch の言明・filter・期待する名前・`reuse-table.md`）、再利用の扱いの表と `D`（`flow.md` の「記録の形」のとおり事実の記録として渡す。§7 の判定 C の準備（取り直し）の表と `D` の段落だけを写し、判定 C の判断の節・`c-judge-decision*.md` は渡さない）。
-  - 次の作業: 証拠の監査の担当は、証拠が §2.2・§2.3・§2.7・§5 の凍結条件を満たすか（限定 run の 95 件、patch の run 52 本（取り直し 29 + 再利用 23）の名指しの test の赤、T3 の観測、再利用の点検）を確かめ、PASS / 阻害の指摘を返す。進行役は監査の後に判定 C と証拠の監査の所見を突き合わせ、全回帰ゲート（§5 の実行条件、最終の head）へ進める。
-  - 必要な権限: Artifact Storage の通常操作（fetch）。Unity の run は要らない（全回帰ゲートで sandbox 外の承認済み経路）。
-  - 停止規則: 証拠の監査が凍結条件または常時契約への違反根拠を伴う阻害の指摘を出せば、判定 C と突き合わせて B へ戻す（`flow.md` の取り直しの範囲）。指摘が無ければ突き合わせの後に全回帰ゲートへ進む。
-  - 引き渡さないもの: 判定 C の結論・所見（§7 の判定 C の判断の 2 つの節、`osm-lock-evidence/c-judge-decision.md`・`c-judge-decision-2.md`）と発見 C の所見を証拠の監査に渡さない。PR のコメントを packet に混ぜない。
+  - 次の Phase・役割: 全回帰ゲート（Phase C の最終段）の実行担当。検証の側の新しい session（実装の session は流さない）。HANDOFF の読む範囲は §0、§5 の「全回帰ゲートの実行条件」、§7 の「全回帰ゲート」。§1.4 と §5.1 は経緯で、読まなくてよい。
+  - 次の作業: 引き継ぐ commit（implementation head `37bd6550` からの差分は HANDOFF だけ）で、空 filter の `pwsh tools/run-tests.ps1` を 1 回流す（`-WithGraphics` は付けない。§5）。起動と停止は `phase-c.md` の判定 C と同じ規則と Harness README の停止規則に従う。合否は `flow.md` の「全回帰ゲート」で読む: 今回の invocation の `step.json` が `status=passed`・`exitCode=0`、または `failed` の理由（`failure`）が描画を要する test の Inconclusive だけ（§5 で凍結）。XML の件数（1 件以上、failed 0）と root の result を照合する。XML の完成の後の既知の終了 stall で止めた run は、`flow.md` の例外の条件（`stall-note.json`・見張りの summary の `stopConfirmed`・`runnerExitedAfterStop`）を全部満たす時だけ通過と読む。test の failed は `flow.md` の「既知の失敗の受容」の条件で読む（受容の対象は content build の `Directory.Move` の access denied だけで、差分の中の失敗や新しい種類には広げない）。§7 の全回帰ゲートの欄に、流した head、コマンド、step の `status`・`exitCode`、XML の件数（total / passed / failed / skipped / inconclusive）と root の result、受容した失敗と結んだ既知の課題、所要時間を書き、状態を `通過（<SHA>）` か不成立にする。XML・log・`step.json`・停止の原記録は Evidence として保存し（`review-evidence.md`）、取得案内の所在を §7 に書く（判定 C の bundle と C' の bundle には入れない）。製品の code と test は変えない。
+  - 必要な権限: Unity の batch の process の起動（`AGENTS.md` の Unity Editor の運用と Harness README の停止規則）、Artifact Storage の通常操作。
+  - 停止規則: 受容できない失敗は不成立として記録し、原因を調べずに止める（B へ戻すのは進行役）。通過でも不成立でも、Phase D（マージ判断と harvest）はしない。
+  - 引き渡さないもの: なし。
   - 進行の条件（Phase B から全回帰ゲートまで共通）: 各担当は進行役が CLI の非対話の session で起こす。owner は応答できないので、確認を求めずに停止規則で決め、止まる時は理由を最終メッセージに書いて終える。他の担当を起こさない。担当は自分の worktree で commit までを行い、push と PR の状態ブロックの更新は進行役が行う。
   - 引き継ぐ commit: この票を含む commit（実値は起動の指示と PR の状態ブロックで渡す）。
 
@@ -669,7 +668,7 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 完了（3 巡。1 巡目の阻害の指摘 1 件は B の修正で閉じた。未解決の阻害の指摘なし）、証拠の監査 未実施
+- 状態（工程ごと）: 独立レビュー 完了（3 巡。1 巡目の阻害の指摘 1 件は B の修正で閉じた。未解決の阻害の指摘なし）、証拠の監査 完了（PASS）
 - 独立レビュー 1 巡目（2026-12-11、対象 implementation head `175ec058`）:
   - 担当・独立性: Codex CLI（gpt-5.6-luna、reasoning effort high、`--sandbox workspace-write`）。B・発見 C（どちらも Anthropic）と別系列。新しい session。入力は進行役が worktree の外に作った blind の packet だけ（凍結した revision 1 の HANDOFF（`b9340ba0`）、`3b25c546` の §6 と §2.7、HANDOFF を除く `86dd4cb0..175ec058` の完全 diff、head の関係する code・test・13 章・`AGENTS.md`、T1 の run の記録、規則）。発見 C の所見・PR・git の履歴は渡していない。test は実行していない。全文は PR のコメント。
   - **阻害の指摘 1: 公開の段の lease の待ちが取消を見ない。** 違反: 凍結した A1-1 (c)（読みの lease が取れない時は「lock の外で A1-3 の上限まで取消を見て待ち」）、AC6 の取消の切れ目、I6。証拠: `ContentInstaller.cs:429-461`（`Publish(..., CancellationToken.None)`、`PauseAsync(CancellationToken.None)`）、§6 の B の記録。順序: 新しい identity の install が転送と全 hash を終える → 同じ revision 名の削除の lease が公開の段の読みの lease を拒む → 呼び手が取り消す → 待ちは取消を見ず、lease が上限内に返れば公開して `Installed`、返らなければ `Busy`（`Canceled` で片付けない）。
@@ -683,6 +682,11 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
   - 担当・独立性: 前の巡と同じ設定（Codex CLI、gpt-5.6-luna、effort high）の新しい session。入力は前の packet に、修正差分、§6 の「差し戻しの修正（判定 C の差し戻し）」の写し、`37bd6550` の §2.7 と Distribution の code・test を足した物。発見 C・判定 C の所見は渡していない。test は実行していない。全文は PR のコメント。
   - 結果: 新しい阻害の指摘なし。足した 5 件の test は §2.7 の名指しの 4 行の誤りを赤にし、正しい実装で緑と読める。足した口 `QuarantineSectionLeaving` は A1-10 の範囲で、製品の挙動を変えない。
   - 突き合わせ（進行役）: 発見 C の修正差分の確認（§7）も阻害の指摘なし。判定 C（取り直し）へ進む。GO 候補 head は `37bd6550`。
+- 証拠の監査（2026-12-11、対象 implementation head `37bd6550`）:
+  - 担当・独立性: Codex CLI（gpt-5.6-luna、reasoning effort high、`--sandbox workspace-write`）の新しい session。B・判定 C（どちらも Anthropic）に関与していない別系列。独立レビューと同じ系列。入力は進行役が worktree の外に作った blind の packet だけ: 凍結した revision 1 の HANDOFF（`b9340ba0`）、`37bd6550` の §6 と §2.7、HANDOFF を除く `86dd4cb0..37bd6550` の完全 diff と関係する code、B の T0・T1 の run の記録 4 つ、C' 用決定記録 v1、判定 C の evidence bundle 2 つと実行指示書 2 つ（進行役が別 process の fetch で取り、`status passed` を確かめた。bundle の file は加工せず、zip は別の directory に展開した写しを渡した）、§7 の「判定 C の準備（取り直し）」の再利用の表と `D`（事実の記録）。判定 C の判断の節・評価の詳細（`c-judge-decision*.md`）・PR は渡していない。test は再実行していない。全文は PR のコメント。
+  - 結果: **PASS。阻害の指摘なし。** 限定 run（`37bd6550`）は 95/95 `Passed`、step `passed`・exit 0、自然終了。§2.7 の 52 行は減っておらず（取り直し 29・再利用 23）、取り直しの 29 本は当てて外した後の tree が `37bd6550` と同じ、compile error・Inconclusive 0、名指しの test の赤の message が言明の誤りを指す。再利用の 23 本は `D` と表の理由が経路に届かない事を示す。T3 の正常・死の case の record は §5 の観測どおりで、2 つ目の process を `unity/` の写しから起こした経路は観測値を変えていない。P44 は XML の完成の後の既知の終了 stall で止めた run で、名指しの test の赤は止める前の XML に在る（自然終了の証拠としては扱わない）。
+  - 後続の入力: P44 は自然終了を示さない事。T3 は同じ checkout の 2 process ではなく写しの経路である事。
+- 判定 C と証拠の監査の突き合わせ（進行役、2026-12-11、両方の記録の後）: 結論は一致する（GO / PASS）。限定 run 95 件、patch 52 本（取り直し 29・再利用 23）、T3 の再利用、P44 の扱い（判定 C は timeout と止めた run を言明の誤りの帰結と読み、監査は止める前の XML の赤で成立と読んだ。どちらも自然終了の証拠にしていない）で食い違いは無い。T3 の写しの経路は、判定 C の判断担当が基盤の拡張を要する新しい事実と読まず、監査も観測値を変えないと読んだので、受け入れ条件の観測は変わらない（13 章・後続の入力に残す）。全回帰ゲートへ進む。
 
 ## 9. Phase D
 
