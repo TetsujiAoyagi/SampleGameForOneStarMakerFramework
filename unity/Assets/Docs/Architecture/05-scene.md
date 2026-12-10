@@ -152,13 +152,16 @@ SceneBase のライフサイクルフック:
 
 | メソッド | 状態遷移 | CancellationToken | 用途 |
 |---|---|---|---|
-| `OnPreLoadedImpl(ct)` | PreLoading → PreLoaded | **あり** | 事前リソースの準備 |
-| `OnLoadedImpl(ct)` | (Loaded 内) | **あり** | Addressable アセットのロード等 |
-| `OnInitialize()` | (Initializing 内) | なし | MonoBehaviour の参照取得、Initialize メソッド呼び出し |
+| `OnPreLoadedImpl(ct)` | PreLoading → PreLoaded | **あり** | 事前リソースの準備。子に見せるサービスの用意（§5.6） |
+| `OnInitialize()` | (WaitLoadChildScene 内。`OnLoadedImpl` の前) | なし | MonoBehaviour の参照取得、Initialize メソッド呼び出し |
+| `OnLoadedImpl(ct)` | (WaitLoadChildScene 内) | **あり** | Addressable アセットのロード等 |
+| `OnStabledImpl()` | (Stable に到達した後) | なし | Stable を前提にした開始処理 |
 | `OnPreUnLoadedImpl()` | PreUnloading → PreUnloaded | **なし（非キャンセル）** | リソース解放の準備 |
 | `OnAfterUnLoadedImpl()` | Unloaded → AfterUnloading | **なし（非キャンセル）** | 最終クリーンアップ |
 
 アンロードは一度開始したら必ず完了する。途中キャンセルは許可しない。
+
+親子をまとめてロードするときのフックの順序は §5.6「ロード順序」にある。
 
 ### 禁止事項: ライフサイクルフック内から SceneDirector を直接呼ばない
 
@@ -316,6 +319,26 @@ SceneDirector ─── 操作 API（AddScene / UnloadScene）は ISceneQuery �
 
 SceneBase は SceneDirector を **知らない**。ISceneQuery 経由では `GetLoadedScene` / `IsSceneLoaded` のみ可能。遷移 API には触れないため、再入問題や設計規律の崩壊を防ぐ。
 
+### ロード順序
+
+親と、親と一緒に載る子のフックは次の順に走る（`SceneDirector.Loading.cs` の `LoadSceneBaseCore` と `LoadUnitySceneCore`）。
+
+1. **PreLoad は上から下。** 親の `OnPreLoadedImpl` が終わってから、`OnDemand` でない子の PreLoad が始まる。`IncrementalAlways` の子の PreLoad も await される（Forget になるのは Unity Scene のロードから先だけ）。
+2. **Unity Scene のロードから Stable までは下から上。** 親は自分の Unity Scene を読んだ後（`WaitLoadChildScene`）、`NecessaryAlways` の子の `LoadUnityScene` を待つ。子はその中で `OnInitialize` → `OnLoadedImpl` → `Initializing` → `Stable` → `OnStabledImpl` まで進む。親の `OnInitialize` → `OnLoadedImpl` → `Stable` → `OnStabledImpl` はその後に走る。
+3. **`IncrementalAlways` の子** は同じ時点で Unity Scene のロードを Forget で始めるので、親の `OnLoadedImpl` や `Stable` との前後は決まらない。
+4. **`OnDemand` の子** は、親が Stable になった後に `AddScene` されるか、`AddScene` の対象として祖先の `LoadUnityScene` が終わった後に載る（§5.7「AddScene の祖先ロード」）。どちらでも、子の `OnInitialize` 以降は親の `Stable` より後に走る。ただし `AddScene` の対象の `OnPreLoadedImpl` は、祖先の Unity Scene のロードより前（祖先は PreLoaded）に走る。
+
+| 子の LoadType | 子のフックの時点で、親について前提にしてよいこと |
+|---|---|
+| どれでも | 親のコンストラクタと `OnPreLoadedImpl` で用意された物 |
+| `NecessaryAlways` | それだけ。子の `OnStabledImpl` も親の `OnLoadedImpl` より前に終わる |
+| `IncrementalAlways` | それだけ。親の `OnLoadedImpl` との前後は決まらない |
+| `OnDemand` | 子の `OnInitialize` 以降なら、親の `OnLoadedImpl` で用意された物と親の `Stable` |
+
+`ISceneQuery.GetLoadedScene` は親が PreLoading の時点から非 null を返す。null でないことは、親のフックが終わったことを意味しない。
+
+`NecessaryAlways` の子のフックの中で、親の `OnLoadedImpl` や `Stable` を await してはならない。親は子の `LoadUnityScene`（子の `OnStabledImpl` を含む）の完了を待っているので、互いに待って進まない。親の後の状態が要る子は、フックからはブロックせずに処理を起こし、その中で待つ（例: `PlayerScene` は `OnStabledImpl` で起動処理を Forget し、親 Session の `WaitUntilWorldReady` を待つ）。
+
 ### 子シーンが親のサービスを取得する例
 
 ```csharp
@@ -327,7 +350,9 @@ public class OutGameDataScene : SceneBase
     public OutGameDataScene(SceneResource sr, ISceneQuery sceneQuery)
         : base(sr, sceneQuery) { }
 
-    protected override async UniTask OnLoadedImpl(CancellationToken ct)
+    // 子に見せるサービスは OnPreLoadedImpl で用意する。
+    // OnLoadedImpl で用意すると、NecessaryAlways の子の OnLoadedImpl からは null に見える（ロード順序を参照）。
+    protected override async UniTask OnPreLoadedImpl(CancellationToken ct)
     {
         MasterData = await MasterDataRepository.LoadAsync(ct);
     }
@@ -355,7 +380,8 @@ public class EquipmentScene : SceneBase
 
 | ルール | 理由 |
 |---|---|
-| 子は親（または祖先）のみ参照する | ツリーの依存方向を守る。子→親は常に安全（親は先に Stable に到達する） |
+| 子は親（または祖先）のみ参照する | ツリーの依存方向を守る。参照してよいのは、上の「ロード順序」の表で前提にしてよいとされた物だけ（`NecessaryAlways` の子は親より先に Stable に到達する） |
+| 子に見せるサービスは、親のコンストラクタか `OnPreLoadedImpl` で用意する | `NecessaryAlways` の子の `OnLoadedImpl` は親の `OnLoadedImpl` より前に走る。`OutGameScene` は背景の controller をコンストラクタで作る |
 | 兄弟の直接参照は避ける | 兄弟のロード順は保証されない。必要なら共通の親にサービスを持たせる |
 | ISceneQuery から AddScene / UnloadScene は呼べない | 読み取り専用。遷移は SceneTransitionPlan で宣言的に行う |
 
@@ -374,8 +400,8 @@ public class EquipmentScene : SceneBase
 | 層 | 担うもの |
 |---|---|
 | 手動 DI（[03-di.md](03-di.md)） | インスタンスの配線・所有関係 |
-| 親 Scene | そのサービスをいつ Initialize / Load して Ready にするか |
-| 子 Scene | 親の Ready を前提にしてよい |
+| 親 Scene | そのサービスをいつ Initialize / Load して Ready にするか。一緒に載る子にも見せるなら `OnPreLoadedImpl` までに Ready にする |
+| 子 Scene | 親が `OnPreLoadedImpl` までに Ready にした物を前提にしてよい。それより後に Ready になる物は、上の「ロード順序」の表に従う |
 
 この分担が成り立つので、分割初期化はシーンツリーだけで表現できる。**依存 DAG や `Requires` リストは導入しない。**
 
@@ -407,7 +433,7 @@ OutGame
 3. 一部の子だけ違うなら、その差は子 / Bootstrap 側で吸収する
 
 **捨てる前提:** 画面の見た目上の分類と、サービスの寿命スコープは必ず同じ木にできる。
-**残す前提:** シーンツリーは Ready 状態を保証するスコープ木であり、親はスコープ全体の初期化責務を持てる。
+**残す前提:** シーンツリーは Ready 状態を保証するスコープ木であり、親はスコープ全体の初期化責務を持てる。その初期化を子より先に終える経路は `OnPreLoadedImpl`（とコンストラクタ）である。
 
 ## 5.7 LoadType
 
@@ -430,7 +456,7 @@ LoadType は**親に対する引っ張り**専用である。距離で載せる�
 | LoadType | 祖先ロード中の挙動 |
 |---|---|
 | `NecessaryAlways` | 同期的（await）に PreLoad + Unity Scene ロード |
-| `IncrementalAlways` | バックグラウンド（Forget）で PreLoad + Unity Scene ロード |
+| `IncrementalAlways` | PreLoad は await し、Unity Scene ロードをバックグラウンド（Forget）で行う |
 | `OnDemand` | ロードしない（明示的 `AddScene` のみ） |
 
 例: `Session` 配下に `Always` [NecessaryAlways] と `Demand` / `OtherDemand` [OnDemand] があるとき、

@@ -21,7 +21,7 @@
 | # | 一般化問題 | 隣接業界での既解決語彙（比喩） | OSM の対応物 |
 |:---:|---|---|---|
 | 1 | **入れ子の寿命は必ずある**（プロセス > セッション > 画面 > 個体）。どの構造を寿命の正本にするか、人間がそれを読めるか | DI コンテナのスコープ階層（request / session / application） | SceneGraph = スコープ木、SceneDirector 親子 + LoadType |
-| 2 | **Ready の契約**。「これが使える状態になった」を誰がいつ保証するか | readiness / liveness の考え方 | SceneState `Stable`、親が子の Ready 前提を保証（[05-scene.md §5.6](../unity/Assets/Docs/Architecture/05-scene.md)） |
+| 2 | **Ready の契約**。「これが使える状態になった」を誰がいつ保証するか | readiness / liveness の考え方 | SceneState `Stable`、親が `OnPreLoadedImpl` までに用意した物を子が前提にできる。一緒に載る子は親より先に Stable になる（[05-scene.md §5.6](../unity/Assets/Docs/Architecture/05-scene.md) のロード順序） |
 | 3 | **依存の方向**。ゲーム固有コードが基盤の内臓に触れない構造を、規約でなく機械で守れるか | モジュール / レイヤ境界 | asmdef 一方向依存 + DependOnAll 単一配線点 |
 | 4 | **部分的な作業空間**。全体を実体化せずに一部だけ触って検証できるか | sparse checkout 的な発想 | Content Directory の選択 build、DIST の取得済み revision、どの Scene からでも Play。旧 Hybrid / リモートカタログは通常入口ではない |
 | 5 | **観測が本体を汚さない**こと | 非侵襲な観測側の分離 | Telemetry sink 非伝播、DebugStudio をゲーム外へ |
