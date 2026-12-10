@@ -188,6 +188,46 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             AssertConverged(usedBefore);
         }
 
+        // 公開の lease の待ちは、実際に待っている間だけ呼び手の取消を見る（A1-1 (c)）。待ちに入った後の取消と、最後の読みの後・待ちの前に
+        // 来ていた取消のどちらも Canceled で、staging と予約は installer 自身が片付ける（片付けの sweep の前に staging が空）。
+        // 取消の後に偽の時計を上限まで進めるので、取消を見ない実装は時間に依らず Busy になって赤になる。
+        [TestCase(false, TestName = "AC6_PublishLeaseWaitCanceled_IsCanceledAndLeavesNoReservation")]
+        [TestCase(true, TestName = "AC6_PublishLeaseWaitCanceledBeforeTheWait_IsCanceledAndLeavesNoReservation")]
+        public async Task AC6_PublishLeaseWaitCanceled(bool canceledBeforeTheWait)
+        {
+            var digest = Publish("ra", 40);
+            var usedBefore = Observer().Inspect().UsedBytes;
+            var other = Path.Combine(_fixture.Root, "other-cache", "installed", "other", "ra", "content");
+            Assert.That(ContentRevisionGate.TryAcquireDelete("ra", OriginFixture.Target, other, out var deletion, out _), Is.True);
+            _cleanup.Add(deletion!);
+            using var cancellation = new CancellationTokenSource();
+            var store = _fixture.Store();
+            var verified = 0;
+            if (canceledBeforeTheWait)
+                store.InstallHooks = new ContentInstallHooks
+                {
+                    Point = (point, _) => { if (point == ContentInstallPoint.Verified) { verified++; cancellation.Cancel(); } },
+                };
+            var install = Install(store, "ra", digest, Source("ra"), token: cancellation.Token);
+            if (!canceledBeforeTheWait)
+            {
+                await Reached(_waiting.Entered(ContentCacheWaitKind.PublishLease), install, "公開の lease の待ち");
+                cancellation.Cancel();
+            }
+            else
+            {
+                // 取消を見る待ちは待ちに入る前に投げる（Entered は来ない）。取消を見ない待ちは待ちに入るので、その後に時計を進める。
+                await Task.WhenAny(install, _waiting.Entered(ContentCacheWaitKind.PublishLease));
+            }
+            _waiting.Advance(ContentCacheWaiting.DefaultLimit);
+            await Thrown<OperationCanceledException>(install);
+            if (canceledBeforeTheWait) Assert.That(verified, Is.EqualTo(1), "取消は全 hash の後（最後の読みの後）に来た");
+            Assert.That(Directory.Exists(Final("ra")), Is.False, "取り消した install は公開しない");
+            Assert.That(Directory.Exists(StagingRoot) ? Directory.GetFileSystemEntries(StagingRoot) : Array.Empty<string>(), Is.Empty,
+                "installer が staging・予約の記録・生存の file を片付けた");
+            AssertConverged(usedBefore);
+        }
+
         [TestCase(true, TestName = "AC6_RecordDeletionFailsAfterRename_StaysInstalledWithTheLease")]
         [TestCase(false, TestName = "AC6_UsageRecordFailsAfterRename_StaysInstalledWithTheLease")]
         public async Task AC6_FailureAfterRename(bool recordDeletion)

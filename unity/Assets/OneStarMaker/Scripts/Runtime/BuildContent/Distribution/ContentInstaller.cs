@@ -426,8 +426,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 Hooks?.Point?.Invoke(ContentInstallPoint.Verified, staging);
 
                 // ─── (c) 公開 ───
-                // 取消を見る最後の点は最後の file の取得元からの最後の読みで、ここから先（公開の区間、公開の lease の上限のある待ち、
-                // final が現れた時の再利用の判定）は取消を見ない（13 章「取得元と取得」の取消。最後の点の後の取消は Acquired で終わる）。
+                // 取消を見る最後の点は最後の file の取得元からの最後の読みで、ここから先の公開の区間と、final が現れた時の再利用の判定は
+                // 取消を見ない（13 章「取得元と取得」の取消。最後の点の後の取消は Acquired で終わる）。例外は公開の lease が拒まれて
+                // 実際に待っている間だけで、そこでは取消を見て staging と予約を片付ける（A1-1 (c)。待たずに公開できれば取消は見ない）。
                 ContentCacheWaiter? waiter = null;
                 try
                 {
@@ -453,12 +454,12 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                             return null;
                         }
                         // 読みの lease が別の削除の lease で拒まれた: staging と予約を持ったまま、lock の外で上限まで待って公開をやり直す。
-                        // lease 無しで公開しない。上限を超えたら staging と予約を片付けて Busy。
+                        // lease 無しで公開しない。上限を超えたら staging と予約を片付けて Busy。待っている間の取消は Canceled で、同じく片付ける。
                         waiter ??= _store.WaitingOrDefault.Begin(ContentCacheWaitKind.PublishLease, bounded: true);
                         if (waiter.Expired)
                             throw new ContentDeliveryException(ContentDeliveryFailureCode.Busy,
                                 "The read lease of " + plan.Manifest.Revision + " could not be taken for publication within the wait limit.");
-                        await waiter.PauseAsync(CancellationToken.None);
+                        await waiter.PauseAsync(cancellationToken);
                     }
                 }
                 finally { waiter?.Dispose(); }

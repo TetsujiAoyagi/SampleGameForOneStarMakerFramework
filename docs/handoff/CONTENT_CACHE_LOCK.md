@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（独立レビューの阻害の指摘 1 件（§8）で差し戻した。C' の指摘による差し戻しの 1 巡目）
+- status: `C`（独立レビューの阻害の指摘 1 件（§8）を B が直した。修正差分の確認待ち。C' の指摘による差し戻しの 1 巡目）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
-- implementation head commit: `175ec058`
+- implementation head commit: この票を含む commit
 - A3 凍結記録: owner（root）が 2026-12-10 に凍結を承認した（会話の指示。対象は revision 1、この記録を含む commit。外部計画レビュー 3 巡（PR #260 のコメント）の後）。承認は I3 の保証の変更を含む: 予算を下げる変更（`SetBudget`）は既に在る予約を取り消さず、その予約は書き終えるまで新しい予算を超えうる（今は `SetBudget` と install が同じ transaction で直列なので起きない状態。外部計画レビュー 3 巡目の注記）。
 - risk: `high`（並行処理、lease の寿命と所有、cache の中の削除の規則、公開 API の追加）
 - owner: root（依頼者）
@@ -18,9 +18,9 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（差し戻しの修正。C' の指摘による 1 巡目）。HANDOFF の読む範囲は §0〜§8（§7 の後続の入力も読んでよい）。§1.4 と §5.1 は経緯で、読まなくてよい。
-  - 次の作業: §8 の独立レビューの阻害の指摘 1 を直す。指摘の採否と直し方は B が決め、決定と理由を §6 に書く。凍結した A1-1 (c) は公開の段の lease の待ちで取消を見ると定め、AC6 は取消の切れ目の後始末を求める。13 章の「最後の読みの後の取消は見ない」の既存の test とは、実際に待っている間だけ取消を見る形で両立しうる（B が code で確かめる）。両立しない時は `phases-and-handoff.md` の「新しい事実の分類」で扱い、凍結条件を B の判断で変えない。修正には、取消を見る経路を赤にする test を足し、触った所の T1 を流す。出口で新しい implementation head を固定し、§6 に修正を書き、引継ぎ票を「独立レビュー（修正差分の確認）と発見 C（修正差分の確認）」へ更新する。
-  - 必要な権限: Unity の Editor（compile の確かめ）と、触った所の Unity の test の実行（`pwsh tools/run-tests.ps1 -Filter ...`）。
+  - 次の Phase・役割: 独立レビュー（修正差分の確認。§8 の指摘 1 を出した担当の側）と発見 C（修正差分の確認）。互いの所見を渡さない。HANDOFF の読む範囲は既定（独立レビューは所定の blind 入力、発見 C は §0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
+  - 次の作業: 修正差分（`175ec058` からこの票を含む commit まで。HANDOFF を除く）だけを読み、§8 の指摘 1 が閉じたかと、修正差分に新しい阻害の指摘が無いかを確かめる。B の修正と理由は §6 の「差し戻しの修正（C' の指摘 1）」。両方に未解決の阻害の指摘が無ければ、次は判定 C。
+  - 必要な権限: なし（読むレビュー）。
   - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」と「新しい事実の分類」。C' の指摘による差し戻しの上限は 3 巡（`phase-c.md`）。T3 の B の process の置き場（§6 の「動作確認」の移し方）は、判定 C が基盤の拡張を要すると読めば、新しい事実の分類で扱う（受け入れ条件の観測は変えない）。
   - 引き渡さないもの: 独立レビューの担当に発見 C の所見（§7）を渡さない。
   - 進行の条件（Phase B から全回帰ゲートまで共通）: 各担当は進行役が CLI の非対話の session で起こす。owner は応答できないので、確認を求めずに停止規則で決め、止まる時は理由を最終メッセージに書いて終える。他の担当を起こさない。担当は自分の worktree で commit までを行い、push と PR の状態ブロックの更新は進行役が行う。
@@ -274,7 +274,7 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 - AC3: `D`AC3_BudgetExactlyFits_IsInstalled、`D`AC3_LiveReservationIsCounted_AndNamedAsCapacityHolder(False / True)（True が先読み）、`D`AC3_LoweredBudget_KeepsTheReservation_AndCountsItForTheNextAdmission、`D`AC3_UnitSetCheck_CountsTheReservation、`D`AC3_JoinCredit_BudgetFits_JoinsTheTransferAndAcquires、`D`AC3_JoinCredit_OneByteShort_FailsWithoutEvicting、`D`AC3_JoinCredit_OtherDigest_GetsNoCredit
 - AC4: `D`AC4_SameRevision_SecondJoinsTheFirst(Publishes / SourceFails / Dies)
 - AC5: `D`AC5_StagingIsKeptOrRemovedByLiveness(生存 Live / Dead / Undetermined × 記録 Valid / Missing / Corrupt × 片付け Sweep / Clear の 18 件)、`D`AC5_LeftoversWithoutLivenessAreRemoved、`OneStarMaker.Tests.BuildContent.Distribution.ContentStagingReservationTests.`（Liveness_IsJudgedByTheLivenessFileOnly、Census_GroupsByGuidName_AndReadsTheRecord、LiveReservationWithoutReadableRecord_MakesUsageUnknown、Abandon_RemovesStagingAndRecordThenClosesTheLivenessFile）
-- AC6: `D`AC6_FailureAtEachCut_LeavesNoReservation(AfterAdmission / RecordWrite / SourceRead / Hashing / AfterHash / Rename / Cancel)、`D`AC6_PublishLeaseRejected_WaitsAndPublishesTheSameStaging、`D`AC6_PublishLeaseRejectedUntilTheLimit_IsBusyAndNotPublished、`D`AC6_RecordDeletionFailsAfterRename_StaysInstalledWithTheLease、`D`AC6_UsageRecordFailsAfterRename_StaysInstalledWithTheLease
+- AC6: `D`AC6_FailureAtEachCut_LeavesNoReservation(AfterAdmission / RecordWrite / SourceRead / Hashing / AfterHash / Rename / Cancel)、`D`AC6_PublishLeaseRejected_WaitsAndPublishesTheSameStaging、`D`AC6_PublishLeaseRejectedUntilTheLimit_IsBusyAndNotPublished、`D`AC6_PublishLeaseWaitCanceled_IsCanceledAndLeavesNoReservation、`D`AC6_PublishLeaseWaitCanceledBeforeTheWait_IsCanceledAndLeavesNoReservation（この 2 件は C' の指摘 1 の修正で足した）、`D`AC6_RecordDeletionFailsAfterRename_StaysInstalledWithTheLease、`D`AC6_UsageRecordFailsAfterRename_StaysInstalledWithTheLease
 - AC7: `D`AC7_VerifiedStagingSurvivesClearAndSweep_AndPublishes、`D`AC7_StagingRewrittenBeforeTheHash_IsNotPublished
 - AC8: `D`AC8_FullHashOfAnInstalledEntry_IsOutsideTheLockUnderTheReadLease(Reuse / Arrival / Validate)
 - AC9: `D`AC9a_FirstUnitAcquiredNewly_IsLeasedWhileTheSecondPreReads、`D`AC9b_FirstUnitAlreadyInstalled_IsLeasedWhileTheSecondPreReads、`D`AC9_SecondUnitDoesNotSucceed_ReturnsEveryLease(Fails / Canceled)、`D`AC9_UsageRecordFailsAfterPublishing_TheUnitKeepsItsLease
@@ -446,7 +446,7 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 - **T1（起点 filter、最後の run）:** `OneStarMaker.Tests.BuildContent`・`SampleGame.Tests.Editor.Build.(ContentAcquireLauncherTests|ContentUnitAcquireStepTests|PlayEntryCandidatesTests|ContentRetentionHostTests|PlayEntryAcquisitionTransactionTests)`・`OneStarMaker.Tests.Editor.(Build.Units|ContentUnits)` で total 1361、passed 1345、failed 0、skipped 16（`OneStarMaker.Tests.Editor.ContentUnits.*Cases` の driver 専用の case。`S44B1_ROOT is not set`）。XML の root は `Skipped:Ignored`、compile error 0、stall なし（約 33 分）。AC12 の別名は 8.3 の短い名前で作れた。§5 の `ContentUnitSupply` の filter は、既存の namespace では `OneStarMaker.Tests.Editor.Build.Units` と `OneStarMaker.Tests.Editor.ContentUnits` だった。
 - **途中の run で直した物（どれも test の側）:** (1) `Assert.ThrowsAsync` と `Throws` の async の lambda が main thread で同期に待ち、継続が戻れず Unity が CPU 0 で止まった（既存の `ContentCacheBudgetTests` の注記と同じ）。`await` で受ける helper（`Thrown<T>`）に替えた。(2) test の helper が `GetAwaiter().GetResult()` で install を待っていた。async にした。(3) `ManualWaiting.Pause`（同期の transaction の待ち）が `Advance` だけで解ける形で、main thread の同期の呼び出しが別の thread の短い区間と当たると止まりうる。tick か 20 ms の区切りで取り直す形にした（偽の時計は進めないので上限の判定は変わらない。signal の待ちの上限で、`Task.Delay`・`Thread.Sleep` ではない）。(4) `AC3_JoinCredit_OneByteShort` の予算を、実際の admission の量でなく組の確認の下限（単位の content の bytes）から 1 引く形にした。前の形は組の確認を通って合流の待ち（上限なし）に入り、test が hold を解かずに 180 秒の timeout になり、`u.common` の読みの lease（process の static の台帳）を持ったまま後の `ContentUnit*` の test を連鎖で落とした（製品の lease の漏れではないことを切り分けで確かめた）。
 - **製品の code で計画から変えた物（判定 C で見てほしい）:**
-  - **公開の段は取消を見ない。** A1-1 は公開の lease の待ちを「取消を見て待つ」と書いたが、13 章の取消の契約（最後の file の取得元からの最後の読みの後の取消は見ず `Acquired`）と既存の test（`ContentOriginBlockingTests.BlockedAfterTheLastPoint_*`、`ContentOriginGuardTests.CancelAfterTheLastEndOfFileWasHandedToTheInstaller_IsAcquired`）が先にあり、A1-11 は結果の意味を変えないとする。公開の区間の lock の取得、公開の lease の待ち（上限があるので上限で `Busy`）、final が現れた時の再利用の判定に `CancellationToken.None` を渡した（`ContentInstaller.cs` の (c)）。
+  - **公開の段は取消を見ない。**（差し戻しの修正で、公開の lease の待ちの部分を改めた。下の「差し戻しの修正（C' の指摘 1）」）A1-1 は公開の lease の待ちを「取消を見て待つ」と書いたが、13 章の取消の契約（最後の file の取得元からの最後の読みの後の取消は見ず `Acquired`）と既存の test（`ContentOriginBlockingTests.BlockedAfterTheLastPoint_*`、`ContentOriginGuardTests.CancelAfterTheLastEndOfFileWasHandedToTheInstaller_IsAcquired`）が先にあり、A1-11 は結果の意味を変えないとする。公開の区間の lock の取得、公開の lease の待ち（上限があるので上限で `Busy`）、final が現れた時の再利用の判定に `CancellationToken.None` を渡した（`ContentInstaller.cs` の (c)）。
   - `ContentCacheStore.Execute` に取消を受ける overload を足した（lock の待ちの取消、AC2d）。`Clear`・`Verify` は共通の `Maintain`（一覧の区間 → entry ごと → 最後の片付けの区間）にまとめた。
   - test の観測の口は A1-10 のとおりに足した（`ContentInstallHooks`、`QuarantineSectionEntered`、`QuarantineLeaseAcquired`、`MaintenanceEntryProcessed` は lock の外）。
 - **test の配置:** `ContentCacheConcurrencyTests` は partial で 2 つの file（`.cs` と `.Failures.cs`、AC5〜AC8・AC13 は後者）、待ちの口の差し替えは `ContentCacheWaitingFixture.cs`。既存の test で即 `Busy` を期待する物は `ContentCacheTestWaiting.NoWait()`（上限 0）で包んだ。`VerifyTreeObserved` の引数の変更に合わせて既存の 5 か所を直した。
@@ -460,6 +460,14 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
   - **正常の case:** B の `Inspect` は成功（45〜52 ms）、`Reservations` に A の予約が 1 件（spring-full の同じ revision、7,040,097 bytes、`isLive` 真）。B の合成の content（`t3-synthetic-0001`）の install は `Installed`（187 ms）。B の `Evict(10 GiB)` は成功（`Busy` でない）で、結果は A の staging の 1 件の `DeferredBusy`（`A live install owns this reservation`）。どれも A が待っている間（A の印から signal まで約 113 秒）。signal の後の A の結果は `Installed`、A の process は終了コード 0。最後の短い process の片付け（`Evict(long.MaxValue)`）は削除 0、`Inspect` の `Reservations` は空・`ReservedBytes` 0・entry 2、staging は空。
   - **死の case**（別の空の cache root）: A の印の後、B（短い process）の `Inspect` に A の予約 1 件（`isLive` 真）。片付けの前後とも staging に A の 3 つ（`<guid>.lock`・`<guid>.reservation.json`・`<guid>/`）が在り、片付けは `DeferredBusy`。driver が A を `Stop-Process -Force` で終わらせ、CIM で 1.2 秒後に居ないことを確かめた（基盤の記録は終了コード -1、`forced` 偽 = 基盤ではなく driver が止めた）。次の短い process の前の staging は `<guid>.reservation.json` と `<guid>/` で、生存の file は消えていた。片付けは同じ guid の 2 件を `Deleted`、その後の `Inspect` の `Reservations` は空・staging は空、同じ identity の install は `Installed`（766 ms）。生存の判定が「判定できない」になった観測は無い（前提は別の process で成り立った）。
   - 証拠（この PC、commit しない）: run の root `TestResults/scenario/t3lock/t3-r1`（`driver.jsonl`、`base/<case>/1/` の A・B・短い process の Unity の log、`evidence/<case>/1/` の record の JSON、`driver-src/` に driver と patch）。`step.json` は無い（`run-tests.ps1` を使わない batch の経路）。
+
+- **差し戻しの修正（C' の指摘 1、2026-12-11、`175ec058` からの差分）:** 指摘を採った（凍結した A1-1 (c) の「取消を見て待ち」と AC6 の取消の切れ目に違反根拠がある）。
+  - 直し方: 公開の lease が拒まれて実際に待つ間だけ、呼び手の取消を見る（`ContentInstaller.TransferAndPublish` の `PauseAsync(cancellationToken)`）。取消は既存の `OperationCanceledException` の枝で staging・予約の記録・生存の file を片付けて `Canceled`。待ちの前に来ていた取消（最後の読みの後・公開の lease の拒否の前）も、待ちに入る所で見る。公開の区間・待たずに取れた公開・final が現れた時の再利用の判定は今どおり取消を見ない。
+  - 13 章の既存の契約との両立: 「最後の読みの後の取消は見ず `Acquired`」の既存の test（`ContentOriginBlockingTests.BlockedAfterTheLastPoint_*`、`ContentOriginGuardTests.CancelAfterTheLastEndOfFileWasHandedToTheInstaller_IsAcquired`）は公開の lease を拒む削除の lease を持たず、待ちに入らないので結果は変わらない（subagent の調査と下の T1 で確かめた）。凍結条件は変えていない（新しい事実の分類は不要）。13 章の「公開の lease」と「取消」に、待つ間だけ取消を見る例外を書いた。`ContentOriginGuard.cs` の「installer も EOF の後に token を見ない」の注記にも同じ例外を書いた（code は不変）。
+  - 足した test: `D`AC6_PublishLeaseWaitCanceled_IsCanceledAndLeavesNoReservation（待ちに入ったことを口の signal で観測してから取消）、`D`AC6_PublishLeaseWaitCanceledBeforeTheWait_IsCanceledAndLeavesNoReservation（全 hash の後の口で取消）。どちらも取消の後に偽の時計を上限まで進めるので、取消を見ない実装は時間に依らず `Busy` で赤になる。片付けの sweep の前に staging が空（installer 自身が片付けた）、final が無い、`AssertConverged` を見る。§2.7 の AC6 の test の完全名にこの 2 件を足した。
+  - 赤の確認: 待ちの 1 行だけを `CancellationToken.None` に戻した code で `ContentCacheConcurrencyTests\.AC6_PublishLease` を流し、total 4・passed 2（既存の 2 件）・failed 2（新しい 2 件。どちらも `The read lease of ra could not be taken for publication within the wait limit.` の `Busy`）。scratchpad の `run-b7-red`。
+  - T1（修正の後）: `OneStarMaker\.Tests\.BuildContent\.Distribution` で total 835・passed 835・failed 0・skipped 0、step `passed`・exit 0、compile error 0、強制停止なし（自然終了、約 23 分）。scratchpad の `run-b8-t1`（`watch-summary.json`）。filter を Distribution に絞った理由: 変えた製品の code は installer の公開の段の待ちの 1 行（と注記）で、その経路の test（公開・取消・取得の guard・blocking）は全て Distribution の namespace に在り、SampleGame の host と `ContentUnits` の test には公開の lease を拒んで待ちに入る case が無い。
+  - 機械検査: `contract-audit` errors 0・warnings 0。編集した `.cs` は `#nullable enable` のまま。全 EditMode 回帰は流していない（全回帰ゲートで 1 回）。
 
 ## 7. Phase C
 
@@ -483,7 +491,7 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 完了（1 巡目、阻害の指摘 1 件で差し戻し）、証拠の監査 未実施
+- 状態（工程ごと）: 独立レビュー 完了（1 巡目、阻害の指摘 1 件で差し戻し。B が修正済み（§6）、修正差分の確認は未実施）、証拠の監査 未実施
 - 独立レビュー 1 巡目（2026-12-11、対象 implementation head `175ec058`）:
   - 担当・独立性: Codex CLI（gpt-5.6-luna、reasoning effort high、`--sandbox workspace-write`）。B・発見 C（どちらも Anthropic）と別系列。新しい session。入力は進行役が worktree の外に作った blind の packet だけ（凍結した revision 1 の HANDOFF（`b9340ba0`）、`3b25c546` の §6 と §2.7、HANDOFF を除く `86dd4cb0..175ec058` の完全 diff、head の関係する code・test・13 章・`AGENTS.md`、T1 の run の記録、規則）。発見 C の所見・PR・git の履歴は渡していない。test は実行していない。全文は PR のコメント。
   - **阻害の指摘 1: 公開の段の lease の待ちが取消を見ない。** 違反: 凍結した A1-1 (c)（読みの lease が取れない時は「lock の外で A1-3 の上限まで取消を見て待ち」）、AC6 の取消の切れ目、I6。証拠: `ContentInstaller.cs:429-461`（`Publish(..., CancellationToken.None)`、`PauseAsync(CancellationToken.None)`）、§6 の B の記録。順序: 新しい identity の install が転送と全 hash を終える → 同じ revision 名の削除の lease が公開の段の読みの lease を拒む → 呼び手が取り消す → 待ちは取消を見ず、lease が上限内に返れば公開して `Installed`、返らなければ `Busy`（`Canceled` で片付けない）。

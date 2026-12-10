@@ -342,7 +342,8 @@ I/O の失敗は `LockUnavailable` で失敗する（`Busy` は「上限まで�
   lock を返してその生存の file が外れるまで呼び手の取消で待ち（上限なし）、受け入れからやり直す（final が在れば自分で全 hash して
   `AlreadyInstalled`）。digest の違う同じ名前は合流せず、今どおり identity の衝突になる。別の identity の install は転送を並行して行う。
 - **公開の lease:** 公開の区間は rename の前に final の path で revision の読みの lease を取り、取れなければ（別の削除の lease）lock を返して
-  上限まで待ってやり直し、上限を超えれば staging と予約を片付けて `Busy` で失敗する。rename の後の失敗（予約の記録の削除、利用の記録）は
+  上限まで待ってやり直し、上限を超えれば staging と予約を片付けて `Busy` で失敗する。待っている間は呼び手の取消を見て、取消なら同じく
+  片付けて `Canceled` で終わる（待たずに公開できた時は取消を見ない。下の「取得元と取得」の取消）。rename の後の失敗（予約の記録の削除、利用の記録）は
   公開した install を失敗にしない。
 
 budget は installed、死んだ予約の staging、tombstone と単位の索引の写しと単位の記録の写し（`indexes/`。下の「単位の索引と取得」）の実 file bytes と、
@@ -662,7 +663,9 @@ LAN の取得元は `ContentOrigins.Http(id, baseUri)` である（下の「HTTP
   戻って最後の資源を閉じた時に終わる。
 - **取消:** 呼び手の token の取消は `Canceled`。取得元が応じなくても待たずに打ち切り、installer の staging の片付けと cache の
   lock の解放を待ってから戻る。打ち切った読みが後で終わっても installer の buffer には書かない。installer が取消を見る最後の点
-  （最後の file の、取得元からの最後の読みが戻る時）より後の取消は見ないので、その取得は `Acquired` で終わる。最後の点より後の
+  （最後の file の、取得元からの最後の読みが戻る時）より後の取消は見ないので、その取得は `Acquired` で終わる。例外は、公開の lease が
+  別の削除の lease で拒まれて実際に待つ間で、そこでは取消（待ちの前に来ていた物を含む）を見て staging を片付け `Canceled` で終わる
+  （上の「公開の lease」）。最後の点より後の
   `Dispose`（最後の file の stream、公開の後の取得口）が塞いでいる間に取り消すと、待ちを打ち切って公開した `Acquired` を返す。
 - **進捗:** `AcquireAsync` の overload は `IProgress<ContentAcquisitionProgress>`（`OriginId`、`DeliveredBytes`、`TotalBytes`）を受ける。
   渡した bytes は 1 つの取得元から installer へ渡した content の file の bytes の累計で、取得元ごとに 0 から数え（次の取得元へ進むと、
