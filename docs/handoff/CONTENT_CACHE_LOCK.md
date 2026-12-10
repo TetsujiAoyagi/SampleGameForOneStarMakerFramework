@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C の差し戻しの修正を B が終えた（§6）。修正差分の確認を待つ）
+- status: `C`（判定 C の差し戻しの修正差分を発見 C が確認した（§7。阻害の指摘なし）。独立レビューの修正差分の確認と突き合わせの後に判定 C）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
-- implementation head commit: この票を含む commit
+- implementation head commit: `37bd6550`
 - A3 凍結記録: owner（root）が 2026-12-10 に凍結を承認した（会話の指示。対象は revision 1、この記録を含む commit。外部計画レビュー 3 巡（PR #260 のコメント）の後）。承認は I3 の保証の変更を含む: 予算を下げる変更（`SetBudget`）は既に在る予約を取り消さず、その予約は書き終えるまで新しい予算を超えうる（今は `SetBudget` と install が同じ transaction で直列なので起きない状態。外部計画レビュー 3 巡目の注記）。
 - risk: `high`（並行処理、lease の寿命と所有、cache の中の削除の規則、公開 API の追加）
 - owner: root（依頼者）
@@ -18,12 +18,12 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。head `491fbe6a` の判定 C の生の結果。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-evidence-guide.md`（判断担当が別 process の fetch で読み戻しを確かめた）。実行指示書は同じ置き場の `s43c5-judge-prep-guide.md`
 - C' blind bundle の取得案内・状態: 未生成（判定 C が NO-GO なので証拠の監査を起動しない）
 - 引継ぎ票:
-  - 次の Phase・役割: 修正差分の確認。発見 C（修正差分）と独立レビュー（修正差分）を別の session で行う。動作確認の対象は無い（製品の挙動を変えていない。T3 の経路に触れない）。HANDOFF の読む範囲は既定（発見 C は §0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
-  - 入力: 修正差分 `491fbe6a..`（implementation head）の HANDOFF を除く差分。test 2 file と、`ContentCacheStore.Sweep.cs` の test の口 1 つ。§6 の「差し戻しの修正（判定 C の差し戻し）」。
-  - 次の作業: 足した test が §2.7 の 11・23・28・46 行目の誤りを答え分けるかを読む。口の追加が A1-10 の範囲かも読む。両方に阻害の指摘が無ければ判定 C へ進む。判定 C では、取り直しを `flow.md` の 4 点検で次の判断担当が決める。P26 の書き直しは判定 C の準備が行う。
-  - 必要な権限: なし（読むレビュー。contract-audit の実行）。
-  - 停止規則: 阻害の指摘が在れば B へ戻す。
-  - 引き渡さないもの: 判定 C の結論・所見と発見 C の所見を独立レビューと証拠の監査の担当に渡さない（C' の packet は固定入力から作る。§7 の判定 C の判断を入れない）。
+  - 次の Phase・役割: 判定 C（準備 → 実行 → 判断）。発見 C の修正差分の確認は済んだ（§7。阻害の指摘なし）。独立レビューの修正差分の確認は別の session が並行で行い、進行役が両方の記録の後に突き合わせる。独立レビューに阻害の指摘が在れば B へ戻し、判定 C を起こさない。HANDOFF の読む範囲は既定（判定 C は §0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
+  - 入力: GO 候補 head `37bd6550`（implementation head）。前の判定 C の実行指示書と evidence bundle（§0 の取得案内）。§7 の「判定 C の判断」の取り直しの見込みと、§7 の発見 C（判定 C の差し戻しの修正差分の確認）の判定 C への注記。
+  - 次の作業: 取り直しの範囲を `flow.md` の「限定 run と patch の run の再利用」の 4 点検と手順 4 で決めて記録する（元の head は `491fbe6a`）。P11・P23・P28・P46 は足した test を名指して流し直し、P26 は書き直した patch を新規に流す。限定 run は取り直す（§2.3 の一覧に 5 件を足した）。T3 の取り直しの要否も判断担当が決める。
+  - 必要な権限: Unity の batch の実行（sandbox 外の承認済み経路）、Artifact Storage の通常操作。
+  - 停止規則: patch の run で名指しの test が赤にならない patch が在れば NO-GO で B へ戻す。言明が新しい head で成り立たない patch は新しい事実の分類で扱う。
+  - 引き渡さないもの: 判定 C の結論・所見と発見 C の所見を独立レビューと証拠の監査の担当に渡さない（C' の packet は固定入力から作る）。
   - 進行の条件（Phase B から全回帰ゲートまで共通）: 各担当は進行役が CLI の非対話の session で起こす。owner は応答できないので、確認を求めずに停止規則で決め、止まる時は理由を最終メッセージに書いて終える。他の担当を起こさない。担当は自分の worktree で commit までを行い、push と PR の状態ブロックの更新は進行役が行う。
   - 引き継ぐ commit: この票を含む commit（実値は起動の指示と PR の状態ブロックで渡す）。
 
@@ -551,6 +551,20 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 - **判定必須のうち未実行: なし。** 未確認: なし。
 - **次の判定 C の取り直しの見込み（決めるのは次の判断担当）:** 限定 run は取り直す（test の file が `D` に入る）。P11・P23・P28・P46 は足した test を名指して流し直し、P26 は書き直した patch を新規に流す。他の 47 本は `flow.md` の 4 点検と手順 4（足した test・口が製品の file に入るなら、その経路）で決める。T3 は、変更が test と internal の観測の口だけなら install・片付けの経路に届かないと説明できる見込み。説明できなければ取り直す。
 - 生の結果の評価の詳細（patch ごとの名指しの test の結果と message）は repo の外の `osm-lock-evidence/c-judge-decision.md`（所見を含むので証拠の監査には渡さない）。
+
+### 発見 C（判定 C の差し戻しの修正差分の確認、2026-12-11）
+
+- 対象: `491fbe6a..37bd6550` の HANDOFF を除く差分（`ContentCacheStore.Sweep.cs` の test の口 1 つ、`ContentCacheConcurrencyTests.cs` と `.Failures.cs` の test 5 件の追加）。引き継いだ commit `37bd6550`（implementation head と同じ）。B・前の発見 C・判定 C と別の新しい session（Anthropic、Claude Opus 5.5。B・判定 C と同じ系列で、共通の盲点がありうる）で、独立レビューの所見は見ていない。テストは流していない（読むレビュー）。
+- 機械検査: `contract-audit` を `37bd6550` で流し errors 0・warnings 0。編集した 3 file は `#nullable enable` のまま。足した test に `Task.Delay`・`Thread.Sleep` は無い（止める所は `SemaphoreSlim` の signal の待ち）。
+- **阻害の指摘: なし。** 足した test が §2.7 の 4 行の誤りを答え分けるかを、製品の code の経路で読んだ:
+  - 11 行目（公開の段で final を確かめずに rename）: `AC4_FinalAppearsBeforeThePublication_IsNotReplaced` の A は admission を済ませて content の読みで止まり、digest の違う B は A の予約に合流せず（A1-1 (a)）final を公開する。A の final は公開の段（`ContentInstaller.Publish` の `FinalExists`）でだけ見つかり、`ReuseAsync` の判定は digest の不一致で `IdentityCollision` → `InstallConflict`（intent が要求でも修理に進まない）。final を確かめない rename は既存の final へ移せず失敗するか、置き換えて receipt の digest が A になるので、どちらでも赤。
+  - 23 行目（公開の後の観測が取消を見る）: `AC6_CancelAfterThePublication_IsAcquiredAndKeepsTheLease` と `AC9_CancelAfterTheLastPublication_IsAcquiredAndKeepsEveryLease` は、rename・利用の記録の後の `RecordDeleting` の口（`Publish` の区間の中）で取り消す。公開の後の `Finish` などが token を見る実装は `Canceled` になり、結果の状態、保持、`DeferredBusy` の assert で赤。単位の組は最後の単位の公開で取り消すので、組の最後の処理が token を見る誤りに届く。
+  - 28 行目（隔離の判定のやり直しを lock の中）: `AC13_RepairRejudgementHash_IsOutsideTheLock` は `QuarantineLeaseAcquired`（`RepairAsync` で削除の lease を取った後）の後の final の全 hash だけで止め、上限 0 の `Inspect` を呼ぶ。lock の中で全 hash する実装は `Busy` で赤。
+  - 46 行目（隔離の 3 つの操作を別の区間に分ける）: `AC13_QuarantineRenameDeletionAndUsageRow_AreOneSection` は入る口と出る口の区間の番号と `ContentCacheLock.Sections` を照らし、入る時に entry と利用の行が在り、出る前に entry・tombstone・利用の行が無いことを見る。どれかの操作を別の区間で前に行えば入る時の状態、後で行えば出る前の状態、間で行えば区間の数で赤になるので、口を区間の中のどこに置いた実装でも分けたことを見分ける。
+- **口の追加は A1-10 の範囲:** `ContentCacheStore.QuarantineSectionLeaving` は `QuarantineSectionEntered` と同じ形の internal の test の観測の口で、製品は設定せず、`QuarantineHeldUnsafe` の成功の経路の中で `?.Invoke` するだけ（製品の挙動を変えない）。A1-10 の「隔離の区間の中の口（AC13 (i)）」と、判定 C の差し戻しの分類（観測に要る internal の口は A1-10 の範囲で足す）に合う。
+- §2.3 の test の完全名の一覧に、足した 5 件の名前が実の名前と一致して在る。
+- 後続の入力: 新しい物は無い。
+- 判定 C への注記（取り直しの点検の材料。判断は判定 C）: `491fbe6a` から `37bd6550` の `D` は `ContentCacheStore.Sweep.cs`（製品の file。test の口の宣言と、隔離の区間の最後の 1 行の `?.Invoke` の追加だけ）、`ContentCacheConcurrencyTests.cs` と `.Failures.cs`（新しい test method の追加と `using UnityEngine;` だけ。削除の行 0。既存の method・SetUp・TearDown・helper の中の行は無い）。
 
 ### 全回帰ゲート
 
