@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（レビューの工程を終えた。発見 C・独立レビューとも未解決の阻害の指摘なし（§7・§8）。判定 C の準備と実行を終えた（§7）。判定 C の判断から）
+- status: `B`（判定 C は NO-GO（§7 の判定 C の判断）。誤った実装の patch 4 本で名指しの test が赤にならず、AC の test を足す差し戻し）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
 - implementation head commit: `491fbe6a`
@@ -15,15 +15,15 @@
 - harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md`「DIST transport と disk cache の境界」「壊れと片付け」「保持の根と利用の順」「まだ保証しないこと」、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（lock を握る区間の実測）、上位の計画 §6.1 の 4 行目と [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の §5.3・S4-4b-10 の行
 - Phase A snapshot の取得案内・状態: 未生成（判定 C の照合 script を A3 で凍結しないので、機械向けの期待値 file は無い。§5）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成
-- C' blind bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。head `491fbe6a` の判定 C の生の結果。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-evidence-guide.md`（判断担当が別 process の fetch で読み戻しを確かめた）。実行指示書は同じ置き場の `s43c5-judge-prep-guide.md`
+- C' blind bundle の取得案内・状態: 未生成（判定 C が NO-GO なので証拠の監査を起動しない）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の判断担当（判断。実行担当・準備と別の session）。HANDOFF の読む範囲は既定（§0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
-  - 入力: 判定 C の実行指示書（取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-prep-guide.md`）と、実行担当の生の結果（置き場は同じ取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-run-location.md`。実行の記録はその directory の `executor-notes.md`）。§7 の「判定 C の実行」。
-  - 次の作業（判断）: 実行担当の生の結果を、凍結条件（§2.3・§2.7・§5）と照合して GO / NO-GO を §7 に書き、evidence bundle と C' の blind bundle の取得案内を §0 に書く。動作確認の T3 の観測（§6、B 以外の session が `175ec058` で取った）は、GO 候補 head が変わったので判定の入力にしない（判定 C の実行担当が `491fbe6a` で取る）。
-  - 必要な権限: 準備と判断は読むことと evidence の置き場への保存。実行は Unity の batch の process の起動と [実機の検証の scenario](../../tools/Harness/README.md#実機の検証の-scenario) の基盤の検証の checkout。
-  - 停止規則: 判定必須テストの失敗は判断担当が NO-GO として B へ戻す（既知の失敗の受容は `flow.md` の条件で判断担当が決める）。T3 の B の process の置き場は、判断担当が基盤の拡張を要すると読めば、新しい事実の分類で扱う（受け入れ条件の観測は変えない）。§5 の死の case の前提が外れた時は Phase A へ戻す。
-  - 引き渡さないもの: 判定 C の結論・所見を証拠の監査の担当に渡さない（C' は blind bundle だけを読む）。
+  - 次の Phase・役割: Phase B（判定 C の NO-GO の差し戻し。B 適応）。HANDOFF の読む範囲は既定（§0〜§5 と、差し戻しなので §6〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
+  - 入力: §7「判定 C の判断」の阻害の指摘 1〜4 と、各指摘の patch（実行指示書の bundle の `patches/P11.patch`・`P23.patch`・`P28.patch`・`P46.patch` と `patch-table.md`。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-prep-guide.md`）。
+  - 次の作業: §2.7 の 11・23・28・46 行目の誤りを、その行の AC（AC4、AC9 か AC6、AC13）の test が赤にするように test を足す（観測に要る internal の口は A1-10 の範囲で足してよい）。各指摘の patch を当てた code で足した test が赤になること、外すと緑になることを確かめ（赤の確認）、T1 を流す。§2.7 の test の完全名の一覧に足した test を書く。§6 には足した test とそれが赤にする §2.7 の行を書き、§7 の判定 C の判断の文を写さない（証拠の監査の blind の入力を汚さない）。製品の欠陥が見つかれば B 適応で直して記録する。出口の後は、修正差分の確認（発見 C と独立レビュー）→ 判定 C（取り直しは `flow.md` の 4 点検で次の判断担当が決める。P26 の書き直しは判定 C の準備が行う）。
+  - 必要な権限: Unity の batch の process の起動（T1 と赤の確認、sandbox の外の非仮想化の `pwsh`）。
+  - 停止規則: AC の範囲の中で赤にできない行が在れば、新しい事実の分類で Phase A へ戻す（凍結条件を変えない）。test を足すために製品の責務・公開面・寿命の変更が要るなら Phase A へ戻す。
+  - 引き渡さないもの: 判定 C の結論・所見を独立レビューと証拠の監査の担当に渡さない（C' の packet は固定入力から作る。§7 の判定 C の判断を入れない）。
   - 進行の条件（Phase B から全回帰ゲートまで共通）: 各担当は進行役が CLI の非対話の session で起こす。owner は応答できないので、確認を求めずに停止規則で決め、止まる時は理由を最終メッセージに書いて終える。他の担当を起こさない。担当は自分の worktree で commit までを行い、push と PR の状態ブロックの更新は進行役が行う。
   - 引き継ぐ commit: この票を含む commit（実値は起動の指示と PR の状態ブロックで渡す）。
 
@@ -514,6 +514,26 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 - patch の run（52 本、各 1 回）: 見張りの終了コードは 52 本とも 0。`run-patches.ps1` は 3 回、patch を外した後の tracked の `M` で止まった（P04・P07・P16 の後）。3 回とも内容は `491fbe6a` と同じ（差分 0、blob の hash が一致）で index の stat だけが合わず、その file を HEAD から書き戻して（bytes は同じ）残りを `-Only` で続けた。止まった patch は流し直していない。P44 は XML の完成の後に見張りが既知の終了 stall の停止規則で Unity を止めた（`stall-note.json` は置き場に在る）。
 - 既知の失敗の生の観測: compile error 0、Inconclusive 0、content build の `Directory.Move` の access denied は log に無い。
 - 生の結果の所在: 取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-run-location.md`。実行の記録（コマンド、時刻、終了コード、止まった点と処置）はその directory の `executor-notes.md`。
+
+### 判定 C の判断（2026-12-11）
+
+- 担当・独立性: 判定 C の判断担当（判断）。B・動作確認・発見 C・独立レビュー・判定 C の準備・実行と別の新しい session（Anthropic、Claude Opus 5.5。準備・実行・発見 C・B と同じ系列で、共通の盲点がありうる）。引き継いだ commit `76837145`（`491fbe6a` からの差分は HANDOFF だけ）を HEAD と照合した。Unity の run はしていない。製品の code と test は変えていない。
+- 入力の照合: 実行指示書は実行担当が fetch した写しの `MANIFEST.sha256` 65 件を自分で照合して一致。生の結果は実行担当の置き場を読み、evidence bundle に固定した（§0）。
+- **結論: NO-GO（B へ戻す）。** 誤った実装の patch の run で、名指しの test が赤にならない patch が 4 本在る（`flow.md`「名指しの test が赤にならない patch が在る受け入れ条件は、守られていない」）。どれも製品の欠陥の観測ではなく、§2.7 の答え分けを AC の test が実現していない欠陥である。加えて 1 本は patch の側の誤りで、次の判定 C で patch を書き直して流す。
+- **限定 run（1 run）: 条件を満たす。** step `passed`・exit 0、自然終了、compile error 0。XML の test-case は 90 件で、`expected-names.txt` の 90 件（§2.7 の後の一覧を展開した数と一致することを数え直した）と過不足なく一致し、全て `Passed`、root `Passed`。AC12 の 2 件は別名 `8.3` で作れている（出力）。
+- **T3（AC14、RunId `c-t3-1`、head `491fbe6a`、B 以外の実行担当）: §5 の観測と合否を満たす。** 正常の case: A が読みの前で待つ間（印 18:20:49Z〜signal 18:22:37Z）に B が動き（18:22:33Z）、`Inspect` は `Ok` で `Reservations` に A の予約 1 件（spring-full の同じ revision、7,040,099 bytes、`isLive` 真）、合成の content の install は `Installed`、`Evict(10 GiB)` は `Ok` で A の staging は `DeferredBusy`（消えない）。A は `Installed`。最後の片付けの後の `Inspect` は `Reservations` 空・`ReservedBytes` 0、staging は空。死の case: B の `Inspect` に A の予約（生きている）、片付けの前後とも A の 3 つの物が残り `DeferredBusy`。driver が A を `Stop-Process -Force` で終わらせ CIM で終了を確かめた後、次の短い process の片付けで同じ guid が `Deleted`、`Reservations` 空・staging 空、同じ identity の install が `Installed`。生存の判定が「判定できない」になった観測は無い（§5 の前提は別の process で成り立った）。B を同じ checkout から起こせない時の写しからの起動は §5 の移し方（動作確認で成り立った形）のまま。
+- **patch の run（52 本）:** 52 本とも当たり（`applied` 真）、compile error 0、XML 在り、1 本 1 回。名指しの test（`patch-table.md`。`*` の行は変種のどれか）が赤になったのは 47 本で、失敗の message はどれも言明の誤りを指す assert（例: P04 は上限 0 の `Inspect` が `Busy`、P14 は合流した側の全 hash が 0 回、P17 は既定の上限が 30 秒）で、timeout・compile・基盤の失敗で赤になった物は無い（P44・P49 の AC13ii は 180 秒の timeout で、言明の誤り（修理の所有者が無い、読みの lease を持ったまま待つ）で A が進まない帰結として読む。P44 は XML の完成の後の既知の終了 stall で止めた run で、`stopConfirmed`・`runnerExitedAfterStop` 真、XML で読む）。P04・P07・P16 の後の `M` は index の stat だけで内容は `491fbe6a` と同じ（実行の記録の hash の照合）で、次の patch の run の入力を変えていない。
+- **阻害の指摘（AC の test の答え分けの欠落。違反根拠は §2.7 の該当行と `flow.md` の patch の規則。どの run も名指しの test を含む AC の filter の全 test が `Passed`）:**
+  1. **P11（§2.7 の 11 行目「公開の段で final の存在を確かめずに rename する」→ AC4）:** AC4 の 3 件とも `Passed`。AC4 の順序では B は admission で A の予約に合流し、再開した admission で final を見て (b') へ行くので、公開の段の final の確認（A1-1 (c)）に届かない。I4 が崩しうる経路に挙げる「lock の外の install が、admission の時には無かった final を公開の時に見つける順序」を AC4 の test が作っていない。
+  2. **P23（23 行目「公開の後の観測が取消を見て、成功した公開を `Canceled` にし lease を捨てる」→ AC9 の取消の小項目と AC6 の取消）:** AC6・AC9 の 18 件とも `Passed`。名指しの 2 件は公開の前に取り消す順序なので、公開の後に取消が来た時の `Finish` に届かない。I5 が挙げる「公開の後の観測（`Finish` の `Inspect`）の取消で結果が `Canceled` になり、lease が捨てられる経路」を作る test が無い。
+  3. **P28（28 行目「隔離の判定のやり直しを lock の中で行う、または修理の `DeferredBusy` を失敗にする」→ AC13 の並んだ修理。patch は前者）:** AC13 の 11 件とも `Passed`。(i)(ii) は A をやり直しの全 hash で止めるが、その間に lock を取る観測（上限 0 の `Inspect` など）が無いので、lock を握ったままの全 hash を見分けない（S1 の「隔離の判定をやり直している間」）。
+  4. **P46（46 行目「隔離の rename・利用の行の削除・物理の削除を別の区間に分ける」→ AC13 (i)）:** AC13 の 11 件とも `Passed`。patch は rename と物理の削除を 1 つ目の区間、利用の行の削除を 2 つ目の区間に分け、隔離の区間の口は 1 つ目の区間の中に在る。口で止めた間の上限 0 の `Inspect` が `Busy` になることは「口の点が区間の中に在る」ことしか示さず、3 つの操作が同じ区間に在ることを示さない。
+- **patch の側の誤り（B へは戻さない）:** **P26**（26 行目「lease の key・予約の生存が path の別名で効かない」→ AC12）は `RevisionProcessLease` の identity の key だけを外した。AC12 は 1 つの process の中の 2 つの store なので、process の中の gate（`ContentRevisionGate.SameRevisionOrPath`、identity または path が同じなら衝突）が別名でも衝突させ、patch は言明の誤りを作れていない（AC12 の 2 件は `Passed`）。次の判定 C の準備で、言明を変えずに process の中の判定も path だけにする patch に書き直して流す（`TryNormalize` が 8.3 の名前を長い名前に展開して path でも衝突する場合は、言明が 1 つの process の中で成り立たないので、新しい事実の分類で扱う）。
+- **B への差し戻しの分類: B 適応。** 4 件とも、§2.7 が凍結した「誤った実装 → 赤にする AC」を AC の test が実現していない欠陥で、直すのは AC の test（AC4・AC6 か AC9・AC13 の変種を足す。観測に要る internal の口は A1-10 の範囲で足す）。崩しうる経路はどれも §2.2 に既に挙げてあり、凍結条件・受け入れ境界・公開面を変えない。test を足す中で製品の欠陥が見つかれば、同じ規則で B が直す。AC の範囲の中で赤にできない行が在れば、新しい事実の分類で Phase A へ戻す。
+- **後続の入力（違反根拠なし）:** P07 は「または」の後者（0 bytes と数える）を入れ、`Sweep` の 2 件だけが赤（`Clear` の変種は緑）。P06 は AC5 の死んだ予約の 2 件が赤で、名指しの AC6 の 7 件は緑。どちらも行としては赤で、判定を変えない。
+- **判定必須のうち未実行: なし。** 未確認: なし。
+- **次の判定 C の取り直しの見込み（決めるのは次の判断担当）:** 限定 run は取り直す（test の file が `D` に入る）。P11・P23・P28・P46 は足した test を名指して流し直し、P26 は書き直した patch を新規に流す。他の 47 本は `flow.md` の 4 点検と手順 4（足した test・口が製品の file に入るなら、その経路）で決める。T3 は、変更が test と internal の観測の口だけなら install・片付けの経路に届かないと説明できる見込み。説明できなければ取り直す。
+- 生の結果の評価の詳細（patch ごとの名指しの test の結果と message）は repo の外の `osm-lock-evidence/c-judge-decision.md`（所見を含むので証拠の監査には渡さない）。
 
 ### 全回帰ゲート
 
