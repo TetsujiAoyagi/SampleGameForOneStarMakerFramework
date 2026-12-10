@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C の取り直しの準備が済んだ（§7。限定 run と patch の run 29 本を取り直し、patch の run 23 本と T3 は再利用）。次は判定 C の実行）
+- status: `C`（判定 C の取り直しの実行が済んだ（§7。限定 run 1 と patch の run 29 本、patch の run 23 本と T3 は再利用）。次は判定 C の判断）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
 - implementation head commit: `37bd6550`
@@ -15,12 +15,12 @@
 - harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md`「DIST transport と disk cache の境界」「壊れと片付け」「保持の根と利用の順」「まだ保証しないこと」、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（lock を握る区間の実測）、上位の計画 §6.1 の 4 行目と [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の §5.3・S4-4b-10 の行
 - Phase A snapshot の取得案内・状態: 未生成（判定 C の照合 script を A3 で凍結しないので、機械向けの期待値 file は無い。§5）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。head `491fbe6a` の判定 C の生の結果。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-evidence-guide.md`（判断担当が別 process の fetch で読み戻しを確かめた）。実行指示書は同じ置き場の `s43c5-judge-prep-guide.md`。取り直しの実行指示書（head `37bd6550`）は同じ置き場の `s43c5-judge-prep-2-guide.md`（準備（取り直し）が別 process の fetch で読み戻しを確かめた）。取り直しの生の結果は未取得
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。head `491fbe6a` の判定 C の生の結果。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-evidence-guide.md`（判断担当が別 process の fetch で読み戻しを確かめた）。実行指示書は同じ置き場の `s43c5-judge-prep-guide.md`。取り直しの実行指示書（head `37bd6550`）は同じ置き場の `s43c5-judge-prep-2-guide.md`（準備（取り直し）が別 process の fetch で読み戻しを確かめた）。取り直しの生の結果（head `37bd6550`）は repo の外に置いた（未固定）。所在は同じ置き場の `s43c5-judge-run-2-location.md`。判断担当が新しい evidence bundle に固定する
 - C' blind bundle の取得案内・状態: 未生成（判定 C が NO-GO なので証拠の監査を起動しない）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の実行担当（取り直し）→ 判定 C の判断担当（判断）。準備（取り直し）は済んだ（§7）。HANDOFF の読む範囲は既定（判定 C は §0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
-  - 入力: GO 候補 head `37bd6550`（implementation head）。取り直しの実行指示書（§0 の `s43c5-judge-prep-2-guide.md`）。判断担当は加えて、前の判定 C の実行指示書と evidence bundle（再利用する patch の run 23 本と T3。§0 の取得案内）と、§7 の「判定 C の準備（取り直し）」の扱いの表。
-  - 次の作業: 実行担当は指示書のとおり限定 run 1 と patch の run 29 本を流し、生の結果を置いて §7 に実行の事実を書く（合否は書かない）。判断担当は、取り直した run と再利用する run を合わせて §2.3・§2.7・§5 と照合し、GO / NO-GO を決め、新しい evidence bundle に取り直した生の結果を固定する（再利用の run は前の bundle のまま参照し、写さない）。
+  - 次の Phase・役割: 判定 C の判断担当（判断）。準備（取り直し）と実行（取り直し）は済んだ（§7）。HANDOFF の読む範囲は既定（判定 C は §0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
+  - 入力: GO 候補 head `37bd6550`（implementation head）。取り直しの実行指示書（§0 の `s43c5-judge-prep-2-guide.md`）。取り直しの生の結果（§0 の `s43c5-judge-run-2-location.md`）。判断担当は加えて、前の判定 C の実行指示書と evidence bundle（再利用する patch の run 23 本と T3。§0 の取得案内）と、§7 の「判定 C の準備（取り直し）」の扱いの表。
+  - 次の作業: 判断担当は、取り直した run と再利用する run を合わせて §2.3・§2.7・§5 と照合し、GO / NO-GO を決め、新しい evidence bundle に取り直した生の結果を固定する（再利用の run は前の bundle のまま参照し、写さない）。
   - 必要な権限: Unity の batch の実行（sandbox 外の承認済み経路）、Artifact Storage の通常操作。
   - 停止規則: patch の run で名指しの test が赤にならない patch が在れば NO-GO で B へ戻す。書き直した P26 の名指しの test が赤にならない時は、patch が言明の誤りを作れたかを先に見て、作れていて緑なら AC12 の答え分けの欠落（B へ戻す）、言明が 1 つの process の中で成り立たないと分かれば新しい事実の分類で扱う。言明が新しい head で成り立たない patch は新しい事実の分類で扱う。
   - 引き渡さないもの: 判定 C の結論・所見と発見 C の所見を独立レビューと証拠の監査の担当に渡さない（C' の packet は固定入力から作る）。
@@ -639,6 +639,15 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 
 - 実行指示書（取り直し）: repo の外に固定した（evidence stage・local、task `s4-3c-5`、41 file。別 process の fetch（status passed）で `MANIFEST.sha256` の 40 件の hash の一致を確かめた）。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-prep-2-guide.md`。中身は、限定 run の filter と期待する名前 95 件、取り直す 29 本の patch と `patch-runs.json`、`run-patches.ps1`（前の版から、対象の head と、tree の照合の前の `git update-index -q --refresh` だけを変えた。前の実行の 3 回の止まりの原因への対処）、`reuse-table.md`、P26 を作った script と前の P26。偽の見張りで P11・P26・P46 の当てる・外す・tree の照合を確かめた。
 - 判定必須のうち未実行: 限定 run 1、patch の run 29。実行担当が流す。
+
+### 判定 C の実行（取り直し、2026-12-11）
+
+- 担当・独立性: 判定 C の実行担当（取り直し）。B・動作確認・発見 C・独立レビュー・前の判定 C の準備・実行・判断・判定 C の準備（取り直し）と別の新しい session（Anthropic、Claude Opus 5.5）。引き継いだ commit `b7605b2d`（`37bd6550` からの差分は HANDOFF だけ。`docs/handoff` を除く tree が同じことを確かめた）。実行指示書は取得案内で fetch（status passed）し、`MANIFEST.sha256` の 40 件の一致を確かめた。合否と GO / NO-GO は書かない（判断担当）。製品の code と test は変えていない。
+- 対象 head: `37bd6550`。順は指示書のとおり限定 run → patch の run。Unity の run は重ねていない。T3 と再利用の 23 本は流していない（指示書 §3）。
+- 限定 run（1 run）: 見張りの終了コード 0、runner は自然終了（強制の停止なし）。
+- patch の run（29 本、各 1 回、1 回の呼び出し）: 見張りの終了コードは 29 本とも 0。`run-patches.ps1` は止まらず完走し、29 本とも当てて外した後の tree は `37bd6550` と同じ。P44 は XML の完成の後に見張りが既知の終了 stall の停止規則で Unity を止めた（`stall-note.json` は置き場に在る）。他の 28 本は自然終了。
+- 既知の失敗の生の観測: compile error 0、Inconclusive 0、content build の `Directory.Move` の access denied は log に無い。
+- 生の結果の所在: 取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-run-2-location.md`。実行の記録（コマンド、時刻、終了コード、止めた run）はその directory の `executor-notes.md`。
 
 ### 全回帰ゲート
 
