@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（Phase B の実装と動作確認を終えた。発見 C と独立レビューの前）
+- status: `C`（発見 C を終えた。阻害の指摘なし（§7）。独立レビューの結果を待つ）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
 - implementation head commit: `175ec058`
@@ -18,8 +18,8 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: レビューの工程（発見 C = 構造・契約のレビューと、その所見を渡さない独立レビュー）。HANDOFF の読む範囲は既定（発見 C は §0〜§8、独立レビューは所定の blind 入力だけ）。§1.4 と §5.1 は経緯で、読まなくてよい。
-  - 次の作業: implementation head の完全 diff を読む。動作確認（§6 の「動作確認」）は T3 の 1 回を取り、検証経路の期待との差は無かった。判定 C は、レビューが収束した後に T3 の正式な取得と誤った実装の patch の run を行う（T3 の動作確認の観測は B 以外の session が implementation head で取ったので、GO 候補 head が同じなら判定の入力にしてよい）。
+  - 次の Phase・役割: 発見 C は完了した（§7。阻害の指摘なし）。並行の独立レビューが記録された後、その所見と §7 を突き合わせ、どちらにも未解決の阻害の指摘が無ければ検証の工程（判定 C）。HANDOFF の読む範囲は既定（判定 C は §0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
+  - 次の作業: 独立レビューに阻害の指摘があれば B へ戻す（その時は §7 の後続の入力も B が読んでよい）。無ければ判定 C が、GO 候補 head（今は `175ec058`）で、§2.3 の AC の test の限定 run、§2.7 の誤った実装の patch の run、T3 の正式な取得を行う（T3 の動作確認の観測は B 以外の session が implementation head で取ったので、GO 候補 head が同じなら判定の入力にしてよい）。
   - 必要な権限: 発見 C・独立レビューは読むだけ。判定 C は Unity の batch の process の起動と、[実機の検証の scenario](../../tools/Harness/README.md#実機の検証の-scenario) の基盤の検証の checkout。
   - 停止規則: 阻害の指摘は B へ戻す（発見 C の巡に数える）。T3 の B の process の置き場（§6 の「動作確認」の移し方）は、判定 C が基盤の拡張を要すると読めば、新しい事実の分類で扱う（受け入れ条件の観測は変えない）。
   - 引き渡さないもの: 独立レビューに発見 C の所見を渡さない。
@@ -463,7 +463,19 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 
 ## 7. Phase C
 
-未着手。
+### 発見 C（構造・契約のレビュー、2026-12-11）
+
+- 対象: implementation base `86dd4cb0`・head `175ec058` の完全 diff（製品 15 file、SampleGame の host 2 file、test、13 章、上位の計画 2 file）。引き継いだ commit `3b25c546`（head からの差分は HANDOFF だけ）。B・動作確認と別の新しい session で、独立レビューの所見は見ていない。テストは流していない（読むレビュー）。
+- 機械検査: `contract-audit` を head で流し errors 0・warnings 0。新しい・編集した `.cs` の `#nullable enable`、`record` 不使用、Editor の code を Runtime に置かないこと、新しい asmdef の参照が無いことを確かめた。
+- **阻害の指摘: なし。** I1〜I6・S1〜S6 を、§2.5 の A1-1〜A1-12 と code の対応で読み、不変条件を破る順序を作れなかった（予約の作成と公開は 1 つの区間、生存の file は区間の中で最初に作り最後に閉じる、片付けと `Clear` は guid の名前と生存だけで分ける、使用量は生きている staging を歩かず予約の bytes で数える、区間の中で lease を待たない（`TryAcquire` 系だけ）ので lease と transaction の順が逆の経路でも循環しない、rename の後の利用の記録は投げない）。§2.3 の AC の test の完全名は全て定義に在る（`TestName` の変種を含む）。
+- **構造（アーキテクチャゲート）:** `ContentInstaller.cs` は 212 → 576 行（予想 約 320。500 行と 50% の警報を超える）。**分けない**と判断した: 増分は install の段（(0)(a)(b)(c)(b')）と修理の所有（A1-9）で、修理は install の (b') の枝として同じ `Plan`・同じ生存の file を転送の予約へ引き継ぐ 1 つの状態の遷移で、変更理由（1 回の install の段と予約の寿命）・寿命（1 回の install）・test（`ContentCacheConcurrencyTests`）が同じ。`ContentCacheStore.cs` 604 → 736・`.Sweep.cs` 608 → 723 は §3 の非分割の理由のまま（増分は予約の観測と隔離の区間の分割）。§3 との差: internal の包み `ContentInstallLeased` は `ContentTransportManifest.cs` でなく `ContentInstaller.cs` に置いた（使うのは installer と取得だけ。公開面は変わらない）、`ContentCacheStore.Units.cs` は変更なし（写しの確保が `MakeRoom` を通り、予約を数える使用量を共有する）。どちらも責務・依存を変えない。
+- **確かめて違反でないとした物:** test の `ManualWaiting.Pause` の `Task.Wait(20 ms)` は signal の待ちの区切りで、偽の時計を進めず合否に時間が入らない（`Task.Delay`・`Thread.Sleep` の契約に当たらない）。公開の段が取消を見ない変更（§6）は 13 章の取消の契約と既存の test に合わせた物で、A1-11 の「結果の意味を変えない」に従う。
+- **後続の入力（違反の根拠を持たない。現スライスを広げない）:**
+  1. 失敗・取消の後片付け（`ContentStagingReservation.Abandon`）は lock の外で、記録を消してから生存の file を閉じるので、その間（記録の削除から close までの短い間）に別の process の admission・`Inspect` が「生きていて記録が欠落」と読み、新しい予約が `UsageUnknown` で失敗し、`Reservations` に bytes の無い行が一瞬出うる。失敗した install の後の一時的な失敗で、I3・I6 は保たれる。直すなら最後の記録の削除と close を短い区間に入れる。所有: S4-4b-10（同時の取得の失敗の扱い）。
+  2. `JudgeLeasedAsync` は `Directory.Exists` の後に読みの lease を取るので、その間に別の process が entry を消すと、判定が「判定できない」になり、再利用は admission からやり直さずに `InstallConflict`、到着点は読めない cache の失敗になりうる（lock の外に出したことで生じた短い窓。安全側の失敗）。直すなら lease の後に在否を見直して不在を null にする。所有: S4-4b-10。
+  3. 公開の段で final が現れた後の再利用・修理の経路（`TransferAndPublish` の `FinalExists` の枝）は `CancellationToken.None` で、そこで修理の所有の合流や削除の lease の競合の合流（`WaitForReleaseAsync`、上限なし）に入ると、呼び手の取消でも止まらない。final が現れるのは digest の違う同じ名前の取得か古い版の process の時だけで、さらに修理の合流が要る稀な経路。13 章「同じ identity の合流」の「呼び手の取消で待つ」はこの経路では成り立たない（Phase D の harvest で例外として書く）。止める形は S4-4b-10。
+  4. 同じ枝から修理へ進む時は `plan.Renew` を通らず、捨てた予約と同じ guid で修理の所有を作る（installer の「やり直す時は新しい guid」の意図と違う）。捨てた staging の削除が失敗して残った時だけ、その残りが生きている予約の directory になり転送が失敗しうる。古い版の process が前提の経路なので §1 の対象外。修理の経路を触る時に `Renew` を通す。
+- 独立レビューとの突き合わせ: 未実施（独立レビューの記録の後）。
 
 ### 全回帰ゲート
 
