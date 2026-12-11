@@ -110,6 +110,16 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// <summary>同じ identity の生きている予約（記録の読める物）。</summary>
         internal ContentStagingGroup? LiveFor(string contentSet, string revision)
             => Groups.FirstOrDefault(x => x.Known && x.Record!.contentSet == contentSet && x.Record.revision == revision);
+
+        /// <summary>
+        /// 合流できる生きている予約: 同じ identity・digest・target で記録の読める物。install の admission の合流と、組の確認の合流の credit
+        /// （<paramref name="transferOnly"/> が真。容量を持つ転送の予約だけ）が同じ探索を使う。同じ identity に digest の違う予約が並んでも、
+        /// 最初の 1 件だけを見て判断しない（credit した単位が admission で合流せず、予約を二重に作らないため）。
+        /// admission は修理の所有にも合流する（隔離の後、記録を転送の予約に置き換えるまでの間に、同じ内容を別に取りに行かないため）。
+        /// </summary>
+        internal ContentStagingGroup? JoinableFor(string contentSet, string revision, string digest, string target, bool transferOnly = false)
+            => Groups.FirstOrDefault(x => x.Known && (!transferOnly || x.Record!.IsTransfer) && x.Record!.contentSet == contentSet
+                                          && x.Record.revision == revision && x.Record.digest == digest && x.Record.target == target);
     }
 
     /// <summary>

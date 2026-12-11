@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（Phase D の前の外部実装レビューの P2（§7 の「外部実装レビュー」）を owner が直すと決めた。B 適応の差し戻し。全回帰ゲートの通過（`7ec1a993`）は新しい head で取り直す）
+- status: `C`（外部実装レビューの P2 の修正（§6 の「差し戻しの修正（外部実装レビューの P2）」）を終えた。次は修正差分の確認。全回帰ゲートの通過（`7ec1a993`）は新しい最終の head で取り直す）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
-- implementation head commit: `37bd6550`
+- implementation head commit: この票を含む commit
 - A3 凍結記録: owner（root）が 2026-12-10 に凍結を承認した（会話の指示。対象は revision 1、この記録を含む commit。外部計画レビュー 3 巡（PR #260 のコメント）の後）。承認は I3 の保証の変更を含む: 予算を下げる変更（`SetBudget`）は既に在る予約を取り消さず、その予約は書き終えるまで新しい予算を超えうる（今は `SetBudget` と install が同じ transaction で直列なので起きない状態。外部計画レビュー 3 巡目の注記）。
 - risk: `high`（並行処理、lease の寿命と所有、cache の中の削除の規則、公開 API の追加）
 - owner: root（依頼者）
@@ -18,10 +18,10 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の生の結果は 2 つの bundle に分かれる。(1) head `37bd6550` の取り直し（限定 run 1、patch の run 29）: 取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-evidence-2-guide.md`（判断担当（取り直し）が別 process の fetch で読み戻しを確かめた）。(2) head `491fbe6a` の前の run（再利用した patch の run 23 本と T3 `c-t3-1` を含む）: 同じ置き場の `s43c5-judge-evidence-guide.md`。実行指示書は同じ置き場の `s43c5-judge-prep-guide.md`（前）と `s43c5-judge-prep-2-guide.md`（取り直し。再利用の扱いの表 `reuse-table.md` を含む）。どの bundle も判定の結論・所見を含まない
 - C' blind bundle の取得案内・状態: 未生成（証拠の監査の packet は進行役が固定入力から作る。引継ぎ票）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（外部実装レビューの P2 の修正。B 適応）。HANDOFF の読む範囲は §0〜§8（§7 の「外部実装レビュー」が入力）。§1.4 と §5.1 は経緯で、読まなくてよい。
-  - 次の作業: §7 の「外部実装レビュー」の P2 を直す。install の admission の合流の探索を、組の確認の credit（`JoinableTransfer`）と同じ条件（identity・digest・target が全て合う生きている転送の予約）にする。修理の所有の調停の `LiveFor` は変えない。digest の違う予約が並ぶ時の順序（A: X・D1 を転送の途中で止める → B: X・D2 を転送の途中で止める → C: X・D2）を signal で固定し、guid の順に依らない test を足す（C が B に合流して予約を足さず、取得元の content の読みが増えないこと。組の取得の形でも、credit と合流が一致して `BudgetUnsatisfied` にならないこと）。今の code で足した test が赤になることを確かめ（反例の確認）、触った所の T1 を流す。§2.7 の test の完全名の一覧に足した test を書き、§6 に修正を書く（§7 の指摘の文は写さない）。出口で新しい implementation head を固定し、引継ぎ票を修正差分の確認（発見 C と独立レビュー）へ更新する。その後は判定 C（取り直しは `flow.md` の 4 点検で判断担当が決める）→ 証拠の監査（修正差分と取り直した証拠）→ 全回帰ゲート（新しい最終の head）。
-  - 必要な権限: Unity の Editor（compile の確かめ）と、触った所の Unity の test の実行（`pwsh tools/run-tests.ps1 -Filter ...`）。
-  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」と「新しい事実の分類」。直すのに凍結条件・契約・公開 API の変更が要ると分かった時は B の判断で変えず、理由を書いて止める。
+  - 次の Phase・役割: 修正差分の確認（発見 C と独立レビュー。互いの所見を渡さない）。対象は `37bd6550` から implementation head までの HANDOFF を除く差分。HANDOFF の読む範囲は発見 C が §0〜§8、独立レビューは所定の blind 入力（§6 の「差し戻しの修正（外部実装レビューの P2）」の写しと §2.7 を含めてよい）。§1.4 と §5.1 は経緯で、読まなくてよい。
+  - 次の作業: 修正差分を読み、阻害の指摘の有無を記録する。その後は判定 C（限定 run と patch の run の取り直しは `flow.md` の 4 点検で判断担当が決める。足した 4 件の test は新規）→ 証拠の監査（修正差分と取り直した証拠）→ 全回帰ゲート（新しい最終の head）。
+  - 必要な権限: レビューは無し（読むだけ。`contract-audit` は流してよい）。判定 C は Unity の test の実行（`pwsh tools/run-tests.ps1 -Filter ...`）。
+  - 停止規則: 阻害の指摘は B へ戻す（[blocker の基準](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#blocker-の基準)）。凍結条件・契約・公開 API の変更が要る指摘は Phase A の新しい事実として扱う。
   - 引き渡さないもの: 独立レビューと証拠の監査の担当に、発見 C・判定 C・外部実装レビューの所見を渡さない。
   - 進行の条件（Phase B から全回帰ゲートまで共通）: 各担当は進行役が CLI の非対話の session で起こす。owner は応答できないので、確認を求めずに停止規則で決め、止まる時は理由を最終メッセージに書いて終える。他の担当を起こさない。担当は自分の worktree で commit までを行い、push と PR の状態ブロックの更新は進行役が行う。
   - 引き継ぐ commit: この票を含む commit（実値は起動の指示と PR の状態ブロックで渡す）。
@@ -271,8 +271,8 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 
 - AC1: `D`AC1_ObserversAndOtherInstallsProceedWhileAnInstallReadsOrHashes(TransportRead / ContentRead / StagingHash)
 - AC2: `D`AC2a_ZeroLimit_IsBusyAtOnce、`D`AC2b_WaitsUntilTheHolderCloses、`D`AC2c_LimitReached_IsBusy、`D`AC2d_CancelWhileWaitingForTheLock_IsCanceledNotBusy、`D`AC2e_LockFileUnopenable_IsLockUnavailableWithoutWaiting、`D`AC2f_CancelWhileWaitingForTheSameIdentity_LeavesNoReservation、`D`AC2g_ProductDefaultLimit_IsTenSeconds
-- AC3: `D`AC3_BudgetExactlyFits_IsInstalled、`D`AC3_LiveReservationIsCounted_AndNamedAsCapacityHolder(False / True)（True が先読み）、`D`AC3_LoweredBudget_KeepsTheReservation_AndCountsItForTheNextAdmission、`D`AC3_UnitSetCheck_CountsTheReservation、`D`AC3_JoinCredit_BudgetFits_JoinsTheTransferAndAcquires、`D`AC3_JoinCredit_OneByteShort_FailsWithoutEvicting、`D`AC3_JoinCredit_OtherDigest_GetsNoCredit
-- AC4: `D`AC4_SameRevision_SecondJoinsTheFirst(Publishes / SourceFails / Dies)、`D`AC4_FinalAppearsBeforeThePublication_IsNotReplaced（判定 C の差し戻しで足した）
+- AC3: `D`AC3_BudgetExactlyFits_IsInstalled、`D`AC3_LiveReservationIsCounted_AndNamedAsCapacityHolder(False / True)（True が先読み）、`D`AC3_LoweredBudget_KeepsTheReservation_AndCountsItForTheNextAdmission、`D`AC3_UnitSetCheck_CountsTheReservation、`D`AC3_JoinCredit_BudgetFits_JoinsTheTransferAndAcquires、`D`AC3_JoinCredit_OneByteShort_FailsWithoutEvicting、`D`AC3_JoinCredit_OtherDigest_GetsNoCredit、`D`AC3_JoinCredit_OtherDigestReservation_JoinsTheCreditedTransfer_OtherFirstInGuidOrder、`D`AC3_JoinCredit_OtherDigestReservation_JoinsTheCreditedTransfer_OtherLastInGuidOrder（この 2 件は外部実装レビューの P2 の修正で足した）
+- AC4: `D`AC4_SameRevision_SecondJoinsTheFirst(Publishes / SourceFails / Dies)、`D`AC4_FinalAppearsBeforeThePublication_IsNotReplaced（判定 C の差し戻しで足した）、`D`AC4_OtherDigestReservation_JoinsTheMatchingTransfer_OtherFirstInGuidOrder、`D`AC4_OtherDigestReservation_JoinsTheMatchingTransfer_OtherLastInGuidOrder（この 2 件は外部実装レビューの P2 の修正で足した）
 - AC5: `D`AC5_StagingIsKeptOrRemovedByLiveness(生存 Live / Dead / Undetermined × 記録 Valid / Missing / Corrupt × 片付け Sweep / Clear の 18 件)、`D`AC5_LeftoversWithoutLivenessAreRemoved、`OneStarMaker.Tests.BuildContent.Distribution.ContentStagingReservationTests.`（Liveness_IsJudgedByTheLivenessFileOnly、Census_GroupsByGuidName_AndReadsTheRecord、LiveReservationWithoutReadableRecord_MakesUsageUnknown、Abandon_RemovesStagingAndRecordThenClosesTheLivenessFile）
 - AC6: `D`AC6_FailureAtEachCut_LeavesNoReservation(AfterAdmission / RecordWrite / SourceRead / Hashing / AfterHash / Rename / Cancel)、`D`AC6_PublishLeaseRejected_WaitsAndPublishesTheSameStaging、`D`AC6_PublishLeaseRejectedUntilTheLimit_IsBusyAndNotPublished、`D`AC6_PublishLeaseWaitCanceled_IsCanceledAndLeavesNoReservation、`D`AC6_PublishLeaseWaitCanceledBeforeTheWait_IsCanceledAndLeavesNoReservation（この 2 件は C' の指摘 1 の修正で足した）、`D`AC6_CancelAfterThePublication_IsAcquiredAndKeepsTheLease（判定 C の差し戻しで足した）、`D`AC6_RecordDeletionFailsAfterRename_StaysInstalledWithTheLease、`D`AC6_UsageRecordFailsAfterRename_StaysInstalledWithTheLease
 - AC7: `D`AC7_VerifiedStagingSurvivesClearAndSweep_AndPublishes、`D`AC7_StagingRewrittenBeforeTheHash_IsNotPublished
@@ -485,6 +485,17 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
     - どの run も compile error 0、強制停止なし。patch を外した後の差分は当てる前と同じだった。外した code（head）で緑であることは `run-b9-new` で確かめた。scratchpad の `run-b10-red-P11`・`-P23`・`-P28`・`-P46`。
   - T1（修正の後）: `OneStarMaker\.Tests\.BuildContent\.Distribution` で流した。結果は total 840・passed 840・failed 0・skipped 0（前回の 835 に足した 5 件）。step `passed`・exit 0、compile error 0、強制停止なし（自然終了、約 23 分）。scratchpad の `run-b11-t1`。filter を Distribution に絞った理由: 製品の code の変更は test の口 1 つ（製品は設定しない）だけで、足した test も既存の口の利用者も全て Distribution の namespace に在る。
   - 機械検査: `contract-audit` errors 0・warnings 0。編集した `.cs` は `#nullable enable` のまま。全 EditMode 回帰は流していない。
+
+- **差し戻しの修正（外部実装レビューの P2、2026-12-11、`37bd6550` からの差分）:** B 適応（§7 の決定のとおり）。凍結条件・契約・公開 API は変えていない。
+  - 直し方: 合流の探索を `ContentStagingCensus.JoinableFor`（`ContentStagingReservation.cs`）の 1 つにした。同じ identity・digest・target で記録の読める生きている予約を、guid の順の最初の 1 件で止めずに全件から探す。install の admission（`ContentInstaller.Admit`）と組の確認の credit（`ContentCacheStore.JoinableTransfer`、`transferOnly: true`）が同じ探索を使うので、credit した予約は admission の合流先に必ず入る。修理の所有の調停（`ContentInstaller.RepairAsync` と `ContentCacheStore.JudgeLeasedAsync` の `LiveFor`）は変えていない。
+  - B の判断（契約の内側の読み）: admission の合流先は「転送の予約」に限らず、digest と target の合う修理の所有も含める（今の挙動のまま）。理由: 修理は隔離の区間と、記録を転送の予約に置き換える区間が別で、その間は final が無く記録が修理のままである。転送の予約だけに絞ると、その間に来た同じ内容の install が自分の予約を作り、同じ内容を二重に転送する（S3 の「取得元から読むのは 1 回」が崩れる）。credit は容量を持つ転送の予約だけに与える（凍結した A1-2 のまま）。credit の対象は合流先の部分集合なので、「credit したのに合流しない」は起きない。
+  - 13 章「同じ identity の合流」に、digest の違う予約が並んでも合う予約を全件から探すこと、組の確認の credit と同じ探索であることを書いた。
+  - 足した test（どちらも digest の違う予約 A を、test が生存の file を持つ予約として guid の順の先頭か末尾に固定して置く。B は転送の途中で signal で止め、C は同じ identity の待ちの口の signal で観測する。guid の乱数に依らない）:
+    - `D`AC4_OtherDigestReservation_JoinsTheMatchingTransfer_(OtherFirstInGuidOrder / OtherLastInGuidOrder): A（X・D1）→ B（X・D2）→ C（X・D2）。C は B に合流して予約を足さず（生きている予約は 2 件のまま）、`AlreadyInstalled` で、取得元の content を読まない。final は D2。
+    - `D`AC3_JoinCredit_OtherDigestReservation_JoinsTheCreditedTransfer_(OtherFirstInGuidOrder / OtherLastInGuidOrder): 組の取得の形。予算 = installed + A の予約 + B の予約 + common + 索引の写し。組は B の credit で確認を通り、boot は B に合流して `AlreadyInstalled`、組は `Acquired`（`BudgetUnsatisfied` にならない）。
+  - 赤の確認: 製品の 3 file を `37bd6550` に戻した code で 4 件を流し、total 4・passed 2・failed 2。赤は `OtherFirstInGuidOrder` の 2 件で、どちらも「同じ identity の待ちに届く前に終わった」（C が A だけを見て合流せず自分で取って終わった。組は待たずに終わった）。`OtherLastInGuidOrder` の 2 件は今の code でも緑（guid の順で B が先に見える）。compile error 0、強制停止なし。scratchpad の `run-p2-red`。
+  - T1（修正の後）: `OneStarMaker\.Tests\.BuildContent\.Distribution` で total 844・passed 844・failed 0・skipped 0（前回の 840 に足した 4 件）。step `passed`・exit 0、compile error 0、強制停止なし（自然終了、約 23 分）。scratchpad の `run-p2-t1`。filter を Distribution に絞った理由: 変えた製品の code は admission の合流の探索と組の確認の credit の探索だけで、変わる挙動（同じ identity に digest の違う予約が並ぶ時の合流）を作る test は Distribution の namespace にしか無い。その外の install を通る test（`Editor/Build`・`Build/Units`・SampleGame の host と build の test）は、どれも同じ identity の install を同時に 2 つ走らせない（subagent の調査）。1 つの install の admission は、合う予約が無ければ前と同じ枝を通る。
+  - 機械検査: `contract-audit` errors 0・warnings 0。編集した `.cs` は `#nullable enable` のまま。全 EditMode 回帰は流していない（新しい最終の head の全回帰ゲートで 1 回）。
 
 ## 7. Phase C
 

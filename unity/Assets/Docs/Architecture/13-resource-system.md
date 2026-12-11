@@ -338,9 +338,10 @@ I/O の失敗は `LockUnavailable` で失敗する（`Busy` は「上限まで�
   失敗の後片付けで記録と staging を消してから生存の file を閉じる。生存は生存の file を共有なしで開いて判定する（共有違反は生きている、不在か
   開けた時は死んでいる、他の I/O は判定できない）。予約の bytes は公開した後の entry の大きさ（content の file の和 + `transport.json` + 受領と
   置き場の印）で、余りを足さない。
-- **同じ identity の合流:** 受け入れが同じ contentSet・revision の生きている予約（修理の所有を含む）を見つけ、digest と target が同じなら、
+- **同じ identity の合流:** 受け入れが同じ contentSet・revision で digest と target も同じ生きている予約（修理の所有を含む）を見つけたら、
   lock を返してその生存の file が外れるまで呼び手の取消で待ち（上限なし）、受け入れからやり直す（final が在れば自分で全 hash して
-  `AlreadyInstalled`）。digest の違う同じ名前は合流せず、今どおり identity の衝突になる。別の identity の install は転送を並行して行う。
+  `AlreadyInstalled`）。同じ名前に digest の違う予約が並んでいても、合う予約を全件から探す（組の確認の credit と同じ探索で、credit した単位は
+  必ず合流する）。合う予約が無い digest の違う同じ名前は合流せず、今どおり identity の衝突になる。別の identity の install は転送を並行して行う。
 - **公開の lease:** 公開の区間は rename の前に final の path で revision の読みの lease を取り、取れなければ（別の削除の lease）lock を返して
   上限まで待ってやり直し、上限を超えれば staging と予約を片付けて `Busy` で失敗する。待っている間は呼び手の取消を見て、取消なら同じく
   片付けて `Canceled` で終わる（待たずに公開できた時は取消を見ない。下の「取得元と取得」の取消）。rename の後の失敗（予約の記録の削除、利用の記録）は

@@ -604,8 +604,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         });
 
         private static bool JoinableTransfer(ContentStagingCensus? census, string contentSet, ContentDemandUnit unit)
-            => census != null && census.Groups.Any(x => x.Known && x.Record!.IsTransfer && x.Record.contentSet == contentSet
-                && x.Record.revision == unit.Identity && x.Record.digest == unit.ManifestSha256 && x.Record.target == unit.Target);
+            => census?.JoinableFor(contentSet, unit.Identity, unit.ManifestSha256, unit.Target, transferOnly: true) != null;
 
         // 単位が正常に installed か（ReadUnitStates と同じ規則: receipt の digest と target が索引と合う。名前の在否では数えない）。
         private bool UnitInstalledUnsafe(string set, ContentDemandUnit unit)

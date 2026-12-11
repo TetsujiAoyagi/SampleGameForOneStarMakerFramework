@@ -592,11 +592,91 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That(Directory.GetFileSystemEntries(StagingRoot), Is.Empty, "A の staging と予約は残らない");
         }
 
+        // 同じ identity に digest の違う予約が並ぶ時の合流: A（X・D1。別の process の転送の途中を test が持つ予約で模し、guid の順の先頭か末尾に固定する）
+        // → B（X・D2）を転送の途中で止める → C（X・D2）。C は A を見て合流を諦めず B に合流し、予約を足さず、取得元の content を読まない。
+        // A を先頭に置く case が、同じ identity の最初の 1 件だけを見る admission を赤にする（guid の順に依らない）。
+        private static string FixedGuid(bool first) => new(first ? '0' : 'f', 32);
+
+        [TestCase(true, TestName = "AC4_OtherDigestReservation_JoinsTheMatchingTransfer_OtherFirstInGuidOrder")]
+        [TestCase(false, TestName = "AC4_OtherDigestReservation_JoinsTheMatchingTransfer_OtherLastInGuidOrder")]
+        public async Task AC4_OtherDigestReservation_JoinsTheMatchingTransfer(bool otherFirst)
+        {
+            var digest = Publish("ra", 40, 50);
+            var otherDigest = Publish(_fixture.OriginRoot(2), "ra", "other", 30);
+            var other = FakeReservation("ra", otherDigest, 1000, live: true, guid: FixedGuid(otherFirst));
+            var sourceB = Source("ra");
+            var hold = sourceB.Hold("content/f1.bin");
+            var installB = Install(_fixture.Store(), "ra", digest, sourceB);
+            await Reached(hold.Reached, installB, "B の content の読み");
+            Assert.That(Census().Groups.Count(x => x.Known && x.Record!.IsTransfer), Is.EqualTo(2), "B は digest の違う A に合流せず自分の予約を作る");
+
+            var sourceC = Source("ra");
+            var installC = Install(new ContentCacheStore(_fixture.CacheRoot), "ra", digest, sourceC);
+            await Reached(_waiting.Entered(ContentCacheWaitKind.SameIdentity), installC, "C の同じ identity の待ち");
+            Assert.That(Census().Groups.Count(x => x.Known), Is.EqualTo(2), "C は予約を足さない");
+            hold.Release();
+            Assert.That((await installB).AlreadyInstalled, Is.False);
+            _waiting.Wake();
+            Assert.That((await installC).AlreadyInstalled, Is.True, "C は B の公開を自分で全 hash して再利用する");
+            Assert.That(sourceC.Opens("content/f0.bin") + sourceC.Opens("content/f1.bin"), Is.Zero, "C は取得元の content を読まない");
+            Assert.That(sourceB.Opens("content/f0.bin"), Is.EqualTo(1));
+            var receipt = JsonUtility.FromJson<ContentInstallReceipt>(File.ReadAllText(Path.Combine(Final("ra"), "receipt.json")));
+            Assert.That(receipt.manifestSha256, Is.EqualTo(digest));
+
+            other.Owner!.Dispose();
+            Observer().Evict(long.MaxValue);
+            Assert.That(Directory.GetFileSystemEntries(StagingRoot), Is.Empty);
+        }
+
+        // 組の取得の形: 組の確認は B の予約に credit を与えるので、boot の admission も B に合流しなければならない（合流しなければ
+        // credit した分を二重に確保して BudgetUnsatisfied になる）。予算は A・B の予約と common・索引の写しがちょうど入る値。
+        [TestCase(true, TestName = "AC3_JoinCredit_OtherDigestReservation_JoinsTheCreditedTransfer_OtherFirstInGuidOrder")]
+        [TestCase(false, TestName = "AC3_JoinCredit_OtherDigestReservation_JoinsTheCreditedTransfer_OtherLastInGuidOrder")]
+        public async Task AC3_JoinCredit_OtherDigestReservation_JoinsTheCreditedTransfer(bool otherFirst)
+        {
+            var (installed, _) = await RootedEntry();
+            var unitOrigin = _fixture.OriginRoot(2);
+            var indexBytes = UnitOriginFixture.Publish(unitOrigin, payloadBytesOf: x => x == "boot" ? 4096 : 64);
+            var indexSha = ContentDeliveryFiles.Sha256(indexBytes);
+            var boot = UnitOriginFixture.Identity("boot");
+            var common = UnitOriginFixture.Identity("common");
+            const long otherBytes = 1000;
+            var other = FakeReservation(boot, new string('c', 64), otherBytes, live: true, guid: FixedGuid(otherFirst));
+            var digestB = ContentDeliveryFiles.Sha256(File.ReadAllBytes(Path.Combine(unitOrigin, boot, "transport.json")));
+            Assert.That(digestB, Is.Not.EqualTo(new string('c', 64)));
+            var reservedB = ReservedAt(unitOrigin, boot, digestB, 4096);
+            var reservedCommon = ReservedAt(unitOrigin, common, ContentDeliveryFiles.Sha256(File.ReadAllBytes(Path.Combine(unitOrigin, common, "transport.json"))), 64);
+            var budget = installed + otherBytes + reservedB + reservedCommon + indexBytes.LongLength;
+            var sourceB = Source(boot, unitOrigin);
+            var payload = Directory.GetFiles(Path.Combine(unitOrigin, boot, "content")).Single();
+            var hold = sourceB.Hold("content/" + Path.GetFileName(payload));
+            var installB = Install(_fixture.Store(), boot, digestB, sourceB, installed + otherBytes + reservedB);
+            await Reached(hold.Reached, installB, "B の boot の転送");
+
+            var unitSet = Task.Run(() => ContentUnitAcquisition.AcquireAsync(UnitOriginFixture.Request(indexSha, new[] { "boot" }, budget),
+                new LocalContentArtifactSource(unitOrigin), new[] { OriginFixture.Accept(ContentOrigins.Directory("o2", unitOrigin)) },
+                new ContentCacheStore(_fixture.CacheRoot), CancellationToken.None));
+            await Reached(_waiting.Entered(ContentCacheWaitKind.SameIdentity), unitSet, "boot の B への合流の待ち");
+            Assert.That(Census().Groups.Count(x => x.Known), Is.EqualTo(2), "boot の予約を足さない");
+            hold.Release();
+            Assert.That((await installB).AlreadyInstalled, Is.False);
+            _waiting.Wake();
+            var result = await unitSet;
+            Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), result.Reason);
+            Assert.That(result.Units.Select(x => (x.Unit, x.Result.State)),
+                Is.EqualTo(new[] { ("common", ContentAcquisitionState.Acquired), ("boot", ContentAcquisitionState.AlreadyInstalled) }));
+            Assert.That(sourceB.Opens("content/" + Path.GetFileName(payload)), Is.EqualTo(1));
+
+            other.Owner!.Dispose();
+            Observer().Evict(long.MaxValue);
+            Assert.That(Directory.GetFileSystemEntries(StagingRoot), Is.Empty);
+        }
+
         /// <summary>test が持つ予約（生存の file の handle を test が持つ。別の process の install を模す）。</summary>
         private (FileStream? Owner, string Guid) FakeReservation(string revision, string digest, long bytes, bool live, string? record = null,
-            bool directory = true)
+            bool directory = true, string? guid = null)
         {
-            var guid = Guid.NewGuid().ToString("N");
+            guid ??= Guid.NewGuid().ToString("N");
             Directory.CreateDirectory(StagingRoot);
             FileStream? owner = null;
             if (live)

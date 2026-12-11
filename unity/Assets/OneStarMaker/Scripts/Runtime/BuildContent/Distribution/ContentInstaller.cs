@@ -210,11 +210,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         // (a) 1 つの短い区間: 同じ identity の生きている予約 → final → 片付け・容量の確保・予約の作成。容量の確保と予約の作成の間で lock を返さない。
         private Admission Admit(Plan plan, CancellationToken cancellationToken) => _store.Execute(section =>
         {
-            var census = _store.StagingCensusUnsafe();
-            var same = census?.LiveFor(plan.Manifest.ContentSet, plan.Manifest.Revision);
-            // digest と target が同じなら合流する。違えば合流せず、final の確認で今どおり identity の衝突になる。
-            if (same != null && same.Record!.digest == plan.Digest && same.Record.target == plan.Manifest.Target)
-                return new Admission { JoinLock = same.LockPath };
+            // digest と target が同じ生きている予約が在れば合流する（同じ identity に digest の違う予約が並んでも、合う物を全件から探す。
+            // 組の確認の credit と同じ探索）。合う物が無ければ合流せず、final の確認で今どおり identity の衝突になる。
+            var same = _store.StagingCensusUnsafe()?.JoinableFor(plan.Manifest.ContentSet, plan.Manifest.Revision, plan.Digest, plan.Manifest.Target);
+            if (same != null) return new Admission { JoinLock = same.LockPath };
             if (Directory.Exists(plan.Final)) return new Admission();
             return new Admission { Reservation = Reserve(plan, plan.Record, section) };
         }, cancellationToken);
