@@ -10,11 +10,56 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 {
     // 明示の操作（Clear・Verify）。根と保持を越えて消すのと全 hash は利用者の意思でだけ起きる（HANDOFF S4-3c-2 の UC2・UC3・A1-10）。
     // 変更理由は明示の操作の形（S5 の menu・取消・進捗）で、自動の片付け（ContentCacheStore.Sweep.cs）とは別に変わる。
-    // どちらも transaction を操作の全体で持つ（その間の他の取得は Busy になる。entry ごとに区間を切る形は lock を狭める行が決める）。
+    // どちらも transaction を entry ごとの短い区間で取る（HANDOFF CONTENT_CACHE_LOCK の A1-9）。全 hash は lock の外で読みの lease の中で行うので、
+    // その間の観測と別の取得は lock を待って進む。
     public sealed partial class ContentCacheStore
     {
-        /// <summary>test だけが使う通知: <see cref="Clear"/>・<see cref="Verify"/> が entry を 1 つ処理した後に、その path で呼ぶ（途中の取消を作る）。</summary>
+        /// <summary>
+        /// test だけが使う通知: <see cref="Clear"/>・<see cref="Verify"/> が entry を 1 つ処理した後に、その path で、lock の外で呼ぶ
+        /// （途中の取消を作る、途中で止めて他の操作が進むことを見る）。
+        /// </summary>
         internal Action<string>? MaintenanceEntryProcessed { get; set; }
+
+        // entry の一覧を 1 つの区間で読み、entry ごとに区間を取り、最後の片付けと記録を 1 つの区間で行う。取消は entry の間で見る（今までと同じ）。
+        private IReadOnlyList<TResult> Maintain<TResult>(CancellationToken cancellationToken, List<ContentDeleteResult> deletions,
+            Func<string, string, string, TResult> entry, Func<string, string, string, TResult> canceledEntry)
+            => Normalize(() =>
+            {
+                var results = new List<TResult>();
+                var finished = false;
+                try
+                {
+                    var canceled = false;
+                    foreach (var (set, name, path) in Execute(() => InstalledItems().ToArray()))
+                    {
+                        canceled |= cancellationToken.IsCancellationRequested;
+                        if (canceled)
+                        {
+                            results.Add(canceledEntry(set, name, path));
+                            continue;
+                        }
+                        results.Add(entry(set, name, path));
+                        MaintenanceEntryProcessed?.Invoke(path);
+                    }
+                    // 取消の後は残りの置き場にも手を付けない（未着手の entry の写しを残す）。
+                    Execute(() =>
+                    {
+                        if (!canceled && !cancellationToken.IsCancellationRequested)
+                            SweepUnsafe(deletions, SweepStages.Staging | SweepStages.Tombstones | SweepStages.Indexes | SweepStages.Control);
+                        WriteLastSweep(deletions);
+                        return true;
+                    });
+                    finished = true;
+                    return (IReadOnlyList<TResult>)results;
+                }
+                finally
+                {
+                    // 途中で投げた時も、そこまでの結果を最後の片付けの記録に残す（記録は写しで、書けなくても投げない）。
+                    if (!finished)
+                        try { Execute(() => { WriteLastSweep(deletions); return true; }); }
+                        catch (ContentDeliveryException) { }
+                }
+            });
 
         /// <summary>
         /// 使用中の entry を除いて、installed（別の版の物を含む）・staging・tombstone・写しを全て消す。使用中の entry とその revision の写しは残し、
@@ -22,34 +67,27 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// <see cref="ContentDeleteStatus.Undetermined"/>。取消は entry の間で見て、手を付けていない entry は消さずに Undetermined で返す。
         /// </summary>
         public IReadOnlyList<ContentDeleteResult> Clear(CancellationToken cancellationToken)
-            => Execute<IReadOnlyList<ContentDeleteResult>>(() =>
-            {
-                var results = new List<ContentDeleteResult>();
-                try
+        {
+            // 結果の列は installed の entry の結果の後に片付けの結果が続く（今までと同じ並び）。片付けの記録も同じ列。
+            var all = new List<ContentDeleteResult>();
+            Maintain(cancellationToken, all, (set, name, path) =>
                 {
-                    var canceled = false;
-                    foreach (var (set, name, path) in InstalledItems())
-                    {
-                        canceled |= cancellationToken.IsCancellationRequested;
-                        if (canceled)
-                        {
-                            results.Add(new ContentDeleteResult(ContentDeleteStatus.Undetermined, name, "Canceled before this entry.",
-                                ContentCacheArea.Installed, set, Relative(path)));
-                            continue;
-                        }
-                        results.Add(Directory.Exists(path) && ContentManifestValidation.Segment(set) && ContentManifestValidation.Segment(name)
-                            ? QuarantineUnsafe(set, name, ContentQuarantineMode.Explicit, null)
-                            : new ContentDeleteResult(ContentDeleteStatus.Undetermined, name, "The entry cannot be identified.",
-                                ContentCacheArea.Installed, set, Relative(path)));
-                        MaintenanceEntryProcessed?.Invoke(path);
-                    }
-                    // 取消の後は残りの置き場にも手を付けない（未着手の entry の写しを残す）。
-                    if (!canceled && !cancellationToken.IsCancellationRequested)
-                        SweepUnsafe(results, SweepStages.Staging | SweepStages.Tombstones | SweepStages.Indexes | SweepStages.Control);
-                    return results;
-                }
-                finally { WriteLastSweep(results); }
-            });
+                    var result = Execute(() => Directory.Exists(path) && ContentManifestValidation.Segment(set) && ContentManifestValidation.Segment(name)
+                        ? QuarantineUnsafe(set, name, ContentQuarantineMode.Explicit, null)
+                        : new ContentDeleteResult(ContentDeleteStatus.Undetermined, name, "The entry cannot be identified.",
+                            ContentCacheArea.Installed, set, Relative(path)));
+                    all.Add(result);
+                    return result;
+                },
+                (set, name, path) =>
+                {
+                    var result = new ContentDeleteResult(ContentDeleteStatus.Undetermined, name, "Canceled before this entry.",
+                        ContentCacheArea.Installed, set, Relative(path));
+                    all.Add(result);
+                    return result;
+                });
+            return all.ToArray();
+        }
 
         /// <summary>
         /// 全ての installed の entry を、それ自身の receipt の digest で全 hash し、確定した破損を隔離する。entry ごとに
@@ -57,31 +95,14 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// 手を付けていない entry は消さずに Undetermined で返す。取消の無い時は、最後に staging・tombstone・写し・control を片付ける。
         /// </summary>
         public IReadOnlyList<ContentVerifyResult> Verify(CancellationToken cancellationToken)
-            => Execute<IReadOnlyList<ContentVerifyResult>>(() =>
-            {
-                var results = new List<ContentVerifyResult>();
-                var deletions = new List<ContentDeleteResult>();
-                try
-                {
-                    var canceled = false;
-                    foreach (var (set, name, path) in InstalledItems())
-                    {
-                        canceled |= cancellationToken.IsCancellationRequested;
-                        if (canceled)
-                        {
-                            results.Add(new ContentVerifyResult(set, name, Relative(path), ContentVerifyStatus.Undetermined, "Canceled before this entry."));
-                            continue;
-                        }
-                        results.Add(VerifyEntry(set, name, path, deletions));
-                        MaintenanceEntryProcessed?.Invoke(path);
-                    }
-                    if (!canceled && !cancellationToken.IsCancellationRequested)
-                        SweepUnsafe(deletions, SweepStages.Staging | SweepStages.Tombstones | SweepStages.Indexes | SweepStages.Control);
-                    return results;
-                }
-                finally { WriteLastSweep(deletions); }
-            });
+        {
+            var deletions = new List<ContentDeleteResult>();
+            return Maintain(cancellationToken, deletions, (set, name, path) => VerifyEntry(set, name, path, deletions),
+                (set, name, path) => new ContentVerifyResult(set, name, Relative(path), ContentVerifyStatus.Undetermined, "Canceled before this entry."));
+        }
 
+        // 1 つの entry の検証（cache の lock の外）。全 hash は読みの lease の中で行い、確定した破損の時だけ削除の lease の中で判定をやり直して、
+        // 1 つの短い区間で隔離する（修理の所有は作らない。削除の lease が拒まれたら待たずに DeferredBusy）。
         private ContentVerifyResult VerifyEntry(string set, string name, string path, List<ContentDeleteResult> deletions)
         {
             var relative = Relative(path);
@@ -96,7 +117,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     return new ContentVerifyResult(set, name, relative, ContentVerifyStatus.Foreign, judgement.Reason);
                 case ContentCacheVerdict.Confirmed:
                     // 判定の読みの lease は ClassifyInstalledUnsafe が返している。隔離は削除の lease の下で全 hash の判定をやり直す。
-                    var deleted = QuarantineUnsafe(set, name, ContentQuarantineMode.Verified, null);
+                    var deleted = QuarantineVerified(set, name, null);
                     deletions.Add(deleted);
                     var status = deleted.Status switch
                     {

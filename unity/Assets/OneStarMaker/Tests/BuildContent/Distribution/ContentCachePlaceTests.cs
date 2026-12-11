@@ -116,7 +116,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
 
             // staging の木の検証の前にも見る（今の検証は junction の祖先を拒んで install を失敗させ、外の staging を片付けるので、
             // rename だけを見ると書いた事実を見逃す）。
-            ContentDeliveryFiles.VerifyTreeObserved = () =>
+            ContentDeliveryFiles.VerifyTreeObserved = _ =>
             {
                 if (Foreign(outside).Any()) throughLink.Add("verify");
             };

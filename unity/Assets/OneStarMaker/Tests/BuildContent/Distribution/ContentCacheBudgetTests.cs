@@ -200,6 +200,8 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         {
             await _c.Install(A, "ra");
             Assert.That(_c.Store().SetBudget(4321), Is.EqualTo(ContentRootWriteStatus.Written));
+            // 待ちの上限 0 で「待っても取れない」を即座に作る（上限まで待つ形は ContentCacheConcurrencyTests の AC2）。
+            using (ContentCacheTestWaiting.NoWait())
             using (_c.Store().AcquireTransaction())
             {
                 var read = Assert.Throws<ContentDeliveryException>(() => _c.Store().ReadBudget());

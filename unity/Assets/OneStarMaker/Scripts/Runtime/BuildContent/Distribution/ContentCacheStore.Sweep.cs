@@ -59,7 +59,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
     // 自動の片付け: sweep の段、1 つの entry の判定と隔離、計測、最後の片付けの記録（HANDOFF S4-3c-2 の §2.1・A1-3・A1-5・A1-9・A1-11）。
     // 変更理由は「自動で何を片付けてよいか・どう片付けるか」で、容量の確保の規則（ContentCacheStore.cs）と明示の操作
-    // （ContentCacheStore.Maintenance.cs）とは別に変わる。全ての関数は transaction の中で呼ぶ。
+    // （ContentCacheStore.Maintenance.cs）とは別に変わる。全 hash を含む隔離（QuarantineVerified）を除き、全ての関数は transaction の中で呼ぶ。
     public sealed partial class ContentCacheStore
     {
         [Flags]
@@ -94,12 +94,33 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             }
         }
 
-        // (1) staging は install の transaction の区間の中でだけ作られ、sweep も transaction の中で走るので、印に依らず全て消す（A1-5）。
-        // 撤去の条件: install の transaction を外す時に、staging の生存の lock に置き換える。
+        // (1) staging は guid ごとに予約の生存で分ける（HANDOFF CONTENT_CACHE_LOCK の §2.1 の表と A1-8）。install は lock の外で staging に書くので、
+        // 生きている・判定できない予約の物（staging・記録・生存の file）は記録の有無・状態に依らず残し、DeferredBusy・Undetermined に載せる。
+        // 死んでいると確定した guid の物と、生存の file の無い guid の物と、guid でない物は、印（staging-owner.json）に依らず消す。
+        // 予約と staging の対応は guid の名前だけで取り、絶対 path を比べない（path の別名で開いた store も生きている staging を消さない）。
         private void SweepStaging(List<ContentDeleteResult> results)
         {
-            foreach (var item in ListOrThrow(Path.Combine(_root, "staging")))
+            var staging = Path.Combine(_root, "staging");
+            ContentDeliveryFiles.RejectReparseAncestors(Path.GetPathRoot(_root)!, staging);
+            var census = ContentStagingReservation.Census(staging);
+            foreach (var item in census.Others)
                 results.Add(DeleteLeftover(item, ContentCacheArea.Staging, Path.GetFileName(item), string.Empty, null));
+            foreach (var group in census.Groups)
+            {
+                var set = group.Record?.contentSet ?? string.Empty;
+                if (group.Kept)
+                {
+                    results.Add(new ContentDeleteResult(group.Liveness == ContentReservationLiveness.Live ? ContentDeleteStatus.DeferredBusy : ContentDeleteStatus.Undetermined,
+                        group.Guid, group.Liveness == ContentReservationLiveness.Live
+                            ? "A live install owns this reservation (" + group.RecordState + " record)."
+                            : "The liveness of this reservation cannot be judged; it is kept.",
+                        ContentCacheArea.Staging, set, Relative(group.DirectoryPath ?? group.LockPath ?? group.RecordPath!)));
+                    continue;
+                }
+                // 死んだ予約: staging → 記録の一時 file → 記録 → 生存の file の残り（持ち主が落ちれば DeleteOnClose で普通は無い）。
+                foreach (var item in new[] { group.DirectoryPath }.Concat(group.TemporaryPaths).Concat(new[] { group.RecordPath, group.LockPath }))
+                    if (item != null) results.Add(DeleteLeftover(item, ContentCacheArea.Staging, group.Guid, set, null));
+            }
         }
 
         // (2) 印の読める tombstone は元の path の削除の lease を取ってから消す（元の identity を取り直して登録中なら待つ）。
@@ -317,30 +338,86 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             try
             {
                 QuarantineLeaseAcquired?.Invoke(root);
-                if (!SafeToDelete(root, out var unsafeReason))
-                    return new ContentDeleteResult(ContentDeleteStatus.Undetermined, revision, unsafeReason, ContentCacheArea.Installed, set, relative);
+                if (mode == ContentQuarantineMode.Verified)
+                    throw new InvalidOperationException("The verified quarantine hashes outside the cache lock; use QuarantineVerified.");
                 string digest = string.Empty;
                 if (mode != ContentQuarantineMode.Explicit)
                 {
-                    // 古い判定の結果や reason の文字列を削除の許可にしない。lease の下でやり直した判定が確定した破損の時だけ消す。
-                    var again = ClassifyInstalledUnsafe(set, revision, expectedDigest, mode == ContentQuarantineMode.Verified, takeReadLease: false);
-                    if (again.Verdict != ContentCacheVerdict.Confirmed)
-                        return new ContentDeleteResult(again.Verdict == ContentCacheVerdict.Foreign ? ContentDeleteStatus.Foreign : ContentDeleteStatus.Undetermined,
-                            revision, "Not quarantined; the judgement under the deletion lease is " + again.Verdict + ": " + again.Reason,
-                            ContentCacheArea.Installed, set, relative);
+                    // 古い判定の結果や reason の文字列を削除の許可にしない。lease の下でやり直した判定（構造だけ。hash しない）が確定した破損の時だけ消す。
+                    var again = ClassifyInstalledUnsafe(set, revision, expectedDigest, verifyContent: false, takeReadLease: false);
+                    if (again.Verdict != ContentCacheVerdict.Confirmed) return NotQuarantined(set, revision, again, relative);
                     digest = again.Receipt?.manifestSha256 ?? string.Empty;
                 }
+                return QuarantineHeldUnsafe(set, revision, digest, mode == ContentQuarantineMode.Explicit ? "Cleared." : "Quarantined.");
+            }
+            finally { lease!.Dispose(); }
+        }
+
+        private ContentDeleteResult NotQuarantined(string set, string revision, ContentEntryJudgement again, string relative)
+            => new(again.Verdict == ContentCacheVerdict.Foreign ? ContentDeleteStatus.Foreign : ContentDeleteStatus.Undetermined,
+                revision, "Not quarantined; the judgement under the deletion lease is " + again.Verdict + ": " + again.Reason,
+                ContentCacheArea.Installed, set, relative);
+
+        /// <summary>test だけが使う通知: 隔離の区間（tombstone への rename・利用の行の削除・物理の削除）の中で、区間の番号で呼ぶ。</summary>
+        internal Action<long>? QuarantineSectionEntered { get; set; }
+
+        /// <summary>
+        /// test だけが使う通知: 隔離の区間の中で、tombstone への rename・物理の削除・利用の行の削除を終えた後（区間を出る前）に、区間の番号で呼ぶ。
+        /// <see cref="QuarantineSectionEntered"/> と同じ区間の番号で呼ばれ、その間に区間が増えないことで、3 つの操作が 1 つの区間に在ることを test が見る。
+        /// </summary>
+        internal Action<long>? QuarantineSectionLeaving { get; set; }
+
+        /// <summary>
+        /// 隔離の区間の中身（呼び手が削除の lease と transaction を持つ）: 削除の前の安全の確認、tombstone への rename、利用の行の削除、物理の削除を
+        /// 1 つの区間で行う（区間の長さは 1 つの entry の物理の削除の長さ）。投げない。
+        /// </summary>
+        internal ContentDeleteResult QuarantineHeldUnsafe(string set, string revision, string digest, string deletedReason, long section = 0)
+        {
+            var root = Path.Combine(_root, "installed", set, revision);
+            var relative = Relative(root);
+            try
+            {
+                QuarantineSectionEntered?.Invoke(section);
+                if (!SafeToDelete(root, out var unsafeReason))
+                    return new ContentDeleteResult(ContentDeleteStatus.Undetermined, revision, unsafeReason, ContentCacheArea.Installed, set, relative);
                 DeleteEntry(root, set, revision, digest);
                 // 隔離・明示の削除も、同じ transaction で利用の行を消す（取り直した entry に古い分類を渡さない）。
                 ForgetUsageRowUnsafe(set, revision);
-                return new ContentDeleteResult(ContentDeleteStatus.Deleted, revision, mode == ContentQuarantineMode.Explicit ? "Cleared." : "Quarantined.",
-                    ContentCacheArea.Installed, set, relative);
+                QuarantineSectionLeaving?.Invoke(section);
+                return new ContentDeleteResult(ContentDeleteStatus.Deleted, revision, deletedReason, ContentCacheArea.Installed, set, relative);
             }
             catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ContentDeliveryException or ArgumentException)
             {
                 var freed = !Directory.Exists(root);
                 return new ContentDeleteResult(ContentDeleteStatus.DeleteFailed, revision,
                     (freed ? "The entry was moved to a tombstone that could not be removed: " : "") + ex.Message, ContentCacheArea.Installed, set, relative);
+            }
+        }
+
+        /// <summary>
+        /// 全 hash を含む隔離（<see cref="Verify"/>）: 削除の lease を取り（待たない。拒まれたら <see cref="ContentDeleteStatus.DeferredBusy"/>）、
+        /// lease の中・cache の lock の外で判定をやり直し、確定した破損の時だけ 1 つの短い区間で隔離する。呼び手は lock を持たない。
+        /// </summary>
+        internal ContentDeleteResult QuarantineVerified(string set, string revision, string? expectedDigest)
+        {
+            var root = Path.Combine(_root, "installed", set, revision);
+            var relative = Relative(root);
+            if (!ContentManifestValidation.Segment(set) || !ContentManifestValidation.Segment(revision))
+                return new ContentDeleteResult(ContentDeleteStatus.Undetermined, revision, "The entry name cannot be identified.", ContentCacheArea.Installed, set, relative);
+            if (!ContentRevisionGate.TryAcquireDelete(revision, SupportedTarget, Path.Combine(root, "content"), out var lease, out var rejection))
+                return Rejected(revision, rejection, ContentCacheArea.Installed, set, relative);
+            try
+            {
+                QuarantineLeaseAcquired?.Invoke(root);
+                var again = ClassifyInstalledUnsafe(set, revision, expectedDigest, verifyContent: true, takeReadLease: false);
+                if (again.Verdict != ContentCacheVerdict.Confirmed) return NotQuarantined(set, revision, again, relative);
+                var digest = again.Receipt?.manifestSha256 ?? string.Empty;
+                try { return Execute(section => QuarantineHeldUnsafe(set, revision, digest, "Quarantined.", section)); }
+                catch (ContentDeliveryException ex)
+                {
+                    return new ContentDeleteResult(ex.Code == ContentDeliveryFailureCode.Busy ? ContentDeleteStatus.DeferredBusy : ContentDeleteStatus.DeleteFailed,
+                        revision, ex.Message, ContentCacheArea.Installed, set, relative);
+                }
             }
             finally { lease!.Dispose(); }
         }
@@ -426,17 +503,61 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
         private long MeasureManagedBytes() => MeasureManagedUsage().Bytes;
 
-        private (long Bytes, bool Complete) MeasureManagedUsage()
+        private (long Bytes, bool Complete) MeasureManagedUsage() => MeasureManagedUsage(StagingCensusUnsafe());
+
+        /// <summary>
+        /// 使用量（HANDOFF CONTENT_CACHE_LOCK の A1-2 の会計）: installed・tombstone・indexes の物理の bytes + 死んだ予約と guid でない物の staging の
+        /// 物理の bytes + 生きている予約の bytes。生きている予約と使用量の分からない予約の staging の directory は歩かず（lock の外で書かれている）、
+        /// 予約の記録と生存の file は生死に依らず数えない。使用量の分からない予約が在れば Complete は偽（新しい予約は UsageUnknown）。
+        /// </summary>
+        private (long Bytes, bool Complete) MeasureManagedUsage(ContentStagingCensus? census)
         {
             long total = 0;
             var complete = true;
-            foreach (var name in new[] { "installed", "staging", "tombstone", "indexes" })
+            foreach (var name in new[] { "installed", "tombstone", "indexes" })
             {
                 var part = Measure(Path.Combine(_root, name));
                 total = checked(total + part.Bytes);
                 complete &= part.Complete;
             }
-            return (total, complete);
+            var staging = MeasureStaging(census);
+            return (checked(total + staging.Physical + staging.Reserved), complete && staging.Complete);
+        }
+
+        private (long Physical, long Reserved, bool Complete) MeasureStaging(ContentStagingCensus? census)
+        {
+            if (census == null) return (0, 0, false);
+            long physical = 0;
+            var complete = !census.UsageUnknown;
+            foreach (var item in census.Others)
+            {
+                var part = Measure(item);
+                physical = checked(physical + part.Bytes);
+                complete &= part.Complete;
+            }
+            foreach (var group in census.Groups.Where(x => !x.Kept && x.DirectoryPath != null))
+            {
+                var part = Measure(group.DirectoryPath!);
+                physical = checked(physical + part.Bytes);
+                complete &= part.Complete;
+            }
+            return (physical, census.ReservedBytes, complete);
+        }
+
+        /// <summary>
+        /// <c>staging/</c> の観測（lock の中で呼ぶ。投げない）。staging が無い・reparse point（その link 自身は 0 bytes と数える。計測と同じ）なら空、
+        /// 列挙できなければ null（使用量を測れない）。
+        /// </summary>
+        internal ContentStagingCensus? StagingCensusUnsafe()
+        {
+            var staging = Path.Combine(_root, "staging");
+            try
+            {
+                if (!Directory.Exists(staging)) return ConfirmedAbsent(staging) ? ContentStagingCensus.Empty : null;
+                if ((File.GetAttributes(staging) & FileAttributes.ReparsePoint) != 0) return ContentStagingCensus.Empty;
+                return ContentStagingReservation.Census(staging);
+            }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ContentDeliveryException) { return null; }
         }
 
         /// <summary>test だけが使う通知: <see cref="Measure"/> の 1 回ごとに、歩く前に呼ぶ（木を歩かない口が 0 回であることを数える）。</summary>
@@ -453,8 +574,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// 列挙・属性・大きさの読みが失敗した部分木は数えずに <c>Complete</c> を偽にする（0 と数えたことにしない）。削除の許可は示さない。
         /// <para>
         /// 属性と大きさは列挙が item ごとに返す値（列挙の時点の写し）を使い、item ごとに OS へ問い直さない（問い直しが待ちのほぼ全てだった）。
-        /// 列挙の後に消えた・伸びた file は、その回の値に列挙の時の大きさで入る。cache の中を書く製品の操作は全て transaction lock の中で走り、
-        /// この walk も同じ lock の中で走るので、協調する書き手との間でこの差は生じない。
+        /// 列挙の後に消えた・伸びた file は、その回の値に列挙の時の大きさで入る。lock の外の製品の書き手は生きている予約の staging だけで、
+        /// 計測はそこを歩かない（予約の bytes で数える）。それ以外の書き手は transaction の中で走り、この walk も同じ lock の中で走るので、
+        /// 協調する書き手との間でこの差は生じない。
         /// </para>
         /// </summary>
         private static (long Bytes, bool Complete) Measure(string root)

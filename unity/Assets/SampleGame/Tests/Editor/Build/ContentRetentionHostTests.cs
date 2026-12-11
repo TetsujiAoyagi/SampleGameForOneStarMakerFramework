@@ -237,7 +237,7 @@ namespace SampleGame.Tests.Editor.Build
 
         private ContentAcquirePorts AcquirePorts(ContentRetentionPorts retention) =>
             new(() => null, AcquireSettings, () => DateTime.UtcNow, entry => ContentBaseSelection.Write(_record, entry),
-                (request, origins, store, progress, token) => ContentAcquisition.AcquireAsync(request, origins, store, token, progress),
+                (request, origins, store, progress, token) => ContentAcquisition.AcquireHeldAsync(request, origins, store, token, progress),
                 declareSelection: inputs => ContentRetentionHost.DeclareSelection(retention, Owner, inputs));
 
         private string Publish(string revision)

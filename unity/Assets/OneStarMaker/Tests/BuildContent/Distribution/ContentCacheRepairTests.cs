@@ -43,7 +43,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             await _f.InstallAsync(F.Healthy);
             var before = _f.Snapshot(F.Healthy);
             var order = new List<string>();
-            ContentDeliveryFiles.VerifyTreeObserved = () => { lock (order) order.Add("verify"); };
+            ContentDeliveryFiles.VerifyTreeObserved = _ => { lock (order) order.Add("verify"); };
             faults.BeforeFailure = what => { lock (order) order.Add("fail:" + what); };
             ContentEntryJudgement judged;
             ContentAcquisitionResult result;
@@ -158,7 +158,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             await _f.InstallAsync(F.Healthy);
             var store = _f.Store();
             var observed = 0;
-            ContentDeliveryFiles.VerifyTreeObserved = () => observed++;
+            ContentDeliveryFiles.VerifyTreeObserved = _ => observed++;
 
             var result = store.ValidateInstalled(_f.Entry(F.Healthy), _f.Digest(F.Healthy), F.Set, F.Healthy, F.Target);
 

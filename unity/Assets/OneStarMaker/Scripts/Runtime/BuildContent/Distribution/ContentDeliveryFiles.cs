@@ -104,6 +104,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     ContentManifestValidation.RequireObjectFields(json, "version", "next", "rows");
                 else if (typeof(T) == typeof(ContentBudgetFile))
                     ContentManifestValidation.RequireObjectFields(json, "version", "bytes");
+                else if (typeof(T) == typeof(ContentReservationRecord))
+                    ContentManifestValidation.RequireObjectFields(json, "version", "kind", "contentSet", "revision", "digest", "target", "intent", "bytes");
                 return JsonUtility.FromJson<T>(json) ?? throw new FormatException();
             }
             catch (ContentDeliveryException) { throw; }
@@ -119,12 +121,15 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             }
         }
 
-        /// <summary>test だけが使う通知: <see cref="VerifyTree"/> の 1 回ごとに、hash の前に呼ぶ（再利用の検証が 1 回だけ全 hash することを数える）。</summary>
-        internal static Action? VerifyTreeObserved { get; set; }
+        /// <summary>
+        /// test だけが使う通知: <see cref="VerifyTree"/> の 1 回ごとに、hash の前に hash する content の root で呼ぶ（再利用の検証が 1 回だけ全 hash
+        /// することを数える、全 hash の途中で止める）。
+        /// </summary>
+        internal static Action<string>? VerifyTreeObserved { get; set; }
 
         internal static void VerifyTree(string contentRoot, ValidatedContentManifest manifest)
         {
-            VerifyTreeObserved?.Invoke();
+            VerifyTreeObserved?.Invoke(contentRoot);
             RejectReparseAncestors(Path.GetPathRoot(Path.GetFullPath(contentRoot))!, contentRoot);
             // 列挙の値（列挙が item ごとに返す属性）で木を歩く。item ごとに属性を OS へ問い直すと、待ちのほぼ全てがその呼び出しになる。
             // 引き当ては大小文字を区別しない（NTFS の上では Data/a.bin と data/b.bin が同じ directory に在る。区別すると有効な entry を

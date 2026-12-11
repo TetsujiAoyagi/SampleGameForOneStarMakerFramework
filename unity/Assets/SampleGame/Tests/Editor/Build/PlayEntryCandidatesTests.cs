@@ -266,6 +266,8 @@ namespace SampleGame.Tests.Editor.Build
         public async Task CacheLockHeldByAnInstall_IsReportedAsUnreadable()
         {
             await InstallAsync("rev-a", "spring-full", "Full", "Full");
+            // 待ちの上限 0 で「待っても取れない」を即座に作る（候補の選択の中で作られる store にも process の口が効く）。
+            using (NoWait())
             using (new ContentCacheStore(_cache).AcquireTransaction())
             {
                 var selection = Select();
@@ -275,6 +277,26 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         // ─── checkout の pin（S4-3d の AC4）。pin がある時は pin の組の install だけが候補 ───
+
+        // cache の待ちの口を上限 0 にし、破棄で戻す（lock を握ったまま「読めない」を即座に作る）。
+        private static IDisposable NoWait()
+        {
+            var previous = ContentCacheLock.Waiting;
+            ContentCacheLock.Waiting = new ZeroWait();
+            return new Restore(() => ContentCacheLock.Waiting = previous);
+        }
+
+        private sealed class ZeroWait : ContentCacheWaiting
+        {
+            internal override TimeSpan Limit => TimeSpan.Zero;
+        }
+
+        private sealed class Restore : IDisposable
+        {
+            private Action? _undo;
+            internal Restore(Action undo) => _undo = undo;
+            public void Dispose() { _undo?.Invoke(); _undo = null; }
+        }
 
         private string PinFile(string json)
         {
@@ -310,6 +332,7 @@ namespace SampleGame.Tests.Editor.Build
             var expected = ContentPinFile.Read(pin, "spring-full", VerifyPlayLauncher.Target).Describe();
 
             PlayEntryCandidateSelection selection;
+            using (NoWait())
             using (new ContentCacheStore(_cache).AcquireTransaction())
                 selection = SelectPinned(pin);
 
