@@ -1,9 +1,9 @@
-# S5: Play の入口を OSM の製品にする（A0 planning packet、revision 4.1）
+# S5: Play の入口を OSM の製品にする（program、revision 4.1、採用済み）
 
 ## 0. メタデータ
 
 - type: `program`（複数スライスの計画。実装キューではない。各スライスは着手時に `slice` の HANDOFF を切る）
-- status: `A`（A0 revision 4.1、**草案**。owner は採用していない。§7 の判断が返るまで、上位の program の S5 の行が正である）
+- status: **採用**（revision 4.1。owner が 2026-12-12 に採用し、§7 の D-1〜D-3 を推奨どおりに決めた）。S5 の計画はこの文書が正で、上位の program の S5 の行はこの文書への pointer にする（別の PR）
 - 版の経緯:
   - 2026-12-10 revision 1。作者の環境の前提の棚卸し（18 行）を基準に 8 スライスへ並べた。
   - 2026-12-11 revision 2。Draft PR #261 のレビューを受け、芯を入口の公開契約に改め、BuildSystem の単独の入口（X6）を S5 の設計の場へ戻した。
@@ -17,13 +17,13 @@
 - risk: スライスごとに決める。S5-d（Framework への移設と公開面）だけが `high`
 - owner: root（依頼者）
 - created: 2026-12-10
-- expires: 2027-02-28、または §5 の各スライスの HANDOFF へ取り込まれた時点（期限は §7 の D-3 で owner が決める）
+- expires: 2027-02-28（計画の期限。実装の納期ではない。§7 の D-3）、または §5 の各スライスの HANDOFF へ取り込まれた時点
 - harvest to: `unity/Assets/Docs/Architecture/35-declared-play-path.md`（「経路は全て SampleGame にある」と書く節を、Framework の入口と host の登録に書き換える）、`04-app-startup.md` §4.6〜§4.8、`13-resource-system.md`（状態の読み口と cache の明示の操作）、`18-asset-description.md`（bootstrap の合成の置き場）、`unity/Assets/README.md`（依存図）、`README.md`「試す」
 - 関連: [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)（上位の program。§8 の S5 の行と「移送した入力」の S5 の項、§4.3、§10 の U7〜U9 が入力）、[CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md) §9.3、[ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §2.2 の X6・X7、[BUILDSYSTEM_STANDALONE_ENTRY.md](BUILDSYSTEM_STANDALONE_ENTRY.md)（延期中）
 - owner の決定（この文書の前提）: **S5 の入口は Framework 側に置く**（2026-12-10）。
 - 引継ぎ票:
-  - 次の Phase・役割: owner が §1 と §7 を確認する。
-  - 次の作業: 採用なら、上位の program §8 の S5 の行をこの文書への pointer にし、`docs/README.md` の一覧に足す（別の PR）。S5-a と S5-e は採用の後すぐ A1 を始められる。
+  - 次の Phase・役割: S5-a の A1（主担当）。S5-e の A1 も始めてよい。
+  - 次の作業: 上位の program §8 の S5 の行をこの文書への pointer にし、D-2 の要求の変更と片付けの項の移す先を書き、`docs/README.md` の一覧に足す（別の PR）。S5-a と S5-e は採用の後すぐ A1 を始められる。
   - 引き継ぐ commit: この文書を含む計画 PR の最終 commit。
   - 必要な権限: なし（文書だけを変える）。
   - 停止規則: 各スライスの A1 は、開始の時に最新の `develop` と開いている PR を見て、同じ file を触る作業中のスライスを列挙し、その Phase D の前に自分の Phase B を始めない。revision 3 の時点で当たるのは PR #260（S4-3c-5）の `ContentAcquireLauncher.cs`・`ContentUnitAcquireStep.cs` で、S5-b に掛かる。これを固定の一覧にしない。
@@ -172,9 +172,11 @@ I1〜I4 の確かめ方: S5-b は継ぎ目に状態を読む口を置き、未�
 
 Android・iOS の Player と target の固定（S4-5）、検証済み content の CI の publish（U9）、X6（§3）、Workset と SVN の実装（§7 D-2）、Player の中の観測、Play の前の検査を軽くする事（owner の裁定を経る別の話）、別の機械での onboarding（§5 の README の段落）。
 
-## 7. owner に返す判断
+## 7. owner の判断
 
-| ID | 判断 | 推奨 | 選ばない時に変わること |
+2026-12-12、owner が下の 3 つを推奨どおりに決めた（外部計画レビュー 2 巡目も同じ推奨を支持した）。採用の後に owner へ返す判断は 2 つだけ: local edits を SampleGame 専用に残す時（§5 の S5-d の gate）と、S5-d の asmdef の置き方（常時契約の設計判断。§2.3）。どちらも該当するスライスの A1 で返す。
+
+| ID | 判断 | 決定（2026-12-12） | 選ばなかった時に変わったこと |
 |---|---|---|---|
 | D-1 | S5-d の出口で何を保証するか | fixture の host が、実 Editor の Play で経路 Source と Built に入り由来を読める事。Built + local edits は、fixture の host が public の登録だけで（SampleGame も `InternalsVisibleTo` も使わずに）上書きの接続と計画まで到達する事を test で示す。Built + open scenes は既存の実証と SampleGame の非退行で示す（機構は同じ code なので、fixture での実 Play を 4 経路に広げない） | 4 経路とも fixture の実 Play を求めるなら、fixture に上書きの build と編集の手順が要り、S5-d の検証が約 2 倍になる。出口を置かないなら、「入口は Framework」が SampleGame でしか確かめられない |
 | D-2 | 上位の program の S5 の行の目的語「Workset checkout」をどうするか | Workset と SVN は S5 で作らない（code に無い。D8 のとおり VCS は任意の adapter で、手動の checkout と同じ policy で済む）。hook の例は、この repo で test できる git で 1 本作る | SVN の例を求めるなら、S5-e に SVN の環境と、何を checkout の単位にするかの定義が要る |
