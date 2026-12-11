@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案。Draft PR で外部計画レビュー中）
+- status: `A`（A3 統合案。外部計画レビュー 2 巡で完了。owner の凍結判断待ち）
 - branch: `claude/unity-tests-outside-unity`（PR #268。Phase の流れの外で出した PoC の 2 commit（`88fca162`・`c459c458`）の上に、`develop` を取り込んでこの HANDOFF を足す）
 - implementation base commit: `a947317e`（`develop` の head。branch はこれを取り込んでいる。レビューの対象の差分は、この base から implementation head までのうち `docs/handoff/` 以外の全部で、PoC の 2 commit を含む。PoC は Phase のレビューを通っていないので、発見 C は PoC の分も読む）
 - implementation head commit: `未固定`
@@ -67,6 +67,8 @@ UnityFreeTests を、Phase B の早期 feedback の入口として、写しと t
 - **I4 Unity の AC12 の検査を弱めない。** 別名の test の前提の確かめを足しても、Unity（Mono）の上では今と同じ別名の種類（8.3 が作れれば 8.3）で流れ、`Inconclusive` にならない。
   - 崩しうる経路: 前提の判定を誤り、Mono でも 8.3 を捨てて `subst` に替わる、または `Inconclusive` になる。
 - **I5 runner の既存の契約を弱めない。** `c459c458` の契約（引数の誤りは何も流さず exit 2、該当なしは `no-tests` で赤、timeout は赤で後続も流れる、build の失敗は `build-failed` で前回の結果を残さない、`-UnityAssets` で別の Assets を流せる、結果行）は残す。dotnet の終了コードが 0 でなければ `passed` にしない。写しの guard の preflight だけは写しと一緒に消す（D-4）。
+- **I6 runner は自分が作っていない file を消さない。** `-OutputRoot` に何を渡しても、runner は実行の前から在った file・directory を削除しない。
+  - 崩しうる既存の経路: 今の runner は `Join-Path $OutputRoot $name` を無条件に再帰削除する（`tools/unity-free-tests.ps1:157`）。`-OutputRoot tools/UnityFreeTests` を repo root から渡すと suite の source を消す（外部再レビュー 2026-12-11T12:39Z の P1）。
 
 **成立条件（起きなければならないこと）:**
 
@@ -84,12 +86,12 @@ UnityFreeTests を、Phase B の早期 feedback の入口として、写しと t
 
 | AC | 条件 | 検証 | 紐付け |
 |---|---|---|---|
-| AC1 型の分割 | (a) `unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentEntryMatch.cs` が `ContentEntryMatch` と `ContentEntryTable<T>` を、同じ folder の `BuildContentKind.cs` が `BuildContentKind` を宣言し、どちらも `UnityEngine`・`UnityEditor`・`Unity.*` を `using` しない。`#nullable enable` が先頭に在り、`.meta` が在る。(b) 移した宣言の本文が base の本文と一致する（`ContentDirectoryIndex.cs` の `internal static class ContentEntryMatch` の直前の comment から namespace の閉じの前まで、`BuildContentRoot.cs` の enum の comment と宣言の行）。head の `ContentDirectoryIndex.cs`・`BuildContentRoot.cs` は、base から移した範囲と `using` の行を除いた text と一致する。どちらも空白の行の差だけを許す。namespace は `OneStarMaker.Runtime.BuildContent` のまま。新しい asmdef は無い。(c) repo に `ContentEntryTableCopy.cs`・`ProductCopyDriftTests.cs`・`RepoPaths.cs` が無く、`UnityFreePreflight`・`OsmRepoRoot`・`OsmUnityAssets` の文字列が `tools/` と `.github/` に無い。`tools/` の `.cs` に `class ContentEntryMatch`・`class ContentEntryTable`・`enum BuildContentKind` の宣言が無い（名前を変えた写しも拒む）。(d) `ContentDistribution.csproj` が (a) の 2 file を `$(UnityAssets)` から link する。(e) Unity の limited run で `ContentPurposeIndexTests`・`ContentRevisionIndexTests`・`OneStarMaker.Tests.Editor.Build.Units` の test が全て `Passed` | (a)(c)(d) は file と検索、(b) は判定 C が base と head の text を比べる（offline）、(e) は Unity の XML | E1、I2、I3 |
+| AC1 型の分割 | (a) `unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentEntryMatch.cs` が `ContentEntryMatch` と `ContentEntryTable<T>` を、同じ folder の `BuildContentKind.cs` が `BuildContentKind` を宣言し、どちらも `UnityEngine`・`UnityEditor`・`Unity.*` を `using` しない。`#nullable enable` が先頭に在り、`.meta` が在る。(b) 移した宣言の本文が base の本文と一致する（`ContentDirectoryIndex.cs` の `internal static class ContentEntryMatch` の直前の comment から namespace の閉じの前まで、`BuildContentRoot.cs` の enum の comment と宣言の行）。head の `ContentDirectoryIndex.cs`・`BuildContentRoot.cs` は、base から移した範囲と `using` の行を除いた text と一致する。どちらも空白の行の差だけを許す。namespace は `OneStarMaker.Runtime.BuildContent` のまま。新しい asmdef は無い。(c) repo に `ContentEntryTableCopy.cs`・`ProductCopyDriftTests.cs`・`RepoPaths.cs` が無く、`UnityFreePreflight`・`OsmRepoRoot`・`OsmUnityAssets` の文字列が `tools/` と `.github/` に無い。`tools/` の `.cs` に `class ContentEntryMatch`・`class ContentEntryTable`・`enum BuildContentKind` の宣言が無い（file の名前を変えた写しを拒む。型の名前まで変えた手書きの同等物は機械では拒まず、発見 C が diff を読む。I3）。(d) `ContentDistribution.csproj` が (a) の 2 file を `$(UnityAssets)` から link する。(e) Unity の limited run で `ContentPurposeIndexTests`・`ContentRevisionIndexTests`・`OneStarMaker.Tests.Editor.Build.Units` の test が全て `Passed` | (a)(c)(d) は file と検索、(b) は判定 C が base と head の text を比べる（offline）、(e) は Unity の XML | E1、I2、I3 |
 | AC2 conformance の共有 | (a) `JsonUtilityConformanceTests` を宣言する file が repo に 1 つだけで、`unity/Assets/OneStarMaker/Tests/BuildContent/Distribution/JsonUtilityConformanceTests.cs`（namespace `OneStarMaker.Tests.BuildContent.Distribution`、`#nullable enable`、`.meta`）に在り、`#if`・`#elif` を含まない。(b) Unity の limited run でその class の test case が全て `Passed`。(c) UFT の `ContentDistribution` の全件 run でも全て `Passed` で、test case の名前の集合が (b) と一致する。(d) 基準の集合は PoC の版の 10 method（`ToJson_WritesSerializedFieldsInDeclarationOrder`・`ToJson_NullStringArrayAndObject_AreWrittenAsEmptyValues`・`ToJson_PrettyPrint_UsesFourSpacesAndLineFeeds`・`ToJson_EscapesQuotesBackslashesAndControlCharacters`・`FromJson_MissingFieldsKeepInitializerValues_AndUnknownKeysAreIgnored`・`FromJson_ReadsOnlySerializedFields`・`FromJson_RoundTripsWhatToJsonWrote`・`FromJson_EmptyText_ReturnsNull`・`FromJson_BrokenText_ThrowsArgumentException` の 3 case・`FromJsonOverwrite_KeepsFieldsTheTextDoesNotMention`）。期待値の変更を消去より優先し、変えた期待値と消した case（method か case か assert）を §6 に列挙して、それぞれに Unity の T1 の観測（変える前の失敗の message）を添える。消してよいのは、Unity の実物の振る舞いが run ごとに定まらない、または代役をその振る舞いに合わせると製品が頼る他の振る舞いが崩れる、のどちらかを §6 に示した物だけ。method の半数以上を消す、または製品の配信の code が使う振る舞い（null の文字列と配列、欠けた field、壊れた入力の例外）の case を消す必要が出たら §4 の差し戻しの条件 | file・検索、Unity の XML、UFT の結果 XML、§6 | E2、I3 |
 | AC3 別名の test の前提 | (a) Unity の limited run で `ContentCacheConcurrencyTests.AC12_ReadLeaseThroughTheLongName_ProtectsAgainstEvictionThroughTheAlias` と `.AC12_LiveReservationThroughTheLongName_SurvivesTheSweepThroughTheAlias` が `Passed` で、出力の別名の記述（D-5 の診断の行）の種類が `8.3`。(b) owner の PC の UFT の `ContentDistribution` の全件 run で、同じ 2 件が `Passed` で種類が `subst`。(a)(b)(c) のどれでも、`Passed` の診断の行の `GetFullPath(別名)` と `GetFullPath(長い名前)` は違う（前提が test の中で成り立っていた事。D-5 の helper の assert）。(c) CI の UFT の結果 XML（upload した artifact）で、同じ 2 件は「`Passed` で種類が `subst`」か「対象外で、診断の行が subst を試して作れなかった事を示す」のどちらか。どこでも `Passed` で種類が `8.3` は不合格。(d) スパイクの P08 の patch（bytes は S4-3c-5 の prep-3 の bundle のまま）を最終の head に当てた owner の PC の UFT の run で、`AC12_LiveReservation…` が `Failed` | Unity の XML の output、UFT の結果 XML の output と result | E3、E7、I1(a)、I4 |
-| AC4 runner の対象外と未一致 | runner の test（`tools/unity-free-tests.tests.ps1`）に次の case が在って通る。(a) message の在る `Assert.Inconclusive` と、message の無い `Assert.Inconclusive()` の固定の test を、それぞれ選ぶと exit 1、`status=incomplete`、結果行の `notApplicable=1`、その full name を持つ `UNITY_FREE_TEST_NOT_APPLICABLE` の行。(b) `Assert.Ignore` の message の在る・無いの固定の test で同じ。(c) StandIns の filter の無い全件 run は `[Explicit]` の test を対象外に数えず `status=passed`。(d) 通常の test と `[Explicit]` の test を混ぜた filter は exit 1・`status=incomplete` で、`[Explicit]` の test が対象外の行に出る。(e) 2 つの部分の filter で一方が何にも当たらないと exit 1、`status=incomplete`、その部分を持つ `UNITY_FREE_TEST_UNMATCHED` の行が出て、他方の test は流れている。大文字小文字だけが違う部分も未一致になる。全部の部分が当たらない時は今のとおり `no-tests`。(f) `Environment.FailFast` の固定の test を選ぶと exit 1 で、`status` は `failed` か `no-results`（`passed`・`incomplete` でない）。(g) `Failed` と対象外が同じ run に在ると `status=failed`。(i) `Environment.Exit(0)` の固定の test を選ぶと exit 1 で、`status` は `no-results`（結果 XML が無いか、root の `test-run` の `total` が数えた `test-case` の数と合わない、または root の `result` が無い）。(h) PoC の既存の case（引数の誤り 8 件、選択と件数、timeout、build の失敗と古い結果、`-UnityAssets` に写した Assets での filter 付きの緑）が残って通る。(a)(b)(d)(f)(i) の固定の test は `[Explicit]` にして通常の全件 run に混ぜない | runner の test の出力 | E3、I1(b)(c)(f)、I5 |
+| AC4 runner の対象外・未一致・出力先 | runner の test（`tools/unity-free-tests.tests.ps1`）に次の case が在って通る。(a) message の在る `Assert.Inconclusive` と、message の無い `Assert.Inconclusive()` の固定の test を、それぞれ選ぶと exit 1、`status=incomplete`、結果行の `notApplicable=1`、その full name を持つ `UNITY_FREE_TEST_NOT_APPLICABLE` の行。(b) `Assert.Ignore` の message の在る・無いの固定の test で同じ。(c) StandIns の filter の無い全件 run は `[Explicit]` の test を対象外に数えず `status=passed`。(d) 通常の test と `[Explicit]` の test を混ぜた filter は exit 1・`status=incomplete` で、`[Explicit]` の test が対象外の行に出る。(e) 2 つの部分の filter で一方が何にも当たらないと exit 1、`status=incomplete`、その部分を持つ `UNITY_FREE_TEST_UNMATCHED` の行が出て、他方の test は流れている。大文字小文字だけが違う部分も未一致になる。全部の部分が当たらない時は今のとおり `no-tests`。(f) `Environment.FailFast` の固定の test を選ぶと exit 1 で、`status` は `failed` か `no-results`（`passed`・`incomplete` でない）。(g) `Failed` と対象外が同じ run に在ると `status=failed`。(j) 一時の directory に置いた印の file と、`-OutputRoot` に渡した既存の directory（suite の名前の子を持つ物）が、runner の実行の後も残っている。同じ `-OutputRoot` で 2 回流すと、2 つの結果の directory が別に在る。(k) `[Explicit]` の test だけを選ぶ filter は `passed` にならない。(i) `Environment.Exit(0)` の固定の test を選ぶと exit 1 で、`status` は `no-results`（結果 XML が無いか、root の `test-run` の `total` が数えた `test-case` の数と合わない、または root の `result` が無い）。(h) PoC の既存の case（引数の誤り 8 件、選択と件数、timeout、build の失敗と古い結果、`-UnityAssets` に写した Assets での filter 付きの緑）が残って通る。(a)(b)(d)(f)(i) の固定の test は `[Explicit]` にして通常の全件 run に混ぜない | runner の test の出力 | E3、I1(b)(c)(f)、I5、I6 |
 | AC5 同じ型の差の洗い出し | (a) M1: §5 の M1 の手順で得た symbol を全て、UFT（Windows）と Unity の EditMode（Windows）での値つきで §6 に表にし、違う symbol が無いか、在れば扱い（props で定義、file を外して理由、README の一覧）を書く。(b) M2: §5 の M2 の正規表現の各 hit を、file と行、その経路を通る test、分類（a: test の判定は差に依らない / b: test が前提を確かめて対象外か本物の検査になる / c: 未確認）つきで §6 に表にする。(c) README の「Unity と結果が違いうる点」に、分類 b と c の全行が test 名つきで在り、M1・M2 の手順と表を取った head が在る | 判定 C が §5 の手順を自分で head に当て、symbol と hit の集合が §6 の表と一致する事を確かめる | E4、I1(d)(e) |
-| AC6 スパイクの patch の流し直し | 最終の head で、スパイクの 39 本を 1 本ずつ当てて owner の PC の UFT を流し、スパイクの規則（PR のコメント 7616318921）で照合する。変更は 2 つ: F が対象外の組は「対象外」に数え、それが宣言した対象外の集合の外なら NO-GO。(a) 39 本全てが最終の head で `git apply --check` を通り、どの run も `build-failed`・`no-results` でない（当たらない patch か不成立の run が 1 本でも在れば判定不能、半数以上なら「測れなかった」）。patch の run の状態の写し: `build-failed`・`no-results`・patch が当たらない → 判定不能（証拠が取れない）。`failed`・`passed` → 名指しの test の組の比較。`incomplete` → 対象外と未一致の名前を見て、宣言した集合の中なら組の比較（その組は対象外）、外なら NO-GO。`no-tests` → NO-GO（名指しの test が suite から消えた）。timeout の `Failed` はスパイクの規則の「一致（赤・timeout）」。U の再利用の条件（全部を満たす。満たさない patch は判定不能）: その patch が触る file が、base からこの slice が変えた file に無い（`git apply --numstat` と `git diff --name-only a947317e <head>` の突き合わせ）。この slice が変えた test の file の差分が `CacheRootAlias` の中と `JsonUtilityConformanceTests` の移動だけで、`CacheRootAlias` の source が製品の型（`OneStarMaker.Runtime` の名前空間の型）を参照しない（別名の選び方が製品に依らず、patch を当てても Unity の選ぶ種類が AC3 (a) と同じになる）。(b) 見逃しの組 0、偽赤の組 0。(c) 基準（B0、patch なし、限定 filter）は実行した test が全て `Passed`（宣言した集合の対象外は許す）で、`UNITY_FREE_TEST_UNMATCHED` の部分は suite に無い test（スパイクで欠けた `SampleGame.Tests.Editor.Build` の AC10 の 7 件）だけ | 判定 C の offline の照合（§5）。U はスパイクと同じ S4-3c-5 の判定 C の evidence-3 の XML | E5、I1 |
+| AC6 スパイクの patch の流し直し | 最終の head で、スパイクの 39 本を 1 本ずつ当てて owner の PC の UFT を流し、スパイクの規則（PR のコメント 7616318921）で照合する。変更は 2 つ: F が対象外の組は「対象外」に数え、それが宣言した対象外の集合の外なら NO-GO。(a) 39 本全てが最終の head で `git apply --check` を通り、どの run も `build-failed`・`no-results` でない（当たらない patch か不成立の run が 1 本でも在れば判定不能、半数以上なら「測れなかった」）。patch の run の状態の写し: `build-failed`・`no-results`・patch が当たらない → 判定不能（証拠が取れない）。`failed`・`passed` → 名指しの test の組の比較。`incomplete` → 対象外と未一致の名前を見て、宣言した集合の中なら組の比較（その組は対象外）、外なら NO-GO。`no-tests` → NO-GO（名指しの test が suite から消えた）。timeout の `Failed` はスパイクの規則の「一致（赤・timeout）」で、通常の一致（赤）と別に件数を出す。timeout が出た run では、結果 XML の開始時刻が timeout の test より後の組を比較に使わず判定不能にする（切られた test の処理が残りうる。README の規則）。U の再利用の条件（全部を満たす。満たさない patch は判定不能）: その patch が触る file が、base からこの slice が変えた file に無い（`git apply --numstat` と `git diff --name-only a947317e <head>` の突き合わせ）。この slice が変えた test の file の差分が `CacheRootAlias` の中と `JsonUtilityConformanceTests` の移動だけで、`CacheRootAlias` の source が製品の型（`OneStarMaker.Runtime` の名前空間の型）を参照しない（別名の選び方が製品に依らず、patch を当てても Unity の選ぶ種類が AC3 (a) と同じになる）。(b) 見逃しの組 0、偽赤の組 0。(c) 基準（B0、patch なし、限定 filter）は実行した test が全て `Passed`（宣言した集合の対象外は許す）で、`UNITY_FREE_TEST_UNMATCHED` の部分は suite に無い test（スパイクで欠けた `SampleGame.Tests.Editor.Build` の AC10 の 7 件）だけ | 判定 C の offline の照合（§5）。U はスパイクと同じ S4-3c-5 の判定 C の evidence-3 の XML | E5、I1 |
 | AC7 位置づけの文書 | `tools/UnityFreeTests/README.md` の「位置づけ」に、早期 feedback である事、判定 C・証拠の監査・全回帰の証拠にしない事、`incomplete` の読み方（既存の `Assert.Ignore` の 3 箇所と、その環境の条件を test 名つきで）、検出の限界（I1）が在る。代役を変えたら `ContentDistribution` を流す事が在る。owner 判断 2 が推奨（§2.7）なら、`flow.md` の「テストの段」に §2.7 の 1 項が在る | 文書の検索 | E6 |
 | AC8 CI | この slice が作る CI の job そのものが動く事の確かめで、他の slice の判定やマージの条件に UFT の CI を使う意味ではない（D-10）。判定する head の PR の CI で、`unity-free-tests`（3 suite）と `unity-free-tests-runner` が success | CI の run | E7 |
 
@@ -120,6 +122,8 @@ UnityFreeTests を、Phase B の早期 feedback の入口として、写しと t
   - **状態の優先:** `build-failed` > `no-results` > `failed`（`Failed` が 1 件以上、または dotnet の終了コードが 0 でない）> `no-tests` > `incomplete`（対象外か未一致が 1 件以上）> `passed`。結果行に `notApplicable=` と `unmatched=` を足し、test ごとに `UNITY_FREE_TEST_NOT_APPLICABLE suite= test=<fullname> result= label= message=<最初の行>`、部分ごとに `UNITY_FREE_TEST_UNMATCHED suite= part=` を出す。
   - **filter の部分ごとの照合:** 部分ごとに、runner が NUnit に渡すのと同じ正規表現を、結果 XML の `fullname` に、大文字小文字を区別する `[regex]::IsMatch` で当てて件数を数える（PowerShell の `-match` は使わない）。0 件の部分が在れば `incomplete`。全部が 0 件なら `no-tests`。
   - **形:** 結果 XML を読んで分類と部分ごとの件数を返す処理を 1 つの関数にまとめ、状態の決め方から分ける。file は増やさない。
+  - **出力先（I6）:** 実行ごとに `<OutputRoot>/<suite>/<UTC の時刻>-<短い guid>/` を新しく作ってそこへ書き、既に在る directory は削除しない（`New-Item` が既存の directory を返す時は別の名前で作り直す）。結果行の `results=` はその directory の結果 XML を指す。前回の結果と混同しない契約は、新しい directory で保つ。CI の upload の path（`TestResults/unity-free/<suite>/`）はその親なので変えない。
+  - `passed` は `Passed` が 1 件以上の時だけ（0 件なら `no-tests`。全件が対象外なら `incomplete`）。
   - 終了コードは 0 / 1 / 2 のまま。`incomplete` は 1 に入れる（0 は「選んだ物が全て本当に緑」だけ）。
   - 結果 XML の `label` で見分けられない場合（adapter の版が値を出さない等）は、§4 の差し戻しの条件。
 - **D-6 同じ型の差を洗う方法。** 3 段で、B が M1・M2、判定 C が M3 を行う。手順の正本は §5 で、A3 で固定する。
@@ -167,8 +171,8 @@ UnityFreeTests を、Phase B の早期 feedback の入口として、写しと t
 | `unity/.../Runtime/BuildContent/BuildContentRoot.cs` | Content Directory の root の asset | enum の宣言を消す | 変わらない | 変わらない | 変わらない | 108 → 約 105 |
 | `unity/.../Tests/BuildContent/Distribution/JsonUtilityConformanceTests.cs`（StandIns から移す、`.meta`） | 製品が頼る `JsonUtility` の振る舞いの期待値 | 移動、namespace、Unity の実物に合わせた期待値 | `OneStarMaker.Tests`（既存の参照だけ） | なし | Unity と UFT の両方 | 130 → 約 130 |
 | `unity/.../Tests/BuildContent/Distribution/ContentCacheConcurrencyTests.cs` | cache の並行の test | `CacheRootAlias` の前提の確かめ・`subst` の形・掃除・診断（D-5）。所有者は `CacheRootAlias`、`subst` の drive の寿命は `Dispose` まで、残った割り当ては次の `Create` が外す | 変わらない | なし | AC12 の 2 件 | 1164 → 約 1210。500 行を超える既存の file。分けない（変更は helper の中だけで、file の責務は変わらない） |
-| `tools/unity-free-tests.ps1` | runner | 結果 XML の分類、対象外・未一致・`incomplete`、状態の優先、preflight を消す | tools、`dotnet` | 結果行の欄と状態の値 | `unity-free-tests.tests.ps1` | 215 → 約 270 |
-| `tools/unity-free-tests.tests.ps1` | runner の契約の test | AC4 の case を足し、写しの負の対照を消す | tools | なし | 自身 | 146 → 約 190 |
+| `tools/unity-free-tests.ps1` | runner | 結果 XML の分類、対象外・未一致・`incomplete`、状態の優先、実行ごとの出力先（I6）、preflight を消す | tools、`dotnet` | 結果行の欄と状態の値 | `unity-free-tests.tests.ps1` | 215 → 約 280 |
+| `tools/unity-free-tests.tests.ps1` | runner の契約の test | AC4 の case を足し、写しの負の対照を消す | tools | なし | 自身 | 146 → 約 210 |
 | `tools/UnityFreeTests/StandIns/RunnerContractFixtureTests.cs` | runner の test の固定の test | 対象外と FailFast の負の対照 5 件 | StandIns | なし | runner の test | 47 → 約 65 |
 | `tools/UnityFreeTests/StandIns/StandIns.csproj` | suite の定義 | conformance が在る前提の comment を直す | tools | なし | suite | 14 → 約 13 |
 | `tools/UnityFreeTests/ContentDistribution/ContentDistribution.csproj` | suite の定義 | 2 file を link、写しを消す、「Stand-ins and guards」の comment と `*.cs` の include の意味を直す（`NonWindows/` 以外の suite 固有の file が無くなる） | tools | なし | suite | 47 → 約 45 |
@@ -184,7 +188,7 @@ UnityFreeTests を、Phase B の早期 feedback の入口として、写しと t
 - 順序:
   1. 型を分ける（D-2）。suite の csproj を 2 file の link にし、写し・guard・preflight・`RepoPaths`・`AssemblyMetadata` を消す（D-4）。Unity で compile を確かめる。
   2. conformance を Unity 側へ移し（D-3）、Unity の T1（起点 filter）で流す。失敗した期待値は Unity の観測に合わせ、代役を直す。合わせられない case は理由を書いて消す。変えた期待値・消した case と Unity の観測を §6 に書く（AC2 (d)）。
-  3. `CacheRootAlias` の前提の確かめ・`subst` の形・掃除・診断（D-5）。Unity の T1 で AC12 の 2 件の診断の行が `8.3`、UFT で `subst` を確かめる。`TestContext.WriteLine` の行き先（Unity の XML、UFT の結果 XML）を §6 に書く。
+  3. まず変更の前の helper のまま、UFT（net8 の testhost）で AC12 の 2 件を流し、別名の種類・入力の 2 つの path・2 つの store の `RootPath` を test の出力に出して、net8 で `GetFullPath` が 8.3 を展開する事（スパイクの見立て）を確かめ、Unity の記録（S4-3c-5 の evidence-3 の AC12 の output）と並べて §6 に書く。見立てと違えば、helper を変える前に §4 の差し戻しの条件で扱う。次に `CacheRootAlias` の前提の確かめ・`subst` の形・掃除・診断（D-5）。診断の行には 2 つの store の `RootPath` も含める。Unity の T1 で AC12 の 2 件の診断の行が `8.3`、UFT で `subst` を確かめる。`TestContext.WriteLine` の行き先（Unity の XML、UFT の結果 XML）を §6 に書く。
   4. runner の結果 XML の分類・対象外・未一致・状態の優先（D-5）と runner の test（D-7、AC4）。
   5. M1・M2（§5 の手順）を流し、§6 に表、README に一覧と手順と head。分類 b に入れる test が出たら 3 と同じ形で前提の確かめを入れ、§6 の宣言した対象外の集合に書く。
   6. README（位置づけ、`incomplete` の読み方、既存の `Assert.Ignore` の 3 箇所、検出の限界、写しの規則、代役を変えた時）。owner 判断 2 が A なら `flow.md` の 1 項。
@@ -225,6 +229,7 @@ UnityFreeTests を、Phase B の早期 feedback の入口として、写しと t
 | P3 | 代役の `JsonUtility` の pretty print の字下げを 2 space にする | AC2 (c) | `JsonUtilityConformanceTests` の pretty print の test（名前は B が確定し §6 に書く） | `-Suite ContentDistribution -Filter JsonUtilityConformanceTests` |
 | P4 | runner が状態を test の分類だけで決め、dotnet の終了コードを見ない | AC4 (f) | runner の test の (f) の case | runner の test の全体 |
 | P5 | runner の部分ごとの照合を大文字小文字を区別しない照合にする | AC4 (e) | runner の test の (e) の大文字小文字の case | 同上 |
+| P6 | runner が `<OutputRoot>/<suite>` を実行の前に再帰削除する（PoC の形に戻す） | AC4 (j) | runner の test の (j) の case | 同上 |
 
 AC3 の前提の確かめの誤り（Mono でも捨てる / .NET でも捨てない / 長い名前の字面と比べる）は patch にしない。前者は AC3 (a)、後の 2 つは AC3 (b)(c)(d) と AC6 の P08 が直接見る（CI の `RUNNER~1` の環境は AC3 (c)）。AC1 の誤り（enum の並び・本文の変更）は AC1 (b) の text の比較が見る。
 
@@ -298,6 +303,29 @@ AC3 の前提の確かめの誤り（Mono でも捨てる / .NET でも捨てな
 | 支持の点: `TestOutputXml` の出力形式・`label`・`TestContext` の行き先の疎通確認を必須の証拠に | 照合済み | §5 の未知の経路で Phase B の初回確認とし、§4 の差し戻しの条件にしている。観測が無ければ AC3・AC4 は証拠不足 |
 
 - 影響する A2 観点の再レビューの要否: 変更は指摘の内容をそのまま反映した物で、R1・R2 の観点の範囲を出ないので、A2 の再レビューは置かない。外部計画レビューの 2 巡目で、1 巡目の指摘の解消と修正差分を読んでもらう。
+#### 外部計画レビュー 2 巡目（PR #268 のコメント、対象 `007d4375`、2026-12-11）
+
+担当は 1 巡目と同じ（Codex、Luna、effort medium）。1 巡目の指摘の解消と修正差分だけを読んだ。X-1〜X-4・X-6〜X-8 は解消、X-5 と X-9 は一部（X-9 の不採用は常時契約・不変条件に反しないと確認）。新しい P1 は無い。完了の条件（前巡の阻害の指摘が閉じ、修正差分に新しい阻害の指摘が無い）を満たした。
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| Y-1 (P2): AC1 (c) の「名前を変えた写しも拒む」を固定名の検索では満たせない | 採用（文言を検査の範囲に合わせた） | AC1 (c) を「file の名前を変えた写しを拒む」に狭め、型の名前まで変えた同等物は発見 C が diff を読むと書いた。構造の fingerprint の検査は作らない（I3 の「将来の写しは README の規則で塞ぐ」と同じ判断） |
+
+#### 外部再レビュー（PR #268 のコメント、2026-12-11T12:39Z、対象は PoC の head `c459c458` とスパイク）
+
+統合案より前に届き、1 巡目の packet に入っていなかった。採否は主担当が同じ基準で決めた。
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| P1: `-OutputRoot` の誤指定で suite の source を再帰削除できる | 採用 | I6、D-5 の出力先（実行ごとの新しい子 directory、既存を消さない）、AC4 (j)、P6 |
+| P2: `passed` が `Passed` が 1 件以上を求めていない | 採用 | D-5（0 件は `no-tests`、全件が対象外は `incomplete`）、AC4 (k) |
+| P2: timeout の赤一致を通常の赤一致と分け、timeout の後の結果を保証に使わない | 採用 | AC6 の timeout の扱い |
+| P08 を net8 の testhost の中で観測し、Unity の記録と比べる。pwsh の .NET 11 では原因の確定にならない | 採用 | §4 の手順 3 の最初の段、診断の行に 2 つの store の `RootPath` |
+| 別名・共有・lock など環境に依る test は、Unity 専用・対象外の小さな明示的な規則に留める。製品の `GetFullPath` を改造しない | 照合済み | D-5 の規則（test が前提を確かめ、崩れたら別の本物の形か `Inconclusive`）がその小さな規則に当たる。製品は変えない。同じ型の test は M2 の分類 b で同じ形にする |
+| Phase B の任意の早期 feedback に限る | 照合済み | owner 判断 2 の推奨 A |
+| 39 本の再走を正式採用の前提にしない | 不採用 | AC6 の再走は UFT だけで約 8 分（スパイクの 457 秒）で Unity を使わず、U1（下見へ広げるか）を owner が決める材料になる。対象外の扱いを入れた後に P08 が赤になり、新しい見逃しも偽赤も無い事を確かめる唯一の実測で、費用に比べて得る物が大きい。全領域への suite の拡大は計画に入っていない（対象外） |
+
+- 2 巡目の後の変更（Y-1 と外部再レビューの反映）は外部計画レビューに読ませていない。どれも指摘の内容をそのまま反映した物で、A2 の R1・R2 の観点（runner の契約、反例）の範囲なので、3 巡目は置かない（`flow.md` の「3 巡目が要るなら、読むレビューを重ねず」）。
 - 主担当の点検（A3 の前）: 判定不能は §2.7 に 3 つの場合を置き、診断の欠落は NO-GO にした（失敗を判定不能へ逃がさない）。期待を製品自身の出力から作っている所は M1・M2 を判定 C が自分で組む形にした。AC3 の Unity の種類は test の診断の行（製品でなく test の出力）で、製品の分類を期待に使っていない。失敗の注入が効いた事は、AC6 の P08 で名指しの test が `Failed` になる事で見る（`git apply --check` の全通過を前提に置いた）。
 
 ## 6. Phase B 実装結果
