@@ -340,12 +340,26 @@ I/O の失敗は `LockUnavailable` で失敗する（`Busy` は「上限まで�
   置き場の印）で、余りを足さない。
 - **同じ identity の合流:** 受け入れが同じ contentSet・revision で digest と target も同じ生きている予約（修理の所有を含む）を見つけたら、
   lock を返してその生存の file が外れるまで呼び手の取消で待ち（上限なし）、受け入れからやり直す（final が在れば自分で全 hash して
-  `AlreadyInstalled`）。同じ名前に digest の違う予約が並んでいても、合う予約を全件から探す（組の確認の credit と同じ探索で、credit した単位は
-  必ず合流する）。合う予約が無い digest の違う同じ名前は合流せず、今どおり identity の衝突になる。別の identity の install は転送を並行して行う。
+  `AlreadyInstalled`）。同じ名前に digest の違う予約が並んでいても、合う予約を全件から探す（組の確認の credit と同じ探索で、credit した予約が
+  受け入れの時にまだ生きていれば必ずそこへ合流する）。合う予約が無い digest の違う同じ名前は合流せず、今どおり identity の衝突になる。別の identity の
+  install は転送を並行して行う。例外: 受け入れの後に final が現れて公開の区間がそれを見つけた時（合流しない digest の違う同じ名前の取得か、古い版の
+  process が公開した時だけ）の再利用の判定と、そこから進む修理は取消を見ないので、その中の修理の所有への合流の待ち（上限なし）と lease の競合の待ち
+  （上限まで）は呼び手の取消で止まらない。
 - **公開の lease:** 公開の区間は rename の前に final の path で revision の読みの lease を取り、取れなければ（別の削除の lease）lock を返して
   上限まで待ってやり直し、上限を超えれば staging と予約を片付けて `Busy` で失敗する。待っている間は呼び手の取消を見て、取消なら同じく
   片付けて `Canceled` で終わる（待たずに公開できた時は取消を見ない。下の「取得元と取得」の取消）。rename の後の失敗（予約の記録の削除、利用の記録）は
   公開した install を失敗にしない。
+- **測った設定（cache の lock、S4-3c-5）:** 区間・予約と生存・合流・公開の lease・lease の受け渡し・lock の外の全 hash・片付けと `Clear` の生存の分け方・
+  修理の所有・別名は、一時 directory の EditMode の test（Unity 6000.6.9f1、NTFS。取得元を止めるのは決めた file の最初の読みで signal を待つ test の
+  取得元、lock と各待ちの上限は process の internal の待ちの口を偽の時計と signal に差し替えた物、別の process は同じ cache root の別の store と、test が
+  OS の handle を直接持つ生存の file・revision の lease、別名は 8.3 の短い名前）で示した。誤った実装（予約を作らない・二重に数える、片付けが staging を
+  全て消す・記録だけを見る、待たずに `Busy`、合流した側が全 hash を省く、組の最後に lease を取る、公開の後の観測が取消を見る、容量の確保と予約の
+  作成の間で lock を返す、など 52 件）を当てると、どれも名指しの test が落ちた。実機は 2 つの Unity の batch の process が同じ cache root を使う case で、
+  一方が取得元の読みの前で止まっている間に、他方の `Inspect`（止まっている側の予約を 1 件示す）・別の revision の install・`Evict` が `Busy` にならずに
+  終わり、止まっていた側も `Installed` になった。止まっている側を強制終了した case では、生存の file を OS が外した後の片付けがその予約と staging を消し、
+  同じ identity の install が入った（[CONTENT_DIRECTORY_BUILD_FACTS](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「cache の lock を
+  握る区間と 2 つの process」）。同じ checkout から 2 つ目の Unity の batch は起動しないので、2 つ目の process は同じ commit の `unity/` の写しから起こした。
+  同じ checkout の 2 つの process、別名で開いた別の process、狭めた後の区間の長さ、cold、HTTP の取得元、大きい cache、別の PC は測っていない。
 
 budget は installed、死んだ予約の staging、tombstone と単位の索引の写しと単位の記録の写し（`indexes/`。下の「単位の索引と取得」）の実 file bytes と、
 生きている予約の bytes と、新規 request の予約を数える。生きている・生存の判定できない予約の staging の directory は歩かず（転送の途中の大きさで
@@ -378,7 +392,9 @@ budget の値は、cache root の予算の記録（`control/budget.json`）が�
   順は `installedUtc` の順に落ちる。候補は作り、追い出しは起きる）。
 - **入るかの確認:** 新しい bytes を予約する確保は、片付けの後に「使用量 + 要求の bytes − 回収できる量 > 予算」なら何も消さずに `BudgetUnsatisfied` で失敗する。
   使用量は他の生きている予約の bytes を含む（上の「予約」）。組の確認は、同じ identity・digest・target の生きている転送の予約が在る単位の bytes を
-  足さない（その単位は合流するので。死んだ・判定できない・digest の違う予約と修理の所有には足さない分を与えない）。生きている予約は回収の候補ではなく、
+  足さない（その単位は合流するので。死んだ・判定できない・digest の違う予約と修理の所有には足さない分を与えない）。組の確認は事前の下限の確かめで、
+  確認の後・単位の受け入れの前に先の取得が終わる・死ぬとその単位は合流せず、単位の受け入れが予算を確かめ直す（入らなければ `BudgetUnsatisfied`）。
+  生きている予約は回収の候補ではなく、
   容量の持ち主に `Reserved`（先読みの予約は `Speculative`）で載る。
   回収できる量は候補の bytes に、installed の単位が全て候補である単位の revision の写し（索引と単位の記録）の bytes を足した値。`Evict`（要求 0）には掛けない。
   `BudgetUnsatisfied` の失敗は `Data["CapacityHolders"]` と、取得の結果の `CapacityHolders` に容量の持ち主（根・今回の対象と保護・消せなかった物、contentSet、
@@ -479,7 +495,8 @@ policy で、1 つの entry の判定は store の `ClassifyInstalledUnsafe` が
   junction の置き場を通して書く、など 22 件）を当てると、どれも名指しの test が落ちた。実機は SampleGame の 1 つの Editor で Play を 2 回押す
   case で、cache に入った単位の file を 1 つ消すと、次の Play の先読みは消さずに諦め、要求の取得が単位を取り直して季節に入った
   （[CONTENT_DIRECTORY_BUILD_FACTS](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「壊れた単位を要求の取得が直す」）。
-  別の Editor・Player の実 process との競り、8.3 の名前で開いた cache root、rename の途中の電源断、Player での修理は測っていない。
+  別の Editor・Player の実 process との競り、8.3 の名前で開いた cache root（上の「cache root の path」の同じ process の中の確かめを除く）、rename の途中の
+  電源断、Player での修理は測っていない。
 
 #### 目的 build の索引と選択
 
@@ -884,7 +901,7 @@ loader が成功として返す record の候補の identity は、その handle
 
 - 供給元は登録した session の層（base と任意の上書き 1 つ、または単位の組と任意の上書き 1 つ）と、Editor の snapshot の Play の複製だけである。上書きを Play に載せる入口、Local / LAN の供給元は無い。要求の時点の install は、単位に分けた revision の session に単位の供給を付けた時だけで（上の「単位の追加」）、供給を作って付けるのは起動（単位の起動の key がある Editor の Play）と Play の検証の driver である。起動は初回 Scene の後に先読みを始める（上の「単位の追加」の「先読み」。登録はしない）。
 - 要求の時点の追加の待ちには、取得と、発行中の native の load の終わり（追加の待ち）が入る。別の単位の並列の取得と、待ちを短くする最適化は無い。load の途中の登録は測っておらず、重ねない形で閉じているだけである。走っている組に後から合流した要求は、関係の無い単位の失敗を共有しうる。
-- 取得元（上の「取得元と取得」）の実装は手元の directory と HTTP（LAN）だけで、cloud の取得元、認証、取得の自動の再試行と途中からの再開は無い。Framework の調停は同時の取得を合流しない（合流は SampleGame の host の取得の操作と、要求の時点の追加の単位の供給の中だけにある）。取得元が持つ revision の一覧（head より多い物）と、互換でない head の下の古い互換な revision へ進むことも無い。
+- 取得元（上の「取得元と取得」）の実装は手元の directory と HTTP（LAN）だけで、cloud の取得元、認証、取得の自動の再試行と途中からの再開は無い。Framework の調停は同時の取得を 1 つの呼び出しにまとめない（同じ identity・digest の install は installer の受け入れで先の予約に合流し、取得元の content を読むのは 1 回だが、照会と `transport.json` の読みはそれぞれの取得が行う。呼び出しごとの合流は SampleGame の host の取得の操作と、要求の時点の追加の単位の供給の中にある）。取得元が持つ revision の一覧（head より多い物）と、互換でない head の下の古い互換な revision へ進むことも無い。
 - 契約に反して thread を塞ぐ取得元の呼び出しは、取得を止めないが、塞がれた thread はその呼び出しが戻るまで戻らない。永久に戻らない取得元を繰り返し呼んだ時の thread と資源の蓄積は保証せず、隔離や回収の仕組みは無い。`ContentOrigins.Directory` は UNC の path も拒まないが、file の操作が同期なので、SMB の失敗で thread pool の thread を長く塞ぎうる（速やかに Task を返す契約の外）。
 - 破棄の待ちは呼んだ thread の同期の待ちで、呼び手の取消でだけ打ち切る。`AcquireAsync` を Unity の main thread から呼び、取得元の `Dispose` が契約に反して塞ぐと、main thread は別の thread から呼び手の token が取り消されるまで止まる（SampleGame の取得の操作は thread pool から呼ぶので当たらない）。
 - `HttpContentArtifactSource` は、期限か取消で send・read を待たずに捨てた時、その linked の `CancellationTokenSource` を破棄しない。捨てた task が後で正常に終わった時に、それと token の登録を含む資源が閉じるかは確かめていない。実の network で期限・取消の後に下の接続が閉じるか（Unity の Mono の HTTP の handler が中断するか）、止まり続ける server に繰り返し当たった時に socket が溜まらないかも確かめていない（実測なしに漏れを確定してもいない）。
@@ -899,7 +916,13 @@ loader が成功として返す record の候補の identity は、その handle
 - cache の lock（S4-3c-5）で保証しないこと: 区間の長さは片付けと追い出し・1 つの entry の隔離の削除の長さで、上限は無い（待つ側は上限の
   既定 10 秒の後に `Busy`）。同じ identity の合流の待ちは上限を置かず、先の取得の取得元が遅ければ呼び手の取消まで待つ。別の process の
   強制終了で残った予約は、生存の file を OS が外した後の片付けが消すまで staging に残る。生存の file の読みが拒まれる（access denied）間は
-  その予約を消さず使用量を不明とする（新しい bytes の確保は `UsageUnknown`）。別の Editor・Player の実 process との競りは確かめていない。
+  その予約を消さず使用量を不明とする（新しい bytes の確保は `UsageUnknown`）。失敗した install の後片付けは記録を消してから生存の file を閉じるので、
+  その間に別の store が読むと「生きていて記録が欠落」と読み、新しい bytes の確保が一時的に `UsageUnknown` になりうる。再利用・到着点の判定は在否を
+  見てから読みの lease を取るので、その間に別の process が entry を消すと判定できないになり、再利用は `InstallConflict`、到着点は読めない cache の
+  失敗で終わりうる（受け入れからやり直さない）。受け入れの後に final が現れた時の取消の例外は上の「同じ identity の合流」。古い版の OSM の process
+  （片付けが staging を全て消し、予約と生存の file を知らない）と同じ cache root を分け合う時は、生きている install の staging を消しうる（検証して
+  いない bytes は公開されず、その install が失敗する）。実の process の間は 2 つの Unity の batch の process（上の「測った設定」）だけで、窓のある
+  Editor・Player との競りと、別名で開いた別の process の間は確かめていない。
 - 保持（S4-3c-3）で保証しないこと: 古い版の OSM の checkout が同じ cache root を使う時、その process は根を読まずに `installedUtc` の順で消す（読みの lease・予約も知らない）。SampleGame の host は取得した entry の読みの lease を
   選択の根の宣言が返るまで持つが、宣言が書けなかった時（`RecordUnreadable`・例外）は lease を返した後の entry を根で守らない。取得も起動の成功も経ない利用（失敗で終わった Play、Play の外の登録）は利用の順を進めない。単位の根は revision の全ての単位を守る（使っていない単位も守りすぎる）。保持の記録を失った間・読めない間は、根と分類の無い答え（全てを保護、または候補なし）になる。利用の記録の書き込みに失敗した単位の昇格は次の到着まで遅れる（上の「先読み」）。同じ時刻の印での取り直しは別の個体と見分けられない（行を消す書き込みと公開の書き込みが続けて失敗し、時計の逆行で同じ印が出た時だけ）。
 - 大小文字を区別する directory（NTFS の directory ごとの属性。WSL が作る directory など）の上の cache は扱いを決めていない。manifest の file の隣に大小文字だけ違う file が在る entry は検証を通らない（`IntegrityMismatch`）が、manifest の `a.bin` に対して disk の名前が `A.bin` だけの entry は、path の引き当て（大小文字を区別しない）を通った後の hash の open が不在で失敗し、「判定できない」になる。確定した破損ではないので隔離されず、自動では直らない（S4-3c-4 の発見 C）。

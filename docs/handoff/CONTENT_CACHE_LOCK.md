@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `D`（判定 C は GO、証拠の監査は PASS、全回帰ゲートは不成立（Unity の終了コード 2）を owner が受容（§7）。owner がマージを決めた。Phase D（harvest・HANDOFF の削除）から）
+- status: `D`（判定 C は GO、証拠の監査は PASS、全回帰ゲートは不成立（Unity の終了コード 2）を owner が受容（§7）。owner がマージを決めた。Phase D の保存・引渡し確認と harvest は済み（§9）。本書は次の commit で削除する）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
 - implementation head commit: `63a18541`
@@ -850,4 +850,29 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 
 ## 9. Phase D
 
-未着手。
+リポジトリルートの `.agents/skills/osm-workflow/references/review-evidence.md` の「Phase D の保存・引渡し確認」に従う。以下は公開可能な要約だけを記録し、内部台帳や機微な path をこの tracked 文書へ転記しない。実際の取得案内は次の担当が利用できる既存の引渡し先に残す。
+
+- 担当: Anthropic の Claude Opus 5.5。進行役が起こした新しい session（subagent は使っていない）。開始時に、渡された引き継ぐ commit `7e83fcf5` と HEAD の一致、作業ツリーが clean、implementation head 欄の `63a18541` が HEAD の祖先で `63a18541..7e83fcf5` が本書だけである事、PR #260 の状態ブロックの `引き継ぐ commit`・implementation base / head が一致する事を確かめた。HANDOFF は全節を読んだ。
+- C / C' の突き合わせ: 済み（§8 の 2 つの突き合わせ、進行役）。判定 C（取り直し 2）の GO と証拠の監査 2 巡目の PASS は一致し、食い違いは無い。
+- 外部実装レビュー: §7。P2 は B が直し、発見 C・独立レビュー 4 巡目・判定 C（取り直し 2）・証拠の監査 2 巡目で閉じた。他の所見（既知の取消の例外、同じ identity の先読みの待ち、版の混じった process、別名の実機の未確認）は下の harvest で 13 章と program へ移した。
+- 全回帰ゲート: 不成立（`5460d32f`・`07652173`、Unity の終了コード 2、test の failed 0）を owner が受容（§7）。この Phase D の差分は本書と文書（`docs/`、`unity/Assets/Docs/`）だけで、全 EditMode の実行の入力に届かない（flow.md「通過の後に head が変わった時」の読みと同じ）。次の削除の commit は本書を削除するだけである。ゲートは流し直さない。
+- マージ判断: owner がマージを決めた（2026-12-11、会話の指示。§7 の全回帰ゲートの「owner の決定」）。マージと task の終了は進行役が行う。
+- 必要な Evidence の保存・取得・必須内容の閲覧確認: 確認済み（2026-12-11、Phase D の担当）。どれも task `s4-3c-5`、ローカル固定（未昇格）。`evidence inspect` で 11 artifact が全て `staged`・`locality` `local` で、各取得案内の期待 packageSha256 と一致する事を確かめた。Unity の再テストはしていない。
+  - 再利用した確認（同じ bundle の確認結果。flow の Phase D の規則）: 判定 C の evidence bundle 3 つ、実行指示書 3 つ、全回帰ゲートの記録 3 つ（`7ec1a993`・`5460d32f`・`07652173`）。どれも作成した担当以外の process の fetch で status passed と必須の file の hash の一致が取得案内に記録済み。
+  - この Phase D で固定した物（未保存だった）: (1) 判定 C の判断の評価の詳細 3 つ（所見を含む。C' の入力にしない）を 1 つの bundle（4 file）にし、別 process の fetch で 4 file が原 source と同じ hash である事を確かめた。(2) Phase B と差し戻しの修正の Unity の run 17 個（反例・T1・赤の確認・切り分け）と、動作確認の T3 の run の root（`t3-r1`）を 1 つの bundle（198 file、bytes と SHA-256 の一覧つき）にし、別 process の fetch で一覧の 196 件の hash の全件一致と、最後の T1 の XML（total 844、failed 0、`Passed`）を確かめた。動作確認の run の原 source はこの slice の worktree の git 管理外の `TestResults/` に在ったので、worktree の削除の前に固定した。
+  - 最終のレビュー所見: 発見 C 4 回、独立レビュー 4 巡、判定 C 3 回（NO-GO と GO 2 回）、証拠の監査 2 巡、外部実装レビュー、突き合わせの全文は、git 履歴（本書の §6〜§8）と PR #260 のコメント。C' の packet は進行役が固定入力（git の commit と上の bundle）から作った物で、blind の入力と所見は別の bundle のまま。
+  - 昇格しない理由: 読み手は同じ PC・同じ Windows ユーザーの session と owner で、Cloud・別 host の読み手も owner の昇格の指示も無い。保持は Storage の条件（task の終了 + 30 日）。
+  - Evidence の日次清掃 job: 非仮想化の pwsh で `evidence schedule status` を流し、`failed`・`scheduler-identity-mismatch` だった。この確認では直さない（下の未完了事項）。task の状態は `active/end-not-recorded`（version 1、配送待ち 0）。
+- 取得案内の引渡し確認（削除予定 worktree だけに残さない）: 確認済み。取得案内 11 個（判定 C の bundle 3・実行指示書 3・全回帰ゲート 3・この Phase D の 2）と判定 C の生の結果の置き場の案内 3 個が、repo の外の取得案内の置き場（この slice の worktree の外で、worktree の削除で消えない）に在る。どれも reference・期待 packageSha256・base / head・用途・task・保持条件・locality `local`・取得の手順・読み戻しの結果を持つ。reference と hash の実値は案内だけに在り、本書と PR には書いていない。
+- harvest: 済み（2026-12-11、この commit）。13 章の契約は Phase B が実装と一緒に書いたので、§7・§8 の後続の入力と突き合わせて直した所と、測った設定・保証しない事だけを足した。契約を緩める読みは足していない。
+  - 13 章「DIST transport と disk cache の境界」: 「同じ identity の合流」の credit の文を「credit した予約が受け入れの時にまだ生きていれば必ず合流する」に直し（発見 C の P2 の確認の後続の入力）、受け入れの後に final が現れた時の再利用・修理は取消を見ない例外を足した（発見 C の後続の入力 3、外部実装レビュー）。「測った設定（cache の lock、S4-3c-5）」を足した（offline の test の作り方、誤った実装 52 件、T3 の 2 つの process と写しの経路、測っていないもの）。「入るかの確認」に、組の確認は下限の事前の確かめで、先の取得が終わる・死ぬと受け入れが予算を確かめ直す事を足した。「壊れと片付け」の S4-3c-2 の測った設定の「8.3 の名前で開いた cache root」に同じ process の確かめを除く旨を足した。「まだ保証しないこと」の取得元の行の「Framework の調停は同時の取得を合流しない」を、installer の受け入れの合流と `transport.json` の読みが取得ごとである事に合わせて直し、lock の行に後片付けの間の一時の `UsageUnknown`・判定の在否と lease の間の窓・受け入れの後に final が現れた時の取消の例外・古い版の process・実の process の確かめの範囲（別名の process の間は未確認）を足した。
+  - `CONTENT_DIRECTORY_BUILD_FACTS.md`: 節「cache の lock を握る区間と 2 つの process」（§1.1 の lock を握る区間の実測、待たされた側の `Busy`、§1.4 の生存の file の前提と Mono の `Path.GetFullPath`、判定 C の T3 の値と動作確認の所要、同じ checkout の 2 つ目の process が起動しない事、測っていないもの）。S4-3c-4 の節の「lock を握る区間の内訳」に新しい節への 1 句。
+  - CONTENT_CACHE_STRATEGY: §0 の status に完了、§4 の lock の範囲の行を完了、§6.1 の 4 行目を完了にして結論・契約・実測・後続への pointer に替え（本書への link を外した）、§6.2 の妥協に置き換えた事。§6.1 の 4 行が全て済んだので、引継ぎ票をこの文書の終了（harvest と削除）の担当に書き換えた（残る 1 行は上位の program の S5 の行）。
+  - program: §5.3 に「cache の lock を狭める」、§8 の S4-4b-10 の行に S4-3c-5 の完了と入力の所在、「S4-3c-2 から移送した入力」の lock を狭める行と S5 の (2)、「S4-3c-3 から移送した入力」の lock を狭める行に S4-3c-5 が閉じた事（(2) は要らない、(3) は S5 へ。§2.6 の割り当ての変更）、「S4-3c-5 から移送した入力」（S4-4b-10 の 5 項、S5 の 2 項、全回帰ゲートの終了コード 2 と owner の受容、未確認のまま残した事項）、U11 に (bl)〜(bo) と (be) への追記。
+  - `docs/README.md`: 「S4-3c-5（完了）」の段落と、戦略の段落の完了の 1 句。
+  - 移さなかった物: §2.7 の表・§5.1 の採否・§7 の再利用の表は判定と経緯の記録で、git 履歴と bundle に在る。slice 用の一時の道具（判定 C の patch・連続 run の script、T3 の driver と probe）は repo に足しておらず、bundle に収録済み。
+- 削除確認: 本書は次の commit で削除する（harvest の後）。tracked の文書から本書への link は `docs/handoff/CONTENT_CACHE_STRATEGY.md` の §6.1 の 1 か所だけで、この commit で外した（grep で残りが無い事を確かめた）。他の文書は本書を名前でだけ指す（`docs/README.md` と program §5.3）。
+- 通常の task 終了・後始末の状態と未完了事項: Phase D の担当は push・PR の更新・マージ・`workflow-task.ps1 end`・後始末をしていない（進行役が行う）。未完了事項（実装・マージの状態と分けて書く）:
+  - 進行役: push、PR #260 の状態ブロック（`引き継ぐ commit` を削除の commit に、Evidence の取得案内の数）と本文の要約（Phase A の計画の記述から実装・C・C' の結果へ。本文の「誤った実装 51 行」は §2.7 の 52 行）と効果の測定の値の更新（判定 C（取り直し 2）と全回帰ゲート 2 回を含む）、マージ、task `s4-3c-5` の通常の終了、依頼範囲の作業領域（この worktree の `TestResults/`、repo の外の `osm-lock-evidence`、各 session の scratchpad の run。どれも bundle に収録済み）の後始末。
+  - owner: Evidence の日次清掃 job の `scheduler-identity-mismatch` の処置（Artifacts README「自動清掃」の切替手順）。処置するまで、日次清掃が期待どおり走っている事は確かめられていない。
+  - Evidence: bundle は全てローカル固定・未昇格。保持は task の終了 + 30 日。
