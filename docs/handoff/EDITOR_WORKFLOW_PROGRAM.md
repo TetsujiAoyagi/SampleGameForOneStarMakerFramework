@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `program`（複数スライスの計画。実装キューではない。各スライスは着手時に `slice` の HANDOFF を切る）
-- status: **採用**（revision 4.1。owner が 2026-12-12 に採用し、§7 の D-1〜D-3 を推奨どおりに決めた）。S5 の計画はこの文書が正で、上位の program の S5 の行はこの文書への pointer にする（別の PR）
+- status: **採用**（revision 4.1。owner が 2026-12-12 に採用し、§7 の D-1〜D-3 を推奨どおりに決めた）。S5 の計画はこの文書が正で、上位の program の S5 の行はこの文書への pointer にした
 - 版の経緯:
   - 2026-12-10 revision 1。作者の環境の前提の棚卸し（18 行）を基準に 8 スライスへ並べた。
   - 2026-12-11 revision 2。Draft PR #261 のレビューを受け、芯を入口の公開契約に改め、BuildSystem の単独の入口（X6）を S5 の設計の場へ戻した。
@@ -23,7 +23,7 @@
 - owner の決定（この文書の前提）: **S5 の入口は Framework 側に置く**（2026-12-10）。
 - 引継ぎ票:
   - 次の Phase・役割: S5-a の A1（主担当）。S5-e の A1 も始めてよい。
-  - 次の作業: 上位の program §8 の S5 の行をこの文書への pointer にし、D-2 の要求の変更と片付けの項の移す先を書き、`docs/README.md` の一覧に足す（別の PR）。S5-a と S5-e は採用の後すぐ A1 を始められる。
+  - 次の作業: S5-a と S5-e の A1。上位の program §8 の S5 の行は 2026-12-12 にこの文書への pointer にした（D-2 の要求の変更と片付けの項の拾う条件はその行に書いた）。`docs/README.md` の一覧にも足した。
   - 引き継ぐ commit: この文書を含む計画 PR の最終 commit。
   - 必要な権限: なし（文書だけを変える）。
   - 停止規則: 各スライスの A1 は、開始の時に最新の `develop` と開いている PR を見て、同じ file を触る作業中のスライスを列挙し、その Phase D の前に自分の Phase B を始めない。revision 3 の時点で当たるのは PR #260（S4-3c-5）の `ContentAcquireLauncher.cs`・`ContentUnitAcquireStep.cs` で、S5-b に掛かる。これを固定の一覧にしない。
