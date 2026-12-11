@@ -192,7 +192,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
 
                 // 祖先も isLoadChildren: true で LoadType に従い再帰する。
-                // NecessaryAlways は await、IncrementalAlways は Forget、OnDemand は触らない。
+                // PreLoad は NecessaryAlways も IncrementalAlways も await し、OnDemand は触らない（IncrementalAlways の Forget は Unity Scene ロードだけ）。
                 for (var index = 0; index < parentList.Count; index++)
                 {
                     await LoadSceneBase(
