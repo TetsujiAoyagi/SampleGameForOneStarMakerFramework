@@ -1,0 +1,47 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Suite: the content delivery and cache code (OneStarMaker.Runtime.BuildContent.Distribution)
+    with the NUnit tests in unity/Assets/OneStarMaker/Tests/BuildContent/Distribution, compiled as they are.
+    Shared settings come from ../Directory.Build.props.
+  -->
+  <PropertyGroup>
+    <AssemblyName>OneStarMaker.UnityFreeTests.ContentDistribution</AssemblyName>
+    <RootNamespace>OneStarMaker.UnityFreeTests.ContentDistribution</RootNamespace>
+    <!-- ContentSha256 calls CNG through unsafe-free P/Invoke; nothing here needs unsafe code. -->
+  </PropertyGroup>
+
+  <!-- Unity-side sources under test. Globs, so a new file in these folders is picked up without editing this project. -->
+  <ItemGroup>
+    <Compile Include="$(UnityAssets)OneStarMaker/Scripts/Runtime/BuildContent/Distribution/*.cs"
+             Link="Product/Distribution/%(Filename)%(Extension)" />
+    <Compile Include="$(UnityAssets)OneStarMaker/Scripts/Runtime/BuildContent/ContentRevisionGate.cs"
+             Link="Product/%(Filename)%(Extension)" />
+    <Compile Include="$(UnityAssets)OneStarMaker/Scripts/Runtime/BuildContent/RevisionProcessLease.cs"
+             Link="Product/%(Filename)%(Extension)" />
+    <Compile Include="$(UnityAssets)OneStarMaker/Scripts/Runtime/AssetBuildContracts/ContentDirectoryException.cs"
+             Link="Product/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!--
+    ContentLocalNtfs asks kernel32 whether a volume is local NTFS. On Windows the real file is used.
+    Elsewhere it is replaced by a stand-in that accepts every path, so a non-Windows run is a convenience
+    only and is not evidence for anything that depends on NTFS behaviour.
+  -->
+  <ItemGroup Condition="!$([MSBuild]::IsOSPlatform('Windows'))">
+    <Compile Remove="$(UnityAssets)OneStarMaker/Scripts/Runtime/BuildContent/Distribution/ContentLocalNtfs.cs" />
+    <Compile Include="NonWindows/*.cs" />
+  </ItemGroup>
+
+  <!-- Unity-side NUnit tests, unchanged. -->
+  <ItemGroup>
+    <Compile Include="$(UnityAssets)OneStarMaker/Tests/BuildContent/Distribution/*.cs"
+             Link="Tests/%(Filename)%(Extension)" />
+    <!-- Stays in Unity: uses UniTask and UnityEngine.TestTools.LogAssert against the engine-side delivery path. -->
+    <Compile Remove="$(UnityAssets)OneStarMaker/Tests/BuildContent/Distribution/ContentDeliveryFailureMatrixTests.cs" />
+  </ItemGroup>
+
+  <!-- Stand-ins and guards that belong to this suite only. -->
+  <ItemGroup>
+    <Compile Include="*.cs" />
+  </ItemGroup>
+</Project>

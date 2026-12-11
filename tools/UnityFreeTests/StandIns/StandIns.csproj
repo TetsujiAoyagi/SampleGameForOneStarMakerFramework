@@ -1,0 +1,14 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Suite: tests of the stand-ins in ../Shared themselves. It links no Unity-side source.
+    JsonUtilityConformanceTests.cs only uses NUnit and UnityEngine.JsonUtility, so the same file can also be
+    run inside Unity to compare the stand-in with the engine (see ../README.md).
+  -->
+  <PropertyGroup>
+    <AssemblyName>OneStarMaker.UnityFreeTests.StandIns</AssemblyName>
+    <RootNamespace>OneStarMaker.UnityFreeTests.StandIns</RootNamespace>
+  </PropertyGroup>
+  <ItemGroup>
+    <Compile Include="*.cs" />
+  </ItemGroup>
+</Project>

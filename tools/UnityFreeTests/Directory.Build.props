@@ -1,0 +1,47 @@
+<Project>
+  <!--
+    Shared settings for every suite under tools/UnityFreeTests.
+    A suite is one small .csproj that only lists which Unity-side sources and which NUnit test
+    files it links. Everything else (target framework, packages, stand-ins, timeout) lives here.
+  -->
+  <PropertyGroup>
+    <TargetFramework>net8.0</TargetFramework>
+    <!-- Same C# level as the existing tools/*OfflineTests projects, so that plain .NET does not accept syntax Unity rejects. -->
+    <LangVersion>9.0</LangVersion>
+    <!-- Unity-side files opt in with "#nullable enable" per file; the project default stays off, as in Unity. -->
+    <Nullable>disable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <EnableDefaultCompileItems>false</EnableDefaultCompileItems>
+    <IsPackable>false</IsPackable>
+    <IsTestProject>true</IsTestProject>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <GenerateDocumentationFile>false</GenerateDocumentationFile>
+    <!-- The NUnit analyzers suggest the NUnit 4 style; the linked tests are written for Unity's NUnit 3 and are not edited here. -->
+    <RunAnalyzers>false</RunAnalyzers>
+    <!-- Nullable warnings differ because .NET 8's base library is annotated differently from Unity's; Unity's compile is the authority for those. -->
+    <NoWarn>$(NoWarn);nullable;CS0618;CS1998;CS0162;CS0649;CS0414;CS0169;SYSLIB0014;SYSLIB0021;SYSLIB0050</NoWarn>
+
+    <UnityFreeTestsRoot>$(MSBuildThisFileDirectory)</UnityFreeTestsRoot>
+    <RepoRoot>$([MSBuild]::NormalizeDirectory('$(MSBuildThisFileDirectory)', '..', '..'))</RepoRoot>
+    <UnityAssets>$(RepoRoot)unity/Assets/</UnityAssets>
+    <RunSettingsFilePath>$(MSBuildThisFileDirectory)UnityFreeTests.runsettings</RunSettingsFilePath>
+  </PropertyGroup>
+
+  <!-- Compile the linked sources the way the Windows Editor does in EditMode. A suite can override UnityDefineConstants. -->
+  <PropertyGroup>
+    <UnityDefineConstants Condition="'$(UnityDefineConstants)' == ''">UNITY_EDITOR;UNITY_INCLUDE_TESTS</UnityDefineConstants>
+    <UnityDefineConstants Condition="$([MSBuild]::IsOSPlatform('Windows'))">$(UnityDefineConstants);UNITY_EDITOR_WIN;UNITY_STANDALONE_WIN</UnityDefineConstants>
+    <DefineConstants>$(DefineConstants);$(UnityDefineConstants);OSM_UNITY_FREE_TESTS</DefineConstants>
+  </PropertyGroup>
+
+  <ItemGroup>
+    <PackageReference Include="Microsoft.NET.Test.Sdk" Version="17.11.1" />
+    <PackageReference Include="NUnit" Version="3.14.0" />
+    <PackageReference Include="NUnit3TestAdapter" Version="4.6.0" />
+  </ItemGroup>
+
+  <ItemGroup>
+    <Compile Include="$(MSBuildThisFileDirectory)Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
+    <AssemblyMetadata Include="OsmRepoRoot" Value="$(RepoRoot)" />
+  </ItemGroup>
+</Project>

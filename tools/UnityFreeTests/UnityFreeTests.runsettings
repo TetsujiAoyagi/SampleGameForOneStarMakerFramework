@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<RunSettings>
+  <RunConfiguration>
+    <!-- A filter that matches nothing must not look green. -->
+    <TreatNoTestsAsError>true</TreatNoTestsAsError>
+  </RunConfiguration>
+  <NUnit>
+    <!-- Unity Test Framework stops a test after 180 s. Out here a test body takes milliseconds, so a hang is cut much sooner. -->
+    <DefaultTimeout>30000</DefaultTimeout>
+    <!-- Unity runs EditMode tests one at a time. Keep that. -->
+    <NumberOfTestWorkers>0</NumberOfTestWorkers>
+  </NUnit>
+</RunSettings>

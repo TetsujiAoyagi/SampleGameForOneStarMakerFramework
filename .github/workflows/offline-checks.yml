@@ -98,3 +98,33 @@ jobs:
           dotnet-version: '8.0.x'
       - name: Run ${{ matrix.project }}
         run: dotnet run -c Release --project tools/${{ matrix.project }}/${{ matrix.project }}.csproj
+
+  # Unity 側の NUnit テストを Unity なしで流す（tools/UnityFreeTests/README.md）。
+  # 合否の正本は Unity の全回帰のままで、ここは速く赤を見るための検査。
+  unity-free-tests:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    strategy:
+      fail-fast: false
+      matrix:
+        suite:
+          - ContentDistribution
+          - ScriptSystem
+          - StandIns
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Run ${{ matrix.suite }}
+        run: pwsh tools/unity-free-tests.ps1 -Suite ${{ matrix.suite }}
+      - name: Upload results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: unity-free-tests-${{ matrix.suite }}
+          path: TestResults/unity-free/${{ matrix.suite }}/
+          if-no-files-found: ignore

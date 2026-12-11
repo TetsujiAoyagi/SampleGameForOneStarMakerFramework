@@ -1,0 +1,31 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <!--
+    Suite: the script command runner and machine (OneStarMaker.Runtime.ScriptSystem) with the NUnit tests in
+    unity/Assets/OneStarMaker/Tests/ScriptSystem that do not touch the engine, compiled as they are.
+    This is the second suite, kept small on purpose: it shows what adding a test group takes.
+    Shared settings come from ../Directory.Build.props.
+  -->
+  <PropertyGroup>
+    <AssemblyName>OneStarMaker.UnityFreeTests.ScriptSystem</AssemblyName>
+    <RootNamespace>OneStarMaker.UnityFreeTests.ScriptSystem</RootNamespace>
+  </PropertyGroup>
+
+  <!-- Unity-side sources under test. -->
+  <ItemGroup>
+    <Compile Include="$(UnityAssets)OneStarMaker/Scripts/Runtime/ScriptSystem/*.cs"
+             Link="Product/ScriptSystem/%(Filename)%(Extension)" />
+    <Compile Include="$(UnityAssets)OneStarMaker/Scripts/Foundation/UpdateSystem/Contracts/IUpdateElement.cs"
+             Link="Product/UpdateSystem/%(Filename)%(Extension)" />
+    <Compile Include="$(UnityAssets)OneStarMaker/Scripts/Foundation/UpdateSystem/Contracts/UpdateFrameContext.cs"
+             Link="Product/UpdateSystem/%(Filename)%(Extension)" />
+  </ItemGroup>
+
+  <!-- Unity-side NUnit tests, unchanged. -->
+  <ItemGroup>
+    <Compile Include="$(UnityAssets)OneStarMaker/Tests/ScriptSystem/*.cs"
+             Link="Tests/%(Filename)%(Extension)" />
+    <!-- Stay in Unity: both measure GC allocation with Unity.Profiling.ProfilerRecorder. -->
+    <Compile Remove="$(UnityAssets)OneStarMaker/Tests/ScriptSystem/ScriptMachineTests.cs" />
+    <Compile Remove="$(UnityAssets)OneStarMaker/Tests/ScriptSystem/ScriptUpdateElementTests.cs" />
+  </ItemGroup>
+</Project>
