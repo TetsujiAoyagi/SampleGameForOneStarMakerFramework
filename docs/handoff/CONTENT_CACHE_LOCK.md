@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（外部実装レビューの P2 の修正の後の判定 C（取り直し 2）は GO、証拠の監査（2 巡目）は PASS（§7・§8）。全回帰ゲートは 2 回とも不成立（`5460d32f` と流し直しの `07652173`。どちらも step の `failure` に Unity の終了コード 2、test の failed 0）。進行役の決定どおり、`-WithGraphics` に替えるかを owner に返す（§7））
+- status: `D`（判定 C は GO、証拠の監査は PASS、全回帰ゲートは不成立（Unity の終了コード 2）を owner が受容（§7）。owner がマージを決めた。Phase D（harvest・HANDOFF の削除）から）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
 - implementation head commit: `63a18541`
@@ -20,10 +20,10 @@
 - 引継ぎ票:
   - 全回帰ゲートの流し直しの結果（2026-12-11、`07652173`）: 不成立。前の run と同じ形（step の `failure` が Inconclusive と `Unity process が正常終了しませんでした: 2` の 2 行、test の failed 0、compile error 0、Inconclusive は描画の 25 件、見張りは止めていない）。原因は調べていない。§7 の全回帰ゲートの「進行役の決定」により、次は進行役が owner へ返す: §5 の凍結した実行条件を `-WithGraphics` に替えて流すか（凍結条件の変更なので owner の判断）。下の票は全回帰ゲートの実行担当に宛てた物で、owner が条件を決めた後に流す時は、その決定に合わせて進行役が書き直す。
   - 全回帰ゲートの結果（2026-12-11、`5460d32f`）: 不成立。step の `failure` が Inconclusive と `Unity process が正常終了しませんでした: 2` の 2 行（test の failed 0、compile error 0、見張りは止めていない）。原因は調べていない。次の担当は進行役で、取り直すか、B へ戻すか、owner へ返すかを決める（§7 の全回帰ゲート）。下の票は全回帰ゲートの実行担当に宛てたもので、取り直す時はそのまま使える。
-  - 次の Phase・役割: 全回帰ゲート（Phase C の最終段）の実行担当。検証の側の新しい session（実装の session は流さない）。HANDOFF の読む範囲は §0、§5 の「全回帰ゲートの実行条件」、§7 の「全回帰ゲート」。§1.4 と §5.1 は経緯で、読まなくてよい。
-  - 次の作業（流し直し。§7 の全回帰ゲートの「進行役の決定」）: 前の run（`5460d32f`、不成立）の記録は書き換えずに残し、その下に新しい run を足す。引き継ぐ commit（implementation head `63a18541` からの差分は HANDOFF だけ）で、空 filter の全 EditMode 回帰を 1 回流す（`-WithGraphics` は付けない。§5。前の通過（`7ec1a993`）と同じ手順）。合否は `flow.md` の「全回帰ゲート」で読む: 今回の invocation の `step.json` が `status=passed`・`exitCode=0`、または `failure` が描画を要する test の Inconclusive だけ（§5 で凍結）。XML の件数（1 件以上、failed 0）と root の result を照合する。XML の完成の後の既知の終了 stall で止めた run は、`flow.md` の例外の条件（`stall-note.json`・見張りの summary の `stopConfirmed`・`runnerExitedAfterStop`）を全部満たす時だけ通過と読む。test の failed の受容は content build の `Directory.Move` の access denied だけで、差分の中の失敗や新しい種類には広げない。§7 の全回帰ゲートの欄を新しい run で書き直し（前の通過は「`7ec1a993` で通過、その後の修正で取り直し」と 1 行残す）、状態を `通過（<SHA>）` か不成立にする。証拠は Evidence として保存して取得案内の所在を書く（判定 C・C' の bundle には入れない）。製品の code と test は変えない。
-  - 必要な権限: Unity の batch の process の起動（`AGENTS.md` の Unity Editor の運用と Harness README の停止規則）、Artifact Storage の通常操作。
-  - 停止規則: 受容できない失敗は不成立として記録し、原因を調べずに止める（B へ戻すのは進行役）。Phase D はしない。
+  - 次の Phase・役割: Phase D の担当（harvest と HANDOFF の削除）。owner はマージを決めた（2026-12-11、会話の指示。§7 の全回帰ゲートの「owner の決定」）。マージそのものと、マージの後の task の終了・worktree の後始末は進行役が行う。HANDOFF は全節を読む。
+  - 次の作業: osm-workflow の SKILL.md の「Phase D」「完了」と `review-evidence.md` の「Phase D の保存・引渡し確認」に従う。(1) §0 の各 snapshot・bundle（判定 C の evidence bundle 3 つ・実行指示書 3 つ・全回帰ゲートの記録 3 つ）の保存と取得案内を確かめる（同じ bundle の確認結果は再利用してよい）。(2) §0 の harvest to に、恒久的に残す知見だけを書く（13 章は Phase B で書いた契約の文面を、§7・§8 の後続の入力（既知の取消の例外、版の混じった process、別名の実機の未確認、T3 の写しの経路）と突き合わせて直す。`CONTENT_CACHE_DIRECTORY_BUILD_FACTS.md` に §1.1 の lock を握る区間の実測。上位の計画 `CONTENT_CACHE_STRATEGY.md` §6.1 の 4 行目と `PLAY_CONTENT_RESOLUTION_PROGRAM.md` の §5.3・S4-4b-10 の行。後続へ送る入力は所有する後続スライス・program に書く）。公開文書は観測として書き、既存の契約を緩める読みを残さない。(3) HANDOFF を削除する。(4) `docs-audit` と `contract-audit` を流す。(5) commit する。product の code と test は変えない。
+  - 必要な権限: Artifact Storage の通常操作（fetch・status）。Unity は要らない。
+  - 停止規則: harvest で凍結条件・契約の変更が要ると分かったら書かずに止める。owner の決定を変えない。task の end とマージはしない（進行役）。
   - 引き渡さないもの: なし。
   - 進行の条件（Phase B から全回帰ゲートまで共通）: 各担当は進行役が CLI の非対話の session で起こす。owner は応答できないので、確認を求めずに停止規則で決め、止まる時は理由を最終メッセージに書いて終える。他の担当を起こさない。担当は自分の worktree で commit までを行い、push と PR の状態ブロックの更新は進行役が行う。
   - 引き継ぐ commit: この票を含む commit（実値は起動の指示と PR の状態ブロックで渡す）。
@@ -792,7 +792,8 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 
 ### 全回帰ゲート
 
-- 状態: 不成立（流し直しの `07652173` も `5460d32f` と同じく step の `failure` に Unity の終了コード 2 が入り、§5 で凍結した「Inconclusive だけ」に当たらない。進行役の決定どおり owner へ返す）
+- 状態: 不成立のまま owner が受容（2026-12-11）。`5460d32f`・`07652173` の 2 run とも test の failed 0・XML の root `Passed`・Inconclusive は描画の 25 件だけで、step の不成立の理由は Unity の process の終了コード 2（Harness README の既知の観測）
+- owner の決定（2026-12-11、会話の指示）: 全回帰ゲートの不成立（Unity の終了コード 2）を受容し、`-WithGraphics` での取り直しはせずに Phase D へ進んでマージする。外部実装レビューの P2 が閉じている事も合わせて判断した。受容したのは run の終了コードの不成立だけで、test の failed は 0（受容した test の失敗は無い）。runner の成功契約と `flow.md` の全回帰ゲートの規則は変えない（このスライスの合否の例外として記録する）。結ぶ既知の課題: Harness README の「同じ結果の集合でも Unity の終了コードは 0 と 2 の両方を観測した（原因は未調査）」
 - 前の通過: `7ec1a993` で通過、その後の修正（外部実装レビューの P2、`63a18541`）で取り直し。
 - 進行役の決定（2026-12-11、`5460d32f` の不成立の後）: 不成立の理由は Unity の process の終了コード 2 だけで、test の failed 0・XML の root `Passed`・Inconclusive は描画の 25 件だけ（`7ec1a993` の通過と同じ集合）。Harness README の「同じ結果の集合でも Unity の終了コードは 0 と 2 の両方を観測した（原因は未調査）」の事象と一致し、B が直す製品の失敗ではない。合否の規則（通常の条件と例外）は変えず、この run を通過と読まない。同じ条件で 1 回だけ流し直し、新しい run を同じ規則で読む。流し直しも終了コード 2 等で不成立なら、原因を調べずに止め、`-WithGraphics` に替える（§5 の凍結した実行条件の変更）かを owner に返す。両方の run を記録に残す。
 - 担当・独立性: 全回帰ゲートの実行担当。実装（B）の session ではない新しい session（Anthropic、Claude Opus 5.5）。引き継いだ commit `5460d32f` を worktree の HEAD と照合した。`63a18541` からの差分は HANDOFF だけ（`git diff --stat`）。製品の code と test は変えていない。
