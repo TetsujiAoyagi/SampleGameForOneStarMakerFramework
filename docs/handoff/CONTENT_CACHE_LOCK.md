@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（外部実装レビューの P2 の修正（§6 の「差し戻しの修正（外部実装レビューの P2）」）の修正差分の確認のうち、発見 C を終えた（阻害の指摘なし、§7）。独立レビューの記録を待つ。全回帰ゲートの通過（`7ec1a993`）は新しい最終の head で取り直す）
+- status: `C`（外部実装レビューの P2 の修正の後の判定 C の取り直し 2 の準備を終えた（§7 の「判定 C の準備（取り直し 2）」）。限定 run 1 と patch の run 39 を実行担当が流す。全回帰ゲートの通過（`7ec1a993`）は新しい最終の head で取り直す）
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
 - implementation head commit: `63a18541`
@@ -15,12 +15,12 @@
 - harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md`「DIST transport と disk cache の境界」「壊れと片付け」「保持の根と利用の順」「まだ保証しないこと」、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（lock を握る区間の実測）、上位の計画 §6.1 の 4 行目と [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の §5.3・S4-4b-10 の行
 - Phase A snapshot の取得案内・状態: 未生成（判定 C の照合 script を A3 で凍結しないので、機械向けの期待値 file は無い。§5）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の生の結果は 2 つの bundle に分かれる。(1) head `37bd6550` の取り直し（限定 run 1、patch の run 29）: 取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-evidence-2-guide.md`（判断担当（取り直し）が別 process の fetch で読み戻しを確かめた）。(2) head `491fbe6a` の前の run（再利用した patch の run 23 本と T3 `c-t3-1` を含む）: 同じ置き場の `s43c5-judge-evidence-guide.md`。実行指示書は同じ置き場の `s43c5-judge-prep-guide.md`（前）と `s43c5-judge-prep-2-guide.md`（取り直し。再利用の扱いの表 `reuse-table.md` を含む）。どの bundle も判定の結論・所見を含まない
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の生の結果は 2 つの bundle に分かれる。(1) head `37bd6550` の取り直し（限定 run 1、patch の run 29）: 取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-evidence-2-guide.md`（判断担当（取り直し）が別 process の fetch で読み戻しを確かめた）。(2) head `491fbe6a` の前の run（再利用した patch の run 23 本と T3 `c-t3-1` を含む）: 同じ置き場の `s43c5-judge-evidence-guide.md`。実行指示書は同じ置き場の `s43c5-judge-prep-guide.md`（前）と `s43c5-judge-prep-2-guide.md`（取り直し。再利用の扱いの表 `reuse-table.md` を含む）。取り直し 2 の実行指示書（head `63a18541`。限定 run 1、patch の run 39、再利用の表）は同じ置き場の `s43c5-judge-prep-3-guide.md`（判断担当（準備。取り直し 2）が別 process の fetch で読み戻しを確かめた）。どの bundle も判定の結論・所見を含まない
 - C' blind bundle の取得案内・状態: 未生成（証拠の監査の packet は進行役が固定入力から作る。引継ぎ票）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の判断担当（準備。取り直し）。修正差分の確認は発見 C（§7）・独立レビュー 4 巡目（§8）とも阻害の指摘なしで終わり、進行役が突き合わせた（§8）。この後、判定 C の実行担当、判定 C の判断担当（判断）、証拠の監査、全回帰ゲートの順に進行役が起こす。HANDOFF の読む範囲は既定（判定 C は §0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
-  - 次の作業: GO 候補 head `63a18541` で判定 C を取り直す。準備は、元の head（各 run を取った head。限定 run と取り直した patch は `37bd6550`、再利用した patch と T3 は `491fbe6a`）からの累積の差分で `flow.md` の「限定 run と patch の run の再利用」の 4 点検と手順 4 を当てて扱いの表を作り、足した 4 件の test を限定 run の期待する名前に加え、実行指示書を固定する（前の判定 C と同じ形）。実行と判断は前の判定 C の票の手順と同じ。
-  - 必要な権限: レビューは無し（読むだけ。`contract-audit` は流してよい）。判定 C は Unity の test の実行（`pwsh tools/run-tests.ps1 -Filter ...`）。
+  - 次の Phase・役割: 判定 C の実行担当（取り直し 2）。判定 C の判断担当（準備。取り直し 2）が実行指示書を固定した（§7）。この後、判定 C の判断担当（判断）、証拠の監査、全回帰ゲートの順に進行役が起こす。HANDOFF の読む範囲は既定（判定 C は §0〜§8）。§1.4 と §5.1 は経緯で、読まなくてよい。
+  - 次の作業: GO 候補 head `63a18541` で、取得案内 `evidence-guides/s4-3c-5/s43c5-judge-prep-3-guide.md` の実行指示書（`INSTRUCTIONS.md`）のとおり、限定 run 1 と patch の run 39 を流し、生の結果を置く。T3 と再利用の 13 本は流さない。合否は書かない。
+  - 必要な権限: Unity の test の実行（指示書の `watch-unity-run.ps1` と `run-patches.ps1`。sandbox の外の非仮想化の `pwsh`）、Artifact Storage の fetch（通常操作）。
   - 停止規則: 阻害の指摘は B へ戻す（[blocker の基準](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#blocker-の基準)）。凍結条件・契約・公開 API の変更が要る指摘は Phase A の新しい事実として扱う。
   - 引き渡さないもの: 独立レビューと証拠の監査の担当に、発見 C・判定 C・外部実装レビューの所見を渡さない。
   - 進行の条件（Phase B から全回帰ゲートまで共通）: 各担当は進行役が CLI の非対話の session で起こす。owner は応答できないので、確認を求めずに停止規則で決め、止まる時は理由を最終メッセージに書いて終える。他の担当を起こさない。担当は自分の worktree で commit までを行い、push と PR の状態ブロックの更新は進行役が行う。
@@ -689,6 +689,82 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 - **足した test の答え分け:** 4 件とも、digest の違う予約を test が持つ生存の file の予約として guid `0…0`（先頭）か `f…f`（末尾）に置く。census は guid の `Ordinal` の順（`ContentStagingReservation.cs:247`）で、B の guid は乱数の小文字 16 進なので、先頭・末尾は乱数に依らず決まる。`OtherFirstInGuidOrder` は最初の 1 件だけを見る admission を赤にする（AC4 は C が待ちの口に入らず自分で取る、AC3 は boot が予約を足して `BudgetUnsatisfied`）。B の赤の確認（前の code で `OtherFirst` の 2 件が赤、`OtherLast` の 2 件が緑）と符合する。test の名前は §2.3 の AC3・AC4 の行と一致する。
 - 後続の入力（違反根拠なし）: 13 章の新しい文「credit した単位は必ず合流する」は、credit した予約が admission の時にまだ生きている場合の話で、その前に先の取得が終わる・死ぬと合流せず、admission が予算を確かめ直す（A1-2）。13 章の「入るかの確認」の段落はこの確かめ直しを書いていない。Phase D の harvest で「credit した予約が admission の時に生きていれば必ず合流する」と読める形に直す。
 - 判定 C への注記（patch の run の再利用の点検の材料。判断は判定 C）: `D`（`37bd6550..63a18541`、`docs` を除く）は `ContentCacheStore.cs`、`ContentInstaller.cs`、`ContentStagingReservation.cs`、`ContentCacheConcurrencyTests.cs` の 4 file。test の file の差分は新しい method 2 つ（4 case）の追加に加えて、既存の helper `FakeReservation` の引数の追加と本体の 1 行（`guid ??=`）の変更を含み（`--numstat` の削除 2）、点検 2 の読み方ではこの helper を使う test（`ContentCacheConcurrencyTests.cs` と `.Failures.cs`）が変わったと扱う。外部実装レビューの P2 の違反根拠は S3 と A1-2 で、点検 4 では AC3・AC4 の行に当たりうる。
+
+### 判定 C の準備（取り直し 2、2026-12-11）
+
+- 担当・独立性: 判定 C の判断担当（準備。取り直し 2）。B・動作確認・発見 C・独立レビュー・前の判定 C の各担当と別の新しい session（Anthropic、Claude Opus 5.5。B・発見 C・前の判定 C と同じ系列で、共通の盲点がありうる）。引き継いだ commit `562be7ba`（`63a18541` からの差分は HANDOFF だけ）と PR の状態ブロックを照合した。test の Unity の run はしていない。製品の code と test は変えていない。
+- 新しい head `63a18541`。元の head は patch ごとにその run を取った head（限定 run と前の取り直しの 29 本は `37bd6550`、再利用した 23 本と T3 は `491fbe6a`）で、累積の差分で点検した。
+  - `D`(`37bd6550`) = `ContentCacheStore.cs`・`ContentInstaller.cs`・`ContentStagingReservation.cs`（製品。admission の合流の探索と組の確認の credit を `ContentStagingCensus.JoinableFor` に揃えた）、`ContentCacheConcurrencyTests.cs`（test。新しい method 2 つ（4 case）と、既存の helper `FakeReservation` の引数の追加と本体の 1 行の変更。削除 2）、`unity/Assets/Docs/Architecture/13-resource-system.md`（文書。`':!docs'` は repo 直下の `docs/` だけを除くので入る。どの patch も当てず、どの test も読まない）。
+  - `D`(`491fbe6a`) = 上に `ContentCacheStore.Sweep.cs`（製品。test の口 `QuarantineSectionLeaving`）と `ContentCacheConcurrencyTests.Failures.cs`（test。新しい method だけ）を足した物。
+  - runner とその入力・`Packages/`・`ProjectSettings/` はどちらにも無い。
+- **限定 run: 取り直す**（`D` が空でない）。期待する名前は前の 95 件に、外部実装レビューの P2 の修正で足した 4 件（`AC3_JoinCredit_OtherDigestReservation_JoinsTheCreditedTransfer_(OtherFirstInGuidOrder / OtherLastInGuidOrder)`、`AC4_OtherDigestReservation_JoinsTheMatchingTransfer_(OtherFirstInGuidOrder / OtherLastInGuidOrder)`）を加えた 99 件。前の filter が 99 件の全てに当たることを確かめ、同じ filter を使う。
+- **T3（AC14）: 再利用**（run `c-t3-1`、head `491fbe6a`）。入力・条件に届かない理由: 製品の変更のうち admission の合流の探索の挙動が前と変わるのは、同じ contentSet・revision の記録の読める生きている予約（`Known` = 生存が生きている かつ 記録が正常）が同時に 2 件以上在り、guid の順の最初が digest か target の違う物の時だけ。組の確認の credit の述語は前の `JoinableTransfer` と同じ。T3 は単位の組を使わず、正常の case は A（spring-full）と B（別の revision の合成の content）の別の identity、死の case の同じ identity の install は A を終わらせて片付けた後（死んだ予約は `Known` でなく、前も今も合流の対象でない）で、同じ identity の生きている予約が 2 件並ぶ時点が無い。`QuarantineSectionLeaving` は前の判定 C（取り直し）のとおり T3 の経路に無い。driver・probe・基盤（`tools/Harness/`）・`Packages/`・`ProjectSettings/` は `D` に無い。
+- **patch の run: 取り直し 35 本 + 当て直して取り直し 4 本、再利用 13 本。** 4 点検と手順 4 の結果:
+  - 点検 1（点1）: 当てる file（`git apply --numstat`）が `D` に在る patch。`37bd6550` の 29 本では `ContentInstaller.cs` を当てる P09〜P15・P28・P32〜P34・P44〜P49（P44 は `ContentCacheStore.cs` も）。`491fbe6a` の 23 本では `ContentCacheStore.cs`・`ContentInstaller.cs`・`ContentStagingReservation.cs` を当てる P03・P04・P07・P18・P19・P29〜P31・P35〜P38・P50・P51。そのうち P12・P13・P35・P51 は同じ bytes が `63a18541` に当たらない（修正が書き換えた `Admit` の合流の探索の行を含む）ので、言明を変えずに新しい head の行へ当て直した。変えた hunk は合流の探索の行（`LiveFor` + digest・target の比較 → `JoinableFor`）だけで、言明に関わる行（P12 の合流の代わりの `Busy`、P13 の合流の削除、P35 の確保と予約の作成の間の区間の分け方、P51 の 2 つの口の間の区間の分け方）は元の patch と同じ。元の patch と書き直した patch の両方を指示書の bundle に入れた（`superseded/`、`generator/gen_rebased.py`）。他の点1 の patch は同じ bytes が当たる。前の P26 の `patch-runs.json` の `files` 欄は 2 file のうち 1 つだけを書いていたので、点検 1 は `--numstat` から取った（P26 の 2 file はどちらも `D` に無い）。
+  - 点検 2（点2）: `ContentCacheConcurrencyTests.cs` の差分は既存の helper `FakeReservation` の中の行を含むので、`flow.md` の読み方でこの helper を使う既存の test（検索で `AC5_StagingIsKeptOrRemovedByLiveness`・`AC5_LeftoversWithoutLivenessAreRemoved`・`AC4_SameRevision_SecondJoinsTheFirst`。他の helper からの呼び出しは無い）が変わったと扱う（引数の既定値で挙動は前と同じだが、読み方は機械的に当てる）。それを名指す P05・P06・P07・P08・P41 と P11〜P15。`491fbe6a..37bd6550` の test の差分は前の判定 C（取り直し）の点検 2 のとおり既存の test を変えていない。
+  - 点検 3: 名指しの test の入力（基底、SetUp を持つ型、`ContentCacheWaitingFixture.cs`、test の asmdef、runner とその入力）は `D` に無い。test の 2 file の変更は点検 2 で扱った。
+  - 点検 4（点4）: 修正の元の外部実装レビューの P2 は、違反根拠に S3（取得元から読むのは 1 回）と A1-2 の合流の credit を挙げた。S3 を検証する AC3・AC4 と、合流の credit の変種を持つ AC3 を、指摘が違反根拠に挙げた受け入れ条件として扱い（取り直しへ足す側に読む）、その行の patch 全部（P01〜P03・P11〜P15・P37〜P40・P50）。
+  - 足した物: 足した 4 件の test は §2.7 のどの行の名指しの test でもない（B は §2.7 の行に結んでおらず、P2 の誤り（同じ identity の最初の 1 件だけを見る admission）は §2.7 の 52 行に無い）。§2.7 に行を足すのは凍結条件の変更なので、patch は足さず、名指しの test も変えない。4 件は限定 run の 99 件に入り、AC3・AC4 の限定 filter（`\.(AC3_)`・`\.(AC4_)`）にも当たるので、AC3・AC4 の patch の run でも流れる。
+  - 手順 4（再）: `D` に製品の file が在る。4 点検を満たした 13 本（P16・P17・P20〜P27・P42・P43・P52）の名指しの test は、AC2 の lock の待ち（b・c は install なし、d は lock の待ちの中で取り消す 1 つの install、g は定数）、AC15 の async の delegate（install なし）、AC9 の単位の組（別の identity の単位を 1 つの供給で直列に取る）、AC6 の 1 つの install の取消、AC12 の 1 つの install と読みの lease、AC13 の `Verify` と別の revision の install、SampleGame の AC10（1 回の取得）で、どれも `FakeReservation` を使わず、同じ identity の install・予約を同時に 2 つ持たない。よって誤りから assert までの経路で admission は前と同じ枝を通り（合う予約が無ければ `JoinableFor` は前の `LiveFor` + 比較と同じ null）、組の確認の credit は同じ述語で、変更は届かないと言える。`491fbe6a` の 7 本には `QuarantineSectionLeaving` の追加も在るが、前の判定 C（取り直し）の手順 4 のとおり届かない。再利用する。
+- 扱いの表（理由の記号は上の項目。名指しの test は前の表のまま。再利用の run は元の evidence bundle（head `491fbe6a` は前の判定 C、head `37bd6550` は判定 C（取り直し））のまま参照する。同じ表を理由の全文つきで指示書の `reuse-table.md` に入れた）:
+
+| patch | 受け入れ条件 | 名指しの test | run を取った head | 扱い | 理由 |
+|---|---|---|---|---|---|
+| P01 | AC3 | `AC3_LiveReservationIsCounted_AndNamedAsCapacityHolder(False)` | `63a18541` | 取り直し | 点4 |
+| P02 | AC3 | `AC3_LiveReservationIsCounted_AndNamedAsCapacityHolder(False)` | `63a18541` | 取り直し | 点4 |
+| P03 | AC3 | `AC3_UnitSetCheck_CountsTheReservation` | `63a18541` | 取り直し | 点1・点4 |
+| P04 | AC1 | `AC1_ObserversAndOtherInstallsProceedWhileAnInstallReadsOrHashes(TransportRead)` | `63a18541` | 取り直し | 点1 |
+| P05 | AC5・AC7・AC1 | `AC5_StagingIsKeptOrRemovedByLiveness(Live,*,*)`、`AC7_VerifiedStagingSurvivesClearAndSweep_AndPublishes`、`AC1_ObserversAndOtherInstallsProceedWhileAnInstallReadsOrHashes(*)` | `63a18541` | 取り直し | 点2 |
+| P06 | AC5・AC6 | `AC5_StagingIsKeptOrRemovedByLiveness(Dead,Valid,*)`、`AC6_FailureAtEachCut_LeavesNoReservation(*)` | `63a18541` | 取り直し | 点2 |
+| P07 | AC5 | `AC5_StagingIsKeptOrRemovedByLiveness(Live,Missing,*)`、`AC5_StagingIsKeptOrRemovedByLiveness(Live,Corrupt,*)`、`ContentStagingReservationTests.LiveReservationWithoutReadableRecord_MakesUsageUnknown` | `63a18541` | 取り直し | 点1・点2 |
+| P08 | AC5・AC12 | `AC12_LiveReservationThroughTheLongName_SurvivesTheSweepThroughTheAlias`、`AC5_StagingIsKeptOrRemovedByLiveness(*)` | `63a18541` | 取り直し | 点2 |
+| P09 | AC6 | `AC6_FailureAtEachCut_LeavesNoReservation(*)` | `63a18541` | 取り直し | 点1 |
+| P10 | AC6 | `AC6_FailureAtEachCut_LeavesNoReservation(RecordWrite)` | `63a18541` | 取り直し | 点1 |
+| P11 | AC4 | `AC4_SameRevision_SecondJoinsTheFirst(*)`、`AC4_FinalAppearsBeforeThePublication_IsNotReplaced` | `63a18541` | 取り直し | 点1・点2・点4 |
+| P12 | AC4 | `AC4_SameRevision_SecondJoinsTheFirst(*)` | `63a18541` | 当て直して取り直し | 点1（当て直し）・点2・点4 |
+| P13 | AC4 | `AC4_SameRevision_SecondJoinsTheFirst(Publishes)` | `63a18541` | 当て直して取り直し | 点1（当て直し）・点2・点4 |
+| P14 | AC4 | `AC4_SameRevision_SecondJoinsTheFirst(Publishes)` | `63a18541` | 取り直し | 点1・点2・点4 |
+| P15 | AC4 | `AC4_SameRevision_SecondJoinsTheFirst(SourceFails)`、`AC4_SameRevision_SecondJoinsTheFirst(Dies)` | `63a18541` | 取り直し | 点1・点2・点4 |
+| P16 | AC2 | `AC2b_WaitsUntilTheHolderCloses`、`AC2c_LimitReached_IsBusy`、`AC2d_CancelWhileWaitingForTheLock_IsCanceledNotBusy` | `491fbe6a` | 再利用 | 再 |
+| P17 | AC2 | `AC2g_ProductDefaultLimit_IsTenSeconds` | `491fbe6a` | 再利用 | 再 |
+| P18 | AC8 | `AC8_FullHashOfAnInstalledEntry_IsOutsideTheLockUnderTheReadLease(Reuse)`、`AC8_FullHashOfAnInstalledEntry_IsOutsideTheLockUnderTheReadLease(Arrival)`、`AC8_FullHashOfAnInstalledEntry_IsOutsideTheLockUnderTheReadLease(Validate)` | `63a18541` | 取り直し | 点1 |
+| P19 | AC8 | `AC8_FullHashOfAnInstalledEntry_IsOutsideTheLockUnderTheReadLease(Reuse)`、`AC8_FullHashOfAnInstalledEntry_IsOutsideTheLockUnderTheReadLease(Arrival)` | `63a18541` | 取り直し | 点1 |
+| P20 | AC9 | `AC9a_FirstUnitAcquiredNewly_IsLeasedWhileTheSecondPreReads` | `37bd6550` | 再利用 | 再 |
+| P21 | AC9 | `AC9b_FirstUnitAlreadyInstalled_IsLeasedWhileTheSecondPreReads` | `37bd6550` | 再利用 | 再 |
+| P22 | AC9 | `AC9_SecondUnitDoesNotSucceed_ReturnsEveryLease(Fails)`、`AC9_SecondUnitDoesNotSucceed_ReturnsEveryLease(Canceled)` | `37bd6550` | 再利用 | 再 |
+| P23 | AC9・AC6 | `AC9_SecondUnitDoesNotSucceed_ReturnsEveryLease(Canceled)`、`AC6_FailureAtEachCut_LeavesNoReservation(Cancel)`、`AC6_CancelAfterThePublication_IsAcquiredAndKeepsTheLease`、`AC9_CancelAfterTheLastPublication_IsAcquiredAndKeepsEveryLease` | `37bd6550` | 再利用 | 再 |
+| P24 | AC10 | `ContentAcquireLauncherTests.AC10_AcquiredEntryHeldUntilTheSelectionIsDeclared_(Written/RecordUnreadable/Throws)`、`ContentUnitAcquireStepTests.AC10_UnitSetHeldUntilTheSelectionIsDeclared_(Written/RecordUnreadable/Throws)` | `491fbe6a` | 再利用 | 再 |
+| P25 | AC10 | `ContentAcquireLauncherTests.AC10_FailedAcquisition_HoldsNothingAndDoesNotRedeclare` | `491fbe6a` | 再利用 | 再 |
+| P26 | AC12 | `AC12_ReadLeaseThroughTheLongName_ProtectsAgainstEvictionThroughTheAlias` | `37bd6550` | 再利用 | 再 |
+| P27 | AC13 | `AC13_VerifyHashingTheSecondEntry_LetsOthersProceed` | `37bd6550` | 再利用 | 再 |
+| P28 | AC13 | `AC13i_ArrivalDuringTheRepair_JoinsTheRepairOwner`、`AC13ii_RepairWaitsForTheArrivalLease_ThenTheArrivalJoins`、`AC13_RepairRejudgementHash_IsOutsideTheLock` | `63a18541` | 取り直し | 点1 |
+| P29 | AC11 | `AC11_InspectDuringTheTransfer_ShowsTheReservationButNotTheEntry` | `63a18541` | 取り直し | 点1 |
+| P30 | AC7 | `AC7_VerifiedStagingSurvivesClearAndSweep_AndPublishes` | `63a18541` | 取り直し | 点1 |
+| P31 | AC7 | `AC7_StagingRewrittenBeforeTheHash_IsNotPublished` | `63a18541` | 取り直し | 点1 |
+| P32 | AC6 | `AC6_PublishLeaseRejectedUntilTheLimit_IsBusyAndNotPublished`、`AC6_PublishLeaseRejected_WaitsAndPublishesTheSameStaging` | `63a18541` | 取り直し | 点1 |
+| P33 | AC6 | `AC6_PublishLeaseRejected_WaitsAndPublishesTheSameStaging` | `63a18541` | 取り直し | 点1 |
+| P34 | AC6・AC9 | `AC6_RecordDeletionFailsAfterRename_StaysInstalledWithTheLease` | `63a18541` | 取り直し | 点1 |
+| P35 | AC15 | `AC15_AdmissionHooksAreInsideOneSection` | `63a18541` | 当て直して取り直し | 点1（当て直し） |
+| P36 | AC15 | `AC15_AdmissionHooksAreInsideOneSection` | `63a18541` | 取り直し | 点1 |
+| P37 | AC3 | `AC3_LiveReservationIsCounted_AndNamedAsCapacityHolder(False)` | `63a18541` | 取り直し | 点1・点4 |
+| P38 | AC3 | `AC3_BudgetExactlyFits_IsInstalled` | `63a18541` | 取り直し | 点1・点4 |
+| P39 | AC3 | `AC3_LoweredBudget_KeepsTheReservation_AndCountsItForTheNextAdmission` | `63a18541` | 取り直し | 点4 |
+| P40 | AC3 | `AC3_LiveReservationIsCounted_AndNamedAsCapacityHolder(True)` | `63a18541` | 取り直し | 点4 |
+| P41 | AC5 | `AC5_StagingIsKeptOrRemovedByLiveness(Live,Missing,*)`、`AC5_StagingIsKeptOrRemovedByLiveness(Live,Corrupt,*)` | `63a18541` | 取り直し | 点2 |
+| P42 | AC2 | `AC2d_CancelWhileWaitingForTheLock_IsCanceledNotBusy` | `491fbe6a` | 再利用 | 再 |
+| P43 | AC10 | `ContentAcquireLauncherTests.AC10_AcquiredEntryHeldUntilTheSelectionIsDeclared_Throws`、`ContentUnitAcquireStepTests.AC10_UnitSetHeldUntilTheSelectionIsDeclared_Throws` | `491fbe6a` | 再利用 | 再 |
+| P44 | AC13 | `AC13i_ArrivalDuringTheRepair_JoinsTheRepairOwner`、`AC13ii_RepairWaitsForTheArrivalLease_ThenTheArrivalJoins` | `63a18541` | 取り直し | 点1 |
+| P45 | AC13 | `AC13iii_LongLivedLease_RepairGivesUpAtTheLimit` | `63a18541` | 取り直し | 点1 |
+| P46 | AC13 | `AC13i_ArrivalDuringTheRepair_JoinsTheRepairOwner`、`AC13_QuarantineRenameDeletionAndUsageRow_AreOneSection` | `63a18541` | 取り直し | 点1 |
+| P47 | AC13 | `AC13_RepairCapacity_FitsAfterQuarantine_IsRepairedWithoutEvictingOthers`、`AC13_RepairCapacity_DoesNotFit_IsBudgetUnsatisfiedAndNotesTheQuarantine` | `63a18541` | 取り直し | 点1 |
+| P48 | AC13 | `AC13_RepairRejudgementBranches(Valid)`、`AC13_RepairRejudgementBranches(IdentityCollision)`、`AC13_RepairRejudgementBranches(Undetermined)` | `63a18541` | 取り直し | 点1 |
+| P49 | AC13 | `AC13ii_RepairWaitsForTheArrivalLease_ThenTheArrivalJoins` | `63a18541` | 取り直し | 点1 |
+| P50 | AC3 | `AC3_JoinCredit_BudgetFits_JoinsTheTransferAndAcquires` | `63a18541` | 取り直し | 点1・点4 |
+| P51 | AC15 | `AC15_AdmissionHooksAreInsideOneSection` | `63a18541` | 当て直して取り直し | 点1（当て直し） |
+| P52 | AC15 | `AC15_AsyncDelegatesAreRejectedBeforeTheSection` | `491fbe6a` | 再利用 | 再 |
+
+- 実行指示書（取り直し 2）: repo の外に固定した（evidence stage・local、task `s4-3c-5`、52 file。別 process の fetch（status passed）で `MANIFEST.sha256` の 51 件の hash の一致を確かめた）。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-prep-3-guide.md`。中身は、限定 run の filter と期待する名前 99 件、取り直す 39 本の patch と `patch-runs.json`、`run-patches.ps1`（前の版から対象の head だけを変えた）、`reuse-table.md`、当て直しの script と元の 4 本、表を作った script。39 本とも `63a18541` の tree に `git apply --check` で当たることと、偽の見張りで P12・P35・P51 の当てる・外す・tree の照合を確かめた。生の結果の置き場は `osm-lock-evidence/c-judge-run-3`（指示書の §0）。
+- 判定必須のうち未実行: 限定 run 1、patch の run 39。実行担当が流す。
 
 ### 全回帰ゲート
 
