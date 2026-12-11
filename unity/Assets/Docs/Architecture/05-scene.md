@@ -153,8 +153,8 @@ SceneBase のライフサイクルフック:
 | メソッド | 状態遷移 | CancellationToken | 用途 |
 |---|---|---|---|
 | `OnPreLoadedImpl(ct)` | PreLoading → PreLoaded | **あり** | 事前リソースの準備 |
-| `OnLoadedImpl(ct)` | (Loaded 内) | **あり** | Addressable アセットのロード等 |
-| `OnInitialize()` | (Initializing 内) | なし | MonoBehaviour の参照取得、Initialize メソッド呼び出し |
+| `OnInitialize()` | (WaitLoadChildScene 内。`OnLoadedImpl` の前) | なし | MonoBehaviour の参照取得、Initialize メソッド呼び出し |
+| `OnLoadedImpl(ct)` | (WaitLoadChildScene 内) | **あり** | Addressable アセットのロード等 |
 | `OnPreUnLoadedImpl()` | PreUnloading → PreUnloaded | **なし（非キャンセル）** | リソース解放の準備 |
 | `OnAfterUnLoadedImpl()` | Unloaded → AfterUnloading | **なし（非キャンセル）** | 最終クリーンアップ |
 
@@ -430,7 +430,7 @@ LoadType は**親に対する引っ張り**専用である。距離で載せる�
 | LoadType | 祖先ロード中の挙動 |
 |---|---|
 | `NecessaryAlways` | 同期的（await）に PreLoad + Unity Scene ロード |
-| `IncrementalAlways` | バックグラウンド（Forget）で PreLoad + Unity Scene ロード |
+| `IncrementalAlways` | PreLoad は同期的（await）に行い、Unity Scene ロードをバックグラウンド（Forget）で行う |
 | `OnDemand` | ロードしない（明示的 `AddScene` のみ） |
 
 例: `Session` 配下に `Always` [NecessaryAlways] と `Demand` / `OtherDemand` [OnDemand] があるとき、
