@@ -99,6 +99,21 @@ jobs:
       - name: Run ${{ matrix.project }}
         run: dotnet run -c Release --project tools/${{ matrix.project }}/${{ matrix.project }}.csproj
 
+  # unity-free-tests.ps1 の選択、結果行、終了コードの契約を、実際に suite を流して確かめる。
+  unity-free-tests-runner:
+    runs-on: windows-latest
+    timeout-minutes: 20
+    defaults:
+      run:
+        shell: pwsh
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+      - name: Runner contract tests
+        run: pwsh -NoProfile -File ./tools/unity-free-tests.tests.ps1
+
   # Unity 側の NUnit テストを Unity なしで流す（tools/UnityFreeTests/README.md）。
   # 合否の正本は Unity の全回帰のままで、ここは速く赤を見るための検査。
   unity-free-tests:

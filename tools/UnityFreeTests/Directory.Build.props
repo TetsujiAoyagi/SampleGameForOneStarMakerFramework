@@ -43,5 +43,7 @@
   <ItemGroup>
     <Compile Include="$(MSBuildThisFileDirectory)Shared/*.cs" Link="Shared/%(Filename)%(Extension)" />
     <AssemblyMetadata Include="OsmRepoRoot" Value="$(RepoRoot)" />
+    <!-- The Assets directory the suite was compiled from. Guards read product text from here, so they follow -p:UnityAssets. -->
+    <AssemblyMetadata Include="OsmUnityAssets" Value="$(UnityAssets)" />
   </ItemGroup>
 </Project>
