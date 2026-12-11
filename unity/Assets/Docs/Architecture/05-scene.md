@@ -54,9 +54,9 @@ public enum SceneState
     None,                // SceneBase インスタンス作成直後
     PreLoading,          // OnPreLoaded 実行中
     PreLoaded,           // OnPreLoaded 完了。Unity Scene ロード前の事前準備済み
-    Loading,             // OnLoaded 実行中（Addressable アセットのロード等）
-    Loaded,              // OnLoaded 完了
-    WaitLoadChildScene,  // 子シーンのロード待ち
+    Loading,             // Unity Scene のロード中
+    Loaded,              // Unity Scene のロード完了
+    WaitLoadChildScene,  // NecessaryAlways の子シーンのロード待ちと、自身の OnInitialize / OnLoaded 実行
     Initializing,        // UIView の ViewIn 実行中
     LoadCanceled,        // ロードがキャンセルされた
     Stable,              // 安定状態。ユーザー操作を受け付けられる唯一の状態
@@ -414,7 +414,7 @@ OutGame
 | LoadType | 動作 | 用途 |
 |---|---|---|
 | `NecessaryAlways` | 親ロード時に同期的（await）にロード | HUD 等、親と同時に必要なもの |
-| `IncrementalAlways` | 親ロード時に非同期（Forget）でロード | バックグラウンドで先読みしたいもの |
+| `IncrementalAlways` | 親からの再帰ロードでは PreLoad の完了を待ち（await）、Unity Scene ロード以降を非同期（Forget）で行う | バックグラウンドで先読みしたいもの |
 | `OnDemand` | 明示的な `AddScene` 呼び出し時のみロード | ポーズメニュー、リザルト等 |
 
 **`IncrementalAlways` の既知の不具合（未修正。修正スライスは未作成）:** 親の unload は、ロード中で取消し窓を過ぎた `IncrementalAlways` の子を保留の unload（`_pendingUnloads`）に積む。保留を消費するのは公開 `AddScene` の対象 Scene の経路だけで、子の `IncrementalLoadAsync` は消費しない。そのため子は Stable まで進んで残り、以後の `UnloadScene` も保留に入っているとして早期 return する。project の `SceneResource` に `IncrementalAlways` は 0 件（Season Atmosphere VFX はこれを避けて `NecessaryAlways` にした）。
@@ -430,7 +430,7 @@ LoadType は**親に対する引っ張り**専用である。距離で載せる�
 | LoadType | 祖先ロード中の挙動 |
 |---|---|
 | `NecessaryAlways` | 同期的（await）に PreLoad + Unity Scene ロード |
-| `IncrementalAlways` | PreLoad は同期的（await）に行い、Unity Scene ロードをバックグラウンド（Forget）で行う |
+| `IncrementalAlways` | PreLoad は完了を待ち（await）、Unity Scene ロードをバックグラウンド（Forget）で行う |
 | `OnDemand` | ロードしない（明示的 `AddScene` のみ） |
 
 例: `Session` 配下に `Always` [NecessaryAlways] と `Demand` / `OtherDemand` [OnDemand] があるとき、
