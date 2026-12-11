@@ -1,15 +1,16 @@
-# S5: Play の入口を OSM の製品にする（A0 planning packet、revision 4）
+# S5: Play の入口を OSM の製品にする（A0 planning packet、revision 4.1）
 
 ## 0. メタデータ
 
 - type: `program`（複数スライスの計画。実装キューではない。各スライスは着手時に `slice` の HANDOFF を切る）
-- status: `A`（A0 revision 4、**草案**。owner は採用していない。§7 の判断が返るまで、上位の program の S5 の行が正である）
+- status: `A`（A0 revision 4.1、**草案**。owner は採用していない。§7 の判断が返るまで、上位の program の S5 の行が正である）
 - 版の経緯:
   - 2026-12-10 revision 1。作者の環境の前提の棚卸し（18 行）を基準に 8 スライスへ並べた。
   - 2026-12-11 revision 2。Draft PR #261 のレビューを受け、芯を入口の公開契約に改め、BuildSystem の単独の入口（X6）を S5 の設計の場へ戻した。
   - 2026-12-11 revision 3。owner の依頼で、revision 1・2 とレビューの枠に依らず、上位の program の S5 への入力の原文と base の code から作り直した。変えた点は 3 つ。(1) 順序を「公開契約を先に決めて移す」から「SampleGame の中で継ぎ目を作り、動く形を確かめてから移して公開する」にした（§4）。(2) bootstrap の合成は host の知識ではなく OSM の起動の規約だと code で確かめ、X6 を S5 の前提から外した（§3。revision 2 とレビューの指摘 2 の訂正）。(3) スライスを 5 つにした（§5）。revision 1・2 の本文は PR #261 の履歴にある。
-  - 2026-12-12 revision 4（本書）。PR #266 の外部計画レビュー（1 巡目、head `11d2c33`）の P1 3 件・P2 3 件を全て採った（§9）。芯・順序・スライスの分け方は変えない。
-- レビューの状態: 外部計画レビュー 1 巡目は済み（revision 3 に対して。採否は §9）。2 巡目は前巡の指摘の解消と修正差分だけを読む。独立レビュー（A2）は各スライスで行う。§5 はスライスの単位の計画で、API の形・変える既存 test・受け入れ条件は各スライスの A1 が書く
+  - 2026-12-12 revision 4。PR #266 の外部計画レビュー（1 巡目、head `11d2c33`）の P1 3 件・P2 3 件を全て採った（§9）。芯・順序・スライスの分け方は変えない。
+  - 2026-12-12 revision 4.1（本書）。外部計画レビュー 2 巡目（head `1e7d12d`）の P1 1 件・P2 1 件を採り、§4.1 の I1〜I3 を、入口を採用していない host と、採用したがまだ使えない host を分ける形に書き直した（§9）。
+- レビューの状態: 外部計画レビュー 2 巡目まで済み（採否は §9）。2 巡目は前巡の P1・P2 の解消を確認し、revision 4 で新しく足した I1/I2 の境界に P1 を 1 件出した。revision 4.1 はその修正差分だけ。独立レビュー（A2）は各スライスで行う。§5 はスライスの単位の計画で、API の形・変える既存 test・受け入れ条件は各スライスの A1 が書く
 - branch: `claude/s5-play-entry-program`（計画ブランチ。PR の base は `develop`。revision 1・2 は別の branch `claude/s5-editor-workflow-program` の PR #261）
 - 調査の base: `86dd4cb`（`develop` の head、2026-12-10）。code の事実は全てこの base で読んだ。S4-3c-5（PR #260、作業中）の変更は含まない
 - implementation head commit: 該当なし（program）
@@ -123,11 +124,21 @@ X6 の延期の理由「新しい public を使う物が無い」は S5 では�
 
 今の入口は `[InitializeOnLoad]` で常に動く。`PlayEntryInterceptor` は static constructor で mode の変化・update・log を購読し、`ContentAcquireLauncher` も `[InitializeOnLoad]`、`ContentRetentionHost` は Editor の起動の後の合間の回収を `delayCall` で登録する。SampleGame の assembly にある今は SampleGame の project でしか発火しないが、Framework に置くと **Framework を入れただけの全ての project** で発火する。上位の program §4.4 は Editor adapter を任意の部品とし、SampleGame の無い素の project の最小の public 利用経路を求める。よって各スライスの A1 は次を自分の範囲の不変条件として採る。
 
-- **I1 未登録なら介入しない。** host の登録が無い時、または登録がまだ有効でない時（domain reload の直後、compile 中など）、入口は Play・取得・回収のどれにも介入しない。Play ボタンは Unity の既定の Play になり、取得と回収は始まらない。
-- **I2 不正な登録と未登録を区別する。** 登録が在るが不正な時（宣言が空・重複、path が無い、値の組が矛盾する）は、未登録として黙って素通しせず、理由を言って入口の操作（Play の介入、取得、回収）を止める。誤った設定のまま操作を続けない。
-- **I3 寿命は Domain Reload の有無で変わらない。** 登録・購読・回収の予約は、Domain Reload が有効でも無効でも、二重にならず、取りこぼさない。購読は登録の有無に依らず張ってよい（起動の失敗を取りこぼさないため。今の `PlayEntryInterceptor` の理由）が、介入するかは I1 で決める。
+入口から見た host の状態を 4 つに分ける。どう知るか（登録と採用の意思の表し方）と、初期化の順をどう保証するかは A1 が設計する。中間の状態を外から観測できない設計（例: 採用の宣言と登録を同じ時点で有効にする）でもよい。
 
-I1〜I3 の確かめ方: S5-b は継ぎ目に登録の有無を読む口を置き、未登録・不正の場合を EditMode の test で確かめる（SampleGame は常に登録を持つので、実 Editor の対照は要らない）。S5-d は最小の fixture で、未登録から登録ありへの対照を実 Editor で 1 回取る。test を多数増やさない。
+| 状態 | 新しい操作（Play の介入、取得、回収）への振る舞い |
+|---|---|
+| 未採用（host が OSM の入口を採っていない） | 介入しない。Play ボタンは Unity の既定の Play になり、取得と回収は始まらない |
+| 採用済みで、まだ使えない（domain reload の直後、compile 中、登録の初期化の前など） | 素通しにしない。新しい操作を待たせるか、理由を言って拒む。候補の検査と明示の directory-only の保護（上位の program §4.3）を経ずに Play を始めない |
+| 採用済みで、登録が不正（宣言が空・重複、path が無い、値の組が矛盾する） | 理由を言って拒む。誤った設定のまま操作を続けない |
+| 使える | 今の入口と同じ |
+
+- **I1 未採用だけを素通しにする。** 素通しは「host が入口を採っていない」時だけである。採用済みの host では、初期化の順で同じ設定の Play の意味が変わってはならない。callback が登録より先に動いた時に Unity の既定の Play へ落ちる実装は I1 を破る。
+- **I2 採用済みの未準備と不正を、未採用と混ぜない。** どちらも新しい操作を始めず、理由を言う（未準備は待たせてもよい）。
+- **I3 既に受理した操作の後始末は、新しい操作の拒否と別である。** 既に受理した transaction の取消、record の閉じ、lease の解放、reload をまたぐ観測は、上の状態に依らず今の寿命の契約のまま行う。今の `PlayEntryInterceptor` は、ExitingEditMode から BeforeSceneLoad の間の reload をまたいで log と record を観測し、`beforeAssemblyReload` で transaction を閉じ、起動と reload の後に `CloseInterruptedWait` で取得の待ちを閉じる。上の状態の判定を、これらの callback に一律の guard として掛けない。
+- **I4 寿命は Domain Reload の有無で変わらない。** 登録・購読・回収の予約は、Domain Reload が有効でも無効でも、二重にならず、取りこぼさない。購読は状態に依らず張ってよい（起動の失敗を取りこぼさないため）。
+
+I1〜I4 の確かめ方: S5-b は継ぎ目に状態を読む口を置き、未採用・採用済みで未準備・不正・使えるの 4 つを EditMode の test で確かめる（SampleGame は常に採用済みなので、実 Editor の対照は要らない）。S5-d は最小の fixture で、未採用から使えるへの対照を実 Editor で 1 回取る。I3・I4 の証拠（Domain Reload の有無、reload をまたぐ後始末）は、各 A1 が既存の実機の case の流用を含めて割り当てる。4 経路と Domain Reload の有無の全ての組の実 Play や、追加の全回帰は置かない。
 
 採らなかった案: (A) 9,572 行を全部移す（宣言・季節の tag・Player の build の coordinator は host の知識）。(B) 公開の契約を先に決めてから移す（上の理由）。(C) SampleGame に残して文書で補う（owner の決定に反する）。(D) 読み口と表示を移設の後に Framework で直接書く（公開面を 2 回凍結することになる。owner が入口の移設を先に欲しい時は S5-b の直後に S5-d を置けるが、その時は S5-c が public の読み口を足す revision を伴う）。
 
@@ -138,17 +149,17 @@ I1〜I3 の確かめ方: S5-b は継ぎ目に登録の有無を読む口を置�
 | 順 | スライス | 答える問い | risk | 開始の条件 | gate（次へ進む最低条件） |
 |---|---|---|---|---|---|
 | S5-a | record が確かめた事だけを言う（候補 `PLAY_RECORD_TRUTH`） | record は、確かめていない事を「一致」と言わず、Play に入らなかった押下を正しく閉じるか（G1） | normal | 採用の後すぐ | 照合が base の revision と上書きの正規化した path を見る。install の失敗で `matched` にならない。一度の mismatch を同じ Play の中で消さない。`Planned` のまま Play に入らなかった record が、後の Error で `StartupFailed` に書き換わらない（reload で途切れた押下を含む）。誤った実装の patch（照合を identity だけに戻す、閉じを外す）を名指しの test が検出する。コメントの「3 key」を直す |
-| S5-b | host の継ぎ目（候補 `PLAY_ENTRY_HOST_SEAM`） | 機構が host の型を 1 つも呼ばず、登録 1 つから全てを引いて、今の挙動が変わらないか（G3 の前半） | normal（公開面を足さず、assembly を跨がない） | S5-a の Phase D と、PR #260 の Phase D | A1 で、型だけでなく host の値・policy・config の読み書き・成果物の root・永続化の key・batch の起動を棚卸しし（§2.1 の 2 つの表が起点）、登録に置く物と Framework の規約に置く物に分ける。機構の 33 file が host の型の名前を含まない事を機械の検査にする（必要条件で、host 非依存の証拠の全部ではない。棚卸しの各行の行き先が証拠の残り）。I1〜I3（§4.1）を登録の有無を読む口と EditMode の test で確かめる。**挙動を変えない部分**（継ぎ目への置き換え）は既存の test を変えずに通す（変える test は A1 が理由と一緒に列挙する）。**挙動を変える部分**（下の menu の吸収）は、その部分だけの差分と test で正しさを示し、「既存の test が無変更で通る」を証拠に使わない。bootstrap の合成を「規約の部分」と「host の値（map の path）」に分ける。batch の結果の file の形・環境変数の接頭辞・起動の key の定義を 1 か所にする。宣言ごとの固定 menu のうち `Play As`・`Verify Play` の 12 個を入口の選択へ吸収する（上位の program §4.3）。`Content/Build <宣言>` は host の menu として残す。`PlayerOverlayLaunch` の `SpringFull` の固定を登録の値にする |
-| S5-c | 読み口・表示・明示の操作（候補 `PLAY_STATE_VIEWS`） | 経路・宣言・content の版・取得の出所・pin・選んだ base・cache の状態を 1 つの読み口が返し、窓と GameView が同じ物を表示し、拒む時に次の操作を言うか（G2） | normal | S5-b の Phase D | 読み口の全ての欄が少なくとも 1 つの表示に出る事を機械で確かめる。GameView の中で版を読める。cache の `Trim`・`Clear`・`Verify` と `Evict`・予算・根の解除を表示から呼べる（CONTENT_CACHE_STRATEGY §9.3）。表示からの操作は、既存の lease・policy・実行前の再確認を経由し、表示が直接 store を消さない。**操作の結果**（entry ごとの消した・`DeferredBusy`・守った・判定できなかった・失敗した）と**観測の結果**（読みが `Busy` で取れなかった）を分けて返し、分けて表示する。取得の途中でも観測でき、`Busy` を許す。観測値は削除の許可ではない。回収と隔離は 1 件ごとに log の 1 行に出す。進捗・失敗・未確認を、正常の値や 0 として表示しない。具体の型と欄は A1 が書き、見た目は gate にしない。拒む全ての理由に次の操作の文がある。互換な候補が無い時だけ Build を 1 回促す（D3・D7・M-04）。Build の回復は挙動を変えるので、その部分の差分と test で正しさを示す。menu の root を 1 つにする。見た目・文言・配置は受け入れ条件にしない。大きければ A1 が読み口と表示に分ける |
-| S5-d | Framework への移設と公開面（候補 `PLAY_ENTRY_RELOCATION`） | 入口が Framework にあり、SampleGame を参照しない host が登録 1 つで Play に入れ、SampleGame の挙動が変わらないか（G3） | high | S5-c の Phase D | SampleGame を参照しない fixture の host（宣言 1 つ、Scene 2 つ、SceneResourceMap）が、public の型だけで登録し、出口（§7 D-1）の経路で Play に入り、同じ読み口で由来を読む。fixture は SampleGame と**違う値**を使う: config の path、環境変数の接頭辞、宣言と Scene の名前、表現の policy、S5-d が host に渡させると決めた成果物の root。SampleGame の値を複製しただけの fixture は一般化の誤りを検出しないので、gate を満たさない。**public だけで組める事**: fixture の host は SampleGame を参照せず、Framework の `InternalsVisibleTo` を production でも test assembly でも使わない。この条件で Built + local edits（通常の base と単位の base のうち、S5-d が公開すると決めた物）が、public の登録だけで上書きの接続と計画まで到達する事を test で確かめる。実 Play は D-1 のとおり Source と Built に限り、4 経路に広げない。Built + open scenes は既存の実証と非退行、必要なら fixture の側の接続の test でよい。local edits が SampleGame 専用のまま残るなら、G3 の「OSM の利用者の入口」を縮めるので、owner の別の裁定を要する。未登録から登録ありへの対照（§4.1）を 1 回取る。`Materialization` と `Selection` の `InternalsVisibleTo` から `SampleGame.DependOnAll.Editor` が消え、contract-audit が戻りを検出する。SampleGame の 4 経路と streaming の case が非退行。public にするのは host が触る型（登録、読み口、record の読み、取得・pin・cache の明示の操作の呼び手）だけで、機構は internal のまま移す。asmdef の置き方、test の置き場、X7 の出力先を A1 が決める |
-| S5-e | pin を書く道具と hook の例（候補 `PIN_WRITER_AND_HOOK`） | VCS を使う人と使わない人が同じ policy で動き、core が VCS を知らないままか（U7、D8） | normal | いつでも（C# の入口の置き場に依らない。依頼の file と pin の file の形と `tools/content-acquire-request.ps1` だけに依る）。Editor を閉じた batch の入口が S5-b・S5-d の API の形に依るなら、並行してよいかを A1 で確かめ直す | pin の file を、他の entry を失わずに書く道具。未知の key の扱いを決める。pin を書いてから依頼を書く順を道具が守る。Editor を閉じたまま取得を済ませる batch の入口。hook から呼ぶ例 1 本（どの VCS かは §7 D-2）。Runtime と Framework の core が VCS を参照しない事を contract-audit の検査にする |
+| S5-b | host の継ぎ目（候補 `PLAY_ENTRY_HOST_SEAM`） | 機構が host の型を 1 つも呼ばず、登録 1 つから全てを引いて、今の挙動が変わらないか（G3 の前半） | normal（公開面を足さず、assembly を跨がない） | S5-a の Phase D と、PR #260 の Phase D | A1 で、型だけでなく host の値・policy・config の読み書き・成果物の root・永続化の key・batch の起動を棚卸しし（§2.1 の 2 つの表が起点）、登録に置く物と Framework の規約に置く物に分ける。機構の 33 file が host の型の名前を含まない事を機械の検査にする（必要条件で、host 非依存の証拠の全部ではない。棚卸しの各行の行き先が証拠の残り）。I1〜I4（§4.1）を状態を読む口と EditMode の test で確かめる（未採用・採用済みで未準備・不正・使えるの 4 つ）。**挙動を変えない部分**（継ぎ目への置き換え）は既存の test を変えずに通す（変える test は A1 が理由と一緒に列挙する）。**挙動を変える部分**（下の menu の吸収）は、その部分だけの差分と test で正しさを示し、「既存の test が無変更で通る」を証拠に使わない。bootstrap の合成を「規約の部分」と「host の値（map の path）」に分ける。batch の結果の file の形・環境変数の接頭辞・起動の key の定義を 1 か所にする。宣言ごとの固定 menu のうち `Play As`・`Verify Play` の 12 個を入口の選択へ吸収する（上位の program §4.3）。`Content/Build <宣言>` は host の menu として残す。`PlayerOverlayLaunch` の `SpringFull` の固定を登録の値にする |
+| S5-c | 読み口・表示・明示の操作（候補 `PLAY_STATE_VIEWS`） | 経路・宣言・content の版・取得の出所・pin・選んだ base・cache の状態を 1 つの読み口が返し、窓と GameView が同じ物を表示し、拒む時に次の操作を言うか（G2） | normal | S5-b の Phase D | 読み口の全ての欄が少なくとも 1 つの表示に出る事を機械で確かめる。読み口と表示は policy（どう選ぶか）と record（何が起きたか）を区別し、その区別を A1 の証拠に含める。GameView の中で版を読める。cache の `Trim`・`Clear`・`Verify` と `Evict`・予算・根の解除を表示から呼べる（CONTENT_CACHE_STRATEGY §9.3）。表示からの操作は、既存の lease・policy・実行前の再確認を経由し、表示が直接 store を消さない。**操作の結果**（entry ごとの消した・`DeferredBusy`・守った・判定できなかった・失敗した）と**観測の結果**（読みが `Busy` で取れなかった）を分けて返し、分けて表示する。取得の途中でも観測でき、`Busy` を許す。観測値は削除の許可ではない。回収と隔離は 1 件ごとに log の 1 行に出す。進捗・失敗・未確認を、正常の値や 0 として表示しない。具体の型と欄は A1 が書き、見た目は gate にしない。拒む全ての理由に次の操作の文がある。互換な候補が無い時だけ Build を 1 回促す（D3・D7・M-04）。Build の回復は挙動を変えるので、その部分の差分と test で正しさを示す。menu の root を 1 つにする。見た目・文言・配置は受け入れ条件にしない。大きければ A1 が読み口と表示に分ける |
+| S5-d | Framework への移設と公開面（候補 `PLAY_ENTRY_RELOCATION`） | 入口が Framework にあり、SampleGame を参照しない host が登録 1 つで Play に入れ、SampleGame の挙動が変わらないか（G3） | high | S5-c の Phase D | SampleGame を参照しない fixture の host（宣言 1 つ、Scene 2 つ、SceneResourceMap）が、public の型だけで登録し、出口（§7 D-1）の経路で Play に入り、同じ読み口で由来を読む。fixture は SampleGame と**違う値**を使う: config の path、環境変数の接頭辞、宣言と Scene の名前、表現の policy、S5-d が host に渡させると決めた成果物の root。SampleGame の値を複製しただけの fixture は一般化の誤りを検出しないので、gate を満たさない。**public だけで組める事**: fixture の host は SampleGame を参照せず、Framework の `InternalsVisibleTo` を production でも test assembly でも使わない。この条件で Built + local edits（通常の base と単位の base のうち、S5-d が公開すると決めた物）が、public の登録だけで上書きの接続と計画まで到達する事を test で確かめる。実 Play は D-1 のとおり Source と Built に限り、4 経路に広げない。Built + open scenes は既存の実証と非退行、必要なら fixture の側の接続の test でよい。local edits が SampleGame 専用のまま残るなら、G3 の「OSM の利用者の入口」を縮めるので、owner の別の裁定を要する。未採用から使えるへの対照（§4.1）を実 Editor で 1 回取る。`Materialization` と `Selection` の `InternalsVisibleTo` から `SampleGame.DependOnAll.Editor` が消え、contract-audit が戻りを検出する。SampleGame の 4 経路と streaming の case が非退行。public にするのは host が触る型（登録、読み口、record の読み、取得・pin・cache の明示の操作の呼び手）だけで、機構は internal のまま移す。asmdef の置き方、test の置き場、X7 の出力先を A1 が決める |
+| S5-e | pin を書く道具と hook の例（候補 `PIN_WRITER_AND_HOOK`） | VCS を使う人と使わない人が同じ policy で動き、core が VCS を知らないままか（U7、D8） | normal | いつでも（C# の入口の置き場に依らない。依頼の file と pin の file の形と `tools/content-acquire-request.ps1` だけに依る）。Editor を閉じた batch の入口が S5-b・S5-d の API の形に依るなら、並行してよいかを A1 で確かめ直す | pin の file を、他の entry を失わずに書く道具。未知の key の扱いを決める。pin を書いてから依頼を書く順を道具が守る。Editor を閉じたまま取得を済ませる batch の入口。hook から呼ぶ例 1 本（どの VCS かは §7 D-2）。Runtime と Framework の core が VCS を参照しない事を contract-audit の検査にする。**手動と自動が同じ policy である事:** hook と batch の取得が、手動の取得（Play の入口と `tools/content-acquire-request.ps1`）と同じ取得と選択の契約を通る事を、接続の証拠（同じ入口を呼ぶ）と代表の対照（同じ pin と依頼から、手動と hook・batch が同じ base を選ぶ）で示す。具体は A1 |
 
 **上位の S5 の行の完了（revision 4 で足した。外部計画レビュー P2-1）。** S5-c の Phase D は G1・G2 の達成で、上位の S5 の行の完了ではない。上位の S5 の行の gate と §4.3 の必須条件を、次のスライスで満たす。上位の S5 の行の完了は、全部が揃った時に判定する。
 
 | 上位の program の条件 | 満たすスライス |
 |---|---|
 | GameView からも観測できる。観測は policy と record を分けて表示する（§8 S5 の行、§4.3） | S5-c |
-| 利用者の明示設定を壊さない。通知は 3 段（§4.3） | S5-a・S5-b（今の入口の挙動を保つ）、S5-c（拒む理由と次の操作） |
+| 利用者の明示設定を壊さない。通知は 3 段（§4.3） | S5-a・S5-b（今の入口の挙動を保つ。既存の非退行の証拠を使う）、S5-c（拒む理由と次の操作） |
 | 手動の checkout と自動の checkout が同じ policy（§8 S5 の行） | S5-e |
 | SampleGame の streaming の case を最後に接続し、共通の core を書き換えずに済む（§8 S5 の行） | S5-d（SampleGame の 4 経路と streaming の case の非退行） |
 | Workset の checkout（§8 S5 の行の目的語） | §7 D-2。採るなら、上位の program を pointer にする PR で、Workset の要求を変えた事を明記する |
@@ -193,13 +204,20 @@ Android・iOS の Player と target の固定（S4-5）、検証済み content �
 | 指摘 | 採否 | 反映した所 |
 |---|---|---|
 | P1-1 型の名前の grep は host 非依存の証拠として足りない。fixture は SampleGame と違う値を使う | 採用。config の path・接頭辞・表現の policy・成果物の root の再計算を code で確かめた | §2.1 の 2 つ目の表、§5 の S5-b と S5-d の gate |
-| P1-2 Framework を入れただけの project に自動で介入しない契約 | 採用。3 つの `[InitializeOnLoad]` と `delayCall` の回収を確かめた | §4.1 の I1〜I3、§5 の S5-b と S5-d の gate |
+| P1-2 Framework を入れただけの project に自動で介入しない契約 | 採用。3 つの `[InitializeOnLoad]` と `delayCall` の回収を確かめた | §4.1 の I1〜I3（revision 4.1 で I1〜I4 に書き直した）、§5 の S5-b と S5-d の gate |
 | P1-3 local edits の public だけの接続を S5-d の gate にする | 採用。`OverlayPorts` の中身を読み、public でない所を 2 つに絞った | §5 の S5-d の gate、§7 の D-1、§8 |
 | P2-1 S5-c で閉じるのは Editor Play の部分。上位の S5 の行の完了と分ける。片付けを消さない | 採用 | §1、§4、§5 の「上位の S5 の行の完了」と「スライスに入れない入力」 |
 | P2-2 操作の結果と観測の結果を分ける。既存の lease・policy を経由する。未確認を 0 と表示しない | 採用 | §5 の S5-c の gate |
 | P2-3 挙動を変える部分は無変更の test と分けて示す。S5-e の並行の再確認。S4 との重なりは各 A1 で最新の develop を見る | 採用 | §5 の S5-b・S5-c・S5-e、§0 の停止規則、§8 |
 | owner の判断への提案（D-1 は public だけの接続の証拠つきで採る、D-2 に同意、D-3 は計画の期限） | 推奨に取り込んだ。決めるのは owner | §7 |
 | S5-d を機械的な移設と決めつけない | 採用 | §4 の理由の 2 つ目 |
+
+外部計画レビュー 2 巡目（PR #266 のコメント、revision 4・head `1e7d12d`）。前巡の P1 3 件・P2 3 件は反映済みと確認された。新しい指摘は revision 4 で足した §4.1 に対するもので、主担当が base の `PlayEntryInterceptor`（reload をまたぐ観測、`beforeAssemblyReload` での transaction の閉じ、`CloseInterruptedWait`）で根拠を確かめ、両方を採った。
+
+| 指摘 | 採否 | 反映した所 |
+|---|---|---|
+| P1 未登録と、採用済みでまだ使えない状態を同じ素通しにしない。受理済みの操作の後始末は新しい操作の拒否と分ける | 採用。現 I1 は初期化の順で保護を経ない Play を許す契約上の反例を持つ | §4.1（4 つの状態と I1〜I4）、§5 の S5-b と S5-d の gate |
+| P2 上位の条件の対応表と個々の gate の証拠を揃える（手動と自動が同じ policy、policy と record の区別） | 採用 | §5 の S5-e と S5-c の gate、対応表 |
 
 ## 付録. 上位の program から S5 へ送られた入力の行き先
 
