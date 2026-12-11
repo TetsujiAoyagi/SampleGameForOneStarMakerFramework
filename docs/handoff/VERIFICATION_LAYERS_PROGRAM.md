@@ -1,10 +1,10 @@
-# 検証の層: 証明の場所を assembly の境界で決める（A0 planning packet、revision 3）
+# 検証の層: 証明の場所を assembly の境界で決める（A0 planning packet、revision 4）
 
 ## 0. メタデータ
 
 - type: `program`（複数スライスの計画。実装キューではない。各スライスは着手時に `slice` の HANDOFF を切る）
-- status: `A`（A0 revision 3、草案。owner は 2026-12-11 に §3 の方向を会話で承認し、計画を Draft PR にする事を指示した。revision 2 は外部の計画レビュー 1 巡目（PR #269 のコメント、対象 `1821050e`）を、revision 3 は 2 巡目（対象 `aa8112c9`）を反映した。§10 の確認は未実施）
-- レビューの状態: 外部の計画レビュー 2 巡目までを反映した（採否は §13）。独立レビュー（A2）は各スライスで行う。§6 はスライスの単位の仮の計画で、設計の詳細（型と assembly の名前、変える test の一覧、受け入れ条件）は各スライスの A1 が決める
+- status: `A`（A0 revision 4。A0 は閉じた。外部の計画レビュー 3 巡を反映した（PR #269 のコメント。対象は `1821050e`・`aa8112c9`・`4dde7880`）。3 巡目の判定は「program として採用可、新規の P1 なし」である。owner は 2026-12-11 に §3 の方向を承認し、2026-12-12 にこの PR のマージを指示した（§10 の D-1 の採用）。D-2〜D-5 は担当の推奨を既定として置いていて、owner が個別に裁定した物ではない。採用は、V1 の着手と V4 の保証の変更の承認ではない。**実装キューではない**）
+- レビューの状態: 外部の計画レビュー 3 巡目までを反映した（採否は §13）。独立レビュー（A2）は各スライスで行う。§6 はスライスの単位の仮の計画で、設計の詳細（型と assembly の名前、変える test の一覧、受け入れ条件）は各スライスの A1 が決める
 - branch: `claude/verification-layers-program`（計画だけの branch。PR の base は `develop`。各スライスは自分の branch を `develop` から切る）
 - 調査の base: `a947317e`（`develop` の head、2026-12-11）。code の事実は全てこの base で読んだ。PR #268 の head `953e6dfe` は `unity/` の下が base と同じで、`tools/UnityFreeTests/` を足している。各スライスの着手時に head を取り直す
 - implementation head commit: 該当なし（program）
@@ -15,7 +15,7 @@
 - harvest to: `unity/Assets/README.md`（依存図と層）、`unity/Assets/Docs/Architecture/`（層の契約。章は V1 の A1 が決める）、`tools/Harness/README.md`（.NET の run の機械結果の読み方）、`.agents/skills/osm-workflow/references/flow.md`（V4 の規則）、`AGENTS.md`（V5 の既定）
 - 関連: [PR #268](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/268)（Unity 側の test を .NET で流す道具。凍結は owner が 2026-12-11 に保留した。この program では V2 に当たる。§6.4）、[CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md)（§2 の実測の出どころである S4-3c-2〜S4-3c-5 の program）、[ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md)（所有境界の正本。V1 は、あちらの asmdef 分割スライスと同じ境界を変える。§6.5）、[flow.md](../../.agents/skills/osm-workflow/references/flow.md)（今の工程。V4 まで変えない）
 - 引継ぎ票:
-  - 次の Phase・役割: owner が §10 を確認する。確認の後に始められるのは R1 である。V0 は、所有境界の asmdef 分割に着手する時期が見えた時に行う。V1 は owner の着手の指示まで始めない。
+  - 次の Phase・役割: owner が §10 を確認する。始められるのは R1 で、着手の時期は owner が決める。V0 は、所有境界の asmdef 分割に着手する時期が見えた時に行う。V1 は owner の着手の指示まで始めない。
   - 次の作業: V0 はスパイクの規則（問いと、失敗を答えに写す判定の規則を run の前に固定する）で行う。V1 を始める時は、§6.2 を A0 の入力にして V1 の A1 初稿を書く。新しく A1 を始めるので、[Phase と HANDOFF](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#phase-a-の内部フロー) の利用者の入力の表、目的レビュー、分割の検討、不変条件と成立条件を適用する。V1 は `high` なので、A0 だけを読んで代替の構成を出すレビューを A2 に足す。
   - 引き継ぐ commit: この文書を含む計画 PR の最終 commit（tree の外で渡す）。
   - 必要な権限: なし（文書だけ）。
@@ -203,7 +203,7 @@ R1 を先頭に置く理由: 層に関係なく全部のスライスに効く。
 | (a) `noEngineReferences: true` の assembly を Runtime に置き、候補の codec と依存の DLL を入れて、IL2CPP の実 Player が build でき、record の読み書きが動く（stripping と AOT） | 候補を替える。どの候補でも成り立たないか、assembly の形そのものが成り立たなければ、V1 をこの形で始めない。代わりの形（compile 済みの DLL にする等）と一緒に owner に返す |
 | (b) 今の実装が書いた record を独立の fixture にして、候補の codec が同じ bytes を書き、同じ値を読む。欠けた field・知らない field・型の違い・空の file の扱いが同じ | その候補を落とす。残る候補が無ければ、byte の一致を守れない record を列挙して owner に返す |
 | (c) 型が属する assembly が変わる事に依る利用（asmdef の参照、`InternalsVisibleTo`、assembly 名つきの型の名前、serialize された参照、tools の csproj）の実数 | 数と直し方を V1 の A1 の入力にする。数だけでは V1 を止めない |
-| (d) `ContentSha256.cs` の条件 compile（Windows の Editor だけ native の hash を選ぶ）を、実行時に選ぶか Engine の側から渡す形に替えた候補が、Windows の Editor・Player・.NET で、今の実装の選択・digest・失敗と取消の契約を保つ（全部は移植しない。選ぶ所だけを試す） | 条件 compile を残す例外として A1 に渡す。その file に依る test は Unity が正本のまま残す |
+| (d) `ContentSha256.cs` の条件 compile（Windows の Editor だけ native の hash を選ぶ）を、実行時に選ぶか Engine の側から渡す形に替えた候補が、Windows の Editor・Player・.NET で、今の実装の選択・digest・失敗と取消の契約を保つ（全部は移植しない。選ぶ所だけを試す） | 既定は例外なし（§3.2 の 5 と V1 の成立条件は変えない）。V1 を保留するか、その file を境界の外に置いて境界を見直すか、owner が条件を裁定して A3 で凍結する。例外を A1 へ渡すだけでは V1 を GO にしない。例外を置く時、.NET で判定できない範囲は直接の参照ではなく依存の閉包で決め、監査と V2・V4 に引き継ぐ |
 
 (c) は base で一部を名前の grep で確かめた。`link.xml` に OSM の型の指定は無い。配信・cache の型を assembly 名つきで引く code と、compile 済みの DLL を名前で読む tool は見つかっていない。
 
@@ -309,7 +309,7 @@ R1 を先頭に置く理由: 層に関係なく全部のスライスに効く。
 
 担当が決めた事は §3〜§9 に理由と一緒に書いた。owner に求めるのは次である。revision 1 の推奨は、外部の計画レビューを受けて変えた（§13）。
 
-- **D-1 この program の採用。** 方向は 2026-12-11 に承認済みである。この文書のマージを採用とする。採用は V1 の着手の指示ではない。
+- **D-1 この program の採用。** 方向は 2026-12-11 に承認済みである。この文書のマージを採用とする。採用は V1 の着手の指示ではない。owner は 2026-12-12 にこの PR のマージを指示した。
 - **D-2 順序。** 担当の推奨: R1 の限定した調査と改善を先に行う。製品の側は進行中の program（Play の入口など）を優先する。V0 は、所有境界の asmdef 分割に着手する時期が見えた時に行う。V1〜V4 は、V0 の答えと §8 の比較（R1 の後の実測、直近のスライスの負荷、足す分の費用と維持の費用）を見て、owner が別に指示する。revision 1 の「V1 を次に始める」は取り下げる（file が重ならない事は、始める理由にならない）。
 - **D-3 V1 と、所有境界の program の順序（D4）。** V1 は asmdef 分割と同じ境界を変える（§6.5）。担当の推奨: D4 の順を既定にして、owner が裁定し直すまで前へ出さない。1 つのスライスにするか、所有境界を先に完成させてエンジンを参照しない形だけを後にするかは、V0 と A1 が比べて決める。
 - **既存の program の順序は変えない。** V3 を S4-5 の前提にしない（§6.6）。
@@ -362,5 +362,15 @@ R1 を先頭に置く理由: 層に関係なく全部のスライスに効く。
 | P2-1 V0 と V1 の移行の費用 | 採用 | V0 に (d)（hash の実装の選び方）を足した。1 つのスライスを既定の提案に留め、所有境界を先に完成させる道を残した（§6.5） |
 | P2-2 採用の経済の条件と用語 | 採用 | 着手の前に比べる事を §8 と D-2 に書いた。V2 の「正本は Unity、.NET は照合の機能の対象」、§8 の表の注記（上がる分は Unity、全回帰は 1 回が基準）を直した |
 | owner への推奨 | owner の判断 | D-2 と D-3 の担当の推奨を合わせた。V0 を「いつでも」から「asmdef 分割の時期が見えた時」に変えた |
+
+### 3 巡目（PR #269 のコメント、対象 `4dde7880`、2026-12-12 に反映）
+
+判定は「program として採用可。新規の P1 なし」。2 巡目の 4 件の反映は確認された。
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| P2（非阻害）V0 の (d) が成り立たない時に、例外を A1 へ渡すだけで V1 が GO になると読める | 採用 | §6.2 の (d) の答えを直した。既定は例外なしで、保留・境界の見直し・owner の裁定のどれかにする。hash の選び方の設計は V0 と V1 の A1 に渡す |
+
+レビューは「これ以上 program の段で設計の詳細を増やすより、各スライスの A1・A2 に渡す方がよい」と結んでいる。この文書の改稿はここで止める。
 
 revision 1 から変えた設計は、証明の場所の決め方（下限と上げる規則）と、V1 の assembly の形（共通契約）である。revision 3 は設計を変えず、既存の program との依存と、gate・着手の条件を直した。この文書は A2 を持たないので、影響する観点は各スライスの A2 が見る。
