@@ -51,12 +51,17 @@ namespace SampleGame.Tests.Editor.Build
         // 記録の写しの口の差し替え（null は製品の StoreUnitRecordsAsync を呼ぶ）。どちらも呼び出しを "records" と記録する。
         private Func<ContentUnitRecordsResult>? _recordsOverride;
 
-        private ContentAcquirePorts Ports(string pinPath = "") => new(
+        // 組の取得の保持（AC10）: 取得の口が返す前に止める gate と、返した保持。
+        private TaskCompletionSource<bool>? _unitsGate;
+        private TaskCompletionSource<bool>? _unitsReached;
+        private ContentHeld<ContentUnitAcquisitionResult>? _unitsHeld;
+
+        private ContentAcquirePorts Ports(string pinPath = "", Func<ContentRetentionHost.Inputs, ContentRetentionDeclaration>? declare = null) => new(
             () => null,
             () => _world.Settings(lan: "", pinPath: pinPath, origins: new[] { new ContentAcquisitionOrigin(_origin, ContentOriginTrust.AcceptDeclared) }),
             () => UnitRevisionWorld.At(200),
             entry => { _calls.Add("save"); ContentBaseSelection.Write(_world.SelectionPath, entry); },
-            (request, origins, store, progress, token) => { _calls.Add("acquire"); _acquireRequests.Add(request); return ContentAcquisition.AcquireAsync(request, origins, store, token, progress); },
+            (request, origins, store, progress, token) => { _calls.Add("acquire"); _acquireRequests.Add(request); return ContentAcquisition.AcquireHeldAsync(request, origins, store, token, progress); },
             null,
             settings => { _calls.Add("sources"); _sources = _sourcesOverride?.Invoke(settings) ?? new[] { Logged("s0", settings.OriginRoot) }; return _sources; },
             async (request, source, origins, store, progress, token) =>
@@ -64,9 +69,16 @@ namespace SampleGame.Tests.Editor.Build
                 _calls.Add("units");
                 _unitRequest = request;
                 _unitSource = source;
-                if (_unitsOverride != null) return _unitsOverride();
-                var result = await ContentUnitAcquisition.AcquireAsync(request, source, origins, store, token, progress);
+                if (_unitsOverride != null) return new ContentHeld<ContentUnitAcquisitionResult>(_unitsOverride(), Array.Empty<IDisposable>());
+                var result = await ContentUnitAcquisition.AcquireHeldAsync(request, source, origins, store, token, progress);
                 _lastView = ContentAcquireLauncher.Progress;
+                _unitsHeld = result;
+                if (_unitsGate != null)
+                {
+                    // 完了の処理（選択の根の宣言）の前に止める。
+                    _unitsReached!.TrySetResult(true);
+                    await _unitsGate.Task;
+                }
                 return result;
             },
             (sources, store, index, budget, protectedUnits, token) =>
@@ -74,7 +86,8 @@ namespace SampleGame.Tests.Editor.Build
                 _calls.Add("records");
                 return _recordsOverride != null ? Task.FromResult(_recordsOverride())
                     : ContentUnitAcquisition.StoreUnitRecordsAsync(sources, store, index, budget, protectedUnits, token);
-            });
+            },
+            declareSelection: declare);
 
         private async Task<ContentAcquireOutcome> RunAsync(ContentAcquirePorts ports, string trigger = ContentAcquireTriggers.Manual)
         {
@@ -100,6 +113,48 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(_origin.Opened, Is.Not.Empty);
             Assert.That(_origin.Opened.All(x => bootstrap.Any(b => x.StartsWith(b + "/", StringComparison.Ordinal))), Is.True, string.Join(",", _origin.Opened));
             Assert.That(InstalledUnits(), Is.EqualTo(new[] { "boot", "common" }));
+        }
+
+        // HANDOFF CONTENT_CACHE_LOCK の AC10（単位の revision の形）: 組の取得の保持は、完了の処理が選択の根の宣言の呼び出しが返った後に、
+        // 宣言の状態（書けた・記録が読めない・例外）に依らず返す。宣言の前は別の store の Evict(0) が組の単位を消さない。
+        [TestCase("Written", TestName = "AC10_UnitSetHeldUntilTheSelectionIsDeclared_Written")]
+        [TestCase("RecordUnreadable", TestName = "AC10_UnitSetHeldUntilTheSelectionIsDeclared_RecordUnreadable")]
+        [TestCase("Throws", TestName = "AC10_UnitSetHeldUntilTheSelectionIsDeclared_Throws")]
+        public async Task AC10_UnitSetHeldUntilTheSelectionIsDeclared(string ends)
+        {
+            _world.WriteHead();
+            _unitsGate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            _unitsReached = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var declares = 0;
+            var heldAtDeclare = new List<bool>();
+            var start = ContentAcquireLauncher.Start(Ports(declare: _ =>
+            {
+                if (++declares == 1) return new ContentRetentionDeclaration("Skipped", Array.Empty<string>());
+                heldAtDeclare.Add(_unitsHeld!.IsHolding);
+                if (ends == "Throws") throw new IOException("fixture declaration failure");
+                return new ContentRetentionDeclaration(ends, Array.Empty<string>());
+            }), ContentAcquireTriggers.Manual);
+            Assert.That(start.Kind, Is.EqualTo(ContentAcquireStartKind.Started), start.Reason);
+            await _unitsReached.Task;
+            var bootstrap = new[] { "common", "boot" }.Select(UnitRevisionWorld.Identity).ToArray();
+            var during = EvictAll(new ContentCacheStore(_world.Cache));
+            Assert.That(InstalledUnits(), Is.EqualTo(new[] { "boot", "common" }), "宣言の前は保持が組の単位を守る");
+            Assert.That(during.Where(x => bootstrap.Contains(x.Key)).Select(x => x.Status), Is.All.EqualTo(ContentDeleteStatus.DeferredBusy));
+            _unitsGate.TrySetResult(true);
+            await ContentAcquireLauncher.Running;
+            Assert.That(heldAtDeclare, Is.EqualTo(new[] { true }), "宣言の呼び出しの時はまだ保持している");
+            Assert.That(_unitsHeld!.IsHolding, Is.False, "宣言の後に返す");
+            EvictAll(new ContentCacheStore(_world.Cache));
+            Assert.That(InstalledUnits(), Is.Empty, "返した後の entry は根で守られない（今の保証のまま）");
+        }
+
+        private static IReadOnlyList<ContentDeleteResult> EvictAll(ContentCacheStore store)
+        {
+            try { return store.Evict(0); }
+            catch (ContentDeliveryException ex) when (ex.Code == ContentDeliveryFailureCode.BudgetUnsatisfied)
+            {
+                return (IReadOnlyList<ContentDeleteResult>)ex.Data["DeletionResults"]!;
+            }
         }
 
         // (i)(viii)(ix)(x): pin なし、版 2 の head

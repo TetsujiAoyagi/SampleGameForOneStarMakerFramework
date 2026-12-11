@@ -4,6 +4,9 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Threading;
+using System.Threading.Tasks;
+using OneStarMaker.Runtime.BuildContent;
 using UnityEngine;
 
 namespace OneStarMaker.Runtime.BuildContent.Distribution
@@ -93,8 +96,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
         internal ContentCacheSnapshot(IReadOnlyList<ContentCacheEntry> entries, IReadOnlyList<string> corruptPaths,
             IReadOnlyList<string> unverifiedPaths, IReadOnlyList<string> foreignPaths, long usedBytes, long garbageBytes, bool usageComplete,
-            ContentCacheSweepRecord? lastSweep, IReadOnlyList<ContentCacheRootInfo>? roots = null, long? budgetBytes = null, long reclaimableBytes = 0)
+            ContentCacheSweepRecord? lastSweep, IReadOnlyList<ContentCacheRootInfo>? roots = null, long? budgetBytes = null, long reclaimableBytes = 0,
+            IReadOnlyList<ContentCacheReservation>? reservations = null, long reservedBytes = 0)
         {
+            Reservations = reservations ?? Array.Empty<ContentCacheReservation>();
+            ReservedBytes = reservedBytes;
             Roots = roots ?? Array.Empty<ContentCacheRootInfo>();
             BudgetBytes = budgetBytes;
             ReclaimableBytes = reclaimableBytes;
@@ -114,10 +120,24 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public IReadOnlyList<string> UnverifiedPaths { get; }
         /// <summary>別の版の OSM が書いたかもしれない entry の path。自動では消さない。</summary>
         public IReadOnlyList<string> ForeignPaths { get; }
-        /// <summary>installed・staging・tombstone・indexes の物理の bytes（reparse point は辿らず 0）。<see cref="UsageComplete"/> が偽なら測れた分の下限。</summary>
+        /// <summary>
+        /// 使用量: installed・tombstone・indexes と死んだ予約の staging の物理の bytes（reparse point は辿らず 0）に、生きている予約の bytes
+        /// （<see cref="ReservedBytes"/>）を足した値。生きている予約の staging の directory と、予約の記録・生存の file は歩かない。
+        /// <see cref="UsageComplete"/> が偽なら測れた分の下限。
+        /// </summary>
         public long UsedBytes { get; }
-        /// <summary>次の片付けで回収する物の bytes（staging・tombstone・確定した破損・写しのごみ・同定できない物）。</summary>
+        /// <summary>
+        /// 次の片付けで回収する物の bytes（死んだ予約の staging・tombstone・確定した破損・写しのごみ・同定できない物）。
+        /// 生きている予約の staging は数えない。
+        /// </summary>
         public long GarbageBytes { get; }
+        /// <summary>
+        /// 書き込み中の予約（install が admission で確保し、まだ公開していない物）。生存が判定できない予約も入る（<see cref="ContentCacheReservation.IsLive"/> が偽）。
+        /// 書き込み中の物は <see cref="Entries"/> に出ない。
+        /// </summary>
+        public IReadOnlyList<ContentCacheReservation> Reservations { get; }
+        /// <summary>bytes の分かる生きている予約の bytes の和（<see cref="UsedBytes"/> に含まれる）。</summary>
+        public long ReservedBytes { get; }
         /// <summary>使用量を全て測れた時だけ真。偽の間、新しい bytes の予約は <see cref="ContentDeliveryFailureCode.UsageUnknown"/> で失敗する。</summary>
         public bool UsageComplete { get; }
         /// <summary>最後の片付けの記録。無い・読めない時は null。</summary>
@@ -134,6 +154,33 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// 使用中（lease）は数えから外さない。根の記録が読めない時は 0。
         /// </summary>
         public long ReclaimableBytes { get; }
+    }
+
+    /// <summary>
+    /// 書き込み中の予約の観測（<see cref="ContentCacheSnapshot.Reservations"/>）。予約は install の持ち主が生きている間だけ在り、持ち主が落ちれば
+    /// 次の片付けがごみとして回収する。
+    /// </summary>
+    public sealed class ContentCacheReservation
+    {
+        internal ContentCacheReservation(string contentSet, string revision, long? bytes, bool isLive, bool speculative)
+        {
+            ContentSet = contentSet;
+            Revision = revision;
+            Bytes = bytes;
+            IsLive = isLive;
+            Speculative = speculative;
+        }
+
+        /// <summary>予約の記録の contentSet（記録が読めない時は空）。</summary>
+        public string ContentSet { get; }
+        /// <summary>予約の記録の revision か単位の identity（記録が読めない時は空）。</summary>
+        public string Revision { get; }
+        /// <summary>予約の bytes（公開した後の entry の大きさ。修理の所有は 0）。記録が読めない時は null（その間、新しい予約は作られない）。</summary>
+        public long? Bytes { get; }
+        /// <summary>持ち主が生きている。偽なら生存を判定できない（消さずに残す）。</summary>
+        public bool IsLive { get; }
+        /// <summary>先読みの取得の予約。</summary>
+        public bool Speculative { get; }
     }
 
     public sealed class ContentCacheEntry
@@ -195,7 +242,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         private readonly string _root;
         private const string SupportedTarget = ContentCacheDamage.SupportedTarget;
 
-        // store は root 値だけを保持する。各操作は transaction → revision lease の順で取り、
+        // store は root 値だけを保持する。transaction の区間の中で revision lease を待たず（取れなければ区間を出てから待つ）、
         // session 側に transaction を要求しないので、利用者の終了を待つ循環は作らない。
         public ContentCacheStore(string cacheRoot)
         {
@@ -214,13 +261,17 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         // test だけが差し替える（一時的な失敗を k 回返す移動を ContentStagingMove に渡して、再試行の経路を通す）。
         internal Action<string, string> MoveDirectory { get; set; } = ContentStagingMove.Move;
 
+        /// <summary>test だけが設定する install の口（止める点・失敗の注入・区間の番号）。製品では null。</summary>
+        internal ContentInstallHooks? InstallHooks { get; set; }
+
         /// <summary>
         /// 登録の前の検証: 期待の digest で全 hash を 1 回走らせ、検証済みの manifest を返す（判定は <see cref="ClassifyInstalledUnsafe"/> と同じ）。
         /// 同じ名前で digest の違う entry は <see cref="ContentDeliveryFailureCode.IntegrityMismatch"/>、別の版は
         /// <see cref="ContentDeliveryFailureCode.CompatibilityMismatch"/> で拒む。
         /// </summary>
+        /// <remarks>全 hash は cache の lock の外で、revision の読みの lease の中で行う（その間の追い出し・隔離・<see cref="Clear"/> はこの entry を消さない）。</remarks>
         public ContentInstallResult ValidateInstalled(string revisionRoot, string digest, string contentSet, string revision, string target)
-            => Execute(() => ValidateInstalledUnsafe(revisionRoot, digest, contentSet, revision, target));
+            => Normalize(() => ValidateInstalledUnsafe(revisionRoot, digest, contentSet, revision, target));
 
         private ContentInstallResult ValidateInstalledUnsafe(string revisionRoot, string digest, string contentSet, string revision, string target)
         {
@@ -236,11 +287,84 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         }
 
         /// <summary>
-        /// 取得の調停の到着点の観測: 1 つの entry を期待の digest で判定する（全 hash を含む。隔離はしない）。
-        /// 観測と隔離の間に lock の無い窓があるので、隔離は installer が transaction の中で判定し直してから行う。
+        /// 1 つの entry を期待の digest で判定する（全 hash を含む。隔離はしない）。cache の lock の外で、読みの lease の中で行い、lease は返してから戻る。
+        /// 隔離は installer が修理の所有と削除の lease の中で判定し直してから行う。
         /// </summary>
         internal ContentEntryJudgement JudgeInstalled(string contentSet, string revision, string digest)
-            => Execute(() => ClassifyInstalledUnsafe(contentSet, revision, digest, verifyContent: true, takeReadLease: true));
+            => Normalize(() => ClassifyInstalledUnsafe(contentSet, revision, digest, verifyContent: true, takeReadLease: true));
+
+        /// <summary>
+        /// 到着点・再利用の判定（HANDOFF CONTENT_CACHE_LOCK の A1-1 (b')・A1-5）: 読みの lease を先に取り、その中で cache の lock の外で全 hash する。
+        /// 正常なら lease を持ったまま返す（呼び手が返す）。正常でなければ lease を返してから戻る。entry が無ければ判定は null。
+        /// <para>
+        /// 読みの lease が別の削除の lease で拒まれた時は、transaction を持たずに待つ: 同じ identity の生きている予約（修理の所有）が在れば
+        /// その持ち主が外れるまで待って観測し直し（合流）、無ければ上限まで取消を見ながら取り直す。上限を超えたら <see cref="ContentDeliveryFailureCode.Busy"/>。
+        /// </para>
+        /// </summary>
+        internal async Task<(ContentEntryJudgement? Judgement, IDisposable? Lease)> JudgeLeasedAsync(string contentSet, string revision, string? digest,
+            CancellationToken cancellationToken)
+        {
+            var root = RevisionRoot(contentSet, revision);
+            ContentCacheWaiter? waiter = null;
+            try
+            {
+                while (true)
+                {
+                    cancellationToken.ThrowIfCancellationRequested();
+                    if (!Directory.Exists(root)) return (null, null);
+                    IDisposable lease;
+                    try { lease = ContentRevisionGate.AcquireRead(revision, SupportedTarget, System.IO.Path.Combine(root, "content")); }
+                    catch (ContentDirectoryException ex) when (ex.Code is ContentDirectoryFailureCode.DeletionInProgress or ContentDirectoryFailureCode.RevisionBusy)
+                    {
+                        var owner = Execute(() => StagingCensusUnsafe()?.LiveFor(contentSet, revision)?.LockPath);
+                        if (owner != null)
+                        {
+                            await WaitForReleaseAsync(owner, cancellationToken);
+                            continue;
+                        }
+                        waiter ??= WaitingOrDefault.Begin(ContentCacheWaitKind.LeaseConflict, bounded: true);
+                        if (waiter.Expired)
+                            throw new ContentDeliveryException(ContentDeliveryFailureCode.Busy,
+                                "The installed " + revision + " is being deleted by another operation beyond the wait limit.", ex);
+                        await waiter.PauseAsync(cancellationToken);
+                        continue;
+                    }
+                    catch (ContentDirectoryException ex)
+                    {
+                        throw new ContentDeliveryException(ContentDeliveryFailureCode.LockUnavailable, "Revision lease is unavailable.", ex);
+                    }
+                    try
+                    {
+                        var judgement = ClassifyInstalledUnsafe(contentSet, revision, digest, verifyContent: true, takeReadLease: false);
+                        if (judgement.Verdict == ContentCacheVerdict.Valid) return (judgement, lease);
+                        lease.Dispose();
+                        return (judgement, null);
+                    }
+                    catch
+                    {
+                        lease.Dispose();
+                        throw;
+                    }
+                }
+            }
+            finally { waiter?.Dispose(); }
+        }
+
+        /// <summary>
+        /// 同じ identity の予約の生存の file が外れるまで待つ（上限を置かない。先の取得の取得元の読みは長くなりうるので、上限で切ると同時の取得が
+        /// 両方は終わらない。止める形は後続の S4-4b-10）。生存を判定できなくなった時も待ちを終える（呼び手が admission からやり直す）。
+        /// </summary>
+        internal async Task WaitForReleaseAsync(string lockPath, CancellationToken cancellationToken)
+        {
+            using var waiter = WaitingOrDefault.Begin(ContentCacheWaitKind.SameIdentity, bounded: false);
+            while (ContentStagingReservation.Probe(lockPath) == ContentReservationLiveness.Live)
+                await waiter.PauseAsync(cancellationToken);
+        }
+
+        /// <summary>この store の待ち方。null なら process の口（<see cref="ContentCacheLock.Waiting"/>）。test だけが設定する。</summary>
+        internal ContentCacheWaiting? Waiting { get; set; }
+
+        internal ContentCacheWaiting WaitingOrDefault => Waiting ?? ContentCacheLock.Waiting;
 
         internal string RevisionRoot(string set, string revision)
         {
@@ -249,30 +373,21 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             return System.IO.Path.Combine(_root, "installed", set, revision);
         }
 
-        internal IDisposable AcquireTransaction()
-        {
-            try
-            {
-                var directory = System.IO.Path.Combine(_root, "control");
-                var path = System.IO.Path.Combine(directory, "transaction.lock");
-                ContentDeliveryFiles.RejectReparseAncestors(System.IO.Path.GetPathRoot(_root)!, path);
-                Directory.CreateDirectory(directory);
-                return new FileStream(path, FileMode.OpenOrCreate, FileAccess.ReadWrite, FileShare.None);
-            }
-            catch (IOException ex)
-            {
-                var code = (ex.HResult & 0xffff) is 32 or 33 ? ContentDeliveryFailureCode.Busy : ContentDeliveryFailureCode.LockUnavailable;
-                throw new ContentDeliveryException(code, "Content cache lock is unavailable.", ex);
-            }
-            catch (UnauthorizedAccessException ex)
-            {
-                throw new ContentDeliveryException(ContentDeliveryFailureCode.LockUnavailable, "Content cache lock is unavailable.", ex);
-            }
-        }
+        /// <summary>cache root の transaction を取る（上限まで待つ。<see cref="ContentCacheLock"/>）。区間の中で await しない。</summary>
+        internal IDisposable AcquireTransaction() => ContentCacheLock.Acquire(_root, WaitingOrDefault);
 
-        private T Execute<T>(Func<T> operation)
+        /// <summary>短い区間を 1 つ走らせる（transaction を取り、失敗を cache の失敗の code に写す）。</summary>
+        internal T Execute<T>(Func<T> operation, CancellationToken cancellationToken = default)
+            => Normalize(() => ContentCacheLock.Run(_root, operation, WaitingOrDefault, cancellationToken));
+
+        /// <summary>区間の番号を受ける形（admission の口が区間の番号を test へ渡す）。lock の待ちは呼び手の取消で打ち切る。</summary>
+        internal T Execute<T>(Func<long, T> operation, CancellationToken cancellationToken = default)
+            => Normalize(() => ContentCacheLock.Run(_root, operation, WaitingOrDefault, cancellationToken));
+
+        // 失敗を cache の失敗の code に写す（lock を取らない操作にも同じ写しを使う）。
+        private T Normalize<T>(Func<T> operation)
         {
-            try { using (AcquireTransaction()) return operation(); }
+            try { return operation(); }
             catch (ContentDeliveryException) { throw; }
             catch (ContentDirectoryException ex)
             {
@@ -289,7 +404,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         // snapshot は観測値であり削除許可ではない。候補確定後にも receipt と gate を再確認する。
         // 壊れた entry・読めない部分木・reparse point があっても投げない（それぞれ一覧と UsageComplete で返す）。
         // 保持の記録（根・利用・予算）がどの状態でも投げない（読めない記録の欄は「記録なし」の値）。Play の候補の選択と取得の確かめがこれを読む。
-        // 投げるのは cache の lock が取れない時だけ（transaction の間の他の取得は Busy で、取得の途中にも Busy になりうる）。
+        // 投げるのは cache の lock が上限まで待っても取れない時だけ（lock は短い区間だけ握られるので、別の取得の途中でも待って読める）。
         public ContentCacheSnapshot Inspect() => Execute(InspectUnsafe);
 
         internal ContentCacheSnapshot InspectUnsafe() => InspectCore(ReadRetentionUnsafe(readRoots: true));
@@ -340,15 +455,21 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     }
                 }
             }
-            garbage = checked(garbage + Measure(System.IO.Path.Combine(_root, "staging")).Bytes
-                + Measure(System.IO.Path.Combine(_root, "tombstone")).Bytes);
+            // staging は死んだ予約と guid でない物だけがごみ（生きている・判定できない予約の staging は書き込み中で、ごみに数えない）。
+            var census = StagingCensusUnsafe();
+            garbage = checked(garbage + MeasureStaging(census).Physical + Measure(System.IO.Path.Combine(_root, "tombstone")).Bytes);
             foreach (var item in IndexGarbage())
                 garbage = checked(garbage + Measure(item).Bytes);
-            var usage = MeasureManagedUsage();
+            var usage = MeasureManagedUsage(census);
             var annotated = AnnotateUnsafe(entries, retention);
             var reclaimable = retention.RootsUnreadable ? 0 : ReclaimableUnsafe(annotated.Where(x => x.RootOwners.Count == 0).ToArray());
+            var reservations = (census?.Groups ?? Array.Empty<ContentStagingGroup>()).Where(x => x.Kept)
+                .Select(x => new ContentCacheReservation(x.Record?.contentSet ?? string.Empty, x.Record?.revision ?? string.Empty,
+                    x.RecordState == ContentReservationRecordState.Valid ? x.Record!.bytes : null, x.Liveness == ContentReservationLiveness.Live,
+                    x.Record?.Speculative ?? false))
+                .ToArray();
             return new ContentCacheSnapshot(annotated, corrupt, unverified, foreign, usage.Bytes, garbage, usage.Complete, ReadLastSweep(),
-                RootInfos(retention), retention.BudgetBytes, reclaimable);
+                RootInfos(retention), retention.BudgetBytes, reclaimable, reservations, census?.ReservedBytes ?? 0);
         }
 
         /// <summary>
@@ -391,8 +512,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 if (requestedKey != null) pins.Add(requestedKey);
                 foreach (var key in protectedKeys ?? Array.Empty<string>()) pins.Add(key);
                 var snapshot = InspectCore(retention);
+                // 使用量は生きている予約の bytes を含む（書き込み中の別の install の分を同じ空きとして数えない）。
                 var usage = MeasureManagedUsage();
-                // 新しい bytes の予約は、未知の量を 0 として行わない（I6）。片付けの段はもう走っている。
+                // 新しい bytes の予約は、未知の量を 0 として行わない（I6。使用量の分からない予約が在る時も）。片付けの段はもう走っている。
                 if (!usage.Complete && requestedBytes > 0)
                     throw WithResults(new ContentDeliveryException(ContentDeliveryFailureCode.UsageUnknown,
                         "Part of the cache could not be measured, so new bytes are not reserved."), results);
@@ -452,8 +574,13 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 var retention = ReadRetentionUnsafe(readRoots: true);
                 var budget = retention.BudgetBytes ?? budgetBytes;
                 long requested = 0;
+                // 合流の credit: 同じ単位の identity・digest・target の生きている転送の予約（容量を確保済み）が在る単位は、その bytes が使用量の予約に
+                // 既に入っていて単位の取得は合流するので、要求に足さない。死んだ・判定できない・digest の違う予約と修理の所有には与えない。
+                // 合流した先の取得が失敗した時は、その単位の実の install の admission が予算を確かめ直す（ここは下限の事前の確かめ）。
+                var census = StagingCensusUnsafe();
                 foreach (var unit in units)
-                    if (!UnitInstalledUnsafe(contentSet, unit)) requested = checked(requested + unit.ContentBytes);
+                    if (!UnitInstalledUnsafe(contentSet, unit) && !JoinableTransfer(census, contentSet, unit))
+                        requested = checked(requested + unit.ContentBytes);
                 // 同じ bytes の写しが在る時は予約を 0 と数える。その写しは残る前提なので、回収できる量にも数えない（ReclaimableUnsafe の keptCopy）。
                 var keepsCopy = indexBytes != null && SameIndexCopyUnsafe(contentSet, revision, indexBytes);
                 if (indexBytes != null && !keepsCopy) requested = checked(requested + indexBytes.LongLength);
@@ -476,6 +603,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             finally { WriteLastSweep(results); }
         });
 
+        private static bool JoinableTransfer(ContentStagingCensus? census, string contentSet, ContentDemandUnit unit)
+            => census?.JoinableFor(contentSet, unit.Identity, unit.ManifestSha256, unit.Target, transferOnly: true) != null;
+
         // 単位が正常に installed か（ReadUnitStates と同じ規則: receipt の digest と target が索引と合う。名前の在否では数えない）。
         private bool UnitInstalledUnsafe(string set, ContentDemandUnit unit)
         {
@@ -497,11 +627,12 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             return failure;
         }
 
-        // 失敗の Data に容量の持ち主（この確保の後も残る正常な entry と、残る理由）を入れる。
-        private static ContentDeliveryException WithHolders(ContentDeliveryException failure, IReadOnlyList<ContentCacheEntry> entries, ISet<string> pins,
+        // 失敗の Data に容量の持ち主（この確保の後も残る正常な entry と、書き込み中の予約と、残る理由）を入れる。
+        private ContentDeliveryException WithHolders(ContentDeliveryException failure, IReadOnlyList<ContentCacheEntry> entries, ISet<string> pins,
             RetentionState retention, IReadOnlyList<ContentDeleteResult> results)
         {
-            failure.Data[ContentCapacityHolder.DataKey] = ContentEvictionPolicy.Holders(entries, pins, retention.RootsUnreadable, results);
+            var reservations = StagingCensusUnsafe()?.Groups.Where(x => x.Known && x.Record!.IsTransfer).Select(x => x.Record!).ToArray();
+            failure.Data[ContentCapacityHolder.DataKey] = ContentEvictionPolicy.Holders(entries, pins, retention.RootsUnreadable, results, reservations);
             return failure;
         }
 

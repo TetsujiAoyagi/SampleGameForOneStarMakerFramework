@@ -102,13 +102,17 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         Protected,
         /// <summary>回収の候補だったが、消せなかった（lease で拒まれた等）か、消しても足りないので消さなかった entry。</summary>
         NotReclaimed,
+        /// <summary>書き込み中の install の予約（admission で確保し、まだ公開していない）。値の順を変えずに末尾へ足した。</summary>
+        Reserved,
     }
 
     /// <summary><see cref="ContentDeliveryFailureCode.BudgetUnsatisfied"/> の失敗で、容量を持っている entry の 1 件。</summary>
     public sealed class ContentCapacityHolder
     {
-        internal ContentCapacityHolder(ContentCapacityHolderKind kind, string contentSet, string name, long bytes, IEnumerable<string> rootOwners)
+        internal ContentCapacityHolder(ContentCapacityHolderKind kind, string contentSet, string name, long bytes, IEnumerable<string> rootOwners,
+            bool speculative = false)
         {
+            Speculative = speculative;
             Kind = kind;
             ContentSet = contentSet;
             Name = name;
@@ -123,6 +127,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public long Bytes { get; }
         /// <summary>この entry を守る根の持ち主（<see cref="ContentCapacityHolderKind.Root"/> の時。根の記録が読めない時は空）。</summary>
         public IReadOnlyList<string> RootOwners { get; }
+        /// <summary>
+        /// <see cref="ContentCapacityHolderKind.Reserved"/> の予約が先読みの取得の物なら真（他の種類では偽）。host が「先読みの予約のために入らない」と
+        /// 本当の不足を分ける入力（待つか再試行するかの policy は呼び手）。
+        /// </summary>
+        public bool Speculative { get; }
 
         /// <summary>失敗の例外の <c>Data</c> の key。値は <see cref="ContentCapacityHolder"/> の配列。</summary>
         internal const string DataKey = "CapacityHolders";

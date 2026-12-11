@@ -521,7 +521,21 @@ content の disk cache の全 hash（1 つの entry の全 file を 1 回 hash �
 - **cold:** OS の file cache を空にする手段（管理者権限か再起動）を使っていないので測っていない。1 回だけ、まだ読まれていなかった HDD（SATA）の上の同じ revision を 4 KiB ずつ読むのに 3,731 ms かかった（2 回目以降は約 105 ms）。NVMe の SSD に写した warm の値は HDD の warm と変わらなかった（open と close 69〜103 ms、読むだけ 81〜89 ms、製品の hash 582〜597 ms）。
 - **head（判定の run）:** native の hash（Windows の Editor の CNG）と列挙の値の走査を入れた head で、同じ revision の `VerifyInsideLease` 5 回は 275・246・242・241・251 ms（中央値 246 ms。base の中央値 814 ms の約 30%）、合成の cache 128 entry の `Inspect()` 3 回は 784・770・801 ms（中央値 784 ms。base の中央値 15,207 ms の約 5%）で、3 回とも 128 entry・使用量は完全・破損 0。`Evict(long.MaxValue)` 3 回は 1,246〜1,283 ms で何も消さなかった。測定の後の実装の選択は native だった。動作確認の run（判定の入力ではない）も同じ形（226〜282 ms、722〜769 ms、1,201〜1,239 ms）だった。
 
-測っていないもの（結果を変えうる）: 実の Play の経路での H の回数と bytes（回数は code を読んで数えた。単位の revision の Play で cache に在り候補が見つかる時に 1 entry あたり 3H）、lock を握る区間の内訳、cold、実 project の規模と HDD の上の cache、Player（native の hash は Windows の Editor だけで、Player は managed のまま）、別の PC。
+測っていないもの（結果を変えうる）: 実の Play の経路での H の回数と bytes（回数は code を読んで数えた。単位の revision の Play で cache に在り候補が見つかる時に 1 entry あたり 3H）、lock を握る区間の内訳（次の節で install の区間だけを測った）、cold、実 project の規模と HDD の上の cache、Player（native の hash は Windows の Editor だけで、Player は managed のまま）、別の PC。
+
+## cache の lock を握る区間と 2 つの process（Editor、6000.6.9f1）
+
+content の disk cache の transaction（`control/transaction.lock` を共有なしで開く OS の lock）を握る区間を、lock を狭める前の製品の code（`86dd4cb0`）の公開 API を窓のある Editor の eval から background thread で呼んで測った（2026-12-10、S4-3c-5 の着手の前、PR #260。Unity 6000.6.9f1、1 台の PC、warm、5 run）。取得元は SampleGame の `spring-full` の installed の revision 1 つ（`content` の下 253 file、6,671,509 bytes）をそのまま手元の directory の取得元として読み、cache root は C: の一時 directory で run ごとに空から始めた。どの区間も 1 つの transaction の中で走った。
+
+- **空の cache への install の全体**（片付け・確保・取得元の読みと staging の書き込み・staging の全 hash・rename・利用の記録）: 851・668・664・663・685 ms。参考に、同じ file を同じ形（81,920 bytes の buffer、async の読み書き）で別の directory へ写すだけで 370・377・385・364・413 ms、同じ volume の directory の rename は 1.6〜1.9 ms。
+- **他の区間:** `ValidateInstalled`（1 回の全 hash と receipt・manifest の検証）226〜276 ms、既に在る revision への install（`AlreadyInstalled`。再利用の判定の全 hash）308〜388 ms、entry 1 個の cache の `Inspect` 13〜17 ms、`Evict(long.MaxValue)`（片付けと走査だけ）38〜42 ms。
+- **待たされた側:** install を始めて 30 ms 後から、同じ cache root の別の store の `Inspect` を約 5 ms ごとに呼ぶと、install が終わるまでの呼び出しは全て `Busy` だった（run ごとに 83〜102 回。`Busy` 以外の失敗は 0）。待つ口が無かったので、install の全体が待たされた側の失敗の幅だった。
+- **読み:** 手元の directory の取得元でも、lock を握る時間の約 55〜60% が取得元の読みと staging の書き込み、約 35% が staging の全 hash で、公開の rename は 1% に届かなかった。HTTP の取得元では取得元の読みが通信の時間になる。
+- **生存の file の前提（Mono 6.13.0、Windows）:** file を `FileMode.CreateNew`・`FileShare.None`・`FileOptions.DeleteOnClose` で開いたまま待つ process と、同じ file を `FileShare.None` で開こうとする別の process を動かすと、持ち主が生きている間は `IOException`（HResult の下位 16 bit が 32、共有違反）で file は在り、持ち主を `Stop-Process -Force` で終わらせた後は `FileNotFoundException` で file は消えていた。同じ Mono の `Path.GetFullPath` は 8.3 の短い名前を長い名前へ展開しなかった（既定と `unityjit-win32` の corlib の両方）。
+- **2 つの process（lock を狭めた後の製品の code、2026-12-11、判定 C の T3。head `491fbe6a`）:** 2 つの Unity の batch の process が同じ cache root（一時 directory）を使った。A は上の revision を取得元の最初の content の file の読みの前で止め、その間（約 108 秒）に B の `Inspect` は成功して A の予約を 1 件（同じ revision、7,040,099 bytes、生きている）示し、合成の小さい content の install は `Installed`、`Evict(10 GiB)` は成功して A の staging を `DeferredBusy` で残した。A を進めると `Installed`、最後の片付けの後の `Inspect` は予約が空・staging が空だった。動作確認の run（判定の入力ではない）の所要は B の `Inspect` 45〜52 ms、B の install 187 ms。強制終了の case（別の空の cache root）では、A が転送の途中で止まっている間の B の片付けの前後とも A の 3 つの物（`<guid>.lock`・`<guid>.reservation.json`・`<guid>/`）が残り、A を `Stop-Process -Force` で終わらせると生存の file は消え、次の process の片付けが残りの 2 つを消して、同じ identity の install が `Installed`（動作確認の run で 766 ms）になった。生存の判定が「判定できない」になった観測は無い。
+- **同じ checkout の 2 つ目の process:** A が動いている間に同じ checkout で 2 つ目の Unity の batch を起こすと、project の path を受けた直後（約 0.5 秒）に終了コード 1 で終わった（record は書かれない）。B と後の短い process は、同じ commit の `unity/` の写し（`Library` を含み、`Temp`・`Logs` を除く）から起こした。
+
+測っていないもの（結果を変えうる）: 狭めた後の区間の長さ、cold、実の Play の押下の区間（Play 1 回の transaction の数は code を読んで数えただけ）、HTTP の取得元、実 project の規模と大きい cache（片付けと走査は cache の file の数に比例する。前の節の `Evict(long.MaxValue)`）、同じ checkout の 2 つの process、別名で開いた別の process、窓のある Editor・Player の間、別の PC。
 
 ## 確かめていないこと
 

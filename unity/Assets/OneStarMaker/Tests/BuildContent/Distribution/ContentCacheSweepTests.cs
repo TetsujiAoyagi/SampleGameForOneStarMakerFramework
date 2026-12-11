@@ -520,7 +520,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         {
             await _f.InstallAsync(F.Damaged);
             var before = _f.Snapshot(F.Damaged);
-            ContentDeliveryFiles.VerifyTreeObserved = () => throw new InvalidOperationException("injected unknown failure");
+            ContentDeliveryFiles.VerifyTreeObserved = _ => throw new InvalidOperationException("injected unknown failure");
             try
             {
                 var verified = _f.Store().Verify(default);

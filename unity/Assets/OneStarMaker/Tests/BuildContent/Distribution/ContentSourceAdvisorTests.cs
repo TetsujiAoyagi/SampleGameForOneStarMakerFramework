@@ -28,7 +28,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             var acquired = await _f.AcquireAsync(F.Healthy);
             Assert.That(acquired.State, Is.EqualTo(ContentAcquisitionState.Acquired), acquired.Reason);
             var hashes = 0;
-            ContentDeliveryFiles.VerifyTreeObserved = () => hashes++;
+            ContentDeliveryFiles.VerifyTreeObserved = _ => hashes++;
 
             var advice = ContentSourceAdvisor.InspectInstalled(acquired.Install!, _f.Root);
 

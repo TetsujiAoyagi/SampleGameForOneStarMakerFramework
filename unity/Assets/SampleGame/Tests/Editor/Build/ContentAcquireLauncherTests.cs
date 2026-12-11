@@ -80,8 +80,16 @@ namespace SampleGame.Tests.Editor.Build
                 load ?? (() => Settings()),
                 clock ?? (() => DateTime.UtcNow),
                 save ?? (entry => ContentBaseSelection.Write(_record, entry)),
-                acquire ?? ((request, origins, store, progress, token) => ContentAcquisition.AcquireAsync(request, origins, store, token, progress)),
+                acquire == null ? (request, origins, store, progress, token) => ContentAcquisition.AcquireHeldAsync(request, origins, store, token, progress)
+                    : Unheld(acquire),
                 wait);
+
+        // 結果だけを返す差し替えの口を、何も持たない保持の口にする（保持の受け渡しを見る test は保持つきの口を直接渡す）。
+        internal static Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, IProgress<ContentAcquisitionProgress>,
+            CancellationToken, Task<ContentHeld<ContentAcquisitionResult>>> Unheld(Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>,
+            ContentCacheStore, IProgress<ContentAcquisitionProgress>, CancellationToken, Task<ContentAcquisitionResult>> acquire)
+            => async (request, origins, store, progress, token) =>
+                new ContentHeld<ContentAcquisitionResult>(await acquire(request, origins, store, progress, token), Array.Empty<IDisposable>());
 
         private string Publish(string revision, string declaration = "spring-full")
         {
@@ -133,6 +141,79 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That((saved.revision, saved.manifestSha256, saved.digestAuthority), Is.EqualTo(("rev-1", digest, "Declared")));
             StringAssert.Contains("\"operation\": " + operation, ContentAcquireLauncher.LastResultJson);
             StringAssert.Contains("Play (Built) uses rev-1", ContentAcquireLauncher.Describe(last));
+        }
+
+        // HANDOFF CONTENT_CACHE_LOCK の AC10（1 つの entry の形）: 取得が成功してから完了の処理で選択の根を宣言するまでの間、取得した entry は
+        // 保持で守られ、宣言の呼び出しが返った後に、宣言の状態（書けた・記録が読めない・例外）に依らず保持を返す。
+        [TestCase("Written", TestName = "AC10_AcquiredEntryHeldUntilTheSelectionIsDeclared_Written")]
+        [TestCase("RecordUnreadable", TestName = "AC10_AcquiredEntryHeldUntilTheSelectionIsDeclared_RecordUnreadable")]
+        [TestCase("Throws", TestName = "AC10_AcquiredEntryHeldUntilTheSelectionIsDeclared_Throws")]
+        public async Task AC10_AcquiredEntryHeldUntilTheSelectionIsDeclared(string ends)
+        {
+            Publish("rev-1");
+            var gate = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            var reached = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            ContentHeld<ContentAcquisitionResult>? held = null;
+            var declares = 0;
+            var heldAtDeclare = new List<bool>();
+            var ports = new ContentAcquirePorts(() => null, () => Settings(), () => DateTime.UtcNow, entry => ContentBaseSelection.Write(_record, entry),
+                async (request, origins, store, progress, token) =>
+                {
+                    held = await ContentAcquisition.AcquireHeldAsync(request, origins, store, token, progress);
+                    // 完了の処理（選択の根の宣言）の前に止める。
+                    reached.TrySetResult(true);
+                    await gate.Task;
+                    return held;
+                },
+                declareSelection: _ =>
+                {
+                    if (++declares == 1) return new ContentRetentionDeclaration("Skipped", Array.Empty<string>());
+                    heldAtDeclare.Add(held!.IsHolding);
+                    if (ends == "Throws") throw new IOException("fixture declaration failure");
+                    return new ContentRetentionDeclaration(ends, Array.Empty<string>());
+                });
+            ContentAcquireLauncher.Start(ports);
+            await reached.Task;
+            var entry = Path.Combine(_cache, "installed", "spring-full", "rev-1");
+            var during = EvictAll(new ContentCacheStore(_cache));
+            Assert.That(Directory.Exists(entry), Is.True, "宣言の前は保持が entry を守る");
+            Assert.That(during.Where(x => x.Key == "rev-1").Select(x => x.Status), Is.EqualTo(new[] { ContentDeleteStatus.DeferredBusy }));
+            gate.TrySetResult(true);
+            await ContentAcquireLauncher.Running;
+            Assert.That(ContentAcquireLauncher.LastResult!.state, Is.EqualTo("Acquired"), ContentAcquireLauncher.LastResult.reason);
+            Assert.That(heldAtDeclare, Is.EqualTo(new[] { true }), "宣言の呼び出しの時はまだ保持している");
+            Assert.That(held!.IsHolding, Is.False, "宣言の後に返す");
+            EvictAll(new ContentCacheStore(_cache));
+            Assert.That(Directory.Exists(entry), Is.False, "返した後の entry は根で守られない（今の保証のまま）");
+        }
+
+        // AC10 の失敗の case: 取得が失敗した時、保持は空で、host は前の選択の根を宣言し直さない（開始の時の宣言だけ）。
+        [Test]
+        public async Task AC10_FailedAcquisition_HoldsNothingAndDoesNotRedeclare()
+        {
+            var declares = 0;
+            ContentHeld<ContentAcquisitionResult>? held = null;
+            var ports = new ContentAcquirePorts(() => null, () => Settings(), () => DateTime.UtcNow, entry => ContentBaseSelection.Write(_record, entry),
+                async (request, origins, store, progress, token) => held = await ContentAcquisition.AcquireHeldAsync(request, origins, store, token, progress),
+                declareSelection: _ =>
+                {
+                    declares++;
+                    return new ContentRetentionDeclaration("Skipped", Array.Empty<string>());
+                });
+            ContentAcquireLauncher.Start(ports);
+            await ContentAcquireLauncher.Running;
+            Assert.That(ContentAcquireLauncher.LastResult!.state, Is.Not.EqualTo("Acquired"));
+            Assert.That(held!.IsHolding, Is.False);
+            Assert.That(declares, Is.EqualTo(1), "失敗の後に選択の根を書き換えない");
+        }
+
+        private static IReadOnlyList<ContentDeleteResult> EvictAll(ContentCacheStore store)
+        {
+            try { return store.Evict(0); }
+            catch (ContentDeliveryException ex) when (ex.Code == ContentDeliveryFailureCode.BudgetUnsatisfied)
+            {
+                return (IReadOnlyList<ContentDeleteResult>)ex.Data["DeletionResults"]!;
+            }
         }
 
         [Test]
@@ -317,7 +398,7 @@ namespace SampleGame.Tests.Editor.Build
                     acquireThread = Thread.CurrentThread.ManagedThreadId;
                     acquireContext = SynchronizationContext.Current;
                     lock (events) events.Add("acquire");
-                    return ContentAcquisition.AcquireAsync(request, origins, store, token, progress);
+                    return ContentAcquisition.AcquireHeldAsync(request, origins, store, token, progress);
                 }));
             var finished = ContentAcquireLauncher.Running.ContinueWith(_ =>
                     events.Add("stored:" + Main(mainThread) + ":running=" + ContentAcquireLauncher.IsRunning + ":last=" + ContentAcquireLauncher.LastOperation),

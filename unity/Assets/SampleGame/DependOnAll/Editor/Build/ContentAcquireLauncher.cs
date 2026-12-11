@@ -19,11 +19,11 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal ContentAcquirePorts(Func<string?> editorBusyReason, Func<ContentAcquireSettings> loadSettings, Func<DateTime> utcNow,
             Action<ContentBaseSelectionEntry> saveSelection,
             Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, IProgress<ContentAcquisitionProgress>,
-                CancellationToken, Task<ContentAcquisitionResult>> acquire,
+                CancellationToken, Task<ContentHeld<ContentAcquisitionResult>>> acquire,
             Func<Task, TimeSpan, bool>? waitForWorker = null,
             Func<ContentAcquireSettings, IReadOnlyList<IContentArtifactSource>>? artifactSources = null,
             Func<ContentUnitAcquisitionRequest, IContentArtifactSource, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore,
-                IProgress<ContentUnitAcquisitionProgress>, CancellationToken, Task<ContentUnitAcquisitionResult>>? acquireUnits = null,
+                IProgress<ContentUnitAcquisitionProgress>, CancellationToken, Task<ContentHeld<ContentUnitAcquisitionResult>>>? acquireUnits = null,
             Func<IReadOnlyList<IContentArtifactSource>, ContentCacheStore, ContentRevisionIndex, long, IReadOnlyList<string>, CancellationToken,
                 Task<ContentUnitRecordsResult>>? storeUnitRecords = null,
             Func<ContentRetentionHost.Inputs, ContentRetentionDeclaration>? declareSelection = null)
@@ -37,7 +37,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             WaitForWorker = waitForWorker ?? WaitWithoutThrowing;
             ArtifactSources = artifactSources ?? ContentUnitAcquireStep.DefaultSources;
             AcquireUnits = acquireUnits ?? ((request, source, origins, store, progress, token) =>
-                ContentUnitAcquisition.AcquireAsync(request, source, origins, store, token, progress));
+                ContentUnitAcquisition.AcquireHeldAsync(request, source, origins, store, token, progress));
             StoreUnitRecords = storeUnitRecords ?? ContentUnitAcquisition.StoreUnitRecordsAsync;
         }
 
@@ -46,7 +46,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 止まる点を作るために使う。
         /// </summary>
         internal ContentAcquirePorts WithAcquire(Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore,
-            IProgress<ContentAcquisitionProgress>, CancellationToken, Task<ContentAcquisitionResult>> acquire) =>
+            IProgress<ContentAcquisitionProgress>, CancellationToken, Task<ContentHeld<ContentAcquisitionResult>>> acquire) =>
             new(EditorBusyReason, LoadSettings, UtcNow, SaveSelection, acquire, WaitForWorker, ArtifactSources, AcquireUnits, StoreUnitRecords, DeclareSelection);
 
         /// <summary>
@@ -74,14 +74,17 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 組を取れて選んだ base を保存した直後に main thread で呼ぶ。既定は何もしない（単体 test の cache に根を書かない）。製品の口だけが宣言する。
         /// </summary>
         internal Func<ContentRetentionHost.Inputs, ContentRetentionDeclaration> DeclareSelection { get; }
-        /// <summary>取得の本体。thread pool の上（同期 context なし）で呼ばれる。</summary>
+        /// <summary>
+        /// 取得の本体（既定は保持つきの <see cref="ContentAcquisition.AcquireHeldAsync"/>）。thread pool の上（同期 context なし）で呼ばれる。
+        /// 保持は完了の処理が選択の根の宣言の後に返す。
+        /// </summary>
         internal Func<ContentAcquisitionRequest, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore, IProgress<ContentAcquisitionProgress>,
-            CancellationToken, Task<ContentAcquisitionResult>> Acquire { get; }
+            CancellationToken, Task<ContentHeld<ContentAcquisitionResult>>> Acquire { get; }
         /// <summary>索引の source の列（取得元の設定と同じ順）。呼ぶたびに新しく作り、単位の段が終わる時に破棄する。thread pool の上で呼ばれる。</summary>
         internal Func<ContentAcquireSettings, IReadOnlyList<IContentArtifactSource>> ArtifactSources { get; }
-        /// <summary>単位の組の取得（既定は進捗つきの <see cref="ContentUnitAcquisition.AcquireAsync(ContentUnitAcquisitionRequest, IContentArtifactSource, IReadOnlyList{ContentAcquisitionOrigin}, ContentCacheStore, CancellationToken, IProgress{ContentUnitAcquisitionProgress})"/>）。</summary>
+        /// <summary>単位の組の取得（既定は進捗つきの保持つきの <see cref="ContentUnitAcquisition.AcquireHeldAsync"/>）。</summary>
         internal Func<ContentUnitAcquisitionRequest, IContentArtifactSource, IReadOnlyList<ContentAcquisitionOrigin>, ContentCacheStore,
-            IProgress<ContentUnitAcquisitionProgress>, CancellationToken, Task<ContentUnitAcquisitionResult>> AcquireUnits { get; }
+            IProgress<ContentUnitAcquisitionProgress>, CancellationToken, Task<ContentHeld<ContentUnitAcquisitionResult>>> AcquireUnits { get; }
         /// <summary>
         /// 単位の記録の写しを置く（既定は <see cref="ContentUnitAcquisition.StoreUnitRecordsAsync"/>）。単位の段が組の取得の成功の後に 1 回呼ぶ。
         /// thread pool の上で呼ばれる。
@@ -505,9 +508,9 @@ namespace SampleGame.DependOnAll.Editor.Build
         private static async Task RunAndStore(RunningOperation op)
         {
             ContentAcquireOutcome outcome;
+            ContentAcquireWork? result = null;
             try
             {
-                ContentAcquireWork result;
                 try { result = await op.Worker; }
                 catch (Exception) when (!ReferenceEquals(_running, op))
                 {
@@ -523,6 +526,11 @@ namespace SampleGame.DependOnAll.Editor.Build
                 if (!ReferenceEquals(_running, op)) return;
                 outcome = FailedOutcome(op, ex.Message, string.Empty);
                 Debug.LogException(ex);
+            }
+            finally
+            {
+                // 完了の処理を通らなかった経路（reload が終えた操作、完了の処理の例外）でも保持を返す。完了の処理が返していれば何もしない。
+                result?.ReleaseHeld();
             }
             Finish(op, outcome);
         }
@@ -598,9 +606,17 @@ namespace SampleGame.DependOnAll.Editor.Build
                     if (verifyPlay)
                         selection = ContentBaseSelection.Read(settings.SelectionPath, settings.CacheRoot, declaration.Name, VerifyPlayLauncher.Target);
                 }
+                finally
+                {
+                    // 取得の保持は、選択の根の宣言の呼び出しが返った後に、返った状態（書けた・記録が読めない・失敗）に依らず返す。
+                    // 根が書けなかった時の保証は強めない（警告で示し、返した後の entry は根で守られない）。
+                    work.ReleaseHeld();
+                }
             }
             else if (verifyPlay)
                 selection = ContentBaseSelection.Read(settings.SelectionPath, settings.CacheRoot, declaration.Name, VerifyPlayLauncher.Target);
+            // 取得が成功しなかった時は保持が空で、選択の根は書き換えない（前の base の根は残る）。
+            work.ReleaseHeld();
 
             if (verifyPlay)
             {
@@ -739,6 +755,9 @@ namespace SampleGame.DependOnAll.Editor.Build
             var worker = op.Worker;
             if (!stopped || !worker.IsCompleted)
             {
+                // 上限までに止まらなかった worker が後で成功しても、その保持は誰も運ばないので、終わった時に thread pool で返す。
+                worker.ContinueWith(t => { if (t.Status == TaskStatus.RanToCompletion) t.Result.ReleaseHeld(); }, CancellationToken.None,
+                    TaskContinuationOptions.ExecuteSynchronously, TaskScheduler.Default);
                 Debug.LogWarning(LogPrefix + "#" + op.Operation + " " + ReloadUnstoppedReason);
                 return new ContentAcquireOutcome
                 {
@@ -899,7 +918,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             LoadSettings,
             () => DateTime.UtcNow,
             entry => ContentBaseSelection.Write(ContentBaseSelection.DefaultPath, entry),
-            (request, origins, store, progress, token) => ContentAcquisition.AcquireAsync(request, origins, store, token, progress),
+            (request, origins, store, progress, token) => ContentAcquisition.AcquireHeldAsync(request, origins, store, token, progress),
             ContentAcquirePorts.WaitWithoutThrowing, declareSelection: ContentRetentionHost.DeclareSelection);
 
         /// <summary>取得の設定（入口の候補の判定も同じ関数で読む）。</summary>

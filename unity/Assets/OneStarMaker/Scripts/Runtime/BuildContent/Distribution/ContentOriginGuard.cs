@@ -306,7 +306,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 if (!Silent)
                 {
                     CheckEndOfFile();
-                    // 通知の後は token を見ない（installer も EOF の後に token を見ないので、この点が installer の取消の最後の点になる）。
+                    // 通知の後は token を見ない（installer も EOF の後に token を見ないので、この点が installer の取消の最後の点になる。
+                    // 例外は installer の公開の lease が拒まれて実際に待つ間で、そこだけは取消を見る）。
                     _owner._beforeEndOfFileReturned?.Invoke(_path);
                 }
                 return 0;
