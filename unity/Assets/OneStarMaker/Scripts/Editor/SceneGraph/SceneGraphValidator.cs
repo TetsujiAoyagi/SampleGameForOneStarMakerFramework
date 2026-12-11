@@ -245,12 +245,12 @@ namespace OneStarMaker.Editor.SceneGraph
             var startIndex = path.LastIndexOf(closingNode);
             var count = path.Count - startIndex;
 
-            // 回転に依らない鍵: instance ID 列を最小値から始まるように回す。
-            var ids = new int[count];
+            // 回転に依らない鍵: EntityId 列を最小値から始まるように回す。
+            var ids = new ulong[count];
             var minOffset = 0;
             for (int i = 0; i < count; i++)
             {
-                ids[i] = path[startIndex + i].GetInstanceID();
+                ids[i] = EntityId.ToULong(path[startIndex + i].GetEntityId());
                 if (ids[i] < ids[minOffset]) minOffset = i;
             }
             var key = new System.Text.StringBuilder();
