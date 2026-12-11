@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（外部実装レビューの P2 の修正の後の判定 C（取り直し 2）は GO、証拠の監査（2 巡目）は PASS（§7・§8）。全回帰ゲート（`5460d32f`）は不成立: step の `failure` に Unity の終了コード 2（test の failed 0）。扱いは進行役が決める（§7））
+- status: `C`（外部実装レビューの P2 の修正の後の判定 C（取り直し 2）は GO、証拠の監査（2 巡目）は PASS（§7・§8）。全回帰ゲートは 2 回とも不成立（`5460d32f` と流し直しの `07652173`。どちらも step の `failure` に Unity の終了コード 2、test の failed 0）。進行役の決定どおり、`-WithGraphics` に替えるかを owner に返す（§7））
 - branch: `claude/s4-3c-5-cache-lock`
 - implementation base commit: `86dd4cb0`（凍結の時の `develop` の head。branch はこれを取り込んでいる。A1 の code の読みと測定もこの code で行った。Phase B の範囲は「Phase B の commit が変える file」で、この base から HEAD までの差分に入る Phase A の文書（この HANDOFF、上位の計画の §6.1 の行）は範囲に数えない）
 - implementation head commit: `63a18541`
@@ -18,6 +18,7 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の生の結果は 3 つの bundle に分かれる。(1) head `37bd6550` の取り直し（限定 run 1、patch の run 29）: 取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-judge-evidence-2-guide.md`（判断担当（取り直し）が別 process の fetch で読み戻しを確かめた）。(2) head `491fbe6a` の前の run（再利用した patch の run 23 本と T3 `c-t3-1` を含む）: 同じ置き場の `s43c5-judge-evidence-guide.md`。実行指示書は同じ置き場の `s43c5-judge-prep-guide.md`（前）と `s43c5-judge-prep-2-guide.md`（取り直し。再利用の扱いの表 `reuse-table.md` を含む）。取り直し 2 の実行指示書（head `63a18541`。限定 run 1、patch の run 39、再利用の表）は同じ置き場の `s43c5-judge-prep-3-guide.md`（判断担当（準備。取り直し 2）が別 process の fetch で読み戻しを確かめた）。(3) 取り直し 2 の生の結果（head `63a18541`。限定 run 1、patch の run 39）: 取得案内は同じ置き場の `s43c5-judge-evidence-3-guide.md`（判断担当（取り直し 2）が別 process の fetch で読み戻しを確かめた）。取り直し 2 の再利用の 13 本は (1)（6 本）と (2)（7 本）、T3 は (2) のまま。どの bundle も判定の結論・所見を含まない
 - C' blind bundle の取得案内・状態: 未生成（証拠の監査の packet は進行役が固定入力から作る。引継ぎ票）
 - 引継ぎ票:
+  - 全回帰ゲートの流し直しの結果（2026-12-11、`07652173`）: 不成立。前の run と同じ形（step の `failure` が Inconclusive と `Unity process が正常終了しませんでした: 2` の 2 行、test の failed 0、compile error 0、Inconclusive は描画の 25 件、見張りは止めていない）。原因は調べていない。§7 の全回帰ゲートの「進行役の決定」により、次は進行役が owner へ返す: §5 の凍結した実行条件を `-WithGraphics` に替えて流すか（凍結条件の変更なので owner の判断）。下の票は全回帰ゲートの実行担当に宛てた物で、owner が条件を決めた後に流す時は、その決定に合わせて進行役が書き直す。
   - 全回帰ゲートの結果（2026-12-11、`5460d32f`）: 不成立。step の `failure` が Inconclusive と `Unity process が正常終了しませんでした: 2` の 2 行（test の failed 0、compile error 0、見張りは止めていない）。原因は調べていない。次の担当は進行役で、取り直すか、B へ戻すか、owner へ返すかを決める（§7 の全回帰ゲート）。下の票は全回帰ゲートの実行担当に宛てたもので、取り直す時はそのまま使える。
   - 次の Phase・役割: 全回帰ゲート（Phase C の最終段）の実行担当。検証の側の新しい session（実装の session は流さない）。HANDOFF の読む範囲は §0、§5 の「全回帰ゲートの実行条件」、§7 の「全回帰ゲート」。§1.4 と §5.1 は経緯で、読まなくてよい。
   - 次の作業（流し直し。§7 の全回帰ゲートの「進行役の決定」）: 前の run（`5460d32f`、不成立）の記録は書き換えずに残し、その下に新しい run を足す。引き継ぐ commit（implementation head `63a18541` からの差分は HANDOFF だけ）で、空 filter の全 EditMode 回帰を 1 回流す（`-WithGraphics` は付けない。§5。前の通過（`7ec1a993`）と同じ手順）。合否は `flow.md` の「全回帰ゲート」で読む: 今回の invocation の `step.json` が `status=passed`・`exitCode=0`、または `failure` が描画を要する test の Inconclusive だけ（§5 で凍結）。XML の件数（1 件以上、failed 0）と root の result を照合する。XML の完成の後の既知の終了 stall で止めた run は、`flow.md` の例外の条件（`stall-note.json`・見張りの summary の `stopConfirmed`・`runnerExitedAfterStop`）を全部満たす時だけ通過と読む。test の failed の受容は content build の `Directory.Move` の access denied だけで、差分の中の失敗や新しい種類には広げない。§7 の全回帰ゲートの欄を新しい run で書き直し（前の通過は「`7ec1a993` で通過、その後の修正で取り直し」と 1 行残す）、状態を `通過（<SHA>）` か不成立にする。証拠は Evidence として保存して取得案内の所在を書く（判定 C・C' の bundle には入れない）。製品の code と test は変えない。
@@ -791,7 +792,7 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 
 ### 全回帰ゲート
 
-- 状態: 不成立（`5460d32f`。step の `failure` に Unity の終了コード 2 が入り、§5 で凍結した「Inconclusive だけ」に当たらない）
+- 状態: 不成立（流し直しの `07652173` も `5460d32f` と同じく step の `failure` に Unity の終了コード 2 が入り、§5 で凍結した「Inconclusive だけ」に当たらない。進行役の決定どおり owner へ返す）
 - 前の通過: `7ec1a993` で通過、その後の修正（外部実装レビューの P2、`63a18541`）で取り直し。
 - 進行役の決定（2026-12-11、`5460d32f` の不成立の後）: 不成立の理由は Unity の process の終了コード 2 だけで、test の failed 0・XML の root `Passed`・Inconclusive は描画の 25 件だけ（`7ec1a993` の通過と同じ集合）。Harness README の「同じ結果の集合でも Unity の終了コードは 0 と 2 の両方を観測した（原因は未調査）」の事象と一致し、B が直す製品の失敗ではない。合否の規則（通常の条件と例外）は変えず、この run を通過と読まない。同じ条件で 1 回だけ流し直し、新しい run を同じ規則で読む。流し直しも終了コード 2 等で不成立なら、原因を調べずに止め、`-WithGraphics` に替える（§5 の凍結した実行条件の変更）かを owner に返す。両方の run を記録に残す。
 - 担当・独立性: 全回帰ゲートの実行担当。実装（B）の session ではない新しい session（Anthropic、Claude Opus 5.5）。引き継いだ commit `5460d32f` を worktree の HEAD と照合した。`63a18541` からの差分は HANDOFF だけ（`git diff --stat`）。製品の code と test は変えていない。
@@ -804,6 +805,17 @@ offline の test は一時 directory の EditMode の test（NTFS）で、時間
 - 受容した失敗: なし（test の failed 0）。log に access denied の行は無い。
 - 所要時間: Unity の process 46 分 52 秒（XML の実行 46 分 10 秒）。
 - 証拠: XML・log・`step.json`・見張りの summary・launcher・runner の出力・README を evidence stage で固定した（local、task `s4-3c-5`、8 file。別 process の fetch で status passed、XML と step の hash が元と一致）。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-gate-2-guide.md`。前の通過（`7ec1a993`）の取得案内は同じ置き場の `s43c5-gate-guide.md`。判定 C の bundle と C' の bundle には入れていない。
+- 流し直しの run（2026-12-11、`07652173`）:
+  - 担当・独立性: 全回帰ゲートの実行担当（流し直し）。実装（B）の session ではない新しい session（Anthropic、Claude Opus 5.5）。引き継いだ commit `07652173` を worktree の HEAD と照合した。`63a18541` からの差分は HANDOFF だけ（`git diff --stat`）。製品の code と test は変えていない。
+  - 流した head: `07652173`（製品の tree は implementation head `63a18541` と同じ）。開始の時に Unity の process は無かった（CIM、見張りの `unityAtStart` も空）。
+  - コマンド: 前の run と同じ（`pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -OutputRoot <repo の外の空の directory>`、空 filter、`-WithGraphics` なし、非仮想化の `pwsh`、sandbox の外）。invocation `beef4567-c038-4202-a200-fb3ed775276f`。
+  - step: `status=failed`・`exitCode=1`。`failure` は `Inconclusive のテストがあります` と `Unity process が正常終了しませんでした: 2` の 2 行。compile error 0。step の `filter` は空、`withGraphics` は false。`process.exitCode` は 2。
+  - XML: total 4043 / passed 3967 / failed 0 / skipped 51 / inconclusive 25、root の result `Passed`。Inconclusive の 25 件は全て `SampleGame.Tests.Rendering.Vfx` の描画を要する test（前の run と同じ件数）。
+  - 終了: 見張りは Unity を止めていない（`forcedStop` 偽、`stall-note.json` 無し、`watchReason=runner-exited`、見張りの終了コード 0）。Unity は自分で終わり、終了コードは 2（XML の終わり 03:28:55Z、process の終わり 03:29:04Z）。終了 stall の例外には当たらない。
+  - 合否の読み: 前の run と同じ理由で不成立（`flow.md` の「通常の条件と例外の関係」は Unity の process の異常終了を Inconclusive と一緒に免除しない）。原因は調べていない（停止規則）。進行役の決定の「流し直しも終了コード 2 等で不成立なら、原因を調べずに止め、`-WithGraphics` に替えるかを owner に返す」に当たる。
+  - 受容した失敗: なし（test の failed 0）。log の access denied の行は 1 件で、`ContentStagingMoveTests` の AC2 が注入した失敗を観測して書く `Debug.Log`（`ContentStagingMoveTests.cs:102`、その test は `Passed`）。前の run の log にも同じ行が在る（前の run の「無い」はこの行を数えていない。前の記録は書き換えない）。
+  - 所要時間: Unity の process 46 分 18 秒（XML の実行 45 分 45 秒）。
+  - 証拠: XML・log・`step.json`・見張りの summary・launcher・runner の出力・README を evidence stage で固定した（local、task `s4-3c-5`、8 file。別 process の fetch で status passed、XML と step の hash が元と一致）。取得案内は repo の外の取得案内の置き場の `evidence-guides/s4-3c-5/s43c5-gate-3-guide.md`。判定 C の bundle と C' の bundle には入れていない。
 
 ## 8. Phase C'
 
