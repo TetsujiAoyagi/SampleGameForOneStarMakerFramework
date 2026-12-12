@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（Phase A revision 2 の Phase B を完了し implementation head を固定。次は動作確認。§6）
+- status: `動作確認`（動作確認を完了。検証経路の期待との差は AC7 の経路に無く、B へ戻さない。前提の X1 の step の失敗を生の観測として §6 の動作確認に書いた。次は発見 C）
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
 - implementation head commit: `5c53381c`
@@ -18,8 +18,8 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 動作確認（Phase B の後）。B の session でない実行担当が、implementation head `5c53381c` で §5 の検証経路の「動作確認の範囲」（driver の X1・X2・CopyToY の後に `-Only Y01,Y03`）を 1 回実行し、生の観測を §6 の動作確認に書く。期待と違えば B へ差し戻す。その後は発見 C（`risk: normal` で独立レビューを省く）。push と PR の状態ブロックの更新は進行役が行う。
-  - 読む範囲: 既定（SKILL.md の表の動作確認の行）。
+  - 次の Phase・役割: 発見 C（`risk: normal` で独立レビューを省く）。implementation head `5c53381c` の差分を、§3 の責務マップと §2 の条件で読む。動作確認の生の観測は §6 の「動作確認」にある（AC7 の経路は 1 回通した。前提の X1 の step は shader の compile の out of memory の Error の log で `Failed` だった。読み方は同じ節）。push と PR の状態ブロックの更新は進行役が行う。
+  - 読む範囲: 既定（SKILL.md の表の Phase C の行）。
   - implementation base / head: 上の欄が正。
   - Phase A snapshot: 不要（機械向けの期待値・照合 script を持たない）。Phase B result snapshot: 未生成（stage を使わず commit で固定する）。
   - 必要な権限: Unity・Player の build・`tools/s42-player-overlay.ps1` の実機の実行（検証用の checkout X・Y の用意を含む）。資格情報の操作は要らない。
@@ -328,6 +328,20 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 - **機械検査:** `pwsh tools/contract-audit.ps1` errors 0・warnings 0。`pwsh tools/docs-audit.ps1` 検査 1・2 の違反なし（警告 5 件は既存の program の文書の検査 3 で、このスライスと無関係）。`tools/Harness/tests/ScenarioDriver.Tests.ps1` は上の 3 件が failed（差し戻しの理由）。
 - **未実行:** `tools/s42-player-overlay.ps1 -DryRun -RunId b-dry-1` は「`-DryRun` は checkout を作らない。先に本番で `scenario-checkout.ps1` で用意する: `D:\repositories\unity\osm-v\s42-X`」で止まった（検証用の checkout がこの PC に無い。driver の dry-run の経路そのものは上の offline test が fixture で走らせている）。Player の build と driver の実機の case（動作確認・判定 C の範囲）は B の範囲外で行っていない。全 EditMode 回帰は流していない（最終ゲートで 1 回）。
 - 使った担当とモデル: Anthropic の Claude（この session）。subagent は使っていない。
+
+### 動作確認
+
+- 対象 head: implementation head `5c53381c`（driver の `-Commit`。X・Y の checkout の HEAD も `5c53381c`）。引き継いだ commit は `b35a4817`（`5c53381c` との差分は HANDOFF だけ）。
+- 実行担当・環境・コマンド: Anthropic の Claude（B と別の session。worktree `osm-d2o`）、この PC、Unity 6000.6.9f1。`pwsh -NoProfile -Command "& ./tools/s42-player-overlay.ps1 -RunId d2o-oc-1 -Commit 5c53381c -Only @('X1','X2','CopyToY','Y01','Y03','CleanupCache')"`。X・Y の checkout（`D:\repositories\unity\osm-v\s42-X`・`s42-Y`）は基盤が新しく作った（`run-start` の `action=create`、Library の無い初回の import を含む）。`CleanupCache` は §5 の範囲に無いが、run の cache と Y の設定 file を戻して Y の予約を残さないために足した（判定 C の run が Y を使えるように）。最初の起動（`pwsh -File` に `-Only X1,X2,...` を渡した）は配列にならず「`-Only` に case の列に無い名前」で何も書かずに止まったので、同じ RunId で上のコマンドに直した。
+- 生の観測（driver の exit 0。run の root は `D:\repositories\unity\osm-v\s42-Y\TestResults\s42\d2o-oc-1`、検証用の checkout の ignore される置き場で、tag・stage はしていない）:
+  - X1: step `status=failed`・`exitCode=1`、XML total 1・failed 1（`X1_BuildPlayableAndCompareInputs`、523 秒）、Unity の終了コード 2、process 02:28:03〜02:47:53 UTC。failure の message は Player の build 中の `Unhandled log message: '[Error] Shader error in 'Universal Render Pipeline/Lit': Compilation failed (other error) 'out of memory during compilation' at line 113 (on dx11)`（unity.log の 61462 行）。step の `compileErrors` は 57 件で、全て `-langversion:9.0` の `SampleGame.InGame` 等の compile の `error CS8773: Feature 'interpolated string handlers' is not available in C# 9.0`（unity.log の 82288 行以降。XML の終わり 02:41:25 の後）。Player は出来ていた（identity `20261212T023243354Z-99d2aa0539e345d6b897e41f5b1dc78c`、`players` の file 300・`transport` の file 254 を CopyToY が写した）。原因は調べていない（動作確認の規則）。
+  - X2: step `passed`・`exitCode=0`、total 1・passed 1、Unity の終了コード 0。
+  - CopyToY: 上の identity を Y へ写し、cache root を `D:\ovr\s42\d2o-oc-1\cache` にした。
+  - Y01（AC7）: step `passed`・`exitCode=0`、total 1・passed 1、Unity の終了コード 0。record: `outcome=LaunchedWithoutOverlay`、`baseInstall=Installed`、`startup=Observed`、`detail` 空、Player の exit 0（`closeMessageSent=true`、`killed=false`、`timeout=false`）。notes: `cacheBefore=absent`、`cacheAfter=present manifestSha256=edfdbaa4…6ab6`、`transportManifestSha256=edfdbaa4…6ab6`、`players.fileCount=300->300`・`playersUnchanged=True`、`transport.fileCount=254->254`・`transportUnchanged=True`、入口の行「The Player's base is not ready (No content is installed for the Player …). Installing it from the Player's transport.」→「The Player's base install: Installed.」。Player の log の 40 行に `[AppInit] Content directory registered: identity=20261212T023243354Z-99d2aa0539e345d6b897e41f5b1dc78c from=installed`、236 行に初回 Scene `Title`。`snapshotsUnchanged=false`。この担当が Y の `transport.json` の bytes を `sha256sum` で計算した値も `edfdbaa463942023ee05dbc13bdc019d4f30b5f3953cf6ce234798249bfe6ab6`。
+  - Y03: step `passed`・`exitCode=0`、total 1・passed 1。record: `outcome=LaunchedWithoutOverlay`、`baseInstall` 空、`startup=Observed`、`snapshotsUnchanged=true`、`ac10.baseUnchanged`・`playerUnchanged`・`existingOverlaysUnchanged`・`ledgerUnchanged`・`editorSampleGameEnvironmentUnchanged` が全て True、Player の log に `from=installed` の行。
+  - CleanupCache: cache root を消し、Y の `OSMContentDelivery.json` を戻した。run の後、X・Y の `git status --short` は空、`s42-` の project を指す Unity の process は無い。
+- 検証経路の期待と違う観測と、B への差し戻し: AC7 の経路（Y01 と、Y03 の `baseInstall` 空）には期待との差が無い。B へは戻さない。前提の X1 の step は `Failed`（上の shader の compile の out of memory の Error の log と、XML の後の C# 9.0 の compile error）で、§5 の「動作確認の範囲」の期待の外だが、判定 C の R の表の X1（S4-2 の AC17）に当たる。このスライスは Player の build の経路を変えていない（§1 の対象外、§2.2 の R の表の除外の理由）ので、実装の差としては扱わず、判定 C の X1 の取得で同じ症状が出るかを見る入力として残す。判定 C がこの run を入力にするなら、Y01・Y03 だけで、X1 は使えない。
+- `未実施` の条件と理由・担当: なし。
 
 ## 7. Phase C
 
