@@ -10,6 +10,7 @@
 - owner: 統合担当 root（candidate の維持・証拠保持）、発注者（将来の A3 / D 判断）。将来 B / C / C' 担当は未選定。
 - created: 2026-10-04
 - expires / harvest 期限: **2026-11-05 または候補を置き換える revision**。root が program と同時に見直す。
+- 期限の提案（2026-12-12、未裁定。決めるのは owner）: 期限 2026-11-05 は過ぎた。提案は [HLOD_PROGRAM.md](HLOD_PROGRAM.md) と同じ扱いにする事（program を延長するなら同じ日付まで延長し、program を廃止するなら本書も廃止する）。
 - harvest to: 現在の計画状態は `docs/README.md`。将来、実証された表示契約のみ `unity/Assets/Docs/Architecture/24-rendering-system.md` へ反映する。文書 PR の D では candidate を保持し、解決・置換時に削除する。
 - 実装 Phase A snapshot / B result / evidence bundle / blind bundle: 未生成。過去の A1 / A2 入力は §6 の candidate 履歴であり、新しい実装 A3 ではない。
 - H1 / H2 / `external-current-v1`: 未適用。将来の適用判断を先取りしない。

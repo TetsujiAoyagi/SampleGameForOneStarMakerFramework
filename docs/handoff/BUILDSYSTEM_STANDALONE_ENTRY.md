@@ -20,6 +20,7 @@
 - owner: root（依頼者）
 - created: 2026-11-26
 - expires: 2026-12-31、または置換 revision。延期の再開の条件より前に来る見込みで、書き換えは owner の判断（「延期と再開」の未裁定の事項、§2 U4）
+- 期限の提案（2026-12-12、未裁定。決めるのは owner）: program の期限 2026-11-30 は、裁定の無いまま過ぎた（「延期と再開」の未裁定の事項、§2 の U4）。本書の期限 2026-12-31 も、再開の条件より前に来る（`PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-4 は a〜d に分かれ、S4-4b-10・S4-4b-11・S4-4d は完了していない）。提案は**延長**で、[ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §0 の提案と同じ日付・同じ条件にする。再開の条件がどの行の完了を指すかの裁定も、同じ所に書いた。
 - harvest to: `unity/Assets/Docs/Architecture/18-asset-description.md`（build の入力の入口と、生成物の root の読み口の契約。SceneResourceMap からの入口と並べて書く）と、program §2.2 X6・§2.3 の U-B の行の状態
 - Phase A snapshot の取得案内・状態: 未生成（A3 で凍結する時に作る。A1 の時点で Git 外の補助 file は無い）
 - Phase B result snapshot の取得案内・状態: 未生成

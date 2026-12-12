@@ -5,6 +5,7 @@
 - owner: 統合担当 root（計画の維持・証拠保持）、発注者（後続 A3 / D 判断）
 - created: 2026-10-04
 - expires / harvest 期限: **2026-11-05 または本方針を置き換える revision**。root が継続・終了・移管を判断して更新する。
+- 期限の提案（2026-12-12、未裁定。決めるのは owner）: 期限 2026-11-05 は過ぎた。本書は 2026-10-05 から変わっておらず、Gate 0 の観測の記録はリポジトリに無い。提案は**延長**。本文は変えず、期限を [STREAMING_S9_REDESIGN_PROPOSAL.md](STREAMING_S9_REDESIGN_PROPOSAL.md) §6 の D-9（期限が過ぎた本書の扱い。owner 未採否、提言の期限は 2026-12-31）の裁定の後へ置き直す（案: 2027-01-31）。廃止を選ぶ場合は、§1 の「確認済みの責務境界」の移し先を削除の前に決める。
 - harvest to: 現在の計画状態は `docs/README.md`。将来、実証・実装された表示契約だけを `unity/Assets/Docs/Architecture/24-rendering-system.md` へ、実際の streaming 変更があれば `docs/streaming/STREAMING_CURRENT_SPEC.md` へ反映する。
 - PR base: `develop`。PR #91 は本書、`HLOD_RESIDENT_PILOT.md`、`docs/README.md` の文書修正だけ。
 - conditional candidate: [resident pilot](HLOD_RESIDENT_PILOT.md)。Gate 2 の設計種であり、最初の実装指示ではない。

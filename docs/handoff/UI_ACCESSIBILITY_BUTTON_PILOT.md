@@ -10,6 +10,7 @@
 - owner: root（計画統合。実行・検証担当は A3 で別途合意）
 - created: 2026-10-06
 - expires: 2026-11-05 または置換 revision の成立時。期限時は owner が更新・廃止を判断する
+- 期限の提案（2026-12-12、未裁定。決めるのは owner）: 期限 2026-11-05 は過ぎた。本書は 2026-10-07 から変わっておらず、A3 は未合意のままである。§1 の現況は古い（PR #95 は merge 済みで、名前と hint の契約は `06-ui.md` にある。Unity は 6000.6.9f1 に上がった）。提案は**廃止**。実装は無く、公開面へ移す実証済みの契約も無い。本文は git 履歴に残る。Narrator の実証を続けるなら、今の `develop` を base にした新しい A1 で始める。延長を選ぶ場合は、§1 の現況と implementation base を取り直す。
 - harvest to: `unity/Assets/Docs/Architecture/06-ui.md`。実装後に実証した契約だけを移す
 - A2 固定入力: 公開 commit `e3e27c69c91890ee3c19f03c140942514c0d34ef`、tree `5fdd5f55b2722cc119a63a259785dc5b90bc0961`。同一 tree のローカル `547dd6b04912cddbaccae6abfa65dd791e67e350` を 2026-10-06 16:15:51 UTC に固定
 - A2 入力本文 SHA-256: `f9c291c90d44bc56d2607690fe5c7c32d1470ef707b9f30c9d928131031ccefe`。本改稿はレビュー後の統合案であり、A3 凍結 snapshot は未作成
