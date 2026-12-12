@@ -710,8 +710,9 @@ namespace SampleGame.Tests.Editor.Build
                 var settings = new ContentAcquireSettings(Path.Combine(root, "cache"), 1024 * 1024, "spring-full", origin, "",
                     ContentOriginSettings.Origins(origin, ""), Path.Combine(root, "selection.json"), Array.Empty<string>(), pin);
                 var ports = new ContentAcquirePorts(() => null, () => settings, () => DateTime.UtcNow, _ => { },
-                    (_, _, _, _, _) => Task.FromResult(new ContentAcquisitionResult(ContentAcquisitionState.NotFound, "fixture NotFound", null, null, null,
-                        null, null, null, Array.Empty<ContentAcquisitionAttempt>(), Array.Empty<string>(), Array.Empty<string>())));
+                    (_, _, _, _, _) => Task.FromResult(new ContentHeld<ContentAcquisitionResult>(new ContentAcquisitionResult(ContentAcquisitionState.NotFound,
+                        "fixture NotFound", null, null, null, null, null, null, Array.Empty<ContentAcquisitionAttempt>(), Array.Empty<string>(),
+                        Array.Empty<string>()), Array.Empty<IDisposable>())));
                 var start = ContentAcquireLauncher.Start(ports, ContentAcquireTriggers.PlayEntry);
                 Assert.That(start.Kind, Is.EqualTo(ContentAcquireStartKind.Started), start.Reason);
                 await ContentAcquireLauncher.Running;

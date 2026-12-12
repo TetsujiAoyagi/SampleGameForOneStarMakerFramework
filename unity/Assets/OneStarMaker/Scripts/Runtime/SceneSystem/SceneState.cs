@@ -17,13 +17,13 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>OnPreLoaded 完了。Unity Scene ロード前の事前準備済み。</summary>
         PreLoaded = 2,
 
-        /// <summary>OnLoaded 実行中（Addressable アセットのロード等）。</summary>
+        /// <summary>Unity Scene のロード中。</summary>
         Loading = 3,
 
-        /// <summary>OnLoaded 完了。</summary>
+        /// <summary>Unity Scene のロード完了。</summary>
         Loaded = 4,
 
-        /// <summary>子シーンのロード待ち。</summary>
+        /// <summary>NecessaryAlways の子シーンのロード待ちと、自身の OnInitialize / OnLoaded 実行。</summary>
         WaitLoadChildScene = 5,
 
         /// <summary>UIView の ViewIn 実行中。</summary>

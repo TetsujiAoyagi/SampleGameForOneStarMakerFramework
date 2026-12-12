@@ -59,6 +59,26 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     expectedSet, expectedTarget, expectedDigest, manifest.UnityVersion, manifest.RootSchemaVersion);
             });
 
+        /// <summary>
+        /// <see cref="Verify"/> と同じ検証（読みの lease の中で全 hash を 1 回）を行い、検証の結果と読んだ manifest の組を返す。
+        /// 再利用の検証が manifest を得るためにもう 1 回全 hash しないための口（<see cref="VerifiedInstalledRevision"/> には file の一覧を乗せない。
+        /// 起動と session が保持する値の寿命を変えないため）。<paramref name="takeReadLease"/> が偽なら lease を取らない
+        /// （呼び手が削除の lease を持ち、同じ process の読みの台帳が自分の削除と衝突する時）。
+        /// </summary>
+        internal static (VerifiedInstalledRevision Verified, ValidatedContentManifest Manifest) VerifyWithManifest(string revisionRoot,
+            string expectedDigest, string expectedSet, string expectedRevision, string expectedTarget, bool takeReadLease = true)
+            => NormalizeFailures(() =>
+            {
+                var root = Path.GetFullPath(revisionRoot);
+                var content = Path.Combine(root, "content");
+                using (takeReadLease ? ContentRevisionGate.AcquireRead(expectedRevision, expectedTarget, content) : null)
+                {
+                    var manifest = ReadVerifiedManifest(root, expectedDigest, expectedSet, expectedRevision, expectedTarget);
+                    return (new VerifiedInstalledRevision(root, content, expectedRevision, expectedSet, expectedTarget, expectedDigest,
+                        manifest.UnityVersion, manifest.RootSchemaVersion), manifest);
+                }
+            });
+
         internal static ValidatedContentManifest ReadValidatedManifestInsideLease(VerifiedInstalledRevision value)
             => NormalizeFailures(() =>
             {
@@ -75,10 +95,20 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             ContentLocalNtfs.Require(root, "Installed content requires local NTFS.");
             ContentDeliveryFiles.RejectReparseAncestors(Path.GetPathRoot(root)!, root);
             var receipt = ContentDeliveryFiles.ReadJson<ContentInstallReceipt>(Path.Combine(root, "receipt.json"));
-            if (receipt.version != 1 || receipt.manifestSha256 != digest || receipt.contentSet != set
-                || receipt.revision != revision || receipt.target != target
-                || !DateTime.TryParse(receipt.installedUtc, System.Globalization.CultureInfo.InvariantCulture,
-                    System.Globalization.DateTimeStyles.RoundtripKind, out _))
+            // receipt の不一致を 1 つの code にまとめない: 別の版（version 2 以上・未知の target）、破損（構文・欄・置き場）、
+            // 要求との違い（digest・target）を分けて投げる。判定は ContentCacheDamage の 1 か所の policy に従う。
+            switch (ContentCacheDamage.ClassifyReceipt(receipt, set, revision))
+            {
+                case ContentCacheVerdict.Foreign:
+                    throw new ContentDeliveryException(ContentDeliveryFailureCode.CompatibilityMismatch,
+                        "Installed receipt was written by another version of the cache.");
+                case ContentCacheVerdict.Valid:
+                    break;
+                default:
+                    throw new ContentDeliveryException(ContentDeliveryFailureCode.InvalidManifest,
+                        "Installed receipt is semantically invalid for its place.");
+            }
+            if (receipt.manifestSha256 != digest || receipt.target != target)
                 throw new ContentDeliveryException(ContentDeliveryFailureCode.IntegrityMismatch,
                     "Installed receipt does not match the requested revision.");
 

@@ -9,7 +9,7 @@
 - risk: 将来の表示 ownership / frame boundary の実装は `high`。今回の3文書修正は文書のみ。
 - owner: 統合担当 root（candidate の維持・証拠保持）、発注者（将来の A3 / D 判断）。将来 B / C / C' 担当は未選定。
 - created: 2026-10-04
-- expires / harvest 期限: **2026-11-05 または候補を置き換える revision**。root が program と同時に見直す。
+- expires / harvest 期限: **2027-01-31 または候補を置き換える revision**。root が program と同時に見直す。
 - harvest to: 現在の計画状態は `docs/README.md`。将来、実証された表示契約のみ `unity/Assets/Docs/Architecture/24-rendering-system.md` へ反映する。文書 PR の D では candidate を保持し、解決・置換時に削除する。
 - 実装 Phase A snapshot / B result / evidence bundle / blind bundle: 未生成。過去の A1 / A2 入力は §6 の candidate 履歴であり、新しい実装 A3 ではない。
 - H1 / H2 / `external-current-v1`: 未適用。将来の適用判断を先取りしない。

@@ -5,6 +5,7 @@ using System.Collections.Generic;
 using System.Diagnostics;
 using System.IO;
 using System.Linq;
+using System.Threading.Tasks;
 using NUnit.Framework;
 using OneStarMaker.Runtime.BuildContent.Distribution;
 using SampleGame.DependOnAll.Editor.Build;
@@ -35,10 +36,34 @@ namespace SampleGame.Tests.Editor.Build
             _launched = null;
         }
 
-        private static ContentInstallResult Install() =>
-            new(@"D:\cache\installed\spring-full\" + PlayerId, @"D:\cache\installed\spring-full\" + PlayerId + @"\content",
+        private const string OtherPlayerId = "20261123T010000000Z-other";
+        private const string TransportPath = @"D:\artifacts\playable\transport\" + PlayerId;
+
+        private static ContentInstallResult Install(string root = @"D:\cache\installed\spring-full\" + PlayerId, bool existing = true) =>
+            new(root, root + @"\content",
                 new ValidatedContentManifest("manifest-sha", new ContentTransportManifest { contentSet = "spring-full", revision = PlayerId, target = "t" },
-                    Array.Empty<ContentTransportFile>(), 0), true);
+                    Array.Empty<ContentTransportFile>(), 0), existing);
+
+        /// <summary>1 回目の解決は未 install、install の後の解決は <paramref name="second"/>（既定は解決できる）。</summary>
+        private Func<PlayablePlayerChoice, PlayerBaseResolution> UnresolvedThen(PlayerBaseResolution? second = null)
+        {
+            var calls = 0;
+            return _ =>
+            {
+                _calls.Add("Base");
+                return ++calls == 1
+                    ? PlayerBaseResolution.NotInstalled("The Player's content revision " + PlayerId + " is not installed. Install " + TransportPath + " with the Content Delivery window.")
+                    : second ?? PlayerBaseResolution.Resolved(Install());
+            };
+        }
+
+        private PlayerOverlayLaunchPorts UnresolvedPorts(PlayerBaseInstallResult? install = null, PlayerBaseResolution? second = null)
+        {
+            var ports = Ports();
+            ports.ResolveBase = UnresolvedThen(second);
+            ports.InstallBase = _ => { _calls.Add("Install"); return install ?? PlayerBaseInstallResult.Succeeded(Install(existing: false)); };
+            return ports;
+        }
 
         private static readonly PlayerInputFileEntry[] Inputs = { new("ProjectSettings/TagManager.asset", "aa"), new("Packages/manifest.json", "bb") };
 
@@ -60,11 +85,14 @@ namespace SampleGame.Tests.Editor.Build
             {
                 LocatePlayer = () => { _calls.Add("Locate"); return Player(); },
                 ResolveBase = _ => { _calls.Add("Base"); return PlayerBaseResolution.Resolved(Install()); },
+                InstallBase = _ => { _calls.Add("Install"); return PlayerBaseInstallResult.Succeeded(Install(existing: false)); },
+                // 数え手は static なので、他の test の残りに左右されないよう既定は「走っていない」にする（製品の印は AC10 の test が使う）。
+                MainThreadInstallRunning = () => false,
                 ConfirmSaveScenes = () => { _calls.Add("SaveScenes"); return true; },
                 EnumerateUnsavedAssets = () => Array.Empty<string>(),
                 ConfirmSaveAssets = _ => { _calls.Add("ConfirmAssets"); return true; },
                 SaveAssets = () => _calls.Add("SaveAssets"),
-                ReadPlayerCompatibility = _ => PlayerCompatibility.CreateRecord(PlayerId, Inputs),
+                ReadPlayerCompatibility = _ => { _calls.Add("Compat"); return PlayerCompatibility.CreateRecord(PlayerId, Inputs); },
                 CollectPlayerInputs = () => { _calls.Add("Collect"); return local ?? Inputs; },
                 OverlayPorts = _ => overlay,
                 ComputeDigest = digest ?? (_ => "digest-1"),
@@ -93,7 +121,7 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(result.Process, Is.Not.Null);
             Assert.That(_calls, Is.EqualTo(new[]
             {
-                "Locate", "Base", "SaveScenes", "Collect", "Prepare", "Plan", "Reuse", "Build", "WriteRecord:digest-1", "BeforeStart", "Start", "Observe",
+                "Locate", "Compat", "SaveScenes", "Collect", "Base", "Prepare", "Plan", "Reuse", "Build", "WriteRecord:digest-1", "BeforeStart", "Start", "Observe",
             }));
             var attempt = _written!;
             Assert.That(attempt.startup, Is.EqualTo(nameof(PlayerOverlayStartup.Pending)));
@@ -194,15 +222,14 @@ namespace SampleGame.Tests.Editor.Build
             ports.LocatePlayer = () => PlayablePlayerLocator.Choose(Array.Empty<PlayablePlayerCandidate>());
             Assert.That(PlayerOverlayLaunch.Run(ports).Outcome, Is.EqualTo(PlayerOverlayOutcome.NoPlayablePlayer));
 
-            ports = Ports();
-            ports.ResolveBase = _ => PlayerBaseResolution.NotInstalled("Install it.");
+            // base が無く transport も無い: install の port が TransportMissing を返して BaseNotInstalled で止まる。
+            ports = UnresolvedPorts(PlayerBaseInstallResult.TransportMissing(TransportPath));
             var notInstalled = PlayerOverlayLaunch.Run(ports);
             Assert.That(notInstalled.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseNotInstalled));
-            Assert.That(notInstalled.Attempt.detail, Is.EqualTo("Install it."));
             Assert.That(notInstalled.Attempt.startup, Is.EqualTo(nameof(PlayerOverlayStartup.NotStarted)));
 
-            ports = Ports();
-            ports.ResolveBase = _ => PlayerBaseResolution.Invalid("bad");
+            // install しても検証に落ちる base: BaseInvalid。
+            ports = UnresolvedPorts(second: PlayerBaseResolution.Invalid("bad"));
             Assert.That(PlayerOverlayLaunch.Run(ports).Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseInvalid));
 
             ports = Ports();
@@ -221,6 +248,179 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(failed.Outcome, Is.EqualTo(PlayerOverlayOutcome.EntryFailed));
             StringAssert.Contains("plan broke", failed.Attempt.detail);
             Assert.That(_calls, Does.Not.Contain("Start"));
+        }
+
+        // ─── compat の identity（AC1） ───
+
+        [Test]
+        public void CompatibilityForAnotherIdentity_StopsBeforeSavingCollectingInstallingAndLaunching()
+        {
+            // file の一覧と digest は手元の指紋と一致し、identity だけが違う compat（別の Player の記録を写した folder）。
+            var ports = UnresolvedPorts();
+            ports.ReadPlayerCompatibility = _ => { _calls.Add("Compat"); return PlayerCompatibility.CreateRecord(OtherPlayerId, Inputs); };
+            ports.EnumerateUnsavedAssets = () => { _calls.Add("Enumerate"); return new[] { "Assets/x.asset" }; };
+            ports.OverlayPorts = _ => { _calls.Add("Overlay"); throw new InvalidOperationException("overlay must not be reached"); };
+            var result = PlayerOverlayLaunch.Run(ports);
+            Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.PlayerCompatibilityMismatch), result.Attempt.detail);
+            Assert.That(result.Attempt.startup, Is.EqualTo(nameof(PlayerOverlayStartup.NotStarted)));
+            StringAssert.Contains(PlayerId, result.Attempt.detail);
+            StringAssert.Contains(OtherPlayerId, result.Attempt.detail);
+            Assert.That(result.Process, Is.Null);
+            Assert.That(_calls, Is.EqualTo(new[] { "Locate", "Compat" }),
+                "保存の確認・保存・指紋の収集・base・install・上書き・起動のどれにも進まない");
+
+            // identity が一致する正常の経路（install を含む）で、compat は 1 回だけ、保存の確認より前に読む。
+            _calls.Clear();
+            var launched = PlayerOverlayLaunch.Run(UnresolvedPorts());
+            Assert.That(launched.Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched), launched.Attempt.detail);
+            Assert.That(_calls.Count(x => x == "Compat"), Is.EqualTo(1));
+            Assert.That(_calls.IndexOf("Compat"), Is.LessThan(_calls.IndexOf("SaveScenes")));
+        }
+
+        // ─── base の install（AC3・AC4・AC10） ───
+
+        [Test]
+        public void UnresolvedBase_InstallsOnceAfterTheInputCheck_ThenResolvesAgainAndLaunches()
+        {
+            var result = PlayerOverlayLaunch.Run(UnresolvedPorts());
+            Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched), result.Attempt.detail);
+            Assert.That(_calls, Is.EqualTo(new[]
+            {
+                "Locate", "Compat", "SaveScenes", "Collect", "Base", "Install", "Base", "Prepare", "Plan", "Reuse", "Build", "WriteRecord:digest-1", "BeforeStart", "Start", "Observe",
+            }));
+            Assert.That(_written!.baseInstall, Is.EqualTo("Installed"));
+
+            _calls.Clear();
+            var reused = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Succeeded(Install(existing: true))));
+            Assert.That(reused.Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched), reused.Attempt.detail);
+            Assert.That(reused.Attempt.baseInstall, Is.EqualTo("AlreadyInstalled"));
+
+            // 検証に落ちた base（未 install でない）も、Player 自身の transport から 1 回だけ install を試みる。
+            _calls.Clear();
+            var invalidFirst = Ports();
+            var calls = 0;
+            invalidFirst.ResolveBase = _ => { _calls.Add("Base"); return ++calls == 1 ? PlayerBaseResolution.Invalid("tampered") : PlayerBaseResolution.Resolved(Install()); };
+            Assert.That(PlayerOverlayLaunch.Run(invalidFirst).Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched));
+            Assert.That(_calls.Count(x => x == "Install"), Is.EqualTo(1));
+        }
+
+        [Test]
+        public void ResolvedBase_DoesNotInstall()
+        {
+            var ports = Ports();
+            ports.MainThreadInstallRunning = () => true; // install が要らなければ印は読まない（止めない）
+            var result = PlayerOverlayLaunch.Run(ports);
+            Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched), result.Attempt.detail);
+            Assert.That(_calls, Does.Not.Contain("Install"));
+            Assert.That(_calls.Count(x => x == "Base"), Is.EqualTo(1));
+            Assert.That(result.Attempt.baseInstall, Is.Empty);
+        }
+
+        [Test]
+        public void PlayerInputDiffers_StopsBeforeInstalling()
+        {
+            var ports = UnresolvedPorts();
+            ports.CollectPlayerInputs = () => { _calls.Add("Collect"); return new[] { new PlayerInputFileEntry("ProjectSettings/TagManager.asset", "changed"), Inputs[1] }; };
+            var result = PlayerOverlayLaunch.Run(ports);
+            Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.PlayerInputDiffers));
+            Assert.That(_calls, Does.Not.Contain("Install").And.Not.Contain("Start"));
+            Assert.That(result.Attempt.baseInstall, Is.Empty);
+        }
+
+        [Test]
+        public void InstallFailureCancelOrMissingTransport_StopsWithoutAProcess()
+        {
+            var failed = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Failed("IntegrityMismatch: Transport manifest digest mismatch.")));
+            Assert.That(failed.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseInstallFailed));
+            StringAssert.Contains("IntegrityMismatch: Transport manifest digest mismatch.", failed.Attempt.detail);
+            Assert.That(failed.Attempt.baseInstall, Is.Empty);
+
+            var cancelled = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Cancelled(null)));
+            Assert.That(cancelled.Outcome, Is.EqualTo(PlayerOverlayOutcome.Cancelled));
+            Assert.That(cancelled.Attempt.baseInstall, Is.Empty);
+
+            var missing = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.TransportMissing(TransportPath)));
+            Assert.That(missing.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseNotInstalled));
+            StringAssert.Contains(TransportPath, missing.Attempt.detail);
+            StringAssert.Contains("build the playable Player again", missing.Attempt.detail);
+            Assert.That(missing.Attempt.detail, Does.Not.Contain("Delivery"), "手で install する案内を出さない");
+
+            foreach (var result in new[] { failed, cancelled, missing })
+            {
+                Assert.That(result.Process, Is.Null);
+                Assert.That(result.Attempt.startup, Is.EqualTo(nameof(PlayerOverlayStartup.NotStarted)));
+            }
+            Assert.That(_calls, Does.Not.Contain("Start").And.Not.Contain("Prepare"));
+            Assert.That(_calls.Count(x => x == "Install"), Is.EqualTo(3));
+        }
+
+        [Test]
+        public void StillUnresolvedAfterInstall_StopsAsBaseInvalid_WithoutASecondInstall()
+        {
+            var still = PlayerBaseResolution.NotInstalled("The installed revision " + PlayerId + " has a different manifest digest from the Player's transport. Install " +
+                                                          TransportPath + " with the Content Delivery window.");
+            var result = PlayerOverlayLaunch.Run(UnresolvedPorts(second: still));
+            Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseInvalid));
+            StringAssert.Contains("has a different manifest digest", result.Attempt.detail, "2 回目の解決の理由");
+            Assert.That(result.Attempt.detail, Does.Not.Contain("Content Delivery window"));
+            Assert.That(_calls.Count(x => x == "Install"), Is.EqualTo(1));
+            Assert.That(_calls.Count(x => x == "Base"), Is.EqualTo(2));
+            Assert.That(_calls, Does.Not.Contain("Start"));
+            Assert.That(result.Process, Is.Null);
+        }
+
+        [Test]
+        public void LaunchUsesTheSecondResolution_NotTheInstallResult()
+        {
+            var installResult = Install(root: @"D:\install-result\" + PlayerId, existing: false);
+            var second = Install(root: @"D:\second-resolution\" + PlayerId);
+            var result = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Succeeded(installResult), PlayerBaseResolution.Resolved(second)));
+            Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched), result.Attempt.detail);
+            Assert.That(_launched!.Environment["SAMPLEGAME_CONTENT__INSTALLEDREVISIONPATH"], Is.EqualTo(second.RevisionRoot));
+        }
+
+        [Test]
+        public void MainThreadInstallRunning_StopsBeforeInstalling()
+        {
+            var ports = UnresolvedPorts();
+            ports.MainThreadInstallRunning = () => true;
+            var result = PlayerOverlayLaunch.Run(ports);
+            Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseInstallFailed));
+            StringAssert.Contains("Content Delivery window or a Verify Play operation", result.Attempt.detail);
+            Assert.That(_calls, Does.Not.Contain("Install").And.Not.Contain("Start"));
+            Assert.That(result.Process, Is.Null);
+        }
+
+        [Test]
+        public void CancelAfterASuccessfulInstall_StopsAsCancelled_AndRecordsTheInstall()
+        {
+            var result = PlayerOverlayLaunch.Run(UnresolvedPorts(PlayerBaseInstallResult.Cancelled(Install(existing: false))));
+            Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.Cancelled));
+            Assert.That(result.Attempt.baseInstall, Is.EqualTo("Installed"));
+            Assert.That(_calls.Count(x => x == "Base"), Is.EqualTo(1), "取消の後に解決し直して起動しない");
+            Assert.That(_calls, Does.Not.Contain("Start"));
+            Assert.That(result.Process, Is.Null);
+        }
+
+        [Test]
+        public void TrackedUnfinishedInstall_StopsTheEntryBeforeInstalling()
+        {
+            // 製品の印の port（数え手を読む）を使う。数え手に終わっていない操作を渡している間は install しない。
+            var gate = new TaskCompletionSource<bool>();
+            var tracked = MainThreadInstallTracker.Track(() => gate.Task);
+            try
+            {
+                var ports = UnresolvedPorts();
+                ports.MainThreadInstallRunning = PlayerOverlayLaunch.ProductPorts().MainThreadInstallRunning;
+                var result = PlayerOverlayLaunch.Run(ports);
+                Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.BaseInstallFailed));
+                Assert.That(_calls, Does.Not.Contain("Install").And.Not.Contain("Start"));
+            }
+            finally
+            {
+                gate.SetResult(true);
+            }
+            Assert.That(tracked.IsCompleted, Is.True);
         }
 
         [Test]

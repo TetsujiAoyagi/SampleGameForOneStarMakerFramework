@@ -25,9 +25,11 @@ namespace SampleGame.DependOnAll.Editor.Build
         private void OnEnable() => _settings = LoadSettings();
 
         /// <summary>窓の設定（cache root・disk budget）。検証 Play と From published directory も同じ設定を読む。</summary>
-        internal static Settings LoadSettings() =>
-            File.Exists(SettingsPath)
-                ? JsonUtility.FromJson<Settings>(File.ReadAllText(SettingsPath)) ?? new Settings()
+        internal static Settings LoadSettings() => LoadSettings(SettingsPath);
+
+        private static Settings LoadSettings(string path) =>
+            File.Exists(path)
+                ? JsonUtility.FromJson<Settings>(File.ReadAllText(path)) ?? new Settings()
                 : new Settings();
 
         private void OnDisable()
@@ -53,7 +55,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                 _settings.cacheRoot = EditorGUILayout.TextField("Cache root", _settings.cacheRoot);
                 _settings.representation = EditorGUILayout.TextField("Representation", _settings.representation);
                 _settings.budget = EditorGUILayout.LongField("Disk budget", _settings.budget);
-                if (GUILayout.Button("Prepare")) _ = Prepare();
+                // install の操作は継続が main thread で走るので、本体の寿命を数え手に渡す（窓を閉じて取り消しても、本体が終わるまで数える）。
+                if (GUILayout.Button("Prepare")) _ = MainThreadInstallTracker.Track(Prepare);
                 if (GUILayout.Button("Use For Next Play"))
                 {
                     try { UsePrepared(); }
@@ -67,7 +70,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                     EditorGUILayout.LabelField("From published directory", EditorStyles.boldLabel);
                     EditorGUILayout.HelpBox("Select the batch result file (last-result.json). It must come by a different route than the published directory "
                         + "(CI output or the sender), because it provides the expected manifest SHA-256.", MessageType.None);
-                    if (GUILayout.Button("Select batch result and Verify Play")) _ = ReceivePublished();
+                    if (GUILayout.Button("Select batch result and Verify Play")) _ = MainThreadInstallTracker.Track(ReceivePublished);
                 }
                 // 手入力の Prepare は空の cache root を拒否するまま。既定へ解決するのは標準の経路だけ。
                 EditorGUILayout.LabelField("Cache root used by Verify Play / From published directory",
@@ -184,10 +187,16 @@ namespace SampleGame.DependOnAll.Editor.Build
                 _settings.preparedRevision, _settings.preparedSet, _settings.representation);
         }
 
-        private void Save()
+        private void Save() => Save(SettingsPath, _settings, new ContentRetentionPorts());
+
+        /// <summary>窓の保存（test は設定の file と store の口を差し替える）。</summary>
+        internal static void Save(string settingsPath, Settings settings, ContentRetentionPorts ports)
         {
-            Directory.CreateDirectory(Path.GetDirectoryName(SettingsPath)!);
-            File.WriteAllText(SettingsPath, JsonUtility.ToJson(_settings, true));
+            var previous = LoadSettings(settingsPath);
+            Directory.CreateDirectory(Path.GetDirectoryName(settingsPath)!);
+            File.WriteAllText(settingsPath, JsonUtility.ToJson(settings, true));
+            // 予算の欄を変えた保存だけが cache root の予算の記録を書く（他の欄だけの保存は、別の checkout が書いた値を上書きしない）。
+            ContentRetentionHost.SaveBudget(ports, VerifyPlayLauncher.ResolveCacheRoot(settings.cacheRoot), previous.budget, settings.budget);
         }
 
         [Serializable]

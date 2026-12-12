@@ -70,6 +70,13 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public ContentPin? Pin { get; }
         /// <summary>この取得の install が追い出さない revision（同じ contentSet）。空なら今までどおり、今回の対象だけを守る。</summary>
         public IReadOnlyList<string> ProtectedRevisions { get; }
+
+        /// <summary>
+        /// 取得の意図。<see cref="ContentAcquisitionIntent.Speculative"/>（単位の供給の先読みだけが渡す）なら、この取得の install の容量の確保は
+        /// installed の content を 1 つも追い出さず、予算に収まらなければ何も消さずに失敗し（staging と tombstone の掃除は今どおり）、
+        /// 公開した entry は投機として記録される。既定は <see cref="ContentAcquisitionIntent.Demand"/>（要求の取得。着いた entry は利用済みになる）。
+        /// </summary>
+        internal ContentAcquisitionIntent Intent { get; set; } = ContentAcquisitionIntent.Demand;
     }
 
     /// <summary>取得の終わり方。取得の成否だけで、Play が使う revision は呼び手（host）が別に確かめる。</summary>
@@ -141,13 +148,60 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public bool ReadManifest { get; }
     }
 
+    /// <summary>
+    /// 取得の結果と、取得が検証した entry の読みの lease の保持（<see cref="ContentAcquisition.AcquireHeldAsync"/>・
+    /// <see cref="ContentUnitAcquisition.AcquireHeldAsync"/>）。保持の間、どの process の追い出し・隔離・<see cref="ContentCacheStore.Clear"/> も
+    /// その entry を消さない。成功でない結果は何も持たない。
+    /// <para>
+    /// 返却の責任は呼び手にある: host は取得の結果を使い終えた時（選択の根の宣言の呼び出しが返った後、その状態に依らず）に
+    /// <see cref="Dispose"/> する。宣言まで運ぶ間に取消・例外・停止で終わる経路でも返す。<see cref="Dispose"/> は何度呼んでもよく、
+    /// どの thread から呼んでもよい。
+    /// </para>
+    /// </summary>
+    public sealed class ContentHeld<T> : IDisposable where T : class
+    {
+        private IReadOnlyList<IDisposable>? _leases;
+
+        internal ContentHeld(T result, IReadOnlyList<IDisposable> leases)
+        {
+            Result = result ?? throw new ArgumentNullException(nameof(result));
+            _leases = leases ?? throw new ArgumentNullException(nameof(leases));
+        }
+
+        public T Result { get; }
+
+        /// <summary>まだ返していない lease を持つか。</summary>
+        public bool IsHolding => System.Threading.Volatile.Read(ref _leases) is { Count: > 0 };
+
+        /// <summary>lease を別の持ち主へ移す（以後この保持の Dispose は返さない）。</summary>
+        internal IReadOnlyList<IDisposable> TakeLeases()
+            => System.Threading.Interlocked.Exchange(ref _leases, null) ?? Array.Empty<IDisposable>();
+
+        public void Dispose()
+        {
+            var leases = System.Threading.Interlocked.Exchange(ref _leases, null);
+            if (leases == null) return;
+            Exception? failure = null;
+            for (var i = leases.Count - 1; i >= 0; i--)
+            {
+                try { leases[i].Dispose(); }
+                catch (Exception ex) { failure ??= ex; }
+            }
+            if (failure != null) throw failure;
+        }
+    }
+
     public sealed class ContentAcquisitionResult
     {
         internal ContentAcquisitionResult(ContentAcquisitionState state, string reason, ContentInstallResult? install, string? revision,
             string? manifestSha256, string? targetOriginId, string? bytesOriginId, ContentDigestAuthority? authority,
             IReadOnlyList<ContentAcquisitionAttempt> attempts, IReadOnlyList<string> removedInstalls, IReadOnlyList<string> diagnostics,
-            string? indexSha256 = null)
+            string? indexSha256 = null, bool repaired = false, IReadOnlyList<ContentCapacityHolder>? capacityHolders = null,
+            ContentUsageRecordOutcome usageRecord = ContentUsageRecordOutcome.None)
         {
+            CapacityHolders = capacityHolders ?? Array.Empty<ContentCapacityHolder>();
+            UsageRecord = usageRecord;
+            Repaired = repaired;
             IndexSha256 = indexSha256;
             State = state;
             Reason = reason;
@@ -183,7 +237,22 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// cache の transaction の外で読んだ観測の差で、他の操作の削除も入りうる（原因の帰属ではない）。
         /// </summary>
         public IReadOnlyList<string> RemovedInstalls { get; }
-        /// <summary>結果を変えない診断（片付けに失敗した staging の path、観測できなかった事実）。</summary>
+        /// <summary>結果を変えない診断（片付けに失敗した staging の path、観測できなかった事実、隔離した壊れた entry）。</summary>
         public IReadOnlyList<string> Diagnostics { get; }
+        /// <summary>
+        /// この呼び出しが、対象の revision の確定した破損の entry を隔離してから取り直した（<see cref="Diagnostics"/> に隔離の 1 行がある）。
+        /// 登録はこの値を再検証の代わりにしない（予約の中で再検証する）。
+        /// </summary>
+        public bool Repaired { get; }
+        /// <summary>
+        /// 容量が足りずに失敗した時（cache の失敗が <see cref="ContentDeliveryFailureCode.BudgetUnsatisfied"/>）、容量を持っている entry と残る理由
+        /// （根・今回の対象と保護・消せなかった物）。それ以外は空。
+        /// </summary>
+        public IReadOnlyList<ContentCapacityHolder> CapacityHolders { get; }
+        /// <summary>
+        /// 取得が着いた entry の利用の記録の成否。<see cref="ContentUsageRecordOutcome.Failed"/> の時も取得の結果は変えない
+        /// （その entry は古い分類のまま、根が在っても投機なら守られない。次に要求の取得が着いた時にもう一度書く）。
+        /// </summary>
+        internal ContentUsageRecordOutcome UsageRecord { get; }
     }
 }

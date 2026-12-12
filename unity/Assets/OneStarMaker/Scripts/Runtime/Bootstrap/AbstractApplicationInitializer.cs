@@ -478,6 +478,16 @@ namespace OneStarMaker.Runtime
 
                 if (snapshotPlan.RequestsSnapshotScenes)
                 {
+                    // 単位の session では、複製の Scene の単位を複製の load より前に供給で揃え、完了を待ってから取り込む（並行に起こさない）。
+                    // 複製の load は loader の準備を通らず、Scene の付随 asset の読みは単位の登録を前提にするため。load の前なので失敗しても片付ける複製は無い。
+                    if (_contentDirectorySession?.VerifiedUnits != null)
+                    {
+                        progress.Stage = "ensure-snapshot-units";
+                        var snapshotIdentities = snapshotPlan.Requested.Select(x => x.Identity).ToArray();
+                        var ensuredUnits = await ContentUnitStartup.EnsureSnapshotUnitsAsync(_contentDirectorySession, snapshotIdentities, sceneVariant, ct);
+                        Debug.Log(ContentUnitStartup.FormatSnapshotUnits(_contentDirectorySession, snapshotIdentities, sceneVariant, ensuredUnits));
+                    }
+
                     // 宣言の複製を全て物理的に load して照合する。封じは IAssetManagement の Addressables の取得経路だけが対象で、
                     // この段は IAssetManagement を通らず、Scene の台帳にも触らない（lifecycle に入れるのは次の段の明示の要求だけ）。
                     progress.Stage = "intake-editor-snapshots";
@@ -507,6 +517,10 @@ namespace OneStarMaker.Runtime
                     {
                         case PlayerFirstSceneRoute.Editor:
                             await LoadEditorFirstSceneAsync(progress, ct);
+                            // 単位の列の session だけ、初回 Scene の後に起動に要らなかった単位を cache へ先読みする（登録はしない）。
+                            // 初回 Scene の load の後なので、先読みの取得の I/O は起動の段と競わない。StartPrefetch は投げない。
+                            if (_contentDirectorySession?.VerifiedUnits != null)
+                                ContentUnitStartup.StartPrefetch(_contentDirectorySession);
                             break;
                         case PlayerFirstSceneRoute.Smoke:
                             await RunPlayerContentSmokeAsync(progress, ct);
@@ -846,10 +860,16 @@ namespace OneStarMaker.Runtime
                 // 単位に分けた revision: bootstrap の組を登録して install し、供給を付ける。失敗の時の後片付けは Install が持つ。
                 if (_assetManagement is not AssetManagement.AssetManagement unitAssets)
                     throw new InvalidOperationException("The configured asset manager cannot install a content directory session.");
-                var unitSession = await ContentUnitStartup.Install(configuration.Units, ContentDirectoryTarget, unitAssets);
+                // 上書きを重ねる時は、bootstrap の組を install した直後に session を持つ（上書きの前に起動の組の残りを供給で待つ間の
+                // Play 停止・起動の失敗を、今の後始末の経路がこの session で止めて解除する）。順は Install が持つ。
+                var unitSession = await ContentUnitStartup.Install(configuration.Units, ContentDirectoryTarget, unitAssets,
+                    installed => _contentDirectorySession = installed, _cts?.Token ?? CancellationToken.None);
                 _contentDirectorySession = unitSession;
                 WarnOnDeclarationMismatch(unitSession.Declaration, configuration.Representation);
                 Debug.Log(ContentUnitStartup.FormatRegistered(unitSession));
+                var unitOverlay = configuration.Units.Overlay;
+                if (unitOverlay != null)
+                    Debug.Log(ContentOverlayStartup.FormatRegistered(unitOverlay.Identity, configuration.Units.Revision, unitOverlay.Path));
                 return;
             }
             // 上書きの決定がある時だけ 2 層で登録する。その例外は握らず起動の失敗にし、base だけの登録へやり直さない。
@@ -958,8 +978,10 @@ namespace OneStarMaker.Runtime
             if (route == null) throw new ArgumentNullException(nameof(route));
             var provider = (IContentProvider?)route.UnitsProvider ?? route.Provider;
             var identity = route.UnitsProvider != null ? route.UnitsProvider.Identity : route.Provider.Identity;
+            // 単位の route に上書きの層があれば、上書きの供給元の id も書く（Provider は単位の route で投げるので読まない）。
+            var overlay = route.UnitsProvider != null && route.OverlayProvider != null ? " overlayProvider=" + route.OverlayProvider.Id : string.Empty;
             return $"[AppInit] Content resolution: wired=true provider={provider.Id} contentSet={identity.ContentSet} " +
-                   $"revision={identity.Revision} target={identity.Target} manifestSha256={identity.Digest}";
+                   $"revision={identity.Revision} target={identity.Target} manifestSha256={identity.Digest}{overlay}";
         }
 
 #if UNITY_EDITOR
@@ -1262,7 +1284,13 @@ namespace OneStarMaker.Runtime
             // 上書きの key は、addressables と決めて config を返さない分岐と Player の分岐より前に見る（key を残したまま base だけ・
             // addressables で始めない）。重ねられる設定は検証済みの base の分岐（Editor）と遊べる Player の分岐にだけ渡る。
             // Player の種類は検証済みの baked から読む（重ねた後の config の値で smoke を playable に見せかけさせない）。
-            var overlay = ContentOverlayStartup.Decide(
+            // 単位に分けた revision の key も、addressables の早い return と Player の分岐より前に見る（明示の単位の key を黙って捨てない。
+            // Player の起動は単位の key を拒む）。判定は config をそのまま渡し、key の名前と排他の規則（単位の base に重ねる上書きの key の組を含む）は
+            // ContentUnitStartup が持つ。単位の判定が None でない時は上書きの判定を呼ばない（目的 build の上書きの規則は installed の pair を要する）。
+            var units = ContentUnitStartup.Decide(config, Application.isEditor && Application.isPlaying, UseRequiredPlayerFileConfiguration);
+            if (units.Kind == ContentUnitStartupKind.Rejected)
+                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration, units.Reason);
+            var overlay = units.Kind != ContentUnitStartupKind.None ? ContentOverlayStartupDecision.None : ContentOverlayStartup.Decide(
                 config.ContainsKey(ContentOverlayStartup.OverlayPathKey), config.GetString(ContentOverlayStartup.OverlayPathKey, string.Empty),
                 config.ContainsKey(ContentOverlayStartup.OverlayIdentityKey), config.GetString(ContentOverlayStartup.OverlayIdentityKey, string.Empty),
                 config.ContainsKey(ContentOverlayStartup.OverlayDigestKey), config.GetString(ContentOverlayStartup.OverlayDigestKey, string.Empty),
@@ -1270,11 +1298,6 @@ namespace OneStarMaker.Runtime
                 installedRoot.Length > 0 && installedDigest.Length > 0);
             if (overlay.Kind == ContentOverlayStartupKind.Rejected)
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration, overlay.Reason);
-            // 単位に分けた revision の key も、addressables の早い return と Player の分岐より前に見る（明示の単位の key を黙って捨てない。
-            // Player の起動は単位の key を拒む）。判定は config をそのまま渡し、key の名前と排他の規則は ContentUnitStartup が持つ。
-            var units = ContentUnitStartup.Decide(config, Application.isEditor && Application.isPlaying, UseRequiredPlayerFileConfiguration);
-            if (units.Kind == ContentUnitStartupKind.Rejected)
-                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration, units.Reason);
             if (units.Kind == ContentUnitStartupKind.Units)
             {
                 var settings = units.Settings!;

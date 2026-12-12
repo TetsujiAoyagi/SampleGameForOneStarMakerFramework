@@ -24,9 +24,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             {
                 // InstallResult の固定 digest/identity を authority として再検証する。
                 // 任意 path の manifest を自己承認させず、診断中の削除とも read lease で排他する。
-                var verified = InstalledRevisionVerifier.Verify(installed.RevisionRoot,
-                    installed.ManifestSha256, installed.ContentSet, installed.Revision, installed.Target);
-                var manifest = InstalledRevisionVerifier.ReadValidatedManifestInsideLease(verified);
+                // 検証と manifest を同じ lease の 1 回の全 hash で得る（検証の後に manifest のためにもう 1 回全 hash しない）。
+                var manifest = InstalledRevisionVerifier.VerifyWithManifest(installed.RevisionRoot,
+                    installed.ManifestSha256, installed.ContentSet, installed.Revision, installed.Target).Manifest;
                 return Inspect(projectRoot, manifest.SourceFiles);
             }
             catch (ContentDeliveryException) { throw; }

@@ -253,7 +253,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
         }
 
         // driver の checkout の commit（record の間の照合に使う）。
-        private static string Head()
+        internal static string Head()
         {
             try
             {

@@ -76,14 +76,17 @@ namespace SampleGame.DependOnAll.Editor.Build
             }
             catch (Exception ex) when (ex is ContentDeliveryException or ArgumentException)
             {
-                return new PlayEntryCandidateSelection(null, "The content cache cannot be read: " + ex.Message, Array.Empty<string>());
+                // pin がある時は、どの pin を探していたかを先に示す（cache が読めない理由だけでは利用者が pin を辿れない）。
+                return new PlayEntryCandidateSelection(null, (pinned == null ? string.Empty : pinned.Describe() + " ")
+                    + "The content cache cannot be read: " + ex.Message, Array.Empty<string>());
             }
 
             var problems = new List<string>();
             var setRoot = Path.GetFullPath(Path.Combine(cacheRoot, "installed", declaration.Name)) + Path.DirectorySeparatorChar;
-            problems.AddRange(snapshot.CorruptPaths
-                .Where(path => Path.GetFullPath(path).StartsWith(setRoot, StringComparison.OrdinalIgnoreCase))
-                .Select(path => "Corrupt receipt: " + path));
+            bool InSet(string path) => Path.GetFullPath(path).StartsWith(setRoot, StringComparison.OrdinalIgnoreCase);
+            problems.AddRange(snapshot.CorruptPaths.Where(InSet).Select(path => "Corrupt receipt: " + path));
+            problems.AddRange(snapshot.UnverifiedPaths.Where(InSet).Select(path => "Unreadable receipt: " + path));
+            problems.AddRange(snapshot.ForeignPaths.Where(InSet).Select(path => "Receipt from another OSM version: " + path));
 
             // 目的 build の install だけ（単位の install は 1 つの単位で、目的 build として並べない）。
             var matching = snapshot.Entries

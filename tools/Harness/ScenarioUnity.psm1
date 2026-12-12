@@ -22,20 +22,23 @@ function Invoke-ScenarioTestRunner {
     # 基盤が持つのは子の pwsh の handle だけで、その下の Unity の handle は持たない。子の終了は Unity の
     # 終了を示さないので、終了の確認は次の全てが揃った時だけにする:
     #   子の handle の signal、marker がある、marker の指す step が今回の物（path が OutputRoot の下、
-    #   projectPath がその checkout の project、filter が今回渡した値）、step の process.exitCode が整数か、
-    #   Unity を起動しなかった step（kind が preflight）。
+    #   projectPath がその checkout の project、filter が今回渡した値、withGraphics が今回の switch と同じ）、step の
+    #   process.exitCode が整数か、Unity を起動しなかった step（kind が preflight）。preflight の step は withGraphics を
+    #   持たない（Unity を起動する前に止まり、graphics の有無が意味を持たない）ので、その欄だけは照合しない。
     param(
         [Parameter(Mandatory)] [scriptblock]$Start,
         [Parameter(Mandatory)] [string]$CheckoutRoot,
         [Parameter(Mandatory)] [string]$OutputRoot,
         [string]$Filter = '',
         [hashtable]$Environment = @{},
+        [switch]$WithGraphics,
         [string]$PwshPath = ([Environment]::ProcessPath)
     )
     $root = [IO.Path]::GetFullPath($CheckoutRoot).TrimEnd('\', '/')
     $project = Join-Path $root 'unity'
     $arguments = @('-NoLogo', '-NoProfile', '-File', (Join-Path $root 'tools/run-tests.ps1'), '-OutputRoot', $OutputRoot)
     if ($Filter) { $arguments += @('-Filter', $Filter) }
+    if ($WithGraphics) { $arguments += @('-WithGraphics') }
     $handle = & $Start $PwshPath ([string[]]$arguments) $root @{ Environment=$Environment; RedirectOutput=$true }
     $wait = Wait-UnityProcess -Handle $handle
     $output = [string]$handle.ReadOutput()
@@ -53,14 +56,15 @@ function Invoke-ScenarioTestRunner {
     if ($step.Contains('status')) { $result.Status = [string]$step.status }
     $projectMatches = $step.Contains('projectPath') -and ([IO.Path]::GetFullPath([string]$step.projectPath).TrimEnd('\', '/') -ieq $project)
     $filterMatches = $step.Contains('filter') -and ([string]$step.filter -ceq $Filter)
-    $result.StepIsCurrent = (Test-ScenarioUnder $OutputRoot $result.StepPath) -and $projectMatches -and $filterMatches
+    $preflight = $step.Contains('kind') -and [string]$step.kind -ceq 'preflight'
+    $graphicsMatches = if ($step.Contains('withGraphics')) { $step.withGraphics -is [bool] -and $step.withGraphics -eq [bool]$WithGraphics } else { $preflight }
+    $result.StepIsCurrent = (Test-ScenarioUnder $OutputRoot $result.StepPath) -and $projectMatches -and $filterMatches -and $graphicsMatches
     if (-not $result.StepIsCurrent) { $result.Failure.Add("marker の指す step が今回の物ではありません: $($result.StepPath)"); return [pscustomobject]$result }
     if ($step.Contains('counts') -and $step.counts -is [Collections.IDictionary] -and $step.counts.Contains('total')) { $result.Total = $step.counts.total }
     $exitCode = $null
     if ($step.Contains('process') -and $step.process -is [Collections.IDictionary] -and $step.process.Contains('exitCode')) { $exitCode = $step.process.exitCode }
     $isInteger = $exitCode -is [int] -or $exitCode -is [long]
     if ($isInteger) { $result.UnityExitCode = [long]$exitCode }
-    $preflight = $step.Contains('kind') -and [string]$step.kind -ceq 'preflight'
     $result.TerminationConfirmed = $wait.Signaled -and ($isInteger -or $preflight)
     if (-not $result.TerminationConfirmed) { $result.Failure.Add('Unity の終了コードが step にありません（起動できなかったか、待ちに失敗した）') }
     return [pscustomobject]$result

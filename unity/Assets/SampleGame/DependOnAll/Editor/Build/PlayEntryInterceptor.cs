@@ -4,8 +4,10 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using OneStarMaker.Editor.Build.Content;
 using OneStarMaker.Editor.PlaySnapshot;
 using OneStarMaker.Foundation.Config;
+using OneStarMaker.Runtime.BuildContent.Distribution;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.SceneSystem;
 using UnityEditor;
@@ -44,7 +46,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             // 利用者の新しい入力は無い）。port の Action の形は変えない。
             PrepareSnapshot = () => PlaySnapshotSession.Prepare(ReadSceneResourceMapNames().Contains),
             ReleaseSnapshot = PlaySnapshotSession.Release,
-            CloseObservation = PlayEntryRecord.StopObserving,
+            CloseObservation = () => PlayEntryRecord.StopObserving(),
             EnumerateUnsavedAssets = EnumerateUnsavedAssets,
             ConfirmSaveAssets = ConfirmSaveAssets,
             DiscardSaveAssetsResponse = () => SessionState.EraseString(SaveAssetsResponseKey),
@@ -163,14 +165,30 @@ namespace SampleGame.DependOnAll.Editor.Build
             return EditorUtility.DisplayDialog("Play with local edits", message, "Save and continue", "Cancel");
         }
 
-        /// <summary>上書きの段の実物。base は候補の検証した install、他の供給元は今準備した複製のうち map にある Scene。</summary>
+        /// <summary>
+        /// 上書きの段の実物。base は候補の検証した install（目的 build）か、単位の候補の revision（索引の digest で同一性を決める）。
+        /// 他の供給元は今準備した複製のうち map にある Scene。
+        /// </summary>
         private static PlayEntryOverlayResult RunOverlay(PlayEntryFacts facts)
         {
-            var install = facts.Candidate?.Install
-                          ?? throw new InvalidOperationException("The verified installed revision has no install result for the overlay plan.");
+            var candidate = facts.Candidate ?? throw new InvalidOperationException("The overlay plan needs a verified candidate.");
+            var declaration = SampleGameBuildPurposes.Find(facts.RunPurpose);
             var supplied = PlayEntryOverlay.SuppliedSceneKeys(PlaySnapshotSession.Declaration.Select(x => x.Identity), ReadSceneResourceMapNames());
-            var ports = SampleGameContentBuild.OverlayPorts(SampleGameBuildPurposes.Find(facts.RunPurpose), install, supplied,
-                SampleGameContentBuild.OverlayContentSetOf(SampleGameBuildPurposes.Find(facts.RunPurpose)), () => EditorApplication.timeSinceStartup);
+            var overlayContentSet = SampleGameContentBuild.OverlayContentSetOf(declaration);
+            PlayEntryOverlayPorts ports;
+            if (candidate.Form == ContentRevisionForm.Units)
+            {
+                // 単位の候補を選んだのと同じ設定の関数で cache root を読む（入口と launcher で 2 つに読まない）。
+                var unitBase = new ContentUnitOverlayBase(ContentAcquireLauncher.LoadSettings().CacheRoot, declaration.Name, VerifyPlayLauncher.Target,
+                    candidate.Revision, candidate.IndexSha256);
+                ports = SampleGameContentBuild.OverlayPorts(declaration, unitBase, supplied, overlayContentSet, () => EditorApplication.timeSinceStartup);
+            }
+            else
+            {
+                var install = candidate.Install
+                              ?? throw new InvalidOperationException("The verified installed revision has no install result for the overlay plan.");
+                ports = SampleGameContentBuild.OverlayPorts(declaration, install, supplied, overlayContentSet, () => EditorApplication.timeSinceStartup);
+            }
             return PlayEntryOverlay.Run(ports);
         }
 
@@ -194,7 +212,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                     // 複製の解除は PlaySnapshotSession が同じ通知で行う。購読の順序に依らないよう、ここでも呼ぶ（何度呼んでも同じ）。
                     PlaySnapshotSession.Release();
                     PlayEntryRecord.MarkCopiesRemoved(PlaySnapshotSession.HasNoCopiesOnDisk);
-                    PlayEntryRecord.StopObserving();
+                    // 起動の根は観測が EnteredPlay のまま閉じた時だけ書く（MarkEnteredPlay の時点では観測の窓の中の失敗がまだ分からない）。
+                    ContentRetentionHost.MarkLaunched(PlayEntryRecord.StopObserving());
                     // 取り込みと由来、複製の残りは Play の後でないと揃わないので、snapshot の Play は終わった時にもう 1 行出す。
                     if (PlayEntryRecord.Load() is { policy: { snapshot: { Length: > 0 } } } finished)
                         Debug.Log(PlayEntryRecord.FormatConsoleLine(finished));
@@ -310,13 +329,17 @@ namespace SampleGame.DependOnAll.Editor.Build
                 var cacheRoot = acquireSettings.CacheRoot;
                 // 取得で選んだ base の記録（無ければ今の並び。読めなくても例外を漏らさず Warning になる）と、checkout の pin（あれば pin の組
                 // だけが候補。読めない pin は例外を漏らさず候補なしの理由になる）。
-                var selection = SelectUnlessAcquiring(ContentAcquireLauncher.IsRunning, () => PlayEntryCandidates.Select(cacheRoot, declaration,
-                    VerifyPlayLauncher.Target, SampleGameBuildPurposes.FirstSceneOf,
-                    ContentBaseSelection.Read(ContentBaseSelection.DefaultPath, cacheRoot, declaration.Name, VerifyPlayLauncher.Target),
-                    ContentPinFile.Read(ContentPinFile.DefaultPath, declaration.Name, VerifyPlayLauncher.Target), acquireSettings));
+                var baseSelection = ContentBaseSelection.Read(ContentBaseSelection.DefaultPath, cacheRoot, declaration.Name, VerifyPlayLauncher.Target);
+                var pin = ContentPinFile.Read(ContentPinFile.DefaultPath, declaration.Name, VerifyPlayLauncher.Target);
+                var running = ContentAcquireLauncher.IsRunning;
+                // 選択の評価のたびに、この checkout の選択の根を宣言する（選択そのものは根を読まない）。取得の間は取得が終わりに宣言する。
+                var retention = running ? null : ContentRetentionHost.DeclareSelection(
+                    new ContentRetentionHost.Inputs(cacheRoot, declaration.Name, pin, baseSelection, acquireSettings.DiskBudgetBytes));
+                var selection = SelectUnlessAcquiring(running, () => PlayEntryCandidates.Select(cacheRoot, declaration,
+                    VerifyPlayLauncher.Target, SampleGameBuildPurposes.FirstSceneOf, baseSelection, pin, acquireSettings));
                 facts.Candidate = selection.Candidate;
                 facts.CandidateFailure = selection.Failure;
-                facts.CandidateWarnings = selection.Warnings;
+                facts.CandidateWarnings = retention == null ? selection.Warnings : selection.Warnings.Concat(retention.Warnings).ToArray();
             }
             return facts;
         }

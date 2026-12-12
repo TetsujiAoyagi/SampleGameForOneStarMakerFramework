@@ -28,6 +28,35 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
 
         private static string[] Outcomes(ContentAcquisitionResult result) => result.Attempts.Select(x => x.Stage + ":" + x.Outcome).ToArray();
 
+        // HANDOFF S4-3c-4 の AC3 (e): manifest の先読みの hash を native の層で失敗させると、公開の取得は例外ではなく ArrivalFailure を返し、
+        // 次の取得元へ進まず、何も公開せず、attempt に先読みの失敗が残り、stream と取得口が閉じる。
+        [Test]
+        public async Task PreReadHashFailure_EndsAsArrivalFailure()
+        {
+            var faults = new NativeFaults(ContentSha256Tests.RequireNative());
+            var root1 = _fixture.OriginRoot(1);
+            OriginFixture.Publish(root1, "r1");
+            OriginFixture.WriteHead(root1, "r1");
+            var root2 = _fixture.OriginRoot(2);
+            OriginFixture.Publish(root2, "r1");
+            OriginFixture.WriteHead(root2, "r1");
+            var first = new CloseOrderOrigin(ContentOrigins.Directory("o1", root1));
+            var second = new WrappedOrigin("o2", ContentOrigins.Directory("o2", root2));
+            ContentAcquisitionResult result;
+            using (ContentSha256.OverrideNativeForTests(faults.Calls))
+            {
+                faults.Fail("append", x => x == ContentSha256Entry.Incremental);
+                result = await Acquire(first, second);
+            }
+
+            Assert.That(faults.Failures, Is.GreaterThan(0), "前提: 注入が効いた");
+            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.ArrivalFailure), result.Reason);
+            Assert.That(Outcomes(result), Does.Contain("Fetch:" + nameof(ContentPreReadOutcome.HashUnavailable)));
+            Assert.That(second.OpenArtifactsCalls, Is.Zero, "次の取得元へ進まない");
+            Assert.That(_fixture.Installed(), Is.Empty, "何も公開しない");
+            Assert.That(first.Events, Is.EqualTo(new[] { "source-open", "stream-open:transport.json", "stream-close:transport.json", "source-close" }));
+        }
+
         [Test]
         public async Task NotInstalled_IsAcquiredAndRecorded([Values] OriginKind kind)
         {
@@ -209,22 +238,24 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         }
 
         [Test]
-        public async Task CorruptKnownGood_IsTheCacheSideAndOtherOriginsAreNotTried([Values] OriginKind kind)
+        public async Task CorruptRoots_IsSweptAndTheTargetIsAcquired([Values] OriginKind kind)
         {
-            // 不合格例: 壊れた known-good.json の InvalidManifest を、全ての取得元で数えて「整合性の失敗」で終わる。
+            // 壊れた roots.json は保護の意思を表さない確定した破損で、片付けの (5) が消して取得を止めない（S4-3c-2 の AC1、S4-3c-3 の AC9 (a)）。
+            // 不合格例: 壊れた roots.json の InvalidManifest を、全ての取得元で数えて「整合性の失敗」で終わる。
             var first = _fixture.OriginRoot(1);
             var second = _fixture.OriginRoot(2);
             OriginFixture.Publish(first, "r1");
             OriginFixture.WriteHead(first, "r1");
             OriginFixture.Publish(second, "r1");
             Directory.CreateDirectory(Path.Combine(_fixture.CacheRoot, "control"));
-            File.WriteAllText(Path.Combine(_fixture.CacheRoot, "control", "known-good.json"), "{ broken");
+            File.WriteAllText(Path.Combine(_fixture.CacheRoot, "control", "roots.json"), "{ broken");
 
             var result = await Acquire(OriginFixture.Create(kind, "o1", first), OriginFixture.Create(kind, "o2", second));
 
-            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.ArrivalFailure), result.Reason);
-            Assert.That(Outcomes(result), Is.EqualTo(new[] { "Target:Target", "Fetch:ArrivalFailure" }));
-            Assert.That(_fixture.Installed(), Is.Empty);
+            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.Acquired), result.Reason);
+            Assert.That(Outcomes(result), Is.EqualTo(new[] { "Target:Target", "Fetch:Installed" }));
+            Assert.That(_fixture.Installed(), Is.EqualTo(new[] { "set/r1" }));
+            Assert.That(File.Exists(Path.Combine(_fixture.CacheRoot, "control", "roots.json")), Is.False);
         }
 
         [Test]
@@ -257,8 +288,10 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
 
             var result = await Acquire(OriginFixture.Create(kind, "o1", root));
 
-            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.ArrivalFailure), result.Reason);
-            StringAssert.Contains("cache side", result.Reason);
+            // 壊れた receipt は確定した破損で、同じ 1 回の取得の中で隔離して取り直す（S4-3c-2 の AC2）。
+            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.Acquired), result.Reason);
+            Assert.That(result.Repaired, Is.True);
+            Assert.That(result.Diagnostics, Has.Some.Contains("Quarantined"));
         }
 
         [Test]
@@ -269,6 +302,8 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             OriginFixture.WriteHead(root, "r1");
             var store = _fixture.Store();
             ContentAcquisitionResult result;
+            // 待ちの上限 0 で「待っても取れない」を即座に作る。
+            using (ContentCacheTestWaiting.NoWait())
             using (store.AcquireTransaction())
                 result = await ContentAcquisition.AcquireAsync(_fixture.Request(), new[] { OriginFixture.Accept(OriginFixture.Create(kind, "o1", root)) },
                     store, CancellationToken.None);

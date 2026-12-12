@@ -230,12 +230,12 @@ namespace OneStarMaker.Tests.Editor.Build
         [Test]
         public void SessionAndLayers_HaveNoMemberToRemoveALayer_AndAddOnlyThroughTheUnitAppendMembers()
         {
-            // 作った後に層を足す口は、単位の追加の口だけ（単位の追加の契約。base・上書き・path 指定の session には足せないことは
+            // 作った後に層を足す口は、単位の追加の口と、単位の列に最初の load の前に上書きを足す口だけ（単位の追加の契約。base・上書き・path 指定の session には足せないことは
             // 単位の追加の test が見る）。層を外す口は無い（外すのは終わりの解除だけ）。private の member も含めて見る。
             var allowed = new System.Collections.Generic.Dictionary<Type, string[]>
             {
-                [typeof(ContentDirectorySession)] = new[] { "AppendUnitsInSection", "AttachUnitSupply" },
-                [typeof(ContentDirectoryLayers)] = new[] { "AppendUnits" },
+                [typeof(ContentDirectorySession)] = new[] { "AppendOverlayInSection", "AppendUnitsInSection", "AttachUnitSupply" },
+                [typeof(ContentDirectoryLayers)] = new[] { "AppendOverlay", "AppendUnits" },
             };
             var flags = BindingFlags.Instance | BindingFlags.Static | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly;
             foreach (var pair in allowed)

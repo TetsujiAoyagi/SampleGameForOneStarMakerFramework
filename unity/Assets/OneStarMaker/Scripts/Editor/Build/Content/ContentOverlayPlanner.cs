@@ -25,6 +25,32 @@ namespace OneStarMaker.Editor.Build.Content
     /// 閉包が持たない依存（script、<c>Packages/</c>、import 時の依存）、削除（消した asset は未 checkout と区別できず source の欠けになる）、
     /// 記録の無い base で依存の file だけが欠けて Unity がその path を返さない root は、検出に現れない。
     /// </remarks>
+    /// <summary>
+    /// 単位に分けて publish した revision を上書きの base にする時の指定（<see cref="ContentOverlayPlanner.Plan(ContentUnitOverlayBase, BuildPlan, BuildMaterializationSnapshot, IEnumerable{string}, string, string, BuildPurposeDeclaration?, IReadOnlyList{BuildPurposeRequirement}?)"/>）。
+    /// 値は単位の候補（取得の記録）から写す。
+    /// </summary>
+    public sealed class ContentUnitOverlayBase
+    {
+        /// <param name="revision">revision（<c>.u.</c> の無い名前）。</param>
+        /// <param name="indexSha256">索引（<c>revision.json</c>）の SHA-256。</param>
+        public ContentUnitOverlayBase(string cacheRoot, string contentSet, string target, string revision, string indexSha256)
+        {
+            CacheRoot = string.IsNullOrWhiteSpace(cacheRoot) ? throw new ArgumentException("A cache root is required.", nameof(cacheRoot)) : cacheRoot;
+            ContentSet = ContentOriginQuery.RequireSegment(contentSet, nameof(contentSet));
+            Target = ContentOriginQuery.RequireSegment(target, nameof(target));
+            Revision = ContentOriginQuery.RequireSegment(revision, nameof(revision));
+            if (ContentRevisionIndex.IsUnitIdentity(revision)) throw new ArgumentException("The revision must not be a unit identity.", nameof(revision));
+            IndexSha256 = ContentManifestValidation.Hash(indexSha256) ? indexSha256
+                : throw new ArgumentException("The index digest must be 64 lowercase hex characters.", nameof(indexSha256));
+        }
+
+        public string CacheRoot { get; }
+        public string ContentSet { get; }
+        public string Target { get; }
+        public string Revision { get; }
+        public string IndexSha256 { get; }
+    }
+
     public static class ContentOverlayPlanner
     {
         private const string SceneKind = "Scene";
@@ -71,7 +97,57 @@ namespace OneStarMaker.Editor.Build.Content
             var manifest = ReadBase(manifestBytes, digest, contentSet, revision, target);
             var baseIdentity = new ContentOverlayBaseIdentity(contentSet, revision, target, digest,
                 string.IsNullOrEmpty(manifest.declaration?.name) ? null : manifest.declaration!.name);
-            var record = ContentSourceClosureRecord.Read(manifest);
+            return Core(manifest, ContentSourceClosureRecord.Read(manifest), baseIdentity, input, local);
+        }
+
+        /// <summary>
+        /// 単位に分けて publish した revision を base にした計画。cache の索引の写しと、全ての単位の記録（取得の操作が置いた写しか
+        /// installed の <c>transport.json</c>）の和を 1 つの base の記録として、目的 build の計画と同じ規則で分類する。
+        /// 結果の <see cref="ContentOverlayPlan.RequiredBaseUnits"/> に、上書きより先に登録する単位（起動の組）を持たせる。
+        /// </summary>
+        /// <remarks>
+        /// base の identity は（contentSet、revision（<c>.u.</c> の無い名前）、target、索引の digest、宣言の名前）で、上書きの build はこの値を
+        /// root の記録に書き、登録は単位の session の値と照合する。目的 build の base の記録を持つ上書きとは digest の欄で区別される。
+        /// </remarks>
+        /// <exception cref="InvalidOperationException">
+        /// 索引の写しが無い・索引の digest と違う・contentSet・revision・target が違う。記録の無い単位がある（理由に単位の名前。取得のやり直しで回復する）。
+        /// </exception>
+        public static ContentOverlayPlan Plan(ContentUnitOverlayBase unitBase, BuildPlan plan, BuildMaterializationSnapshot snapshot,
+            IEnumerable<string> suppliedSceneKeys, string overlayContentSet, string artifactsRoot,
+            BuildPurposeDeclaration? declaration, IReadOnlyList<BuildPurposeRequirement>? requirements)
+        {
+            if (unitBase == null) throw new ArgumentNullException(nameof(unitBase));
+            var store = new ContentCacheStore(unitBase.CacheRoot);
+            byte[] indexBytes;
+            try { indexBytes = File.ReadAllBytes(store.RevisionIndexPath(unitBase.ContentSet, unitBase.Revision)); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException or ContentDeliveryException)
+            { throw new InvalidOperationException("The revision index copy of " + unitBase.Revision + " cannot be read: " + ex.Message, ex); }
+            var index = ContentRevisionIndex.Read(indexBytes, unitBase.IndexSha256);
+            if (!index.IsValid) throw new InvalidOperationException("The revision index copy is not usable (" + index.Failure + "): " + index.Detail);
+            if (!string.Equals(index.ContentSet, unitBase.ContentSet, StringComparison.Ordinal) || !string.Equals(index.Revision, unitBase.Revision, StringComparison.Ordinal)
+                || !string.Equals(index.Target, unitBase.Target, StringComparison.Ordinal))
+                throw new InvalidOperationException("The revision index identity does not match the unit base.");
+            IReadOnlyList<KeyValuePair<string, byte[]?>> records;
+            try { records = ContentUnitAcquisition.ReadUnitRecords(store, index); }
+            catch (ContentDeliveryException ex) { throw new InvalidOperationException("The unit records cannot be read: " + ex.Message, ex); }
+            return Plan(index, records, Input(plan, snapshot, suppliedSceneKeys, overlayContentSet, artifactsRoot, declaration, requirements),
+                new UnityContentOverlayLocalSource());
+        }
+
+        internal static ContentOverlayPlan Plan(ContentRevisionIndex index, IReadOnlyList<KeyValuePair<string, byte[]?>> records,
+            ContentOverlayPlanInput input, IContentOverlayLocalSource local)
+        {
+            var record = ContentUnitBaseRecord.Create(index, records);
+            var baseIdentity = new ContentOverlayBaseIdentity(index.ContentSet, index.Revision, index.Target, index.Sha256!, record.DeclarationName);
+            var result = Core(record.Manifest, record.Closure, baseIdentity, input, local);
+            var required = ContentUnitOverlayRequirement.Derive(record, result);
+            return required == null ? result : result.WithRequiredBaseUnits(required);
+        }
+
+        // manifest を照合し終えた後の芯。目的 build と単位の base で同じ分類・逆引き・再利用の key の規則を通す。
+        private static ContentOverlayPlan Core(ContentTransportManifest manifest, ContentSourceClosureReadResult record, ContentOverlayBaseIdentity baseIdentity,
+            ContentOverlayPlanInput input, IContentOverlayLocalSource local)
+        {
             var roots = LocalRoots(input, record);
             var detection = ContentOverlayEditDetection.Detect(manifest, record, roots, local);
             return Classify(input, baseIdentity, record, roots, detection, local);

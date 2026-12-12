@@ -26,6 +26,10 @@ namespace SampleGame.DependOnAll.Editor.Build
         OverlayChangedAfterBuild,
         Cancelled,
         EntryFailed,
+        /// <summary>Player の <c>player-compat.json</c> の <c>identity</c> が選んだ Player の identity と違う（別の Player の記録）。値の順を変えずに末尾へ足した。</summary>
+        PlayerCompatibilityMismatch,
+        /// <summary>Player 自身の base の install が失敗した、または同じ Editor の中で main thread を要する install が走っていて install しなかった。</summary>
+        BaseInstallFailed,
     }
 
     /// <summary>process を作った後の観測の状態（<c>startup</c>）。<see cref="Pending"/> から 1 回だけ書き換わる。</summary>
@@ -57,6 +61,11 @@ namespace SampleGame.DependOnAll.Editor.Build
         public string playerLogPath = "";
         /// <summary>起動の時刻（UTC の ticks の 10 進）。<c>TimedOut</c> の経過はここから数える。</summary>
         public string launchedUtcTicks = "";
+        /// <summary>
+        /// 入口が Player の base を install した時の結果の種類（<c>Installed</c> / <c>AlreadyInstalled</c>）。install しなかった・install が成功しなかった時は空。
+        /// 取消の前に install が成功していた取消（<c>outcome</c> が <c>Cancelled</c>）でも値を持つ。
+        /// </summary>
+        public string baseInstall = "";
 
         internal PlayerOverlayStartup Startup =>
             Enum.TryParse<PlayerOverlayStartup>(startup, out var value) ? value : PlayerOverlayStartup.NotStarted;

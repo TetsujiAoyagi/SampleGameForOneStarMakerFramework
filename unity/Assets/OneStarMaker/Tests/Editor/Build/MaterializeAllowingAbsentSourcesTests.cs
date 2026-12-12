@@ -209,6 +209,8 @@ namespace OneStarMaker.Tests.Editor.Build
             public string[] GetDependencies(string path) => _dependencies.TryGetValue(path, out var value) ? value : new[] { path };
             public bool FileExists(string path) => Files.Contains(path);
             public bool IsFolder(string path) => false;
+            public string AssetPathOf(UnityEngine.Object asset) => string.Empty;
+            public bool IsMainAsset(UnityEngine.Object asset) => false;
         }
     }
 }

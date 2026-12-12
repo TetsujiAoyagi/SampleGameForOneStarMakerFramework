@@ -2,14 +2,14 @@
 
 ## 0. 状態と権限
 - type: slice
-- status: A（A1 revised / A2・PR コメントを照合。A3 未承認、実装キューではない）
+- status: A（A1 revised / A2・PR コメントを照合。A3 未承認、実装キューではない）。**保留**（2026-12-12、owner。実装は未着手で、計画として残す）
 - branch: `codex/ui-accessibility-button-plan` / PR base: `develop`
 - implementation base commit: `6d804ca637cf42fb876e602c8ccc0656cfbd255d`
 - implementation head commit: 未実装
 - risk: high（公開 API、表示寿命、OS との接続）
 - owner: root（計画統合。実行・検証担当は A3 で別途合意）
 - created: 2026-10-06
-- expires: 2026-11-05 または置換 revision の成立時。期限時は owner が更新・廃止を判断する
+- expires: 2027-02-28 または置換 revision の成立時。期限時は owner が更新・廃止を判断する
 - harvest to: `unity/Assets/Docs/Architecture/06-ui.md`。実装後に実証した契約だけを移す
 - A2 固定入力: 公開 commit `e3e27c69c91890ee3c19f03c140942514c0d34ef`、tree `5fdd5f55b2722cc119a63a259785dc5b90bc0961`。同一 tree のローカル `547dd6b04912cddbaccae6abfa65dd791e67e350` を 2026-10-06 16:15:51 UTC に固定
 - A2 入力本文 SHA-256: `f9c291c90d44bc56d2607690fe5c7c32d1470ef707b9f30c9d928131031ccefe`。本改稿はレビュー後の統合案であり、A3 凍結 snapshot は未作成

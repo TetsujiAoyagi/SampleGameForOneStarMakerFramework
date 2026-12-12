@@ -126,13 +126,16 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal const string OverlayPathKey = OneStarMaker.Editor.ContentOverlay.ContentOverlayPlayConfig.OverlayPathKey;
         /// <summary>上書きの build の identity の config key（同上）。</summary>
         internal const string OverlayIdentityKey = OneStarMaker.Editor.ContentOverlay.ContentOverlayPlayConfig.OverlayIdentityKey;
+        /// <summary>単位の base に上書きを重ねる Play の、上書きの層より前に登録する単位の config key（同上）。</summary>
+        internal const string UnitOverlayBaseUnitsKey = OneStarMaker.Editor.ContentOverlay.ContentOverlayPlayConfig.UnitOverlayBaseUnitsKey;
 
         /// <summary>
-        /// 経路 Built + local edits が実効値を保証する config key（競合の検査に掛ける）。混成の経路の key に上書きの 2 key を足す。
-        /// 上書きを登録しない Play では上書きの key を置かないが、コマンドラインに値があると起動が重ねるので、置く時と同じく検査する。
+        /// 経路 Built + local edits が実効値を保証する config key（競合の検査に掛ける）。混成の経路の key に上書きの 2 key と、単位の base の
+        /// 上書きの起動の組の key を足す。上書きを登録しない Play では上書きの key を置かないが、コマンドラインに値があると起動が重ねるので、
+        /// 置く時と同じく検査する。
         /// </summary>
         internal static IReadOnlyList<string> LocalEditsPlayConfigKeys(IEnumerable<KeyValuePair<string, string>> runtimeDefaults) =>
-            SnapshotPlayConfigKeys(runtimeDefaults).Append(OverlayPathKey).Append(OverlayIdentityKey).ToArray();
+            SnapshotPlayConfigKeys(runtimeDefaults).Append(OverlayPathKey).Append(OverlayIdentityKey).Append(UnitOverlayBaseUnitsKey).ToArray();
 
         internal sealed class LaunchSettings
         {

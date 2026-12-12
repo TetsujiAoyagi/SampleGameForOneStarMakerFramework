@@ -82,7 +82,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 Form = ContentRevisionForm.Units, IndexSha256 = indexSha256, Source = source, BootstrapUnits = bootstrapUnits,
             };
 
-        /// <summary>revision の形。単位の候補は重ねる経路（Built + open scenes・Built + local edits）に載らない。</summary>
+        /// <summary>revision の形。単位の候補も重ねる経路（Built + open scenes・Built + local edits）に載る（上書きの段は単位の base で計画する）。</summary>
         internal ContentRevisionForm Form { get; private set; } = ContentRevisionForm.Whole;
         /// <summary>単位の候補の索引の digest（目的 build では空）。</summary>
         internal string IndexSha256 { get; private set; } = "";
@@ -278,12 +278,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                     (facts.CandidateFailure.Length == 0 ? "" : " " + facts.CandidateFailure),
                     Directory, recovery: PlayEntryRecovery.VerifyPlayBuild | PlayEntryRecovery.SwitchToSource);
 
-            // 単位の候補は重ねる経路に載せない（複製・保存・上書きの準備は Proceed の中で Intervene の後にだけ走るので、ここの拒否は副作用を持たない）。
-            // rule は候補なしより後に置く（取得の後の再判定で rule と理由のまま Blocked にする）。
-            if (IsSnapshotRoute(facts.Route) && facts.Candidate.Form == ContentRevisionForm.Units)
-                return new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.UnitRevisionCannotCarryScenes,
-                    "The selected content " + facts.Candidate.Revision + " is a revision divided into units, which cannot carry open scenes or " +
-                    "local edits yet. Play with the Built route.", Directory, recovery: PlayEntryRecovery.SwitchToBuilt, revision: facts.Candidate.Revision);
+            // 単位の候補も重ねる経路に載せる（rule UnitRevisionCannotCarryScenes は record に残った古い値を読むために enum に残し、出さない）。
+            // 置く値は単位の候補の値に複製の key を足した物で、経路 Built + local edits の上書きの key は上書きの段の結果が足す。
 
             if (IsSnapshotRoute(facts.Route))
                 return DecideSnapshot(facts);

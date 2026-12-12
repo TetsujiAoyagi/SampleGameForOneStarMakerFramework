@@ -1,0 +1,27 @@
+diff --git a/unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/Fixture/Boot/TexCommon.asset b/unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/Fixture/Boot/TexCommon.asset
+index bc4307ed..286b576d 100644
+--- a/unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/Fixture/Boot/TexCommon.asset
++++ b/unity/Assets/OneStarMaker/Tests/Editor/ContentUnits/Fixture/Boot/TexCommon.asset
+@@ -12,9 +12,9 @@ Texture2D:
+     Hash: 00000000000000000000000000000000
+   m_IsAlphaChannelOptional: 0
+   serializedVersion: 4
+-  m_Width: 8
++  m_Width: 16
+   m_Height: 4
+-  m_CompleteImageSize: 128
++  m_CompleteImageSize: 256
+   m_MipsStripped: 0
+   m_TextureFormat: 4
+   m_MipCount: 1
+@@ -39,8 +39,8 @@ Texture2D:
+   m_LightmapFormat: 0
+   m_ColorSpace: 1
+   m_PlatformBlob: 
+-  image data: 128
+-  _typelessdata: 0000c8ff2000c8ff4000c8ff6000c8ff8000c8ffa000c8ffc000c8ffe000c8ff0040c8ff2040c8ff4040c8ff6040c8ff8040c8ffa040c8ffc040c8ffe040c8ff0080c8ff2080c8ff4080c8ff6080c8ff8080c8ffa080c8ffc080c8ffe080c8ff00c0c8ff20c0c8ff40c0c8ff60c0c8ff80c0c8ffa0c0c8ffc0c0c8ffe0c0c8ff
++  image data: 256
++  _typelessdata: fa0028ffeb0028ffdc0028ffcd0028ffbe0028ffaf0028ffa00028ff910028ff820028ff730028ff640028ff550028ff460028ff370028ff280028ff190028fffa3c28ffeb3c28ffdc3c28ffcd3c28ffbe3c28ffaf3c28ffa03c28ff913c28ff823c28ff733c28ff643c28ff553c28ff463c28ff373c28ff283c28ff193c28fffa7828ffeb7828ffdc7828ffcd7828ffbe7828ffaf7828ffa07828ff917828ff827828ff737828ff647828ff557828ff467828ff377828ff287828ff197828fffab428ffebb428ffdcb428ffcdb428ffbeb428ffafb428ffa0b428ff91b428ff82b428ff73b428ff64b428ff55b428ff46b428ff37b428ff28b428ff19b428ff
+   m_StreamData:
+     serializedVersion: 2
+     offset: 0

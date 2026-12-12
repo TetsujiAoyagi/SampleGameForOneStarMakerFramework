@@ -373,6 +373,25 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             }
         }
 
+        // HANDOFF S4-3c-4 の P6: 正しい bytes が複数の chunk（7 byte ずつ）で届くと、受信の途中の hash は全ての chunk を足して一致と受ける
+        // （最後の chunk を足し忘れる実装は不一致にする）。取得の全体でも Acquired。
+        [Test]
+        public async Task MultiChunkDelivery_IsAcceptedAsMatched([Values] Misbehaving kind)
+        {
+            var origin = Origin(kind, (path, _) => Content(path, stream => Task.FromResult<Stream>(stream)));
+            using (var guard = Guard(origin))
+            {
+                using var stream = await guard.OpenReadAsync("content/payload.bin", CancellationToken.None);
+                var buffer = new byte[64];
+                var reads = 0;
+                while (await stream.ReadAsync(buffer, 0, buffer.Length, CancellationToken.None) > 0) reads++;
+                Assert.That(reads, Is.GreaterThan(1), "前提: 複数の chunk で届いた");
+                Assert.That(guard.DeliveredMismatch, Is.False, guard.DeliveredMismatchReason);
+            }
+            var result = await Acquire(Origin(kind, (path, _) => Content(path, stream => Task.FromResult<Stream>(stream))), CancellationToken.None);
+            Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.Acquired), result.Reason);
+        }
+
         [Test]
         public async Task OpenFailure_IsReportedAsTransportFailureWithSourceEvidence()
         {

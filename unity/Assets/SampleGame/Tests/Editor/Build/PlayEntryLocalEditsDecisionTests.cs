@@ -228,11 +228,12 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
-        public void LocalEditsConflictKeys_AreTheSnapshotKeysPlusTheOverlayKeys()
+        public void LocalEditsConflictKeys_AreTheSnapshotKeysPlusTheOverlayKeysAndTheUnitBaseUnitsKey()
         {
             var defaults = SampleGameBuildPurposes.SpringFull.RuntimeDefaults;
             Assert.That(PurposeLaunchSettings.LocalEditsPlayConfigKeys(defaults), Is.EqualTo(PurposeLaunchSettings.SnapshotPlayConfigKeys(defaults)
-                .Concat(new[] { ContentOverlayPlayConfig.OverlayPathKey, ContentOverlayPlayConfig.OverlayIdentityKey })));
+                .Concat(new[] { ContentOverlayPlayConfig.OverlayPathKey, ContentOverlayPlayConfig.OverlayIdentityKey,
+                    ContentOverlayPlayConfig.UnitOverlayBaseUnitsKey })));
         }
     }
 }

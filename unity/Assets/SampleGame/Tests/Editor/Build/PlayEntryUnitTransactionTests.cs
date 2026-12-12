@@ -33,6 +33,8 @@ namespace SampleGame.Tests.Editor.Build
         private PlayEntryPlan? _blocked;
         private PlayEntryPlan? _planned;
         private PlayEntryTransaction _transaction = null!;
+        // 上書きの段の port（経路 Built + local edits だけが呼ぶ）。null は「呼ばれてはいけない」。
+        private Func<PlayEntryOverlayResult>? _overlay;
 
         private static readonly string[] Effects = { "Apply", "Enter", "Prepare", "Enumerate", "Confirm", "Save", "Imports", "Overlay" };
 
@@ -48,6 +50,7 @@ namespace SampleGame.Tests.Editor.Build
             _running = "";
             _starts = 0;
             _blocked = _planned = null;
+            _overlay = null;
             PlayEntryTransaction? transaction = null;
             transaction = new PlayEntryTransaction(new PlayEntryPorts
             {
@@ -64,7 +67,11 @@ namespace SampleGame.Tests.Editor.Build
                 ConfirmSaveAssets = (_, _) => { _calls.Add("Confirm"); return true; },
                 SaveAssets = () => _calls.Add("Save"),
                 ApplyImports = () => _calls.Add("Imports"),
-                RunOverlay = _ => { _calls.Add("Overlay"); throw new InvalidOperationException("the overlay stage must not run"); },
+                RunOverlay = _ =>
+                {
+                    _calls.Add("Overlay");
+                    return (_overlay ?? throw new InvalidOperationException("the overlay stage must not run"))();
+                },
                 StartAcquisition = () =>
                 {
                     _calls.Add("Start");
@@ -93,7 +100,6 @@ namespace SampleGame.Tests.Editor.Build
                 RunPurpose = "spring-full", Route = _route, Candidate = selection.Candidate, CandidateFailure = selection.Failure,
                 CandidateWarnings = selection.Warnings, HasOnePlayLedger = _applied1,
                 OpenScenes = snapshot ? new[] { ("Title", "Assets/SampleGame/Scenes/Title.unity") } : Array.Empty<(string, string)>(),
-                ReusableScenes = snapshot ? new[] { "Assets/SampleGame/Scenes/Title.unity" } : Array.Empty<string>(),
             };
             if (_applied1)
                 facts.EnvironmentLayer = new PlayEntryConfigLayer(new Dictionary<string, string> { [PlayEntryDecision.RuntimeModeKey] = "directory" });
@@ -179,32 +185,108 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(_planned.Warnings.Any(x => x.Contains("cancel", StringComparison.OrdinalIgnoreCase)), Is.True, string.Join(" | ", _planned.Warnings));
         }
 
-        // ─── AC-C2: 重ねる経路（transaction の副作用 0、取得の後も rule のまま Blocked） ───
+        // ─── AC-E1・AC-E4: 単位の候補も重ねる経路に載る ───
 
-        [TestCase("BuiltWithOpenScenes")]
-        [TestCase("BuiltWithLocalEdits")]
-        public async Task OverlayRouteWithAUnitCandidate_IsBlockedWithoutAnyEffect(string routeName)
+        [Test]
+        public async Task OpenScenesRouteWithAUnitCandidate_EntersWithTheUnitValuesAndTheSnapshotKey()
         {
-            _route = (PlayEntryRoute)Enum.Parse(typeof(PlayEntryRoute), routeName);
+            _route = PlayEntryRoute.BuiltWithOpenScenes;
             await FinishAcquisitionAsync();
             Press();
-            Assert.That(_blocked!.Rule, Is.EqualTo(PlayEntryRule.UnitRevisionCannotCarryScenes));
-            Assert.That(_calls.Intersect(Effects), Is.Empty, string.Join(",", _calls));
+            Assert.That(_blocked, Is.Null, _blocked?.Reason);
+            Assert.That(_planned!.Rule, Is.EqualTo(PlayEntryRule.SnapshotRoute));
+            Assert.That(Count("Enter"), Is.EqualTo(1));
+            Assert.That(Count("Overlay"), Is.Zero, "経路 Built + open scenes は上書きの段を持たない");
+            var values = AppliedValues();
+            AssertUnitValues(values);
+            Assert.That(values[PurposeLaunchSettings.EnvironmentName(PurposeLaunchSettings.SnapshotExpectedKey)], Is.EqualTo("true"));
+            Assert.That(values.Keys, Has.None.EqualTo(PurposeLaunchSettings.EnvironmentName(PurposeLaunchSettings.FirstSceneKey)));
+            Assert.That(values.Keys, Has.None.EqualTo(PurposeLaunchSettings.EnvironmentName(PurposeLaunchSettings.UnitOverlayBaseUnitsKey)));
         }
 
-        [TestCase("BuiltWithOpenScenes")]
-        [TestCase("BuiltWithLocalEdits")]
-        public async Task OverlayRouteBecomingAUnitCandidateAfterTheAcquisition_IsBlockedWithTheNewRule(string routeName)
+        // ─── AC-E2: 経路 Built + local edits（上書きの段の要約から置く値まで） ───
+
+        private static readonly string OverlayPathName = PurposeLaunchSettings.EnvironmentName(PurposeLaunchSettings.OverlayPathKey);
+        private static readonly string OverlayIdentityName = PurposeLaunchSettings.EnvironmentName(PurposeLaunchSettings.OverlayIdentityKey);
+        private static readonly string BaseUnitsName = PurposeLaunchSettings.EnvironmentName(PurposeLaunchSettings.UnitOverlayBaseUnitsKey);
+
+        // 製品の上書きの段の規則（PlayEntryOverlay.Run）に、計画の要約を返す fake の port を通す。要約の値は計画の欄の写しの形。
+        private static PlayEntryOverlayResult RunOverlayWith(PlayEntryOverlayPlanState state, string? unitOverlayBaseUnits) =>
+            PlayEntryOverlay.Run(new PlayEntryOverlayPorts
+            {
+                Prepare = () => { },
+                Plan = () => new PlayEntryOverlayPlanSummary(state, state == PlayEntryOverlayPlanState.BuildRequired ? 1 : 0,
+                    Array.Empty<PlayEntryUnbuildableRoot>(), state == PlayEntryOverlayPlanState.BuildRequired ? new[] { "TexU1" } : null,
+                    unitOverlayBaseUnits),
+                AcknowledgeAndReuse = () => null,
+                AcknowledgeAndBuild = () => new PlayEntryOverlayArtifact(true, "overlay-identity", "C:/overlay/content", "", null),
+            });
+
+        [TestCase("common,boot")]
+        [TestCase("common,boot,group,u1")]
+        public async Task LocalEditsRouteWithAUnitCandidate_PlacesTheOverlayKeysAndTheBaseUnitsKey_WithTheUnitValuesInOneLedger(string value)
         {
-            _route = (PlayEntryRoute)Enum.Parse(typeof(PlayEntryRoute), routeName);
-            Press();
-            Assert.That(_starts, Is.EqualTo(1));
+            _route = PlayEntryRoute.BuiltWithLocalEdits;
+            _overlay = () => RunOverlayWith(PlayEntryOverlayPlanState.BuildRequired, value);
             await FinishAcquisitionAsync();
-            _transaction.OnTick();
-            Assert.That(_blocked!.Rule, Is.EqualTo(PlayEntryRule.UnitRevisionCannotCarryScenes));
-            Assert.That(_blocked.Reason, Does.Not.Contain("state changed"));
-            Assert.That(_calls.Intersect(Effects), Is.Empty, string.Join(",", _calls));
+            Press();
+            Assert.That(_blocked, Is.Null, _blocked?.Reason);
+            Assert.That(_planned!.Rule, Is.EqualTo(PlayEntryRule.LocalEditsRoute));
+            Assert.That(Count("Overlay"), Is.EqualTo(1));
+            Assert.That(Count("Apply"), Is.EqualTo(1), "1 回の ledger");
+            var values = AppliedValues();
+            AssertUnitValues(values);
+            Assert.That(values[OverlayPathName], Is.EqualTo("C:/overlay/content"));
+            Assert.That(values[OverlayIdentityName], Is.EqualTo("overlay-identity"));
+            // key が無い時も indexer の例外でなく assert の失敗として赤にする（誤った実装の検出の根拠を assert に置く）。
+            Assert.That(values.TryGetValue(BaseUnitsName, out var baseUnits), Is.True, "bootstrap の組だけの値でも key を置く");
+            Assert.That(baseUnits, Is.EqualTo(value));
+            Assert.That(values.Where(x => x.Value.Length == 0).Select(x => x.Key), Is.Empty, "環境変数は空文字を運べない");
+
+            PlayEntryRecord.BeginPlanned(Facts(), _planned);
+            try { Assert.That(PlayEntryRecord.Load()!.record.overlayBaseUnits, Is.EqualTo(value)); }
+            finally { PlayEntryRecord.Clear(); }
         }
+
+        [TestCase(PlayEntryOverlayPlanState.NotRequired)]
+        [TestCase(PlayEntryOverlayPlanState.UnbuildableOnly)]
+        public async Task LocalEditsRouteWithAUnitCandidate_WithoutAnOverlay_PlacesOnlyTheUnitValues(object stateValue)
+        {
+            var state = (PlayEntryOverlayPlanState)stateValue;
+            _route = PlayEntryRoute.BuiltWithLocalEdits;
+            _overlay = () => RunOverlayWith(state, null);
+            await FinishAcquisitionAsync();
+            Press();
+            Assert.That(Count("Enter"), Is.EqualTo(1));
+            var values = AppliedValues();
+            AssertUnitValues(values);
+            Assert.That(values.Keys, Has.None.EqualTo(OverlayPathName));
+            Assert.That(values.Keys, Has.None.EqualTo(OverlayIdentityName));
+            Assert.That(values.Keys, Has.None.EqualTo(BaseUnitsName));
+
+            PlayEntryRecord.BeginPlanned(Facts(), _planned!);
+            try { Assert.That(PlayEntryRecord.Load()!.record.overlayBaseUnits, Is.Empty); }
+            finally { PlayEntryRecord.Clear(); }
+        }
+
+        [Test]
+        public async Task LocalEditsRouteWithAUnitCandidate_WhosePlanThrows_IsBlockedWithoutPlacingAnyKey()
+        {
+            // 記録の写しの欠けた単位がある時、計画は例外で止まる（版 0 や「編集なし」と読まない）。
+            _route = PlayEntryRoute.BuiltWithLocalEdits;
+            _overlay = () => throw new InvalidOperationException("The unit record of u2 is missing; run the content acquisition again.");
+            await FinishAcquisitionAsync();
+            Press();
+            Assert.That(_blocked, Is.Not.Null);
+            Assert.That(_blocked!.Reason, Does.Contain("u2"));
+            Assert.That(Count("Apply"), Is.Zero);
+            Assert.That(Count("Enter"), Is.Zero);
+        }
+
+        [Test]
+        public void TheLocalEditsConflictKeys_IncludeTheBaseUnitsKey()
+            => Assert.That(PurposeLaunchSettings.LocalEditsPlayConfigKeys(Array.Empty<KeyValuePair<string, string>>()),
+                Has.Member(PurposeLaunchSettings.UnitOverlayBaseUnitsKey));
 
         // ─── AC-C6: 入口が置いた値から起動の登録まで ───
 

@@ -98,15 +98,18 @@ function Use-FakeSeams([psobject]$Fx) {
 }
 
 # 偽の runner: argv の -OutputRoot に step を書き、marker を出力に含む偽の子の pwsh を返す。
-function New-RunnerStart([hashtable]$Step = @{}, [switch]$NoMarker, [string]$StaleStepPath = '', [int]$ChildExitCode = 0, [scriptblock]$OnWait = $null) {
+function New-RunnerStart([hashtable]$Step = @{}, [switch]$NoMarker, [string]$StaleStepPath = '', [int]$ChildExitCode = 0, [scriptblock]$OnWait = $null, [string[]]$Omit = @()) {
     $global:OsmFake_runnerStep = $Step; $global:OsmFake_runnerNoMarker = [bool]$NoMarker; $global:OsmFake_runnerStale = $StaleStepPath; $global:OsmFake_runnerExit = $ChildExitCode; $global:OsmFake_runnerOnWait = $OnWait
+    $global:OsmFake_runnerOmit = $Omit
     return {
         param($e, $a, $w, $o)
         $out = $a[[array]::IndexOf($a, '-OutputRoot') + 1]
         $filterIndex = [array]::IndexOf($a, '-Filter')
         $filter = if ($filterIndex -ge 0) { $a[$filterIndex + 1] } else { '' }
-        $step = [ordered]@{ schemaVersion=1; name='unity-tests'; kind='test'; status='passed'; projectPath=(Join-Path $w 'unity'); filter=$filter; counts=@{ total=1 }; process=@{ exitCode=0 } }
+        # 実の run-tests.ps1 と同じく、test の step は -WithGraphics の有無を withGraphics に書く。
+        $step = [ordered]@{ schemaVersion=1; name='unity-tests'; kind='test'; status='passed'; projectPath=(Join-Path $w 'unity'); filter=$filter; withGraphics=($a -ccontains '-WithGraphics'); counts=@{ total=1 }; process=@{ exitCode=0 } }
         foreach ($k in $global:OsmFake_runnerStep.Keys) { $step[$k] = $global:OsmFake_runnerStep[$k] }
+        foreach ($k in $global:OsmFake_runnerOmit) { $step.Remove($k) }
         $dir = Join-Path $out 'inv'
         [void][IO.Directory]::CreateDirectory($dir)
         $stepPath = Join-Path $dir 'step.json'
@@ -206,6 +209,7 @@ try {
             nullexit = @{ Step=@{ process=@{ exitCode=$null } } }
             filter = @{ Step=@{ filter='Other$' } }
             project = @{ Step=@{ projectPath='C:\elsewhere\unity' } }
+            graphics = @{ Step=@{ withGraphics=$true } }
         }
         foreach ($name in $variants.Keys) {
             $x = New-ManualWorktree $fx "x-$name" -Register
@@ -222,6 +226,45 @@ try {
             $next = Invoke-Captured { Invoke-Scenario $s -RunId 'r2' -CheckoutRoots @{ X=$x } }
             Assert ($next.Result.ExitCode -eq 1 -and $next.Err -like '*使用中の記録*') "$name next run was not refused"
         }
+    }
+
+    Run 'D-7 WithGraphics reaches run-tests.ps1 only when asked and the step must agree' {
+        $fx = New-FixtureRepo; [void](Use-FakeSeams $fx)
+        $x = New-ManualWorktree $fx 'x' -Register
+        $global:OsmFake_onStart = New-RunnerStart
+        $s = New-Scenario -Name 'gr' -Checkout 'X'
+        Add-ScenarioCase $s -Name 'on' -Checkout 'X' -Body { param($c) $r = Invoke-ScenarioTests $c -Filter 'Suite.A$' -ExpectedTotal 1 -WithGraphics; @{ current=$r.StepIsCurrent } }
+        Add-ScenarioCase $s -Name 'off' -Checkout 'X' -Body { param($c) $r = Invoke-ScenarioTests $c -Filter 'Suite.A$' -ExpectedTotal 1; @{ current=$r.StepIsCurrent } }
+        $res = Invoke-Scenario $s -RunId 'r' -CheckoutRoots @{ X=$x }
+        Assert ($res.ExitCode -eq 0 -and $global:OsmFake_starts.Count -eq 2) "exit $($res.ExitCode)"
+        $on = @($global:OsmFake_starts[0].Argv); $off = @($global:OsmFake_starts[1].Argv)
+        Assert (@($on | Where-Object { $_ -ceq '-WithGraphics' }).Count -eq 1 -and @($off | Where-Object { $_ -ceq '-WithGraphics' }).Count -eq 0) "argv on: $($on -join ' ') off: $($off -join ' ')"
+        $runs = @(Get-Events $res.RunRoot 'test-run')
+        Assert ($runs.Count -eq 2 -and $runs[0].withGraphics -eq $true -and $runs[1].withGraphics -eq $false -and $runs[0].stepIsCurrent -and $runs[1].stepIsCurrent) 'test-run records'
+        # graphics を頼んだのに step が -nographics の run を書いた時は、今回の step と読まずに隔離する。
+        $y = New-ManualWorktree $fx 'y' -Register
+        $global:OsmFake_onStart = New-RunnerStart -Step @{ withGraphics=$false }
+        $s2 = New-Scenario -Name 'gr2' -Checkout 'X'
+        Add-ScenarioCase $s2 -Name 'on' -Checkout 'X' -Patches 'patches/p1.patch' -Body { param($c) Invoke-ScenarioTests $c -Filter 'Suite.A$' -ExpectedTotal 1 -WithGraphics }
+        $r2 = Invoke-Captured { Invoke-Scenario $s2 -RunId 'r' -CheckoutRoots @{ X=$y } }
+        $events = Get-Events $r2.Result.RunRoot
+        Assert ($r2.Result.ExitCode -eq 1 -and @($events | Where-Object { $_.event -ceq 'test-run' -and -not $_.stepIsCurrent -and $_.withGraphics -eq $true }).Count -eq 1) 'mismatched step accepted'
+        Assert (@($events | Where-Object { $_.event -ceq 'quarantine' }).Count -eq 1 -and $null -ne (Get-InUse $y)) 'mismatched step did not quarantine'
+        # 欄の無い test の step も今回の物と読まない（実の run-tests.ps1 は test の step に必ず書く）。
+        $v = New-ManualWorktree $fx 'v' -Register
+        $global:OsmFake_onStart = New-RunnerStart -Omit 'withGraphics'
+        $s4 = New-Scenario -Name 'gr4' -Checkout 'X'
+        Add-ScenarioCase $s4 -Name 'off' -Checkout 'X' -Body { param($c) Invoke-ScenarioTests $c -Filter 'Suite.A$' -ExpectedTotal 1 }
+        $r4 = Invoke-Captured { Invoke-Scenario $s4 -RunId 'r' -CheckoutRoots @{ X=$v } }
+        Assert ($r4.Result.ExitCode -eq 1 -and -not @(Get-Events $r4.Result.RunRoot 'test-run')[0].stepIsCurrent) 'test step without withGraphics accepted'
+        # preflight の step は withGraphics を持たないが、Unity を起動していないので今回の物と読む。
+        $z = New-ManualWorktree $fx 'z' -Register
+        $global:OsmFake_onStart = New-RunnerStart -Step @{ name='path-budget'; kind='preflight'; status='failed'; counts=$null; process=$null } -Omit 'withGraphics'
+        $s3 = New-Scenario -Name 'gr3' -Checkout 'X'
+        Add-ScenarioCase $s3 -Name 'on' -Checkout 'X' -Body { param($c) $r = Invoke-ScenarioTests $c -Filter 'Suite.A$' -WithGraphics; @{ current=$r.StepIsCurrent } }
+        $r3 = Invoke-Captured { Invoke-Scenario $s3 -RunId 'r' -CheckoutRoots @{ X=$z } }
+        $tr = @(Get-Events $r3.Result.RunRoot 'test-run')[0]
+        Assert ($tr.stepIsCurrent -and $tr.terminationConfirmed -and $null -eq (Get-InUse $z)) 'preflight step without withGraphics was not current'
     }
 
     Run 'AC5 a preflight step is a confirmed exit but zero or unexpected counts fail the case' {

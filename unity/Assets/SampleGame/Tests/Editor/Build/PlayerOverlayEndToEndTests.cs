@@ -115,37 +115,33 @@ namespace SampleGame.Tests.Editor.Build
 
         // ─── Y: 上書きを作る checkout（X の Player と transport を artifacts/playable へ写した後） ───
 
-        /// <summary>AC8 (d)・AC10: install の前に入口を実行すると BaseNotInstalled で process を作らない。</summary>
+        /// <summary>
+        /// S4-3d-2 の AC7: X の Player と transport を写した直後（Y の run の cache に Player の revision が無い）に、編集の無い Y で入口を 1 回実行すると、
+        /// 入口が Player の transport から base を install し、上書きなしで起動する。record には、入口の前後の cache（Player の revision の有無と、その
+        /// install の <c>transport.json</c> の SHA-256）、test が transport の <c>transport.json</c> の bytes から計算した SHA-256（期待値を製品の値から
+        /// 作らない）、<c>players/&lt;identity&gt;/</c>（<c>OneStarMakerLocal/</c> を除く）と <c>transport/&lt;identity&gt;/</c> の前後の一覧と hash の比較を残す。
+        /// </summary>
         [Test, Explicit, Timeout(TestTimeoutMs)]
-        public void Y01_EntryBeforeInstall()
+        public void Y01_EntryInstallsBase()
         {
-            var record = Begin(nameof(Y01_EntryBeforeInstall));
-            var before = Snapshot();
-            var result = PlayerOverlayLaunch.Run(ProductPorts(record));
-            record.SetAttempt(result.Attempt);
-            record.snapshotsUnchanged = Compare(record, before, Snapshot());
-            Assert.That(result.Process, Is.Null, "the entry started a Player before the base was installed");
-            Finish(record);
-        }
-
-        /// <summary>X の transport を Delivery の install の口で、Y の設定の cache に install する（install は disk に残る）。</summary>
-        [Test, Explicit, Timeout(TestTimeoutMs)]
-        public async Task Y02_InstallTransport()
-        {
-            var record = Begin(nameof(Y02_InstallTransport));
+            var record = Begin(nameof(Y01_EntryInstallsBase));
             var player = PlayablePlayerLocator.Locate(PlayersRoot());
             if (!player.IsFound) Assert.Fail(player.Failure);
-            var transport = Path.Combine(PlayableRoot(), "transport", player.Identity);
-            var digest = Sha256(Path.Combine(transport, "transport.json"));
-            var manifest = JsonUtility.FromJson<ContentTransportManifest>(File.ReadAllText(Path.Combine(transport, "transport.json")));
-            var settings = ContentDeliveryWindow.LoadSettings();
-            var stages = new VerifyPlayLauncher.ReceivedStages("unused", () => null, false, SampleGameBuildPurposes.FirstSceneOf, settings);
-            var installed = await stages.InstallAsync(VerifyPlayLauncher.ToPublished(transport, digest, manifest), CancellationToken.None);
             record.playerIdentity = player.Identity;
-            record.Note("cacheRoot", stages.CacheRoot);
-            record.Note("configuredCacheRoot", settings.cacheRoot);
-            record.Note("revisionRoot", installed.RevisionRoot);
-            record.Note("manifestSha256", installed.ManifestSha256);
+            var transport = Path.Combine(PlayableRoot(), "transport", player.Identity);
+            var cacheRoot = VerifyPlayLauncher.ResolveCacheRoot(ContentDeliveryWindow.LoadSettings().cacheRoot);
+            var revisionRoot = Path.Combine(cacheRoot, "installed", SampleGameBuildPurposes.SpringFull.Name, player.Identity);
+            record.Note("cacheRoot", cacheRoot);
+            record.Note("transportManifestSha256", Sha256(Path.Combine(transport, "transport.json")));
+            record.Note("cacheBefore", CacheState(revisionRoot));
+            var playersBefore = PlayerFiles(player.Directory);
+            var transportBefore = Hashes(transport);
+
+            EntryLaunch(record, null);
+
+            record.Note("cacheAfter", CacheState(revisionRoot));
+            record.Note("playersUnchanged", SameFiles(record, "players", playersBefore, PlayerFiles(player.Directory)).ToString());
+            record.Note("transportUnchanged", SameFiles(record, "transport", transportBefore, Hashes(transport)).ToString());
             Finish(record);
         }
 
@@ -674,7 +670,7 @@ namespace SampleGame.Tests.Editor.Build
         private sealed class CaseRecord
         {
             public string runId = "", caseName = "", playerIdentity = "", startedUtc = "", endedUtc = "";
-            public string attempt = "", outcome = "", startup = "", startupReason = "", detail = "", receipt = "";
+            public string attempt = "", outcome = "", startup = "", startupReason = "", detail = "", receipt = "", baseInstall = "";
             public string[] overlayRoots = Array.Empty<string>();
             public string[] environmentNames = Array.Empty<string>();
             public int exitCode = int.MinValue;
@@ -694,7 +690,7 @@ namespace SampleGame.Tests.Editor.Build
             internal void SetAttempt(PlayerOverlayAttempt value)
             {
                 attempt = JsonUtility.ToJson(value);
-                outcome = value.outcome; startup = value.startup; startupReason = value.startupReason; detail = value.detail;
+                outcome = value.outcome; startup = value.startup; startupReason = value.startupReason; detail = value.detail; baseInstall = value.baseInstall;
                 overlayRoots = value.overlayRoots; environmentNames = value.environmentNames;
                 if (playerIdentity.Length == 0) playerIdentity = value.playerIdentity;
             }
@@ -931,6 +927,33 @@ namespace SampleGame.Tests.Editor.Build
             Environment.GetEnvironmentVariables().Keys.Cast<string>()
                 .Where(x => x.StartsWith(PurposeLaunchSettings.EnvironmentPrefix, StringComparison.OrdinalIgnoreCase))
                 .Select(x => x + "=" + Environment.GetEnvironmentVariable(x)).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+
+        /// <summary>Y01 の cache の状態: Player の revision の install が無ければ <c>absent</c>、在ればその <c>transport.json</c> の SHA-256（test が bytes から計算）。</summary>
+        private static string CacheState(string revisionRoot)
+        {
+            if (!Directory.Exists(revisionRoot)) return "absent";
+            var manifest = Path.Combine(revisionRoot, "transport.json");
+            return "present manifestSha256=" + (File.Exists(manifest) ? Sha256(manifest) : "<no transport.json>");
+        }
+
+        /// <summary>Player の folder の file と hash（実行中に Player が書く <c>OneStarMakerLocal/</c> を除く）。</summary>
+        private static SortedDictionary<string, string> PlayerFiles(string playerDirectory)
+        {
+            var files = new SortedDictionary<string, string>(StringComparer.Ordinal);
+            foreach (var pair in Hashes(playerDirectory).Where(x => !x.Key.StartsWith(LocalDirectoryName + "/", StringComparison.Ordinal)))
+                files[pair.Key] = pair.Value;
+            return files;
+        }
+
+        /// <summary>前後の一覧と hash を比べ、違う file を record に書く。同じなら真。</summary>
+        private static bool SameFiles(CaseRecord record, string name, SortedDictionary<string, string> before, SortedDictionary<string, string> after)
+        {
+            var changed = before.Keys.Union(after.Keys).Where(key => !before.TryGetValue(key, out var b) || !after.TryGetValue(key, out var a) || a != b)
+                .ToArray();
+            record.Note(name + ".fileCount", before.Count + "->" + after.Count);
+            if (changed.Length != 0) record.Note(name + ".changed", string.Join(", ", changed));
+            return changed.Length == 0;
+        }
 
         private static SortedDictionary<string, string> Hashes(string directory)
         {

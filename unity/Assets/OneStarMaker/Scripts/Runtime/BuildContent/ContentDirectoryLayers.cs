@@ -8,14 +8,15 @@ using OneStarMaker.Runtime.BuildContent.Distribution;
 namespace OneStarMaker.Runtime.BuildContent
 {
     /// <summary>
-    /// 1 つの session が所有する、順のある層の列（base と任意の上書き 1 つ、または同じ revision の単位の列）。層ごとの native の登録・root・索引と、
+    /// 1 つの session が所有する、順のある層の列（base と任意の上書き 1 つ、または同じ revision の単位の列と任意の上書き 1 つ）。層ごとの native の登録・root・索引と、
     /// 層をまたぐ key の解決、層の部分を持つ cache の key、登録の順と逆順の解除、巻き戻しの再試行をここに置く。
     /// token・発行済みの処理・失敗した後始末の数え方は session に残し（session 全体で 1 組）、ここは数えない。
     /// </summary>
     /// <remarks>
     /// <para>
     /// base と上書きの層は登録の口の引数だけで決まり、作った後に足す・外す member を持たない。上書きは最初の load より前に base と一緒に揃う。
-    /// 単位の列だけは、同じ検証済みの索引のまだ登録していない単位を <see cref="AppendUnits"/> で足せる（外す member は無い）。
+    /// 単位の列だけは、同じ検証済みの索引のまだ登録していない単位を <see cref="AppendUnits"/> で、上書きの層 1 つを最初の load の前に
+    /// <see cref="AppendOverlay"/> で足せる（外す member は無い）。
     /// 解決に使う公開の層の列（<c>_published</c>）と、解除の順と済みの印を持つ後始末の台帳（<c>_ledger</c>）を分けて持つ。
     /// 足す区間で巻き戻せなかった層は台帳にだけ入れ、公開の列に入れない（読ませないが、終わりの解除で解除し直す）。
     /// </para>
@@ -44,9 +45,11 @@ namespace OneStarMaker.Runtime.BuildContent
         private readonly IDisposable _reservation;
         private readonly object _sync = new();
         private bool _reservationReturned;
-        // 上書きの root にある native の id と同じ id を持つ base の entry。native の load は directory を指定せず id で読むので、
-        // この entry を base から読んでも上書きの版が出る。base の層の解決から除き、record と base の pin を嘘にしない。
-        private readonly HashSet<BuildContentEntry> _shadowed = new();
+        // 上書きの root にある native の id と同じ id を持つ、上書きでない層（base、単位の列では公開済みの単位）の entry。native の load は
+        // directory を指定せず id で読むので、この entry をその層から読んでも上書きの版が出る。層の解決から除き、record と pin を嘘にしない。
+        // copy-on-write で差し替える（単位の session では上書きを最初の load の前に足す区間で 1 回だけ作る）。上書きの後に足す単位は、
+        // 追加の検査が上書きの root の id と同じ比べ方（SameNativeId）で重なりを拒むので影を持たず、作り直さない。
+        private volatile HashSet<BuildContentEntry> _shadowed = new();
 
         // 単位の列の登録だけが持つ、検証済みの索引（key → 単位の答えの正本）。base と上書きの登録では null。
         private readonly VerifiedRevisionUnits? _units;
@@ -78,6 +81,15 @@ namespace OneStarMaker.Runtime.BuildContent
 
         /// <summary>その単位を公開したか（足す区間で巻き戻せなかった単位は公開しない）。</summary>
         internal bool HasUnit(string unitName) => _unitLayers.ContainsKey(unitName);
+
+        /// <summary>
+        /// 後始末の台帳の snapshot（登録の順の層の identity。巻き戻せずに台帳にだけ入れた層を含む）。終わりの解除はこの逆順。
+        /// test と判定の実機の case が登録の順を観測するための読み口で、製品の判断に使わない。
+        /// </summary>
+        internal IReadOnlyList<string> LedgerSnapshot()
+        {
+            lock (_sync) return _ledger.Select(x => x.Identity).ToArray();
+        }
 
         /// <summary>全ての層の解除と予約の返却が済んだか。</summary>
         internal bool IsReleased
@@ -186,7 +198,7 @@ namespace OneStarMaker.Runtime.BuildContent
             if (mismatch != null)
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.OverlayBaseMismatch,
                     "The overlay base record does not match the registered base (" + mismatch + ").", identity, target);
-            ComputeShadow();
+            _shadowed = ComputeShadow(new[] { Base }, overlay);
         }
 
         // 単位の列の native の登録。各単位の root の identity が単位の identity であること（TryCreate）、上書きの記録を持たないこと、
@@ -294,7 +306,7 @@ namespace OneStarMaker.Runtime.BuildContent
                     var clash = ids.FindAny(layer.Index!.Entries);
                     if (clash != null)
                         throw new ContentDirectoryException(ContentDirectoryFailureCode.EntryAmbiguous,
-                            "Unit " + layer.UnitName + " has a root entry with the same native id as a registered unit.",
+                            "Unit " + layer.UnitName + " has a root entry with the same native id as a registered unit or the overlay root.",
                             revision, target, clash.LogicalKey, clash.Representation);
                     ids.AddAll(layer.Index.Entries);
                 }
@@ -331,6 +343,70 @@ namespace OneStarMaker.Runtime.BuildContent
             return new AppendResult(null, false, registerCalls);
         }
 
+        /// <summary>
+        /// 公開済みの単位の列に上書きの層を 1 つ足す（main thread の区間の中で、最初の load の前に、同じ session の発行中の native の処理と
+        /// 生きている token が 0 の時に呼ぶ）。gate の登録を延長し、native に登録して root の記録を単位の revision の identity（contentSet、
+        /// revision、target、索引の digest、宣言の名前）と照合し、影を計算してから公開の列・影・native の id の集合を差し替えて延長を commit する。
+        /// </summary>
+        /// <remarks>
+        /// 上書きの層は台帳の末尾に入るので、終わりの解除は（後から足した単位 →）上書き → 先に登録した単位の順になる。上書きの root の entry の
+        /// native の id を単位の id の集合に足し、上書きの後の単位の追加が上書きの root と同じ id の root を持てば今の重なりの検査で拒む。
+        /// 失敗は単位の追加と同じ all-or-nothing（上書きの層を解除して延長を取り消す。解除が失敗したら延長を commit し、層を台帳にだけ入れる）。
+        /// </remarks>
+        /// <exception cref="ContentDirectoryException">単位の列でない・上書きの層が既にある・上書きの層でない（何も登録しない）、gate の延長の拒否。</exception>
+        internal AppendResult AppendOverlay(string target, Layer overlay)
+        {
+            var units = _units ?? throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                "Only a registration of a revision divided into units can add an overlay layer.", Base.Identity, target);
+            var revision = units.Revision;
+            if (overlay == null || overlay.Role != LayerRole.Overlay || Overlay != null)
+                throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
+                    "One overlay layer can be added to a unit registration.", revision, target);
+            var extension = ContentRevisionGate.Extend(_reservation, new[] { new ContentRevisionLayer(overlay.Identity, target, overlay.Path) });
+            HashSet<BuildContentEntry> shadowed;
+            NativeIds ids;
+            try
+            {
+                var root = RegisterLayer(overlay, overlay.Identity, target, revision);
+                var record = root.OverlayBase
+                    ?? throw new ContentDirectoryException(ContentDirectoryFailureCode.OverlayBaseMissing,
+                        "The overlay content directory root has no base record.", revision, target);
+                var mismatch = BuildContentOverlayBase.FindMismatch(record, units.ContentSet, units.Revision, units.Target, units.IndexSha256,
+                    Base.Root!.Declaration?.Name);
+                if (mismatch != null)
+                    throw new ContentDirectoryException(ContentDirectoryFailureCode.OverlayBaseMismatch,
+                        "The overlay base record does not match the registered revision divided into units (" + mismatch + ").", revision, target);
+                shadowed = ComputeShadow(_published, overlay);
+                ids = _nativeIds.Copy();
+                ids.AddAll(overlay.Index!.Entries);
+            }
+            catch (Exception ex)
+            {
+                if (overlay.Registered && !overlay.Unregistered)
+                {
+                    try { overlay.Native.Unregister(); overlay.Unregistered = true; }
+                    catch (Exception cleanup)
+                    {
+                        extension.Commit();
+                        lock (_sync) _ledger.Add(overlay);
+                        return new AppendResult(new AggregateException(ex, cleanup), true, 1);
+                    }
+                }
+                extension.Dispose();
+                return new AppendResult(ex, false, overlay.Registered ? 1 : 0);
+            }
+
+            lock (_sync)
+            {
+                _ledger.Add(overlay);
+                _published = _published.Concat(new[] { overlay }).ToArray();
+                _shadowed = shadowed;
+                _nativeIds = ids;
+            }
+            extension.Commit();
+            return new AppendResult(null, false, 1);
+        }
+
         private static BuildContentRoot RegisterLayer(Layer layer, string expectedIdentity, string target, string sessionIdentity)
         {
             var registered = layer.Native.Register(layer.Path);
@@ -349,12 +425,20 @@ namespace OneStarMaker.Runtime.BuildContent
             return roots[0];
         }
 
-        private void ComputeShadow()
+        // 影: 上書きでない全ての層（base と上書きの登録では base だけ、単位の列では公開済みの単位）の entry のうち、上書きの root の entry と
+        // 同じ native の id の物。base と上書きの組と、単位の列と上書きの組で同じ 1 つの規則にする。
+        private static HashSet<BuildContentEntry> ComputeShadow(IEnumerable<Layer> layers, Layer overlay)
         {
-            var overlay = Overlay!.Index!.Entries;
-            foreach (var entry in Base.Index!.Entries)
-                foreach (var other in overlay)
-                    if (SameNativeId(entry, other)) { _shadowed.Add(entry); break; }
+            var shadowed = new HashSet<BuildContentEntry>();
+            var overlayEntries = overlay.Index!.Entries;
+            foreach (var layer in layers)
+            {
+                if (layer.Role == LayerRole.Overlay) continue;
+                foreach (var entry in layer.Index!.Entries)
+                    foreach (var other in overlayEntries)
+                        if (SameNativeId(entry, other)) { shadowed.Add(entry); break; }
+            }
+            return shadowed;
         }
 
         // Scene は loadable scene id、Object は loadable object id。種別をまたいでは比べない。
@@ -377,6 +461,8 @@ namespace OneStarMaker.Runtime.BuildContent
                 // 単位の列: key の単位を索引で決め（1 つの key の全ての表現は 1 つの単位にある）、その単位が登録されていれば
                 // その層の中で今の規則（要求の表現が無ければ Full）で引く。登録されていなければ見つからないとし、単位の名前を返す。
                 // 答えは登録した単位の集合と順に依らない。
+                var unitOverlay = Overlay;
+                if (unitOverlay != null) return ResolveUnitsWithOverlay(unitOverlay, logicalKey, kind, representation);
                 var unit = _units.Index.FindUnitOf(kind, logicalKey, representation);
                 if (unit == null) return default;
                 if (!_unitLayers.TryGetValue(unit, out var layer)) return new LayerResolution(null, null, false, unit);
@@ -398,20 +484,63 @@ namespace OneStarMaker.Runtime.BuildContent
             if (overlay.Index!.TryGetExact(logicalKey, requested, kind, out var entry))
                 return new LayerResolution(overlay, entry, false);
             var shadowedAtRequested = false;
+            var baseShadowed = _shadowed;
             if (Base.Index!.TryGetExact(logicalKey, requested, kind, out entry))
             {
-                if (!_shadowed.Contains(entry!)) return new LayerResolution(Base, entry, false);
+                if (!baseShadowed.Contains(entry!)) return new LayerResolution(Base, entry, false);
                 shadowedAtRequested = true;
             }
             if (!string.Equals(requested, ContentEntryMatch.Full, StringComparison.Ordinal))
             {
                 if (overlay.Index.TryGetExact(logicalKey, ContentEntryMatch.Full, kind, out entry))
                     return new LayerResolution(overlay, entry, shadowedAtRequested);
-                if (Base.Index.TryGetExact(logicalKey, ContentEntryMatch.Full, kind, out entry) && !_shadowed.Contains(entry!))
+                if (Base.Index.TryGetExact(logicalKey, ContentEntryMatch.Full, kind, out entry) && !baseShadowed.Contains(entry!))
                     return new LayerResolution(Base, entry, shadowedAtRequested);
             }
             return new LayerResolution(null, null, shadowedAtRequested);
         }
+
+        // 単位の列に上書きを重ねた登録の解決。base と上書きの規則の base を「索引が決める key の単位の層」に置き換えた物:
+        // 上書きの要求の表現 → key の単位の要求の表現（影なら飛ばす）→ 要求が Full でなければ上書きの Full → key の単位の Full（影なら飛ばす）。
+        // 上書きにだけある root（索引に無い key）は、索引を引く前に上書きで答える。key の単位が未登録の時、上書きに要求の表現そのものが
+        // あれば上書きで答え、無ければ索引がその単位に引く表現（要求の表現、次に Full）があると示す時だけ未登録の単位の結果を返す
+        // （供給が足してから引き直す）。これで答えは登録した単位の集合に依らない（単位の列の不変）。
+        private LayerResolution ResolveUnitsWithOverlay(Layer overlay, string logicalKey, BuildContentKind kind, string representation)
+        {
+            var shadowed = _shadowed;
+            var requested = ContentEntryMatch.EffectiveRepresentation(representation);
+            if (overlay.Index!.TryGetExact(logicalKey, requested, kind, out var entry))
+                return new LayerResolution(overlay, entry, false);
+            var unit = _units!.Index.FindUnitOf(kind, logicalKey, representation);
+            Layer? layer = null;
+            if (unit != null && !_unitLayers.TryGetValue(unit, out layer))
+            {
+                if (IndexHas(unit, logicalKey, kind, requested)) return new LayerResolution(null, null, false, unit);
+                layer = null;
+            }
+            var shadowedAtRequested = false;
+            if (layer != null && layer.Index!.TryGetExact(logicalKey, requested, kind, out entry))
+            {
+                if (!shadowed.Contains(entry!)) return new LayerResolution(layer, entry, false);
+                shadowedAtRequested = true;
+            }
+            if (!string.Equals(requested, ContentEntryMatch.Full, StringComparison.Ordinal))
+            {
+                if (overlay.Index.TryGetExact(logicalKey, ContentEntryMatch.Full, kind, out entry))
+                    return new LayerResolution(overlay, entry, shadowedAtRequested);
+                if (unit != null && layer == null && IndexHas(unit, logicalKey, kind, ContentEntryMatch.Full))
+                    return new LayerResolution(null, null, false, unit);
+                if (layer != null && layer.Index!.TryGetExact(logicalKey, ContentEntryMatch.Full, kind, out entry) && !shadowed.Contains(entry!))
+                    return new LayerResolution(layer, entry, shadowedAtRequested);
+            }
+            return new LayerResolution(null, null, shadowedAtRequested);
+        }
+
+        // 索引の単位の root の一覧に (logical key, kind, 実効の表現) が在るか（登録の前に、その単位が要求の表現を持つかを知る）。
+        private bool IndexHas(string unit, string logicalKey, BuildContentKind kind, string effectiveRepresentation)
+            => _units!.Index.FindUnit(unit)!.Roots.Any(x => string.Equals(x.logicalKey, logicalKey, StringComparison.Ordinal)
+                && string.Equals(x.kind, kind.ToString(), StringComparison.Ordinal)
+                && string.Equals(ContentEntryMatch.EffectiveRepresentation(x.representation), effectiveRepresentation, StringComparison.Ordinal));
 
         /// <summary>
         /// 層の列の逆順に、未解除の層を 1 つずつ解除し、全て済んだら予約を返す。失敗したらそこで止め（前の層を解除しない）、false と例外を返す。

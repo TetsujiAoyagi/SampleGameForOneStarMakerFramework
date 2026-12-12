@@ -30,6 +30,12 @@ namespace OneStarMaker.Editor.ContentOverlay
         public const string OverlayDigestKey = ContentOverlayStartup.OverlayDigestKey;
         /// <summary>上書きつきの登録に成功した 1 行の先頭。続く <c>identity=</c> の値が登録した上書きの identity。</summary>
         public const string RegisteredLogMarker = ContentOverlayStartup.RegisteredLogMarker;
+        /// <summary>
+        /// 単位に分けた revision を base にした Editor の Play で、上書きの層より前に登録する単位（起動の組）の key。値は計画の
+        /// <c>ContentOverlayPlan.UnitOverlayBaseUnitsValue</c> をそのまま置く（この assembly は計画の型を参照しないので、値の規則は計画の側が持つ）。
+        /// 上書きの path と identity の 2 key と組で置く。
+        /// </summary>
+        public const string UnitOverlayBaseUnitsKey = ContentUnitStartup.UnitOverlayBaseUnitsKey;
         /// <summary>遊べる Player が初回 Scene を load し終えた 1 行の先頭（Player の log）。</summary>
         public const string PlayerFirstSceneLogMarker = ContentOverlayStartup.PlayerFirstSceneLogMarker;
 

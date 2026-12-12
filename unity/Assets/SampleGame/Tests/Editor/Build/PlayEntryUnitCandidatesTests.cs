@@ -166,25 +166,33 @@ namespace SampleGame.Tests.Editor.Build
             finally { PlayEntryRecord.Clear(); }
         }
 
-        // ─── AC-C2: 重ねる経路の拒否（判定の行） ───
+        // ─── AC-E1: 単位の候補も重ねる経路に載る（判定の行） ───
 
-        [TestCase(PlayEntryRoute.BuiltWithOpenScenes)]
-        [TestCase(PlayEntryRoute.BuiltWithLocalEdits)]
-        public async Task UnitCandidateOnAnOverlayRoute_IsRejectedByTheNewRule(object routeValue)
+        [TestCase(PlayEntryRoute.BuiltWithOpenScenes, PlayEntryRule.SnapshotRoute)]
+        [TestCase(PlayEntryRoute.BuiltWithLocalEdits, PlayEntryRule.LocalEditsRoute)]
+        public async Task UnitCandidateOnAnOverlayRoute_IsNotRejected_AndIntervenesWithTheUnitValues(object routeValue, object ruleValue)
         {
             var route = (PlayEntryRoute)routeValue;
             await _world.InstallBootstrapAsync();
-            var candidate = Select(record: _world.Record(UnitRevisionWorld.At(10))).Candidate;
+            var candidate = Select(record: _world.Record(UnitRevisionWorld.At(10))).Candidate!;
             var plan = PlayEntryDecision.Decide(new PlayEntryFacts
             {
                 RunPurpose = "spring-full", Route = route, Candidate = candidate,
                 OpenScenes = new[] { ("Title", "Assets/SampleGame/Scenes/Title.unity") },
             });
-            Assert.That(plan.Action, Is.EqualTo(PlayEntryAction.Reject));
-            Assert.That(plan.Rule, Is.EqualTo(PlayEntryRule.UnitRevisionCannotCarryScenes));
-            Assert.That(plan.Rule, Is.GreaterThan(PlayEntryRule.NoVerifiedCandidate), "取得の後の再判定で rule のまま Blocked になる位置");
-            Assert.That(plan.Environment, Is.Empty);
+            Assert.That(plan.Action, Is.EqualTo(PlayEntryAction.Intervene), plan.Reason);
+            Assert.That(plan.Rule, Is.EqualTo((PlayEntryRule)ruleValue));
+            Assert.That(plan.Revision, Is.EqualTo(candidate.Revision));
+            // 置く値は単位の候補の値に複製の key を足した物（初回 Scene は置かない）。上書きの key は上書きの段の結果が足す。
+            Assert.That(plan.Environment.Select(x => x.Key).ToArray(),
+                Is.EquivalentTo(PurposeLaunchSettings.SnapshotPlay(candidate.PlacedEnvironment).Select(x => x.Key).ToArray()));
         }
+
+        [Test]
+        public void TheRetiredRuleKeepsItsValueAndPosition()
+            // record に残った古い値を読むために enum に残す（順は動かさない）。
+            => Assert.That(PlayEntryRule.UnitRevisionCannotCarryScenes, Is.GreaterThan(PlayEntryRule.NoVerifiedCandidate)
+                .And.LessThan(PlayEntryRule.BuiltWithReusableScenes));
 
         // ─── AC-C5: bridge の key ───
 

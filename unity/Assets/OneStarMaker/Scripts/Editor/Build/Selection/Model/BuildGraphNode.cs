@@ -68,7 +68,27 @@ namespace OneStarMaker.Build.Selection
             BuildGraphLoad load,
             IEnumerable<string> sceneRepresentations,
             IEnumerable<BuildGraphAttachedAsset>? attachedAssets = null)
+            : this(identity, parent, children, load, sceneRepresentations, attachedAssets, null)
         {
+        }
+
+        /// <param name="definitionAssetGuid">
+        /// node を定義する asset（SceneResource の main asset）の GUID。null か 32 桁の小文字の 16 進だけを受ける。
+        /// Selection はこの値を解釈しない。Materialization の単位の adapter が、定義の asset の配布の持ち主を決めるために運ぶ欄で、
+        /// 入れてよいのは materializer が実物の asset から求めた値だけ（host が任意の GUID を入れると、その asset の兄弟の検査と
+        /// 持ち主が変わるので、public の constructor には出さない）。
+        /// </param>
+        internal BuildGraphNode(
+            string identity,
+            string? parent,
+            IEnumerable<string> children,
+            BuildGraphLoad load,
+            IEnumerable<string> sceneRepresentations,
+            IEnumerable<BuildGraphAttachedAsset>? attachedAssets,
+            string? definitionAssetGuid)
+        {
+            if (definitionAssetGuid != null && !IsCanonicalGuid(definitionAssetGuid))
+                throw new ArgumentException("The definition asset GUID must be null or 32 lower-case hexadecimal digits.", nameof(definitionAssetGuid));
             if (!BuildRepresentationSelection.IsStable(identity))
                 throw new ArgumentException("Node identity must be non-empty and have no surrounding whitespace.", nameof(identity));
             if (parent != null && !BuildRepresentationSelection.IsStable(parent))
@@ -100,7 +120,11 @@ namespace OneStarMaker.Build.Selection
             Load = load;
             _sceneRepresentations = Array.AsReadOnly(representationSnapshot.OrderBy(value => value, StringComparer.Ordinal).ToArray());
             _attachedAssets = Array.AsReadOnly(attachedSnapshot);
+            DefinitionAssetGuid = definitionAssetGuid;
         }
+
+        private static bool IsCanonicalGuid(string value)
+            => value.Length == 32 && value.All(c => (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f'));
 
         public string Identity { get; }
         public string? Parent { get; }
@@ -112,5 +136,11 @@ namespace OneStarMaker.Build.Selection
 
         /// <summary>この node が所有する付随 asset。名前の ordinal 順。</summary>
         public IReadOnlyList<BuildGraphAttachedAsset> AttachedAssets => _attachedAssets;
+
+        /// <summary>
+        /// node を定義する asset の GUID（無ければ null）。Selection は解釈しない。Materialization の adapter のために定義の asset を運ぶ欄で、
+        /// materializer だけが入れる。
+        /// </summary>
+        internal string? DefinitionAssetGuid { get; }
     }
 }

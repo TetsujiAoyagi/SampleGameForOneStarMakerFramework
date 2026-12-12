@@ -12,6 +12,50 @@ Unity のゲーム開発で問題になりそうなことを、事前に Policy 
 
 大絶賛工事中です。試作段階で、コードには AI を活用しています。
 
+## OSM はどこから動くのか
+
+一般的な Unity プロジェクトでは、Build Profiles に登録した最初の Scene に配置された MonoBehaviour の Awake / Start などからゲームが動き始めます。OSM では、**Unity の Scene を中心にアプリケーションを構築するのではなく、アプリケーションの論理構造に従って Unity の Scene を利用します。**
+
+そのため、通常の遊べる Player（Playable Player）のビルド対象 Scene は、空の開始 Scene `PlayablePlayerStart` 1 枚だけです。実際のゲーム Scene は起動後に Content Directory からロードします。空の Scene はゲームロジックの起点ではありません（動作確認用の Smoke Player は別の開始 Scene を使います）。
+
+### 最初に見る 4 つの箇所
+
+Framework の内部実装を読む前に、SampleGame を構成する次の 4 つを見てください。
+
+| 起点 | 何が分かるか |
+|---|---|
+| [SceneGraph](unity/Assets/SceneGraphData/Nodes/) | アプリケーションの構造。Scene の親子関係、寿命・ロード方針と論理 Scene に対応するアセット表現 |
+| [AppInitializer](unity/Assets/SampleGame/DependOnAll/AppInitializer.cs) | アプリケーションの起動。Framework とゲーム固有のサービスをどこで構成するか |
+| [GameSceneFactory](unity/Assets/SampleGame/DependOnAll/GameSceneFactory.cs) | ゲームロジックの生成と配線。論理 Scene に対応する SceneBase を生成し、必要な依存を渡す |
+| [Content の目的宣言（SampleGameBuildPurposes）](unity/Assets/SampleGame/DependOnAll/Editor/Build/SampleGameBuildPurposes.cs) | 何を使って動かすか。ビルド対象の範囲・季節・職種・Variant、目的ごとの初回 Scene と runtime の既定値 |
+
+SceneGraph は Editor の `OneStarMaker/Scene Graph Editor` からも確認できます。SceneGraph が論理構造を定義し、Content の目的宣言がその構造のどの範囲・表現を利用するかを選びます。例えば `spring-full` と `spring-whitebox` では、同じ論理構造に対して異なるアセット表現を選べます。
+
+```mermaid
+flowchart TD
+    Unity["Unity Runtime"] --> Init["AppInitializer"]
+    Graph["SceneGraph"] --> Map["SceneResourceMap"]
+    Graph --> Build["Content Build / Delivery"]
+    Purpose["Content Purpose"] --> Build
+    Build --> Content["Content / Asset Management"]
+    Init --> Director["SceneDirector"]
+    Map --> Director
+    Director --> Factory["GameSceneFactory"]
+    Factory --> Logic["SceneBase / Game Logic"]
+    Director --> Content
+    Content --> Scenes["Unity Scenes"]
+```
+
+### 起動の流れ
+
+Unity の `RuntimeInitializeOnLoadMethod` を起点として AppInitializer が共通サービスを準備し、Content Directory を登録します。SceneGraph から生成した SceneResourceMap を取得し、GameSceneFactory とともに SceneDirector を構成します。通常の Playable Player では、設定で指定された最初の論理 Scene をロードします。
+
+以降、SceneDirector が論理 Scene の寿命を管理し、必要な Unity Scene のロードと SceneBase の初期化・実行開始・終了・解放を進めます。Editor Play は開いている Scene や選択した Content によって起動経路が異なりますが、論理 Scene の寿命を Framework が管理する考え方は共通です。
+
+この構成にする理由は、Unity Scene のロード完了とゲームロジックを実行できる状態が同じではないためです。親 Scene や依存サービスの準備と実行開始を明示的に扱い、画面遷移・ゲームセッション・空間 streaming を共通の寿命管理の上で扱います。また、論理 Scene とアセット表現を分離することで、開発目的に応じて必要な Content を選択できます。
+
+詳細は [アプリケーション起動](unity/Assets/Docs/Architecture/04-app-startup.md)、[Scene 管理](unity/Assets/Docs/Architecture/05-scene.md)、[AssetDescription](unity/Assets/Docs/Architecture/18-asset-description.md)、[宣言からの Play 経路](unity/Assets/Docs/Architecture/35-declared-play-path.md) を参照してください。
+
 ## 目的
 
 一番の目的は、**複数の職種が同じ世界を同時に作れる**ことです。そのために、Unity では別々の仕組みに散りがちな 3 つを 1 本の Scene の木に揃えます。
@@ -55,7 +99,7 @@ Unity **6000.6.9f1** で `unity/` を開きます（正確な版は `unity/Proje
 3. **build した物で Play する。** `Tools/OSM/Content/Verify Play/spring-full` で build → publish → install → Play を一続きで行います。途中で失敗したら後続の段へ進まず、Play 用に置いた設定を戻して止まります（build の出力と、開始前に閉じた Scene は戻しません）。cache root などは `Tools/OSM/Content/Delivery` の窓で設定します。
 4. **外から見る。** DebugStudio を起動して Play 中のログと telemetry を読みます（下の DebugStudio の節）。
 5. **Windows の Player で遊ぶ。** `Tools/OSM/Content/Build Spring Playable Player` で `spring-full` の content と IL2CPP の Player を build します（数分〜十数分）。出力は repo 直下の `artifacts/playable/players/<identity>/` で、`SampleGame.exe` と同梱の `content/` が並びます。`SampleGame.exe` を起動すると Title が出て、「スタート」で InGame に入ります。窓を閉じると終わります。project の設定は枠の無い全画面なので、窓で動かすなら `SampleGame.exe -screen-fullscreen 0 -screen-width 1280 -screen-height 720` で起動します。content や初回 Scene は build の時に固定され、起動の引数や環境変数では変えられません（変えようとすると起動に失敗して終わります。[§04 §4.7](unity/Assets/Docs/Architecture/04-app-startup.md#47-設定の読み込みappconfig)）。起動に失敗すると、Unity の Player の log に失敗の段と例外が出て exit 1 で終わります。ゲームのログは exe の横の `OneStarMakerLocal/Log/` に出ます。
-6. **手元の編集を Player で見る。** 手順 5 の Player と一緒に出る `artifacts/playable/transport/<identity>/` を、`Tools/OSM/Content/Delivery` の窓で install します（Player ごとに 1 回）。Scene や asset を編集してから `Tools/OSM/Content/Play Playable Player With Local Edits` を選ぶと、未保存の物を保存の確認に通し、編集から上書きを作って（編集が前回と同じなら作り直さない）、最新の Player に重ねて起動します。menu はすぐ戻り、結果は Console と `artifacts/playable/overlays/last-attempt.json`（`outcome` と `startup`）に出ます。content の編集が無ければ Console に「上書きなし（content の編集なし）」と出て、install した base だけで起動します。Player は build した時の script で動くので、script の変更は Player に届きません（止めずに起動し、知らせもしません）。`ProjectSettings/`、`Packages/` の 2 file、render pipeline の asset、`Resources`・`StreamingAssets`、Player の開始 Scene のように content 以外で Player に焼き込む物が build の時と違うと、違う file を示して止まるので、手順 5 で Player を build し直します。新しい checkout を Unity で最初に開くと `unity/Assets/Settings/UniversalRenderPipelineGlobalSettings.asset` が書き換わることがあり、これでも止まります。自分で変えていなければ `git checkout` で戻します。install していない、上書きが build の後に書き換わった、などの時も理由を出して止まり、base だけで起動することはありません。Player を開いたまま menu をもう一度選ぶと、2 つ目の Player が同じ folder の exe から起動します。その時、2 つの Player はゲームのログ（`OneStarMakerLocal/Log/`）の同じ file に書くので、行が混ざります（既知の制約。Unity の Player の log は `artifacts/playable/overlays/logs/` に起動ごとに分かれます）。
+6. **手元の編集を Player で見る。** Scene や asset を編集してから `Tools/OSM/Content/Play Playable Player With Local Edits` を選ぶと、未保存の物を保存の確認に通し、最新の Player の base がまだ install されていなければ、手順 5 の Player と一緒に出る `artifacts/playable/transport/<identity>/` から検証して install し（進捗の表示から取り消せます。2 回目からは install しません）、編集から上書きを作って（編集が前回と同じなら作り直さない）、その Player に重ねて起動します。別の checkout や CI から Player を受け取る時は、`artifacts/playable/players/<identity>/` と `artifacts/playable/transport/<identity>/` を一緒に写します。menu はすぐ戻り、結果は Console と `artifacts/playable/overlays/last-attempt.json`（`outcome` と `startup`）に出ます。content の編集が無ければ Console に「上書きなし（content の編集なし）」と出て、install した base だけで起動します。Player は build した時の script で動くので、script の変更は Player に届きません（止めずに起動し、知らせもしません）。`ProjectSettings/`、`Packages/` の 2 file、render pipeline の asset、`Resources`・`StreamingAssets`、Player の開始 Scene のように content 以外で Player に焼き込む物が build の時と違うと、違う file を示して止まるので、手順 5 で Player を build し直します。新しい checkout を Unity で最初に開くと `unity/Assets/Settings/UniversalRenderPipelineGlobalSettings.asset` が書き換わることがあり、これでも止まります。自分で変えていなければ `git checkout` で戻します。Player の folder に別の Player の `player-compat.json` が入っている、transport が無いか install に失敗した、Content Delivery の窓や検証 Play の install が走っている、上書きが build の後に書き換わった、などの時も理由を出して止まり、base だけで起動することはありません。Player を開いたまま menu をもう一度選ぶと、2 つ目の Player が同じ folder の exe から起動します。その時、2 つの Player はゲームのログ（`OneStarMakerLocal/Log/`）の同じ file に書くので、行が混ざります（既知の制約。Unity の Player の log は `artifacts/playable/overlays/logs/` に起動ごとに分かれます）。
 7. **publish した content を取得して Play する。** 手順 3 の検証 Play か content の batch（`SampleGameContentBatch.BuildAndPublish`）で publish すると、`artifacts/bs2b/transport` の head がその revision を指します。`Tools/OSM/Play Entry` の窓で経路を Built にして「Acquire content: <RunPurpose>」を押すと、head の revision を取得・検証・install し、Play の base に選びます（所在・digest・revision は入れません。Cancel で止められます）。結果は窓と Console に出て、取得の成否と、Play が使う revision を分けて書きます。そのまま Play を押すと、その revision で入ります。取得の後に別の revision を新しく install すると、そちらが先になります。別の場所の publish を取得するなら `unity/UserSettings/OSMContentOrigin.json` に `{"originRoot": "<transport の絶対 path>"}` と書きます。手元に無い content を LAN の HTTP の server から取得するなら、同じ file の `lanBaseUrl` に `http://<server>:<port>/` を書きます（LAN は手元の取得元の後に当たり、手元に無い時と手元の bytes が digest と食い違った時に LAN から取ります）。server は publish した PC の `artifacts/bs2b/transport` を root にして static に配る物を自分で用意します（OSM は配りません。満たす条件は [§13](unity/Assets/Docs/Architecture/13-resource-system.md)「HTTP の取得元」）。取得の間は窓に進み具合が出て、Editor の操作は塞がれません。経路 Built で install 済みの content が無いまま Play を押すと、入口が自分で取得を始めて（取得が走っていればそれに乗って）終わるまで Play を待たせ、取れたらその revision で入り、取れなければ理由を出して止まります。待ちの間にもう一度 Play を押しても待ちが続くだけです。待ちをやめるには、窓の Cancel（取得ごと止める。別の install 済みの base があればそれで入る）か「Stop waiting for Play」（この Play だけやめる。取得は続く）を使います。取得の間に script を編集すると、reload の直前に取得が取り消され（最大 5 秒止まるのを待ち、止まらなければ reload が待ちます）、Play の待ちは理由を出して閉じます。reload の後に自動では再開しないので、もう一度押します。cache が budget を超えると、取得は古い install を消すことがあります（結果に出ます）。
 8. **checkout の後に content を取得する。** `pwsh tools/content-acquire-request.ps1` を走らせると、取得の依頼を `unity/UserSettings/` に書きます（Unity は起動しません）。開いている Editor は数秒以内に拾って手順 7 と同じ取得を 1 回走らせ、閉じていれば次の起動の後に拾います。取る物はその時点の checkout と Play Entry の窓の RunPurpose と取得元の設定で決まり、依頼を何度書いても、まだ処理されていない依頼は 1 つにまとまります。VCS の checkout の後に自動で取るなら、その VCS の hook に `pwsh <repo>/tools/content-acquire-request.ps1` の 1 行を自分で足します（repo は hook の file を持ちません）。結果は Console の `[ContentAcquireRequest]` と `[ContentAcquire]` の行に出ます。
 

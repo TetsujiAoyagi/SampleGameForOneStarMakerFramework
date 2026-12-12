@@ -52,6 +52,40 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         [Test]
+        public void DefinitionAssetGuid_IsTheMainAssetGuid_OrNullWithoutAnAssetOrForASubAsset()
+        {
+            // Parent（main asset）→ Child（別の file の main asset）、Loose（asset に保存されていない）、Nested（Parent の file の sub-asset）。
+            const string sceneP = "11111111111111111111111111111111", sceneC = "22222222222222222222222222222222";
+            const string sceneL = "33333333333333333333333333333333", sceneN = "44444444444444444444444444444444";
+            const string defP = "55555555555555555555555555555555", defC = "66666666666666666666666666666666";
+            var parent = CreateResource("Parent", new AssetPayload(string.Empty, new AssetReference(sceneP)));
+            var child = CreateResource("Child", new AssetPayload(string.Empty, new AssetReference(sceneC)));
+            var loose = CreateResource("Loose", new AssetPayload(string.Empty, new AssetReference(sceneL)));
+            var nested = CreateResource("Nested", new AssetPayload(string.Empty, new AssetReference(sceneN)));
+            Set(child, "_parent", parent);
+            Set(parent, "_children", new List<SceneResource> { child });
+            var gateway = new DefinitionGateway();
+            gateway.Add(sceneP, "Assets/Defs/Parent.unity");
+            gateway.Add(sceneC, "Assets/Defs/Child/Child.unity");
+            gateway.Add(sceneL, "Assets/Defs/Loose.unity");
+            gateway.Add(sceneN, "Assets/Defs/Nested.unity");
+            gateway.Add(defP, "Assets/Defs/ParentDefinition.asset");
+            gateway.Add(defC, "Assets/Defs/Child/AnyName.asset");
+            gateway.Store(parent, "Assets/Defs/ParentDefinition.asset", main: true);
+            gateway.Store(child, "Assets/Defs/Child/AnyName.asset", main: true);
+            gateway.Store(nested, "Assets/Defs/ParentDefinition.asset", main: false);
+
+            var result = new SceneResourceContentMaterializer(gateway).Materialize(CreateMap(parent, child, loose, nested));
+
+            Assert.That(result.HasErrors, Is.False, string.Join("\n", result.Issues.Select(ProjectIssue)));
+            var graph = result.Snapshot!.Graph.ToDictionary(x => x.Identity, x => x.DefinitionAssetGuid);
+            Assert.That(graph["Parent"], Is.EqualTo(defP));
+            Assert.That(graph["Child"], Is.EqualTo(defC), "子の node には子の asset の GUID（親の GUID ではない）");
+            Assert.That(graph["Loose"], Is.Null, "asset に保存されていない SceneResource は定義の asset を持たない");
+            Assert.That(graph["Nested"], Is.Null, "sub-asset の SceneResource は file の main asset でないので定義の asset と呼ばない");
+        }
+
+        [Test]
         public void Materialize_InvalidIdentity_ReturnsStructuredIssueWithoutSnapshot()
         {
             var map = CreateMap(CreateResource(" bad ", new AssetPayload(string.Empty, new AssetReference(GuidA))));
@@ -524,6 +558,24 @@ namespace OneStarMaker.Tests.Editor.Build
             }
             public bool FileExists(string path) => !RootMissing && _paths.ContainsValue(path);
             public bool IsFolder(string path) => false;
+            public string AssetPathOf(UnityEngine.Object asset) => string.Empty;
+            public bool IsMainAsset(UnityEngine.Object asset) => false;
+        }
+
+        // SceneResource の object ごとに、保存先の path と main asset かを返す偽の AssetDatabase。依存は root 自身だけ。
+        private sealed class DefinitionGateway : IAssetDatabaseGateway
+        {
+            private readonly Dictionary<string, string> _paths = new(StringComparer.Ordinal);
+            private readonly Dictionary<UnityEngine.Object, (string Path, bool Main)> _stored = new();
+            public void Add(string guid, string path) => _paths[guid] = path;
+            public void Store(UnityEngine.Object asset, string path, bool main) => _stored[asset] = (path, main);
+            public string GuidToPath(string guid) => _paths.TryGetValue(guid, out var path) ? path : string.Empty;
+            public string PathToGuid(string path) => _paths.FirstOrDefault(x => x.Value == path).Key ?? string.Empty;
+            public string[] GetDependencies(string path) => new[] { path };
+            public bool FileExists(string path) => _paths.ContainsValue(path);
+            public bool IsFolder(string path) => false;
+            public string AssetPathOf(UnityEngine.Object asset) => _stored.TryGetValue(asset, out var value) ? value.Path : string.Empty;
+            public bool IsMainAsset(UnityEngine.Object asset) => _stored.TryGetValue(asset, out var value) && value.Main;
         }
 
         private sealed class CrossRootCollisionGateway : IAssetDatabaseGateway
@@ -548,6 +600,8 @@ namespace OneStarMaker.Tests.Editor.Build
             public bool FileExists(string path) => path == "Assets/A.unity" || path == "Assets/B.unity"
                 || path == "Assets/X.prefab" || path == "Assets/Y.prefab";
             public bool IsFolder(string path) => false;
+            public string AssetPathOf(UnityEngine.Object asset) => string.Empty;
+            public bool IsMainAsset(UnityEngine.Object asset) => false;
         }
     }
 }

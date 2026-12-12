@@ -58,7 +58,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 .ToArray();
         }
 
-        private static string? FindSeason(BuildGraphNode node, IReadOnlyDictionary<string, BuildGraphNode> graph)
+        internal static string? FindSeason(BuildGraphNode node, IReadOnlyDictionary<string, BuildGraphNode> graph)
         {
             // 最も近い季節名を拾うだけでは異なる季節の入れ子を見逃すため祖先を最後まで調べる。サイクルは resolver が先に止めている。
             string? season = null;

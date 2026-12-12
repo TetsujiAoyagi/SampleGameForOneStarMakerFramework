@@ -73,6 +73,8 @@ jobs:
         run: pwsh -NoProfile -File ./tools/Harness/tests/ScenarioDriver.Tests.ps1
       - name: Scenario Unity and Editor offline tests
         run: pwsh -NoProfile -File ./tools/Harness/tests/ScenarioUnity.Tests.ps1
+      - name: Unity run watcher offline tests
+        run: pwsh -NoProfile -File ./tools/Harness/tests/WatchUnityRun.Tests.ps1
 
   dotnet-offline-tests:
     runs-on: windows-latest

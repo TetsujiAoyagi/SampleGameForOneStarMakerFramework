@@ -180,8 +180,21 @@ namespace OneStarMaker.Editor.Build.Content
             Input = source.Input; BaseIdentity = source.BaseIdentity; _edits = source._edits; _overlay = source._overlay;
             _supplied = source._supplied; _unbuildable = source._unbuildable; _unmatched = source._unmatched; _shared = source._shared;
             OverlayPlan = source.OverlayPlan; Selection = source.Selection; PlanHashes = source.PlanHashes; Key = source.Key;
-            State = source.State; IsAcknowledged = true;
+            State = source.State; IsAcknowledged = true; RequiredBaseUnits = source.RequiredBaseUnits;
         }
+
+        private ContentOverlayPlan(ContentOverlayPlan source, IReadOnlyList<string> requiredBaseUnits)
+        {
+            Input = source.Input; BaseIdentity = source.BaseIdentity; _edits = source._edits; _overlay = source._overlay;
+            _supplied = source._supplied; _unbuildable = source._unbuildable; _unmatched = source._unmatched; _shared = source._shared;
+            OverlayPlan = source.OverlayPlan; Selection = source.Selection; PlanHashes = source.PlanHashes; Key = source.Key;
+            State = source.State; IsAcknowledged = source.IsAcknowledged;
+            RequiredBaseUnits = Array.AsReadOnly(requiredBaseUnits.ToArray());
+        }
+
+        // 単位の base の計画だけが使う（目的 build の計画は RequiredBaseUnits を持たない）。
+        internal ContentOverlayPlan WithRequiredBaseUnits(IReadOnlyList<string> requiredBaseUnits)
+            => new(this, requiredBaseUnits ?? throw new ArgumentNullException(nameof(requiredBaseUnits)));
 
         public ContentOverlayPlanState State { get; }
         /// <summary>見つけた編集の全て（path、種類の順）。</summary>
@@ -202,6 +215,23 @@ namespace OneStarMaker.Editor.Build.Content
         public string? Key { get; }
         /// <summary><see cref="Acknowledge"/> で作り直せない root の集合を認めた計画か。</summary>
         public bool IsAcknowledged { get; }
+        /// <summary>
+        /// 単位の base の計画で <see cref="ContentOverlayPlanState.BuildRequired"/> の時だけ: 上書きの層より前に登録する単位（起動の組。
+        /// bootstrap の組とその祖先を含み、索引の登録の順）。後から足すと上書きの版を隠しうる単位とその祖先。目的 build の base と、
+        /// 上書きを作らない計画では null。
+        /// </summary>
+        public IReadOnlyList<string>? RequiredBaseUnits { get; }
+        /// <summary>
+        /// 単位の base の Editor の Play で <c>content:unitOverlayBaseUnits</c>（<c>ContentOverlayPlayConfig.UnitOverlayBaseUnitsKey</c>）に置く値:
+        /// <see cref="RequiredBaseUnits"/> を登録の順にそのまま <c>,</c> で連ねる（bootstrap の組を含むので空にならない）。
+        /// <see cref="RequiredBaseUnits"/> が無い計画では null（key を置かない）。
+        /// </summary>
+        /// <remarks>
+        /// 値の規則を計画の型の隣に置くのは、入口と判定の実機の case が計画の欄を読むだけにして、どの list を渡すかを呼び手に決めさせないため
+        /// （bootstrap の組を渡す誤りを作れない）。値を空にしないのは、Play の入口が値を渡す口が process の環境変数だけで、空文字を置くと
+        /// 変数が消えるため。
+        /// </remarks>
+        public string? UnitOverlayBaseUnitsValue => RequiredBaseUnits == null ? null : string.Join(",", RequiredBaseUnits);
 
         internal ContentOverlayPlanInput Input { get; }
         internal BuildPlan? OverlayPlan { get; }

@@ -54,8 +54,11 @@ namespace SampleGame.DependOnAll.Editor.Build
     internal sealed class PlayEntryOverlayPlanSummary
     {
         internal PlayEntryOverlayPlanSummary(PlayEntryOverlayPlanState state, int overlayRootCount, IReadOnlyList<PlayEntryUnbuildableRoot> unbuildable,
-            IReadOnlyList<string>? overlayRootKeys = null)
-        { State = state; OverlayRootCount = overlayRootCount; Unbuildable = unbuildable; OverlayRootKeys = overlayRootKeys ?? Array.Empty<string>(); }
+            IReadOnlyList<string>? overlayRootKeys = null, string? unitOverlayBaseUnits = null)
+        {
+            State = state; OverlayRootCount = overlayRootCount; Unbuildable = unbuildable; OverlayRootKeys = overlayRootKeys ?? Array.Empty<string>();
+            UnitOverlayBaseUnits = unitOverlayBaseUnits;
+        }
 
         internal PlayEntryOverlayPlanState State { get; }
         internal int OverlayRootCount { get; }
@@ -63,6 +66,11 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal IReadOnlyList<string> OverlayRootKeys { get; }
         /// <summary>今回の計画の作り直せない root（前回の build の preflight ではない）。</summary>
         internal IReadOnlyList<PlayEntryUnbuildableRoot> Unbuildable { get; }
+        /// <summary>
+        /// 単位の base の計画の <c>ContentOverlayPlan.UnitOverlayBaseUnitsValue</c> の写し（上書きの層より前に登録する単位の key の値）。
+        /// 目的 build の base と上書きを作らない計画では null。値は計画が作り、ここは写すだけ。
+        /// </summary>
+        internal string? UnitOverlayBaseUnits { get; }
     }
 
     /// <summary>再利用か build の port が返す成果物。失敗は <see cref="IsSuccess"/> が偽で、理由は issue の code と対象を含む。</summary>
@@ -99,10 +107,11 @@ namespace SampleGame.DependOnAll.Editor.Build
     {
         internal PlayEntryOverlayResult(PlayEntryOverlayState state, int overlayRootCount, IReadOnlyList<PlayEntryUnbuildableRoot> unbuildable,
             double prepareSeconds, double planSeconds, double? reuseCheckSeconds, double? buildSeconds,
-            PlayEntryOverlayArtifact? artifact, IReadOnlyList<string>? overlayRootKeys = null)
+            PlayEntryOverlayArtifact? artifact, IReadOnlyList<string>? overlayRootKeys = null, string? unitOverlayBaseUnits = null)
         {
             State = state; OverlayRootCount = overlayRootCount; Unbuildable = unbuildable;
             OverlayRootKeys = overlayRootKeys ?? Array.Empty<string>();
+            UnitOverlayBaseUnits = unitOverlayBaseUnits;
             PrepareSeconds = prepareSeconds; PlanSeconds = planSeconds; ReuseCheckSeconds = reuseCheckSeconds; BuildSeconds = buildSeconds;
             Artifact = artifact;
         }
@@ -111,6 +120,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal int OverlayRootCount { get; }
         /// <summary>計画が上書きに入れた root の logical key（計画の要約の写し）。</summary>
         internal IReadOnlyList<string> OverlayRootKeys { get; }
+        /// <summary>単位の base の上書きの起動の組の key の値（計画の要約の写し。目的 build の base では null）。</summary>
+        internal string? UnitOverlayBaseUnits { get; }
         internal IReadOnlyList<PlayEntryUnbuildableRoot> Unbuildable { get; }
         internal double PrepareSeconds { get; }
         internal double PlanSeconds { get; }
@@ -121,14 +132,25 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal bool RegistersOverlay => Artifact != null;
         internal string? ReuseRecordFailure => Artifact?.ReuseRecordFailure;
 
-        /// <summary>上書きを登録する Play が、Built + open scenes の値に足して置く環境変数。登録しない Play では空。</summary>
-        internal IReadOnlyList<KeyValuePair<string, string>> Environment => Artifact == null
-            ? Array.Empty<KeyValuePair<string, string>>()
-            : new[]
+        /// <summary>
+        /// 上書きを登録する Play が、Built + open scenes の値に足して置く環境変数。登録しない Play では空。単位の base の計画なら、上書きの
+        /// 2 key に起動の組の key を足す（値は計画の値で空にならない。環境変数は空文字を運べない）。
+        /// </summary>
+        internal IReadOnlyList<KeyValuePair<string, string>> Environment
+        {
+            get
             {
-                new KeyValuePair<string, string>(PurposeLaunchSettings.EnvironmentName(ContentOverlayPlayConfig.OverlayPathKey), Artifact.ContentPath),
-                new KeyValuePair<string, string>(PurposeLaunchSettings.EnvironmentName(ContentOverlayPlayConfig.OverlayIdentityKey), Artifact.Identity),
-            };
+                if (Artifact == null) return Array.Empty<KeyValuePair<string, string>>();
+                var values = new List<KeyValuePair<string, string>>
+                {
+                    new(PurposeLaunchSettings.EnvironmentName(ContentOverlayPlayConfig.OverlayPathKey), Artifact.ContentPath),
+                    new(PurposeLaunchSettings.EnvironmentName(ContentOverlayPlayConfig.OverlayIdentityKey), Artifact.Identity),
+                };
+                if (UnitOverlayBaseUnits != null)
+                    values.Add(new(PurposeLaunchSettings.EnvironmentName(ContentOverlayPlayConfig.UnitOverlayBaseUnitsKey), UnitOverlayBaseUnits));
+                return values;
+            }
+        }
     }
 
     /// <summary>上書きの段の失敗（build の失敗）。入口は Play に入らず Blocked にする。</summary>
@@ -164,24 +186,24 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 case PlayEntryOverlayPlanState.NotRequired:
                     return new PlayEntryOverlayResult(PlayEntryOverlayState.NotRequired, plan.OverlayRootCount, plan.Unbuildable,
-                        prepared - start, planned - prepared, null, null, null, plan.OverlayRootKeys);
+                        prepared - start, planned - prepared, null, null, null, plan.OverlayRootKeys, plan.UnitOverlayBaseUnits);
                 case PlayEntryOverlayPlanState.UnbuildableOnly:
                     return new PlayEntryOverlayResult(PlayEntryOverlayState.UnbuildableOnly, plan.OverlayRootCount, plan.Unbuildable,
-                        prepared - start, planned - prepared, null, null, null, plan.OverlayRootKeys);
+                        prepared - start, planned - prepared, null, null, null, plan.OverlayRootKeys, plan.UnitOverlayBaseUnits);
             }
 
             var reused = ports.AcknowledgeAndReuse();
             var checkedAt = ports.Now();
             if (reused != null && reused.IsSuccess)
                 return new PlayEntryOverlayResult(PlayEntryOverlayState.Reused, plan.OverlayRootCount, plan.Unbuildable,
-                    prepared - start, planned - prepared, checkedAt - planned, null, reused, plan.OverlayRootKeys);
+                    prepared - start, planned - prepared, checkedAt - planned, null, reused, plan.OverlayRootKeys, plan.UnitOverlayBaseUnits);
 
             var built = ports.AcknowledgeAndBuild();
             var builtAt = ports.Now();
             if (built == null || !built.IsSuccess)
                 throw new PlayEntryOverlayException("The overlay build failed: " + (built?.Failure ?? "no result"));
             return new PlayEntryOverlayResult(PlayEntryOverlayState.Built, plan.OverlayRootCount, plan.Unbuildable,
-                prepared - start, planned - prepared, checkedAt - planned, builtAt - checkedAt, built, plan.OverlayRootKeys);
+                prepared - start, planned - prepared, checkedAt - planned, builtAt - checkedAt, built, plan.OverlayRootKeys, plan.UnitOverlayBaseUnits);
         }
 
         internal static PlayEntryUnbuildableGroup GroupOf(string reason) => reason switch

@@ -61,13 +61,17 @@ namespace OneStarMaker.Runtime.ContentResolution
             _session = session ?? throw new ArgumentNullException(nameof(session));
             if (string.IsNullOrWhiteSpace(id))
                 throw new ArgumentException("Provider id is required.", nameof(id));
-            var verified = session.VerifiedRevision
-                ?? throw new ArgumentException("Only a session registered from a verified installed revision can be a provider.", nameof(session));
+            // 上書きの層の供給元は、単位の列に上書きを重ねた session でも作る（base の値は上書きの root の記録の写しで、登録の照合が
+            // 単位の session の検証済みの値（索引の contentSet・revision・target・digest）と一致を保証している）。
+            var verified = session.VerifiedRevision;
+            if (verified == null && !(overlay && session.VerifiedUnits != null))
+                throw new ArgumentException("Only a session registered from a verified installed revision can be a provider.", nameof(session));
 
             Id = id;
             _overlay = overlay;
             if (!overlay)
             {
+                verified = verified!;
                 Identity = new ContentIdentity(verified.ContentSet, verified.Identity, verified.Target, verified.ManifestSha256);
                 // 事実は検証で読んだ manifest の値から作る。基準と同じ定数から作ると互換の判定が常に通る。
                 _facts = new Dictionary<string, string>(StringComparer.Ordinal)

@@ -654,8 +654,9 @@ function Invoke-ScenarioTests {
     # その checkout の run-tests.ps1 を子の pwsh で走らせ、終わるまで待つ。出力の directory はその試行の
     # base/<case>/<試行>/runner-<n> で、基盤が -OutputRoot で渡す。marker の指す step が今回の物の時だけ受け入れる。
     # 件数が ExpectedTotal と違う時（省けば 0 件の時）、marker の欠け、step が今回の物でない時は、case を失敗にする。
-    # 製品の test の failed は基盤の失敗に数えない（Status に写すだけ）。
-    param([Parameter(Mandatory)] [psobject]$Context, [string]$Filter = '', [int]$ExpectedTotal = -1, [hashtable]$Environment = @{}, [switch]$KillOnTimeout)
+    # 製品の test の failed は基盤の失敗に数えない（Status に写すだけ）。WithGraphics は run-tests.ps1 の -WithGraphics
+    # （-nographics を付けない）へそのまま渡し、step の withGraphics が同じ時だけ今回の step と読む。
+    param([Parameter(Mandatory)] [psobject]$Context, [string]$Filter = '', [int]$ExpectedTotal = -1, [hashtable]$Environment = @{}, [switch]$WithGraphics, [switch]$KillOnTimeout)
     if ($KillOnTimeout) { throw 'run-tests.ps1 の起動では、基盤は process を止めません（子の pwsh の下の Unity を保持していないため）' }
     $checkout = Get-ScenarioCaseCheckout $Context
     if ($Context.DryRun) { return [pscustomobject]@{ Status='dry-run'; Total=$null; StepPath=''; StepIsCurrent=$false; TerminationConfirmed=$true; Pid=$null } }
@@ -663,14 +664,14 @@ function Invoke-ScenarioTests {
     $outputRoot = Join-Path $Context.Attempt.BaseDirectory "runner-$index"
     [void][IO.Directory]::CreateDirectory($outputRoot)
     $request = Use-ScenarioStarter $Context 'test-runner' 0 $false
-    $r = Invoke-ScenarioTestRunner -Start $script:LedgerStarter -CheckoutRoot $checkout.Root -OutputRoot $outputRoot -Filter $Filter -Environment $Environment
+    $r = Invoke-ScenarioTestRunner -Start $script:LedgerStarter -CheckoutRoot $checkout.Root -OutputRoot $outputRoot -Filter $Filter -Environment $Environment -WithGraphics:$WithGraphics
     $entry = $request.Entry
     $entry.Signaled = $r.Signaled
     $entry.ExitCode = $r.ChildExitCode
     $entry.Confirmed = $r.TerminationConfirmed
     [void](Save-ScenarioBaseFile -Run $Context.State.Run -Attempt $Context.Attempt -Name "runner-$index.out.txt" -Content $r.Output)
     Add-ScenarioEvent $Context.State 'test-run' $Context ([ordered]@{
-        pid=$r.Pid; startedUtc=$r.StartedUtc; filter=$Filter; outputRoot=$outputRoot; stepPath=$r.StepPath; stepIsCurrent=$r.StepIsCurrent
+        pid=$r.Pid; startedUtc=$r.StartedUtc; filter=$Filter; withGraphics=[bool]$WithGraphics; outputRoot=$outputRoot; stepPath=$r.StepPath; stepIsCurrent=$r.StepIsCurrent
         total=$r.Total; status=$r.Status; childExitCode=$r.ChildExitCode; unityExitCode=$r.UnityExitCode; terminationConfirmed=$r.TerminationConfirmed })
     foreach ($message in $r.Failure) { Add-ScenarioFailure $Context 'test-run' $message }
     if ($r.StepIsCurrent) {

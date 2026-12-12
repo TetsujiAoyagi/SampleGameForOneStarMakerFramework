@@ -192,5 +192,140 @@ namespace OneStarMaker.Tests.Bootstrap
         [Test]
         public void TheUnitKeySetIsTheSixNames()
             => Assert.That(ContentUnitStartup.UnitKeys.OrderBy(x => x), Is.EqualTo(UnitKeyNames.OrderBy(x => x)));
+
+        // ─── 単位の base に重ねる上書きの key の組（判定の表の行ごと。行の名前は test の名前に書く） ───
+
+        private const string OverlayPath = "editor:contentOverlayPath";
+        private const string OverlayIdentity = "editor:contentOverlayIdentity";
+        private const string BaseUnits = "content:unitOverlayBaseUnits";
+
+        private static Dictionary<string, string> WithOverlay(string? baseUnits = "common,boot,group,u1")
+        {
+            var values = Valid();
+            values[OverlayPath] = Path.Combine(Root, "overlay");
+            values[OverlayIdentity] = "overlay-build";
+            if (baseUnits != null) values[BaseUnits] = baseUnits;
+            return values;
+        }
+
+        private static Dictionary<string, string> WithoutUnitKeys(Dictionary<string, string> values)
+        {
+            foreach (var key in UnitKeyNames) values.Remove(key);
+            return values;
+        }
+
+        [Test]
+        public void Row1_NoUnitKeysNoOverlayNoBaseUnits_IsNone()
+            => Assert.That(Decide(WithoutUnitKeys(Valid())).Kind, Is.EqualTo(ContentUnitStartupKind.None));
+
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Row2_NoUnitKeysButBaseUnits_IsRejected_NotNone(bool withOverlayKeys)
+        {
+            var values = WithoutUnitKeys(withOverlayKeys ? WithOverlay() : Valid());
+            values[BaseUnits] = "group";
+            var decision = Decide(values);
+            Assert.That(decision.Kind, Is.EqualTo(ContentUnitStartupKind.Rejected), "新しい key だけの config を目的 build の判定へ流さない");
+            Assert.That(decision.Reason, Does.Contain(BaseUnits));
+        }
+
+        [Test]
+        public void Row3_UnitKeysWithoutOverlay_IsAUnitPlayWithoutOverlay()
+        {
+            var decision = Decide(Valid());
+            Assert.That(decision.Kind, Is.EqualTo(ContentUnitStartupKind.Units), decision.Reason);
+            Assert.That(decision.Settings!.Overlay, Is.Null);
+        }
+
+        [TestCase("group")]
+        [TestCase("")]
+        public void Row4_UnitKeysAndBaseUnitsWithoutOverlay_IsRejected(string value)
+        {
+            var values = Valid();
+            values[BaseUnits] = value;
+            var decision = Decide(values);
+            Assert.That(decision.Kind, Is.EqualTo(ContentUnitStartupKind.Rejected));
+            Assert.That(decision.Reason, Does.Contain(BaseUnits));
+        }
+
+        [TestCase(OverlayPath, true)]
+        [TestCase(OverlayIdentity, true)]
+        [TestCase(OverlayPath, false)]
+        [TestCase(OverlayIdentity, false)]
+        public void Row5_OnlyOneOverlayKey_IsRejected(string missing, bool withBaseUnits)
+        {
+            var values = WithOverlay(withBaseUnits ? "common,boot,group,u1" : null);
+            values.Remove(missing);
+            var decision = Decide(values);
+            Assert.That(decision.Kind, Is.EqualTo(ContentUnitStartupKind.Rejected));
+            Assert.That(decision.Reason, Does.Contain(missing));
+        }
+
+        [Test]
+        public void Row6_BothOverlayKeysWithoutBaseUnits_IsRejected_TheMissingKeyIsNotAnEmptySet()
+        {
+            var decision = Decide(WithOverlay(baseUnits: null));
+            Assert.That(decision.Kind, Is.EqualTo(ContentUnitStartupKind.Rejected));
+            Assert.That(decision.Reason, Does.Contain(BaseUnits));
+        }
+
+        [Test]
+        public void Row6Control_TheSameSettingsWithOnlyTheBootstrapSet_IsAUnitOverlayPlay()
+        {
+            // 起動の組が bootstrap の組だけの計画の形。値は空にならない。
+            var decision = Decide(WithOverlay(baseUnits: "common,boot"));
+            Assert.That(decision.Kind, Is.EqualTo(ContentUnitStartupKind.Units), decision.Reason);
+            Assert.That(decision.Settings!.Overlay!.BaseUnits, Is.EqualTo(new[] { "common", "boot" }));
+        }
+
+        [TestCase(OverlayPath, "")]
+        [TestCase(OverlayPath, "  ")]
+        [TestCase(OverlayIdentity, "")]
+        [TestCase(OverlayIdentity, " ")]
+        public void Row7_EmptyOverlayPathOrIdentity_IsRejected(string key, string value)
+        {
+            var values = WithOverlay();
+            values[key] = value;
+            Assert.That(Decide(values).Kind, Is.EqualTo(ContentUnitStartupKind.Rejected), key);
+        }
+
+        [TestCase("")]
+        [TestCase("common,boot,,u1")]
+        [TestCase(",common,boot")]
+        [TestCase("common,boot,")]
+        [TestCase("common,boot,boot")]
+        [TestCase("common,gr oup")]
+        public void Row8_BaseUnitsEmptyOrWithAnEmptyElementOrADuplicateOrABadName_IsRejected(string value)
+        {
+            var decision = Decide(WithOverlay(value));
+            Assert.That(decision.Kind, Is.EqualTo(ContentUnitStartupKind.Rejected), value);
+            Assert.That(decision.Reason, Does.Contain(BaseUnits));
+        }
+
+        [Test]
+        public void Row10_BothOverlayKeysAndAValidList_IsAUnitOverlayPlay()
+        {
+            // 索引への所属と bootstrap の組の包含（Row9）は索引を読む Install が見る（ContentUnitOverlayStartupTests）。
+            var decision = Decide(WithOverlay("common,boot,group,u1"));
+            Assert.That(decision.Kind, Is.EqualTo(ContentUnitStartupKind.Units), decision.Reason);
+            var overlay = decision.Settings!.Overlay!;
+            Assert.That(overlay.Path, Is.EqualTo(Path.Combine(Root, "overlay")));
+            Assert.That(overlay.Identity, Is.EqualTo("overlay-build"));
+            Assert.That(overlay.BaseUnits, Is.EqualTo(new[] { "common", "boot", "group", "u1" }));
+        }
+
+        [Test]
+        public void OverlayDigestWithUnitKeys_IsStillRejected()
+        {
+            var values = WithOverlay();
+            values["editor:contentOverlayDigest"] = new string('d', 64);
+            var decision = Decide(values);
+            Assert.That(decision.Kind, Is.EqualTo(ContentUnitStartupKind.Rejected));
+            Assert.That(decision.Reason, Does.Contain("editor:contentOverlayDigest"));
+        }
+
+        [Test]
+        public void TheBaseUnitsKeyName_IsTheWrittenOne()
+            => Assert.That(ContentUnitStartup.UnitOverlayBaseUnitsKey, Is.EqualTo(BaseUnits));
     }
 }

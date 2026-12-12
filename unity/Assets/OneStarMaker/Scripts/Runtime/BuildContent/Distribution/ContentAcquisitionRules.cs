@@ -45,8 +45,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         SameDigestVerified,
         /// <summary>在り、receipt の digest が対象と違う。</summary>
         DifferentDigest,
-        /// <summary>在るが receipt を読めない・壊れている、または digest は同じだが再検証が通らない。</summary>
-        CorruptOrUnverified,
+        /// <summary>在り、確定した破損（store の判定。bytes を読めた上の不一致か、列挙で確かめた不在）。installed を変えてよい取得だけが取り直す。</summary>
+        ConfirmedCorrupt,
+        /// <summary>在るが判定できない（一時的な読みの失敗、reparse point、lease が取れない）か、別の版の OSM が書いた物。消さず、使わない。</summary>
+        Unverified,
     }
 
     /// <summary>段 1・段 3 の照会の結果（guard が受け止めた後）。</summary>
@@ -65,6 +67,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         ManifestInvalid, IdentityMismatch, TargetMismatch, Incompatible,
         /// <summary>対象の大きさが budget を超える（到着点の側）。</summary>
         OverBudget,
+        /// <summary>到着点の側で SHA-256 を計算できなかった（<see cref="ContentHashUnavailableException"/>）。取得元の証拠ではない。</summary>
+        HashUnavailable,
     }
 
     /// <summary>
@@ -79,12 +83,16 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         private static ContentAcquisitionDecision Next(ContentOriginFailureKind kind) => new(ContentAcquisitionAction.NextOrigin, default, kind);
         private static readonly ContentAcquisitionDecision ProceedDecision = new(ContentAcquisitionAction.Proceed, default, ContentOriginFailureKind.None);
 
-        internal static ContentAcquisitionDecision ForArrival(ContentArrivalObservation observation) => observation switch
+        /// <param name="intent">
+        /// 取得の意図（<see cref="ContentAcquisitionRequest.Intent"/>）。installed を変えてよいのは要求の取得だけで、確定した破損は要求の時だけ段 3 へ進み、
+        /// installer が transaction の中で判定し直して隔離し、取り直す。先読みは壊れた対象に当たれば諦める（installed を 1 つも消さない）。
+        /// </param>
+        internal static ContentAcquisitionDecision ForArrival(ContentArrivalObservation observation, ContentAcquisitionIntent intent) => observation switch
         {
             ContentArrivalObservation.Absent => ProceedDecision,
             ContentArrivalObservation.SameDigestVerified => End(ContentAcquisitionState.AlreadyInstalled),
             ContentArrivalObservation.DifferentDigest => End(ContentAcquisitionState.ArrivalDigestConflict),
-            // 壊れた install を直す操作はこのスライスの外。cache の側の失敗として止める。
+            ContentArrivalObservation.ConfirmedCorrupt when intent == ContentAcquisitionIntent.Demand => ProceedDecision,
             _ => End(ContentAcquisitionState.ArrivalFailure),
         };
 
@@ -99,6 +107,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             ContentPreReadOutcome.DigestMismatch or ContentPreReadOutcome.TooLarge => Next(ContentOriginFailureKind.Integrity),
             // digest が対象と同じ bytes は、どの取得元から来ても同じ。別の revision へも、次の取得元へも進まない。
             ContentPreReadOutcome.OverBudget => End(ContentAcquisitionState.ArrivalFailure),
+            // hash を計算できないのは到着点の側の失敗で、次の取得元でも同じく計算できない。
+            ContentPreReadOutcome.HashUnavailable => End(ContentAcquisitionState.ArrivalFailure),
             _ => End(ContentAcquisitionState.TargetUnusable),
         };
 

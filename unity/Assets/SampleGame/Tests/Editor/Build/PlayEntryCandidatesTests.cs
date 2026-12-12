@@ -266,6 +266,8 @@ namespace SampleGame.Tests.Editor.Build
         public async Task CacheLockHeldByAnInstall_IsReportedAsUnreadable()
         {
             await InstallAsync("rev-a", "spring-full", "Full", "Full");
+            // 待ちの上限 0 で「待っても取れない」を即座に作る（候補の選択の中で作られる store にも process の口が効く）。
+            using (NoWait())
             using (new ContentCacheStore(_cache).AcquireTransaction())
             {
                 var selection = Select();
@@ -275,6 +277,26 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         // ─── checkout の pin（S4-3d の AC4）。pin がある時は pin の組の install だけが候補 ───
+
+        // cache の待ちの口を上限 0 にし、破棄で戻す（lock を握ったまま「読めない」を即座に作る）。
+        private static IDisposable NoWait()
+        {
+            var previous = ContentCacheLock.Waiting;
+            ContentCacheLock.Waiting = new ZeroWait();
+            return new Restore(() => ContentCacheLock.Waiting = previous);
+        }
+
+        private sealed class ZeroWait : ContentCacheWaiting
+        {
+            internal override TimeSpan Limit => TimeSpan.Zero;
+        }
+
+        private sealed class Restore : IDisposable
+        {
+            private Action? _undo;
+            internal Restore(Action undo) => _undo = undo;
+            public void Dispose() { _undo?.Invoke(); _undo = null; }
+        }
 
         private string PinFile(string json)
         {
@@ -299,6 +321,23 @@ namespace SampleGame.Tests.Editor.Build
             var selection = SelectPinned(pin);
             Assert.That(selection.Candidate, Is.Null, "pin rev-1 の時に rev-2 の install を候補にしない");
             Assert.That(selection.Failure, Does.Contain("rev-1").And.Contain(pin).And.Contain("not installed"));
+        }
+
+        // S4-3c-2 の AC13: pin がある時に cache が読めない（lock が取れない）と、理由の文に pin の行が入る。
+        [Test]
+        public async Task CacheUnreadableWithPin_NamesThePin()
+        {
+            await InstallAsync("rev-1", "spring-full", "Full", "Full");
+            var pin = PinFile("spring-full", "rev-1", new string('a', 64));
+            var expected = ContentPinFile.Read(pin, "spring-full", VerifyPlayLauncher.Target).Describe();
+
+            PlayEntryCandidateSelection selection;
+            using (NoWait())
+            using (new ContentCacheStore(_cache).AcquireTransaction())
+                selection = SelectPinned(pin);
+
+            Assert.That(selection.Candidate, Is.Null);
+            Assert.That(selection.Failure, Does.StartWith(expected).And.Contain("cannot be read"));
         }
 
         [Test]
@@ -386,12 +425,85 @@ namespace SampleGame.Tests.Editor.Build
 
         // ─── fixture ───
 
-        private async Task<InstalledContent> InstallAsync(string revision, string declaration, string representation, string companion)
+        // ─── 保持の記録は候補の選択を変えない（S4-3c-3 の AC9 (g)・AC10） ───
+
+        private string ControlFile(string name) => Path.Combine(_cache, "control", name);
+
+        [Test]
+        public async Task Candidates_AreTheSameWhateverTheRetentionRecordsAre(
+            [Values("roots.json", "usage.json", "budget.json")] string recordFile,
+            [Values("missing", "corrupt", "undetermined", "version2")] string state)
         {
-            var published = Path.Combine(_root, "published-" + revision);
+            var older = await InstallAsync("rev-older", "spring-full", "Full", "Full");
+            var newer = await InstallAsync("rev-newer", "spring-full", "Full", "Full");
+            var store = new ContentCacheStore(_cache);
+            Assert.That(store.DeclareSelection("owner", "spring-full", new ContentRetentionRoot("spring-full", older.Revision, older.ManifestSha256)),
+                Is.EqualTo(ContentRootWriteStatus.Written));
+            Assert.That(store.SetBudget(1024 * 1024), Is.EqualTo(ContentRootWriteStatus.Written));
+            var expected = Select();
+            Assert.That(expected.Candidate, Is.Not.Null, expected.Failure);
+            var expectedPinned = SelectPinned(PinFile("spring-full", older.Revision, older.ManifestSha256));
+            Assert.That(expectedPinned.Candidate, Is.Not.Null, expectedPinned.Failure);
+
+            var path = ControlFile(recordFile);
+            Assert.That(File.Exists(path), Is.True, "正常な記録が在る状態から変える");
+            FileStream? hold = null;
+            switch (state)
+            {
+                case "missing": File.Delete(path); break;
+                case "corrupt": File.WriteAllText(path, "{ not json"); break;
+                case "undetermined": hold = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.None); break;
+                case "version2":
+                    File.WriteAllText(path, recordFile switch
+                    {
+                        "roots.json" => "{\"version\":2,\"owners\":[]}",
+                        "usage.json" => "{\"version\":2,\"next\":1,\"rows\":[]}",
+                        _ => "{\"version\":2,\"bytes\":100}",
+                    });
+                    break;
+            }
+            try
+            {
+                Assert.DoesNotThrow(() => store.Inspect());
+                var actual = Select();
+                Assert.That(actual.Candidate?.Revision, Is.EqualTo(expected.Candidate!.Revision), actual.Failure);
+                Assert.That(actual.Failure, Is.EqualTo(expected.Failure));
+                var pinned = SelectPinned(Path.Combine(_root, "pin.json"));
+                Assert.That(pinned.Candidate?.Revision, Is.EqualTo(expectedPinned.Candidate!.Revision), pinned.Failure);
+            }
+            finally
+            {
+                hold?.Dispose();
+            }
+        }
+
+        [Test]
+        public async Task RootNeverChangesTheSelection()
+        {
+            var ra = await InstallAsync("rev-ra", "spring-full", "Full", "Full");
+            var rb = await InstallAsync("rev-rb", "spring-full", "Full", "Full");
+            Assert.That(new ContentCacheStore(_cache).DeclareSelection("owner", "spring-full", new ContentRetentionRoot("spring-full", ra.Revision, ra.ManifestSha256)),
+                Is.EqualTo(ContentRootWriteStatus.Written));
+
+            var pinnedB = SelectPinned(PinFile("spring-full", rb.Revision, rb.ManifestSha256));
+            Assert.That(pinnedB.Candidate?.Revision, Is.EqualTo("rev-rb"), pinnedB.Failure);
+
+            var pinnedX = SelectPinned(PinFile("spring-full", "rev-rx", new string('c', 64)));
+            Assert.That(pinnedX.Candidate, Is.Null, "根の在る ra へ切り替えない");
+            StringAssert.Contains("rev-rx", pinnedX.Failure);
+        }
+
+        private Task<InstalledContent> InstallAsync(string revision, string declaration, string representation, string companion) =>
+            InstallInto(_root, _cache, revision, declaration, representation, companion);
+
+        /// <summary>実物の installer で <paramref name="cache"/> へ install する（他の test も cache の実物を作るのに使う）。</summary>
+        internal static async Task<InstalledContent> InstallInto(string root, string cache, string revision, string declaration = "spring-full",
+            string representation = "Full", string companion = "Full")
+        {
+            var published = Path.Combine(root, "published-" + revision);
             var digest = WritePublished(published, revision, declaration, representation, companion);
             var stages = new VerifyPlayLauncher.ReceivedStages("unused", () => null, false, SampleGameBuildPurposes.FirstSceneOf,
-                new ContentDeliveryWindow.Settings { cacheRoot = _cache });
+                new ContentDeliveryWindow.Settings { cacheRoot = cache });
             var manifest = JsonUtility.FromJson<ContentTransportManifest>(File.ReadAllText(Path.Combine(published, "transport.json")));
             return await stages.InstallAsync(VerifyPlayLauncher.ToPublished(published, digest, manifest), CancellationToken.None);
         }

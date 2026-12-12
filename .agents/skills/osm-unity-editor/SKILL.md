@@ -55,4 +55,4 @@ description: >-
 
 ## テスト
 
-H2未適用のUnity作業では、Phase B の実装エージェントはEditorでのコンパイル確認まで行い、Unityテストは走らせず「未実行」と報告する。H1適用のArtifacts/Harness作業はUnityを変更せず、完了引渡し時のofflineテストをBで実行する。B限定のUnityテストは、A3 snapshotが実行経路と対象集合を固定したtaskだけに成立する。完了済みH2cの実例は `tools/Harness/README.md` の「H2c Unity pilot」を正とする。Phase C はEditorを閉じてから `osm-workflow` に従い、標準 `run-tests.ps1` と必要なBuildを人間の在席を待たず実行してよい。`unity test` / `unity run` はPhase Cでも使わない。自分で起動したEditorだけを未保存変更の確認後に正常終了させ、人間が開いたEditorを強制終了しない。
+H2未適用のUnity作業では、Phase B の実装エージェントはEditorでのコンパイル確認まで行い、Unityテストは走らせず「未実行」と報告する。H1適用のArtifacts/Harness作業はUnityを変更せず、完了引渡し時のofflineテストをBで実行する。B限定のUnityテストは、A3 snapshotが実行経路と対象集合を固定したtaskだけに成立する。完了済みH2cの実例は `tools/Harness/README.md` の「H2c Unity pilot」を正とする。Phase C はEditorを閉じてから `osm-workflow` に従い、標準 `run-tests.ps1` と必要なBuildを人間の在席を待たず実行してよい。run の終わりを確認の繰り返しで待たない時は、`run-tests.ps1` を `tools/Harness/watch-unity-run.ps1` 越しに起動する（使い方・終了コード・読み方は [Harness README](../../../tools/Harness/README.md#unity-の-run-を見張る)。exit 0 は test の PASS ではない）。`unity test` / `unity run` はPhase Cでも使わない。自分で起動したEditorだけを未保存変更の確認後に正常終了させ、人間が開いたEditorを強制終了しない。

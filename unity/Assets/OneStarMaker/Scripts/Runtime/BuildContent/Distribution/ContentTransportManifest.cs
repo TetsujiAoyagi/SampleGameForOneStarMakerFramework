@@ -151,6 +151,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public int RootSchemaVersion { get; }
         public long DiskBudgetBytes { get; }
         public IReadOnlyList<string> ProtectedRevisions { get; }
+        /// <summary>取得の意図（<see cref="ContentAcquisitionRequest.Intent"/>）。先読みなら容量の確保は installed の content を追い出さない。既定は要求。</summary>
+        internal ContentAcquisitionIntent Intent { get; set; } = ContentAcquisitionIntent.Demand;
     }
 
     public sealed class ContentInstallResult
@@ -172,6 +174,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public string Revision { get; }
         public string Target { get; }
         public bool AlreadyInstalled { get; }
+        /// <summary>この install の前に、同じ revision の確定した破損の entry を隔離した（取得の修理）。理由は <see cref="RepairReason"/>。</summary>
+        internal bool Repaired { get; set; }
+        internal string RepairReason { get; set; } = string.Empty;
+        /// <summary>この install（公開か再利用）が利用の記録を書いたか。失敗しても install の結果は変えない。</summary>
+        internal ContentUsageRecordOutcome UsageRecord { get; set; }
     }
 
     internal sealed class ValidatedContentManifest
@@ -210,7 +217,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
     public enum ContentDeliveryFailureCode
     {
         InvalidManifest, IntegrityMismatch, IdentityMismatch, TargetMismatch,
-        CompatibilityMismatch, MissingFile, TransportFailure, Busy, LockUnavailable, BudgetUnsatisfied, InstallConflict, IoFailure
+        CompatibilityMismatch, MissingFile, TransportFailure, Busy, LockUnavailable, BudgetUnsatisfied, InstallConflict, IoFailure,
+        /// <summary>cache の一部の使用量を測れないので、新しい bytes を予約しない（未知の量を 0 として数えない）。値の順を変えずに末尾へ足した。</summary>
+        UsageUnknown,
     }
 
     public sealed class ContentDeliveryException : InvalidOperationException
