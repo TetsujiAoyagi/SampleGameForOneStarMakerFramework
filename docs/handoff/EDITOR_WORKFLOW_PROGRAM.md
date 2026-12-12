@@ -150,7 +150,7 @@ I1〜I4 の確かめ方: S5-b は継ぎ目に状態を読む口を置き、未�
 |---|---|---|---|---|---|
 | S5-a | record が確かめた事だけを言う（候補 `PLAY_RECORD_TRUTH`） | record は、確かめていない事を「一致」と言わず、Play に入らなかった押下を正しく閉じるか（G1） | normal | 採用の後すぐ | 照合が base の revision と上書きの正規化した path を見る。install の失敗で `matched` にならない。一度の mismatch を同じ Play の中で消さない。`Planned` のまま Play に入らなかった record が、後の Error で `StartupFailed` に書き換わらない（reload で途切れた押下を含む）。誤った実装の patch（照合を identity だけに戻す、閉じを外す）を名指しの test が検出する。コメントの「3 key」を直す |
 | S5-b | host の継ぎ目（候補 `PLAY_ENTRY_HOST_SEAM`） | 機構が host の型を 1 つも呼ばず、登録 1 つから全てを引いて、今の挙動が変わらないか（G3 の前半） | normal（公開面を足さず、assembly を跨がない） | S5-a の Phase D と、PR #260 の Phase D | A1 で、型だけでなく host の値・policy・config の読み書き・成果物の root・永続化の key・batch の起動を棚卸しし（§2.1 の 2 つの表が起点）、登録に置く物と Framework の規約に置く物に分ける。機構の 33 file が host の型の名前を含まない事を機械の検査にする（必要条件で、host 非依存の証拠の全部ではない。棚卸しの各行の行き先が証拠の残り）。I1〜I4（§4.1）を状態を読む口と EditMode の test で確かめる（未採用・採用済みで未準備・不正・使えるの 4 つ）。**挙動を変えない部分**（継ぎ目への置き換え）は既存の test を変えずに通す（変える test は A1 が理由と一緒に列挙する）。**挙動を変える部分**（下の menu の吸収）は、その部分だけの差分と test で正しさを示し、「既存の test が無変更で通る」を証拠に使わない。bootstrap の合成を「規約の部分」と「host の値（map の path）」に分ける。batch の結果の file の形・環境変数の接頭辞・起動の key の定義を 1 か所にする。宣言ごとの固定 menu のうち `Play As`・`Verify Play` の 12 個を入口の選択へ吸収する（上位の program §4.3）。`Content/Build <宣言>` は host の menu として残す。`PlayerOverlayLaunch` の `SpringFull` の固定を登録の値にする |
-| S5-c | 読み口・表示・明示の操作（候補 `PLAY_STATE_VIEWS`） | 経路・宣言・content の版・取得の出所・pin・選んだ base・cache の状態を 1 つの読み口が返し、窓と GameView が同じ物を表示し、拒む時に次の操作を言うか（G2） | normal | S5-b の Phase D | 読み口の全ての欄が少なくとも 1 つの表示に出る事を機械で確かめる。読み口と表示は policy（どう選ぶか）と record（何が起きたか）を区別し、その区別を A1 の証拠に含める。GameView の中で版を読める。cache の `Trim`・`Clear`・`Verify` と `Evict`・予算・根の解除を表示から呼べる（CONTENT_CACHE_STRATEGY §9.3）。表示からの操作は、既存の lease・policy・実行前の再確認を経由し、表示が直接 store を消さない。**操作の結果**（entry ごとの消した・`DeferredBusy`・守った・判定できなかった・失敗した）と**観測の結果**（読みが `Busy` で取れなかった）を分けて返し、分けて表示する。取得の途中でも観測でき、`Busy` を許す。観測値は削除の許可ではない。回収と隔離は 1 件ごとに log の 1 行に出す。進捗・失敗・未確認を、正常の値や 0 として表示しない。具体の型と欄は A1 が書き、見た目は gate にしない。拒む全ての理由に次の操作の文がある。互換な候補が無い時だけ Build を 1 回促す（D3・D7・M-04）。Build の回復は挙動を変えるので、その部分の差分と test で正しさを示す。menu の root を 1 つにする。見た目・文言・配置は受け入れ条件にしない。大きければ A1 が読み口と表示に分ける |
+| S5-c | 読み口・表示・明示の操作（候補 `PLAY_STATE_VIEWS`） | 経路・宣言・content の版・取得の出所・pin・選んだ base・cache の状態を 1 つの読み口が返し、窓と GameView が同じ物を表示し、拒む時に次の操作を言うか（G2） | normal | S5-b の Phase D | 読み口の全ての欄が少なくとも 1 つの表示に出る事を機械で確かめる。読み口と表示は policy（どう選ぶか）と record（何が起きたか）を区別し、その区別を A1 の証拠に含める。GameView の中で版を読める。cache の回収（実体は今の `Evict`。`Trim` という操作は足さない。表示の名前は A1 が決める）・`Clear`・`Verify`・予算の設定・根の解除を表示から呼べる。`Clear` は根を越えて消す（使用中だけを残す）明示の操作で、回収は根を越えない。「壊れた install を直す操作」は作らない（確定した破損は取得の中で自動で直る）。表示からの操作は、既存の lease・policy・実行前の再確認を経由し、表示が直接 store を消さない。**操作の結果**（entry ごとの消した・`DeferredBusy`・守った・判定できなかった・失敗した）と**観測の結果**（読みが `Busy` で取れなかった）を分けて返し、分けて表示する。`Verify` の結果（entry ごとの `ContentVerifyStatus`）は、削除の結果と混ぜない。取得元の読みの間も観測でき（`Inspect`）、短い区間の競りで `Busy` が残る事を許す。観測値は削除の許可ではない。回収と隔離は 1 件ごとに log の 1 行に出す。修理で隔離した後に容量の確保が失敗した時に、隔離が取得の結果にも `LastSweep` にも残らない件（上位の program の「S4-3c-2 から移送した入力」の M1）を、この log の検証に含める。進捗・失敗・未確認を、正常の値や 0 として表示しない。具体の型と欄は A1 が書き、見た目は gate にしない。拒む全ての理由に次の操作の文がある。互換な候補が無い時だけ Build を 1 回促す（D3・D7・M-04）。Build の回復は挙動を変えるので、その部分の差分と test で正しさを示す。menu の root を 1 つにする。見た目・文言・配置は受け入れ条件にしない。大きければ A1 が読み口と表示に分ける |
 | S5-d | Framework への移設と公開面（候補 `PLAY_ENTRY_RELOCATION`） | 入口が Framework にあり、SampleGame を参照しない host が登録 1 つで Play に入れ、SampleGame の挙動が変わらないか（G3） | high | S5-c の Phase D | SampleGame を参照しない fixture の host（宣言 1 つ、Scene 2 つ、SceneResourceMap）が、public の型だけで登録し、出口（§7 D-1）の経路で Play に入り、同じ読み口で由来を読む。fixture は SampleGame と**違う値**を使う: config の path、環境変数の接頭辞、宣言と Scene の名前、表現の policy、S5-d が host に渡させると決めた成果物の root。SampleGame の値を複製しただけの fixture は一般化の誤りを検出しないので、gate を満たさない。**public だけで組める事**: fixture の host は SampleGame を参照せず、Framework の `InternalsVisibleTo` を production でも test assembly でも使わない。この条件で Built + local edits（通常の base と単位の base のうち、S5-d が公開すると決めた物）が、public の登録だけで上書きの接続と計画まで到達する事を test で確かめる。実 Play は D-1 のとおり Source と Built に限り、4 経路に広げない。Built + open scenes は既存の実証と非退行、必要なら fixture の側の接続の test でよい。local edits が SampleGame 専用のまま残るなら、G3 の「OSM の利用者の入口」を縮めるので、owner の別の裁定を要する。未採用から使えるへの対照（§4.1）を実 Editor で 1 回取る。`Materialization` と `Selection` の `InternalsVisibleTo` から `SampleGame.DependOnAll.Editor` が消え、contract-audit が戻りを検出する。SampleGame の 4 経路と streaming の case が非退行。public にするのは host が触る型（登録、読み口、record の読み、取得・pin・cache の明示の操作の呼び手）だけで、機構は internal のまま移す。asmdef の置き方、test の置き場、X7 の出力先を A1 が決める |
 | S5-e | pin を書く道具と hook の例（候補 `PIN_WRITER_AND_HOOK`） | VCS を使う人と使わない人が同じ policy で動き、core が VCS を知らないままか（U7、D8） | normal | いつでも（C# の入口の置き場に依らない。依頼の file と pin の file の形と `tools/content-acquire-request.ps1` だけに依る）。Editor を閉じた batch の入口が S5-b・S5-d の API の形に依るなら、並行してよいかを A1 で確かめ直す | pin の file を、他の entry を失わずに書く道具。未知の key の扱いを決める。pin を書いてから依頼を書く順を道具が守る。Editor を閉じたまま取得を済ませる batch の入口。hook から呼ぶ例 1 本（どの VCS かは §7 D-2）。Runtime と Framework の core が VCS を参照しない事を contract-audit の検査にする。**手動と自動が同じ policy である事:** hook と batch の取得が、手動の取得（Play の入口と `tools/content-acquire-request.ps1`）と同じ取得と選択の契約を通る事を、接続の証拠（同じ入口を呼ぶ）と代表の対照（同じ pin と依頼から、手動と hook・batch が同じ base を選ぶ）で示す。具体は A1 |
 
@@ -221,6 +221,13 @@ Android・iOS の Player と target の固定（S4-5）、検証済み content �
 | P1 未登録と、採用済みでまだ使えない状態を同じ素通しにしない。受理済みの操作の後始末は新しい操作の拒否と分ける | 採用。現 I1 は初期化の順で保護を経ない Play を許す契約上の反例を持つ | §4.1（4 つの状態と I1〜I4）、§5 の S5-b と S5-d の gate |
 | P2 上位の条件の対応表と個々の gate の証拠を揃える（手動と自動が同じ policy、policy と record の区別） | 採用 | §5 の S5-e と S5-c の gate、対応表 |
 
+外部レビュー（PR #280 のコメント、2026-12-12、head `7fee24c6`。cache の戦略の §9.3 をこの文書へ移す変更に対する物。方向は支持、P1 2 件）。この文書に関わる指摘を、base `1005965f` の上位の program と code で確かめて採った。この反映は提案で、owner の裁定の前である（revision の番号は変えていない）。
+
+| 指摘 | 採否 | 反映した所 |
+|---|---|---|
+| P1-2 S5-c の gate が `Trim` と `Evict` を別々に挙げ、付録の原文を正とすると、新しい `Trim` の API と menu が必須と読める。現行の契約に一本化する | 採用。上位の program が「`Trim` は足さず、今の `Evict` に新しい順と根を当てた」（S4-3c-3 の A1-15）と記録している事、code に `Trim` が無い事、M1 の文を確かめた | §5 の S5-c の gate（回収の実体、`Clear` と回収の違い、`Verify` の結果、観測と `Busy`、M1 と log）。付録の原文は規範でない物にした |
+| P2 「壊れた install を直す操作を作らない」を、自動の修理と明示の操作の分担として S5-c に短く残す | 採用 | §5 の S5-c の gate |
+
 ## 付録. 上位の program から S5 へ送られた入力の行き先
 
 上位の program §8 の S5 の行と「移送した入力」の S5 の項の原文を読んで振り分けた。中身は元の箇所を正とする。
@@ -240,16 +247,17 @@ Android・iOS の Player と target の固定（S4-5）、検証済み content �
 | 未保存の asset の検出の境界の実 Editor の test（S5 の行の S3-4b (3)、§9.1） | **片付け。** 全ての利用者の Play の正しさの問題で、S5 の 3 つの欠けのどれでもない。上位の program に残す |
 | 判定の単体の欠けた場合（S0-d）、PlayMode テストの record が `StartupFailed` になる事（S0-c）、`EditorSnapshotSceneSource.cs` の I/O の分け方（S3-3）、利用の順を Play の外で進める事（S4-3c-3 (2)）、SampleGame の実データでの索引の大きさ（S2-3）、経路 Built が `CheckEmptyLowerLayer` を呼ばない事（S0-c） | **片付け。** 上位の program に残す（条件付きの項は条件が来た時に拾う） |
 
-### cache の戦略から S5-c へ渡された契約の原文
+### cache の戦略から S5-c へ渡された契約の原文（規範ではない）
 
-上の表の「cache の状態の読み口」の行が指す [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md) §9.3 の文を、ここへ移した（2026-12-12 の提案。文は変えていない）。その文書の期限は 2027-01-31 で、削除された後はここが正である。
+上の表の「cache の状態の読み口」の行が指す [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md) §9.3 の文を、ここへ移した（2026-12-12 の提案。文は変えていない）。計画の時点の文で、規範ではない。現役の要求は §5 の S5-c の行が正である。その文書が削除された後も元の文を読めるように残す。
 
 - **状態の読み口:** entry ごとの contentSet・revision・単位・bytes・入れた時刻・最終利用・分類（根なら持ち主）・使用中か、全体の使用量・予算・回収できる量・ごみの量、最後の sweep と回収の結果。観測値であり、削除の許可ではない（今の `Inspect` の規則）。
 - **明示の操作:** `Trim`・`Clear`・`Verify`。どれも entry ごとの結果（消した・使用中で見送った（`DeferredBusy`）・守った・判定できなかった・失敗した）を返す。
 - **記録:** 回収と隔離は 1 件ごとに、何を・どの分類から・何のために消したかを log の 1 行に出す（「なぜ消えたか」を後から読める）。
 - UI は取得の途中でも状態を読める必要がある。lock を狭めるまでは、観測用の読みが `Busy` になりうる事を S5 の制約とする（S4-3c-2 の A1 が、lock を取らない観測の読みを足すかを決める）。
 
-読む時の注意（移した時点の `develop` `1005965f` で確かめた事）:
+原文と今の違い（`develop` `1005965f` で確かめた事）:
 
-- `Trim` という名前の操作は Framework の code に無い。cache の store の明示の操作は `Evict(budgetBytes)`・`Clear`・`Verify` である（13 章「壊れと片付け」の「明示の操作」）。
-- 最後の項の「lock を狭める」は S4-3c-5（PR #260）で済んだ。13 章は、別の process が取得元の読みの前で止まっている間に `Inspect` が `Busy` にならずに終わった実機の case を記録している。`Busy` は「上限まで待っても lock が取れない」の意味で残る。
+- `Trim` は足していない。S4-3c-3 が、今の `Evict` に新しい順と根を当てた（上位の program の「S4-3c-2 から移送した入力」、S4-3c-3 の A1-15）。Framework の code にも `Trim` という操作は無く、cache の store の明示の操作は `Evict(budgetBytes)`・`Clear`・`Verify` である。
+- 最後の項の未決の入力（lock を取らない観測の読みを足すか）は閉じている。S4-3c-5（PR #260）の後、取得元の読みの間も `Inspect` は予約を示して返る。`Busy` は「上限まで待っても lock が取れない」の意味で残る（13 章「DIST transport と disk cache の境界」）。
+- 「記録」の項（回収と隔離の 1 件ごとの log の 1 行）は、要求として §5 に残した。実装済みかは確かめていない。

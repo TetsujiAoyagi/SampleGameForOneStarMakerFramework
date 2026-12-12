@@ -314,7 +314,7 @@ S4-3c-2 を 2 つに分ける理由: 片付け（何が壊れていても収束�
 
 ### 9.3 S5 へ渡す契約
 
-この節の 4 項は [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) の付録の「cache の戦略から S5-c へ渡された契約の原文」へ移した（2026-12-12 の提案。文は変えていない）。
+この節の 4 項は [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) の付録の「cache の戦略から S5-c へ渡された契約の原文」へ移した（2026-12-12 の提案。文は変えていない）。現役の要求は、同じ文書の §5 の S5-c の行が正である。
 
 ## 10. owner に返す判断
 
