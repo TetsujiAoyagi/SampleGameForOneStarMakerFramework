@@ -171,16 +171,16 @@ owner が 2026-12-09 に決めた。規則は [全回帰ゲート](flow.md#全�
 - 同じ形の結果（自然終了、failed 0、Inconclusive 25、終了コード 2）を、S4-3c-4 は通過、S4-3c-5 は不成立と読んだ。S4-3c-4 の実行担当は、手元の test-framework の code の読みから終了コード 2 を Inconclusive の結果と読み、PR に「owner が異議を出せる決定」として書いた。S4-3c-5 は「process の異常終了を Inconclusive と一緒に免除しない」のとおりに読んだ。
 - S4-3c-5 のゲートは 3 回・約 147 分だった。3 回目は、2 回目の不成立を受けて同じ条件で 1 回だけ流し直した run で、同じ形で止まった。owner は `-WithGraphics` での取り直しをせず、不成立のまま受容した。
 
-**変えた事:** 描画の条件の既定を `-WithGraphics` にした。付けない計画では、終了コード 2 の行を Inconclusive の扱いに含めず、通過は owner のスライスごとの受容に限ると書いた。Harness の README の観測（「終了コードは 0 と 2 の両方」）を、終わり方で分けた観測に直した。
+**変えた事:** 描画の条件の既定を `-WithGraphics` にした。`failure` に終了コード 2 の行が在る run は、原因を確かめるまで不成立と記録し、A3 の Inconclusive の扱いにも既知の失敗の受容にも含めないと書いた。owner の受容は通過ではなく、Phase D へ進める許可として別に記録する。そのために状態の語へ `不成立` を足した。Harness の README の観測（「終了コードは 0 と 2 の両方」）を、終わり方で分けた観測に直した。
 
 **確かめていない事:**
 
-- 終了コード 2 の原因。test-framework 1.8.0 の code の読みは、S4-3c-4 の実行担当の記録しか無い。原因を確かめれば、付けない計画で終了コード 2 の行を Inconclusive の扱いに含める読みを足せる。
+- 終了コード 2 の原因。test-framework 1.8.0 の code の読みは、S4-3c-4 の実行担当の記録しか無い。runner は failed の test が在る run にも同じ行を付けるので、`-WithGraphics` の run で既知の不安定な test が 1 件落ちた時にも、この行が付きうる。確かめ方は、手元の package cache の該当の code（使った package の版、分岐、log を記録する）の照合と、同じ条件の小さい run で Passed だけ・Inconclusive あり・Failed ありの 3 つを自然終了させて、process の終了コード、XML、step の `failure` を並べる対照である。test の結果から来た終了コード 2 と、別の基盤の失敗を区別できると分かれば、ゲートの読みにその区別を足せる（runner の契約は変えない）。
 - 今の test の集合（約 4,000 件、6000.6.9f1）での `-WithGraphics` の全回帰の結果と時間。記録に在る `-WithGraphics` の全回帰は 2026-10-30 の 2 回（1,478 件）だけである。failed は 1 件と 2 件で、passed と failed の和は total に一致した（Inconclusive は残っていない）。時間と Unity の終了コードの記録は無い。
 - [描画の文書](../../../../unity/Assets/Docs/Architecture/24-rendering-system.md) が「全件回帰（`-WithGraphics`、1 プロセス）の中でだけ落ちる」と記録した 2 件（`ContentHttpArtifactSourceTests.FailedNextRevision_PreservesKnownGoodBytesAndPin_ThenRetrySucceeds`、`VfxGraphBackendPlayTests.AC7_UnscaledEffectTime_IsCappedAtMaximumDeltaTime`）が、今も落ちるか。
 
 **失うかもしれない物:**
 
-- `-WithGraphics` の全回帰で不安定な test が落ちると、ゲートのたびに [既知の失敗の受容](flow.md#取り直しと既知の失敗の受容) の照合（base か直前の run との signature の比較）が要る。受容できなければ B へ戻る。
+- `-WithGraphics` の全回帰で不安定な test が落ちると、[既知の失敗の受容](flow.md#取り直しと既知の失敗の受容) の照合（base か直前の run との signature の比較）が要る。その run に終了コード 2 の行も付いていれば、原因を確かめるまでは判断担当の受容では通らず、owner に返る。今までは、failed の受容と一緒にこの行をどう読むかが書かれていなかった。
 - 描画を使う run は、時間と、流す PC の条件（描画の device）が `-nographics` と違う。時間は測っていない。
 - [効果の測定](flow.md#効果の測定) の「全回帰の回数」と owner の介入の数で見る。既定で流したゲートが failed の受容で止まる事が続くなら、不安定な test を先に直すか、既定を戻す。
