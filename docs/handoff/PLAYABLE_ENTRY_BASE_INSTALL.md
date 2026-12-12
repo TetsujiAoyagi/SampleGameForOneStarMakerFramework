@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `Phase B`（発見 C の差し戻し（§7 の DC-1）の修正を終え、implementation head を `8212a9e4` に固定した。B と発見 C の差し戻しの 1 巡目。次は発見 C が修正差分だけを確かめる）
+- status: `発見 C`（DC-1 の修正差分を確かめ、DC-1 は閉じた。未解決の阻害の指摘なし。次は判定 C）
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
 - implementation head commit: `8212a9e4`
@@ -18,12 +18,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（差し戻しの修正の確認）。指摘した担当の役割として、DC-1 の修正差分（`git diff 5c53381c 8212a9e4`、`PlayerBaseInstallTests.cs` だけ）を読み、DC-1 が閉じたか（P10 のどの書き方でも名指しの test が赤で終わり、run が止まらない）と、修正差分に新しい阻害の指摘が無いかを確かめる。閉じていれば判定 C へ渡す。push と PR の状態ブロックの更新は進行役が行う。
-  - 読む範囲: §6 の「DC-1 の修正」と §7 の DC-1 の行。必要なら範囲外も読む。
-  - implementation base / head: 上の欄が正（base `1005965f`、head `8212a9e4`。`5c53381c` → `8212a9e4` の差分は `PlayerBaseInstallTests.cs` だけ）。
-  - Phase A snapshot: 不要（機械向けの期待値・照合 script を持たない）。Phase B result snapshot: 未生成（stage を使わず commit で固定する）。
-  - 必要な権限: なし（読むだけ。Unity の実行は要らない）。資格情報の操作は要らない。
-  - 停止規則: §2 の停止規則。修正差分に阻害の指摘があれば B へ戻す。
+  - 次の Phase・役割: 判定 C（検証。`risk: normal` で独立レビューと証拠の監査は省く）。GO 候補 head は implementation head（上の欄）。§5 の判定必須テスト（起点 filter の限定 run）、誤った実装の patch P1〜P17 の run（patch の file は判定 C の担当が言明から書き、bundle に入れる）、§5 の検証経路の S4-2 の driver の全 case（高コスト証拠。X1 の Player の build を含む）を原則 1 回取り、§2.2 の判定定義で GO / NO-GO を決める。動作確認の run（§6）は `5c53381c` の物で、head が変わったので判定の入力には使わない（差分は test の 1 file だが、実機の証拠は取り直す規則）。X1 の `Failed`（§6、shader の compile の out of memory と XML の後の C# 9.0 の compile error）は、判定 C の X1 で同じ症状が出るかを見る入力。判定 C の後、全回帰ゲートを最終の head で 1 回流す（§5 の実行条件）。push と PR の状態ブロックの更新は進行役が行う。
+  - 読む範囲: 既定（SKILL.md の表の Phase C の行）。
+  - implementation base / head: 上の欄が正。
+  - Phase A snapshot: 不要（機械向けの期待値・照合 script を持たない）。Phase B result snapshot: 未生成（stage を使わず commit で固定する）。evidence bundle: 判定 C が作り、`evidence stage` で固定する（§5 の保存証拠と受け渡し）。
+  - 必要な権限: Unity（sandbox 外の承認済み経路）、Player の build、`tools/s42-player-overlay.ps1` の実機の実行（検証用の checkout X・Y を含む）、Artifact Storage の通常操作。資格情報の操作は要らない。実装の session は判定を担当しない。
+  - 停止規則: §2 の停止規則。判定で阻害する失敗が出れば §7 に生の観測と違反根拠を書いて B へ戻す。凍結条件の意味・合否を変える判断が要る時は Phase A へ戻す。
   - 引き渡さないもの: なし（`risk: normal` で C' を省く）。
 
 ## 1. 目的と対象外
@@ -371,6 +371,13 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 - 動作確認の X1 の `Failed`（§6）は判定 C の入力で、発見 C は扱っていない。
 - 巡の数え: B と発見 C の差し戻しの 1 巡目（最初の動作確認は数えない）。
 - 判定必須のうち未実行: 全部（判定 C の範囲）。全回帰ゲート: 未実施。
+
+### 発見 C（2 回目、修正差分の確認、implementation head `8212a9e4`）
+
+- 入力: 引き継いだ commit `9018d55c`。読んだのは修正差分 `git diff 5c53381c 8212a9e4 -- unity/`（`PlayerBaseInstallTests.cs` だけ）と §6 の「DC-1 の修正」。開始の照合（HEAD・dirty・`8212a9e4` が HEAD の祖先で差分が HANDOFF だけ・PR #273 の状態ブロック）は一致。担当とモデル: Anthropic の Claude（1 回目の発見 C と同じ担当。B・動作確認とは別の session）。Unity は流していない（B の T1 の記録を読んだ）。
+- DC-1: **閉じた。** `BoundedWait()` の `ShowProgress` の fake は loop の 1 回ごとに呼ばれ、1,001 回目で AssertionException を投げる。P10 の書き方ごとの読み: (a) 169 行の `cancellation.Cancel();` を消す → 問い合わせは 1 回で止まるが表示の上限で投げ、`Wait` の catch → finally の取消で fake が終わる（`CancelDuringTheWait_...` は取消済み、`CancelAfterTheInstallSucceeded_...` は成功）→ `waitFailure` が先に立つので `Failed` → どちらも `Cancelled` の assert で赤。(b) 旗も立てず取消を伝えない → 問い合わせの上限か表示の上限の先に届いた方で投げ、同じ道で赤。(c) 問い合わせ自体をしない → 表示の上限で赤。どれも run は止まらない（finally の取消は言明の「待ちの間」の外で、patch は触らない）。製品の正しい形では 1 回目の loop で問い合わせが真になり、取消で fake が同期で終わるので、表示の回数は 1 で上限に届かない（T1 の 9 件 `Passed` と合う）。
+- 修正差分の新しい阻害の指摘: なし。`#nullable enable` は残り、`Task.Delay`・`Thread.Sleep`・`[Timeout]` は無い。test の名前・製品の code・AC の文言は変わっていない。`CancelAfterTheInstallSucceeded_...` に足した問い合わせの上限は AC6 の fake の形をそろえるだけで、合否の読みを変えない。
+- 結論: 現在の問いを阻害する未解決の指摘は無い。判定 C へ渡す。判定必須のうち未実行: 全部。全回帰ゲート: 未実施。
 
 ## 8. Phase C'
 
