@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（Phase A revision 2 を凍結。次は Phase B の再開。revision 1 の Phase B は §4 の差し戻し条件で停止した。§6）
+- status: `B`（Phase A revision 2 の Phase B を完了し implementation head を固定。次は動作確認。§6）
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
-- implementation head commit: 未固定
-- A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: owner（root）、2026-12-12、revision 1。根拠: 外部計画レビュー 2 巡目（PR #273、対象 `3a41858b`）の「A3 凍結可、新しい阻害なし」の後に、owner が chat で凍結を指示した（「そのあと凍結しよか」）。revision 1 の凍結版は `a4cfbeff`。revision 2: owner（root）、2026-12-12。Phase B の差し戻し（§6）に対し、`tools/Harness/tests/ScenarioDriver.Tests.ps1` を §3 に加える（AC9 の範囲がこの file だけ広がる）案を owner が chat で承認した（「推奨でええす」）。revision 2 の変更は §2.5 の D-7、§3 の 1 行、§5 の機械検査だけで、他の条件は revision 1 のまま。凍結版はこの票を含む commit。
+- implementation head commit: `5c53381c`
+- A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: owner（root）、2026-12-12、revision 1。根拠: 外部計画レビュー 2 巡目（PR #273、対象 `3a41858b`）の「A3 凍結可、新しい阻害なし」の後に、owner が chat で凍結を指示した（「そのあと凍結しよか」）。revision 1 の凍結版は `a4cfbeff`。revision 2: owner（root）、2026-12-12。Phase B の差し戻し（§6）に対し、`tools/Harness/tests/ScenarioDriver.Tests.ps1` を §3 に加える（AC9 の範囲がこの file だけ広がる）案を owner が chat で承認した（「推奨でええす」）。revision 2 の変更は §2.5 の D-7、§3 の 1 行、§5 の機械検査だけで、他の条件は revision 1 のまま。凍結版は `689bb904`。
 - risk: `normal`（上位の program の行のとおり。公開 API・asmdef・Framework・`SceneState` を変えない。並行処理は D-3 の形で新しく持ち込まない）
 - owner: root（依頼者）
 - created: 2026-12-12
@@ -18,15 +18,13 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（再開）。revision 1 の Phase B の途中 commit `74357858` の上で、§2.5 の D-7 のとおり `tools/Harness/tests/ScenarioDriver.Tests.ps1` の fixture `$script:s42Cases` の 2 行（Y01 の test 名を `PlayerOverlayEndToEndTests.Y01_EntryInstallsBase` にし、Y02 の行を消す）を直し、`pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1` が全件通ることと `pwsh tools/contract-audit.ps1`・`pwsh tools/docs-audit.ps1` を確かめる。出口は実装 commit と記録 commit（§6 の追記と票）を切り、implementation head を固定すること。製品の code と Unity の test は変えないので T1 は取り直さない（§6 の T1 の 2 回目を使う）。push と PR の状態ブロックの更新は進行役が行う。
-  - 読む範囲: 既定（SKILL.md の表の Phase B の行。差し戻しなので §6〜§8 も）。
-  - implementation base / head: 上の欄が正。head は `未固定`（この Phase で固定する）。
-  - Phase A snapshot: 不要（機械向けの期待値・照合 script を持たない）。
-  - 必要な権限: 自分の worktree での `tools/Harness/tests/ScenarioDriver.Tests.ps1`・`tools/contract-audit.ps1`・`tools/docs-audit.ps1` の実行。Unity・Player の build・driver の実機の実行は行わない。資格情報の操作は要らない。
-  - **非対話の前提:** owner はこの Phase の間に答えられない。確認・承認を求めて止まらず、HANDOFF の停止規則と §4 の「Phase B から Phase A へ差し戻す条件」で止まる（止まったら理由を §6 に書いて commit して終える）。他の担当（session・subagent の判定や review）を起こさない。push・PR の本文の編集・状態ブロックの更新をしない（進行役が行う）。
-  - 停止規則: §2 の停止規則と §4 の差し戻す条件。凍結条件の意味・合否を変える判断が要る時は Phase A へ戻す（決めずに止まる）。
+  - 次の Phase・役割: 動作確認（Phase B の後）。B の session でない実行担当が、implementation head `5c53381c` で §5 の検証経路の「動作確認の範囲」（driver の X1・X2・CopyToY の後に `-Only Y01,Y03`）を 1 回実行し、生の観測を §6 の動作確認に書く。期待と違えば B へ差し戻す。その後は発見 C（`risk: normal` で独立レビューを省く）。push と PR の状態ブロックの更新は進行役が行う。
+  - 読む範囲: 既定（SKILL.md の表の動作確認の行）。
+  - implementation base / head: 上の欄が正。
+  - Phase A snapshot: 不要（機械向けの期待値・照合 script を持たない）。Phase B result snapshot: 未生成（stage を使わず commit で固定する）。
+  - 必要な権限: Unity・Player の build・`tools/s42-player-overlay.ps1` の実機の実行（検証用の checkout X・Y の用意を含む）。資格情報の操作は要らない。
+  - 停止規則: §2 の停止規則。動作確認で期待と違えば §6 に生の観測を書いて B へ戻す。凍結条件の意味・合否を変える判断が要る時は Phase A へ戻す。
   - 引き渡さないもの: なし（`risk: normal` で C' を省く）。
-  - 動作確認の担当（B の後）: B の session でない実行担当。§5 の検証経路の「動作確認の範囲」（driver の X1・X2・CopyToY・Y01・Y03）を 1 回実行し、生の観測を §6 の動作確認に書く。
 
 ## 1. 目的と対象外
 
@@ -303,7 +301,15 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 
 ## 6. Phase B 実装結果
 
-- **状態: 停止（Phase A へ差し戻し 1 件）。** §3 の file の実装と T1 は終えたが、§4 の差し戻し条件「§3 に無い file が要る」に当たる file が 1 つ見つかったので、その file を変えずに止めた。implementation head は固定していない（§0 は `未固定` のまま）。実装は途中 commit `74357858`（base `1005965f` の子孫。この記録 commit の親）にある。
+- **状態: 完了（revision 2 の再開で implementation head `5c53381c` を固定）。** revision 2 の Phase B は、`74357858` の上で D-7 の fixture の 2 行だけを直した（下の「revision 2 の再開」）。以下の「差し戻しの理由」から「未実行」までは revision 1 の Phase B の記録で、そのまま残す。
+- **revision 2 の再開（実装 commit `5c53381c`、親は `689bb904`）:**
+  - 変更: `tools/Harness/tests/ScenarioDriver.Tests.ps1` の fixture `$script:s42Cases` の Y01 の test 名を `PlayerOverlayEndToEndTests.Y01_EntryInstallsBase` にし、Y02 の行を消した（1 行の追加・2 行の削除）。他の file は変えていない。
+  - `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1`: 「19 executed, 0 failed」（revision 1 で落ちた 3 件を含め全件 PASS）。
+  - `pwsh tools/contract-audit.ps1`: errors 0・warnings 0。`pwsh tools/docs-audit.ps1`: errors 0、警告 5 件は revision 1 と同じ既存の program の文書の検査 3 で、このスライスと無関係。
+  - AC9 の構造: `git diff --name-only 1005965f 5c53381c` の file は全て §3 の責務マップの file（`.meta` は §3 の新しい `.cs` の分、HANDOFF と program は §3 の計画の行）。`OneStarMaker` の下・asmdef・`Packages/`・`ProjectSettings/` は無い。
+  - T1: 取り直していない。変えた file は offline の pwsh test だけで Unity の実行の入力ではないので、revision 1 の T1 の 2 回目（`74357858` と同じ製品と Unity の test の tree）を使う（§0 の票のとおり）。
+  - 未実行: `tools/s42-player-overlay.ps1 -DryRun` は revision 1 と同じ理由（検証用の checkout がこの PC に無い）で流していない。Player の build と driver の実機の case は動作確認と判定 C の範囲。全 EditMode 回帰は流していない（最終ゲートで 1 回）。
+  - 使った担当とモデル: Anthropic の Claude（revision 1 の B と別の session）。subagent は使っていない。
 - **差し戻しの理由（新しい事実の分類: A 再開。§3 の責務配置と AC9 の合否に関わる）:** `tools/Harness/tests/ScenarioDriver.Tests.ps1`（CI の `offline-checks.yml` が流す driver の offline test）は、`tools/s42-player-overlay.ps1` の case の列を fixture `$script:s42Cases` に写して、driver の step の順と runner の呼び出しを厳密に比べる。D-7 で driver の列を変えると、この fixture の写しが古いままなので 3 件が落ちる（`74357858` の worktree で実行: 19 件中 3 件 failed。`AC8 S4-2 driver runs every case with the fake runner...`・`... continues after a failed test with one result`・`... dry-run applies and restores patches...` で、どれも step の順の不一致）。直すには fixture の 2 行（Y01 の test 名を `PlayerOverlayEndToEndTests.Y01_EntryInstallsBase` にし、Y02 の行を消す）を変える必要があるが、この file は §3 に無く、AC9（差分は §3 の file だけ）の合否を変えるので B では決めない。
   - **Phase A に要る決定:** §3 に `tools/Harness/tests/ScenarioDriver.Tests.ps1`（変更理由: D-7 の driver の列の写し。テスト境界: offline の pwsh test）を足すか、別の扱いにするか。足すなら、次の B は上の 2 行を変えて `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1` が全件通ることを確かめ、implementation head を固定する。製品の code と Unity の test は変えないので、下の T1 は取り直さなくてよい（変える file は Unity の実行の入力ではない）。
 - **実装（`74357858`、§4 の順）:** (1) `PlayerOverlayStartupObserver`（D-5）。(2) `PlayerOverlayAttemptRecord`（D-4。outcome 2 つを末尾に、`baseInstall`）。(3) `PlayerBaseInstall`（新、D-2・D-3・D-6）と `MainThreadInstallTracker`（新、D-9）、`VerifyPlayLauncher`（`RootSchemaVersion` を internal、`VerifyPlaySequence.RunAsync` の本体を数え手に渡す）、`ContentDeliveryWindow`（`Prepare`・`ReceivePublished` を数え手に渡す。`OnDisable`・`_cts` は不変）。(4) `PlayerOverlayLaunch`（D-1 の順、identity の照合、base の段）。(5) E2E の Y01 の置き換えと Y02 の削除、driver の列（D-7）。(6) 35 章と README の「試す」6（D-8）。新しい `.cs` 4 つの `.meta` は Unity が作った物を含めた。
