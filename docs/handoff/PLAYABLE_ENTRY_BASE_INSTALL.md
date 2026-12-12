@@ -1,4 +1,4 @@
-# S4-3d-2 遊べる Player の入口の欠陥 2 件と base の代わりの install（HANDOFF、Phase A revision 2、凍結済み）
+# S4-3d-2 遊べる Player の入口の欠陥 2 件と base の代わりの install（HANDOFF、Phase A revision 3、凍結済み）
 
 ## 0. メタデータ
 
@@ -7,7 +7,7 @@
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
 - implementation head commit: `8212a9e4`
-- A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: owner（root）、2026-12-12、revision 1。根拠: 外部計画レビュー 2 巡目（PR #273、対象 `3a41858b`）の「A3 凍結可、新しい阻害なし」の後に、owner が chat で凍結を指示した（「そのあと凍結しよか」）。revision 1 の凍結版は `a4cfbeff`。revision 2: owner（root）、2026-12-12。Phase B の差し戻し（§6）に対し、`tools/Harness/tests/ScenarioDriver.Tests.ps1` を §3 に加える（AC9 の範囲がこの file だけ広がる）案を owner が chat で承認した（「推奨でええす」）。revision 2 の変更は §2.5 の D-7、§3 の 1 行、§5 の機械検査だけで、他の条件は revision 1 のまま。凍結版は `689bb904`。
+- A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: owner（root）、2026-12-12、revision 1。根拠: 外部計画レビュー 2 巡目（PR #273、対象 `3a41858b`）の「A3 凍結可、新しい阻害なし」の後に、owner が chat で凍結を指示した（「そのあと凍結しよか」）。revision 1 の凍結版は `a4cfbeff`。revision 2: owner（root）、2026-12-12。Phase B の差し戻し（§6）に対し、`tools/Harness/tests/ScenarioDriver.Tests.ps1` を §3 に加える（AC9 の範囲がこの file だけ広がる）案を owner が chat で承認した（「推奨でええす」）。revision 2 の変更は §2.5 の D-7、§3 の 1 行、§5 の機械検査だけで、他の条件は revision 1 のまま。凍結版は `689bb904`。revision 3: owner（root）、2026-12-12。判定 C の実行の後に、owner が chat で全回帰ゲートを `-WithGraphics` 付きに凍結し直すよう指示した（付けない全回帰は 2026-12-10〜11 の 3 回とも Unity の終了コード 2 が付き、自然終了の条件を満たせないため）。変更は §5 の「全回帰ゲートの実行条件」の 1 行だけで、判定 C の入力ではない。owner の判断（「凍結を覆したというだけでやり直しは不可」）により、この変更を理由に取得済みの判定 C の証拠や前の工程を取り直さない。凍結版はこの変更を含む commit で、SHA は tree の外（起動指示と PR の状態ブロック）で渡す。
 - risk: `normal`（上位の program の行のとおり。公開 API・asmdef・Framework・`SceneState` を変えない。並行処理は D-3 の形で新しく持ち込まない）
 - owner: root（依頼者）
 - created: 2026-12-12
@@ -238,7 +238,7 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 | P17 | 数え手が失敗・取消で終わった Task で減らさない、または 2 回減らす | AC10 | `FailedOrCancelledOperation_IsUncountedOnce` |
 
 - 全回帰ゲートの適用除外: なし（証拠の監査を省くので、判定 C の GO と外部実装レビューの後に最終の head で 1 回流す）。
-- 全回帰ゲートの実行条件: `-WithGraphics` なし。描画を要する test（VFX 等）の Inconclusive による step の `failed` は、`step.json` の `failure` が Inconclusive だけである時に限り許す（XML の failed 0 と root の result で読む）。既知の `Directory.Move` の access denied（`<failure><message>` に `Directory.Move`・`Access to the path`・`is denied` を含む）は `flow.md` の既知の失敗の受容の条件で受容してよい。
+- 全回帰ゲートの実行条件（revision 3）: `-WithGraphics` 付きで流し、Inconclusive 0 を取る（`flow.md` の「描画の条件は A3 で凍結する」の前者）。`-WithGraphics` で今の全 EditMode（約 4,000 件）が通るかは未確認で、このゲートがその 1 回目になる。既知の `Directory.Move` の access denied（`<failure><message>` に `Directory.Move`・`Access to the path`・`is denied` を含む）は `flow.md` の既知の失敗の受容の条件で受容してよい。既知の終了 stall で止めた run は `flow.md` の例外のとおり読む。
 - 統合・Unity テスト: 上の限定 run（EditMode）と、S4-2 の driver（実機）。
 - 操作・実行時・目視条件の検証経路:
   - 担当: 動作確認は Phase B の後の実行担当（B の session でない）。判定 C は判定の実行担当。
