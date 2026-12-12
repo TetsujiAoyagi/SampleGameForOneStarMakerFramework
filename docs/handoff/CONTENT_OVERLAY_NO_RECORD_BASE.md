@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`
-- status: `B`（Phase A revision 1 を凍結。Phase B 待ち）
+- status: `C`（Phase B 完了。発見 C 待ち）
 - branch: `claude/s4-3d-3-no-record-base-plan`（PR の base は `develop`）
 - implementation base commit: `26f112ef`（`develop` の head、2026-12-12。本書の code の読みは全てこの base）
-- implementation head commit: `未固定`
+- implementation head commit: `90ceaced43d4fa26fc5551beb26784fd1f1f2722`
 - A3 凍結記録: owner（root）が 2026-12-12 に revision 1 を凍結した。根拠: 外部計画レビュー 2 巡目（PR #284 のコメント、修正差分 `43ef1731..16c8fdac`）が阻害なし・凍結可とし、owner が同日にこの session で「凍結しよ」と指示した。2 巡目の非阻害の文書整合の指摘 4 点（§5.1）は凍結版に反映した。次担当は Phase B
 - risk: `normal`（public の enum に値を足さない。public の型・member を足さず、既存の member の値の意味を §2 の範囲で広げるだけ。§2「本文へ転記した実装制約」の 1）
 - owner: root（依頼者）
@@ -16,14 +16,14 @@
 - expires: 2027-02-28、または Phase D の harvest の時
 - harvest to: `unity/Assets/Docs/Architecture/18-asset-description.md`「上書きの build と逆引き（現況）」の「検出に現れないもの」と「書く条件」の最後の文、`35-declared-play-path.md`「作り直せない root」と「既知の制約」の (1)、`docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-3d-3 の行と「S4-3d から移送した入力」の S4-3d-3 の項
 - Phase A snapshot の取得案内・状態: 該当なし（Git の外の補助 file を持たない。判定 C の照合 script も高コスト証拠も無い）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 該当なし（Git の外の補助 file を持たない。T1 の XML・log・step は実装担当の手元にだけあり、判定 C は自分の限定 run を取る）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 該当なし（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。
-  - 次の作業: §2 の実装制約と §3・§4 のとおり実装し、T0 と §5 の起点 filter の T1 を流し、§6 に結果（新しい test の名前を含む）を書いて、実装 commit と記録 commit（この票を発見 C へ書き換えた物）を切る。§5 の操作・実行時・目視の検証経路は対象なしなので、動作確認は `対象なし` と §6 に書く。
-  - 必要な権限: Unity（EditMode の限定 run）。push はしない（進行役が公開点で行う）。
-  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たったら実装を止め、§6 に事実を書いて記録 commit を切り、票を Phase A に向ける。
+  - 次の Phase・役割: 発見 C（構造・契約のレビュー）。`risk: normal` なので独立レビューは省く。動作確認は対象なし（§5 の操作・実行時・目視の検証経路が無い。§6）。
+  - 次の作業: implementation base から implementation head までの差分を、§2 の不変条件・成立条件・受け入れ条件・本文へ転記した実装制約と §3 の責務マップに照らして読み、§7 に結果を書いて記録 commit を切る。阻害の指摘があれば票を Phase B に向け、無ければ判定 C（実行担当と判断担当を別の session）に向ける。
+  - 必要な権限: 読むだけ（Unity は要らない。T1 を流し直すなら §5 の起点 filter の EditMode の限定 run）。push はしない（進行役が公開点で行う）。
+  - 停止規則: 違反根拠を伴う阻害の指摘は B へ差し戻す。凍結条件の変更が要る指摘は Phase A へ返す。
   - 引き渡さないもの: なし。
   - 夜間の進行（2026-12-12、owner が寝ている間）: owner は答えられない。各担当は確認を求めず、各 Phase の停止規則で止まる。担当は他の担当を起こさない（起こすのは進行役）。push、PR の状態ブロック、外部実装レビューの依頼文は進行役が行う。工程は `risk: normal` の B → 発見 C →（差し戻しは修正差分だけ）→ 判定 C（実行担当と判断担当を別の session）→ 全回帰ゲート（判定 C の GO の後、最終の head で 1 回）までで、Phase D（マージ）は owner が起きてから。
 
@@ -217,7 +217,38 @@
 
 ## 6. Phase B 実装結果
 
-未着手
+- 担当: Claude Code の subagent（進行役の session から起動した新しい文脈）。開始時に引き継ぐ commit `6a8bc646` と HEAD・§0 の凍結記録・票の次担当 B を照合した。
+- 実装 commit: `90ceaced`（§0 の implementation head）。変更は §3 の表の 7 file だけ。
+  - `ContentOverlayPlanner.cs`: `ReadBase` が `ContentPurposeIndex.Read` の結果を返し、目的 build の overload は `Indexed` の時だけ `Entries` を、単位の overload は revision の索引の `Units` の `Roots` の和を、base の root の一覧として `Core` → `Classify` に渡す（検出には渡さない。制約 2）。`MatchBaseList` が root ごとに `Exact`・`FullFallbackOnly`・`Absent` を返し（kind は root の kind が分かる時だけ比べ、表現は両側を `ContentEntryMatch.EffectiveRepresentation` に通す。制約 3）、記録が「あり」でない時だけ、上書きの印 `notInBase` を「`Exact` でない」、欠けた root の理由 `NotInBase` を「`Absent`」で決める。`affected` に `notInBase` を足すのは今の式のままで、分類の順は変えていない（制約 4）。記録が「あり」の分岐は `present && root.Record == null` のまま。
+  - `ContentOverlayPlan.cs`: 理由 `NotInBase`・`RecordMissing` と `ContentOverlayPlannedRoot.NotInBase` の doc comment（制約 1）。public の型・member・引数・enum の値は足していない。
+  - `PlayEntryOverlay.cs`: `GroupMessage(LoadsFromBase)` に原因の例として未 checkout と「pin した base が checkout より新しい」を足し、`GroupMessage(Undetermined)` を「base にある root は base の版で載り、無い root は要求で失敗する」に直した（E4）。`PlayEntryUnbuildableGroup.Undetermined` の doc comment（制約 5）。`GroupOf` は変えていない。
+  - test の fixture: `OverlayPlanWorld.Publish` に索引の版の引数（既定 1）、`ContentUnitOverlayPlannerTests.Units` に索引の `Roots` を変更の前の単位の記録の `index` から取る引数（既定は今のまま）。
+- 新しい事実の分類: なし（差し戻し条件に当たる事実も、B 適応の事実も無かった）。
+- 新しい test（12 の名前、27 case）と、制約 3 で名前と assert を直した test 1 つ:
+
+  | AC | test（`ContentOverlayPlannerTests` は `OneStarMaker.Tests.Editor.Build.`、単位は `OneStarMaker.Tests.Editor.Build.Units.ContentUnitOverlayPlannerTests.`、AC8 は `SampleGame.Tests.Editor.Build.PlayEntryOverlayTests.`） | case |
+  |---|---|---|
+  | AC1 | `ContentOverlayPlannerTests.Plan_WithoutUsableRecord_RootNotInTheBaseIndex_EntersTheOverlayWithoutEdits`（記録の版 0・2・-1） | 3 |
+  | AC2 | `ContentOverlayPlannerTests.Plan_WithoutUsableRecord_AbsentRootNotInTheBaseIndex_IsNotInBase`（(a) root の file・(b) D 専用の依存 × 記録の版 0・2・-1） | 6 |
+  | AC4 | `ContentOverlayPlannerTests.Plan_WithoutRecordAndWithoutUsableIndex_GivesTheSameAnswerAsBefore`（索引の版 0・2。(b) の後に (a)） | 2 |
+  | AC5 (b) | `ContentOverlayPlannerTests.Plan_WithRecord_RootWithTheSameEntryButAnotherGuid_IsStillNotInBase` | 1 |
+  | AC6 (a) | `ContentUnitOverlayPlannerTests.U2RecordVersion0_ExistingAssetDeclaredAsRoot_IsNotInBase_LikeTheTargetBuild` | 1 |
+  | AC6 (b) | `ContentUnitOverlayPlannerTests.UnitRecordIndexLacksARootOfTheRevisionIndex_TheRevisionIndexKeepsItInTheBase`（U2 の記録の版 0・2・-1、K は TexU2） | 3 |
+  | AC7 | `ContentOverlayPlannerTests.Plan_WithoutRecord_RootWhoseKindIsUnknown_IsComparedByLogicalKeyAndRepresentation`（(a) の後に (b)） | 1 |
+  | AC8 | `PlayEntryOverlayTests.GroupMessages_NameBothCausesForBaseVersion_AndBothOutcomesForUndetermined` | 1 |
+  | AC9 | `ContentOverlayPlannerTests.Plan_WithoutRecord_UntaggedIndexEntry_IsTheSameRootAsLocalFull`（(b) の後に (a)） | 1 |
+  | AC10 (a) | `ContentOverlayPlannerTests.Plan_WithoutRecord_RootResolvableOnlyByFullFallback_EntersTheOverlayWithoutEdits` | 1 |
+  | AC10 (b)(c)(d) | `ContentOverlayPlannerTests.Plan_WithoutRecord_AbsentRoot_IsNotInBaseOnlyWithoutAFullFallbackEntry`（(b)・(c) と、索引に A の entry が無い (d) の (b)・(c)） | 4 |
+  | AC11 | `ContentOverlayPlannerTests.Plan_WithoutRecord_SuppliedSceneNotInTheBaseIndex_KeepsTheClassificationOrder`（`NoEdits`・`OwnDependencyMissing`・`RootFileAbsent`） | 3 |
+  | 制約 3 | `ContentOverlayPlannerTests.Plan_WithoutRecord_RootAddedLocally_IsNotInBase_AndKeepsItsNewFileEdit`（旧名 `Plan_WithoutRecord_RootAddedLocally_EntersOnlyThroughItsNewFiles`。`NotInBase` の assert を真に直した） | 1 |
+
+  - AC3 と AC5 (a) は既存の test を名前も assert も変えていない。
+- T0: `pwsh tools/contract-audit.ps1`（errors 0、warnings 0、検査 1〜9）と `pwsh tools/docs-audit.ps1`（違反なし。警告 6 件は既存の HANDOFF の検査 3）を implementation head の tree で流した。offline の .NET テストは CI が push の時に流す（変えた file は `tools/` の外の Unity の C# だけで、その入力に届かない）。
+- T1: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter '<§5 の差し戻し中の起点 -Filter>' -OutputRoot <空の directory>`（`-WithGraphics` なし）を implementation head `90ceaced` で 1 回。step `status=passed`・`exitCode=0`、Unity は自然終了（見張りの `forcedStop` 偽）、compile error 0、XML total 123 / passed 123 / failed 0 / skipped 0 / inconclusive 0。上の表の新しい test は全て XML にあって `Passed`。所要は Unity の process で約 1 分。
+  - この前に、commit 前の作業 tree で同じ filter を 1 回流した（123 / 123 Passed、step passed・exit 0、自然終了、約 4 分。import と compile を含む）。その後に AC10 (b)(c)(d) の test の名前だけを直して commit し、上の run を取り直した。Unity の run は計 2 回。
+- Editor のコンパイル確認: T1 の run の compile error 0 で代える（Editor は開いていない）。
+- 動作確認: `対象なし`（§5 の操作・実行時・目視の検証経路が無い。Console の文は AC8 の単体 test で閉じる）。
+- 未実行事項: 判定必須テストの判定 C の限定 run、誤った実装の patch の run（P1〜P11）、全回帰ゲート（どれも Phase C の担当）。
 
 ## 7. Phase C
 
