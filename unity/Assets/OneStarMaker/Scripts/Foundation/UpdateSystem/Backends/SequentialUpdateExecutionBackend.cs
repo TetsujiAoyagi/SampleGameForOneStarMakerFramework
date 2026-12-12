@@ -1,3 +1,5 @@
+#nullable enable
+
 using System;
 
 namespace OneStarMaker.Foundation.UpdateSystem
@@ -17,23 +19,41 @@ namespace OneStarMaker.Foundation.UpdateSystem
 
         public void ExecuteManaged(in ManagedExecutionBatch batch)
         {
+            if (batch.Phase != UpdateExecutionPhase.Update && batch.Phase != UpdateExecutionPhase.LateUpdate)
+            {
+                throw new ArgumentOutOfRangeException(nameof(batch.Phase), batch.Phase, null);
+            }
+
             var context = batch.Context;
             for (var i = 0; i < batch.Elements.Count; i++)
             {
-                switch (batch.Phase)
+                var element = batch.Elements[i];
+
+                // AGENTS.md の常時契約: 1 つの Element の例外で、他の Element の Tick を止めない。
+                // 例外は Element ごとに捕まえてログへ出し、同じ batch の残りと後の Layer・フェーズを続ける。
+                // 投げ続ける Element も RequestUnregister すれば、そのフレームの ApplyStructuralChanges で外れる。
+                try
                 {
-                    case UpdateExecutionPhase.Update:
-                        batch.Elements[i].OnElementUpdate(in context);
-                        break;
-
-                    case UpdateExecutionPhase.LateUpdate:
-                        batch.Elements[i].OnElementLateUpdate(in context);
-                        break;
-
-                    default:
-                        throw new ArgumentOutOfRangeException(nameof(batch.Phase), batch.Phase, null);
+                    if (batch.Phase == UpdateExecutionPhase.Update)
+                    {
+                        element.OnElementUpdate(in context);
+                    }
+                    else
+                    {
+                        element.OnElementLateUpdate(in context);
+                    }
+                }
+                catch (Exception exception)
+                {
+                    ReportElementException(batch.Phase, element, exception);
                 }
             }
+        }
+
+        private static void ReportElementException(UpdateExecutionPhase phase, IUpdateElement element, Exception exception)
+        {
+            UnityEngine.Debug.LogError(
+                $"[UpdateSystem] {element.GetType().FullName} threw in {phase}; the other elements continue. {exception}");
         }
 
         public void ExecuteNative<TState>(NativeExecutionBatch<TState> batch)
