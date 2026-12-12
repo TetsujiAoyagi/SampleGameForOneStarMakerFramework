@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`
-- status: `C`（Phase B 完了。発見 C 待ち）
+- status: `C`（発見 C 完了・阻害の指摘なし。判定 C 待ち）
 - branch: `claude/s4-3d-3-no-record-base-plan`（PR の base は `develop`）
 - implementation base commit: `26f112ef`（`develop` の head、2026-12-12。本書の code の読みは全てこの base）
 - implementation head commit: `90ceaced43d4fa26fc5551beb26784fd1f1f2722`
@@ -20,11 +20,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 該当なし（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（構造・契約のレビュー）。`risk: normal` なので独立レビューは省く。動作確認は対象なし（§5 の操作・実行時・目視の検証経路が無い。§6）。
-  - 次の作業: implementation base から implementation head までの差分を、§2 の不変条件・成立条件・受け入れ条件・本文へ転記した実装制約と §3 の責務マップに照らして読み、§7 に結果を書いて記録 commit を切る。阻害の指摘があれば票を Phase B に向け、無ければ判定 C（実行担当と判断担当を別の session）に向ける。
-  - 必要な権限: 読むだけ（Unity は要らない。T1 を流し直すなら §5 の起点 filter の EditMode の限定 run）。push はしない（進行役が公開点で行う）。
-  - 停止規則: 違反根拠を伴う阻害の指摘は B へ差し戻す。凍結条件の変更が要る指摘は Phase A へ返す。
-  - 引き渡さないもの: なし。
+  - 次の Phase・役割: 判定 C（検証）。実行担当と判断担当を別の session にする。`risk: normal` なので独立レビューと証拠の監査は省く。発見 C は阻害の指摘なしで閉じた（§7）。動作確認は対象なし。
+  - 次の作業: implementation head で、§5 の判定必須の filter の限定 run（patch なし）と、誤った実装の patch P1〜P11 の run（patch の file は判断担当が §5 の言明から書く。名指しの test を含む同じ filter）を取り、表の test が XML に全て在って `Passed` である事と、patch ごとに名指しの test が赤である事を照合して §7 に GO / NO-GO を書く。GO なら票を全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、最終の head で 1 回）に向ける。発見 C は P1〜P11 の全てを「確かめられない」として patch の run に残した（§7）。
+  - 読む範囲: 既定（§0〜§8）。
+  - 必要な権限: Unity（sandbox 外の承認済み経路で `pwsh tools/run-tests.ps1`）。push はしない（進行役が公開点で行う）。
+  - 停止規則: 名指しの test が赤にならない patch、表の test の欠落・失敗は NO-GO として B へ差し戻す。凍結条件の変更が要る事実は Phase A へ返す。
+  - 引き渡さないもの: なし（C' は省く）。
   - 夜間の進行（2026-12-12、owner が寝ている間）: owner は答えられない。各担当は確認を求めず、各 Phase の停止規則で止まる。担当は他の担当を起こさない（起こすのは進行役）。push、PR の状態ブロック、外部実装レビューの依頼文は進行役が行う。工程は `risk: normal` の B → 発見 C →（差し戻しは修正差分だけ）→ 判定 C（実行担当と判断担当を別の session）→ 全回帰ゲート（判定 C の GO の後、最終の head で 1 回）までで、Phase D（マージ）は owner が起きてから。
 
 ## 1. 目的と対象外
@@ -252,7 +253,38 @@
 
 ## 7. Phase C
 
-未着手
+### 発見 C（2026-12-13）
+
+- 担当: Claude Code の subagent（進行役の session から起動した新しい文脈。B と同じモデルの別 session で、共通の盲点がありうる）。
+- 開始の照合: 渡された引き継ぐ commit `14404ff6` と HEAD が一致し、作業ツリーは clean。implementation head `90ceaced` は HEAD の祖先で、`90ceaced..HEAD` の差分は本書だけ。PR #284 の状態ブロックの `引き継ぐ commit`・implementation base / head も一致した。
+- 入力: commit で固定した差分 `26f112ef..90ceaced`（製品 3 file・test 4 file。`docs/handoff/` は Phase A の記録）。evidence bundle は作っていない（`risk: normal` で C' が無く、発見 C は git の固定 commit を直接読んだ）。
+- 機械検査: `pwsh tools/contract-audit.ps1` を HEAD の tree（製品と test は implementation head と同じ）で流し、errors 0・warnings 0（検査 1〜9）。
+- 構造適合: 変更は §3 の 7 file だけで、責務・依存・公開面は責務マップのとおり。一覧の見分けは `ContentOverlayPlanner` の private の `MatchBaseList` と private の enum `BaseListMatch` で、新しい型・public の member・引数・enum の値・asmdef の参照は無い（制約 1・6）。`ContentEntryMatch` は Runtime の internal を既存の可視性で使う。行数は計画 301 → 343、test は約 +187 で、行数警報に届かない。全 `.cs` の先頭に `#nullable enable` があり、`record`・`Task.Delay`・`Thread.Sleep` は無い。
+- 条件ごとの読み（implementation head の code）:
+  - 制約 2: 目的 build は `ReadBase` が返す `ContentPurposeIndex` を `Indexed` の時だけ `Entries` にし、`NoIndex`・`UnsupportedIndex` は `null`（一覧なし）。`ContentPurposeIndex.Read` は版 0 と版 2 以上で空の `Entries` を返すので、`null` との区別が I2 を守る。単位は `index.Units.SelectMany(x => x.Roots)` で、単位の記録の `index` を使わない。一覧は `Core` → `Classify` だけに渡り、`ContentOverlayEditDetection.Detect` には渡らない。
+  - 制約 3・I1・I2・I4: `MatchBaseList` は kind を root の kind が空でない時だけ比べ、表現は両側を `EffectiveRepresentation` に通す。`Exact` → `FullFallbackOnly`（手元の実効の表現が `Full` でなく、同じ key（と kind）の `Full` の entry がある）→ `Absent` の順で、実行時の `ContentEntryTable` の鍵（logical key・実効の表現・kind）と fallback の規則に合う。上書きの印は `Exact` 以外、理由 `NotInBase` は `Absent` だけで決まる。
+  - I3: `listed` は記録が「あり」なら `null` で、`notInBase` は `present ? root.Record == null : ...`、理由は `Reason(...)` のまま。記録が「あり」の分岐の式は base と同じ。既存の test は改名した 1 つ（制約 3 の許可）を除き、名前も assert も変わっていない。
+  - 制約 4・他の供給元の注: `affected` の式と分類の順（root の file が無い → 作り直せない、開いている Scene の供給元、依存の欠け、上書き）は base のまま。
+  - E3: `ContentUnitOverlayRequirement.Derive` は記録の和が「あり」でない時に全ての単位を返すので、`RequiredBaseUnits` の規則は変わらない。
+  - E4・制約 5: `GroupMessage` の 2 つの文と `Undetermined` の doc comment は E4 (i)(ii) の両方の意味に嘘にならない。`GroupOf` は変わっていない。古い文を参照する文書・code は無い。
+  - 下流: `ContentOverlayPlannedRoot.NotInBase` を読む製品の code は計画の外に無く、印の意味が広がっても他の経路に届かない。
+- 誤った実装の patch の言明（P1〜P11）の読み: 言明ごとに、限定 filter（§5 の判定必須の filter）に名指しの test が入る事、誤りを入れる所（`Plan` の `baseRoots`、単位の `baseRoots`、`Classify` の `listed`・`notInBase`・`affected`・`reason`、`MatchBaseList`）への到達、assert の観測を code で追った。どの言明も、名指しの test の assert が誤りの結果と食い違う経路があり、赤にならない理由は示せなかった。
+  - P1・P2: D は編集 0 件・source が揃うので `affected` が偽になり、AC1 の `Overlay == [D/Full]` が落ちる（P1 は AC2 の理由 `NotInBase` も落ちる）。
+  - P3: 索引の版 0・2 の `Entries` は空なので、A・B・C・D の全てが `Absent` で上書きに入り、AC4 (b) の `OverlayRoots` が空の assert が落ちる。
+  - P4: AC6 (a) の X は編集 0 件で `affected` が偽になり、`Overlay == [X(NotInBase)]` が落ちる。
+  - P5: AC7 (a) と AC3 の名指しの test の B は root の file が無く kind が空で、kind を比べると `Absent` → `NotInBase` になり、理由の assert が落ちる。
+  - P6: AC5 (b) の B は索引と完全一致するので印が偽で上書きに入らず、`Overlay == [B/Full]` が落ちる。
+  - P7: AC9 (b) の B は生の値で `""` と `Full` が一致せず、`Full` なので fallback も無く `Absent` で上書きに入り、`OverlayRoots` が空の assert が落ちる。
+  - P8: AC10 (b)(c) の `indexHasFull` の case は `FullFallbackOnly` が `NotInBase` になり、`RecordMissing` の assert が落ちる。
+  - P9: AC10 (a) の A/Whitebox は印が偽で `affected` が偽になり、`Overlay == [A/Whitebox]` が落ちる。
+  - P10: AC6 (b) の TexU2 は単位の記録の `index` に無いので `Absent` → `NotInBase` になり、状態ごとの理由の assert が落ちる。
+  - P11: AC11 (a)(b) の S が `Supplied` に入らず、`Supplied == [S/Full]` と `Unbuildable` が空の assert が落ちる。
+  - 扱い: 赤にならない理由を示せた言明は無いので、阻害の指摘は無い。P1〜P11 は全て「確かめられない」（読みでは赤になる経路があるが、実際に赤になるかは run でしか確かめられない）として判定 C の patch の run に残す。Unity は使っていない。言明の読みに使った時間は約 15 分。
+- 違反根拠を伴う現在の問いを阻害する指摘: なし
+- 後続スライスへ移送する指摘: なし
+- 実行したテスト: なし（読むだけ。T1 は Phase B の記録のとおり）
+- 判定必須のうち未実行: 判定必須テストの限定 run、誤った実装の patch の run（P1〜P11）。どちらも判定 C。
+- 未確認事項: なし
 
 ### 全回帰ゲート
 
