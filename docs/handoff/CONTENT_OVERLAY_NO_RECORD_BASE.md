@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`
-- status: `C`（発見 C 完了・阻害の指摘なし。判定 C 待ち）
+- status: `C`（判定 C 完了・GO。全回帰ゲート待ち）
 - branch: `claude/s4-3d-3-no-record-base-plan`（PR の base は `develop`）
 - implementation base commit: `26f112ef`（`develop` の head、2026-12-12。本書の code の読みは全てこの base）
 - implementation head commit: `90ceaced43d4fa26fc5551beb26784fd1f1f2722`
@@ -17,14 +17,14 @@
 - harvest to: `unity/Assets/Docs/Architecture/18-asset-description.md`「上書きの build と逆引き（現況）」の「検出に現れないもの」と「書く条件」の最後の文、`35-declared-play-path.md`「作り直せない root」と「既知の制約」の (1)、`docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-3d-3 の行と「S4-3d から移送した入力」の S4-3d-3 の項
 - Phase A snapshot の取得案内・状態: 該当なし（Git の外の補助 file を持たない。判定 C の照合 script も高コスト証拠も無い）
 - Phase B result snapshot の取得案内・状態: 該当なし（Git の外の補助 file を持たない。T1 の XML・log・step は実装担当の手元にだけあり、判定 C は自分の限定 run を取る）
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 判定 C の evidence bundle 1（head `6eeece02` の限定 run と P1〜P11 の run、task `s4-3d-3`）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-3/s43d3-judge-evidence-guide.md`（main checkout の置き場）。判定 C の判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施
 - C' blind bundle の取得案内・状態: 該当なし（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（検証）。実行担当と判断担当を別の session にする。`risk: normal` なので独立レビューと証拠の監査は省く。発見 C は阻害の指摘なしで閉じた（§7）。動作確認は対象なし。
-  - 次の作業: implementation head で、§5 の判定必須の filter の限定 run（patch なし）と、誤った実装の patch P1〜P11 の run（patch の file は判断担当が §5 の言明から書く。名指しの test を含む同じ filter）を取り、表の test が XML に全て在って `Passed` である事と、patch ごとに名指しの test が赤である事を照合して §7 に GO / NO-GO を書く。GO なら票を全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、最終の head で 1 回）に向ける。発見 C は P1〜P11 の全てを「確かめられない」として patch の run に残した（§7）。
-  - 読む範囲: 既定（§0〜§8）。
-  - 必要な権限: Unity（sandbox 外の承認済み経路で `pwsh tools/run-tests.ps1`）。push はしない（進行役が公開点で行う）。
-  - 停止規則: 名指しの test が赤にならない patch、表の test の欠落・失敗は NO-GO として B へ差し戻す。凍結条件の変更が要る事実は Phase A へ返す。
+  - 次の Phase・役割: 全回帰ゲート（Phase C の最終段）。検証の側の実行担当（判定 C の実行担当でよい。実装の session は流さない）が流し、合否の読みと §7 の記録は判断担当（判定 C の判断担当でよい）が行う。`risk: normal` なので独立レビューと証拠の監査は省く。判定 C は GO（§7）。
+  - 次の作業: 最終の head（implementation head の tree。HANDOFF だけの記録 commit は全 EditMode の入力に届かない）で `pwsh tools/run-tests.ps1 -WithGraphics`（空 filter）を 1 回流し、`flow.md` の「全回帰ゲート」の合否（今回の invocation の `step.json` が `status=passed`・`exitCode=0`、空 filter、Unity の自然終了、XML の件数 1 件以上・failed 0 と root の result。既知の終了 stall で XML の完成の後に止めた run は同節の例外の条件）で読み、§7 の全回帰ゲートの欄に head・コマンド・step の値・XML の件数と root の result・所要時間を書く。外部実装レビューは owner が頼んだと言っていないので待たない。
+  - 読む範囲: §0、§5（全回帰ゲートの実行条件）、§7。
+  - 必要な権限: Unity（sandbox 外の承認済み経路）。Artifact Storage の通常操作（全回帰ゲートの XML・log・`step.json`・見張りの summary を Evidence として stage する。判定 C の bundle には入れない）。push はしない（進行役が公開点で行う）。
+  - 停止規則: 受容できない失敗は B へ戻す（`flow.md` の「全回帰ゲート」の「落ちた時」）。既知の失敗の受容は同節の範囲だけ。stall のためにゲートを流し直さない。
   - 引き渡さないもの: なし（C' は省く）。
   - 夜間の進行（2026-12-12、owner が寝ている間）: owner は答えられない。各担当は確認を求めず、各 Phase の停止規則で止まる。担当は他の担当を起こさない（起こすのは進行役）。push、PR の状態ブロック、外部実装レビューの依頼文は進行役が行う。工程は `risk: normal` の B → 発見 C →（差し戻しは修正差分だけ）→ 判定 C（実行担当と判断担当を別の session）→ 全回帰ゲート（判定 C の GO の後、最終の head で 1 回）までで、Phase D（マージ）は owner が起きてから。
 
@@ -285,6 +285,61 @@
 - 実行したテスト: なし（読むだけ。T1 は Phase B の記録のとおり）
 - 判定必須のうち未実行: 判定必須テストの限定 run、誤った実装の patch の run（P1〜P11）。どちらも判定 C。
 - 未確認事項: なし
+
+### 判定 C（2026-12-13）
+
+- 担当: 判断担当は Claude Code の subagent（進行役の session から起動した新しい文脈。B と同じモデルの別 session で、共通の盲点がありうる）。実行担当は別の subagent の session で、§5 の凍結したコマンドだけを流し、解釈・判定をしていない。どちらも実装・発見 C の session とは別。
+- 開始の照合: 渡された引き継ぐ commit `6eeece02` と HEAD が一致し、作業ツリーは clean。implementation head `90ceaced` は HEAD の祖先で、`90ceaced..HEAD` の差分は本書だけ（PR の状態ブロックとの照合は進行役が行う）。
+- run の head: `6eeece02240ddce765ab274db606cb3864b1a039`（製品と test の tree は implementation head `90ceaced` と同じ）。
+- コマンド（全 run 共通、repo root、sandbox 外）: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter '<§5 の判定必須の filter>' -OutputRoot <run ごとの空の directory>`（見張りが `tools/run-tests.ps1` を起動する。`-WithGraphics` なし。§5 は限定 run の描画の条件を凍結していない）。filter は `OneStarMaker.Tests.Editor.Build.ContentOverlayPlannerTests|OneStarMaker.Tests.Editor.Build.Units.ContentUnitOverlayPlannerTests|SampleGame.Tests.Editor.Build.PlayEntryOverlayTests`。patch の run は run ごとに `git apply <patch>` → 上のコマンド → `git checkout -- .` で戻し、戻した後の `git status --porcelain` は全 run で空。
+- patch の file の書き手と点検: 票は patch の file を判断担当が書くとしていたが、今回は実行担当が §5 の言明から書いた。判断担当は 11 本の本文を読み、どれも製品の file `ContentOverlayPlanner.cs` の 1 か所だけを変え（`git apply --numstat` で 1 file。test・fixture は変えていない）、`git apply --check` が head で通り、言明どおりの誤り 1 つを入れていることを確かめた。言明と合わない patch は無い（未判定にした条件は無い）。
+  - P1: `Classify` の `listed` を常に `null`（一覧を見ない。`notInBase` は偽、理由は記録の状態のまま）。
+  - P2: `affected` の `notInBase` の項だけを base の式 `present && root.Record == null` に戻す（理由 `NotInBase` は一覧で決まるまま）。上書きの印の値は今の式のままだが、編集 0 件の root は `affected` が偽で分類に入らないので、言明の誤り（分類に入れない）はそのまま入っている。
+  - P3: 目的 build の `Plan` で `baseRoots = index.Entries`（状態を見ない。`NoIndex`・`UnsupportedIndex` の `Entries` は空）。
+  - P4: 単位の `Plan` で `baseRoots = null`。
+  - P5: `MatchBaseList` の `root.Kind.Length == 0 ||` を外し、常に kind を比べる。
+  - P6: `notInBase` の記録が「あり」の側を、一覧があれば `MatchBaseList(...) != Exact` にする（GUID を比べない）。
+  - P7: `MatchBaseList` の 3 か所の `EffectiveRepresentation` を外し、生の表現で比べる。
+  - P8: 理由 `NotInBase` の条件を `Absent or FullFallbackOnly` にする。
+  - P9: `notInBase` の記録の無い側を `Absent` だけにする（fallback で解決できる root を「base にある」と扱う）。
+  - P10: 単位の `Plan` で `baseRoots = record.Manifest.index?.entries`（`ContentUnitBaseRecord` が作る単位の記録の `index` の和）。
+  - P11: 分類の chain の先頭に「`listed` が `FullFallbackOnly`・`Absent` なら、source が欠ければ作り直せない、揃えば上書き」の分岐を足す（他の供給元の判定を飛ばす）。
+- 限定 run（patch なし）: step `status=passed`・`exitCode=0`・`failure` 空、compile error 0、見張りの `forcedStop` 偽（Unity は自然終了）。XML total 91 / passed 91 / failed 0 / skipped 0 / inconclusive 0、root の result `Passed`。filter の 3 class の test method は source の数と XML の数が一致した（`ContentOverlayPlannerTests` 32、`ContentUnitOverlayPlannerTests` 17、`PlayEntryOverlayTests` 13。欠落なし）。§5 の表の test は全て XML に在って `Passed`:
+  - AC1 `OneStarMaker.Tests.Editor.Build.ContentOverlayPlannerTests.Plan_WithoutUsableRecord_RootNotInTheBaseIndex_EntersTheOverlayWithoutEdits`（3 case）
+  - AC2 `OneStarMaker.Tests.Editor.Build.ContentOverlayPlannerTests.Plan_WithoutUsableRecord_AbsentRootNotInTheBaseIndex_IsNotInBase`（6 case）
+  - AC3 `OneStarMaker.Tests.Editor.Build.ContentOverlayPlannerTests.Plan_WithoutUsableRecord_EveryAbsentSelectedRootIsUnbuildable_EvenWithNoEdits`（3 case）、`OneStarMaker.Tests.Editor.Build.ContentOverlayPlannerTests.Plan_WithoutRecord_RootWhoseDependencyUnityReportsMissing_IsUnbuildable`（1）、`OneStarMaker.Tests.Editor.Build.ContentOverlayPlannerTests.Plan_FullCheckout_SameAnswerWithOrWithoutUsableRecord`（4 case）
+  - AC4 `OneStarMaker.Tests.Editor.Build.ContentOverlayPlannerTests.Plan_WithoutRecordAndWithoutUsableIndex_GivesTheSameAnswerAsBefore`（2 case）
+  - AC5 (a) `ContentOverlayPlannerTests` の class の他の全ての test（代表 `OneStarMaker.Tests.Editor.Build.ContentOverlayPlannerTests.Plan_RootAddedLocally_GoesToOverlayWithoutEdits_OrIsNotInBaseWhenItsSourceIsAbsent`。class の 32 method の全 case が `Passed`）、(b) `OneStarMaker.Tests.Editor.Build.ContentOverlayPlannerTests.Plan_WithRecord_RootWithTheSameEntryButAnotherGuid_IsStillNotInBase`（1）
+  - AC6 (a) `OneStarMaker.Tests.Editor.Build.Units.ContentUnitOverlayPlannerTests.U2RecordVersion0_ExistingAssetDeclaredAsRoot_IsNotInBase_LikeTheTargetBuild`（1）、(b) `OneStarMaker.Tests.Editor.Build.Units.ContentUnitOverlayPlannerTests.UnitRecordIndexLacksARootOfTheRevisionIndex_TheRevisionIndexKeepsItInTheBase`（3 case）
+  - AC7 `OneStarMaker.Tests.Editor.Build.ContentOverlayPlannerTests.Plan_WithoutRecord_RootWhoseKindIsUnknown_IsComparedByLogicalKeyAndRepresentation`（1）
+  - AC8 `SampleGame.Tests.Editor.Build.PlayEntryOverlayTests.GroupMessages_NameBothCausesForBaseVersion_AndBothOutcomesForUndetermined`（1）
+  - AC9 `OneStarMaker.Tests.Editor.Build.ContentOverlayPlannerTests.Plan_WithoutRecord_UntaggedIndexEntry_IsTheSameRootAsLocalFull`（1）
+  - AC10 (a) `OneStarMaker.Tests.Editor.Build.ContentOverlayPlannerTests.Plan_WithoutRecord_RootResolvableOnlyByFullFallback_EntersTheOverlayWithoutEdits`（1）、(b)(c)(d) `OneStarMaker.Tests.Editor.Build.ContentOverlayPlannerTests.Plan_WithoutRecord_AbsentRoot_IsNotInBaseOnlyWithoutAFullFallbackEntry`（4 case）
+  - AC11 `OneStarMaker.Tests.Editor.Build.ContentOverlayPlannerTests.Plan_WithoutRecord_SuppliedSceneNotInTheBaseIndex_KeepsTheClassificationOrder`（3 case）
+  - 制約 3 で直した `OneStarMaker.Tests.Editor.Build.ContentOverlayPlannerTests.Plan_WithoutRecord_RootAddedLocally_IsNotInBase_AndKeepsItsNewFileEdit`（1）
+- patch の run: どの run も compile error 0、XML total 91（限定 run と同じ集合）、inconclusive 0、見張りの `forcedStop` 偽で Unity は自然終了。step は `status=failed`・`exitCode=1`で、`failure` は test の失敗・root の result・失敗した test による Unity の終了コード 2 の 3 行だけ。名指しの test の結果（XML の case と失敗の message を判断担当が読んだ）:
+
+  | patch | AC | 名指しの test | 結果 | run の failed / total |
+  |---|---|---|---|---|
+  | P1 | AC1、AC2 | AC1 の 3 case、AC2 の 6 case | 全て Failed | 17 / 91 |
+  | P2 | AC1 | AC1 の 3 case | 全て Failed | 6 / 91 |
+  | P3 | AC4 | AC4 の 2 case | 全て Failed（「一覧が無いので base に無いと決めない」） | 2 / 91 |
+  | P4 | AC6 | AC6 (a) | Failed（AC6 (b) の 3 case は Passed。下の読み） | 1 / 91 |
+  | P5 | AC7、AC3 | AC7 の test（最初の assert の (a) で落ちた）、`Plan_WithoutUsableRecord_EveryAbsentSelectedRootIsUnbuildable_EvenWithNoEdits` の 3 case | 全て Failed | 12 / 91 |
+  | P6 | AC5 | AC5 (b) | Failed | 1 / 91 |
+  | P7 | AC9 | AC9 の test（(b) の「B は base にあるので、編集が無ければ上書きに入らない」で落ちた） | Failed | 1 / 91 |
+  | P8 | AC10 | AC10 (b) `(False,True,RecordMissing)`、(c) `(True,True,RecordMissing)` | 両方 Failed（(d) の 2 case は Passed） | 2 / 91 |
+  | P9 | AC10 | AC10 (a) | Failed | 1 / 91 |
+  | P10 | AC6 | AC6 (b) の 3 case | 全て Failed | 3 / 91 |
+  | P11 | AC11 | AC11 (a) `"NoEdits"`、(b) `"OwnDependencyMissing"` | 両方 Failed（(c) は Passed） | 2 / 91 |
+
+  - P4 の名指しの読み: §5 は P4 に「AC6 の新規 test」、P10 に「AC6 (b) の新規 test」と書く。AC6 (b) は revision の索引の `Roots` と単位の記録の `index` の取り違え（P10）を見分ける case で、期待する答え（記録の無いことによる理由）は一覧なしの答えと同じなので、一覧を渡さない P4 では設計上 `Passed` になる。P4 の誤りを観測するのは AC6 (a) で、それが赤なので P4 の名指しの test は赤と読む。この読みはどの条件の合否も変えない（AC6 (b) は P10 の名指しで赤を確かめた）。
+- 照合: 限定 run の表の test が全て XML に在って `Passed`、P1〜P11 の全てで名指しの test が赤。実機の証拠（T3）・高コスト証拠・操作・目視の条件は §5 で対象なし。既知の失敗の受容は無い。
+- 判定: **GO**（§2 の判定定義の 3 つのうち、判定 C の 2 つを満たす。全回帰ゲートの通過は未実施で、マージの条件として残る）。
+- 違反根拠を伴う現在の問いを阻害する指摘: なし
+- 後続スライスへ移送する指摘: なし
+- evidence: 判定 C の evidence bundle 1（実行担当の生の記録 112 file。patch の file・XML・unity.log・step.json・見張りの summary・driver の記録を含む）を Artifact Storage に stage した（task `s4-3d-3`、locality `local`）。取得案内の所在と状態は §0。run を取った head はローカル tag `evidence/s4-3d-3/1`（push しない）で到達可能に保つ。
+- 所要: Unity の run 12 回（限定 run 1、patch 11）、1 run 約 1 分、計約 13 分。
 
 ### 全回帰ゲート
 
