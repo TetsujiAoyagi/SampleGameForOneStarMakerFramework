@@ -9,7 +9,9 @@
   - `-WithGraphics` で Inconclusive 0 を取る条件にするので、2026-12-05 の VFX 25 件の受容と §10.6・§10.7 の VFX の停止規則は全回帰ゲートに当てない（受容は 2026-12-06 の run の履歴として残す）。ゲートで Inconclusive が出たら不成立として扱う。
   - この移行で [PR #247](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/247) は本 slice の依存ではなくなった。2026-12-06 の全件 observation の invalid は、判定 C の NO-GO の根拠から外れる。旧 observation を complete に書き換えはしない。
 - 決定記録（2026-12-13、develop の取り込みと証拠の再利用）: `develop` `7e674e6e` を競合なく取り込み、`4848c534` を作った。取り込んだ理由: 旧 base `163181e0` は 321 commit 遅れている。このままマージすると、flow.md の「統合した結果が検証した入力と実質的に違う」に当たり、マージ後の `develop` で全回帰がもう 1 回要る。取り込んでから全回帰ゲートを 1 回流す方が回数が少ない。スライスの差分（HANDOFF を除く）は `163181e0..ab3bd8c7` と `7e674e6e..4848c534` で `git patch-id --stable` が一致したので、発見 C などの読むレビューはやり直さない。flow.md の取り直しの規則に従い、`D`（`b0ada411..4848c534` の docs 以外）は空ではないので、判定 C の限定 run（凍結した通常 Streaming filter と、正式測定 filter `S92_AC5_6_Measurement(?!Smoke)`）を新しい head でそれぞれ 1 run 取り直す。この slice は誤った実装の patch を使わない。2026-12-06 の通常・formal の run は旧 head の参考記録で、新しい head の判定 C の証拠には使わない。取り込み後の T0: contract-audit は違反なし、docs-audit はエラー 0（警告 5 件は develop に既にある別 HANDOFF の物）、`git diff --check` は成功。owner の 2026-12-05 の指示（develop の取り込みを理由に既存作業をやり直さない）に従い、B と読むレビューはやり直さない。取り直すのは、最終の head に要る判定 C の限定 run だけである。
-- 引継ぎ票（例外承認の後の判定 C GO）: 次は C′ の証拠の監査（§10.6 で凍結した blind 監査）。risk は normal だが §10.6 が C′ を凍結しているので省かない。独立レビュー（C′ の前半）は、発見 C の読むレビューを patch-id 一致で再利用した決定（上の決定記録）のとおりやり直さない。実装にも判定にも関わっていない session が行う。読む範囲は C′ の既定（所定の blind 入力だけ）。PR・HANDOFF の判定の記録・判定 C の照合 script と出力（下の bundle の `check/`）は渡さない。
+- 引継ぎ票（C′ PASS の後）: 次は全回帰ゲート。担当は検証の側の実行担当で、実装の session ではない。読む範囲は §0 の例外承認と §7「全回帰ゲート」。implementation head 欄の commit を detached で checkout し、Editor が project を占有していないことと Harness README の停止規則を確かめる。そのうえで、空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回流す。合否と記録の項目は flow.md の「全回帰ゲート」に従い、§7 の全回帰ゲートの欄に書く。XML・log・`step.json`（止めた場合は見張りの summary と `stall-note.json` も）を Evidence として stage し、別 process の fetch で照合する。判定 C と C′ の bundle には入れない。merge はしない。
+- 未決（owner）: slice の commit `f2310cab` が AGENTS.md に足した「既知の VFX Inconclusive」の行を、develop へ入れるかどうか。全回帰ゲートの合否には関わらない。
+- 旧引継ぎ票（例外承認の後の判定 C GO、履歴）: 次は C′ の証拠の監査（§10.6 で凍結した blind 監査）。risk は normal だが §10.6 が C′ を凍結しているので省かない。独立レビュー（C′ の前半）は、発見 C の読むレビューを patch-id 一致で再利用した決定（上の決定記録）のとおりやり直さない。実装にも判定にも関わっていない session が行う。読む範囲は C′ の既定（所定の blind 入力だけ）。PR・HANDOFF の判定の記録・判定 C の照合 script と出力（下の bundle の `check/`）は渡さない。
   - 入力: 凍結した Phase A revision 4 の snapshot（取得案内は同一 PC の `handoff-guides/s-9-2/phase-a-revision4.md`）、implementation base / head の完全 diff（HANDOFF を除く）、判定 C の生の run（取得案内は同一 PC の `handoff-guides/s-9-2/judgment-c-20261213.md`。ローカル固定済み、送信側の別 fetch・期待 hash・全 25 entry の照合済み、受取側の確認は未実施）。C′ 用の所見を含まない blind 取得案内は未作成で、C′ の開始前に、上の bundle の生の run の file（`normal/`、`formal/`、runner の stdout/stderr、開始記録、filter、run record）だけから作る。
   - その後: 判定 C と証拠の監査の所見の突き合わせ → 全回帰ゲート（§0 の例外承認のコマンド、`-WithGraphics`、最終の head で 1 回）→ Phase D。必要な権限は同一 PC の Artifact Storage の読取と、ゲートでは非仮想化の Unity 6000.6.9f1 の sandbox 外の実行。merge はしない。
 - 旧引継ぎ票（例外承認と develop 取り込みの後、履歴）: 次は判定 C。判断担当と実行担当は、実装にも過去の判定にも関わっていない新しい session で行う。読む範囲は SKILL.md の既定（Phase C の §0〜§8）と、§10.4〜§10.7。§10 の受入範囲は上の例外承認で全 EditMode を外した形で読む。
@@ -291,11 +293,18 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 
 ### 全回帰ゲート
 
-- 状態: 未実施。C' の PASS の後に、最終の head で `pwsh tools/run-tests.ps1 -WithGraphics`（空 filter）を 1 回流す（§0 の例外承認）。
+- 状態: 未実施。C′ は PASS で、突き合わせも済んだ（§8）。次に、最終の head `4848c534` で `pwsh tools/run-tests.ps1 -WithGraphics`（空 filter）を 1 回流す（§0 の例外承認）。流す担当は検証の側の実行担当で、実装の session ではない。AGENTS.md の行の扱い（§0 の未決）は `.md` だけの変更なので、全 EditMode の入力に届かず、ゲートの前後どちらで決めてもよい。
 
 ## 8. Phase C'
 
-- 証拠の監査（2026-12-13、未完了）: 対象は implementation base `7e674e6e` / head `4848c534`。blind 入力の取得案内は、同一 PC の `handoff-guides/s-9-2/blind-audit-20261213.md`。中身は、凍結計画の抜粋、例外承認の抜粋、完全 diff、T0、Phase B の限定 run、判定時の raw run と照合 script（出力と判定の結論は除外）。進行役が stage し、別 process の fetch で期待 hash と全 43 entry の一致を確かめた。受取側の確認はまだ。独立レビュー（検証の前）は、2026-12-06 に旧 head で行った実装修正差分の再レビューの記録のまま。
+- 証拠の監査（最終、2026-12-13）: **PASS**。現在の問いを阻害する欠陥はなし。対象は implementation base `7e674e6e` / head `4848c534`。担当は新しい session（Claude Opus 5.5 / Anthropic）で、実装・判定 C には関わっていない。判定 C と同じ系列なので、共通の盲点がありうる。
+  - blind 入力: 取得案内は同一 PC の `handoff-guides/s-9-2/blind-audit-20261213.md`。中身は、凍結計画の抜粋、例外承認の抜粋、完全 diff、T0、Phase B の限定 run、判定時の raw run と照合 script（script の出力と判定の結論は除外）。進行役が stage し、別 process の fetch で期待 hash と全 43 entry の一致を確かめた。C′ も受取側として自分で fetch し、package・manifest・全 entry の hash の一致を確かめた。
+  - 監査の内容: 自分で書いた政策の模型で全 36 run の全 Tick と分布 210 行を照合し、不一致は 0。head の source から Streaming fixture 22 個と filter・XML を照合し、判定 C の script を offline で再実行した。失敗経路の負例が拒否を assert していることも code で確かめた。所見の取得案内は同一 PC の `handoff-guides/s-9-2/cprime-20261213-findings.md`（stage 済み。別 process の fetch で照合済み）。
+  - 後続の入力（阻害ではない）: 冷開始 Tick 0 の集計行が無い。計時 run の中の GC が scale10000 の p99・最大に入る。Remove 保留中の再入 ID の初回ロード待ちが 0 と数えられる。判定 C の照合 script の模型は、Add 保留中の retain 外への Remove を入れていない（この 6 条件では結果に影響しない）。manifest の lock hash は working tree の CRLF の bytes の hash である。長い checkout path で package asset の import が失敗した（判定に影響しない）。前の 3 つは S-9-4a、後の 3 つは照合・Harness の path 予算の入力。
+  - 進行役の入力の誤り: blind 入力の `input.md` は、Phase B の probe を「same test sources」と書いたが、`30c75825..4848c534` では Guard と Measurement の test が変わっている。Phase B は判定の証拠ではないので、合否に影響しない。
+  - 監査の範囲外の指摘: slice の commit `f2310cab`（2026-12-05）が AGENTS.md に「既知の VFX Inconclusive」の常時契約を足している。凍結の責務マップの外にある。develop へ入れるかを owner が決める（§0 の未決）。
+- 判定 C と証拠の監査の突き合わせ（進行役、2026-12-13）: 両者は件数（通常 252 / 252、正式 6 leaf、計時 4,800・trace 960 Tick）、収束 Tick（4・4・4・4・12・18）、分布 210 行、照合 script の負例 15 種で一致する。矛盾する所見はない。判定 C の script の模型の省略（上の後続の入力 4）は、C′ の独立な模型が同じ結果を出したので、この 6 条件の判定を変えない。全回帰ゲートへ進める。
+- 独立レビュー（検証の前）は、2026-12-06 の実装修正差分の再レビューの記録のまま。
 
 
 ## 9. Phase D
