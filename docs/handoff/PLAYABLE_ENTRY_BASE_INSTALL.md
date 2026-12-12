@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `発見 C`（発見 C を完了。現在の問いを阻害する指摘 1 件（§7 の DC-1）で B へ戻す。B 適応、B と発見 C の差し戻しの 1 巡目。次は Phase B の差し戻し）
+- status: `Phase B`（発見 C の差し戻し（§7 の DC-1）の修正を終え、implementation head を `8212a9e4` に固定した。B と発見 C の差し戻しの 1 巡目。次は発見 C が修正差分だけを確かめる）
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
-- implementation head commit: `5c53381c`
+- implementation head commit: `8212a9e4`
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: owner（root）、2026-12-12、revision 1。根拠: 外部計画レビュー 2 巡目（PR #273、対象 `3a41858b`）の「A3 凍結可、新しい阻害なし」の後に、owner が chat で凍結を指示した（「そのあと凍結しよか」）。revision 1 の凍結版は `a4cfbeff`。revision 2: owner（root）、2026-12-12。Phase B の差し戻し（§6）に対し、`tools/Harness/tests/ScenarioDriver.Tests.ps1` を §3 に加える（AC9 の範囲がこの file だけ広がる）案を owner が chat で承認した（「推奨でええす」）。revision 2 の変更は §2.5 の D-7、§3 の 1 行、§5 の機械検査だけで、他の条件は revision 1 のまま。凍結版は `689bb904`。
 - risk: `normal`（上位の program の行のとおり。公開 API・asmdef・Framework・`SceneState` を変えない。並行処理は D-3 の形で新しく持ち込まない）
 - owner: root（依頼者）
@@ -18,12 +18,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（発見 C の差し戻し。新しい事実の分類は B 適応）。§7 の DC-1 を直す: `PlayerBaseInstallTests.cs` の AC6 の待ちの test（`CancelDuringTheWait_...`・`CancelAfterTheInstallSucceeded_...`）で、`ShowProgress` の fake にも 1,000 回の上限を置き、超えたら AssertionException を投げる（取消の問い合わせの上限は残す）。製品の code・AC の文言・test の名前は変えない。直した後に `PlayerBaseInstallTests` の限定 run（T1）を流し、implementation head を固定する。push と PR の状態ブロックの更新は進行役が行う。
-  - 読む範囲: 既定（SKILL.md の表の Phase B の行。差し戻しなので §6〜§8 も）。
-  - implementation base / head: 上の欄が正（`5c53381c` は差し戻しの前の head。B が新しい実装 commit で更新する）。
+  - 次の Phase・役割: 発見 C（差し戻しの修正の確認）。指摘した担当の役割として、DC-1 の修正差分（`git diff 5c53381c 8212a9e4`、`PlayerBaseInstallTests.cs` だけ）を読み、DC-1 が閉じたか（P10 のどの書き方でも名指しの test が赤で終わり、run が止まらない）と、修正差分に新しい阻害の指摘が無いかを確かめる。閉じていれば判定 C へ渡す。push と PR の状態ブロックの更新は進行役が行う。
+  - 読む範囲: §6 の「DC-1 の修正」と §7 の DC-1 の行。必要なら範囲外も読む。
+  - implementation base / head: 上の欄が正（base `1005965f`、head `8212a9e4`。`5c53381c` → `8212a9e4` の差分は `PlayerBaseInstallTests.cs` だけ）。
   - Phase A snapshot: 不要（機械向けの期待値・照合 script を持たない）。Phase B result snapshot: 未生成（stage を使わず commit で固定する）。
-  - 必要な権限: Unity（T1 の限定 run。sandbox 外の承認済み経路）。資格情報の操作は要らない。
-  - 停止規則: §2 の停止規則。DC-1 の修正が §3 の外の file・製品の code・AC の文言の変更を要するなら Phase A へ戻す。修正の後は、修正差分を発見 C が読む（指摘した担当が修正差分だけを確かめる）。
+  - 必要な権限: なし（読むだけ。Unity の実行は要らない）。資格情報の操作は要らない。
+  - 停止規則: §2 の停止規則。修正差分に阻害の指摘があれば B へ戻す。
   - 引き渡さないもの: なし（`risk: normal` で C' を省く）。
 
 ## 1. 目的と対象外
@@ -301,7 +301,15 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 
 ## 6. Phase B 実装結果
 
-- **状態: 完了（revision 2 の再開で implementation head `5c53381c` を固定）。** revision 2 の Phase B は、`74357858` の上で D-7 の fixture の 2 行だけを直した（下の「revision 2 の再開」）。以下の「差し戻しの理由」から「未実行」までは revision 1 の Phase B の記録で、そのまま残す。
+- **DC-1 の修正（発見 C の差し戻し、B 適応。実装 commit `8212a9e4`、親は `446c3706`。implementation head を `8212a9e4` に固定）:**
+  - 変更: `unity/Assets/SampleGame/Tests/Editor/Build/PlayerBaseInstallTests.cs` だけ（25 行の追加・3 行の削除）。待ちの loop の回数の上限 `MaxProgressCalls = 1000` と、`ShowProgress` の fake の呼び出しを数えて超えたら `AssertionException` を投げる補助 `BoundedWait()` を足し、AC6 の待ちの test 2 件（`CancelDuringTheWait_CancelsTheToken_AndReportsCancelledAfterTheInstallEnds`・`CancelAfterTheInstallSucceeded_ReportsCancelledWithTheResult`）の ports をこれにした。取消の問い合わせの上限（`MaxCancelQueries`）は `CancelDuringTheWait_...` に残し、`CancelAfterTheInstallSucceeded_...` にも同じ上限を足した（今まで無かった。AC6 の「fake の取消の問い合わせは 1,000 回を超えたら赤」を同じ fake の形の 2 件にそろえた）。製品の code・AC の文言・test の名前は変えていない。
+  - P10 の読み: 169 行の `cancellation.Cancel();` を消す patch では、問い合わせが 1 回で止まった後も loop が `ShowProgress` を呼び続け、1,001 回目で投げた例外を `Wait` の catch が受け、finally の取消で fake が終わり、結果は `Failed` になる。2 件とも `Cancelled` の assert で赤になり、run は止まらない（code を読んで確かめた。patch の run は判定 C の範囲で、B では流していない）。
+  - T1: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter 'SampleGame.Tests.Editor.Build.PlayerBaseInstallTests' -OutputRoot <worktree>\TestResults\b-dc1-t1-1`（worktree `osm-d2b`、ignore される置き場）。見張りの `watchExit=0`・`forcedStop=false`、runner の終了コード 0、step `status=passed`・`exitCode=0`、XML total 9・passed 9・failed 0・skipped 0・inconclusive 0、root の result `Passed`。上の 2 件を含む class の 9 件が全て XML に在って `Passed`。
+  - 機械検査: `pwsh tools/contract-audit.ps1` exit 0（違反なし）。`pwsh tools/docs-audit.ps1` 検査 1・2 の違反なし（警告 5 件は既存の program の文書の検査 3）。
+  - AC9 の構造: `git diff --name-only 1005965f 8212a9e4` に増えた file は無い（`PlayerBaseInstallTests.cs` は §3 の file）。
+  - 未実行: patch の run・判定必須の限定 run・driver の実機の case（判定 C の範囲）。全 EditMode 回帰（最終ゲートで 1 回）。
+  - 使った担当とモデル: Anthropic の Claude（B・動作確認・発見 C と別の session）。subagent は使っていない。
+- **状態（revision 2 の再開まで）: 完了（revision 2 の再開で implementation head `5c53381c` を固定）。** revision 2 の Phase B は、`74357858` の上で D-7 の fixture の 2 行だけを直した（下の「revision 2 の再開」）。以下の「差し戻しの理由」から「未実行」までは revision 1 の Phase B の記録で、そのまま残す。
 - **revision 2 の再開（実装 commit `5c53381c`、親は `689bb904`）:**
   - 変更: `tools/Harness/tests/ScenarioDriver.Tests.ps1` の fixture `$script:s42Cases` の Y01 の test 名を `PlayerOverlayEndToEndTests.Y01_EntryInstallsBase` にし、Y02 の行を消した（1 行の追加・2 行の削除）。他の file は変えていない。
   - `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1`: 「19 executed, 0 failed」（revision 1 で落ちた 3 件を含め全件 PASS）。
