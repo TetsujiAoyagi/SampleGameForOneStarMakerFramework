@@ -12,6 +12,50 @@ Unity のゲーム開発で問題になりそうなことを、事前に Policy 
 
 大絶賛工事中です。試作段階で、コードには AI を活用しています。
 
+## OSM はどこから動くのか
+
+一般的な Unity プロジェクトでは、Build Profiles に登録した最初の Scene に配置された MonoBehaviour の Awake / Start などからゲームが動き始めます。OSM では、**Unity の Scene を中心にアプリケーションを構築するのではなく、アプリケーションの論理構造に従って Unity の Scene を利用します。**
+
+そのため、通常の遊べる Player（Playable Player）のビルド対象 Scene は、空の開始 Scene `PlayablePlayerStart` 1 枚だけです。実際のゲーム Scene は起動後に Content Directory からロードします。空の Scene はゲームロジックの起点ではありません（動作確認用の Smoke Player は別の開始 Scene を使います）。
+
+### 最初に見る 4 つの箇所
+
+Framework の内部実装を読む前に、SampleGame を構成する次の 4 つを見てください。
+
+| 起点 | 何が分かるか |
+|---|---|
+| [SceneGraph](unity/Assets/SceneGraphData/Nodes/) | アプリケーションの構造。Scene の親子関係、寿命・ロード方針と論理 Scene に対応するアセット表現 |
+| [AppInitializer](unity/Assets/SampleGame/DependOnAll/AppInitializer.cs) | アプリケーションの起動。Framework とゲーム固有のサービスをどこで構成するか |
+| [GameSceneFactory](unity/Assets/SampleGame/DependOnAll/GameSceneFactory.cs) | ゲームロジックの生成と配線。論理 Scene に対応する SceneBase を生成し、必要な依存を渡す |
+| [Content の目的宣言（SampleGameBuildPurposes）](unity/Assets/SampleGame/DependOnAll/Editor/Build/SampleGameBuildPurposes.cs) | 何を使って動かすか。ビルド対象の範囲・季節・職種・Variant、目的ごとの初回 Scene と runtime の既定値 |
+
+SceneGraph は Editor の `OneStarMaker/Scene Graph Editor` からも確認できます。SceneGraph が論理構造を定義し、Content の目的宣言がその構造のどの範囲・表現を利用するかを選びます。例えば `spring-full` と `spring-whitebox` では、同じ論理構造に対して異なるアセット表現を選べます。
+
+```mermaid
+flowchart TD
+    Unity["Unity Runtime"] --> Init["AppInitializer"]
+    Graph["SceneGraph"] --> Map["SceneResourceMap"]
+    Graph --> Build["Content Build / Delivery"]
+    Purpose["Content Purpose"] --> Build
+    Build --> Content["Content / Asset Management"]
+    Init --> Director["SceneDirector"]
+    Map --> Director
+    Director --> Factory["GameSceneFactory"]
+    Factory --> Logic["SceneBase / Game Logic"]
+    Director --> Content
+    Content --> Scenes["Unity Scenes"]
+```
+
+### 起動の流れ
+
+Unity の `RuntimeInitializeOnLoadMethod` を起点として AppInitializer が共通サービスを準備し、Content Directory を登録します。SceneGraph から生成した SceneResourceMap を取得し、GameSceneFactory とともに SceneDirector を構成します。通常の Playable Player では、設定で指定された最初の論理 Scene をロードします。
+
+以降、SceneDirector が論理 Scene の寿命を管理し、必要な Unity Scene のロードと SceneBase の初期化・実行開始・終了・解放を進めます。Editor Play は開いている Scene や選択した Content によって起動経路が異なりますが、論理 Scene の寿命を Framework が管理する考え方は共通です。
+
+この構成にする理由は、Unity Scene のロード完了とゲームロジックを実行できる状態が同じではないためです。親 Scene や依存サービスの準備と実行開始を明示的に扱い、画面遷移・ゲームセッション・空間 streaming を共通の寿命管理の上で扱います。また、論理 Scene とアセット表現を分離することで、開発目的に応じて必要な Content を選択できます。
+
+詳細は [アプリケーション起動](unity/Assets/Docs/Architecture/04-app-startup.md)、[Scene 管理](unity/Assets/Docs/Architecture/05-scene.md)、[AssetDescription](unity/Assets/Docs/Architecture/18-asset-description.md)、[宣言からの Play 経路](unity/Assets/Docs/Architecture/35-declared-play-path.md) を参照してください。
+
 ## 目的
 
 一番の目的は、**複数の職種が同じ世界を同時に作れる**ことです。そのために、Unity では別々の仕組みに散りがちな 3 つを 1 本の Scene の木に揃えます。
