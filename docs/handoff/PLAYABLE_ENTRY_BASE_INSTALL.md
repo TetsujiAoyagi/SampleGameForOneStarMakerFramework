@@ -1,13 +1,13 @@
-# S4-3d-2 遊べる Player の入口の欠陥 2 件と base の代わりの install（HANDOFF、Phase A revision 1、凍結済み）
+# S4-3d-2 遊べる Player の入口の欠陥 2 件と base の代わりの install（HANDOFF、Phase A revision 2、凍結済み）
 
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（Phase A revision 1 を凍結した後、Phase B が §4 の差し戻し条件で停止した。次は Phase A の revision。§6）
+- status: `B`（Phase A revision 2 を凍結。次は Phase B の再開。revision 1 の Phase B は §4 の差し戻し条件で停止した。§6）
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
 - implementation head commit: 未固定
-- A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: owner（root）、2026-12-12、revision 1。根拠: 外部計画レビュー 2 巡目（PR #273、対象 `3a41858b`）の「A3 凍結可、新しい阻害なし」の後に、owner が chat で凍結を指示した（「そのあと凍結しよか」）。凍結版はこの票を含む commit。
+- A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: owner（root）、2026-12-12、revision 1。根拠: 外部計画レビュー 2 巡目（PR #273、対象 `3a41858b`）の「A3 凍結可、新しい阻害なし」の後に、owner が chat で凍結を指示した（「そのあと凍結しよか」）。revision 1 の凍結版は `a4cfbeff`。revision 2: owner（root）、2026-12-12。Phase B の差し戻し（§6）に対し、`tools/Harness/tests/ScenarioDriver.Tests.ps1` を §3 に加える（AC9 の範囲がこの file だけ広がる）案を owner が chat で承認した（「推奨でええす」）。revision 2 の変更は §2.5 の D-7、§3 の 1 行、§5 の機械検査だけで、他の条件は revision 1 のまま。凍結版はこの票を含む commit。
 - risk: `normal`（上位の program の行のとおり。公開 API・asmdef・Framework・`SceneState` を変えない。並行処理は D-3 の形で新しく持ち込まない）
 - owner: root（依頼者）
 - created: 2026-12-12
@@ -18,14 +18,15 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A（revision 2、差し戻し）。§6 の「差し戻しの理由」の 1 件（`tools/Harness/tests/ScenarioDriver.Tests.ps1` が §3 に無く、D-7 の driver の列の変更でその fixture の写しが落ちる）について、§3 と AC9 の扱いを決めて凍結し直す。その後の Phase B は §6 の「Phase A に要る決定」のとおり、途中 commit の上で残りを行って implementation head を固定する。push と PR の状態ブロックの更新は進行役が行う。
-  - 読む範囲: §0、§2.2 の AC9、§2.5 の D-7、§3、§4、§6。必要なら全節。
-  - implementation base / head: 上の欄が正。Phase B が停止したので head は `未固定`（実装の途中 commit `74357858` は §6）。
+  - 次の Phase・役割: Phase B（再開）。revision 1 の Phase B の途中 commit `74357858` の上で、§2.5 の D-7 のとおり `tools/Harness/tests/ScenarioDriver.Tests.ps1` の fixture `$script:s42Cases` の 2 行（Y01 の test 名を `PlayerOverlayEndToEndTests.Y01_EntryInstallsBase` にし、Y02 の行を消す）を直し、`pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1` が全件通ることと `pwsh tools/contract-audit.ps1`・`pwsh tools/docs-audit.ps1` を確かめる。出口は実装 commit と記録 commit（§6 の追記と票）を切り、implementation head を固定すること。製品の code と Unity の test は変えないので T1 は取り直さない（§6 の T1 の 2 回目を使う）。push と PR の状態ブロックの更新は進行役が行う。
+  - 読む範囲: 既定（SKILL.md の表の Phase B の行。差し戻しなので §6〜§8 も）。
+  - implementation base / head: 上の欄が正。head は `未固定`（この Phase で固定する）。
   - Phase A snapshot: 不要（機械向けの期待値・照合 script を持たない）。
-  - 必要な権限: HANDOFF の編集と commit。凍結は owner の承認が要る。
-  - 停止規則: 凍結条件の意味・合否を変える判断は owner の承認で凍結する。
+  - 必要な権限: 自分の worktree での `tools/Harness/tests/ScenarioDriver.Tests.ps1`・`tools/contract-audit.ps1`・`tools/docs-audit.ps1` の実行。Unity・Player の build・driver の実機の実行は行わない。資格情報の操作は要らない。
+  - **非対話の前提:** owner はこの Phase の間に答えられない。確認・承認を求めて止まらず、HANDOFF の停止規則と §4 の「Phase B から Phase A へ差し戻す条件」で止まる（止まったら理由を §6 に書いて commit して終える）。他の担当（session・subagent の判定や review）を起こさない。push・PR の本文の編集・状態ブロックの更新をしない（進行役が行う）。
+  - 停止規則: §2 の停止規則と §4 の差し戻す条件。凍結条件の意味・合否を変える判断が要る時は Phase A へ戻す（決めずに止まる）。
   - 引き渡さないもの: なし（`risk: normal` で C' を省く）。
-  - 動作確認の担当（B の後）: B の session でない実行担当。§5 の検証経路の「動作確認の範囲」（driver の X1・X2・CopyToY・Y01・Y03）を 1 回実行し、生の観測を §6 の動作確認に書く（B が implementation head を固定した後）。
+  - 動作確認の担当（B の後）: B の session でない実行担当。§5 の検証経路の「動作確認の範囲」（driver の X1・X2・CopyToY・Y01・Y03）を 1 回実行し、生の観測を §6 の動作確認に書く。
 
 ## 1. 目的と対象外
 
@@ -153,7 +154,7 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 - **D-4 新しい outcome と記録の欄。** `PlayerOverlayOutcome` に `PlayerCompatibilityMismatch` と `BaseInstallFailed` を足す（末尾に足し、既存の値を並べ替えない）。`PlayerOverlayAttempt` に `baseInstall`（空 / `Installed` / `AlreadyInstalled`）を足す。install の port の結果は `Installed` / `AlreadyInstalled` / `Failed(reason)` / `Cancelled(取消の前に成功していれば種類)` / `TransportMissing` の 5 つで、`baseInstall` は install が成功した時だけ値を持つ（A2 の F9）。`Installed` は installer が新しく公開した時（修理して公開した時を含む。修理の印 `ContentInstallResult.Repaired` は Framework の internal で SampleGame から読めないので分けない）、`AlreadyInstalled` は公開の `ContentInstallResult.AlreadyInstalled` が真の時。取消は既存の `Cancelled`。理由: 判定と利用者が診断の文字列でなく値で区別できるように（S4-3c の方針と同じ）。
 - **D-5 観測の順と読めない log。** 観測の 1 回は「pid と開始時刻の process が生きているか」を先に読み、その後に log を読む。`ReadLog` は事前の `File.Exists` を使わずに開き、不在（`FileNotFoundException`・`DirectoryNotFoundException`）と `IOException`・`UnauthorizedAccessException` で null を返す（開く口は test のために引数で差し替えられる）。生存の確認は、process の照会の口を引数に取る関数で 3 値を返す。`Step` は null の log からは `Observed`・`Failed` を決めない（制限を超えたら `TimedOut`、理由に「log を読めない」）。順を固定するため、`ObserveOnce` に port（記録の path、生存の確認（生きている / 終わった / 不明）、log の読み、経過時間）を取る overload を作り、製品の `ObserveOnce()` はその overload に製品の口を渡すだけにする。test はその overload を一時 file の記録と fake で呼ぶ（A2 の F3。分けた関数だけを test すると、製品の `ObserveOnce` が古い順のまま残っても緑になる）。
 - **D-6 install の port の置き場。** 新しい file `PlayerBaseInstall.cs`（§3）に、要求を作る純粋な関数（policy。Unity の version・予算・cache root を引数に取る）、製品の install（`Task.Run` の installer。取得元は factory を引数に取る。I/O）、待ちの関数（取消の問い合わせと進捗の表示を引数に取る。Editor UI は注入）を置く。transport の path（`artifacts/playable/transport/<identity>`）を作る式はこの file の 1 か所にし、入口の製品の port もそれを使う（A2 の F12）。入口には `PlayerOverlayLaunchPorts.InstallBase` の port を 1 つ足し、製品の port がこの file を呼ぶ。
-- **D-7 driver の case。** `Y01_EntryBeforeInstall` を `Y01_EntryInstallsBase`（AC7）に置き換え、`Y02_InstallTransport`（Delivery の口で手で install する case）を消す（入口が install するので置き換えの残骸。driver の列からも消す）。他の case と patch は変えない。
+- **D-7 driver の case。** `Y01_EntryBeforeInstall` を `Y01_EntryInstallsBase`（AC7）に置き換え、`Y02_InstallTransport`（Delivery の口で手で install する case）を消す（入口が install するので置き換えの残骸。driver の列からも消す）。driver の列の写しを持つ offline test `tools/Harness/tests/ScenarioDriver.Tests.ps1` の fixture `$script:s42Cases` も同じに直す（revision 2）。他の case と patch は変えない。
 - **D-8 文書。** `PlayerOverlayLaunch` の型の summary の comment（順と「installed cache を書き換えず」）、35 章の「遊べる Player に上書きを重ねて起動する」の順と「入口は base・installed cache…を書き換えず」の文、repo の README の「試す」6 の「Delivery の窓で install します（Player ごとに 1 回）」を、Phase B が新しい順と install に合わせて直す（契約の記述で、判定の結果に依らない）。
 
 - 判定定義: GO は AC1〜AC10 を全て満たし、判定必須の test（§5）が XML に在って `Passed` で、誤った実装の patch の全てで名指しの test が赤になる時。それ以外は NO-GO。証拠が欠けて判断できない AC は NO-GO（証拠不足と書く）。
@@ -185,6 +186,7 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 | `unity/Assets/SampleGame/Tests/Editor/Build/PlayerBaseInstallTests.cs`（新） | install の port の test | AC5・AC6 | test | `PlayEntryCandidatesTests` と同じ形の合成の transport | — | — | 0 → 約 220 |
 | `unity/Assets/SampleGame/Tests/Editor/Build/PlayerOverlayStartupObserverTests.cs` | 観測の test | AC2 | test | 既存 | — | — | 83 → 約 150 |
 | `unity/Assets/SampleGame/Tests/Editor/Build/PlayerOverlayEndToEndTests.cs` | S4-2 の判定の case | D-7（Y01 の置き換え、Y02 の削除） | test | 既存 | — | — | 1041 → 約 1040（既存の大きな file。判定の case の宣言的な列で、変更は 1 case の置き換えなので分割しない） |
+| `tools/Harness/tests/ScenarioDriver.Tests.ps1` | driver の offline test（CI の `offline-checks.yml` が流す） | D-7 の driver の列の写し（fixture `$script:s42Cases` の Y01 の名前と Y02 の削除。revision 2） | test | 既存 | — | offline の pwsh test | 2 行の変更 |
 | `tools/s42-player-overlay.ps1` | S4-2 の driver | D-7（列の Y01 の名前と Y02 の削除） | — | 既存 | — | `-DryRun` | 154 → 約 153 |
 | `unity/Assets/Docs/Architecture/35-declared-play-path.md`、`README.md` | 公開の記述 | D-8 | — | — | — | `docs-audit` | 小 |
 | `docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md`、この HANDOFF | 計画 | A3 で行の HANDOFF 名と状態を書く | — | — | — | `docs-audit` | 小 |
@@ -251,7 +253,7 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 - 人間の判断が必要な条件: なし（画像と押下の項目は除外した）。
 - 高コスト証拠: 遊べる Player と smoke の Player の build（driver の X1・X-BuildSmoke）と、Player の起動を伴う driver の全 case。取得の手順は上の検証経路。期待値は S4-2 の AC の文言と AC7 で、AC7 の digest は transport の bytes から test が計算する（製品の値から作らない）。判定 C で 1 回取る。
 - 判定 C の照合 script の方式: なし（判定 C は XML と record を読む。script を書くなら「判定 C の offline 実行」で、bundle に入れる）。
-- 機械検査: `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`、`pwsh tools/s42-player-overlay.ps1 -DryRun -RunId <id>`。
+- 機械検査: `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`、`pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1`（revision 2）、`pwsh tools/s42-player-overlay.ps1 -DryRun -RunId <id>`。
 - A0/A1 主担当・モデル・ベンダー: Anthropic の Claude（この session）。
 - 独立レビュー・証拠の監査の担当: 省略（`risk: normal`）。
 - 独立性の推奨（別系列）を満たせない場合の記録: 対象外（省略）。
