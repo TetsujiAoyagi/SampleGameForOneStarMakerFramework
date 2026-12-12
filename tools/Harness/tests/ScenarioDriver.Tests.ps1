@@ -15,8 +15,7 @@ $script:s42Cases = @(
     @{ Name='X-BuildSmoke'; Root='X'; Test='PlayerKindEndToEndTests.BuildSmoke'; Patches=@() }
     @{ Name='X-LaunchSmoke'; Root='X'; Test='PlayerKindEndToEndTests.LaunchSmoke'; Patches=@() }
     @{ Name='X3'; Root='X'; Test='PlayerOverlayEndToEndTests.X3_SmokeRejectsOverlayKeys'; Patches=@() }
-    @{ Name='Y01'; Root='Y'; Test='PlayerOverlayEndToEndTests.Y01_EntryBeforeInstall'; Patches=@() }
-    @{ Name='Y02'; Root='Y'; Test='PlayerOverlayEndToEndTests.Y02_InstallTransport'; Patches=@() }
+    @{ Name='Y01'; Root='Y'; Test='PlayerOverlayEndToEndTests.Y01_EntryInstallsBase'; Patches=@() }
     @{ Name='Y03'; Root='Y'; Test='PlayerOverlayEndToEndTests.Y03_EntryWithoutEdits'; Patches=@() }
     @{ Name='Y04'; Root='Y'; Test='PlayerOverlayEndToEndTests.Y04_TitleEdits'; Patches=@('ac01-title.patch') }
     @{ Name='Y05'; Root='Y'; Test='PlayerOverlayEndToEndTests.Y05_ProductObservation'; Patches=@('ac01-title.patch') }
