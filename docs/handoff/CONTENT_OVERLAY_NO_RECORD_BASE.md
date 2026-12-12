@@ -32,7 +32,7 @@
 - 利用者: Built + local edits の経路で Play する開発者のうち、閉包の記録の無い base を pin した人（manifest が上限を超えて記録が版 0 になった大きな base、記録を書く前の publish、知らない版の記録を持つ base）と、pin した base より古い checkout で作業する人。
 - 対象外:
   - 閉包の記録が manifest の上限を超える規模の置き場（別の file）と実データでの大きさ。program の S4-3d-3 の行は「一緒にするかを owner が決める」と書くが、実データの集計が無く、置き場の形は計画の側の見分けと独立に変わる（下の「スライス分割の判断」）。program の「S4-0 の A1 が振り分けた入力」の S4 の項のまま残す。
-  - 一覧との突き合わせで要求の表現から `Full` へ fallback すること（実行時の解決は Whitebox の要求に `Full` の entry を当てる。`ContentEntryTable.TryResolve`）。突き合わせは実効の表現の完全一致だけにする（§2 の制約 3）。fallback で base から載る Whitebox の root を `NotInBase` と示しうるのは、記録が「あり」の分岐の今の比べ方と同じ性質なので、program §10 の U11 に足す。
+  - 記録が「あり」の分岐で、要求の表現から `Full` への fallback で base から載る root（例: base に K/Full だけがあり、手元は K/Whitebox）を `NotInBase` と示すこと。記録の無い base の分岐はこのスライスで fallback を診断に使う（§2 の制約 3）が、記録が「あり」の分岐の比べ方は変えない（I3）。program §10 の U11 に足す。
   - 記録の無い base で、logical key が同じまま別の既にある asset を指すようにした root（root の GUID の付け替え）の検出。manifest の `index` は GUID を持たず、`sourceFiles` は path と hash だけなので、記録が無いと見分ける材料が無い（今と同じく base の版で載る。§2 の不変条件 I2 の「探索した境界」）。所有する後続は無く、program §10 の U11 に足す。
   - 削除と未 checkout の区別、base より新しい file と未 checkout の file の区別（VCS の adapter。S5）。
   - 作り直せない root がある時に Play を止めるか（S3-4b が「止めずに Play に入り、毎回示す」と決めた。このスライスは変えない）。
@@ -57,7 +57,7 @@
 - このスライスが答える問い: 閉包の記録の無い base で、計画は base の root の一覧（目的 build は manifest の `index`、単位の base は revision の索引）から selected の root が base にあるかを見分け、base に無い root を、source が揃えば編集が無くても上書きに入れ、source が欠ければ理由 `NotInBase` にし、base にある欠けた root だけを記録の無いことによる理由に残せるか。
 - 進める最低条件:
   - 不変条件:
-    - **I1 base に無い root を「base から載るかもしれない」と示さない。** 記録の無い base で base の一覧が読め、その一覧に無いと分かった selected の root は、作り直せない理由を `RecordMissing`・`RecordUnsupported`・`RecordInvalid`・`SourceAbsent` のどれにもせず、上書きに入らない限り理由 `NotInBase` で示す。
+    - **I1 base に無い root を「base から載るかもしれない」と示さない。** 記録の無い base で base の一覧が読め、一覧のどの entry にも実行時の解決の規則（実効の表現の完全一致と、`Full` への fallback）で当たらないと分かった selected の root（他の供給元が届ける root を除く。I4 の後の注）は、作り直せない理由を `RecordMissing`・`RecordUnsupported`・`RecordInvalid`・`SourceAbsent` のどれにもせず、上書きに入らない限り理由 `NotInBase` で示す。
       - 崩しうる経路: `Classify` の `notInBase = present && root.Record == null`（記録が無いと偽）と `Reason(record.State, root.Record != null)`（記録が無いと状態だけで理由が決まる）。`affected` が `edits.Count != 0 || notInBase || (!present && sourceAbsent)` なので、source の揃った編集 0 件の root は分類に入らない。単位の overload が目的 build と違う一覧を渡す経路（`ContentUnitBaseRecord` の `index` の和を `Invalid` の記録でも使う）。kind が分からない root（root の GUID が手元で解決せず path が無い。記録も無いので kind は空）の一覧との突き合わせ。SampleGame の `PlayEntryOverlay.GroupOf` が理由の名前から組を決める経路（`NotInBase` は `FailsOnRequest`）。
       - 探索した境界: `ContentOverlayPlanner`（両方の overload と `Core`・`ReadBase`・`LocalRoots`・`Classify`・`Reason`）、`ContentOverlayEditDetection`、`ContentOverlayPlan`、`ContentSourceClosureRecord.Read`、`ContentUnitBaseRecord.Create`、`ContentUnitOverlayRequirement.Derive`、`ContentPurposeIndex` の状態、`PlayEntryOverlay` の組と Console の文。
       - 未確認の箇所: なし。Play の入口の窓（`PlayEntryWindow.cs`）は組の名前、`GroupMessage(group)`、理由の名前を出すだけなので（A2 で確かめた）、E4 の文の変更はそのまま窓にも出て、追加の変更は要らない。
@@ -69,9 +69,14 @@
       - 崩しうる経路: 一覧の見分けを記録が「あり」の分岐にも当てる（記録の root の集合と `index` は値の規則で等しいが、記録は GUID も比べる）。一覧にある欠けた root を「編集が 0 件だから」と外す。
       - 探索した境界: I1 と同じ。
       - 未確認の箇所: なし。
+    - **I4 base で解決できうる root を「要求で失敗する」と示さない。** 記録の無い base で、一覧の entry に完全一致はしないが `Full` への fallback で当たる selected の root（例: 一覧に K/Object/Full だけがあり、手元は K/Object/Whitebox）は、source が欠けても理由 `NotInBase` にしない（記録の無いことによる理由のまま。Console の組は `Undetermined`）。source が揃っていれば、base に完全一致の entry が無いので上書きに入れる（I1 と E1。Whitebox を作れるのに base の `Full` で済ませない）。
+      - 崩しうる経路: 「完全一致の entry がある」（source が揃った時に上書きへ入れるかの判断）と「要求が base で解決できる」（欠けた時の診断）を 1 つの判断にまとめる。完全一致だけで診断すると fallback で載る root を `FailsOnRequest` と断定し、fallback の一致で上書きの判断もすると作れる Whitebox を上書きに入れない。kind が分からない root で fallback を kind まで比べる。
+      - 探索した境界: I1 と同じ。実行時の規則は `ContentEntryTable.TryResolve`（要求の表現の entry が無い時だけ `Full` へ。表現を指定しない要求は `Full` だけに当たる）と `ContentPurposeIndex.Contains`（同じ規則）。
+      - 未確認の箇所: なし。
+    - **他の供給元の注（I1・I4・E1・E2 に共通）:** root の file がある Scene で、他の供給元（開いている Scene の snapshot）が届ける logical key の root は、一覧に無くても今の分類の順のまま他の供給元（`Supplied`）に入れ、上書きにも作り直せない root にもしない（依存が欠けていても）。root の file が無い時は他の供給元に逃がさない（今の分類の順）。I1・I4・E1・E2 の保証の対象はこの root を除いた selected の root である。
   - 成立条件:
-    - **E1** 記録の無い base（版 0・未対応・壊れている）で一覧が読める時、一覧に無く source の揃った selected の root は、編集が 0 件でも上書きの root（`ContentOverlayPlannedRoot.NotInBase` が真）になる。
-    - **E2** 同じ base で、一覧に無く source の欠けた selected の root（root の file が無い、または依存だけが手元に無く Unity がその path を返す）は、理由 `NotInBase` の作り直せない root になる。依存だけが欠けて Unity がその path を返さない root（6000.6.9f1 の既定の観測）は欠けが計画に現れず、上書きの root になる（記録が「あり」の base で手元で足した root と同じ既知の制約。harvest で 18 章「検出に現れないもの」に書く）。
+    - **E1** 記録の無い base（版 0・未対応・壊れている）で一覧が読める時、一覧に完全一致の entry が無く（`Full` への fallback で当たるかに依らず）source の揃った selected の root は、編集が 0 件でも上書きの root（`ContentOverlayPlannedRoot.NotInBase` が真）になる。
+    - **E2** 同じ base で、一覧のどの entry にも完全一致でも `Full` への fallback でも当たらず source の欠けた selected の root（root の file が無い、または依存だけが手元に無く Unity がその path を返す）は、理由 `NotInBase` の作り直せない root になる。依存だけが欠けて Unity がその path を返さない root（6000.6.9f1 の既定の観測）は欠けが計画に現れず、上書きの root になる（記録が「あり」の base で手元で足した root と同じ既知の制約。harvest で 18 章「検出に現れないもの」に書く）。
     - **E3** 単位に分けた base で記録の和が「あり」でない時、E1・E2 の分類は、同じ root を持つ目的 build の記録の無い base と同じになる。単位の base の一覧は revision の索引の `Roots` の和から取る。
     - **E4** SampleGame の Console の作り直せない root の行は、(i) `LoadsFromBase` の組（理由 `SourceAbsent` と `NotInLocalSelection`）で、checkout から作り直せない理由として、未 checkout と「pin した base が checkout より新しい」の両方を覆い、`NotInLocalSelection`（手元の選択に無い）にも嘘にならない文にし、(ii) `Undetermined` の組で、一覧がある時の意味（base にある root で、編集が効くか分からないまま base の版で載る）と一覧が無い時の意味（base の版で載るか、要求で失敗する）のどちらにも嘘にならない文にする。
 - 受け入れ条件（test は §5 の判定必須の表。名前は Phase B が付け、§6 に記録する。既存の test を名指す行は名前を変えない）:
@@ -83,19 +88,22 @@
   - **AC4（I2）** 記録の版 0 の base を索引の版 0 と版 2 で publish する（fixture は今の索引を書く形に、版を変える口を足す）。(a) D の root の file を消すと理由は `RecordMissing`、(b) D の source が揃って編集が無いと D は上書きにも作り直せない root にも無い（今の答え。§1 の現況 (a) の既知の制約のまま）。
     - 不合格の例: (a) が `NotInBase`、(b) で D が上書きに入る（一覧が無いのに base に無いと決めた）。
   - **AC5（I3）** 記録が「あり」の base の計画は今のまま。(a) `ContentOverlayPlannerTests` の class の他の test が、AC1・AC2・AC4・AC7・AC9・AC5 (b) の新しい test と、名前を変える `Plan_WithoutRecord_RootAddedLocally_EntersOnlyThroughItsNewFiles`（下の「本文へ転記した実装制約」の 3）を除き、名前も assert も変えずに通る。名指しの代表は `Plan_RootAddedLocally_GoesToOverlayWithoutEdits_OrIsNotInBaseWhenItsSourceIsAbsent`。加えて (b) 失敗経路の新しい test: 記録が「あり」の base で、記録の root と logical key・kind・表現が同じで GUID だけが違う root を宣言する（編集なし、source は揃う）と、その root は `NotInBase` が真の上書きの root になる（今の答え。一覧は GUID を持たないので、一覧で決めると「base にある」になって上書きから落ちる）。
-  - **AC6（E3）** 単位の base（`ContentUnitOverlayPlannerTests` の fixture）で単位 U2 の記録を版 0 にし、既にある asset X（U1 の閉包の asset）を root として宣言に足す（編集なし）。計画の上書きは `X(NotInBase)` を含み、`AssertSameClassification` で記録の版 0 の目的 build の計画と同じ分類、`RequiredBaseUnits` は全ての単位（記録の和が「あり」でない時の今の規則のまま）。
+  - **AC6（E3）** 単位の base（`ContentUnitOverlayPlannerTests` の fixture）で単位 U2 の記録を版 0 にし、既にある asset X（U1 の閉包の asset）を root として宣言に足す（編集なし）。計画の上書きは `X(NotInBase)` を含み、`AssertSameClassification` で記録の版 0 の目的 build の計画と同じ分類、`RequiredBaseUnits` は全ての単位（記録の和が「あり」でない時の今の規則のまま）。(b) 一覧の正本の取り違えを見分ける case: revision の索引の `Roots` は変えずに、単位の記録の `index` から実在する root K を除き、その単位の `sourceClosure` を版 0・版 2・壊れた記録の 3 通りにし、K の root の file を消す（単位の記録の digest は fixture が付け直す。今の fixture は変更の callback の後の `index` から `Roots` を作るので、`Roots` を変更の前の `index` から取る口を足す）。K は revision の索引にあるので理由は記録の無いことによる理由（版 0 なら `RecordMissing`）で、`NotInBase` ではない。
   - **AC7（I1、I2）** 記録の版 0・索引の版 1 の base で、root の GUID が手元で解決しない root（kind が分からない）について: (a) 索引に同じ logical key と表現の entry があれば理由は `RecordMissing`、(b) どの kind でも同じ logical key と表現の entry が無ければ理由は `NotInBase`。
     - 不合格の例: (a) が `NotInBase`（kind の空と entry の kind を比べた）。
     - 注: 記録の無い base で root の file が無い root は kind が必ず空なので、AC2 (a) と AC3 の既存の test（B の root の file を消す）も 2 つの値の比較を通る。3 つの値の比較を使うのは root の file がある root だけ。
   - **AC9（I2）** 記録の版 0・索引の版 1 の base で、索引の entry の表現が `""`（旧 build の未タグ）の root K を、手元では表現 `Full` の root として宣言する。(a) K の root の file が無ければ理由は `RecordMissing`（base にある）、(b) source が揃い編集が無ければ K は上書きにも作り直せない root にも無い。
     - 不合格の例: (a) が `NotInBase`、(b) で K が `NotInBase` の上書きの root になる（生の表現を比べた）。
+  - **AC10（I4、E1、E2）** 記録の版 0・索引の版 1 の base で、索引に K の entry は表現 `Full` のものだけがあり、手元は K を表現 `Whitebox` の root として宣言する（kind は同じ）。(a) source が揃い編集が無ければ、K は `NotInBase` が真の上書きの root。(b) K 専用の依存だけを消して Unity がその path を返す（kind が分かる）と、理由は `RecordMissing`。(c) K の root の file を消す（kind が分からない）と、理由は `RecordMissing`。(d) 索引に K の entry が 1 つも無い同じ宣言で (b)(c) をすると、理由は `NotInBase`。
+    - 不合格の例: (b)(c) が `NotInBase`（完全一致だけで診断した）。(a) で K が上書きに無い（fallback の一致を上書きの判断にも使った）。
+  - **AC11（他の供給元の注）** 記録の版 0・索引の版 1 の base で、索引に無い Scene の root S を宣言し、S の logical key を他の供給元の key に渡す。(a) root の file があり編集が無い、(b) root の file があり S 専用の依存だけが欠けて Unity がその path を返す、のどちらも S は `Supplied` にあり、上書きにも作り直せない root にも無い。(c) S の root の file を消すと、S は理由 `NotInBase` の作り直せない root で、`Supplied` に無い。
   - **AC8（E4）** `PlayEntryOverlay.GroupMessage(LoadsFromBase)` が、checkout から作り直せない理由として未 checkout と「pin した base が checkout より新しい」の両方を言い（手元の選択に無い root にも嘘にならない言い方で）、`GroupMessage(Undetermined)` が「base にある root は base の版で載り、無い root は要求で失敗する」の両方を言う。文の言い回しは Phase B が決め、test は 2 つの原因・2 つの結果の語の有無を見る。既存の `PlayEntryOverlayTests` と `PlayEntryOverlayRecordTests` は `GroupMessage(...)` で前方一致するので、文を変えても通る。
 - ここでは答えない問いと所有する後続:
   - 閉包の記録が上限を超える規模の置き場と実データでの大きさ: program「S4-0 の A1 が振り分けた入力」の S4 の項のまま（受け手の行は実データの集計の後に決める）。
   - 記録の無い base での root の GUID の付け替えの検出: program §10 の U11（所有する後続なし）に足す。
   - base より新しい file と未 checkout の file の区別、削除と未 checkout の区別: S5（VCS の adapter）。program「S4-0 から移送した入力」以降の S5 の項のまま。
   - 索引も無い base（索引を記録しない古い outcome の publish）で手元で足した root を拾うこと: 所有なし（U11）。古い outcome は作り直せば索引を持つ。
-  - 一覧との突き合わせの `Full` への fallback: U11（上の対象外）。
+  - 記録が「あり」の分岐の `Full` への fallback の診断: U11（上の対象外）。
 - スライス分割の判断: 検討の契機は「独立した変更理由の混在」の 1 つ（計画の分類と、SampleGame の Console の文）。分けない。どちらも「記録の無い base と古い checkout で、作り直せない root の原因と結果を正しく示す」1 つの問いの答えで、文の変更は分類の変更が意味を変える組（`Undetermined`）を嘘にしないために要る。program の S4-3d-3 の行が「一緒にするか」と書く上限を超える規模の置き場は、このスライスに入れない（上の対象外。置き場は publish の形式と取得の側の変更で、計画の見分けはどの置き場でも同じ一覧を読むだけで、実データの集計が無い）。program の割り当ての機能・保証・優先順位を変えないので、program の行の書き換えは主担当が同じ PR で行う。
 - 判定定義: GO は、§5 の判定必須の表の test が判定 C の限定 run の XML に全て在って `Passed`、§5 の誤った実装の patch ごとに名指しの test が赤、全回帰ゲートの通過の 3 つを満たす時。それ以外は NO-GO。
 - 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
@@ -104,7 +112,7 @@
 - 本文へ転記した実装制約:
   1. `ContentOverlayUnbuildableReason` に値を足さない。`NotInBase` の doc comment を「base に無い root（記録が「あり」なら記録の root の集合に無い、記録の無い base では base の root の一覧に無い）で source が欠けた」と読める文に直す。`ContentOverlayPlannedRoot.NotInBase` の doc comment も同じく、記録の無い base で一覧から決めた場合を含む文にする。public の型・member・引数は足さない。
   2. 一覧の得方: 目的 build の overload は `ReadBase` が呼ぶ `ContentPurposeIndex.Read` の結果を捨てずに使い、`Indexed` の時だけ `Entries` を一覧にし、`NoIndex`・`UnsupportedIndex` では「一覧なし」にする（空の一覧と区別する）。単位の overload は revision の索引の `Units` の `Roots` の和を一覧にする（`ContentUnitBaseRecord` の `index` の和は使わない）。一覧は `Core` の引数で渡し、検出（`ContentOverlayEditDetection`）には渡さない。
-  3. 突き合わせ: root の kind が分かれば（logical key、kind、表現）の 3 つで、分からなければ（logical key、表現）の 2 つで、一覧の entry と ordinal に比べる。表現は両側を Runtime の `ContentEntryMatch.EffectiveRepresentation`（`""` を `Full` に読む唯一の規則。`OneStarMaker.Build.Content` から internal が見える）に通してから完全一致で比べ、`Full` への fallback はしない。見分けを使うのは記録が「あり」でない時だけで、記録が「あり」の分岐は今の `notInBase = present && root.Record == null` のまま。既存の test `Plan_WithoutRecord_RootAddedLocally_EntersOnlyThroughItsNewFiles` は D が一覧に無いので `NotInBase` が真になる。この test は AC1 の形に合わせて名前と assert を直してよい（AC5 の除外）。
+  3. 突き合わせ: root の kind が分かれば（logical key、kind、表現）の 3 つで、分からなければ（logical key、表現）の 2 つで、一覧の entry と ordinal に比べる。表現は両側を Runtime の `ContentEntryMatch.EffectiveRepresentation`（`""` を `Full` に読む唯一の規則。`OneStarMaker.Build.Content` から internal が見える）に通してから比べる。root ごとの答えは 3 つ: 完全一致の entry がある（base にある）、完全一致は無いが手元の実効の表現が `Full` でなく同じ logical key（kind が分かれば同じ kind）の `Full` の entry がある（fallback で解決できる）、どちらでもない（base に無い）。上書きに入れるかの判断（`affected` と `ContentOverlayPlannedRoot.NotInBase`）は「完全一致が無い」で、欠けた時の理由 `NotInBase` は「base に無い」だけで決める（I4）。見分けを使うのは記録が「あり」でない時だけで、記録が「あり」の分岐は今の `notInBase = present && root.Record == null` のまま。既存の test `Plan_WithoutRecord_RootAddedLocally_EntersOnlyThroughItsNewFiles` は D が一覧に無いので `NotInBase` が真になる。この test は AC1 の形に合わせて名前と assert を直してよい（AC5 の除外）。
   4. 記録の無い base で一覧に無いと分かった root は、`affected` を真にする（編集が 0 件でも分類に入れる）。分類の順（root の file が無い → 作り直せない、開いている Scene の供給元 → 他の供給元、依存の欠け → 作り直せない、それ以外 → 上書き）と、他の供給元の扱いは変えない。
   5. SampleGame の `PlayEntryUnbuildableGroup` の doc comment を、`Undetermined` が「記録が無く、編集が効くかを見分けられない root（一覧がある base では base にある root）」と読める文に直す。`GroupOf` の対応は変えない。
   6. 常時契約: 編集・新規の `.cs` の先頭の `#nullable enable` を保つ。`record` を使わない。test で `Task.Delay`・`Thread.Sleep` を使わない。asmdef の参照を足さない。
@@ -129,7 +137,7 @@
 
 - 変更対象: §3 の表の file だけ。docs（18 章・35 章・program）は Phase D の harvest で直す。
 - 順序: (1) 計画の一覧の得方と分類（制約 2〜4）と doc comment（制約 1）、(2) fixture の索引の版の口と AC1・AC2・AC4・AC7・AC9 の test、制約 3 の test の直し、(3) AC6 の test、(4) SampleGame の文と doc comment（E4、制約 5）と AC8 の test、(5) T0 と T1。
-- Phase B から Phase A へ差し戻す条件: AC1〜AC8 を満たすのに、public の enum の値・型・member・引数の追加、asmdef の参照の追加、検出（`ContentOverlayEditDetection`）・再利用の鍵・起動の組の規則の変更のどれかが要ると分かった時。記録が「あり」の base の既存の test の assert を変えないと通らない時。
+- Phase B から Phase A へ差し戻す条件: AC1〜AC11 を満たすのに、public の enum の値・型・member・引数の追加、asmdef の参照の追加、検出（`ContentOverlayEditDetection`）・再利用の鍵・起動の組の規則の変更のどれかが要ると分かった時。記録が「あり」の base の既存の test の assert を変えないと通らない時。
 - 対象外を維持する方法: 記録が「あり」の分岐を触らない（制約 3）。publish の側（`ContentTransportPublisher`、`ContentSourceClosureRecord`）を触らない。
 
 ## 5. テストとレビュー計画
@@ -145,10 +153,12 @@
   | AC3 | `Plan_WithoutUsableRecord_EveryAbsentSelectedRootIsUnbuildable_EvenWithNoEdits`、`Plan_WithoutRecord_RootWhoseDependencyUnityReportsMissing_IsUnbuildable`、`Plan_FullCheckout_SameAnswerWithOrWithoutUsableRecord` |
   | AC4 | 新規（同、索引の版 0・2） |
   | AC5 | (a) `ContentOverlayPlannerTests` の class の他の全ての test（代表 `Plan_RootAddedLocally_GoesToOverlayWithoutEdits_OrIsNotInBaseWhenItsSourceIsAbsent`）、(b) 新規（同） |
-  | AC6 | 新規（`ContentUnitOverlayPlannerTests`） |
+  | AC6 | 新規（`ContentUnitOverlayPlannerTests`、(a) と (b) × 3 case） |
   | AC7 | 新規（`ContentOverlayPlannerTests`、(a)(b)） |
   | AC8 | 新規（`PlayEntryOverlayTests`） |
   | AC9 | 新規（`ContentOverlayPlannerTests`、(a)(b)） |
+  | AC10 | 新規（同、(a)〜(d)） |
+  | AC11 | 新規（同、(a)〜(c)） |
 
 - 誤った実装の patch（patch の file は判定 C の担当が言明から書き、名指しの test を含む上の限定 filter で流す）:
 
@@ -161,6 +171,10 @@
   | P5 | kind の分からない root も kind まで比べる | AC7 | AC7 の新規 test の (a)、`Plan_WithoutUsableRecord_EveryAbsentSelectedRootIsUnbuildable_EvenWithNoEdits` |
   | P6 | 一覧の見分けを記録が「あり」の分岐にも当て、`notInBase` を「一覧に無い」で置き換える（GUID を比べない） | AC5 | AC5 (b) の新規 test |
   | P7 | 表現を `EffectiveRepresentation` に通さず生の値で比べる | AC9 | AC9 の新規 test |
+  | P8 | 欠けた root の理由を完全一致だけで決める（fallback で解決できる root も `NotInBase`） | AC10 | AC10 の新規 test の (b)(c) |
+  | P9 | 上書きに入れるかも fallback の一致で決める（fallback で解決できる root を「base にある」と扱う） | AC10 | AC10 の新規 test の (a) |
+  | P10 | 単位の overload が、revision の索引の `Roots` の代わりに単位の記録の `index` の和を一覧に使う | AC6 | AC6 (b) の新規 test |
+  | P11 | 一覧に無い root を、分類の順より先に上書き・作り直せない root に振る（他の供給元の判定を飛ばす） | AC11 | AC11 の新規 test の (a)(b) |
 
 - 全回帰ゲートの適用除外: なし（証拠の監査を省くので、判定 C の GO の後に最終の head で 1 回流す）。
 - 全回帰ゲートの実行条件: `pwsh tools/run-tests.ps1 -WithGraphics`（空 filter）。
@@ -183,7 +197,7 @@
 - A3 統合担当: 主担当（Claude Code の session）。採否:
   - 中-1（表現の比べ方が実行時の解決と違う。旧 build の未タグの entry を `NotInBase` と示しうる）: 採用。制約 3 で両側を `ContentEntryMatch.EffectiveRepresentation` に通し、AC9 と P7 を足した。`Full` への fallback は記録が「あり」の分岐と同じ性質なので不採用とし、U11 へ送った。
   - 中-2（依存だけが欠けて Unity が path を返さない root が、壊れたまま上書きに入る）: 採用。E2 に条件を書き、既知の制約として harvest で 18 章に書く。I1 は破らない（「base から載る」とは示さない）。
-  - 軽-3（単位の和の `index` を使う誤りを AC6・P4 で区別できない。現況の一文が不正確）: 現況の一文は採用して直した。test は足さない（和と索引の root がずれるのは publisher の不具合の時だけで、制約 2 を発見 C が code で見る）。
+  - 軽-3（単位の和の `index` を使う誤りを AC6・P4 で区別できない。現況の一文が不正確）: 現況の一文は採用して直した。test は足さない（和と索引の root がずれるのは publisher の不具合の時だけで、制約 2 を発見 C が code で見る）。→ 外部計画レビュー 1 巡目の P2 で覆し、AC6 (b) と P10 を足した。
   - 軽-4（AC2 (b) の fixture の条件）: 採用。D 専用の依存を書いた。
   - 軽-5（AC2 (a) と AC7 (b) は同じ比較を通る）: 採用。AC7 に注を書き、P5 の名指しに AC3 の既存の test を足した。
   - 軽-6（`LoadsFromBase` には `NotInLocalSelection` も入る）: 採用。E4 (i) と AC8 の文を直した。
@@ -192,14 +206,19 @@
   - 目的レビュー「記録が無い理由（4 つ）を表示で見分けられる」: 一覧にある欠けた root は今も理由の名前（`RecordMissing`・`RecordUnsupported`・`RecordInvalid`）で見分けられる。一覧に無い root は記録があっても答えが変わらないので `NotInBase` にする。変更なし。
   - 目的レビューの他の項目（記録の 4 状態を同じ経路で扱う、記録に頼らない、base にある root を変えない、記録の「あり」を変えない、原因を断定しない、利用者の入力・modal・自動取得・記録の再計算・新しい形式を作らない）: 初稿と一致。変更なし。
   - 目的・利用者の 2 欄は変えていないので、目的レビューのやり直しは要らない。採用した変更は受け入れ条件の追加と文の精度で、アーキテクチャゲートの観点の再レビューは要らないと判断した（構造・責務・依存は変わらず、AC9 は指摘した担当の提案のとおり）。
+- 外部計画レビュー 1 巡目（2026-12-12、PR #284 のコメント。対象 revision 1、commit `43ef1731`、固定 base `26f112ef`。結論は「凍結前に修正推奨（P1 1 件、P2 2 件）」）:
+  - P1（完全一致の欠如と「要求で失敗する」を同じにしない。base に K/Full だけがあり手元が K/Whitebox で欠けると、制約 3 の完全一致では `NotInBase` → `FailsOnRequest` と断定するが、実行時は `Full` への fallback で base から載る。今は `Undetermined` なので、変更が新しい誤った断定を入れる）: 採用。指摘の正しさを `ContentEntryTable.TryResolve` で確かめた。上書きに入れるかは「完全一致が無い」、欠けた時の `NotInBase` は「完全一致でも fallback でも当たらない」で決める形に制約 3 を直し、不変条件 I4、AC10、P8・P9 を足した。fallback で解決できる欠けた root は記録の無いことによる理由（`Undetermined`）のまま。記録が「あり」の分岐の同じ性質は変えず U11 へ送る（I3）。public の enum は足さない。
+  - P2（AC6・P4 では一覧の正本の取り違えを見分けられない）: 採用。A2 の軽-3 で test を足さないとした判断を覆した。計画が revision の索引を正本にすると決めた以上、その信頼境界を test で確かめる。AC6 (b)（3 つの記録の状態）と P10 を足した。
+  - P2（開いている Scene の既存の供給の経路が E1・E2 の量化と矛盾する）: 採用。I1・I4・E1・E2 の対象から他の供給元が届ける root を除く注を書き、AC11 と P11 を足し、§4 の差し戻し条件の AC の範囲を AC1〜AC11 に直した。分類の順は変えない（制約 4 のまま）。
+  - 再レビューの要否: 目的・利用者の 2 欄は変えていないので、目的レビューのやり直しは要らない。変更は分類の境界の精度と受け入れ条件・patch の追加で、構造・責務・依存・公開面は変わらないので、アーキテクチャゲートの再レビューは要らないと判断した。外部計画レビューの 2 巡目は、この修正差分と前巡の指摘の解消を読む。
 
 ## 6. Phase B 実装結果
 
-未着手。
+未着手
 
 ## 7. Phase C
 
-未着手。
+未着手
 
 ### 全回帰ゲート
 
@@ -211,4 +230,4 @@
 
 ## 9. Phase D
 
-未着手。
+未着手
