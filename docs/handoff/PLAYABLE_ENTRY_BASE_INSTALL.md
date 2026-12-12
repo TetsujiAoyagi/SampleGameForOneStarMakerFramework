@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `全回帰ゲート`（判定 C の判断担当が `5d2cff2f` を GO と決めた。§7 の「判定 C（判断担当、取り直し）」。次は全回帰ゲートの実行担当）
+- status: `全回帰ゲート`（判定 C の判断担当が `5d2cff2f` を GO と決めた。§7 の「判定 C（判断担当、取り直し）」。全回帰ゲートの実行担当が `5d2cff2f` で 1 回流し、§7 の「全回帰ゲート」に記録した: step `passed`・exit 0、自然終了、failed 0・inconclusive 0）
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
 - implementation head commit: `5d2cff2f`
@@ -605,6 +605,19 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 - 受容した失敗: X1・X-BuildSmoke の CS8773（前の判断）と、取り直しの X1 の同じ CS8773。それ以外は無い。
 - 阻害する指摘: なし。後続スライスの入力: なし（前の判断の P11 の観測は阻害でなく、入力にしない）。
 - 全回帰ゲート: 未実施（次の担当。§0 の引継ぎ票）。
+
+### 全回帰ゲート
+
+- 状態: 実行担当の記録（通過かどうかの読みは判断担当・進行役。実行担当は失敗の受容を判断しない。今回は受容が要る失敗は無い）。
+- 担当とモデル: Anthropic の Claude（判定 C の実行担当と同じ session。実装の session ではない）。引き継いだ commit `bd78344c`（worktree `osm-d2j`、detached、clean。`5d2cff2f..bd78344c` の差分は HANDOFF だけ）。開始の前に、この checkout の project を開いている Unity（Editor・batch）が無いことと `unity/Temp/UnityLockfile` が無いことを確かめた。外部実装レビューは頼んでおらず、PR #273 に 02:33 以降の新しいコメント・レビューは無い（進行役が確かめた）。
+- 流した head: `5d2cff2f`（最終の head）。
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot <worktree>\TestResults\gate`（`-Filter` なし。sandbox 外）。
+- 所要時間: 見張りの 2026-12-12 10:21:10〜11:10:58（UTC、約 49 分 47 秒）。step の `durationMs` 2974632（約 49 分 35 秒）、Unity の process 10:21:12〜11:10:45、XML の `duration` 2931.7 秒（10:21:45〜11:10:37）。
+- step（今回の invocation `9011a358-9505-4587-a948-38320cf67988`）: `status=passed`・`exitCode=0`、`failure` 空、`filter` 空、`withGraphics=true`、`process.exitCode=0`、compile error 0。Unity 6000.6.9f1。
+- XML: total 4072・passed 4022・failed 0・inconclusive 0・skipped 50、root の result `Passed`。skipped 50 の内訳の先頭は `OneStarMaker.Tests.Editor.ContentUnits.*Cases`・`OverlayFromLocalEditsR8Tests` 等（見張りの summary の `nonPassedCases`）。
+- 終了: 自然終了。見張り `watchExit=0`・`watchReason=runner-exited`、`forcedStop=false`、`stallNote` なし、runner の終了コード 0（XML の完成 11:10:42 の 15 秒後に見張りが終わった）。止めていないので stall-note は無い。
+- 受容した失敗と結んだ既知の課題: なし（failed 0・inconclusive 0）。
+- 原記録: XML・unity.log・step.json と見張りの summary・launcher.json・標準出力は、判定 C の bundle とは別の evidence（task `s4-3d-2-jc`、`evidence stage`、9 file、ローカル固定済み（未昇格））。取得案内は git 管理外の取得案内の置き場の `s4-3d-2/s43d2-gate-evidence-guide.md`。
 
 ## 8. Phase C'
 
