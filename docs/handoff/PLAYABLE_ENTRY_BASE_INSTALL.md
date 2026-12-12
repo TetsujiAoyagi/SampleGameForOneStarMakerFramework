@@ -1,13 +1,13 @@
-# S4-3d-2 遊べる Player の入口の欠陥 2 件と base の代わりの install（HANDOFF、Phase A revision 1、未凍結）
+# S4-3d-2 遊べる Player の入口の欠陥 2 件と base の代わりの install（HANDOFF、Phase A revision 1、凍結済み）
 
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案。外部計画レビュー 1 巡目の反映済み、2 巡目待ち）
+- status: `B`（Phase A revision 1 を凍結。次は Phase B）
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
 - implementation head commit: 未固定
-- A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: 未凍結
+- A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: owner（root）、2026-12-12、revision 1。根拠: 外部計画レビュー 2 巡目（PR #273、対象 `3a41858b`）の「A3 凍結可、新しい阻害なし」の後に、owner が chat で凍結を指示した（「そのあと凍結しよか」）。凍結版はこの票を含む commit。
 - risk: `normal`（上位の program の行のとおり。公開 API・asmdef・Framework・`SceneState` を変えない。並行処理は D-3 の形で新しく持ち込まない）
 - owner: root（依頼者）
 - created: 2026-12-12
@@ -17,7 +17,16 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
-- 引継ぎ票: Phase A の途中。A3 の凍結の後に書く。
+- 引継ぎ票:
+  - 次の Phase・役割: Phase B（実装）。§4 の順で §3 の file を実装し、§2.2 の AC1〜AC7・AC9・AC10 の offline の test を足して、起点 `-Filter`（§5）の T1 を流す。出口は実装 commit と記録 commit（§6 と票）を切ること。push と PR の状態ブロックの更新は進行役が行う。
+  - 読む範囲: 既定（SKILL.md の表の Phase B の行）。
+  - implementation base / head: 上の欄が正。Phase A の出口なので head は `未固定`。
+  - Phase A snapshot: 不要（機械向けの期待値・照合 script を持たない）。
+  - 必要な権限: 自分の worktree での `pwsh tools/run-tests.ps1 -Filter <§5 の起点 filter>`（Unity の EditMode。Unity の終了の stall は `tools/Harness/README.md` の停止規則で止めてよい）、`tools/contract-audit.ps1`・`tools/docs-audit.ps1`、`tools/s42-player-overlay.ps1 -DryRun`。Player の build と driver の実行（動作確認・判定 C）は B が行わない。資格情報・Artifact Storage の資格情報の操作は要らない。
+  - **非対話の前提:** owner はこの Phase の間に答えられない。確認・承認を求めて止まらず、HANDOFF の停止規則と §4 の「Phase B から Phase A へ差し戻す条件」で止まる（止まったら理由を §6 に書いて commit して終える）。他の担当（session・subagent の判定や review）を起こさない。push・PR の本文の編集・状態ブロックの更新をしない（進行役が行う）。
+  - 停止規則: §2 の停止規則と §4 の差し戻す条件。凍結条件の意味・合否を変える判断が要る時は Phase A へ戻す（決めずに止まる）。
+  - 引き渡さないもの: なし（`risk: normal` で C' を省く）。
+  - 動作確認の担当（B の後）: B の session でない実行担当。§5 の検証経路の「動作確認の範囲」（driver の X1・X2・CopyToY・Y01・Y03）を 1 回実行し、生の観測を §6 の動作確認に書く。
 
 ## 1. 目的と対象外
 
@@ -140,7 +149,7 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 - **D-1 入口の順。** Player を決める → compat を読み identity を比べる（新） → 未保存の物の確認と保存 → 指紋を比べる → base を決める（解決できなければ install して、もう 1 回決める。新） → 上書きの段 → digest の取り直し → 起動 → 観測の開始。base の段を指紋の照合の後へ移す（今は保存の前）。理由: install は cache を書く高い段なので、Player を受け入れると決めた後に置く。compat の identity の照合は保存に依らないので先頭に置き、別の Player の記録で保存の確認すら出さない。今の順で base が無い時に保存の確認より前に止まっていた場合は、保存の確認に答えた後で install する順に変わる（保存は上書きを作るのに要るので、利用者の操作は増えない）。
 - **D-2 install の範囲。** `ResolvePlayerBase` が `Install` を返さない時（未 install も検証の失敗も）に、Player 自身の transport から 1 回だけ install を試みる。再利用・修理・食い違いの判断は installer に任せる（入口に第 2 の判断を置かない）。install の後にもう 1 回 `ResolvePlayerBase` を呼び、その結果だけで起動する（I3）。transport の有無は install の port が確かめ（入口は確かめない。A2 の F9）、無ければ port は `TransportMissing` を返し、入口は `BaseNotInstalled` で止まる。2 回目の解決の後の `detail` は入口が組み立て、「Delivery の窓で install せよ」の文（`ResolvePlayerBase` の案内）を出さない（A2 の F11 (a)）。cache root と予算は Delivery の窓の設定を入口の 1 回で 1 回だけ読み、1 回目と 2 回目の解決と install に同じ値を渡す（A2 の F7）。
 - **D-3 install の待ち方は、main thread の modal な待ち。** installer は thread pool で走らせ、入口（main thread）は取消のできる進捗の表示（`EditorUtility.DisplayCancelableProgressBar`。batch では表示しない）を出して終わりを待つ。取消は token に伝え、installer が終わるのを待ってから `Cancelled` を返す。理由（理想から測った）: 理想は「1 回選ぶと、その Player の検証済みの base で起動し、途中で止められ、検証していない bytes を使わない」で、入口は Play mode への移行ではなく 1 回の command である。main thread が待つ間は script の reload・Play への移行・入口の 2 回目の実行が起きないので、S4-3c が Editor の Play の入口のために持った再入・reload の直前の取消・依頼の取り直しの仕組みが要らない。採らない案: (A) async の menu と `ContentAcquireLauncher` の共用。launcher は取得元から目的の base を選ぶ操作で、Player は自分の固定の revision を自分の transport から入れるだけなので目的が違い、合流・reload の扱いを入口に持ち込む。(B) async の menu で独自に待つ。reload の間に installer が走り続ける場合の扱いを新しく決める必要があり、得る物（Editor を待たずに使えること）は Player の起動の前の 1 回の install には要らない。**待ちの寿命（A2 の F4・F10）:** 待ちの関数は `finally` で、終わっていなければ token を取り消して installer の終わりを待ち、進捗の表示を消す（`ClearProgressBar`）。installer の例外は `ContentDeliveryException` を `Failed`（理由つき）、`OperationCanceledException` を `Cancelled`、それ以外の例外も `Failed`（例外の型と message を理由に）に写す。取消を求めた後は install の結果に依らず `Cancelled` を返し（installer は公開の段を取消なしで走らせるので、取消の後に成功が返りうる）、成功していれば結果の種類も一緒に返す（入口は `baseInstall` に書き、process は作らない）。**main thread を要しないことの保証（A2 の F2）:** installer の内部の await は `ConfigureAwait(false)` を持たないので、install は `Task.Run` の中で始め（同期 context なし）、main thread の待ちは polling だけにする。撤去の条件: install が利用者の待てない長さになると分かり（実データの測定）、待ちの間も Editor を使いたい需要が出た時に、Editor の入口と同じ非同期の操作へ寄せる（U11 へ書く）。
-- **D-9 同じ Editor の中の main thread の install と合流しない（A2 の F1）。** installer は同じ revision の生きた予約に上限なしで合流して待つ（`ContentInstaller.InstallCore` → `ContentCacheStore.WaitForReleaseAsync`、`bounded: false`）。予約の持ち主が main thread の同期 context の上で await する install（`ContentDeliveryWindow.Prepare`、`VerifyPlayLauncher` の列。`new ContentInstaller` の呼び手を検索して 3 か所、残りの `SampleGameUnitPlayProbe` は thread pool で走り main thread に戻らない）だと、main thread を塞ぐ D-3 の待ちとで永久に待つ。入口は install が要る時に限り、install の port を呼ぶ前に「同じ Editor の中で main thread の install が走っているか」の port を読み、走っていれば install せずに `BaseInstallFailed`（`detail` にどの操作かと、終わってから選び直す案内）で止まる。印は install の寿命に結び付ける（UI の所有権に結び付けない。外部計画レビュー 1 巡目の P1）: 新しい static の数え手 `MainThreadInstallTracker` が、main thread を要する install の操作の始まりから終わり（成功・失敗・取消の後片付けの後）までを数える。数え手は「操作の Task を受け取り、受け取った時に 1 増やし、その Task が終わった時に 1 回だけ減らす」口だけを持つ（Interlocked）。Delivery の窓の `Prepare` と `ReceivePublished` は操作の本体の Task をこの口に渡し、`OnDisable`・`Cancel`・`_cts` の差し替えでは数を変えない（窓を閉じて取り消しても、旧 installer の継続が予約を返すまで数は残る）。検証 Play の列（`VerifyPlaySequence.RunAsync`）も本体を同じ口に渡す（今の `_running` は既に finally で下ろすので寿命は同じだが、入口が読む印を 1 つにする）。入口は数が 0 でない時に止まる。別の process（別の Editor）や thread pool の取得（`ContentAcquireLauncher`）の予約は main thread に依らずに終わるので見ない。
+- **D-9 同じ Editor の中の main thread の install と合流しない（A2 の F1）。** installer は同じ revision の生きた予約に上限なしで合流して待つ（`ContentInstaller.InstallCore` → `ContentCacheStore.WaitForReleaseAsync`、`bounded: false`）。予約の持ち主が main thread の同期 context の上で await する install（`ContentDeliveryWindow.Prepare`、`VerifyPlayLauncher` の列。`new ContentInstaller` の呼び手を検索して 3 か所、残りの `SampleGameUnitPlayProbe` は thread pool で走り main thread に戻らない）だと、main thread を塞ぐ D-3 の待ちとで永久に待つ。入口は install が要る時に限り、install の port を呼ぶ前に「同じ Editor の中で main thread の install が走っているか」の port を読み、走っていれば install せずに `BaseInstallFailed`（`detail` にどの操作かと、終わってから選び直す案内）で止まる。印は install の寿命に結び付ける（UI の所有権に結び付けない。外部計画レビュー 1 巡目の P1）: 新しい static の数え手 `MainThreadInstallTracker` が、main thread を要する install の操作の始まりから終わり（成功・失敗・取消の後片付けの後）までを数える。数え手は「操作の Task を受け取り、受け取った時に 1 増やし、その Task が終わった時に 1 回だけ減らす」口だけを持つ（Interlocked）。Delivery の窓の `Prepare` と `ReceivePublished` は操作の本体の Task をこの口に渡し、`OnDisable`・`Cancel`・`_cts` の差し替えでは数を変えない（窓を閉じて取り消しても、旧 installer の継続が予約を返すまで数は残る）。検証 Play の列（`VerifyPlaySequence.RunAsync`）も本体を同じ口に渡す（今の `_running` は既に finally で下ろすので寿命は同じだが、入口が読む印を 1 つにする）。入口は数が 0 でない時に止まる。**Phase B への注意（外部計画レビュー 2 巡目、非阻害）:** 数え手への登録は操作の開始と一体にする（`Func<Task>` を受け、数を増やしてから本体を起動する形。同期の部分から modal UI などで再入しても、未登録の操作が残らない）。減らす口は成功・失敗・取消・同期の例外のどれでも数が漏れない。`detail` は単一の数からは個別の操作を特定できないので、「Content Delivery の窓か Verify Play の操作が終わってから選び直す」と分かる範囲で案内する（上の「どの操作か」はこの読みで満たす）。別の process（別の Editor）や thread pool の取得（`ContentAcquireLauncher`）の予約は main thread に依らずに終わるので見ない。
 - **risk の再判定（外部計画レビュー 1 巡目の P1）:** `normal` のまま。足す並行の状態は、main thread の外からも減りうる 1 つの数（Interlocked）だけで、公開 API・寿命の所有・Framework を変えない。D-9 の数え手の寿命は AC10 の test で製品の口を通して確かめる。独立レビューと証拠の監査の省略も変えない（外部計画レビューが同じ観点を見ている）。
 - **D-4 新しい outcome と記録の欄。** `PlayerOverlayOutcome` に `PlayerCompatibilityMismatch` と `BaseInstallFailed` を足す（末尾に足し、既存の値を並べ替えない）。`PlayerOverlayAttempt` に `baseInstall`（空 / `Installed` / `AlreadyInstalled`）を足す。install の port の結果は `Installed` / `AlreadyInstalled` / `Failed(reason)` / `Cancelled(取消の前に成功していれば種類)` / `TransportMissing` の 5 つで、`baseInstall` は install が成功した時だけ値を持つ（A2 の F9）。`Installed` は installer が新しく公開した時（修理して公開した時を含む。修理の印 `ContentInstallResult.Repaired` は Framework の internal で SampleGame から読めないので分けない）、`AlreadyInstalled` は公開の `ContentInstallResult.AlreadyInstalled` が真の時。取消は既存の `Cancelled`。理由: 判定と利用者が診断の文字列でなく値で区別できるように（S4-3c の方針と同じ）。
 - **D-5 観測の順と読めない log。** 観測の 1 回は「pid と開始時刻の process が生きているか」を先に読み、その後に log を読む。`ReadLog` は事前の `File.Exists` を使わずに開き、不在（`FileNotFoundException`・`DirectoryNotFoundException`）と `IOException`・`UnauthorizedAccessException` で null を返す（開く口は test のために引数で差し替えられる）。生存の確認は、process の照会の口を引数に取る関数で 3 値を返す。`Step` は null の log からは `Observed`・`Failed` を決めない（制限を超えたら `TimedOut`、理由に「log を読めない」）。順を固定するため、`ObserveOnce` に port（記録の path、生存の確認（生きている / 終わった / 不明）、log の読み、経過時間）を取る overload を作り、製品の `ObserveOnce()` はその overload に製品の口を渡すだけにする。test はその overload を一時 file の記録と fake で呼ぶ（A2 の F3。分けた関数だけを test すると、製品の `ObserveOnce` が古い順のまま残っても緑になる）。
@@ -284,6 +293,8 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 | P1 | D-9 の印を「`_cts` を持つ間」にすると、窓を閉じた時に取消だけで印が消え、旧 installer の予約が残ったまま入口が合流して D-9 の目的を破る | 採用 | D-9（`MainThreadInstallTracker` で install の寿命を数える）、risk の再判定、AC9、AC10、§3、P16・P17 |
 | P2-a | `ReadLog` の事前の `File.Exists` が権限の不足を不在（空の log）にし、終了の確認と組んで `Failed` に決まる | 採用 | I2、D-5（開いて区別し、不在も読めないとして決めない）、AC2、P15 |
 | P2-b | process の情報の取得の失敗を終了とみなす。「不明」と明示の失敗（登録の行が無い初回 Scene）の優先が未定 | 採用 | I2（3 値と優先の順）、D-5、AC2、P14 |
+
+**外部計画レビュー 2 巡目（PR #273 のコメント、2026-12-12、対象 `3a41858b`）:** 「A3 凍結可。前回の 3 件は解消、新しい凍結の阻害なし」。非阻害の Phase B の注意点 2 つ（数え手の登録を開始と一体にし数を漏らさない、`detail` は分かる範囲で案内する）は採用して D-9 に書いた（合否を変えない読みの確定）。risk `normal` の維持は妥当と判断された。
 
 - 影響する A2 観点の再レビューの要否: 不要。3 件ともアーキテクチャゲートの観点（I2・I5 の破れる順序）で、外部計画レビューの 2 巡目が修正差分を読む。目的・利用者の欄は変えていない。
 
