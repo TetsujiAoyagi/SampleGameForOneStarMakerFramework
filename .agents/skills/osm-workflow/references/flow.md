@@ -72,10 +72,10 @@ owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案
   - 判定 C の GO と、証拠の監査の PASS（`risk: normal` で省いたなら判定 C の GO）
   - owner が頼んだ外部実装レビューは、所見が届いて未解決の阻害の指摘が無いか、owner が見送ると言っている（owner が頼んだと言ったスライスと、所見が届いたスライスが当たる。依頼文を置いただけなら待たない。頼んで未着のままを、指摘なしと扱わない）
   - 判定 C と証拠の監査の所見の突き合わせ
-- **流す担当。** 検証の側の実行担当（判定 C の実行担当でよい。実装の session は流さない）。空 filter の `pwsh tools/run-tests.ps1` を 1 回流す。起動と停止の規則は [phase-c.md](phase-c.md) の判定 C と同じ。
+- **流す担当。** 検証の側の実行担当（判定 C の実行担当でよい。実装の session は流さない）。空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回流す（`-WithGraphics` を付けない条件で凍結した計画は、凍結した条件のコマンド）。起動と停止の規則は [phase-c.md](phase-c.md) の判定 C と同じ。
 - **合否。** runner の成功契約（[Unity test runner の機械結果](../../../../tools/Harness/README.md#unity-test-runner-の機械結果)）を弱めない。通過は次を全部満たす run である: 今回の invocation の `step.json` が在って `status=passed`・`exitCode=0`、空 filter、対象が最終の head、Unity が自然終了している。そのうえで XML の件数（1 件以上、failed 0）と root の result を照合する。step の無い run と、終わりを確かめられない run は、XML が完成していても通過にしない。
 - **既知の終了 stall で止めた run は通過にできる。** owner が 2026-12-09 に決めた、全回帰ゲートに限る例外である。次を全部満たす時、止めた run を自然終了の run と同じに読む: 症状が既知の終了 stall と一致する（XML の完成の後に Unity の終了だけが進まない。他の理由で止めた run には広げない）、XML が完成した後に止めた、[停止規則](../../../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) のとおり自分の run の Unity だけを止めた、止めた後に runner が終わって `step.json` が在る、見張りの summary が正常に取れていて `stopConfirmed` と `runnerExitedAfterStop` が真である、`stall-note.json` と見張りの summary を同じ証拠に入れた。step は今回の invocation の物を照合し、step と XML の条件は上と同じに当てる。XML の完成の前に止めた run、止めた後も runner が終わらない run、見張りの終了コードが 2〜6 の run は、既存の停止規則のとおり通過にしない。この例外は合否の読みだけを決め、stall の原因が分かった事にはしない。生の記録は書き換えない。例外のために dump の取得や追加の工程を足さず、stall のためにゲートを流し直さない。見るのは合否だけで、個々の test の結果を受け入れ条件へ対応付けない。
-- **描画の条件は A3 で凍結する。** `-WithGraphics` で Inconclusive 0 を取るか、付けずに描画を要する test の Inconclusive を XML の読みで許すかを、HANDOFF §5 の全回帰ゲートの実行条件に書いて凍結する。書いていない計画では、Inconclusive による step の `failed` はそのまま不成立である（[読み違えやすい結果](../../../../tools/Harness/README.md#読み違えやすい結果)）。
+- **描画の条件。** 全回帰ゲートは `-WithGraphics` を付けて流し、Inconclusive 0 を取る条件で凍結する。runner は付けなければ `-nographics` で起動するので、コマンドに明示する。付けない条件は凍結しない。付けずに自然終了した run は、step の `failure` に Inconclusive の行と `Unity process が正常終了しませんでした: 2` の行の両方が付き（2026-12-10〜11 の 3 回中 3 回）、次の項の「理由が Inconclusive だけ」を満たせないためである（[読み違えやすい結果](../../../../tools/Harness/README.md#読み違えやすい結果)）。描画の device が無い環境で流すしかないスライスは、owner が A3 で例外として決める。凍結済みの計画は凍結した条件のままで、変える時は owner が凍結し直す。
 - **通常の条件と例外の関係。** 通常の条件は step の `status=passed`・`exitCode=0`・failed 0 である。そこから外れてよいのは、上の終了 stall の例外、A3 で凍結した Inconclusive の扱い、下の既知の失敗の受容の 3 つだけで、どれも書いてある範囲に限る。A3 で Inconclusive を許した計画では、step の `failed` の理由（`step.json` の `failure`）が Inconclusive だけである事を確かめる。Unity の process の異常終了や compile error を、Inconclusive と一緒に免除しない。
 - **既知の失敗の受容の範囲。** 下の「既知の失敗の受容」は、正常に終わった run の test の failed にだけ当てる。実行基盤の不成立（step の欠落、上の例外に当たらない強制終了、compile error、path 予算の違反）には当てない。全部を受容できれば通過とする。
 - **記録。** HANDOFF §7 の全回帰ゲートの欄に、流した head、コマンド、step の `status`・`exitCode`、XML の件数（total / passed / failed / skipped）と root の result、受容した失敗と結んだ既知の課題、所要時間を書く。XML・log・`step.json` と、停止・終了の原記録（見張りの summary、止めた run なら `stall-note.json`）は Evidence として保存するが、判定 C の evidence bundle と C' の blind bundle には入れない。
@@ -142,7 +142,7 @@ owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案
 
 - HANDOFF の §6〜§8 には、各工程の結果の要約と未解決の指摘の一覧だけを書く。巡ごとの経過（開始の照合、実行の生の記録、巡ごとの所見）は PR のコメントか証拠の置き場に書く。blind の担当は PR を読まないので、渡す packet は現行どおり固定入力から作る。
 - 独立レビューと証拠の監査の状態は、HANDOFF §8 と PR の状態ブロックに別々に `未実施` / `完了` / `省略（risk: normal）` で書く。省略を PASS や完了と書かない。
-- 全回帰ゲートの状態は、HANDOFF §7 と PR の状態ブロックに `未実施` / `通過（head の SHA）` / `適用除外` で書く。判定 C の GO を全回帰ゲートの通過と書かない。
+- 全回帰ゲートの状態は、HANDOFF §7 と PR の状態ブロックに `未実施` / `通過（head の SHA）` / `不成立（head の SHA）` / `適用除外` で書く。判定 C の GO を全回帰ゲートの通過と書かない。owner が不成立を受容して Phase D へ進めた run は、`通過` と書かず `不成立（owner 受容、head の SHA）` と書く。
 - 引継ぎ票の implementation head 欄と「句」の規則は現行のまま残す。PR の状態ブロックだけで足りると分かったら、次の改善で消す。
 
 ## 効果の測定
