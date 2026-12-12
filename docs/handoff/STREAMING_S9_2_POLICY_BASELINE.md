@@ -2,9 +2,19 @@
 
 ## 0. メタデータ
 
-- type: slice。status: revision 4 統合後の判定 C NO-GO。全 EditMode の observation invalid と未完の独立照合を A1 に戻す。owner は既知の VFX 25 件の Inconclusive を受容済み。旧 head の全 EditMode failure と observation 欠測は別の履歴として保持する。revision 3 の byte allocation 経路未成立と原因探究スパイク、および revision 4 の A2・外部レビュー採否は履歴に残す。
-- branch: `codex/streaming-s9-2`。統合後の implementation base: `163181e0dae0e64b5522ed23fff5d68e21098c6c`。implementation head: `ab3bd8c7ade321309b5ffa0b4c40ea48c34de695`。旧判定の implementation base / head は `a34d482c836cc25decba2f26ab9d6985b4293a75` / `30c75825932fd12b9f91995a8cd5286aa6a0b1c0` のまま保持する。
-- 引継ぎ票（統合後 判定 C NO-GO）: 次は A1 で全 EditMode の observation invalid の原因と、凍結条件を維持する再検証経路を調べる。判定取得時 checkout は `b0ada411ec8327448229ade714b8b7b13cb7d2d0`、implementation head は上記、両者の差分は HANDOFF のみ。取得 head は local tag `evidence/s-9-2/3` で保持。通常・formal・全件の原記録と手照合の取得案内は同一 PC の `handoff-guides/s-9-2/judgment-ab3-partial.md`、`judgment-ab3-manual.md`、`judgment-ab3-all.md`。いずれも local stage と送信側の別 fetch・期待 hash・全 entry 検証済み、次担当の受取確認は未実施。全件 observation が invalid のため NO-GO、C' は未実施、merge しない。同じ head の全件を無変更で反復しない。
+- type: slice。status: A3 後の例外承認（2026-12-13）により、全 EditMode 回帰は判定 C から外し、最終の head の全回帰ゲートへ移した。develop を取り込んだ head で判定 C をやり直す。2026-12-06 の判定 C の NO-GO と、全 EditMode の observation invalid は履歴として保持する。revision 3 の byte allocation 経路の未成立と原因探究スパイク、revision 4 の A2・外部レビューの採否も履歴に残す。
+- branch: `codex/streaming-s9-2`。implementation base commit: `7e674e6e9f209d0e224cce6855aa5c37b58d5ff7`。implementation head commit: `4848c5345e10d3b434486165c0d5d91cc0e9e1cd`。2026-12-06 の判定の implementation base / head は `163181e0dae0e64b5522ed23fff5d68e21098c6c` / `ab3bd8c7ade321309b5ffa0b4c40ea48c34de695`、その前の旧判定は `a34d482c836cc25decba2f26ab9d6985b4293a75` / `30c75825932fd12b9f91995a8cd5286aa6a0b1c0` のまま保持する。
+- A3 後の例外承認（2026-12-13）: owner が「#239 を新規則で閉じる」と指示した。[flow.md](../../.agents/skills/osm-workflow/references/flow.md) の 2026-12-09 の規則（全回帰を判定 C から外し、最終の head の全回帰ゲートで 1 回流す）へ、この slice を移す。置き換えるのは次の凍結条件の部分だけで、受入範囲（I1〜I3、S1、S3、受入 1〜4・7、時間・照会数・構造・trace の S2、byte の除外）は変えない。
+  - §10.4 の適用表の GO 文と §10.6 の「C の判定必須」から、全 EditMode の回帰を外す。全 EditMode は判定 C の証拠にも C' の入力にもせず、C' の PASS の後に最終の head で全回帰ゲートとして 1 回流す。コマンドは空 filter の `pwsh tools/run-tests.ps1 -WithGraphics`。合否は flow.md の「全回帰ゲート」に従い、step の `status=passed`・`exitCode=0`、XML の failed 0、Unity の自然終了（既知の終了 stall の例外を含む）で読む。`-ObserveUnity` の観測は合否の条件にしない。
+  - `-WithGraphics` で Inconclusive 0 を取る条件にするので、2026-12-05 の VFX 25 件の受容と §10.6・§10.7 の VFX の停止規則は全回帰ゲートに当てない（受容は 2026-12-06 の run の履歴として残す）。ゲートで Inconclusive が出たら不成立として扱う。
+  - この移行で [PR #247](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/247) は本 slice の依存ではなくなった。2026-12-06 の全件 observation の invalid は、判定 C の NO-GO の根拠から外れる。旧 observation を complete に書き換えはしない。
+- 決定記録（2026-12-13、develop の取り込みと証拠の再利用）: `develop` `7e674e6e` を競合なく取り込み、`4848c534` を作った。取り込んだ理由: 旧 base `163181e0` は 321 commit 遅れている。このままマージすると、flow.md の「統合した結果が検証した入力と実質的に違う」に当たり、マージ後の `develop` で全回帰がもう 1 回要る。取り込んでから全回帰ゲートを 1 回流す方が回数が少ない。スライスの差分（HANDOFF を除く）は `163181e0..ab3bd8c7` と `7e674e6e..4848c534` で `git patch-id --stable` が一致したので、発見 C などの読むレビューはやり直さない。flow.md の取り直しの規則に従い、`D`（`b0ada411..4848c534` の docs 以外）は空ではないので、判定 C の限定 run（凍結した通常 Streaming filter と、正式測定 filter `S92_AC5_6_Measurement(?!Smoke)`）を新しい head でそれぞれ 1 run 取り直す。この slice は誤った実装の patch を使わない。2026-12-06 の通常・formal の run は旧 head の参考記録で、新しい head の判定 C の証拠には使わない。取り込み後の T0: contract-audit は違反なし、docs-audit はエラー 0（警告 5 件は develop に既にある別 HANDOFF の物）、`git diff --check` は成功。owner の 2026-12-05 の指示（develop の取り込みを理由に既存作業をやり直さない）に従い、B と読むレビューはやり直さない。取り直すのは、最終の head に要る判定 C の限定 run だけである。
+- 引継ぎ票（例外承認と develop 取り込みの後）: 次は判定 C。判断担当と実行担当は、実装にも過去の判定にも関わっていない新しい session で行う。読む範囲は SKILL.md の既定（Phase C の §0〜§8）と、§10.4〜§10.7。§10 の受入範囲は上の例外承認で全 EditMode を外した形で読む。
+  - 実行: 新しい head で、§5・§10.6 の凍結コマンドに `-ObserveUnity` を付けて、通常 Streaming filter と正式測定 filter をそれぞれ 1 run 取る。run の前に Editor が project を占有していないことと、Harness README の停止規則を確かめる。全 EditMode はこの段階では流さない。
+  - 判断: §10.6 の「C の独立照合」を完了させる。通常 leaf は旧 XML の 252 leaf と source の差分から期待集合を独立に導き、新しい XML と完全一致で照合する。正式測定は計時 4,800 Tick・trace 960 Tick の期待 record 集合、開始・完了の数、leaf 集合を固定条件から導いて照合する。2026-12-06 の判定で未完のまま残った項目（通常 leaf の完全集合、全分位値の独立再計算）を含む。
+  - その後は flow.md の順序に従う: C'（証拠の監査。§10.6 で凍結した blind 監査）→ 全回帰ゲート（上の例外承認のコマンド）→ Phase D。
+  - 証拠: 旧判定の取得案内は同一 PC の `handoff-guides/s-9-2/`。新しい run の raw は stage → 別の fetch → 期待 hash と全 entry の照合を経て取得案内を書く。必要な権限は、非仮想化の Unity 6000.6.9f1 の実行と、同一 PC の Artifact Storage。merge はしない。
+- 旧引継ぎ票（統合後 判定 C NO-GO、履歴）: 次は A1 で全 EditMode の observation invalid の原因と、凍結条件を維持する再検証経路を調べる。判定取得時 checkout は `b0ada411ec8327448229ade714b8b7b13cb7d2d0`、implementation head は上記、両者の差分は HANDOFF のみ。取得 head は local tag `evidence/s-9-2/3` で保持。通常・formal・全件の原記録と手照合の取得案内は同一 PC の `handoff-guides/s-9-2/judgment-ab3-partial.md`、`judgment-ab3-manual.md`、`judgment-ab3-all.md`。いずれも local stage と送信側の別 fetch・期待 hash・全 entry 検証済み、次担当の受取確認は未実施。全件 observation が invalid のため NO-GO、C' は未実施、merge しない。同じ head の全件を無変更で反復しない。
 - A1 調査後の経路: 全件 XML の 3,421 leaf と observation の results 3,421 件は ID・名前・結果・label が一致。selected との差の6件はいずれも `Skipped / Explicit(Parent)` の finished event を持つ。共通 observer と保存済み record の検査器の対応は、受入範囲と変更理由が異なるため [PR #247](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/247) の別 slice に分離した。同 PR は計画未凍結で実装・検証未実施。S-9-2 の旧 observation を complete に変換せず、同 PR の結果を受けて本 slice の証拠再利用・再取得範囲と残る独立照合を判断する。3つの判定 bundle は次担当が別 fetch・hash・全 entry を照合し、all の XML・observation・note、partial の formal 記録、manual の目視記録を閲覧した。
 - 再開調査（2026-12-06）: PR #244 を含む `develop` `163181e0dae0e64b5522ed23fff5d68e21098c6c` を `ae3fdf2d64691560621bcc89d28a2125da36a632` に競合なく統合した。#244 は旧 failure の test を固定時計を使う正値・ゼロ対照へ変更したが、旧 run の elapsed は欠測のままで、旧 failure の根因を確定したものではない。旧証拠の head と NO-GO は変更しない。統合後の Streaming 差分はないが Content その他の変更も入るので旧全件結果を統合後の検証としない。
 - 再開調査時の次担当（履歴）: 統合 head の差分と既存レビューの再利用範囲を評価し、検証前の独立レビューを揃えた後、別 session で判定を行う。結果と次の作業は上記の統合後引継ぎ票と §7 を正とする。
@@ -257,6 +267,14 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 - 全 EditMode は空 filter で1回実行。XML は 3,421 total / 3,349 Passed / 0 Failed / 25 Inconclusive / 47 Skipped（Explicit）。25 件は全て `GraphicsDeviceType.Null` の VFX で owner 受容済みだが Passed と数えない。Unity は exit 2、runner は exit 1。observation は sealed だが **invalid**: selected 3,427 に対し root results 3,421。差の6件は正式測定 Explicit leaf で、started/finished event は `Skipped / Explicit(Parent)` だが root results に無い。加えて XML root `Passed` と25 Inconclusive leaf の組合せを観測 state が矛盾と判定した。6件の root results 欠落を生記録で確認したが、その下位原因は未確定。既知 VFX 受容とは別に全件 observation の成立条件を満たさない。
 - **NO-GO**: §10.6〜§10.7 の全 EditMode・独立照合の必須条件が未成立。正式測定の leaf Passed や XML の Failed 0 を observation complete に変換しない。C'・merge は未実施。次は A1 で観測差分と対応を調べ、固定条件の意味を変えずに必要な再検証範囲を決める。旧 head の結果・NO-GO は書き換えない。
 - Evidence は §0 の3案内により local stage 済み、送信側の別 fetch・期待 hash・全 entry 検証と必要原記録の閲覧を確認。受取側の独立取得は未完。全件中に EditorSettings は runner が元 hash へ復元し、現 file も一致。開始前・終了後の working tree は clean、生成物は終了後に不在で、中間の生成・消去の主体は未確定。担当による手動削除・復元はしていない。
+
+### 例外承認の後の判定 C（未実施）
+
+- 対象は §0 の implementation head `4848c534`。全 EditMode を外した判定必須（通常 Streaming filter、正式測定 filter、独立照合）だけで判定する。手順は §0 の最新の引継ぎ票。
+
+### 全回帰ゲート
+
+- 状態: 未実施。C' の PASS の後に、最終の head で `pwsh tools/run-tests.ps1 -WithGraphics`（空 filter）を 1 回流す（§0 の例外承認）。
 
 ## 8. Phase C'
 
