@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`
-- status: `C`（revision 2 の発見 C（修正差分）完了、阻害の指摘なし。判定 C 待ち。revision 1 は判定 C の GO と全回帰ゲートの通過まで進んだが、外部実装レビューの P1 で凍結条件 I4・AC10 (d) の誤りが分かり、Phase A へ戻した。§5.1）
+- status: `C`（revision 2 の発見 C（修正差分）は阻害の指摘なしで終えた。その後に B 適応の修正差分（Console の文）を入れ、発見 C（その修正差分だけ）待ち。revision 1 は判定 C の GO と全回帰ゲートの通過まで進んだが、外部実装レビューの P1 で凍結条件 I4・AC10 (d) の誤りが分かり、Phase A へ戻した。§5.1）
 - branch: `claude/s4-3d-3-no-record-base-plan`（PR の base は `develop`）
 - implementation base commit: `26f112ef`（`develop` の head、2026-12-12。本書の code の読みは全てこの base。revision 2 の読みは revision 1 の implementation head `90ceaced` の code）
-- implementation head commit: `c7f9a9c4471ea8bc605facbbade1e7dae67a7590`
+- implementation head commit: `bbf8e36b1b5fb08e8f31679e530d6e1498145841`
 - A3 凍結記録: revision 1 は owner（root）が 2026-12-12 に凍結した。根拠: 外部計画レビュー 2 巡目（PR #284 のコメント、修正差分 `43ef1731..16c8fdac`）が阻害なし・凍結可とし、owner が同日にこの session で「凍結しよ」と指示した。2 巡目の非阻害の文書整合の指摘 4 点（§5.1）は凍結版に反映した。revision 2 は owner（root）が 2026-12-13 に凍結した。根拠: 外部実装レビュー（PR #284、読んだ head `90ceaced`）の P1 を反映した A3 統合案（commit `7f0dec1f`、変えた凍結条件は §5.1 の「revision 2」）を、owner が同日にこの session で「凍結しよ」と指示した。次担当は Phase B（修正差分）
 - risk: `normal`（public の enum に値を足さない。public の型・member を足さず、既存の member の値の意味を §2 の範囲で広げるだけ。§2「本文へ転記した実装制約」の 1。revision 2 も private の分類の確定の順と文だけで、この判断を変えない）
 - owner: root（依頼者）
@@ -20,11 +20,11 @@
 - evidence bundle の取得案内・状態: 以下は revision 1 の head の証拠で、revision 2 の最終 head へは再利用しない（§5「revision 2 の再検証」）。判定 C の evidence bundle 1（head `6eeece02` の限定 run と P1〜P11 の run、task `s4-3d-3`）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-3/s43d3-judge-evidence-guide.md`（main checkout の置き場）。判定 C の判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施。全回帰ゲートの Evidence（head `4d60106a` の run、判定 C の bundle とは別）も ローカル固定済み（未昇格）で、取得案内は同じ置き場の `s4-3d-3/s43d3-full-regression-gate-evidence-guide.md`。判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施
 - C' blind bundle の取得案内・状態: 該当なし（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（revision 2 の修正差分の head）。判断担当と実行担当を別の session にする（どちらも実装・発見 C の session と別）。revision 2 の Phase B が `90ceaced` の上に修正差分を 1 commit で入れ（§6 の「revision 2 の実装結果」）、発見 C（修正差分）が阻害の指摘なしで終えた（§7 の「発見 C（修正差分、2026-12-13）」）。revision 1 の implementation head は `90ceaced43d4fa26fc5551beb26784fd1f1f2722` で、§6 の revision 1 の記録と §7 の revision 1 の発見 C・判定 C・全回帰ゲートはその head の物。`risk: normal` なので独立レビューと証拠の監査は省く。動作確認は対象なし（§5）。
-  - 次の作業: implementation head（§0 の欄）の tree の引き継ぐ commit で、§5 の判定必須の表の限定 run（patch なし）を 1 run 取り直し、誤った実装の patch の run（P1〜P11 は取り直し、P12〜P18 は新規）を流して照合する。範囲と再利用の表の形は §5 の「revision 2 の再検証」と `flow.md` の「限定 run と patch の run の再利用」。patch の file は言明から書く（P5・P7 は誤りを入れる所が共有の `Match` へ移ったので当て直しになりうる。P13 の書き方の注は §7 の発見 C（修正差分）の patch の読み）。evidence bundle は新しい番号（bundle 2）にし、run の head を `evidence/s4-3d-3/2` で保つ。§7 に「判定 C（revision 2）」を足して記録 commit を切る（revision 1 の記録は書き換えない）。全回帰ゲートは流さない（下の夜間の進行）。
-  - 読む範囲: 既定（§0〜§8）。§5 の「revision 2 の再検証」、§6 の「revision 2 の実装結果」、§7 の「発見 C（修正差分、2026-12-13）」を必ず読む。
-  - 必要な権限: Unity の EditMode の限定 run（sandbox 外。実行担当）、Artifact Storage の stage（evidence bundle 2）。push はしない（進行役が行う）。
-  - 停止規則: 名指しの test が赤にならない patch、限定 run の表の test の欠落・失敗は NO-GO として B へ戻す（違反根拠を記録する）。凍結条件の変更が要る事実は Phase A へ返す。GO なら票を全回帰ゲートの前の外部実装レビューの待ちに向ける。
+  - 次の Phase・役割: 発見 C（B 適応の修正差分 `c7f9a9c4..bbf8e36b` だけ）。revision 2 の修正差分 `90ceaced..c7f9a9c4` は発見 C（修正差分）が阻害の指摘なしで終えた（§7 の「発見 C（修正差分、2026-12-13）」）。その後、外部レビューの非阻害の指摘を受けて、Console の文と doc comment だけを直す B 適応の修正差分を入れた（§6 の「revision 2 の実装結果」の「B 適応」）。revision 1 の implementation head は `90ceaced43d4fa26fc5551beb26784fd1f1f2722` で、§6 の revision 1 の記録と §7 の revision 1 の発見 C・判定 C・全回帰ゲートはその head の物。`risk: normal` なので独立レビューと証拠の監査は省く。動作確認は対象なし（§5）。
+  - 次の作業: 修正差分 `c7f9a9c4..bbf8e36b` だけを、E4 (ii)・AC8・制約 1・5 に照らして読み、分類・enum・他の振る舞いが変わっていない事を確かめ、§7 に「発見 C（B 適応の修正差分）」を足して記録 commit を切る（既存の §7 の記録は書き換えない）。阻害の指摘があれば票を Phase B に向け、無ければ判定 C に向ける。判定 C の作業（§5 の判定必須の表の限定 run を implementation head の tree で 1 run 取り直し、P1〜P11 を取り直し、P12〜P18 を新規に流す。bundle 2、tag `evidence/s4-3d-3/2`。P5・P7 は誤りを入れる所が共有の `Match` へ移ったので当て直しになりうる。P13 の書き方の注は §7 の発見 C（修正差分）の patch の読み）は、この発見 C の後に変わらず行う。全回帰ゲートは流さない（下の夜間の進行）。
+  - 読む範囲: 既定（§0〜§8）。§6 の「revision 2 の実装結果」（末尾の「B 適応」を含む）と §7 の「発見 C（修正差分、2026-12-13）」を必ず読む。
+  - 必要な権限: 読むだけ（Unity は要らない。T1 を流し直すなら §5 の起点 filter の EditMode の限定 run）。push はしない（進行役が行う）。
+  - 停止規則: 違反根拠を伴う阻害の指摘は B へ差し戻す。凍結条件の変更が要る指摘は Phase A へ返す。
   - 引き渡さないもの: なし（`risk: normal` で C' は省く）。
   - 夜間の進行（2026-12-12〜13、owner が寝ている間）: owner は答えられない。各担当は確認を求めず、各 Phase の停止規則で止まる。担当は他の担当を起こさない（起こすのは進行役）。push、PR の状態ブロック、外部実装レビューへの回答と依頼文は進行役が行う。工程は B（修正差分）→ 発見 C（修正差分）→ 判定 C（実行担当と判断担当を別の session）まで。owner は全回帰ゲートの前に外部実装レビューをもう一度頼むと決めた（2026-12-13）ので、判定 C の GO の後、進行役が依頼文を置いて owner に知らせ、所見が届いて未解決の阻害の指摘が無くなるまで全回帰ゲートを流さない（flow.md「全回帰ゲート」の外部実装レビューの条件）。
 
@@ -314,6 +314,16 @@
 - Editor のコンパイル確認: T1 の run の compile error 0 で代える（Editor は開いていない）。
 - 動作確認: `対象なし`（§5）。
 - 未実行事項: 発見 C（修正差分）、判定 C の限定 run と誤った実装の patch の run（P1〜P11 の取り直しと P12〜P18 の新規）、全回帰ゲート（どれも Phase C の担当）。
+- B 適応（2026-12-13、発見 C（修正差分）の後。担当は Claude Code の subagent（進行役の session から起動した新しい文脈、上と同じ session）。開始時に引き継ぐ commit `256bf191` と HEAD が一致し、作業ツリーが clean で、`c7f9a9c4..256bf191` の差分は本書だけだった）:
+  - 根拠: PR #284 の外部実装再レビュー（2026-12-12T23:29:49Z、読んだ head `c7f9a9c4`）と外部再計画レビュー（2026-12-12T23:15:07Z）の非阻害の指摘。`GroupMessage(Undetermined)` の「roots in the base load the base version」は、base に K/Full、上書きにも K/Full があり K/Whitebox が欠ける組で嘘になる（実行時は `ContentDirectoryLayers` が上書きの `Full` を base の `Full` より先に引く）。凍結した E4 (ii) は「どの意味にも嘘にならない文」を求めるので、凍結条件の変更ではなく E4 (ii) への適合として直した（分類: B 適応。再凍結は要らない）。
+  - 実装 commit: `bbf8e36b`（§0 の implementation head）。修正差分 `c7f9a9c4..bbf8e36b` は 3 file。
+    - `PlayEntryOverlay.cs`: `GroupMessage(Undetermined)` を断定しない可能性の文 "The base has no closure record, so it cannot tell whether your edits apply to these roots; requests may load the base version or the overlay version (including Full fallback), or fail when requested" にし、`PlayEntryUnbuildableGroup.Undetermined` の doc comment を同じ趣旨（どれかを断定しない。base にある root でも上書きの Full を先に引きうる）にした（制約 5）。
+    - `ContentOverlayPlan.cs`: 理由 `NotInBase` の doc comment の冒頭で、記録が「あり」の分岐は記録の root の集合に無い root で実行時の失敗を保証しない（GUID まで比べ、`Full` への fallback を見ない）事を、記録の無い base の分岐（要求すると解決の失敗になる）と分けて書いた（制約 1）。
+    - `PlayEntryOverlayTests.cs`: AC8 の `GroupMessages_NameBothCausesForBaseVersion_AndAllThreeOutcomesForUndetermined`（名前は変えていない）の assert を、3 つの可能性の語（`may load the base version`、`the overlay version (including Full fallback)`、`or fail when requested`）と、断定の文 `roots in the base load the base version` が無い事を見る形にした。
+    - 分類・enum の値・`GroupOf`・他の文と振る舞いは変えていない。新しい test は無い。
+  - T0: `pwsh tools/contract-audit.ps1`（errors 0、warnings 0、検査 1〜9）と `pwsh tools/docs-audit.ps1`（違反なし。警告 6 件は既存の HANDOFF の検査 3）を `bbf8e36b` で流した。
+  - T1: 上と同じコマンド（§5 の差し戻し中の起点 filter、`-WithGraphics` なし、見張りは `Start-Process` で切り離して起動）を `bbf8e36b` で 1 回。step `status=passed`・`exitCode=0`・`failure` 空、Unity は自然終了（`forcedStop` 偽、`watchExit` 0）、compile error 0、XML total 131 / passed 131 / failed 0 / skipped 0 / inconclusive 0。所要は約 1 分。
+  - 未実行事項: 発見 C（この修正差分だけ）、判定 C、全回帰ゲート（どれも Phase C の担当）。
 
 ## 7. Phase C
 
