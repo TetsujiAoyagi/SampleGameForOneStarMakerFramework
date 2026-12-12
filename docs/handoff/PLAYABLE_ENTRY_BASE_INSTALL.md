@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `発見 C（JC-1 の修正差分の確認）`（判定 C の NO-GO（`8212a9e4`、JC-1 と Y14）の差し戻しで、B が JC-1 を test の側で直し implementation head を `5d2cff2f` に固定した。§6 の「JC-1 の修正」。Y14 は次の判定 C で取り直す）
+- status: `発見 C`（JC-1 の修正差分を確かめ、未解決の阻害の指摘なし。§7 の「発見 C（3 回目）」。次は判定 C（`5d2cff2f` で取り直し。Y14 を含む））
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
 - implementation head commit: `5d2cff2f`
@@ -18,12 +18,12 @@
 - evidence bundle の取得案内・状態: 判定 C の evidence bundle 1 は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-2/s43d2-judge-run-evidence-guide.md`（実行担当の worktree に置いた。進行役が main checkout へ写す）
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（JC-1 の修正差分の確認。B の session と別。指摘した担当でなくてよい）。読むのは修正差分 `git diff 8212a9e4 5d2cff2f -- unity/`（`MainThreadInstallTrackerTests.cs` だけ）と §6 の「JC-1 の修正」。阻害の指摘が無ければ判定 C へ渡し、判定 C は `flow.md` の「限定 run と patch の run の再利用」の点検と、§7 の「次の判定 C への入力」と §6 の「JC-1 の修正」の「次の判定 C への入力」のとおりに取り直す範囲を決める（Y14 の取り直しを含む）。動作確認は無い（変えたのは EditMode の test 1 file で、操作・実行時の条件に届かない）。push と PR の状態ブロックの更新は進行役が行う。
-  - 読む範囲: 既定（SKILL.md の表の Phase C の行）。§6 は「JC-1 の修正」、§7 は「判定 C（判断担当）」を必ず読む。
+  - 次の Phase・役割: 判定 C（GO 候補 head は上の implementation head）。前の判定 C の証拠（evidence bundle 1、head `8212a9e4`）から、`flow.md` の「限定 run と patch の run の再利用」の点検で再利用と取り直しを決め、その表で記録する。§7 の「判定 C（判断担当）」の「次の判定 C への入力」と §6 の「JC-1 の修正」の「次の判定 C への入力」が入力（限定 run は `D` が空でないので取り直し、P16 は取り直し、P17 は点検 2、他の patch は点検 1〜4、P11 は `jc/P11-named/` を元の run とする、driver は Y14 を取り直し、他の case は届かなければ再利用）。GO の後、全回帰ゲートを最終の head で 1 回流す（§5 の revision 3 の実行条件、`-WithGraphics` 付き）。push と PR の状態ブロックの更新は進行役が行う。
+  - 読む範囲: 既定（SKILL.md の表の Phase C の行）。§7 は「判定 C（判断担当）」と「発見 C（3 回目）」を必ず読む。
   - implementation base / head: 上の欄が正。
-  - Phase A snapshot: 不要。Phase B result snapshot: 未生成（commit で固定）。evidence bundle: 上の欄の取得案内（判定 C の evidence bundle 1、`evidence stage`、task `s4-3d-2-jc`）。
-  - 必要な権限: T1 の Unity（sandbox 外の承認済み経路）。判定 C の証拠を読むなら Artifact Storage の通常操作（fetch）。資格情報の操作は要らない。
-  - 停止規則: §4 の Phase A へ差し戻す条件と §2 の停止規則。発見 C は修正差分だけを読み、GO を判定しない。製品の code・AC の文言・§5 の patch の言明は変わっていない。
+  - Phase A snapshot: 不要。Phase B result snapshot: 未生成（commit で固定）。evidence bundle: 上の欄の取得案内（判定 C の evidence bundle 1、task `s4-3d-2-jc`）。取り直した証拠は新しい bundle にし、再利用した run は元の bundle のまま参照する。
+  - 必要な権限: Unity（sandbox 外の承認済み経路）、Player の build と `tools/s42-player-overlay.ps1` の実機の実行（Y14 の取り直し）、Artifact Storage の通常操作。資格情報の操作は要らない。実装の session は判定を担当しない。
+  - 停止規則: §2 の停止規則。判定で阻害する失敗が出れば §7 に生の観測と違反根拠を書いて B へ戻す。凍結条件の意味・合否を変える判断が要る時は Phase A へ戻す。
   - 引き渡さないもの: なし（`risk: normal` で C' を省く）。
 
 ## 1. 目的と対象外
@@ -518,6 +518,13 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 - patch: JC-1 の修正が `MainThreadInstallTrackerTests.cs` だけなら、P16 は名指しの test が変わるので取り直し（新しい名指しの test なら新規）。P17 は同じ file の既存の method・helper が変われば取り直し（点検 2）。それ以外の patch は点検 1〜4 を当てる（P11 は上の読みで `jc/P11-named/` を元の run とする）。
 - driver: Y14 を取り直す（受容しなかったため。shader の compile の out of memory が環境の一時の要因なら、取り直しで `Passed` になりうる）。Y14 は Y の Player と X の build に依るので、`-Only` で要る前段を含めるかは次の判定 C の実行担当が driver で決める。他の case は、修正が driver の入力（E2E の test・driver・製品）に届かなければ再利用できる。
 - 全回帰ゲート: 未実施（GO の後、最終の head で 1 回。§5 の revision 3 の実行条件）。
+
+### 発見 C（3 回目、JC-1 の修正差分の確認、implementation head `5d2cff2f`）
+
+- 入力: 引き継いだ commit `65dbfcfa`。読んだのは修正差分 `git diff 8212a9e4 5d2cff2f -- unity/`（`MainThreadInstallTrackerTests.cs` だけ）、§6 の「JC-1 の修正」、§7 の「判定 C（判断担当）」。開始の照合（HEAD・dirty・`5d2cff2f` が HEAD の祖先で差分が HANDOFF だけ・PR #273 の状態ブロック）は一致。`8212a9e4..5d2cff2f` の `docs` を除く差分はこの 1 file だけで、製品の code・AC の文言・§5 の patch の言明・test の名前は変わっていない。担当とモデル: Anthropic の Claude（1・2 回目の発見 C と同じ担当。B・判定 C とは別の session）。Unity は流していない（B の T1 と P16 を当てた run の記録を読んだ）。
+- JC-1: **修正の形は指摘に応えている（P16 の赤の証拠は次の判定 C が取る）。** 名指しの test は 3 段になった。(2) は token を持つ製品の呼び手 `VerifyPlaySequence.RunAsync` に、token の取消の後も後片付けが終わるまで終わらない install の段を渡し、取消の時点で `baseline + 1`、後片付けの後に `Cancelled` と `baseline` を見る。判定 C の P16 の patch（`Track` に token を足し、`RunAsync` がそれを渡す）はここで「取消の時点では減らさない」が赤になる（B の P16 の run の記録と合う）。(3) は reflection で、数え手のどの member も `CancellationToken`・`CancellationTokenSource`（型引数・要素型の中も含む）を引数・field に持たず、private でない member が `Count`・`get_Count`・`IsBusy`・`Track`・``Track`1`` だけであることを縛る。これは凍結した D-9（数え手は「操作の Task を受け取り…終わった時に 1 回だけ減らす口だけを持つ」）と同じ形で、条件を足していない。口を変えずに Delivery の窓の側で `_cts` の取消で終わる包みを `Track` に渡す形は、P16 の言明（数え手の誤り）の外で、AC9・AC10 の構造の検索（`Prepare`・`ReceivePublished` は本体を数え手に渡す）が見る。
+- 修正差分の新しい阻害の指摘: なし。待ちは `TaskCompletionSource` と token の登録への反応だけで、`Task.Delay`・`Thread.Sleep`・`[Timeout]` は無い。`#nullable enable` は残る。(2) の同期の読み（`RunAsync` の直後に install の段に居る、`SetResult` の直後に終わっている）は、同期 context を外した区間の中で `ConfigureAwait(false)` の継続が inline で走ることに依り、B の T1（3 件 `Passed`）と合う。(2) の finally は assert で落ちても操作を終わらせ、数を残さない。足した helper・入れ子の段は名指しの P16 の test だけが使い、P17 の名指しの test の method と既存の helper（`WhenCancelled`）は変わっていない（点検 2 の読みは次の判定 C が当てる）。
+- 結論: 現在の問いを阻害する未解決の指摘は無い。判定 C へ渡す。取り直しの範囲は次の判定 C が `flow.md` の「限定 run と patch の run の再利用」の点検で決める（§7 の「次の判定 C への入力」と §6 の「JC-1 の修正」の同じ欄。Y14 の取り直しを含む）。全回帰ゲート: 未実施（§5 の revision 3 の実行条件）。
 
 ## 8. Phase C'
 
