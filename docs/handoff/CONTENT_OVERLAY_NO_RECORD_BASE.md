@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`
-- status: `A`（revision 2 の A3 統合案。owner の凍結待ち。revision 1 は判定 C の GO と全回帰ゲートの通過まで進んだが、外部実装レビューの P1 で凍結条件 I4・AC10 (d) の誤りが分かり、Phase A へ戻した。§5.1）
+- status: `B`（revision 2 を凍結。Phase B（修正差分）待ち。revision 1 は判定 C の GO と全回帰ゲートの通過まで進んだが、外部実装レビューの P1 で凍結条件 I4・AC10 (d) の誤りが分かり、Phase A へ戻した。§5.1）
 - branch: `claude/s4-3d-3-no-record-base-plan`（PR の base は `develop`）
 - implementation base commit: `26f112ef`（`develop` の head、2026-12-12。本書の code の読みは全てこの base。revision 2 の読みは revision 1 の implementation head `90ceaced` の code）
 - implementation head commit: `未固定`（revision 2 の Phase B が修正差分を commit して固定する。revision 1 の implementation head は `90ceaced43d4fa26fc5551beb26784fd1f1f2722` で、§6・§7 の記録はその head の物）
-- A3 凍結記録: revision 1 は owner（root）が 2026-12-12 に凍結した。根拠: 外部計画レビュー 2 巡目（PR #284 のコメント、修正差分 `43ef1731..16c8fdac`）が阻害なし・凍結可とし、owner が同日にこの session で「凍結しよ」と指示した。2 巡目の非阻害の文書整合の指摘 4 点（§5.1）は凍結版に反映した。revision 2: `未凍結`（2026-12-13 の A3 統合案。変えた凍結条件は §5.1 の「revision 2」。凍結されたら次担当は Phase B（修正差分））
+- A3 凍結記録: revision 1 は owner（root）が 2026-12-12 に凍結した。根拠: 外部計画レビュー 2 巡目（PR #284 のコメント、修正差分 `43ef1731..16c8fdac`）が阻害なし・凍結可とし、owner が同日にこの session で「凍結しよ」と指示した。2 巡目の非阻害の文書整合の指摘 4 点（§5.1）は凍結版に反映した。revision 2 は owner（root）が 2026-12-13 に凍結した。根拠: 外部実装レビュー（PR #284、読んだ head `90ceaced`）の P1 を反映した A3 統合案（commit `7f0dec1f`、変えた凍結条件は §5.1 の「revision 2」）を、owner が同日にこの session で「凍結しよ」と指示した。次担当は Phase B（修正差分）
 - risk: `normal`（public の enum に値を足さない。public の型・member を足さず、既存の member の値の意味を §2 の範囲で広げるだけ。§2「本文へ転記した実装制約」の 1。revision 2 も private の分類の確定の順と文だけで、この判断を変えない）
 - owner: root（依頼者）
 - created: 2026-12-12
@@ -20,13 +20,13 @@
 - evidence bundle の取得案内・状態: 以下は revision 1 の head の証拠で、revision 2 の最終 head へは再利用しない（§5「revision 2 の再検証」）。判定 C の evidence bundle 1（head `6eeece02` の限定 run と P1〜P11 の run、task `s4-3d-3`）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-3/s43d3-judge-evidence-guide.md`（main checkout の置き場）。判定 C の判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施。全回帰ゲートの Evidence（head `4d60106a` の run、判定 C の bundle とは別）も ローカル固定済み（未昇格）で、取得案内は同じ置き場の `s4-3d-3/s43d3-full-regression-gate-evidence-guide.md`。判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施
 - C' blind bundle の取得案内・状態: 該当なし（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: owner の revision 2 の凍結 → Phase B（修正差分）。revision 1 の implementation head `90ceaced` に外部実装レビュー（PR #284、2026-12-12T16:34:02Z、読んだ head `90ceaced`）が P1 を出し、凍結した I4・AC10 (d) が誤った断定を正解として固定していた事を主担当が code で確かめた（§5.1）。凍結条件の変更なので Phase A の revision 2 にした。
+  - 次の Phase・役割: Phase B（修正差分）。revision 2 は凍結済み。revision 1 の implementation head `90ceaced` に外部実装レビュー（PR #284、2026-12-12T16:34:02Z、読んだ head `90ceaced`）が P1 を出し、凍結した I4・AC10 (d) が誤った断定を正解として固定していた事を主担当が code で確かめた（§5.1）。凍結条件の変更なので Phase A の revision 2 にした。
   - 次の作業（凍結の後の B）: `90ceaced` の code の上に、§2 の revision 2 で変えた条件（§2 の問い、I1・I4・E2・E4 (ii)・制約 1・3・4・5・AC5 (a) の除外の列挙・AC8・AC10 (d)(e)(f)。問いと AC5 (a) は文書だけの変更）だけを満たす修正差分を入れる。順序は §4 の「revision 2 の順序」。新しい test の名前と、名前を変えた test を §6 の末尾の「revision 2 の実装結果」に足す（§6 の revision 1 の記録は書き換えない）。出口で起点 filter の T1 を流す。差し戻し条件は §4 のまま。その後の工程と取り直しの範囲は §5 の「revision 2 の再検証」。
   - 読む範囲: 既定（§0〜§5）。§5.1 の「revision 2」と §6 の revision 1 の実装結果も読む（変える所と変えない所の確認）。
   - 必要な権限: Unity の EditMode の限定 run（T1）。
   - 停止規則: B は修正差分を commit し、§0 の implementation head 欄と票を発見 C（修正差分）へ向けて止まる。差し戻し条件（§4）に当たれば Phase A へ戻して止まる。
   - 引き渡さないもの: なし（`risk: normal` で C' は省く）。
-  - 夜間の進行（2026-12-12〜13、owner が寝ている間）: owner は答えられない。各担当は確認を求めず、各 Phase の停止規則で止まる。担当は他の担当を起こさない（起こすのは進行役）。push、PR の状態ブロック、外部実装レビューへの回答と依頼文は進行役が行う。revision 2 の凍結は owner が起きてからで、それまで B は始めない。
+  - 夜間の進行（2026-12-12〜13、owner が寝ている間）: owner は答えられない。各担当は確認を求めず、各 Phase の停止規則で止まる。担当は他の担当を起こさない（起こすのは進行役）。push、PR の状態ブロック、外部実装レビューへの回答と依頼文は進行役が行う。工程は B（修正差分）→ 発見 C（修正差分）→ 判定 C（実行担当と判断担当を別の session）まで。owner は全回帰ゲートの前に外部実装レビューをもう一度頼むと決めた（2026-12-13）ので、判定 C の GO の後、進行役が依頼文を置いて owner に知らせ、所見が届いて未解決の阻害の指摘が無くなるまで全回帰ゲートを流さない（flow.md「全回帰ゲート」の外部実装レビューの条件）。
 
 ## 1. 目的と対象外
 
