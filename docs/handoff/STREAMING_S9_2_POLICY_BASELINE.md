@@ -295,6 +295,8 @@ revision 2 の B 限定 run では通常 filter で Unity が測定 fixture の 
 
 ## 8. Phase C'
 
+- 証拠の監査（2026-12-13、未完了）: 対象は implementation base `7e674e6e` / head `4848c534`。blind 入力の取得案内は、同一 PC の `handoff-guides/s-9-2/blind-audit-20261213.md`。中身は、凍結計画の抜粋、例外承認の抜粋、完全 diff、T0、Phase B の限定 run、判定時の raw run と照合 script（出力と判定の結論は除外）。進行役が stage し、別 process の fetch で期待 hash と全 43 entry の一致を確かめた。受取側の確認はまだ。独立レビュー（検証の前）は、2026-12-06 に旧 head で行った実装修正差分の再レビューの記録のまま。
+
 
 ## 9. Phase D
 
