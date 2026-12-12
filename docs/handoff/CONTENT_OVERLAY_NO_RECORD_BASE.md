@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`
-- status: `B`（revision 2 を凍結。Phase B（修正差分）待ち。revision 1 は判定 C の GO と全回帰ゲートの通過まで進んだが、外部実装レビューの P1 で凍結条件 I4・AC10 (d) の誤りが分かり、Phase A へ戻した。§5.1）
+- status: `C`（revision 2 の Phase B（修正差分）完了。発見 C（修正差分）待ち。revision 1 は判定 C の GO と全回帰ゲートの通過まで進んだが、外部実装レビューの P1 で凍結条件 I4・AC10 (d) の誤りが分かり、Phase A へ戻した。§5.1）
 - branch: `claude/s4-3d-3-no-record-base-plan`（PR の base は `develop`）
 - implementation base commit: `26f112ef`（`develop` の head、2026-12-12。本書の code の読みは全てこの base。revision 2 の読みは revision 1 の implementation head `90ceaced` の code）
-- implementation head commit: `未固定`（revision 2 の Phase B が修正差分を commit して固定する。revision 1 の implementation head は `90ceaced43d4fa26fc5551beb26784fd1f1f2722` で、§6・§7 の記録はその head の物）
+- implementation head commit: `c7f9a9c4471ea8bc605facbbade1e7dae67a7590`
 - A3 凍結記録: revision 1 は owner（root）が 2026-12-12 に凍結した。根拠: 外部計画レビュー 2 巡目（PR #284 のコメント、修正差分 `43ef1731..16c8fdac`）が阻害なし・凍結可とし、owner が同日にこの session で「凍結しよ」と指示した。2 巡目の非阻害の文書整合の指摘 4 点（§5.1）は凍結版に反映した。revision 2 は owner（root）が 2026-12-13 に凍結した。根拠: 外部実装レビュー（PR #284、読んだ head `90ceaced`）の P1 を反映した A3 統合案（commit `7f0dec1f`、変えた凍結条件は §5.1 の「revision 2」）を、owner が同日にこの session で「凍結しよ」と指示した。次担当は Phase B（修正差分）
 - risk: `normal`（public の enum に値を足さない。public の型・member を足さず、既存の member の値の意味を §2 の範囲で広げるだけ。§2「本文へ転記した実装制約」の 1。revision 2 も private の分類の確定の順と文だけで、この判断を変えない）
 - owner: root（依頼者）
@@ -20,11 +20,11 @@
 - evidence bundle の取得案内・状態: 以下は revision 1 の head の証拠で、revision 2 の最終 head へは再利用しない（§5「revision 2 の再検証」）。判定 C の evidence bundle 1（head `6eeece02` の限定 run と P1〜P11 の run、task `s4-3d-3`）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-3/s43d3-judge-evidence-guide.md`（main checkout の置き場）。判定 C の判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施。全回帰ゲートの Evidence（head `4d60106a` の run、判定 C の bundle とは別）も ローカル固定済み（未昇格）で、取得案内は同じ置き場の `s4-3d-3/s43d3-full-regression-gate-evidence-guide.md`。判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施
 - C' blind bundle の取得案内・状態: 該当なし（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（修正差分）。revision 2 は凍結済み。revision 1 の implementation head `90ceaced` に外部実装レビュー（PR #284、2026-12-12T16:34:02Z、読んだ head `90ceaced`）が P1 を出し、凍結した I4・AC10 (d) が誤った断定を正解として固定していた事を主担当が code で確かめた（§5.1）。凍結条件の変更なので Phase A の revision 2 にした。
-  - 次の作業（凍結の後の B）: `90ceaced` の code の上に、§2 の revision 2 で変えた条件（§2 の問い、I1・I4・E2・E4 (ii)・制約 1・3・4・5・AC5 (a) の除外の列挙・AC8・AC10 (d)(e)(f)。問いと AC5 (a) は文書だけの変更）だけを満たす修正差分を入れる。順序は §4 の「revision 2 の順序」。新しい test の名前と、名前を変えた test を §6 の末尾の「revision 2 の実装結果」に足す（§6 の revision 1 の記録は書き換えない）。出口で起点 filter の T1 を流す。差し戻し条件は §4 のまま。その後の工程と取り直しの範囲は §5 の「revision 2 の再検証」。
-  - 読む範囲: 既定（§0〜§5）。§5.1 の「revision 2」と §6 の revision 1 の実装結果も読む（変える所と変えない所の確認）。
-  - 必要な権限: Unity の EditMode の限定 run（T1）。
-  - 停止規則: B は修正差分を commit し、§0 の implementation head 欄と票を発見 C（修正差分）へ向けて止まる。差し戻し条件（§4）に当たれば Phase A へ戻して止まる。
+  - 次の Phase・役割: 発見 C（修正差分）。revision 2 の Phase B が `90ceaced` の上に修正差分を 1 commit で入れた（§6 の「revision 2 の実装結果」）。revision 1 の implementation head は `90ceaced43d4fa26fc5551beb26784fd1f1f2722` で、§6 の revision 1 の記録と §7 はその head の物。`risk: normal` なので独立レビューは省く。動作確認は対象なし（§5）。
+  - 次の作業: 修正差分 `90ceaced..c7f9a9c4` だけを（`flow.md` の工程の「差し戻しの後は修正差分だけ」）、§2 の revision 2 で変えた条件（§2 の問い、I1・I4・E2・E4 (ii)・制約 1・3・4・5・AC5 (a) の除外の列挙・AC8・AC10 (d)(e)(f)）と §3 の責務マップに照らして読み、P12〜P18 の言明の読みも見て、§7 に「発見 C（修正差分）」を足して記録 commit を切る（§7 の revision 1 の記録は書き換えない）。阻害の指摘があれば票を Phase B に向け、無ければ判定 C（実行担当と判断担当を別の session。取り直しの範囲は §5 の「revision 2 の再検証」）に向ける。
+  - 読む範囲: 既定（§0〜§8）。§5.1 の「revision 2」と §6 の「revision 2 の実装結果」を必ず読む。
+  - 必要な権限: 読むだけ（Unity は要らない。T1 を流し直すなら §5 の起点 filter の EditMode の限定 run）。push はしない（進行役が行う）。
+  - 停止規則: 違反根拠を伴う阻害の指摘は B へ差し戻す。凍結条件の変更が要る指摘は Phase A へ返す。
   - 引き渡さないもの: なし（`risk: normal` で C' は省く）。
   - 夜間の進行（2026-12-12〜13、owner が寝ている間）: owner は答えられない。各担当は確認を求めず、各 Phase の停止規則で止まる。担当は他の担当を起こさない（起こすのは進行役）。push、PR の状態ブロック、外部実装レビューへの回答と依頼文は進行役が行う。工程は B（修正差分）→ 発見 C（修正差分）→ 判定 C（実行担当と判断担当を別の session）まで。owner は全回帰ゲートの前に外部実装レビューをもう一度頼むと決めた（2026-12-13）ので、判定 C の GO の後、進行役が依頼文を置いて owner に知らせ、所見が届いて未解決の阻害の指摘が無くなるまで全回帰ゲートを流さない（flow.md「全回帰ゲート」の外部実装レビューの条件）。
 
@@ -289,6 +289,31 @@
 - Editor のコンパイル確認: T1 の run の compile error 0 で代える（Editor は開いていない）。
 - 動作確認: `対象なし`（§5 の操作・実行時・目視の検証経路が無い。Console の文は AC8 の単体 test で閉じる）。
 - 未実行事項: 判定必須テストの判定 C の限定 run、誤った実装の patch の run（P1〜P11）、全回帰ゲート（どれも Phase C の担当）。
+
+### revision 2 の実装結果（2026-12-13）
+
+- 担当: Claude Code の subagent（進行役の session から起動した新しい文脈）。開始時に引き継ぐ commit `20b0d60a` と HEAD が一致し、作業ツリーが clean で、§0 の凍結記録（revision 2、owner が 2026-12-13 に凍結）と票の次担当 B（修正差分）を照合した。`90ceaced..20b0d60a` の差分は本書だけだった。
+- 実装 commit: `c7f9a9c4`（§0 の implementation head）。修正差分 `90ceaced..c7f9a9c4` は §3 の「revision 2 で変える file」の 5 file だけ（`OverlayPlanWorld.cs`・`ContentUnitOverlayPlannerTests.cs` は変えていない）。
+  - `ContentOverlayPlanner.cs`: `Classify` の loop では、記録の無い base の一覧で `Absent` の欠けた root に印（unbuildable の中の位置）だけを付け、理由は `Reason(record.State, …)` で入れる。loop の後、上書きに入る root の集合が決まってから、印の付いた root を上書きの root と突き合わせ、どれにも当たらない root だけを理由 `NotInBase` に置き換える（制約 4。答えは `LocalRoots` の順に依らず、上書きに当たる root の理由は記録の状態による理由のまま）。突き合わせの規則は `MatchBaseList` の本体を `Match`（(logical key、kind、表現) の組の列と root）に移して、一覧と上書きの root の両方に使う（制約 3。kind は欠けた root の kind が分かる時だけ比べ、表現は両側を `EffectiveRepresentation` に通し、完全一致と、欠けた root の実効の表現が `Full` でない時の `Full` への fallback）。上書きに入れるかの判断（`notInBase`・`affected`）、分類の順、記録が「あり」の分岐は変えていない。
+  - `ContentOverlayPlan.cs`: 理由 `NotInBase` の doc comment に「今回の上書きに入る root のどれにも」を足した（制約 1）。public の型・member・引数・enum の値は足していない。
+  - `PlayEntryOverlay.cs`: `GroupMessage(Undetermined)` を「base にある root は base の版で載り、上書きの `Full` へ fallback する root は上書きの版で載り、それ以外の root は要求で失敗する」に直し、`PlayEntryUnbuildableGroup.Undetermined` の doc comment に上書きの版で載る root を足した（E4 (ii)、制約 5）。`FailsOnRequest`・`LoadsFromBase` の文と `GroupOf` は変えていない。
+- 新しい事実の分類: なし（差し戻し条件に当たる事実も、B 適応の事実も無かった）。
+- test（`ContentOverlayPlannerTests` は `OneStarMaker.Tests.Editor.Build.`、AC8 は `SampleGame.Tests.Editor.Build.PlayEntryOverlayTests.`）:
+
+  | AC | test | case | 変更 |
+  |---|---|---|---|
+  | AC10 (b)(c)(d) | `ContentOverlayPlannerTests.Plan_WithoutRecord_AbsentRoot_IsNotInBaseOnlyWithoutAFullFallbackEntry` | 4 | 名前は変えていない。(d)（索引に A の entry が無い 2 case）で A/Full の root の file も消し（A/Full は宣言にあるが上書きに入らない）、全 case で「上書きに A の root が無い」を assert に足した |
+  | AC10 (e) | `ContentOverlayPlannerTests.Plan_WithoutRecord_AbsentRootThatFallsBackToAFullInTheOverlay_KeepsTheRecordReason`（W の表現 `Whitebox`・`Blockout` × (b) 依存だけが欠ける・(c) root の file が無い、記録の版 0 の 4 case と、W=`Whitebox` の (b) の記録の版 2・壊れた記録の 2 case） | 6 | 新規 |
+  | AC10 (f) | `ContentOverlayPlannerTests.Plan_WithoutRecord_AbsentRoot_IsNotInBase_WhenTheOverlayHasNoFullOfItsKind`（(f1) `False`: 上書きの A は A/Blockout だけ、(f2) `True`: 上書きの A は kind の違う A/Object/Full だけ） | 2 | 新規 |
+  | AC8 | `PlayEntryOverlayTests.GroupMessages_NameBothCausesForBaseVersion_AndAllThreeOutcomesForUndetermined`（旧名 `GroupMessages_NameBothCausesForBaseVersion_AndBothOutcomesForUndetermined`） | 1 | 名前と assert を直した（`Undetermined` の 3 つの結果の語を見る） |
+
+  - 他の test は名前も assert も変えていない。AC10 (e)(f) の fixture は test の中の helper `BaseWithoutAnyAEntry`（索引から A の entry を全て落とす）で組み、`OverlayPlanWorld` は変えていない。
+- T0: `pwsh tools/contract-audit.ps1`（errors 0、warnings 0、検査 1〜9）と `pwsh tools/docs-audit.ps1`（違反なし。警告 6 件は既存の HANDOFF の検査 3）を、実装 commit と同じ内容の作業 tree で流した。offline の .NET テストは CI が push の時に流す（変えた file は `tools/` の外の Unity の C# だけ）。
+- T1: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter '<§5 の差し戻し中の起点 -Filter>' -OutputRoot <空の directory>`（`-WithGraphics` なし。見張りは `Start-Process` で切り離して起動）を implementation head `c7f9a9c4` で 1 回。step `status=passed`・`exitCode=0`・`failure` 空、Unity は自然終了（見張りの `forcedStop` 偽、`watchExit` 0）、compile error 0、XML total 131 / passed 131 / failed 0 / skipped 0 / inconclusive 0。上の表の test は全て XML にあって `Passed`。所要は約 1 分。
+  - この前に、commit 前の作業 tree（commit と同じ内容）で同じ filter を 1 回流した（131 / 131 Passed、step passed・exit 0、自然終了、約 2.5 分。import と compile を含む）。Unity の run は計 2 回。revision 1 の T1（123 件）からの増分 8 件は AC10 (e) の 6 case と (f) の 2 case。
+- Editor のコンパイル確認: T1 の run の compile error 0 で代える（Editor は開いていない）。
+- 動作確認: `対象なし`（§5）。
+- 未実行事項: 発見 C（修正差分）、判定 C の限定 run と誤った実装の patch の run（P1〜P11 の取り直しと P12〜P18 の新規）、全回帰ゲート（どれも Phase C の担当）。
 
 ## 7. Phase C
 
