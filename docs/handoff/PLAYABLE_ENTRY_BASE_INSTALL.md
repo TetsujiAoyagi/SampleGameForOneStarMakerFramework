@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `判定 C`（実行担当が限定 run・patch P1〜P17・driver の全 case と、進行役の追加の指示の base の X1 を取り、生の観測を §7 に書いた。判定は未了で、次は判定 C の判断担当）
+- status: `Phase B（判定 C の NO-GO による差し戻し）`（判定 C の判断担当が `8212a9e4` を NO-GO と決めた。阻害は JC-1（P16 の名指しの test が赤にならない。AC10）。Y14 は受容せず取り直す。§7 の「判定 C（判断担当）」）
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
 - implementation head commit: `8212a9e4`
@@ -18,12 +18,12 @@
 - evidence bundle の取得案内・状態: 判定 C の evidence bundle 1 は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-2/s43d2-judge-run-evidence-guide.md`（実行担当の worktree に置いた。進行役が main checkout へ写す）
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の判断担当（実行担当とは別の session）。GO 候補 head は implementation head（上の欄）。§7 の「判定 C（実行担当）」の生の観測と evidence bundle 1 を、§2.2 の判定定義・R の表・§5 の判定必須テストと patch の表で読み、GO / NO-GO を決めて §7 に書く。実行担当は判定・受容の判断をしていない。判断に要る読み: X1・X-BuildSmoke の step の `failed`（CS8773 × 57。base でも同じ signature）と Y14 の `Failed`（shader の compile の out of memory）の既知の失敗の受容の可否、P11（凍結した class filter の run が XML を作らずに止まった。名指しの test 1 件の追加の run は凍結の外）、P16（名指しの test が `Passed`）。GO なら、全回帰ゲートを最終の head で 1 回流す（§5 の実行条件。検証の側の実行担当）。push と PR の状態ブロックの更新は進行役が行う。
-  - 読む範囲: 既定（SKILL.md の表の Phase C の行）。§7 は「判定 C（実行担当）」を必ず読む。
+  - 次の Phase・役割: Phase B（判定 C の NO-GO の差し戻し。B・動作確認・発見 C・判定 C の担当と別の session）。§7 の「判定 C（判断担当）」の JC-1 を直す。直した後は、修正差分を発見 C が確かめ（指摘した担当でなくてよいが、修正差分だけを読む）、判定 C は `flow.md` の「限定 run と patch の run の再利用」の点検と、§7 の「次の判定 C への入力」のとおりに取り直す範囲を決める。修正が §3 の file の外・AC10 の文言の変更を要するなら、B は決めずに Phase A へ戻す（新しい事実の分類）。push と PR の状態ブロックの更新は進行役が行う。
+  - 読む範囲: 既定（SKILL.md の表の Phase B の行、差し戻しなので §6〜§8 も）。§7 は「判定 C（判断担当）」を必ず読む。
   - implementation base / head: 上の欄が正。
   - Phase A snapshot: 不要。Phase B result snapshot: 未生成（commit で固定）。evidence bundle: 上の欄の取得案内（判定 C の evidence bundle 1、`evidence stage`、task `s4-3d-2-jc`）。
-  - 必要な権限: Artifact Storage の通常操作（fetch）。判断に追加の実行が要れば Unity（sandbox 外の承認済み経路）。資格情報の操作は要らない。
-  - 停止規則: §2 の停止規則。阻害する失敗は §7 に違反根拠を書いて B へ戻す。凍結条件の意味・合否を変える判断が要る時は Phase A へ戻す。
+  - 必要な権限: T1 の Unity（sandbox 外の承認済み経路）。判定 C の証拠を読むなら Artifact Storage の通常操作（fetch）。資格情報の操作は要らない。
+  - 停止規則: §4 の Phase A へ差し戻す条件と §2 の停止規則。製品の code・AC の文言・§5 の patch の言明は変えない（JC-1 は test の側の欠陥）。
   - 引き渡さないもの: なし（`risk: normal` で C' を省く）。
 
 ## 1. 目的と対象外
@@ -466,6 +466,47 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 - 未実行: なし（限定 run・patch 17 本・driver の全 case を取った。P11 の凍結した class filter の run は XML が無い）。
 - 判断していないもの: GO / NO-GO、X1・X-BuildSmoke・Y14 の失敗の受容、P11・P16 の読み、R の表の S4-2 の AC の照合（判断担当が record と log で読む）。
 - 全回帰ゲート: 未実施（判定 C の GO の後、最終の head で 1 回）。
+
+### 判定 C（判断担当、implementation head `8212a9e4`）
+
+- 種別: 判定 C の判断担当。入力: 引き継いだ commit `4a771233`（worktree `osm-d2k`、detached）。開始の照合: HEAD は `4a771233`、clean、§0 の implementation head `8212a9e4` は HEAD の祖先で、`8212a9e4..4a771233` の差分は HANDOFF だけ（引継ぎ票の手順）。evidence bundle 1 を `artifacts fetch` で取った（status passed、期待 packageSha256 と一致。最初の fetch はこの worktree に Artifacts の 3 project の Release build が無く `unconfirmed` で、README の「理由を返さない失敗の原因」の 1 行目のとおり build してから取り直した。git の差分は出ない）。Unity は流していない（判断に追加の実行は要らなかった）。
+- 担当とモデル: Anthropic の Claude（B・動作確認・発見 C・判定 C の実行担当と別の session）。subagent は使っていない。
+- **判定: NO-GO。** §2.2 の判定定義「誤った実装の patch の全てで名指しの test が赤」を P16 が満たさない（JC-1）。加えて Y14 は失敗を受容せず、AC8 の Y14 の行は今の証拠では満たせない（下の「既知の失敗の受容」）。
+
+**読みの結果（AC ごと）**
+
+| AC | 読み | 根拠（bundle の中の path） |
+|---|---|---|
+| AC1〜AC6 | 満たす | 限定 run の 96 件 `Passed`、§5 の 28 件が全て在って `Passed`（`jc/limited-required.txt`）。patch P1〜P10・P12〜P15 の名指しの test が全て `Failed`（`jc/patches-named.txt`）。P11 は下の読みで赤 |
+| AC7 | 満たす | Y01 の record: `outcome=LaunchedWithoutOverlay`・`baseInstall=Installed`・`startup=Observed`、Player の exit 0・`closeMessageSent=true`。`cacheBefore=absent`、`cacheAfter` の manifest の SHA-256 `30d95af0…5350` は test が transport の bytes から計算した値と、実行担当が `sha256sum` で計算した値（`jc/y01-transport-json-sha256.txt`）の両方と一致。`playersUnchanged`・`transportUnchanged` が True。Player の log に `from=installed` と初回 Scene `Title`。Y03 の `baseInstall` は空 |
+| AC8 | **満たさない（Y14 の証拠不足）** | Y14 以外の case は XML が `Passed` で、record の欄は R の表の S4-2 の AC と合う（Y03 の `ac10.*` が True、Y11 の map の token と `UICommon: source=content`、Y12 の `PlayerInputDiffers`、Y16・Y17 の `LaunchedWithoutOverlay` と警告など。`jc/s42-jc-1-summary.txt`）。Y04 の `timeout=true`・`timeoutPhase=home` は除外の「スタート」の押下の段。X1・X-BuildSmoke の step の `failed` は下のとおり受容した。Y14 は受容しない |
+| AC9 | 満たす | `diff-name-status.txt` の file は全て §3 の file（発見 C の構造適合と同じ）。contract-audit・docs-audit・`ScenarioDriver.Tests.ps1` は exit 0 |
+| AC10 | **満たさない（JC-1）** | 数え手の 3 件と `TrackedUnfinishedInstall_...` は限定 run で `Passed`。P17 は赤。P16 は名指しの test が `Passed` |
+
+**現在の問いを阻害する指摘**
+
+| ID | 違反する条件 | 一次証拠と順序 | 修正先 |
+|---|---|---|---|
+| JC-1 | §2.2 の判定定義（patch の全てで名指しの test が赤）、AC10（「その Task に紐づく token を取り消しても（窓を閉じた時の `Cancel` に当たる）Task が終わるまで 1 のまま」を製品の口で確かめる）、§5 の P16 の行 | `jc/P16/` の XML は `MainThreadInstallTrackerTests` の 3 件が全て `Passed`（failed 0）。P16 の patch（`jc/patches/src/P16.patch`。`src` と run に当てた物は同じ bytes）は、`Track` に省略できる `CancellationToken` を足してその取消でも 1 回減らし、token を持つ製品の呼び手 `VerifyPlaySequence.RunAsync` がそれを渡す。言明「数え手が取消の時点で数を減らす（token の取消に紐づける）」をそのまま入れた形で、B も §6 で「P16 の patch は、製品の口に取消を結び付ける形（例: `Track` に token を足して取消で減らす）で書ける」と予告した形である。名指しの test `UnfinishedOperation_StaysCounted_AfterItsTokenIsCancelled` は `Track` を token なしで呼び、取り消す token は操作の lambda の中だけにあるので、数え手が取消を知る道が test に無い。製品の数え手は token を受け取らないので、token の取消に紐づける誤りは必ず数え手の口か呼び手を変える形になり、今の test はそのどれも通らない。よって AC10 の取消の項は、名指しの test では守られていない（`flow.md`「名指しの test が赤にならない patch が在る受け入れ条件は、守られていない」）。patch の書き方を変えて赤にするのは、合否を patch の書き方に預けることになるので採らない（DC-1 と同じ理由） | B（test の側。製品の code・AC の文言・P16 の言明は変えない）: P16 の名指しの test（名前を変えるなら §6 に対応を書く）が、token を持つ製品の呼び手（`VerifyPlaySequence.RunAsync` の `token`、Delivery の窓の `_cts`）の取消を通って、操作の Task が終わるまで数が残ることを確かめる形にする。どの呼び手で取消を結び付けても赤になるか、結び付ける口そのものを持てないことを test で縛るかは B が決める。§3 の file の中で書けなければ（例: `VerifyPlaySequenceTests.cs` が要る）、B は決めずに Phase A へ戻す。直した後は `MainThreadInstallTrackerTests` の限定 run（T1）で全件 `Passed` と、P16 の patch（今の bytes）を当てた run で名指しの test が赤になることを B の範囲で確かめてよい（判定の証拠は次の判定 C が取る） |
+
+- **後続スライスの入力:** なし。
+
+**P11 の読み（担当が確定。合否の条件は変えない）**
+
+- 赤と読む。判定定義の条件は「名指しの test が赤」で、§5 の「限定 filter は名指しの test の class」はその観測の手順である。凍結した class filter の run（`jc/P11/`）は XML を作らずに止まった（25 分、unity.log は `Executing IPrebuildSetup` の後に test の行が無い）。同じ patch（`jc/patches/P11/applied.diff` と `jc/patches/P11-named/applied.diff` は comment の行の文字化けの表示を除いて同じ。`src` と run の `P11.patch` は同じ bytes）、同じ head で名指しの test 1 件だけを流した run（`jc/P11-named/`）で、`Install_FromTheMainThread_DoesNotNeedTheMainThread` が `Failed`、message は「The install read transport.json on a thread with a synchronization context」で、言明の誤り（同期 context の上で install を始める）をその test の仕組みどおりに捉えている。class の run が止まったのは、同じ class の実 installer の test が、`Task.Run` の無い install を main thread の同期 context の上で始めて polling で待ち、installer の継続が main thread へ戻れずに待ち合ったからと読む（言明の誤りそのものの結果で、検出の欠けではない。どの test で止まったかは log に無く、確かめていない）。filter を名指しの test に絞ったのは観測の手順の変更で、赤の条件を緩めていない。
+- 観測（阻害ではない）: この種の誤りが実際に入ると、class の run と全回帰は赤ではなく止まる。凍結条件は他の test が止まらないことを求めていないので、指摘にしない。
+
+**既知の失敗の受容（`flow.md` の 4 条件）**
+
+- **X1・X-BuildSmoke の step の `failed`（CS8773 × 57）: 受容する。** (1) XML は両方 `Passed` で、S4-2 の AC17・AC2 の機械の項目は test の assert が見ている。step の failure は「C# のコンパイルエラーを検出しました」だけで、Player の build は成功し X-LaunchPlayable・X-LaunchSmoke・X3 と Y の全 case がその Player で走った。製品の compile の失敗ではない。(2) base `1005965f` の X1（`s42-jc-base-x1.zip`、同じ driver・同じ PC・同じ Unity）と head の (code, file, 行, 列, message) の集合が一致（`jc/x1-cs-signature-head-vs-base.txt`、head だけ・base だけ 0）。`git diff 1005965f 8212a9e4 -- unity/Assets/SampleGame/InGame unity/Assets/SampleGame/OutGame` は空。(3) base の X1 は単独の case の run で同じ signature なので、順序・共有状態の影響ではない。(4) 既知の課題: [Content Directory build の実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) の「test の中の Player の build と Project Auditor」（Project Auditor の post-build の監査が assembly を C# 9 で compile し直して `SampleGame.InGame`・`SampleGame.OutGame` で CS8773 を出し、step が `failed`・XML は `Passed`・Player の build は成功）。
+- **Y14 の `Failed`（shader の compile の out of memory）: 受容しない。** (1) は満たすと読む: XML の failure は Unity の test framework の「Unhandled log message」（stack trace が空で、test の assert の失敗ではない）、test の output は別の base の Content Directory の build と install、上書きの build、record の保存まで進んでいる。record は `exitCode=1`、Player の log に `The overlay base record does not match the registered base (revision)`、probe に `Bootstrap UICommon:` の行が無い（S4-2 の AC3 の項目と合う）。しかし (2) を満たせない: Y14 の base の run も直前の検証の run も無く、同じ message は動作確認の X1（`5c53381c`、別の test）にしか無い。signature は test 名を含むので照合にならず、「このスライスは shader と build の経路を変えていない」だけでは `flow.md` の「base でも落ちる だけでは足りない」に当たる。よって Y14 は取り直す（下）。
+
+**次の判定 C への入力（取り直しの範囲は次の判定 C の担当が `flow.md` の点検で決める。ここは今の証拠から言える事）**
+
+- 限定 run: `D` が空でなければ取り直す（`flow.md` の手順 2）。
+- patch: JC-1 の修正が `MainThreadInstallTrackerTests.cs` だけなら、P16 は名指しの test が変わるので取り直し（新しい名指しの test なら新規）。P17 は同じ file の既存の method・helper が変われば取り直し（点検 2）。それ以外の patch は点検 1〜4 を当てる（P11 は上の読みで `jc/P11-named/` を元の run とする）。
+- driver: Y14 を取り直す（受容しなかったため。shader の compile の out of memory が環境の一時の要因なら、取り直しで `Passed` になりうる）。Y14 は Y の Player と X の build に依るので、`-Only` で要る前段を含めるかは次の判定 C の実行担当が driver で決める。他の case は、修正が driver の入力（E2E の test・driver・製品）に届かなければ再利用できる。
+- 全回帰ゲート: 未実施（GO の後、最終の head で 1 回。§5 の revision 3 の実行条件）。
 
 ## 8. Phase C'
 
