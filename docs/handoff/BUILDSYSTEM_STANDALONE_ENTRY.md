@@ -19,7 +19,7 @@
 - risk: `high`（公開 API を増やす。[Phase A の内部フロー](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#phase-a-の内部フロー) の高リスクの例に当たる）
 - owner: root（依頼者）
 - created: 2026-11-26
-- expires: 2026-12-31、または置換 revision。延期の再開の条件より前に来る見込みで、書き換えは owner の判断（「延期と再開」の未裁定の事項、§2 U4）
+- expires: 2027-02-28、または置換 revision。program の期限と同じ日付である（「延期と再開」、§2 U4）
 - harvest to: `unity/Assets/Docs/Architecture/18-asset-description.md`（build の入力の入口と、生成物の root の読み口の契約。SceneResourceMap からの入口と並べて書く）と、program §2.2 X6・§2.3 の U-B の行の状態
 - Phase A snapshot の取得案内・状態: 未生成（A3 で凍結する時に作る。A1 の時点で Git 外の補助 file は無い）
 - Phase B result snapshot の取得案内・状態: 未生成
@@ -51,7 +51,8 @@
   7. **目的・利用者の文言の承認（U5）。** 改稿への外部計画レビューは文言を支持したが、owner の承認はまだ無い。
 - **未裁定の事項（延期の間、owner が持つ）:**
   - **program の列の後ろの順序。** 外部計画レビューの第一案は、S4-4 の実証を先にして、その時点の起動・登録・寿命の契約で `CONTENT_DIRECTORY_STARTUP` の A1 を作り直すこと、多 target を予定するなら S4-5 の契約も決めてから `CONTENT_DIRECTORY_STARTUP` と asmdef 分割を凍結すること。X7 は path の安全性だけを独立させ、多 target は S4-5 と所有を 1 つにすること。U3（§2）はこの裁定に含める。
-  - **日付の期限。** program の期限（2026-11-30）と本書の期限（2026-12-31）は、再開の条件（S4-4 の Phase D の後）より前に来る見込みである。日付の書き換えは owner の判断なので、本書は書き換えていない（U4）。
+- **裁定済みの事項:**
+  - **日付の期限。** program の期限（2026-11-30）と本書の期限（2026-12-31）は、再開の条件（S4-4 の Phase D の後）より前に来る見込みだったので、2026-12-12 にどちらも 2027-02-28 へ延ばした（§2 の U4）。
 - **改稿への外部計画レビュー（2026-11-27、入力は A1 改稿の head `feabd57b`）の記録:** 判定は「前回の指摘は解消の方向で、X6 の構成自体に新しい blocker は見当たらない。F-04・F-05 を A3 の前に解くことを推奨」。F-04（両 program の依存と変更の所有を A3 の前に照合する）と F-05（統合のゲートを具体化する）は、上の 3〜6 に入力として写した。本書の §2〜§5 には反映していない（延期のため）。静的レビューで、Unity と P 検査は未実行。
 
 ## 1. 目的と対象外
@@ -223,11 +224,11 @@
   - `docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md` と DebugStudio の HANDOFF は他のラインが編集するので、本スライスは変えない。
 - 裁定済みの事項:
   - **U1 経路テスト用の asmdef を足す（owner、2026-11-26）。** `InternalsVisibleTo` の相手でない test 用の asmdef を 1 つ足し、AC10 の経路テストをそこに置く。名前・置き場所・参照は §3 のとおり。採らなかった案は、asmdef を足さずに `OneStarMaker.Tests.Editor` に置き、判定 C が file を読んで「public だけ」を確かめる案。この asmdef は `OneStarMaker.Runtime` 全体を参照するので、型の閉包は示さず（閉包は P 検査）、相方の public な型を使わないことも強制しない（AC10 の末尾で判定 C が読む）。
+  - **U4 期限を延ばす（owner、2026-12-12）。** program の期限と本書の期限を 2027-02-28 へ延ばした（元は 2026-11-30 と 2026-12-31）。本スライスの A2・A3・B・C がそれまでに終わらない時は、期限を更新するか置換 revision にするかを owner が改めて判断する。期限を理由に §5 の preflight や判定必須の検証を省かない。
 - 取り下げた未決事項:
   - **U2 実行時の読み口を本スライスから外してよいか。** 初稿の案（外す）を取り下げ、読み口を本スライスに入れた（2026-11-27 の改稿）。理由は §1 の「目的・利用者の文言の変更」と「公開面の導き方」。owner の指摘と外部計画レビュー F-01 による。A3 で owner が確認する。
 - 未決事項（A3 の前に owner が裁定する）:
   - **U3 分けた X7 のスライスの順序。** 案: D4 の列を (2) 本スライス → (2') `BUILDSYSTEM_OUTPUT_ROOT` → (3) `CONTENT_DIRECTORY_STARTUP` → (4) asmdef とし、(3) の A1 の開始条件は今のまま「(2) の Phase D の後」にする。(2') と (3) を並行させる場合、(2') が変えるのは `Editor/Build/Content/` と、置き場所の規約を持つ SampleGame の Editor の呼び手で、(3) が変えるのは `Runtime/Bootstrap/` と `Runtime/BuildContent/` の起動の facade なので、変える file は重ならない。(2') の完了は (4) の開始条件にする（D5）。(2') は PR #214 の merge の後に A1 を始める。
-  - **U4 期限。** program の期限は 2026-11-30 である。本スライスの A2・A3・B・C はそれまでに終わらない。program の期限を更新するか、置換 revision にするかは owner の判断で、本書と `docs/README.md` は期限を書き換えていない。本書の期限（2026-12-31）も仮の値で、owner が確認する。期限を理由に §5 の preflight や判定必須の検証を省かない。
   - **U5 目的・利用者の文言の承認。** §1 の改めた文言を owner が承認する。承認の事実を §1 に記録してから A2 の目的レビューへ渡す。
 
 ## 3. 責務マップ

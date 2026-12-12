@@ -4,7 +4,7 @@
 - status: **PR #91 の文書修正 A3 を凍結。HLOD は未実装。観測・比較・pilot の実行は未承認。**
 - owner: 統合担当 root（計画の維持・証拠保持）、発注者（後続 A3 / D 判断）
 - created: 2026-10-04
-- expires / harvest 期限: **2026-11-05 または本方針を置き換える revision**。root が継続・終了・移管を判断して更新する。
+- expires / harvest 期限: **2027-01-31 または本方針を置き換える revision**。改訂は [STREAMING_S9_REDESIGN_PROPOSAL.md](STREAMING_S9_REDESIGN_PROPOSAL.md) §6 の D-9 の裁定の後に行う。root が継続・終了・移管を判断して更新する。
 - harvest to: 現在の計画状態は `docs/README.md`。将来、実証・実装された表示契約だけを `unity/Assets/Docs/Architecture/24-rendering-system.md` へ、実際の streaming 変更があれば `docs/streaming/STREAMING_CURRENT_SPEC.md` へ反映する。
 - PR base: `develop`。PR #91 は本書、`HLOD_RESIDENT_PILOT.md`、`docs/README.md` の文書修正だけ。
 - conditional candidate: [resident pilot](HLOD_RESIDENT_PILOT.md)。Gate 2 の設計種であり、最初の実装指示ではない。

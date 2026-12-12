@@ -12,7 +12,7 @@
 - owner: OSM maintainers
 - created: 2026-09-26
 - updated: 2026-10-19
-- expires: 2026-12-26 または置換revision（program文書の見直し期限）
+- expires: 2027-02-28 または置換revision（program文書の見直し期限）
 - harvest to: 実装済みの通常操作を `tools/Artifacts/README.md`、program状態を `docs/README.md` へ反映し、program完了時に削除する。 完了宣言後、Phase Dでこの文書を削除するか、保留listだけを公開面へ移すかはownerが決める。
 
 ## 1. 目的・要件変更・現在地
