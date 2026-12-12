@@ -12,6 +12,7 @@
 - owner: root（依頼者）
 - created: 2026-12-09
 - expires: 2027-01-31、または §6 の各スライスの HANDOFF へ取り込まれた時点。期限時は owner が更新・廃止を判断する
+- 終了の提案（2026-12-12、未裁定。決めるのは owner）: 引継ぎ票の「次の作業」のうち、§3.1 の原則 6 つを 13 章へ、§9.3 を S5 の program（[EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md)）の付録へ移した。この文書の削除はしていない。削除の時は、この文書を指す参照（`docs/README.md` と、`docs/handoff/` の PLAY_CONTENT_RESOLUTION_PROGRAM・EDITOR_WORKFLOW_PROGRAM・VERIFICATION_LAYERS_PROGRAM）を一緒に直す。
 - harvest to: `unity/Assets/Docs/Architecture/13-resource-system.md`「DIST transport と disk cache の境界」「単位の索引と取得」「単位の追加」の「先読み」「まだ保証しないこと」、`35-declared-play-path.md`（根を書く時点）、`docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`（費用の実測）
 - 関連: [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)（上位の program。§8 の S4-3c-2 の行と「移送した入力」の S4-3c-2 の項が、この文書の入力。この文書は S4-3c-2 の行を §6 の 3 行に分ける。上位の program の S4-3c-2・S4-4b-10・S5 の行には、この文書への pointer を足した（2026-12-09）。行そのものの書き直しは、各スライスの Phase D の harvest で行う）
 - 引継ぎ票:
@@ -120,12 +121,7 @@ G1〜G5 がこの計画の中心で、G6・G7 は別の変更理由（並行と�
 
 ### 3.1 原則
 
-1. **cache は導出した状態である。** 正は取得元の bytes と、利用者が pin した digest にある。cache root の中身は、使用中でなければいつ消えても正しさを失わず、失うのは時間だけである。
-2. **使う時は閉じ、片付ける時は開く。** 検証していない bytes を Unity に渡さない（今のまま）。一方、片付けの都合（壊れた receipt、残った staging、読めない印）で取得を止めない。分からない物は隔離して取り直す。
-3. **操作ごとに完全な巻き戻しを作らず、掃除が収束させる。** 各操作が守るのは 2 つの安全の条件（検証していない物を使わない、使用中と根を消さない）だけにする。途中で落ちた・失敗した後の半端な状態は、冪等な掃除（以下 sweep）が次の機会に一貫した状態へ寄せる。
-4. **残す物は、根からの到達と最終利用で決める。** 入れた時刻では決めない。
-5. **公開の後に変わる記録は `control/` に置き、`installed/` の下には書かない。** entry を immutable に保つことが、将来の content hash による共有（hardlink）と、今の lease の単純さの両方の前提になる。記録は失っても作り直せる写しとして扱う。
-6. **費用は信頼の境界で払う。** 外から来た bytes は必ず全 hash する。自分が検証して公開した物を使うたびに同じ費用を払うかは、測って決める。
+原則 1〜6 は [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「DIST transport と disk cache の境界」の「disk cache の原則」へ移した（2026-12-12 の提案。文は変えていない）。この文書の「原則 N」は、そこの番号を指す。
 
 ### 3.2 保持: 何を、なぜ、いつまで
 
@@ -318,10 +314,7 @@ S4-3c-2 を 2 つに分ける理由: 片付け（何が壊れていても収束�
 
 ### 9.3 S5 へ渡す契約
 
-- **状態の読み口:** entry ごとの contentSet・revision・単位・bytes・入れた時刻・最終利用・分類（根なら持ち主）・使用中か、全体の使用量・予算・回収できる量・ごみの量、最後の sweep と回収の結果。観測値であり、削除の許可ではない（今の `Inspect` の規則）。
-- **明示の操作:** `Trim`・`Clear`・`Verify`。どれも entry ごとの結果（消した・使用中で見送った（`DeferredBusy`）・守った・判定できなかった・失敗した）を返す。
-- **記録:** 回収と隔離は 1 件ごとに、何を・どの分類から・何のために消したかを log の 1 行に出す（「なぜ消えたか」を後から読める）。
-- UI は取得の途中でも状態を読める必要がある。lock を狭めるまでは、観測用の読みが `Busy` になりうる事を S5 の制約とする（S4-3c-2 の A1 が、lock を取らない観測の読みを足すかを決める）。
+この節の 4 項は [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) の付録の「cache の戦略から S5-c へ渡された契約の原文」へ移した（2026-12-12 の提案。文は変えていない）。
 
 ## 10. owner に返す判断
 

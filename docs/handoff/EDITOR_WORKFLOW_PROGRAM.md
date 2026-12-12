@@ -239,3 +239,17 @@ Android・iOS の Player と target の固定（S4-5）、検証済み content �
 | 開いている Scene を載せずに上書きだけを重ねる Play（S3-4b） | S5-b の A1 が経路に入れるか決める |
 | 未保存の asset の検出の境界の実 Editor の test（S5 の行の S3-4b (3)、§9.1） | **片付け。** 全ての利用者の Play の正しさの問題で、S5 の 3 つの欠けのどれでもない。上位の program に残す |
 | 判定の単体の欠けた場合（S0-d）、PlayMode テストの record が `StartupFailed` になる事（S0-c）、`EditorSnapshotSceneSource.cs` の I/O の分け方（S3-3）、利用の順を Play の外で進める事（S4-3c-3 (2)）、SampleGame の実データでの索引の大きさ（S2-3）、経路 Built が `CheckEmptyLowerLayer` を呼ばない事（S0-c） | **片付け。** 上位の program に残す（条件付きの項は条件が来た時に拾う） |
+
+### cache の戦略から S5-c へ渡された契約の原文
+
+上の表の「cache の状態の読み口」の行が指す [CONTENT_CACHE_STRATEGY.md](CONTENT_CACHE_STRATEGY.md) §9.3 の文を、ここへ移した（2026-12-12 の提案。文は変えていない）。その文書の期限は 2027-01-31 で、削除された後はここが正である。
+
+- **状態の読み口:** entry ごとの contentSet・revision・単位・bytes・入れた時刻・最終利用・分類（根なら持ち主）・使用中か、全体の使用量・予算・回収できる量・ごみの量、最後の sweep と回収の結果。観測値であり、削除の許可ではない（今の `Inspect` の規則）。
+- **明示の操作:** `Trim`・`Clear`・`Verify`。どれも entry ごとの結果（消した・使用中で見送った（`DeferredBusy`）・守った・判定できなかった・失敗した）を返す。
+- **記録:** 回収と隔離は 1 件ごとに、何を・どの分類から・何のために消したかを log の 1 行に出す（「なぜ消えたか」を後から読める）。
+- UI は取得の途中でも状態を読める必要がある。lock を狭めるまでは、観測用の読みが `Busy` になりうる事を S5 の制約とする（S4-3c-2 の A1 が、lock を取らない観測の読みを足すかを決める）。
+
+読む時の注意（移した時点の `develop` `1005965f` で確かめた事）:
+
+- `Trim` という名前の操作は Framework の code に無い。cache の store の明示の操作は `Evict(budgetBytes)`・`Clear`・`Verify` である（13 章「壊れと片付け」の「明示の操作」）。
+- 最後の項の「lock を狭める」は S4-3c-5（PR #260）で済んだ。13 章は、別の process が取得元の読みの前で止まっている間に `Inspect` が `Busy` にならずに終わった実機の case を記録している。`Busy` は「上限まで待っても lock が取れない」の意味で残る。
