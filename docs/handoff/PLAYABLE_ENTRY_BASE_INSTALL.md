@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `発見 C`（DC-1 の修正差分を確かめ、DC-1 は閉じた。未解決の阻害の指摘なし。次は判定 C）
+- status: `判定 C`（実行担当が限定 run・patch P1〜P17・driver の全 case と、進行役の追加の指示の base の X1 を取り、生の観測を §7 に書いた。判定は未了で、次は判定 C の判断担当）
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
 - implementation head commit: `8212a9e4`
@@ -15,15 +15,15 @@
 - harvest to: [35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「遊べる Player に上書きを重ねて起動する」、repo の README の「試す」6、上位の program の S4-3d-2 の行と後続の入力
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値・照合 script を持たない。§5 の照合の方式）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 判定 C の evidence bundle 1 は ローカル固定済み（未昇格）。取得案内は git 管理外の `docs/agents/evidence-guides/s4-3d-2/s43d2-judge-run-evidence-guide.md`（実行担当の worktree に置いた。進行役が main checkout へ写す）
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（検証。`risk: normal` で独立レビューと証拠の監査は省く）。GO 候補 head は implementation head（上の欄）。§5 の判定必須テスト（起点 filter の限定 run）、誤った実装の patch P1〜P17 の run（patch の file は判定 C の担当が言明から書き、bundle に入れる）、§5 の検証経路の S4-2 の driver の全 case（高コスト証拠。X1 の Player の build を含む）を原則 1 回取り、§2.2 の判定定義で GO / NO-GO を決める。動作確認の run（§6）は `5c53381c` の物で、head が変わったので判定の入力には使わない（差分は test の 1 file だが、実機の証拠は取り直す規則）。X1 の `Failed`（§6、shader の compile の out of memory と XML の後の C# 9.0 の compile error）は、判定 C の X1 で同じ症状が出るかを見る入力。判定 C の後、全回帰ゲートを最終の head で 1 回流す（§5 の実行条件）。push と PR の状態ブロックの更新は進行役が行う。
-  - 読む範囲: 既定（SKILL.md の表の Phase C の行）。
+  - 次の Phase・役割: 判定 C の判断担当（実行担当とは別の session）。GO 候補 head は implementation head（上の欄）。§7 の「判定 C（実行担当）」の生の観測と evidence bundle 1 を、§2.2 の判定定義・R の表・§5 の判定必須テストと patch の表で読み、GO / NO-GO を決めて §7 に書く。実行担当は判定・受容の判断をしていない。判断に要る読み: X1・X-BuildSmoke の step の `failed`（CS8773 × 57。base でも同じ signature）と Y14 の `Failed`（shader の compile の out of memory）の既知の失敗の受容の可否、P11（凍結した class filter の run が XML を作らずに止まった。名指しの test 1 件の追加の run は凍結の外）、P16（名指しの test が `Passed`）。GO なら、全回帰ゲートを最終の head で 1 回流す（§5 の実行条件。検証の側の実行担当）。push と PR の状態ブロックの更新は進行役が行う。
+  - 読む範囲: 既定（SKILL.md の表の Phase C の行）。§7 は「判定 C（実行担当）」を必ず読む。
   - implementation base / head: 上の欄が正。
-  - Phase A snapshot: 不要（機械向けの期待値・照合 script を持たない）。Phase B result snapshot: 未生成（stage を使わず commit で固定する）。evidence bundle: 判定 C が作り、`evidence stage` で固定する（§5 の保存証拠と受け渡し）。
-  - 必要な権限: Unity（sandbox 外の承認済み経路）、Player の build、`tools/s42-player-overlay.ps1` の実機の実行（検証用の checkout X・Y を含む）、Artifact Storage の通常操作。資格情報の操作は要らない。実装の session は判定を担当しない。
-  - 停止規則: §2 の停止規則。判定で阻害する失敗が出れば §7 に生の観測と違反根拠を書いて B へ戻す。凍結条件の意味・合否を変える判断が要る時は Phase A へ戻す。
+  - Phase A snapshot: 不要。Phase B result snapshot: 未生成（commit で固定）。evidence bundle: 上の欄の取得案内（判定 C の evidence bundle 1、`evidence stage`、task `s4-3d-2-jc`）。
+  - 必要な権限: Artifact Storage の通常操作（fetch）。判断に追加の実行が要れば Unity（sandbox 外の承認済み経路）。資格情報の操作は要らない。
+  - 停止規則: §2 の停止規則。阻害する失敗は §7 に違反根拠を書いて B へ戻す。凍結条件の意味・合否を変える判断が要る時は Phase A へ戻す。
   - 引き渡さないもの: なし（`risk: normal` で C' を省く）。
 
 ## 1. 目的と対象外
@@ -378,6 +378,94 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 - DC-1: **閉じた。** `BoundedWait()` の `ShowProgress` の fake は loop の 1 回ごとに呼ばれ、1,001 回目で AssertionException を投げる。P10 の書き方ごとの読み: (a) 169 行の `cancellation.Cancel();` を消す → 問い合わせは 1 回で止まるが表示の上限で投げ、`Wait` の catch → finally の取消で fake が終わる（`CancelDuringTheWait_...` は取消済み、`CancelAfterTheInstallSucceeded_...` は成功）→ `waitFailure` が先に立つので `Failed` → どちらも `Cancelled` の assert で赤。(b) 旗も立てず取消を伝えない → 問い合わせの上限か表示の上限の先に届いた方で投げ、同じ道で赤。(c) 問い合わせ自体をしない → 表示の上限で赤。どれも run は止まらない（finally の取消は言明の「待ちの間」の外で、patch は触らない）。製品の正しい形では 1 回目の loop で問い合わせが真になり、取消で fake が同期で終わるので、表示の回数は 1 で上限に届かない（T1 の 9 件 `Passed` と合う）。
 - 修正差分の新しい阻害の指摘: なし。`#nullable enable` は残り、`Task.Delay`・`Thread.Sleep`・`[Timeout]` は無い。test の名前・製品の code・AC の文言は変わっていない。`CancelAfterTheInstallSucceeded_...` に足した問い合わせの上限は AC6 の fake の形をそろえるだけで、合否の読みを変えない。
 - 結論: 現在の問いを阻害する未解決の指摘は無い。判定 C へ渡す。判定必須のうち未実行: 全部。全回帰ゲート: 未実施。
+
+### 判定 C（実行担当、implementation head `8212a9e4`）
+
+- 種別: 判定 C の実行担当（GO / NO-GO と既知の失敗の受容は判断しない。判断は別 session の判断担当）。入力: 引き継いだ commit `879c43a7`（worktree `osm-d2j`、detached）。開始の照合（HEAD・clean・`8212a9e4` が HEAD の祖先で差分が HANDOFF だけ・PR #273 の状態ブロックの引き継ぐ commit と base / head）は一致。task `s4-3d-2-jc` を `workflow-task start` で始めた。
+- 担当とモデル: Anthropic の Claude（B・動作確認・発見 C と別の session）。subagent は使っていない。
+- evidence: 判定 C の evidence bundle 1（`evidence stage`、242 file、ローカル固定済み（未昇格））。取得案内の所在は §0。別 process の fetch で 7 file の hash が原 file と一致した。以下の path は bundle の中の path。
+- 時刻はすべて 2026-12-12（UTC）。Unity は 6000.6.9f1。Unity の run は全て直列（同時に 2 つの Unity を走らせていない）。
+
+**機械検査（`8212a9e4` と同じ tree）**
+
+- `pwsh tools/contract-audit.ps1`: exit 0（`jc/contract-audit.txt`）。`pwsh tools/docs-audit.ps1`: exit 0、警告 5 件は既存の program の文書の検査 3（`jc/docs-audit.txt`）。`pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1`: 「19 executed, 0 failed」、exit 0（`jc/scenario-driver-tests.txt`）。
+- `pwsh tools/s42-player-overlay.ps1 -DryRun -RunId jc-dry-1`（凍結の形、`-Commit` なし）: exit 1。出力は「`-DryRun` は checkout を作らず、HEAD を切り替えません。先に本番で `scenario-checkout.ps1` で用意します: `D:\repositories\unity\osm-v\s42-X`」（X の HEAD が `5c53381c` で、対象の commit（この checkout の HEAD `879c43a7`）と違った。`jc/s42-dryrun-1.txt`）。本番の driver の run の後に `-DryRun -RunId jc-dry-2 -Commit 8212a9e4` を流した: exit 0、24 case の `case-end` が全て `base=ok`（`s42-jc-dry-2.zip`、`jc/s42-dryrun-2.txt`）。
+
+**判定必須の限定 run（起点 filter）**
+
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter '^SampleGame\.Tests\.Editor\.Build\.(PlayerOverlayLaunchTests|PlayerBaseInstallTests|MainThreadInstallTrackerTests|PlayerOverlayStartupObserverTests|PlayEntryCandidatesTests|PlayablePlayerLocatorTests|PlayerCompatibilityTests|PlayerInputFilesTests)\.' -OutputRoot <worktree>\TestResults\jc\limited`（03:14:37〜03:20:51）。
+- 見張り `watchExit=0`・`forcedStop=false`、runner の終了コード 0、step `status=passed`・`exitCode=0`、compile error 0、XML total 96・passed 96・failed 0・skipped 0・inconclusive 0、root の result `Passed`。class ごと: `PlayEntryCandidatesTests` 40、`PlayerOverlayLaunchTests` 20、`PlayerOverlayStartupObserverTests` 14、`PlayerBaseInstallTests` 9、`PlayablePlayerLocatorTests` 5、`PlayerCompatibilityTests` 4、`MainThreadInstallTrackerTests` 3、`PlayerInputFilesTests` 1、全て `Passed`。
+- §5 の判定必須テストの表の 28 件は全て XML に在って `Passed`（`jc/limited-required.txt`）。
+
+**誤った実装の patch の run**
+
+- patch の file: 実行担当が §5 の言明から書いた（`jc/tools/mkpatch.py` が生成、`jc/patches/src/P<n>.patch`）。書いた形: P1 identity の比較の行を消す。P2 同じ比較を指紋の照合の try の後へ移す。P3 port つきの `ObserveOnce` の `liveness` と `readLog` の呼び出しの順を逆にする。P4 `ReadLog` の catch を `IOException` → `string.Empty`、`UnauthorizedAccessException` → null に分ける。P5 1 回目の解決が null なら `BaseNotInstalled`（`first.Failure`）で止める。P6 base の段（`ResolveOrInstallBase`）を指紋の照合の前へ移す。P7 install の成功の後に `installed.Installed` を返す（2 回目の解決の前）。P8 2 回目の解決が null なら `InstallBase` をもう 1 回呼んで 3 回目の解決をする。P9 要求の関数が Player の folder の 2 つ上（`artifacts/playable`）の `transport/<identity>/transport.json` を読んで SHA-256 を期待 digest にする。P10 `Wait` の `cancellation.Cancel();`（取消の問い合わせが真の時の 1 行）を消す。P11 `Task.Run` を外し、呼んだ thread で async の関数を直接始める。P12 `MainThreadInstallRunning` の確認の block を消す。P13 開始時刻が無い記録を `Exited`（pid が無い時は `Unknown` のまま）。P14 照会の例外を `Exited`。P15 `ReadLog` の開く前に `if (!File.Exists(path)) return string.Empty;`。P16 `Track` に省略できる `CancellationToken` を足し、その取消か Task の終わりの先に来た方で 1 回減らす。token を持つ製品の呼び手（`VerifyPlaySequence.RunAsync` の `Track`）は token を渡す。P17 減らす継続を `OnlyOnRanToCompletion` にする（失敗・取消で減らさない）。
+- 手順: patch ごとに `git apply` → `watch-unity-run.ps1 -Filter '^SampleGame\.Tests\.Editor\.Build\.<名指しの test の class>\.' -MaxMinutes 60`（P11 は 25）→ `git apply -R` → `git status --porcelain` が空（`jc/tools/run-patches.ps1`、`jc/patches/series.jsonl`）。全 patch で戻した後の tree は clean、HEAD は不変。
+- P1〜P10・P12〜P17: 見張り `watchExit=0`・`forcedStop=false`、compile error 0。名指しの test の結果（`jc/patches-named.txt`。message は失敗の 1 行目）:
+
+| patch | class の total / failed | 名指しの test | 結果 | message の要旨 |
+|---|---|---|---|---|
+| P1 | 20 / 1 | `CompatibilityForAnotherIdentity_...` | Failed | 「The overlay could not be planned or built: overlay must not be reached」 |
+| P2 | 20 / 1 | `CompatibilityForAnotherIdentity_...` | Failed | 「保存の確認・保存・指紋の収集・base・install・上書き・起動のどれにも進まない」 |
+| P3 | 14 / 1 | `ExitAfterTheLastLine_...` | Failed | 「The Player exited before its first scene ...」 |
+| P4 | 14 / 3 | `ReadLog_ReturnsNull_ForAFileOpenedWithoutSharing`・`UnreadableLog_...` | Failed・Failed | 「Expected: null」・「読めない log と終了の組で Failed にしない」（他に `ReadLog_ReturnsNull_WhenOpeningIsDenied_...` も Failed） |
+| P5 | 20 / 9 | `UnresolvedBase_InstallsOnce...` | Failed | `BaseNotInstalled` の detail（「... Install ... with the Content Delivery window.」） |
+| P6 | 20 / 3 | `PlayerInputDiffers_StopsBeforeInstalling` | Failed | 「Expected: not collection containing "Install" ...」 |
+| P7 | 20 / 4 | `LaunchUsesTheSecondResolution_...` | Failed | 「Expected string length 45 but was 42 ...」 |
+| P8 | 20 / 1 | `StillUnresolvedAfterInstall_...` | Failed | 「Expected: 1」 |
+| P9 | 9 / 5 | `Request_UsesTheReceiptDigest...`・`Install_WhenTheTransportDiffers...` | Failed・Failed | どちらも `DirectoryNotFoundException`（`D:\transport\<identity>\transport.json`。test の Player の folder は `D:\players\<identity>`） |
+| P10 | 9 / 2 | `CancelDuringTheWait_...` | Failed | 「Waiting for the install failed: AssertionException: The wait kept looping; ...」（`CancelAfterTheInstallSucceeded_...` も Failed）。run は止まらず終わった |
+| P12 | 20 / 2 | `MainThreadInstallRunning_StopsBeforeInstalling` | Failed | 「Expected: BaseInstallFailed」 |
+| P13 | 14 / 1 | `UnknownExit_IsNeverFailed` | Failed | 「Expected: Unknown」 |
+| P14 | 14 / 1 | `ProcessQueryFailure_IsUnknown_NotExited` | Failed | 「Expected: Unknown」 |
+| P15 | 14 / 2 | `ReadLog_ReturnsNull_WhenOpeningIsDenied_...` | Failed | 「Expected: null」 |
+| P16 | 3 / 0 | `UnfinishedOperation_StaysCounted_AfterItsTokenIsCancelled` | **Passed** | step `status=passed`・`exitCode=0`。この test は `Track` に token を渡さない（test の token は操作の lambda の中だけにある） |
+| P17 | 3 / 1 | `FailedOrCancelledOperation_IsUncountedOnce` | Failed | 「Expected: 2」 |
+
+- P11（凍結した class filter `^SampleGame\.Tests\.Editor\.Build\.PlayerBaseInstallTests\.`、04:41:01 開始）: 見張りは `watchExit=4`（`max-minutes-exceeded (nothing stopped)`、25 分）で、`results.xml` は無い。Unity（pid 39868、親は runner の pwsh 20652、command line はこの worktree の project と今回の `-testResults`、作成は run の開始の後、thread 81、30 秒で CPU 時間が増えた）を CIM の `Terminate` で止めた（05:07:03、戻り値 0、居なくなったことを CIM で確かめた。`jc/P11-stop-note.txt`）。既知の終了 stall ではない（XML の完成の前）。止めた後、runner は step を書いて終わった: `status=failed`・`exitCode=1`、failure は「results.xml がありません」と unity.log の読み取りの失敗、`process.exitCode=0`（`Terminate` の値）。unity.log は `Executing IPrebuildSetup` の後に test の行が無い。patch を戻して tree は clean。
+- P11 の追加の run（凍結の外。上の run が名指しの test の結果を残さなかったため、名指しの test 1 件だけを同じ patch で流した）: `-Filter '^SampleGame\.Tests\.Editor\.Build\.PlayerBaseInstallTests\.Install_FromTheMainThread_DoesNotNeedTheMainThread$'`（05:07:30〜05:08:15）。見張り `watchExit=0`、step `failed`・`exitCode=1`、XML total 1・failed 1、Unity の終了コード 2。`Install_FromTheMainThread_DoesNotNeedTheMainThread` は Failed、message「InvalidOperationException: The install read transport.json on a thread with a synchronization context. Expected: Installed But was: Failed」（`jc/P11-named/`、`jc/patches/P11-named/`）。patch を戻して tree は clean。
+
+**S4-2 の driver の全 case（高コスト証拠）**
+
+- コマンド: `pwsh -NoProfile -File tools/s42-player-overlay.ps1 -RunId jc-1 -Commit 8212a9e4`（03:21:50〜04:26:44）。X・Y は既存の検証用の checkout（`osm-v\s42-X`・`s42-Y`、`5c53381c` から基盤が `8212a9e4` へ合わせた）。driver の exit 0、`quarantine` なし、24 case の `case-end` が全て `base=ok`。run の後、X・Y の `git status --short` は空。原記録は `s42-jc-1.zip`、case ごとの要約は `jc/s42-jc-1-summary.txt`。
+- 既知の終了 stall で止めた case（XML の完成の後に Unity の終了だけが進まず、thread 1〜数本で CPU 時間が増えた。自分の run の Unity だと確かめて CIM の `Terminate`、戻り値 0、居なくなったことを確かめた。止めた case の step の `process.exitCode=0` は `Terminate` の値）: X1（XML 03:30、停止 03:34:30、`jc/x1-stall-note.txt`）、Y04（XML 03:56:25、停止 04:01:07）、Y06（XML 04:02:58、停止 04:07:36）、Y11（XML 04:12:48、停止 04:17:32）（`jc/stall-notes/`）。X1 は手で、残りは `jc/tools/stall-stopper.ps1`（XML の完成から 240 秒、log の更新なし、30 秒の CPU の増加と identity の再確認）が止めた。
+- case ごとの step と XML:
+
+| case | step（status / exitCode） | Unity の終了コード | XML | 補足 |
+|---|---|---|---|---|
+| X1 | failed / 1 | 0（停止） | total 1・passed 1、`Passed` | step の failure は「C# のコンパイルエラーを検出しました」のみ。`error CS8773` × 57（下の「X1 と X-BuildSmoke の CS8773」） |
+| X2 | passed / 0 | 0 | passed 1 | |
+| X-LaunchPlayable | passed / 0 | 0 | passed 1 | |
+| X-BuildSmoke | failed / 1 | 0 | total 1・passed 1、`Passed` | X1 と同じ 57 件の CS8773 で step が failed。停止はしていない |
+| X-LaunchSmoke・X3 | passed / 0 | 0 | passed 1 | |
+| CopyToY | — | — | — | identity `20261212T032228190Z-ba72d00d59be430b8b251c4c4ecc1840` を Y へ写した |
+| Y01 | passed / 0 | 0 | passed 1 | 下の AC7 の観測 |
+| Y03 | passed / 0 | 0 | passed 1 | |
+| Y04 | passed / 0 | 0（停止） | passed 1 | record の `timeout=true`・`timeoutPhase=home`（除外の「スタート」の押下の段） |
+| Y05 | passed / 0 | 0 | passed 1 | |
+| Y06 | passed / 0 | 0（停止） | passed 1 | |
+| Y07〜Y10 | passed / 0 | 0 | passed 1 | |
+| Y11 | passed / 0 | 0（停止） | passed 1 | |
+| Y12・Y13 | passed / 0 | 0 | passed 1 | |
+| Y14 | failed / 1 | 2 | total 1・failed 1、`Failed(Child)` | `Y14_OverlayForAnotherBase` が Failed（254 秒）。message「Unhandled log message: '[Error] Shader error in 'Universal Render Pipeline/Lit': Compilation failed (other error) 'out of memory during compilation' at line 113 (on dx11)」。compile error 0。step の failure は「失敗したテストがあります」「XML root result が Passed ではありません」「Unity process が正常終了しませんでした: 2」等。record の notes に `otherBaseIdentity=20261212T042004481Z-...`、`overlayState=Built`、Player の log の probe に「[AppInit] AfterSceneLoad failed at stage 'register-content-directory': OneStarMaker.Runtime.BuildContent.ContentDirectoryException: The overlay base record does not match the registered base (revision).」 |
+| Y15〜Y17 | passed / 0 | 0 | passed 1 | |
+| CleanupCache | — | — | — | |
+
+- AC7（Y01）: record の `outcome=LaunchedWithoutOverlay`、`baseInstall=Installed`、`startup=Observed`、`detail` 空、Player の `exitCode=0`・`closeMessageSent=true`・`killed=false`・`timeout=false`。notes: `cacheBefore=absent`、`cacheAfter=present manifestSha256=30d95af0da49eeacbc419e66615c0524dc95eba23bd08f9649524e3350015350`、`transportManifestSha256=30d95af0…5350`、`players.fileCount=300->300`・`playersUnchanged=True`、`transport.fileCount=254->254`・`transportUnchanged=True`、入口の行「The Player's base is not ready (No content is installed for the Player ….). Installing it from the Player's transport.」→「The Player's base install: Installed.」。Player の log の 40 行「[AppInit] Content directory registered: identity=20261212T032228190Z-ba72d00d59be430b8b251c4c4ecc1840 from=installed」、236 行に初回 Scene `Title`。実行担当が Y の `transport/<identity>/transport.json` を `sha256sum` で計算した値も `30d95af0da49eeacbc419e66615c0524dc95eba23bd08f9649524e3350015350`（`jc/y01-transport-json-sha256.txt`）。
+- Y03: `outcome=LaunchedWithoutOverlay`、`baseInstall` 空、`startup=Observed`、`snapshotsUnchanged=true`、`ac10.baseUnchanged`・`playerUnchanged`・`existingOverlaysUnchanged`・`ledgerUnchanged`・`editorSampleGameEnvironmentUnchanged` が True、Player の log に `from=installed` の行。他の Y の case の record の欄は `jc/s42-jc-1-summary.txt` と zip の `record.json`。
+
+**X1 と X-BuildSmoke の CS8773（既知の失敗の受容の入力。受容の判断はしていない）**
+
+- head（`jc-1`）の X1: unity.log の 55555〜56146 行に `error CS8773: Feature 'interpolated string handlers' is not available in C# 9.0` が 57 件（distinct 57、20 file。`Assets\SampleGame\InGame\...` と `Assets\SampleGame\OutGame\...` の Scene の class など。例 `SeasonScene.cs(40,37)`）。`BeeAssemblyBuilder` の `19AB.dag` の compile（`-langversion:9.0` の行が 2 件）の出力で、`Saving results to` の行（63673）より前。X-BuildSmoke の step の `compileErrors` も同じ 57 件。動作確認（§6）の X1 の XML の失敗（shader の out of memory）は、今回の X1 には無い（unity.log に `out of memory` の行 0）。
+- 進行役の追加の指示（owner の指示）による base の X1: `pwsh -NoProfile -Command "& ./tools/s42-player-overlay.ps1 -RunId jc-base-x1 -Commit 1005965f -Only @('X1')"`（05:08:59 開始。先に SHA を打ち違えた起動 `-Commit 1005965f6` は「git rev-parse --verify … に失敗」で何も書かずに exit 1、`jc/s42-jc-base-x1-typo-attempt-stdout.txt`）。driver の exit 0、X1 の `case-end` は `base=ok`。step `failed`・`exitCode=1`、failure は「C# のコンパイルエラーを検出しました」のみ、XML total 1・passed 1、`Passed`。既知の終了 stall で止めた（XML 05:18:04、停止 05:22:56、`jc/stall-notes-base/`。`process.exitCode=0` は `Terminate` の値）。unity.log の 55637〜56228 行に CS8773 が 57 件（distinct 57、20 file、`-langversion:9.0` の行 2 件、`out of memory` 0）。
+- signature の照合（`jc/tools/cs-signature.py`、`jc/x1-cs-signature-head-vs-base.txt`）: head と base の (code, file, 行, 列, message) の集合は一致（head だけ・base だけ: なし）。行番号の位置は base が 82 行後ろ。`git diff 1005965f 8212a9e4 -- unity/Assets/SampleGame/InGame unity/Assets/SampleGame/OutGame` は空。
+- 検証用の checkout X は、この run の後 HEAD が `1005965f` のまま（clean）。次に使う run は基盤が対象の commit へ合わせる。
+
+**判定必須のうち未実行・未確認**
+
+- 未実行: なし（限定 run・patch 17 本・driver の全 case を取った。P11 の凍結した class filter の run は XML が無い）。
+- 判断していないもの: GO / NO-GO、X1・X-BuildSmoke・Y14 の失敗の受容、P11・P16 の読み、R の表の S4-2 の AC の照合（判断担当が record と log で読む）。
+- 全回帰ゲート: 未実施（判定 C の GO の後、最終の head で 1 回）。
 
 ## 8. Phase C'
 
