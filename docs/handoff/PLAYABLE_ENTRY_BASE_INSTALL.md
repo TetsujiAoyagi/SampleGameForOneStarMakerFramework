@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `発見 C`（JC-1 の修正差分を確かめ、未解決の阻害の指摘なし。§7 の「発見 C（3 回目）」。次は判定 C（`5d2cff2f` で取り直し。Y14 を含む））
+- status: `判定 C`（取り直しの実行担当が、`5d2cff2f` で限定 run・P16・P17・driver の Y14（前段つき）を取り、再利用の点検の事実と生の観測を §7 に書いた。判定は未了で、次は判定 C の判断担当）
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
 - implementation head commit: `5d2cff2f`
@@ -15,15 +15,15 @@
 - harvest to: [35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「遊べる Player に上書きを重ねて起動する」、repo の README の「試す」6、上位の program の S4-3d-2 の行と後続の入力
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値・照合 script を持たない。§5 の照合の方式）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 判定 C の evidence bundle 1 は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-2/s43d2-judge-run-evidence-guide.md`（実行担当の worktree に置いた。進行役が main checkout へ写す）
+- evidence bundle の取得案内・状態: 判定 C の evidence bundle 1（head `8212a9e4` の run）と bundle 2（`5d2cff2f` の取り直し）は どちらも ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-2/s43d2-judge-run-evidence-guide.md` と `s4-3d-2/s43d2-judge-run2-evidence-guide.md`（実行担当の worktree に置いた。進行役が main checkout へ写す）
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（GO 候補 head は上の implementation head）。前の判定 C の証拠（evidence bundle 1、head `8212a9e4`）から、`flow.md` の「限定 run と patch の run の再利用」の点検で再利用と取り直しを決め、その表で記録する。§7 の「判定 C（判断担当）」の「次の判定 C への入力」と §6 の「JC-1 の修正」の「次の判定 C への入力」が入力（限定 run は `D` が空でないので取り直し、P16 は取り直し、P17 は点検 2、他の patch は点検 1〜4、P11 は `jc/P11-named/` を元の run とする、driver は Y14 を取り直し、他の case は届かなければ再利用）。GO の後、全回帰ゲートを最終の head で 1 回流す（§5 の revision 3 の実行条件、`-WithGraphics` 付き）。push と PR の状態ブロックの更新は進行役が行う。
-  - 読む範囲: 既定（SKILL.md の表の Phase C の行）。§7 は「判定 C（判断担当）」と「発見 C（3 回目）」を必ず読む。
+  - 次の Phase・役割: 判定 C の判断担当（実行担当とは別の session）。GO 候補 head は implementation head（上の欄）。§7 の「判定 C（実行担当、取り直し）」の再利用の点検の事実と生の観測、evidence bundle 2（取り直し）と bundle 1（再利用の候補の run）を、`flow.md` の「限定 run と patch の run の再利用」と §2.2 の判定定義・R の表・§5 の表で読み、再利用の表の扱いと GO / NO-GO を決めて §7 に書く。実行担当は再利用の扱い・判定・受容の判断をしていない。取り直したもの: 限定 run、P16、P17、driver の Y14（前段の X1・CopyToY・Y01 と CleanupCache を含む）。GO なら、全回帰ゲートを最終の head で 1 回流す（§5 の revision 3 の実行条件、`-WithGraphics` 付き。検証の側の実行担当）。push と PR の状態ブロックの更新は進行役が行う。
+  - 読む範囲: 既定（SKILL.md の表の Phase C の行）。§7 は「判定 C（判断担当）」と「判定 C（実行担当、取り直し）」を必ず読む。
   - implementation base / head: 上の欄が正。
-  - Phase A snapshot: 不要。Phase B result snapshot: 未生成（commit で固定）。evidence bundle: 上の欄の取得案内（判定 C の evidence bundle 1、task `s4-3d-2-jc`）。取り直した証拠は新しい bundle にし、再利用した run は元の bundle のまま参照する。
-  - 必要な権限: Unity（sandbox 外の承認済み経路）、Player の build と `tools/s42-player-overlay.ps1` の実機の実行（Y14 の取り直し）、Artifact Storage の通常操作。資格情報の操作は要らない。実装の session は判定を担当しない。
-  - 停止規則: §2 の停止規則。判定で阻害する失敗が出れば §7 に生の観測と違反根拠を書いて B へ戻す。凍結条件の意味・合否を変える判断が要る時は Phase A へ戻す。
+  - Phase A snapshot: 不要。Phase B result snapshot: 未生成（commit で固定）。evidence bundle: 上の欄の取得案内（bundle 1 と bundle 2、task `s4-3d-2-jc`）。
+  - 必要な権限: Artifact Storage の通常操作（fetch）。判断に追加の実行が要れば Unity（sandbox 外の承認済み経路）。資格情報の操作は要らない。
+  - 停止規則: §2 の停止規則。阻害する失敗は §7 に違反根拠を書いて B へ戻す。凍結条件の意味・合否を変える判断が要る時は Phase A へ戻す。
   - 引き渡さないもの: なし（`risk: normal` で C' を省く）。
 
 ## 1. 目的と対象外
@@ -525,6 +525,52 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 - JC-1: **修正の形は指摘に応えている（P16 の赤の証拠は次の判定 C が取る）。** 名指しの test は 3 段になった。(2) は token を持つ製品の呼び手 `VerifyPlaySequence.RunAsync` に、token の取消の後も後片付けが終わるまで終わらない install の段を渡し、取消の時点で `baseline + 1`、後片付けの後に `Cancelled` と `baseline` を見る。判定 C の P16 の patch（`Track` に token を足し、`RunAsync` がそれを渡す）はここで「取消の時点では減らさない」が赤になる（B の P16 の run の記録と合う）。(3) は reflection で、数え手のどの member も `CancellationToken`・`CancellationTokenSource`（型引数・要素型の中も含む）を引数・field に持たず、private でない member が `Count`・`get_Count`・`IsBusy`・`Track`・``Track`1`` だけであることを縛る。これは凍結した D-9（数え手は「操作の Task を受け取り…終わった時に 1 回だけ減らす口だけを持つ」）と同じ形で、条件を足していない。口を変えずに Delivery の窓の側で `_cts` の取消で終わる包みを `Track` に渡す形は、P16 の言明（数え手の誤り）の外で、AC9・AC10 の構造の検索（`Prepare`・`ReceivePublished` は本体を数え手に渡す）が見る。
 - 修正差分の新しい阻害の指摘: なし。待ちは `TaskCompletionSource` と token の登録への反応だけで、`Task.Delay`・`Thread.Sleep`・`[Timeout]` は無い。`#nullable enable` は残る。(2) の同期の読み（`RunAsync` の直後に install の段に居る、`SetResult` の直後に終わっている）は、同期 context を外した区間の中で `ConfigureAwait(false)` の継続が inline で走ることに依り、B の T1（3 件 `Passed`）と合う。(2) の finally は assert で落ちても操作を終わらせ、数を残さない。足した helper・入れ子の段は名指しの P16 の test だけが使い、P17 の名指しの test の method と既存の helper（`WhenCancelled`）は変わっていない（点検 2 の読みは次の判定 C が当てる）。
 - 結論: 現在の問いを阻害する未解決の指摘は無い。判定 C へ渡す。取り直しの範囲は次の判定 C が `flow.md` の「限定 run と patch の run の再利用」の点検で決める（§7 の「次の判定 C への入力」と §6 の「JC-1 の修正」の同じ欄。Y14 の取り直しを含む）。全回帰ゲート: 未実施（§5 の revision 3 の実行条件）。
+
+### 判定 C（実行担当、取り直し、implementation head `5d2cff2f`）
+
+- 種別: 判定 C の実行担当（GO / NO-GO・受容・再利用の可否は判断しない）。入力: 引き継いだ commit `9e9bcfc9`（worktree `osm-d2j`、detached、clean）。開始の照合（HEAD が `9e9bcfc9`・clean・`5d2cff2f` が HEAD の祖先で `5d2cff2f..HEAD` の差分が HANDOFF だけ）は一致。担当とモデル: Anthropic の Claude（前の判定 C の実行担当と同じ session。B・発見 C・判断担当とは別）。subagent は使っていない。
+- evidence: 判定 C の evidence bundle 2（`evidence stage`、48 file、task `s4-3d-2-jc`、ローカル固定済み（未昇格））。取得案内の所在は §0。別 process の fetch で 5 file の hash が原 file と一致した。再利用の候補の run は evidence bundle 1 のまま（写していない）。時刻は 2026-12-12（UTC）、Unity の run は全て直列。
+
+**再利用の点検の事実（`flow.md` の「限定 run と patch の run の再利用」。扱いの決定は判断担当）**
+
+- 元の head: 前の判定 C の run は全て worktree の HEAD `879c43a7` で取った（tree は `8212a9e4` と HANDOFF だけが違う。`git diff --name-only 879c43a7 5d2cff2f -- . ':!docs'` と `git diff --name-only 8212a9e4 5d2cff2f -- . ':!docs'` は同じ）。
+- `D` = `git diff --name-only 8212a9e4 5d2cff2f -- . ':!docs'` = `unity/Assets/SampleGame/Tests/Editor/Build/MainThreadInstallTrackerTests.cs` の 1 file（numstat 116 追加・1 削除。`jc2/D.txt`）。製品の file は `D` に無い。
+- 削除の 1 行は `UnfinishedOperation_StaysCounted_AfterItsTokenIsCancelled` の method の中の `try { UnfinishedOperationBody(); }`。追加は using 4 行（`System.Collections.Generic`・`System.Linq`・`System.Reflection`・`System.Runtime.CompilerServices`）、同じ method の中の行と doc comment、新しい private の member（`UnfinishedVerifyPlaySequenceBody`・`AssertTheTrackerTakesNoCancellation`・`MentionsCancellation`・入れ子の `CleanupAfterCancelStages`）。`FailedOrCancelledOperation_IsUncountedOnce` の method と既存の helper `WhenCancelled` の行は差分に無い（`diff-8212a9e4-5d2cff2f-nodocs.patch`）。他の test の file から、足した member と `MainThreadInstallTrackerTests` への参照は無い（`grep`）。
+- 17 の patch はどれも `5d2cff2f` の tree に `git apply --check` が通った（同じ bytes）。patch が触る file（製品の 5 file）は `D` に無い。
+- 修正の元の阻害の指摘 JC-1 の違反根拠は AC10（§7「判定 C（判断担当）」）で、AC10 の patch は P16・P17。
+
+| patch | 受け入れ条件 | 名指しの test | run を取った head | 点検の事実 | この実行担当が取ったもの |
+|---|---|---|---|---|---|
+| P1・P2 | AC1 | `CompatibilityForAnotherIdentity_...` | `879c43a7`（tree = `8212a9e4`） | 1〜4 とも該当なし（名指しの test の file・入力は `D` に無い、違反根拠は AC10） | 取っていない（bundle 1 の `jc/P1/`・`jc/P2/`） |
+| P3・P4・P13・P14・P15 | AC2 | §5 の表のとおり | 同上 | 同上 | 取っていない（bundle 1） |
+| P5・P6 | AC3 | 同上 | 同上 | 同上 | 取っていない（bundle 1） |
+| P7・P8・P12 | AC4 | 同上 | 同上 | 同上 | 取っていない（bundle 1） |
+| P9・P10 | AC5・AC6 | 同上 | 同上 | 同上 | 取っていない（bundle 1） |
+| P11 | AC5 | `Install_FromTheMainThread_DoesNotNeedTheMainThread` | 同上（元の run は判断担当の読みで `jc/P11-named/`） | 同上 | 取っていない（bundle 1） |
+| P16 | AC10 | `UnfinishedOperation_StaysCounted_AfterItsTokenIsCancelled` | `9e9bcfc9`（tree = `5d2cff2f`） | 点検 2（名指しの test の method が変わった）・点検 4（AC10） | 取り直した（下） |
+| P17 | AC10 | `FailedOrCancelledOperation_IsUncountedOnce` | `9e9bcfc9`（tree = `5d2cff2f`） | 点検 4（AC10）。点検 2 は上の差分の事実 | 取り直した（下） |
+
+**機械検査（`5d2cff2f` と同じ tree）**: `pwsh tools/contract-audit.ps1` exit 0（`jc2/contract-audit.txt`）。
+
+**判定必須の限定 run（取り直し、起点 filter）**: 前と同じコマンドで `-OutputRoot <worktree>\TestResults\jc2\limited`（09:45:47〜09:48:18）。見張り `watchExit=0`・`forcedStop=false`、step `status=passed`・`exitCode=0`、compile error 0、XML total 96・passed 96・failed 0・skipped 0・inconclusive 0、root `Passed`。§5 の 28 件は全て XML に在って `Passed`（`jc2/limited-required.txt`）。
+
+**patch の run（取り直し）**: 同じ patch の file（bundle 1 の `jc/patches/src/P16.patch`・`P17.patch` と同じ bytes）、手順は前と同じ（`jc2/tools/run-patches.ps1`、class filter `^SampleGame\.Tests\.Editor\.Build\.MainThreadInstallTrackerTests\.`）。どちらも見張り `watchExit=0`・`forcedStop=false`、compile error 0、戻した後の tree は clean、HEAD 不変（`jc2/patches/series.jsonl`）。
+
+| patch | class の total / failed | 名指しの test | 結果 | message |
+|---|---|---|---|---|
+| P16 | 3 / 1 | `UnfinishedOperation_StaysCounted_AfterItsTokenIsCancelled` | Failed | 「列の token の取消の時点では減らさない / Expected: 1 / But was: 0」 |
+| P17 | 3 / 1 | `FailedOrCancelledOperation_IsUncountedOnce` | Failed | 「Expected: 2 / But was: 3」 |
+
+**driver（Y14 の取り直し）**
+
+- コマンド: `pwsh -NoProfile -Command "& ./tools/s42-player-overlay.ps1 -RunId jc2-y14 -Commit 5d2cff2f -Only @('X1','CopyToY','Y01','Y14','CleanupCache')"`（09:50:36〜10:14:06）。前段を含めた理由: Y14 は Y の最新の Player と、Y の run の cache に install された Player の base（`PlayerAndBase()`）を使い、前の run の cache は `CleanupCache` で消え、Y の既存の Player は CopyToY で写し直せない（同じ identity の写しを拒む）ので、X1（新しい Player）・CopyToY・Y01（install）を前に置いた。driver の exit 0、`quarantine` なし、5 case とも `base=ok`。run の後、X・Y の `git status --short` は空。原記録は `s42-jc2-y14.zip`、要約は `jc2/s42-jc2-y14-summary.txt`。
+- X1: step `failed`・`exitCode=1`（failure は compile error だけ）、XML total 1・passed 1、`Passed`。CS8773 × 57 で、base `1005965f` の X1（bundle 1 の `s42-jc-base-x1.zip`）と (code, file, 行, 列, message) の集合が一致（`jc2/x1-cs-signature-jc2-vs-base.txt`）。既知の終了 stall で止めた（XML 10:03:52、停止 10:08:32、`jc2/stall-notes/`。`process.exitCode=0` は `Terminate` の値）。
+- CopyToY: identity `20261212T095313856Z-b16f06cbe76f4359bc394a41e4bc25b9`。
+- Y01: step `passed`・`exitCode=0`、XML passed 1。record `outcome=LaunchedWithoutOverlay`、`baseInstall=Installed`、`startup=Observed`、`cacheBefore=absent`、`cacheAfter=present manifestSha256=676ef4d5…dfc8`、`transportManifestSha256=676ef4d5…dfc8`、players 300→300・transport 254→254 で不変。Y の `transport.json` の `sha256sum` も `676ef4d51dd432a7d719995982adc29434734df8b4e3635698e68811c5b5dfc8`（`jc2/y01-transport-json-sha256.txt`）。
+- **Y14: step `passed`・`exitCode=0`、Unity の終了コード 0、XML total 1・passed 1、`Y14_OverlayForAnotherBase` が `Passed`。** unity.log に `out of memory` の行は 0。停止はしていない。record: `exitCode=1`（Player）、notes `otherBaseIdentity=20261212T101205042Z-482251a2dfca4b97b93a3a9accd8a969`・`appliedPatch=ac12-uicommon.patch`・`overlayState=Built`・`directEnvironment=` に installed の pair と上書きの 3 key、Player の log に「[AppInit] AfterSceneLoad failed at stage 'register-content-directory': OneStarMaker.Runtime.BuildContent.ContentDirectoryException: The overlay base record does not match the registered base (revision」、`Bootstrap UICommon:` の probe は無い。
+- driver の他の case（X2・X-LaunchPlayable・X-BuildSmoke・X-LaunchSmoke・X3・Y03〜Y13・Y15〜Y17）は取り直していない（bundle 1 の `s42-jc-1.zip`。`D` は driver の入力（製品・E2E の test・driver）に無い）。
+
+**未実行・判断していないもの**: 再利用の扱いの決定、GO / NO-GO、受容。全回帰ゲート: 未実施（GO の後、最終の head で 1 回、§5 の revision 3 の実行条件）。
 
 ## 8. Phase C'
 
