@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `判定 C`（取り直しの実行担当が、`5d2cff2f` で限定 run・P16・P17・driver の Y14（前段つき）を取り、再利用の点検の事実と生の観測を §7 に書いた。判定は未了で、次は判定 C の判断担当）
+- status: `全回帰ゲート`（判定 C の判断担当が `5d2cff2f` を GO と決めた。§7 の「判定 C（判断担当、取り直し）」。次は全回帰ゲートの実行担当）
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
 - implementation head commit: `5d2cff2f`
@@ -18,12 +18,13 @@
 - evidence bundle の取得案内・状態: 判定 C の evidence bundle 1（head `8212a9e4` の run）と bundle 2（`5d2cff2f` の取り直し）は どちらも ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-2/s43d2-judge-run-evidence-guide.md` と `s4-3d-2/s43d2-judge-run2-evidence-guide.md`（実行担当の worktree に置いた。進行役が main checkout へ写す）
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の判断担当（実行担当とは別の session）。GO 候補 head は implementation head（上の欄）。§7 の「判定 C（実行担当、取り直し）」の再利用の点検の事実と生の観測、evidence bundle 2（取り直し）と bundle 1（再利用の候補の run）を、`flow.md` の「限定 run と patch の run の再利用」と §2.2 の判定定義・R の表・§5 の表で読み、再利用の表の扱いと GO / NO-GO を決めて §7 に書く。実行担当は再利用の扱い・判定・受容の判断をしていない。取り直したもの: 限定 run、P16、P17、driver の Y14（前段の X1・CopyToY・Y01 と CleanupCache を含む）。GO なら、全回帰ゲートを最終の head で 1 回流す（§5 の revision 3 の実行条件、`-WithGraphics` 付き。検証の側の実行担当）。push と PR の状態ブロックの更新は進行役が行う。
-  - 読む範囲: 既定（SKILL.md の表の Phase C の行）。§7 は「判定 C（判断担当）」と「判定 C（実行担当、取り直し）」を必ず読む。
-  - implementation base / head: 上の欄が正。
-  - Phase A snapshot: 不要。Phase B result snapshot: 未生成（commit で固定）。evidence bundle: 上の欄の取得案内（bundle 1 と bundle 2、task `s4-3d-2-jc`）。
-  - 必要な権限: Artifact Storage の通常操作（fetch）。判断に追加の実行が要れば Unity（sandbox 外の承認済み経路）。資格情報の操作は要らない。
-  - 停止規則: §2 の停止規則。阻害する失敗は §7 に違反根拠を書いて B へ戻す。凍結条件の意味・合否を変える判断が要る時は Phase A へ戻す。
+  - 次の Phase・役割: 全回帰ゲートの実行担当（検証の側。実装の session でない。判定 C の実行担当でよい）。最終の head（implementation head `5d2cff2f`）で、空 filter の全 EditMode 回帰を 1 回流し、合否だけを §7 の「全回帰ゲート」の欄に書く（`flow.md` の「全回帰ゲート」の記録の項目）。判定 C の判断と、個々の test の受け入れ条件への対応付けはしない。始める前に、進行役は PR #273 の timeline を見て、owner が頼んだ外部実装レビューに未解決の阻害の指摘が無いことを確かめる（在れば流さず B へ戻す。`flow.md` の「流す時」）。push と PR の状態ブロックの更新は進行役が行う。
+  - 読む範囲: §0、§5 の「全回帰ゲートの実行条件（revision 3）」、§7 の「判定 C（判断担当、取り直し）」。`flow.md` の「全回帰ゲート」と、`tools/Harness/README.md` の「Unity終了時の既知native stallと調査の停止規則」を run の前に必ず読む。
+  - implementation base / head: 上の欄が正（`5d2cff2f`。引き継ぐ commit との差分は HANDOFF だけであることを照合する）。
+  - 実行条件: `-WithGraphics` 付き、空 filter（例: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot <worktree>\TestResults\gate`。`-Filter` を渡さない）。Unity Editor が閉じていることを確かめ、sandbox 外の承認済み経路で起動する。合否は step の `status=passed`・`exitCode=0`、自然終了、XML の 1 件以上・failed 0・Inconclusive 0 と root の result。既知の `Directory.Move` の access denied は `flow.md` の既知の失敗の受容の条件で判断担当が受容を決める（実行担当は受容しない）。既知の終了 stall で止めた run は `flow.md` の例外の条件で読む。
+  - Phase A snapshot: 不要。Phase B result snapshot: 未生成。evidence bundle: 判定 C は bundle 1・2（上の欄）。全回帰ゲートの XML・log・`step.json`・見張りの summary（止めたなら `stall-note.json`）は Evidence として保存するが、判定 C の bundle には入れない。
+  - 必要な権限: Unity（sandbox 外の承認済み経路）、Artifact Storage の通常操作（stage）。資格情報の操作は要らない。
+  - 停止規則: ゲートが落ちたら、受容できる失敗か（判断担当が決める）を除き B へ戻し、判定 C は修正の影響範囲だけを取り直す（`flow.md` の「落ちた時」）。step の欠落・例外に当たらない強制終了・compile error は不成立で、受容の対象にしない。
   - 引き渡さないもの: なし（`risk: normal` で C' を省く）。
 
 ## 1. 目的と対象外
@@ -571,6 +572,39 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 - driver の他の case（X2・X-LaunchPlayable・X-BuildSmoke・X-LaunchSmoke・X3・Y03〜Y13・Y15〜Y17）は取り直していない（bundle 1 の `s42-jc-1.zip`。`D` は driver の入力（製品・E2E の test・driver）に無い）。
 
 **未実行・判断していないもの**: 再利用の扱いの決定、GO / NO-GO、受容。全回帰ゲート: 未実施（GO の後、最終の head で 1 回、§5 の revision 3 の実行条件）。
+
+### 判定 C（判断担当、取り直し、implementation head `5d2cff2f`）
+
+- 種別: 判定 C の判断担当。入力: 引き継いだ commit `1ae06ded`（worktree `osm-d2k`、detached、clean）。開始の照合: HEAD は `1ae06ded`、`5d2cff2f` は HEAD の祖先で `5d2cff2f..HEAD` の差分は HANDOFF だけ、§0 の implementation head と一致。evidence bundle 2 を fetch した（status passed、期待 packageSha256 と一致）。bundle 1 は前の判断で取得済みの物を読んだ。Unity は流していない。
+- 担当とモデル: Anthropic の Claude（前の判定 C の判断担当と同じ session。B・発見 C・判定 C の実行担当とは別）。subagent は使っていない。
+- **判定: GO。** AC1〜AC10 を全て満たし、判定必須の test は `5d2cff2f` の限定 run の XML に在って `Passed`、誤った実装の patch の全てで名指しの test が赤（P1〜P15 は再利用、P16・P17 は取り直し）。JC-1 は閉じた。
+
+**再利用の扱い（`flow.md` の「限定 run と patch の run の再利用」）**
+
+- `D` = `git diff --name-only 8212a9e4 5d2cff2f -- . ':!docs'` = `unity/Assets/SampleGame/Tests/Editor/Build/MainThreadInstallTrackerTests.cs` だけ（自分でも git で確かめた。numstat 116 追加・1 削除）。test の側の file だけなので、手順 4 は「4 点を満たした patch を再利用する」。元の run の head は `879c43a7`（tree は `8212a9e4` と HANDOFF だけが違う）で、`879c43a7` を起点にしても `D` は同じ。
+- 点検 2 の読み: 削除の 1 行と、method の中の追加の行は `UnfinishedOperation_StaysCounted_AfterItsTokenIsCancelled`（P16 の名指しの test）の中に在り、この test は変わった。他の追加は file の先頭の using 4 行、P16 の test の doc comment、新しい private の member（`UnfinishedVerifyPlaySequenceBody`・`AssertTheTrackerTakesNoCancellation`・`MentionsCancellation`・入れ子の `CleanupAfterCancelStages`）で、どれも P16 の test だけが使う（他の file からの参照は無い。`grep` で確かめた）。`FailedOrCancelledOperation_IsUncountedOnce` の method と既存の helper は差分に無いので P17 の名指しの test は変わっていない。ただし点検 4（JC-1 の違反根拠が AC10）で P17 は取り直しに当たる。
+- 限定 run は手順 2 のとおり取り直した物（bundle 2 の `jc2/limited/`）を使う。
+
+| patch | 受け入れ条件 | 名指しの test | run を取った head | 扱い | 理由 |
+|---|---|---|---|---|---|
+| P1・P2 | AC1 | `PlayerOverlayLaunchTests.CompatibilityForAnotherIdentity_...` | `879c43a7`（tree = `8212a9e4`） | 再利用 | 点検 1: patch の file（製品）は `D` に無い。点検 2: 名指しの test の file は `D` に無い。点検 3: `D` の file は名指しの test の基底・SetUp・共有の helper・data・asmdef でなく、runner・`Packages/`・`ProjectSettings/` も無い。点検 4: 違反根拠は AC10。手順 4: `D` は test の側だけ |
+| P3・P4・P13・P14・P15 | AC2 | `PlayerOverlayStartupObserverTests` の §5 の test | 同上 | 再利用 | 同上 |
+| P5・P6 | AC3 | `PlayerOverlayLaunchTests` の §5 の test | 同上 | 再利用 | 同上 |
+| P7・P8・P12 | AC4 | `PlayerOverlayLaunchTests` の §5 の test | 同上 | 再利用 | 同上 |
+| P9・P11 | AC5 | `PlayerBaseInstallTests` の §5 の test | 同上（P11 は前の判断の読みで `jc/P11-named/`） | 再利用 | 同上 |
+| P10 | AC6 | `PlayerBaseInstallTests.CancelDuringTheWait_...` | 同上 | 再利用 | 同上 |
+| P16 | AC10 | `MainThreadInstallTrackerTests.UnfinishedOperation_StaysCounted_AfterItsTokenIsCancelled` | `9e9bcfc9`（tree = `5d2cff2f`） | 取り直し | 点検 2（名指しの test が変わった）・点検 4（AC10）。同じ bytes の patch で、class 3 件中、名指しの test だけ `Failed`（「列の token の取消の時点では減らさない / Expected: 1 / But was: 0」）。`jc2/P16/` |
+| P17 | AC10 | `MainThreadInstallTrackerTests.FailedOrCancelledOperation_IsUncountedOnce` | `9e9bcfc9`（tree = `5d2cff2f`） | 取り直し | 点検 4（AC10）。同じ bytes の patch で、class 3 件中、名指しの test だけ `Failed`（「Expected: 2 / But was: 3」）。`jc2/P17/` |
+
+**AC ごとの読み（前の判断からの変化だけ）**
+
+- AC1〜AC6・AC9: 前の判断のとおり満たす。限定 run（`jc2/limited/`）は step `status=passed`・`exitCode=0`、XML total 96・passed 96・failed 0・inconclusive 0、root `Passed`、§5 の 28 件は全て在って `Passed`（`jc2/limited-required.txt`）。`D` は §3 の file だけ。
+- AC10: 満たす。限定 run で数え手の 3 件と `TrackedUnfinishedInstall_...` が `Passed`、P16・P17 の名指しの test が赤。test の (3)（reflection で数え手の口が token・取消を受け取らず、private でない member が `Count`・`IsBusy`・`Track` だけ）は凍結した D-9 の「口だけを持つ」と同じ形で、条件を足していない（発見 C の 3 回目の読みと同じ）。
+- AC7: 満たす。前の run（`s42-jc-1.zip`）の Y01 に加え、取り直しの Y01（`s42-jc2-y14.zip`、新しい Player `20261212T095313856Z-...`）でも `baseInstall=Installed`・`startup=Observed`・`cacheBefore=absent`、`cacheAfter` の manifest の SHA-256 と transport の `transport.json` の `sha256sum`（`jc2/y01-transport-json-sha256.txt`）が `676ef4d5…dfc8` で一致、players・transport は不変。
+- AC8: 満たす。Y14 は取り直しで step `passed`・`exitCode=0`、Unity の終了コード 0、XML `Passed`、unity.log に `out of memory` 0。record は Player の `exitCode=1`、Player の log に `The overlay base record does not match the registered base (revision)`、`Bootstrap UICommon:` の probe が無い（S4-2 の AC3）。前の Y14 の失敗は受容していないので、受容は無い。他の case は `s42-jc-1.zip` を再利用する（`D` は driver の入力（製品・E2E の test・driver・Player の build）に届かない）。取り直しの X1 の step の `failed` は CS8773 × 57 だけで、base の X1 と signature の集合が一致する（`jc2/x1-cs-signature-jc2-vs-base.txt`）。前の判断の受容（4 条件、既知の課題は CONTENT_DIRECTORY_BUILD_FACTS.md の Project Auditor の項）をこの run にも当てる。X1 の既知の終了 stall の停止は `jc2/stall-notes/` に在る。
+- 受容した失敗: X1・X-BuildSmoke の CS8773（前の判断）と、取り直しの X1 の同じ CS8773。それ以外は無い。
+- 阻害する指摘: なし。後続スライスの入力: なし（前の判断の P11 の観測は阻害でなく、入力にしない）。
+- 全回帰ゲート: 未実施（次の担当。§0 の引継ぎ票）。
 
 ## 8. Phase C'
 
