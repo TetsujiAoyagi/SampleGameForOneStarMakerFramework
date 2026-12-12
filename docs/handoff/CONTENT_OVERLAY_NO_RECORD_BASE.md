@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`
-- status: `C`（判定 C 完了・GO。全回帰ゲート待ち）
+- status: `D`（判定 C の GO、全回帰ゲート通過。owner のマージ判断待ち）
 - branch: `claude/s4-3d-3-no-record-base-plan`（PR の base は `develop`）
 - implementation base commit: `26f112ef`（`develop` の head、2026-12-12。本書の code の読みは全てこの base）
 - implementation head commit: `90ceaced43d4fa26fc5551beb26784fd1f1f2722`
@@ -17,15 +17,15 @@
 - harvest to: `unity/Assets/Docs/Architecture/18-asset-description.md`「上書きの build と逆引き（現況）」の「検出に現れないもの」と「書く条件」の最後の文、`35-declared-play-path.md`「作り直せない root」と「既知の制約」の (1)、`docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-3d-3 の行と「S4-3d から移送した入力」の S4-3d-3 の項
 - Phase A snapshot の取得案内・状態: 該当なし（Git の外の補助 file を持たない。判定 C の照合 script も高コスト証拠も無い）
 - Phase B result snapshot の取得案内・状態: 該当なし（Git の外の補助 file を持たない。T1 の XML・log・step は実装担当の手元にだけあり、判定 C は自分の限定 run を取る）
-- evidence bundle の取得案内・状態: 判定 C の evidence bundle 1（head `6eeece02` の限定 run と P1〜P11 の run、task `s4-3d-3`）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-3/s43d3-judge-evidence-guide.md`（main checkout の置き場）。判定 C の判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施
+- evidence bundle の取得案内・状態: 判定 C の evidence bundle 1（head `6eeece02` の限定 run と P1〜P11 の run、task `s4-3d-3`）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-3/s43d3-judge-evidence-guide.md`（main checkout の置き場）。判定 C の判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施。全回帰ゲートの Evidence（head `4d60106a` の run、判定 C の bundle とは別）も ローカル固定済み（未昇格）で、取得案内は同じ置き場の `s4-3d-3/s43d3-full-regression-gate-evidence-guide.md`。判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施
 - C' blind bundle の取得案内・状態: 該当なし（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 全回帰ゲート（Phase C の最終段）。検証の側の実行担当（判定 C の実行担当でよい。実装の session は流さない）が流し、合否の読みと §7 の記録は判断担当（判定 C の判断担当でよい）が行う。`risk: normal` なので独立レビューと証拠の監査は省く。判定 C は GO（§7）。
-  - 次の作業: 最終の head（implementation head の tree。HANDOFF だけの記録 commit は全 EditMode の入力に届かない）で `pwsh tools/run-tests.ps1 -WithGraphics`（空 filter）を 1 回流し、`flow.md` の「全回帰ゲート」の合否（今回の invocation の `step.json` が `status=passed`・`exitCode=0`、空 filter、Unity の自然終了、XML の件数 1 件以上・failed 0 と root の result。既知の終了 stall で XML の完成の後に止めた run は同節の例外の条件）で読み、§7 の全回帰ゲートの欄に head・コマンド・step の値・XML の件数と root の result・所要時間を書く。外部実装レビューは owner が頼んだと言っていないので待たない。
-  - 読む範囲: §0、§5（全回帰ゲートの実行条件）、§7。
-  - 必要な権限: Unity（sandbox 外の承認済み経路）。Artifact Storage の通常操作（全回帰ゲートの XML・log・`step.json`・見張りの summary を Evidence として stage する。判定 C の bundle には入れない）。push はしない（進行役が公開点で行う）。
-  - 停止規則: 受容できない失敗は B へ戻す（`flow.md` の「全回帰ゲート」の「落ちた時」）。既知の失敗の受容は同節の範囲だけ。stall のためにゲートを流し直さない。
-  - 引き渡さないもの: なし（C' は省く）。
+  - 次の Phase・役割: Phase D（owner のマージ判断）。判定 C は GO、全回帰ゲートは通過（既知の終了 stall の例外で読んだ。§7）。`risk: normal` なので独立レビューと証拠の監査は省いた。
+  - 次の作業: owner が §7 の判定 C と全回帰ゲートの記録を読んでマージを判断する。マージの前に、`review-evidence.md` の「Phase D の保存・引渡し確認」（判定 C の bundle 1 と全回帰ゲートの Evidence の取得案内の引渡しと、別 session の取得・閲覧の確認、Evidence の日次清掃 job の `schedule status`）、状態ブロックと本文の要約が最終 head と一致することの確認、harvest（§0 の harvest to）と HANDOFF の削除、task `s4-3d-3` の通常の終了を行う。通過の後に head が変わったら、`flow.md` の「通過の後に head が変わった時」で流し直しの要否を決める（文書と HANDOFF だけなら流し直さない）。
+  - 読む範囲: §0、§7、§9。
+  - 必要な権限: owner のマージ判断。Artifact Storage の通常操作（fetch・schedule status）。
+  - 停止規則: マージは owner が決める。担当は owner の判断を待つ。
+  - 引き渡さないもの: なし（C' は省いた）。
   - 夜間の進行（2026-12-12、owner が寝ている間）: owner は答えられない。各担当は確認を求めず、各 Phase の停止規則で止まる。担当は他の担当を起こさない（起こすのは進行役）。push、PR の状態ブロック、外部実装レビューの依頼文は進行役が行う。工程は `risk: normal` の B → 発見 C →（差し戻しは修正差分だけ）→ 判定 C（実行担当と判断担当を別の session）→ 全回帰ゲート（判定 C の GO の後、最終の head で 1 回）までで、Phase D（マージ）は owner が起きてから。
 
 ## 1. 目的と対象外
@@ -343,7 +343,22 @@
 
 ### 全回帰ゲート
 
-- 状態: 未実施
+- 状態: 通過（`4d60106a3dd31b2560b9acba3ec4068d1f83e0fd`。既知の終了 stall で XML の完成の後に止めた run を、`flow.md`「全回帰ゲート」の例外の条件で通過と読んだ）
+- 担当: 実行担当は判定 C の実行担当とは別の subagent の session（検証の側。実装の session ではない）。合否の読みは判定 C の判断担当（Claude Code の subagent。B と同じモデルの別 session で、共通の盲点がありうる）が、生の記録を自分で読んで行った。
+- head: `4d60106a`（引き継ぐ commit。製品と test の tree は implementation head `90ceaced` と同じで、差分は本書だけ）。
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter '' -WithGraphics -OutputRoot <空の directory>`（見張りが `tools/run-tests.ps1` を空 filter・`-WithGraphics` で起動する。Unity の command line に `-nographics` は無い）。
+- step（今回の invocation。`invocationId` が run の directory と一致）: `status=passed`・`exitCode=0`・`failure` 空、`filter` 空、`withGraphics` 真、`platform` EditMode、compile error 0。
+- XML: total 4099 / passed 4049 / failed 0 / skipped 50 / inconclusive 0、root の result `Passed`。skipped 50 は実 Player・実 build の end-to-end の case（`PlayerOverlayEndToEndTests`、`PlayerKindEndToEndTests`、`ContentUnit*Cases`、`OverlayFromLocalEditsR8Tests`）で、failed ではない。
+- 終わり方と例外の照合（全部を満たした）:
+  - 症状が既知の終了 stall と一致: XML の完成（見張りの `xmlCompletedAt` 2026-12-12T16:23:06Z、XML の end-time 16:22:45Z）の後、unity.log は Package Manager の shutdown と MemoryLeaks の行で止まり、Unity の process だけが残った（thread 1、30 秒で CPU 時間がわずかに増加）。他の理由で止めた run ではない。
+  - XML の完成の後に止めた: 停止の要求は 16:25:36Z（完成から約 150 秒、grace 120 秒の後）。
+  - 自分の run の Unity だけを止めた: `stall-note.json` の command line がこの checkout の project と今回の run の results.xml・unity.log を指し、作成時刻が run の開始の後、親が今回の runner（PID が見張りの `runnerPid` と一致）。
+  - 止めた後に runner が終わり `step.json` が在る。見張りの summary は `forcedStop`・`stopConfirmed`・`runnerExitedAfterStop` が真、`watchExit` 0（2〜6 でない）、`watchReason` `runner-exited-after-forced-stop`。
+  - `stall-note.json`（`kind` `forced-stop-after-xml-complete`）と見張りの summary を同じ Evidence に入れた。
+  - 生の記録は書き換えていない。stall の原因が分かった事にはしない。
+- 受容した失敗と結んだ既知の課題: なし。
+- 所要: 約 52 分（見張りの開始 15:34:04Z から終了 16:25:38Z。test の実行は XML の duration で約 48 分）。
+- Evidence: XML・log・`step.json`・`stall-note.json`・見張りの summary を、判定 C の bundle とは別に Artifact Storage に stage した（task `s4-3d-3`、locality `local`）。取得案内の所在と状態は §0。
 
 ## 8. Phase C'
 
