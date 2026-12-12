@@ -4,7 +4,7 @@
 
 - type: research
 - 位置づけ: 外部からの評価の記録である。**採用された計画でも規則でもなく、実装キューでもない。owner 未採否。** 本文の「こうすべき」「このままでよい」は評価者の立場で、決定ではない。本書を根拠に実装を始めない。採る項目は、その論点を扱う計画の Phase A で改めて扱う
-- status: 2026-12-12 の初稿。owner の依頼（PR にならない大きさの、巨視的な評価）で書いた。owner の指示で、外部の読み手にも見せられるように作業台へ置く（2026-12-12）
+- status: 2026-12-12 の初稿。owner の依頼（PR にならない大きさの、巨視的な評価）で書いた。owner の指示で、外部の読み手にも見せられるように作業台へ置く（2026-12-12）。改訂 1（2026-12-13）: PR #282 に付いたレビューの指摘を code と文書で確かめ、誤りと不足を 3 か所直した（4 章の ContentResolution の行と賭け 3 の条件: 初稿の「5 file」は誤りで、3 file・using 5 行である。13 章がこの辺を定めている事を足し、「ずれ」の断定を外した。賭け 1: downcast は距離用 backend の生成にも使われている事を足した）。総合判断と 3 つの立場は変えていない
 - owner: root（依頼者）
 - created: 2026-12-12
 - expires: 2027-02-28、または下の harvest 先への取り込み。期限時は owner が更新・廃止を判断する
@@ -69,7 +69,7 @@ OSM の骨格は thesis に対して正しく建っていて、作り直しを�
 | --- | --- | --- |
 | 05-scene.md:317「SceneBase は遷移 API に触れない」、:360「遷移は SceneTransitionPlan で宣言的に行う」 | SceneBase.cs:141 が `ISceneController` を protected で渡す。`CreateTransitionPlan` の override は test の外に 0 件〔コード〕 | 新規。文書が古い設計のまま。子が遷移を呼ぶ実態を正とするなら、「再入を防ぐ」という理由は別の仕組みで言い直す必要が在る |
 | SceneVolumeRecalculator.cs:279「`_streamByDistance` は生成器が持つ決定」 | この flag を書く code は test の外に無い。216 asset が値を持ち、CellScene.cs:30 は false なら例外にする〔コード〕。34 章は生成器を撤去済みと書く〔文書〕 | 新規。距離の候補と R-3 を決める flag が、今は手で保つデータになっている |
-| 27-folder-structure.md「ContentResolution は BuildSystem 本体を参照しない」 | Directory の 5 file が BuildContent を using する〔コード: 評価者の集計〕 | 新規。小さいが、賭け 3 の前提に関わる |
+| 27-folder-structure.md:82「ContentResolution は BuildSystem 本体を参照しない」 | `ContentResolution/Directory` の 3 file が `OneStarMaker.Runtime.BuildContent` を using する（using は 5 行）〔コード〕。13-resource-system.md:858 は Directory を「BuildContent の session・索引・定数を使う連携部分」と書き、向きを Directory からの一方向と定めている〔文書〕 | 13 章と code は合っている。27 章の 1 文は Directory の例外を書いておらず、広く読める。using だけでは「本体」への参照かを判定できない（27 章 :80 が自分でそう書く）ので、ずれとは断定しない。賭け 3 の前提に関わるので、27 章の文を 13 章に合わせる |
 | 21-scene-streaming.md:102・:272「UpdateSystem 駆動」 | SessionWorldStreamingDriver.cs:162〜177 は `UniTask.Delay` の loop〔コード〕 | 文書は :428 で接続を T-07 へ送り、未了と書いている。賭け 2 の材料 |
 | 27-folder-structure.md「DependOnAll は配線だけ」 | 3 章のとおり機構が多数 | S5 が採用済み |
 | AGENTS.md:25「1 つの UpdateSystem の例外で他の Tick を止めない」 | SequentialUpdateExecutionBackend に try/catch が無い〔コード〕 | 既知（PR #265） |
@@ -98,13 +98,13 @@ OSM の骨格は thesis に対して正しく建っていて、作り直しを�
 
 **事実。** `AddScene` と `UnloadScene` の戻りは、Stable への到達も寿命の終わりも意味しない。Framework は SceneDirectorStreamingBackend に「完了は Stable 到達を保証しない」と書き、Game の SessionSeasonController は「UnloadScene の戻りは寿命終了ではない。Add 完了 ≠ Stable」と書いている〔コード〕。
 
-この穴を埋めるために、Game は発行した操作と捕捉した個体を終端まで追う仕組みを 587 行持つ（IssuedSceneOperationRegistry 265、SceneTerminalTracker 194、SceneDirectorTerminalEvents 93、interface 35）〔コード〕。終端の event は具象の SceneDirector にしか無い（SceneDirector.cs:115）。そのため InGameSessionScene.cs:125 は `ISceneController` を SceneDirector へ downcast し、違えば例外にする〔コード〕。
+この穴を埋めるために、Game は発行した操作と捕捉した個体を終端まで追う仕組みを 587 行持つ（IssuedSceneOperationRegistry 265、SceneTerminalTracker 194、SceneDirectorTerminalEvents 93、interface 35）〔コード〕。終端の event は具象の SceneDirector にしか無い（SceneDirector.cs:115）。InGameSessionScene.cs:125 は `ISceneController` を SceneDirector へ downcast し、違えば例外にする。downcast した具象は、終端の event の購読と、距離用の SceneDirectorStreamingBackend の生成の両方に渡る〔コード〕。
 
 **thesis の問題である理由。** OSM は寿命を公開の契約にすると言っている。状態は公開されている（SceneState 14 値）。操作は公開されていない。「自分が出したこの要求は、この個体について、いつ終わったか」に Framework は答えない。寿命の木に初めて重い利用者を載せたら、その利用者が自分で答えを作った。これは thesis 自身の試験が出した結果である〔推論〕。
 
 **今である理由。** 同じ答えが要る利用者が 3 つ並んでいる。S-9 は L1 に「Stable 到達は phase の行だけでは判別できない」と書く〔文書: STREAMING_S9_PROGRAM:89〕。HLOD の program は後続の問いに「ready まで旧表示を保持」を挙げ、34 章は子を親の Stable の後に足す〔文書〕。Framework は Game を参照できないので、どれも Game の 587 行を使えない。docs と Architecture を検索した限り、この仕組みを Framework へ移す計画はどこにも無い〔コード: grep〕。
 
-**形。** `AddScene` と `UnloadScene` が、発行した操作と捕捉した個体に結び付いた終端（Stable、Removed、失敗、取消）を返す口を `ISceneController` の側に持つ。Game の IssuedOperations と downcast は不要になる〔推論〕。WorldStreamingController が完了を信じず `IsLoaded` で照合し直す設計（G-6）は正しいので変えない。完了が要るのは、枝の切り替えと Ready の順序を持つ側である。
+**形。** `AddScene` と `UnloadScene` が、発行した操作と捕捉した個体に結び付いた終端（Stable、Removed、失敗、取消）を返す口を `ISceneController` の側に持つ。Game の IssuedOperations は不要になる〔推論〕。downcast は距離用 backend の生成にも使われているので、終端の口を足すだけでは外れない〔コード〕。WorldStreamingController が完了を信じず `IsLoaded` で照合し直す設計（G-6）は正しいので変えない。完了が要るのは、枝の切り替えと Ready の順序を持つ側である。
 
 **進め方。** 寿命の機構に触るので risk は high になる。単独のスライスを今立てるのではなく、次に SceneDirector を触る計画（S-9 の観測、または PR #281 の計画が扱う SceneDirector の test 用の入口）の A1 にこの問いを入れる。05-scene.md §5.7 が書く IncrementalAlways の既知の不具合（保留の unload を子のロードが消費しない）も、同じ「操作の終端」の穴である〔文書〕。
 
@@ -130,7 +130,7 @@ GOALS §4 が既に掲げている目標なので、方針は変わらない。�
 2. 切る費用を決めるのは型の辺ではなく、internal の越境（InternalsVisibleTo 26 件〔コード〕、X4 の 13 件〔文書〕）と serialize の互換である。S5-d と facade が同じ場所を触るので、先に切ると 2 回切る事になる。VERIFICATION_LAYERS §7 が自分でこの危険を書いている〔文書〕。
 3. 検証の層の program 自身が「今見えている列では、V1〜V4 が Unity の時間を減らすスライスは少ない」と見積もっている〔文書: §6.6〕。
 
-**条件が 1 つ在る。** 「待てる」の前提は、待つ間に相互参照が増えない事である。4 章の ContentResolution から BuildContent への 5 file は、文書が「無い」と言っている辺なので、文書かコードのどちらかを合わせておく。
+**条件が 1 つ在る。** 「待てる」の前提は、待つ間に相互参照が増えない事である。4 章の `ContentResolution/Directory` から BuildContent への辺（3 file）は、13 章が一方向の連携部分と定めている。27 章の文をそれに合わせ、`Core/` と loader にこの依存を入れない事を守る。
 
 ## 付録 A. 既に手当てが在り、ここで繰り返さない物
 
@@ -140,7 +140,7 @@ GOALS §4 が既に掲げている目標なので、方針は変わらない。�
 ## 付録 B. 読んでいない物
 
 - **実行。** Unity と DebugStudio は実行していない。全ての判断は静的な読解である。
-- **文書。** 04-app-startup、13-resource-system、18-asset-description、24-rendering-system、35-declared-play-path は読んでいない。05・21・26 は該当の箇所だけを読んだ。program は PLAY_CONTENT_RESOLUTION の §3〜§7 と §9 以降、ASSET_BUILDSYSTEM_INDEPENDENCE の本文、STREAMING_S9_PROGRAM の本文、HLOD_RESIDENT_PILOT を読んでいない。
+- **文書。** 04-app-startup、18-asset-description、24-rendering-system、35-declared-play-path は読んでいない。13-resource-system は ContentResolution の置き場の段落（:858）だけを、05・21・26 は該当の箇所だけを読んだ。program は PLAY_CONTENT_RESOLUTION の §3〜§7 と §9 以降、ASSET_BUILDSYSTEM_INDEPENDENCE の本文、STREAMING_S9_PROGRAM の本文、HLOD_RESIDENT_PILOT を読んでいない。
 - **code。** CameraSystem、Rendering と Vfx、UISystem、DebugSocket、tools の PowerShell と DebugStudio、test の中身は通読していない。content の経路（配信、cache、受け渡しの 6 種類）は補助の調査の報告に依り、評価者が確かめたのは本文に file と行を書いた箇所だけである。
 - **分類。** 「機構か Game 固有か」の行数の内訳（S5 の 33 file、Game 側 Streaming の内訳）は文書と file 名からの分類で、1 行ずつは確かめていない。
 
