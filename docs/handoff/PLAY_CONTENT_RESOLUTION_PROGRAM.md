@@ -12,7 +12,7 @@
 - risk: 各スライスで決める。S0-b（混成の技術実証）と S3（Runtime への接続）は `high`
 - owner: root（依頼者）
 - created: 2026-11-07（revision 1）、2026-11-08（revision 2・3）
-- expires: 2026-12-31、または §8 の各スライスの HANDOFF へ取り込まれた時点。期限時は owner が更新・廃止を判断する
+- expires: 2027-02-28、または §8 の各スライスの HANDOFF へ取り込まれた時点。期限時は owner が更新・廃止を判断する
 - harvest to: `unity/Assets/Docs/Architecture/18-asset-description.md` §4（Content の経路）、`35-declared-play-path.md`（Play の入口。2026-12-05 に 18 章の節から分けた）、`04-app-startup.md` §4.6〜§4.8（Editor Play の起動条件）、`13-resource-system.md`（要求時解決と所有）、`20-variant-checkout-workflow.md` §1・§6（部分 checkout。「部分 Checkout 開発の再燃は未所有」の行を本 program が所有する）、`README.md`「試す」。program の完了時に反映する
 - 関連: [ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md)（**所有境界の正本。** 本 program の resolver はあちらの §2.1 の「連携部分」に置き、U-A / U-B の P 検査に参照を増やさない。境界を本書で定義し直さない）、[RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md)（同じ起動コードを触る。§8 の順序制約）、[SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md) W-5 / W-6、[BUILD_SYSTEM_ARTIFACT_STORAGE_PROGRAM.md](BUILD_SYSTEM_ARTIFACT_STORAGE_PROGRAM.md)（local object store の形式）
 - Phase A snapshot の取得案内・状態: 該当なし（A0 は program の地図で、凍結する snapshot を持たない）

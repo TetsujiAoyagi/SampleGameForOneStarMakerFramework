@@ -37,6 +37,7 @@ PR 本文の先頭に置く、この §0 の最小の写し。reference・hash �
 状態: Phase <A / B / 動作確認 / C / C' / D> の <作業中 / 完了>
 独立レビュー / 証拠の監査: <未実施 / 完了 / 省略（risk: normal）> / <未実施 / 完了 / 省略（risk: normal）>
 全回帰ゲート: <未実施 / 通過（head <SHA>） / 不成立（head <SHA>） / 適用除外>
+外部実装レビュー: 依頼文 <置いた head の SHA と時刻>、owner <頼んでいない / 頼んだ / 待つ / 見送り>、所見 <未着 / 届いた時刻と、外部が読んだ head の SHA / 読んだ head が不明>
 Phase A: revision <番号>、<未凍結 / 凍結済み>、commit <SHA>
 implementation base / head: <SHA> / <SHA または 未固定>
 引き継ぐ commit: <SHA>（票を含む commit）
