@@ -15,7 +15,7 @@
 - harvest to: [35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「遊べる Player に上書きを重ねて起動する」、repo の README の「試す」6、上位の program の S4-3d-2 の行と後続の入力
 - Phase A snapshot の取得案内・状態: 不要（機械向けの期待値・照合 script を持たない。§5 の照合の方式）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 判定 C の evidence bundle 1 は ローカル固定済み（未昇格）。取得案内は git 管理外の `docs/agents/evidence-guides/s4-3d-2/s43d2-judge-run-evidence-guide.md`（実行担当の worktree に置いた。進行役が main checkout へ写す）
+- evidence bundle の取得案内・状態: 判定 C の evidence bundle 1 は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-2/s43d2-judge-run-evidence-guide.md`（実行担当の worktree に置いた。進行役が main checkout へ写す）
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
   - 次の Phase・役割: 判定 C の判断担当（実行担当とは別の session）。GO 候補 head は implementation head（上の欄）。§7 の「判定 C（実行担当）」の生の観測と evidence bundle 1 を、§2.2 の判定定義・R の表・§5 の判定必須テストと patch の表で読み、GO / NO-GO を決めて §7 に書く。実行担当は判定・受容の判断をしていない。判断に要る読み: X1・X-BuildSmoke の step の `failed`（CS8773 × 57。base でも同じ signature）と Y14 の `Failed`（shader の compile の out of memory）の既知の失敗の受容の可否、P11（凍結した class filter の run が XML を作らずに止まった。名指しの test 1 件の追加の run は凍結の外）、P16（名指しの test が `Passed`）。GO なら、全回帰ゲートを最終の head で 1 回流す（§5 の実行条件。検証の側の実行担当）。push と PR の状態ブロックの更新は進行役が行う。
