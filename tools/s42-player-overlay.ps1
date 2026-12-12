@@ -52,8 +52,8 @@ $steps = @(
     @{ Name='X-LaunchSmoke'; Root='X'; Filter="$kindTests.LaunchSmoke"; Patches=@() }
     @{ Name='X3'; Root='X'; Filter="$overlayTests.X3_SmokeRejectsOverlayKeys"; Patches=@() }
     @{ Name='CopyToY'; Root='copy' }
-    @{ Name='Y01'; Root='Y'; Filter="$overlayTests.Y01_EntryBeforeInstall"; Patches=@() }
-    @{ Name='Y02'; Root='Y'; Filter="$overlayTests.Y02_InstallTransport"; Patches=@() }
+    # Y01 は入口が Player の transport から base を install する case（S4-3d-2 の AC7）。手で install する case は置かない。
+    @{ Name='Y01'; Root='Y'; Filter="$overlayTests.Y01_EntryInstallsBase"; Patches=@() }
     @{ Name='Y03'; Root='Y'; Filter="$overlayTests.Y03_EntryWithoutEdits"; Patches=@() }
     @{ Name='Y04'; Root='Y'; Filter="$overlayTests.Y04_TitleEdits"; Patches=@('ac01-title.patch') }
     @{ Name='Y05'; Root='Y'; Filter="$overlayTests.Y05_ProductObservation"; Patches=@('ac01-title.patch') }

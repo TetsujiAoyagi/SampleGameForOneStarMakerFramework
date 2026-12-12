@@ -99,7 +99,14 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         internal bool IsRunning => _running;
 
-        internal async Task<VerifyPlayOutcome> RunAsync(IVerifyPlayStages stages, CancellationToken token)
+        /// <summary>
+        /// 段の列を 1 回走らせる。install の継続が main thread で走るので、列の本体の寿命を <see cref="MainThreadInstallTracker"/> に数えさせる
+        /// （遊べる Player の入口が、この列の install の予約に合流して main thread を塞がないように）。
+        /// </summary>
+        internal Task<VerifyPlayOutcome> RunAsync(IVerifyPlayStages stages, CancellationToken token) =>
+            MainThreadInstallTracker.Track(() => RunCoreAsync(stages, token));
+
+        private async Task<VerifyPlayOutcome> RunCoreAsync(IVerifyPlayStages stages, CancellationToken token)
         {
             if (stages == null) throw new ArgumentNullException(nameof(stages));
             if (_running)
@@ -174,8 +181,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         private const string SpringPlannerWhitebox = "spring-planner-whitebox";
         private const string SpringWhitebox = "spring-whitebox";
         internal const string Target = "StandaloneWindows64-Player";
-        // Delivery 窓の Prepare と同じ root schema。
-        private const int RootSchemaVersion = 2;
+        // Delivery 窓の Prepare と同じ root schema。遊べる Player の base の install の要求も同じ値を使う（PlayerBaseInstall.Request）。
+        internal const int RootSchemaVersion = 2;
         private const string LogPrefix = "[VerifyPlay] ";
 
         [MenuItem(MenuRoot + AllFull)] private static void MenuAllFull() => VerifyFromMenu(AllFull);
