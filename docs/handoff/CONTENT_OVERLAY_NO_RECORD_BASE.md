@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`
-- status: `C`（revision 2 の Phase B（修正差分）完了。発見 C（修正差分）待ち。revision 1 は判定 C の GO と全回帰ゲートの通過まで進んだが、外部実装レビューの P1 で凍結条件 I4・AC10 (d) の誤りが分かり、Phase A へ戻した。§5.1）
+- status: `C`（revision 2 の発見 C（修正差分）完了、阻害の指摘なし。判定 C 待ち。revision 1 は判定 C の GO と全回帰ゲートの通過まで進んだが、外部実装レビューの P1 で凍結条件 I4・AC10 (d) の誤りが分かり、Phase A へ戻した。§5.1）
 - branch: `claude/s4-3d-3-no-record-base-plan`（PR の base は `develop`）
 - implementation base commit: `26f112ef`（`develop` の head、2026-12-12。本書の code の読みは全てこの base。revision 2 の読みは revision 1 の implementation head `90ceaced` の code）
 - implementation head commit: `c7f9a9c4471ea8bc605facbbade1e7dae67a7590`
@@ -20,11 +20,11 @@
 - evidence bundle の取得案内・状態: 以下は revision 1 の head の証拠で、revision 2 の最終 head へは再利用しない（§5「revision 2 の再検証」）。判定 C の evidence bundle 1（head `6eeece02` の限定 run と P1〜P11 の run、task `s4-3d-3`）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-3/s43d3-judge-evidence-guide.md`（main checkout の置き場）。判定 C の判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施。全回帰ゲートの Evidence（head `4d60106a` の run、判定 C の bundle とは別）も ローカル固定済み（未昇格）で、取得案内は同じ置き場の `s4-3d-3/s43d3-full-regression-gate-evidence-guide.md`。判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施
 - C' blind bundle の取得案内・状態: 該当なし（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（修正差分）。revision 2 の Phase B が `90ceaced` の上に修正差分を 1 commit で入れた（§6 の「revision 2 の実装結果」）。revision 1 の implementation head は `90ceaced43d4fa26fc5551beb26784fd1f1f2722` で、§6 の revision 1 の記録と §7 はその head の物。`risk: normal` なので独立レビューは省く。動作確認は対象なし（§5）。
-  - 次の作業: 修正差分 `90ceaced..c7f9a9c4` だけを（`flow.md` の工程の「差し戻しの後は修正差分だけ」）、§2 の revision 2 で変えた条件（§2 の問い、I1・I4・E2・E4 (ii)・制約 1・3・4・5・AC5 (a) の除外の列挙・AC8・AC10 (d)(e)(f)）と §3 の責務マップに照らして読み、P12〜P18 の言明の読みも見て、§7 に「発見 C（修正差分）」を足して記録 commit を切る（§7 の revision 1 の記録は書き換えない）。阻害の指摘があれば票を Phase B に向け、無ければ判定 C（実行担当と判断担当を別の session。取り直しの範囲は §5 の「revision 2 の再検証」）に向ける。
-  - 読む範囲: 既定（§0〜§8）。§5.1 の「revision 2」と §6 の「revision 2 の実装結果」を必ず読む。
-  - 必要な権限: 読むだけ（Unity は要らない。T1 を流し直すなら §5 の起点 filter の EditMode の限定 run）。push はしない（進行役が行う）。
-  - 停止規則: 違反根拠を伴う阻害の指摘は B へ差し戻す。凍結条件の変更が要る指摘は Phase A へ返す。
+  - 次の Phase・役割: 判定 C（revision 2 の修正差分の head）。判断担当と実行担当を別の session にする（どちらも実装・発見 C の session と別）。revision 2 の Phase B が `90ceaced` の上に修正差分を 1 commit で入れ（§6 の「revision 2 の実装結果」）、発見 C（修正差分）が阻害の指摘なしで終えた（§7 の「発見 C（修正差分、2026-12-13）」）。revision 1 の implementation head は `90ceaced43d4fa26fc5551beb26784fd1f1f2722` で、§6 の revision 1 の記録と §7 の revision 1 の発見 C・判定 C・全回帰ゲートはその head の物。`risk: normal` なので独立レビューと証拠の監査は省く。動作確認は対象なし（§5）。
+  - 次の作業: implementation head（§0 の欄）の tree の引き継ぐ commit で、§5 の判定必須の表の限定 run（patch なし）を 1 run 取り直し、誤った実装の patch の run（P1〜P11 は取り直し、P12〜P18 は新規）を流して照合する。範囲と再利用の表の形は §5 の「revision 2 の再検証」と `flow.md` の「限定 run と patch の run の再利用」。patch の file は言明から書く（P5・P7 は誤りを入れる所が共有の `Match` へ移ったので当て直しになりうる。P13 の書き方の注は §7 の発見 C（修正差分）の patch の読み）。evidence bundle は新しい番号（bundle 2）にし、run の head を `evidence/s4-3d-3/2` で保つ。§7 に「判定 C（revision 2）」を足して記録 commit を切る（revision 1 の記録は書き換えない）。全回帰ゲートは流さない（下の夜間の進行）。
+  - 読む範囲: 既定（§0〜§8）。§5 の「revision 2 の再検証」、§6 の「revision 2 の実装結果」、§7 の「発見 C（修正差分、2026-12-13）」を必ず読む。
+  - 必要な権限: Unity の EditMode の限定 run（sandbox 外。実行担当）、Artifact Storage の stage（evidence bundle 2）。push はしない（進行役が行う）。
+  - 停止規則: 名指しの test が赤にならない patch、限定 run の表の test の欠落・失敗は NO-GO として B へ戻す（違反根拠を記録する）。凍結条件の変更が要る事実は Phase A へ返す。GO なら票を全回帰ゲートの前の外部実装レビューの待ちに向ける。
   - 引き渡さないもの: なし（`risk: normal` で C' は省く）。
   - 夜間の進行（2026-12-12〜13、owner が寝ている間）: owner は答えられない。各担当は確認を求めず、各 Phase の停止規則で止まる。担当は他の担当を起こさない（起こすのは進行役）。push、PR の状態ブロック、外部実装レビューへの回答と依頼文は進行役が行う。工程は B（修正差分）→ 発見 C（修正差分）→ 判定 C（実行担当と判断担当を別の session）まで。owner は全回帰ゲートの前に外部実装レビューをもう一度頼むと決めた（2026-12-13）ので、判定 C の GO の後、進行役が依頼文を置いて owner に知らせ、所見が届いて未解決の阻害の指摘が無くなるまで全回帰ゲートを流さない（flow.md「全回帰ゲート」の外部実装レビューの条件）。
 
@@ -423,6 +423,39 @@
 - 受容した失敗と結んだ既知の課題: なし。
 - 所要: 約 52 分（見張りの開始 15:34:04Z から終了 16:25:38Z。test の実行は XML の duration で約 48 分）。
 - Evidence: XML・log・`step.json`・`stall-note.json`・見張りの summary を、判定 C の bundle とは別に Artifact Storage に stage した（task `s4-3d-3`、locality `local`）。取得案内の所在と状態は §0。
+
+### 発見 C（修正差分、2026-12-13）
+
+- 担当: Claude Code の subagent（進行役の session から起動した新しい文脈。B と同じモデルの別 session で、共通の盲点がありうる）。revision 1 の発見 C・判定 C の session とも別。
+- 開始の照合: 渡された引き継ぐ commit `c68387c7` と HEAD が一致し、作業ツリーは clean。implementation head `c7f9a9c4` は HEAD の祖先で、`c7f9a9c4..HEAD` の差分は本書だけ。PR #284 の状態ブロックの `引き継ぐ commit`（`c68387c7`）・implementation base / head（`26f112ef` / `c7f9a9c4`）も一致した。
+- 入力: commit で固定した修正差分 `90ceaced..c7f9a9c4`（製品 3 file・test 2 file と本書）。evidence bundle は作っていない（`risk: normal` で C' が無く、git の固定 commit を直接読んだ）。外部実装レビュー（PR #284、2026-12-12T16:34:02Z、読んだ head `90ceaced`）と外部再計画レビュー（同 23:15:07Z、`7f0dec1f`）の本文を読んだ。
+- 機械検査: `pwsh tools/contract-audit.ps1` を HEAD の tree（製品と test は implementation head と同じ）で流し、errors 0・warnings 0（検査 1〜9）。
+- 構造適合: 変更は §3 の「revision 2 で変える file」の 5 file だけで、責務・依存・公開面は変わらない。上書きとの突き合わせは `Classify` の loop の後の確定と、`MatchBaseList` の本体を移した private の `Match` で、新しい型・public の member・引数・enum の値・asmdef の参照は無い（制約 1・6）。変えた `.cs` は全て先頭に `#nullable enable` があり、`record`・`Task.Delay`・`Thread.Sleep`、`UnityEngine.Object` への `?.`・`??` は足していない。
+  - 行数: `ContentOverlayPlanner.cs` 301 → 343（revision 1）→ 372。`ContentOverlayPlannerTests.cs` は 352 → 535（revision 1）→ 595 で、500 行と 50% 増の警報に当たる（§3 の「該当なし（約 22% 増）」と revision 1 の発見 C の「行数警報に届かない」は誤りで、revision 1 の時点で既に当たっていた）。構造の判断: 1 つの計画の型（`ContentOverlayPlanner`）の分類の test の class 1 つで、変わる理由は計画の分類だけ、fixture（`OverlayPlanWorld`）は別 file にあるので、分けない。警報は分割命令ではない（`phases-and-handoff.md` の構造レビュー）ので阻害にしない。
+- 条件ごとの読み（implementation head の code、修正差分に照らして）:
+  - 制約 3・4・I1・I4・E2: loop では理由を常に `Reason(record.State, …)` で入れ、一覧で `Absent` の欠けた root（root の file が無い枝と、依存が欠けた枝の 2 か所）だけ unbuildable の位置を印にする。他の供給元の枝は印を付けないので、他の供給元の注の順は変わらない。loop の後、`overlay`（`ContentOverlayPlan` の `OverlayRoots` にそのまま渡る最終の集合。loop の後に root を足す・除く処理は無い）の identity と `Match` で突き合わせ、`Absent` の root だけを理由 `NotInBase` に置き換える。`Match` は一覧との突き合わせと同じ規則（kind は欠けた root の kind が空でない時だけ比べる、表現は両側を `EffectiveRepresentation` に通す、完全一致と、欠けた root の実効の表現が `Full` でない時の `Full` への fallback）。上書きの root は閉包を持つので kind は必ず分かる。上書きの集合は理由に依らず、印の位置は loop の後の `NotInLocalSelection` の追加（末尾へ足すだけ）で動かない。答えは `LocalRoots` の順に依らない。
+  - 実行時の規則との照合: `ContentDirectoryLayers` の `ResolveWithOverlay`・`ResolveUnitsWithOverlay` は要求の表現（上書き → base）の次に上書きの `Full` → base の `Full` を引くので、「base の一覧にも今回の上書きにも完全一致・fallback で当たらない」が「要求で失敗する」の十分条件になる（I4 の未確認の箇所（影・他の供給元）は §2 のとおり U11）。単位の overload も同じ `Classify` を通るので E3 も同じ答え。
+  - I2・I3: 一覧なし（`baseRoots == null`）と記録が「あり」の時は `listed` が `null` で印が付かず、理由は `Reason(...)` のまま。記録が「あり」の分岐の式は変わっていない。
+  - 制約 1・5・E4 (ii)・AC8: 理由 `NotInBase` の doc comment は記録が「あり」と記録の無い base の判定を分けて書き、「今回の上書きに入る root のどれにも」を足した。`GroupMessage(Undetermined)` と `Undetermined` の doc comment は 3 つの結果（base の版、上書きの `Full` への fallback で上書きの版、それ以外は要求で失敗）を言い、AC8 の test は 3 つの語を見る。`FailsOnRequest`・`LoadsFromBase` の文と `GroupOf` は変わっていない。
+  - AC10 (d)(e)(f) の test: (d) は A/Full の root の file も消し（A/Full は `RootUnresolved` で上書きに入らない）、上書きに A の root が無い事を assert する。(e) は `BaseWithoutAnyAEntry` で索引から A を全て落とし、A/Full が `NotInBase` 真・編集 0 件の唯一の上書きの root で、W の理由が状態ごとの理由である事を assert する。`Blockout` の stable key `sk-A-Blockout` は `sk-A-Full` より ordinal で前。(f) は上書きの A が A/Blockout だけ、または kind の違う A/Object/Full（root の file が `.mat`）だけで、A/Whitebox（kind Scene）が `NotInBase`。
+- 外部実装レビューの P1（head `90ceaced`）: **閉じた**。指摘の要求を修正差分で 1 つずつ確かめた: 上書きに入れるかの判断（完全一致の欠如、`notInBase`・`affected`）は変わらない。欠けた root の `NotInBase` は上書きの集合が決まった後に、上書きの root も見て確定し、分類の順に依らない。kind の分かる root は kind まで比べ（AC10 (f2)）、分からない root は「当たる」側へ倒す（AC10 (e) の (c)）。AC10 (d) は base にも上書きにも `Full` が無い組に直り、上書きの `Full` へ fallback できる組（AC10 (e)）は記録の無いことによる理由（`Undetermined`）で、上書きの中身（`A/Full` だけ、`NotInBase` 真、編集なし）も assert する。`Undetermined` の文と doc comment、理由 `NotInBase` の doc comment も上書きの供給と矛盾しない。
+- 誤った実装の patch の言明の読み（`phase-c.md` の定め。限定 filter に名指しの test が入る事、誤りを入れる所への到達、assert の観測を implementation head の code で追った）:
+  - P8（字面だけ明確にした言明）: AC10 (b)(c) の `indexHasFull` 真の case は、索引に A/Full だけがあり、`_a` は `Exact` で編集が無いので上書きに入らず、上書きに A の root は無い。完全一致だけで理由を決めると `aw`（`FullFallbackOnly`）が印になり、loop の後の上書きとの突き合わせでも `Absent` のままなので `NotInBase` になり、`RecordMissing` の assert が落ちる。修正差分の上書きとの突き合わせは、この case では誤りを隠さない。
+  - P12: AC10 (e) の 6 case は全て、索引に A が無く W が `Absent`。上書きを見ないと W は `NotInBase` になり、状態ごとの理由の assert が落ちる。
+  - P13: AC10 (d) の 2 case は、宣言に A/Full（`_a`）があるが root の file が無く、上書きに A は無い。言明の字面（同じ logical key の `Full` が宣言にあるか）で決めると、両 case とも `aw` が `NotInBase` でなくなり落ちる。判定 C への注: `_a` は root の GUID が解決せず記録も無いので identity の kind が空。patch を `Match` に宣言の identity を渡す形で書くと、(b)（`aw` の kind が Scene）は kind が合わず `Absent` のままで `Passed` になりうるが、(c)（`aw` の kind が空）は `FullFallbackOnly` で落ちるので、名指しの test は赤になる。
+  - P14: AC10 (e) の (c) の 2 case は W の root の file が無く kind が空。上書きの A/Full（kind Scene）と kind まで比べると当たらず `NotInBase` になり、`RecordMissing` の assert が落ちる。
+  - P15: AC10 (e) の `Blockout` の 2 case は W が A/Full より先に loop に来るので、その時点の上書きに A/Full が無く `NotInBase` になり落ちる（`Whitebox` の case は A/Full の後なので `Passed` のまま）。
+  - P16: AC10 (f1)(f2) とも上書きに A の root（A/Blockout、A/Object/Full）があるので、logical key だけで比べると当たって `RecordMissing` になり、`NotInBase` の assert が落ちる。
+  - P17: AC10 (f2) は上書きの A/Object/Full と kind を比べないと `FullFallbackOnly` で当たり、`RecordMissing` になって落ちる。
+  - P18: AC10 (e) の記録の版 2・壊れた記録の 2 case は `RecordUnsupported`・`RecordInvalid` を assert するので、`RecordMissing` に固定すると落ちる。
+  - P1〜P11（修正差分が名指しの test への経路を変えたかだけ）: 変わったのは、欠けた root の理由の確定が loop の後に移り上書きの root も見る事と、比べ方の本体が `Match` に移った事。P1・P2・P3・P4・P6・P7・P9・P11 は、名指しの assert が上書きの集合・`affected`・他の供給元の分類で落ちる経路で、理由の確定の移動は届かない（P3 は (b) の `OverlayRoots` が空の assert で先に落ちる）。P5・P8・P10 は欠けた root の理由で落ちる経路で、名指しの test（AC7 (a)・AC3 の B、AC10 (b)(c)、AC6 (b) の TexU2）では上書きにその root と同じ logical key の root が無いので、上書きとの突き合わせは誤りを隠さない。P5・P7 の誤りを入れる所は `MatchBaseList` から共有の `Match` へ移ったので、判定 C は `git apply --check` が通らなければ言明を変えずに `Match` へ当て直す（§5 の revision 2 の再検証のとおり。`Match` に入れると上書きとの突き合わせにも誤りが入るが、上の理由で名指しの test の赤は変わらない）。
+  - 扱い: 赤にならない理由を code で示せた言明は無い。P1〜P18 は全て「確かめられない」として判定 C の patch の run に残す。Unity は使っていない。言明の読みに使った時間は約 20 分。
+- 違反根拠を伴う現在の問いを阻害する指摘: なし
+- 後続スライスへ移送する指摘:
+  - 外部再計画レビュー（`7f0dec1f`）の非阻害の文言の調整（`Undetermined` の文の「base にある root は base の版で載る」を断定しない言い方にする）は、Phase B が採らず、§6 にも記録が無い。base に K/Full があり、上書きにも K/Full が入り、欠けた K/Whitebox が一覧の fallback で `Undetermined` になる組では、実行時は上書きの K/Full が先に引かれる。文は「上書きの `Full` へ fallback する root は上書きの版で載る」も言うので条件付きの規則として読めるが、`Undetermined` の doc comment の「一覧の完全一致か Full への fallback で base から解決できる root（base の版で載る）」はこの組で実行時と食い違う。凍結した E4 (ii) と AC8 が「base にある root で…base の版で載る」をこの組の意味として列挙しているので、凍結済み条件・常時契約への違反ではなく阻害にしない。U11（上書きと base の `Full` の優先の診断）に足す入力とし、文の言い回しを変えるか（AC8 は言い回しを Phase B に任せている）は Phase D の harvest か後続で決める。
+- 実行したテスト: なし（読むだけ。T1 は §6 の revision 2 の記録のとおり）
+- 判定必須のうち未実行: 判定必須テストの限定 run（取り直し）、誤った実装の patch の run（P1〜P11 の取り直しと P12〜P18 の新規）。どちらも判定 C。
+- 未確認事項: なし
 
 ## 8. Phase C'
 
