@@ -90,7 +90,7 @@ Evidence 取得案内: <未生成 / 未保存 / ローカル固定済み（未�
 - 判定必須テスト（GO 候補 head。受け入れ条件と test の完全名の表、その限定 run の filter、実機の証拠。全 EditMode 回帰は含めない）:
 - 誤った実装の patch（patch ごとの言明、受け入れ条件、名指しの test、限定 filter。patch の file は判定 C の担当が言明から書く。使わなければ `なし`）:
 - 全回帰ゲートの適用除外（理由と代替証拠。無ければ `なし`。適用するスライスは、証拠の監査と外部実装レビューの後に最終の head で 1 回流す）:
-- 全回帰ゲートの実行条件（`-WithGraphics` の有無と Inconclusive の扱い。付けない時は Inconclusive を許す test の範囲も書く。書かなければ runner の成功契約どおり。既知の終了 stall で止めた run の扱いは `flow.md` の「全回帰ゲート」の恒久の例外に従い、ここには書かない）:
+- 全回帰ゲートの実行条件（`-WithGraphics` を付けて流す。付けない例外は、owner が決めた理由を書く。既知の終了 stall で止めた run の扱いは `flow.md` の「全回帰ゲート」の恒久の例外に従い、ここには書かない）:
 - 統合・Unity テスト:
 - 操作・実行時・目視条件の検証経路（条件ごとの担当、環境・初期状態、操作、観測と合否、対象版・保存証拠・C / C' への受け渡し。既存テストは参照で可。動作確認の実行担当がそのまま実行できる粒度で書く）:
 - 未知の操作経路の疎通結果と、必要な検証支援・確認地点（未知経路が無い場合だけ `なし`。Phase C へ委譲する場合は「未確認。初回確認は Phase C」と理由・担当・確認地点、不成立時の対応）:
@@ -144,11 +144,9 @@ Evidence 取得案内: <未生成 / 未保存 / ローカル固定済み（未�
 
 - 状態: 未実施 / 通過 / 不成立 / 適用除外
 - 流した head（最終の head）:
-- コマンド、step の `status`・`exitCode`、XML の件数（total / passed / failed / skipped / inconclusive）、root の result:
-- step の `failure` の行（原文のまま。無ければ `なし`）と、Unity の process の終了コード:
+- コマンド、step の `status`・`exitCode`、XML の件数（total / passed / failed / skipped）、root の result:
 - 終了の確認（自然終了 / 既知の終了 stall で止めた。止めた run は XML の完成の後に止めた事と、停止の原記録の所在）:
 - 受容した既知の失敗と結んだ課題（無ければ `なし`）:
-- 不成立の owner の受容（`flow.md` の「終了コード 2 だけで不成立になった run の受容」。対象の head と invocation、理由、日付。無ければ `なし`）:
 - 所要時間、担当・モデル:
 
 ## 8. Phase C'

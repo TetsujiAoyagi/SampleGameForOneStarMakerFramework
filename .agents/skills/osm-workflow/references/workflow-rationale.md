@@ -152,36 +152,16 @@ owner が 2026-12-09 に決めた。規則は [全回帰ゲート](flow.md#全�
 
 **失うかもしれない物:** 別の文脈に出した調査の結論が誤っていても、B の担当の文脈には根拠が残らない（依拠する行を自分で読む定めで拾う）。最初の実装の session が 500K（この観測に使った道具での目安。他の道具では、実効の context と圧縮の閾値に合わせて読む）を超え続けるなら、まず計画の側（スライスと責務マップの単位）を見る。それでも減らなければ、区切りの案を照合の規則と一緒に見直す。
 
-## 全回帰ゲートの終了コード 2 の読みを 1 つにした理由
+## 全回帰ゲートの描画の条件を `-WithGraphics` に決めた理由
 
-規則は [全回帰ゲート](flow.md#全回帰ゲート) の「終了コード 2 の行が在る run」と「終了コード 2 だけで不成立になった run の受容」にある。根拠は、ゲートを入れた後の 3 スライス（S4-3c-3〜5、PR #257・#259・#260）のゲートの記録である。値は各 PR の本文と、削除の前の HANDOFF（git の履歴）から取った。
+`-WithGraphics` を付けない全回帰ゲートの run は 5 回で（S4-3c-3〜5。どれも failed 0、Inconclusive 25、XML の root は `Passed`）、Unity が自然終了した 3 回は 3 回とも step の `failure` に終了コード 2 の行が付いた。
 
-- 3 本とも A3 で、「`-WithGraphics` を付けずに流し、描画を要する test の Inconclusive を XML の読みで許す。step の `failed` の理由が Inconclusive だけである事を確かめる」と凍結した。
-- ゲートの run は 5 回で、どれも failed 0、Inconclusive 25（`-nographics` の VFX の test）、XML の root は `Passed` だった（6000.6.9f1、test-framework 1.8.0）。
+| スライス（PR） | head | Unity の終わり方 | step の `failure` | 読み |
+|---|---|---|---|---|
+| S4-3c-3（#257） | `f302965b` | 既知の終了 stall で停止 | Inconclusive の 1 行 | 通過（stall の例外） |
+| S4-3c-4（#259） | `93898d47` | 自然終了 | Inconclusive と終了コード 2 の 2 行 | 通過 |
+| S4-3c-5（#260） | `7ec1a993` | 既知の終了 stall で停止 | Inconclusive の 1 行 | 通過（stall の例外） |
+| 同 | `5460d32f` | 自然終了 | 2 行 | 不成立 |
+| 同 | `07652173` | 自然終了 | 2 行 | 不成立。owner が受容 |
 
-| スライス（PR） | head | Unity の終わり方 | step の `failure` | 読み | 時間 |
-|---|---|---|---|---|---|
-| S4-3c-3（#257） | `f302965b` | 既知の終了 stall で停止 | Inconclusive の 1 行 | 通過（stall の例外） | 見張り 約 48.5 分 |
-| S4-3c-4（#259） | `93898d47` | 自然終了 | Inconclusive と終了コード 2 の 2 行 | 通過 | 約 45.5 分 |
-| S4-3c-5（#260） | `7ec1a993` | 既知の終了 stall で停止 | Inconclusive の 1 行 | 通過（stall の例外） | 見張り 53 分 40 秒 |
-| 同 | `5460d32f` | 自然終了 | 2 行 | 不成立 | 46 分 52 秒 |
-| 同 | `07652173` | 自然終了 | 2 行 | 不成立。owner がスライスの例外として受容 | 46 分 18 秒 |
-
-- 自然終了した 3 回は、3 回とも Unity の終了コードが 2 だった。凍結した条件（`failure` が Inconclusive だけ）を文字どおり満たしたのは、Unity が終了 stall に入って止めた 2 回だけである。`-WithGraphics` を付けない条件は、正常に終わった run では満たせなかった。
-- 同じ形の結果（自然終了、failed 0、Inconclusive 25、終了コード 2）を、S4-3c-4 は通過、S4-3c-5 は不成立と読んだ。S4-3c-4 の実行担当は、手元の test-framework の code の読みから終了コード 2 を Inconclusive の結果と読み、PR に「owner が異議を出せる決定」として書いた。S4-3c-5 は「process の異常終了を Inconclusive と一緒に免除しない」のとおりに読んだ。
-- S4-3c-5 のゲートは 3 回・約 147 分だった。3 回目は、2 回目の不成立を受けて同じ条件で 1 回だけ流し直した run で、同じ形で止まった。owner は `-WithGraphics` での取り直しをせず、不成立のまま受容した。
-
-**変えた事:** `failure` に終了コード 2 の行が在る run は、原因を確かめるまで不成立と記録し、A3 の Inconclusive の扱いにも既知の失敗の受容にも含めないと書いた。owner の受容は通過ではなく、Phase D へ進める許可として別に記録する。受容の対象は、S4-3c-5 と同じ形（完成した XML、failed 0、許した Inconclusive だけ、自然終了、`failure` が Inconclusive と終了コード 2 の 2 行だけ）の run に限った。そのために状態の語へ `不成立` を足した。Harness の README の観測（「終了コードは 0 と 2 の両方」）を、終わり方で分けた観測に直した。描画の条件の選び方（`-WithGraphics` を付けるか、付けずに Inconclusive を許すかを A3 で凍結する）は変えていない。
-
-**採らなかった物（実測待ち）:** 描画の条件の既定を `-WithGraphics` にする案。Inconclusive が 0 になれば通常の条件のまま読めるが、今の test の集合での結果が無く、既定を変える根拠がまだ無い。下の 2 つを確かめてから決める。
-
-**確かめていない事:**
-
-- 終了コード 2 の原因。test-framework 1.8.0 の code の読みは、S4-3c-4 の実行担当の記録しか無い。runner は failed の test が在る run にも同じ行を付けるので、`-WithGraphics` の run で既知の不安定な test が 1 件落ちた時にも、この行が付きうる。確かめ方は、手元の package cache の該当の code（使った package の版、分岐、log を記録する）の照合と、同じ条件の小さい run で Passed だけ・Inconclusive あり・Failed ありの 3 つを自然終了させて、process の終了コード、XML、step の `failure` を並べる対照である。test の結果から来た終了コード 2 と、別の基盤の失敗を区別できると分かれば、ゲートの読みにその区別を足せる（runner の契約は変えない）。
-- 今の test の集合（約 4,000 件、6000.6.9f1）での `-WithGraphics` の全回帰の結果と時間。記録に在る `-WithGraphics` の全回帰は 2026-10-30 の 2 回（1,478 件）だけである。failed は 1 件と 2 件で、passed と failed の和は total に一致した（Inconclusive は残っていない）。時間と Unity の終了コードの記録は無い。固定の SHA でまず 1 回流せば、Inconclusive の件数、下の 2 件、終わり方、時間が分かる。
-- [描画の文書](../../../../unity/Assets/Docs/Architecture/24-rendering-system.md) が「全件回帰（`-WithGraphics`、1 プロセス）の中でだけ落ちる」と記録した 2 件（`ContentHttpArtifactSourceTests.FailedNextRevision_PreservesKnownGoodBytesAndPin_ThenRetrySucceeds`、`VfxGraphBackendPlayTests.AC7_UnscaledEffectTime_IsCappedAtMaximumDeltaTime`）が、今も落ちるか。
-
-**失うかもしれない物:**
-
-- `-WithGraphics` を付けない計画のゲートは、Unity が自然終了するたびに不成立になり、owner の受容を待つ。原因を確かめるか、`-WithGraphics` で凍結するまで続く。[効果の測定](flow.md#効果の測定) の「全回帰の回数」と owner の介入の数で見る。
-- 既知の失敗を受容した run に終了コード 2 の行も付いていれば、原因を確かめるまでは判断担当の受容では通らない。今までは、failed の受容と一緒にこの行をどう読むかが書かれていなかった。
+A3 で選べた「付けずに、`failure` が Inconclusive だけの時に許す」は、自然終了した run では満たせないので、選択肢から消した。`-WithGraphics` の全回帰が今の test の集合で通るかは確かめておらず、PR #273（S4-3d-2）の全回帰ゲートを `-WithGraphics` で流した時に分かる。
