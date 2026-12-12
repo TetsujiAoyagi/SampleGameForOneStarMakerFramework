@@ -2,7 +2,7 @@
 
 ## 0. 状態と権限
 - type: slice
-- status: A（A1 revised / A2・PR コメントを照合。A3 未承認、実装キューではない）。**保留**（2026-12-12、owner。着手していないが、計画として残す）
+- status: A（A1 revised / A2・PR コメントを照合。A3 未承認、実装キューではない）。**保留**（2026-12-12、owner。実装は未着手で、計画として残す）
 - branch: `codex/ui-accessibility-button-plan` / PR base: `develop`
 - implementation base commit: `6d804ca637cf42fb876e602c8ccc0656cfbd255d`
 - implementation head commit: 未実装

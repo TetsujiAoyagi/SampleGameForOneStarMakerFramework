@@ -51,7 +51,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 | `PLAY_CONTENT_RESOLUTION_PROGRAM.md` | 要求時の Content 解決と Editor Play の入口（汎用の要求・候補・所有の契約、任意の resolver、Editor で開いている Scene の Play 前 snapshot tier、Local → LAN の供給元、Play ボタンを入口にした Editor Play）の A0 planning packet とスライス列 S0-a/b/c〜S5 | いいえ。A0 revision 3.2（2026-11-08、外部レビュー R1・R2・R3 と owner 側提案 Rev3 / Rev4 と owner 回答を反映。R3 の採否は program §11。S0 の A1 着手可）。各スライスは着手時に `slice` の HANDOFF を切る。owner は root、期限は 2027-02-28 または各スライスへの取り込み、harvest 先は §18 §4・§35・§04 §4.6〜4.8・§13・§20 §1/§6・README「試す」。§8 の S5 の行は 2026-12-12 に `EDITOR_WORKFLOW_PROGRAM.md` への pointer にした |
 | `EDITOR_WORKFLOW_PROGRAM.md` | S5: Play の入口を OSM の製品にする（record が確かめた事だけを言う、host の継ぎ目、状態の読み口・表示・明示の操作、Framework への移設と公開面、pin を書く道具と hook の例）。スライス列 S5-a〜S5-e | いいえ。owner が 2026-12-12 に採用（revision 4.1、PR #266。§7 の D-1〜D-3 を推奨どおりに決めた）。`PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S5 の行を置き換える。各スライスは着手時に `slice` の HANDOFF を切る。owner は root、期限は 2027-02-28 または各スライスへの取り込み、harvest 先は §35・§04 §4.6〜4.8・§13・§18・`unity/Assets/README.md`・README「試す」 |
 
-**未承認の単一スライス候補:** `UI_ACCESSIBILITY_BUTTON_PILOT.md` は Button の Windows Narrator 最初の実証に向けた A1 改稿（A2・PR コメントを照合）。実装キューではなく、検証経路と人間の A3 合意が未成立。保留中で、着手していない（2026-12-12）。owner は root、期限は 2027-02-28 または置換 revision、harvest 先は Architecture §6。上の表の program とは別に保持する。
+**未承認の単一スライス候補:** `UI_ACCESSIBILITY_BUTTON_PILOT.md` は Button の Windows Narrator 最初の実証に向けた A1 改稿（A2・PR コメントを照合）。実装キューではなく、検証経路と人間の A3 合意が未成立。保留中で、実装は未着手（2026-12-12）。owner は root、期限は 2027-02-28 または置換 revision、harvest 先は Architecture §6。上の表の program とは別に保持する。
 
 **検証の層:** `VERIFICATION_LAYERS_PROGRAM.md` は、受け入れ条件の証明の場所（.NET・対象の環境・Unity）を assembly の境界で決める検証の構造の A0 planning packet である。実装キューではない。状態・owner・期限・harvest 先は本文 §0 を正とする。
 
