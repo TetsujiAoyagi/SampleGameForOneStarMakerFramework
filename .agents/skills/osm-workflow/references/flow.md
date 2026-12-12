@@ -18,7 +18,7 @@ owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案
 | レビュー | 発見 C + 独立レビュー | 同じ head を、構造・契約のレビュー（発見 C）と、その所見を渡さない独立レビュー（[phase-c-prime.md](phase-c-prime.md) の前半）が読む。差し戻しの後は、指摘した担当が修正差分だけを確かめる | どのレビューにも未解決の阻害の指摘が無い |
 | 検証 | 判定 C | レビューを通った head で、受け入れ条件の test の限定 run、誤った実装の patch の run（A3 で凍結したスライス）、T3 を **原則 1 回**取り、照合する。全回帰（T2）は流さない | GO / NO-GO |
 | 証拠の監査 | C'（後半） | 実装にも判定にも関わっていない session が、証拠が凍結条件を満たすかを確かめる（[phase-c-prime.md](phase-c-prime.md) の後半） | PASS |
-| 全回帰ゲート | Phase C の最終段 | 読む作業が全部済んだ最終の head で T2 を **1 回**流し、合否だけを見る（下の「全回帰ゲート」） | 通過 |
+| 全回帰ゲート | Phase C の最終段 | 読む作業が全部済んだ最終の head で T2 を **1 回**流し、合否だけを見る（下の「全回帰ゲート」） | 通過（限定の例外は下の「終了コード 2 だけで不成立になった run の受容」） |
 | マージ | Phase D | 現行どおり | owner の判断 |
 
 **外部実装レビュー。** owner が望む時に頼む。頼める時は、発見 C・独立レビューと同じ時期（レビューの工程）に頼む。検証の前に届けば、patch の run・実機の証拠・証拠の監査の取り直しが要らない。owner の都合で遅れる時は、証拠の監査の後、全回帰ゲートの前（Phase C の最終段）で受ける。どちらで届いても、阻害の指摘は B へ戻す。検証の後に届いた指摘で head が変わったら、下の「取り直し」の範囲だけを取り直す。全回帰はまだ流していないので、ここで製品が変わっても全回帰の回数は増えない。
@@ -61,7 +61,7 @@ owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案
 
 - **T1 の範囲。** 起点 filter に、変えた型・member を参照する既存の test を検索で足す。T1 の Unity 実行は、A3 で起点 filter を凍結していれば実装の担当が流してよい。
 - **追加で流す場合（標準にしない）。** 実装の出口の全回帰は、共通の基盤や広く使われる型の契約を変えて影響する test を絞れない時だけ A3 で選ぶ。マージの後の `develop` の全回帰は、統合した結果が検証した入力と実質的に違う時（base が進んだ、並行のスライスが同じ領域を変えた）だけ流す。
-- 受け入れ条件の成立を直接示す証拠（判定 C の限定 run、誤った実装の patch の run、T3）と、全回帰ゲートの通過は、マージの前に必ず取る。
+- 受け入れ条件の成立を直接示す証拠（判定 C の限定 run、誤った実装の patch の run、T3）と、全回帰ゲートの通過は、マージの前に必ず取る。通過に代えられるのは、下の「終了コード 2 だけで不成立になった run の受容」だけである。
 
 ## 全回帰ゲート
 
@@ -72,18 +72,24 @@ owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案
   - 判定 C の GO と、証拠の監査の PASS（`risk: normal` で省いたなら判定 C の GO）
   - owner が頼んだ外部実装レビューに、未解決の阻害の指摘が無い
   - 判定 C と証拠の監査の所見の突き合わせ
-- **流す担当。** 検証の側の実行担当（判定 C の実行担当でよい。実装の session は流さない）。空 filter で、HANDOFF §5 に凍結した実行条件のコマンドを 1 回流す。既定は `pwsh tools/run-tests.ps1 -WithGraphics` である。runner は `-WithGraphics` を付けなければ `-nographics` で起動するので、既定で流す時は明示して付ける。起動と停止の規則は [phase-c.md](phase-c.md) の判定 C と同じ。
+- **流す担当。** 検証の側の実行担当（判定 C の実行担当でよい。実装の session は流さない）。空 filter で、HANDOFF §5 に凍結した実行条件のコマンドを 1 回流す（`pwsh tools/run-tests.ps1`、または `pwsh tools/run-tests.ps1 -WithGraphics`）。runner は `-WithGraphics` を付けなければ `-nographics` で起動するので、`-WithGraphics` で凍結した計画では明示して付ける。起動と停止の規則は [phase-c.md](phase-c.md) の判定 C と同じ。
 - **合否。** runner の成功契約（[Unity test runner の機械結果](../../../../tools/Harness/README.md#unity-test-runner-の機械結果)）を弱めない。通過は次を全部満たす run である: 今回の invocation の `step.json` が在って `status=passed`・`exitCode=0`、空 filter、対象が最終の head、Unity が自然終了している。そのうえで XML の件数（1 件以上、failed 0）と root の result を照合する。step の無い run と、終わりを確かめられない run は、XML が完成していても通過にしない。
 - **既知の終了 stall で止めた run は通過にできる。** owner が 2026-12-09 に決めた、全回帰ゲートに限る例外である。次を全部満たす時、止めた run を自然終了の run と同じに読む: 症状が既知の終了 stall と一致する（XML の完成の後に Unity の終了だけが進まない。他の理由で止めた run には広げない）、XML が完成した後に止めた、[停止規則](../../../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) のとおり自分の run の Unity だけを止めた、止めた後に runner が終わって `step.json` が在る、見張りの summary が正常に取れていて `stopConfirmed` と `runnerExitedAfterStop` が真である、`stall-note.json` と見張りの summary を同じ証拠に入れた。step は今回の invocation の物を照合し、step と XML の条件は上と同じに当てる。XML の完成の前に止めた run、止めた後も runner が終わらない run、見張りの終了コードが 2〜6 の run は、既存の停止規則のとおり通過にしない。この例外は合否の読みだけを決め、stall の原因が分かった事にはしない。生の記録は書き換えない。例外のために dump の取得や追加の工程を足さず、stall のためにゲートを流し直さない。見るのは合否だけで、個々の test の結果を受け入れ条件へ対応付けない。
-- **描画の条件は A3 で凍結する。既定は `-WithGraphics` を付けて流す事である。** HANDOFF §5 の全回帰ゲートの実行条件に、次のどちらかを書いて凍結する。書いていない計画は、既定で流す。
-  - **`-WithGraphics` を付ける（既定）。** 描画を要する test を実際に走らせて Inconclusive 0 を取り、合否は通常の条件（step の `status=passed`・`exitCode=0`）のまま読む。Inconclusive が残った run は不成立である。`-nographics` では Inconclusive で終わる test が実際に検証されるので、`-nographics` では出ない failed が出うる。failed が出た run は不成立で、受容できるかは下の「通常の条件と例外の関係」と「既知の失敗の受容の範囲」で読む。描画の device が無い環境で流す計画は、A3 で「付けない」を明示して選ぶ。
-  - **付けない。** 付けない理由と、Inconclusive を許す test の範囲を書く。許すのは Inconclusive だけである。この条件で Unity が自然終了した 3 回の run は、3 回とも step の `failure` に `Unity process が正常終了しませんでした: 2` の行が付いた（[読み違えやすい結果](../../../../tools/Harness/README.md#読み違えやすい結果)）。その行が在る run の読みは、下の「通常の条件と例外の関係」に従う。
-  - この既定は、既定を入れた変更のマージより後に A3 で凍結する計画から適用する。凍結済みの計画は、凍結した条件を優先する（[理由](workflow-rationale.md#全回帰ゲートの描画の条件に既定を置いた理由)）。
+- **描画の条件は A3 で凍結する。** `-WithGraphics` で Inconclusive 0 を取るか、付けずに描画を要する test の Inconclusive を XML の読みで許すかを、HANDOFF §5 の全回帰ゲートの実行条件に書いて凍結する。書いていない計画では、Inconclusive による step の `failed` はそのまま不成立である（[読み違えやすい結果](../../../../tools/Harness/README.md#読み違えやすい結果)）。付けない計画は、Inconclusive を許す test の範囲も書く。許すのは Inconclusive だけである。この条件で Unity が自然終了した 3 回の run は、3 回とも step の `failure` に `Unity process が正常終了しませんでした: 2` の行が付いた。その行が在る run の読みは、下の「終了コード 2 の行が在る run」に従う。
 - **通常の条件と例外の関係。** 通常の条件は step の `status=passed`・`exitCode=0`・failed 0 である。そこから外れてよいのは、上の終了 stall の例外、A3 で凍結した Inconclusive の扱い、下の既知の失敗の受容の 3 つだけで、どれも書いてある範囲に限る。A3 で Inconclusive を許した計画では、step の `failed` の理由（`step.json` の `failure`）が Inconclusive だけである事を確かめる。Unity の process の異常終了や compile error を、Inconclusive と一緒に免除しない。
-- **終了コード 2 の行が在る run。** `failure` に `Unity process が正常終了しませんでした: 2` の行が在る run は、XML が failed 0・root `Passed` でも、ゲートの判定を不成立と記録する。runner は test の failed、Inconclusive、Unity の終了コードを別々の `failure` の行にする。終了コード 2 の行が test の結果（Inconclusive・failed）から来たのか、別の基盤の失敗から来たのかは、この repo ではまだ確かめていない（[確かめていない事](workflow-rationale.md#全回帰ゲートの描画の条件に既定を置いた理由)）。確かめるまで、この行は A3 の Inconclusive の扱いにも既知の失敗の受容にも含めない。同じ形の結果を、実行担当の読みで通過と不成立に分けない。
-- **不成立を owner が受容した時。** 不成立の run のまま Phase D へ進めるのは、owner がその run の不成立をスライスの例外として受容した時だけである。受容はゲートの判定を通過に変えない。判定（不成立）と、owner の受容（Phase D へ進める許可）を別々に記録する。受容は、その head のその run の、受容した理由にだけ効く。別の head、別の run、別の不成立には及ばない。
+- **終了コード 2 の行が在る run。** `failure` に `Unity process が正常終了しませんでした: 2` の行が在る run は、XML が failed 0・root `Passed` でも、ゲートの判定を不成立と記録する。runner は test の failed、Inconclusive、Unity の終了コードを別々の `failure` の行にする。終了コード 2 の行が test の結果（Inconclusive・failed）から来たのか、別の基盤の失敗から来たのかは、この repo ではまだ確かめていない（[確かめていない事](workflow-rationale.md#全回帰ゲートの終了コード-2-の読みを-1-つにした理由)）。確かめるまで、この行は A3 の Inconclusive の扱いにも既知の失敗の受容にも含めない。同じ形の結果を、実行担当の読みで通過と不成立に分けない。この項目と次の項目は、この 2 つを入れた変更のマージより後に A3 で凍結する計画から適用する。凍結済みの計画へ当てるかは、owner が明示して決める。
+- **終了コード 2 だけで不成立になった run の受容。** この規則が定める owner の受容は、次を全部満たす run に限る。満たす事は原記録で照合する。
+  - 今回の invocation の `step.json` と完成した XML が在り、空 filter で、対象が最終の head である。
+  - Unity が自然終了している（見張りが止めていない）。
+  - XML が failed 0・root `Passed` で、Inconclusive は A3 で許した範囲だけである。
+  - step の `failure` が、Inconclusive の行と終了コード 2 の行だけである（compile error が無い）。
+  - 他に未受容の阻害の指摘が無い。判定 C の GO、証拠の監査の PASS、外部実装レビューの条件（上の「流す時」）は免除しない。
+
+  owner がその run の不成立を受容した時だけ、不成立のまま Phase D へ進める。受容はゲートの判定を通過に変えない。判定（不成立）と、owner の受容（Phase D へ進める許可）を別々に記録する。step の欠落、compile error、受容していない test の failed、XML の完成の前の停止など、上を満たさない不成立は、この受容の対象ではない。B へ戻すか、凍結条件の変更として A3 後の例外承認の手続に戻す。
+
+  受容の対象は、その run と、その run が流した head の実装である。受容の記録や harvest の commit のように、全 EditMode の実行の入力に届かない差分（下の「通過の後に head が変わった時」と同じ読み）では失効せず、対象の head は書き換えない。実行の入力が変わったら、新しい run と別の判断が要る。別の run、別の不成立には及ばない。
 - **既知の失敗の受容の範囲。** 下の「既知の失敗の受容」は、正常に終わった run の test の failed にだけ当てる。実行基盤の不成立（step の欠落、上の例外に当たらない強制終了、compile error、path 予算の違反）には当てない。全部を受容できれば通過とする。ただし `failure` に終了コード 2 の行が在る run は、上の「終了コード 2 の行が在る run」が先に当たる。
-- **記録。** HANDOFF §7 の全回帰ゲートの欄に、流した head、コマンド、step の `status`・`exitCode`、XML の件数（total / passed / failed / skipped）と root の result、受容した失敗と結んだ既知の課題、所要時間を書く。不成立の run も同じ項目で書き、`failure` の行をそのまま写す。owner が不成立を受容した時は、受容した run・理由・日付を HANDOFF の A3 後の例外承認に書く。XML・log・`step.json` と、停止・終了の原記録（見張りの summary、止めた run なら `stall-note.json`）は Evidence として保存するが、判定 C の evidence bundle と C' の blind bundle には入れない。
+- **記録。** HANDOFF §7 の全回帰ゲートの欄に、流した head、コマンド、step の `status`・`exitCode`、XML の件数（total / passed / failed / skipped / inconclusive）と root の result、受容した失敗と結んだ既知の課題、所要時間を書く。不成立の run も同じ項目で書き、`failure` の行をそのまま写す。owner が不成立を受容した時は、受容した run（head と invocation）・理由・日付を HANDOFF の A3 後の例外承認に書く。HANDOFF を消した後も残るように、Phase D で PR の本文の要約にも書く。XML・log・`step.json` と、停止・終了の原記録（見張りの summary、止めた run なら `stall-note.json`）は Evidence として保存するが、判定 C の evidence bundle と C' の blind bundle には入れない。
 - **落ちた時。** 受容できない失敗は B へ戻す。修正差分をレビューし、判定 C は下の「取り直し」の範囲（修正の影響範囲）だけを取り直す。`risk: high` では修正差分と取り直した証拠の証拠の監査も行う。その後、新しい最終の head でゲートを流す。
 - **通過の後に head が変わった時。** 通過した head からマージする head までの差分（`git diff --name-only <通過した head> <マージする head>`）が、全 EditMode の実行の入力に届かない file だけなら流し直さない。文書（`docs/`、`unity/Assets/Docs/`、その他の `.md`）と HANDOFF は届かない（harvest と HANDOFF の削除はこれに当たる）。それ以外の file は、`unity/` の外に在り、runner とその入力（`tools/run-tests.ps1`、`tools/Harness/`、`tools/path-budget.json`、runner が読む他の file）でない事を、判断担当が file ごとに理由を付けて記録した物だけを届かないと扱う。`unity/` の中の文書でない file、runner とその入力、届かないと記録できない file が 1 つでも在れば、その head で流し直す。
 
@@ -96,7 +102,7 @@ owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案
 - `docs/` と HANDOFF だけの変更は何も取り直さない。
 - 範囲と理由は判断担当が記録する。owner の裁定は要らない。依存を追跡する仕組みは作らない。
 - レビューは、どの場合も修正差分だけを読む。
-- **最終 head の成立。** 証拠の再利用と、最終 head のレビューの成立は別に扱う。検証の後に実装を直したら（例: 証拠の監査や外部実装レビューが例外経路の欠陥を見つけた）、修正差分のレビュー、取り直すと決めた範囲の再検証、修正差分と取り直した証拠の証拠の監査を終え、その最終 head で全回帰ゲートを通してからマージする。元の証拠の head は書き換えず（`evidence/<taskId>/<n>` の tag で残す）、判断担当が最終 head へ再利用した証拠と、その根拠を記録する。
+- **最終 head の成立。** 証拠の再利用と、最終 head のレビューの成立は別に扱う。検証の後に実装を直したら（例: 証拠の監査や外部実装レビューが例外経路の欠陥を見つけた）、修正差分のレビュー、取り直すと決めた範囲の再検証、修正差分と取り直した証拠の証拠の監査を終え、その最終 head で全回帰ゲートを通してから（通過に代えられるのは、上の「終了コード 2 だけで不成立になった run の受容」だけ）マージする。元の証拠の head は書き換えず（`evidence/<taskId>/<n>` の tag で残す）、判断担当が最終 head へ再利用した証拠と、その根拠を記録する。
 
 ### 限定 run と patch の run の再利用
 
