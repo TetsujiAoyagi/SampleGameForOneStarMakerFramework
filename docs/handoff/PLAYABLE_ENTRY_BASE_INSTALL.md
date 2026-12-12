@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `Phase B（判定 C の NO-GO による差し戻し）`（判定 C の判断担当が `8212a9e4` を NO-GO と決めた。阻害は JC-1（P16 の名指しの test が赤にならない。AC10）。Y14 は受容せず取り直す。§7 の「判定 C（判断担当）」）
+- status: `発見 C（JC-1 の修正差分の確認）`（判定 C の NO-GO（`8212a9e4`、JC-1 と Y14）の差し戻しで、B が JC-1 を test の側で直し implementation head を `5d2cff2f` に固定した。§6 の「JC-1 の修正」。Y14 は次の判定 C で取り直す）
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
-- implementation head commit: `8212a9e4`
+- implementation head commit: `5d2cff2f`
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: owner（root）、2026-12-12、revision 1。根拠: 外部計画レビュー 2 巡目（PR #273、対象 `3a41858b`）の「A3 凍結可、新しい阻害なし」の後に、owner が chat で凍結を指示した（「そのあと凍結しよか」）。revision 1 の凍結版は `a4cfbeff`。revision 2: owner（root）、2026-12-12。Phase B の差し戻し（§6）に対し、`tools/Harness/tests/ScenarioDriver.Tests.ps1` を §3 に加える（AC9 の範囲がこの file だけ広がる）案を owner が chat で承認した（「推奨でええす」）。revision 2 の変更は §2.5 の D-7、§3 の 1 行、§5 の機械検査だけで、他の条件は revision 1 のまま。凍結版は `689bb904`。revision 3: owner（root）、2026-12-12。判定 C の実行の後に、owner が chat で全回帰ゲートを `-WithGraphics` 付きに凍結し直すよう指示した（付けない全回帰は 2026-12-10〜11 の 3 回とも Unity の終了コード 2 が付き、自然終了の条件を満たせないため）。変更は §5 の「全回帰ゲートの実行条件」の 1 行だけで、判定 C の入力ではない。owner の判断（「凍結を覆したというだけでやり直しは不可」）により、この変更を理由に取得済みの判定 C の証拠や前の工程を取り直さない。凍結版はこの変更を含む commit で、SHA は tree の外（起動指示と PR の状態ブロック）で渡す。
 - risk: `normal`（上位の program の行のとおり。公開 API・asmdef・Framework・`SceneState` を変えない。並行処理は D-3 の形で新しく持ち込まない）
 - owner: root（依頼者）
@@ -18,12 +18,12 @@
 - evidence bundle の取得案内・状態: 判定 C の evidence bundle 1 は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-2/s43d2-judge-run-evidence-guide.md`（実行担当の worktree に置いた。進行役が main checkout へ写す）
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（判定 C の NO-GO の差し戻し。B・動作確認・発見 C・判定 C の担当と別の session）。§7 の「判定 C（判断担当）」の JC-1 を直す。直した後は、修正差分を発見 C が確かめ（指摘した担当でなくてよいが、修正差分だけを読む）、判定 C は `flow.md` の「限定 run と patch の run の再利用」の点検と、§7 の「次の判定 C への入力」のとおりに取り直す範囲を決める。修正が §3 の file の外・AC10 の文言の変更を要するなら、B は決めずに Phase A へ戻す（新しい事実の分類）。push と PR の状態ブロックの更新は進行役が行う。
-  - 読む範囲: 既定（SKILL.md の表の Phase B の行、差し戻しなので §6〜§8 も）。§7 は「判定 C（判断担当）」を必ず読む。
+  - 次の Phase・役割: 発見 C（JC-1 の修正差分の確認。B の session と別。指摘した担当でなくてよい）。読むのは修正差分 `git diff 8212a9e4 5d2cff2f -- unity/`（`MainThreadInstallTrackerTests.cs` だけ）と §6 の「JC-1 の修正」。阻害の指摘が無ければ判定 C へ渡し、判定 C は `flow.md` の「限定 run と patch の run の再利用」の点検と、§7 の「次の判定 C への入力」と §6 の「JC-1 の修正」の「次の判定 C への入力」のとおりに取り直す範囲を決める（Y14 の取り直しを含む）。動作確認は無い（変えたのは EditMode の test 1 file で、操作・実行時の条件に届かない）。push と PR の状態ブロックの更新は進行役が行う。
+  - 読む範囲: 既定（SKILL.md の表の Phase C の行）。§6 は「JC-1 の修正」、§7 は「判定 C（判断担当）」を必ず読む。
   - implementation base / head: 上の欄が正。
   - Phase A snapshot: 不要。Phase B result snapshot: 未生成（commit で固定）。evidence bundle: 上の欄の取得案内（判定 C の evidence bundle 1、`evidence stage`、task `s4-3d-2-jc`）。
   - 必要な権限: T1 の Unity（sandbox 外の承認済み経路）。判定 C の証拠を読むなら Artifact Storage の通常操作（fetch）。資格情報の操作は要らない。
-  - 停止規則: §4 の Phase A へ差し戻す条件と §2 の停止規則。製品の code・AC の文言・§5 の patch の言明は変えない（JC-1 は test の側の欠陥）。
+  - 停止規則: §4 の Phase A へ差し戻す条件と §2 の停止規則。発見 C は修正差分だけを読み、GO を判定しない。製品の code・AC の文言・§5 の patch の言明は変わっていない。
   - 引き渡さないもの: なし（`risk: normal` で C' を省く）。
 
 ## 1. 目的と対象外
@@ -301,6 +301,17 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 
 ## 6. Phase B 実装結果
 
+- **JC-1 の修正（判定 C の NO-GO の差し戻し、B 適応。実装 commit `5d2cff2f`、親は `b245eee3`。implementation head を `5d2cff2f` に固定）:**
+  - 分類: B 適応。§3 の `MainThreadInstallTrackerTests.cs` だけで書け、製品の code・AC10 の文言・P16 の言明・test の名前は変えていない（§5 の表の対応は変わらない）。`VerifyPlaySequenceTests.cs` 等の §3 の外の file は要らなかった。
+  - 変更: `unity/Assets/SampleGame/Tests/Editor/Build/MainThreadInstallTrackerTests.cs` だけ（116 行の追加・1 行の削除）。名指しの test `UnfinishedOperation_StaysCounted_AfterItsTokenIsCancelled` の本体を 3 段にした。(1) 今までの数え手を直接使った操作（変えていない）。(2) token を持つ製品の呼び手 `VerifyPlaySequence.RunAsync`（From published directory もこの列を通る）に、install の段が token の取消を受けても後片付け（`TaskCompletionSource`）が終わるまで終わらない fake の段を渡し、列の token を取り消した時点で数が残り（`baseline + 1`）、後片付けを終わらせた後に列が `Cancelled` で終わって数が戻ることを見る。(3) reflection で数え手の口の形を縛る: どの member も `CancellationToken`・`CancellationTokenSource`（型引数・要素型の中も含む）を引数・field に持たず、private でない member は `Count`・`get_Count`・`IsBusy`・`Track`・``Track`1`` だけ（数を減らす口・取消を登録する口を外に出せない）。待ちは `TaskCompletionSource` と token の登録への反応だけで、`Task.Delay`・`Thread.Sleep`・`[Timeout]` は無い。(2) の途中の assert で落ちても操作を終わらせる finally を置いた（数を残して後の test の基準を乱さない）。
+  - B が決めた読み（JC-1 の修正先の「どの呼び手で結び付けても赤になるか、口そのものを持てないことを縛るか」）: 両方を取った。取消を数え手に結び付ける誤りは、数え手の口を足す形か、token を持つ製品の呼び手でつなぐ形にしかならない。(3) は口を足す形の全て（`Track` の token、取消の登録の口、数を手で減らす口）を、(2) は呼び手 `VerifyPlaySequence.RunAsync` でつなぐ形（口を変えずに操作の Task を取消で終わらせる包みを含む）を赤にする。Delivery の窓の `Prepare`・`ReceivePublished` は token（`_cts`）を数え手に操作を渡した後に作るので、窓が取消を結び付けるには (3) の口が要る（窓の `ReceivePublished` の install は `VerifyPlayLauncher.ReceiveAsync` を通って (2) の列にも入る）。
+  - T1（変更の確認）: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter 'SampleGame.Tests.Editor.Build.MainThreadInstallTrackerTests' -OutputRoot <worktree>\TestResults\b-jc1-t1-1`（worktree `osm-d2b`、ignore される置き場、`5d2cff2f` と同じ tree）。`watchExit=0`・`forcedStop=false`、runner の終了コード 0、step `status=passed`・`exitCode=0`、compile error 0、XML total 3・passed 3・failed 0・skipped 0・inconclusive 0。
+  - P16 の patch を当てた run（B の範囲の確かめ。判定の証拠ではない）: 判定 C の `jc/patches/src/P16.patch`（今の bytes、sha256 `d056f4cd…9c21`）を同じ tree に当てた（`git apply --check` が通らなかったのは、この worktree の `MainThreadInstallTracker.cs` の改行が LF で patch の hunk が CRLF だったためで、file の改行を CRLF にしてから同じ bytes を当てた。当てた後の差分は patch の 2 file だけ）。同じ filter で `watchExit=0`・`forcedStop=false`、step `status=failed`・`exitCode=1`、compile error 0、XML total 3・passed 2・failed 1。`Failed` は名指しの test だけで、message は (2) の「列の token の取消の時点では減らさない / Expected: 1 / But was: 0」。run の後に patch を戻した（`git checkout`。差分は無い）。
+  - 機械検査: `pwsh tools/contract-audit.ps1` errors 0・warnings 0。`pwsh tools/docs-audit.ps1`（この HANDOFF の更新の後）は検査 1・2 の違反なし（警告 5 件は既存の program の文書の検査 3）。
+  - AC9 の構造: `git diff --name-only 1005965f 5d2cff2f` の `docs/` 以外の file は 8212a9e4 と同じ集合で、全て §3 の file。
+  - 次の判定 C への入力（取り直しの範囲は判定 C が `flow.md` の点検で決める。B が言える事）: `D`（`8212a9e4` から `5d2cff2f`、`docs` を除く）は `MainThreadInstallTrackerTests.cs` だけで、test の側の file。P16 は名指しの test が変わったので取り直し。P17 の名指しの test `FailedOrCancelledOperation_IsUncountedOnce` の method は変えていないが、同じ class に private の helper（`UnfinishedVerifyPlaySequenceBody`・`AssertTheTrackerTakesNoCancellation`・`MentionsCancellation`・入れ子の fake の段）と using を足したので、点検 2 の読み（追加が新しい test method とそれだけが使う member だけか）を判定 C が当てる。足した member は名指しの P16 の test だけが使う。`WhenCancelled` は既存の helper で変えていない。driver の入力（製品・E2E の test・driver）には届かない。
+  - 未実行: 判定必須の限定 run・patch の run（判定 C の範囲）、driver の実機の case（Y14 の取り直しを含む）、全 EditMode 回帰（最終ゲートで 1 回）。
+  - 使った担当とモデル: Anthropic の Claude（B・動作確認・発見 C・判定 C と別の session）。subagent は使っていない。
 - **DC-1 の修正（発見 C の差し戻し、B 適応。実装 commit `8212a9e4`、親は `446c3706`。implementation head を `8212a9e4` に固定）:**
   - 変更: `unity/Assets/SampleGame/Tests/Editor/Build/PlayerBaseInstallTests.cs` だけ（25 行の追加・3 行の削除）。待ちの loop の回数の上限 `MaxProgressCalls = 1000` と、`ShowProgress` の fake の呼び出しを数えて超えたら `AssertionException` を投げる補助 `BoundedWait()` を足し、AC6 の待ちの test 2 件（`CancelDuringTheWait_CancelsTheToken_AndReportsCancelledAfterTheInstallEnds`・`CancelAfterTheInstallSucceeded_ReportsCancelledWithTheResult`）の ports をこれにした。取消の問い合わせの上限（`MaxCancelQueries`）は `CancelDuringTheWait_...` に残し、`CancelAfterTheInstallSucceeded_...` にも同じ上限を足した（今まで無かった。AC6 の「fake の取消の問い合わせは 1,000 回を超えたら赤」を同じ fake の形の 2 件にそろえた）。製品の code・AC の文言・test の名前は変えていない。
   - P10 の読み: 169 行の `cancellation.Cancel();` を消す patch では、問い合わせが 1 回で止まった後も loop が `ShowProgress` を呼び続け、1,001 回目で投げた例外を `Wait` の catch が受け、finally の取消で fake が終わり、結果は `Failed` になる。2 件とも `Cancelled` の assert で赤になり、run は止まらない（code を読んで確かめた。patch の run は判定 C の範囲で、B では流していない）。
