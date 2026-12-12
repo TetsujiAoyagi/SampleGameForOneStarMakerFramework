@@ -30,6 +30,13 @@ namespace SampleGame.DependOnAll.Editor.Build
     {
         internal Func<PlayablePlayerChoice> LocatePlayer { get; set; } = () => throw new InvalidOperationException("LocatePlayer is not set.");
         internal Func<PlayablePlayerChoice, PlayerBaseResolution> ResolveBase { get; set; } = _ => throw new InvalidOperationException("ResolveBase is not set.");
+        /// <summary>
+        /// Player 自身の base を Player の横の transport から install して終わりを待つ（<see cref="PlayerBaseInstall.Install"/>）。
+        /// base が解決できない時に、入口の 1 回で最大 1 回だけ呼ぶ。
+        /// </summary>
+        internal Func<PlayablePlayerChoice, PlayerBaseInstallResult> InstallBase { get; set; } = _ => throw new InvalidOperationException("InstallBase is not set.");
+        /// <summary>同じ Editor の中で main thread を要する install の操作が走っているか（製品は <see cref="MainThreadInstallTracker.IsBusy"/>）。</summary>
+        internal Func<bool> MainThreadInstallRunning { get; set; } = MainThreadInstallTracker.IsBusy;
         /// <summary>未保存の Scene の確認と保存。Cancel なら偽。</summary>
         internal Func<bool> ConfirmSaveScenes { get; set; } = () => true;
         internal Func<IReadOnlyList<string>> EnumerateUnsavedAssets { get; set; } = () => Array.Empty<string>();
@@ -76,14 +83,16 @@ namespace SampleGame.DependOnAll.Editor.Build
     }
 
     /// <summary>
-    /// 遊べる Player に手元の編集の上書きを 1 つ重ねて起動する入口（menu 1 つ、D6）。順は、Player を決める → base を決める →
-    /// 未保存の物を保存の確認に通す → 保存の後の disk で Player の入力の指紋を照合する → 上書きの段（準備・計画・認め・再利用か build）
+    /// 遊べる Player に手元の編集の上書きを 1 つ重ねて起動する入口（menu 1 つ、D6）。順は、Player を決める → Player の compat を 1 回読み、
+    /// その identity を Player の identity と比べる → 未保存の物を保存の確認に通す → 保存の後の disk で Player の入力の指紋を同じ compat と照合する
+    /// → base を決める（解決できなければ Player の横の transport から install して、もう 1 回決める）→ 上書きの段（準備・計画・認め・再利用か build）
     /// → digest を取り直す → 環境を組み立てて Player を起動する → 観測を始める。
     /// <para>
-    /// 止めるのは「入れた物が信用できない」時だけで、base だけの起動に縮退しない。content の編集が無い時だけ上書きの key なしで起動する
-    /// （照合の失敗の縮退ではないことを Console と記録の <c>outcome</c> で分ける）。入口は base・installed cache・Player の出力・source・
-    /// 既存の上書きの directory・Delivery の ledger を書き換えず、Editor の Play の入口の状態も読まない。書くのは新しい上書きの artifacts と
-    /// <c>artifacts/playable/overlays</c> の記録だけである。
+    /// 止めるのは「入れた物が信用できない」時だけで、base だけの起動や別の revision へ縮退しない。content の編集が無い時だけ上書きの key なしで起動する
+    /// （照合の失敗の縮退ではないことを Console と記録の <c>outcome</c> で分ける）。入口が書き換えるのは、Player 自身の revision の install
+    /// （Framework の installer を通す。cache の他の revision への影響は installer の容量の確保だけ）と、新しい上書きの artifacts と
+    /// <c>artifacts/playable/overlays</c> の記録だけである。transport・Player の出力・source・既存の上書きの directory・Delivery の ledger・
+    /// Editor の process の環境は書き換えず、Editor の Play の入口の状態（pin・選んだ base の記録）も読まない。
     /// </para>
     /// <para>規則は既存の port と <see cref="PlayablePlayerLocator"/>・<see cref="PlayerCompatibility"/> にあり、ここは順だけを持つ。</para>
     /// </summary>
@@ -108,12 +117,25 @@ namespace SampleGame.DependOnAll.Editor.Build
             attempt.playerIdentity = player.Identity;
             ports.Info(LogPrefix + "Player: " + player.Identity + " (" + player.Directory + ")");
 
-            // (2) base。Player の identity と transport の digest に合う install だけ。
-            var resolution = ports.ResolveBase(player);
-            if (resolution.Install == null)
-                return Stopped(ports, attempt, resolution.IsNotInstalled ? PlayerOverlayOutcome.BaseNotInstalled : PlayerOverlayOutcome.BaseInvalid,
-                    resolution.Failure);
-            var install = resolution.Install;
+            // (2) Player の compat。入口の 1 回で 1 回だけ読み、identity の照合と (4) の指紋の照合に同じ record を使う（保存の確認の間に
+            //     file が差し替わっても、identity を見ていない record が指紋の照合に入らない）。自己照合（記録の digest と file の一覧）は
+            //     別の Player の compat を写した folder でも通るので、identity を選んだ Player と比べる。保存に依らないので保存の確認より前に置き、
+            //     別の Player の記録で保存の確認すら出さない。
+            PlayerCompatibilityRecord compatibility;
+            try { compatibility = ports.ReadPlayerCompatibility(player.Directory); }
+            catch (Exception ex) when (ex is IOException or FormatException or ArgumentException or UnauthorizedAccessException)
+            {
+                return Stopped(ports, attempt, PlayerOverlayOutcome.NoPlayablePlayer,
+                    "The Player's " + PlayerCompatibility.FileName + " cannot be read: " + ex.Message + ". " + PlayablePlayerLocator.BuildGuidance);
+            }
+            catch (Exception ex)
+            {
+                return Stopped(ports, attempt, PlayerOverlayOutcome.EntryFailed, "Reading the Player's " + PlayerCompatibility.FileName + " failed: " + ex.Message);
+            }
+            if (!string.Equals(compatibility.identity, player.Identity, StringComparison.Ordinal))
+                return Stopped(ports, attempt, PlayerOverlayOutcome.PlayerCompatibilityMismatch,
+                    "The Player's " + PlayerCompatibility.FileName + " was recorded for the Player " + compatibility.identity + ", not for the selected Player " +
+                    player.Identity + " (" + player.Directory + "). The Player folder holds another Player's record. " + PlayablePlayerLocator.BuildGuidance);
 
             // (3) 上書きは disk の file から作るので、未保存の物を先に確認に通す。0 件なら確認を呼ばない（batch の dialog は false を返す）。
             if (!ports.ConfirmSaveScenes()) return Stopped(ports, attempt, PlayerOverlayOutcome.Cancelled, "Saving the modified scenes was cancelled.");
@@ -129,13 +151,6 @@ namespace SampleGame.DependOnAll.Editor.Build
             //     上書きの準備（Prepare）より前に置き、設定の違う exe に上書きを作らない。
             try
             {
-                PlayerCompatibilityRecord compatibility;
-                try { compatibility = ports.ReadPlayerCompatibility(player.Directory); }
-                catch (Exception ex) when (ex is IOException or FormatException or ArgumentException or UnauthorizedAccessException)
-                {
-                    return Stopped(ports, attempt, PlayerOverlayOutcome.NoPlayablePlayer,
-                        "The Player's " + PlayerCompatibility.FileName + " cannot be read: " + ex.Message + ". " + PlayablePlayerLocator.BuildGuidance);
-                }
                 var differences = PlayerCompatibility.Compare(compatibility, ports.CollectPlayerInputs());
                 if (differences.Count != 0)
                     return Stopped(ports, attempt, PlayerOverlayOutcome.PlayerInputDiffers,
@@ -147,7 +162,11 @@ namespace SampleGame.DependOnAll.Editor.Build
                 return Stopped(ports, attempt, PlayerOverlayOutcome.EntryFailed, "Collecting the Player inputs failed: " + ex.Message);
             }
 
-            // (4) 上書きの段。再利用の照合が通っても、記録の digest と今の digest が違えば build し直させる（Run の後では build の段に戻れない）。
+            // (5) base。Player を受け入れると決めた後に置く（install は cache を書く高い段）。
+            var install = ResolveOrInstallBase(ports, attempt, player, out var stopped);
+            if (install == null) return stopped!;
+
+            // (6) 上書きの段。再利用の照合が通っても、記録の digest と今の digest が違えば build し直させる（Run の後では build の段に戻れない）。
             PlayEntryOverlayResult overlay;
             try
             {
@@ -184,7 +203,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                         recorded = ports.ReadBuildRecord(artifact.Identity)?.digest
                                    ?? throw new InvalidOperationException("The reused overlay has no build record: " + artifact.Identity);
                     }
-                    // (5) 起動の直前に取り直す。違えば process を作らない（Player に渡す digest は記録の値で、取り直した値ではない）。
+                    // (7) 起動の直前に取り直す。違えば process を作らない（Player に渡す digest は記録の値で、取り直した値ではない）。
                     var current = ports.ComputeDigest(artifact.ContentPath);
                     if (!string.Equals(current, recorded, StringComparison.Ordinal))
                         return Stopped(ports, attempt, PlayerOverlayOutcome.OverlayChangedAfterBuild,
@@ -202,7 +221,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 ports.Info(LogPrefix + NoOverlayNotice + ": the Player starts on the installed base only (" + overlay.State + ").");
             }
 
-            // (6) 子の環境。継承した SAMPLEGAME_* を全て消し、installed の pair と（あれば）上書きの 3 key だけを置く。
+            // (8) 子の環境。継承した SAMPLEGAME_* を全て消し、installed の pair と（あれば）上書きの 3 key だけを置く。
             var environment = BuildEnvironment(ports.InheritedEnvironment(), install.RevisionRoot, install.ManifestSha256,
                 artifact == null ? null : (artifact.ContentPath, artifact.Identity, attempt.overlayDigest));
             attempt.environmentNames = environment.Keys.Where(IsSampleGameVariable).OrderBy(x => x, StringComparer.Ordinal).ToArray();
@@ -245,6 +264,76 @@ namespace SampleGame.DependOnAll.Editor.Build
         }
 
         /// <summary>
+        /// base の段。Player の identity と receipt の digest に合う install を決め（<see cref="PlayerOverlayLaunchPorts.ResolveBase"/>）、
+        /// 決まらなければ（未 install も検証の失敗も）Player の横の transport から 1 回だけ install して、もう 1 回決める。起動に使うのは
+        /// 2 回目の解決の結果だけで、install の結果（<c>RevisionRoot</c>）をそのまま使わない（検証を通った install だけを Player に渡す）。
+        /// 再利用・修理・食い違いの判断は installer に任せる。止める時は null を返し、<paramref name="stopped"/> に止めた結果を置く。
+        /// </summary>
+        private static ContentInstallResult? ResolveOrInstallBase(PlayerOverlayLaunchPorts ports, PlayerOverlayAttempt attempt, PlayablePlayerChoice player,
+            out PlayerOverlayLaunchResult? stopped)
+        {
+            stopped = null;
+            var first = ports.ResolveBase(player);
+            if (first.Install != null) return first.Install;
+            ports.Info(LogPrefix + "The Player's base is not ready (" + WithoutDeliveryGuidance(first.Failure) + "). Installing it from the Player's transport.");
+
+            // 同じ Editor の中で main thread を要する install が走っていると、その予約に installer が合流し、main thread を塞ぐ待ちと互いに待つ。
+            if (ports.MainThreadInstallRunning())
+            {
+                stopped = Stopped(ports, attempt, PlayerOverlayOutcome.BaseInstallFailed,
+                    "Another content install is running in this Editor (the Content Delivery window or a Verify Play operation). " +
+                    "Choose " + MenuPath + " again after it finishes.");
+                return null;
+            }
+
+            PlayerBaseInstallResult installed;
+            try { installed = ports.InstallBase(player); }
+            catch (Exception ex)
+            {
+                stopped = Stopped(ports, attempt, PlayerOverlayOutcome.BaseInstallFailed, "Installing the Player's base failed: " + ex.GetType().Name + ": " + ex.Message);
+                return null;
+            }
+            attempt.baseInstall = installed.InstalledKind;
+            switch (installed.Outcome)
+            {
+                case PlayerBaseInstallOutcome.TransportMissing:
+                    stopped = Stopped(ports, attempt, PlayerOverlayOutcome.BaseNotInstalled,
+                        "The Player's content transport is missing: " + installed.Reason + ". Copy artifacts/playable/transport/" + player.Identity +
+                        "/ together with the Player folder, or build the playable Player again. " + PlayablePlayerLocator.BuildGuidance);
+                    return null;
+                case PlayerBaseInstallOutcome.Failed:
+                    stopped = Stopped(ports, attempt, PlayerOverlayOutcome.BaseInstallFailed, "Installing the Player's base failed: " + installed.Reason);
+                    return null;
+                case PlayerBaseInstallOutcome.Cancelled:
+                    stopped = Stopped(ports, attempt, PlayerOverlayOutcome.Cancelled,
+                        installed.InstalledKind.Length == 0
+                            ? "Installing the Player's base was cancelled."
+                            : "Installing the Player's base was cancelled after the install finished (" + installed.InstalledKind + "). The Player was not started.");
+                    return null;
+            }
+
+            ports.Info(LogPrefix + "The Player's base install: " + installed.InstalledKind + ".");
+            var second = ports.ResolveBase(player);
+            if (second.Install != null) return second.Install;
+            stopped = Stopped(ports, attempt, PlayerOverlayOutcome.BaseInvalid,
+                "The Player's base was installed (" + installed.InstalledKind + ") but it still cannot be used: " + WithoutDeliveryGuidance(second.Failure));
+            return null;
+        }
+
+        /// <summary>
+        /// <see cref="PlayEntryCandidates.ResolvePlayerBase"/> の理由から「Content Delivery の窓で install せよ」の文を除く（入口が install した後に、
+        /// 手で install する案内を出さない）。文の形は <c>ResolvePlayerBase</c> の <c>installGuidance</c> と同じ。
+        /// </summary>
+        private static string WithoutDeliveryGuidance(string failure)
+        {
+            const string suffix = " with the Content Delivery window.";
+            var end = failure.LastIndexOf(suffix, StringComparison.Ordinal);
+            if (end < 0 || end + suffix.Length != failure.Length) return failure;
+            var start = failure.LastIndexOf("Install ", end, StringComparison.Ordinal);
+            return start < 0 ? failure : failure.Substring(0, start).TrimEnd();
+        }
+
+        /// <summary>
         /// 子 process の環境。継承した値から <c>SAMPLEGAME_</c> で始まる物を全て消し（Editor の Play が残しうる runtimeMode・firstScene・
         /// playerKind や古い上書きの key を Player へ渡さない）、installed の pair と、上書きがあれば path・identity・digest を置く。
         /// protected の値、初回 Scene、runtime の既定値、Editor の snapshot の印は置かない。
@@ -279,18 +368,29 @@ namespace SampleGame.DependOnAll.Editor.Build
             return new PlayerOverlayLaunchResult(attempt, null);
         }
 
-        /// <summary>製品の port。判定の test は必要な port だけを差し替えて使う（<see cref="PlayerOverlayLaunchPorts.BeforeProcessStart"/> 等）。</summary>
+        /// <summary>
+        /// 製品の port。判定の test は必要な port だけを差し替えて使う（<see cref="PlayerOverlayLaunchPorts.BeforeProcessStart"/> 等）。
+        /// 入口の 1 回ごとに作る（menu も判定の test も <see cref="Run"/> の前に作り直す）。Delivery の窓の設定（cache root と予算）はこの port の組で
+        /// 1 回だけ読み、1 回目と 2 回目の base の解決と install に同じ値を渡す。
+        /// </summary>
         internal static PlayerOverlayLaunchPorts ProductPorts()
         {
             var projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             var playableRoot = SampleGamePlayerBuildCoordinator.ArtifactsRootOf(projectRoot, PlayerBuildKind.Playable);
             var declaration = SampleGameBuildPurposes.SpringFull;
+            ContentDeliveryWindow.Settings? settings = null;
+            ContentDeliveryWindow.Settings LoadedSettings() => settings ??= ContentDeliveryWindow.LoadSettings();
+            string CacheRoot() => VerifyPlayLauncher.ResolveCacheRoot(LoadedSettings().cacheRoot);
             return new PlayerOverlayLaunchPorts
             {
                 LocatePlayer = () => PlayablePlayerLocator.Locate(Path.Combine(playableRoot, "players")),
-                ResolveBase = player => PlayEntryCandidates.ResolvePlayerBase(
-                    VerifyPlayLauncher.ResolveCacheRoot(ContentDeliveryWindow.LoadSettings().cacheRoot), declaration, VerifyPlayLauncher.Target,
-                    player.Identity, player.TransportManifestSha256, Path.Combine(playableRoot, "transport", player.Identity)),
+                ResolveBase = player => PlayEntryCandidates.ResolvePlayerBase(CacheRoot(), declaration, VerifyPlayLauncher.Target,
+                    player.Identity, player.TransportManifestSha256, PlayerBaseInstall.TransportDirectoryOf(playableRoot, player.Identity)),
+                InstallBase = player => PlayerBaseInstall.Install(CacheRoot(),
+                    PlayerBaseInstall.Request(player, declaration, Application.unityVersion, LoadedSettings().budget),
+                    PlayerBaseInstall.TransportDirectoryOf(playableRoot, player.Identity),
+                    directory => new LocalContentArtifactSource(directory), PlayerBaseInstall.EditorWaitPorts(player.Identity)),
+                MainThreadInstallRunning = MainThreadInstallTracker.IsBusy,
                 ConfirmSaveScenes = EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo,
                 // 検出は Editor の Play の入口と共有し、確認の dialog と応答はこの入口の物にする（先置きの応答の key を取り合わない）。
                 EnumerateUnsavedAssets = PlayEntryInterceptor.EnumerateUnsavedAssets,

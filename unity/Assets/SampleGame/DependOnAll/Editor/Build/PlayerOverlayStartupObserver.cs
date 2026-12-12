@@ -23,6 +23,21 @@ namespace SampleGame.DependOnAll.Editor.Build
     }
 
     /// <summary>
+    /// 記録の pid と開始時刻の process の生存。<see cref="Exited"/> は終わったことを確かめた時だけで、確かめられない時は <see cref="Unknown"/>
+    /// （確かめていない終了を根拠に <c>Failed</c> を決めない）。
+    /// </summary>
+    internal enum PlayerProcessLiveness { Alive, Exited, Unknown }
+
+    /// <summary>process の照会の 1 回分（<see cref="PlayerOverlayStartupObserver.Liveness"/> の口が返す）。</summary>
+    internal readonly struct PlayerProcessSnapshot
+    {
+        internal PlayerProcessSnapshot(bool hasExited, long startUtcTicks) { HasExited = hasExited; StartUtcTicks = startUtcTicks; }
+        internal bool HasExited { get; }
+        /// <summary>process の開始時刻（UTC の ticks）。<see cref="HasExited"/> が真なら読まない。</summary>
+        internal long StartUtcTicks { get; }
+    }
+
+    /// <summary>
     /// 入口が作った Player の起動の後の観測（D10）。<c>last-attempt.json</c> の <c>startup</c> を <c>Pending</c> から 1 回だけ
     /// <c>Observed</c>・<c>Failed</c>・<c>TimedOut</c> に書き換える。
     /// <para>
@@ -48,20 +63,27 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         /// <summary>
         /// 1 回分の規則。<paramref name="attempt"/> が <c>Pending</c> でなければ何もしない。
-        /// 初回 Scene の行があれば <c>Observed</c>（上書きつきの起動で、その前にこの上書きの登録の行が無ければ <c>Failed</c>）、
-        /// 無いまま process が終わっていれば <c>Failed</c>（理由は Player の log の <c>Exception</c> を含む最初の行）、
-        /// 無いまま制限を超えれば <c>TimedOut</c>。
+        /// log が読めなければ（null）何も決めず、制限を超えた時だけ <c>TimedOut</c>（読めない log を「初回 Scene の行が無い log」として扱わない）。
+        /// 初回 Scene の行があれば <c>Observed</c>（上書きつきの起動で、その前にこの上書きの登録の行が無ければ <c>Failed</c>。終了と無関係な明示の失敗の
+        /// 証拠なので、生存の値に依らない）、無いまま process が終わったと確かめていれば <c>Failed</c>（理由は Player の log の <c>Exception</c> を含む
+        /// 最初の行）、無いまま制限を超えれば <c>TimedOut</c>。生存が <see cref="PlayerProcessLiveness.Unknown"/> の間は、終了を根拠にした <c>Failed</c> を決めない。
         /// </summary>
-        /// <param name="playerLog">Player の log の今の中身（読めなければ空）。</param>
-        /// <param name="processExited">process が終わった、または pid と開始時刻の process がもう無い。</param>
+        /// <param name="playerLog">Player の log の今の中身。読めなければ null。</param>
+        /// <param name="liveness">log を読む前に確かめた process の生存。</param>
         /// <param name="elapsedSeconds">起動からの経過。</param>
-        internal static PlayerOverlayStartupStep Step(PlayerOverlayAttempt attempt, string playerLog, bool processExited, double elapsedSeconds)
+        internal static PlayerOverlayStartupStep Step(PlayerOverlayAttempt attempt, string? playerLog, PlayerProcessLiveness liveness, double elapsedSeconds)
         {
             if (attempt == null) throw new ArgumentNullException(nameof(attempt));
             var current = attempt.Startup;
             if (current != PlayerOverlayStartup.Pending) return new PlayerOverlayStartupStep(current, attempt.startupReason, false);
 
-            var lines = (playerLog ?? string.Empty).Split('\n').Select(x => x.TrimEnd('\r')).ToArray();
+            if (playerLog == null)
+                return elapsedSeconds > TimeoutSeconds
+                    ? new PlayerOverlayStartupStep(PlayerOverlayStartup.TimedOut,
+                        "The Player log could not be read within " + TimeoutSeconds.ToString(CultureInfo.InvariantCulture) + " seconds.", true)
+                    : new PlayerOverlayStartupStep(PlayerOverlayStartup.Pending, string.Empty, false);
+
+            var lines = playerLog.Split('\n').Select(x => x.TrimEnd('\r')).ToArray();
             var firstScene = Array.FindIndex(lines, x => x.Contains(ContentOverlayPlayConfig.PlayerFirstSceneLogMarker));
             if (firstScene >= 0)
             {
@@ -72,7 +94,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                     : new PlayerOverlayStartupStep(PlayerOverlayStartup.Failed,
                         "The Player reached its first scene without registering the overlay " + attempt.overlayIdentity + ".", true);
             }
-            if (processExited)
+            if (liveness == PlayerProcessLiveness.Exited)
             {
                 var exception = lines.FirstOrDefault(x => x.Contains("Exception"));
                 return new PlayerOverlayStartupStep(PlayerOverlayStartup.Failed,
@@ -114,13 +136,31 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 今の記録を 1 回観測し、変われば記録を書き換えて Console（と、batch でなければ dialog）に出す。返り値は観測の後の記録
         /// （記録が無ければ null）。製品の pump と判定の test の待ちの loop が呼ぶ。
         /// </summary>
-        internal static PlayerOverlayAttempt? ObserveOnce()
+        internal static PlayerOverlayAttempt? ObserveOnce() => ObserveOnce(CurrentPath(), ProductLiveness, ReadLog, Elapsed, Report);
+
+        /// <summary>
+        /// 観測の 1 回の順。製品の <see cref="ObserveOnce()"/> はこの overload に製品の口を渡すだけで、test は同じ overload を一時 file の記録と
+        /// fake で呼ぶ（順を製品と test で 1 か所にする。分けた関数だけを test すると、製品の順が古いままでも緑になる）。
+        /// <para>
+        /// process の生存を先に確かめ、その後に log を読む。逆の順では、読んだ後・確かめる前に Player が初回 Scene の行を書いて終わると、
+        /// 古い写し（行が無い）と「終わった」の組で <c>Failed</c> に決まる。終わったと確かめた後に読んだ log には、終わる前に書いた行が全てある。
+        /// </para>
+        /// </summary>
+        /// <param name="recordPath"><c>last-attempt.json</c> の path。</param>
+        /// <param name="liveness">記録の pid と開始時刻の process の生存（<see cref="Liveness"/>）。</param>
+        /// <param name="readLog">Player の log を読む（<see cref="ReadLog(string)"/>）。読めなければ null。</param>
+        /// <param name="elapsed">起動からの経過の秒。</param>
+        /// <param name="report">記録を書き換えた後に結果を知らせる（製品は Console と、batch でなければ dialog）。</param>
+        internal static PlayerOverlayAttempt? ObserveOnce(string recordPath, Func<PlayerOverlayAttempt, PlayerProcessLiveness> liveness,
+            Func<string, string?> readLog, Func<PlayerOverlayAttempt, double> elapsed, Action<PlayerOverlayAttempt> report)
         {
-            var path = CurrentPath();
+            var path = recordPath ?? throw new ArgumentNullException(nameof(recordPath));
             var attempt = PlayerOverlayRecords.ReadAttempt(path);
             if (attempt == null || attempt.Startup != PlayerOverlayStartup.Pending) return attempt;
 
-            var step = Step(attempt, ReadLog(attempt.playerLogPath), !IsAlive(attempt), Elapsed(attempt));
+            var alive = liveness(attempt);
+            var log = readLog(attempt.playerLogPath);
+            var step = Step(attempt, log, alive, elapsed(attempt));
             if (!step.Changed) return attempt;
             // 入口がもう一度実行されて記録が置き換わっていたら、前の Player の観測の結果で上書きしない。
             var latest = PlayerOverlayRecords.ReadAttempt(path);
@@ -128,7 +168,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             attempt.startup = step.Startup.ToString();
             attempt.startupReason = step.Reason;
             PlayerOverlayRecords.WriteAttempt(path, attempt);
-            Report(attempt);
+            report(attempt);
             return attempt;
         }
 
@@ -162,33 +202,63 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         /// <summary>
         /// 起動中の Player が書いている <c>-logFile</c> を読む。Player が書き込みのために開いたままなので、書き込みと削除を共有する指定で開く
-        /// （共有の指定が足りないと sharing violation で読めず、観測が進まない）。
+        /// （共有の指定が足りないと sharing violation で読めず、観測が進まない）。読めなければ null。
         /// </summary>
-        internal static string ReadLog(string path)
+        internal static string? ReadLog(string path) =>
+            ReadLog(path, p => new FileStream(p, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete));
+
+        /// <summary>
+        /// <paramref name="open"/> で開いて読む。不在（<see cref="FileNotFoundException"/>・<see cref="DirectoryNotFoundException"/>）・
+        /// <see cref="IOException"/>・<see cref="UnauthorizedAccessException"/> は null（読めない）。事前の <c>File.Exists</c> で決めないのは、
+        /// <c>File.Exists</c> が権限の不足でも偽を返し、読めない log を「空の log」に変えてしまうから。不在も読めないとして扱う
+        /// （Player が <c>-logFile</c> を作る前の観測で、空の log と終了の組から <c>Failed</c> を決めない）。
+        /// </summary>
+        internal static string? ReadLog(string path, Func<string, Stream> open)
         {
-            if (string.IsNullOrEmpty(path) || !File.Exists(path)) return string.Empty;
+            if (string.IsNullOrEmpty(path)) return null;
             try
             {
-                using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite | FileShare.Delete);
+                using var stream = open(path);
                 using var reader = new StreamReader(stream);
                 return reader.ReadToEnd();
             }
-            catch (IOException) { return string.Empty; }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
         }
 
-        /// <summary>pid と開始時刻が記録と同じ process が動いているか（pid は再利用されるので開始時刻も見る）。</summary>
-        private static bool IsAlive(PlayerOverlayAttempt attempt)
+        private static PlayerProcessLiveness ProductLiveness(PlayerOverlayAttempt attempt) => Liveness(attempt, QueryProcess);
+
+        /// <summary>
+        /// pid と開始時刻が記録と同じ process の生存（pid は再利用されるので開始時刻も見る）。<see cref="PlayerProcessLiveness.Exited"/> は、
+        /// process が終わっている、pid の process が無い（<paramref name="query"/> が null）、pid の process の開始時刻が記録と違う、のどれかを
+        /// 確かめた時だけ。記録に pid か開始時刻が無い時（入口が <c>StartTime</c> を読めずに空を書いた時）と、照会が例外を投げた時は
+        /// <see cref="PlayerProcessLiveness.Unknown"/>。
+        /// </summary>
+        internal static PlayerProcessLiveness Liveness(PlayerOverlayAttempt attempt, Func<int, PlayerProcessSnapshot?> query)
         {
-            if (attempt.pid <= 0 || !long.TryParse(attempt.processStartUtcTicks, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks)) return false;
-            try
+            if (attempt == null) throw new ArgumentNullException(nameof(attempt));
+            if (attempt.pid <= 0 || !long.TryParse(attempt.processStartUtcTicks, NumberStyles.None, CultureInfo.InvariantCulture, out var ticks))
+                return PlayerProcessLiveness.Unknown;
+            PlayerProcessSnapshot? snapshot;
+            try { snapshot = query(attempt.pid); }
+            catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception or NotSupportedException)
             {
-                using var process = Process.GetProcessById(attempt.pid);
-                if (process.HasExited) return false;
-                return Math.Abs(process.StartTime.ToUniversalTime().Ticks - ticks) < TimeSpan.TicksPerSecond;
+                return PlayerProcessLiveness.Unknown;
             }
-            catch (Exception ex) when (ex is ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception)
+            if (snapshot == null || snapshot.Value.HasExited) return PlayerProcessLiveness.Exited;
+            return Math.Abs(snapshot.Value.StartUtcTicks - ticks) < TimeSpan.TicksPerSecond ? PlayerProcessLiveness.Alive : PlayerProcessLiveness.Exited;
+        }
+
+        /// <summary>pid の process の照会。pid の process が無ければ null。終わったかと開始時刻を読めなければ例外（呼び手は「不明」にする）。</summary>
+        private static PlayerProcessSnapshot? QueryProcess(int pid)
+        {
+            Process process;
+            // GetProcessById は pid の process が無い時だけ ArgumentException を投げる。
+            try { process = Process.GetProcessById(pid); }
+            catch (ArgumentException) { return null; }
+            using (process)
             {
-                return false;
+                if (process.HasExited) return new PlayerProcessSnapshot(true, 0);
+                return new PlayerProcessSnapshot(false, process.StartTime.ToUniversalTime().Ticks);
             }
         }
 

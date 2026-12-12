@@ -55,7 +55,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                 _settings.cacheRoot = EditorGUILayout.TextField("Cache root", _settings.cacheRoot);
                 _settings.representation = EditorGUILayout.TextField("Representation", _settings.representation);
                 _settings.budget = EditorGUILayout.LongField("Disk budget", _settings.budget);
-                if (GUILayout.Button("Prepare")) _ = Prepare();
+                // install の操作は継続が main thread で走るので、本体の寿命を数え手に渡す（窓を閉じて取り消しても、本体が終わるまで数える）。
+                if (GUILayout.Button("Prepare")) _ = MainThreadInstallTracker.Track(Prepare);
                 if (GUILayout.Button("Use For Next Play"))
                 {
                     try { UsePrepared(); }
@@ -69,7 +70,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                     EditorGUILayout.LabelField("From published directory", EditorStyles.boldLabel);
                     EditorGUILayout.HelpBox("Select the batch result file (last-result.json). It must come by a different route than the published directory "
                         + "(CI output or the sender), because it provides the expected manifest SHA-256.", MessageType.None);
-                    if (GUILayout.Button("Select batch result and Verify Play")) _ = ReceivePublished();
+                    if (GUILayout.Button("Select batch result and Verify Play")) _ = MainThreadInstallTracker.Track(ReceivePublished);
                 }
                 // 手入力の Prepare は空の cache root を拒否するまま。既定へ解決するのは標準の経路だけ。
                 EditorGUILayout.LabelField("Cache root used by Verify Play / From published directory",
