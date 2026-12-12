@@ -30,6 +30,7 @@ Unity の正しいバージョンは `unity/ProjectSettings/ProjectVersion.txt` 
 - **Unity の偽 null を忘れない。** 破棄されうる `UnityEngine.Object` に `?.` / `??` / `is null` / `ReferenceEquals` を使わず、`== null` / `!= null` で判定する。
 - **Unity Editor の運用:** Editor 操作やUnityテスト・Buildを計画・実行する作業では、着手前に [osm-unity-editor](.agents/skills/osm-unity-editor/SKILL.md) を読む。
 - **テストで `Task.Delay` / `Thread.Sleep` を使わない。** 待機はシグナル等へのリアクティブな待機にするか、時間を注入して進める。
+- **既知の VFX Inconclusive:** owner は `-nographics` の `GraphicsDeviceType.Null` による既知の VFX 25 件の Inconclusive をスライスを跨いで受容済み。同じ結果の再承認を求めない。実結果は Inconclusive と記録し、他の失敗・欠測・異なる結果は別に判定する。VFX の検証を免除するものではなく、作業や凍結条件で VFX の検証が必要なら graphics を有効にした環境で必要なテストを実行し、結果を記録する。古い HANDOFF の個別確認指示より、この owner 決定を優先する。
 - **既知のUnity native終了stall:** Unityテスト実行前、または終了stallの調査前に [Harness READMEの停止規則](tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) を読む。
 - **参照 0 を削除理由にしない。** 未使用 API は意図的な先行宣言やフェーズ外の場合があり、置き換え残骸と確認できたものだけが削除候補になる。
 - **ツールの往復を減らす。** 前の結果を見て次を決める必要が無い操作は、失敗したらそこで止まる 1 本のコマンドかスクリプトにまとめる。互いの結果に依存しない読み取り・検索は 1 回にまとめて並列で出す。必要な検証・承認・変わりうる状態の再確認は省かない。根拠は [導入理由の実測記録](.agents/skills/osm-workflow/references/workflow-rationale.md#セッションを切る理由--コストはここで決まる)。
