@@ -23,6 +23,11 @@ namespace SampleGame.Tests.Editor.Build
         private const long Budget = 10L * 1024 * 1024 * 1024;
         /// <summary>取消が伝わらない誤りで止まり続けないための、取消の問い合わせの回数の上限。</summary>
         private const int MaxCancelQueries = 1000;
+        /// <summary>
+        /// 同じ目的の、待ちの loop の回数（loop の 1 回ごとに必ず呼ばれる表示の回数）の上限。製品が取消を 1 回受けた後に問い合わせを止めても、
+        /// 取消が install に伝わらない誤りで loop が回り続けないよう、表示の側でも数えて止める。
+        /// </summary>
+        private const int MaxProgressCalls = 1000;
 
         private string _root = "";
         private string _cache = "";
@@ -47,6 +52,18 @@ namespace SampleGame.Tests.Editor.Build
             PlayablePlayerLocator.Choose(new[] { new PlayablePlayerCandidate(Identity, @"D:\players\" + Identity, Identity, transportSha, true, null) });
 
         private static PlayerBaseInstallWaitPorts NoWait() => new() { PollInterval = TimeSpan.Zero };
+
+        /// <summary>待ちの loop の回数を表示の呼び出しで数え、上限を超えたら AssertionException を投げる（投げた例外で待ちは <c>Failed</c> になる）。</summary>
+        private static PlayerBaseInstallWaitPorts BoundedWait()
+        {
+            var ports = NoWait();
+            var calls = 0;
+            ports.ShowProgress = _ =>
+            {
+                if (++calls > MaxProgressCalls) throw new AssertionException("The wait kept looping; the cancel request never reached the install.");
+            };
+            return ports;
+        }
 
         private PlayerBaseInstallResult InstallProduct(string receiptSha, Func<string, IContentArtifactSource>? openSource = null) =>
             PlayerBaseInstall.Install(_cache, PlayerBaseInstall.Request(Player(receiptSha), SampleGameBuildPurposes.SpringFull, Application.unityVersion, Budget),
@@ -148,7 +165,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             var install = new FakeInstall(onCancel: source => source.TrySetCanceled());
             var queries = 0;
-            var ports = NoWait();
+            var ports = BoundedWait();
             ports.CancelRequested = () =>
             {
                 if (++queries > MaxCancelQueries) throw new AssertionException("The cancel request never reached the install.");
@@ -166,8 +183,13 @@ namespace SampleGame.Tests.Editor.Build
         {
             // installer は公開の段を取消なしで走らせるので、取消の後に成功が返りうる。
             var install = new FakeInstall(onCancel: source => source.TrySetResult(Result(existing: false)));
-            var ports = NoWait();
-            ports.CancelRequested = () => true;
+            var queries = 0;
+            var ports = BoundedWait();
+            ports.CancelRequested = () =>
+            {
+                if (++queries > MaxCancelQueries) throw new AssertionException("The cancel request never reached the install.");
+                return true;
+            };
             var result = PlayerBaseInstall.Wait(install.Start, ports);
             Assert.That(result.Outcome, Is.EqualTo(PlayerBaseInstallOutcome.Cancelled));
             Assert.That(result.InstalledKind, Is.EqualTo("Installed"));
