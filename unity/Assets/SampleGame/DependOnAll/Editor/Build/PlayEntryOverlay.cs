@@ -31,7 +31,10 @@ namespace SampleGame.DependOnAll.Editor.Build
         LoadsFromBase,
         /// <summary>base にも上書きにも無く、要求すると解決の失敗になる（理由 NotInBase）。</summary>
         FailsOnRequest,
-        /// <summary>base に閉包の記録が無いので、上の 2 つのどちらか見分けられない（理由 RecordMissing・RecordUnsupported・RecordInvalid）。</summary>
+        /// <summary>
+        /// base に閉包の記録が無く、編集が効くかを見分けられない（理由 RecordMissing・RecordUnsupported・RecordInvalid）。base の root の一覧がある base では、
+        /// 一覧の完全一致か Full への fallback で base から解決できる root（base の版で載る）。一覧が無い base では、base の版で載るか要求で失敗するかも見分けられない。
+        /// </summary>
         Undetermined,
     }
 
@@ -242,11 +245,16 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         internal static string GroupMessage(PlayEntryUnbuildableGroup group) => group switch
         {
+            // 手元に無い file の原因を部分 checkout だけに読ませない。手元の情報だけでは未 checkout と「pin した base が checkout より新しい」を
+            // 区別できない（VCS が要る）ので、両方を例として挙げ、どちらとも断定しない。NotInLocalSelection の root にも嘘にならない言い方にする。
             PlayEntryUnbuildableGroup.LoadsFromBase =>
-                "Your edits affect these roots, but they cannot be rebuilt from your checkout; they load the base version",
+                "Your edits affect these roots, but they cannot be rebuilt from your checkout (for example, files they need are not checked out, " +
+                "or the pinned base is newer than your checkout); they load the base version",
             PlayEntryUnbuildableGroup.FailsOnRequest =>
                 "These roots are in neither the base nor the overlay; requesting them fails",
-            _ => "The base has no closure record, so these roots may load the base version or fail when requested",
+            // 一覧がある base ではこの組の root は base にある（base の版で載る）。一覧が無い base ではどちらか分からない。両方に嘘にならない文にする。
+            _ => "The base has no closure record, so it cannot tell whether your edits apply to these roots; " +
+                 "roots in the base load the base version, and roots not in the base fail when requested",
         };
 
         /// <summary>record の所要の欄の値。行わなかった段は <c>not-run</c>（0 秒と区別する）。</summary>

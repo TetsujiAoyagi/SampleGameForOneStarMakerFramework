@@ -69,7 +69,11 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             internal Dictionary<string, ContentTransportManifest> Manifests { get; }
         }
 
-        private UnitBase Units(Action<string, ContentTransportManifest>? change = null, string planDigest = "")
+        /// <param name="rootsBeforeChange">
+        /// 真なら索引の単位の root を <paramref name="change"/> の前の単位の記録の index から取る（記録の index だけを索引とずらす）。
+        /// 偽なら変更の後の index から取る（publisher と同じく両者は一致する）。
+        /// </param>
+        private UnitBase Units(Action<string, ContentTransportManifest>? change = null, string planDigest = "", bool rootsBeforeChange = false)
         {
             var full = _world.Publish(BaseRoots).Manifest;
             var closures = ContentSourceClosureRecord.Read(full);
@@ -92,6 +96,8 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                     index = new ContentTransportIndex { version = 1, entries = full.index.entries.Where(e => keys.Contains(e.logicalKey)).ToArray() },
                     sourceClosure = ContentSourceClosureRecord.Create(unitRoots),
                 };
+                var entriesBeforeChange = manifest.index.entries
+                    .Select(e => new ContentTransportIndexEntry { logicalKey = e.logicalKey, kind = e.kind, representation = e.representation }).ToArray();
                 change?.Invoke(name, manifest);
                 manifests[name] = manifest;
                 var bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(manifest));
@@ -99,7 +105,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 unitFiles.Add(new ContentRevisionIndexUnitFile
                 {
                     name = name, parent = parent, identity = identity, manifestSha256 = OverlayPlanWorld.Sha(bytes), contentBytes = 1, buildMilliseconds = 1,
-                    roots = manifest.index.entries.Select(e => new ContentTransportIndexEntry { logicalKey = e.logicalKey, kind = e.kind, representation = e.representation })
+                    roots = (rootsBeforeChange ? entriesBeforeChange : manifest.index.entries).Select(e => new ContentTransportIndexEntry { logicalKey = e.logicalKey, kind = e.kind, representation = e.representation })
                         .ToArray(),
                 });
             }
@@ -311,6 +317,46 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             AssertSameClassification(plan, PlanWhole(whole));
             Assert.That(Unbuildable(plan), Is.EqualTo(new[] { "TexU2:" + reason }), "欠けた root は記録の状態の理由で作り直せない");
             Assert.That(plan.RequiredBaseUnits, Is.EqualTo(AllUnits));
+        }
+
+        // ─── 記録の和が「あり」でない単位の base で、base の root の一覧（revision の索引の root の和）を使う見分け ───
+
+        [Test]
+        public void U2RecordVersion0_ExistingAssetDeclaredAsRoot_IsNotInBase_LikeTheTargetBuild()
+        {
+            var unitBase = Units((name, manifest) => { if (name == "U2") manifest.sourceClosure = new ContentSourceClosure { version = 0 }; });
+            var whole = _world.Publish(BaseRoots, recordVersion: 0);
+            // X は U1 の閉包の asset（SceneU1 の依存）で、どの単位の root でもない。
+            var x = _world.Root("X", "Full", "Assets/Fx/U1/X.asset");
+            var selected = BaseRoots.Concat(new[] { x }).ToArray();
+
+            var plan = PlanUnits(unitBase, selected);
+
+            AssertSameClassification(plan, PlanWhole(whole, selected));
+            Assert.That(plan.Edits, Is.Empty, "編集なし");
+            Assert.That(Overlay(plan), Is.EqualTo(new[] { "X(NotInBase)" }));
+            Assert.That(plan.RequiredBaseUnits, Is.EqualTo(AllUnits), "記録の和が「あり」でない時は全ての単位（今の規則のまま）");
+        }
+
+        [TestCase(0, ContentOverlayUnbuildableReason.RecordMissing)]
+        [TestCase(2, ContentOverlayUnbuildableReason.RecordUnsupported)]
+        [TestCase(-1, ContentOverlayUnbuildableReason.RecordInvalid)]
+        public void UnitRecordIndexLacksARootOfTheRevisionIndex_TheRevisionIndexKeepsItInTheBase(int version, ContentOverlayUnbuildableReason reason)
+        {
+            // U2 の記録の index から TexU2 を除くが、revision の索引（digest で照合済み）の root は変えない。一覧の正本は revision の索引。
+            var unitBase = Units((name, manifest) =>
+            {
+                if (name != "U2") return;
+                manifest.index.entries = manifest.index.entries.Where(e => e.logicalKey != "TexU2").ToArray();
+                manifest.sourceClosure = new ContentSourceClosure { version = version };
+            }, rootsBeforeChange: true);
+            Assert.That(unitBase.Index.Units.Single(u => u.Name == "U2").Roots.Select(r => r.logicalKey), Does.Contain("TexU2"), "前提: 索引の root は変えていない");
+            Assert.That(unitBase.Manifests["U2"].index.entries.Select(e => e.logicalKey), Does.Not.Contain("TexU2"), "前提: 単位の記録の index には無い");
+            _world.Remove("Assets/Fx/U2/TexU2.png");
+
+            var plan = PlanUnits(unitBase);
+
+            Assert.That(Unbuildable(plan), Is.EqualTo(new[] { "TexU2:" + reason }), "revision の索引にある root は記録の無いことによる理由（NotInBase ではない）");
         }
 
         [Test]

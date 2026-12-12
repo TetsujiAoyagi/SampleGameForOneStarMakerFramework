@@ -257,15 +257,198 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         [Test]
-        public void Plan_WithoutRecord_RootAddedLocally_EntersOnlyThroughItsNewFiles()
+        public void Plan_WithoutRecord_RootAddedLocally_IsNotInBase_AndKeepsItsNewFileEdit()
         {
+            // D は base の索引に無いので、記録が無くても base に無い root と分かる（記録の「あり」と同じ NotInBase の印）。
             var baseManifest = Base(recordVersion: 0);
             _world.Put("Assets/F/D.unity");
             var d = _world.Root("D", "Full", "Assets/F/D.unity", "Assets/F/T.png");
             var plan = _world.Plan(baseManifest, new[] { _a, _b, _c, d }, new[] { _aw });
             Assert.That(Overlay(plan), Is.EqualTo(new[] { "D/Full" }));
-            Assert.That(plan.OverlayRoots.Single().NotInBase, Is.False);
+            Assert.That(plan.OverlayRoots.Single().NotInBase, Is.True);
             Assert.That(Edits(plan), Is.EqualTo(new[] { "Added:Assets/F/D.unity" }));
+        }
+
+        // ─── 記録の無い base で base の root の一覧（索引）を使う見分け ───
+        // D は base に既にある file だけを指す root（root の file は C の依存の material M、依存は texture U）。base の索引に無く、編集は 0 件。
+
+        private OverlayPlanWorld.RootDef ExistingAssetRootD(params string[] extraDeps)
+            => _world.Root("D", "Full", "Assets/F/M.mat", new[] { "Assets/F/U.png" }.Concat(extraDeps).ToArray());
+
+        // 索引の entry を落として bytes と digest を作り直す（閉包の記録の版 0 の base なので、記録の root とは食い違わない）。
+        private static OverlayPlanWorld.BaseManifest WithoutIndexEntries(OverlayPlanWorld.BaseManifest baseManifest, Func<ContentTransportIndexEntry, bool> drop)
+        {
+            baseManifest.Manifest.index.entries = baseManifest.Manifest.index.entries.Where(x => !drop(x)).ToArray();
+            return baseManifest.Refresh();
+        }
+
+        [TestCase(0)]
+        [TestCase(2)]
+        [TestCase(-1)]
+        public void Plan_WithoutUsableRecord_RootNotInTheBaseIndex_EntersTheOverlayWithoutEdits(int recordVersion)
+        {
+            var baseManifest = Base(recordVersion);
+            var d = ExistingAssetRootD();
+            var plan = _world.Plan(baseManifest, new[] { _a, _b, _c, d }, new[] { _aw });
+            Assert.That(plan.Edits, Is.Empty, "前提: D の閉包は全て base の sourceFiles と同じ");
+            Assert.That(Overlay(plan), Is.EqualTo(new[] { "D/Full" }));
+            Assert.That(plan.OverlayRoots.Single().NotInBase, Is.True);
+            Assert.That(plan.OverlayRoots.Single().Edits, Is.Empty);
+            Assert.That(plan.State, Is.EqualTo(ContentOverlayPlanState.BuildRequired));
+        }
+
+        [TestCase(0, false)]
+        [TestCase(2, false)]
+        [TestCase(-1, false)]
+        [TestCase(0, true)]
+        [TestCase(2, true)]
+        [TestCase(-1, true)]
+        public void Plan_WithoutUsableRecord_AbsentRootNotInTheBaseIndex_IsNotInBase(int recordVersion, bool onlyItsOwnDependencyMissing)
+        {
+            // D 専用の依存 E は A・B・C の閉包に無いので base の sourceFiles にも無い。
+            _world.Put("Assets/F/E.png");
+            var baseManifest = Base(recordVersion);
+            var d = ExistingAssetRootD("Assets/F/E.png");
+            if (onlyItsOwnDependencyMissing)
+            {
+                _world.ReportMissingDependencies = true;
+                _world.Remove("Assets/F/E.png");
+            }
+            else _world.Remove("Assets/F/M.mat");
+            var plan = _world.Plan(baseManifest, new[] { _a, _b, _c, d }, new[] { _aw });
+            Assert.That(Unbuildable(plan), Is.EqualTo(new[] { "D:" + ContentOverlayUnbuildableReason.NotInBase }));
+            Assert.That(plan.OverlayRoots, Is.Empty);
+            Assert.That(plan.State, Is.EqualTo(ContentOverlayPlanState.UnbuildableOnly));
+        }
+
+        [TestCase(0)]
+        [TestCase(2)]
+        public void Plan_WithoutRecordAndWithoutUsableIndex_GivesTheSameAnswerAsBefore(int indexVersion)
+        {
+            var baseManifest = _world.Publish(new[] { _a, _b, _c }, recordVersion: 0, indexVersion: indexVersion);
+            var d = ExistingAssetRootD();
+            var plan = _world.Plan(baseManifest, new[] { _a, _b, _c, d }, new[] { _aw });
+            Assert.That(plan.OverlayRoots, Is.Empty, "一覧が無いので base に無いと決めない（既知の制約のまま）");
+            Assert.That(plan.Unbuildable, Is.Empty);
+            Assert.That(plan.State, Is.EqualTo(ContentOverlayPlanState.NotRequired));
+
+            _world.Remove("Assets/F/M.mat");
+            plan = _world.Plan(baseManifest, new[] { _a, _b, _c, d }, new[] { _aw });
+            Assert.That(Unbuildable(plan), Is.EqualTo(new[] { "D:" + ContentOverlayUnbuildableReason.RecordMissing }));
+        }
+
+        [Test]
+        public void Plan_WithRecord_RootWithTheSameEntryButAnotherGuid_IsStillNotInBase()
+        {
+            // 記録の root B と logical key・kind・表現が同じで、root の GUID だけが違う（root の file は A の Scene）。索引は GUID を持たないので
+            // 一覧で決めると「base にある」になるが、記録の「あり」は記録の root の集合（GUID まで比べる）で決める。
+            var baseManifest = Base();
+            var otherB = _world.Root("B", "Full", "Assets/F/A.unity", "Assets/F/T.png");
+            var plan = _world.Plan(baseManifest, new[] { otherB, _c });
+            Assert.That(plan.Edits, Is.Empty);
+            Assert.That(Overlay(plan), Is.EqualTo(new[] { "B/Full" }));
+            Assert.That(plan.OverlayRoots.Single().NotInBase, Is.True);
+        }
+
+        [Test]
+        public void Plan_WithoutRecord_RootWhoseKindIsUnknown_IsComparedByLogicalKeyAndRepresentation()
+        {
+            var baseManifest = Base(recordVersion: 0);
+            _world.Remove("Assets/F/B.unity");
+            var plan = PlanLocal(baseManifest);
+            Assert.That(Unbuildable(plan), Is.EqualTo(new[] { "B:" + ContentOverlayUnbuildableReason.RecordMissing }));
+            Assert.That(plan.Unbuildable.Single().Root.Kind, Is.Empty, "前提: root の GUID が解決せず記録も無いので kind は分からない");
+
+            var z = _world.Root("Z", "Full", "Assets/F/Z.unity");
+            plan = _world.Plan(baseManifest, new[] { _a, _c, z }, new[] { _aw });
+            Assert.That(Unbuildable(plan), Is.EqualTo(new[] { "Z:" + ContentOverlayUnbuildableReason.NotInBase }));
+            Assert.That(plan.Unbuildable.Single().Root.Kind, Is.Empty);
+        }
+
+        [Test]
+        public void Plan_WithoutRecord_UntaggedIndexEntry_IsTheSameRootAsLocalFull()
+        {
+            // 旧 build の未タグの entry（表現 ""）。実行時の解決は "" と Full を同じに扱う。
+            var baseManifest = Base(recordVersion: 0);
+            foreach (var entry in baseManifest.Manifest.index.entries.Where(x => x.logicalKey == "B")) entry.representation = "";
+            baseManifest.Refresh();
+
+            var plan = PlanLocal(baseManifest);
+            Assert.That(plan.OverlayRoots, Is.Empty, "B は base にあるので、編集が無ければ上書きに入らない");
+            Assert.That(plan.Unbuildable, Is.Empty);
+
+            _world.Remove("Assets/F/B.unity");
+            plan = PlanLocal(baseManifest);
+            Assert.That(Unbuildable(plan), Is.EqualTo(new[] { "B:" + ContentOverlayUnbuildableReason.RecordMissing }));
+        }
+
+        // base は A の Full と Whitebox の両方の file を sourceFiles に持つが、索引には A の Full だけを残す（手元は A を Whitebox でも宣言する）。
+        private OverlayPlanWorld.BaseManifest BaseWithoutWhiteboxEntry(bool dropFullToo = false)
+            => WithoutIndexEntries(_world.Publish(new[] { _a, _aw, _b, _c }, recordVersion: 0),
+                x => x.logicalKey == "A" && (dropFullToo || x.representation == "Whitebox"));
+
+        [Test]
+        public void Plan_WithoutRecord_RootResolvableOnlyByFullFallback_EntersTheOverlayWithoutEdits()
+        {
+            var baseManifest = BaseWithoutWhiteboxEntry();
+            var plan = _world.Plan(baseManifest, new[] { _a, _aw, _b, _c });
+            Assert.That(plan.Edits, Is.Empty);
+            Assert.That(Overlay(plan), Is.EqualTo(new[] { "A/Whitebox" }), "base に完全一致の entry が無いので、作れる Whitebox を base の Full で済ませない");
+            Assert.That(plan.OverlayRoots.Single().NotInBase, Is.True);
+            Assert.That(plan.Unbuildable, Is.Empty);
+        }
+
+        [TestCase(false, true, ContentOverlayUnbuildableReason.RecordMissing)]
+        [TestCase(true, true, ContentOverlayUnbuildableReason.RecordMissing)]
+        [TestCase(false, false, ContentOverlayUnbuildableReason.NotInBase)]
+        [TestCase(true, false, ContentOverlayUnbuildableReason.NotInBase)]
+        public void Plan_WithoutRecord_AbsentRoot_IsNotInBaseOnlyWithoutAFullFallbackEntry(bool rootFileAbsent, bool indexHasFull,
+            ContentOverlayUnbuildableReason reason)
+        {
+            // rootFileAbsent が偽なら Whitebox 専用の依存 E だけが欠けて Unity がその path を返す（kind が分かる）、真なら root の file が無い（kind が分からない）。
+            _world.Put("Assets/F/E.png");
+            var baseManifest = BaseWithoutWhiteboxEntry(dropFullToo: !indexHasFull);
+            var aw = _world.Root("A", "Whitebox", "Assets/F/AW.unity", "Assets/F/T.png", "Assets/F/E.png");
+            if (rootFileAbsent) _world.Remove("Assets/F/AW.unity");
+            else
+            {
+                _world.ReportMissingDependencies = true;
+                _world.Remove("Assets/F/E.png");
+            }
+            var plan = _world.Plan(baseManifest, new[] { _a, aw, _b, _c });
+            var whitebox = plan.Unbuildable.Where(x => x.Root.Representation == "Whitebox").ToArray();
+            Assert.That(whitebox.Select(x => x.Root.LogicalKey + ":" + x.Reason), Is.EqualTo(new[] { "A:" + reason }));
+            Assert.That(whitebox.Single().Root.Kind, Is.EqualTo(rootFileAbsent ? "" : "Scene"));
+        }
+
+        [TestCase("NoEdits")]
+        [TestCase("OwnDependencyMissing")]
+        [TestCase("RootFileAbsent")]
+        public void Plan_WithoutRecord_SuppliedSceneNotInTheBaseIndex_KeepsTheClassificationOrder(string localState)
+        {
+            _world.Put("Assets/F/S.unity");
+            _world.Put("Assets/F/E.png");
+            var s = _world.Root("S", "Full", "Assets/F/S.unity", "Assets/F/T.png", "Assets/F/E.png");
+            // S の file は base の sourceFiles にあるが、索引に S の entry は無い。
+            var baseManifest = WithoutIndexEntries(_world.Publish(new[] { _a, _b, _c, s }, recordVersion: 0), x => x.logicalKey == "S");
+            if (localState == "OwnDependencyMissing")
+            {
+                _world.ReportMissingDependencies = true;
+                _world.Remove("Assets/F/E.png");
+            }
+            else if (localState == "RootFileAbsent") _world.Remove("Assets/F/S.unity");
+            var plan = _world.Plan(baseManifest, new[] { _a, _b, _c, s }, null, supplied: new[] { "S" });
+            if (localState == "RootFileAbsent")
+            {
+                Assert.That(Unbuildable(plan), Is.EqualTo(new[] { "S:" + ContentOverlayUnbuildableReason.NotInBase }), "root の file が無ければ他の供給元に逃がさない");
+                Assert.That(plan.Supplied, Is.Empty);
+            }
+            else
+            {
+                Assert.That(Supplied(plan), Is.EqualTo(new[] { "S/Full" }));
+                Assert.That(plan.Unbuildable, Is.Empty);
+            }
+            Assert.That(plan.OverlayRoots, Is.Empty);
         }
 
         [Test]
