@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `動作確認`（動作確認を完了。検証経路の期待との差は AC7 の経路に無く、B へ戻さない。前提の X1 の step の失敗を生の観測として §6 の動作確認に書いた。次は発見 C）
+- status: `発見 C`（発見 C を完了。現在の問いを阻害する指摘 1 件（§7 の DC-1）で B へ戻す。B 適応、B と発見 C の差し戻しの 1 巡目。次は Phase B の差し戻し）
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
 - implementation head commit: `5c53381c`
@@ -18,12 +18,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（`risk: normal` で独立レビューを省く）。implementation head `5c53381c` の差分を、§3 の責務マップと §2 の条件で読む。動作確認の生の観測は §6 の「動作確認」にある（AC7 の経路は 1 回通した。前提の X1 の step は shader の compile の out of memory の Error の log で `Failed` だった。読み方は同じ節）。push と PR の状態ブロックの更新は進行役が行う。
-  - 読む範囲: 既定（SKILL.md の表の Phase C の行）。
-  - implementation base / head: 上の欄が正。
+  - 次の Phase・役割: Phase B（発見 C の差し戻し。新しい事実の分類は B 適応）。§7 の DC-1 を直す: `PlayerBaseInstallTests.cs` の AC6 の待ちの test（`CancelDuringTheWait_...`・`CancelAfterTheInstallSucceeded_...`）で、`ShowProgress` の fake にも 1,000 回の上限を置き、超えたら AssertionException を投げる（取消の問い合わせの上限は残す）。製品の code・AC の文言・test の名前は変えない。直した後に `PlayerBaseInstallTests` の限定 run（T1）を流し、implementation head を固定する。push と PR の状態ブロックの更新は進行役が行う。
+  - 読む範囲: 既定（SKILL.md の表の Phase B の行。差し戻しなので §6〜§8 も）。
+  - implementation base / head: 上の欄が正（`5c53381c` は差し戻しの前の head。B が新しい実装 commit で更新する）。
   - Phase A snapshot: 不要（機械向けの期待値・照合 script を持たない）。Phase B result snapshot: 未生成（stage を使わず commit で固定する）。
-  - 必要な権限: Unity・Player の build・`tools/s42-player-overlay.ps1` の実機の実行（検証用の checkout X・Y の用意を含む）。資格情報の操作は要らない。
-  - 停止規則: §2 の停止規則。動作確認で期待と違えば §6 に生の観測を書いて B へ戻す。凍結条件の意味・合否を変える判断が要る時は Phase A へ戻す。
+  - 必要な権限: Unity（T1 の限定 run。sandbox 外の承認済み経路）。資格情報の操作は要らない。
+  - 停止規則: §2 の停止規則。DC-1 の修正が §3 の外の file・製品の code・AC の文言の変更を要するなら Phase A へ戻す。修正の後は、修正差分を発見 C が読む（指摘した担当が修正差分だけを確かめる）。
   - 引き渡さないもの: なし（`risk: normal` で C' を省く）。
 
 ## 1. 目的と対象外
@@ -345,7 +345,24 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 
 ## 7. Phase C
 
-未着手
+### 発見 C（1 回目、implementation head `5c53381c`）
+
+- 種別: 発見 C（GO 判定はしない）。入力: commit 固定（引き継いだ commit `6a898bc0`、implementation base `1005965f` / head `5c53381c`）。evidence bundle は作っていない（stage を使わず commit で固定。§0）。開始の照合（HEAD・dirty・implementation head の祖先と差分が HANDOFF だけ・PR #273 の状態ブロック）は一致。
+- 担当とモデル: Anthropic の Claude（B・動作確認と別の session）。subagent は使っていない。
+- 機械検査（head `5c53381c` の tree）: `pwsh tools/contract-audit.ps1` errors 0・warnings 0。`pwsh tools/docs-audit.ps1` 検査 1・2 の違反なし（警告 5 件は既存の program の文書の検査 3）。`pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1`「19 executed, 0 failed」。Unity の test は流していない（指摘は静的に決まり、再現に Unity の実行が要らない）。
+- 構造適合: 変更 file は全て §3 の責務マップの file（`.meta` は新しい `.cs` の分）。`OneStarMaker` の下・asmdef・`Packages/`・`ProjectSettings/` は無い。新しい file は `DependOnAll/Editor/Build/` と `Tests/Editor/Build/`、namespace は既存のまま、Runtime に Editor の code は無い。行数: `PlayerOverlayLaunch.cs` 350 → 450（見込み約 400。500 未満、責務は順の 1 つで、増分は base の段の private 関数 `ResolveOrInstallBase` と文の除去 1 つ）、`PlayerOverlayStartupObserver.cs` 200 → 270（+35%）、`PlayerBaseInstall.cs` 0 → 227（見込み約 150。結果の型・待ちの口・要求・install・待ちの 5 つで、§3 の D-6 の 3 役割と、その結果・口の型）。どれも 500 行・50% の警報に当たらず、非分割で妥当。要求の関数は純粋、待ちは口の注入、製品の install は取得元の factory の注入で、Unity なしの単位で test できる配置。AC9 の検索: 新しい 2 file は `PlayEntryCandidates`・`ContentPinFile`・`ContentBaseSelection`・`ContentAcquireLauncher` を code で参照しない（comment だけ）。`ObserveOnce()` は overload へ渡すだけ。`ContentDeliveryWindow.OnDisable` は数え手を呼ばず、`Prepare`・`ReceivePublished`・`VerifyPlaySequence.RunAsync` は本体を `MainThreadInstallTracker.Track` に渡す。`new ContentInstaller` の呼び手は D-9 の 3 か所（窓・検証 Play の列・`SampleGameUnitPlayProbe` の thread pool）と新しい install だけ。
+- 失敗経路の読み（AC1〜AC6・AC10 と P1〜P17）: P10 を除く patch は、名指しの test が今の製品の形で赤になる道を code で確かめた（例: P2 は `_calls` の完全一致、P4 は null と `""` の違い、P9 は transport の無い directory の読みの例外、P11 は同期 context の取得元、P15 は不在の path の null）。P10 は下の DC-1。
+- **現在の問いを阻害する指摘**
+
+| ID | 違反する条件 | 一次証拠と順序 | 修正先 |
+|---|---|---|---|
+| DC-1 | §2.2 の判定定義（誤った実装の patch の全てで名指しの test が赤）、AC6（「取消が伝わらない誤りで止まり続けないよう、fake の取消の問い合わせは 1,000 回を超えて呼ばれたら AssertionException を投げて赤にする」）、§5 の P10 の行（問い合わせの回数の上限で赤。時間の Timeout に頼らない） | `PlayerBaseInstall.Wait`（`PlayerBaseInstall.cs` 166 行）は `if (!cancelRequested && ports.CancelRequested())` で、問い合わせが 1 回真を返した後は二度と問い合わせない。P10 の言明「待ちの間の取消を token に伝えない」を最も直接に入れる patch（169 行の `cancellation.Cancel();` を消す）を当てると: `CancelDuringTheWait_...` の fake の install は token の取消でしか終わらない → 問い合わせは 1 回目で真 → `cancelRequested = true` → 以後 loop は `ShowProgress`（fake は何もしない）と `settled.Wait(TimeSpan.Zero)` だけを回し、問い合わせの回数は 1 のまま → 上限の AssertionException に届かず、test は終わらない（class に `[Timeout]` も無い）。P10 の限定 filter（名指しの test の class）では `CancelAfterTheInstallSucceeded_...` も同じ fake の形で終わらない。名指しの test が赤にならず run が止まるので、判定 C の P10 は NO-GO か run の停止になる。言明を「旗も立てない」形で書けば赤になるが、patch の書き方に合否を預ける形で、AC6 の上限の目的（止まり続けない）を製品の問い合わせの方針が潰している | B 適応（§3 の `PlayerBaseInstallTests.cs` だけ。製品と AC の文言は変えない）: AC6 の待ちの test（`CancelDuringTheWait_...`・`CancelAfterTheInstallSucceeded_...`）で、loop の 1 回ごとに必ず呼ばれる `ShowProgress` の fake にも 1,000 回の上限を置き、超えたら AssertionException を投げる（取消の問い合わせの上限は AC6 のまま残す）。投げた例外は `Wait` の catch → finally の取消 → fake の終わり → `Failed` になり、`Cancelled` の assert で赤になる。製品が問い合わせを続けるかに依らず、P10 のどの書き方でも run が止まらない。直した後は `PlayerBaseInstallTests` の限定 run（T1）で、全件 `Passed` を確かめる |
+
+- **後続スライスの入力:** なし。
+- 確かめたが指摘にしないもの（凍結条件・常時契約の違反根拠が無い）: (1) `PlayerBaseInstall.Install` の transport の有無の `File.Exists` は、権限の不足でも `TransportMissing`（`BaseNotInstalled`）に寄る。process は作らず I3 を破らない。(2) `ResolveBase` の例外は入口で catch しない（base `1005965f` と同じ。process は作らない）。(3) `WithoutDeliveryGuidance` は `PlayEntryCandidates.ResolvePlayerBase` の文の形に依る。形は同じ file の `installGuidance` 1 か所で、comment に依存を書いてある（D-2・F11 (a) の B の読み、§6）。
+- 動作確認の X1 の `Failed`（§6）は判定 C の入力で、発見 C は扱っていない。
+- 巡の数え: B と発見 C の差し戻しの 1 巡目（最初の動作確認は数えない）。
+- 判定必須のうち未実行: 全部（判定 C の範囲）。全回帰ゲート: 未実施。
 
 ## 8. Phase C'
 
