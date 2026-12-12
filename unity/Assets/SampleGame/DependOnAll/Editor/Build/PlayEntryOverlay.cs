@@ -33,7 +33,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         FailsOnRequest,
         /// <summary>
         /// base に閉包の記録が無く、編集が効くかを見分けられない（理由 RecordMissing・RecordUnsupported・RecordInvalid）。base の root の一覧がある base では、
-        /// 一覧の完全一致か Full への fallback で base から解決できる root（base の版で載る）。一覧が無い base では、base の版で載るか要求で失敗するかも見分けられない。
+        /// 一覧の完全一致か Full への fallback で base から解決できる root（base の版で載る）か、今回の上書きの Full へ fallback して上書きの版で載る root。
+        /// 一覧が無い base では、base の版で載るか、上書きの版で載るか、要求で失敗するかも見分けられない。
         /// </summary>
         Undetermined,
     }
@@ -252,9 +253,11 @@ namespace SampleGame.DependOnAll.Editor.Build
                 "or the pinned base is newer than your checkout); they load the base version",
             PlayEntryUnbuildableGroup.FailsOnRequest =>
                 "These roots are in neither the base nor the overlay; requesting them fails",
-            // 一覧がある base ではこの組の root は base にある（base の版で載る）。一覧が無い base ではどちらか分からない。両方に嘘にならない文にする。
+            // 一覧がある base ではこの組の root は base にあるか（base の版で載る）、今回の上書きの Full へ fallback する（上書きの版で載る）。
+            // 一覧が無い base ではどれか分からない（要求で失敗する root もありうる）。どの場合にも嘘にならない文にする。
             _ => "The base has no closure record, so it cannot tell whether your edits apply to these roots; " +
-                 "roots in the base load the base version, and roots not in the base fail when requested",
+                 "roots in the base load the base version, roots that fall back to a Full root in the overlay load the overlay version, " +
+                 "and other roots fail when requested",
         };
 
         /// <summary>record の所要の欄の値。行わなかった段は <c>not-run</c>（0 秒と区別する）。</summary>

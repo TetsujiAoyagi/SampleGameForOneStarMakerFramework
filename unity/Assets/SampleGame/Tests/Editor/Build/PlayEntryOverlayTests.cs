@@ -161,17 +161,19 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
-        public void GroupMessages_NameBothCausesForBaseVersion_AndBothOutcomesForUndetermined()
+        public void GroupMessages_NameBothCausesForBaseVersion_AndAllThreeOutcomesForUndetermined()
         {
             // 手元に無い file の原因を部分 checkout だけにしない（pin した base が checkout より新しい場合もある）。
             var loadsFromBase = PlayEntryOverlay.GroupMessage(PlayEntryUnbuildableGroup.LoadsFromBase);
             Assert.That(loadsFromBase, Does.Contain("not checked out"));
             Assert.That(loadsFromBase, Does.Contain("newer than your checkout"));
             Assert.That(loadsFromBase, Does.Contain("load the base version"));
-            // 記録の無い base の組は、base にある root（base の版で載る）と無い root（要求で失敗する）の両方を言う。
+            // 記録の無い base の組は、base にある root（base の版で載る）、上書きの Full へ fallback する root（上書きの版で載る）、
+            // どちらでもない root（要求で失敗する）の 3 つを言う。
             var undetermined = PlayEntryOverlay.GroupMessage(PlayEntryUnbuildableGroup.Undetermined);
             Assert.That(undetermined, Does.Contain("roots in the base load the base version"));
-            Assert.That(undetermined, Does.Contain("roots not in the base fail when requested"));
+            Assert.That(undetermined, Does.Contain("fall back to a Full root in the overlay load the overlay version"));
+            Assert.That(undetermined, Does.Contain("other roots fail when requested"));
         }
 
         [Test]

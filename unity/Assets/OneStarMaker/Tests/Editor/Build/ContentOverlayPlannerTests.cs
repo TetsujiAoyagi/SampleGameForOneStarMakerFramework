@@ -406,9 +406,11 @@ namespace OneStarMaker.Tests.Editor.Build
             ContentOverlayUnbuildableReason reason)
         {
             // rootFileAbsent が偽なら Whitebox 専用の依存 E だけが欠けて Unity がその path を返す（kind が分かる）、真なら root の file が無い（kind が分からない）。
+            // 索引に A の entry が無い case では A/Full の root の file も消す（A/Full は宣言にあるが上書きに入らず、base にも上書きにも A の Full が無い）。
             _world.Put("Assets/F/E.png");
             var baseManifest = BaseWithoutWhiteboxEntry(dropFullToo: !indexHasFull);
             var aw = _world.Root("A", "Whitebox", "Assets/F/AW.unity", "Assets/F/T.png", "Assets/F/E.png");
+            if (!indexHasFull) _world.Remove("Assets/F/A.unity");
             if (rootFileAbsent) _world.Remove("Assets/F/AW.unity");
             else
             {
@@ -419,6 +421,64 @@ namespace OneStarMaker.Tests.Editor.Build
             var whitebox = plan.Unbuildable.Where(x => x.Root.Representation == "Whitebox").ToArray();
             Assert.That(whitebox.Select(x => x.Root.LogicalKey + ":" + x.Reason), Is.EqualTo(new[] { "A:" + reason }));
             Assert.That(whitebox.Single().Root.Kind, Is.EqualTo(rootFileAbsent ? "" : "Scene"));
+            Assert.That(plan.OverlayRoots.Where(x => x.Root.LogicalKey == "A"), Is.Empty, "前提: 上書きに A の root は無い");
+        }
+
+        // 索引から A の entry を全て落とした base（記録の版は引数）。extra は base の build に含める root（sourceFiles に入る）。
+        private OverlayPlanWorld.BaseManifest BaseWithoutAnyAEntry(int recordVersion, params OverlayPlanWorld.RootDef[] extra)
+            => WithoutIndexEntries(_world.Publish(new[] { _a, _aw, _b, _c }.Concat(extra), recordVersion), x => x.logicalKey == "A");
+
+        // 索引に A の entry が無く、A/Full は source が揃って上書きに入る。A の Full でない別の表現の root W が欠けても、実行時は上書きの A/Full へ
+        // fallback して載るので、理由は記録の無いことによる理由のまま。Blockout は stable key が A/Full より ordinal で前に来る（LocalRoots で先に見る）。
+        [TestCase("Whitebox", false, 0, ContentOverlayUnbuildableReason.RecordMissing)]
+        [TestCase("Whitebox", true, 0, ContentOverlayUnbuildableReason.RecordMissing)]
+        [TestCase("Blockout", false, 0, ContentOverlayUnbuildableReason.RecordMissing)]
+        [TestCase("Blockout", true, 0, ContentOverlayUnbuildableReason.RecordMissing)]
+        [TestCase("Whitebox", false, 2, ContentOverlayUnbuildableReason.RecordUnsupported)]
+        [TestCase("Whitebox", false, -1, ContentOverlayUnbuildableReason.RecordInvalid)]
+        public void Plan_WithoutRecord_AbsentRootThatFallsBackToAFullInTheOverlay_KeepsTheRecordReason(string representation, bool rootFileAbsent,
+            int recordVersion, ContentOverlayUnbuildableReason reason)
+        {
+            _world.Put("Assets/F/E.png");
+            _world.Put("Assets/F/AB.unity");
+            var baseManifest = BaseWithoutAnyAEntry(recordVersion);
+            var rootPath = representation == "Whitebox" ? "Assets/F/AW.unity" : "Assets/F/AB.unity";
+            var w = _world.Root("A", representation, rootPath, "Assets/F/T.png", "Assets/F/E.png");
+            if (rootFileAbsent) _world.Remove(rootPath);
+            else
+            {
+                _world.ReportMissingDependencies = true;
+                _world.Remove("Assets/F/E.png");
+            }
+            var plan = _world.Plan(baseManifest, new[] { _a, w, _b, _c });
+            Assert.That(Overlay(plan), Is.EqualTo(new[] { "A/Full" }), "A/Full は索引に完全一致が無いので、編集が無くても上書きに入る");
+            Assert.That(plan.OverlayRoots.Single().NotInBase, Is.True);
+            Assert.That(plan.OverlayRoots.Single().Edits, Is.Empty);
+            Assert.That(Unbuildable(plan), Is.EqualTo(new[] { "A:" + reason }));
+            Assert.That(plan.Unbuildable.Single().Root.Representation, Is.EqualTo(representation));
+            Assert.That(plan.Unbuildable.Single().Root.Kind, Is.EqualTo(rootFileAbsent ? "" : "Scene"));
+        }
+
+        // 索引に A の entry が無く、上書きに入る A の root が、A/Whitebox の要求の fallback 先にならない（Full でない表現、または kind の違う Full）。
+        // 実行時は上書きにも base にも要求の表現と kind の合う Full が無いので、欠けた A/Whitebox（kind が分かる）は要求で失敗する。
+        [TestCase(false)]
+        [TestCase(true)]
+        public void Plan_WithoutRecord_AbsentRoot_IsNotInBase_WhenTheOverlayHasNoFullOfItsKind(bool otherKindFull)
+        {
+            _world.Put("Assets/F/E.png");
+            _world.Put("Assets/F/AB.unity");
+            var blockout = _world.Root("A", "Blockout", "Assets/F/AB.unity", "Assets/F/T.png");
+            var objectFull = _world.Root("A", "Full", "Assets/F/M.mat", "Assets/F/U.png");
+            var baseManifest = BaseWithoutAnyAEntry(0, blockout);
+            var aw = _world.Root("A", "Whitebox", "Assets/F/AW.unity", "Assets/F/T.png", "Assets/F/E.png");
+            _world.ReportMissingDependencies = true;
+            _world.Remove("Assets/F/E.png");
+            var plan = _world.Plan(baseManifest, new[] { otherKindFull ? objectFull : blockout, aw, _b, _c });
+            Assert.That(plan.Edits, Is.Empty, "前提: 上書きに入る A の root は source が揃い、編集が無い");
+            Assert.That(Overlay(plan), Is.EqualTo(new[] { otherKindFull ? "A/Full" : "A/Blockout" }));
+            Assert.That(Unbuildable(plan), Is.EqualTo(new[] { "A:" + ContentOverlayUnbuildableReason.NotInBase }));
+            Assert.That(plan.Unbuildable.Single().Root.Representation, Is.EqualTo("Whitebox"));
+            Assert.That(plan.Unbuildable.Single().Root.Kind, Is.EqualTo("Scene"));
         }
 
         [TestCase("NoEdits")]

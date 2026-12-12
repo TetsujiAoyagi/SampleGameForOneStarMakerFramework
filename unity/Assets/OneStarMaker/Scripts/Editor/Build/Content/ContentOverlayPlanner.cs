@@ -220,6 +220,8 @@ namespace OneStarMaker.Editor.Build.Content
             var unbuildable = new List<ContentOverlayUnbuildableRoot>();
             var hit = new HashSet<ContentOverlayEdit>();
             var matchedRecordRoots = new HashSet<ContentSourceClosureRootRecord>();
+            // 記録の無い base の一覧のどの entry にも当たらない（Absent）作り直せない root の、unbuildable の中の位置。理由 NotInBase は loop の後に確定する。
+            var absentFromBaseList = new List<int>();
 
             foreach (var root in roots)
             {
@@ -237,20 +239,43 @@ namespace OneStarMaker.Editor.Build.Content
                 var notInBase = present ? root.Record == null : listed is BaseListMatch.FullFallbackOnly or BaseListMatch.Absent;
                 var affected = edits.Count != 0 || notInBase || (!present && sourceAbsent);
                 // 欠けた root の理由 NotInBase は「要求すると解決の失敗になる」の意味なので、記録の無い base では一覧のどの entry にも
-                // 実行時の規則（完全一致と Full への fallback）で当たらない root だけにする。fallback で base から載る root は記録の無いことによる理由のまま。
-                var reason = listed == BaseListMatch.Absent ? ContentOverlayUnbuildableReason.NotInBase : Reason(record.State, root.Record != null);
+                // 実行時の規則（完全一致と Full への fallback）で当たらない root に印だけを付け、今回の上書きに入る root との突き合わせは loop の後に行う。
+                // fallback で base から載る root は記録の無いことによる理由のまま。
+                var reason = Reason(record.State, root.Record != null);
                 if (!affected) continue;
                 hit.UnionWith(edits);
                 var paths = edits.Select(x => x.Path);
                 var missing = (root.Absence?.MissingPaths ?? Array.Empty<string>()).Concat(unresolved);
                 if (!rootFilePresent)
+                {
+                    if (listed == BaseListMatch.Absent) absentFromBaseList.Add(unbuildable.Count);
                     unbuildable.Add(new ContentOverlayUnbuildableRoot(root.Identity, reason, paths, missing));
+                }
                 // 開いている Scene は依存が欠けていても snapshot が手元の版で届けるので、root の file があれば他の供給元に入れる。
                 else if (root.Identity.Kind == SceneKind && input.SuppliedSceneKeys.Contains(root.Identity.LogicalKey))
                     supplied.Add(new ContentOverlaySuppliedRoot(root.Identity, paths));
                 else if (sourceAbsent)
+                {
+                    if (listed == BaseListMatch.Absent) absentFromBaseList.Add(unbuildable.Count);
                     unbuildable.Add(new ContentOverlayUnbuildableRoot(root.Identity, reason, paths, missing));
+                }
                 else overlay.Add((root, edits, notInBase));
+            }
+
+            // 一覧に当たらない欠けた root の理由は、上書きに入る root の集合が決まった後に確定する。上書きを重ねた解決は要求の表現の次に
+            // 上書きの Full を base の Full より先に引く（ContentDirectoryLayers）ので、今回の上書きの root に同じ規則で当たる root は上書きの版で
+            // 載りうる。記録の無いことによる理由のまま残し、どれにも当たらない root だけを NotInBase にする。上書きの集合は理由に依らないので
+            // 1 回の確定で足り、loop の途中で見ると LocalRoots の順（stable key の ordinal）で同じ key の Full より先に来た root を見落とす。
+            if (absentFromBaseList.Count != 0)
+            {
+                var overlayRoots = overlay.Select(x => x.Root.Identity).ToArray();
+                foreach (var index in absentFromBaseList)
+                {
+                    var missingRoot = unbuildable[index];
+                    if (Match(overlayRoots.Select(x => (x.LogicalKey, x.Kind, x.Representation)), missingRoot.Root) != BaseListMatch.Absent) continue;
+                    unbuildable[index] = new ContentOverlayUnbuildableRoot(missingRoot.Root, ContentOverlayUnbuildableReason.NotInBase,
+                        missingRoot.Edits, missingRoot.MissingFiles);
+                }
             }
 
             // 閉包の記録にあって手元の選択に無い root（手元の map が古い、選択の規則が違う）。記録の閉包に編集を含めば黙って base の版で
@@ -300,20 +325,24 @@ namespace OneStarMaker.Editor.Build.Content
         // kind は root の kind が分かる時だけ比べる（root の GUID が手元で解決せず記録も無い root の kind は空。kind まで比べると、
         // base にある root を「無い」と誤る）。
         private static BaseListMatch MatchBaseList(IReadOnlyList<ContentTransportIndexEntry> baseRoots, ContentOverlayRootIdentity root)
+            => Match(baseRoots.Select(x => (x.logicalKey, x.kind, x.representation)), root);
+
+        // 一覧の entry と、欠けた root の今回の上書きの root との突き合わせに共通の規則（どちらも実行時の解決と同じ鍵と fallback）。
+        private static BaseListMatch Match(IEnumerable<(string LogicalKey, string Kind, string Representation)> entries, ContentOverlayRootIdentity root)
         {
             var representation = ContentEntryMatch.EffectiveRepresentation(root.Representation);
-            var candidates = baseRoots.Where(x => string.Equals(x.logicalKey, root.LogicalKey, StringComparison.Ordinal)
-                && (root.Kind.Length == 0 || string.Equals(x.kind, root.Kind, StringComparison.Ordinal))).ToArray();
-            if (candidates.Any(x => string.Equals(ContentEntryMatch.EffectiveRepresentation(x.representation), representation, StringComparison.Ordinal)))
+            var candidates = entries.Where(x => string.Equals(x.LogicalKey, root.LogicalKey, StringComparison.Ordinal)
+                && (root.Kind.Length == 0 || string.Equals(x.Kind, root.Kind, StringComparison.Ordinal))).ToArray();
+            if (candidates.Any(x => string.Equals(ContentEntryMatch.EffectiveRepresentation(x.Representation), representation, StringComparison.Ordinal)))
                 return BaseListMatch.Exact;
             // 実行時の解決は要求の表現の entry が無い時だけ Full へ落ちる（ContentEntryTable.TryResolve）。
             if (!string.Equals(representation, ContentEntryMatch.Full, StringComparison.Ordinal)
-                && candidates.Any(x => string.Equals(ContentEntryMatch.EffectiveRepresentation(x.representation), ContentEntryMatch.Full, StringComparison.Ordinal)))
+                && candidates.Any(x => string.Equals(ContentEntryMatch.EffectiveRepresentation(x.Representation), ContentEntryMatch.Full, StringComparison.Ordinal)))
                 return BaseListMatch.FullFallbackOnly;
             return BaseListMatch.Absent;
         }
 
-        // 上書きに入れるかは「完全一致が無い」（Exact 以外）で、欠けた時の理由 NotInBase は Absent だけで決める。2 つを 1 つにまとめると、
+        // 上書きに入れるかは「完全一致が無い」（Exact 以外）で、欠けた時の理由 NotInBase は Absent で、かつ今回の上書きの root にも当たらない時だけにする。2 つを 1 つにまとめると、
         // fallback で base から載る root を「要求で失敗する」と示すか、作れる表現の root を base の Full で済ませて上書きに入れないかのどちらかになる。
         private enum BaseListMatch
         {
@@ -321,7 +350,7 @@ namespace OneStarMaker.Editor.Build.Content
             Exact,
             /// <summary>完全一致は無いが、同じ logical key（と kind）の Full の entry があり、実行時は Full への fallback で base から解決できる。</summary>
             FullFallbackOnly,
-            /// <summary>完全一致でも Full への fallback でも当たらない（要求すると解決の失敗になる）。</summary>
+            /// <summary>完全一致でも Full への fallback でも当たらない（base からは解決できない。今回の上書きにも当たらなければ要求すると解決の失敗になる）。</summary>
             Absent,
         }
 
