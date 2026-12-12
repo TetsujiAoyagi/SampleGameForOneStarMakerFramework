@@ -12,8 +12,7 @@
 - risk: 各スライスで決める
 - owner: root（依頼者）
 - created: 2026-11-07
-- expires: 2026-11-30、または §6 の owner 判断で各スライスへ取り込まれた時点
-- 期限の提案（2026-12-12、未裁定。決めるのは owner）: 期限 2026-11-30 は過ぎた。提案は**延長**。本書は owner の決定 D1〜D5（§6）と所有境界の正本で、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §4.4 と [VERIFICATION_LAYERS_PROGRAM.md](VERIFICATION_LAYERS_PROGRAM.md) が正本として参照している。D4 の (2) 以降は 2026-11-27 の延期で止まっているので、日付だけを延ばすとまた過ぎる。見直しの日付（案: 2027-02-28）に加えて、再開の条件の裁定を期限の条件に足す。あわせて要る裁定: 再開の条件「S4-4 の Phase D の後」が、S4-4 を a〜d に分けた今（`PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8。S4-4b-10・S4-4b-11・S4-4d は完了していない）、どの行の完了を指すか。
+- expires: 2027-02-28、または §6 の owner 判断で各スライスへ取り込まれた時点
 - harvest to: `unity/Assets/README.md` の依存図と `27-folder-structure.md`（案 3 の境界: AssetManagement と BuildSystem 本体は互いを参照せず共通契約だけを共有し、両方を知るのは連携部分）。program の完了時（§5.2 段階 4）に反映する
 - 関連: ASSET_CYCLE（§4 で採否と改訂案）、BOOTSTRAP（§4 で改訂案）、CameraSystem ⇄ Streaming は別スライス `RUNTIME_REFACTOR_CAMERA_FOCUS`（未作成）のままで、本書は扱わない
 - Phase A snapshot の取得案内・状態: 該当なし（A0 は program の地図で、凍結する snapshot を持たない。本書は計画ブランチの commit で固定され、各スライスの snapshot は各 HANDOFF §0 が持つ）
@@ -25,7 +24,7 @@
   - 必要な権限: なし（文書のみ）。
   - 停止規則: `CONTENT_DIRECTORY_STARTUP` は D4 の (2) `BUILDSYSTEM_STANDALONE_ENTRY` の Phase D より前に A1 を始めない。BOOTSTRAP と ASSET_CYCLE の停止規則は各書の §0 に従う。
   - 引き渡さないもの: なし。
-  - 延期（2026-11-27、owner）: D4 の (2) `BUILDSYSTEM_STANDALONE_ENTRY` を A1 改稿までで止めた。再開は Play Content 解決の S4-4 の Phase D の後。(3) 以降（`CONTENT_DIRECTORY_STARTUP`、asmdef 分割）は (2) の後なので、同じく進まない。理由、再開時にやり直すこと、列の後ろの順序と日付の期限（上の expires）の未裁定は [BUILDSYSTEM_STANDALONE_ENTRY.md](BUILDSYSTEM_STANDALONE_ENTRY.md) §0「延期と再開」。本書の §2 の実測（base `d4861882`）は同書 §1 が base `9e7d4148` で測り直しており、差分は同書を正とする。
+  - 延期（2026-11-27、owner）: D4 の (2) `BUILDSYSTEM_STANDALONE_ENTRY` を A1 改稿までで止めた。再開は Play Content 解決の S4-4 の Phase D の後。(3) 以降（`CONTENT_DIRECTORY_STARTUP`、asmdef 分割）は (2) の後なので、同じく進まない。理由、再開時にやり直すこと、列の後ろの順序の未裁定は [BUILDSYSTEM_STANDALONE_ENTRY.md](BUILDSYSTEM_STANDALONE_ENTRY.md) §0「延期と再開」。本書の §2 の実測（base `d4861882`）は同書 §1 が base `9e7d4148` で測り直しており、差分は同書を正とする。
 
 ### 実測の方法
 

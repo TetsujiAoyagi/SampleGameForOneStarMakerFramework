@@ -14,8 +14,7 @@
 - risk: `high`（起動順序、失敗経路、Player の receipt に現れる stage 名に触れる）
 - owner: root（依頼者）
 - created: 2026-11-07
-- expires: 2026-12-31、または A1 の着手で本書が通常の A1 初稿に置き換わった時点。期限時は owner が更新・廃止を判断する
-- 期限の提案（2026-12-12、未裁定。決めるのは owner）: 期限 2026-12-31 は、開始条件（`BUILDSYSTEM_STANDALONE_ENTRY` の Phase D）より前に来る。提案は**延長**で、[ASSET_BUILDSYSTEM_INDEPENDENCE.md](ASSET_BUILDSYSTEM_INDEPENDENCE.md) §0 の提案と同じ日付・同じ条件にする。
+- expires: 2027-02-28、または A1 の着手で本書が通常の A1 初稿に置き換わった時点。期限時は owner が更新・廃止を判断する
 - harvest to: A1 で決める（候補は `unity/Assets/Docs/Architecture/04-app-startup.md` §4.2・§4.3。§4.7 の契約文は変えない）
 - Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
