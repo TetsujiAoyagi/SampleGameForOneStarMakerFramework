@@ -168,12 +168,12 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(loadsFromBase, Does.Contain("not checked out"));
             Assert.That(loadsFromBase, Does.Contain("newer than your checkout"));
             Assert.That(loadsFromBase, Does.Contain("load the base version"));
-            // 記録の無い base の組は、base にある root（base の版で載る）、上書きの Full へ fallback する root（上書きの版で載る）、
-            // どちらでもない root（要求で失敗する）の 3 つを言う。
+            // 記録の無い base の組は、base の版、上書きの版（Full への fallback を含む）、要求の失敗の 3 つの可能性を、どれとも断定せずに言う。
             var undetermined = PlayEntryOverlay.GroupMessage(PlayEntryUnbuildableGroup.Undetermined);
-            Assert.That(undetermined, Does.Contain("roots in the base load the base version"));
-            Assert.That(undetermined, Does.Contain("fall back to a Full root in the overlay load the overlay version"));
-            Assert.That(undetermined, Does.Contain("other roots fail when requested"));
+            Assert.That(undetermined, Does.Contain("may load the base version"));
+            Assert.That(undetermined, Does.Contain("the overlay version (including Full fallback)"));
+            Assert.That(undetermined, Does.Contain("or fail when requested"));
+            Assert.That(undetermined, Does.Not.Contain("roots in the base load the base version"), "base にある root でも上書きの Full を先に引きうる");
         }
 
         [Test]

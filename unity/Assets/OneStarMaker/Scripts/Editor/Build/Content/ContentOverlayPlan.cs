@@ -79,10 +79,12 @@ namespace OneStarMaker.Editor.Build.Content
         /// <summary>source の欠けた selected の root で、閉包の記録の閉包に編集を含む。</summary>
         SourceAbsent,
         /// <summary>
-        /// source の欠けた selected の root で、base にも上書きにも無い（要求すると解決の失敗になる）。閉包の記録が「あり」なら記録の root の集合に無い。
+        /// source の欠けた selected の root で、base にも上書きにも無いと計画が見た root。閉包の記録が「あり」なら記録の root の集合に無い root で、
+        /// 実行時の失敗は保証しない（記録の root の集合は GUID まで比べ、Full への fallback を見ないので、base か上書きの Full から載る場合がある）。
         /// 記録の無い base（無い・未対応・壊れている）では、base の root の一覧のどの entry にも、今回の上書きに入る root のどれにも、
         /// 完全一致でも Full への fallback でも当たらない（base か今回の上書きの fallback で解決できる root は記録の無いことによる理由のまま。
-        /// 上書きの root とは、欠けた root の kind が分かる時だけ kind まで比べる）。<see cref="ContentOverlayPlannedRoot.NotInBase"/> とは判定が違う。
+        /// 上書きの root とは、欠けた root の kind が分かる時だけ kind まで比べる）。この分岐では要求すると解決の失敗になる。
+        /// <see cref="ContentOverlayPlannedRoot.NotInBase"/> とは判定が違う。
         /// </summary>
         NotInBase,
         /// <summary>source の欠けた selected の root があり、base に閉包の記録が無い（編集が 0 件に見えても、欠けた selected の root のうち <see cref="NotInBase"/> でない全て）。</summary>
