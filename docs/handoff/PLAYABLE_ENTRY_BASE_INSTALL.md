@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `全回帰ゲート`（判定 C の判断担当が `5d2cff2f` を GO と決めた。§7 の「判定 C（判断担当、取り直し）」。全回帰ゲートの実行担当が `5d2cff2f` で 1 回流し、§7 の「全回帰ゲート」に記録した: step `passed`・exit 0、自然終了、failed 0・inconclusive 0）
+- status: `D`（判定 C は `5d2cff2f` で GO（§7 の「判定 C（判断担当、取り直し）」）。全回帰ゲートは `5d2cff2f` で通過（§7 の「全回帰ゲート」）。次は Phase D（owner のマージ判断））
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
 - implementation head commit: `5d2cff2f`
@@ -18,13 +18,11 @@
 - evidence bundle の取得案内・状態: 判定 C の evidence bundle 1（head `8212a9e4` の run）と bundle 2（`5d2cff2f` の取り直し）は どちらも ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-2/s43d2-judge-run-evidence-guide.md` と `s4-3d-2/s43d2-judge-run2-evidence-guide.md`（実行担当の worktree に置いた。進行役が main checkout へ写す）
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 全回帰ゲートの実行担当（検証の側。実装の session でない。判定 C の実行担当でよい）。最終の head（implementation head `5d2cff2f`）で、空 filter の全 EditMode 回帰を 1 回流し、合否だけを §7 の「全回帰ゲート」の欄に書く（`flow.md` の「全回帰ゲート」の記録の項目）。判定 C の判断と、個々の test の受け入れ条件への対応付けはしない。始める前に、進行役は PR #273 の timeline を見て、owner が頼んだ外部実装レビューに未解決の阻害の指摘が無いことを確かめる（在れば流さず B へ戻す。`flow.md` の「流す時」）。push と PR の状態ブロックの更新は進行役が行う。
-  - 読む範囲: §0、§5 の「全回帰ゲートの実行条件（revision 3）」、§7 の「判定 C（判断担当、取り直し）」。`flow.md` の「全回帰ゲート」と、`tools/Harness/README.md` の「Unity終了時の既知native stallと調査の停止規則」を run の前に必ず読む。
-  - implementation base / head: 上の欄が正（`5d2cff2f`。引き継ぐ commit との差分は HANDOFF だけであることを照合する）。
-  - 実行条件: `-WithGraphics` 付き、空 filter（例: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot <worktree>\TestResults\gate`。`-Filter` を渡さない）。Unity Editor が閉じていることを確かめ、sandbox 外の承認済み経路で起動する。合否は step の `status=passed`・`exitCode=0`、自然終了、XML の 1 件以上・failed 0・Inconclusive 0 と root の result。既知の `Directory.Move` の access denied は `flow.md` の既知の失敗の受容の条件で判断担当が受容を決める（実行担当は受容しない）。既知の終了 stall で止めた run は `flow.md` の例外の条件で読む。
-  - Phase A snapshot: 不要。Phase B result snapshot: 未生成。evidence bundle: 判定 C は bundle 1・2（上の欄）。全回帰ゲートの XML・log・`step.json`・見張りの summary（止めたなら `stall-note.json`）は Evidence として保存するが、判定 C の bundle には入れない。
-  - 必要な権限: Unity（sandbox 外の承認済み経路）、Artifact Storage の通常操作（stage）。資格情報の操作は要らない。
-  - 停止規則: ゲートが落ちたら、受容できる失敗か（判断担当が決める）を除き B へ戻し、判定 C は修正の影響範囲だけを取り直す（`flow.md` の「落ちた時」）。step の欠落・例外に当たらない強制終了・compile error は不成立で、受容の対象にしない。
+  - 次の Phase・役割: Phase D（owner のマージ判断と、保存・引渡しと後始末）。判定 C は GO、全回帰ゲートは `5d2cff2f` で通過。外部実装レビューは頼んでいない。
+  - 読む範囲: §0、§7（判定 C と全回帰ゲート）。
+  - implementation base / head: 上の欄が正（最終の head は `5d2cff2f`）。
+  - evidence bundle: 判定 C の bundle 1・2 と全回帰ゲートの Evidence（task `s4-3d-2-jc`、取得案内は owner の手元の置き場）。
+  - 必要な権限: マージと Phase D の後始末は owner の判断。
   - 引き渡さないもの: なし（`risk: normal` で C' を省く）。
 
 ## 1. 目的と対象外
@@ -604,7 +602,7 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 - AC8: 満たす。Y14 は取り直しで step `passed`・`exitCode=0`、Unity の終了コード 0、XML `Passed`、unity.log に `out of memory` 0。record は Player の `exitCode=1`、Player の log に `The overlay base record does not match the registered base (revision)`、`Bootstrap UICommon:` の probe が無い（S4-2 の AC3）。前の Y14 の失敗は受容していないので、受容は無い。他の case は `s42-jc-1.zip` を再利用する（`D` は driver の入力（製品・E2E の test・driver・Player の build）に届かない）。取り直しの X1 の step の `failed` は CS8773 × 57 だけで、base の X1 と signature の集合が一致する（`jc2/x1-cs-signature-jc2-vs-base.txt`）。前の判断の受容（4 条件、既知の課題は CONTENT_DIRECTORY_BUILD_FACTS.md の Project Auditor の項）をこの run にも当てる。X1 の既知の終了 stall の停止は `jc2/stall-notes/` に在る。
 - 受容した失敗: X1・X-BuildSmoke の CS8773（前の判断）と、取り直しの X1 の同じ CS8773。それ以外は無い。
 - 阻害する指摘: なし。後続スライスの入力: なし（前の判断の P11 の観測は阻害でなく、入力にしない）。
-- 全回帰ゲート: 未実施（次の担当。§0 の引継ぎ票）。
+- 全回帰ゲート: 通過（`5d2cff2f`。下の「全回帰ゲート」）。
 
 ### 全回帰ゲート
 
