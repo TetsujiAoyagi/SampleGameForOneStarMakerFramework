@@ -1,0 +1,286 @@
+# S4-3d-2 遊べる Player の入口の欠陥 2 件と base の代わりの install（HANDOFF、Phase A revision 1、未凍結）
+
+## 0. メタデータ
+
+- type: `slice`
+- status: `A`（A3 統合案。外部計画レビュー待ち）
+- branch: `claude/s4-3d-2-playable-entry-install`
+- implementation base commit: `1005965f`（`develop`、PR #272 の merge）
+- implementation head commit: 未固定
+- A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: 未凍結
+- risk: `normal`（上位の program の行のとおり。公開 API・asmdef・Framework・`SceneState` を変えない。並行処理は D-3 の形で新しく持ち込まない）
+- owner: root（依頼者）
+- created: 2026-12-12
+- expires: 2027-01-31（上位の program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) と同じ。期限時は owner が更新・廃止を判断する）
+- harvest to: [35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「遊べる Player に上書きを重ねて起動する」、repo の README の「試す」6、上位の program の S4-3d-2 の行と後続の入力
+- Phase A snapshot の取得案内・状態: 不要（機械向けの期待値・照合 script を持たない。§5 の照合の方式）
+- Phase B result snapshot の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
+- 引継ぎ票: Phase A の途中。A3 の凍結の後に書く。
+
+## 1. 目的と対象外
+
+- 目的: 遊べる Player の入口を選ぶだけで、その Player と同じ build の base が手元に install されていなくても、入口がその Player に付いて来た transport から base を検証して install してから起動する。そのとき入口と起動の観測は、別の Player の記録や、Player の終了を確かめる前の log の写しから、誤った結論を出さない。
+- 利用者: 遊べる Player を自分で build するか、別の checkout・CI から `artifacts/playable/players/<identity>/` と `artifacts/playable/transport/<identity>/` を受け取って、手元の編集を Player で確かめる開発者（S4-2 の UC2 の利用者）。
+- 対象外:
+  - 取得元（手元の publish 済みの directory・LAN・HTTP）からの取得と pin。Player の base は Player と同じ build の revision だけで、Player に付いて来た transport から入れる（S4-3d の D-11。Player の入口は pin を読まない）。
+  - Player の build そのものの自動化（Player が無い・compat が無い時は今どおり build の案内を出して止める）。
+  - cache の保持・掃除・予算の方針（S4-3c-2〜S4-3c-5 の物を使うだけ）。
+  - Editor の Play の入口と `ContentAcquireLauncher`（触らない）。
+  - 「S4-2 から移送した入力」の「行き先を決めていない入力」の (3)〜(5)（`SaveRestoredSettings` の全体の保存、AC12 の patch の入力の遮り、Editor の入口の未保存の確認の経路の通し直し）。
+  - 2 台の PC・実の LAN（S4-3b-2）、受け入れ版と改行（S4-3b-3）、Player の入口を Framework へ移すこと（S5-d）。
+- 現況（base `1005965f`、code を読んで確かめた）:
+  - 入口 `PlayerOverlayLaunch.Run`（`unity/Assets/SampleGame/DependOnAll/Editor/Build/PlayerOverlayLaunch.cs`、350 行）の順は、Player を決める → base を決める（`PlayEntryCandidates.ResolvePlayerBase`）→ 未保存の物の確認と保存 → `player-compat.json` を読んで手元の指紋と比べる → 上書きの段 → digest の取り直し → 起動 → 観測の開始。
+  - base が無ければ `BaseNotInstalled` で止まり、`detail` は「`<transport の directory>` を Content Delivery の窓で install せよ」。利用者は Delivery の窓に source の root・digest・revision を手で入れて install する（README の「試す」6 の「Player ごとに 1 回」）。
+  - 欠陥 (1): 入口は compat の `identity` を選んだ Player の identity と比べない。`PlayerCompatibility.FromJson` は schema の版と記録の digest の自己照合だけを見るので、手元の設定と同じ別の Player の compat を写した folder は通る（PR #212 の owner の review、2026-11-25）。
+  - 欠陥 (2): `PlayerOverlayStartupObserver.ObserveOnce` は `ReadLog` で Player の log を読んでから `IsAlive` で process の終了を確かめる。その間に Player が初回 Scene の行を書いて終わると、古い写し（初回 Scene の行が無い）と「終わった」の組で `Failed` に決まる。`ReadLog` は `IOException` を空の文字列にするので、読めなかった log が「初回 Scene の行が無い log」として同じ道を通る。
+  - Player の base の transport は、Player の build が `artifacts/playable/transport/<identity>/` に置き、その `transport.json` の SHA-256 を Player の `build-receipt.json` の `transportManifestSha256` に書く（`PlayablePlayerLocator` が読み、`PlayablePlayerChoice.TransportManifestSha256`）。
+  - Framework の `ContentInstaller.InstallAsync`（Runtime）は、期待 digest と照合して検証してから install し、同じ revision の有効な install は再利用（`AlreadyInstalled`）、壊れた install は要求の取得なら修理（`Repaired`）、それ以外の食い違いは失敗にする。lock と lease は installer が持つ。
+- UC ごとの利用者の入力:
+
+| UC | 利用者が選ぶ・入れるもの | 機械が決めるもの（誰がいつ） | 目的からの正当化 |
+|---|---|---|---|
+| UC1 遊べる Player を手元の編集つきで起動する | menu `Tools/OSM/Content/Play Playable Player With Local Edits` を選ぶ（実行時の操作）。未保存の物があれば保存の確認に答える（実行時の操作。既存）。install が長ければ取り消してよい（実行時の操作。任意） | Player（最新の 1 つ。自動導出、既存）。base の revision と期待 digest（Player の receipt から自動導出、既存）。transport の場所（`transport/<identity>`。自動導出）。install するか（base が解決できない時。自動導出、**新規**）。cache root と disk の予算（Delivery の窓の設定。既定値、既存） | menu を選ぶのは起動の意思で、除けない。保存の確認は上書きを disk から作るために要る（S4-2）。取消は長い install を止める手段で、選ばなくても進む。**base の install のための手入力（Delivery の窓の source の root・digest・revision）は無くなる**（目的の「選ぶだけで」） |
+| UC2 Player を受け取る | `players/<identity>/` と `transport/<identity>/` を自分の checkout の `artifacts/playable/` に写す（開発時の操作。既存、CI の取得の代わり） | なし | 受け取りの経路は S4-2 のまま。このスライスは変えない |
+
+## 2. 意思決定と受け入れ境界
+
+- このスライスが答える問い: 遊べる Player の入口が、選んだ Player と食い違う compat で止まり、起動の観測を process の終了を確かめた後の log で決め、Player 自身の base が無い時に Player に付いて来た transport から検証して install してから起動できて、S4-2 の driver を走らせ直しても遊べる Player の入口が退行しないと言えるか。
+
+### 2.1 進める最低条件
+
+**不変条件（起きてはいけないこと）**
+
+- **I1 別の Player の記録で照合を通さない。** 入口は、compat の `identity` が選んだ Player の identity と ordinal で一致しない時、保存・指紋の照合・install・上書き・起動のどれにも進まない。compat は入口の 1 回で 1 回だけ読み、identity の照合と指紋の照合に同じ record を使う（保存の確認の間の差し替えで、identity を見ていない record が指紋の照合に入らない。A2 の F8）。
+  - 崩しうる既存の経路: `PlayerOverlayLaunch.Run` の compat の読み（`ReadPlayerCompatibility(player.Directory)`）の後に `PlayerCompatibility.Compare` が file の一覧だけを比べる経路。`FromJson` の自己照合（記録の digest と記録の file の一覧の一致）は、別の Player の compat でも通る。`PlayablePlayerLocator.Choose` は receipt の identity と folder の名前を比べるが、compat は見ない。
+  - 探索した境界: 入口が compat を読む全ての箇所（`PlayerOverlayLaunch` だけ。`PlayerCompatibility` の呼び手を検索した）。未確認: なし。
+- **I2 終了を確かめる前の写しで起動の結果を決めない。** 起動の観測は、process の終了を確かめた後に読んだ log で `Observed`・`Failed` を決める。読めなかった log（`IOException`・`UnauthorizedAccessException`）を「初回 Scene の行が無い log」として扱わない（読めない間は決めず、制限を超えたら `TimedOut`）。記録に開始時刻が無く process の生存を確かめられない時は「終了は不明」とし、`Observed` か `TimedOut` だけで決める（`Failed` にしない。A2 の F5）。
+  - 崩しうる既存の経路: `ObserveOnce` の `ReadLog` → `IsAlive` の順。`ReadLog` の `catch (IOException) { return string.Empty; }` と、catch しない `UnauthorizedAccessException`（`Pump` の catch が pump を外し、記録が `Pending` のまま残る）。`IsAlive` が開始時刻の空（入口が `StartTime` の Win32Exception で空を書く）を「生きていない」と返すこと。Editor の起動と domain reload の後の読み直し（static constructor → `Begin` → `Pump` → `ObserveOnce`）も同じ口を通る。判定の test の待ちの loop（`PlayerOverlayEndToEndTests` が `ObserveOnce` を呼ぶ）も同じ口を通る。
+  - 探索した境界: `PlayerOverlayStartupObserver` の全体と、`ObserveOnce`・`Step`・`ReadLog` の呼び手。未確認: Unity の Player が `-logFile` を閉じる時点と process の終了の前後（観測しない。順を変えれば前後に依らない）。
+- **I3 検証していない base・別の revision の base で起動しない。** 入口が Player に渡す installed の pair は、install の後でも `ResolvePlayerBase`（Player の identity と receipt の digest に合う install だけを `Validate` で検証して返す）の結果だけから作る。install に渡す期待 digest は Player の receipt の `transportManifestSha256` で、transport の file から計算し直さない。install の失敗・取消・transport の欠けでは process を作らず、base だけの起動や別の revision へ縮退しない。
+  - 崩しうる既存の経路: install の結果（`ContentInstallResult.RevisionRoot`）をそのまま環境に置く経路（`Validate` を通らない）。期待 digest を `transport.json` から計算する経路（書き換えられた transport を自分で正にする）。`ResolvePlayerBase` が返す「同じ revision で digest が違う」install を install で上書きしようとする経路（installer が食い違いとして拒む）。
+  - 探索した境界: `PlayerOverlayLaunch.Run` の base の段、`PlayEntryCandidates.ResolvePlayerBase`、`ContentInstaller.InstallAsync` の公開の結果（再利用・修理・食い違いの扱いは installer の既存の契約で、このスライスは変えない）。未確認: なし。
+- **I4 入口が書き換えるのは、Player 自身の revision の install と上書きの artifacts と入口の記録だけ。** 入口は transport・Player の出力・source・既存の上書きの directory・Delivery の ledger・Editor の process の環境を書き換えない。install は Framework の installer を通し、cache の中の他の revision への影響は installer の既存の容量の確保（予算を超える分の追い出し）だけにする。
+  - 崩しうる既存の経路: 入口の保存（`SaveAssets`。既存、利用者の確認の後）。installer の容量の確保（既存の cache の方針。Delivery の窓の install と同じ）。
+  - 探索した境界: 入口が呼ぶ port の全て（`PlayerOverlayLaunch.ProductPorts`）と、新しく足す install の port。未確認: なし。
+- **I5 Player の入口は pin を読まず、Editor の Play の入口の状態を変えない。** install の入力は Player の receipt・transport の場所・Delivery の窓の cache の設定だけで、pin の file・選んだ base の記録・`ContentAcquireLauncher` を読まない・呼ばない。読んでよい他の状態は、同じ Editor の中で main thread の上で await する install（Delivery の窓の操作、検証 Play の列）が走っているかどうかの印だけ（D-9）。
+  - 崩しうる既存の経路: `ResolvePlayerBase` は pin を読まない（S4-3d の D-11）。新しい install の port が `PlayEntryCandidates` の pin つきの口や launcher を呼ぶ経路。
+  - 探索した境界: 新しい port の依存（§3）。未確認: なし。
+
+**成立条件（起きなければならないこと）**
+
+- **E1 選ぶだけで起動する。** base が install されていない状態（cache に Player の revision が無い）で入口を 1 回選ぶと、入口が Player の transport から base を install し、上書きなし（content の編集なし）で Player を起動し、`startup` が `Observed` になる。
+- **E2 食い違う compat を名指しで止める。** compat の `identity` だけが違う時、入口は専用の `outcome` で止まり、`detail` に両方の identity と build し直す案内を出す。
+- **E3 終了の直前に書いた行で決める。** Player が初回 Scene の行を書いた直後に終わっても、観測は `Observed` に決まる。
+- **E4 S4-2 の driver で退行しない。** S4-2 の driver（`tools/s42-player-overlay.ps1`）を GO 候補 head で走らせ直し、§2.2 の R の表のとおり S4-2 の受け入れ条件の機械で読める項目を満たす。
+
+### 2.2 受け入れ条件
+
+時点の定義: 「入口の 1 回」は `PlayerOverlayLaunch.Run` の呼び出しの始まりから戻りまで。install はその中の同期の区間で終わる（D-3）。
+
+| AC | 内容 | 検証する条件 |
+|---|---|---|
+| AC1 | compat の `identity` だけが違う（file の一覧と digest は手元の指紋と一致する）時、入口は `outcome` が `PlayerCompatibilityMismatch`、`startup` が `NotStarted`、`detail` に Player の identity と compat の identity の両方を含み、保存の確認・保存・指紋の収集・install・上書きの port・process の起動の port をどれも呼ばない（port の test）。`ReadPlayerCompatibility` は入口の 1 回で 1 回だけ、`ConfirmSaveScenes` より前に呼ばれる（identity が一致する正常の経路で数える）。合格例: compat の identity が `20261201T000000Z-a`、Player が `20261202T000000Z-b` → 上の結果。不合格例: 指紋の照合が通ったので `Launched`。不合格例: `PlayerInputDiffers`・`NoPlayablePlayer` で止まる（理由を他の outcome に混ぜない）。 | I1、E2 |
+| AC2 | 観測の 1 回は process の終了を確かめてから log を読む: 「終了の確認の後に読めば初回 Scene の行がある、前に読めば無い」fake で `Observed`。log が読めない（`ReadLog` が `IOException` を受ける）時は、process が終わっていても制限の内では `Pending` のままで記録を書き換えず、制限を超えたら `TimedOut`（理由に log を読めないこと）。`ReadLog` は他が共有なしで開いている file に対して null を返す（実 file の test）。記録の開始時刻が空で log に初回 Scene の行が無い時は `Failed` にせず `Pending`（制限で `TimedOut`）。これらは全て `ObserveOnce` の port つきの overload を一時 file の記録で呼んで確かめる。不合格例: 読めない log と終了の組で `Failed`。 | I2、E3 |
+| AC3 | base が解決できない時（`ResolvePlayerBase` の `Install` が null）、入口は指紋の照合を通った後に、Player の install の port を 1 回だけ呼び、その後 `ResolvePlayerBase` をもう 1 回呼んで、その結果の pair で起動する。`attempt.baseInstall` に install の結果の種類（`Installed` / `AlreadyInstalled`）を書く。base が最初から解決できる時は install の port を呼ばず、`baseInstall` は空。指紋が違う時（`PlayerInputDiffers`）と compat の identity が違う時は install の port を呼ばない（port の test）。 | E1、I3、I4 |
+| AC4 | install の port が失敗を返すと `outcome` が `BaseInstallFailed`（`detail` に installer の理由）、取消を返すと `Cancelled`、transport が無い（port が `TransportMissing`）と `BaseNotInstalled`（`detail` に transport の path と、Player と一緒に transport を写すか build し直す案内。「Delivery の窓」を含まない）、取消の前に成功していた取消は `Cancelled` で `baseInstall` に種類、同じ Editor の中の main thread の install が走っている時（D-9）は install の port を呼ばずに `BaseInstallFailed` で、どれも process の起動の port を呼ばない。install の後も解決できなければ `BaseInvalid`（`detail` に 2 回目の解決の理由）で止まり、install の port を 2 回目は呼ばない。install の結果の `RevisionRoot` と 2 回目の解決の `RevisionRoot` が違う fake では、環境の `content:installedRevisionPath` は 2 回目の解決の値（port の test）。 | I3 |
+| AC5 | Player の install の要求は、期待 digest が Player の receipt の `transportManifestSha256`、revision が Player の identity、content set が宣言（`spring-full`）の名前、target が `VerifyPlayLauncher.Target`、Unity の version が引数の値、root の schema の版が `VerifyPlayLauncher.RootSchemaVersion`、予算が Delivery の窓の設定の `budget`、`Intent` が要求（Demand。修理の条件）、`ProtectedRevisions` が空、取得元が `artifacts/playable/transport/<identity>/` の手元の directory で、transport の file を読まずに作る（要求を作る関数の test。transport の directory が無くても同じ要求になる）。実 installer の test: 合成の transport と、その `transport.json` の SHA-256 を receipt の digest にした Player で install すると、その revision が cache に入り `ResolvePlayerBase` が解決する。receipt の digest が transport と違う時は install が失敗し、cache にその revision が無い。transport が無い時は `TransportMissing` で cache の root を作らない。製品の install の口を main thread（同期 context の上）から呼ぶ: 同期 context がある thread で呼ばれたら faulted の Task を同期で返す fake の取得元で `Installed` になる（`Task.Run` が無ければ例外が同期で伝わり即座に赤。A2 の F2）。 | I3、I4、I5、E1 |
+| AC6 | install の待ちの取消: 待ちの間に取消の問い合わせが真を返すと、install に渡した token が取り消され、install の終わりを待ってから `Cancelled` を返す（install が token の取消で終わる fake。待ちは token への反応だけで、時間の待ちを test に置かない。取消が伝わらない誤りで止まり続けないよう、fake の取消の問い合わせは 1,000 回を超えて呼ばれたら AssertionException を投げて赤にする）。取消の後に install が成功で終わる fake では `Cancelled` と結果の種類を返す。進捗の表示の fake が投げても、token が取り消され、install の終わりを待ち、表示を消す口が呼ばれてから例外が `Failed` に写る。 | I3 |
+| AC7 | 実機（driver の新しい `Y01_EntryInstallsBase`）: X の Player と transport を Y へ写した直後（Y の run の cache に Player の revision が無い）に、編集の無い Y で製品の port の入口を 1 回実行 → `outcome` が `LaunchedWithoutOverlay`、`baseInstall` が `Installed`、`startup` が `Observed`、Player の log に `Content directory registered:` の行（`from=installed`、identity が Player の identity）、窓を閉じて exit 0。入口の前の cache に Player の revision が無く、後に有り、その install の manifest の SHA-256 が、test が transport の `transport.json` の bytes から計算した値と一致する（期待値を製品の値から作らない）。入口の前後で `players/<identity>/`（`OneStarMakerLocal/` を除く）と `transport/<identity>/` の file の一覧と hash が変わらない。続く `Y03_EntryWithoutEdits` では `baseInstall` が空（2 回目は install しない）。 | E1、I3、I4 |
+| AC8 | S4-2 の退行: §2.2 の R の表。 | E4 |
+| AC9 | 構造: このスライスの差分は §3 の責務マップの file だけを変える。`OneStarMaker` の下・asmdef・`Packages/`・`ProjectSettings/` を変えない。新しい install の port の実装は `PlayEntryCandidates` の pin つきの口・`ContentPinFile`・`ContentBaseSelection`・`ContentAcquireLauncher` を参照しない。`PlayerOverlayStartupObserver.ObserveOnce()`（引数なし）の本体は `ReadLog`・`IsAlive` を直接呼ばず、port つきの overload へ渡すだけ（`git diff --stat` と検索）。 | I5、I4 |
+
+**R の表（AC8。S4-2 の driver の再実行で見る項目）**
+
+正本は S4-2 の HANDOFF の §2.2（`git show 7460ff44~1:docs/handoff/PLAYER_CONTENT_OVERLAY.md`。harvest の前の最後の版で、変わらない）。各 case の record・log・`last-attempt.json` で、下の S4-2 の AC の文言を、次の除外と置き換えのとおりに当てる。
+
+- **除外（このスライスの判定に使わない）:** 画像で判定する項目（AC1 の 2 つの token、AC12 の token）と、判定の実行担当が「スタート」を押して見る項目（AC1 の `OnStabledImpl HomeScene`）。理由: このスライスは Player・Runtime・上書きの build と登録の経路を変えず、入口の順と base の段と観測だけを変える。上書きが Player に登録されたことは AC1・AC12 の残りの機械の項目（`RegisteredLogMarker` の行、上書きの root、`Bootstrap ... source=content`）で読める。
+- **置き換え:** S4-2 の AC8 (d)（install の前の入口は `BaseNotInstalled`）は、このスライスの AC7 に置き換える（入口が install するので、S4-2 の期待はこのスライスの成立条件と矛盾する）。S4-2 の AC10 は、AC1 と AC8 (a) の case だけで測る（AC8 (d) の case は AC7 の前後の比較に置き換えた）。
+- 初期状態の読み: S4-2 の AC1 の初期状態の「Y で transport を install した状態」は、AC7 の case が入口で install した状態で満たす。
+
+| driver の case | 当てる S4-2 の AC |
+|---|---|
+| X1、X2 | AC17 |
+| X-LaunchPlayable | AC14 |
+| X-BuildSmoke、X-LaunchSmoke、X3 | AC2 |
+| Y01（新） | このスライスの AC7 |
+| Y03 | AC8 (a)(e)、AC10、加えて AC7 の後半（`baseInstall` が空） |
+| Y04 | AC1（除外を除く）、AC10、AC11 |
+| Y05 | AC18 |
+| Y06、Y07、Y08 | AC4 (e) |
+| Y09 | AC4 (b)(c)(d) |
+| Y10 | AC13 |
+| Y11 | AC12（除外を除く）、AC16 |
+| Y12 | AC15 |
+| Y13 | AC5 |
+| Y14 | AC3 |
+| Y15 | AC7 |
+| Y16 | AC8 (b) |
+| Y17 | AC8 (c) |
+
+S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前のまま限定 run に含める（§5）。
+
+### 2.3 ここでは答えない問いと所有する後続
+
+- Player の base を取得元（LAN・HTTP・手元の publish 済みの directory）から取ること、CI の Player の取得: S4-3b-2（別の PC）と、上位の program の「S4-2 から移送した入力」の S4-3 の項の CI の取得（行は無い。§10 の U11 へ）。
+- install の進捗の表示（installer は進捗を返さない。今は経過の秒だけを出す）: 行は無い。Player の base の install が長いと分かった時に、installer の進捗の口と一緒に決める（U11 へ）。
+- 入口が Player の build まで代わりに行うこと: 行は無い（対象外。Player の build は高コストで、明示の操作のまま）。
+- install の間の他の操作との競合の網羅（同じ cache root への別の Editor の取得）: installer の lock と lease の既存の契約で扱い、このスライスは確かめない（S4-3c-5 の範囲）。
+- 「S4-2 から移送した入力」の (3)〜(5): 上位の program の §10 の U11 のまま。
+
+### 2.4 スライス分割の判断
+
+- 契機: 独立した変更理由が混ざる（欠陥の修正 2 件と、install の機能の追加）。
+- 判断: 分けない。理由: (1) 3 件とも同じ入口の 1 回の順の中の段で、触る file が重なる（`PlayerOverlayLaunch.cs` と record）。(2) 判定に要る高コスト証拠（遊べる Player の build と S4-2 の driver の再実行）は 3 件で共通で、分ければ 2 回取ることになる。(3) 上位の program は (1)(2) を先に切り出して「よい」としたが、必須にしていない。
+
+### 2.5 担当が決めた設計（A1）
+
+- **D-1 入口の順。** Player を決める → compat を読み identity を比べる（新） → 未保存の物の確認と保存 → 指紋を比べる → base を決める（解決できなければ install して、もう 1 回決める。新） → 上書きの段 → digest の取り直し → 起動 → 観測の開始。base の段を指紋の照合の後へ移す（今は保存の前）。理由: install は cache を書く高い段なので、Player を受け入れると決めた後に置く。compat の identity の照合は保存に依らないので先頭に置き、別の Player の記録で保存の確認すら出さない。今の順で base が無い時に保存の確認より前に止まっていた場合は、保存の確認に答えた後で install する順に変わる（保存は上書きを作るのに要るので、利用者の操作は増えない）。
+- **D-2 install の範囲。** `ResolvePlayerBase` が `Install` を返さない時（未 install も検証の失敗も）に、Player 自身の transport から 1 回だけ install を試みる。再利用・修理・食い違いの判断は installer に任せる（入口に第 2 の判断を置かない）。install の後にもう 1 回 `ResolvePlayerBase` を呼び、その結果だけで起動する（I3）。transport の有無は install の port が確かめ（入口は確かめない。A2 の F9）、無ければ port は `TransportMissing` を返し、入口は `BaseNotInstalled` で止まる。2 回目の解決の後の `detail` は入口が組み立て、「Delivery の窓で install せよ」の文（`ResolvePlayerBase` の案内）を出さない（A2 の F11 (a)）。cache root と予算は Delivery の窓の設定を入口の 1 回で 1 回だけ読み、1 回目と 2 回目の解決と install に同じ値を渡す（A2 の F7）。
+- **D-3 install の待ち方は、main thread の modal な待ち。** installer は thread pool で走らせ、入口（main thread）は取消のできる進捗の表示（`EditorUtility.DisplayCancelableProgressBar`。batch では表示しない）を出して終わりを待つ。取消は token に伝え、installer が終わるのを待ってから `Cancelled` を返す。理由（理想から測った）: 理想は「1 回選ぶと、その Player の検証済みの base で起動し、途中で止められ、検証していない bytes を使わない」で、入口は Play mode への移行ではなく 1 回の command である。main thread が待つ間は script の reload・Play への移行・入口の 2 回目の実行が起きないので、S4-3c が Editor の Play の入口のために持った再入・reload の直前の取消・依頼の取り直しの仕組みが要らない。採らない案: (A) async の menu と `ContentAcquireLauncher` の共用。launcher は取得元から目的の base を選ぶ操作で、Player は自分の固定の revision を自分の transport から入れるだけなので目的が違い、合流・reload の扱いを入口に持ち込む。(B) async の menu で独自に待つ。reload の間に installer が走り続ける場合の扱いを新しく決める必要があり、得る物（Editor を待たずに使えること）は Player の起動の前の 1 回の install には要らない。**待ちの寿命（A2 の F4・F10）:** 待ちの関数は `finally` で、終わっていなければ token を取り消して installer の終わりを待ち、進捗の表示を消す（`ClearProgressBar`）。installer の例外は `ContentDeliveryException` を `Failed`（理由つき）、`OperationCanceledException` を `Cancelled`、それ以外の例外も `Failed`（例外の型と message を理由に）に写す。取消を求めた後は install の結果に依らず `Cancelled` を返し（installer は公開の段を取消なしで走らせるので、取消の後に成功が返りうる）、成功していれば結果の種類も一緒に返す（入口は `baseInstall` に書き、process は作らない）。**main thread を要しないことの保証（A2 の F2）:** installer の内部の await は `ConfigureAwait(false)` を持たないので、install は `Task.Run` の中で始め（同期 context なし）、main thread の待ちは polling だけにする。撤去の条件: install が利用者の待てない長さになると分かり（実データの測定）、待ちの間も Editor を使いたい需要が出た時に、Editor の入口と同じ非同期の操作へ寄せる（U11 へ書く）。
+- **D-9 同じ Editor の中の main thread の install と合流しない（A2 の F1）。** installer は同じ revision の生きた予約に上限なしで合流して待つ（`ContentInstaller.InstallCore` → `ContentCacheStore.WaitForReleaseAsync`、`bounded: false`）。予約の持ち主が main thread の同期 context の上で await する install（`ContentDeliveryWindow.Prepare`、`VerifyPlayLauncher` の列。`new ContentInstaller` の呼び手を検索して 3 か所、残りの `SampleGameUnitPlayProbe` は thread pool で走り main thread に戻らない）だと、main thread を塞ぐ D-3 の待ちとで永久に待つ。入口は install が要る時に限り、install の port を呼ぶ前に「同じ Editor の中で main thread の install が走っているか」の port を読み、走っていれば install せずに `BaseInstallFailed`（`detail` にどの操作かと、終わってから選び直す案内）で止まる。印は Delivery の窓の操作の有無（窓の instance をまたぐ static の数）と、検証 Play の列の走っている印。別の process（別の Editor）や thread pool の取得（`ContentAcquireLauncher`）の予約は main thread に依らずに終わるので見ない。
+- **D-4 新しい outcome と記録の欄。** `PlayerOverlayOutcome` に `PlayerCompatibilityMismatch` と `BaseInstallFailed` を足す（末尾に足し、既存の値を並べ替えない）。`PlayerOverlayAttempt` に `baseInstall`（空 / `Installed` / `AlreadyInstalled`）を足す。install の port の結果は `Installed` / `AlreadyInstalled` / `Failed(reason)` / `Cancelled(取消の前に成功していれば種類)` / `TransportMissing` の 5 つで、`baseInstall` は install が成功した時だけ値を持つ（A2 の F9）。`Installed` は installer が新しく公開した時（修理して公開した時を含む。修理の印 `ContentInstallResult.Repaired` は Framework の internal で SampleGame から読めないので分けない）、`AlreadyInstalled` は公開の `ContentInstallResult.AlreadyInstalled` が真の時。取消は既存の `Cancelled`。理由: 判定と利用者が診断の文字列でなく値で区別できるように（S4-3c の方針と同じ）。
+- **D-5 観測の順と読めない log。** 観測の 1 回は「pid と開始時刻の process が生きているか」を先に読み、その後に log を読む。`ReadLog` は `IOException` で null を返し、`Step` は null の log からは `Observed`・`Failed` を決めない（制限を超えたら `TimedOut`、理由に「log を読めない」）。順を固定するため、`ObserveOnce` に port（記録の path、生存の確認（生きている / 終わった / 不明）、log の読み、経過時間）を取る overload を作り、製品の `ObserveOnce()` はその overload に製品の口を渡すだけにする。test はその overload を一時 file の記録と fake で呼ぶ（A2 の F3。分けた関数だけを test すると、製品の `ObserveOnce` が古い順のまま残っても緑になる）。
+- **D-6 install の port の置き場。** 新しい file `PlayerBaseInstall.cs`（§3）に、要求を作る純粋な関数（policy。Unity の version・予算・cache root を引数に取る）、製品の install（`Task.Run` の installer。取得元は factory を引数に取る。I/O）、待ちの関数（取消の問い合わせと進捗の表示を引数に取る。Editor UI は注入）を置く。transport の path（`artifacts/playable/transport/<identity>`）を作る式はこの file の 1 か所にし、入口の製品の port もそれを使う（A2 の F12）。入口には `PlayerOverlayLaunchPorts.InstallBase` の port を 1 つ足し、製品の port がこの file を呼ぶ。
+- **D-7 driver の case。** `Y01_EntryBeforeInstall` を `Y01_EntryInstallsBase`（AC7）に置き換え、`Y02_InstallTransport`（Delivery の口で手で install する case）を消す（入口が install するので置き換えの残骸。driver の列からも消す）。他の case と patch は変えない。
+- **D-8 文書。** `PlayerOverlayLaunch` の型の summary の comment（順と「installed cache を書き換えず」）、35 章の「遊べる Player に上書きを重ねて起動する」の順と「入口は base・installed cache…を書き換えず」の文、repo の README の「試す」6 の「Delivery の窓で install します（Player ごとに 1 回）」を、Phase B が新しい順と install に合わせて直す（契約の記述で、判定の結果に依らない）。
+
+- 判定定義: GO は AC1〜AC9 を全て満たし、判定必須の test（§5）が XML に在って `Passed` で、誤った実装の patch の全てで名指しの test が赤になる時。それ以外は NO-GO。証拠が欠けて判断できない AC は NO-GO（証拠不足と書く）。
+- 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
+- A3 後の例外承認: なし
+- 決定記録: なし
+- 本文へ転記した実装制約:
+  - 新規・編集する `.cs` の先頭に `#nullable enable`。`record` を使わない。破棄されうる `UnityEngine.Object` は `== null` / `!= null` で判定する。
+  - test で `Task.Delay` / `Thread.Sleep` を使わない（AC6 の待ちは token への反応で書く）。
+  - `PlayerOverlayOutcome` の既存の値を減らさず並べ替えない（記録の文字列と互換）。
+  - Editor の code は `SampleGame.DependOnAll.Editor` の asmdef に置く（既存）。asmdef の参照を足さない。
+- 未決事項: なし
+
+## 3. 責務マップ
+
+行数は base `1005965f` の `@(Get-Content).Count` の値。
+
+| file | 責務 | 変更理由 | 所有・寿命 | 依存 | 公開面 | テスト境界 | 行数（今 → 見込み） |
+|---|---|---|---|---|---|---|---|
+| `unity/Assets/SampleGame/DependOnAll/Editor/Build/PlayerOverlayLaunch.cs` | 入口の 1 回の順（orchestration） | D-1 の順、compat の identity の照合、base の段の install、新しい outcome | static、状態なし | 既存 + `PlayerBaseInstall` | internal（変えない） | port の test（`PlayerOverlayLaunchTests`） | 350 → 約 400。500 未満、責務は「順」の 1 つのまま |
+| `unity/Assets/SampleGame/DependOnAll/Editor/Build/PlayerBaseInstall.cs`（新） | Player 自身の base の install の要求・実行・待ち | 新規（D-2・D-3・D-6） | 1 回の install の間だけ（token と task を呼び出しの中で持つ） | Framework の `ContentInstaller`・`ContentCacheStore`・`LocalContentArtifactSource`・`ContentInstallRequest`、`VerifyPlayLauncher` の `Target`・`RootSchemaVersion`（internal にする）・`ResolveCacheRoot`、`ContentDeliveryWindow.LoadSettings`、`UnityEditor.EditorUtility` | internal | 要求の関数（policy）: 純粋で Unity なし。待ちの関数（Editor UI を注入）: fake で test。製品の install（I/O、取得元の factory を注入）: 合成の transport の実 installer で test | 0 → 約 150 |
+| `unity/Assets/SampleGame/DependOnAll/Editor/Build/VerifyPlayLauncher.cs` | 検証 Play の入口（既存） | (1) `RootSchemaVersion`（今は `private const int = 2`）を `internal` にして、Player の install の要求が同じ値を使う（Player の入口が別の literal を持たない。Delivery の窓の literal `2` は対象外）。(2) D-9 の印に、走っている列の有無を static に読む口を足す | 既存 | 既存 | internal の定数 1 つと読み口 1 つ | 既存 | 510 → 約 515 |
+| `unity/Assets/SampleGame/DependOnAll/Editor/Build/ContentDeliveryWindow.cs` | Delivery の窓（既存） | D-9 の印: 操作（`_cts` を持つ間）の有無を窓の instance をまたいで数える static の読み口 | 窓の instance をまたぐ static の数（domain reload で 0 に戻る。reload は操作を捨てるので一致する） | 既存 | internal の読み口 1 つ | 入口の側は port の test。窓の数え方は小さく、test を足さない | 約 210 → +10 |
+| `unity/Assets/SampleGame/DependOnAll/Editor/Build/PlayerOverlayAttemptRecord.cs` | 入口の記録の型 | outcome 2 つと `baseInstall` の欄 | 既存 | 既存 | internal | 既存の記録の test | 139 → 約 150 |
+| `unity/Assets/SampleGame/DependOnAll/Editor/Build/PlayerOverlayStartupObserver.cs` | 起動の後の観測 | D-5（順と読めない log） | 既存（記録の file） | 既存 | internal | `PlayerOverlayStartupObserverTests` | 200 → 約 225 |
+| `unity/Assets/SampleGame/Tests/Editor/Build/PlayerOverlayLaunchTests.cs` | 入口の port の test | AC1・AC3・AC4。既存の `Stops_ForNoPlayer_NoBase_...` を新しい順に合わせる | test | 既存 | — | — | 260 → 約 400 |
+| `unity/Assets/SampleGame/Tests/Editor/Build/PlayerBaseInstallTests.cs`（新） | install の port の test | AC5・AC6 | test | `PlayEntryCandidatesTests` と同じ形の合成の transport | — | — | 0 → 約 220 |
+| `unity/Assets/SampleGame/Tests/Editor/Build/PlayerOverlayStartupObserverTests.cs` | 観測の test | AC2 | test | 既存 | — | — | 83 → 約 150 |
+| `unity/Assets/SampleGame/Tests/Editor/Build/PlayerOverlayEndToEndTests.cs` | S4-2 の判定の case | D-7（Y01 の置き換え、Y02 の削除） | test | 既存 | — | — | 1041 → 約 1040（既存の大きな file。判定の case の宣言的な列で、変更は 1 case の置き換えなので分割しない） |
+| `tools/s42-player-overlay.ps1` | S4-2 の driver | D-7（列の Y01 の名前と Y02 の削除） | — | 既存 | — | `-DryRun` | 154 → 約 153 |
+| `unity/Assets/Docs/Architecture/35-declared-play-path.md`、`README.md` | 公開の記述 | D-8 | — | — | — | `docs-audit` | 小 |
+| `docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md`、この HANDOFF | 計画 | A3 で行の HANDOFF 名と状態を書く | — | — | — | `docs-audit` | 小 |
+
+`.meta`（新しい 2 file の分）は Unity が作る物を含める。配置の理由: Player の入口の部品は全て `DependOnAll/Editor/Build/` にあり（S4-2）、install の port もその入口だけが使う。Framework に置かないのは、Player の成果物の layout（`artifacts/playable/transport/<identity>`）と宣言が host の知識だから（S5-b が棚卸しする host の値に含まれる）。
+
+## 4. 実装計画
+
+- 順序: (1) 観測の D-5 と test（AC2）。(2) record の型（D-4）。(3) `PlayerBaseInstall`（D-2・D-3・D-6）と test（AC5・AC6）。(4) 入口の順・identity の照合・base の段（D-1）と port の test（AC1・AC3・AC4）。(5) E2E の Y01・Y02 と driver（D-7）。(6) 文書（D-8）。
+- Phase B から Phase A へ差し戻す条件: §3 に無い file・依存・公開面・asmdef の参照が要る。installer の公開の結果（`AlreadyInstalled`）で `Installed` と `AlreadyInstalled` を区別できない。main thread の待ちの間に installer が main thread を要する（待ちが終わらない）。
+- 対象外を維持する方法: AC9 の検索。`ContentAcquireLauncher` と pin の型を新しい file から参照しない。
+
+## 5. テストとレビュー計画
+
+- 単体テスト: AC1〜AC6 の test（下の表）。
+- 差し戻し中の起点 `-Filter`（C が根拠付きで変更可）: `^SampleGame\.Tests\.Editor\.Build\.(PlayerOverlayLaunchTests|PlayerBaseInstallTests|PlayerOverlayStartupObserverTests|PlayEntryCandidatesTests|PlayablePlayerLocatorTests|PlayerCompatibilityTests|PlayerInputFilesTests)\.`（`PlayerInputFilesTests` が無ければ、指紋の収集の test の class の名前に読み替える）。
+- 判定必須テスト（GO 候補 head）:
+
+| AC | test の完全名（`SampleGame.Tests.Editor.Build.` を省く） |
+|---|---|
+| AC1 | `PlayerOverlayLaunchTests.CompatibilityForAnotherIdentity_StopsBeforeSavingCollectingInstallingAndLaunching` |
+| AC2 | `PlayerOverlayStartupObserverTests.ExitAfterTheLastLine_IsDecidedFromTheLogReadAfterTheExitCheck`、`PlayerOverlayStartupObserverTests.UnreadableLog_DecidesNothingUntilTheLimit_ThenTimesOut`、`PlayerOverlayStartupObserverTests.ReadLog_ReturnsNull_ForAFileOpenedWithoutSharing`、`PlayerOverlayStartupObserverTests.UnknownExit_IsNeverFailed` |
+| AC3 | `PlayerOverlayLaunchTests.UnresolvedBase_InstallsOnceAfterTheInputCheck_ThenResolvesAgainAndLaunches`、`PlayerOverlayLaunchTests.ResolvedBase_DoesNotInstall`、`PlayerOverlayLaunchTests.PlayerInputDiffers_StopsBeforeInstalling` |
+| AC4 | `PlayerOverlayLaunchTests.InstallFailureCancelOrMissingTransport_StopsWithoutAProcess`、`PlayerOverlayLaunchTests.StillUnresolvedAfterInstall_StopsAsBaseInvalid_WithoutASecondInstall`、`PlayerOverlayLaunchTests.LaunchUsesTheSecondResolution_NotTheInstallResult`、`PlayerOverlayLaunchTests.MainThreadInstallRunning_StopsBeforeInstalling`、`PlayerOverlayLaunchTests.CancelAfterASuccessfulInstall_StopsAsCancelled_AndRecordsTheInstall` |
+| AC5 | `PlayerBaseInstallTests.Request_UsesTheReceiptDigestTheIdentityAndTheDeclaration_WithoutReadingTheTransport`、`PlayerBaseInstallTests.Install_FromTheTransportNextToThePlayer_IsResolvedAfterwards`、`PlayerBaseInstallTests.Install_WhenTheTransportDiffersFromTheReceiptDigest_FailsAndInstallsNothing`、`PlayerBaseInstallTests.MissingTransport_IsNotInstalled_WithoutCreatingTheCacheRoot`、`PlayerBaseInstallTests.Install_FromTheMainThread_DoesNotNeedTheMainThread` |
+| AC6 | `PlayerBaseInstallTests.CancelDuringTheWait_CancelsTheToken_AndReportsCancelledAfterTheInstallEnds`、`PlayerBaseInstallTests.CancelAfterTheInstallSucceeded_ReportsCancelledWithTheResult`、`PlayerBaseInstallTests.ProgressThatThrows_StillCancelsWaitsAndClears` |
+| AC8 の offline 分（S4-2 の AC4 (a)・AC9） | `PlayerOverlayLaunchTests` と `PlayerOverlayStartupObserverTests` と `PlayerCompatibilityTests` と `PlayablePlayerLocatorTests` と `PlayEntryCandidatesTests` の全ての test（上の起点 filter と同じ範囲） |
+
+  限定 run の filter は上の起点 `-Filter` と同じ。表の test が XML に無い・`Passed` でない AC は証拠不足（NO-GO）。名前は B が変えてよいが、変えたら B の実装結果に対応を書き、判定 C はその対応で読む。
+- 誤った実装の patch（patch の file は判定 C の担当が言明から書く。限定 filter は名指しの test の class）:
+
+| patch | 言明（製品の code に入れる誤り 1 つ） | AC | 名指しの test |
+|---|---|---|---|
+| P1 | compat の identity を比べない | AC1 | `CompatibilityForAnotherIdentity_...` |
+| P2 | identity の比較を指紋の収集の後へ置く | AC1 | `CompatibilityForAnotherIdentity_...` |
+| P3 | 製品の `ObserveOnce()` の中で、log を読んでから終了を確かめる | AC2 | `ExitAfterTheLastLine_...` |
+| P4 | `ReadLog` が `IOException` で空の文字列を返す | AC2 | `ReadLog_ReturnsNull_...`、`UnreadableLog_...` |
+| P5 | base が解決できない時に install せず `BaseNotInstalled` で止まる | AC3 | `UnresolvedBase_InstallsOnce...` |
+| P6 | install を指紋の照合の前に置く | AC3 | `PlayerInputDiffers_StopsBeforeInstalling` |
+| P7 | install の結果の pair で起動する（2 回目の解決をしない） | AC4 | `LaunchUsesTheSecondResolution_...` |
+| P8 | install の後も解決できない時にもう 1 回 install する | AC4 | `StillUnresolvedAfterInstall_...` |
+| P9 | 期待 digest を transport の `transport.json` から計算する | AC5 | `Request_UsesTheReceiptDigest...`、`Install_WhenTheTransportDiffers...` |
+| P10 | 待ちの間の取消を token に伝えない | AC6 | `CancelDuringTheWait_...`（fake の取消の問い合わせの回数の上限で赤。時間の Timeout に頼らない） |
+| P11 | `Task.Run` を外し、main thread で `InstallAsync` を呼んで polling で待つ | AC5 | `Install_FromTheMainThread_DoesNotNeedTheMainThread` |
+| P12 | D-9 の印を読まずに install へ進む | AC4 | `MainThreadInstallRunning_StopsBeforeInstalling` |
+| P13 | 開始時刻の無い記録を「終わった」と読む | AC2 | `UnknownExit_IsNeverFailed` |
+
+- 全回帰ゲートの適用除外: なし（証拠の監査を省くので、判定 C の GO と外部実装レビューの後に最終の head で 1 回流す）。
+- 全回帰ゲートの実行条件: `-WithGraphics` なし。描画を要する test（VFX 等）の Inconclusive による step の `failed` は、`step.json` の `failure` が Inconclusive だけである時に限り許す（XML の failed 0 と root の result で読む）。既知の `Directory.Move` の access denied（`<failure><message>` に `Directory.Move`・`Access to the path`・`is denied` を含む）は `flow.md` の既知の失敗の受容の条件で受容してよい。
+- 統合・Unity テスト: 上の限定 run（EditMode）と、S4-2 の driver（実機）。
+- 操作・実行時・目視条件の検証経路:
+  - 担当: 動作確認は Phase B の後の実行担当（B の session でない）。判定 C は判定の実行担当。
+  - 環境・初期状態: この PC。`tools/s42-player-overlay.ps1 -RunId <id>`（検証用の checkout X・Y は基盤が用意する。`-Commit` に GO 候補 head）。X で遊べる Player と smoke の Player を build し、`CopyToY` が Y へ写し、Y の run ごとの cache（空）を設定する。
+  - 操作: driver が §2.2 の R の表の case を順に 1 case 1 Unity process で走らせる。Y04 の「スタート」の押下は行わなくてよい（除外の項目）。
+  - 観測と合否: `TestResults/s42/<RunId>/` の各 case の `record.json`・Player の log・game の log・`last-attempt.json` と `driver.jsonl`。AC7 は Y01 の record の `cacheBefore`・`cacheAfter`（Player の revision の有無と manifest の SHA-256）・transport の `transport.json` の bytes から test が計算した SHA-256・`players` と `transport` の前後の一覧と hash。R の表は S4-2 の AC の機械の項目。
+  - 保存証拠と受け渡し: 判定 C は `TestResults/s42/<RunId>/` と driver の出力を evidence bundle に入れ、`evidence stage` で固定する。
+  - 動作確認の範囲: driver の `-Only Y01,Y03`（X1・X2・CopyToY の後）で AC7 の経路を 1 回。Player の build を伴うので、動作確認でも X1 は要る（S4-2 と同じ）。
+- 未知の操作経路の疎通結果: なし（S4-2 の driver は S4-2 と S4-V で通っている。Y01 の新しい case は既存の Y03 と同じ操作の組み合わせで、新しい操作は無い）。
+- 人間の判断が必要な条件: なし（画像と押下の項目は除外した）。
+- 高コスト証拠: 遊べる Player と smoke の Player の build（driver の X1・X-BuildSmoke）と、Player の起動を伴う driver の全 case。取得の手順は上の検証経路。期待値は S4-2 の AC の文言と AC7 で、AC7 の digest は transport の bytes から test が計算する（製品の値から作らない）。判定 C で 1 回取る。
+- 判定 C の照合 script の方式: なし（判定 C は XML と record を読む。script を書くなら「判定 C の offline 実行」で、bundle に入れる）。
+- 機械検査: `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`、`pwsh tools/s42-player-overlay.ps1 -DryRun -RunId <id>`。
+- A0/A1 主担当・モデル・ベンダー: Anthropic の Claude（この session）。
+- 独立レビュー・証拠の監査の担当: 省略（`risk: normal`）。
+- 独立性の推奨（別系列）を満たせない場合の記録: 対象外（省略）。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+- A2 の入力版: 固定 base `1005965f`（clean な detached checkout）と、A1 の HANDOFF の copy（sha256 `e43003d9ccc603b3e6dfa322f5be64f5d4b9bdc4114aeb309591a194afd7de5d`）。
+- **アーキテクチャゲート**（`architecture-gates.md` の責務マップの 7 項目と、不変条件を破る順序）: Anthropic の Claude の subagent（起草と同じ model の別 session。独立性制約あり: 共通の盲点がありうる）。入力は上の固定版と、指定した code の範囲だけ。結果は blocker 0、major 4、minor 8。
+- **目的レビュー**: Anthropic の Claude の subagent（同じ model の別 session）。入力は §1 の目的と利用者の欄の原文だけ（sha256 `15cee3827c9470987f21ff190f85d5d3dcc06a96fe0c32be73505662d0cbfff5`）。
+- 高リスクの代替構成のレビュー: 置かない（`risk: normal`）。
+- A3 統合担当: Anthropic の Claude（この session）。
+
+| ID | 重大度 | 指摘 | 採否 | 反映 |
+|---|---|---|---|---|
+| F1 | major | 同じ Editor の中で main thread の上で await する install（Delivery の窓・検証 Play）と installer が合流すると、D-3 の modal な待ちと互いに待って永久に止まる | 採用 | D-9、I5、AC4、P12、§3 に 2 file |
+| F2 | major | main thread の deadlock（`Task.Run` の欠け）と取消の不伝達を offline で検出できない。`[Timeout]` に頼る patch は run を止めうる | 採用 | D-3、AC5 の main thread の test、AC6 の回数の上限、P10・P11 |
+| F3 | major | 分けた関数だけを test すると、製品の `ObserveOnce` が古い順のまま緑になる | 採用 | D-5（port つきの overload）、AC2、AC9 の検索、P3 |
+| F4 | major | 待ちの途中の例外で installer が呼び出しの外で走り続け、進捗の表示が残る | 採用 | D-3 の待ちの寿命、AC6 |
+| F5 | minor | 開始時刻が無い記録を「終わった」と読み `Failed` にしうる | 採用 | I2、AC2、P13 |
+| F6 | minor | `UnauthorizedAccessException` が pump を止める | 採用 | I2、D-5 |
+| F7 | minor | 要求の予算・Intent・ProtectedRevisions・Unity の version を縛っていない。設定の読みが複数回 | 採用 | D-2、AC5 |
+| F8 | minor | compat を 2 回読む実装を禁じていない | 採用 | I1、AC1 |
+| F9 | minor | install の port の結果の型と `baseInstall` の値が未定 | 採用 | D-2、D-4 |
+| F10 | minor | 取消の後に install が成功した時の扱いが未定 | 採用 | D-3、AC4、AC6 |
+| F11 | minor | `ResolvePlayerBase` の案内の文、型の comment、literal の重複の記述 | 採用 | D-2（detail は入口が組む）、D-8、§3 の `VerifyPlayLauncher` の行 |
+| F12 | minor | `PlayerBaseInstall.cs` の関数ごとの役割と test の方式が §3 から読めない | 採用 | D-6、§3 |
+| PR-1 | 目的レビュー | 「別の identity で install 済みの base を壊したり上書きしたりしない」 | 不採用 | installer の容量の確保（予算を超える分の追い出し）は Delivery の窓の install と同じ既存の cache の方針で、保持の規則は S4-3c-3 が持つ。このスライスで変えると、Player の入口だけ別の保持の規則を持つことになる。上書き（同じ revision で digest が違う install を置き換える）は installer が `InstallConflict` で拒むので起きない（I3） |
+| PR-2 | 目的レビュー | その他の保証（同じ identity・付いて来た transport だけ・検証してから・全部か無し・2 回目は再利用・段ごとに分けた失敗・時間切れを成功にも失敗にもしない）と作らない物（手入力・確認の dialog・取得元・fallback・再試行・観測の集約） | 初稿に在る | 差なし。取消の操作は任意で、選ばなくても進む（UC1） |
+
+- 目的・利用者の欄は変えていない（目的レビューのやり直しは不要）。
+- 影響する A2 観点の再レビューの要否: 不要。F1〜F12 は全てアーキテクチャゲート自身の指摘への反映で、修正案の範囲から外れる設計の変更は無い。外部計画レビュー（Draft PR）で修正差分を読む。
+- 照合の試行: 対象外（判定 C の照合 script を持たない）。
+
+
+## 6. Phase B 実装結果
+
+未着手
+
+## 7. Phase C
+
+未着手
+
+## 8. Phase C'
+
+未着手
+
+## 9. Phase D
+
+未着手
