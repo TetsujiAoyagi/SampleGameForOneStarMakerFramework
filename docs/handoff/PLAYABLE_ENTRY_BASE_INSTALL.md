@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（Phase A revision 1 を凍結。次は Phase B）
+- status: `A`（Phase A revision 1 を凍結した後、Phase B が §4 の差し戻し条件で停止した。次は Phase A の revision。§6）
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
 - implementation head commit: 未固定
@@ -18,15 +18,14 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。§4 の順で §3 の file を実装し、§2.2 の AC1〜AC7・AC9・AC10 の offline の test を足して、起点 `-Filter`（§5）の T1 を流す。出口は実装 commit と記録 commit（§6 と票）を切ること。push と PR の状態ブロックの更新は進行役が行う。
-  - 読む範囲: 既定（SKILL.md の表の Phase B の行）。
-  - implementation base / head: 上の欄が正。Phase A の出口なので head は `未固定`。
+  - 次の Phase・役割: Phase A（revision 2、差し戻し）。§6 の「差し戻しの理由」の 1 件（`tools/Harness/tests/ScenarioDriver.Tests.ps1` が §3 に無く、D-7 の driver の列の変更でその fixture の写しが落ちる）について、§3 と AC9 の扱いを決めて凍結し直す。その後の Phase B は §6 の「Phase A に要る決定」のとおり、途中 commit の上で残りを行って implementation head を固定する。push と PR の状態ブロックの更新は進行役が行う。
+  - 読む範囲: §0、§2.2 の AC9、§2.5 の D-7、§3、§4、§6。必要なら全節。
+  - implementation base / head: 上の欄が正。Phase B が停止したので head は `未固定`（実装の途中 commit `74357858` は §6）。
   - Phase A snapshot: 不要（機械向けの期待値・照合 script を持たない）。
-  - 必要な権限: 自分の worktree での `pwsh tools/run-tests.ps1 -Filter <§5 の起点 filter>`（Unity の EditMode。Unity の終了の stall は `tools/Harness/README.md` の停止規則で止めてよい）、`tools/contract-audit.ps1`・`tools/docs-audit.ps1`、`tools/s42-player-overlay.ps1 -DryRun`。Player の build と driver の実行（動作確認・判定 C）は B が行わない。資格情報・Artifact Storage の資格情報の操作は要らない。
-  - **非対話の前提:** owner はこの Phase の間に答えられない。確認・承認を求めて止まらず、HANDOFF の停止規則と §4 の「Phase B から Phase A へ差し戻す条件」で止まる（止まったら理由を §6 に書いて commit して終える）。他の担当（session・subagent の判定や review）を起こさない。push・PR の本文の編集・状態ブロックの更新をしない（進行役が行う）。
-  - 停止規則: §2 の停止規則と §4 の差し戻す条件。凍結条件の意味・合否を変える判断が要る時は Phase A へ戻す（決めずに止まる）。
+  - 必要な権限: HANDOFF の編集と commit。凍結は owner の承認が要る。
+  - 停止規則: 凍結条件の意味・合否を変える判断は owner の承認で凍結する。
   - 引き渡さないもの: なし（`risk: normal` で C' を省く）。
-  - 動作確認の担当（B の後）: B の session でない実行担当。§5 の検証経路の「動作確認の範囲」（driver の X1・X2・CopyToY・Y01・Y03）を 1 回実行し、生の観測を §6 の動作確認に書く。
+  - 動作確認の担当（B の後）: B の session でない実行担当。§5 の検証経路の「動作確認の範囲」（driver の X1・X2・CopyToY・Y01・Y03）を 1 回実行し、生の観測を §6 の動作確認に書く（B が implementation head を固定した後）。
 
 ## 1. 目的と対象外
 
@@ -302,7 +301,25 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 
 ## 6. Phase B 実装結果
 
-未着手
+- **状態: 停止（Phase A へ差し戻し 1 件）。** §3 の file の実装と T1 は終えたが、§4 の差し戻し条件「§3 に無い file が要る」に当たる file が 1 つ見つかったので、その file を変えずに止めた。implementation head は固定していない（§0 は `未固定` のまま）。実装は途中 commit `74357858`（base `1005965f` の子孫。この記録 commit の親）にある。
+- **差し戻しの理由（新しい事実の分類: A 再開。§3 の責務配置と AC9 の合否に関わる）:** `tools/Harness/tests/ScenarioDriver.Tests.ps1`（CI の `offline-checks.yml` が流す driver の offline test）は、`tools/s42-player-overlay.ps1` の case の列を fixture `$script:s42Cases` に写して、driver の step の順と runner の呼び出しを厳密に比べる。D-7 で driver の列を変えると、この fixture の写しが古いままなので 3 件が落ちる（`74357858` の worktree で実行: 19 件中 3 件 failed。`AC8 S4-2 driver runs every case with the fake runner...`・`... continues after a failed test with one result`・`... dry-run applies and restores patches...` で、どれも step の順の不一致）。直すには fixture の 2 行（Y01 の test 名を `PlayerOverlayEndToEndTests.Y01_EntryInstallsBase` にし、Y02 の行を消す）を変える必要があるが、この file は §3 に無く、AC9（差分は §3 の file だけ）の合否を変えるので B では決めない。
+  - **Phase A に要る決定:** §3 に `tools/Harness/tests/ScenarioDriver.Tests.ps1`（変更理由: D-7 の driver の列の写し。テスト境界: offline の pwsh test）を足すか、別の扱いにするか。足すなら、次の B は上の 2 行を変えて `pwsh -NoProfile -File tools/Harness/tests/ScenarioDriver.Tests.ps1` が全件通ることを確かめ、implementation head を固定する。製品の code と Unity の test は変えないので、下の T1 は取り直さなくてよい（変える file は Unity の実行の入力ではない）。
+- **実装（`74357858`、§4 の順）:** (1) `PlayerOverlayStartupObserver`（D-5）。(2) `PlayerOverlayAttemptRecord`（D-4。outcome 2 つを末尾に、`baseInstall`）。(3) `PlayerBaseInstall`（新、D-2・D-3・D-6）と `MainThreadInstallTracker`（新、D-9）、`VerifyPlayLauncher`（`RootSchemaVersion` を internal、`VerifyPlaySequence.RunAsync` の本体を数え手に渡す）、`ContentDeliveryWindow`（`Prepare`・`ReceivePublished` を数え手に渡す。`OnDisable`・`_cts` は不変）。(4) `PlayerOverlayLaunch`（D-1 の順、identity の照合、base の段）。(5) E2E の Y01 の置き換えと Y02 の削除、driver の列（D-7）。(6) 35 章と README の「試す」6（D-8）。新しい `.cs` 4 つの `.meta` は Unity が作った物を含めた。
+- **B が確定した実装の読み（どの条件の合否も変えない）:**
+  - 観測の port つきの overload は、D-5 の 4 つの口に加えて結果を知らせる口（`report`）を取る。製品は今の `Report`（Console と、batch でなければ dialog）を渡す。test が Error の log と dialog を出さずに同じ順を通すため。
+  - 生存の確認は `Liveness(attempt, query)` で、照会の口は `PlayerProcessSnapshot?`（null は pid の process が無い）を返す。記録の pid か開始時刻が無い時、照会が `Win32Exception`・`InvalidOperationException`・`NotSupportedException` を投げた時は「不明」。
+  - install の port の結果 `PlayerBaseInstallResult` は installer の結果（`Installed`）も持つ（AC4 の「install の結果の `RevisionRoot` と 2 回目の解決の `RevisionRoot` が違う fake」を表すため）。入口はこれで起動せず、2 回目の解決の結果だけを使う。
+  - Delivery の窓の設定は `ProductPorts()` の中で最初に要った時に 1 回だけ読み、その port の組の 1 回目・2 回目の解決と install が同じ値を使う（`ProductPorts()` は入口の 1 回ごとに作る。menu も E2E も同じ）。
+  - 2 回目の解決の理由と、1 回目の解決の理由の Console の行からは、`ResolvePlayerBase` の「Install ... with the Content Delivery window.」の文を入口が除く（`PlayEntryCandidates.cs` は §3 に無いので変えない）。
+  - 数え手は token を受け取らない（取消に結び付ける口を持たない）。P16 の patch は、製品の口に取消を結び付ける形（例: `Track` に token を足して取消で減らす）で書ける。
+  - D-9 の止める `detail` は「Content Delivery の窓か Verify Play の操作が終わってから選び直す」（数からは個別の操作を特定しない。D-9 の注意のとおり）。
+- **test の名前:** §5 の判定必須テストの名前は全てそのまま。加えた test: `PlayerOverlayStartupObserverTests.UnreadableOrUnknown_StepDecidesNothingWithinTheLimit`、`PlayerBaseInstallTests.InstallerExceptions_AreMappedToFailedOrCancelled`。既存の `PlayerOverlayStartupObserverTests` の表は `Step` の生存の引数を 3 値に読み替え、`PlayerOverlayLaunchTests.Stops_ForNoPlayer_NoBase_InvalidBase_CancelAndPlanFailure` は新しい順（未 install は install の port の `TransportMissing`、検証の失敗は install の後の `BaseInvalid`）に合わせ、`BuiltOverlay_...` の呼び出しの列に `Compat` を足して base を指紋の後へ移した。
+- **T1（起点 filter に、変えた `VerifyPlaySequence.RunAsync` を参照する `VerifyPlaySequenceTests` を足した）:** `watch-unity-run.ps1` 越しの `run-tests.ps1 -Filter`。
+  - 1 回目（起点 filter のまま、Library の無い worktree の初回 import を含む）: 96 件中 95 passed・1 failed（`MainThreadInstallTrackerTests.UnfinishedOperation_StaysCounted_AfterItsTokenIsCancelled`。test の thread の Editor の同期 context が在ると `ConfigureAwait(false)` の継続も inline されず thread pool へ送られ、`SetResult` の直後に操作の終わりを読めなかった。test の間だけ同期 context を外して直した。製品の code は変えていない）。Unity の終了コード 2（既知の観測）。
+  - 2 回目（起点 filter + `VerifyPlaySequenceTests`、`74357858` と同じ tree）: step `status=passed`・`exitCode=0`、109 件 passed・failed 0・skipped 0・inconclusive 0、強制の停止なし。§5 の判定必須テストの 28 件が全て XML に在って `Passed`。
+- **機械検査:** `pwsh tools/contract-audit.ps1` errors 0・warnings 0。`pwsh tools/docs-audit.ps1` 検査 1・2 の違反なし（警告 5 件は既存の program の文書の検査 3 で、このスライスと無関係）。`tools/Harness/tests/ScenarioDriver.Tests.ps1` は上の 3 件が failed（差し戻しの理由）。
+- **未実行:** `tools/s42-player-overlay.ps1 -DryRun -RunId b-dry-1` は「`-DryRun` は checkout を作らない。先に本番で `scenario-checkout.ps1` で用意する: `D:\repositories\unity\osm-v\s42-X`」で止まった（検証用の checkout がこの PC に無い。driver の dry-run の経路そのものは上の offline test が fixture で走らせている）。Player の build と driver の実機の case（動作確認・判定 C の範囲）は B の範囲外で行っていない。全 EditMode 回帰は流していない（最終ゲートで 1 回）。
+- 使った担当とモデル: Anthropic の Claude（この session）。subagent は使っていない。
 
 ## 7. Phase C
 
