@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `D`（判定 C は `5d2cff2f` で GO（§7 の「判定 C（判断担当、取り直し）」）。全回帰ゲートは `5d2cff2f` で通過（§7 の「全回帰ゲート」）。次は Phase D（owner のマージ判断））
+- status: `D`（判定 C は `5d2cff2f` で GO（§7 の「判定 C（判断担当、取り直し）」）。全回帰ゲートは `5d2cff2f` で通過（§7 の「全回帰ゲート」）。owner がマージを決めた。Phase D の保存・引渡し確認と harvest は済み（§9）。本書は次の commit で削除する）
 - branch: `claude/s4-3d-2-playable-entry-install`
 - implementation base commit: `1005965f`（`develop`、PR #272 の merge）
 - implementation head commit: `5d2cff2f`
@@ -623,4 +623,27 @@ S4-2 の AC4 (a) と AC9 は offline の test で、S4-2 の test の名前の�
 
 ## 9. Phase D
 
-未着手
+リポジトリルートの `.agents/skills/osm-workflow/references/review-evidence.md` の「Phase D の保存・引渡し確認」に従う。以下は公開可能な要約だけを記録し、内部台帳や機微な path をこの tracked 文書へ転記しない。実際の取得案内は次の担当が利用できる既存の引渡し先に残す。
+
+- 担当: Anthropic の Claude。進行役が起こした subagent（worktree `osm-d2j`、detached）。開始時に、渡された引き継ぐ commit `2e4ac76d` と HEAD の一致、作業ツリーが clean、implementation head 欄の `5d2cff2f` が HEAD の祖先である事を確かめた。読んだ範囲は §0・§5 の検証経路・§6 の動作確認・§7。
+- C / C' の突き合わせ: 対象外（`risk: normal` で C' を省いた。§5）。
+- 外部実装レビュー: 頼んでいない（§0）。owner は「外部レビュー blocker なし」とした（下のマージ判断）。
+- 全回帰ゲート: `5d2cff2f` で通過（§7）。この Phase D の差分は本書と文書（`docs/`、`unity/Assets/Docs/`）だけで、全 EditMode の実行の入力に届かない。次の削除の commit は本書を削除するだけである。ゲートは流し直さない。
+- マージ判断: owner がマージを決めた（2026-12-12、会話の指示「外部レビュー blocker なし。Phase D blocker なし。マージして後始末して」）。マージと task の終了は進行役が行う。
+- 必要な Evidence の保存・取得・必須内容の閲覧確認: 確認済み（2026-12-12、Phase D の担当）。どれも task `s4-3d-2-jc`、ローカル固定（未昇格）。非仮想化の pwsh の `evidence inspect` で 3 artifact が全て `staged`・`locality` `local` で、各取得案内の期待 packageSha256 と一致する事を確かめた。Unity の再テストはしていない。
+  - 再利用した確認（同じ bundle の確認結果。Phase D の規則）: 判定 C の evidence bundle 1（`8212a9e4`、242 file）と bundle 2（`5d2cff2f`、48 file）、全回帰ゲートの原記録（`5d2cff2f`、9 file）。どれも作成した担当が別 process の fetch で status passed と必須の file の hash の一致を取得案内に記録済みで、bundle 1・2 は判定 C の判断担当も fetch して期待 packageSha256 の一致を確かめた（§7）。
+  - この Phase D で固定した物: なし。判定の入力は全て上の bundle に在り、判定 C の判断（再利用の扱いの表、AC ごとの読み、P11 の読み、既知の失敗の受容）と発見 C の所見は本書の §7（git 履歴）と PR #273 に在る。発見 C は bundle を作らず commit で固定した（§7）。
+  - 採用していない生の run（保存しない）: Phase B の T1 等の run（B の worktree の ignore される置き場）と動作確認の run（検証用の checkout Y の ignore される置き場、`d2o-oc-1`）。判定 C はどちらも入力にしておらず、値は §6 に在る。
+  - 昇格しない理由: 読み手は同じ PC・同じ Windows ユーザーの session と owner で、Cloud・別 host の読み手も owner の昇格の指示も無い。保持は Storage の条件（task の終了 + 30 日）。
+  - Evidence の日次清掃 job: 非仮想化の pwsh で `evidence schedule status` を流し、`failed`・`scheduler-identity-mismatch` だった。この確認では直さない（下の未完了事項）。task の状態は `active/end-not-recorded`（version 1、配送待ち 0）。
+- 取得案内の引渡し確認（削除予定 worktree だけに残さない）: 確認済み。取得案内 3 個（判定 C の bundle 1・2、全回帰ゲート）が、repo の外の取得案内の置き場（この slice の worktree の外で、worktree の削除で消えない）に在る。どれも reference・期待 packageSha256・base / head・用途・task・保持条件・locality `local`・取得の手順・読み戻しの結果を持つ。reference と hash の実値は案内だけに置き、本書へ写さない。
+- harvest: 済み（2026-12-12、この commit）。35 章の契約と README の「試す」6 は Phase B が実装と一緒に書いたので、判定の実測と観測だけを足した。契約を緩める読みは足していない。
+  - 35 章「遊べる Player に上書きを重ねて起動する」: 「実測（S4-3d-2 の判定）」を足した（Y01 の base の install と digest の一致、Y03 の不変、Y14 の拒否、誤った実装 17 件の検出、P11 の型の誤りで class の run が止まる観測、shader の compile の `out of memory` の観測、確かめていない事）。
+  - README の「試す」6: Phase B の記述（base の install、取消、Player と transport を一緒に写す事）が 35 章と合う事を確かめ、変えていない。
+  - program: §8 の S4-3d-2 の行を完了に替えて本書への link を外し、§5.3 に「遊べる Player の入口の欠陥 2 件と base の install」、「S4-2 から移送した入力」の (1)(2) と「S4-3c から移送した入力」の S4-3d の (4) に S4-3d-2 が閉じた事、「S4-3c-5 から移送した入力」の全回帰ゲートの行に `-WithGraphics` のゲートの観測、「S4-3d-2 から移送した入力」（閉じた入力と観測 3 項。後続スライスの入力は無い）を足した。
+  - 移さなかった物: §2.5 の設計の判断・§5 の誤った実装の表・§7 の再利用の表と AC ごとの読みは判定と経緯の記録で、git 履歴と bundle に在る。判定 C の patch・連続 run の script は repo に足しておらず、bundle に収録済み。
+- 削除確認: 本書は次の commit で削除する（harvest の後）。tracked の文書から本書への link は program の §8 の S4-3d-2 の行の 1 か所だけで、この commit で外した（grep で残りが無い事を確かめた）。
+- 通常の task 終了・後始末の状態と未完了事項: Phase D の担当は push・PR の更新・マージ・`workflow-task.ps1 end`・後始末をしていない（進行役が行う）。未完了事項（実装・マージの状態と分けて書く）:
+  - 進行役: push、PR #273 の状態ブロックと本文の更新、マージ、task `s4-3d-2-jc` の通常の終了（owner の指示を Decision とする）、依頼範囲の作業領域の後始末（この worktree の `TestResults/`、B・動作確認・判定 C の worktree と検証用の checkout の run。判定の入力は bundle に収録済み）。
+  - owner: Evidence の日次清掃 job の `scheduler-identity-mismatch` の処置（Artifacts README「自動清掃」の切替手順）。処置するまで、日次清掃が期待どおり走っている事は確かめられていない。
+  - Evidence: bundle は全てローカル固定・未昇格。保持は task の終了 + 30 日。
