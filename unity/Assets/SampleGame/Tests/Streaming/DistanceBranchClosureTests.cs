@@ -143,7 +143,7 @@ namespace OneStarMaker.Tests.Streaming
         });
 
         /// <summary>
-        /// 凍結した必須表の外の追加テスト（外部実装レビュー P1-2）。PreLoaded の通知内から切替を始め、子の Stable 後のフックが
+        /// 凍結した必須表の外の追加テスト。PreLoaded の通知内から切替を始め、子の Stable 後のフックが
         /// OperationCanceledException で終わる。親の回収予約を持つその子だけを回収し、旧枝は空になって Summer が一度だけ始まる。
         /// 元の要求は既存の取消の分類（呼び手の取消でも親の離脱でもない取消は正常復帰）のとおり正常に戻る。
         /// </summary>
@@ -151,7 +151,7 @@ namespace OneStarMaker.Tests.Streaming
         public IEnumerator CloseAtPreLoaded_StabledCancel_ReclaimsChild()
             => UniTask.ToCoroutine(async () =>
         {
-            await ReclaimFromEventAsync(SceneState.PreLoaded, new OperationCanceledException("stabled hook canceled"), "P1-2 preloaded stabled-cancel");
+            await ReclaimFromEventAsync(SceneState.PreLoaded, new OperationCanceledException("stabled hook canceled"), "AC9 preloaded stabled-cancel");
         });
 
         /// <summary>

@@ -189,7 +189,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
-        /// 凍結した必須表の外の追加テスト（外部実装レビュー P1-1）。状態遷移の通知（Loading・WaitLoadChildScene・Initializing・Stable・Unloading）
+        /// 凍結した必須表の外の追加テスト。状態遷移の通知（Loading・WaitLoadChildScene・Initializing・Stable・Unloading）
         /// から同期で Director を解体すると、通知の後の I/O・フックへ進まない。要求は閉鎖の例外、選択済みの対象は DirectorClosed、保持は 0。
         /// </summary>
         [UnityTest]
@@ -198,7 +198,7 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             foreach (var trigger in new[] { SceneState.Loading, SceneState.WaitLoadChildScene, SceneState.Initializing, SceneState.Stable })
             {
-                var scene = "P1-1 add " + trigger;
+                var scene = "Dispose from " + trigger;
                 BuildTree(("Solo", null, LoadType.OnDemand));
                 var stabled = 0;
                 Factory.OnCreated = created => created.StabledAction = () =>
@@ -242,14 +242,14 @@ namespace OneStarMaker.Tests.SceneSystem
                 }
             };
             var unload = Ops.BeginUnload("Solo");
-            Assert.That(await CaptureAsync(unload.Request), Is.InstanceOf<ObjectDisposedException>(), "P1-1 unload: request");
-            Assert.That(await (await unload.Target)!.Ended, Is.EqualTo(SceneLifetimeEnd.DirectorClosed), "P1-1 unload: ended by closure");
-            Assert.That(UnloadCount("Solo"), Is.EqualTo(0), "P1-1 unload: no Unity unload after closure");
-            await HoldAsync("P1-1 unload settled", () => Director.InFlightOperationCount == 0 && Director.UnloadClaimCount == 0);
+            Assert.That(await CaptureAsync(unload.Request), Is.InstanceOf<ObjectDisposedException>(), "Dispose from Unloading: request");
+            Assert.That(await (await unload.Target)!.Ended, Is.EqualTo(SceneLifetimeEnd.DirectorClosed), "Dispose from Unloading: ended by closure");
+            Assert.That(UnloadCount("Solo"), Is.EqualTo(0), "Dispose from Unloading: no Unity unload after closure");
+            await HoldAsync("Dispose from Unloading settled", () => Director.InFlightOperationCount == 0 && Director.UnloadClaimCount == 0);
         });
 
         /// <summary>
-        /// 凍結した必須表の外の追加テスト（外部再レビュー P1）。AfterUnload のフックを止めて Director を解体し、解放しても、
+        /// 凍結した必須表の外の追加テスト。AfterUnload のフックを止めて Director を解体し、解放しても、
         /// 辞書が空になったのを「既に無い」と読んで先発の要求を正常に戻さない。要求は閉鎖の例外、個体は DirectorClosed、保持は 0。
         /// </summary>
         [UnityTest]
