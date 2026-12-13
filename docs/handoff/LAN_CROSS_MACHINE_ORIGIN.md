@@ -5,7 +5,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 の統合案、revision 1。外部計画レビューの 1 巡目を統合した。2 巡目の前）
+- status: `A`（A3 の統合案、revision 1。外部計画レビューの 2 巡目まで統合した。凍結の前）
 - branch: `claude/s4-3b-2-lan-fetch`
 - implementation base commit: `6471f103`（develop。A1 を始めた時点）
 - implementation head commit: `未固定`
@@ -109,7 +109,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 | AC3 | E2 の case（`O1`）で、base は Y が LAN から取得した物（`O1` の base の取得の試行が LAN）で、上書きの計画の `overlayCheck=matched`、上書きの root の load の記録は上書きの identity・由来 `ContentOverlay`・受け入れ根拠 `RecordedBaseMatch`、上書きに入らない root（`HpGauge`）は X の revision と digest・`ContentDirectory`・`VerifiedDigest`、画面の token が固定 patch の版。S4-3a の S8 と同じ観測の形 | E2、I3 | Play の record、eval の観測 |
 | AC4 | 上書きの照合の失敗の判定の既存の test（`SampleGame.Tests.Editor.Build.PlayEntryOverlayRecordTests` の全件。計画した上書きの登録が無い・identity が違う・計画に無い登録を不一致にする）が `Passed`。実機の case を置かない理由: 照合は計画と登録の identity の比較で、base を作った機械に依らない。別の PC の base で検証が通った（`VerifiedDigest`）まま照合だけを失敗させる入力を、製品の口を通して作れない（記録の digest を変えると install 済みの検証で先に止まり、照合の経路に届かない） | I3（失敗経路） | 判定 C の限定 run |
 | AC5 | E3 の case（`U1m`。模擬の server）で、Y の Play の起動の key に `content:unitOriginHttp` が X の URL で入り（`content:unitOriginDirectory` は在っても存在しない directory を指す）、X の server の記録に、起動の組の単位の `transport.json` と content の file、単位の記録、先読みの単位の GET がある。先読みの log が完了を示し、季節に入る（S4-4b-6 の E2〜E4 と同じ観測の形）。単位の記録の写しの file が cache に在り、中身が X の単位の記録と同じ bytes | E3 | Play の record、先読みの log、cache の listing と SHA-256、X の server の requests.jsonl、X の publish の結果 file |
-| AC5d | 要求の時点の取得の case（`U2`。模擬の server が単位の file を遅い転送で返す接頭辞。§5.3）で、季節に入る要求の後に、供給の記録に種類 `Request` の組が 1 つ以上在って成功し、その組の単位の `transport.json` と content の file の GET が X の server の記録に在り（要求の時刻より後）、その単位が install・登録され、季節の Scene の load が成功する（Play の record の Error と Exception が 0）。`Request` の組が 1 つも無ければ（先読みが先に全て取った）観測不成立で NO-GO（遅い転送の速さを直して取り直す） | E3（要求の時点） | 単位の供給の記録（組の種類・段・単位）、X の server の requests.jsonl、Play の record |
+| AC5d | 要求の時点の取得の case（`U2`。模擬の server が単位の file を遅い転送で返す接頭辞。§5.3）で、季節に入る要求の後の単位の供給の記録（既存の log の `kind`・`units`・`deliveredBytes`・`alreadyInstalled`）に、次を全て満たす組が 1 つ以上在る: 種類が `Request`、成功、その組自身の `deliveredBytes` が 0 より大きく、組の単位のうち少なくとも 1 つが `alreadyInstalled` でなくその組で取得された（同じ単位を `Prefetch` の組が先に取得していない。単位の identity と、記録の中の `Prefetch`・`Request` の組の順で照合する）。その単位の `transport.json` と content の file の GET が X の server の記録に、`U2` の接頭辞と試行で対応付けて在る（Y の要求の時刻と X の GET の時刻を直接比べない。§5.4 で約 5 秒の差を観測した）。その単位が登録され、季節の Scene の load が成功する（Play の record の Error と Exception が 0）。そういう組が無ければ（走っていた先読みが同じ単位を取って `Request` が install 済みで成功した場合を含む）観測不成立で NO-GO（遅い転送の速さを直して取り直す） | E3（要求の時点） | 単位の供給の記録（組の種類・単位・`deliveredBytes`・`alreadyInstalled`・順）、X の server の requests.jsonl、Play の record |
 | AC6 | `W1`・`U1`（`python -m http.server`）で AC1・AC2 と、AC5 のうち X の server の記録を除く条件が成り立ち、`W1m`（模擬の server）で AC1・AC2 が成り立つ | E4、E1、E3 | 同上 |
 | AC7 | 改ざんの case `T1`（whole。模擬の server が content の file の 1 byte を反転する）で、Y の取得の結果が `IntegrityFailure`、cache の `installed/` にその revision が無く `staging/` が空、続く Play は取得を始めて同じ失敗で止まり base にしない | I1（失敗経路） | Y の取得の結果、cache の listing、Play の試行の記録 |
 | AC7u | 改ざんの case `T1u`（units。起動の組の単位の content の file の 1 byte を反転する）で、単位の取得が失敗し、`installed/` にその単位が無く、Play が単位を欠いた組で起動しない。`T1p`（先読みの単位の 1 byte を反転する）で、その単位が install されず、先読みの log がその単位の失敗を示す | I1（失敗経路、単位） | 同上と、先読みの log |
@@ -189,6 +189,8 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - 模擬の server の既定の bind は loopback と port 0 のまま。LAN の address と固定の port の bind は明示の引数だけで行う。
 - linked source の破棄は continuation の中で、終わり方（成功・取消・失敗）に依らず行う。continuation を付けた後は、その linked source に触れない。
 - Y の case は checkout を使う case にする（基盤は checkout を使わない case の外部 command を拒む）。
+- D-13 の数は Unity の process ではなく managed domain の寿命で数える。`F1`〜`F4` は同じ Editor の process で、domain reload をはさまずに行い（driver は case の間に reload が無いことを記録する）、数の初期化や巻き戻りを 0 と読まない（開始の値より小さい読みは観測不成立）。開始の数は continuation の登録の前に、終わりの数は後片付けが済んだ後に数える。期限・取消の前に handler が終わって捨てる分岐に入らなかった時は開始・終わりとも増えないのが正しいので、増えなかった case はその区別（捨てたか否か）を試行の記録と合わせて記録する。
+- P7 のように callback が来ない誤りの patch では、test は有限の上限（NUnit の test の上限）で失敗する。無限の待ちや runner 全体の停止にしない。時間の待ちに `Task.Delay` / `Thread.Sleep` を使わない。
 - driver は process の起動・終了、worktree の確認、証拠の退避、patch の適用を自分で書かない（§9.1 の境界の規則）。
 - path は `tools/path-budget.json` の予算に従う（Y の checkout の root を含む）。
 
@@ -278,10 +280,10 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 
 **疎通の結果（2026-12-13、Y の担当が読み取りだけで確かめた。Unity・資格情報は使わない）:**
 
-- 1: Y の担当（session）が動いている。Y の checkout で `git fetch origin` は exit 0（認証なし）。worktree は develop の 1 つだけで、検証用の worktree の作成はまだ試していない（動作確認で初回）。
+- 1: Y の担当（session）が動いている。Y の checkout で `git fetch origin` は exit 0（認証なし）。worktree の作成と片付けは下の spike で確かめた。
 - 2: 成立（2026-12-13）。owner が X に port の規則（TCP 8081 の受信、送り元は Y の address だけ、profile は Private と Public）を入れた。X の有線の接続は Public で、pwsh・powershell の app の規則は無いので、通ったのは port の規則による。X の担当が pwsh の `TcpListener` を X の LAN の address の 8081 だけに bind した一時の listener を立て、Y の担当が確かめた: `Test-NetConnection` は成功、`Invoke-WebRequest` の `GET /probe` は 200 で本文は期待どおり。X の listener の log に、Y からの接続と `GET /probe` の要求の行が残った。確認の後に listener は止めた。8080 は python の app の規則で届いている（既存の 8080 の port の規則は Private にしか効かない）。
-- 3: 管理者でない PowerShell で `Get-NetTCPConnection` は拒否されずに動く。ただし python の server（HTTP/1.0 で応答の後に server が閉じる）へ GET した直後には、自分の接続が見えなかった（`TimeWait` も出ない）。閉じ方の観測は、接続を止めて保つ模擬の server の下で、接続が見えることを先に確かめてからでないと成り立たない（AC8 の (a) の陽性対照）。
-- 4: Y に Artifact Storage の store root は無い（`%USERPROFILE%\OneStarMaker` が無い）。新しい host の印を発行する手段も repo に無いので、Y の Artifact Storage は使わず、D-11 の形に決めた（2026-12-13、PR #286 の統合案の後に開発用の PC の担当からの指摘で直した）。
+- 3: 管理者でない PowerShell で `Get-NetTCPConnection` は拒否されずに動く。python の server へ GET した直後には自分の接続が見えなかった（server が閉じる短い接続のため）。保った接続の陽性の観測は下の spike で確かめた。
+- 4: Y に Artifact Storage の store root は無く、新しい host の印を発行する手段も repo に無いので、D-11（LAN で X へ運び X の Artifact Storage に保存）に決めた。受信と照合は下の spike の 5 で確かめた。X の Artifact Storage への保存は既存の経路で、最終の証拠が判定 C から読めることは判定 C のゲートで確かめる。
 
 **凍結前の spike の結果（2026-12-13、Y は PowerShell 5.1・管理者でない。X は pwsh の `TcpListener` を X の LAN の address の 8081 だけに bind した一時の listener。Unity・資格情報は使わない。確認の後に listener を止めた）:**
 
@@ -340,6 +342,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
   - P1-4（採用）: 凍結前の疎通と判定の成立条件の食い違い、別の時計。→ §5.4 に 1 の worktree の作成と片付け、3 の陽性の観測、5 の PUT と SHA-256 の照合を足し、一時の listener の小さな spike で凍結の前に確かめる。AC8 の (b) は Y の単調な時計で開始から結果まで、AC9 は Y が観測した進捗の最後の増加から結果まで、に替えた。
   - 非阻害（採用）: D-11 の package の名前（RunId と試行）、部分の受信を採らないこと、python の 2 つの port（8082・8083、python の app の規則で届く）と寿命を §5.3 に書いた。D-1・D-6 は維持する。
   - 2 巡目の再レビューの要否: 要る（外部計画レビューの規則のとおり、前巡の指摘の解消と修正差分を読む）。A2 の観点の再レビューは要らない: 足した物は指摘の提案の範囲で、製品の変更は同じ 1 file の internal の追加だけ、目的・利用者は変えない。
+- **外部計画レビュー 2 巡目（PR #286 のコメント、2026-12-13T04:23:00Z、読んだ head `c2ee1d55`。判定は「AC5d の判定条件だけ小修正して A3 凍結可」）:** 前巡の P1-2〜P1-4 は解消。残りの P1-1（AC5d の false positive: 走っていた先読みが同じ単位を取り、`Request` が install 済みで成功する場合）を採用し、`Request` の組自身の `deliveredBytes` > 0、`alreadyInstalled` でない単位、`Prefetch` との順の照合、X の GET を接頭辞と試行で対応付けて時刻を比べないことを AC5d に書いた。B の注意 3 点（D-13 の数の寿命と数える点と捨てない分岐の区別、P7 の有限の上限、§5.4 の古い記述）を §2.8 と §5.4 に反映した。レビューは「この修正が入れば再度の外部計画レビューは必須としない」とした。
 - 影響する A2 観点の再レビューの要否: 要らない。採用した変更は全て指摘した担当の提案の範囲で、目的・利用者は変えず、新しい責務・依存・公開面は internal の test の口 1 つ（B1 の提案そのもの）だけである。外部計画レビュー（Draft PR）が修正差分を含めて読む。
 
 ## 6. Phase B 実装結果
