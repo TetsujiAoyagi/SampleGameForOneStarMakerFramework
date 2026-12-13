@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 完了、revision 3 凍結済み。次は Phase B、実装未着手）
+- status: `B`（Phase B 完了。次は発見 C と独立レビュー）
 - task: `scene-operation-lifetime`
 - branch: `codex/scene-operation-lifetime`（base は `develop`）
 - implementation base commit: 7e674e6e9f209d0e224cce6855aa5c37b58d5ff7
-- implementation head commit: 未固定
+- implementation head commit: edb750c62790df888e83fe42058bcd6c950040d7
 - A3 凍結記録: 2026-12-13、owner が最新コメントへの対応完了を条件に凍結を指示。§5.2 の 2 件を反映・公開し、保留なし。revision 3（改訂 commit `239a9084f775c9877c37ae05af443266539ac381`）の §1〜5 の計画と受け入れ境界を凍結した。§5.1・5.2 は採否の履歴。
 - risk: `high`（寿命、非同期の合流、公開面）
 - owner: root
@@ -15,11 +15,11 @@
 - expires: 2027-02-28 または Phase D の取り込み。期限時は owner が更新・廃止を判断する。
 - harvest to: Architecture [05 章](../../unity/Assets/Docs/Architecture/05-scene.md) の要求と個体、親子の準備順、[21 章](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) と [Streaming 現況](../streaming/STREAMING_CURRENT_SPEC.md) の距離セルの切替。未解決の経路を残し、保存・引渡し確認後にこの文書と索引を削除する。
 - Phase A snapshot の取得案内・状態: A → B・C・C′、確認済み。同一 PC のこの task の個別取得案内（Phase A revision 3）に固定した。ローカル固定済み（未昇格）。別セッションで取得・検証・閲覧済み。対象は改訂 commit の §1〜5 の計画本文。§1 のレビュー経緯と §5.1 以降の所見は含めない。
-- Phase B result snapshot の取得案内・状態: B → C、未生成。
+- Phase B result snapshot の取得案内・状態: B → 発見 C・独立レビュー・判定 C、ローカル固定済み（未昇格）。同一 PC のこの task の個別取得案内（Phase B）に固定した。次の担当の別セッションでの取得確認は未実施。対象は implementation base から head までの完全な変更集合、§6 の本文、T0・T1 の原記録。発見 C の所見は含めない。
 - evidence bundle の取得案内・状態: 判定 C → 証拠の監査・D、未生成。全回帰は監査から分ける。
 - C′ blind bundle の取得案内・状態: 進行担当 → 独立レビュー・証拠の監査、各未生成。PR と他担当の所見を渡さない。
-- 引継ぎ票: 次は Phase B の実装担当。票を含む commit と §0 を照合し、§1〜5（経緯の §5.1・5.2 を除く）と §6 を読む。最初に AC1 の変更前の反例を採り、§4.6 の順に進める。§4.4 の経路確認とは別に記録する。
-- 必要な環境と停止点: 専用 checkout、リポジトリの読み書き、同一 PC の取得案内、Unity 6000.6.9f1 とグラフィックス環境が必要。手動操作や外部資格情報は不要。Editor と Harness の規則に従い、B は限定確認と実装結果の固定・引渡しまで。凍結条件を変える場合は A を新 revision で再開する。C・C′ と全回帰は別担当。独立レビュー・証拠の監査に他の所見を渡さない。
+- 引継ぎ票: 次は発見 C（構造・契約のレビュー）と独立レビュー。動作確認の単独の対象はなし。発見 C は票を含む commit と §0 を照合し、既定の §0〜§8 を読む。独立レビューは Phase B result snapshot の取得案内から所定の blind 入力だけを読む。両方が収束したら別 session の判定 C が §5 の限定 run と patch の run を取る。
+- 必要な環境と停止点: 専用 checkout、リポジトリの読み書き、同一 PC の取得案内、Unity 6000.6.9f1 とグラフィックス環境が必要。手動操作や外部資格情報は不要。Editor と Harness の規則に従い、B は限定確認と実装結果の固定・引渡しまで（完了）。発見 C と独立レビューは実装・判定と別 session で、Unity を走らせない。凍結条件を変える場合は A を新 revision で再開する。C・C′ と全回帰は別担当。独立レビュー・証拠の監査に他の所見を渡さない。
 
 ## 1. 目的と対象外
 
@@ -354,7 +354,47 @@ Windows、Unity 6000.6.9f1、Editor を閉じた専用 checkout で `pwsh tools/
 
 ## 6. Phase B 実装結果
 
-未着手。動作確認は単独の対象なし。実装・検証を実施済みと扱わない。
+実装 head は §0 の欄（implementation head commit）を正とする。base からの差分は製品 16 file（新規 5）と test 8 file（新規 5）、それぞれの新規 .meta。動作確認の単独の対象はなし。
+
+### 変更前の反例
+
+§4.6 のとおり、製品を変える前に現行 API だけで `DistanceSeasonIntegrationTests.DeferredRemove_SwitchesWithoutReentry` を置き、base と同じ製品で単独に流した（test だけの commit `ea91fac5`）。保留 Remove の正常復帰と Add の未復帰、Removed が Add の復帰に先行する到達点までは通り、切替が 120 フレームの上限で Pending のまま失敗した。セルは辞書から消え、旧台帳に未完了が残り、Summer の生成は 0。runner は自然終了（step failed・exit 1、XML 1 件 Failed、強制停止なし）。直前の 1 回は test の compile error で不成立で、反例に数えない。
+
+### 実装の要約
+
+| 責務 | 変更 |
+| --- | --- |
+| 個体の寿命 | `SceneLifetime`（internal）と公開の `ISceneLifetime`・`SceneLifetimeEnd`。組（ScenePair）ごとに 1 つ作り、辞書から外す時に理由を通知の前に固定し、通知の finally で一度だけ知らせる。解体では未終了の分だけ DirectorClosed |
+| 共通の入口 | `ISceneOperations`（BeginAdd / BeginUnload / Closed）と `SceneOperation`。SceneDirector が実装し、通常 API と同じ本体（`AddSceneRequest` / `UnloadSceneRequest`）を通す |
+| 対象の確定と合流 | Add の先発（AddFlight）が作用した組を一度だけ記録し、後発と共有する。選んだ組が撤去・取消へ進んだ後は合流させず新しい先発にする。PreLoad・Unity ロードの合流も作業中の個体と照合する。Unload は最初の照合で組を固定し、表示から戻った時に同じ組だけを撤去する |
+| 撤去の所有 | `UnloadClaim`。先発は自分の組と、列挙で選んだ現役の子孫を通知より前に取る。別の先発の枝は重ねない。後発はその組の完了源に合流し、組を外した時に返る。失敗時は相の処理を全部決着させてから、自分の取った記録だけを外して合流者を失敗で起こす |
+| 保留と回収予約 | 保留を名前の集合から組の印（PendingUnload）へ移した。親の列挙はロード中（登録直後の None を含む）の子に回収を予約してから取り消し、取消が効かなくても Stable で一度だけ撤去する。Stable 後のフック例外では予約した組だけを回収する |
+| 閉鎖 | Release の最初に一度だけ閉鎖を固定し、辞書を空にする前に Closed を知らせる。購読者の例外は記録して隔離する。入口・各再開点・Factory の前後・登録直前・状態遷移で閉鎖を検査し、SceneBase はフック復帰後の 2 箇所で受け取った閉鎖トークンを見る |
+| 遷移計画 | Add 由来の計画に元の組を渡し、表示の間に消失・交代していれば履歴・遷移先を変えずに終える |
+| Streaming | `ITrackedSceneStreamingBackend` を足し、`SceneDirectorStreamingBackend` が実装する。従来の RequestAdd / RequestRemove も同じ指定（priority・Verbose・表示なし）で同じ本体を通す |
+| Game | `DistanceSceneOperations` を季節の枝ごとに作り、距離の Add / Remove を全部通す。要求の終わり（Request の観測と Target の引継ぎ）と個体の終わり（生存個体ごとに 1 つの Ended の待ち）を別に数え、閉鎖を発行前から監視する。`SessionSeasonController` は距離分の decorator を外してこれに置き換え、入口を閉鎖 → 停止 → 旧枝の終了処理中 → 同名判定の順にし、旧枝の待ちを呼び手・停止・閉鎖に連動させた |
+
+### 計画との差と新しい事実の分類
+
+- **B 適応:** `SceneDirectorDebugSnapshotTests` が独立の読み方として private の `_pendingUnloads` を reflection で読んでいた。保留を組の印へ移したので、管理集合（reflection）とテスト用 accessor `HasPendingUnload` で読むよう変えた。写しを通らない独立の読み方は保っている。責務マップに無い test file の変更で、公開面・寿命・依存は変えていない。
+- **B 適応:** 旧枝の待ちのうち、親の Unload 要求そのものの待ちも閉鎖で抜ける（§4.3.4「親の要求自体も含め」）。`UnloadCapturedAsync` で Director の Unload を `AttachExternalCancellation(Closed)` で待つ。元の要求は内部で最後まで観測される。
+- **B 適応:** 子孫の 3 相を `UniTask.WhenAll` から既存の `AwaitAllSettled` へ替えた（§4.2「同じ相で開始済みの処理がすべて決着するまで所有を手放さず」）。一人の失敗は兄弟の決着の後に呼び手へ届く。
+- **観測の口:** §3 が許す範囲で、`IssuedSceneOperationRegistry` に未完了数（名前を除く版を含む）と総数、`SceneTerminalTracker` に生存数と表の要素数、`SessionSeasonController` に `Tracker` と今の枝の `Distance` を読む internal の読取を足した。Director には `InFlightOperationCount`・`UnloadClaimCount`・`HasUnloadClaim`・`GetCurrentLifetime` を internal で足した。
+- **行数:** `SceneDirector.Loading.cs`（+339/−129）、`Unloading.cs`（+275/−124）、`SceneDirector.cs`（+91/−10）は、名前での照合を組単位へ置き換えたため見込み（+95、+95、+30）を超えた。新しい公開面・寿命・依存は計画の範囲内。
+- **test の fixture の事実:** 同じ取消トークンに `UniTask.Never(ct)` と自前のコールバックを並べると、後から登録した Never の側が先に走り、継続が自前の登録を外す。`FailedParent_ReleasesOnlyUnstartedClaims` は取消コールバックだけを登録し、PreLoad をゲートで止める形にした（製品の挙動ではない）。
+- A 再開・スパイク・後続スライスに当たる事実はなし。
+
+### 機械検査と T1
+
+- `pwsh tools/contract-audit.ps1`: errors 0、warnings 0（実装 head と同じ内容の working tree）。`git diff --check`: 指摘なし。`pwsh tools/docs-audit.ps1`（この §6 を書いた後）: 検査 1・2 に違反なし、警告は別文書の既存 5 件。
+- T1: 実装 head `edb750c6` の clean な tree で、起点 filter `OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming` と下記の参照テストの class を 1 つの filter にまとめ、`tools/Harness/watch-unity-run.ps1 -WithGraphics` 越しに 1 回流した。step `passed`・exitCode 0、XML 554 件（passed 554、failed 0、skipped 0、inconclusive 0）、compile error 0、強制停止なしの自然終了。§5 の判定必須テスト（新規 26 件・既存 14 件）は全てこの集合に入っている。
+- 実装中の途中の run（head 固定前の working tree）は 4 回。最後の 2 回で起点 filter 441 件中 440 Passed（失敗は上記の fixture の事実の 1 件）と、修正後の 1 件＋参照テスト 114 件 Passed（XML 完成後に既知の終了 stall で見張りが止めた）。どちらも証拠には使わない。
+
+参照テストは、変えた型（SceneDirector、SessionSeasonController、SceneDirectorStreamingBackend、IssuedSceneOperationRegistry、SceneTerminalTracker、InGameSessionScene）を参照する test file を `unity/Assets/OneStarMaker/Tests` と `unity/Assets/SampleGame/Tests` から検索し、起点の名前空間の外にあるクラスを足した（Bootstrap の FrameworkDebugCommandsTests・InvalidCompanionConfigStartupTests、InputManagerTests、Vfx の VfxSystemOwnerTests・VfxSystemSceneDirectorTests、UpdateSystemHostTests、GameSceneLoggingTests、Editor Build の BuildContentDirectoryIntegrationTests・EditorSnapshotCandidateIntegrationTests、HpGaugeVisibleFlowProbe、SampleGame の Vfx Play 5 クラス、FlyControllerTeleportTests）。
+
+### 未実行
+
+判定 C の限定 run と誤った実装の patch の run、全回帰ゲート、独立レビューと証拠の監査は担当外で未実行。Unity Editor を開いたコンパイル確認はしていないが、上の run の compile error は 0。
 
 ## 7. Phase C
 
