@@ -64,6 +64,8 @@ namespace OneStarMaker.Tests.Streaming
                     () => !world.Director.ContainsScene(cell) && world.Backend.AddReturned(cell) == 1);
                 Assert.That(world.RemovedBeforeAddReturned(cell), Is.True, world.Describe("AC1: Removed did not precede Add return"));
 
+                Assert.That(world.Director.LastLoadPriorities[cell], Is.EqualTo(0), world.Describe("AC1: distance priority"));
+
                 var summerCreatedBefore = world.CreatedCount(DistanceWorld.SummerOrigin);
                 var cellCreatedBefore = world.CreatedCount(cell);
                 using var cts = new CancellationTokenSource();
@@ -73,10 +75,246 @@ namespace OneStarMaker.Tests.Streaming
                     () => switching.Status != UniTaskStatus.Pending);
                 await switching;
 
+                // 旧枝の残件は Summer の最初の生成の直前に記録した値で見る（新しい季節の件数と混ぜない）。
+                Assert.That(world.BeforeSummer, Is.Not.Null, world.Describe("AC1: Summer was not created"));
+                Assert.That(world.BeforeSummer!.RegistryIncomplete, Is.EqualTo(0), world.Describe("AC1: old registry incomplete before Summer"));
+                Assert.That(world.BeforeSummer.TrackerLive, Is.EqualTo(0), world.Describe("AC1: old observed instances before Summer"));
+                Assert.That(world.BeforeSummer.DistancePending + world.BeforeSummer.DistanceLive, Is.EqualTo(0), world.Describe("AC1: old distance remnants before Summer"));
+                Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(1), world.Describe("AC1: Summer season issued once"));
                 Assert.That(world.CreatedCount(DistanceWorld.SummerOrigin), Is.EqualTo(summerCreatedBefore + 1), world.Describe("AC1: Summer origin"));
                 Assert.That(world.Director.IsSceneStable(DistanceWorld.SummerOrigin), Is.True, world.Describe("AC1: Summer origin stable"));
                 Assert.That(world.CreatedCount(cell), Is.EqualTo(cellCreatedBefore), world.Describe("AC1: re-entered old cell"));
-                Assert.That(world.Season.Registry.HasIncomplete(), Is.False, world.Describe("AC1: old registry"));
+            }
+            finally
+            {
+                gate.TrySetResult();
+            }
+        });
+
+        /// <summary>
+        /// 距離 Add がロード中のまま季節を切り替える（遠点を経ない）。親が先に外れても、その子が消えるまで Summer を発行しない。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ParentExit_WaitsForLoadingCell()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var world = DistanceWorld.Build(this);
+            await world.EnsureSpringAsync();
+            var cell = DistanceWorld.SpringCell;
+            var gate = new UniTaskCompletionSource();
+            world.Director.SceneLoadGates[cell] = gate;
+            try
+            {
+                world.Tick(DistanceWorld.NearPoint);
+                await world.WaitAsync("AC4 loading", () => world.Director.ContainsScene(cell) && world.Director.GetSceneState(cell) == SceneState.Loading);
+
+                var switching = world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
+                await world.WaitAsync("AC4 parent removed", () => world.CountEvents("Removed:" + DistanceWorld.SpringSeason) == 1);
+                await world.HoldAsync(
+                    "AC4 waiting for cell",
+                    () => switching.Status == UniTaskStatus.Pending
+                          && world.CreatedCount(DistanceWorld.SummerSeason) == 0
+                          && world.Season.Registry.IncompleteCount == 0
+                          && world.Season.Tracker.LiveCount == 0
+                          && world.Director.ContainsScene(cell));
+
+                gate.TrySetResult();
+                await world.WaitAsync("AC4 switched", () => switching.Status != UniTaskStatus.Pending);
+                await switching;
+                Assert.That(world.CountEvents("Removed:" + cell), Is.EqualTo(1), world.Describe("AC4: cell removed once"));
+                Assert.That(world.BeforeSummer!.DistancePending + world.BeforeSummer.DistanceLive, Is.EqualTo(0), world.Describe("AC4: distance remnants before Summer"));
+                Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(1), world.Describe("AC4: Summer once"));
+            }
+            finally
+            {
+                gate.TrySetResult();
+            }
+        });
+
+        /// <summary>
+        /// 親が外れ距離の子が未終了のまま Summer への待ちを取り消す。旧季節の Spring を再要求しても no-op にせず、
+        /// 子の終了を待ってから新しい Spring を作る。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator CanceledSwitch_ReentryWaitsForOldBranch()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var world = DistanceWorld.Build(this);
+            await world.EnsureSpringAsync();
+            var cell = DistanceWorld.SpringCell;
+            var gate = new UniTaskCompletionSource();
+            world.Director.SceneLoadGates[cell] = gate;
+            try
+            {
+                world.Tick(DistanceWorld.NearPoint);
+                await world.WaitAsync("AC4 loading", () => world.Director.ContainsScene(cell) && world.Director.GetSceneState(cell) == SceneState.Loading);
+
+                using var cts = new CancellationTokenSource();
+                var switching = world.Season.RequestSeasonAsync("Summer", 0, 4, cts.Token);
+                await world.WaitAsync("AC4 parent removed", () => world.CountEvents("Removed:" + DistanceWorld.SpringSeason) == 1);
+                cts.Cancel();
+                await world.WaitAsync("AC4 canceled", () => switching.Status != UniTaskStatus.Pending);
+                Assert.That(switching.Status, Is.EqualTo(UniTaskStatus.Canceled), world.Describe("AC4: original wait canceled"));
+
+                var springCreated = world.CreatedCount(DistanceWorld.SpringSeason);
+                var reentry = world.Season.RequestSeasonAsync("Spring", 0, 4, CancellationToken.None);
+                await world.HoldAsync(
+                    "AC4 reentry waits",
+                    () => reentry.Status == UniTaskStatus.Pending
+                          && world.CreatedCount(DistanceWorld.SpringSeason) == springCreated
+                          && world.Director.ContainsScene(cell));
+
+                gate.TrySetResult();
+                await world.WaitAsync("AC4 reentered", () => reentry.Status != UniTaskStatus.Pending);
+                await reentry;
+                Assert.That(world.CreatedCount(DistanceWorld.SpringSeason), Is.EqualTo(springCreated + 1), world.Describe("AC4: new Spring"));
+                Assert.That(world.Director.IsSceneStable(DistanceWorld.SpringOrigin), Is.True, world.Describe("AC4: new Spring origin"));
+                Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(0), world.Describe("AC4: Summer not issued"));
+            }
+            finally
+            {
+                gate.TrySetResult();
+            }
+        });
+
+        /// <summary>
+        /// 同じ非源流セルを通常順（Add 復帰の後に Remove）と逆順（Removed が Add 復帰に先行）で交互に計 100 往復する。
+        /// 各回の終了後に距離の残件・終端待ちと Director の保持が 0、共有の旧台帳と個体表が往復前と同じ。
+        /// ロードを止めたまま保持圏外で 100 Tick しても、同じ個体への待ちは 1 つだけ。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator RepeatedVisits_KeepOnlyLiveTargets()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var world = DistanceWorld.Build(this);
+            await world.EnsureSpringAsync();
+            var cell = DistanceWorld.SpringCell;
+            var distance = world.Season.Distance!;
+            var registryTotal = world.Season.Registry.TotalCount;
+            var trackerObserved = world.Season.Tracker.ObservedCount;
+
+            bool Settled()
+                => !world.Director.ContainsScene(cell)
+                   && distance.PendingRequestCount == 0
+                   && distance.LiveTargetCount == 0
+                   && distance.EndWaitCount == 0
+                   && world.Director.InFlightOperationCount == 0
+                   && world.Director.UnloadClaimCount == 0;
+
+            for (var visit = 0; visit < 100; visit++)
+            {
+                var scene = "AC5 visit " + visit;
+                if (visit % 2 == 0)
+                {
+                    world.Tick(DistanceWorld.NearPoint);
+                    await world.WaitAsync(scene + " stable", () => world.Director.IsSceneStable(cell) && distance.PendingRequestCount == 0);
+                    Assert.That(distance.LiveTargetCount, Is.EqualTo(1), world.Describe(scene + ": live target while resident"));
+                    Assert.That(distance.EndWaitCount, Is.EqualTo(1), world.Describe(scene + ": one end wait while resident"));
+                    world.Tick(DistanceWorld.FarPoint);
+                }
+                else
+                {
+                    var gate = new UniTaskCompletionSource();
+                    world.Director.SceneLoadGates[cell] = gate;
+                    world.Tick(DistanceWorld.NearPoint);
+                    await world.WaitAsync(scene + " loading", () => world.Director.ContainsScene(cell) && world.Director.GetSceneState(cell) == SceneState.Loading);
+                    world.Tick(DistanceWorld.FarPoint);
+                    await world.WaitAsync(scene + " deferred", () => world.Director.HasPendingUnload(cell));
+                    world.Director.SceneLoadGates.Remove(cell);
+                    gate.TrySetResult();
+                }
+
+                await world.WaitAsync(scene + " settled", Settled);
+                Assert.That(world.Season.Registry.TotalCount, Is.EqualTo(registryTotal), world.Describe(scene + ": shared registry grew"));
+                Assert.That(world.Season.Tracker.ObservedCount, Is.EqualTo(trackerObserved), world.Describe(scene + ": shared instance table grew"));
+            }
+
+            var held = new UniTaskCompletionSource();
+            world.Director.SceneLoadGates[cell] = held;
+            try
+            {
+                world.Tick(DistanceWorld.NearPoint);
+                await world.WaitAsync("AC5 held loading", () => world.Director.ContainsScene(cell) && world.Director.GetSceneState(cell) == SceneState.Loading);
+                for (var tick = 0; tick < 100; tick++)
+                {
+                    world.Tick(DistanceWorld.FarPoint);
+                    await UniTask.Yield(PlayerLoopTiming.Update);
+                    Assert.That(distance.EndWaitCount, Is.LessThanOrEqualTo(1), world.Describe("AC5 held tick " + tick + ": end waits"));
+                }
+
+                Assert.That(distance.PendingRequestCount, Is.EqualTo(1), world.Describe("AC5 held: unreturned Add"));
+                Assert.That(distance.LiveTargetCount, Is.EqualTo(1), world.Describe("AC5 held: target"));
+                Assert.That(distance.EndWaitCount, Is.EqualTo(1), world.Describe("AC5 held: end waits"));
+                Assert.That(world.Director.InFlightOperationCount, Is.GreaterThan(0), world.Describe("AC5 held: director keeps the in-flight Add"));
+
+                world.Director.SceneLoadGates.Remove(cell);
+                held.TrySetResult();
+                await world.WaitAsync("AC5 held released", Settled);
+            }
+            finally
+            {
+                held.TrySetResult();
+            }
+
+            // 再入した個体の生存中は、その個体の待ちが残る。
+            world.Tick(DistanceWorld.NearPoint);
+            await world.WaitAsync("AC5 reentered", () => world.Director.IsSceneStable(cell) && distance.PendingRequestCount == 0);
+            await world.HoldAsync("AC5 reentered alive", () => distance.LiveTargetCount == 1 && distance.EndWaitCount == 1);
+            world.Tick(DistanceWorld.FarPoint);
+            await world.WaitAsync("AC5 reentered settled", Settled);
+        });
+
+        /// <summary>
+        /// 源流 A を距離で外し、同じ名前を距離 Add で B として戻す。A の旧記録を B に結ばず、
+        /// B の実撤去が終わってから Summer を一度だけ発行する。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator OriginReturnsAsDistanceCell_WaitsForSecondLifetime()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var world = DistanceWorld.Build(this, includeSpringCell: false);
+            await world.EnsureSpringAsync();
+            var origin = DistanceWorld.SpringOrigin;
+            var distance = world.Season.Distance!;
+            var lifetimeA = world.Director.GetCurrentLifetime(origin);
+            Assert.That(lifetimeA, Is.Not.Null);
+
+            world.Tick(DistanceWorld.OriginFarPoint);
+            await world.WaitAsync(
+                "AC5 origin A removed",
+                () => !world.Director.ContainsScene(origin) && world.Backend.RemoveReturned(origin) == 1 && distance.PendingRequestCount == 0 && distance.LiveTargetCount == 0);
+            Assert.That(world.Season.Registry.HasIncompleteAdd(origin), Is.False, world.Describe("AC5: A's old Add completed"));
+            Assert.That(world.Season.Tracker.HasLiveInstance(origin), Is.False, world.Describe("AC5: A not live"));
+
+            world.Tick(DistanceWorld.OriginNearPoint);
+            await world.WaitAsync("AC5 origin B stable", () => world.Director.IsSceneStable(origin) && distance.PendingRequestCount == 0);
+            var lifetimeB = world.Director.GetCurrentLifetime(origin);
+            Assert.That(lifetimeB, Is.Not.SameAs(lifetimeA), world.Describe("AC5: B is a new lifetime"));
+            Assert.That(world.Season.Registry.HasIncompleteAdd(origin), Is.False, world.Describe("AC5: no old origin Add bound to B"));
+            Assert.That(distance.LiveTargetCount, Is.EqualTo(1), world.Describe("AC5: B tracked by distance"));
+            Assert.That(distance.EndWaitCount, Is.EqualTo(1), world.Describe("AC5: one end wait for B"));
+
+            var gate = new UniTaskCompletionSource();
+            world.UnloadGates[origin] = gate;
+            try
+            {
+                world.Tick(DistanceWorld.OriginFarPoint);
+                await world.WaitAsync("AC5 B unloading", () => world.Director.ContainsScene(origin) && world.Director.GetSceneState(origin) == SceneState.Unloading);
+                var switching = world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
+                await world.WaitAsync("AC5 parent removed", () => world.CountEvents("Removed:" + DistanceWorld.SpringSeason) == 1);
+                await world.HoldAsync(
+                    "AC5 waiting for B",
+                    () => switching.Status == UniTaskStatus.Pending
+                          && world.CreatedCount(DistanceWorld.SummerSeason) == 0
+                          && world.Season.Registry.IncompleteCount == 0
+                          && world.Season.Tracker.LiveCount == 0);
+
+                gate.TrySetResult();
+                await world.WaitAsync("AC5 switched", () => switching.Status != UniTaskStatus.Pending);
+                await switching;
+                Assert.That(world.Backend.RemoveReturned(origin), Is.EqualTo(2), world.Describe("AC5: B's Remove returned"));
+                Assert.That(world.BeforeSummer!.ToString(), Is.EqualTo(new Remnants(0, 0, 0, 0, 0).ToString()), world.Describe("AC5: remnants before Summer"));
+                Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(1), world.Describe("AC5: Summer once"));
             }
             finally
             {
@@ -107,9 +345,13 @@ namespace OneStarMaker.Tests.Streaming
             private static readonly Vector3 CellSize = new(250f, 96f, 250f);
             internal static readonly Vector3 NearPoint = OriginCenter + new Vector3(250f, 0f, 0f);
             internal static readonly Vector3 FarPoint = OriginCenter + new Vector3(-350f, 0f, 0f);
+            // 源流だけを候補にする木で、源流を保持圏外（550 超）へ出す点。
+            internal static readonly Vector3 OriginFarPoint = OriginCenter + new Vector3(-600f, 0f, 0f);
+            internal static readonly Vector3 OriginNearPoint = OriginCenter;
 
             private readonly List<string> _events = new();
             private readonly Dictionary<string, int> _created = new(StringComparer.Ordinal);
+            private readonly Dictionary<string, int> _unloads = new(StringComparer.Ordinal);
             private SessionWorldStreamingDriver? _driver;
 
             private DistanceWorld(
@@ -133,10 +375,15 @@ namespace OneStarMaker.Tests.Streaming
             internal SceneDirectorTerminalEvents Terminals { get; }
             internal IReadOnlyList<string> Events => _events;
 
+            private static readonly string[] AllIdentities = { SpringSeason, SpringLighting, SpringOrigin, SpringCell, SummerSeason, SummerLighting, SummerOrigin };
+
             internal SessionWorldStreamingDriver Driver
                 => _driver ?? throw new InvalidOperationException("streaming driver is not created yet");
 
-            internal static DistanceWorld Build(DistanceSeasonTestHost host)
+            internal static DistanceWorld Build(
+                DistanceSeasonTestHost host,
+                bool includeSpringCell = true,
+                Func<ITrackedSceneStreamingBackend, ITrackedSceneStreamingBackend>? wrapBackend = null)
             {
                 var spring = host.TrackResource(SceneTestHelper.CreateSceneResource(SpringSeason));
                 var springLight = host.TrackResource(SceneTestHelper.CreateSceneResource(SpringLighting, LoadType.NecessaryAlways, spring));
@@ -144,9 +391,13 @@ namespace OneStarMaker.Tests.Streaming
                 var springOrigin = host.TrackResource(SceneTestHelper.CreateSceneResource(
                     SpringOrigin, parent: spring, streamByDistance: true, volume: new Bounds(OriginCenter, CellSize)));
                 SceneTestHelper.AddChild(spring, springOrigin);
-                var springCell = host.TrackResource(SceneTestHelper.CreateSceneResource(
-                    SpringCell, parent: spring, streamByDistance: true, volume: new Bounds(NearPoint, CellSize)));
-                SceneTestHelper.AddChild(spring, springCell);
+                SceneResource? springCell = null;
+                if (includeSpringCell)
+                {
+                    springCell = host.TrackResource(SceneTestHelper.CreateSceneResource(
+                        SpringCell, parent: spring, streamByDistance: true, volume: new Bounds(NearPoint, CellSize)));
+                    SceneTestHelper.AddChild(spring, springCell);
+                }
 
                 var summer = host.TrackResource(SceneTestHelper.CreateSceneResource(SummerSeason));
                 var summerLight = host.TrackResource(SceneTestHelper.CreateSceneResource(SummerLighting, LoadType.NecessaryAlways, summer));
@@ -155,17 +406,23 @@ namespace OneStarMaker.Tests.Streaming
                     SummerOrigin, parent: summer, streamByDistance: true, volume: new Bounds(OriginCenter, CellSize)));
                 SceneTestHelper.AddChild(summer, summerOrigin);
 
-                var map = host.TrackResource(SceneTestHelper.CreateSceneResourceMap(
-                    spring, springLight, springOrigin, springCell, summer, summerLight, summerOrigin));
+                var resources = new List<SceneResource> { spring, springLight, springOrigin, summer, summerLight, summerOrigin };
+                if (springCell != null)
+                {
+                    resources.Add(springCell);
+                }
+
+                var map = host.TrackResource(SceneTestHelper.CreateSceneResourceMap(resources.ToArray()));
                 var director = host.CreateDirector(map);
                 var terminals = new SceneDirectorTerminalEvents(director);
                 var backend = new RecordingBackend(new SceneDirectorStreamingBackend(director));
+                ITrackedSceneStreamingBackend seasonBackend = wrapBackend != null ? wrapBackend(backend) : backend;
                 DistanceWorld? world = null;
                 var season = new SessionSeasonController(
                     director,
                     director,
                     director,
-                    backend,
+                    seasonBackend,
                     terminals,
                     CellCompanionSet.Full,
                     () => null,
@@ -181,9 +438,21 @@ namespace OneStarMaker.Tests.Streaming
                 backend.Owner = world;
                 host.Register(world);
                 director.OnSceneEvent.Subscribe(sceneEvent => world.OnSceneEvent(sceneEvent));
+                director.UnitySceneUnloadAction = id =>
+                {
+                    world._unloads.TryGetValue(id, out var unloads);
+                    world._unloads[id] = unloads + 1;
+                    return world.UnloadGates.TryGetValue(id, out var unloadGate) ? unloadGate.Task : UniTask.CompletedTask;
+                };
                 host.SceneFactory.OnCreated = created =>
                 {
                     var id = created.SceneResource.Identity;
+                    if (id == SummerSeason && world.BeforeSummer == null)
+                    {
+                        // Summer の Add 自身は登録済みなので除く。旧枝の残件だけを見る。
+                        world.BeforeSummer = world.SnapshotRemnants(excludeIdentity: SummerSeason);
+                    }
+
                     world._created.TryGetValue(id, out var count);
                     world._created[id] = count + 1;
                     world.OnCreated?.Invoke(created);
@@ -191,10 +460,44 @@ namespace OneStarMaker.Tests.Streaming
                 return world;
             }
 
+            /// <summary>Summer の季節が最初に生成される直前の旧枝の残件。</summary>
+            internal Remnants? BeforeSummer { get; private set; }
+
+            internal Remnants SnapshotRemnants(string? excludeIdentity = null)
+                => new(
+                    Season.Registry.IncompleteCountExcluding(excludeIdentity),
+                    Season.Tracker.LiveCount,
+                    Season.Distance?.PendingRequestCount ?? 0,
+                    Season.Distance?.LiveTargetCount ?? 0,
+                    Season.Distance?.EndWaitCount ?? 0);
+
             /// <summary>Factory の生成直後に呼ぶ追加のフック（AC9 の切替開始点など）。</summary>
             internal Action<TestSceneBase>? OnCreated { get; set; }
 
             internal int CreatedCount(string identity) => _created.TryGetValue(identity, out var count) ? count : 0;
+
+            /// <summary>Unity Scene の実撤去（PerformUnitySceneUnload）の回数。</summary>
+            internal int UnloadCount(string identity) => _unloads.TryGetValue(identity, out var count) ? count : 0;
+
+            /// <summary>名前ごとの実撤去のゲート。登録した名前の Unity Scene 撤去だけを止める。</summary>
+            internal Dictionary<string, UniTaskCompletionSource> UnloadGates { get; } = new(StringComparer.Ordinal);
+
+            /// <summary>Scene の通知を受けた直後に呼ぶ追加のフック（通知からの同期再入の場面）。</summary>
+            internal Action<SceneEvent>? OnEvent { get; set; }
+
+            internal int CountEvents(string entry)
+            {
+                var count = 0;
+                foreach (var recorded in _events)
+                {
+                    if (recorded == entry)
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
 
             internal async UniTask EnsureSpringAsync()
             {
@@ -247,7 +550,7 @@ namespace OneStarMaker.Tests.Streaming
             internal string Describe(string scene)
             {
                 var states = new List<string>();
-                foreach (var id in new[] { SpringSeason, SpringLighting, SpringOrigin, SpringCell, SummerSeason, SummerLighting, SummerOrigin })
+                foreach (var id in AllIdentities)
                 {
                     states.Add(id + "=" + (Director.ContainsScene(id) ? Director.GetSceneState(id).ToString() : "-"));
                 }
@@ -256,7 +559,8 @@ namespace OneStarMaker.Tests.Streaming
                 return scene
                        + " | states: " + string.Join(", ", states)
                        + " | lastEvent: " + lastEvent
-                       + " | registryIncomplete: " + Season.Registry.HasIncomplete()
+                       + " | remnants: " + SnapshotRemnants()
+                       + " | director ops/claims: " + Director.InFlightOperationCount + "/" + Director.UnloadClaimCount
                        + " | summerCreated: " + CreatedCount(SummerSeason)
                        + " | adds: " + Backend.AddCount + " removes: " + Backend.RemoveCount;
             }
@@ -274,7 +578,12 @@ namespace OneStarMaker.Tests.Streaming
                     case SceneEventType.Added:
                         _events.Add("Added:" + sceneEvent.SceneIdentify);
                         break;
+                    case SceneEventType.StateChanged when sceneEvent.State is SceneState.PreLoading or SceneState.PreLoaded or SceneState.PreUnloading:
+                        _events.Add(sceneEvent.State + ":" + sceneEvent.SceneIdentify);
+                        break;
                 }
+
+                OnEvent?.Invoke(sceneEvent);
             }
 
             internal void Dispose()
@@ -284,16 +593,39 @@ namespace OneStarMaker.Tests.Streaming
             }
         }
 
-        /// <summary>
-        /// 実 backend の前に置く記録用の転送。要求の復帰の時点と回数だけを数え、結果は変えない。
-        /// </summary>
-        internal sealed class RecordingBackend : ISceneStreamingBackend
+        /// <summary>旧台帳（未完了操作・観測中の生存個体）と距離の残件（要求・対象・実際の終端待ち）。</summary>
+        internal sealed class Remnants
         {
-            private readonly ISceneStreamingBackend _inner;
+            internal Remnants(int registryIncomplete, int trackerLive, int distancePending, int distanceLive, int distanceEndWaits)
+            {
+                RegistryIncomplete = registryIncomplete;
+                TrackerLive = trackerLive;
+                DistancePending = distancePending;
+                DistanceLive = distanceLive;
+                DistanceEndWaits = distanceEndWaits;
+            }
+
+            internal int RegistryIncomplete { get; }
+            internal int TrackerLive { get; }
+            internal int DistancePending { get; }
+            internal int DistanceLive { get; }
+            internal int DistanceEndWaits { get; }
+
+            public override string ToString()
+                => "registry=" + RegistryIncomplete + " tracker=" + TrackerLive + " distReq=" + DistancePending + " distLive=" + DistanceLive + " distWaits=" + DistanceEndWaits;
+        }
+
+        /// <summary>
+        /// 実 backend の前に置く記録用の転送。要求の発行と復帰の時点と回数だけを数え、結果・対象・閉鎖はそのまま渡す。
+        /// </summary>
+        internal sealed class RecordingBackend : ITrackedSceneStreamingBackend
+        {
+            private readonly ITrackedSceneStreamingBackend _inner;
             private readonly Dictionary<string, int> _addReturned = new(StringComparer.Ordinal);
             private readonly Dictionary<string, int> _removeReturned = new(StringComparer.Ordinal);
+            private readonly Dictionary<string, Exception> _addFailures = new(StringComparer.Ordinal);
 
-            internal RecordingBackend(ISceneStreamingBackend inner)
+            internal RecordingBackend(ITrackedSceneStreamingBackend inner)
             {
                 _inner = inner;
             }
@@ -302,42 +634,62 @@ namespace OneStarMaker.Tests.Streaming
             internal int AddCount { get; private set; }
             internal int RemoveCount { get; private set; }
 
+            /// <summary>発行の直前に呼ぶ追加のフック（同期で切替を始める場面など）。</summary>
+            internal Action<string>? BeforeAdd { get; set; }
+
             internal int AddReturned(string id) => _addReturned.TryGetValue(id, out var count) ? count : 0;
+
+            /// <summary>その名前の Add が最後に失敗した例外。成功・未復帰なら null。</summary>
+            internal Exception? AddFailure(string id) => _addFailures.TryGetValue(id, out var failure) ? failure : null;
             internal int RemoveReturned(string id) => _removeReturned.TryGetValue(id, out var count) ? count : 0;
 
-            public async UniTask RequestAdd(string cellId, int priority)
+            public CancellationToken Closed => _inner.Closed;
+
+            public SceneOperation BeginAdd(string cellId, int priority)
             {
                 AddCount++;
                 Owner?.Record("AddIssued:" + cellId);
-                try
-                {
-                    await _inner.RequestAdd(cellId, priority);
-                }
-                finally
-                {
-                    _addReturned.TryGetValue(cellId, out var count);
-                    _addReturned[cellId] = count + 1;
-                    Owner?.Record("AddReturned:" + cellId);
-                }
+                BeforeAdd?.Invoke(cellId);
+                var operation = _inner.BeginAdd(cellId, priority);
+                return new SceneOperation(cellId, Observe(operation.Request, cellId, _addReturned, "AddReturned:", _addFailures), operation.Target);
             }
 
-            public async UniTask RequestRemove(string cellId)
+            public SceneOperation BeginRemove(string cellId)
             {
                 RemoveCount++;
                 Owner?.Record("RemoveIssued:" + cellId);
+                var operation = _inner.BeginRemove(cellId);
+                return new SceneOperation(cellId, Observe(operation.Request, cellId, _removeReturned, "RemoveReturned:", null), operation.Target);
+            }
+
+            public UniTask RequestAdd(string cellId, int priority) => BeginAdd(cellId, priority).Request;
+
+            public UniTask RequestRemove(string cellId) => BeginRemove(cellId).Request;
+
+            public bool IsLoaded(string cellId) => _inner.IsLoaded(cellId);
+
+            private async UniTask Observe(UniTask request, string cellId, Dictionary<string, int> returned, string label, Dictionary<string, Exception>? failures)
+            {
                 try
                 {
-                    await _inner.RequestRemove(cellId);
+                    await request;
+                }
+                catch (Exception ex)
+                {
+                    if (failures != null)
+                    {
+                        failures[cellId] = ex;
+                    }
+
+                    throw;
                 }
                 finally
                 {
-                    _removeReturned.TryGetValue(cellId, out var count);
-                    _removeReturned[cellId] = count + 1;
-                    Owner?.Record("RemoveReturned:" + cellId);
+                    returned.TryGetValue(cellId, out var count);
+                    returned[cellId] = count + 1;
+                    Owner?.Record(label + cellId);
                 }
             }
-
-            public bool IsLoaded(string cellId) => _inner.IsLoaded(cellId);
         }
     }
 
@@ -377,5 +729,12 @@ namespace OneStarMaker.Tests.Streaming
         }
 
         internal void Register(DistanceSeasonIntegrationTests.DistanceWorld world) => _worlds.Add(world);
+
+        /// <summary>同じテストの中で別の木を組む前に、今の木と Director を破棄する。</summary>
+        internal void DisposeCurrentDirector()
+        {
+            TearDownWorlds();
+            Director?.Dispose();
+        }
     }
 }

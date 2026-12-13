@@ -298,8 +298,21 @@ namespace OneStarMaker.Tests.SceneSystem
             return result;
         }
 
+        // 保留は組ごとに持つ（同じ名前の次の個体の保留と混ざらないため）。管理集合を reflection で読み、各組の保留はテスト用の accessor で読む。
         private static string[] ReadPendingUnloads(SceneDirector director)
-            => ((IEnumerable<string>)GetPrivateField(director, "_pendingUnloads")).ToArray();
+        {
+            var scenes = (IDictionary)GetPrivateField(director, "_currentScenes");
+            var result = new List<string>();
+            foreach (string id in scenes.Keys)
+            {
+                if (director.HasPendingUnload(id))
+                {
+                    result.Add(id);
+                }
+            }
+
+            return result.ToArray();
+        }
 
         private static (string From, string To)[] ReadHistory(SceneDirector director)
         {

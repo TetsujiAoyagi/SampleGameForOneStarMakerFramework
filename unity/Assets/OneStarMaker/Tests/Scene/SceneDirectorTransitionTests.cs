@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -296,6 +297,79 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.AreEqual(1, Director.SceneHistoryCount);
         });
 
+        /// <summary>
+        /// Add が起動した表示ありの遷移計画の Show の間に、計画を出した Planner が同じ名前の別の個体へ交代する。
+        /// 遷移先を作らず、履歴を変えず、表示を閉じ、後発の個体は生き続け、元の Add の対象は元の個体のまま。
+        /// 別の木では Show の間に Director を解体し、履歴と遷移先を作らない。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator PlanDisplayWait_DoesNotSwitchReplacement()
+            => UniTask.ToCoroutine(async () =>
+        {
+            foreach (var dispose in new[] { false, true })
+            {
+                var planner = SceneTestHelper.CreateSceneResource("Planner");
+                var next = SceneTestHelper.CreateSceneResource("Next");
+                CreatedSOs.Add(planner);
+                CreatedSOs.Add(next);
+                Map = SceneTestHelper.CreateSceneResourceMap(planner, next);
+                CreatedSOs.Add(Map);
+                var factory = new FirstPlanSceneFactory();
+                var display = new FakeLoadingDisplay();
+                var showGate = new UniTaskCompletionSource();
+                display.ShowGate = showGate;
+                Director = new TestableSceneDirector(factory, UICommon, Map, AssetManagement, display);
+                var operations = (ISceneOperations)Director;
+
+                var origin = operations.BeginAdd("Planner");
+                for (var frame = 0; frame < 120 && display.ShowCallCount == 0; frame++)
+                {
+                    await UniTask.Yield(PlayerLoopTiming.Update);
+                }
+
+                Assert.That(display.ShowCallCount, Is.EqualTo(1), "AC8: plan display shown");
+                var originLifetime = Director.GetCurrentLifetime("Planner");
+                display.ShowGate = null;
+
+                if (dispose)
+                {
+                    Director.Dispose();
+                    showGate.TrySetResult();
+                    Exception? failure = null;
+                    try
+                    {
+                        await origin.Request;
+                    }
+                    catch (Exception ex)
+                    {
+                        failure = ex;
+                    }
+
+                    Assert.That(failure, Is.InstanceOf<ObjectDisposedException>(), "AC8: plan after disposal");
+                    Assert.That(factory.Created("Next"), Is.EqualTo(0), "AC8: no destination after disposal");
+                    Assert.That(Director.SceneHistoryCount, Is.EqualTo(0), "AC8: no history after disposal");
+                    continue;
+                }
+
+                await operations.BeginUnload("Planner").Request;
+                var replacement = operations.BeginAdd("Planner");
+                await replacement.Request;
+                var replacementLifetime = await replacement.Target;
+                Assert.That(replacementLifetime, Is.Not.Null.And.Not.SameAs(originLifetime), "AC8: replaced while showing");
+
+                showGate.TrySetResult();
+                await origin.Request;
+                Assert.That(await origin.Target, Is.SameAs(originLifetime), "AC8: original Add keeps its target");
+                Assert.That(factory.Created("Next"), Is.EqualTo(0), "AC8: destination not created");
+                Assert.That(Director.SceneHistoryCount, Is.EqualTo(0), "AC8: history unchanged");
+                Assert.That(display.HideCallCount, Is.EqualTo(1), "AC8: display closed once");
+                Assert.That(display.IsShowing, Is.False, "AC8: display closed");
+                Assert.That(Director.IsSceneStable("Planner"), Is.True, "AC8: replacement alive");
+                Assert.That(Director.GetCurrentLifetime("Planner"), Is.SameAs(replacementLifetime), "AC8: replacement is current");
+                Director.Dispose();
+            }
+        });
+
         private (TestableSceneDirector Director, FakeLoadingDisplay LoadingDisplay) SetupSiblingScenes()
         {
             var sceneA = SceneTestHelper.CreateSceneResource("A", LoadType.OnDemand);
@@ -336,6 +410,44 @@ namespace OneStarMaker.Tests.SceneSystem
                 AssetManagement,
                 loadingDisplay);
             return (Director, loadingDisplay, candidate);
+        }
+
+        /// <summary>最初の Planner だけが表示ありの計画（次は Next）を返す。生成回数を名前ごとに数える。</summary>
+        private sealed class FirstPlanSceneFactory : ISceneFactory
+        {
+            private readonly Dictionary<string, int> _created = new(StringComparer.Ordinal);
+
+            public int Created(string identity) => _created.TryGetValue(identity, out var count) ? count : 0;
+
+            public SceneBase? CreateSceneClass(
+                SceneResource sceneResource,
+                ISceneQuery sceneQuery,
+                ISceneController sceneController)
+            {
+                var identity = sceneResource.Identity;
+                _created.TryGetValue(identity, out var count);
+                _created[identity] = count + 1;
+                if (identity == "Planner" && count == 0)
+                {
+                    return new DisplayPlanSceneBase(sceneResource, sceneQuery, sceneController);
+                }
+
+                return new TestSceneBase(sceneResource, sceneQuery, sceneController);
+            }
+        }
+
+        private sealed class DisplayPlanSceneBase : SceneBase
+        {
+            public DisplayPlanSceneBase(
+                SceneResource sceneResource,
+                ISceneQuery sceneQuery,
+                ISceneController sceneController)
+                : base(sceneResource, sceneQuery, sceneController)
+            {
+            }
+
+            public override SceneTransitionPlan CreateTransitionPlan()
+                => new() { NextSceneId = "Next", LoadingDisplay = LoadingDisplayType.BlackScreen };
         }
 
         private sealed class PlanSceneFactory : ISceneFactory

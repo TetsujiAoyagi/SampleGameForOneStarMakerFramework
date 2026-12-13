@@ -170,6 +170,27 @@ namespace SampleGame.InGame.Streaming
             return false;
         }
 
+        /// <summary>テスト用: 未完了の操作数（旧枝の残件）。</summary>
+        internal int IncompleteCount => IncompleteCountExcluding(null);
+
+        /// <summary>テスト用: 指定の名前を除いた未完了の操作数。次の枝の最初の Add の直前に、その Add 自身を旧枝の残件に混ぜないために使う。</summary>
+        internal int IncompleteCountExcluding(string? identity)
+        {
+            var count = 0;
+            foreach (var pair in _ops)
+            {
+                if (!pair.Value.IsCompleted && !string.Equals(pair.Value.Identity, identity, StringComparison.Ordinal))
+                {
+                    count++;
+                }
+            }
+
+            return count;
+        }
+
+        /// <summary>テスト用: 履歴を含む操作の総数。往復の前後で積み上がらないことを見る。</summary>
+        internal int TotalCount => _ops.Count;
+
         internal bool IsComplete(int opId)
             => _ops.TryGetValue(opId, out var op) && op.IsCompleted;
 

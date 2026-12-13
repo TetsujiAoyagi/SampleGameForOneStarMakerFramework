@@ -1,5 +1,7 @@
 #nullable enable
 
+using System.Collections.Generic;
+
 namespace OneStarMaker.Runtime.SceneSystem
 {
     // ─── DebugSnapshot ───
@@ -32,8 +34,17 @@ namespace OneStarMaker.Runtime.SceneSystem
                 scenes[i++] = new SceneDirectorDebugSnapshot.SceneEntry(kvp.Key, kvp.Value.SceneBase.Lifecycle.State);
             }
 
-            var pendingUnloads = new string[_pendingUnloads.Count];
-            _pendingUnloads.CopyTo(pendingUnloads);
+            // 保留は組ごとに持つ（同じ名前の次の個体の保留と混ざらないため）。写しは名前で出す。
+            var pendingList = new List<string>();
+            foreach (var kvp in _currentScenes)
+            {
+                if (kvp.Value.PendingUnload)
+                {
+                    pendingList.Add(kvp.Key);
+                }
+            }
+
+            var pendingUnloads = pendingList.ToArray();
 
             // Stack の列挙は新しい順（top から）。
             var history = new SceneDirectorDebugSnapshot.HistoryEntry[_sceneHistory.Count];

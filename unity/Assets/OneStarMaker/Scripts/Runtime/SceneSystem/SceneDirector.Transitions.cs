@@ -47,7 +47,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             IReadOnlyDictionary<string, string>? telemetryTags = null)
         {
             await SwitchSceneCore(fromSceneIdentify, toSceneIdentify, ct, context, loadingDisplay,
-                recordHistory: true, telemetryTags: telemetryTags);
+                recordHistory: true, telemetryTags: telemetryTags, expectedFrom: null);
         }
 
         /// <summary>
@@ -86,7 +86,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 context,
                 loadingDisplay,
                 recordHistory: false,
-                telemetryTags: telemetryTags);
+                telemetryTags: telemetryTags,
+                expectedFrom: null);
 
             // PoNR 通過 + 遷移成功後にのみ Pop
             _sceneHistory.Pop();
@@ -102,6 +103,8 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>
         /// SwitchScene / GoBack 共通のコア実装。
+        /// expectedFrom は Add が起動した遷移計画の元の組。表示から戻った時にその組が消失・交代していれば、
+        /// 履歴・後発の個体・遷移先を変えずに終える（旧要求は正常復帰し、表示は一度だけ閉じる）。
         /// </summary>
         private async UniTask SwitchSceneCore(
             string? fromSceneIdentify,
@@ -110,8 +113,11 @@ namespace OneStarMaker.Runtime.SceneSystem
             SceneContext? context,
             LoadingDisplayType loadingDisplay,
             bool recordHistory,
-            IReadOnlyDictionary<string, string>? telemetryTags = null)
+            IReadOnlyDictionary<string, string>? telemetryTags,
+            ScenePair? expectedFrom)
         {
+            ThrowIfClosed();
+
             // 距離政策候補ガード（R-3）: OnDemand の候補は AddScene / UnloadScene 専用。
             // 履歴・TransitionPlan を汚染しないよう、span 開始・Show・履歴記録より前に失敗させる。
             ThrowIfStreamByDistanceCandidate(fromSceneIdentify);
@@ -136,28 +142,38 @@ namespace OneStarMaker.Runtime.SceneSystem
             // ★ ポイント・オブ・ノーリターン ★
             // Show 完了後はコミット。以降は CancellationToken.None で実行する。
 
-            // 履歴記録（PoNR 通過後に記録するため、キャンセル時の巻き戻しが不要）
-            if (recordHistory && fromSceneIdentify != null)
-            {
-                if (_sceneHistory.Count >= MaxSceneHistoryCount)
-                {
-                    // 最古のエントリ（スタック底）を破棄して空きを作る
-                    var items = _sceneHistory.ToArray(); // top-first order
-                    _sceneHistory.Clear();
-                    for (var i = items.Length - 2; i >= 0; i--)
-                    {
-                        _sceneHistory.Push(items[i]);
-                    }
-                }
-                _sceneHistory.Push(new SceneHistoryEntry(fromSceneIdentify, toSceneIdentify));
-            }
-
             try
             {
-                // 旧シーンのアンロード（メモリ解放を先行）
+                // 解体後は履歴を書かず、後続のロードもしない（表示は finally で閉じる）。
+                ThrowIfClosed();
+
+                // Add 由来の計画: 表示の間に元の組が消えた・交代したら、この計画は終わったものとして何も変えない。
+                if (expectedFrom != null && (!IsCurrent(expectedFrom) || IsLeaving(expectedFrom)))
+                {
+                    success = true;
+                    return;
+                }
+
+                // 履歴記録（PoNR 通過後に記録するため、キャンセル時の巻き戻しが不要）
+                if (recordHistory && fromSceneIdentify != null)
+                {
+                    if (_sceneHistory.Count >= MaxSceneHistoryCount)
+                    {
+                        // 最古のエントリ（スタック底）を破棄して空きを作る
+                        var items = _sceneHistory.ToArray(); // top-first order
+                        _sceneHistory.Clear();
+                        for (var i = items.Length - 2; i >= 0; i--)
+                        {
+                            _sceneHistory.Push(items[i]);
+                        }
+                    }
+                    _sceneHistory.Push(new SceneHistoryEntry(fromSceneIdentify, toSceneIdentify));
+                }
+
+                // 旧シーンのアンロード（メモリ解放を先行）。元の組が分かっている時はその組だけを相手にする。
                 if (fromSceneIdentify != null)
                 {
-                    await UnloadScene(fromSceneIdentify);
+                    await UnloadSceneRequest(fromSceneIdentify, LoadingDisplayType.None, TelemetryLevel.Summary, expectedFrom, target: null);
                 }
 
                 // 新シーンのロード（非キャンセル）
@@ -234,22 +250,30 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// SceneTransitionPlan を解釈し、安全な順序で実行する。
         /// Stable 到達後に呼ばれることを前提とする。
         /// </summary>
-        private async UniTask ExecuteTransitionPlan(string currentSceneIdentify, SceneTransitionPlan plan)
+        /// <remarks>
+        /// 計画を発行した元の組を渡す。表示の待ちの間に同じ名前の別の個体へ交代しても、その個体・遷移先・履歴を変えない。
+        /// 距離候補を拒否する R-3 と、通常の SwitchScene / GoBack の契約は変えない。
+        /// </remarks>
+        private async UniTask ExecuteTransitionPlan(ScenePair origin, SceneTransitionPlan plan)
         {
+            var currentSceneIdentify = origin.Identity;
             if (plan.NextSceneId != null)
             {
                 // 兄弟切り替え: 現在のシーンをアンロードし、次のシーンをロード
-                await SwitchScene(
+                await SwitchSceneCore(
                     currentSceneIdentify,
                     plan.NextSceneId,
                     CancellationToken.None,
                     plan.Context,
-                    plan.LoadingDisplay);
+                    plan.LoadingDisplay,
+                    recordHistory: true,
+                    telemetryTags: null,
+                    expectedFrom: origin);
             }
             else
             {
                 // Unload のみ
-                await UnloadScene(currentSceneIdentify, plan.LoadingDisplay);
+                await UnloadSceneRequest(currentSceneIdentify, plan.LoadingDisplay, TelemetryLevel.Summary, origin, target: null);
             }
         }
     }
