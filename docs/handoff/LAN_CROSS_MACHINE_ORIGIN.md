@@ -5,10 +5,10 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（発見 C が阻害の指摘 1 件（DC-1）で B へ戻した。§7）
+- status: `C`（B の 2 巡目で DC-1 を直した。次は発見 C が修正差分を読む。§6・§7）
 - branch: `claude/s4-3b-2-lan-fetch`
 - implementation base commit: `6471f103`（develop。A1 を始めた時点）
-- implementation head commit: `aa422ec3`
+- implementation head commit: この票を含む commit
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: owner、2026-12-13、revision 1（この記録を含む commit。SHA は tree の外で渡す）。根拠は owner の言葉「君の方でもphaseCでちゃんと検証出来るかを改めてチェックして」「それ終わったら凍結しようか」（開発用の PC の session が中継した）と、その session の Phase C の検証可能性の点検（F1〜F5）を統合したこと。F3 の port の規則と F4 の電源の設定は owner の作業として残し、凍結を止めない。次担当は Phase B。
 - risk: `normal`（理由は §2.4 の D-6）
 - owner: TetsujiAoyagi
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で証拠の監査を省く予定。§5）
-- 引継ぎ票: 次は B（発見 C からの差し戻し、2 巡目）。§7 の DC-1 だけを直す（`U2` の故障の注入。変える file は模擬の server・その offline test・driver の `U2` の経路に限り、製品の code と他の case の経路に触れない。§7 の決定記録 DR-C1）。読む範囲は既定（§0〜§5 と、差し戻しなので §6〜§8）。動作確認は全 case をやり直さない: 修正の後、発見 C が修正差分だけを読み、判定 C が `U2` だけを取り直す（X の `-Only PublishUnits,Serve` と Y の `-Only U2`。§7 の DR-C1）。必要な権限: なし（offline の test だけ。Unity も実機も B では使わない）。停止規則: 既定（B↔発見 C の巡は、この差し戻しで 2 巡を使った。上限は 4）。直し方が AC5d の判定の条件を変えるなら、B で直さず A へ戻す。引き渡さないもの: なし。
+- 引継ぎ票: 次は発見 C（2 巡目の修正差分の確認）。読む範囲: §0、§2.3 の AC5d、§5.3 の `U2`、§6 の「発見 C からの差し戻し（B 適応、2 巡目）」、§7。修正差分（`aa422ec3` からこの票を含む commit まで。`docs/` を除くと `tools/s43b-lan-server.ps1`・`tools/s43b-lan-server.Tests.ps1`・`tools/s43b2-lan-cross-machine.ps1` の 3 file）だけを読み、DC-1 が閉じたか、AC5d の判定の条件を変えていないか（§6 の読み替えの決定記録）、他の case の経路に届いていないかを見る。届く変更が在れば、§7 の DR-C1 の再利用の範囲を判定 C が狭める。阻害が無ければ同じ session が判定 C へ進む（§7 の DR-C1 の範囲: `U2` だけの実機の run、限定 run、patch P1〜P7 の run）。`U2` の取り直しの起動は §6 の「判定 C の `U2` の取り直しの使い方」に従う（X は `-Only PublishWhole,PublishUnits,Serve`。§7 の DR-C1 の `-Only PublishUnits,Serve` は whole の root が無くて止まる）。必要な権限: 発見 C は無し。判定 C は §5.4 と同じ（X と Y の Unity、Y の担当の session、X の Artifact Storage の通常操作）。停止規則: 既定（B↔発見 C は 2 巡を使った。上限は 4）。引き渡さないもの: なし。
 
 ## 1. 目的と対象外
 
@@ -382,6 +382,12 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
   - **`Send` の写し:** run root の `scenario-run.lease` は基盤が run の間ずっと排他で開いていて、run root を丸ごと写す `Copy-Item` が失敗した。lease を除いて写す。
   - **`-Only` の渡し方（使い方の事実。code は変えていない）:** `pwsh -File ... -Only A,B` は `A,B` を 1 つの文字列として渡し、driver が「case の列に無い名前」で止まる。複数の case は `pwsh -Command "& tools/s43b2-lan-cross-machine.ps1 ... -Only A,B"` か、開いた pwsh の中の呼び出しで渡す。
   - 直した後の確認（X の上の切り分け。同じ RunId の `-Only W1m,Send`）: `W1m` の `playerReady.line` に `PlayerScene.cs` 176 行の行が入り、`Send` は zip（3,325,134 bytes）の PUT の応答の SHA-256 と bytes が driver の値と一致した。offline: `ScenarioDriver.Tests.ps1` 20 / 0、`s43b-lan-server.Tests.ps1` 14 / 0、`contract-audit` 違反なし、`docs-audit` exit 0。
+- 発見 C からの差し戻し（B 適応、2 巡目。§7 の DC-1 だけ。2026-12-13、実装・動作確認とは別の session。変えた file は `tools/s43b-lan-server.ps1`・`tools/s43b-lan-server.Tests.ps1`・`tools/s43b2-lan-cross-machine.ps1` の `U2` の経路だけで、製品・基盤・他の case の経路は変えていない）:
+  - **模擬の server の規則 `times`:** 規則に省略できる `times`（整数）を足した。その規則を server の寿命の中で最初の `times` 回の当たりにだけ使い、使い切ったら当たらない物として次の規則へ進む。数は site の接頭辞と規則の番号ごと（`SitesFile` の無い形では規則の番号ごと）。`times` の無い規則は今のまま常に当たる。offline test を 1 件足した（同じ site の 1 回目は 503、2・3 回目は次の規則で 200 と全 bytes、別の site は自分の数を持つ、記録の `rule` は 0 → 1）。
+  - **driver の `U2`:** `U2` の接頭辞の規則の先頭に、先読みが最初に取る単位（索引の順で起動の組の外の最初の単位。`T1p` と同じ選び方の `InGameScene`）の最大の content の file を `status` 503・`times` 1 で返す規則を置いた。遅い転送の規則はその後ろに残した（1 回を使い切った後の取得は遅い転送で返る）。ready の `choices.prefetchFailOnce` に単位・path・status・times を書く。Play の手順は、`U2` でも先読みの行（`state=Failed` か 2 行）を待ってから「スタート」を送る形にし（他の単位の case と同じ順）、`U2` だけ季節に入る待ちを 30 分にした（`-EnterBeforePrefetch` を `-SlowSeason` に替えた。「先読みの終わりを待たずに送る」分岐は置き換えたので消した）。
+  - **AC5d の case の読み替え（決定記録。判定の条件は変えない）:** AC5d の「模擬の server が単位の file を遅い転送で返す接頭辞」は、「先読みが最初に取る単位の content の file を 1 回だけ失敗させ、その後は遅い転送で返す接頭辞」と読む。§5.3 の `U2` の「先読みの終わりを待たずに季節に入る要求を送る」は、「先読みの失敗の行を待ってから季節に入る要求を送る」と読む。AC5d の末尾の「遅い転送の速さを直して取り直す」は、この製品では効かない（§7 の DC-1 のとおり、先読みは 1 単位ずつ走り、要求は走っている先読みに合流せずその終わりを待つ）ので、「故障の注入を直して取り直す」と読む。理由: DC-1。期待する順は、(1) 先読みが `InGameScene` を取りに行き 503 で `Failed`（以後の先読みは始まらない。`ContentUnitSupply.cs` 536 行）、(2) 「スタート」の要求の組が `InGameScene` を取り直して `deliveredBytes` > 0・`alreadyInstalled` でない、(3) `Season_Spring` も要求の組が取る。AC5d の組の条件（`Request`・成功・`deliveredBytes` > 0・`Prefetch` が先に取得していない単位・X の GET の対応・季節の Scene の load）は変えていない。Unity も実機も使っていないので、この順が実機で起きるかは判定 C の `U2` の run で初めて分かる。
+  - **判定 C の `U2` の取り直しの使い方（code は変えていない。この session が X で確かめた事実）:** X の `opcheck-1213b` の外部 root（`D:\ovr\s43b2x` の下）は `Cleanup` が消していて空だった。基盤は同じ RunId の run を続ける時に印の commit が今回の commit と同じことを求めるので、新しい head では新しい RunId になる。driver の `Serve` は whole と units の両方の root から server の計画を作る（`Get-ServePlan` が whole の head を読む）ので、§7 の DR-C1 の「X の `-Only PublishUnits,Serve`」は whole の root が無くて止まる。X は `-Only PublishWhole,PublishUnits,Serve` で起こす（whole の publish が加わる。終了 stall の扱いは §6 の動作確認の欄のとおり）。Y の `-Only U2` は stop の口を叩かない（`-Stop` は `-Only` の無い時だけ）ので、X の `Serve` は `-ServeHours` の上限まで待つ。Y の証拠の送信（`Send`）の後に、判定 C の実行担当が `/.scenario/<RunId>/stop` を叩いて X を終わらせる。X の `Cleanup` は別の呼び出しで行う。
+  - 実行した test（T0）: `pwsh tools/s43b-lan-server.Tests.ps1` 15 executed / 0 failed を 2 回（その前の 1 回目は 15 / 1 で、`evidence PUT … rejects duplicates …` の重複の名前の 409 の assert が 1 回だけ落ちた。今回の差分が触らない証拠の PUT の経路で、その test だけを変更前と変更後の server で 2 回ずつ流して全て通り、全件の 2 回も通ったので、偶発の失敗として記録し直していない）。`tools/Harness/tests/ScenarioDriver.Tests.ps1` 20 / 0、`contract-audit` 違反なし、`docs-audit` は検査 1・2 に違反なし（警告は HANDOFF の §7・§8 の欄の検査 3 の既存の形だけ）。Unity・実機は使っていない（§0 の票のとおり）。
 - 未実行: 誤った実装の patch P1〜P7 の run（判定 C）、実機の判定の run（判定 C）、全回帰ゲート。
 
 ### 動作確認（Phase B の後）

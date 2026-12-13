@@ -9,8 +9,11 @@
 
     fault は StateDirectory/program.json を request ごとに読んで決める（SitesFile の無い時）:
       {"rules":[{"path":<相対 path の完全一致か接頭辞>,"stallBeforeHeaders":<bool>,"stallAfterBytes":<整数か null>,
-                 "closeAfterBytes":<整数か null>,"status":<整数か null>,"flipByteAt":<整数か null>,"bytesPerSecond":<整数か null>}]}
-    最初に当たった規則を使う。bytesPerSecond は body の送りの速さの上限（遅い転送）。止まりは StateDirectory/release が現れるか、
+                 "closeAfterBytes":<整数か null>,"status":<整数か null>,"flipByteAt":<整数か null>,"bytesPerSecond":<整数か null>,
+                 "times":<整数か null>}]}
+    最初に当たった規則を使う。bytesPerSecond は body の送りの速さの上限（遅い転送）。times は、その規則を server の寿命の中で
+    最初の times 回の当たりにだけ使う数で、使い切った規則は当たらない物として次の規則へ進む（数は site と規則の番号ごと。
+    program.json は request ごとに読み直すが、数は規則の番号で持ち続ける）。取得の 1 回目だけを失敗させ、取り直しを通す故障に使う。止まりは StateDirectory/release が現れるか、
     client が接続を切る（読みが 0 を返す・reset）と終わる。止まっている間 server からは閉じない。StateDirectory/stop が現れると
     新しい接続を受けずに止まっている応答を閉じて終わる（終了コード 0）。時間では待たず、control の file の変化と socket を待つ
     （MaxLifetimeSeconds は安全のための上限）。
@@ -91,6 +94,8 @@ public sealed class S43bLanServer
     private readonly long _maxEvidenceBytes;
     private readonly List<Site> _sites;
     private readonly object _logGate = new object();
+    // times を持つ規則の当たった数（key は site の prefix と規則の番号）。
+    private readonly Dictionary<string, long> _ruleHits = new Dictionary<string, long>(StringComparer.Ordinal);
     private readonly CancellationTokenSource _stopping = new CancellationTokenSource();
     private readonly List<Task> _connections = new List<Task>();
     private TcpListener _listener;
@@ -195,17 +200,17 @@ public sealed class S43bLanServer
         if (!File.Exists(path)) return new Rule();
         using var document = JsonDocument.Parse(File.ReadAllText(path));
         if (!document.RootElement.TryGetProperty("rules", out var rules)) return new Rule();
-        return Match(rules, relative);
+        return Match("", rules, relative);
     }
 
-    private static Rule Match(JsonElement rules, string relative)
+    private Rule Match(string site, JsonElement rules, string relative)
     {
         if (rules.ValueKind != JsonValueKind.Array) return new Rule();
         var index = 0;
         foreach (var rule in rules.EnumerateArray())
         {
             var prefix = rule.TryGetProperty("path", out var p) ? p.GetString() ?? "" : "";
-            if (relative == prefix || (prefix.Length > 0 && relative.StartsWith(prefix, StringComparison.Ordinal)))
+            if ((relative == prefix || (prefix.Length > 0 && relative.StartsWith(prefix, StringComparison.Ordinal))) && Take(site, index, Long(rule, "times")))
             {
                 return new Rule
                 {
@@ -221,6 +226,20 @@ public sealed class S43bLanServer
             index++;
         }
         return new Rule();
+    }
+
+    // times の無い規則は常に当たる。在れば、数えて times 回までだけ当たる（数えるのは当たった時だけ）。
+    private bool Take(string site, int index, long? times)
+    {
+        if (!times.HasValue) return true;
+        var key = site + "/" + index;
+        lock (_ruleHits)
+        {
+            _ruleHits.TryGetValue(key, out var hits);
+            if (hits >= times.Value) return false;
+            _ruleHits[key] = hits + 1;
+            return true;
+        }
     }
 
     private static long? Long(JsonElement rule, string name) =>
@@ -267,7 +286,7 @@ public sealed class S43bLanServer
                     conn.Site = site.Prefix;
                     root = site.Root;
                     inner = relative.Substring(slash + 1);
-                    rule = Match(site.Rules, inner);
+                    rule = Match(site.Prefix, site.Rules, inner);
                 }
                 else
                 {

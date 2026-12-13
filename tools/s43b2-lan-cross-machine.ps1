@@ -48,7 +48,8 @@
 .PARAMETER ServeHours
     Serve: stop を待つ上限（時間。既定 3）。
 .PARAMETER SlowBytesPerSecond
-    Serve: U2 の遅い転送の速さ（先読みの単位の content の file の送りの上限）。
+    Serve: U2 の遅い転送の速さ（起動の組の外の単位の content の file の送りの上限）。U2 の故障の主は遅い転送ではなく、
+    先読みが最初に取る単位の content の file を 1 回だけ 503 で返す規則（Get-ServePlan）。遅い転送は要求の組の取得を長くするだけ。
 .PARAMETER ServeHost
     Fetch: X の address（URL はこの値と port と接頭辞から組み立て、X が申告する address を使わない）。
 .PARAMETER UnityRoot
@@ -112,7 +113,7 @@ $stallBytes = 65536
 $titleTimeoutMs = 600000
 $stepTimeoutMs = 120000
 $prefetchTimeoutMs = 180000
-# U2 の季節に入る待ち（遅い転送の下で要求の組が単位を取るので長く取る）。
+# U2 の季節に入る待ち（先読みが止まった後、遅い転送の下で要求の組が単位を取るので長く取る）。
 $slowSeasonTimeoutMs = 1800000
 
 # ─── 証拠 ───
@@ -246,8 +247,15 @@ function Get-ServePlan([psobject]$Context) {
         bootstrapFlip=[ordered]@{ unit="$($index.bootstrapUnit)"; path=$bootFile.Path; at=[long]($bootFile.Size / 2) }
         prefetchFlip=[ordered]@{ unit="$($others[0].name)"; path=$prefetchFile.Path; at=[long]($prefetchFile.Size / 2) }
         slow=[ordered]@{ bytesPerSecond=$script:SlowBytesPerSecond; units=@($others | ForEach-Object { "$($_.name)" }) }
+        prefetchFailOnce=[ordered]@{ unit="$($others[0].name)"; path=$prefetchFile.Path; status=503; times=1 }
     }
-    $slowRules = @($others | ForEach-Object { @{ path="$($_.identity)/content/"; bytesPerSecond=$script:SlowBytesPerSecond } })
+    # U2（AC5d）: 先読みの仕事は索引の順に 1 単位ずつ走り、要求は走っている先読みに合流せずその終わりを待つ。先読みが単位を
+    # 取り終えると、後の要求は install 済みで終わり、要求の組が LAN から取る形が速さに依らず起きない（発見 C の DC-1）。
+    # そこで先読みが最初に取る単位の content の file を最初の 1 回だけ 503 で返して先読みの仕事を失敗させる（製品は先読みの失敗の後に
+    # 以後の先読みを始めない）。続く要求の組は同じ file を取り直して成功し、残りの単位も要求の組が取る。規則は順に当てるので、
+    # 1 回を使い切った後は遅い転送の規則に落ちる。
+    $failOnce = @{ path=$choices.prefetchFailOnce.path; status=$choices.prefetchFailOnce.status; times=$choices.prefetchFailOnce.times }
+    $slowRules = @(@($failOnce) + @($others | ForEach-Object { @{ path="$($_.identity)/content/"; bytesPerSecond=$script:SlowBytesPerSecond } }))
     $sites = @(
         @{ prefix='W1m'; root=$whole; rules=@() }
         @{ prefix='L1'; root=$whole; rules=@() }
@@ -685,7 +693,7 @@ function Invoke-FailedPlay([psobject]$Context, [psobject]$Session, [string]$Name
     return $play
 }
 
-function Invoke-UnitPlay([psobject]$Context, [psobject]$Session, [string]$Name, [switch]$EnterBeforePrefetch) {
+function Invoke-UnitPlay([psobject]$Context, [psobject]$Session, [string]$Name, [switch]$SlowSeason) {
     # 単位の revision の Play ボタン: 起動の key、Title、先読み、季節に入る（E3・AC5・AC5d）。
     [void](Send-ScenarioEditor $Context $Session -Code 'UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single); return "empty";')
     $play = Enter-Play $Context $Session $Name
@@ -700,22 +708,17 @@ function Invoke-UnitPlay([psobject]$Context, [psobject]$Session, [string]$Name, 
             return $lines.Count -ge 2 -or @($lines | Where-Object { "$($_.firstLine)" -match '\bstate=Failed\b' }).Count -gt 0
         } $script:prefetchTimeoutMs
     }
-    if (-not $EnterBeforePrefetch) {
-        $prefetch = & $waitPrefetch
-        $play.prefetchWait = [ordered]@{ timedOut=$prefetch.timedOut; reason=$prefetch.reason; utc=$prefetch.utc }
-        $play.installedAfterPrefetch = Read-Probe $Context $Session 'ReadInstalledUnits()'
-    }
+    # U2 でも先読みの行（U2 では失敗の行）を待ってから「スタート」を送り、要求が先読みの失敗の後に来る順を driver が決める。
+    $prefetch = & $waitPrefetch
+    $play.prefetchWait = [ordered]@{ timedOut=$prefetch.timedOut; reason=$prefetch.reason; utc=$prefetch.utc }
+    $play.installedAfterPrefetch = Read-Probe $Context $Session 'ReadInstalledUnits()'
     $ready = Wait-Probe $Context $Session 'ReadTitleStart()' { param($j) $j.titleStable -and $j.startButtonFound } $script:stepTimeoutMs
     $play.titleStartReady = $ready
     if (-not $ready.timedOut) {
         $sent = Send-ScenarioEditor $Context $Session -Code (Get-ProbeCode 'SendTitleStart()')
         $play.titleStart = [ordered]@{ answered=[bool]$sent.Answered; value="$($sent.Value)"; utc=[DateTime]::UtcNow.ToString('o') }
-        $limit = if ($EnterBeforePrefetch) { $script:slowSeasonTimeoutMs } else { $script:stepTimeoutMs }
+        $limit = if ($SlowSeason) { $script:slowSeasonTimeoutMs } else { $script:stepTimeoutMs }
         $play.scenes = @(foreach ($scene in $script:seasonScenes) { Wait-Probe $Context $Session "ReadScene(`"$scene`")" { param($j) $j.stable } $limit })
-    }
-    if ($EnterBeforePrefetch) {
-        $prefetch = & $waitPrefetch
-        $play.prefetchWait = [ordered]@{ timedOut=$prefetch.timedOut; reason=$prefetch.reason; utc=$prefetch.utc }
     }
     $play.installed = Read-Probe $Context $Session 'ReadInstalledUnits()'
     Close-Play $Context $Session $play $Name
@@ -751,7 +754,7 @@ function Invoke-FetchCase([psobject]$Context, [string]$Route, [scriptblock]$Step
 # case ごとの違い（取得元の種類と接頭辞）は case の名前で引く。
 $caseConfig = @{
     W1=@{ kind='python' }; W1m=@{ kind='mock'; prefix='W1m' }; L1=@{ kind='local' }
-    U1=@{ kind='python' }; U1m=@{ kind='mock'; prefix='U1m' }; U2=@{ kind='mock'; prefix='U2'; enterBeforePrefetch=$true }
+    U1=@{ kind='python' }; U1m=@{ kind='mock'; prefix='U1m' }; U2=@{ kind='mock'; prefix='U2'; slowSeason=$true }
     T1=@{ kind='mock'; prefix='T1' }; T1u=@{ kind='mock'; prefix='T1u'; failedPlay=$true }; T1p=@{ kind='mock'; prefix='T1p' }; T2=@{ kind='mock'; prefix='T2' }
 }
 
@@ -807,7 +810,7 @@ $unitCase = {
         Save-Cache $context $cacheRoot 'before'
         # T1u は起動の組の改ざんで入口の取得が失敗する。Play が組を欠いて起動しないことを record と log で残す（AC7u）。
         $summary.play = if ($config['failedPlay']) { Invoke-FailedPlay $context $session $context.Case }
-            else { Invoke-UnitPlay $context $session $context.Case -EnterBeforePrefetch:([bool]$config['enterBeforePrefetch']) }
+            else { Invoke-UnitPlay $context $session $context.Case -SlowSeason:([bool]$config['slowSeason']) }
         Save-Cache $context $cacheRoot 'after-play'
     }
 }

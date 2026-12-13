@@ -294,6 +294,32 @@ try {
         } finally { Assert (Stop-Server $server) 'server did not stop' }
     }
 
+    Run 'times applies a rule only to its first matches per site, then falls through to the next rule' {
+        $units = Join-Path $tempRoot 'times/units'
+        [void](New-ServedRoot $units)
+        $sitesFile = Join-Path $tempRoot 'times/sites.json'
+        $rules = @(@{ path = 'r1/content/'; status = 503; times = 1 }, @{ path = 'r1/content/'; bytesPerSecond = 1000000 })
+        [IO.File]::WriteAllText($sitesFile, (ConvertTo-Json -Depth 6 -InputObject @{ sites = @(
+            @{ prefix = 'U2'; root = $units; rules = $rules },
+            @{ prefix = 'U3'; root = $units; rules = $rules }) }))
+        $server = Start-Server 'times' -NoRoot -Extra @('-SitesFile', $sitesFile)
+        try {
+            $first = Send-Raw $server "GET /U2/r1/content/payload.bin HTTP/1.1`r`nHost: x`r`n`r`n"
+            Assert ($first.Status -eq 503) "first match: $($first.Status)"
+            foreach ($n in 1..2) {
+                $again = Open-Request $server 'U2/r1/content/payload.bin'
+                $body = Read-Body $again 200
+                $again.Client.Dispose()
+                Assert ($again.Status -eq 200 -and $body.Length -eq 200 -and $body[199] -eq $server.Content[199]) "match $($n + 1) after times ran out: $($again.Status) $($body.Length)"
+            }
+            $other = Send-Raw $server "GET /U3/r1/content/payload.bin HTTP/1.1`r`nHost: x`r`n`r`n"
+            Assert ($other.Status -eq 503) "another site counts on its own: $($other.Status)"
+            Wait-LogEvent $server 'completed' 4
+            $log = @(Read-Log $server | Where-Object { $_.site -ceq 'U2' })
+            Assert ((@($log | ForEach-Object { "$($_.status)/$($_.rule)" }) -join ',') -ceq '503/0,200/1,200/1') "U2 log: $(@($log | ForEach-Object { "$($_.status)/$($_.rule)" }) -join ',')"
+        } finally { Assert (Stop-Server $server) 'server did not stop' }
+    }
+
     foreach ($where in 'before headers', 'after bytes') {
         Run "a stall $where is not closed by the server and records client-closed only when the client disconnects" {
             $server = Start-Server "client-close-$($where -replace ' ', '-')"
