@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（発見 C は 2 巡目で収束。次は独立レビュー）
+- status: `C`（発見 C は 2 巡目で収束、独立レビューは PASS。次は判定 C）
 - task: `scene-operation-lifetime`
 - branch: `codex/scene-operation-lifetime`（base は `develop`）
 - implementation base commit: 7e674e6e9f209d0e224cce6855aa5c37b58d5ff7
@@ -17,8 +17,8 @@
 - Phase A snapshot の取得案内・状態: A → B・C・C′、確認済み。同一 PC のこの task の個別取得案内（Phase A revision 3）に固定した。ローカル固定済み（未昇格）。別セッションで取得・検証・閲覧済み。対象は改訂 commit の §1〜5 の計画本文。§1 のレビュー経緯と §5.1 以降の所見は含めない。
 - Phase B result snapshot の取得案内・状態: B → 発見 C・独立レビュー・判定 C、ローカル固定済み（未昇格）。同一 PC のこの task の個別取得案内（Phase B）に固定した。外部実装レビューと再レビューの P1 対応、追加テストの呼び名の整理、発見 C の差し戻しの修正の後の head で固定し直した（以前の head の案内は置き換え済み）。以前の head（`b815855f`）の案内は、発見 C の別セッションが取得し、manifest の全件の hash と、収録した変更集合が base..head の差分と一致することを確認済み（2026-12-13）。今の head（`db08ecbb`）の案内も、発見 C の別セッションが取得し、manifest の全件の hash、変更集合と base..head の差分、§6 の本文と記録 commit `03b28054` の §6 の一致を確認済み（2026-12-14）。対象は implementation base から head までの完全な変更集合、§6 の本文、T0・T1 の原記録。発見 C の所見は含めない。
 - evidence bundle の取得案内・状態: 判定 C → 証拠の監査・D、未生成。全回帰は監査から分ける。
-- C′ blind bundle の取得案内・状態: 進行担当 → 独立レビュー・証拠の監査。独立レビューの入力は同一 PC のこの task の個別取得案内（C′ blind）に固定し、今の head で固定し直した。ローカル固定済み（未昇格）、別セッションでの取得確認は未実施。対象は base..head から `docs/handoff/` を除いた変更集合、§6 の blind 版（外部の所見・発見 C の所見と、それらへの対応の記述を除いたもの）、T0・T1 と追加テストの効きの run、変更前の反例の原記録。固定後に所見の語を grep し、残りは無関係の語だけと確かめた。証拠の監査の blind 入力は未生成。PR と他担当の所見を渡さない。
-- 引継ぎ票: 次は独立レビュー。発見 C は 2 巡目で収束した（§7、残る阻害の指摘なし）。独立レビューは進行担当が起動し、C′ blind の取得案内から所定の blind 入力だけを読む（Phase B result snapshot は使わない）。発見 C の所見を渡さない。両方が収束したら別 session の判定 C が §5 の限定 run と patch の run を取る（§7 の「判定 C への読みの注意」を patch を書く前に読む）。
+- C′ blind bundle の取得案内・状態: 進行担当 → 独立レビュー・証拠の監査。独立レビューの入力は同一 PC のこの task の個別取得案内（C′ blind）に固定し、今の head で固定し直した。ローカル固定済み（未昇格）、別セッションでの取得確認は未実施。対象は base..head から `docs/handoff/` を除いた変更集合、§6 の blind 版（外部の所見・発見 C の所見と、それらへの対応の記述を除いたもの）、T0・T1 と追加テストの効きの run、変更前の反例の原記録。固定後に所見の語を grep し、残りは無関係の語だけと確かめた。独立レビューの進行担当が別セッションで取得し、manifest の全件 hash と、patch が base..head（`docs/handoff/` を除く）と一致することを確かめた。証拠の監査の blind 入力は未生成。PR と他担当の所見を渡さない。
+- 引継ぎ票: 次は判定 C。発見 C は 2 巡目で収束（§7）、独立レビューは 1 巡目で PASS（§8、阻害なし）。判定 C は別 session の実行担当と判断担当に分け、票を含む commit と §0 を照合し、Phase B result snapshot の取得案内から入力を取り、§5 の限定 run と patch の run を取る（§7 の「判定 C への読みの注意」を patch を書く前に読む）。起動前に全 checkout の Unity.exe を数え、居れば待つ。
 - 必要な環境と停止点: 専用 checkout、リポジトリの読み書き、同一 PC の取得案内、Unity 6000.6.9f1 とグラフィックス環境が必要。手動操作や外部資格情報は不要。Editor と Harness の規則に従い、B は限定確認と実装結果の固定・引渡しまで（完了）。発見 C と独立レビューは実装・判定と別 session で、Unity を走らせない。凍結条件を変える場合は A を新 revision で再開する。C・C′ と全回帰は別担当。独立レビュー・証拠の監査に他の所見を渡さない。
 
 ## 1. 目的と対象外
@@ -465,7 +465,15 @@ Windows、Unity 6000.6.9f1、Editor を閉じた専用 checkout で `pwsh tools/
 
 ## 8. Phase C′
 
-未実施
+### 独立レビュー（検証の前、1 巡目）
+
+- 判定: **PASS**（阻害の指摘なし）。対象は implementation head `db08ecbb1273202a04172958ef22e39d4bba6d37`（base `7e674e6`）。
+- 担当: OpenAI Codex CLI、`gpt-5.6-luna`（effort medium）、新しいセッション、read-only の静的レビュー。2026-12-14 に約 5 分。**独立性制約あり**: Phase A の A0・A1・A3 と同じ系列（Phase B・発見 C とは別の系列）。
+- 入力: C′ blind の取得案内から取得した bundle（加工なし）、Phase A snapshot（revision 3）、head の該当ソースの `git archive`（SceneSystem・Streaming・Bootstrap の Runtime、Scene と Streaming のテスト、SampleGame の InGameSession と Streaming テスト、AGENTS.md、Architecture 05・21 章。`docs/handoff/` は含まない）、規則の写し（phase-c-prime、flow、blocker の基準）、指示書。PR・発見 C と外部レビューの所見・HANDOFF 全文は渡していない。
+- 確認した事（担当の報告の要約）: 公開面は §4.1 と一致。Add の合流対象・Unload の対象・表示待ち後の照合は組の参照で行う。寿命の終了理由は通知前に固定。親の回収予約は個体単位で同名の後続へ漏れない。Dispose 後の再入・フック復帰・状態遷移・Factory 登録に閉鎖の検査がある。距離側は要求と個体を別に追跡し参照で重複を除く。変更した Unity 側の `.cs` に常時契約の違反（`#nullable enable`、record、Task.Delay、Thread.Sleep、Editor 依存、公開ログ抽象）なし。SceneState の 14 値と遷移の所有者は不変。
+- 見られなかった範囲・残存リスク: Unity の実行なし（静的）。判定 C の限定 run・patch の run、全回帰、証拠の監査は未実施。外部 backend、全プラットフォーム、資源解放が投げた後の回復は未確認。
+- 担当は VFX の既知の Inconclusive にも触れたが、今回の入力の外の事項で、この判定には使わない。
+- 証拠の監査: 未実施（判定 C の後）。
 
 ## 9. Phase D
 
