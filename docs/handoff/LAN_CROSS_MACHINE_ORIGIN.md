@@ -470,7 +470,17 @@ owner の指示（別の PC を使える機会が限られるので、今のう�
 
   P2・P6 で名指しの外の read・Dispose が投げる が赤なのは、その test も後で成功で終わる read なので、同じ誤りに当たるため（言明と矛盾しない）。名指しの test が赤にならない patch は無い。
 - 証拠の所在: X の worktree の `TestResults/judge-c/`（`limited/`、`patch-P1`〜`patch-P7/`、`patches/`。XML・log・`step.json`・見張りの summary）。evidence bundle と Artifact Storage への保存は、`U2` を取り直した後に判定 C の残りとまとめて行う。
-- 残り: DC-1 の修正の発見 C（修正差分だけ）、`U2` の取り直し（X の `-Only PublishUnits,Serve`、Y の `-Only U2`）、DR-C1 の動作確認の生の記録の照合（AC0〜AC3・AC5〜AC11・AC7 系・M1〜M4）、AC14・AC15。
+- **動作確認の生の記録の照合（DR-C1。`opcheck-1213b`、head `aa422ec3`）:** 判定 C の担当が照合 script（`judge-c/judge_opcheck.py`。期待は X の publish の結果 file と `mock-requests.jsonl` から導き、ready の値は使わない）で、Y の package（SHA-256 は 3 つの値で一致）と X の記録を読んだ。195 項目のうち不成立は AC5d の 1 件だけ（DC-1 のとおり、`Request` の組は 2 つとも `deliveredBytes=0`・`alreadyInstalled=1`。`U2` の取り直しで判定する）。
+  - AC0: 全 case で既定の root が無い、`originRoot` は `L1` だけ、ready の写しは全 case で同じ、X と Y の commit は `aa422ec3`、Y の `git status` の前後を記録、`manifest.json` と lock は X と同じで GDK の生成物は無い。Unity は Y が各 case の `6000.6.9f1`、X が batch の log の `6000.6.9f1 (8c45277fb9c5)`。`core.autocrlf` は Y・X とも `true`（X は system の gitconfig）。
+  - AC1・AC2・AC6: `W1`（python）・`W1m`（模擬）で `Acquired`、手元の試行は `NotFound`、LAN の試行は `Installed`、revision と digest は X の publish の結果 file と同じ。Title は `ContentDirectory`・`VerifiedDigest`、game の log に `Player ready`、record の Error・Exception 0。`U1`（python）で AC5 の X の記録以外が成り立つ。
+  - AC3: `O1` の base は LAN から取得、`overlayCheck=matched`、Title は `ContentOverlay`・`RecordedBaseMatch`（上書きの identity）、HpGauge は X の revision と digest・`ContentDirectory`・`VerifiedDigest`、token は固定 patch の `S42-AC1-UXML-TOKEN`。
+  - AC5（`U1m`）: 起動の key は模擬の server の `U1m` の URL、`unitOriginDirectory` は無い directory。先読み 2 単位 `Succeeded`、季節の 2 scene が stable、単位の記録の写し 4/4 が X の単位の記録と同じ SHA-256。X の記録に全単位の `transport.json` と content、revision の索引の GET。
+  - AC7・AC7t・AC7u: `T1` は `IntegrityFailure`、`T2` は `NotFound`・LAN の `Unreachable`・`TransportFailure: HTTP response body ended after 65536 of 576604 bytes`。どちらも取得の後と Play の後に `installed` に無く `staging` は空、Play は `Reject`（`NoVerifiedCandidate`）で Play の入口の取得が同じ状態で止まった。`T1u` は Play が `Reject`、`installed` は `common` だけ。`T1p` は先読みの `InGameScene` が `Failed`（`IntegrityFailure`）で install されない。
+  - AC8〜AC11: `F1`・`F2`・`F3`・`F4` の 10 回の全てで、(a) 止まっている間に Unity の `Established` が在り、(c) 結果＋10 秒以後の 12 sample で Unity の接続 0、(d) X の記録の `client-closed` が `stall-start` と同じ数（1・1・1・10）、(e) 結果＋10 秒で捨てた操作の started＝settled で、増え方は回ごとに 1、domain は全 sample で同じ。(b) は `F1` 31289 ms・`F4` 30134〜34089 ms（`headers timed out`、`Unavailable`）、`F2` は進捗の最後の増加から 35116 ms（`body idle timed out`、`Unreachable`）、`F3` は `Canceled`。
+  - M1〜M4: M1 は §6 の動作確認の欄の値（`W1`・`W1m`・`L1` の `entryMs`、先読みの `acquireMs`）をこの照合で同じ record から確かめた。M2 は `対象なし`（§6）。M3 は `F4` の handle 1763→1780・thread 138→137。M4 は `U1m` の要求の組 2 つが `deliveredBytes=0`・`alreadyInstalled=1`（見込みどおり）。
+- **AC14:** `pwsh tools/s43b-lan-server.Tests.ps1` 15 executed・0 failed（明示の bind と固定の port、接頭辞ごとの root と program、止まっている間は server から閉じず client の切断の時だけ `client-closed`、RunId の 404、証拠の PUT の重複・上限・短い body の拒否を含む）。基盤の offline test は `Scenario` 25・`ScenarioUnity` 31・`ScenarioDriver` 20、どれも failed 0。
+- **AC15:** `git diff --name-only 6471f103 aa422ec3` は §3 の file と、基盤の offline test 2 つ（§6 の置き場の判断。AC15 が許す）と、HANDOFF・program だけ。
+- 残り: DC-1 の修正の発見 C（修正差分だけ）、`U2` の取り直し（X の `-Only PublishUnits,Serve`、Y の `-Only U2`）、修正の head での再利用の点検の表、evidence bundle の保存。
 
 ### 全回帰ゲート
 
