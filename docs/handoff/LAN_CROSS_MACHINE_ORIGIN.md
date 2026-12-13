@@ -8,7 +8,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - status: `C`（B の 2 巡目で DC-1 を直した。次は発見 C が修正差分を読む。§6・§7）
 - branch: `claude/s4-3b-2-lan-fetch`
 - implementation base commit: `6471f103`（develop。A1 を始めた時点）
-- implementation head commit: この票を含む commit
+- implementation head commit: `269771de`
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: owner、2026-12-13、revision 1（この記録を含む commit。SHA は tree の外で渡す）。根拠は owner の言葉「君の方でもphaseCでちゃんと検証出来るかを改めてチェックして」「それ終わったら凍結しようか」（開発用の PC の session が中継した）と、その session の Phase C の検証可能性の点検（F1〜F5）を統合したこと。F3 の port の規則と F4 の電源の設定は owner の作業として残し、凍結を止めない。次担当は Phase B。
 - risk: `normal`（理由は §2.4 の D-6）
 - owner: TetsujiAoyagi
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で証拠の監査を省く予定。§5）
-- 引継ぎ票: 次は発見 C（2 巡目の修正差分の確認）。読む範囲: §0、§2.3 の AC5d、§5.3 の `U2`、§6 の「発見 C からの差し戻し（B 適応、2 巡目）」、§7。修正差分（`aa422ec3` からこの票を含む commit まで。`docs/` を除くと `tools/s43b-lan-server.ps1`・`tools/s43b-lan-server.Tests.ps1`・`tools/s43b2-lan-cross-machine.ps1` の 3 file）だけを読み、DC-1 が閉じたか、AC5d の判定の条件を変えていないか（§6 の読み替えの決定記録）、他の case の経路に届いていないかを見る。届く変更が在れば、§7 の DR-C1 の再利用の範囲を判定 C が狭める。阻害が無ければ同じ session が判定 C へ進む（§7 の DR-C1 の範囲: `U2` だけの実機の run、限定 run、patch P1〜P7 の run）。`U2` の取り直しの起動は §6 の「判定 C の `U2` の取り直しの使い方」に従う（X は `-Only PublishWhole,PublishUnits,Serve`。§7 の DR-C1 の `-Only PublishUnits,Serve` は whole の root が無くて止まる）。必要な権限: 発見 C は無し。判定 C は §5.4 と同じ（X と Y の Unity、Y の担当の session、X の Artifact Storage の通常操作）。停止規則: 既定（B↔発見 C は 2 巡を使った。上限は 4）。引き渡さないもの: なし。
+- 引継ぎ票: 次は発見 C（2 巡目の修正差分の確認）。読む範囲: §0、§2.3 の AC5d、§5.3 の `U2`、§6 の「発見 C からの差し戻し（B 適応、2 巡目）」、§7。修正差分（`aa422ec3` からこの票を含む commit まで。`docs/` を除くと `tools/s43b-lan-server.ps1`・`tools/s43b-lan-server.Tests.ps1`・`tools/s43b2-lan-cross-machine.ps1` の 3 file）だけを読み、DC-1 が閉じたか、AC5d の判定の条件を変えていないか（§6 の読み替えの決定記録）、他の case の経路に届いていないかを見る。届く変更が在れば、§7 の DR-C1 の再利用の範囲を判定 C が狭める。阻害が無ければ同じ session が判定 C の残りへ進む（§7 の「判定 C（途中）」の残り）。§7 の限定 run と patch P1〜P7 の run は `bc460cc8`（製品の code は `aa422ec3`）で取った。`D`（`git diff --name-only bc460cc8 269771de -- . ':!docs'`）は上の 3 file で、製品の file・名指しの test・test の入力・runner とその入力（`tools/run-tests.ps1`・`tools/Harness/`・`tools/path-budget.json`）を含まないので、[再利用の点検](../../.agents/skills/osm-workflow/references/flow.md#限定-run-と-patch-の-run-の再利用) の 2・3 を判定 C が記録して再利用できる見込み（決めるのは判定 C）。`U2` の取り直しの起動は §6 の「判定 C の `U2` の取り直しの使い方」に従う（X は `-Only PublishWhole,PublishUnits,Serve`。§7 の DR-C1 の `-Only PublishUnits,Serve` は whole の root が無くて止まる）。必要な権限: 発見 C は無し。判定 C は §5.4 と同じ（X と Y の Unity、Y の担当の session、X の Artifact Storage の通常操作）。停止規則: 既定（B↔発見 C は 2 巡を使った。上限は 4）。引き渡さないもの: なし。
 
 ## 1. 目的と対象外
 
