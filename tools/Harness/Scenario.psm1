@@ -83,7 +83,10 @@ function New-Scenario {
     # scenario の宣言。Checkout は case が使う checkout の名前（X、Y など）。
     # RecordCheckout・RecordDirectory を省けば、run の root は driver のある checkout の
     # TestResults/scenario/<名前>/<RunId>。渡せば <その checkout>/<RecordDirectory>/<RunId>。
-    param([Parameter(Mandatory)] [string]$Name, [AllowEmptyCollection()] [string[]]$Checkout = @(), [string]$RecordCheckout = '', [string]$RecordDirectory = '')
+    # UnityRoot・UnityExe は Unity の解決先（run-tests.ps1 の同名の引数と同じ意味）。省けば既定の解決先（D:\UnityEditor の下の要求版）。
+    # Unity の置き場が既定と違う PC（別の PC の検証）で driver が渡す。
+    param([Parameter(Mandatory)] [string]$Name, [AllowEmptyCollection()] [string[]]$Checkout = @(), [string]$RecordCheckout = '', [string]$RecordDirectory = '',
+        [string]$UnityRoot = '', [string]$UnityExe = '')
     Assert-ScenarioName $Name 'scenario の名前'
     $names = [Collections.Generic.List[string]]::new()
     foreach ($item in $Checkout) {
@@ -95,7 +98,8 @@ function New-Scenario {
     if ($RecordDirectory) {
         foreach ($segment in $RecordDirectory.Split([char[]]@('/', '\'))) { Assert-ScenarioName $segment 'record の directory の成分' }
     }
-    return [pscustomobject]@{ Name=$Name; Checkouts=@($names.ToArray()); Cases=[Collections.Generic.List[object]]::new(); RecordCheckout=$RecordCheckout; RecordDirectory=$RecordDirectory }
+    return [pscustomobject]@{ Name=$Name; Checkouts=@($names.ToArray()); Cases=[Collections.Generic.List[object]]::new(); RecordCheckout=$RecordCheckout; RecordDirectory=$RecordDirectory
+        UnityRoot=$UnityRoot; UnityExe=$UnityExe }
 }
 
 function Add-ScenarioCase {
@@ -184,6 +188,12 @@ function Close-ScenarioInvocation {
 function New-ScenarioInvocationState {
     param([psobject]$Scenario, [string]$RunId, [bool]$DryRun)
     $seams = Get-ScenarioSeams
+    # scenario が Unity の解決先を宣言していれば、この呼び出しの間だけその値を使う（共有の seams は変えない）。
+    if ($Scenario.UnityRoot -or $Scenario.UnityExe) {
+        $seams = $seams.Clone()
+        if ($Scenario.UnityRoot) { $seams.UnityRoot = $Scenario.UnityRoot }
+        if ($Scenario.UnityExe) { $seams.UnityExe = $Scenario.UnityExe }
+    }
     return [pscustomobject]@{
         Scenario=$Scenario; RunId=$RunId; DryRun=$DryRun; Repo=$null; Seams=$seams; Commit=$null; Run=$null; Failed=$false
         Checkouts=[ordered]@{}; Ledger=[Collections.Generic.List[object]]::new()

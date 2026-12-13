@@ -282,7 +282,8 @@ try {
         Run 'AC8 AC9 drivers hold only cases and declared evidence' {
             foreach ($driver in @((Join-Path $repoUnderTest 'tools/s42-player-overlay.ps1'), (Join-Path $repoUnderTest 'tools/Harness/scenario-editor-smoke.ps1'),
                     (Join-Path $repoUnderTest 'tools/s43a-local-origin.ps1'), (Join-Path $repoUnderTest 'tools/s43b-lan-origin.ps1'),
-                    (Join-Path $repoUnderTest 'tools/s43c-acquire-triggers.ps1'), (Join-Path $repoUnderTest 'tools/s43d-base-selection.ps1'))) {
+                    (Join-Path $repoUnderTest 'tools/s43c-acquire-triggers.ps1'), (Join-Path $repoUnderTest 'tools/s43d-base-selection.ps1'),
+                    (Join-Path $repoUnderTest 'tools/s43b2-lan-cross-machine.ps1'))) {
                 $findings = Get-DriverScanFindings $driver
                 Assert (@($findings).Count -eq 0) "$([IO.Path]::GetFileName($driver)): $(@($findings) -join '; ')"
             }
@@ -356,6 +357,40 @@ try {
                 Assert (-not [IO.File]::Exists((Join-Path $root 'unity/UserSettings/OSMContentOrigin.json'))) "$name dry-run wrote the origin settings"
             }
             Assert (-not [IO.Directory]::Exists((Join-Path (Get-RunRoot $fx 's43b' 'd1') 'evidence'))) 'dry-run saved evidence'
+        }
+
+        Run 'S4-3b-2 the cross-machine scenario dry-run passes every case of both sides in the HANDOFF order and starts no process' {
+            # O1 の固定 patch と同じ path に、fixture の tracked の file を変える patch を置く（dry-run でも patch は当てて戻す）。
+            $patchPath = 'unity/Assets/SampleGame/Tests/Editor/Build/PlayerOverlayEdits/ac01-title.patch'
+            $fx = New-FixtureRepo { param($repo) Write-Text (Join-Path $repo $patchPath) "diff --git a/data/value.txt b/data/value.txt`n--- a/data/value.txt`n+++ b/data/value.txt`n@@ -1 +1 @@`n-one`n+two`n" }
+            $place = Join-Path $fx.Fixture 'osm-v'
+            foreach ($name in 's43b2x-X', 's43b2y-Y') {
+                Invoke-Git $fx.Repo @('worktree', 'add', '-q', '--detach', (Join-Path $place $name)) | Out-Null
+                $r = Invoke-ScenarioCheckoutOperation -Operation register -Path (Join-Path $place $name) -RepoRoot $fx.Repo
+                Assert $r.Ok "register $name"
+            }
+            $driver = Join-Path $repoUnderTest 'tools/s43b2-lan-cross-machine.ps1'
+            foreach ($side in @(@{ side='Serve'; scenario='s43b2x'; order='PublishWhole,PublishUnits,Serve,Cleanup'; checkout='s43b2x-X' },
+                    @{ side='Fetch'; scenario='s43b2y'; order='Prepare,W1,W1m,L1,O1,U1,U1m,U2,T1,T1u,T1p,T2,F1F4,Send,Cleanup'; checkout='s43b2y-Y' })) {
+                $global:LASTEXITCODE = 0
+                & $driver -Side $side.side -RunId 'd1' -DryRun *>&1 | Out-Null
+                $code = $LASTEXITCODE
+                $records = Read-Records (Get-RunRoot $fx $side.scenario 'd1')
+                $ends = @($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-end' })
+                $order = ($ends | ForEach-Object { $_.case }) -join ','
+                Assert ($code -eq 0 -and $order -ceq $side.order -and @($ends | Where-Object { $_.base -cne 'ok' }).Count -eq 0) "$($side.side) dry-run exit $code order $order"
+                Assert (@($records | Where-Object { $_.Contains('event') -and $_.event -cin 'helper-start', 'editor-start', 'batch-start', 'command' }).Count -eq 0) "$($side.side) dry-run started a process"
+                $root = Join-Path $place $side.checkout
+                Assert ((Invoke-Git $root @('status', '--porcelain')) -eq $null) "$($side.checkout) not clean"
+                Assert (-not [IO.File]::Exists((Join-Path $root 'unity/UserSettings/OSMContentOrigin.json'))) "$($side.side) dry-run wrote the origin settings"
+                Assert (-not [IO.Directory]::Exists((Join-Path (Get-RunRoot $fx $side.scenario 'd1') 'evidence'))) "$($side.side) dry-run saved evidence"
+            }
+            # -Only の続きでも Send は走る（証拠の送信は -Only でも行う。HANDOFF §5.3）。
+            $global:LASTEXITCODE = 0
+            & $driver -Side Fetch -RunId 'd1' -DryRun -Only 'T1' *>&1 | Out-Null
+            $records = Read-Records (Get-RunRoot $fx 's43b2y' 'd1')
+            $later = @($records | Where-Object { $_.Contains('event') -and $_.event -ceq 'case-end' -and $_.attempt -eq 2 } | ForEach-Object { $_.case }) -join ','
+            Assert ($LASTEXITCODE -eq 0 -and $later -ceq 'T1,Send') "-Only cases: $later"
         }
 
         Run 'S4-3c the acquire triggers scenario dry-run passes every case in the HANDOFF order and starts no process' {
