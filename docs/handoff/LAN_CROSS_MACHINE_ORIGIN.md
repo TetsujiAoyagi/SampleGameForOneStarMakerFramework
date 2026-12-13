@@ -5,10 +5,10 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1 の実装を終えた。次は動作確認）
+- status: `B`（revision 1 の実装と動作確認を終えた。次は発見 C）
 - branch: `claude/s4-3b-2-lan-fetch`
 - implementation base commit: `6471f103`（develop。A1 を始めた時点）
-- implementation head commit: この票を含む commit
+- implementation head commit: `aa422ec3`（動作確認からの差し戻しで driver を直した commit。この票を含む commit は記録だけを足す）
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: owner、2026-12-13、revision 1（この記録を含む commit。SHA は tree の外で渡す）。根拠は owner の言葉「君の方でもphaseCでちゃんと検証出来るかを改めてチェックして」「それ終わったら凍結しようか」（開発用の PC の session が中継した）と、その session の Phase C の検証可能性の点検（F1〜F5）を統合したこと。F3 の port の規則と F4 の電源の設定は owner の作業として残し、凍結を止めない。次担当は Phase B。
 - risk: `normal`（理由は §2.4 の D-6）
 - owner: TetsujiAoyagi
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で証拠の監査を省く予定。§5）
-- 引継ぎ票: 次は動作確認（Phase B の後）。作業は §5.3 の検証経路を X と Y で各 1 回軽く通し、D-14 の (1)(2)（Y の Editor が足す package と生成物を基盤の checkout の確認・片付けが拒まないか、`O1` の上書きの計画の入力に入らないか）と、§6 の `U2` の遅い転送の速さを確かめる。読む範囲は既定（§0、§5、§6）。必要な権限: X での batch の Unity と模擬の server・python の server（`-Side Serve -BindAddress <X の LAN の address>`）、Y での窓のある Editor（`-Side Fetch -ServeHost <X の address> -UnityRoot <Y の Unity の置き場>`。Y の操作は Y の担当（Y の session）へ頼む）、X の firewall の 8081〜8083 の規則（済み。§5.4）、C の間の Y のスリープの切り（owner。D-15）。停止規則: 実環境で成り立たない実装を見つけたら [新しい事実の分類](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#新しい事実の分類) で扱い、B 適応なら B へ戻す。implementation head は上の行（この票を含む commit）を正とする。引き渡さないもの: なし。
+- 引継ぎ票: 次は発見 C（実装レビュー）。読む範囲は既定（§0、§2.3、§2.4、§3、§6 と、base から implementation head までの差分）。動作確認の観測（§6 の「動作確認」）は判定 C の入力にしない。必要な権限: なし（読むだけ。外部実装レビューの依頼文は PR #286 の comment に在り、head `92778ae7` を指しているので、依頼し直す時は `aa422ec3` を指す）。停止規則: 既定（阻害する指摘は B へ戻す。B↔発見 C の巡は、動作確認からの差し戻しで 1 巡を使った。上限は 4）。判定 C の実機の run は、X の `-Side Serve` の batch の Unity が publish の後に既知の終了 stall に入りうるので、完了の通知だけで待たず batch の log の終わりを見張る（§6 の動作確認の X の欄）。implementation head は上の行を正とする。引き渡さないもの: なし。
 
 ## 1. 目的と対象外
 
@@ -382,7 +382,31 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
   - **`Send` の写し:** run root の `scenario-run.lease` は基盤が run の間ずっと排他で開いていて、run root を丸ごと写す `Copy-Item` が失敗した。lease を除いて写す。
   - **`-Only` の渡し方（使い方の事実。code は変えていない）:** `pwsh -File ... -Only A,B` は `A,B` を 1 つの文字列として渡し、driver が「case の列に無い名前」で止まる。複数の case は `pwsh -Command "& tools/s43b2-lan-cross-machine.ps1 ... -Only A,B"` か、開いた pwsh の中の呼び出しで渡す。
   - 直した後の確認（X の上の切り分け。同じ RunId の `-Only W1m,Send`）: `W1m` の `playerReady.line` に `PlayerScene.cs` 176 行の行が入り、`Send` は zip（3,325,134 bytes）の PUT の応答の SHA-256 と bytes が driver の値と一致した。offline: `ScenarioDriver.Tests.ps1` 20 / 0、`s43b-lan-server.Tests.ps1` 14 / 0、`contract-audit` 違反なし、`docs-audit` exit 0。
-- 未実行: 誤った実装の patch P1〜P7 の run（判定 C）、実機の case（動作確認と判定 C）、全回帰ゲート。Y での `-UnityRoot` の実の解決と D-14 の (1)(2) の確認（動作確認）。
+- 未実行: 誤った実装の patch P1〜P7 の run（判定 C）、実機の判定の run（判定 C）、全回帰ゲート。
+
+### 動作確認（Phase B の後）
+
+- 対象 head: `aa422ec3`（1 回目は `92778ae7` で行い、driver の欠陥で `Serve`（X）と `L1`（Y）が失敗したので B へ戻した。上の「動作確認からの差し戻し」）。日付は 2026-12-13。合否と GO / NO-GO は書かない。
+- 実行担当: X の操作は開発用の PC の担当（この session）、Y の操作は Y の担当（Y の session）。RunId は X・Y とも `opcheck-1213b`。X は有線、Y は Wifi、同じ LAN。Unity は両方 6000.6.9f1。Y の `core.autocrlf` は `true`。
+- **X（`-Side Serve`）の生の観測:**
+  - `PublishWhole`: base ok。publish の結果は出た（revision `20261213T072738657Z-d606449e07d44535bb6a1523de5ccc03`、`transport.json` の SHA-256 `48a4037f384ddb459f370b5414e86125dd5ce7d4ccec7d20574e93b371d64b8b`）が、batch の Unity が終了処理の log の後も終わらず（既知の終了 stall）、基盤が上限（90 分）で止めた（`forced` 真、exit -1）。07:27:14Z 開始、08:57:17Z 終了。
+  - `PublishUnits`: base ok。revision `20261213T085738895Z-0d5b6d39403c44568a48c60cc7e8f2c1`、index の SHA-256 `b0e0855cffb719a5edc70f5cba80922a917911f711c8493f0b671ffa0c8ff900`。batch の log は 08:59:10Z に終了処理の行（`MemoryLeaks`）で止まり、process は残った。[Harness README](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) の停止規則のとおり、この run の batch（pid 23520）だと CIM で確かめて 09:50Z に `Terminate` で止めた（戻り値 0。note は run root の `base/PublishUnits/1/stall-note.json`）。基盤の記録は exit 0・`forced` 偽になった。
+  - `Serve`: ready の口は 09:50:21Z に 200。模擬の server（8081）と python の server（8082・8083）は Y の全 case の間動いた。証拠の PUT は 2 件（zip 1,781,629 bytes と package の記録）を受け、受けた bytes の SHA-256 と宣言の SHA-256 は一致した（`a91836cd29a4e1f6d1905f31a3182375e3b867fd64b2b8685d74c07b6f8cffa5`）。
+  - 1 回目の head（`92778ae7`）の `PublishWhole`・`PublishUnits` は 2 つとも自然終了（約 10 分と約 2 分）だった。終了 stall は 2 回目の 2 つの batch で起きた。
+- **Y（`-Side Fetch -UnityRoot <Unity Hub の既定の置き場>`）の生の観測:** 全 case（`Prepare`〜`Cleanup`）が attempt 1・base ok・failure なし。Y の driver は ready の口を約 2 時間 20 分待ってから進んだ（timeout や再試行の行は無い）。窓のある Editor は全 case で自然終了（exit 0、`forced` 偽）。
+  - `Prepare`（AC0・D-14 の (1)）: `readyCommit` と Y の HEAD は `aa422ec3`。`Packages/manifest.json` は X と同じ、`packages-lock.json` の SHA-256 は X と同じ（`89a01e83…57de`）、`Assets/Resources/GDKEditionAutoGen` は無い。全 case の前・後の `git status --porcelain` は空（`O1` の patch を当てている間の 4 行を除く）。**検証用の worktree では Unity は GDK の package を足さず、生成物も作らなかった**ので、基盤の checkout の確認・片付けが拒む場面は無かった。Editor log には `The Microsoft GDK package is not installed. The selected store is FakeStore.`（`com.unity.purchasing` の importer）の行が在る。
+  - D-14 の (2): 前提（GDK の package・生成物が worktree に現れる）が起きなかった。`O1` の証拠に `gdk`・`GDKEditionAutoGen` を含む行は 0 件。上書きの計画の入力（`sourceFiles`・`sourceClosure`）そのものは driver の証拠に写っておらず、外部 root は `Cleanup` が消したので、直接は読んでいない。
+  - `W1`（python）・`W1m`（模擬）・`L1`（HTTP で写した directory を `originRoot` に置く）: 取得は `Finished`、Play は `route=Built`・`state=EnteredPlay`・`errors=0`・`exceptions=0`・`sealed=True`（`entryMs` は 6923・6519・6892）。Title の load は `ContentDirectory`・`registered-content-directory`・`VerifiedDigest` で、revision と digest は X の publish の値と同じ。「スタート」の送信の後、game の log の `Player ready at Cell stream spawn (125.0, 28.0, 1125.0)`（`PlayerScene.cs` 176 行）の行が、送信の時刻から 0.45〜0.47 秒の `Timestamp` で在った。
+  - `O1`: `route=BuiltWithLocalEdits`・`rule=LocalEditsRoute`・`state=EnteredPlay`、上書きは `state=Built`・`roots=1`（prepare 1.869 秒、plan 1.947 秒、build 74.202 秒）、base の取得は `Acquired`。Title は `ContentOverlay`・`registered-content-overlay`・`RecordedBaseMatch`、HpGauge は `ContentDirectory`・`registered-content-directory`・`VerifiedDigest`（LAN から取った base の revision と digest）。
+  - `U1`（python）・`U1m`（模擬）: `[ContentUnits] supply` の行（Editor log に出る）は、先読みが `InGameScene`（`deliveredBytes=1245189`）と `Season_Spring`（5393110）の 2 つで `state=Succeeded`。`acquireMs` / `totalMs` は `U1` が 813 / 826 と 5679 / 5801、`U1m` が 855 / 869 と 4089 / 4186。「スタート」の後の要求の 2 つは `deliveredBytes=0`・`alreadyInstalled=1`・`registerCalls=1`、`totalMs` は 129・299（`U1`）と 132・286（`U1m`）。`installed` は 4 単位とも在る。
+  - `U2`（模擬、`-SlowBytesPerSecond` 32768 の既定）: 先読みの `acquireMs` は `InGameScene` 40788、`Season_Spring` 173149（合計約 214 秒。`U1m` の約 5 秒の約 43 倍）。「スタート」は先読みの途中に送られ、要求の行は `InGameScene` が `queueMs=14666`・`totalMs=14769`、`Season_Spring` が `queueMs=173132`・`totalMs=173423` で、どちらも `deliveredBytes=0`・`alreadyInstalled=1`（要求は、走っている同じ単位の先読みの終わりまで列で待った）。`Spring_Cell_0_4` の安定は「スタート」の約 3 分 12 秒後。**遅い転送の速さは 32768 bytes / 秒のまま変えない**（要求が先読みの終わる前に届いている）。
+  - `T1`（whole、反転）・`T2`（whole、途中で切る）: Play は `action=Reject`・`rule=NoVerifiedCandidate`、取得は `IntegrityFailure`（`T1`）と `NotFound`（`T2`）、`playing` は偽。`T1u`（起動の組の単位を反転）: `Reject`、`UnitFailed: Unit OutGameScene was not acquired (IntegrityFailure)`。
+  - `T1p`（先読みの単位 `InGameScene` を反転）: Play は起動の組で `EnteredPlay`。先読みの行は `state=Failed`・`deliveredBytes=0`・`failure=… (IntegrityFailure): No origin delivered bytes matching the target digest.`。`installed` は `common`・`OutGameScene` だけ。driver は続けて「スタート」を送り、要求の行も同じ理由で `Failed`（`totalMs=639`）、game の log に Title の `ContentResolutionException … CandidatePreparationFailed` の Error が 1 行、`InGameSession`・`Spring_Cell_0_4` の安定の待ちは 2 分ずつで期限に達した（反転した単位は要求でも入らない）。
+  - `F1F4`（同じ Editor、`AppDomain.Id` は全 sample で `1`）: `F1`（head の前で止める）は開始から 31289 ms で `NotFound`（`headers timed out after 30s`）、`F2`（body の途中で止める）は 35116 ms で `NotFound`（`body idle timed out after 30s (65536 of 93904 bytes)`）、`F3`（`F2` の止め方で Cancel）は開始から 9517 ms で `Canceled`（`Canceled while installing`）。`F4` の 10 回は 30134〜34089 ms で全て `NotFound`。どの回も、止まっている間の Unity の接続は 1、結果の時点から 15 秒後まで Unity の接続（`Established`・`CloseWait`・`FinWait1`・`FinWait2`）は 0（持ち主の無い `TimeWait` が 1〜2 件）。捨てた操作の数は回ごとに 1 ずつ増え、started と settled は全 sample で同じ値（最後は 13 / 13）。`F4` の 10 回の間の Unity の handle は 1763 → 1780（回ごとに -5〜+4）、thread は 138 → 137 で横ばい。
+  - `Send`: zip の PUT の応答の SHA-256 と bytes は driver の値と一致（`answerMatches` 真）。`Cleanup`: 外部 root を消した。
+- 期待（§5.3 の検証経路と §6 の `U2` の前提）との差: なし。
+- 実施できなかった条件: なし（`O3` は §6 の B 適応で `対象なし`。D-14 の (2) は前提が起きなかった）。
+- 判定 C へ渡す注意（観測そのものは判定 C の入力にしない）: X の batch の終了 stall は publish の結果が出た後に起きる。基盤の batch の上限は 90 分で、待つと Y の開始がその分遅れる。Y の driver の exit code は Y の担当の起動の仕方（`Start-Process -PassThru`）で取れなかったので、判定の run では exit code が残る起動にする。
 
 ## 7. Phase C
 
