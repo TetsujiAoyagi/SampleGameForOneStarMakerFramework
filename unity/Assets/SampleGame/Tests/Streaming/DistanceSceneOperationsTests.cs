@@ -25,12 +25,41 @@ namespace OneStarMaker.Tests.Streaming
 
         /// <summary>
         /// Remove 経由で同じ対象の終了を先に観測し、Add の要求は未復帰のまま。Stop 後も要求 1・対象 0 で待ち、
-        /// 要求が戻って初めて空になる。旧要求の結果は、その間に再入した新しい個体の残数を変えない。
+        /// 要求が戻って初めて空になる。別の場面で、旧要求の結果は、その間に再入した新しい個体の残数を変えない。
         /// </summary>
         [UnityTest]
         public IEnumerator EndBeforeReturn_KeepsRequestPending()
             => UniTask.ToCoroutine(async () =>
         {
+            // 再入なし: Stop 後に要求 1・対象 0 のまま待ち、要求が戻って初めて空になる。
+            var soloBackend = new ManualBackend();
+            using (var solo = new DistanceSceneOperations(soloBackend))
+            {
+                var soloLifetime = new ManualLifetime();
+                var soloAdd = solo.RequestAdd("Cell", 0);
+                var soloAddOp = soloBackend.Last;
+                var soloRemove = solo.RequestRemove("Cell");
+                soloBackend.Last.Complete(soloLifetime);
+                await soloRemove;
+                soloLifetime.End(SceneLifetimeEnd.Removed);
+                await WaitFramesAsync("solo end observed", () => solo.LiveTargetCount == 0);
+
+                solo.Stop();
+                var soloDrained = solo.WaitDrainedAsync(CancellationToken.None);
+                await HoldAsync(
+                    "solo request pending without targets",
+                    () => soloDrained.Status == UniTaskStatus.Pending
+                          && solo.PendingRequestCount == 1
+                          && solo.LiveTargetCount == 0);
+
+                soloAddOp.Complete(soloLifetime);
+                await soloAdd;
+                await WaitFramesAsync("solo drained", () => soloDrained.Status != UniTaskStatus.Pending);
+                await soloDrained;
+                Assert.That(solo.PendingRequestCount + solo.LiveTargetCount, Is.EqualTo(0), "solo empty after the request returns");
+            }
+
+            // 再入あり: 旧要求の結果は、その間に再入した新しい個体の残数を変えない。
             var backend = new ManualBackend();
             using var operations = new DistanceSceneOperations(backend);
             var oldLifetime = new ManualLifetime();

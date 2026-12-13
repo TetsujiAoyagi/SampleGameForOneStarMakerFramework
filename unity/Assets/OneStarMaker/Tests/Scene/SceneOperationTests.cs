@@ -378,16 +378,22 @@ namespace OneStarMaker.Tests.SceneSystem
 
             ObserveEnded().Forget();
             SceneOperation? late = null;
+            var lateIssued = false;
             OnEvent = sceneEvent =>
             {
-                if (IsState(sceneEvent, SceneState.PreUnloading, "C") && late == null)
+                // 発行の前に印を立てる。後発が同期に通知を送り直しても、ここから再び発行しない。
+                if (IsState(sceneEvent, SceneState.PreUnloading, "C") && !lateIssued)
                 {
+                    lateIssued = true;
                     late = Ops.BeginUnload("C");
                 }
             };
 
             var parentUnload = Director.UnloadScene("P");
-            await WaitAsync("AC2 hook reached", () => hookCalls == 1);
+            await WaitAsync("AC2 hook reached", () => hookCalls >= 1);
+            // 二重処理の観測を最初の assert に置く（後発が C を再び処理すれば、ここで通知かフックが 2 回になる）。
+            Assert.That(CountEvents("PreUnloading:C"), Is.EqualTo(1), "AC2: notification once at the hook");
+            Assert.That(hookCalls, Is.EqualTo(1), "AC2: hook once at the hook");
             Assert.That(late, Is.Not.Null, "AC2: late Unload issued from the notification");
             await HoldAsync(
                 "AC2 late joins the leader",
