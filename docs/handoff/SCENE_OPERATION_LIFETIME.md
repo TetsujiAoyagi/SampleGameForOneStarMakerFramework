@@ -7,7 +7,7 @@
 - task: `scene-operation-lifetime`
 - branch: `codex/scene-operation-lifetime`（base は `develop`）
 - implementation base commit: 7e674e6e9f209d0e224cce6855aa5c37b58d5ff7
-- implementation head commit: a7026068fc0bc8451b8fd375ce351ab84745ac04
+- implementation head commit: b815855f812878aca7759534bca27302e0af79d2
 - A3 凍結記録: 2026-12-13、owner が最新コメントへの対応完了を条件に凍結を指示。§5.2 の 2 件を反映・公開し、保留なし。revision 3（改訂 commit `239a9084f775c9877c37ae05af443266539ac381`）の §1〜5 の計画と受け入れ境界を凍結した。§5.1・5.2 は採否の履歴。
 - risk: `high`（寿命、非同期の合流、公開面）
 - owner: root
@@ -15,7 +15,7 @@
 - expires: 2027-02-28 または Phase D の取り込み。期限時は owner が更新・廃止を判断する。
 - harvest to: Architecture [05 章](../../unity/Assets/Docs/Architecture/05-scene.md) の要求と個体、親子の準備順、[21 章](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) と [Streaming 現況](../streaming/STREAMING_CURRENT_SPEC.md) の距離セルの切替。未解決の経路を残し、保存・引渡し確認後にこの文書と索引を削除する。
 - Phase A snapshot の取得案内・状態: A → B・C・C′、確認済み。同一 PC のこの task の個別取得案内（Phase A revision 3）に固定した。ローカル固定済み（未昇格）。別セッションで取得・検証・閲覧済み。対象は改訂 commit の §1〜5 の計画本文。§1 のレビュー経緯と §5.1 以降の所見は含めない。
-- Phase B result snapshot の取得案内・状態: B → 発見 C・独立レビュー・判定 C、ローカル固定済み（未昇格）。同一 PC のこの task の個別取得案内（Phase B）に固定した。外部実装レビューの P1 対応後の head で固定し直した（以前の head の案内は置き換え済み）。次の担当の別セッションでの取得確認は未実施。対象は implementation base から head までの完全な変更集合、§6 の本文、T0・T1 の原記録。発見 C の所見は含めない。
+- Phase B result snapshot の取得案内・状態: B → 発見 C・独立レビュー・判定 C、ローカル固定済み（未昇格）。同一 PC のこの task の個別取得案内（Phase B）に固定した。外部実装レビューと再レビューの P1 対応後の head で固定し直した（以前の head の案内は置き換え済み）。次の担当の別セッションでの取得確認は未実施。対象は implementation base から head までの完全な変更集合、§6 の本文、T0・T1 の原記録。発見 C の所見は含めない。
 - evidence bundle の取得案内・状態: 判定 C → 証拠の監査・D、未生成。全回帰は監査から分ける。
 - C′ blind bundle の取得案内・状態: 進行担当 → 独立レビュー・証拠の監査、各未生成。PR と他担当の所見を渡さない。
 - 引継ぎ票: 次は発見 C（構造・契約のレビュー）と独立レビュー。動作確認の単独の対象はなし。発見 C は票を含む commit と §0 を照合し、既定の §0〜§8 を読む。独立レビューは Phase B result snapshot の取得案内から所定の blind 入力だけを読む。両方が収束したら別 session の判定 C が §5 の限定 run と patch の run を取る。
@@ -386,16 +386,19 @@ Windows、Unity 6000.6.9f1、Editor を閉じた専用 checkout で `pwsh tools/
 
 ### 外部実装レビューへの対応
 
-最初の実装 head `edb750c6` への外部実装レビューの P1 2 件を、凍結した §4.3・§4.4（AC7・AC9）の実装漏れと分類し、A を再開せず B で直した（commit `a7026068`、今の実装 head）。発見 C はこの節と commit を照合する。
+最初の実装 head `edb750c6` への外部実装レビューの P1 2 件と、`416c1f7e` への外部再レビューの P1 1 件を、凍結した §4.3・§4.4（AC7・AC9、§4.3-3）の実装漏れと分類し、A を再開せず B で直した（commit `a7026068` と `b815855f`、後者が今の実装 head）。発見 C はこの節と commit を照合する。
 
 - **B 変更（P1-1、§4.3・AC7）:** 状態遷移は通知の前だけで閉鎖を見ていたため、通知の購読者が同期で Dispose すると、Loading の後の Unity ロード、Unloading の後の Unity アンロード、子の無い時の Initialize・ExecuteLoaded へ進んでいた。`TransitionSceneState` で通知の後にも閉鎖を確かめ、同期に戻るフック（`Initialize`、`ExecuteLoaded`）の後にも確かめるようにした。Stable の通知の後は Added の通知と Stable 後のフックへ進まない。
 - **B 変更（P1-2、§4.4・AC9）:** 取消（OperationCanceledException）の経路では Stable の組を回収から外していたため、親の回収予約を持つ子が Stable 後のフックで取消を投げると撤去されなかった。取消の経路でも、作成した組のうち現役で親の回収予約を持つ Stable の組だけを撤去する。取消の分類（呼び手の取消か親の離脱なら再送出、それ以外の取消は正常復帰）は変えていない。
-- **追加テスト（凍結した §5 の必須表の外）:** `SceneOperationBoundaryTests.DisposeFromStateEvents_StopsFurtherWork`（Loading・WaitLoadChildScene・Initializing・Stable・Unloading の通知からの解体で、Unity のロード・アンロード、Loaded・Stable 後のフック、Added、それ以降の遷移が起きず、要求は閉鎖の例外、選択済みの対象は DirectorClosed、作業中は 0）と、`DistanceBranchClosureTests.CloseAtPreLoaded_StabledCancel_ReclaimsChild`（AC9 の取消版。子は一度だけ撤去され、元の Add は正常に戻り、Summer の前の残りは 0、Summer は一度）。判定 C の必須表は変えない。
+- **B 変更（再レビュー P1、§4.3-3）:** 撤去の各相と解放（`PhasePreUnload`・`PhaseUnityUnload`・`PhaseAfterUnloadAndDispose`・`DisposeUnloadedScene`）は組の照合を閉鎖の検査より先に行っていた。解体は辞書を空にするので、AfterUnload のフック待ちの間に解体されると「既に無い」と読んで早期に戻り、先発の要求が正常に戻っていた。await の後の再開点では閉鎖を先に確かめる照合（`IsCurrentOrThrowIfClosed`）に揃え、同じ並びだった取消の掃除（`CleanupCanceledScene` の入口と再開点）、失敗回収の再開（`ResumeUnloadFromCurrentState`・分類・回収の各ループ）、取消経路の掃除のループと正常復帰の前にも当てた。既に撤去を終えた組の結果（Removed）と、撤去中の組への合流の早期復帰（AlreadyUnloading）は変えていない。失敗回収の二次例外のうち、解体による中断（閉鎖の例外）は回収の失敗として記録しない（元の Add の例外は従来どおり呼び手へ届く）。
+- **追加テスト（凍結した §5 の必須表の外）:** `SceneOperationBoundaryTests.DisposeFromStateEvents_StopsFurtherWork`（Loading・WaitLoadChildScene・Initializing・Stable・Unloading の通知からの解体で、Unity のロード・アンロード、Loaded・Stable 後のフック、Added、それ以降の遷移が起きず、要求は閉鎖の例外、選択済みの対象は DirectorClosed、作業中は 0）と、`DistanceBranchClosureTests.CloseAtPreLoaded_StabledCancel_ReclaimsChild`（AC9 の取消版。子は一度だけ撤去され、元の Add は正常に戻り、Summer の前の残りは 0、Summer は一度）。再レビュー分として `SceneOperationBoundaryTests.DisposeDuringAfterUnload_FailsLeader`（AfterUnload のフックに到達してから解体し、フックを解放する。先発の要求は閉鎖の例外、個体は DirectorClosed、Removed の通知なし、作業中と撤去の所有は 0）。判定 C の必須表は変えない。
+- **追加テストの効き:** 製品の SceneSystem の 5 file だけを修正前（`edb750c6`）に戻し、テストは今の head のまま、追加テスト 3 件だけを `watch-unity-run.ps1 -WithGraphics` で流した。3 件とも修正に対応する assertion で Failed（Loading の通知からの解体の後の Unity ロード、AfterUnload 中の解体で先発が閉鎖の例外にならない、取消版 AC9 で子の撤去が 120 フレームで未到達）、compile error 0、自然終了。run の後に製品を head へ戻した（この run は証拠の補足で、T1 ではない）。
 
 ### 機械検査と T1
 
 - `pwsh tools/contract-audit.ps1`: errors 0、warnings 0（実装 head と同じ内容の working tree）。`git diff --check`: 指摘なし。`pwsh tools/docs-audit.ps1`（この §6 を書いた後）: 検査 1・2 に違反なし、警告は別文書の既存 5 件。
-- T1（P1 対応後）: 実装 head `a7026068` の clean な tree で、触った範囲の起点 filter `OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming` を `tools/Harness/watch-unity-run.ps1 -WithGraphics` 越しに 1 回流した。step `passed`・exitCode 0、XML 443 件（passed 443、failed 0、skipped 0、inconclusive 0）、compile error 0、強制停止なしの自然終了。上の追加テスト 2 件はこの集合で Passed。追加テストを修正前の製品で流して失敗することは確かめていない。参照テストの class は、変更が `SceneDirector` の内部だけで公開面を変えていないため、流し直していない。
+- T1（再レビュー P1 対応後）: 実装 head `b815855f` の clean な tree で、触った範囲の起点 filter `OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming` を同じ見張り越しに 1 回流した。step `passed`・exitCode 0、XML 444 件（passed 444、failed 0、skipped 0、inconclusive 0）、compile error 0、強制停止なしの自然終了。追加テスト 3 件はこの集合で Passed。
+- T1（最初の P1 対応後）: 実装 head `a7026068` の clean な tree で、触った範囲の起点 filter `OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming` を `tools/Harness/watch-unity-run.ps1 -WithGraphics` 越しに 1 回流した。step `passed`・exitCode 0、XML 443 件（passed 443、failed 0、skipped 0、inconclusive 0）、compile error 0、強制停止なしの自然終了。その時点の追加テスト 2 件はこの集合で Passed。参照テストの class は（再レビュー分も）、変更が `SceneDirector` の内部だけで公開面を変えていないため、流し直していない。
 - T1（最初の head）: 実装 head `edb750c6` の clean な tree で、起点 filter `OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming` と下記の参照テストの class を 1 つの filter にまとめ、`tools/Harness/watch-unity-run.ps1 -WithGraphics` 越しに 1 回流した。step `passed`・exitCode 0、XML 554 件（passed 554、failed 0、skipped 0、inconclusive 0）、compile error 0、強制停止なしの自然終了。§5 の判定必須テスト（新規 26 件・既存 14 件）は全てこの集合に入っている。
 - 実装中の途中の run（head 固定前の working tree）は 4 回。最後の 2 回で起点 filter 441 件中 440 Passed（失敗は上記の fixture の事実の 1 件）と、修正後の 1 件＋参照テスト 114 件 Passed（XML 完成後に既知の終了 stall で見張りが止めた）。どちらも証拠には使わない。
 
