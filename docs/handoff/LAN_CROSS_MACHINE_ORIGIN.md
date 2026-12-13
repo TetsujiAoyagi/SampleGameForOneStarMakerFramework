@@ -446,6 +446,26 @@ owner の指示（別の PC を使える機会が限られるので、今のう�
 - 次: B へ戻す（2 巡目、DC-1 だけ）。判定 C は始めていない。
 
 
+### 判定 C（途中。2026-12-13）
+
+- 対象: 製品の code は implementation head `aa422ec3`。走らせた worktree の HEAD は `bc460cc8` で、`aa422ec3` との差分は `docs/handoff/` の 2 file だけ（test の入力に届かない）。DC-1 の修正は `tools/` だけの予定なので、この 2 種類の run は修正の後も [再利用の点検](../../.agents/skills/osm-workflow/references/flow.md#限定-run-と-patch-の-run-の再利用) で残る見込み（修正の head で点検して表に書く）。
+- **受け入れ条件の表の限定 run（AC4・AC12・AC13）:** `watch-unity-run.ps1 -Filter '<§5 の起点 -Filter>'`。step `passed`・exit 0、Unity は自然終了（`forcedStop` 偽）、compile error 0。XML 51 件 Passed・failed 0（`HttpContentOriginTests` 28、`ContentHttpArtifactSourceTests` 16、`PlayEntryOverlayRecordTests` 7）。§6 の AC12 の 7 件の完全名は全て XML に在って `Passed`。
+- **誤った実装の patch の run（AC12）:** patch は判定 C の担当が §5 の言明から書いた（破棄の呼び出しか登録の位置だけを変え、`abandonedSettled` の呼び出しは残す）。patch ごとに当てて `-Filter 'OneStarMaker\.Tests\.BuildContent\.Distribution\.ContentHttpArtifactSourceTests\.Abandoned'`（7 件）を流し、戻した。7 run とも step `failed`・exit 1、Unity は自然終了、compile error 0。
+
+| patch | 名指しの test | 赤になった test（7 件中） | 赤の理由（XML の message） |
+|---|---|---|---|
+| P1 | send・成功／取消／失敗 | 名指しの 3 件だけ | 「後で終わった send の linked source は破棄される」が偽 |
+| P2 | read・成功／取消／失敗 | 名指しの 3 件と read・Dispose が投げる | 「後で終わった読みの linked source は破棄される」が偽 |
+| P3 | send・取消／失敗 | 名指しの 2 件だけ | 同上（send） |
+| P4 | read・取消／失敗 | 名指しの 2 件だけ | 同上（read） |
+| P5 | send・成功 | 名指しの 1 件だけ | 同上（send） |
+| P6 | read・成功 | 名指しの 1 件と read・Dispose が投げる | 同上（read） |
+| P7 | read・Dispose が投げる | 名指しの 1 件だけ | `TimeoutException: abandonedSettled was not called.`（25 秒の上限。§2.8 のとおり有限に失敗） |
+
+  P2・P6 で名指しの外の read・Dispose が投げる が赤なのは、その test も後で成功で終わる read なので、同じ誤りに当たるため（言明と矛盾しない）。名指しの test が赤にならない patch は無い。
+- 証拠の所在: X の worktree の `TestResults/judge-c/`（`limited/`、`patch-P1`〜`patch-P7/`、`patches/`。XML・log・`step.json`・見張りの summary）。evidence bundle と Artifact Storage への保存は、`U2` を取り直した後に判定 C の残りとまとめて行う。
+- 残り: DC-1 の修正の発見 C（修正差分だけ）、`U2` の取り直し（X の `-Only PublishUnits,Serve`、Y の `-Only U2`）、DR-C1 の動作確認の生の記録の照合（AC0〜AC3・AC5〜AC11・AC7 系・M1〜M4）、AC14・AC15。
+
 ### 全回帰ゲート
 
 - 状態: 未実施
