@@ -283,9 +283,16 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - 3: 管理者でない PowerShell で `Get-NetTCPConnection` は拒否されずに動く。ただし python の server（HTTP/1.0 で応答の後に server が閉じる）へ GET した直後には、自分の接続が見えなかった（`TimeWait` も出ない）。閉じ方の観測は、接続を止めて保つ模擬の server の下で、接続が見えることを先に確かめてからでないと成り立たない（AC8 の (a) の陽性対照）。
 - 4: Y に Artifact Storage の store root は無い（`%USERPROFILE%\OneStarMaker` が無い）。新しい host の印を発行する手段も repo に無いので、Y の Artifact Storage は使わず、D-11 の形に決めた（2026-12-13、PR #286 の統合案の後に開発用の PC の担当からの指摘で直した）。
 
+**凍結前の spike の結果（2026-12-13、Y は PowerShell 5.1・管理者でない。X は pwsh の `TcpListener` を X の LAN の address の 8081 だけに bind した一時の listener。Unity・資格情報は使わない。確認の後に listener を止めた）:**
+
+- 1（worktree）: Y で `git fetch origin` は exit 0。`worktree add --detach <scratch> origin/claude/s4-3b-2-lan-fetch` は exit 0（detached HEAD `0ab299ce`、8414 file）。`worktree list` は 2 行になり、`worktree remove` は exit 0 で、その後は checkout の 1 行だけ、scratch の path は無い。成立。
+- 3（接続の観測）: Y の process が接続を保っている間、`Get-NetTCPConnection -OwningProcess $PID -RemotePort 8081` は `Established` を返した（陽性対照）。閉じた 1 秒後は `FinWait2`、2 秒後から 15 回は該当なし。X の listener は、Y の close を読みが 0 を返したことで検知して閉じた。成立。AC8 の (c) が `FinWait*` を数えて 10 秒の窓を置く形と合う。
+- 5（証拠の PUT）: Y が 721 bytes の zip を SHA-256 の header つきで PUT し、200 が返った。X は受けた 721 bytes の SHA-256 が header と一致することを確かめ、file を後から計算し直しても同じ値だった。成立。
+- 時計: 同じ出来事の時刻は、X の方が Y より約 5 秒進んでいた。AC8・AC9 の時間を Y の時計だけで判定し、X の時刻を対応付けにだけ使う形の根拠になる。
+
 **必要な権限（owner の作業。価値判断ではない）:** Y で AI の担当を動かすこと（Unity の Editor の起動を含む）、X の firewall で模擬の server の port 8081 の受信を、送り元を Y の address に限って許すこと（port の規則。D-12。2026-12-13 に owner が入れた）。X の Artifact Storage の stage・publish は既存の事前承認の範囲（[レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md#保存先とリモートへの配布)）。
 
-**凍結前の小さな spike（外部計画レビューの P1-4）:** 3 と 5 と、1 の worktree の作成と片付けは、模擬の server を実装する前でも、X の担当の一時の listener（pwsh の `TcpListener`。受けて保つ、PUT を受けて書く）と Y の担当の命令で確かめられる。Unity は使わない。結果をこの節に書いてから凍結する。
+**凍結前の小さな spike（外部計画レビューの P1-4。結果は下）:** 3 と 5 と、1 の worktree の作成と片付けは、模擬の server を実装する前でも、X の担当の一時の listener（pwsh の `TcpListener`。受けて保つ、PUT を受けて書く）と Y の担当の命令で確かめられる。Unity は使わない。結果をこの節に書いてから凍結する。
 
 **不成立の時:** 1 が成り立たなければ、検証経路が成立しないので凍結しない（人間が Y を操作して代わりに見ることを既定にしない）。2〜4 が成り立たなければ、代わりの経路（port、観測の口、証拠の渡し方）を決めてから凍結する。2 は成立した。
 
