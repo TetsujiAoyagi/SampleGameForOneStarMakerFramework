@@ -118,7 +118,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 | AC11 | `F1` を 10 回続けた case（`F4`）で、各回に AC8 の (a)(c)(d) が成り立つ。Y の Unity の process の handle と thread の数を各回の後に記録する（合否にしない。§2.4 の D-4） | I2 | 同上と、handle・thread の数の時系列 |
 | AC12 | E5 の offline test（§5 の表。send と read のそれぞれで、捨てた後に後で取消で終わる・失敗で終わる場合）が XML に在って `Passed`。誤った実装の patch P1〜P4（§5）で、それぞれの名指しの test が赤 | E5 | 判定 C の限定 run と patch の run |
 | AC13 | 既存の HTTP の取得口と取得元の test（`ContentHttpArtifactSourceTests`、`HttpContentOriginTests`）が全て `Passed` | I1・I2 の非退行 | 判定 C の限定 run |
-| AC14 | 模擬の server の offline test（`tools/s43b-lan-server.Tests.ps1`）が通り、追加した面の test を含む: 明示の address と固定の port の bind（既定は今のまま loopback と port 0）、URL の接頭辞から root と program への対応、止まっている間は server から閉じず client の切断（読みが 0 を返す・reset）の時だけ切断の event を書く、ready と stop の口は RunId が一致しない時 404 | §3 の test の道具の非退行 | offline test の出力 |
+| AC14 | 模擬の server の offline test（`tools/s43b-lan-server.Tests.ps1`）が通り、追加した面の test を含む: 明示の address と固定の port の bind（既定は今のまま loopback と port 0）、URL の接頭辞から root と program への対応、止まっている間は server から閉じず client の切断（読みが 0 を返す・reset）の時だけ切断の event を書く、ready と stop と証拠の PUT の口は RunId が一致しない時 404、証拠の PUT は上限の大きさを超えれば拒み、受けた bytes をそのまま StateDirectory に書く | §3 の test の道具の非退行 | offline test の出力 |
 | AC15 | Phase B の commit が変える file は §3 の責務マップの file と、program・HANDOFF・文書だけ。基盤を変えた場合は `tools/Harness/` の該当の file とその offline test を含めてよく、§6 に変えた理由を書く | 範囲 | `git diff --name-only` |
 
 **測定（答えの中身は合否にしない。記録したことを合否にする）:**
@@ -144,6 +144,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - **D-7 単位の case は SampleGame の `spring-full` の単位の revision を使う:** S4-4b-5・S4-4b-6 の driver が出す物と同じ（batch の `-executeMethod` で X が出す）。合成 fixture は LAN の性質を測るのに足りず、実データの大きさ（M1）が要る。
 - **D-8 別の PC の base の build は X の develop の head ではなく、このスライスの implementation head:** Y の checkout も同じ head に揃える（Player・base の入力の指紋と上書きの照合を同じ source で行う）。同じ source を別の機械で build することが問いで、source の違いは問わない。AC0 で照合する。
 - **D-9 whole と units は publish の root を分ける:** head は root と contentSet ごとに 1 つなので、同じ `spring-full` の版 1 と版 2 を同じ root に置くと後の方が head を上書きする。
+- **D-11 Y の証拠は LAN で X へ運び、X の Artifact Storage に保存する:** 新しい host の Artifact Storage は store root の印を発行する手段が repo に無く（[Artifacts README](../../tools/Artifacts/README.md)「実行するprocessの条件」）、別の PC は R2 を直接読まず資格情報のある host で扱う形だけが書かれている（同「別PCで取得したPlayerとContentを使う手順」）。そこで Y の driver は最後の case の後に、自分の run の証拠の directory を 1 つの package（zip）にして SHA-256 を取り、X の模擬の server の `/.scenario/<id>/evidence` に PUT する（RunId が一致する時だけ受け、上限の大きさを超えれば拒む）。X の driver は受けた package の SHA-256 を、Y が同じ request の header で申告した値と、Y の driver の記録に残した値の両方と照合し、一致した物だけを X の run の証拠に入れる。X の証拠と一緒に、既存の手順で X の Artifact Storage へ stage・publish する。Y の Artifact Storage と新しい host の印の発行は、このスライスの前提にしない。
 - **D-10 判定 C の期待は X の証拠から導く:** ready の値は被験の server を通るので driver の案内だけに使い、照合の期待は X の run の publish の結果 file から判定 C の担当が導く。
 
 ### 2.5 ここでは答えない問いと所有する後続
@@ -195,7 +196,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 |---|---|---|---|---|---|---|---|
 | `unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/Distribution/ContentArtifactSource.cs` | HTTP の取得口 | D-2: 捨てた send・read の linked source を、その task の終わりに（終わり方に依らず）破棄する | 取得口の 1 回の照会の寿命 | 変えない | public は変えない。internal の constructor に省略できる `Action? abandonedSettled` を足す（test の口。D-2） | `ContentHttpArtifactSourceTests` | 292 → 約 310 |
 | `unity/Assets/OneStarMaker/Tests/BuildContent/Distribution/ContentHttpArtifactSourceTests.cs` | 取得口の offline test | AC12 の 4 つの test を足す | — | 変えない | — | — | 239 → 約 330 |
-| `tools/s43b-lan-server.ps1` | 模擬の HTTP server（test の道具） | 明示の address と固定の port の bind、URL の接頭辞から root と program への対応、止まっている間の client の切断の検知と event、RunId つきの `ready` と `stop` の口（D-3） | driver の 1 回の呼び出し | 変えない | 引数を足す（既定は今のまま） | `tools/s43b-lan-server.Tests.ps1` | 290 → 約 380 |
+| `tools/s43b-lan-server.ps1` | 模擬の HTTP server（test の道具） | 明示の address と固定の port の bind、URL の接頭辞から root と program への対応、止まっている間の client の切断の検知と event、RunId つきの `ready` と `stop` の口（D-3）、RunId つきで上限のある証拠の package の PUT の口（D-11） | driver の 1 回の呼び出し | 変えない | 引数を足す（既定は今のまま） | `tools/s43b-lan-server.Tests.ps1` | 290 → 約 380 |
 | `tools/s43b-lan-server.Tests.ps1` | 模擬の server の offline test | AC14 | — | — | — | — | 214 → 約 300 |
 | `tools/s43b2-lan-cross-machine.ps1`（新規） | 2 台の検証の driver（`-Side Serve` は X、`-Side Fetch` は Y） | §5.3 の case の列 | 1 回の run | Harness の `Scenario*.psm1`、模擬の server | — | `-DryRun` | 0 → 約 650 |
 | `docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md` | program | 行の開始条件（D-0）、§9.1 の利用者表の S4-3b-2 の行（A3 で足した。B は基盤を変えた時だけ直す） | — | — | — | docs-audit | 文書 |
@@ -250,15 +251,15 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 
 1. X の担当が `pwsh tools/s43b2-lan-cross-machine.ps1 -Side Serve -RunId <id> -BindAddress <X の LAN の address> -Port <固定>` を起動する。publish の後に、接頭辞の対応（case ごとの root と program）を置いて server を起動し、ready の file（RunId、publish の結果の写し、各 server の port と接頭辞）を StateDirectory に置く。模擬の server は `/.scenario/<id>/ready` でその file を返す（RunId が違えば 404）。
 2. Y の担当が `pwsh tools/s43b2-lan-cross-machine.ps1 -Side Fetch -RunId <id> -ServeHost <X の address> -Port <固定>` を起動する。driver は ready の口を待ち、URL は `-ServeHost` と port と接頭辞から組み立てる（X が申告する address を使わない）。ready の内容は driver の案内だけに使い、各 case の証拠に写しを残す（AC0）。
-3. Y の case の列（各 case は新しい cache root、各 case の前に AC0 の前提を記録）: `W1`（whole、python）→ `W1m`（whole、模擬）→ `L1`（ready が指す whole の directory を HTTP で Y の既定の root の外へ写し、`L1` の間だけ `originRoot` に置き、終わったら設定と写しを消す。M1 の比較）→ `O1`（上書き。base は `W1` と同じく LAN から取る）→ `O3`（M2）→ `U1`（units、python）→ `U1m`（units、模擬）→ `T1`（whole、反転）→ `T1u`（units、起動の組の単位を反転）→ `T1p`（units、先読みの単位を反転）→ `F1`（head の前で止める）→ `F2`（content の file 1 つの body の途中で止める）→ `F3`（`F2` と同じ止め方で Cancel）→ `F4`（`F1` を 10 回）→ 最後に stop の口を叩く（`-Stop` の明示の時だけ。`-Only` で一部をやり直す時は叩かない）。
-4. X の case の body は模擬の server が stop か上限（既定 3 時間）で終わるのを待ってから戻り、python の server は case の終わりに基盤が止める（D-3）。server の記録を証拠に退避して終わる。
+3. Y の case の列（各 case は新しい cache root、各 case の前に AC0 の前提を記録）: `W1`（whole、python）→ `W1m`（whole、模擬）→ `L1`（ready が指す whole の directory を HTTP で Y の既定の root の外へ写し、`L1` の間だけ `originRoot` に置き、終わったら設定と写しを消す。M1 の比較）→ `O1`（上書き。base は `W1` と同じく LAN から取る）→ `O3`（M2）→ `U1`（units、python）→ `U1m`（units、模擬）→ `T1`（whole、反転）→ `T1u`（units、起動の組の単位を反転）→ `T1p`（units、先読みの単位を反転）→ `F1`（head の前で止める）→ `F2`（content の file 1 つの body の途中で止める）→ `F3`（`F2` と同じ止め方で Cancel）→ `F4`（`F1` を 10 回）→ 自分の run の証拠を package にして証拠の PUT の口へ送る（D-11）→ 最後に stop の口を叩く（`-Stop` の明示の時だけ。`-Only` で一部をやり直す時は叩かない。証拠の送信は `-Only` でも行い、package の名前に試行を入れる）。
+4. X の case の body は模擬の server が stop か上限（既定 3 時間）で終わるのを待ってから戻り、python の server は case の終わりに基盤が止める（D-3）。受けた Y の証拠の package の SHA-256 を照合し（D-11）、server の記録と一緒に証拠に退避して終わる。
 
 **観測:**
 
 - Y: Play の record（eval）、取得の結果と試行（取得元の id・outcome・理由）、Console と Editor log の `[ContentAcquire]`・先読みの log・単位の供給の log、cache の listing と SHA-256、`Get-NetTCPConnection` の時系列（各 sample に時刻。取得の開始の前、止まっている間、期限・取消の結果の時点、その後 1 秒ごとに 15 秒。Unity の pid で絞った表と、X の address と port だけで絞った表の両方。address は IPv4 と IPv4 写像の IPv6 の両方の形で照合する）、`F4` では各回の後の process の handle と thread の数。
 - X: 2 つの publish の結果 file、模擬の server の requests.jsonl（接頭辞で case に帰属。client の側の切断の event を含む）。python の server の access log は取らない（基盤は補助の process の出力を捕まえない。python の case は Y の試行の記録と AC0 の前提で LAN から来たことを示す）。
 - 固定 patch: `O1`・`O3` は S4-2 の固定 patch と、M2 の asset を変える patch（Phase B が `spring-full` から選ぶ。選び方は「上書きの root と、上書きに入らない root の両方の閉包にある asset で、eval で値を読める物」）。
-- 証拠の置き場: X と Y のそれぞれの run の証拠の directory。判定 C の evidence bundle には両方を入れる（受け渡しは §5.4）。
+- 証拠の置き場: X の run の証拠の directory（Y の証拠は D-11 の package として入る）。判定 C の evidence bundle は X で作り、X の Artifact Storage から渡す。
 
 ### 5.4 未知の操作経路の疎通と必要な権限
 
@@ -267,18 +268,18 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 1. Y で AI の担当（session）が動き、Y の checkout で git の fetch と worktree の作成ができる。
 2. Y から X の模擬の server（LAN の address と固定の port で bind）へ GET が届く（X の Windows の firewall の受信の許可が要る。2026-12-13 の通しは python の 8080 だけ）。
 3. Y で `Get-NetTCPConnection` が Unity の process の接続を読める。
-4. Y の run の証拠を判定 C の担当が読める経路（Artifact Storage の `evidence stage`・publish を Y から使えるか）。
+4. Y の run の証拠を判定 C の担当が読める経路。D-11 で、LAN で X へ運び X の Artifact Storage に保存する形に決めた（疎通 2 と同じ port を使うので、追加の確認は 2 に含まれる）。
 
 **疎通の結果（2026-12-13、Y の担当が読み取りだけで確かめた。Unity・資格情報は使わない）:**
 
 - 1: Y の担当（session）が動いている。Y の checkout で `git fetch origin` は exit 0（認証なし）。worktree は develop の 1 つだけで、検証用の worktree の作成はまだ試していない（動作確認で初回）。
 - 2: 未確認。X の python の server（8080）へは Y から GET が 200 で届く。模擬の server の port の受信の許可は、owner が戻ってから確かめる。
 - 3: 管理者でない PowerShell で `Get-NetTCPConnection` は拒否されずに動く。ただし python の server（HTTP/1.0 で応答の後に server が閉じる）へ GET した直後には、自分の接続が見えなかった（`TimeWait` も出ない）。閉じ方の観測は、接続を止めて保つ模擬の server の下で、接続が見えることを先に確かめてからでないと成り立たない（AC8 の (a) の陽性対照）。
-- 4: Y に Artifact Storage の store root は無い（`%USERPROFILE%\OneStarMaker` が無い）。Y の証拠の渡し方は未成立。
+- 4: Y に Artifact Storage の store root は無い（`%USERPROFILE%\OneStarMaker` が無い）。新しい host の印を発行する手段も repo に無いので、Y の Artifact Storage は使わず、D-11 の形に決めた（2026-12-13、PR #286 の統合案の後に開発用の PC の担当からの指摘で直した）。
 
-**必要な権限（owner の作業。価値判断ではない）:** Y で AI の担当を動かすこと（Unity の Editor の起動を含む）、X の firewall で模擬の server の固定の port の受信を許すこと、Y で Artifact Storage を使えるようにすること（疎通 4。Y の run の証拠を判定 C の担当へ渡す既定の経路で、[レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md#保存先とリモートへの配布) に従う）。
+**必要な権限（owner の作業。価値判断ではない）:** Y で AI の担当を動かすこと（Unity の Editor の起動を含む）、X の firewall で模擬の server の固定の port の受信を許すこと。X の Artifact Storage の stage・publish は既存の事前承認の範囲（[レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md#保存先とリモートへの配布)）。
 
-**不成立の時:** 1 が成り立たなければ、検証経路が成立しないので凍結しない（人間が Y を操作して代わりに見ることを既定にしない）。2〜4 が成り立たなければ、代わりの経路（port、観測の口、証拠の渡し方）を決めてから凍結する。2 と 4 は owner の作業の後に確かめる。
+**不成立の時:** 1 が成り立たなければ、検証経路が成立しないので凍結しない（人間が Y を操作して代わりに見ることを既定にしない）。2〜4 が成り立たなければ、代わりの経路（port、観測の口、証拠の渡し方）を決めてから凍結する。2 は owner の作業の後に確かめる。
 
 ### 5.5 担当
 
@@ -316,6 +317,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
   - N7（採用）: AC15 は基盤を変えた時の file を許す。`tools/path-budget.json` は Y の root が予算の内なので変えない。
   - N8（採用）: `O1` の base の取得が LAN → AC3。
   - N9（採用）: token 自身の破棄を見る → D-2。
+- **A3 の後の修正（2026-12-13、開発用の PC の担当の指摘）:** 「Y で Artifact Storage を使えるようにする」は、新しい host の store root の印を発行する手段が repo に無いので owner が行っても成り立たない。→ D-11（Y の証拠を LAN で X へ運び、X の Artifact Storage に保存する）に替え、模擬の server に証拠の PUT の口を足した（§3、AC14）。再レビューは要らない: 足した口は test の道具の中で、製品・基盤・公開面に触れず、外部計画レビューが読む。
 - 影響する A2 観点の再レビューの要否: 要らない。採用した変更は全て指摘した担当の提案の範囲で、目的・利用者は変えず、新しい責務・依存・公開面は internal の test の口 1 つ（B1 の提案そのもの）だけである。外部計画レビュー（Draft PR）が修正差分を含めて読む。
 
 ## 6. Phase B 実装結果
