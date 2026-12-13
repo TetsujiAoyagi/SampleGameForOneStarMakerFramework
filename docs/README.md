@@ -53,7 +53,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **未承認の単一スライス候補:** `UI_ACCESSIBILITY_BUTTON_PILOT.md` は Button の Windows Narrator 最初の実証に向けた A1 改稿（A2・PR コメントを照合）。実装キューではなく、検証経路と人間の A3 合意が未成立。保留中で、実装は未着手（2026-12-12）。owner は root、期限は 2027-02-28 または置換 revision、harvest 先は Architecture §6。上の表の program とは別に保持する。
 
-**SceneSystem の単一スライス**　[SCENE_OPERATION_LIFETIME.md](handoff/SCENE_OPERATION_LIFETIME.md) は、Scene の追加・撤去要求の結果と、対象の個体とその終了を区別する共通契約の計画。通常の OnDemand 子で検証し、距離セルと季節切替に適用する。未凍結。状態・owner・期限・harvest 先は本文 §0 を正とする。
+**SceneSystem の単一スライス**　[SCENE_OPERATION_LIFETIME.md](handoff/SCENE_OPERATION_LIFETIME.md) は、Scene の追加・撤去要求の結果と、対象の個体とその終了を区別する共通契約の計画。通常の OnDemand 子で検証し、距離セルと季節切替に適用する。revision 3 を凍結。状態・owner・期限・harvest 先は本文 §0 を正とする。
 
 **検証の層:** `VERIFICATION_LAYERS_PROGRAM.md` は、受け入れ条件の証明の場所（.NET・対象の環境・Unity）を assembly の境界で決める検証の構造の A0 planning packet である。実装キューではない。状態・owner・期限・harvest 先は本文 §0 を正とする。
 

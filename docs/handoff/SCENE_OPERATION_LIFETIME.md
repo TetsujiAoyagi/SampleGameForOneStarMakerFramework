@@ -3,22 +3,23 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 3、A3 外部計画レビュー反映済み、凍結前）
+- status: `A`（A3 完了、revision 3 凍結済み。次は Phase B、実装未着手）
 - task: `scene-operation-lifetime`
 - branch: `codex/scene-operation-lifetime`（base は `develop`）
 - implementation base commit: 7e674e6e9f209d0e224cce6855aa5c37b58d5ff7
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2026-12-13、owner が最新コメントへの対応完了を条件に凍結を指示。§5.2 の 2 件を反映・公開し、保留なし。revision 3（改訂 commit `239a9084f775c9877c37ae05af443266539ac381`）の §1〜5 の計画と受け入れ境界を凍結した。§5.1・5.2 は採否の履歴。
 - risk: `high`（寿命、非同期の合流、公開面）
 - owner: root
 - created: 2026-12-13
 - expires: 2027-02-28 または Phase D の取り込み。期限時は owner が更新・廃止を判断する。
 - harvest to: Architecture [05 章](../../unity/Assets/Docs/Architecture/05-scene.md) の要求と個体、親子の準備順、[21 章](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) と [Streaming 現況](../streaming/STREAMING_CURRENT_SPEC.md) の距離セルの切替。未解決の経路を残し、保存・引渡し確認後にこの文書と索引を削除する。
-- Phase A snapshot の取得案内・状態: A → B・C・C′、未生成。凍結時に担当へ個別に渡す。
+- Phase A snapshot の取得案内・状態: A → B・C・C′、確認済み。同一 PC のこの task の個別取得案内（Phase A revision 3）に固定した。ローカル固定済み（未昇格）。別セッションで取得・検証・閲覧済み。対象は改訂 commit の §1〜5 の計画本文。§1 のレビュー経緯と §5.1 以降の所見は含めない。
 - Phase B result snapshot の取得案内・状態: B → C、未生成。
 - evidence bundle の取得案内・状態: 判定 C → 証拠の監査・D、未生成。全回帰は監査から分ける。
 - C′ blind bundle の取得案内・状態: 進行担当 → 独立レビュー・証拠の監査、各未生成。PR と他担当の所見を渡さない。
-- 引継ぎ票: revision 2 に届いた所見と採否は §5.2。次は owner の指示に基づく revision 3 の凍結記録と引渡し。実装は未着手。
+- 引継ぎ票: 次は Phase B の実装担当。票を含む commit と §0 を照合し、§1〜5（経緯の §5.1・5.2 を除く）と §6 を読む。最初に AC1 の変更前の反例を採り、§4.6 の順に進める。§4.4 の経路確認とは別に記録する。
+- 必要な環境と停止点: 専用 checkout、リポジトリの読み書き、同一 PC の取得案内、Unity 6000.6.9f1 とグラフィックス環境が必要。手動操作や外部資格情報は不要。Editor と Harness の規則に従い、B は限定確認と実装結果の固定・引渡しまで。凍結条件を変える場合は A を新 revision で再開する。C・C′ と全回帰は別担当。独立レビュー・証拠の監査に他の所見を渡さない。
 
 ## 1. 目的と対象外
 
