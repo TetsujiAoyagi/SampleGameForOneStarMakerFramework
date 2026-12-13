@@ -488,6 +488,7 @@ owner の指示（別の PC を使える機会が限られるので、今のう�
 | P1〜P7 | AC12 | §5 の表のとおり | `bc460cc8`（製品の code は `aa422ec3`） | 再利用 | 点検 1: patch が触る `ContentArtifactSource.cs` は `D` に無い。2: 名指しの test の file は `D` に無い。3: 入力（test の class・asmdef・runner）は `D` に無い。4: DC-1 の違反根拠は AC5d で AC12 ではない。`D` に製品の file が無いので手順 4 は当たらない |
 
 - 残り: `U2` の取り直し（新しい RunId。X の `-Only PublishWhole,PublishUnits,Serve`、Y の `-Only U2`）、evidence bundle の保存。
+- RunId `judge-1213c`（2026-12-13、`269771de`）は未完で捨てた: X は 2 つの publish が自然終了し `Serve` の ready まで進んだが、Y からの GET も証拠の package も届かないまま Y が止まった（Y の電源が落ちたとみられる）。X の `Serve` は判定役が止めた。判定の入力にせず、次は別の RunId で取り直す。
 
 ### 全回帰ゲート
 
