@@ -212,7 +212,8 @@ function Get-ServePlan([psobject]$Context) {
     $whole = Get-WholeRoot $Context
     $units = Get-UnitsRoot $Context
     $wholeHead = Read-Json (Join-Path $whole $script:headRelative)
-    $wholeRevision = Split-Path -Leaf (Split-Path -Parent "$($wholeHead.path)")
+    # head の path は root からの revision の directory の名前（区切りを含まない）。
+    $wholeRevision = "$($wholeHead.revision)"
     if (-not $wholeRevision -or -not (Test-Path -LiteralPath (Join-Path $whole "$wholeRevision/transport.json"))) {
         $wholeRevision = @(Get-ChildItem -LiteralPath $whole -Directory | Where-Object { $_.Name -cne '.origin' })[0].Name
     }
@@ -403,6 +404,9 @@ function Write-Precondition([psobject]$Context) {
 }
 
 function Set-CacheRoot([psobject]$Context) {
+    # 外部 root を基盤に先に作らせる（印を置く）。cache root は -PathOnly なので、Unity が先に作ると印の無い外部 root になり、
+    # 後の case の Get-ScenarioDirectory と片付けを基盤が拒む。
+    [void](Get-ScenarioDirectory $Context -Purpose 'run')
     $cacheRoot = Get-ScenarioDirectory $Context -Purpose "cache-$($Context.Case)-$($Context.Attempt.Number)" -PathOnly
     [void](Set-ScenarioFile $Context -Checkout 'Y' -Path $script:deliverySettings -Content (ConvertTo-Json -InputObject ([ordered]@{ cacheRoot=$cacheRoot; budget=10737418240 })))
     Write-ScenarioRecord $Context ([ordered]@{ step='cache'; cacheRoot=$cacheRoot })
@@ -586,6 +590,39 @@ function Wait-LogText([psobject]$Session, [long]$Offset, [string]$Pattern, [int]
     return $result
 }
 
+function Wait-GameLog([psobject]$Context, [psobject]$Session, [DateTime]$SinceUtc, [string]$Text, [int]$TimeoutMs) {
+    # game の log（ZLogger の JSON の rolling file。<project>/OneStarMakerLocal/Log）から、SinceUtc 以後の Timestamp で Text を含む行を待つ。
+    # game の ILogger の行は Editor.log にも Unity の log の記録器にも出ない（provider は rolling file と realtime stream だけ）。
+    $result = [ordered]@{ line=$null; file=''; editorExited=$false; timedOut=$false; utc='' }
+    if ($Session.DryRun) { return $result }
+    $directory = Join-Path $Context.Roots['Y'] 'unity/OneStarMakerLocal/Log'
+    $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMs)
+    while ($null -eq $result.line) {
+        $exited = $null -ne $Session.Handle -and $Session.Handle.WaitForExit(0)
+        if (Test-Path -LiteralPath $directory) {
+            # 開いたままの file の更新時刻は書き込みのたびには進まないので、時刻で絞らず名前の新しい 2 つを読む（roll の境をまたぐ分）。
+            foreach ($file in @(Get-ChildItem -LiteralPath $directory -File -Filter '*.log' | Sort-Object -Property Name | Select-Object -Last 2)) {
+                $stream = [IO.FileStream]::new($file.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+                try { $text_ = [IO.StreamReader]::new($stream).ReadToEnd() } finally { $stream.Dispose() }
+                foreach ($line in $text_.Split("`n")) {
+                    if (-not $line.Contains($Text)) { continue }
+                    $stamp = [regex]::Match($line, '"Timestamp":"([^"]+)"')
+                    if (-not $stamp.Success) { continue }
+                    $at = [DateTimeOffset]::Parse($stamp.Groups[1].Value, [Globalization.CultureInfo]::InvariantCulture).UtcDateTime
+                    if ($at -ge $SinceUtc) { $result.line = $line.TrimEnd("`r"); $result.file = $file.Name; break }
+                }
+                if ($null -ne $result.line) { break }
+            }
+        }
+        if ($null -ne $result.line) { break }
+        if ($exited) { $result.editorExited = $true; break }
+        if ([DateTime]::UtcNow -ge $deadline) { $result.timedOut = $true; break }
+        Start-Sleep -Milliseconds 1000
+    }
+    $result.utc = [DateTime]::UtcNow.ToString('o')
+    return $result
+}
+
 function Exit-Play([psobject]$Context, [psobject]$Session) {
     [void](Send-ScenarioEditor $Context $Session -Code 'UnityEditor.EditorApplication.ExitPlaymode(); return "exiting";')
     try { [void](Wait-ScenarioEditor $Context $Session -Code $script:readPlaying -Until { param($v) $v -ceq 'False' } -QuietMs 45000 -TimeoutMs 600000) }
@@ -631,10 +668,10 @@ function Invoke-WholePlay([psobject]$Context, [psobject]$Session, [string]$Name)
     $ready = Wait-Probe $Context $Session 'ReadTitleStart()' { param($j) $j.titleStable -and $j.startButtonFound } $script:stepTimeoutMs
     $play.titleStartReady = $ready
     if (-not $ready.timedOut) {
-        $offset = Get-LogLength $Session
+        $since = [DateTime]::UtcNow
         $sent = Send-ScenarioEditor $Context $Session -Code (Get-ProbeCode 'SendTitleStart()')
-        $play.titleStart = [ordered]@{ answered=[bool]$sent.Answered; value="$($sent.Value)"; utc=[DateTime]::UtcNow.ToString('o') }
-        $play.playerReady = Wait-LogText $Session $offset ([regex]::Escape($script:playerReady)) $script:titleTimeoutMs
+        $play.titleStart = [ordered]@{ answered=[bool]$sent.Answered; value="$($sent.Value)"; sinceUtc=$since.ToString('o'); utc=[DateTime]::UtcNow.ToString('o') }
+        $play.playerReady = Wait-GameLog $Context $Session $since $script:playerReady $script:stepTimeoutMs
     }
     Close-Play $Context $Session $play $Name
     return $play
@@ -943,7 +980,11 @@ $send = {
     if ($context.DryRun) { return $summary }
     $staging = Get-ScenarioDirectory $context -Purpose "package-$($context.Attempt.Number)"
     $copy = Join-Path $staging 'run'
-    Copy-Item -LiteralPath $context.RunRoot -Destination $copy -Recurse
+    # run root の lease は基盤がこの run の間ずっと排他で開いているので、写しに入れない（入れると写しが失敗する）。
+    [void][IO.Directory]::CreateDirectory($copy)
+    foreach ($item in @(Get-ChildItem -LiteralPath $context.RunRoot -Force | Where-Object { $_.Name -cne 'scenario-run.lease' })) {
+        Copy-Item -LiteralPath $item.FullName -Destination $copy -Recurse
+    }
     $zip = Join-Path $staging "$name.zip"
     Compress-Archive -Path (Join-Path $copy '*') -DestinationPath $zip
     $sha = Get-Sha256 $zip

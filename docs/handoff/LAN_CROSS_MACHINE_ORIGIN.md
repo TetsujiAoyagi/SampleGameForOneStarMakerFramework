@@ -375,6 +375,13 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - 実行した test:
   - T0: `pwsh tools/s43b-lan-server.Tests.ps1` 14 executed / 0 failed（AC14）。`tools/Harness/tests/Scenario.Tests.ps1` 25 / 0、`ScenarioUnity.Tests.ps1` 31 / 0（新しい 1 件を含む）、`ScenarioDriver.Tests.ps1` 20 / 0（S4-3b-2 の dry-run と scan の一覧を含む）。`contract-audit` は errors 0・warnings 0、`docs-audit` は exit 0（警告は HANDOFF の §7・§8 の欄の検査 3 の既存の形だけ）。
   - T1（起点 `-Filter`、`watch-unity-run.ps1` 越し、この worktree、head は commit の前の working tree）: 1 回目は test の compile error（`ControlledStream` の field 名 `Read` が `Stream.Read` と衝突）で不成立。直して 2 回目は step `passed`・exit 0、XML 51 件 Passed・failed 0、Unity は自然終了（`forcedStop` 偽）。AC12 の 7 件と AC13・AC4 の既存の test を含む。
+- 動作確認からの差し戻し（B 適応、1 巡目。動作確認の担当が B を兼ねて直した。対象は driver `tools/s43b2-lan-cross-machine.ps1` だけで、製品と基盤は変えていない。`92778ae7` の最初の X・Y の run と、X の上で `-Side Fetch` を X 自身の server へ向けた切り分けの run で見つけた。切り分けの run は動作確認の観測にも判定 C の入力にもしない）:
+  - **`Serve` の head の読み:** whole の head の `path` は revision の directory の名前そのもの（区切りなし）で、`Split-Path -Parent` が空文字を返し `Serve` が引数の束縛で失敗した。`revision` の欄を直接使う。
+  - **外部 root の印:** cache root を `-PathOnly` で受けて Unity に作らせていたので、最初の case で Unity が印（`scenario-external.json`）の無い外部 root を作り、`L1` の `Get-ScenarioDirectory` を基盤が拒んだ（Y の `W1`・`W1m` の後の `L1` で失敗）。`Set-CacheRoot` の先頭で基盤に外部 root を作らせる。
+  - **`Player ready` の待ち先:** game の `ILogger` の行は ZLogger の rolling file（`<project>/OneStarMakerLocal/Log/yyyy-MM-dd_NNN.log`、1 行 1 JSON）と realtime の stream にだけ出て、Editor log と Unity の log の記録器には出ない。driver は Editor log を待っていたので、whole の Play（`W1`・`W1m`・`L1`）の `playerReady` が毎回 10 分で timeout した（Y でも X でも同じ。game は「スタート」の送信の 1 秒以内に `Player ready` の行を出していた）。game の log の file から、「スタート」の送信の時刻以後の `Timestamp` の行を待つ `Wait-GameLog` に替え、上限を 2 分にした。開いたままの file の更新時刻は書き込みごとには進まない（時刻で絞ると行の検出が約 80 秒遅れた）ので、名前の新しい 2 つの file を読む。
+  - **`Send` の写し:** run root の `scenario-run.lease` は基盤が run の間ずっと排他で開いていて、run root を丸ごと写す `Copy-Item` が失敗した。lease を除いて写す。
+  - **`-Only` の渡し方（使い方の事実。code は変えていない）:** `pwsh -File ... -Only A,B` は `A,B` を 1 つの文字列として渡し、driver が「case の列に無い名前」で止まる。複数の case は `pwsh -Command "& tools/s43b2-lan-cross-machine.ps1 ... -Only A,B"` か、開いた pwsh の中の呼び出しで渡す。
+  - 直した後の確認（X の上の切り分け。同じ RunId の `-Only W1m,Send`）: `W1m` の `playerReady.line` に `PlayerScene.cs` 176 行の行が入り、`Send` は zip（3,325,134 bytes）の PUT の応答の SHA-256 と bytes が driver の値と一致した。offline: `ScenarioDriver.Tests.ps1` 20 / 0、`s43b-lan-server.Tests.ps1` 14 / 0、`contract-audit` 違反なし、`docs-audit` exit 0。
 - 未実行: 誤った実装の patch P1〜P7 の run（判定 C）、実機の case（動作確認と判定 C）、全回帰ゲート。Y での `-UnityRoot` の実の解決と D-14 の (1)(2) の確認（動作確認）。
 
 ## 7. Phase C
