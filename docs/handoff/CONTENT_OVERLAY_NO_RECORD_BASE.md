@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`
-- status: `C`（revision 2 の判定 C は GO（§7 の「判定 C（revision 2）」）。全回帰ゲート待ち。発見 C（修正差分・B 適応の修正差分）はどちらも阻害の指摘なし。revision 1 は判定 C の GO と全回帰ゲートの通過まで進んだが、外部実装レビューの P1 で凍結条件 I4・AC10 (d) の誤りが分かり、Phase A へ戻した。§5.1）
+- status: `D`（revision 2 の判定 C は GO、全回帰ゲートは通過（既知の失敗 9 件を受容。§7 の「全回帰ゲート（revision 2）」）。owner のマージ判断待ち。発見 C（修正差分・B 適応の修正差分）はどちらも阻害の指摘なし。revision 1 は判定 C の GO と全回帰ゲートの通過まで進んだが、外部実装レビューの P1 で凍結条件 I4・AC10 (d) の誤りが分かり、Phase A へ戻した。§5.1）
 - branch: `claude/s4-3d-3-no-record-base-plan`（PR の base は `develop`）
 - implementation base commit: `26f112ef`（`develop` の head、2026-12-12。本書の code の読みは全てこの base。revision 2 の読みは revision 1 の implementation head `90ceaced` の code）
 - implementation head commit: `bbf8e36b1b5fb08e8f31679e530d6e1498145841`
@@ -17,15 +17,15 @@
 - harvest to: `unity/Assets/Docs/Architecture/18-asset-description.md`「上書きの build と逆引き（現況）」の「検出に現れないもの」と「書く条件」の最後の文、`35-declared-play-path.md`「作り直せない root」と「既知の制約」の (1)、`docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-3d-3 の行と「S4-3d から移送した入力」の S4-3d-3 の項
 - Phase A snapshot の取得案内・状態: 該当なし（Git の外の補助 file を持たない。判定 C の照合 script も高コスト証拠も無い）
 - Phase B result snapshot の取得案内・状態: 該当なし（Git の外の補助 file を持たない。T1 の XML・log・step は実装担当の手元にだけあり、判定 C は自分の限定 run を取る）
-- evidence bundle の取得案内・状態: 以下は revision 1 の head の証拠で、revision 2 の最終 head へは再利用しない（§5「revision 2 の再検証」）。判定 C の evidence bundle 1（head `6eeece02` の限定 run と P1〜P11 の run、task `s4-3d-3`）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-3/s43d3-judge-evidence-guide.md`（main checkout の置き場）。判定 C の判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施。revision 2 の判定 C の evidence bundle 2（head `1ecaada2` の限定 run と P1〜P18 の run、head `171eea7a` の P13 の取り直しの run、task `s4-3d-3-r2`）は ローカル固定済み（未昇格）で、取得案内は同じ置き場の `s4-3d-3/s43d3-judge-rev2-evidence-guide.md`。判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施。全回帰ゲートの Evidence（head `4d60106a` の run、判定 C の bundle とは別）も ローカル固定済み（未昇格）で、取得案内は同じ置き場の `s4-3d-3/s43d3-full-regression-gate-evidence-guide.md`。判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施
+- evidence bundle の取得案内・状態: 以下は revision 1 の head の証拠で、revision 2 の最終 head へは再利用しない（§5「revision 2 の再検証」）。判定 C の evidence bundle 1（head `6eeece02` の限定 run と P1〜P11 の run、task `s4-3d-3`）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-3/s43d3-judge-evidence-guide.md`（main checkout の置き場）。判定 C の判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施。revision 2 の判定 C の evidence bundle 2（head `1ecaada2` の限定 run と P1〜P18 の run、head `171eea7a` の P13 の取り直しの run、task `s4-3d-3-r2`）は ローカル固定済み（未昇格）で、取得案内は同じ置き場の `s4-3d-3/s43d3-judge-rev2-evidence-guide.md`。判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施。revision 2 の全回帰ゲートの Evidence（head `19995c55` のゲートの run と切り分けの run、task `s4-3d-3-r2`、判定 C の bundle とは別）は ローカル固定済み（未昇格）で、取得案内は同じ置き場の `s4-3d-3/s43d3-full-regression-gate-rev2-evidence-guide.md`。判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施。revision 1 の全回帰ゲートの Evidence（head `4d60106a` の run、判定 C の bundle とは別）も ローカル固定済み（未昇格）で、取得案内は同じ置き場の `s4-3d-3/s43d3-full-regression-gate-evidence-guide.md`。判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施
 - C' blind bundle の取得案内・状態: 該当なし（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 全回帰ゲート（Phase C の最終段）。検証の側の実行担当（実装の session ではない）が流し、合否の読みと §7 の記録は判断担当が行う。`risk: normal` なので独立レビューと証拠の監査は省く。revision 2 の判定 C は GO（§7）。
-  - 次の作業: 最終の head（implementation head `bbf8e36b` の tree。HANDOFF だけの記録 commit は全 EditMode の入力に届かない）で `pwsh tools/run-tests.ps1 -WithGraphics`（空 filter）を 1 回流し、`flow.md` の「全回帰ゲート」の合否（今回の invocation の `step.json` が `status=passed`・`exitCode=0`、空 filter、Unity の自然終了、XML の件数 1 件以上・failed 0 と root の result。既知の終了 stall で XML の完成の後に止めた run は同節の例外の条件）で読み、§7 の全回帰ゲートの欄に revision 2 の結果として書く（revision 1 の `4d60106a` の通過は持ち越さない）。外部レビューの待ちは無い: owner は「全回帰の前の外部レビューは済ませた」と 2026-12-13 に言い、外部実装再レビュー（head `c7f9a9c4`、阻害なし）の非阻害の指摘は `bbf8e36b` で反映済み。
-  - 読む範囲: §0、§5（全回帰ゲートの実行条件）、§7。
-  - 必要な権限: Unity（sandbox 外の承認済み経路）。Artifact Storage の通常操作（全回帰ゲートの XML・log・`step.json`・見張りの summary を Evidence として stage する。判定 C の bundle には入れない）。push はしない（進行役が行う）。
-  - 停止規則: 受容できない失敗は B へ戻す（`flow.md` の「全回帰ゲート」の「落ちた時」）。既知の失敗の受容は同節の範囲だけ。stall のためにゲートを流し直さない。
-  - 引き渡さないもの: なし（C' は省く）。
+  - 次の Phase・役割: Phase D（owner のマージ判断）。revision 2 の判定 C は GO、全回帰ゲートは通過（既知の失敗 9 件を受容。§7 の「全回帰ゲート（revision 2）」）。`risk: normal` なので独立レビューと証拠の監査は省いた。
+  - 次の作業: owner が §7 の revision 2 の判定 C と全回帰ゲートの記録（受容した失敗を含む）を読んでマージを判断する。マージの前に、`review-evidence.md` の「Phase D の保存・引渡し確認」（task `s4-3d-3` と `s4-3d-3-r2` の Evidence の取得案内の引渡しと、別 session の取得・閲覧の確認、Evidence の日次清掃 job の `schedule status`）、状態ブロックと本文の要約が最終 head と一致することの確認、harvest（§0 の harvest to に加え、受容した失敗の既知の課題を `docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md` の未解決の入力に足す。§7）と HANDOFF の削除、task `s4-3d-3` と `s4-3d-3-r2` の通常の終了を行う。通過の後に head が変わったら、`flow.md` の「通過の後に head が変わった時」で流し直しの要否を決める（文書と HANDOFF だけなら流し直さない）。
+  - 読む範囲: §0、§7（revision 2 の判定 C と全回帰ゲート）、§9。
+  - 必要な権限: owner のマージ判断。Artifact Storage の通常操作（fetch・schedule status）。
+  - 停止規則: マージは owner が決める。担当は owner の判断を待つ。
+  - 引き渡さないもの: なし（C' は省いた）。
   - 夜間の進行（2026-12-12〜13、owner が寝ている間）: owner は答えられない。各担当は確認を求めず、各 Phase の停止規則で止まる。担当は他の担当を起こさない（起こすのは進行役）。push、PR の状態ブロック、外部実装レビューへの回答と依頼文は進行役が行う。工程は B（修正差分）→ 発見 C（修正差分）→ 判定 C（実行担当と判断担当を別の session）まで。owner は全回帰ゲートの前に外部実装レビューをもう一度頼むと決めた（2026-12-13）ので、判定 C の GO の後、進行役が依頼文を置いて owner に知らせ、所見が届いて未解決の阻害の指摘が無くなるまで全回帰ゲートを流さない（flow.md「全回帰ゲート」の外部実装レビューの条件）。
 
 ## 1. 目的と対象外
@@ -534,6 +534,29 @@
 - 違反根拠を伴う現在の問いを阻害する指摘: なし
 - 後続スライスへ移送する指摘: なし
 - evidence: 判定 C の evidence bundle 2（実行担当の生の記録 201 file。限定 run、P1〜P18、P13r）を Artifact Storage に stage した（task `s4-3d-3-r2`、locality `local`）。task `s4-3d-3` への stage は `unconfirmed` で失敗し、原因は、P10 の run の unity.log に別の session の Unity の process（P10 の run と同じ時刻に起動した他の task の全回帰ゲート）が handle を持ち続けていて読取共有で開けない事だった（P10 の step の「unity.log を読み取れません」と同じ原因と読む。他の session の process は止めていない）。そのため実行担当の置き場を写し、この log だけ ReadWrite 共有で読んだ bytes を写した物を収録元にし、別の task に置いた。取得案内の所在と状態は §0。run の head はローカル tag `evidence/s4-3d-3/2`（selection の head `171eea7a`。P13r 以外の run の head `1ecaada2` はその祖先）で到達可能に保つ。
+
+### 全回帰ゲート（revision 2、2026-12-13）
+
+- 状態: 通過（`19995c554d9240ab2317059638f6c6b7df81aa26`。既知の失敗 9 件を `flow.md`「既知の失敗の受容」で受容）。revision 1 の `4d60106a` の通過（上の「全回帰ゲート」）は持ち越していない。
+- 担当: 実行担当は別の subagent の session（検証の側。実装の session ではない）。合否の読みと受容の判断は判定 C の判断担当（Claude Code の subagent。B と同じモデルの別 session で、共通の盲点がありうる）が、生の記録を自分で読んで行った。
+- head: `19995c55`（引き継ぐ commit。製品と test の tree は implementation head `bbf8e36b` と同じで、差分は本書だけ）。
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter '' -WithGraphics -OutputRoot <空の directory>`（見張りが `tools/run-tests.ps1` を空 filter・`-WithGraphics` で起動する）。
+- step（今回の invocation。`invocationId` が run の directory と一致）: `status=failed`・`exitCode=1`、`failure` は「失敗したテストがあります」「XML root result が Passed ではありません」「Unity process が正常終了しませんでした: 2」の 3 行（失敗した test による Unity の終了コード 2）。`filter` 空、`withGraphics` 真、compile error 0。Unity は自然終了（見張りの `forcedStop` 偽、`watchExit` 0、`watchReason` `runner-exited`）。
+- XML: total 4107 / passed 4048 / failed 9 / skipped 50 / inconclusive 0、root の result `Failed`。skipped 50 は revision 1 のゲートと同じ実 Player・実 build の end-to-end の case。
+- 失敗した 9 件（XML の message）:
+  - `OneStarMaker.Tests.BuildContent.Distribution.ContentCacheConcurrencyTests` の `AC9_CancelAfterTheLastPublication_IsAcquiredAndKeepsEveryLease`、`AC9a_FirstUnitAcquiredNewly_IsLeasedWhileTheSecondPreReads`、`AC9b_FirstUnitAlreadyInstalled_IsLeasedWhileTheSecondPreReads`、`AC9_SecondUnitDoesNotSucceed_ReturnsEveryLease(Fails)`、`(Canceled)`（00:21Z。lease を返した後の削除が `DeferredBusy (RevisionBusy)`）
+  - `OneStarMaker.Tests.BuildContent.Distribution.ContentUnitAcquisitionTests` の `ProtectionEndsWithTheAcquisition_AndTheIndexCopyLeavesWithTheLastUnit`（`BudgetUnsatisfied`）と `SetCheck_ReservesTheIndexLikeWriteRevisionIndex("g3-copy-swept-with-the-last-unit")`（片付けが単位を隔離しない）
+  - `OneStarMaker.Tests.BuildContent.Distribution.ContentUnitLeasedAcquisitionTests.CacheState_IsReadAgainAfterTheIndexCopyEvictsUnchosenUnits`（`BudgetUnsatisfied`）
+  - `OneStarMaker.Tests.BuildContent.Distribution.ContentUnitRecordCopyTests.EvictingTheLastUnit_RemovesTheCopies_AndTheirUsage`（`BudgetUnsatisfied`、00:30Z）
+- 切り分けの run: 同じ head で、どの Unity も動いていない事を確かめてから（見張りの `unityAtStart` 空）、失敗した 4 class の filter（`ContentCacheConcurrencyTests|ContentUnitAcquisitionTests|ContentUnitLeasedAcquisitionTests|ContentUnitRecordCopyTests`）と `-WithGraphics` で 1 回。step `status=passed`・`exitCode=0`・`failure` 空、compile error 0、自然終了。XML total 130 / passed 130 / failed 0、root の result `Passed`。上の 9 件は全て `Passed`。
+- 受容の照合（`flow.md`「既知の失敗の受容」。ゲートの run は自然終了で step が在り compile error 0 なので、実行基盤の不成立ではなく test の failed で、受容の対象になる）:
+  1. 今回の受け入れ条件・常時契約そのものの不成立ではない: 9 件は Runtime の content cache の lease・削除・予算の test で、このスライスの変更（`26f112ef..19995c55` の `docs` を除く差分は Editor の上書きの計画の `ContentOverlayPlanner.cs`・`ContentOverlayPlan.cs`、SampleGame の `PlayEntryOverlay.cs` と、その test・fixture）はこれらの test の code にも、その製品の code（`BuildContent/Distribution`、`ContentRevisionGate`、`RevisionProcessLease`）にも届かない（`Tests/BuildContent` からの参照も無い）。
+  2. 同じ原因で悪化していないと説明できる: 失敗の signature は全て「他の process が revision を使用中で削除が遅れる・予算を満たせない」で、`RevisionProcessLease` は同じ Windows user の process 間の lease を `%LOCALAPPDATA%\OneStarMaker\RevisionLocks\v1` の lock file（key は revision の identity と target、path から作る）で調停する。fixture の revision は固定の値（`20261204T000000000Z-0123…`）なので、同じ test を流す別の Unity の process と lock を共有する。ゲートの run の開始時に、別の worktree（`s92-gate-44206c`）で別 session の全回帰ゲートの Unity（PID 23324）が動いていて（見張りの `unityAtStart`）、その run も同じ 4 class を（00:03〜00:13Z、Passed）流し、失敗の時刻（00:21〜00:30Z）にもまだ動いていた（その results.xml の最終書込みは 00:49Z）。同じ head で他の Unity が居ない時の切り分けの run では 9 件とも通り、revision 1 の head `4d60106a` のゲート（他の Unity は居なかった）でも 9 件は通っていた。並行する別の process の lease が実行条件の違いで、この変更による悪化ではない。
+  3. 単独では通る test の、順序・共有状態・並行処理へのこの変更の影響: 共有状態は user 単位の lock の directory と別の process で、この変更はそこに届かない（1 の経路）。全 EditMode の順序の中で通る事は revision 1 のゲートで確かめていて、revision 2 の差分は上書きの計画の分類と文だけで、Distribution の test の順序・状態に届かない。疑いは残らないので、追加の流し直しはしない。
+  4. 既知の課題へ結ぶ: Phase D の harvest で、進行役が `docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md` の未解決の入力に「並行する全回帰（同じ Windows user の別の Unity の process）の間で、Distribution の cache の test（固定の revision の lease を `RevisionLocks` で共有する）が `DeferredBusy`・`BudgetUnsatisfied` で落ちる」を足して結ぶ（未実施。Phase D の票に書いた）。
+- 受容した失敗: 上の 9 件。結んだ既知の課題: 4 のとおり（Phase D で program に足す）。
+- 所要: ゲートの run は約 51 分（見張りの開始 00:14:07Z から終了 01:05:25Z）、切り分けの run は約 3 分。
+- Evidence: ゲートの run と切り分けの run の XML・log・`step.json`・見張りの summary を、判定 C の bundle とは別に Artifact Storage に stage した（task `s4-3d-3-r2`、locality `local`）。取得案内の所在と状態は §0。
 
 ## 8. Phase C'
 
