@@ -5,11 +5,11 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 の統合案、revision 1。外部計画レビューの 2 巡目まで統合した。凍結の前）
+- status: `A`（revision 1 を凍結した。次は Phase B）
 - branch: `claude/s4-3b-2-lan-fetch`
 - implementation base commit: `6471f103`（develop。A1 を始めた時点）
 - implementation head commit: `未固定`
-- A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: `未凍結`
+- A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: owner、2026-12-13、revision 1（この記録を含む commit。SHA は tree の外で渡す）。根拠は owner の言葉「君の方でもphaseCでちゃんと検証出来るかを改めてチェックして」「それ終わったら凍結しようか」（開発用の PC の session が中継した）と、その session の Phase C の検証可能性の点検（F1〜F5）を統合したこと。F3 の port の規則と F4 の電源の設定は owner の作業として残し、凍結を止めない。次担当は Phase B。
 - risk: `normal`（理由は §2.4 の D-6）
 - owner: TetsujiAoyagi
 - created: 2026-12-13
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で証拠の監査を省く予定。§5）
-- 引継ぎ票: 次は Phase A の外部計画レビュー（Draft PR）と owner の凍結判断。凍結の前に §5.4 の「凍結前の疎通」を検証用の PC の担当が行う。Phase B へは凍結版の commit の SHA を起動指示で渡す。必要な権限は §5.4。引き渡さないもの: なし（Phase A）。
+- 引継ぎ票: 次は Phase B（実装）。作業は §4 の順序。読む範囲は既定（§0〜§5）。必要な権限: X での Unity（T1 の起点 filter の限定 run）、`tools/` の offline test。Y の操作は Phase B では行わず、動作確認で Y の担当（Y の session）が行う。停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たったら止めて A へ戻す。implementation head は上の行（`未固定`）を正とする。引き渡さないもの: なし。
 
 ## 1. 目的と対象外
 
@@ -103,7 +103,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 
 | ID | 受け入れ条件 | 条件 | 証拠 |
 |---|---|---|---|
-| AC0 | 各 case の前に、Y の検証用の worktree の既定の手元の root（`artifacts/bs2b/transport`）が存在せず、`OSMContentOrigin.json` が `originRoot` を持たない（`L1` だけは例外。§5.3）ことを記録する。各 case の証拠に、driver が読んだ ready の内容の写しを残し、全 case で同じ内容である。X の publish の source の commit と Y の worktree の HEAD が同じ implementation head である（D-8）。X と Y の Unity の版と `core.autocrlf` を記録する（program の行の Q3 の前提） | 全 AC の前提 | driver の記録、X の publish の結果 file |
+| AC0 | 各 case の前に、Y の検証用の worktree の既定の手元の root（`artifacts/bs2b/transport`）が存在せず、`OSMContentOrigin.json` が `originRoot` を持たない（`L1` だけは例外。§5.3）ことを記録する。各 case の証拠に、driver が読んだ ready の内容の写しを残し、全 case で同じ内容である。X の publish の source の commit と Y の worktree の HEAD が同じ implementation head である（D-8）。X と Y の Unity の版と `core.autocrlf` を記録する（program の行の Q3 の前提）。Y の検証用の worktree の `git status --porcelain` を各 case の前と後に記録し、Unity が自動で足す package（`Packages/manifest.json`・`packages-lock.json` の X との差）と生成する file を記録する（D-14） | 全 AC の前提 | driver の記録、X の publish の結果 file |
 | AC1 | E1 の case（`W1`）で、Y の取得の結果が `Acquired`、手元の取得元の試行が `NotFound`、LAN の取得元の試行が成功、install した revision と digest が X の publish の結果 file（X の証拠。ready の値ではない）の revision と `transport.json` の SHA-256 と同じ | E1 | Y の取得の結果・試行、Console の `[ContentAcquire]`、X の publish の結果 file |
 | AC2 | `W1` の Play の record の由来が `ContentDirectory`・受け入れ根拠が `VerifiedDigest`、InGame の `Player ready` の log が出る、record の Error と Exception が 0 | E1、I3 の前提 | Play の record、Editor log |
 | AC3 | E2 の case（`O1`）で、base は Y が LAN から取得した物（`O1` の base の取得の試行が LAN）で、上書きの計画の `overlayCheck=matched`、上書きの root の load の記録は上書きの identity・由来 `ContentOverlay`・受け入れ根拠 `RecordedBaseMatch`、上書きに入らない root（`HpGauge`）は X の revision と digest・`ContentDirectory`・`VerifiedDigest`、画面の token が固定 patch の版。S4-3a の S8 と同じ観測の形 | E2、I3 | Play の record、eval の観測 |
@@ -139,7 +139,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - **D-0 開始条件（owner の決定の記録）:** 行の開始条件「別の PC の用意」は、owner が 2026-11-28 に「当面用意できない」と決めていた。2026-12-13 に owner が検証用の PC（Y）を用意し、README「試す」7 の LAN の手動の通しが成功したので、開始条件は満たしたと owner が決めた。program の行と移送の 2 項の「開始条件は別の PC の用意のまま」を同じ commit で直す。
 - **D-1 OSM は LAN の HTTP の server を配らない（行が決める事）:** server の契約（13 章「HTTP の取得元」）は GET・404・redirect なし・`Content-Length`・`.` で始まる directory を返すことだけで、一般の static な server が満たす（2026-12-13 の `python -m http.server` の通しと、E4・AC6 で確かめる）。OSM が server を配ると、待ち受けの port・認証・firewall の運用という製品の外の責務を Framework が持つことになり、program §4.4 の責務の境界（BuildSystem は成果物を作り、配信は host か外の道具）に反する。E4 が成り立たなければ、この決定を Phase A の新しい revision で見直す（server の契約の側を一般の server に合わせるか、配るか）。owner が配ると決めれば、それは目的の変更として A を開き直す。
 - **D-2 DR-1 の (a) は測らずに形で閉じる:** linked source を破棄しないのは「捨てた task が後で token に触れうる」ためで、捨てた task の終わりに（終わり方に依らず）破棄すれば、その心配は無くなる（資源の寿命を task の寿命に結ぶのが理想の形）。捨てた task が終わらない間は今と同じく残るが、取得口の `Dispose`（`HttpClient.Dispose`）で中断されて終わる前提で、その成否は I2 の観測で見る。loopback で残るかを測ってから直す手順は、直す形が測る前から決まっているので踏まない。public の API と期限・取消の結果は変えない。test の口は internal の追加だけにする（public は変えない。外部計画レビューの P1-3）: (1) 制御の口: 既存の internal の constructor に、省略できる `Func<HttpMessageHandler>? handlerFactory` を足す（既定は今の `HttpClientHandler`）。test は自分の handler で send の task を `TaskCompletionSource` で持ち、応答の content の stream の `ReadAsync` も `TaskCompletionSource` で持つので、send と read が取消の後も未終了であることと、後で成功・取消・失敗のどれで終わるかを test が決める。期限は既存の `wait` の口で先に終わらせる。(2) 観測の口: 同じ constructor に省略できる `Action? abandonedSettled` を足し、continuation の中で破棄の後に呼ぶ。test は callback を待ってから、`wait` に渡された token の `WaitHandle` が `ObjectDisposedException` を投げることで破棄を確かめる（Unity の Mono での挙動は Phase B が最初に確かめ、違えば同じ口で観測できる別の性質を §6 に書く）。**順序:** 捨てる時は、`abandoned` を立てた直後、応答の `Dispose` と遅れた結果の `Dispose` の前に continuation を登録し、continuation の本体は遅れた結果の後片付けを `try` で、linked source の破棄を `finally` で行う。応答の `Dispose` が投げても、登録済みの continuation が破棄する。
-- **D-3 2 台の間の調整は HTTP の口で行い、基盤に別の PC の process の操作を足さない:** X の模擬の server は 1 つの固定の port で、URL の接頭辞 `/<case>/` を「publish の root（whole か units）＋その case の fault の program」に対応させる（対応は X の driver が server の起動の前に置く。Y からは program を変えない）。Y は case ごとに `lanBaseUrl` を `http://<-ServeHost>:<port>/<case>/` に替えるだけで、X の記録は path で case に帰属する。Y の driver は ready の口（X の driver が StateDirectory に置いた file を、RunId が一致する時だけ返す）を待ち、最後の case で stop の口を叩く（明示の引数の時だけ）。X の case の body は模擬の server が stop で終わるのを待ってから戻り、`python -m http.server` は短い `TimeoutMs` と `-KillOnTimeout` で起こして case の終わりに基盤が止める（基盤の記録の forced は判定 C で失敗に読まない）。どちらも §9.1 の「補助の process を driver の 1 回の呼び出しの間だけ起動・終了する」のままで、driver は process を自分で止めない。別の PC へ process を起こす遠隔の操作（SSH・WinRM）は、この PC 群に経路が無く（2026-12-13、A1 の確認で SSH の接続先の登録は 0 件）、資格情報と firewall の運用を基盤に持ち込むので採らない。
+- **D-3 2 台の間の調整は HTTP の口で行い、基盤に別の PC の process の操作を足さない（基盤の変更は D-14 の Unity の解決先の引数だけ）:** X の模擬の server は 1 つの固定の port で、URL の接頭辞 `/<case>/` を「publish の root（whole か units）＋その case の fault の program」に対応させる（対応は X の driver が server の起動の前に置く。Y からは program を変えない）。Y は case ごとに `lanBaseUrl` を `http://<-ServeHost>:<port>/<case>/` に替えるだけで、X の記録は path で case に帰属する。Y の driver は ready の口（X の driver が StateDirectory に置いた file を、RunId が一致する時だけ返す）を待ち、最後の case で stop の口を叩く（明示の引数の時だけ）。X の case の body は模擬の server が stop で終わるのを待ってから戻り、`python -m http.server` は短い `TimeoutMs` と `-KillOnTimeout` で起こして case の終わりに基盤が止める（基盤の記録の forced は判定 C で失敗に読まない）。どちらも §9.1 の「補助の process を driver の 1 回の呼び出しの間だけ起動・終了する」のままで、driver は process を自分で止めない。別の PC へ process を起こす遠隔の操作（SSH・WinRM）は、この PC 群に経路が無く（2026-12-13、A1 の確認で SSH の接続先の登録は 0 件）、資格情報と firewall の運用を基盤に持ち込むので採らない。
 - **D-4 handle と thread の数は合否にしない:** Unity の Editor の process の handle と thread は取得と無関係に増減するので、閾値を置くと誤った NO-GO と誤った GO の両方を作る。接続の数（AC8〜AC11）で I2 を判定し、handle と thread は M3 として記録する。
 - **D-5 Wifi の切断・再接続は測らない:** Y は Wifi だが、問いは「実の 2 台の間で契約が成り立つか」で、無線の品質の評価ではない。切断の注入は X の模擬の server の program（切る・止める）で行う。
 - **D-6 risk は `normal`:** 製品の code の変更は `HttpContentArtifactSource` の linked source の破棄だけで（public の型だが、API・結果・期限は変えない）、残りは実機の証拠と test の道具と driver である。program の行も `normal`。並行処理に触れるが、捨てた task の後片付けに限り、取得の結果の決まり方を変えない。独立レビューと証拠の監査は省き、構造・契約のレビュー、判定 C、全回帰ゲートを残す。
@@ -148,6 +148,8 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - **D-9 whole と units は publish の root を分ける:** head は root と contentSet ごとに 1 つなので、同じ `spring-full` の版 1 と版 2 を同じ root に置くと後の方が head を上書きする。
 - **D-11 Y の証拠は LAN で X へ運び、X の Artifact Storage に保存する:** 新しい host の Artifact Storage は store root の印を発行する手段が repo に無く（[Artifacts README](../../tools/Artifacts/README.md)「実行するprocessの条件」）、別の PC は R2 を直接読まず資格情報のある host で扱う形だけが書かれている（同「別PCで取得したPlayerとContentを使う手順」）。そこで Y の driver は最後の case の後に、自分の run の証拠の directory を 1 つの package（zip）にして SHA-256 を取り、X の模擬の server の `/.scenario/<id>/evidence` に PUT する（RunId が一致する時だけ受け、上限の大きさを超えれば拒む）。X の driver は受けた package の SHA-256 を、Y が同じ request の header で申告した値と、Y の driver の記録に残した値の両方と照合し、一致した物だけを X の run の証拠に入れる。package の名前は RunId と試行を含み、同じ名前の受信を拒む。`Content-Length` に満たない受信と照合の失敗の file は証拠に採らず、失敗として記録する。X の証拠と一緒に、既存の手順で X の Artifact Storage へ stage・publish する。Y の Artifact Storage と新しい host の印の発行は、このスライスの前提にしない。
 - **D-13 捨てた操作の数を実機で読む口を置く:** DR-1 の (b) の「continuation の蓄積」は socket が閉じても task が終わったとは限らないので、handle と thread の数では代えられない（外部計画レビューの P1-2）。`HttpContentArtifactSource` に internal の static な 2 つの数（捨てた send・read の数と、そのうち後で終わった数。`Interlocked` で数える）を置き、Y の driver は Play 中・取得の後の読む `eval` で読む（reflection で internal を読むのは観測だけで、製品の挙動を変えない）。数は process の寿命の累計で、case の開始の値からの差で見る。
+- **D-14 Y の Unity の解決先と、Y の Editor が足す package:** Harness の Unity の解決先は `Get-ScenarioDefaultSeams` の `UnityRoot`（`D:\UnityEditor`）に固定で、driver が上書きする口が無い（`Set-ScenarioSeam` は offline test 専用）。Y の Unity は Unity Hub の既定の置き場に在る。基盤の `New-Scenario` に省略できる `-UnityRoot` と `-UnityExe` を足して seams に渡し（既定は今のまま。`run-tests.ps1` の `-UnityRoot` と同じ形）、driver の `-Side Fetch` が引数で受けて渡す（space を含む path を許す）。基盤の公開の口の追加なので §3 に載せ、offline test を足す。Y で Unity を開くと、Unity が `com.unity.microsoft.gdk` の 2 つの package を manifest に足し `Assets/Resources/GDKEditionAutoGen/` を作る（X には無い。開発用の PC の担当の観測、2026-12-13）。検証用の worktree でも起きる見込みで、Y の Editor の package の構成は X と違い、worktree は Editor を開いた後に dirty になる。扱い: AC0 で記録し、合否にしない（content の build は X だけで行い、Y の上書きは Y の計画と照合する）。B の後の最初の Y の動作確認で、(1) 基盤の checkout の確認と片付けが、この dirty を拒まないか、(2) `O1`・`O3` の上書きの計画の入力（`sourceFiles`・`sourceClosure`）に入らないか、を確かめる。拒む・入る時は [新しい事実の分類](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#新しい事実の分類) で扱う（driver で checkout を戻す迂回はしない）。
+- **D-15 Y の運用:** Y の担当は C の間 session の Keep awake を入れ、driver を background の task として走らせる（Keep awake は turn と background の task の間だけ効く。Y のスリープは AC 1800 秒）。owner が C の間 Y のスリープを切ると確実（owner の作業）。idle・非フォーカスの Editor で `delayCall` が tick しない観測（[editor-eval-facts](../../.agents/skills/osm-unity-editor/references/editor-eval-facts.md)）は、driver が eval で操作するので影響は小さい見込みだが、AC8・AC9 の時間に効かないかを動作確認で見る。Y の事実（2026-12-13）: pwsh 7.7.1、Unity CLI 1.3.0（サインイン済み）、python は無い（Y では要らない）。新しい検証用の worktree の初回の import に約 10 分かかり、URP の global settings の書き換えが起きる（editor-eval-facts）。Y の担当は新しい session か新しい shell で動かす（install の後の PATH）。
 - **D-12 模擬の server の port は 8081:** 8080 は手動の通しの python の server が使う。firewall の規則は送り元を Y の address に限る（stop と証拠の PUT の口を LAN の他の機械から叩かせない）。address の値は tracked の文書に書かず、driver の引数と owner の規則に置く。
 - **D-10 判定 C の期待は X の証拠から導く:** ready の値は被験の server を通るので driver の案内だけに使い、照合の期待は X の run の publish の結果 file から判定 C の担当が導く。
 
@@ -203,16 +205,18 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 | `tools/s43b-lan-server.ps1` | 模擬の HTTP server（test の道具） | 明示の address と固定の port の bind、URL の接頭辞から root と program への対応、遅い転送の program（bytes / 秒の上限）、止まっている間の client の切断の検知と event、RunId つきの `ready` と `stop` の口（D-3）、RunId つきで上限のある証拠の package の PUT の口（D-11） | driver の 1 回の呼び出し | 変えない | 引数を足す（既定は今のまま） | `tools/s43b-lan-server.Tests.ps1` | 290 → 約 420 |
 | `tools/s43b-lan-server.Tests.ps1` | 模擬の server の offline test | AC14 | — | — | — | — | 214 → 約 300 |
 | `tools/s43b2-lan-cross-machine.ps1`（新規） | 2 台の検証の driver（`-Side Serve` は X、`-Side Fetch` は Y） | §5.3 の case の列 | 1 回の run | Harness の `Scenario*.psm1`、模擬の server | — | `-DryRun` | 0 → 約 650 |
+| `tools/Harness/Scenario.psm1` | 実機の検証の基盤 | D-14: `New-Scenario` に省略できる `-UnityRoot`・`-UnityExe` を足し seams に渡す | 1 回の run | 変えない | 引数を足す（既定は今のまま） | `tools/Harness/tests/Scenario.Tests.ps1` | 887 → 約 900（500 行を超えるが、足すのは既存の seams の値の受け渡しだけで、責務は増えない） |
+| `tools/Harness/tests/Scenario.Tests.ps1` | 基盤の offline test | 引数を渡した時に解決先が変わり、渡さない時は今のまま | — | — | — | — | 587 → 約 620 |
 | `docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md` | program | 行の開始条件（D-0）、§9.1 の利用者表の S4-3b-2 の行（A3 で足した。B は基盤を変えた時だけ直す） | — | — | — | docs-audit | 文書 |
 
 - 行数の警報: 新規の driver は 500 行を超える見込み。既存の driver（`s43d-base-selection.ps1` 709 行、`s43b-lan-origin.ps1` 604 行）と同じく 1 つの run の case の列だけを持つ file で、process の扱いは基盤にあるので分けない。`-Side` で 2 つの file に分けると、case の ID と照合の値の定義が 2 箇所になる（同じ事実の 2 箇所）。
-- 基盤（`tools/Harness/`）は変えない（D-3）。変える必要が出たら、§9.1 の境界の規則のとおり基盤を直し offline test を足し、§6 に理由を書く（AC15 が許す）。B 適応の範囲かを [新しい事実の分類](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#新しい事実の分類) で決める。
+- 基盤（`tools/Harness/`）は D-14 の引数のほかは変えない（D-3）。変える必要が出たら、§9.1 の境界の規則のとおり基盤を直し offline test を足し、§6 に理由を書く（AC15 が許す）。B 適応の範囲かを [新しい事実の分類](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#新しい事実の分類) で決める。
 - 製品の SampleGame の code は変えない（LAN の列と単位の key は既にある）。
 
 ## 4. 実装計画
 
 - 変更対象: §3。
-- 順序: (1) `ContentArtifactSource.cs` の破棄と offline test（AC12）。(2) 模擬の server の追加と offline test（AC14）。(3) driver と `-DryRun`。
+- 順序: (1) `ContentArtifactSource.cs` の破棄と offline test（AC12）。(2) 模擬の server の追加と offline test（AC14）。(3) 基盤の `-UnityRoot`・`-UnityExe` と offline test（D-14）。(4) driver と `-DryRun`。
 - Phase B から Phase A へ差し戻す条件: 基盤に別の PC の process の操作が要ると分かった時。`HttpContentArtifactSource` の public の面を変えないと E5 が書けない時。SampleGame の製品の code を変えないと AC1・AC5 が成り立たない時。
 - 対象外を維持する方法: 製品の code は §3 の 1 file だけ。driver は Player を起動しない。
 
@@ -257,7 +261,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 **順序と 2 台の調整（D-3）:**
 
 1. X の担当が `pwsh tools/s43b2-lan-cross-machine.ps1 -Side Serve -RunId <id> -BindAddress <X の LAN の address> -Port 8081` を起動する（8080 は手動の通しの python の server が使うので、模擬の server は 8081 に固定する。D-12）。publish の後に、接頭辞の対応（case ごとの root と program）を置いて server を起動し、ready の file（RunId、publish の結果の写し、各 server の port と接頭辞）を StateDirectory に置く。模擬の server は `/.scenario/<id>/ready` でその file を返す（RunId が違えば 404）。
-2. Y の担当が `pwsh tools/s43b2-lan-cross-machine.ps1 -Side Fetch -RunId <id> -ServeHost <X の address> -Port 8081` を起動する。driver は ready の口を待ち、URL は `-ServeHost` と port と接頭辞から組み立てる（X が申告する address を使わない）。ready の内容は driver の案内だけに使い、各 case の証拠に写しを残す（AC0）。
+2. Y の担当が `pwsh tools/s43b2-lan-cross-machine.ps1 -Side Fetch -RunId <id> -ServeHost <X の address> -Port 8081 -UnityRoot <Y の Unity の置き場>` を起動する（D-14・D-15）。driver は ready の口を待ち、URL は `-ServeHost` と port と接頭辞から組み立てる（X が申告する address を使わない）。ready の内容は driver の案内だけに使い、各 case の証拠に写しを残す（AC0）。
 3. Y の case の列（各 case は新しい cache root、各 case の前に AC0 の前提を記録）: `W1`（whole、python）→ `W1m`（whole、模擬）→ `L1`（ready が指す whole の directory を HTTP で Y の既定の root の外へ写し、`L1` の間だけ `originRoot` に置き、終わったら設定と写しを消す。M1 の比較）→ `O1`（上書き。base は `W1` と同じく LAN から取る）→ `O3`（M2）→ `U1`（units、python）→ `U1m`（units、模擬）→ `U2`（units、模擬の遅い転送の接頭辞。起動の組の後、先読みの終わりを待たずに季節に入る要求を送る。遅い転送の速さは、全ての単位の先読みに季節に入る操作の数倍の時間がかかる値を Phase B が `U1m` の所要から決めて §6 に書く）→ `T1`（whole、反転）→ `T1u`（units、起動の組の単位を反転）→ `T1p`（units、先読みの単位を反転）→ `T2`（whole、content の file 1 つを途中で切る）→ `F1`（head の前で止める）→ `F2`（content の file 1 つの body の途中で止める）→ `F3`（`F2` と同じ止め方で Cancel）→ `F4`（`F1` を 10 回）→ 自分の run の証拠を package にして証拠の PUT の口へ送る（D-11）→ 最後に stop の口を叩く（`-Stop` の明示の時だけ。`-Only` で一部をやり直す時は叩かない。証拠の送信は `-Only` でも行い、package の名前に試行を入れる）。
 4. X の case の body は模擬の server が stop か上限（既定 3 時間）で終わるのを待ってから戻り、python の server は case の終わりに基盤が止める（D-3）。受けた Y の証拠の package の SHA-256 を照合し（D-11）、server の記録と一緒に証拠に退避して終わる。
 
@@ -292,7 +296,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - 5（証拠の PUT）: Y が 721 bytes の zip を SHA-256 の header つきで PUT し、200 が返った。X は受けた 721 bytes の SHA-256 が header と一致することを確かめ、file を後から計算し直しても同じ値だった。成立。
 - 時計: 同じ出来事の時刻は、X の方が Y より約 5 秒進んでいた。AC8・AC9 の時間を Y の時計だけで判定し、X の時刻を対応付けにだけ使う形の根拠になる。
 
-**必要な権限（owner の作業。価値判断ではない）:** Y で AI の担当を動かすこと（Unity の Editor の起動を含む）、X の firewall で模擬の server の port 8081 の受信を、送り元を Y の address に限って許すこと（port の規則。D-12。2026-12-13 に owner が入れた）。X の Artifact Storage の stage・publish は既存の事前承認の範囲（[レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md#保存先とリモートへの配布)）。
+**必要な権限（owner の作業。価値判断ではない）:** Y で AI の担当を動かすこと（Unity の Editor の起動を含む）、X の firewall で python の server の 8082・8083 の受信を、送り元を Y の address に限って Private と Public の両方で許すこと（今は X の python の app の規則（Public だけ、送り元は限らない）で届いているので、X の接続を Private に変えると届かなくなる）、C の間 Y のスリープを切ること（D-15）、X の firewall で模擬の server の port 8081 の受信を、送り元を Y の address に限って許すこと（port の規則。D-12。2026-12-13 に owner が入れた）。X の Artifact Storage の stage・publish は既存の事前承認の範囲（[レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md#保存先とリモートへの配布)）。
 
 **凍結前の小さな spike（外部計画レビューの P1-4。結果は下）:** 3 と 5 と、1 の worktree の作成と片付けは、模擬の server を実装する前でも、X の担当の一時の listener（pwsh の `TcpListener`。受けて保つ、PUT を受けて書く）と Y の担当の命令で確かめられる。Unity は使わない。結果をこの節に書いてから凍結する。
 
@@ -343,6 +347,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
   - 非阻害（採用）: D-11 の package の名前（RunId と試行）、部分の受信を採らないこと、python の 2 つの port（8082・8083、python の app の規則で届く）と寿命を §5.3 に書いた。D-1・D-6 は維持する。
   - 2 巡目の再レビューの要否: 要る（外部計画レビューの規則のとおり、前巡の指摘の解消と修正差分を読む）。A2 の観点の再レビューは要らない: 足した物は指摘の提案の範囲で、製品の変更は同じ 1 file の internal の追加だけ、目的・利用者は変えない。
 - **外部計画レビュー 2 巡目（PR #286 のコメント、2026-12-13T04:23:00Z、読んだ head `c2ee1d55`。判定は「AC5d の判定条件だけ小修正して A3 凍結可」）:** 前巡の P1-2〜P1-4 は解消。残りの P1-1（AC5d の false positive: 走っていた先読みが同じ単位を取り、`Request` が install 済みで成功する場合）を採用し、`Request` の組自身の `deliveredBytes` > 0、`alreadyInstalled` でない単位、`Prefetch` との順の照合、X の GET を接頭辞と試行で対応付けて時刻を比べないことを AC5d に書いた。B の注意 3 点（D-13 の数の寿命と数える点と捨てない分岐の区別、P7 の有限の上限、§5.4 の古い記述）を §2.8 と §5.4 に反映した。レビューは「この修正が入れば再度の外部計画レビューは必須としない」とした。
+- **開発用の PC の担当の Phase C の検証可能性の点検（2026-12-13。owner の指示「君の方でもphaseCでちゃんと検証出来るかを改めてチェックして」による。HANDOFF `c2ee1d55` と Y の読み取りの事実）:** F1（Harness の Unity の解決先が `D:\UnityEditor` に固定で Y で起動しない）は採用して D-14 と §3 に基盤の引数を足した。F2（Y の Unity が GDK の package を足し worktree が dirty になる）は採用して AC0 の記録と D-14 の扱い（動作確認で基盤の片付けと上書きの計画の入力を確かめる）を書いた。F3（8082・8083 は python の app の規則に依存）は §5.4 の owner の作業に書いた。F4（Y の電源と Keep awake、`delayCall` の観測）と F5（Y の道具と初回の import）は D-15 に書いた。再レビューは要らない: 足した基盤の口は既定を変えない引数 1 組で、F1 の指摘そのものの形である。
 - 影響する A2 観点の再レビューの要否: 要らない。採用した変更は全て指摘した担当の提案の範囲で、目的・利用者は変えず、新しい責務・依存・公開面は internal の test の口 1 つ（B1 の提案そのもの）だけである。外部計画レビュー（Draft PR）が修正差分を含めて読む。
 
 ## 6. Phase B 実装結果
