@@ -29,6 +29,9 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             public int StaleCompleted, StaleIncomplete, MaxStaleTicks, StaleReentered;
             public long WindowOutside, WindowPendingAdd, WindowPendingRemove, WindowAdds, WindowRemoves;
             public readonly List<TickResult> Ticks = new();
+
+            public bool HasClearWindow => WindowComplete && WindowOutside == 0 && WindowPendingAdd == 0 &&
+                WindowPendingRemove == 0 && WindowAdds == 0 && WindowRemoves == 0;
         }
         private sealed class Interval
         {
