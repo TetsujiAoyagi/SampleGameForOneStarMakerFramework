@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C は GO、証拠の監査は PASS（3 巡目）。次は develop の取り込みと全回帰ゲート）
+- status: `D`（Phase C 完了。判定 C は GO（develop を取り込んだ head で再利用の点検済み）、証拠の監査は PASS（3 巡目）、全回帰ゲートは通過（`b1fd6498`）。次は Phase D）
 - task: `scene-operation-lifetime`
 - branch: `codex/scene-operation-lifetime`（base は `develop`）
 - implementation base commit: 7e674e6e9f209d0e224cce6855aa5c37b58d5ff7
-- implementation head commit: db08ecbb1273202a04172958ef22e39d4bba6d37
+- implementation head commit: b1fd6498075b3befaa38437f656935bee89d8836
 - A3 凍結記録: 2026-12-13、owner が最新コメントへの対応完了を条件に凍結を指示。§5.2 の 2 件を反映・公開し、保留なし。revision 3（改訂 commit `239a9084f775c9877c37ae05af443266539ac381`）の §1〜5 の計画と受け入れ境界を凍結した。§5.1・5.2 は採否の履歴。
 - risk: `high`（寿命、非同期の合流、公開面）
 - owner: root
@@ -16,9 +16,9 @@
 - harvest to: Architecture [05 章](../../unity/Assets/Docs/Architecture/05-scene.md) の要求と個体、親子の準備順、[21 章](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) と [Streaming 現況](../streaming/STREAMING_CURRENT_SPEC.md) の距離セルの切替。未解決の経路を残し、保存・引渡し確認後にこの文書と索引を削除する。
 - Phase A snapshot の取得案内・状態: A → B・C・C′、確認済み。同一 PC のこの task の個別取得案内（Phase A revision 3）に固定した。ローカル固定済み（未昇格）。別セッションで取得・検証・閲覧済み。対象は改訂 commit の §1〜5 の計画本文。§1 のレビュー経緯と §5.1 以降の所見は含めない。
 - Phase B result snapshot の取得案内・状態: B → 発見 C・独立レビュー・判定 C、ローカル固定済み（未昇格）。同一 PC のこの task の個別取得案内（Phase B）に固定した。外部実装レビューと再レビューの P1 対応、追加テストの呼び名の整理、発見 C の差し戻しの修正の後の head で固定し直した（以前の head の案内は置き換え済み）。以前の head（`b815855f`）の案内は、発見 C の別セッションが取得し、manifest の全件の hash と、収録した変更集合が base..head の差分と一致することを確認済み（2026-12-13）。今の head（`db08ecbb`）の案内も、発見 C の別セッションが取得し、manifest の全件の hash、変更集合と base..head の差分、§6 の本文と記録 commit `03b28054` の §6 の一致を確認済み（2026-12-14）。対象は implementation base から head までの完全な変更集合、§6 の本文、T0・T1 の原記録。発見 C の所見は含めない。
-- evidence bundle の取得案内・状態: 判定 C → 証拠の監査・D。同一 PC のこの task の個別取得案内（判定 C）に固定した。ローカル固定済み（未昇格）。判定 C の判断担当が別 session で取得し、全 194 file の検証と、変更集合が base..head と一致することを確認済み（2026-12-14）。P2 の取り直し分（P2r）は追加の取得案内（判定 C、P2 の取り直し）に固定した。ローカル固定済み（未昇格）。判定 C の判断担当（取り直し後）が別 session で取得し、fetch が manifest と全 11 file を検証した（2026-12-14）。元の bundle は置き換えていない。証拠の監査の 2 巡目の指摘で P1 を同じ bytes で取り直した分（P1r）も追加の取得案内（判定 C、P1 の取り直し）に固定し、進行役が別 session で取得した（fetch が manifest と全 12 file を検証）。証拠の監査は 3 つの案内を入力にした。全回帰は監査から分ける。
+- evidence bundle の取得案内・状態: 判定 C → 証拠の監査・D。同一 PC のこの task の個別取得案内（判定 C）に固定した。ローカル固定済み（未昇格）。判定 C の判断担当が別 session で取得し、全 194 file の検証と、変更集合が base..head と一致することを確認済み（2026-12-14）。P2 の取り直し分（P2r）は追加の取得案内（判定 C、P2 の取り直し）に固定した。ローカル固定済み（未昇格）。判定 C の判断担当（取り直し後）が別 session で取得し、fetch が manifest と全 11 file を検証した（2026-12-14）。元の bundle は置き換えていない。証拠の監査の 2 巡目の指摘で P1 を同じ bytes で取り直した分（P1r）も追加の取得案内（判定 C、P1 の取り直し）に固定し、進行役が別 session で取得した（fetch が manifest と全 12 file を検証）。証拠の監査は 3 つの案内を入力にした。develop を取り込んだ head（`b1fd6498`）の限定 run は追加の取得案内（判定 C、develop 取り込み後の限定 run）に固定した。ローカル固定済み（未昇格）。判定 C の判断担当（再利用の点検）が別 session で取得し、fetch が manifest と全 10 file を検証した（2026-12-14）。全回帰ゲートの run は判定 C の bundle と分けて、同一 PC のこの task の個別取得案内（全回帰ゲート `b1fd6498`）に固定した。ローカル固定済み（未昇格）。同じ判断担当が別 session で取得し、fetch が manifest と全 10 file を検証した。
 - C′ blind bundle の取得案内・状態: 進行担当 → 独立レビュー・証拠の監査。独立レビューの入力は同一 PC のこの task の個別取得案内（C′ blind）に固定し、今の head で固定し直した。ローカル固定済み（未昇格）、別セッションでの取得確認は未実施。対象は base..head から `docs/handoff/` を除いた変更集合、§6 の blind 版（外部の所見・発見 C の所見と、それらへの対応の記述を除いたもの）、T0・T1 と追加テストの効きの run、変更前の反例の原記録。固定後に所見の語を grep し、残りは無関係の語だけと確かめた。独立レビューの進行担当が別セッションで取得し、manifest の全件 hash と、patch が base..head（`docs/handoff/` を除く）と一致することを確かめた。証拠の監査の blind 入力は未生成。PR と他担当の所見を渡さない。
-- 引継ぎ票: 次は進行役が develop を取り込んだ head で、判定 C の再利用の点検（flow の「限定 run と patch の run の再利用」）と全回帰ゲート。判定 C は GO（§7）、証拠の監査は PASS（§8、3 巡目）、所見の突き合わせは §8 に記録済み。owner は Phase C の完了後の Phase D・マージ・後始末を指示済み（2026-12-13T15:31:21Z、§9 に記録する）。
+- 引継ぎ票: 次は Phase D（進行役が起こす）。保存・引渡し、マージ、harvest、終了と後始末。owner は Phase C の完了後の Phase D・マージ・後始末を指示済み（2026-12-13T15:31:21Z、§9 に記録する）。Phase C は完了した: 判定 C は GO で、develop を取り込んだ head `b1fd6498` で限定 run を取り直し 22 件の patch の run を全部再利用した（§7）。証拠の監査は PASS（§8、3 巡目）、全回帰ゲートは通過（`b1fd6498`、§7）。implementation head 欄は develop の merge commit `b1fd6498` に進めた（スライスの差分は `db08ecbb` と同じで、merge は develop の変更だけを足した。§7）。マージする head までの差分が HANDOFF・文書だけなら全回帰を流し直さない（flow の「通過の後に head が変わった時」）。読む範囲は §0、§7 の「判定 C の再利用の点検」と「全回帰ゲート」、§8、§9、harvest to の文書。
 - 必要な環境と停止点: 専用 checkout、リポジトリの読み書き、同一 PC の取得案内、Unity 6000.6.9f1 とグラフィックス環境が必要。手動操作や外部資格情報は不要。Editor と Harness の規則に従い、B は限定確認と実装結果の固定・引渡しまで（完了）。発見 C と独立レビューは実装・判定と別 session で、Unity を走らせない。凍結条件を変える場合は A を新 revision で再開する。C・C′ と全回帰は別担当。独立レビュー・証拠の監査に他の所見を渡さない。
 
 ## 1. 目的と対象外
@@ -506,6 +506,59 @@ Windows、Unity 6000.6.9f1、Editor を閉じた専用 checkout で `pwsh tools/
 - 名指しの test の赤: `Reentry_DoesNotAdoptOldTarget` が `SceneOperationTests.cs:126` の「AC2: reentry must not adopt the old instance」で Failed。実際の値は `SceneLifetime(Solo)` で、NUnit が「旧 A と別の参照」に反すると報告した。PreUnloading から発行した再 Add は `Request` が正常に復帰し、その Target が旧 A と同じ参照である。§5 の期待の観測そのもので、手前の assert（再 Add の発行、要求の復帰）は通っている。他の 6 件は Passed。
 - 再利用: head は 1 回目と同じ（`D` は空）。限定 run（必須表の 40 件 Passed）、P2 以外の 21 件の patch の run、機械検査は 1 回目の記録と元の bundle をそのまま使う（flow の再利用の手順 1）。元の P2 の run は未判定の記録として残し、判定には P2r を使う。
 - 未実行: 証拠の監査、全回帰ゲート（`未実施`）。
+
+### 判定 C の再利用の点検（develop を取り込んだ head `b1fd6498`）
+
+- 結論: **GO を維持**。限定 run を新しい head で取り直して条件を満たし、22 件の patch の run は全部再利用する（取り直しなし）。
+- 担当: 判断担当の新しい session。実行担当（限定 run と全回帰ゲートの run、bundle の固定）とは別 session で、Unity を走らせていない。
+- 入力: 引き継ぐ commit `b1fd6498075b3befaa38437f656935bee89d8836`（HEAD と一致、clean）。`79f39291` に develop（`6471f103`、PR #284 のマージ）を merge した commit。merge は衝突の編集なし: `79f39291..b1fd6498` の file は `7e674e6e..6471f103`（develop 側の変更）と一致し、`7e674e6e..79f39291` と `6471f103..b1fd6498` の patch-id が同じ（スライスの差分は変わらない）。限定 run の bundle は取得案内（`evidence-c-limited-b1fd6498.json`）から取得し、fetch が manifest と全 10 file を検証した。patch の file は元の bundle の写し（`evidence-c-875f80c7/patches`、P2r・P1r の bundle）を使い、sha256 が各 `patch-runs.jsonl` の値と一致することを確かめた。
+- `D`: run を取った head は `875f80c7`（限定 run と P1・P2 以外の 20 件）、`62871d74`（P2r）、`fe34b77c`（P1r）。どれも `db08ecbb` からの差分は HANDOFF だけで、3 つの head から `b1fd6498` への `git diff --name-only <元の head> b1fd6498 -- . ':!docs'` は同じ 18 file だった。製品: `OneStarMaker/Scripts/Editor/Build/Content/ContentOverlayPlan.cs`・`ContentOverlayPlanner.cs`（`OneStarMaker.Build.Content`、Editor）、`SampleGame/DependOnAll/Editor/Build/PlayEntryOverlay.cs`（`SampleGame.DependOnAll.Editor`）。test: `OneStarMaker/Tests/Editor/Build/` の 3 file（`OneStarMaker.Tests.Editor`）、`OneStarMaker/Tests/Streaming/Benchmark/` の 6 file と 3 つの `.meta`（`OneStarMaker.Tests`）、`SampleGame/Tests/Editor/Build/PlayEntryOverlayTests.cs`（`SampleGame.Tests.Editor`）。文書: `unity/Assets/Docs/Architecture/` の 2 file。`tools/`・`Packages/`・`ProjectSettings/`・asmdef は無い。
+- 限定 run（手順 2）: 最初の限定 run と同じ 12 class を `b1fd6498` で 1 run（`watch-unity-run.ps1 -WithGraphics`）。step `passed`・exitCode 0・failure なし、XML 111 件すべて Passed（failed・skipped・inconclusive 0）、root `Passed`、compile error 0、見張りは `runner-exited`・強制停止なしの自然終了。必須表の 40 件は全部 XML に在って Passed。
+- 4 点検（手順 3、全 patch 共通の確かめ）:
+  1. 22 件（P1 は P1r の bytes、P2 は P2r）の patch が触る file は SceneSystem の Runtime（`SceneDirector.Loading`・`Unloading`・`Operations`・`Transitions`、`SceneBase`）と SampleGame の `DistanceSceneOperations`・`SessionSeasonController` だけで、`D` に無い。全部 `b1fd6498` で `git apply --check` が通る。
+  2. 名指しの test の file（`OneStarMaker/Tests/Scene/` の 3 file、`SampleGame/Tests/Streaming/` の 3 file）は `D` に無い。
+  3. `D` の test の file は名指しの test の入力でない。Benchmark の 6 file は名指しの test と同じ `OneStarMaker.Tests` にあるが、namespace は `OneStarMaker.Tests.Streaming.Benchmark` で、`[SetUpFixture]`・`[OneTimeSetUp]`・assembly 属性・初期化の属性を持たず、その型は Benchmark の外から参照されない。Editor の test 3 file と `PlayEntryOverlayTests.cs` は別の test assembly。asmdef と runner とその入力は `D` に無い。
+  4. この head の変化は develop の取り込みで、阻害の指摘による修正ではない。どの受け入れ条件も違反根拠に挙がっていない。
+- 手順 4（`D` に製品の file がある）: 変わった製品の 3 file は Editor の asmdef（`OneStarMaker.Build.Content`、`SampleGame.DependOnAll.Editor`）にあり、Runtime の SceneSystem・SampleGame の InGameSession からは参照できない。名指しの test の asmdef（`OneStarMaker.Tests`、`SampleGame.Tests`）もこの 2 つを参照しない（`SampleGame.Tests` が参照するのは Runtime の `SampleGame.DependOnAll`）。差分は Content の上書きの計画の判定・注記と Play 入口の文言で、初期化の属性を足していない。どの patch でも、誤りを入れる所から名指しの assert までの経路（Director の状態遷移・合流・撤去と距離の追跡・季節の切替）に届かない。
+
+| patch | 受け入れ条件 | 名指しの test | run を取った head | 扱い | 理由 |
+|---|---|---|---|---|---|
+| P1（P1r） | AC1 | G `DistanceSeasonIntegrationTests.DeferredRemove_SwitchesWithoutReentry` | `fe34b77c` | 再利用 | 点検 1〜4 を満たす。`D` の製品は Editor の build だけで、経路に無い（上の手順 4） |
+| P1b | AC1 | G `DistanceSceneOperationsTests.EndBeforeReturn_KeepsRequestPending` | `875f80c7` | 再利用 | 同上 |
+| P2（P2r） | AC2 | F `SceneOperationTests.Reentry_DoesNotAdoptOldTarget` | `62871d74` | 再利用 | 同上 |
+| P2b | AC2 | F `SceneOperationTests.ReentrantRemoval_KeepsSuccessorPendingUnload` | `875f80c7` | 再利用 | 同上 |
+| P2c | AC2 | F `SceneOperationTests.ParentOwnsChild_DuplicateUnloadJoins` | `875f80c7` | 再利用 | 同上 |
+| P2d | AC2 | F `SceneOperationTests.FailedParent_ReleasesOnlyUnstartedClaims` | `875f80c7` | 再利用 | 同上 |
+| P3 | AC3 | F `SceneOperationTests.StabledFault_RetainsTargetUntilRemoval` | `875f80c7` | 再利用 | 同上 |
+| P3b | AC3 | G `DistanceSceneOperationsTests.FaultedRequest_StillTracksLiveTarget` | `875f80c7` | 再利用 | 同上 |
+| P4 | AC4 | G `DistanceSeasonIntegrationTests.ParentExit_WaitsForLoadingCell` | `875f80c7` | 再利用 | 同上 |
+| P4b | AC4 | G `DistanceSeasonIntegrationTests.CanceledSwitch_ReentryWaitsForOldBranch` | `875f80c7` | 再利用 | 同上 |
+| P5 | AC5 | G `DistanceSeasonIntegrationTests.RepeatedVisits_KeepOnlyLiveTargets` | `875f80c7` | 再利用 | 同上 |
+| P5b | AC5 | G `DistanceSeasonIntegrationTests.OriginReturnsAsDistanceCell_WaitsForSecondLifetime` | `875f80c7` | 再利用 | 同上 |
+| P6 | AC6 | F `SceneOperationBoundaryTests.OnDemandChild_JoinsEndsAndReenters` | `875f80c7` | 再利用 | 同上 |
+| P7 | AC7 | G `DistanceBranchClosureTests.DisposeBeforeRequestReturns_FailsSwitch` | `875f80c7` | 再利用 | 同上 |
+| P7b | AC7 | F `SceneOperationBoundaryTests.DisposeDuringOldUnload_DoesNotCreateSuccessor` | `875f80c7` | 再利用 | 同上 |
+| P7c | AC7 | F `SceneOperationBoundaryTests.DisposeDuringHooks_BlocksFurtherTransitions` | `875f80c7` | 再利用 | 同上 |
+| P7d | AC7 | G `DistanceBranchClosureTests.Closed_RejectsSameSeasonBeforeNoOp` | `875f80c7` | 再利用 | 同上 |
+| P8 | AC8 | F `SceneOperationBoundaryTests.DisplayWait_DoesNotUnloadReplacement` | `875f80c7` | 再利用 | 同上 |
+| P8b | AC8 | F `SceneDirectorTransitionTests.PlanDisplayWait_DoesNotSwitchReplacement` | `875f80c7` | 再利用 | 同上 |
+| P9 | AC9 | G `DistanceBranchClosureTests.CloseDuringFactory_RejectsLateRegistration` | `875f80c7` | 再利用 | 同上 |
+| P9b | AC9 | G `DistanceBranchClosureTests.CloseDuringPreLoadingEvent_ReclaimsOnlySelectedChild` | `875f80c7` | 再利用 | 同上 |
+| P9c | AC9 | G `DistanceBranchClosureTests.CloseAtPreLoaded_ReclaimsDespiteIgnoredCancel` | `875f80c7` | 再利用 | 同上 |
+
+- F は `OneStarMaker.Tests.SceneSystem.`、G は `OneStarMaker.Tests.Streaming.`。再利用した run は元の bundle（`evidence-c.json`・`evidence-c-p2r.json`・`evidence-c-p1r.json`）のまま参照する。元の P1（`875f80c7`）と P2 の run は、取り直し前の記録として元の bundle に残す。修正で足した名指しの test は無い。
+
+### 全回帰ゲート
+
+- 状態: **通過（`b1fd6498075b3befaa38437f656935bee89d8836`）**。既知の終了 stall で止めた run を、flow の全回帰ゲートの例外で自然終了と同じに読んだ。
+- 担当: 実行担当（判定 C の側、別 session）が 1 回流して bundle に固定し、判断担当（この session）が取得案内（`full-regression-b1fd6498.json`）から取得して読んだ。fetch が manifest と全 10 file を検証した。判定 C の evidence bundle と C′ blind bundle には入れていない。
+- 前提: 判定 C の GO（上の再利用の点検を含む）、証拠の監査の PASS（§8、3 巡目）、所見の突き合わせ（§8）は済み。外部実装レビューは `db08ecbb` への再レビュー（PR #285 のコメント、2026-12-13T15:30:14Z）で阻害の指摘なし。
+- コマンド: 空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を `tools/Harness/watch-unity-run.ps1 -WithGraphics` 越しに 1 回（step の argv に `-testFilter` と `-nographics` は無く、`withGraphics` 真）。起動前の Unity 0、HEAD `b1fd6498`、dirty 0（preflight）。
+- step（invocation `82f9ec86-35e8-407f-9502-7bdd2c60b375`、run directory と同じ）: `status=passed`・exitCode 0・failure なし・compile error 0。
+- XML: total 4156 / passed 4099 / failed 0 / skipped 57 / inconclusive 0、root の result `Passed`。skipped 57 件は、reason の message が無い 55 件（Streaming の計測 7 件、ContentUnits の Cases など）と、R8 の手動の手順を注記した 2 件で、合否の条件（failed 0）の外にある。受容した失敗は無く、結んだ既知の課題も無い。
+- 終了 stall の例外の条件（原記録で確かめた）: XML の完成は 17:16:31Z、停止の要求は 17:19:02Z（grace 120 秒の後）で、XML の完成の後に止めた。症状は既知の終了 stall と一致する（unity.log はテストの後の終了時のメモリ統計で止まり、thread 1 のまま 30 秒で CPU 時間が約 30 秒増えた）。止めた Unity（PID 17096）は、command line がこの checkout の project とこの run の results.xml を指し、作成時刻が run の開始の後で、親がこの run の runner（PID 3420）。CIM の Terminate で止めた（`stall-note.json`、`kind=forced-stop-after-xml-complete`）。見張りの summary は `watchExit` 0・`watchReason=runner-exited-after-forced-stop`・`stopConfirmed` 真・`runnerExitedAfterStop` 真、止めた後に runner が終わり `step.json` が在る。`stall-note.json` と見張りの summary は同じ bundle に在る。
+- 所要: 見張りの開始から終了まで約 50 分 19 秒（16:28:44Z〜17:19:03Z）。XML の test の時間は約 47 分 4 秒。
+- 通過の後の head: この記録 commit は HANDOFF だけを変えるので、flow の「通過の後に head が変わった時」により流し直さない。
 
 ## 8. Phase C′
 
