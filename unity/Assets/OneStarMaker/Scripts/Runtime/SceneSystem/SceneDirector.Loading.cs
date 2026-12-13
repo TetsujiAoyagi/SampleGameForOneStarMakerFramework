@@ -444,6 +444,22 @@ namespace OneStarMaker.Runtime.SceneSystem
                     }
                 }
 
+                // Stable に達した後に取消（OperationCanceledException）で終わった組は上の掃除の対象外になる。
+                // そのうち親が回収を予約した組だけは、ここで同じ組に限って撤去する（予約を消費する Add の継続は他に無い）。
+                // 予約の無い Stable 個体は従来どおり残す。
+                for (var index = newlyCreatedScenes.Count - 1; index >= 0; index--)
+                {
+                    var created = newlyCreatedScenes[index];
+                    if (IsCurrent(created)
+                        && created.ParentReclaim
+                        && created.SceneBase.Lifecycle.State == SceneState.Stable)
+                    {
+                        created.ParentReclaim = false;
+                        created.PendingUnload = false;
+                        await RemoveSceneOrResume(created);
+                    }
+                }
+
                 for (var index = 0; index < newlyCreatedScenes.Count; index++)
                 {
                     newlyCreatedScenes[index].PendingUnload = false;
@@ -792,9 +808,12 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             // RootObjects を取得して SceneBase を初期化
             sceneBase.Initialize(rootObjects);
+            // OnInitialize（利用者コード）の中で同期に解体された時は、次のフックを呼ばない。
+            ThrowIfClosed();
 
             // ロード後処理（OnLoadedImpl を呼ぶ。状態遷移はここでは行わない）
             await sceneBase.ExecuteLoaded(ct);
+            ThrowIfClosed();
 
             // WaitLoadChildScene → Initializing: UIView の ViewIn
             TransitionSceneState(sceneIdentify, sceneBase, SceneState.Initializing);

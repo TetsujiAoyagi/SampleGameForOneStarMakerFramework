@@ -189,6 +189,66 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
+        /// 凍結した必須表の外の追加テスト（外部実装レビュー P1-1）。状態遷移の通知（Loading・WaitLoadChildScene・Initializing・Stable・Unloading）
+        /// から同期で Director を解体すると、通知の後の I/O・フックへ進まない。要求は閉鎖の例外、選択済みの対象は DirectorClosed、保持は 0。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator DisposeFromStateEvents_StopsFurtherWork()
+            => UniTask.ToCoroutine(async () =>
+        {
+            foreach (var trigger in new[] { SceneState.Loading, SceneState.WaitLoadChildScene, SceneState.Initializing, SceneState.Stable })
+            {
+                var scene = "P1-1 add " + trigger;
+                BuildTree(("Solo", null, LoadType.OnDemand));
+                var stabled = 0;
+                Factory.OnCreated = created => created.StabledAction = () =>
+                {
+                    stabled++;
+                    return UniTask.CompletedTask;
+                };
+                OnEvent = sceneEvent =>
+                {
+                    if (IsState(sceneEvent, trigger, "Solo"))
+                    {
+                        Director.Dispose();
+                    }
+                };
+                var add = Ops.BeginAdd("Solo");
+                Assert.That(await CaptureAsync(add.Request), Is.InstanceOf<ObjectDisposedException>(), scene + ": request");
+                var lifetime = await add.Target;
+                Assert.That(lifetime, Is.Not.Null, scene + ": selected target");
+                Assert.That(await lifetime!.Ended, Is.EqualTo(SceneLifetimeEnd.DirectorClosed), scene + ": ended by closure");
+                var instance = Factory.GetCreated("Solo");
+                Director.UnitySceneLoadCallCounts.TryGetValue("Solo", out var loads);
+                Assert.That(loads, Is.EqualTo(trigger == SceneState.Loading ? 0 : 1), scene + ": no Unity load after closure");
+                if (trigger == SceneState.WaitLoadChildScene)
+                {
+                    Assert.That(instance.LoadedCalled, Is.False, scene + ": no loaded hook after closure");
+                }
+
+                Assert.That(stabled, Is.EqualTo(0), scene + ": no stabled hook after closure");
+                Assert.That(instance.Lifecycle.State, Is.EqualTo(trigger), scene + ": no further transition");
+                Assert.That(CountEvents("Added:Solo"), Is.EqualTo(0), scene + ": no Added after closure");
+                await HoldAsync(scene + " settled", () => Director.InFlightOperationCount == 0);
+            }
+
+            BuildTree(("Solo", null, LoadType.OnDemand));
+            await Ops.BeginAdd("Solo").Request;
+            OnEvent = sceneEvent =>
+            {
+                if (IsState(sceneEvent, SceneState.Unloading, "Solo"))
+                {
+                    Director.Dispose();
+                }
+            };
+            var unload = Ops.BeginUnload("Solo");
+            Assert.That(await CaptureAsync(unload.Request), Is.InstanceOf<ObjectDisposedException>(), "P1-1 unload: request");
+            Assert.That(await (await unload.Target)!.Ended, Is.EqualTo(SceneLifetimeEnd.DirectorClosed), "P1-1 unload: ended by closure");
+            Assert.That(UnloadCount("Solo"), Is.EqualTo(0), "P1-1 unload: no Unity unload after closure");
+            await HoldAsync("P1-1 unload settled", () => Director.InFlightOperationCount == 0 && Director.UnloadClaimCount == 0);
+        });
+
+        /// <summary>
         /// PreLoad / PreUnload のフックを止めて Director を解体し、解放してもフックの後の状態遷移・辞書への書込は起きず、要求は閉鎖の例外で終わる。
         /// PreLoading 通知内で同期的に解体しても同じ。Closed の購読者の一つが投げても、記録して他の購読者へ知らせ、Dispose は正常に戻り、
         /// 直後の解放処理へ進める。

@@ -413,6 +413,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 sceneIdentify,
                 newState,
                 sceneBase.Lifecycle.LastPhaseElapsedMs));
+            // 通知の購読者が同期で Dispose した場合も、呼び手が次の I/O・フックへ進まないように通知の後でも確かめる。
+            ThrowIfClosed();
         }
     }
 }
