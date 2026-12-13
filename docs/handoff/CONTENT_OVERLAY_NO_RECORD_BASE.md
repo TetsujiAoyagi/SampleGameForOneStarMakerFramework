@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。空欄を保存済み・引渡し済みと扱わない。
 
 - type: `slice`
-- status: `C`（revision 2 の判定 C は未完了: 限定 run と P1〜P12・P14〜P18 は照合を終えたが、P13 の patch が言明より弱く AC10 の P13 の行が未判定。言明に合う P13 の run 1 本の取得待ち。§7 の「判定 C（revision 2）」。発見 C（修正差分・B 適応の修正差分）はどちらも阻害の指摘なし。revision 1 は判定 C の GO と全回帰ゲートの通過まで進んだが、外部実装レビューの P1 で凍結条件 I4・AC10 (d) の誤りが分かり、Phase A へ戻した。§5.1）
+- status: `C`（revision 2 の判定 C は GO（§7 の「判定 C（revision 2）」）。全回帰ゲート待ち。発見 C（修正差分・B 適応の修正差分）はどちらも阻害の指摘なし。revision 1 は判定 C の GO と全回帰ゲートの通過まで進んだが、外部実装レビューの P1 で凍結条件 I4・AC10 (d) の誤りが分かり、Phase A へ戻した。§5.1）
 - branch: `claude/s4-3d-3-no-record-base-plan`（PR の base は `develop`）
 - implementation base commit: `26f112ef`（`develop` の head、2026-12-12。本書の code の読みは全てこの base。revision 2 の読みは revision 1 の implementation head `90ceaced` の code）
 - implementation head commit: `bbf8e36b1b5fb08e8f31679e530d6e1498145841`
@@ -17,15 +17,15 @@
 - harvest to: `unity/Assets/Docs/Architecture/18-asset-description.md`「上書きの build と逆引き（現況）」の「検出に現れないもの」と「書く条件」の最後の文、`35-declared-play-path.md`「作り直せない root」と「既知の制約」の (1)、`docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-3d-3 の行と「S4-3d から移送した入力」の S4-3d-3 の項
 - Phase A snapshot の取得案内・状態: 該当なし（Git の外の補助 file を持たない。判定 C の照合 script も高コスト証拠も無い）
 - Phase B result snapshot の取得案内・状態: 該当なし（Git の外の補助 file を持たない。T1 の XML・log・step は実装担当の手元にだけあり、判定 C は自分の限定 run を取る）
-- evidence bundle の取得案内・状態: 以下は revision 1 の head の証拠で、revision 2 の最終 head へは再利用しない（§5「revision 2 の再検証」）。判定 C の evidence bundle 1（head `6eeece02` の限定 run と P1〜P11 の run、task `s4-3d-3`）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-3/s43d3-judge-evidence-guide.md`（main checkout の置き場）。判定 C の判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施。revision 2 の判定 C の evidence bundle 2: 未生成（P13 の取り直しの run を足してから、head `1ecaada2` の run の全部で作る）。全回帰ゲートの Evidence（head `4d60106a` の run、判定 C の bundle とは別）も ローカル固定済み（未昇格）で、取得案内は同じ置き場の `s4-3d-3/s43d3-full-regression-gate-evidence-guide.md`。判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施
+- evidence bundle の取得案内・状態: 以下は revision 1 の head の証拠で、revision 2 の最終 head へは再利用しない（§5「revision 2 の再検証」）。判定 C の evidence bundle 1（head `6eeece02` の限定 run と P1〜P11 の run、task `s4-3d-3`）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3d-3/s43d3-judge-evidence-guide.md`（main checkout の置き場）。判定 C の判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施。revision 2 の判定 C の evidence bundle 2（head `1ecaada2` の限定 run と P1〜P18 の run、head `171eea7a` の P13 の取り直しの run、task `s4-3d-3-r2`）は ローカル固定済み（未昇格）で、取得案内は同じ置き場の `s4-3d-3/s43d3-judge-rev2-evidence-guide.md`。判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施。全回帰ゲートの Evidence（head `4d60106a` の run、判定 C の bundle とは別）も ローカル固定済み（未昇格）で、取得案内は同じ置き場の `s4-3d-3/s43d3-full-regression-gate-evidence-guide.md`。判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施
 - C' blind bundle の取得案内・状態: 該当なし（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（revision 2）の続き。実行担当（判断担当と別の session）が P13 の取り直しの run を 1 本取り、判断担当が照合して GO / NO-GO を決める。他の run は §7 の「判定 C（revision 2）」で照合済み。
-  - 次の作業: (1) 実行担当: 引き継ぐ commit（製品と test の tree は implementation head と同じ。revision 2 の他の run と同じ head `1ecaada2` の tree）で、判断担当が言明から書いた P13 の patch（§7 の「判定 C（revision 2）」の P13 の案。file は判断担当の作業の置き場にあり、進行役が渡す）を当て、§5 の判定必須の filter で 1 run 流し、戻した後の clean を確かめて生の記録を渡す。(2) 判断担当: AC10 (d) の 2 case（`Plan_WithoutRecord_AbsentRoot_IsNotInBaseOnlyWithoutAFullFallbackEntry(False,False,NotInBase)` と `(True,False,NotInBase)`）が両方 Failed かを XML で照合し、§7 の再利用の表の P13 の行を確定して GO / NO-GO を書く。GO なら evidence bundle 2（実行担当の `judgeC2` の生の記録の全部と P13 の取り直しの run、patch の案）を stage し、run の head にローカル tag `evidence/s4-3d-3/2` を付け、票を全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、最終の head で 1 回）に向ける。owner は「全回帰の前の外部レビューは済ませた」と 2026-12-13 に言い、外部実装再レビュー（head `c7f9a9c4`、阻害なし）の非阻害の指摘は `bbf8e36b` で反映済みなので、全回帰ゲートの前に外部レビューの待ちは無い。
-  - 読む範囲: §0、§2（revision 2）、§5（revision 2）、§7 の「判定 C（revision 2）」。
-  - 必要な権限: Unity の EditMode の限定 run（sandbox 外。実行担当）、Artifact Storage の stage（evidence bundle 2）。push はしない（進行役が行う）。
-  - 停止規則: 言明に合う P13 で AC10 (d) の名指しの case が赤にならなければ NO-GO として B へ戻す（違反根拠 AC10 (d)・I1・E2）。凍結条件の変更が要る事実は Phase A へ返す。
-  - 引き渡さないもの: なし（`risk: normal` で C' は省く）。
+  - 次の Phase・役割: 全回帰ゲート（Phase C の最終段）。検証の側の実行担当（実装の session ではない）が流し、合否の読みと §7 の記録は判断担当が行う。`risk: normal` なので独立レビューと証拠の監査は省く。revision 2 の判定 C は GO（§7）。
+  - 次の作業: 最終の head（implementation head `bbf8e36b` の tree。HANDOFF だけの記録 commit は全 EditMode の入力に届かない）で `pwsh tools/run-tests.ps1 -WithGraphics`（空 filter）を 1 回流し、`flow.md` の「全回帰ゲート」の合否（今回の invocation の `step.json` が `status=passed`・`exitCode=0`、空 filter、Unity の自然終了、XML の件数 1 件以上・failed 0 と root の result。既知の終了 stall で XML の完成の後に止めた run は同節の例外の条件）で読み、§7 の全回帰ゲートの欄に revision 2 の結果として書く（revision 1 の `4d60106a` の通過は持ち越さない）。外部レビューの待ちは無い: owner は「全回帰の前の外部レビューは済ませた」と 2026-12-13 に言い、外部実装再レビュー（head `c7f9a9c4`、阻害なし）の非阻害の指摘は `bbf8e36b` で反映済み。
+  - 読む範囲: §0、§5（全回帰ゲートの実行条件）、§7。
+  - 必要な権限: Unity（sandbox 外の承認済み経路）。Artifact Storage の通常操作（全回帰ゲートの XML・log・`step.json`・見張りの summary を Evidence として stage する。判定 C の bundle には入れない）。push はしない（進行役が行う）。
+  - 停止規則: 受容できない失敗は B へ戻す（`flow.md` の「全回帰ゲート」の「落ちた時」）。既知の失敗の受容は同節の範囲だけ。stall のためにゲートを流し直さない。
+  - 引き渡さないもの: なし（C' は省く）。
   - 夜間の進行（2026-12-12〜13、owner が寝ている間）: owner は答えられない。各担当は確認を求めず、各 Phase の停止規則で止まる。担当は他の担当を起こさない（起こすのは進行役）。push、PR の状態ブロック、外部実装レビューへの回答と依頼文は進行役が行う。工程は B（修正差分）→ 発見 C（修正差分）→ 判定 C（実行担当と判断担当を別の session）まで。owner は全回帰ゲートの前に外部実装レビューをもう一度頼むと決めた（2026-12-13）ので、判定 C の GO の後、進行役が依頼文を置いて owner に知らせ、所見が届いて未解決の阻害の指摘が無くなるまで全回帰ゲートを流さない（flow.md「全回帰ゲート」の外部実装レビューの条件）。
 
 ## 1. 目的と対象外
@@ -486,7 +486,7 @@
 - 判定必須のうち未実行: 判定必須テストの限定 run（取り直し）、誤った実装の patch の run（P1〜P11 の取り直しと P12〜P18 の新規）。どちらも判定 C。
 - 未確認事項: なし
 
-### 判定 C（revision 2、2026-12-13、未完了）
+### 判定 C（revision 2、2026-12-13）
 
 - 担当: 判断担当は Claude Code の subagent（進行役の session から起動した新しい文脈。revision 1 の判定 C の判断担当と同じ session で、B と同じモデルの別 session。共通の盲点がありうる）。実行担当は別の subagent の session で、凍結したコマンドだけを流し、解釈・判定をしていない。どちらも実装・発見 C の session とは別。
 - 開始の照合: 渡された引き継ぐ commit `1ecaada2` と HEAD が一致し、作業ツリーは clean。implementation head `bbf8e36b` は HEAD の祖先で、`bbf8e36b..HEAD` の差分は本書だけ（PR の状態ブロックとの照合は進行役が行う）。
@@ -521,16 +521,19 @@
   | P10 | AC6 | AC6 (b) の 3 case | `1ecaada2` | 取り直し | 全て Failed（3 / 99）。同じ bytes |
   | P11 | AC11 | AC11 (a) `"NoEdits"`、(b) `"OwnDependencyMissing"` | `1ecaada2` | 当て直して取り直し | 両方 Failed（2 / 99） |
   | P12 | AC10 | AC10 (e) の 6 case | `1ecaada2` | 新規 | 全て Failed（6 / 99） |
-  | P13 | AC10 | AC10 (d) の 2 case | `1ecaada2` | 新規（未判定） | (c) だけ Failed、(b) は Passed（1 / 99）。patch が言明より弱いので、言明に合う patch の run を取り直す |
+  | P13 | AC10 | AC10 (d) の 2 case | `171eea7a` | 新規（言明に合う patch で取り直し） | 両方 Failed（3 / 99）。最初の patch（head `1ecaada2`、(c) だけ Failed）は言明より弱く判定に使わない。判断担当が言明から書いた P13r で取り直した |
   | P14 | AC10 | AC10 (e) の (c) の 2 case `("Blockout",True,0,…)`・`("Whitebox",True,0,…)` | `1ecaada2` | 新規 | 両方 Failed（2 / 99） |
   | P15 | AC10 | AC10 (e) の `Blockout` の 2 case | `1ecaada2` | 新規 | 両方 Failed（2 / 99） |
   | P16 | AC10 | AC10 (f1)(f2) | `1ecaada2` | 新規 | 両方 Failed（2 / 99） |
   | P17 | AC10 | AC10 (f2) | `1ecaada2` | 新規 | Failed（1 / 99） |
   | P18 | AC10 | AC10 (e) の記録の版 2・壊れた記録の 2 case | `1ecaada2` | 新規 | 両方 Failed（2 / 99） |
 
-- 判定: **未完了**（GO / NO-GO を出さない）。限定 run と P1〜P12・P14〜P18 は凍結条件どおり。AC10 の P13 の行だけが未判定で、言明に合う P13 の run 1 本が要る（実行担当の仕事なので、判断担当はここで止まる）。
-- 違反根拠を伴う現在の問いを阻害する指摘: なし（製品の欠陥は見つかっていない。未判定は patch の書き方の問題）
-- evidence: bundle 2 は未生成（P13 の取り直しの run を足してから作る）。tag `evidence/s4-3d-3/2` も未作成。
+- P13 の取り直し（P13r）: 判断担当が言明から書いた patch（上の P13 の案と同じ bytes。実行担当が確かめた）を、引き継ぐ commit `171eea7a`（製品と test の tree は `1ecaada2`・`bbf8e36b` と同じ。`1ecaada2..171eea7a` は本書だけ）で同じコマンド・filter で 1 run 流した（戻した後の status は空）。step `status=failed`・`exitCode=1`（`failure` は test の失敗・root の result・終了コード 2 の 3 行）、compile error 0、自然終了（`forcedStop` 偽、`watchExit` 0）、XML total 99 / passed 96 / failed 3、inconclusive 0。名指しの AC10 (d) の 2 case `Plan_WithoutRecord_AbsentRoot_IsNotInBaseOnlyWithoutAFullFallbackEntry(False,False,NotInBase)` と `(True,False,NotInBase)` は両方 Failed（3 件目は AC10 (f2) `Plan_WithoutRecord_AbsentRoot_IsNotInBase_WhenTheOverlayHasNoFullOfItsKind(True)`。kind の違う A/Object/Full が宣言にあるため）。
+- 照合: 限定 run の表の test が全て XML に在って `Passed`、P1〜P18 の全てで名指しの test が赤（P13 は P13r の run）。実機の証拠・高コスト証拠・操作・目視の条件は §5 で対象なし。既知の失敗の受容は無い。
+- 判定: **GO**（§2 の判定定義のうち判定 C の 2 つを満たす。全回帰ゲートの通過は未実施で、マージの条件として残る）。
+- 違反根拠を伴う現在の問いを阻害する指摘: なし
+- 後続スライスへ移送する指摘: なし
+- evidence: 判定 C の evidence bundle 2（実行担当の生の記録 201 file。限定 run、P1〜P18、P13r）を Artifact Storage に stage した（task `s4-3d-3-r2`、locality `local`）。task `s4-3d-3` への stage は `unconfirmed` で失敗し、原因は、P10 の run の unity.log に別の session の Unity の process（P10 の run と同じ時刻に起動した他の task の全回帰ゲート）が handle を持ち続けていて読取共有で開けない事だった（P10 の step の「unity.log を読み取れません」と同じ原因と読む。他の session の process は止めていない）。そのため実行担当の置き場を写し、この log だけ ReadWrite 共有で読んだ bytes を写した物を収録元にし、別の task に置いた。取得案内の所在と状態は §0。run の head はローカル tag `evidence/s4-3d-3/2`（selection の head `171eea7a`。P13r 以外の run の head `1ecaada2` はその祖先）で到達可能に保つ。
 
 ## 8. Phase C'
 
