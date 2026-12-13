@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（発見 C が阻害の指摘 2 件を B へ差し戻し。B と発見 C の 1 巡目）
+- status: `B`（発見 C の差し戻し 2 件を B で修正済み。次は発見 C の 2 巡目）
 - task: `scene-operation-lifetime`
 - branch: `codex/scene-operation-lifetime`（base は `develop`）
 - implementation base commit: 7e674e6e9f209d0e224cce6855aa5c37b58d5ff7
-- implementation head commit: af453570dc7c14cff62ded39451eb06f680ce293
+- implementation head commit: db08ecbb1273202a04172958ef22e39d4bba6d37
 - A3 凍結記録: 2026-12-13、owner が最新コメントへの対応完了を条件に凍結を指示。§5.2 の 2 件を反映・公開し、保留なし。revision 3（改訂 commit `239a9084f775c9877c37ae05af443266539ac381`）の §1〜5 の計画と受け入れ境界を凍結した。§5.1・5.2 は採否の履歴。
 - risk: `high`（寿命、非同期の合流、公開面）
 - owner: root
@@ -15,10 +15,10 @@
 - expires: 2027-02-28 または Phase D の取り込み。期限時は owner が更新・廃止を判断する。
 - harvest to: Architecture [05 章](../../unity/Assets/Docs/Architecture/05-scene.md) の要求と個体、親子の準備順、[21 章](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) と [Streaming 現況](../streaming/STREAMING_CURRENT_SPEC.md) の距離セルの切替。未解決の経路を残し、保存・引渡し確認後にこの文書と索引を削除する。
 - Phase A snapshot の取得案内・状態: A → B・C・C′、確認済み。同一 PC のこの task の個別取得案内（Phase A revision 3）に固定した。ローカル固定済み（未昇格）。別セッションで取得・検証・閲覧済み。対象は改訂 commit の §1〜5 の計画本文。§1 のレビュー経緯と §5.1 以降の所見は含めない。
-- Phase B result snapshot の取得案内・状態: B → 発見 C・独立レビュー・判定 C、ローカル固定済み（未昇格）。同一 PC のこの task の個別取得案内（Phase B）に固定した。外部実装レビューと再レビューの P1 対応、追加テストの呼び名の整理の後の head で固定し直した（以前の head の案内は置き換え済み）。以前の head（`b815855f`）の案内は、発見 C の別セッションが取得し、manifest の全件の hash と、収録した変更集合が base..head の差分と一致することを確認済み（2026-12-13）。今の head の案内の取得確認は未実施。対象は implementation base から head までの完全な変更集合、§6 の本文、T0・T1 の原記録。発見 C の所見は含めない。
+- Phase B result snapshot の取得案内・状態: B → 発見 C・独立レビュー・判定 C、ローカル固定済み（未昇格）。同一 PC のこの task の個別取得案内（Phase B）に固定した。外部実装レビューと再レビューの P1 対応、追加テストの呼び名の整理、発見 C の差し戻しの修正の後の head で固定し直した（以前の head の案内は置き換え済み）。以前の head（`b815855f`）の案内は、発見 C の別セッションが取得し、manifest の全件の hash と、収録した変更集合が base..head の差分と一致することを確認済み（2026-12-13）。今の head の案内の取得確認は未実施。対象は implementation base から head までの完全な変更集合、§6 の本文、T0・T1 の原記録。発見 C の所見は含めない。
 - evidence bundle の取得案内・状態: 判定 C → 証拠の監査・D、未生成。全回帰は監査から分ける。
-- C′ blind bundle の取得案内・状態: 進行担当 → 独立レビュー・証拠の監査。独立レビューの入力は同一 PC のこの task の個別取得案内（C′ blind）に固定した。ローカル固定済み（未昇格）、別セッションでの取得確認は未実施。対象は base..head から `docs/handoff/` を除いた変更集合、§6 の blind 版（外部の所見と対応の記述を除いたもの）、T0・T1 と追加テストの効きの run、変更前の反例の原記録。固定後に所見の語を grep し、残りは無関係の語だけと確かめた。証拠の監査の blind 入力は未生成。PR と他担当の所見を渡さない。
-- 引継ぎ票: 次は B（発見 C の差し戻し、1 巡目）。§7 の阻害の指摘 C-1・C-2 を test の側で直し（B 適応、A は再開しない）、触った範囲の T1 を流して implementation head を固定し直す。読む範囲は既定（差し戻しなので §6〜§8 も）。修正後は発見 C が修正差分だけを確かめる。独立レビューは今の implementation head のまま C′ blind の取得案内から所定の blind 入力だけで進めてよく（Phase B result snapshot は使わない）、発見 C の所見を渡さない。両方が収束したら別 session の判定 C が §5 の限定 run と patch の run を取る（§7 の「判定 C への読みの注意」を patch を書く前に読む）。
+- C′ blind bundle の取得案内・状態: 進行担当 → 独立レビュー・証拠の監査。独立レビューの入力は同一 PC のこの task の個別取得案内（C′ blind）に固定し、今の head で固定し直した。ローカル固定済み（未昇格）、別セッションでの取得確認は未実施。対象は base..head から `docs/handoff/` を除いた変更集合、§6 の blind 版（外部の所見・発見 C の所見と、それらへの対応の記述を除いたもの）、T0・T1 と追加テストの効きの run、変更前の反例の原記録。固定後に所見の語を grep し、残りは無関係の語だけと確かめた。証拠の監査の blind 入力は未生成。PR と他担当の所見を渡さない。
+- 引継ぎ票: 次は発見 C の 2 巡目。§7 の C-1・C-2 への修正（`af453570..db08ecbb`、test 2 file）と §6「発見 C の差し戻しへの対応」を照合し、修正差分だけを確かめる。独立レビューは進行担当が発見 C の収束後に起動し、C′ blind の取得案内から所定の blind 入力だけを読む（Phase B result snapshot は使わない）。発見 C の所見を渡さない。両方が収束したら別 session の判定 C が §5 の限定 run と patch の run を取る（§7 の「判定 C への読みの注意」を patch を書く前に読む）。
 - 必要な環境と停止点: 専用 checkout、リポジトリの読み書き、同一 PC の取得案内、Unity 6000.6.9f1 とグラフィックス環境が必要。手動操作や外部資格情報は不要。Editor と Harness の規則に従い、B は限定確認と実装結果の固定・引渡しまで（完了）。発見 C と独立レビューは実装・判定と別 session で、Unity を走らせない。凍結条件を変える場合は A を新 revision で再開する。C・C′ と全回帰は別担当。独立レビュー・証拠の監査に他の所見を渡さない。
 
 ## 1. 目的と対象外
@@ -395,10 +395,19 @@ Windows、Unity 6000.6.9f1、Editor を閉じた専用 checkout で `pwsh tools/
 - **test の呼び名（`af453570`）:** 追加テストの注記と表示名からレビュー固有の呼び名を外した（挙動の変更なし）。
 - **追加テストの効き:** 製品の SceneSystem の 5 file だけを修正前（`edb750c6`）に戻し、テストは今の head のまま、追加テスト 3 件だけを `watch-unity-run.ps1 -WithGraphics` で流した。3 件とも修正に対応する assertion で Failed（Loading の通知からの解体の後の Unity ロード、AfterUnload 中の解体で先発が閉鎖の例外にならない、取消版 AC9 で子の撤去が 120 フレームで未到達）、compile error 0、自然終了。run の後に製品を head へ戻した（この run は証拠の補足で、T1 ではない）。呼び名の整理の後、テストを `fd85a1d5` にして同じ 3 件を同じ手順で流し直し、同じ assertion で 3 件とも Failed、compile error 0、自然終了だった。
 
+### 発見 C の差し戻しへの対応
+
+§7 の阻害の指摘 2 件を、test の側の欠陥として B 適応で直した（commit `db08ecbb`、今の実装 head。製品の code は変えていない。A は再開しない）。
+
+- **C-1:** `EndBeforeReturn_KeepsRequestPending` の最初に再入なしの場面を置いた。Remove 経由で対象の終了を先に観測し、Add の要求は未復帰のまま `Stop` と `WaitDrainedAsync` を呼び、待ちが Pending・要求 1・対象 0 を保つことを保持で見る。要求が戻った後に空になる。再入の場面（旧要求の結果が新しい個体の残数を変えない）は別の追跡でそのまま続ける。
+- **C-2:** `ParentOwnsChild_DuplicateUnloadJoins` の通知ハンドラは、発行済みの印を `BeginUnload` の前に立てる。フック到達の待ちを「1 回以上」にし、その直後の最初の assert を PreUnloading:C の通知の回数とフックの回数（各 1）にした。
+- **確かめ方:** 今の head の test のまま、製品に一時的な patch を当てて名指しの test だけを `tools/Harness/watch-unity-run.ps1 -WithGraphics` で流し、run の後に patch を戻した（commit していない）。P1b は `DistanceSceneOperations.WaitDrainedAsync` の空の判定から未復帰の要求数を外し、最初の assert「solo request pending without targets: at arrival」で Failed。P2c は `SceneDirector.RemoveScene` の撤去の所有への合流を外して後発が C を再び処理するようにし、最初の assert「AC2: notification once at the hook」で Failed（runner は止まらず自然終了）。どちらも compile error 0、step failed・exit 1。
+
 ### 機械検査と T1
 
 - `pwsh tools/contract-audit.ps1`: errors 0、warnings 0（実装 head と同じ内容の working tree）。`git diff --check`: 指摘なし。`pwsh tools/docs-audit.ps1`（この §6 を書いた後）: 検査 1・2 に違反なし、警告は別文書の既存 5 件。
-- T1（呼び名の整理後）: commit `fd85a1d5` の clean な tree（別の専用 checkout）で、変えた 2 class `OneStarMaker.Tests.SceneSystem.SceneOperationBoundaryTests;OneStarMaker.Tests.Streaming.DistanceBranchClosureTests` だけを同じ見張り越しに 1 回流した。step `passed`・exitCode 0、XML 12 件（passed 12、failed 0、skipped 0、inconclusive 0）、compile error 0、強制停止なしの自然終了。`fd85a1d5` は発見 C の記録 commit の上へ載せ直す前の同じ変更で、今の head `af453570` と `unity/` の tree が同一（`git diff fd85a1d5 af453570 -- unity` が空）。
+- T1（発見 C の差し戻しの修正後）: 実装 head `db08ecbb` の clean な tree（別の専用 checkout）で、変えた 2 class `OneStarMaker.Tests.SceneSystem.SceneOperationTests;OneStarMaker.Tests.Streaming.DistanceSceneOperationsTests` だけを同じ見張り越しに 1 回流した。step `passed`・exitCode 0、XML 11 件（passed 11、failed 0、skipped 0、inconclusive 0）、compile error 0、強制停止なしの自然終了。
+- T1（呼び名の整理後）: commit `fd85a1d5` の clean な tree（別の専用 checkout）で、変えた 2 class `OneStarMaker.Tests.SceneSystem.SceneOperationBoundaryTests;OneStarMaker.Tests.Streaming.DistanceBranchClosureTests` だけを同じ見張り越しに 1 回流した。step `passed`・exitCode 0、XML 12 件（passed 12、failed 0、skipped 0、inconclusive 0）、compile error 0、強制停止なしの自然終了。`fd85a1d5` は発見 C の記録 commit の上へ載せ直す前の同じ変更で、`af453570` と `unity/` の tree が同一（`git diff fd85a1d5 af453570 -- unity` が空）。
 - T1（再レビュー P1 対応後）: 実装 head `b815855f` の clean な tree で、触った範囲の起点 filter `OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming` を同じ見張り越しに 1 回流した。step `passed`・exitCode 0、XML 444 件（passed 444、failed 0、skipped 0、inconclusive 0）、compile error 0、強制停止なしの自然終了。追加テスト 3 件はこの集合で Passed。
 - T1（最初の P1 対応後）: 実装 head `a7026068` の clean な tree で、触った範囲の起点 filter `OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming` を `tools/Harness/watch-unity-run.ps1 -WithGraphics` 越しに 1 回流した。step `passed`・exitCode 0、XML 443 件（passed 443、failed 0、skipped 0、inconclusive 0）、compile error 0、強制停止なしの自然終了。その時点の追加テスト 2 件はこの集合で Passed。参照テストの class は（再レビュー分も）、変更が `SceneDirector` の内部だけで公開面を変えていないため、流し直していない。
 - T1（最初の head）: 実装 head `edb750c6` の clean な tree で、起点 filter `OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming` と下記の参照テストの class を 1 つの filter にまとめ、`tools/Harness/watch-unity-run.ps1 -WithGraphics` 越しに 1 回流した。step `passed`・exitCode 0、XML 554 件（passed 554、failed 0、skipped 0、inconclusive 0）、compile error 0、強制停止なしの自然終了。§5 の判定必須テスト（新規 26 件・既存 14 件）は全てこの集合に入っている。
