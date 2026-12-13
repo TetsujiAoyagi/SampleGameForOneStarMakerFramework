@@ -110,6 +110,7 @@ S-4b の 216 Cell と関連 SceneResource は一回限りの生成で確定し�
 
 - テストは全て EditMode。WSC / MultiFocus / 統合、起動時 Season、職種 companion、World Workspace の transaction/recovery を検証する
 - **過去の実行記録（S-4b、2026-09-12）:** 全件 **679 / 679 passed・failed 0**、Streaming 絞り込み 122 / 122。現在HEADの件数・今回の再実行結果ではない
+- **政策の構造の guard と Tick の費用の測定（S-9-2、PR #239、2026-12-13）:** `unity/Assets/OneStarMaker/Tests/Streaming/Benchmark/` の `S92_*` が既定の suite にある。中身は、Add の発行順と保留、照会数が候補数以下であること、収束と 50 Tick の窓、短い往復、重なる Focus、排出、遠方の resident、境界と同距離、長い列、数値域、代表 3 列の ID 別の記録である。正式測定の `S92_AC5_6_Measurement` は `[Explicit]` で、`run-tests.ps1 -Filter 'S92_AC5_6_Measurement(?!Smoke)'` で選んだ時だけ走る。6 条件（scale54・scale1000・scale10000・focus2・dense・move）× 5 反復 × 160 Tick の同期 `controller.Tick` の時間と `IsLoaded` の照会数を、`TestContext.Out` の機械可読の行に出す。時間の値は合否にしない参考値で、Unity 6000.6.9f1 の Editor Mono（`-nographics`）では、反復の中央値が scale54 で約 34 µs、scale1000 で約 0.41 ms、scale10000 で約 3.8 ms だった。scale10000 の p99・最大には計時区間の中の GC が入る。managed byte の確保は測っていない（S-9-2-byte へ送った。0 byte とは扱わない）
 - CI（GitHub Actions）は DebugStudio の `dotnet test` のみ。Unity テストはローカル `pwsh tools/run-tests.ps1`
 - [§21](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) の T-07〜T-09（Play 実証・テレメトリ・受入判定）は未了。後続の性能実証で、対象版・workload・予算を固定して取得する。季節化やS-4c完了だけで合格にしない
 

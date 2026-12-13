@@ -117,6 +117,12 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             Assert.That(r.Valid, Is.True, r.Error); Assert.That(r.Convergence, Is.Null); Assert.That(r.WindowComplete, Is.True);
             Assert.That(r.WindowOutside, Is.EqualTo(2)); Assert.That(r.WindowPendingAdd, Is.Zero); Assert.That(r.WindowPendingRemove, Is.Zero);
             Assert.That(r.WindowAdds, Is.Zero); Assert.That(r.WindowRemoves, Is.Zero);
+            Assert.That(r.HasClearWindow, Is.False);
+            var issueInsideWindow = StreamingBenchmarkMetrics.Measure(new[] { a, b }, 1, 0, 1);
+            Assert.That(issueInsideWindow.Valid && issueInsideWindow.WindowComplete, Is.True, issueInsideWindow.Error);
+            Assert.That(issueInsideWindow.WindowPendingAdd, Is.EqualTo(1));
+            Assert.That(issueInsideWindow.WindowAdds, Is.EqualTo(1));
+            Assert.That(issueInsideWindow.HasClearWindow, Is.False, "pending Add and its request inside the window are failures");
             Assert.That(StreamingBenchmarkMetrics.Measure(new[] { a, b }, 1, 1, 2).WindowComplete, Is.False);
         }
 
