@@ -478,9 +478,16 @@ owner の指示（別の PC を使える機会が限られるので、今のう�
   - AC7・AC7t・AC7u: `T1` は `IntegrityFailure`、`T2` は `NotFound`・LAN の `Unreachable`・`TransportFailure: HTTP response body ended after 65536 of 576604 bytes`。どちらも取得の後と Play の後に `installed` に無く `staging` は空、Play は `Reject`（`NoVerifiedCandidate`）で Play の入口の取得が同じ状態で止まった。`T1u` は Play が `Reject`、`installed` は `common` だけ。`T1p` は先読みの `InGameScene` が `Failed`（`IntegrityFailure`）で install されない。
   - AC8〜AC11: `F1`・`F2`・`F3`・`F4` の 10 回の全てで、(a) 止まっている間に Unity の `Established` が在り、(c) 結果＋10 秒以後の 12 sample で Unity の接続 0、(d) X の記録の `client-closed` が `stall-start` と同じ数（1・1・1・10）、(e) 結果＋10 秒で捨てた操作の started＝settled で、増え方は回ごとに 1、domain は全 sample で同じ。(b) は `F1` 31289 ms・`F4` 30134〜34089 ms（`headers timed out`、`Unavailable`）、`F2` は進捗の最後の増加から 35116 ms（`body idle timed out`、`Unreachable`）、`F3` は `Canceled`。
   - M1〜M4: M1 は record から読んだ値: Play の入口の `entryMs` は `W1` 6923・`W1m` 6519・`L1`（手元の取得元）6892、先読みの `acquireMs` は `U1` が 813・5679、`U1m` が 855・4089（`InGameScene`・`Season_Spring`）。installer の段ごとの内訳は製品に計時の口が無く取れない（§6）。M2 は `対象なし`（§6）。M3 は `F4` の handle 1763→1780・thread 138→137。M4 は `U1m` の要求の組 2 つが `deliveredBytes=0`・`alreadyInstalled=1`（見込みどおり）。
-- **AC14:** `pwsh tools/s43b-lan-server.Tests.ps1` 15 executed・0 failed（明示の bind と固定の port、接頭辞ごとの root と program、止まっている間は server から閉じず client の切断の時だけ `client-closed`、RunId の 404、証拠の PUT の重複・上限・短い body の拒否を含む）。基盤の offline test は `Scenario` 25・`ScenarioUnity` 31・`ScenarioDriver` 20、どれも failed 0。
-- **AC15:** `git diff --name-only 6471f103 aa422ec3` は §3 の file と、基盤の offline test 2 つ（§6 の置き場の判断。AC15 が許す）と、HANDOFF・program だけ。
-- 残り: DC-1 の修正の発見 C（修正差分だけ）、`U2` の取り直し（X の `-Only PublishUnits,Serve`、Y の `-Only U2`）、修正の head での再利用の点検の表、evidence bundle の保存。
+- **AC14:** implementation head `269771de` で `pwsh tools/s43b-lan-server.Tests.ps1` 15 executed・0 failed（B の 2 巡目の `times` の test を含み、明示の bind と固定の port、接頭辞ごとの root と program、止まっている間は server から閉じず client の切断の時だけ `client-closed`、RunId の 404、証拠の PUT の重複・上限・短い body の拒否を含む）。基盤の offline test は `Scenario` 25・`ScenarioUnity` 31・`ScenarioDriver` 20、どれも failed 0（B の 2 巡目は基盤を変えていない）。`contract-audit` は errors 0・warnings 0。
+- **AC15:** `git diff --name-only 6471f103 269771de` は §3 の file と、基盤の offline test 2 つ（§6 の置き場の判断。AC15 が許す）と、HANDOFF・program だけ。
+- **発見 C（2 巡目。修正差分 `aa422ec3`..`269771de` だけ）:** 阻害の指摘なし。DC-1 は閉じた: 模擬の server の `times` は `times` を持つ規則にだけ効き（`Take`。数は site と規則の番号ごと、使い切った規則は次の規則へ落ちる）、他の site と既存の規則の当たり方は変わらない。driver は `U2` の接頭辞の規則の先頭に、先読みが最初に取る単位の最大の content の file を 1 回だけ 503 で返す規則を置き、先読みの行を待ってから「スタート」を送る。`U1`・`U1m`・`T1p` の手順は前と同じ（消した分岐は `U2` だけが通っていた）。期待する順は製品の `ContentUnitSupply.cs` と合う（先読みの失敗で以後の先読みを止め、要求は試していない単位も取る。動作確認の `T1p` で、先読みが失敗した単位を要求の組が取り直しに行ったことを観測済み）。実機で起きるかは `U2` の run で見る。AC5d の case の読み替え（§6 の決定記録）は判定の条件を変えていないので受ける。DR-C1 の再利用の範囲は狭めない（変更は `U2` の経路だけで、他の case の入力に届かない）。B が §6 に書いた起動の直し（X は `-Only PublishWhole,PublishUnits,Serve`、新しい RunId、stop は実行担当が叩く）を判定 C の手順にする。
+- **限定 run と patch の run の再利用（[点検](../../.agents/skills/osm-workflow/references/flow.md#限定-run-と-patch-の-run-の再利用)）:** 新しい head `269771de`。`D` = `git diff --name-only bc460cc8 269771de -- . ':!docs'` は `tools/s43b-lan-server.ps1`・`tools/s43b-lan-server.Tests.ps1`・`tools/s43b2-lan-cross-machine.ps1`。限定 run は `D` が空でないので手順 2 に当たるが、`D` は製品の file・test・test の入力・runner とその入力のどれでもなく、限定 run の入力（Unity の project と runner）に届かないので再利用する。
+
+| patch | 受け入れ条件 | 名指しの test | run を取った head | 扱い | 理由 |
+|---|---|---|---|---|---|
+| P1〜P7 | AC12 | §5 の表のとおり | `bc460cc8`（製品の code は `aa422ec3`） | 再利用 | 点検 1: patch が触る `ContentArtifactSource.cs` は `D` に無い。2: 名指しの test の file は `D` に無い。3: 入力（test の class・asmdef・runner）は `D` に無い。4: DC-1 の違反根拠は AC5d で AC12 ではない。`D` に製品の file が無いので手順 4 は当たらない |
+
+- 残り: `U2` の取り直し（新しい RunId。X の `-Only PublishWhole,PublishUnits,Serve`、Y の `-Only U2`）、evidence bundle の保存。
 
 ### 全回帰ゲート
 
