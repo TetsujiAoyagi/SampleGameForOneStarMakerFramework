@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C は GO（P2 の取り直し後）。次は証拠の監査）
+- status: `C`（判定 C は GO、証拠の監査は PASS（3 巡目）。次は develop の取り込みと全回帰ゲート）
 - task: `scene-operation-lifetime`
 - branch: `codex/scene-operation-lifetime`（base は `develop`）
 - implementation base commit: 7e674e6e9f209d0e224cce6855aa5c37b58d5ff7
@@ -16,9 +16,9 @@
 - harvest to: Architecture [05 章](../../unity/Assets/Docs/Architecture/05-scene.md) の要求と個体、親子の準備順、[21 章](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) と [Streaming 現況](../streaming/STREAMING_CURRENT_SPEC.md) の距離セルの切替。未解決の経路を残し、保存・引渡し確認後にこの文書と索引を削除する。
 - Phase A snapshot の取得案内・状態: A → B・C・C′、確認済み。同一 PC のこの task の個別取得案内（Phase A revision 3）に固定した。ローカル固定済み（未昇格）。別セッションで取得・検証・閲覧済み。対象は改訂 commit の §1〜5 の計画本文。§1 のレビュー経緯と §5.1 以降の所見は含めない。
 - Phase B result snapshot の取得案内・状態: B → 発見 C・独立レビュー・判定 C、ローカル固定済み（未昇格）。同一 PC のこの task の個別取得案内（Phase B）に固定した。外部実装レビューと再レビューの P1 対応、追加テストの呼び名の整理、発見 C の差し戻しの修正の後の head で固定し直した（以前の head の案内は置き換え済み）。以前の head（`b815855f`）の案内は、発見 C の別セッションが取得し、manifest の全件の hash と、収録した変更集合が base..head の差分と一致することを確認済み（2026-12-13）。今の head（`db08ecbb`）の案内も、発見 C の別セッションが取得し、manifest の全件の hash、変更集合と base..head の差分、§6 の本文と記録 commit `03b28054` の §6 の一致を確認済み（2026-12-14）。対象は implementation base から head までの完全な変更集合、§6 の本文、T0・T1 の原記録。発見 C の所見は含めない。
-- evidence bundle の取得案内・状態: 判定 C → 証拠の監査・D。同一 PC のこの task の個別取得案内（判定 C）に固定した。ローカル固定済み（未昇格）。判定 C の判断担当が別 session で取得し、全 194 file の検証と、変更集合が base..head と一致することを確認済み（2026-12-14）。P2 の取り直し分（P2r）は追加の取得案内（判定 C、P2 の取り直し）に固定した。ローカル固定済み（未昇格）。判定 C の判断担当（取り直し後）が別 session で取得し、fetch が manifest と全 11 file を検証した（2026-12-14）。元の bundle は置き換えていない。証拠の監査は両方の案内を入力にする。全回帰は監査から分ける。
+- evidence bundle の取得案内・状態: 判定 C → 証拠の監査・D。同一 PC のこの task の個別取得案内（判定 C）に固定した。ローカル固定済み（未昇格）。判定 C の判断担当が別 session で取得し、全 194 file の検証と、変更集合が base..head と一致することを確認済み（2026-12-14）。P2 の取り直し分（P2r）は追加の取得案内（判定 C、P2 の取り直し）に固定した。ローカル固定済み（未昇格）。判定 C の判断担当（取り直し後）が別 session で取得し、fetch が manifest と全 11 file を検証した（2026-12-14）。元の bundle は置き換えていない。証拠の監査の 2 巡目の指摘で P1 を同じ bytes で取り直した分（P1r）も追加の取得案内（判定 C、P1 の取り直し）に固定し、進行役が別 session で取得した（fetch が manifest と全 12 file を検証）。証拠の監査は 3 つの案内を入力にした。全回帰は監査から分ける。
 - C′ blind bundle の取得案内・状態: 進行担当 → 独立レビュー・証拠の監査。独立レビューの入力は同一 PC のこの task の個別取得案内（C′ blind）に固定し、今の head で固定し直した。ローカル固定済み（未昇格）、別セッションでの取得確認は未実施。対象は base..head から `docs/handoff/` を除いた変更集合、§6 の blind 版（外部の所見・発見 C の所見と、それらへの対応の記述を除いたもの）、T0・T1 と追加テストの効きの run、変更前の反例の原記録。固定後に所見の語を grep し、残りは無関係の語だけと確かめた。独立レビューの進行担当が別セッションで取得し、manifest の全件 hash と、patch が base..head（`docs/handoff/` を除く）と一致することを確かめた。証拠の監査の blind 入力は未生成。PR と他担当の所見を渡さない。
-- 引継ぎ票: 次は証拠の監査（進行役が起動する。実装にも判定にも関わっていない新しい session）。票を含む commit と §0 を照合し、判定 C の 2 つの evidence bundle（元の判定 C と P2 の取り直し）と §7 の判定 C の記録（1 回目と取り直し後）から、証拠が凍結条件を満たすかを確かめる。PR・発見 C・独立レビューの所見は渡さない。blind 入力の生成は進行役が行う。全回帰ゲートは監査の PASS と所見の突き合わせの後。
+- 引継ぎ票: 次は進行役が develop を取り込んだ head で、判定 C の再利用の点検（flow の「限定 run と patch の run の再利用」）と全回帰ゲート。判定 C は GO（§7）、証拠の監査は PASS（§8、3 巡目）、所見の突き合わせは §8 に記録済み。owner は Phase C の完了後の Phase D・マージ・後始末を指示済み（2026-12-13T15:31:21Z、§9 に記録する）。
 - 必要な環境と停止点: 専用 checkout、リポジトリの読み書き、同一 PC の取得案内、Unity 6000.6.9f1 とグラフィックス環境が必要。手動操作や外部資格情報は不要。Editor と Harness の規則に従い、B は限定確認と実装結果の固定・引渡しまで（完了）。発見 C と独立レビューは実装・判定と別 session で、Unity を走らせない。凍結条件を変える場合は A を新 revision で再開する。C・C′ と全回帰は別担当。独立レビュー・証拠の監査に他の所見を渡さない。
 
 ## 1. 目的と対象外
@@ -517,7 +517,18 @@ Windows、Unity 6000.6.9f1、Editor を閉じた専用 checkout で `pwsh tools/
 - 確認した事（担当の報告の要約）: 公開面は §4.1 と一致。Add の合流対象・Unload の対象・表示待ち後の照合は組の参照で行う。寿命の終了理由は通知前に固定。親の回収予約は個体単位で同名の後続へ漏れない。Dispose 後の再入・フック復帰・状態遷移・Factory 登録に閉鎖の検査がある。距離側は要求と個体を別に追跡し参照で重複を除く。変更した Unity 側の `.cs` に常時契約の違反（`#nullable enable`、record、Task.Delay、Thread.Sleep、Editor 依存、公開ログ抽象）なし。SceneState の 14 値と遷移の所有者は不変。
 - 見られなかった範囲・残存リスク: Unity の実行なし（静的）。判定 C の限定 run・patch の run、全回帰、証拠の監査は未実施。外部 backend、全プラットフォーム、資源解放が投げた後の回復は未確認。
 - 担当は VFX の既知の Inconclusive にも触れたが、今回の入力の外の事項で、この判定には使わない。
-- 証拠の監査: 未実施（判定 C の後）。
+
+### 証拠の監査（検証の後）
+
+- 判定: **PASS**（3 巡目）。対象は implementation head `db08ecbb`。担当: OpenAI Codex CLI、`gpt-5.6-luna`（effort medium）、各巡とも新しいセッション、read-only。実装にも判定にも関わっていない。Phase A と同じ系列のため **独立性制約あり**。
+- 入力（進行役が組んだ packet。bundle の file は加工していない）: 判定 C の evidence bundle（`evidence-c.json`）、P2 の取り直し（`evidence-c-p2r.json`）、3 巡目は P1 の取り直し（`evidence-c-p1r.json`）、C′ blind bundle、Phase A snapshot、head の該当ソースの `git archive`（`docs/handoff/` を除く）、規則の写し（phase-c-prime、phase-c、flow、blocker の基準、Harness README）。判定 C の結論・§7・発見 C と独立レビューと外部レビューの所見は渡していない。bundle 内の記録が P2 の取り直しの事実と、P1b・P2c が Phase B の一時 patch と同じ bytes である事に触れるのは、そのまま渡した。
+- 1 巡目 FAIL の指摘と決定:
+  - run を取った checkout（`875f80c7`・`62871d74`）が implementation head と違う → **不採用**。差は `docs/handoff/` の HANDOFF だけで（進行役が `git diff --name-only` で確認）、flow の「`docs/` と HANDOFF だけの変更は何も取り直さない」と再利用の手順 1 に当たる。2 巡目で監査担当が同意。
+  - P2r の `step.json` が step の原記録でない → **不採用（事実の誤り）**。`recordKind: unity-test-step`、`exitCode` 1 の原記録で、watch summary は別 file。2 巡目で同意。
+  - P1 の `dirtyAfterRevert` が 1 → 2 巡目で監査担当が blocker として維持した（revert 後の clean が手順の条件）。**採用**し、判定 C の実行担当が同じ bytes の P1.patch（sha256 `1b27a888…`）で 1 run を取り直した（`git checkout -- <files>` で戻し、適用前・戻した後とも clean を `patch-runs.jsonl` に記録）。名指しの `DeferredRemove_SwitchesWithoutReentry` は §5 の P1 の観測（距離の対象 1・要求 0・Summer 生成 0、120 フレームで未到達）で赤、強制停止・compile error なし。3 巡目で監査担当が解消を確認して PASS。
+- 監査担当の確認表: 22 件の patch（P2 は P2r、P1 は P1r で確認）とも、名指しの test が言明の場面と観測で赤。限定 run は 111/111 Passed、必須 40 件が XML に在って Passed、Inconclusive 0、自然終了。
+- 判定 C との突き合わせ（進行役）: 判定 C の GO と監査の PASS は、限定 run・22 件の patch の読み（P8 は同じ事実を見る手前の assert で赤、P9b・P9c は言明どおり上限で赤）で食い違いなし。監査の 2 巡目の指摘で増えたのは P1 の取り直しだけで、P1r は判定 C の 1 回目の P1 の読みと同じ観測で赤。GO を変えない。
+- 見られなかった範囲・残存リスク: 監査は原記録の静的な照合で、Unity を走らせていない。全回帰ゲートは監査の入力にしていない（flow）。
 
 ## 9. Phase D
 
