@@ -274,13 +274,13 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 **疎通の結果（2026-12-13、Y の担当が読み取りだけで確かめた。Unity・資格情報は使わない）:**
 
 - 1: Y の担当（session）が動いている。Y の checkout で `git fetch origin` は exit 0（認証なし）。worktree は develop の 1 つだけで、検証用の worktree の作成はまだ試していない（動作確認で初回）。
-- 2: 未確認。X の python の server（8080）へは Y から GET が 200 で届く。X の有線の接続の network の種類は Public で、既存の port の規則（Private）は効いておらず、8080 は python の app の規則で届いている。模擬の server は Store 版の pwsh で動くので、program ではなく port の規則（TCP 8081 の受信、送り元は Y の address だけ、全 profile）を owner が入れる。入れた後に X の担当が 8081 に一時の listener を立て、Y からの疎通を確かめる。
+- 2: 成立（2026-12-13）。owner が X に port の規則（TCP 8081 の受信、送り元は Y の address だけ、profile は Private と Public）を入れた。X の有線の接続は Public で、pwsh・powershell の app の規則は無いので、通ったのは port の規則による。X の担当が pwsh の `TcpListener` を X の LAN の address の 8081 だけに bind した一時の listener を立て、Y の担当が確かめた: `Test-NetConnection` は成功、`Invoke-WebRequest` の `GET /probe` は 200 で本文は期待どおり。X の listener の log に、Y からの接続と `GET /probe` の要求の行が残った。確認の後に listener は止めた。8080 は python の app の規則で届いている（既存の 8080 の port の規則は Private にしか効かない）。
 - 3: 管理者でない PowerShell で `Get-NetTCPConnection` は拒否されずに動く。ただし python の server（HTTP/1.0 で応答の後に server が閉じる）へ GET した直後には、自分の接続が見えなかった（`TimeWait` も出ない）。閉じ方の観測は、接続を止めて保つ模擬の server の下で、接続が見えることを先に確かめてからでないと成り立たない（AC8 の (a) の陽性対照）。
 - 4: Y に Artifact Storage の store root は無い（`%USERPROFILE%\OneStarMaker` が無い）。新しい host の印を発行する手段も repo に無いので、Y の Artifact Storage は使わず、D-11 の形に決めた（2026-12-13、PR #286 の統合案の後に開発用の PC の担当からの指摘で直した）。
 
-**必要な権限（owner の作業。価値判断ではない）:** Y で AI の担当を動かすこと（Unity の Editor の起動を含む）、X の firewall で模擬の server の port 8081 の受信を、送り元を Y の address に限って許すこと（port の規則。D-12）。X の Artifact Storage の stage・publish は既存の事前承認の範囲（[レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md#保存先とリモートへの配布)）。
+**必要な権限（owner の作業。価値判断ではない）:** Y で AI の担当を動かすこと（Unity の Editor の起動を含む）、X の firewall で模擬の server の port 8081 の受信を、送り元を Y の address に限って許すこと（port の規則。D-12。2026-12-13 に owner が入れた）。X の Artifact Storage の stage・publish は既存の事前承認の範囲（[レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md#保存先とリモートへの配布)）。
 
-**不成立の時:** 1 が成り立たなければ、検証経路が成立しないので凍結しない（人間が Y を操作して代わりに見ることを既定にしない）。2〜4 が成り立たなければ、代わりの経路（port、観測の口、証拠の渡し方）を決めてから凍結する。2 は owner の作業の後に確かめる。
+**不成立の時:** 1 が成り立たなければ、検証経路が成立しないので凍結しない（人間が Y を操作して代わりに見ることを既定にしない）。2〜4 が成り立たなければ、代わりの経路（port、観測の口、証拠の渡し方）を決めてから凍結する。2 は成立した。
 
 ### 5.5 担当
 
