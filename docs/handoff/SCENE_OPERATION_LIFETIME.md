@@ -1,9 +1,9 @@
-# SceneSystem が距離セルの要求と個体の終了を対応付ける
+# SceneSystem の追加・撤去要求と個体の寿命を対応付ける
 
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 1、A3 統合案。外部計画レビュー待ち、未凍結）
+- status: `A`（revision 2、A3 統合案。外部計画の再レビュー待ち、未凍結）
 - task: `scene-operation-lifetime`
 - branch: `codex/scene-operation-lifetime`（base は `develop`）
 - implementation base commit: 7e674e6e9f209d0e224cce6855aa5c37b58d5ff7
@@ -18,21 +18,26 @@
 - Phase B result snapshot の取得案内・状態: B → C、未生成。
 - evidence bundle の取得案内・状態: 判定 C → 証拠の監査・D、未生成。全回帰は監査から分ける。
 - C′ blind bundle の取得案内・状態: 進行担当 → 独立レビュー・証拠の監査、各未生成。PR と他担当の所見を渡さない。
-- 引継ぎ票: 次は外部計画レビュー。対象はこの票を含む commit と §0 の base。所見を A3 で照合し、採否を記録して owner の凍結判断へ渡す。必要な権限はリポジトリの読み取りと計画文書の更新・公開だけ。凍結承認前に B を始めない。
+- 引継ぎ票: 次は改訂版の外部計画レビュー。対象はこの票を含む commit と §0 の base。所見を A3 で照合し、採否を記録して owner の凍結判断へ渡す。必要な権限はリポジトリの読み取りと計画文書の更新・公開だけ。凍結承認前に B を始めない。
 
 ## 1. 目的と対象外
 
-- 目的: 距離で読み込むセルについて、ロード中の離脱や同名セルへの再入があっても、発行した要求とその対象の寿命を正しく追え、終了済みのセルが次の季節への切替を妨げないようにする。
-- 利用者: SceneSystem を使ってセルの出入りと季節の切替を組み合わせるゲーム開発者。
-- 出発点は [#282 の再評価](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/282#issuecomment-7661848897)。owner が依頼したのは計画と Draft PR。今回の設計を採用済みとは扱わない。
+- 目的: Scene の追加・撤去で、要求がどう終わったか、どの個体に作用し、その個体がいつ終了したかを区別できるようにする。同名への再入や処理中の終了でも、古い要求が次の個体を変えず、距離セルの撤去後に季節を切り替えられるようにする。
+- 利用者: SceneSystem で OnDemand の Scene を出し入れするゲーム開発者。最初の利用例は距離セルと季節切替を組み合わせる開発者。
 
-**方針**　要求の完了とセルの終了は別々に起きる。SceneDirector が Add / Remove と実際の個体を結び、Game が旧シーズンのどの要求と個体を待つかを決める。終わったものは距離側の台帳から外す。
+**方針**　SceneSystem が要求ごとの対象と終了を確定する。通常の OnDemand 子だけでこの契約を検証し、最初の製品側の利用例として距離セルに適用する。Game はどの季節のどの要求と個体を待つかを決める。
+
+[発端の評価](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/282#issuecomment-7661848897) と [revision 1 への計画レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/285#issuecomment-7662391433) を受け、owner が共通契約への変更と push を指示した。追加・撤去の時点のずれは [通常の OnDemand 子](../../unity/Assets/Docs/Architecture/05-scene.md#57-loadtype) にも起こるため、目的と利用者を改めた。承認は改稿・公開まで。元の目的は「距離で読み込むセルについて、ロード中の離脱や同名セルへの再入があっても、発行した要求とその対象の寿命を正しく追え、終了済みのセルが次の季節への切替を妨げないようにする。」、利用者は「SceneSystem を使ってセルの出入りと季節の切替を組み合わせるゲーム開発者。」。
 
 ### 現況と再現する順序
 
+- **通常の要求**　`ISceneController` の AddScene / UnloadScene は UniTask だけを返す。`SceneDirector.Unloading.cs:44–94` は最初の組を見て表示を待ち、復帰後に名前で RemoveScene を呼ぶ。表示を待つ間に別要求が個体 A を撤去し同名 B を追加すると、古い要求が B を撤去し得る。
+- **Director の解体**　`SceneDirector.Loading.cs:160–164` の旧個体待ちは辞書から消えると進む。`SceneDirector.cs:309–319` の Release も辞書を空にする。未選択の要求には終了を通知する個体がなく、選択済みでも Request が戻るまで対象を読めない利用者がいる。
+- **距離セル**　次の順序が、通常の要求の完了と個体の終了を別々に扱う理由になる。
+
 1. `WorldStreamingController.cs:114–137` は Load 半径の中で発行した Add が未完了でも、次の Tick で保持半径を出ると Remove を出す。`SceneDirector.Unloading.cs:57–72` は PreLoad 中なら取消を要求し、その窓を過ぎると保留して戻る。保留は `SceneDirector.Loading.cs:264–281` が Add の戻りより前に消費する。
 2. `SessionSeasonController.cs:534–578` は Add 復帰後に初めて個体を捕捉する。既に消えた個体の Removed は `SceneTerminalTracker.cs:149–157` が登録前なので捨てる。`TryCaptureAndBind` は null で戻る。未完了 Add があるため Remove も閉じない。
-3. 旧枝を閉じると `WaitAllIncomplete` に残る。先に同名へ戻ると `IssuedSceneOperationRegistry.cs:85–98` が未登録の旧要求も次の個体へ結ぶ。逆に Stable 後のフックが投げると Add が失敗しても個体は残る（`SceneDirector.FailedLoadCleanup.cs:116–120`）。
+3. 旧枝を閉じると未完了の要求が `WaitAllIncomplete` に残る。先に同名へ戻ると `IssuedSceneOperationRegistry.cs:85–98` が未登録の旧要求も次の個体へ結ぶ。逆に Stable 後のフックが投げると Add が失敗しても個体は残る（`SceneDirector.FailedLoadCleanup.cs:116–120`）。
 4. 評価時の .NET 実験（`d6c991a4`、上記実装は base と同じ）では Director と Scene の代役を使い、通常順で未完了 0、逆順で 2、同名再入で旧 2 件と新 Add が同じ世代になった。通常 1,000 往復後の操作と個体の辞書はそれぞれ 2,000、1,000 件。Unity 実行、実機の停止、メモリ量の実測ではない。製品コードの `RequestSeasonAsync` 呼び出しは初回 Spring のみ。テストは既存の内部入口から季節を切り替える。
 
 先例は [#48 の個体世代への紐付け](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/commit/8a013763501201908cd938e852a6077acc06fe76) と #149 の major Event の await 前の捕捉。距離セルでは発行時に前回の個体がまだ撤去中の場合もあり、発行側から名前で照会するだけでは今回の相手を決められない。
@@ -41,22 +46,23 @@
 
 | UC | 利用者が決めることと理由 | 自動で決まること |
 | --- | --- | --- |
+| 通常の OnDemand 子を開閉する | 開発時に既存の identity と親・LoadType を定義し、実行時にどの Scene をいつ追加・撤去するか決める。追跡が必要な呼び手は共通入口を選ぶ | 対象個体、先発への合流、終了理由、Director の閉鎖。通常の優先度・表示・計測は既定値。世代管理は不要 |
 | セルに近づき離れる | 開発者が既存の SceneResource の identity、親、OnDemand、距離対象、体積を宣言し、プレイヤーが移動する。配置と視点が需要を決める | 既存の距離・優先度・同時数、要求の相手、終了時点。世代の入力や登録順の指定は増えない |
 | 旧枝を閉じて次に入る | 開発者が既存の季節と開始セル、取消トークンを渡す。行き先と待ちをやめる時を決めるため | 旧枝が待つ要求と個体、再入時の分離。季節切替 UI は作らない |
 
 ### 対象外と後続の問い
 
-ここで保証するのは、稼働中の Director に対し、既存の季節の下で距離政策が発行した OnDemand セルの要求。各候補の発行元は同じセッションの一つの距離ドライバとする。初回の源流セルを既存経路で足して距離で外す組合せも含む。任意の親の破棄中に新規の子を受理してよいかは別の問題である。
+共通契約の対象は Director の Add / Unload と同一対象への合流。非距離の OnDemand 子と距離セルで実証する。Game では既存の季節の下の OnDemand セルを、一つの距離ドライバが発行する。初回の源流セルを既存経路で足して距離で外す組合せも含む。親の撤去開始前に受理済みの距離 Add は、まだ子が見えていなくても今回扱う。
 
 | 問い | 所有先（未作成は候補名。着手の決定を含まない） |
 | --- | --- |
-| companion・major Event・源流の Add 自体の移行、既存台帳全体の履歴、親の unload 中の子追加 | `SCENE_BRANCH_ADMISSION`（候補）。[24 章の既知事項](../../unity/Assets/Docs/Architecture/24-rendering-system.md) は残す |
-| IncrementalAlways 子が保留を消費しない問題、任意の重複遷移・SwitchScene・GoBack の完了、全利用者への公開、具象型の配線解消 | `SCENE_INCREMENTAL_UNLOAD` と `SCENE_TRANSITION_COMPLETION`（候補）。今回の終端は Ready、可視化、遷移全体の成功を意味しない |
+| companion・major Event・源流の Add 自体の移行、既存台帳全体の履歴、親の撤去開始後に新しく子の要求を受ける一般規則 | `SCENE_BRANCH_ADMISSION`（候補）。[24 章の既知事項](../../unity/Assets/Docs/Architecture/24-rendering-system.md) は残す |
+| IncrementalAlways 子が保留を消費しない問題、任意の重複遷移・SwitchScene・GoBack の完了、全呼び手の移行、具象型の配線解消 | `SCENE_INCREMENTAL_UNLOAD` と `SCENE_TRANSITION_COMPLETION`（候補）。今回の終端は Ready、可視化、遷移全体の成功を意味しない |
 | S-9 の精密な時刻、VFX 用テスト入口、Content Build の再編や LAN | [S-9](STREAMING_S9_PROGRAM.md)、#281、[S5](EDITOR_WORKFLOW_PROGRAM.md)・[Content 計画](PLAY_CONTENT_RESOLUTION_PROGRAM.md)。この計画から順序・採否を変えない |
 
 ## 2. 意思決定と受け入れ境界
 
-**問い**　距離で発行した Add / Remove がどの個体に作用したかを SceneSystem の責任で確定し、戻りと終了の順が逆でも旧枝を正しく閉じられるか。
+**問い**　同名の Scene が入れ替わっても、要求の結果、対象個体、その終了を共通の入口で区別でき、距離セルで旧枝を正しく閉じられるか。
 
 ### 進める最低条件
 
@@ -64,23 +70,30 @@
 | --- | --- |
 | I1 旧個体の要求を別の個体の終了で閉じず、その逆も起こさない | 登録前の Removed、CancelCleanedUp、名前での一括結合、合流、通知からの同期再入、旧個体の unload 中に発行した Add |
 | I2 生きた対象や実行中の要求が残る間に、旧枝の終了を成功させない | Unload の早期復帰、Stable 後の例外、親からの回収、待機者の取消、Dispose、通知の直後も Add が復帰中の順序 |
-| I3 従来の要求の戻り・例外・同じ個体への合流・親子のロード順、距離再照合、同期の停止を変えない | 寿命終了まで Tick 側を塞ぐ変更、例外の成功変換、親子の待ち合わせ、Stop で未完了を消す変更 |
+| I3 同一個体への通常処理で従来の戻り・例外・合流を守る。親子のロード順、距離再照合、同期の停止を変えない | 寿命終了まで Tick 側を塞ぐ変更、例外の成功変換、親子の待ち合わせ、Stop で未完了を消す変更 |
 | I4 片付いた距離往復の個体と要求を中央の追跡から手放す | 完了済みの辞書要素、同じ保留に対する毎 Tick の Remove、終了通知の購読や継続が残る経路 |
+| I5 Director の閉鎖後に生成・登録・切替成功を許さない。閉鎖を知るために Request を待たない | 対象未選択、選択後の I/O、辞書 Clear で進む継続、同期再入、合流者、表示中の解体 |
+| I6 親が回収する子から受理済みの距離要求が漏れても旧枝を復活させない | Factory 内、登録直後で状態が None の通知、撤去待ち中に親が交代した場合 |
 
-探索は Director の Add 合流・PreLoad・保留・通常回収・失敗回収・解体、距離 backend、季節・源流・companion・Event の発行と終了の読み手、既存テストまで。全プラットフォームや外部の独自 backend、解体と重なる別の新規ロード、資源解放自体が投げた後の回復可能性は未確認。
+探索は Director の Add 合流・PreLoad・保留・通常回収・失敗回収・解体、距離 backend、季節・源流・companion・Event の発行と終了の読み手、既存テストまで。全プラットフォームや外部の独自 backend、資源解放自体が投げた後の回復可能性は未確認。
 
 - S1 対象が消え要求も終われば、再入や別の Tick を要さず旧枝の待ちが解ける。個体が成立しなかった要求も宙に浮かない。
 - S2 次の季節と同名セルの新しい個体が独立に動き、正常な距離往復を繰り返しても終了済みの分が積み上がらない。
+- S3 距離政策を使わずに共通契約だけで同じ保証を観測できる。解体の際も、有限の停止点を解放した後に要求と追跡が片付く。
 
 ### 受け入れ条件
 
 | 条件 | 観測する合格境界。各行の対照を外せば不合格 |
 | --- | --- |
 | AC1（I1・I2・S1） | 実 Director のロードを止め、近 → 遠 → 保留 → 解放。Remove は先に戻り、対象はまだ未終了。Removed が Add の正常復帰に先行しても両要求が閉じ、旧セルへの再入なしで Summer の源流まで進む。逆に終端だけを先に渡し要求の復帰を止めた対照では進まない |
-| AC2（I1・I3・S2） | 同じ in-flight Add の先発・後発、既存個体への Add、重複 Remove は同じ個体の終了を一度ずつ受ける。撤去開始後の別 Add は新個体に結び、その Ended は新個体の終了まで未完了。旧通知の同期継続で再発行しても新個体の撤去や保留を妨げない。対象なしの Remove は後発に結び付かない |
+| AC2（I1・I3・S2） | 同じ in-flight Add の先発・後発、既存個体への Add、重複 Remove は同じ個体の終了を一度ずつ受ける。PreUnloading 通知から同期的に発行した場合も、撤去開始後の別 Add は新個体に結び、その Ended は新個体の終了まで未完了。旧通知の同期継続で再発行しても新個体の撤去や保留を妨げない。対象なしの Remove は後発に結び付かない |
 | AC3（I1・I2・I3・S1） | PreLoad 取消では CancelCleanedUp、生成前の失敗では対象なしと元例外。Stable 後のフック例外は同じ例外を要求へ返し、対象終了は後の実撤去まで待つ。保留を繰り返しても取消・保留を実撤去と扱わない。Director の解体を Removed と報告しない。解体を観測済みの枝は再待機でも切替に成功しない |
 | AC4（I2・I3・S1） | 距離 Add 中に季節を切り替えると、親が先に外れても該当の子が消えるまで次の Season は未発行。待機の取消後、同じ季節へ戻る要求も旧枝の残件を待つ。Stop / Dispose は待機せず、新規 Add を拒否。Lighting と既存 companion の待ち、G-6、優先度とテレメトリを維持する |
 | AC5（I1・I4・S2） | 同じ非源流セルで通常順・逆順を交互に計 100 往復。各回、全要求と対象の終了後に距離専用の残件と終端待ちが 0、共有する旧台帳と個体表の要素数は往復前と同じ。ロードを止めたまま保持圏外で 100 Tick。保留中は未復帰の Add が 1、対象が 1、実際の終端待ちが 1。解放後はすべて 0。再入した個体の生存中はその待ちが残る |
+| AC6（I1・I3・S3） | 距離情報を持たない通常の OnDemand 子を共通入口で操作する。先発と合流者は同じ対象を受け、終了が Add 復帰に先行しても後から同じ理由を読める。同じ名前の次回は異なる参照で生き続ける |
+| AC7（I2・I5・S3） | 唯一の距離 Add が対象選択後・要求復帰前の場合と、共通入口で旧個体の通過待ち中で未選択の場合を分けて Dispose。両方で閉鎖は即時に観測できる。距離側の切替はゲートを解放する前に失敗し、次の季節を発行しない。解放後は §4.3 のとおり全要求・合流者が決着し、追加生成、再登録、Director の進行中操作と距離の残件がすべて 0 |
+| AC8（I1・I3・S3） | 通常の表示付き Unload と共通入口の両方で Show 中に A を B へ入れ替える。旧要求は正常復帰し、B を触らず Hide は 1 回。共通入口の対象は A のまま。交代なしでは A を一度だけ撤去し、表示の例外は元どおり伝わる。Add から始まった遷移計画の表示中に A が交代しても、B・遷移先・履歴を変更しない |
+| AC9（I2・I6・S1） | 受理済みの距離 Add が Factory 内、登録直後の None、PreLoaded 通知中の各時点で季節切替。旧親を再生成せず、登録前は対象なし、登録後は取消が効かなくても元の対象を終了させる。旧枝の要求・個体が 0 になってから次の季節が一度だけ始まる |
 
 判定 C は上記全件の成立と不変条件への反証なしで GO、未達・必須証拠欠落は NO-GO。証拠の監査、全回帰、マージは別。後続の問いで現在の条件を増やさない。A3 後の例外承認・決定記録・技術以外の未決事項はなし。凍結は owner が別途判断する。
 
@@ -91,66 +104,101 @@
 | ファイル | 責務、変更理由、所有と依存、検証境界 | 行 |
 | --- | --- | ---: |
 | Framework `SceneSystem/SceneLifetime.cs` 新規 | 個体の終端を後から待てる公開 interface と終了理由、internal 実装。実個体は Director だけが確定。呼び手から SceneBase・Unity 物へ逆参照させない。UniTask のみで単体確認 | 0 → +55 |
-| `SceneSystem/SceneDirector.Operations.cs` 新規 | `public partial class SceneDirector` の internal 入口と private な保持型。要求への対象の割り当て、合流の共有、未成立の確定と解体時の切離し。実 Director の合成テスト | 0 → +130 |
-| `SceneSystem/SceneDirector.cs` | 個体と合流中の操作の格納、Release。寿命は ScenePair または一回の in-flight。コンストラクタは不変 | 337 → +20 |
-| `SceneSystem/SceneDirector.Loading.cs` | 既存の一つの Add 経路で対象を確定し、従来と追跡付きの呼び手を合流させる | 764 → +70 |
-| `SceneSystem/SceneDirector.Unloading.cs` | 要求が見た相手の捕捉と実除去の 2 経路からの通知。失敗回収の再開も同じ出口を通る | 493 → +35 |
-| `SceneSystem/SceneDirector.FailedLoadCleanup.cs` | 発生時に捕捉した組で失敗回収の対象を絞り、合流・保留解除を次の個体へ漏らさない | 349 → +25 |
-| `Streaming/ITrackedSceneStreamingBackend.cs` 新規 | 既存 backend の任意の拡張と要求の値型。距離単位の発行・照会を同じ供給元から取る。Game もテストも使う | 0 → +45 |
-| `Streaming/SceneDirectorStreamingBackend.cs` | 上記と Director の内部入口を接続。従来の priority・Verbose・表示なしの指定は一元化 | 68 → +20 |
+| `SceneSystem/ISceneOperations.cs` 新規 | 通常の Scene と距離 backend が共有する任意の操作入口、閉鎖の読取、要求の値型。Streaming 参照なし | 0 → +60 |
+| `SceneSystem/SceneDirector.Operations.cs` 新規 | `public partial class SceneDirector` の `ISceneOperations` 実装と private な保持型。要求への対象の割り当て、合流の共有、未成立の確定と解体時の切離し。実 Director の合成テスト | 0 → +190 |
+| `SceneSystem/SceneDirector.cs` | ScenePair と進行中の操作の格納、Release と閉鎖信号。操作数を internal で観測。コンストラクタは不変 | 337 → +30 |
+| `SceneSystem/SceneBase.cs` | PreLoad / PreUnload フック復帰時に解体済み個体を遷移させない。Director の閉鎖を internal で確認し、遷移の所有者は変えない | 398 → +10 |
+| `SceneSystem/SceneDirector.Loading.cs` | 既存の一つの Add 経路で対象を確定し、従来と追跡付きの呼び手を合流させる | 764 → +95 |
+| `SceneSystem/SceneDirector.Unloading.cs` | 要求が見た相手の捕捉と実除去の 2 経路からの通知。失敗回収の再開も同じ出口を通る | 493 → +55 |
+| `SceneSystem/SceneDirector.FailedLoadCleanup.cs` | 作成時の組で失敗回収の対象を絞り、合流・保留解除を次の個体へ漏らさない。親による回収予約も確認する | 349 → +35 |
+| `SceneSystem/SceneDirector.Transitions.cs` | Add が起動した遷移計画に元の組を渡し、表示後の個体交代と解体後の履歴書込を防ぐ。一般の遷移結果の契約は変えない | 256 → +20 |
+| `Streaming/ITrackedSceneStreamingBackend.cs` 新規 | 既存 backend への追加能力。共通の操作値と閉鎖信号を転送する | 0 → +25 |
+| `Streaming/SceneDirectorStreamingBackend.cs` | 上記と 共通入口を接続。従来の priority・Verbose・表示なしの指定は一元化 | 68 → +20 |
 | Game `Distance/DistanceSceneOperations.cs` 新規 | 距離ドライバへ渡す internal な ISceneStreamingBackend。旧枝の発行停止と待ちを所有し、Framework の要求と個体だけを知る。時刻・空間計算なし。実待機数を internal で観測。信号を制御した単体確認 | 0 → +160 |
 | `Season/SessionSeasonController.cs` | 距離分の内側の decorator を上記に置き換え、切替の待ちと再試行に接続。既存の非距離操作と Game 固有の切替順を保持 | 675 → −20 |
 | `unity/Assets/OneStarMaker/Tests/Scene/SceneOperationTests.cs` 新規 | Director の要求と対象をテストごとの合成木で対照。既存の TestableSceneDirector を使う | 0 → +280 |
+| 同 `SceneOperationBoundaryTests.cs` 新規 | 非距離の子、表示と Director の解体。SceneOperationTests と同じ基底を使用 | 0 → +340 |
+| 同 `SceneDirectorTransitionTests.cs` | 既存の計画用 Factory と表示ゲートを使い、計画を発行した個体の交代を検証 | 371 → +70 |
 | `unity/Assets/SampleGame/Tests/Streaming/DistanceSceneOperationsTests.cs` 新規 | 要求と終了を別々に進めるテスト用 backend で距離追跡を検証。要求と終了の逆転、再入、残件の境界 | 0 → +200 |
 | 同 `DistanceSeasonIntegrationTests.cs` 新規 | 実 Director の状態機械と Game の切替を同じイベント列で検証 | 0 → +260 |
+| 同 `DistanceBranchClosureTests.cs` 新規 | 実 Director、発行済み Add と親回収の順、解体と切替を検証。共通の木と組立は DistanceSeasonIntegrationTests と同じファイルの internal helper に集約 | 0 → +200 |
 | 同 `SessionSeasonControllerTests.cs` | 既存テストの注入元だけを新しい契約に適合させる。既存 assert は弱めない | 804 → +45 |
 
 500 行を越える Director の部分型は個体の選択・照合・除去の位置に限定して接続し、合流の状態は Operations へ分ける。Season は既に発行・切替・購読を持つので距離側の未完了管理を独立させる。既存 804 行の fixture に実 Director の構築を混ぜない。製品の新規型は既存の `OneStarMaker.Runtime.SceneSystem`、`OneStarMaker.Runtime.Streaming`、`SampleGame.InGame.Streaming` と各 asmdef に置き、個体、要求、Game の枝という寿命の差で分ける。§5 の数の観測は既存のテスト専用可視性から internal の読み取りだけを使う。必要なら `IssuedOperations/IssuedSceneOperationRegistry.cs`（265 行）と `IssuedOperations/SceneTerminalTracker.cs`（194 行）に各 1 行、`_ops.Count` と `_byInstance.Count` のみを足す。
 
 ## 4. 実装計画
 
-### 4.1 公開する最小の契約
+### 4.1 SceneSystem が提供する共通契約
 
-- `SceneSystem.ISceneLifetime` は同じ参照が同じ個体を表す。公開するのは多重・事後待機できる `UniTask<SceneLifetimeEnd> Ended`。終了理由は `Removed / CancelCleanedUp / DirectorClosed`。実装の `SceneLifetime` は internal sealed。外部 backend も自身の読取専用の参照を供給できる。永続 ID、参照カウント、所有権や解放権を渡さない。`DirectorClosed` は追跡打切りであり資源解放でも正常な切替許可でもない。
-- `Streaming.ITrackedSceneStreamingBackend : ISceneStreamingBackend` が `BeginAdd(string cellId, int priority)` と `BeginRemove(string cellId)` で `SceneStreamingOperation` を同期で返す。公開 readonly struct のコンストラクタ引数と読み口は `UniTask Request` と `UniTask<ISceneLifetime?> Target`。それぞれ一度だけ消費する。Request は従来と同じ戻り、取消・例外を伝える。Target は要求に対応した個体、成立しなければ null。Request の成否を問わず、遅くとも Request 完了時には Target を正常に読める。どちらの完了も Ended を待たない。null を撤去通知に変換しない。発行した操作ごとにこの組を渡す。別の要求で同じ対象を共有できる。
-- 既存 `ISceneController`、`ISceneStreamingBackend`、SceneDirector の公開メソッドと constructor、SceneEvent、SceneState は不変。`SceneDirectorStreamingBackend` が追加の interface を実装する。Game の内部コンストラクタではこの能力を型で要求する。既存の具象 backend を渡す配線はそのまま。別 backend に無言で旧動作へ落ちない。任意の Add の全引数に対応する第 2 API や利用者の手動登録は増やさない。
+**入口の選択。** `SceneDirector` が既存の `ISceneController` と並べて任意の `ISceneOperations` を実装する。既存 interface への必須追加は実装者を一斉に変える。別の facade が既存 API の外で名前から復元しても先発の対象を特定できない。Director 自身が両方の入口を同じ処理へ渡せば既存の呼び手、コンストラクタ、SceneEvent、SceneState を維持できる。追跡が必要な箇所だけ新能力を型で要求する。ここでいう「組」は Director が一つの Scene 個体とそのロード状態を保持する `ScenePair` を指す。
+
+| SceneSystem の公開面 | 意味 |
+| --- | --- |
+| `ISceneOperations.BeginAdd(string identity, int priority = 100, TelemetryLevel telemetryLevel = TelemetryLevel.Summary)` | 表示なし、外部取消なしで発行し `SceneOperation` を返す。既存の全引数を複製しない。既存 API が先発ならその条件を継承する |
+| `ISceneOperations.BeginUnload(string identity, LoadingDisplayType loadingDisplay = LoadingDisplayType.None, TelemetryLevel telemetryLevel = TelemetryLevel.Summary)` | 同じ操作型を返す。表示待ちより前に相手を選ぶ |
+| `ISceneOperations.Closed` | Director ごとの読取専用 CancellationToken。発行時点から個体の有無にかかわらず閉鎖を観測できる。閉鎖後も取消済みとして読める |
+| `SceneOperation` | public readonly struct。コンストラクタと読取口は `string Identity`、`UniTask Request`、`UniTask<ISceneLifetime?> Target`。Identity は再利用可能な要求名。Request は従来の成否・例外・取消、Target は個体参照または未成立の null。各要求分を一度ずつ消費する。Target は例外・取消も含め遅くとも Request 完了時に正常に読める。どちらも Ended を待たない |
+
+`SceneSystem.ISceneLifetime` は同じ参照が同じ個体を表す。公開するのは多重・事後待機できる `UniTask<SceneLifetimeEnd> Ended`。終了理由は `Removed / CancelCleanedUp / DirectorClosed`。実装の `SceneLifetime` は internal sealed。外部 backend も自身の読取専用の参照を供給できる。永続 ID、参照カウント、所有権や解放権を渡さない。`DirectorClosed` は追跡打切りであり資源解放でも正常な切替許可でもない。
+
+Streaming の `ITrackedSceneStreamingBackend : ISceneStreamingBackend` は `BeginAdd(cellId, priority)`、`BeginRemove(cellId)` から上記の操作をそのまま返し、Closed も転送する。`SceneDirectorStreamingBackend` は既存と同じ priority・Verbose・表示なしを設定する。独自の操作型や寿命表を持たない。既存 backend の interface と既存呼び出しは維持する。Game 内のコンストラクタは新能力を要求し、既存の具象型の配線は変えない。
 
 ### 4.2 Director が確定する時点
 
-1. 通常 API と追跡付きの入口は同じ本体を通す。`_inFlightAddScenes` の先発に従来の完了源と一度だけ決まる対象を持たせ、後発はその両方を共有する。合流時の priority 無視、例外の観測と Joined の記録順は維持する。
+1. 既存の `AddScene / UnloadScene` と追跡付きの入口は同じ本体を通す。`_inFlightAddScenes` の先発に従来の完了源と一度だけ決まる対象を持たせ、後発はその両方を共有する。合流時の priority 無視、例外の観測と Joined の記録順は維持する。
 2. 既存 IsActive への早期復帰ではその組、旧個体の unload / cancel 通過待ちでは未確定。対象自身の `LoadSceneBase` に要求を明示的に渡し、既存なら選択時、新規なら `_currentScenes.Add` 直後、ユーザーコードやイベントの前に組を記録する。PreLoad 合流では先発の選んだ組を共有する。先行する祖先や他の子を対象にしない。要求が例外や取消で終わっても、選択済みの対象を保持する。内部の記録と外部への通知は分け、要求を返す段階で Target を確定する。未成立なら null。同期 throw は発行前だけとする。
-3. Remove は内部入口の最初の辞書照合で捕捉する。対象なし、既に撤去中、保留済み、`LoadCts.Cancel` の同期再入も含む。実際の通常撤去と取消後の掃除では、当該組とその保留を辞書から外し、既存イベント送出の finally でその組の終了を一度だけ確定する。イベントの例外は隠さない。除去前の失敗を終端にしない。Release は現在の組を退避し、辞書の片付け後に未終了分を DirectorClosed で閉じる。資源解放は従来の ReleaseAll が担う。
+3. Unload は最初の照合で対象を固定する。対象なし、既に撤去中、保留済み、`LoadCts.Cancel` の同期再入も含む。Show 成功後に現在の組と比較する。同じ組の撤去が進行中なら従来どおり合流し、同じ組が現役ならその組だけを撤去する。別要求で既に消えたら撤去は不要。B や B の先発には触れず、旧要求は A を対象として Hide を一度終えて正常復帰する。既存の Show / Hide の失敗は成功扱いにしない。Show 自体が失敗したら Hide は呼ばない。
+4. 通常撤去と取消後の掃除は、当該組とその保留を辞書から外し、通知前にその組の終了理由を固定する。既存イベント送出の finally で Ended の待ち手に一度だけ知らせる。イベント例外を隠さず、除去前の失敗を終端にしない。子孫の 3 フェーズも列挙時の組を保持し、各再開点で照合する。
+
+**Add が起動した遷移計画**　`CreateTransitionPlan` の呼び出し前後で元の組を照合する。次の Scene がある計画では、`ExecuteTransitionPlan` から `SwitchSceneCore` に元の組を渡す。Show 復帰時、履歴を積む前にその組が消失・交代していれば、稼働中の Director は Hide を一度行い、履歴・後発個体・遷移先を変えずに計画を終了する。元の Add は正常復帰し、対象は元の組のまま。撤去のみの計画でも同じ組を照合する。解体時は §4.3 に従い、履歴への書込と後続ロードを止める。距離対象への遷移を拒否する R-3 と通常の SwitchScene / GoBack の契約は維持する。
 
 **同名への再入**　A の終了通知の中で B の Add と Remove が両方走り得る。このとき旧 A のスタックはまだ戻っていない。
 
-- 同じ Add に合流できるのは、先発がまだ対象を選んでいないか、選んだ組が現在も同じで `IsUnloadStarted` と `IsLoadCanceled` のどちらでもない場合。保留登録だけでは個体を交代しない。撤去が始まったら後発は別要求として従来の通過待ちへ進む。同じ新要求への追加の後発はそこへ合流する。
+- 同じ Add に合流できるのは、先発がまだ同じ親の下で対象を選んでいないか、選んだ組が現在も同じで撤去・取消が始まっていない場合。保留登録だけでは個体を交代しない。撤去開始後の別 Add は旧組の通過を待ち、さらに後発の Add は新しい先発に合流する。
+- `PreUnloading` 通知と ViewOut が実状態の遷移より先に来る（`Unloading.cs:247–254`）。子孫の列挙・通知に先立ち撤去の開始を元の組へ記録し、子孫にも選択時に記す。Add の合流・IsActive 早期復帰・通過待ちの全てで、開始の記録と `IsUnloadStarted / IsLoadCanceled` を見る。実状態が変わる前に撤去が失敗した組では開始の記録を解除し、通過待ちを再評価する。重複 Unload の Joined と AlreadyUnloading の区別には従来の実状態を使う。
 - Add、PreLoad、UnityLoad、Unload の合流は各先発の対象と照合し、finally は辞書の値が自分の先発の時だけ外す。すでに合流した待ち手には元の完了源を渡し続ける。Unload の Joined 判定も同じ比較を使う。異なる個体の合流を切る以外に既存の合流を変えない。
 - 作成した組を登録時からローカルに保持する。保留の消費と解除、CTS の切離し、遷移計画、取消と失敗の回収でも、await 後に現在の組と照合する。`RecoverFailedLoadAsync` は当初の組を受け取り、別個体のロードを待ったり後から同名で捕捉し直したりしない。古い finally が新しい保留を消す経路を閉じる。中央に完了履歴を増やさない。
 
-### 4.3 Game が決める切替順
+### 4.3 Director を閉じる時
+
+Target を早く知らせるだけでは未選択の要求に届かない。個体を選ぶ前から利用できる Closed を採用する。Director の解体、Game の枝の終了、呼び手の待機取消を区別する。
+
+1. Release の最初に一度だけ閉鎖状態を確定し、辞書を空にする前に Closed を通知する。同期継続からの新規要求も含め、以後の Add / Unload は `ObjectDisposedException` で拒否する。通常 API は失敗タスク、追跡付きは失敗した Request と null の Target を返す。解体中は新規のユーザー処理を呼ばない。Closed の購読者が投げても他の購読者に通知し、例外を Director 内で記録・隔離して解体を完了する。通知例外で Dispose 後の `AbstractApplicationInitializer.cs:1160–1175` の資源解放を飛ばさない。閉鎖の判定は再入可能な通知より先に固定し、再度の Dispose は何もしない。
+2. 入口、旧個体待ちを抜けた直後、表示・I/O・子やフック待ちからの再開、Factory 呼び出しの前後と登録直前に閉鎖を検査する。祖先ロード、再帰、回収も同じ扱い。通知から同期で戻った時も同じ検査をする。`SceneBase` 内でフックを待ってから状態を進める 2 箇所（278、313 行）にも閉鎖の検査を置く。閉鎖後は新たな状態遷移・登録・再検索による書込・次のロードを行わない。開始済みの利用者コードの内部まで停止させる保証はない。作成中で未登録のインスタンスは復帰側が一度 Dispose。登録済みは Release が破棄して台帳を空にし、未終了の寿命だけ DirectorClosed で閉じる。実資源の解放は従来の ReleaseAll に残す。
+3. 閉鎖で処理続行不能になった要求と合流者には、有限の待ちを抜け次第、`ObjectDisposedException` を伝える。対象未選択なら null、選択済みなら元の参照と終了理由を保持する。先に確定した通常の終了や元例外は上書きしない。旧個体の通過待ちは Closed でも抜ける。各先発は成功・例外のいずれでも待ちを解き、finally で自分の記録だけを外す。Release から処理の復帰を待たない。物理 I/O の強制中断や、決して戻らない I/O の解決は保証しない。
+4. Game は距離の発行開始前から Closed を監視する。枝の閉鎖失敗を保持し、親の要求自体も含め旧台帳・個体表・距離の待ちを中断し、次の Add の直前でも確認する。解体時の待機解除と内側の要求の観測は別に行い、元の UniTask は一度だけ最後まで観測する。待機だけの取消、Stop による取消と Director の閉鎖失敗を分ける。枝を手放す時に購読を解除し、要求ごとの購読は蓄積しない。
+
+### 4.4 親が受理済みの子を見落とす場合
+
+**到達条件**　通常の距離 Tick は同名の Add / Remove が進行中なら再 Add しない（`WorldStreamingController.cs:157–172`）。ただし一つの Add でも、`CreateSceneClass` 中に切替が同期で始まると、`_currentScenes.Add` より先に親が子を列挙する。登録後でも PreLoading 通知が実状態の None → PreLoading より先に届く（`Loading.cs:430–456`、`SceneBase.cs:274–278`）。`Unloading.cs:317–351` は未登録と None のどちらも拾わない。他の子の撤去を止めれば、列挙後も親は Stable で、漏れた子がロードを続け得る。実際の製品で切替がこの順で起きたという主張ではない。
+
+- OnDemand 子の Add 受理時に、稼働中の直接の親がいればその組を記録する。親の撤去開始は §4.2 の記録を使う。旧個体の通過待ち後と祖先の再取得前、Factory の前後、登録直前に同一の親で撤去未開始であることを確認する。満たせないときは親を作り直さず、未登録分を破棄し、対象なし・要求取消で終える。閉鎖済みなら §4.3 を優先する。親が初めから存在しない通常 Add の祖先自動ロードは維持する。
+- 登録済みで None の組を親が見た時は、その組に撤去を予約し、通常の保留消費と同じ出口で回収する。PreLoad 中にも **Cancel より先に親の回収予約を組に残す**。PreLoaded 通知の段階で Cancel しても、フックが既に戻り、以後取消を検査しない経路がある（`Loading.cs:220–248,457–459`）。取消が効けばその掃除で予約を消費し、効かなければ Stable 到達時に保留と合わせて一度だけ撤去する。Stable 後のフック例外では、親が回収を予約した組だけを回収し、元例外を伝える。親の回収予定がない個体は従来どおり残る。これらの分岐で親と子の Stable 順を変えない。
+
+### 4.5 Game が決める切替順
 
 1. 季節の枝を作るたびに `DistanceSceneOperations` を作り、`IssuedStreamingBackend` を置き換える。距離の Add / Remove は両方ともここだけに通す。`BindIncompleteForIdentity`、`RememberAddOp` と SceneTerminalTracker に距離分の履歴を積まない。源流の初回 Add を距離 Remove で外す場合、既存通知で源流分、新しい対象で距離分が閉じる。`IsLoaded` は従来の Stable 再照合を委譲する。
 2. 発行前に処理中の数を増やす。内側の Request を一度 await し、成功・例外・取消のどの場合も finally で Target を取得する。参照単位で重複を除き、終了済みならその理由を読み、生存中なら集合に加えてから処理中の数を戻す。発行前の同期 throw でも数を戻して再送出する。距離政策には元の結果を返す。ここでいう要求の終了は内側の Request を観測し対象の引継ぎを終えた時点。外側の呼び手の継続や次の Tick は待たない。
-3. 生存する個体ごとに一つの待ちで Ended を観測し、その参照だけを除く。重複 Remove や同期再入でも一時的な空を公開しない。終了待ちの開始と finally で実際の待ち数も数える。`DirectorClosed` は事後観測でも枝に失敗として保持する。検知時には枝専用の取消信号で親終端・台帳・個体表を含む待ち手を起こし、切替を失敗させる。再待機でも成功させない。Director 自体の異常終了や戻らない I/O からの復旧は保証しない。
+3. 生存する個体ごとに一つの待ちで Ended を観測し、その参照だけを除く。重複 Remove や同期再入でも一時的な空を公開しない。終了待ちの開始と finally で実際の待ち数も数える。DirectorClosed は事後観測でも §4.3 と同じ失敗として保持する。
 4. 切替開始時に旧枝を終了処理中として保持し、旧ドライバを止めて距離発行を閉じる。親 Unload を先に発行する。既存の発行済み操作と観測個体に加え、距離分の要求と対象が空になるまで待ってから旧枝を手放す。切替の待ちだけが取消された場合、同一季節の no-op は使わず、再要求で旧枝の未完了分を再び待つ。排他と通常の同一季節 no-op は維持する。待機は呼び手とセッションの停止にも連動させる。Stop / Dispose は同期で発行を止め、既存の回収を妨げず、残件を完了に偽装しない。
 5. 既存の単体テスト用 backend は新契約を満たすテスト用の供給元で包む。実個体と終端の対応は実 backend の統合テストで確認する。テスト専用の公開 constructor や本番用の分岐は作らない。
 
-### 4.4 変更順と制約
+### 4.6 変更順と制約
 
 - B は失敗順序の fixture → 個体の終了と要求の対応 → backend → 距離の待ち → 統合と反復の順。変更前の再現は現行 API だけで構成した切替テストを先に置き、有限のフレーム上限と未完了の観測で反例を示す。A の部分実験で代用しない。
 - Game → Framework の一方向。asmdef、InternalsVisibleTo、アセット、配線の新規依存、既存 14 状態と遷移所有者 SceneLifecycleManager を変えない。NecessaryAlways は親が子を待ち、距離セルは親 Stable 後の明示 Add。LoadType 共通の親先行待ちは作らない。Asset は IAssetManagement と既存所有者で管理。Editor 依存、record、Task.Delay、Thread.Sleep を入れない。Unity 側の編集・新規 C# は先頭に `#nullable enable`、Unity オブジェクトは `== null`。公開ログは ILogger<T>。path 予算を守る。
-- 予定外の公開面・寿命・依存・失敗契約が必要なら A を新 revision で再開。既知の別経路の修正を混ぜない。#281 の constructor 計画、#239 の距離政策検証とファイルが接する場合は着手前に差分を再照合する。
+- 予定外の公開面・寿命・依存・失敗契約が必要なら A を新 revision で再開。既知の別経路の修正を混ぜない。#281 の constructor 計画と、#239 で追加された距離政策の検証は着手前に差分を再照合する。
 - 分割の判断。個体との対応を確定する側とその待ち手を別々に出しても逆順の問題は閉じないため、一つの縦断スライスとする。別の発行元の移行と遷移全体は §1 へ分ける。Game で await 前に一度だけ Query する案は、旧個体の撤去待ちと生成前の合流で対象を確定できず、単純な null 完了は生存中の見落としを隠すので採らない。
 
 ## 5. テストとレビュー計画
 
-Windows、Unity 6000.6.9f1、Editor を閉じた専用 checkout で `pwsh tools/run-tests.ps1 -WithGraphics -Filter '<対象>'`。実行前にプロジェクト・版・path 予算・既存 Editor を確認し、Harness README の停止規則を読む。発見用の起点は `OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming`。B はこの T1 と変更型の既存の参照テストだけ、全回帰なし。変更前の反例は次表の AC1 の Game 側を単独指定し、終了したセルと先へ進めない切替を記録する。コンパイル失敗や停止だけを再現としない。
+Windows、Unity 6000.6.9f1、Editor を閉じた専用 checkout で `pwsh tools/run-tests.ps1 -WithGraphics -Filter '<対象>'`。実行前にプロジェクト・版・path 予算・既存 Editor を確認し、Harness README の停止規則を読む。発見用の起点は `OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming`。B はこの T1 と変更型の既存の参照テストだけ、全回帰なし。変更前の反例は次表の `DistanceSeasonIntegrationTests.DeferredRemove_SwitchesWithoutReentry` を単独指定し、終了したセルと先へ進めない切替を記録する。コンパイル失敗や停止だけを再現としない。
 
 ### 判定 C で必須のテスト
 
 下表で F は `OneStarMaker.Tests.SceneSystem.`、G は `OneStarMaker.Tests.Streaming.`。完全名は接頭辞、クラス名、ドット、メソッド名の連結。新規は非パラメーター化。GO 候補の限定 filter は下の全クラスの完全名を重複なくセミコロンで連結する。
 
-| 条件 | テスト（最初の 12 件は新規） |
+| 条件 | テスト（最初の 21 件は新規） |
 | --- | --- |
 | AC1 | G `DistanceSeasonIntegrationTests.DeferredRemove_SwitchesWithoutReentry` |
 | AC1・4 | G `DistanceSceneOperationsTests.EndBeforeReturn_KeepsRequestPending` |
@@ -164,15 +212,31 @@ Windows、Unity 6000.6.9f1、Editor を閉じた専用 checkout で `pwsh tools/
 | AC3・4 | G `DistanceSceneOperationsTests.DirectorClosed_FailsCurrentAndLaterWaiters` |
 | AC4 | G `DistanceSeasonIntegrationTests.CanceledSwitch_ReentryWaitsForOldBranch` |
 | AC5 | G `DistanceSeasonIntegrationTests.RepeatedVisits_KeepOnlyLiveTargets` |
+| AC6 | F `SceneOperationBoundaryTests.OnDemandChild_JoinsEndsAndReenters` |
+| AC7 | F `SceneOperationBoundaryTests.DisposeDuringOldUnload_DoesNotCreateSuccessor` |
+| AC7 | G `DistanceBranchClosureTests.DisposeBeforeRequestReturns_FailsSwitch` |
+| AC8 | F `SceneOperationBoundaryTests.DisplayWait_DoesNotUnloadReplacement` |
+| AC9 | G `DistanceBranchClosureTests.CloseDuringFactory_RejectsLateRegistration` |
+| AC9 | G `DistanceBranchClosureTests.CloseDuringPreLoadingEvent_ReclaimsOnlySelectedChild` |
+| AC7 | F `SceneOperationBoundaryTests.DisposeDuringHooks_BlocksFurtherTransitions` |
+| AC8 | F `SceneDirectorTransitionTests.PlanDisplayWait_DoesNotSwitchReplacement` |
+| AC9 | G `DistanceBranchClosureTests.CloseAtPreLoaded_ReclaimsDespiteIgnoredCancel` |
 | AC2・3 | F `SceneDirectorConcurrentAddSceneTests.Concurrent_AddSameCellTwice_SecondAwaiterCompletesOnlyAfterStable`、F `SceneDirectorTelemetryTests.DeferredUnloadAndRepeat_AreSeparateRequests` |
 | AC3 | F `SceneDirectorCancellationTests.UnloadScene_DuringPreLoadWindow_CancelsViaLoadCts`、F `SceneDirectorFailedLoadCleanupTests.AddScene_StabledException_KeepsStableScene_WithoutPending` |
 | AC4 | G `StreamingIntegrationTests.Backend_RequestAdd_PropagatesPriorityAndVerboseTelemetry`、G `StreamingIntegrationTests.PendingUnload_CellStabilizes_ThenAutoUnloads`、G `SessionSeasonControllerTests.SeasonSwitch_WithEnvironmentCompanionAndDistanceRemove_CompletesBoundOps`、G `SessionSeasonControllerTests.DelayedLightingTerminal_BlocksSameSeasonReentryUntilObservedInstanceEnds` |
+| AC8 | F `SceneDirectorTransitionTests.ExecuteTransitionPlan_StreamByDistanceCandidate_UsesCommonGuard`、F `SceneDirectorTransitionTests.SwitchScene_ReplacesScene_AndRecordsHistory`、F `SceneDirectorTransitionTests.GoBack_RestoresPreviousScene_AndConsumesHistory` |
+| AC8 | F `SceneDirectorTelemetryTests.UnloadDisplayFailures_RecordFailed`、F `SceneDirectorTelemetryTests.ParentUnloadWhileChildUnloads_RecordsJoined`、F `SceneDirectorTelemetryTests.RepeatDuringUnload_RecordsAlreadyUnloading` |
 
-- 実 Director は既存 `SceneDirectorTestBase` と `TestableSceneDirector`。本番の辞書・状態遷移・合流・通知を通し、Unity Scene の I/O は差し替える。`SceneLoadGates`、PreLoadAction、StabledAction と UnitySceneUnloadAction で前後を固定する。生成前の失敗は未登録名、対象なし Remove は同じ名前で別に試す。Closed は生存中の個体を持つ Director を Dispose して確認。加入・既存・撤去中は参照同一性と終了の回数を assert する。
+- 実 Director は既存 `SceneDirectorTestBase` と `TestableSceneDirector`。本番の辞書・状態遷移・合流・通知を通し、Unity Scene の I/O は差し替える。`SceneLoadGates`、PreLoadAction、StabledAction と UnitySceneUnloadAction で前後を固定する。生成前の失敗は未登録名、対象なし Remove は同じ名前で別に試す。Closed は生存中の個体を持つ Director を Dispose して確認。合流・既存・撤去中は参照同一性と終了の回数を assert する。
 - Game 側も同じ基底と既存の friend assembly で合成する。`SessionSeasonControllerTests` の木に Spring の非源流 Cell を 1 個追加。源流との中心距離を 250、体積は非ゼロ。両方の中心から 550 超の遠点を置く。`SceneDirectorTerminalEvents`、実 backend、実 controller、focus を null に保つ既存 driver factory を使う。初期 WorldReady 後、driver の Controller.Tick を直接進める。非源流セルだけのロードを止め、Loading を確認して遠点へ移し、保留・通知・要求復帰を記録。切替は `RequestSeasonAsync("Summer", 0, 4, ct)`。AC4 は遠点を経ず親を外す。新旧の Factory 生成、辞書、対象参照、終了理由、要求の結果と残数を照合する。待ちにはシグナルと失敗用の有限上限を使い、finally でゲート解放・待機取消・後片付けを行う。
-- AC1 は源流の既存台帳も閉じることを確認。追跡付き経路も既存テストと同じ `LastLoadPriorities` と Verbose 受信で照合する。AC2 は通常 API 先発・追跡付き先発の両方を使う。旧 A の Ended から同期で同名 B を Add し、直ちに Remove して B の実撤去を確認する。さらに旧 A の保留消費・取消・失敗回収時は事前に購読した Removed / CancelCleanedUp から再入し、B を Loading に止めて Remove し、A 復帰後も B の保留が残り、解放後に B が消えることを確認する。
+- AC1 は源流の既存台帳も閉じることを確認。追跡付き経路も既存テストと同じ `LastLoadPriorities` と Verbose 受信で照合する。AC2 は通常 API 先発・追跡付き先発の両方を使う。`Reentry_DoesNotAdoptOldTarget` では PreUnloading 通知中に Add を発行し、その場では待たず、旧対象の終了後に別の参照を得ることを確認する。旧 A の Ended から同期で同名 B を Add し、直ちに Remove して B の実撤去を確認する。さらに旧 A の保留消費・取消・失敗回収時は事前に購読した Removed / CancelCleanedUp から再入し、B を Loading に止めて Remove し、A 復帰後も B の保留が残り、解放後に B が消えることを確認する。
 - AC3 は PreLoad 中の距離 Remove による取消（Add 正常復帰）と、外部トークンで取り消した先発への合流（OperationCanceledException）を区別する。AC4 は親終了・距離子未終了で Summer への待ちを取り消し、Spring 再要求が子の終了を待ち新しい Spring を生成するところまで見る。Stop 後の新規発行も試す。単体では旧要求の結果と対象終了を独立に解放し、旧結果が新個体の残数を変えないこと、解体が要求復帰の前後どちらでも枝に失敗が残ることを確認する。`DirectorClosed_FailsCurrentAndLaterWaiters` では controller にテスト用 backend を渡し、旧台帳が待機中でも解体を観測した場合は切替失敗を確認する。
 - AC5 は源流を原点とした XZ 平面で、対象と近点を X = +250、遠点を X = −350 とし、Z は共通。源流まで 350、対象まで 600 なので源流を保持したまま対象だけを出し入れできる。実際の終了待ち数を集合の要素数と別に測る。GC の時刻やログの沈黙を成功条件にしない。
+- AC6 は `SetupParentChild("Parent", "Detail", LoadType.OnDemand)` を使う。格子名・距離属性・Streaming の参照を使わず `ISceneOperations` だけで操作する。ロードを止めて後発を合流させ、BeginUnload、保留、解放の順で終端先行を確認し、同名で再入する。旧寿命の複数回の読出しと、新しい寿命が次の撤去まで未完了であることを確認する。
+- AC7 の未選択側は `Parent → Detail` の子の実撤去を `UnitySceneUnloadAction` で保留。後続 Add と合流者が通過待ちに入ったら Dispose し、辞書が空になっても Factory 回数が増えないこと、ゲート解放後の対象・終了理由、要求例外、合流記録の残数を確認する。選択済み側は実 Game で非源流の距離 Add 一件を Loading に止め、距離 Remove を出さずに切替・親の撤去・Dispose の順に進める。Closed の観測と切替失敗が Add の復帰より早いこと、再要求も失敗することを確認する。双方で解体後の発行拒否と、解放後に全件が §4.3 の結果で片付くことを確認する。
+- AC7 では別に `PreLoadAction` と `PreUnLoadAction` をそれぞれ止めて Dispose した後に解放する。PreLoading 通知内で同期的に Dispose する場合も試し、次のフック、状態遷移、辞書への書込がなく、要求も閉鎖例外で終わることを確認する。Closed の購読者の一つを意図的に失敗させ、例外の記録、他の購読者への通知、Dispose の正常復帰、直後の解放処理への到達を確認する。
+- AC8 は `FakeLoadingDisplay.ShowGate` を使う。表示あり Unload を止め、表示なしの別要求で A を外し、同名 B を Stable にしてから Show を解放。元要求の結果、Show / Hide の回数、表示残りなし、B の参照・状態・撤去回数 0 を照合する。交代なしと組み合わせ両入口で試す。さらに自動遷移では最初の Planner だけが表示ありの計画を返すようにし、表示中に同名個体へ交代させる。遷移先未生成、履歴不変、表示終了、後発の生存と元要求の対象を確認する。別の木で Show 中に Dispose し、履歴と遷移先を作らないことも調べる。
+- AC9 は距離 Tick で非源流セルを一つ発行し、`FakeSceneFactory.OnCreated` または当該子の最初の PreLoading 通知から切替を一度だけ開始する。その場で切替を await せず、他の子の UnitySceneUnloadAction を止めて親の列挙が先に終わる順を固定する。Factory と辞書登録の回数、親と子の個体、旧要求の結果、残数、次の季節の発行順を対照する。通知側は正常復帰と StabledAction 例外を別の木で試す。さらに実状態が PreLoaded の通知内から切り替え、取消の要求だけでは子が止まらないことを対照にし、対象終了・実撤去 1 回を確認する。
 - 停止を見つけるテストはゲート前後で切替タスクの状態と次の Add の有無を対にして assert する。成功を待つ箇所は解放後 120 フレームを失敗上限とし、超過時は残った対象・要求と最後の通知を報告する。単なる時間切れで原因を断定しない。
 - 変更前の Game 統合 fixture を B の T1 で初めて確認し、成立しなければテスト配線と製品の失敗を区別し、必要な公開面が変わるなら A へ戻す。正式な判定は C が行う。独立した動作確認・手操作・目視・高コスト証拠・判定 C の照合 script はなし。既存 runner の step と XML を直接照合する。
 
@@ -188,6 +252,15 @@ Windows、Unity 6000.6.9f1、Editor を閉じた専用 checkout で `pwsh tools/
 | P3 | AC3　Stable 後の例外で対象を null へ落とす | StabledFault_RetainsTargetUntilRemoval |
 | P4 | AC4　旧枝の待ちから距離分を外す | ParentExit_WaitsForLoadingCell |
 | P5 | AC5　同一個体への保留 Remove ごとに別の終了待ちを積む | RepeatedVisits_KeepOnlyLiveTargets |
+| P6 | AC6　共通入口の後発だけが先発の対象を受け取らない | OnDemandChild_JoinsEndsAndReenters |
+| P7 | AC7　対象が渡るまで Game が Closed を監視しない | DisposeBeforeRequestReturns_FailsSwitch |
+| P7b | AC7　旧個体の消滅後、閉鎖済みでも Factory まで進める | DisposeDuringOldUnload_DoesNotCreateSuccessor |
+| P7c | AC7　PreLoad フックが解体後に戻っても PreLoaded へ進める | DisposeDuringHooks_BlocksFurtherTransitions |
+| P8 | AC8　Show 復帰後に旧 A を照合せず名前だけで B を撤去する | DisplayWait_DoesNotUnloadReplacement |
+| P8b | AC8　Add からの計画で Show 後に元の組を照合せず履歴を積む | PlanDisplayWait_DoesNotSwitchReplacement |
+| P9 | AC9　Factory 復帰から辞書登録まで親の終了を見落とす | CloseDuringFactory_RejectsLateRegistration |
+| P9b | AC9　列挙中に None の子を読み飛ばす | CloseDuringPreLoadingEvent_ReclaimsOnlySelectedChild |
+| P9c | AC9　PreLoaded の子で親の回収予約を省いて Cancel だけ出す | CloseAtPreLoaded_ReclaimsDespiteIgnoredCancel |
 
 - `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`、`git diff --check`。発見 C と独立レビューが同じ実装 head を別々に読んだ後、別 session の判定 C が限定 run と patch の run を取る。通常 run は今回の step 成功・exitCode 0、XML の上表全件 Passed、欠落・失敗・Inconclusive なしを確認。元の head とコマンド、XML、ログ、step、patch、終了の原記録を渡す。監査には所見を含めない。各段の取得案内は §0、同一 PC の Artifact Storage で固定・別 session が取得を確認する。
 - 独立レビュー・証拠の監査は必須。実装・判定と別 session で所見を隔離する。証拠監査・外部実装レビューの扱いと突合を終えてから、検証側が最終 head で `pwsh tools/run-tests.ps1 -WithGraphics`（空 filter、Inconclusive 0）を 1 回。全回帰ゲートの適用除外なし。結果と証拠は判定 C から分ける。
@@ -195,15 +268,28 @@ Windows、Unity 6000.6.9f1、Editor を閉じた専用 checkout で `pwsh tools/
 
 ### 5.1 A2 の独立レビューと A3 の採否
 
-3 件は OpenAI Codex の別セッション。同系列による独立性制約あり。会話履歴と互いの所見は渡さず、同一 PC で確認した。目的・利用者の文言は変更していない。
+#### 外部計画レビューの反映
 
-| 観点と固定入力 | 指摘と採否 |
+[revision 1（3565daf3）への指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/285#issuecomment-7662391433) を次のとおり採用した。初回の A2 と採否は [revision 1 の §5.1](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/3565daf387eb2464e368a27c4fbad98691dacd75/docs/handoff/SCENE_OPERATION_LIFETIME.md#L196-L206) に残す。
+
+| 指摘 | revision 2 の判断と理由 |
 | --- | --- |
-| 目的。原文のみ SHA-256 `F27E4A66CA0A27185FA2366082EAA0992B69C7F6654093E62A5E1A17C6F81930` | 採用。旧要求の結果と後始末が新個体を変えないことを AC2 に具体化。手動の番号発行・取消・履歴掃除、再入禁止、全ロード待ち、物理的な即時中断は不要。待つ範囲は切替に関わる旧枝に絞る |
-| 代替構成。§0 の base と A0 のみ SHA-256 `CE0935FF8C4C0EFDDA91325C250569D88AEEB9E6B2F2AC82D06D0402A023DD86` | 枝単位の発行停止、要求数と参照集合、合流元との一致を個別に検証する案を採用。枝の待ち全体を Framework の backend に持たせる案は不採用。源流・Lighting・季節の再要求を含む待ちの範囲と順序は Game が決める。Framework は個々の対応を保証する |
-| アーキテクチャ。§0 の base と A1 の固定 copy SHA-256 `FE5243744CC67F99432756EAB28EEC480427DD0309AB19FBF0ADFC22BD94B751` | 採用。終了通知中に後発が旧 Unload に合流する経路と、旧処理が後発の保留を消す経路を §4.2 で対処する。閉鎖失敗の保持、切替取消後の同一季節の扱い、要求を観測する時点は §4.3。§5 で取消の 2 経路、源流を保つ遠点、実待機数、priority と Verbose を区別した |
+| P1-1 共通化 | 採用。操作結果を Streaming に置くと他の OnDemand 子で同じ問題を解き直す。SceneSystem の任意の入口と共通の操作型を §4.1、距離に依存しない対照を AC6 に追加した |
+| P1-2 閉鎖 | 採用。Target を読める時点を早めても未選択の要求は救えない。独立した閉鎖信号と再開時の検査を §4.3、選択前後の反証を AC7 に追加した |
+| P2 表示中の交代 | 採用。通常 API でも旧要求が後発に作用し得る。元の組との再照合と表示の後始末を §4.2 と AC8 で確認する |
+| 親の回収から漏れる子 | 採用。単一ドライバでも同期再入で列挙に間に合わない。受理済みの子を §4.4 と AC9 に含め、撤去開始後の新規受理の一般化は §1 の後続に残した |
 
-公開する寿命は他の backend も供給できる読取専用 interface とした。対象の決定権、依存方向、枝の所有者は初稿を維持する。上記は指摘された経路の具体化で、A2 の再実施は不要と判断。保留の技術判断はない。外部計画レビューは未実施。
+#### 改訂版の独立レビュー
+
+目的・利用者と公開面、閉鎖・回収の条件が変わったため 3 観点とも再実施した。OpenAI Codex の別セッションを使い、会話・他の所見は渡していない。同系列のため独立性制約あり。目的以外は §0 の base を clean な detached checkout で照合し、以下の固定入力を使用した。
+
+| 観点と入力 SHA-256 | 指摘と採否 |
+| --- | --- |
+| 目的と利用者の原文のみ `B7EB1E5B0681B807FDB7FE04BF40F50FDE6FC6A415889ED7012A600E048B06BE` | 採用。要求と対象なしの区別、終了後の観測、旧要求の不干渉、関係する全対象の待機を確認する。利用者の世代管理・事前購読・履歴掃除は不要。以前の要求が別個体に振り替わらないことは保証し、個体を指定する別の撤去 API は今回必要ない |
+| 代替構成。A0 のみ `20485E257CC711B55B6DEE98EF9FCD870A154234EAACE189222B75ADC06C667E` | 先発と個体の分離、通知前の終了事実の固定、親の列挙前の閉鎖と登録直前の照合を採用。Game から要求ごとに個別の失効を指示する仕組みは設けない。Director が親の組と撤去開始を直接知るため |
+| アーキテクチャ。A1 `7262C2F159B7D93DCBE2B8E7695DC34AADE56A408F67504C6A10E5D9FFBDDBEB` | 5 件とも採用。フック復帰と閉鎖通知例外は §4.3・AC7、PreLoaded で取消が効かない場合は §4.4・AC9、Add 由来の遷移は §4.2・AC8、PreUnloading 通知内の再入は §4.2・AC2 に反映した |
+
+独立レビュー後の修正はこの 5 経路と既存条件の具体化であり、目的・利用者、公開する能力、責務の分担を維持する。追加の A2 は不要と判断した。技術判断の保留はない。revision 2 の外部計画レビューと人間の凍結判断は未実施。
 
 ## 6. Phase B 実装結果
 
