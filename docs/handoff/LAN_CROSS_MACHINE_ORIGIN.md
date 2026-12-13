@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で証拠の監査を省く予定。§5）
-- 引継ぎ票: 次は発見 C（実装レビュー）。読む範囲は既定（§0、§2.3、§2.4、§3、§6 と、base から implementation head までの差分）。動作確認の観測（§6 の「動作確認」）は判定 C の入力にしない。必要な権限: なし（読むだけ。外部実装レビューの依頼文は PR #286 の comment に在り、head `92778ae7` を指しているので、依頼し直す時は `aa422ec3` を指す）。停止規則: 既定（阻害する指摘は B へ戻す。B↔発見 C の巡は、動作確認からの差し戻しで 1 巡を使った。上限は 4）。判定 C の実機の run は、X の `-Side Serve` の batch の Unity が publish の後に既知の終了 stall に入りうるので、完了の通知だけで待たず batch の log の終わりを見張る（§6 の動作確認の X の欄）。implementation head は上の行を正とする。引き渡さないもの: なし。
+- 引継ぎ票: 次は発見 C（実装レビュー）。阻害する指摘が無ければ、同じ session が続けて判定 C（§5 の検証経路の判定の run。X の操作は自分、Y の操作は Y の session「[検証用]LAN テスト用 PC セットアップ」へ頼む）へ進む（owner の指示、2026-12-13）。阻害する指摘が在れば B へ戻して止まる。読む範囲は既定（§0、§2.3、§2.4、§3、§6 と、base から implementation head までの差分）。動作確認の観測（§6 の「動作確認」）は判定 C の入力にしない。必要な権限: なし（読むだけ。外部実装レビューの依頼文は PR #286 の comment に在り、head `92778ae7` を指しているので、依頼し直す時は `aa422ec3` を指す）。停止規則: 既定（阻害する指摘は B へ戻す。B↔発見 C の巡は、動作確認からの差し戻しで 1 巡を使った。上限は 4）。判定 C の実機の run は、X の `-Side Serve` の batch の Unity が publish の後に既知の終了 stall に入りうるので、完了の通知だけで待たず batch の log の終わりを見張る（§6 の動作確認の X の欄）。implementation head は上の行を正とする。引き渡さないもの: なし。
 
 ## 1. 目的と対象外
 
