@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（Phase B 完了。次は発見 C と独立レビュー）
+- status: `B`（発見 C が阻害の指摘 2 件を B へ差し戻し。B と発見 C の 1 巡目）
 - task: `scene-operation-lifetime`
 - branch: `codex/scene-operation-lifetime`（base は `develop`）
 - implementation base commit: 7e674e6e9f209d0e224cce6855aa5c37b58d5ff7
@@ -15,10 +15,10 @@
 - expires: 2027-02-28 または Phase D の取り込み。期限時は owner が更新・廃止を判断する。
 - harvest to: Architecture [05 章](../../unity/Assets/Docs/Architecture/05-scene.md) の要求と個体、親子の準備順、[21 章](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) と [Streaming 現況](../streaming/STREAMING_CURRENT_SPEC.md) の距離セルの切替。未解決の経路を残し、保存・引渡し確認後にこの文書と索引を削除する。
 - Phase A snapshot の取得案内・状態: A → B・C・C′、確認済み。同一 PC のこの task の個別取得案内（Phase A revision 3）に固定した。ローカル固定済み（未昇格）。別セッションで取得・検証・閲覧済み。対象は改訂 commit の §1〜5 の計画本文。§1 のレビュー経緯と §5.1 以降の所見は含めない。
-- Phase B result snapshot の取得案内・状態: B → 発見 C・独立レビュー・判定 C、ローカル固定済み（未昇格）。同一 PC のこの task の個別取得案内（Phase B）に固定した。外部実装レビューと再レビューの P1 対応後の head で固定し直した（以前の head の案内は置き換え済み）。次の担当の別セッションでの取得確認は未実施。対象は implementation base から head までの完全な変更集合、§6 の本文、T0・T1 の原記録。発見 C の所見は含めない。
+- Phase B result snapshot の取得案内・状態: B → 発見 C・独立レビュー・判定 C、ローカル固定済み（未昇格）。同一 PC のこの task の個別取得案内（Phase B）に固定した。外部実装レビューと再レビューの P1 対応後の head で固定し直した（以前の head の案内は置き換え済み）。発見 C の別セッションが取得し、manifest の全件の hash と、収録した変更集合が base..head の差分と一致することを確認済み（2026-12-13）。対象は implementation base から head までの完全な変更集合、§6 の本文、T0・T1 の原記録。発見 C の所見は含めない。
 - evidence bundle の取得案内・状態: 判定 C → 証拠の監査・D、未生成。全回帰は監査から分ける。
 - C′ blind bundle の取得案内・状態: 進行担当 → 独立レビュー・証拠の監査、各未生成。PR と他担当の所見を渡さない。
-- 引継ぎ票: 次は発見 C（構造・契約のレビュー）と独立レビュー。動作確認の単独の対象はなし。発見 C は票を含む commit と §0 を照合し、既定の §0〜§8 を読む。独立レビューは Phase B result snapshot の取得案内から所定の blind 入力だけを読む。両方が収束したら別 session の判定 C が §5 の限定 run と patch の run を取る。
+- 引継ぎ票: 次は B（発見 C の差し戻し、1 巡目）。§7 の阻害の指摘 C-1・C-2 を test の側で直し（B 適応、A は再開しない）、触った範囲の T1 を流して implementation head を固定し直す。読む範囲は既定（差し戻しなので §6〜§8 も）。修正後は発見 C が修正差分だけを確かめる。独立レビューは今の implementation head のまま Phase B result snapshot の取得案内から所定の blind 入力だけで進めてよく、発見 C の所見を渡さない。両方が収束したら別 session の判定 C が §5 の限定 run と patch の run を取る（§7 の「判定 C への読みの注意」を patch を書く前に読む）。
 - 必要な環境と停止点: 専用 checkout、リポジトリの読み書き、同一 PC の取得案内、Unity 6000.6.9f1 とグラフィックス環境が必要。手動操作や外部資格情報は不要。Editor と Harness の規則に従い、B は限定確認と実装結果の固定・引渡しまで（完了）。発見 C と独立レビューは実装・判定と別 session で、Unity を走らせない。凍結条件を変える場合は A を新 revision で再開する。C・C′ と全回帰は別担当。独立レビュー・証拠の監査に他の所見を渡さない。
 
 ## 1. 目的と対象外
@@ -410,7 +410,36 @@ Windows、Unity 6000.6.9f1、Editor を閉じた専用 checkout で `pwsh tools/
 
 ## 7. Phase C
 
-未実施
+### 発見 C（implementation head `b815855f`）
+
+- 入力: 引き継ぐ commit `04e79889`（HEAD・PR 状態ブロックと一致し、implementation head からの差分は HANDOFF だけ）。Phase B result snapshot は取得案内から取得し、manifest の 24 file の hash と、収録した変更集合が base..head の差分と一致することを確かめた。担当は B と同じモデルの別 session（独立性制約あり、owner 受容）。
+- 機械検査: `contract-audit` errors 0・warnings 0、`docs-audit` 検査 1・2 に違反なし（警告は別文書の既存 5 件）、`git diff --check` 指摘なし。Unity は走らせていない。B の T1（444 件）の XML で、§5 の判定必須 40 件が全部 Passed であることを照合した。
+- 構造: 公開面（`ISceneOperations`・`SceneOperation`・`ISceneLifetime`・`SceneLifetimeEnd`・`ITrackedSceneStreamingBackend`）、置き場所と namespace、asmdef（変更なし）、Game → Framework の向き、`#nullable enable`、偽 null の判定、record・`Task.Delay` の不使用は §3・§4 と常時契約に合う。
+- 結論: 現在の問いを阻害する指摘 2 件。どちらも test の側の欠陥で、B へ戻す（B と発見 C の 1 巡目）。
+
+#### 阻害の指摘（B へ戻す）
+
+| ID | 違反根拠 | 内容 |
+| --- | --- | --- |
+| C-1 | §5 の到達点の表 AC1（単体では Stop 後に要求 1・対象 0 で待つ）、patch P1b | `EndBeforeReturn_KeepsRequestPending` は、旧個体の終了の後に再入した新しい個体を追跡させてから `Stop` と `WaitDrainedAsync` を呼ぶ。待ちの間は対象が常に 1 残るので、要求の数を無視して対象だけで閉じる誤りでも 2 つの保持が成り立ち、新しい個体を終えると待ちが成功する。名指しの test が緑のままで、判定 C は P1b を検出できない。要求 1・対象 0 のまま待ちが Pending を保つ到達点を、再入した個体が数に入らない形で置く |
+| C-2 | patch P2c（期待する失敗は同じ C の PreUnloading 通知が 2 回）、§5（runner の停止は反証にならない） | `ParentOwnsChild_DuplicateUnloadJoins` の通知ハンドラは `late == null` で 1 回だけ発行するが、`late` は `BeginUnload` が戻った後に代入される。後発が親の取った C を再び処理する誤りでは、後発が `BeginUnload` の中で同期に PreUnloading:C を送り直し（`RemoveUIView` の await より前で状態は Stable のまま）、ハンドラが再入して次の Unload を出し、これが際限なく続く。stack overflow で runner が止まり、未判定になる。発行済みの印を発行の前に立て、二重処理の観測（PreUnloading:C とフックの回数）が最初に失敗する assert に出るようにする |
+
+#### 判定 C への読みの注意（阻害ではない）
+
+- P7: Game は閉鎖を `DistanceSceneOperations` の購読と、`TearDownActiveBranchAsync` の待ちの linked token（と `UnloadCapturedAsync` の `AttachExternalCancellation`）の 2 系統で観測する。`DistanceSceneOperations` だけに誤りを入れると、もう一方が切替を閉鎖の例外で終わらせ、名指しの test は緑になる。言明「対象が渡るまで Game が Closed を監視しない」の patch は両方から閉鎖の観測を外す。
+- P8: `DisplayWait_DoesNotUnloadReplacement` は通常 API の場面を先に流す。誤りを共通の本体（`UnloadSceneCore`）に入れると、最初の赤は「AC8 plain: B untouched」で、言明の場面（表示付きの共通入口）とも assert（実撤去の回数）とも違う。patch を追跡付きの経路に限るか、plain の赤を同じ誤りの観測と読むかを run の前に決める。
+- P8b: assert は遷移先の生成、履歴の順。照合を丸ごと外すと遷移先の生成が先に赤になる。言明どおり履歴が 1 増える赤を取るなら、照合の前に履歴を積む形で入れる。
+- P2d: 誤りは所有記録を残すだけにし、合流者は従来どおり失敗で起こす。合流者の完了まで残すと `CaptureAsync(cJoin)` がフレーム上限なしで待ち続ける。
+- 上記と C-1・C-2 以外の言明（P1・P2・P2b・P3・P3b・P4・P4b・P5・P5b・P6・P7b・P7c・P7d・P9・P9b・P9c）は、限定 filter に入ること、誤りへの到達、期待する観測の assert を head の code で辿れた。
+
+#### 後続スライスの入力
+
+- `SceneDirector.Loading.cs` は 996 行（base 764）、`Unloading.cs` は 641 行（493）。理由は §6 にある。受理の判定（`CanJoinAdd`・`FindAdmittingParent`・`ThrowIfAdmittingParentLeft`・`IsAdmittingParentGone`）と撤去の所有の操作（`TakeClaim`・`DetachClaim`・`ReleaseClaims`）は Loading・Unloading にあり、Operations には保持型だけがある。凍結条件の違反ではない。Director の部分型を整理する時の入力。
+- `BeginAdd`・`BeginUnload` は null の名前を同期で投げる。`SceneDirectorStreamingBackend.RequestAdd`・`RequestRemove` も同じ入口を通るので、null の cellId は失敗したタスクではなく同期の例外になった。距離ドライバは null を渡さず、どの受け入れ条件にも当たらない。
+
+#### 未実行・未確認
+
+- 判定必須の限定 run と patch の run、全回帰ゲートは担当外で未実行。patch の読みは code だけで、Unity は使っていない。
 
 ## 8. Phase C′
 
