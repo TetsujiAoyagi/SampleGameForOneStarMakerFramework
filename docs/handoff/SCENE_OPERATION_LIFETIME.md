@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C は 2 巡目で収束、独立レビューは PASS。次は判定 C）
+- status: `C`（判定 C の 1 回目は P2 が未判定で判定未完了。P2 だけを取り直す）
 - task: `scene-operation-lifetime`
 - branch: `codex/scene-operation-lifetime`（base は `develop`）
 - implementation base commit: 7e674e6e9f209d0e224cce6855aa5c37b58d5ff7
@@ -16,9 +16,9 @@
 - harvest to: Architecture [05 章](../../unity/Assets/Docs/Architecture/05-scene.md) の要求と個体、親子の準備順、[21 章](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) と [Streaming 現況](../streaming/STREAMING_CURRENT_SPEC.md) の距離セルの切替。未解決の経路を残し、保存・引渡し確認後にこの文書と索引を削除する。
 - Phase A snapshot の取得案内・状態: A → B・C・C′、確認済み。同一 PC のこの task の個別取得案内（Phase A revision 3）に固定した。ローカル固定済み（未昇格）。別セッションで取得・検証・閲覧済み。対象は改訂 commit の §1〜5 の計画本文。§1 のレビュー経緯と §5.1 以降の所見は含めない。
 - Phase B result snapshot の取得案内・状態: B → 発見 C・独立レビュー・判定 C、ローカル固定済み（未昇格）。同一 PC のこの task の個別取得案内（Phase B）に固定した。外部実装レビューと再レビューの P1 対応、追加テストの呼び名の整理、発見 C の差し戻しの修正の後の head で固定し直した（以前の head の案内は置き換え済み）。以前の head（`b815855f`）の案内は、発見 C の別セッションが取得し、manifest の全件の hash と、収録した変更集合が base..head の差分と一致することを確認済み（2026-12-13）。今の head（`db08ecbb`）の案内も、発見 C の別セッションが取得し、manifest の全件の hash、変更集合と base..head の差分、§6 の本文と記録 commit `03b28054` の §6 の一致を確認済み（2026-12-14）。対象は implementation base から head までの完全な変更集合、§6 の本文、T0・T1 の原記録。発見 C の所見は含めない。
-- evidence bundle の取得案内・状態: 判定 C → 証拠の監査・D、未生成。全回帰は監査から分ける。
+- evidence bundle の取得案内・状態: 判定 C → 証拠の監査・D。同一 PC のこの task の個別取得案内（判定 C）に固定した。ローカル固定済み（未昇格）。判定 C の判断担当が別 session で取得し、全 194 file の検証と、変更集合が base..head と一致することを確認済み（2026-12-14）。P2 の取り直し分は追加の取得案内に置く（§7）。全回帰は監査から分ける。
 - C′ blind bundle の取得案内・状態: 進行担当 → 独立レビュー・証拠の監査。独立レビューの入力は同一 PC のこの task の個別取得案内（C′ blind）に固定し、今の head で固定し直した。ローカル固定済み（未昇格）、別セッションでの取得確認は未実施。対象は base..head から `docs/handoff/` を除いた変更集合、§6 の blind 版（外部の所見・発見 C の所見と、それらへの対応の記述を除いたもの）、T0・T1 と追加テストの効きの run、変更前の反例の原記録。固定後に所見の語を grep し、残りは無関係の語だけと確かめた。独立レビューの進行担当が別セッションで取得し、manifest の全件 hash と、patch が base..head（`docs/handoff/` を除く）と一致することを確かめた。証拠の監査の blind 入力は未生成。PR と他担当の所見を渡さない。
-- 引継ぎ票: 次は判定 C。発見 C は 2 巡目で収束（§7）、独立レビューは 1 巡目で PASS（§8、阻害なし）。判定 C は別 session の実行担当と判断担当に分け、票を含む commit と §0 を照合し、Phase B result snapshot の取得案内から入力を取り、§5 の限定 run と patch の run を取る（§7 の「判定 C への読みの注意」を patch を書く前に読む）。起動前に全 checkout の Unity.exe を数え、居れば待つ。
+- 引継ぎ票: 次は判定 C の実行担当（P2 の取り直しだけ）。票を含む commit と §0 を照合し、§7「判定 C」の「取り直し」の手順で P2r を書き、1 run を取って追加の bundle を固定する。その後、新しい判断担当 session が P2r と §7 の判断から GO / NO-GO を決める。起動前に全 checkout の Unity.exe を数え、居れば待つ。
 - 必要な環境と停止点: 専用 checkout、リポジトリの読み書き、同一 PC の取得案内、Unity 6000.6.9f1 とグラフィックス環境が必要。手動操作や外部資格情報は不要。Editor と Harness の規則に従い、B は限定確認と実装結果の固定・引渡しまで（完了）。発見 C と独立レビューは実装・判定と別 session で、Unity を走らせない。凍結条件を変える場合は A を新 revision で再開する。C・C′ と全回帰は別担当。独立レビュー・証拠の監査に他の所見を渡さない。
 
 ## 1. 目的と対象外
@@ -462,6 +462,39 @@ Windows、Unity 6000.6.9f1、Editor を閉じた専用 checkout で `pwsh tools/
 - T1: `db08ecbb` の変えた 2 class（11 件）と、呼び名を整理した 2 class（`fd85a1d5`、`af453570` と `unity/` が同一。12 件）が Passed、自然終了。修正は名指しの test と同じ file の追加・置換だけで、他の test に届く共有の helper や基底は変えていない。
 - 結論: 阻害の指摘なし。発見 C は収束した。1 巡目の「判定 C への読みの注意」（P7・P8・P8b・P2d）と後続スライスへの入力はそのまま残す。
 - 阻害ではない指摘: §6「外部実装レビューへの対応」の冒頭は `af453570` を「今の実装 head」と書いているが、今の実装 head は `db08ecbb`（§0）である。次に §6 を触る担当が直す。
+
+### 判定 C（implementation head `db08ecbb`、1 回目）
+
+- 結論: **判定未完了**（GO / NO-GO なし）。P2 が §5 の規則で未判定のため。P2 だけを、切り分けを直した patch で取り直す（下の「取り直し」）。他の証拠は条件を満たす。
+- 担当: 実行担当（run と bundle の固定）と判断担当は別 session。判断担当は Unity を走らせていない。
+- 入力: 引き継ぐ commit `875f80c7`（HEAD と一致し、implementation head からの差分は HANDOFF だけ）。evidence bundle を取得案内（`evidence-c.json`）から別 session で取得した。fetch が manifest と全 194 file を検証し、`changes.patch` は `git diff --binary base head` と byte で一致した。
+- 機械検査: `contract-audit` errors 0・warnings 0、`docs-audit` 検査 1・2 に違反なし（警告 6 件は検査 3 の harvest の頃合いで、この文書を含む）、`git diff --check` 出力なし。
+- 限定 run: §5 の必須表の 12 class を 1 run（`-WithGraphics`）。step `passed`・exitCode 0、XML 111 件すべて Passed（failed・skipped・inconclusive 0）、compile error 0、強制停止なしの自然終了。必須表の 40 件（新規 26・既存 14）は全部 XML にあり Passed。
+- patch の run: 22 件を各 1 run。名指しのメソッドを含むクラスを単独指定し、全部 step `failed`・exit 1、compile error 0、強制停止なしの自然終了、run の後に作業ツリーは clean（P1 は `git apply -R` の改行だけの差を checkout で戻した。run は patch を当てた状態で取った）。
+
+| patch | 名指しの test の最初の赤 | 判断 |
+| --- | --- | --- |
+| P1 | 「AC1 switch」の 120 フレーム上限。終了済み対象 1・要求 0・Summer 生成 0 | 検出（期待の観測が上限そのもの） |
+| P1b・P2b・P3b・P4・P4b・P7b・P7c | 各到達点の assert（at arrival）。期待の観測の値 | 検出 |
+| P2c・P2d・P3・P5・P5b・P6・P7d・P8b・P9 | 期待の観測を見る assert（通知 2 回、C の所有が残る、Target null、終了待ち 2、距離の対象 0、後発の Target null、閉鎖後の同名が正常復帰、履歴 +1、子の登録） | 検出 |
+| P7 | 「AC7 switch failed」の上限。距離 Add 1 件だけが未復帰、Summer 生成 0 | 検出（期待の観測が上限そのもの） |
+| P8 | 「AC8 tracked: B untouched」 | 検出（下記） |
+| P9b・P9c | 「child reclaimed」の上限 | 検出（下記） |
+| P2 | 製品の `InvalidOperationException`（AfterUnloading → Loading）で Error | **未判定**（下記） |
+
+- P8: 場面は表示付きの共通入口（`AC8 tracked`）。通常 API の場面と、Hide 1 回・表示の終了の assert は通った。最初の赤は「B untouched」（B が Stable）で、期待の観測の assert（B の実撤去の回数）の 2 つ前にある。どちらも「表示から戻った旧要求が B を撤去した」という同じ事実を見る。言明どおり B を撤去する patch なら必ずこの assert が先に赤になり、切り分けで順序を変えられない。そのため期待の観測で赤と判断した。
+- P9b・P9c: §5 の期待の観測が「子が Stable のまま上限、対象 1・実撤去 0」そのものである。どちらも到達点「sibling gate」（親が列挙を終えて兄弟の実撤去で止まった）を通った後、「child reclaimed」の 120 フレーム上限で赤になった。診断は子が Stable、距離の対象 1、Add 1 回で、実撤去は無い。P9c は PreLoaded の通知の場面で、patch が出すのは取消だけである。P9c では表外の追加 test `CloseAtPreLoaded_StabledCancel_ReclaimsChild` も同じ上限で赤になったが、判定には使わない。
+- P2: `await reentry.Request` が Error になり、期待の assert（Target が旧 A と別の参照）に届いていない。patch は旧個体の通過待ちで `flight.Select(existing)` を呼ぶ。`AddFlight.Selected` は Target の報告に加えて作業の組（`AddSceneCore` の `targetPair`）にも使われるので、旧 A の上でロードが進み、状態機械の検査が投げた。Target だけを旧 A にする切り分けは作れる。§5 の規則（別の assert で赤は未判定）により取り直す。
+
+#### 取り直し（判定 C の実行担当へ）
+
+- 対象: P2 だけ。新しい patch `P2r` を書く。言明（unload 通過待ちで旧個体を Add の対象とする）、名指しの test、期待の観測は変えない。元の `P2.patch` と run は元の bundle に残す。
+- `P2r` の中身: `AddFlight`（`SceneDirector.Operations.cs`）に、一度だけ決まる別の記録（例 `AdoptedOld`）を足す。`AddSceneCore`（`SceneDirector.Loading.cs`）の `IsLeaving(existing)` の周回で、その記録に旧個体を入れる。`flight.Select` は呼ばず、ロードの組は変えない。`AddSceneRequest` の finally の `target?.TrySetResult(...)` で、記録があれば旧個体の寿命を報告する。製品の 2 file だけを変え、test は変えない。
+- 実行: unity/ の tree が `db08ecbb` と同じ commit（この記録 commit でよい）で、`git apply --check` の後、`tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'OneStarMaker.Tests.SceneSystem.SceneOperationTests'` を 1 run。終わったら `git apply -R` で戻し、元の bytes と clean を確かめる。
+- 期待: `Reentry_DoesNotAdoptOldTarget` が「AC2: reentry must not adopt the old instance」で Failed（実際の値が旧 A の寿命）。
+- 固定: `P2r.patch`、書いた手順の説明、run の directory と jsonl の 1 行を、追加の evidence bundle として stage する。取得案内は `%USERPROFILE%\OneStarMaker\handoff-guides\scene-operation-lifetime\evidence-c-p2r.json`。元の bundle は置き換えない。
+- 再利用: head は変わらない（`D` は空）。限定 run、P2 以外の 21 件の patch の run、機械検査は元の bundle のまま使う。
+- その後: 新しい判断担当 session が、P2r と上の判断で GO / NO-GO を決める。P2r も別の assert か別の場面で赤になれば、その時点で新事実として判断する。名指しの test が緑なら NO-GO。
 
 ## 8. Phase C′
 
