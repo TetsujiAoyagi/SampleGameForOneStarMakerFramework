@@ -5,7 +5,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（発見 C が阻害の指摘 2 件で B へ戻した。§7）
+- status: `B`（発見 C が阻害の指摘 1 件（DC-1）で B へ戻した。§7）
 - branch: `claude/s4-3b-2-lan-fetch`
 - implementation base commit: `6471f103`（develop。A1 を始めた時点）
 - implementation head commit: `aa422ec3`
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で証拠の監査を省く予定。§5）
-- 引継ぎ票: 次は B（発見 C からの差し戻し、2 巡目）。§7 の発見 C の阻害の指摘 DC-1・DC-2 を直す。読む範囲は既定（§0〜§5 と、差し戻しなので §6〜§8）。直した後は、変えた case の動作確認（DC-1 の `U2`、DC-2 の `Serve` の記録）を B 以外の実行担当が取り、発見 C が修正差分だけを読む。§6 の「動作確認」の `U2` の欄の「期待との差: なし」は誤りで（§7 の DC-1）、動作確認の担当がこの欄を直す。必要な権限: Unity（offline の T1 は要らない見込み。製品の code を変えないなら）、X と Y の実機（動作確認）。停止規則: 既定（B↔発見 C の巡は、この差し戻しで 2 巡を使った。上限は 4）。DC-1 の直し方が AC5d の判定の条件（`Request` の組・`deliveredBytes`・`alreadyInstalled`・順・X の GET の対応付け・Scene の load）を変えるなら、B で直さず A へ戻す。引き渡さないもの: なし。
+- 引継ぎ票: 次は B（発見 C からの差し戻し、2 巡目）。§7 の DC-1 だけを直す（`U2` の故障の注入。変える file は模擬の server・その offline test・driver の `U2` の経路に限り、製品の code と他の case の経路に触れない。§7 の決定記録 DR-C1）。読む範囲は既定（§0〜§5 と、差し戻しなので §6〜§8）。動作確認は全 case をやり直さない: 修正の後、発見 C が修正差分だけを読み、判定 C が `U2` だけを取り直す（X の `-Only PublishUnits,Serve` と Y の `-Only U2`。§7 の DR-C1）。必要な権限: なし（offline の test だけ。Unity も実機も B では使わない）。停止規則: 既定（B↔発見 C の巡は、この差し戻しで 2 巡を使った。上限は 4）。直し方が AC5d の判定の条件を変えるなら、B で直さず A へ戻す。引き渡さないもの: なし。
 
 ## 1. 目的と対象外
 
@@ -436,9 +436,14 @@ owner の指示（別の PC を使える機会が限られるので、今のう�
 - **阻害の指摘:**
   - **DC-1（AC5d・E3 の要求の時点。成立条件の不成立）:** `U2` の形（模擬の server の遅い転送で先読みを遅らせ、先読みの途中で「スタート」を送る）では、AC5d が求める組（種類 `Request`・成功・その組の `deliveredBytes` > 0・`alreadyInstalled` でない単位）が、遅い転送の速さに依らず起きない。一次証拠は製品の `ContentUnitSupply.cs`: worker は 1 つで、要求の列を先にし、列が空の時だけ先読みの仕事を索引の順に 1 単位ずつ始める（`RunAsync`・`NextPrefetch`、258〜300 行。41〜45 行の注記「要求は走っている先読みの仕事に合流しない」「要求が待つのはその 1 つの終わりまで」）。順序: (1) Title で先読みが `InGameScene` を始める。(2) 「スタート」の要求（`InGameScene`）は走っている先読みの終わりまで待つ。(3) 先読みが終わると worker は列の要求を先に流し、それは install 済みで終わる（`deliveredBytes=0`・`alreadyInstalled=1`）。(4) この時点で列は空なので、worker は続けて先読みの `Season_Spring` を始める。(5) `Season_Spring` の要求は `InGameSession` の load の後に出るので、(4) の後に列に入り、また走っている先読みの終わりを待つ。速さを変えても (3)〜(5) の順は変わらない。§6 の動作確認の `U2` の観測（要求の 2 つとも `deliveredBytes=0`・`alreadyInstalled=1`、`queueMs` は先読みの所要とほぼ同じ）はこの順と一致し、AC5d が観測不成立で NO-GO と名指す形そのものである。§6 の「期待との差: なし」と「遅い転送の速さは変えない」は AC5d の条件を照合していない。AC5d の「遅い転送の速さを直して取り直す」は、この製品では効かない。
     - 直す向き（選ぶのは B）: 要求が、先読みがまだ始めていない単位を取る状態を作る。例: 模擬の server の program に「その path の最初の n 回だけ失敗する」規則を足し、`InGameScene` の先読みの取得を 1 回だけ失敗させる（先読みの仕事が失敗すると以後の先読みを始めない、同じ file の 42〜46 行。続く要求は同じ単位を取り直して `deliveredBytes` > 0 になり、`Season_Spring` も要求が取る）。遅い転送は残してよい。どの形でも AC5d の判定の条件は変えず、変えるのは `U2` の故障の注入の仕組みだけなので、B 適応として HANDOFF に決定記録（AC5d の case の説明の「遅い転送」と取り直しの句の読み替え、理由はこの指摘）を残す。判定の条件を変える必要が出たら A へ戻す。
-  - **DC-2（AC0。必須の記録の欠落）:** AC0 は「X と Y の Unity の版と `core.autocrlf` を記録する」。driver は Y の `core.autocrlf`（`Prepare`）と Y の Unity の版（各 case の `Application.unityVersion`）を残すが、X の `core.autocrlf` はどこにも残さない（`Serve` の ready・summary にも無い）。X の Unity の版は ready の `ProjectVersion.txt` の写し（要求の版）だけで、batch が実際に使った Unity の版を残していない。直す向き: `Serve`（か publish の case）で X の `git config --get core.autocrlf` と、batch の Unity の実行 file の版を記録する。
+  - **DC-2（取り下げ）:** 「X の `core.autocrlf` と Unity の版が記録に無い」と書いたが誤り。X の Unity の版は X の run の `base/PublishWhole/1/batch-1.log`・`base/PublishUnits/1/batch-1.log` の 5 行目（`6000.6.9f1 (8c45277fb9c5)`）に在り、X の `core.autocrlf` は system の gitconfig の `true`（run の間変わらない設定で、判定 C が記録する）。AC0 の記録は揃うので阻害しない。
 - **後続の入力（阻害しない）:** なし。
-- 次: B へ戻す（2 巡目）。判定 C は始めていない。
+- **決定記録 DR-C1（2026-12-13、この発見 C の担当。owner の問い「実装は何も変わってないのに、動作確認と検証でまた時間をかけるのか」を受けて）:**
+  - 動作確認の run `opcheck-1213b`（head `aa422ec3`）の生の記録は X に残っている（X の run root の `evidence/`: 2 つの publish の結果 file、`mock-requests.jsonl`、ready、Y の証拠の package と受信の照合の表。Y の package の SHA-256 は受信・申告・Y の記録の 3 つで一致）。判定 C は、`U2` 以外の全 case（`Prepare`・`W1`・`W1m`・`L1`・`O1`・`U1`・`U1m`・`T1`・`T1u`・`T1p`・`T2`・`F1F4`）を、この生の記録から判定 C の担当が自分で照合して判定の入力にする。新しい run で取り直さない。
+  - 理由: (1) Y の観測は Y の session が取り、B ではない（[動作確認](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#動作確認phase-b-の後) の条件を満たす）。(2) X の側の記録は、X の session が driver を直した後に取ったので「B の session が取った観測」に当たるが、判定が使うのは Unity の batch と模擬の server が書いた機械の記録（publish の結果 file、requests.jsonl）と、Y の package の SHA-256 の照合だけで、X の session の読みや合否を使わない。§6 の動作確認の欄の要約は判定の入力にしない（DC-1 のとおり、その読みには誤りがある）。(3) DC-1 の修正は模擬の server と driver の `U2` の経路だけに限るので、他の case の入力（publish の content、server の規則、driver の手順）に届かない。修正の後の head と `aa422ec3` の差分を判定 C が file ごとに確かめ、届くと言えない変更が在れば、その case を取り直す（[取り直し](../../.agents/skills/osm-workflow/references/flow.md#取り直しと既知の失敗の受容)）。(4) D-8（X の publish の source と Y の HEAD が implementation head と同じ）は、修正が `tools/` だけで content の build の入力に届かないので、`aa422ec3` で取った run をそのまま読む。
+  - 判定 C が新しく取るもの: `U2` だけの実機の run と、受け入れ条件の表の test の限定 run、誤った実装の patch P1〜P7 の run（どれもまだ判定として取っていない。B の T1 の run は判定の入力にしない）。限定 run と patch の run は製品の code が DC-1 の修正で変わらないので、B の修正を待たずに `aa422ec3` で取ってよい。
+  - 残るリスク: X の側の記録を取った session が B を兼ねていたこと。判定は機械の記録だけを読み、package の SHA-256 の照合で Y の記録の改変が無いことを確かめるので、判定への影響は無いと読む。
+- 次: B へ戻す（2 巡目、DC-1 だけ）。判定 C は始めていない。
 
 
 ### 全回帰ゲート
