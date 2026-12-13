@@ -542,7 +542,7 @@ namespace OneStarMaker.Tests.Streaming
                 controller,
                 query,
                 volumes,
-                backend,
+                new TrackedTestBackend(backend, queryBackend != null ? query : null, terminals),
                 terminals,
                 CellCompanionSet.Full,
                 () => null,
@@ -589,6 +589,100 @@ namespace OneStarMaker.Tests.Streaming
         private sealed class DriverHolder
         {
             internal SessionWorldStreamingDriver? Driver;
+        }
+
+        /// <summary>
+        /// 既存の単体テスト用 backend を追跡付きの契約へ包むテスト用の供給元。
+        /// Add の対象は要求の復帰時、Remove の対象は発行時に FakeQuery の個体を捕捉し、FakeTerminalEvents の終端で寿命を閉じる。
+        /// 個体を持たない backend（FakeStreamingBackend）では対象は null。実個体と終端の対応は実 backend の統合テストが確かめる。
+        /// </summary>
+        private sealed class TrackedTestBackend : ITrackedSceneStreamingBackend
+        {
+            private readonly ISceneStreamingBackend _inner;
+            private readonly FakeQuery? _query;
+            private readonly Dictionary<SceneBase, FakeLifetime> _lifetimes = new();
+            private readonly CancellationTokenSource _closed = new();
+
+            internal TrackedTestBackend(ISceneStreamingBackend inner, FakeQuery? query, FakeTerminalEvents terminals)
+            {
+                _inner = inner;
+                _query = query;
+                terminals.Subscribe(OnTerminal);
+            }
+
+            public CancellationToken Closed => _closed.Token;
+
+            public SceneOperation BeginAdd(string cellId, int priority)
+            {
+                var target = new UniTaskCompletionSource<ISceneLifetime?>();
+                return new SceneOperation(cellId, RunAsync(_inner.RequestAdd(cellId, priority), cellId, target, null), target.Task);
+            }
+
+            public SceneOperation BeginRemove(string cellId)
+            {
+                var target = new UniTaskCompletionSource<ISceneLifetime?>();
+                var captured = Capture(cellId);
+                return new SceneOperation(cellId, RunAsync(_inner.RequestRemove(cellId), cellId, target, captured), target.Task);
+            }
+
+            public UniTask RequestAdd(string cellId, int priority) => _inner.RequestAdd(cellId, priority);
+
+            public UniTask RequestRemove(string cellId) => _inner.RequestRemove(cellId);
+
+            public bool IsLoaded(string cellId) => _inner.IsLoaded(cellId);
+
+            private async UniTask RunAsync(UniTask request, string cellId, UniTaskCompletionSource<ISceneLifetime?> target, ISceneLifetime? fixedTarget)
+            {
+                try
+                {
+                    await request;
+                }
+                finally
+                {
+                    target.TrySetResult(fixedTarget ?? Capture(cellId));
+                }
+            }
+
+            private ISceneLifetime? Capture(string cellId)
+            {
+                var scene = _query?.GetLoadedScene(cellId);
+                if (scene == null)
+                {
+                    return null;
+                }
+
+                if (!_lifetimes.TryGetValue(scene, out var lifetime))
+                {
+                    lifetime = new FakeLifetime(cellId);
+                    _lifetimes[scene] = lifetime;
+                }
+
+                return lifetime;
+            }
+
+            private void OnTerminal(SceneTerminalEvent terminal)
+            {
+                foreach (var pair in _lifetimes)
+                {
+                    if (pair.Value.Identity == terminal.Identity)
+                    {
+                        pair.Value.End(terminal.Kind == SceneTerminalKind.Removed ? SceneLifetimeEnd.Removed : SceneLifetimeEnd.CancelCleanedUp);
+                    }
+                }
+            }
+        }
+
+        private sealed class FakeLifetime : ISceneLifetime
+        {
+            private readonly UniTaskCompletionSource<SceneLifetimeEnd> _ended = new();
+
+            internal FakeLifetime(string identity) => Identity = identity;
+
+            internal string Identity { get; }
+
+            public UniTask<SceneLifetimeEnd> Ended => _ended.Task;
+
+            internal void End(SceneLifetimeEnd reason) => _ended.TrySetResult(reason);
         }
 
         private sealed class QueryBackedStreamingBackend : ISceneStreamingBackend

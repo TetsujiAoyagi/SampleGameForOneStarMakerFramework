@@ -70,6 +70,27 @@ namespace SampleGame.InGame.Streaming
             return rec.Generation;
         }
 
+        /// <summary>テスト用: 未終端の観測個体の数。</summary>
+        internal int LiveCount
+        {
+            get
+            {
+                var count = 0;
+                foreach (var pair in _byInstance)
+                {
+                    if (!pair.Value.IsTerminated)
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+        }
+
+        /// <summary>テスト用: 終端済みを含む観測個体の表の要素数。</summary>
+        internal int ObservedCount => _byInstance.Count;
+
         internal bool HasLiveInstance(string identity)
             => _live.TryGetValue(identity, out var rec) && !rec.IsTerminated;
 

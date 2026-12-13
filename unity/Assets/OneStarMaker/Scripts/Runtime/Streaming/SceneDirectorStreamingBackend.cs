@@ -12,8 +12,10 @@ namespace OneStarMaker.Runtime.Streaming
     /// SceneDirector を差し替え可能な境界（<see cref="ISceneStreamingBackend"/>）へ接続する本実装。
     /// WorldStreamingController からの RequestAdd / RequestRemove / IsLoaded を
     /// SceneDirector の AddScene / UnloadScene / ライフサイクル観測へ委譲する。
+    /// 追跡付きの <see cref="ITrackedSceneStreamingBackend"/> も同じ指定（priority・Verbose・表示なし）で SceneDirector の
+    /// <see cref="ISceneOperations"/> へ渡す。指定はこの型の 1 箇所にまとめ、従来の入口と追跡付きの入口で変えない。
     /// </summary>
-    public sealed class SceneDirectorStreamingBackend : ISceneStreamingBackend
+    public sealed class SceneDirectorStreamingBackend : ITrackedSceneStreamingBackend
     {
         private readonly SceneDirector _sceneDirector;
 
@@ -28,30 +30,29 @@ namespace OneStarMaker.Runtime.Streaming
 
         /// <inheritdoc />
         /// <remarks>
-        /// <see cref="SceneDirector.AddScene"/> へ委譲する。
+        /// <see cref="SceneDirector.AddScene"/> と同じ本体へ委譲する。
         /// セルは R-4 で <see cref="LoadingDisplayType.None"/>、H-3 で <see cref="TelemetryLevel.Verbose"/> を指定する。
         /// 完了は Stable 到達を保証しない（G-6）。例外・OCE は呼び出し側が観測する。
         /// </remarks>
-        public UniTask RequestAdd(string cellId, int priority)
-        {
-            return _sceneDirector.AddScene(
-                cellId,
-                afterOnLoadedTask: null,
-                ct: CancellationToken.None,
-                loadingDisplay: LoadingDisplayType.None,
-                priority: priority,
-                telemetryLevel: TelemetryLevel.Verbose);
-        }
+        public UniTask RequestAdd(string cellId, int priority) => BeginAdd(cellId, priority).Request;
 
         /// <inheritdoc />
         /// <remarks>
-        /// <see cref="SceneDirector.UnloadScene"/> へ委譲する（H-3: <see cref="TelemetryLevel.Verbose"/>）。
+        /// <see cref="SceneDirector.UnloadScene"/> と同じ本体へ委譲する（H-3: <see cref="TelemetryLevel.Verbose"/>）。
         /// 窓内キャンセル・保留アンロードの収束は SceneDirector 側が担う。
         /// </remarks>
-        public UniTask RequestRemove(string cellId)
-        {
-            return _sceneDirector.UnloadScene(cellId, telemetryLevel: TelemetryLevel.Verbose);
-        }
+        public UniTask RequestRemove(string cellId) => BeginRemove(cellId).Request;
+
+        /// <inheritdoc />
+        public SceneOperation BeginAdd(string cellId, int priority)
+            => _sceneDirector.BeginAdd(cellId, priority, TelemetryLevel.Verbose);
+
+        /// <inheritdoc />
+        public SceneOperation BeginRemove(string cellId)
+            => _sceneDirector.BeginUnload(cellId, LoadingDisplayType.None, TelemetryLevel.Verbose);
+
+        /// <inheritdoc />
+        public CancellationToken Closed => _sceneDirector.Closed;
 
         /// <inheritdoc />
         /// <remarks>

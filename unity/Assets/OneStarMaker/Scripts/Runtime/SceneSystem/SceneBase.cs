@@ -112,6 +112,10 @@ namespace OneStarMaker.Runtime.SceneSystem
         private SceneContext? _context;
         private bool _disposed;
 
+        // 生成した Director の閉鎖。フックの復帰後に状態を進める前に確かめ、解体済みの個体を遷移させない。
+        // 遷移の所有者（SceneLifecycleManager を持つこの型と Director）は変えない。ISceneQuery 以外の Director への依存は持たない。
+        private CancellationToken _directorClosed;
+
         /// <summary>SceneBase を生成する。</summary>
         /// <param name="sceneResource">このシーンの定義情報。</param>
         /// <param name="sceneQuery">ロード済みシーンへの読み取り専用アクセス。</param>
@@ -217,6 +221,12 @@ namespace OneStarMaker.Runtime.SceneSystem
             _content = content;
         }
 
+        /// <summary>
+        /// 生成した Director の閉鎖の読取専用トークンを受け取る。BindAssets と同じく生成直後に 1 回だけ呼ばれる。
+        /// 渡されない個体（テストの偽 Director が作る個体）は閉鎖を見ない。
+        /// </summary>
+        internal void BindDirectorClosed(CancellationToken directorClosed) => _directorClosed = directorClosed;
+
         /// <summary>ライフサイクルマネージャ（状態の読み取り用）。</summary>
         internal SceneLifecycleManager Lifecycle => _lifecycle;
 
@@ -275,6 +285,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             _lifecycle.TransitionTo(SceneState.PreLoading);
             await OnPreLoadedImpl(ct);
+            ThrowIfDirectorClosed();
             _lifecycle.TransitionTo(SceneState.PreLoaded);
         }
 
@@ -310,6 +321,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             _rootObjects.Clear();
             await OnPreUnLoadedImpl();
+            ThrowIfDirectorClosed();
             _lifecycle.TransitionTo(SceneState.PreUnloaded);
         }
 
@@ -333,6 +345,15 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             await OnAfterUnLoadedImpl();
+        }
+
+        /// <summary>フックの待ちの間に Director が解体されていたら、状態を進めずに抜ける。</summary>
+        private void ThrowIfDirectorClosed()
+        {
+            if (_directorClosed.IsCancellationRequested)
+            {
+                throw new ObjectDisposedException(nameof(SceneDirector));
+            }
         }
 
         // ─── Protected virtual hooks（サブクラスでオーバーライド） ───

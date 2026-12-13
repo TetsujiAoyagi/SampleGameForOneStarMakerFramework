@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.AssetManagement;
@@ -26,6 +27,7 @@ namespace OneStarMaker.Runtime.SceneSystem
     ///   SceneDirector.Unloading.cs   … UnloadScene, RemoveScene, 3-Phase, CleanupCanceledScene, PerformUnitySceneUnload
     ///   SceneDirector.Transitions.cs … SwitchScene, GoBack, ClearHistory, ExecuteTransitionPlan
     ///   SceneDirector.DebugSnapshot.cs … CaptureDebugSnapshot（観測用の写し。状態を変えない）
+    ///   SceneDirector.Operations.cs  … ISceneOperations（要求と個体の寿命）、合流と撤去の所有の保持型
     /// </summary>
     public partial class SceneDirector : IDisposable, ISceneQuery, ISceneVolumeQuery, ISceneController
     {
@@ -33,6 +35,29 @@ namespace OneStarMaker.Runtime.SceneSystem
         private class ScenePair
         {
             public SceneBase SceneBase { get; }
+
+            /// <summary>辞書のキーと同じ名前。名前は再利用されるので、個体の照合には参照の同一性を使う。</summary>
+            public string Identity { get; }
+
+            /// <summary>この個体の寿命。組と 1 対 1 で、辞書から外す時か Director の解体で一度だけ終える。</summary>
+            public SceneLifetime Lifetime { get; }
+
+            /// <summary>
+            /// この組の撤去の所有。撤去を進める先発が通知・ViewOut より前に取る。実状態は通知より後に変わるので、
+            /// Add の合流・早期復帰・通過待ちはこの記録も見る。辞書から外す時に外して完了させる。
+            /// </summary>
+            public UnloadClaim? Claim { get; set; }
+
+            /// <summary>
+            /// Stable 到達後に撤去する保留。名前ではなく組に持たせ、取消・失敗の後始末が同じ名前の次の個体の保留を消さない。
+            /// </summary>
+            public bool PendingUnload { get; set; }
+
+            /// <summary>
+            /// 親の撤去がロード中の子を見つけて回収を予約した。取消が効けばその掃除で消え、効かなければ
+            /// Stable 到達時に保留と同じ出口で一度だけ撤去する。Stable 後のフック例外の時もこの組だけは回収する。
+            /// </summary>
+            public bool ParentReclaim { get; set; }
 
             /// <summary>
             /// Scene を AssetManagement の Scene の台帳経由で unload する組なら true（Addressables・Content Directory・Editor の Play の複製から読んだ Scene）。
@@ -56,9 +81,11 @@ namespace OneStarMaker.Runtime.SceneSystem
             /// </summary>
             public ContentLoadRecord? ContentRecord { get; set; }
 
-            public ScenePair(SceneBase sceneBase)
+            public ScenePair(string identity, SceneBase sceneBase)
             {
+                Identity = identity;
                 SceneBase = sceneBase;
+                Lifetime = new SceneLifetime(identity);
             }
         }
 
@@ -76,11 +103,15 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         private readonly Dictionary<string, ScenePair> _currentScenes = new();
-        private readonly HashSet<string> _pendingUnloads = new();
-        private readonly Dictionary<string, UniTaskCompletionSource<bool>> _inFlightAddScenes = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, UniTaskCompletionSource> _inFlightSceneBaseLoads = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, UniTaskCompletionSource> _inFlightUnitySceneLoads = new(StringComparer.Ordinal);
-        private readonly Dictionary<string, UniTaskCompletionSource> _inFlightUnloads = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, AddFlight> _inFlightAddScenes = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, LoadFlight> _inFlightSceneBaseLoads = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, LoadFlight> _inFlightUnitySceneLoads = new(StringComparer.Ordinal);
+        private readonly Dictionary<string, UnloadClaim> _inFlightUnloads = new(StringComparer.Ordinal);
+
+        // Director の閉鎖。Token は構築時に取っておき、閉鎖後も取消済みとして読めるようにする（CTS は破棄しない）。
+        private readonly CancellationTokenSource _closedCts = new();
+        private readonly CancellationToken _closedToken;
+        private bool _closed;
         private readonly ISceneFactory _sceneFactory;
         private readonly UICommon _uiCommon;
         private readonly SceneResourceMap _sceneResourceMap;
@@ -183,6 +214,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             _useContentDirectory = useContentDirectory;
             _contentLoader = contentLoader;
             _contentFallbackRepresentation = contentFallbackRepresentation ?? throw new ArgumentNullException(nameof(contentFallbackRepresentation));
+            _closedToken = _closedCts.Token;
         }
 
         // ─── IDisposable ───
@@ -278,7 +310,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 : throw new KeyNotFoundException($"Scene not found: {sceneIdentify}");
 
         /// <summary>テスト用: ペンディングアンロードが登録されているか。</summary>
-        internal bool HasPendingUnload(string sceneIdentify) => _pendingUnloads.Contains(sceneIdentify);
+        internal bool HasPendingUnload(string sceneIdentify)
+            => _currentScenes.TryGetValue(sceneIdentify, out var pair) && pair.PendingUnload;
 
         /// <summary>テスト用: シーン遷移履歴のエントリ数。</summary>
         internal int SceneHistoryCount => _sceneHistory.Count;
@@ -306,17 +339,63 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// Unity 解体済み Scene に対する「Cannot find handle」になるため、
         /// 実リソース解放は直後の <c>AssetManagement.ReleaseAll()</c>（Shutdown 契約）に一元化する。
         /// </summary>
+        /// <remarks>
+        /// 閉鎖は最初の 1 回だけ。判定を通知より先に固定するので、Closed の購読者から同期で再入した Add / Unload も、
+        /// 再度の Dispose も閉鎖後として扱う。購読者の例外は記録して他の購読者への通知と解体を続け、
+        /// 呼び手（Dispose の後に ReleaseAll を呼ぶ起動配線）へは漏らさない。
+        /// 進行中の要求の復帰は待たない。各先発は再開した所で閉鎖を見て ObjectDisposedException で終わる。
+        /// </remarks>
         private void Release()
         {
-            foreach (var kvp in _currentScenes)
+            if (_closed)
             {
-                kvp.Value.SceneBase.Dispose();
+                return;
+            }
+
+            _closed = true;
+            try
+            {
+                _closedCts.Cancel();
+            }
+            catch (AggregateException notificationFailure)
+            {
+                foreach (var inner in notificationFailure.InnerExceptions)
+                {
+                    Debug.LogException(inner);
+                }
+            }
+            catch (Exception notificationFailure)
+            {
+                Debug.LogException(notificationFailure);
+            }
+
+            var closing = new List<ScenePair>(_currentScenes.Values);
+            var claims = new List<UnloadClaim>(_inFlightUnloads.Values);
+            foreach (var pair in closing)
+            {
+                pair.SceneBase.Dispose();
+                pair.Lifetime.Fix(SceneLifetimeEnd.DirectorClosed);
+                pair.Claim = null;
             }
 
             _currentScenes.Clear();
+            _inFlightUnloads.Clear();
             _sceneHistory.Clear();
-            _pendingUnloads.Clear();
             _sceneEventSubject.Dispose();
+
+            // 待ち手へは台帳を空にしてから知らせる。待ち手が同期で再入しても閉鎖後の台帳しか見えない。
+            foreach (var pair in closing)
+            {
+                pair.Lifetime.Publish();
+            }
+
+            foreach (var claim in claims)
+            {
+                if (claim.Completion.TrySetException(new ObjectDisposedException(nameof(SceneDirector))))
+                {
+                    ObserveInFlightException(claim.Completion.Task);
+                }
+            }
         }
 
         /// <summary>
@@ -326,12 +405,16 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private void TransitionSceneState(string sceneIdentify, SceneBase sceneBase, SceneState newState)
         {
+            // 閉鎖後は状態を進めない。再開した継続はここで ObjectDisposedException になり、通知も出さない。
+            ThrowIfClosed();
             sceneBase.Lifecycle.TransitionTo(newState);
             _sceneEventSubject.OnNext(new SceneEvent(
                 SceneEventType.StateChanged,
                 sceneIdentify,
                 newState,
                 sceneBase.Lifecycle.LastPhaseElapsedMs));
+            // 通知の購読者が同期で Dispose した場合も、呼び手が次の I/O・フックへ進まないように通知の後でも確かめる。
+            ThrowIfClosed();
         }
     }
 }

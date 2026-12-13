@@ -35,7 +35,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <param name="telemetryTags">テレメトリスパンに付与する追加タグ。</param>
         /// <param name="priority">Unity Scene ロードの優先度。同一 identity で in-flight に合流した後発呼び出しの priority は無視される（I-5 と同じ意味論）。</param>
         /// <param name="telemetryLevel">AddScene スパンのテレメトリ出力レベル。</param>
-        public async UniTask AddScene(
+        public UniTask AddScene(
             string sceneIdentify,
             Func<UniTask>? afterOnLoadedTask,
             CancellationToken ct,
@@ -45,51 +45,159 @@ namespace OneStarMaker.Runtime.SceneSystem
             IReadOnlyDictionary<string, string>? telemetryTags = null,
             int priority = 100,
             TelemetryLevel telemetryLevel = TelemetryLevel.Summary)
+            => AddSceneRequest(
+                sceneIdentify,
+                afterOnLoadedTask,
+                ct,
+                context,
+                progress,
+                loadingDisplay,
+                telemetryTags,
+                priority,
+                telemetryLevel,
+                target: null);
+
+        /// <summary>
+        /// 通常の AddScene と追跡付きの BeginAdd が共有する本体。
+        /// 同じ名前の先発に合流できるのは、先発がまだ個体を選んでいないか、選んだ組が今も現役で撤去・取消へ進んでいない時だけ。
+        /// それ以外は新しい先発になり、旧個体の通過を待つ（さらに後発の Add はこの新しい先発に合流する）。
+        /// target は要求を返す段階で、この要求が作用した組の寿命（未成立なら null）で必ず完了させる。
+        /// </summary>
+        private async UniTask AddSceneRequest(
+            string sceneIdentify,
+            Func<UniTask>? afterOnLoadedTask,
+            CancellationToken ct,
+            SceneContext? context,
+            IProgress<SceneLoadProgress>? progress,
+            LoadingDisplayType loadingDisplay,
+            IReadOnlyDictionary<string, string>? telemetryTags,
+            int priority,
+            TelemetryLevel telemetryLevel,
+            UniTaskCompletionSource<ISceneLifetime?>? target)
         {
-            if (_inFlightAddScenes.TryGetValue(sceneIdentify, out var inFlight))
+            AddFlight? flight = null;
+            try
             {
-                var startTicks = DateTime.UtcNow.Ticks;
-                var timer = System.Diagnostics.Stopwatch.StartNew();
-                var joinedSuccess = false;
+                ThrowIfClosed();
+
+                if (_inFlightAddScenes.TryGetValue(sceneIdentify, out var inFlight) && CanJoinAdd(inFlight))
+                {
+                    flight = inFlight;
+                    var startTicks = DateTime.UtcNow.Ticks;
+                    var timer = System.Diagnostics.Stopwatch.StartNew();
+                    var joinedSuccess = false;
+                    try
+                    {
+                        joinedSuccess = await inFlight.Completion.Task;
+                    }
+                    finally
+                    {
+                        SceneTelemetry.Write(Foundation.Core.TelemetryStartType.SceneLoad, sceneIdentify, SceneLoadOutcome.Joined.ToString(),
+                            timer.Elapsed.TotalMilliseconds, startTicks, DateTime.UtcNow.Ticks, joinedSuccess, telemetryLevel);
+                    }
+
+                    return;
+                }
+
+                flight = new AddFlight(sceneIdentify, FindAdmittingParent(sceneIdentify));
+                _inFlightAddScenes[sceneIdentify] = flight;
+
                 try
                 {
-                    joinedSuccess = await inFlight.Task;
+                    var completed = await AddSceneCore(
+                        sceneIdentify,
+                        afterOnLoadedTask,
+                        ct,
+                        context,
+                        progress,
+                        loadingDisplay,
+                        telemetryTags,
+                        priority,
+                        telemetryLevel,
+                        flight);
+                    flight.Completion.TrySetResult(completed);
+                }
+                catch (Exception ex)
+                {
+                    flight.Completion.TrySetException(ex);
+                    ObserveInFlightAddException(flight.Completion.Task).Forget();
+                    throw;
                 }
                 finally
                 {
-                    SceneTelemetry.Write(Foundation.Core.TelemetryStartType.SceneLoad, sceneIdentify, SceneLoadOutcome.Joined.ToString(),
-                        timer.Elapsed.TotalMilliseconds, startTicks, DateTime.UtcNow.Ticks, joinedSuccess, telemetryLevel);
+                    // 同じ名前の後発が新しい先発として置き換えていれば、それは外さない。
+                    if (_inFlightAddScenes.TryGetValue(sceneIdentify, out var current) && ReferenceEquals(current, flight))
+                    {
+                        _inFlightAddScenes.Remove(sceneIdentify);
+                    }
                 }
-                return;
-            }
-
-            var completion = new UniTaskCompletionSource<bool>();
-            _inFlightAddScenes[sceneIdentify] = completion;
-
-            try
-            {
-                var completed = await AddSceneCore(
-                    sceneIdentify,
-                    afterOnLoadedTask,
-                    ct,
-                    context,
-                    progress,
-                    loadingDisplay,
-                    telemetryTags,
-                    priority,
-                    telemetryLevel);
-                completion.TrySetResult(completed);
-            }
-            catch (Exception ex)
-            {
-                completion.TrySetException(ex);
-                ObserveInFlightAddException(completion.Task).Forget();
-                throw;
             }
             finally
             {
-                _inFlightAddScenes.Remove(sceneIdentify);
+                target?.TrySetResult(flight?.Selected?.Lifetime);
             }
+        }
+
+        /// <summary>
+        /// 同じ名前の進行中の Add に合流してよいか。選んだ組が撤去・取消へ進んだ後に合流すると、
+        /// 後発が旧個体を対象として受け取り、新しい個体を作らない。
+        /// </summary>
+        private bool CanJoinAdd(AddFlight inFlight)
+        {
+            var selected = inFlight.Selected;
+            if (selected == null)
+            {
+                return true;
+            }
+
+            return IsCurrent(selected) && !IsLeaving(selected);
+        }
+
+        /// <summary>
+        /// OnDemand 子の Add を受理した時に稼働している直接の親の組。親がいなければ null で、従来どおり祖先を自動ロードする。
+        /// 受理後に親が撤去・交代したら、この Add は親を作り直さずに取り消す（親の回収から漏れた子が旧枝を復活させない）。
+        /// </summary>
+        private ScenePair? FindAdmittingParent(string sceneIdentify)
+        {
+            var resource = _sceneResourceMap.GetSceneResource(sceneIdentify);
+            // SceneResource は UnityEngine.Object。破棄済みを ?. で素通しさせない。
+            if (resource == null || resource.LoadType != LoadType.OnDemand)
+            {
+                return null;
+            }
+
+            var parent = resource.Parent;
+            if (parent == null)
+            {
+                return null;
+            }
+
+            if (_currentScenes.TryGetValue(parent.Identity, out var parentPair)
+                && parentPair.SceneBase.Lifecycle.IsActive
+                && !IsLeaving(parentPair))
+            {
+                return parentPair;
+            }
+
+            return null;
+        }
+
+        /// <summary>受理時の親が今も同じ組で、撤去に進んでいないかを確かめる。満たさなければこの Add を取り消す。</summary>
+        private void ThrowIfAdmittingParentLeft(AddFlight flight)
+        {
+            var parent = flight.AdmittedParent;
+            if (parent == null)
+            {
+                return;
+            }
+
+            if (IsCurrent(parent) && !IsLeaving(parent))
+            {
+                return;
+            }
+
+            flight.ParentLeft = true;
+            throw new OperationCanceledException($"The parent of '{flight.Identity}' started unloading before the child was registered.");
         }
 
         private static async UniTaskVoid ObserveInFlightAddException(UniTask<bool> task)
@@ -131,7 +239,8 @@ namespace OneStarMaker.Runtime.SceneSystem
             LoadingDisplayType loadingDisplay,
             IReadOnlyDictionary<string, string>? telemetryTags,
             int priority,
-            TelemetryLevel telemetryLevel)
+            TelemetryLevel telemetryLevel,
+            AddFlight flight)
         {
             // 追加の文字列 tag はここでは組み立てない。
             // Contract v3 では StartType / Payload / TagBits が本命。ヒープ文字列を増やさない。
@@ -140,36 +249,46 @@ namespace OneStarMaker.Runtime.SceneSystem
             var stage = SceneLoadOutcome.Failed;
             var memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
 
-            // 既に利用可能なシーンはスキップ。ロード中の同一 identity は
-            // public AddScene 側の in-flight 共有で Stable 到達まで合流する。
-            if (_currentScenes.TryGetValue(sceneIdentify, out var existing)
-                && existing.SceneBase.Lifecycle.IsActive)
+            // 既に利用可能なシーンはスキップ。撤去・取消へ進んだ旧個体は辞書から外れるまで待つ
+            // （中途半端な lifecycle を跨ぐより待機した方が整合性を保ちやすい）。
+            // 撤去の所有を取った組も旧個体として待つ。通知・ViewOut の間は実状態がまだ Stable のため。
+            // 所有が未進行のまま解けたら、同じ組が辞書に残っていても次の周回で再評価する。
+            while (true)
             {
-                // 既に Stable: 超短 span。memory delta は 0（before=after）でよいが
-                // targetIdentity は必ず載せ、SceneLoad の payload 形を揃える。
-                var (skipMetadata, skipPayload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
-                    memBefore,
-                    memBefore,
-                    targetIdentity: sceneIdentify, stage: SceneLoadOutcome.AlreadyActive.ToString());
-                AppTelemetry.FinishSpan(span, skipMetadata, true, TelemetryLevel.Verbose, null, skipPayload);
-                return false;
-            }
+                ThrowIfClosed();
+                if (!_currentScenes.TryGetValue(sceneIdentify, out var existing))
+                {
+                    break;
+                }
 
-            // アンロード進行中のシーンは、辞書から除去されてから再ロードする。
-            // 中途半端な lifecycle を跨ぐより待機した方が整合性を保ちやすい。
-            while (_currentScenes.TryGetValue(sceneIdentify, out var unloading)
-                && (unloading.SceneBase.Lifecycle.IsUnloadStarted
-                    || unloading.SceneBase.Lifecycle.IsLoadCanceled))
-            {
-                await UniTask.Yield();
+                if (IsLeaving(existing))
+                {
+                    await UniTask.Yield();
+                    continue;
+                }
+
+                if (existing.SceneBase.Lifecycle.IsActive)
+                {
+                    flight.Select(existing);
+                    // 既に Stable: 超短 span。memory delta は 0（before=after）でよいが
+                    // targetIdentity は必ず載せ、SceneLoad の payload 形を揃える。
+                    var (skipMetadata, skipPayload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
+                        memBefore,
+                        memBefore,
+                        targetIdentity: sceneIdentify, stage: SceneLoadOutcome.AlreadyActive.ToString());
+                    AppTelemetry.FinishSpan(span, skipMetadata, true, TelemetryLevel.Verbose, null, skipPayload);
+                    return false;
+                }
+
+                break;
             }
 
             CancellationTokenSource? linkedCts = CancellationTokenSource.CreateLinkedTokenSource(ct);
             var cancelableCt = linkedCts.Token;
 
-            // キャンセル時に巻き戻す対象だけを追跡する。
-            // シーン数は大きくなりにくいため、小さめ capacity で十分。
-            var newlyCreatedScenes = new List<string>(4);
+            // キャンセル時に巻き戻す対象だけを追跡する。名前ではなく作った組を持ち、
+            // 後始末が同じ名前の次の個体（取消の通知から再入した Add など）に触れないようにする。
+            var newlyCreatedScenes = new List<ScenePair>(4);
             var parentList = new List<SceneResource>(4);
             var showedLoading = loadingDisplay != LoadingDisplayType.None;
 
@@ -180,6 +299,9 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             try
             {
+                ThrowIfClosed();
+                ThrowIfAdmittingParentLeft(flight);
+
                 progress?.Report(new SceneLoadProgress(
                     SceneLoadPhase.PreLoadStarted, true, sceneIdentify));
 
@@ -193,28 +315,37 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 // 祖先も isLoadChildren: true で LoadType に従い再帰する。
                 // PreLoad は NecessaryAlways も IncrementalAlways も await し、OnDemand は触らない（IncrementalAlways の Forget は Unity Scene ロードだけ）。
+                // 受理時の親が去った後は祖先を作り直さない。
                 for (var index = 0; index < parentList.Count; index++)
                 {
+                    ThrowIfAdmittingParentLeft(flight);
                     await LoadSceneBase(
                         parentList[index].Identity,
                         cancelableCt,
                         isLoadChildren: true,
                         newlyCreatedScenes,
-                        linkedCts);
+                        linkedCts,
+                        flight: null);
                 }
 
+                ThrowIfAdmittingParentLeft(flight);
                 await LoadSceneBase(
                     sceneIdentify,
                     cancelableCt,
                     isLoadChildren: true,
                     newlyCreatedScenes,
-                    linkedCts);
+                    linkedCts,
+                    flight);
+
+                ThrowIfClosed();
+                var targetPair = flight.Selected
+                    ?? throw new InvalidOperationException($"AddScene could not select an instance: {sceneIdentify}");
 
                 // 共有 context はターゲットシーンだけに入れる。
                 // 親シーンへ流すと既存状態を不用意に汚すため、明示的に対象を絞る。
-                if (context != null && _currentScenes.TryGetValue(sceneIdentify, out var target))
+                if (context != null && IsCurrent(targetPair))
                 {
-                    target.SceneBase.SetContext(context);
+                    targetPair.SceneBase.SetContext(context);
                 }
 
                 progress?.Report(new SceneLoadProgress(
@@ -224,11 +355,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 // ここを越えたら Unity Scene ロードに入り、外部キャンセルは受けない。
                 for (var index = 0; index < newlyCreatedScenes.Count; index++)
                 {
-                    var createdSceneId = newlyCreatedScenes[index];
-                    if (_currentScenes.TryGetValue(createdSceneId, out var created))
-                    {
-                        created.LoadCts = null;
-                    }
+                    newlyCreatedScenes[index].LoadCts = null;
                 }
 
                 linkedCts.Dispose();
@@ -240,15 +367,22 @@ namespace OneStarMaker.Runtime.SceneSystem
                 // 祖先の Unity Scene ロードも isLoadChildScene: true で子へ同じ再帰規則を適用する。
                 for (var index = 0; index < parentList.Count; index++)
                 {
+                    ThrowIfClosed();
                     var parentSceneId = parentList[index].Identity;
-                    var parentBase = _currentScenes[parentSceneId].SceneBase;
-                    await LoadUnityScene(parentSceneId, parentBase, CancellationToken.None, isLoadChildScene: true, priority);
+                    if (!_currentScenes.TryGetValue(parentSceneId, out var parentPair))
+                    {
+                        throw new InvalidOperationException($"Parent scene is no longer managed: {parentSceneId}");
+                    }
+
+                    await LoadUnityScene(parentPair, CancellationToken.None, isLoadChildScene: true, priority);
                 }
 
-                await LoadUnityScene(sceneIdentify, _currentScenes[sceneIdentify].SceneBase, CancellationToken.None, isLoadChildScene: true, priority);
+                ThrowIfClosed();
+                await LoadUnityScene(targetPair, CancellationToken.None, isLoadChildScene: true, priority);
 
                 if (afterOnLoadedTask != null)
                 {
+                    ThrowIfClosed();
                     await afterOnLoadedTask();
                 }
 
@@ -261,35 +395,39 @@ namespace OneStarMaker.Runtime.SceneSystem
                     showedLoading = false;
                 }
 
-                // Stable 到達後に保留アンロードがあれば即実行する。
-                if (_pendingUnloads.Remove(sceneIdentify))
+                ThrowIfClosed();
+
+                // Stable 到達後に保留アンロード（親の回収予約を含む）があれば即実行する。
+                // 名前ではなくこの Add が作用した組の保留だけを消費する。
+                if (IsCurrent(targetPair) && targetPair.PendingUnload)
                 {
-                    await RemoveScene(sceneIdentify);
+                    targetPair.PendingUnload = false;
+                    targetPair.ParentReclaim = false;
+                    await RemoveScene(targetPair);
                 }
 
                 // Stable 到達後に transition plan があれば、ここで一度だけ解釈する。
-                if (_currentScenes.TryGetValue(sceneIdentify, out var stableScene))
+                // 計画を作る前後で元の組を照合し、交代した個体の計画を実行しない。
+                ThrowIfClosed();
+                if (IsCurrent(targetPair) && !IsLeaving(targetPair))
                 {
-                    var plan = stableScene.SceneBase.CreateTransitionPlan();
-                    if (plan != null)
+                    var plan = targetPair.SceneBase.CreateTransitionPlan();
+                    ThrowIfClosed();
+                    if (plan != null && IsCurrent(targetPair))
                     {
-                        await ExecuteTransitionPlan(sceneIdentify, plan);
+                        await ExecuteTransitionPlan(targetPair, plan);
                     }
                 }
 
                 success = true;
                 stage = SceneLoadOutcome.Completed;
             }
-            catch (OperationCanceledException)
+            catch (OperationCanceledException) when (!_closed)
             {
                 stage = SceneLoadOutcome.Canceled;
                 for (var index = 0; index < newlyCreatedScenes.Count; index++)
                 {
-                    var createdSceneId = newlyCreatedScenes[index];
-                    if (_currentScenes.TryGetValue(createdSceneId, out var created))
-                    {
-                        created.LoadCts = null;
-                    }
+                    newlyCreatedScenes[index].LoadCts = null;
                 }
 
                 linkedCts?.Dispose();
@@ -299,25 +437,45 @@ namespace OneStarMaker.Runtime.SceneSystem
                 // 子から親へ戻すため reverse order にしている。
                 for (var index = newlyCreatedScenes.Count - 1; index >= 0; index--)
                 {
-                    var createdSceneId = newlyCreatedScenes[index];
-                    if (_currentScenes.TryGetValue(createdSceneId, out var created)
-                        && !created.SceneBase.Lifecycle.IsActive)
+                    var created = newlyCreatedScenes[index];
+                    // 掃除の await の間に解体されると辞書は空になる。照合より先に閉鎖を確かめ、正常復帰へ落とさない。
+                    if (IsCurrentOrThrowIfClosed(created) && !created.SceneBase.Lifecycle.IsActive)
                     {
-                        await CleanupCanceledScene(createdSceneId);
+                        await CleanupCanceledScene(created);
+                    }
+                }
+
+                // Stable に達した後に取消（OperationCanceledException）で終わった組は上の掃除の対象外になる。
+                // そのうち親が回収を予約した組だけは、ここで同じ組に限って撤去する（予約を消費する Add の継続は他に無い）。
+                // 予約の無い Stable 個体は従来どおり残す。
+                for (var index = newlyCreatedScenes.Count - 1; index >= 0; index--)
+                {
+                    var created = newlyCreatedScenes[index];
+                    if (IsCurrentOrThrowIfClosed(created)
+                        && created.ParentReclaim
+                        && created.SceneBase.Lifecycle.State == SceneState.Stable)
+                    {
+                        created.ParentReclaim = false;
+                        created.PendingUnload = false;
+                        await RemoveSceneOrResume(created);
                     }
                 }
 
                 for (var index = 0; index < newlyCreatedScenes.Count; index++)
                 {
-                    _pendingUnloads.Remove(newlyCreatedScenes[index]);
+                    newlyCreatedScenes[index].PendingUnload = false;
                 }
 
-                if (ct.IsCancellationRequested)
+                ThrowIfClosed();
+
+                // 呼び手の取消と、受理時の親が去ったことによる取消は呼び手へ伝える。
+                // Unload が窓内で取り消したロードは、従来どおり Add を正常復帰させる。
+                if (ct.IsCancellationRequested || flight.ParentLeft)
                 {
                     throw;
                 }
             }
-            catch (Exception)
+            catch (Exception) when (!_closed)
             {
                 await RecoverFailedLoadAsync(newlyCreatedScenes);
                 throw;
@@ -334,8 +492,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     for (var index = 0; index < newlyCreatedScenes.Count; index++)
                     {
-                        if (_currentScenes.TryGetValue(newlyCreatedScenes[index], out var created)
-                            && ReferenceEquals(created.LoadCts, linkedCts))
+                        var created = newlyCreatedScenes[index];
+                        if (ReferenceEquals(created.LoadCts, linkedCts))
                         {
                             created.LoadCts = null;
                         }
@@ -370,27 +528,37 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>
         /// SceneBase のインスタンスを生成し、PreLoad を実行する。
         /// キャンセル時のクリーンアップは AddScene のトップレベル catch で一括処理する。
+        /// flight はこの Add の対象の名前でだけ渡し、作用した組を記録する（祖先や他の子を対象にしない）。
         /// </summary>
         private async UniTask LoadSceneBase(
             string sceneIdentify,
             CancellationToken ct,
             bool isLoadChildren,
-            List<string> newlyCreatedScenes,
-            CancellationTokenSource? loadCts)
+            List<ScenePair> newlyCreatedScenes,
+            CancellationTokenSource? loadCts,
+            AddFlight? flight)
         {
-            if (_inFlightSceneBaseLoads.TryGetValue(sceneIdentify, out var inFlight))
+            // 合流は、作業中の組が今も現役で撤去に進んでいない時だけ。PreLoad 合流では先発が選んだ組を共有する。
+            if (_inFlightSceneBaseLoads.TryGetValue(sceneIdentify, out var inFlight)
+                && (inFlight.Owner == null || IsCurrentInstance(sceneIdentify, inFlight.Owner)))
             {
-                await inFlight.Task;
+                if (flight != null && _currentScenes.TryGetValue(sceneIdentify, out var joinedPair))
+                {
+                    flight.Select(joinedPair);
+                }
+
+                await inFlight.Completion.Task;
                 return;
             }
 
             if (_currentScenes.TryGetValue(sceneIdentify, out var existing)
                 && !existing.SceneBase.Lifecycle.IsNone)
             {
+                flight?.Select(existing);
                 return;
             }
 
-            var completion = new UniTaskCompletionSource();
+            var completion = new LoadFlight(existing?.SceneBase);
             _inFlightSceneBaseLoads[sceneIdentify] = completion;
 
             try
@@ -400,39 +568,70 @@ namespace OneStarMaker.Runtime.SceneSystem
                     ct,
                     isLoadChildren,
                     newlyCreatedScenes,
-                    loadCts);
-                completion.TrySetResult();
+                    loadCts,
+                    flight,
+                    completion);
+                completion.Completion.TrySetResult();
             }
             catch (Exception ex)
             {
-                completion.TrySetException(ex);
-                ObserveInFlightException(completion.Task);
+                completion.Completion.TrySetException(ex);
+                ObserveInFlightException(completion.Completion.Task);
                 throw;
             }
             finally
             {
-                _inFlightSceneBaseLoads.Remove(sceneIdentify);
+                if (_inFlightSceneBaseLoads.TryGetValue(sceneIdentify, out var current) && ReferenceEquals(current, completion))
+                {
+                    _inFlightSceneBaseLoads.Remove(sceneIdentify);
+                }
             }
         }
+
+        private bool IsCurrentInstance(string sceneIdentify, SceneBase instance)
+            => _currentScenes.TryGetValue(sceneIdentify, out var pair)
+               && ReferenceEquals(pair.SceneBase, instance)
+               && !IsLeaving(pair);
 
         private async UniTask LoadSceneBaseCore(
             string sceneIdentify,
             CancellationToken ct,
             bool isLoadChildren,
-            List<string> newlyCreatedScenes,
-            CancellationTokenSource? loadCts)
+            List<ScenePair> newlyCreatedScenes,
+            CancellationTokenSource? loadCts,
+            AddFlight? flight,
+            LoadFlight loadFlight)
         {
             if (!_currentScenes.ContainsKey(sceneIdentify))
             {
                 var sceneResource = _sceneResourceMap.GetSceneResource(sceneIdentify)
                     ?? throw new InvalidOperationException($"SceneResource not found: {sceneIdentify}");
 
+                ThrowIfClosed();
+                if (flight != null)
+                {
+                    ThrowIfAdmittingParentLeft(flight);
+                }
+
                 var newInstance = _sceneFactory.CreateSceneClass(sceneResource, this, this)
                     ?? throw new InvalidOperationException($"SceneFactory returned null for: {sceneIdentify}");
 
+                // Factory の中で閉鎖や親の撤去が同期で始まりうる。未登録のまま返る個体は、ここで一度だけ破棄して登録しない。
+                if (_closed || (flight != null && IsAdmittingParentGone(flight)) || _currentScenes.ContainsKey(sceneIdentify))
+                {
+                    newInstance.Dispose();
+                    ThrowIfClosed();
+                    if (flight != null)
+                    {
+                        ThrowIfAdmittingParentLeft(flight);
+                    }
+
+                    throw new InvalidOperationException($"Scene was registered while its factory was running: {sceneIdentify}");
+                }
+
                 newInstance.Lifecycle.PhaseObserver = new SceneTelemetry(sceneIdentify);
 
-                var pair = new ScenePair(newInstance)
+                var pair = new ScenePair(sceneIdentify, newInstance)
                 {
                     LoadCts = loadCts
                 };
@@ -444,19 +643,26 @@ namespace OneStarMaker.Runtime.SceneSystem
                 if (_contentLoader != null && _contentLoader.DeclaresAlreadyLoadedScene(sceneIdentify))
                     pair.BackendSceneLoaded = true;
 #endif
+                // 登録はユーザーコードやイベントより前。ここで組を記録すると、以後の通知から再入した要求もこの組を相手にできる。
                 _currentScenes.Add(sceneIdentify, pair);
-                newlyCreatedScenes.Add(sceneIdentify);
+                loadFlight.Owner = newInstance;
+                flight?.Select(pair);
+                newlyCreatedScenes.Add(pair);
                 // OnPreLoadedImpl 以降で Assets.LoadAsync(ref, sceneId) と付随 asset の読み口が使えるよう注入。
                 // 読み口は起動時の mode と Variant、自分と祖先の付随 asset の宣言だけ（Map 全体は渡さない）。
                 newInstance.BindAssets(_assetManagement,
                     SceneContentBinding.FromResource(sceneResource, _useContentDirectory, _sceneVariant));
+                newInstance.BindDirectorClosed(_closedToken);
 
                 _sceneEventSubject.OnNext(new SceneEvent(
                     SceneEventType.StateChanged, sceneIdentify, SceneState.PreLoading));
+                ThrowIfClosed();
                 await newInstance.ExecutePreLoad(ct);
+                ThrowIfClosed();
                 _sceneEventSubject.OnNext(new SceneEvent(
                     SceneEventType.StateChanged, sceneIdentify, SceneState.PreLoaded,
                     newInstance.Lifecycle.LastPhaseElapsedMs));
+                ThrowIfClosed();
 
                 if (isLoadChildren)
                 {
@@ -472,7 +678,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                                 ct,
                                 isLoadChildren,
                                 newlyCreatedScenes,
-                                loadCts);
+                                loadCts,
+                                flight: null);
                         }
                     }
                     await AwaitAllSettled(tasks, taskCount);
@@ -480,12 +687,20 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
             else
             {
-                var sceneBase = _currentScenes[sceneIdentify].SceneBase;
-                if (sceneBase.Lifecycle.IsNone)
+                var pair = _currentScenes[sceneIdentify];
+                flight?.Select(pair);
+                loadFlight.Owner = pair.SceneBase;
+                if (pair.SceneBase.Lifecycle.IsNone)
                 {
-                    await sceneBase.ExecutePreLoad(ct);
+                    await pair.SceneBase.ExecutePreLoad(ct);
                 }
             }
+        }
+
+        private bool IsAdmittingParentGone(AddFlight flight)
+        {
+            var parent = flight.AdmittedParent;
+            return parent != null && (!IsCurrent(parent) || IsLeaving(parent));
         }
 
         /// <summary>
@@ -493,51 +708,59 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// ポイント・オブ・ノーリターン通過後に呼ばれるため、キャンセルは発生しない。
         /// </summary>
         private async UniTask LoadUnityScene(
-            string sceneIdentify,
-            SceneBase sceneBase,
+            ScenePair pair,
             CancellationToken ct,
             bool isLoadChildScene,
             int priority = 100)
         {
+            var sceneIdentify = pair.Identity;
+            var sceneBase = pair.SceneBase;
+
             // 既に Stable に到達済みの親シーンはスキップ
             if (sceneBase.Lifecycle.IsActive)
             {
                 return;
             }
 
-            if (_inFlightUnitySceneLoads.TryGetValue(sceneIdentify, out var inFlight))
+            // 合流は同じ個体のロードにだけ。別の個体のロードを待つと、交代後の個体の完了を自分の完了と取り違える。
+            if (_inFlightUnitySceneLoads.TryGetValue(sceneIdentify, out var inFlight)
+                && ReferenceEquals(inFlight.Owner, sceneBase))
             {
-                await inFlight.Task;
+                await inFlight.Completion.Task;
                 return;
             }
 
-            var completion = new UniTaskCompletionSource();
+            var completion = new LoadFlight(sceneBase);
             _inFlightUnitySceneLoads[sceneIdentify] = completion;
 
             try
             {
-                await LoadUnitySceneCore(sceneIdentify, sceneBase, ct, isLoadChildScene, priority);
-                completion.TrySetResult();
+                await LoadUnitySceneCore(pair, ct, isLoadChildScene, priority);
+                completion.Completion.TrySetResult();
             }
             catch (Exception ex)
             {
-                completion.TrySetException(ex);
-                ObserveInFlightException(completion.Task);
+                completion.Completion.TrySetException(ex);
+                ObserveInFlightException(completion.Completion.Task);
                 throw;
             }
             finally
             {
-                _inFlightUnitySceneLoads.Remove(sceneIdentify);
+                if (_inFlightUnitySceneLoads.TryGetValue(sceneIdentify, out var current) && ReferenceEquals(current, completion))
+                {
+                    _inFlightUnitySceneLoads.Remove(sceneIdentify);
+                }
             }
         }
 
         private async UniTask LoadUnitySceneCore(
-            string sceneIdentify,
-            SceneBase sceneBase,
+            ScenePair pair,
             CancellationToken ct,
             bool isLoadChildScene,
             int priority)
         {
+            var sceneIdentify = pair.Identity;
+            var sceneBase = pair.SceneBase;
             if (sceneBase.Lifecycle.IsActive)
             {
                 return;
@@ -547,8 +770,9 @@ namespace OneStarMaker.Runtime.SceneSystem
             TransitionSceneState(sceneIdentify, sceneBase, SceneState.Loading);
 
             var (backendSceneLoaded, rootObjects) = await PerformUnitySceneLoad(sceneIdentify, sceneBase.SceneResource, priority);
+            ThrowIfClosed();
             // Phase 2/3 で AssetManagement 経由の Unload/Release が必要かどうかを記録
-            _currentScenes[sceneIdentify].BackendSceneLoaded = backendSceneLoaded;
+            pair.BackendSceneLoaded = backendSceneLoaded;
 
             // Loading → Loaded → WaitLoadChildScene
             TransitionSceneState(sceneIdentify, sceneBase, SceneState.Loaded);
@@ -568,27 +792,31 @@ namespace OneStarMaker.Runtime.SceneSystem
                         continue;
                     }
 
-                    var childBase = _currentScenes[child.Identity].SceneBase;
+                    var childPair = _currentScenes[child.Identity];
 
                     if (child.LoadType == LoadType.NecessaryAlways)
                     {
                         necessaryTasks[taskCount++] =
-                            LoadUnityScene(child.Identity, childBase, ct, isLoadChildScene);
+                            LoadUnityScene(childPair, ct, isLoadChildScene);
                     }
                     else // IncrementalAlways
                     {
-                        IncrementalLoadAsync(child.Identity, childBase, ct, isLoadChildScene).Forget();
+                        IncrementalLoadAsync(childPair, ct, isLoadChildScene).Forget();
                     }
                 }
 
                 await AwaitAllSettled(necessaryTasks, taskCount);
+                ThrowIfClosed();
             }
 
             // RootObjects を取得して SceneBase を初期化
             sceneBase.Initialize(rootObjects);
+            // OnInitialize（利用者コード）の中で同期に解体された時は、次のフックを呼ばない。
+            ThrowIfClosed();
 
             // ロード後処理（OnLoadedImpl を呼ぶ。状態遷移はここでは行わない）
             await sceneBase.ExecuteLoaded(ct);
+            ThrowIfClosed();
 
             // WaitLoadChildScene → Initializing: UIView の ViewIn
             TransitionSceneState(sceneIdentify, sceneBase, SceneState.Initializing);
@@ -597,11 +825,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                 await _uiCommon.AddUIView(sceneIdentify, sceneBase.UIView, ct);
             }
 
+            ThrowIfClosed();
+
             // Initializing 中に UnloadScene が PreUnloading へ進めた場合、
             // ここで Stable へ進むと不正遷移になる。個体が辞書から消えていれば Unload が勝った。
-            if (!_currentScenes.TryGetValue(sceneIdentify, out var activePair)
-                || !ReferenceEquals(activePair.SceneBase, sceneBase)
-                || sceneBase.Lifecycle.IsUnloadStarted)
+            if (!IsCurrent(pair) || sceneBase.Lifecycle.IsUnloadStarted)
             {
                 return;
             }
@@ -612,6 +840,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 SceneEventType.Added, sceneIdentify, SceneState.Stable,
                 sceneBase.Lifecycle.LastPhaseElapsedMs));
 
+            ThrowIfClosed();
             await sceneBase.ExecuteStabled();
         }
 
@@ -619,23 +848,26 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// IncrementalAlways シーンの非同期ロード。例外を握りつぶしてログに出力する。
         /// </summary>
         private async UniTaskVoid IncrementalLoadAsync(
-            string childIdentify,
-            SceneBase childBase,
+            ScenePair childPair,
             CancellationToken ct,
             bool isLoadChildScene)
         {
             try
             {
-                await LoadUnityScene(childIdentify, childBase, ct, isLoadChildScene);
+                await LoadUnityScene(childPair, ct, isLoadChildScene);
             }
             catch (OperationCanceledException)
             {
                 // キャンセルは無視（親のキャンセル処理で一括クリーンアップされる）
             }
+            catch (ObjectDisposedException) when (_closed)
+            {
+                // Director の解体。後始末は解体が持つ。
+            }
             catch (Exception ex)
             {
-                Debug.LogError($"[SceneDirector] Incremental load failed: {childIdentify}: {ex}");
-                await RecoverFailedLoadAsync(new List<string> { childIdentify });
+                Debug.LogError($"[SceneDirector] Incremental load failed: {childPair.Identity}: {ex}");
+                await RecoverFailedLoadAsync(new List<ScenePair> { childPair });
             }
         }
 
