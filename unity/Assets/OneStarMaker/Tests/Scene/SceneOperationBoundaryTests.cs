@@ -249,6 +249,32 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
+        /// 凍結した必須表の外の追加テスト（外部再レビュー P1）。AfterUnload のフックを止めて Director を解体し、解放しても、
+        /// 辞書が空になったのを「既に無い」と読んで先発の要求を正常に戻さない。要求は閉鎖の例外、個体は DirectorClosed、保持は 0。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator DisposeDuringAfterUnload_FailsLeader()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("Solo", null, LoadType.OnDemand));
+            var add = Ops.BeginAdd("Solo");
+            await add.Request;
+            var lifetime = await add.Target;
+            var instance = Factory.GetCreated("Solo");
+            var afterUnloadGate = new UniTaskCompletionSource();
+            instance.AfterUnLoadAction = () => afterUnloadGate.Task;
+            var unload = Ops.BeginUnload("Solo");
+            await WaitAsync("after-unload hook", () => instance.AfterUnLoadCalled);
+            Director.Dispose();
+            afterUnloadGate.TrySetResult();
+            Assert.That(await CaptureAsync(unload.Request), Is.InstanceOf<ObjectDisposedException>(), "leader request fails with closure");
+            Assert.That(await unload.Target, Is.SameAs(lifetime), "leader selected the added instance");
+            Assert.That(await lifetime!.Ended, Is.EqualTo(SceneLifetimeEnd.DirectorClosed), "ended by closure");
+            Assert.That(CountEvents("Removed:Solo"), Is.EqualTo(0), "no Removed after closure");
+            await HoldAsync("settled", () => Director.InFlightOperationCount == 0 && Director.UnloadClaimCount == 0);
+        });
+
+        /// <summary>
         /// PreLoad / PreUnload のフックを止めて Director を解体し、解放してもフックの後の状態遷移・辞書への書込は起きず、要求は閉鎖の例外で終わる。
         /// PreLoading 通知内で同期的に解体しても同じ。Closed の購読者の一つが投げても、記録して他の購読者へ知らせ、Dispose は正常に戻り、
         /// 直後の解放処理へ進める。

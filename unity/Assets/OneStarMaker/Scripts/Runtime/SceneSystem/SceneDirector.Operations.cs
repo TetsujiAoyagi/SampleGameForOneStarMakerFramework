@@ -104,6 +104,16 @@ namespace OneStarMaker.Runtime.SceneSystem
             => _currentScenes.TryGetValue(pair.Identity, out var current) && ReferenceEquals(current, pair);
 
         /// <summary>
+        /// await の後の再開点での照合。解体は辞書を空にするので、先に閉鎖を確かめる。
+        /// 照合の後に閉鎖を見ると、解体された個体を「既に無い」と読んで要求を正常に戻してしまう。
+        /// </summary>
+        private bool IsCurrentOrThrowIfClosed(ScenePair pair)
+        {
+            ThrowIfClosed();
+            return IsCurrent(pair);
+        }
+
+        /// <summary>
         /// 撤去や取消へ進んだ組か。実状態は通知（PreUnloading・ViewOut）より後に変わるので、撤去の所有記録も見る。
         /// </summary>
         private static bool IsLeaving(ScenePair pair)

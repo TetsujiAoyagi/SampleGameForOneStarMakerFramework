@@ -44,7 +44,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     }
                     catch (Exception ex)
                     {
-                        Debug.LogException(ex);
+                        LogUnlessClosed(ex);
                     }
                 }
 
@@ -56,7 +56,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 for (var i = 0; i < stillLoading.Count; i++)
                 {
                     var pair = stillLoading[i];
-                    if (!IsCurrent(pair))
+                    if (!IsCurrentOrThrowIfClosed(pair))
                     {
                         continue;
                     }
@@ -67,7 +67,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     }
                     catch (Exception ex)
                     {
-                        Debug.LogException(ex);
+                        LogUnlessClosed(ex);
                     }
                 }
 
@@ -75,7 +75,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 for (var i = 0; i < reclaimedStable.Count; i++)
                 {
                     var pair = reclaimedStable[i];
-                    if (!IsCurrent(pair))
+                    if (!IsCurrentOrThrowIfClosed(pair))
                     {
                         continue;
                     }
@@ -87,7 +87,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
             catch (Exception cleanupEx)
             {
-                Debug.LogException(cleanupEx);
+                LogUnlessClosed(cleanupEx);
             }
             finally
             {
@@ -121,7 +121,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 await ObserveCompletedTask(pair.Claim.Completion.Task);
             }
 
-            if (!IsCurrent(pair))
+            if (!IsCurrentOrThrowIfClosed(pair))
             {
                 return;
             }
@@ -236,7 +236,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private async UniTask ResumeUnloadFromCurrentState(ScenePair pair)
         {
-            if (!IsCurrent(pair))
+            if (!IsCurrentOrThrowIfClosed(pair))
             {
                 return;
             }
@@ -255,7 +255,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     break;
                 case SceneState.Unloading:
                     await PerformUnitySceneUnload(pair.Identity, pair.BackendSceneLoaded);
-                    if (IsCurrent(pair) && pair.SceneBase.Lifecycle.State == SceneState.Unloading)
+                    if (IsCurrentOrThrowIfClosed(pair) && pair.SceneBase.Lifecycle.State == SceneState.Unloading)
                     {
                         TransitionSceneState(pair.Identity, pair.SceneBase, SceneState.Unloaded);
                     }
@@ -280,24 +280,43 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
             catch (Exception ex)
             {
-                Debug.LogException(ex);
+                LogUnlessClosed(ex);
             }
 
             try
             {
-                if (IsCurrent(pair) && pair.SceneBase.Lifecycle.IsUnloadStarted)
+                if (IsCurrentOrThrowIfClosed(pair) && pair.SceneBase.Lifecycle.IsUnloadStarted)
                 {
                     await ResumeUnloadFromCurrentState(pair);
                 }
             }
             catch (Exception resumeEx)
             {
-                Debug.LogException(resumeEx);
+                LogUnlessClosed(resumeEx);
             }
+        }
+
+        /// <summary>
+        /// 回収の二次例外を記録する。解体による中断（閉鎖の例外）は回収の失敗ではないので記録しない。
+        /// 元の Add の例外は呼び手がそのまま受け取る。
+        /// </summary>
+        private void LogUnlessClosed(Exception ex)
+        {
+            if (_closed && ex is ObjectDisposedException)
+            {
+                return;
+            }
+
+            Debug.LogException(ex);
         }
 
         private void LogLeftoverCreatedScenes(List<ScenePair> newlyCreatedScenes)
         {
+            if (_closed)
+            {
+                return;
+            }
+
             for (var i = 0; i < newlyCreatedScenes.Count; i++)
             {
                 var pair = newlyCreatedScenes[i];

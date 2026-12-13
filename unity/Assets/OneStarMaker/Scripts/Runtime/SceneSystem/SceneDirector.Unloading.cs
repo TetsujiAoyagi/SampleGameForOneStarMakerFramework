@@ -348,7 +348,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private async UniTask PhasePreUnload(ScenePair pair)
         {
-            if (!IsCurrent(pair))
+            if (!IsCurrentOrThrowIfClosed(pair))
             {
                 return;
             }
@@ -382,7 +382,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private async UniTask PhaseUnityUnload(ScenePair pair)
         {
-            if (!IsCurrent(pair))
+            if (!IsCurrentOrThrowIfClosed(pair))
             {
                 return;
             }
@@ -399,12 +399,11 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private async UniTask PhaseAfterUnloadAndDispose(ScenePair pair)
         {
-            if (!IsCurrent(pair))
+            if (!IsCurrentOrThrowIfClosed(pair))
             {
                 return;
             }
 
-            ThrowIfClosed();
             await pair.SceneBase.ExecuteAfterUnLoad();
             DisposeUnloadedScene(pair);
         }
@@ -417,12 +416,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private void DisposeUnloadedScene(ScenePair pair)
         {
-            if (!IsCurrent(pair))
+            // AfterUnload のフックを待つ間に解体されると辞書は空になる。照合より先に閉鎖を確かめ、先発を閉鎖の例外で終える。
+            if (!IsCurrentOrThrowIfClosed(pair))
             {
                 return;
             }
 
-            ThrowIfClosed();
             var sceneIdentify = pair.Identity;
 
             // Phase 3: Scene 所有の PreLoad アセット等を解放（Scene 本体は Phase 2 済み）
@@ -501,7 +500,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private async UniTask CleanupCanceledScene(ScenePair pair)
         {
-            if (!IsCurrent(pair))
+            if (!IsCurrentOrThrowIfClosed(pair))
             {
                 return;
             }
@@ -558,8 +557,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 await CleanupCanceledScene(inactiveChildren[i]);
             }
 
-            ThrowIfClosed();
-            if (!IsCurrent(pair))
+            if (!IsCurrentOrThrowIfClosed(pair))
             {
                 return;
             }
@@ -576,8 +574,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             // PreLoad で確保したリソースを解放する（LoadCanceled → AfterUnloading）
             await pair.SceneBase.ExecuteAfterUnLoad();
-            ThrowIfClosed();
-            if (!IsCurrent(pair))
+            if (!IsCurrentOrThrowIfClosed(pair))
             {
                 return;
             }

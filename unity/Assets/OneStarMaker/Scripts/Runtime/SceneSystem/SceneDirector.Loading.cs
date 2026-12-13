@@ -438,7 +438,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 for (var index = newlyCreatedScenes.Count - 1; index >= 0; index--)
                 {
                     var created = newlyCreatedScenes[index];
-                    if (IsCurrent(created) && !created.SceneBase.Lifecycle.IsActive)
+                    // 掃除の await の間に解体されると辞書は空になる。照合より先に閉鎖を確かめ、正常復帰へ落とさない。
+                    if (IsCurrentOrThrowIfClosed(created) && !created.SceneBase.Lifecycle.IsActive)
                     {
                         await CleanupCanceledScene(created);
                     }
@@ -450,7 +451,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 for (var index = newlyCreatedScenes.Count - 1; index >= 0; index--)
                 {
                     var created = newlyCreatedScenes[index];
-                    if (IsCurrent(created)
+                    if (IsCurrentOrThrowIfClosed(created)
                         && created.ParentReclaim
                         && created.SceneBase.Lifecycle.State == SceneState.Stable)
                     {
@@ -464,6 +465,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     newlyCreatedScenes[index].PendingUnload = false;
                 }
+
+                ThrowIfClosed();
 
                 // 呼び手の取消と、受理時の親が去ったことによる取消は呼び手へ伝える。
                 // Unload が窓内で取り消したロードは、従来どおり Add を正常復帰させる。
