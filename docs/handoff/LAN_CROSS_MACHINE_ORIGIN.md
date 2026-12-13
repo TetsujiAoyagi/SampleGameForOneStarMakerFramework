@@ -1,0 +1,339 @@
+# 別の PC からの LAN の取得（S4-3b-2、Phase A）
+
+program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §8 の S4-3b-2 の行のスライス HANDOFF。
+
+## 0. メタデータ
+
+- type: `slice`
+- status: `A`（A3 の統合案、revision 1。外部計画レビューの前）
+- branch: `claude/s4-3b-2-lan-fetch`
+- implementation base commit: `6471f103`（develop。A1 を始めた時点）
+- implementation head commit: `未固定`
+- A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: `未凍結`
+- risk: `normal`（理由は §2.4 の D-6）
+- owner: TetsujiAoyagi
+- created: 2026-12-13
+- expires: 2027-01-31
+- harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「取得元と取得」「まだ保証しないこと」、[18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md)「宣言からの Play 経路」、[35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)（単位の revision の入口）、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)、[Harness README](../../tools/Harness/README.md)「実機の検証の scenario」、repo の README「試す」7、program §8 の行と §9.1
+- Phase A snapshot の取得案内・状態（必要な場合）: 不要（Git 外の補助 file を A2 に渡さない）
+- Phase B result snapshot の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: 未生成（`risk: normal` で証拠の監査を省く予定。§5）
+- 引継ぎ票: 次は Phase A の外部計画レビュー（Draft PR）と owner の凍結判断。凍結の前に §5.4 の「凍結前の疎通」を検証用の PC の担当が行う。Phase B へは凍結版の commit の SHA を起動指示で渡す。必要な権限は §5.4。引き渡さないもの: なし（Phase A）。
+
+## 1. 目的と対象外
+
+- 目的: 別の PC で build・publish した content を、開発者が自分の PC の Editor で LAN の HTTP の取得元から取得して Play でき（手元の上書きを重ねる時と、単位に分けた revision を要求の時点で取る時を含む）、実の 2 台の間の network でも S4-3b の取得元の契約（検証の前に使わない、期限と取消で止まる、止めた後に接続を残さない）が成り立つことを示す。
+- 利用者: LAN の別の PC が publish した content を、手元の checkout の Editor で取得して遊ぶ開発者（取得する側）と、publish した PC で static な HTTP の server を立てる開発者（配る側）。
+- 対象外:
+  - Player が LAN から取ること（S4-5 と §10 の U10）。cloud の取得元、認証、取得の自動の再試行と途中からの再開（13 章「まだ保証しないこと」のまま）。
+  - 受け入れ版の literal、transport の protocol の版、CI の Player の改行（S4-3b-3）。
+  - 共有 folder（SMB）を取得元にすること（U11 の (ac)）。cache の lock の中の HTTP の待ちの実測（U11 の (bn)）。照会ごとの `HttpClient` と接続の再利用（G19 の調査記録）。
+  - 取得元が持つ revision の一覧、base の選び方の規則の変更（S4-3d の行で閉じた形のまま）。
+- 現況（develop `6471f103`）:
+  - LAN の取得元 `ContentOrigins.Http` と public の取得口 `HttpContentArtifactSource`、server の契約、期限（応答 30 秒・無通信 30 秒）は S4-3b で入った。SampleGame の host は `unity/UserSettings/OSMContentOrigin.json` の `lanBaseUrl` から取得元の列（手元 → LAN）を作り（`ContentOriginSettings.Origins`）、単位の revision の Play には `content:unitOriginHttp` を置く（`ContentDeliveryPlayBridge`）。単位の取得の段も LAN を列に足す（`ContentUnitAcquireStep`）。
+  - これまでの実機の確認は同じ PC の loopback の模擬の server（`tools/s43b-lan-server.ps1`）だけで、HTTP の key の Play と単位の HTTP の取得は offline の test だけである（program の「S4-4b-3 から移送した入力」）。
+  - 2026-12-13 の手動の通し（README「試す」7）: 開発用の PC（以下 X）で develop `6471f103` から `spring-full` を batch publish し（版 1 の head）、`artifacts/bs2b/transport` を root に `python -m http.server` で 8080 を配った。検証用の PC（以下 Y。Wifi、checkout の root は path 予算の内）の Editor は `lanBaseUrl` だけを取得元にして取得・digest の照合・install（256 file、約 7.2 MB）を行い、経路 Built で Play に入った（EnteredPlay、errors 0）。その後 owner が Y で、LAN から取得した revision を手で InGame まで遊び、変な所は無かったと確かめた（人間の観察で、記録は無く、受け入れ条件の証拠にしない。AC2 は record で取り直す）。確かめていないこと: 上書きを重ねた Play、期限・取消での接続の閉じ方、単位（版 2 の head）の HTTP からの取得と先読み、OSM が server を配るかの判断。X の batch の Unity は head を書いた後に既知の終了 stall で止まり、外から止めた。
+  - 実機の検証の基盤（§9.1、Harness の `Scenario*.psm1`）は 1 台の PC の中の checkout と process だけを扱い、別の PC の process を起こす操作は無い。
+- UC ごとの利用者の入力:
+
+| UC | 利用者が選ぶ・入れるもの | 機械が決めるもの | 誰がいつ決めるか | 目的からの正当化 |
+|---|---|---|---|---|
+| UC1 配る（X） | publish の操作（既存）。static な server を publish の root に立てる（server の程序と port は利用者が選ぶ） | head・revision・digest・単位の索引（publish が書く） | 配る側が実行時の操作で | どの機械のどの port で配るかは network の運用で、機械は知らない。OSM は server を配らない（D-1） |
+| UC2 取得元を指す（Y） | `OSMContentOrigin.json` の `lanBaseUrl`（既存） | 取得元の列の順（手元 → LAN）、照会と期限 | 取得する側が開発時の設定で、一度 | どの server から取るかは機械が知り得ない唯一の値 |
+| UC3 取得して Play する（Y） | 「Acquire content」か Play（既存） | revision と digest（head と信頼の規則）、形（whole / units。head の版）、起動の key、install・選択・記録 | 実行時の操作 / 自動導出 | 既存の操作のまま。このスライスは入力を足さない |
+| UC4 上書きを重ねる（Y） | 経路 Built + local edits の Play（既存） | 上書きの計画と照合 | 実行時の操作 / 自動導出 | 既存のまま |
+
+このスライスは利用者の入力を足さない。
+
+- 受けた移送の入力（program の各「移送した入力」の S4-3b-2 の項と §9.1。中身は元の箇所を正とし、ここは受け先だけを書く）:
+
+| 元 | 項目 | このスライスでの受け先 |
+|---|---|---|
+| S4-0 の A1 が振り分けた入力（S4-3 の項。S4-3a・S4-3b の A1 を経てこの行へ） | 別の PC で build した base と手元の上書きの組み合わせ（Editor） | E2、AC3・AC4 |
+| 同上 | 上書きに依存として入った同じ id の物の読み先（別の PC の base では中身が違いうる） | M2（答えは合否にしない） |
+| 同上 | §9 の G09（Local miss → LAN hit）・G13（不正 hash・途中切断）を実の LAN で | E1・AC1、I1・AC7 |
+| 同上 | §9 の G19（LAN cold の段ごとの計測） | M1 |
+| S4-2 から移送した入力（S4-3 の項。同上の経路でこの行へ） | 別の PC で build した base | E2、AC3（Player の側は S4-5） |
+| S4-3b から移送した入力 | 本文: 別の PC の base と上書き（Editor）・実の 2 台の LAN・OSM が server を配るか | E2、E1、D-1 と E4・AC6 |
+| 同上の S4-3b-2 の項 | DR-1 の (b) と C' の項目: 実の network で期限・取消の後に接続が client の側で閉じるか、止まり続ける server に繰り返し当たった時の蓄積 | I2、AC8〜AC11、M3 |
+| S4-3c から移送した入力の S4-3b-2 の項 | DR-1 の (a): 捨てた send・read の linked source を破棄しない時の資源の閉じ方 | E5・AC12（D-2: 測らずに形で閉じる） |
+| S4-4b-1 から移送した入力の S4-4b-2 の (7)（S4-4b-2 から移送した入力で受領先をこの行へ） | HTTP の取得元から単位を取る経路（要求の時点の追加を含む） | E3、AC5 |
+| S4-4b-3 から移送した入力の S4-3b-2 の項 | HTTP の取得元から単位と版 2 の head を取ること、`content:unitOriginHttp` で渡した Play の供給 | E3、AC5 |
+| S4-4b-4 から移送した入力の S4-3b-2 の項 | HTTP の取得元からの単位の記録の写し（`StoreUnitRecordsAsync`） | E3、AC5 |
+| S4-4b-6 から移送した入力の S4-3b-2 の項 | HTTP の取得元での先読みと実測 | E3、AC5、M1 |
+| §9.1 実機の検証の基盤 | 基盤の上に case を足し、利用者表の自分の行を A3 で確かめ直す | §5.3、§4 の (4)、D-3 |
+
+受けない物: S4-3b から移送した入力の「取得元ができた後の調査記録（G19）」（照会ごとの `HttpClient`）は行が無いまま（§2.5）。U11 の (bn) の HTTP の待ちは U11 のまま。
+
+## 2. 意思決定と受け入れ境界
+
+### 2.1 このスライスが答える問い
+
+別の PC で build・publish した content（版 1 の whole と版 2 の units）を、実の 2 台の間の LAN の HTTP の取得元だけから取って、手元の Editor の Play（上書きを重ねる時と、単位を要求の時点で取って季節に入る時を含む）に使えるか。そのとき期限・取消の後に、取る側の process に接続と資源を残さないか。
+
+### 2.2 進める最低条件
+
+#### 不変条件
+
+- **I1 検証の前の bytes を使わない（実の LAN）:** X の server が返した bytes が head の digest と食い違う時、Y はその revision を install せず、cache に半端な物を残さず、Play の base にしない。
+  - 崩しうる経路: HTTP の取得元の照会と取得口が、短い応答・途中の切断を EOF と読む経路（`Content-Length` の扱い。S4-3b で塞いだ）。実の network だけで起きる TCP の分割・遅延の下で、`ContentOriginGuard` が渡した bytes と installer が hash した bytes の対応が崩れる経路。単位の取得（`ContentUnitAcquisition`）が単位の file を HTTP から読む経路（loopback でも未測定）。
+  - 探索した境界: `ContentArtifactSource.cs`（`HttpContentArtifactSource`）、`HttpContentOrigin`、`ContentOriginGuard`、`ContentUnitAcquisition` の読みの呼び出し。installer の内部は S4-3a・S4-3b の範囲で変えていないので洗っていない。
+  - 未確認: Wifi の再接続の間の挙動。
+- **I2 期限・取消の後に接続を残さない:** Y の取得が期限か利用者の取消で終わった後、Y の Unity の process は X の server への TCP の接続を閉じる。止まり続ける server に繰り返し当たっても、接続の数は増え続けない。
+  - 崩しうる経路: head と `transport.json` の照会は、期限・失敗のその場で取得口を閉じる（`IndexedContentOrigin` の照会の後片付け）。content の file の取得口の応答の期限の経路は send の task を捨て、`HttpClient` の中断に頼る（`ContentArtifactSource.cs` の 117〜170 行）。Unity の Mono の HTTP の handler が捨てた send の下の接続を中断するかは未確認（program の「S4-3b から移送した入力」の S4-3b-2 の項、DR-1 の (b)）。読みの期限の経路は `_response.Dispose()` で解く（212〜254 行）。捨てた send・read の linked の `CancellationTokenSource` は破棄しない（120・212 行の注記。DR-1 の (a)）。照会ごとに `HttpClient` を作り、取得口の `Dispose` で閉じる（174 行）。接続が残るなら、`HttpClient.Dispose` が Unity の Mono で下の接続を閉じない場合を疑う。
+  - 探索した境界: 上の file と、取得口を閉じる `ContentOriginCallScope` の寿命の規則（13 章「stream と取得口の寿命」）。Mono の handler の内部は読めないので、実の network の観測で答える。
+  - 未確認: Wifi で接続が切れた後の client の側の socket の状態（I2 の case は有線の X と Wifi の Y の間の 1 経路だけ）。Runtime の単位の供給（起動の組と先読み）が止まる server に当たった後に Play を止める順（§2.5 へ送る）。止めた後の continuation の蓄積（handle と thread の数では見えない。§2.5 へ送る）。
+- **I3 上書きの照合を縮退しない（別の PC の base）:** 別の PC の base に重ねた上書きは、計画と登録の identity が一致した時だけ載り、上書きの root は手元の版、上書きに入らない root は base の版で出る。照合が失敗すれば base だけの Play に縮退せずに止まる。
+  - 崩しうる経路: 別の機械の base の記録と手元の計画の入力（`sourceFiles`・`sourceClosure`）の照合（`ContentOverlayStartup`、S4-3a の Built + local edits の経路）。base の bytes が別の機械の build で違う時に、手元の判定が同じ PC の前提（同じ `Library`）に頼る経路。
+  - 探索した境界: S4-3a の S8 の測定の経路（実測の事実「別の `Library` の base と手元の上書き（Editor）」）。照合の code は変えない。
+  - 未確認: 上書きに依存として入った同じ id の物の読み先（M2 で測る。答えは合否にしない）。
+
+#### 成立条件
+
+- **E1 whole:** Y の Editor が X の publish（版 1 の head）を LAN だけから取得・照合・install し、経路 Built の Play で Title から「スタート」で InGame の `Player ready` まで進む。
+- **E2 上書き:** E1 の base に Y の手元の上書きを重ねた Play（経路 Built + local edits）が、上書きの root を手元の版、上書きに入らない root を base の版で載せる。
+- **E3 units:** X が publish した単位に分けた revision（版 2 の head）を、Y の Play が `content:unitOriginHttp` の LAN の取得元から起動の組として取り、季節に入る前の先読みを LAN から済ませて季節に入る。単位の記録の写し（`StoreUnitRecordsAsync`）が LAN から取れている。
+- **E4 第三者の static な server:** E1 と E3 の取得は、OSM の外の static な server（`python -m http.server`）でも成り立つ（D-1 の根拠）。
+- **E5 linked source の破棄:** `HttpContentArtifactSource` は、期限か取消で捨てた send・read が後で終わった時に、終わり方（成功・取消・失敗）に依らず、その linked の `CancellationTokenSource` を破棄する（DR-1 の (a) を形で閉じる。§2.4 の D-2）。
+
+### 2.3 受け入れ条件
+
+検証する条件を各行の右に書く。実機の case の ID は §5.3 の検証経路の ID。
+
+| ID | 受け入れ条件 | 条件 | 証拠 |
+|---|---|---|---|
+| AC0 | 各 case の前に、Y の検証用の worktree の既定の手元の root（`artifacts/bs2b/transport`）が存在せず、`OSMContentOrigin.json` が `originRoot` を持たない（`L1` だけは例外。§5.3）ことを記録する。各 case の証拠に、driver が読んだ ready の内容の写しを残し、全 case で同じ内容である。X の publish の source の commit と Y の worktree の HEAD が同じ implementation head である（D-8）。X と Y の Unity の版と `core.autocrlf` を記録する（program の行の Q3 の前提） | 全 AC の前提 | driver の記録、X の publish の結果 file |
+| AC1 | E1 の case（`W1`）で、Y の取得の結果が `Acquired`、手元の取得元の試行が `NotFound`、LAN の取得元の試行が成功、install した revision と digest が X の publish の結果 file（X の証拠。ready の値ではない）の revision と `transport.json` の SHA-256 と同じ | E1 | Y の取得の結果・試行、Console の `[ContentAcquire]`、X の publish の結果 file |
+| AC2 | `W1` の Play の record の由来が `ContentDirectory`・受け入れ根拠が `VerifiedDigest`、InGame の `Player ready` の log が出る、record の Error と Exception が 0 | E1、I3 の前提 | Play の record、Editor log |
+| AC3 | E2 の case（`O1`）で、base は Y が LAN から取得した物（`O1` の base の取得の試行が LAN）で、上書きの計画の `overlayCheck=matched`、上書きの root の load の記録は上書きの identity・由来 `ContentOverlay`・受け入れ根拠 `RecordedBaseMatch`、上書きに入らない root（`HpGauge`）は X の revision と digest・`ContentDirectory`・`VerifiedDigest`、画面の token が固定 patch の版。S4-3a の S8 と同じ観測の形 | E2、I3 | Play の record、eval の観測 |
+| AC4 | 上書きの照合の失敗の判定の既存の test（`SampleGame.Tests.Editor.Build.PlayEntryOverlayRecordTests` の全件。計画した上書きの登録が無い・identity が違う・計画に無い登録を不一致にする）が `Passed`。実機の case を置かない理由: 照合は計画と登録の identity の比較で、base を作った機械に依らない。別の PC の base で検証が通った（`VerifiedDigest`）まま照合だけを失敗させる入力を、製品の口を通して作れない（記録の digest を変えると install 済みの検証で先に止まり、照合の経路に届かない） | I3（失敗経路） | 判定 C の限定 run |
+| AC5 | E3 の case（`U1m`。模擬の server）で、Y の Play の起動の key に `content:unitOriginHttp` が X の URL で入り（`content:unitOriginDirectory` は在っても存在しない directory を指す）、X の server の記録に、起動の組の単位の `transport.json` と content の file、単位の記録、先読みの単位の GET がある。先読みの log が完了を示し、季節に入る（S4-4b-6 の E2〜E4 と同じ観測の形）。単位の記録の写しの file が cache に在り、中身が X の単位の記録と同じ bytes | E3 | Play の record、先読みの log、cache の listing と SHA-256、X の server の requests.jsonl、X の publish の結果 file |
+| AC6 | `W1`・`U1`（`python -m http.server`）で AC1・AC2 と、AC5 のうち X の server の記録を除く条件が成り立ち、`W1m`（模擬の server）で AC1・AC2 が成り立つ | E4、E1、E3 | 同上 |
+| AC7 | 改ざんの case `T1`（whole。模擬の server が content の file の 1 byte を反転する）で、Y の取得の結果が `IntegrityFailure`、cache の `installed/` にその revision が無く `staging/` が空、続く Play は取得を始めて同じ失敗で止まり base にしない | I1（失敗経路） | Y の取得の結果、cache の listing、Play の試行の記録 |
+| AC7u | 改ざんの case `T1u`（units。起動の組の単位の content の file の 1 byte を反転する）で、単位の取得が失敗し、`installed/` にその単位が無く、Play が単位を欠いた組で起動しない。`T1p`（先読みの単位の 1 byte を反転する）で、その単位が install されず、先読みの log がその単位の失敗を示す | I1（失敗経路、単位） | 同上と、先読みの log |
+| AC8 | head（`.origin/<contentSet>/<target>.json`）の応答の head の前で止まる case（`F1`）で: (a) 陽性対照: 止まっている間に、Y の Unity の process が X の模擬の server の port へ持つ `Established` の接続が 1 つ以上観測される（観測されなければ観測不成立で NO-GO）。(b) 取得の状態は `NotFound`、LAN の試行の outcome は `Unavailable`、理由は `HTTP response headers timed out` を含み、X の記録の stall-start から 30〜40 秒で終わる。(c) 取得の結果の時刻を起点に、起点＋10 秒より前のある sample から後の全 sample で、その接続（`Established`・`CloseWait`・`FinWait*`）が 0。(d) X の server の記録に、止めた request の client の側の切断の event がある | I2 | Y の `Get-NetTCPConnection` の時系列（時刻つき。Unity の pid で絞った表と、持ち主を問わない表の両方）、X の server の requests.jsonl |
+| AC9 | content の file の 1 つの body の途中で止まる case（`F2`）で、取得の状態は `NotFound`、LAN の試行の outcome は `Unreachable`、理由は `HTTP response body idle timed out` を含み、AC8 の (a)(c)(d) が成り立つ | I2 | 同上 |
+| AC10 | `F2` と同じ止め方の取得を、Play Entry の窓の Cancel で止めた case（`F3`）で、結果が `Canceled`、AC8 の (a)(c)(d) が成り立つ | I2 | 同上 |
+| AC11 | `F1` を 10 回続けた case（`F4`）で、各回に AC8 の (a)(c)(d) が成り立つ。Y の Unity の process の handle と thread の数を各回の後に記録する（合否にしない。§2.4 の D-4） | I2 | 同上と、handle・thread の数の時系列 |
+| AC12 | E5 の offline test（§5 の表。send と read のそれぞれで、捨てた後に後で取消で終わる・失敗で終わる場合）が XML に在って `Passed`。誤った実装の patch P1〜P4（§5）で、それぞれの名指しの test が赤 | E5 | 判定 C の限定 run と patch の run |
+| AC13 | 既存の HTTP の取得口と取得元の test（`ContentHttpArtifactSourceTests`、`HttpContentOriginTests`）が全て `Passed` | I1・I2 の非退行 | 判定 C の限定 run |
+| AC14 | 模擬の server の offline test（`tools/s43b-lan-server.Tests.ps1`）が通り、追加した面の test を含む: 明示の address と固定の port の bind（既定は今のまま loopback と port 0）、URL の接頭辞から root と program への対応、止まっている間は server から閉じず client の切断（読みが 0 を返す・reset）の時だけ切断の event を書く、ready と stop の口は RunId が一致しない時 404 | §3 の test の道具の非退行 | offline test の出力 |
+| AC15 | Phase B の commit が変える file は §3 の責務マップの file と、program・HANDOFF・文書だけ。基盤を変えた場合は `tools/Harness/` の該当の file とその offline test を含めてよく、§6 に変えた理由を書く | 範囲 | `git diff --name-only` |
+
+**測定（答えの中身は合否にしない。記録したことを合否にする）:**
+
+| ID | 測る物 | 記録の置き場 |
+|---|---|---|
+| M1 | `W1` と `U1` の段ごとの所要（照会、転送、hash、install、登録、初回 Scene まで）を、同じ revision の手元の取得元（X の publish を Y の既定の root の外へ写した directory。`L1`）と比べる（§9 の G19 の LAN cold と local cold） | 判定 C の記録、harvest で実測の事実 |
+| M2 | 上書きに依存として入った同じ id の物の読み先: 上書きの root と上書きに入らない root の両方が参照する asset を固定 patch で変え、上書きに入らない root を load した時にどちらの版が出るか（§5.3 の `O3`）。対象の asset が `spring-full` に無ければ `対象なし` と理由を記録し、項目を U11 へ送る | 同上 |
+| M3 | `F4` の handle と thread の数の推移 | 同上 |
+| M4 | 単位の要求の時点の追加が LAN を通ったか: `U1m` では先読みが季節に入る前に済むので、要求の時点の追加の経路は通らない見込み。X の server の記録と単位の供給の log から、通ったか・通らなかったかを記録する（通らなければ、同じ相対 path の読みの経路であることを理由に書き、§2.5 へ送る） | 同上 |
+
+合格例・不合格例（AC8）: 止まっている間に `Established` が 1 本見え、期限の失敗の後 3 秒で 0 になり、X の記録に client の側の切断の event が出る → 合格。止まっている間に接続が 1 本も見えない → 観測不成立で NO-GO（address の形の違い・proxy などで絞りが外れている）。期限の失敗の後も接続が `Established` のまま残り、X の記録の close が server の stop の後にしか出ない → 不合格。接続が `TimeWait` で残る → 合格（client の側が閉じた後の状態。数えるのは `Established`・`CloseWait`・`FinWait*` で、`TimeWait` は数えない）。
+
+### 2.4 担当が決めた事（決定と理由）
+
+- **D-0 開始条件（owner の決定の記録）:** 行の開始条件「別の PC の用意」は、owner が 2026-11-28 に「当面用意できない」と決めていた。2026-12-13 に owner が検証用の PC（Y）を用意し、README「試す」7 の LAN の手動の通しが成功したので、開始条件は満たしたと owner が決めた。program の行と移送の 2 項の「開始条件は別の PC の用意のまま」を同じ commit で直す。
+- **D-1 OSM は LAN の HTTP の server を配らない（行が決める事）:** server の契約（13 章「HTTP の取得元」）は GET・404・redirect なし・`Content-Length`・`.` で始まる directory を返すことだけで、一般の static な server が満たす（2026-12-13 の `python -m http.server` の通しと、E4・AC6 で確かめる）。OSM が server を配ると、待ち受けの port・認証・firewall の運用という製品の外の責務を Framework が持つことになり、program §4.4 の責務の境界（BuildSystem は成果物を作り、配信は host か外の道具）に反する。E4 が成り立たなければ、この決定を Phase A の新しい revision で見直す（server の契約の側を一般の server に合わせるか、配るか）。owner が配ると決めれば、それは目的の変更として A を開き直す。
+- **D-2 DR-1 の (a) は測らずに形で閉じる:** linked source を破棄しないのは「捨てた task が後で token に触れうる」ためで、捨てた task の終わりに（終わり方に依らず）破棄すれば、その心配は無くなる（資源の寿命を task の寿命に結ぶのが理想の形）。捨てた task が終わらない間は今と同じく残るが、取得口の `Dispose`（`HttpClient.Dispose`）で中断されて終わる前提で、その成否は I2 の観測で見る。loopback で残るかを測ってから直す手順は、直す形が測る前から決まっているので踏まない。public の API と期限・取消の結果は変えない。test の観測の口は、既存の internal の constructor（`wait` を受ける test の口）に省略できる `Action? abandonedSettled` を足し、continuation の中で破棄の後に呼ぶ形にする（internal の追加だけ。A3 の採否 B1）。test は `wait` に渡された token を捕まえ、callback を待ってから、その token の `WaitHandle` が `ObjectDisposedException` を投げることで破棄を確かめる（Unity の Mono での挙動は Phase B が最初に確かめ、違えば同じ口で観測できる別の性質を §6 に書く）。
+- **D-3 2 台の間の調整は HTTP の口で行い、基盤に別の PC の process の操作を足さない:** X の模擬の server は 1 つの固定の port で、URL の接頭辞 `/<case>/` を「publish の root（whole か units）＋その case の fault の program」に対応させる（対応は X の driver が server の起動の前に置く。Y からは program を変えない）。Y は case ごとに `lanBaseUrl` を `http://<-ServeHost>:<port>/<case>/` に替えるだけで、X の記録は path で case に帰属する。Y の driver は ready の口（X の driver が StateDirectory に置いた file を、RunId が一致する時だけ返す）を待ち、最後の case で stop の口を叩く（明示の引数の時だけ）。X の case の body は模擬の server が stop で終わるのを待ってから戻り、`python -m http.server` は短い `TimeoutMs` と `-KillOnTimeout` で起こして case の終わりに基盤が止める（基盤の記録の forced は判定 C で失敗に読まない）。どちらも §9.1 の「補助の process を driver の 1 回の呼び出しの間だけ起動・終了する」のままで、driver は process を自分で止めない。別の PC へ process を起こす遠隔の操作（SSH・WinRM）は、この PC 群に経路が無く（2026-12-13、A1 の確認で SSH の接続先の登録は 0 件）、資格情報と firewall の運用を基盤に持ち込むので採らない。
+- **D-4 handle と thread の数は合否にしない:** Unity の Editor の process の handle と thread は取得と無関係に増減するので、閾値を置くと誤った NO-GO と誤った GO の両方を作る。接続の数（AC8〜AC11）で I2 を判定し、handle と thread は M3 として記録する。
+- **D-5 Wifi の切断・再接続は測らない:** Y は Wifi だが、問いは「実の 2 台の間で契約が成り立つか」で、無線の品質の評価ではない。切断の注入は X の模擬の server の program（切る・止める）で行う。
+- **D-6 risk は `normal`:** 製品の code の変更は `HttpContentArtifactSource` の linked source の破棄だけで（public の型だが、API・結果・期限は変えない）、残りは実機の証拠と test の道具と driver である。program の行も `normal`。並行処理に触れるが、捨てた task の後片付けに限り、取得の結果の決まり方を変えない。独立レビューと証拠の監査は省き、構造・契約のレビュー、判定 C、全回帰ゲートを残す。
+- **D-7 単位の case は SampleGame の `spring-full` の単位の revision を使う:** S4-4b-5・S4-4b-6 の driver が出す物と同じ（batch の `-executeMethod` で X が出す）。合成 fixture は LAN の性質を測るのに足りず、実データの大きさ（M1）が要る。
+- **D-8 別の PC の base の build は X の develop の head ではなく、このスライスの implementation head:** Y の checkout も同じ head に揃える（Player・base の入力の指紋と上書きの照合を同じ source で行う）。同じ source を別の機械で build することが問いで、source の違いは問わない。AC0 で照合する。
+- **D-9 whole と units は publish の root を分ける:** head は root と contentSet ごとに 1 つなので、同じ `spring-full` の版 1 と版 2 を同じ root に置くと後の方が head を上書きする。
+- **D-10 判定 C の期待は X の証拠から導く:** ready の値は被験の server を通るので driver の案内だけに使い、照合の期待は X の run の publish の結果 file から判定 C の担当が導く。
+
+### 2.5 ここでは答えない問いと所有する後続
+
+| 項目 | 所有 |
+|---|---|
+| 受け入れ版の literal、transport の protocol の版、CI の Player の改行 | S4-3b-3 |
+| Player が LAN から取る、Player での単位の起動と先読み | S4-5 |
+| cache の lock の中の HTTP の待ち、片付けの競り | U11 の (bn) |
+| 共有 folder の取得元 | U11 の (ac) |
+| 照会ごとの `HttpClient` と接続の再利用、thread pool の遅れ | G19 の調査記録（行は無い） |
+| Wifi の切断・再接続の下の挙動 | U11 へ新しく足す（D-5） |
+| 2 台を超える構成（複数の配る PC、複数の取得する PC の同時の取得） | U11 へ新しく足す |
+| 別の PC の base に、Player に無い型を使う上書きを重ねる | S5-1（S4-2 から移送した入力のまま） |
+| Runtime の単位の供給が止まる server に当たった後に Play を止める順の後片付け | U11 へ新しく足す |
+| 止めた後の continuation の蓄積（handle・thread の数で見えない物） | U11 へ新しく足す |
+| 単位の要求の時点の追加の経路が LAN を通ること（M4 で通らなかった場合） | U11 へ新しく足す |
+
+### 2.6 スライス分割の判断
+
+契機: 独立して失敗しうる未知が複数ある（実の network の接続の閉じ方、単位の HTTP の取得、別の PC の base への上書き、2 台の間の検証経路）。
+
+判断: 分けない。4 つは同じ 2 台の構成と同じ publish の上で 1 回の case の列として取れ、分けると 2 台の用意（X の publish と server、Y の checkout と Editor）を問いの数だけ繰り返す。各未知の成立は別の受け入れ条件（I1: AC7・AC7u、I2: AC8〜AC11、E2・I3: AC3・AC4、E3: AC5）で別に判定でき、1 つの不成立が他の判定を隠さない。ただし 2 台の間の検証経路そのものは他の全ての前提なので、凍結の前に疎通を確かめる（§5.4）。疎通が成り立たなければ、問いを分けずに検証経路の整備を先行の行にする（A3 で owner と決める）。
+
+### 2.7 判定定義
+
+- **GO:** AC0〜AC15（AC7u を含む）を全て満たし、M1〜M4 を記録した（M2 は `対象なし` と理由でもよい）。
+- **NO-GO:** どれかの AC が満たされない。I2 の AC8〜AC11 が満たされない時は、D-2 の破棄が効いているかを切り分け、接続が残る原因が Mono の handler にあるなら、取得口が捨てた時に `HttpClient` を閉じる形を足すか（A 再開の要否は [新しい事実の分類](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#新しい事実の分類) で決める）を記録する。
+
+停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
+
+- A3 後の例外承認: なし
+- 決定記録: なし
+- 未決事項: なし（凍結の前に要る owner の作業は §5.4 の「必要な権限」に書く。価値判断ではない）
+
+### 2.8 本文へ転記した実装制約
+
+- `HttpContentArtifactSource` の public の member、期限の既定値、失敗の文の固定の句、`TransportFailure` の振り分けを変えない。
+- Unity 側の C# は `record` を使わず、新規・編集する `.cs` の先頭に `#nullable enable` を置く。test で `Task.Delay` / `Thread.Sleep` を使わない（後で終わる send・read は test の handler の `TaskCompletionSource` で起こす）。
+- 模擬の server の既定の bind は loopback と port 0 のまま。LAN の address と固定の port の bind は明示の引数だけで行う。
+- linked source の破棄は continuation の中で、終わり方（成功・取消・失敗）に依らず行う。continuation を付けた後は、その linked source に触れない。
+- Y の case は checkout を使う case にする（基盤は checkout を使わない case の外部 command を拒む）。
+- driver は process の起動・終了、worktree の確認、証拠の退避、patch の適用を自分で書かない（§9.1 の境界の規則）。
+- path は `tools/path-budget.json` の予算に従う（Y の checkout の root を含む）。
+
+## 3. 責務マップ
+
+| file | 責務 | 変更理由 | 所有者・寿命 | 依存 | 公開面 | テスト境界 | 現在行数 → 予想 |
+|---|---|---|---|---|---|---|---|
+| `unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/Distribution/ContentArtifactSource.cs` | HTTP の取得口 | D-2: 捨てた send・read の linked source を、その task の終わりに（終わり方に依らず）破棄する | 取得口の 1 回の照会の寿命 | 変えない | public は変えない。internal の constructor に省略できる `Action? abandonedSettled` を足す（test の口。D-2） | `ContentHttpArtifactSourceTests` | 292 → 約 310 |
+| `unity/Assets/OneStarMaker/Tests/BuildContent/Distribution/ContentHttpArtifactSourceTests.cs` | 取得口の offline test | AC12 の 4 つの test を足す | — | 変えない | — | — | 239 → 約 330 |
+| `tools/s43b-lan-server.ps1` | 模擬の HTTP server（test の道具） | 明示の address と固定の port の bind、URL の接頭辞から root と program への対応、止まっている間の client の切断の検知と event、RunId つきの `ready` と `stop` の口（D-3） | driver の 1 回の呼び出し | 変えない | 引数を足す（既定は今のまま） | `tools/s43b-lan-server.Tests.ps1` | 290 → 約 380 |
+| `tools/s43b-lan-server.Tests.ps1` | 模擬の server の offline test | AC14 | — | — | — | — | 214 → 約 300 |
+| `tools/s43b2-lan-cross-machine.ps1`（新規） | 2 台の検証の driver（`-Side Serve` は X、`-Side Fetch` は Y） | §5.3 の case の列 | 1 回の run | Harness の `Scenario*.psm1`、模擬の server | — | `-DryRun` | 0 → 約 650 |
+| `docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md` | program | 行の開始条件（D-0）、§9.1 の利用者表の S4-3b-2 の行（A3 で足した。B は基盤を変えた時だけ直す） | — | — | — | docs-audit | 文書 |
+
+- 行数の警報: 新規の driver は 500 行を超える見込み。既存の driver（`s43d-base-selection.ps1` 709 行、`s43b-lan-origin.ps1` 604 行）と同じく 1 つの run の case の列だけを持つ file で、process の扱いは基盤にあるので分けない。`-Side` で 2 つの file に分けると、case の ID と照合の値の定義が 2 箇所になる（同じ事実の 2 箇所）。
+- 基盤（`tools/Harness/`）は変えない（D-3）。変える必要が出たら、§9.1 の境界の規則のとおり基盤を直し offline test を足し、§6 に理由を書く（AC15 が許す）。B 適応の範囲かを [新しい事実の分類](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#新しい事実の分類) で決める。
+- 製品の SampleGame の code は変えない（LAN の列と単位の key は既にある）。
+
+## 4. 実装計画
+
+- 変更対象: §3。
+- 順序: (1) `ContentArtifactSource.cs` の破棄と offline test（AC12）。(2) 模擬の server の追加と offline test（AC14）。(3) driver と `-DryRun`。
+- Phase B から Phase A へ差し戻す条件: 基盤に別の PC の process の操作が要ると分かった時。`HttpContentArtifactSource` の public の面を変えないと E5 が書けない時。SampleGame の製品の code を変えないと AC1・AC5 が成り立たない時。
+- 対象外を維持する方法: 製品の code は §3 の 1 file だけ。driver は Player を起動しない。
+
+## 5. テストとレビュー計画
+
+- 単体テスト: `ContentHttpArtifactSourceTests` に、send と read のそれぞれで「期限か取消で捨てた後に、捨てた task が後で取消で終わる」「後で失敗で終わる」の 4 つの test を足す（後の終わりは test の `wait` と handler の側の `TaskCompletionSource` で起こし、時間で待たない）。観測は D-2 の `abandonedSettled` を待った後の token の破棄。
+- 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.BuildContent.Distribution.ContentHttpArtifactSourceTests|OneStarMaker.Tests.BuildContent.Distribution.HttpContentOriginTests|SampleGame.Tests.Editor.Build.PlayEntryOverlayRecordTests`
+- 判定必須テスト:
+
+| AC | test の完全名 |
+|---|---|
+| AC12 | `OneStarMaker.Tests.BuildContent.Distribution.ContentHttpArtifactSourceTests` の 4 つの新しい test（send・取消、send・失敗、read・取消、read・失敗。Phase B は名前を HANDOFF §6 に書く。判定 C は §6 の名前で照合する） |
+| AC13 | `ContentHttpArtifactSourceTests` と `HttpContentOriginTests` の全件 |
+| AC4 | `SampleGame.Tests.Editor.Build.PlayEntryOverlayRecordTests` の全件 |
+
+  限定 run の filter は起点 `-Filter` と同じ。実機の証拠は §5.3 の case の列。
+- 誤った実装の patch:
+
+| patch | 言明 | AC | 名指しの test |
+|---|---|---|---|
+| P1 | 捨てた send が後で終わっても linked source を破棄しない（今の形に戻す） | AC12 | send・取消、send・失敗 |
+| P2 | 捨てた read が後で終わっても linked source を破棄しない | AC12 | read・取消、read・失敗 |
+| P3 | 捨てた send の linked source を、後で成功で終わった時だけ破棄する | AC12 | send・取消、send・失敗 |
+| P4 | 捨てた read の linked source を、後で成功で終わった時だけ破棄する | AC12 | read・取消、read・失敗 |
+
+  patch は破棄の呼び出しだけを変え、`abandonedSettled` の呼び出しは残す（残さないと test が待ちで止まり、赤の理由が破棄の有無でなくなる）。
+- 全回帰ゲートの適用除外: なし（製品の code を変えるので最終の head で 1 回流す）。
+- 全回帰ゲートの実行条件: `-WithGraphics` を付けて流す。
+- 統合・Unity テスト: 上の限定 run だけ。
+- 判定 C の照合 script の方式: 判定 C の offline 実行（AC の照合は record・log・cache の listing・`Get-NetTCPConnection` の時系列・X の server の記録から判定 C の担当が書く。期待は X の run の publish の結果 file と server の記録から導き（D-10）、製品の分類を使わない）。
+- 機械検査: `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`、offline の Pester / .NET テスト。
+- 高コスト証拠: なし（X の batch の publish は数分で、取り直せる）。
+- 人間の判断が必要な条件: なし（見た目の判断は無い。画面の token は eval で読む）。
+
+### 5.3 操作・実行時の検証経路
+
+**構成:** X = 開発用の PC（有線）。implementation head の検証用の worktree で batch の publish を 2 つ（whole と units。同じ head。publish の root を分ける。D-9）行い、2 つの server を補助の process として起動する: `python -m http.server`（whole の root と units の root に 1 つずつ。AC6 の第三者の server）と、模擬の server（固定の port 1 つ、LAN の address で bind、URL の接頭辞 `/<case>/` ごとに root と fault の program を持つ。D-3）。X の batch の publish の終了 stall は [Harness README の停止規則](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) に従う（結果 file の完成の後に止めた run は、publish の結果として使う）。Y = 検証用の PC（Wifi、checkout の root は path 予算の内）。同じ head の検証用の worktree（checkout を使う case）の窓のある Editor で、取得・Play・観測を行う。
+
+**順序と 2 台の調整（D-3）:**
+
+1. X の担当が `pwsh tools/s43b2-lan-cross-machine.ps1 -Side Serve -RunId <id> -BindAddress <X の LAN の address> -Port <固定>` を起動する。publish の後に、接頭辞の対応（case ごとの root と program）を置いて server を起動し、ready の file（RunId、publish の結果の写し、各 server の port と接頭辞）を StateDirectory に置く。模擬の server は `/.scenario/<id>/ready` でその file を返す（RunId が違えば 404）。
+2. Y の担当が `pwsh tools/s43b2-lan-cross-machine.ps1 -Side Fetch -RunId <id> -ServeHost <X の address> -Port <固定>` を起動する。driver は ready の口を待ち、URL は `-ServeHost` と port と接頭辞から組み立てる（X が申告する address を使わない）。ready の内容は driver の案内だけに使い、各 case の証拠に写しを残す（AC0）。
+3. Y の case の列（各 case は新しい cache root、各 case の前に AC0 の前提を記録）: `W1`（whole、python）→ `W1m`（whole、模擬）→ `L1`（ready が指す whole の directory を HTTP で Y の既定の root の外へ写し、`L1` の間だけ `originRoot` に置き、終わったら設定と写しを消す。M1 の比較）→ `O1`（上書き。base は `W1` と同じく LAN から取る）→ `O3`（M2）→ `U1`（units、python）→ `U1m`（units、模擬）→ `T1`（whole、反転）→ `T1u`（units、起動の組の単位を反転）→ `T1p`（units、先読みの単位を反転）→ `F1`（head の前で止める）→ `F2`（content の file 1 つの body の途中で止める）→ `F3`（`F2` と同じ止め方で Cancel）→ `F4`（`F1` を 10 回）→ 最後に stop の口を叩く（`-Stop` の明示の時だけ。`-Only` で一部をやり直す時は叩かない）。
+4. X の case の body は模擬の server が stop か上限（既定 3 時間）で終わるのを待ってから戻り、python の server は case の終わりに基盤が止める（D-3）。server の記録を証拠に退避して終わる。
+
+**観測:**
+
+- Y: Play の record（eval）、取得の結果と試行（取得元の id・outcome・理由）、Console と Editor log の `[ContentAcquire]`・先読みの log・単位の供給の log、cache の listing と SHA-256、`Get-NetTCPConnection` の時系列（各 sample に時刻。取得の開始の前、止まっている間、期限・取消の結果の時点、その後 1 秒ごとに 15 秒。Unity の pid で絞った表と、X の address と port だけで絞った表の両方。address は IPv4 と IPv4 写像の IPv6 の両方の形で照合する）、`F4` では各回の後の process の handle と thread の数。
+- X: 2 つの publish の結果 file、模擬の server の requests.jsonl（接頭辞で case に帰属。client の側の切断の event を含む）。python の server の access log は取らない（基盤は補助の process の出力を捕まえない。python の case は Y の試行の記録と AC0 の前提で LAN から来たことを示す）。
+- 固定 patch: `O1`・`O3` は S4-2 の固定 patch と、M2 の asset を変える patch（Phase B が `spring-full` から選ぶ。選び方は「上書きの root と、上書きに入らない root の両方の閉包にある asset で、eval で値を読める物」）。
+- 証拠の置き場: X と Y のそれぞれの run の証拠の directory。判定 C の evidence bundle には両方を入れる（受け渡しは §5.4）。
+
+### 5.4 未知の操作経路の疎通と必要な権限
+
+**凍結の前に確かめる事:** 次を Y と X の担当が、Unity を使わずに 1 回ずつ確かめ、結果をここに書く。Unity・Build を要る確認は判定 C の前の動作確認で行う。
+
+1. Y で AI の担当（session）が動き、Y の checkout で git の fetch と worktree の作成ができる。
+2. Y から X の模擬の server（LAN の address と固定の port で bind）へ GET が届く（X の Windows の firewall の受信の許可が要る。2026-12-13 の通しは python の 8080 だけ）。
+3. Y で `Get-NetTCPConnection` が Unity の process の接続を読める。
+4. Y の run の証拠を判定 C の担当が読める経路（Artifact Storage の `evidence stage`・publish を Y から使えるか）。
+
+**疎通の結果（2026-12-13、Y の担当が読み取りだけで確かめた。Unity・資格情報は使わない）:**
+
+- 1: Y の担当（session）が動いている。Y の checkout で `git fetch origin` は exit 0（認証なし）。worktree は develop の 1 つだけで、検証用の worktree の作成はまだ試していない（動作確認で初回）。
+- 2: 未確認。X の python の server（8080）へは Y から GET が 200 で届く。模擬の server の port の受信の許可は、owner が戻ってから確かめる。
+- 3: 管理者でない PowerShell で `Get-NetTCPConnection` は拒否されずに動く。ただし python の server（HTTP/1.0 で応答の後に server が閉じる）へ GET した直後には、自分の接続が見えなかった（`TimeWait` も出ない）。閉じ方の観測は、接続を止めて保つ模擬の server の下で、接続が見えることを先に確かめてからでないと成り立たない（AC8 の (a) の陽性対照）。
+- 4: Y に Artifact Storage の store root は無い（`%USERPROFILE%\OneStarMaker` が無い）。Y の証拠の渡し方は未成立。
+
+**必要な権限（owner の作業。価値判断ではない）:** Y で AI の担当を動かすこと（Unity の Editor の起動を含む）、X の firewall で模擬の server の固定の port の受信を許すこと、Y で Artifact Storage を使えるようにすること（疎通 4。Y の run の証拠を判定 C の担当へ渡す既定の経路で、[レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md#保存先とリモートへの配布) に従う）。
+
+**不成立の時:** 1 が成り立たなければ、検証経路が成立しないので凍結しない（人間が Y を操作して代わりに見ることを既定にしない）。2〜4 が成り立たなければ、代わりの経路（port、観測の口、証拠の渡し方）を決めてから凍結する。2 と 4 は owner の作業の後に確かめる。
+
+### 5.5 担当
+
+- A0/A1 主担当・A3 統合: AI。
+- 独立レビュー・証拠の監査: 省略（`risk: normal`、D-6）。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+- A2 の入力版: 固定 base `6471f103`（code と規則は `git show 6471f103:<path>` で読んだ。clean な detached checkout の代わりに、変わらない commit の object から読んだ）、HANDOFF の固定 copy の sha256 `a663aaec8eb9335691a24efd89b9c1600e303b957bbd8fbfab00f8cc6f9bb985`、program の差分の sha256 `2d408cbb50f87b9962281e0dc341e97df5f2f9baaba5338558e6a6eebd04626c`。3 件とも同じモデルの別の subagent で、互いの所見を見ていない（同じ系列なので共通の盲点がありうる）。
+- **R-P 目的レビュー**（入力は目的・利用者の原文だけ。sha256 `7a9fb8a74f96a42805a7ec59c3b64f946915f44ce871603f5fc42416cc0a42d5`）: 保証すべき物 9 項目と作らない物 9 項目。初稿との突き合わせ: 保証の 9 項目は全て AC に対応がある（検証の前に使わない: AC7・AC7u、base と取得の食い違いを混ぜない: AC3・AC4、単位の revision が見える: AC5、期限・取消で止まる: AC8〜AC10、接続を残さないことを取る側から観測し配る側と突き合わせる: AC8 の (a)(c)(d)、配る側の固有の状態に依存しない: AC1（別の PC の publish を LAN だけから取る）、static な server で足りる: AC6・D-1、network の失敗で古い・不完全な content で進まない: AC7・AC8〜AC10）。作らない物は、初稿が作る物と重ならない（server・認証・自動発見・push・選択の UI・再試行の層・契約の変更・Player・配る側の上書き・常設の CI は、どれも作らない）。driver は 1 つの run の case の列で、常設の基盤ではない。目的・利用者の文言は変えない。
+- **R-A アーキテクチャゲート:**
+  - B1（阻害、採用）: 破棄を決まった結果の出る test にする口が無い。→ D-2 に internal の `abandonedSettled` と観測の方法を決め、§3 の公開面に書いた。場面を「後で取消・失敗で終わる」に直した。
+  - B2（阻害、採用）: case ごとの fault の選び方。→ D-3 を、1 つの固定の port と URL の接頭辞ごとの root と program の対応に決めた（受け入れ条件の反証の R5 の (c) の案。B2 の案の「program ごとに instance」より firewall の許可が 1 つで済む）。
+  - B3（阻害、採用）: X の補助の process の止め方。→ X の case の body が模擬の server の終わりを待ち、python は短い `TimeoutMs` と `-KillOnTimeout` で基盤が止める形に決めた。python の access log は観測から外した。AC15 は基盤を変えた時の file を許す形にした。
+  - N1（採用）: 破棄は終わり方に依らず、continuation の後は触らない → §2.8。D-2 の「資源の残りも無くなる」を直した。
+  - N2（採用）: ready は StateDirectory の file を返すだけ、RunId 不一致は 404、明示の address だけに bind → D-3・AC14。
+  - N3（採用）: §9.1 の利用者表の S4-3b-2 の行を A3 で program に足した。
+  - N4（採用）: Y の case は checkout を使う case → §2.8・§5.3。
+  - N5（同意）: driver を 1 file。
+  - N6（採用）: HANDOFF からモデル名を外した（§5.5）。
+- **R-V 受け入れ条件と検証経路の反証:**
+  - R1（阻害、採用）: 既定の手元の root と `content:unitOriginDirectory` は常に入る。→ AC0（既定の root が無いことの記録）、AC1（手元の試行が `NotFound`）、AC5（LAN から来たことを X の server の記録で示す）、`L1` の写し先と設定の後始末を §5.3 に書いた。
+  - R2（阻害、採用）: `Unavailable` は取得の状態に無い。→ AC8・AC9 を状態・試行の outcome・理由の句で書き分け、F1 は head、F2・F3 は content の file 1 つを止めると固定した。
+  - R3（阻害、採用）: 陽性対照と、client の切断の event の定義。→ AC8 の (a)(d)、AC14（止まっている間は server から閉じず、client の切断の時だけ event）、持ち主を問わない表、IPv4 写像の形。
+  - R4（阻害、採用）: 後で取消・失敗で終わる経路。→ 4 つの test と P3・P4。
+  - R5（阻害、採用）: head の衝突、port、fault の切り替え。→ D-9（root を分ける）、固定の port、接頭辞（D-3）。
+  - R6（阻害、採用）: 単位の失敗経路。→ AC7u（`T1u`・`T1p`）。
+  - R7（阻害、採用）: `O2` は照合の経路に届かない。→ 実機の `O2` をやめ、AC4 を照合の判定の既存の test の非退行にした（理由は AC4 の行）。
+  - N1（採用）: 起点、sample の時刻、server が切断を検知したら閉じる、30〜40 秒の幅 → AC8。
+  - N2（採用）: 照会の経路は取得口をその場で閉じる → I2 の経路と §2.7。
+  - N3（採用、移送）: Runtime の単位の供給が止まった後に Play を止める順 → §2.5（U11）。
+  - N4（採用）: 要求の時点の追加は M4 で記録、continuation の蓄積は §2.5（U11）。
+  - N5（採用）: RunId の 404、stop は明示の時だけ、ready の写しを各 case に、URL は `-ServeHost` から、publish の stall の扱い → §5.3・AC0・AC14。
+  - N6（採用）: 期待は X の証拠から（D-10）、D-8 の照合と Unity の版・`core.autocrlf` の記録 → AC0。
+  - N7（採用）: AC15 は基盤を変えた時の file を許す。`tools/path-budget.json` は Y の root が予算の内なので変えない。
+  - N8（採用）: `O1` の base の取得が LAN → AC3。
+  - N9（採用）: token 自身の破棄を見る → D-2。
+- 影響する A2 観点の再レビューの要否: 要らない。採用した変更は全て指摘した担当の提案の範囲で、目的・利用者は変えず、新しい責務・依存・公開面は internal の test の口 1 つ（B1 の提案そのもの）だけである。外部計画レビュー（Draft PR）が修正差分を含めて読む。
+
+## 6. Phase B 実装結果
+
+（未着手）
+
+## 7. Phase C
+
+（未着手）
+
+### 全回帰ゲート
+
+- 状態: 未実施
+
+## 8. Phase C'
+
+- 状態（工程ごと）: 独立レビュー 省略（risk: normal）、証拠の監査 省略（risk: normal）
+
+## 9. Phase D
+
+（未着手）
