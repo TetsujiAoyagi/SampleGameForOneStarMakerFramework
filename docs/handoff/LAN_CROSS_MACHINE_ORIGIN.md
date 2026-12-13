@@ -145,6 +145,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - **D-8 別の PC の base の build は X の develop の head ではなく、このスライスの implementation head:** Y の checkout も同じ head に揃える（Player・base の入力の指紋と上書きの照合を同じ source で行う）。同じ source を別の機械で build することが問いで、source の違いは問わない。AC0 で照合する。
 - **D-9 whole と units は publish の root を分ける:** head は root と contentSet ごとに 1 つなので、同じ `spring-full` の版 1 と版 2 を同じ root に置くと後の方が head を上書きする。
 - **D-11 Y の証拠は LAN で X へ運び、X の Artifact Storage に保存する:** 新しい host の Artifact Storage は store root の印を発行する手段が repo に無く（[Artifacts README](../../tools/Artifacts/README.md)「実行するprocessの条件」）、別の PC は R2 を直接読まず資格情報のある host で扱う形だけが書かれている（同「別PCで取得したPlayerとContentを使う手順」）。そこで Y の driver は最後の case の後に、自分の run の証拠の directory を 1 つの package（zip）にして SHA-256 を取り、X の模擬の server の `/.scenario/<id>/evidence` に PUT する（RunId が一致する時だけ受け、上限の大きさを超えれば拒む）。X の driver は受けた package の SHA-256 を、Y が同じ request の header で申告した値と、Y の driver の記録に残した値の両方と照合し、一致した物だけを X の run の証拠に入れる。X の証拠と一緒に、既存の手順で X の Artifact Storage へ stage・publish する。Y の Artifact Storage と新しい host の印の発行は、このスライスの前提にしない。
+- **D-12 模擬の server の port は 8081:** 8080 は手動の通しの python の server が使う。firewall の規則は送り元を Y の address に限る（stop と証拠の PUT の口を LAN の他の機械から叩かせない）。address の値は tracked の文書に書かず、driver の引数と owner の規則に置く。
 - **D-10 判定 C の期待は X の証拠から導く:** ready の値は被験の server を通るので driver の案内だけに使い、照合の期待は X の run の publish の結果 file から判定 C の担当が導く。
 
 ### 2.5 ここでは答えない問いと所有する後続
@@ -249,8 +250,8 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 
 **順序と 2 台の調整（D-3）:**
 
-1. X の担当が `pwsh tools/s43b2-lan-cross-machine.ps1 -Side Serve -RunId <id> -BindAddress <X の LAN の address> -Port <固定>` を起動する。publish の後に、接頭辞の対応（case ごとの root と program）を置いて server を起動し、ready の file（RunId、publish の結果の写し、各 server の port と接頭辞）を StateDirectory に置く。模擬の server は `/.scenario/<id>/ready` でその file を返す（RunId が違えば 404）。
-2. Y の担当が `pwsh tools/s43b2-lan-cross-machine.ps1 -Side Fetch -RunId <id> -ServeHost <X の address> -Port <固定>` を起動する。driver は ready の口を待ち、URL は `-ServeHost` と port と接頭辞から組み立てる（X が申告する address を使わない）。ready の内容は driver の案内だけに使い、各 case の証拠に写しを残す（AC0）。
+1. X の担当が `pwsh tools/s43b2-lan-cross-machine.ps1 -Side Serve -RunId <id> -BindAddress <X の LAN の address> -Port 8081` を起動する（8080 は手動の通しの python の server が使うので、模擬の server は 8081 に固定する。D-12）。publish の後に、接頭辞の対応（case ごとの root と program）を置いて server を起動し、ready の file（RunId、publish の結果の写し、各 server の port と接頭辞）を StateDirectory に置く。模擬の server は `/.scenario/<id>/ready` でその file を返す（RunId が違えば 404）。
+2. Y の担当が `pwsh tools/s43b2-lan-cross-machine.ps1 -Side Fetch -RunId <id> -ServeHost <X の address> -Port 8081` を起動する。driver は ready の口を待ち、URL は `-ServeHost` と port と接頭辞から組み立てる（X が申告する address を使わない）。ready の内容は driver の案内だけに使い、各 case の証拠に写しを残す（AC0）。
 3. Y の case の列（各 case は新しい cache root、各 case の前に AC0 の前提を記録）: `W1`（whole、python）→ `W1m`（whole、模擬）→ `L1`（ready が指す whole の directory を HTTP で Y の既定の root の外へ写し、`L1` の間だけ `originRoot` に置き、終わったら設定と写しを消す。M1 の比較）→ `O1`（上書き。base は `W1` と同じく LAN から取る）→ `O3`（M2）→ `U1`（units、python）→ `U1m`（units、模擬）→ `T1`（whole、反転）→ `T1u`（units、起動の組の単位を反転）→ `T1p`（units、先読みの単位を反転）→ `F1`（head の前で止める）→ `F2`（content の file 1 つの body の途中で止める）→ `F3`（`F2` と同じ止め方で Cancel）→ `F4`（`F1` を 10 回）→ 自分の run の証拠を package にして証拠の PUT の口へ送る（D-11）→ 最後に stop の口を叩く（`-Stop` の明示の時だけ。`-Only` で一部をやり直す時は叩かない。証拠の送信は `-Only` でも行い、package の名前に試行を入れる）。
 4. X の case の body は模擬の server が stop か上限（既定 3 時間）で終わるのを待ってから戻り、python の server は case の終わりに基盤が止める（D-3）。受けた Y の証拠の package の SHA-256 を照合し（D-11）、server の記録と一緒に証拠に退避して終わる。
 
@@ -273,11 +274,11 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 **疎通の結果（2026-12-13、Y の担当が読み取りだけで確かめた。Unity・資格情報は使わない）:**
 
 - 1: Y の担当（session）が動いている。Y の checkout で `git fetch origin` は exit 0（認証なし）。worktree は develop の 1 つだけで、検証用の worktree の作成はまだ試していない（動作確認で初回）。
-- 2: 未確認。X の python の server（8080）へは Y から GET が 200 で届く。模擬の server の port の受信の許可は、owner が戻ってから確かめる。
+- 2: 未確認。X の python の server（8080）へは Y から GET が 200 で届く。X の有線の接続の network の種類は Public で、既存の port の規則（Private）は効いておらず、8080 は python の app の規則で届いている。模擬の server は Store 版の pwsh で動くので、program ではなく port の規則（TCP 8081 の受信、送り元は Y の address だけ、全 profile）を owner が入れる。入れた後に X の担当が 8081 に一時の listener を立て、Y からの疎通を確かめる。
 - 3: 管理者でない PowerShell で `Get-NetTCPConnection` は拒否されずに動く。ただし python の server（HTTP/1.0 で応答の後に server が閉じる）へ GET した直後には、自分の接続が見えなかった（`TimeWait` も出ない）。閉じ方の観測は、接続を止めて保つ模擬の server の下で、接続が見えることを先に確かめてからでないと成り立たない（AC8 の (a) の陽性対照）。
 - 4: Y に Artifact Storage の store root は無い（`%USERPROFILE%\OneStarMaker` が無い）。新しい host の印を発行する手段も repo に無いので、Y の Artifact Storage は使わず、D-11 の形に決めた（2026-12-13、PR #286 の統合案の後に開発用の PC の担当からの指摘で直した）。
 
-**必要な権限（owner の作業。価値判断ではない）:** Y で AI の担当を動かすこと（Unity の Editor の起動を含む）、X の firewall で模擬の server の固定の port の受信を許すこと。X の Artifact Storage の stage・publish は既存の事前承認の範囲（[レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md#保存先とリモートへの配布)）。
+**必要な権限（owner の作業。価値判断ではない）:** Y で AI の担当を動かすこと（Unity の Editor の起動を含む）、X の firewall で模擬の server の port 8081 の受信を、送り元を Y の address に限って許すこと（port の規則。D-12）。X の Artifact Storage の stage・publish は既存の事前承認の範囲（[レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md#保存先とリモートへの配布)）。
 
 **不成立の時:** 1 が成り立たなければ、検証経路が成立しないので凍結しない（人間が Y を操作して代わりに見ることを既定にしない）。2〜4 が成り立たなければ、代わりの経路（port、観測の口、証拠の渡し方）を決めてから凍結する。2 は owner の作業の後に確かめる。
 
