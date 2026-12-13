@@ -1,6 +1,6 @@
 # 制作データから実行用データを作る工程をどこで管理するか
 
-> **A0 調査・設計提案。未採用。** 2026-12-13〜14（日本時間）。実装の開始、公開 API、保存形式、既存 program の改訂、凍結を指示しない。例の識別子とコマンドは、現行と明記したもの以外は説明用。
+> **A0 調査・設計提案。未採用。** 2026-12-13〜14（日本時間）。実装の開始、公開 API、保存形式、既存 program の改訂、凍結を指示しない。例の識別子とコマンドは、現行と明記したもの以外は説明用。 第2稿。初稿の診断中心案を見直し、工程を追加する人の実装量と、生成者から利用者へ渡せる物を評価に加えた。
 
 - type は research。owner は root。対象は `codex/bake-pipeline-a0`、調査基準は [develop 6471f103](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/tree/6471f103c2e8180c57a6a371dc560a2ee85ef55f)（#284 取込後）。implementation head は未固定。
 - 期限案は次の具体的な生成工程の A1 で再評価した時点、または 2027-03-31。採用分の引渡し先はその A1。実証後の harvest 候補は該当する Unity の制作手順、Architecture §18 と §35。現行文書には移していない。
@@ -8,18 +8,19 @@
 
 ## 第1章　提案の要点
 
-**複数の制作者が別々に変更するデータをまとめて生成し、別の人が生成結果だけを使うゲームには、生成した版とその根拠を照合する価値がある。** 最初に実証したいのは「この変更に対し、いま使える版、取り直す物、作り直す物、決められない理由を表示できること」。作り方を一つに揃える必要はない。
+**Bake を一つ追加するたびに、担当者が対象一覧・差分検出・採用履歴・受取手順・Build 前検査まで作り直す費用を減らせるか。** 同時に、生成しない担当者が版を選ぶだけで、目的に合う物を入手できるか。この二つを投資判断の軸にする。
 
-**問い**　Unity と現行 OSM が既に持つ情報に、どれだけ足せばこの判断ができるか。
+**提案する分担**　Game は「どの条件で何を読み、どこまで書き、どうなれば正しいか」を決め、Unity や外部ツールを使う。OSM はその条件で列挙・比較できる範囲を引き受け、既存の供給経路に対応付ける。Game が独自に列挙する必要があっても、以後の検査や操作画面は共用できる。
 
-**推奨**　案 B の最小形を検討する。個々の生成処理が持つ情報を、Game の Editor 側で Build の選択結果・過去の成功記録に突き合わせる。最初は読むだけ。生成の要否を Content の選択と別に判断し、必要時だけ明示実行する。Framework に共通実行器を先に置く根拠はまだ弱い。新しい対象がなくても、既存の成果物が何を証明できるかを調べる価値はある。
+**推奨する設計仮説は §7 の案 C**。薄い共通工程・成果物管理で、生成前の対象選択から採用した出力組の受取までをつなぐ。共通実行器・専用ストアは要らない。**今の判断は設計まで**。次の候補は §13 の、既存手段で一度実際に作り、別の人に渡して使い、別種の工程で同じ分担を試す調査。そこで工程管理の重複が小さければ個別完結の A、照合だけに価値が残れば B に絞る。
 
 **今回の判断を左右した事実**　手元の配布記録では、代表 Lighting の 7 root が同じ 19 資産を参照していた。共有材質は 112 root に届く。どちらの数も計算のやり直し回数には変換できない。もう一つ、Unity 外で使った DCC 原本は、この一覧に入る保証が無い。二つの方向で過不足があるため、どの生成処理が何を読んだかを、その処理が説明できるようにする。
 
-**適用しない例**　ScriptedImporter が依存を網羅でき、別環境で制作履歴を照合する必要が無ければ案 A で終える。逆に、個別ツールの操作が既に一押しでも、取得した結果が手元の入力に対応するか分からないゲームには案 B の検討価値がある。
+**適用範囲**　ScriptedImporter が依存を網羅でき、別環境で制作履歴を照合する必要が無ければ案 A で終える。逆に、操作が既に一押しでも、別工程の追加や原本を持たない担当者への受渡しのたびにツール開発が要るなら案 C の検討価値がある。
 
 | 利用者 | 解きたい判断 | 成功の見分け方 |
 |---|---|---|
+| 生成工程を追加するゲームエンジニア | どのコードと試験が個別に必要か | 別の工程を追加しても共通側を変更せず、画面・取得・版照合・異常系試験の重複が減る |
 | 制作者、技術アーティスト | 共有材質や建物の変更が、どの照明・経路・モデルに届くか | 変更理由と再作業の最小安全範囲が分かる。無関係な処理は起動しない |
 | 部分 checkout の企画・実装担当 | 自分の編集と取得済みの版を組み合わせて何を確認できるか | 元データを持たない範囲を base で再生し、編集の反映されない範囲を読める |
 | Build 担当 | どの入力から作った何を、どの版として出したか | 必須の根拠に穴がある版を誤って公開しない。既に有効な版を残す |
@@ -127,6 +128,24 @@ flowchart LR
 
 **反例**　ライトだけ変え、古い画像と一緒に正常に Content Build できたと仮定する。新しい manifest には新しいライトと古い画像の正しい hash が並び得る。記録の検査は通っても、ライト変更後に焼いた証明は無い。逆に代表の形状には直接触れない変更が同じ閉包に含まれ得る。**出力を参照する関係と、出力を作るために読んだ関係を区別する**。[既存の計測範囲](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)も lightmap / lighting data の振る舞いを未測定としている。7 root の記録から、Unity が各単位に同じ 7 Scene 分のデータを格納・常駐させるとは言えない。
 
+### 3.3 制作用ファイルを選んで渡せるか
+
+**確認した範囲**　上の 38 件を例に、調査基準の Git tree 全 8,413 path へ [sparse-checkout の cone 規則](https://git-scm.com/docs/git-sparse-checkout) を適用した。ディレクトリ配下に加えて祖先直下のファイルも選ばれる。作業ツリーの切替、ネットワーク転送、欠けた状態での Unity 起動はしていない。
+
+| 指定ディレクトリ | 選択 path 総数 | Spring 配下 | 38 件のうち | 代表 Scene |
+|---|---:|---:|---:|---:|
+| 出力先 1 個 | 94 | 33 | 24 | 1 / 7 |
+| 末端 6 個 | 182 | 119 | 38 | 7 / 7 |
+| 38 件の直上すべて、10 個 | 889 | 826 | 38 | 7 / 7 |
+
+**再計算方法**（Git 2.56.1.windows.1、LFS 3.8.1）
+
+1. §3.1 の 7 Scene、設定 1、出力 10 と §3.2 の材質 1 に各 .meta を加えて比較集合を作る。過去の manifest が無くてもこの列挙で表の選択数を追試できる。
+2. `S = unity/Assets/SampleGame/InGame/InGameSession/Seasons`、`G = S/Spring` として repo 相対 path を 1 行ずつ展開する。1 個は `G/Spring_Lighting/Spring_Lighting`。6 個はこれに `S/Materials` と `G/Cells/Spring_Cell_{x}_2/Spring_{role}_{x}_2`（x は 4, 5、role は Environment, Lighting）を追加。10 個ではさらに G とその直下の Spring_Lighting、Cells 下の二つの該当 Cell ディレクトリを足す。
+3. `git ls-tree -r --name-only 6471f103` の全行を `git sparse-checkout check-rules --cone --rules-file <規則ファイル>` に標準入力で渡し、結果と比較集合の積を数える。出力先だけの 24 件は出力 20、Season Lighting Scene と設定の各 2 件。画像だけでは Scene 参照を引き渡せない。
+4. `git lfs ls-files --name-only 6471f103` と比較集合の積は画像 9 件。[属性](../../.gitattributes)と `git show 6471f103:<path>` の pointer を確認。手元で展開済みの 9 / 9 が oid の SHA-256 と size に一致し、計 1,133,701 bytes。[fetch の include](https://github.com/git-lfs/git-lfs/blob/main/docs/man/git-lfs-fetch.adoc) は LFS object の取得範囲を選び、[checkout](https://github.com/git-lfs/git-lfs/blob/main/docs/man/git-lfs-checkout.adoc) は手元の object を展開する。pointer だけでは使えない。
+
+**限界**　この表はファイル選択の差を示す。通常 Git の object 取得、LFS の自動展開と既存 cache、フォルダの .meta、コードや map、import に必要な追加物まで含む転送量・起動条件・最小集合は別に測る。38 件は当時の root から見えた範囲。全体を焼くための入力一覧にも、新しい Build の十分条件にもならない（§11.2）。
 
 ## 第4章　同じ変更で比べる Before / After
 
@@ -178,7 +197,7 @@ flowchart LR
 | 代表 Lighting | 指定 Scene 群・設定・共有物 → 出力と複数の参照 | 範囲が親の鎖で決まらず、処理に時間がかかり、編集ファイルも触る。保存の時点で体積更新を誘発し得る |
 | Content Build | plan と snapshot → 実行可能な directory | 既に前後検査と公開の境界を持つ。後段の所有者としてそのまま使う |
 
-**複数例で確認できる要求** は、入力範囲を決める主体、変更を検出する根拠、書込み先の所有者、結果を採ってよい時点を説明できること。**共通の登録 API・出力形式・タスク実行器が必要との実証は無い**。体積は既存 hook、Generate は既存ボタンに残す。Lighting と外部 DCC を並べただけで共通の実装契約を確定しない。
+**複数例で確認できる要求** は、入力範囲を決める主体、変更を検出する根拠、書込み先の所有者、結果を採ってよい時点を説明できること。**共通の登録 API・出力形式・タスク実行器が必要との実証は無い**。体積は既存 hook、Generate は既存ボタンに残す。Lighting と外部 DCC を並べただけで共通の実装契約を確定しない。 その上で、繰り返し書く処理を減らす案を §7 で具体化する。
 
 ### 5.3 既存計画との順序
 
@@ -187,14 +206,14 @@ flowchart LR
 - [Play の上位計画](PLAY_CONTENT_RESOLUTION_PROGRAM.md) と [cache 戦略](CONTENT_CACHE_STRATEGY.md) の実装済み部分を使う。[S5 revision 4.1](EDITOR_WORKFLOW_PROGRAM.md) は採用済み。a の record、b の host 境界、c の表示・操作、d の移設と公開、e の pin と hook に新要件を混ぜない。Bake の診断は別表示から始める。[BuildSystem の独立](ASSET_BUILDSYSTEM_INDEPENDENCE.md)・[単独入口](BUILDSYSTEM_STANDALONE_ENTRY.md)の順序も変えない。
 - Storage program は保留項目つき完了。別 PC 委譲の構想だけで再開しない。
 
-**open PR の確認**　GitHub の一覧・本文・変更ファイルを確認。調査時点で全 7 件が develop 向け Draft。いずれも採用済み動作として扱っていない。
+**open PR の確認**　GitHub の一覧・本文・変更ファイルを確認。本提案を除く調査対象 7 件が develop 向け Draft。いずれも採用済み動作として扱っていない。
 
 | PR と確認時の head | 影響 |
 |---|---|
-| [#286](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/286) `f152bb95` | LAN 別 PC 取得、ContentArtifactSource の変更と検証中の経路。別 PC の生成依頼・制作物採用を保証しない |
+| [#286](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/286) `2a374596` | LAN 別 PC 取得、ContentArtifactSource の変更と検証中の経路。別 PC の生成依頼・制作物採用を保証しない |
 | [#276](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/276) `725f4fc9` | Play 直後の reload と統合の調査は保留。Play から重い処理や reload を誘発させない |
 | [#264](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/264) `ca78a49c` | 複数 graph の Generate 時の閉路検出。制作上の生成依存まで SceneGraph に運ばない |
-| [#285](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/285) `04e79889`・[#282](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/282) `227386f3` | Scene 操作の個体寿命、外部設計評価。Runtime の終了契約に依存しない |
+| [#285](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/285) `9687cf8f`・[#282](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/282) `227386f3` | Scene 操作の個体寿命、外部設計評価。Runtime の終了契約に依存しない |
 | [#281](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/281) `53732a54`・[#265](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/265) `dcf53376` | VFX テスト入口、Update の例外隔離。今回の対象に直接の変更なし |
 
 
@@ -235,19 +254,20 @@ flowchart LR
 **無人実行**　[Editor 引数](https://docs.unity3d.com/6000.6/Documentation/Manual/EditorCommandLineArguments.html) の `-batchmode -projectPath … -executeMethod … -logFile …` が候補。静的入口から対話なしで同じ処理へ入る。GI に `-nographics` を使わない。非同期に `-quit` を付けて待機を代用しない。graphics・lightmapper・ライセンス・ログ・今回の run 固有の結果・process 終了を個別に検証する。古い結果ファイル、完了通知だけ、終了コードだけを採用根拠にしない。契約は [Harness の停止規則](../../tools/Harness/README.md) も参照。今回は起動・Bake・Build・Unity テストをしていない。
 
 
-## 第7章　三案を同じ変更で比較する
+## 第7章　新しい Bake を追加する人から見た四案
 
-想定は §2 の階段 B の変更、元データの無い台詞担当、旧版を壊さない再生成。下のコード、YAML、CLI は比較用の疑似例。新しいファイル形式や公開 API を定めない。
+§2 の駅で階段 B を変えた。経路担当は何を作り直し、原本を持たない人に何を渡せるか。コード・設定・CLI は現行と明記した箇所以外すべて疑似例。比較するのは各案を実現した場合の分担であり、API の凍結ではない。
 
-| 比較軸 | A　個別ツールのまま | B　既存の選択・公開前検査に接続 | C　独立した工程管理 |
-|---|---|---|---|
-| 誰が対象を決めるか | 各ツールの設定と担当者 | 各ツールが宣言、Game の Editor が照合 | 工程ごとの明示定義と共通の実行側 |
-| 階段 B の影響 | Surface の担当者が列挙 | 旧・新の入力一覧で歩行者用を指し、選択された消費先に照合 | Build 要求なしでも同じ影響を一覧化、必要なら既存ツールへ渡す |
-| 元データなし | 取得済みの版は使える。製作根拠は個別確認 | 確定版の記録があれば対応を表示。未記録は不明 | 同左。独立させても証拠欠落は直らない |
-| 初回に出力が無い | 各ツールから作る | plan より前に個別宣言を読める必要がある | 定義から作成依頼可。Unity の書込み制約は残る |
-| 複数処理と失敗 | それぞれ隔離・検査 | 工程固有の隔離を残す。照合と公開判断の重複を減らす | 実行記録・競合管理を再利用できるが、取消・リカバリは処理ごとに必要 |
-| 初期費用・継続負担 | 最小。担当間の引渡しが増えるほど人の照合が増える | 中。版を結ぶ記録と読めない時の規則が必要 | 大。実行環境、形式移行、状態管理、失敗境界の保守 |
-| 選ぶ条件 | 単一担当、既存機構で依存・鮮度が完結 | 複数人、部分環境、旧生成物の混入を判別したい | 独立した複数工程が Build 外の同種の運用に繰り返し困る |
+| 比較軸 | A　個別完結 | B　Build 選択と診断だけ共通化 | C　薄い共通工程・成果物管理 | D　独立した全面管理 |
+|---|---|---|---|---|
+| 新規工程の担当が書く物 | Unity 設定、手順。必要ならツール一式 | 左に加え入力・履歴収集と照合用の変換 | 既存設定への参照、条件、書込み範囲、固有の起動・検査・許容判断 | 管理基盤に適合する実行単位、環境、保存、再開・回復処理 |
+| B の変更を検出 | 担当者が判断 | Build 前の診断で対象 root と影響を突合 | Build 外でも宣言を再評価。歩行者用を示し、同条件の採用版を先に検索 | 左に加え上流から実行を計画、資源や待ち行列も管理 |
+| 再生成・失敗 | ツールごとに操作・復旧 | 同左。診断は実行しない | 共通の試行・差分・採用管理。実際の処理・取消はツール別 | 基盤が実行状態を保持。native 処理の安全性は依然個別 |
+| 制作用を別の人に渡す | 手順書と VCS | 取得した組を検査。検索・取得・採用は個別 | 採用した出力組から VCS / LFS の必要集合を示し、検証を共用 | 委譲先で作った出力まで同じ管理下に置く |
+| 完成済みの版で Play | 既存の選択と配信 | 左に生成根拠の診断を追加 | 左に受取操作と不足分の担当案内を追加 | 同左。実行制御を増やしても受取側の証拠は増えない |
+| 費用・適用条件 | 初期小。単発や標準 Import に適する | 小〜中。生成・受渡しが既に整っている場合 | 中。複数の Game ツールが同じ操作、記録、引渡しを保守する場合 | 大。複数の実行環境を継続運用する費用を回収できる場合 |
+
+**C を先に反証したい理由**　B は成果物が届いた後の判断を助けるが、担当ごとの取得画面や版の取り違え防止を残す。C の利益は、Build から独立に「どの組を誰から、どう入手すれば済むか」まで一度の開発で提供できる点にある。D の実行管理を持たずにこの差を出せるかを試す。C が callback 呼出しとログだけに縮み、Game が毎回集合差分・受渡し・画面を作るなら、B に対する追加費用を正当化できない。
 
 ### A　既存の入口で個別に完結する
 
@@ -271,7 +291,7 @@ ctx.SetMainObject(mesh);
 
 現行の `Tools/OSM/Content/Build spring-full` は Incremental、publish なし。個別処理の誤った組合せを発見できる仕組みは自動では増えない。
 
-### B　Game で結果を照合し、既存 Build に渡す（推奨）
+### B　Game が記録し、既存 Build の選択に照合する
 
 ```text
 制作時の既存設定     Walkers Surface と対象範囲、agent、layer
@@ -289,33 +309,147 @@ var decision = Decide(relevant, buildUse);
 if (decision.CanBuild) RunExistingBuild(prepared);
 ```
 
-初めは上の観測と説明だけ。`Inspect` は明示的なリストを起点にし、欠けた生成先も返す。準備に失敗したら手前の理由を残し既存 Build の失敗を隠さない。導入が進んだ場合の利用者操作は、対象を選んで「変更影響を確認」、必要な工程だけ既存ツールで作成・採用、通常の Build。実行と判定の関数を分け、検査が暗黙に Bake しない。
+この案では `Inspect` の中身である入力再列挙、前後の記録、取得と受渡しの UI は各 Game が用意する。既存 Build の準備前に欠けた生成先を検出し、選択後に対象と用途別の判断を照合する部分だけが共通化の候補。準備が失敗すれば元の理由を残す。利用者は「変更影響を確認」→ 必要な工程だけ既存ツールで作成・採用 → 通常の Build と進む。検査から Bake は始めない。
 
 **なぜ BuildPlan・Snapshot・Manifest の欄追加から始めないか。** 選択されない入力からも影が落ちる。生成して初めて root が現れる。Build は計算が終わった状態しか見ない。そこで、選択前の Game の設定と成功記録を入口にし、選択後の対象絞り込みに plan と snapshot を使う。最初は手元に置いた版別の記録を読み、配送契約は増やさない。既存の sourceClosure だけで足りる確認には追加記録を要求しない。
 
-### C　Build から独立して生成を管理する
+### C　生成の中身は個別に、工程と成果物の扱いは共通にする（設計候補）
+
+#### C-1　何を一度だけ開発するか
+
+| 責務 | 現状・再利用先 | OSM が引き取る処理の候補 | Game が決める意味・残る実装 | 未解決・止める条件 |
+|---|---|---|---|---|
+| 入力・探索範囲 | Unity 設定、Game の制作台帳、AssetDatabase、版管理の path 一覧 | 明示された台帳・ディレクトリ・参照を固定版で列挙。対象条件を適用し役割、順序、ID、実効設定と新旧集合差を保存 | 母集合、対象条件、完全と言える根拠。固有形式や非公開依存は読み手を追加 | 部分 checkout しか見えず候補の追加を検出不能なら Unknown |
+| 必要性・順序 | §5 の hash、plan・snapshot、過去の採用情報 | 全対象を表示し §9 の比較、明示した直接の上流が未確定なら先に提示、確定後に再比較 | 何の結果を何に使うか、変更を無視できる条件と環境互換性 | 再帰的に勝手に実行しない。循環と書込み衝突を表示 |
+| 検索・取得 | VCS / LFS、既存 Content の選択・取得・照合 | 同一条件の採用履歴を検索、必要な版・不足 path・容量・担当・取得方法を提示。選んだ出力一式を検証 | 制作用か実行用か、出力の交換単位、所有者、必要な参照 | 取得不能、出所不明、別版混在、未保存編集への上書きは停止 |
+| 準備・試行・終了 | [Harness](../../tools/Harness/README.md) の隔離・lease・終了確認の知見、Unity と各 CLI | 固定入力と環境の事前点検、試行 ID、許容書込みと実差分、期限・ログ・中断記録、採用前再照合 | 実際の起動・完了・取消判定、必要ライセンス、出力先の制約、固有の後始末 | 強制終了や終了不明は隔離。安全に完了検出できなければ手動経路だけ |
+| 検査・採用 | VCS レビュー、Unity 再読込、既存 Build の前後検査 | ファイル・.meta・参照先一覧と採用組の照合、想定外差分、採否、版間の対応を記録 | 正しい出力形状、参照の意味、画質・通行・骨格の合否基準、許す削除 | 内容の意味、非公開の native 参照、視覚等価性は個別検査が必要 |
+| 操作と支援 | Game ごとのメニュー、既存 batch。[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md) は保存済み telemetry の抽出・比較に使える | 同じ判定結果から対象一覧、差分、必要な次の操作、失敗理由を UI と CLI に出す | 操作の名称、担当、禁止操作、プレビュー表示など固有の追加情報 | 現行 capture から採用記録は復元できない。DebugStudio 必須にしない |
+| Build / Play | §5 の Selection、Overlay、Artifact Storage と Delivery | 選択 root と出力組を結び、§10 の用途別許容判断へ同じ根拠を返す | consumer と必須用途の指定、旧版で確認してよい内容 | 実際の供給先が読めなければ保証不可。既存の拒否を緩めない |
+
+[Scenario.psm1](../../tools/Harness/Scenario.psm1) は専用の detached checkout を事前確認し、試験用の変更を扱って復元する用途。結果の退避、制作物の採用、sparse / LFS 実体の充足まで任せられるとは限らない。試験時は復元前に生成結果を検査・退避できることが必要。通常制作まで Harness の管理下に入れない。既存 Storage の使える単位は §11.2 に限定する。
+
+#### C-2　同じ操作を成立させるための情報
+
+同じ仕組みで三例を記述した時の Game 側の疑似コード。左辺は議論用の見出し。既存設定への参照と不足する条件だけを書き、起動・検査の中身は C-3〜5 に分けて示す。
+
+```text
+# 明示した一組。順序と active を保つ
+define("spring.representative", owner=Lighting,
+       inputs=ordered(fullSceneGuids) + refs(fullSceneGuids, LightingSettings),
+       updates=lightingBindings(fullSceneGuids) + generatedFiles(lightingFolder),
+       use=fullRoots, action=manualGI, checks=[assignments, seamAndUnload])
+
+# 同じ母集合、異なる対象。個別の形状を切り出す前の保守的な候補を渡す
+for surface in [walkers, carts]:
+    define(surface.id, owner=Navigation,
+           inputs=stationCatalog.where(floor in coveredFloorsIncludingNeighbors)
+                  + surface + surface.buildSettings + upstream(collisionMesh),
+           updates=dataAndBinding(surface), use=stationNavigation,
+           action=bakeSurface, checks=[agentBinding, routesByAgent])
+
+# 全行を再評価し、上流の rig を共有する衣装にも変更を届ける
+for row in costumeCatalog:
+    define(row.id, owner=Character,
+           inputs=[row.source, upstream(row.rig), row.links, preset, exporter],
+           updates=[row.fbx], use=row.prefab,
+           action=exportWithBlender, checks=[skeleton, unityReimport])
+```
+
+定義の展開時に使う台帳も比較対象。たとえば rig R を参照する衣装が 2 着から 3 着になれば、旧版に載っていない 3 着目も表示する。上の `updates` は書込みを許せる最大範囲で、実際の変更と削除の妥当性は別に確認する。Unity 専用の読み取り、外部プロセスの起動、VCS への操作を一つの基底クラスに集めない。
+
+1. **対象を調べる**　`plan <対象> --against <入力版>`。共通側が宣言された母集合をその版で読み直し、各対象に条件を適用する。台帳自体と条件の版も比較し、前回リスト外の追加、除外、未取得を表示する。旧採用組からの逆引きだけには頼らない。Unity が公開しない依存は、全 Scene・設定等をまとめた広い入力を Game が保証できる場合だけ比較する。
+2. **既存版を先に探す**　`find <対象> --for <入力版>`。対象、入力、上流、実効設定、処理版、環境から候補を絞る。初期なら指定されたレビュー済み記録の列挙でよい。書換え対象は §8 の採用後一致も見る。複数解なら承認した出力組を人が選ぶ。入力確定に足りない物、生成を省ける物、取得し直す物を分ける。
+3. **必要な時だけ作る**　`run <対象> --input <固定版>`。共通側は許された場所と環境を点検し試行を開始。Game の手動手順、Unity 操作または外部プロセスに渡す。開始拒否・失敗・取消・完了不明を別に記録し、前回成功を維持する。`verify <試行>` で共通の差分検査と固有検査の両方を要求する。
+4. **採用と受取**　`adopt <試行> --onto <適用先>` は適用先の事前値が一致した一式だけをレビューへ出す。承認された変更の版を固定する。受取側の `get <採用版> --use build-input` は §11.2 の制作用、`get <Content版> --use play` は配布用を案内する。候補を見せるだけ、利用者が取得、取得後の検証を切り分け、検査に失敗したら必要な処理と担当へ戻す。
+
+一覧画面で同じ対象を選ぶ場合も上の判断は共通。CLI で使えるのは当該ツールで裏付けた操作だけ。例えば手動完了を必要とする例は無人時に「自動実行不可、担当へ」を返す。常駐サービスは不要。
+
+#### C-3　Lighting を追加する場合（現行の実物、共通化後は仮説）
+
+**導入前**　§4 の 8 工程。自動化する人は、対象の組立、余分な Scene の検出から差分画面、失敗時の保護、版と配布先の照合まで別途用意する。現行の World Workspace と Unity の生成操作はそのまま使える。
+
+```text
+対象     spring.representative  担当 Lighting
+入力     Game の固定した Full 7 GUID を役割順に 1 組指定。active は別に指定
+設定     各 Scene から参照先 LightingSettings と実効値を読む。別表に数値を複製しない
+更新     指定 Scene の照明参照、当該生成先の LDA・lightmap・probe と .meta
+利用先   7 root の該当表現。照明検収では必須
+操作     plan spring.representative --against edit42 → find → 該当なしなら明示生成
+```
+
+- **Game の仕事**　7 GUID を path に解決した結果を Full の制作条件と照合し、重複・不足・余分な Scene、設定の食違い、GI フラグ、太陽・LocalFill の配置を検査。active と順は実測後に固定する。APV が対象の別ゲームなら所属は Baking Set から取得。ここでは通常の Lighting を扱う。
+- **起動と検査**　隔離した Editor で意図しない生成が始まらないことを確認し、先頭を Single、残りを Additive で開く。指定 active と実際の open 集合を再確認して Generate Lighting。完了確認後に対象だけを保存する。取消や完了不明なら採用不可。Scene 再読込後に各 LightingData の割当と画像、renderer の対応、境界と着脱を検査。保存 hook による祖先 Resource の変更は既定で許可外。実物の変化が必要なら理由を審査し、許可範囲を再設計する。
+- **導入後**　共通側が候補の対応と試行前後の差分、許可外書込みを列挙し、レビュー済みの組を引き渡す。非生成者は Built なら編集 Scene なしで確認可能。新規 Build では Scene 参照ごと必要。担当が作る試験は入力組、保存、取消、参照、画質に集中できる。§4 の 4 工程案にはさらに操作の自動化が要る。
+
+#### C-4　Navigation を追加する場合（導入済み API ＋ 仮想の駅）
+
+**導入前**　担当者が対象 Scene を開き Surface ごとに Bake、データと参照を保存、通行を検査する想定。前回の対象外から領域へ移った形状を見つける作業、agent ごとの選択 UI、壊れた結果の除外と受渡しは担当者に残る。調査基準の SampleGame の .unity / .prefab に導入済み NavMeshSurface の script GUID 参照は見つからず、駅の実物を観測したわけではない。
+
+```text
+対象     station.walk / station.cart  担当 Navigation
+入力     駅の制作台帳で当該階と境界に関わる全 Scene。所有 Scene と Surface 参照
+設定     各 Surface から agentTypeID、Volume、transform、layerMask、使用形状、
+         modifier 条件、GetBuildSettings() を解決。上流の衝突 Mesh は採用版で固定
+更新     対象 Surface の NavMeshData と .meta、所有 Scene の対応参照
+利用先   StationNavigation / Full。歩行者用・台車用の経路検収は個別に必須
+操作     plan station.walk --against stair-edit → find → 既存版が合えば get、違えば Bake
+```
+
+- **Game の仕事**　階・境界から安全な候補範囲を定める。共通側に台帳を再列挙させ、台帳に新設された店舗も候補に含める。移動による領域への侵入は旧範囲外も含む Scene の更新から拾う。台帳で対象外の Scene も寄与し得るなら、台帳を広げるか Unknown。実際の形状収集は Surface に任せる。
+- **どこまで絞れるか**　§6 の 2.0.14 では `CollectSources` は非公開。Volume は膨張した範囲を回転込みで変換して収集し、modifier、agent / obstacle 除外、追加 volume、Editor の stage も関わる。単純な矩形との交差や layer だけで依存を切らない。階段が台車に一切寄与しないと保証できた場合だけ歩行者用に限定し、それ以外は両方を候補にして過剰分を測る。
+- **起動と検査**　隔離先に対象集合だけを開き、指定 Surface の既存 Bake を使用。自動化候補は `NavMeshAssetManager.StartBakingSurfaces`。進行表示からの取消、`IsSurfaceBaking` が false、正常な新規データの保存を区別する。旧資産の削除は単独所有を示せた場合だけ許す。再読込で他の NavMesh の影響を排除し、対象 agent の filter で入口→改札の [CalculatePath](https://docs.unity3d.com/6000.6/Documentation/ScriptReference/AI.NavMesh.CalculatePath.html) が `PathComplete` かを検査。部分経路も true を返し得る。禁止した台車経路、隣接部の接続も別に試す。
+- **導入後**　データ単独で消費できる設計なら受取側は衝突形状の原本を省ける。Surface の保存参照を使う場合は所有 Scene とその依存も渡す。共通の対象一覧、履歴、採用と取得を再利用し、Game の試験は境界侵入、agent、取消後の旧版保護、通行に集中する。
+
+#### C-5　Unity Scene を一切使わない衣装 export（外部 API ＋ 仮想データ）
+
+**導入前**　担当者が rig と衣装の版を開き、選択して export、受取側で ModelImporter の結果を検査する想定。rig 更新時の対象抽出、出力名と参照の維持、成功版の検索、再配布を各チームで作ることになる。基準版の Git 追跡下に .blend / .fbx の実例は見つからなかった。以下は [Blender 3.6 の引数](https://docs.blender.org/manual/en/3.6/advanced/command_line/arguments.html) と [FBX export](https://docs.blender.org/api/3.6/bpy.ops.export_scene.html) を使った説明例。採用ツールや検証済み環境を示すものではない。
+
+```text
+対象     outfit.coat  担当 Character
+入力     衣装台帳から rig R を使う全行を再選択。coat.blend、R の確定版、
+         リンク先、export.py、preset、Blender と plugin の版を固定
+更新     試行別の coat.fbx のみ。Unity 側で既存 .meta の GUID・import 設定を保護
+利用先   衣装 Prefab。骨格適合を製品の必須条件にする
+操作     plan outfit.coat --against rig-r2 → find → 明示した外部処理 → verify → adopt
+起動例   blender --background coat.blend --python-exit-code 1 --python export.py -- coat.fbx
+```
+
+- **Game の仕事**　相対参照を保って隔離し、許可された rig・衣装を指定。実行するスクリプト、preset と tool を信頼できる版に限定。起動側は固定版の一覧を渡す。スクリプト側でロードした外部 library と画像の解決先を照合し、欠け・予定外の参照は失敗。動的に読んだ入力を確定できなければ再利用対象外にする。
+- **起動と検査**　スクリプトは対象以外の選択を解除し、指定した armature と mesh だけを選択。骨名・bind pose・単位系を確認して `bpy.ops.export_scene.fbx(filepath=out, use_selection=True, **preset)` を呼び、完了以外は例外にする。共通側が終了・期限・今回出力の有無と hash を検査。取消・部分出力を除外する。Unity 側では同じ相対 path に置き、ModelImporter の結果の骨対応、寸法、材質と参照 Prefab を検査。外部変換の成功と Unity で使える判定を分ける。
+- **導入後**　`get coat-v2 --use build-input` で FBX と .meta、必要な材質等を取得。Unity が .blend や専用 plugin を再要求せず、Build の他入力が揃えば、受取側は Blender と rig 原本なしで新しい版を作れる。既存 Content を見るだけなら FBX も不要。Game が保守する試験は外部依存漏れ、選択と export、骨格・再 import。外部 export 単体に Unity process は要らない。
+
+#### C-6　新規工程を追加した時の保守範囲
+
+三例とも、Game が既存の候補一覧、対象条件、上流参照、出力・更新の許可範囲、実行結果、用途別の検査を渡せれば、共通側の変更なしで追加できる想定。UI の対象表示、版の検索、未取得と削除の区別、順序・競合、破損検出、遅れて届いた試行の拒否、取得案内、Build 用途の判定表は一度開発・回帰試験する。各工程には固有試験に加え、実際の出力で共通側へ正しく渡る接続試験が残る。行数を別の設定ファイルに移しただけなら削減に数えない。
+
+**境界を超える例**　将来の HLOD がカメラからの被覆と material 統合で分割を毎回変えるなら、前回の固定出力一覧では交換できない。共同で置換すべき範囲、孤立した旧 proxy の扱い、品質検査を個別に証明できるまで対象外。入力台帳や条件では足りない場合は Game 固有の読み手を足す。毎回共通部の schema や実行状態まで変更する必要が出れば C の反証になる。HLOD、BRG を既成の消費者に数えない。
+
+### D　Build から独立して実行環境と工程全体を管理する
 
 ```yaml
 # 独立案で必要になり得る情報の例。設定値の正本は Surface
 id: station.walk
 processor: station-navigation
 settings: WalkersSurface
-reads: [Hall, Stairs, Shop]
+inputDomain: station-geometry-catalog   # 既存の候補台帳を参照
 writes: [WalkersData, NavigationSceneReference]
 consumedBy: [StationNavigation/Full]
+environment: licensed-unity-worker
+recovery: discard-attempt-and-recheck-inputs
 ```
 
 ```text
 bake inspect station.walk --against source-r17
 bake run station.walk --input source-r18 --isolated
-bake verify station.walk --result attempt-52
+bake verify station.walk --result attempt-52 --worker licensed-unity-worker
 ```
 
 この CLI は存在しない。採用は未変更の入力に対する差分審査の後。明示登録した処理だけ呼び、DCC には Unity 不要の経路を残す。別の出力が必要なら版を指定して先に用意する。初期にこの案を選ぶと、APV や Surface の設定・依存、既存 Build の結果管理を二重に書きがちになる。実行順や委譲に実績が生じた段階で再評価する。
 
 ### BakeDefinition 仮説の採否
 
-一つの定義に「予定」「前回観測」「誰がどの版を採ったか」を混ぜると、設定を変更した瞬間に過去の根拠が消える。**入力と所有権は既存の制作設定、観測と履歴は別の成功記録、使う時の厳しさは用途側**に分ける。永続的な論理 ID は同じ作業を指し、processor 版は内容の同一性を判定し、試行 ID は実行を区別する。同じ入力の別解を上書きしない。設定に既に安定 ID があればそれを使う。全 Baker 共通の ScriptableObject、インターフェース、reflection 登録は今回は採らない。
+一つの定義に「予定」「前回観測」「誰がどの版を採ったか」を混ぜると、設定を変更した瞬間に過去の根拠が消える。**入力と所有権は既存の制作設定、観測と履歴は別の成功記録、使う時の厳しさは用途側**に分ける。永続的な論理 ID は同じ作業を指し、processor 版は内容の同一性を判定し、試行 ID は実行を区別する。同じ入力の別解を上書きしない。設定に既に安定 ID があればそれを使う。全 Baker 共通の ScriptableObject、インターフェース、reflection 登録は今回は採らない。 C はこの分割を保ったまま、必要な操作にだけ同じ情報を投影する案である。
 
 
 ## 第8章　何を正本にするか
@@ -328,11 +462,11 @@ bake verify station.walk --result attempt-52
 | 必要な入力の確定 | 個別処理が実行前に解決した一覧。入力の役割、順序の有無、GUID と必要なら local fileID、外部 ID、path、内容・.meta、探索条件、上流出力版 | 現在の GetDependencies だけ、Git head だけ |
 | 所有権と配置 | 制作チームが出力先、更新可能な既存資産・参照箇所、削除可否を明示。Unity が置き場所を決めるものは許す範囲と実測一覧を照合 | 書ける場所はすべて所有、出力と同じフォルダなら削除可という推定 |
 | 実際の出力 | Unity 資産、更新した Scene、.meta と外部成果物の採用済み集合。初期の Lighting では現在どおり Git / LFS。出力組ごとに path・GUID・依存先・長さ・内容 hash を保持 | Library、キャッシュ命中、一つの画像の存在 |
-| どう作ったか | 試行別に作業領域外の Editor 用レポートへ、実行前入力、設定と処理版、環境、出力、前後差分、検査と失敗理由を保存。初期実証はローカルのみ | 更新中の宣言、失敗した試行を最後の成功へ昇格すること |
-| 何をチームが採用したか | 共有が必要な段階で、出力と同じ変更でレビューする小さな成功記録、または版管理した外部成果物への参照。成功記録自体は入力 hash 外。採用履歴は既存 VCS / CI が持つ | 作成時刻が最新のファイル、履歴のための新 DB |
+| どう作ったか | 試行別に作業領域外の Editor 用レポートへ、実行前入力、設定と処理版、環境、出力、前後差分、検査と失敗理由を保存。失敗記録と大きなログは試行側に残し、受取に必要な抜粋を次行へ | 更新中の宣言、失敗した試行を最後の成功へ昇格すること |
+| 何をチームが採用したか | 受渡し実証から、出力と同じ変更でレビューする小さな成功記録、または版管理した外部成果物への参照。成功記録自体は入力 hash 外。採用履歴は既存 VCS / CI が持つ | 作成時刻が最新のファイル、履歴のための新 DB |
 | 何として配ったか | Content の identity、manifest / index digest は既存配信。Build 側が成功記録の digest と実際の出力 hash、選択 root、発行された版の digest の対応だけを外に保存 | 生成前の commit を配信版とみなすこと、Runtime DTO への制作情報の追加 |
 
-**共有時の信頼**　base の発行記録を、信頼する CI 成功結果やレビュー済みの版管理情報から取得する。候補は `(target, purpose, revision, manifest または index の SHA-256) → 採用記録の digest と対象 root` の対応。目的版か単位版かも照合する。第三者から取得した記録が自称する digest だけは信用しない。出力と一緒のコミット自身の SHA を先に埋める必要はない。生成前の入力 revision と差分、採用後の出力一覧で固定し、採用 commit と Content 版の対応を後で結ぶ。共有経路が無い間は Unknown。**生成の根拠が不明でも既存配信の検証結果を改変しない。**
+**共有時の信頼**　base の発行記録を、信頼する CI 成功結果やレビュー済みの版管理情報から取得する。候補は `(target, purpose, revision, manifest または index の SHA-256) → 採用記録の digest と対象 root` の対応。目的版か単位版かも照合する。第三者から取得した記録が自称する digest だけは信用しない。出力と一緒のコミット自身の SHA を先に埋める必要はない。生成前の入力 revision と差分、採用後の出力一覧で固定し、採用 commit と Content 版の対応を後で結ぶ。共有経路が無い間は Unknown。**生成の根拠が不明でも既存配信の検証結果を改変しない。** 対応のある root が複数の供給元に分かれた場合は、下記の採用後状態と §10.1 の組の検査を追加する。
 
 ### 入力にも出力にもなる Scene を扱う
 
@@ -403,9 +537,25 @@ bake verify station.walk --result attempt-52
 
 **具体例**　`Spring_Lighting_4_2` を Dirty のまま開いている。複製に新しい Point の値があっても隣の床には base の光が残り得る。出すべき表示は「入力は手元の複製、照明データは版 R。未保存差分の影響は未確認。照明確認には保存して対象を再点検」。保存後の時間だけで判定を変えない。変更内容を証明できないまま「隣も更新済み」と表示しない。台詞だけなら base を選び直して続けられる。異なる生成版の資産を合わせると参照やロードが壊れ得る場合は、対象全体を検証済みの base に戻す選択を明示し、戻せない場合はその経路を拒む。黙ってローカル編集を捨てない。
 
+#### 1 root を置換して残り 6 root を base にした場合の判定案
+
+**採用組 → 供給予定 → 実際に使った組** の三つを別々に比較する。7 root のうち一つだけの置換が常に起きるとの予測ではない。§3.2 のように Overlay が複数 root へ広がれば広がった後の全体を調べる。1 ＋ 6 は複製を含む境界試験としても使う。
+
+1. **期待値**　採用時に 7 Scene の役割と版、各 Scene → LightingData の GUID と fileID、画像・Probe、.meta、割当など検査できた関係と hash を残す。Build 時には使った組を出力先の manifest・単位・root に結ぶ。Content 内の変換済み bytes と元画像の hash を直接比較しない。
+2. **供給予定**　対象ごとに次表の根拠を集め、同じ参照先が二つの供給元に複製される場合も追う。root が一致しても、画像やデータの版が確定しなければ組の一致を認めない。
+3. **適用確認**　利用前に証明できない経路は必須用途に使わない。隔離した検証では実際に選ばれた root・表現、fallback、参照の解決先、ロード・着脱結果を取得可能な Editor 記録と再読込で照合する。既存記録から実際の供給を特定できなければ実利用の判定は Unknown のまま。予定の一致で補完しない。これを理由に Runtime DTO を増やさない。
+
+| 供給元 | 照合するもの | 判定を止める例 |
+|---|---|---|
+| base | pin、実際の単位と manifest digest、発行時に確認した採用組への対応 | 旧版で対応なし、別単位の同名資産しか見えない |
+| Overlay（再利用を含む） | 実際の対象 root 群、上書き時の入力と出力、再利用元、base に残る関連資産 | reuse 判定だけで参照先の版を復元できない |
+| Source / 開いた Scene の複製 | 実際の複製の対応元と差分、照明参照、解決されたデータと画像、Dirty な関連資産 | root が supplied でも参照先が欠ける、複製による変換と手編集を区別できない |
+
+**具体的な期待値**　置換した 1 件も同じ採用版 R の割当を保ち、一式が R として成立すると確認できたら構造は合格。LocalFill だけを変更したなら同じ構造でも入力は Stale になり得る。R2 の有効な Scene が R に存在しない fileID を指せば構造不合格。参照の版が追えなければ構造 Unknown。後二者は旧版 preview にも使わない。旧版 preview を選べるのは構造が確認済みで Game が用途を許した時だけ。混在を解けなければ、検証済みの単一版を改めて選ぶ。
+
 ### 10.2 必須の生成物に対する提案方針
 
-既存機能への変更は未実施。対象は採用時に各 Game が用途ごとに明示した工程だけ。未採用のゲームには新しい入口条件を課さない。下表の確認用プレビューは製品向けの証明に流用しない。
+既存機能への変更は未実施。対象は採用時に各 Game が用途ごとに明示した工程だけ。未採用のゲームには新しい入口条件を課さない。下表の Stale / Unknown は入力との対応に関するもの。構造不合格・構造 Unknown の混在を認めない。確認用プレビューは製品向けの証明に流用しない。
 
 | 状態 | Editor Play | 開発用 Build | 製品用 Build / 公開 |
 |---|---|---|---|
@@ -421,7 +571,7 @@ bake verify station.walk --result attempt-52
 ### 10.3 Build への差込み点
 
 - **準備前**　既存設定から必要な組と期待する出力を解決する。必須の生成物が完全に消えた時に、選択後の参照検索だけでは見逃すため。目的外の欠けは Bake 側の理由で止めない。ただし現行の厳格な materialize は別途失敗し得る。
-- **選択後**　bootstrap 合成後の最終 plan・snapshot・目的に対して consumer root とその依存、明示した必須出力を突合する。`spring-planner-whitebox` のように一部の職種が無くても Season Lighting が選ばれ得る。名前から一括で対象外にしない。生成物の採用でファイルが変わったら古い plan は捨て、refresh と materialize からやり直す。
+- **選択後**　bootstrap 合成後の最終 plan・snapshot・目的に対して consumer root とその依存、明示した必須出力を突合する。`spring-planner-whitebox` のように一部の職種が無くても Season Lighting が選ばれ得る。名前から一括で対象外にしない。生成物の採用でファイルが変わったら古い plan は捨て、refresh と materialize からやり直す。 Overlay を対象にする場合は §10.1 の置換後の組にも同じ条件を掛ける。
 - **Build と公開の間**　既存の preflight と Build 前後 hash を残し、記録対象と使われた出力の一致を再検査。発行候補と採用記録の対応が確定するまで公開先の head を進めない。`ContentUnitRelease.Run` は Build → publish → head を連続実行するため、戻った後の検査だけでは遅い。初期は隔離した非公開出力で検証する。将来の製品 gate は事前に不変な入力を用意し、必要なら既存公開処理の head 更新前の境界で検査できることを別途実証する。
 - **出口の網羅**　menu、batch、Verify Play、Player の組立、単位版、Overlay で対象と用途が違う。入口一つに検査を足して全経路が保護されたとは言わない。単位版の発行と一括版の publish をテストするまで製品保証にしない。
 
@@ -446,7 +596,24 @@ bake verify station.walk --result attempt-52
 - **中断**　試行 ID と log を残し、成功の印を先に置かない。再起動時は途中結果を再検証できるまで採用しない。Unity の一括 rollback を仮定しない。Scene への反映途中に止まった場合は最後の採用版から別の clean checkout を用意して比較し、人の編集を保全する。直接操作していた既存 Editor の正常復帰は保証しない。
 - **同じ意味**　UI・batch・CI は同じ対象解決、入力、処理版、結果検査、理由を使う。対話は作業の保存と採用判断に限定。無人時に選択が不足したら拒否し、既定で別範囲を焼かない。
 
-### 11.2 将来の別 PC・CI
+### 11.2 生成者から受け取る単位と経路
+
+**制作用の候補は既存 VCS / LFS**。論理対象だけで取得先を決めず、信頼できる採用記録の digest、採用 commit、出力組の一覧を指定する。検索に使った入力が一致しても異なる出力を取り違えない。共通側は一覧と現在の作業領域の差から必要な path を割り出し、手動で既存操作を選べるところから始める。
+
+| 使い道 | 受取側で必要なもの | 省略できる候補、成立しない場合 |
+|---|---|---|
+| 衣装を別の Content に組み込む | 採用 FBX・.meta、材質、texture、参照する Prefab と import・Build 依存 | Build が原本を参照しなければ rig・衣装の DCC 原本と変換ツールを省ける。import が原本を読むなら不可 |
+| 駅の経路を再梱包 | 独立ファイルなら NavMeshData・.meta と消費側の参照。Surface 方式は所有 Scene も含む | 計算専用の形状は参照も Build 要求も無い場合に省略。所有 Scene から元形状を辿るなら必要 |
+| Lighting を再梱包 | 出力一式、参照のある採用後 Scene 群とその依存。§3.3 では 6 規則で当時の 38 件を含められる | 別作業の原本は省ける可能性があるが、入力兼出力の Scene を捨てて画像だけ渡す案は不可 |
+| 配布済みの版を再生 | 既存の revision、manifest、対象と必要な祖先・共通 payload。複製や編集は §10 | Built のみなら制作ファイルは不要。別の Content の素材として逆利用はしない |
+
+受取側は固定版の隔離 checkout で選択したファイルを同じ相対配置に展開する。LFS の実体、サイズ・hash、GUID、参照、未追跡の衝突、適用先の事前値を確認し、import と materialize が成立して初めて新規 Build に進む。手元の編集と衝突すれば処理名・担当と差分を示し、上書きしない。出力だけで閉じない場合は不足した参照先を追加するか、完全な環境で Build した版を受け取る。
+
+[SampleGameContentBuild](../../unity/Assets/SampleGame/DependOnAll/Editor/Build/SampleGameContentBuild.cs) の通常経路は map に対し `Materialize`、Overlay の準備は `MaterializeAllowingAbsentSources` を使う。通常経路では目的外の欠けも準備を妨げ得る。[ContentOverlayPlanner](../../unity/Assets/OneStarMaker/Scripts/Editor/Build/Content/ContentOverlayPlanner.cs) が複製で供給すると分類できても依存先が揃う保証は無い。既存経路を緩めず、生成物を取得できたか、再梱包できたか、既存版を再生できたかを別に報告する。
+
+**投資判断**　独立した制作物は VCS に置いたまま選択できる見込みがある。実際の取得量と import・Build 成否が未測定のため、対象外ファイルの取得過多、保持期間、アクセス権が問題になった時点で保存単位を再評価する。ここで新 Storage を必要条件にしない。
+
+### 11.3 将来の別 PC・CI
 
 1. 依頼者は確定した source revision ＋必要な差分、LFS 実体、Packages lock、ProjectSettings、ツールと上流出力の版、入力一覧と期待 digest、許す書込みを渡す。部分 checkout のローカルに無い元データは、権限のある生成側が版管理元から取得。依頼者の手元をネットワーク越しに直接編集しない。
 2. CI は使い捨て環境で入力・Unity patch・target・graphics・DCC license 等を確認。異なる環境の再利用は同等性を検証済みの範囲に限定。同じ入口から実行し、生成物組、変更一覧、対応記録、検証結果を返す。再試行は別 ID。結果が遅れて届いたら要求元の版と突合する。
@@ -459,16 +626,16 @@ bake verify station.walk --result attempt-52
 
 **今回の変更はこの調査文書だけ。** 下表は将来の候補であり、既存の型を列挙したことは改修を意味しない。パスの起点は `unity/Assets/`。Framework は `OneStarMaker/Scripts/` 以下。
 
-| Assembly / 場所 | 観測だけの最小案 | 必要性を確認した後 |
+| Assembly / 場所 | 最初の実証で観察するもの | 必要性を確認した後 |
 |---|---|---|
-| `SampleGame.DependOnAll.Editor`、[WorldAuthoring](../../unity/Assets/SampleGame/DependOnAll/Editor/WorldAuthoring) | Game の明示した入力組、診断、差分確認をここに閉じる。WorldWorkspaceSelection / SceneOpener は 1 Cell 制作用のまま。再利用するなら Resolve だけを検討 | 生成の操作が必要なら専用入口を追加。別ゲームではそのゲームの Editor が同じ責任を持つ |
+| `SampleGame.DependOnAll.Editor`、[WorldAuthoring](../../unity/Assets/SampleGame/DependOnAll/Editor/WorldAuthoring) | 入力組と差分を既存手順で確認。WorldWorkspaceSelection / SceneOpener は 1 Cell 制作用のまま。再利用するなら Resolve だけを検討 | 生成の操作が必要なら専用入口を追加。別ゲームではそのゲームの Editor が同じ責任を持つ |
 | 同 Assembly、[Build](../../unity/Assets/SampleGame/DependOnAll/Editor/Build) | SampleGameBuildPurposes、SampleGameContentBuild の選択と OverlayPorts、SampleGameUnitLayout を参照。通常入口の呼出し順は変えない | BuildUnchecked の組立後、SampleGameContentBatch、SampleGameUnitReleaseBatch の Prepare 後、Player・Verify の経路を点検。PlayEntryTransaction / PlayEntryOverlay への接続は S5 の所有境界が決まってから |
 | `OneStarMaker.Editor`、[SceneGraph](../../unity/Assets/OneStarMaker/Scripts/Editor/SceneGraph)・[PlaySnapshot](../../unity/Assets/OneStarMaker/Scripts/Editor/PlaySnapshot) | SceneResourceGenerator、SceneVolumeSaveHook、SceneVolumeRecalculator、SceneSnapshotWriter、PlaySnapshotSession の副作用を検査 | 既存の契約に足りない箇所が見つかった場合だけ個別に検討。Bake 用の親子辺や Runtime フラグは増やさない |
 | `OneStarMaker.Build.Selection` と `OneStarMaker.Build.Materialization` | Selection/Results/BuildPlan.cs、Selection/Units/BuildUnitPlanner.cs、Materialization/BuildMaterializationSnapshot.cs と AssetDependencySnapshotBuilder.cs の出力を利用 | Unity 非依存の Selection に UnityEditor 依存を持ち込まない。部分環境の欠けと完全な Build の issue の区別を維持 |
 | `OneStarMaker.Build.Content`、[Editor/Build/Content](../../unity/Assets/OneStarMaker/Scripts/Editor/Build/Content) | BuildContentReport.cs の BuildContentRequest、BuildContentProjection、ContentSourceClosureRecord、ContentOverlayPlanner、ContentOverlayReuse の既存情報を照合 | 複数ゲームで共通化が成立した時だけ BuildContentCoordinator、BuildContentUnits、ContentTransportPublisher、ContentUnitRelease の公開前検査を検討する。既存の結果 DTO に設定全体を追加しない |
 | `OneStarMaker.Runtime`、`SampleGame.InGame`、`tools/Artifacts` | ContentDirectorySession、ContentRevisionIndex、ContentInstaller、ContentUnitAcquisition、ContentResolver、SeasonLightingScene と保存・取得ツールは変更 0 | 制作データを Runtime に渡さず、Storage と配信の新形式も先行導入しない |
 
-Game → Framework の既存の向きと `DependOnAll` の配線を守る。新 asmdef、既存 asmdef の参照追加、internal 開放、public な Baker 基底型を実証の前提にしない。仮に処理を共通化する場合も、アルゴリズムとその入力の意味、品質判断は Game / Unity、一般的な照合と Build に対する結果の扱いだけが Framework 候補。操作中の状態は Editor の当該試行の寿命で閉じる。
+Game → Framework の既存の向きと `DependOnAll` の配線を守る。新 asmdef、既存 asmdef の参照追加、internal 開放、public な Baker 基底型を実証の前提にしない。仮に処理を共通化する場合も、アルゴリズムとその入力の意味、品質判断は Game / Unity、§7 C-1 の列挙・版照合・試行・受取・用途判定が Framework 候補。操作中の状態は Editor の当該試行の寿命で閉じる。 比較と採用記録の処理は Unity に依存させず、Editor 側は AssetDatabase と操作画面、外部側は DCC の呼出しを担当する案。共有コードの配置・配布方法は別途評価。
 
 ### 読んだテストと残る差
 
@@ -488,35 +655,50 @@ Game → Framework の既存の向きと `DependOnAll` の配線を守る。新 
 |---|---|---|
 | 個別の消費者から進む | 個別ツールだけで着手可。低い。使われる設定と書込みを先に観察できる | 後から履歴が足りず旧版が Unknown になる。今から入力・出力と採用根拠を保存すれば軽減できる。単一工程や目的がまだ動く時に向く |
 | 最小基盤を先に進める | 版との対応、照合、出力の保護範囲を先に共有。複数チームが同時に別ツールを作る場合は重複を減らせる | 登録・形式・互換・移行の費用を先に負う。in-place の Lighting、外部 export、APV を誤って同型に扱うと後の変更が大きい。独立した 2 例が同じ問いに困り、同じ情報が必要な時だけ選ぶ |
-| **上位設計を先行し、個別の実証を順に行う** | **推奨**。今は調査だけを行う。次は読み取りの実証 1 件。具体的な消費者がない期間は保留 | 既存の不足を数値化できた時だけ実行支援を足す。別のゲームや非 Scene の工程が先に成立しても同じ比較で進める |
+| **上位設計を先行し、個別の実証を順に行う** | **推奨**。今は調査だけを行う。次は既存手段で実物 1 件を別担当まで通し、異種の例で境界を試す。具体的な消費者がない期間は保留 | 既存の不足を数値化できた時だけ実行支援を足す。別のゲームや非 Scene の工程が先に成立しても同じ比較で進める |
 
-**現在の価値**　照明・Navigation・DCC 等を複数人で作る OSM 利用者には、変更の影響と取得済み版の説明を先に設計する価値が高い。とくに元ファイルが一部しか無く、制作と配布の担当が異なる時に効く。SampleGame が小さいことは反証にならない。一方、実際の再作業時間、同じミスの頻度、誤検出、人の品質確認費は未測定。いま共通実行器に投資するより、見落とした時の損失と照合費を測る方が判断材料になる。
+**現在の価値**　制作と配布を分担し、生成工程を複数追加するゲームほど、取得・照合・操作画面を再開発せずに済む価値がある。SampleGame の利用頻度や HLOD の成否は判断条件にしない。未測定なのは、各 Game の実装・維持費、受取に要する実作業、誤採用の損失、共通部の互換維持費。C の利用像を先に設計し、実装判断は以下の測定後に残す。
 
-### 13.2 最小実証の候補　再生成せず、変更の説明ができるか
+### 13.2 最小実証の候補　実物を一度作り、原本のない相手へ渡す
 
-**問い**　既存の Content の記録と、個別の処理が宣言する最小限の追加情報から、判定不能を隠さず、再作業の候補を配信用の依存関係だけで判断するより正確に示せるか。
+**最大の不確実性**　正常な記録を仮定せず、通常の制作から信頼できる記録を作り、受取側が実際に省ける作業まで、継続可能な手間でつなげられるか。以下は将来の A1 候補。生成・受取の実機試行は行っていない。最初は既存手順と小さな対応表で進められる。
 
-- 入力は版を固定した成功記録のある小さな例、証拠が無い既存の代表 Lighting、同じ構造を持たない §2 の駅または衣装の例。後者の合成データは誤った一般化を検出する反例にだけ使う。既存の Lighting へ過去の生成証明を創作しない。
-- 期待値は担当者が先に列挙した入力・書込み先・影響の表から作る。テストする逆引き自身から期待集合を作らない。機械判定は使い捨ての fixture 上で変化させ、制作 Scene は変更しない。将来の実証の候補で、今回は実施していない。
-- **成果物** は単独の読み取りレポート 1 件。各行は対象の作業、影響する差分、必要な出力、比較した版、分かる範囲、次の操作。全宣言の件数、検査したファイル数と bytes、所要時間、旧経路での誤判断件数、追加記入項目数も取る。GUI・自動生成・通常 Play への介入は不要。
+1. **事前に基準を作る**　生成担当と受取担当が、従来の対象選択、必要なファイル、確認作業、許可する書込みと期待する影響を列挙。実際に使える既存の手順・ツールの費用を基準とする。逆引きした結果から正解を作らない。記録のない過去の Lighting は Unknown の対照として残す。
+2. **生成担当が一度作る**　graphics 有効の隔離環境で §3 の 7 Scene を既存手順で手動 Bake する。開始前に source 版、ローカル差分、LFS 実体、設定、active、順序、環境、全入力候補と事前値を記録。完了、保存 hook を含む変更・追加・削除、再読込時の参照、固定視点の境界を調べる。許可外書込み、入力漏れ、取消・終了不明なら採用しない。元の作業環境と既存採用版は保つ。
+3. **採用して比較する**　隔離先の検査とレビューを通った一式だけを試験用の固定版とする。各項目に「既存記録から抽出」「担当者が補記」「取得不能」の別を付ける。採用直後、保存した LocalFill 変更、独立と分かる変更を別々に照合。後二者で再 Bake は不要。新規生成した物の証明を既存の配布版に付け替えない。
+4. **生成担当から渡す**　既存 Content に同じ試験用採用組が結び付く根拠があるかを確認。無ければ、同じ採用状態から既存の非公開 Build で比較用の版を作り、選択と発行物の digest を紐付ける。古い版は不明の対照にする。通常の公開先・pin の変更は不要。
+5. **別 checkout で使う**　受取担当は元の制作 Scene・出力を持たず、指定された Content と対応表で Built を試す。表示と片側 unload / reload を検査する。その後、別の隔離先で §3.3 の選択と制作用の採用組を試し、足りないファイルを記録して再 Build 可能な境界を探る。全取得で成功しても部分取得の成功には数えない。混在の検査は §10.1 に従い、事前に安全性を示せない組を通常 Play に流さない。
 
-| 用意するケース | 合格条件案 |
+**記録の受渡し例**　入力版と差分 digest → 試行と環境 → 採用した出力一覧・更新した参照・検査結果・担当 → 採用版とその記録 digest → Content の target / purpose / revision / manifest digest → 実際に選んだ供給元と受取結果。各段階で所要時間、追加の手入力、実際に省けた作業、取得したファイル数と転送 bytes を残す。生成記録の digest は対象一覧と検査内容を固定し、後から結ぶ Content 版は含めない。
+
+**数値の追試**　§3.2 の 38 / 38 と 253 / 253 を投資判断に使う前に、再取得できる保存先と権限、完全な対象版 identity と期待 digest、抽出手順、件数・差分・集計表を揃え、別担当が同じ版で再計算する。ローカルの過去版を再取得できない場合は新しい試験版で数え直し、旧値を判定の根拠から外す。
+
+| 対照・異常系 | 期待結果。実機と合成による確認を別に報告 |
 |---|---|
-| 正常、採用直後に再点検、無関係な変更 | 対象 0。自分が保存した参照だけで再度 Stale にしない。試行による原本・旧出力・pin の変更 0 |
-| LocalFill の変更、共有材質の変更 | 対象の同時生成は 1 組。7 root、112 root は既存例での配信上の候補として別に報告。処理回数と混ぜない |
-| 旧入力を除外、新入力を追加、同 GUID の移動、同名別 GUID、設定・処理版・上流の更新 | 個別に事前指定した対象を漏らさない。移動の意味が判断不能なら理由を返す。駅の階段だけの変更では台車を巻き込まない |
-| source が無いが base は健全、旧記録なし、ローカルで一部だけ変更 | base とローカルを別表示。未取得だけで古いとせず、記録不明を Current にしない。裏付けのない再利用 0 |
-| 出力 1 件欠落、LFS pointer のみ、.meta 違い、画像の破損、参照違い | 不完全な組を採用可にしない。回収可能な場合は再取得が先 |
-| 手動と無人、結果が逆順に届く、対象が循環 | 同一入力で同一判断。期限切れ候補を採用せず、循環は理由つきで止める。Play・Build・Bake の新規実行 0 |
+| 採用直後、無関係な変更、LocalFill 変更 | 最初の二つは再生成不要。最後は 1 組だけに影響。7 / 112 root という配信用の広がりを計算件数にしない |
+| 原本なし、生成記録なし、ローカル編集あり | 取得済みの版と編集込みの判定を分離。未取得だけで Stale にせず、不明を Current にしない |
+| 出力欠落、LFS pointer、.meta・参照違い、破損 | 誤採用せず、同じ採用組の取得で直せる時は取得を先に示す |
+| 1 件を複製または Overlay、6 件を base | 同じ採用組の保持、構造は保つが入力 Stale、個々は正常でも混在で参照不成立、実際の供給不明を区別。後二者の混在 preview は不可 |
+| 新規・除外・移動、同名別 GUID、上流・設定・処理版変更 | 事前表の対象を漏らさず、新規入力・削除・未取得を区別。判断できない場合は不足条件を示す |
+| 中断、並列書込み、入力競合、遅着、循環 | 古い試行を採用せず、通常 Play / Build による暗黙の Bake は 0。手動と無人の両方が成立する処理では同条件で同じ判断 |
 
-**進める最低条件**　上の具体例で誤った Current、影響の見逃し、意図しない書込みを各 0 にする。確定できる変更まで全部 Unknown に逃がさない。さらに既存の逆引きだけでは判断できなかった一例で、次に取る行動が実際に絞れること。**撤退**　既存情報だけで同じ答えなら追加記録をやめる。個別の宣言に同じ情報を二重入力する、または信頼できる版との対応を得られないなら共通化を止め、個別の作業チェックに戻す。広すぎる候補は原因を測ってから個別に細分化する。
+実機が高価なら、先に表の組合せを合成した fixture とソース調査で誤判定を探せる。fixture の成功は実在する工程の記録作成、実際の供給や運用費の証拠にはならない。試せなかった経路は未確認のまま残す。
 
-### 13.3 実証後の順序案
+### 13.3 C を否定できる比較と撤退条件
 
-1. **個別の実機試行**　明確な利用者がいる工程を選ぶ。Lighting なら graphics 有効の隔離 checkout で 7 Scene の現状・active・開く順を記録し、正常、再試行、余分な 1 Scene、設定欠け、取消、入力競合、保存 hook を別ケースで確認。Scene と出力の差分、再読込後の割当、固定視点の境界、片側 unload / reload と季節 lease を別々に見る。旧版を壊す、参照が混ざる、取消後に誤採用するなら書込み支援は中止。画像の bit 一致を既定にしない。
-2. **部分環境と Build の実証**　完全な側で一致版と不一致版を分け、別 checkout で一括 / 単位、Built / 複製 / Overlay を比較。明示的に編集した 1 Scene だけが届く場合の見た目と由来、非表示の兄弟・単位・共有 asset の欠け、未知記録、余分な取得量、起動時間、誤った公開 0、通常押下で Bake 0 を検査。Content が安全に混在できない場合は一つの版での利用に限定する。
-3. **独立した第二の用途**　例えばチームの DCC export と経路生成。互いの用語、Scene、空間座標、GPU、Unity process を必要条件にしなくても同じ判断が残るか調べる。二つの実運用で重複した照合だけを Framework 候補へ。必要が無ければ Game 側で完了する。HLOD や BRG の完成を待つ必要は無い。
-4. **実行支援と委譲**　人手の選択ミス、計算待ち、引渡し費用を測り、個別ツールで不足する時だけ案 C を再検討する。別 PC の運用は §11.2 の条件を満たしてから。S5、HLOD、Storage の順序や受け入れ条件は変えない。
+**第二の工程で反証する**　第一候補は Unity を起動しない DCC 変換。実在の衣装・rig と export 設定が使える時に、既存の出力と依存一覧を C-5 に当て、原本なしの別環境で import と Build が通るかを試す。独立した出力だけで成立するかを Lighting と比べる。実例が先に得られるなら Navigation で領域への新規侵入と Scene 更新を検査する。既存 API の読解で分かった制約、仮想データで再現した条件、実際の結果を分ける。第二のツール一式の開発を前提にしない。
+
+| 評価軸 | 進める根拠 | 否定された時 |
+|---|---|---|
+| 安全性 | 試した範囲で誤った Current、影響の見逃し、誤採用、許可外の適用を各 0。既知の無変更と影響を区別 | 一律 Unknown は不合格。安全に終えられないアダプターは除外し、手動か既存の検証済み版に限定 |
+| Game の開発削減 | 両工程で不要になる実装・試験を実名で特定し、反対に増える設定・接続試験も数える | callback とログしか共用できず、個別に全 UI・履歴・取得を残すなら A か B |
+| 追加時の変更 | §7 の条件と固有アダプターの範囲で第二の工程を説明でき、共通部の変更点を列挙できる | 毎回新しい状態・形式・保存経路を足すなら共有範囲を狭める |
+| 担当分離と最小取得 | 受取担当が原本か生成ツールのいずれかを省き、必要な版を自分で検証できる。Built と新規 Build を別に判定 | Built だけなら既存 Delivery の効果を差し引く。毎回全取得・再生成が必要な経路に追加投資しない |
+| 継続費 | 導入・保守・教育・版移行を含めて繰返し費用が減る | 既存操作で足りれば A、版の誤用防止にだけ効果があれば B。実測不足なら保留 |
+
+**比較方法**　同じ工程数・導入先数・期間で、A / B / C ごとに「共通部の開発・互換維持 ＋ 各 Game の実装・試験・更新 ＋ 制作と受取の人時」を積み上げる。構成しただけの機能は見積り、実際に省けた操作は実測と分ける。別に待ち時間、取得 bytes、過剰候補数、誤操作の手戻りを記録する。負担削減の目標値は現状測定後に根拠とともに提示する。§4 の 8 → 4 は将来の仮説で、初回観測には記録費が加わる。
+
+**その後の順序案**　実証と異種比較 → 価値が残った列挙・照合・採用組の受取 → 同じ判断を使う UI / CLI → 必要な工程だけ操作支援と Build 接続。製品公開、単位版、取消の保証は各経路の実証後に限る。別 PC への委譲は §11.3、全面管理 D は既存委譲手段でも不足した時に再評価する。既存 PR、S5、HLOD、Storage program の変更を必要条件にしない。
 
 ## 第14章　保留、対象外、owner 判断
 
@@ -532,4 +714,4 @@ Game → Framework の既存の向きと `DependOnAll` の配線を守る。新 
 | 旧結果での preview を製品機能にする時 | 構造的に安全で確認目的外の見た目だけ明示許可を推奨。経路や製品の必須結果は停止 | 厳格に統一すれば不一致の見逃しは減るが、台詞等の無関係な作業も止まる |
 | 採用版の品質を定める時 | 生成ごとに必須の見た目・挙動・再現性、判定者、許容費用を選ぶ | 自動検査だけで済む範囲と、画像やプレイの人間の判断を残す範囲が変わる |
 
-**停止点**　A0 まで。次の候補は §13.2 の判断が役に立つかの検証。実装キューへの投入、A3、承認依頼、既存 program の改訂は行っていない。
+**停止点**　A0 まで。次の候補は §13.2〜3 の生成から受取までの実証と異種工程での反証。実装キューへの投入、A3、承認依頼、既存 program の改訂は行っていない。
