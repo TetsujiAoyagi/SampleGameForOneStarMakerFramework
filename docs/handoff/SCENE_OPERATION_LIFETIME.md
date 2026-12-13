@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `D`（Phase C 完了。判定 C は GO（develop を取り込んだ head で再利用の点検済み）、証拠の監査は PASS（3 巡目）、全回帰ゲートは通過（`b1fd6498`）。次は Phase D）
+- status: `D`（判定 C は GO（develop を取り込んだ head で再利用の点検済み）、証拠の監査は PASS（3 巡目）、全回帰ゲートは通過（`b1fd6498`）。owner がマージを指示済み。Phase D の保存・引渡し確認と harvest は済み（§9）。本書は次の commit で削除する）
 - task: `scene-operation-lifetime`
 - branch: `codex/scene-operation-lifetime`（base は `develop`）
 - implementation base commit: 7e674e6e9f209d0e224cce6855aa5c37b58d5ff7
@@ -585,4 +585,28 @@ Windows、Unity 6000.6.9f1、Editor を閉じた専用 checkout で `pwsh tools/
 
 ## 9. Phase D
 
-未実施。保存・引渡し、マージ判断、harvest、終了と後始末は未完了。
+リポジトリルートの `.agents/skills/osm-workflow/references/review-evidence.md` の「Phase D の保存・引渡し確認」に従う。以下は公開可能な要約だけを記録し、内部台帳や機微な path をこの tracked 文書へ転記しない。実際の取得案内は次の担当が利用できる既存の引渡し先に残す。
+
+- 担当: Anthropic の Claude（Opus 5.5）。進行役が非対話で起こした session（専用 checkout、detached）。開始時に、渡された引き継ぐ commit `ac038a9a` と HEAD の一致、作業ツリーが clean、implementation head 欄の `b1fd6498` が HEAD の祖先で、`b1fd6498..ac038a9a` が本書だけである事を確かめた。読んだ範囲は §0、§4、§6〜§8、harvest to の文書。Unity は走らせていない。
+- C / C′ の突き合わせ: 済み（§8 の「判定 C との突き合わせ」、進行役）。食い違いなし。
+- 外部実装レビュー: 所見は届いた。最後は `db08ecbb` への再レビュー（PR #285 のコメント、2026-12-13T15:30:14Z）で阻害の指摘なし。
+- 全回帰ゲート: `b1fd6498` で通過（§7）。この Phase D の差分は本書、`docs/README.md`、`docs/streaming/`、`unity/Assets/Docs/Architecture/` の文書だけで、全 EditMode の実行の入力に届かない。次の削除の commit も本書を削除するだけである。flow の「通過の後に head が変わった時」により流し直さない。
+- マージ判断: owner が指示済み（2026-12-13T15:31:21Z、会話の指示「PhaseC関連が問題なく終わったらPhaseDやってマージして後始末して」）。Phase C は判定 C の GO、証拠の監査の PASS、全回帰ゲートの通過で終わった。マージと task の終了は進行役が行う。
+- 必要な Evidence の保存・取得・必須内容の閲覧確認: 確認済み（2026-12-14、Phase D の担当）。どれも task `scene-operation-lifetime`、ローカル固定（未昇格）。非仮想化の pwsh の `evidence inspect` で、task の 15 artifact が全て `staged`・`locality` `local` であり、判定と監査が入力にした 8 つの取得案内（Phase A revision 3、Phase B result（`db08ecbb`）、C′ blind（`db08ecbb`）、判定 C の evidence bundle、P2r、P1r、develop 取り込み後の限定 run、全回帰ゲート）の reference と期待 packageSha256 が、それぞれ 1 つの artifact と一致する事を確かめた。Unity の再テストはしていない。
+  - 再利用した確認（同じ bundle の確認結果。Phase D の規則）: 上の 8 つは、どれも次の担当の別 session が fetch して manifest の全件を検証済み（§0 の各欄と §7・§8）。
+  - この Phase D で固定した物: なし。判定の入力は上の bundle に在る。発見 C・判定 C・C′ の所見と決定は本書の §6〜§8（git 履歴）に、外部レビューと発見 C の巡ごとの記録は PR #285 のコメントに在る。
+  - 固定していない物: 独立レビューと証拠の監査（各巡）の担当の生の出力は Storage に固定していない（blind の担当は PR に書かない）。採否に使った所見と決定は §8 に在る。
+  - 置き換え済みの snapshot: Phase B result と C′ blind の以前の head（`edb750c6`・`a7026068`・`b815855f`・`fd85a1d5`・`af453570`）の分も staged のまま残る。今の案内は `db08ecbb` の分で、以前の分は Storage の保持条件で消える。
+  - 昇格しない理由: 読み手は同じ PC・同じ Windows ユーザーの session と owner で、Cloud・別 host の読み手も owner の昇格の指示も無い。保持は Storage の条件（task の終了 + 30 日）。
+  - Evidence の日次清掃 job: 非仮想化の pwsh で `evidence schedule status` を流し、`failed`・`scheduler-identity-mismatch` だった。この確認では直さない（下の未完了事項）。task の状態は `active/end-not-recorded`（version 1、配送待ち 0、pending-finalization なし）。
+- 取得案内の引渡し確認（削除予定 worktree だけに残さない）: 確認済み。上の 8 つの取得案内は、repo の外の取得案内の置き場（どの worktree の削除でも消えない）に在る。どれも reference・期待 packageSha256・base / head・用途・task・保持条件・locality `local`・取得の手順・状態を持つ。reference と hash の実値は案内だけに置き、本書へ写さない。
+- harvest: 済み（2026-12-14、この commit）。Phase B は公開文書を変えていなかったので、実装と判定で確かめた契約と、扱っていない経路を移した。既存の契約を緩める読みは足していない。
+  - [05 章](../../unity/Assets/Docs/Architecture/05-scene.md): §5.14「要求と個体の寿命（`ISceneOperations`）」を新設した（公開面、対象を決める時点、親子の撤去の所有と回収予約と受理した親、閉鎖、確かめている test、扱っていない経路）。§5.1 の部分型の一覧に `SceneDirector.Operations.cs`、§5.7 の `IncrementalAlways` の既知の不具合を保留の印の今の置き場（組ごと）に、§5.8 の表の PoNR 通過後の行を組ごとの保留に合わせた。`IncrementalAlways` の不具合は今の code でも残る事を確かめ、未修正のまま書いた。
+  - [21 章](../../unity/Assets/Docs/Architecture/21-scene-streaming.md): 「シーンツリー構成」の季節切替の段落を、距離分の要求と個体を枝ごとに数えて待つ順に改め、§8 に `ITrackedSceneStreamingBackend` を足した。
+  - [Streaming 現況](../streaming/STREAMING_CURRENT_SPEC.md) §3: `ITrackedSceneStreamingBackend` と `DistanceSceneOperations` の行を足し、`SessionSeasonController` の行に切替の待ちと入口の順を足した。
+  - 移さなかった物: §1 の再現の順序と評価時の実験、§2 の受け入れ条件、§5 の誤った実装の表、§6 の B 適応、§7 の再利用の表は判定と経緯の記録で、git 履歴と bundle に在る。§1 の後続の問いの候補名（未作成の HANDOFF）は公開文書に書かず、問いの中身を 05 章 §5.14 の「扱っていない経路」に移した。発見 C の後続スライスの入力（Director の部分型の大きさ、null の identity の同期の例外）は、後者を §5.14 に書き、前者は §7 と PR #285 の本文に残す。
+- 削除確認: 本書は次の commit で削除する（harvest の後）。tracked の文書から本書への link は `docs/README.md` の索引の 1 か所だけで、この commit で外した（grep で残りが無い事を確かめた）。
+- 通常の task 終了・後始末の状態と未完了事項: Phase D の担当はマージ・`workflow-task.ps1 end`・worktree と branch の後始末をしていない（進行役が行う）。PR #285 の状態ブロックと本文は最終 head に合わせて更新し、Ready にする。未完了事項（実装・マージの状態と分けて書く）:
+  - 進行役: マージ、task `scene-operation-lifetime` の通常の終了（owner の指示を Decision とする）、依頼範囲の作業領域の後始末（B・発見 C・判定 C・全回帰ゲートの checkout と run。判定の入力は bundle に収録済み）。独立レビューと証拠の監査の生の出力を残すかの判断（上）。
+  - owner: Evidence の日次清掃 job の `scheduler-identity-mismatch` の処置（Artifacts README「自動清掃」の切替手順）。処置するまで、日次清掃が期待どおり走っている事は確かめられていない。
+  - Evidence: bundle は全てローカル固定・未昇格。保持は task の終了 + 30 日。

@@ -1,6 +1,6 @@
 # Streaming — 現状仕様
 
-> ステータス: **今動いている実装の正本**（本文更新 2026-09-27。測定記録の対象日は§6）。到着点ではない。
+> ステータス: **今動いている実装の正本**（本文更新 2026-12-14。測定記録の対象日は§6）。到着点ではない。
 > 到着契約: [§34 OnDemand の空間政策](../../unity/Assets/Docs/Architecture/34-ondemand-spatial-policy.md)
 > 対照: [STREAMING_CURRENT_VS_IDEAL.md](STREAMING_CURRENT_VS_IDEAL.md)
 > 設計記録・チケット履歴: [§21](../../unity/Assets/Docs/Architecture/21-scene-streaming.md)
@@ -58,6 +58,7 @@ R-3 は候補フラグで検出する。セル型は SampleGame にあり、FW �
 | `StreamingPolicySettings` | FW Runtime | 半径 2 つ ＋ `maxInFlight`。**ずっと不変な側。** 半径の順序と正値を検証 |
 | `WorldStreamingController` | FW Runtime | 毎 Tick 候補列を走査し、体積中心と注視点の距離で切る。desired / retain / ヒステリシス / in-flight / 距離順 priority。current は持たず `IsLoaded` で再照合（G-6）。**格子も名前文法も知らない**。`Candidates` 差し替え口は無い（集合は丸ごと作り直す。in-flightを保持する新しい交換口は未採用。現行Season切替はdriverと集合を作り直す） |
 | `ISceneStreamingBackend` | FW Runtime | `RequestAdd` / `RequestRemove` / `IsLoaded`。SceneDirector 委譲 |
+| `ITrackedSceneStreamingBackend` | FW Runtime | `ISceneStreamingBackend` への任意の追加能力。`BeginAdd` / `BeginRemove` が SceneSystem の `SceneOperation`（要求の結果と作用した個体の寿命）を、`Closed` が Director の閉鎖をそのまま返す。`SceneDirectorStreamingBackend` が実装する（Architecture §05 §5.14） |
 | `ISceneVolumeQuery` | FW Runtime | `TryGetSceneVolume(identity, out Bounds)`。**未ロード**候補の体積を引く口。`ISceneQuery`（ロード済み専用）とは別。未登録 / フラグ off / 空体積を 1 つの `false` に畳む。失敗理由 enum は **開かない**（R-3 は query を使わない） |
 | `SceneResource` | FW Runtime | `_volume` / `_streamByDistance` を持つ。体積が空 = 空間に属さない（Title / Pause / Tunnel） |
 | `SceneVolumeMath` / `SceneVolumeRecalculator` / `SceneVolumeSceneReader` / `SceneVolumeSaveHook` | FW Editor | 合併規則（純関数）／体積の走査と書き込み／`.unity` 読み取り／保存フック。候補フラグは読むだけ |
@@ -65,7 +66,8 @@ R-3 は候補フラグで検出する。セル型は SampleGame にあり、FW �
 | `CellGridConfig` / `CellScene` | SampleGame Runtime | 原点・セルサイズ・高さ。`CellScene` は `StreamByDistance == true` を要求し、identity を parse しない。`ComputeBounds` はテストのみ（本番経路からは呼ばれない） |
 | `WorldCellCatalog` | SampleGame | 9×6 制作座標・membership・`(0,4)` スポーン。runtime identity の正本ではない。`CreateGridConfig` は距離経路から外れて参照 0（意図的に残す） |
 | `SeasonCandidateSelection` | SampleGame | active Season 直下の `StreamByDistance` 子と `ISceneVolumeQuery` から候補集合を作る純関数 |
-| `SessionSeasonController` | SampleGame | Season枝を直列化し、発行操作と観測個体の終端、距離/companion driver、WorldReadyをSession寿命で所有する |
+| `SessionSeasonController` | SampleGame | Season枝を直列化し、発行操作と観測個体の終端、距離/companion driver、WorldReadyをSession寿命で所有する。切替は旧枝の発行済み操作・観測個体と距離分の要求・個体が全部終わってから次の Season を Add する。入口は Director の閉鎖 → Session の停止 → 旧枝の終了処理中 → 同名判定の順に見る |
+| `DistanceSceneOperations` | SampleGame | Season 枝ごとに作り、距離ドライバへ渡す backend。距離の Add / Remove を全部通し、要求の終わり（Request の観測と Target の引継ぎ）と個体の終わり（生存個体ごとに 1 つの `Ended` の待ち）を別に数える。発行の前から閉鎖を監視し、停止後の新しい距離 Add は失敗したタスクで拒否する。時刻・空間の計算はしない |
 | `SessionWorldStreamingDriver` | SampleGame | 渡された active Season の候補集合で WSC を駆動する。identity は組み立てない |
 | `SessionCellCompanionLoadDriver` | SampleGame | resident Cell の `Children` だけを列挙し、起動時 companion set に入る職種 child を OnDemand Add する。距離政策とは別口 |
 
