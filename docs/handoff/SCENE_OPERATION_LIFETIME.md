@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（発見 C の差し戻し 2 件を B で修正済み。次は発見 C の 2 巡目）
+- status: `B`（発見 C は 2 巡目で収束。次は独立レビュー）
 - task: `scene-operation-lifetime`
 - branch: `codex/scene-operation-lifetime`（base は `develop`）
 - implementation base commit: 7e674e6e9f209d0e224cce6855aa5c37b58d5ff7
@@ -15,10 +15,10 @@
 - expires: 2027-02-28 または Phase D の取り込み。期限時は owner が更新・廃止を判断する。
 - harvest to: Architecture [05 章](../../unity/Assets/Docs/Architecture/05-scene.md) の要求と個体、親子の準備順、[21 章](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) と [Streaming 現況](../streaming/STREAMING_CURRENT_SPEC.md) の距離セルの切替。未解決の経路を残し、保存・引渡し確認後にこの文書と索引を削除する。
 - Phase A snapshot の取得案内・状態: A → B・C・C′、確認済み。同一 PC のこの task の個別取得案内（Phase A revision 3）に固定した。ローカル固定済み（未昇格）。別セッションで取得・検証・閲覧済み。対象は改訂 commit の §1〜5 の計画本文。§1 のレビュー経緯と §5.1 以降の所見は含めない。
-- Phase B result snapshot の取得案内・状態: B → 発見 C・独立レビュー・判定 C、ローカル固定済み（未昇格）。同一 PC のこの task の個別取得案内（Phase B）に固定した。外部実装レビューと再レビューの P1 対応、追加テストの呼び名の整理、発見 C の差し戻しの修正の後の head で固定し直した（以前の head の案内は置き換え済み）。以前の head（`b815855f`）の案内は、発見 C の別セッションが取得し、manifest の全件の hash と、収録した変更集合が base..head の差分と一致することを確認済み（2026-12-13）。今の head の案内の取得確認は未実施。対象は implementation base から head までの完全な変更集合、§6 の本文、T0・T1 の原記録。発見 C の所見は含めない。
+- Phase B result snapshot の取得案内・状態: B → 発見 C・独立レビュー・判定 C、ローカル固定済み（未昇格）。同一 PC のこの task の個別取得案内（Phase B）に固定した。外部実装レビューと再レビューの P1 対応、追加テストの呼び名の整理、発見 C の差し戻しの修正の後の head で固定し直した（以前の head の案内は置き換え済み）。以前の head（`b815855f`）の案内は、発見 C の別セッションが取得し、manifest の全件の hash と、収録した変更集合が base..head の差分と一致することを確認済み（2026-12-13）。今の head（`db08ecbb`）の案内も、発見 C の別セッションが取得し、manifest の全件の hash、変更集合と base..head の差分、§6 の本文と記録 commit `03b28054` の §6 の一致を確認済み（2026-12-14）。対象は implementation base から head までの完全な変更集合、§6 の本文、T0・T1 の原記録。発見 C の所見は含めない。
 - evidence bundle の取得案内・状態: 判定 C → 証拠の監査・D、未生成。全回帰は監査から分ける。
 - C′ blind bundle の取得案内・状態: 進行担当 → 独立レビュー・証拠の監査。独立レビューの入力は同一 PC のこの task の個別取得案内（C′ blind）に固定し、今の head で固定し直した。ローカル固定済み（未昇格）、別セッションでの取得確認は未実施。対象は base..head から `docs/handoff/` を除いた変更集合、§6 の blind 版（外部の所見・発見 C の所見と、それらへの対応の記述を除いたもの）、T0・T1 と追加テストの効きの run、変更前の反例の原記録。固定後に所見の語を grep し、残りは無関係の語だけと確かめた。証拠の監査の blind 入力は未生成。PR と他担当の所見を渡さない。
-- 引継ぎ票: 次は発見 C の 2 巡目。§7 の C-1・C-2 への修正（`af453570..db08ecbb`、test 2 file）と §6「発見 C の差し戻しへの対応」を照合し、修正差分だけを確かめる。独立レビューは進行担当が発見 C の収束後に起動し、C′ blind の取得案内から所定の blind 入力だけを読む（Phase B result snapshot は使わない）。発見 C の所見を渡さない。両方が収束したら別 session の判定 C が §5 の限定 run と patch の run を取る（§7 の「判定 C への読みの注意」を patch を書く前に読む）。
+- 引継ぎ票: 次は独立レビュー。発見 C は 2 巡目で収束した（§7、残る阻害の指摘なし）。独立レビューは進行担当が起動し、C′ blind の取得案内から所定の blind 入力だけを読む（Phase B result snapshot は使わない）。発見 C の所見を渡さない。両方が収束したら別 session の判定 C が §5 の限定 run と patch の run を取る（§7 の「判定 C への読みの注意」を patch を書く前に読む）。
 - 必要な環境と停止点: 専用 checkout、リポジトリの読み書き、同一 PC の取得案内、Unity 6000.6.9f1 とグラフィックス環境が必要。手動操作や外部資格情報は不要。Editor と Harness の規則に従い、B は限定確認と実装結果の固定・引渡しまで（完了）。発見 C と独立レビューは実装・判定と別 session で、Unity を走らせない。凍結条件を変える場合は A を新 revision で再開する。C・C′ と全回帰は別担当。独立レビュー・証拠の監査に他の所見を渡さない。
 
 ## 1. 目的と対象外
@@ -451,6 +451,17 @@ Windows、Unity 6000.6.9f1、Editor を閉じた専用 checkout で `pwsh tools/
 #### 未実行・未確認
 
 - 判定必須の限定 run と patch の run、全回帰ゲートは担当外で未実行。patch の読みは code だけで、Unity は使っていない。
+
+### 発見 C の 2 巡目（implementation head `db08ecbb`）
+
+- 入力: 引き継ぐ commit `03b28054`（HEAD・PR 状態ブロックと一致し、implementation head からの差分は HANDOFF だけ）。修正差分 `b815855f..db08ecbb` は test の 4 file だけで、製品の code は変わっていない。今の head の Phase B result snapshot を取得し、manifest の 44 file の hash、変更集合と base..head の差分、§6 の本文と記録 commit の §6 の一致を確かめた。Unity は走らせていない。
+- `af453570`: 追加テストの注記、assert の message、場面の文字列からレビュー固有の呼び名を外しただけである。assert の条件、期待値、test の手順、test 名は変わっていない。
+- C-1 は解消: `EndBeforeReturn_KeepsRequestPending` の最初の場面は、再入なしで `Stop` の後に待ちが Pending・要求 1・対象 0 を保つことを保持で見る。要求数を空の判定から外す誤りでは、この保持の到達時に待ちが完了するので赤になる。snapshot の一時 patch（P1b の言明どおり `WaitDrainedAsync` の空の判定から未復帰の要求数を外す）の run は、その assert「solo request pending without targets: at arrival」で Failed。強制停止はなく、compile error は 0。
+- C-2 は解消: 発行済みの印を `BeginUnload` の前に立てるので、後発が通知を送り直しても再入しない。フック到達の直後の最初の assert が PreUnloading:C の通知とフックの回数を見る。snapshot の一時 patch（`RemoveScene` の所有への合流を外す。1 巡目で際限なく再入すると指摘した形）の run は「AC2: notification once at the hook」（期待 1、実際 2）で Failed。runner は自然終了し、強制停止はなく、compile error は 0。
+- 2 つの一時 patch は今の head に当たる（`git apply --check`）。判定 C の patch の run の参考になるが、判定 C の証拠ではない。
+- T1: `db08ecbb` の変えた 2 class（11 件）と、呼び名を整理した 2 class（`fd85a1d5`、`af453570` と `unity/` が同一。12 件）が Passed、自然終了。修正は名指しの test と同じ file の追加・置換だけで、他の test に届く共有の helper や基底は変えていない。
+- 結論: 阻害の指摘なし。発見 C は収束した。1 巡目の「判定 C への読みの注意」（P7・P8・P8b・P2d）と後続スライスへの入力はそのまま残す。
+- 阻害ではない指摘: §6「外部実装レビューへの対応」の冒頭は `af453570` を「今の実装 head」と書いているが、今の実装 head は `db08ecbb`（§0）である。次に §6 を触る担当が直す。
 
 ## 8. Phase C′
 
