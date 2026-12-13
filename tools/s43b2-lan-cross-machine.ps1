@@ -1044,7 +1044,8 @@ else {
     Add-ScenarioCase $scenario -Name 'F1F4' -Checkout 'Y' -Body $stallCases
     Add-ScenarioCase $scenario -Name 'Send' -Body $send
     Add-ScenarioCase $scenario -Name 'Cleanup' -Body $fetchCleanup
-    if ($onlyGiven -and $Only -cnotcontains 'Send') { $Only = @($Only) + 'Send' }
+    # 証拠の送信は -Only でも行う。片付けだけの時は足さない（X の server が終わった後でも片付けられる）。
+    if ($onlyGiven -and $Only -cnotcontains 'Send' -and @($Only | Where-Object { $_ -cne 'Cleanup' }).Count -gt 0) { $Only = @($Only) + 'Send' }
     if ($Checkout) { $checkoutRoots.Y = $Checkout }
 }
 
