@@ -100,7 +100,9 @@ namespace OneStarMaker.Tests.Editor.Build
         // ─── base の manifest ───
 
         /// <summary>今の世界の file から base の manifest を作る（base の build の時点の状態として呼ぶ）。</summary>
-        internal BaseManifest Publish(IEnumerable<RootDef> baseRoots, int recordVersion = 1)
+        /// <param name="recordVersion">閉包の記録の版（1 以外は root の無い記録）。</param>
+        /// <param name="indexVersion">索引の版（entry は版に依らず root から書く。版 0 と 2 以上の entry は読み口が見ない）。</param>
+        internal BaseManifest Publish(IEnumerable<RootDef> baseRoots, int recordVersion = 1, int indexVersion = 1)
         {
             var roots = baseRoots.ToArray();
             var closures = roots.Select(x => new ContentSourceClosureRootRecord(x.LogicalKey, KindOf(_guids[x.RootGuid]), x.Representation, x.RootGuid,
@@ -118,7 +120,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 sourceFiles = sources,
                 index = new ContentTransportIndex
                 {
-                    version = 1,
+                    version = indexVersion,
                     entries = closures.Select(x => new ContentTransportIndexEntry { logicalKey = x.LogicalKey, kind = x.Kind, representation = x.Representation }).ToArray()
                 },
                 sourceClosure = record,

@@ -300,11 +300,20 @@ Editor の Play の入口と起動の設定は単位に分けた revision を受
     作り直せない、root の file がある Scene で logical key が `suppliedSceneKeys` にある → 他の供給元（依存が欠けていても。開いている Scene は snapshot が
     手元の版で届ける。key は Scene の node の全ての表現に効き、付随 asset の root には効かない）、残りの source の欠けた root → 作り直せない、
     それ以外 → 上書き。記録が「あり」で、その root の集合に無い root（手元で足した root）は、編集が無くても上書きに入れる（source が欠ければ
-    作り直せない）。記録が「あり」で、欠けた root の記録の閉包に編集が無ければ、その root はどこにも出ない（認めを求めない）。どの root の閉包にも
+    作り直せない）。記録が無い・未対応・壊れている base では、記録の代わりに base の root の一覧（目的 build は manifest の `index` が版 1 の時の entry、
+    単位に分けた base は revision の索引の単位ごとの `Roots` の和で、単位の記録の `index` の和は使わない）と selected の root を、logical key・kind
+    （root の kind が分からない時は比べない）・実効の表現（`ContentEntryMatch.EffectiveRepresentation`。旧 build の未タグの `""` は `Full`）で比べる。
+    一覧に完全一致の entry が無い root は、編集が無くても上書きに入れる（`ContentOverlayPlannedRoot.NotInBase` が真。`Full` への fallback で base から
+    解決できる root も、作れる表現を base の `Full` で済ませない）。`index` が版 0・未対応の版の base は一覧が無く、今までどおり見分けない（手元で
+    足した root を拾わない）。一覧は検出には使わず、他の供給元の判定と分類の優先は一覧によらない。記録が「あり」で、欠けた root の記録の閉包に編集が無ければ、その root はどこにも出ない（認めを求めない）。どの root の閉包にも
     当たらない編集は `UnmatchedEdits` に残り、状態を変えない。
   - **作り直せない root の理由（`ContentOverlayUnbuildableReason`）:** `SourceAbsent`（source の欠けた selected の root で、記録の閉包に編集を含む）、
-    `NotInBase`（source の欠けた selected の root で、記録に無い。base にも上書きにも無い root になる）、`RecordMissing` / `RecordUnsupported` /
-    `RecordInvalid`（記録が無い・未対応の版・壊れている base では、欠けた selected の root を、編集が 0 件に見えても全て作り直せない root にする）、
+    `NotInBase`（source の欠けた selected の root で、記録が「あり」なら記録の root の集合に無い。この分岐は GUID まで比べ `Full` への fallback を
+    見ないので、実行時の解決の失敗を保証しない。記録の無い base では、一覧のどの entry にも、今回の上書きに入る root のどれにも、完全一致でも
+    `Full` への fallback でも当たらない root で、要求すると解決の失敗になる。上書きの root との突き合わせは全ての root の分類の後に行うので、答えは
+    root の順に依らない。kind の分からない欠けた root は kind を比べず、当たる側へ倒す）、`RecordMissing` / `RecordUnsupported` /
+    `RecordInvalid`（記録が無い・未対応の版・壊れている base で、欠けた selected の root のうち `NotInBase` でない root。編集が 0 件に見えても全て
+    作り直せない root にする。base の版・上書きの版（`Full` への fallback を含む）・要求の失敗のどれになるかを計画は断定しない）、
     `NotInLocalSelection`（記録にあって手元の選択に無い root で、記録の閉包に編集を含む。root の file が手元にある Scene で key が渡されていれば
     他の供給元）。作り直せない root は、当たった編集と手元に無い file（materialize が見た欠けと、記録の asset のうち手元で解決しない物の base の path）
     を持つ。
@@ -338,8 +347,11 @@ Editor の Play の入口と起動の設定は単位に分けた revision を受
     - **起動の組:** 計画が `BuildRequired` の時だけ `ContentOverlayPlan.RequiredBaseUnits`（上書きの層より前に登録する単位。bootstrap の組とその祖先を含み、索引の登録の順）と、それを `,` で連ねた `UnitOverlayBaseUnitsValue`（起動の key の値。空にならない）を持つ。
       導出の規則は [13 章](13-resource-system.md)「単位の base に重ねる上書き」の「起動の組」。目的 build の base と `NotRequired`・`UnbuildableOnly` の計画では null で、上書きの key を置かない。
   - **検出に現れないもの（既知の制約）:** 閉包が持たない依存（script、`Packages/`、import 時の依存、project の設定）。削除（消した asset は source の
-    欠けになり、他の編集が当たれば作り直せない root になる）。記録の無い base で、依存の file だけが欠けた root と、既にある asset だけを指す root の
-    宣言を手元で足した場合（後者は base にも上書きにも無い root になり、Play では解決の失敗になる。古い版は出ない）。build の間に書き換えて戻した
+    欠けになり、他の編集が当たれば作り直せない root になる）。依存の file だけが欠けて Unity がその path を返さない root（6000.6.9f1 の既定の観測）で、
+    記録が無いか、記録の「あり」の base で手元で足した root（記録の無い base では一覧に完全一致の無い root も）は、欠けが計画に現れず上書きの root
+    になる。一覧の無い base（`index` が版 0・未対応の版）で、既にある asset だけを指す root の宣言を手元で足した場合（base にも上書きにも無い root に
+    なり、Play では解決の失敗になる。古い版は出ない）。記録の無い base で、logical key が同じまま別の既にある asset を指すようにした root（一覧は
+    GUID を持たないので base の版で載る）。build の間に書き換えて戻した
     変更。偽の編集（改行の違い、取得していない LFS の pointer）と base より古い checkout は、編集として計画に出る（黙らないが、上書きが要らずに
     大きくなる）。検出と鍵は計画のたびに閉包の file を hash する（速くする cache は無い）。古い上書きの directory は掃除しない。
   - **再利用の記録の書き込み（S3-4b）:** 記録の失敗は、成功した上書きも既存の記録も壊さない。coordinator は成功の outcome を書いた後、その `try` の
@@ -448,8 +460,9 @@ publish は manifest に、base の build の時点の root ごとの依存閉�
 - **書く条件:** build の前の hash が閉包の全ての file と `.meta` で取れ、索引が版 1 の時だけ版 1 を書く。hash の記録の無い旧 preflight、hash の時点で
   無い file がある build、索引が版 0 の publish は版 0（記録なし）にする。書いた bytes を読み口で読み直し、期待の状態でなければ公開しない。
   manifest が上限（4 MiB。読み直しの `ContentPurposeIndex.Read` の `TooLarge`）を超える時は、記録を版 0 にして `Debug.LogWarning` を出して publish する
-  （CI は manifest の版で読める）。版 0 でも超える manifest は今までどおり失敗する。記録の無い base では、部分 checkout の計画が欠けた selected の
-  root を全て作り直せない root にする（全ての source がある checkout は `sourceFiles` との path の比較で今までどおり決まる）。
+  （CI は manifest の版で読める）。版 0 でも超える manifest は今までどおり失敗する。記録の無い base では、計画は base の root の一覧（`index`）で
+  root が base にあるかを見分け（上の「上書きの build と逆引き」の「分類」）、一覧にある欠けた selected の root は全て作り直せない root にし、
+  一覧にある source の揃った root は `sourceFiles` との path の比較で決める。
 - **manifest の大きさ:** JsonUtility は入れ子の欄を省けないので、記録を持たない manifest も版 0 の空の欄を書く（compact な JSON で
   `,"sourceClosure":{"version":0,"roots":[],"assets":[],"groups":[]}` の 65 bytes。publisher の整形した出力ではそれより大きい）。記録を持つ manifest は
   さらに大きい。manifest の bytes に依る判定は、この増分で境目の答えが変わりうる: install の予約（`ContentInstaller` は manifest の bytes を予約に

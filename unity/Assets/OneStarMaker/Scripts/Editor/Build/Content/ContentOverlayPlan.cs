@@ -78,9 +78,16 @@ namespace OneStarMaker.Editor.Build.Content
     {
         /// <summary>source の欠けた selected の root で、閉包の記録の閉包に編集を含む。</summary>
         SourceAbsent,
-        /// <summary>source の欠けた selected の root で、閉包の記録に無い（base にも上書きにも無い root になる）。</summary>
+        /// <summary>
+        /// source の欠けた selected の root で、base にも上書きにも無いと計画が見た root。閉包の記録が「あり」なら記録の root の集合に無い root で、
+        /// 実行時の失敗は保証しない（記録の root の集合は GUID まで比べ、Full への fallback を見ないので、base か上書きの Full から載る場合がある）。
+        /// 記録の無い base（無い・未対応・壊れている）では、base の root の一覧のどの entry にも、今回の上書きに入る root のどれにも、
+        /// 完全一致でも Full への fallback でも当たらない（base か今回の上書きの fallback で解決できる root は記録の無いことによる理由のまま。
+        /// 上書きの root とは、欠けた root の kind が分かる時だけ kind まで比べる）。この分岐では要求すると解決の失敗になる。
+        /// <see cref="ContentOverlayPlannedRoot.NotInBase"/> とは判定が違う。
+        /// </summary>
         NotInBase,
-        /// <summary>source の欠けた selected の root があり、base に閉包の記録が無い（編集が 0 件に見えても、欠けた selected の root の全て）。</summary>
+        /// <summary>source の欠けた selected の root があり、base に閉包の記録が無い（編集が 0 件に見えても、欠けた selected の root のうち <see cref="NotInBase"/> でない全て）。</summary>
         RecordMissing,
         /// <summary>同上で、閉包の記録が未対応の版。</summary>
         RecordUnsupported,
@@ -133,7 +140,11 @@ namespace OneStarMaker.Editor.Build.Content
         public BuildContentCandidate Root { get; }
         /// <summary>その root の閉包（手元の閉包か、閉包の記録の閉包）に当たった編集。</summary>
         public IReadOnlyList<string> Edits => _edits;
-        /// <summary>閉包の記録がある base で、その root の集合に無い root（手元で足した root）。編集が無くても上書きに入る。</summary>
+        /// <summary>
+        /// base にその root の版が無いので、編集が無くても上書きに入った root。閉包の記録が「あり」なら記録の root の集合に無い（手元で足した root）。
+        /// 記録の無い base では、base の root の一覧に完全一致の entry が無い（Full への fallback で base から解決できる root を含む）。
+        /// 作り直せない理由の <see cref="ContentOverlayUnbuildableReason.NotInBase"/>（fallback でも解決できない root だけ）とは判定が違うので、混ぜて使わない。
+        /// </summary>
         public bool NotInBase { get; }
     }
 

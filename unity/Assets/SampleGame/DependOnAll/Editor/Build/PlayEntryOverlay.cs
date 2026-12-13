@@ -31,7 +31,12 @@ namespace SampleGame.DependOnAll.Editor.Build
         LoadsFromBase,
         /// <summary>base にも上書きにも無く、要求すると解決の失敗になる（理由 NotInBase）。</summary>
         FailsOnRequest,
-        /// <summary>base に閉包の記録が無いので、上の 2 つのどちらか見分けられない（理由 RecordMissing・RecordUnsupported・RecordInvalid）。</summary>
+        /// <summary>
+        /// base に閉包の記録が無く、編集が効くかを見分けられない（理由 RecordMissing・RecordUnsupported・RecordInvalid）。要求は base の版で載るか、
+        /// 上書きの版で載るか（上書きの Full への fallback を含む）、要求で失敗するかのどれかで、計画はどれかを断定しない。base の root の一覧がある
+        /// base では、一覧の完全一致か Full への fallback で base から解決できる root か、今回の上書きの root に同じ規則で当たる root だが、実行時は
+        /// 上書きの Full を base の Full より先に引く（ContentDirectoryLayers）ので、base にある root でも上書きの版で載りうる。
+        /// </summary>
         Undetermined,
     }
 
@@ -242,11 +247,17 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         internal static string GroupMessage(PlayEntryUnbuildableGroup group) => group switch
         {
+            // 手元に無い file の原因を部分 checkout だけに読ませない。手元の情報だけでは未 checkout と「pin した base が checkout より新しい」を
+            // 区別できない（VCS が要る）ので、両方を例として挙げ、どちらとも断定しない。NotInLocalSelection の root にも嘘にならない言い方にする。
             PlayEntryUnbuildableGroup.LoadsFromBase =>
-                "Your edits affect these roots, but they cannot be rebuilt from your checkout; they load the base version",
+                "Your edits affect these roots, but they cannot be rebuilt from your checkout (for example, files they need are not checked out, " +
+                "or the pinned base is newer than your checkout); they load the base version",
             PlayEntryUnbuildableGroup.FailsOnRequest =>
                 "These roots are in neither the base nor the overlay; requesting them fails",
-            _ => "The base has no closure record, so these roots may load the base version or fail when requested",
+            // 断定しない可能性の文にする。base にある root でも、上書きに同じ key の Full があり要求の表現が base に無ければ、実行時は上書きの
+            // Full を base の Full より先に引く（ContentDirectoryLayers）ので「base の版で載る」とは言い切れない。一覧が無い base では失敗もありうる。
+            _ => "The base has no closure record, so it cannot tell whether your edits apply to these roots; " +
+                 "requests may load the base version or the overlay version (including Full fallback), or fail when requested",
         };
 
         /// <summary>record の所要の欄の値。行わなかった段は <c>not-run</c>（0 秒と区別する）。</summary>
