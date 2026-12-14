@@ -8,10 +8,11 @@
     bind した後に StateDirectory/ready.json（{"port":<整数>,"pid":<整数>,"address":<文字列>}）を temp から rename で置く。
 
     fault は StateDirectory/program.json を request ごとに読んで決める（SitesFile の無い時）:
-      {"rules":[{"path":<相対 path の完全一致か接頭辞>,"stallBeforeHeaders":<bool>,"stallAfterBytes":<整数か null>,
+      {"rules":[{"path":<相対 path の完全一致か接頭辞>,"stallBeforeHeaders":<bool>,"closeBeforeHeaders":<bool>,"stallAfterBytes":<整数か null>,
                  "closeAfterBytes":<整数か null>,"status":<整数か null>,"flipByteAt":<整数か null>,"bytesPerSecond":<整数か null>,
                  "times":<整数か null>}]}
-    最初に当たった規則を使う。bytesPerSecond は body の送りの速さの上限（遅い転送）。times は、その規則を server の寿命の中で
+    最初に当たった規則を使う。closeBeforeHeaders は request を読んだ後に応答を 1 byte も送らずに接続を閉じる（取得元に届かない故障。
+    requests.jsonl の event は closed、status は 0）。bytesPerSecond は body の送りの速さの上限（遅い転送）。times は、その規則を server の寿命の中で
     最初の times 回の当たりにだけ使う数で、使い切った規則は当たらない物として次の規則へ進む（数は site と規則の番号ごと。
     program.json は request ごとに読み直すが、数は規則の番号で持ち続ける）。取得の 1 回目だけを失敗させ、取り直しを通す故障に使う。止まりは StateDirectory/release が現れるか、
     client が接続を切る（読みが 0 を返す・reset）と終わる。止まっている間 server からは閉じない。StateDirectory/stop が現れると
@@ -186,6 +187,7 @@ public sealed class S43bLanServer
     {
         public int Index = -1;
         public bool StallBeforeHeaders;
+        public bool CloseBeforeHeaders;
         public long? StallAfterBytes;
         public long? CloseAfterBytes;
         public int? Status;
@@ -216,6 +218,7 @@ public sealed class S43bLanServer
                 {
                     Index = index,
                     StallBeforeHeaders = rule.TryGetProperty("stallBeforeHeaders", out var s) && s.ValueKind == JsonValueKind.True,
+                    CloseBeforeHeaders = rule.TryGetProperty("closeBeforeHeaders", out var c) && c.ValueKind == JsonValueKind.True,
                     StallAfterBytes = Long(rule, "stallAfterBytes"),
                     CloseAfterBytes = Long(rule, "closeAfterBytes"),
                     Status = (int?)Long(rule, "status"),
@@ -305,6 +308,12 @@ public sealed class S43bLanServer
                     var end = await Stall(stream);
                     Log(conn, relative, 0, 0, rule.Index, end);
                     if (end != "released") return;
+                }
+                if (rule.CloseBeforeHeaders)
+                {
+                    // 応答を送らずに閉じる（using が socket を閉じる）。
+                    Log(conn, relative, 0, 0, rule.Index, "closed");
+                    return;
                 }
                 if (rule.Status.HasValue && rule.Status.Value != 200)
                 {

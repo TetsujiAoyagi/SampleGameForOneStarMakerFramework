@@ -226,6 +226,73 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That(_fixture.Installed(), Is.Empty);
         }
 
+        // 取得元が尽きた枝の分類の印（HANDOFF S4-3b-4 の AC1、I1 の許可の列）。pin の取得（単位の取得と同じ形）で、取得元ごとの最後の試行の種類から
+        // 印が決まり、状態・理由・attempts は今のまま。取得元が尽きずに終わった取得は印を持たない。
+        [TestCase("Unavailable,Unavailable", "NotFound", "Unreachable")]
+        [TestCase("NotFound,NotFound", "NotFound", "Absent")]
+        [TestCase("NotFound,Unavailable", "NotFound", "Unreachable")]
+        [TestCase("WrongManifest,Unavailable", "IntegrityFailure", "Integrity")]
+        [TestCase("Threw,Unavailable", "NotFound", "Settled")]
+        [TestCase("MismatchedEntry,Unavailable", "NotFound", "Settled")]
+        [TestCase("ManifestUnreachable,NotFound", "NotFound", "Unreachable")]
+        [TestCase("MissingFile", "NotFound", "Unreachable")]
+        [TestCase("Serves", "Acquired", "None")]
+        public async Task ExhaustedOrigins_CarryTheClassificationMark(string behaviors, string state, string mark)
+        {
+            var root = _fixture.OriginRoot(1);
+            var digest = OriginFixture.Publish(root, "r1");
+            var origins = behaviors.Split(',').Select((behavior, i) => OriginFixture.Accept(Behaving("o" + (i + 1), root, behavior))).ToArray();
+
+            var result = await ContentAcquisition.AcquireAsync(_fixture.Request(new ContentPin("r1", digest)), origins, _fixture.Store(), CancellationToken.None);
+
+            Assert.That(result.State.ToString(), Is.EqualTo(state), result.Reason);
+            Assert.That(result.Exhausted.ToString(), Is.EqualTo(mark), string.Join(" | ", Outcomes(result)));
+            if (mark != "None")
+                Assert.That(result.Attempts.Select(x => x.OriginId).Distinct(), Is.EqualTo(origins.Select(x => x.Origin.Id)), "取得元ごとの試行が残る");
+        }
+
+        // 1 つの振る舞いの取得元。directory の取得元の file の欠けは、install の途中で取得元の側の失敗（Unreachable）になる。
+        private static IContentOrigin Behaving(string id, string root, string behavior)
+        {
+            if (behavior == "MissingFile")
+            {
+                var copy = Path.Combine(Path.GetDirectoryName(root)!, "missing-" + id);
+                OriginFixture.Publish(copy, "r1");
+                File.Delete(Path.Combine(copy, "r1", "content", "payload.bin"));
+                return ContentOrigins.Directory(id, copy);
+            }
+            var origin = MemoryOrigin.FromDirectory(id, root);
+            switch (behavior)
+            {
+                case "Unavailable":
+                    origin.FindOverride = (_, _) => Task.FromResult(ContentOriginAnswer.Unavailable("connection refused"));
+                    break;
+                case "NotFound":
+                    origin.FindOverride = (_, _) => Task.FromResult(ContentOriginAnswer.NotFound("404 Not Found"));
+                    break;
+                case "Threw":
+                    origin.FindOverride = (_, _) => throw new InvalidOperationException("origin bug");
+                    break;
+                case "MismatchedEntry":
+                    origin.FindOverride = (query, _) => Task.FromResult(ContentOriginAnswer.Found(
+                        new ContentOriginEntry(query.ContentSet, query.Target, "r9", null, "r9")));
+                    break;
+                case "WrongManifest":
+                    origin.OpenOverride = (path, _) => path == "r1/transport.json"
+                        ? Task.FromResult<Stream>(new MemoryStream(Encoding.UTF8.GetBytes("{\"other\":true}"), false)) : null;
+                    break;
+                case "ManifestUnreachable":
+                    origin.OpenOverride = (path, _) => path == "r1/transport.json"
+                        ? throw new ContentDeliveryException(ContentDeliveryFailureCode.TransportFailure, "connection reset") : null;
+                    break;
+                case "Serves":
+                    break;
+                default:
+                    throw new ArgumentException(behavior);
+            }
+            return origin;
+        }
+
         [Test]
         public async Task OnlyPinnedOriginsWithoutAPin_EndNotFoundWithoutAnyQuery()
         {

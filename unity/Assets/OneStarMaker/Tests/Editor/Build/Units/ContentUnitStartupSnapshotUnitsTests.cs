@@ -104,12 +104,14 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         public Task SupplyFailure_Throws() => WithAsync(async h =>
         {
             h.Start(Bootstrap);
+            H.ExpectRequestFailureLine();
             // u1 は cache に無く、取得元の公開物も無い（取得の失敗）。
             var published = Path.Combine(h.Fixture.Origin, F.Identity("u1"));
             Directory.Move(published, published + ".aside");
 
             var error = await CatchAsync<ContentUnitSupplyException>(async () =>
                 await ContentUnitStartup.EnsureSnapshotUnitsAsync(h.Session, new[] { "SceneU1" }, "Full", CancellationToken.None));
+            await H.FlushMainAsync();
 
             Assert.That(error.State, Is.EqualTo(ContentUnitAcquisitionState.UnitFailed), "供給の今の失敗の型のまま");
             Assert.That(h.Session.HasUnit("u1"), Is.False, "u1 は登録されない");

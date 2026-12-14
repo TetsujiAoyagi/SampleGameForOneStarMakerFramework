@@ -5,10 +5,10 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 3 を凍結した。次は Phase B）
+- status: `B`（revision 3 の実装を終えた。次は動作確認）
 - branch: `claude/s4-3b-4-lan-reconnect`
 - implementation base commit: `647b7f9b`（develop。A1 を始めた時点。PR #286 のマージ）
-- implementation head commit: `未固定`
+- implementation head commit: この票を含む commit
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: owner、2026-12-14、revision 3（この記録を含む commit。SHA は tree の外で渡す）。根拠は owner の言葉「外部レビューでblockerなし、凍結しよ」。凍結の直前に、照合の試行で見つかった読みの分かれを本文で閉じた（§5.4。期待の答えは変えていない）
 - risk: `normal`（revision 1 の `high` から下げた。理由: 取り直しの loop・待ち・届かない期間の状態を作らない。足すのは失敗の分類の印、log の行、取得の進みの観測で、供給の状態の移り変わりと停止の経路（lease の持ち主）を変えない。(bx) は今の停止の経路の確認で、製品の変更を予定しない。Phase B で停止の経路を直す必要が出たら、新しい事実として分類し risk を見直す）
 - owner: TetsujiAoyagi
@@ -16,10 +16,10 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - expires: 2027-01-31
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位の追加」「取得元と取得」「まだ保証しないこと」、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「別の PC から LAN で取る（Editor、6000.6.9f1）」、[Harness README](../../tools/Harness/README.md)「実機の検証の scenario」（接続を切る規則）、program §8 の行と §10 の U11
 - Phase A snapshot の取得案内・状態（必要な場合）: 不要（Git 外の補助 file を A2 に渡さない）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 不要（実装は commit で固定する。T1 の原記録は §6 の要約だけで、引き渡さない）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票（2026-12-14、凍結の後）: 次は Phase B（実装）。作業は §4 の順序で、§3 の責務マップと §5.3 の書式の契約（照合が読む行）に従う。読む範囲は既定（§0〜§5）。必要な権限: この PC での Unity（§5.1 の起点 filter と判定必須テストの限定 run）、`tools/` の offline test。T3 の R1〜R3 は B の出口の動作確認で実行担当が行う。停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たったら、実装を止めて §6 に事実を書き、owner に返す。引き渡さないもの: なし。
+- 引継ぎ票（2026-12-14、Phase B の出口）: 次は動作確認（Phase B の後）。対象は implementation head で、§5.3 の R1〜R3 を `tools/s43b4-lan-outage.ps1` で各 1 回軽く実行し（1 台、X と Y の 2 つの検証用の checkout、`-Commit` に implementation head）、実環境で成り立たない実装と driver の不具合を発見 C より前に見つける。読む範囲は既定（§0、§5、§6）。必要な権限: この PC での窓のある Editor と batch の Unity、loopback の模擬の server。停止規則: 製品か driver の不具合が見つかったら、観測を §6 の動作確認の欄に書いて B へ戻す。合否の判定と照合 script は書かない（判定 C の担当）。引き渡さないもの: なし。動作確認の後は発見 C（独立レビューは `risk: normal` で省略）。
 
 ## 1. 目的と対象外
 
@@ -262,6 +262,39 @@ public の状態の値と型は変えない。asmdef の参照は足さない。
 - 影響する A2 観点の再レビュー: 要らないと判断した。revision 3 の変更は外部レビューの指摘をそのまま採った log の行と水準と文で、責務・依存・状態を足していない（待ちの行は列に入れる所で書くだけ）。revision 2 の A3 の変更もゲートの指摘をそのまま採った物で、新しい責務・依存・状態を足していない（足した始まりの行の時点と先読みの進みの行は、ゲート 4 の提案そのもの）。目的・利用者の欄は A2 の後に変えていない。
 
 ## 6. Phase B 実装結果
+
+担当: AI（Claude Code、Anthropic）。§4 の順序で実装した。Phase A へ差し戻す条件（public の型の追加、停止の経路の変更、(bx) の不具合）には当たらなかった。
+
+### 実装（§3 の file ごと）
+
+- **調停の分類**（`ContentAcquisitionRules.cs`・`ContentAcquisition.cs`・`ContentAcquisitionTypes.cs`）: `ContentOriginFailureKind` に `Absent`（404）を足し、`ForQuery` の種類を `NotFound` → `Absent`、`Unavailable` → `Unreachable`、他（`Threw`・`MismatchedEntry`・`MissingDigest`）→ `Unanswered` に分けた（行動は全て次の取得元へ進むのまま）。許可の列は `ClassifyExhausted`（internal の `ContentExhaustedClass`: `Unreachable`・`Absent`・`Integrity`・`Settled`）の 1 か所。調停は取得元ごとの最後の試行の種類を列の位置で持ち（`PinRequired` は `Unanswered`）、取得元が尽きた 2 つの枝（段 1 の head が決まらない、段 3 の取得元が尽きた）でだけ印を `ContentAcquisitionResult.Exhausted`（internal）に置く。状態・理由・attempts は変えていない。
+- **進みの口**（`ContentUnitAcquisition.cs`）: `AcquireLeasedAsync` に省略可の `IProgress<ContentUnitAcquisitionProgress>` を足し、公開の組の取得と同じ `SetProgress` を使う（組の始まりに cache を 1 回読む。読めなければ全ての単位を取る前提で数える。今の公開の口と同じ）。
+- **書式**（`ContentUnitSupplyRecords.cs`）: 人が読む失敗の行・始まり・待ち・進みの行の書式（§5.3 の形）と、失敗の報告 `ContentUnitSupplyReport`（`<class> — <次の操作> | origins: <id>:<stage>:<outcome>:<reason>; …`。CR・LF は `\r`・`\n`）。分類は失敗した単位（組の単位の結果のうち最後の成功でない物）の印だけから決め、印が無い・`Settled` の時は `failed(<その単位の状態>)`（単位が無ければ組の状態）で、次の操作の代わりに理由を書く。取得元ごとの試行は失敗した単位の attempts の取得元ごとの最後の 1 件（現れた順）。
+- **供給**（`ContentUnitSupply.cs`）: 要求の組の始まりの行（worker が組を選んだ直後）、先読みの仕事が走っている時に列へ入った要求の待ちの行（`EnsureRegisteredAsync` の列に入れる所）、要求の組と先読みの仕事の進みの観測（`ProgressLines`。`_sync` の中で直前の報告の組の delivered と前の行の時刻を `_clock` で持ち、増えた報告で 5 秒以上の時だけ渡す。停止の後・終わった組では何もしない）。3 つの行は `PostLine` で main thread へ渡し、継続は走る時に停止を確かめ直す。取得の失敗の例外は `ContentUnitSupplyException.ForAcquisition` が今の頭の後ろに ` | ` と報告を足し、報告を記録（`FailureReport`）へ写す。`Emit` は機械の行を今の水準で書いた後に、失敗なら人が読む行を要求の組は `LogError`、先読みは `LogWarning` で書く。新しい期限・timer は無い。
+- **模擬の server**（`tools/s43b-lan-server.ps1`）: 規則 `closeBeforeHeaders`（request を読んだ後に応答を 1 byte も送らずに閉じる。記録の event は `closed`、status は 0）。offline test に 1 case を足した。
+- **driver**（`tools/s43b4-lan-outage.ps1`、新）: scenario `s43b4`（X と Y）の PublishUnits → Prepare → R1 → R2 → R3 → Cleanup。case ごとに loopback の模擬の server を sites の形で起こし、プレイし直しは規則の無い接頭辞へ取得元を替える（`times` の数は server の寿命で数えるので、規則を書き換えない）。記録の欄は driver の冒頭の説明に書いた。`ScenarioDriver.Tests.ps1` の構文の走査と dry-run に足した。
+
+### B 適応（契約と責務配置を変えない実装の詳細。Phase A は再開しない）
+
+1. 取得の後の失敗（lease の中の検証、受け渡し、追加の区間）は取得の状態を持たないので、分類を `failed(<失敗した段の名前>)`（`Verify`・`Handoff`・`AppendWait`・`Section`）、理由を例外の文にした（§5.3 の `failed(<状態の名前>)` の形の中の選び方）。記録の今の段を読む `CurrentStage` を足した。
+2. 先読みの人が読む行の次の操作の位置には S2 の影響の文を置き、`failed(…)` の時はその後ろに理由を足す（先読みでは「Play を止めてやり直す」を示さない）。
+3. 始まり・待ち・進みの行が終わりの行と同じ頭 `[ContentUnits] supply ` を持つので、test の `SupplyLogCapture` の既定を終わりの行（`supply batch=`）だけにし、他の行は頭の印を渡した時だけ受けるようにした（既存の行数の assert を変えないため）。
+4. 要求の組の失敗を注入する既存の test に `LogAssert.Expect`（`UnitDemandHarness.ExpectRequestFailureLine`）を足した（§2.6 の費用）。worker から渡す失敗の行は main thread の継続が書くので、test の中で書かせるために失敗の後に `FlushMainAsync`（main thread の context に印を渡して待つ）を置いた。対象は `ContentUnitDemandTests` の 13、`ContentUnitPrefetchReclaimOrderTests` の失敗の helper と 1、`ContentUnitPrefetchTests` の 2、`ContentUnitOverlayStartupTests`・`ContentUnitStartupSnapshotUnitsTests` の各 1。渡す口が常に投げる `ALogDispatchThatThrows_…` は行が出ないので足していない。
+5. main thread への渡し口を数えて「最初の渡し＝区間の受け渡し」と読む既存の test（`ContentUnitDemandTests` の 7）は、始まりの行の渡しが先に来るので、最初の 1 回を context へそのまま渡す包み `AfterStartLine` と、進みの行を出さない `FrozenClock` を使うようにした（区間の受け渡しの順と停止の経路の assert は変えていない）。
+6. 新しい test の偽の取得元（照会の振る舞いを単位ごとに決める `ScriptedUnitOrigin`、content を段ごとに渡す `StagedPayload`）は `ContentUnitSupplyFailureReportTests.cs` に置き、進みの test と AC2 の test から使う。`UnitDemandHarness.Start` に取得元の列の引数を足した。
+7. R3 の止める時点は、先読みの head の前・body の途中、要求の組の head の前・body の途中、R1 の形の失敗の後の 5 つ（各 1 回）。body の途中は `stallAfterBytes=1`（どの大きさの file でも途中で止まる）。R2 の速さは既定で R1 の失敗の行の組の単位の content の bytes の和を 150 秒で送る値（R1 の記録が無ければ起動の組の外の全ての単位）。
+8. 行数: `ContentUnitSupply.cs` 685 → 781（予想 約 740）、`ContentUnitSupplyRecords.cs` 153 → 284（予想 約 220）。増えたのは進みの観測の入れ子の型と書式の注記で、状態は全て `_sync` の中にあり、§3 の非分割の理由は変わらない。
+
+### テスト（T0・T1）
+
+- `contract-audit`: errors 0・warnings 0。`tools/s43b-lan-server.Tests.ps1`: 16 executed、0 failed。`tools/Harness/tests/ScenarioDriver.Tests.ps1`: 21 executed、0 failed。
+- 起点 filter `OneStarMaker\.Tests\.Editor\.Build\.Units|OneStarMaker\.Tests\.BuildContent\.Distribution`（`-WithGraphics` なし、`watch-unity-run.ps1` 越し）: 1 回目は test の compile error（using の欠け）で不成立。2 回目は total 1136・passed 1125・failed 11（step `failed`、Unity の終了コード 2、強制の停止なし）。判定必須テスト（§5.1）は全て Passed。failed の 11 は全て B 適応 5 の前の `ContentUnitDemandTests`（渡し口を数える 7 method・11 case）で、5 を入れた後の結果は下の 3 回目。
+- 3 回目（`OneStarMaker\.Tests\.Editor\.Build\.Units`、5 を入れた後。Distribution の側は 2 回目から code を変えていない）: total 257・passed 257・failed 0、step `passed`・exit 0、自然終了（強制の停止なし）。判定必須テストのうち Units の物（AC1 の供給の 2 つ、AC2〜AC5）は全て Passed。
+
+### 未実行
+
+- T3 の R1〜R3（動作確認と判定 C）。driver は dry-run と構文の走査だけで、実の Editor・batch・模擬の server では走らせていない。
+- 全 EditMode 回帰（全回帰ゲート）。
 
 ## 7. Phase C
 

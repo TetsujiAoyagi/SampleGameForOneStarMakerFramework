@@ -295,7 +295,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             using var logs = new SupplyLogCapture();
             var saved = new List<Action>();
             // (iii) は log の継続を保存して走らせない渡し口。(i)(ii) は製品の既定（main thread の context）。
-            h.Start(Bootstrap, stopAt == 3 ? action => { lock (saved) saved.Add(action); } : null);
+            h.Start(Bootstrap, stopAt == 3 ? action => { lock (saved) saved.Add(action); } : null, clock: H.FrozenClock);
             var order = PrefetchOrder(h);
             AssertNotInstalled(h, order);
             // 1: 1 つ目の仕事の取得の途中、2: 1 つ目が成功し 2 つ目の取得の途中、3: 最後の仕事まで成功した後。
@@ -591,9 +591,31 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             Assert.That(failed.AcquireMs, Is.EqualTo(failed.TotalMs), "(f)");
         }, BootOnly);
 
+        // HANDOFF S4-3b-4 の AC2: 先読みの失敗の人が読む行（warning）に、分類・影響の文・取得元ごとの理由が出る。
+        [Test, Timeout(TimeoutMs)]
+        public Task PrefetchFailure_WritesHumanWarningLineWithImpact() => H.WithAsync(async h =>
+        {
+            using var logs = new SupplyLogCapture(ContentUnitSupplyFailureReportTests.HumanPrefix);
+            var origin = new ScriptedUnitOrigin(h.Origin);
+            origin.Answers[F.Identity("u2")] = "Unavailable";
+            h.Start(Bootstrap, origins: new IContentOrigin[] { origin });
+            AssertNotInstalled(h, PrefetchOrder(h));
+
+            ContentUnitStartup.StartPrefetch(h.Session);
+            await h.Supply.WhenWorkerDoneAsync();
+            await logs.WaitForAsync(1);
+
+            Assert.That(h.Supply.Records.Select(x => x.Units[0] + ":" + x.State), Is.EqualTo(new[] { "group:Succeeded", "u2:Failed" }), "前提");
+            var line = logs.Lines.Single();
+            Assert.That(line.Type, Is.EqualTo(LogType.Warning), "先読みは Play が続くので warning");
+            Assert.That(line.Line, Is.EqualTo("[ContentUnits] Unit prefetch failed (batch 2: u2): unreachable — "
+                                              + "この Play の間は先読みを止める。残りの単位は要求の時に取る。 | origins: o:Fetch:Unavailable:connection refused"));
+        }, BootOnly);
+
         [Test, Timeout(TimeoutMs)]
         public Task RollbackFailure_StillWritesTheFailedRequestLine() => H.WithAsync(async h =>
         {
+            H.ExpectRequestFailureLine();
             using var logs = new SupplyLogCapture();
             h.Start(Bootstrap);
             h.Fixture.Natives["u1"].Root = h.Fixture.NewRoot(F.Identity("u1"), new[]
@@ -652,6 +674,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 Assert.That(used + sizes["group"] + sizes["u3"], Is.GreaterThan(budget), "前提: group の後の u3 には回収が要る");
                 Assert.That(used - sizes["u2"] + sizes["group"] + sizes["u3"], Is.LessThanOrEqualTo(budget), "前提: u2 の回収で u3 が収まる");
                 h.Start(Bootstrap, budget: budget);
+                H.ExpectRequestFailureLine();
                 Assert.That(PrefetchOrder(h), Is.EqualTo(new[] { "group", "u2", "u3", "u1" }));
                 AssertNotInstalled(h, new[] { "group", "u1", "u3" });
                 AssertInstalled(h, new[] { "u2" }, "前提: u2 は前からあった");

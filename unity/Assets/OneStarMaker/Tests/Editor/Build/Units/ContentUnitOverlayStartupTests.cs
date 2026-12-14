@@ -196,12 +196,14 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         public Task SupplyFailure_FailsTheStartup_AndTheOwnerClosesTheSession() => F.WithAsync(async f =>
         {
             Overlay(f);
+            UnitDemandHarness.ExpectRequestFailureLine();
             // u1 は cache にも取得元にも無い（供給の取得が失敗する）。
             Directory.Delete(Path.Combine(f.Origin, F.Identity("u1")), true);
             var assets = new AssetManagement();
             ContentDirectorySession? handed = null;
 
             var thrown = await CatchAsync(async () => await Install(f, Settings(f, "common,boot,group,u1"), assets, s => handed = s));
+            await UnitDemandHarness.FlushMainAsync();
 
             Assert.That(thrown, Is.Not.InstanceOf<AssertionException>(), thrown.ToString());
             Assert.That(f.Log, Has.None.EqualTo("overlay register"), "上書きの層を足さない");

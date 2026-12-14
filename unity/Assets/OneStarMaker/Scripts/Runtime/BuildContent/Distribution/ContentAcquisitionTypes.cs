@@ -197,8 +197,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             string? manifestSha256, string? targetOriginId, string? bytesOriginId, ContentDigestAuthority? authority,
             IReadOnlyList<ContentAcquisitionAttempt> attempts, IReadOnlyList<string> removedInstalls, IReadOnlyList<string> diagnostics,
             string? indexSha256 = null, bool repaired = false, IReadOnlyList<ContentCapacityHolder>? capacityHolders = null,
-            ContentUsageRecordOutcome usageRecord = ContentUsageRecordOutcome.None)
+            ContentUsageRecordOutcome usageRecord = ContentUsageRecordOutcome.None, ContentExhaustedClass exhausted = ContentExhaustedClass.None)
         {
+            Exhausted = exhausted;
             CapacityHolders = capacityHolders ?? Array.Empty<ContentCapacityHolder>();
             UsageRecord = usageRecord;
             Repaired = repaired;
@@ -254,5 +255,12 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// （その entry は古い分類のまま、根が在っても投機なら守られない。次に要求の取得が着いた時にもう一度書く）。
         /// </summary>
         internal ContentUsageRecordOutcome UsageRecord { get; }
+
+        /// <summary>
+        /// 取得元が尽きて終わった時の分類の印（<see cref="ContentAcquisitionRules.ClassifyExhausted"/>）。状態だけでは 404 と届かないが
+        /// 同じ <see cref="ContentAcquisitionState.NotFound"/> になるので、単位の供給の失敗の報告がこの印で分ける。尽きずに終わった時は
+        /// <see cref="ContentExhaustedClass.None"/>。
+        /// </summary>
+        internal ContentExhaustedClass Exhausted { get; }
     }
 }
