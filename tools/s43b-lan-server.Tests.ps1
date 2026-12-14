@@ -217,6 +217,21 @@ try {
         } finally { [void](Stop-Server $server) }
     }
 
+    Run 'close before headers reads the request and closes without a response' {
+        $server = Start-Server 'close-before'
+        try {
+            Set-Program $server @(@{ path='r1/content/'; closeBeforeHeaders=$true })
+            $cut = Send-Raw $server "GET /r1/content/payload.bin HTTP/1.1`r`nHost: x`r`n`r`n"
+            Assert ($cut.Status -eq 0 -and $cut.Text.Length -eq 0) "no response bytes: '$($cut.Text)'"
+            Wait-LogEvent $server 'closed'
+            $log = @(Read-Log $server | Where-Object { $_.path -ceq 'r1/content/payload.bin' })
+            Assert ($log.Count -eq 1 -and $log[0].status -eq 0 -and $log[0].bytesSent -eq 0 -and $log[0].rule -eq 0) 'closed log'
+            $other = Open-Request $server 'r1/transport.json'
+            Assert ($other.Status -eq 200) 'other paths are served'
+            $other.Client.Dispose()
+        } finally { [void](Stop-Server $server) }
+    }
+
     Run 'stop closes a stalled response and the server exits with 0' {
         $server = Start-Server 'stop'
         Set-Program $server @(@{ path='r1/content/payload.bin'; stallAfterBytes=10 })

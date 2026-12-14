@@ -1,5 +1,8 @@
 #nullable enable
 
+using System.Collections.Generic;
+using System.Linq;
+
 namespace OneStarMaker.Runtime.BuildContent.Distribution
 {
     internal enum ContentAcquisitionAction
@@ -14,8 +17,30 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         ReapplyArrival,
     }
 
-    /// <summary>次の取得元へ進む時の理由の種類。取得元が尽きた時の終わり方（整合性の失敗か、見つからないか）を決める。</summary>
-    internal enum ContentOriginFailureKind { None, Unanswered, Unreachable, Integrity }
+    /// <summary>
+    /// 次の取得元へ進む時の理由の種類。取得元が尽きた時の終わり方（整合性の失敗か、見つからないか）と、その時の分類
+    /// （<see cref="ContentExhaustedClass"/>）を決める。<see cref="Absent"/> は取得元が「持っていない」と答えた（HTTP の 404）、
+    /// <see cref="Unreachable"/> は取得元に届かない・読めない（照会の <see cref="ContentQueryOutcome.Unavailable"/>、pre-read・install の
+    /// 取得元の側の失敗）、<see cref="Unanswered"/> は答えが使えない（照会の例外・別の entry・digest の欠け、pin の要る取得元）。
+    /// </summary>
+    internal enum ContentOriginFailureKind { None, Unanswered, Unreachable, Integrity, Absent }
+
+    /// <summary>
+    /// 取得元が尽きた取得の分類（internal の印。public の状態の値は変えない）。取得元ごとの最後の試行の種類から
+    /// <see cref="ContentAcquisitionRules.ClassifyExhausted"/> だけが決める。取得元が尽きずに終わった取得は <see cref="None"/>。
+    /// </summary>
+    internal enum ContentExhaustedClass
+    {
+        None,
+        /// <summary>届かない取得元が 1 つ以上あり、整合性と使えない答えが無い（届かない取得元が戻れば取れうる。404 の取得元と混ざってもよい）。</summary>
+        Unreachable,
+        /// <summary>全ての取得元が「持っていない」と答えた。</summary>
+        Absent,
+        /// <summary>少なくとも 1 つの取得元の bytes が対象の digest と違った（届かない取得元と混ざっても）。</summary>
+        Integrity,
+        /// <summary>他（使えない答えが混ざった、取得元が無い）。今の状態の名前のまま扱う。</summary>
+        Settled,
+    }
 
     internal readonly struct ContentAcquisitionDecision
     {
@@ -96,9 +121,17 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             _ => End(ContentAcquisitionState.ArrivalFailure),
         };
 
-        /// <summary>段 1（対象を決める）と段 3 の照会。Found 以外は全て次の取得元へ進む（段 1 で対象が決まらなければ呼び手が NotFound で終える）。</summary>
-        internal static ContentAcquisitionDecision ForQuery(ContentQueryOutcome outcome) =>
-            outcome == ContentQueryOutcome.Found ? ProceedDecision : Next(ContentOriginFailureKind.Unanswered);
+        /// <summary>
+        /// 段 1（対象を決める）と段 3 の照会。Found 以外は全て次の取得元へ進む（段 1 で対象が決まらなければ呼び手が NotFound で終える）。
+        /// 種類は取得元が尽きた時の分類だけに使い、行動（次の取得元へ進む）は種類に依らない。
+        /// </summary>
+        internal static ContentAcquisitionDecision ForQuery(ContentQueryOutcome outcome) => outcome switch
+        {
+            ContentQueryOutcome.Found => ProceedDecision,
+            ContentQueryOutcome.NotFound => Next(ContentOriginFailureKind.Absent),
+            ContentQueryOutcome.Unavailable => Next(ContentOriginFailureKind.Unreachable),
+            _ => Next(ContentOriginFailureKind.Unanswered),
+        };
 
         internal static ContentAcquisitionDecision ForPreRead(ContentPreReadOutcome outcome) => outcome switch
         {
@@ -131,5 +164,20 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
         internal static ContentAcquisitionDecision ForExhausted(bool anyIntegrityFailure) =>
             End(anyIntegrityFailure ? ContentAcquisitionState.IntegrityFailure : ContentAcquisitionState.NotFound);
+
+        /// <summary>
+        /// 取得元が尽きた時の分類の許可の列。<paramref name="lastKindPerOrigin"/> は取得元ごとの最後の試行の種類（試行の無い取得元は
+        /// <see cref="ContentOriginFailureKind.None"/>）。整合性が 1 件でもあれば整合性、使えない答えが 1 件でもあれば確定、
+        /// 届かない取得元が 1 件以上あれば届かない（404 と混ざってもよい）、全てが「持っていない」なら取得元に無い、他は確定。
+        /// 状態だけでは 404 と届かないが同じ <see cref="ContentAcquisitionState.NotFound"/> になるので、分類は状態から決めない。
+        /// </summary>
+        internal static ContentExhaustedClass ClassifyExhausted(IReadOnlyList<ContentOriginFailureKind> lastKindPerOrigin)
+        {
+            if (lastKindPerOrigin.Count == 0) return ContentExhaustedClass.Settled;
+            if (lastKindPerOrigin.Contains(ContentOriginFailureKind.Integrity)) return ContentExhaustedClass.Integrity;
+            if (lastKindPerOrigin.Any(x => x is ContentOriginFailureKind.Unanswered or ContentOriginFailureKind.None)) return ContentExhaustedClass.Settled;
+            if (lastKindPerOrigin.Contains(ContentOriginFailureKind.Unreachable)) return ContentExhaustedClass.Unreachable;
+            return lastKindPerOrigin.All(x => x == ContentOriginFailureKind.Absent) ? ContentExhaustedClass.Absent : ContentExhaustedClass.Settled;
+        }
     }
 }

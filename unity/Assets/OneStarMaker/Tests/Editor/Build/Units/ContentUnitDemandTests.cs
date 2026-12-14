@@ -93,6 +93,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         public Task NativeIdClash_RollsBackTheWholeBatch_AndTheFixedRequestSucceeds() => H.WithAsync(async h =>
         {
             h.Start(Bootstrap);
+            H.ExpectRequestFailureLine();
             await h.Loader.LoadSceneAsync(H.Scene("SceneU2"));
             var good = h.Fixture.Natives["u1"].Root!;
             // u1 の TexU1 を common の ProbeState と同じ native の id にする。
@@ -144,6 +145,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         public Task VerificationFailureInsideTheLease_RegistersNothing_AndTheFixedRequestSucceeds() => H.WithAsync(async h =>
         {
             h.Start(Bootstrap);
+            H.ExpectRequestFailureLine();
             var receipt = Path.Combine(h.Fixture.UnitRoot("u2"), "receipt.json");
             var original = File.ReadAllText(receipt);
             h.Supply.AfterAcquiredForTest = _ =>
@@ -155,6 +157,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             var mark = h.Log.Count;
 
             var error = await CatchAsync<ContentResolutionException>(h.Loader.LoadSceneAsync(H.Scene("SceneU2")).AsTask());
+            await H.FlushMainAsync();
 
             Assert.That(error!.Rejection, Is.EqualTo(ContentLoadRejection.CandidatePreparationFailed));
             Assert.That(error.InnerException, Is.InstanceOf<ContentDeliveryException>());
@@ -172,6 +175,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         public Task NativeRegistrationFailure_CancelsTheExtension_AndTheNextRequestSucceeds() => H.WithAsync(async h =>
         {
             h.Start(Bootstrap);
+            H.ExpectRequestFailureLine();
             h.Fixture.Natives["u2"].InvalidHandle = true;
             var candidate = await h.CandidateAsync(H.Asset("TexU2"));
 
@@ -220,6 +224,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         public Task IndependentQueuedRequests_FormSeparateBatches_AndAFailureStaysInItsBatch() => H.WithAsync(async h =>
         {
             h.Start(new[] { "common" });
+            H.ExpectRequestFailureLine();
             var blocked = h.Origin.BlockNextOpen(path => path.StartsWith(F.Identity("boot") + "/", StringComparison.Ordinal));
             var boot = h.Supply.EnsureRegisteredAsync("boot", CancellationToken.None).AsTask();
             await blocked;
@@ -238,6 +243,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         public Task AncestorWaiterThatJoinedARunningBatch_SharesItsFailure_AndAnIndependentRetrySucceeds() => H.WithAsync(async h =>
         {
             h.Start(Bootstrap);
+            H.ExpectRequestFailureLine();
             h.Fixture.Natives["u1"].InvalidHandle = true;
             var blocked = h.Origin.BlockNextOpen(path => path.StartsWith(F.Identity("group") + "/", StringComparison.Ordinal));
             var u1 = h.Supply.EnsureRegisteredAsync("u1", CancellationToken.None).AsTask();
@@ -257,6 +263,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         public Task AnAncestorOnlyRequest_RunsBeforeTheDescendantBatchQueuedEarlier() => H.WithAsync(async h =>
         {
             h.Start(new[] { "common" });
+            H.ExpectRequestFailureLine();
             h.Fixture.Natives["u1"].InvalidHandle = true;
             var blocked = h.Origin.BlockNextOpen(path => path.StartsWith(F.Identity("boot") + "/", StringComparison.Ordinal));
             var boot = h.Supply.EnsureRegisteredAsync("boot", CancellationToken.None).AsTask();
@@ -297,6 +304,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         public Task RollbackFailure_StopsTheSession_AndTheEndUnregistersTheLeftLayersInOrder(bool playStop) => H.WithAsync(async h =>
         {
             h.Start(Bootstrap);
+            H.ExpectRequestFailureLine();
             var held = await h.Assets.LoadContentAssetAsync<Texture2D>("ProbeState", "Full", AssetOwner.Manual);
             var candidate = await h.CandidateAsync(H.Asset("ProbeState"));
             Assert.That(h.Route.UnitsProvider!.IsLoadedBy(candidate, h.Assets), Is.True);
@@ -331,6 +339,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         public Task RollbackFailure_ThatAlsoFailsAtTheEnd_IsDeferredToTheNextRegistration() => H.WithAsync(async h =>
         {
             h.Start(Bootstrap);
+            H.ExpectRequestFailureLine();
             h.Fixture.Natives["u2"].Root = h.Fixture.NewRoot(F.Identity("u2"), new[]
             {
                 F.Entry("SceneU2", BuildContentKind.Scene, "a1000000000000000000000000000006"),
@@ -402,7 +411,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         {
             var queued = new List<Action>();
             var handed = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
-            h.Start(Bootstrap, action => { lock (queued) queued.Add(action); handed.TrySetResult(true); });
+            h.Start(Bootstrap, H.AfterStartLine(action => { lock (queued) queued.Add(action); handed.TrySetResult(true); }), clock: H.FrozenClock);
             var wait = h.Supply.EnsureRegisteredAsync("u2", CancellationToken.None).AsTask();
             await handed.Task;
             Assert.That(h.CanDelete("u2"), Is.False);
@@ -433,16 +442,18 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             var saved = new List<Action>();
             var failNext = true;
             var dispatchFailure = new InvalidOperationException("dispatch failed");
-            h.Start(Bootstrap, action =>
+            h.Start(Bootstrap, H.AfterStartLine(action =>
             {
                 if (!failNext) { context.Post(_ => action(), null); return; }
                 failNext = false;
                 if (keepCallback) lock (saved) saved.Add(action);
                 throw dispatchFailure;
-            });
+            }), clock: H.FrozenClock);
+            H.ExpectRequestFailureLine();
             var mark = h.Log.Count;
 
             var error = await CatchAsync<InvalidOperationException>(h.Supply.EnsureRegisteredAsync("u2", CancellationToken.None).AsTask());
+            await H.FlushMainAsync();
 
             Assert.That(error, Is.SameAs(dispatchFailure), "要求は渡す口の例外で終わる");
             await h.Supply.WhenWorkerDoneAsync();
@@ -474,7 +485,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         {
             var posted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var context = SynchronizationContext.Current!;
-            h.Start(Bootstrap, action => context.Post(_ => { action(); posted.TrySetResult(true); }, null));
+            h.Start(Bootstrap, H.AfterStartLine(action => context.Post(_ => { action(); posted.TrySetResult(true); }, null)), clock: H.FrozenClock);
             h.Boot.Hold();
             var pending = h.Session.LoadSceneAsync("Boot", "Full", default, CancellationToken.None).AsTask();
             var wait = h.Supply.EnsureRegisteredAsync("u2", CancellationToken.None).AsTask();
@@ -519,7 +530,8 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         {
             var posted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var context = SynchronizationContext.Current!;
-            h.Start(Bootstrap, action => context.Post(_ => { action(); posted.TrySetResult(true); }, null));
+            h.Start(Bootstrap, H.AfterStartLine(action => context.Post(_ => { action(); posted.TrySetResult(true); }, null)), clock: H.FrozenClock);
+            H.ExpectRequestFailureLine();
             var good = h.Fixture.Natives["u2"].Root!;
             // u2 の TexU2 を common の ProbeState と同じ native の id にする（区間の検査で落ちる）。
             h.Fixture.Natives["u2"].Root = h.Fixture.NewRoot(F.Identity("u2"), new[]
@@ -566,7 +578,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         {
             var posted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var context = SynchronizationContext.Current!;
-            h.Start(Bootstrap, action => context.Post(_ => { action(); posted.TrySetResult(true); }, null));
+            h.Start(Bootstrap, H.AfterStartLine(action => context.Post(_ => { action(); posted.TrySetResult(true); }, null)), clock: H.FrozenClock);
             h.Boot.Hold();
             var scene = h.Assets.LoadContentSceneAsync("Boot", "Full").AsTask();
             var wait = h.Supply.EnsureRegisteredAsync("u2", CancellationToken.None).AsTask();
@@ -638,11 +650,13 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         public Task MissingPublication_FailsWithTheAcquisitionReason_AndSucceedsOnceRestored() => H.WithAsync(async h =>
         {
             h.Start(Bootstrap);
+            H.ExpectRequestFailureLine();
             var published = Path.Combine(h.Fixture.Origin, F.Identity("u2"));
             var aside = published + ".aside";
             Directory.Move(published, aside);
 
             var error = await CatchAsync<ContentResolutionException>(h.Loader.LoadSceneAsync(H.Scene("SceneU2")).AsTask());
+            await H.FlushMainAsync();
 
             Assert.That(error!.Rejection, Is.EqualTo(ContentLoadRejection.CandidatePreparationFailed));
             Assert.That(error.InnerException, Is.InstanceOf<ContentUnitSupplyException>());
@@ -728,7 +742,8 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         {
             var posted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var context = SynchronizationContext.Current!;
-            h.Start(Bootstrap, action => context.Post(_ => { action(); posted.TrySetResult(true); }, null));
+            h.Start(Bootstrap, H.AfterStartLine(action => context.Post(_ => { action(); posted.TrySetResult(true); }, null)), clock: H.FrozenClock);
+            H.ExpectRequestFailureLine();
             h.Fixture.Natives["u2"].Root = h.Fixture.NewRoot(F.Identity("u2"), new[]
             {
                 F.Entry("SceneU2", BuildContentKind.Scene, "a1000000000000000000000000000006"),
@@ -762,7 +777,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         {
             var posted = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
             var context = SynchronizationContext.Current!;
-            h.Start(Bootstrap, action => context.Post(_ => { action(); posted.TrySetResult(true); }, null));
+            h.Start(Bootstrap, H.AfterStartLine(action => context.Post(_ => { action(); posted.TrySetResult(true); }, null)), clock: H.FrozenClock);
             h.Boot.Hold();
             var pending = h.Session.LoadSceneAsync("Boot", "Full", default, CancellationToken.None).AsTask();
             var wait = h.Supply.EnsureRegisteredAsync("u2", CancellationToken.None).AsTask();
@@ -840,7 +855,9 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             await H.WithAsync(async h =>
             {
                 h.Start(Bootstrap, budget: RetentionCacheBytes(h.Fixture));
+                H.ExpectRequestFailureLine();
                 var error = await CatchAsync<ContentUnitSupplyException>(h.Supply.EnsureRegisteredAsync("u1", CancellationToken.None).AsTask());
+                await H.FlushMainAsync();
                 var record = h.Supply.Records.Last();
                 Assert.That(string.Join(",", record.Units) + ":" + record.State, Is.EqualTo("group,u1:Failed"));
                 Assert.That(record.Failure, Does.Contain("BudgetUnsatisfied"));

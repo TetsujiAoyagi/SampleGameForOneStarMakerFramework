@@ -374,11 +374,14 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// （要求されていない先読みの取得）、公開した単位は投機として記録される。要求なら、最初の単位の前に組の確認をする（写しを置かないので
         /// 索引の bytes は足さない）。回収の順は cache の利用の記録が決め、呼び手の memory を渡さない。
         /// </para>
+        /// <para>
+        /// <paramref name="progress"/> は組の進捗（公開の組の取得と同じ <see cref="ContentUnitAcquisitionProgress"/>）を受ける。読みの thread から同期に呼ばれる。
+        /// </para>
         /// </remarks>
         internal static async Task<ContentUnitLeasedAcquisition> AcquireLeasedAsync(ContentRevisionIndex index, IReadOnlyList<string> units,
             string unityVersion, int rootSchemaVersion, long diskBudgetBytes, IReadOnlyList<string> protectedRevisions,
             IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken,
-            ContentAcquisitionIntent intent = ContentAcquisitionIntent.Demand)
+            ContentAcquisitionIntent intent = ContentAcquisitionIntent.Demand, IProgress<ContentUnitAcquisitionProgress>? progress = null)
         {
             if (index == null || !index.IsValid) throw new ArgumentException("A verified revision index is required.", nameof(index));
             if (units == null || units.Count == 0) throw new ArgumentException("Choose at least one unit.", nameof(units));
@@ -386,8 +389,8 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             if (origins == null || origins.Any(x => x == null)) throw new ArgumentNullException(nameof(origins));
             if (store == null) throw new ArgumentNullException(nameof(store));
             var run = await AcquireUnitsAsync(index, units, index.ContentSet, index.Target, unityVersion, rootSchemaVersion, diskBudgetBytes,
-                protectedRevisions ?? throw new ArgumentNullException(nameof(protectedRevisions)), origins, store, cancellationToken, null,
-                intent, null);
+                protectedRevisions ?? throw new ArgumentNullException(nameof(protectedRevisions)), origins, store, cancellationToken,
+                progress == null ? null : SetProgress.Start(index, units, store, progress), intent, null);
             var leases = run.Leases.ToList();
             try
             {

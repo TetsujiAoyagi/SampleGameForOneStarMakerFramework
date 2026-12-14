@@ -54,15 +54,17 @@ namespace OneStarMaker.Tests.Editor.Build.Units
 
         /// <summary>組を登録して AssetManagement に install し、供給を付けて route を組む。</summary>
         /// <param name="clock">供給の段の時刻の時計（ms）。null なら製品の既定（Stopwatch）。</param>
+        /// <param name="origins">供給の取得元の列。null なら <see cref="Origin"/> だけ。</param>
         internal void Start(string[] bootstrap, Action<Action>? postToMain = null, bool attachSupply = true, long budget = 1024 * 1024,
-            Func<long>? clock = null)
+            Func<long>? clock = null, IReadOnlyList<IContentOrigin>? origins = null)
         {
             Session = ContentDirectorySession.RegisterVerifiedUnits(Fixture.Verify(bootstrap), BackendFor);
             Assets = new AssetManagement();
             Assets.InstallContentDirectory(Session);
             if (attachSupply)
             {
-                Supply = new ContentUnitSupply(Session, new[] { new ContentAcquisitionOrigin(Origin, ContentOriginTrust.AcceptDeclared) },
+                Supply = new ContentUnitSupply(Session, (origins ?? new IContentOrigin[] { Origin })
+                        .Select(x => new ContentAcquisitionOrigin(x, ContentOriginTrust.AcceptDeclared)).ToArray(),
                     Fixture.Store, Fixture.IndexSha, budget, postToMain, clock);
                 Session.AttachUnitSupply(Supply);
             }
@@ -71,6 +73,43 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         }
 
         internal ContentRequestLoader Loader => Route.Loader;
+
+        /// <summary>
+        /// 要求の組の失敗が書く人が読む行（error。HANDOFF S4-3b-4 の S1）を、test の中で <paramref name="count"/> 回だけ予期する
+        /// （予期しない error は test runner が失敗にする）。
+        /// </summary>
+        /// <summary>進まない時計（供給の進みの行を出さない。main thread への渡しの数を test が数える時に使う）。</summary>
+        internal static readonly Func<long> FrozenClock = () => 1000;
+
+        /// <summary>
+        /// 供給の main thread への渡し口の包み。最初の 1 回（最初の要求の組の始まりの行）は作った thread の context へそのまま渡し、
+        /// 以後を <paramref name="handler"/> へ渡す（区間の受け渡しを数える test が、始まりの行を区間と取り違えないため）。
+        /// 進みの行を出さないよう <see cref="FrozenClock"/> と組で使い、先読みはしない。
+        /// </summary>
+        internal static Action<Action> AfterStartLine(Action<Action> handler)
+        {
+            var context = SynchronizationContext.Current!;
+            var seen = 0;
+            return action =>
+            {
+                if (Interlocked.Increment(ref seen) == 1) { context.Post(_ => action(), null); return; }
+                handler(action);
+            };
+        }
+
+        internal static Task FlushMainAsync()
+        {
+            // 先に main thread の context へ渡した継続（供給の log の行）は、この印より前に走る。
+            var done = new TaskCompletionSource<bool>(TaskCreationOptions.RunContinuationsAsynchronously);
+            SynchronizationContext.Current!.Post(_ => done.TrySetResult(true), null);
+            return done.Task;
+        }
+
+        internal static void ExpectRequestFailureLine(int count = 1)
+        {
+            for (var i = 0; i < count; i++)
+                UnityEngine.TestTools.LogAssert.Expect(LogType.Error, new System.Text.RegularExpressions.Regex(@"^\[ContentUnits\] Unit request failed \(batch "));
+        }
 
         internal static ContentRequest Scene(string key) => new(key, ContentKind.Scene, "Full");
         internal static ContentRequest Asset(string key) => new(key, ContentKind.Object, "Full");
@@ -155,18 +194,25 @@ namespace OneStarMaker.Tests.Editor.Build.Units
     }
 
     /// <summary>
-    /// 供給の終わりの log（<c>[ContentUnits] supply</c> の行）を、どの thread で書かれても受けて、書かれた thread が main thread かと一緒に残す。
-    /// 行の数を待つ口は signal で起きる（時間で待たない）。
+    /// 供給の log を、どの thread で書かれても受けて、書かれた thread が main thread かと一緒に残す。既定は組の終わりの機械の行
+    /// （<c>[ContentUnits] supply batch=</c>）だけで、始まり・待ち・進みの行（<c>supply start</c>・<c>supply wait</c>・<c>supply progress</c>）と
+    /// 人が読む失敗の行（<c>[ContentUnits] Unit </c>）は、頭の印を渡した時だけ受ける。行の数を待つ口は signal で起きる（時間で待たない）。
     /// </summary>
     internal sealed class SupplyLogCapture : IDisposable
     {
         internal const string Prefix = "[ContentUnits] supply ";
+        internal const string EndPrefix = Prefix + "batch=";
         private readonly object _sync = new();
+        private readonly string[] _prefixes;
         private readonly int _mainThread = Thread.CurrentThread.ManagedThreadId;
         private readonly List<(string Line, LogType Type, bool OnMain)> _lines = new();
         private readonly List<(int Count, TaskCompletionSource<bool> Reached)> _waits = new();
 
-        internal SupplyLogCapture() => Application.logMessageReceivedThreaded += OnLog;
+        internal SupplyLogCapture(params string[] prefixes)
+        {
+            _prefixes = prefixes.Length == 0 ? new[] { EndPrefix } : prefixes;
+            Application.logMessageReceivedThreaded += OnLog;
+        }
 
         internal IReadOnlyList<(string Line, LogType Type, bool OnMain)> Lines { get { lock (_sync) return _lines.ToArray(); } }
 
@@ -184,7 +230,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
 
         private void OnLog(string condition, string stackTrace, LogType type)
         {
-            if (!condition.StartsWith(Prefix, StringComparison.Ordinal)) return;
+            if (!_prefixes.Any(x => condition.StartsWith(x, StringComparison.Ordinal))) return;
             List<TaskCompletionSource<bool>> done;
             lock (_sync)
             {
