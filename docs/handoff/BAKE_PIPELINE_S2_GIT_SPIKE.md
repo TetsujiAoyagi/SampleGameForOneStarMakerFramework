@@ -97,8 +97,9 @@
 - 対象: 調査基準 `6471f103` の tree（8,413 path）、2026-09-12 以降の non-merge commit 2,327 件、first-parent 211 版（うち採用 commit `1241c8e7` の子孫 187 版）。
 - LFS の実体は取得していない。LFS の file は pointer の blob（oid と size）だけを読んだ。Unity は起動していない。
 - 合成の変更は `6471f103` の上に scratch の clone で作った（§5.4）。実際の履歴と混ぜて数えていない。
-- 再実行で変わるのは所要時間と合成の commit の SHA だけである。
+- 再実行で変わるのは所要時間と合成の commit の SHA だけである。ただし partial clone の実体の無い object 数は、元の repo が持つ ref の数で変わる（Linux の run で 15,314、Windows の再実行で 15,603）。
 - run の途中で直した不具合: (1) partial clone で REF の `.meta` を遅延取得に任せると 1 blob ごとに 1 回の fetch になり、30 分で終わらなかった。要る blob を先に数えて 1 回で取る形に変えた（これ自体を §5.5 の観測に入れた）。(2) `ls-tree` の出力を空白で分けていたため、空白を含む path の `.meta` を取り損ねた。どちらも判定の規則は変えていない。
+- **レビュー（issuecomment-7683643122）の後の修正と再実行。** 判定の規則と宣言は変えていない。(1) §7 の probe が FILE と称して 38 path の一部しか渡していなかったので、38 path 全部を渡す形に直した。(2) probe が `diff --quiet` の終了 1（差あり）を失敗と混同していたので、終了 0 / 1 を正常な判定、他を失敗と分けて表に出す形に直した。`adopted` も終了 0 / 1 以外を例外にし、「変更なし」に数えない。(3) `match-manifest` は空の `sourceFiles` と、`--only-prefix` に当たる物が無い時に照合を拒否する（終了 2。空の集合は全 commit に一致する）。出力の語も「記録対象の内容と全件一致する候補」に改めた。(4) `match-manifest` と §7 の `--since` を時刻なしの `2026-09-12` で渡していた。git はこれを「その日の今の時刻」と解釈するので、走る時刻で版の数が変わる（夜に流すと 208 版）。`windowSince` と同じ `2026-09-12T00:00:00+09:00` に固定した。(5) Windows で流すため、python の出力を UTF-8 に固定し、`PYTHON` で実行ファイルを変えられるようにした。再実行は Windows 11、Git for Windows 2.56.1、Python 3.10.6 で全 run を流し、§5.1〜§5.4・§5.5 の手元の状態・§5.6 の数は記録と一致した（所要と、上の版の数・object 数を除く）。§5.5 の `diff --quiet` の行は (2) の修正で結果が変わったので書き直した。
 
 ## 5. 観測結果
 
@@ -175,7 +176,10 @@
 
 | 操作 | 結果 |
 |---|---|
-| `ls-tree -r`、`diff --quiet`（FILE、DIR_SEASON）、`diff --name-status --no-renames`、`-M100%` の exact rename、変更の無い Scene の `diff` | 成功。blob を 1 件も取得しない |
+| `ls-tree -r`、`diff --name-status --no-renames`、`-M100%` の exact rename、変更の無い Scene の `diff` | 成功。blob を 1 件も取得しない |
+| `diff --quiet`、差の無い宣言（FILE の 38 path、採用→基準） | 終了 0（差なし）。blob を取得しない |
+| `diff --quiet`、差のある宣言（DIR_SEASON、採用→基準） | **失敗**（終了 128。差のある blob の遅延取得を要する）。`--no-textconv` を付けても同じ |
+| 同じ差のある宣言を `diff --quiet --no-ext-diff`、または plumbing の `diff-tree --quiet -r` で | 終了 1（差あり）。blob を取得しない |
 | 既定の `-M`（追加と削除がある範囲の rename 検出） | 失敗（blob が要る） |
 | 変更のある Scene の `diff`（入力側か出力参照かの分類） | 失敗（blob が要る） |
 | LFS pointer の中身（oid の SHA-256） | 失敗（pointer の blob が要る。1 件 131 bytes 程度） |
@@ -185,6 +189,7 @@
 | sourceFiles の照合に要る、first-parent 211 版の 38 path（LFS は pointer） | 36 | 0.03 秒 | 照合は成功（187 版が全件一致） |
 | `f8044a01 → 1241c8e7` の分類に要る、両 tree の `.meta` 全部と 38 path | 3,760 | 0.11 秒 | 分類は成功 |
 
+- **porcelain の `git diff --quiet` は外部 diff を許すため、差がある時に中身を読みに行く。** 未取得の環境で版差を答えるには `--no-ext-diff` か `diff-tree` を使う。最初の run の記録（「`diff --quiet` は DIR_SEASON でも成功」）は、終了コードの読み違いによる誤りで、この再実行で直した。§5.3 の `adopted` は全 blob を持つ元の repo で流しているので、この差は判定に影響しない。
 - 38 path の blob の合計は 142,245 bytes（LFS は pointer）。partial clone の `.git/objects` は 3.8 MB（元の repo は 40 MB）。
 - **REF のような GUID の解決は、tree の全 `.meta` を読む。** 遅延取得に任せると 1 blob ずつの fetch になり、30 分で終わらなかった（§4）。まとめて取れば 0.1 秒。
 - 手元の状態（cone の外の path を含む DIR_CELL の 80 path、`1241c8e7 → HEAD`）:
@@ -205,7 +210,8 @@
 ### 5.6 Content manifest の sourceFiles（Q6）
 
 - `ContentTransportManifest.sourceFiles` は `Assets/...` の path と SHA-256 の組で、`ContentSourceHashes` が file と `.meta` の bytes の SHA-256 を取る。38 path は `.gitattributes` で 29 件が `eol=lf`、9 件が LFS、LightingData.asset は `-text` で、どの OS でも作業ツリーの bytes が blob（LFS は実体）と同じになる。**LFS の file の SHA-256 は pointer の oid と同じなので、LFS の実体を取得せずに照合できる。**
-- 実 Build の manifest は repo に無い。`1241c8e7` の tree から作った**合成の** sourceFiles 38 件では、2026-09-12 以降の first-parent 211 版のうち 187 版が全件一致し（`1241c8e7` 以降の全版）、1 件を書き換えた版は一致 0、最も近い版の不一致 1 件と出た。211 版の走査は約 4 秒。
+- 実 Build の manifest は repo に無い。`1241c8e7` の tree から作った**合成の** sourceFiles 38 件では、2026-09-12 以降の first-parent 211 版のうち 187 版が全件一致し（`1241c8e7` 以降の全版）、1 件を書き換えた版は一致 0、最も近い版の不一致 1 件と出た。211 版の走査は約 4 秒（Windows の再実行では約 14 秒）。
+- **この一致は「記録した path の内容が同じ候補の列挙」であり、Build した commit の特定ではない。** 187 版はどれも 38 path が同じなので区別できない。`sourceFiles` の外の source、環境（Unity・Packages・ProjectSettings）、未 commit の差分、採用時の生成の根拠も区別しない。部分一致（不一致が少ない版）は候補にもしない。空の `sourceFiles` は全 commit に一致するので、`match-manifest` は照合を拒否する。
 - `transport.json` は `unityVersion` を持つ。Packages の版は持たない。
 
 ## 6. 分類と責務（Q7）
@@ -215,7 +221,7 @@
 | 事項 | 根拠 |
 |---|---|
 | 宣言した path の追加・削除・変更（採用 commit → 対象の版） | §5.1、§5.3。tree の oid の比較で、blob を読まない |
-| 未取得の path の版差（sparse-checkout、blob:none） | §5.5 |
+| 未取得の path の版差（sparse-checkout、blob:none） | §5.5。`diff --quiet` は `--no-ext-diff` を付けるか `diff-tree` を使う |
 | 手元の状態の区別（未取得・未 commit の変更・作業ツリーでの削除・未追跡・手で置いた file） | §5.5 |
 | GUID と中身が同じ移動（exact rename） | §5.4、§5.5 |
 | LFS の file の内容の差（pointer の blob oid） | §5.5。LFS の実体は不要 |
@@ -231,7 +237,7 @@
 | 宣言の外に新しい参照が足された後の変更 | 宣言の保守、または参照の抽出（REF の様な GUID 解決や Unity の依存 API）。§5.4 で全 path 宣言が見逃した |
 | io Scene の変更が入力側か出力参照だけか | Scene の blob と、Unity の欄名の知識（`sceneOutputKeys`）。欄の一覧は S1 で確かめる |
 | 一般の rename 検出 | blob |
-| Content と元の commit の対応 | 既存の sourceFiles と、38 path の小さな blob（§5.6）。独自の記録は要らない候補 |
+| Content と、記録対象の内容が一致する commit の候補の列挙 | 既存の sourceFiles と、38 path の小さな blob（§5.6）。候補は絞れても 1 版には決まらない。Build した commit の特定に独自の記録が要るかは、実 manifest と用途による |
 | Unity の Editor の実際の版 | Git の ProjectVersion は project の設定で、焼いた Editor の版ではない。Content の `unityVersion` は Build 側の記録 |
 
 ### 6.3 判定不能なもの
@@ -260,14 +266,14 @@
 | 入力・出力の版の識別と比較 | Git の tree（blob を読まない） | 宣言そのもの |
 | 採用の記録 | 採用 commit（PR のレビューを含む）。出力 path の最後の commit で導ける | 入力と出力を同じ commit に入れた時の順序 |
 | 部分作業環境での版の照合 | Git（sparse-checkout、partial clone）。未取得は不明ではない | 未 commit の中身の同一性 |
-| Content と制作の版の対応 | 既存 `sourceFiles` と Git の照合（§5.6）。A0 §8 の digest の対応表を別に配る必要は無い候補 | 実 manifest での確認（§7） |
+| Content と制作の版の対応（内容が一致する候補の列挙） | 既存 `sourceFiles` と Git の照合（§5.6）。比較のために A0 §8 の digest の対応表を別に配る必要は無い候補 | Build した commit の特定、sourceFiles の外の source と環境の区別、実 manifest での確認（§7） |
 | 出力組の欠落・差替えの検出 | Git の path の差（役割の宣言があれば） | 出力組の構造の整合（参照と LightingData の対応）は S1 |
 | 入力の宣言と保守、参照抽出 | なし | **Bake Pipeline または Game に残る** |
 | io Scene の欄の分類 | なし | **Unity の知識。Bake Pipeline か Game に残る** |
 | 環境の差を候補にする方針 | なし | **残る。** 版差を一律に候補にすると、2026-09-26 以降の 185 版が全部候補になる |
 | 生成の実行・検査・品質・Git の外の入力 | なし | **残る**（S2 の範囲外） |
 
-**案 C との関係。** この結果は、版の比較・部分環境での照合・Content との対応を、独自の記録なしに Git と既存の `sourceFiles` へ委譲できる見込みを示す。一方、入力の宣言と保守、Scene の欄の分類、環境の方針、生成の起動・検査・採用・受取の操作は残る。S2 だけで案 C の採否は決めない（再レビューの指示どおり）。Git を Framework の必須依存にする提案でもない。
+**案 C との関係。** この結果は、版の比較・部分環境での照合・Content と内容が一致する版の候補の列挙を、独自の記録なしに Git と既存の `sourceFiles` へ委譲できる見込みを示す。一方、入力の宣言と保守、Scene の欄の分類、環境の方針、生成の起動・検査・採用・受取の操作は残る。S2 だけで案 C の採否は決めない（再レビューの指示どおり）。Git を Framework の必須依存にする提案でもない。
 
 ## 7. S1 で追加確認すべき事項
 
@@ -278,4 +284,4 @@
 5. Bake の時に開いた Scene の集合だけが入力になるか（VFX・Events の Scene を開いたまま焼いた時に出力が変わるか）。
 6. LightingData と 7 Scene の参照の対応（fileID の入替え）。§10.1 の 1 root の置換の可否の材料。
 
-S1 とは別に、Unity なしで手元で流せる確認: 調査者の手元に残る実 Build の `transport.json`（A0 §3.2 の `spring-full`）に `match-manifest` を当て、元の commit が特定できるか、できなければどの path が合わないかを見る（`python3 -I tools/Research/BakeS2/bake_s2_git_probe.py match-manifest <transport.json> --first-parent-of <base> --since 2026-09-12 --only-prefix Assets/SampleGame/InGame/InGameSession/Seasons/`）。
+S1 とは別に、Unity なしで手元で流せる確認: 調査者の手元に残る実 Build の `transport.json`（A0 §3.2 の `spring-full`）に `match-manifest` を当て、内容が一致する候補が何版に絞れるか、一致が無ければどの path が合わないかを見る（候補は Build した commit の特定ではない。部分一致は採用の証明にしない）（`python3 -I tools/Research/BakeS2/bake_s2_git_probe.py match-manifest <transport.json> --first-parent-of <base> --since 2026-09-12T00:00:00+09:00 --only-prefix Assets/SampleGame/InGame/InGameSession/Seasons/`）。

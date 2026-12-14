@@ -487,6 +487,8 @@ def cmd_adopted(git: Git, cfg: Config, args) -> int:
             s = time.perf_counter()
             rc = git.rc("diff", "--quiet", "--no-renames", a, t, "--", *cfg.decls[n].pathspec())
             t_quiet.append(time.perf_counter() - s)
+            if rc not in (0, 1):  # 0 = 差なし、1 = 差あり。他は git の失敗で、「変更なし」に数えない
+                raise RuntimeError(f"git diff --quiet {a[:8]} {t[:8]} ({n}) failed ({rc})")
             row[n + "_gitQuietChanged"] = (rc == 1)
             if (rc == 1) != row[n]:
                 row.setdefault("mismatch", []).append(n)
@@ -619,8 +621,14 @@ def cmd_make_manifest(git: Git, cfg: Config, args) -> int:
 def cmd_match_manifest(git: Git, cfg: Config, args) -> int:
     m = json.loads(Path(args.manifest).read_text(encoding="utf-8-sig"))
     src = m.get("sourceFiles") or []
+    if not src:
+        print("sourceFiles が空。空の集合は全 commit に一致するので照合しない", file=sys.stderr)
+        return 2
     if args.only_prefix:
         src = [f for f in src if f["path"].startswith(args.only_prefix)]
+        if not src:
+            print(f"prefix {args.only_prefix} に当たる sourceFiles が無い。空の集合は全 commit に一致するので照合しない", file=sys.stderr)
+            return 2
     rev_args = ["rev-list"]
     if args.since:
         rev_args.append("--since=" + args.since)
@@ -652,7 +660,9 @@ def cmd_match_manifest(git: Git, cfg: Config, args) -> int:
             best = (score, c, mism, absent)
     dt = time.perf_counter() - t0
     print(f"sourceFiles {len(src)} 件、走査した commit {len(commits)}、所要 {dt:.2f} s")
-    print(f"全件一致した commit: {len(full)}")
+    # 一致は「記録した path の内容が同じ」候補であり、Build した commit の特定でも採用の証明でもない。
+    # sourceFiles の外の source、環境、未 commit の差分、生成の根拠は区別しない。部分一致は候補にもしない
+    print(f"記録対象の内容と全件一致する候補の commit: {len(full)}")
     for c in full[:20]:
         print("  " + git.subject(c))
     if len(full) > 20:
@@ -670,6 +680,9 @@ def write_out(args, name: str, obj) -> None:
 
 
 def main() -> int:
+    # 出力は UTF-8 に固定する（Windows の既定の cp932 だと、make-manifest の JSON と表が化ける。-I は PYTHONUTF8 を読まない）
+    sys.stdout.reconfigure(encoding="utf-8")
+    sys.stderr.reconfigure(encoding="utf-8")
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     ap.add_argument("--repo", default=".")
     ap.add_argument("--decl-file", default=str(HERE / "declarations.json"))
