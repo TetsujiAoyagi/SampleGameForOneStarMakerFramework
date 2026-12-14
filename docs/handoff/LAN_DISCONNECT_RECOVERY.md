@@ -282,7 +282,7 @@ public の状態の値と型は変えない。asmdef の参照は足さない。
 4. 要求の組の失敗を注入する既存の test に `LogAssert.Expect`（`UnitDemandHarness.ExpectRequestFailureLine`）を足した（§2.6 の費用）。worker から渡す失敗の行は main thread の継続が書くので、test の中で書かせるために失敗の後に `FlushMainAsync`（main thread の context に印を渡して待つ）を置いた。対象は `ContentUnitDemandTests` の 13、`ContentUnitPrefetchReclaimOrderTests` の失敗の helper と 1、`ContentUnitPrefetchTests` の 2、`ContentUnitOverlayStartupTests`・`ContentUnitStartupSnapshotUnitsTests` の各 1。渡す口が常に投げる `ALogDispatchThatThrows_…` は行が出ないので足していない。
 5. main thread への渡し口を数えて「最初の渡し＝区間の受け渡し」と読む既存の test（`ContentUnitDemandTests` の 7）は、始まりの行の渡しが先に来るので、最初の 1 回を context へそのまま渡す包み `AfterStartLine` と、進みの行を出さない `FrozenClock` を使うようにした（区間の受け渡しの順と停止の経路の assert は変えていない）。
 6. 新しい test の偽の取得元（照会の振る舞いを単位ごとに決める `ScriptedUnitOrigin`、content を段ごとに渡す `StagedPayload`）は `ContentUnitSupplyFailureReportTests.cs` に置き、進みの test と AC2 の test から使う。`UnitDemandHarness.Start` に取得元の列の引数を足した。
-7. R3 の止める時点は、先読みの head の前・body の途中、要求の組の head の前・body の途中、R1 の形の失敗の後の 5 つ（各 1 回）。body の途中は `stallAfterBytes=1`（どの大きさの file でも途中で止まる）。R2 の速さは既定で R1 の失敗の行の組の単位の content の bytes の和を 150 秒で送る値（R1 の記録が無ければ起動の組の外の全ての単位）。
+7. R3 の止める時点は、先読みの head の前・body の途中、要求の組の head の前・body の途中、R1 の形の失敗の後の 5 つ（各 1 回。停止点ごとに新しい cache root。下の外部実装レビューの採否）。body の途中は `stallAfterBytes=1`（どの大きさの file でも途中で止まる）。R2 の速さは既定で R1 の失敗の行の組の単位の content の bytes の和を 150 秒で送る値（R1 の記録が無ければ起動の組の外の全ての単位）。
 8. 行数: `ContentUnitSupply.cs` 685 → 781（予想 約 740）、`ContentUnitSupplyRecords.cs` 153 → 284（予想 約 220）。増えたのは進みの観測の入れ子の型と書式の注記で、状態は全て `_sync` の中にあり、§3 の非分割の理由は変わらない。
 
 ### テスト（T0・T1）
@@ -290,6 +290,18 @@ public の状態の値と型は変えない。asmdef の参照は足さない。
 - `contract-audit`: errors 0・warnings 0。`tools/s43b-lan-server.Tests.ps1`: 16 executed、0 failed。`tools/Harness/tests/ScenarioDriver.Tests.ps1`: 21 executed、0 failed。
 - 起点 filter `OneStarMaker\.Tests\.Editor\.Build\.Units|OneStarMaker\.Tests\.BuildContent\.Distribution`（`-WithGraphics` なし、`watch-unity-run.ps1` 越し）: 1 回目は test の compile error（using の欠け）で不成立。2 回目は total 1136・passed 1125・failed 11（step `failed`、Unity の終了コード 2、強制の停止なし）。判定必須テスト（§5.1）は全て Passed。failed の 11 は全て B 適応 5 の前の `ContentUnitDemandTests`（渡し口を数える 7 method・11 case）で、5 を入れた後の結果は下の 3 回目。
 - 3 回目（`OneStarMaker\.Tests\.Editor\.Build\.Units`、5 を入れた後。Distribution の側は 2 回目から code を変えていない）: total 257・passed 257・failed 0、step `passed`・exit 0、自然終了（強制の停止なし）。判定必須テストのうち Units の物（AC1 の供給の 2 つ、AC2〜AC5）は全て Passed。
+
+### 外部実装レビュー（PR #290 の comment、2026-12-14、読んだ head `4d90abae`）の採否
+
+製品の code への指摘は無く、driver の R3 の 2 件を全て採った（製品と凍結した条件は変えない。B 適応）。
+
+| 指摘 | 採否と変更 |
+|---|---|
+| P1: R3 の 5 つの停止点が 1 つの cache root を共有し、前の停止点の再 Play が入れた単位で後の停止点の故障が当たらなくなる | 採用。停止点ごとに新しい cache root（`cache-R3-<試行>-<接頭辞>`）を置き、停止点と直後の再 Play の 2 回だけが同じ root を使う。停止点の始まりの installed の一覧（`installedAtStart`）を残す |
+| P2: 先読みの停止点は Title の静穏の待ちの間に止まりが無通信の期限で終わりうる。過去の `stall-start` だけで「取得の途中」と読む | 採用。先読みの停止点は Title を待たずに止まりを待つ。止める直前に、その `stall-start` と同じ接頭辞・同じ client の接続に終わりの event が無い事（`stallActiveAtStop`）を確かめ、無ければ 60 秒の観測をせず `precondition` に崩れを残す（判定 C は不成立と読む） |
+| P2: 60 秒の収束の標本が sleep の累積で 60 秒を超えうる。TCP の観測の失敗を 0 件と読む | 採用。標本は停止の操作からの Stopwatch の ms で 1 秒ごとの目標の時刻に取り、60 秒を超えた標本は取らない。最後まで 0 件・`staging/` 空が続いた最初の標本の ms を `settledAtMs` に残す。接続の観測は一致が無い時（`ObjectNotFound`）だけを 0 件と読み、他の失敗は `countedUnity` を null にして `error` を残す |
+
+`ScenarioDriver.Tests.ps1`（構文の走査と dry-run）: 21 executed、0 failed。製品の code と test は変えていないので、Unity の限定 run は取り直していない。
 
 ### 未実行
 

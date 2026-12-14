@@ -214,10 +214,11 @@ function Wait-LogText([psobject]$Session, [long]$Offset, [string]$Pattern, [int]
     return $result
 }
 
-function Set-CacheRoot([psobject]$Context) {
+function Set-CacheRoot([psobject]$Context, [string]$Suffix = '') {
     # 外部 root を基盤に先に作らせる（印を置く）。cache root は -PathOnly なので、Unity が先に作ると印の無い外部 root になる。
     [void](Get-ScenarioDirectory $Context -Purpose 'run')
-    $cacheRoot = Get-ScenarioDirectory $Context -Purpose "cache-$($Context.Case)-$($Context.Attempt.Number)" -PathOnly
+    # Suffix は R3 の停止点ごとの新しい cache root（停止点と直後の再 Play の 2 回だけが同じ root を使う）。
+    $cacheRoot = Get-ScenarioDirectory $Context -Purpose "cache-$($Context.Case)-$($Context.Attempt.Number)$Suffix" -PathOnly
     [void](Set-ScenarioFile $Context -Checkout 'Y' -Path $script:deliverySettings -Content (ConvertTo-Json -InputObject ([ordered]@{ cacheRoot=$cacheRoot; budget=10737418240 })))
     Write-ScenarioRecord $Context ([ordered]@{ step='cache'; cacheRoot=$cacheRoot })
     return $cacheRoot
@@ -242,10 +243,16 @@ function Get-InstalledListing([string]$CacheRoot) {
 
 function Get-ConnectionSample([psobject]$Session, [int]$Port) {
     # 模擬の server の port（loopback）へ Unity の PID が持つ接続。HANDOFF の I4 の数える状態だけを数える。
-    $rows = @(Get-NetTCPConnection -RemotePort $Port -ErrorAction SilentlyContinue | Where-Object { $_.RemoteAddress -in '127.0.0.1', '::ffff:127.0.0.1' } | ForEach-Object {
-        [ordered]@{ local="$($_.LocalAddress):$($_.LocalPort)"; state="$($_.State)"; owner=[int]$_.OwningProcess } })
+    # 一致する接続が無い時の ObjectNotFound だけを 0 件と読む。他の観測の失敗は countedUnity を null にして error を残す（0 件の証拠にしない）。
+    try { $found = @(Get-NetTCPConnection -RemotePort $Port -ErrorAction Stop) }
+    catch {
+        if ("$($_.CategoryInfo.Category)" -ceq 'ObjectNotFound') { $found = @() }
+        else { return [ordered]@{ all=@(); countedUnity=$null; error="$_" } }
+    }
+    $rows = @($found | Where-Object { $_.RemoteAddress -in '127.0.0.1', '::ffff:127.0.0.1' } | ForEach-Object {
+        [ordered]@{ local="$($_.LocalAddress):$($_.LocalPort)"; remote="$($_.RemoteAddress):$($_.RemotePort)"; state="$($_.State)"; owner=[int]$_.OwningProcess } })
     $counted = @($rows | Where-Object { $_.owner -eq $Session.Pid -and $_.state -match '^(Established|CloseWait|FinWait1|FinWait2)$' })
-    return [ordered]@{ all=$rows; countedUnity=$counted.Count }
+    return [ordered]@{ all=$rows; countedUnity=$counted.Count; error='' }
 }
 
 # 模擬の server の 1 case の起動。sites は接頭辞ごとの規則（起動の後に変えない）。
@@ -291,6 +298,30 @@ function Wait-MockEvent([psobject]$Mock, [string]$Site, [string]$Event, [int]$Af
     }
 }
 
+function Read-MockRows([psobject]$Mock) {
+    $path = Join-Path $Mock.State 'requests.jsonl'
+    if (-not (Test-Path -LiteralPath $path)) { return @() }
+    $stream = [IO.FileStream]::new($path, [IO.FileMode]::Open, [IO.FileAccess]::Read, [IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete)
+    try { $text = [IO.StreamReader]::new($stream).ReadToEnd() } finally { $stream.Dispose() }
+    return @($text.Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json })
+}
+
+function Test-StallActive([psobject]$Mock, [System.Collections.IDictionary]$Stall) {
+    # stall-start の行と同じ接頭辞・同じ client の接続に、後から終わりの event（client-closed・released・closed・completed）が無ければ、
+    # その応答はまだ止まっている（取得の途中）。止まりが無通信の期限などで既に終わっていれば、取得の途中の停止の前提が崩れている。
+    if (-not $Stall.found) { return $false }
+    $rows = @(Read-MockRows $Mock)
+    $start = -1
+    for ($i = 0; $i -lt $rows.Count; $i++) {
+        if ("$($rows[$i].site)" -ceq "$($Stall.row.site)" -and "$($rows[$i].remote)" -ceq "$($Stall.row.remote)" -and "$($rows[$i].event)" -ceq 'stall-start' -and "$($rows[$i].utc)" -ceq "$($Stall.row.utc)") { $start = $i; break }
+    }
+    if ($start -lt 0) { return $false }
+    for ($i = $start + 1; $i -lt $rows.Count; $i++) {
+        if ("$($rows[$i].site)" -ceq "$($Stall.row.site)" -and "$($rows[$i].remote)" -ceq "$($Stall.row.remote)" -and "$($rows[$i].event)" -cin 'client-closed', 'released', 'closed', 'completed') { return $false }
+    }
+    return $true
+}
+
 function Get-MockEventCount([psobject]$Mock, [string]$Site, [string]$Event) {
     $path = Join-Path $Mock.State 'requests.jsonl'
     if (-not (Test-Path -LiteralPath $path)) { return 0 }
@@ -299,7 +330,7 @@ function Get-MockEventCount([psobject]$Mock, [string]$Site, [string]$Event) {
     return @($text.Split("`n") | Where-Object { $_.Trim() } | ForEach-Object { $_ | ConvertFrom-Json } | Where-Object { "$($_.site)" -ceq $Site -and "$($_.event)" -ceq $Event }).Count
 }
 
-function Enter-UnitPlay([psobject]$Context, [psobject]$Session, [string]$Name) {
+function Enter-UnitPlay([psobject]$Context, [psobject]$Session, [string]$Name, [switch]$NoTitleWait) {
     # 単位の revision の Play ボタン。入口の最後の行まで eval を送らずに待ち、Title の stable を待つ。
     [void](Send-ScenarioEditor $Context $Session -Code 'UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single); return "empty";')
     [void](Send-ScenarioEditor $Context $Session -Code "UnityEditor.SessionState.EraseString(`"$script:recordKey`"); return `"erased`";")
@@ -307,7 +338,7 @@ function Enter-UnitPlay([psobject]$Context, [psobject]$Session, [string]$Name) {
     [void](Send-ScenarioEditor $Context $Session -Code 'UnityEditor.EditorApplication.EnterPlaymode(); return "entering";')
     $entry = Wait-LogText $Session $offset '^\[PlayEntry\] policy: .*\| record: state=(EnteredPlay|Blocked|StartupFailed)\b.*$' $script:titleTimeoutMs
     $play = [ordered]@{ name=$Name; logOffset=$offset; sentUtc=[DateTime]::UtcNow.ToString('o'); entryLine="$($entry.line)"; entryTimedOut=$entry.timedOut }
-    if ("$($entry.line)" -match '\| record: state=EnteredPlay\b') {
+    if (-not $NoTitleWait -and "$($entry.line)" -match '\| record: state=EnteredPlay\b') {
         $play.title = Wait-Probe $Context $Session 'ReadScene("Title")' { param($j) $j.stable -and $j.hasRecord } $script:titleTimeoutMs 20000
     }
     return $play
@@ -354,13 +385,26 @@ function Stop-PlayAndSettle([psobject]$Context, [psobject]$Session, [System.Coll
     $clock = [Diagnostics.Stopwatch]::StartNew()
     [void](Send-ScenarioEditor $Context $Session -Code 'UnityEditor.EditorApplication.ExitPlaymode(); return "exiting";')
     $Play.stopSentUtc = [DateTime]::UtcNow.ToString('o')
+    # 標本は停止の操作の後の Stopwatch の ms で 1 秒ごとの目標の時刻に取り、60 秒を超えた標本は取らない（最後の値が期限の内に在る）。
     $samples = [Collections.Generic.List[object]]::new()
-    foreach ($i in 1..$script:settleSeconds) {
-        Start-Sleep -Milliseconds 1000
-        $samples.Add([ordered]@{ second=$i; ms=$clock.ElapsedMilliseconds; connections=(Get-ConnectionSample $Session $Port); staging=@(Get-StagingListing $CacheRoot) })
+    for ($i = 1; $i -le $script:settleSeconds; $i++) {
+        $wait = $i * 1000 - $clock.ElapsedMilliseconds
+        if ($wait -gt 0) { Start-Sleep -Milliseconds $wait }
+        $connections = Get-ConnectionSample $Session $Port
+        $staging = @(Get-StagingListing $CacheRoot)
+        $ms = $clock.ElapsedMilliseconds
+        if ($ms -gt $script:settleSeconds * 1000) { break }
+        $samples.Add([ordered]@{ second=$i; ms=$ms; connections=$connections; staging=$staging })
     }
     $Play.settle = $samples
-    $Play.settleLast = $samples[$samples.Count - 1]
+    $Play.settleLast = if ($samples.Count -gt 0) { $samples[$samples.Count - 1] } else { $null }
+    # 収束した時刻: その標本から最後まで、接続の観測が成り立ち（error なし）0 件で、staging/ が空だった最初の標本の ms（無ければ null）。
+    $Play.settledAtMs = $null
+    for ($i = $samples.Count - 1; $i -ge 0; $i--) {
+        $sample = $samples[$i]
+        if ($null -eq $sample.connections.countedUnity -or $sample.connections.countedUnity -ne 0 -or @($sample.staging).Count -ne 0) { break }
+        $Play.settledAtMs = $sample.ms
+    }
     try { [void](Wait-ScenarioEditor $Context $Session -Code $script:readPlaying -Until { param($v) $v -ceq 'False' } -QuietMs 10000 -TimeoutMs 600000) }
     catch { $Play.exitNotConfirmed = "$_" }
 }
@@ -529,20 +573,25 @@ $r3 = {
                     @{ name='R3-request-head'; prefix='R3rh'; request=$true }
                     @{ name='R3-request-body'; prefix='R3rb'; request=$true }
                     @{ name='R3-after-failure'; prefix='R3f'; failure=$true })) {
-                $entry = [ordered]@{ name=$point.name; prefix=$point.prefix }
+                # 停止点ごとに新しい cache root（前の停止点の再 Play が入れた単位で、後の停止点の故障が当たらなくなるのを防ぐ）。
+                $cacheRoot = Set-CacheRoot $context "-$($point.prefix)"
+                $entry = [ordered]@{ name=$point.name; prefix=$point.prefix; cacheRoot=$cacheRoot; installedAtStart=@(Get-InstalledListing $cacheRoot) }
                 if ($point.Contains('failure')) { $entry.stopped = Invoke-FailurePlay $context $session $mock $point.prefix $point.name $cacheRoot }
                 else {
                     Set-Lan $context (Get-MockUrl $mock $point.prefix)
-                    $play = Enter-UnitPlay $context $session $point.name
+                    # 先読みの停止点は Title の静穏の待ちを挟まずに止まりを待つ（待つ間に無通信の期限で止まりが終わりうる）。
+                    $play = Enter-UnitPlay $context $session $point.name -NoTitleWait:(-not $point.request)
                     $before = 0
                     if ($point.request) {
                         $play.prefetchFailure = Wait-LogText $session $play.logOffset $script:prefetchFailurePattern $script:prefetchTimeoutMs
                         $before = Get-MockEventCount $mock $point.prefix 'stall-start'
                         [void](Send-TitleStart $context $session $play)
                     }
-                    # 止まる規則に当たった（模擬の server の stall-start）時点で Play を止める。
+                    # 止まる規則に当たった（模擬の server の stall-start）後、その応答がまだ止まっている時だけ Play を止めて 60 秒を観測する。
                     $play.stall = Wait-MockEvent $mock $point.prefix 'stall-start' $before $script:failureTimeoutMs
-                    Stop-PlayAndSettle $context $session $play $cacheRoot $mock.Port
+                    $play.stallActiveAtStop = Test-StallActive $mock $play.stall
+                    if ($play.stallActiveAtStop) { Stop-PlayAndSettle $context $session $play $cacheRoot $mock.Port }
+                    else { $play.precondition = 'stall-not-active: 止まりが無いか既に終わっていたので、取得の途中の停止として観測していない' }
                     Close-Play $context $session $play $cacheRoot
                     $entry.stopped = $play
                 }
