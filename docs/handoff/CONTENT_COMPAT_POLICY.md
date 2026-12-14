@@ -5,10 +5,10 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（発見 C の 1 巡目で阻害の指摘 1 件を B へ差し戻した。A3 凍結版は revision 3（DR-6 で test と patch を代表例に絞った版）。独立レビューは並行で未完了）
+- status: `C`（発見 C と独立レビューの 1 巡目の阻害の指摘（同じ偽 null の 2 行）を B が直した。次は両方の 2 巡目。A3 凍結版は revision 3（DR-6 で test と patch を代表例に絞った版））
 - branch: `claude/s4-3b-3-compat-policy`
 - implementation base commit: `51489807`（develop。A1 を始めた時点。PR #288 のマージ）
-- implementation head commit: `62430368`
+- implementation head commit: `1f607335`
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: TetsujiAoyagi、2026-12-15、revision 3。根拠: PR #292 の外部計画再レビュー（2026-12-14、revision 2 に GO）と、DR-6 の絞り込みと凍結の owner の承認（2026-12-15）
 - risk: `high`（program の行の `normal` から上げた。理由: 公開 API の引数を消す（`ContentInstallRequest`・`ContentAcquisitionRequest`・`ContentUnitAcquisitionRequest`・`ContentCompatibilityEnvelope` の Unity の版）こと、失敗時に拒む契約（fail-closed）を緩めること、`ContentCompatibilityRule` の判定の結果を変えること）
 - owner: TetsujiAoyagi
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 独立レビュー用（固定差分 `1de8d7d7..62430368`、T0・T1）はローカル固定済み（未昇格）。取得案内は独立レビューの起動指示にある（task `s4-3b-3-compat-policy`）。証拠の監査用は未生成
-- 引継ぎ票（2026-12-15、発見 C の出口。差し戻し）: 次の担当は B（§7 の発見 C の阻害の指摘 1 件の修正。B 適応で、Phase A は再開しない）。読む範囲は既定（差し戻しなので §6〜§8 も読む）。修正の後、B は T1（`ContentDirectorySessionTests` を含む起点 filter の該当 class）を流し、PR へ push して票を発見 C へ向ける。発見 C は修正差分だけを確かめる。独立レビュー（`risk: high`）は同じ差分 `1de8d7d7..62430368` で並行して続けてよく、修正差分は独立レビューの担当が修正差分だけを読む。必要な権限: B は Unity（sandbox 外の `run-tests.ps1`）。停止規則: 修正が §2.6 の Warning の位置・投げない契約を変えるなら A へ戻す。引き渡さないもの: 独立レビューに発見 C の所見（§7 と PR の発見 C のコメント）を渡さない。
+- 引継ぎ票（2026-12-15、B の出口。差し戻し 1 巡目の修正）: 次の担当は発見 C の 2 巡目と、独立レビュー（`risk: high`）の 2 巡目。どちらも修正差分 `62430368..1f607335`（と、その影響の経路）を中心に読む。読む範囲は既定（差し戻しの後なので §6〜§8 も読む。独立レビューは HANDOFF を読まず、blind の入力だけを読む）。独立レビューの入力は、修正差分と §8 の C' 用決定記録と T1 の結果の bundle（取得案内は起動指示にある）。必要な権限: なし（判定 C は Unity と T3 の検証用の checkout を作る権限が要る）。停止規則: 阻害の指摘は B へ戻す。引き渡さないもの: 独立レビューに発見 C の所見（§7 と PR の発見 C のコメント）を渡さない。
 
 ## 1. 目的と対象外（A0）
 
@@ -384,10 +384,19 @@ S4-3b-4 は develop に merge 済みで、develop は `1de8d7d7` で merge し�
 
 再レビュー（PR #292 の comment、2026-12-15、読んだ head `62430368`・HANDOFF `05ccc250`）: GO。前回の Major は解消、追加の阻害の指摘なし。T3 を動作確認として流し直さず、判定 C の最終の head で 1 回取る扱いを支持。
 
+### 差し戻し 1 巡目（発見 C の D1 と独立レビューの B-1。修正 `1f607335`）
+
+- 阻害の指摘（発見 C の D1、独立レビューの B-1。同じ 2 行）: `ContentDirectorySession` の上書きの root の版の読みが `BuildContentRoot`（`ScriptableObject`）に `?.` を使っていた。private static の `OverlayUnityVersion(Layer?)` を足し、`Root` を変数に取って `!= null` で確かめてから `OverlayBase?.UnityVersion`（`BuildContentOverlayBase` は C# の class）を読む。Warning の位置と投げない契約（§2.6）は変えていない。
+- 同じ巡で直した非阻害の指摘: `ContentCompatibilityFactKeys.EngineVersion` の doc を値を比べない規則に合わせた（発見 C の N1）。`ContentCompatibilityEnvelope` の `<remarks>` を 1 つにした（発見 C の N2）。`ContentAcquireLauncher.cs:479` の「版の読み」の古い注記を消した（独立レビューの後続の入力 1）。`PlayerCompatibilityTests.Record_RoundTrips_AndRejectsATamperedFileList` に、後の版（3）の記録を読まない assert を足した（独立レビューの後続の入力 3。拒否の実装は前から在る）。
+- T1: `OneStarMaker\.Tests\.Editor\.Build\.(ContentDirectorySessionTests|ContentOverlaySessionTests|OverlayDirectoryProviderTests|OverlayRootRecordTests|Units\.ContentUnitOverlaySessionTests|Units\.ContentUnitOverlayStartupTests)\.` で total 101・passed 101・failed 0、step `passed`・exit 0、自然終了。`SampleGame\.Tests\.Editor\.Build\.(PlayerCompatibilityTests|ContentAcquireLauncherTests)\.` で total 57・passed 57・failed 0、step `passed`・exit 0、自然終了（前の run の import の間に入れた 2 file の直しを compile に確実に含めるため、別に流した）。offline の `ContentResolutionOfflineTests` 72 passed。`contract-audit` errors 0・warnings 0。どれも修正の後の tree（`1f607335` と同じ）で取った。
+- T1 の各 run を取った head（独立レビューの後続の入力 5）: 1 回目（1771 件）と 2 回目（77 件）は `e1f54816` の前の作業ツリー（commit の整理の前。implementation head `de057598` と同じ製品の code）、3 回目（37 件。外部実装レビューの修正の後）は `62430368` と同じ tree、この巡の 2 回（101 件・57 件）は `1f607335` と同じ tree。
+
 ### 後続へ送る事（現在の問いを阻害しない）
 
 - `ContentCacheDamage.cs:86` の注記は `CompatibilityMismatch` の原因に「Unity の版」を挙げているが、Unity の版はもう原因にならない。§4 が `ContentCacheDamage` を差分に入れないと決めているので直していない。Phase D で直すか、後続へ送る。
 - `.agents/skills/osm-unity-editor/references/editor-eval-facts.md`「新しい worktree の Content の候補」の「installed の候補は manifest の `unityVersion` を照合する」は、このスライスで事実でなくなる。Phase D の harvest で直す。
+- Architecture 13 章の互換の基準の engine の版を `ContentManifestValidation` の定数とする記述（独立レビューの後続の入力 2）。Phase D の harvest で 13 章を直す時に一緒に直す。
+- 単位の上書きの base の記録（`ContentUnitBaseRecord.cs:75`）は、最初の単位の manifest の Unity の版を記録する。単位ごとに版が違いうるようになったので、この記録の版の意味が定まらない（独立レビューの後続の入力 4。照合には使わない）。後続のスライスへ送る（program の「S4-3b-3 から移送した入力」）。
 
 ### テスト（T0・T1）
 
@@ -433,7 +442,23 @@ S4-3b-4 は develop に merge 済みで、develop は `1de8d7d7` で merge し�
 
 ## 8. Phase C'
 
-（未着手）
+### 独立レビュー（1 巡目、2026-12-15）
+
+- 種別: 独立レビュー（検証の前）。入力: 独立レビュー用の blind bundle（固定差分 `1de8d7d7..62430368`、凍結した Phase A、所見を含まない Phase B の結果、T0・T1。ローカル固定、取得と package hash の照合は通った）と、`62430368` の source（`docs/handoff/` を除く）。PR・HANDOFF・他の担当の所見は読んでいない。
+- 現在の問いを阻害する指摘: B-1 `ContentDirectorySession.cs:183`・`:346` が `BuildContentRoot`（`ScriptableObject`）に `?.` を使う（常時契約「Unity の偽 null」と §2.7 の転記した制約）。I-3 を破る順序は組めなかった。→ §6 の差し戻し 1 巡目で修正。
+- 後続の入力: (1) `ContentAcquireLauncher.cs:479` の古い注記、(2) 13 章の基準の engine の版の古い記述、(3) `player-compat.json` の後の版を拒む test が無くなった、(4) `ContentUnitBaseRecord.cs:75` の版の意味、(5) T1 の run3 と各 run の head が Phase B の結果に無い、動作確認が固定の buffer の前の hash 関数で取られた。
+- 見られなかった範囲: Harness の scenario 基盤の内部、`ContentDirectoryLayers` の巻き戻しの全体、`docs-audit`、18 章と 35 章。
+- 独立性: Claude Opus 5.5 の新しい session（Phase B と同じ系列の可能性があり、共通の盲点がありうる。`独立性制約あり`）。新しい session・固定入力・所見の隔離は満たした。報告の原本は repo の外（独立レビューの担当の置き場）。
+- 証拠の監査: 未実施
+
+#### C' 用決定記録（版 1、独立レビューの 1 巡目の指摘への決定）
+
+- B-1: 採用。`1f607335` で、`Root` を `!= null` で確かめる形に直した（`OverlayUnityVersion`）。
+- 後続の入力 1: 採用。注記を消した（`1f607335`）。
+- 後続の入力 2: Phase D の harvest で 13 章と一緒に直す。
+- 後続の入力 3: 採用。後の版（3）の記録を読まない assert を足した（`1f607335`）。
+- 後続の入力 4: 後続のスライスへ送る（照合に使わない記録の意味の問題で、このスライスの問いを阻害しない）。
+- 後続の入力 5: §6 に T1 の各 run の head を書き足した。動作確認は経路の確認で、指紋の値は判定 C の T3 が最終の head で取る。
 
 ## 9. Phase D
 
