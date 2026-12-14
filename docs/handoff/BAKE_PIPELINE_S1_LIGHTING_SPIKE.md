@@ -73,4 +73,146 @@
 
 ## 4. 実行条件
 
-（run の後に記録する）
+- 問い・判定の規則・停止条件は commit `50a27859` で固定し、その後に run した。run の後に問いと規則は変えていない。
+- 調査基準 develop `190f265a`。Unity 6000.6.9f1（`8c45277fb9c5`、`D:\UnityEditor\6000.6.9f1`）を `-projectPath` と `-logFile` だけで窓ありで起動した（`-batchmode`・`-nographics` なし）。Windows 11、AMD Ryzen 7 3700X（16 thread）、NVIDIA GeForce RTX 2070 SUPER、Direct3D 11。Packages は基準の lock のまま（URP 17.6.0）。
+- 隔離: 既存の Claude 用 worktree（Library は温まった状態、git 管理外の差分なし、LFS の実体あり）を develop に揃えて使った。main checkout と人間の Editor には触れていない。Editor は 2 回起動し、どちらも自分で起動したものを `EditorApplication.Exit(0)` で終え、process と `Temp/UnityLockfile` の消滅を確かめた（終了 stall なし）。
+- 実効設定（`probe` の読み取り）: `Spring_Representative.lighting` は bakedGI on、realtimeGI off、autoGenerate off、Lightmapper ProgressiveCPU、Subtractive、解像度 0.5、最大 512、direct 32 / indirect 64 / environment 64、OpenImage denoiser、XAtlas packing。GraphicsSettings は `m_DefaultLightBaker: 0`、lightmap の stripping は既定。Editor log は設定の読込で `LightingSettings: switching bake backend from 2 to 1.` を出した（意味は調べていない）。
+- GI cache（`%USERPROFILE%\AppData\LocalLow\Unity\Caches\GiCache`）は消していない。S0 で 180 file（最新 2026-09-24）、1 回目の後 182 file、2 回目の後 182 file。**2 回とも cache が当たった状態の Bake** で、所要は 1 回目 17 秒、2 回目 13 秒（log は `LightBaker bake took 9852.80ms`）。cache の無い Bake は測っていない。
+- 再実行: 手順は §2。観測の道具は `tools/Research/BakeS1/`（`bake_s1_probe.py` の snapshot・diff・collect・scene-diff・deps・inspect-diff、`invoke-eval.ps1` と `eval/*.csx`）。
+- run 中に直した不具合（判定の規則は変えていない）: (1) `tools/unity-editor.cmd` は cmd.exe の 8191 字の上限で長い eval を送れないので、同じ wrapper の `tools/unity-editor.ps1` を pwsh から直接呼ぶ形にした。(2) `inspect` が LightingData の path を基準の `O/` に固定していたので、今の LightingData から引く形にした（B1b を取り直した）。(3) 1 回目の待機の loop が完了 marker を別の dir で待ち続けたので止めた（Bake 自体は 17 秒で完了していた）。(4) PowerShell の変数名の衝突（大小文字の区別なし）で、2 回目の起動直後の snapshot を取り損ねた。Scene を開いた後の S1e は取れている（S1 → S1e は UserSettings の layout だけが変わった）。
+- 生の証拠（snapshot 10 件、3 状態の対象 file の写し、eval の code と応答、Editor log 2 件、diff）は Artifact Storage の `evidence stage` で固定した（task `bake-s1-lighting`、231 file、base `190f265a`、head `30bc3299`、`locality: local`）。取得案内は PR のコメントに置く。別 process の fetch で manifest と全 entry の照合が通ることを確かめた。
+- 終わった後、worktree の tracked な差分と新しい dir を消し、基準の状態に戻した。残るのは git 管理外の `unity/UserSettings/`（`EditorUserSettings.asset` と Editor の layout）と Library だけである。
+
+## 5. 観測結果
+
+### 5.1 書込みの範囲（Q1）
+
+| 段 | 書かれた file（`unity/` の 4 dir の全 file の SHA-256 で比較） |
+|---|---|
+| Editor 起動（S0 → S0L） | `UserSettings/Layouts/default-6000.dwlt`（git 管理外） |
+| 7 Scene を開く（S0L → S0e） | なし。ただし `ProjectSettings/QualitySettings.asset` が開いた直後から Dirty（2 回の起動とも。file には書かれなかった） |
+| 1 回目の Bake（S0e → B1a） | **新しい dir `G/Cells/Spring_Cell_4_2/Spring_Cell_4_2/` に 20 file と dir の `.meta` を追加。基準の出力 `O/` の 20 file（LightingData・lightmap 8・ReflectionProbe と各 `.meta`）を全て削除。** `UserSettings/EditorUserSettings.asset`（git 管理外）。7 Scene は Dirty（file は未変更） |
+| 保存（B1a → B1b） | 7 Scene だけ |
+| Editor 終了（B1b → S1） | `UserSettings` の layout だけ |
+| 2 回目の Bake（S1e → B2a） | 新しい dir の LightingData と lightmap 5 枚の bytes。名前・数・`.meta` は不変。Scene は Dirty にならなかった |
+| 保存（B2a → B2b） | なし（7 Scene を保存したが bytes は同じ） |
+| Editor 終了（B2b → S2） | `UserSettings` の layout だけ |
+
+- **出力先は Bake 時の Active Scene で決まった。** 制作手順（S-4c HANDOFF B5 の 6）どおり `Spring_Cell_4_2` を Single で開いてから残りを足すと、Active Scene は `Spring_Cell_4_2` になり、出力は `<その Scene の dir>/<Scene 名>/` に作られた。基準の出力は `Spring_Lighting/Spring_Lighting/` にあるので、採用した 2026-09-24 の Bake は Active Scene を `Spring_Lighting` にして焼いたと推定する（実行はしていない）。**書かれた手順と、commit された出力の位置が食い違っている。** Active Scene は手順にも S2 の宣言にも現れない入力である。
+- Unity は、Scene が参照していた古い LightingData の組を、新しい場所へ書いた時に**削除した**。古い dir 自体と dir の `.meta` は残った。git では 20 file の削除と 21 file の未追跡として現れる。
+- SceneResource（`Spring_Cell_4_2.asset` 等）、Addressables、ProjectSettings、Packages、他の Scene への書込みは 2 回とも無かった。
+
+### 5.2 Scene の serialized field（Q2）
+
+| 比較 | 7 Scene の変化 |
+|---|---|
+| S0 → S1（1 回目） | 各 Scene で 1 欄だけ: `LightmapSettings.m_LightingDataAsset` の **guid** が `0f7e7f4f…`（旧 LightingData）→ `be4c58b9…`（新）。**fileID は同じ**（Scene ごとに `112000002`〜`112000014` の 7 値）。S2 の分類で 7 件とも「出力参照だけ」 |
+| S1 → S2（2 回目） | 7 Scene とも差分 0（Bake 後に Dirty にもならなかった） |
+
+- `sceneOutputKeys` の外の欄は変わらなかった。Renderer の `m_LightmapIndex` 等は Scene の file では変わらず、Bake の割当は LightingData の側に入る。今回の観測では `m_LightingDataAsset` 以外の key は使われていない（一覧が過剰かは判定できない）。
+- 1 回目の Scene の変化は、出力の場所が変わって LightingData が作り直されたことによる。同じ場所に焼き直した 2 回目では Scene は変わらなかった。
+
+### 5.3 生成物の再現性（Q3）
+
+`O1 = G/Cells/Spring_Cell_4_2/Spring_Cell_4_2/`。S0 は基準の出力（6000.6.0f1 で焼いた）。
+
+| file | S0 → S1 | S1 → S2 | S0 → S2 |
+|---|---|---|---|
+| LightingData.asset（24,753 bytes） | ≠（大きさ同じ） | ≠（大きさ同じ） | ≠ |
+| Lightmap-{0..3}_comp_light.exr | ≠（数 bytes〜250 bytes の大きさの差） | ≠ | ≠ |
+| Lightmap-0_comp_dir.png | ≠ | ≠ | **=** |
+| Lightmap-{1,2,3}_comp_dir.png、ReflectionProbe-0.exr | = | = | = |
+| 10 個の `.meta` | guid の行だけ ≠（他の行は同じ） | **=** | guid の行だけ ≠ |
+
+- **同じ環境・同じ入力・GI cache が当たった状態でも、LightingData と color の lightmap の bytes は毎回変わった。** 2 回目の `Lightmap-0_comp_dir.png` は基準（旧版の Unity）と bytes が一致し、1 回目とは違う。したがって S0 と S1 の差を Unity の版の効果とは読めない（§1 のとおり）。生成物の hash の一致で「同じ Bake か」「焼き直しが要るか」は答えられない。
+- 同じ場所への 2 回目では、名前・数・GUID・LightingData の sub-object（main 1、Scene ごとの `LightingDataAsset` 7、`LightProbes` 1 の計 9、localId 不変）・lightmap の割当は全て不変。
+- 場所が変わった 1 回目では、GUID は全て新しくなり、sub-object の localId は同じだった。
+
+### 5.4 保存 hook（Q4）
+
+- `SceneVolumeSaveHook` は 7 Scene の保存のたびに走るが、2 回とも何も書かなかった（Bake は体積を変えない）。repo の Editor code で `sceneSaved` 等の保存 hook はこれ 1 つだった。
+- code を読んだ範囲の事実（実行はしていない）: 体積が変わった時だけ SceneResource を書き、`AssetDatabase.SaveAssets()` を呼ぶ。これは project 全体の Dirty な asset を保存する。今回は起動直後から `QualitySettings` が Dirty だったので、体積の変わる保存（照明の作業で Renderer や Scene の配置を動かした後）では宣言の外の書込みが起こりうる。
+
+### 5.5 参照関係（Q5）
+
+- 開き直した後（S1e）、7 Scene は全て新しい LightingData の自分の sub-object（`LightingData-0`〜`6`）を指し、各 sub-object の `m_Scene` は対応する Scene を指した（Scene ↔ LightingData の相互参照）。`GetDependencies(LightingData, false)` は lightmap 8 枚・ReflectionProbe・7 Scene を返した。LightingData の main object は `SerializedObject` で中身を読めない（型 `Object`）。
+- lightmap は Scene ごとに分かれた: `Lightmap-0` = `Spring_Cell_4_2`、`1` = `Spring_Environment_4_2`、`2` = `Spring_Environment_5_2`、`3` = `Spring_Cell_5_2`。Lighting 3 Scene は lightmap を持たない（Light だけ）。ReflectionProbe-0.exr は Scene に ReflectionProbe component が無く、環境の反射と推定する。Light probe は 0 個。
+- ContributeGI の Renderer 17 件の `lightmapIndex` は全状態で lightmap の数（4）の範囲にあり、null の lightmap は無かった。`LightmapSettings.lightmaps` の全体の並びは Scene を読んだ順で変わる（Bake 直後と開き直した後で 2 と 3 が入れ替わる）が、各 Renderer が指す file 名と `scaleOffset` は S0e（旧版で焼いた基準）・B1b・S1e・B2b の全てで同じだった。**atlas の詰め方は 3 回の Bake で同じだった。**
+- 交換の材料: 同じ場所に焼き直した 1 回目と 2 回目の組は、file 名・GUID・fileID・割当が同じなので、**出力 dir を丸ごと**入れ替えても Scene からの参照は全て解決する。一方 LightingData は 7 Scene 分を 1 file に持ち、中身の差（bytes の差の意味）は読めない。1 Scene 分だけ、あるいは LightingData と lightmap を別の Bake から組み合わせる交換は、file の単位で分けられず、安全とも言えない。§3 の例外の試行（`O/` の巻き戻し）は、材料が 2 回の観測で決まったので行っていない。
+
+### 5.6 S2 の静的閉包（REF）と `GetDependencies`（Q6）
+
+| 項目 | REF（S2、基準） | `GetDependencies(7 Scene, recursive)` |
+|---|---|---|
+| 件数 | repo 内 10 資産 + repo 外 guid 6 | 24 資産（所要 0.44 秒、2 回目以降 5 ms） |
+| repo 内の入力 | 7 Scene、設定、材質 | 同じ（見逃し 0、REF にだけある物 0） |
+| 生成物 | LightingData だけ（binary の中は辿れない） | LightingData、lightmap 8、ReflectionProbe（LightingData の中の参照まで辿る） |
+| repo 外 | guid だけ（6） | package の 5 件を path で: URP の `Lit.shader`・`UniversalAdditionalLightData.cs`・`AssetVersion.cs`、Core RP の `Volume.cs` と icon。built-in の 2 guid（`0000…e000…`、`0000…f000…`）は出ない |
+
+- S2 で同定できなかった repo 外の 4 guid は、URP と Core RP の script と shader だった。
+- **依存 API は入力と生成物を区別しない。** LightingData → Scene の逆参照もあるので閉包は循環する。区別には出力の役割の宣言（どの dir が出力か）が要る。出力の場所が Active Scene で動くので、宣言は固定の path でなく「LightingData の置き場」を指す必要がある。
+- 依然として見えない計算依存: Unity の版、GraphicsSettings・QualitySettings（`m_DefaultLightBaker` 等）、built-in の mesh と Lightmap Parameters、Active Scene と開いている Scene の集合、GI cache、GPU・driver・CPU。どれも `GetDependencies` には出ない。
+
+## 6. 判定と責務（Q7）
+
+### 6.1 §3 の規則に当てた答え
+
+| 問い | 該当した規則 | 答え |
+|---|---|---|
+| Q1 | 外に書込みがある | 出力の宣言を `O/` の固定 path にすると、Active Scene が違うだけで宣言の外へ書き、宣言の中を消す。**書込み範囲は「7 Scene + Active Scene が決める出力 dir 1 個（+ dir の `.meta`）」で、段は Bake。** 保存 hook と Editor の終了は宣言の外（git 管理）へ書かなかった。git 管理外の `UserSettings` は毎回書かれる |
+| Q2 | 1 回目の変化が全て `sceneOutputKeys`、2 回目の差分 0 | S2 の分類は今回の範囲で妥当。同じ場所への再 Bake では Scene は変わらない。Scene を省いた配布の可否は Q5 のとおり別の問い |
+| Q3 | bytes が違う、GUID・fileID・名前・数は同じ場所なら不変 | 生成物の hash は同一性・鮮度の判定に使えない。構造（名前・GUID・fileID・割当・atlas）は同じ場所なら再現した |
+| Q4 | 保存の段で宣言の外に書かない | 今回は副作用なし。体積が変わる保存の `SaveAssets` は未確認（§7.1） |
+| Q5 | 参照は整合、構造は 1 回目と 2 回目で同じ | 出力 dir を組で交換する材料はある。1 Scene 分・file 単位の混在は、LightingData が 1 file に 7 Scene 分を持つので分けられない |
+| Q6 | GetDependencies が生成物を返す、REF の見逃しの実例は無い | REF の repo 内の入力は全部一致した。API は生成物と package を足すが、入力と出力を区別せず、環境の計算依存は出ない |
+
+### 6.2 委譲できる責務
+
+| 責務 | 委譲先 | 根拠 |
+|---|---|---|
+| 生成物の配置・命名・GUID の維持・古い組の削除 | Unity（同じ Active Scene で焼く限り） | §5.1、§5.3 |
+| Scene ↔ LightingData の相互参照、Renderer → lightmap の割当 | Unity（LightingData の中） | §5.5 |
+| 入力と出力の版の比較、出力の欠落・移動・削除の検出 | Git（S2）。今回の Active Scene の違いも、20 file の削除と未追跡の追加として `git status` にそのまま出た | §5.1 |
+| 入力の閉包の列挙（repo 内と package） | `AssetDatabase.GetDependencies`（安い）と S2 の REF（Unity なし） | §5.6 |
+| Scene の変化の分類 | S2 の `sceneOutputKeys`（今回は `m_LightingDataAsset` だけが動いた） | §5.2 |
+| 保存の副作用 | 既存 OSM の hook は、体積が変わらない限り書かない | §5.4 |
+
+### 6.3 Bake Pipeline（または Game の手順）に残る責務
+
+1. **出力の置き場を決める入力（Active Scene）を固定し、確かめること。** 書かれた手順では再現しない。最小の形は「Bake の前に Active Scene を宣言どおりにする」か「Bake の後に、出力が宣言した dir にあり、git 上で宣言の外の削除・追加が無いことを見る」の 1 行の検査で、共通基盤は要らない。
+2. **鮮度を入力の版で判定すること。** 出力の bytes が毎回変わるので、出力の hash を記録・比較する仕組みは役に立たない。S2 の「採用 commit と入力の pathspec」で足り、独自の digest 台帳は要らない。
+3. **依存の結果に役割を付けること。** `GetDependencies` を使うなら、出力 dir の宣言で生成物を除く。
+4. **出力の組を単位に扱うこと。** 交換・配布・巻き戻しは出力 dir 全体と 7 Scene の参照の組で行う。1 Scene 分を他の Bake と混ぜる機構は作らない（禁止で足りる）。
+5. **見えない環境の方針。** Unity の版、ProjectSettings、GI cache、GPU は、Git の差か宣言でしか扱えない（S2 §6.3 と同じ）。
+
+### 6.4 A0 の設計仮説
+
+| A0 の事項 | 判断 | 根拠 |
+|---|---|---|
+| Scene は入力兼出力（A0 §8 の「入力にも出力にもなる Scene」） | **維持、ただし縮小。** 出力として動くのは `m_LightingDataAsset` の guid 1 欄だけで、それも出力の組が作り直された時だけ。A0 §8 の前後比較の仕組みは、S2 の key の分類で代えられる | §5.2 |
+| 出力 folder 1 個の独立 file（第三レビューの S1 の表の 1 行目） | **条件付きで維持。** Active Scene を固定した時に限る。固定しないと宣言の外へ書き、宣言の中を消す（第三レビューの表の 4 行目「宣言の外に書込み」にも該当） | §5.1 |
+| 出力の digest・hash の対応表で同一性や鮮度を扱う（A0 §8〜§9 の記録） | **撤回。** 同じ入力でも bytes が変わる。同一性は構造（GUID・fileID・割当）、鮮度は入力の版で扱う | §5.3 |
+| A0 §10.1「1 root を置換し残り 6 root を base」の照合案 | **縮小（照合ではなく禁止）。** LightingData が 1 file に 7 Scene 分を持ち、1 root 分を file 単位で分けられない。組の丸ごとの交換は、同じ場所への再 Bake なら参照を壊さない材料がある | §5.5 |
+| `GetDependencies` を入力の台帳にする | **縮小。** repo 内の入力の列挙には使えるが、生成物と package を混ぜ、環境の依存を返さない。役割の宣言と併用する観測に留める | §5.6 |
+| 保存 hook の書込みの波及（A0 §11.1） | **維持（未確認の範囲を縮小）。** Bake と保存だけなら波及なし。体積の変わる保存の `SaveAssets` は残る | §5.4 |
+| 案 C（工程と成果物の管理の共通化） | 本 spike は採否を決めない。今回の残る責務（§6.3）は 1 行の検査と手順の固定で、共通基盤の需要の証拠にはならなかった | §6.3 |
+
+## 7. 未確認事項と未決事項
+
+### 7.1 未確認事項
+
+| 事項 | 重要性 | 理由 |
+|---|---|---|
+| Active Scene を `Spring_Lighting` にした Bake が `O/` に書き、guid を保つか | **高** | §5.1 の推定の確認。commit された出力を再現する正しい手順の確定に要る。1 回の Bake で確かめられる |
+| 体積が変わる保存で `SaveAssets` が宣言の外（QualitySettings 等）を書くか | 中 | 照明の作業で配置を動かすと起こりうる。今回の 2 回では体積が動かなかった |
+| GI cache の無い Bake の bytes と所要 | 中 | 2 回とも cache が当たった。cache の有無で構造（atlas、割当）が変わるかは見ていない |
+| LightingData の bytes の差の中身 | 中 | 組の交換の安全性の判断に要る。中身は `SerializedObject` で読めなかった |
+| 組を丸ごと交換した後の Play・Player のロード | 中 | 参照の解決は Editor でだけ見た。Content Build と Overlay の経路は対象外 |
+| 別の GPU・machine・Unity の版での構造の再現 | 中 | atlas は旧版の Bake と同じだったが、1 台の観測 |
+| VFX・Events の Scene を開いたまま焼いた時 | 低 | 開いている Scene の集合が入力になるかの確認。S2 レビューの指示どおり追加しなかった |
+| `EditorUserSettings.asset` が Bake で何を書いたか | 低 | git 管理外。中身を見ていない |
+| 実 `transport.json` と S2 の `match-manifest` | 低 | 手元の有無を探していない。本 spike の問いには要らない |
+
+### 7.2 未決事項
+
+なし。§7.1 の 1 行目（Active Scene を `Spring_Lighting` にした Bake）は、Bake Pipeline の次の A0 改稿か A1 の計画で扱う。
