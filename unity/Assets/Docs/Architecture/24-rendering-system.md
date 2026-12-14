@@ -289,6 +289,7 @@ S-4c は、季節という Game 層の都合を Framework の policy に持ち�
 - `IRenderEnvironmentSink` は policy と Unity I/O の境界であり、Unity 側の実装だけが `Light` と `RenderSettings` を変更する。lease 解放時は capture した baseline を復元する。
 - SampleGame の `SeasonLightingScene` は季節 preset を解決してから lease を取得し、Unload 時に解放する。季節名は Framework の公開面へ出さない。
 - Spring の `(4,2)` / `(5,2)` は Season Lighting、Cell、Environment、Cell Lighting を同時 bake する代表入力として扱う。Cell Lighting は局所光のみを持ち、global sun / sky / fog を所有しない。
+- 代表 bake は 7 Scene を開いた後に Season Lighting の Scene（`Spring_Lighting`）を Active にして焼く。出力（LightingData と lightmap）は `Spring_Lighting/Spring_Lighting/` にある。6000.6.9f1 で観測した 3 回の Bake（Active Scene 2 通り）では、出力は Bake 時の Active Scene の `<dir>/<Scene 名>/` にあった。Active を `Spring_Cell_4_2` にした 1 回では別の dir に作り直し、Scene が参照していた旧出力の 20 file を削除した（dir は残った）（PR #295）。
 
 S-4c の完了判断では、代表 bake の構造・実行時 lease 維持・EditMode 回帰を確認した。隣接 Cell 境界の seam については人間の「明白な明暗差なし」という観察記録はあるが、C' bundle 内の独立証拠としては不十分だった。追加の Scene 目視を行っても実装上の新しい問いに答えず、残存リスクを有意に減らさないと人間が判断したため、未確認の証拠不足を明記したまま受け入れた。この判断は seam が無いことの新たな証明ではなく、追加確認の費用対効果に関する完了判断である。
 
