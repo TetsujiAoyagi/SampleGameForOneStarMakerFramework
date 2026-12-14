@@ -202,7 +202,7 @@
 
 | 事項 | 重要性 | 理由 |
 |---|---|---|
-| Active Scene を `Spring_Lighting` にした Bake が `O/` に書き、guid を保つか | **高** | §5.1 の推定の確認。commit された出力を再現する正しい手順の確定に要る。1 回の Bake で確かめられる |
+| Active Scene を `Spring_Lighting` にした Bake が `O/` に書き、guid を保つか | 済（§7） | 1 回の Bake で確かめた。`O/` に書き、GUID と Scene の参照を保った |
 | 体積が変わる保存で `SaveAssets` が宣言の外（QualitySettings 等）を書くか | 中 | 照明の作業で配置を動かすと起こりうる。今回の 2 回では体積が動かなかった |
 | GI cache の無い Bake の bytes と所要 | 中 | 2 回とも cache が当たった。cache の有無で構造（atlas、割当）が変わるかは見ていない |
 | LightingData の bytes の差の中身 | 中 | 組の交換の安全性の判断に要る。中身は `SerializedObject` で読めなかった |
