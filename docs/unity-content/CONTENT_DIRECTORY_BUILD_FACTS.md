@@ -559,6 +559,17 @@ content の disk cache の transaction（`control/transaction.lock` を共有な
 
 測っていないもの（結果を変えうる）: 目的 build の hash・install・登録・初回 Scene の段ごと、単位の acquire の中の照会・転送・install の内訳、単位の local cold、繰り返し（先読みの所要は 2 回だけ）、cache の warm と cold の比較、有線どうし・2 台を超える構成、実の Wifi の切断と復帰（[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「まだ保証しないこと」の観測。上の S4-3b-4 の項は 1 台の模擬の server の切断）、Player、単位の base に重ねる上書き。
 
+## Player の入力の指紋と改行（この PC、6000.6.9f1）
+
+SampleGame の Player の入力の指紋（[35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「Player の入力の指紋」）が、同じ commit の 2 つの checkout で改行の違いにより食い違うかを測った（2026-12-15、S4-3b-3。同じ commit `7813303e` を、`core.autocrlf=true` の取り出しのまま（X）と、指紋に入る 3 file だけ `core.autocrlf=false` で取り出し直した（LF。Y）checkout に置き、それぞれで batch の probe `PlayerInputFingerprintProbe.Write` を流した）。
+
+- 指紋に入る file は 40 file で、X と Y で同じ path の集合だった。改行の設定で bytes が変わるのは 3 file だけだった: `Packages/manifest.json`、`Packages/packages-lock.json`、`ProjectSettings/ProjectVersion.txt`。この 3 file の生の SHA-256 は X（CRLF）と Y（LF）で違った。
+- 全体に NUL が無ければ CRLF の組を LF にしてから hash する規則では、3 file とも正規化した SHA-256 が X と Y で一致し、指紋の digest も同じだった。違う file の一覧は空だった。生の hash が違うのはこの 3 file だけで、他の 37 file は X と Y で同じ bytes だった。
+- batch の import（probe を流した 1 回）は、指紋に入る file を書き換えなかった（X・Y とも run の前後の `git status --porcelain` が空）。
+- 範囲を広げた確認（commit `51489807` を `core.autocrlf=false` と `true` の 2 つの checkout にし、`unity/ProjectSettings`・`unity/Packages`・`unity/Assets` の tracked 7537 file を比べた）: bytes が違ったのは 171 file。指紋の集合に入りうる file（`ProjectSettings/`、`Packages/manifest.json`・`packages-lock.json`、`Resources`、`StreamingAssets`）で違ったのは上の 3 file と、Editor の設定で指紋から除く `ProjectSettings/SceneTemplateSettings.json` の 4 つだけだった。`ProjectSettings/*.asset` と `.meta` は `.gitattributes` の `unity-yaml`（`eol=lf`）で両方とも LF で、違うのは `.json` と `.txt` だった。「NUL を含まない file だけ CRLF を LF にしてから SHA-256」の規則を 7537 file 全てに当てると、2 つの checkout の hash は全て一致した。render pipeline の閉包は Unity が要るので別に集めていないが、`unity/Assets` の全 tracked file を比べたので、閉包に入る file もこの 171 の中にしか無い。
+- 測っていないこと: 改行以外の差（BOM、Unity が書く file の中身）、CI の実の checkout、NUL を含まない binary の file が指紋の対象に入った場合（改行の変換で壊れうるが、今の 40 file には無かった）。単独の CR・LF の混在は規則が変えないので、Git の変換が別の形に直す file があれば食い違いうる。
+- 自 repo の `.gitattributes` で固定する形は採らなかった。OSM は framework で、利用者の repo の `.gitattributes` を当てにできないため、正規化は指紋の側に置いた。
+
 ## 確かめていないこと
 
 - 増分 build cache の仕組みの全体（出力の file ごとの build instruction のハッシュで再利用を決め、Scene の鍵は Scene の file のバイトであることまでは、上の「製品の build 経路で作った上書きと、prefab を編集した後の差分 build」で trace から読み、Scene の `.meta` のバイトも鍵に入ることを「印の形と検知の鍵」で観察した。他の asset の種類の鍵、cache の置き場と寿命は確かめていない）。

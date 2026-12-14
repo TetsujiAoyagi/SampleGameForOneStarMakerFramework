@@ -856,7 +856,7 @@ Editor の snapshot の Play では、台帳は外で読んだ Scene（Play 前�
 `Provider` は base の層の供給元で、上書きの層の供給元は `OverlayProvider` にある（起動の log と既存の利用者が読む意味を変えない）。単位の session の route は base の層の供給元を持たず（`Provider` を読むと例外）、`UnitsProvider` を持ち、上書きを重ねた単位の session では `OverlayProvider` も持つ（上の「単位の base に重ねる上書き」の route）。
 
 - **対象は検証済みの登録だけ。** session が `VerifiedInstalledRevision`（contentSet・revision・target・manifest の SHA-256 と、検証で読んだ manifest の Unity の版・root schema の版）か、単位の組の `VerifiedUnits`（下の「単位に分けた revision の供給元」）を持つ時だけ組み立てる。持たない登録（`directoryPath` の明示、Player に同梱した directory など、installed cache の外の path）には「作らない」と理由を返す。検証済みの登録で組み立てが失敗した時（その session を登録していない `AssetManagement`、受付を止めた session）は例外を投げる。結果はこの 3 通りだけである。
-- **候補の値の出所。** identity は登録の検証済みの 4 欄、受け入れ根拠は `VerifiedDigest`、経路は `ContentDirectory`。互換の事実（`osm.compat.engineVersion` / `osm.compat.rootSchemaVersion`）は検証で読んだ manifest の値から作る。基準は contentSet と target が登録の検証済みの値、engine と root schema が `ContentManifestValidation` の定数（この runtime が受け付ける値）で、revision は固定しない。事実と基準を同じ定数から作ると判定が常に通るので、出所を分けている。
+- **候補の値の出所。** identity は登録の検証済みの 4 欄、受け入れ根拠は `VerifiedDigest`、経路は `ContentDirectory`。互換の事実（`osm.compat.engineVersion` / `osm.compat.rootSchemaVersion`）は検証で読んだ manifest の値から作る。基準は contentSet と target が登録の検証済みの値、root schema が `ContentManifestValidation` の定数（この runtime が受け付ける値）で、revision は固定しない。基準に engine（Unity）の版は無い（下の「候補の互換判定」）。事実と基準を同じ定数から作ると判定が常に通るので、出所を分けている。
 - **上書きを重ねた登録の候補。** 各供給元は、session の層の解決（load の入口と共有する、上の「logical key の解決」と「id による影」）が自分の層を選んだ時だけ候補を返す。
   base の供給元は、上書きの層が選ばれた要求に `NotFound`（影なら理由にそう書く）を返す。上書きの候補は由来 `ContentOverlay`・受け入れ根拠 `RecordedBaseMatch`・経路 `ContentDirectory`、
   identity は上書き自身の contentSet・build identity・target と空の digest（上書きは install も publish もされない）、互換の事実は上書きの root の記録から作る
@@ -865,7 +865,7 @@ Editor の snapshot の Play では、台帳は外で読んだ Scene（Play 前�
 - **単位に分けた revision の供給元（S4-4b-2）。** `RegisteredUnitsProvider` は、供給を付けた単位の session にも付けない単位の session にも作る（由来 `ContentDirectory`、受け入れ根拠 `VerifiedDigest`、経路 `ContentDirectory`）。
   - **候補:** 索引の `FindUnitOf` が答える key には、その単位が登録済みでもまだでも候補を返す。`FindAsync` は取得しない（副作用を持たない）。表現は単位の中の今の規則（要求の表現が無ければ `Full`）で、
     未登録の単位は索引の root の一覧で決める（登録の後の root の entry の集合が索引と等しいことは追加の検査が確かめる）。identity は (contentSet、単位の identity、target、索引の単位の manifest の digest)、
-    互換の事実は索引の Unity の版と root schema と `osm.compat.unitRevisionIndexSha256`（session の索引の digest）である。基準は contentSet と target が索引の値、engine と root schema が Distribution の定数で、
+    互換の事実は索引の Unity の版と root schema と `osm.compat.unitRevisionIndexSha256`（session の索引の digest）である。基準は contentSet と target が索引の値、root schema が Distribution の定数で、
     revision は固定しない（単位ごとに identity が違う。1 つの session の候補は全て 1 つの索引の digest の単位なので、要求をまたぐ revision の一貫は構成で保たれる）。要求の expected identity は、
     単位の identity と単位の manifest の digest で書く（revision の値で書くと今の規則のとおり不一致）。
   - **準備:** 供給元は internal の `IContentCandidatePreparation`（`PrepareAsync(candidate, assetManagement, token)`）を実装し、供給の `EnsureRegisteredAsync` を呼ぶ。loader は解決の `await` の後、経路の確認の後に、
@@ -972,26 +972,36 @@ loader が成功として返す record の候補の identity は、その handle
 - directory の層の経路の実 Editor での確認は Reload Domain 無効の Play だけである。snapshot の Play は Reload Domain の無効と有効の両方で確かめた。Player の実機は確かめていない。session と gate の層の化を通る 1 層の経路の Player の実機の非退行は S4-1 が確かめる。
 - 単位の追加（要求の時点の取得と追加）は Domain Reload 無効の Play だけで確かめた。thread pool で走る取得の途中の domain reload（Domain Reload 有効の Play、Play の中の script の compile）と、足した層を含む解除が reload の窓で crash するかは確かめていない（Play に入った直後の reload の crash は上の項）。
 
+#### Unity の版の違い（S4-3b-3）
+
+OSM は Unity の版の違いで content を拒まない。manifest・索引・上書きの root が書く build した Unity の版（`unityVersion`）は記録で、取得・install・検証・登録・候補の判定のどれにも「この Unity だけ」という照合は無い（`SupportedUnityVersion` と `EngineVersionMismatch` を返す経路は無い。`EngineVersionMismatch = 9` は値を残すだけである）。残る照合は形式と root schema の版である。
+
+- **形式:** manifest と索引の `unityVersion` が空・空白だけなら不正（manifest は `InvalidManifest`、索引は `InvalidIndex`）。版の文字列の中身（`6000.6.9f1` の形か）は見ない。
+- **登録の時の Warning:** build した Unity の版が実行中の `Application.unityVersion` と ordinal で違う時、登録の口が `[ContentCompat] Unity version differs: <what> was built with <build>, running <runtime>. OSM does not restrict Unity versions; if loading fails, rebuild the content with this Unity.` を `Debug.LogWarning` で 1 行出す。出す時点は native の登録の前で、登録が native で失敗する場合も Warning が先に残る。base は検証し直した値、単位の組は索引の版、上書きは root の版を使う。単位を後から足す（`AppendUnits`）時は出さない。Warning の処理は例外を投げず、登録の結果を変えない。
+- **保証しないこと:** 版が違う content が Unity で読めるかは Unity に委ねる。Warning は、読めない・黙って違って読まれる可能性を人に知らせるだけで、読めることの保証でも、拒む判定でもない。上書きの root の Warning を確かめる test は無い。
+- **別の版で build した content の cache:** cache の検証は版の違いを理由に壊れと見ない。別の Unity の版の manifest の entry も、他の entry と同じ検証を通って `Valid` になる（`ContentCacheSweepTests.ForeignReceipt_KeepsTheEntryUntilClear`）。
+- **記録の版の意味:** 単位の上書きの base の記録（`ContentUnitBaseRecord`）は最初の単位の manifest の Unity の版を書くが、単位ごとに版が違いうるので、この記録の版の意味は定まっていない（照合には使わない。後続）。
+
 #### 候補の互換判定（`ContentCompatibilityRule`）
 
 `IContentCompatibilityRule` の製品実装である。host の宣言（宣言名・Scene 名等）を知らず、Play 前に固定した互換の基準 `ContentCompatibilityEnvelope` と、要求の expected identity だけで判定する。汎用の既定値は持たず、基準の値の出所は policy を組む側が決める（登録した directory の基準は上の「登録した directory の供給元」）。
 
 | 基準の欄 | 扱い |
 |---|---|
-| content set、target、engine の version | 必須。候補と ordinal で完全一致させる。正規化も大文字小文字の同一視もしない |
+| content set、target | 必須。候補と ordinal で完全一致させる。正規化も大文字小文字の同一視もしない |
 | root schema の version | 必須（1〜999,999,999）。候補の事実は ASCII の `1`〜`9` で始まる 9 桁以内の 10 進表記だけを受け付ける |
 | revision | 任意。null は「固定しない」で、互換な候補ならどの revision でも採る |
 
-候補は engine と root schema の version を、`ContentCandidate.Facts` の予約 key `osm.compat.engineVersion` / `osm.compat.rootSchemaVersion`（`ContentCompatibilityFactKeys`）で申告する。`osm.compat.` の下の未知の key は判定に使わない。host 固有の事実は別の key に書く。
+基準に Unity（engine）の版は無い。OSM は Unity の版の違いで候補を拒まない（S4-3b-3。版の違いは登録の時の Warning で知らせる。下の「Unity の版の違い」）。候補は engine と root schema の version を、`ContentCandidate.Facts` の予約 key `osm.compat.engineVersion` / `osm.compat.rootSchemaVersion`（`ContentCompatibilityFactKeys`）で申告する。`osm.compat.` の下の未知の key は判定に使わない。host 固有の事実は別の key に書く。
 
 判定は次の順で、最初に当たった 1 つを `ContentCompatibilityMismatch` の値として返す（`Unset = 0` は「判定していない」で、`default` が互換と読めないようにしている）。
 
 1. 由来と受け入れ根拠の組が `ContentDirectory` + `VerifiedDigest`、`EditorSnapshot` + `OpenSceneSnapshot`、`ContentOverlay` + `RecordedBaseMatch` のどれでもなければ `UnsupportedSource`。この表は `ContentResolver` の private な固定表の複製なので、由来を足すときは両方を直す（offline テストが一致を確かめる）。
 2. 要求に expected identity があれば、由来に関係なく 4 欄すべてを比べる（`ExpectedIdentityMismatch`）。
 3. `EditorSnapshot` はここで採る。受け入れ理由が digest ではないので、identity・engine・schema を要求せず、利用者が開いている Scene を host の述語で崩さないよう述語も当てない。
-4. `ContentDirectory` は identity の完全さ、content set、revision（固定した時だけ）、target、engine、schema を比べる。事実が欠けた・空白だけの候補は `…Missing`、schema の表記が壊れた候補は `SchemaVersionMalformed` で採らない。比べられない事実を一致として扱わない。
+4. `ContentDirectory` は identity の完全さ、content set、revision（固定した時だけ）、target、engine の事実の有無、schema を比べる。engine の版の値は比べない（記録するだけ）。事実が欠けた・空白だけの候補は `…Missing`、schema の表記が壊れた候補は `SchemaVersionMalformed` で採らない。比べられない事実を一致として扱わない。
    `ContentOverlay` は identity の完全さを要求せず（digest が空なのが正常）、重なる base の記録の事実 4 つ（`osm.compat.overlayBaseContentSet` / `…Revision` / `…Target` / `…ManifestSha256`）の有無（`OverlayBaseFactMissing`。欠けた key を理由に書く）、
-   記録の base の content set（`ContentSetMismatch`）、revision（固定した時だけ。`RevisionMismatch`）、記録の base の target と候補の target（`TargetMismatch`）、engine、schema の順に比べる。
+   記録の base の content set（`ContentSetMismatch`）、revision（固定した時だけ。`RevisionMismatch`）、記録の base の target と候補の target（`TargetMismatch`）、engine の事実の有無、schema の順に比べる。
 5. host が登録した述語（directory と上書きの候補に当てる）（`IContentCompatibilityRule` の実装）を登録順に評価し、全てが採ると答えた時だけ採る（AND）。最初に false を返した述語で止め（`HostPredicateRejected`）、述語が true を返しても汎用の不採用は覆らない。述語の例外は捕まえず包み直さない。resolver が、取消済みの token の `OperationCanceledException` は取消として投げ直し、それ以外は `Fault` を記録して探索を止める。
 
 - **不採用の残り方:** 規則の不採用は例外にせず、probe に `RuleRejected` と理由 `compat:<種別>:` を残して次の供給元へ進む。採用時の理由は `compat:Compatible:<由来>` の固定文字列で、述語の理由を連結しない。

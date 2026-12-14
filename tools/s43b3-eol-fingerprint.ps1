@@ -2,7 +2,7 @@
 .SYNOPSIS
     S4-3b-3（改行の違いで Player の入力の指紋を食い違わせない）の T3 の case の列を実行する。
 .DESCRIPTION
-    判定 C の実行担当が 1 回だけ呼ぶ driver（docs/handoff/CONTENT_COMPAT_POLICY.md §5.3）。実機の検証の基盤（tools/Harness/Scenario.psm1）の上の
+    判定 C の実行担当が 1 回だけ呼ぶ driver（S4-3b-3 の T3。結果は docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md「Player の入力の指紋と改行」）。実機の検証の基盤（tools/Harness/Scenario.psm1）の上の
     scenario `s43b3` で、同じ head の検証用の checkout X・Y を使う。
       eol-x  : X（core.autocrlf=true の取り出しのまま）で batch の probe を流す。
       eol-y  : Y で、指紋に入り改行の設定で bytes が変わる 3 file を消してから core.autocrlf=false で取り出し直し（LF）、同じ probe を流す。
