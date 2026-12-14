@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`（[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) の SS-1）
-- status: `A`（revision 3。**A2 済み、A3 統合済み、外部計画レビューと owner の凍結待ち。A3 未凍結**）
+- status: `A`（revision 4。**A2 済み、A3 統合済み、外部計画レビュー（1 巡目）の指摘を反映済み。外部計画レビューの確認と owner の凍結待ち。A3 未凍結**）
 - branch: `claude/gallant-hamilton-i6jnhz`（PR の base は `develop`）
 - 調査の base: `190f265a`（`develop` の head、2026-12-14。PR #289・#290 のマージ後）。code の事実はこの base で読んだ。行番号もこの base の物である
 - implementation base commit: 未固定（A3 で固定する）
@@ -19,7 +19,7 @@
 - Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: 外部計画レビュー（PR #293）と、owner による A3 の凍結
-  - 次の作業: §2 の未決事項（目的の文言への 8 点）に owner が答え、外部計画レビューの指摘を A3 で分類してから凍結する。凍結の時に implementation base commit を固定する
+  - 次の作業: 外部計画レビューの 1 巡目（§5.1 の E1〜E7）の反映を確かめてもらう。§2 の未決事項（目的の文言への 8 点）に owner が答える。凍結の時に implementation base commit を固定する
   - 引き継ぐ commit: この文書を含む PR の最終 commit（tree の外で渡す）
   - 必要な権限: なし（文書だけ）。A2 以降も Unity の実行は要らない
   - 停止規則: 外部計画レビューと owner の判断の前に A3 の凍結をしない。Phase B に着手しない。製品の code に触れない
@@ -106,7 +106,7 @@ InGameScene [OnDemand の root]
 | P2 | 戻りと個体が結ばれていない | 「どの個体が Ready になったか」を Game が名前と参照比較で作る | 同上、`MajorEventDriver.cs:346-347` |
 | P3 | Unload の戻りが終わりを意味しない | ロード中の相手だと即時に戻る。終わりは event で待ち直す | `Unloading.cs:96-108`、`SessionSeasonController.cs:396-409` |
 | P4 | 先発の取消が他の要求を巻き込む | 1 人の取消で、合流者と共有の祖先の生成が止まる。逆に、後から合流した呼び手は自分の取消が効かない | `Loading.cs:83-100`・`:542-552` |
-| P5 | `OnStabled` の例外で個体が残る | 要求は失敗したのに個体は Stable のまま。Game は「失敗した Add は回収済み」と書いている（`SessionSeasonController.cs:258`）が、そうではない | `FailedLoadCleanup.cs`、上の test 2 件 |
+| P5 | `OnStabled` の例外で個体が残る | 要求は失敗したのに個体は Stable のまま。Game は「失敗した Add は回収済み」と書いている（`SessionSeasonController.cs:258`）が、そうではない | `FailedLoadCleanup.cs`、§2 の言明が逆になる test のうち 2 件 |
 | P6 | 保留の消費が要求に依る | IA の子と祖先の保留が消費されず、載ったまま残る | 05-scene §5.7 |
 | P7 | 入口が割れていて具象へ downcast する | `ISceneOperations`・`OnSceneEvent`・`ISceneVolumeQuery` が `SceneBase` から届かない | `InGameSessionScene.cs:125` |
 | P8 | 親の service を待つ方法が polling しかない | NA の子の `OnStabled` は親の `OnLoaded` より先に走る（今の順）。子が hook の中で親を await すると循環する | `PlayerScene.cs:80-87`・`:147-170`、`Loading.cs:781-818` |
@@ -172,7 +172,7 @@ InGameScene [OnDemand の root]
 | AC4 | N3 | 共有の祖先: Cell_A と Cell_B が同じ Season を自動生成する。A を取り下げても Season と B は Ready。NA の子に直接 Add して取り下げても、親が求める限り子は続く |
 | AC5 | N4 | 唯一の要求を締切の前に取り下げると、取消の掃除で終わる（`Withdrawn`、Ready に達していない）。締切の後に取り下げると、Ready の後に Framework が撤去する（`Withdrawn`、`ReachedReady=true`）。締切の後・Ready の前に新しい Add が来ると、撤去されず新しい要求が Ready を受ける。共有の祖先 S を A が作り、B が先に S の Unity ロードを始めた後に A が取り下げると、S は取り消されない（世代ごとの締切。T20）。不合格例: S の取消の掃除が B のロード中に走る |
 | AC6 | N4 | IA の子と祖先として作られた個体に、締切の後に Unload の保留が立つと、その個体の Ready で消費されて撤去される（05-scene §5.7 の既知の不具合の修正） |
-| AC7 | N5・N3 | `OnStabled` が投げる個体: 全部の要求が同じ例外を受け、個体は回収される（`Failed`）。NA の子の失敗は親の失敗になる。IA / OnDemand の子の失敗は親に作用しない。Ready に達した祖先は残る。NA の子 N1 が Ready、兄弟 N2 の `OnStabled` が投げると、親は `Failed`、N1 は `ParentRemoved`（`ReachedReady=true`）で終わる |
+| AC7 | N5・N3 | `OnStabled` が投げる個体: 全部の要求が同じ例外を受け、個体は回収される（`Failed`）。NA の子の失敗は親の失敗になる。IA / OnDemand の子の失敗は親に作用しない。Ready に達した祖先は残る。NA の子 N1 が Ready、兄弟 N2 の `OnStabled` が投げると、親は `Failed`、N1 は `ParentRemoved`（`ReachedReady=true`）で終わる。**回収の中で解放が投げる組合せ**（E3。T23）: 要求は `SceneNotReadyException`（`Failure` = 元の例外、`CleanupFailure` = 解放の例外）で戻り、`WhenEnded` は未完了、2 回目の `Remove` と同じ名前の後続の Add は待たずに失敗する。不合格例: 要求が戻らない、Removed / Failed の Ended を報告する |
 | AC8 | N6 | §4.10 の互換の表の各行を、旧い入口の呼び手で確かめる（窓の中の Unload で旧い Add が正常に戻る、旧い Unload がロード中の相手で即時に戻る、`afterOnLoadedTask` の失敗で個体が残る、遷移計画は旧い入口の要求だけが起動する、保留のある個体で後処理と Hide が撤去の開始の後に走る、合流者の token が効く、`Request` を 2 回待てる、など） |
 | AC9 | N7 | 新しい入口の要求を、受理の後・個体の登録の前、登録の後・Ready の前、`OnStabled` の中の 3 時点で Dispose。どれも Ready を報告せず、`DirectorClosed` で終わり、要求は `ObjectDisposedException` |
 | AC10 | N8・S3 | ロード中（締切の前・後）の相手への `Remove` が Ended まで戻らない。待ちの token を取り消すと待ち手は OCE、撤去は最後まで進む。締切の判定は世代ごと（他の要求が Unity ロードを始めた共有の祖先は「窓の外」） |
@@ -181,16 +181,17 @@ InGameScene [OnDemand の root]
 | AC13 | S6 | `SceneEvent.Instance` が同じ個体の通知で同じ参照。連番は Director の中で単調に増え、同じ名前の次の世代で変わる。既存の span の名前・stage・`osm.scenes` の既存の項目が変わらない |
 | AC14 | S7・N6 | SampleGame の Play の既存の経路（OutGame → InGame、Player の ready のログ `Player ready at Cell stream spawn`）が、polling と downcast を消した後も同じに通る。`PlayerScene` の待ちが親の `WaitService` の継続だけで書かれ、NA の子の Ready を待たせない |
 
-| AC15 | N8・T18 | 撤去の中で子の実体の解放が例外を投げる。`Remove` はその例外で失敗し、個体の `Ended` は来ず、Removed の通知も出ない（SS-0 の K11 (1) と同じ観測）。不合格例: Removed と報告する |
+| AC15 | N8・T18 | 撤去の中で子の実体の解放が例外を投げる。`Remove` はその例外で失敗し、個体の `Ended` は来ず、Removed の通知も出ない（SS-0 の K11 (1) と同じ観測）。同じ個体への 2 回目の `Remove` は待たずに同じ例外で失敗する（E3）。不合格例: Removed と報告する、2 回目の `Remove` が戻らない |
 
 | AC16 | N3・T19 | 共有の祖先 S を Cell_A と Cell_B が求める。Cell_A の `OnPreLoaded` が投げる。A は `Failed`、S と Cell_B は Ready。不合格例: 今の回収が S を取消の掃除で消し、B が `"Parent scene is no longer managed"` で失敗する（A2 の G1 の順序 b） |
 | AC17 | N1・T22 | Home の形: 子の `OnStabled` の中で祖先を撤去し、その撤去が子を外した後に `OnStabled` が戻る。子は Ready に達せず（`WhenReady` は false、Ready の通知 0）、新しい要求は `SceneNotReadyException`、旧い要求は今と同じく正常に戻る。不合格例: Ended の後に Ready を報告する |
-| AC18 | N4・G3 | 親 P への要求 A と、P の NA の子 N への要求 R が、どちらも締切の前に取り下げる。P と N は取消の掃除で終わる（相互に数え合って残らない）。IA の子 I は、P が Ready に達した後も、P が生きている間は回収されない |
-| AC19 | S8 | NA の子が hook の外の継続で親の `WaitService` を待ち、親の Stable の後に service を受ける（hook の中では待たない）。OnDemand の子は hook の中で親の `TryGetService` が true。撤去が始まった親の `TryGetService` は false |
+| AC18 | N4・G3 | 親 P への要求 A と、P の NA の子 N への要求 R が、どちらも締切の前に取り下げる。P と N は取消の掃除で終わる（相互に数え合って残らない）。IA の子 I は、P が Ready に達した後も、P が生きている間は回収されない。**成功した子の要求**（E1。T28）: P の NA の子 N へ名前で直接 Add した唯一の要求 R が成功し、P も Ready まで進み、明示の `Remove` が無い限り P と N は撤去されない（実 Director の gate で P の `OnLoaded` を止め、R の決着の後に P の需要が残る事を見る）。P を明示に `Remove` すれば N は `ParentRemoved`、P の `OnLoaded` が投げれば P は `Failed`・N は `ParentRemoved` で、どちらも R の成功とは区別される |
+| AC20 | N1・N3・E2 | Ready の公開の中の同期の再入（T24〜T27）: Ready の通知の購読者の中で (a) 要求の token を取り消すと要求は Ready の個体、(b) 需要 0 で撤去を決めた個体の名前を Add すると新しい世代（旧い世代と別の参照、旧い世代の Ended の後にロード）、(c) `Remove` すると要求は Ready・`Remove` は Ended まで待つ、(d) Director を閉鎖すると固定済みの要求は Ready の個体・`ReachedReady = true`。不合格例: (a) で OCE、(b) で旧い世代に合流して撤去後の個体を返す、(d) で `ObjectDisposedException` |
+| AC19 | S8・E4 | NA の子が hook の外の継続で親の `WaitService` を待ち、親の Stable の後に service を受ける（hook の中では待たない）。親の Stable の後に受理された OnDemand の子は hook の中で親の `TryGetService` が true。親が Initializing（ViewIn の gate で止める）の間に受理された OnDemand の子は、hook の中の `WaitService` が親の Stable で完了する（止まらない）。撤去が始まった親の `TryGetService` は false、`WaitService` は `SceneServiceUnavailableException`。型の違う `WaitService` は `InvalidCastException`。別の Director の個体・偽の実装を `AddChild` / `Remove` に渡すと `ArgumentException`（E5） |
 
-AC4・AC5・AC6・AC12 の詳細は SS-0 の取り込みで足した（§4.12 の「AC の更新」）。AC3・AC5・AC7・AC8・AC10・AC11・AC16〜AC19 は A3 で A2 の指摘から足した（§5.1）。
+AC4・AC5・AC6・AC12 の詳細は SS-0 の取り込みで足した（§4.12 の「AC の更新」）。AC3・AC5・AC7・AC8・AC10・AC11・AC16〜AC19 は A3 で A2 の指摘から足した（§5.1）。AC7・AC15・AC18・AC19 の追記と AC20 は外部計画レビューの 1 巡目（E1〜E5）から足した。
 
-各不変条件の失敗経路を含む受け入れ条件: N1→AC1・AC9・AC17、N2→AC2、N3→AC3・AC4・AC7・AC16、N4→AC5・AC6・AC18、N5→AC7、N6→AC8、N7→AC9、N8→AC10・AC15。
+各不変条件の失敗経路を含む受け入れ条件: N1→AC1・AC9・AC17・AC20、N2→AC2、N3→AC3・AC4・AC7・AC16・AC20、N4→AC5・AC6・AC18、N5→AC7、N6→AC8、N7→AC9、N8→AC10・AC15。
 
 - ここでは答えない問いと所有する後続スライス:
   - 親の Remove が受理済みの子と子孫の全部を待つ事（C6）、名前だけの Add が閉じている枝に受理された時の対（R2-5）、資源の解放の失敗の報告（R2-6）→ SS-2
@@ -199,7 +200,7 @@ AC4・AC5・AC6・AC12 の詳細は SS-0 の取り込みで足した（§4.12 �
   - Director の内部の境界（調停・手順・実体・観測） → SS-5
   - 締切の後でも、Unity のロードの完了の直後に取消の掃除へ入る案（§4.6 の案 δ） → SS-5 の B（個体の手順の段）の入力
 - スライス分割の判断: **分割しない。** 契機は「独立した変更理由の混在」（公開の型、要求の取り下げの規則、生成の失敗の回収）だが、3 つは同じ個体の手順の 1 つの不変条件の群（Ready の公開・取り下げ・回収・保留の消費）を書き、片方だけでは「C4 を欠いた入口を完成した契約として出さない」（program §9）に反する。代わりに Phase B の中の順（§4.13）と、途中で止める点を決める。A2 が分割を求めるなら、分ける線は「新しい入口を internal に置いたまま取り下げと回収を先に入れる SS-1a」と「公開と Game の移行の SS-1b」とする
-- 判定定義: GO＝AC1〜AC19 の test が判定必須の限定 run で全部 Passed、誤った実装の patch が全部名指しの test で赤、AC14 の Play の経路が通る。NO-GO＝それ以外
+- 判定定義: GO＝AC1〜AC20 の test が判定必須の限定 run で全部 Passed、誤った実装の patch が全部名指しの test で赤、AC14 の Play の経路が通る。NO-GO＝それ以外
 - 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない
 - A3 後の例外承認: なし（未凍結）
 - 決定記録: なし（未凍結）
@@ -248,7 +249,7 @@ AC4・AC5・AC6・AC12 の詳細は SS-0 の取り込みで足した（§4.12 �
 | `SceneDirector.Transitions.cs`（280） | 遷移計画を個体ごとに 1 回にする印 | Director | internal | +15 |
 | `ISceneController.cs`・`ISceneOperations.cs` | XML comment（新しいコードは `IScenes`）、`SceneOperation` の何度でも待てる緩和 | — | 公開 | +10 |
 | SampleGame `InGameSessionScene.cs`（181）、`PlayerScene.cs`（207）、`HpGaugeScene.cs`（53）・`ConfirmDialogScene.cs`（52）、`SessionSeasonController.cs`（667）、`SceneDirectorTerminalEvents.cs` | §4.16 の after へ | Game | — | −40 程度 |
-| test（新規 3 class 案: `SceneInstanceContractTests`・`SceneDemandTests`・`SceneLegacyCompatTests`、既存 2 件の言明の書き直し） | AC1〜AC13 | — | — | +1,500 程度 |
+| test（新規 3 class 案: `SceneInstanceContractTests`・`SceneDemandTests`・`SceneLegacyCompatTests`、§2 の既存 3 件の言明の書き直し） | AC1〜AC20 | — | — | +1,500 程度 |
 
 - **行数の警報。** `Loading.cs` は既に 996 行で 500 行を超え、SS-1 は `AddSceneCore` の大半を書き直す（50% 以上の変更）。世代の flow・需要・予約は `SceneDirector.Instances.cs` に置き、`Loading.cs` には世代の flow が呼ぶ個体の手順（`LoadSceneBase`・`LoadUnityScene`）と旧い入口の写しを残す。正味の増分は 0 前後の見込み（粗い）。`Instances.cs` は 450 行の見込みで、500 行に近い。超えるなら、純粋な判定（`SceneDemandPolicy.cs`）の外へ出せる物をさらに出す。同じ class の partial なので、program §6 の「1 つの不変条件の群を 1 つの持ち主が守る」に反しない（持ち主は Director のまま）。file の割り直しは SS-5 がする。
 - **配置の理由。** 新しい型は `SceneSystem` に置く（`Streaming` は `SceneSystem` を参照する向きで、逆は作らない）。`Instances.cs` の台帳は合流・撤去の所有・保留と同じ不変条件の群なので、別の class にしない（PR #285 の I1〜I6 と program §6 の「同じ境界に残す物」）。
@@ -365,9 +366,13 @@ namespace OneStarMaker.Runtime.SceneSystem
         UniTask<bool> WhenReady { get; }     // true = Ready に達した、false = 達せずに終わった。何度でも待て、例外を投げない
         UniTask<SceneEnd> WhenEnded { get; } // 終わりの詳細。何度でも待て、例外を投げない（継いだ Ended は旧い 3 値の写し）
 
-        /// service の公開の間だけ true（SceneBase を T として返す）。
+        /// service の公開の間で、SceneBase が T の時だけ true。
         bool TryGetService<T>(out T service) where T : class;
-        /// service の公開を待つ。公開の前に終わった・撤去が始まった時は SceneNotReadyException。
+        /// service の公開を待つ（E4）。公開の間に呼べば同期に完了する。
+        /// 公開の時に SceneBase が T でない → InvalidCastException。
+        /// 公開されずに撤去・取消・失敗・閉鎖が始まった、または公開が既に終わっている → SceneServiceUnavailableException。
+        /// 待ちの ct → OperationCanceledException。公開の後で撤去が始まっても、既に完了した待ちは取り消さない
+        /// （返した service を持ち続けた時の安全は保証しない）。
         UniTask<T> WaitService<T>(CancellationToken ct = default) where T : class;
     }
 
@@ -422,7 +427,16 @@ namespace OneStarMaker.Runtime.SceneSystem
         public IProgress<SceneLoadProgress>? Progress { get; set; }
     }
 
-    public sealed class SceneNotReadyException : Exception { public SceneEnd End { get; } public ISceneInstance? Instance { get; } }
+    /// 要求が Ready に達しないと確定した。End は確定した終わりの理由（ReachedReady は常に false）。
+    /// CleanupFailure が null でなければ、回収の中で実体の解放が投げ、個体は終わっていない（WhenEnded は未完了。T18・T23。SS-2 まで既知の制約）。
+    public sealed class SceneNotReadyException : Exception
+    {
+        public SceneEnd End { get; }
+        public ISceneInstance? Instance { get; }
+        public Exception? CleanupFailure { get; }
+    }
+    /// 個体の service が公開されていない（公開の前に撤去・失敗が始まった、または公開が終わった）。理由は Instance.WhenEnded で読む。
+    public sealed class SceneServiceUnavailableException : InvalidOperationException { public ISceneInstance Instance { get; } }
     public sealed class SceneRequestRejectedException : InvalidOperationException { public SceneRejectReason Reason { get; } }
 }
 ```
@@ -430,7 +444,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 - **SceneBase への注入。** `protected IScenes Scenes`、`protected ISceneInstance Self`、`protected ISceneInstance? ParentScene` を足す。加えて、SS-3 まで Game の追跡の code が使う旧い口として `protected ISceneOperations SceneOperations` と `protected ISceneVolumeQuery SceneVolumes` を注入する（今は Director の具象からしか届かない口で、downcast を消すため。`SceneOperations` は SS-3 で backend を新しい入口の上へ移した後に消すかを決める）。constructor と `ISceneFactory` は変えず、Director が登録の直後に internal の bind で入れる（`BindAssets` と同じ時点）。test の偽の Director が作る個体は注入されず、読むと `InvalidOperationException`。`SceneController`・`SceneQuery` は互換として残す。
 - **`IScenes` に入れない物**（G11）: 空間政策の体積（`ISceneVolumeQuery`）と、content の記録（`GetContentLoadRecord`）。変わる理由が寿命の操作と違う。体積は上の `SceneVolumes` で渡し、content の記録の読み口は Editor の probe だけが使うので SS-5 の C（実体の出し入れ）の境界で決める（program §8 の「記録の読み口を interface へ出す（SS-1）」は SS-5 へ移す）。
 - **表示の引数を新しい入口に持たせない**（C8）。表示が要る呼び手は SS-4 まで旧い入口を使う。新しい入口が遷移計画（`CreateTransitionPlan`）を起動しないのも同じ理由（§4.11）。
-- **引数の誤り**（null、存在しない名前、直接の子でない名前）は同期の `ArgumentException`。発行の前の誤りで、要求ではないからである（PR #285 の null と同じ）。
+- **引数の誤り**（null、存在しない名前、直接の子でない名前）は同期の `ArgumentException`。発行の前の誤りで、要求ではないからである（PR #285 の null と同じ）。**この Director が作っていない個体**（別の Director の個体、Game や test の偽の実装）を `AddChild` の親や `Remove` の対象に渡した時も同期の `ArgumentException` で、名前で引き直さない（E5。個体の具象は internal で、Director は自分の台帳の物かを参照で確かめる）。
 - **`SceneLifetime.cs` の comment**（「呼び手から SceneBase や Unity の物へ逆に辿れる参照は持たない」）は、「service の公開の間だけ `TryGetService` で辿れる。撤去の開始で外す」に改める。旧い `BeginAdd` の `Target` を `ISceneInstance` へ cast しても、公開の間の外では SceneBase に届かない。
 
 ### 4.3 非同期の操作と寿命の契約
@@ -454,8 +468,19 @@ ISceneInstance の節目:  受理 ─▶ 登録 ─▶ 締切（その個体の 
 - **締切は個体ごと**（G2）。その個体の Unity ロードが始まった時（状態が `Loading` に入る時）に、その世代の取消の source を外す。誰の要求の flow がロードを始めたかに依らない。Unload の「窓の中か外か」の判定もこの印で行う。
 - **Ready の成立点**（G4 で狭めた）。その個体の `OnStabled` が例外なく戻り、**その時点で**、撤去の所有が無く（`Claim == null`）、辞書のその名前の組であり（`IsCurrent`）、閉鎖されていない時に、Ready に達する。満たさなければ Ready に達しない（`WhenReady` は false、`ReachedReady` は false、Ready の通知を出さない）。保留・回収の予約（撤去の所有ではない印）は Ready を妨げない。`afterOnLoadedTask`・Hide・遷移計画は個体の手順ではなく、旧い要求の後処理である（含めない）。Update の活性化・入力・描画の開始も含めない（program §4.2）。
   - 例: `HomeScene.OnStabledImpl` は `SceneFlow.EnterInGame`（`SwitchScene("OutGameScene", "InGameSession")`）を await する。その中で祖先 OutGameScene の撤去が Home を 3 相で外し、Home の `Ended` が決まった後に `OnStabled` が戻る。Home は Ready に達しない（G4）。`ResultScene.OnStabledImpl` も同じ形。
-- **Ready の公開の順**（G5）。`OnStabled` が戻ったら、同じ同期の区間で次の順に行う。(1) 上の条件で Ready を固定する（`HasReachedReady`）。(2) 保留・回収の予約・需要 0 の印を判定し、撤去を始めるかを決める（ここで T4 の「新しい需要で印を解く」窓が閉じる）。(3) `SceneEventType.Ready` を通知する。(4) `WhenReady` と、その個体を待つ要求を完了させる。(5) (2) で決めた撤去を、Ready の手順の外の flow として始める（手順の中で await しない）。NA の子の撤去は、親が Ready に達するか終わるまで遅らせる（親の手順は NA の子が居る前提で `OnLoaded` を呼ぶ。G7 (b)）。
-- **要求の結果は `WhenReady` と同じ**（G5）。Ready に達したら、その後すぐ撤去が続く場合も、要求は個体を返す（撤去は `WhenEnded` で読む）。Ready に達せず終わった時だけ `SceneNotReadyException`。だから `SceneNotReadyException.End.ReachedReady` は常に false である。
+- **受理を閉じる印と撤去の所有を分ける**（E2）。`IsClosing` は「この世代への新しい合流を受けない」印で、`Remove`・親の撤去・回収の予約の確定・閉鎖・取消の決定が**同期に**立てる。立った後の同じ名前の Add は、T5 と同じく旧い世代の通過を待つ新しい世代を作る（`AddChild` でこの世代を親に指せば `ParentLeaving`）。撤去の所有（`Claim`）は、実際に撤去の手順を始める時に取る物で、Ready の前の世代には取らない（締切の後の `Remove` は印だけを立て、所有は Ready の後に取る。T9）。Ready の成立の条件の `Claim == null` は所有を見るので、印だけの `Remove` は Ready を妨げない。`OnStabled` の中の祖先の撤去が自分を外す場合（G4）は、所有が立つので Ready に達しない。
+- **Ready の公開の順**（G5・E2）。`OnStabled` が戻ったら、外部の code（購読者の callback、UniTask の継続、Game の hook）を 1 つも呼ばない同期の区間で、次を**確定**する。
+  1. 上の条件で Ready を固定する（`HasReachedReady`）。
+  2. 保留・回収の予約・需要 0 の印を判定し、撤去を決めたら `IsClosing` を立てる（ここで T4 の「新しい需要で印を解く」窓が閉じる）。
+  3. その個体を待つ全部の要求の結果を Ready に固定する（`Status = Ready`）。固定した後、要求の token の取消は何もしない（T6）。
+  その後に、確定した結果の**観測**として次を行う。
+  4. `SceneEventType.Ready` を通知する。
+  5. `WhenReady` と要求の完了の source を完了させ、継続を走らせる。
+  6. 2 で決めた撤去を、Ready の手順の外の flow として始める（手順の中で await しない）。NA の子の撤去は、親が Ready に達するか終わるまで遅らせる（親の手順は NA の子が居る前提で `OnLoaded` を呼ぶ。G7 (b)）。
+  結果の固定（1〜3）と継続の実行（4〜5）を分けるので、4〜5 の中から同期に再入した操作は、確定した結果を変えない（T24〜T27）。大がかりな scheduler や再入の検出は作らない。旧い入口の要求も 3 で同じく固定し、後処理（`afterOnLoadedTask`・Hide・保留の Ended の待ち）は 6 の後に旧い要求の flow が行う。
+- **要求の結果は `WhenReady` と同じ**（G5）。Ready に達したら、その後すぐ撤去が続く場合も、要求は個体を返す（撤去は `WhenEnded` で読む）。Ready に達しない事が確定した時だけ `SceneNotReadyException`。だから `SceneNotReadyException.End.ReachedReady` は常に false である。
+- **失敗の回収が解放で投げた時**（E3。T23）。生成が失敗した世代の要求と `WhenReady` の待ち手は、回収の試みが終わった時（成功・失敗のどちらでも）に結果を固定する（今の旧い Add も回収の後に元の例外を投げるので、戻る時点は今と同じ）。回収が成功すれば `SceneNotReadyException`（`End` = `Failed`、`Failure` = 元の例外、`CleanupFailure` = null）で、`WhenEnded` も完了する。回収の中で実体の解放が投げれば、`SceneNotReadyException` の `Failure` に元の例外、`CleanupFailure` に解放の例外を入れ、`WhenReady` は false で完了し、`WhenEnded` は**完了しない**（正常な Ended を偽らない。SS-2 まで既知の制約）。旧い入口の要求は元の例外を今と同じ型で受ける。失敗は Director のログに元の例外と解放の例外を 1 回ずつ出す。
+- **解放が投げて残った世代への後続の操作**（E3）。その世代への 2 回目以降の `Remove`（新旧どちらも）は待たず、保存した解放の例外で即座に失敗する。同じ名前の後続の Add は、旧い世代の通過を待つと止まるので、待たずに `SceneNotReadyException`（`Failed`、`Failure` = null、`CleanupFailure` = 保存した解放の例外）で終わる新しい世代として受理する（`Instance` は終わった世代）。旧い入口の Add は同じ解放の例外を投げる。再生成を許すか・資源をどう戻すかは SS-2（R2-6）。
 - **service の公開**（V3、§4.7）。個体が Stable に着いてから撤去が始まるまでの間、`TryGetService<T>` が SceneBase を T として返す。`OnLoaded` と ViewIn の後なので、Scene が `OnLoaded` で作る service は揃っている。公開の終わりで、個体は SceneBase への参照を外す（G9）。
 - **今使えるか**は `IsAvailable`（Ready に達していて、撤去・取消が始まっておらず、終わっていない）。名前の query（`Find`、旧い `ISceneQuery`）は「今その名前で生きている世代」を、個体の参照はその個体の節目を答える。
 - **Remove の await が正常に戻る事は、その個体が終わった事を表す**（C3）。SS-1 の Ended は、今と同じく `ReleaseScene` の後に辞書から外れた時点（`Unloading.cs:417-452`）なので、正常な撤去では Ended の時に Scene の所有の資源の解放は済んでいる。実体の解放が投げた時は Ended にならない（T18）。正常な終わりの定義の確定は SS-2（R2-6）。閉鎖の後の Remove は `ObjectDisposedException`（SS-0 の K11 (2) と同じ）。
@@ -469,7 +494,12 @@ ISceneInstance の節目:  受理 ─▶ 登録 ─▶ 締切（その個体の 
 
 - **生成の需要は、Ready の前の世代にだけ意味がある。** Ready の後の個体は、撤去の権限（Remove・親の撤去・閉鎖）でしか終わらない。Ready の後の取り下げは何も起こさない。
 - **需要は外部の要求から定義する**（G3。相互参照で定義しない）。受理済みで未決着の外部の要求（新旧の入口のどちらでも 1 つ）は、**必要とする世代の閉包** を持つ: 対象の世代、受理で解決した祖先の世代の列、それらの NA / IA の子孫の世代。ある世代の需要は「その世代を閉包に含む、未決着の外部の要求の数」である。NA の子へ直接 Add した要求 R の閉包は、R の対象（NA の子）と祖先（親）を含む。親への要求 A の閉包は、親と NA の子を含む。A・R がどちらも取り下げれば、どちらの世代の需要も 0 になる（相互に数え合って残る事は無い）。
-- **要求の決着で閉包を外す。** 要求の対象が Ready に達して要求が決着すると、その要求は閉包の全部から外れる。ただし **IA の子** は親の Ready を待たずに読まれるので、親の需要の閉包から外れた後も、「親の世代が生きていて撤去に進んでいない間」は需要を持つと定める（G3）。
+- **決着の仕方で外し方を分ける**（E1）。
+  - **取り下げ・拒否・失敗で決着した要求**は、閉包の全部から直ちに外れる。
+  - **成功（対象の Ready）で決着した要求**は、閉包の中で**まだ Ready に達していない世代への需要を、その世代が Ready に達するか終わるまで保つ**（成功した生成に要る祖先と兄弟の手順を完遂させる義務）。例: P の NA の子 N へ名前で直接 Add した唯一の要求 R は、N の Ready で正常に決着するが、その時点で P はまだ Ready の前（P は N の `OnStabled` を待つ）。R は P への需要を P の Ready まで保つので、P は需要 0 で取消・回収の予約に進まず、N も `ParentRemoved` にならない。P が Ready に達した後は、需要は意味を失い（Ready の後の個体は撤去の権限でしか終わらない）、P と N は明示の `Remove` まで残る。
+  - これは Ready の後の参照カウントではない。保つのは Ready の前の世代への需要だけで、全部の世代は有限の時間で Ready に達するか終わるので、需要は必ず消える。Game が数えたり手放したりする口は作らない。
+  - P が明示の `Remove` か自身の失敗で終われば、保った需要に関わらず N は `ParentRemoved` で終わる（撤去の権限と失敗は需要に優先する）。
+- **IA の子** は親の Ready を待たずに読まれるので、親への要求の閉包から外れた後も、「親の世代が生きていて撤去に進んでいない間」は需要を持つと定める（G3）。
 - **需要が 0 になった時の扱い**は §4.6（締切の前と後で分ける）。締切は世代ごと（§4.3）。
 - **木が求める子・祖先を、外部の取り下げで止めない。** NA の子へ直接 Add して取り下げても、親への要求が残れば続く。祖先へ直接 Add して取り下げても、子孫への要求が残れば続く。
 - **子の生成の失敗。** NA の子が Ready の前に失敗したら、親の生成も失敗する（親の Ready は NA の子の Ready を前提にする）。回収の範囲は、その親の世代の部分木（NA / IA の子。既に Ready の兄弟を含む。理由は `ParentRemoved`）と、その親のためだけに作られて Ready に達していない祖先（需要が 0 になった物）。IA / OnDemand の子の失敗は親に作用しない（今と同じ）。**他の要求の需要が残る祖先と、Ready に達した祖先は残す**。
@@ -502,6 +532,12 @@ ISceneInstance の節目:  受理 ─▶ 登録 ─▶ 締切（その個体の 
 | T20 | A が S を作り、B が先に S の Unity ロードを始めた後に A が取り下げ | A は OCE | S は締切を越えている（世代ごとの締切）ので取り消さない。B の需要で続く（G2） |
 | T21 | 対象の祖先が、締切の後の対象の Ready の前に保留の消費で外れた | 対象が締切の前: `SceneNotReadyException`（`ParentRemoved`）。後: Ready の個体 | 祖先の撤去が対象を回収する（G7 (c)） |
 | T22 | `OnStabled` の中で自分が撤去された（Home の形） | 自分を対象にした新しい要求は `SceneNotReadyException`（`Removed` か `ParentRemoved`） | Ready に達しない。旧い要求の戻り方は §4.10 のとおり（今と同じく正常に戻る） |
+| T23 | 生成の失敗の回収の中で実体の解放が例外（E3） | 全員が `SceneNotReadyException`（`Failure` = 元の例外、`CleanupFailure` = 解放の例外）。`WhenReady` は false | 終わらない（`WhenEnded` は未完了。SS-2 まで既知の制約）。2 回目の `Remove` は解放の例外で即座に失敗、同じ名前の後続の Add は `CleanupFailure` 付きで即座に失敗（§4.3） |
+| T24 | Ready の通知・要求の継続の中で、その要求の token を同期に取り消す（E2） | 要求は Ready の個体（結果は通知の前に固定済み） | 変わらない（T6 と同じ） |
+| T25 | 需要 0 で撤去を決めた個体の Ready の通知の中で、同じ名前を同期に Add（E2） | 新しい要求は**新しい世代**（`IsClosing` は通知の前に立っている）。旧い世代の Ended の後にロードする | 旧い世代は撤去される。T4 の窓は閉じている |
+| T26 | Ready の通知の中で同期に `Remove`（E2。T10 を細かくした） | 要求は Ready の個体。`Remove` は Ended まで待つ | 公開の順の 6 の後に撤去する（Ready の手順の中では始めない） |
+| T27 | Ready の通知の中で Director を閉鎖（E2） | Ready に固定済みの要求は Ready の個体。固定していない要求（他の個体の要求）は `ObjectDisposedException` | `DirectorClosed`。Ready は取り消さない（`ReachedReady = true`） |
+| T28 | P の NA の子 N へ名前で直接 Add した唯一の要求が成功（E1） | 要求は Ready の N | P は Ready まで進む（R が P への需要を P の Ready まで保つ）。P と N は明示の `Remove` まで残る |
 
 ### 4.6 締切の後に需要が全部無くなった個体の終端（R2-2）
 
@@ -529,7 +565,8 @@ ISceneInstance の節目:  受理 ─▶ 登録 ─▶ 締切（その個体の 
 | 個体の Ready | Framework | `OnStabled` の後（§4.3 の成立点） | `WhenReady`、Add の await |
 | Game の準備（WorldReady 等） | Game | 季節と源流のセルが揃った時（`SessionSeasonController`） | Game の service の API（`WaitUntilWorldReady`） |
 
-- **公開を Stable に置く理由。** OnDemand の子の手順は、祖先が Active になった後に始まる（`Loading.cs:368-378`・`:719-723`）。だから OnDemand の子は hook の中で親の service を同期に取れる。親の `OnStabled` の中から子の Add を起動する今の書き方（`InGameSessionScene.cs:149-153`）も止まらない。公開を Ready に置くと、この 2 つが止まる。`SceneBase` がある限り返す（今の `GetLoadedScene`）と、P8 の「いつ使えるか」が曖昧なまま残る。
+- **公開を Stable に置く理由。** OnDemand の子の手順は、祖先が Active（Initializing / Stable）になった後に始まる（`Loading.cs:368-378`・`:719-723`）。親の Stable は OnDemand の子に依らないので、OnDemand の子は hook の中で親の `WaitService` を await してよい（止まらない）。親の `OnStabled` の中から子の Add を起動する今の書き方（`InGameSessionScene.cs:149-153`）も止まらない。公開を Ready に置くと、この 2 つが止まる。
+- **同期の `TryGetService` が true と言える範囲**（E4）。親が Stable に着いた後に受理された OnDemand の子の hook の中だけ。親が Initializing（ViewIn の gate の中）の間に受理された子は、hook の時点で公開の前でありうるので、`WaitService` を使う。親の Stable が OnDemand の子を待たない事は〔推論〕で、Unity の実行で確かめる（§5 の後続の検証項目 8）。`SceneBase` がある限り返す（今の `GetLoadedScene`）と、P8 の「いつ使えるか」が曖昧なまま残る。
 - **規則。** 子が親の service を使うなら、公開の後に使う。NA の子は、hook の中で親の公開を待たず、hook から戻った後の**継続**で `WaitService` を待つ（子の Ready を妨げない）。
 - **PlayerScene の書き方**（§4.16 の UC-g）。今の polling（`UniTask.WaitUntil(() => TryResolveSessionServices() != null)`）は `await ParentScene!.WaitService<IInGameSessionServices>(ct)` に替わる。`OnStabledImpl` から Forget で起動する今の構造は保つ。
 - **反例（これは停止する）:** NA の子の `OnLoadedImpl` / `OnStabledImpl` の中で `await ParentScene!.WaitService<...>()` か `await ParentScene!.WhenReady` と書く。子の hook が戻らないので子は Ready に達せず、親は `WaitLoadChildScene` で子を待ち続ける。この反例を test にはしない（「止まったまま」を有限時間で見るだけで、判定の重さに見合わない）。05-scene の規則と §4.3 の診断で扱う。
@@ -565,7 +602,7 @@ ISceneInstance の節目:  受理 ─▶ 登録 ─▶ 締切（その個体の 
 | 受理の後に親が撤去され、取消を見ない PreLoad の後で旧い Add が `InvalidOperationException`（"Parent scene is no longer managed"）で失敗する（SS-0 の B2） | **保つ**（旧い入口の例外の型）。新しい入口は `SceneNotReadyException(ParentRemoved)` | 旧い入口は例外の型を保つ（N6）。理由を区別するのは新しい入口の役目（SS-0 §6.3） |
 | 先発の取消で合流者にも OCE が返る | **変える。** 旧い合流者は個体の結果に従う（個体が Ready なら正常に戻る） | 個体は続く（新しい規則）のに OCE を返すと、合流者は「載らなかった」と誤読する。合流者は自分で取り消していない。program §4.2 で未決定とした行（R2-3）をここで決める |
 | 先発の取消で個体が止まる | **変える**（他の要求・木の需要が残れば続く） | O-2 で採った向き（N3） |
-| `OnStabled` の例外の後に個体が Stable のまま残る | **変える**（回収する。要求は今と同じ例外） | O-2・C4（N5）。test 2 件の言明を書き直す |
+| `OnStabled` の例外の後に個体が Stable のまま残る | **変える**（回収する。要求は今と同じ例外） | O-2・C4（N5）。§2 の 3 件のうち 2 件の言明を書き直す |
 | 保留の消費が「その組を対象にした Add」に依る | **変える**（個体の Ready で消費。IA の子と祖先の既知の不具合を閉じる） | O-2（N4）。§4.12 で SS-2 から SS-1 へ移す |
 | `afterOnLoadedTask` の例外で要求は失敗、個体は残る | **保つ**（要求ごとの後処理は個体を終わらせない。C4） | — |
 | 保留のある個体で、旧い Add の `afterOnLoadedTask` と Hide が撤去の**前**に走る（今は Stable → 後処理 → Hide → 保留の撤去の順。`Loading.cs:381-407`） | **変える。** 保留の撤去は個体の Ready で始まるので、後処理と Hide は撤去の開始の後に走る（旧い要求が戻るのは今と同じく撤去の Ended の後） | 保留の消費を個体へ移す事（§4.11）の帰結（G7 (a)）。`afterOnLoadedTask` の本番の呼び手は 0、Add の表示の本番の呼び手も 0（`SwitchScene` の中の Add は表示なし）なので、影響は test だけ |
@@ -636,7 +673,7 @@ program §9 の SS-1 は「(a) 新しい入口の手順から外し、旧い wra
 2. **生成の実行者を世代へ移す**（§4.3。G1）。`AddSceneCore` の祖先・対象・子の手順の実行を世代ごとの flow にし、`newlyCreatedScenes` を世代の台帳へ移す。締切を世代ごと（Unity ロードの開始）にする（G2）。旧い入口の戻り方はまだ今のまま写す。既存の test の全部（PR #285 の必須表を含む）が通る事を T1 で確かめる。**ここが最大の変更で、最初の止める点である。** 凍結した条件をこの構造で書けないと分かったら Phase A へ戻す。
 3. 需要の判定の純粋な型（§4.4。G8）と、その表の test。
 4. 需要と取り下げ（N3・N4、§4.4〜§4.6）、保留の消費を個体の Ready へ（§4.11）。
-5. Ready の公開（N1・§4.3 の公開の順）、service の公開、`SceneEventType.Ready`。
+5. Ready の公開（N1・§4.3 の確定と観測の順、AC20）、service の公開、`SceneEventType.Ready`。
 6. 生成の失敗の回収（N5）。言明が逆になる test 3 件の書き直し。
 7. 旧い入口を要求ごとの写しに（N6、§4.10）。**2 つ目の止める点:** ここまでで公開の型は internal のまま。旧い入口の AC（AC3〜AC8、AC15〜AC18）を T1 で流す。
 8. 公開（`IScenes` を public、SceneBase の注入、`SceneEvent.Instance`、telemetry の連番）。
@@ -655,7 +692,7 @@ program §9 の SS-1 は「(a) 新しい入口の手順から外し、旧い wra
 |---|---|
 | I1 旧個体の要求を別の個体の終了で閉じない | 保つ。世代を受理の時に作り、要求と結ぶので強くなる（N2） |
 | I2 生きた対象・実行中の要求が残る間に旧枝の終了を成功させない | 保つ（Game の待ちは SS-3 まで残る）。新しい Remove が Ended まで待つので、親 1 回の待ちに近づく（C6 は SS-2） |
-| I3 同一個体への通常処理で従来の戻り・例外・合流を守る。親子のロード順を変えない | §4.10 の「変える」4 行を除いて保つ。親子の順は変えない（§4.7） |
+| I3 同一個体への通常処理で従来の戻り・例外・合流を守る。親子のロード順を変えない | §4.10 の「変える」6 行と「緩める」1 行を除いて保つ。親子の順は変えない（§4.7） |
 | I4 片付いた距離往復の個体と要求を手放す | 保つ。世代の台帳は Ended で要素を外す（AC5 の往復の残数 0 の型の test を新しい入口にも置く） |
 | I5 閉鎖の後に生成・登録・切替成功を許さない | 保つ（N7、T14・T15） |
 | I6 親が回収する子から漏れた要求が旧枝を復活させない | 保つ。`AddChild` の拒否で強くなる。木の全部の経路は SS-2 |
@@ -786,13 +823,14 @@ private async UniTaskVoid BootstrapAsync(CancellationToken ct)
 {
     var parent = ParentScene!;                                           // 受理の時に結ばれた InGameSession の個体
     try { _sessionServices = await parent.WaitService<IInGameSessionServices>(ct); }
-    catch (SceneNotReadyException) { return; }                           // 公開の前に親の撤去が始まった・終わった
+    catch (SceneServiceUnavailableException) { return; }                 // 公開の前に親の撤去・失敗が始まった
     if (_flyer == null) return;
     await _sessionServices.WaitUntilWorldReady(ct);                      // Game の準備は Game の API
     ...
 }
 
 // OnDemand の子（Result 等）は、親が Active の後に受理されるので、hook の中で TryGetService を引いてよい
+// 親が Initializing の間に受理されうる時は、hook の中で WaitService を await してよい（親の Stable は OnDemand の子を待たない）
 if (!ParentScene!.TryGetService<IInGameSessionServices>(out var services))
     throw new InvalidOperationException("InGameSession が撤去中です。");
 ```
@@ -844,7 +882,7 @@ SS-1 がこの手順のために残す継ぎ目は 2 つ: 「新しい個体の 
 
 - 単体テスト: §3 の方針。新しい test は `OneStarMaker.Tests` の `Scene` の folder に置く（`SceneDirectorTestBase` を継ぐ）。gate と `UniTaskCompletionSource` で時点を止め、`Task.Delay` を使わない。
 - 差し戻し中の起点 `-Filter`（案）: `OneStarMaker.Tests.SceneSystem`（Scene の folder の test 全部）、`OneStarMaker.Tests.Streaming`、`SampleGame.Tests.Streaming`、VFX の `VfxSystemSceneDirectorTests`、`UpdateSystem` の Scene の event の購読の test。正確な namespace は A3 で `-Filter` の書式に合わせて固定する（このクラウド環境では filter を流して確かめられない）。
-- 判定必須テスト（GO 候補 head）: AC1〜AC13・AC15〜AC19 の新しい test、需要の判定の表の test（§4.4）、SS-0 §4.3 で C3 の契約差になった既存の 5 件（旧い Unload を変えない事の guard）、§2 の書き直す test 2 件、PR #285 の必須表の 40 件のうち §4.10 の「保つ」行を言明する物（guard として残す）。表は A3 で test の完全名で固める。
+- 判定必須テスト（GO 候補 head）: AC1〜AC13・AC15〜AC20 の新しい test、需要の判定の表の test（§4.4）、SS-0 §4.3 で C3 の契約差になった既存の 5 件（旧い Unload を変えない事の guard）、§2 の言明が逆になる test 3 件（書き直した後の物）、PR #285 の必須表の 40 件のうち §4.10 の「保つ」行を言明する物（guard として残す）。表は A3 で test の完全名で固める。
 - 誤った実装の patch（初稿。言明と名指しの test は A3 で固める）:
 
 | patch | 受け入れ条件 | 言明 |
@@ -878,6 +916,12 @@ SS-1 がこの手順のために残す継ぎ目は 2 つ: 「新しい個体の 
 | Q27 | AC18 | IA の子の需要を、親の Ready で 0 にする |
 | Q28 | AC19 | service の公開を Ready の後にする（OnDemand の子の hook で false） |
 | Q29 | AC7 | NA の子の保留の撤去を、親の手順の中で await する（親の `OnLoaded` の前に子が外れる） |
+| Q30 | AC18 | 成功した要求を閉包の全部から直ちに外す（Ready 前の親が需要 0 で回収され、成功した N が `ParentRemoved`） |
+| Q31 | AC20 | 要求の結果を Ready の通知の後に固定する（通知の中の取消で OCE） |
+| Q32 | AC20 | 撤去の判定と `IsClosing` を Ready の通知の後に置く（通知の中の Add が撤去される旧い世代に合流） |
+| Q33 | AC7・AC15 | 回収の中の解放の失敗で、要求を完了させない（待ち手が戻らない） |
+| Q34 | AC15 | 解放が投げて残った世代への 2 回目の `Remove` を撤去の所有の Ended に合流させる（戻らない） |
+| Q35 | AC19 | `AddChild` / `Remove` に渡された個体を名前で引き直す（別の Director の個体を受け付ける） |
 
 - 全回帰ゲートの適用除外: なし（実装変更を伴う。最終の head で 1 回）
 - 全回帰ゲートの実行条件: `-WithGraphics` を付けて流す
@@ -901,6 +945,8 @@ SS-1 がこの手順のために残す継ぎ目は 2 つ: 「新しい個体の 
 5. PlayerScene の継続の形で、Player の ready のログが今と同じ順に出る（AC14）。
 6. SS-0 で C3 の契約差になった既存の 5 件が、旧い Unload を変えない SS-1 で通る（§4.10）。
 7. 締切の後の回収の予約（案 α）で、`OnStabled` が走った個体を撤去しても、`AssetOwner.Scene(名前)` の解放と同じ名前の次の世代の登録の順が保たれる。
+8. 親が Initializing（ViewIn の中）の間に受理された OnDemand の子の hook が、親の `WaitService` を await しても止まらない（親の Stable が OnDemand の子を待たない。E4、AC19）。
+9. 今の旧い Add が、解放で投げて `Unloading` に残った同じ名前の組に対して何をするか（待ち続けるか、失敗するか）。SS-1 の T23 の「即座に失敗」と旧い入口の写しを合わせる入力（E3）。
 
 ### 5.1 A2 の独立レビューと A3 の採否
 
@@ -947,6 +993,20 @@ SS-1 がこの手順のために残す継ぎ目は 2 つ: 「新しい個体の 
 | 目的: 文言への 8 点 | — | 保留（owner の判断） | §2 の未決事項 |
 
 **再レビューの要否。** A3 は G1〜G5 で中核の契約（実行者・締切・需要・Ready の成立）を書き直した。アーキテクチャゲートの観点は再確認が要るが、同じ model の再実行では独立性が増えないので、外部計画レビューの依頼（PR #293）で §4.3〜§4.5・§4.13 を重点に指定する。目的レビューの入力（目的と利用者の原文）は変えていないので取り直さない。代替構成のレビューは A0 だけが入力で、A3 で A0 の §1 を変えていないので取り直さない。
+
+**外部計画レビュー 1 巡目（2026-12-14、PR #293 の comment、対象 `074e642a`）。** 判定は「方向は採用、A3 の凍結は下の契約の修正の後」。目的の文言の 8 点は「文言を変えず N/S/AC で受ける」推奨でよい、との意見（owner の承認ではない）。
+
+| 指摘 | 内容 | 採否 | 反映 |
+|---|---|---|---|
+| E1（P1） | 成功した子の要求が、その子に要る祖先を取り下げ扱いにする（NA の子への唯一の要求 R の成功で P の需要が 0 になる） | 採る。成功で決着した要求は、閉包の中の Ready 前の世代への需要をその世代の Ready か終わりまで保つ。Ready の後の参照カウントや Game の Release の口は作らない | §4.4・T28・AC18・Q30 |
+| E2（P1） | Ready の線形化と同期の再入の優先順位 | 採る。外部の code を呼ぶ前に Ready・撤去の判定と `IsClosing`・要求の結果を固定し、通知と継続は確定の後の観測とする。受理を閉じる印（`IsClosing`）と撤去の所有（`Claim`）を分ける | §4.3・T24〜T27・AC20・Q31・Q32 |
+| E3（P1） | 回収の中の解放の失敗で、要求の完了まで失われる | 採る。要求と `WhenReady` は回収の試みの後に固定し、元の失敗と解放の失敗を `SceneNotReadyException.CleanupFailure` で分ける。`WhenEnded` が未完了の既知の制約を明記。2 回目の `Remove` と同じ名前の後続の Add は待たずに失敗。再生成・復旧は SS-2 | §4.2・§4.3・T23・AC7・AC15・Q33・Q34・検証項目 9 |
+| E4（P2） | Initializing の親の下の OnDemand の子の `TryGetService`、`WaitService` の型の不一致と撤去の開始 | 採る。同期の true は親の Stable の後の受理に限り、それ以外は hook の中で `WaitService` を await してよい、とする。型の不一致は `InvalidCastException`、公開されない時は新しい `SceneServiceUnavailableException`（`SceneNotReadyException` の `End` では表せないため） | §4.2・§4.7・UC-g・AC19・検証項目 8 |
+| E5（P2） | 別の Director の個体・偽の実装を渡した時 | 採る。同期の `ArgumentException`、名前で引き直さない | §4.2・AC19・Q35 |
+| E6 | 実装と検証の範囲（止める点 2 つ、全回帰は最終 head で 1 回、途中は関連 test と変えた AC） | 採る。§4.13 と §2 の判定の方針は既にこの形 | 変更なし |
+| E7 | 記述の不揃い（書き直す test の件数、互換の変える行数、program / README の初稿の記述、ContentRecord の SS-5 への移動、SS-0 への永続リンク） | 採る | §1.3・§3・§4.10・§4.15・§5、program の SS-1 と記録の読み口の行、`docs/README.md` |
+
+E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡目で、§4.3・§4.4・T23〜T28・AC18・AC20 の確認を受けてから凍結する。目的レビューと代替構成のレビューの入力は変えていないので取り直さない。
 
 - A2: 済み（上の 3 件）
 - A3: 統合済み（2026-12-14）。凍結は未実施（外部計画レビューと owner の判断待ち）

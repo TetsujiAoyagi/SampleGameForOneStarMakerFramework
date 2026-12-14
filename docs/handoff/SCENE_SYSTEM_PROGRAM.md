@@ -330,7 +330,7 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 | 起動（`AbstractApplicationInitializer`） | Director の組み立ては 1 か所。7 引数の constructor に reflection の依存 | 公開の constructor と起動の順は SS-5 まで変えない。PR #281 を先に入れる（§11） |
 | Scene Graph・`SceneResource` | 親子と LoadType はここで決まり、Runtime が従う。表示の種類は持たない | 変えない。`IncrementalAlways` は 0 件だが消さない。C6 が LoadType に依らず効けば、既知の不具合は同じ修正で閉じる（SS-2） |
 | AssetManagement | 持ち主は名前。撤去は「Scene の unload → 持ち主の解放」の順を AM が強制する | 変えない（C10）。B の段の順はこの順を保つ |
-| Content の要求時解決 | loader の呼び出しは締切の後に取消なしで走る。記録は個体の組が持つ | C の中に閉じる。記録の読み口を interface へ出す（SS-1）。S4-4b-11（追加の待ちの短縮）は実体のロードの時期を変えるので、SS-5 と同じ場所を触る |
+| Content の要求時解決 | loader の呼び出しは締切の後に取消なしで走る。記録は個体の組が持つ | C の中に閉じる。記録の読み口を interface へ出す（SS-1 の A3 で SS-5 へ移した。寿命の操作と変わる理由が違うため）。S4-4b-11（追加の待ちの短縮）は実体のロードの時期を変えるので、SS-5 と同じ場所を触る |
 | Streaming | 政策（`WorldStreamingController`）は名前と照合だけを見る。backend が 2 本（追跡なし・あり）ある | 政策は変えない。backend は新しい入口の上の 1 本にする（SS-3） |
 | UpdateSystem | `OnSceneEvent` を購読する全体の gate | 購読の形は保つ（event は足すだけ）。gate の実測は SS-R1 |
 | UISystem | UIView の出し入れが `Initializing` と撤去の第 1 相に入っている。`UICommon` は具象 | 具象への依存を B の port に替える（SS-5）。ViewIn / ViewOut の位置は変えない |
@@ -386,7 +386,7 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 - **混在と競合の場合（受け入れに入れる）:** 旧い先発に新しい呼び手が合流する場合と、その逆。合流者 1 人が要求を取り下げても個体が続く事。要求が全部取り下げられた個体が、載ったまま残らない事（締切の後の扱いは R2-2 で決める）。既に Ready の個体への Add。Ready の直後に Remove が競合し、Ready の到達と Ended の両方が読める事。生成の失敗で、求めていた全員が同じ失敗を受け、個体が回収される事。旧い member の呼び手の戻り方が §4.2 の表のとおりである事。
 - **誤った実装の例（A1 で patch にする）:** Ready を `OnStabled` の完了より前に立てる。保留で消えた個体を「今も使える」と返す。合流者に別の参照を返す。旧個体の Ended で新個体の Ready を解く。他の要求が残っているのに、1 人の取り下げで個体を回収する。全員が取り下げた個体を載せたままにする。
 - **2 巡目の入力:** R2-1〜R2-4 を受け入れ条件と誤った実装の例に取る。A3 の凍結は、この 4 行に答えてからにする（2 巡目の判定の条件）。
-- **A1 の初稿（2026-12-14）:** [SCENE_SYSTEM_SS1_INSTANCE_CONTRACT.md](SCENE_SYSTEM_SS1_INSTANCE_CONTRACT.md)。R2-1〜R2-4 への答えは同 §4.0。上の「A1 で比べる事」は、遷移計画は (a)、保留の消費は個体の Ready へ移すと決めた（同 §4.11）。保留の消費の場所の変更は、下の SS-2 から SS-1 へ移した（C3 を SS-1 で成り立たせるのに要るため。提供する機能・保証・優先順位は変わらない）。
+- **HANDOFF（2026-12-14。A1 の初稿から A3 の統合まで。凍結は未実施）:** [SCENE_SYSTEM_SS1_INSTANCE_CONTRACT.md](SCENE_SYSTEM_SS1_INSTANCE_CONTRACT.md)。SS-0 の結果（PR #294、マージしない）は [`7a9fc1e1` の SCENE_SYSTEM_SS0_SPIKE.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/7a9fc1e10911f16fb3760516b7bf56d69b32fbf6/docs/handoff/SCENE_SYSTEM_SS0_SPIKE.md) を正とする。SS-2 固有の入力（同 §6: 解放の失敗の残り B7 / K11、C6 と逆の既存の途中状態の言明、実 Director で未検証の Event / companion の経路、通知型の drain の有限性）もこの commit を参照する。R2-1〜R2-4 への答えは同 §4.0。上の「A1 で比べる事」は、遷移計画は (a)、保留の消費は個体の Ready へ移すと決めた（同 §4.11）。保留の消費の場所の変更は、下の SS-2 から SS-1 へ移した（C3 を SS-1 で成り立たせるのに要るため。提供する機能・保証・優先順位は変わらない）。
 - **後続へ送る:** 木の契約（SS-2）、表示の引数の移動と遷移の結果（SS-4）。
 
 ### SS-2
