@@ -5,7 +5,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C が GO。2026-12-15。§7「判定 C の結論」。次は Phase C の最終段の全回帰ゲート）
+- status: `C`（判定 C が GO、全回帰ゲートは通過（`ee0365cd`）。2026-12-15。§7「判定 C の結論」「全回帰ゲート」。次は Phase D）
 - branch: `claude/s4-3b-4-lan-reconnect`
 - implementation base commit: `647b7f9b`（develop。A1 を始めた時点。PR #286 のマージ）
 - implementation head commit: `87d22626`（外部実装レビューの driver の指摘を反映した head。以後の記録 commit は docs だけ）
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 不要（実装は commit で固定する。T1 の原記録は §6 の要約だけで、引き渡さない）
 - evidence bundle の取得案内・状態: 判定 C の evidence bundle 1（task `s4-3b-4-lan-reconnect`、192 file。判断担当の固定物、限定 run と patch の run、実行担当の出力、照合の結果、T3 の run `judge-c1` の記録と `evidence/`、完全 diff）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3b-4-lan-reconnect/s43b4-judge-evidence-guide.md`（main checkout の置き場）。判定 C の判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票（2026-12-15、判定 C の GO の出口）: 次は Phase C の最終段の全回帰ゲート（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)）。担当は検証の側の実行担当（判定 C の実行担当でよい。実装の session と判断担当の session は流さない）。対象は最終の head（この票を含む記録 commit。implementation head `87d22626` との差分は HANDOFF だけ）。前提は揃っている: 判定 C は GO、独立レビューと証拠の監査は `省略（risk: normal）`（突き合わせる C' の所見は無い）、外部実装レビューは所見が届いて未解決の阻害なし（§6）。コマンド（判断担当の worktree の root で、sandbox 外の `pwsh` から。Unity Editor がこの project を開いていない事、`git diff HEAD` が空である事を先に確かめる）: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot TestResults/gate-s43b4`（空 filter。`-OutputRoot` は新しい空の directory）。合否は runner の成功契約（今回の invocation の `step.json` が `status=passed`・`exitCode=0`、空 filter、Unity の自然終了、XML の件数が 1 件以上・failed 0、Inconclusive 0）で読む。XML の完成の後の既知の終了 stall は Harness README の停止規則と見張りの停止で止めてよく、flow.md の例外の条件（`stall-note.json` と見張りの summary、`stopConfirmed`・`runnerExitedAfterStop` が真）を満たせば通過に読める。記録: 実行担当は流した head、コマンド、step の `status`・`exitCode`、XML の件数と root の result、所要時間、見張りの summary を進行役へ返す（HANDOFF §7 の全回帰ゲートの欄は、結果を読む担当が書く）。全回帰の記録は判定 C の bundle に入れない（別に stage する）。落ちた失敗は既知の失敗の受容（flow.md）の条件で判断担当が読む。読む範囲: §0 と §7「判定 C の結論」。必要な権限: Unity のバッチテストの sandbox 外の実行。**owner は答えられない（夜間）。確認を求めない。他の担当（C'）を起こさない。push と PR の状態ブロックは進行役が行う。** 引き渡さないもの: なし（C' は省略）。
+- 引継ぎ票（2026-12-15、全回帰ゲートの通過の出口）: 次は Phase D（マージは owner の判断）。全回帰ゲートは最終の head `ee0365cd` で通過（§7「全回帰ゲート」）。通過した head の後の記録 commit は HANDOFF だけで、全 EditMode の実行の入力に届かない（flow.md「通過の後に head が変わった時」）。独立レビュー・証拠の監査は `省略（risk: normal）`、C' は起こさない。push と PR の状態ブロック（全回帰ゲート: `通過（ee0365cd）`）は進行役が行う。全回帰の原記録は Git 外の `TestResults/gate-s43b4/`（判定 C の evidence bundle に入れていない。Artifact Storage への stage は未実施）。読む範囲: §0 と §7「判定 C の結論」「全回帰ゲート」。owner は夜間で答えられないので、マージの判断は owner が戻ってから。
 
 ## 1. 目的と対象外
 
@@ -419,7 +419,14 @@ public の状態の値と型は変えない。asmdef の参照は足さない。
   - 現在の問いを阻害する指摘: なし。後続へ移送する指摘: なし（記録だけ: DC-8 の driver の深さ、版 1 の script の autocrlf の誤検知）。
   - 検証の後に head が変わった場合の再利用: なし（判定の後に製品は変わっていない）。
   - evidence bundle: 判定 C の evidence bundle 1 を Artifact Storage に stage した（task `s4-3b-4-lan-reconnect`、locality `local`、192 file）。T3 の run の `base/`（基盤の eval の code と応答・Editor と batch の log、約 1,350 file）は入れず原 source に残す（照合は `case.json`・`editor-log.txt`・`driver.jsonl`・`scenario-run.json` だけを読む。catalog の上限を避けるため）。run の head はローカル tag `evidence/s4-3b-4-lan-reconnect/1`（`66d3b333`）で残す。取得案内の所在と状態は §0。
-  - 全回帰ゲート: `未実施`（次の担当。§0 の票）。独立レビュー・証拠の監査: `省略（risk: normal）`。
+  - 全回帰ゲート: `通過（ee0365cd）`（下の「全回帰ゲート」）。独立レビュー・証拠の監査: `省略（risk: normal）`。
+- **全回帰ゲート（2026-12-15、検証の側の実行担当。実装・判断担当の session とは別の session）: `通過（ee0365cd）`。**
+  - 流した head: `ee0365cd`（implementation head `87d22626` との差分は HANDOFF だけ）。起動の前に全ての checkout の `Unity.exe` を CIM で数えて 0、`git diff HEAD` と `git status --porcelain` が空、出力先が無い事を確かめた。
+  - コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot TestResults/gate-s43b4`（空 filter。sandbox 外の pwsh から `Start-Process` で切り離して起動）。invocation `cdf587dc-9885-48e7-adea-9feddb059d66`。
+  - step: `status=passed`・`exitCode=0`・`failure` 空・`filter` 空・`withGraphics` 真・compile error 0。XML: root の result `Passed`、total 4207 / passed 4150 / failed 0 / skipped 57 / inconclusive 0（skipped は `[Explicit]` 等の Build・実機の case と計測の test。見張りの summary の `nonPassedCases` は全て `Skipped`）。
+  - 終わり方: XML の完成（18:09:58Z）の後 120 秒を過ぎても Unity が終わらず、見張りが停止規則のとおり自分の run の Unity（PID 28504、親は runner の pwsh 9428、command line がこの checkout の `unity` とこの run の `results.xml`）だけを CIM の `Terminate` で止めた（18:12:29Z。thread 数 1、CPU 時間は 30 秒で約 29 秒分増えた。既知の終了 stall と同じ症状）。見張りの summary は `watchExit=0`・`forcedStop` 真・`stopConfirmed` 真・`runnerExitedAfterStop` 真・`runnerExitCode=0`・`stepPresent` 真。flow.md の終了 stall の例外の条件を全て満たすので、自然終了の run と同じに読み通過とした（原因が分かった事にはしない）。
+  - 受容した失敗・結んだ既知の課題: なし。所要: 約 51 分（見張りの開始 17:20:56Z → 終了 18:12:31Z。XML の test の時間は 2894.6 秒）。
+  - 原記録: Git 外の `TestResults/gate-s43b4/`（`watch-summary.json`・`launcher.json`・`runner-stdout.txt`・`runner-stderr.txt`、`cdf587dc-…/` の `results.xml`・`unity.log`・`step.json`・`stall-note.json`）。判定 C の evidence bundle には入れていない。Artifact Storage への stage は未実施。
 - 担当・モデル: 判断担当は AI（Claude Code、Anthropic）。実装・発見 C の session とは別の新しい session。計画・実装・発見 C と同じ系列のモデルなので、共通の盲点がありうる。
 
 ## 8. Phase C'
