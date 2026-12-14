@@ -12,7 +12,6 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
     {
         internal const int MaxManifestBytes = 4 * 1024 * 1024;
         internal const int MaxFiles = 100000;
-        internal const string SupportedUnityVersion = "6000.6.9f1";
         internal const int SupportedRootSchemaVersion = 2;
 
         internal static void RequireObjectFields(string json, params string[] names)
@@ -131,7 +130,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         {
             if (value.version != 1 || value.product != "OneStarMaker" || value.playerConfigSchemaVersion != 1)
                 Fail(ContentDeliveryFailureCode.CompatibilityMismatch, "Unsupported transport protocol.");
-            if (value.unityVersion != SupportedUnityVersion || value.rootSchemaVersion != SupportedRootSchemaVersion)
+            // Unity の版は記録として読むだけで、照合しない（別の Unity で build した content を OSM は拒まない。実際に読めるかは Unity に委ね、
+            // 版の違いは登録の時に Warning で知らせる）。記録として必須の欄なので、空・空白は形式の不備として拒む。
+            if (string.IsNullOrWhiteSpace(value.unityVersion))
+                Fail(ContentDeliveryFailureCode.InvalidManifest, "Manifest Unity version is blank.");
+            if (value.rootSchemaVersion != SupportedRootSchemaVersion)
                 Fail(ContentDeliveryFailureCode.CompatibilityMismatch, "Manifest is not compatible with this runtime.");
             if (!Segment(value.contentSet) || !Segment(value.revision))
                 Fail(ContentDeliveryFailureCode.InvalidManifest, "Content set or revision is invalid.");
@@ -139,7 +142,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 Fail(ContentDeliveryFailureCode.IdentityMismatch, "Requested content identity does not match the manifest.");
             if (value.target != request.Target)
                 Fail(ContentDeliveryFailureCode.TargetMismatch, "Requested target does not match the manifest.");
-            if (value.unityVersion != request.UnityVersion || value.rootSchemaVersion != request.RootSchemaVersion)
+            if (value.rootSchemaVersion != request.RootSchemaVersion)
                 Fail(ContentDeliveryFailureCode.CompatibilityMismatch, "Manifest compatibility does not match this consumer.");
             if (!Hash(digest) || digest != request.ManifestSha256)
                 Fail(ContentDeliveryFailureCode.IntegrityMismatch, "Manifest digest does not match the requested bytes.");

@@ -143,7 +143,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             var index = ContentRevisionIndex.Read(File.ReadAllBytes(Path.Combine(run.Origin, build.indexRelativePath)), build.indexSha256);
             side.presenceBefore = ContentUnitAcquisition.Inspect(store, index).Presence.ToString();
             var recording = new ContentUnitRecordingOrigin(ContentOrigins.Directory("o", run.Origin));
-            var request = new ContentUnitAcquisitionRequest(ContentUnitRun.ContentSet, build.target, build.unityVersion, ContentUnitRun.RootSchemaVersion,
+            var request = new ContentUnitAcquisitionRequest(ContentUnitRun.ContentSet, build.target, ContentUnitRun.RootSchemaVersion,
                 build.revision, build.indexSha256, units, 1L << 32);
             var result = await ContentUnitAcquisition.AcquireAsync(request, recording.IndexSource(run.Origin),
                 new[] { new ContentAcquisitionOrigin(recording, ContentOriginTrust.AcceptDeclared) }, store, CancellationToken.None);

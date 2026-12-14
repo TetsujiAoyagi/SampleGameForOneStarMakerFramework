@@ -419,7 +419,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             public async Task<InstalledContent> InstallAsync(PublishedContent published, CancellationToken token)
             {
                 var request = new ContentInstallRequest(published.ManifestSha256, published.ContentSet, published.Identity,
-                    Target, Application.unityVersion, RootSchemaVersion, _diskBudget);
+                    Target, RootSchemaVersion, _diskBudget);
                 using var source = new LocalContentArtifactSource(published.PublishPath);
                 var result = await new ContentInstaller(new ContentCacheStore(_cacheRoot)).InstallAsync(request, source, token);
                 Debug.Log(LogPrefix + "installed " + result.RevisionRoot + " (cache root " + _cacheRoot + ")");

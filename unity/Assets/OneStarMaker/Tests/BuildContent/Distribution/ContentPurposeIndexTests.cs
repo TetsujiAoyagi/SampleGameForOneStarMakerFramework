@@ -201,7 +201,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
                 Assert.DoesNotThrow(() => ContentManifestValidation.ValidateRequiredFields(json));
                 var manifest = JsonUtility.FromJson<ContentTransportManifest>(json);
                 Assert.DoesNotThrow(() => ContentManifestValidation.Validate(manifest, new string('a', 64),
-                    new ContentInstallRequest(new string('a', 64), "purpose-a", "revision-a", "StandaloneWindows64-Player", "6000.6.9f1", 2, 100)));
+                    new ContentInstallRequest(new string('a', 64), "purpose-a", "revision-a", "StandaloneWindows64-Player", 2, 100)));
             }
         }
 

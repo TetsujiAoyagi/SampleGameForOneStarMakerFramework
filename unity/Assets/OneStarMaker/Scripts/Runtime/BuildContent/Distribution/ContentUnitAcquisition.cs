@@ -13,12 +13,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
     public sealed class ContentUnitAcquisitionRequest
     {
         /// <param name="units">取る単位の名前。祖先の単位は索引から自動で足すので含めなくてよい。</param>
-        public ContentUnitAcquisitionRequest(string contentSet, string target, string unityVersion, int rootSchemaVersion,
+        public ContentUnitAcquisitionRequest(string contentSet, string target, int rootSchemaVersion,
             string revision, string indexSha256, IEnumerable<string> units, long diskBudgetBytes)
         {
             ContentSet = ContentOriginQuery.RequireSegment(contentSet, nameof(contentSet));
             Target = ContentOriginQuery.RequireSegment(target, nameof(target));
-            UnityVersion = string.IsNullOrWhiteSpace(unityVersion) ? throw new ArgumentException("Unity version is required.", nameof(unityVersion)) : unityVersion;
             RootSchemaVersion = rootSchemaVersion;
             Revision = ContentOriginQuery.RequireSegment(revision, nameof(revision));
             if (ContentRevisionIndex.IsUnitIdentity(revision))
@@ -35,7 +34,6 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
         public string ContentSet { get; }
         public string Target { get; }
-        public string UnityVersion { get; }
         public int RootSchemaVersion { get; }
         public string Revision { get; }
         public string IndexSha256 { get; }
@@ -312,7 +310,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             var protectedRevisions = selected.Select(x => index.FindUnit(x)!.Identity).ToArray();
             var meter = progress == null ? null : SetProgress.Start(index, selected, store, progress);
             // 索引の写しを置く入口なので、組の確認は索引の bytes の予約を含める（WriteRevisionIndex と同じ規則）。
-            var run = await AcquireUnitsAsync(index, selected, request.ContentSet, request.Target, request.UnityVersion, request.RootSchemaVersion,
+            var run = await AcquireUnitsAsync(index, selected, request.ContentSet, request.Target, request.RootSchemaVersion,
                 request.DiskBudgetBytes, protectedRevisions, origins, store, cancellationToken, meter, ContentAcquisitionIntent.Demand, bytes);
             leases.AddRange(run.Leases);
             var state = run.State;
@@ -379,7 +377,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// </para>
         /// </remarks>
         internal static async Task<ContentUnitLeasedAcquisition> AcquireLeasedAsync(ContentRevisionIndex index, IReadOnlyList<string> units,
-            string unityVersion, int rootSchemaVersion, long diskBudgetBytes, IReadOnlyList<string> protectedRevisions,
+            int rootSchemaVersion, long diskBudgetBytes, IReadOnlyList<string> protectedRevisions,
             IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken,
             ContentAcquisitionIntent intent = ContentAcquisitionIntent.Demand, IProgress<ContentUnitAcquisitionProgress>? progress = null)
         {
@@ -388,7 +386,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             if (units.Any(x => index.FindUnit(x) == null)) throw new ArgumentException("The revision index has no such unit.", nameof(units));
             if (origins == null || origins.Any(x => x == null)) throw new ArgumentNullException(nameof(origins));
             if (store == null) throw new ArgumentNullException(nameof(store));
-            var run = await AcquireUnitsAsync(index, units, index.ContentSet, index.Target, unityVersion, rootSchemaVersion, diskBudgetBytes,
+            var run = await AcquireUnitsAsync(index, units, index.ContentSet, index.Target, rootSchemaVersion, diskBudgetBytes,
                 protectedRevisions ?? throw new ArgumentNullException(nameof(protectedRevisions)), origins, store, cancellationToken,
                 progress == null ? null : SetProgress.Start(index, units, store, progress), intent, null);
             var leases = run.Leases.ToList();
@@ -425,7 +423,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         // 要求の取得は、最初の単位の前に組の確認をする（I2: 回収できる量を全て回収しても組の下限が入らなければ、何も追い出さずに UnitFailed）。
         // indexBytes は索引の写しを置く入口（公開の組の取得）だけが渡す。供給の要求は写しを置かないので null。
         private static async Task<UnitRun> AcquireUnitsAsync(ContentRevisionIndex index, IReadOnlyList<string> selected, string contentSet, string target,
-            string unityVersion, int rootSchemaVersion, long diskBudgetBytes, IReadOnlyList<string> protectedRevisions,
+            int rootSchemaVersion, long diskBudgetBytes, IReadOnlyList<string> protectedRevisions,
             IReadOnlyList<ContentAcquisitionOrigin> origins, ContentCacheStore store, CancellationToken cancellationToken, SetProgress? meter,
             ContentAcquisitionIntent intent, byte[]? indexBytes)
         {
@@ -455,7 +453,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     var name = selected[position];
                     var unit = index.FindUnit(name)!;
                     ContentAcquisitionResult result;
-                    using (var held = await ContentAcquisition.AcquireLeasedAsync(new ContentAcquisitionRequest(contentSet, target, unityVersion,
+                    using (var held = await ContentAcquisition.AcquireLeasedAsync(new ContentAcquisitionRequest(contentSet, target,
                                    rootSchemaVersion, diskBudgetBytes, new ContentPin(unit.Identity, unit.ManifestSha256), protectedRevisions)
                                { Intent = intent },
                                origins, store, cancellationToken, meter?.ForUnit(position), null))

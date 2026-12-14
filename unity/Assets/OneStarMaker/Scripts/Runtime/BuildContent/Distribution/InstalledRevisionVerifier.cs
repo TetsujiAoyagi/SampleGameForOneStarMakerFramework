@@ -29,9 +29,10 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         internal string ManifestSha256 { get; }
 
         /// <summary>
-        /// 検証で読んだ manifest の Unity の版と root schema の版（manifest の値そのもの）。要求時解決の候補の互換の事実に使う。
-        /// 検証は今の runtime の定数と一致しない manifest を拒むので今は定数と同じ値になるが、事実を定数から作ると
-        /// 互換の判定が常に通る形になるため、manifest から運ぶ。
+        /// 検証で読んだ manifest の Unity の版と root schema の版（manifest の値そのもの）。要求時解決の候補の互換の事実と、
+        /// 登録の時の版の違いの Warning に使う。Unity の版は照合しない記録で、実行中の Unity と違う値でありうる。
+        /// root schema の版は検証が今の runtime の定数と一致しない manifest を拒むので今は定数と同じ値になるが、
+        /// 事実を定数から作ると互換の判定が常に通る形になるため、manifest から運ぶ。
         /// </summary>
         internal string UnityVersion { get; }
         internal int RootSchemaVersion { get; }
@@ -124,7 +125,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             var dto = JsonUtility.FromJson<ContentTransportManifest>(json)
                 ?? throw new ContentDeliveryException(ContentDeliveryFailureCode.InvalidManifest, "Installed manifest is invalid.");
             var manifest = ContentManifestValidation.Validate(dto, digest, new ContentInstallRequest(digest, set, revision,
-                target, ContentManifestValidation.SupportedUnityVersion, ContentManifestValidation.SupportedRootSchemaVersion, long.MaxValue));
+                target, ContentManifestValidation.SupportedRootSchemaVersion, long.MaxValue));
             ContentDeliveryFiles.VerifyTree(Path.Combine(root, "content"), manifest);
             return manifest;
         }

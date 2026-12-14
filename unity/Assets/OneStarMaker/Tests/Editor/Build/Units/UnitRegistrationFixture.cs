@@ -95,18 +95,19 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         /// <param name="extra">単位の root に足す entry（既定は無し）。</param>
         /// <param name="withU3">boot の直下に独立した単位 u3 を足した木で公開する（既定は足さない）。</param>
         /// <param name="withPair">u3 に加えて pair・u4・u5 を足した木（<see cref="TreeWithPair"/>）で公開する（既定は足さない）。</param>
+        /// <param name="indexUnityVersion">索引に書く Unity の版（既定は単位の manifest と同じ <see cref="UnityVersion"/>）。</param>
         internal static async Task<UnitRegistrationFixture> CreateAsync(IReadOnlyList<string>? acquire = null, IReadOnlyList<ExtraRoot>? extra = null,
-            bool withU3 = false, bool withPair = false)
+            bool withU3 = false, bool withPair = false, string indexUnityVersion = UnityVersion)
         {
             var root = Path.Combine(Path.GetTempPath(), "osm-s44b1-units", Guid.NewGuid().ToString("N").Substring(0, 10));
             var origin = Path.Combine(root, "origin");
             extra ??= Array.Empty<ExtraRoot>();
             var tree = TreeFor(withU3, withPair);
-            var index = Publish(origin, extra, tree);
+            var index = Publish(origin, extra, tree, indexUnityVersion);
             var sha = ContentDeliveryFiles.Sha256(index);
             var fixture = new UnitRegistrationFixture(root, sha, tree);
             var result = await ContentUnitAcquisition.AcquireAsync(
-                new ContentUnitAcquisitionRequest(Set, Target, UnityVersion, 2, Revision, sha, acquire ?? new[] { "u1", "u2" }, 1024 * 1024),
+                new ContentUnitAcquisitionRequest(Set, Target, 2, Revision, sha, acquire ?? new[] { "u1", "u2" }, 1024 * 1024),
                 new LocalContentArtifactSource(origin), new[] { new ContentAcquisitionOrigin(ContentOrigins.Directory("o", origin), ContentOriginTrust.AcceptDeclared) },
                 fixture.Store, CancellationToken.None);
             Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), result.Reason);
@@ -177,7 +178,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
 
         // 単位の公開物（transport.json と content/payload.bin）と索引を取得元の root に書き、索引の bytes を返す。
         private static byte[] Publish(string origin, IReadOnlyList<ExtraRoot> extra,
-            (string Name, string Parent, (string Key, BuildContentKind Kind, string Guid)[] Roots)[] tree)
+            (string Name, string Parent, (string Key, BuildContentKind Kind, string Guid)[] Roots)[] tree, string indexUnityVersion)
         {
             var units = new List<ContentRevisionIndexUnitFile>();
             foreach (var (name, parent, roots) in tree)
@@ -204,7 +205,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             }
             var bytes = Encoding.UTF8.GetBytes(JsonUtility.ToJson(new ContentRevisionIndexFile
             {
-                version = 1, contentSet = Set, revision = Revision, target = Target, unityVersion = UnityVersion, rootSchemaVersion = 2,
+                version = 1, contentSet = Set, revision = Revision, target = Target, unityVersion = indexUnityVersion, rootSchemaVersion = 2,
                 bootstrapUnit = "boot", planDigest = new string('b', 64), units = units.ToArray()
             }, true));
             Directory.CreateDirectory(Path.Combine(origin, Revision));

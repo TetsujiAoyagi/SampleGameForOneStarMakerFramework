@@ -91,8 +91,7 @@ namespace OneStarMaker.Tests.Editor.Build
             var digest = ContentDeliveryFiles.Sha256(bytes);
             using var source = new LocalContentArtifactSource(published);
             var installed = await new ContentInstaller(new ContentCacheStore(Path.Combine(temp, "cache"))).InstallAsync(
-                new ContentInstallRequest(digest, "synthetic", result.Identity, BuildContentCoordinator.TargetName,
-                    Application.unityVersion, 2, long.MaxValue), source, CancellationToken.None);
+                new ContentInstallRequest(digest, "synthetic", result.Identity, BuildContentCoordinator.TargetName, 2, long.MaxValue), source, CancellationToken.None);
             Assert.That(installed.ManifestSha256, Is.EqualTo(digest));
         }
 

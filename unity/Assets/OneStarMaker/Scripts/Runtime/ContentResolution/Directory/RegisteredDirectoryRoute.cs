@@ -149,7 +149,6 @@ namespace OneStarMaker.Runtime.ContentResolution
                 var unitsEnvelope = new ContentCompatibilityEnvelope(
                     units.ContentSet,
                     units.Target,
-                    ContentManifestValidation.SupportedUnityVersion,
                     ContentManifestValidation.SupportedRootSchemaVersion,
                     revision: null);
                 var unitsProviders = unitsOverlayProvider == null
@@ -170,7 +169,6 @@ namespace OneStarMaker.Runtime.ContentResolution
             var envelope = new ContentCompatibilityEnvelope(
                 verified!.ContentSet,
                 verified.Target,
-                ContentManifestValidation.SupportedUnityVersion,
                 ContentManifestValidation.SupportedRootSchemaVersion,
                 revision: null);
             // 上書き → base の順。上書きの層が選ばれた要求は base の供給元が NotFound を返すので、順は採用の結果を変えず、probe の経緯を決める。

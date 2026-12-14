@@ -129,7 +129,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             var store = _f.Store();
             var source = ContentOrigins.Directory("o1", _f.OriginRoot)
                 .OpenArtifacts(new ContentOriginEntry(F.Set, F.Target, F.Damaged, _f.Digest(F.Damaged), F.Damaged));
-            var request = new ContentInstallRequest(_f.Digest(F.Damaged), F.Set, F.Damaged, F.Target, OriginFixture.UnityVersion, 2, 1024 * 1024);
+            var request = new ContentInstallRequest(_f.Digest(F.Damaged), F.Set, F.Damaged, F.Target, 2, 1024 * 1024);
 
             var installed = await new ContentInstaller(store).InstallAsync(request, source, CancellationToken.None);
 
@@ -183,7 +183,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             if (installerDirectly)
             {
                 var source = ContentOrigins.Directory("o1", _f.OriginRoot).OpenArtifacts(new ContentOriginEntry(F.Set, F.Target, "rc", other, "rc"));
-                var request = new ContentInstallRequest(other, F.Set, "rc", F.Target, OriginFixture.UnityVersion, 2, 1024 * 1024);
+                var request = new ContentInstallRequest(other, F.Set, "rc", F.Target, 2, 1024 * 1024);
                 // Assert.ThrowsAsync は main thread で同期に待ち、installer の継続が Unity の同期 context に戻れず止まるので、await で受ける。
                 ContentDeliveryException? error = null;
                 try { await new ContentInstaller(_f.Store()).InstallAsync(request, source, CancellationToken.None); }

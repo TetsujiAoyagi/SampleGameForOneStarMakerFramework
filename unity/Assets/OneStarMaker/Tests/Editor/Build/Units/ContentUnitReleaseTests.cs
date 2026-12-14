@@ -137,7 +137,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
 
         private static async Task<ContentAcquisitionResult> Acquire(string origin, string cacheRoot)
             => await ContentAcquisition.AcquireAsync(
-                new ContentAcquisitionRequest(Set, BuildContentCoordinator.TargetName, Application.unityVersion,
+                new ContentAcquisitionRequest(Set, BuildContentCoordinator.TargetName,
                     ContentManifestValidation.SupportedRootSchemaVersion, 1024L * 1024 * 1024),
                 new[] { new ContentAcquisitionOrigin(ContentOrigins.Directory("origin", origin), ContentOriginTrust.AcceptDeclared) },
                 new ContentCacheStore(cacheRoot), CancellationToken.None);

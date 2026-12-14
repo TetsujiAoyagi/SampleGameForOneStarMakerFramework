@@ -136,7 +136,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         public async Task NotFound_ReturnsTransportFailureAndDoesNotPublish()
         {
             using var source = new HttpContentArtifactSource(_site!.BaseUri);
-            var request = new ContentInstallRequest(new string('a', 64), "set", "revision", Target, UnityVersion, 2, 1024 * 1024);
+            var request = new ContentInstallRequest(new string('a', 64), "set", "revision", Target, 2, 1024 * 1024);
             var exception = await CaptureException<ContentDeliveryException>(async () =>
                 await new ContentInstaller(new ContentCacheStore(CacheRoot)).InstallAsync(request, source, CancellationToken.None));
             Assert.That(exception.Code, Is.EqualTo(ContentDeliveryFailureCode.TransportFailure));
@@ -409,8 +409,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
 
         private Task<ContentInstallResult> Install(ContentTransportManifest manifest, byte[] manifestBytes, IContentArtifactSource source)
         {
-            var request = new ContentInstallRequest(ContentDeliveryFiles.Sha256(manifestBytes), manifest.contentSet, manifest.revision, manifest.target,
-                manifest.unityVersion, manifest.rootSchemaVersion, 1024 * 1024);
+            var request = new ContentInstallRequest(ContentDeliveryFiles.Sha256(manifestBytes), manifest.contentSet, manifest.revision, manifest.target, manifest.rootSchemaVersion, 1024 * 1024);
             return new ContentInstaller(new ContentCacheStore(CacheRoot)).InstallAsync(request, source, CancellationToken.None);
         }
 

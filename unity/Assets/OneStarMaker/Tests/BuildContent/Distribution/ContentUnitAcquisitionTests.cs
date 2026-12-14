@@ -98,6 +98,33 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That(afterEvict.IsInstalled("u1"), Is.True);
         }
 
+        /// <summary>
+        /// 索引の版と単位の manifest の版が互いに違い、どちらも実行中の Unity と違う revision を取得できる（OSM は Unity の版で拒まない）。
+        /// 公開の組の取得と、供給が使う lease の取得の両方で見る（どちらも索引と単位の manifest を照合しない）。
+        /// </summary>
+        [Test]
+        public async Task AcquiresUnitWhoseManifestUnityDiffersFromIndex()
+        {
+            const string indexUnity = "6000.5.0f1", manifestUnity = "6000.7.0a1";
+            Assume.That(UnityEngine.Application.unityVersion, Is.Not.EqualTo(indexUnity).And.Not.EqualTo(manifestUnity));
+            var origin = _fixture.OriginRoot(2);
+            var index = UnitOriginFixture.Publish(origin, x => x.unityVersion = indexUnity, manifestUnityVersion: manifestUnity);
+            var indexSha = ContentDeliveryFiles.Sha256(index);
+            var recording = new RecordingOrigin(ContentOrigins.Directory("o2", origin));
+
+            var result = await ContentUnitAcquisition.AcquireAsync(UnitOriginFixture.Request(indexSha, new[] { "u1" }), recording.IndexSource(origin),
+                new[] { OriginFixture.Accept(recording) }, _fixture.Store(), CancellationToken.None);
+            Assert.That(result.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), result.Reason);
+            Assert.That(InstalledUnits(), Is.EqualTo(new[] { "boot", "common", "group", "u1" }));
+
+            var parsed = ContentRevisionIndex.Read(index, indexSha);
+            Assert.That(parsed.UnityVersion, Is.EqualTo(indexUnity));
+            using var leased = await ContentUnitAcquisition.AcquireLeasedAsync(parsed, new[] { "u2" }, 2, 1024 * 1024,
+                new[] { UnitOriginFixture.Identity("common"), UnitOriginFixture.Identity("boot"), UnitOriginFixture.Identity("u2") },
+                new[] { OriginFixture.Accept(recording) }, _fixture.Store(), CancellationToken.None);
+            Assert.That(leased.Result.State, Is.EqualTo(ContentUnitAcquisitionState.Acquired), leased.Result.Reason);
+        }
+
         [Test]
         public async Task IndexDigestMismatch_InstallsNothing()
         {
@@ -267,7 +294,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         public async Task UnknownUnitOrMismatchedRequest_IsRejectedBeforeInstalling()
         {
             Assert.That((await Acquire(new[] { "nowhere" })).State, Is.EqualTo(ContentUnitAcquisitionState.IndexInvalid));
-            var request = new ContentUnitAcquisitionRequest("otherset", OriginFixture.Target, OriginFixture.UnityVersion, 2, UnitOriginFixture.Revision,
+            var request = new ContentUnitAcquisitionRequest("otherset", OriginFixture.Target, 2, UnitOriginFixture.Revision,
                 _indexSha, new[] { "u1" }, 1024 * 1024);
             var result = await ContentUnitAcquisition.AcquireAsync(request, _recording.IndexSource(_origin), new[] { OriginFixture.Accept(_recording) },
                 _fixture.Store(), CancellationToken.None);
@@ -302,7 +329,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         {
             var index = Index();
             var selected = index.WithAncestors(units);
-            using var leased = await ContentUnitAcquisition.AcquireLeasedAsync(index, selected, OriginFixture.UnityVersion, 2, budget,
+            using var leased = await ContentUnitAcquisition.AcquireLeasedAsync(index, selected, 2, budget,
                 selected.Select(x => index.FindUnit(x)!.Identity).ToArray(), new[] { OriginFixture.Accept(_recording) }, _fixture.Store(),
                 CancellationToken.None, ContentAcquisitionIntent.Demand);
             return leased.Result;

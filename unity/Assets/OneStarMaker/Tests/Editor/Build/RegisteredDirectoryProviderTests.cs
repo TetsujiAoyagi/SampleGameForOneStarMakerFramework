@@ -240,7 +240,6 @@ namespace OneStarMaker.Tests.Editor.Build
 
             Assert.That(route!.Envelope.ContentSet, Is.EqualTo(Set));
             Assert.That(route.Envelope.Target, Is.EqualTo(Target));
-            Assert.That(route.Envelope.EngineVersion, Is.EqualTo(ContentManifestValidation.SupportedUnityVersion));
             Assert.That(route.Envelope.RootSchemaVersion, Is.EqualTo(ContentManifestValidation.SupportedRootSchemaVersion));
             Assert.That(route.Envelope.Revision, Is.Null, "revision は固定しない");
             Assert.That(route.Policy.Providers, Is.EqualTo(new IContentProvider[] { route.Provider }));
@@ -252,7 +251,6 @@ namespace OneStarMaker.Tests.Editor.Build
             Assert.That(rule.Evaluate(request, candidate, out var why), Is.EqualTo(ContentCompatibilityMismatch.Compatible), why);
         });
 
-        [TestCase("engine")]
         [TestCase("schema")]
         [TestCase("contentSet")]
         public Task Route_RejectsCandidatesWhoseFactsOrSetDiffer(string change)
@@ -269,11 +267,6 @@ namespace OneStarMaker.Tests.Editor.Build
             var identity = original.Identity;
             switch (change)
             {
-                case "engine":
-                    // 1 文字だけ変える。
-                    var engine = facts[ContentCompatibilityFactKeys.EngineVersion];
-                    facts[ContentCompatibilityFactKeys.EngineVersion] = engine.Substring(0, engine.Length - 1) + (engine[engine.Length - 1] == '1' ? '2' : '1');
-                    break;
                 case "schema":
                     facts[ContentCompatibilityFactKeys.RootSchemaVersion] = (ContentManifestValidation.SupportedRootSchemaVersion + 1).ToString();
                     break;
@@ -330,7 +323,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 { "transport.json", manifestBytes },
                 { "content/payload.bin", payload },
             });
-            var request = new ContentInstallRequest(digest, Set, Revision, Target, ManifestUnityVersion, ManifestRootSchemaVersion, 1024 * 1024);
+            var request = new ContentInstallRequest(digest, Set, Revision, Target, ManifestRootSchemaVersion, 1024 * 1024);
             var result = await new ContentInstaller(new ContentCacheStore(cacheRoot)).InstallAsync(request, source, CancellationToken.None);
             Assert.That(result.ManifestSha256, Is.EqualTo(digest));
             return result;

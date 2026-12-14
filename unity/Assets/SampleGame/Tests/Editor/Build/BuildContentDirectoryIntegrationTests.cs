@@ -269,7 +269,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 StartInstallForTest(async cancellation =>
                 {
                     var installRequest = new ContentInstallRequest(_manifestDigest, "fixture", first.Identity,
-                        BuildContentCoordinator.TargetName, Application.unityVersion, 2, long.MaxValue);
+                        BuildContentCoordinator.TargetName, 2, long.MaxValue);
                     var server = new LoopbackArtifactServer(published, cancellation);
                     await ContentInstallTestOperation.RunWithShutdownAsync(async () =>
                     {

@@ -97,7 +97,7 @@ namespace OneStarMaker.ContentResolutionOfflineTests
         private static void Overlay_EachBranchRow_RejectsWithItsValue()
         {
             var rule = new ContentCompatibilityRule(Env);
-            var fixedRevision = new ContentCompatibilityRule(new ContentCompatibilityEnvelope("set", "target", Engine, 2, revision: "r1"));
+            var fixedRevision = new ContentCompatibilityRule(new ContentCompatibilityEnvelope("set", "target", 2, revision: "r1"));
 
             // Row 2: the rule called alone compares the expected identity (the resolver drops the pin before the rule).
             Verdict(rule, Req(expected: X), OverlayCand("O"), ContentCompatibilityMismatch.ExpectedIdentityMismatch);
@@ -116,7 +116,7 @@ namespace OneStarMaker.ContentResolutionOfflineTests
             True(ownTarget.Contains("overlay target"), "reason names the overlay target: " + ownTarget);
             // Row 7.
             Verdict(rule, Req(), OverlayCand("O", facts: OverlayFacts(engine: null)), ContentCompatibilityMismatch.EngineVersionMissing);
-            Verdict(rule, Req(), OverlayCand("O", facts: OverlayFacts(engine: "engine-2")), ContentCompatibilityMismatch.EngineVersionMismatch);
+            Verdict(rule, Req(), OverlayCand("O", facts: OverlayFacts(engine: "engine-2")), ContentCompatibilityMismatch.Compatible);
             // Row 8.
             Verdict(rule, Req(), OverlayCand("O", facts: OverlayFacts(schema: null)), ContentCompatibilityMismatch.SchemaVersionMissing);
             Verdict(rule, Req(), OverlayCand("O", facts: OverlayFacts(schema: "02")), ContentCompatibilityMismatch.SchemaVersionMalformed);
@@ -134,7 +134,8 @@ namespace OneStarMaker.ContentResolutionOfflineTests
             Verdict(rule, Req(), OverlayCand("O", facts: missingAndWrongSet), ContentCompatibilityMismatch.OverlayBaseFactMissing);
             Verdict(rule, Req(), OverlayCand("O", facts: OverlayFacts(baseSet: "other", baseTarget: "other-target")), ContentCompatibilityMismatch.ContentSetMismatch);
             Verdict(rule, Req(), OverlayCand("O", facts: OverlayFacts(baseTarget: "other-target", engine: "engine-2")), ContentCompatibilityMismatch.TargetMismatch);
-            Verdict(rule, Req(), OverlayCand("O", facts: OverlayFacts(engine: "engine-2", schema: "1")), ContentCompatibilityMismatch.EngineVersionMismatch);
+            Verdict(rule, Req(), OverlayCand("O", facts: OverlayFacts(engine: null, schema: "1")), ContentCompatibilityMismatch.EngineVersionMissing);
+            Verdict(rule, Req(), OverlayCand("O", facts: OverlayFacts(engine: "engine-2", schema: "1")), ContentCompatibilityMismatch.SchemaVersionMismatch);
         }
 
         // O6: a pinned request never adopts the overlay (its digest is empty); the resolver drops it before the rule.

@@ -21,15 +21,20 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         private const string Target = "StandaloneWindows64-Player";
         private const string PlaceholderHash = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
 
-        [TestCase("set", "other", Target, "6000.6.9f1", ContentDeliveryFailureCode.IdentityMismatch)]
-        [TestCase("set", "revision", "OtherTarget", "6000.6.9f1", ContentDeliveryFailureCode.TargetMismatch)]
-        [TestCase("set", "revision", Target, "other", ContentDeliveryFailureCode.CompatibilityMismatch)]
+        // Unity の版は照合しないので、互換の不一致は root schema の版だけで起きる。manifest 2・要求 3 は要求との照合で、
+        // manifest 3・要求 3 は runtime の知る版との照合で拒む（どちらも CompatibilityMismatch）。
+        [TestCase("set", "other", Target, 2, 2, ContentDeliveryFailureCode.IdentityMismatch)]
+        [TestCase("set", "revision", "OtherTarget", 2, 2, ContentDeliveryFailureCode.TargetMismatch)]
+        [TestCase("set", "revision", Target, 2, 3, ContentDeliveryFailureCode.CompatibilityMismatch)]
+        [TestCase("set", "revision", Target, 3, 3, ContentDeliveryFailureCode.CompatibilityMismatch)]
         public void ManifestMismatch_ReturnsStructuredFailure(
-            string set, string revision, string target, string unity, ContentDeliveryFailureCode expected)
+            string set, string revision, string target, int manifestRootSchema, int requestRootSchema, ContentDeliveryFailureCode expected)
         {
-            var request = new ContentInstallRequest(PlaceholderHash, set, revision, target, unity, 2, 100);
+            var request = new ContentInstallRequest(PlaceholderHash, set, revision, target, requestRootSchema, 100);
+            var manifest = CreateManifest();
+            manifest.rootSchemaVersion = manifestRootSchema;
             var error = Assert.Throws<ContentDeliveryException>(
-                () => ContentManifestValidation.Validate(CreateManifest(), PlaceholderHash, request));
+                () => ContentManifestValidation.Validate(manifest, PlaceholderHash, request));
             Assert.That(error!.Code, Is.EqualTo(expected));
         }
 
@@ -197,8 +202,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             using var source = new CleanupBlockingSource(cacheRoot, manifestBytes, payload);
             try
             {
-                var request = new ContentInstallRequest(digest, "set", "revision", Target,
-                    "6000.6.9f1", 2, 1024 * 1024);
+                var request = new ContentInstallRequest(digest, "set", "revision", Target, 2, 1024 * 1024);
 
                 var error = await CaptureException<ContentDeliveryException>(async () =>
                     await new ContentInstaller(new ContentCacheStore(cacheRoot)).InstallAsync(

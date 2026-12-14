@@ -138,7 +138,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             CancellationToken token)
         {
             // 祖先の単位は組の取得が足すので、選ぶのは bootstrap の単位だけ。
-            var unitRequest = new ContentUnitAcquisitionRequest(request.ContentSet, request.Target, request.UnityVersion, request.RootSchemaVersion,
+            var unitRequest = new ContentUnitAcquisitionRequest(request.ContentSet, request.Target, request.RootSchemaVersion,
                 revision, digest, new[] { search.Index!.BootstrapUnit }, request.DiskBudgetBytes);
             var held = await ports.AcquireUnits(unitRequest, search.Source!, settings.Origins, store, unitProgress, token);
             try

@@ -85,7 +85,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             ContentAcquisitionIntent intent = ContentAcquisitionIntent.Demand, ContentCacheStore? store = null)
         {
             if (!_digests.ContainsKey(set + "/" + revision)) Publish(set, revision);
-            var request = new ContentAcquisitionRequest(set, Target, OriginFixture.UnityVersion, 2, budget, new ContentPin(revision, Digest(set, revision)))
+            var request = new ContentAcquisitionRequest(set, Target, 2, budget, new ContentPin(revision, Digest(set, revision)))
                 { Intent = intent };
             return ContentAcquisition.AcquireAsync(request, new[] { OriginFixture.Accept(ContentOrigins.Directory("o1", OriginRoot)) },
                 store ?? Store(), CancellationToken.None);

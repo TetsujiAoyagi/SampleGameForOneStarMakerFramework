@@ -282,7 +282,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             var priorRoot = _fixture.OriginRoot(9);
             OriginFixture.Publish(priorRoot, "r0", payload: new string('p', 2000));
             OriginFixture.WriteHead(priorRoot, "r0");
-            var request = new ContentAcquisitionRequest(OriginFixture.Set, OriginFixture.Target, OriginFixture.UnityVersion, 2, 1024 * 1024);
+            var request = new ContentAcquisitionRequest(OriginFixture.Set, OriginFixture.Target, 2, 1024 * 1024);
             var prior = await ContentAcquisition.AcquireAsync(request, new[] { OriginFixture.Accept(ContentOrigins.Directory("prior", priorRoot)) },
                 _fixture.Store(), CancellationToken.None);
             Assert.That(prior.State, Is.EqualTo(ContentAcquisitionState.Acquired), prior.Reason);

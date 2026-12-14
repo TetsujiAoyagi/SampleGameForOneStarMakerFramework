@@ -477,7 +477,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             // 設定の読みの失敗（Refused。public の Start() では Failed）になる: head へ黙って切り替えず、cache にも記録にも触れない。
             var pin = ContentPinFile.Read(settings.PinPath, declaration.Name, VerifyPlayLauncher.Target);
             // Unity の API（版の読み）は main thread のここで読み、worker へは値だけを渡す。
-            var request = new ContentAcquisitionRequest(declaration.Name, VerifyPlayLauncher.Target, Application.unityVersion, RootSchemaVersion,
+            var request = new ContentAcquisitionRequest(declaration.Name, VerifyPlayLauncher.Target, RootSchemaVersion,
                 settings.DiskBudgetBytes, pin.RequirePin());
             var key = new ContentAcquireKey(declaration.Name, settings.CacheRoot, settings.DiskBudgetBytes, settings.OriginRoot, settings.LanBaseUrl,
                 pin.KeyRevision, pin.KeyManifestSha256);

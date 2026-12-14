@@ -28,8 +28,9 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
 
         /// <summary>単位の公開物と索引を書き、索引の bytes を返す。<paramref name="change"/> で索引を書き換えられる。</summary>
         /// <param name="payloadBytesOf">単位ごとの payload の大きさ（null なら全て <paramref name="payloadBytes"/>）。</param>
+        /// <param name="manifestUnityVersion">単位の manifest に書く Unity の版（null なら <see cref="OriginFixture.UnityVersion"/>）。</param>
         internal static byte[] Publish(string originRoot, Action<ContentRevisionIndexFile>? change = null, int payloadBytes = 64,
-            Func<string, int>? payloadBytesOf = null)
+            Func<string, int>? payloadBytesOf = null, string? manifestUnityVersion = null)
         {
             var units = new List<ContentRevisionIndexUnitFile>();
             foreach (var (name, parent, keys) in Tree)
@@ -39,7 +40,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
                 var directory = Path.Combine(originRoot, identity);
                 Directory.CreateDirectory(Path.Combine(directory, "content"));
                 File.WriteAllBytes(Path.Combine(directory, "content", "payload.bin"), payload);
-                var manifest = OriginFixture.ManifestBytes(identity, payload);
+                var manifest = OriginFixture.ManifestBytes(identity, payload, manifestUnityVersion ?? OriginFixture.UnityVersion);
                 File.WriteAllBytes(Path.Combine(directory, "transport.json"), manifest);
                 units.Add(new ContentRevisionIndexUnitFile
                 {
@@ -81,7 +82,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         }
 
         internal static ContentUnitAcquisitionRequest Request(string indexSha256, string[] units, long budget = 1024 * 1024)
-            => new(OriginFixture.Set, OriginFixture.Target, OriginFixture.UnityVersion, 2, Revision, indexSha256, units, budget);
+            => new(OriginFixture.Set, OriginFixture.Target, 2, Revision, indexSha256, units, budget);
     }
 
     /// <summary>照会した revision と、開いた相対 path（`&lt;entry の revision&gt;/&lt;path&gt;`）を記録する取得元の包み。</summary>

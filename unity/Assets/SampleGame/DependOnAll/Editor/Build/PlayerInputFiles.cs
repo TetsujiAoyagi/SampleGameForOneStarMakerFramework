@@ -45,7 +45,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 var full = Path.Combine(projectRoot, path.Replace('/', Path.DirectorySeparatorChar));
                 // 起点に挙げた file が無いのは project の壊れで、指紋から黙って抜くと比較が漏れるので止める。
                 if (!File.Exists(full)) throw new FileNotFoundException("A Player input file is missing: " + path, full);
-                entries.Add(new PlayerInputFileEntry(path, Sha256(full)));
+                entries.Add(new PlayerInputFileEntry(path, Sha256(File.ReadAllBytes(full))));
             }
             return entries;
         }
@@ -107,11 +107,36 @@ namespace SampleGame.DependOnAll.Editor.Build
         private static string Relative(string projectRoot, string fullPath) =>
             PlayerCompatibility.Normalize(Path.GetFullPath(fullPath).Substring(projectRoot.TrimEnd(Path.DirectorySeparatorChar).Length));
 
-        private static string Sha256(string path)
+        /// <summary>
+        /// file の bytes の指紋（小文字の 16 進の SHA-256）。bytes に NUL が無ければ CRLF の組を LF にしてから hash し、NUL があれば
+        /// bytes のまま hash する。同じ commit でも checkout の <c>core.autocrlf</c> で <c>.json</c>・<c>.txt</c> の改行が変わり、
+        /// それで指紋が食い違うと入口が誤って止まる（利用者の repo の <c>.gitattributes</c> は当てにできないので、正規化はこちらで持つ）。
+        /// <para>
+        /// text と binary は NUL の有無（file の全体）だけで分け、名前や拡張子は見ない。NUL を含まない binary で、違いが CRLF と LF だけの
+        /// 変更は同じ指紋になる（仕様として受け入れた見逃し）。単独の CR は変えない。規則を変えたら <see cref="PlayerCompatibilityRecord.CurrentSchemaVersion"/> を上げる
+        /// （古い規則の記録を新しい規則で比べると、黙って食い違うか黙って一致する）。
+        /// </para>
+        /// </summary>
+        internal static string Sha256(byte[] bytes)
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+            if (bytes == null) throw new ArgumentNullException(nameof(bytes));
+            var content = Array.IndexOf(bytes, (byte)0) >= 0 ? bytes : WithoutCarriageReturnBeforeLineFeed(bytes);
             using var hash = SHA256.Create();
-            return string.Concat(hash.ComputeHash(stream).Select(x => x.ToString("x2")));
+            return string.Concat(hash.ComputeHash(content).Select(x => x.ToString("x2")));
+        }
+
+        private static byte[] WithoutCarriageReturnBeforeLineFeed(byte[] bytes)
+        {
+            var result = new byte[bytes.Length];
+            var length = 0;
+            for (var i = 0; i < bytes.Length; i++)
+            {
+                if (bytes[i] == (byte)'\r' && i + 1 < bytes.Length && bytes[i + 1] == (byte)'\n') continue;
+                result[length++] = bytes[i];
+            }
+            if (length == bytes.Length) return bytes;
+            Array.Resize(ref result, length);
+            return result;
         }
     }
 }

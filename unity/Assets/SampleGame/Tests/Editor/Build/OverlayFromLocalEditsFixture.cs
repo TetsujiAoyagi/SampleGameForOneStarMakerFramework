@@ -272,7 +272,7 @@ namespace OneStarMaker.Tests.Editor.Build
         internal static async Task<ContentInstallResult> InstallAsync(string published, string digest, string revision, string cacheRoot)
         {
             using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            var request = new ContentInstallRequest(digest, BaseSet, revision, BuildContentCoordinator.TargetName, Application.unityVersion, 2, long.MaxValue);
+            var request = new ContentInstallRequest(digest, BaseSet, revision, BuildContentCoordinator.TargetName, 2, long.MaxValue);
             using var local = new LocalContentArtifactSource(published);
             return await new ContentInstaller(new ContentCacheStore(cacheRoot)).InstallAsync(request, local, cancellation.Token);
         }
@@ -284,7 +284,7 @@ namespace OneStarMaker.Tests.Editor.Build
         internal static async Task<ContentInstallResult> InstallFromHttpAsync(string published, string digest, string revision, string cacheRoot)
         {
             using var cancellation = new CancellationTokenSource(TimeSpan.FromSeconds(60));
-            var request = new ContentInstallRequest(digest, BaseSet, revision, BuildContentCoordinator.TargetName, Application.unityVersion, 2, long.MaxValue);
+            var request = new ContentInstallRequest(digest, BaseSet, revision, BuildContentCoordinator.TargetName, 2, long.MaxValue);
             ContentInstallResult? installed = null;
             var server = new LoopbackArtifactServer(published, cancellation.Token);
             await ContentInstallTestOperation.RunWithShutdownAsync(async () =>

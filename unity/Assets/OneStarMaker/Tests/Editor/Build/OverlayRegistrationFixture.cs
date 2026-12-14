@@ -186,7 +186,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 { "transport.json", manifestBytes },
                 { "content/payload.bin", payload },
             });
-            var request = new ContentInstallRequest(digest, Set, Revision, Target, UnityVersion, RootSchemaVersion, 1024 * 1024);
+            var request = new ContentInstallRequest(digest, Set, Revision, Target, RootSchemaVersion, 1024 * 1024);
             var result = await new ContentInstaller(new ContentCacheStore(cacheRoot)).InstallAsync(request, source, CancellationToken.None);
             Assert.That(result.ManifestSha256, Is.EqualTo(digest));
             return result;

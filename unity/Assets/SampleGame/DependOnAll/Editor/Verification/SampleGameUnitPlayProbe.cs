@@ -309,7 +309,7 @@ namespace SampleGame.DependOnAll.Editor.Verification
                 File.WriteAllBytes(Path.Combine(published, "transport.json"), bytes);
                 observation.manifestSha256 = ReadFile(Path.Combine(published, "transport.json")).sha256;
                 observation.usedBefore = store.Inspect().UsedBytes;
-                var request = new ContentInstallRequest(observation.manifestSha256, FillerSet, revision, VerifyPlayLauncher.Target, Application.unityVersion, 2,
+                var request = new ContentInstallRequest(observation.manifestSha256, FillerSet, revision, VerifyPlayLauncher.Target, 2,
                     budgetBytes);
                 using var source = new LocalContentArtifactSource(published);
                 try
