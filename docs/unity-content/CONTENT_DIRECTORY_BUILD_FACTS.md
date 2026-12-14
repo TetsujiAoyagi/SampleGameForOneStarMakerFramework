@@ -552,7 +552,12 @@ content の disk cache の transaction（`control/transaction.lock` を共有な
 - **製品の外の転送（参考、使い捨ての `curl.exe` 8.22）:** 同じ 279 file を Y から X へ直列・同時 2・4・8 本で取ると、どれも 5.5〜7.5 秒（約 1.3〜1.7 MB / 秒で頭打ち）で、同時の本数でほとんど変わらなかった。同じ測定を X の上で X 自身へ向けると 0.18〜0.69 秒。curl は接続を使い回すので、Unity の Mono の `HttpClient` の同時の振る舞いは示さない。模擬の server の送りの上限は接続ごとなので、同時の本数を増やすと合計の帯域も増える（この LAN と逆）。
 - **閉じた port への接続（.NET、X の上）:** 閉じた port への GET の接続の拒否は 1 回あたり約 2.0 秒だった（Windows の再試行）。Unity の Mono では測っていない。
 
-測っていないもの（結果を変えうる）: 目的 build の hash・install・登録・初回 Scene の段ごと、単位の acquire の中の照会・転送・install の内訳、単位の local cold、繰り返し（先読みの所要は 2 回だけ）、cache の warm と cold の比較、有線どうし・2 台を超える構成、Wifi の切断と復帰（[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「まだ保証しないこと」の観測）、Player、単位の base に重ねる上書き。
+- **取得が進まない・失敗した時の Console の行と、Play の停止の後片付け（1 台、S4-3b-4）:** 2026-12-15、PR #290、driver `tools/s43b4-lan-outage.ps1`（1 台の 2 つの checkout。配る側は loopback の模擬の server、取得する側は窓のある Editor）。動作確認の run と判定の run の各 1 回で、どちらも同じ形の答えだった（数は判定の run）。行の契約は [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位の追加」の「待ちと失敗の Console の行」。
+  - 要求の組の単位の content の file を、要求を読んだ後に応答せずに切る（`closeBeforeHeaders`。先読みは最初の単位の 1 回だけの 503 で止め、「スタート」の時点で要求の単位が cache に無い形にした）: 始まりの行、機械の行 `state=Failed`、人が読む error の行の順に出た。error の行の 1 行目に `unreachable`・`OSMContentOrigin.json`・「Play を止めてやり直す」があり、その後ろに 2 つの取得元（手元の directory と HTTP）の段・outcome・理由が出た。先読みの失敗は warning の人が読む行で、`unreachable` と影響の文だった。規則を外して同じ cache で Play し直すと季節の Scene が stable になり、要求の組の `alreadyInstalled` は計 2 だった。
+  - 遅い転送（接続ごとに 8302 bytes / 秒）: 要求の組の `acquireMs` は 163549 と 703932 で、どちらも `state=Succeeded`（120 秒の実時間の期限は無い）。進みの行は先読み 18 行、要求の組 32 行と 139 行で、隣り合う行の間隔はどれも 5 秒以上だった。
+  - Play の停止: 止まる server（応答の head の前、body の途中）に先読みが当たっている間、要求の組が当たっている間、要求を切った失敗の後の 5 点で Play を止めた（点ごとに新しい cache root）。5 点とも、停止の操作から 1359〜2306 ms で Unity の process の模擬の server の port への接続（`Established`・`CloseWait`・`FinWait1`・`FinWait2`）が 0 になって 60 秒の観測の終わりまで 0 のまま、`staging/` は空、停止から次の Play の開始までの Editor.log に供給の行は無く、次の Play は季節の Scene が stable で 4 単位とも installed だった。要求の組の停止点では、先読みが同じ path の止まりに当たって無通信の期限（約 30 秒）で失敗した後に、要求の組が止まりに当たった。
+
+測っていないもの（結果を変えうる）: 目的 build の hash・install・登録・初回 Scene の段ごと、単位の acquire の中の照会・転送・install の内訳、単位の local cold、繰り返し（先読みの所要は 2 回だけ）、cache の warm と cold の比較、有線どうし・2 台を超える構成、実の Wifi の切断と復帰（[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「まだ保証しないこと」の観測。上の S4-3b-4 の項は 1 台の模擬の server の切断）、Player、単位の base に重ねる上書き。
 
 ## 確かめていないこと
 

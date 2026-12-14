@@ -3,7 +3,9 @@
     S4-3b-4（LAN の取得が進まなくなった時に開発者が次の操作を分かるようにする）の 1 台の検証の case の列を実行する。
 .DESCRIPTION
     動作確認と判定 C の実行担当が呼ぶ driver。実機の検証の基盤（tools/Harness/Scenario.psm1）の上で、1 台の PC の 2 つの checkout
-    （X: 配る側の publish、Y: 取得する側の窓のある Editor）を使う。HANDOFF は docs/handoff/LAN_DISCONNECT_RECOVERY.md の §5.3。
+    （X: 配る側の publish、Y: 取得する側の窓のある Editor）を使う。HANDOFF は docs/handoff/LAN_DISCONNECT_RECOVERY.md の §5.3
+    （Phase D で削除した。commit 0927c20c の tree にある）。使い方は tools/Harness/README.md「1 台で LAN の取得の故障を当てる（S4-3b-4）」、
+    行の契約は unity/Assets/Docs/Architecture/13-resource-system.md「単位の追加」の「待ちと失敗の Console の行」。
 
     PublishUnits（X）→ Prepare（Y）→ R1 → R2 → R3 → Cleanup。
       - PublishUnits: batch の Unity で単位に分けた revision を run の外部 root の units へ出す（S4-3b-2 の driver と同じ口）。
