@@ -5,7 +5,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案、revision 1。A2 の 3 件の採否を §5.5 に記録した。次は Draft PR の外部計画レビューと owner の凍結の判断）
+- status: `A`（A3 統合案、revision 2。外部計画レビュー（PR #292、2026-12-14）への owner の決定を DR-1〜DR-5 と §5.5 に記録し、保証の範囲を絞った。次は owner の凍結の判断）
 - branch: `claude/s4-3b-3-compat-policy`
 - implementation base commit: `51489807`（develop。A1 を始めた時点。PR #288 のマージ）
 - implementation head commit: `未固定`
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票（2026-12-15、A3 統合案）: 次は Draft PR の外部計画レビューと owner の凍結の判断。凍結の後は Phase B（実装）で、開始の条件は §4（S4-3b-4 の merge の後に develop へ rebase）。読む範囲は既定。必要な権限: なし（文書のみ）。停止規則: 外部計画レビューの指摘の採否は主担当が §5.5 と同じ基準で決める。目的・利用者の 2 欄を変える指摘は owner に返す。引き渡さないもの: なし。
+- 引継ぎ票（2026-12-15、A3 統合案 revision 2）: 次は owner の凍結の判断。凍結の後は Phase B（実装）で、開始の条件は §4（S4-3b-4 の merge の後に develop へ rebase）。読む範囲は既定。必要な権限: なし（文書のみ）。停止規則: 外部計画レビューの指摘の採否は主担当が §5.5 と同じ基準で決める。目的・利用者の 2 欄を変える指摘は owner に返す。引き渡さないもの: なし。
 
 ## 1. 目的と対象外（A0）
 
@@ -32,6 +32,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
   - OSM の transport の形式は、解釈できるものだけ受け入れる。`version`・`rootSchemaVersion`・`playerConfigSchemaVersion` は拒否する側に置く。前方互換は、既存の index の欄と同じく「任意の欄を足す、版の番号が変われば拒否」とする。
   - Content のハッシュが一致しなければ拒否する（`IntegrityMismatch`）。
   - Git の改行の違いは互換の判定に影響させない。対象は Player の入力の指紋（bytes の SHA-256）。OSM は framework で、利用者の repo の `.gitattributes` を当てにできないので、正規化は指紋の側で行い（text の file は CRLF を LF にしてから hash する）、自 repo の `.gitattributes` は補助に留める。
+  - 保証の範囲（2026-12-15、外部計画レビューへの決定。DR-1〜DR-5）: このスライスは、ほとんど保証しない。test は「誤った実装が GO になる」反例を落とす分だけにし、判定 C で軸ごとに答えが出せる範囲に絞る。保証しない事は §2.5 に列挙する。
 - 対象外:
   - 別の Unity で作った content が実際に読めるかの保証と、その実機の確かめ（Unity の責任。owner の方針）。
   - Editor の上書きの build の再利用の鍵（`ContentOverlayReuse.ComputeKey`）に Unity の版が入っていること。これは build の再利用で、受け入れの判定ではない（版を上げれば上書きを作り直すのは正しい）。
@@ -64,12 +65,14 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 | transport の検証（`ContentManifestValidation`） | 形式の版・product・欄の型・path・digest を拒む。Unity の版は記録として読むだけ | literal と要求の版で拒む（2 段） |
 | install の要求の型（公開） | 呼び手は、何を取るか（digest・set・revision・target）と形式の版だけを渡す | 照合にしか使わない Unity の版を必須の引数にしている |
 | 要求時解決の互換の規則（公開） | 形式（root schema）と identity を判定する。Unity の版の事実は候補に記録として残り、制限したい host は自分の述語で行える | 基準の版と違えば `EngineVersionMismatch` で採らない |
-| 登録（`ContentDirectorySession`） | 版が違えば build の版と実行の版を Warning で 1 回出す。拒まない。native の失敗はそのまま投げる | 版を見ない。知らせない |
+| 登録（`ContentDirectorySession`） | 版が違えば build の版と実行の版を Warning で出す。native の登録の前に分かる版は前に出す（native の crash でも残る）。拒まない。native の失敗はそのまま投げる | 版を見ない。知らせない |
 | Player の入力の指紋（SampleGame） | 同じ commit なら checkout の改行の設定に依らず同じ指紋。実際の入力の変更は今のまま検出する | bytes の SHA-256 なので、`.json`・`.txt` の改行で食い違い、入口が止まる |
+
+理想からの残りの距離（このスライスで詰めない。§2.5）: 通知は索引の版だけで、単位の manifest の版は見ない（DR-1）。上書きの root の版は native の登録の後にしか分からない（DR-2）。text と binary を NUL の有無で分けるので、NUL を含まない binary の CRLF と LF の違いを見逃す（DR-3）。
 
 ### 2.2 このスライスが答える問い
 
-OSM が Unity の版の違いを理由に content の install・検証・解決・登録のどれも拒まず、版が違う登録では必ず build と実行の版を Warning で知らせ、解釈できない形式と一致しない bytes は今のまま拒み、同じ commit の project なら `core.autocrlf` の違う checkout でも遊べる Player の入力の指紋が一致するか。
+OSM が Unity の版の違いを理由に content の install・検証・解決・登録のどれも拒まず、版が違う登録では（native の登録が失敗しても）build と実行の版を Warning で知らせ、解釈できない形式と一致しない bytes は今のまま拒み、同じ commit の project なら `core.autocrlf` の違う checkout でも遊べる Player の入力の指紋が一致するか。
 
 ### 2.3 進める最低条件
 
@@ -79,37 +82,45 @@ OSM が Unity の版の違いを理由に content の install・検証・解決�
   - 崩しうる経路: `Validate` の `:144-145`（manifest の digest）、`InstalledRevisionVerifier.ReadVerifiedManifest` の `:111-121`（receipt と transport の digest）と `VerifyTree`（content の file）。版の照合を外す編集が、同じ `if` や順序を崩して digest の照合を飛ばす。探索した境界: `ContentManifestValidation.Validate` の全体、`InstalledRevisionVerifier` の全体。未確認: なし（このスライスは digest の経路を変えない）。
 - **I-2 解釈できない OSM の形式は受け入れない。** transport manifest の `version`・`product`・`playerConfigSchemaVersion`・`rootSchemaVersion`、単位の索引の `version`、`player-compat.json` の `schemaVersion` が、読み手の知る値でなければ拒む。知らない欄が足されていても、版の番号が同じなら受け入れる。manifest と索引の `unityVersion` は記録として必須の欄で、空・空白は形式の不備として拒む（`InvalidManifest`・`InvalidIndex`）。
   - 崩しうる経路: 版の照合と要求の constructor の検査を消すと、空の `unityVersion` が install と検証を通り、登録の後の解決で `EngineVersionMissing` になって全ての要求が拒まれる（A2 の F2）。 `Validate` の `:134` は Unity の版と `rootSchemaVersion` を同じ `if` に持つので、Unity の版だけを消すつもりで `rootSchemaVersion` の照合ごと消せる。`:142` も同じ（要求の `RootSchemaVersion` との照合）。`ContentCompatibilityRule.EvaluateEngineAndSchema` は engine と schema を 1 つの method で判定するので、engine の比較を消す編集が schema の判定を巻き込める。`player-compat.json` の規則を変えるのに版を上げないと、古い規則の記録を新しい規則で比べて黙って食い違う（または黙って一致させる）。探索した境界: `ContentManifestValidation.cs`、`ContentRevisionIndex.Read`、`ContentCompatibilityRule.cs`、`PlayerCompatibility.cs`。未確認: なし。
-- **I-3 Unity の登録・ロードの失敗を隠さない。** native の登録・ロードの失敗は、今と同じ例外・失敗の code で呼び手に届く。Warning を出す処理が失敗を飲み込んだり、成功に変えたりしない。
-  - 崩しうる経路: Warning を native の登録の前後に足す時に、登録を `try` で包む・Warning の書式の例外（版の文字列が空など）で登録を止める・登録の失敗の後に Warning を出して成功に見せる。`ContentDirectoryLayers.Register`（`layer.Native.Register` の戻り値の扱い）。native の登録の成功と session の生成の間（`RegisterCore` の `:373-376`、`RegisterVerifiedUnits` の `:213-215`）で Warning が投げると、native の登録が残ったまま session が返らず、後始末する所有者がいなくなる（A2 の F6）。探索した境界: `ContentDirectorySession` の `Register*` 4 つと `AppendOverlayInSection`、`ContentDirectoryLayers.Register`・`RegisterUnits`。未確認: Unity の native（`ContentLoadManager`）が版の違う content を拒むか・落ちるか（Unity の範囲。対象外）。
-- **I-4 指紋は実際の入力の変更を見逃さない。** 改行の正規化は「NUL を含まない file の CRLF の組を LF にする」ことだけで、それ以外の bytes の違い（単独の CR を含む）は今のまま指紋を変える。NUL を含む file は bytes のまま hash する。text と binary の判定は file の全体で行い、名前・拡張子・先頭の一部だけでは決めない。
-  - 崩しうる経路: 先頭の数 KB だけで NUL を探す、拡張子で text を決める（A2 の F9）、全ての file を正規化する（binary の bytes の 0x0D 0x0A を消す）、CR を全て消す、空白や BOM も正規化する、集める file の集合を変える。探索した境界: `PlayerInputFiles.cs`、`PlayerCompatibility.cs`。未確認: なし。
+- **I-3 Unity の登録・ロードの失敗を隠さない。** native の登録・ロードの失敗は、今と同じ例外・失敗の code で呼び手に届く。Warning を出す処理が失敗を飲み込んだり、成功に変えたり、別の例外に替えたりしない。
+  - 崩しうる経路: Warning を native の登録の前に出す所（予約の中の再検証の callback。`ContentDirectoryLayers.cs:118-122`・`:141-148`）で Warning の処理が投げると、native の登録をせずに Warning の例外が呼び手に届く。登録を `try` で包んで native の失敗を Warning に替える。上書きの root の Warning（native の登録の後）が session の生成の前に投げると、native の登録が残ったまま session が返らず、後始末する所有者がいなくなる（A2 の F6）。探索した境界: `ContentDirectorySession` の `Register*` 4 つと `AppendOverlayInSection`、`ContentDirectoryLayers.Register`・`RegisterUnits`。未確認: Unity の native（`ContentLoadManager`）が版の違う content を拒むか・落ちるか（Unity の範囲。対象外）。
+- **I-4 指紋は、NUL を含む file の bytes の違いと、NUL を含まない file の CRLF と LF の違い以外の bytes の違いを見逃さない。** 改行の正規化は「NUL を含まない file の CRLF の組を LF にする」ことだけ。NUL を含む file は bytes のまま hash する。text と binary の判定は NUL の有無で行う（DR-3。owner が仕様として採用した規則）。
+  - 見逃す場合（保証の範囲の外。DR-3）: NUL を含まない binary で、違いが CRLF と LF だけの変更（例: bytes `01 0D 0A 02` と `01 0A 02`）は同じ指紋になる。`PlayerInputFiles` は `Resources` と `StreamingAssets` を再帰で集めるので、入力には任意の binary が入りうる。逆に NUL を含む text（UTF-16 など）は bytes のまま hash するので、その改行の違いは指紋を変える（食い違いの側に倒れる）。
+  - 崩しうる経路: 全ての file を正規化する（NUL を含む file の 0x0D 0x0A を消す）、正規化しない、集める file の集合を変える。探索した境界: `PlayerInputFiles.cs`、`PlayerCompatibility.cs`。未確認: なし。
 
 #### 成立条件
 
 - **S-1 Unity の版の違いだけでは拒まない。** 実行中の Unity と違う版（前の版も後の版も）で build した manifest・索引・上書きの root が、install（`ContentInstaller` の `Validate`）、installed revision の検証（`InstalledRevisionVerifier`）、単位の取得、要求時解決（`ContentCompatibilityRule`）、登録のどれでも、版を理由に拒まれない。
-- **S-2 版が違えば登録の時に知らせる。** 検証済みの content の登録（単一の revision、上書きつき、単位、単位の session に後から足す上書き）で、content を build した Unity の版が `Application.unityVersion` と ordinal で違えば、版の違う root（base・上書き）か単位の session ごとに 1 行、content の identity・build の版・実行の版を含む Warning が log に出る。同じなら出ない。拒まない。
-- **S-3 Unity を上げても OSM の literal を直さない。** OSM の製品の code に、受け入れる Unity の版の literal が無い。
-- **S-4 改行の違いで指紋が食い違わない。** 同じ commit の project で、`core.autocrlf=true` と `false` の checkout の `PlayerInputFiles.Collect` の指紋が一致し、`PlayerCompatibility.Compare` が違いを返さない。
+- **S-2 版が違えば登録の時に知らせる。** 検証済みの content の登録で、base の manifest の版か単位の索引の版が `Application.unityVersion` と ordinal で違えば、予約の中の再検証の後・native の登録の前に Warning が log に出る。native の登録が失敗しても Warning は出ていて、呼び手に届く例外は native の失敗の物である。上書きの root の版（上書きつきの登録と `AppendOverlayInSection`）は native の登録の後にしか分からないので、登録が成功した後に出す。同じ版なら出ない。拒まない。通知の網羅（root ごとの数・重複しないこと）と書式は保証しない（§2.5）。
+- **S-3 Unity を上げても OSM の literal を直さない。** 今まで Unity の版で拒んでいた口（`Validate`・`InstalledRevisionVerifier`・`ContentCompatibilityRule`・単位の取得の索引との照合）が、版の違う fixture を通す。受け入れる版の literal（`SupportedUnityVersion`）を消す。将来の無関係な Unity の版の文字列を禁じる設計規則にはしない（外部計画レビューの非阻害の指摘）。
+- **S-4 改行の違いで指紋が食い違わない。** 同じ commit の project で、`core.autocrlf=true` と `false` の checkout の `PlayerInputFiles.Collect` の指紋が一致し、`PlayerCompatibility.Compare` が違いを返さない。ただし I-4 の「見逃す場合」の分だけ、指紋は実際の変更を見逃しうる（DR-3）。
 
-### 2.4 受け入れ条件（A1 初稿。test の名前は仮で、完全名は凍結の前に固定する）
+### 2.4 受け入れ条件（A3 revision 2。test の名前は仮で、完全名は Phase B の最初の commit で固定する）
+
+範囲（DR-4）: test は、誤った実装が GO になる反例を落とす分だけにする。保証しない事は §2.5 に書く。
+
+版の軸:
 
 | AC | 検証する条件 | 観測 | test（仮） |
 |---|---|---|---|
-| AC1 | S-1 | manifest の `unityVersion` が `"6000.6.0f1"` と `"9999.1.0f1"`（どちらも実行中と違う）の transport が `ContentInstaller` で install でき、`InstalledRevisionVerifier.Verify` を通り、`VerifiedInstalledRevision.UnityVersion` が manifest の値のまま | `ContentManifestValidationTests.AcceptsAnyUnityVersion`、`ContentInstallerTests.InstallsManifestBuiltWithAnotherUnity`、`InstalledRevisionVerifierTests.VerifiesRevisionBuiltWithAnotherUnity`（`InstalledRevisionVerifierTests` は新規。置き場は `OneStarMaker.Tests.BuildContent.Distribution`） |
-| AC2 | S-1 | 単位の索引と単位の manifest の `unityVersion` が実行中と違う revision を、単位の取得で取得・登録でき、`RegisteredUnitsProvider` の候補が `Compatible` で選ばれる | `ContentUnitAcquisitionTests.AcquiresUnitsBuiltWithAnotherUnity`、`RegisteredUnitsProviderTests.SelectsUnitBuiltWithAnotherUnity` |
-| AC3 | S-1 | `ContentCompatibilityRule` は事実 `EngineVersion` の値に依らず（実行中と違う値で）`Compatible` を返す。事実が無い・空白なら `EngineVersionMissing`。`RegisteredDirectoryProvider` の base と上書きの候補が、版の違う manifest・上書きの root で選ばれる | offline の `tools/ContentResolutionOfflineTests` の `Compat_EngineVersion_IsRecordedNotCompared`（engine の版の不一致を期待する `CompatibilityTests.cs` の `:80-84`・`:201-202`・`:484-485`、`OverlayTests.cs` の `:119` を、版の違いを `Compatible` と期待する形に置き換え、`:453` の基準の engine の読みは基準の版を消すのに合わせて消す。`Compat_MissingFacts_AreRejected` と `OverlayTests.cs:118` の事実の欠けは今のまま）、`RegisteredDirectoryProviderTests.SelectsRevisionBuiltWithAnotherUnity`、`OverlayDirectoryProviderTests.SelectsOverlayBuiltWithAnotherUnity`（今の `EngineVersionMismatch` を期待する case を置き換える） |
-| AC4 | S-2、I-3 | 登録の口の test は、「同じ版」の fixture を `Application.unityVersion` で、「違う版」の fixture をそれと違う文字列で作る（登録の口に実行の版の引数は足さない）。判定と書式の static の関数は実行の版を引数で受け、単体で test する。登録で、`Application.logMessageReceived` が受けた `[ContentCompat]` で始まる Warning の行を数える。単一の revision: 版が違えば 1 行・同じなら 0 行。上書きつき: base だけ違う 1 行・上書きだけ違う 1 行・両方違う 2 行・両方同じ 0 行。単位: 索引の版が違えば 1 行、同じ session に単位を足しても増えない。単位の session に `AppendOverlayInSection` で足す上書き: 上書きの root の版が違えば 1 行。行は identity・build の版・実行の版を含む。どの case も登録は成功し、session が返る | `OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests.CountsCompatWarningsPerDifferingRoot`（上の case ごとの TestCase）と `…ContentDirectorySessionTests.CompatWarningFormatsBothVersions`（static の関数）、`OneStarMaker.Tests.Editor.Build.Units.ContentUnitOverlaySessionTests.WarnsWhenAppendedOverlayBuildUnityDiffers` |
-| AC5 | I-3 | 版の違う content の登録で native の登録が失敗した（fake の backend が失敗を返す）時、今と同じ例外が呼び手に届き、session は作られない | `ContentDirectorySessionTests.NativeRegistrationFailureStillThrowsWhenBuildUnityDiffers` |
-| AC6 | I-2 | transport の `version` 2、`product` 違い、`playerConfigSchemaVersion` 2、`rootSchemaVersion` 3 は、manifest の Unity の版が実行中と同じ場合と違う場合の両方で `CompatibilityMismatch`。要求の `RootSchemaVersion` と違う `rootSchemaVersion` も `CompatibilityMismatch`。空・空白の `unityVersion` の manifest は `InvalidManifest`、索引は `InvalidIndex`。単位の索引の `version` 2 は `UnsupportedVersion`。`ContentCompatibilityRule` の schema の不一致は `SchemaVersionMismatch` のまま | `ContentManifestValidationTests.RejectsUnknownFormatVersions`（4 つの欄 × 版の同じ・違うの case）、`ContentManifestValidationTests.RejectsBlankUnityVersion`、`ContentRevisionIndexTests.RejectsBlankUnityVersion`、既存の `ContentDeliveryFailureMatrixTests`・`ContentRevisionIndex` の版の test、offline の `Compat_OlderRootSchema_IsRejected`・`Compat_MalformedSchema_IsRejected`（今のまま） |
-| AC7 | I-2 | transport の最上位に知らない欄を足した manifest が install・検証を通る | `ContentManifestValidationTests.AcceptsUnknownOptionalField` |
-| AC8 | I-1 | 版の違う manifest でも、digest の違う要求・receipt と transport の digest の違い・content の file の bytes の違いは `IntegrityMismatch`（今のまま） | 既存の `ContentDeliveryFailureMatrixTests` の digest の case と、`InstalledRevisionVerifierTests.IntegrityStillCheckedForAnotherUnity` |
-| AC9 | S-3 | `unity/Assets/OneStarMaker/Scripts` の下に `SupportedUnityVersion` が無く、`"6000.` で始まる文字列の literal が無い（`rg` の 0 件。判定 C が検査の command を流す） | 判定 C の静的検査（§5.1） |
-| AC10 | S-4、I-4 | text の file（NUL を含まない）の CRLF の版と LF の版の hash が一致する（名前が `.asset` の file と、16 KiB を超える file を含む）。NUL を含み CRLF の組を含む file は bytes のまま hash し、その LF に変えた版と一致しない（NUL が 8 KiB より後にある file を含む）。単独の CR を含む file と CR を除いた file は一致しない。LF の file の 1 文字を変えると hash が変わり、`Compare` が `changed` を返す | `PlayerInputFilesTests.NormalizesCrLfInTextFiles`、`…HashesBinaryFilesAsBytes`、`…FindsNulBeyondTheFirst8KiB`、`…KeepsLoneCarriageReturn`、`PlayerCompatibilityTests.DetectsRealChangeAfterNormalization` |
-| AC11 | I-2 | 新しく書く `player-compat.json` は `schemaVersion` 2。`schemaVersion` 1 の記録は `FromJson` が投げ、入口は `NoPlayablePlayer` と Player を build し直す案内で止まる | `PlayerCompatibilityTests.WritesSchemaVersion2`、`…RejectsSchemaVersion1`、`PlayerOverlayLaunchTests.StopsWithRebuildGuidanceForSchemaVersion1Record` |
-| AC12 | S-4 | 同じ head の 2 つの checkout（X は `core.autocrlf=true` の取り出し、Y は §5.3 の手順で 3 file を LF にした物）で、batch の probe が file ごとに書いた生の bytes の SHA-256 で 3 file が X と Y で違い（batch の後の値で見る）、正規化した指紋の digest が X と Y で一致し、X の記録と Y の手元の entry の `Compare` が空 | T3（§5.3） |
-| AC13 | S-1、I-2 | 版の照合で `CompatibilityMismatch` になっていた（`Foreign` と判定されていた）別の版の installed revision が、cache の判定（`ContentCacheStore` の verify）で `Valid` になり、消されずに使える。空の `unityVersion` の installed revision は `Confirmed`（形式の不備） | `ContentCacheMaintenanceTests.RevisionOfAnotherUnityIsValidAgain`、`ContentCacheMaintenanceTests.BlankUnityVersionRevisionIsConfirmedDamage` |
+| AC1 | S-1、S-3 | manifest の `unityVersion` が実行中と違う（`"6000.6.0f1"`）transport を `ContentManifestValidation.Validate` が通し、`ContentInstaller` で install できる | `ContentManifestValidationTests.AcceptsAnotherUnityVersion`（今まで版で拒んでいた口: `Validate`） |
+| AC2 | S-1、S-3 | 版の違う installed revision が `InstalledRevisionVerifier.Verify` を通る | `InstalledRevisionVerifierTests.VerifiesRevisionBuiltWithAnotherUnity`（新規。置き場は `OneStarMaker.Tests.BuildContent.Distribution`。口: `InstalledRevisionVerifier`） |
+| AC3 | S-1、S-3 | `ContentCompatibilityRule` は事実 `EngineVersion` が実行中と違う値でも `Compatible` を返す | offline の `tools/ContentResolutionOfflineTests` の `Compat_EngineVersion_IsRecordedNotCompared`（口: 互換の規則）。engine の版の不一致を期待する既存の行（`CompatibilityTests.cs` の `:80-84`・`:201-202`・`:484-485`、`OverlayTests.cs` の `:119`）は版の違いを `Compatible` と期待する形に置き換え、`:453` の基準の engine の読みは基準の版を消すのに合わせて消す。`Compat_MissingFacts_AreRejected` と `OverlayTests.cs:118` の事実の欠けは今のまま |
+| AC4 | S-1、S-3 | 索引の版と単位の manifest の版が互いに違い、どちらも実行中と違う revision を、単位の取得で取得できる | `ContentUnitAcquisitionTests.AcquiresUnitWhoseManifestUnityDiffersFromIndex`（口: 単位の取得の索引との照合。今は要求の版に `index.UnityVersion` を入れて `Validate` の `:142` で拒む） |
+| AC5 | I-2 | 空・空白の `unityVersion` の manifest は `Validate` が `InvalidManifest`、索引は `InvalidIndex` で拒む | `ContentManifestValidationTests.RejectsBlankUnityVersion`、`ContentRevisionIndexTests.RejectsBlankUnityVersion` |
+| AC6 | S-2、I-3 | 版の違う content の登録で、fake の native の登録が失敗する時: `Application.logMessageReceived` が `[ContentCompat]` で始まる Warning を 1 行以上受けていて、呼び手に届く例外は native の失敗の物（今と同じ型と code）で、session は作られない。case は単一の revision（base の manifest の版）と単位（索引の版）の 2 つ | `OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests.WarnsBeforeNativeRegistrationFailure`（2 つの TestCase。既存の `FakeNativeDirectory` を使う） |
+| AC7 | S-2 | 版の同じ（fixture の版を `Application.unityVersion` にした）単一の revision の登録で、`[ContentCompat]` の Warning が 0 行 | `ContentDirectorySessionTests.NoCompatWarningWhenBuildUnityMatches` |
+| AC8 | I-1、I-2 | 形式と digest の拒否は今のまま。既存の test が拒む case を保つ。版の照合を消すと期待が変わる既存の `ContentDeliveryFailureMatrixTests.ManifestMismatch_ReturnsStructuredFailure` の Unity の版の case（`"other"`）は、`rootSchemaVersion` の case 2 つ（manifest 2・要求 3 は `:142`、manifest 3・要求 3 は `:134` に当たる。どちらも `CompatibilityMismatch`）に置き換える。`player-compat.json` の版を 2 に上げるので、`PlayerCompatibilityTests.Record_RoundTrips_AndRejectsATamperedFileList` の版の違う記録の case は 1 を拒む形に直す | 既存の `ContentDeliveryFailureMatrixTests`（置き換えた case を含む）・`ContentInstallerTests` の digest の case・`ContentRevisionIndex` の版の test・`PlayerCompatibilityTests`、offline の `Compat_OlderRootSchema_IsRejected`・`Compat_MalformedSchema_IsRejected` |
 
-合格例・不合格例（AC4）: 合格は「版の違う root ごとに 1 行、版の同じ登録で 0 行」。不合格は「解決の要求ごとに Warning が出る」「単位を足すたびに出る」「上書きつきで base しか見ない（上書きだけ違う case で 0 行）」「同じ行を 2 回出す」「Warning は出るが登録が失敗する」「Warning の行に実行の版が無い」。行は `LogAssert.Expect`（在るかだけを見る）ではなく数で読む（A2 の F5）。
+改行の軸:
+
+| AC | 検証する条件 | 観測 | test（仮） |
+|---|---|---|---|
+| AC9 | S-4 | NUL を含まない file の CRLF の版と LF の版の hash が同じ | `PlayerInputFilesTests.NormalizesCrLfWhenFileHasNoNul` |
+| AC10 | I-4 | NUL を含み CRLF の組を含む file は bytes のまま hash し、その LF に変えた版と hash が違う | `PlayerInputFilesTests.HashesFileWithNulAsBytes` |
+| AC11 | S-4 | 同じ head の 2 つの checkout（X は `core.autocrlf=true` の取り出し、Y は §5.3 の手順で 3 file を LF にした物）で、batch の probe が file ごとに書いた生の bytes の SHA-256 で 3 file が X と Y で違い（batch の後の値で見る）、正規化した指紋の digest が X と Y で一致し、X の記録と Y の手元の entry の `Compare` が空 | T3（§5.3。今のまま） |
+
+合格例・不合格例（AC6・AC7）: 合格は「native の登録が失敗しても Warning が先に出ていて、例外は native の物」「同じ版で 0 行」。不合格は「Warning を出さない」「native の登録の後（session の生成の時）に出すので、失敗の時に 0 行」「Warning の処理が投げて、native の失敗と違う例外が届く」「native の失敗を catch して session を返す」「同じ版でも出す」。行は `LogAssert.Expect`（在るかだけを見る）ではなく `Application.logMessageReceived` の数で読む。
 
 ### 2.5 ここでは答えない問いと所有する後続、スライス分割の判断
 
@@ -117,7 +128,18 @@ OSM が Unity の版の違いを理由に content の install・検証・解決�
 - Player の入力の指紋を OSM の framework に移すか: program §10 の U11 へ（所有の行なし）。今の指紋は SampleGame の遊べる Player の入口の物で、framework の契約ではない。
 - CI で build した Player の取得: program の S4-3 の入力のまま（このスライスは指紋の一致だけ）。
 - 自 repo の `.gitattributes` の補強: 対象外（§1）。
-- **スライス分割の判断:** 契機は「独立した変更理由の混在」（Unity の版の方針は OSM の Runtime、改行は SampleGame の Editor で、触る file も失敗の仕方も別）。分けない。理由: program の行が 1 つの問い（互換の方針）として持ち、Phase B は S4-3b-4 の merge を待つので、改行の側だけ先に進める利益が小さい。分けると Phase A・判定 C・全回帰ゲートが 2 回ずつになる。受け入れ条件と誤った実装の patch は軸ごとに分け（AC1〜AC9・AC13 と AC10〜AC12）、判定 C は軸ごとに答えを出す。
+- **保証しない（DR-4。test を足さず、文書の限界として書く）:**
+  - 別の版の Unity で作った content を実際にロードできること。
+  - Warning の網羅: 版の違う root ごとの行の数、上書きの追加・単位の追加での通知、同じ行を重複させないこと。
+  - Warning の書式（§2.6 の文は目安で、test で固定しない）。
+  - 形式の拒否を、Unity の版が同じ場合と違う場合の両方で確かめること（形式の照合は既存の test のまま。AC8）。
+  - 以前 `Foreign` だった別の版の installed revision が再び `Valid` になること、空の版の installed revision が `Confirmed` になることを、別の test で確かめること（口ごとの test（AC1・AC2・AC5）と、変えない `ContentCacheDamage` の規則から導ける）。
+  - NUL の探索の範囲（file の全体か先頭か）と、拡張子で判定しないこと、単独の CR の扱い、NUL を含まない binary の CRLF と LF の違い（I-4 の見逃す場合）。
+  - transport の知らない任意の欄を受け入れること（このスライスで変えない既存の挙動）。
+  - 要求の型の引数を消したこと（compile が漏れを示す）。
+  - schema 1 の `player-compat.json` の入口が Player を build し直す案内で止まること（既存の `FromJson` の拒否と入口の扱いのまま。AC8 の記録の拒否だけを保つ）。
+- **通知の限界（DR-1・DR-2。§2.6 と、Phase D で 13 章の登録の Warning の記述に書く）:** 通知するのは base の manifest の版、単位の索引の版、上書きの root の版だけ。索引の中に版の違う単位があっても知らせず、単位の追加（`AppendUnitsInSection`）でも出さない。上書きの root の版は native の登録が成功した後にしか出ないので、上書きの native の登録の中の crash では残らない。
+- **スライス分割の判断:** 契機は「独立した変更理由の混在」（Unity の版の方針は OSM の Runtime、改行は SampleGame の Editor で、触る file も失敗の仕方も別）。分けない。理由: program の行が 1 つの問い（互換の方針）として持ち、Phase B は S4-3b-4 の merge を待つので、改行の側だけ先に進める利益が小さい。分けると Phase A・判定 C・全回帰ゲートが 2 回ずつになる。受け入れ条件と誤った実装の patch は軸ごとに分け（AC1〜AC8 と AC9〜AC11）、判定 C は軸ごとに答えを出す。
 
 ### 2.6 担当が決めた事（A1）
 
@@ -125,18 +147,27 @@ OSM が Unity の版の違いを理由に content の install・検証・解決�
 - **要求の型の `UnityVersion` は消す（記録用に残さない）。** 照合以外に使う所が無く、記録もしない。残すと、host は効かない値を必須の引数として渡し続け、OSM が版を照合していると読める（このスライスが変える契約と食い違う）。消すのは `ContentInstallRequest`・`ContentAcquisitionRequest`・`ContentUnitAcquisitionRequest` の引数と property、`ContentUnitAcquisition` の内部の引数。`VerifiedInstalledRevision.UnityVersion`・manifest と索引の `unityVersion`・上書きの root の記録の版は、記録と Warning に使うので残す。引数を消すと呼び手が 40 file ある（多くは test）。compile が全件を示すので、漏れは build で分かる。
 - **`SupportedUnityVersion` の定数を消す。** 使う所が無くなる（`InstalledRevisionVerifier` の要求と `RegisteredDirectoryRoute` の基準）。
 - **互換の規則は engine の版を比べない。** `ContentCompatibilityEnvelope` の `EngineVersion`（引数と property）を消し、`ContentCompatibilityRule` は事実の有無だけを見る（無ければ `EngineVersionMissing`。版は記録の事実として必須で、OSM の供給元は manifest・索引・上書きの root の空でない値を必ず入れる）。`ContentCompatibilityMismatch.EngineVersionMismatch = 9` は値を残し（番号を詰めない）、規則が返さなくなったことを doc に書く。版で制限したい host は、自分で `ResolutionPolicy` を組めば host の述語で候補の事実を読んで行える。登録済みの route（`RegisteredDirectoryRoute`）には述語を足す口が無い（今のまま。要る時は後続で扱う。A2 の F7）。
-- **空白の `unityVersion` は形式の不備として拒む。** `Validate` は `InvalidManifest`、索引の検証は `InvalidIndex`（A2 の F2。要求の constructor の検査を消す代わり）。cache の判定はこれで変わる: 空の版の installed revision は、今は literal との照合の `CompatibilityMismatch` で `Foreign`（残す）だが、`InvalidManifest` になると `ContentCacheDamage.cs:83-87` で `Confirmed`（自動で消してよい）になる。形式の不備なので消えてよい（意図した結果。AC13 の case で確かめる）。`ContentCacheDamage` の規則そのものは変えない。
-- **Warning は `ContentDirectorySession` の検証済みの登録の口で出す。** 口は `RegisterVerified`・`RegisterVerifiedWithOverlay`・`RegisterVerifiedUnits` と、単位の session に上書きを足す `AppendOverlayInSection`（成功した時だけ。A2 の F1）。session を作った後に出し、Warning の処理は例外を投げない（書式の失敗も飲む総関数。A2 の F6）。単位の session は索引の版を使う（単位の manifest は索引の digest で同じ publish に結ばれる）。`AppendUnitsInSection` で足す単位では出さない（同じ索引の単位で、session の登録の時に 1 回知らせている）。上書きつきは base と上書きの root の版をそれぞれ見て、違う物ごとに 1 行。判定と書式の static の関数は実行の版を引数で受け、口は `Application.unityVersion` を渡す（test が Editor の版に依らない）。log は `UnityEngine.Debug.LogWarning`（BuildContent の既存の書き方。`ContentDirectorySession` は logger を持たず、`ILogger<T>` を受けるには internal の登録の口に引数を足す必要がある。公開 API に log の型を出さない契約にも合う）。書式は `[ContentCompat] Unity version differs: <set>/<revision> was built with <build>, running <runtime>. OSM does not restrict Unity versions; if loading fails, rebuild the content with this Unity.`（仮。A3 で固定）。
-- **指紋の正規化:** file の bytes に NUL が無ければ、CRLF の組を LF にしてから SHA-256。NUL があれば bytes のまま。判定は file の全体で行い、名前や拡張子を見ない。`PlayerCompatibility.cs:12` の doc（「bytes の SHA-256」）と `PlayerCompatibility` の class の doc も同じ変更で直す（同じ事実が 2 か所にある。A2 の F9）。`player-compat.json` の `schemaVersion` を 2 に上げ、1 は読まない（I-2。1 回だけ Player の build し直しが要る）。
+- **空白の `unityVersion` は形式の不備として拒む。** `Validate` は `InvalidManifest`、索引の検証は `InvalidIndex`（A2 の F2。要求の constructor の検査を消す代わり。AC5）。cache の判定はこれで変わる: 空の版の installed revision は、今は literal との照合の `CompatibilityMismatch` で `Foreign`（残す）だが、`InvalidManifest` になると `ContentCacheDamage.cs:83-87` で `Confirmed`（自動で消してよい）になる。形式の不備なので消えてよい（意図した結果。別の test では確かめない。§2.5）。`ContentCacheDamage` の規則そのものは変えない。
+- **Warning は `ContentDirectorySession` の検証済みの登録の口で出す（DR-1・DR-2）。** 口は `RegisterVerified`・`RegisterVerifiedWithOverlay`・`RegisterVerifiedUnits` と、単位の session に上書きを足す `AppendOverlayInSection`。
+  - base の manifest と単位の索引の版: `ContentDirectorySession` が `ContentDirectoryLayers` に渡す予約の中の再検証の callback（`RegisterCore` の `:373-375`、`RegisterVerifiedUnits` の `:212-213`）で、再検証の値を返す前に出す。callback は native の登録の前に呼ばれる（`ContentDirectoryLayers.cs:118-122`・`:141-148`）ので、native の登録が失敗・crash しても log に残る。Warning は成功の通知ではないので、失敗の時に出ていてよい。単位は索引の版だけを見る（単位の manifest の版は見ない。DR-1）。
+  - 上書きの root の版: native の登録の後にしか読めない（root の記録は native の登録で読む）ので、登録が成功した後に出す（`RegisterVerifiedWithOverlay` は session を作った後、`AppendOverlayInSection` は結果が成功の時）。上書きの native の登録の中の crash では残らない（DR-2 の限界）。
+  - `AppendUnitsInSection` で足す単位では出さない（DR-1 の限界）。
+  - Warning の処理は例外を投げない（書式の失敗も飲む総関数。I-3、A2 の F6）。版の比較は `Application.unityVersion` と ordinal。log は `UnityEngine.Debug.LogWarning`（BuildContent の既存の書き方。`ContentDirectorySession` は logger を持たず、`ILogger<T>` を受けるには internal の登録の口に引数を足す必要がある。公開 API に log の型を出さない契約にも合う）。行は `[ContentCompat]` で始める（AC6・AC7 が数える印）。文の目安は `[ContentCompat] Unity version differs: <identity> was built with <build>, running <runtime>. OSM does not restrict Unity versions; if loading fails, rebuild the content with this Unity.`（書式は保証しない。§2.5）。
+- **指紋の正規化:** file の bytes に NUL が無ければ、CRLF の組を LF にしてから SHA-256。NUL があれば bytes のまま。判定は file の全体で行い、名前や拡張子を見ない。`PlayerCompatibility.cs:12` の doc（「bytes の SHA-256」）と `PlayerCompatibility` の class の doc も同じ変更で直す（同じ事実が 2 か所にある。A2 の F9）。`player-compat.json` の `schemaVersion` を 2 に上げ、1 は読まない（I-2。1 回だけ Player の build し直しが要る）。NUL で text と binary を分ける規則は owner が仕様として採用した（DR-3）。見逃す場合は I-4 に書いた。
 - **program の行（349 行目）は Phase A で編集しない。** S4-3b-4 の行の追加と同じ hunk になる。HANDOFF の名前、risk の変更、改行の実測（`.asset` は固定済み）は Phase D の harvest で program に書く。
 
 ### 2.7 判定定義と停止規則
 
-- GO: AC1〜AC13 を満たし、不変条件を破る反例が無い。判定 C は軸ごとに答える（版の方針: AC1〜AC9・AC13、改行: AC10〜AC12）。
+- GO: AC1〜AC11 を満たし、不変条件を破る反例が無い。判定 C は軸ごとに答える（版の方針: AC1〜AC8、改行: AC9〜AC11）。§2.5 の「保証しない」事は判定の対象にしない。
 - NO-GO: どれかの AC を満たさない、または誤った実装の patch の名指しの test が赤にならない。
 - 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
 - A3 後の例外承認: なし
-- 決定記録: なし
+- 決定記録（外部計画レビュー（PR #292、2026-12-14）への owner の決定、2026-12-15）:
+  - DR-1 通知するのは索引の版だけ。索引の中に版の違う単位があっても知らせない。単位の追加でも出さない。限界として §2.5・§2.6 と 13 章に書く。AC に索引 A・manifest B の通知の case は足さない（取得で通ることは AC4 で見る）。
+  - DR-2 base と単位（索引）の版は、予約の中の再検証の後・native の登録の前に、例外を投げない診断として出す。上書きの root の版は native の呼び出しの後にしか取れないので成功の後に出すままにし、限界として書く。
+  - DR-3 text と binary を NUL の有無で分ける規則を仕様として採用する。見逃す場合（NUL を含まない binary で、違いが CRLF と LF だけ）を I-4・S-4 に書き、保証の範囲をそこで限る。
+  - DR-4 test は誤った実装が GO になる反例を落とす分だけにし、判定 C で軸ごとに答えが出せる範囲に絞る。外した事は §2.5 の「保証しない」に書く。
+  - DR-5 AC9（revision 1）の静的検査を一律の禁止にしない（受け入れ版の literal を消すことが主旨で、口ごとの test で落とす）。S4-3b-4 の後の rebase で、取得・再接続の経路に残った古い照合を照合する（§4）。
 - 本文へ転記した実装制約: 新規・編集の Unity 側の `.cs` は先頭に `#nullable enable`、`record` を使わない、Editor の code を Runtime に置かない、テストで `Task.Delay`・`Thread.Sleep` を使わない、asmdef の参照を足さない、公開 API の log の型は `ILogger<T>`（このスライスは公開 API に log を出さない）、Unity の偽 null に `?.`・`??` を使わない。
 - 未決事項: なし
 
@@ -170,6 +201,7 @@ OSM が Unity の版の違いを理由に content の install・検証・解決�
 ## 4. 実装計画
 
 - 開始の条件: S4-3b-4（`claude/s4-3b-4-lan-reconnect`）が develop に merge された後、その develop に rebase してから始める（§1 の現況の衝突）。
+- rebase の後の照合（DR-5）: A3 の base `51489807` から rebase した develop までの差分（S4-3b-4 の取得・再接続の経路を含む）で、`UnityVersion`・`unityVersion`・`EngineVersion` を読む所を全て読み、Unity の版で拒む口が増えていれば §2.6 の対象に足し、AC1〜AC4 と同じ形の test を口ごとに 1 件足す（版の比較を消すだけで済む場合。それ以上の設計の変更が要るなら A へ戻す）。照合の結果（読んだ所と判断）を §6 に書く。
 - 順序: (1) 改行の軸（SampleGame の 2 file と test。S4-3b-4 と重ならない）。(2) `ContentManifestValidation`・`InstalledRevisionVerifier`・`RegisteredDirectoryRoute`・互換の規則と基準。(3) 要求の型の引数の削除と呼び手の追従（compile で全件）。(4) 登録の Warning。(5) T3 の probe と driver。
 - Phase B から Phase A へ差し戻す条件: `rootSchemaVersion` などの形式の照合を変えないと版の照合を外せない、Warning を出すのに asmdef の参照か公開 API の log の型が要る、要求の引数を消すと host の挙動が変わる（照合以外に使う所が見つかった）。
 - 対象外を維持する方法: `ContentOverlayReuse`・`ContentCacheDamage`・`.gitattributes` を差分に入れない。
@@ -178,41 +210,39 @@ OSM が Unity の版の違いを理由に content の install・検証・解決�
 
 ### 5.1 テストの段
 
-- 単体テスト: §2.4 の test。Warning は `LogAssert`、native の登録は `ContentDirectorySessionTests` の既存の `FakeNativeDirectory`。互換の規則は offline の .NET の test（`tools/ContentResolutionOfflineTests`、T0。CI の `offline-checks.yml` が流す）。
+- 単体テスト: §2.4 の test。Warning は `Application.logMessageReceived` で数える。native の登録は `ContentDirectorySessionTests` の既存の `FakeNativeDirectory`。互換の規則は offline の .NET の test（`tools/ContentResolutionOfflineTests`、T0。CI の `offline-checks.yml` が流す）。
 - 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.BuildContent.Distribution|OneStarMaker.Tests.ContentResolution|OneStarMaker.Tests.Editor.Build.(RegisteredDirectoryProviderTests|OverlayDirectoryProviderTests|ContentDirectorySessionTests|Units)|SampleGame.Tests.Editor.Build.(PlayerCompatibilityTests|PlayerInputFilesTests|PlayerBaseInstallTests|PlayerOverlayLaunchTests)`（仮。A3 で namespace を確かめて固定）。
-- 判定必須テスト: §2.4 の Unity の test の限定 run（完全名は A3 で固定）、offline の `ContentResolutionOfflineTests` の実行（`PASS <名前>` の行で読む）、§5.2 の patch の run、AC9 の静的検査（`rg -n "SupportedUnityVersion|\"6000\." unity/Assets/OneStarMaker/Scripts` が 0 件）、T3（AC12）。全 EditMode 回帰は含めない。
+- 判定必須テスト: §2.4 の Unity の test の限定 run（完全名は Phase B の最初の commit で固定）、offline の `ContentResolutionOfflineTests` の実行（`PASS <名前>` の行で読む）、§5.2 の patch の run、T3（AC11）。受け入れ版の literal の静的検査は判定に入れない（DR-5。口ごとの test で落とす）。全 EditMode 回帰は含めない。
 - 全回帰ゲートの適用除外: なし（実装変更を伴う）。
 - 全回帰ゲートの実行条件: `-WithGraphics` を付けて流す。
 - 判定 C の照合 script の方式: なし（AC は test の XML と T3 の記録で読む）。
 - 高コスト証拠: なし。
 
-### 5.2 誤った実装の patch（A1 初稿）
+### 5.2 誤った実装の patch（A3 revision 2。ID は revision 1 から引き継ぎ、外した物は §5.5 に書く）
 
 | patch | 言明（入れる誤り） | AC | 名指しの test（仮） |
 |---|---|---|---|
-| P1 | `Validate` が `value.unityVersion` を `Application.unityVersion` と比べて拒む | AC1 | `ContentManifestValidationTests.AcceptsAnyUnityVersion` |
-| P2 | `ContentCompatibilityRule` が事実の版を固定の版と比べて `EngineVersionMismatch` を返す | AC3 | offline の `Compat_EngineVersion_IsRecordedNotCompared` と `RegisteredDirectoryProviderTests.SelectsRevisionBuiltWithAnotherUnity` |
-| P3 | `:134` の `if` ごと消し、`rootSchemaVersion` 3 を受け入れる | AC6 | `ContentManifestValidationTests.RejectsUnknownFormatVersions`（rootSchemaVersion の case） |
-| P4 | 登録で Warning を出さない | AC4 | `ContentDirectorySessionTests.CountsCompatWarningsPerDifferingRoot` |
-| P4b | 上書きつきの登録で base の版だけを見る | AC4 | 同上（上書きだけ違う case） |
-| P4c | `AppendOverlayInSection` では Warning を出さない | AC4 | `ContentUnitOverlaySessionTests.WarnsWhenAppendedOverlayBuildUnityDiffers` |
-| P5 | 版が同じでも Warning を出す | AC4 | `ContentDirectorySessionTests.CountsCompatWarningsPerDifferingRoot`（両方同じ case） |
-| P5b | 同じ行を 2 回出す | AC4 | 同上（単一の revision の case） |
-| P6 | 版が違う時、native の登録の失敗を catch して Warning だけ出し session を返す | AC5 | `ContentDirectorySessionTests.NativeRegistrationFailureStillThrowsWhenBuildUnityDiffers` |
-| P6b | 空白の `unityVersion` を受け入れる | AC6 | `ContentManifestValidationTests.RejectsBlankUnityVersion` |
-| P7 | NUL を含む file も正規化する | AC10 | `PlayerInputFilesTests.HashesBinaryFilesAsBytes` |
-| P7b | 先頭の 8 KiB だけで NUL を探す | AC10 | `PlayerInputFilesTests.FindsNulBeyondTheFirst8KiB` |
-| P7c | 拡張子が `.json`・`.txt` の file だけを正規化する | AC10 | `PlayerInputFilesTests.NormalizesCrLfInTextFiles`（`.asset` の case） |
-| P8 | 正規化しない（bytes のまま） | AC10 | `PlayerInputFilesTests.NormalizesCrLfInTextFiles` |
-| P9 | CR を全て消す | AC10 | `PlayerInputFilesTests.KeepsLoneCarriageReturn` |
-| P10 | `schemaVersion` 1 の記録も読む | AC11 | `PlayerCompatibilityTests.RejectsSchemaVersion1` |
-| P11 | cache の判定が別の版の revision を `Foreign` のままにする（`ContentCacheDamage` か verify の経路で Unity の版を見る） | AC13 | `ContentCacheMaintenanceTests.RevisionOfAnotherUnityIsValidAgain` |
+| P1 | `Validate` が `value.unityVersion` を `Application.unityVersion` と比べて拒む | AC1 | `ContentManifestValidationTests.AcceptsAnotherUnityVersion` |
+| P1b | `InstalledRevisionVerifier` が要求に固定の版を入れ、`Validate` がそれと manifest の版を比べて拒む | AC2 | `InstalledRevisionVerifierTests.VerifiesRevisionBuiltWithAnotherUnity` |
+| P2 | `ContentCompatibilityRule` が事実の版を固定の版と比べて `EngineVersionMismatch` を返す | AC3 | offline の `Compat_EngineVersion_IsRecordedNotCompared` |
+| P2b | 単位の取得が要求に索引の版を残し、単位の manifest の版と比べて拒む | AC4 | `ContentUnitAcquisitionTests.AcquiresUnitWhoseManifestUnityDiffersFromIndex` |
+| P3 | `:134` の `if` ごと消し、manifest の `rootSchemaVersion` 3 を受け入れる | AC8 | `ContentDeliveryFailureMatrixTests.ManifestMismatch_ReturnsStructuredFailure`（manifest 3・要求 3 の case） |
+| P3b | `:142` の `if` ごと消し、要求と違う `rootSchemaVersion` を受け入れる | AC8 | 同上（manifest 2・要求 3 の case） |
+| P4 | 登録で Warning を出さない | AC6 | `ContentDirectorySessionTests.WarnsBeforeNativeRegistrationFailure`（両方の case） |
+| P4d | base と単位の Warning を native の登録の後（session を作る時）に出す | AC6 | 同上（native の失敗で 0 行になる） |
+| P4e | Warning の処理が版の違いで例外を投げる | AC6 | 同上（native の失敗と違う例外が届く） |
+| P5 | 版が同じでも Warning を出す | AC7 | `ContentDirectorySessionTests.NoCompatWarningWhenBuildUnityMatches` |
+| P6 | 版が違う時、native の登録の失敗を catch して Warning だけ出し session を返す | AC6 | `ContentDirectorySessionTests.WarnsBeforeNativeRegistrationFailure` |
+| P6b | 空白の `unityVersion` を受け入れる | AC5 | `ContentManifestValidationTests.RejectsBlankUnityVersion`、`ContentRevisionIndexTests.RejectsBlankUnityVersion` |
+| P7 | NUL を含む file も正規化する | AC10 | `PlayerInputFilesTests.HashesFileWithNulAsBytes` |
+| P8 | 正規化しない（bytes のまま） | AC9、AC11 | `PlayerInputFilesTests.NormalizesCrLfWhenFileHasNoNul`（T3 も前提の検査を通って digest が食い違う） |
+| P10 | `schemaVersion` 1 の記録も読む | AC8 | `PlayerCompatibilityTests.Record_RoundTrips_AndRejectsATamperedFileList`（版 1 を拒む形に直した case） |
 
-### 5.3 操作・実行時の検証経路（T3、AC12）
+### 5.3 操作・実行時の検証経路（T3、AC11）
 
 - 担当: 判定 C の実行担当（動作確認では B の後に実行担当が 1 回流す）。環境: この PC、Harness の scenario（[実機の検証の scenario](../../tools/Harness/README.md#実機の検証の-scenario)）。checkout は X・Y（`osm-v/s43b3-X`・`s43b3-Y`）、どちらも対象の head。
 - 手順: case `eol-x`（X）: `Invoke-ScenarioBatch -Method SampleGame.DependOnAll.Editor.Verification.PlayerInputFingerprintProbe.Write` で、file ごとの生の SHA-256・正規化した SHA-256・指紋の digest を evidence に書く。case `eol-y`（Y）: `Invoke-ScenarioCommand` の外部 command 1 本（`pwsh -NoProfile -Command` で、3 file を消してから `git -c core.autocrlf=false checkout -- <3 file>`。driver の走査が driver の中の削除と git の直接実行を拒むので、外部 command に閉じる。消さないと stat の一致する file は書き直されない）で 3 file を LF にし、同じ probe を流す。最後の case で 2 つの記録を比べ、X の記録と Y の entry の違いの一覧（`Compare` と同じ規則）を evidence に書く。
-- 観測と合否: batch の後の probe の記録で、3 file の生の SHA-256 が X と Y で違い、正規化した指紋の digest が一致し、違いの一覧が空なら AC12 を満たす。生の hash が同じなら（Unity が import で書き直したなど）前提不成立で、合格にしない（正規化しない誤った実装でも通るため。A2 の F3）。値の検査で、画像は使わない。
+- 観測と合否: batch の後の probe の記録で、3 file の生の SHA-256 が X と Y で違い、正規化した指紋の digest が一致し、違いの一覧が空なら AC11 を満たす。生の hash が同じなら（Unity が import で書き直したなど）前提不成立で、合格にしない（正規化しない誤った実装でも通るため。A2 の F3）。値の検査で、画像は使わない。
 - 保存する証拠: 2 つの probe の記録の JSON、`driver.jsonl`。判定 C の evidence bundle に入れる。
 - 未知の操作経路: 未確認。初回確認は Phase C（動作確認）。`Invoke-ScenarioCommand` で tracked の file を書き直した checkout を基盤の後の確認（戻す前・戻した後の status）が通すか、batch の Unity の import が指紋に入る file（URP の global settings など）を書き換えないかを、まだ通していない。A1 の実測で、書き直した後の `git status --porcelain` は空だった。不成立の時: 基盤が書き直しを拒むなら、Y を実行担当が `git -c core.autocrlf=false worktree add --detach` で作って `scenario-checkout.ps1 register` で登録する形に替える（case の前提の検査はそのまま）。import が file を書き換えたら、書き換えた file と内容を記録し、改行と別の原因として B ではなく A へ返す（指紋の集合の問題）。
 - 人間の判断が必要な条件: なし
@@ -232,7 +262,7 @@ OSM が Unity の版の違いを理由に content の install・検証・解決�
 - 3 件とも主担当と同じ model の別の文脈で、別系列ではない。共通の盲点がありうる。
 - A3 統合担当: 主担当（この session）。
 
-採否（A2-3 の所見）:
+採否（A2-3 の所見。この表と次の 2 つの表の AC・patch の番号は revision 1 の物。revision 2 で番号を振り直し、一部を外した。下の外部計画レビューの節）:
 
 | ID | 重さ | 所見 | 採否と理由 |
 |---|---|---|---|
@@ -268,6 +298,23 @@ OSM が Unity の版の違いを理由に content の install・検証・解決�
 | N3 | AC4 の新しい test の置き場が無い | 採用。AC4 に完全名の置き場を書いた |
 
 A2 はこれで閉じる。3 巡目は要らない（[計画の外部レビュー](../../.agents/skills/osm-workflow/references/flow.md#計画の外部レビュー) と同じ基準で、修正の差分は minor の記述の確定だけ）。
+
+#### 外部計画レビュー（PR #292 の owner のコメント、2026-12-14、対象 revision 1 `d63a484c`）と A3 revision 2 の採否
+
+判定は「方針 GO、指摘を反映してから凍結」。採否は owner が決めた（2026-12-15。DR-1〜DR-5）。目的・利用者の 2 欄は変えていない。
+
+| ID | 重さ | 所見 | 採否と理由 |
+|---|---|---|---|
+| R1 | major | 単位の manifest の版と索引の版を同一視できない。索引 A・manifest B で B を一度も通知しない | 不採用（通知の対象を増やさない。DR-1）。通知は索引の版だけとし、限界として §2.5・§2.6 と 13 章に書く。AC に索引 A・manifest B の通知の case は足さない。取得で拒まないことは AC4 で見る |
+| R2 | major | native の登録の前に分かる版は前に通知する | 採用（DR-2）。base と索引の版は予約の中の再検証の後・native の登録の前に、投げない診断として出す（§2.6、S-2、I-3、AC6、P4d・P4e）。上書きの root の版は native の呼び出しの後にしか取れないので成功の後のまま、限界として書いた |
+| R3 | major | NUL の有無は text と binary の保証にならない | NUL の規則を仕様として採用（DR-3）。見逃す場合（NUL を含まない binary で、違いが CRLF と LF だけ）を I-4・S-4 に書き、保証の範囲を限った |
+| R4 | 非阻害 | AC9 を将来の無関係な版の文字列まで一律に禁じる規則にしない | 採用（DR-5）。静的検査を判定から外し、literal が残る誤りは口ごとの test（AC1〜AC4）で落とす（S-3） |
+| R5 | 非阻害 | S4-3b-4 の後の rebase で、取得・再接続の経路に古い照合が残らないか照合する | 採用（DR-5）。§4 に手順を書いた |
+| R6 | 非阻害 | §5.3 の probe・前提の確認、schema 1 の Player を build し直しへ導く方式を支持 | 変更なし |
+
+owner の範囲の決定（DR-4）で外した物（revision 1 からの差分）: AC4（Warning の root ごとの数・上書きの追加・単位の追加）、AC6 の「Unity の版が同じ・違うの両方」の形式の case、AC7（知らない任意の欄）、AC9（literal の静的検査）、AC10 の NUL の探索の範囲・`.asset`・16 KiB・単独の CR・実際の変更の case、AC11 の入口の案内の test、AC13（`Foreign` だった revision と空の版の revision の cache の判定）。patch は P4b・P4c・P5b・P7b・P7c・P9・P11 を外し、P1b・P2b・P3b・P4d・P4e を足した。revision 1 の AC6・AC13 の空の版の case は revision 2 の AC5、T3 は AC11。保証しない事の一覧は §2.5。
+
+再レビューの要否: 範囲の変更と DR は owner の決定で、追加の設計は R2 の Warning の位置だけ（§2.6 の 1 項目と AC6）。A2-3 のやり直しはしない。凍結の判断の材料はこの節と DR。
 
 ## 6. Phase B 実装結果
 
