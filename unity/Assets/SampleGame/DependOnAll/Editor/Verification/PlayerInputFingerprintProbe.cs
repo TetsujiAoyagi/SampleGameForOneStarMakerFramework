@@ -71,8 +71,9 @@ namespace SampleGame.DependOnAll.Editor.Verification
 
         private static string RawSha256(string path)
         {
+            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
             using var sha = SHA256.Create();
-            return string.Concat(sha.ComputeHash(File.ReadAllBytes(path)).Select(x => x.ToString("x2")));
+            return string.Concat(sha.ComputeHash(stream).Select(x => x.ToString("x2")));
         }
     }
 }

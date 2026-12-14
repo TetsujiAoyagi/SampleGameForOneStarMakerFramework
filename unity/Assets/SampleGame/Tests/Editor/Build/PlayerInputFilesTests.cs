@@ -61,6 +61,23 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(PlayerInputFiles.Sha256(withCrLf), Is.Not.EqualTo(PlayerInputFiles.Sha256(withLf)));
         }
 
+        /// <summary>
+        /// file を固定の buffer で読む時、buffer の境界をまたぐ CRLF も LF にする（CR を持ち越す）。境界の直前の単独の CR と末尾の CR は変えない。
+        /// NUL が後の buffer に現れた file は、前の buffer を含めて bytes のまま hash する。
+        /// </summary>
+        [Test]
+        public void HandlesCrLfAndNulAcrossBufferBoundaries()
+        {
+            var crlf = Encoding.ASCII.GetBytes("abc\r\ndef\r\ngh\rij\r");
+            var lf = Encoding.ASCII.GetBytes("abc\ndef\ngh\rij\r");
+            foreach (var size in new[] { 1, 2, 3, 4, 5, 64 })
+                Assert.That(PlayerInputFiles.Sha256(new System.IO.MemoryStream(crlf), size), Is.EqualTo(RawSha256(lf)), "buffer " + size);
+
+            var lateNul = new byte[] { 0x61, 0x0D, 0x0A, 0x62, 0x63, 0x00 };
+            foreach (var size in new[] { 1, 2, 3, 64 })
+                Assert.That(PlayerInputFiles.Sha256(new System.IO.MemoryStream(lateNul), size), Is.EqualTo(RawSha256(lateNul)), "buffer " + size);
+        }
+
         private static string RawSha256(byte[] bytes)
         {
             using var sha = SHA256.Create();

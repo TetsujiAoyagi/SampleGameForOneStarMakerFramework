@@ -11,7 +11,7 @@ namespace SampleGame.DependOnAll.Editor.Build
 {
     /// <summary>
     /// Player の入力の file 1 つ（project の root からの相対 path、<c>/</c> 区切り）と、その bytes の指紋（小文字の 16 進の SHA-256。
-    /// NUL を含まない file は CRLF の組を LF にしてから hash する。規則は <see cref="PlayerInputFiles.Sha256"/>）。
+    /// NUL を含まない file は CRLF の組を LF にしてから hash する。規則は <see cref="PlayerInputFiles.Sha256(System.IO.Stream)"/>）。
     /// </summary>
     [Serializable]
     internal sealed class PlayerInputFileEntry
@@ -31,7 +31,7 @@ namespace SampleGame.DependOnAll.Editor.Build
     internal sealed class PlayerCompatibilityRecord
     {
         /// <summary>
-        /// 2 は file の hash の前に改行を正規化する規則（<see cref="PlayerInputFiles.Sha256"/>）。1（bytes のまま）の記録は読まない
+        /// 2 は file の hash の前に改行を正規化する規則（<see cref="PlayerInputFiles.Sha256(System.IO.Stream)"/>）。1（bytes のまま）の記録は読まない
         /// （規則の違う hash を比べると改行だけで食い違う）。入口は記録の無い Player と同じく Player の build し直しを案内する。
         /// </summary>
         internal const int CurrentSchemaVersion = 2;
@@ -51,7 +51,7 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// </para>
     /// <para>
     /// file ごとの hash は bytes そのものではなく、NUL を含まない file の CRLF を LF にした物の SHA-256 である（checkout の改行の設定で
-    /// 食い違わせない。規則と見逃す場合は <see cref="PlayerInputFiles.Sha256"/>）。
+    /// 食い違わせない。規則と見逃す場合は <see cref="PlayerInputFiles.Sha256(System.IO.Stream)"/>）。
     /// </para>
     /// </summary>
     internal static class PlayerCompatibility
