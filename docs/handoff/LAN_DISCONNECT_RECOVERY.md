@@ -5,10 +5,10 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 3 の実装を終えた。次は動作確認）
+- status: `C`（動作確認を終えた。次は発見 C）
 - branch: `claude/s4-3b-4-lan-reconnect`
 - implementation base commit: `647b7f9b`（develop。A1 を始めた時点。PR #286 のマージ）
-- implementation head commit: この票を含む commit
+- implementation head commit: `87d22626`（外部実装レビューの driver の指摘を反映した head。以後の記録 commit は docs だけ）
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: owner、2026-12-14、revision 3（この記録を含む commit。SHA は tree の外で渡す）。根拠は owner の言葉「外部レビューでblockerなし、凍結しよ」。凍結の直前に、照合の試行で見つかった読みの分かれを本文で閉じた（§5.4。期待の答えは変えていない）
 - risk: `normal`（revision 1 の `high` から下げた。理由: 取り直しの loop・待ち・届かない期間の状態を作らない。足すのは失敗の分類の印、log の行、取得の進みの観測で、供給の状態の移り変わりと停止の経路（lease の持ち主）を変えない。(bx) は今の停止の経路の確認で、製品の変更を予定しない。Phase B で停止の経路を直す必要が出たら、新しい事実として分類し risk を見直す）
 - owner: TetsujiAoyagi
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 不要（実装は commit で固定する。T1 の原記録は §6 の要約だけで、引き渡さない）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票（2026-12-14、Phase B の出口）: 次は動作確認（Phase B の後）。対象は implementation head で、§5.3 の R1〜R3 を `tools/s43b4-lan-outage.ps1` で各 1 回軽く実行し（1 台、X と Y の 2 つの検証用の checkout、`-Commit` に implementation head）、実環境で成り立たない実装と driver の不具合を発見 C より前に見つける。読む範囲は既定（§0、§5、§6）。必要な権限: この PC での窓のある Editor と batch の Unity、loopback の模擬の server。停止規則: 製品か driver の不具合が見つかったら、観測を §6 の動作確認の欄に書いて B へ戻す。合否の判定と照合 script は書かない（判定 C の担当）。引き渡さないもの: なし。動作確認の後は発見 C（独立レビューは `risk: normal` で省略）。
+- 引継ぎ票（2026-12-15、動作確認の出口）: 次は発見 C。対象は implementation head `87d22626`（base `647b7f9b`）で、§2〜§5 の凍結条件・責務マップ・誤った実装の patch の言明と差分を照合し、阻害の指摘を B へ戻すか、無ければ判定 C へ渡す。独立レビューは `省略（risk: normal）`。外部実装レビュー（PR #290、読んだ head `4d90abae`）の所見は §6 に採否を書いた（未解決の阻害なし）。読む範囲は既定（§0〜§6）。動作確認の観測は §6「動作確認」にあり、B の session が取ったので判定 C の入力にしない。必要な権限: 読む・`contract-audit` の実行・限定の Unity run（差し戻しの確認に要る時だけ）。**owner は答えられない（夜間）。確認を求めず停止規則で止まる。他の担当（判定 C・C'）を起こさない。push と PR の状態ブロックは進行役が行う**（記録 commit までを担当が行い、push しない）。停止規則: 阻害の指摘があれば §7 に指摘と違反根拠を書いて B へ戻す票にし、無ければ判定 C の票にする（判定 C は実行担当と判断担当を別 session にする）。引き渡さないもの: なし。
 
 ## 1. 目的と対象外
 
@@ -303,9 +303,26 @@ public の状態の値と型は変えない。asmdef の参照は足さない。
 
 `ScenarioDriver.Tests.ps1`（構文の走査と dry-run）: 21 executed、0 failed。製品の code と test は変えていないので、Unity の限定 run は取り直していない。
 
+### 動作確認（2026-12-15、B の session が実行。判定 C の入力にしない）
+
+対象 head `87d22626`。`pwsh -NoProfile -File tools/s43b4-lan-outage.ps1 -RunId oc1 -Commit 87d226265b081bfba583ca0ed6065422b0f5a17f`（X・Y は基盤が新しく作った）。driver は exit 0、全 case の `base` は `ok`、隔離なし。原記録は driver のある checkout の `TestResults/scenario/s43b4/oc1/`（Git 外）。検証経路の期待との差: **なし**。
+
+| case | 観測 |
+|---|---|
+| PublishUnits | publish（revision `20261214T143936107Z-a409…`、4 単位）と head の書き込みの後に batch の Unity が既知の終了 stall（thread 1 本で CPU 時間だけ増える）になり、Harness README の規則で CIM の `Terminate` で止めた。`case-end` は `exited`・0・`forced=false` と書く（README の既知の事実）。note は `evidence/PublishUnits/1/forced-exit-note.json` |
+| R1 | 先読みの失敗の人の行（`LogWarning`、`unreachable`、影響の文）→ 要求の組の始まりの行 → 機械の行 `state=Failed` → 人の失敗の行（`LogError`、`unreachable`、`OSMContentOrigin.json` と「Play を止めてやり直す」を含む、取得元ごとの試行）。「スタート」の直前に InGameScene と Season_Spring は cache に無い。停止から 60 秒の Unity の接続は全標本 0（`settledAtMs`=2325）、`staging/` 空。停止から次の Play までに供給の行なし。次の Play は季節の Scene が stable で、要求の組は `alreadyInstalled=1`、4 単位とも installed |
+| R2 | 速さ 8302 B/s（R1 の失敗の組の単位の和 ÷ 150 秒）。要求の組 InGameScene は `acquireMs=163414`、Season_Spring は `acquireMs=702833` で、どちらも `state=Succeeded`。進みの行 189 行。要求の組の失敗の行なし。presence `Whole` |
+| R3 | 5 つの停止点とも新しい cache root（`installedAtStart` は 0）。止まり 4 点（先読み・要求 × head の前・body の途中）は `stall-start` が在り `stallActiveAtStop=true`。R1 の形の失敗の後の 1 点は失敗の行を見て止めた。5 点とも停止から 60 秒の接続は 0（`settledAtMs` 1399〜2389）、`staging/` 空、停止から次の Play までに供給の行なし、次の Play は季節の Scene が stable で 4 単位 installed |
+
+記録しておく事（差ではない）:
+
+- R2 の速さは起動の組の外の全ての単位に当たるので、5.4 MB の Season_Spring が約 12 分かかり、R2 全体は約 17 分だった。driver の設計どおり。
+- 次の Play の `installedBeforeStart` と `installed` の probe は、Play の入口の record に取得した revision が無い時（既に installed で取得しない Play）に `The Play entry record has no acquired revision.` を返す。installed の一覧は `installedListing`（cache の directory）と、機械の行の `alreadyInstalled` で読める。
+- R3 の要求の組の停止点では、先読みが同じ path の止まりに当たって無通信の期限（約 30 秒）で失敗した後に、要求の組が止まりに当たった。
+
 ### 未実行
 
-- T3 の R1〜R3（動作確認と判定 C）。driver は dry-run と構文の走査だけで、実の Editor・batch・模擬の server では走らせていない。
+- T3 の R1〜R3 の判定 C の取得（B 以外の実行担当）。
 - 全 EditMode 回帰（全回帰ゲート）。
 
 ## 7. Phase C
