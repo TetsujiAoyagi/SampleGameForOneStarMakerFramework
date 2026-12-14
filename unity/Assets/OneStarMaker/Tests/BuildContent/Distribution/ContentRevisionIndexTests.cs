@@ -95,6 +95,16 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.Throws<InvalidOperationException>(() => index.Ancestors("u1"));
         }
 
+        /// <summary>索引の Unity の版は記録として必須の欄で、空・空白は形式の不備として拒む。実行中と違う版は拒まない。</summary>
+        [Test]
+        public void RejectsBlankUnityVersion()
+        {
+            Assert.That(Read(x => x.unityVersion = "").Failure, Is.EqualTo(ContentRevisionIndexFailure.InvalidIndex));
+            Assert.That(Read(x => x.unityVersion = " ").Failure, Is.EqualTo(ContentRevisionIndexFailure.InvalidIndex));
+            var other = Read(x => x.unityVersion = "6000.6.0f1");
+            Assert.That(other.IsValid, Is.True, other.Failure + ": " + other.Detail);
+        }
+
         [Test]
         public void UnitIdentity_IsReservedByItsSeparator()
         {

@@ -48,12 +48,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         /// 永続しない（取得が終われば、後の <see cref="ContentCacheStore.Evict"/> や別の取得は消しうる）。別の操作の削除は止めない。
         /// 単位の取得（<see cref="ContentUnitAcquisition"/>）が、同じ組の先に入れた単位を後の単位の install から守るために渡す。
         /// </param>
-        public ContentAcquisitionRequest(string contentSet, string target, string unityVersion, int rootSchemaVersion,
+        public ContentAcquisitionRequest(string contentSet, string target, int rootSchemaVersion,
             long diskBudgetBytes, ContentPin? pin = null, IEnumerable<string>? protectedRevisions = null)
         {
             ContentSet = ContentOriginQuery.RequireSegment(contentSet, nameof(contentSet));
             Target = ContentOriginQuery.RequireSegment(target, nameof(target));
-            UnityVersion = string.IsNullOrWhiteSpace(unityVersion) ? throw new ArgumentException("Unity version is required.", nameof(unityVersion)) : unityVersion;
             RootSchemaVersion = rootSchemaVersion;
             if (diskBudgetBytes <= 0) throw new ArgumentOutOfRangeException(nameof(diskBudgetBytes));
             DiskBudgetBytes = diskBudgetBytes;
@@ -64,7 +63,6 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
 
         public string ContentSet { get; }
         public string Target { get; }
-        public string UnityVersion { get; }
         public int RootSchemaVersion { get; }
         public long DiskBudgetBytes { get; }
         public ContentPin? Pin { get; }

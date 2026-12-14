@@ -841,8 +841,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             });
             var store = _c.Store();
 
-            var installed = await new ContentInstaller(store).InstallAsync(new ContentInstallRequest(_c.Digest(A, "u1"), A, "u1", C.Target,
-                OriginFixture.UnityVersion, 2, 64L * 1024 * 1024), source, CancellationToken.None);
+            var installed = await new ContentInstaller(store).InstallAsync(new ContentInstallRequest(_c.Digest(A, "u1"), A, "u1", C.Target, 2, 64L * 1024 * 1024), source, CancellationToken.None);
 
             Assert.That(installed.AlreadyInstalled, Is.False);
             Assert.That(source.Called, Is.True, "前提: 古い行を置いた");

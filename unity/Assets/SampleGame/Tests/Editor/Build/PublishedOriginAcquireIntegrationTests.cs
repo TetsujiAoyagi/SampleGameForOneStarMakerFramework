@@ -82,7 +82,7 @@ namespace SampleGame.Tests.Editor.Build
             var head = ContentOriginHeadWriter.Write(published);
             Assert.That(head.Head.revision, Is.EqualTo(built.Identity));
 
-            var request = new ContentAcquisitionRequest(declaration.Name, VerifyPlayLauncher.Target, Application.unityVersion, 2, long.MaxValue / 4);
+            var request = new ContentAcquisitionRequest(declaration.Name, VerifyPlayLauncher.Target, 2, long.MaxValue / 4);
             var acquisition = ContentAcquisition.AcquireAsync(request, ContentOriginSettings.Origins(originRoot), new ContentCacheStore(cacheRoot),
                 CancellationToken.None);
             yield return new WaitUntil(() => acquisition.IsCompleted);

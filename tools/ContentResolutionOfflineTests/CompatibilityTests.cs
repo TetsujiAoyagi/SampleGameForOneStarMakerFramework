@@ -18,13 +18,13 @@ namespace OneStarMaker.ContentResolutionOfflineTests
         private const string HostRepresentationKey = "host.declaration.representation";
         private const string HostGraphKey = "host.graph.version";
 
-        private static readonly ContentCompatibilityEnvelope Env = new ContentCompatibilityEnvelope("set", "target", Engine, 2);
+        private static readonly ContentCompatibilityEnvelope Env = new ContentCompatibilityEnvelope("set", "target", 2);
 
         private static void RunCompatibilityTests()
         {
             Run(nameof(Compat_CompatibleDirectoryCandidate_IsAdopted), Compat_CompatibleDirectoryCandidate_IsAdopted);
             Run(nameof(Compat_TargetMismatch_IsRejected_AndNextProviderIsTried), Compat_TargetMismatch_IsRejected_AndNextProviderIsTried);
-            Run(nameof(Compat_EngineVersionMismatch_IsRejected), Compat_EngineVersionMismatch_IsRejected);
+            Run(nameof(Compat_EngineVersion_IsRecordedNotCompared), Compat_EngineVersion_IsRecordedNotCompared);
             Run(nameof(Compat_OlderRootSchema_IsRejected), Compat_OlderRootSchema_IsRejected);
             Run(nameof(Compat_MissingFacts_AreRejected), Compat_MissingFacts_AreRejected);
             Run(nameof(Compat_MalformedSchema_IsRejected), Compat_MalformedSchema_IsRejected);
@@ -76,15 +76,19 @@ namespace OneStarMaker.ContentResolutionOfflineTests
             StartsWith("compat:TargetMismatch:", result.Probes[0].Reason, "rejection reason");
         }
 
-        // C3
-        private static void Compat_EngineVersionMismatch_IsRejected()
+        // C3: the engine version is a recorded fact, not a gate. A candidate built with another engine version (older or newer)
+        // is adopted; whether it actually loads is the engine's business. A missing fact is still rejected (Compat_MissingFacts_AreRejected).
+        private static void Compat_EngineVersion_IsRecordedNotCompared()
         {
             var rule = new ContentCompatibilityRule(Env);
-            var candidate = DirCand("A", facts: CompatFacts(engine: "engine-2"));
-            Verdict(rule, Req(), candidate, ContentCompatibilityMismatch.EngineVersionMismatch);
-            var result = Resolve(Req(), Policy(rule, Provider.Available("A", candidate)));
-            Outcomes(result, ProbeOutcome.RuleRejected);
-            Equal(ContentResolutionFailureCode.NoCompatibleCandidate, result.FailureCode, "failure code");
+            foreach (var engine in new[] { Engine, "engine-2", "6000.6.0f1", "6000.7.0a1" })
+            {
+                var candidate = DirCand("A", facts: CompatFacts(engine: engine));
+                Verdict(rule, Req(), candidate, ContentCompatibilityMismatch.Compatible);
+                var result = Resolve(Req(), Policy(rule, Provider.Available("A", candidate)));
+                Outcomes(result, ProbeOutcome.Adopted);
+                True(result.Candidate != null, "adopted with engine " + engine);
+            }
         }
 
         // C4
@@ -140,7 +144,7 @@ namespace OneStarMaker.ContentResolutionOfflineTests
 
             // The canonical upper bound is accepted by the parser and then compared with the envelope.
             Verdict(rule, Req(), DirCand("A", facts: CompatFacts(schema: "999999999")), ContentCompatibilityMismatch.SchemaVersionMismatch);
-            var wide = new ContentCompatibilityRule(new ContentCompatibilityEnvelope("set", "target", Engine, 999999999));
+            var wide = new ContentCompatibilityRule(new ContentCompatibilityEnvelope("set", "target", 999999999));
             Verdict(wide, Req(), DirCand("A", facts: CompatFacts(schema: "999999999")), ContentCompatibilityMismatch.Compatible);
         }
 
@@ -182,7 +186,7 @@ namespace OneStarMaker.ContentResolutionOfflineTests
             Outcomes(result, ProbeOutcome.RuleRejected);
             Equal(ContentResolutionFailureCode.NoCompatibleCandidate, result.FailureCode, "another content set is not adopted");
 
-            var fixedRule = new ContentCompatibilityRule(new ContentCompatibilityEnvelope("set", "target", Engine, 2, "r1"));
+            var fixedRule = new ContentCompatibilityRule(new ContentCompatibilityEnvelope("set", "target", 2, "r1"));
             Verdict(fixedRule, Req(), DirCand("A", identity: XPrime), ContentCompatibilityMismatch.RevisionMismatch);
             Verdict(fixedRule, Req(), DirCand("A", identity: X), ContentCompatibilityMismatch.Compatible);
 
@@ -198,8 +202,9 @@ namespace OneStarMaker.ContentResolutionOfflineTests
             var rule = new ContentCompatibilityRule(Env);
             Verdict(rule, Req(), DirCand("A", identity: new ContentIdentity("set", "r1", "TARGET", "digest-x")), ContentCompatibilityMismatch.TargetMismatch);
             Verdict(rule, Req(), DirCand("A", identity: new ContentIdentity("SET", "r1", "target", "digest-x")), ContentCompatibilityMismatch.ContentSetMismatch);
-            Verdict(rule, Req(), DirCand("A", facts: CompatFacts(engine: "ENGINE-1")), ContentCompatibilityMismatch.EngineVersionMismatch);
-            Verdict(rule, Req(), DirCand("A", facts: CompatFacts(engine: Engine + " ")), ContentCompatibilityMismatch.EngineVersionMismatch);
+            // The engine version is not compared, so its case and padding do not matter.
+            Verdict(rule, Req(), DirCand("A", facts: CompatFacts(engine: "ENGINE-1")), ContentCompatibilityMismatch.Compatible);
+            Verdict(rule, Req(), DirCand("A", facts: CompatFacts(engine: Engine + " ")), ContentCompatibilityMismatch.Compatible);
         }
 
         // C11
@@ -431,26 +436,24 @@ namespace OneStarMaker.ContentResolutionOfflineTests
         {
             foreach (var blank in new[] { null, "", " " })
             {
-                Throws<ArgumentException>(() => new ContentCompatibilityEnvelope(blank!, "target", Engine, 2));
-                Throws<ArgumentException>(() => new ContentCompatibilityEnvelope("set", blank!, Engine, 2));
-                Throws<ArgumentException>(() => new ContentCompatibilityEnvelope("set", "target", blank!, 2));
+                Throws<ArgumentException>(() => new ContentCompatibilityEnvelope(blank!, "target", 2));
+                Throws<ArgumentException>(() => new ContentCompatibilityEnvelope("set", blank!, 2));
             }
 
             foreach (var schema in new[] { 0, -1, 1000000000, int.MinValue, int.MaxValue })
-                Throws<ArgumentOutOfRangeException>(() => new ContentCompatibilityEnvelope("set", "target", Engine, schema));
+                Throws<ArgumentOutOfRangeException>(() => new ContentCompatibilityEnvelope("set", "target", schema));
 
-            Throws<ArgumentException>(() => new ContentCompatibilityEnvelope("set", "target", Engine, 2, " "));
-            Throws<ArgumentException>(() => new ContentCompatibilityEnvelope("set", "target", Engine, 2, ""));
+            Throws<ArgumentException>(() => new ContentCompatibilityEnvelope("set", "target", 2, " "));
+            Throws<ArgumentException>(() => new ContentCompatibilityEnvelope("set", "target", 2, ""));
 
-            var unfixed = new ContentCompatibilityEnvelope("set", "target", Engine, 1);
+            var unfixed = new ContentCompatibilityEnvelope("set", "target", 1);
             Null(unfixed.Revision, "null revision means not fixed");
             Equal(1, unfixed.RootSchemaVersion, "lower bound");
-            Equal(999999999, new ContentCompatibilityEnvelope("set", "target", Engine, 999999999).RootSchemaVersion, "upper bound");
+            Equal(999999999, new ContentCompatibilityEnvelope("set", "target", 999999999).RootSchemaVersion, "upper bound");
 
-            var full = new ContentCompatibilityEnvelope("set", "target", Engine, 2, "r1");
+            var full = new ContentCompatibilityEnvelope("set", "target", 2, "r1");
             Equal("set", full.ContentSet, "content set");
             Equal("target", full.Target, "target");
-            Equal(Engine, full.EngineVersion, "engine");
             Equal(2, full.RootSchemaVersion, "schema");
             Equal("r1", full.Revision, "revision");
         }
@@ -482,12 +485,11 @@ namespace OneStarMaker.ContentResolutionOfflineTests
                 (plain, DirCand("A", identity: new ContentIdentity("set", "r1", "target", "")), ContentCompatibilityMismatch.IncompleteIdentity),
                 (plain, DirCand("A", identity: new ContentIdentity("set", "r1", "other-target", "digest-x")), ContentCompatibilityMismatch.TargetMismatch),
                 (plain, DirCand("A", facts: CompatFacts(engine: null)), ContentCompatibilityMismatch.EngineVersionMissing),
-                (plain, DirCand("A", facts: CompatFacts(engine: "engine-2")), ContentCompatibilityMismatch.EngineVersionMismatch),
                 (plain, DirCand("A", facts: CompatFacts(schema: null)), ContentCompatibilityMismatch.SchemaVersionMissing),
                 (plain, DirCand("A", facts: CompatFacts(schema: "x")), ContentCompatibilityMismatch.SchemaVersionMalformed),
                 (plain, DirCand("A", facts: CompatFacts(schema: "3")), ContentCompatibilityMismatch.SchemaVersionMismatch),
                 (plain, DirCand("A", identity: new ContentIdentity("other-set", "r1", "target", "digest-x")), ContentCompatibilityMismatch.ContentSetMismatch),
-                (new ContentCompatibilityRule(new ContentCompatibilityEnvelope("set", "target", Engine, 2, "r9")), DirCand("A"), ContentCompatibilityMismatch.RevisionMismatch),
+                (new ContentCompatibilityRule(new ContentCompatibilityEnvelope("set", "target", 2, "r9")), DirCand("A"), ContentCompatibilityMismatch.RevisionMismatch),
                 (name, DirCand("A"), ContentCompatibilityMismatch.HostPredicateRejected),
             };
             foreach (var c in cases)
@@ -510,7 +512,7 @@ namespace OneStarMaker.ContentResolutionOfflineTests
                 Provider.Available("A", DirCand("A", facts: CompatFacts(schema: "1"))),
                 Provider.NotFound("B"),
                 Provider.Unavailable("C"),
-                Provider.Available("D", DirCand("D", facts: CompatFacts(engine: "engine-2")))));
+                Provider.Available("D", DirCand("D", facts: CompatFacts(schema: "3")))));
             Outcomes(result, ProbeOutcome.RuleRejected, ProbeOutcome.NotFound, ProbeOutcome.Unavailable, ProbeOutcome.RuleRejected);
             Equal(ContentResolutionFailureCode.NoCompatibleCandidate, result.FailureCode, "rule rejections without a pin");
             Null(result.PinnedIdentity, "no pin");

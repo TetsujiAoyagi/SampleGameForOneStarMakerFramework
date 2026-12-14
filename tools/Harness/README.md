@@ -214,6 +214,8 @@ lease は checkout の path（小文字にした絶対 path）の SHA-256 の先
 
 実例は [`tools/s43b4-lan-outage.ps1`](../s43b4-lan-outage.ps1)（1 台の 2 つの checkout。X が publish し、Y の窓のある Editor が case ごとに起こした loopback の模擬の server から取る）。2 台が要らないのは、実の切断も模擬の server の切断も取得口の `TransportFailure` になり、その後の分類と行は同じ code を通るからで、socket の上の振る舞いに依る主張を持たない検証に限る。
 
+もう 1 つの実例は [`tools/s43b3-eol-fingerprint.ps1`](../s43b3-eol-fingerprint.ps1)（同じ head の 2 つの checkout で `core.autocrlf` を変え、batch の probe が書く file ごとの生の SHA-256・正規化した SHA-256・指紋の digest を比べる。Y は指紋に入り改行で bytes が変わる file を消してから取り出し直す。消さないと stat の一致する file を git が書き直さない）。2 つの Unity の batch の import を同時に走らせず、1 つずつ流す（新しい worktree の初回の import を重ねると texture の圧縮で `crnlib_malloc` が落ちた）。
+
 - **接続を切る規則:** 模擬の server の規則 `closeBeforeHeaders` は、request を読んだ後に応答を 1 byte も送らずに接続を閉じる（記録の event は `closed`、status は 0）。他の規則（`stallBeforeHeaders`・`stallAfterBytes`・`closeAfterBytes`・`status`・`flipByteAt`・`bytesPerSecond`・`times`）と同じく、URL の接頭辞ごとに server を起こす時に決め、起動の後に書き換えない（`times` の数は server の寿命で数える）。プレイし直しは規則の無い接頭辞へ取得元を替える。
 - **要求の組に故障を当てる:** 先読みは要求より先に同じ単位を取りうるので、先読みの最初の単位の最も大きい file に 1 回だけの 503 を当てて先読みを止め、「スタート」の直前の installed の一覧で、要求の単位が cache に無い事を record に残す（S4-3b-2 の `U2` と同じ手）。
 - **Play を止める点:** 止まりが期限で終わる前に止めた事を確かめるため、止める直前に、その止まりの `stall-start` と同じ接頭辞・同じ client の接続に終わりの event が無い事を記録する（無ければ観測せず、前提の崩れとして残す）。停止点ごとに新しい cache root を使い、前の点の再 Play が入れた単位で後の点の故障が当たらなくなる事を避ける。

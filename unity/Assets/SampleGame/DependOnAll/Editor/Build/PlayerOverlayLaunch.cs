@@ -387,7 +387,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 ResolveBase = player => PlayEntryCandidates.ResolvePlayerBase(CacheRoot(), declaration, VerifyPlayLauncher.Target,
                     player.Identity, player.TransportManifestSha256, PlayerBaseInstall.TransportDirectoryOf(playableRoot, player.Identity)),
                 InstallBase = player => PlayerBaseInstall.Install(CacheRoot(),
-                    PlayerBaseInstall.Request(player, declaration, Application.unityVersion, LoadedSettings().budget),
+                    PlayerBaseInstall.Request(player, declaration, LoadedSettings().budget),
                     PlayerBaseInstall.TransportDirectoryOf(playableRoot, player.Identity),
                     directory => new LocalContentArtifactSource(directory), PlayerBaseInstall.EditorWaitPorts(player.Identity)),
                 MainThreadInstallRunning = MainThreadInstallTracker.IsBusy,

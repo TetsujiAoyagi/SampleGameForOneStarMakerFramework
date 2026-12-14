@@ -118,7 +118,7 @@ namespace OneStarMaker.Tests.ContentResolution
 
         private ContentResolutionResult Resolve(ContentRequest request, FakeDirectoryProvider directory)
         {
-            var envelope = new ContentCompatibilityEnvelope("set", DirectoryIdentity.Target, "6000.6.9f1", 1);
+            var envelope = new ContentCompatibilityEnvelope("set", DirectoryIdentity.Target, 1);
             var policy = new ResolutionPolicy(new IContentProvider[] { Provider(), directory }, new ContentCompatibilityRule(envelope));
             return _resolver.ResolveAsync(request, policy, CancellationToken.None).AsTask().GetAwaiter().GetResult();
         }

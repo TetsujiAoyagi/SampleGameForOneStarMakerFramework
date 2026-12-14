@@ -42,7 +42,7 @@
 観測: 2026-11-20（6000.6.9f1）。
 
 - 新しい worktree には `UserSettings/` が無く、cache root は既定の場所（repo の外）になる。別の checkout が `UserSettings/OSMContentDelivery.json` で別の場所を指していると、候補の有無が checkout の間で食い違う。
-- installed の候補は manifest の `unityVersion` を照合する。Editor の版を上げた後は、古い revision が「Manifest is not compatible with this runtime.」で全て落ちた。検証 Play（`VerifyPlayLauncher`）をやり直すと候補ができる。
+- installed の候補は manifest の `unityVersion` を照合しない（S4-3b-3 で外した。別の Unity の版で build した revision も候補になり、登録の時に `[ContentCompat] Unity version differs` の Warning が出る）。Editor の版を上げた後に読み込みが失敗する時は、その Unity で content を build し直す。
 
 ## 値が取れる観測の対象（SampleGame）
 

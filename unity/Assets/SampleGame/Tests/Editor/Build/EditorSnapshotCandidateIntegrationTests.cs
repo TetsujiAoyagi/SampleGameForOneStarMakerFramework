@@ -439,8 +439,7 @@ namespace OneStarMaker.Tests.Editor.Build
         {
             using var cancellation = new CancellationTokenSource();
             cancellation.CancelAfter(TimeSpan.FromSeconds(60));
-            var request = new ContentInstallRequest(digest, ContentSet, revision, BuildContentCoordinator.TargetName,
-                Application.unityVersion, 2, long.MaxValue);
+            var request = new ContentInstallRequest(digest, ContentSet, revision, BuildContentCoordinator.TargetName, 2, long.MaxValue);
             using var local = new LocalContentArtifactSource(published);
             return await new ContentInstaller(new ContentCacheStore(Path.Combine(_deliveryRoot, "cache")))
                 .InstallAsync(request, local, cancellation.Token);

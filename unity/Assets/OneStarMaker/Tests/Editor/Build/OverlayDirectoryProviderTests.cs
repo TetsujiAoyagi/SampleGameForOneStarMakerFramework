@@ -292,14 +292,14 @@ namespace OneStarMaker.Tests.Editor.Build
                          ContentCompatibilityFactKeys.OverlayBaseTarget, ContentCompatibilityFactKeys.OverlayBaseManifestSha256 })
                 Expect(ContentCompatibilityMismatch.OverlayBaseFactMissing, f => f.Remove(key));
             Expect(ContentCompatibilityMismatch.ContentSetMismatch, f => f[ContentCompatibilityFactKeys.OverlayBaseContentSet] = "other");
-            var fixedRevision = new ContentCompatibilityRule(new ContentCompatibilityEnvelope(c.Route.Envelope.ContentSet, c.Route.Envelope.Target,
-                c.Route.Envelope.EngineVersion, c.Route.Envelope.RootSchemaVersion, revision: Fixture.Revision));
+            var fixedRevision = new ContentCompatibilityRule(new ContentCompatibilityEnvelope(c.Route.Envelope.ContentSet, c.Route.Envelope.Target, c.Route.Envelope.RootSchemaVersion, revision: Fixture.Revision));
             Expect(ContentCompatibilityMismatch.Compatible, _ => { }, with: fixedRevision);
             Expect(ContentCompatibilityMismatch.RevisionMismatch, f => f[ContentCompatibilityFactKeys.OverlayBaseRevision] = "other", with: fixedRevision);
             Expect(ContentCompatibilityMismatch.TargetMismatch, f => f[ContentCompatibilityFactKeys.OverlayBaseTarget] = "Android-Player");
             Expect(ContentCompatibilityMismatch.TargetMismatch, _ => { }, new ContentIdentity(Fixture.OverlaySet, Fixture.OverlayIdentity, "Android-Player", ""));
             Expect(ContentCompatibilityMismatch.EngineVersionMissing, f => f.Remove(ContentCompatibilityFactKeys.EngineVersion));
-            Expect(ContentCompatibilityMismatch.EngineVersionMismatch, f => f[ContentCompatibilityFactKeys.EngineVersion] = "6000.6.0f1");
+            // engine の版は事実として在る事だけを見る。別の版の上書きも採る。
+            Expect(ContentCompatibilityMismatch.Compatible, f => f[ContentCompatibilityFactKeys.EngineVersion] = "6000.6.0f1");
             Expect(ContentCompatibilityMismatch.SchemaVersionMissing, f => f.Remove(ContentCompatibilityFactKeys.RootSchemaVersion));
             Expect(ContentCompatibilityMismatch.SchemaVersionMalformed, f => f[ContentCompatibilityFactKeys.RootSchemaVersion] = "02");
             Expect(ContentCompatibilityMismatch.SchemaVersionMismatch, f => f[ContentCompatibilityFactKeys.RootSchemaVersion] = "1");

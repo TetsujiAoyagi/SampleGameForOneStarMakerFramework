@@ -271,7 +271,7 @@ namespace OneStarMaker.Tests.Editor.Build
         }
 
         private static ContentInstallRequest Request(string digest) => new(digest, "set", "rev",
-            "StandaloneWindows64-Player", Application.unityVersion, 2, 1024 * 1024);
+            "StandaloneWindows64-Player", 2, 1024 * 1024);
 
         private static (byte[] manifest, byte[] payload, string digest) Content()
         {

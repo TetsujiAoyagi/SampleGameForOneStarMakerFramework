@@ -89,7 +89,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
 
         private static ContentInstallRequest Request(string revision, string digest, long budget = 1024 * 1024,
             ContentAcquisitionIntent intent = ContentAcquisitionIntent.Demand)
-            => new(digest, OriginFixture.Set, revision, OriginFixture.Target, OriginFixture.UnityVersion, 2, budget) { Intent = intent };
+            => new(digest, OriginFixture.Set, revision, OriginFixture.Target, 2, budget) { Intent = intent };
 
         private static Task<ContentInstallResult> Install(ContentCacheStore store, string revision, string digest, IContentArtifactSource source,
             long budget = 1024 * 1024, CancellationToken token = default, ContentAcquisitionIntent intent = ContentAcquisitionIntent.Demand)
@@ -710,7 +710,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
 
         private Task<ContentUnitLeasedAcquisition> AcquirePair(ContentRevisionIndex index, IContentOrigin origin, ContentCacheStore store, string[]? units = null,
             CancellationToken token = default)
-            => Task.Run(() => ContentUnitAcquisition.AcquireLeasedAsync(index, units ?? Pair, OriginFixture.UnityVersion, 2, 1024 * 1024,
+            => Task.Run(() => ContentUnitAcquisition.AcquireLeasedAsync(index, units ?? Pair, 2, 1024 * 1024,
                 (units ?? Pair).Select(UnitOriginFixture.Identity).ToArray(), new[] { OriginFixture.Accept(origin) }, store, token));
 
         private (ContentRevisionIndex Index, GateOrigin Gate) UnitOrigin()
@@ -829,7 +829,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             var digest = OriginFixture.Publish(OriginRoot, "r1");
             var longStore = new ContentCacheStore(alias.LongPath);
             var installed = await new ContentInstaller(longStore).InstallAsync(
-                new ContentInstallRequest(digest, OriginFixture.Set, "r1", OriginFixture.Target, OriginFixture.UnityVersion, 2, 1024 * 1024),
+                new ContentInstallRequest(digest, OriginFixture.Set, "r1", OriginFixture.Target, 2, 1024 * 1024),
                 new LocalContentArtifactSource(Path.Combine(OriginRoot, "r1")), CancellationToken.None);
             var aliasStore = new ContentCacheStore(alias.AliasPath);
 

@@ -45,7 +45,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                 var full = Path.Combine(projectRoot, path.Replace('/', Path.DirectorySeparatorChar));
                 // 起点に挙げた file が無いのは project の壊れで、指紋から黙って抜くと比較が漏れるので止める。
                 if (!File.Exists(full)) throw new FileNotFoundException("A Player input file is missing: " + path, full);
-                entries.Add(new PlayerInputFileEntry(path, Sha256(full)));
+                using var stream = new FileStream(full, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
+                entries.Add(new PlayerInputFileEntry(path, Sha256(stream)));
             }
             return entries;
         }
@@ -107,11 +108,70 @@ namespace SampleGame.DependOnAll.Editor.Build
         private static string Relative(string projectRoot, string fullPath) =>
             PlayerCompatibility.Normalize(Path.GetFullPath(fullPath).Substring(projectRoot.TrimEnd(Path.DirectorySeparatorChar).Length));
 
-        private static string Sha256(string path)
+        /// <summary>
+        /// file の bytes の指紋（小文字の 16 進の SHA-256）。bytes に NUL が無ければ CRLF の組を LF にしてから hash し、NUL があれば
+        /// bytes のまま hash する。同じ commit でも checkout の <c>core.autocrlf</c> で <c>.json</c>・<c>.txt</c> の改行が変わり、
+        /// それで指紋が食い違うと入口が誤って止まる（利用者の repo の <c>.gitattributes</c> は当てにできないので、正規化はこちらで持つ）。
+        /// <para>
+        /// text と binary は NUL の有無（file の全体）だけで分け、名前や拡張子は見ない。NUL を含まない binary で、違いが CRLF と LF だけの
+        /// 変更は同じ指紋になる（仕様として受け入れた見逃し）。単独の CR は変えない。規則を変えたら <see cref="PlayerCompatibilityRecord.CurrentSchemaVersion"/> を上げる
+        /// （古い規則の記録を新しい規則で比べると、黙って食い違うか黙って一致する）。
+        /// </para>
+        /// </summary>
+        /// <remarks>
+        /// 1 回の読みで、bytes のままの hash と正規化した hash を固定の大きさの buffer で並べて計算し、最後まで NUL が無ければ正規化した方を返す
+        /// （file を丸ごと memory に読まない。Resources・StreamingAssets の大きな file でも memory は file の大きさに比例しない）。
+        /// buffer の境界をまたぐ CRLF は、直前の CR を次の buffer へ持ち越して扱う。
+        /// </remarks>
+        internal static string Sha256(Stream stream) => Sha256(stream, 81920);
+
+        internal static string Sha256(byte[] bytes)
         {
-            using var stream = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite);
-            using var hash = SHA256.Create();
-            return string.Concat(hash.ComputeHash(stream).Select(x => x.ToString("x2")));
+            if (bytes == null) throw new ArgumentNullException(nameof(bytes));
+            using var stream = new MemoryStream(bytes, false);
+            return Sha256(stream);
+        }
+
+        /// <param name="bufferSize">読みの buffer の大きさ（test が境界をまたぐ CRLF を作るために小さくする）。</param>
+        internal static string Sha256(Stream stream, int bufferSize)
+        {
+            if (stream == null) throw new ArgumentNullException(nameof(stream));
+            if (bufferSize <= 0) throw new ArgumentOutOfRangeException(nameof(bufferSize));
+            using var raw = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            using var normalized = IncrementalHash.CreateHash(HashAlgorithmName.SHA256);
+            var buffer = new byte[bufferSize];
+            // 正規化した bytes の置き場。持ち越した CR を足しても buffer の大きさ + 1 を超えない。
+            var output = new byte[bufferSize + 1];
+            var sawNul = false;
+            var pendingCr = false;
+            int read;
+            while ((read = stream.Read(buffer, 0, buffer.Length)) > 0)
+            {
+                raw.AppendData(buffer, 0, read);
+                if (sawNul) continue;
+                if (Array.IndexOf(buffer, (byte)0, 0, read) >= 0)
+                {
+                    // NUL を含む file は bytes のまま hash する。正規化した方は以後使わないので計算をやめる。
+                    sawNul = true;
+                    continue;
+                }
+                var length = 0;
+                for (var i = 0; i < read; i++)
+                {
+                    var b = buffer[i];
+                    if (pendingCr)
+                    {
+                        pendingCr = false;
+                        if (b == (byte)'\n') { output[length++] = b; continue; }
+                        output[length++] = (byte)'\r';
+                    }
+                    if (b == (byte)'\r') { pendingCr = true; continue; }
+                    output[length++] = b;
+                }
+                normalized.AppendData(output, 0, length);
+            }
+            if (!sawNul && pendingCr) normalized.AppendData(new[] { (byte)'\r' });
+            return string.Concat((sawNul ? raw : normalized).GetHashAndReset().Select(x => x.ToString("x2")));
         }
     }
 }

@@ -268,6 +268,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             if (!ContentManifestValidation.Segment(file.contentSet) || !ContentManifestValidation.Segment(file.revision) || IsUnitIdentity(file.revision)
                 || string.IsNullOrEmpty(file.target))
                 return Invalid(ContentRevisionIndexFailure.InvalidIndex, "The revision index has an invalid content set, revision or target.");
+            // Unity の版は照合しない記録（要求時解決の事実と登録の Warning に使う）。記録として必須なので、空・空白は形式の不備として拒む。
+            if (string.IsNullOrWhiteSpace(file.unityVersion))
+                return Invalid(ContentRevisionIndexFailure.InvalidIndex, "The revision index has a blank Unity version.");
             if (file.units == null || file.units.Any(x => x == null) || file.duplication == null || file.duplication.sources == null)
                 return Invalid(ContentRevisionIndexFailure.InvalidIndex, "The revision index has a null unit or duplication table.");
             var names = new HashSet<string>(StringComparer.Ordinal);

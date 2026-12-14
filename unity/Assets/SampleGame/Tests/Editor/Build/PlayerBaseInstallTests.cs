@@ -66,7 +66,7 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         private PlayerBaseInstallResult InstallProduct(string receiptSha, Func<string, IContentArtifactSource>? openSource = null) =>
-            PlayerBaseInstall.Install(_cache, PlayerBaseInstall.Request(Player(receiptSha), SampleGameBuildPurposes.SpringFull, Application.unityVersion, Budget),
+            PlayerBaseInstall.Install(_cache, PlayerBaseInstall.Request(Player(receiptSha), SampleGameBuildPurposes.SpringFull, Budget),
                 _transport, openSource ?? (directory => new LocalContentArtifactSource(directory)), NoWait());
 
         private PlayerBaseResolution Resolve(string receiptSha) =>
@@ -81,12 +81,11 @@ namespace SampleGame.Tests.Editor.Build
         {
             // transport の directory は作らない（要求は transport の file を読まずに作る）。
             Assert.That(Directory.Exists(_transport), Is.False);
-            var request = PlayerBaseInstall.Request(Player("receipt-sha"), SampleGameBuildPurposes.SpringFull, "6000.6.9f1", Budget);
+            var request = PlayerBaseInstall.Request(Player("receipt-sha"), SampleGameBuildPurposes.SpringFull, Budget);
             Assert.That(request.ManifestSha256, Is.EqualTo("receipt-sha"));
             Assert.That(request.Revision, Is.EqualTo(Identity));
             Assert.That(request.ContentSet, Is.EqualTo("spring-full"));
             Assert.That(request.Target, Is.EqualTo(VerifyPlayLauncher.Target));
-            Assert.That(request.UnityVersion, Is.EqualTo("6000.6.9f1"));
             Assert.That(request.RootSchemaVersion, Is.EqualTo(VerifyPlayLauncher.RootSchemaVersion));
             Assert.That(request.DiskBudgetBytes, Is.EqualTo(Budget));
             Assert.That(request.Intent, Is.EqualTo(ContentAcquisitionIntent.Demand));
@@ -94,7 +93,7 @@ namespace SampleGame.Tests.Editor.Build
 
             // transport に書き換えた transport.json が在っても、期待 digest は receipt の値のまま。
             WriteTransport();
-            Assert.That(PlayerBaseInstall.Request(Player("receipt-sha"), SampleGameBuildPurposes.SpringFull, "6000.6.9f1", Budget).ManifestSha256,
+            Assert.That(PlayerBaseInstall.Request(Player("receipt-sha"), SampleGameBuildPurposes.SpringFull, Budget).ManifestSha256,
                 Is.EqualTo("receipt-sha"));
         }
 

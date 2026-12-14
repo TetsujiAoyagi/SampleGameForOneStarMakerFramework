@@ -354,7 +354,7 @@ namespace OneStarMaker.Runtime.BuildContent
             var unit = index.FindUnit(batch.Units[0])!;
             // 保護の列は要求の組と同じ規則（登録した単位 ∪ 仕事の単位）。追い出さないので、ここでは予算の確保が消す物は無い。
             var protectedRevisions = registered.UnitNames.Concat(batch.Units).Select(x => index.FindUnit(x)!.Identity).ToArray();
-            var acquisition = await ContentUnitAcquisition.AcquireLeasedAsync(index, batch.Units, index.UnityVersion,
+            var acquisition = await ContentUnitAcquisition.AcquireLeasedAsync(index, batch.Units,
                 ContentManifestValidation.SupportedRootSchemaVersion, _diskBudgetBytes, protectedRevisions, _origins, _store, _stop.Token,
                 ContentAcquisitionIntent.Speculative, new ProgressLines(this, batch));
             var result = acquisition.Result;
@@ -414,7 +414,7 @@ namespace OneStarMaker.Runtime.BuildContent
             var protectedRevisions = registered.UnitNames.Concat(batch.Units).Select(x => index.FindUnit(x)!.Identity).ToArray();
             // 要求の取得は、着いた単位を cache の利用の記録で利用済みにする（組の成否に依らない。先読みが入れた単位もここで投機でなくなる）。
             // 回収の順は cache の記録が決めるので、供給からは何も渡さない。
-            var acquisition = await ContentUnitAcquisition.AcquireLeasedAsync(index, batch.Units, index.UnityVersion,
+            var acquisition = await ContentUnitAcquisition.AcquireLeasedAsync(index, batch.Units,
                 ContentManifestValidation.SupportedRootSchemaVersion, _diskBudgetBytes, protectedRevisions, _origins, _store, _stop.Token,
                 ContentAcquisitionIntent.Demand, new ProgressLines(this, batch));
             var result = acquisition.Result;

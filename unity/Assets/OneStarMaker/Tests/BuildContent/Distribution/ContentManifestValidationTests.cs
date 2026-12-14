@@ -115,8 +115,66 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.DoesNotThrow(() => ContentManifestValidation.Validate(copy, new string('a', 64), Request()));
         }
 
+        /// <summary>
+        /// 実行中と違う Unity の版で build した transport を、検証が通し、install できる（OSM は Unity の版で拒まない）。
+        /// 版は前の版・後の版の両方を見る。manifest の版は記録として検証済みの値に残る。
+        /// </summary>
+        [TestCase("6000.6.0f1")]
+        [TestCase("6000.7.0a1")]
+        public async System.Threading.Tasks.Task AcceptsAnotherUnityVersion(string unityVersion)
+        {
+            Assume.That(Application.unityVersion, Is.Not.EqualTo(unityVersion));
+            var manifest = Valid();
+            manifest.unityVersion = unityVersion;
+            var validated = ContentManifestValidation.Validate(manifest, new string('a', 64), Request());
+            Assert.That(validated.UnityVersion, Is.EqualTo(unityVersion));
+
+            var root = System.IO.Path.Combine(System.IO.Path.GetTempPath(), "osm-compat-install-" + System.Guid.NewGuid().ToString("N"));
+            try
+            {
+                var payload = System.Text.Encoding.UTF8.GetBytes("payload");
+                var installable = Valid();
+                installable.unityVersion = unityVersion;
+                installable.files = new[] { new ContentTransportFile { path = "content.bin", size = payload.Length, sha256 = ContentDeliveryFiles.Sha256(payload) } };
+                installable.sourceFiles = System.Array.Empty<ContentSourceFile>();
+                var manifestBytes = System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(installable));
+                var digest = ContentDeliveryFiles.Sha256(manifestBytes);
+                var source = new LocalContentArtifactSource(WriteArtifact(root, manifestBytes, payload));
+                System.IO.Directory.CreateDirectory(System.IO.Path.Combine(root, "cache"));
+                var store = new ContentCacheStore(System.IO.Path.Combine(root, "cache"));
+                var result = await new ContentInstaller(store).InstallAsync(
+                    new ContentInstallRequest(digest, "set", "revision", "StandaloneWindows64-Player", 2, 1024 * 1024), source, System.Threading.CancellationToken.None);
+                Assert.That(result, Is.Not.Null);
+                Assert.That(System.IO.File.Exists(System.IO.Path.Combine(root, "cache", "installed", "set", "revision", "receipt.json")), Is.True);
+            }
+            finally
+            {
+                if (System.IO.Directory.Exists(root)) System.IO.Directory.Delete(root, true);
+            }
+        }
+
+        /// <summary>Unity の版は記録として必須の欄で、空・空白は形式の不備として拒む（照合はしない）。</summary>
+        [TestCase("")]
+        [TestCase(" ")]
+        public void RejectsBlankUnityVersion(string unityVersion)
+        {
+            var manifest = Valid();
+            manifest.unityVersion = unityVersion;
+            var error = Assert.Throws<ContentDeliveryException>(() => ContentManifestValidation.Validate(manifest, new string('a', 64), Request()));
+            Assert.That(error!.Code, Is.EqualTo(ContentDeliveryFailureCode.InvalidManifest));
+        }
+
+        private static string WriteArtifact(string root, byte[] manifestBytes, byte[] payload)
+        {
+            var artifact = System.IO.Path.Combine(root, "origin");
+            System.IO.Directory.CreateDirectory(System.IO.Path.Combine(artifact, "content"));
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(artifact, "transport.json"), manifestBytes);
+            System.IO.File.WriteAllBytes(System.IO.Path.Combine(artifact, "content", "content.bin"), payload);
+            return artifact;
+        }
+
         private static ContentInstallRequest Request(string set = "set")
-            => new(new string('a', 64), set, "revision", "StandaloneWindows64-Player", "6000.6.9f1", 2, 100);
+            => new(new string('a', 64), set, "revision", "StandaloneWindows64-Player", 2, 100);
 
         private static ContentTransportManifest Valid() => new()
         {

@@ -54,7 +54,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         internal ContentCacheStore Store() => new(CacheRoot);
 
         internal ContentAcquisitionRequest Request(ContentPin? pin = null, long budget = 1024 * 1024) =>
-            new(Set, Target, UnityVersion, 2, budget, pin);
+            new(Set, Target, 2, budget, pin);
 
         /// <summary>revision の directory（<c>transport.json</c> と <c>content/payload.bin</c>）を root の直下に置き、manifest の digest を返す。</summary>
         internal static string Publish(string originRoot, string revision, string payload = "payload", string unityVersion = UnityVersion)

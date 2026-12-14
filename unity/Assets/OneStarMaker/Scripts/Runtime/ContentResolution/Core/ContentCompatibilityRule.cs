@@ -18,10 +18,11 @@ namespace OneStarMaker.Runtime.ContentResolution
     /// 2. 要求に expected identity があれば、由来に関係なく全欄一致すること（resolver の pin と同じ答え）。
     /// 3. EditorSnapshot はここで採る。受け入れ理由が digest ではないので identity・engine・schema を要求せず、
     ///    利用者が開いている Scene を最優先にする方針をホストの述語で崩さないため、述語も当てない。
-    /// 4. ContentDirectory は identity の完全さ、content set、revision（基準が固定した時だけ）、target、engine、schema を比べる。
+    /// 4. ContentDirectory は identity の完全さ、content set、revision（基準が固定した時だけ）、target、engine の事実の有無、schema を比べる。
     ///    文字列は ordinal の完全一致で、正規化・大文字小文字の同一視をしない。事実が欠けた・形が壊れた候補は採らない。
+    ///    engine の version は値を比べない（別の版で作った候補も採る。版で制限したい host は述語で事実を読む）。
     ///    ContentOverlay は identity の完全さを要求せず（digest が空なのが正常）、重なる base の記録の事実（4 つ）の有無、
-    ///    記録の base の content set、revision（基準が固定した時だけ）、記録の base の target と候補の target、engine、schema を比べる。
+    ///    記録の base の content set、revision（基準が固定した時だけ）、記録の base の target と候補の target、engine の事実の有無、schema を比べる。
     ///    記録した base と実際に登録した base の一致そのものはここでは確かめない（<see cref="ContentAcceptanceBasis.RecordedBaseMatch"/> の保証の境界）。
     /// 5. ホストの述語を登録順に評価し、最初に採らないと答えた述語で止める（後の述語は呼ばない）。directory と上書きの候補に当てる。
     /// 6. 全て通れば採る。
@@ -170,7 +171,7 @@ namespace OneStarMaker.Runtime.ContentResolution
 
         /// <summary>
         /// 上書きの候補の分岐（判定順の 4 の上書きの部分）。digest と identity の完全さは要求しない（上書きは digest を持たない）。
-        /// 順: 記録の事実の有無 → 記録の base の content set → revision（基準が固定した時だけ）→ 記録の base の target、候補の target → engine → schema。
+        /// 順: 記録の事実の有無 → 記録の base の content set → revision（基準が固定した時だけ）→ 記録の base の target、候補の target → engine の事実の有無 → schema。
         /// </summary>
         private ContentCompatibilityMismatch EvaluateOverlay(ContentCandidate candidate, out string reason)
         {
@@ -209,18 +210,14 @@ namespace OneStarMaker.Runtime.ContentResolution
             return EvaluateEngineAndSchema(candidate, out reason);
         }
 
-        /// <summary>directory と上書きの候補に共通の、engine と root schema の事実の判定。</summary>
+        /// <summary>directory と上書きの候補に共通の、engine の事実の有無と root schema の事実の判定。</summary>
         private ContentCompatibilityMismatch EvaluateEngineAndSchema(ContentCandidate candidate, out string reason)
         {
-            // 欠けた事実を「比べられないので一致」と扱わない。CopyFacts は null の値を空文字にするので、null もここで落ちる。
+            // engine の version は記録の事実として在る事だけを見て、値は比べない（別の版で作った候補も採る）。
+            // 欠けた事実は供給元の不備なので「比べないので一致」と扱わない。CopyFacts は null の値を空文字にするので、null もここで落ちる。
             if (!candidate.Facts.TryGetValue(ContentCompatibilityFactKeys.EngineVersion, out var engine) || string.IsNullOrWhiteSpace(engine))
             {
                 return Reject(ContentCompatibilityMismatch.EngineVersionMissing, $"fact '{ContentCompatibilityFactKeys.EngineVersion}' is missing or blank.", out reason);
-            }
-
-            if (!string.Equals(engine, _envelope.EngineVersion, StringComparison.Ordinal))
-            {
-                return Reject(ContentCompatibilityMismatch.EngineVersionMismatch, $"engine version '{engine}' is not '{_envelope.EngineVersion}'.", out reason);
             }
 
             if (!candidate.Facts.TryGetValue(ContentCompatibilityFactKeys.RootSchemaVersion, out var schemaText) || string.IsNullOrWhiteSpace(schemaText))

@@ -9,6 +9,8 @@ namespace OneStarMaker.Runtime.ContentResolution
     /// 比較は持たない（比べ方は規則が決める）。
     /// </summary>
     /// <remarks>
+    /// engine の version は基準に持たない。OSM は別の engine の版で作った content を拒まない（実際に読めるかは engine に委ねる）。
+    /// 候補の engine の version は事実として残るので、版で制限したい host は自分の述語（<see cref="ContentCompatibilityRule"/> の constructor）で読む。
     /// 汎用の既定値を持たない。既定値を置くと、この層が特定の engine・target を知ることになるためである。
     /// 値の出所（Player に焼いた値、Editor の build target、配布の定数等）はホストか後続の adapter が決める。
     /// revision は任意で、null は「固定しない」（互換な候補ならどの revision でも採ってよい）を意味する。
@@ -21,13 +23,11 @@ namespace OneStarMaker.Runtime.ContentResolution
 
         /// <param name="contentSet">必須。空・空白だけは拒む。</param>
         /// <param name="target">必須。空・空白だけは拒む。</param>
-        /// <param name="engineVersion">必須。空・空白だけは拒む。</param>
         /// <param name="rootSchemaVersion">1〜999,999,999。</param>
         /// <param name="revision">任意。null は「固定しない」。空・空白だけは拒む（「固定しない」と取り違えさせないため）。</param>
         public ContentCompatibilityEnvelope(
             string contentSet,
             string target,
-            string engineVersion,
             int rootSchemaVersion,
             string? revision = null)
         {
@@ -39,11 +39,6 @@ namespace OneStarMaker.Runtime.ContentResolution
             if (string.IsNullOrWhiteSpace(target))
             {
                 throw new ArgumentException("Target is required.", nameof(target));
-            }
-
-            if (string.IsNullOrWhiteSpace(engineVersion))
-            {
-                throw new ArgumentException("Engine version is required.", nameof(engineVersion));
             }
 
             if (rootSchemaVersion < MinRootSchemaVersion || rootSchemaVersion > MaxRootSchemaVersion)
@@ -58,7 +53,6 @@ namespace OneStarMaker.Runtime.ContentResolution
 
             ContentSet = contentSet;
             Target = target;
-            EngineVersion = engineVersion;
             RootSchemaVersion = rootSchemaVersion;
             Revision = revision;
         }
@@ -66,8 +60,6 @@ namespace OneStarMaker.Runtime.ContentResolution
         public string ContentSet { get; }
 
         public string Target { get; }
-
-        public string EngineVersion { get; }
 
         public int RootSchemaVersion { get; }
 

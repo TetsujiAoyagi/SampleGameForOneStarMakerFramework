@@ -263,7 +263,10 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             File.WriteAllText(path, JsonUtility.ToJson(receipt, true), new UTF8Encoding(false));
         }
 
-        /// <summary>manifest の unityVersion を別の値にし、receipt の digest をその manifest に合わせる（自己一致した別の版の entry）。</summary>
+        /// <summary>
+        /// manifest の unityVersion を別の値にし、receipt の digest をその manifest に合わせる（自己一致した、別の Unity で作った entry）。
+        /// OSM は Unity の版で拒まないので、この entry は Foreign ではなく検証を通る。
+        /// </summary>
         internal string MakeForeignManifest(string revision)
         {
             var transport = Path.Combine(Entry(revision), "transport.json");

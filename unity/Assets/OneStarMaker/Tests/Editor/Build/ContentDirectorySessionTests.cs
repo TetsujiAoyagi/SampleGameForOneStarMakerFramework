@@ -10,6 +10,8 @@ using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.AssetManagement.Cache;
 using OneStarMaker.Runtime.AssetManagement.Internal;
 using OneStarMaker.Runtime.BuildContent;
+using OneStarMaker.Runtime.BuildContent.Distribution;
+using OneStarMaker.Tests.Editor.Build.Units;
 using UnityEditor;
 using Unity.Loading;
 using UnityEngine;
@@ -632,10 +634,120 @@ namespace OneStarMaker.Tests.Editor.Build
             finally { UnityEngine.Object.DestroyImmediate(texture); }
         }
 
-        private static BuildContentRoot CreateRoot(string identity = "build")
+        /// <summary>
+        /// 版の違う content の登録で native の登録が失敗しても、版の違いの Warning は native の呼び出しより前に出ていて、
+        /// 呼び手に届くのは native の失敗の例外で、session は作られない（Warning は拒まず、失敗を隠さず、替えない）。
+        /// case は単一の revision（base の manifest の版）と単位（索引の版）。
+        /// </summary>
+        [TestCase("revision")]
+        [TestCase("units")]
+        public async Task WarnsBeforeNativeRegistrationFailure(string kind)
+        {
+            const string otherUnity = "6000.6.0f1";
+            Assume.That(Application.unityVersion, Is.Not.EqualTo(otherUnity));
+            var root = CreateRoot();
+            var cacheRoot = Path.Combine(Path.GetTempPath(), "osm-content-compat-" + Guid.NewGuid().ToString("N"));
+            UnitRegistrationFixture? units = null;
+            using var warnings = new CompatWarnings();
+            var native = new FakeNativeDirectory(root) { FailRegister = true };
+            int? warningsAtNativeCall = null;
+            native.OnRegister = () => warningsAtNativeCall ??= warnings.Count;
+            try
+            {
+                ContentDirectoryException? failure;
+                ContentDirectorySession? session = null;
+                if (kind == "revision")
+                {
+                    var verified = InstallVerified(cacheRoot, otherUnity);
+                    failure = Assert.Throws<ContentDirectoryException>(() => session = ContentDirectorySession.RegisterVerified(verified, native));
+                }
+                else
+                {
+                    units = await UnitRegistrationFixture.CreateAsync(indexUnityVersion: otherUnity);
+                    var verified = units.Verify("common", "boot", "group", "u1");
+                    failure = Assert.Throws<ContentDirectoryException>(() => session = ContentDirectorySession.RegisterVerifiedUnits(verified, _ => native));
+                }
+
+                Assert.That(failure!.Code, Is.EqualTo(ContentDirectoryFailureCode.RegistrationFailed), "native の失敗の物（今と同じ型と code）");
+                Assert.That(session, Is.Null);
+                Assert.That(warningsAtNativeCall, Is.Not.Null, "native の登録を呼んだ");
+                Assert.That(warningsAtNativeCall!.Value, Is.GreaterThanOrEqualTo(1), "native の登録より前に版の違いを知らせる");
+                Assert.That(warnings.Lines[0], Does.Contain(otherUnity).And.Contain(Application.unityVersion));
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+                if (units != null) await units.CleanupAsync();
+                if (Directory.Exists(cacheRoot)) Directory.Delete(cacheRoot, true);
+            }
+        }
+
+        /// <summary>build した Unity が実行中と同じなら、登録で版の違いの Warning を出さない。</summary>
+        [Test]
+        public async Task NoCompatWarningWhenBuildUnityMatches()
+        {
+            var root = CreateRoot("revision", CompatTarget);
+            var cacheRoot = Path.Combine(Path.GetTempPath(), "osm-content-compat-" + Guid.NewGuid().ToString("N"));
+            using var warnings = new CompatWarnings();
+            var native = new FakeNativeDirectory(root);
+            try
+            {
+                var session = ContentDirectorySession.RegisterVerified(InstallVerified(cacheRoot, Application.unityVersion), native);
+                await session.CloseAsync();
+                Assert.That(warnings.Count, Is.Zero);
+            }
+            finally
+            {
+                UnityEngine.Object.DestroyImmediate(root);
+                if (Directory.Exists(cacheRoot)) Directory.Delete(cacheRoot, true);
+            }
+        }
+
+        // cache の installed の形（receipt・transport.json・content）を 1 つ書き、検証済みの revision を返す。
+        // cache が知る target（知らない target の receipt は Foreign として拒まれる）。
+        private const string CompatTarget = "StandaloneWindows64-Player";
+
+        private static VerifiedInstalledRevision InstallVerified(string cacheRoot, string unityVersion)
+        {
+            const string target = CompatTarget;
+            var revisionRoot = Path.Combine(cacheRoot, "installed", "set", "revision");
+            var contentPath = Path.Combine(revisionRoot, "content");
+            Directory.CreateDirectory(contentPath);
+            var payload = new byte[] { 1 };
+            File.WriteAllBytes(Path.Combine(contentPath, "file"), payload);
+            var manifestBytes = System.Text.Encoding.UTF8.GetBytes(JsonUtility.ToJson(new ContentTransportManifest
+            {
+                version = 1, product = "OneStarMaker", contentSet = "set", revision = "revision", target = target, unityVersion = unityVersion,
+                rootSchemaVersion = 2, playerConfigSchemaVersion = 1,
+                files = new[] { new ContentTransportFile { path = "file", size = payload.Length, sha256 = ContentDeliveryFiles.Sha256(payload) } },
+                sourceFiles = Array.Empty<ContentSourceFile>(),
+            }));
+            var digest = ContentDeliveryFiles.Sha256(manifestBytes);
+            File.WriteAllBytes(Path.Combine(revisionRoot, "transport.json"), manifestBytes);
+            ContentDeliveryFiles.WriteJson(Path.Combine(revisionRoot, "receipt.json"), new ContentInstallReceipt
+            {
+                version = 1, manifestSha256 = digest, contentSet = "set", revision = "revision", target = target, installedUtc = DateTime.UtcNow.ToString("O"),
+            });
+            return InstalledRevisionVerifier.Verify(revisionRoot, digest, "set", "revision", target);
+        }
+
+        // 版の違いの Warning の行を数える（LogAssert.Expect は在るかだけを見るので、行の数と出た時点を読めない）。
+        private sealed class CompatWarnings : IDisposable
+        {
+            internal readonly System.Collections.Generic.List<string> Lines = new();
+            internal CompatWarnings() => Application.logMessageReceived += OnLog;
+            internal int Count => Lines.Count;
+            private void OnLog(string condition, string stackTrace, LogType type)
+            {
+                if (type == LogType.Warning && condition.StartsWith(ContentDirectorySession.CompatWarningPrefix, StringComparison.Ordinal)) Lines.Add(condition);
+            }
+            public void Dispose() => Application.logMessageReceived -= OnLog;
+        }
+
+        private static BuildContentRoot CreateRoot(string identity = "build", string target = "StandaloneWindows64")
         {
             var root = ScriptableObject.CreateInstance<BuildContentRoot>();
-            root.Initialize(identity, "StandaloneWindows64", new[] {
+            root.Initialize(identity, target, new[] {
                 new BuildContentEntry("scene", "stable", "Full", LoadableSceneIdEditorUtility.CreateLoadableSceneId(ScenePath))
             });
             return root;
@@ -658,7 +770,13 @@ namespace OneStarMaker.Tests.Editor.Build
             internal UniTaskCompletionSource<IBackendInstance>? PendingInstanceResult;
             internal UniTaskCompletionSource? PendingUnloadCompletion;
             internal IBackendAsset? ObjectResult;
-            public bool Register(string path) => true;
+            internal bool FailRegister;
+            internal Action? OnRegister;
+            public bool Register(string path)
+            {
+                OnRegister?.Invoke();
+                return !FailRegister;
+            }
             public BuildContentRoot[] GetRoots() => RootCount == 0 ? Array.Empty<BuildContentRoot>() : new[] { _root };
             public void Unregister()
             {

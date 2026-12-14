@@ -184,7 +184,7 @@ namespace OneStarMaker.Tests.ContentResolution
         private ContentRequestLoader Loader() => new(_assets, new ResolutionPolicy(new IContentProvider[] { _provider }, Rule()));
 
         private static ContentCompatibilityRule Rule()
-            => new(new ContentCompatibilityEnvelope("set", "StandaloneWindows64-Player", "6000.6.9f1", 1));
+            => new(new ContentCompatibilityEnvelope("set", "StandaloneWindows64-Player", 1));
 
         private static ContentRequest Request() => new("Title", ContentKind.Scene, "Full");
 

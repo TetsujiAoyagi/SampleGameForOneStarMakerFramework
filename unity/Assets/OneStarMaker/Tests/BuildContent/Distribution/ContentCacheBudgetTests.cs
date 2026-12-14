@@ -23,7 +23,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
         [TearDown] public void TearDown() => _c.Dispose();
 
         private Task<ContentInstallResult> Install(ContentCacheStore store, string revision, long callBudget)
-            => new ContentInstaller(store).InstallAsync(new ContentInstallRequest(_c.Digest(A, revision), A, revision, C.Target, OriginFixture.UnityVersion, 2,
+            => new ContentInstaller(store).InstallAsync(new ContentInstallRequest(_c.Digest(A, revision), A, revision, C.Target, 2,
                 callBudget), new LocalContentArtifactSource(Path.Combine(_c.OriginRoot, revision)), CancellationToken.None);
 
         // (a) SetBudget(B) の後、B より大きい値を渡した取得が B で判定される（B を超えると回収が起き、BudgetUnsatisfied の availableBytes は B）。

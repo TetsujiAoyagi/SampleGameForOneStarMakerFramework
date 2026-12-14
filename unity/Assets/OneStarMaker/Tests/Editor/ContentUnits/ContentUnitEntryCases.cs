@@ -104,8 +104,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
                 {
                     try
                     {
-                        var acquired = await ContentUnitAcquisition.AcquireAsync(new ContentUnitAcquisitionRequest(ContentUnitRun.ContentSet, Target,
-                                Application.unityVersion, ContentUnitRun.RootSchemaVersion, build.revision, build.indexSha256, new[] { F.Boot }, Budget),
+                        var acquired = await ContentUnitAcquisition.AcquireAsync(new ContentUnitAcquisitionRequest(ContentUnitRun.ContentSet, Target, ContentUnitRun.RootSchemaVersion, build.revision, build.indexSha256, new[] { F.Boot }, Budget),
                             new LocalContentArtifactSource(run.Origin),
                             new[] { new ContentAcquisitionOrigin(ContentOrigins.Directory("o", run.Origin), ContentOriginTrust.AcceptDeclared) },
                             new ContentCacheStore(run.CacheA), CancellationToken.None);

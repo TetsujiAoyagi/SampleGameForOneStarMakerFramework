@@ -155,8 +155,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             var file = Directory.GetFiles(Path.Combine(f.UnitRoot("boot"), "content"), "*", SearchOption.AllDirectories)
                 .OrderBy(x => x, StringComparer.Ordinal).First();
             FlipByte(file);
-            var repaired = await ContentUnitAcquisition.AcquireAsync(new ContentUnitAcquisitionRequest(UnitRegistrationFixture.Set, UnitRegistrationFixture.Target,
-                    UnitRegistrationFixture.UnityVersion, 2, UnitRegistrationFixture.Revision, f.IndexSha, new[] { "boot" }, 1024 * 1024),
+            var repaired = await ContentUnitAcquisition.AcquireAsync(new ContentUnitAcquisitionRequest(UnitRegistrationFixture.Set, UnitRegistrationFixture.Target, 2, UnitRegistrationFixture.Revision, f.IndexSha, new[] { "boot" }, 1024 * 1024),
                 new LocalContentArtifactSource(f.Origin),
                 new[] { new ContentAcquisitionOrigin(ContentOrigins.Directory("o", f.Origin), ContentOriginTrust.AcceptDeclared) },
                 f.Store, System.Threading.CancellationToken.None);
@@ -213,8 +212,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
             Assert.That(f.Log, Is.Empty);
             Assert.That(f.NoReservation(), Is.True);
 
-            var again = await ContentUnitAcquisition.AcquireAsync(new ContentUnitAcquisitionRequest(UnitRegistrationFixture.Set, UnitRegistrationFixture.Target,
-                    UnitRegistrationFixture.UnityVersion, 2, UnitRegistrationFixture.Revision, f.IndexSha, new[] { "u1" }, 1024 * 1024),
+            var again = await ContentUnitAcquisition.AcquireAsync(new ContentUnitAcquisitionRequest(UnitRegistrationFixture.Set, UnitRegistrationFixture.Target, 2, UnitRegistrationFixture.Revision, f.IndexSha, new[] { "u1" }, 1024 * 1024),
                 new LocalContentArtifactSource(Path.Combine(f.Root, "origin")),
                 new[] { new ContentAcquisitionOrigin(ContentOrigins.Directory("o", Path.Combine(f.Root, "origin")), ContentOriginTrust.AcceptDeclared) },
                 f.Store, System.Threading.CancellationToken.None);

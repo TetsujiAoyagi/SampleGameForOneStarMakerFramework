@@ -234,8 +234,9 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That(File.Exists(Path.Combine(outside, "sentinel.bin")), Is.True);
         }
 
-        // AC7 (c): 別の版の receipt（version 2・別の target）と manifest（別の unityVersion、receipt と自己一致）の entry、control の未知の file は、
-        // sweep・取得・Verify で残り（entry は Foreign）、Clear では entry が消える。
+        // AC7 (c): 別の版の receipt（version 2・別の target）の entry と control の未知の file は、sweep・取得・Verify で残り（entry は Foreign）、
+        // Clear では entry が消える。別の unityVersion の manifest（receipt と自己一致）の entry は、OSM が Unity の版で拒まないので Foreign ではなく、
+        // 取得も検証も通り（AlreadyInstalled・Valid）、sweep で消えない。
         [Test]
         public async Task ForeignReceipt_KeepsTheEntryUntilClear()
         {
@@ -251,11 +252,12 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That(_f.Store().Inspect().ForeignPaths.Select(Path.GetFileName), Is.EquivalentTo(new[] { "rtg", "rv2" }));
             foreach (var revision in new[] { "rv2", "rtg" })
                 Assert.That((await _f.AcquireAsync(revision)).State, Is.EqualTo(ContentAcquisitionState.ArrivalFailure));
-            var pinnedForeign = await ContentAcquisition.AcquireAsync(new ContentAcquisitionRequest(F.Set, F.Target, OriginFixture.UnityVersion, 2,
+            var pinnedOtherUnity = await ContentAcquisition.AcquireAsync(new ContentAcquisitionRequest(F.Set, F.Target, 2,
                 1024 * 1024, new ContentPin("ruv", foreignDigest)), _f.Origins(), _f.Store(), default);
-            Assert.That(pinnedForeign.State, Is.EqualTo(ContentAcquisitionState.ArrivalFailure), pinnedForeign.Reason);
+            Assert.That(pinnedOtherUnity.State, Is.EqualTo(ContentAcquisitionState.AlreadyInstalled), pinnedOtherUnity.Reason);
             var verified = _f.Store().Verify(default);
-            Assert.That(verified.Select(x => x.Status), Is.All.EqualTo(ContentVerifyStatus.Foreign));
+            Assert.That(verified.Where(x => x.Revision != "ruv").Select(x => x.Status), Is.All.EqualTo(ContentVerifyStatus.Foreign));
+            Assert.That(verified.Single(x => x.Revision == "ruv").Status, Is.EqualTo(ContentVerifyStatus.Valid));
             Assert.That(_f.InstalledNames(), Is.EqualTo(new[] { "rtg", "ruv", "rv2" }));
             Assert.That(File.Exists(unknown), Is.True);
 

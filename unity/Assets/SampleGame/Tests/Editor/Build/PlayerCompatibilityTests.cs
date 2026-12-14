@@ -104,7 +104,12 @@ namespace SampleGame.Tests.Editor.Build
 
             var tampered = PlayerCompatibility.ToJson(record).Replace("\"1\"", "\"9\"");
             Assert.Throws<FormatException>(() => PlayerCompatibility.FromJson(tampered));
-            Assert.Throws<FormatException>(() => PlayerCompatibility.FromJson(PlayerCompatibility.ToJson(record).Replace("\"schemaVersion\": 1", "\"schemaVersion\": 2")));
+            // schema 1 は改行を正規化する前の規則の記録で、読まない（今の規則の hash と比べると改行だけで食い違う）。
+            var older = PlayerCompatibility.ToJson(record).Replace("\"schemaVersion\": 2", "\"schemaVersion\": 1");
+            Assert.That(older, Does.Contain("\"schemaVersion\": 1"));
+            Assert.Throws<FormatException>(() => PlayerCompatibility.FromJson(older));
+            // まだ知らない後の版（規則を変えた記録）も読まない。
+            Assert.Throws<FormatException>(() => PlayerCompatibility.FromJson(PlayerCompatibility.ToJson(record).Replace("\"schemaVersion\": 2", "\"schemaVersion\": 3")));
             Assert.Throws<FormatException>(() => PlayerCompatibility.FromJson("{}"));
         }
     }

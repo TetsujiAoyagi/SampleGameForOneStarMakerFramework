@@ -122,14 +122,14 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
     public sealed class ContentInstallRequest
     {
         public ContentInstallRequest(string manifestSha256, string contentSet, string revision, string target,
-            string unityVersion, int rootSchemaVersion, long diskBudgetBytes)
-            : this(manifestSha256, contentSet, revision, target, unityVersion, rootSchemaVersion, diskBudgetBytes, null)
+            int rootSchemaVersion, long diskBudgetBytes)
+            : this(manifestSha256, contentSet, revision, target, rootSchemaVersion, diskBudgetBytes, null)
         {
         }
 
         /// <param name="protectedRevisions">容量の確保で追い出さない revision（同じ contentSet。今回の対象は常に守る）。</param>
         public ContentInstallRequest(string manifestSha256, string contentSet, string revision, string target,
-            string unityVersion, int rootSchemaVersion, long diskBudgetBytes, IEnumerable<string>? protectedRevisions)
+            int rootSchemaVersion, long diskBudgetBytes, IEnumerable<string>? protectedRevisions)
         {
             var protectedList = new List<string>();
             foreach (var value in protectedRevisions ?? Array.Empty<string>())
@@ -139,7 +139,6 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             ContentSet = contentSet;
             Revision = revision;
             Target = target;
-            UnityVersion = unityVersion;
             RootSchemaVersion = rootSchemaVersion;
             DiskBudgetBytes = diskBudgetBytes;
         }
@@ -147,7 +146,6 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
         public string ContentSet { get; }
         public string Revision { get; }
         public string Target { get; }
-        public string UnityVersion { get; }
         public int RootSchemaVersion { get; }
         public long DiskBudgetBytes { get; }
         public IReadOnlyList<string> ProtectedRevisions { get; }

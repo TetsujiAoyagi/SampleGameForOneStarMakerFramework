@@ -176,8 +176,12 @@ namespace OneStarMaker.Runtime.BuildContent
             if (!Directory.Exists(normalized))
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
                     "Overlay content directory path must exist.", baseRevision.Identity, baseRevision.Target);
-            return RegisterCore(baseRevision.ContentPath, baseRevision.Identity, baseRevision.Target, baseBackend, baseRevision,
+            var session = RegisterCore(baseRevision.ContentPath, baseRevision.Identity, baseRevision.Target, baseBackend, baseRevision,
                 new ContentDirectoryLayers.Layer(true, normalized, overlayIdentity, overlayBackend));
+            // 上書きの root の版は native の登録で root を読んだ後にしか分からないので、session を作った後に知らせる
+            // （上書きの native の登録の中で落ちた時は残らない。base の版は予約の中の再検証で native の登録の前に知らせている）。
+            WarnIfBuiltWithAnotherUnity("overlay " + overlayIdentity, OverlayUnityVersion(session.OverlayLayer));
+            return session;
         }
 
         /// <summary>
@@ -211,7 +215,13 @@ namespace OneStarMaker.Runtime.BuildContent
                 layers.Add(new ContentDirectoryLayers.Layer(units.UnitNames[i], normalized, unit.Identity, backendFor(units.UnitNames[i])));
             }
             var registered = ContentDirectoryLayers.RegisterUnits(units.Target, units, layers,
-                () => InstalledRevisionUnits.VerifyInsideLease(units), out var reverified);
+                () =>
+                {
+                    var verified = InstalledRevisionUnits.VerifyInsideLease(units);
+                    // native の登録の前に知らせる（native が失敗・crash しても log に残る）。単位は索引の版だけを見て、単位の manifest の版は見ない。
+                    WarnIfBuiltWithAnotherUnity("revision index " + verified.Revision, verified.Index.UnityVersion);
+                    return verified;
+                }, out var reverified);
             return new ContentDirectorySession(registered, units.Target, reverified, backendFor);
         }
 
@@ -332,6 +342,8 @@ namespace OneStarMaker.Runtime.BuildContent
                 _faulted = true;
                 _supply?.Stop();
             }
+            // 上書きの root の版は native の登録の後にしか分からないので、足せた時だけ知らせる。
+            if (result.Failure == null) WarnIfBuiltWithAnotherUnity("overlay " + overlayIdentity, OverlayUnityVersion(_layers.Overlay));
             return result;
         }
 
@@ -371,10 +383,48 @@ namespace OneStarMaker.Runtime.BuildContent
             // 登録失敗時の native handle は層の列が所有し、gate には予約だけを残す。
             // 別 path への再試行でも先の unregister が成功するまで新規登録しない（層の列の再試行が先に走る）。
             var layers = ContentDirectoryLayers.Register(target, new ContentDirectoryLayers.Layer(false, normalized, identity, backend), overlay,
-                () => verified == null ? null
-                    : InstalledRevisionVerifier.VerifyInsideLease(verified.RevisionRoot,verified.ManifestSha256,verified.ContentSet,verified.Identity,verified.Target),
+                () =>
+                {
+                    if (verified == null) return null;
+                    var checkedAgain = InstalledRevisionVerifier.VerifyInsideLease(verified.RevisionRoot,verified.ManifestSha256,verified.ContentSet,verified.Identity,verified.Target);
+                    // native の登録の前に知らせる（native が失敗・crash しても log に残る）。
+                    WarnIfBuiltWithAnotherUnity("content " + checkedAgain.Identity, checkedAgain.UnityVersion);
+                    return checkedAgain;
+                },
                 out var reverified);
             return new ContentDirectorySession(layers, target, reverified);
+        }
+
+        // 上書きの root の記録の Unity の版。root は UnityEngine.Object なので、破棄を見落とさないよう != で確かめる（?. を使わない）。
+        private static string? OverlayUnityVersion(ContentDirectoryLayers.Layer? layer)
+        {
+            if (layer == null) return null;
+            var root = layer.Root;
+            return root != null ? root.OverlayBase?.UnityVersion : null;
+        }
+
+        /// <summary>登録の時の Unity の版の違いの Warning の行の頭。</summary>
+        internal const string CompatWarningPrefix = "[ContentCompat]";
+
+        /// <summary>
+        /// content を build した Unity の版が実行中の Unity と ordinal で違えば、両方の版を Warning で log に出す。拒まない
+        /// （OSM は Unity の版の互換を制限しない。読めるかは Unity に委ね、版の違いは native の crash や黙った誤読みとして出うるので知らせる）。
+        /// 投げない: 通知の処理が登録を止めたり、native の登録の失敗を別の例外に替えたりしないため、全ての失敗を飲む。
+        /// log は BuildContent の既存の書き方（<c>Debug.LogWarning</c>）に揃える。session は logger を持たず、公開 API に log の型を出さない。
+        /// </summary>
+        internal static void WarnIfBuiltWithAnotherUnity(string what, string? builtWith)
+        {
+            try
+            {
+                var running = Application.unityVersion;
+                if (string.IsNullOrEmpty(builtWith) || string.Equals(builtWith, running, StringComparison.Ordinal)) return;
+                Debug.LogWarning(CompatWarningPrefix + " Unity version differs: " + what + " was built with " + builtWith + ", running " + running
+                    + ". OSM does not restrict Unity versions; if loading fails, rebuild the content with this Unity.");
+            }
+            catch (Exception)
+            {
+                // 通知は補助で、失敗しても登録の結果を変えない。
+            }
         }
 
         public async UniTask<IBackendAsset> LoadAssetAsync<T>(string logicalKey, string representation, CancellationToken ct) where T : UnityEngine.Object

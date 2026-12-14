@@ -110,7 +110,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                         ? new HttpContentArtifactSource(new Uri(selected.httpBase))
                         : new LocalContentArtifactSource(selected.sourceRoot);
                     var request = new ContentInstallRequest(selected.digest, selected.contentSet,
-                        selected.revision, "StandaloneWindows64-Player", Application.unityVersion, 2, selected.budget);
+                        selected.revision, "StandaloneWindows64-Player", 2, selected.budget);
                     result = await new ContentInstaller(store).InstallAsync(request, source, token);
                 }
                 if (_cts != operation || token.IsCancellationRequested || this == null) return;

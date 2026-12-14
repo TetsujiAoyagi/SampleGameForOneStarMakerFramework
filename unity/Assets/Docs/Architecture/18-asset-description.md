@@ -435,6 +435,8 @@ Runtime 起動条件には使わない。hash は coordinator が build の前�
 （build の後に source を変えてから publish しても、記録が build した中身と食い違わない）。hash の記録の無い旧 preflight だけ publish の時点で取る。
 どちらも、その時点で在る file だけを書く。
 
+manifest の `unityVersion` は build した Unity の版の記録である。受け取る側（install・取得・検証）は空・空白だけを不正とし、版の値を実行中の Unity と照合しない（登録の時に違いを Warning で知らせるだけ。[13 章](13-resource-system.md)「Unity の版の違い」）。install・取得の要求（`ContentInstallRequest`・`ContentAcquisitionRequest`・`ContentUnitAcquisitionRequest`）は Unity の版を引数に持たない。
+
 publish は manifest に、その目的 build が含む root の一覧を任意の欄 `index`
 （`ContentTransportIndex { version, entries }`）として書く。entry は build が root に書いた entry と同じ
 `(logicalKey, kind, representation)` で、projection の root から 1 つの関数（`BuildContentRootKeys.Describe`）で出し、

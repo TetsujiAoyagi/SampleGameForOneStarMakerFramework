@@ -190,7 +190,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 var manifest = JsonUtility.FromJson<ContentTransportManifest>(Encoding.UTF8.GetString(manifestBytes));
                 ContentManifestValidation.ValidateRequiredFields(Encoding.UTF8.GetString(manifestBytes));
                 ContentManifestValidation.Validate(manifest, unit.ManifestSha256, new ContentInstallRequest(unit.ManifestSha256, "units", unit.Identity,
-                    BuildContentCoordinator.TargetName, ContentManifestValidation.SupportedUnityVersion, ContentManifestValidation.SupportedRootSchemaVersion, long.MaxValue));
+                    BuildContentCoordinator.TargetName, ContentManifestValidation.SupportedRootSchemaVersion, long.MaxValue));
                 Assert.That(manifest.revision, Is.EqualTo(unit.Identity));
                 Assert.That(manifest.files.Select(x => x.path), Is.EquivalentTo(new[] { UnitAdapter.ManifestName, "unit.cf", "shared.cf" }));
                 Assert.That(manifest.index.entries.Select(x => x.logicalKey), Is.EquivalentTo(unit.Roots.Select(x => x.logicalKey)));

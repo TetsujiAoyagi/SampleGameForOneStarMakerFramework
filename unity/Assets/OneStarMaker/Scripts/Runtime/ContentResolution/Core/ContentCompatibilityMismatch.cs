@@ -40,7 +40,10 @@ namespace OneStarMaker.Runtime.ContentResolution
         /// <summary>engine の version の事実が無い、または空・空白だけ。</summary>
         EngineVersionMissing = 8,
 
-        /// <summary>engine の version の事実が互換の基準と一致しない。</summary>
+        /// <summary>
+        /// 使わない。以前は engine の version の事実が互換の基準と一致しない時に返した。<see cref="ContentCompatibilityRule"/> は engine の version を
+        /// 比べなくなった（OSM は別の engine の版の content を拒まない）ので返さない。番号を詰めないために値を残す。
+        /// </summary>
         EngineVersionMismatch = 9,
 
         /// <summary>root schema の version の事実が無い、または空・空白だけ。</summary>

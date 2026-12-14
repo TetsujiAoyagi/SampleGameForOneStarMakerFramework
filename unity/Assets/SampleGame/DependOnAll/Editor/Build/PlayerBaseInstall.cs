@@ -100,11 +100,11 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// Player の base の install の要求。transport の file を読まない（transport が無くても同じ要求になる）。
         /// <c>Intent</c> は既定の要求（Demand。壊れた install を修理する条件）のまま、守る revision は足さない（今回の対象は installer が常に守る）。
         /// </summary>
-        internal static ContentInstallRequest Request(PlayablePlayerChoice player, BuildPurposeDeclaration declaration, string unityVersion, long diskBudgetBytes)
+        internal static ContentInstallRequest Request(PlayablePlayerChoice player, BuildPurposeDeclaration declaration, long diskBudgetBytes)
         {
             if (player == null) throw new ArgumentNullException(nameof(player));
             if (declaration == null) throw new ArgumentNullException(nameof(declaration));
-            return new ContentInstallRequest(player.TransportManifestSha256, declaration.Name, player.Identity, VerifyPlayLauncher.Target, unityVersion,
+            return new ContentInstallRequest(player.TransportManifestSha256, declaration.Name, player.Identity, VerifyPlayLauncher.Target,
                 VerifyPlayLauncher.RootSchemaVersion, diskBudgetBytes, Array.Empty<string>());
         }
 

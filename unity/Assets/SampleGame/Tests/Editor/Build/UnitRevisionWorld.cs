@@ -97,7 +97,7 @@ namespace SampleGame.Tests.Editor.Build
         internal async Task InstallUnitsAsync(params string[] units)
         {
             var result = await ContentUnitAcquisition.AcquireAsync(
-                new ContentUnitAcquisitionRequest(Set, VerifyPlayLauncher.Target, Application.unityVersion, 2, Revision, IndexSha, units, Budget),
+                new ContentUnitAcquisitionRequest(Set, VerifyPlayLauncher.Target, 2, Revision, IndexSha, units, Budget),
                 new LocalContentArtifactSource(Origin),
                 new[] { new ContentAcquisitionOrigin(ContentOrigins.Directory("fixture", Origin), ContentOriginTrust.AcceptDeclared) }, Store,
                 CancellationToken.None);
@@ -112,7 +112,7 @@ namespace SampleGame.Tests.Editor.Build
             var directory = Path.Combine(Origin, revision);
             var digest = WriteManifest(directory, revision, Set, "whole-" + revision);
             var result = await ContentAcquisition.AcquireAsync(
-                new ContentAcquisitionRequest(Set, VerifyPlayLauncher.Target, Application.unityVersion, 2, Budget, new ContentPin(revision, digest)),
+                new ContentAcquisitionRequest(Set, VerifyPlayLauncher.Target, 2, Budget, new ContentPin(revision, digest)),
                 new[] { new ContentAcquisitionOrigin(ContentOrigins.Directory("fixture", Origin), ContentOriginTrust.AcceptDeclared) }, Store,
                 CancellationToken.None);
             Assert.That(result.State, Is.EqualTo(ContentAcquisitionState.Acquired), result.Reason);

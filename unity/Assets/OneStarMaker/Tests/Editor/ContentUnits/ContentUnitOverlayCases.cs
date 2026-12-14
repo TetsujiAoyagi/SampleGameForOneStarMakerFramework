@@ -251,8 +251,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
 
             var cacheRoot = Path.Combine(run.Root, "c-" + name);
             var store = new ContentCacheStore(cacheRoot);
-            var acquired = await ContentUnitAcquisition.AcquireAsync(new ContentUnitAcquisitionRequest(ContentUnitRun.ContentSet, Target,
-                    Application.unityVersion, ContentUnitRun.RootSchemaVersion, build.revision, build.indexSha256, new[] { F.Boot }, Budget),
+            var acquired = await ContentUnitAcquisition.AcquireAsync(new ContentUnitAcquisitionRequest(ContentUnitRun.ContentSet, Target, ContentUnitRun.RootSchemaVersion, build.revision, build.indexSha256, new[] { F.Boot }, Budget),
                 new LocalContentArtifactSource(run.Origin),
                 new[] { new ContentAcquisitionOrigin(ContentOrigins.Directory("o", run.Origin), ContentOriginTrust.AcceptDeclared) },
                 store, CancellationToken.None);
@@ -271,7 +270,7 @@ namespace OneStarMaker.Tests.Editor.ContentUnits
             ContentInstallResult whole;
             using (var source = new LocalContentArtifactSource(build.wholePublished))
                 whole = await new ContentInstaller(new ContentCacheStore(Path.Combine(run.Root, "w-" + name))).InstallAsync(
-                    new ContentInstallRequest(build.wholeManifestSha256, ContentUnitRun.ContentSet, build.wholeRevision, Target, Application.unityVersion,
+                    new ContentInstallRequest(build.wholeManifestSha256, ContentUnitRun.ContentSet, build.wholeRevision, Target,
                         ContentUnitRun.RootSchemaVersion, long.MaxValue), source, CancellationToken.None);
             log.Add("", "whole-install", "", "revisionRoot=" + whole.RevisionRoot);
 

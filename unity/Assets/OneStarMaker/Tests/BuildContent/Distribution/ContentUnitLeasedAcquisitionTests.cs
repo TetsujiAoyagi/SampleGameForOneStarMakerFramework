@@ -56,7 +56,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             Assert.That((await Acquire(new[] { "boot" }, store)).State, Is.EqualTo(ContentUnitAcquisitionState.Acquired));
             var openedBefore = _recording.Opened.Count;
 
-            var acquisition = await ContentUnitAcquisition.AcquireLeasedAsync(Index(), new[] { "u2" }, OriginFixture.UnityVersion, 2, 1024 * 1024,
+            var acquisition = await ContentUnitAcquisition.AcquireLeasedAsync(Index(), new[] { "u2" }, 2, 1024 * 1024,
                 new[] { UnitOriginFixture.Identity("common"), UnitOriginFixture.Identity("boot"), UnitOriginFixture.Identity("u2") },
                 new[] { OriginFixture.Accept(_recording) }, store, CancellationToken.None);
             try
@@ -81,7 +81,7 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
             var store = _fixture.Store();
             Directory.Delete(Path.Combine(_origin, UnitOriginFixture.Identity("u2")), true);
 
-            var acquisition = await ContentUnitAcquisition.AcquireLeasedAsync(Index(), new[] { "u2" }, OriginFixture.UnityVersion, 2, 1024 * 1024,
+            var acquisition = await ContentUnitAcquisition.AcquireLeasedAsync(Index(), new[] { "u2" }, 2, 1024 * 1024,
                 new[] { UnitOriginFixture.Identity("u2") }, new[] { OriginFixture.Accept(_recording) }, store, CancellationToken.None);
 
             Assert.That(acquisition.Result.State, Is.EqualTo(ContentUnitAcquisitionState.UnitFailed), acquisition.Result.Reason);
