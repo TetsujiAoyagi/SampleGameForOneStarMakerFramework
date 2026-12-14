@@ -5,7 +5,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C と独立レビューの 1 巡目の阻害の指摘（同じ偽 null の 2 行）を B が直した。次は両方の 2 巡目。A3 凍結版は revision 3（DR-6 で test と patch を代表例に絞った版））
+- status: `C`（発見 C と独立レビューの 1 巡目の阻害の指摘（同じ偽 null の 2 行）を B が直した。発見 C の 2 巡目は阻害の指摘なしで閉じた。次は独立レビューの 2 巡目、両方の収束の後に判定 C。A3 凍結版は revision 3（DR-6 で test と patch を代表例に絞った版））
 - branch: `claude/s4-3b-3-compat-policy`
 - implementation base commit: `51489807`（develop。A1 を始めた時点。PR #288 のマージ）
 - implementation head commit: `1f607335`
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 独立レビュー用（固定差分 `1de8d7d7..62430368`、T0・T1）はローカル固定済み（未昇格）。取得案内は独立レビューの起動指示にある（task `s4-3b-3-compat-policy`）。証拠の監査用は未生成
-- 引継ぎ票（2026-12-15、B の出口。差し戻し 1 巡目の修正）: 次の担当は発見 C の 2 巡目と、独立レビュー（`risk: high`）の 2 巡目。どちらも修正差分 `62430368..1f607335`（と、その影響の経路）を中心に読む。読む範囲は既定（差し戻しの後なので §6〜§8 も読む。独立レビューは HANDOFF を読まず、blind の入力だけを読む）。独立レビューの入力は、修正差分と §8 の C' 用決定記録と T1 の結果の bundle（取得案内は起動指示にある）。必要な権限: なし（判定 C は Unity と T3 の検証用の checkout を作る権限が要る）。停止規則: 阻害の指摘は B へ戻す。引き渡さないもの: 独立レビューに発見 C の所見（§7 と PR の発見 C のコメント）を渡さない。
+- 引継ぎ票（2026-12-15、発見 C の 2 巡目の出口。阻害の指摘なし）: 次の担当は独立レビュー（`risk: high`）の 2 巡目（まだなら。修正差分 `62430368..1f607335` を読む。HANDOFF を読まず、blind の入力だけを読む。入力は修正差分と §8 の C' 用決定記録と T1 の結果の bundle で、取得案内は起動指示にある）。独立レビューに未解決の阻害の指摘が無くなったら判定 C（§2.4 の限定 run、§5.2 の patch の run 9 件、offline の `ContentResolutionOfflineTests`、T3 を implementation head で 1 回）。読む範囲は既定（判定 C は §0〜§8）。必要な権限: 独立レビューはなし。判定 C は Unity の sandbox 外の実行と、T3 の検証用の checkout（`osm-v/s43b3-X`・`s43b3-Y`）を作る権限。停止規則: 阻害の指摘は B へ戻す。引き渡さないもの: 独立レビューに発見 C の所見（§7 と PR の発見 C のコメント）を渡さない。
 
 ## 1. 目的と対象外（A0）
 
@@ -439,6 +439,14 @@ S4-3b-4 は develop に merge 済みで、develop は `1de8d7d7` で merge し�
 - 重い検証を発見段階で限定実行した場合の理由と範囲: なし
 - 未確認事項: なし
 - 担当・モデル: AI（Claude Code、Anthropic）、Phase B・動作確認と別の新しい session。巡ごとの経過は PR のコメントにある。
+
+### 発見 C（2 巡目、2026-12-15）
+
+- 読んだ物: 修正差分 `62430368..1f607335`（引き継いだ commit `6f2e355f`。`1f607335..6f2e355f` は HANDOFF だけ）と、その影響の経路。
+- 結果: **阻害の指摘なし。** D1 は解消した: `OverlayUnityVersion` は `Layer`（C# の class）を `== null`、`Root`（`BuildContentRoot`、`ScriptableObject`）を `!=` で確かめ、`?.` は `OverlayBase`（`UnityEngine.Object` でない C# の class）にだけ使う。null の確かめ方を変えただけで、Warning の処理の外へ投げる道は足していない。Warning の位置（session の生成の後・`Failure == null` の時）は §2.6 のまま。`1de8d7d7..1f607335` の足した行に、他に `UnityEngine.Object` への `?.`・`??`・`is null` は無い。N1・N2 は解消（`EngineVersionMismatch` の doc を含め、engine の版を比べる記述は Runtime に残っていない）。足した assert（schema 3 を読まない）は既存の `FromJson` の拒否（`PlayerCompatibility.cs:130`）を見る。
+- patch の言明: 修正差分は上書きの root の版の読み（2 か所と helper）と doc・test の assert だけで、9 件の誤りから名指しの test の assert までの経路（P4d・P5 は base・索引の callback、AC8 の P3b は `ContentDeliveryFailureMatrixTests`）に届かない。1 巡目の読みのまま判定 C に残す。
+- テスト: `pwsh tools/contract-audit.ps1`（`6f2e355f` の worktree）errors 0・warnings 0。Unity は流していない（読むだけ）。
+- 担当・モデル: AI（Claude Code、Anthropic）、1 巡目・B と別の新しい session。
 
 ## 8. Phase C'
 
