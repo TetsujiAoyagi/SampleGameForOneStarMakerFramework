@@ -5,7 +5,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C を終えた。阻害の指摘なし。次は判定 C）
+- status: `C`（判定 C の判断担当の前半（patch・照合 script・合成の場合の通し）を終えた。次は判定 C の実行担当）
 - branch: `claude/s4-3b-4-lan-reconnect`
 - implementation base commit: `647b7f9b`（develop。A1 を始めた時点。PR #286 のマージ）
 - implementation head commit: `87d22626`（外部実装レビューの driver の指摘を反映した head。以後の記録 commit は docs だけ）
@@ -17,9 +17,9 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「単位の追加」「取得元と取得」「まだ保証しないこと」、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「別の PC から LAN で取る（Editor、6000.6.9f1）」、[Harness README](../../tools/Harness/README.md)「実機の検証の scenario」（接続を切る規則）、program §8 の行と §10 の U11
 - Phase A snapshot の取得案内・状態（必要な場合）: 不要（Git 外の補助 file を A2 に渡さない）
 - Phase B result snapshot の取得案内・状態: 不要（実装は commit で固定する。T1 の原記録は §6 の要約だけで、引き渡さない）
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未生成（判定の入力のうち patch・照合 script・合成の記録は判断担当の worktree の Git 外に固定した。§7「判定 C」。bundle は照合の時に原記録と合わせて作る）
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票（2026-12-15、発見 C の出口）: 次は判定 C。対象は implementation head `87d22626`（base `647b7f9b`）。発見 C は阻害の指摘なしで終えた（§7「発見 C」）。独立レビューと証拠の監査は `省略（risk: normal）`。外部実装レビューは所見が届き、未解決の阻害なし（§6）。判定 C は実行担当と判断担当を別 session にする（どちらも実装の session ではない）。判断担当は凍結版（revision 3）から誤った実装の patch P1〜P11 の本体と §5.3 の照合 script を書き、原記録の前に F1〜F10 の合成を一度通す。実行担当は凍結したコマンドだけを実行する: §5.1 の判定必須テストの限定 run（patch なし）、patch ごとの限定 run、`tools/s43b4-lan-outage.ps1` による T3 の R1〜R3（B 以外の実行担当の取得。§6 の動作確認の観測は判定の入力にしない）。P7 の差分の検査は判断担当が記録する。読む範囲は既定（§0〜§8）。必要な権限: Unity のバッチテストと T3 の driver の sandbox 外の実行、窓のある Editor の起動、限定 run のための patch の一時適用（作業ツリーは run の後に戻す）。全回帰ゲートは判定 C の GO の後、最終の head で別に流す（判定 C の入力にしない）。**owner は答えられない（夜間）。確認を求めず停止規則で止まる。他の担当（C'）を起こさない。push と PR の状態ブロックは進行役が行う**（記録 commit までを担当が行い、push しない）。停止規則: §2.7 の GO / NO-GO。NO-GO なら §7 に失敗した条件と一次証拠を書いて B へ戻す票にする。前提が崩れた T3 の case は不成立として取り直す（§5.3）。引き渡さないもの: なし（C' は省略）。
+- 引継ぎ票（2026-12-15、判定 C の判断担当の前半の出口）: 次は判定 C の実行担当（新しい session。実装・発見 C・判断担当のどの session でもない）。対象は implementation head `87d22626`（base `647b7f9b`）。実行担当は §7「判定 C」の「実行担当が流す凍結したコマンド」の 1・2 だけを順に実行し、HANDOFF を変えず commit もせず、出力の行と原記録の所在を進行役へ返す。照合・合否・取り直しの判断はしない（想定外の結果を原因の調査や再実行で埋めない。前提が崩れた case の取り直しは判断担当が決める）。照合と GO / NO-GO は、原記録が揃った後に判断担当の session を再開して行う。読む範囲: §0 と §7「判定 C」（必要なら §5.1・§5.3）。必要な権限: Unity のバッチテストと T3 の driver の sandbox 外の実行、窓のある Editor の起動、限定 run のための patch の一時適用（script が run の後に戻す）。停止規則: コマンドの列の終わりか、script・driver が非 0 で止まった所で止まる（Unity の既知の終了 stall は Harness README の停止規則のとおり。§7）。**owner は答えられない（夜間）。確認を求めない。他の担当（C'）を起こさない。push と PR の状態ブロックは進行役が行う。** 引き渡さないもの: なし（C' は省略）。以下は発見 C の出口の票（判定 C 全体の条件として残す）: 次は判定 C。対象は implementation head `87d22626`（base `647b7f9b`）。発見 C は阻害の指摘なしで終えた（§7「発見 C」）。独立レビューと証拠の監査は `省略（risk: normal）`。外部実装レビューは所見が届き、未解決の阻害なし（§6）。判定 C は実行担当と判断担当を別 session にする（どちらも実装の session ではない）。判断担当は凍結版（revision 3）から誤った実装の patch P1〜P11 の本体と §5.3 の照合 script を書き、原記録の前に F1〜F10 の合成を一度通す。実行担当は凍結したコマンドだけを実行する: §5.1 の判定必須テストの限定 run（patch なし）、patch ごとの限定 run、`tools/s43b4-lan-outage.ps1` による T3 の R1〜R3（B 以外の実行担当の取得。§6 の動作確認の観測は判定の入力にしない）。P7 の差分の検査は判断担当が記録する。読む範囲は既定（§0〜§8）。必要な権限: Unity のバッチテストと T3 の driver の sandbox 外の実行、窓のある Editor の起動、限定 run のための patch の一時適用（作業ツリーは run の後に戻す）。全回帰ゲートは判定 C の GO の後、最終の head で別に流す（判定 C の入力にしない）。**owner は答えられない（夜間）。確認を求めず停止規則で止まる。他の担当（C'）を起こさない。push と PR の状態ブロックは進行役が行う**（記録 commit までを担当が行い、push しない）。停止規則: §2.7 の GO / NO-GO。NO-GO なら §7 に失敗した条件と一次証拠を書いて B へ戻す票にする。前提が崩れた T3 の case は不成立として取り直す（§5.3）。引き渡さないもの: なし（C' は省略）。
 
 ## 1. 目的と対象外
 
@@ -365,6 +365,29 @@ public の状態の値と型は変えない。asmdef の参照は足さない。
 - 重い検証を発見段階で限定実行した場合の理由と範囲: なし。
 - 未確認事項: なし。
 - 担当・モデル: AI（Claude Code、Anthropic）。実装の session とは別の新しい session。発見 C の担当は計画・実装と同じ系列のモデルなので、共通の盲点がありうる。独立レビューは `省略（risk: normal）`。
+
+### 判定 C（前半: 判断担当、2026-12-15）
+
+- 種別: 判定（未完了。実行担当の原記録の前）。対象は implementation head `87d22626`（base `647b7f9b`）。引き継いだ commit `480cb58d` と HEAD・§0 の欄を照合した（一致、HEAD との差分は HANDOFF だけ、作業ツリーは clean）。PR #290 の timeline は進行役が見る（この session は push と PR の操作をしない）。
+- この session は Unity・driver を実行していない。凍結版（revision 3、DR-1）の §5.1・§5.3 から次を書き、判断担当の worktree（この PC、branch `claude/s4-3b-4-lan-reconnect` の checkout）の Git 外の `TestResults/judge-c-s43b4/` に置いた（file の一覧と SHA-256 は同じ directory の `manifest.txt`。git に入れない。evidence bundle に入れるのは照合の時）。
+  - `patches/P1.patch`〜`P11.patch`: 誤った実装の patch。生成は `script/make_patches.py`（implementation head の file を `git show` で読み、言明の誤りを 1 つだけ入れる置換。置換が一意でなければ止まる）。11 本とも HEAD の作業ツリーに `git apply --check` が通る。誤りを入れる所: P1 調停の `FinishExhausted`（状態の `NotFound` → 届かない、`IntegrityFailure` → 整合性として印を置く）、P2 `ClassifyExhausted`（届かない取得元が在れば整合性にしない）、P3 報告の `origins:` を `-` に、P4 次の操作の文を全ての分類で届かないの文に、P5 進みの観測の「増えた」と 5 秒の判定を外す、P6 `PostLine` の継続の停止の確かめ直しを外す、P7 要求の組の取得に `CancelAfter(120 秒)` の token を渡す、P8 待ちの行を要求の終わりの後に書く、P9 要求の組の人が読む行を書かない（機械の行の `failure=` には例外の文として次の操作が残る）、P10 要求の組の人が読む行を warning で書く、P11 要求の組の取得の失敗で、その組で `Acquired` になった単位の installed の directory を消す。
+  - `script/judge_s43b4.py`: §5.3 の照合 script（判定 C の offline 実行。driver の記録（`scenario-run.json`・`driver.jsonl` の `case-end`・`evidence/<case>/<試行>/case.json`・`editor-log.txt`）だけを読み、通信・資格情報に触れない）。`script/check_runs.py`: 限定 run と patch の run の見張りの summary と `results.xml` の読み（判定必須テストの 11 method・39 件の在否と結果、patch ごとの名指しの test の `Failed`）。
+  - `run-limited-and-patches.ps1`: 実行担当が流す限定 run と patch の run の列（下の 1）。
+- **合成の場合 F1〜F10（原記録の前の 1 回）:** `python -I script/make_synthetic.py synthetic`（driver の記録の形で 10 の run root を書き、照合 script に通す）。結果は一致 10 件、不一致 0 件（F1・F5・F8 は合格、F2・F3・F6・F9・F10 は不合格、F4・F7 は不成立。§5.3 の期待のとおり）。記録は `synthetic/synthetic-result.json`。
+- **P7 の差分の検査（判断担当の記録。§5.1）:** 式は「Runtime の差分の追加行に `CancelAfter`・`System.Threading.Timer`・`new Timer(`・`Task.Delay`・`UniTask.Delay`」。base `647b7f9b` → head `87d22626`: 該当なし。P7 を当てた tree（一時の index に `git apply --cached`、作業ツリーと index は変えていない）→ base: `deadline.CancelAfter(TimeSpan.FromSeconds(120));` の 1 行が該当。検査は P7 を見つける。記録は `p7-check/`。R2 の 120 秒より長い実の転送は下の 2 の R2 で取る。
+- 照合の読み方の決定（凍結条件の合否を変えない。決定記録の扱い）:
+  - DC-1: P1 の誤りは状態から印を決める所（調停）に入れたので、規則の表の `ExhaustedClassification_FollowsThePermitList` は赤にならない見込みで、`ClassificationRows_MatchTheTable` の 404 の行・確定の行が赤になる見込み。§5.1 の「名指しの test のどれか 1 つ以上が `Failed`」で読む。
+  - DC-2: patch の run は 10 本とも限定 run と同じ filter（判定必須テストの全部）で流し、patch ごとに名指しの test の `Failed` を見る（名指しの外の `Failed` は記録だけ）。P7 は EditMode で流さない（§5.1）。
+  - DC-3: R1 の合否は AC6 と F1 の項目（「スタート」の時点の対象の単位が cache に無い前提、始まりの行、同じ組の機械の行 `state=Failed`、人が読む行が error で 1 行目に `unreachable`・`OSMContentOrigin.json`・「Play を止めてやり直す」・その後ろに取得元の id と理由、停止から 60 秒の最後の標本で接続 0・`staging/` 空、規則を外した次の Play の季節の Scene の stable）で決める。次の Play の `alreadyInstalled` と、停止から次の Play までの供給の行は観測として出し、R1 の合否に使わない（S4 は AC5、I3 は R3 が持つ。§5.4 のゲート 5）。
+  - DC-4: R2 の「進みの行が 5 秒以上の間隔」はその Play の全ての組（先読みを含む）の進みの行で見る（組ごとに、最初の行は 0 から、隣り合う行は `elapsedMs` の差）。「続く」は転送の全体を測った要求の組（成功した要求の組のうち `acquireMs` が最大の組）の進みの行が 2 行以上。要求の組の失敗（人が読む行か機械の行の `state=Failed`）が在れば、転送の長さの前提より先に不合格と読む（実時間の期限で失敗した run を不成立にしないため）。
+  - DC-5: R3 は 5 つの停止点のどれかが不合格なら不合格、そうでなく不成立の点が在れば不成立（その点の取り直し）、他は合格。停止点の前提は、止まりの 4 点が `stallActiveAtStop` 真、失敗の後の 1 点が失敗の行を見て止めた事。
+  - DC-6: どの case も、`case-end` の `base` が `ok` でない試行と、run の commit が `87d22626` でない run は不成立。PublishUnits の batch が既知の終了 stall で止められた run は、止めた事の note（§6 の動作確認と同じ形）が在り、units の head と索引が保存されていれば R1〜R3 の前提を崩さない（R1〜R3 の証拠は公開した revision を読む取得の側の記録で、publish の Unity の終わり方に依らない）。
+  - 照合 script は B の動作確認の記録（`oc1`）に当てていない（判定の入力にしない。§6）。記録の欄の名前と Editor.log の行の形（呼び出し元の行の列）だけを読み、合成の場合をその形で書いた。
+- **実行担当が流す凍結したコマンド**（判断担当の worktree の root で、sandbox 外の `pwsh` から。Unity Editor がこの project と検証用の checkout を開いていない事を先に確かめる。1 と 2 は重ねずに順に流す）:
+  1. `pwsh -NoProfile -File TestResults/judge-c-s43b4/run-limited-and-patches.ps1` — 前提（作業ツリーが clean、HEAD の `docs/` の外が `87d22626` と同じ）を確かめ、patch なしの限定 run（出力 `TestResults/judge-c-s43b4/limited/`）と、P1〜P6・P8〜P11 を 1 本ずつ当てた限定 run（`patch-<P>/`）を `tools/Harness/watch-unity-run.ps1` 越しに流し、patch を毎回戻す。11 run。`-WithGraphics` は付けない（§5.1 は全回帰ゲートにだけ求める）。filter は判定必須テストの 11 method（期待 39 件）。最後の行が `PATCHES_DONE` で終わる。途中で throw したら止まり、作業ツリーに patch が残っていれば `git apply -R TestResults/judge-c-s43b4/patches/<P>.patch` で戻して進行役へ返す。
+  2. `pwsh -NoProfile -File tools/s43b4-lan-outage.ps1 -RunId judge-c1 -Commit 87d226265b081bfba583ca0ed6065422b0f5a17f` — T3 の R1〜R3（PublishUnits → Prepare → R1 → R2 → R3 → Cleanup。動作確認では約 1 時間半、R2 が約 17 分）。原記録は `TestResults/scenario/s43b4/judge-c1/`。PublishUnits の batch の Unity が publish と head の書き込みの後に既知の終了 stall になったら、[Harness README の停止規則](../../tools/Harness/README.md#unity終了時の既知native-stallと調査の停止規則) のとおり自分の run の Unity だけを CIM の `Terminate` で止め、時刻・PID・確かめた値の note を `TestResults/scenario/s43b4/judge-c1/evidence/PublishUnits/1/forced-exit-note.json` に置く。driver が非 0 で止まった時は、`-Only` の続きを自分で決めずに止めて返す。
+  - 判定必須のうち未実行: 上の 1（限定 run と patch の run）と 2（T3 の R1〜R3）。照合・GO / NO-GO・bundle の作成は、原記録が揃った後に判断担当（この session の再開）が行う。
+- 担当・モデル: 判断担当は AI（Claude Code、Anthropic）。実装・発見 C の session とは別の新しい session。計画・実装・発見 C と同じ系列のモデルなので、共通の盲点がありうる。
 
 ## 8. Phase C'
 
