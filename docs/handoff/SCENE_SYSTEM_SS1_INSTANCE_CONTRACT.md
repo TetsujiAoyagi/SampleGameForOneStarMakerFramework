@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`（[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) の SS-1）
-- status: `A`（revision 6。**A2 済み、A3 統合済み、外部計画レビュー 1 巡目・凍結前の実測 M8/M9・独立設計レビュー（D1・D2・V1〜V4）を反映済み。差分の確認、AC14 の検証経路の疎通、owner の凍結待ち。A3 未凍結**）
+- status: `A`（revision 7。**A2 済み、A3 統合済み、外部計画レビュー 1 巡目・凍結前の実測 M8/M9・独立設計レビュー（D1・D2・V1〜V4）・AC14 の経路の疎通（V3-2）を反映済み。差分の確認と owner の凍結待ち。A3 未凍結**）
 - branch: `claude/gallant-hamilton-i6jnhz`（PR の base は `develop`）
 - 調査の base: `190f265a`（`develop` の head、2026-12-14。PR #289・#290 のマージ後）。code の事実はこの base で読んだ。行番号もこの base の物である
 - implementation base commit: 未固定（A3 で固定する）
@@ -19,7 +19,7 @@
 - Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: 外部計画レビュー（PR #293）と、owner による A3 の凍結
-  - 次の作業: 独立設計レビュー（§5.1 の D・P・V）の反映の差分を確かめてもらう。AC14 の検証経路（`PlayerKindEndToEndTests`）が判定 C の環境で流れる事を凍結の前に確かめる（V3）。§2 の未決事項（目的の文言への 8 点）に owner が答える。凍結の時に implementation base commit を固定する
+  - 次の作業: 独立設計レビュー（§5.1 の D・P・V）の反映の差分を確かめてもらう。AC14 の検証経路は V3-2 で疎通済み（§5.1）。§2 の未決事項（目的の文言への 8 点）に owner が答える。凍結の時に implementation base commit を固定する
   - 引き継ぐ commit: この文書を含む PR の最終 commit（tree の外で渡す）
   - 必要な権限: なし（文書だけ）。A2 以降も Unity の実行は要らない
   - 停止規則: 外部計画レビューと owner の判断の前に A3 の凍結をしない。Phase B に着手しない。製品の code に触れない
@@ -184,7 +184,7 @@ InGameScene [OnDemand の root]
 | AC15 | N8・T18 | 撤去の中で子の実体の解放が例外を投げる。`Remove` はその例外で失敗し、個体の `Ended` は来ず、Removed の通知も出ない（SS-0 の K11 (1) と同じ観測）。同じ個体への 2 回目の `Remove` は待たずに同じ例外で失敗する（E3）。不合格例: Removed と報告する、2 回目の `Remove` が戻らない |
 
 | AC16 | N3・T19 | 共有の祖先 S を Cell_A と Cell_B が求める。Cell_A の `OnPreLoaded` が投げる。A は `Failed`、S と Cell_B は Ready。不合格例: 今の回収が S を取消の掃除で消し、B が `"Parent scene is no longer managed"` で失敗する（A2 の G1 の順序 b） |
-| AC17 | N1・T22 | Home の形: 子の `OnStabled` の中で祖先を撤去し、その撤去が子を外した後に `OnStabled` が戻る。子は Ready に達せず（`WhenReady` は false、Ready の通知 0）、新しい要求は `SceneNotReadyException`、旧い要求は今と同じく正常に戻る。不合格例: Ended の後に Ready を報告する |
+| AC17 | N1・T22 | Home の形: 子の `OnStabled` の中で祖先を撤去し、その撤去が子を外した後に `OnStabled` が戻る。子は Ready に達せず（`WhenReady` は false、Ready の通知 0）、新しい要求は `SceneNotReadyException`、旧い要求は `InvalidOperationException`（型だけを言明。今の Home の経路でも同じ型で失敗する。V3-2）。不合格例: Ended の後に Ready を報告する |
 | AC18 | N4・G3 | 親 P への要求 A と、P の NA の子 N への要求 R が、どちらも締切の前に取り下げる。P と N は取消の掃除で終わる（相互に数え合って残らない）。IA の子 I は、P が Ready に達した後も、P が生きている間は回収されない。**成功した子の要求**（E1。T28）: P の NA の子 N へ名前で直接 Add した唯一の要求 R が成功し、P も Ready まで進み、明示の `Remove` が無い限り P と N は撤去されない（実 Director の gate で P の `OnLoaded` を止め、R の決着の後に P の需要が残る事を見る）。P を明示に `Remove` すれば N は `ParentRemoved`、P の `OnLoaded` が投げれば P は `Failed`・N は `ParentRemoved` で、どちらも R の成功とは区別される |
 | AC20 | N1・N3・E2 | Ready の公開の中の同期の再入（T24〜T27）: Ready の通知の購読者の中で (a) 要求の token を取り消すと要求は Ready の個体、(b) 需要 0 で撤去を決めた個体の名前を Add すると新しい世代（旧い世代と別の参照、旧い世代の Ended の後にロード）、(c) `Remove` すると要求は Ready・`Remove` は Ended まで待つ、(d) Director を閉鎖すると固定済みの要求は Ready の個体・`ReachedReady = true`。不合格例: (a) で OCE、(b) で旧い世代に合流して撤去後の個体を返す、(d) で `ObjectDisposedException` |
 | AC21 | S7・UC-b | ダイアログの形（合成の木）: 親 H の下の OnDemand の子 D を `AddChild(Self)` で開き、D が自分で `Remove(Self)` すると、開いた側の `WhenEnded` が `Removed`。別の場合に H ごと撤去すると D の `WhenEnded` は `ParentRemoved`。SampleGame の移行（downcast と polling が 0 件、`HpGaugeScene`・`ConfirmDialogScene` が新しい入口）は §5 の機械検査で見る（V2-4） |
@@ -483,7 +483,7 @@ ISceneInstance の節目:  受理 ─▶ 登録 ─▶ 締切（その個体の 
   - 群の需要は根の需要とする（NA の子への要求の閉包は必ず根を含むので、群の全部の需要は根の需要に含まれる）。
   - 群の根でない NA の子への撤去（`Remove(N)`・保留）は、群の締切の前でも群を取り消さず、群の Ready の後に行う（G7 (b) と同じ規則。親の `OnLoaded` は NA の子が居る前提）。群の需要が 0 なら、群ごと §4.6 の規則に従う。
 - **Ready の成立点**（G4 で狭めた）。その個体の `OnStabled` が例外なく戻り、**その時点で**、撤去の所有が無く（`Claim == null`）、辞書のその名前の組であり（`IsCurrent`）、閉鎖されていない時に、Ready に達する。満たさなければ Ready に達しない（`WhenReady` は false、`ReachedReady` は false、Ready の通知を出さない）。保留・回収の予約（撤去の所有ではない印）は Ready を妨げない。`afterOnLoadedTask`・Hide・遷移計画は個体の手順ではなく、旧い要求の後処理である（含めない）。Update の活性化・入力・描画の開始も含めない（program §4.2）。
-  - 例: `HomeScene.OnStabledImpl` は `SceneFlow.EnterInGame`（`SwitchScene("OutGameScene", "InGameSession")`）を await する。その中で祖先 OutGameScene の撤去が Home を 3 相で外し、Home の `Ended` が決まった後に `OnStabled` が戻る。Home は Ready に達しない（G4）。`ResultScene.OnStabledImpl` も同じ形。
+  - 例: `HomeScene.OnStabledImpl` は `SceneFlow.EnterInGame`（`SwitchScene("OutGameScene", "InGameSession")`）を await する。V3-2 の Player では、このとき Title → Home の旧い要求（`TitleScene.SwitchToHomeAsync`）が `Invalid scene state transition: Unloading → Loading` で失敗し、`TitleScene` が Error を 1 行ログした（画面は InGame へ進む）。その中で祖先 OutGameScene の撤去が Home を 3 相で外し、Home の `Ended` が決まった後に `OnStabled` が戻る。Home は Ready に達しない（G4）。`ResultScene.OnStabledImpl` も同じ形。
 - **受理を閉じる印と撤去の所有を分ける**（E2）。`IsClosing` は「この世代への新しい合流を受けない」印で、`Remove`・親の撤去・回収の予約の確定・閉鎖・取消の決定が**同期に**立てる。立った後の同じ名前の Add は、T5 と同じく旧い世代の通過を待つ新しい世代を作る（`AddChild` でこの世代を親に指せば `ParentLeaving`）。撤去の所有（`Claim`）は、実際に撤去の手順を始める時に取る物で、Ready の前の世代には取らない（締切の後の `Remove` は印だけを立て、所有は Ready の後に取る。T9）。Ready の成立の条件の `Claim == null` は所有を見るので、印だけの `Remove` は Ready を妨げない。`OnStabled` の中の祖先の撤去が自分を外す場合（G4）は、所有が立つので Ready に達しない。
 - **Ready の公開の順**（G5・E2）。`OnStabled` が戻ったら、外部の code（購読者の callback、UniTask の継続、Game の hook）を 1 つも呼ばない同期の区間で、次を**確定**する。
   1. 上の条件で Ready を固定する（`HasReachedReady`）。
@@ -566,7 +566,7 @@ ISceneInstance の節目:  受理 ─▶ 登録 ─▶ 締切（その個体の 
 | T19 | 共有の祖先 S を作った A の対象が Ready の前に失敗、B が S を求める | A は `Failed`。B は S の上で続く | S は消えない（B の需要が残る。G1 の順序 b） |
 | T20 | A が S を作り、B が先に S の Unity ロードを始めた後に A が取り下げ | A は OCE | S は締切を越えている（世代ごとの締切）ので取り消さない。B の需要で続く（G2） |
 | T21 | 対象の祖先が、締切の後の対象の Ready の前に保留の消費で外れた | 対象が締切の前: `SceneNotReadyException`（`ParentRemoved`）。後: Ready の個体 | 祖先の撤去が対象を回収する（G7 (c)） |
-| T22 | `OnStabled` の中で自分が撤去された（Home の形） | 自分を対象にした新しい要求は `SceneNotReadyException`（`Removed` か `ParentRemoved`） | Ready に達しない。旧い要求の戻り方は §4.10 のとおり（今と同じく正常に戻る） |
+| T22 | `OnStabled` の中で自分が撤去された（Home の形） | 自分を対象にした新しい要求は `SceneNotReadyException`（`Removed` か `ParentRemoved`） | Ready に達しない。旧い要求は `InvalidOperationException`（§4.10 の B2 の行と同じ写し。今の Home の経路は、`OnStabled` の後も旧い要求の flow が続いて `Unloading → Loading` の不正な遷移で同じ型の例外になる。V3-2） |
 | T23 | 生成の失敗の回収の中で実体の解放が例外（E3） | 全員が `SceneNotReadyException`（`Failure` = 元の例外、`CleanupFailure` = 解放の例外）。`WhenReady` は false | 終わらない（`WhenEnded` は未完了。SS-2 まで既知の制約）。残る状態は経路で `LoadCanceled` か `Unloading`（実測 M9）。2 回目の `Remove` は解放の例外で即座に失敗、同じ名前の後続の Add は世代を作らず `Rejected`（`ReleaseFailed`）、通過を待っていた世代は `CleanupFailure` 付きで終わる（旧い Add はどちらも解放の例外。今は止まる）。旧い Unload は今の即座の戻りのまま（§4.3） |
 | T24 | Ready の通知・要求の継続の中で、その要求の token を同期に取り消す（E2） | 要求は Ready の個体（結果は通知の前に固定済み） | 変わらない（T6 と同じ） |
 | T25 | 需要 0 で撤去を決めた個体の Ready の通知の中で、同じ名前を同期に Add（E2） | 新しい要求は**新しい世代**（`IsClosing` は通知の前に立っている）。旧い世代の Ended の後にロードする | 旧い世代は撤去される。T4 の窓は閉じている |
@@ -966,10 +966,10 @@ SS-1 がこの手順のために残す継ぎ目は 2 つ: 「新しい個体の 
 | AC12-b | F `SceneBoundChildTests.NameOnlyAdd_ClosingParent_NoRecreateNoResidue` | 親の `PreUnLoadAction` の gate | 親を作り直さない（Factory の回数）、子は残らない、新しい入口は `ParentRemoved`、旧い入口は `InvalidOperationException` |
 | AC12-c | F `SceneBoundChildTests.ForeignInstance_RejectedWithArgumentException` | なし | 別の Director の個体と偽の実装で `ArgumentException`（assert だけ。patch は無い） |
 | AC13 | F `SceneEventIdentityTests.Events_CarryInstance_SequenceMonotonic` | なし | 同じ個体の通知で同じ参照、次の世代で連番が増える、既存の span の名前と stage が変わらない（assert だけ） |
-| AC14 | `OneStarMaker.Tests.Editor.Build.PlayerKindEndToEndTests.BuildPlayable` → `LaunchPlayableHuman`（既存、`[Explicit]`。実行の担当が desktop の操作で「スタート」を 1 回 click し、InGame の画面を保存して窓を閉じる） | なし | game の log に `OnStabledImpl HomeScene`・`[InGameSession] initial season ensure started`・`Player ready at Cell stream spawn` が各 1 回この順で出る、`record.jsonl` の Error 以上の行と `<unparsed>` が 0（develop の run と同じ）。下の V3 |
+| AC14 | `OneStarMaker.Tests.Editor.Build.PlayerKindEndToEndTests.BuildPlayable` → `LaunchPlayableHuman`（既存、`[Explicit]`。実行の担当が desktop の操作で「スタート」を 1 回 click し、InGame の画面を保存して窓を閉じる） | なし | game の log に `OnStabledImpl HomeScene`・`[InGameSession] initial season ensure started`・`Player ready at Cell stream spawn` が各 1 回この順で出る。`<unparsed>` 0。Error 以上の行は develop の基準（V3-2）と同じ `TitleScene` の `Title → Home 失敗`（`InvalidOperationException`）の 1 件以下で、他の Error は 0。下の V3 |
 | AC15 | F `SceneFailureReclaimTests.RemovalReleaseFailure_NotReportedRemoved_SecondRemoveFailsFast` | `UnitySceneUnloadAction` が投げる | `Remove` は解放の例外、`Ended` は Pending、Removed の通知 0、2 回目の `Remove` は同じ frame で失敗 |
 | AC16 | F `SceneFailureReclaimTests.SharedAncestor_SiblingPreLoadFault_KeepsAncestor` | Cell_A の `PreLoadAction` が投げる | A は `Failed`、祖先と Cell_B は Ready、祖先の取消 0 |
-| AC17 | F `SceneInstanceContractTests.StabledRemovesOwnAncestor_NotReady` | 子の `StabledAction` が祖先の撤去を await する | 子の Ready の通知 0、`WhenReady` false、新しい要求は `SceneNotReadyException`、旧い要求は正常に戻る |
+| AC17 | F `SceneInstanceContractTests.StabledRemovesOwnAncestor_NotReady` | 子の `StabledAction` が祖先の撤去を await する | 子の Ready の通知 0、`WhenReady` false、新しい要求は `SceneNotReadyException`、旧い要求は `InvalidOperationException` |
 | AC18-a | F `SceneDemandTests.MutualDemand_BothWithdrawnBeforePoNR_BothCleaned` | P の `PreLoadAction` の gate | P と N は取消の掃除、残数 0 |
 | AC18-b | F `SceneDemandTests.IncrementalChild_KeptWhileParentAlive` | IA の子の `SceneLoadGates` | 親の Ready の後も IA の子は回収されない |
 | AC18-c | F `SceneDemandTests.NecessaryChildRequestSucceeds_ParentCompletes` | P の `LoadedAction` の gate | R の決着の後 P は Ready、明示の `Remove` まで P と N が残る。別の場合で P の `Remove` → N は `ParentRemoved`、P の `LoadedAction` が投げる → P `Failed`・N `ParentRemoved` |
@@ -1055,7 +1055,7 @@ SS-1 がこの手順のために残す継ぎ目は 2 つ: 「新しい個体の 
 - 全回帰ゲートの実行条件: `-WithGraphics` を付けて流す
 - 統合・Unity テスト: AC14 は既存の `OneStarMaker.Tests.Editor.Build.PlayerKindEndToEndTests` の `BuildPlayable` と `LaunchPlayableHuman`（`[Explicit]`。遊べる Player を build して起動し、実行の担当が「スタート」を 1 回押す。game の log の probe が `Player ready at Cell stream spawn` などを記録する）で見る（V3）。`LaunchPlayable` は「スタート」を押さず Title で窓を閉じるので、InGame に届かない（凍結の前の疎通 V3-1 で確かめた）。case は足さない
 - 操作・実行時・目視条件の検証経路: AC14 だけ。担当は判定 C の実行担当（Unity のある環境）。初期状態は Title。操作は既存の Play の経路（Home → InGame）。観測は game の log の文言（`PlayerKindEndToEndTests` の probe）と、`PlayerScene` の待ちが polling でない事（§5 の機械検査の grep）。目視は要らない
-- 未知の操作経路の疎通結果: **凍結の前に確かめる**（V3）。1 回目（V3-1、§5.1）で build と起動の経路は通ったが、`LaunchPlayable` は InGame に届かない test だった。2 回目（V3-2）で `LaunchPlayableHuman` を同じ環境で流し、「スタート」の 1 回の click で `Player ready at Cell stream spawn` が記録される事を確かめる。不成立なら、AC14 を EditMode の SampleGame の test に分けるかを凍結の前に決める
+- 未知の操作経路の疎通結果: **疎通済み**（V3-2、§5.1）。`LaunchPlayableHuman` で「スタート」を 1 回 click し、`Player ready at Cell stream spawn` が 1 回記録された。develop の基準の Error 1 件（Title → Home）も記録した
 - 人間の判断が必要な条件: なし
 - 高コスト証拠: なし
 - 判定 C の照合 script の方式: なし（test の XML で判定する）
@@ -1147,6 +1147,12 @@ SS-1 がこの手順のために残す継ぎ目は 2 つ: 「新しい個体の 
 - `LaunchPlayable`: XML total 1・Passed、step `passed`・exitCode 0、自然終了。Player は exit 0。初回 Scene（Title、`stable=True`）までの起動の順は今の契約どおり。Error 以上の行 0、`<unparsed>` 0、`stripped` は URP の後処理の 4 行（S4-1 の既知）。
 - **`Player ready at Cell stream spawn` は 0 回。** `LaunchPlayable` は初回 Scene を待って 60 秒生き残るのを見てから窓を閉じ、「スタート」を押さない test なので、InGame に届かない。InGame まで進めるのは `LaunchPlayableHuman`（実行の担当が 1 回 click する）。AC14 の経路を `LaunchPlayableHuman` に改め、V3-2 で疎通を取り直す。
 - 後始末: build が残す 3 件（URP の asset の書き換え、空の `Resources/BS4`・`StreamingAssets` と `.meta`）は注記どおり戻した。
+
+**AC14 の検証経路の疎通 V3-2（2026-12-15、owner の手元の Unity。Player は V3-1 で `b1c0c94d` から build した写し、run id `ss1-v3-20261215`）。**
+- `LaunchPlayableHuman`: step `passed`・exitCode 0、XML total 1・Passed、Unity は自然終了、Player は閉じる要求で exit 0。実行の担当（AI）が desktop の操作で Title を保存し、「スタート」を 1 回 click し、InGame（Player のカプセル、HUD `Cell: Spring_Cell_0_4 [streaming]`、`Pos: 125, 28, 1125`）を保存して窓を閉じた。
+- game の log の順: `Loaded.`（Title）→ `OnStabledImpl HomeScene`（1 回）→ Error 1 行 → `[InGameSession] initial season ensure started`（1 回）→ `Player ready at Cell stream spawn (125.0, 28.0, 1125.0)`（1 回）。`<unparsed>` 0。
+- **Error 1 行（develop の既存の挙動）:** `SampleGame.OutGame.Title.TitleScene` の `Title → Home 失敗 Invalid scene state transition: Unloading → Loading`（`InvalidOperationException`。`SceneLifecycleManager.TransitionTo` ← `SceneDirector.TransitionSceneState` ← `LoadUnitySceneCore` ← … ← `AddSceneCore`。`TitleScene.cs:91` の `SwitchToHomeAsync`）。`OnStabledImpl HomeScene` の 1 ms 後で、Home の `OnStabled` が祖先 OutGameScene の撤去を始めた後に、Title → Home の旧い要求の flow が撤去中の組のロードへ進んだ形（T22・G4 と SS-0 の B3 と同じ類）。画面は InGame へ進む。観測は 1 回だけ。SS-1 の扱い: AC14 の基準をこの 1 件込みにし、T22・AC17 の旧い要求の写しを `InvalidOperationException` に直した。直す（Error を出さない）のは、旧い要求の後処理を世代の flow から分ける SS-1 で消えるかを Phase B の AC14 で記録し、消えなければ遷移の層の SS-4 の入力にする。
+- **前提の崩れ:** run の開始（Unity の起動）の 21 秒後に、別の session が同じ checkout を別の branch に切り替えて commit した。起動した Player は V3-1 の `b1c0c94d` の写しで、`PlayerKindEndToEndTests.cs` は両方の tree で同じ。Editor の側が切り替えの後の tree を読んだかは確かめられていないが、判定に使う観測（Player の log と record）は Player の写しの物なので、疎通の結論は変えない。判定 C は専用の checkout で流す（PR #285 §5 と同じ）。
 
 **独立設計レビュー（2026-12-15、PR #293 の review、対象 `8dfdc61c`。owner の依頼で全体を独立に読んだ。新しい session だが同じ系列）。** 判定: 設計の凍結は NO-GO（阻害 D1・D2）、検証計画の凍結は NO-GO（阻害 V1〜V4）。構造の作り直しは要らず、規則と表の追記で閉じる、との評価。
 
