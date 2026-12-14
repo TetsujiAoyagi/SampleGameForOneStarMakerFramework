@@ -8,7 +8,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - status: `B`（Phase B と動作確認を終えた。A3 凍結版は revision 3（DR-6 で test と patch を代表例に絞った版）。次は発見 C と独立レビュー）
 - branch: `claude/s4-3b-3-compat-policy`
 - implementation base commit: `51489807`（develop。A1 を始めた時点。PR #288 のマージ）
-- implementation head commit: `de057598`
+- implementation head commit: `62430368`
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: TetsujiAoyagi、2026-12-15、revision 3。根拠: PR #292 の外部計画再レビュー（2026-12-14、revision 2 に GO）と、DR-6 の絞り込みと凍結の owner の承認（2026-12-15）
 - risk: `high`（program の行の `normal` から上げた。理由: 公開 API の引数を消す（`ContentInstallRequest`・`ContentAcquisitionRequest`・`ContentUnitAcquisitionRequest`・`ContentCompatibilityEnvelope` の Unity の版）こと、失敗時に拒む契約（fail-closed）を緩めること、`ContentCompatibilityRule` の判定の結果を変えること）
 - owner: TetsujiAoyagi
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票（2026-12-15、B の出口）: 次の担当は発見 C（構造・契約のレビュー）と、その所見を渡さない独立レビュー（`risk: high`）。外部実装レビューの依頼文は PR に置いた。読む範囲は既定。レビューの対象は implementation base `51489807`・head `de057598` の差分（base から head の間に develop の merge `1de8d7d7` がある。S4-3b-4 の変更はこのスライスの差分ではないので、レビューの差分は `1de8d7d7..de057598` で読む）。必要な権限: なし（判定 C は Unity と、T3 の検証用の checkout を作る権限が要る）。停止規則: 阻害の指摘は B へ戻す。引き渡さないもの: 独立レビューに発見 C の所見を渡さない。
+- 引継ぎ票（2026-12-15、B の出口）: 次の担当は発見 C（構造・契約のレビュー）と、その所見を渡さない独立レビュー（`risk: high`）。外部実装レビューの依頼文は PR に置いた。読む範囲は既定。レビューの対象は implementation base `51489807`・head `62430368` の差分（base から head の間に develop の merge `1de8d7d7` がある。S4-3b-4 の変更はこのスライスの差分ではないので、レビューの差分は `1de8d7d7..62430368` で読む）。外部実装レビューの 1 巡目の指摘（下の §6）は `62430368` で直した。必要な権限: なし（判定 C は Unity と、T3 の検証用の checkout を作る権限が要る）。停止規則: 阻害の指摘は B へ戻す。引き渡さないもの: 独立レビューに発見 C の所見を渡さない。
 
 ## 1. 目的と対象外（A0）
 
@@ -371,6 +371,16 @@ S4-3b-4 は develop に merge 済みで、develop は `1de8d7d7` で merge し�
 4. test の fixture: `UnitRegistrationFixture.CreateAsync` に索引の版の引数（既定は今の値）、`UnitOriginFixture.Publish` に単位の manifest の版の引数（既定は今の値）、`ContentDirectorySessionTests` の `FakeNativeDirectory` に `FailRegister`・`OnRegister`、`CreateRoot` に target の引数を足した。既存の test の挙動は変えない。
 5. AC6・AC7 の単一の revision は、cache の形（receipt・transport.json・content）を test の中で書いて `InstalledRevisionVerifier.Verify` で作る。target は cache が知る `StandaloneWindows64-Player`（知らない target の receipt は `Foreign` で拒まれる）。
 6. T3 の driver の `compare` は、違いが無い時も `differences` を空の配列で書く（`null` にしない）。動作確認の run の後に直した（下の動作確認の記録）。
+
+### 外部実装レビュー（PR #292 の comment、2026-12-15、読んだ head `de057598`・HANDOFF `abf35f15`）の採否
+
+判定は「互換の方針・登録の実装は GO、指紋の I/O に 1 点の修正を推奨（Phase C の前）」。凍結の範囲は変えない。
+
+| 指摘 | 採否と変更 |
+|---|---|
+| Major: 指紋の I/O が stream から file の全体の配列（`File.ReadAllBytes` と同じ大きさの正規化の配列）に退行した。Resources・StreamingAssets の大きな file で memory が file の大きさに比例し、2GB 級では読みが失敗しうる | 採用（B 適応。規則と契約は変えない）。`PlayerInputFiles.Sha256(Stream)` が固定の buffer（81920 bytes）で 1 回読み、bytes のままの hash と正規化した hash を `IncrementalHash` で並べて計算し、最後まで NUL が無ければ正規化した方を返す。境界をまたぐ CRLF は直前の CR を持ち越す。`Collect` は `FileStream` を渡す。`Sha256(byte[])` は `MemoryStream` を包むだけで残した（AC9・AC10 の test）。test `SampleGame.Tests.Editor.Build.PlayerInputFilesTests.HandlesCrLfAndNulAcrossBufferBoundaries`（buffer 1〜5・64 の境界をまたぐ CRLF、末尾の CR、後の buffer の NUL）を足した。probe の生の hash も stream に戻した。`PlayerCompatibility` の doc の cref は `Sha256(System.IO.Stream)` にした |
+
+直した後: `SampleGame\.Tests\.Editor\.Build\.(PlayerInputFilesTests|PlayerCompatibilityTests|PlayerOverlayLaunchTests|PlayerBaseInstallTests)\.` で total 37・passed 37・failed 0、step `passed`・exit 0、自然終了。`contract-audit` errors 0・warnings 0。動作確認は流し直していない（driver・基盤・checkout の操作の経路は変わらず、指紋の値の比較は判定 C の T3 が最終の head で取る）。
 
 ### 後続へ送る事（現在の問いを阻害しない）
 
