@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Foundation.Telemetry;
@@ -154,6 +155,12 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             /// <summary>受理時の親が撤去・交代したため、この Add を取り消した。</summary>
             public bool ParentLeft { get; set; }
+
+            /// <summary>SS-0 spike（P2）: この Add が結んだ祖先の個体の列。列の個体が閉じ始めたら取り消す。</summary>
+            public List<ScenePair> SpikeChain { get; } = new();
+
+            /// <summary>SS-0 spike（P6）: 親を指す Add。</summary>
+            public bool SpikeBound { get; set; }
 
             public void Select(ScenePair pair)
             {

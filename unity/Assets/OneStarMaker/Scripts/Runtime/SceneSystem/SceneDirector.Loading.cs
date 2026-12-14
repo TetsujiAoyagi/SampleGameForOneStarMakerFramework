@@ -73,7 +73,8 @@ namespace OneStarMaker.Runtime.SceneSystem
             IReadOnlyDictionary<string, string>? telemetryTags,
             int priority,
             TelemetryLevel telemetryLevel,
-            UniTaskCompletionSource<ISceneLifetime?>? target)
+            UniTaskCompletionSource<ISceneLifetime?>? target,
+            ScenePair? boundParent = null)
         {
             AddFlight? flight = null;
             try
@@ -82,6 +83,12 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 if (_inFlightAddScenes.TryGetValue(sceneIdentify, out var inFlight) && CanJoinAdd(inFlight))
                 {
+                    // SS-0 spike（P6）: 親を指す Add は、同じ親に結んだ先発にだけ合流する。
+                    if (boundParent != null && !inFlight.SpikeChain.Contains(boundParent) && !ReferenceEquals(inFlight.AdmittedParent, boundParent))
+                    {
+                        throw new InvalidOperationException($"spike: '{sceneIdentify}' is in flight under another generation.");
+                    }
+
                     flight = inFlight;
                     var startTicks = DateTime.UtcNow.Ticks;
                     var timer = System.Diagnostics.Stopwatch.StartNew();
@@ -99,8 +106,10 @@ namespace OneStarMaker.Runtime.SceneSystem
                     return;
                 }
 
-                flight = new AddFlight(sceneIdentify, FindAdmittingParent(sceneIdentify));
+                flight = new AddFlight(sceneIdentify, boundParent ?? FindAdmittingParent(sceneIdentify));
+                flight.SpikeBound = boundParent != null;
                 _inFlightAddScenes[sceneIdentify] = flight;
+                SpikeRegisterFlight(flight);
 
                 try
                 {
@@ -130,6 +139,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                     {
                         _inFlightAddScenes.Remove(sceneIdentify);
                     }
+
+                    SpikeUnregisterFlight(flight);
                 }
             }
             finally
@@ -185,6 +196,17 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>受理時の親が今も同じ組で、撤去に進んでいないかを確かめる。満たさなければこの Add を取り消す。</summary>
         private void ThrowIfAdmittingParentLeft(AddFlight flight)
         {
+            if (SpikeTreeClose)
+            {
+                if (SpikeChainLeft(flight))
+                {
+                    flight.ParentLeft = true;
+                    throw new OperationCanceledException($"spike: an ancestor of '{flight.Identity}' started closing before the child was registered.");
+                }
+
+                return;
+            }
+
             var parent = flight.AdmittedParent;
             if (parent == null)
             {
@@ -319,6 +341,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 for (var index = 0; index < parentList.Count; index++)
                 {
                     ThrowIfAdmittingParentLeft(flight);
+                    // SS-0 spike（P3）: 閉じ始めた祖先は去るまで待ち、次の世代として作る。
+                    await SpikeWaitWhileAncestorLeaving(parentList[index].Identity, flight);
                     await LoadSceneBase(
                         parentList[index].Identity,
                         cancelableCt,
@@ -326,6 +350,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                         newlyCreatedScenes,
                         linkedCts,
                         flight: null);
+                    SpikeBindAncestor(flight, parentList[index].Identity);
                 }
 
                 ThrowIfAdmittingParentLeft(flight);
@@ -699,6 +724,11 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         private bool IsAdmittingParentGone(AddFlight flight)
         {
+            if (SpikeTreeClose)
+            {
+                return SpikeChainLeft(flight);
+            }
+
             var parent = flight.AdmittedParent;
             return parent != null && (!IsCurrent(parent) || IsLeaving(parent));
         }

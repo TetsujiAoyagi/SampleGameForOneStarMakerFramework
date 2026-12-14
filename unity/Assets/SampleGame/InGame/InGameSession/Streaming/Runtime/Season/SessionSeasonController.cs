@@ -338,6 +338,14 @@ namespace SampleGame.InGame.Streaming
             using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _stopCts.Token, _streamingBackend.Closed);
             try
             {
+                // SS-0 spike: 試作の規則（OSM_SPIKE_TREE_CLOSE=1）では、親の Remove 1 回だけで枝を閉じる。
+                if (SceneDirector.SpikeTreeCloseFromEnvironment)
+                {
+                    await _issuedScenes.UnloadScene(oldSeason.SceneResource.Identity)
+                        .AttachExternalCancellation(waitCts.Token);
+                    goto spikeClosed;
+                }
+
                 // 親 Unload を先に発行する。距離の子は親の撤去が回収し、その終わりを下の待ちが観測する。
                 await UnloadCapturedAsync(oldSeason, waitCts.Token);
                 await _registry.WaitAllIncomplete(waitCts.Token);
@@ -354,6 +362,7 @@ namespace SampleGame.InGame.Streaming
                 throw;
             }
 
+            spikeClosed:
             ThrowIfDirectorClosed();
             _distance?.Dispose();
             _distance = null;

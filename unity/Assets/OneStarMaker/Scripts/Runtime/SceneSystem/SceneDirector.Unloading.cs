@@ -51,7 +51,19 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             try
             {
+                // SS-0 spike（P5）: 最初の照合と同じ組を固定し、その Ended まで戻らない。
+                ScenePair? spikeFixed = null;
+                if (SpikeTreeClose && !_closed && _currentScenes.TryGetValue(sceneIdentify, out var candidate)
+                    && (expected == null || ReferenceEquals(candidate, expected)))
+                {
+                    spikeFixed = candidate;
+                }
+
                 await UnloadSceneCore(sceneIdentify, loadingDisplay, telemetryLevel, expected, target);
+                if (spikeFixed != null)
+                {
+                    await SpikeAwaitEnded(spikeFixed);
+                }
             }
             finally
             {
@@ -292,10 +304,18 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             // 実際にロード済みの子孫を収集（葉が先の post-order）。選んだ子はこの先発が取得する。
-            var descendants = new List<ScenePair>();
-            CollectLoadedDescendants(pair, descendants, leader, owned);
+            if (SpikeTreeClose)
+            {
+                // SS-0 spike（P4）
+                await SpikeDrainSubtree(pair, leader, owned);
+            }
+            else
+            {
+                var descendants = new List<ScenePair>();
+                CollectLoadedDescendants(pair, descendants, leader, owned);
 
-            await RunPhases(descendants);
+                await RunPhases(descendants);
+            }
 
             // ── Self: 自分自身のフルライフサイクル ──
             await PhasePreUnload(pair);
