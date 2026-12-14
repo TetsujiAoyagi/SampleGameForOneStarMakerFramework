@@ -236,3 +236,31 @@ PR #295 のレビュー（issuecomment-7713905067）の指示で、§6.5 の 1 �
 | `O/` 以外に書く、`SetActiveScene` が失敗する、実効の設定が §4 と違う | 推定は未確定。事実を記録し、手順は直さない |
 
 停止条件: Bake は 1 回だけ。期待と違っても、設定を変えた再試行や追加の Bake はしない。1 回 30 分で止める。自分で起動した Editor だけを操作する。開始は基準 `190f265a` の tracked な状態（旧 `O/` と `.meta` がある）で、git 管理外の `UserSettings` と Library、GI cache（S1 の 2 回の Bake の分が増えている）は S1 の後のまま。終わったら基準に戻し、生成物は commit しない。証拠は S1 と別の bundle として stage する。
+
+### 7.2 実行条件
+
+- 問い・判定・停止条件は `ffa108b0` で固定し、その後に run した。開始の tracked な状態は基準と同じ（S0 と比べて git 管理外の `UserSettings` 2 file だけが違う）。GI cache は S1 の後の 182 file のまま。
+- Editor を自分で起動し（PID 8372）、§2 と同じ順で 7 Scene を開いてから `SetActiveScene(Spring_Lighting)` を呼んだ。Bake の直前に他の session の Unity の run が重なって OS の commit charge が尽き、Bake を送れなかった。他の Unity が 0 個で空きが 4 GB を超える状態が 3 分続くのを待ってから、同じ Editor・同じ開いた状態で Bake を 1 回だけ送った（待つ前と後の snapshot T0e・T0f は同じ）。
+- 保存は §2 と同じ（7 Scene を 1 件ずつ）。Editor を終え、もう 1 回起動して 7 Scene を開き、Active を同じにして読み取り、終えた。2 回の終了とも process と `Temp/UnityLockfile` の消滅を確かめ、記録を bundle の `logs/exit-check.txt` に入れた。
+- 証拠は S1 と別の bundle として `evidence stage` で固定した（task `bake-s1-lighting`、157 file、head `0e35349a`、`locality: local`、別 process の fetch が passed）。取得案内は `handoff-guides/bake-s1-lighting` の `evidence-s1b.json`。終わった後、tracked な差分を戻した。
+
+### 7.3 結果
+
+| 問い | 観測 |
+|---|---|
+| R1 | `SetActiveScene` は true。Active は `Spring_Lighting`。実効の LightingSettings は切替の前後と 7 Scene のどれも `Spring_Representative.lighting`（ProgressiveCPU・bakedGI on・realtimeGI off・Subtractive・0.5・512・autoGenerate off）で、Active が `Spring_Cell_4_2` の時（§4）と同じ。切替で Scene は Dirty にならなかった |
+| R2 | Bake は `O/`（`Spring_Lighting/Spring_Lighting/`）に書いた。所要は marker の時刻差で 15.8 秒、log の `LightBaker bake took` は 10482.34 ms。`unity/` の 4 dir で、他の dir の生成・削除は無かった。git 管理の変化は `O/` の 6 file（LightingData と lightmap 5 枚の bytes）だけで、残りの `O/` の 14 file は同じ bytes で書き直された（mtime の変化）。保存と Editor の終了・再起動は git 管理の file を書かなかった |
+| R3 | `O/` の 10 個の `.meta` は bytes まで基準と同じ（GUID 不変）。7 Scene の `m_LightingDataAsset` は guid・fileID とも基準のまま |
+| R4 | 7 Scene は Bake の後に Dirty にならず、file の差分は 0。開き直した後（T1e）、各 Renderer が指す lightmap の名前と `scaleOffset`、LightingData の sub-object（9 個、localId 不変）、7 Scene の参照は基準（T0e）と同じで、範囲外の index・null は無かった |
+
+bytes の比較（基準 S0 の `O/` と、S1b の `O/`）: LightingData と `Lightmap-{0..3}_comp_light.exr` は 4 つの Bake（基準・S1 の 2 回・S1b）で全て違った。`Lightmap-0_comp_dir.png` は S1b と S1 の 1 回目が同じ bytes で、基準と S1 の 2 回目が同じ bytes だった。`Lightmap-{1,2,3}_comp_dir.png` と ReflectionProbe-0.exr は 4 回とも同じ。
+
+### 7.4 判定
+
+§7.1 の 1 行目に当たる。**Active Scene を `Spring_Lighting` にすると、Bake は commit 済みの `O/` に書き、GUID と 7 Scene の参照を保ち、Scene を変えない。** §5.1 の推定（採用した Bake は Active を `Spring_Lighting` にした）と矛盾しない。規則どおり、現行の代表 Bake の記述（Architecture §24 §9.1）に Active Scene と出力の置き場の 1 行を足した。S-4c HANDOFF（harvest 済み）の B5 は歴史の記録として書き換えない。
+
+この結果で §6 のうち次が変わる。
+
+- §6.3 の 1（Active Scene の固定と確認）は、手順として成立することが確かめられた。検査は「Bake の後に git の変化が `O/` の中だけ」で足りる（今回の git の変化は `O/` の 6 file だけだった）。
+- §6.4 の「出力 folder 1 個の独立 file」は、Active Scene を `Spring_Lighting` に固定すれば、この 1 例で成り立った。
+- 観測は Active Scene 2 通り（`Spring_Cell_4_2` で 2 回、`Spring_Lighting` で 1 回）。他の Active Scene、他の Scene の組では確かめていない。
