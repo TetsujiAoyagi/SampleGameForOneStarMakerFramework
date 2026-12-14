@@ -5,10 +5,10 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 凍結版、revision 3。外部計画再レビュー（PR #292、2026-12-14、GO）を受けて test と patch を代表例に絞った（DR-6）。次は Phase B。開始は §4 の条件の後）
+- status: `B`（Phase B と動作確認を終えた。A3 凍結版は revision 3（DR-6 で test と patch を代表例に絞った版）。次は発見 C と独立レビュー）
 - branch: `claude/s4-3b-3-compat-policy`
 - implementation base commit: `51489807`（develop。A1 を始めた時点。PR #288 のマージ）
-- implementation head commit: `未固定`
+- implementation head commit: `de057598`
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: TetsujiAoyagi、2026-12-15、revision 3。根拠: PR #292 の外部計画再レビュー（2026-12-14、revision 2 に GO）と、DR-6 の絞り込みと凍結の owner の承認（2026-12-15）
 - risk: `high`（program の行の `normal` から上げた。理由: 公開 API の引数を消す（`ContentInstallRequest`・`ContentAcquisitionRequest`・`ContentUnitAcquisitionRequest`・`ContentCompatibilityEnvelope` の Unity の版）こと、失敗時に拒む契約（fail-closed）を緩めること、`ContentCompatibilityRule` の判定の結果を変えること）
 - owner: TetsujiAoyagi
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票（2026-12-15、A3 凍結）: 次の担当は B（実装）。開始の条件は §4（S4-3b-4 の merge の後に develop へ rebase し、DR-5 の照合をしてから）。読む範囲は既定。必要な権限: なし。停止規則: §4 の差し戻しの条件に当たれば A へ戻す。引き渡さないもの: なし。
+- 引継ぎ票（2026-12-15、B の出口）: 次の担当は発見 C（構造・契約のレビュー）と、その所見を渡さない独立レビュー（`risk: high`）。外部実装レビューの依頼文は PR に置いた。読む範囲は既定。レビューの対象は implementation base `51489807`・head `de057598` の差分（base から head の間に develop の merge `1de8d7d7` がある。S4-3b-4 の変更はこのスライスの差分ではないので、レビューの差分は `1de8d7d7..de057598` で読む）。必要な権限: なし（判定 C は Unity と、T3 の検証用の checkout を作る権限が要る）。停止規則: 阻害の指摘は B へ戻す。引き渡さないもの: 独立レビューに発見 C の所見を渡さない。
 
 ## 1. 目的と対象外（A0）
 
@@ -333,7 +333,69 @@ owner の範囲の決定（DR-4）で外した物（revision 1 からの差分�
 
 ## 6. Phase B 実装結果
 
-（未着手）
+担当: AI（Claude Code、Anthropic）。§4 の順序で実装した。Phase A へ差し戻す条件（形式の照合を変えないと版の照合を外せない、asmdef の参照か公開 API の log の型が要る、要求の版を照合以外に使う所がある）には当たらなかった。
+
+### develop の取り込みと DR-5 の照合
+
+S4-3b-4 は develop に merge 済みで、develop は `1de8d7d7` で merge した（§4 の rebase をこの merge で済ませた。owner の指示）。A3 の base `51489807` から `1de8d7d7` までの差分の製品の code（`Runtime/`、SampleGame）に、`UnityVersion`・`unityVersion`・`EngineVersion` を足した・消した行は無い。merge の後の製品の code で版を読む所を全て grep で読んだ（`Runtime/` と SampleGame の test 以外）。Unity の版で拒む口は §1 の現況と同じ物だけで、行が動いた（`ContentUnitSupply.cs:357,417`、`ContentUnitAcquisition.cs:391`）だけだった。S4-3b-4 が足した取得・再接続の経路（`ContentAcquisitionRules`、`ContentUnitSupplyRecords`）は版を読まない。§2.6 の対象に足す口と、足す test は無い。
+
+### 実装（§3 の file ごと）
+
+- **版の照合の削除:** `ContentManifestValidation.Validate` の 2 段の照合から Unity の版を外し、`rootSchemaVersion` の照合だけを残した（`SupportedUnityVersion` は消した）。空・空白の `unityVersion` は `InvalidManifest`（形式の照合の後、identity の前）。索引は `ContentRevisionIndex.Validate` で `InvalidIndex`。`InstalledRevisionVerifier` は要求に literal を入れない。
+- **要求の型:** `ContentInstallRequest`・`ContentAcquisitionRequest`・`ContentUnitAcquisitionRequest` の引数と property、`ContentUnitAcquisition.AcquireLeasedAsync` と内部の `AcquireUnitsAsync` の引数から Unity の版を消した。SampleGame の `PlayerBaseInstall.Request` の引数も消した。呼び手（製品 8、test 約 40 file）は引数の位置で機械的に消し、compile で漏れが無いことを確かめた。
+- **互換の規則:** `ContentCompatibilityEnvelope` の `EngineVersion` を消し、`ContentCompatibilityRule` は engine の事実の有無だけを見る（無ければ `EngineVersionMissing`）。`EngineVersionMismatch = 9` は値を残し、返さない事を doc に書いた。`RegisteredDirectoryRoute` は基準に literal を入れない。
+- **登録の Warning:** `ContentDirectorySession.WarnIfBuiltWithAnotherUnity`（internal static、全ての例外を飲む）。行は `[ContentCompat] Unity version differs: <what> was built with <build>, running <runtime>. OSM does not restrict Unity versions; if loading fails, rebuild the content with this Unity.`。base の版は `RegisterCore` の予約の中の再検証の callback、索引の版は `RegisterVerifiedUnits` の callback で、再検証の値を返す前（native の登録の前）に出す。上書きの root の版は `RegisterVerifiedWithOverlay` が session を作った後と、`AppendOverlayInSection` の結果の `Failure` が null の時に出す。`AppendUnitsInSection` では出さない（DR-1）。
+- **指紋:** `PlayerInputFiles.Sha256(byte[])`（internal）。bytes の全体に NUL が無ければ CRLF の組を LF にしてから SHA-256、あれば bytes のまま。`Collect` は `File.ReadAllBytes` で読む。`player-compat.json` は schema 2（1 は読まない）。`PlayerCompatibility` の doc 2 か所を同じ変更で直した。
+- **T3:** probe `SampleGame.DependOnAll.Editor.Verification.PlayerInputFingerprintProbe.Write`（`-osmFingerprintOut <path>`。file ごとの `rawSha256`・`sha256` と `digest` を書き、`EditorApplication.Exit` で終わる）と driver `tools/s43b3-eol-fingerprint.ps1`（scenario `s43b3`、case `eol-x`・`eol-y`・`compare`。§5.3 のとおり）。`ScenarioDriver.Tests.ps1` の走査の一覧と dry-run の test に足した。
+
+### 判定必須テストの完全名（§2.4 の仮の名前を固定した）
+
+| AC | test |
+|---|---|
+| AC1 | `OneStarMaker.Tests.BuildContent.Distribution.ContentManifestValidationTests.AcceptsAnotherUnityVersion`（`"6000.6.0f1"`・`"6000.7.0a1"`。`Validate` と `ContentInstaller` の install） |
+| AC3 | offline の `Compat_EngineVersion_IsRecordedNotCompared`（`tools/ContentResolutionOfflineTests`） |
+| AC4 | `OneStarMaker.Tests.BuildContent.Distribution.ContentUnitAcquisitionTests.AcquiresUnitWhoseManifestUnityDiffersFromIndex`（索引 `6000.5.0f1`・単位の manifest `6000.7.0a1`。公開の組の取得と、供給が使う lease の取得の両方） |
+| AC5 | `OneStarMaker.Tests.BuildContent.Distribution.ContentManifestValidationTests.RejectsBlankUnityVersion`（`""`・`" "`）、`OneStarMaker.Tests.BuildContent.Distribution.ContentRevisionIndexTests.RejectsBlankUnityVersion` |
+| AC6 | `OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests.WarnsBeforeNativeRegistrationFailure`（`"revision"`・`"units"`） |
+| AC7 | `OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests.NoCompatWarningWhenBuildUnityMatches` |
+| AC8 | `OneStarMaker.Tests.BuildContent.Distribution.ContentDeliveryFailureMatrixTests.ManifestMismatch_ReturnsStructuredFailure`（4 case。版の case を `rootSchemaVersion` の manifest 2・要求 3 と manifest 3・要求 3 に置き換えた）、`ContentInstallerTests` の digest の case、`OneStarMaker.Tests.BuildContent.Distribution.ContentRevisionIndexTests.FailureOrder_IsSizeThenDigestThenFormatThenVersion`、`SampleGame.Tests.Editor.Build.PlayerCompatibilityTests.Record_RoundTrips_AndRejectsATamperedFileList`、offline の `Compat_OlderRootSchema_IsRejected`・`Compat_MalformedSchema_IsRejected` |
+| AC9 | `SampleGame.Tests.Editor.Build.PlayerInputFilesTests.NormalizesCrLfWhenFileHasNoNul` |
+| AC10 | `SampleGame.Tests.Editor.Build.PlayerInputFilesTests.HashesFileWithNulAsBytes` |
+| AC11 | T3（`tools/s43b3-eol-fingerprint.ps1`。§5.3） |
+
+### B 適応（契約と責務配置を変えない実装の詳細。Phase A は再開しない）
+
+1. offline test の追従は AC3 の列挙に加えて 3 か所: `Compat_RejectionReason_CarriesMismatchCode`（C21）の engine-2 の行は、表の全ての行を `RuleRejected` と読むので、`Compatible` に変えずに行を消した。`Compat_AllIncompatible_IsNoCompatibleCandidate`（C22）の D の候補は、engine-2 が採られるようになるので schema 3 に替えた（全て採らない形を保つ）。`OverlayTests.cs:137`（判定の順の行）は engine-2 + schema 1 が `SchemaVersionMismatch` になるので期待を直し、事実の欠け + schema 1 が `EngineVersionMissing` になる行を足した（engine の判定が schema より先である事を保つ）。
+2. Unity の test の追従: `RegisteredDirectoryProviderTests` の基準の engine の assert と `"engine"` の TestCase を消した（基準に版が無い）。`OverlayDirectoryProviderTests` の別の版の事実の期待を `Compatible` にした。
+3. `ContentCacheSweepTests.ForeignReceipt_KeepsTheEntryUntilClear` は、別の `unityVersion` の manifest の entry（`ruv`）が `Foreign`・`ArrivalFailure` である事を期待していた。§1 の現況「版の照合を外すと再び検証を通る。これは意図した結果」のとおり、pin の取得を `AlreadyInstalled`、検証を `Valid` と期待する形に直した（他の 2 つの entry は `Foreign` のまま）。fixture の `MakeForeignManifest` の doc も直した。§2.5 が「別の test では確かめない」とした事を、既存の test の追従で読むようになった。
+4. test の fixture: `UnitRegistrationFixture.CreateAsync` に索引の版の引数（既定は今の値）、`UnitOriginFixture.Publish` に単位の manifest の版の引数（既定は今の値）、`ContentDirectorySessionTests` の `FakeNativeDirectory` に `FailRegister`・`OnRegister`、`CreateRoot` に target の引数を足した。既存の test の挙動は変えない。
+5. AC6・AC7 の単一の revision は、cache の形（receipt・transport.json・content）を test の中で書いて `InstalledRevisionVerifier.Verify` で作る。target は cache が知る `StandaloneWindows64-Player`（知らない target の receipt は `Foreign` で拒まれる）。
+6. T3 の driver の `compare` は、違いが無い時も `differences` を空の配列で書く（`null` にしない）。動作確認の run の後に直した（下の動作確認の記録）。
+
+### 後続へ送る事（現在の問いを阻害しない）
+
+- `ContentCacheDamage.cs:86` の注記は `CompatibilityMismatch` の原因に「Unity の版」を挙げているが、Unity の版はもう原因にならない。§4 が `ContentCacheDamage` を差分に入れないと決めているので直していない。Phase D で直すか、後続へ送る。
+- `.agents/skills/osm-unity-editor/references/editor-eval-facts.md`「新しい worktree の Content の候補」の「installed の候補は manifest の `unityVersion` を照合する」は、このスライスで事実でなくなる。Phase D の harvest で直す。
+
+### テスト（T0・T1）
+
+- `contract-audit`: errors 0・warnings 0。offline の `ContentResolutionOfflineTests`: 72 passed、0 failed。`tools/Harness/tests/ScenarioDriver.Tests.ps1`: 22 executed、0 failed（driver の直しの後にも流した）。
+- 起点 filter（§5.1 の仮の filter に、変えた型を使う test の class を足した。`OneStarMaker\.Tests\.(BuildContent\.Distribution|ContentResolution|Editor\.Build)\.|SampleGame\.Tests\.Editor\.Build\.(PlayerCompatibilityTests|PlayerInputFilesTests|PlayerBaseInstallTests|PlayerOverlayLaunchTests|BuildContentDirectoryIntegrationTests|EditorSnapshotCandidateIntegrationTests|OverlayFromLocalEditsIntegrationTests|OverlayRegistrationIntegrationTests|PublishedOriginAcquireIntegrationTests|PurposeBuildIndexIntegrationTests|RegisteredDirectoryRouteIntegrationTests|ContentInstallTestOperationTests|ContentUnitAcquireStepTests|PlayEntryUnitCandidatesTests|PlayEntryUnitTransactionTests)\.`、`-WithGraphics` なし、`watch-unity-run.ps1` 越し）: compile error 0。total 1771・passed 1754・failed 17。XML の完成の後に既知の終了 stall で見張りが止めた（`forcedStop`。T1 なので成功証拠にしない）。failed の内訳: (a) `OneStarMaker.Tests.Editor.Build.PlayerKindEndToEndTests` の 13 件は `[Explicit]` の E2E で、namespace が filter に当たって走った（`S41_RUN_ID` が無いと止まる。filter の誤りで、この変更の失敗ではない。判定 C の filter では外す）。(b) AC6・AC7 の 3 件は test の fixture の誤り（B 適応 5 の target、単位の case の祖先）。(c) `ContentCacheSweepTests` の 1 件（B 適応 3）。
+- 直した後の 2 回目（`OneStarMaker\.Tests\.(BuildContent\.Distribution\.ContentCacheSweepTests|Editor\.Build\.ContentDirectorySessionTests)\.`）: total 77・passed 77・failed 0、step `passed`・exit 0、自然終了（強制の停止なし）。
+- 判定必須テストのうち、1 回目で Passed だった物: AC1・AC4・AC5・AC8 の Unity の test、AC9・AC10。AC6・AC7 は 2 回目で Passed。
+
+### 未実行
+
+- 全 EditMode 回帰（全回帰ゲートで流す）、誤った実装の patch の run（判定 C）、T3 の判定の run（判定 C）。
+- 1 回目の filter のうち、2 回目で流し直していない class は、2 回目の後に code を変えていない（変えたのは T3 の driver だけ）。
+
+### 動作確認
+
+- 対象 head: `e1f54816`（実装の commit を整理する前の head。implementation head `de057598` との tree の差は、上の B 適応 6 の driver の `compare` の書き方だけ）。
+- 実行担当・環境: B の session（AI）、この PC。`pwsh -NoProfile -File tools/s43b3-eol-fingerprint.ps1 -RunId oc1 -Head e1f54816`。X・Y は基盤が新しく作った（`<主の worktree の親>\osm-v\s43b3-X`・`s43b3-Y`）。原記録は driver のある checkout の `TestResults/scenario/s43b3/oc1/`（Git 外）。
+- 生の観測: driver の exit 0。`eol-x`・`eol-y`・`compare` の `case-end` は全て `base` が `ok`。batch は 2 回とも `exited`・終了コード 0・`forced` 偽（process の handle の signal あり）。`eol-y` の外部 command は終了コード 0。X・Y の `before`・`restore-before`・`after` の `git status --porcelain` は全て空で、`restore` の `gitStatusSame` は真（隔離なし）。`compare`: 3 file（`Packages/manifest.json`・`Packages/packages-lock.json`・`ProjectSettings/ProjectVersion.txt`）とも生の SHA-256 が X と Y で違い、正規化した SHA-256 は X と Y で同じ。指紋の digest は X・Y とも `275c499f…`（同じ）。違いの一覧は空（記録は `null` と書いた。上の B 適応 6 で空の配列に直した）。X の記録の 40 file のうち、生の hash と正規化した hash が違うのは 3 file。
+- 検証経路の期待と違う観測と、B への差し戻し: なし。§5.3 の未知の 2 点（書き直した Y の checkout を基盤が通すか、batch の import が指紋に入る file を書き換えるか）は、通した・書き換えなかった（status が空）。
+- `未実施` の条件と理由・担当: なし。
 
 ## 7. Phase C
 
