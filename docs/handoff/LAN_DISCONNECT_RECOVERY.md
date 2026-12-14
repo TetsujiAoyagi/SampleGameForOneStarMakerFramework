@@ -5,7 +5,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（動作確認を終えた。次は発見 C）
+- status: `C`（発見 C を終えた。阻害の指摘なし。次は判定 C）
 - branch: `claude/s4-3b-4-lan-reconnect`
 - implementation base commit: `647b7f9b`（develop。A1 を始めた時点。PR #286 のマージ）
 - implementation head commit: `87d22626`（外部実装レビューの driver の指摘を反映した head。以後の記録 commit は docs だけ）
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 不要（実装は commit で固定する。T1 の原記録は §6 の要約だけで、引き渡さない）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票（2026-12-15、動作確認の出口）: 次は発見 C。対象は implementation head `87d22626`（base `647b7f9b`）で、§2〜§5 の凍結条件・責務マップ・誤った実装の patch の言明と差分を照合し、阻害の指摘を B へ戻すか、無ければ判定 C へ渡す。独立レビューは `省略（risk: normal）`。外部実装レビュー（PR #290、読んだ head `4d90abae`）の所見は §6 に採否を書いた（未解決の阻害なし）。読む範囲は既定（§0〜§6）。動作確認の観測は §6「動作確認」にあり、B の session が取ったので判定 C の入力にしない。必要な権限: 読む・`contract-audit` の実行・限定の Unity run（差し戻しの確認に要る時だけ）。**owner は答えられない（夜間）。確認を求めず停止規則で止まる。他の担当（判定 C・C'）を起こさない。push と PR の状態ブロックは進行役が行う**（記録 commit までを担当が行い、push しない）。停止規則: 阻害の指摘があれば §7 に指摘と違反根拠を書いて B へ戻す票にし、無ければ判定 C の票にする（判定 C は実行担当と判断担当を別 session にする）。引き渡さないもの: なし。
+- 引継ぎ票（2026-12-15、発見 C の出口）: 次は判定 C。対象は implementation head `87d22626`（base `647b7f9b`）。発見 C は阻害の指摘なしで終えた（§7「発見 C」）。独立レビューと証拠の監査は `省略（risk: normal）`。外部実装レビューは所見が届き、未解決の阻害なし（§6）。判定 C は実行担当と判断担当を別 session にする（どちらも実装の session ではない）。判断担当は凍結版（revision 3）から誤った実装の patch P1〜P11 の本体と §5.3 の照合 script を書き、原記録の前に F1〜F10 の合成を一度通す。実行担当は凍結したコマンドだけを実行する: §5.1 の判定必須テストの限定 run（patch なし）、patch ごとの限定 run、`tools/s43b4-lan-outage.ps1` による T3 の R1〜R3（B 以外の実行担当の取得。§6 の動作確認の観測は判定の入力にしない）。P7 の差分の検査は判断担当が記録する。読む範囲は既定（§0〜§8）。必要な権限: Unity のバッチテストと T3 の driver の sandbox 外の実行、窓のある Editor の起動、限定 run のための patch の一時適用（作業ツリーは run の後に戻す）。全回帰ゲートは判定 C の GO の後、最終の head で別に流す（判定 C の入力にしない）。**owner は答えられない（夜間）。確認を求めず停止規則で止まる。他の担当（C'）を起こさない。push と PR の状態ブロックは進行役が行う**（記録 commit までを担当が行い、push しない）。停止規則: §2.7 の GO / NO-GO。NO-GO なら §7 に失敗した条件と一次証拠を書いて B へ戻す票にする。前提が崩れた T3 の case は不成立として取り直す（§5.3）。引き渡さないもの: なし（C' は省略）。
 
 ## 1. 目的と対象外
 
@@ -326,6 +326,45 @@ public の状態の値と型は変えない。asmdef の参照は足さない。
 - 全 EditMode 回帰（全回帰ゲート）。
 
 ## 7. Phase C
+
+### 発見 C（2026-12-15）
+
+- 種別: 発見。対象は implementation base `647b7f9b` から head `87d22626` までの差分（commit で固定。HEAD `e91daa6d` からの差分は HANDOFF だけである事を照合した）。PR #290 の timeline に、記録 commit の後の新着は無い。
+- 使用した evidence bundle の取得案内・状態: 未生成（発見 C は commit の差分と T0・T1 の結果で行った。bundle は判定 C の担当が判定の入力から作る）。
+- 構造適合: §3 の責務マップと一致する。分類の許可の列は `ContentAcquisitionRules.ClassifyExhausted` の 1 か所。印は調停の取得元が尽きた 2 つの枝でだけ `ContentAcquisitionResult.Exhausted`（internal）に置かれ、状態・理由・attempts は変えていない。書式は Records、log の口と進みの観測は供給にある。足した型と member は全て internal で、asmdef の参照、依存方向、SampleGame は変えていない。行数のトリガー: `ContentUnitSupply.cs` 685 → 781、`ContentUnitSupplyRecords.cs` 153 → 284（+86%）。どちらも §6 の B 適応 8 の説明（進みの観測の入れ子の型と書式の注記。状態は全て `_sync` の中にある）で足り、分割を求めない。偽 null の対象（`UnityEngine.Object`）は差分に無い。
+- 凍結条件との照合（code の読み）:
+  - I1: 単位の取得は pin つきなので段 1 を通らず、段 3 が全ての取得元を照会して取得元ごとの最後の種類を置く。照会の `Unavailable` → `Unreachable`、404 → `Absent`、`Threw`・`MismatchedEntry`・`MissingDigest`・pin の要る取得元 → `Unanswered`（確定）、pre-read・install の取得元の側の失敗 → `Unreachable`、bytes の食い違い → `Integrity`。判定の順は整合性 → 確定 → 届かない → 全て 404 → 他で、許可の列のとおり。組の取得は最初の失敗した単位で止まるので、報告が読む「最後の成功でない単位」は失敗した単位である。
+  - S1・S2: 機械の行は今の書式と水準のまま。その後に人が読む行を、要求の組は `LogError`、先読みは `LogWarning` で書く。行の頭は組の番号と単位、分類、次の操作の順。例外の文は今の頭の後ろに ` | ` と同じ報告を足す。次の操作の文は S1 の文（DR-1 の版）と一致する。
+  - S3・I2: 始まりの行は worker が要求の組を選んだ直後に組ごとに 1 行。待ちの行は、走っている先読みの仕事がある時に列へ入れる所で、要求ごとに 1 行。進みの行は、直前の報告より増え、かつ前の行（初めは取得の段に入った時）から 5000 ms 以上の時だけ書く。変えた Runtime の file に新しい `CancelAfter`・`System.Threading.Timer`・`Task.Delay`・`UniTask.Delay` は無い（差分の検査。§5.1 の P7 の検査と同じ式）。
+  - I3: 始まり・待ち・進みの行は `PostLine` で main thread へ渡し、継続は走る時に `_stopped` を確かめ直す。進みの観測は停止の後と、終わった組では何もしない。終わりの行は今の `WriteLog` の規則のまま。
+  - I4: 停止の経路（lease の持ち主、`Finish` の順、`HandedToMain` の放棄）は変えていない。
+- 誤った実装の patch の言明の読み（push した head の code。Unity は使っていない）:
+
+  | patch | 赤になる経路（限定 filter・誤りへの到達・assert） | 読み |
+  |---|---|---|
+  | P1 | `ExhaustedClassification_FollowsThePermitList` の `Absent,Absent` の行、`ClassificationRows_MatchTheTable` の `NotFound,NotFound` の行（行の頭の `not-found` と次の操作） | 赤になる |
+  | P2 | 規則の表の `Integrity,Unreachable`・`Unreachable,Integrity,Absent`、供給の `WrongManifest,Unavailable`（`integrity`） | 赤になる |
+  | P3 | `RequestFailure_WritesHumanErrorLineFirst` が行の全文と例外の文の末尾を等しさで見る。`ClassificationRows_MatchTheTable` が取得元ごとに 1 件・現れた順を見る | 赤になる |
+  | P4 | `ClassificationRows_MatchTheTable` が分類ごとに次の操作の文を行の頭で見る | 赤になる |
+  | P5 | `ProgressLine_OnlyOnIncreaseAfterFiveSeconds` が 6 秒後の 0 byte の報告、4.9 秒の増えた報告、切り替えの 0 の報告、同じ値の報告で行が出ない事を見る | 赤になる |
+  | P6 | `AfterStop_WritesNoLines` が始まりと進みの行の継続を停止の後に走らせ、行が無い事を見る | 赤になる |
+  | P7 | EditMode では見つけない（§5.1 の定め）。差分の検査は上のとおり該当なし。R2 の実の転送は判定 C の T3 に残す | 確かめられない（判定 C の検査と R2 へ） |
+  | P8 | `QueuedBehindPrefetch_WritesWaitLinePerRequest` が先読みの止まりを解く前に待ちの行 2 行を見る | 赤になる |
+  | P9 | `RequestFailure_WritesHumanErrorLineFirst` の `LogAssert.Expect(Error, …)` と人の行の `Single` | 赤になる |
+  | P10 | 同じ test の `LogAssert.Expect(LogType.Error, …)` と水準の assert | 赤になる |
+  | P11 | `NextSession_SkipsInstalledUnits` が次の session の `AlreadyInstalled=1`、`DeliveredBytes`、group の取得元を開かない事を見る | 赤になる |
+
+  名指しの test は全て §5.1 の完全名で在り、起点 filter の namespace（`OneStarMaker.Tests.Editor.Build.Units`・`OneStarMaker.Tests.BuildContent.Distribution`）に入る。期待の文は test の中に HANDOFF の文から書かれ、製品の書式の method を使っていない。
+- 既存の test の変更: 要求の組の失敗を注入する test には `LogAssert.Expect` と main thread の flush を足しただけ。渡し口を数える test は、最初の渡し（始まりの行）を context へ通す包みと止まった時計に替えた。どちらも既存の assert を消していない・緩めていない。
+- 現在の問いを阻害する findings: なし。
+- 後続スライスへ移送する findings: なし。記録だけ残す: 段 1（pin なしの head の照会）で取得元が尽きた枝にも印を置くが、その枝の印の test は無い。単位の取得は常に pin つきで段 1 を通らないので、このスライスの AC と供給の行には届かない。
+- 実行したテストコマンド: `pwsh tools/contract-audit.ps1`（errors 0・warnings 0、検査 1〜9）。Unity の run は無い（読みで足り、差し戻しの確認が要らなかった）。
+- テスト結果: §6 の T1（Units 257/257 Passed、Distribution は 2 回目の run で失敗なし）を読んだ。発見 C は取り直していない。
+- 判定必須のうち未実行: §5.1 の限定 run、P1〜P11 の patch の run、P7 の差分の検査（判定 C の記録として）、T3 の R1〜R3（B 以外の実行担当の取得）。
+- 検証の後に head が変わった場合の再利用: なし（検証の前）。
+- 重い検証を発見段階で限定実行した場合の理由と範囲: なし。
+- 未確認事項: なし。
+- 担当・モデル: AI（Claude Code、Anthropic）。実装の session とは別の新しい session。発見 C の担当は計画・実装と同じ系列のモデルなので、共通の盲点がありうる。独立レビューは `省略（risk: normal）`。
 
 ## 8. Phase C'
 
