@@ -5,7 +5,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C と独立レビューの 1 巡目の阻害の指摘（同じ偽 null の 2 行）を B が直した。発見 C の 2 巡目は阻害の指摘なしで閉じた。次は独立レビューの 2 巡目、両方の収束の後に判定 C。A3 凍結版は revision 3（DR-6 で test と patch を代表例に絞った版））
+- status: `C`（発見 C と独立レビューの 1 巡目の阻害の指摘（同じ偽 null の 2 行）を B が直した。2 巡目は発見 C・独立レビューとも阻害の指摘なしで閉じた。次は判定 C。A3 凍結版は revision 3（DR-6 で test と patch を代表例に絞った版））
 - branch: `claude/s4-3b-3-compat-policy`
 - implementation base commit: `51489807`（develop。A1 を始めた時点。PR #288 のマージ）
 - implementation head commit: `1f607335`
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 独立レビュー用（固定差分 `1de8d7d7..62430368`、T0・T1）はローカル固定済み（未昇格）。取得案内は独立レビューの起動指示にある（task `s4-3b-3-compat-policy`）。証拠の監査用は未生成
-- 引継ぎ票（2026-12-15、発見 C の 2 巡目の出口。阻害の指摘なし）: 次の担当は独立レビュー（`risk: high`）の 2 巡目（まだなら。修正差分 `62430368..1f607335` を読む。HANDOFF を読まず、blind の入力だけを読む。入力は修正差分と §8 の C' 用決定記録と T1 の結果の bundle で、取得案内は起動指示にある）。独立レビューに未解決の阻害の指摘が無くなったら判定 C（§2.4 の限定 run、§5.2 の patch の run 9 件、offline の `ContentResolutionOfflineTests`、T3 を implementation head で 1 回）。読む範囲は既定（判定 C は §0〜§8）。必要な権限: 独立レビューはなし。判定 C は Unity の sandbox 外の実行と、T3 の検証用の checkout（`osm-v/s43b3-X`・`s43b3-Y`）を作る権限。停止規則: 阻害の指摘は B へ戻す。引き渡さないもの: 独立レビューに発見 C の所見（§7 と PR の発見 C のコメント）を渡さない。
+- 引継ぎ票（2026-12-15、レビューの工程の出口。発見 C・独立レビューの 2 巡目とも阻害の指摘なし）: 次の担当は判定 C。implementation head で、§2.4 の限定 run（§6 の完全名）、§5.2 の patch の run 9 件、offline の `ContentResolutionOfflineTests`、T3（§5.3）を 1 回取り、軸ごと（版の方針: AC1・AC3〜AC8、改行: AC9〜AC11）に GO / NO-GO を出す。全 EditMode 回帰は流さない（全回帰ゲートは証拠の監査の後）。判断担当が Unity を実行できなければ、新しい実行担当の session が凍結したコマンドだけを流す。読む範囲は既定（§0〜§8）。必要な権限: Unity の sandbox 外の実行、T3 の検証用の checkout（`osm-v/s43b3-X`・`s43b3-Y`）を作る権限。停止規則: 阻害の欠陥は B へ戻す。判定 C の後は証拠の監査（`risk: high`）。引き渡さないもの: 証拠の監査に発見 C・判定 C の所見を渡さない（C' の盲検性の規則のまま）。
 
 ## 1. 目的と対象外（A0）
 
@@ -458,6 +458,14 @@ S4-3b-4 は develop に merge 済みで、develop は `1de8d7d7` で merge し�
 - 見られなかった範囲: Harness の scenario 基盤の内部、`ContentDirectoryLayers` の巻き戻しの全体、`docs-audit`、18 章と 35 章。
 - 独立性: Claude Opus 5.5 の新しい session（Phase B と同じ系列の可能性があり、共通の盲点がありうる。`独立性制約あり`）。新しい session・固定入力・所見の隔離は満たした。報告の原本は repo の外（独立レビューの担当の置き場）。
 - 証拠の監査: 未実施
+
+### 独立レビュー（2 巡目、2026-12-15）
+
+- 入力: 修正差分 `62430368..1f607335`、§8 の C' 用決定記録（版 1）、修正の後の T1 の bundle（`1f607335` の detached worktree で取得し、package hash の照合は通った）。PR・HANDOFF・他の担当の所見は読んでいない。
+- 現在の問いを阻害する指摘: なし。B-1 は解消（`OverlayUnityVersion` が `Root` を `!= null` で判定し、`?.` は `UnityEngine.Object` でない `OverlayBase` にだけ。例外の経路は無く、I-3 を破る順序は組めなかった）。
+- C' 用決定記録（版 1）への異議: なし（後続の入力 1・3 は解消を確かめた。2・4 の送りは凍結条件の意味・合否を変えない。5 は HANDOFF が入力に無いので確かめていない）。
+- 見られなかった範囲: 修正の後の T1 を取った head（step.json に head が無い）、HANDOFF §6 の追記、1 巡目で見られなかった範囲（修正差分は届かない）。
+- 独立性: Claude Opus 5.5 の 1 巡目と同じ session の続き（Phase B と同じ系列の可能性。`独立性制約あり`）。報告の原本は repo の外（独立レビューの担当の置き場）。
 
 #### C' 用決定記録（版 1、独立レビューの 1 巡目の指摘への決定）
 
