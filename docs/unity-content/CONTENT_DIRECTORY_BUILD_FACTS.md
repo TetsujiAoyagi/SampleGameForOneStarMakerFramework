@@ -269,7 +269,7 @@ SampleGame の遊べる Player に、Editor の menu `Tools/OSM/Content/Play Pla
 
 答えは Player の答え（上の「別の `Library` の上書きと script の field の差（Player、6000.6.9f1）」）と同じく、別の `Library` の base に重ねても上書きの root は手元の版で、他の root は base の版で載った。
 
-測っていないもの（結果を変えうる）: 別の PC で build した base、script の code・field の編集、作り直せない root のある計画、`spring-full` 以外の content、Reload Domain を有効にした Play。
+測っていないもの（結果を変えうる）: script の code・field の編集、作り直せない root のある計画、`spring-full` 以外の content、Reload Domain を有効にした Play。別の PC で build した base は下の「別の PC から LAN で取る（Editor、6000.6.9f1）」で同じ形の答えだった。
 
 ## load の後の登録（Editor、6000.6.9f1）
 
@@ -536,6 +536,23 @@ content の disk cache の transaction（`control/transaction.lock` を共有な
 - **同じ checkout の 2 つ目の process:** A が動いている間に同じ checkout で 2 つ目の Unity の batch を起こすと、project の path を受けた直後（約 0.5 秒）に終了コード 1 で終わった（record は書かれない）。B と後の短い process は、同じ commit の `unity/` の写し（`Library` を含み、`Temp`・`Logs` を除く）から起こした。
 
 測っていないもの（結果を変えうる）: 狭めた後の区間の長さ、cold、実の Play の押下の区間（Play 1 回の transaction の数は code を読んで数えただけ）、HTTP の取得元、実 project の規模と大きい cache（片付けと走査は cache の file の数に比例する。前の節の `Evict(long.MaxValue)`）、同じ checkout の 2 つの process、別名で開いた別の process、窓のある Editor・Player の間、別の PC。
+
+## 別の PC から LAN で取る（Editor、6000.6.9f1）
+
+2 台の PC（配る PC X は有線、取得する PC Y は Wifi、同じ LAN）で、X が同じ commit から `spring-full` を目的 build（版 1 の head）と単位に分けた revision（版 2 の head）の 2 つに batch で publish し（publish の root を分けた）、X の server が配り、Y の検証用の checkout の窓のある Editor が `lanBaseUrl` だけを取得元にして取得と Play をした（2026-12-13〜14、S4-3b-2、PR #286、driver `tools/s43b2-lan-cross-machine.ps1`。動作確認の run と判定の run、Unity 6000.6.9f1、各 case 1 回）。server は `python -m http.server` と、test の道具の模擬の server（`tools/s43b-lan-server.ps1`。遅い転送・止まり・切断・1 回だけの失敗を注入する）の 2 つ。単位の revision は 4 単位、file 279 個、9,664,808 bytes。契約の答えは [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「取得元と取得」の「実の 2 台の LAN での確認」、Play の入口の答えは [35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「宣言からの Play 経路」の S4-3b-2 の実測。
+
+- **目的 build の Play の入口の所要（空の cache、LAN cold と local cold）:** Play の入口の `entryMs` は python の server から 6923 ms、模擬の server から 6519 ms、同じ revision を Y の手元の directory に写した取得元から 6892 ms だった。模擬の server の記録では、X が受けた GET 256 件（7.8 MB）は最初から最後まで 5206 ms で、`entryMs` の内である。照会の後の hash・install・登録・初回 Scene の段ごとは分けていない（製品に計時の口が無い）。
+- **単位の供給の所要（`[ContentUnits] supply` の行）:** 先読みは 1 単位ずつ直列で、python の server では `InGameScene` が acquire 813・verify 13・total 826 ms、`Season_Spring` が acquire 5679・verify 122・total 5801 ms、模擬の server では acquire 855 と 4089、verify 14 と 97、total 869 と 4186 ms。bytes / `acquireMs` は約 0.95〜1.5 MB / 秒。季節に入る時の install 済みの単位への要求の組（`deliveredBytes=0`・`alreadyInstalled=1`）は total 129〜299 ms（queue 0〜2、acquire 101〜199、verify 14〜92、section 5〜9）。acquire の中の照会・転送・install の内訳は分けていない。
+- **遅い転送の下で先読みの途中に要求した時:** 模擬の server の送りを接続ごとに 32768 bytes / 秒にすると、先読みの acquire は 40788 ms と 173149 ms で、季節に入る要求は走っている同じ単位の先読みの終わりまで列で待った（`queueMs` 14666 と 173132、その後の `acquireMs` 78 と 168。どちらも `deliveredBytes=0`・`alreadyInstalled=1`）。
+- **先読みが失敗した単位の要求:** 先読みが最初に取る単位（`InGameScene`）の最大の content の file を模擬の server が 1 回だけ 503 で返すと、先読みはその単位で `Failed`（`NotFound`、acquire 24114 ms）になり以後の先読みは始まらず、「スタート」の要求の組が `InGameScene`（`deliveredBytes=1245188`）と `Season_Spring`（5393110）を LAN から取り、季節の Scene が stable になった。`deliveredBytes` は X の記録の 200 の応答の bytes の和と同じだった。
+- **止まる server（同じ Editor・同じ managed domain で続けて）:** 応答の head の前で止めると開始から 31289 ms で `NotFound`（`headers timed out after 30s`）、body の途中で止めると進捗の最後の増加から 35116 ms で `NotFound`（`body idle timed out after 30s (65536 of 93904 bytes)`）、body の途中で止めて窓の Cancel を押すと開始から 9517 ms で `Canceled`。head の前の止まりを 10 回続けると各回 30134〜34089 ms。どの回も、止まっている間の Y の Unity の process の X への接続は 1 で、結果の時点から 15 秒後まで 0（持ち主の無い `TimeWait` が 1〜2 件）、X の記録は各回の client の側の切断を記録した。捨てた send・read の開始と終わりの数は結果の時点で等しく（最後は 13 / 13）、10 回の間に Unity の process の handle は 1763 → 1780（回ごとに -5〜+4）、thread は 138 → 137 だった。
+- **改ざんと切断:** content の file の 1 byte の反転（目的 build）は `IntegrityFailure`、起動の組の単位の反転は Play が `Reject`（`UnitFailed`）、先読みの単位の反転はその単位の先読みと要求がどちらも `IntegrityFailure` で入らなかった。content の file の `Content-Length` に満たない切断は `NotFound`（`HTTP response body ended after 65536 of 576604 bytes`）。どれも `installed/` に入らず `staging/` は空だった。
+- **別の PC の base に重ねる上書き:** 経路 Built + local edits の上書き（root 1）の段は prepare 1.869 秒、plan 1.947 秒、build 74.202 秒だった。
+- **取得する PC の Unity が足す package:** Y の主の checkout では Unity が `com.unity.microsoft.gdk` の 2 つの package を manifest に足し `Assets/Resources/GDKEditionAutoGen/` を作った。検証用の worktree では足さず、`Packages/manifest.json` と `packages-lock.json` は X と同じで、全 case の前後の `git status --porcelain` は空だった。Editor log には `com.unity.purchasing` の importer の `The Microsoft GDK package is not installed. The selected store is FakeStore.` の行が出た。
+- **製品の外の転送（参考、使い捨ての `curl.exe` 8.22）:** 同じ 279 file を Y から X へ直列・同時 2・4・8 本で取ると、どれも 5.5〜7.5 秒（約 1.3〜1.7 MB / 秒で頭打ち）で、同時の本数でほとんど変わらなかった。同じ測定を X の上で X 自身へ向けると 0.18〜0.69 秒。curl は接続を使い回すので、Unity の Mono の `HttpClient` の同時の振る舞いは示さない。模擬の server の送りの上限は接続ごとなので、同時の本数を増やすと合計の帯域も増える（この LAN と逆）。
+- **閉じた port への接続（.NET、X の上）:** 閉じた port への GET の接続の拒否は 1 回あたり約 2.0 秒だった（Windows の再試行）。Unity の Mono では測っていない。
+
+測っていないもの（結果を変えうる）: 目的 build の hash・install・登録・初回 Scene の段ごと、単位の acquire の中の照会・転送・install の内訳、単位の local cold、繰り返し（先読みの所要は 2 回だけ）、cache の warm と cold の比較、有線どうし・2 台を超える構成、Wifi の切断と復帰（[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「まだ保証しないこと」の観測）、Player、単位の base に重ねる上書き。
 
 ## 確かめていないこと
 

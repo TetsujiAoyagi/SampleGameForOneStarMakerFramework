@@ -3,7 +3,8 @@
     S4-3b-2（別の PC からの LAN の取得）の 2 台の検証の case の列を実行する。
 .DESCRIPTION
     動作確認と判定 C の実行担当が呼ぶ driver。実機の検証の基盤（tools/Harness/Scenario.psm1）の上で、2 台の PC がそれぞれ 1 回ずつ呼ぶ。
-    HANDOFF は docs/handoff/LAN_CROSS_MACHINE_ORIGIN.md（§5.3 の検証経路）。2 台の間の調整は HTTP の口だけで行い（D-3）、
+    HANDOFF は harvest の後に削除した（git の commit 6d0b97ca096c9caaf4337e7a1a047c29591f2cdb の docs/handoff/LAN_CROSS_MACHINE_ORIGIN.md の
+    §5.3 の検証経路）。2 台の間の調整は HTTP の口だけで行い（D-3）、
     driver は別の PC の process を起こさない。
 
     -Side Serve（配る PC、X）: scenario `s43b2x`、checkout X。

@@ -197,6 +197,19 @@ lease は checkout の path（小文字にした絶対 path）の SHA-256 の先
 - `release`（隔離の解除）: 手順は次のとおり。(1) 使用中の記録（`<worktree の git dir>/osm-scenario/in-use.json`）にある process と、command line がその checkout の project を指す process が残っていないことを CIM（`Win32_Process`）で確かめる。残っていれば、次を全て確かめた時だけ止めてよい: command line がその checkout の project を指す、作成の時刻が record の開始時刻より後、PID が record の Editor・batch の PID か、親の PID が record の子の `pwsh`（`run-tests.ps1` の起動）か、record の子の `pwsh` が既に残っていない。確かめられなければ止めずに owner へ返す。止めた時は時刻・PID・確かめた値を書いた note を証拠に添える。(2) checkout を手で HEAD へ戻す（tracked の file と未追跡の file。`git clean` に `-x` を付けない）。(3) `release` を呼ぶ。基盤は lock が保持されておらず、clean で、その project を指す process が 1 つも無い時だけ記録を消す。解除の後の `-Only` の続きは新しい試行として走る。
 - `unreserve`（予約の解除）: 印・同じ repo・clean・lock なし等の事前確認（解除する予約そのものは除く）を通った時だけ、run の root の書く前の記録のとおりに管理する file を戻せた時だけ予約を消す（元から無かった file は消し、あった file は保存した bytes に戻す）。今の bytes が基盤の書いた物と違う時と、書く前の記録が無い時は何も変えない。隔離が残っていれば先に `release` を通す。
 
+### 2 台の PC の検証
+
+基盤は 1 台の PC の中の checkout と process だけを扱い、別の PC の process を起こす操作（SSH・WinRM）を持たない。2 台の検証は、各 PC が自分の driver を 1 回ずつ呼び、PC の間の調整を HTTP の口だけで行う。実例は [`tools/s43b2-lan-cross-machine.ps1`](../s43b2-lan-cross-machine.ps1)（S4-3b-2。配る PC は `-Side Serve`、取得する PC は `-Side Fetch`）で、2 台（有線と Wifi、同じ LAN）で通した。
+
+- **Unity の解決先:** `New-Scenario` の省略できる `-UnityRoot`・`-UnityExe` は、その scenario の呼び出しの Unity の解決先だけを変える（既定は今のまま。`run-tests.ps1` の `-UnityRoot` と同じ形）。Unity が既定の置き場に無い PC で使う。
+- **調整の口:** 配る側の補助の process（模擬の server [`tools/s43b-lan-server.ps1`](../s43b-lan-server.ps1)）が `-RunId` を受けると `/.scenario/<RunId>/` の口を開く: `ready`（配る側の driver が置いた file を返す）、`stop`（server を終わらせる）、`evidence/<名前>`（取得する側の証拠の package の PUT。上限の大きさ、名前の重複の拒否、受けた bytes の SHA-256 と申告の照合の記録）。RunId が違えば 404。LAN の address と固定の port の bind は `-BindAddress`・`-Port` の明示の時だけで、既定は loopback と空いた port。URL の最初の段（`-SitesFile` の接頭辞）ごとに配る root と fault の規則を持ち、規則 `times` はその規則を最初の n 回だけ当てる。
+- **RunId:** 2 台で同じ値を使う。基盤は同じ RunId の続きに同じ commit を求めるので、新しい head では新しい RunId にする。
+- **配る側の起動:** 一部の case だけを取り直す時も、配る側は `-Only PublishWhole,PublishUnits,Serve` で起こす（`Serve` は whole と units の両方の root から server の計画を作る）。`Serve` は stop の口か上限（`-ServeHours`）まで待つ。取得する側の `-Only` の呼び出しは stop の口を叩かない（`-Stop` は `-Only` の無い時だけ）ので、証拠の送信（`Send`）の後に実行の担当が `/.scenario/<RunId>/stop` を叩く。server の process を stop の口を通さずに止めると、server の記録が残らず、checkout の使用中の記録と予約が残る（上の `release`・`unreserve` で解く）。
+- **配る側の片付け:** 配る側の `Cleanup` は別の呼び出し（`-Only Cleanup`）で、呼ばないと checkout の予約が残り、次の run が止まる。
+- **複数の case の渡し方:** `pwsh -File <driver> -Only A,B` は `A,B` を 1 つの文字列として渡し、driver が列に無い名前で拒む。開いた pwsh の中から driver を直接呼ぶか、`pwsh -Command "& <driver> ... -Only A,B"` で渡す。
+- **時計:** 2 台の時計はずれる（S4-3b-2 では約 5 秒）。時間の判定は 1 台の時計（取得する側の driver の単調な時計）だけで行い、他方の時刻は request の対応付けにだけ使う。
+- **要求の失敗のプレイし直し（S4-3b-2 の `U2`）:** 季節の待ちは Scene の stable か、記録器の `kind=Request` の `state=Failed` の行のどちらかまで読み、失敗の行を見たらそのプレイを閉じて、失敗の前後 60 秒の取得する側の `WLAN-AutoConfig`・`NetworkProfile`・`NCSI` の event log を `<プレイ名>-network-events.json` に残し、新しい cache root と次の接頭辞で同じ Editor のままプレイし直す（最大 3 回）。判定は最後のプレイで行い、それより前の失敗は event log の切断で説明できる時だけ受ける。製品に取得の自動の再試行が無いので、待っても入らない状態を待たずにプレイし直す。
+
 ### S4-2 の driver で前と変わる点
 
 - `-XRoot`・`-YRoot` を渡す時は、先に `register` で登録する。省けば基盤が用意する。

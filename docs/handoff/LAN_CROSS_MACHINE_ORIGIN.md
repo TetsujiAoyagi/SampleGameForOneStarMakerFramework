@@ -5,7 +5,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C が GO。2026-12-14、`U2` の取り直し judge-1214b で AC5d が成り立った。§7。次は evidence bundle の保存と全回帰ゲート）
+- status: `D`（判定 C の GO、全回帰ゲートの通過（`6d0b97ca`）。Phase D で harvest してマージする）
 - branch: `claude/s4-3b-2-lan-fetch`
 - implementation base commit: `6471f103`（develop。A1 を始めた時点）
 - implementation head commit: `04bed09e`（B の 3 巡目。製品は `269771de` から変えていない）
@@ -523,7 +523,11 @@ owner の指示（別の PC を使える機会が限られるので、今のう�
 - **判定 C の結論（2026-12-14、implementation head `04bed09e`、run の head `ef6a3057`）: GO。** AC0〜AC15 が成り立つ（AC5d は judge-1214b、他は上の DR-C1 の照合・限定 run・patch の run・AC14・AC15 の再利用）。M1 は owner の決定で記録済み、M2 は `対象なし`、M3・M4 は記録済み。判定 C の担当は B・動作確認・spike の session と別の session。`risk: normal` で証拠の監査は省く（D-6）。次は evidence bundle の保存と全回帰ゲート。
 ### 全回帰ゲート
 
-- 状態: 未実施
+- 状態: 通過（`6d0b97ca`）
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot <新しい directory>`（空 filter）。2026-12-14 08:23〜09:10Z（47 分）。
+- 結果: step `status=passed`・`exitCode=0`、Unity は自然終了（見張りの `forcedStop` 偽、`watchExit` 0）、compile error 0。XML は total 4134・passed 4077・failed 0・skipped 57・inconclusive 0、root result `Passed`。受容した失敗は無い。
+- 条件: 判定 C の GO（証拠の監査は `risk: normal` で省略）、外部実装レビューの最後の所見（head `2a374596`）は阻害なし。ゲートの後の差分は文書・HANDOFF と `tools/s43b2-lan-cross-machine.ps1` の header の注記（harvest で HANDOFF への参照を書き換えた）だけで、`unity/` の外にあり runner とその入力でもないので流し直さない。
+- Evidence: XML・log・`step.json`・見張りの summary を判定 C の bundle とは別に Artifact Storage に stage した（task `s4-3b-2-lan-fetch`、locality `local`）。
 
 ## 8. Phase C'
 
@@ -531,4 +535,8 @@ owner の指示（別の PC を使える機会が限られるので、今のう�
 
 ## 9. Phase D
 
-（未着手）
+- owner の指示（2026-12-14）: 「続けて 何もなければphaseDに進んでマージして後始末して」。
+- 保存・引渡し確認: 判定 C の evidence bundle（264 file）と全回帰ゲートの Evidence（7 file）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3b-2/`（main checkout の置き場）に 2 つ。実行担当が別 process の fetch と必須 file の閲覧を確かめ、取得案内だけを渡した別の担当の取得も確かめた。run を取った head はローカル tag `evidence/s4-3b-2/1`（`ef6a3057`。他の run の head はその祖先）で到達可能に保つ（push しない）。
+- Evidence の日次清掃 job: 非仮想化の pwsh で `evidence schedule status` を流し、`failed`・`scheduler-identity-mismatch` だった。この確認では直さない（owner が Artifacts README「自動清掃」の切替手順で処置する。PR #285 の Phase D と同じ状態）。
+- harvest: 13 章・35 章・実測の事実・Harness README・repo の README「試す」7・docs/README・program（§8 の行、§9.1、「S4-3b-2 から移送した入力」、U11 の (bv)〜(bz)）。18 章は 35 章への pointer だけなので変えない。driver の header の HANDOFF への参照は、削除の前の commit を指す形にした。
+- 未完了事項: owner の日次清掃 job の処置。

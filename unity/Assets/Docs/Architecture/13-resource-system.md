@@ -261,7 +261,8 @@ resolver も Scene も host も参照しない。以下は全て internal で、
 - **測った設定:** Domain Reload 無効の Editor の Play、`-nographics`、同じ `Library` で build した合成 fixture 1 つ（S4-4b-1 と同じ）、手元の directory の取得元、bootstrap の組 `{common, boot}`。
   欠けた祖先を足す Scene の要求、asset の要求が始めた取得に Scene の要求 2 つが合流すること、全単位を起動の時に登録した対照と同じ答え、取得の途中の実 Play の停止と同じ process の次の Play を確かめた
   （[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「要求の時点で単位を取得して足す（Editor、6000.6.9f1）」）。巻き戻し・止めた状態・停止の各順序は fake の native と取得元の offline の test で確かめた。
-  Domain Reload 有効の Play と Play の中の script の compile の間の取得と追加、描画、Player、HTTP の取得元、実データ（SampleGame）、同じ cache root を使う別の process は確かめていない。
+  Domain Reload 有効の Play と Play の中の script の compile の間の取得と追加、描画、Player、同じ cache root を使う別の process は確かめていない。
+  SampleGame の実データで HTTP の取得元から要求の時点に取って足すことは、実の 2 台の LAN で確かめた（下の「取得元と取得」の「実の 2 台の LAN での確認」）。
 
 **単位の base に重ねる上書き（S4-4b-4）:** 単位に分けた revision を base にした Editor の Play で、手元の上書きを 1 つ重ねる。編集の載り方（どの root が上書きの版で出るか、作り直せない root、記録した base 以外に重ねない照合）は、単位に分けない base に重ねた時と同じである。
 上の「base と上書きの登録契約」の順序・同じ id の物・logical key の解決・id による影・照合・解除の規則は、base を「索引が決める key の単位の層」に置き換えてそのまま当たる。
@@ -578,7 +579,7 @@ receipt は単位に分けない build と同じである。
 - **写しの残り:** 最後の単位の追い出しで写しの削除が失敗した時と、写しの書き込みが途中で落ちて一時 file が残った時は、その写しと一時 file が
   残って使用量に数え続け、次の片付けの (4)（上の「壊れと片付け」）が回収する。
 - **まだ保証しないこと:**`Acquired` は読み直しの時点の事実で、その後に別の操作が組の単位を消すことは止めない（登録の予約の中の再検証が部分的な組を拒む）。
-  HTTP の取得元から単位と版 2 の head を取ることは確かめていない（経路は同じ相対 path の読みで、測ったのは手元の directory の取得元）。取得の合流は要求の時点の追加の供給と SampleGame の host の取得の操作の中だけにあり、`AcquireAsync` は合流しない。
+  取得の合流は要求の時点の追加の供給と SampleGame の host の取得の操作の中だけにあり、`AcquireAsync` は合流しない。
 
 #### 取得元と取得
 
@@ -630,7 +631,21 @@ LAN の取得元は `ContentOrigins.Http(id, baseUri)` である（下の「HTTP
   含む）を全て `TransportFailure` にし、404 を区別する読みは HTTP の取得元だけが internal の口で行う。これらの規則は public な取得口の
   契約なので、調停を通らずに取得口を直接 installer へ渡す使い方（SampleGame の Delivery の窓の HTTP の install）にも同じく当たる。
   その使い方では取得口と stream の呼び出しは呼び手の thread で行われ、下の「取得元の呼び出しの受け止め」の外である（取得口は呼び手の
-  token に応答の破棄を登録するので、取消の callback は呼び手の取消の thread で走る）。
+  token に応答の破棄を登録するので、取消の callback は呼び手の取消の thread で走る）。期限か取消で send・read を待たずに捨てた時は、
+  捨てた task の終わりに、終わり方（成功・取消・失敗）に依らず、その linked の `CancellationTokenSource` を破棄する。捨てた task が
+  終わるまでは残る（取得口の `Dispose` が `HttpClient` を閉じて中断する前提）。
+- **実の 2 台の LAN での確認**（S4-3b-2、PR #286、6000.6.9f1）: 有線の PC で publish した revision（目的 build の版 1 の head と、単位に分けた
+  revision の版 2 の head。publish の root を分けた）を、同じ LAN の Wifi の PC の窓のある Editor が LAN の取得元だけから取り、Play に使った。
+  配る server は OSM の外の static な server（`python -m http.server`）と test の道具の模擬の server の両方で、上の server の契約は一般の
+  static な server で足りた。確かめたこと: 目的 build の取得・照合・install と経路 Built の Play（`ContentDirectory`・`VerifiedDigest`）、
+  別の PC の base に手元の上書きを重ねた Play（[35 章](35-declared-play-path.md)「宣言からの Play 経路」）、単位の起動の組と先読みと
+  要求の時点の取得（`content:unitOriginHttp`）、単位の記録の写し（配る側の単位の記録と同じ bytes）。content の file の 1 byte の反転は
+  `IntegrityFailure`、`Content-Length` に満たない切断は `NotFound`（LAN の試行は `Unreachable`、理由は `TransportFailure`）で、どちらも
+  `installed/` にその revision（単位）は無く `staging/` は空、Play はそれを base にしなかった。応答の head の前で止まる server は
+  約 30〜34 秒で応答の期限、body の途中で止まる server は無通信の期限、窓の Cancel は `Canceled` で止まり、どれも結果の時点で
+  取得する側の Unity の process の、server への接続（`Established`・`CloseWait`・`FinWait*`）は 0 で、捨てた send・read は全て終わっていた。
+  止まる server に 10 回続けて当てても、接続と終わっていない捨てた操作は増えなかった。値は [実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)
+  「別の PC から LAN で取る（Editor、6000.6.9f1）」。
 - **digest の出所:** installer は必ず期待 digest を受け取る。出所は pin（`ContentPin`。bytes と別の経路で得た revision と digest）と、
   申告（取得元の head に書いてあった digest）の 2 つで、結果に残す（`ContentDigestAuthority`）。host は取得元ごとに信頼
   （`ContentOriginTrust`）を渡し、Framework の既定は `PinnedOnly`、申告も使う取得元は `AcceptDeclared` である。pin があれば
@@ -904,9 +919,10 @@ loader が成功として返す record の候補の identity は、その handle
 - 取得元（上の「取得元と取得」）の実装は手元の directory と HTTP（LAN）だけで、cloud の取得元、認証、取得の自動の再試行と途中からの再開は無い。Framework の調停は同時の取得を 1 つの呼び出しにまとめない（同じ identity・digest の install は installer の受け入れで先の予約に合流し、取得元の content を読むのは 1 回だが、照会と `transport.json` の読みはそれぞれの取得が行う。呼び出しごとの合流は SampleGame の host の取得の操作と、要求の時点の追加の単位の供給の中にある）。取得元が持つ revision の一覧（head より多い物）と、互換でない head の下の古い互換な revision へ進むことも無い。
 - 契約に反して thread を塞ぐ取得元の呼び出しは、取得を止めないが、塞がれた thread はその呼び出しが戻るまで戻らない。永久に戻らない取得元を繰り返し呼んだ時の thread と資源の蓄積は保証せず、隔離や回収の仕組みは無い。`ContentOrigins.Directory` は UNC の path も拒まないが、file の操作が同期なので、SMB の失敗で thread pool の thread を長く塞ぎうる（速やかに Task を返す契約の外）。
 - 破棄の待ちは呼んだ thread の同期の待ちで、呼び手の取消でだけ打ち切る。`AcquireAsync` を Unity の main thread から呼び、取得元の `Dispose` が契約に反して塞ぐと、main thread は別の thread から呼び手の token が取り消されるまで止まる（SampleGame の取得の操作は thread pool から呼ぶので当たらない）。
-- `HttpContentArtifactSource` は、期限か取消で send・read を待たずに捨てた時、その linked の `CancellationTokenSource` を破棄しない。捨てた task が後で正常に終わった時に、それと token の登録を含む資源が閉じるかは確かめていない。実の network で期限・取消の後に下の接続が閉じるか（Unity の Mono の HTTP の handler が中断するか）、止まり続ける server に繰り返し当たった時に socket が溜まらないかも確かめていない（実測なしに漏れを確定してもいない）。
+- `HttpContentArtifactSource` が期限か取消で捨てた send・read の linked の `CancellationTokenSource` は、捨てた task が終わるまで残る（上の「HTTP の取得口」）。捨てた task が終わることは、取得口の `Dispose`（`HttpClient.Dispose`）が下の要求を中断することに頼る。実の 2 台の LAN（上の「実の 2 台の LAN での確認」）では期限・取消の結果の時点で接続が閉じ、捨てた操作は全て終わっていたが、確かめたのは 1 組の機械の 1 経路（有線の配る側と Wifi の取得する側）で、Unity の Mono の HTTP の handler の中断を一般には保証しない。止まる server に 10 回続けて当てた間に取得する側の Unity の process の handle の数は 1763 から 1780 になり、もっと多い回数で増え続けるかは分からない。
 - 取得の外で検証した revision を登録の前に取得が消さないことは、同じ Editor の中で SampleGame の host の Play の入口の拒否が塞ぐだけである。同じ cache root を使う別の process（別の Editor）との競りは保証しない。要求の時点の追加は、登録済みの単位を gate の lease で、取得中の組を取得の保護と取得の lease で守り、それ以外（別の revision、選んでいない単位）は今の追い出しの規則のままである。
-- LAN の取得元の実機の確認は、同じ PC の loopback の模擬の HTTP server（遅延・切断・状態 code を注入する test の道具）だけで、実の 2 台の間の LAN と、別の PC で build・publish した content は確かめていない。
+- LAN の取得元の実機の確認は、同じ PC の loopback の模擬の HTTP server（遅延・切断・状態 code を注入する test の道具）と、実の 2 台の LAN（1 組の機械、取得する側は Wifi。上の「実の 2 台の LAN での確認」）だけである。2 台を超える構成（複数の配る PC、複数の取得する PC の同時の取得）は確かめていない。
+- network の切断で失敗した取得は取り直さない（取得の自動の再試行は無い。上の取得元の実装の項）。観測: 取得する側の Wifi が約 7 秒切れた間に始まった単位の要求の組は、配る側へ GET を出さずに約 1.7 秒で `NotFound` で終わり、その組は取り直されず、Title から先への遷移も取り直されなかった（その後 60 分のあいだ取得も遷移も起きなかった）。Runtime の単位の供給が止まる server に当たった後に Play を止める時の後片付けの順は確かめていない。
 - head の書き手は 1 つの取得元の root に同時に 1 つを前提にし、直列化しない。前提が破れても他の書き手の head は壊さない（後から書いた方が勝つ）が、置き換えの部分失敗の後に別の書き手が head を置いていた時は、前の head が backup の名前のまま残る（診断に path が出る）。
 - 取得の途中の script の compile（domain reload）: Framework の取得は reload を知らず、止めるのは呼び手の取消だけである。SampleGame の host の取得の操作は reload の直前に取り消し、worker の終わりを上限 5 秒まで待つ（[35 章](35-declared-play-path.md)「宣言からの Play 経路」の「script の reload の直前の取消」）。この上限は callback が main thread を返すまでの物で、**reload が始まるまでの上限（SLA）ではない**。取得の中には取消の token を見ない区間がある: 内容の検証（`ContentDeliveryFiles.VerifyTree` の hash）、容量の確保の追い出し（`EnsureCapacityUnsafe`）、最後の `MoveDirectory`、取得元の呼び出しを打ち切った後も続く thread（`ContentOriginCallScope`）。検証の hash と容量の確保の木の走査は、
 保証を変えずに実装の定数を下げた（Windows の Editor の native の SHA-256 と、列挙の値の走査。S4-3c-4）ので、同じ cache ではこれらの区間は前より短い。
