@@ -55,7 +55,7 @@
 - Delivery 窓は manifest SHA-256、revision、disk budget 等の生の 10 欄。
 - Play 中に「今どの宣言・どの content で動いているか」を見る場所が無い。
 - 検証済み content の供給が無い。CI は develop の head ごとに publish していない（[§20](../../unity/Assets/Docs/Architecture/20-variant-checkout-workflow.md) 冒頭）。
-- 所要時間の報告: Artifacts の fetch は Spring 221 object で 742 秒（R2。[tools/Artifacts/README.md](../../tools/Artifacts/README.md)）、Content Directory build は 225〜668 秒（[RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) §2）。LAN からの install と cache hit は未計測。
+- 所要時間の報告: Artifacts の fetch は Spring 221 object で 742 秒（R2。[tools/Artifacts/README.md](../../tools/Artifacts/README.md)）、Content Directory build は 225〜668 秒（[RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md](RUNTIME_REFACTOR_CONTENT_DIRECTORY_STARTUP.md) §2）。LAN からの取得（install を含む）と、install 済みの単位への要求の所要は S4-3b-2（PR #286）で実測し、[CONTENT_DIRECTORY_BUILD_FACTS.md](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「別の PC から LAN で取る（Editor、6000.6.9f1）」にある。
 
 ### 2.2 Framework にある部品
 
