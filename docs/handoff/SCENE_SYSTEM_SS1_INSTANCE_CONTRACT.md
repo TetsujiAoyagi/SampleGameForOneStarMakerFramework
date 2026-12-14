@@ -19,7 +19,7 @@
 - Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: A2（独立レビュー）。アーキテクチャゲート 1 件、目的レビュー 1 件、`high` のための A0 だけを読む代替構成のレビュー 1 件
-  - 次の作業: §2 の「未確認」の 2 件（旧い副作用に頼る test の一覧の完成、`SceneEventType` の網羅の switch の確認）を閉じてから、A2 の入力版（固定 base と本書の copy の sha256）を固定して A2 を依頼する
+  - 次の作業: A2 の入力版（固定 base と本書の copy の sha256）を固定して A2 を依頼する
   - 引き継ぐ commit: この文書を含む PR の最終 commit（tree の外で渡す）
   - 必要な権限: なし（文書だけ）。A2 以降も Unity の実行は要らない
   - 停止規則: A2 と外部計画レビューの前に A3 の凍結をしない。製品の code に触れない
@@ -200,10 +200,15 @@ AC4・AC5・AC6・AC12 の詳細は SS-0 の取り込みで足した（§4.12 �
 - 本文へ転記した実装制約: `SceneState` の 14 値を減らさず並べ替えず、値も足さない。Game → Framework の一方向、asmdef の参照を足さない（新しい型は全部 `OneStarMaker.Runtime` の `SceneSystem` に置く）。`record` と `init` を使わない（`init` は `IsExternalInit` が internal なので他の asmdef から使えない）。新規・編集の `.cs` の先頭に `#nullable enable`。破棄されうる `UnityEngine.Object` は `== null` で判定。Editor の code を Runtime に置かない。test で `Task.Delay` / `Thread.Sleep` を使わない（gate と signal で待つ）。公開 API のログは `ILogger<T>`（`ZLogger*` を公開面に出さない）。観測の span の名前・stage・`osm.scenes` の既存の項目は変えない（足すだけ）。path は `tools/path-budget.json` に従う
 - 未決事項（人間の価値判断）: なし。旧い呼び手の副作用を変える 4 行（§4.10 の「変える」）は program の O-2 で owner が採った向きの中にあり、A3 の凍結の時に一覧を明示する
 
-**未確認（A1 の続きで閉じる）**
+**旧い副作用に頼る test と購読者（A1 で閉じた。2026-12-15）**
 
-- 旧い副作用に頼る test の一覧は途中である。SS-0 の R1・R2 の run で、試作の規則（旧い Unload にも C3、枝の待ちを 1 回）で落ちる test は分かった（SS-0 §4.3 の 7 件。SS-1 は旧い Unload を変えないので、ほとんどは SS-1 の差ではない）。この担当が確かめたのは `AddScene_StabledException_KeepsStableScene_WithoutPending` と `StabledFault_RetainsTargetUntilRemoval`（N5 で言明が逆になる）、`UnloadCancellation_RecordsSeparateFailedJoinAndCancelRequest`（保つ側）だけ。先発の取消を合流者が受ける事を言明しうる test は、`new CancellationTokenSource` と Add を併用する 9 file（Framework の Scene 6、SampleGame の Streaming 3）に絞った所までで、中身は読んでいない
-- `SceneEventType` に値を足した時、既知の値だけを扱わない switch（default で例外にする所）が無いかは `UpdateSystemHost` だけを読んだ。VFX・probe・test の購読者は報告に依る
+- **言明が SS-1 で逆になる test（3 件）。** A3 の凍結の時の一覧はこれを正とし、Phase B で言明を書き直す。
+  - `SceneDirectorFailedLoadCleanupTests.AddScene_StabledException_KeepsStableScene_WithoutPending`: `OnStabled` の例外の後に Stable で残る、を言明する（N5 で回収に変わる）。
+  - `SceneOperationTests.StabledFault_RetainsTargetUntilRemoval`: 前半（`:308-323`）が同じ言明。後半の保留の繰り返し（旧い `BeginUnload` が即時に戻る）は保つ側なので、そのまま guard にする。
+  - `SceneOperationTests.CancelAndMissing_DistinguishTarget`: 末尾（`:290-300`）が「旧い Add の先発の取消で、合流した `BeginAdd` も OCE を受け、個体は `CancelCleanedUp`」を言明する（§4.10 の「変える」行。SS-1 では合流者の需要が残るので、個体は続き、合流者は正常に戻る）。前半（窓の中の Unload で取り消したロード、存在しない名前、対象の無い Unload）は保つ側。
+- **読んで「保つ側」と確かめた test:** `SceneDirectorCancellationTests.UnloadCancellation_RecordsSeparateFailedJoinAndCancelRequest`（窓の中の Unload で旧い Add と合流者が正常に戻る）、`SceneDirectorFailedLoadCleanupTests.IncrementalChild_LoadException_CleansChild_KeepsParent`（IA の子の失敗は親に作用しない）、`DistanceBranchClosureTests` の `ReclaimFromEventAsync` の場合（回収の予約と `OnStabled` の例外・取消。C4 でも撤去は 1 回、旧い要求の戻り方は同じ）、`DistanceSceneOperationsTests.FaultedRequest_StillTracksLiveTarget`（偽の backend の単体 test で、Director を通らない）。
+- **探し方と限界。** `OneStarMaker/Tests/Scene`・`OneStarMaker/Tests/Streaming`・`SampleGame/Tests/Streaming` の test method を 1 つずつ切り出し、(1) 取消（`Cancel()`）と 2 つ以上の Add、(2) `StabledAction` の例外、(3) IncrementalAlways と Unload / Remove、のどれかを含む物を機械で拾い（7 件）、全部を読んだ。method の本文の 6,000 文字より後と、helper の中の Add は拾えていない。VFX・Play 系の test は、この 3 つの形を含まない事だけを grep で見た。SS-0 §4.3 が試作で見つけた C3 の契約差の 5 件と、C6 の逆の途中状態の 4 件は、SS-1 では旧い Unload と枝の待ちを変えないので対象外（§4.12）。
+- **`SceneEventType.Ready` を足した時の購読者。** 本番の購読者（`UpdateSystemHost.cs:113-131`、`VfxSystem.cs:562-575`、`SceneDirectorTerminalEvents.cs:57-60`、`SampleGameUnitPlayProbe.cs:504-516`）と test の購読者（`SceneOperationTests.cs:594-599`、`DistanceSeasonIntegrationTests.cs:572-581`、VFX・Play 系の 5 file）を読んだ。どれも型で絞るか、`default` で例外にしない（`switch` の未知の値は何もしない、`EventName` は `_ => Type:名前`）。DebugStudio（`tools/DebugStudio`）は `SceneEventType` を参照しない。注意点は 1 つ: `Ready` の通知の `State` は `Stable` になるので、型を見ずに `State == Stable` で判断する購読者は、`StateChanged(Stable)`・`Added` に続いて 3 度目の `Stable` を見る。該当する probe（`:514`）は最初の `Stable` で購読を外すので影響しない。今も `Added` が `State == Stable` で 2 度目なので、新しい種類の重複ではない。
 
 ## 3. 責務マップ
 
