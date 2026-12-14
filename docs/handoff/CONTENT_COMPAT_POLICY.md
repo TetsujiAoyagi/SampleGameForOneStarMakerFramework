@@ -5,7 +5,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C と独立レビューの 1 巡目の阻害の指摘（同じ偽 null の 2 行）を B が直した。2 巡目は発見 C・独立レビューとも阻害の指摘なしで閉じた。次は判定 C。A3 凍結版は revision 3（DR-6 で test と patch を代表例に絞った版））
+- status: `C`（判定 C が GO。2026-12-15。§7「判定 C」。次は証拠の監査（`risk: high`）。A3 凍結版は revision 3）
 - branch: `claude/s4-3b-3-compat-policy`
 - implementation base commit: `51489807`（develop。A1 を始めた時点。PR #288 のマージ）
 - implementation head commit: `1f607335`
@@ -17,9 +17,9 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)（互換の判定の順と事実、登録の Warning、まだ保証しないこと）、[18 章](../../unity/Assets/Docs/Architecture/18-asset-description.md) §4「配信用 transport の公開境界」、[35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「Player の入力の指紋」、[実測の事実](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)（改行の実測）、program §8 の行と「移送した入力」の該当の項目
 - Phase A snapshot の取得案内・状態（必要な場合）: 不要（Git 外の補助 file を A2 に渡さない）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成
-- C' blind bundle の取得案内・状態: 独立レビュー用（固定差分 `1de8d7d7..62430368`、T0・T1）はローカル固定済み（未昇格）。取得案内は独立レビューの起動指示にある（task `s4-3b-3-compat-policy`）。証拠の監査用は未生成
-- 引継ぎ票（2026-12-15、レビューの工程の出口。発見 C・独立レビューの 2 巡目とも阻害の指摘なし）: 次の担当は判定 C。implementation head で、§2.4 の限定 run（§6 の完全名）、§5.2 の patch の run 9 件、offline の `ContentResolutionOfflineTests`、T3（§5.3）を 1 回取り、軸ごと（版の方針: AC1・AC3〜AC8、改行: AC9〜AC11）に GO / NO-GO を出す。全 EditMode 回帰は流さない（全回帰ゲートは証拠の監査の後）。判断担当が Unity を実行できなければ、新しい実行担当の session が凍結したコマンドだけを流す。読む範囲は既定（§0〜§8）。必要な権限: Unity の sandbox 外の実行、T3 の検証用の checkout（`osm-v/s43b3-X`・`s43b3-Y`）を作る権限。停止規則: 阻害の欠陥は B へ戻す。判定 C の後は証拠の監査（`risk: high`）。引き渡さないもの: 証拠の監査に発見 C・判定 C の所見を渡さない（C' の盲検性の規則のまま）。
+- evidence bundle の取得案内・状態: 判定 C の evidence bundle 1（task `s4-3b-3-compat-policy`、127 file。判定 C の読みを含む）はローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s4-3b-3-compat-policy/s43b3-judge-evidence-guide.md`（main checkout の置き場）。判定 C の判断担当が別 process の fetch と必須 file の閲覧を確かめた。別 session の取得の確認は未実施
+- C' blind bundle の取得案内・状態: 独立レビュー用（固定差分 `1de8d7d7..62430368`、T0・T1）はローカル固定済み（未昇格）。取得案内は独立レビューの起動指示にある（task `s4-3b-3-compat-policy`）。証拠の監査用（判定 C の evidence bundle 1 から判定 C の読みを除いた物、125 file）はローカル固定済み（未昇格）。取得案内は同じ置き場の `s4-3b-3-compat-policy/s43b3-cprime-audit-guide.md`（所見を含まない）。判定 C の判断担当が別 process の fetch を確かめた
+- 引継ぎ票（2026-12-15、判定 C の GO の出口）: 次は証拠の監査（C' の後半。[phase-c-prime.md](../../.agents/skills/osm-workflow/references/phase-c-prime.md)）。担当は実装・発見 C・判定 C・独立レビューに関わっていない新しい session。入力は所定の blind 入力だけ: 凍結した Phase A、所見を含まない Phase B の結果、§8 の C' 用決定記録（版 1）、独立レビュー（1 巡目・2 巡目）の入力と同じ固定差分と T0・T1、証拠の監査用 blind bundle（§0 の C' blind bundle の欄。判定 C の run の原出力・patch・T3 の記録・`1de8d7d7..1f607335` の完全 diff）。読む範囲: HANDOFF は読まない（C' の規則）。必要な権限: Artifact Storage の fetch（sandbox 外の非仮想化の pwsh）。Unity の再実行は必須にしない。停止規則: 阻害の指摘は B へ戻す。証拠の監査が PASS なら、進行役が判定 C と証拠の監査の所見を突き合わせ、全回帰ゲート（最終の head で `-WithGraphics` の空 filter を 1 回）へ進む。引き渡さないもの: 発見 C・判定 C の所見と結論（§7、判定 C の evidence bundle 1、PR のコメント）を証拠の監査に渡さない。
 
 ## 1. 目的と対象外（A0）
 
@@ -447,6 +447,35 @@ S4-3b-4 は develop に merge 済みで、develop は `1de8d7d7` で merge し�
 - patch の言明: 修正差分は上書きの root の版の読み（2 か所と helper）と doc・test の assert だけで、9 件の誤りから名指しの test の assert までの経路（P4d・P5 は base・索引の callback、AC8 の P3b は `ContentDeliveryFailureMatrixTests`）に届かない。1 巡目の読みのまま判定 C に残す。
 - テスト: `pwsh tools/contract-audit.ps1`（`6f2e355f` の worktree）errors 0・warnings 0。Unity は流していない（読むだけ）。
 - 担当・モデル: AI（Claude Code、Anthropic）、1 巡目・B と別の新しい session。
+
+### 判定 C（2026-12-15）
+
+- 種別: 判定。implementation head `1f607335`、run を取った head `7813303e`（head との差分は HANDOFF だけ。ローカル tag `evidence/s4-3b-3-compat-policy/1`）。担当: AI（Claude Code、Anthropic）、B・発見 C・独立レビューと別の新しい session。判断担当が Unity・T3 も流した（実行担当は分けていない）。
+- 固定の確かめ: 起動指示の SHA `7813303e` と HEAD が一致、作業ツリーは clean、implementation head `1f607335` から HEAD の差分は HANDOFF だけ、PR #292 の head も `7813303e`。PR の新着は発見 C（2 巡目）の後に無かった。
+- T0: `contract-audit` errors 0・warnings 0。offline の `ContentResolutionOfflineTests` 72 passed・0 failed（AC3 の `Compat_EngineVersion_IsRecordedNotCompared`、AC8 の `Compat_OlderRootSchema_IsRejected`・`Compat_MalformedSchema_IsRejected` を含む）。
+- 限定 run（patch なし。filter は §6 の判定必須テストの class: `ContentManifestValidationTests`・`ContentRevisionIndexTests`・`ContentDeliveryFailureMatrixTests`・`ContentInstallerTests`・`ContentDirectorySessionTests`・`PlayerCompatibilityTests`・`PlayerInputFilesTests` の全体と `ContentUnitAcquisitionTests.AcquiresUnitWhoseManifestUnityDiffersFromIndex`。`-WithGraphics` なし、`watch-unity-run.ps1` 越し）: total 94・passed 94・failed 0、step `passed`・exit 0、見張りの `forcedStop` 偽（自然終了）、compile error 0。§6 の判定必須の 11 method が期待の件数（AC1 2・AC4 1・AC5 2+1・AC6 2・AC7 1・AC8 4+1+1・AC9 1・AC10 1）で全て `Passed`。
+  - 1 回目の限定 run は、新しい worktree の初回の import の途中で Unity が `crnlib_malloc: out of memory`（texture の圧縮）で落ちた（終了コード 256、XML なし、test は走っていない）。同じ時刻に T3 の X・Y の batch の import と、別の担当の Editor が動いていた。実行環境の資源の不足で、判定の入力にしない（原記録は bundle に残す）。他の Unity の run が無い時に同じ filter で取り直した物が上の run。
+- 誤った実装の patch の run（§5.2 の 9 件。patch の file は判定 C の担当が言明から書いた）: 9 件とも名指しの test が赤。Unity の 8 run は全て XML 完成・94 件実行・compile error 0・見張りの `forcedStop` 偽。
+
+  | patch | Failed | 名指しの test の赤の理由（XML の message） | 名指しの外の赤 |
+  |---|---|---|---|
+  | P1 | 4/94 | `AcceptsAnotherUnityVersion` の 2 case: `Manifest Unity version is not this Unity.` | AC4、AC6 の `revision`（同じ照合で取得・install が拒まれる） |
+  | P2（offline） | 24/72 | `Compat_EngineVersion_IsRecordedNotCompared`: 期待 `Compatible`、実際 `EngineVersionMismatch` | 固定の版と違う engine の事実を使う他の互換の test |
+  | P2b | 2/94 | `AcquiresUnitWhoseManifestUnityDiffersFromIndex`: `UnitFailed`（`CompatibilityMismatch: Manifest Unity version does not match the request.`） | AC6 の `units` |
+  | P3b | 1/94 | `ManifestMismatch_ReturnsStructuredFailure` の manifest 2・要求 3 の case: 例外が期待で null | なし |
+  | P4d | 2/94 | `WarnsBeforeNativeRegistrationFailure` の 2 case: native の呼び出しの時点の Warning が 0 行 | なし |
+  | P5 | 1/94 | `NoCompatWarningWhenBuildUnityMatches`: 期待 0 行、実際 1 行 | なし |
+  | P6b | 3/94 | `ContentManifestValidationTests.RejectsBlankUnityVersion` の 2 case（例外が null）、`ContentRevisionIndexTests.RejectsBlankUnityVersion`（期待 `InvalidIndex`、実際 `None`） | なし |
+  | P7 | 2/94 | `HashesFileWithNulAsBytes`: hash の不一致 | `HandlesCrLfAndNulAcrossBufferBoundaries` |
+  | P8 | 2/94 | `NormalizesCrLfWhenFileHasNoNul`: hash の不一致 | `HandlesCrLfAndNulAcrossBufferBoundaries` |
+
+  patch の run の後、製品の file は HEAD と同じ内容に戻った（内容の比較）。Unity が書き換えた tracked の file は無い。
+- T3（AC11、run `judge-c1`、commit `7813303e`、X・Y は `osm-v/s43b3-X`・`s43b3-Y`）: 合格。driver の exit 0、`eol-x`・`eol-y`・`compare` の `case-end` は全て `base` が `ok`、batch は 2 回とも signal あり・終了コード 0・強制なし（判断担当は止めていない）、外部 command は終了コード 0。X・Y の `before`・`restore-before`・`after` の `git status --porcelain` は全て空、`restore` の `gitStatusSame` 真。2 つの probe の記録（各 40 file）を判断担当が直接読んだ: 3 file（`Packages/manifest.json`・`Packages/packages-lock.json`・`ProjectSettings/ProjectVersion.txt`）とも生の SHA-256 は X と Y で違い（前提が成り立つ）、正規化した SHA-256 は一致、3 file の外に生の hash の違いは無い、指紋の digest は X・Y とも `275c499f…`、`Compare` と同じ規則の違いの一覧は空。
+- **判定 C の結論: GO。** 版の方針の軸（AC1・AC3〜AC8）: GO。AC1・AC4・AC5・AC6・AC7・AC8 は限定 run、AC3・AC8 の offline の行は offline の run で成り立ち、P1・P2・P2b・P3b・P4d・P5・P6b が赤。改行の軸（AC9〜AC11）: GO。AC9・AC10 は限定 run、AC11 は T3 で成り立ち、P7・P8 が赤。§2.3 の不変条件 I-1〜I-4 を破る反例は見つかっていない。§2.7 の停止規則により GO で終える。
+  - 現在の問いを阻害する指摘: なし。後続へ移送する指摘: なし。
+  - 検証の後に head が変わった場合の再利用: なし（判定の後に製品は変わっていない）。
+  - evidence bundle: 判定 C の evidence bundle 1 と、証拠の監査用の blind bundle を Artifact Storage に stage した（取得案内の所在と状態は §0）。
+  - 全回帰ゲート: `未実施`（証拠の監査の PASS と所見の突き合わせの後）。
 
 ## 8. Phase C'
 
