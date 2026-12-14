@@ -80,7 +80,7 @@
 - GI cache（`%USERPROFILE%\AppData\LocalLow\Unity\Caches\GiCache`）は消していない。S0 で 180 file（最新 2026-09-24）、1 回目の後 182 file、2 回目の後 182 file。**2 回とも cache が当たった状態の Bake** で、所要は 1 回目 17 秒、2 回目 13 秒（log は `LightBaker bake took 9852.80ms`）。cache の無い Bake は測っていない。
 - 再実行: 手順は §2。観測の道具は `tools/Research/BakeS1/`（`bake_s1_probe.py` の snapshot・diff・collect・scene-diff・deps・inspect-diff、`invoke-eval.ps1` と `eval/*.csx`）。
 - run 中に直した不具合（判定の規則は変えていない）: (1) `tools/unity-editor.cmd` は cmd.exe の 8191 字の上限で長い eval を送れないので、同じ wrapper の `tools/unity-editor.ps1` を pwsh から直接呼ぶ形にした。(2) `inspect` が LightingData の path を基準の `O/` に固定していたので、今の LightingData から引く形にした（B1b を取り直した）。(3) 1 回目の待機の loop が完了 marker を別の dir で待ち続けたので止めた（Bake 自体は 17 秒で完了していた）。(4) PowerShell の変数名の衝突（大小文字の区別なし）で、2 回目の起動直後の snapshot を取り損ねた。Scene を開いた後の S1e は取れている（S1 → S1e は UserSettings の layout だけが変わった）。
-- 生の証拠（snapshot 10 件、3 状態の対象 file の写し、eval の code と応答、Editor log 2 件、diff）は Artifact Storage の `evidence stage` で固定した（task `bake-s1-lighting`、231 file、base `190f265a`、head `30bc3299`、`locality: local`）。取得案内は PR のコメントに置く。別 process の fetch で manifest と全 entry の照合が通ることを確かめた。
+- 生の証拠（snapshot 10 件、3 状態の対象 file の写し、eval の code と応答、Editor log 2 件、diff）は Artifact Storage の `evidence stage` で固定した（task `bake-s1-lighting`、231 file、base `190f265a`、head `30bc3299`、`locality: local`）。取得案内は owner の手元の取得案内の置き場（`handoff-guides/bake-s1-lighting`）に置いた（PR のコメントには置いていない）。別 process の fetch で manifest と全 entry の照合が通ることを確かめた。
 - 終わった後、worktree の tracked な差分と新しい dir を消し、基準の状態に戻した。残るのは git 管理外の `unity/UserSettings/`（`EditorUserSettings.asset` と Editor の layout）と Library だけである。
 
 ## 5. 観測結果
@@ -162,7 +162,7 @@
 | Q1 | 外に書込みがある | 出力の宣言を `O/` の固定 path にすると、Active Scene が違うだけで宣言の外へ書き、宣言の中を消す。**書込み範囲は「7 Scene + Active Scene が決める出力 dir 1 個（+ dir の `.meta`）」で、段は Bake。** 保存 hook と Editor の終了は宣言の外（git 管理）へ書かなかった。git 管理外の `UserSettings` は毎回書かれる |
 | Q2 | 1 回目の変化が全て `sceneOutputKeys`、2 回目の差分 0 | S2 の分類は今回の範囲で妥当。同じ場所への再 Bake では Scene は変わらない。Scene を省いた配布の可否は Q5 のとおり別の問い |
 | Q3 | bytes が違う、GUID・fileID・名前・数は同じ場所なら不変 | 生成物の hash は同一性・鮮度の判定に使えない。構造（名前・GUID・fileID・割当・atlas）は同じ場所なら再現した |
-| Q4 | 保存の段で宣言の外に書かない | 今回は副作用なし。体積が変わる保存の `SaveAssets` は未確認（§7.1） |
+| Q4 | 保存の段で宣言の外に書かない | 今回は副作用なし。体積が変わる保存の `SaveAssets` は未確認（§6.5） |
 | Q5 | 参照は整合、構造は 1 回目と 2 回目で同じ | 出力 dir を組で交換する材料はある。1 Scene 分・file 単位の混在は、LightingData が 1 file に 7 Scene 分を持つので分けられない |
 | Q6 | GetDependencies が生成物を返す、REF の見逃しの実例は無い | REF の repo 内の入力は全部一致した。API は生成物と package を足すが、入力と出力を区別せず、環境の計算依存は出ない |
 
@@ -197,9 +197,7 @@
 | 保存 hook の書込みの波及（A0 §11.1） | **維持（未確認の範囲を縮小）。** Bake と保存だけなら波及なし。体積の変わる保存の `SaveAssets` は残る | §5.4 |
 | 案 C（工程と成果物の管理の共通化） | 本 spike は採否を決めない。今回の残る責務（§6.3）は 1 行の検査と手順の固定で、共通基盤の需要の証拠にはならなかった | §6.3 |
 
-## 7. 未確認事項と未決事項
-
-### 7.1 未確認事項
+### 6.5 未確認事項
 
 | 事項 | 重要性 | 理由 |
 |---|---|---|
@@ -213,6 +211,27 @@
 | `EditorUserSettings.asset` が Bake で何を書いたか | 低 | git 管理外。中身を見ていない |
 | 実 `transport.json` と S2 の `match-manifest` | 低 | 手元の有無を探していない。本 spike の問いには要らない |
 
-### 7.2 未決事項
+### 6.6 未決事項
 
-なし。§7.1 の 1 行目（Active Scene を `Spring_Lighting` にした Bake）は、Bake Pipeline の次の A0 改稿か A1 の計画で扱う。
+なし。
+
+## 7. 追試 S1b: Active Scene を `Spring_Lighting` に固定した Bake
+
+PR #295 のレビュー（issuecomment-7713905067）の指示で、§6.5 の 1 行目だけを追試する。§5〜§6 の 2 回の結果は変えない。
+
+### 7.1 問い・判定・停止条件（run の前に固定）
+
+| # | 問い |
+|---|---|
+| R1 | 7 Scene を §2 と同じ順で開いた後に `SceneManager.SetActiveScene(Spring_Lighting)` は成功するか。実効の Active Scene と実効の LightingSettings（`Lightmapping.TryGetLightingSettings`、Scene ごとの `GetLightingSettingsForScene`）は何か。Active が `Spring_Cell_4_2` の時（§4）と違うか |
+| R2 | Bake は基準の出力 dir `O/` に書くか。他の dir に生成・削除するか |
+| R3 | `O/` の 10 個の `.meta` の GUID と、7 Scene の `m_LightingDataAsset` の guid・fileID は保たれるか |
+| R4 | 7 Scene のどの欄が変わるか。開き直した後、参照は解決するか（§5.5 と同じ読み取り） |
+
+| 観測 | 答え |
+|---|---|
+| `O/` に書き、GUID と Scene の参照が保たれ、Scene の変化が出力参照だけか 0、`O/` と 7 Scene の外（git 管理）の書込みが無い | §5.1 の推定を確認。Active Scene の指定を、現行の代表 Bake の記述（Architecture §24 §9.1。S-4c HANDOFF は harvest 済みで現行の手順文書は無い）へ最小で足す |
+| `O/` に書くが GUID か Scene の参照が変わる | 置き場は確認、GUID の維持は否定。手順の修正は置き場だけに限り、GUID が変わる事実を記録する |
+| `O/` 以外に書く、`SetActiveScene` が失敗する、実効の設定が §4 と違う | 推定は未確定。事実を記録し、手順は直さない |
+
+停止条件: Bake は 1 回だけ。期待と違っても、設定を変えた再試行や追加の Bake はしない。1 回 30 分で止める。自分で起動した Editor だけを操作する。開始は基準 `190f265a` の tracked な状態（旧 `O/` と `.meta` がある）で、git 管理外の `UserSettings` と Library、GI cache（S1 の 2 回の Bake の分が増えている）は S1 の後のまま。終わったら基準に戻し、生成物は commit しない。証拠は S1 と別の bundle として stage する。
