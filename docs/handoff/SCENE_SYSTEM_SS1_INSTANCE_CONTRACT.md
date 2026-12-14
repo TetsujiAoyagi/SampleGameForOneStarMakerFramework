@@ -927,6 +927,7 @@ SS-1 がこの手順のために残す継ぎ目は 2 つ: 「新しい個体の 
 ## 5. テストとレビュー計画
 
 - 単体テスト: §3 の方針。新しい test は `OneStarMaker.Tests` の `Scene` の folder に置く（`SceneDirectorTestBase` を継ぐ）。gate と `UniTaskCompletionSource` で時点を止め、`Task.Delay` を使わない。
+- **Unity を流す checkout（凍結の前の実測、Phase B の T1、判定 C の全部）。** 主の checkout では流さない。`tools/Harness/README.md` の「実機の検証の scenario」の基盤で、検証用の checkout（linked worktree、detached HEAD、基盤の印つき。既定の置き場は `<主の worktree の親>\osm-v\<scenario>-<checkout>`）を対象の commit に合わせて使う。基盤は lease で run 同士を排他し、主の checkout と他の session の branch を変えない。依頼の文面にも、主の checkout の branch を切り替えさせる手順を書かない。
 - 起点 `-Filter`（発見用）: `OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming`（PR #285 の T1 と同じ。SampleGame の Streaming・Season の test も namespace `OneStarMaker.Tests.Streaming` に入る）。これに VFX の `VfxSystemSceneDirectorTests` と、`UpdateSystem` の Scene の event の購読の test の class を足す。
 - 判定必須テスト（GO 候補 head）: 下の「判定必須テスト」の表の全部。GO 候補の限定 filter は、表の class の完全名を重複なくセミコロンで連結する。
 
@@ -1152,7 +1153,7 @@ SS-1 がこの手順のために残す継ぎ目は 2 つ: 「新しい個体の 
 - `LaunchPlayableHuman`: step `passed`・exitCode 0、XML total 1・Passed、Unity は自然終了、Player は閉じる要求で exit 0。実行の担当（AI）が desktop の操作で Title を保存し、「スタート」を 1 回 click し、InGame（Player のカプセル、HUD `Cell: Spring_Cell_0_4 [streaming]`、`Pos: 125, 28, 1125`）を保存して窓を閉じた。
 - game の log の順: `Loaded.`（Title）→ `OnStabledImpl HomeScene`（1 回）→ Error 1 行 → `[InGameSession] initial season ensure started`（1 回）→ `Player ready at Cell stream spawn (125.0, 28.0, 1125.0)`（1 回）。`<unparsed>` 0。
 - **Error 1 行（develop の既存の挙動）:** `SampleGame.OutGame.Title.TitleScene` の `Title → Home 失敗 Invalid scene state transition: Unloading → Loading`（`InvalidOperationException`。`SceneLifecycleManager.TransitionTo` ← `SceneDirector.TransitionSceneState` ← `LoadUnitySceneCore` ← … ← `AddSceneCore`。`TitleScene.cs:91` の `SwitchToHomeAsync`）。`OnStabledImpl HomeScene` の 1 ms 後で、Home の `OnStabled` が祖先 OutGameScene の撤去を始めた後に、Title → Home の旧い要求の flow が撤去中の組のロードへ進んだ形（T22・G4 と SS-0 の B3 と同じ類）。画面は InGame へ進む。観測は 1 回だけ。SS-1 の扱い: AC14 の基準をこの 1 件込みにし、T22・AC17 の旧い要求の写しを `InvalidOperationException` に直した。直す（Error を出さない）のは、旧い要求の後処理を世代の flow から分ける SS-1 で消えるかを Phase B の AC14 で記録し、消えなければ遷移の層の SS-4 の入力にする。
-- **前提の崩れ:** run の開始（Unity の起動）の 21 秒後に、別の session が同じ checkout を別の branch に切り替えて commit した。起動した Player は V3-1 の `b1c0c94d` の写しで、`PlayerKindEndToEndTests.cs` は両方の tree で同じ。Editor の側が切り替えの後の tree を読んだかは確かめられていないが、判定に使う観測（Player の log と record）は Player の写しの物なので、疎通の結論は変えない。判定 C は専用の checkout で流す（PR #285 §5 と同じ）。
+- **前提の崩れ（SS-1 の担当の手順の誤り）:** M8・M9・V3 の依頼の文面で、この担当が主の checkout で branch を切り替えて Unity を流させた。repo には、検証用の checkout を分けて他の checkout を変えない基盤（`tools/Harness/README.md` の「実機の検証の scenario」）が既にあり、それを使わせなかったのはこの担当の誤りである。その結果、run の開始（Unity の起動）の 21 秒後に、別の session が同じ checkout を別の branch に切り替えて commit した。以後の Unity の実行は §5 の冒頭の規則（検証用の checkout）に従う。起動した Player は V3-1 の `b1c0c94d` の写しで、`PlayerKindEndToEndTests.cs` は両方の tree で同じ。Editor の側が切り替えの後の tree を読んだかは確かめられていないが、判定に使う観測（Player の log と record）は Player の写しの物なので、疎通の結論は変えない。判定 C は専用の checkout で流す（PR #285 §5 と同じ）。
 
 **独立設計レビュー（2026-12-15、PR #293 の review、対象 `8dfdc61c`。owner の依頼で全体を独立に読んだ。新しい session だが同じ系列）。** 判定: 設計の凍結は NO-GO（阻害 D1・D2）、検証計画の凍結は NO-GO（阻害 V1〜V4）。構造の作り直しは要らず、規則と表の追記で閉じる、との評価。
 
