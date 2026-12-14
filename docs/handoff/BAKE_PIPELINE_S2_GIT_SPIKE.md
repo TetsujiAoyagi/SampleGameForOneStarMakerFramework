@@ -91,16 +91,191 @@
 
 ## 4. 実行条件
 
-（run の後に記入）
+- 宣言と判定の規則は commit `9d94f42d` で固定し、その後に run した。run の後に宣言と規則は変えていない。run の途中で直したのはスクリプトの不具合（§4 末尾）だけである。
+- 再実行: repo のルートで `bash tools/Research/BakeS2/run_s2.sh <作業ディレクトリ>`。元の repo は読むだけで、合成の commit・bare の複製・partial clone は作業ディレクトリに作る。所要は約 1 分。
+- 環境: Linux、git 2.43.0、Python 3.13、git-lfs 3.4.1（filter は無効にした）。clone は shallow だったので `git fetch --unshallow origin` で全履歴を取った（2,866 commit）。
+- 対象: 調査基準 `6471f103` の tree（8,413 path）、2026-09-12 以降の non-merge commit 2,327 件、first-parent 211 版（うち採用 commit `1241c8e7` の子孫 187 版）。
+- LFS の実体は取得していない。LFS の file は pointer の blob（oid と size）だけを読んだ。Unity は起動していない。
+- 合成の変更は `6471f103` の上に scratch の clone で作った（§5.4）。実際の履歴と混ぜて数えていない。
+- 再実行で変わるのは所要時間と合成の commit の SHA だけである。
+- run の途中で直した不具合: (1) partial clone で REF の `.meta` を遅延取得に任せると 1 blob ごとに 1 回の fetch になり、30 分で終わらなかった。要る blob を先に数えて 1 回で取る形に変えた（これ自体を §5.5 の観測に入れた）。(2) `ls-tree` の出力を空白で分けていたため、空白を含む path の `.meta` を取り損ねた。どちらも判定の規則は変えていない。
 
 ## 5. 観測結果
 
-（run の後に記入）
+### 5.1 宣言の選択と所要（Q1）
 
-## 6. 分類と責務
+| 宣言 | 選択 path（`6471f103`） | 38 件のうち | 7 Scene |
+|---|---:|---:|---:|
+| FILE | 38 | 38 | 7 |
+| DIR_FINE | 67 | 38 | 7 |
+| CONE6 | 182 | 38 | 7 |
+| CONE1 | 94 | 24 | 1 |
+| DIR_CELL | 79 | 38 | 7 |
+| DIR_SEASON | 828 | 38 | 7 |
 
-（run の後に記入）
+- CONE1 の 94 / 24、CONE6 の 182 / 38 は A0 §3.3 の値と一致した。Python の規則で数えた数と、同じ選択を git の pathspec（`:(glob)` を含む）で空 tree と diff して数えた数は全宣言で一致した。
+- `git diff --quiet 1241c8e7 <T> -- <宣言の pathspec>` は 187 版 × 4 宣言で中央値 0.003 秒、最大 0.011 秒。Python の規則との不一致は 0 件。
+- 静的な参照閉包（REF）は `1241c8e7` と `6471f103` のどちらでも 10 資産（7 Scene、設定、材質、LightingData.asset）で、全て FILE の中にあった。repo 外の GUID は 6 件（built-in の 2 件と、repo の `.meta` に無い 4 件。4 件のうち材質の shader は URP の Lit と推定し、他は同定していない）。7 Scene は repo の mesh・texture・script を参照していない（built-in の mesh を使う）。**このため実在の履歴では REF による見逃しの照合は弱く、見逃しの仕組みは §5.4 の合成で確かめた。** LightingData.asset は binary で、lightmap 画像への参照は REF に現れない。
+
+### 5.2 2026-09-12 以降の non-merge commit 2,327 件（Q2）
+
+| 宣言 | 正しい候補 | 過剰な候補 | 出力だけの候補 | 見逃し | 当たらず |
+|---|---:|---:|---:|---:|---:|
+| FILE | 4 | 0 | 0 | 0 | 2,323 |
+| DIR_FINE | 4 | 3 | 0 | 0 | 2,320 |
+| DIR_CELL | 4 | 5 | 0 | 0 | 2,318 |
+| DIR_SEASON | 4 | 5 | 0 | 0 | 2,318 |
+| CONE6 | 4 | 64 | 0 | 0 | 2,259 |
+| CONE1 | 4 | 63 | 0 | 0 | 2,260 |
+
+- 入力の変更がある commit は 4 件: `8007b77e`（2026-09-12、Season の Scene 群の生成）、`f8044a01`（2026-09-23、代表 Lighting の初回）、`59902643`（同日、`Spring_Lighting.unity` の修正）、`1241c8e7`（2026-09-24、代表 Bake の修正）。全宣言が 4 件とも候補にした。入力の変更を宣言が覆わずに別の path で偶然に候補になった commit は、全宣言で 0。
+- DIR_* の過剰な候補は全て、同じ Cell や Spring の下に足された VFX・Events の Scene とその変更（`87daa97c`、`e9706ac5`、`eba9ddaf`、`1766af84`、`8f13aef8`）。DIR_FINE は直下の `.meta`（`Spring_VFX_4_2.meta` 等）だけに当たった 3 件。
+- CONE の過剰な候補の大半は、cone 規則が祖先の直下の file を必ず含むため、repo のルート（`AGENTS.md` 等、49 件）と `unity/Assets/` 直下（19 件）の変更に当たったもの。**cone は取得範囲の規則で、変更検出の宣言には使えない。**
+- 環境の変更は 5 commit: `540b3b8c`（2026-09-13、Unity 6.6 への移行）、`2cf42133`（GraphicsSettings・ProjectSettings・Packages）、`77a3a0b3`（VFX Graph の追加）、`bc924509`（2026-11-17、6000.6.9f1）、`678f416e`（ProjectAuditorSettings）。FILE とディレクトリの宣言は構造上どれも拾わない。
+
+### 5.3 採用 commit `1241c8e7` からの判定（Q1・Q2）
+
+| 宣言 | 候補になった版 | うち REF の入力差あり | 見逃し |
+|---|---:|---:|---:|
+| FILE | 0 / 187 | 0 | 0 |
+| DIR_FINE | 121 / 187 | 0 | 0 |
+| DIR_CELL | 121 / 187 | 0 | 0 |
+| DIR_SEASON | 121 / 187 | 0 | 0 |
+| CONE6 | 184 / 187 | 0 | 0 |
+| CONE1 | 184 / 187 | 0 | 0 |
+
+- `1241c8e7` から `6471f103` までの DIR_SEASON の差は 31 path（第三レビューの値と一致）。どれも VFX・Events の追加で、REF の入力ではない。
+- 出力の差がある版は 0。**宣言した入力と出力は、採用から調査基準まで変わっていない。** これは Bake 結果が今も正しいことの証明ではない。
+- 環境の差は Packages と ProjectSettings が 185 版、Unity の版が 71 版（2026-11-17 の取込み以降）。Unity は 6000.6.0f1 → 6000.6.9f1。Packages の差は `com.unity.pipeline`、`splines`、`multiplayer.center` の版と `visualeffectgraph` の追加で、URP と Core RP は 17.6.0 のまま。GraphicsSettings には 6.6.9 の保存で `m_DefaultLightBaker: 0` が加わった。**照明に効く可能性のある欄が、編集の意図なしに Unity の版の移行で増えている。** Git はこれを「変わった」とまでは答えるが、Bake 結果に効くかは答えない。
+- 採用 commit は記録しなくても `git log -1 -- <出力の pathspec>` で `1241c8e7` が出る。ただし `1241c8e7` 自体が入力（GI フラグ、設定の割当、`.lighting` の追加）と出力を同じ commit に含む。**同じ commit の中で、出力がその入力の後に焼かれたかは Git では分からない。**
+
+### 5.4 変更の種類ごと（Q3・Q4）
+
+実在の `f8044a01 → 1241c8e7` では、7 Scene は全て入力側（`m_StaticEditorFlags`、`m_LightingSettings`）、出力 17 path、REF の入力（`.lighting` とその `.meta`）に分かれ、全宣言が候補にした。`f8044a01` 単独では 4 Scene が出力参照だけ（`m_LightingDataAsset`）の変更に分類された。
+
+以下は合成（`6471f103` の上の scratch の commit。実際の履歴ではない）。
+
+| 事例 | FILE | DIR_FINE / CONE6 / DIR_CELL / DIR_SEASON | CONE1 | 分かったこと |
+|---|---|---|---|---|
+| 宣言外（`unity/Assets/SampleGame/` の新ディレクトリ）に材質を足し、Scene から参照させる | 候補 | 候補 | 見逃し | Scene の変更で全宣言が気付く |
+| 続けて、足した材質だけを変える | **見逃し** | **見逃し** | 見逃し | 参照の追加の後で宣言を直さないと、どの path の宣言も拾わない。REF だけが拾う |
+| 同じことを `Seasons/Materials/` の中で行い、材質だけを変える | **見逃し** | 候補 | 見逃し | ディレクトリの宣言は、追加が宣言の中に置かれた時だけ拾う |
+| 共有材質の削除 | 候補 | 候補 | 見逃し | 削除は tree の差に出る |
+| 共有材質の移動（GUID と中身は同じ） | 候補 | 候補 | 見逃し | `-M100%` で R100 と分かる（blob を読まない）。Unity では参照が切れないので、path の宣言では過剰な候補になる |
+| 共有材質の変更 | 候補 | 候補 | 見逃し | 共有材質は他の季節の照明にも届くが、この宣言は代表 Lighting だけを見る |
+| 同じ Cell の VFX Scene の変更 | 当たらず | DIR_CELL・DIR_SEASON が過剰 | 当たらず | |
+| Unity の版 | 当たらず | 当たらず | 当たらず | ENV だけが拾う |
+| 出力 1 枚の欠落 / LightingData の差替え | 出力だけ | 出力だけ | 出力だけ | 役割を宣言しておけば、入力の変更と区別できる |
+| Scene の `m_LightingDataAsset` の fileID だけの変更 | 出力だけ | 出力だけ | 当たらず | Scene の blob を読み、Unity の欄名を知って初めて分けられる |
+| Scene の `m_StaticEditorFlags` の変更 | 候補 | 候補 | 見逃し | 同上で入力側 |
+
+### 5.5 partial clone と sparse-checkout（Q5）
+
+`--filter=blob:none --sparse` で clone し、cone を `Spring_Environment_4_2` の 1 ディレクトリにして `6471f103` を checkout した（実体の無い blob 15,314）。remote を到達不能にして、遅延取得が要る操作を失敗させた。
+
+| 操作 | 結果 |
+|---|---|
+| `ls-tree -r`、`diff --quiet`（FILE、DIR_SEASON）、`diff --name-status --no-renames`、`-M100%` の exact rename、変更の無い Scene の `diff` | 成功。blob を 1 件も取得しない |
+| 既定の `-M`（追加と削除がある範囲の rename 検出） | 失敗（blob が要る） |
+| 変更のある Scene の `diff`（入力側か出力参照かの分類） | 失敗（blob が要る） |
+| LFS pointer の中身（oid の SHA-256） | 失敗（pointer の blob が要る。1 件 131 bytes 程度） |
+
+| 先に 1 回の fetch で取った物 | 未取得だった blob | 所要 | remote を切った後の操作 |
+|---|---:|---:|---|
+| sourceFiles の照合に要る、first-parent 211 版の 38 path（LFS は pointer） | 36 | 0.03 秒 | 照合は成功（187 版が全件一致） |
+| `f8044a01 → 1241c8e7` の分類に要る、両 tree の `.meta` 全部と 38 path | 3,760 | 0.11 秒 | 分類は成功 |
+
+- 38 path の blob の合計は 142,245 bytes（LFS は pointer）。partial clone の `.git/objects` は 3.8 MB（元の repo は 40 MB）。
+- **REF のような GUID の解決は、tree の全 `.meta` を読む。** 遅延取得に任せると 1 blob ずつの fetch になり、30 分で終わらなかった（§4）。まとめて取れば 0.1 秒。
+- 手元の状態（cone の外の path を含む DIR_CELL の 80 path、`1241c8e7 → HEAD`）:
+
+| 版の差 | 手元 | 件数 |
+|---|---|---:|
+| 同じ | 未取得（skip-worktree） | 51 |
+| 追加 | 未取得（skip-worktree） | 12 |
+| 同じ / 変更 / 追加 | 作業ツリー一致 | 13 |
+| 同じ | 未 commit の変更 | 2 |
+| 同じ | 作業ツリーで削除（未 commit） | 1 |
+| 同じ | 未追跡 | 1 |
+
+- **未取得の path も、版の差（同じ・追加・変更・削除）は tree だけで答えた。** 未取得・未 commit の変更・作業ツリーでの削除・未追跡は、`ls-files -t` と `status` で区別できた。
+- cone の外の未取得の path（`DemoCellLit.mat`）に手で file を置くと、git は skip-worktree を外し、その path を「未 commit の変更」と報告した。手で置いた file は「未取得」に紛れない。
+- `status` は未 commit の変更の中身が base と同じかを答えない（`dirty` は内容の同一性ではない）。
+
+### 5.6 Content manifest の sourceFiles（Q6）
+
+- `ContentTransportManifest.sourceFiles` は `Assets/...` の path と SHA-256 の組で、`ContentSourceHashes` が file と `.meta` の bytes の SHA-256 を取る。38 path は `.gitattributes` で 29 件が `eol=lf`、9 件が LFS、LightingData.asset は `-text` で、どの OS でも作業ツリーの bytes が blob（LFS は実体）と同じになる。**LFS の file の SHA-256 は pointer の oid と同じなので、LFS の実体を取得せずに照合できる。**
+- 実 Build の manifest は repo に無い。`1241c8e7` の tree から作った**合成の** sourceFiles 38 件では、2026-09-12 以降の first-parent 211 版のうち 187 版が全件一致し（`1241c8e7` 以降の全版）、1 件を書き換えた版は一致 0、最も近い版の不一致 1 件と出た。211 版の走査は約 4 秒。
+- `transport.json` は `unityVersion` を持つ。Packages の版は持たない。
+
+## 6. 分類と責務（Q7）
+
+### 6.1 Git だけで判定できるもの
+
+| 事項 | 根拠 |
+|---|---|
+| 宣言した path の追加・削除・変更（採用 commit → 対象の版） | §5.1、§5.3。tree の oid の比較で、blob を読まない |
+| 未取得の path の版差（sparse-checkout、blob:none） | §5.5 |
+| 手元の状態の区別（未取得・未 commit の変更・作業ツリーでの削除・未追跡・手で置いた file） | §5.5 |
+| GUID と中身が同じ移動（exact rename） | §5.4、§5.5 |
+| LFS の file の内容の差（pointer の blob oid） | §5.5。LFS の実体は不要 |
+| 出力 path の欠落・差替え（役割を宣言した場合） | §5.4 |
+| 採用 commit（出力 path を最後に変えた commit） | §5.3。ただし下の制約 |
+| Unity の版・Packages・ProjectSettings の「変わった」 | §5.2、§5.3。path を ENV として宣言した場合 |
+
+### 6.2 追加の情報が要るもの
+
+| 事項 | 要る物 |
+|---|---|
+| どの path が入力か（7 Scene を一緒に焼き、VFX・Events・Whitebox を含めない） | 制作者の宣言。Git は導けない |
+| 宣言の外に新しい参照が足された後の変更 | 宣言の保守、または参照の抽出（REF の様な GUID 解決や Unity の依存 API）。§5.4 で全 path 宣言が見逃した |
+| io Scene の変更が入力側か出力参照だけか | Scene の blob と、Unity の欄名の知識（`sceneOutputKeys`）。欄の一覧は S1 で確かめる |
+| 一般の rename 検出 | blob |
+| Content と元の commit の対応 | 既存の sourceFiles と、38 path の小さな blob（§5.6）。独自の記録は要らない候補 |
+| Unity の Editor の実際の版 | Git の ProjectVersion は project の設定で、焼いた Editor の版ではない。Content の `unityVersion` は Build 側の記録 |
+
+### 6.3 判定不能なもの
+
+- 環境の変更（Unity 6000.6.0f1 → 6000.6.9f1、`m_DefaultLightBaker` の追加、Packages の版）が Bake 結果に効くか。
+- built-in の mesh と repo 外の shader 等（REF で repo 外の 6 GUID）の中身の差。Unity の版と lock の版で代用するしかない。
+- 出力が、同じ commit に入った入力の後に焼かれたか（`1241c8e7` は入力と出力を同じ commit に含む）。
+- native の未知の依存、GPU・driver・seed、Git の外の入力（DCC 原本）、未 commit の編集の中身が採用時と同じか。
+- Bake 結果の正しさと品質。
+
+### 6.4 過剰判定・見逃し・判定不能のまとめ
+
+| 宣言 | 過剰判定（採用から 187 版） | 確認できた見逃し | 判定不能 |
+|---|---|---|---|
+| FILE | 0 | 実在 0。合成で、宣言の外へ足した参照の後の変更（§5.4） | 環境 |
+| DIR_FINE | 121（VFX・Events の兄弟の `.meta`、`Spring_Cell_4_2.asset`・`Season_Spring.asset` の SceneResource） | 実在 0。合成で、宣言の外のディレクトリ | 環境 |
+| DIR_CELL / DIR_SEASON | 121（VFX・Events の追加） | 同上 | 環境 |
+| CONE6 / CONE1 | 184（repo ルートの file など） | CONE1 は入力の大半を含まない | 環境 |
+
+実在の履歴の見逃し 0 は、REF が 10 資産しか持たない fixture での値であり、見逃しが無いことの証明ではない。
+
+### 6.5 委譲できる責務と残る責務
+
+| 責務 | 委譲先 | 残るもの |
+|---|---|---|
+| 入力・出力の版の識別と比較 | Git の tree（blob を読まない） | 宣言そのもの |
+| 採用の記録 | 採用 commit（PR のレビューを含む）。出力 path の最後の commit で導ける | 入力と出力を同じ commit に入れた時の順序 |
+| 部分作業環境での版の照合 | Git（sparse-checkout、partial clone）。未取得は不明ではない | 未 commit の中身の同一性 |
+| Content と制作の版の対応 | 既存 `sourceFiles` と Git の照合（§5.6）。A0 §8 の digest の対応表を別に配る必要は無い候補 | 実 manifest での確認（§7） |
+| 出力組の欠落・差替えの検出 | Git の path の差（役割の宣言があれば） | 出力組の構造の整合（参照と LightingData の対応）は S1 |
+| 入力の宣言と保守、参照抽出 | なし | **Bake Pipeline または Game に残る** |
+| io Scene の欄の分類 | なし | **Unity の知識。Bake Pipeline か Game に残る** |
+| 環境の差を候補にする方針 | なし | **残る。** 版差を一律に候補にすると、2026-09-26 以降の 185 版が全部候補になる |
+| 生成の実行・検査・品質・Git の外の入力 | なし | **残る**（S2 の範囲外） |
+
+**案 C との関係。** この結果は、版の比較・部分環境での照合・Content との対応を、独自の記録なしに Git と既存の `sourceFiles` へ委譲できる見込みを示す。一方、入力の宣言と保守、Scene の欄の分類、環境の方針、生成の起動・検査・採用・受取の操作は残る。S2 だけで案 C の採否は決めない（再レビューの指示どおり）。Git を Framework の必須依存にする提案でもない。
 
 ## 7. S1 で追加確認すべき事項
 
-（run の後に記入）
+1. 同じ入力で 2 回焼いた時、7 Scene のどの欄が変わるか。`sceneOutputKeys` の一覧（§2）が足りるか、2 回目の Scene 差分が 0 か。
+2. 保存 hook が `Spring_Cell_x_2.asset` 等の、宣言の外の path へ書くか。書くなら出力の宣言か「許す書込み」として扱いを決める。
+3. 6000.6.9f1 で `1241c8e7` の入力から焼いた出力が、`1241c8e7` の出力と bytes で一致するか。§6.3 の「環境の差が効くか」を 1 例だけでも測る。
+4. Unity の `GetDependencies`（7 Scene、再帰）が、REF の 10 資産と repo 外の 6 GUID の他に何を返すか。
+5. Bake の時に開いた Scene の集合だけが入力になるか（VFX・Events の Scene を開いたまま焼いた時に出力が変わるか）。
+6. LightingData と 7 Scene の参照の対応（fileID の入替え）。§10.1 の 1 root の置換の可否の材料。
+
+S1 とは別に、Unity なしで手元で流せる確認: 調査者の手元に残る実 Build の `transport.json`（A0 §3.2 の `spring-full`）に `match-manifest` を当て、元の commit が特定できるか、できなければどの path が合わないかを見る（`python3 -I tools/Research/BakeS2/bake_s2_git_probe.py match-manifest <transport.json> --first-parent-of <base> --since 2026-09-12 --only-prefix Assets/SampleGame/InGame/InGameSession/Seasons/`）。
