@@ -5,7 +5,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案、revision 2。owner が 2026-12-14 に目的を置き直し、自動の取り直しをしない最小案を選んだ（§2.6）。revision 2 の A2（アーキテクチャゲート、目的レビューのやり直し）を統合した。外部計画レビューと owner の凍結を待つ）
+- status: `A`（A3 統合案、revision 3。owner が 2026-12-14 に目的を置き直し、自動の取り直しをしない最小案を選んだ（§2.6）。revision 2 の A2（アーキテクチャゲート、目的レビューのやり直し）と、revision 2 の外部計画レビューを統合した。owner の凍結を待つ）
 - branch: `claude/s4-3b-4-lan-reconnect`
 - implementation base commit: `647b7f9b`（develop。A1 を始めた時点。PR #286 のマージ）
 - implementation head commit: `未固定`
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票（2026-12-14、A3 統合案 revision 2 の push の後）: 次は外部計画レビュー（revision 2 は全体を読み直す）と owner の凍結の判断。凍結の前に残る作業: (1) 外部レビューの採否、(2) 判定 C の照合 script の合成の場合と期待を固定し、照合の試行を 1 回（[phase-a.md](../../.agents/skills/osm-workflow/references/phase-a.md)）、(3) AC の test の完全名と誤った実装の patch の固定。revision 1 の「Y の Wifi を driver から切る口の疎通」は、2 台の case を合否に使わなくなったので要らない（§5.3）。凍結版の commit の後、次は B。必要な権限: なし。
+- 引継ぎ票（2026-12-14、A3 統合案 revision 3 の push の後）: 次は owner の凍結の判断（revision 2 の外部計画レビューの凍結の条件 P1・P2・P3 の 1 つ目は §5.4 のとおり直した）。凍結の前に残る作業: (1) 外部レビューが求めれば revision 3 の差分の確認、(2) 判定 C の照合 script の合成の場合と期待を固定し、照合の試行を 1 回（[phase-a.md](../../.agents/skills/osm-workflow/references/phase-a.md)）、(3) AC の test の完全名と誤った実装の patch の固定。revision 1 の「Y の Wifi を driver から切る口の疎通」は、2 台の case を合否に使わなくなったので要らない（§5.3）。凍結版の commit の後、次は B。必要な権限: なし。
 
 ## 1. 目的と対象外
 
@@ -39,7 +39,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
   - **取得元:** `HttpContentArtifactSource` は接続できない・期限（応答 30 秒・無通信 30 秒）・2xx と 404 以外・redirect・途中の切断を `ContentDeliveryException(TransportFailure)` で投げ、404 だけを「無い」にする。401・403・5xx も `TransportFailure` になる（`ContentArtifactSource.cs` の status の分岐）。応答しない server は、無通信の期限で 30 秒の内に失敗になる。黙って待ち続けるのは、少しずつ bytes を送り続ける server の時だけである。
   - **調停:** `ContentAcquisition` は取得元ごとの試行を `ContentAcquisitionResult.Attempts`（段・取得元・outcome・理由）に残す。全ての取得元に届かなかった時も、404 で「無い」と答えた時も、結果の状態は同じ `NotFound` で、理由は `No origin could deliver the target <revision>.` だけである。
   - **単位の供給:** `ContentUnitSupply` は組の取得が失敗すると、待ち手を `ContentUnitSupplyException`（状態と `result.Reason`）で失敗させる。組の record と log の 1 行（`[ContentUnits] supply …`。失敗は `LogWarning`、他は `Log`）は組の終わりにだけ書き、失敗の欄は例外の message だけで、取得元ごとの attempts を写さない。組の始まりの行は無い。供給は取得の進みの口（`IProgress<ContentUnitAcquisitionProgress>`）を使っていない（`AcquireLeasedAsync` に口が無い。`AcquireAsync`・`AcquireHeldAsync` には在る）。先読みは 1 回失敗したら、その供給の寿命の間は始めない。
-  - **Play の入口と遷移:** `RegisteredUnitsProvider.PrepareAsync` が `EnsureRegisteredAsync` を待ち、失敗は `ContentRequestLoader` が `CandidatePreparationFailed` で包む（`ContentResolutionException` の message は解決の結果と拒否の理由で、内の例外の message を含まない）。Title は「スタート」で `SwitchScene(Title → Home, CancellationToken.None)` を呼び、失敗を `ZLogError(ex, "Title → Home 失敗 {ex.Message}")` に書く。ZLogger の出力先は JSON の file と stream だけで Unity の Console への出力先が無い（`AppLoggerFactory.cs`）ので、この行は Console に出ない。Console に必ず出る失敗の行は、供給の `[ContentUnits] supply …` の `LogWarning` である（`SceneDirector` の `Debug.LogError`（`SceneDirector.Loading.cs` の incremental load の失敗）がこの経路で出るか、内の例外の文を含むかは未確認。T3 の R1 で記録する）。`SceneDirector` は PoNR の後に Title を unload してから Home を足すので、Home が失敗すると空の画面が残る。
+  - **Play の入口と遷移:** `RegisteredUnitsProvider.PrepareAsync` が `EnsureRegisteredAsync` を待ち、失敗は `ContentRequestLoader` が `CandidatePreparationFailed` で包む（`ContentResolutionException` の message は解決の結果と拒否の理由で、内の例外の message を含まない）。Title は「スタート」で `SwitchScene(Title → Home, CancellationToken.None)` を呼び、失敗を `ZLogError(ex, "Title → Home 失敗 {ex.Message}")` に書く。ZLogger の出力先は JSON の file と stream だけで Unity の Console への出力先が無い（`AppLoggerFactory.cs`）ので、この行は Console に出ない。`SceneDirector.SwitchSceneCore` は PoNR の後の `AddScene` の例外を catch せず、log も書かずに呼び手へ投げる（`finally` は表示を閉じるだけ。`SceneDirector.Transitions.cs`）。よって Title → Home の経路で Console に出る失敗の行は、供給の `[ContentUnits] supply …` の `LogWarning` の 1 行だけである。この行は機械の読む欄（`batch=`・`kind=`・`units=`・`state=`・`deliveredBytes=` ほか約 15 欄）の後の末尾の `failure=` に例外の文が入るので、Console の一覧で読めるのは `state=Failed deliveredBytes=0 …` までで、warning の表示を切った Console では何も見えない（`SceneDirector.Loading.cs` の incremental load の失敗は catch して `Debug.LogError` で書き、Play は続く。この経路が単位の供給に当たるかは未確認で、T3 の R1 で記録する）。`SceneDirector` は PoNR の後に Title を unload してから Home を足すので、Home が失敗すると空の画面が残る。
   - **Play の前の取得（host）:** `ContentAcquireLauncher`・`ContentUnitAcquireStep` は Play の前に base（目的 build、または単位の起動の組）だけを取る。全ての単位を Play の前に取る操作は無い（Delivery 窓の `Prepare` も起動の組まで）。
 - UC ごとの利用者の入力:
 
@@ -85,13 +85,13 @@ LAN の取得元から単位を取る Editor の Play の中で取得が進ま�
 
 #### 成立条件
 
-- **S1 失敗の行が次の操作を示す。** 要求の組の失敗の supply の行と `ContentUnitSupplyException` の文に、分類、取得元ごとの最後の試行（段・取得元の id・outcome・理由）、分類ごとの次の操作の 1 文が入る。次の操作の文は実在する操作だけを示す:
-  - 届かない: 「取得元の server が動いているか、この PC から取得元の URL（`OSMContentOrigin.json`）へ届くかを確かめ、Play を止めてやり直す。」と、既に入った単位は cache に残り次の Play で取り直さない事。
+- **S1 失敗に気づけて、次の操作が読める。** 要求の組の失敗では、今の機械の読む 1 行（`FormatLog`。書式と照合の script の入力は変えない）とは別に、人が読む行を 1 つ `LogError` で書く（Play が続けられなくなりうる失敗なので error。Console の一覧に見える行の頭から「何が（組の番号と単位）・分類・次の操作」の順で、取得元ごとの最後の試行（段・取得元の id・outcome・理由）はその後ろ）。`ContentUnitSupplyException` の文は今の頭（状態と理由）を変えずに、分類・取得元ごとの最後の試行・次の操作を後ろに足す（文の頭を assert する既存の test を変えないため）。先読みの失敗は Play が続くので、人が読む行を `LogWarning` で書く（S2）。次の操作の文は実在する操作だけを示し、呼び手の成り行き（供給は知らない）を断定しない:
+  - 届かない: 「取得元の server が動いているか、この PC から取得元の URL（`OSMContentOrigin.json`）へ届くかを確かめる。画面が進まない時は Play を止めてやり直す。」と、既に入った単位は cache に残り次の Play で取り直さない事。
   - 取得元に無い: 「取得元が配る content の revision と、取得する revision が合っているかを確かめる。」
   - 整合性: 「取得元の content を配り直す。」
   - 確定（他）: 今の状態の名前と理由だけ（次の操作を推測で書かない）。
-- **S2 先読みの失敗の行が影響を示す。** 先読みの失敗の行に、分類と取得元ごとの理由と「この Play の間は先読みを止める。残りの単位は要求の時に取る」が入る。
-- **S3 待っている事が分かる。** 要求の組が取得に入る時に始まりの 1 行（組の番号、単位、取得元の id の列、「取得元が応答しない時は、要求ごとに応答 30 秒・無通信 30 秒の期限で失敗の行が出る。待てない時は Play を止めてよい」）を `Log` で書く。要求が走っている先読みの仕事の後ろに並んだ時（要求は先読みに合流せず、その終わりを待つ。`ContentUnitSupply` の remarks「先読み」）は、並んだ時点で始まりの行を書き、待っている先読みの単位を入れる。要求の組と先読みの仕事の取得の間、届いた bytes が直前の報告より増えた報告で、前の進みの行（または始まりの行・仕事の始まり）から 5 秒以上たっていれば進みの 1 行（組の種類と番号、届いた bytes / 合計、単位の位置）を書く。増えない報告（最初の file を開いた時の 0 byte の報告、同じ値の報告）では書かない。取得元を切り替えて数が 0 から数え直す時は、切り替えた後に増えた報告から数える。開発者の読み方: 進みの行が続いていれば待つ。進みの行が出ない間も、各 HTTP の要求は今の期限で終わる。ただし 1 単位の取得は取得元ごとに複数の要求（照会の 2 本（head と `<rev>/transport.json`）、pre-read、install の file）を順に出し、それぞれが期限を持つので、失敗の行が出るまでに 60 秒を超えうる（期限の合計の上限は保証しない。§2.5）。
+- **S2 先読みの失敗の行が影響を示す。** 先読みの失敗の人が読む行（`LogWarning`）に、分類と取得元ごとの理由と「この Play の間は先読みを止める。残りの単位は要求の時に取る」が入る。
+- **S3 待っている事が分かる。** 要求の組が取得に入る時に始まりの 1 行（組の番号、単位、取得元の id の列、「取得元が応答しない時は、要求ごとに応答 30 秒・無通信 30 秒の期限で失敗の行が出る。待てない時は Play を止めてよい」）を `Log` で書く。要求が走っている先読みの仕事の後ろに並んだ時（要求は先読みに合流せず、その終わりを待つ。`ContentUnitSupply` の remarks「先読み」）は、並んだ時点で待ちの 1 行を要求ごとに書く。並んだ時点の要求は `_queue` の `Request` で、組（`Batch` と record の番号）は worker が `NextBatch` で作るまで無いので、待ちの行は組の番号を持たず、要求の単位と待っている先読みの単位を出す。後で複数の要求が 1 つの組にまとまっても、別の組に分かれても、始まりの行は組が取得に入る時の組ごとに 1 行のまま。要求の組と先読みの仕事の取得の間、届いた bytes が直前の報告より増えた報告で、前の進みの行（または始まりの行・仕事の始まり）から 5 秒以上たっていれば進みの 1 行（組の種類と番号、届いた bytes / 合計、単位の位置）を書く。増えない報告（最初の file を開いた時の 0 byte の報告、同じ値の報告）では書かない。取得元を切り替えて数が 0 から数え直す時は、切り替えた後に増えた報告から数える。開発者の読み方: 進みの行が続いていれば待つ。進みの行が出ない間も、各 HTTP の要求は今の期限で終わる。ただし 1 単位の取得は取得元ごとに複数の要求（照会の 2 本（head と `<rev>/transport.json`）、pre-read、install の file）を順に出し、それぞれが期限を持つので、失敗の行が出るまでに 60 秒を超えうる（期限の合計の上限は保証しない。§2.5）。
 - **S4 やり直しが進む。** 失敗の後に Play を止めてやり直すと、前の Play で入った単位は `AlreadyInstalled` で取得元を呼ばず、残りの単位を取る。
 
 ### 2.4 受け入れ条件（A3 統合案。test の名前は仮で、完全名は凍結の前に固定する）
@@ -100,12 +100,12 @@ LAN の取得元から単位を取る Editor の Play の中で取得が進ま�
 
 | AC | 条件 | 検証 | 紐付け |
 |---|---|---|---|
-| AC1 | 分類の表: 全て届かない・全て 404・混在（404 と届かない）・整合性と届かないの混在・`Threw`・`MismatchedEntry`・directory の file の欠けの各行で、調停の印と、供給の例外の文と log の行の分類と次の操作の文が §2.3 の I1・S1 のとおり。取得元ごとの最後の試行が文に出る | EditMode（offline）、調停の印の表（`ContentAcquisitionRulesTests`・`ContentAcquisitionTests`）と供給の行ごとの case（`ContentUnitSupplyFailureReportTests`） | I1、S1 |
+| AC1 | 要求の組の失敗で、機械の 1 行（`FormatLog` の書式は今のまま）と別に、人が読む行が `LogError` で 1 行出て、行の頭から組の番号と単位・分類・次の操作の順に並ぶ（`LogAssert.Expect` で水準と頭の文を見る）。先読みの失敗の人が読む行は `LogWarning`。分類の表: 全て届かない・全て 404・混在（404 と届かない）・整合性と届かないの混在・`Threw`・`MismatchedEntry`・directory の file の欠けの各行で、調停の印と、供給の例外の文と log の行の分類と次の操作の文が §2.3 の I1・S1 のとおり。取得元ごとの最後の試行が文に出る | EditMode（offline）、調停の印の表（`ContentAcquisitionRulesTests`・`ContentAcquisitionTests`）と供給の行ごとの case（`ContentUnitSupplyFailureReportTests`） | I1、S1 |
 | AC2 | 先読みの失敗の行に分類、取得元ごとの理由、影響の文が出る | EditMode `ContentUnitPrefetchTests` に case を足す | S2 |
-| AC3 | 要求の組の始まりの行が 1 行。走っている先読みの仕事の後ろに並んだ要求は、並んだ時点で先読みの単位を含む始まりの行が出て、先読みの進みの行も出る。偽の取得元が bytes を段階的に渡す時、進みの行は前の行から 5 秒以上たった増えた報告の時だけ出る（4.9 秒の増えた報告では出ない、5 秒で出る）。5 秒以上たった後の 0 byte の報告と同じ値の報告では出ない。取得元の切り替えで数が 0 に戻った後は、増えた報告から出る。長い転送（時計で 120 秒進める）は失敗にならない | EditMode `ContentUnitSupplyProgressTests` | S3、I2 |
+| AC3 | 要求の組の始まりの行が組ごとに 1 行。走っている先読みの仕事の後ろに 2 つの要求が並ぶ時、並んだ時点で要求ごとに待ちの行（組の番号なし、要求の単位と先読みの単位）が出て、先読みの進みの行も出る。2 つが 1 つの組にまとまる case と別の組に分かれる case で、始まりの行は組ごとに 1 行。偽の取得元が bytes を段階的に渡す時、進みの行は前の行から 5 秒以上たった増えた報告の時だけ出る（4.9 秒の増えた報告では出ない、5 秒で出る）。5 秒以上たった後の 0 byte の報告と同じ値の報告では出ない。取得元の切り替えで数が 0 に戻った後は、増えた報告から出る。長い転送（時計で 120 秒進める）は失敗にならない | EditMode `ContentUnitSupplyProgressTests` | S3、I2 |
 | AC4 | 進みの観測の継続が停止の後に main thread で走っても行を書かない。始まりの行を渡した後の停止も同じ | EditMode `ContentUnitSupplyProgressTests` | I3 |
 | AC5 | 2 単位の組の 1 つ目が入り 2 つ目が届かずに失敗した後、新しい session（次の Play）の同じ要求で、1 つ目は `AlreadyInstalled`、2 つ目だけを取る | EditMode `ContentUnitSupplyFailureReportTests` | S4 |
-| AC6 | 模擬の server が要求の組の対象の単位の接続を、要求を読んだ後に応答せずに切る（§5.3）。「スタート」の時点で対象の単位が cache に無い事を record で確かめる。Console に始まりの行と、届かない分類・取得元・次の操作の失敗の行が出る。Play を止めた後の接続 0・`staging/` 空。規則を外した次の Play が季節の Scene の stable まで進む | T3（1 台。`R1`） | S1、I4 |
+| AC6 | 模擬の server が要求の組の対象の単位の接続を、要求を読んだ後に応答せずに切る（§5.3）。「スタート」の時点で対象の単位が cache に無い事を record で確かめる。Console に始まりの行と、人が読む失敗の行が error で出て、Console の一覧に見える範囲（行の頭の 1 行目）で分類と次の操作が読める（画面の記録で見る）。取得元の id と理由がその後ろに出る。Play を止めた後の接続 0・`staging/` 空。規則を外した次の Play が季節の Scene の stable まで進む | T3（1 台。`R1`） | S1、I4 |
 | AC7 | 模擬の server が対象の単位を遅く送る（`bytesPerSecond`、全体で 120 秒より長い。実時間で足した期限（P7）を見つけるため）。進みの行が 5 秒以上の間隔で続き、失敗せずに季節の Scene が stable になる | T3（1 台。`R2`） | S3、I2 |
 | AC8 | 止まる server（応答の head の前、body の途中）に要求の組と先読みが当たっている間と、失敗の後に Play を止める。止めた後の接続 0、`staging/` 空、log に停止の後の supply の行が出ない、次の Play の同じ単位の取得と登録が成功する（U11 の (bx)） | T3（1 台。`R3`） | I3、I4 |
 
@@ -121,7 +121,7 @@ LAN の取得元から単位を取る Editor の Play の中で取得が進ま�
 ### 2.6 owner の決定と、担当が決めた事
 
 - owner の決定（2026-12-14、PR #290 の comment と chat）: 目的の置き直し（§1）、最小案（自動の取り直しをしない）、先読みの復旧は次の Play に任せる、SceneDirector と Title を変えない、専用の UI を作らない。revision 1 の D-1〜D-4 はこれで閉じた（D-1 は取り直さない、D-2 は今の画面のまま、D-3 は Console の行だけ、D-4 は Play の前の取得を含めない）。
-- 担当が決めた事: 分類を調停の internal の印に置く（owner の comment の「Acquisition は分類」と同じ）、進みの行の最短の間隔 5 秒（無通信の期限 30 秒の内に 5 回まで出せ、Console を埋めない）、始まりの行を要求の組だけに出す（先読みの仕事は単位ごとに始まるので Console を埋める。進みの行は先読みにも出す。要求が先読みの後ろで待つ間に何も出ない状態を無くすため）、log の水準は今のまま（失敗は `LogWarning`。Console に必ず出る失敗の行はこれだけなので、次の操作の文はこの行に置く。`LogError` に上げると、失敗を注入する既存の test が Unity の test runner の未予期の error で落ちる。Title の `ZLogError` は変えない）、2 台の case を合否に使わない（§5.3）。
+- 担当が決めた事: 分類を調停の internal の印に置く（owner の comment の「Acquisition は分類」と同じ）、進みの行の最短の間隔 5 秒（無通信の期限 30 秒の内に 5 回まで出せ、Console を埋めない）、始まりの行を要求の組だけに出す（先読みの仕事は単位ごとに始まるので Console を埋める。進みの行は先読みにも出す。要求が先読みの後ろで待つ間に何も出ない状態を無くすため）、log の水準（機械の 1 行は今のまま。人が読む行は要求の組の失敗を `LogError`、先読みの失敗を `LogWarning`。Play が続けられなくなりうる失敗を warning の表示を切った Console でも見せるため。費用として、要求の組の失敗を注入する既存の test は Unity の test runner の未予期の error で落ちるので、Phase B で `LogAssert.Expect` を足す。Title の `ZLogError` は変えない）、2 台の case を合否に使わない（§5.3）。
 
 ### 2.7 判定定義と停止規則
 
@@ -139,8 +139,8 @@ LAN の取得元から単位を取る Editor の Play の中で取得が進ま�
 | `Runtime/BuildContent/Distribution/ContentAcquisitionRules.cs` | 照会の `Unavailable` を取得元ごとの種別として持たせ（`Unanswered` の行動は変えない）、取得元が尽きた時の分類（I1 の許可の列）を表の 1 か所に置く | 分類の規則 | static | なし | internal | `ContentAcquisitionRulesTests` に表の行 | 135 → 約 165 |
 | `Runtime/BuildContent/Distribution/ContentAcquisition.cs`・`ContentAcquisitionTypes.cs` | 取得元が尽きた枝で分類の印を `ContentAcquisitionResult` の internal の欄に入れる。状態・理由・attempts は変えない | 分類の記録 | 結果と同じ | Rules | internal の欄だけ | `ContentAcquisitionTests` に印の assert | 453 → 約 465、258 → 約 270 |
 | `Runtime/BuildContent/Distribution/ContentUnitAcquisition.cs` | `AcquireLeasedAsync` に進みの口（省略可の引数）を足し、中の取得へ渡す | 進みの観測 | 既存 | 既存 | internal | 既存の test | 数行 |
-| `Runtime/BuildContent/ContentUnitSupply.cs` | 要求の組の始まりの行（先読みの後ろに並んだ時は並んだ時点）、要求の組と先読みの仕事の進みの観測（`_sync` の中で最後の行の時刻を `_clock` で持ち、5 秒以上なら main thread へ渡す。渡した継続は停止を確かめ直す）、失敗の例外に分類と試行を渡す | S1〜S3・I3 | 既存 | Records | internal | 新しい `ContentUnitSupplyProgressTests`・`ContentUnitSupplyFailureReportTests`、`ContentUnitPrefetchTests` | 685 → 約 730。500 行を既に超えている。分割しない理由: 足すのは log の口の呼び出しと進みの時刻 1 つで、状態は全て `_sync` の中にある。書式は Records へ出す |
-| `Runtime/BuildContent/ContentUnitSupplyRecords.cs` | 分類・取得元ごとの最後の試行の要約（`id:stage:outcome:reason`。段の値は `Target`（照会）と `Fetch`（pre-read と install）の 2 つだけで、pre-read と install はどちらも outcome `Unreachable` なので、要約では区別しない。区別は理由の文に任せる）・次の操作の文の書式、始まりと進みの行の書式、`ContentUnitSupplyException` の文の書式 | S1〜S3 | 既存 | 結果の型 | internal | 書式の test（照合の script の入力なので欄の順を固定） | 153 → 約 220 |
+| `Runtime/BuildContent/ContentUnitSupply.cs` | 要求の組の始まりの行、先読みの後ろに並んだ要求の待ちの行（`EnsureRegisteredAsync` の列に入れる所）、要求の組の失敗の人が読む行（`LogError`）と先読みの失敗の人が読む行（`LogWarning`）、要求の組と先読みの仕事の進みの観測（`_sync` の中で最後の行の時刻を `_clock` で持ち、5 秒以上なら main thread へ渡す。渡した継続は停止を確かめ直す）、失敗の例外に分類と試行を渡す | S1〜S3・I3 | 既存 | Records | internal | 新しい `ContentUnitSupplyProgressTests`・`ContentUnitSupplyFailureReportTests`、`ContentUnitPrefetchTests`。要求の組の失敗を注入する既存の test に `LogAssert.Expect` を足す | 685 → 約 740。500 行を既に超えている。分割しない理由: 足すのは log の口の呼び出しと進みの時刻 1 つで、状態は全て `_sync` の中にある。書式は Records へ出す |
+| `Runtime/BuildContent/ContentUnitSupplyRecords.cs` | 人が読む失敗の行（頭から組の番号と単位・分類・次の操作、後ろに取得元ごとの試行）と待ちの行の書式、分類・取得元ごとの最後の試行の要約（`id:stage:outcome:reason`。段の値は `Target`（照会）と `Fetch`（pre-read と install）の 2 つだけで、pre-read と install はどちらも outcome `Unreachable` なので、要約では区別しない。区別は理由の文に任せる）・次の操作の文の書式、始まりと進みの行の書式、`ContentUnitSupplyException` の文の書式 | S1〜S3 | 既存 | 結果の型 | internal | 書式の test（照合の script の入力なので欄の順を固定） | 153 → 約 220 |
 | `Tests/Editor/Build/Units/ContentUnitSupplyProgressTests.cs`・`ContentUnitSupplyFailureReportTests.cs`（新） | AC1・AC3〜AC5 | — | — | 偽の取得元に「bytes を段階的に渡す」「この単位だけ届かない」を足す | — | — | 新 約 200・約 250 |
 | `tools/s43b-lan-server.ps1` | 規則に「要求を読んだ後に応答せずに接続を切る」を足す | AC6 の注入 | test の道具 | なし | — | — | 608 → 約 630 |
 | `tools/s43b4-lan-outage.ps1`（新） | R1〜R3 の case（S4-3b-2 の driver の 1 台の形） | T3 | test の道具 | Harness の scenario の基盤 | — | — | 新 |
@@ -162,7 +162,7 @@ public の状態の値と型は変えない。asmdef の参照は足さない。
 - 単体テスト: 分類の表（I1 の経路ごとの行）、書式、供給（偽の取得元と時計の注入）。
 - 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.Editor.Build.Units` と `OneStarMaker.Tests.BuildContent.Distribution`（変えた型を参照する既存の test を検索で足す。失敗の文を assert する既存の test は文の頭を変えないので通る見込み。変わる物は Phase B で直し、理由を §6 に書く）。
 - 判定必須テスト: AC1〜AC5 の test の限定 run と T3 の R1〜R3。test の完全名は凍結の前に固定する。全 EditMode 回帰は含めない（全回帰ゲートで流す）。
-- 誤った実装の patch（凍結の前に名指しの test と一緒に固定する。候補）: P1 状態の `NotFound` だけで分類し 404 を「届かない」にする（AC1）、P2 整合性と届かないの混在を「届かない」にする（AC1）、P3 取得元ごとの理由を写さない（AC1）、P4 次の操作の文を分類に依らず同じにする（AC1）、P5 進みの報告が来るたびに行を出す（0 byte・同じ値の報告でも出す）・間隔を守らない（AC3）、P6 進みの継続が停止を確かめ直さない（AC4）、P7 `_clock` を使わない実時間の期限（`CancelAfter`・timer）を取得に足す（AC3 の 120 秒の case は注入した時計で進めるので見つけない。AC7 の 120 秒より長い実の転送と、判定 C の差分の検査（変えた file に新しい `CancelAfter`・`Timer`・`Task.Delay` が無い）で見つける）、P8 先読みの後ろに並んだ要求の始まりの行を、先読みの終わりまで書かない（AC3）。
+- 誤った実装の patch（凍結の前に名指しの test と一緒に固定する。候補）: P1 状態の `NotFound` だけで分類し 404 を「届かない」にする（AC1）、P2 整合性と届かないの混在を「届かない」にする（AC1）、P3 取得元ごとの理由を写さない（AC1）、P4 次の操作の文を分類に依らず同じにする（AC1）、P5 進みの報告が来るたびに行を出す（0 byte・同じ値の報告でも出す）・間隔を守らない（AC3）、P6 進みの継続が停止を確かめ直さない（AC4）、P7 `_clock` を使わない実時間の期限（`CancelAfter`・timer）を取得に足す（AC3 の 120 秒の case は注入した時計で進めるので見つけない。AC7 の 120 秒より長い実の転送と、判定 C の差分の検査（変えた file に新しい `CancelAfter`・`Timer`・`Task.Delay` が無い）で見つける）、P8 先読みの後ろに並んだ要求の待ちの行を、先読みの終わりまで書かない（AC3）、P9 次の操作を機械の行の末尾（`failure=`）にだけ置き、人が読む行を出さないか行の頭に置かない（AC1、AC6）、P10 要求の組の人が読む行を `LogWarning` で書く（AC1）。
 - 全回帰ゲートの適用除外: なし。実行条件は `-WithGraphics`。
 
 ### 5.2 動作確認と判定 C の担当
@@ -177,7 +177,7 @@ public の状態の値と型は変えない。asmdef の参照は足さない。
 | case | 担当・環境 | 操作 | 観測と合否 |
 |---|---|---|---|
 | R1（AC6） | X の 1 台。模擬の server（loopback） | 単位の revision の Play。要求の組の対象の単位は「スタート」の時点で cache に無い物にする（先読みの最初の単位に 1 回だけの 503 を当てて先読みを止めておく。S4-3b-2 の `U2` と同じ手）。対象の単位の path に「要求を読んだ後に応答せずに切る」を当て、「スタート」を送る。失敗の行の後に Play を止め、規則を外して Play し直す。前提（対象の単位が cache に無い）が record で崩れた run は不成立 | 始まりの行、失敗の行（分類「届かない」、取得元の id と理由、次の操作）。停止の後の接続 0、`staging/` 空。次の Play で季節の Scene が stable、前の Play で入った単位は `AlreadyInstalled` |
-| R2（AC7） | 同 | 対象の単位を `bytesPerSecond` で遅く送る（全体で 30 秒より長く） | 進みの行が 5 秒以上の間隔で続き、失敗の行が出ず、季節の Scene が stable |
+| R2（AC7） | 同 | 対象の単位を `bytesPerSecond` で遅く送る（全体で 120 秒より長く。P7 を見つけるため） | 進みの行が 5 秒以上の間隔で続き、失敗の行が出ず、季節の Scene が stable |
 | R3（AC8、(bx)） | 同 | 応答の head の前・body の途中で止まる規則に要求の組と先読みが当たっている間、と R1 の失敗の後に、Play を止める（各 1 回） | 止めた後の接続 0、`staging/` 空、次の Play の取得と登録が成功、log に停止の後の supply の行が出ない |
 
 - 2 台が要らない理由: 実の Wifi の切断（経路が無く GET を出さない）と R1 の切り方（要求を読んだ後に切る）は socket の上で違うが、どちらも取得口の `TransportFailure` になり、照会の段で `Unavailable`、pre-read と install の段で `Unreachable` に落ちるので、調停より上の分類と行は同じ code を通る。このスライスは取り直さないので、interface が消えて戻る時の socket の振る舞い（half-open など）に依る主張を持たない。half-open で無通信の期限より長く塞がる経路が在っても、進みの行が出ない事で「待っても進まない」と読め、期限か停止で終わる。2 台の実の Wifi の切断は、要る時に観測の case として Y の実行担当が足す（合否に使わない）。
@@ -208,7 +208,17 @@ public の状態の値と型は変えない。asmdef の参照は足さない。
 | 目的レビュー | 保証: 有限の時間で止まったと判定、知らせに何が・なぜ・次の操作、やり直しを前の失敗が壊さない、Editor が固まらない、壊れた content で進まない、戻った時に沈黙しない、揺らぎで誤報しない、同じ知らせで Console を埋めない | 初稿に無い保証は無い。「有限の時間」は今の要求ごとの期限で満たし、合計の上限と少しずつ送る server は保証しない（§2.5。進みの行が出るので「待っても進まない」とは誤読しない）。他は S1・S3・S4・I2〜I4 に当たる |
 | 目的レビュー | 作らない: timeout・再試行の設定、再試行の操作・UI、取得元の差し替え・自動の切り替え、自動回復だけに頼る作り、Player 向けの UI、配る側の監視、network の診断、差分取得、外部への通知 | 初稿はどれも作らない（§1 の対象外、§2.6） |
 
-- 影響する A2 観点の再レビュー: 要らないと判断した。A3 の変更はゲートの指摘をそのまま採った物で、新しい責務・依存・状態を足していない（足した始まりの行の時点と先読みの進みの行は、ゲート 4 の提案そのもの）。目的・利用者の欄は A2 の後に変えていない。
+- revision 2 の外部計画レビュー（PR #290 の comment、2026-12-14、commit `1498a05f` を静的に照合）: 判定は修正後に凍結可。採否:
+
+| 出所 | 指摘 | 採否と理由 |
+|---|---|---|
+| 外部 P1（凍結前） | `SwitchSceneCore` は PoNR の後の失敗を log に書かずに投げ、Title の `ZLogError` は Console に出ないので、Console の失敗は長い機械の 1 行の warning だけで、次の操作は末尾に来る。warning を切った Console では何も見えない。AC6 はこれを GO で通す | 採用。機械の 1 行とは別に人が読む行を足し（頭から何が・分類・次の操作）、要求の組は `LogError`、先読みは `LogWarning`（S1・S2、§2.6）。AC1 に水準と行の頭、AC6 に Console の一覧で読める事を足し、P9・P10 を足した。§1 の現況を code の読みで書き直した（incremental load の経路は R1 の確認として残す）。既存の test の `LogAssert.Expect` は Phase B の費用として §3 に書いた |
+| 外部 P2（凍結前） | 並んだ時点の要求には組の番号が無く、複数の要求がまとまる・分かれる時の行の数が決まっていない | 採用。並んだ時点の行を「待ちの行」として別に定め（組の番号なし、要求ごとに 1 行）、始まりの行は組ごとに 1 行のまま（S3、AC3、P8） |
+| 外部 P3 | R2 の転送の長さが §2.4（120 秒）と §5.3（30 秒）で違う | 採用。§5.3 を 120 秒より長くに揃えた |
+| 外部 P3 | 次の操作の「Play を止めてやり直す」は、呼び手が生き残る経路では強すぎる | 採用。「取得元を確かめる。画面が進まない時は Play を止めてやり直す」と条件つきにした（S1） |
+| 外部 P3 | 先読みの進みの行は要求が待つ間だけで足りる（採否は担当） | 不採用（今の案のまま常に出す）。待つ間だけにすると、先読みの進みの行を出すかを要求の列の状態で分ける条件が増える。5 秒より短い仕事は行を出さないので Console を埋めない |
+
+- 影響する A2 観点の再レビュー: 要らないと判断した。revision 3 の変更は外部レビューの指摘をそのまま採った log の行と水準と文で、責務・依存・状態を足していない（待ちの行は列に入れる所で書くだけ）。revision 2 の A3 の変更もゲートの指摘をそのまま採った物で、新しい責務・依存・状態を足していない（足した始まりの行の時点と先読みの進みの行は、ゲート 4 の提案そのもの）。目的・利用者の欄は A2 の後に変えていない。
 
 ## 6. Phase B 実装結果
 
