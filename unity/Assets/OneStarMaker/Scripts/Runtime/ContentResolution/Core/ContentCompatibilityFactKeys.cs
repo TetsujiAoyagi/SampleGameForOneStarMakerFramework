@@ -18,7 +18,10 @@ namespace OneStarMaker.Runtime.ContentResolution
         /// <summary>予約 key の接頭辞。ホスト固有の key はこの接頭辞を使わない。</summary>
         public const string ReservedPrefix = "osm.compat.";
 
-        /// <summary>候補を作った engine の version。互換の基準の値と ordinal で完全一致させる。</summary>
+        /// <summary>
+        /// 候補を作った engine の version。記録の事実で、互換の規則は在る事（空・空白でない事）だけを見て、値は比べない
+        /// （別の engine の版で作った候補も採る）。版で制限したい host は自分の述語でこの事実を読む。
+        /// </summary>
         public const string EngineVersion = ReservedPrefix + "engineVersion";
 
         /// <summary>

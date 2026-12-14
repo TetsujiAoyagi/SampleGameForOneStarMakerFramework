@@ -11,8 +11,6 @@ namespace OneStarMaker.Runtime.ContentResolution
     /// <remarks>
     /// engine の version は基準に持たない。OSM は別の engine の版で作った content を拒まない（実際に読めるかは engine に委ねる）。
     /// 候補の engine の version は事実として残るので、版で制限したい host は自分の述語（<see cref="ContentCompatibilityRule"/> の constructor）で読む。
-    /// </remarks>
-    /// <remarks>
     /// 汎用の既定値を持たない。既定値を置くと、この層が特定の engine・target を知ることになるためである。
     /// 値の出所（Player に焼いた値、Editor の build target、配布の定数等）はホストか後続の adapter が決める。
     /// revision は任意で、null は「固定しない」（互換な候補ならどの revision でも採ってよい）を意味する。

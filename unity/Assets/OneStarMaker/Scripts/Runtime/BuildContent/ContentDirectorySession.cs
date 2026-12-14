@@ -180,7 +180,7 @@ namespace OneStarMaker.Runtime.BuildContent
                 new ContentDirectoryLayers.Layer(true, normalized, overlayIdentity, overlayBackend));
             // 上書きの root の版は native の登録で root を読んだ後にしか分からないので、session を作った後に知らせる
             // （上書きの native の登録の中で落ちた時は残らない。base の版は予約の中の再検証で native の登録の前に知らせている）。
-            WarnIfBuiltWithAnotherUnity("overlay " + overlayIdentity, session.OverlayLayer?.Root?.OverlayBase?.UnityVersion);
+            WarnIfBuiltWithAnotherUnity("overlay " + overlayIdentity, OverlayUnityVersion(session.OverlayLayer));
             return session;
         }
 
@@ -343,7 +343,7 @@ namespace OneStarMaker.Runtime.BuildContent
                 _supply?.Stop();
             }
             // 上書きの root の版は native の登録の後にしか分からないので、足せた時だけ知らせる。
-            if (result.Failure == null) WarnIfBuiltWithAnotherUnity("overlay " + overlayIdentity, _layers.Overlay?.Root?.OverlayBase?.UnityVersion);
+            if (result.Failure == null) WarnIfBuiltWithAnotherUnity("overlay " + overlayIdentity, OverlayUnityVersion(_layers.Overlay));
             return result;
         }
 
@@ -393,6 +393,14 @@ namespace OneStarMaker.Runtime.BuildContent
                 },
                 out var reverified);
             return new ContentDirectorySession(layers, target, reverified);
+        }
+
+        // 上書きの root の記録の Unity の版。root は UnityEngine.Object なので、破棄を見落とさないよう != で確かめる（?. を使わない）。
+        private static string? OverlayUnityVersion(ContentDirectoryLayers.Layer? layer)
+        {
+            if (layer == null) return null;
+            var root = layer.Root;
+            return root != null ? root.OverlayBase?.UnityVersion : null;
         }
 
         /// <summary>登録の時の Unity の版の違いの Warning の行の頭。</summary>

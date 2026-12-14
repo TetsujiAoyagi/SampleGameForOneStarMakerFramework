@@ -108,6 +108,8 @@ namespace SampleGame.Tests.Editor.Build
             var older = PlayerCompatibility.ToJson(record).Replace("\"schemaVersion\": 2", "\"schemaVersion\": 1");
             Assert.That(older, Does.Contain("\"schemaVersion\": 1"));
             Assert.Throws<FormatException>(() => PlayerCompatibility.FromJson(older));
+            // まだ知らない後の版（規則を変えた記録）も読まない。
+            Assert.Throws<FormatException>(() => PlayerCompatibility.FromJson(PlayerCompatibility.ToJson(record).Replace("\"schemaVersion\": 2", "\"schemaVersion\": 3")));
             Assert.Throws<FormatException>(() => PlayerCompatibility.FromJson("{}"));
         }
     }
