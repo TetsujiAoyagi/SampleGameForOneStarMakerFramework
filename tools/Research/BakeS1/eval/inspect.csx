@@ -37,7 +37,8 @@ for (int i = 0; i < lms.Length; i++)
 var lp = UnityEngine.LightmapSettings.lightProbes;
 lines.Add("{\"kind\":\"lightProbes\",\"count\":" + (lp != null ? lp.count : -1) + ",\"asset\":" + Ref(lp) + ",\"lightmapsMode\":\"" + UnityEngine.LightmapSettings.lightmapsMode + "\"}");
 // LightingData.asset の sub-object と、SerializedObject の参照を書く
-var ldPath = "Assets/SampleGame/InGame/InGameSession/Seasons/Spring/Spring_Lighting/Spring_Lighting/LightingData.asset";
+// 出力先は Bake 時の Active Scene で決まるので、固定 path ではなく今の LightingData から引く
+var ldPath = UnityEditor.AssetDatabase.GetAssetPath(UnityEditor.Lightmapping.lightingDataAsset);
 foreach (var o in UnityEditor.AssetDatabase.LoadAllAssetsAtPath(ldPath)) {
   lines.Add("{\"kind\":\"ldObject\",\"obj\":" + Ref(o) + ",\"main\":" + (UnityEditor.AssetDatabase.IsMainAsset(o) ? "true" : "false") + "}");
   var so2 = new UnityEditor.SerializedObject(o);

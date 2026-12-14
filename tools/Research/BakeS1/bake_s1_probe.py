@@ -234,7 +234,7 @@ def cmd_deps(a):
                          capture_output=True, text=True, encoding="utf-8", check=True).stdout
     ref_paths = {ln.strip().split("  [")[0].replace("unity/", "", 1)
                  for ln in ref.splitlines() if ln.startswith("  unity/")}
-    ext = [ln.strip() for ln in ref.split("repo 外の guid")[1].splitlines()[1:] if ln.strip()]
+    ext = [ln.strip() for ln in ref.split("repo 外の guid（")[1].splitlines()[1:] if ln.strip()]
     rec = {d["path"]: d for d in deps["recursive"]}
     print(f"REF（S2 の静的閉包）: {len(ref_paths)} 資産、repo 外 guid {len(ext)}")
     print(f"GetDependencies(7 Scene, recursive): {len(rec)} 資産")
@@ -254,6 +254,52 @@ def cmd_deps(a):
         print(f"  {g}\t{by_guid.get(g, '（出ない）')}")
 
 
+def _inspect(path):
+    rows = [json.loads(x) for x in Path(path).read_text(encoding="utf-8").splitlines() if x.strip()]
+    out = {}
+    for r in rows:
+        k = r["kind"]
+        if k == "renderer":
+            out[("renderer", r["gid"])] = (r["lightmapIndex"], tuple(r["scaleOffset"]), r["contributeGI"], r["receiveGI"])
+        elif k == "scene":
+            ld = r["lightingData"]
+            out[("scene", r["path"])] = (ld.get("guid") if isinstance(ld, dict) else ld, ld.get("localId") if isinstance(ld, dict) else None)
+        elif k == "lightmap":
+            out[("lightmap", r["index"])] = tuple((r[c] or {}).get("name") if isinstance(r[c], dict) else None for c in ("color", "dir", "shadowMask"))
+        elif k == "ldObject":
+            out[("ldObject", r["obj"]["localId"])] = (r["obj"]["type"], r["obj"]["name"])
+        elif k == "ldRef":
+            ref = r["ref"]
+            out[("ldRef", r["owner"], r["prop"])] = (Path(ref["path"]).name, ref["localId"], ref["type"])
+        elif k in ("ldArray", "ldValue"):
+            out[(k, r["owner"], r["prop"])] = r.get("size", r.get("value"))
+        elif k == "light":
+            out[("light", r["scene"], r["path"])] = r["bakingOutput"]
+        elif k == "reflectionProbe":
+            out[("reflectionProbe", r["scene"], r["path"])] = Path((r["bakedTexture"] or {}).get("path", "") if isinstance(r["bakedTexture"], dict) else "").name
+    return out
+
+
+def cmd_inspect_diff(a):
+    A, B = _inspect(a.a), _inspect(a.b)
+    kinds = sorted({k[0] for k in set(A) | set(B)})
+    for kind in kinds:
+        ka = {k for k in A if k[0] == kind}
+        kb = {k for k in B if k[0] == kind}
+        diff = sorted((k for k in ka & kb if A[k] != B[k]), key=str)
+        print(f"{kind}: A {len(ka)}・B {len(kb)}・A だけ {len(ka - kb)}・B だけ {len(kb - ka)}・値が違う {len(diff)}")
+        for k in sorted(ka ^ kb, key=str)[: a.limit]:
+            print(f"  {'A' if k in ka else 'B'} だけ\t{k}\t{A.get(k, B.get(k))}")
+        for k in diff[: a.limit]:
+            print(f"  違う\t{k}\t{A[k]} -> {B[k]}")
+    # Renderer の lightmapIndex が lightmap の数の範囲か、参照が null でないか
+    for name, X in (("A", A), ("B", B)):
+        n = len([k for k in X if k[0] == "lightmap"])
+        bad = [k for k in X if k[0] == "renderer" and X[k][2] and not (0 <= X[k][0] < n)]
+        nulls = [k for k in X if k[0] == "lightmap" and X[k][0] is None]
+        print(f"{name}: lightmap {n} 枚、ContributeGI の Renderer で範囲外の lightmapIndex {len(bad)}、color が null の lightmap {len(nulls)}")
+
+
 def main():
     if hasattr(sys.stdout, "reconfigure"):
         sys.stdout.reconfigure(encoding="utf-8")
@@ -264,6 +310,7 @@ def main():
     p = sp.add_parser("collect"); p.add_argument("repo"); p.add_argument("out_dir"); p.add_argument("snap"); p.add_argument("--also", nargs="*"); p.set_defaults(f=cmd_collect)
     p = sp.add_parser("scene-diff"); p.add_argument("old"); p.add_argument("new"); p.set_defaults(f=cmd_scene_diff)
     p = sp.add_parser("deps"); p.add_argument("deps"); p.add_argument("commit"); p.set_defaults(f=cmd_deps)
+    p = sp.add_parser("inspect-diff"); p.add_argument("a"); p.add_argument("b"); p.add_argument("--limit", type=int, default=40); p.set_defaults(f=cmd_inspect_diff)
     a = ap.parse_args()
     a.f(a)
 

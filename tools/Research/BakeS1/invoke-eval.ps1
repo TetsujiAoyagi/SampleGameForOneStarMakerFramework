@@ -27,7 +27,8 @@ return "S1EVAL|$callId|" + System.Convert.ToBase64String(System.Text.Encoding.UT
 $stamp = (Get-Date).ToUniversalTime().ToString('yyyyMMddTHHmmssZ')
 [IO.File]::WriteAllText((Join-Path $OutDir "$stamp-$Name.cs"), $code, [Text.UTF8Encoding]::new($false))
 $encoded = [Convert]::ToBase64String([Text.Encoding]::UTF8.GetBytes($code))
-$raw = & (Join-Path $repo 'tools/unity-editor.cmd') eval $encoded 2>&1 | Out-String
+# tools/unity-editor.cmd は cmd.exe の 8191 字の上限で長い body を送れないので、同じ wrapper の .ps1 を直接呼ぶ
+$raw = & pwsh -NoLogo -NoProfile -File (Join-Path $repo 'tools/unity-editor.ps1') eval $encoded 2>&1 | Out-String
 $exit = $LASTEXITCODE
 [IO.File]::WriteAllText((Join-Path $OutDir "$stamp-$Name.response.txt"), "exit=$exit`n$raw", [Text.UTF8Encoding]::new($false))
 $m = [regex]::Match($raw, 'S1EVAL\|' + $callId + '\|([A-Za-z0-9+/=]*)')
