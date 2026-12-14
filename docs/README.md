@@ -41,7 +41,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 複数スライス計画（構図の正本、空間プロトコルの Plan など）も作業台に置いてよい。ただし harvest 先と期限を本文に書くこと。作業指示だけに限らない。
 §7 / §8 を持たない長期計画は検査3 の網に掛からない。harvest 期限を本文に書くこと。
 
-**program は次の表の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`）の状態は、表の下の各段落が持つ。
+**program は次の表の5件。** Artifact Storage は完了（保留list付き）で、他の4件は進行中。表に載せていない program（`CONTENT_CACHE_STRATEGY.md`、`STREAMING_S9_PROGRAM.md` と付属の `STREAMING_POLICY_BENCHMARK.md`、`VERIFICATION_LAYERS_PROGRAM.md`、`SCENE_SYSTEM_PROGRAM.md`、`ASSET_BUILDSYSTEM_INDEPENDENCE.md`）の状態は、表の下の各段落が持つ。
 
 | ファイル | 役割 | 実装キューか |
 |---|---|---|
@@ -54,6 +54,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 **未承認の単一スライス候補:** `UI_ACCESSIBILITY_BUTTON_PILOT.md` は Button の Windows Narrator 最初の実証に向けた A1 改稿（A2・PR コメントを照合）。実装キューではなく、検証経路と人間の A3 合意が未成立。保留中で、実装は未着手（2026-12-12）。owner は root、期限は 2027-02-28 または置換 revision、harvest 先は Architecture §6。上の表の program とは別に保持する。
 
 **検証の層:** `VERIFICATION_LAYERS_PROGRAM.md` は、受け入れ条件の証明の場所（.NET・対象の環境・Unity）を assembly の境界で決める検証の構造の A0 planning packet である。実装キューではない。状態・owner・期限・harvest 先は本文 §0 を正とする。
+
+**Scene System の再設計:** `SCENE_SYSTEM_PROGRAM.md` は、Scene System（通常の Scene 操作と Streaming）の利用者の契約を先に決め、SceneDirector の責務をその契約に沿って分ける program の A0 planning packet である（スライス列 SS-0〜SS-5 と SS-R1）。実装キューではない。owner の採用は未（2026-12-14）。状態・owner・期限・harvest 先は本文 §0 を正とする。
 
 **Content の disk cache の戦略:** `CONTENT_CACHE_STRATEGY.md` は content の disk cache の戦略（保持・片付けと修理・先読みの保証・検証の費用）の A0 planning packet で、`PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-3c-2 の行を 3 行に置き換える案である。実装キューではない。計画（A0 revision 2、外部の計画レビュー 1 巡目を反映）は `program` として owner が 2026-12-09 に採用し（PR #254。文書 §10 の D-1〜D-3 を推奨どおり採用）、S4-3c-2 の着手を指示した。S4-3c-2 は 2026-12-09、S4-3c-3 と S4-3c-4 は 2026-12-10、S4-3c-5 は 2026-12-11 に完了し、§6.1 の 4 行は全て済んだ（下の段落。文書の終了の作業は文書の §0 の引継ぎ票）。Architecture 13 章の契約は、各スライスの実装と一緒に変える。owner は root、期限は 2027-01-31 または各スライスの HANDOFF への取り込み、harvest 先は Architecture §13・§35 と `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`。上記 program とは別に保持する。
 
