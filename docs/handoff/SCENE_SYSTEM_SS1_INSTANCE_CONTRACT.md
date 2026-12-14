@@ -966,7 +966,7 @@ SS-1 がこの手順のために残す継ぎ目は 2 つ: 「新しい個体の 
 | AC12-b | F `SceneBoundChildTests.NameOnlyAdd_ClosingParent_NoRecreateNoResidue` | 親の `PreUnLoadAction` の gate | 親を作り直さない（Factory の回数）、子は残らない、新しい入口は `ParentRemoved`、旧い入口は `InvalidOperationException` |
 | AC12-c | F `SceneBoundChildTests.ForeignInstance_RejectedWithArgumentException` | なし | 別の Director の個体と偽の実装で `ArgumentException`（assert だけ。patch は無い） |
 | AC13 | F `SceneEventIdentityTests.Events_CarryInstance_SequenceMonotonic` | なし | 同じ個体の通知で同じ参照、次の世代で連番が増える、既存の span の名前と stage が変わらない（assert だけ） |
-| AC14 | `OneStarMaker.Tests.Editor.Build.PlayerKindEndToEndTests.BuildPlayable` → `LaunchPlayable`（既存、`[Explicit]`） | なし | game の log に `Player ready at Cell stream spawn` が 1 回、`record.jsonl` の Error 以上の行が develop の run と同じ。下の V3 |
+| AC14 | `OneStarMaker.Tests.Editor.Build.PlayerKindEndToEndTests.BuildPlayable` → `LaunchPlayableHuman`（既存、`[Explicit]`。実行の担当が desktop の操作で「スタート」を 1 回 click し、InGame の画面を保存して窓を閉じる） | なし | game の log に `OnStabledImpl HomeScene`・`[InGameSession] initial season ensure started`・`Player ready at Cell stream spawn` が各 1 回この順で出る、`record.jsonl` の Error 以上の行と `<unparsed>` が 0（develop の run と同じ）。下の V3 |
 | AC15 | F `SceneFailureReclaimTests.RemovalReleaseFailure_NotReportedRemoved_SecondRemoveFailsFast` | `UnitySceneUnloadAction` が投げる | `Remove` は解放の例外、`Ended` は Pending、Removed の通知 0、2 回目の `Remove` は同じ frame で失敗 |
 | AC16 | F `SceneFailureReclaimTests.SharedAncestor_SiblingPreLoadFault_KeepsAncestor` | Cell_A の `PreLoadAction` が投げる | A は `Failed`、祖先と Cell_B は Ready、祖先の取消 0 |
 | AC17 | F `SceneInstanceContractTests.StabledRemovesOwnAncestor_NotReady` | 子の `StabledAction` が祖先の撤去を await する | 子の Ready の通知 0、`WhenReady` false、新しい要求は `SceneNotReadyException`、旧い要求は正常に戻る |
@@ -1053,9 +1053,9 @@ SS-1 がこの手順のために残す継ぎ目は 2 つ: 「新しい個体の 
 
 - 全回帰ゲートの適用除外: なし（実装変更を伴う。最終の head で 1 回）
 - 全回帰ゲートの実行条件: `-WithGraphics` を付けて流す
-- 統合・Unity テスト: AC14 は既存の `OneStarMaker.Tests.Editor.Build.PlayerKindEndToEndTests` の `BuildPlayable` と `LaunchPlayable`（`[Explicit]`。遊べる Player を build して起動し、game の log の `Player ready at Cell stream spawn` を probe で記録する）で見る（V3）。case は足さない
+- 統合・Unity テスト: AC14 は既存の `OneStarMaker.Tests.Editor.Build.PlayerKindEndToEndTests` の `BuildPlayable` と `LaunchPlayableHuman`（`[Explicit]`。遊べる Player を build して起動し、実行の担当が「スタート」を 1 回押す。game の log の probe が `Player ready at Cell stream spawn` などを記録する）で見る（V3）。`LaunchPlayable` は「スタート」を押さず Title で窓を閉じるので、InGame に届かない（凍結の前の疎通 V3-1 で確かめた）。case は足さない
 - 操作・実行時・目視条件の検証経路: AC14 だけ。担当は判定 C の実行担当（Unity のある環境）。初期状態は Title。操作は既存の Play の経路（Home → InGame）。観測は game の log の文言（`PlayerKindEndToEndTests` の probe）と、`PlayerScene` の待ちが polling でない事（§5 の機械検査の grep）。目視は要らない
-- 未知の操作経路の疎通結果: **凍結の前に確かめる**（V3）。develop の上で `BuildPlayable` → `LaunchPlayable` を owner の手元の判定 C と同じ環境で流し、`record.jsonl` に `Player ready at Cell stream spawn` が記録される事を確かめる。結果は §5.1 に書く。不成立なら、AC14 を EditMode の SampleGame の test に分けるかを凍結の前に決める
+- 未知の操作経路の疎通結果: **凍結の前に確かめる**（V3）。1 回目（V3-1、§5.1）で build と起動の経路は通ったが、`LaunchPlayable` は InGame に届かない test だった。2 回目（V3-2）で `LaunchPlayableHuman` を同じ環境で流し、「スタート」の 1 回の click で `Player ready at Cell stream spawn` が記録される事を確かめる。不成立なら、AC14 を EditMode の SampleGame の test に分けるかを凍結の前に決める
 - 人間の判断が必要な条件: なし
 - 高コスト証拠: なし
 - 判定 C の照合 script の方式: なし（test の XML で判定する）
@@ -1141,6 +1141,12 @@ SS-1 がこの手順のために残す継ぎ目は 2 つ: 「新しい個体の 
 | M8（検証項目 8・E4） | 親 P の ViewIn を gate で止め、Initializing の間に OnDemand の子 C を受理。C の PreLoad / OnLoaded の hook で P の Stable を待つ。C の UIView の有無の 4 通り | 4 通りとも Passed。C は P の Initializing の間に受理され hook に入り、P は C を待たずに Stable と `Added` に着き、C の hook の待ちが解けて C も Stable。事象の順: `Initializing:P` → `PreLoading:C` → `Stable:P`・`Added:P` → … → `Stable:C`（OnLoaded の場合は C の `WaitLoadChildScene` まで進んでから `Stable:P`） | E4 の推論を確定（§4.7）。AC19 は Phase B で `WaitService` の形で試す |
 | M9a（検証項目 9・E3） | X の `OnLoaded` が投げ、取消の掃除の Unity の unload も投げる | 旧い Add は元の例外。X は `LoadCanceled` に残り寿命は終わらない（unload 1 回）。2 回目の旧い Unload は即座に `InvalidOperationException`（not active）。unload を戻した後の同じ名前の旧い Add は 60 frame の後も戻らない。log は解放の例外と `Failed-load recovery left X in LoadCanceled` | §4.3・T23・§4.10（旧い Add は「変える」、旧い Unload は「保つ」） |
 | M9b（同） | X の ViewIn が投げ、3 相の Unity の unload も投げる | 旧い Add は元の例外。X は `Unloading` に残り寿命は終わらない（unload 2 回。回収の再開が 1 回やり直す）。2 回目の旧い Unload は即座に正常に戻るが X は終わらない。同じ名前の旧い Add は戻らない。log は解放の例外 2 回と `left X in Unloading` | 同上 |
+
+**AC14 の検証経路の疎通 V3-1（2026-12-15、owner の手元の Unity。develop `b1c0c94d`、run id `ss1-v3-20261215`。製品の code と test は変えていない）。**
+- `BuildPlayable`: XML total 1・Passed。step は `failed`・exitCode 1 だが、原因は build の後の Project Auditor の `CS8773`（57 行。`CONTENT_DIRECTORY_BUILD_FACTS.md` の既知の形）で、Player の build は成功。XML の完成の後に Unity の既知の終了 stall があり、見張りが停止規則のとおり Terminate した（`stall-note.json`）。
+- `LaunchPlayable`: XML total 1・Passed、step `passed`・exitCode 0、自然終了。Player は exit 0。初回 Scene（Title、`stable=True`）までの起動の順は今の契約どおり。Error 以上の行 0、`<unparsed>` 0、`stripped` は URP の後処理の 4 行（S4-1 の既知）。
+- **`Player ready at Cell stream spawn` は 0 回。** `LaunchPlayable` は初回 Scene を待って 60 秒生き残るのを見てから窓を閉じ、「スタート」を押さない test なので、InGame に届かない。InGame まで進めるのは `LaunchPlayableHuman`（実行の担当が 1 回 click する）。AC14 の経路を `LaunchPlayableHuman` に改め、V3-2 で疎通を取り直す。
+- 後始末: build が残す 3 件（URP の asset の書き換え、空の `Resources/BS4`・`StreamingAssets` と `.meta`）は注記どおり戻した。
 
 **独立設計レビュー（2026-12-15、PR #293 の review、対象 `8dfdc61c`。owner の依頼で全体を独立に読んだ。新しい session だが同じ系列）。** 判定: 設計の凍結は NO-GO（阻害 D1・D2）、検証計画の凍結は NO-GO（阻害 V1〜V4）。構造の作り直しは要らず、規則と表の追記で閉じる、との評価。
 
