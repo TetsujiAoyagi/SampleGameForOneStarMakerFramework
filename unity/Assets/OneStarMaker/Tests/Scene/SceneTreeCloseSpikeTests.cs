@@ -660,5 +660,72 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(await cLife2.Ended, Is.EqualTo(SceneLifetimeEnd.DirectorClosed));
             Assert.That(CountEvents("Removed:P"), Is.EqualTo(0), "K11 (2): not reported as Removed");
         });
+    
+        /// <summary>
+        /// K12（1 回目の run の後に足した場合。§3.5）: 自分を対象にした Add を持たない個体（IncrementalAlways の子・NecessaryAlways の子・
+        /// 子の Add が自動で作った祖先）を、締切の後のロード中に直接 Remove する。保留を消費するのは「その個体を対象にした Add」だけ。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator K12_PendingWithoutTargetAdd_DirectRemove() => UniTask.ToCoroutine(async () =>
+        {
+            foreach (var spike in new[] { false, true })
+            {
+                foreach (var kind in new[] { "incremental", "necessary", "ancestor" })
+                {
+                    string victim;
+                    UniTask add;
+                    var gate = new UniTaskCompletionSource();
+                    if (kind == "incremental")
+                    {
+                        Build(spike, ("P", null, LoadType.OnDemand), ("I", "P", LoadType.IncrementalAlways));
+                        victim = "I";
+                        Director.SceneLoadGates["I"] = gate;
+                        add = Ops.BeginAdd("P").Request.Preserve();
+                    }
+                    else if (kind == "necessary")
+                    {
+                        Build(spike, ("P", null, LoadType.OnDemand), ("N", "P", LoadType.NecessaryAlways));
+                        victim = "N";
+                        Director.SceneLoadGates["N"] = gate;
+                        add = Ops.BeginAdd("P").Request.Preserve();
+                    }
+                    else
+                    {
+                        Build(spike, ("P", null, LoadType.OnDemand), ("C", "P", LoadType.OnDemand));
+                        victim = "P";
+                        Director.SceneLoadGates["P"] = gate;
+                        add = Ops.BeginAdd("C").Request.Preserve(); // P は C の Add が祖先として作る
+                    }
+
+                    await WaitAsync("K12 " + kind + " loading", () => StateIs(victim, SceneState.Loading));
+                    var life = Director.GetCurrentLifetime(victim)!;
+                    var remove = (spike ? Director.RemoveTreeAsync(victim) : Director.UnloadScene(victim)).Preserve();
+                    if (!spike)
+                    {
+                        await remove;
+                    }
+
+                    Director.SceneLoadGates.Remove(victim);
+                    gate.TrySetResult();
+                    await WaitAsync("K12 " + kind + " add settled", () => add.Status != UniTaskStatus.Pending);
+                    var leftStable = false;
+                    var removeStuck = false;
+                    try
+                    {
+                        await HoldForFrames("K12 " + kind + " observe", () => true, 60);
+                        leftStable = Director.IsSceneStable(victim) && life.Ended.Status == UniTaskStatus.Pending;
+                        removeStuck = remove.Status == UniTaskStatus.Pending;
+                    }
+                    finally
+                    {
+                        Note((spike ? "spike " : "baseline ") + kind + ": victimStableNotEnded=" + leftStable
+                             + " pending=" + Director.HasPendingUnload(victim) + " removeStatus=" + remove.Status);
+                    }
+
+                    CaptureAsync(remove).Forget();
+                    CaptureAsync(add).Forget();
+                }
+            }
+        });
     }
 }
