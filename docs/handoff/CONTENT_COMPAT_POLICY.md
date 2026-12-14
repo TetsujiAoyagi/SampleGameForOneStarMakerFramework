@@ -18,7 +18,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase A snapshot の取得案内・状態（必要な場合）: 不要（Git 外の補助 file を A2 に渡さない）
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
-- C' blind bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: 独立レビュー用（固定差分 `1de8d7d7..62430368`、T0・T1）はローカル固定済み（未昇格）。取得案内は独立レビューの起動指示にある（task `s4-3b-3-compat-policy`）。証拠の監査用は未生成
 - 引継ぎ票（2026-12-15、B の出口）: 次の担当は発見 C（構造・契約のレビュー）と、その所見を渡さない独立レビュー（`risk: high`）。外部実装レビューの依頼文は PR に置いた。読む範囲は既定。レビューの対象は implementation base `51489807`・head `62430368` の差分（base から head の間に develop の merge `1de8d7d7` がある。S4-3b-4 の変更はこのスライスの差分ではないので、レビューの差分は `1de8d7d7..62430368` で読む）。外部実装レビューの 1 巡目の指摘（下の §6）は `62430368` で直した。必要な権限: なし（判定 C は Unity と、T3 の検証用の checkout を作る権限が要る）。停止規則: 阻害の指摘は B へ戻す。引き渡さないもの: 独立レビューに発見 C の所見を渡さない。
 
 ## 1. 目的と対象外（A0）
