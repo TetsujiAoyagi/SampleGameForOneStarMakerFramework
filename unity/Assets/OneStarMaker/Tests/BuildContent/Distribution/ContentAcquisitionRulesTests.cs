@@ -95,6 +95,37 @@ namespace OneStarMaker.Tests.BuildContent.Distribution
                     Is.EqualTo(outcome == ContentQueryOutcome.Found ? ContentAcquisitionAction.Proceed : ContentAcquisitionAction.NextOrigin), outcome.ToString());
         }
 
+        // 照会の答えの種類（取得元が尽きた時の分類だけに使う。行動は上の Query_OnlyFoundProceeds）。
+        [TestCase("NotFound", "Absent")]
+        [TestCase("Unavailable", "Unreachable")]
+        [TestCase("Threw", "Unanswered")]
+        [TestCase("MismatchedEntry", "Unanswered")]
+        [TestCase("MissingDigest", "Unanswered")]
+        public void Query_KindSeparatesAbsentFromUnreachable(string outcome, string kind)
+            => Assert.That(ContentAcquisitionRules.ForQuery(Parse<ContentQueryOutcome>(outcome)).Kind.ToString(), Is.EqualTo(kind));
+
+        // 取得元が尽きた時の分類の許可の列（HANDOFF S4-3b-4 の I1）。引数は取得元ごとの最後の試行の種類。
+        // 状態の NotFound だけで分類すると全て 404 を「届かない」と読む（P1）。整合性は届かない取得元と混ざっても整合性（P2）。
+        [TestCase("Unreachable", "Unreachable")]
+        [TestCase("Unreachable,Unreachable", "Unreachable")]
+        [TestCase("Absent,Absent", "Absent")]
+        [TestCase("Absent", "Absent")]
+        [TestCase("Absent,Unreachable", "Unreachable")]
+        [TestCase("Unreachable,Absent", "Unreachable")]
+        [TestCase("Integrity,Unreachable", "Integrity")]
+        [TestCase("Unreachable,Integrity,Absent", "Integrity")]
+        [TestCase("Integrity", "Integrity")]
+        [TestCase("Unanswered,Unreachable", "Settled")]
+        [TestCase("Absent,Unanswered", "Settled")]
+        [TestCase("Integrity,Unanswered", "Integrity")]
+        [TestCase("None,Unreachable", "Settled")]
+        [TestCase("", "Settled")]
+        public void ExhaustedClassification_FollowsThePermitList(string kinds, string expected)
+        {
+            var parsed = kinds.Length == 0 ? Array.Empty<ContentOriginFailureKind>() : kinds.Split(',').Select(Parse<ContentOriginFailureKind>).ToArray();
+            Assert.That(ContentAcquisitionRules.ClassifyExhausted(parsed).ToString(), Is.EqualTo(expected));
+        }
+
         [Test]
         public void SuccessAndExhaustion()
         {

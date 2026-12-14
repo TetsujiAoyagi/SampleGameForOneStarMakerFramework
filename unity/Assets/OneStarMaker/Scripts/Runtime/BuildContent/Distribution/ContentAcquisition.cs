@@ -123,6 +123,9 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
             private ContentDigestAuthority? _authority;
             private bool _repaired;
             private IReadOnlyList<ContentCapacityHolder> _capacityHolders = Array.Empty<ContentCapacityHolder>();
+            // 取得元ごとの最後の試行の種類（列の位置で持つ）。取得元が尽きた時の分類だけに使い、attempts の文字列を読み直さない。
+            private readonly ContentOriginFailureKind[] _lastKind;
+            private ContentExhaustedClass _exhausted;
             // 検証した entry の読みの lease（到着点の判定・再利用・公開のどれか）。成功の結果だけが呼び手へ渡し、それ以外は返す。
             private IDisposable? _lease;
 
@@ -152,6 +155,14 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 _hooks = hooks;
                 _progress = progress;
                 _caller = caller;
+                _lastKind = new ContentOriginFailureKind[origins.Count];
+            }
+
+            // 取得元が尽きた枝で分類の印を置く（状態と理由は今のまま）。
+            private ContentAcquisitionResult FinishExhausted(ContentAcquisitionState state, string reason)
+            {
+                _exhausted = ContentAcquisitionRules.ClassifyExhausted(_lastKind);
+                return Finish(state, reason);
             }
 
             internal async Task<ContentAcquisitionResult> ExecuteAsync(CancellationToken token)
@@ -174,16 +185,19 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         if (origin.Trust == ContentOriginTrust.PinnedOnly)
                         {
                             Attempt(ContentAcquisitionStage.Target, origin, "PinRequired", "This origin is trusted only with a pin.");
+                            _lastKind[i] = ContentOriginFailureKind.Unanswered;
                             continue;
                         }
                         var query = await ContentOriginGuard.FindAsync(origin.Origin, new ContentOriginQuery(_request.ContentSet, _request.Target), token,
                             _cleanupFailures.Enqueue);
                         var outcome = query.Outcome == ContentQueryOutcome.Found && query.Entry!.DeclaredManifestSha256 == null
                             ? ContentQueryOutcome.MissingDigest : query.Outcome;
-                        if (ContentAcquisitionRules.ForQuery(outcome).Action != ContentAcquisitionAction.Proceed)
+                        var queried = ContentAcquisitionRules.ForQuery(outcome);
+                        if (queried.Action != ContentAcquisitionAction.Proceed)
                         {
                             Attempt(ContentAcquisitionStage.Target, origin, outcome.ToString(),
                                 outcome == ContentQueryOutcome.MissingDigest ? "The head declares no digest." : query.Reason);
+                            _lastKind[i] = queried.Kind;
                             continue;
                         }
                         targetIndex = i;
@@ -204,7 +218,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         Attempt(ContentAcquisitionStage.Target, origin, "Target", "Head names " + _revision + " (" + _digest + ").");
                     }
                     if (targetEntry == null)
-                        return Finish(ContentAcquisitionState.NotFound, "No origin named a target for " + _request.ContentSet + "/" + _request.Target + ".");
+                        return FinishExhausted(ContentAcquisitionState.NotFound, "No origin named a target for " + _request.ContentSet + "/" + _request.Target + ".");
                 }
 
                 // ─── 段 2: 到着点を見る ───
@@ -228,9 +242,11 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                     {
                         var query = await ContentOriginGuard.FindAsync(origin.Origin,
                             new ContentOriginQuery(_request.ContentSet, _request.Target, _revision), token, _cleanupFailures.Enqueue);
-                        if (ContentAcquisitionRules.ForQuery(query.Outcome).Action != ContentAcquisitionAction.Proceed)
+                        var queried = ContentAcquisitionRules.ForQuery(query.Outcome);
+                        if (queried.Action != ContentAcquisitionAction.Proceed)
                         {
                             Attempt(ContentAcquisitionStage.Fetch, origin, query.Outcome.ToString(), query.Reason);
+                            _lastKind[i] = queried.Kind;
                             continue;
                         }
                         entry = query.Entry;
@@ -253,6 +269,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         Attempt(ContentAcquisitionStage.Fetch, origin, preOutcome.ToString(), reason);
                         if (decision.Action == ContentAcquisitionAction.End) return Finish(decision.State, reason);
                         anyIntegrity |= decision.Kind == ContentOriginFailureKind.Integrity;
+                        _lastKind[i] = decision.Kind;
                         continue;
                     }
 
@@ -295,6 +312,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         Attempt(ContentAcquisitionStage.Fetch, origin, kind, failure, guard.ManifestRead);
                         if (decision.Action == ContentAcquisitionAction.End) return Finish(decision.State, "The cache side failed: " + failure);
                         anyIntegrity |= decision.Kind == ContentOriginFailureKind.Integrity;
+                        _lastKind[i] = decision.Kind;
                         continue;
                     }
                     // rename が終われば取消は効かない。成功の後に token を見て取消へ変えない。
@@ -311,7 +329,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                         installed, installed.AlreadyInstalled ? null : origin.Origin.Id, installed.UsageRecord);
                 }
                 decision = ContentAcquisitionRules.ForExhausted(anyIntegrity);
-                return Finish(decision.State, anyIntegrity
+                return FinishExhausted(decision.State, anyIntegrity
                     ? "No origin delivered bytes matching the target digest."
                     : "No origin could deliver the target " + _revision + ".");
             }
@@ -442,7 +460,7 @@ namespace OneStarMaker.Runtime.BuildContent.Distribution
                 }
                 while (_cleanupFailures.TryDequeue(out var cleanup)) _diagnostics.Add(cleanup);
                 return new ContentAcquisitionResult(state, reason, install, _revision, _digest, _targetOriginId, bytesOriginId, _authority,
-                    _attempts.ToArray(), removed, _diagnostics.ToArray(), _indexSha256, _repaired, _capacityHolders, usageRecord);
+                    _attempts.ToArray(), removed, _diagnostics.ToArray(), _indexSha256, _repaired, _capacityHolders, usageRecord, _exhausted);
             }
 
             private static bool SamePath(string left, string right) =>

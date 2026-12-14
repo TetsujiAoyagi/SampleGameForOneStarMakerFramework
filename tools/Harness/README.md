@@ -210,6 +210,17 @@ lease は checkout の path（小文字にした絶対 path）の SHA-256 の先
 - **時計:** 2 台の時計はずれる（S4-3b-2 では約 5 秒）。時間の判定は 1 台の時計（取得する側の driver の単調な時計）だけで行い、他方の時刻は request の対応付けにだけ使う。
 - **要求の失敗のプレイし直し（S4-3b-2 の `U2`）:** 季節の待ちは Scene の stable か、記録器の `kind=Request` の `state=Failed` の行のどちらかまで読み、失敗の行を見たらそのプレイを閉じて、失敗の前後 60 秒の取得する側の `WLAN-AutoConfig`・`NetworkProfile`・`NCSI` の event log を `<プレイ名>-network-events.json` に残し、新しい cache root と次の接頭辞で同じ Editor のままプレイし直す（最大 3 回）。判定は最後のプレイで行い、それより前の失敗は event log の切断で説明できる時だけ受ける。製品に取得の自動の再試行が無いので、待っても入らない状態を待たずにプレイし直す。
 
+### 1 台で LAN の取得の故障を当てる（S4-3b-4）
+
+実例は [`tools/s43b4-lan-outage.ps1`](../s43b4-lan-outage.ps1)（1 台の 2 つの checkout。X が publish し、Y の窓のある Editor が case ごとに起こした loopback の模擬の server から取る）。2 台が要らないのは、実の切断も模擬の server の切断も取得口の `TransportFailure` になり、その後の分類と行は同じ code を通るからで、socket の上の振る舞いに依る主張を持たない検証に限る。
+
+- **接続を切る規則:** 模擬の server の規則 `closeBeforeHeaders` は、request を読んだ後に応答を 1 byte も送らずに接続を閉じる（記録の event は `closed`、status は 0）。他の規則（`stallBeforeHeaders`・`stallAfterBytes`・`closeAfterBytes`・`status`・`flipByteAt`・`bytesPerSecond`・`times`）と同じく、URL の接頭辞ごとに server を起こす時に決め、起動の後に書き換えない（`times` の数は server の寿命で数える）。プレイし直しは規則の無い接頭辞へ取得元を替える。
+- **要求の組に故障を当てる:** 先読みは要求より先に同じ単位を取りうるので、先読みの最初の単位の最も大きい file に 1 回だけの 503 を当てて先読みを止め、「スタート」の直前の installed の一覧で、要求の単位が cache に無い事を record に残す（S4-3b-2 の `U2` と同じ手）。
+- **Play を止める点:** 止まりが期限で終わる前に止めた事を確かめるため、止める直前に、その止まりの `stall-start` と同じ接頭辞・同じ client の接続に終わりの event が無い事を記録する（無ければ観測せず、前提の崩れとして残す）。停止点ごとに新しい cache root を使い、前の点の再 Play が入れた単位で後の点の故障が当たらなくなる事を避ける。
+- **停止の後の収束:** 停止の操作からの Stopwatch の ms で 1 秒ごとの目標の時刻に、Unity の PID が持つ server の port への接続（`Established`・`CloseWait`・`FinWait1`・`FinWait2`）と `staging/` の一覧を取り、60 秒を超えた標本は取らない。接続の観測は一致が無い時（`ObjectNotFound`）だけを 0 件と読み、他の失敗は件数を null にして理由を残す。
+- **Editor.log の時点:** Editor.log の行は時刻を持たないので、driver は Play の開始・停止の操作の直前・次の Play の開始の直前の Editor.log の byte の位置を記録し、「停止の後の行」はその位置の間で読む。行の水準は、行に続く呼び出し元の行（`UnityEngine.Debug:LogError (object)` など）で読む。
+- **記録の深さ:** 基盤が `driver.jsonl` の `case-end` に写す case の body は JSON の深さで切れうる（S4-3b-4 では停止の後の接続の行が型の名前の文字列になった）。合否の値は driver が `Save-Json` で書く `evidence/<case>/<試行>/case.json` から読み、`case-end` からは最上位の `base` だけを読む。
+
 ### S4-2 の driver で前と変わる点
 
 - `-XRoot`・`-YRoot` を渡す時は、先に `register` で登録する。省けば基盤が用意する。

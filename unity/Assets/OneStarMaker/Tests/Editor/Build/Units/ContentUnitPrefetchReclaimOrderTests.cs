@@ -228,6 +228,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 Assert.That(budget + u4 - single.Max(), Is.GreaterThan(budget), "前提: 候補の最も大きい 1 つを消しても u4 は収まらない");
                 Assert.That(budget + u4 - pairs.Min(), Is.LessThanOrEqualTo(budget), "前提: 候補の最も小さい 2 つを消せば u4 は収まる");
                 StartAndAssertPrefetchPrecondition(h, budget, new[] { "u2" });
+                H.ExpectRequestFailureLine();
 
                 Assert.That(await PrefetchAsync(h), Is.EqualTo(new[]
                     { "group:Succeeded", "pair:Succeeded", "u2:Succeeded", "u3:Succeeded", "u1:Succeeded", "u4:Failed" }));
@@ -243,6 +244,7 @@ namespace OneStarMaker.Tests.Editor.Build.Units
                 ContentUnitSupplyException error;
                 using (new FileStream(payload, FileMode.Open, FileAccess.Read, FileShare.None))
                     error = await CatchAsync<ContentUnitSupplyException>(h.Supply.EnsureRegisteredAsync("u1", CancellationToken.None).AsTask());
+                await H.FlushMainAsync();
                 Assert.That(error.Message, Does.Contain("Unit group was not acquired (ArrivalFailure)"), "group は取得に着いて失敗した");
                 var failed = h.Supply.Records.Last();
                 Assert.That(failed.Kind + ":" + string.Join(",", failed.Units) + ":" + failed.State, Is.EqualTo("Request:group,u1:Failed"));
@@ -337,9 +339,12 @@ namespace OneStarMaker.Tests.Editor.Build.Units
         // 要求して失敗させ、その組の記録を返す（組の単位、状態、AlreadyInstalled の数を確かめる）。
         private static async Task<ContentUnitSupplyBatchRecord> FailAsync(H h, string unit, string batchUnits, int alreadyInstalled, bool anyException = false)
         {
+            H.ExpectRequestFailureLine();
             var task = h.Supply.EnsureRegisteredAsync(unit, CancellationToken.None).AsTask();
             if (anyException) await CatchAsync<Exception>(task);
             else await CatchAsync<ContentUnitSupplyException>(task);
+            // 人が読む失敗の行は main thread へ渡した継続が書く。予期した行を test の中で書かせる。
+            await H.FlushMainAsync();
             var record = h.Supply.Records.Last();
             Assert.That(record.Kind + ":" + string.Join(",", record.Units) + ":" + record.State, Is.EqualTo("Request:" + batchUnits + ":Failed"));
             Assert.That(record.AlreadyInstalled, Is.EqualTo(alreadyInstalled), "AlreadyInstalled の数: " + batchUnits);
