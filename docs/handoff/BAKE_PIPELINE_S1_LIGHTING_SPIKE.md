@@ -240,7 +240,7 @@ PR #295 のレビュー（issuecomment-7713905067）の指示で、§6.5 の 1 �
 ### 7.2 実行条件
 
 - 問い・判定・停止条件は `ffa108b0` で固定し、その後に run した。開始の tracked な状態は基準と同じ（S0 と比べて git 管理外の `UserSettings` 2 file だけが違う）。GI cache は S1 の後の 182 file のまま。
-- Editor を自分で起動し（PID 8372）、§2 と同じ順で 7 Scene を開いてから `SetActiveScene(Spring_Lighting)` を呼んだ。Bake の直前に他の session の Unity の run が重なって OS の commit charge が尽き、Bake を送れなかった。他の Unity が 0 個で空きが 4 GB を超える状態が 3 分続くのを待ってから、同じ Editor・同じ開いた状態で Bake を 1 回だけ送った（待つ前と後の snapshot T0e・T0f は同じ）。
+- Editor を自分で起動し（PID 8372）、§2 と同じ順で 7 Scene を開いてから `SetActiveScene(Spring_Lighting)` を呼んだ。Bake の直前に他の session の Unity の run が重なって OS の commit charge が尽き、Bake を送れなかった。他の Unity が 0 個で空きが 4 GB を超える状態が 3 分続くのを待ってから、同じ Editor・同じ開いた状態で Bake を 1 回だけ送った（待つ前と後の snapshot T0e・T0f は file の sha・size・mtime まで同じ）。Bake を送れなかったことと、メモリが尽きた状態は bundle に記録が無い（T0e から Bake の送信まで約 21 分空いている）。待機中に同じ worktree へ docs だけの commit（`0e35349a`）を入れたので、T0f 以降の snapshot の `head` は `0e35349a` である（`unity/` には影響しない）。
 - 保存は §2 と同じ（7 Scene を 1 件ずつ）。Editor を終え、もう 1 回起動して 7 Scene を開き、Active を同じにして読み取り、終えた。2 回の終了とも process と `Temp/UnityLockfile` の消滅を確かめ、記録を bundle の `logs/exit-check.txt` に入れた。
 - 証拠は S1 と別の bundle として `evidence stage` で固定した（task `bake-s1-lighting`、157 file、head `0e35349a`、`locality: local`、別 process の fetch が passed）。取得案内は `handoff-guides/bake-s1-lighting` の `evidence-s1b.json`。終わった後、tracked な差分を戻した。
 
@@ -248,10 +248,10 @@ PR #295 のレビュー（issuecomment-7713905067）の指示で、§6.5 の 1 �
 
 | 問い | 観測 |
 |---|---|
-| R1 | `SetActiveScene` は true。Active は `Spring_Lighting`。実効の LightingSettings は切替の前後と 7 Scene のどれも `Spring_Representative.lighting`（ProgressiveCPU・bakedGI on・realtimeGI off・Subtractive・0.5・512・autoGenerate off）で、Active が `Spring_Cell_4_2` の時（§4）と同じ。切替で Scene は Dirty にならなかった |
+| R1 | `SetActiveScene` は true。Active は `Spring_Lighting`。実効の LightingSettings は切替の後で全体・7 Scene のどれも `Spring_Representative.lighting`（ProgressiveCPU・bakedGI on・realtimeGI off・Subtractive・0.5・512・autoGenerate off）。切替の前（Active が `Spring_Cell_4_2`）の全体の実効値も同じだった（activate-3 の before）。Scene ごとの値は切替の後にだけ読んだ。§4 の S1 の probe は Scene を開く前に読んだ値で、これとも同じ。切替で Scene は Dirty にならなかった |
 | R2 | Bake は `O/`（`Spring_Lighting/Spring_Lighting/`）に書いた。所要は marker の時刻差で 15.8 秒、log の `LightBaker bake took` は 10482.34 ms。`unity/` の 4 dir で、他の dir の生成・削除は無かった。git 管理の変化は `O/` の 6 file（LightingData と lightmap 5 枚の bytes）だけで、残りの `O/` の 14 file は同じ bytes で書き直された（mtime の変化）。保存と Editor の終了・再起動は git 管理の file を書かなかった |
 | R3 | `O/` の 10 個の `.meta` は bytes まで基準と同じ（GUID 不変）。7 Scene の `m_LightingDataAsset` は guid・fileID とも基準のまま |
-| R4 | 7 Scene は Bake の後に Dirty にならず、file の差分は 0。開き直した後（T1e）、各 Renderer が指す lightmap の名前と `scaleOffset`、LightingData の sub-object（9 個、localId 不変）、7 Scene の参照は基準（T0e）と同じで、範囲外の index・null は無かった |
+| R4 | 7 Scene は Bake の後に Dirty にならず、file の差分は 0。開き直した後（T1e）、各 Renderer が指す lightmap の名前と `scaleOffset`、LightingData の sub-object（9 個、localId 不変）、7 Scene の参照は基準（T0e）と同じで、範囲外の index・null は無かった。`LightmapSettings.lightmaps` の並びと LightingData の `m_Scene` の実行時の ID は Editor の session ごとに変わるので、比較から外した |
 
 bytes の比較（基準 S0 の `O/` と、S1b の `O/`）: LightingData と `Lightmap-{0..3}_comp_light.exr` は 4 つの Bake（基準・S1 の 2 回・S1b）で全て違った。`Lightmap-0_comp_dir.png` は S1b と S1 の 1 回目が同じ bytes で、基準と S1 の 2 回目が同じ bytes だった。`Lightmap-{1,2,3}_comp_dir.png` と ReflectionProbe-0.exr は 4 回とも同じ。
 
@@ -261,6 +261,10 @@ bytes の比較（基準 S0 の `O/` と、S1b の `O/`）: LightingData と `Li
 
 この結果で §6 のうち次が変わる。
 
-- §6.3 の 1（Active Scene の固定と確認）は、手順として成立することが確かめられた。検査は「Bake の後に git の変化が `O/` の中だけ」で足りる（今回の git の変化は `O/` の 6 file だけだった）。
+- §6.3 の 1（Active Scene の固定と確認）は、手順として成立することが確かめられた。S1 の 1 例では置き場の誤りが git の削除と未追跡の追加として現れたので、「Bake の後に git の変化が `O/` の中だけか」を見る検査で検出できる見込みがある（git 管理外への書込みは見えない。今回の git の変化は `O/` の 6 file だけだった）。
 - §6.4 の「出力 folder 1 個の独立 file」は、Active Scene を `Spring_Lighting` に固定すれば、この 1 例で成り立った。
 - 観測は Active Scene 2 通り（`Spring_Cell_4_2` で 2 回、`Spring_Lighting` で 1 回）。他の Active Scene、他の Scene の組では確かめていない。
+
+### 7.5 追試の独立監査
+
+追試の bundle（157 entry）と S1 の bundle（231 entry）を、追試の結論を持たない担当が取得し、全 entry の hash、snapshot の差分、7 Scene の raw YAML、`.meta`、Renderer → lightmap の名前、4 回の Bake の bytes、§7.1 の固定の時刻（`ffa108b0` の commit は Editor の起動より前、§7.1 の本文は run の後も不変）を計算し直した。§7.3 の数値は全て一致した。指摘に従い、R1 の比較の出典、待機の記録の有無と snapshot の head、R4 の比較から外した値、§7.4 の検査の言い方、§24 の 1 行の範囲を直した。
