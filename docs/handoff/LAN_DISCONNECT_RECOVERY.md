@@ -5,11 +5,11 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案、revision 3。owner が 2026-12-14 に目的を置き直し、自動の取り直しをしない最小案を選んだ（§2.6）。revision 2 の A2（アーキテクチャゲート、目的レビューのやり直し）と、revision 2 の外部計画レビューを統合した。owner の凍結を待つ）
+- status: `A`（revision 3 を凍結した。次は Phase B）
 - branch: `claude/s4-3b-4-lan-reconnect`
 - implementation base commit: `647b7f9b`（develop。A1 を始めた時点。PR #286 のマージ）
 - implementation head commit: `未固定`
-- A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: `未凍結`
+- A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: owner、2026-12-14、revision 3（この記録を含む commit。SHA は tree の外で渡す）。根拠は owner の言葉「外部レビューでblockerなし、凍結しよ」。凍結の直前に、照合の試行で見つかった読みの分かれを本文で閉じた（§5.4。期待の答えは変えていない）
 - risk: `normal`（revision 1 の `high` から下げた。理由: 取り直しの loop・待ち・届かない期間の状態を作らない。足すのは失敗の分類の印、log の行、取得の進みの観測で、供給の状態の移り変わりと停止の経路（lease の持ち主）を変えない。(bx) は今の停止の経路の確認で、製品の変更を予定しない。Phase B で停止の経路を直す必要が出たら、新しい事実として分類し risk を見直す）
 - owner: TetsujiAoyagi
 - created: 2026-12-14
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票（2026-12-14、A3 統合案 revision 3 の push の後）: 次は owner の凍結の判断（revision 2 の外部計画レビューの凍結の条件 P1・P2・P3 の 1 つ目は §5.4 のとおり直した）。凍結の前に残る作業: (1) 外部レビューが求めれば revision 3 の差分の確認、(2) 判定 C の照合 script の合成の場合と期待を固定し、照合の試行を 1 回（[phase-a.md](../../.agents/skills/osm-workflow/references/phase-a.md)）、(3) AC の test の完全名と誤った実装の patch の固定。revision 1 の「Y の Wifi を driver から切る口の疎通」は、2 台の case を合否に使わなくなったので要らない（§5.3）。凍結版の commit の後、次は B。必要な権限: なし。
+- 引継ぎ票（2026-12-14、凍結の後）: 次は Phase B（実装）。作業は §4 の順序で、§3 の責務マップと §5.3 の書式の契約（照合が読む行）に従う。読む範囲は既定（§0〜§5）。必要な権限: この PC での Unity（§5.1 の起点 filter と判定必須テストの限定 run）、`tools/` の offline test。T3 の R1〜R3 は B の出口の動作確認で実行担当が行う。停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たったら、実装を止めて §6 に事実を書き、owner に返す。引き渡さないもの: なし。
 
 ## 1. 目的と対象外
 
@@ -80,7 +80,7 @@ LAN の取得元から単位を取る Editor の Play の中で取得が進ま�
   - 崩しうる経路: (a) 取得元が尽きた枝は 404 と接続の失敗の両方を `NotFound` にする。状態だけで分類すると 404 を「届かない」と読む。(b) 一部が 404・一部が届かない（混在）は「届かない」（届かない取得元が復帰すれば取れうる。次の操作の文は両方の取得元の理由を出す）。(c) 照会の `Unavailable` は `ContentAcquisitionRules.ForQuery` で `Unanswered` にまとまり、404 と同じ枝を通る（分類は調停が取得元ごとに持つ）。(d) 401・403・5xx は `TransportFailure` で「届かない」に入る。このスライスは HTTP の型を広げないので、「届かない」は「network・server・取得元の設定のどれか」と読める文にし、HTTP の status を含む取得元の理由をそのまま出す（status で「確定」に分けることは保証しない）。(e) directory の取得元の install の途中の file の欠けも `Unreachable` で「届かない」に入る。文は取得元の id と理由を出すので、directory の取得元でも読み違えない。
 - **I2 長い正常な転送を失敗にしない。** 新しい期限・timer・上限を足さない。取得が失敗するのは今の期限（応答 30 秒・無通信 30 秒）と停止だけである。進みの行は bytes が進んだ時だけ書く（進まない取得に「進んでいる」と書かない）。
 - **I3 停止の後に供給の行を書かない。前の Play の継続が次の Play に作用しない。** 始まり・進み・終わりのどの行も、main thread で書く時に停止を確かめ直す（今の `WriteLog` の規則）。進みの観測は停止の後に供給の状態を変えない。
-- **I4 停止は資源を残さない（(bx)）。** 取得の途中（応答の head の前・body の途中）と失敗の後に Play を止めた時: 同期の保証（`Stop` の呼び出しの中）は今の停止の経路のままの 3 つ: 待ち手は停止の例外で返る（組の状態が終わりに書き換わる前の停止）か元の結果のまま（後の停止。`Finish` の `State != Running` の判定のまま）、main thread へ渡した組（`HandedToMain`）の lease を放棄して返す、以後の組を始めない。有限の期限での収束: worker が持つ取得の lease を worker が自分の thread で返し（`ContentUnitSupply` の remarks の (a)）、取得する側の process の取得元への接続（`Established`・`CloseWait`・`FinWait*`）が 0 に戻り、`staging/` が空になり、`WhenWorkerDoneAsync` が終わる。次の Play は同じ単位を取得して登録できる。不完全な bytes を公開せず、索引の digest の pin を変えない（installer の規則のまま）。
+- **I4 停止は資源を残さない（(bx)）。** 取得の途中（応答の head の前・body の途中）と失敗の後に Play を止めた時: 同期の保証（`Stop` の呼び出しの中）は今の停止の経路のままの 3 つ: 待ち手は停止の例外で返る（組の状態が終わりに書き換わる前の停止）か元の結果のまま（後の停止。`Finish` の `State != Running` の判定のまま）、main thread へ渡した組（`HandedToMain`）の lease を放棄して返す、以後の組を始めない。有限の期限での収束（Play の停止から 60 秒の内。§5.3 の照合の期限）: worker が持つ取得の lease を worker が自分の thread で返し（`ContentUnitSupply` の remarks の (a)）、取得する側の process の取得元への接続（`Established`・`CloseWait`・`FinWait*`）が 0 に戻り、`staging/` が空になり、`WhenWorkerDoneAsync` が終わる。次の Play は同じ単位を取得して登録できる。不完全な bytes を公開せず、索引の digest の pin を変えない（installer の規則のまま）。
   - 崩しうる経路: (a) 止まる server の試行の中の停止（13 章「取消」: 打ち切った読みは後で戻り、捨てた send・read は task の終わりに破棄する）。(b) session の停止の順（`ContentDirectorySession` が停止の最初で `Stop` を呼び、worker の終わりは待たない）。(c) 進みの観測の継続が停止の後に main thread へ渡る。(d) domain reload（13 章「まだ保証しないこと」の既知の crash。触らず、確かめない）。
 
 #### 成立条件
@@ -161,8 +161,27 @@ public の状態の値と型は変えない。asmdef の参照は足さない。
 
 - 単体テスト: 分類の表（I1 の経路ごとの行）、書式、供給（偽の取得元と時計の注入）。
 - 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.Editor.Build.Units` と `OneStarMaker.Tests.BuildContent.Distribution`（変えた型を参照する既存の test を検索で足す。失敗の文を assert する既存の test は文の頭を変えないので通る見込み。変わる物は Phase B で直し、理由を §6 に書く）。
-- 判定必須テスト: AC1〜AC5 の test の限定 run と T3 の R1〜R3。test の完全名は凍結の前に固定する。全 EditMode 回帰は含めない（全回帰ゲートで流す）。
-- 誤った実装の patch（凍結の前に名指しの test と一緒に固定する。候補）: P1 状態の `NotFound` だけで分類し 404 を「届かない」にする（AC1）、P2 整合性と届かないの混在を「届かない」にする（AC1）、P3 取得元ごとの理由を写さない（AC1）、P4 次の操作の文を分類に依らず同じにする（AC1）、P5 進みの報告が来るたびに行を出す（0 byte・同じ値の報告でも出す）・間隔を守らない（AC3）、P6 進みの継続が停止を確かめ直さない（AC4）、P7 `_clock` を使わない実時間の期限（`CancelAfter`・timer）を取得に足す（AC3 の 120 秒の case は注入した時計で進めるので見つけない。AC7 の 120 秒より長い実の転送と、判定 C の差分の検査（変えた file に新しい `CancelAfter`・`Timer`・`Task.Delay` が無い）で見つける）、P8 先読みの後ろに並んだ要求の待ちの行を、先読みの終わりまで書かない（AC3）、P9 次の操作を機械の行の末尾（`failure=`）にだけ置き、人が読む行を出さないか行の頭に置かない（AC1、AC6）、P10 要求の組の人が読む行を `LogWarning` で書く（AC1）。
+- 判定必須テスト: 次の EditMode の test の限定 run と T3 の R1〜R3。全 EditMode 回帰は含めない（全回帰ゲートで流す）。
+  - AC1: `OneStarMaker.Tests.BuildContent.Distribution.ContentAcquisitionRulesTests.ExhaustedClassification_FollowsThePermitList`、`OneStarMaker.Tests.BuildContent.Distribution.ContentAcquisitionTests.ExhaustedOrigins_CarryTheClassificationMark`、`OneStarMaker.Tests.Editor.Build.Units.ContentUnitSupplyFailureReportTests.RequestFailure_WritesHumanErrorLineFirst`、`OneStarMaker.Tests.Editor.Build.Units.ContentUnitSupplyFailureReportTests.ClassificationRows_MatchTheTable`（I1 の表の行ごとの case）
+  - AC2: `OneStarMaker.Tests.Editor.Build.Units.ContentUnitPrefetchTests.PrefetchFailure_WritesHumanWarningLineWithImpact`
+  - AC3: `OneStarMaker.Tests.Editor.Build.Units.ContentUnitSupplyProgressTests.RequestBatch_WritesOneStartLinePerBatch`、`OneStarMaker.Tests.Editor.Build.Units.ContentUnitSupplyProgressTests.QueuedBehindPrefetch_WritesWaitLinePerRequest`（まとまる case と分かれる case）、`OneStarMaker.Tests.Editor.Build.Units.ContentUnitSupplyProgressTests.ProgressLine_OnlyOnIncreaseAfterFiveSeconds`、`OneStarMaker.Tests.Editor.Build.Units.ContentUnitSupplyProgressTests.LongTransfer_DoesNotFail`
+  - AC4: `OneStarMaker.Tests.Editor.Build.Units.ContentUnitSupplyProgressTests.AfterStop_WritesNoLines`
+  - AC5: `OneStarMaker.Tests.Editor.Build.Units.ContentUnitSupplyFailureReportTests.NextSession_SkipsInstalledUnits`
+- 誤った実装の patch（A3 で凍結。言明・受け入れ条件・名指しの test。patch の本体は判定 C が凍結版から作る。各 patch の下で名指しの test のどれか 1 つ以上が `Failed` になる事を判定 C が示す）:
+
+  | patch | 言明 | AC | 名指しの test・検査 |
+  |---|---|---|---|
+  | P1 | 状態の `NotFound` だけで分類し、全て 404 を「届かない」にする | AC1 | `ExhaustedClassification_FollowsThePermitList`、`ClassificationRows_MatchTheTable` |
+  | P2 | 整合性と届かないの混在を「届かない」にする | AC1 | 同上 |
+  | P3 | 人が読む行と例外の文に取得元ごとの最後の試行を写さない | AC1 | `RequestFailure_WritesHumanErrorLineFirst`、`ClassificationRows_MatchTheTable` |
+  | P4 | 次の操作の文を分類に依らず同じにする | AC1 | `ClassificationRows_MatchTheTable` |
+  | P5 | 進みの報告が来るたびに行を出す（0 byte・同じ値の報告でも出す）、または 5 秒の間隔を守らない | AC3 | `ProgressLine_OnlyOnIncreaseAfterFiveSeconds` |
+  | P6 | 進みの行・始まりの行の継続が main thread で停止を確かめ直さない | AC4 | `AfterStop_WritesNoLines` |
+  | P7 | `_clock` を使わない実時間の期限（`CancelAfter`・timer）を取得に足す | AC7 | EditMode では見つけない（時計を注入するので）。判定 C の差分の検査（変えた Runtime の file に新しい `CancelAfter`・`System.Threading.Timer`・`Task.Delay`・`UniTask.Delay` が無い）と R2 の 120 秒より長い実の転送 |
+  | P8 | 先読みの後ろに並んだ要求の待ちの行を、先読みの終わりまで書かない | AC3 | `QueuedBehindPrefetch_WritesWaitLinePerRequest` |
+  | P9 | 次の操作を機械の行の末尾（`failure=`）にだけ置き、人が読む行を出さない | AC1、AC6 | `RequestFailure_WritesHumanErrorLineFirst`、R1 の照合 |
+  | P10 | 要求の組の人が読む行を `LogWarning` で書く | AC1 | `RequestFailure_WritesHumanErrorLineFirst` |
+  | P11 | 前の Play で入った単位を次の Play で取り直す（失敗した組の install を捨てる） | AC5 | `NextSession_SkipsInstalledUnits` |
 - 全回帰ゲートの適用除外: なし。実行条件は `-WithGraphics`。
 
 ### 5.2 動作確認と判定 C の担当
@@ -184,7 +203,27 @@ public の状態の値と型は変えない。asmdef の参照は足さない。
 - 未知の操作経路と疎通: 模擬の server の「要求を読んだ後に切る」規則は未実装の検証の支援（Phase B で足す）。既存の規則（`times`、`status`、`stallBeforeHeaders`、`closeAfterBytes`、`bytesPerSecond`）は S4-3b・S4-3b-2 で疎通済み。
 - 人間の判断が必要な条件: なし。
 - 高コスト証拠: なし。
-- 判定 C の照合 script の方式: 判定 C の offline 実行（log の supply の行と driver の記録を照合する script を判定 C の担当が凍結版から書く）。合成 fixture の期待は凍結の前に固定する。
+- 判定 C の照合 script の方式: 判定 C の offline 実行（Console の log の file（Editor.log）の供給の行と driver の記録（操作・時刻・接続の数・`staging/` の一覧）を照合する script を、判定 C の担当が凍結版から書く）。照合が読む行の書式（Records の書式の契約。欄の名前と順、行の頭の印）:
+  - 機械の行: 今の `[ContentUnits] supply batch=<n> kind=<Request|Prefetch> units=<a,b> state=<…> …`（書式は変えない）。
+  - 人が読む失敗の行: `[ContentUnits] Unit request failed (batch <n>: <units>): <class> — <次の操作の文> | origins: <id>:<stage>:<outcome>:<reason>; …`。`<class>` は `unreachable`・`not-found`・`integrity`・`failed(<状態の名前>)` のどれか。先読みは頭が `[ContentUnits] Unit prefetch failed (batch <n>: <unit>)`。行の水準は Editor.log で行に続く呼び出し元の行（`UnityEngine.Debug:LogError (object)`・`UnityEngine.Debug:LogWarning (object)`）で読む。
+  - 始まりの行: `[ContentUnits] supply start batch=<n> kind=Request units=<…> origins=<id,…>`。待ちの行: `[ContentUnits] supply wait units=<…> behindPrefetch=<unit>`。進みの行: `[ContentUnits] supply progress batch=<n> kind=<…> elapsedMs=<組の始まりからの ms（供給の `_clock`）> deliveredBytes=<d> totalBytes=<t> unit=<i>/<n>`。人が読む失敗の行の `origins:` は `; ` で取得元ごとに区切り、各取得元は最初の 3 つの `:` で `id`・`stage`・`outcome`・`reason` に分ける（`reason` は `:` を含みうる）。
+  - 時点の読み方: Editor.log の行は時刻を持たないので、「停止の後」は driver が記録する Editor.log の byte の位置で決める。driver は Play の停止と次の Play の開始の操作の直前に Editor.log の大きさを記録し、「停止の後の供給の行」はその 2 つの位置の間の行とする（60 秒の期限は接続と `staging/` にだけ掛かり、log の検査には掛からない）。進みの行の間隔は `elapsedMs` の差（最初の進みの行は 0 からの差）、転送の全体は組の機械の行の `acquireMs` で測る。「進みの行が続く」は 2 行以上。次の操作の文の照合は、分類の印と、分類ごとの次の操作の文の鍵の語（`unreachable` は `OSMContentOrigin.json` と「Play を止めてやり直す」）を含むかで見る（文の全文と cache の節は AC1 の EditMode が見る）。成功の機械の行は今の `state=Succeeded`。
+- 前提が崩れた run: R1〜R3 のどれも、§5.3 の操作の列の前提（R1 の対象の単位が cache に無い、R2 の転送の全体が 120 秒より長い、R3 の止める時点）が record で崩れた run は不成立とし、合格にも不合格にもしない。判定 C は不成立の case を取り直す。
+- 停止の後の収束の観測の期限: Play の停止から 60 秒（I4 の有限の期限での収束。接続の数と `staging/` の一覧は driver が停止から 60 秒の内に 1 秒ごとに取り、最後の値で判定する）。
+- 合成の場合と期待（A3 で凍結。判定 C は凍結版から script を書いた後、原記録の前にこの場合を合成して一度通す）:
+
+  | 場合 | 条件 | 期待する答え |
+  |---|---|---|
+  | F1 | R1: 始まりの行、人が読む失敗の行（error、`unreachable`、次の操作、取得元の試行）、機械の行 `state=Failed`。開始の時点の record で対象の単位が cache に無い。停止の後 60 秒の内に接続 0・`staging/` 空。次の Play で季節の Scene が stable | 合格 |
+  | F2 | F1 から人が読む失敗の行を除く（次の操作は機械の行の `failure=` にだけある） | 不合格（P9） |
+  | F3 | F1 の人が読む失敗の行が warning | 不合格（P10） |
+  | F4 | F1 で、開始の時点の record で対象の単位が既に cache に在る | 不成立（前提が崩れた run。合格にも不合格にもしない） |
+  | F5 | R2: 進みの行が 5 秒以上の間隔で続き、転送の全体が 125 秒、失敗の行が無い、季節の Scene が stable | 合格 |
+  | F6 | F5 で、隣り合う進みの行の間隔が 3 秒の所が 1 つある | 不合格（P5） |
+  | F7 | F5 で、転送の全体が 90 秒 | 不成立（120 秒より長い前提が崩れた run） |
+  | F8 | R3: 停止の後に供給の行が無い、停止の後 60 秒の内に接続 0・`staging/` 空、次の Play の取得と登録が成功 | 合格 |
+  | F9 | F8 で、停止と次の Play の開始の位置の間に供給の行（進みの行）が 1 つある | 不合格（P6、I3） |
+  | F10 | F8 で、停止から 60 秒の最後の値で接続が 1 残る | 不合格（I4） |
 - 機械検査: `contract-audit`、`docs-audit`。
 - A0/A1 主担当: AI（Claude Code、Anthropic）。
 
@@ -218,6 +257,7 @@ public の状態の値と型は変えない。asmdef の参照は足さない。
 | 外部 P3 | 次の操作の「Play を止めてやり直す」は、呼び手が生き残る経路では強すぎる | 採用。「取得元を確かめる。画面が進まない時は Play を止めてやり直す」と条件つきにした（S1） |
 | 外部 P3 | 先読みの進みの行は要求が待つ間だけで足りる（採否は担当） | 不採用（今の案のまま常に出す）。待つ間だけにすると、先読みの進みの行を出すかを要求の列の状態で分ける条件が増える。5 秒より短い仕事は行を出さないので Console を埋めない |
 
+- 凍結の直前の照合の試行（2026-12-14）: 主担当が F1〜F10 の場合と期待を固定した後、期待の列を除いた HANDOFF の copy（sha256 `ec3088876601bf5f7dc77d6e73c191db7684a496a8c5716fa19022ca3023382f`。盲検）を、revision 1〜3 の A2 と目的レビューに関与していない担当（Claude Code の subagent、同じ model の別 session）に渡し、計画だけから generator と checker を書いて `python -I` で一度通させた。主担当が出力を期待と突き合わせた結果: 一致 10 件、不一致 0 件、未実施 0 件。答えを変えうる読みの分かれ 5 件は全て採り、本文で閉じた（§5.3）: (1) R2 の転送の長さの前提が崩れた run を不成立とする規則を R1〜R3 の全てに広げた（F7 の期待「不成立」と本文を揃えた）。(2) Editor.log の行に時刻が無いので、「停止の後」を driver が記録する Editor.log の byte の位置で決め、F9 の条件を位置で書き直した（期待は変えない）。行の水準は続く呼び出し元の行で読む。(3) 「停止の後の供給の行」の範囲を停止から次の Play の開始までに決め、60 秒の期限は接続と `staging/` だけに掛かると書いた。(4) 進みの行に `elapsedMs` を足して間隔の起点を決め、転送の全体を機械の行の `acquireMs` で測り、「続く」を 2 行以上とした。(5) 次の操作の文の照合を分類の印と鍵の語にし、`origins:` の区切りを決め、成功の状態の名前を書いた。直した後に F1〜F10 の期待の文言と本文を突き合わせ、整合している（F9 の条件の文言だけを位置に直した）。この件数は試行した版の結果で、凍結版の検証ではない。試行が書いた script と合成の記録は捨てる（git にも snapshot にも入れない）。
 - 影響する A2 観点の再レビュー: 要らないと判断した。revision 3 の変更は外部レビューの指摘をそのまま採った log の行と水準と文で、責務・依存・状態を足していない（待ちの行は列に入れる所で書くだけ）。revision 2 の A3 の変更もゲートの指摘をそのまま採った物で、新しい責務・依存・状態を足していない（足した始まりの行の時点と先読みの進みの行は、ゲート 4 の提案そのもの）。目的・利用者の欄は A2 の後に変えていない。
 
 ## 6. Phase B 実装結果
