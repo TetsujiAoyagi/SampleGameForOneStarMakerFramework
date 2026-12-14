@@ -220,11 +220,40 @@ namespace OneStarMaker.Tests.SceneSystem
         /// (c) 同じ X への旧い Unload の結果、(d) unload を正常に戻した後の、同じ名前の旧い Add の結果。
         /// 期待を決めていない観測なので、frame の上限の中で終わったかだけを結果として記録し、言明は「test 自体が上限の中で終わる」に留める。
         /// </summary>
+        // 1 回目の run（5852abeb）では、回収が出す Debug.LogError で Unity Test Framework が test を途中で失敗にし、
+        // TearDown の Director の解体の後も UniTask の続きが走って、後ろの観測（2 回目の Unload、同じ名前の Add、寿命）が
+        // 閉鎖の結果に汚れた。2 回目からは、この test の中だけ未処理の error log を許し、出た log を記録に含める。
+        // 測る内容（失敗させる箇所・記録する項目）は変えていない。failAt ごとに test を分け、片方の失敗が他方を止めないようにした。
+
         [UnityTest]
-        public IEnumerator M9_FailedLoadCleanup_WithReleaseFailure_OldEntryOutcomes()
-            => UniTask.ToCoroutine(async () =>
+        public IEnumerator M9a_FailedLoadCleanup_OnLoaded_WithReleaseFailure_OldEntryOutcomes()
+            => UniTask.ToCoroutine(() => MeasureFailedLoadCleanup("OnLoaded"));
+
+        [UnityTest]
+        public IEnumerator M9b_FailedLoadCleanup_ViewIn_WithReleaseFailure_OldEntryOutcomes()
+            => UniTask.ToCoroutine(() => MeasureFailedLoadCleanup("ViewIn"));
+
+        /// <summary>
+        /// 単独の root X の生成を失敗させ（OnLoaded の例外、または ViewIn の例外）、その回収の中の Unity の unload も例外にする。
+        /// 記録する事: (a) 旧い Add の結果（元の例外か、解放の例外か、戻らないか）、(b) X の状態と寿命の Ended、
+        /// (c) 同じ X への旧い Unload の結果、(d) unload を正常に戻した後の、同じ名前の旧い Add の結果、(e) Director が出した log、
+        /// (f) 観測の終わりで Director が閉じていないか（閉じていれば観測は汚れている）。
+        /// 期待を決めていない観測なので、言明は「観測の間に Director が閉じていない」だけにする。
+        /// </summary>
+        private async UniTask MeasureFailedLoadCleanup(string failAt)
         {
-            foreach (var failAt in new[] { "OnLoaded", "ViewIn" })
+            LogAssert.ignoreFailingMessages = true;
+            var logs = new List<string>();
+            void Capture(string condition, string stackTrace, LogType type)
+            {
+                if (type != LogType.Log && !condition.StartsWith("SS1M ", StringComparison.Ordinal))
+                {
+                    logs.Add(type + ": " + condition.Split('\n')[0]);
+                }
+            }
+
+            Application.logMessageReceived += Capture;
+            try
             {
                 var scene = "failAt=" + failAt;
                 Build(("X", null, LoadType.OnDemand));
@@ -248,9 +277,11 @@ namespace OneStarMaker.Tests.SceneSystem
                 var lifetimeOutcome = await LifetimeOutcome(add.Target, 30);
                 var stateAfterAdd = StateOf("X");
                 var unloadCallsAfterAdd = unloadCalls;
+                var closedAfterAdd = Ops.Closed.IsCancellationRequested;
 
                 var unload = Ops.BeginUnload("X");
                 var unloadOutcome = await Outcome(unload.Request, 60);
+                var unloadTarget = await LifetimeOutcome(unload.Target, 5);
                 var stateAfterUnload = StateOf("X");
 
                 Director.UnitySceneUnloadAction = null;
@@ -259,18 +290,26 @@ namespace OneStarMaker.Tests.SceneSystem
                 var again = Ops.BeginAdd("X");
                 var againOutcome = await Outcome(again.Request, 60);
                 var stateAfterAgain = StateOf("X");
+                var closedAtEnd = Ops.Closed.IsCancellationRequested;
 
                 Note(scene
-                     + " | first Add=" + addOutcome + " (" + lifetimeOutcome + ", state=" + stateAfterAdd + ", unity unload calls=" + unloadCallsAfterAdd + ")"
-                     + " | Unload while release-failed=" + unloadOutcome + " (state=" + stateAfterUnload + ")"
+                     + " | first Add=" + addOutcome + " (" + lifetimeOutcome + ", state=" + stateAfterAdd + ", unity unload calls=" + unloadCallsAfterAdd
+                     + ", directorClosed=" + closedAfterAdd + ")"
+                     + " | Unload while release-failed=" + unloadOutcome + " (" + unloadTarget + ", state=" + stateAfterUnload + ")"
                      + " | same-name Add after restoring unload=" + againOutcome + " (state=" + stateAfterAgain + ")"
-                     + " | events=" + Order());
+                     + " | directorClosedAtEnd=" + closedAtEnd
+                     + " | events=" + Order()
+                     + " | logs=[" + string.Join(" || ", logs) + "]");
 
-                Assert.That(addOutcome, Is.Not.Null, scene + ": recorded");
+                Assert.That(closedAtEnd, Is.False, scene + ": the Director stayed open during the observation (otherwise the record is contaminated)");
+            }
+            finally
+            {
+                Application.logMessageReceived -= Capture;
                 Director.Dispose();
                 DestroyMeasureRoots();
             }
-        });
+        }
 
         private sealed class MeasureGatedView : UIView
         {
