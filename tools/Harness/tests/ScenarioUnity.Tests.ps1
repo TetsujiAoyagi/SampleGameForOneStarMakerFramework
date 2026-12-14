@@ -293,6 +293,31 @@ try {
     }
 
     # --- batch・外部 command・補助の process・任意の観測 -----------------------
+    Run 'New-Scenario UnityRoot and UnityExe change the Unity resolution for that scenario only; omitted keeps the default' {
+        $fx = New-FixtureRepo; $defaultExe = Use-FakeSeams $fx
+        $x = New-ManualWorktree $fx 'x' -Register
+        $global:OsmFake_onStart = { param($e, $a, $w, $o) New-FakeProcess -Id 4310 -ExitCode 0 -ExitAfter 1 }
+        $otherRoot = Join-Path $fx.Fixture 'Hub installs'
+        $rootExe = Join-Path $otherRoot '6000.6.9f1/Editor/Unity.exe'
+        Write-Text $rootExe 'fixture'
+        $explicitExe = Join-Path $fx.Fixture 'Program Files/Unity Editor/Unity.exe'
+        Write-Text $explicitExe 'fixture'
+        $body = { param($c) (Invoke-ScenarioBatch $c -Method 'Fixture.Build.Run' -TimeoutMs 1000).ExitCode }
+        $byRoot = New-Scenario -Name 'byroot' -Checkout 'X' -UnityRoot $otherRoot
+        Add-ScenarioCase $byRoot -Name 'a' -Checkout 'X' -Body $body
+        $byExe = New-Scenario -Name 'byexe' -Checkout 'X' -UnityExe $explicitExe
+        Add-ScenarioCase $byExe -Name 'a' -Checkout 'X' -Body $body
+        $plain = New-Scenario -Name 'plain' -Checkout 'X'
+        Add-ScenarioCase $plain -Name 'a' -Checkout 'X' -Body $body
+        $r1 = Invoke-Scenario $byRoot -RunId 'r' -CheckoutRoots @{ X=$x }
+        $r2 = Invoke-Scenario $byExe -RunId 'r' -CheckoutRoots @{ X=$x }
+        $r3 = Invoke-Scenario $plain -RunId 'r' -CheckoutRoots @{ X=$x }
+        Assert ($r1.ExitCode -eq 0 -and $r2.ExitCode -eq 0 -and $r3.ExitCode -eq 0) "exit codes $($r1.ExitCode) $($r2.ExitCode) $($r3.ExitCode)"
+        Assert ($global:OsmFake_starts[0].Executable -ceq $rootExe) "UnityRoot: $($global:OsmFake_starts[0].Executable)"
+        Assert ($global:OsmFake_starts[1].Executable -ceq $explicitExe) "UnityExe with spaces: $($global:OsmFake_starts[1].Executable)"
+        Assert ($global:OsmFake_starts[2].Executable -ceq $defaultExe) "omitted keeps the default (shared seams unchanged): $($global:OsmFake_starts[2].Executable)"
+    }
+
     Run 'Op10 batch start passes -executeMethod, keeps the log in the attempt and records the exit code' {
         $fx = New-FixtureRepo; $exe = Use-FakeSeams $fx
         $x = New-ManualWorktree $fx 'x' -Register

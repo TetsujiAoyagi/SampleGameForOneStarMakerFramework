@@ -83,6 +83,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **S4-3c-5（完了）:** `CONTENT_CACHE_STRATEGY.md` §6.1 の S4-3c-5（content の disk cache の lock を予約と公開の短い区間へ狭める）は PR #260 で実装し、HANDOFF `CONTENT_CACHE_LOCK.md` は harvest の後に削除した。結論は program §5.3、transaction の区間・予約と生存・同じ identity の合流・公開の lease・片付けの段 (1)・隔離と修理・`Clear`・`Verify`・cache root の path・lease の受け渡し（`AcquireHeldAsync`）の契約は Architecture 13 章「DIST transport と disk cache の境界」と「取得元と取得」、実測は `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`「cache の lock を握る区間と 2 つの process」、全回帰ゲートの不成立（Unity の終了コード 2、test の failed 0）を owner が受容した記録と後続の入力は program の「S4-3c-5 から移送した入力」にある。
 
+**S4-3b-2（完了）:** `PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-3b-2（別の PC で publish した content を LAN から取って Play する）は PR #286 で実装し、HANDOFF `LAN_CROSS_MACHINE_ORIGIN.md` は harvest の後に削除した。実の 2 台の LAN での確認、捨てた send・read の linked source の破棄、まだ保証しないこと（network の切断の後に取り直さない観測を含む）は Architecture 13 章「取得元と取得」と「まだ保証しないこと」、別の PC の base に重ねた Play と `content:unitOriginHttp` の Play は 35 章「宣言からの Play 経路」、所要の実測は `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`「別の PC から LAN で取る（Editor、6000.6.9f1）」、2 台の検証の driver の使い方は [Harness README](../tools/Harness/README.md)「実機の検証の scenario」、手順は repo の README の「試す」7、後続の入力は program の「S4-3b-2 から移送した入力」にある。OSM は LAN の HTTP の server を配らない（一般の static な server で足りた）。全回帰ゲートは通過した。
+
 **開発ワークフロー V2:** owner が 2026-12-05 に恒久の規則として採用した（PR #241・#242）。規則は `.agents/skills/osm-workflow/references/flow.md`、導入の理由と基準の値は同じ場所の `workflow-rationale.md` に移し、提案の文書は削除した。
 
 **参照フライトの予備確認:** `STREAMING_REFERENCE_FLIGHT_SPIKE.md` は、取り下げた S-9-1 の計画で確かめた事実の `research` の記録。実装指示ではない。owner は root、期限は 2027-01-31 または S-9-5 の HANDOFF への取り込み。harvest 先は S-9-5 の A0。
