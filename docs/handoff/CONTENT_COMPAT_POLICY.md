@@ -5,7 +5,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（Phase B と動作確認を終えた。A3 凍結版は revision 3（DR-6 で test と patch を代表例に絞った版）。次は発見 C と独立レビュー）
+- status: `B`（発見 C の 1 巡目で阻害の指摘 1 件を B へ差し戻した。A3 凍結版は revision 3（DR-6 で test と patch を代表例に絞った版）。独立レビューは並行で未完了）
 - branch: `claude/s4-3b-3-compat-policy`
 - implementation base commit: `51489807`（develop。A1 を始めた時点。PR #288 のマージ）
 - implementation head commit: `62430368`
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 独立レビュー用（固定差分 `1de8d7d7..62430368`、T0・T1）はローカル固定済み（未昇格）。取得案内は独立レビューの起動指示にある（task `s4-3b-3-compat-policy`）。証拠の監査用は未生成
-- 引継ぎ票（2026-12-15、B の出口）: 次の担当は発見 C（構造・契約のレビュー）と、その所見を渡さない独立レビュー（`risk: high`）。外部実装レビューの依頼文は PR に置いた。読む範囲は既定。レビューの対象は implementation base `51489807`・head `62430368` の差分（base から head の間に develop の merge `1de8d7d7` がある。S4-3b-4 の変更はこのスライスの差分ではないので、レビューの差分は `1de8d7d7..62430368` で読む）。外部実装レビューの 1 巡目の指摘（下の §6）は `62430368` で直した。必要な権限: なし（判定 C は Unity と、T3 の検証用の checkout を作る権限が要る）。停止規則: 阻害の指摘は B へ戻す。引き渡さないもの: 独立レビューに発見 C の所見を渡さない。
+- 引継ぎ票（2026-12-15、発見 C の出口。差し戻し）: 次の担当は B（§7 の発見 C の阻害の指摘 1 件の修正。B 適応で、Phase A は再開しない）。読む範囲は既定（差し戻しなので §6〜§8 も読む）。修正の後、B は T1（`ContentDirectorySessionTests` を含む起点 filter の該当 class）を流し、PR へ push して票を発見 C へ向ける。発見 C は修正差分だけを確かめる。独立レビュー（`risk: high`）は同じ差分 `1de8d7d7..62430368` で並行して続けてよく、修正差分は独立レビューの担当が修正差分だけを読む。必要な権限: B は Unity（sandbox 外の `run-tests.ps1`）。停止規則: 修正が §2.6 の Warning の位置・投げない契約を変えるなら A へ戻す。引き渡さないもの: 独立レビューに発見 C の所見（§7 と PR の発見 C のコメント）を渡さない。
 
 ## 1. 目的と対象外（A0）
 
@@ -411,7 +411,25 @@ S4-3b-4 は develop に merge 済みで、develop は `1de8d7d7` で merge し�
 
 ## 7. Phase C
 
-（未着手）
+### 発見 C（1 巡目、2026-12-15）
+
+- 種別: 発見
+- 使用した evidence bundle の取得案内・状態: 未生成（発見 C は commit で固定した差分 `1de8d7d7..62430368` を git で読んだ。引き継いだ commit は `ed843d58`）
+- 構造適合: §3 の責務マップと一致する。変えた file は §3 の表の file と test だけで、`ContentOverlayReuse`・`ContentCacheDamage`・`.gitattributes` は差分に無い（§4）。asmdef の参照・公開 API の log の型は足していない。Warning は `ContentDirectorySession` の internal static に置き、base と索引の版は予約の中の再検証の callback（`ContentDirectoryLayers.Register`・`RegisterUnits` が native の登録の前に呼ぶ）、上書きの root の版は登録の成功の後で、§2.6 の位置と一致する。公開の要求の型の引数の削除は、型の違い（string と int）で旧い呼び方が compile で止まり、黙って別の引数に束縛されない。`ContentDirectorySession` は 500 行を超えるが、足した責務は登録の口の通知だけで §3 の判断のとおり。
+- 誤った実装の patch の言明の読み（9 件、Unity を使わない）: P1・P2・P2b・P3b・P4d・P5・P6b・P7・P8 とも、限定 filter に入り、誤りを入れる所に test が到達し、assert が結果を観測する経路を code で確かめた。赤にならない理由を示せる言明は無い。判定 C の patch の run にそのまま残す。
+- 現在の問いを阻害する findings:
+  - **D1 Unity の偽 null に `?.` を使っている（常時契約「Unity の偽 null を忘れない」と、§2.7 の本文へ転記した実装制約に違反）。** `ContentDirectorySession.cs:183` の `session.OverlayLayer?.Root?.OverlayBase?.UnityVersion` と `:346` の `_layers.Overlay?.Root?.OverlayBase?.UnityVersion`。`Layer.Root` は `BuildContentRoot`（`ScriptableObject`。`BuildContentRoot.cs:61`）で、native の登録の解除で破棄されうる `UnityEngine.Object` である。既存の code は同じ値を `Root!.`（`ContentDirectoryLayers.cs:219`、`RegisteredDirectoryProvider.cs:88`）で読み、`?.` を使っていない。contract-audit は偽 null を検査しない（errors 0 は根拠にならない）。今の経路では登録の直後なので実害は出にくいが、静的な契約違反である。直し方の例: `Layer` は C# の class なので `layer?.Root` までは使ってよく、`Root` は `== null` で判定する（`var root = layer?.Root; return root == null ? null : root.OverlayBase?.UnityVersion;`。`BuildContentOverlayBase` は `UnityEngine.Object` でない）。B 適応で直す（§2.6 の位置と投げない契約は変えない）。
+- 後続スライスへ移送する findings（現在の問いを阻害しない。B が D1 と同じ巡で直してよい）:
+  - N1 `ContentCompatibilityFactKeys.cs:21` の `EngineVersion` の doc が「互換の基準の値と ordinal で完全一致させる」のままで、このスライスの規則（値を比べない）と食い違う。公開の定数の doc なので、D1 の修正と一緒に直すか、Phase D の harvest で直す。
+  - N2 `ContentCompatibilityEnvelope` の class の doc に `<remarks>` が 2 つある（このスライスが 1 つ足した）。1 つにまとめる。
+  - N3 §6 の「後続へ送る事」の 2 件（`ContentCacheDamage.cs:86` の注記、`editor-eval-facts.md`）は今のまま。
+- 実行したテストコマンドと `-Filter`、対象を選んだ理由: `pwsh tools/contract-audit.ps1`（`ed843d58` の worktree。errors 0・warnings 0）。Unity のテストは流していない（発見 C は読むだけ。D1 は静的な違反で、再現に実行は要らない）。
+- テスト結果: なし（Unity の実行なし）
+- 判定必須のうち未実行: 全て（判定 C で流す）
+- 検証の後に head が変わった場合の再利用: なし（検証の前）
+- 重い検証を発見段階で限定実行した場合の理由と範囲: なし
+- 未確認事項: なし
+- 担当・モデル: AI（Claude Code、Anthropic）、Phase B・動作確認と別の新しい session。巡ごとの経過は PR のコメントにある。
 
 ## 8. Phase C'
 
