@@ -5,7 +5,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（判定 C が NO-GO: `U2` の取り直しで AC5d が成り立たなかった。原因は未確認。§7 の「判定 C の結論」）
+- status: `B`（判定 C が NO-GO: `U2` の取り直しで AC5d が成り立たなかった。原因は Y の Wifi の切断と確かめた（§7 の「`U2` の NO-GO の因果の spike」）。B の 3 巡目で driver の `U2` にプレイし直しを足した（§6）。次は判定 C の `U2` の取り直し）
 - branch: `claude/s4-3b-2-lan-fetch`
 - implementation base commit: `6471f103`（develop。A1 を始めた時点）
 - implementation head commit: `269771de`
@@ -19,7 +19,7 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で証拠の監査を省く予定。§5）
-- 引継ぎ票（2026-12-14 の spike の終了の後）: 次は判定 C の `U2` の取り直し（2 台。手順は §6 の B の 2 巡目の「判定 C の `U2` の取り直しの使い方」）。spike は終了条件を満たした: Y の event log で、要求の組の失敗（Y の 23:39:47.012Z）の 27 ms 前に Y の Wifi の切断（23:39:46.97Z〜23:39:54.42Z）が記録されており、`U2` の NO-GO は環境の一過性に分類した（§7 の「`U2` の NO-GO の因果の spike」）。製品・基盤・driver は変えない。Y の Wifi は 20 分に 23 回の security の再交渉が出ているので、取り直しでも同じ形の切断で落ちうる。落ちたら同じ照合（Y の event log と要求の組の失敗の時刻）を先にする。下は前の票（経路の説明として残す）。
+- 引継ぎ票（2026-12-14、B の 3 巡目の後）: 次は判定 C の `U2` の取り直し（2 台。Y は Wifi のまま。有線は使えない）。手順は §6 の B の 2 巡目の「判定 C の `U2` の取り直しの使い方」で、新しい head なので新しい RunId にする。driver の `U2` は要求の組の失敗を見るとそのプレイを終えてプレイし直す（最大 3 回。§6 の B の 3 巡目）。判定の読み方もそこに書いた: AC5d は最後のプレイで判定し、失敗した各回は Y の network の event log の切断と突き合わせ、説明できない失敗が 1 回でも在れば NO-GO。製品は変えていないので、`U2` 以外の AC の証拠は `269771de` の判定 C のまま使う。spike の結論は §7 の「`U2` の NO-GO の因果の spike」。下は前の票（経路の説明として残す）。
 - 前の引継ぎ票: 次は B（判定 C の NO-GO からの差し戻し。B と発見 C の 3 巡目、上限 4）。読む範囲: §0、§2.3 の AC5d、§5.3 の `U2`、§6、§7 の「`U2` の取り直し（judge-1214a）」と「判定 C の結論」。[新しい事実の分類](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#新しい事実の分類) の「スパイク」に当たる（凍結の条件に関わる失敗で、原因が未確認）: 先に因果を確かめ、その後に B 適応・A 再開・後続スライスのどれかへ分類して記録する。確かめる事: 先読みが 503 で失敗した単位を、要求の組が X へ 1 件の GET も出さずに 1.6 秒で `NotFound`（`No origin could deliver the target`）で終えた経路（`ContentAcquisition.cs` の段 3 で、取得元の試行が全て `Unreachable` か pre-read の失敗で尽きた時だけこの文言になる。試行の内訳は record にも log にも出ていない）。judge-1213c（同じ `269771de`）では同じ順で要求の組が LAN から 1245188 bytes を取って成功したので、順や時刻に依る分岐を疑う。終了条件: 因果が log か限定の再現で確かめられ、分類を記録した時。証拠の所在: X の `D:\repositories\unity\osm-s4j2\TestResults\scenario\s43b2x\judge-1214a\`（`evidence/Serve/1/mock-requests.jsonl`、Y の package `y-judge-1214a-send1.zip`）、展開した物は X の `D:\repositories\unity\osm-s4d5\TestResults\judge-c\y-1214a\`（`base/U2/2/editor-1.log`、`evidence/U2/2/`）。必要な権限: 因果の確認は X の 1 台と模擬の server でよい（2 台は要らない見込み。要るなら判定 C と同じ §5.4）。停止規則: 既定。引き渡さないもの: なし。
 
 ## 1. 目的と対象外
@@ -390,6 +390,11 @@ program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
   - **判定 C の `U2` の取り直しの使い方（code は変えていない。この session が X で確かめた事実）:** X の `opcheck-1213b` の外部 root（`D:\ovr\s43b2x` の下）は `Cleanup` が消していて空だった。基盤は同じ RunId の run を続ける時に印の commit が今回の commit と同じことを求めるので、新しい head では新しい RunId になる。driver の `Serve` は whole と units の両方の root から server の計画を作る（`Get-ServePlan` が whole の head を読む）ので、§7 の DR-C1 の「X の `-Only PublishUnits,Serve`」は whole の root が無くて止まる。X は `-Only PublishWhole,PublishUnits,Serve` で起こす（whole の publish が加わる。終了 stall の扱いは §6 の動作確認の欄のとおり）。Y の `-Only U2` は stop の口を叩かない（`-Stop` は `-Only` の無い時だけ）ので、X の `Serve` は `-ServeHours` の上限まで待つ。Y の証拠の送信（`Send`）の後に、判定 C の実行担当が `/.scenario/<RunId>/stop` を叩いて X を終わらせる。X の `Cleanup` は別の呼び出しで行う。
   - 実行した test（T0）: `pwsh tools/s43b-lan-server.Tests.ps1` 15 executed / 0 failed を 2 回（その前の 1 回目は 15 / 1 で、`evidence PUT … rejects duplicates …` の重複の名前の 409 の assert が 1 回だけ落ちた。今回の差分が触らない証拠の PUT の経路で、その test だけを変更前と変更後の server で 2 回ずつ流して全て通り、全件の 2 回も通ったので、偶発の失敗として記録し直していない）。`tools/Harness/tests/ScenarioDriver.Tests.ps1` 20 / 0、`contract-audit` 違反なし、`docs-audit` は検査 1・2 に違反なし（警告は HANDOFF の §7・§8 の欄の検査 3 の既存の形だけ）。Unity・実機は使っていない（§0 の票のとおり）。
 - 未実行: 誤った実装の patch P1〜P7 の run（判定 C）、実機の判定の run（判定 C）、全回帰ゲート。
+- 判定 C の NO-GO からの差し戻し（B 適応、3 巡目。2026-12-14。変えた file は `tools/s43b2-lan-cross-machine.ps1` の `U2` の経路だけで、製品・基盤・模擬の server・他の case の経路は変えていない）:
+  - 理由: judge-1214a の `U2` は Y の Wifi の 7 秒の切断で要求の組が 1 回失敗し、製品に自動の再試行が無いので、driver は季節に入らないまま 30 分の期限を 2 つ待った（§7）。待っても入らない状態を待つより、プレイし直す方が検証になる（owner の提案、2026-12-14）。
+  - **プレイし直し:** `U2` の季節の待ちは、Scene の stable か、記録器の `kind=Request` の `state=Failed` の行のどちらかまで読む（`Wait-SceneOrRequestFailure`）。失敗の行を見たらそのプレイを閉じ（record・log・記録器を今までどおり残す）、失敗の前後 60 秒の Y の `WLAN-AutoConfig`・`NetworkProfile`・`NCSI` の event log を `<プレイ名>-network-events.json` に残し、新しい cache root（`cache-U2-<attempt>-r<n>`）と次の接頭辞で同じ Editor のままプレイし直す。プレイは最大 3 回（接頭辞 `U2`・`U2r2`・`U2r3`、プレイ名 `U2`・`U2-r2`・`U2-r3`）。X の模擬の server は 3 つの接頭辞に同じ規則（先頭が `.resS` の 503・`times` 1、残りが遅い転送）を置き、`times` の数は接頭辞ごとなので、各プレイで「先読みの失敗 → 要求の組が LAN から取る」の形がもう一度起きる。取得元と cache root の設定は Play の押下ごとに file から読まれる（`PlayEntryInterceptor` → `ContentAcquireLauncher.LoadSettings()`）。プレイごとの `launchKeys` と `installedAfterPrefetch.cacheRoot` が、新しい設定が効いたことの証拠になる。`case.json` の `play` は最後のプレイ、`plays` は全てのプレイ。要求の失敗以外（期限切れ・入口の失敗）ではプレイし直さない。
+  - **判定の読み方（AC5d の条件は変えない）:** AC5d は最後のプレイの記録で判定する。それより前の失敗したプレイは、それぞれの `network-events.json` に、失敗の行の時刻から `totalMs` を引いた開始から失敗までの間に Wifi の切断（`NetworkProfile` 10001 か `WLAN-AutoConfig` 11004 の後に再開が無い形）が在る事を確かめる。説明できない失敗が 1 回でも在れば NO-GO（プレイし直しで失敗を隠さない）。3 回とも失敗すれば NO-GO。
+  - 実行した test（Unity なし。一時の script は commit していない）: script の構文の解析で error 0。`Wait-SceneOrRequestFailure` を stub の probe で 3 通り（3 回目の読みで失敗の行 → 止まり時刻は UTC の o 形式、2 回目の読みで stable → 失敗なし、期限切れ）と、judge-1214a の `U2-log-recorder.json` の実物で確かめた（失敗の時刻 `2026-12-13T23:39:47.0123257Z` を拾う）。ここで不具合を 2 つ見つけて直した: pwsh 7 の `ConvertFrom-Json` が時刻を DateTime に変えて精度と UTC を落とす事、日本語の Windows で event の無い窓を error と読む事（`FullyQualifiedErrorId` の `NoMatchingEventsFound` で判定する）。`Save-NetworkEvents` を X の event log で、event の無い窓（0 件・error 0）と在る窓（1 件・error 0）で確かめた。`$unitCase` を stub で失敗 0・1・3 回の順に流し、プレイ数 1・2・3、接頭辞・cache root・証拠の名前の順が期待どおり。`Get-ServePlan` を judge-1214a の whole と units の root で作り、`U2`・`U2r2`・`U2r3` が同じ 3 規則（先頭 503×1）を持ち、ready の接頭辞に載る。実機の 2 台の run はこの後の判定 C の取り直しで行う。
 
 ### 動作確認（Phase B の後）
 
@@ -508,7 +513,7 @@ owner の指示（別の PC を使える機会が限られるので、今のう�
   - 所要の照合（.NET、X の上）: 閉じた port（X の LAN の address と loopback）への GET の接続の拒否は 1 回あたり約 2.0 秒（Windows の再試行）。pin の照会は head と `transport.json` の 2 回の GET をするので、拒否なら約 4 秒、firewall で落とされれば 30 秒の応答の期限になり、どちらも 1.65 秒と合わない。1.65 秒で X に何も届かない形に合うのは、Y の側で送る前に即座に失敗する場合（Wifi の一時の切断などで経路が無い）だが、Mono での所要は測っておらず、実機の試行の理由は record にも log にも無いので確定していない。
   - Y の event log（2026-12-14、Y の担当が読み取りだけで確かめた。Y の時計。adapter は Wifi の 1 本だけで、有線は未接続）: `WLAN-AutoConfig` の 11004（security の停止）が 23:39:46.973Z、`NetworkProfile` の 10001（切断）が 23:39:46.985Z、NCSI の V4・V6 の機能の喪失が 23:39:47.449Z。再接続は 8000（23:39:52.706Z）→ 11001（23:39:54.318Z）→ `NetworkProfile` の接続（23:39:54.45Z 頃）、V4 のインターネットの到達の回復は 23:39:56.084Z。IP の変化の行は無い。前後 10 分（23:29Z〜23:50:30Z）で切断・再接続はこの 1 回だけ。別に、1 秒以内に戻る security の停止・再開の組が 23 回ある。
   - 突き合わせ: 要求の組の失敗の log は Y の 23:39:47.012Z（`U2-log-recorder.json`）で、`totalMs` 1655 から開始は 23:39:45.357Z。切断の記録（23:39:46.97Z）は失敗の 27 ms 前で、要求の組の 1.65 秒の中に入る。X に GET が届かなかった事、所要が接続の拒否（約 4 秒）にも応答の期限（30 秒）にも合わない事と矛盾しない。
-  - 分類: **環境の一過性**（Y の Wifi の切断）。B 適応・A 再開・後続スライスのどれでもない。製品・基盤・driver は変えない。AC5d は同じ形の取り直し（判定 C の `U2` の run）で判定する。自動の再試行は 13 章「まだ保証しないこと」のまま。終了条件は満たした。
+  - 分類: **環境の一過性**（Y の Wifi の切断）。製品・基盤は変えない。driver には、待っても入らない状態を待たずにプレイし直す変更を B 適応として足した（§6 の B の 3 巡目）。切断の後に要求の組が 1 回の失敗で終わり、Title の遷移も取り直さない事は製品の欠け（観測: 7 秒の切断の後、60 分のあいだ取得も遷移も起きなかった）で、§2.5 の「Wifi の切断・再接続の下の挙動」（U11）が持つ。AC5d は同じ形の取り直し（判定 C の `U2` の run）で判定する。自動の再試行は 13 章「まだ保証しないこと」のまま。終了条件は満たした。
 ### 全回帰ゲート
 
 - 状態: 未実施

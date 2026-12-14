@@ -115,6 +115,8 @@ $stepTimeoutMs = 120000
 $prefetchTimeoutMs = 180000
 # U2 の季節に入る待ち（先読みが止まった後、遅い転送の下で要求の組が単位を取るので長く取る）。
 $slowSeasonTimeoutMs = 1800000
+# U2 のプレイの接頭辞（1 回目と、要求の組が失敗した時のプレイし直し）。Get-ServePlan の site と揃える。
+$u2PlayPrefixes = @('U2', 'U2r2', 'U2r3')
 
 # ─── 証拠 ───
 
@@ -262,6 +264,9 @@ function Get-ServePlan([psobject]$Context) {
         @{ prefix='O1'; root=$whole; rules=@() }
         @{ prefix='U1m'; root=$units; rules=@() }
         @{ prefix='U2'; root=$units; rules=$slowRules }
+        # U2 のプレイし直し（Invoke-U2Plays）の接頭辞。times の数は接頭辞ごとなので、プレイごとに 1 回だけの 503 が新しく効く。
+        @{ prefix='U2r2'; root=$units; rules=$slowRules }
+        @{ prefix='U2r3'; root=$units; rules=$slowRules }
         @{ prefix='T1'; root=$whole; rules=@(@{ path=$choices.flip.path; flipByteAt=$choices.flip.at }) }
         @{ prefix='T1u'; root=$units; rules=@(@{ path=$choices.bootstrapFlip.path; flipByteAt=$choices.bootstrapFlip.at }) }
         @{ prefix='T1p'; root=$units; rules=@(@{ path=$choices.prefetchFlip.path; flipByteAt=$choices.prefetchFlip.at }) }
@@ -411,11 +416,11 @@ function Write-Precondition([psobject]$Context) {
     return $pre
 }
 
-function Set-CacheRoot([psobject]$Context) {
+function Set-CacheRoot([psobject]$Context, [string]$Suffix = '') {
     # 外部 root を基盤に先に作らせる（印を置く）。cache root は -PathOnly なので、Unity が先に作ると印の無い外部 root になり、
-    # 後の case の Get-ScenarioDirectory と片付けを基盤が拒む。
+    # 後の case の Get-ScenarioDirectory と片付けを基盤が拒む。Suffix は U2 のプレイし直しの新しい cache root。
     [void](Get-ScenarioDirectory $Context -Purpose 'run')
-    $cacheRoot = Get-ScenarioDirectory $Context -Purpose "cache-$($Context.Case)-$($Context.Attempt.Number)" -PathOnly
+    $cacheRoot = Get-ScenarioDirectory $Context -Purpose "cache-$($Context.Case)-$($Context.Attempt.Number)$Suffix" -PathOnly
     [void](Set-ScenarioFile $Context -Checkout 'Y' -Path $script:deliverySettings -Content (ConvertTo-Json -InputObject ([ordered]@{ cacheRoot=$cacheRoot; budget=10737418240 })))
     Write-ScenarioRecord $Context ([ordered]@{ step='cache'; cacheRoot=$cacheRoot })
     return $cacheRoot
@@ -693,6 +698,52 @@ function Invoke-FailedPlay([psobject]$Context, [psobject]$Session, [string]$Name
     return $play
 }
 
+function Wait-SceneOrRequestFailure([psobject]$Context, [psobject]$Session, [string]$Scene, [int]$TimeoutMs) {
+    # Scene が stable になるか、記録器に要求の組の Failed の行が出るまで読む。返す observation は Wait-Probe と同じ形。
+    $call = "ReadScene(`"$Scene`")"
+    $observation = [ordered]@{ call=$call; value=''; timedOut=$false; reason=''; utc='' }
+    $failed = $null
+    $deadline = [DateTime]::UtcNow.AddMilliseconds($TimeoutMs)
+    while ($true) {
+        $observation.value = Read-Probe $Context $Session $call
+        $stable = $false
+        try { $stable = [bool]("$($observation.value)" | ConvertFrom-Json).stable } catch { $stable = $false }
+        if ($stable) { break }
+        try {
+            $entries = @((Read-Probe $Context $Session 'ReadLogRecorder(0)' | ConvertFrom-Json).entries)
+            $line = @($entries | Where-Object { "$($_.firstLine)" -match '^\[ContentUnits\] supply .*\bkind=Request\b.*\bstate=Failed\b' }) | Select-Object -First 1
+            if ($null -ne $line) {
+                # ConvertFrom-Json（pwsh 7）は時刻の文字列を DateTime に変えるので、UTC の o 形式へ戻す。
+                $time = if ($line.time -is [DateTime]) { $line.time.ToUniversalTime().ToString('o') } else { "$($line.time)" }
+                $failed = [ordered]@{ time=$time; line="$($line.firstLine)"; observedUtc=[DateTime]::UtcNow.ToString('o') }
+                $observation.reason = '要求の組の Failed の行を見て待ちを止めた'
+                break
+            }
+        }
+        catch { }
+        if ([DateTime]::UtcNow -ge $deadline) { $observation.timedOut = $true; $observation.reason = '状態が期限までに条件を満たしませんでした'; break }
+        Start-Sleep -Milliseconds 1000
+    }
+    $observation.utc = [DateTime]::UtcNow.ToString('o')
+    return [pscustomobject]@{ observation=$observation; requestFailed=$failed }
+}
+
+function Save-NetworkEvents([psobject]$Context, [string]$Name, [string]$AroundUtc) {
+    # 要求の組の失敗の前後 60 秒の Y の network の event log（読むだけ）。失敗の時刻と Wifi の切断の突き合わせに使う。
+    if ($Context.DryRun) { return }
+    $center = [DateTime]::Parse($AroundUtc, [Globalization.CultureInfo]::InvariantCulture, [Globalization.DateTimeStyles]::AdjustToUniversal -bor [Globalization.DateTimeStyles]::AssumeUniversal)
+    $rows = [Collections.Generic.List[object]]::new()
+    $errors = [Collections.Generic.List[string]]::new()
+    foreach ($log in 'Microsoft-Windows-WLAN-AutoConfig/Operational', 'Microsoft-Windows-NetworkProfile/Operational', 'Microsoft-Windows-NCSI/Operational') {
+        try {
+            $events = @(Get-WinEvent -FilterHashtable @{ LogName=$log; StartTime=$center.AddSeconds(-60).ToLocalTime(); EndTime=$center.AddSeconds(60).ToLocalTime() } -ErrorAction Stop)
+            foreach ($e in $events) { $rows.Add([ordered]@{ utc=$e.TimeCreated.ToUniversalTime().ToString('o'); log=$log; id=$e.Id; provider=$e.ProviderName; message="$(("$($e.Message)" -split "`r?`n")[0])" }) }
+        }
+        catch { if ($_.FullyQualifiedErrorId -notlike 'NoMatchingEventsFound*') { $errors.Add("${log}: $_") } }
+    }
+    Save-Json $Context "$Name-network-events.json" ([ordered]@{ aroundUtc=$center.ToString('o'); events=@($rows | Sort-Object { $_.utc }); errors=@($errors) })
+}
+
 function Invoke-UnitPlay([psobject]$Context, [psobject]$Session, [string]$Name, [switch]$SlowSeason) {
     # 単位の revision の Play ボタン: 起動の key、Title、先読み、季節に入る（E3・AC5・AC5d）。
     [void](Send-ScenarioEditor $Context $Session -Code 'UnityEditor.SceneManagement.EditorSceneManager.NewScene(UnityEditor.SceneManagement.NewSceneSetup.EmptyScene, UnityEditor.SceneManagement.NewSceneMode.Single); return "empty";')
@@ -718,7 +769,12 @@ function Invoke-UnitPlay([psobject]$Context, [psobject]$Session, [string]$Name, 
         $sent = Send-ScenarioEditor $Context $Session -Code (Get-ProbeCode 'SendTitleStart()')
         $play.titleStart = [ordered]@{ answered=[bool]$sent.Answered; value="$($sent.Value)"; utc=[DateTime]::UtcNow.ToString('o') }
         $limit = if ($SlowSeason) { $script:slowSeasonTimeoutMs } else { $script:stepTimeoutMs }
-        $play.scenes = @(foreach ($scene in $script:seasonScenes) { Wait-Probe $Context $Session "ReadScene(`"$scene`")" { param($j) $j.stable } $limit })
+        $play.scenes = @(foreach ($scene in $script:seasonScenes) {
+            # U2 は要求の組の失敗の行を見たら季節を待たずに終える（製品に自動の再試行は無く、待っても入らない）。
+            if ($SlowSeason) { $wait = Wait-SceneOrRequestFailure $Context $Session $scene $limit; if ($wait.requestFailed) { $play.requestFailed = $wait.requestFailed }; $wait.observation }
+            else { Wait-Probe $Context $Session "ReadScene(`"$scene`")" { param($j) $j.stable } $limit }
+            if ($play.Contains('requestFailed')) { break }
+        })
     }
     $play.installed = Read-Probe $Context $Session 'ReadInstalledUnits()'
     Close-Play $Context $Session $play $Name
@@ -809,8 +865,28 @@ $unitCase = {
         param($session, $summary)
         Save-Cache $context $cacheRoot 'before'
         # T1u は起動の組の改ざんで入口の取得が失敗する。Play が組を欠いて起動しないことを record と log で残す（AC7u）。
+        if ($config['slowSeason']) {
+            # U2: 要求の組が失敗したら、そのプレイを終え、新しい cache root と次の接頭辞（1 回だけの 503 が新しく効く）でプレイし直す。
+            # 失敗したプレイも全て残し、失敗の前後の network の event log を添える（判定は失敗の各回を環境の一過性と突き合わせる）。
+            $summary.plays = [Collections.Generic.List[object]]::new()
+            for ($i = 0; $i -lt $script:u2PlayPrefixes.Count; $i++) {
+                $name = if ($i -eq 0) { $context.Case } else { "$($context.Case)-r$($i + 1)" }
+                if ($i -gt 0) {
+                    $cacheRoot = Set-CacheRoot $context "-r$($i + 1)"
+                    Set-Lan $context (Get-MockUrl $script:u2PlayPrefixes[$i])
+                    Save-Cache $context $cacheRoot "before-$name"
+                }
+                $play = Invoke-UnitPlay $context $session $name -SlowSeason
+                $summary.plays.Add($play)
+                $summary.play = $play
+                Save-Cache $context $cacheRoot $(if ($i -eq 0) { 'after-play' } else { "after-play-$name" })
+                if ($context.DryRun -or -not $play.Contains('requestFailed')) { break }
+                Save-NetworkEvents $context $name $play.requestFailed.time
+            }
+            return
+        }
         $summary.play = if ($config['failedPlay']) { Invoke-FailedPlay $context $session $context.Case }
-            else { Invoke-UnitPlay $context $session $context.Case -SlowSeason:([bool]$config['slowSeason']) }
+            else { Invoke-UnitPlay $context $session $context.Case }
         Save-Cache $context $cacheRoot 'after-play'
     }
 }
