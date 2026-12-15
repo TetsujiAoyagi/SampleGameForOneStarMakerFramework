@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `C`（発見 C の待ち。Phase B と動作確認は完了し、外部実装レビュー 1 巡目の P1〜P3 を B で反映した、2026-12-15。Phase A は revision 3 で凍結、2026-12-15。A2 の 2 件と外部計画レビュー 1 巡目（PR #298 のコメント、revision 2・head `2bf92150`）を §5.5 で採否に分けた版。program [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) §5 の S5-a の行）
+- status: `C`（判定 C の待ち。発見 C は阻害の指摘なしで完了、2026-12-15。Phase B と動作確認は完了し、外部実装レビューは 2 巡目で GO（P1〜P3 は B で反映）、2026-12-15。Phase A は revision 3 で凍結、2026-12-15。A2 の 2 件と外部計画レビュー 1 巡目（PR #298 のコメント、revision 2・head `2bf92150`）を §5.5 で採否に分けた版。program [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) §5 の S5-a の行）
 - branch: `claude/s5-a-play-record-truth`
 - implementation base commit: `2c1a2447`（develop、PR #297 のマージ。A1 を始めた時点）
 - implementation head commit: `06127f2a417e2ad700951686b03c578019f00d06`
@@ -19,11 +19,11 @@
 - Phase B result snapshot の取得案内・状態: 不要（実装は PR #298 の commit で固定する。動作確認の原記録は B の担当の手元の run の root にあり、判定の入力にしない）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5.4）
-- 引継ぎ票（2026-12-15、Phase B の担当）:
-  - 次の Phase・役割と作業: 発見 C（構造・契約のレビュー。`risk: normal` なので独立レビューは省く）。implementation base から head までの差分を §3 の責務マップ・§2.3〜§2.5・§5.2 の残り（interceptor の 3 つの配線）と照合する。外部実装レビュー 1 巡目の採否（§6 の表。P1 で §3 の外の `ContentDeliveryPlayBridge.cs` を変えた B 適応の分類を含む）も読む。判定 C の R2 は driver の今の形（Search の起動の索引を止める）で取る
+- 引継ぎ票（2026-12-15、発見 C の担当）:
+  - 次の Phase・役割と作業: 判定 C（検証）。implementation head で §5.1 の判定必須テスト（起点 filter の限定 run。§6 の T1 で足した `PlayEntryUnitCandidatesTests`・`ContentDeliveryPlayBridgeTests`・`PublishedDirectoryReceiveTests` も入れる）、§5.2 の誤った実装の patch P1〜P20 の run（patch は言明から書く）、§5.3 の R1・R2（`tools/s5a-play-record.ps1`、driver の今の形）を取り、§2.7 で GO / NO-GO を決める。`risk: normal` なので証拠の監査は省く。GO の後は全回帰ゲート（§5.1、最終の head で 1 回、検証の側の実行担当）
   - 次の担当が読む HANDOFF の範囲: 既定（§0〜§8）
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR #298 の状態ブロックで渡す）。implementation head は上の欄の SHA
-  - 必要な権限: なし（読むだけ）。判定 C は Unity の EditMode の限定 run、patch の run、窓のある Editor（R1・R2、`tools/s5a-play-record.ps1`）
+  - 必要な権限: Unity の EditMode の限定 run と patch の run（`run-tests.ps1`、sandbox 外）、窓のある Editor（R1・R2）
   - 停止規則: 凍結した条件・patch の表・test の完全名を変えない。阻害の指摘は B へ戻す
   - 引き渡さないもの: なし
 
@@ -338,6 +338,30 @@ program が名指しした 2 つの誤り（照合を identity だけに戻す�
 - 未実行: 全 EditMode 回帰（最終の head の全回帰ゲートで 1 回。§5.1）。
 
 ## 7. Phase C
+
+### 発見 C（2026-12-15）
+
+- 種別: 発見（構造・契約のレビュー。`risk: normal` で独立レビューは省いた）
+- 対象: implementation base `2c1a2447` から head `06127f2a` の差分（commit で固定。作業ツリーは使っていない）。外部実装レビュー 1 巡目の採否（§6）と 2 巡目（PR #298 のコメント、head `06127f2a` を読んで GO）を読んだ
+- 使用した evidence bundle の取得案内・状態: 未生成（発見 C は commit の差分と T0・T1 の記録で行った。判定 C が bundle を作る）
+- 担当: 新しい session（Phase A・B・動作確認の会話を持たない）。開始の照合: 渡された commit `b8706ff9` と HEAD が一致し作業ツリーは clean、implementation head `06127f2a` は HEAD の祖先で、その後の差分は HANDOFF だけ、PR #298 の状態ブロックの `引き継ぐ commit`・implementation base / head も一致
+- 機械検査: `pwsh tools/contract-audit.ps1` は違反なし（exit 0）
+- 構造適合:
+  - 変えた file は §3 の責務マップと、B 適応の `ContentDeliveryPlayBridge.cs`（P1。ledger の所有者は bridge のまま、internal の口 2 つと ledger の欄 1 つ）。Runtime・`OneStarMaker/`・asmdef・表示の code・公開面は変えていない。新 `PlayEntryOverlayCheck.cs` は `#nullable enable` と `.meta` を持ち、record と同じ Editor assembly・folder（§3 の配置の理由のとおり）
+  - path の規則: `PlayEntryOverlayCheck.TryNormalize` は Runtime の `ContentRevisionGate.TryNormalize` の path の部分と同じ手順（rooted の確認、`GetFullPath`、末尾の区切りを落とし root は残す、Windows は大文字化、同じ 3 つの例外で偽）。登録の行の欄の順は `ContentOverlayStartup.FormatRegistered` と同じ
+  - 行数: `PlayEntryRecord.cs` 574 → 676（+18%、予想 +65 に対し +102）、`PlayEntryTransaction.cs` 445 → 502（+13%、500 行を越えた）。分けない判断は妥当と見た: 増えた分は record の照合と寿命（§2.1 の同じ変更理由）、transaction の Play の待ちの寿命（待ちの印・待った ledger の世代・押下の facts）で、どれも各 file の既存の責務の中にあり、別の理由で変わる物を混ぜていない。record の分け方は §3 のとおり S5-c が決める
+  - 状態の遷移は §2.4 の表と一致: 未入場の Error の保留、起動の行で入場の印と保留した Error の確定、`MarkEnteredPlay` の Log / Warning の 1 行、`StopObserving` の未入場 → `NotEntered`（照合の欄は空）と起動の行だけの入場 → 入場した Play の規則、照合の欄の優先（`mismatch` を保ち観測の欄も変えない、一致は要求時解決の行で、閉じる時の `unconfirmed` / `mismatch`）、照合の途中は record の欄だけから計算、`IsAwaitingPlay` は observing かつ `enteredPlayTime <= 0`、`LaunchOf` は `enteredPlayTime > 0` を見る
+  - transaction: 素通りの待ちは `PublishPlanned` の前に持つ、`ResumeAwaitingPlay` は閉じた transaction では何もしない、次の押下の `ExitingEditMode`（`Entering` の再入でない時）で前の待ちを確定してから受ける、相 `WaitingForTick` の押下の facts を reload と tick の収集の失敗に使う。§2.4 と §3 のとおり
+  - §5.2 の残り（interceptor の 3 つの配線）を差分で読んだ: static constructor の最後の `ResumeAwaitingPlay()`（record が `IsAwaitingPlay` の時だけ `Transaction.ResumeAwaitingPlay()`、`CloseInterruptedWait` の後）、`OnBeforeAssemblyReload` の facts を `MarkBlocked(facts, plan)` へ渡す、`CloseObservation` が `ContentRetentionHost.MarkLaunched(PlayEntryRecord.StopObserving())`（`EnteredEditMode` と同じ形）。3 つとも凍結した形のとおり
+  - B 適応の確認: (1) P1 の ledger の世代は、置き直しと手の ledger を戻さず、待った Play の ledger だけを戻す（`ApplyValues` が置くたびに世代を作り、手の ledger は空）。状態の所有者・寿命を変えないので A 再開に当たらないという §6 の分類に同意する。(2) R2 の driver が §5.3 の (1) の字面（`enterPlayModeOptionsEnabled = false`、設定の file の `Set-ScenarioFile`）から離れた点は、Unity 6000.6 で字面の操作が Domain Reload の Play にならない事と、tracked の file を基盤が HEAD へ戻す事による。R2 が確かめる条件（Domain Reload の Play、観測と合否）は変わらないので、合否の読みは変えない
+- 誤った実装の patch の言明（§5.2）の読み: P1〜P20 の全てについて、head の code で、名指しの test が限定 filter に入り、誤りを入れる所へ到達し、結果を assert で観測する経路を確かめた。赤にならないと示せた言明は無い。「確かめられない」と残した言明も無い（読みの経路は PR #298 の発見 C のコメント）。判定 C の patch の run は凍結どおり全件取る
+- 現在の問いを阻害する findings: なし
+- 後続スライスへ移送する findings: なし
+- 実行したテストコマンド: なし（発見 C は Unity を使っていない。T1 は §6 の B の記録）
+- 判定必須のうち未実行: 全て（判定 C が取る）
+- 未確認事項: なし（実機の振る舞いは判定 C の R1・R2）
+
+### 判定 C
 
 未着手
 
