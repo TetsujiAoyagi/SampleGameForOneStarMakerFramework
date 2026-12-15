@@ -3,28 +3,28 @@
 ## 0. メタデータ
 
 - type: `slice`（[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) の SS-1）
-- status: `A`（revision 10。独立設計レビュー 2 回目の N1〜N4 と証拠の指摘、revision 9 への外部計画レビューの局所の 3 点を反映済み。N1 は実測 M10 と V3-2 の記録の切り分けで閉じた（§5.1 の「凍結の前の実測の取り直し」）。**A2 済み、A3 統合済み、外部計画レビュー 1 巡目・凍結前の実測 M8/M9/M10（検証用の checkout で取り直し、Artifact Storage に固定）・独立設計レビュー（D1・D2・V1〜V4・N1〜N4）・AC14 の経路の疎通（V3-2）を反映済み。独立設計レビューの担当の確認と owner の判断（§2 の未決事項・凍結）待ち。A3 未凍結**）
+- status: `A`（revision 11。**A3 凍結済み**（2026-12-15、owner）。次は Phase B）
 - branch: `claude/gallant-hamilton-i6jnhz`（PR の base は `develop`）
 - 調査の base: `190f265a`（`develop` の head、2026-12-14。PR #289・#290 のマージ後）。code の事実はこの base で読んだ。行番号もこの base の物である
-- implementation base commit: 未固定（A3 で固定する）
+- implementation base commit: `2c1a2447caed3398f59b3090955f5bad3ad3e644`（A3 の凍結の時の `develop` の head。調査の base `190f265a` からの差分は BuildContent・ContentResolution・Build の test と文書だけで、`Scripts/Runtime/SceneSystem`・`UpdateSystem`・`Tests/Scene`・`Tests/Streaming`・`SampleGame/OutGame`・`SampleGame/InGame`・`SampleGame/Tests/Streaming`・`Docs/Architecture/05-scene.md` は同じ。本文の行番号はそのまま使える）
 - implementation head commit: `未固定`
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: 承認者 owner（root）。日付 2026-12-15。対象 revision 11（revision 10 に owner の判断と凍結の記録を足した版）。承認の根拠: owner の指示「8 点は推奨どおりで、A3 を凍結して」。外部計画レビュー（revision 9 への comment、`8dc0b03c`）が「局所の 3 点の整理と owner の判断の後に凍結へ進んでよい」とし、3 点は revision 10 で反映した。§2 の 8 点は推奨どおり（文言を変えず N/S/AC と UC で受ける）。旧い呼び手の副作用を変える行は §4.10 の 11 行（「変える」10 行と「緩める」1 行。下の §2 に一覧）
 - risk: `high`（公開 API、所有者・寿命、並行処理、旧い呼び手の副作用を変える）
 - owner: root（依頼者）
 - created: 2026-12-14
 - expires: 2027-03-31（program と同じ）
 - SS-0 の入力: [SCENE_SYSTEM_SS0_SPIKE.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/7a9fc1e10911f16fb3760516b7bf56d69b32fbf6/docs/handoff/SCENE_SYSTEM_SS0_SPIKE.md)（PR #294、branch `claude/ss0-scene-tree-spike` の head `7a9fc1e1`。research で、マージしない前提。取り込みは §4.12）
 - harvest to: `unity/Assets/Docs/Architecture/05-scene.md`（§5.14 を新しい入口の契約で置き換える）、`21-scene-streaming.md`（backend の組み立て）、`28-telemetry-contract-v3.md`（個体の連番の追加項目）
-- Phase A snapshot の取得案内・状態: 未生成。A2 の入力版は §5.1 に記録した（base `b778a2ef`、本書の sha256 `7482401c…`）
+- Phase A snapshot の取得案内・状態: 不要（判定 C の照合 script の方式は `なし`、機械向けの期待値・script・fixture を凍結しない。凍結した入力は凍結版の commit の HANDOFF だけ）。凍結の前の実測の証拠は §5.1 の「凍結の前の実測の取り直し」（task `ss1-instance-contract`、promoted。取得案内は tracked の外の main checkout の `artifacts/ss1/evidence-guide.md`）。A2 の入力版は §5.1 に記録した（base `b778a2ef`、本書の sha256 `7482401c…`）
 - Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 外部計画レビュー（PR #293）と、owner による A3 の凍結
-  - 次の作業: 独立設計レビューの担当に、2 回目の残り（N1〜N4 と証拠）の反映を機械で照合してもらう（M10 の値と T22・AC17、V3-2 の切り分けと T13・AC14、Q41 の名指し、§4.10 の 10 行、S7 の grep の件数）。AC14 の検証経路は V3-2 で疎通済み（§5.1）。§2 の未決事項（目的の文言への 8 点）に owner が答える。凍結は owner の判断の後に owner の指示でだけ行い、その時に implementation base commit を固定する
-  - 引き継ぐ commit: この文書を含む PR の最終 commit（tree の外で渡す）
-  - 必要な権限: なし（文書だけ）。A2 以降も Unity の実行は要らない
-  - 停止規則: 外部計画レビューと owner の判断の前に A3 の凍結をしない。Phase B に着手しない。製品の code に触れない
-  - 引き渡さないもの: 目的レビューには §1 の目的と利用者の欄の原文だけを渡す（この文書の他の節を渡さない）
-
+  - 次の Phase・役割: Phase B（実装）
+  - 次の作業: §4.13 の順で実装する。止める点は 2 つ（1 の後と 7 の後）。各段で触った所の test を流し（[flow.md](../../.agents/skills/osm-workflow/references/flow.md) のテストの段）、§5 の判定必須テストと誤った実装の patch の表を GO 候補の head で揃える。凍結した条件（§2 の N・S・AC、§4.4 の表、§4.5、§4.10 の行、§5 の表）の意味・合否を変える判断が要れば、実装で決めずに Phase A へ戻す
+  - 読む範囲: 既定（§0〜§5）。§5.1 は採否の経緯で、依拠する時だけ読む
+  - 引き継ぐ commit: この票を含む commit（A3 凍結版。SHA は tree の外で渡す）
+  - 必要な権限: ローカルの Unity（Editor のコンパイルの確認と、Harness の検証用の checkout での限定 run）。Unity は主の checkout では流さない（§5 の冒頭の規則）。資格情報・sandbox 外の実行は、Artifact Storage の通常操作の時だけ
+  - 停止規則: 凍結した条件を変えない。asmdef の参照を足さない。`SceneState` を変えない。research branch（`claude/ss1-measure-spike`、`claude/ss0-scene-tree-spike`）をマージしない・取り込まない。全回帰は最終の head の全回帰ゲートで 1 回（Phase B では流さない）
+  - 引き渡さないもの: C' に所見・採否の記録（§5.1）を渡さない
 ### 根拠の印
 
 - 〔確認〕は、この担当が base の code・文書を読んで確かめた事。〔調査〕は、調査の subagent 1 件（呼び手の一覧）の報告に依り、この担当は抜き取りで確かめた事。〔推論〕は推論。
@@ -203,10 +203,10 @@ AC4・AC5・AC6・AC12 の詳細は SS-0 の取り込みで足した（§4.12 �
 - スライス分割の判断: **分割しない。** 契機は「独立した変更理由の混在」（公開の型、要求の取り下げの規則、生成の失敗の回収）だが、3 つは同じ個体の手順の 1 つの不変条件の群（Ready の公開・取り下げ・回収・保留の消費）を書き、片方だけでは「C4 を欠いた入口を完成した契約として出さない」（program §9）に反する。代わりに Phase B の中の順（§4.13）と、途中で止める点を決める。A2 が分割を求めるなら、分ける線は「新しい入口を internal に置いたまま取り下げと回収を先に入れる SS-1a」と「公開と Game の移行の SS-1b」とする
 - 判定定義: GO＝AC1〜AC21 の test が判定必須の限定 run で全部 Passed、誤った実装の patch が全部名指しの test で赤、AC14 の Play の経路が通る。NO-GO＝それ以外
 - 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない
-- A3 後の例外承認: なし（未凍結）
-- 決定記録: なし（未凍結）
+- A3 後の例外承認: なし
+- 決定記録: なし
 - 本文へ転記した実装制約: `SceneState` の 14 値を減らさず並べ替えず、値も足さない。Game → Framework の一方向、asmdef の参照を足さない（新しい型は全部 `OneStarMaker.Runtime` の `SceneSystem` に置く）。`record` と `init` を使わない（`init` は `IsExternalInit` が internal なので他の asmdef から使えない）。新規・編集の `.cs` の先頭に `#nullable enable`。破棄されうる `UnityEngine.Object` は `== null` で判定。Editor の code を Runtime に置かない。test で `Task.Delay` / `Thread.Sleep` を使わない（gate と signal で待つ）。公開 API のログは `ILogger<T>`（`ZLogger*` を公開面に出さない）。観測の span の名前・stage・`osm.scenes` の既存の項目は変えない（足すだけ）。path は `tools/path-budget.json` に従う
-- 未決事項（人間の価値判断）: 目的レビュー（§5.1）が §1 の目的・利用者の文言に出した 8 点。文言の変更は owner だけが決める。**推奨は「文言を変えず、下の対応で受ける」**。owner が文言を変えると決めたら、目的レビューを新しい文言で取り直す。
+- 未決事項（人間の価値判断）: なし。目的レビュー（§5.1）が §1 の目的・利用者の文言に出した 8 点は、owner が推奨どおり「文言を変えず、下の対応で受ける」と決めた（2026-12-15、A3 の凍結の指示と同時）。目的レビューは取り直さない。
   1. 「ダイアログ」の意味（閉じるまでを待つのか、開くまでか）→ 推奨: UC-b の形（`WhenEnded`）を正とし、文言は変えない
   2. 「何も失わない」が未定義 → 推奨: N4・N5・S2・S4（漏れ・二重撤去・未観測の失敗が無い）が定義を与える
   3. 単純・複雑の境界 → 推奨: 「options と token を省いた 1 行で書ける」を S1 が定義する
@@ -215,7 +215,18 @@ AC4・AC5・AC6・AC12 の詳細は SS-0 の取り込みで足した（§4.12 �
   6. 「安全」の中身 → 推奨: N1〜N8 を安全の定義として本文で指す
   7. 「基礎」の範囲（SS-2〜SS-5 に何を残すか）→ 推奨: §2 の「次の slice の入力」と §4.10 が与える
   8. 利用者 (b)（Framework の内部の開発者）のための目的の文言が無い → 推奨: 文言は足さず、S7 と §4.13 の止める点で受ける。owner が足すと決めたら目的レビューを取り直す
-  - 旧い呼び手の副作用を変える行（§4.10 の「変える」、A3 で 6 行、実測 M9 で 1 行、独立設計レビューの D2 で 2 行、2 回目の N3 で 1 行を足して 10 行）は program の O-2 で owner が採った向きの中にあり、凍結の時に一覧を明示する
+  - 旧い呼び手の副作用を変える行（§4.10。program の O-2 で owner が採った向きの中にある）。凍結の時の一覧（「変える」10 行と「緩める」1 行）:
+    1. 先発の取消で合流者にも OCE が返る → 旧い合流者は個体の結果に従う
+    2. 先発の取消で個体が止まる → 他の要求・木の需要が残れば続く
+    3. `OnStabled` の例外の後に個体が Stable のまま残る → 回収する（要求は今と同じ例外）
+    4. 保留の消費が「その組を対象にした Add」に依る → 個体の Ready で消費する
+    5. 保留のある個体で旧い Add の `afterOnLoadedTask` と Hide が撤去の前に走る → 撤去の開始の後に走る
+    6. 合流者の token は使われない → 締切の前は合流者の需要の取り下げとして効く
+    7. （緩める）`SceneOperation` の `Request`・`Target` は 1 回しか待てない → 何度でも待てる
+    8. 祖先のロード中に対象を旧い Unload すると保留になる（D2 b）→ 窓の中として取消（T31）
+    9. 保留の後の同じ名前の Add が先発に合流する（D2 c）→ 次の世代の要求（T30）
+    10. 窓の中で NA の子を旧い Unload すると要求の全部が取り消される（N3）→ 群は取り消さず、N だけ群の Ready の後に外す
+    11. 解放の失敗で残った名前への同じ名前の旧い Add が戻らない（M9）→ 保存した解放の例外で即座に失敗する
 
 **旧い副作用に頼る test と購読者（A1 で閉じた。2026-12-15）**
 
@@ -1228,7 +1239,7 @@ SS-1 がこの手順のために残す継ぎ目は 2 つ: 「新しい個体の 
 E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡目で、§4.3・§4.4・T23〜T28・AC18・AC20 の確認を受けてから凍結する。目的レビューと代替構成のレビューの入力は変えていないので取り直さない。
 
 - A2: 済み（上の 3 件）
-- A3: 統合済み（2026-12-14）。凍結は未実施（外部計画レビューと owner の判断待ち）
+- A3: 統合済み（2026-12-14）。**凍結済み**（2026-12-15、owner の指示。対象 revision 11。§0 の A3 凍結記録）
 
 ## 6. Phase B 実装結果
 
