@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `C`（判定 C の待ち。発見 C は阻害の指摘なしで完了、2026-12-15。Phase B と動作確認は完了し、外部実装レビューは 2 巡目で GO（P1〜P3 は B で反映）、2026-12-15。Phase A は revision 3 で凍結、2026-12-15。A2 の 2 件と外部計画レビュー 1 巡目（PR #298 のコメント、revision 2・head `2bf92150`）を §5.5 で採否に分けた版。program [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) §5 の S5-a の行）
+- status: `C`（判定 C が GO、2026-12-16。§7「判定 C」。次は Phase C の最終段の全回帰ゲート。発見 C は阻害の指摘なしで完了、2026-12-15。Phase B と動作確認は完了し、外部実装レビューは 2 巡目で GO（P1〜P3 は B で反映）、2026-12-15。Phase A は revision 3 で凍結、2026-12-15。A2 の 2 件と外部計画レビュー 1 巡目（PR #298 のコメント、revision 2・head `2bf92150`）を §5.5 で採否に分けた版。program [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) §5 の S5-a の行）
 - branch: `claude/s5-a-play-record-truth`
 - implementation base commit: `2c1a2447`（develop、PR #297 のマージ。A1 を始めた時点）
 - implementation head commit: `06127f2a417e2ad700951686b03c578019f00d06`
@@ -17,15 +17,15 @@
 - harvest to: [35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「record の突き合わせ」と「reload で途切れた Play の待ちと押下」（「閉じない順」の行を消し、照合の規則と `NotEntered` を書く）、program §5 の S5-a の行（完了の記録）
 - Phase A snapshot の取得案内・状態（必要な場合）: 不要（Git 外の補助 file を A2 に渡さない）
 - Phase B result snapshot の取得案内・状態: 不要（実装は PR #298 の commit で固定する。動作確認の原記録は B の担当の手元の run の root にあり、判定の入力にしない）
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 判定 C の evidence bundle 2（task `s5-a-play-record-truth`、279 file。patch P1〜P20 と生成 script、照合 script、限定 run と patch の run の見張りの summary・results.xml・unity.log・step.json、照合の結果、T3 の run `judge-c1` の記録の全部、implementation base..head の完全 diff）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s5-a-play-record-truth/s5a-judge-evidence-guide.md`（main checkout の置き場）。判定 C の担当が別 process の fetch と必須 file の hash を確かめた。別 session の取得の確認は未実施。先に stage した bundle 1（完全 diff を含まない）は使わない
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5.4）
-- 引継ぎ票（2026-12-15、発見 C の担当）:
-  - 次の Phase・役割と作業: 判定 C（検証）。implementation head で §5.1 の判定必須テスト（起点 filter の限定 run。§6 の T1 で足した `PlayEntryUnitCandidatesTests`・`ContentDeliveryPlayBridgeTests`・`PublishedDirectoryReceiveTests` も入れる）、§5.2 の誤った実装の patch P1〜P20 の run（patch は言明から書く）、§5.3 の R1・R2（`tools/s5a-play-record.ps1`、driver の今の形）を取り、§2.7 で GO / NO-GO を決める。`risk: normal` なので証拠の監査は省く。GO の後は全回帰ゲート（§5.1、最終の head で 1 回、検証の側の実行担当）
-  - 次の担当が読む HANDOFF の範囲: 既定（§0〜§8）
+- 引継ぎ票（2026-12-16、判定 C の GO の出口）:
+  - 次の Phase・役割と作業: Phase C の最終段の全回帰ゲート（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)）。担当は検証の側の実行担当（判定 C の担当でよい。実装の session は流さない）。前提は揃っている: 判定 C は GO、独立レビューと証拠の監査は `省略（risk: normal）`（突き合わせる C' の所見は無い）、外部実装レビューは 2 巡目で GO（§6）。最終の head（この票を含む記録 commit。implementation head との差分は HANDOFF だけ）で、Unity Editor がこの project を開いていない事と `git diff HEAD` が空である事を確かめてから、空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回流す（見張り越しなら `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot <空の新しい directory>`）。合否は step の `status=passed`・`exitCode=0`・自然終了で読み（既知の終了 stall の例外は flow.md）、§7 の全回帰ゲートの欄と PR の状態ブロックに書く
+  - 次の担当が読む HANDOFF の範囲: §0 と §7（必要なら §5.1）
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR #298 の状態ブロックで渡す）。implementation head は上の欄の SHA
-  - 必要な権限: Unity の EditMode の限定 run と patch の run（`run-tests.ps1`、sandbox 外）、窓のある Editor（R1・R2）
-  - 停止規則: 凍結した条件・patch の表・test の完全名を変えない。阻害の指摘は B へ戻す
-  - 引き渡さないもの: なし
+  - 必要な権限: Unity の全 EditMode の run（`run-tests.ps1`、sandbox 外）
+  - 停止規則: 合否だけを見る。受容できない失敗は B へ戻す（flow.md「落ちた時」）。終了 stall は Harness README の停止規則のとおり
+  - 引き渡さないもの: なし（C' は省く）
 
 ## 1. 目的と対象外
 
@@ -363,7 +363,51 @@ program が名指しした 2 つの誤り（照合を identity だけに戻す�
 
 ### 判定 C
 
-未着手
+- 種別: 判定（2026-12-16）。対象は implementation base `2c1a2447` / head `06127f2a`。run を取った head は `63e6069d`（発見 C の記録 commit。head との差分は HANDOFF だけ）。T3 の検証用の checkout は `06127f2a`
+- 担当: 新しい session（Phase A・B・動作確認・発見 C の会話を持たない）。判断担当と実行担当を同じ session が行った（実装の session ではない）。モデルは計画・実装・発見 C と同じ系列なので、共通の盲点がありうる。開始の照合: 渡された commit `63e6069d` と HEAD が一致し作業ツリーは clean、implementation head `06127f2a` は HEAD の祖先で、その後の差分は HANDOFF だけ、PR #298 の状態ブロックの `引き継ぐ commit`・implementation base / head も一致。PR の timeline の新着は発見 C のコメントまで
+- 使用した evidence bundle の取得案内・状態: §0 の bundle 2（ローカル固定済み（未昇格））
+- 判断担当の固定物（Git 外の `TestResults/judge-c-s5a/`。file の一覧と SHA-256 は同じ directory の `manifest.txt`。bundle に入れた）:
+  - `patches/P1.patch`〜`P20.patch`: §5.2 の言明から書いた誤った実装の patch。生成は `script/make_patches.py`（implementation head の blob を `git show` で読み、言明の誤りを一意な置換で入れる。一意でなければ止まる）。20 本とも HEAD の作業ツリーに `git apply --check` が通った。誤りを入れる所: P1 `PlayEntryOverlayCheck.Matches` を identity だけ、P2 `ObserveRegistration` の一致で直ちに `matched`、P3 `ObserveRegistration` の食い違いの後の guard を外す、P4 `ObserveLog` の未入場の保留を外す、P5 `StopObserving` の未入場で `NotEntered` を書かない、P6 素通りの `BeginAwaitingPlay` を外す、P7 `ResumeAwaitingPlay` の `BeginAwaitingPlay` を外す、P8 `SamePath` を ordinal の比較、P9 `Parse` の path を空白で切る、P10 `OnBeforeAssemblyReload` の facts を null、P11 `ExplicitSettingKeys` を `ModeKeys` だけ、P12 `StopObserving` の補いを入場の判定の前に置く、P13 閉じる時の空の欄を常に `unconfirmed`、P14 tick の収集の失敗で `facts` だけを渡す、P15 `IsAwaitingPlay` を `state == Planned` だけ、P16 `HasEntered` を `enteredPlayTime > 0` だけ、P17 `LaunchOf` の `enteredPlayTime` の確かめを外す、P18 次の押下の前の待ちの確定を外す、P19 照合の途中を static（`BeginPlanned` で戻す）に持ち要求時解決の行が static を読む、P20 一致する登録の行で欄を空に戻す
+  - `run-limited-and-patches.ps1`: 限定 run と patch の run の列。clean の確かめは内容の比較（S4-3b-4 の判定 C の版 2 と同じ。`core.autocrlf=true` の checkout）
+  - `script/check_runs.py`（見張りの summary・step・XML の読み）、`script/judge_s5a.py`（§5.3 の照合 script。判定 C の offline 実行。driver の `scenario-run.json`・`driver.jsonl`・`evidence/R1-R2/<試行>/` だけを読み、通信・資格情報に触れない）
+- **実行したコマンド**（worktree の root、sandbox 外の pwsh）:
+  1. `pwsh -NoProfile -File TestResults/judge-c-s5a/run-limited-and-patches.ps1` — 限定 run と、P1〜P20 を 1 本ずつ当てた限定 run を `tools/Harness/watch-unity-run.ps1` 越しに順に流し、patch を毎回戻した（21 run、2026-12-15 23:42〜12-16 0:47）。filter は §5.1 の起点 filter に §6 の T1 で足した 3 class（`PlayEntryUnitCandidatesTests`・`ContentDeliveryPlayBridgeTests`・`PublishedDirectoryReceiveTests`）を加えた 12 class（`;` 区切り）。`-WithGraphics` は付けない（§5.1 は全回帰ゲートにだけ求める）。最後の行は `PATCHES_DONE`、`CHANGED_AFTER` は空。終わった後の作業ツリーの 2 file の ` M` は改行だけ（`git diff HEAD` は空、`git hash-object` が HEAD の blob と同じ）で、`git checkout --` で戻した
+  2. `pwsh -NoProfile -File tools/s5a-play-record.ps1 -RunId judge-c1 -Commit 06127f2a417e2ad700951686b03c578019f00d06 -ERoot D:\repositories\unity\osm-v\s44b3-X` — T3 の R1・R2（B 以外の実行担当の取得。§6 の動作確認の観測は判定の入力にしない）。driver の終了コード 0
+- **限定 run（patch なし）:** 見張りの exit 0、`forcedStop` 偽、step `passed`・exit 0、Unity の自然終了（exit 0）、compile error 0。XML は total 324・passed 324・failed 0・skipped 0・inconclusive 0。§2.5 の AC1〜AC10 の test は全て XML に在って `Passed`（case の数: `SamePath…` 4、`OverlayPathRule…` 14、`NotEnteredPlay…` 4、`LaunchedRoot…` の `notEntered`・`startupLineOnly`・`enteredUnconfirmed`・`overlayMismatch`・`closedTwice` 各 1 ほか）
+- **誤った実装の patch の run:** 20 run とも見張りの exit 0・`forcedStop` 偽・XML 完成・324 件実行・compile error 0・Unity の自然終了で、step は `failed`。名指しの test が `Failed` にならない patch は無い。赤の理由は XML の message で言明と合う:
+
+  | patch | Failed（324 件中） | 名指しの test の Failed | 赤の理由（XML の message） |
+  |---|---|---|---|
+  | P1 | 2 | `PlannedOverlay_DifferentBaseRevision_IsMismatch`、`PlannedOverlay_DifferentPath_IsMismatch` | 期待 `mismatch`、実際は空 |
+  | P2 | 2 | `PlannedOverlay_RegisteredButStartupFailsBeforeResolution_IsNeverMatched` | 「行の直後は一致と言わない」に `matched`。名指しの外は `LaunchedRoot_…` の 1 case |
+  | P3 | 2 | `Mismatch_IsNotClearedLaterInTheSamePlay` の 2 case | 観測の欄が後の一致する行の値（overlay-1）に書き換わった |
+  | P4 | 3 | `NotEnteredPlay_…` の `errorBeforeClose` 真の 2 case | 未入場の Error の後の状態が `StartupFailed`（期待 `Planned`）。名指しの外は `StartupLineWithoutEnteredPlayMode_…` の 1 case |
+  | P5 | 5 | `NotEnteredPlay_…` の 4 case | 閉じた後が `Planned`（期待 `NotEntered`）。名指しの外は `IsAwaitingPlay_…` |
+  | P6 | 3 | `PassThroughPlanned_NotReachingPlay_ClosesOnTheNextIdleTick` の 2 case | 素通りの待ちの間に入口が idle と言う。名指しの外は `NextPress_…SettlesThePreviousWaitFirst` |
+  | P7 | 2 | `ResumedAwaitingPlay_…` の 2 case | 引き取った待ちの間に入口が idle と言う |
+  | P8 | 13 | `SamePath…` の 3 case（`/` の向き・末尾の `\`・大小文字） | 期待 `matched`、実際 `mismatch`。空白を含む path の case は綴りが同じなので通る。名指しの外は `OverlayPathRule…` の 10 case |
+  | P9 | 1 | `SamePath…` の空白を含む path の case | 読んだ path が `D:\content` で切れた |
+  | P10 | 1 | `BeforeReload_WhileWaitingForTheTick_ReturnsThePressFacts` | facts が null |
+  | P11 | 5 | `ExplicitSettingKeys_AreTheModeKeysPlusTheOverlayKeys` | index 9 から値が違う。名指しの外は `E3_OnlyOverlayKeysWithoutMode_…` の 4 case |
+  | P12 | 2 | `NotEnteredPlay_…` の `overlayPlanned` 真の 2 case | 閉じた record の照合の欄が `mismatch`（期待は空） |
+  | P13 | 1 | `PlannedOverlay_EnteredWithoutAnyStartupLine_IsMismatchAtClose` | `(unconfirmed, EnteredPlay)`（期待 `(mismatch, StartupFailed)`） |
+  | P14 | 1 | `TickReadFailure_BlocksWithThePressFacts` | `PublishBlocked` の facts が null |
+  | P15 | 1 | `IsAwaitingPlay_OnlyForAnObservingRecordThatHasNotEnteredPlay` | 食い違いの `StartupFailed` で偽 |
+  | P16 | 2 | `StartupLineWithoutEnteredPlayMode_ClosesByTheEnteredRules` の 2 case | 起動の行だけの Play が `NotEntered` |
+  | P17 | 1 | `LaunchedRoot_…("startupLineOnly")` | 起動の根が書かれた |
+  | P18 | 3 | `NextPress_WhileAPreviousWaitRemains_SettlesThePreviousWaitFirst` | port の列に前の待ちの `Release`・`Close` が無い。名指しの外は `NextPress_…ReleasesOnlyThePreviousOnePlayLedger` の 2 case |
+  | P19 | 1 | `PendingRegistrationInTheSavedRecord_IsMatchedByTheResolutionLine` | 期待 `matched`、実際 `mismatch` |
+  | P20 | 1 | `Matched_ThenSameRegistration_StaysMatched_ThenADifferentOne_IsMismatch` | 同じ登録の再観測で欄が空になった |
+
+- **T3（run `judge-c1`、commit `06127f2a`、照合は `python -I script/judge_s5a.py <run root> <head>` → `judge-t3.json`）:** 基盤の record は managed-file（`Search.settings`）→ Editor の終了（signal・終了コード 0・強制なし）→ managed-restore → restore 一致（status・HEAD・index）、`case-end` の `base=ok`。Editor の log の `ScheduleIndexationOnStartup` は全て `IndexOnStartup:False`、`ArgumentOutOfRangeException` は 0 件
+  - R1: 合格。reload の行（`Reloading assemblies due to reload request.`）と `[ContentAcquire] domain initialized` の後、(4) の record は `state NotEntered`・`observing false`・RunPurpose `spring-full`・経路 `Source`。offset の後の `[PlayEntry] policy:` の行は `state=NotEntered` の 1 行だけ。(5) の `[s5a] unrelated error` の後の (6) の record は同じ（`NotEntered`・errorCount 0）
+  - R2: 合格。設定は `True|1` → `False|0`（domain と Scene の reload）→ 戻した `True|1`。log に `Reloading assemblies for play mode.` と reload の後の `[ContentAcquire] domain initialized`。(3) の行は `state=EnteredPlay`、`NotEntered` の行は無い。(4) の record は `EnteredPlay`・`observing true`・Error 0・Exception 0、`isPlaying` 真。(5) の `ExitPlaymode` の後は `EnteredPlay`・`observing false`
+  - 照合 script の確かめ: 合成の期待は凍結していない（§5.5 の最後の行）。原記録へ当てた後に、R1 の (4) の状態と R2 の (5) の状態を書き換えた複製（`synthetic-neg/`）へ当て、3 つの確かめが不合格になる事を見た
+- **判定 C の結論: GO。** §2.5 の AC1〜AC10 が成り立つ（AC1〜AC5・AC7・AC9・AC10 は限定 run と P1〜P5・P8〜P14・P17・P19・P20 の赤、AC6 は限定 run と P6・P7・P15・P18 の赤と R1、AC8 は限定 run と P16 の赤と R2）。§5.2 の残り（interceptor の 3 つの配線）は発見 C が差分で読み、引き取りの呼び出しは R1 が示した。§2.3 の N1〜N6 を破る順序は見つかっていない。§2.7 の停止規則により GO で終える
+  - 現在の問いを阻害する指摘: なし。後続へ移送する指摘: なし
+  - 検証の後に head が変わった場合の再利用: なし（判定の後に製品は変わっていない）
+  - run の head はローカル tag `evidence/s5-a-play-record-truth/1`（`63e6069d`）で残す
+  - 全回帰ゲート: `未実施`（次の担当。§0 の票）。独立レビュー・証拠の監査: `省略（risk: normal）`
 
 ## 8. Phase C'
 
