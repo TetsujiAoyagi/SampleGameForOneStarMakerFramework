@@ -46,7 +46,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 priority,
                 telemetryLevel,
                 target);
-            return new SceneOperation(identity, request, target.Task);
+            return new SceneOperation(identity, Shareable(request), target.Task);
         }
 
         /// <inheritdoc />
@@ -62,7 +62,33 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             var target = new UniTaskCompletionSource<ISceneLifetime?>();
             var request = UnloadSceneRequest(identity, loadingDisplay, telemetryLevel, expected: null, target);
-            return new SceneOperation(identity, request, target.Task);
+            return new SceneOperation(identity, Shareable(request), target.Task);
+        }
+
+        /// <summary>
+        /// Request を何度でも、同時にも待てる形にする（完了だけを source で配る）。
+        /// 待たれない失敗が GC の時に未観測の例外として出ないよう、配った source をここで観測しておく。
+        /// </summary>
+        private static UniTask Shareable(UniTask request)
+        {
+            var shared = new UniTaskCompletionSource();
+            Forward(request, shared).Forget();
+            ObserveInFlightException(shared.Task);
+            return shared.Task;
+
+            static async UniTaskVoid Forward(UniTask source, UniTaskCompletionSource destination)
+            {
+                try
+                {
+                    await source;
+                    destination.TrySetResult();
+                }
+                catch (Exception ex)
+                {
+                    // 同じ例外の object を返す（OperationCanceledException も取消として配られる）。
+                    destination.TrySetException(ex);
+                }
+            }
         }
 
         // ─── Internal: テストが残数を読む口 ───

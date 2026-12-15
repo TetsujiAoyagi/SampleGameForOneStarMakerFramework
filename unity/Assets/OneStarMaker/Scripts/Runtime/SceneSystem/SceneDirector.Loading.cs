@@ -764,6 +764,16 @@ namespace OneStarMaker.Runtime.SceneSystem
                 generation.LegacyFailure ??= stop.LegacyFailure;
             }
 
+            // 親の撤去で止まった時、親が既に辞書から外れていれば、旧い入口は今と同じ型で失敗する（SS-0 の B2。§4.10 の保つ行）。
+            // 親がまだ居る（撤去の途中）なら、今と同じく窓の中の取消として正常に戻る。
+            if ((generation.DecidedReason ?? stop.Reason) == SceneEndReason.ParentRemoved
+                && generation.LegacyFailure == null
+                && generation.ParentCore is { } parent
+                && !(_currentScenes.TryGetValue(parent.Identity, out var parentPair) && ReferenceEquals(parentPair.Lifetime, parent)))
+            {
+                generation.LegacyFailure = new InvalidOperationException($"Parent scene is no longer managed: {parent.Identity}");
+            }
+
             generation.MarkClosing();
 
             if (stop.CleanupFailure != null && !generation.IsRegistered)

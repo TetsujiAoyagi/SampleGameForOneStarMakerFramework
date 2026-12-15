@@ -874,7 +874,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     request.Fix(SceneAddOutcome.NotReady(instance, notReadyEnd, cleanupFailure));
                     if (!request.Legacy && (end.Reason == SceneEndReason.Failed || cleanupFailure != null))
                     {
-                        LogFailureOnce(instance, end.Failure, cleanupFailure);
+                        LogFailureOnce(instance, end.Failure);
                     }
                 }
 
@@ -936,22 +936,18 @@ namespace OneStarMaker.Runtime.SceneSystem
             _requests.Remove(request);
         }
 
-        private void LogFailureOnce(SceneInstance instance, Exception? failure, Exception? cleanupFailure)
+        private void LogFailureOnce(SceneInstance instance, Exception? failure)
         {
             if (instance.FailureLogged || _closed)
             {
                 return;
             }
 
+            // 解放の例外（cleanupFailure）は、投げた所（回収・撤去の flow）が 1 回ログする。ここでは元の失敗だけを出す。
             instance.FailureLogged = true;
             if (failure != null)
             {
                 Debug.LogException(failure);
-            }
-
-            if (cleanupFailure != null)
-            {
-                Debug.LogException(cleanupFailure);
             }
         }
 

@@ -131,7 +131,8 @@ namespace OneStarMaker.Tests.SceneSystem
                     created.LoadedAction = _ => throw fault;
                 }
             };
-            LogAssert.Expect(LogType.Exception, new Regex("ss1 incremental fault"));
+            // IA の子の失敗は親に作用しない。今と同じく Director のエラーログに 1 回出る。
+            LogAssert.Expect(LogType.Error, new Regex("Incremental load failed: I: .*ss1 incremental fault"));
 
             var request = Scenes.Add("P");
             var parent = await request;
@@ -200,10 +201,9 @@ namespace OneStarMaker.Tests.SceneSystem
             await HoldAsync("AC15 not ended", () => instance.WhenEnded.Status == UniTaskStatus.Pending);
             Assert.That(CountEvents("Removed:Solo"), Is.EqualTo(0), "AC15: no Removed notification");
 
-            LogAssert.Expect(LogType.Exception, new Regex("ss1 removal release fault"));
-            var second = Scenes.Remove(instance);
-            Assert.That(second.AsUniTask().Status, Is.EqualTo(UniTaskStatus.Faulted), "AC15: the second Remove fails in the same frame");
-            Assert.That(await CaptureAsync(second.AsUniTask()), Is.SameAs(releaseFailure), "AC15: with the same exception");
+            var second = Scenes.Remove(instance).AsUniTask();
+            Assert.That(second.Status, Is.EqualTo(UniTaskStatus.Faulted), "AC15: the second Remove fails in the same frame");
+            Assert.That(await CaptureAsync(second), Is.SameAs(releaseFailure), "AC15: with the same exception");
         });
 
         // ─── AC16 ───
