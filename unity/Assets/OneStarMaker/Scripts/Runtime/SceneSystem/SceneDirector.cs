@@ -22,16 +22,17 @@ namespace OneStarMaker.Runtime.SceneSystem
     ///
     /// partial 構成:
     ///   SceneDirector.cs             … フィールド, ctor, Dispose, ISceneQuery, ISceneVolumeQuery, テストアクセサ, ヘルパー
-    ///   SceneDirector.Loading.cs     … AddScene, LoadSceneBase, LoadUnityScene, PerformUnitySceneLoad
-    ///   SceneDirector.FailedLoadCleanup.cs … 通常例外で失敗した Add の newlyCreated 回収
+    ///   SceneDirector.Loading.cs     … AddScene（旧い入口の写し）、世代の生成の手順、LoadSceneBase, LoadUnityScene, PerformUnitySceneLoad
+    ///   SceneDirector.FailedLoadCleanup.cs … 失敗した群の回収と、取消を決めた群の掃除
     ///   SceneDirector.Unloading.cs   … UnloadScene, RemoveScene, 3-Phase, CleanupCanceledScene, PerformUnitySceneUnload
     ///   SceneDirector.Transitions.cs … SwitchScene, GoBack, ClearHistory, ExecuteTransitionPlan
     ///   SceneDirector.DebugSnapshot.cs … CaptureDebugSnapshot（観測用の写し。状態を変えない）
     ///   SceneDirector.Operations.cs  … ISceneOperations（要求と個体の寿命）、合流と撤去の所有の保持型
+    ///   SceneDirector.Instances.cs   … 世代の台帳（受理・需要・取り下げ・Ready と Ended の公開）、IScenes
     /// </summary>
     public partial class SceneDirector : IDisposable, ISceneQuery, ISceneVolumeQuery, ISceneController
     {
-        /// <summary>シーンペア（SceneBase + Addressables ロード状態 + ロード用 CTS）。</summary>
+        /// <summary>シーンペア（SceneBase + 個体 + Addressables ロード状態）。</summary>
         private class ScenePair
         {
             public SceneBase SceneBase { get; }
@@ -39,8 +40,11 @@ namespace OneStarMaker.Runtime.SceneSystem
             /// <summary>辞書のキーと同じ名前。名前は再利用されるので、個体の照合には参照の同一性を使う。</summary>
             public string Identity { get; }
 
-            /// <summary>この個体の寿命。組と 1 対 1 で、辞書から外す時か Director の解体で一度だけ終える。</summary>
-            public SceneLifetime Lifetime { get; }
+            /// <summary>
+            /// この組の個体（世代）。組と 1 対 1 で、辞書から外す時か Director の解体で一度だけ終える。
+            /// 取消の窓（締切）と取消の source は個体の群（<see cref="SceneInstance.Group"/>）が持つ。
+            /// </summary>
+            public SceneInstance Lifetime { get; }
 
             /// <summary>
             /// この組の撤去の所有。撤去を進める先発が通知・ViewOut より前に取る。実状態は通知より後に変わるので、
@@ -49,13 +53,18 @@ namespace OneStarMaker.Runtime.SceneSystem
             public UnloadClaim? Claim { get; set; }
 
             /// <summary>
-            /// Stable 到達後に撤去する保留。名前ではなく組に持たせ、取消・失敗の後始末が同じ名前の次の個体の保留を消さない。
+            /// Ready 到達後に撤去する保留（撤去の印）。個体の印と同じ値で、名前ではなく組（個体）に持たせる。
+            /// 取消・失敗の後始末が同じ名前の次の個体の保留を消さない。消費するのは個体の Ready（要求の Add ではない）。
             /// </summary>
-            public bool PendingUnload { get; set; }
+            public bool PendingUnload
+            {
+                get => Lifetime.RemovalMarked;
+                set => Lifetime.RemovalMarked = value;
+            }
 
             /// <summary>
             /// 親の撤去がロード中の子を見つけて回収を予約した。取消が効けばその掃除で消え、効かなければ
-            /// Stable 到達時に保留と同じ出口で一度だけ撤去する。Stable 後のフック例外の時もこの組だけは回収する。
+            /// Ready 到達時に保留と同じ出口で一度だけ撤去する（理由は ParentRemoved）。
             /// </summary>
             public bool ParentReclaim { get; set; }
 
@@ -67,13 +76,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             public bool BackendSceneLoaded { get; set; }
 
             /// <summary>
-            /// AddScene のキャンセル窓内でのみ有効な CTS。
-            /// UnloadScene がロード中シーンをキャンセルするために使う。
-            /// ポイント・オブ・ノーリターン通過後は null にクリアされる。
-            /// </summary>
-            public System.Threading.CancellationTokenSource? LoadCts { get; set; }
-
-            /// <summary>
             /// この組の Scene を要求時解決の loader で読んだ時の記録。loader で読んだ分岐でだけ入れ、それ以外（Addressables、
             /// SceneManager にあった Scene の再利用、payload の無い論理 node）では null のまま。
             /// 組と同じ寿命にすることで、失敗・取消・unload の後始末が組を外せば記録も消え、次に同じ名前で再利用された
@@ -81,12 +83,18 @@ namespace OneStarMaker.Runtime.SceneSystem
             /// </summary>
             public ContentLoadRecord? ContentRecord { get; set; }
 
-            public ScenePair(string identity, SceneBase sceneBase)
+            /// <summary>この組の取消の掃除の完了。掃除は組ごとに 1 回で、後から来た掃除はこれに合流する。</summary>
+            public UniTaskCompletionSource? CleanupCompletion { get; set; }
+
+            public ScenePair(string identity, SceneBase sceneBase, SceneInstance instance)
             {
                 Identity = identity;
                 SceneBase = sceneBase;
-                Lifetime = new SceneLifetime(identity);
+                Lifetime = instance;
             }
+
+            /// <summary>この組が属する群。登録の時に決まる。</summary>
+            public SceneGroup Group => Lifetime.Group!;
         }
 
         /// <summary>シーン遷移履歴のエントリ。</summary>
@@ -103,7 +111,6 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         private readonly Dictionary<string, ScenePair> _currentScenes = new();
-        private readonly Dictionary<string, AddFlight> _inFlightAddScenes = new(StringComparer.Ordinal);
         private readonly Dictionary<string, LoadFlight> _inFlightSceneBaseLoads = new(StringComparer.Ordinal);
         private readonly Dictionary<string, LoadFlight> _inFlightUnitySceneLoads = new(StringComparer.Ordinal);
         private readonly Dictionary<string, UnloadClaim> _inFlightUnloads = new(StringComparer.Ordinal);
@@ -313,6 +320,10 @@ namespace OneStarMaker.Runtime.SceneSystem
         internal bool HasPendingUnload(string sceneIdentify)
             => _currentScenes.TryGetValue(sceneIdentify, out var pair) && pair.PendingUnload;
 
+        /// <summary>テスト用: 今その名前で辞書にある組の個体。無ければ null。</summary>
+        internal ISceneInstance? GetCurrentInstance(string sceneIdentify)
+            => _currentScenes.TryGetValue(sceneIdentify, out var pair) ? pair.Lifetime : null;
+
         /// <summary>テスト用: シーン遷移履歴のエントリ数。</summary>
         internal int SceneHistoryCount => _sceneHistory.Count;
 
@@ -371,11 +382,25 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             var closing = new List<ScenePair>(_currentScenes.Values);
             var claims = new List<UnloadClaim>(_inFlightUnloads.Values);
+            var pending = new List<SceneInstance>();
+            foreach (var instance in _latest.Values)
+            {
+                if (!instance.IsRegistered && !instance.IsEnded)
+                {
+                    pending.Add(instance);
+                }
+            }
+
             foreach (var pair in closing)
             {
                 pair.SceneBase.Dispose();
                 pair.Lifetime.Fix(SceneLifetimeEnd.DirectorClosed);
                 pair.Claim = null;
+            }
+
+            foreach (var instance in pending)
+            {
+                instance.Fix(SceneLifetimeEnd.DirectorClosed);
             }
 
             _currentScenes.Clear();
@@ -384,9 +409,28 @@ namespace OneStarMaker.Runtime.SceneSystem
             _sceneEventSubject.Dispose();
 
             // 待ち手へは台帳を空にしてから知らせる。待ち手が同期で再入しても閉鎖後の台帳しか見えない。
+            // Ready に固定済みの要求は Ready のまま、固定していない要求は閉鎖（await は ObjectDisposedException）で決着する。
             foreach (var pair in closing)
             {
-                pair.Lifetime.Publish();
+                PublishEnd(pair.Lifetime);
+            }
+
+            foreach (var instance in pending)
+            {
+                PublishEnd(instance);
+            }
+
+            var remaining = new List<SceneRequest>(_requests);
+            _requests.Clear();
+            _latest.Clear();
+            foreach (var request in remaining)
+            {
+                if (request.Fix(SceneAddOutcome.NotReady(
+                        request.InstanceCore, new SceneEnd(SceneEndReason.DirectorClosed, false, null), null)))
+                {
+                    request.Registration.Dispose();
+                    request.Publish();
+                }
             }
 
             foreach (var claim in claims)
@@ -408,11 +452,13 @@ namespace OneStarMaker.Runtime.SceneSystem
             // 閉鎖後は状態を進めない。再開した継続はここで ObjectDisposedException になり、通知も出さない。
             ThrowIfClosed();
             sceneBase.Lifecycle.TransitionTo(newState);
+            _currentScenes.TryGetValue(sceneIdentify, out var pair);
             _sceneEventSubject.OnNext(new SceneEvent(
                 SceneEventType.StateChanged,
                 sceneIdentify,
                 newState,
-                sceneBase.Lifecycle.LastPhaseElapsedMs));
+                sceneBase.Lifecycle.LastPhaseElapsedMs,
+                pair != null && ReferenceEquals(pair.SceneBase, sceneBase) ? pair.Lifetime : null));
             // 通知の購読者が同期で Dispose した場合も、呼び手が次の I/O・フックへ進まないように通知の後でも確かめる。
             ThrowIfClosed();
         }

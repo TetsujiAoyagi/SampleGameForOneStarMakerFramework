@@ -8,82 +8,95 @@ using UnityEngine;
 namespace OneStarMaker.Runtime.SceneSystem
 {
     // ─── Failed load recovery ───
-    // 通常例外で失敗した Add が作った newlyCreated 個体だけを回収する。
+    // 生成の手順が例外で失敗した群（失敗した世代と、その NecessaryAlways の子）を回収し、取消を決めた群を掃除する。
+    // 回収・掃除は群ごとに 1 回で、同じ群に来た手順はそれに合流する。
     // 公開 API / SceneState 値 / SceneEventType は増やさない。
     //
-    // 二次例外はログして元の Add 例外を隠さない。ただし個体を PreUnloading のまま
-    // 辞書に残すと、後続 AddScene の旧個体の通過待ち（撤去・取消へ進んだ組が辞書から外れるまで待つ）
-    // が解けなくなる。合流で例外を握るのは伝搬だけ。残った個体は再開する。
-    // 回収は作成時の組だけを相手にし、await の後は現在の組と照合する。
+    // 回収の範囲は「失敗した世代と、需要が 0 になった世代」だけ。他の需要が残る共有の祖先と、Ready に達した祖先は残す
+    // （需要が 0 になった祖先は、要求の決着の後の需要の評価が取り消す）。
+    // OnStabled が投げた個体も回収する（要求は失敗したのに個体が Stable のまま残る事をなくす）。
+    //
+    // 二次例外はログして元の例外を隠さない。ただし個体を PreUnloading のまま辞書に残すと、後続の Add の旧い世代の通過待ちが
+    // 解けなくなるので、残った個体は再開する。実体の解放（Unity の Scene の unload）が投げた個体は再開せず、
+    // 解放の例外を個体に保存して残す（Ended は来ない。以後の新しい Remove は即座に失敗し、同じ名前の要求は拒まれる）。
 
     public partial class SceneDirector
     {
         /// <summary>
-        /// この Add が作った個体を到達状態に応じて回収する。
-        /// 二次例外はログし、呼び出し元の元例外を隠さない。
-        /// 回収の対象は作成時の組に絞る。await の後は現在の組と照合し、同じ名前の次の個体や別個体のロードに触れない。
+        /// 失敗した群を回収する。根は Failed、NecessaryAlways の子は ParentRemoved。子孫の別の群は ParentRemoved で取り消すか回収を予約する。
+        /// 締切の前の群は進行中の PreLoad を止める。状態で 3 相か取消の掃除を選ぶ。
         /// </summary>
-        private async UniTask RecoverFailedLoadAsync(List<ScenePair> newlyCreatedScenes)
+        private async UniTask ReclaimFailedGroupAsync(SceneGroup group, Exception failure)
         {
+            if (group.Reclaim != null)
+            {
+                await group.Reclaim.Task;
+                return;
+            }
+
+            group.Reclaim = new UniTaskCompletionSource();
             try
             {
-                await AwaitRemainingInFlightLoads(newlyCreatedScenes);
-
-                var activeRoots = new List<ScenePair>();
-                var stillLoading = new List<ScenePair>();
-                var reclaimedStable = new List<ScenePair>();
-
-                // 子から親へ。cancel cleanup と同じ。
-                // 1個体の再開失敗で兄弟の回収を止めない。
-                for (var i = newlyCreatedScenes.Count - 1; i >= 0; i--)
+                group.Failure ??= failure;
+                for (var i = 0; i < group.Members.Count; i++)
                 {
-                    try
+                    var member = group.Members[i];
+                    if (ReferenceEquals(member, group.Root))
                     {
-                        await ClassifyOrResumeCreatedScene(
-                            newlyCreatedScenes[i], newlyCreatedScenes, activeRoots, stillLoading, reclaimedStable);
+                        member.DecideReason(SceneEndReason.Failed, failure);
                     }
-                    catch (Exception ex)
+                    else
                     {
-                        LogUnlessClosed(ex);
+                        member.DecideReason(SceneEndReason.ParentRemoved);
+                    }
+
+                    member.MarkClosing();
+                }
+
+                CascadeParentRemoved(group.Members);
+                group.CancelForReclaim();
+
+                var memberPairs = CurrentPairsOf(group);
+                await AwaitRemainingInFlightLoads(memberPairs);
+
+                if (_currentScenes.TryGetValue(group.Root.Identity, out var rootPair) && ReferenceEquals(rootPair.Lifetime, group.Root))
+                {
+                    var lifecycle = rootPair.SceneBase.Lifecycle;
+                    if (rootPair.Claim != null)
+                    {
+                        await ObserveCompletedTask(rootPair.Claim.Completion.Task);
+                    }
+
+                    if (!IsCurrentOrThrowIfClosed(rootPair))
+                    {
+                        return;
+                    }
+
+                    if (lifecycle.IsUnloadStarted)
+                    {
+                        if (rootPair.Lifetime.ReleaseFailure == null)
+                        {
+                            await ResumeUnloadFromCurrentState(rootPair);
+                        }
+                    }
+                    else if (lifecycle.IsActive)
+                    {
+                        await RemoveSceneOrResume(rootPair);
+                    }
+                    else
+                    {
+                        try
+                        {
+                            await CleanupCanceledScene(rootPair);
+                        }
+                        catch (Exception ex)
+                        {
+                            LogUnlessClosed(ex);
+                        }
                     }
                 }
 
-                for (var i = 0; i < activeRoots.Count; i++)
-                {
-                    await RemoveSceneOrResume(activeRoots[i]);
-                }
-
-                for (var i = 0; i < stillLoading.Count; i++)
-                {
-                    var pair = stillLoading[i];
-                    if (!IsCurrentOrThrowIfClosed(pair))
-                    {
-                        continue;
-                    }
-
-                    try
-                    {
-                        await CleanupCanceledScene(pair);
-                    }
-                    catch (Exception ex)
-                    {
-                        LogUnlessClosed(ex);
-                    }
-                }
-
-                // Stable 後のフックが投げても、親が回収を予約した組だけは回収する（予約の無い個体は従来どおり残る）。
-                for (var i = 0; i < reclaimedStable.Count; i++)
-                {
-                    var pair = reclaimedStable[i];
-                    if (!IsCurrentOrThrowIfClosed(pair))
-                    {
-                        continue;
-                    }
-
-                    pair.ParentReclaim = false;
-                    pair.PendingUnload = false;
-                    await RemoveSceneOrResume(pair);
-                }
+                LogLeftoverMembers(group);
             }
             catch (Exception cleanupEx)
             {
@@ -91,117 +104,89 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
             finally
             {
-                // 二次回収が再度失敗しても、pending を残すと後続 Unload / Add が詰まる。
-                // 外すのはこの Add が作った組の保留だけ（同じ名前の次の個体の保留は残す）。
-                for (var i = 0; i < newlyCreatedScenes.Count; i++)
-                {
-                    newlyCreatedScenes[i].PendingUnload = false;
-                }
-            }
-
-            LogLeftoverCreatedScenes(newlyCreatedScenes);
-        }
-
-        private async UniTask ClassifyOrResumeCreatedScene(
-            ScenePair pair,
-            List<ScenePair> created,
-            List<ScenePair> activeRoots,
-            List<ScenePair> stillLoading,
-            List<ScenePair> reclaimedStable)
-        {
-            if (!IsCurrent(pair))
-            {
-                return;
-            }
-
-            // in-flight の撤去は所有を外してから完了通知する。
-            // 成功していれば個体はもう無い。失敗していれば IsUnloadStarted のまま残る。
-            if (pair.Claim != null)
-            {
-                await ObserveCompletedTask(pair.Claim.Completion.Task);
-            }
-
-            if (!IsCurrentOrThrowIfClosed(pair))
-            {
-                return;
-            }
-
-            var lifecycle = pair.SceneBase.Lifecycle;
-            if (lifecycle.State == SceneState.Stable)
-            {
-                if (pair.ParentReclaim)
-                {
-                    reclaimedStable.Add(pair);
-                }
-
-                return;
-            }
-
-            if (lifecycle.IsUnloadStarted)
-            {
-                await ResumeUnloadFromCurrentState(pair);
-                return;
-            }
-
-            ClassifyFailedScene(pair, created, activeRoots, stillLoading);
-        }
-
-        private void ClassifyFailedScene(
-            ScenePair pair,
-            List<ScenePair> created,
-            List<ScenePair> activeRoots,
-            List<ScenePair> stillLoading)
-        {
-            var lifecycle = pair.SceneBase.Lifecycle;
-
-            // Add 完了後の TransitionPlan 失敗などはロード失敗ではない。
-            // Planner は Stable のまま残し、ExecuteTransitionPlan 側が throw する。
-            if (lifecycle.State == SceneState.Stable)
-            {
-                return;
-            }
-
-            // Initializing。親もこの Add の active 個体なら RemoveScene(親) が子孫をまとめて落とす。
-            if (lifecycle.IsActive)
-            {
-                if (IsRootAmongCreatedActive(pair, created))
-                {
-                    activeRoots.Add(pair);
-                }
-
-                return;
-            }
-
-            if (lifecycle.IsInLoadingPhase)
-            {
-                stillLoading.Add(pair);
+                group.Reclaim.TrySetResult();
             }
         }
 
         /// <summary>
-        /// この Add が作った active 集合の根か。
-        /// 親が同じ Add の Initializing/Stable なら子は RemoveScene(親) に任せる。
-        /// Incremental 子だけが失敗したときは親が created に無いので、子自身が根になる。
+        /// 取消を決めた群を掃除する（群ごとに 1 回）。群の進行中の PreLoad が決着するのを待ってから、根から取消の掃除を行う。
+        /// 掃除の中で実体の解放が投げたら、群の世代を待つ要求を CleanupFailure 付きで決着させる。
         /// </summary>
-        private bool IsRootAmongCreatedActive(ScenePair pair, List<ScenePair> created)
+        private async UniTask CleanupCanceledGroupAsync(SceneGroup group)
         {
-            var parent = pair.SceneBase.SceneResource.Parent;
-            if (parent == null)
+            if (group.Cleanup != null)
             {
-                return true;
+                await group.Cleanup.Task;
+                return;
             }
 
-            if (!_currentScenes.TryGetValue(parent.Identity, out var parentPair))
+            group.Cleanup = new UniTaskCompletionSource();
+            try
             {
-                return true;
+                await AwaitRemainingInFlightLoads(CurrentPairsOf(group));
+                if (_closed)
+                {
+                    return;
+                }
+
+                if (_currentScenes.TryGetValue(group.Root.Identity, out var rootPair)
+                    && ReferenceEquals(rootPair.Lifetime, group.Root)
+                    && !rootPair.SceneBase.Lifecycle.IsActive
+                    && !rootPair.SceneBase.Lifecycle.IsUnloadStarted)
+                {
+                    await CleanupCanceledScene(rootPair);
+                }
+            }
+            catch (Exception ex)
+            {
+                LogUnlessClosed(ex);
+                if (!_closed && group.Root.ReleaseFailure is { } releaseFailure && !group.Root.IsEnded)
+                {
+                    SettleUnendedFailure(group.Root, null, releaseFailure);
+                }
+            }
+            finally
+            {
+                group.Cleanup.TrySetResult();
+            }
+        }
+
+        private List<ScenePair> CurrentPairsOf(SceneGroup group)
+        {
+            var pairs = new List<ScenePair>(group.Members.Count);
+            for (var i = 0; i < group.Members.Count; i++)
+            {
+                var member = group.Members[i];
+                if (_currentScenes.TryGetValue(member.Identity, out var pair) && ReferenceEquals(pair.Lifetime, member))
+                {
+                    pairs.Add(pair);
+                }
             }
 
-            if (!created.Contains(parentPair))
+            return pairs;
+        }
+
+        private void LogLeftoverMembers(SceneGroup group)
+        {
+            if (_closed)
             {
-                return true;
+                return;
             }
 
-            return !parentPair.SceneBase.Lifecycle.IsActive;
+            for (var i = 0; i < group.Members.Count; i++)
+            {
+                var member = group.Members[i];
+                if (member.IsEnded || member.ReleaseFailure != null)
+                {
+                    continue;
+                }
+
+                if (_currentScenes.TryGetValue(member.Identity, out var pair) && ReferenceEquals(pair.Lifetime, member))
+                {
+                    Debug.LogError(
+                        $"[SceneDirector] Failed-load recovery left {pair.Identity} in {pair.SceneBase.Lifecycle.State}");
+                }
+            }
         }
 
         private async UniTask AwaitRemainingInFlightLoads(List<ScenePair> pairs)
@@ -254,7 +239,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     await PhaseAfterUnloadAndDispose(pair);
                     break;
                 case SceneState.Unloading:
-                    await PerformUnitySceneUnload(pair.Identity, pair.BackendSceneLoaded);
+                    await PerformUnitySceneUnloadOrKeepFailure(pair);
                     if (IsCurrentOrThrowIfClosed(pair) && pair.SceneBase.Lifecycle.State == SceneState.Unloading)
                     {
                         TransitionSceneState(pair.Identity, pair.SceneBase, SceneState.Unloaded);
@@ -285,7 +270,8 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             try
             {
-                if (IsCurrentOrThrowIfClosed(pair) && pair.SceneBase.Lifecycle.IsUnloadStarted)
+                // 実体の解放が投げた個体は再開しない（同じ解放を繰り返さず、解放の例外を保存したまま残す）。
+                if (IsCurrentOrThrowIfClosed(pair) && pair.SceneBase.Lifecycle.IsUnloadStarted && pair.Lifetime.ReleaseFailure == null)
                 {
                     await ResumeUnloadFromCurrentState(pair);
                 }
@@ -308,31 +294,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             Debug.LogException(ex);
-        }
-
-        private void LogLeftoverCreatedScenes(List<ScenePair> newlyCreatedScenes)
-        {
-            if (_closed)
-            {
-                return;
-            }
-
-            for (var i = 0; i < newlyCreatedScenes.Count; i++)
-            {
-                var pair = newlyCreatedScenes[i];
-                if (!IsCurrent(pair))
-                {
-                    continue;
-                }
-
-                if (pair.SceneBase.Lifecycle.State == SceneState.Stable)
-                {
-                    continue;
-                }
-
-                Debug.LogError(
-                    $"[SceneDirector] Failed-load recovery left {pair.Identity} in {pair.SceneBase.Lifecycle.State}");
-            }
         }
 
         /// <summary>

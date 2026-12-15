@@ -10,7 +10,7 @@ namespace OneStarMaker.Runtime.SceneSystem
     /// <summary>
     /// Scene の追加・撤去を、要求の結果と作用した個体の寿命に分けて返す任意の入口。
     /// <see cref="ISceneController"/> と同じ処理を通り、既存の呼び手の戻り・例外・合流は変えない。
-    /// 追跡が要る呼び手だけがこの型を要求する。
+    /// 追跡が要る呼び手だけがこの型を要求する。新しいコードは <see cref="IScenes"/> を使う。
     /// </summary>
     public interface ISceneOperations
     {
@@ -42,7 +42,7 @@ namespace OneStarMaker.Runtime.SceneSystem
     /// <summary>
     /// 1 回の要求。Request は従来の成否・例外・取消を返し、Target は作用した個体の寿命か、個体が成立しなかった時の null を返す。
     /// Target は例外・取消の時も含めて正常に完了し、遅くとも Request の完了時には読める。どちらも個体の終わり（Ended）を待たない。
-    /// 各タスクは要求ごとに一度ずつ消費する。
+    /// どちらも何度でも待てる。新しいコードは <see cref="IScenes"/> を使う。
     /// </summary>
     public readonly struct SceneOperation
     {

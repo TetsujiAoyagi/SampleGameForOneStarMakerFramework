@@ -1,0 +1,1069 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Threading;
+using Cysharp.Threading.Tasks;
+using OneStarMaker.Foundation.Telemetry;
+using OneStarMaker.Runtime.AssetDescriptions;
+using R3;
+using UnityEngine;
+
+namespace OneStarMaker.Runtime.SceneSystem
+{
+    /// <summary>
+    /// NecessaryAlways の群。親の無い世代か、LoadType が NecessaryAlways でない世代を根に、その NecessaryAlways の子を推移的に含む。
+    /// NecessaryAlways の子は親の手順の中でロードされ、親の Ready は子の Ready を前提にするので、締切と取消は群ごとに決める。
+    /// </summary>
+    internal sealed class SceneGroup
+    {
+        private readonly CancellationTokenSource _cts = new();
+
+        internal SceneGroup(SceneInstance root)
+        {
+            Root = root;
+            Members.Add(root);
+        }
+
+        /// <summary>群の根。群の需要と撤去の印は根で数える。</summary>
+        internal SceneInstance Root { get; }
+
+        /// <summary>根と、登録された NecessaryAlways の子孫。</summary>
+        internal List<SceneInstance> Members { get; } = new(2);
+
+        /// <summary>群の PreLoad が見る取消。締切の後は発火しない。</summary>
+        internal CancellationToken Token => _cts.Token;
+
+        /// <summary>根の Unity ロードが始まった（誰の手順が始めたかに依らない）。以後、群は取り消さない。</summary>
+        internal bool DeadlinePassed { get; set; }
+
+        /// <summary>締切の前に取消を決めた。</summary>
+        internal bool Canceled { get; private set; }
+
+        /// <summary>群の取消の掃除の完了（掃除は群ごとに 1 回。手順と撤去はこれに合流する）。</summary>
+        internal UniTaskCompletionSource? Cleanup { get; set; }
+
+        /// <summary>群の生成の失敗の回収の完了（回収は群ごとに 1 回）。</summary>
+        internal UniTaskCompletionSource? Reclaim { get; set; }
+
+        /// <summary>群の生成を失敗させた最初の例外。</summary>
+        internal Exception? Failure { get; set; }
+
+        /// <summary>根でない NecessaryAlways の子の撤去で、群の Ready の後に始める物。</summary>
+        internal List<SceneInstance>? DeferredMemberRemovals { get; set; }
+
+        internal void Cancel()
+        {
+            if (Canceled || DeadlinePassed)
+            {
+                return;
+            }
+
+            Canceled = true;
+            _cts.Cancel();
+        }
+
+        /// <summary>失敗の回収で、締切の前の群の進行中の PreLoad を止める。締切の後は何もしない。</summary>
+        internal void CancelForReclaim()
+        {
+            if (DeadlinePassed)
+            {
+                return;
+            }
+
+            Canceled = true;
+            if (!_cts.IsCancellationRequested)
+            {
+                _cts.Cancel();
+            }
+        }
+    }
+
+    // ─── Instances ───
+    // 世代の台帳: 受理、生成の需要と取り下げ、回収の予約、Ready・service・Ended の公開、新しい入口（IScenes）。
+    //
+    // 状態の持ち主は Director だけである。SceneInstance・SceneRequest・SceneGroup は印と完了の source を持つだけで判定しない。
+    // 判定の規則（需要と締切と予約）は SceneDemandPolicy が持ち、ここはその入力を数えて出力を適用する。
+    //
+    // 決着の順（どの決着でも同じ）: 世代の印（IsClosing・予約・原因）と需要を先に確定し、その後に要求と個体の完了の source を完了させる。
+    // 完了の継続から同期に再入した操作は、確定した結果を変えない。
+
+    public partial class SceneDirector : IScenes
+    {
+        /// <summary>その名前の最新の世代（終わっていない物）。受理済みで未登録の世代を含む。</summary>
+        private readonly Dictionary<string, SceneInstance> _latest = new(StringComparer.Ordinal);
+
+        /// <summary>需要を数える要求（未決着の要求と、成功で決着した後も Ready の前の世代への需要を保つ要求）。</summary>
+        private readonly List<SceneRequest> _requests = new();
+
+        private long _sequence;
+        private int _runningBuilds;
+
+        /// <summary>要求の生成の設定。個体を作った要求の物だけが効く。</summary>
+        private sealed class BuildOptions
+        {
+            public SceneContext? Context;
+            public IProgress<SceneLoadProgress>? Progress;
+            public int Priority = 100;
+            public TelemetryLevel TelemetryLevel = TelemetryLevel.Summary;
+            public SceneInstance? BoundParent;
+        }
+
+        // ─── IScenes ───
+
+        /// <inheritdoc />
+        Observable<SceneEvent> IScenes.Events => _sceneEventSubject;
+
+        /// <inheritdoc />
+        public SceneRequest Add(string identity, CancellationToken ct = default, SceneAddOptions? options = null)
+        {
+            if (identity == null)
+            {
+                throw new ArgumentNullException(nameof(identity));
+            }
+
+            if (!_closed && _sceneResourceMap.GetSceneResource(identity) == null)
+            {
+                throw new ArgumentException("SceneResource not found: " + identity, nameof(identity));
+            }
+
+            return Admit(identity, null, legacy: false, ct, ToBuildOptions(options, null));
+        }
+
+        /// <inheritdoc />
+        public SceneRequest AddChild(ISceneInstance parent, string identity, CancellationToken ct = default, SceneAddOptions? options = null)
+        {
+            if (parent == null)
+            {
+                throw new ArgumentNullException(nameof(parent));
+            }
+
+            if (identity == null)
+            {
+                throw new ArgumentNullException(nameof(identity));
+            }
+
+            var parentInstance = OwnInstance(parent, nameof(parent));
+            if (!_closed)
+            {
+                var resource = _sceneResourceMap.GetSceneResource(identity);
+                // SceneResource は UnityEngine.Object。破棄済みを ?. で素通しさせない。
+                if (resource == null)
+                {
+                    throw new ArgumentException("SceneResource not found: " + identity, nameof(identity));
+                }
+
+                var resourceParent = resource.Parent;
+                if (resourceParent == null || !string.Equals(resourceParent.Identity, parentInstance.Identity, StringComparison.Ordinal))
+                {
+                    throw new ArgumentException(
+                        "'" + identity + "' is not a direct child of '" + parentInstance.Identity + "'.", nameof(identity));
+                }
+            }
+
+            return Admit(identity, parentInstance, legacy: false, ct, ToBuildOptions(options, parentInstance));
+        }
+
+        /// <inheritdoc />
+        public SceneRemoval Remove(ISceneInstance scene, CancellationToken ct = default)
+        {
+            if (scene == null)
+            {
+                throw new ArgumentNullException(nameof(scene));
+            }
+
+            return RemoveInstance(OwnInstance(scene, nameof(scene)), ct);
+        }
+
+        /// <inheritdoc />
+        public SceneRemoval Remove(string identity, CancellationToken ct = default)
+        {
+            if (identity == null)
+            {
+                throw new ArgumentNullException(nameof(identity));
+            }
+
+            var found = FindLatest(identity);
+            if (found == null)
+            {
+                var none = new SceneRemoval(null, ct);
+                if (_closed)
+                {
+                    none.CompleteClosed();
+                }
+                else
+                {
+                    none.Complete(new SceneEnd(SceneEndReason.None, false, null));
+                }
+
+                return none;
+            }
+
+            return RemoveInstance(found, ct);
+        }
+
+        /// <inheritdoc />
+        public ISceneInstance? Find(string identity)
+        {
+            if (identity == null)
+            {
+                throw new ArgumentNullException(nameof(identity));
+            }
+
+            return FindLatest(identity);
+        }
+
+        private static BuildOptions ToBuildOptions(SceneAddOptions? options, SceneInstance? boundParent)
+            => new()
+            {
+                Context = options?.Context,
+                Progress = options?.Progress,
+                Priority = options?.Priority ?? 100,
+                TelemetryLevel = options?.TelemetryLevel ?? TelemetryLevel.Summary,
+                BoundParent = boundParent,
+            };
+
+        /// <summary>この Director が作った個体か。別の Director の個体や偽の実装は、名前で引き直さずに引数の誤りにする。</summary>
+        private SceneInstance OwnInstance(ISceneInstance scene, string parameterName)
+        {
+            if (scene is SceneInstance instance && ReferenceEquals(instance.Owner, this))
+            {
+                return instance;
+            }
+
+            throw new ArgumentException("The scene instance was not created by this SceneDirector.", parameterName);
+        }
+
+        private SceneInstance? FindLatest(string identity)
+            => _latest.TryGetValue(identity, out var latest) && !latest.IsEnded ? latest : null;
+
+        // ─── 受理 ───
+
+        /// <summary>
+        /// 要求を同期に受理する。同じ名前の世代が生きていて合流を閉じていなければ合流し、無ければ新しい世代を作って生成の手順を始める。
+        /// 受理しない要求は Rejected で返し、個体を作らない。
+        /// </summary>
+        private SceneRequest Admit(string identity, SceneInstance? boundParent, bool legacy, CancellationToken ct, BuildOptions options)
+        {
+            if (_closed)
+            {
+                return Rejected(identity, legacy, ct, SceneRejectReason.DirectorClosed, null);
+            }
+
+            if (boundParent != null)
+            {
+                if (boundParent.IsEnded)
+                {
+                    return Rejected(identity, legacy, ct, SceneRejectReason.ParentEnded, null);
+                }
+
+                if (boundParent.IsClosing)
+                {
+                    return Rejected(identity, legacy, ct, SceneRejectReason.ParentLeaving, null);
+                }
+            }
+
+            // 同じ名前の前の世代が実体の解放の失敗で残っていれば、通過を待つと止まるので世代を作らない。
+            if (_currentScenes.TryGetValue(identity, out var residue) && residue.Lifetime.ReleaseFailure != null)
+            {
+                return Rejected(identity, legacy, ct, SceneRejectReason.ReleaseFailed, residue.Lifetime.ReleaseFailure);
+            }
+
+            var generation = FindLatest(identity);
+            var created = false;
+            if (generation == null || generation.IsClosing)
+            {
+                generation = new SceneInstance(this, identity, ++_sequence);
+                generation.BindParentIfKnown(boundParent ?? FindLiveParent(identity));
+                _latest[identity] = generation;
+                created = true;
+            }
+
+            var request = new SceneRequest(identity, generation, legacy, ct);
+            _requests.Add(request);
+            if (created)
+            {
+                generation.Build = new UniTaskCompletionSource();
+            }
+
+            if (generation.HasReachedReady)
+            {
+                // 既に Ready の個体へ合流した（T17）。結果は同期に決まる。
+                SettleReady(request);
+                request.Publish();
+                return request;
+            }
+
+            request.Director = this;
+            if (ct.CanBeCanceled)
+            {
+                if (ct.IsCancellationRequested)
+                {
+                    Withdraw(request);
+                }
+                else
+                {
+                    request.Registration = ct.Register(static state => ((SceneRequest)state!).WithdrawCallback(), request);
+                }
+            }
+
+            // 需要の印を受理の時点で直す（締切の後・Ready の前の予約を解く。T4）。
+            EvaluateClosure(generation);
+
+            if (created)
+            {
+                RunGeneration(generation, options).Forget();
+            }
+
+            return request;
+        }
+
+        private SceneRequest Rejected(string identity, bool legacy, CancellationToken ct, SceneRejectReason reason, Exception? saved)
+        {
+            var request = new SceneRequest(identity, null, legacy, ct);
+            request.Fix(SceneAddOutcome.RejectedWith(reason, saved));
+            request.Publish();
+            return request;
+        }
+
+        /// <summary>受理の時に稼働している直接の親の個体（撤去・取消に進んでいない Active な組）。居なければ null。</summary>
+        private SceneInstance? FindLiveParent(string identity)
+        {
+            var resource = _sceneResourceMap.GetSceneResource(identity);
+            // SceneResource は UnityEngine.Object。破棄済みを ?. で素通しさせない。
+            if (resource == null)
+            {
+                return null;
+            }
+
+            var parent = resource.Parent;
+            if (parent == null)
+            {
+                return null;
+            }
+
+            if (_currentScenes.TryGetValue(parent.Identity, out var parentPair)
+                && parentPair.SceneBase.Lifecycle.IsActive
+                && !IsLeaving(parentPair)
+                && !parentPair.Lifetime.IsClosing)
+            {
+                return parentPair.Lifetime;
+            }
+
+            return null;
+        }
+
+        // ─── 取り下げ ───
+
+        /// <summary>要求の token の取消。決着済みなら何もしない（T6）。旧い入口の token は、対象の群の締切の後は需要を外さない。</summary>
+        internal void Withdraw(SceneRequest request)
+        {
+            if (request.IsSettled || _closed)
+            {
+                return;
+            }
+
+            var instance = request.InstanceCore!;
+            if (request.Legacy && instance.Group is { DeadlinePassed: true })
+            {
+                return;
+            }
+
+            request.Fix(SceneAddOutcome.Withdrawn(instance));
+            request.HoldsDemand = false;
+            _requests.Remove(request);
+            request.Registration.Dispose();
+
+            // 世代の印と需要を確定してから、要求の完了を知らせる（P1）。
+            EvaluateClosure(instance);
+            request.Publish();
+        }
+
+        // ─── 需要 ───
+
+        /// <summary>
+        /// 世代 x の需要の数。x を閉包に含む未決着の要求と、成功で決着した後も需要を保つ要求の数。
+        /// IncrementalAlways の子は、親の世代が生きていて撤去に進んでいない間は 1 つの需要を持つ。
+        /// </summary>
+        private int CountDemand(SceneInstance x)
+        {
+            var count = 0;
+            for (var i = 0; i < _requests.Count; i++)
+            {
+                var request = _requests[i];
+                var target = request.InstanceCore;
+                if (target != null && IsInClosure(target, x))
+                {
+                    count++;
+                }
+            }
+
+            if (IsIncrementalChild(x) && x.ParentCore is { IsClosing: false, IsEnded: false })
+            {
+                count++;
+            }
+
+            return count;
+        }
+
+        private bool IsIncrementalChild(SceneInstance x)
+        {
+            var resource = _sceneResourceMap.GetSceneResource(x.Identity);
+            return resource != null && resource.Parent != null && resource.LoadType == LoadType.IncrementalAlways;
+        }
+
+        /// <summary>
+        /// x が要求の対象 target の閉包（target・解決した祖先の列・それらの NecessaryAlways / IncrementalAlways の子孫）に入るか。
+        /// 需要は群の根で数えるので、ここでは target とその祖先の列に x があるかを見る。
+        /// </summary>
+        private static bool IsInClosure(SceneInstance target, SceneInstance x)
+        {
+            for (var node = target; node != null; node = node.ParentCore)
+            {
+                if (ReferenceEquals(node, x))
+                {
+                    return true;
+                }
+            }
+
+            var lineage = target.Lineage;
+            if (lineage != null)
+            {
+                for (var i = 0; i < lineage.Count; i++)
+                {
+                    if (ReferenceEquals(lineage[i], x))
+                    {
+                        return true;
+                    }
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>要求の対象の閉包に入る全部の群を評価し直す。</summary>
+        private void EvaluateClosure(SceneInstance target)
+        {
+            var visited = new List<SceneInstance>(4);
+            for (var node = target; node != null; node = node.ParentCore)
+            {
+                EvaluateOnce(node, visited);
+            }
+
+            var lineage = target.Lineage;
+            if (lineage != null)
+            {
+                for (var i = 0; i < lineage.Count; i++)
+                {
+                    EvaluateOnce(lineage[i], visited);
+                }
+            }
+        }
+
+        private void EvaluateOnce(SceneInstance node, List<SceneInstance> visited)
+        {
+            var root = node.Group?.Root ?? node;
+            if (visited.Contains(root))
+            {
+                return;
+            }
+
+            visited.Add(root);
+            EvaluateDemand(root);
+        }
+
+        /// <summary>群の根の需要を SceneDemandPolicy で判定し、出力を適用する（Ready の前の世代だけ）。</summary>
+        private void EvaluateDemand(SceneInstance root)
+        {
+            if (_closed || root.IsEnded || root.HasReachedReady)
+            {
+                return;
+            }
+
+            var group = root.Group;
+            var demand = CountDemand(root);
+            var decision = SceneDemandPolicy.Decide(new SceneDemandPolicy.Input(
+                closed: false,
+                failed: group?.Failure != null,
+                deadlinePassed: group?.DeadlinePassed ?? false,
+                rootReady: false,
+                demand: demand,
+                removalMarked: root.RemovalMarked,
+                reserved: root.Reserved));
+
+            switch (decision)
+            {
+                case SceneDemandPolicy.Action.CancelNow:
+                    var reason = root.RemovalMarked ? root.DecidedReason ?? SceneEndReason.Removed : SceneEndReason.Withdrawn;
+                    if (group == null)
+                    {
+                        CloseUnregistered(root, reason);
+                    }
+                    else
+                    {
+                        CancelGroup(group, reason);
+                    }
+
+                    break;
+                case SceneDemandPolicy.Action.Reserve:
+                    root.Reserved = true;
+                    break;
+                case SceneDemandPolicy.Action.Unreserve:
+                    root.Reserved = false;
+                    break;
+            }
+        }
+
+        /// <summary>未登録の世代の合流を閉じ、原因を決める。生成の手順が次の確認点で終える。</summary>
+        private void CloseUnregistered(SceneInstance instance, SceneEndReason reason)
+        {
+            instance.DecideReason(reason);
+            instance.MarkClosing();
+        }
+
+        /// <summary>
+        /// 締切の前の群の取消を決める（IsClosing を同期に立てる）。根は reason、NecessaryAlways の子は Withdrawn なら Withdrawn、
+        /// それ以外は ParentRemoved。子孫の別の群は ParentRemoved で取り消すか、締切の後なら Ready の後の回収を予約する。
+        /// 掃除は群ごとに 1 つの flow が行い、生成の手順はそれに合流する。
+        /// </summary>
+        private void CancelGroup(SceneGroup group, SceneEndReason reason)
+        {
+            if (group.Canceled || group.DeadlinePassed || _closed)
+            {
+                return;
+            }
+
+            var memberReason = reason == SceneEndReason.Withdrawn ? SceneEndReason.Withdrawn : SceneEndReason.ParentRemoved;
+            for (var i = 0; i < group.Members.Count; i++)
+            {
+                var member = group.Members[i];
+                member.DecideReason(ReferenceEquals(member, group.Root) ? reason : memberReason);
+                member.MarkClosing();
+            }
+
+            CascadeParentRemoved(group.Members);
+            group.Cancel();
+            CleanupCanceledGroupAsync(group).Forget();
+        }
+
+        /// <summary>
+        /// 群の世代が去る時、その子孫の別の群と未登録の世代を ParentRemoved で閉じる。締切の前の群は取り消し、締切の後の世代は
+        /// Ready の後の回収を予約する（Ready の後の個体は親の 3 相の撤去が外す）。
+        /// </summary>
+        private void CascadeParentRemoved(List<SceneInstance> parents)
+        {
+            // 未登録の世代（受理の後、組を作る前）。
+            foreach (var pending in _latest.Values)
+            {
+                if (pending.IsRegistered || pending.IsClosing || pending.ParentCore == null)
+                {
+                    continue;
+                }
+
+                if (parents.Contains(pending.ParentCore))
+                {
+                    CloseUnregistered(pending, SceneEndReason.ParentRemoved);
+                }
+            }
+
+            // 登録された子孫。
+            var children = new List<ScenePair>();
+            foreach (var pair in _currentScenes.Values)
+            {
+                var parent = pair.Lifetime.ParentCore;
+                if (parent != null && parents.Contains(parent) && pair.Lifetime.Group != null
+                    && !parents.Contains(pair.Lifetime))
+                {
+                    children.Add(pair);
+                }
+            }
+
+            for (var i = 0; i < children.Count; i++)
+            {
+                var child = children[i];
+                var instance = child.Lifetime;
+                var childGroup = instance.Group!;
+                if (ReferenceEquals(childGroup.Root, instance) && !childGroup.DeadlinePassed)
+                {
+                    CancelGroup(childGroup, SceneEndReason.ParentRemoved);
+                }
+                else if (!instance.HasReachedReady && !child.SceneBase.Lifecycle.IsActive && !instance.IsEnded)
+                {
+                    instance.DecideReason(SceneEndReason.ParentRemoved);
+                    child.ParentReclaim = true;
+                    instance.RemovalMarked = true;
+                    instance.MarkClosing();
+                }
+            }
+        }
+
+        // ─── Ready の公開 ───
+
+        /// <summary>
+        /// 個体の OnStabled が例外なく戻った時に呼ぶ。外部の code を呼ばない同期の区間で Ready・撤去の判定・要求の結果を確定し、
+        /// その後に観測（通知・継続）を行い、決めた撤去を Ready の手順の外の flow として始める。
+        /// Ready の成立は、その時点で撤去の所有が無く、辞書のその名前の組であり、閉鎖されていない時だけ。
+        /// </summary>
+        private void CompleteReady(ScenePair pair)
+        {
+            ThrowIfClosed();
+            var instance = pair.Lifetime;
+            if (!IsCurrent(pair) || pair.Claim != null || instance.IsEnded || instance.HasReachedReady)
+            {
+                return;
+            }
+
+            // 1. Ready を固定する。
+            instance.FixReady();
+
+            // 2. 保留・回収の予約・需要 0 の印を判定し、撤去を決めたら IsClosing を立てる（T4 の窓はここで閉じる）。
+            var removal = SceneDemandPolicy.Decide(new SceneDemandPolicy.Input(
+                closed: false,
+                failed: false,
+                deadlinePassed: true,
+                rootReady: true,
+                demand: 0,
+                removalMarked: instance.RemovalMarked || pair.ParentReclaim,
+                reserved: instance.Reserved)) == SceneDemandPolicy.Action.RemoveAfterReady;
+            if (removal)
+            {
+                instance.DecideReason(pair.ParentReclaim
+                    ? SceneEndReason.ParentRemoved
+                    : instance.RemovalMarked ? SceneEndReason.Removed : SceneEndReason.Withdrawn);
+                instance.MarkClosing();
+            }
+
+            // 3. この個体を待つ全部の要求の結果を Ready に固定する。
+            var settled = new List<SceneRequest>();
+            for (var i = 0; i < _requests.Count; i++)
+            {
+                var request = _requests[i];
+                if (!request.IsSettled && ReferenceEquals(request.InstanceCore, instance))
+                {
+                    request.Fix(SceneAddOutcome.Ready(instance));
+                    request.Registration.Dispose();
+                    settled.Add(request);
+                }
+            }
+
+            ReleaseHeldDemands();
+
+            // ── 観測 ──
+            // 4. Ready の通知。
+            _sceneEventSubject.OnNext(new SceneEvent(
+                SceneEventType.Ready, pair.Identity, SceneState.Stable, 0, instance));
+
+            // 5. WhenReady と要求の完了。
+            instance.PublishReady();
+            for (var i = 0; i < settled.Count; i++)
+            {
+                settled[i].Publish();
+            }
+
+            // 6. 決めた撤去を Ready の手順の外で始める。NecessaryAlways の子は、群の根が Ready に達するか終わるまで遅らせる。
+            var group = instance.Group;
+            if (removal)
+            {
+                if (group != null && !ReferenceEquals(group.Root, instance) && !group.Root.HasReachedReady && !group.Root.IsEnded)
+                {
+                    (group.DeferredMemberRemovals ??= new List<SceneInstance>()).Add(instance);
+                }
+                else
+                {
+                    StartReadyRemoval(pair);
+                }
+            }
+
+            // 群の根が Ready に達したら、遅らせた子の撤去を始める。
+            if (group != null && ReferenceEquals(group.Root, instance) && group.DeferredMemberRemovals != null)
+            {
+                var deferred = group.DeferredMemberRemovals;
+                group.DeferredMemberRemovals = null;
+                for (var i = 0; i < deferred.Count; i++)
+                {
+                    if (_currentScenes.TryGetValue(deferred[i].Identity, out var memberPair)
+                        && ReferenceEquals(memberPair.Lifetime, deferred[i]))
+                    {
+                        StartReadyRemoval(memberPair);
+                    }
+                }
+            }
+        }
+
+        /// <summary>Ready の後の撤去（保留の消費・回収の予約）。失敗はログし、終われない時は解放の例外を保存する。</summary>
+        private void StartReadyRemoval(ScenePair pair)
+        {
+            pair.PendingUnload = false;
+            pair.Lifetime.ReadyRemoval = ReadyRemovalAsync(pair).Preserve();
+        }
+
+        private async UniTask ReadyRemovalAsync(ScenePair pair)
+        {
+            // Ready の手順はこの撤去を await しない（手順の最後で始めて、手順はそのまま戻る）。
+            if (_closed || !IsCurrent(pair))
+            {
+                return;
+            }
+
+            pair.ParentReclaim = false;
+            await RemoveSceneOrResume(pair);
+        }
+
+        /// <summary>成功で決着した要求が保つ需要のうち、閉包の全部が Ready に達するか終わった物を外す。</summary>
+        private void ReleaseHeldDemands()
+        {
+            for (var i = _requests.Count - 1; i >= 0; i--)
+            {
+                var request = _requests[i];
+                if (!request.IsSettled)
+                {
+                    continue;
+                }
+
+                if (request.Status != SceneRequestStatus.Ready || IsClosureSettled(request.InstanceCore!))
+                {
+                    request.HoldsDemand = false;
+                    _requests.RemoveAt(i);
+                }
+                else
+                {
+                    request.HoldsDemand = true;
+                }
+            }
+        }
+
+        private static bool IsClosureSettled(SceneInstance target)
+        {
+            for (var node = target; node != null; node = node.ParentCore)
+            {
+                if (!node.HasReachedReady && !node.IsEnded)
+                {
+                    return false;
+                }
+            }
+
+            var lineage = target.Lineage;
+            if (lineage != null)
+            {
+                for (var i = 0; i < lineage.Count; i++)
+                {
+                    if (!lineage[i].HasReachedReady && !lineage[i].IsEnded)
+                    {
+                        return false;
+                    }
+                }
+            }
+
+            return true;
+        }
+
+        // ─── 終わりの公開 ───
+
+        /// <summary>
+        /// 個体の終わりを公開する（Fix の後に呼ぶ）。この個体を待つ未決着の要求を NotReady に固定し、需要を評価し直してから、
+        /// 個体・要求・Remove の待ち手へ知らせる。
+        /// </summary>
+        private void PublishEnd(SceneInstance instance)
+        {
+            if (!instance.IsEnded)
+            {
+                return;
+            }
+
+            var end = instance.End!.Value;
+            var settled = SettleNotReady(instance, end, null);
+            if (_latest.TryGetValue(instance.Identity, out var latest) && ReferenceEquals(latest, instance))
+            {
+                _latest.Remove(instance.Identity);
+            }
+
+            if (!_closed)
+            {
+                for (var i = 0; i < settled.Count; i++)
+                {
+                    EvaluateClosure(settled[i].InstanceCore!);
+                }
+
+                ReleaseHeldDemands();
+            }
+
+            instance.Publish();
+            for (var i = 0; i < settled.Count; i++)
+            {
+                settled[i].Publish();
+            }
+
+            var removals = instance.Removals;
+            instance.Removals = null;
+            if (removals != null)
+            {
+                for (var i = 0; i < removals.Count; i++)
+                {
+                    if (end.Reason == SceneEndReason.DirectorClosed)
+                    {
+                        removals[i].CompleteClosed();
+                    }
+                    else
+                    {
+                        removals[i].Complete(end);
+                    }
+                }
+            }
+        }
+
+        /// <summary>この個体を待つ未決着の要求を NotReady に固定する（観測はまだ）。新しい入口の要求の失敗は個体ごとに 1 回ログする。</summary>
+        private List<SceneRequest> SettleNotReady(SceneInstance instance, SceneEnd end, Exception? cleanupFailure)
+        {
+            var settled = new List<SceneRequest>();
+            var notReadyEnd = new SceneEnd(end.Reason, false, end.Failure);
+            for (var i = _requests.Count - 1; i >= 0; i--)
+            {
+                var request = _requests[i];
+                if (request.IsSettled || !ReferenceEquals(request.InstanceCore, instance))
+                {
+                    continue;
+                }
+
+                if (instance.HasReachedReady)
+                {
+                    // Ready の後の終わり（閉鎖を含む）。結果は Ready（ReachedReady = true の個体を返す）。
+                    request.Fix(SceneAddOutcome.Ready(instance));
+                }
+                else
+                {
+                    request.Fix(SceneAddOutcome.NotReady(instance, notReadyEnd, cleanupFailure));
+                    if (!request.Legacy && (end.Reason == SceneEndReason.Failed || cleanupFailure != null))
+                    {
+                        LogFailureOnce(instance, end.Failure, cleanupFailure);
+                    }
+                }
+
+                request.Registration.Dispose();
+                _requests.RemoveAt(i);
+                settled.Add(request);
+            }
+
+            return settled;
+        }
+
+        /// <summary>
+        /// 生成の失敗の回収で実体の解放が投げ、個体が終われなかった。要求は CleanupFailure 付きの NotReady で決着し、
+        /// WhenReady は false で完了する。WhenEnded は完了しない（正常な終わりを偽らない）。
+        /// </summary>
+        private void SettleUnendedFailure(SceneInstance instance, Exception? failure, Exception cleanupFailure)
+        {
+            var settled = SettleNotReady(instance, new SceneEnd(SceneEndReason.Failed, false, failure), cleanupFailure);
+            if (!_closed)
+            {
+                for (var i = 0; i < settled.Count; i++)
+                {
+                    EvaluateClosure(settled[i].InstanceCore!);
+                }
+
+                ReleaseHeldDemands();
+            }
+
+            instance.PublishNotReady();
+            for (var i = 0; i < settled.Count; i++)
+            {
+                settled[i].Publish();
+            }
+
+            FailRemovals(instance, cleanupFailure);
+        }
+
+        private static void FailRemovals(SceneInstance instance, Exception failure)
+        {
+            var removals = instance.Removals;
+            instance.Removals = null;
+            if (removals == null)
+            {
+                return;
+            }
+
+            for (var i = 0; i < removals.Count; i++)
+            {
+                removals[i].Fail(failure);
+            }
+        }
+
+        private void SettleReady(SceneRequest request)
+        {
+            request.Fix(SceneAddOutcome.Ready(request.InstanceCore!));
+            _requests.Remove(request);
+        }
+
+        private void LogFailureOnce(SceneInstance instance, Exception? failure, Exception? cleanupFailure)
+        {
+            if (instance.FailureLogged || _closed)
+            {
+                return;
+            }
+
+            instance.FailureLogged = true;
+            if (failure != null)
+            {
+                Debug.LogException(failure);
+            }
+
+            if (cleanupFailure != null)
+            {
+                Debug.LogException(cleanupFailure);
+            }
+        }
+
+        /// <summary>未登録のまま終わる世代を終える（登録の前の取り下げ・親の撤去・失敗・閉鎖）。</summary>
+        private void EndUnregistered(SceneInstance instance, SceneEndReason reason)
+        {
+            if (instance.IsEnded || instance.IsRegistered)
+            {
+                return;
+            }
+
+            instance.DecideReason(reason);
+            instance.Fix(_closed ? SceneLifetimeEnd.DirectorClosed : SceneLifetimeEnd.CancelCleanedUp);
+            PublishEnd(instance);
+        }
+
+        // ─── Remove（新しい入口） ───
+
+        /// <summary>
+        /// 個体を外す。呼び出しの中で IsClosing を立て、await はその個体の Ended まで待つ。締切の前は取消、締切の後・Ready の前は
+        /// 印を立てて Ready の後に撤去、Ready の後はすぐ撤去する。待ちの token は撤去の flow に渡さない。
+        /// </summary>
+        private SceneRemoval RemoveInstance(SceneInstance instance, CancellationToken ct)
+        {
+            var removal = new SceneRemoval(instance, ct);
+            if (_closed)
+            {
+                removal.CompleteClosed();
+                return removal;
+            }
+
+            if (instance.ReleaseFailure != null)
+            {
+                removal.Fail(instance.ReleaseFailure);
+                return removal;
+            }
+
+            if (instance.IsEnded)
+            {
+                removal.Complete(instance.End!.Value);
+                return removal;
+            }
+
+            (instance.Removals ??= new List<SceneRemoval>()).Add(removal);
+
+            if (!instance.IsRegistered)
+            {
+                CloseUnregistered(instance, SceneEndReason.Removed);
+                return removal;
+            }
+
+            if (!_currentScenes.TryGetValue(instance.Identity, out var pair) || !ReferenceEquals(pair.Lifetime, instance))
+            {
+                return removal;
+            }
+
+            if (IsLeaving(pair) || pair.SceneBase.Lifecycle.IsUnloadStarted)
+            {
+                // 既に撤去・取消へ進んでいる。その終わりを待つ。
+                instance.MarkClosing();
+                return removal;
+            }
+
+            var group = instance.Group!;
+            if (!instance.HasReachedReady)
+            {
+                if (!group.DeadlinePassed && ReferenceEquals(group.Root, instance))
+                {
+                    instance.RemovalMarked = true;
+                    instance.DecideReason(SceneEndReason.Removed);
+                    CancelGroup(group, SceneEndReason.Removed);
+                    return removal;
+                }
+
+                // 締切の後・Ready の前、または群の根でない NecessaryAlways の子: 印だけを立て、Ready の後に外す（T9・T29）。
+                instance.RemovalMarked = true;
+                instance.DecideReason(SceneEndReason.Removed);
+                instance.MarkClosing();
+                return removal;
+            }
+
+            instance.DecideReason(SceneEndReason.Removed);
+            instance.MarkClosing();
+            RemoveForRemovalAsync(pair).Forget();
+            return removal;
+        }
+
+        private async UniTaskVoid RemoveForRemovalAsync(ScenePair pair)
+        {
+            try
+            {
+                await RemoveScene(pair);
+            }
+            catch (Exception ex)
+            {
+                var instance = pair.Lifetime;
+                if (_closed && ex is ObjectDisposedException)
+                {
+                    return;
+                }
+
+                if (instance.ReleaseFailure != null)
+                {
+                    // 解放の失敗は Remove ごとに 1 回ログし、待ち手へ同じ例外を返す。個体は終わらない。
+                    var removals = instance.Removals;
+                    var count = removals?.Count ?? 0;
+                    for (var i = 0; i < count; i++)
+                    {
+                        Debug.LogException(instance.ReleaseFailure);
+                    }
+
+                    FailRemovals(instance, instance.ReleaseFailure);
+                    return;
+                }
+
+                LogUnlessClosed(ex);
+                if (IsCurrent(pair) && pair.SceneBase.Lifecycle.IsUnloadStarted)
+                {
+                    try
+                    {
+                        await ResumeUnloadFromCurrentState(pair);
+                    }
+                    catch (Exception resumeEx)
+                    {
+                        LogUnlessClosed(resumeEx);
+                        if (instance.ReleaseFailure != null)
+                        {
+                            FailRemovals(instance, instance.ReleaseFailure);
+                        }
+                    }
+                }
+            }
+        }
+
+        // ─── Internal: テストが読む口 ───
+
+        /// <summary>テスト用: 需要を数えている要求の数（未決着と、需要を保つ成功した要求）。</summary>
+        internal int TrackedRequestCount => _requests.Count;
+
+        /// <summary>テスト用: 受理済みで未登録の世代を含む、終わっていない最新の世代の数。</summary>
+        internal int LatestGenerationCount
+        {
+            get
+            {
+                var count = 0;
+                foreach (var instance in _latest.Values)
+                {
+                    if (!instance.IsEnded)
+                    {
+                        count++;
+                    }
+                }
+
+                return count;
+            }
+        }
+    }
+}

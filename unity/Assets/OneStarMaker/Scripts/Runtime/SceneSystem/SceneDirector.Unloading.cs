@@ -91,19 +91,35 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return;
             }
 
-            // ロード中のシーン: キャンセル窓内ならキャンセル、窓外なら Stable 到達後に pending を消費する。
-            // 通常例外で Add が失敗した場合は RecoverFailedLoadAsync が辞書と pending を消す。
+            // ロード中のシーン: 群の締切の前ならキャンセル、後なら Ready 到達後に保留を消費する（消費は個体の Ready で行う）。
+            // 根でない NecessaryAlways の子は、締切の前でも群を取り消さず、群の Ready の後にその子だけを外す（親の OnLoaded は子が居る前提）。
+            // 保留も同期に IsClosing を立てるので、後の同じ名前の Add は次の世代になる。
+            // 通常例外で Add が失敗した場合は失敗の回収が辞書と保留を消す。
             if (pair.SceneBase.Lifecycle.IsInLoadingPhase)
             {
-                if (pair.LoadCts != null)
+                var instance = pair.Lifetime;
+                var group = pair.Group;
+                if (!group.DeadlinePassed && ReferenceEquals(group.Root, instance))
                 {
-                    try { pair.LoadCts.Cancel(); }
-                    catch { WriteOutcome(SceneUnloadOutcome.Failed, false, telemetryLevel); throw; }
+                    try
+                    {
+                        instance.RemovalMarked = true;
+                        instance.DecideReason(SceneEndReason.Removed);
+                        CancelGroup(group, SceneEndReason.Removed);
+                    }
+                    catch
+                    {
+                        WriteOutcome(SceneUnloadOutcome.Failed, false, telemetryLevel);
+                        throw;
+                    }
+
                     WriteOutcome(SceneUnloadOutcome.CancelRequested, true, telemetryLevel);
                     return;
                 }
 
                 pair.PendingUnload = true;
+                instance.DecideReason(SceneEndReason.Removed);
+                instance.MarkClosing();
                 WriteOutcome(SceneUnloadOutcome.Deferred, true, telemetryLevel);
                 return;
             }
@@ -221,6 +237,8 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         private UnloadClaim TakeClaim(ScenePair pair, UnloadClaim? leader)
         {
+            // 撤去の所有を取った個体は合流を閉じ、service の公開を終える（撤去の開始）。
+            pair.Lifetime.MarkClosing();
             var claim = new UnloadClaim(pair, leader);
             pair.Claim = claim;
             _inFlightUnloads[pair.Identity] = claim;
@@ -361,7 +379,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             ThrowIfClosed();
             var sceneIdentify = pair.Identity;
             _sceneEventSubject.OnNext(new SceneEvent(
-                SceneEventType.StateChanged, sceneIdentify, SceneState.PreUnloading));
+                SceneEventType.StateChanged, sceneIdentify, SceneState.PreUnloading, 0, pair.Lifetime));
             ThrowIfClosed();
 
             // UIView の ViewOut（SceneDirector が仲介者として UICommon を呼ぶ）
@@ -373,7 +391,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             ThrowIfClosed();
             _sceneEventSubject.OnNext(new SceneEvent(
                 SceneEventType.StateChanged, sceneIdentify, SceneState.PreUnloaded,
-                pair.SceneBase.Lifecycle.LastPhaseElapsedMs));
+                pair.SceneBase.Lifecycle.LastPhaseElapsedMs, pair.Lifetime));
         }
 
         /// <summary>
@@ -388,7 +406,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             TransitionSceneState(pair.Identity, pair.SceneBase, SceneState.Unloading);
-            await PerformUnitySceneUnload(pair.Identity, pair.BackendSceneLoaded);
+            await PerformUnitySceneUnloadOrKeepFailure(pair);
             TransitionSceneState(pair.Identity, pair.SceneBase, SceneState.Unloaded);
         }
 
@@ -442,12 +460,29 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 _sceneEventSubject.OnNext(new SceneEvent(
                     SceneEventType.Removed, sceneIdentify, SceneState.AfterUnloading,
-                    pair.SceneBase.Lifecycle.LastPhaseElapsedMs));
+                    pair.SceneBase.Lifecycle.LastPhaseElapsedMs, pair.Lifetime));
             }
             finally
             {
-                pair.Lifetime.Publish();
+                PublishEnd(pair.Lifetime);
                 claim?.Completion.TrySetResult();
+            }
+        }
+
+        /// <summary>
+        /// 実体の解放（Unity の Scene の unload）。投げたら個体に解放の例外を保存する。個体は終われずに残り（Ended は来ない）、
+        /// 以後の新しい Remove はこの例外で即座に失敗し、同じ名前の新しい要求は世代を作らずに拒まれる。
+        /// </summary>
+        private async UniTask PerformUnitySceneUnloadOrKeepFailure(ScenePair pair)
+        {
+            try
+            {
+                await PerformUnitySceneUnload(pair.Identity, pair.BackendSceneLoaded);
+            }
+            catch (Exception ex) when (!(_closed && ex is ObjectDisposedException))
+            {
+                pair.Lifetime.FixReleaseFailure(ex);
+                throw;
             }
         }
 
@@ -474,22 +509,41 @@ namespace OneStarMaker.Runtime.SceneSystem
                         continue;
                     }
 
+                    // 子孫の終わりの理由: 群の取り下げは群の全部が Withdrawn、それ以外は親の撤去に伴う ParentRemoved。
+                    var rootReason = leader.Pair.Lifetime.DecidedReason;
+                    childPair.Lifetime.DecideReason(
+                        rootReason == SceneEndReason.Withdrawn && ReferenceEquals(childPair.Lifetime.Group, leader.Pair.Lifetime.Group)
+                            ? SceneEndReason.Withdrawn
+                            : SceneEndReason.ParentRemoved);
                     owned.Add(TakeClaim(childPair, leader));
                     CollectLoadedDescendants(childPair, result, leader, owned);
                     result.Add(childPair);
                     continue;
                 }
 
-                // まだロード中（登録直後の None を含む）の子は、親の撤去に合わせて回収を予約してから取り消す。
-                // 予約を先に置くのは、PreLoaded の通知の後のように取消を検査しない経路でも、
-                // Stable 到達時に保留と同じ出口で一度だけ撤去するため。取消が効けばその掃除で組ごと消える。
+                // まだロード中（登録直後の None を含む）の子は、親の撤去に合わせて回収する。
+                // 子の群が締切の前なら取り消し（掃除は群の掃除が持つ）、後なら Ready の後の回収を予約する。
+                // 予約を先に置くのは、取消を検査しない経路でも、Ready 到達時に保留と同じ出口で一度だけ撤去するため。
                 if (lifecycle.IsInLoadingPhase || lifecycle.IsNone)
                 {
-                    childPair.ParentReclaim = true;
-                    childPair.PendingUnload = true;
-                    childPair.LoadCts?.Cancel();
+                    var childInstance = childPair.Lifetime;
+                    childInstance.DecideReason(SceneEndReason.ParentRemoved);
+                    var childGroup = childPair.Group;
+                    if (ReferenceEquals(childGroup.Root, childInstance) && !childGroup.DeadlinePassed)
+                    {
+                        CancelGroup(childGroup, SceneEndReason.ParentRemoved);
+                    }
+                    else
+                    {
+                        childPair.ParentReclaim = true;
+                        childPair.PendingUnload = true;
+                        childInstance.MarkClosing();
+                    }
                 }
             }
+
+            // 受理済みで未登録の子の世代（この組を親に結んだ物）は作らずに終える。
+            CascadeParentRemoved(new List<SceneInstance>(1) { pair.Lifetime });
         }
 
         /// <summary>
@@ -505,14 +559,36 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return;
             }
 
+            // 掃除は組ごとに 1 回。群の掃除・失敗の回収・親の掃除の再帰が同じ組に来たら、先の掃除に合流する。
+            if (pair.CleanupCompletion != null)
+            {
+                await pair.CleanupCompletion.Task;
+                return;
+            }
+
+            pair.CleanupCompletion = new UniTaskCompletionSource();
+            try
+            {
+                await CleanupCanceledSceneCore(pair);
+            }
+            finally
+            {
+                pair.CleanupCompletion.TrySetResult();
+            }
+        }
+
+        private async UniTask CleanupCanceledSceneCore(ScenePair pair)
+        {
             var sceneIdentify = pair.Identity;
             var activeDescendants = new List<ScenePair>();
             var inactiveChildren = new List<ScenePair>();
+            var otherGroups = new List<SceneGroup>();
             var owned = new List<UnloadClaim>();
 
             // 子シーンを分類する。
             // 既に active へ到達した subtree は sibling-safe な 3-phase でまとめて落とし、
             // まだ active でない subtree だけを cancel cleanup で再帰処理する。
+            // 別の群の子（OnDemand・IncrementalAlways）は、その群の掃除に任せて終わりを待つ（取消は親の取消と同時に決まっている）。
             foreach (var child in pair.SceneBase.SceneResource.Children)
             {
                 if (!_currentScenes.TryGetValue(child.Identity, out var childPair))
@@ -527,11 +603,27 @@ namespace OneStarMaker.Runtime.SceneSystem
                         continue;
                     }
 
+                    childPair.Lifetime.DecideReason(SceneEndReason.ParentRemoved);
                     var childClaim = TakeClaim(childPair, null);
                     owned.Add(childClaim);
                     CollectLoadedDescendants(childPair, activeDescendants, childClaim, owned);
                     activeDescendants.Add(childPair);
                     continue;
+                }
+
+                if (!ReferenceEquals(childPair.Group, pair.Group) && ReferenceEquals(childPair.Group.Root, childPair.Lifetime))
+                {
+                    childPair.Lifetime.DecideReason(SceneEndReason.ParentRemoved);
+                    if (!childPair.Group.Canceled && !childPair.Group.DeadlinePassed)
+                    {
+                        CancelGroup(childPair.Group, SceneEndReason.ParentRemoved);
+                    }
+
+                    if (childPair.Group.Canceled)
+                    {
+                        otherGroups.Add(childPair.Group);
+                        continue;
+                    }
                 }
 
                 inactiveChildren.Add(childPair);
@@ -552,6 +644,11 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             ReleaseClaims(owned, null);
 
+            for (var i = 0; i < otherGroups.Count; i++)
+            {
+                await CleanupCanceledGroupAsync(otherGroups[i]);
+            }
+
             for (var i = 0; i < inactiveChildren.Count; i++)
             {
                 await CleanupCanceledScene(inactiveChildren[i]);
@@ -569,7 +666,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             // Unity Scene のアンロード（キャンセル窓内のため通常は Handle が null で no-op）
-            await PerformUnitySceneUnload(sceneIdentify, pair.BackendSceneLoaded);
+            await PerformUnitySceneUnloadOrKeepFailure(pair);
             ThrowIfClosed();
 
             // PreLoad で確保したリソースを解放する（LoadCanceled → AfterUnloading）
@@ -591,11 +688,11 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 _sceneEventSubject.OnNext(new SceneEvent(
                     SceneEventType.CancelCleanedUp, sceneIdentify, SceneState.LoadCanceled,
-                    pair.SceneBase.Lifecycle.LastPhaseElapsedMs));
+                    pair.SceneBase.Lifecycle.LastPhaseElapsedMs, pair.Lifetime));
             }
             finally
             {
-                pair.Lifetime.Publish();
+                PublishEnd(pair.Lifetime);
             }
         }
 
