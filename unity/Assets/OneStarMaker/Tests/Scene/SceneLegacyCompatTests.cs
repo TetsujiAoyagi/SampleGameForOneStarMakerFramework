@@ -323,6 +323,8 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.AddSink(sink);
                 var legacy = Director.AddScene("Cell", null, CancellationToken.None);
                 await WaitAsync("D2b ancestor loading", () => StateIs("World", SceneState.Loading) && Director.ContainsScene("Cell"));
+                // 祖先は需要が無くなると Ready の後に外れるので、外れる前に個体を捕まえておく。
+                var world = Director.GetCurrentInstance("World");
                 await Director.UnloadScene("Cell");
                 gate.TrySetResult();
                 Assert.That(await CaptureAsync(legacy), Is.Null, "D2b: the legacy Add returns normally (canceled in the window)");
@@ -332,7 +334,6 @@ namespace OneStarMaker.Tests.SceneSystem
                     "D2b: the Unload records CancelRequested");
                 Assert.That(CountEvents("Added:Cell"), Is.EqualTo(0), "D2b: the target does not reach Stable");
                 Assert.That(CountEvents("CancelCleanedUp:Cell"), Is.EqualTo(1));
-                var world = Director.GetCurrentInstance("World");
                 Assert.That(world, Is.Not.Null);
                 var worldEnd = await world!.WhenEnded;
                 Assert.That(worldEnd.Reason, Is.EqualTo(SceneEndReason.Withdrawn), "D2b: the ancestor without demand is removed after Ready");
