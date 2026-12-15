@@ -10,7 +10,7 @@
     R1 reload の後の引き取り（Domain Reload 無効、この project の既定）: 押下が残す record と同じ形（state Planned、observing、
        enteredPlayTime 0、RunPurpose spring-full・経路 Source）を SessionState に書いて RequestScriptReload → domain の初期化を待つ →
        Editor が idle になり record の観測が閉じるのを待って読む → 無関係な Error を 1 行出す → record をもう一度読む。
-    R2 Domain Reload が有効な Play: EditorSettings.enterPlayModeOptionsEnabled を false にし、経路 Source で EnterPlaymode を 1 回送る →
+    R2 Domain Reload が有効な Play: EditorSettings.enterPlayModeOptions を None（domain と Scene を reload する）にし、経路 Source で EnterPlaymode を 1 回送る →
        移行の間は eval を送らず、Editor の log で record の 1 行（EnteredPlay・StartupFailed・NotEntered）を待つ → 起動の観測の窓の後に
        record と isPlaying を読む → ExitPlaymode の後に record を読む → 設定を元の値に戻す。
 
@@ -160,7 +160,9 @@ function Invoke-R2([psobject]$Context, [psobject]$Session) {
     $originalOptions = [int]$parts[1]
     $offset = 0L
     try {
-        [void](Send-ScenarioEditor $Context $Session -Code (Get-PlaySettingsCode $false $originalOptions))
+        # Unity 6000.6 では enterPlayModeOptionsEnabled を false にしても読み戻しが True のままで、Play は「Reload Domain disabled」で入った
+        # （2026-12-15、S5-a の動作確認の 1 回目）。domain の reload は options を None にして求める（Enabled は元の値のまま）。
+        [void](Send-ScenarioEditor $Context $Session -Code (Get-PlaySettingsCode $originalEnabled 0))
         $r2.settingsDuring = "$(Read-ScenarioEditor $Context $Session -Code $readPlaySettings)"
         [void](Send-ScenarioEditor $Context $Session -Code (Get-EntrySettingsCode 'Source'))
         $r2.entrySettings = "$(Read-ScenarioEditor $Context $Session -Code (Get-EntrySettingsCode 'Source'))"
