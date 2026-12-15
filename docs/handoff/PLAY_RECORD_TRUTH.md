@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `C`（判定 C が GO、2026-12-16。§7「判定 C」。次は Phase C の最終段の全回帰ゲート。発見 C は阻害の指摘なしで完了、2026-12-15。Phase B と動作確認は完了し、外部実装レビューは 2 巡目で GO（P1〜P3 は B で反映）、2026-12-15。Phase A は revision 3 で凍結、2026-12-15。A2 の 2 件と外部計画レビュー 1 巡目（PR #298 のコメント、revision 2・head `2bf92150`）を §5.5 で採否に分けた版。program [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) §5 の S5-a の行）
+- status: `D`（判定 C の GO、全回帰ゲートの通過（`d30b9a14`）、2026-12-16。§7。owner のマージの指示を受けて Phase D で harvest してマージする。判定 C は 2026-12-16。発見 C は阻害の指摘なしで完了、2026-12-15。Phase B と動作確認は完了し、外部実装レビューは 2 巡目で GO（P1〜P3 は B で反映）、2026-12-15。Phase A は revision 3 で凍結、2026-12-15。A2 の 2 件と外部計画レビュー 1 巡目（PR #298 のコメント、revision 2・head `2bf92150`）を §5.5 で採否に分けた版。program [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) §5 の S5-a の行）
 - branch: `claude/s5-a-play-record-truth`
 - implementation base commit: `2c1a2447`（develop、PR #297 のマージ。A1 を始めた時点）
 - implementation head commit: `06127f2a417e2ad700951686b03c578019f00d06`
@@ -17,15 +17,9 @@
 - harvest to: [35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「record の突き合わせ」と「reload で途切れた Play の待ちと押下」（「閉じない順」の行を消し、照合の規則と `NotEntered` を書く）、program §5 の S5-a の行（完了の記録）
 - Phase A snapshot の取得案内・状態（必要な場合）: 不要（Git 外の補助 file を A2 に渡さない）
 - Phase B result snapshot の取得案内・状態: 不要（実装は PR #298 の commit で固定する。動作確認の原記録は B の担当の手元の run の root にあり、判定の入力にしない）
-- evidence bundle の取得案内・状態: 判定 C の evidence bundle 2（task `s5-a-play-record-truth`、279 file。patch P1〜P20 と生成 script、照合 script、限定 run と patch の run の見張りの summary・results.xml・unity.log・step.json、照合の結果、T3 の run `judge-c1` の記録の全部、implementation base..head の完全 diff）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s5-a-play-record-truth/s5a-judge-evidence-guide.md`（main checkout の置き場）。判定 C の担当が別 process の fetch と必須 file の hash を確かめた。別 session の取得の確認は未実施。先に stage した bundle 1（完全 diff を含まない）は使わない
+- evidence bundle の取得案内・状態: 判定 C の evidence bundle 2（task `s5-a-play-record-truth`、279 file。patch P1〜P20 と生成 script、照合 script、限定 run と patch の run の見張りの summary・results.xml・unity.log・step.json、照合の結果、T3 の run `judge-c1` の記録の全部、implementation base..head の完全 diff）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s5-a-play-record-truth/s5a-judge-evidence-guide.md`（main checkout の置き場）。判定 C の担当が別 process の fetch と必須 file の hash を確かめた。先に stage した bundle 1（完全 diff を含まない）は使わない。全回帰ゲートの Evidence（9 file）は別の bundle で ローカル固定済み（未昇格）、取得案内は同じ置き場の `s5-a-play-record-truth/s5a-gate-evidence-guide.md`
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5.4）
-- 引継ぎ票（2026-12-16、判定 C の GO の出口）:
-  - 次の Phase・役割と作業: Phase C の最終段の全回帰ゲート（[flow.md](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)）。担当は検証の側の実行担当（判定 C の担当でよい。実装の session は流さない）。前提は揃っている: 判定 C は GO、独立レビューと証拠の監査は `省略（risk: normal）`（突き合わせる C' の所見は無い）、外部実装レビューは 2 巡目で GO（§6）。最終の head（この票を含む記録 commit。implementation head との差分は HANDOFF だけ）で、Unity Editor がこの project を開いていない事と `git diff HEAD` が空である事を確かめてから、空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回流す（見張り越しなら `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot <空の新しい directory>`）。合否は step の `status=passed`・`exitCode=0`・自然終了で読み（既知の終了 stall の例外は flow.md）、§7 の全回帰ゲートの欄と PR の状態ブロックに書く
-  - 次の担当が読む HANDOFF の範囲: §0 と §7（必要なら §5.1）
-  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR #298 の状態ブロックで渡す）。implementation head は上の欄の SHA
-  - 必要な権限: Unity の全 EditMode の run（`run-tests.ps1`、sandbox 外）
-  - 停止規則: 合否だけを見る。受容できない失敗は B へ戻す（flow.md「落ちた時」）。終了 stall は Harness README の停止規則のとおり
-  - 引き渡さないもの: なし（C' は省く）
+- 引継ぎ票（2026-12-16、全回帰ゲートの通過の出口）: 次は Phase D（同じ session が owner の指示で続けて行う。§9）。全回帰ゲートは最終の head `d30b9a14` で通過（§7「全回帰ゲート」）。その後の commit は文書と HANDOFF だけで、全 EditMode の実行の入力に届かない（flow.md「通過の後に head が変わった時」）
 
 ## 1. 目的と対象外
 
@@ -407,7 +401,18 @@ program が名指しした 2 つの誤り（照合を identity だけに戻す�
   - 現在の問いを阻害する指摘: なし。後続へ移送する指摘: なし
   - 検証の後に head が変わった場合の再利用: なし（判定の後に製品は変わっていない）
   - run の head はローカル tag `evidence/s5-a-play-record-truth/1`（`63e6069d`）で残す
-  - 全回帰ゲート: `未実施`（次の担当。§0 の票）。独立レビュー・証拠の監査: `省略（risk: normal）`
+  - 全回帰ゲート: `通過（d30b9a14）`（下の「全回帰ゲート」）。独立レビュー・証拠の監査: `省略（risk: normal）`
+- 判定 C の後に PR #298 に外部の確認（2026-12-15T22:27Z、PR head `d30b9a14` を読んだ）が届いた: GO、追加の修正・再レビューの要求なし。全回帰ゲートの後に harvest する事を求めた。突き合わせる指摘は無い
+
+### 全回帰ゲート
+
+- **全回帰ゲート（2026-12-16、検証の側の実行担当。判定 C と同じ session。実装の session ではない）: `通過（d30b9a14）`。**
+- head `d30b9a14`（判定 C の記録 commit。implementation head `06127f2a` との差分は HANDOFF だけ）。開始の前に Unity の process が無い事と `git diff HEAD` が空である事を確かめた
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot <worktree>/TestResults/gate-s5a`（空 filter、`withGraphics: true`）
+- 結果: step `passed`・`exitCode` 0、XML の root の result `Passed`、total 4269・passed 4212・failed 0・skipped 57・inconclusive 0、compile error 0。skipped は既存の明示の case（Streaming の計測、ContentUnits の case、Player の end-to-end）だけ
+- 終了: XML は 23:18:53Z に完成し、その後 Unity の終了だけが進まず（thread 1、30 秒の CPU の差は僅か）、見張りが grace の後に自分の run の Unity（runner の子）だけを止めた（`forced-stop-after-xml-complete`、`stopConfirmed`・`runnerExitedAfterStop` 真、見張りの exit 0）。flow.md「既知の終了 stall で止めた run は通過にできる」の条件を全て満たす（step は今回の invocation の物、`stall-note.json` と見張りの summary を同じ Evidence に入れた）。stall の原因は調べていない
+- 受容した失敗: なし。所要: 約 53 分（22:28Z〜23:21Z）
+- Evidence: 全回帰ゲートの bundle（9 file、ローカル固定済み（未昇格）。§0）
 
 ## 8. Phase C'
 
@@ -415,4 +420,6 @@ program が名指しした 2 つの誤り（照合を identity だけに戻す�
 
 ## 9. Phase D
 
-未着手。harvest で行う事: 35 章の 2 つの節（§0 の harvest to）、program §5 の S5-a の行の完了、§2.6 の Q1 を program §8（未確認）へ。
+- owner の指示（2026-12-16、chat）: 全回帰が問題なければ Phase D をしてマージし、後始末する。task の終了の Decision は `chat:20261215T2228Z:s5-a-play-record-truth:completed`
+- 保存・引渡し確認: 判定 C の evidence bundle 2（279 file）と全回帰ゲートの Evidence（9 file）は ローカル固定済み（未昇格）。取得案内は git 管理外の取得案内の置き場の `s5-a-play-record-truth/` に 2 つ。どちらも実行担当が別 process で fetch し、必須 file の hash が原 source と同じ事を確かめた。run を取った head はローカル tag `evidence/s5-a-play-record-truth/1`（`63e6069d`）で到達可能に保つ（push しない）
+- harvest: 35 章「record の突き合わせ」、Console の 1 行と詳細窓の段落（record の状態と入場の規則）、「cache の保持の根」の (3)、「reload で途切れた Play の待ちと押下」（「閉じない順」を「Play の待ち」に置き換え）。program §5 の S5-a の行を完了にし、§8 に S5-a から移送した未確認（§2.6 の Q1〜Q5）を足した。`docs/README.md` の S5-a の項を完了にした。HANDOFF は削除する
