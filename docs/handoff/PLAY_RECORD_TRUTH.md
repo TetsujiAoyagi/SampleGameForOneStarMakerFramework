@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `B`（Phase A は revision 3 で凍結、2026-12-15。A2 の 2 件と外部計画レビュー 1 巡目（PR #298 のコメント、revision 2・head `2bf92150`）を §5.5 で採否に分けた版。Phase B は未着手。program [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) §5 の S5-a の行）
+- status: `C`（発見 C の待ち。Phase B と動作確認は完了、2026-12-15。Phase A は revision 3 で凍結、2026-12-15。A2 の 2 件と外部計画レビュー 1 巡目（PR #298 のコメント、revision 2・head `2bf92150`）を §5.5 で採否に分けた版。program [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) §5 の S5-a の行）
 - branch: `claude/s5-a-play-record-truth`
 - implementation base commit: `2c1a2447`（develop、PR #297 のマージ。A1 を始めた時点）
-- implementation head commit: `未固定`
+- implementation head commit: `b296e99293176ab154110a4f45628e67e5d2f61c`
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: owner（TetsujiAoyagi）、2026-12-15、revision 3（この記録を含む commit が凍結版）。根拠: owner が chat で「凍結しよか」と指示した（外部計画レビュー 1 巡目の採否を見た後。2 巡目は頼まなかった）
 - risk: `normal`（program の S5-a の行のまま。公開面・asmdef・Runtime・Framework の code を変えない。変える型は SampleGame の Editor assembly の internal だけ。§3）
 - owner: TetsujiAoyagi
@@ -16,15 +16,15 @@
 - expires: 2027-02-28（program の期限）、または Phase D
 - harvest to: [35 章](../../unity/Assets/Docs/Architecture/35-declared-play-path.md)「record の突き合わせ」と「reload で途切れた Play の待ちと押下」（「閉じない順」の行を消し、照合の規則と `NotEntered` を書く）、program §5 の S5-a の行（完了の記録）
 - Phase A snapshot の取得案内・状態（必要な場合）: 不要（Git 外の補助 file を A2 に渡さない）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 不要（実装は PR #298 の commit で固定する。動作確認の原記録は B の担当の手元の run の root にあり、判定の入力にしない）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5.4）
-- 引継ぎ票（2026-12-15、A3 の主担当。凍結）:
-  - 次の Phase・役割と作業: Phase B（実装）。§4 の順序で §3 の file を変え、§2.5 の新・変の test を足し、T1（§5.1 の起点 filter）を流し、§5.3 の R1・R2 の driver を書いて動作確認を 1 回ずつ行い、実装を PR #298 へ push する。B の出口で implementation head を固定し、引継ぎ票を発見 C へ書き換える
-  - 次の担当が読む HANDOFF の範囲: 既定（§0〜§5）
-  - 引き継ぐ commit: この票を含む commit（SHA は起動指示で渡す）。implementation head は `未固定` なので、B は凍結の記録・対象 revision・次担当 B を照合してから始める
-  - 必要な権限: Unity の EditMode テスト（T1）と、窓のある Editor の動作確認（R1・R2。実機の検証の scenario の基盤が用意する検証用の checkout で行い、main checkout の Editor を使わない）
-  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たったら実装を止めて Phase A へ戻す。凍結した条件・patch の表・test の完全名を変えない（変える必要が出たら A へ戻す）。全 EditMode 回帰は流さない（最終の head の全回帰ゲートで 1 回）
+- 引継ぎ票（2026-12-15、Phase B の担当）:
+  - 次の Phase・役割と作業: 発見 C（構造・契約のレビュー。`risk: normal` なので独立レビューは省く）。implementation base から head までの差分を §3 の責務マップ・§2.3〜§2.5・§5.2 の残り（interceptor の 3 つの配線）と照合する。動作確認の差（§6 の R2）の扱いも読む
+  - 次の担当が読む HANDOFF の範囲: 既定（§0〜§8）
+  - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR #298 の状態ブロックで渡す）。implementation head は上の欄の SHA
+  - 必要な権限: なし（読むだけ）。判定 C は Unity の EditMode の限定 run、patch の run、窓のある Editor（R1・R2、`tools/s5a-play-record.ps1`）
+  - 停止規則: 凍結した条件・patch の表・test の完全名を変えない。阻害の指摘は B へ戻す
   - 引き渡さないもの: なし
 
 ## 1. 目的と対象外
@@ -301,7 +301,29 @@ program が名指しした 2 つの誤り（照合を identity だけに戻す�
 
 ## 6. Phase B 実装結果
 
-未着手
+- 担当: 新しい session（Phase A の会話を持たない）。開始の照合: 渡された commit `847db310` と HEAD が一致、作業ツリーは clean、§0 の凍結記録（owner、revision 3）・implementation head `未固定`・票の次担当 B を確かめた。PR #298 の状態ブロックの `引き継ぐ commit` も同じ。
+- 変えた file（§3 の責務マップのとおり。Runtime・`OneStarMaker/`・表示の code は触っていない）:
+  - `PlayEntryRecord.cs`: `PlayEntryState.NotEntered` を末尾に足した。Record に `sawStartupLine`（EnteredPlayMode の前の起動の行）、`overlayRegisteredBaseRevision`・`overlayRegisteredPath` を足した。`ObserveLog` は未入場の Error を数えて保留し、最初の起動の行で保留した Error を起動の失敗にする。登録の行は 3 つを record に書き、照合の対象で違えば `mismatch`、一致しても欄は変えない。要求時解決の行で、record の欄から一致する登録を計算し直して `matched`。`mismatch` の後は観測の欄も照合の欄も変えない。`MarkEnteredPlay` は保留の Error と食い違いで `StartupFailed`、1 行は Log か Warning の 1 回。`StopObserving` は未入場を `NotEntered`（Log の 1 行、照合の欄は空）で閉じ、入場済みで欄が空なら `unconfirmed`（一致する登録を見た）か `mismatch`、起動の行だけの入場は入場した Play の規則で閉じる。`IsAwaitingPlay` を足し、`LaunchOf` に `enteredPlayTime > 0` を足した。
+  - 新 `PlayEntryOverlayCheck.cs`（と `.meta`）: 登録の行の読み（path は行末まで）と、3 つの照合。path の規則は `ContentRevisionGate.TryNormalize` の写し（§2.1 の妥協）。
+  - `PlayEntryTransaction.cs`: 素通りの `PublishPlanned` の前に Play の待ちを持つ。`ResumeAwaitingPlay()`。待ちが残った次の押下の `ExitingEditMode`（再入でない）で前の待ちを先に確定する。相 `WaitingForTick` の押下の facts を持ち、`OnBeforeAssemblyReload` が `(Plan, Facts)` を返し、判定の tick の収集の失敗も押下の facts で `PublishBlocked`。
+  - `PlayEntryInterceptor.cs`: static constructor の最後で `IsAwaitingPlay` なら引き取る。`OnBeforeAssemblyReload` の facts を `MarkBlocked` へ渡す。`CloseObservation` を `ContentRetentionHost.MarkLaunched(PlayEntryRecord.StopObserving())` にした。
+  - `PlayEntryDecision.cs`: `PlayEntryConfigLayer` の summary（3 つの組を `ExplicitSettingKeys` で指す）。
+  - test: §2.5 の新・変の test を全て足した（完全名は §2.5 のとおり）。
+  - 新 `tools/s5a-play-record.ps1`: R1・R2 の driver（1 つの case `R1-R2`、1 つの Editor の process）。
+- B 適応（凍結の範囲の実装詳細。Phase A は再開しない）:
+  - `OnBeforeAssemblyReload` の戻り値が組になったので、§3 が名指した test のほかに、戻り値を読む既存の 2 つ（`BeforeReload_InIdleOrWhileAcquiring_ReturnsNoPlan`、`ClosedTransaction_WhileAcquiringWithAnotherBase_NeitherEntersNorStartsNorWritesTheRecord_WhenTheCodeUnloadOutcomeArrives`）も読み方だけを変えた（`Is.Null` を組の null・`.Plan` の null に。assert の意味は変えない）。
+  - R2 の設定の file（`ProjectSettings/EditorSettings.asset`）は tracked で、基盤の `Set-ScenarioFile` は ignore される file だけを受ける（`Scenario.psm1` の `Set-ScenarioFile` が拒む）。A-09 の目的（中断で設定を残さない）は、case の `finally` の eval で元の値に戻す事と、Editor の終了を確かめた後の基盤の復元（`Restore-ScenarioCheckout` が tracked の file を HEAD へ戻す）で満たす。終了を確かめられなければ基盤が checkout を隔離する。
+  - 凍結の名前の外に足した test（名指しの test は変えない）: `PlayEntryTransactionTests.PassThroughPlanned_ReachingPlay_DoesNotClose`、`PlayEntryTransactionTests.ResumeAwaitingPlay_AfterTheTransactionClosedForReload_DoesNothing`。
+  - AC1 の大小文字の case は TestCase の引数 `windowsOnly` で、Windows 以外では `Assert.Ignore` にした。
+- T1（head `6f1f1d24` の製品と test。後の `b296e992` は driver だけの変更で T1 の入力に届かない）: 起点 filter に `SampleGame.Tests.Editor.Build.PlayEntryUnitCandidatesTests`（`BeginPlanned` を呼ぶ）を検索で足し、`tools/Harness/watch-unity-run.ps1` 越しに `run-tests.ps1 -Filter <起点 filter>` を 1 回流した。step `passed`・exit 0、Unity は自然終了（停止なし）、XML は total 298・passed 298・failed 0・skipped 0・inconclusive 0。§2.5 の新・変・既の test は全て XML に在って `Passed`（TestCase の数: SamePath 4、規則の表 14、`NotEnteredPlay_…` 4、`LaunchedRoot_…` 9 ほか）。
+- 動作確認（Phase B の後。実行担当は B の session なので判定の入力にしない）: `pwsh tools/s5a-play-record.ps1 -RunId <id> -Commit <head> -ERoot <検証用の checkout>`。検証用の checkout は Library のある既存の物（`osm-v` の下）を head へ detached で合わせて渡した（基盤は渡された checkout の HEAD を動かさないので）。
+  - 1 回目（head `6f1f1d24`）: R1 は期待どおり。R2 は driver の欠陥: `enterPlayModeOptionsEnabled = false` を送っても読み戻しは `True|1` のままで、Play は「Reload Domain disabled」で入った（Domain Reload の Play になっていない）。B 適応として driver を直した（`b296e992`: options を `None` にして domain と Scene の reload を求める。§5.3 の R2 の手順 (1) の「Unity の既定」の意図は同じ）。
+  - 2 回目（head `b296e992`、基盤の record: restore 一致・Editor の終了コード 0・強制なし）:
+    - R1: reload の行と `[ContentAcquire] domain initialized` の後、record は `state NotEntered`・`observing false`・RunPurpose `spring-full`・経路 `Source`。offset の後の `[PlayEntry] policy:` の行は `state=NotEntered` の 1 行。`[s5a] unrelated error` の後の record は同じ（errorCount 0）。期待との差なし。
+    - R2: 設定は `False|0`（domain の reload あり）に変わり、log に `Reloading assemblies for play mode.` と reload の後の `[ContentAcquire] domain initialized`。record の 1 行は `state=EnteredPlay`、`NotEntered` の行は無い。reload の後の eval は通った（§5.3 の未知の操作経路は疎通）。**期待との差:** 起動の観測の窓の後の record は `StartupFailed`（`exceptionCount 1`・`observing true`・`enteredPlayTime` > 0）、`ExitPlaymode` の後も `StartupFailed`・`observing false`。窓の中の Exception は Unity の `UnityEditor.Search.SearchInit.IndexationOnStartup` → `SearchDatabase.GetDefaultSearchDatabase` の `ArgumentOutOfRangeException` で、Unity Search が domain の reload ごとに予約する索引の処理が Play の reload の後に走った物（log の `ScheduleIndexationOnStartup … IndexOnStartup:True`）。検証用の checkout には `unity/UserSettings/Search.index` が無く（main の checkout には在る）、既定の Search の database が無い事が原因と見られる（未確認）。1 回目（Domain Reload なし）でも同じ Exception が窓の中に出た。設定は `True|1` に戻した。
+    - B の分類: 実装の欠陥ではない。Editor の Error を入場した Play の窓の中で起動の失敗に数えるのは凍結した N5 と §2.6 の Q1 のとおり。R2 が守る事（Domain Reload の Play を `NotEntered` にしない、`EnteredPlayMode` の前に idle の閉じで閉じない）は観測した。§5.3 の R2 の期待「(4) の state `EnteredPlay`」は、Search の Exception が窓に入る環境では満たされない。検証経路の環境の不備（基盤・観測の側）として記録し、凍結した期待は変えない。判定 C の実行担当が R2 を取る前に、検証用の checkout の Search の索引を用意するか（`Search.index` を置くと全 asset の索引が走る）、この Exception を Q1 の観測として扱うかを決める。製品の code と test は変えない。
+- 機械検査: `pwsh tools/contract-audit.ps1` は errors 0・warnings 0。
+- 未実行: 全 EditMode 回帰（最終の head の全回帰ゲートで 1 回。§5.1）。
 
 ## 7. Phase C
 
