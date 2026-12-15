@@ -239,7 +239,7 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 if (IsScene(created, "C"))
                 {
-                    created.PreLoadAction = _ =>
+                    created.PreLoadAction = ct =>
                     {
                         publishedInChildHook = Director.GetCurrentInstance("C")!.Parent!.TryGetService<SceneBase>(out _);
                         return UniTask.CompletedTask;

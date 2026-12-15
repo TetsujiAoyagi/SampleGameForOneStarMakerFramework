@@ -56,7 +56,10 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(firstEvents, Is.Not.Empty);
                 Assert.That(firstEvents.All(e => ReferenceEquals(e.Instance, first)), Is.True, "AC13: every notification of the first generation carries it");
                 Assert.That(secondEvents.All(e => ReferenceEquals(e.Instance, second)), Is.True, "AC13: every notification of the second generation carries it");
-                Assert.That(firstEvents.Select(e => e.Type), Does.Contain(SceneEventType.Added).And.Contain(SceneEventType.Ready).And.Contain(SceneEventType.Removed));
+                var firstTypes = firstEvents.Select(e => e.Type).ToArray();
+                Assert.That(firstTypes, Has.Member(SceneEventType.Added));
+                Assert.That(firstTypes, Has.Member(SceneEventType.Ready));
+                Assert.That(firstTypes, Has.Member(SceneEventType.Removed));
                 Assert.That(second.Sequence, Is.GreaterThan(first.Sequence), "AC13: the sequence increases for the next generation");
 
                 var loads = sink.Records.Where(r => r.Name == TelemetryStartType.SceneLoad && r.Payload.TargetIdentity == "Solo").ToArray();
