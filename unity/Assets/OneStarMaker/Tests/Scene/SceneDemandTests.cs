@@ -32,7 +32,7 @@ namespace OneStarMaker.Tests.SceneSystem
             };
         }
 
-        private static bool Is(TestDoubles.TestSceneBase created, string id) => created.SceneResource.Identity == id;
+        private static bool IsScene(TestDoubles.TestSceneBase created, string id) => created.SceneResource.Identity == id;
 
         // ─── AC3 ───
 
@@ -52,7 +52,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var ancestorGate = new UniTaskCompletionSource();
             CountCreations(created =>
             {
-                if (Is(created, "Season"))
+                if (IsScene(created, "Season"))
                 {
                     // 共有の祖先の hook は取消を見ない（取り下げた要求の OCE が、この hook の戻りを待たない事を見る）。
                     created.PreLoadAction = _ => ancestorGate.Task;
@@ -124,7 +124,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 var gate = new UniTaskCompletionSource();
                 Factory.OnCreated = created =>
                 {
-                    if (Is(created, "P"))
+                    if (IsScene(created, "P"))
                     {
                         created.PreLoadAction = _ => gate.Task;
                     }
@@ -234,7 +234,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var cellAGate = new UniTaskCompletionSource();
             Factory.OnCreated = created =>
             {
-                if (Is(created, "CellA"))
+                if (IsScene(created, "CellA"))
                 {
                     created.PreLoadAction = _ => cellAGate.Task;
                 }
@@ -358,7 +358,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var childAtParentLoaded = false;
             Factory.OnCreated = created =>
             {
-                if (Is(created, "P"))
+                if (IsScene(created, "P"))
                 {
                     created.LoadedAction = _ =>
                     {
@@ -480,7 +480,7 @@ namespace OneStarMaker.Tests.SceneSystem
             BuildTree(("P", null, LoadType.OnDemand), ("N", "P", LoadType.NecessaryAlways));
             Factory.OnCreated = created =>
             {
-                if (Is(created, "P"))
+                if (IsScene(created, "P"))
                 {
                     created.PreLoadAction = ct => UniTask.Never(ct);
                 }
@@ -529,7 +529,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 var fault = new InvalidOperationException("ss1 parent loaded failed");
                 Factory.OnCreated = created =>
                 {
-                    if (Is(created, "P"))
+                    if (IsScene(created, "P"))
                     {
                         created.LoadedAction = async _ =>
                         {
