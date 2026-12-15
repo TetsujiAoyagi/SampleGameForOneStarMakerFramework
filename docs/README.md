@@ -87,7 +87,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **S4-3b-2（完了）:** `PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-3b-2（別の PC で publish した content を LAN から取って Play する）は PR #286 で実装し、HANDOFF `LAN_CROSS_MACHINE_ORIGIN.md` は harvest の後に削除した。実の 2 台の LAN での確認、捨てた send・read の linked source の破棄、まだ保証しないこと（network の切断の後に取り直さない観測を含む）は Architecture 13 章「取得元と取得」と「まだ保証しないこと」、別の PC の base に重ねた Play と `content:unitOriginHttp` の Play は 35 章「宣言からの Play 経路」、所要の実測は `docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md`「別の PC から LAN で取る（Editor、6000.6.9f1）」、2 台の検証の driver の使い方は [Harness README](../tools/Harness/README.md)「実機の検証の scenario」、手順は repo の README の「試す」7、後続の入力は program の「S4-3b-2 から移送した入力」にある。OSM は LAN の HTTP の server を配らない（一般の static な server で足りた）。全回帰ゲートは通過した。
 
-**S5-a（A3 統合案、未凍結）:** `PLAY_RECORD_TRUTH.md` は `EDITOR_WORKFLOW_PROGRAM.md` §5 の S5-a（Play の入口の record が確かめた事だけを言い、Play に入らなかった押下を reload を挟んでも閉じる）の A3 統合案（revision 2、2026-12-15。A2 の 2 件を採否に分けた）。owner の凍結の前で、実装キューではない。owner は TetsujiAoyagi、期限は 2027-02-28 または Phase D、harvest 先は §35。
+**S5-a（A3 統合案、未凍結）:** `PLAY_RECORD_TRUTH.md` は `EDITOR_WORKFLOW_PROGRAM.md` §5 の S5-a（Play の入口の record が確かめた事だけを言い、Play に入らなかった押下を reload を挟んでも閉じる）の A3 統合案（revision 3、2026-12-15。A2 の 2 件と外部計画レビュー 1 巡目を採否に分けた）。owner の凍結の前で、実装キューではない。owner は TetsujiAoyagi、期限は 2027-02-28 または Phase D、harvest 先は §35。
 
 **開発ワークフロー V2:** owner が 2026-12-05 に恒久の規則として採用した（PR #241・#242）。規則は `.agents/skills/osm-workflow/references/flow.md`、導入の理由と基準の値は同じ場所の `workflow-rationale.md` に移し、提案の文書は削除した。
 
