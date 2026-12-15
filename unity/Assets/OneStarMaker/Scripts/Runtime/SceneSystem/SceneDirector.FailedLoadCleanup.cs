@@ -59,6 +59,32 @@ namespace OneStarMaker.Runtime.SceneSystem
                 var memberPairs = CurrentPairsOf(group);
                 await AwaitRemainingInFlightLoads(memberPairs);
 
+                // 回収より前に撤去を始めていた member は、子から順に再開する（旧い回収と同じ）。
+                // 1 個体の再開の失敗で兄弟の回収を止めない。回収より前の撤去で解放が投げた個体は 1 回だけやり直す。
+                for (var i = memberPairs.Count - 1; i >= 0; i--)
+                {
+                    var memberPair = memberPairs[i];
+                    try
+                    {
+                        if (memberPair.Claim != null)
+                        {
+                            await ObserveCompletedTask(memberPair.Claim.Completion.Task);
+                        }
+
+                        if (!IsCurrentOrThrowIfClosed(memberPair) || !memberPair.SceneBase.Lifecycle.IsUnloadStarted)
+                        {
+                            continue;
+                        }
+
+                        memberPair.Lifetime.ClearReleaseFailureForRetry();
+                        await ResumeUnloadFromCurrentState(memberPair);
+                    }
+                    catch (Exception ex)
+                    {
+                        LogUnlessClosed(ex);
+                    }
+                }
+
                 if (_currentScenes.TryGetValue(group.Root.Identity, out var rootPair) && ReferenceEquals(rootPair.Lifetime, group.Root))
                 {
                     var lifecycle = rootPair.SceneBase.Lifecycle;
@@ -74,10 +100,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                     if (lifecycle.IsUnloadStarted)
                     {
-                        if (rootPair.Lifetime.ReleaseFailure == null)
-                        {
-                            await ResumeUnloadFromCurrentState(rootPair);
-                        }
+                        // 上で 1 回再開した。残ったら下でログする（同じ再開を繰り返さない）。
                     }
                     else if (lifecycle.IsActive)
                     {
@@ -104,6 +127,13 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
             finally
             {
+                // 回収が撤去の印を消費した（印を残すと、後続の Unload が保留と読んで何もしない）。
+                foreach (var pair in CurrentPairsOf(group))
+                {
+                    pair.PendingUnload = false;
+                    pair.ParentReclaim = false;
+                }
+
                 group.Reclaim.TrySetResult();
             }
         }

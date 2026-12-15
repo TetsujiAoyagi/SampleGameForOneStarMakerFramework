@@ -129,25 +129,52 @@ namespace OneStarMaker.Runtime.SceneSystem
                     return;
                 }
 
+                // 先発: 今と同じく、span は同期に始め、表示（Show）・後処理・Hide の後に終える。
+                // 表示の失敗は span を終えずに伝え、Hide が投げれば span を終えない。telemetry の例外は呼び手へ伝える。
+                var span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneLoad, null);
+                var memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+                var success = false;
+                var stage = SceneLoadOutcome.Failed;
                 var showedLoading = loadingDisplay != LoadingDisplayType.None;
-                if (showedLoading)
+
+                // 表示の間に来た合流者も同じ世代へ合流させるため、受理を先に行い、生成の手順は表示が済むまで始めない。
+                var showGate = showedLoading ? new UniTaskCompletionSource<Exception?>() : null;
+                ThrowIfClosed();
+                var request = Admit(sceneIdentify, null, legacy: true, ct, new BuildOptions
                 {
-                    await _loadingDisplay.Show(loadingDisplay, ct);
+                    Context = context,
+                    Progress = progress,
+                    Priority = priority,
+                    TelemetryLevel = telemetryLevel,
+                    LegacyOwnsTelemetry = true,
+                    BeforeBody = showGate?.Task,
+                });
+                acted = request.InstanceCore;
+                var creator = request.InstanceCore != null && request.InstanceCore.Build != null && !HasOtherRequestBefore(request);
+
+                if (showGate != null)
+                {
+                    try
+                    {
+                        await _loadingDisplay.Show(loadingDisplay, ct);
+                        showGate.TrySetResult(null);
+                    }
+                    catch (Exception showFailure)
+                    {
+                        // 世代は表示の例外で終わり、合流者は同じ例外を受ける。先発は手順の決着の後に同じ例外を投げる（記録しない）。
+                        showGate.TrySetResult(showFailure);
+                        if (request.InstanceCore != null)
+                        {
+                            await AwaitSettledGeneration(request.InstanceCore);
+                        }
+
+                        throw;
+                    }
                 }
 
                 try
                 {
-                    ThrowIfClosed();
-                    var request = Admit(sceneIdentify, null, legacy: true, ct, new BuildOptions
-                    {
-                        Context = context,
-                        Progress = progress,
-                        Priority = priority,
-                        TelemetryLevel = telemetryLevel,
-                    });
-                    acted = request.InstanceCore;
-                    var creator = request.InstanceCore != null && request.InstanceCore.Build != null && !HasOtherRequestBefore(request);
-                    await CompleteLegacyAdd(request, afterOnLoadedTask, creator, progress, () =>
+                    var completed = await CompleteLegacyAdd(request, afterOnLoadedTask, creator, progress, () =>
                     {
                         if (!showedLoading)
                         {
@@ -157,6 +184,13 @@ namespace OneStarMaker.Runtime.SceneSystem
                         showedLoading = false;
                         return _loadingDisplay.Hide(CancellationToken.None);
                     });
+                    success = completed;
+                    stage = completed ? SceneLoadOutcome.Completed : SceneLoadOutcome.Canceled;
+                }
+                catch (OperationCanceledException) when (!_closed)
+                {
+                    stage = SceneLoadOutcome.Canceled;
+                    throw;
                 }
                 finally
                 {
@@ -164,11 +198,14 @@ namespace OneStarMaker.Runtime.SceneSystem
                     {
                         await _loadingDisplay.Hide(CancellationToken.None);
                     }
+
+                    FinishLoadSpan(span, memBefore, sceneIdentify, stage, success, telemetryLevel);
                 }
             }
             finally
             {
-                target?.TrySetResult(acted is { IsRegistered: true } ? acted : null);
+                var reported = acted?.ReturnedTo ?? acted;
+                target?.TrySetResult(reported is { IsRegistered: true } ? reported : null);
             }
         }
 
@@ -187,6 +224,13 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             var outcome = await request.Outcome;
             var instance = request.InstanceCore;
+            if (outcome.Status != SceneRequestStatus.Ready && instance?.ReturnedTo != null)
+            {
+                // 撤去の中断で前の個体へ戻った世代: 今と同じく、通過待ちの Add は前の個体で正常に戻る。
+                await AwaitSettledGeneration(instance);
+                return true;
+            }
+
             switch (outcome.Status)
             {
                 case SceneRequestStatus.Ready:
@@ -291,17 +335,18 @@ namespace OneStarMaker.Runtime.SceneSystem
                 await build.Task;
             }
 
-            if (!instance.IsEnded && instance.ReleaseFailure == null && instance.IsRegistered)
+            // 掃除・回収は群ごとに 1 つの flow が行う。個体が終われない時（解放の失敗、hook が投げ続ける）も、その flow の終わりで抜ける。
+            if (instance.Group is { } group)
             {
-                await UniTask.WhenAny(instance.WhenEnded, WaitReleaseFailure(instance));
-            }
-        }
+                if (group.Cleanup is { } cleanup)
+                {
+                    await cleanup.Task;
+                }
 
-        private static async UniTask WaitReleaseFailure(SceneInstance instance)
-        {
-            while (instance.ReleaseFailure == null && !instance.IsEnded)
-            {
-                await UniTask.Yield();
+                if (group.Reclaim is { } reclaim)
+                {
+                    await reclaim.Task;
+                }
             }
         }
 
@@ -312,6 +357,14 @@ namespace OneStarMaker.Runtime.SceneSystem
             if (end.Reason == SceneEndReason.DirectorClosed || _closed)
             {
                 throw new ObjectDisposedException(nameof(SceneDirector));
+            }
+
+            // 締切の後の hook が投げた取消の例外は個体には失敗だが、旧い入口は今と同じく掃除の後に正常に戻る
+            // （今の旧い Add は呼び手の取消・親の離脱でない OCE を、窓の中の取消と同じ経路で扱う）。
+            if (end.Reason == SceneEndReason.Failed
+                && (instance?.LegacyFailure ?? end.Failure ?? instance?.Failure) is OperationCanceledException)
+            {
+                return;
             }
 
             if (instance?.LegacyFailure is { } legacyFailure)
@@ -415,10 +468,12 @@ namespace OneStarMaker.Runtime.SceneSystem
             var sceneIdentify = generation.Identity;
             // 追加の文字列 tag はここでは組み立てない。
             // Contract v3 では StartType / Payload / TagBits が本命。ヒープ文字列を増やさない。
-            var span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneLoad, null);
+            // 旧い入口の先発が作った世代は、span をその先発が持つ（表示・後処理・Hide を含めて今と同じ範囲を測る）。
+            var ownsTelemetry = !options.LegacyOwnsTelemetry;
+            var span = ownsTelemetry ? AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneLoad, null) : null;
             var success = false;
             var stage = SceneLoadOutcome.Failed;
-            var memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+            var memBefore = ownsTelemetry ? RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot() : default;
             var progress = options.Progress;
 
             // この手順が解決した祖先と対象の組（root から順）と、登録した組（NecessaryAlways / IncrementalAlways の子を含む）。
@@ -429,6 +484,21 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             try
             {
+                // 旧い入口の先発の表示が済むまで始めない。表示の失敗はこの世代の失敗（取消なら取り下げ）として合流者へ同じ例外を返す。
+                if (options.BeforeBody is { } beforeBody)
+                {
+                    var showFailure = await beforeBody;
+                    if (showFailure is OperationCanceledException)
+                    {
+                        throw new GenerationStop(SceneEndReason.Withdrawn, showFailure);
+                    }
+
+                    if (showFailure != null)
+                    {
+                        ExceptionDispatchInfo.Capture(showFailure).Throw();
+                    }
+                }
+
                 // 撤去・取消へ進んだ旧い世代は辞書から外れるまで待つ（中途半端な lifecycle を跨ぐより待機した方が整合性を保ちやすい）。
                 // 撤去の所有を取った組も旧い世代として待つ。通知・ViewOut の間は実状態がまだ Stable のため。
                 while (true)
@@ -455,6 +525,13 @@ namespace OneStarMaker.Runtime.SceneSystem
                     {
                         await UniTask.Yield();
                         continue;
+                    }
+
+                    if (existing.SceneBase.Lifecycle.IsActive)
+                    {
+                        // 前の世代の撤去が始まる前に中断され、合流を開き直した。この世代は作らずに前の個体へ戻す。
+                        generation.ReturnedTo = previous;
+                        throw new GenerationStop(SceneEndReason.Withdrawn, null);
                     }
 
                     throw new InvalidOperationException($"Scene '{sceneIdentify}' is registered by another generation.");
@@ -577,24 +654,39 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
             finally
             {
-                var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
-                var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
-                if (tags.HasValue) AppTelemetry.NotifyBottleneck(
-                        ZString.Format(
-                            "[⚠ Scene] AddScene memory managed={0:F1}MB native={1:F1}MB {2}",
-                            RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(memBefore, memAfter),
-                            RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(memBefore, memAfter),
-                            sceneIdentify));
-
-                // Contract v3: payload に before/after/delta と targetIdentity を載せる。
-                // 旧 flat ManagedMem/NativeMem は after 絶対値を併記（段階移行）。
-                var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
-                    memBefore,
-                    memAfter,
-                    targetIdentity: sceneIdentify, stage: stage.ToString());
-
-                AppTelemetry.FinishSpan(span, metadata, success, options.TelemetryLevel, tags, payload);
+                if (ownsTelemetry)
+                {
+                    FinishLoadSpan(span, memBefore, sceneIdentify, stage, success, options.TelemetryLevel);
+                }
             }
+        }
+
+        /// <summary>SceneLoad の span を終える（メモリの差分の警告を含む）。警告・記録の例外は呼び手へ伝わる。</summary>
+        private static void FinishLoadSpan(
+            TelemetrySpan? span,
+            RuntimeTelemetryMemorySnapshot memBefore,
+            string sceneIdentify,
+            SceneLoadOutcome stage,
+            bool success,
+            TelemetryLevel telemetryLevel)
+        {
+            var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+            var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
+            if (tags.HasValue) AppTelemetry.NotifyBottleneck(
+                    ZString.Format(
+                        "[⚠ Scene] AddScene memory managed={0:F1}MB native={1:F1}MB {2}",
+                        RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(memBefore, memAfter),
+                        RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(memBefore, memAfter),
+                        sceneIdentify));
+
+            // Contract v3: payload に before/after/delta と targetIdentity を載せる。
+            // 旧 flat ManagedMem/NativeMem は after 絶対値を併記（段階移行）。
+            var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
+                memBefore,
+                memAfter,
+                targetIdentity: sceneIdentify, stage: stage.ToString());
+
+            AppTelemetry.FinishSpan(span, metadata, success, telemetryLevel, tags, payload);
         }
 
         /// <summary>
@@ -782,7 +874,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
             }
 
-            // 回収の中で実体の解放が投げて終われなかった世代の要求は、CleanupFailure 付きで決着させる。
+            // 回収の中で終われなかった世代の要求は、回収の試みの終わりで決着させる（実体の解放の失敗なら CleanupFailure 付き）。
             SettleUnendedAfterReclaim(generation, failure);
             if (failedPair != null && !ReferenceEquals(failedPair.Lifetime, generation))
             {
@@ -792,9 +884,13 @@ namespace OneStarMaker.Runtime.SceneSystem
             await AwaitCanceledGroupsAsync(touched, created);
         }
 
+        /// <summary>
+        /// 回収の試みが終わった時に、終われなかった世代（実体の解放の失敗、撤去の hook が投げ続ける）の要求を失敗で決着させる。
+        /// WhenEnded は完了させない（正常な終わりを偽らない）。
+        /// </summary>
         private void SettleUnendedAfterReclaim(SceneInstance instance, Exception failure)
         {
-            if (instance.IsEnded || instance.ReleaseFailure == null)
+            if (instance.IsEnded || _closed)
             {
                 return;
             }

@@ -107,6 +107,12 @@ namespace OneStarMaker.Runtime.SceneSystem
             public int Priority = 100;
             public TelemetryLevel TelemetryLevel = TelemetryLevel.Summary;
             public SceneInstance? BoundParent;
+
+            /// <summary>旧い入口の先発が SceneLoad の span と表示を持つ（世代の手順は span を作らない）。</summary>
+            public bool LegacyOwnsTelemetry;
+
+            /// <summary>生成の前に待つ先発の表示。結果が例外なら、その例外で世代を止める。</summary>
+            public UniTask<Exception?>? BeforeBody;
         }
 
         // ─── IScenes ───
@@ -694,7 +700,26 @@ namespace OneStarMaker.Runtime.SceneSystem
         private void StartReadyRemoval(ScenePair pair)
         {
             pair.PendingUnload = false;
-            pair.Lifetime.ReadyRemoval = ReadyRemovalAsync(pair).Preserve();
+            // 合流者と旧い入口の要求が同時に待てるよう、完了だけを source で配る（撤去の失敗は中でログ済み）。
+            var done = new UniTaskCompletionSource();
+            pair.Lifetime.ReadyRemoval = done.Task;
+            RunReadyRemoval(pair, done).Forget();
+        }
+
+        private async UniTaskVoid RunReadyRemoval(ScenePair pair, UniTaskCompletionSource done)
+        {
+            try
+            {
+                await ReadyRemovalAsync(pair);
+            }
+            catch (Exception ex)
+            {
+                LogUnlessClosed(ex);
+            }
+            finally
+            {
+                done.TrySetResult();
+            }
         }
 
         private async UniTask ReadyRemovalAsync(ScenePair pair)
@@ -709,9 +734,13 @@ namespace OneStarMaker.Runtime.SceneSystem
             await RemoveSceneOrResume(pair);
         }
 
-        /// <summary>成功で決着した要求が保つ需要のうち、閉包の全部が Ready に達するか終わった物を外す。</summary>
+        /// <summary>
+        /// 成功で決着した要求が保つ需要のうち、閉包の全部が Ready に達するか終わった物を外す。
+        /// 需要が減った閉包は評価し直す（締切の後・Ready の前の世代の予約）。
+        /// </summary>
         private void ReleaseHeldDemands()
         {
+            List<SceneInstance>? released = null;
             for (var i = _requests.Count - 1; i >= 0; i--)
             {
                 var request = _requests[i];
@@ -724,11 +753,22 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     request.HoldsDemand = false;
                     _requests.RemoveAt(i);
+                    (released ??= new List<SceneInstance>()).Add(request.InstanceCore!);
                 }
                 else
                 {
                     request.HoldsDemand = true;
                 }
+            }
+
+            if (released == null || _closed)
+            {
+                return;
+            }
+
+            for (var i = 0; i < released.Count; i++)
+            {
+                EvaluateClosure(released[i]);
             }
         }
 
@@ -847,10 +887,10 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>
-        /// 生成の失敗の回収で実体の解放が投げ、個体が終われなかった。要求は CleanupFailure 付きの NotReady で決着し、
-        /// WhenReady は false で完了する。WhenEnded は完了しない（正常な終わりを偽らない）。
+        /// 生成の失敗の回収で個体が終われなかった（実体の解放の失敗、撤去の hook が投げ続ける）。要求は NotReady（解放の失敗なら
+        /// CleanupFailure 付き）で決着し、WhenReady は false で完了する。WhenEnded は完了しない（正常な終わりを偽らない）。
         /// </summary>
-        private void SettleUnendedFailure(SceneInstance instance, Exception? failure, Exception cleanupFailure)
+        private void SettleUnendedFailure(SceneInstance instance, Exception? failure, Exception? cleanupFailure)
         {
             var settled = SettleNotReady(instance, new SceneEnd(SceneEndReason.Failed, false, failure), cleanupFailure);
             if (!_closed)
@@ -869,7 +909,10 @@ namespace OneStarMaker.Runtime.SceneSystem
                 settled[i].Publish();
             }
 
-            FailRemovals(instance, cleanupFailure);
+            if (cleanupFailure != null)
+            {
+                FailRemovals(instance, cleanupFailure);
+            }
         }
 
         private static void FailRemovals(SceneInstance instance, Exception failure)
@@ -984,8 +1027,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
 
                 // 締切の後・Ready の前、または群の根でない NecessaryAlways の子: 印だけを立て、Ready の後に外す（T9・T29）。
+                // 原因はまだ決めない（Ready の前に失敗すれば Failed が勝つ）。
                 instance.RemovalMarked = true;
-                instance.DecideReason(SceneEndReason.Removed);
                 instance.MarkClosing();
                 return removal;
             }

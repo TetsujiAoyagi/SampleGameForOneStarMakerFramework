@@ -129,6 +129,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>締切の後の撤去の印（Remove・旧い Unload の保留・親の撤去）。Ready の後に撤去する。</summary>
         internal bool RemovalMarked { get; set; }
 
+        /// <summary>
+        /// 撤去の所有を取ったのに、実際の撤去を始める前に撤去が失敗で中断され、合流を開き直した前の世代。
+        /// 中断の間に受理されて通過を待っていた次の世代は、この個体へ戻して終える（旧い入口はこの個体で戻る）。
+        /// </summary>
+        internal SceneInstance? ReturnedTo { get; set; }
+
         /// <summary>締切の後に需要が 0 になった世代の回収の予約。新しい需要で解ける（公開の順の 2 まで）。</summary>
         internal bool Reserved { get; set; }
 
@@ -244,6 +250,32 @@ namespace OneStarMaker.Runtime.SceneSystem
             ReleaseFailure ??= releaseFailure;
             MarkClosing();
         }
+
+        /// <summary>
+        /// 撤去の所有を取った後、実際の撤去（hook・状態の遷移）を始める前に撤去が失敗で中断された時、合流を開き直す。
+        /// 撤去の決定（原因・撤去の印）を取り消し、Stable なら service を公開し直す。終わった個体には何もしない。
+        /// </summary>
+        internal void Reopen(SceneBase sceneBase)
+        {
+            if (_end.HasValue || !IsClosing)
+            {
+                return;
+            }
+
+            IsClosing = false;
+            DecidedReason = null;
+            if (_servicePhase == ServicePhase.Over && sceneBase.Lifecycle.State == SceneState.Stable)
+            {
+                _servicePhase = ServicePhase.NotYet;
+                PublishService(sceneBase);
+            }
+        }
+
+        /// <summary>
+        /// 失敗の回収が、回収より前の撤去で解放が投げた個体を 1 回だけやり直す前に呼ぶ（旧い回収の再開と同じ）。
+        /// やり直しでも投げれば、<see cref="FixReleaseFailure"/> が改めて保存する。
+        /// </summary>
+        internal void ClearReleaseFailureForRetry() => ReleaseFailure = null;
 
         /// <summary>Ready に達しない事が確定した時に WhenReady を false で完了させる（終われない時を含む）。</summary>
         internal void PublishNotReady()

@@ -34,7 +34,6 @@ namespace OneStarMaker.Runtime.SceneSystem
                 throw new ArgumentNullException(nameof(identity));
             }
 
-            // Request・Target は要求ごとの完了の source から作るので、何度でも待てる（Preserve）。
             var target = new UniTaskCompletionSource<ISceneLifetime?>();
             var request = AddSceneRequest(
                 identity,
@@ -46,8 +45,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 telemetryTags: null,
                 priority,
                 telemetryLevel,
-                target).Preserve();
-            ObserveInFlightException(request);
+                target);
             return new SceneOperation(identity, request, target.Task);
         }
 
@@ -63,8 +61,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             var target = new UniTaskCompletionSource<ISceneLifetime?>();
-            var request = UnloadSceneRequest(identity, loadingDisplay, telemetryLevel, expected: null, target).Preserve();
-            ObserveInFlightException(request);
+            var request = UnloadSceneRequest(identity, loadingDisplay, telemetryLevel, expected: null, target);
             return new SceneOperation(identity, request, target.Task);
         }
 

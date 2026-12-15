@@ -117,8 +117,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                     return;
                 }
 
+                // 原因はまだ決めない（Ready の前に失敗すれば Failed が勝つ。Ready の後の撤去で Removed に決まる）。
                 pair.PendingUnload = true;
-                instance.DecideReason(SceneEndReason.Removed);
                 instance.MarkClosing();
                 WriteOutcome(SceneUnloadOutcome.Deferred, true, telemetryLevel);
                 return;
@@ -277,6 +277,13 @@ namespace OneStarMaker.Runtime.SceneSystem
                 DetachClaim(claim);
                 if (error != null)
                 {
+                    // 撤去を始める前に中断された組は合流を開き直す（通過待ちの次の世代はこの個体へ戻る）。
+                    var pair = claim.Pair;
+                    if (IsCurrent(pair) && !pair.SceneBase.Lifecycle.IsUnloadStarted)
+                    {
+                        pair.Lifetime.Reopen(pair.SceneBase);
+                    }
+
                     claim.Completion.TrySetException(error);
                     ObserveInFlightException(claim.Completion.Task);
                 }
