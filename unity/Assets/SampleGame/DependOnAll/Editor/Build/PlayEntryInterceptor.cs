@@ -46,7 +46,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             // 利用者の新しい入力は無い）。port の Action の形は変えない。
             PrepareSnapshot = () => PlaySnapshotSession.Prepare(ReadSceneResourceMapNames().Contains),
             ReleaseSnapshot = PlaySnapshotSession.Release,
-            CloseObservation = () => PlayEntryRecord.StopObserving(),
+            // 観測を閉じる 2 つの口（ここと EnteredEditMode）は同じ判断を通す: 閉じた観測が EnteredPlay のまま終わった Play なら起動の根を書く。
+            CloseObservation = () => ContentRetentionHost.MarkLaunched(PlayEntryRecord.StopObserving()),
             EnumerateUnsavedAssets = EnumerateUnsavedAssets,
             ConfirmSaveAssets = ConfirmSaveAssets,
             DiscardSaveAssetsResponse = () => SessionState.EraseString(SaveAssetsResponseKey),
@@ -82,6 +83,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             // script の reload の直前: transaction を閉じ、判定を待っていた押下を理由つきの Blocked で record に残す。
             AssemblyReloadEvents.beforeAssemblyReload += OnBeforeAssemblyReload;
             CloseInterruptedWait();
+            ResumeAwaitingPlay();
         }
 
         /// <summary>
@@ -93,8 +95,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         {
             try
             {
-                var plan = Transaction.OnBeforeAssemblyReload();
-                if (plan != null) PlayEntryRecord.MarkBlocked(null, plan);
+                var (plan, facts) = Transaction.OnBeforeAssemblyReload();
+                if (plan != null) PlayEntryRecord.MarkBlocked(facts, plan);
             }
             catch (Exception ex)
             {
@@ -117,6 +119,20 @@ namespace SampleGame.DependOnAll.Editor.Build
                 var outcome = acquisition != null && ContentAcquireLauncher.TryGetOutcome(acquisition.operationId, out var found) ? found : null;
                 var plan = PlayEntryDecision.CloseInterruptedWait(document.record.state, acquisition, outcome);
                 if (plan != null) PlayEntryRecord.CloseInterrupted(plan);
+            }
+            catch (Exception ex) { Debug.LogException(ex); }
+        }
+
+        /// <summary>
+        /// Editor の起動と domain reload の後: 前の domain が Play に入る計画を書いたまま EnteredPlayMode を見ずに reload した（入口の EnterPlaymode の
+        /// 後に Play の前の reload が先に起きた、Domain Reload が有効な Play の移行の途中）なら、その Play の待ちを引き取る。Play に入らなければ
+        /// 最初の idle の tick で観測を閉じ、入れば EnteredPlayMode が待ちを消す。
+        /// </summary>
+        private static void ResumeAwaitingPlay()
+        {
+            try
+            {
+                if (PlayEntryRecord.IsAwaitingPlay(PlayEntryRecord.Load())) Transaction.ResumeAwaitingPlay();
             }
             catch (Exception ex) { Debug.LogException(ex); }
         }

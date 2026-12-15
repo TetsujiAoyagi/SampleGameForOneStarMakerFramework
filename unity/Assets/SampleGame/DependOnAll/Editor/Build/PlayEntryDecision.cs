@@ -34,8 +34,8 @@ namespace SampleGame.DependOnAll.Editor.Build
     internal enum PlayEntryRecovery { None = 0, EmptyScene = 1, VerifyPlayBuild = 2, SwitchToSource = 4, SwitchToBuilt = 8 }
 
     /// <summary>
-    /// JSON・環境変数・コマンドラインの 1 層のうち、明示設定と数える key（mode を決める 3 key と上書きの 2 key）だけの値（無い key は入らない）。
-    /// 実効 mode は mode の 3 key だけから決める。
+    /// JSON・環境変数・コマンドラインの 1 層のうち、明示設定と数える key（<see cref="PlayEntryDecision.ExplicitSettingKeys"/>: mode を決める
+    /// 3 key、単位の起動の 6 key、上書きの 2 key）だけの値（無い key は入らない）。実効 mode は mode の 3 key だけから決める。
     /// </summary>
     internal sealed class PlayEntryConfigLayer
     {

@@ -482,6 +482,115 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(closed, Is.EqualTo(1), "Planned のまま Play に至らない Play の観測を閉じる");
         }
 
+        // ═══ Play の待ちの寿命（素通り・引き取り・次の押下。S5-a の AC6・AC7）═══
+
+        /// <summary>Play の待ちの port の列だけを記録する transaction（素通りになる facts を返す）。</summary>
+        private PlayEntryTransaction WaitTransaction(Func<PlayEntryFacts> facts, Action? onPlanned = null) =>
+            new(new PlayEntryPorts
+            {
+                CollectFacts = _ => { _calls.Add("Collect"); return facts(); },
+                CancelPlay = () => _calls.Add("Cancel"),
+                IsIdle = () => _idle,
+                PublishPlanned = (_, _) => { _calls.Add("Planned"); onPlanned?.Invoke(); },
+                PublishBlocked = (_, plan) => { _calls.Add("Blocked"); _lastBlocked = plan; },
+                ReleaseSnapshot = () => _calls.Add("Release"),
+                CloseObservation = () => _calls.Add("Close"),
+                EnterPlaymode = () => _calls.Add("Enter"),
+            });
+
+        [Test]
+        public void PassThroughPlanned_NotReachingPlay_ClosesOnTheNextIdleTick([Values] bool publishThrows)
+        {
+            var transaction = WaitTransaction(OnePlayFacts, () => { if (publishThrows) throw new InvalidOperationException("publish failed"); });
+            if (publishThrows) Assert.Throws<InvalidOperationException>(transaction.OnExitingEditMode);
+            else transaction.OnExitingEditMode();
+            Assert.That(_calls, Is.EqualTo(new[] { "Collect", "Planned" }), "素通りは取り消さない");
+            Assert.That(transaction.IsEntryIdle, Is.False, "素通りの Play の待ちの間は入口が idle でない");
+
+            _idle = false;
+            transaction.OnTick();
+            Assert.That(Count("Close"), Is.Zero, "Play の移行の間（idle でない）は閉じない");
+            _idle = true;
+            transaction.OnTick();
+            transaction.OnTick();
+            Assert.That(_calls, Is.EqualTo(new[] { "Collect", "Planned", "Release", "Close" }), "最初の idle の tick で 1 回だけ閉じる");
+            Assert.That(transaction.IsEntryIdle, Is.True);
+        }
+
+        [Test]
+        public void PassThroughPlanned_ReachingPlay_DoesNotClose()
+        {
+            var transaction = WaitTransaction(OnePlayFacts);
+            transaction.OnExitingEditMode();
+            transaction.OnEnteredPlayMode();
+            transaction.OnTick();
+            Assert.That(_calls, Is.EqualTo(new[] { "Collect", "Planned" }));
+        }
+
+        [Test]
+        public void ResumedAwaitingPlay_ClosesOnceOnTheFirstIdleTick_UnlessPlayWasEntered([Values] bool enteredFirst)
+        {
+            var transaction = WaitTransaction(OnePlayFacts);
+            transaction.ResumeAwaitingPlay();
+            Assert.That(transaction.IsEntryIdle, Is.False);
+            _idle = false;
+            transaction.OnTick();
+            Assert.That(_calls, Is.Empty, "引き取った直後でも idle でない tick では閉じない");
+            if (enteredFirst) transaction.OnEnteredPlayMode();
+            _idle = true;
+            transaction.OnTick();
+            transaction.OnTick();
+            Assert.That(_calls, Is.EqualTo(enteredFirst ? Array.Empty<string>() : new[] { "Release", "Close" }));
+        }
+
+        [Test]
+        public void ResumeAwaitingPlay_AfterTheTransactionClosedForReload_DoesNothing()
+        {
+            var transaction = WaitTransaction(OnePlayFacts);
+            transaction.OnBeforeAssemblyReload();
+            transaction.ResumeAwaitingPlay();
+            transaction.OnTick();
+            Assert.That(_calls, Is.Empty);
+        }
+
+        [Test]
+        public void NextPress_WhileAPreviousWaitRemains_SettlesThePreviousWaitFirst()
+        {
+            var transaction = WaitTransaction(OnePlayFacts);
+            transaction.OnExitingEditMode();
+            // Play に入らず、idle の閉じの tick より先に次の押下が来た。
+            transaction.OnExitingEditMode();
+            Assert.That(_calls, Is.EqualTo(new[] { "Collect", "Planned", "Release", "Close", "Collect", "Planned" }),
+                "前の待ちを確定してから新しい押下を受ける");
+
+            transaction.OnEnteredPlayMode();
+            transaction.OnTick();
+            Assert.That(_calls, Has.Count.EqualTo(6), "前の待ちが新しい押下の後で閉じない");
+        }
+
+        [Test]
+        public void TickReadFailure_BlocksWithThePressFacts()
+        {
+            PlayEntryFacts? published = null;
+            var press = new PlayEntryFacts
+            {
+                RunPurpose = "spring-full", Route = PlayEntryRoute.Built, HasVariantProfile = true, SourceEnvironment = Placed, IsFastMode = true,
+            };
+            var transaction = new PlayEntryTransaction(new PlayEntryPorts
+            {
+                CollectFacts = validate => validate ? throw new InvalidOperationException("tick read failed") : press,
+                CancelPlay = () => _calls.Add("Cancel"),
+                PublishBlocked = (facts, plan) => { published = facts; _lastBlocked = plan; },
+            });
+            transaction.OnExitingEditMode();
+            Assert.That(transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.WaitingForTick));
+            transaction.OnTick();
+            Assert.That(_lastBlocked!.Rule, Is.EqualTo(PlayEntryRule.EntryFailed));
+            Assert.That(_lastBlocked.Reason, Does.Contain("tick read failed"));
+            Assert.That(published, Is.Not.Null);
+            Assert.That((published!.RunPurpose, published.Route, published.HasVariantProfile), Is.EqualTo(("spring-full", PlayEntryRoute.Built, true)));
+        }
+
         // ═══ 回復操作 ═══
 
         [Test]
