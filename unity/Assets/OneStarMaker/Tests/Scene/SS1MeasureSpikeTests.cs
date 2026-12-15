@@ -311,6 +311,120 @@ namespace OneStarMaker.Tests.SceneSystem
             }
         }
 
+        // ─── M10（独立設計レビュー 2 回目の N1）: 自分の OnStabled の中で祖先を撤去する形（T22）で、旧い Add は何を返すか ───
+        // M10a・M10b は合成の T22 の形（レビューの読みでは正常に戻る）。M10c は SampleGame の Title → Home → InGame の木の形を写し、
+        // V3-2 の Player の Error（Unloading → Loading）が合成の木でも出るかを見る（表示は NullLoadingDisplay なので、Player の fade の時間は無い）。
+
+        [UnityTest]
+        public IEnumerator M10a_StabledRemovesOwnAncestor_LegacyAddOutcome()
+            => UniTask.ToCoroutine(() => MeasureStabledRemovesAncestor(preloadAncestor: true));
+
+        [UnityTest]
+        public IEnumerator M10b_StabledRemovesOwnAncestor_AutoCreatedAncestor_LegacyAddOutcome()
+            => UniTask.ToCoroutine(() => MeasureStabledRemovesAncestor(preloadAncestor: false));
+
+        private async UniTask MeasureStabledRemovesAncestor(bool preloadAncestor)
+        {
+            var logs = BeginLogCapture();
+            try
+            {
+                Build(("R", null, LoadType.OnDemand), ("C", "R", LoadType.OnDemand));
+                var inner = "not run";
+                Factory.OnCreated = created =>
+                {
+                    if (created.SceneResource.Identity == "C")
+                    {
+                        created.StabledAction = async () => inner = await Outcome(Director.UnloadScene("R"));
+                    }
+                };
+                if (preloadAncestor)
+                {
+                    await Director.AddScene("R", null, CancellationToken.None);
+                }
+
+                var add = Director.AddScene("C", null, CancellationToken.None);
+                var outer = await Outcome(add);
+                Note("preloadAncestor=" + preloadAncestor
+                     + " | legacy Add(C)=" + outer + " | Unload(R) inside C.OnStabled=" + inner
+                     + " | final R=" + StateOf("R") + " C=" + StateOf("C")
+                     + " | events=" + Order() + " | logs=[" + string.Join(" || ", logs.Lines) + "]");
+                Assert.That(Ops.Closed.IsCancellationRequested, Is.False, "the Director stayed open during the observation");
+            }
+            finally
+            {
+                logs.End();
+                Director.Dispose();
+            }
+        }
+
+        [UnityTest]
+        public IEnumerator M10c_TitleHomeInGameShape_LegacySwitchOutcomes()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var logs = BeginLogCapture();
+            try
+            {
+                // OutGameScene（NA の root）→ Title・OutGameSession（OnDemand）、OutGameSession → HomeScene（OnDemand）。
+                // InGameScene（OnDemand の root）→ InGameSession（NA）。HomeScene の OnStabled が SwitchScene(OutGameScene → InGameSession) を await する。
+                Build(("Out", null, LoadType.NecessaryAlways), ("Title", "Out", LoadType.OnDemand), ("Session", "Out", LoadType.OnDemand),
+                    ("Home", "Session", LoadType.OnDemand), ("InGame", null, LoadType.OnDemand), ("InSession", "InGame", LoadType.NecessaryAlways));
+                var enterInGame = "not run";
+                Factory.OnCreated = created =>
+                {
+                    if (created.SceneResource.Identity == "Home")
+                    {
+                        created.StabledAction = async () =>
+                        {
+                            enterInGame = await Outcome(Director.SwitchScene("Out", "InSession", CancellationToken.None), FrameLimit * 2);
+                        };
+                    }
+                };
+                await Director.AddScene("Out", null, CancellationToken.None);
+                await Director.AddScene("Title", null, CancellationToken.None);
+
+                var titleToHome = await Outcome(Director.SwitchScene("Title", "Home", CancellationToken.None), FrameLimit * 3);
+                await WaitFrames(() => enterInGame != "not run", FrameLimit);
+                Note("legacy SwitchScene(Title→Home)=" + titleToHome + " | SwitchScene(Out→InSession) inside Home.OnStabled=" + enterInGame
+                     + " | final Out=" + StateOf("Out") + " Title=" + StateOf("Title") + " Session=" + StateOf("Session") + " Home=" + StateOf("Home")
+                     + " InGame=" + StateOf("InGame") + " InSession=" + StateOf("InSession")
+                     + " | events=" + Order() + " | logs=[" + string.Join(" || ", logs.Lines) + "]");
+                Assert.That(Ops.Closed.IsCancellationRequested, Is.False, "the Director stayed open during the observation");
+            }
+            finally
+            {
+                logs.End();
+                Director.Dispose();
+            }
+        });
+
+        private sealed class LogCapture
+        {
+            public readonly List<string> Lines = new();
+            public Application.LogCallback? Callback;
+            public void End()
+            {
+                if (Callback != null)
+                {
+                    Application.logMessageReceived -= Callback;
+                }
+            }
+        }
+
+        private static LogCapture BeginLogCapture()
+        {
+            LogAssert.ignoreFailingMessages = true;
+            var capture = new LogCapture();
+            capture.Callback = (condition, stackTrace, type) =>
+            {
+                if (type != LogType.Log && !condition.StartsWith("SS1M ", StringComparison.Ordinal))
+                {
+                    capture.Lines.Add(type + ": " + condition.Split('\n')[0]);
+                }
+            };
+            Application.logMessageReceived += capture.Callback;
+            return capture;
+        }
+
         private sealed class MeasureGatedView : UIView
         {
             public UniTaskCompletionSource? Entered;
