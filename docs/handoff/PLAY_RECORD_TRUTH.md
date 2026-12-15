@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `C`（発見 C の待ち。Phase B と動作確認は完了、2026-12-15。Phase A は revision 3 で凍結、2026-12-15。A2 の 2 件と外部計画レビュー 1 巡目（PR #298 のコメント、revision 2・head `2bf92150`）を §5.5 で採否に分けた版。program [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) §5 の S5-a の行）
+- status: `C`（発見 C の待ち。Phase B と動作確認は完了し、外部実装レビュー 1 巡目の P1〜P3 を B で反映した、2026-12-15。Phase A は revision 3 で凍結、2026-12-15。A2 の 2 件と外部計画レビュー 1 巡目（PR #298 のコメント、revision 2・head `2bf92150`）を §5.5 で採否に分けた版。program [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) §5 の S5-a の行）
 - branch: `claude/s5-a-play-record-truth`
 - implementation base commit: `2c1a2447`（develop、PR #297 のマージ。A1 を始めた時点）
-- implementation head commit: `b296e99293176ab154110a4f45628e67e5d2f61c`
+- implementation head commit: `06127f2a417e2ad700951686b03c578019f00d06`
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: owner（TetsujiAoyagi）、2026-12-15、revision 3（この記録を含む commit が凍結版）。根拠: owner が chat で「凍結しよか」と指示した（外部計画レビュー 1 巡目の採否を見た後。2 巡目は頼まなかった）
 - risk: `normal`（program の S5-a の行のまま。公開面・asmdef・Runtime・Framework の code を変えない。変える型は SampleGame の Editor assembly の internal だけ。§3）
 - owner: TetsujiAoyagi
@@ -20,7 +20,7 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5.4）
 - 引継ぎ票（2026-12-15、Phase B の担当）:
-  - 次の Phase・役割と作業: 発見 C（構造・契約のレビュー。`risk: normal` なので独立レビューは省く）。implementation base から head までの差分を §3 の責務マップ・§2.3〜§2.5・§5.2 の残り（interceptor の 3 つの配線）と照合する。動作確認の差（§6 の R2）の扱いも読む
+  - 次の Phase・役割と作業: 発見 C（構造・契約のレビュー。`risk: normal` なので独立レビューは省く）。implementation base から head までの差分を §3 の責務マップ・§2.3〜§2.5・§5.2 の残り（interceptor の 3 つの配線）と照合する。外部実装レビュー 1 巡目の採否（§6 の表。P1 で §3 の外の `ContentDeliveryPlayBridge.cs` を変えた B 適応の分類を含む）も読む。判定 C の R2 は driver の今の形（Search の起動の索引を止める）で取る
   - 次の担当が読む HANDOFF の範囲: 既定（§0〜§8）
   - 引き継ぐ commit: この票を含む commit（SHA は起動指示と PR #298 の状態ブロックで渡す）。implementation head は上の欄の SHA
   - 必要な権限: なし（読むだけ）。判定 C は Unity の EditMode の限定 run、patch の run、窓のある Editor（R1・R2、`tools/s5a-play-record.ps1`）
@@ -321,8 +321,20 @@ program が名指しした 2 つの誤り（照合を identity だけに戻す�
   - 2 回目（head `b296e992`、基盤の record: restore 一致・Editor の終了コード 0・強制なし）:
     - R1: reload の行と `[ContentAcquire] domain initialized` の後、record は `state NotEntered`・`observing false`・RunPurpose `spring-full`・経路 `Source`。offset の後の `[PlayEntry] policy:` の行は `state=NotEntered` の 1 行。`[s5a] unrelated error` の後の record は同じ（errorCount 0）。期待との差なし。
     - R2: 設定は `False|0`（domain の reload あり）に変わり、log に `Reloading assemblies for play mode.` と reload の後の `[ContentAcquire] domain initialized`。record の 1 行は `state=EnteredPlay`、`NotEntered` の行は無い。reload の後の eval は通った（§5.3 の未知の操作経路は疎通）。**期待との差:** 起動の観測の窓の後の record は `StartupFailed`（`exceptionCount 1`・`observing true`・`enteredPlayTime` > 0）、`ExitPlaymode` の後も `StartupFailed`・`observing false`。窓の中の Exception は Unity の `UnityEditor.Search.SearchInit.IndexationOnStartup` → `SearchDatabase.GetDefaultSearchDatabase` の `ArgumentOutOfRangeException` で、Unity Search が domain の reload ごとに予約する索引の処理が Play の reload の後に走った物（log の `ScheduleIndexationOnStartup … IndexOnStartup:True`）。検証用の checkout には `unity/UserSettings/Search.index` が無く（main の checkout には在る）、既定の Search の database が無い事が原因と見られる（未確認）。1 回目（Domain Reload なし）でも同じ Exception が窓の中に出た。設定は `True|1` に戻した。
-    - B の分類: 実装の欠陥ではない。Editor の Error を入場した Play の窓の中で起動の失敗に数えるのは凍結した N5 と §2.6 の Q1 のとおり。R2 が守る事（Domain Reload の Play を `NotEntered` にしない、`EnteredPlayMode` の前に idle の閉じで閉じない）は観測した。§5.3 の R2 の期待「(4) の state `EnteredPlay`」は、Search の Exception が窓に入る環境では満たされない。検証経路の環境の不備（基盤・観測の側）として記録し、凍結した期待は変えない。判定 C の実行担当が R2 を取る前に、検証用の checkout の Search の索引を用意するか（`Search.index` を置くと全 asset の索引が走る）、この Exception を Q1 の観測として扱うかを決める。製品の code と test は変えない。
+    - B の分類（2 回目の時点。P2 の対処で 3 回目に解消した）: 実装の欠陥ではない。Editor の Error を入場した Play の窓の中で起動の失敗に数えるのは凍結した N5 と §2.6 の Q1 のとおり。R2 が守る事（Domain Reload の Play を `NotEntered` にしない、`EnteredPlayMode` の前に idle の閉じで閉じない）は観測した。§5.3 の R2 の期待「(4) の state `EnteredPlay`」は、Search の Exception が窓に入る環境では満たされない。検証経路の環境の不備（基盤・観測の側）として記録し、凍結した期待は変えない。判定 C の実行担当が R2 を取る前に、検証用の checkout の Search の索引を用意するか（`Search.index` を置くと全 asset の索引が走る）、この Exception を Q1 の観測として扱うかを決める。製品の code と test は変えない。
 - 機械検査: `pwsh tools/contract-audit.ps1` は errors 0・warnings 0。
+- T1 の取り直し（外部実装レビューの P1〜P3 の後、head `06127f2a`）: 起点 filter に、変えた `ContentDeliveryPlayBridge` を参照する `ContentDeliveryPlayBridgeTests`・`PublishedDirectoryReceiveTests` を検索で足した。1 回目（`TestResults` の run の `s5a-b-t1-2`）は XML が完成し total 324・passed 324 だったが、runner が `unity.log` を他の process に掴まれて読めず step `failed`・exit 1（不成立として扱う。同じ時刻に別の session の batch の Unity が動いていた。原因は調べていない）。別の session の Unity の終了を待って流し直した 2 回目は step `passed`・exit 0、自然終了、total 324・passed 324・failed 0・skipped 0・inconclusive 0。P1・P3 の test は全て `Passed`。
+- 動作確認の 3 回目（外部実装レビューの P1〜P3 の後、head `06127f2a`）: 基盤の record は managed-file（`Search.settings`）→ managed-restore → restore 一致 → Editor の終了コード 0・強制なし。Editor の log の `ScheduleIndexationOnStartup` は全て `IndexOnStartup:False`、`ArgumentOutOfRangeException` は 0 件。終わった後の `Search.settings` は元の `{}`。
+  - R1: record は `NotEntered`・`observing false`・RunPurpose `spring-full`・経路 `Source`。`state=NotEntered` の行は 1 行。無関係な Error の後も同じ（errorCount 0）。期待との差なし。
+  - R2: 設定は `True|1` → `False|0`（domain と Scene の reload）→ 戻した `True|1`。log に `Reloading assemblies for play mode.`、reload の後の `[ContentAcquire] domain initialized`、record の 1 行 `state=EnteredPlay`。`NotEntered` の行は無い（log 全体で R1 の 1 行だけ）。窓の後の record は `EnteredPlay`・`observing true`・Error 0・Exception 0、isPlaying 真。`ExitPlaymode` の後は `EnteredPlay`・`observing false`。期待との差なし。
+- 外部実装レビュー 1 巡目（PR #298 のコメント、2026-12-15、implementation head `b296e992`・PR head `38559046` を読んだ）の採否。B が code で根拠を確かめた:
+
+| 指摘 | 採否 | 反映した所・理由 |
+|---|---|---|
+| P1 重要: 待ちが残ったままの次の押下で、前の押下の「1 回の Play で戻す」ledger が残る | 採用（B 適応） | 反例は成り立つ: 次の押下の `ExitingEditMode` の時点で `isPlayingOrWillChangePlaymode` が真なので `ContentDeliveryPlayBridge.HandleIdle` は ledger を戻さず、判定は `HasOnePlayLedger` で行 `OnePlayLedger` の素通り（`PlayEntryDecision.cs:248`）になり、新しい押下が前の押下の値で Play に入る。既存の callback の順でこれを排除する証拠は無い。一方で 1 回の ledger は Play As（`PlayAsLauncher`）も置くので、次の押下で 1 回の ledger を無条件に戻すと、押下の直前に Play As が置き直した ledger を消す。そこで bridge が 1 回の ledger に世代（置くたびに新しい値）を持たせ（`OnePlayLedgerGeneration`）、transaction は Play の待ちを持った時の世代を覚え、次の押下で前の待ちを確定する時に、その世代の ledger だけを戻す（`ReleaseOnePlayLedger`、移行中でも戻す）。置き直された ledger と手の ledger は触らない。idle の tick の閉じは今のまま（戻しは `HandleIdle`）。§2.4 の「前の待ちを先に確定する」の行の中身（前の押下の準備を戻す）を ledger まで広げた不具合の修正で、状態の所有者（ledger は bridge）と寿命（1 回の ledger は Play に至らなければ戻る）は変えないので A を再開しない。§3 の責務マップの外の file（`ContentDeliveryPlayBridge.cs`）に internal の 2 つの口と ledger の欄を足した。test: 新 `PlayEntryTransactionTests.NextPress_WhileAPreviousWaitRemains_ReleasesOnlyThePreviousOnePlayLedger`（`[Values] bool replacedBeforeThePress`。ledger を模した fake で、facts と port の列が変わる）、新 `ContentDeliveryPlayBridgeTests.ReleaseOnePlayLedger_RestoresOnlyTheGivenGeneration_EvenDuringTheTransition`・`ReleaseOnePlayLedger_DoesNotTouchAManualLedger` |
+| P2 R2 の期待との差は合格に数えない。検証の環境の側の最小の対処で R2 を取る | 採用 | driver が Editor の起動の前に ignore される `unity/UserSettings/Search.settings` を管理する file にして `indexOnEditorStartup = false` を書き、Editor の終了の後に `Reset-ScenarioFiles` で戻す（検証用の checkout の `Search.settings` は `{}` で、`Search.index` が無い）。製品の Error の数え方（N5・Q1）は変えない。動作確認の結果は下 |
+| P3 小: AC10 の `closedTwice` が 1 回目の根を捨てている | 採用 | 2 つの閉じをそれぞれ `MarkLaunched` へ渡し、合計 1 件を assert する形にした（§2.5 の名指しの test の中の case の補強。test 名は変えない） |
+| 非阻害: AC1 の fixture が Windows の `D:` の絶対 path に依る | 採らない | この repo の Unity 側の検証は Windows だけで行う（path 予算も Windows の Mono の制約）。他 OS の Editor の test を支える時に fixture を実行 OS から組み立てる |
 - 未実行: 全 EditMode 回帰（最終の head の全回帰ゲートで 1 回。§5.1）。
 
 ## 7. Phase C
