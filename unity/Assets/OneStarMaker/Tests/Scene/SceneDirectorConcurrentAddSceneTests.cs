@@ -222,7 +222,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var taskA = director.AddScene(CellA, null, CancellationToken.None);
             var taskB = director.AddScene(CellB, null, CancellationToken.None);
 
-            // 高速通過: CellB は PoNR 通過済み（LoadCts=null）なので保留アンロードに登録される
+            // CellB は自分の群の締切（CellB の Unity ロードの開始）の前なので、窓の中の Unload として取り消される（SS-1 の D2 b）
             await director.UnloadScene(CellB);
 
             worldGate.TrySetResult();

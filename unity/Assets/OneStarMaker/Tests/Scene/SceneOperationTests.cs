@@ -256,7 +256,8 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>
         /// PreLoad の取消（Unload による）は Add を正常復帰させ、対象は CancelCleanedUp で終わる。生成前の失敗は対象なしで元例外。
-        /// 対象の無い Remove は後発の個体に結び付かない。外部トークンで取り消した先発への合流者は OperationCanceledException。
+        /// 対象の無い Remove は後発の個体に結び付かない。外部トークンで取り消した先発は OperationCanceledException、
+        /// 合流者は自分の需要で個体を続け、正常に戻る（SS-1 の §4.10「先発の取消で合流者にも OCE」を変える行）。
         /// </summary>
         [UnityTest]
         public IEnumerator CancelAndMissing_DistinguishTarget()
@@ -287,21 +288,26 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(await later.Target, Is.Not.Null, "AC3: later Add has its own target");
             await Ops.BeginUnload("Solo").Request;
 
-            Factory.OnCreated = created => created.PreLoadAction = ct => UniTask.Never(ct);
+            var preLoadGate = new UniTaskCompletionSource();
+            Factory.OnCreated = created => created.PreLoadAction = ct => preLoadGate.Task.AttachExternalCancellation(ct);
             using var cts = new CancellationTokenSource();
             var externalLeader = Director.AddScene("Solo", null, cts.Token);
             var follower = Ops.BeginAdd("Solo");
             await WaitAsync("AC3 external preloading", () => StateIs("Solo", SceneState.PreLoading));
             cts.Cancel();
             Assert.That(await CaptureAsync(externalLeader), Is.InstanceOf<OperationCanceledException>(), "AC3: leader canceled");
-            Assert.That(await CaptureAsync(follower.Request), Is.InstanceOf<OperationCanceledException>(), "AC3: follower canceled");
+            preLoadGate.TrySetResult();
+            Assert.That(await CaptureAsync(follower.Request), Is.Null, "AC3: follower returns normally on its own demand");
             var followerLifetime = await follower.Target;
             Assert.That(followerLifetime, Is.Not.Null, "AC3: follower keeps the selected target");
-            Assert.That(await followerLifetime!.Ended, Is.EqualTo(SceneLifetimeEnd.CancelCleanedUp));
+            Assert.That(Director.IsSceneStable("Solo"), Is.True, "AC3: the instance continues");
+            Assert.That(followerLifetime!.Ended.Status, Is.EqualTo(UniTaskStatus.Pending), "AC3: not canceled by the leader");
+            await Ops.BeginUnload("Solo").Request;
+            Assert.That(await followerLifetime.Ended, Is.EqualTo(SceneLifetimeEnd.Removed));
         });
 
         /// <summary>
-        /// Stable 後のフック例外は同じ例外を要求へ返し、対象は null にせず、後の実撤去まで終わらない。
+        /// Stable 後のフック例外は同じ例外を要求へ返し、対象は null にしない。個体は失敗として回収される（SS-1 の N5・AC7。以前は後の実撤去まで残った）。
         /// 保留を繰り返しても取消・保留を実撤去と扱わない。Director の解体は Removed と報告しない。
         /// </summary>
         [UnityTest]
@@ -316,11 +322,8 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(await CaptureAsync(faulted.Request), Is.SameAs(fault), "AC3: original exception");
             var lifetime = await faulted.Target;
             Assert.That(lifetime, Is.Not.Null, "AC3: target retained after a Stable hook fault");
-            await HoldAsync(
-                "AC3 stable after fault",
-                () => Director.IsSceneStable("Solo") && lifetime!.Ended.Status == UniTaskStatus.Pending);
-            await Ops.BeginUnload("Solo").Request;
-            Assert.That(await lifetime!.Ended, Is.EqualTo(SceneLifetimeEnd.Removed), "AC3: ended by the later removal");
+            Assert.That(await lifetime!.Ended, Is.EqualTo(SceneLifetimeEnd.Removed), "AC7: reclaimed after a Stable hook fault");
+            Assert.That(Director.ContainsScene("Solo"), Is.False, "AC7: not left Stable");
 
             Factory.OnCreated = null;
             var gate = new UniTaskCompletionSource();

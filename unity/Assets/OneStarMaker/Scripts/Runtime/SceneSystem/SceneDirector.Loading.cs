@@ -174,15 +174,16 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 try
                 {
-                    var completed = await CompleteLegacyAdd(request, afterOnLoadedTask, creator, progress, () =>
+                    // 今と同じく、Hide が成功してから表示の印を下ろす（失敗すれば finally でもう一度 Hide し、span を終えない）。
+                    var completed = await CompleteLegacyAdd(request, afterOnLoadedTask, creator, progress, async () =>
                     {
                         if (!showedLoading)
                         {
-                            return UniTask.CompletedTask;
+                            return;
                         }
 
+                        await _loadingDisplay.Hide(CancellationToken.None);
                         showedLoading = false;
-                        return _loadingDisplay.Hide(CancellationToken.None);
                     });
                     success = completed;
                     stage = completed ? SceneLoadOutcome.Completed : SceneLoadOutcome.Canceled;

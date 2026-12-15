@@ -61,7 +61,11 @@ namespace OneStarMaker.Tests.SceneSystem
                 }
             };
 
+            // テストの偽物のロードは同期に進みうるので、Unity ロードの gate で要求が返った後に Added を出す。
+            var loadGate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["Solo"] = loadGate;
             request = Scenes.Add("Solo");
+            loadGate.TrySetResult();
             await WaitAsync("AC1 added", () => addedSeen);
             Assert.That(pendingAtAdded, Is.True, "AC1: the request is pending at Added");
             Assert.That(readyAtAdded, Is.False, "AC1: not Ready at Added");
@@ -212,8 +216,13 @@ namespace OneStarMaker.Tests.SceneSystem
             Factory.OnCreated = created => created.LoadedAction = _ => UniTask.FromException(fault);
             LogAssert.Expect(LogType.Exception, new Regex("ss1 loaded hook failed"));
 
+            // 2 つ目の要求が同じ個体に合流するよう、失敗の前で止める（偽物のロードは同期に進みうる）。
+            var loadGate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["Solo"] = loadGate;
             var first = Scenes.Add("Solo");
             var second = Scenes.Add("Solo");
+            Assert.That(second.Instance, Is.SameAs(first.Instance), "AC11: one instance");
+            loadGate.TrySetResult();
             var outcome = await first.Outcome;
             await second.Outcome;
             Assert.That(first.Outcome.Status, Is.EqualTo(UniTaskStatus.Succeeded), "AC11: Outcome is not faulted");
@@ -338,7 +347,8 @@ namespace OneStarMaker.Tests.SceneSystem
                 {
                     if (sceneEvent.Type == SceneEventType.Ready && sceneEvent.SceneIdentify == "C")
                     {
-                        removal = Scenes.Remove(requestC!.Instance!);
+                        // Ready は Add の呼び出しの中で同期に出うるので、要求の変数ではなく名前で相手を指す。
+                        removal = Scenes.Remove("C");
                     }
                 };
                 requestC = Scenes.Add("C");

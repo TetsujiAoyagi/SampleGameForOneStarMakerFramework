@@ -67,9 +67,13 @@ namespace OneStarMaker.Tests.SceneSystem
             {
             }
 
-            Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"),
-                "Stable 到達後のフック失敗はロード失敗回収の対象にしない");
+            // SS-1（N5・AC7）: OnStabled の例外は個体の失敗。要求は同じ例外を受け、個体は回収される（以前は Stable のまま残った）。
+            Assert.IsFalse(director.ContainsScene("TestScene"), "OnStabled が投げた個体は回収する");
             Assert.IsFalse(director.HasPendingUnload("TestScene"));
+
+            Factory.OnCreated = null;
+            await director.AddScene("TestScene", null, CancellationToken.None);
+            Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"), "回収の後に同じ名前を出し直せる");
         });
 
         [UnityTest]
