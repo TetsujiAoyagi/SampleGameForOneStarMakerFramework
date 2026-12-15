@@ -237,5 +237,6 @@ Android・iOS の Player と target の固定（S4-5）、検証済み content �
 | pin を書く者が依頼を書く順、batch の入口、VCS の adapter と hook の file（S4-3c (1)(2)）。pin を書く道具と未知の key（S4-3d）。`ContentPinFile` の注釈と添え書き（S4-3d の「次に触る行」） | S5-e |
 | Workset（S5 の行、S4-3c (2)） | §7 D-2 |
 | 開いている Scene を載せずに上書きだけを重ねる Play（S3-4b） | S5-b の A1 が経路に入れるか決める |
+| 遷移の巻き戻しと PoNR の後に取り直す口、Game view の待ちの表示、全ての単位を Play の前に取る操作（上位の program の「S4-3b-4 から移送した入力」の S5 の項。2026-12-15。採用の後に届いたので、S5-a の A1 の横断確認で足した） | S5-c（表示と明示の操作。「要る時」の条件は元の箇所のまま） |
 | 未保存の asset の検出の境界の実 Editor の test（S5 の行の S3-4b (3)、§9.1） | **片付け。** 全ての利用者の Play の正しさの問題で、S5 の 3 つの欠けのどれでもない。上位の program に残す |
 | 判定の単体の欠けた場合（S0-d）、PlayMode テストの record が `StartupFailed` になる事（S0-c）、`EditorSnapshotSceneSource.cs` の I/O の分け方（S3-3）、利用の順を Play の外で進める事（S4-3c-3 (2)）、SampleGame の実データでの索引の大きさ（S2-3）、経路 Built が `CheckEmptyLowerLayer` を呼ばない事（S0-c） | **片付け。** 上位の program に残す（条件付きの項は条件が来た時に拾う） |
