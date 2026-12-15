@@ -348,10 +348,11 @@ namespace SampleGame.Tests.Editor.Build
             var launch = PlayEntryRecord.StopObserving();
             if (ending == "enteredUnconfirmed") Assert.That(PlayEntryRecord.Load()!.record.overlayCheck, Is.EqualTo("unconfirmed"));
             if (ending == "overlayMismatch") Assert.That(PlayEntryRecord.Load()!.record.overlayCheck, Is.EqualTo("mismatch"));
-            if (ending == "closedTwice") launch = PlayEntryRecord.StopObserving();
             ContentRetentionHost.MarkLaunched(Ports(store), Owner, _cache, launch);
+            // 観測を閉じる 2 つの口（EnteredEditMode と idle の閉じ）は、それぞれ閉じた結果を起動の根の口へ渡す。2 度目の閉じは根を書かない。
+            if (ending == "closedTwice") ContentRetentionHost.MarkLaunched(Ports(store), Owner, _cache, PlayEntryRecord.StopObserving());
 
-            if (ending == "entered" || ending == "enteredUnconfirmed")
+            if (ending == "entered" || ending == "enteredUnconfirmed" || ending == "closedTwice")
             {
                 Assert.That(store.Launched, Has.Count.EqualTo(1));
                 var written = store.Launched[0];

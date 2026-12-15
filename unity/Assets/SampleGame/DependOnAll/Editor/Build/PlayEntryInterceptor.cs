@@ -48,6 +48,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             ReleaseSnapshot = PlaySnapshotSession.Release,
             // 観測を閉じる 2 つの口（ここと EnteredEditMode）は同じ判断を通す: 閉じた観測が EnteredPlay のまま終わった Play なら起動の根を書く。
             CloseObservation = () => ContentRetentionHost.MarkLaunched(PlayEntryRecord.StopObserving()),
+            OnePlayLedgerGeneration = () => ContentDeliveryPlayBridge.OnePlayLedgerGeneration,
+            ReleaseOnePlayLedger = ContentDeliveryPlayBridge.ReleaseOnePlayLedger,
             EnumerateUnsavedAssets = EnumerateUnsavedAssets,
             ConfirmSaveAssets = ConfirmSaveAssets,
             DiscardSaveAssetsResponse = () => SessionState.EraseString(SaveAssetsResponseKey),

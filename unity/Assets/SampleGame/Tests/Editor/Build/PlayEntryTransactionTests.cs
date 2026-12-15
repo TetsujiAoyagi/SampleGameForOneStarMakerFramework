@@ -569,6 +569,56 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
+        public void NextPress_WhileAPreviousWaitRemains_ReleasesOnlyThePreviousOnePlayLedger([Values] bool replacedBeforeThePress)
+        {
+            // 「1 回の Play で戻す」ledger の模擬。値は世代で、ApplyForOnePlay が置くたびに変わる。ledger があれば判定は OnePlayLedger の素通り。
+            var ledger = "";
+            var generation = 0;
+            PlayEntryTransaction? transaction = null;
+            transaction = new PlayEntryTransaction(new PlayEntryPorts
+            {
+                CollectFacts = _ => { _calls.Add("Collect"); return ledger.Length != 0 ? OnePlayFacts() : SourceFacts(); },
+                CancelPlay = () => _calls.Add("Cancel"),
+                IsIdle = () => _idle,
+                ApplyForOnePlay = _ => { _calls.Add("Apply"); ledger = "g" + ++generation; },
+                // 入口自身の EnterPlaymode の中で同期の ExitingEditMode が来る（再入）。
+                EnterPlaymode = () => { _calls.Add("Enter"); transaction!.OnExitingEditMode(); },
+                PublishPlanned = (_, plan) => _calls.Add("Planned:" + plan.Rule),
+                PublishBlocked = (_, plan) => _calls.Add("Blocked:" + plan.Rule),
+                ReleaseSnapshot = () => _calls.Add("Release"),
+                CloseObservation = () => _calls.Add("Close"),
+                OnePlayLedgerGeneration = () => ledger,
+                ReleaseOnePlayLedger = g =>
+                {
+                    var released = g.Length != 0 && g == ledger;
+                    _calls.Add("ReleaseLedger:" + (released ? "released" : "kept"));
+                    if (released) ledger = "";
+                },
+            });
+            transaction.OnExitingEditMode();
+            transaction.OnTick();
+            Assert.That(_calls, Is.EqualTo(new[] { "Collect", "Cancel", "Collect", "Apply", "Planned:SourceRoute", "Enter", "Collect" }));
+            // Play に入らず、idle の tick（ledger を戻す HandleIdle）より先に次の押下が来た。Play As が先に置き直した場合もある。
+            if (replacedBeforeThePress) ledger = "g-play-as";
+            _calls.Clear();
+            transaction.OnExitingEditMode();
+
+            if (replacedBeforeThePress)
+            {
+                Assert.That(_calls, Is.EqualTo(new[] { "Release", "Close", "ReleaseLedger:kept", "Collect", "Planned:OnePlayLedger" }),
+                    "置き直された ledger は戻さず、その ledger の Play として受ける");
+                Assert.That(ledger, Is.EqualTo("g-play-as"));
+            }
+            else
+            {
+                Assert.That(_calls, Is.EqualTo(new[] { "Release", "Close", "ReleaseLedger:released", "Collect", "Cancel" }),
+                    "前の押下の ledger を戻してから、新しい押下を前の値の素通りにせず判定する");
+                Assert.That(transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.WaitingForTick));
+                Assert.That(ledger, Is.Empty);
+            }
+        }
+
+        [Test]
         public void TickReadFailure_BlocksWithThePressFacts()
         {
             PlayEntryFacts? published = null;

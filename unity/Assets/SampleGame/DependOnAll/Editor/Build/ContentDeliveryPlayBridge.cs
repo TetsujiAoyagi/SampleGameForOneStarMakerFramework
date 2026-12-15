@@ -152,6 +152,28 @@ namespace SampleGame.DependOnAll.Editor.Build
             get { var ledger = Load(); return ledger.keys.Length != 0 && ledger.resetAfterOnePlay; }
         }
 
+        /// <summary>
+        /// 今の「1 回の Play で戻す」ledger の世代（置くたびに新しい値。無ければ空）。Play の入口が、待っていた Play の ledger と、その後に
+        /// 誰か（Play As など）が置き直した ledger を見分けるために読む。
+        /// </summary>
+        internal static string OnePlayLedgerGeneration
+        {
+            get { var ledger = Load(); return ledger.keys.Length != 0 && ledger.resetAfterOnePlay ? ledger.generation : string.Empty; }
+        }
+
+        /// <summary>
+        /// 世代が <paramref name="generation"/> の「1 回の Play で戻す」ledger だけを戻す（Play の移行中でも）。その ledger を置いた Play が
+        /// 始まらないまま次の押下が来た時に、Play の入口が idle の戻し（<see cref="HandleIdle"/>）を待たずに戻すための口。置き直された
+        /// ledger と「手で戻す」ledger は触らない。
+        /// </summary>
+        internal static void ReleaseOnePlayLedger(string generation)
+        {
+            if (generation.Length == 0) return;
+            var ledger = Load();
+            if (ledger.keys.Length != 0 && ledger.resetAfterOnePlay && string.Equals(ledger.generation, generation, StringComparison.Ordinal))
+                ResetCore();
+        }
+
         internal static void Reset()
         {
             if (EditorApplication.isPlayingOrWillChangePlaymode)
@@ -201,6 +223,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 // 手の ledger どうしは従来どおり重ね、最初に置いた時の以前の値を残す。
             }
             ledger.resetAfterOnePlay = resetAfterOnePlay;
+            ledger.generation = resetAfterOnePlay ? Guid.NewGuid().ToString("N") : string.Empty;
             try
             {
                 foreach (var pair in environment)
@@ -264,6 +287,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             public string[] previous = Array.Empty<string>();
             public string[] installed = Array.Empty<string>();
             public bool resetAfterOnePlay;
+            public string generation = "";
         }
     }
 }

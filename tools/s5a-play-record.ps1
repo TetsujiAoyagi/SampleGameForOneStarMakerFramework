@@ -14,6 +14,11 @@
        移行の間は eval を送らず、Editor の log で record の 1 行（EnteredPlay・StartupFailed・NotEntered）を待つ → 起動の観測の窓の後に
        record と isPlaying を読む → ExitPlaymode の後に record を読む → 設定を元の値に戻す。
 
+    Unity Search の起動の索引（domain の reload ごとに予約される SearchInit.IndexationOnStartup）は、Search の database の無い検証用の
+    checkout で Exception を出し、R2 の Play の起動の観測の窓に入る（2026-12-15、S5-a の動作確認の 2 回目）。検証の環境の側で塞ぐため、
+    Editor を起動する前に ignore される unity/UserSettings/Search.settings を管理する file にして indexOnEditorStartup = false を書き、
+    Editor の終了の後に元へ戻す。製品の Error の数え方は変えない。
+
     EditorSettings.asset は tracked の file なので、基盤の管理する file（ignore される file に限る）にはできない。設定はこの case の finally で
     eval で元の値に戻し、Unity が file を書き換えていても、Editor の終了を確かめた後の基盤の復元（tracked の file を HEAD へ戻す）が戻す。
     終了 stall や中断で finally が走らなくても、終了を確かめた case の後は基盤が戻し、確かめられなければ基盤が checkout を隔離する。
@@ -45,6 +50,8 @@ $ErrorActionPreference = 'Stop'
 Import-Module (Join-Path $PSScriptRoot 'Harness/Scenario.psm1')
 
 $recordKey = 'OSM.PlayEntry.Record.v1'
+$searchSettings = 'unity/UserSettings/Search.settings'
+$searchSettingsContent = "indexOnEditorStartup = false`n"
 
 # ─── eval の code（SessionState、EditorApplication、EditorSettings と、入口の設定の internal の口の reflection だけ） ───
 
@@ -202,6 +209,8 @@ $scenario = New-Scenario -Name 's5a' -Checkout 'E'
 # R2 は R1 と同じ Editor の process で行う（§5.3）。case の終わりに基盤が Editor の終了を確かめてから checkout を戻すので、1 つの case にする。
 Add-ScenarioCase $scenario -Name 'R1-R2' -Checkout 'E' -Body {
     param($context)
+    # Unity Search は Editor の起動の時に設定を読むので、起動の前に書く。
+    [void](Set-ScenarioFile $context -Checkout 'E' -Path $searchSettings -Content $searchSettingsContent)
     $session = Start-ScenarioEditor $context -KillOnTimeout
     $summary = [ordered]@{ case=$context.Case }
     try {
@@ -212,6 +221,7 @@ Add-ScenarioCase $scenario -Name 'R1-R2' -Checkout 'E' -Body {
         $exit = Stop-ScenarioEditor $context $session
         $summary.editorExitCode = $exit.ExitCode
         $summary.editorForced = $exit.Forced
+        [void](Reset-ScenarioFiles $context -Checkout 'E')
     }
     Write-ScenarioRecord $context @{ step='case'; r1Failure=$summary.r1['failure']; r2Failure=$summary.r2['failure'] }
     return @{ editorExitCode=$summary.editorExitCode; editorForced=$summary.editorForced }
