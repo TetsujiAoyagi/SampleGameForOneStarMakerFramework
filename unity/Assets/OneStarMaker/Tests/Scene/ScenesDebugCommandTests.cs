@@ -50,9 +50,9 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(result.PayloadJson, Is.EqualTo(
                 "{\"capturedFrame\":42," +
                 "\"scenes\":[" +
-                "{\"id\":\"A\",\"state\":\"PreLoading\",\"pendingUnload\":false}," +
-                "{\"id\":\"a\",\"state\":\"LoadCanceled\",\"pendingUnload\":true}," +
-                "{\"id\":\"b\",\"state\":\"Stable\",\"pendingUnload\":false}]," +
+                "{\"id\":\"A\",\"state\":\"PreLoading\",\"pendingUnload\":false,\"instanceSeq\":0,\"admittedRequests\":0,\"parentReclaim\":false}," +
+                "{\"id\":\"a\",\"state\":\"LoadCanceled\",\"pendingUnload\":true,\"instanceSeq\":0,\"admittedRequests\":0,\"parentReclaim\":false}," +
+                "{\"id\":\"b\",\"state\":\"Stable\",\"pendingUnload\":false,\"instanceSeq\":0,\"admittedRequests\":0,\"parentReclaim\":false}]," +
                 "\"history\":[{\"from\":\"x\",\"to\":\"y\"},{\"from\":\"w\",\"to\":\"x\"}]," +
                 "\"canGoBack\":true}"));
         }

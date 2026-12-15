@@ -159,8 +159,9 @@ namespace OneStarMaker.Tests.SceneSystem
                 scene.LoadedAction = _ => throw fault;
             };
             Director.UnitySceneUnloadAction = _ => UniTask.FromException(releaseFailure);
-            LogAssert.Expect(LogType.Exception, new Regex("ss1 loaded fault"));
+            // 解放の例外は回収の flow が投げた所で、元の例外は要求の決着で、それぞれ 1 回ログされる（この順）。
             LogAssert.Expect(LogType.Exception, new Regex("ss1 release fault"));
+            LogAssert.Expect(LogType.Exception, new Regex("ss1 loaded fault"));
 
             var request = Scenes.Add("Solo");
             var failure = NotReady(await CaptureAsync(request.AsUniTask()), "AC7-d: request");

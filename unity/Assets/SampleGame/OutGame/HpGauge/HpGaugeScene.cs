@@ -47,7 +47,9 @@ namespace SampleGame.OutGame.Scenes
 
         private void HandleOpenDialogRequested()
         {
-            SceneController.AddScene("ConfirmDialog", null, CancellationToken.None).Forget();
+            // 自分の個体の下にダイアログを開く。閉じた事は個体の WhenEnded で読める（Removed、親ごと外れれば ParentRemoved）。
+            // 失敗は Director が個体ごとに 1 回ログするので、ここでは待たない。
+            Scenes.AddChild(Self, "ConfirmDialog");
         }
     }
 }

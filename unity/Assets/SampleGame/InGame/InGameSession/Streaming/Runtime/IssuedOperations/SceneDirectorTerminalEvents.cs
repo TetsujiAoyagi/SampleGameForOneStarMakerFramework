@@ -7,8 +7,8 @@ using R3;
 namespace SampleGame.InGame.Streaming
 {
     /// <summary>
-    /// <see cref="SceneDirector.OnSceneEvent"/> を <see cref="ISceneTerminalEvents"/> へ適応する。
-    /// 具象 SceneDirector は composition（InGameSession.OnLoaded）に閉じる。
+    /// Director の通知（<see cref="IScenes.Events"/>）を <see cref="ISceneTerminalEvents"/> へ適応する。
+    /// 具象 SceneDirector には依らない（composition は SceneBase に注入された口から渡す）。
     /// </summary>
     internal sealed class SceneDirectorTerminalEvents : ISceneTerminalEvents, IDisposable
     {
@@ -16,14 +16,15 @@ namespace SampleGame.InGame.Streaming
         private Action<SceneTerminalEvent>? _handlers;
         private bool _disposed;
 
-        internal SceneDirectorTerminalEvents(SceneDirector sceneDirector)
+        /// <param name="sceneEvents">Director の通知（<see cref="IScenes.Events"/>、または <see cref="SceneDirector.OnSceneEvent"/>）。</param>
+        internal SceneDirectorTerminalEvents(Observable<SceneEvent> sceneEvents)
         {
-            if (sceneDirector == null)
+            if (sceneEvents == null)
             {
-                throw new ArgumentNullException(nameof(sceneDirector));
+                throw new ArgumentNullException(nameof(sceneEvents));
             }
 
-            _subscription = sceneDirector.OnSceneEvent.Subscribe(OnSceneEvent);
+            _subscription = sceneEvents.Subscribe(OnSceneEvent);
         }
 
         public IDisposable Subscribe(Action<SceneTerminalEvent> handler)

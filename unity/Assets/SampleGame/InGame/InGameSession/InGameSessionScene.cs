@@ -19,7 +19,7 @@ namespace SampleGame.InGame
     /// <see cref="SessionSeasonController"/> に委譲する。
     /// </summary>
     /// <remarks>
-    /// OnLoaded だけが SceneDirector 具象を adapter / backend 工場へ渡す。
+    /// OnLoaded は SceneBase に注入された口（Scenes・SceneOperations・SceneVolumes）だけで季節枝を組み立てる。
     /// OnStabled は Ensure を Forget して即 return する（lifecycle 内で AddScene を await しない）。
     /// OnPreUnload は Dispose のみで drain を await しない。
     /// </remarks>
@@ -120,27 +120,20 @@ namespace SampleGame.InGame
 
         protected override UniTask OnLoadedImpl(CancellationToken ct)
         {
-            // SceneDirectorStreamingBackend は SceneDirector 具象を要求する。
-            // Composition Root は常に SceneDirector を ISceneController として渡す前提。
-            if (SceneController is not SceneDirector sceneDirector)
-            {
-                throw new System.InvalidOperationException(
-                    "InGameSession の季節枝には SceneDirector が必要です。" +
-                    $"実際の型: {SceneController.GetType().FullName}");
-            }
-
+            // 季節枝の組み立ては SceneBase に注入された口だけで行う（Director の具象へ downcast しない）。
             _sessionCts = new CancellationTokenSource();
-            _terminalEvents = new SceneDirectorTerminalEvents(sceneDirector);
-            var backend = new SceneDirectorStreamingBackend(sceneDirector);
+            _terminalEvents = new SceneDirectorTerminalEvents(Scenes.Events);
+            var backend = new SceneDirectorStreamingBackend(SceneOperations, SceneQuery);
             _seasonController = new SessionSeasonController(
-                sceneDirector,
-                sceneDirector,
-                sceneDirector,
+                SceneController,
+                SceneQuery,
+                SceneVolumes,
                 backend,
                 _terminalEvents,
                 _companionSet,
                 () => FocusWorldPosition,
-                _logger);
+                _logger,
+                SessionSeasonController.ReadyAdder(Scenes));
 
             _logger.ZLogInformation($"[InGameSession] SessionSeasonController created");
             return UniTask.CompletedTask;

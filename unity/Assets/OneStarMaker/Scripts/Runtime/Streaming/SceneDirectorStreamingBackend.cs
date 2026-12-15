@@ -17,15 +17,28 @@ namespace OneStarMaker.Runtime.Streaming
     /// </summary>
     public sealed class SceneDirectorStreamingBackend : ITrackedSceneStreamingBackend
     {
-        private readonly SceneDirector _sceneDirector;
+        private readonly ISceneOperations _operations;
+        private readonly ISceneQuery _query;
 
         /// <summary>
         /// SceneDirectorStreamingBackend を構築する。
         /// </summary>
         /// <param name="sceneDirector">委譲先の SceneDirector。</param>
         public SceneDirectorStreamingBackend(SceneDirector sceneDirector)
+            : this(sceneDirector, sceneDirector)
         {
-            _sceneDirector = sceneDirector ?? throw new ArgumentNullException(nameof(sceneDirector));
+        }
+
+        /// <summary>
+        /// 追跡付きの入口と読み取りの口から構築する。Scene は SceneBase に注入された <c>SceneOperations</c> と <c>SceneQuery</c> を渡す
+        /// （Director の具象へ downcast しない）。両方とも同じ Director の物を渡す。
+        /// </summary>
+        /// <param name="operations">追跡付きの Add / Unload の入口。</param>
+        /// <param name="query">ロード済みの Scene の読み取り。</param>
+        public SceneDirectorStreamingBackend(ISceneOperations operations, ISceneQuery query)
+        {
+            _operations = operations ?? throw new ArgumentNullException(nameof(operations));
+            _query = query ?? throw new ArgumentNullException(nameof(query));
         }
 
         /// <inheritdoc />
@@ -45,14 +58,14 @@ namespace OneStarMaker.Runtime.Streaming
 
         /// <inheritdoc />
         public SceneOperation BeginAdd(string cellId, int priority)
-            => _sceneDirector.BeginAdd(cellId, priority, TelemetryLevel.Verbose);
+            => _operations.BeginAdd(cellId, priority, TelemetryLevel.Verbose);
 
         /// <inheritdoc />
         public SceneOperation BeginRemove(string cellId)
-            => _sceneDirector.BeginUnload(cellId, LoadingDisplayType.None, TelemetryLevel.Verbose);
+            => _operations.BeginUnload(cellId, LoadingDisplayType.None, TelemetryLevel.Verbose);
 
         /// <inheritdoc />
-        public CancellationToken Closed => _sceneDirector.Closed;
+        public CancellationToken Closed => _operations.Closed;
 
         /// <inheritdoc />
         /// <remarks>
@@ -62,7 +75,7 @@ namespace OneStarMaker.Runtime.Streaming
         /// </remarks>
         public bool IsLoaded(string cellId)
         {
-            var scene = _sceneDirector.GetLoadedScene(cellId);
+            var scene = _query.GetLoadedScene(cellId);
             return scene != null && scene.Lifecycle.State == SceneState.Stable;
         }
     }

@@ -22,6 +22,8 @@ namespace OneStarMaker.Foundation.DebugSocket
                         Shape = (byte)TelemetryPayloadShape.Lifecycle,
                         TargetIdentity = payload.TargetIdentity,
                         Stage = payload.Stage,
+                        // Scene の個体の連番。個体を持たない記録（0）ではキーを省略する。
+                        InstanceSequence = payload.InstanceSequence > 0 ? payload.InstanceSequence : null,
                     };
 
                 case TelemetryPayloadShape.TimingMemory:
@@ -36,6 +38,7 @@ namespace OneStarMaker.Foundation.DebugSocket
                         NativeAfterBytes = payload.NativeAfterBytes,
                         ManagedDeltaBytes = payload.ManagedDeltaBytes,
                         NativeDeltaBytes = payload.NativeDeltaBytes,
+                        InstanceSequence = payload.InstanceSequence > 0 ? payload.InstanceSequence : null,
                     };
 
                 case TelemetryPayloadShape.Frame:

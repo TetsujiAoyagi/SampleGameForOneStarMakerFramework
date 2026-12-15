@@ -1008,6 +1008,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 // 既に撤去・取消へ進んでいる。その終わりを待つ。
                 instance.MarkClosing();
+                WriteRemoveOutcome(instance, SceneUnloadOutcome.AlreadyUnloading, TelemetryLevel.Verbose);
                 return removal;
             }
 
@@ -1019,6 +1020,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     instance.RemovalMarked = true;
                     instance.DecideReason(SceneEndReason.Removed);
                     CancelGroup(group, SceneEndReason.Removed);
+                    WriteRemoveOutcome(instance, SceneUnloadOutcome.CancelRequested, TelemetryLevel.Summary);
                     return removal;
                 }
 
@@ -1026,6 +1028,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 // 原因はまだ決めない（Ready の前に失敗すれば Failed が勝つ）。
                 instance.RemovalMarked = true;
                 instance.MarkClosing();
+                WriteRemoveOutcome(instance, SceneUnloadOutcome.Deferred, TelemetryLevel.Summary);
                 return removal;
             }
 
@@ -1035,11 +1038,24 @@ namespace OneStarMaker.Runtime.SceneSystem
             return removal;
         }
 
+        /// <summary>撤去を始めなかった Remove の結果を、旧い Unload と同じ stage の語彙で記録する（elapsed は呼び出しの中なので 0）。</summary>
+        private static void WriteRemoveOutcome(SceneInstance instance, SceneUnloadOutcome outcome, TelemetryLevel level)
+        {
+            var now = DateTime.UtcNow.Ticks;
+            SceneTelemetry.Write(Foundation.Core.TelemetryStartType.SceneUnload, instance.Identity, outcome.ToString(),
+                0, now, now, true, level, instance.Sequence);
+        }
+
         private async UniTaskVoid RemoveForRemovalAsync(ScenePair pair)
         {
+            // 旧い Unload と同じ SceneUnload の span（stage は Completed / Failed、payload に個体の連番）。
+            var span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneUnload, null);
+            var memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+            var success = false;
             try
             {
                 await RemoveScene(pair);
+                success = true;
             }
             catch (Exception ex)
             {
@@ -1079,6 +1095,30 @@ namespace OneStarMaker.Runtime.SceneSystem
                         }
                     }
                 }
+            }
+            finally
+            {
+                FinishRemoveSpan(span, memBefore, pair.Lifetime, success);
+            }
+        }
+
+        private void FinishRemoveSpan(TelemetrySpan? span, RuntimeTelemetryMemorySnapshot memBefore, SceneInstance instance, bool success)
+        {
+            try
+            {
+                var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+                var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
+                var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
+                    memBefore,
+                    memAfter,
+                    targetIdentity: instance.Identity,
+                    stage: (success ? SceneUnloadOutcome.Completed : SceneUnloadOutcome.Failed).ToString());
+                AppTelemetry.FinishSpan(span, metadata, success, TelemetryLevel.Summary, tags, payload.WithInstanceSequence(instance.Sequence));
+            }
+            catch (Exception ex)
+            {
+                // 呼び手の無い撤去の flow なので、記録の失敗はログに留める（撤去の結果は変えない）。
+                LogUnlessClosed(ex);
             }
         }
 

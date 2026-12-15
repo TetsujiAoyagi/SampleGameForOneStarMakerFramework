@@ -28,6 +28,7 @@ fields:
   - { id: 18, name: CameraAdditionalViewCount, type: i32, optional: true }
   - { id: 19, name: CameraBlendingViewCount, type: i32, optional: true }
   - { id: 20, name: CameraMaxStackDepthTotal, type: i32, optional: true }
+  - { id: 21, name: InstanceSequence, type: i64, optional: true }
 encodings:
   messagepack:
     key_field: id

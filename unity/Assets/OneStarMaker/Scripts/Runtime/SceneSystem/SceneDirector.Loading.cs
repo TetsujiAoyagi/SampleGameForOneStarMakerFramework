@@ -103,6 +103,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                         skipMemory,
                         skipMemory,
                         targetIdentity: sceneIdentify, stage: SceneLoadOutcome.AlreadyActive.ToString());
+                    skipPayload = skipPayload.WithInstanceSequence(joinable.Sequence);
                     AppTelemetry.FinishSpan(skipSpan, skipMetadata, true, TelemetryLevel.Verbose, null, skipPayload);
                     return;
                 }
@@ -123,7 +124,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     finally
                     {
                         SceneTelemetry.Write(Foundation.Core.TelemetryStartType.SceneLoad, sceneIdentify, SceneLoadOutcome.Joined.ToString(),
-                            timer.Elapsed.TotalMilliseconds, startTicks, DateTime.UtcNow.Ticks, joinedSuccess, telemetryLevel);
+                            timer.Elapsed.TotalMilliseconds, startTicks, DateTime.UtcNow.Ticks, joinedSuccess, telemetryLevel, acted?.Sequence ?? 0);
                     }
 
                     return;
@@ -200,7 +201,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                         await _loadingDisplay.Hide(CancellationToken.None);
                     }
 
-                    FinishLoadSpan(span, memBefore, sceneIdentify, stage, success, telemetryLevel);
+                    FinishLoadSpan(span, memBefore, sceneIdentify, stage, success, telemetryLevel, acted?.Sequence ?? 0);
                 }
             }
             finally
@@ -657,7 +658,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 if (ownsTelemetry)
                 {
-                    FinishLoadSpan(span, memBefore, sceneIdentify, stage, success, options.TelemetryLevel);
+                    FinishLoadSpan(span, memBefore, sceneIdentify, stage, success, options.TelemetryLevel, generation.Sequence);
                 }
             }
         }
@@ -669,7 +670,8 @@ namespace OneStarMaker.Runtime.SceneSystem
             string sceneIdentify,
             SceneLoadOutcome stage,
             bool success,
-            TelemetryLevel telemetryLevel)
+            TelemetryLevel telemetryLevel,
+            long instanceSequence)
         {
             var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
             var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
@@ -687,7 +689,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 memAfter,
                 targetIdentity: sceneIdentify, stage: stage.ToString());
 
-            AppTelemetry.FinishSpan(span, metadata, success, telemetryLevel, tags, payload);
+            AppTelemetry.FinishSpan(span, metadata, success, telemetryLevel, tags, payload.WithInstanceSequence(instanceSequence));
         }
 
         /// <summary>
@@ -1039,10 +1041,9 @@ namespace OneStarMaker.Runtime.SceneSystem
                     throw new InvalidOperationException($"Scene was registered while its factory was running: {sceneIdentify}");
                 }
 
-                newInstance.Lifecycle.PhaseObserver = new SceneTelemetry(sceneIdentify);
-
                 // 世代: 受理の時に作った世代か、同じ名前で受理済みの未登録の世代か、Director が作る祖先・子の新しい世代。
                 var instance = bind ?? TakePendingGeneration(sceneIdentify) ?? new SceneInstance(this, sceneIdentify, ++_sequence);
+                newInstance.Lifecycle.PhaseObserver = new SceneTelemetry(sceneIdentify, instance.Sequence);
                 _currentScenes.TryGetValue(sceneResource.Parent != null ? sceneResource.Parent.Identity : string.Empty, out var parentPair);
                 if (sceneResource.Parent == null)
                 {
@@ -1088,6 +1089,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 newInstance.BindAssets(_assetManagement,
                     SceneContentBinding.FromResource(sceneResource, _useContentDirectory, _sceneVariant));
                 newInstance.BindDirectorClosed(_closedToken);
+                newInstance.BindInstance(this, instance, this, this);
 
                 _sceneEventSubject.OnNext(new SceneEvent(
                     SceneEventType.StateChanged, sceneIdentify, SceneState.PreLoading, 0, instance));

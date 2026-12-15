@@ -74,5 +74,8 @@ namespace OneStarMaker.Foundation.DebugSocket
         [Key(20)]
         public int? CameraMaxStackDepthTotal { get; set; }
 
+        [Key(21)]
+        public long? InstanceSequence { get; set; }
+
     }
 }

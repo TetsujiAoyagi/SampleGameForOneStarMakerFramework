@@ -3,6 +3,7 @@
 using System;
 using System.Collections;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -12,6 +13,7 @@ using OneStarMaker.Runtime;
 using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
+using UnityEngine;
 using UnityEngine.TestTools;
 
 namespace OneStarMaker.Tests.SceneSystem
@@ -114,7 +116,10 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(CountEvents("Removed:Solo") + CountEvents("CancelCleanedUp:Solo"), Is.EqualTo(0));
         });
 
-        /// <summary>D2 d: 名前だけの旧い Add が祖先を自動生成する時、子の手順は祖先の OnStabled の完了の後に始まる。</summary>
+        /// <summary>
+        /// D2 d: 名前だけの旧い Add が祖先を自動生成する時、子の Unity ロードは祖先の OnStabled の完了の後に始まる（§4.9。今の順を保つ）。
+        /// 子の PreLoad は今と同じく祖先の Unity ロードより前に走るので、gate の間に見るのは子の Unity ロードである。
+        /// </summary>
         [UnityTest]
         public IEnumerator NameOnlyAdd_ChildStartsAfterAncestorStabled()
             => UniTask.ToCoroutine(async () =>
@@ -131,11 +136,13 @@ namespace OneStarMaker.Tests.SceneSystem
 
             var legacy = Director.AddScene("C", null, CancellationToken.None);
             await WaitAsync("D2d ancestor stable", () => CountEvents("Added:P") == 1);
-            await HoldAsync("D2d child not started", () => !Factory.WasCreated("C") || !Factory.GetCreated("C").PreLoadCalled);
+            await HoldAsync(
+                "D2d child unity load not started",
+                () => !Director.UnitySceneLoadCallCounts.ContainsKey("C") && !StateIs("C", SceneState.Loading));
             stabledGate.TrySetResult();
             await legacy;
             Assert.That(Director.IsSceneStable("C"), Is.True);
-            Assert.That(Factory.GetCreated("C").PreLoadCalled, Is.True);
+            Assert.That(Director.UnitySceneLoadCallCounts["C"], Is.EqualTo(1));
         });
 
         // ─── 変える ───
@@ -297,7 +304,10 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(CountEvents("CancelCleanedUp:P") + CountEvents("CancelCleanedUp:N"), Is.EqualTo(0));
         });
 
-        /// <summary>D2 b: 名前だけの旧い Add が祖先を自動生成し、祖先のロード中に対象を旧い Unload すると、窓の中の取消になる（CancelRequested、Added 0）。</summary>
+        /// <summary>
+        /// D2 b: 名前だけの旧い Add が祖先を自動生成し、祖先のロード中に対象を旧い Unload すると、窓の中の取消になる（CancelRequested、Added 0）。
+        /// 祖先は締切を越えており、需要が全部無くなったので、Ready の後に Framework が外す（§4.6 の α。Withdrawn）。
+        /// </summary>
         [UnityTest]
         public IEnumerator UnloadDuringAncestorLoad_CancelsInWindow()
             => UniTask.ToCoroutine(async () =>
@@ -322,7 +332,11 @@ namespace OneStarMaker.Tests.SceneSystem
                     "D2b: the Unload records CancelRequested");
                 Assert.That(CountEvents("Added:Cell"), Is.EqualTo(0), "D2b: the target does not reach Stable");
                 Assert.That(CountEvents("CancelCleanedUp:Cell"), Is.EqualTo(1));
-                Assert.That(Director.IsSceneStable("World"), Is.True, "D2b: the ancestor stays");
+                var world = Director.GetCurrentInstance("World");
+                Assert.That(world, Is.Not.Null);
+                var worldEnd = await world!.WhenEnded;
+                Assert.That(worldEnd.Reason, Is.EqualTo(SceneEndReason.Withdrawn), "D2b: the ancestor without demand is removed after Ready");
+                Assert.That(worldEnd.ReachedReady, Is.True);
             }
             finally
             {
@@ -387,6 +401,8 @@ namespace OneStarMaker.Tests.SceneSystem
                 }
             };
             Director.UnitySceneUnloadAction = _ => UniTask.FromException(releaseFailure);
+            // 回収の中の解放の例外は、今と同じく回収の flow が 1 回ログする（旧い Add は元の例外を受ける）。
+            LogAssert.Expect(LogType.Exception, new Regex("ss1 leftover release fault"));
 
             Assert.That(await CaptureAsync(Director.AddScene("Solo", null, CancellationToken.None)), Is.SameAs(fault), leftState + ": the original exception");
             Assert.That(StateIs("Solo", leftState), Is.True, leftState + ": left in the expected state");

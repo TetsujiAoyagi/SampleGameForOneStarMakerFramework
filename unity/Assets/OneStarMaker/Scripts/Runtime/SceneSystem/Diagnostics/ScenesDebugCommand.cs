@@ -70,6 +70,9 @@ namespace OneStarMaker.Runtime.SceneSystem
                     // enum をそのまま入れると JsonUtility は整数で書くので、名前の文字列にする。
                     state = sorted[i].State.ToString(),
                     pendingUnload = pending.Contains(sorted[i].Id),
+                    instanceSeq = sorted[i].InstanceSequence,
+                    admittedRequests = sorted[i].AdmittedRequests,
+                    parentReclaim = sorted[i].ParentReclaim,
                 };
             }
 
@@ -112,6 +115,11 @@ namespace OneStarMaker.Runtime.SceneSystem
             public string id = string.Empty;
             public string state = string.Empty;
             public bool pendingUnload;
+
+            // SS-1 で足した項目（後ろに足すだけ）。停止の診断に、個体の連番・その個体を閉包に持つ受理済みの要求の数・回収の予約を出す。
+            public long instanceSeq;
+            public int admittedRequests;
+            public bool parentReclaim;
         }
 
         [Serializable]

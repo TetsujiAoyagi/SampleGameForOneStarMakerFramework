@@ -70,9 +70,11 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             var requestStart = DateTime.UtcNow.Ticks;
             var requestTimer = System.Diagnostics.Stopwatch.StartNew();
+            // 相手の個体の連番（相手が無ければ 0）。照合で相手を固定した後に入る。
+            long instanceSequence = 0;
             void WriteOutcome(SceneUnloadOutcome outcome, bool success, TelemetryLevel level) =>
                 SceneTelemetry.Write(Foundation.Core.TelemetryStartType.SceneUnload, sceneIdentify, outcome.ToString(),
-                    requestTimer.Elapsed.TotalMilliseconds, requestStart, DateTime.UtcNow.Ticks, success, level);
+                    requestTimer.Elapsed.TotalMilliseconds, requestStart, DateTime.UtcNow.Ticks, success, level, instanceSequence);
 
             if (!_currentScenes.TryGetValue(sceneIdentify, out var pair)
                 || (expected != null && !ReferenceEquals(pair, expected)))
@@ -80,6 +82,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 WriteOutcome(SceneUnloadOutcome.NotManaged, true, TelemetryLevel.Verbose);
                 return;
             }
+
+            instanceSequence = pair.Lifetime.Sequence;
 
             // 最初の照合で対象を固定する（以後の分岐・表示の待ちに関係なく、この要求の相手はこの組）。
             target?.TrySetResult(pair.Lifetime);
@@ -176,7 +180,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     memAfter,
                     targetIdentity: sceneIdentify, stage: (joined && (!removeReturned || success) ? SceneUnloadOutcome.Joined : success ? SceneUnloadOutcome.Completed : SceneUnloadOutcome.Failed).ToString());
 
-                AppTelemetry.FinishSpan(span, metadata, success, telemetryLevel, tags, payload);
+                AppTelemetry.FinishSpan(span, metadata, success, telemetryLevel, tags, payload.WithInstanceSequence(instanceSequence));
             }
         }
 

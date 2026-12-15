@@ -71,6 +71,12 @@ namespace OneStarMaker.Foundation.Telemetry
         public readonly int CameraBlendingViewCount;
         public readonly int CameraMaxStackDepthTotal;
 
+        /// <summary>
+        /// Scene の個体（世代）の連番（SceneLoad / SceneUnload / ScenePhase）。Director の中で受理の順に 1 から振る観測用の値で、
+        /// 永続 ID ではない（run ごとに変わり、比較の key にしない）。0 は個体を持たない記録。
+        /// </summary>
+        public readonly long InstanceSequence;
+
         /// <summary>memory timing ブロックを持つか（Shape 判定の糖衣）。</summary>
         public bool HasTimingMemory => Shape == TelemetryPayloadShape.TimingMemory;
 
@@ -104,7 +110,8 @@ namespace OneStarMaker.Foundation.Telemetry
             int cameraTotalViewCount = 0,
             int cameraAdditionalViewCount = 0,
             int cameraBlendingViewCount = 0,
-            int cameraMaxStackDepthTotal = 0)
+            int cameraMaxStackDepthTotal = 0,
+            long instanceSequence = 0)
         {
             Shape = shape;
             TargetIdentity = targetIdentity;
@@ -127,7 +134,34 @@ namespace OneStarMaker.Foundation.Telemetry
             CameraAdditionalViewCount = cameraAdditionalViewCount;
             CameraBlendingViewCount = cameraBlendingViewCount;
             CameraMaxStackDepthTotal = cameraMaxStackDepthTotal;
+            InstanceSequence = instanceSequence;
         }
+
+        /// <summary>Scene の個体の連番を付けた写しを返す（他の項目は変えない）。</summary>
+        public TelemetryPayload WithInstanceSequence(long instanceSequence)
+            => new(
+                Shape,
+                TargetIdentity,
+                Stage,
+                ManagedBeforeBytes,
+                NativeBeforeBytes,
+                ManagedAfterBytes,
+                NativeAfterBytes,
+                ManagedDeltaBytes,
+                NativeDeltaBytes,
+                Fps,
+                CpuMs,
+                GpuMs,
+                GpuAvailable,
+                ManagedBytes,
+                NativeBytes,
+                GcGen0Delta,
+                UnityFrame,
+                CameraTotalViewCount,
+                CameraAdditionalViewCount,
+                CameraBlendingViewCount,
+                CameraMaxStackDepthTotal,
+                instanceSequence);
 
         /// <summary>
         /// Scene* / AppStartup 用。cpu/gpu は載せない（区間 CPU 計測が無いのに欄を持たない）。

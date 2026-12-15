@@ -13,25 +13,30 @@ namespace OneStarMaker.Runtime.SceneSystem
     internal sealed class SceneTelemetry : IScenePhaseObserver
     {
         private readonly string _identity;
+        private readonly long _instanceSequence;
 
-        internal SceneTelemetry(string identity) => _identity = identity;
+        internal SceneTelemetry(string identity, long instanceSequence)
+        {
+            _identity = identity;
+            _instanceSequence = instanceSequence;
+        }
 
         public void OnPhaseEnded(SceneState state, long elapsedTicks)
         {
             var elapsedMs = elapsedTicks * 1000.0 / Stopwatch.Frequency;
             var end = DateTime.UtcNow.Ticks;
             Write(TelemetryStartType.ScenePhase, _identity, state.ToString(), elapsedMs,
-                end - (long)(elapsedMs * TimeSpan.TicksPerMillisecond), end, true, TelemetryLevel.Verbose);
+                end - (long)(elapsedMs * TimeSpan.TicksPerMillisecond), end, true, TelemetryLevel.Verbose, _instanceSequence);
         }
 
         internal static void Write(TelemetryStartType name, string identity, string stage,
-            double elapsedMs, long startTicks, long endTicks, bool success, TelemetryLevel level)
+            double elapsedMs, long startTicks, long endTicks, bool success, TelemetryLevel level, long instanceSequence = 0)
         {
             var record = new TelemetryRecord(
                 AppTelemetry.GenerateId(), AppTelemetry.GenerateId(), -1, name,
                 startTicks, endTicks, elapsedMs, success, null, level,
                 new Metadata(sceneFrom: -1, sceneTo: -1),
-                payload: TelemetryPayload.ForLifecycle(identity, stage));
+                payload: TelemetryPayload.ForLifecycle(identity, stage).WithInstanceSequence(instanceSequence));
             AppTelemetry.WriteRecord(record);
         }
     }

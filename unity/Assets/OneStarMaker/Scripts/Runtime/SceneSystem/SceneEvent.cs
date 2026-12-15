@@ -51,7 +51,13 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>イベント発生時刻 (UTC ticks)。テレメトリ用。</summary>
         public long TimestampUtcTicks { get; }
 
-        /// <summary>この通知が属する個体。既存の public constructor で作った通知では null。</summary>
+        /// <summary>
+        /// この通知が属する個体（世代）。同じ個体の通知は同じ参照を運ぶ。Director が出す通知では必ず入る。
+        /// 既存の public constructor で作った通知では null。
+        /// </summary>
+        public ISceneInstance? Instance => InstanceCore;
+
+        /// <summary>この通知が属する個体の具象。</summary>
         internal SceneInstance? InstanceCore { get; }
 
         public SceneEvent(SceneEventType type, string sceneIdentify, SceneState state,
