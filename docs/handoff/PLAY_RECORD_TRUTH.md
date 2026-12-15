@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `A`（A1 初稿 revision 1、2026-12-15。A2 の前。program [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) §5 の S5-a の行）
+- status: `A`（A3 統合案 revision 2、2026-12-15。A2 の 2 件を §5.5 で採否に分けた。外部計画レビューと owner の凍結の前。program [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) §5 の S5-a の行）
 - branch: `claude/s5-a-play-record-truth`
 - implementation base commit: `2c1a2447`（develop、PR #297 のマージ。A1 を始めた時点）
 - implementation head commit: `未固定`
@@ -19,13 +19,12 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5.4）
-- 引継ぎ票（2026-12-15、A1 の主担当）:
-  - 次の Phase・役割と作業: Phase A の A2。目的レビュー 1 件とアーキテクチャゲート 1 件（[architecture-gates.md](../../.agents/skills/osm-workflow/references/architecture-gates.md)）を、互いの所見を渡さずに行う。両方の所見が揃ったら A1 の主担当が A3 で採否に分ける
-  - 次の担当が読む HANDOFF の範囲: 既定（全節）。目的レビューは §1 の「目的」と「利用者」の原文だけを起動指示で受け取り、この文書を読まない
-  - 入力の固定: base `2c1a2447` の clean な detached checkout と、この HANDOFF の固定 copy（sha256 は起動指示で渡す）。Draft PR の head は可変なので正本にしない
+- 引継ぎ票（2026-12-15、A3 の主担当）:
+  - 次の Phase・役割と作業: Phase A の A3 の続き。Draft PR の統合案（revision 2）を owner が外部計画レビューに出すか決め、出すなら 1 巡目は全体を読む。指摘は A1 の主担当が A2 と同じ基準で採否に分け、阻害の指摘が閉じたら owner が凍結を判断する。凍結の記録（承認者・日付・対象 revision・次担当 B）を §0 に書いた commit を凍結版とする
+  - 次の担当が読む HANDOFF の範囲: 既定（全節）
   - 必要な権限: なし（読むだけ。Unity は起動しない）
-  - 停止規則: A2 は所見を返すだけで、本文・code を変えない。A3 の凍結と Phase B に入らない
-  - 引き渡さないもの: 目的レビューへ HANDOFF の他の節・初稿・UC の表を渡さない。2 つの A2 の所見を互いに渡さない
+  - 停止規則: owner の凍結の前に Phase B に入らない。凍結の前の外部の指摘で目的・利用者の 2 欄を変えたら、目的レビューをやり直す（未関与の担当、1 回まで）
+  - 引き渡さないもの: なし
 
 ## 1. 目的と対象外
 
@@ -45,7 +44,7 @@
   - **Play の前の Error は直ちに起動の失敗になる。** `enteredPlayTime` が 0 の間は 15 秒の上限が掛からず、観測中の全ての Error・Exception が状態を `StartupFailed` にし、Warning の 1 行を出す（`:350-359`）。Play に入らなかった押下でも同じ。実例: Play の移行の間に送った `eval` が Console に `Failed to handle /api/exec request: Main thread operation timed out` の Error を残す（[editor-eval-facts.md](../../.agents/skills/osm-unity-editor/references/editor-eval-facts.md)「eval と main thread」）。
   - **Play に入らなかった押下の閉じは 1 経路だけ。** transaction は入口自身の `EnterPlaymode` の後に Play に至らず idle へ戻った時だけ観測を閉じる（`PlayEntryTransaction.cs:198-205`。S0-d の後に入った）。閉じても状態は `Planned`（または上の Error で `StartupFailed`）のまま残り、「入らなかった」とは言わない（`PlayEntryRecord.StopObserving`、`:414-425`）。閉じない経路が 2 つある: (a) 素通りの Play（明示設定、Test Runner など）の `Planned` は `ExitingEditMode` の中で書かれ（`PlayEntryTransaction.cs:150-154`）、transaction は待ちを持たない。他の購読者が Play を取り消すと record は観測のまま残る。(b) 入口の `EnterPlaymode` の後、Play に入る前に script の reload が先に起きると、transaction の待ちが reload で消え、新しい domain は record を見ない（35 章「閉じない順」。`PlayEntryInterceptor` の static constructor は `Acquiring` だけを閉じる、`:110-122`）。どちらも後の Error が record を `StartupFailed` に書き換える。
   - **reload の 2 つの閉じ方が揃っていない。** 判定の前の押下が reload で途切れた record は `MarkBlocked(null, plan)` で書かれ、RunPurpose・経路・Variant の有無が空になる（`PlayEntryInterceptor.cs:96-97`）。取得の待ちを閉じる record は前の record から写す（`PlayEntryRecord.CloseInterrupted`、`:259-271`）。押下の時点の facts は transaction の `OnExitingEditMode` が集めているが（`PlayEntryTransaction.cs:138`）、相 `WaitingForTick` の間に持っていない。
-  - **コメントの「3 key」。** program の入力の 2 箇所（`PlayEntryConfigLayer.From`、`PlayEntryInterceptor.SnapshotFirstSceneConflict`）は既に `ExplicitSettingKeys` を指す文に直っている。残るのは `PlayEntryConfigLayer` の class の summary の「mode を決める 3 key と上書きの 2 key」（`PlayEntryDecision.cs:37-38`）で、実装の `ExplicitSettingKeys` は mode の 3 key・単位の起動の 6 key・上書きの 2 key である（`:206-216`）。上書きの key を落とす誤りは既存の `ExplicitSettingKeys_AreTheModeKeysPlusTheOverlayKeys` が検出する。
+  - **コメントの「3 key」。** program の入力の 2 箇所（`PlayEntryConfigLayer.From`、`PlayEntryInterceptor.SnapshotFirstSceneConflict`）は既に `ExplicitSettingKeys` を指す文に直っている。残るのは `PlayEntryConfigLayer` の class の summary の「mode を決める 3 key と上書きの 2 key」（`PlayEntryDecision.cs:36-37`）で、実装の `ExplicitSettingKeys` は mode の 3 key・単位の起動の 6 key・上書きの 2 key である（`:206-216`）。上書きの key を落とす誤りは既存の `ExplicitSettingKeys_AreTheModeKeysPlusTheOverlayKeys` が検出する。
   - 取得の待ちの reload の閉じ（`CloseInterruptedWait`）は既にあり、既存の test が守る（§2.4 の AC7）。
 - UC ごとの利用者の入力:
 
@@ -80,48 +79,54 @@ record は、確かめていない事を「一致」と言わず、Play に入�
 
 #### 不変条件
 
-- **N1 確かめていない一致を言わない。** `overlayCheck=matched` は、計画した上書きの identity・base の revision（record の `revision`）・正規化した path（policy の `overlay.contentPath`）の 3 つが起動の登録の行と一致し、かつその後に起動が install の後の段（要求時解決の 1 行）へ届いた事を観測した時だけ書く。崩しうる経路: 登録の行が install の前に出る順（`AbstractApplicationInitializer.cs:887` と `:892`）、identity だけの比較（`PlayEntryRecord.cs:309`）、空白で切る読み（`:512-519`）、install の後で配線の前に起動が失敗する順（`:431-443` の間の段）、Player の構成の起動（配線しない。Editor の record は観測しないので対象外）。探索した境界: 登録の行を出す 2 か所（`:872`・`:887`）と要求時解決の行を出す 3 か所（`:952`・`:957` の `FormatWired`・`:965`）。未確認: S4-4b-11 が単位の登録の順を変えた後の順（§2.6 の Q3）。
-- **N2 一度の食い違いを同じ Play の中で消さない。** 同じ観測の間に `mismatch` を書いたら、後のどの行・通知もそれを `matched`・空・`unconfirmed` に変えない。崩しうる経路: 登録の行の分岐の書き直し（`:309-314`）、同じ Play の 2 行目の登録の行、要求時解決の行の後の登録の行、`StopObserving` の補い（`:419-421`）。
-- **N3 Play に入らなかった record を起動の失敗にしない。観測を開いたまま残さない。** Play に入らなかった押下の record は `StartupFailed` を名乗らず（Console の 1 行も含む）、Editor が idle に戻った後の最初の tick までに観測を閉じ、閉じた後の Error で変わらない。崩しうる経路: Play の前の Error の分岐（`:350-359`）、素通りの `Planned`（`PlayEntryTransaction.cs:153`）、`EnterPlaymode` の後で Play の前の reload（transaction の待ちの消失。static constructor は `Acquiring` だけを見る）、`ExitingEditMode` の後に Play が取り消されて `EnteredPlayMode` が来ない順、Play の移行の間の `eval` の Error。探索した境界: record を `observing: true` で書く唯一の関数 `BeginPlanned`（呼び手は `PublishPlanned` の 2 か所: `Proceed` と素通り）、観測を閉じる 2 か所（`EnteredEditMode` と transaction の idle の閉じ）。未確認: compile の error がある時に Unity が Play を拒む順で `ExitingEditMode`・`EnteredEditMode` が来るか（来ても来なくても idle の閉じが閉じるので、結果は変わらない）。
-- **N4 閉じる時に、分かっていた事を消さない。** record を閉じる全ての経路は、押下の時点で分かっていた RunPurpose・経路・Variant の有無と、取得の欄を残す。崩しうる経路: `MarkBlocked(null, plan)`（`PlayEntryInterceptor.cs:97`）、`StopObserving` での状態の書き換え。
-- **N5 本当の起動の失敗と Play に入った Play の記録を変えない（非退行）。** Play に入った Play の起動の失敗（`EnteredPlayMode` の前の BeforeSceneLoad の Error、窓の中の Error、照合の食い違い）は今どおり `StartupFailed`。Play に入った Play を `NotEntered` にしない（Domain Reload の有無に依らない）。崩しうる経路: Domain Reload が有効な Play の、reload の後で `EnteredPlayMode` の前の tick（新しい domain の transaction が record を引き取った直後）。
+この節と §2.4 の「入場」は、`EnteredPlayMode` の通知か、起動の行（record が既に読む 4 つ: 取り込み `[AppInit] Editor play snapshot intake: `、登録 `[AppInit] Content overlay registered: `、要求時解決 `[AppInit] Content resolution: `、`Addressables backend sealed`）のどちらかを観測した事を言う。起動の行は Play mode の中の Runtime だけが出すので、Play が始まった観測である（`RegisterContentFirst` の経路では登録の行が `EnteredPlayMode` より前に出うる。`AbstractApplicationInitializer.cs:367-371`・`:880-887`。A2 の A-02）。「未入場」はどちらも観測していない事。
+
+- **N1 確かめていない一致を言わない。** `overlayCheck=matched` は、計画した上書きの identity・base の revision（record の `revision`）・正規化した path（policy の `overlay.contentPath`）の 3 つが起動の登録の行と一致し、かつその後に起動が install の後の段（要求時解決の 1 行）へ届いた事を観測した時だけ書く。崩しうる経路: 登録の行が install の前に出る順（`AbstractApplicationInitializer.cs:887` と `:892`）、identity だけの比較（`PlayEntryRecord.cs:309`）、空白で切る読み（`:512-519`）、install の後で配線の前に起動が失敗する順（`:431-443` の間の段）、要求時解決の行だけで一致にする読み、Player の構成の起動（配線しない。Editor の record は観測しないので対象外）。探索した境界: 登録の行を出す 2 か所（`:872`・`:887`）と要求時解決の行を出す 3 か所（`:952`・`:957` の `FormatWired`・`:965`）。未確認: S4-4b-11 が単位の登録の順を変えた後の順（§2.6 の Q3）。
+- **N2 一度の食い違いを同じ Play の中で消さない。** 同じ観測の間に `mismatch` を書いたら、後のどの行・通知もそれを `matched`・空・`unconfirmed` に変えず、食い違いを示した観測の欄（登録の identity・base の revision・path）も書き換えない。崩しうる経路: 登録の行の分岐の書き直し（`:309-314`）、同じ Play の 2 行目の登録の行（`:304` の上書き）、要求時解決の行の後の登録の行、`StopObserving` の補い（`:419-421`）、`firstFailure` が先の Error で埋まっていて食い違いの文が残らない順（A-05）。
+- **N3 未入場の record を起動の失敗にしない。観測を開いたまま残さない。** 未入場のまま閉じる押下の record は `StartupFailed` を名乗らず（Console の 1 行も含む）、照合の欄も書かず、Editor が idle に戻った後の最初の tick までに観測を閉じ、閉じた後の Error で変わらない。崩しうる経路: 未入場の Error の分岐（`:350-359`）、`StopObserving` の補いが入場を見ずに `mismatch` にする誤り（`:419-421`。A-03 (a)）、素通りの `Planned`（`PlayEntryTransaction.cs:153`。`PublishPlanned` が保存の後に投げる順を含む。A-08）、`EnterPlaymode` の後で Play の前の reload（transaction の待ちの消失。static constructor は `Acquiring` だけを見る）、`ExitingEditMode` の後に Play が取り消されて `EnteredPlayMode` が来ない順、Play の移行の間の `eval` の Error。探索した境界: record を `observing: true` で書く唯一の関数 `BeginPlanned`（呼び手は `PublishPlanned` の 2 か所: `Proceed` と素通り）、観測を閉じる 2 か所（`EnteredEditMode` と transaction の idle の閉じ）。未確認: compile の error がある時に Unity が Play を拒む順で `ExitingEditMode`・`EnteredEditMode` が来るか（来ても来なくても idle の閉じが閉じるので、結果は変わらない）。
+- **N4 閉じる時に、分かっていた事を消さない。** record を閉じる全ての経路は、押下の時点で分かっていた RunPurpose・経路・Variant の有無と、取得の欄を残す。崩しうる経路: `MarkBlocked(null, plan)`（`PlayEntryInterceptor.cs:97`）、判定の tick の検証つきの収集が例外になる順（押下の収集は通り、tick の `TryCollect(validateCandidate: true)` が失敗して `PublishBlocked(null, EntryFailed)`。`PlayEntryTransaction.cs:138`・`:214-220`・`:434-443`、`PlayEntryInterceptor.cs:325-343`。A2 の A-01）、`StopObserving` での状態の書き換え。取得の待ちの後の収集の失敗は既に待ちの facts を使う（`PlayEntryTransaction.cs:297-301`）。
+- **N5 本当の起動の失敗と入場した Play の記録を変えない（非退行）。** 入場した Play の起動の失敗（`EnteredPlayMode` の前の BeforeSceneLoad の Error、窓の中の Error、照合の食い違い）は今どおり `StartupFailed`。入場した Play を `NotEntered` にしない（Domain Reload の有無に依らない）。崩しうる経路: Domain Reload が有効な Play の、reload の後で `EnteredPlayMode` の前の tick（新しい domain の transaction が record を引き取った直後）。
 
 #### 成立条件
 
 - **S1** 3 つが一致し要求時解決の行が来た Play は `matched`。登録の行が一致しても要求時解決の行が来ずに観測が閉じた Play は `unconfirmed`。
-- **S2** Play に入らなかった押下の record は、in-domain の閉じ・素通りの閉じ・reload の後の引き取りのどれでも、状態 `NotEntered`・`observing: false` で閉じ、Console に 1 行を出す。
-- **S3** 判定の前の押下が reload で途切れた record は、押下の時点の RunPurpose・経路・Variant の有無を持つ。
+- **S2** 未入場の押下の record は、in-domain の閉じ・素通りの閉じ・reload の後の引き取り・`EnteredEditMode` のどれでも、状態 `NotEntered`・`observing: false` で閉じ、record が Console に `Debug.Log` の 1 行（`[PlayEntry] policy: …| record: state=NotEntered …`）を出す。snapshot の経路で `EnteredEditMode` が閉じた時は、interceptor の今の終わりの 1 行（`PlayEntryInterceptor.cs:218-219`）がもう 1 行出る（変えない）。
+- **S3** 判定の前の押下が reload で途切れた record と、判定の tick の収集が失敗した record は、押下の時点の RunPurpose・経路・Variant の有無を持つ。
 - **S4** `PlayEntryConfigLayer` の summary が実装（`ExplicitSettingKeys` の 3 つの組）と同じ事を言う。
 
 ### 2.4 状態遷移（record の `state` と `observing`）
 
-`PlayEntryState` の末尾に `NotEntered` を足す（保存値は名前で、既存の値と順を変えない。`SceneState` ではない）。
+`PlayEntryState` の末尾に `NotEntered` を足す（保存値は名前で、既存の値と順を変えない。`SceneState` ではない）。record に、起動の行を観測した事の印を 1 つ足す（`EnteredPlayMode` の前に起動の行を見た時に立てる。「入場」の判定に使う）。
 
 | 今の状態 | 起きた事 | 次の状態 | 今との違い |
 |---|---|---|---|
-| （無し・前の record） | `Proceed`・素通りの `PublishPlanned` | `Planned`、observing | 素通りも transaction が Play の待ちを持つ |
+| （無し・前の record） | `Proceed`・素通りの `PublishPlanned` | `Planned`、observing | 素通りも transaction が Play の待ちを持つ（印は `PublishPlanned` の前に立てる） |
 | `Planned`、observing、未入場 | Error・Exception | `Planned` のまま（件数と最初の文を数える。1 行は出さない） | 今は直ちに `StartupFailed` と Warning |
-| `Planned`、observing、未入場 | 照合の食い違い（起動の行が示した） | `StartupFailed`、observing | 変えない（起動の行は Play が始まった観測） |
-| `Planned`（または食い違いの `StartupFailed`）、observing | `EnteredPlayMode` | Error が 0 で食い違いが無ければ `EnteredPlay`、あれば `StartupFailed`（Warning の 1 行） | 未入場の Error をここで起動の失敗にする |
+| `Planned`、observing、未入場 | 起動の行（入場の観測） | 保留した Error があれば `StartupFailed`（Warning の 1 行）、無ければ `Planned` のまま。以後の Error は直ちに `StartupFailed` | 新しい（`MarkEnteredPlay` と同じ規則を、起動の行の時点にも当てる） |
+| `Planned`、observing | 照合の食い違い（起動の行が示した。入場でもある） | `StartupFailed`、observing | 変えない |
+| `Planned`・`StartupFailed`、observing | `EnteredPlayMode` | Error が 0 で食い違いが無ければ `EnteredPlay`、あれば `StartupFailed`。1 行は `EnteredPlay` なら `Debug.Log`、`StartupFailed` なら `Debug.LogWarning`（今の `Debug.Log` の 1 行を置き換える。数は 1 のまま） | 保留した Error をここで起動の失敗にする |
 | `EnteredPlay`、observing | 窓の中の Error | `StartupFailed` | 変えない |
-| `Planned`、observing、未入場 | Editor が idle（in-domain の待ち、素通りの待ち、reload の後に引き取った待ち）、または `EnteredEditMode` | `NotEntered`、observing でない（1 行） | 新しい |
-| `StartupFailed`（食い違い）、observing、未入場 | 同上 | `StartupFailed` のまま、observing でない | 照合の失敗は起動が示した事実なので残す |
-| `EnteredPlay`・`StartupFailed`、observing、入場済み | `EnteredEditMode` | 同じ状態、observing でない | 変えない |
-| 相 `WaitingForTick` の押下 | `beforeAssemblyReload` | `Blocked`（rule `EntryFailed`）、押下の facts を持つ | facts を持つ |
+| observing、未入場 | Editor が idle（in-domain の待ち、素通りの待ち、reload の後に引き取った待ち）、または `EnteredEditMode` | `NotEntered`、observing でない（S2 の 1 行）。照合の欄は空のまま | 新しい |
+| observing、入場済み（起動の行だけ、`EnteredPlayMode` 無し） | 同上 | 入場した Play の規則で閉じる: Error も食い違いも無ければ `EnteredPlay`、あれば `StartupFailed`。照合の欄は下の表の「閉じる時」の行 | 新しい（Play が始まった事は起動の行が示す） |
+| `EnteredPlay`・`StartupFailed`、observing、`EnteredPlayMode` 済み | `EnteredEditMode` | 同じ状態、observing でない | 変えない |
+| 相 `WaitingForTick` の押下 | `beforeAssemblyReload`、または判定の tick の収集の失敗 | `Blocked`（rule `EntryFailed`）、押下の facts を持つ | facts を持つ |
 | `Acquiring` | reload の後の初期化 | `Blocked`（前の record から写す） | 変えない |
-| observing でない全て | Error・登録の行 | 変わらない | 変えない |
+| observing でない全て | Error・起動の行 | 変わらない | 変えない |
 
-照合の欄 `overlayCheck`（入口が経路 Built + local edits で介入し、上書きの段を通った Play だけ。今と同じ）:
+reload の後の引き取り（`IsAwaitingPlay`）は「observing で、`EnteredPlayMode` を観測していない」record に当てる（状態は問わない。食い違いの `StartupFailed` を含む。A-04）。引き取った record は、Editor が idle の最初の tick で上の 2 行（未入場・入場済み）のどちらかで閉じる。Play が続いていれば idle にならず、`EnteredPlayMode` が来て引き取りは消える。
+
+照合の欄 `overlayCheck`（入口が経路 Built + local edits で介入し、上書きの段を通った Play だけ。今と同じ）。上の行から順に当て、最初に当たった行を使う:
 
 | 観測 | 欄 |
 |---|---|
-| 登録の行が来て、3 つのどれかが計画と違う、または上書きを計画しなかった | `mismatch`（以後変えない） |
+| 既に `mismatch` | `mismatch` のまま。観測の欄も変えない |
+| 登録の行が来て、3 つのどれかが計画と違う、または上書きを計画しなかった | `mismatch`。最初の食い違いの文を `firstFailure` が空なら入れ、食い違いを示した観測の欄を残す |
 | 登録の行が来て 3 つが一致 | 空のまま（観測した identity・base の revision・path を record に書く） |
-| 上の後に要求時解決の行 | `matched`（欄が空の時だけ） |
+| 上の後に要求時解決の行 | `matched`（欄が空で、一致する登録の行を見ている時だけ） |
 | 登録の行の前に要求時解決の行（上書きを計画した） | `mismatch`（今と同じ） |
-| 観測を閉じる時に欄が空で、一致する登録の行だけを見た | `unconfirmed` |
-| 観測を閉じる時に欄が空で、登録の行を見ず Play に入った（上書きを計画した） | `mismatch`（今と同じ） |
-| 観測を閉じる時に欄が空で、Play に入らなかった | 空（状態 `NotEntered` が言う） |
+| 閉じる時: 未入場 | 空（状態 `NotEntered` が言う。補いをしない） |
+| 閉じる時: 入場済みで欄が空、一致する登録の行を見た | `unconfirmed` |
+| 閉じる時: 入場済みで欄が空、登録の行を見ていない（上書きを計画した） | `mismatch`（今と同じ） |
 
 ### 2.5 受け入れ条件
 
@@ -129,14 +134,14 @@ test の完全名の接頭辞は `SampleGame.Tests.Editor.Build.`。「新」は
 
 | AC | 条件 | 検証 | test・証拠 |
 |---|---|---|---|
-| AC1 | N1・S1: 3 つの一致と要求時解決の行で `matched`。path は区切り文字の向き・末尾の区切り・Windows の大小文字・空白を含む path で同じ規則で比べる | EditMode | 既 `PlayEntryOverlayRecordTests.PlannedOverlay_MatchingRegistration_IsMatched`、新 `PlayEntryOverlayRecordTests.PlannedOverlay_SamePathInAnotherSpelling_IsMatched`（TestCase 4 つ: `/` の向き、末尾の `\`、大小文字、空白を含む path）、新 `PlayEntryOverlayRecordTests.OverlayPathRule_AgreesWithTheRuntimeNormalization`（path の組の表で、record の規則の真偽が `ContentRevisionGate.TryNormalize` の結果の一致と同じ） |
-| AC2 | N1 の失敗経路: base の revision か path が違えば `mismatch`。identity が同じでも一致と言わない | EditMode | 新 `PlayEntryOverlayRecordTests.PlannedOverlay_DifferentBaseRevision_IsMismatch`、新 `PlayEntryOverlayRecordTests.PlannedOverlay_DifferentPath_IsMismatch`、既 `PlannedOverlay_DifferentIdentity_IsMismatch`・`NoOverlayPlanned_ButRegistered_IsMismatch`・`PlannedOverlay_WithoutTheRegistrationLine_IsMismatch` |
+| AC1 | N1・S1: 3 つの一致と要求時解決の行で `matched`。要求時解決の行だけでは一致と言わない。path は区切り文字の向き・末尾の区切り・空白を含む path、Windows では大小文字も、同じ規則で比べる | EditMode | 既 `PlayEntryOverlayRecordTests.PlannedOverlay_MatchingRegistration_IsMatched`・`NoOverlayPlanned_NoRegistration_IsNotAMismatch`（要求時解決の行だけで一致にする誤りを捕まえる）、新 `PlayEntryOverlayRecordTests.PlannedOverlay_SamePathInAnotherSpelling_IsMatched`（TestCase: `/` の向き、末尾の `\`、空白を含む path。大小文字の case は Windows でだけ流す（`Path.DirectorySeparatorChar == '\\'`。`ContentRevisionGate.cs:237`））、新 `PlayEntryOverlayRecordTests.OverlayPathRule_AgreesWithTheRuntimeNormalization`（path の組の表で、record の規則の真偽が `ContentRevisionGate.TryNormalize` の結果の一致と同じ。表は `..` を含む path、相対 path（`TryNormalize` が偽）、drive の root、末尾の区切りを含む） |
+| AC2 | N1 の失敗経路: base の revision か path が違えば `mismatch`。上書きを計画し登録の行を見ずに入場した Play は、閉じた時に `mismatch` | EditMode | 新 `PlayEntryOverlayRecordTests.PlannedOverlay_DifferentBaseRevision_IsMismatch`、新 `PlayEntryOverlayRecordTests.PlannedOverlay_DifferentPath_IsMismatch`、新 `PlayEntryOverlayRecordTests.PlannedOverlay_EnteredWithoutAnyStartupLine_IsMismatchAtClose`（行なし → `MarkEnteredPlay` → `StopObserving` → `mismatch`）、既 `PlannedOverlay_DifferentIdentity_IsMismatch`・`NoOverlayPlanned_ButRegistered_IsMismatch`・`PlannedOverlay_WithoutTheRegistrationLine_IsMismatch` |
 | AC3 | N1 の失敗経路: 一致する登録の行の後に起動が失敗し、要求時解決の行が来ない Play は、行の直後も閉じた後も `matched` を名乗らず、閉じた後は `unconfirmed` | EditMode | 新 `PlayEntryOverlayRecordTests.PlannedOverlay_RegisteredButStartupFailsBeforeResolution_IsNeverMatched`（登録の行 → 欄が空 → Exception → `MarkEnteredPlay` → `StopObserving` → `unconfirmed`・`StartupFailed`） |
-| AC4 | N2: `mismatch` の後に、一致する 2 行目の登録の行・要求時解決の行・`MarkEnteredPlay`・`StopObserving` が来ても `mismatch` のまま | EditMode | 新 `PlayEntryOverlayRecordTests.Mismatch_IsNotClearedLaterInTheSamePlay` |
-| AC5 | N3・S2（record）: 未入場の Error は状態を変えず 1 行を出さない。閉じると `NotEntered`・observing でない・1 行。閉じた後の Error で変わらない。`NotEntered` の Play は起動の根を書かない | EditMode | 新 `PlayEntryRecordTests.NotEnteredPlay_ClosesAsNotEntered_AndLaterErrorsDoNotChangeIt`（`[Values] bool errorBeforeClose`。Console の行は test の中で `Application.logMessageReceived` を購読して数える）、変 `ContentRetentionHostTests.LaunchedRoot_IsWrittenOnlyWhenObservationEndsEntered` に TestCase `notEntered` を足す |
-| AC6 | N3・S2（寿命）: 素通りの `Planned` も、reload の後に引き取った record も、最初の idle の tick で 1 回だけ閉じる。Play に入った時と idle でない間は閉じない | EditMode と T3 | 新 `PlayEntryTransactionTests.PassThroughPlanned_NotReachingPlay_ClosesOnTheNextIdleTick`、新 `PlayEntryTransactionTests.ResumedAwaitingPlay_ClosesOnceOnTheFirstIdleTick_UnlessPlayWasEntered`（`[Values] bool enteredFirst`、idle でない tick を挟む）、新 `PlayEntryRecordTests.IsAwaitingPlay_OnlyForAnObservingRecordThatHasNotEnteredPlay`、既 `PlayEntryTransactionTests.NotReachingPlay_ReleasesAndClosesTheObservationOnTheNextIdleTick`・`SourcePlay_NotReachingPlay_AlsoClosesTheObservation`・`ReachingPlay_DoesNotReleaseOnTheIdleTick`。実 Editor: §5.3 の R1（引き取りの配線） |
-| AC7 | N4・S3: reload で途切れた判定の前の押下は、押下の facts を返し、record は RunPurpose と経路を持つ。取得の待ちの閉じは今どおり | EditMode | 新 `PlayEntryAcquisitionTransactionTests.BeforeReload_WhileWaitingForTheTick_ReturnsThePressFacts`、変 `BeforeReload_WhileWaitingForTheTick_ReturnsThePlan_AndTheClosedTransactionDoesNothingAfterwards`（戻り値の形だけ）、既 `PlayEntryRecordTests.CloseInterrupted_SavesTheGivenPlan_AndKeepsThePurposeAndRoute`・`PlayEntryAcquisitionTransactionTests.PressInterruptedByReload_ReturnsAPlanOnlyWhileWaitingForTheTick`・`BeforeReload_InIdleOrWhileAcquiring_ReturnsNoPlan`。interceptor が facts を `MarkBlocked` へ渡す 1 行は差分を読んで確かめる（§5.2 の残り） |
-| AC8 | N5: Play に入った Play の起動の失敗は今どおり `StartupFailed`。Domain Reload が有効な Play を `NotEntered` にしない | EditMode と T3 | 既 `PlayEntryRecordTests.FailureBeforeEnteredPlay_StaysStartupFailed`・`ErrorInsideTheWindow_IsStartupFailed_AndKeepsTheFirstMessage`・`ErrorAfterTheWindow_IsNotAStartupFailure`・`StopObserving_FreezesTheRecord_ButKeepsItReadable`。実 Editor: §5.3 の R2 |
+| AC4 | N2: `mismatch` の後に、一致する 2 行目の登録の行・要求時解決の行・`MarkEnteredPlay`・`StopObserving` が来ても `mismatch` のままで、観測の欄は食い違った値のまま。先に Error で `firstFailure` が埋まっていても同じ | EditMode | 新 `PlayEntryOverlayRecordTests.Mismatch_IsNotClearedLaterInTheSamePlay`（`[Values] bool errorFirst`） |
+| AC5 | N3・S2（record）: 未入場の Error は状態を変えず 1 行を出さない。閉じると `NotEntered`・observing でない・`Debug.Log` の 1 行・照合の欄は空。閉じた後の Error で変わらない。上書きを計画した押下でも `mismatch`・Warning を出さない。`NotEntered` の Play は起動の根を書かない | EditMode | 新 `PlayEntryRecordTests.NotEnteredPlay_ClosesAsNotEntered_AndLaterErrorsDoNotChangeIt`（`[Values] bool errorBeforeClose`、`[Values] bool overlayPlanned`（経路 Built + local edits で上書きを計画した計画）。Console の行は test の中で `Application.logMessageReceived` を購読して型ごとに数える）、変 `ContentRetentionHostTests.LaunchedRoot_IsWrittenOnlyWhenObservationEndsEntered` に TestCase `notEntered` を足す |
+| AC6 | N3・S2（寿命）: 素通りの `Planned` も、reload の後に引き取った record も、最初の idle の tick で 1 回だけ閉じる。`EnteredPlayMode` の後と idle でない間は閉じない。素通りの `PublishPlanned` が投げても待ちが残る | EditMode と T3 | 新 `PlayEntryTransactionTests.PassThroughPlanned_NotReachingPlay_ClosesOnTheNextIdleTick`（`[Values] bool publishThrows`）、新 `PlayEntryTransactionTests.ResumedAwaitingPlay_ClosesOnceOnTheFirstIdleTick_UnlessPlayWasEntered`（`[Values] bool enteredFirst`、idle でない tick を挟む）、新 `PlayEntryRecordTests.IsAwaitingPlay_OnlyForAnObservingRecordThatHasNotEnteredPlay`（真: observing で未入場の `Planned`、observing で `EnteredPlayMode` 前の食い違いの `StartupFailed`。偽: `EnteredPlayMode` 済み、`Acquiring`、`Blocked`、observing でない `NotEntered`・`EnteredPlay`、record 無し）、既 `PlayEntryTransactionTests.NotReachingPlay_ReleasesAndClosesTheObservationOnTheNextIdleTick`・`SourcePlay_NotReachingPlay_AlsoClosesTheObservation`・`ReachingPlay_DoesNotReleaseOnTheIdleTick`。実 Editor: §5.3 の R1（引き取りの配線） |
+| AC7 | N4・S3: reload で途切れた判定の前の押下と、判定の tick の収集の失敗は、押下の facts で record を書く。取得の待ちの閉じは今どおり | EditMode | 新 `PlayEntryAcquisitionTransactionTests.BeforeReload_WhileWaitingForTheTick_ReturnsThePressFacts`、新 `PlayEntryTransactionTests.TickReadFailure_BlocksWithThePressFacts`（押下の収集は通り、tick の収集が投げる → `PublishBlocked` の facts の RunPurpose・経路が押下の値）、変 `BeforeReload_WhileWaitingForTheTick_ReturnsThePlan_AndTheClosedTransactionDoesNothingAfterwards`（戻り値の形だけ）、既 `PlayEntryRecordTests.CloseInterrupted_SavesTheGivenPlan_AndKeepsThePurposeAndRoute`・`PlayEntryAcquisitionTransactionTests.PressInterruptedByReload_ReturnsAPlanOnlyWhileWaitingForTheTick`・`BeforeReload_InIdleOrWhileAcquiring_ReturnsNoPlan`。interceptor が reload の facts を `MarkBlocked` へ渡す 1 行は差分を読んで確かめる（§5.2 の残り） |
+| AC8 | N5: 入場した Play の起動の失敗は今どおり `StartupFailed`。起動の行だけを見て `EnteredPlayMode` が来ずに閉じた Play は入場した Play の規則で閉じ、`NotEntered` にしない。Domain Reload が有効な Play を `NotEntered` にしない | EditMode と T3 | 新 `PlayEntryRecordTests.StartupLineWithoutEnteredPlayMode_ClosesByTheEnteredRules`（`[Values] bool errorBeforeLine`: 取り込みの行 → `StopObserving` → Error が無ければ `EnteredPlay`、あれば `StartupFailed`。行の時点で保留した Error が `StartupFailed` になる事も見る）、既 `PlayEntryRecordTests.FailureBeforeEnteredPlay_StaysStartupFailed`・`ErrorInsideTheWindow_IsStartupFailed_AndKeepsTheFirstMessage`・`ErrorAfterTheWindow_IsNotAStartupFailure`・`StopObserving_FreezesTheRecord_ButKeepsItReadable`。実 Editor: §5.3 の R2 |
 | AC9 | S4: summary を直す。上書きの key を明示設定から落とさない | 差分を読む・EditMode | 既 `PlayEntryLocalEditsDecisionTests.ExplicitSettingKeys_AreTheModeKeysPlusTheOverlayKeys` |
 
 時点の曖昧な所の合格例・不合格例:
@@ -144,11 +149,12 @@ test の完全名の接頭辞は `SampleGame.Tests.Editor.Build.`。「新」は
 - AC3: 合格は「登録の行の直後の欄が空、閉じた後が `unconfirmed`」。不合格は「行の直後に `matched` で、Error の後に `unconfirmed` へ戻す」（一時でも一致を名乗る）。
 - AC5: 合格は「未入場の Error の後の状態が `Planned`、閉じた後が `NotEntered`、Console に `state=StartupFailed` の行が 1 度も出ない」。不合格は「閉じた後の状態は `NotEntered` だが、途中で `state=StartupFailed` の Warning を出した」。
 - AC6: 合格は「`enteredFirst` が真なら閉じない、偽なら idle でない tick の後の最初の idle の tick で 1 回」。不合格は「引き取った直後の tick で idle を見ずに閉じる」。
+- 照合の欄の優先（§2.4 の表）: 一致する登録の行を見て `EnteredPlayMode` が来ずに閉じた Play は、登録の行が入場の観測なので「閉じる時: 入場済み」の行に当たり `unconfirmed`（合格）。「閉じる時: 未入場」の行に当てて空にするのは不合格。
 
 ### 2.6 ここでは答えない問いと所有する後続、スライス分割の判断
 
 - **Q1 Play に入った Play の移行の間の Editor の Error。** `ExitingEditMode` から BeforeSceneLoad までに Editor が出した Error（例: Play の移行の間の `eval` の timeout の Error）は、Play に入った Play では今どおり起動の失敗に数える。区別には「Error がアプリの起動の中で出たか」を Unity の状態（`Application.isPlaying` など）で見分ける必要があり、その状態の時点の意味は実測していない。record の `firstFailure` は実際の文を持つので、読み手は判断できる。S5-c の A1 が読み口の欄（起動の失敗の出所）を決める時に拾うかを決める入力にし、Phase D の harvest で program §8（未確認）に書く。
-- **Q2 表示。** `NotEntered`・`unconfirmed` と、観測した base の revision・path の欄を窓と GameView でどう見せるか、Console の 1 行の形。S5-c（読み口の全ての欄が表示に出る事を機械で確かめる gate がある）。
+- **Q2 表示。** `NotEntered`・`unconfirmed` と、観測した base の revision・path の欄を窓と GameView でどう見せるか、Console の 1 行の形。照合の欄が空の時に「対象外」と「未確定」を見分けて見せる事（目的レビューの指摘。policy の欄から導ける）。S5-c（読み口の全ての欄が表示に出る事を機械で確かめる gate がある）。
 - **Q3 起動の順への依存。** 照合は「要求時解決の行は install の後」に依る。S4-4b-11 が単位の登録の順を変えるなら、その A1 が record の照合を一緒に直す。今の順は §1 の現況の行番号。
 - **Q4 path の規則の 1 か所化。** §2.1 の妥協の撤去。S5-b か S5-d。
 - **Q5 reload を挟んだ時の複製の後始末。** 引き取った閉じは今の in-domain の閉じと同じく `ReleaseSnapshot` を呼ぶ。reload の後の `PlaySnapshotSession` の解除が複製を消すか、record の `copiesRemoved` を書くかは見ていない（record の欄は空のまま）。S5-c の読み口が欄の未確定を表示する時に拾う。
@@ -168,13 +174,14 @@ test の完全名の接頭辞は `SampleGame.Tests.Editor.Build.`。「新」は
 
 | file（行数は base） | 責務と変更 | 所有者・寿命 | 依存・公開面 | 予想増分 |
 |---|---|---|---|---|
-| `unity/Assets/SampleGame/DependOnAll/Editor/Build/PlayEntryRecord.cs`（574） | record の状態の遷移。`PlayEntryState` に `NotEntered`。Record に観測した登録の base の revision と path の 2 欄。`ObserveLog`: 未入場の Error を保留、登録の行は照合の関数へ渡して食い違いだけを書き、要求時解決の行で `matched`、`mismatch` を上書きしない。`MarkEnteredPlay`: 保留した Error で `StartupFailed`。`StopObserving`: 未入場の `Planned` を `NotEntered`、一致の行だけなら `unconfirmed`。`IsAwaitingPlay(Document?)` を足す | record の値は `SessionState`（Editor の process の寿命。今と同じ） | internal のまま。新しい依存なし | +45（約 620） |
+| `unity/Assets/SampleGame/DependOnAll/Editor/Build/PlayEntryRecord.cs`（574） | record の状態の遷移。`PlayEntryState` に `NotEntered`。Record に観測した登録の base の revision と path の 2 欄。`ObserveLog`: 未入場の Error を保留、登録の行は照合の関数へ渡して食い違いだけを書き、要求時解決の行で `matched`、`mismatch` を上書きしない。`MarkEnteredPlay`: 保留した Error で `StartupFailed`。起動の行を見た印を足し、入場（`EnteredPlayMode` か起動の行）で保留した Error を起動の失敗にする。`StopObserving`: 未入場は `NotEntered`、入場済みで一致の行だけなら `unconfirmed`、食い違いの後は観測の欄を変えない。`IsAwaitingPlay(Document?)` を足す（observing で `EnteredPlayMode` 未観測） | record の値は `SessionState`（Editor の process の寿命。今と同じ） | internal のまま。新しい依存なし | +60（約 635） |
 | 新 `unity/Assets/SampleGame/DependOnAll/Editor/Build/PlayEntryOverlayCheck.cs` | 登録の行の読み（`identity=`・`baseRevision=`・行末までの `path=`）と、計画との照合の純粋な関数。path の規則は Runtime の `ContentRevisionGate.TryNormalize` と同じ（絶対 path、`GetFullPath`、末尾の区切りを落とす、Windows は大小文字を区別しない） | 状態を持たない static | internal。`System.IO` だけ | +70 |
-| `unity/Assets/SampleGame/DependOnAll/Editor/Build/PlayEntryTransaction.cs`（445） | 素通りの `PublishPlanned` でも Play の待ちを持つ。`ResumeAwaitingPlay()`（新しい domain が前の domain の待ちを引き取る）。相 `WaitingForTick` の間は押下の facts を持ち、`OnBeforeAssemblyReload` が計画と facts を返す | transaction（domain の寿命。今と同じ） | internal。`IsEntryIdle` は素通りの押下と引き取りの後も、Play に入るか最初の idle の tick までは偽になる（読み手は取得の依頼の処理と窓の `Acquire content`。素通りの押下の間は Play の移行中なので今も待つ。reload の後の引き取りでは、Play に入らなかった時に最初の idle の tick まで 1 tick 遅れるだけ。`ContentAcquireRequests.cs:316-317`、`PlayEntryWindow.cs:71`） | +20 |
+| `unity/Assets/SampleGame/DependOnAll/Editor/Build/PlayEntryTransaction.cs`（445） | 素通りの `PublishPlanned` でも Play の待ちを持つ。`ResumeAwaitingPlay()`（新しい domain が前の domain の待ちを引き取る）。素通りの待ちの印は `PublishPlanned` の前に立てる（A-08）。相 `WaitingForTick` の間は押下の facts を持ち、`OnBeforeAssemblyReload` が計画と facts を返し、判定の tick の収集が失敗した時の `PublishBlocked` にも押下の facts を使う（A-01） | transaction（domain の寿命。今と同じ） | internal。`IsEntryIdle` は素通りの押下と引き取りの後も、Play に入るか最初の idle の tick までは偽になる（読み手は取得の依頼の処理と窓の `Acquire content`。素通りの押下の間は Play の移行中なので今も待つ。reload の後の引き取りでは、Play に入らなかった時に最初の idle の tick まで 1 tick 遅れるだけ。`ContentAcquireRequests.cs:316-317`、`PlayEntryWindow.cs:71`） | +25 |
 | `unity/Assets/SampleGame/DependOnAll/Editor/Build/PlayEntryInterceptor.cs`（384） | static constructor で `PlayEntryRecord.IsAwaitingPlay` なら `ResumeAwaitingPlay()`。`OnBeforeAssemblyReload` が facts を `MarkBlocked` に渡す | 今と同じ | 今と同じ | +6 |
 | `unity/Assets/SampleGame/DependOnAll/Editor/Build/PlayEntryDecision.cs`（493） | `PlayEntryConfigLayer` の summary の 2 行だけ | — | — | ±0 |
 | test 4 file（`PlayEntryOverlayRecordTests`（139）・`PlayEntryRecordTests`（348）・`PlayEntryTransactionTests`・`PlayEntryAcquisitionTransactionTests`）と `ContentRetentionHostTests`（503） | §2.5 の新・変 | — | `SampleGame.Tests.Editor`（Runtime の internal を見られる） | +230 |
 | 新 `tools/s5a-play-record.ps1` | §5.3 の R1・R2 の driver（実機の検証の scenario の基盤の上の case と eval の code だけ） | run ごと | `tools/Harness/Scenario.psm1` | +200 |
+| Console の 1 行を待つ既存の driver（`tools/s43c-acquire-triggers.ps1:624`、`tools/s43c2-cache-repair.ps1:244`、`tools/s43c3-cache-retention.ps1:250`、`tools/s43d-base-selection.ps1:385`、`tools/s43b2-lan-cross-machine.ps1:653`、`tools/s43b4-lan-outage.ps1:341`、`tools/s44b8-samplegame-overlay-play.ps1:83` ほか。正規表現は `state=(EnteredPlay\|Blocked\|StartupFailed)`） | 変えない。理由: どの case も Play に入る押下を前提にし、入らなかった押下はどの読みでもその case の失敗である。変更の後は Error を伴って入らなかった押下が `StartupFailed` で早く終わらず上限まで待つが、合否は変わらない（今も Error の無い未入場は行を出さずに上限まで待つ）。完了したスライスの証拠の道具を、このスライスの都合で書き換えない | — | — | 0 |
 
 - **変える既存 test と理由:** `BeforeReload_WhileWaitingForTheTick_ReturnsThePlan_AndTheClosedTransactionDoesNothingAfterwards` は `OnBeforeAssemblyReload` の戻り値が計画と facts の組になるので読み方だけを変える（assert の中身は変えない）。`LaunchedRoot_IsWrittenOnlyWhenObservationEndsEntered` は TestCase `notEntered` を足すだけ（既存の case は変えない）。他の既存の test は変えずに通る事を期待する（`PlannedOverlay_MatchingRegistration_IsMatched` は既に要求時解決の行を流している）。
 - **行数の警報:** `PlayEntryRecord.cs` は既に 500 行を超える。分割しない。理由: 増分は約 8% で、照合の読みと比較は新しい file へ出す。record の型・観測・Console の 1 行の 3 つの役目の分け方は、S5-c が読み口を作る時に決める（S5-c の gate は読み口と表示を分ける）。今分けると S5-b・S5-c が同じ行を 2 度動かす。他の file は 500 行・50% の警報に当たらない。
@@ -211,11 +218,16 @@ test の完全名の接頭辞は `SampleGame.Tests.Editor.Build.`。「新」は
 | P9 | `path=` を空白で切って読む | AC1 | `PlannedOverlay_SamePathInAnotherSpelling_IsMatched`（空白を含む path の case） |
 | P10 | `OnBeforeAssemblyReload` が押下の facts を返さない（null） | AC7 | `BeforeReload_WhileWaitingForTheTick_ReturnsThePressFacts` |
 | P11 | `ExplicitSettingKeys` から上書きの 2 key を落とす（「3 key」の文に code を合わせる誤り） | AC9 | `ExplicitSettingKeys_AreTheModeKeysPlusTheOverlayKeys` |
+| P12 | `StopObserving` の補いが入場を見ずに、上書きを計画した未入場の record を `mismatch` にする（A-03 (a)） | AC5 | `NotEnteredPlay_ClosesAsNotEntered_AndLaterErrorsDoNotChangeIt`（`overlayPlanned` の case） |
+| P13 | 閉じる時に欄が空なら、登録の行を見たかを見ずに `unconfirmed` にする（A-03 (b)） | AC2 | `PlannedOverlay_EnteredWithoutAnyStartupLine_IsMismatchAtClose` |
+| P14 | 判定の tick の収集が失敗した時に、押下の facts を使わず null で `PublishBlocked` する（A-01） | AC7 | `TickReadFailure_BlocksWithThePressFacts` |
+| P15 | `IsAwaitingPlay` を `state == Planned` だけで判定する（A-04） | AC6 | `IsAwaitingPlay_OnlyForAnObservingRecordThatHasNotEnteredPlay` |
+| P16 | 起動の行を入場の観測にしない（`EnteredPlayMode` だけで入場を決める） | AC8 | `StartupLineWithoutEnteredPlayMode_ClosesByTheEnteredRules` |
 
-program が名指した 2 つの誤り（照合を identity だけに戻す、閉じを外す）は P1 と P5（閉じの別の形が P6・P7）。
+program が名指しした 2 つの誤り（照合を identity だけに戻す、閉じを外す）は P1 と P5（閉じの別の形が P6・P7・P12）。
 
 - **patch で検出しない所（残り）:** interceptor の 2 つの配線（static constructor の引き取りの呼び出し、`OnBeforeAssemblyReload` の facts の受け渡し）は EditMode で呼べない。引き取りの呼び出しを外す誤りは R1 が検出する。facts の受け渡しを外す誤りは、発見 C が差分の 1 行を読んで確かめ、test では検出しない（R1 に足すと Play と reload の実機の case が 1 つ増え、同じ配線の形の `CloseInterruptedWait` は S4-3c の実機で確かめてある）。
-- **誤った実装でも通る test にしないための点検（A1 の自己点検）:** AC3 は行の直後と閉じた後の両方を assert する（閉じる時に直す誤りを通さない）。AC5 は Console の行を test の中で購読して数える（最後に直す誤りを通さない）。AC6 は idle でない tick を挟み、`enteredFirst` の両方を流す（idle を見ない誤りと、入った Play を閉じる誤りを通さない）。AC1 の規則の test は Runtime の規則との一致を表で見る（片方だけ直す誤りを通さない）。既存の `PlannedOverlay_MatchingRegistration_IsMatched` は要求時解決の行を流すので、P2 の誤りでも通る。P2 を検出するのは AC3 の新しい test だけで、そのため名指しする。
+- **誤った実装でも通る test にしないための点検（A1 の自己点検と A2 の A-03 の反映）:** AC3 は行の直後と閉じた後の両方を assert する（閉じる時に直す誤りを通さない）。AC5 は Console の行を test の中で購読して型ごとに数え、上書きを計画した押下も流す（最後に直す誤りと、補いが入場を見ない誤りを通さない）。AC6 は idle でない tick を挟み、`enteredFirst` の両方を流す（idle を見ない誤りと、入った Play を閉じる誤りを通さない）。AC1 の規則の test は Runtime の規則との一致を表で見る（片方だけ直す誤りを通さない）。既存の `PlannedOverlay_MatchingRegistration_IsMatched` は要求時解決の行を流すので、P2 の誤りでも通る。P2 を検出するのは AC3 の新しい test だけで、そのため名指しする。既存の `PlannedOverlay_WithoutTheRegistrationLine_IsMismatch` は要求時解決の行で `mismatch` が決まるので P13 を検出しない。P13 には行を 1 つも流さない新しい test を充てる。
 
 ### 5.3 EditMode で閉じる物と実機（T3）
 
@@ -226,7 +238,7 @@ program が名指した 2 つの誤り（照合を identity だけに戻す、�
 | AC8（Domain Reload が有効な Play） | 遷移の側 | reload の後で `EnteredPlayMode` の前に idle の tick が来ないこと（`isPlayingOrWillChangePlaymode` の値）は Unity の振る舞い → R2 |
 
 - **R1 reload の後の引き取り（Domain Reload 無効、この project の既定）。** 担当: 動作確認の実行担当（B の出口）と判定 C の実行担当。環境: 1 台の PC、検証用の checkout 1 つ（実機の検証の scenario の基盤が用意する）、窓のある Editor、Edit mode、経路 Source（Content Directory を登録しないので S4-4d の crash の窓に入らない）。操作: (1) record を消す。(2) 1 つの eval で、押下が残す record と同じ形（state `Planned`、`observing: true`、`enteredPlayTime: 0`、policy の RunPurpose `spring-full`・経路 `Source`）を `SessionState` の `OSM.PlayEntry.Record.v1` に書き、`EditorUtility.RequestScriptReload()` を呼ぶ。(3) log の offset の後の domain の初期化を待つ。(4) Editor が idle になった後に record を読む。(5) `Debug.LogError("[s5a] unrelated error")` を出す eval。(6) record をもう一度読む。観測と合否: (4) の state が `NotEntered`、`observing` が false、log の offset の後に `[PlayEntry] policy: …| record: state=NotEntered` の行が 1 行。(6) の state・`errorCount` が (4) と同じ。保存する証拠: 2 回の record の JSON、offset の後の log の抜粋、driver の summary。合成の record を使う理由: 本物の順（`EnterPlaymode` の要求の後に reload が先に起きる）は Unity の処理の順に依り、毎回起こせない。R1 が確かめるのは、その順が残す record を reload の後の domain が引き取って閉じる配線である。
-- **R2 Domain Reload が有効な Play（I4 の非退行）。** 環境: R1 と同じ Editor の process。操作: (1) `EditorSettings.enterPlayModeOptionsEnabled = false`（Unity の既定。Play に入る時に domain を reload する）にして、元の値を保存する。(2) record を消し、経路 Source で `EditorApplication.EnterPlaymode()` を 1 回送る。移行の間は eval を送らない（移行の間の eval は Console に Error を残す）。(3) log の `[PlayEntry] policy: …| record: state=(EnteredPlay|StartupFailed|NotEntered)` の行を待つ。(4) 起動の観測の窓（15 秒）の後に record を読む。(5) `ExitPlaymode` の後に record を読む。(6) 設定を元に戻す。観測と合否: (3) の行が `state=EnteredPlay`、`NotEntered` の行が無い。(4) の state `EnteredPlay`・`observing` が true。(5) の state `EnteredPlay`・`observing` false。保存する証拠: 行、2 回の record、`isPlaying`、設定の前後の値、log の抜粋。
+- **R2 Domain Reload が有効な Play（I4 の非退行）。** 環境: R1 と同じ Editor の process。操作: (1) `EditorSettings.enterPlayModeOptionsEnabled = false`（Unity の既定。Play に入る時に domain を reload する）にして、元の値を保存する。(2) record を消し、経路 Source で `EditorApplication.EnterPlaymode()` を 1 回送る。移行の間は eval を送らない（移行の間の eval は Console に Error を残す）。(3) log の `[PlayEntry] policy: …| record: state=(EnteredPlay|StartupFailed|NotEntered)` の行を待つ。(4) 起動の観測の窓（15 秒）の後に record を読む。(5) `ExitPlaymode` の後に record を読む。(6) 設定を元に戻す。設定の file（`ProjectSettings/EditorSettings.asset`）は (1) の前に `Set-ScenarioFile` で管理する file にし、Cleanup の `Reset-ScenarioFiles` でも戻す（終了 stall・中断で (6) が走らない時に残さない。A-09）。観測と合否: (3) の行が `state=EnteredPlay`、`NotEntered` の行が無い。(4) の state `EnteredPlay`・`observing` が true。(5) の state `EnteredPlay`・`observing` false。保存する証拠: 行、2 回の record、`isPlaying`、設定の前後の値、log の抜粋。
 - **未知の操作経路と疎通:** Domain Reload が有効な Play の間の eval の接続の回復（reload の後に eval が通るまでの時間）は、この repo の driver で使った記録が見つからない。未確認。初回確認は動作確認（B の出口の R2 の 1 回）。通らなければ (4) を省き、(3) の行と (5) の record で判定する形を判定 C の前に B へ戻して決める（合否の条件は変えない）。R1 の操作（`SessionState` の書き込み、`RequestScriptReload`、domain の初期化の待ち）は S4-3c の E-C9 と同じ口で、疎通済み。
 - **しない実機の検証:** 4 経路の実 Play、Built + local edits の実 Play（照合の成功の経路は既存の S3-4b・S4 の実機の証拠と、行の順が code で変わっていない事で足りる。§1.1）、本物の reload の順の再現、Domain Reload の有無と経路の組。全回帰の追加。
 - 人間の判断が必要な条件: なし。
@@ -242,8 +254,32 @@ program が名指した 2 つの誤り（照合を identity だけに戻す、�
 
 ### 5.5 A2 の独立レビューと A3 の採否
 
-- A2 独立レビューごとの観点・担当・モデル・ベンダー、入力版: 未実施
-- A3 統合担当・モデル・採否: 未実施
+- A2 独立レビュー（2026-12-15。どちらも A1 の主担当と同じモデルの、新しく起動した別の agent。互いの所見と A1 の会話を渡していない。同じ系列なので共通の盲点がありうる）:
+  - 目的レビュー: 入力は §1 の目的・利用者の原文だけ（sha256 `e3b5242530340ff4c22b06dd298d961f753ee4386fa6bd66788f63588b1df92b`）。読んだ file はその 1 つと本人が記録した。
+  - アーキテクチャゲート: 入力は base `2c1a2447`（`git show` で読み、作業ツリーを使わない）と revision 1 の HANDOFF の固定 copy（sha256 `36af6f541253d6e07927857c6792d29001576a4e456313cfe4c09b39a3fd6a16`。担当が照合した）。阻害 1、重要 2、軽微 6。
+- A3 統合担当: A1 の主担当。採否（全て code で根拠を確かめた）:
+
+| 指摘 | 採否 | 反映した所・理由 |
+|---|---|---|
+| A-01 阻害: 判定の tick の収集が失敗すると、押下の facts を失った `Blocked` が書かれる（N4 の反例） | 採用 | N4 の経路、§2.4、AC7 の新 `TickReadFailure_BlocksWithThePressFacts`、P14、§3。`PlayEntryTransaction.cs:214-220` で確かめた |
+| A-02 重要: N3 と §2.4 の食い違いの行が矛盾。`RegisterContentFirst` で登録の行が `EnteredPlayMode` より前に出うる。閉じる時の欄の優先が無い | 採用 | 「入場」を `EnteredPlayMode` か起動の行の観測と定義し（§2.3 の冒頭）、N3 を未入場に限った。§2.4 に起動の行の遷移と、照合の欄の優先順（上から当てる）を書いた。AC8 の新 test、P16、合格例・不合格例 |
+| A-03 重要: 補いが入場を見ない誤りと、登録の行を見ずに `unconfirmed` にする誤りを検出する test が無い | 採用 | AC5 に `overlayPlanned` の case、AC2 に新 `PlannedOverlay_EnteredWithoutAnyStartupLine_IsMismatchAtClose`、P12・P13。既 `NoOverlayPlanned_NoRegistration_IsNotAMismatch` を AC1 に名指しした |
+| A-04 軽微: `IsAwaitingPlay` の case が無く、`Planned` だけで判定する誤りを通す | 採用 | AC6 の case の列挙、P15 |
+| A-05 軽微: 食い違いの後に観測の欄が上書きされ、証拠が消えうる | 採用 | N2、§2.4 の照合の表、AC4 の `errorFirst` |
+| A-06 軽微: Console の行の型と数が曖昧 | 採用 | S2 と §2.4（`MarkEnteredPlay` の 1 行は型だけ替える。snapshot の経路の interceptor の行は変えない） |
+| A-07 軽微: Console の行を待つ既存の driver が `NotEntered` を待たない | 採用（変えないと決めて理由を書く） | §3 の行。合否が変わらないので道具を変えない |
+| A-08 軽微: 素通りの `PublishPlanned` が投げると待ちが残らない | 採用 | §2.4、§3、AC6 の `publishThrows` |
+| A-09 軽微: R2 の設定が中断で残りうる | 採用 | §5.3 の R2 |
+| A-10 軽微: 大小文字の case は Windows だけ。規則の表の case。行番号 | 採用 | AC1、§1 の現況の行番号 |
+| 目的: 3 つの一致と install の先の観測で一致、未観測は未確認。食い違いは片方向。入らなかった押下は入らなかったで閉じ、以後書き換わらない。reload と取得の中断を挟んでも同じ規則。正規化は両側で同じ | 初稿に在る | N1〜N4、S1〜S2、AC1・AC5〜AC7 |
+| 目的: record は 1 回の押下に結び付き、閉じた record は他の事象で変わらない | 初稿に在る | N3、§2.4 の最後の行、AC5 |
+| 目的: 4 経路で同じ規則。照合の対象でない経路は「一致」と言わず対象外と分かる形 | 一部採用 | 照合は今どおり介入した経路 Built + local edits だけで、他の経路の欄は空（「一致」とは言わない）。対象外と未確定の区別は policy の欄（rule・action・overlay.state）から読み口が導けるので、record に欄を足さず S5-c（読み口）へ送る（§2.6 の Q2） |
+| 目的: Console・窓・Toolbar は同じ record の同じ判定を出す | 初稿に在る（今の形） | 3 つとも `PlayEntryRecord` の値から作る。表示ごとの判定を作らない（S5-c） |
+| 目的: 作らない物（一致の宣言・食い違いを消す操作、Error の文言からの推測、閉じた record の再判定、install の先の判定、判定の厳しさの設定、Play を跨ぐ履歴、表示ごとの判定、起動の制御経路への包み） | 初稿はどれも作らない | 新しい利用者の入力・操作・設定・保存を足さず、Runtime を変えない（§1 の対象外、§4）。この確認で本文は変えない |
+
+- 目的・利用者の 2 欄は変えていない（目的レビューのやり直しは要らない）。
+- 影響する A2 観点の再レビューの要否: 変えたのはアーキテクチャゲートの指摘を受けた §2.3〜§2.5・§3・§5.2・§5.3 で、目的の欄は変えていない。修正の差分の確認は、Draft PR の外部計画レビュー（1 巡目は全体を読む）が兼ねるので、A2 のアーキテクチャゲートをこの版で別に回さない。外部計画レビューを置かないと owner が決めた時は、修正の差分だけを同じ担当（指摘した agent）に確かめさせてから凍結する。
+- 照合の試行（phase-a.md）: 対象外。判定 C の照合 script で合成 fixture の期待を凍結しない（R1 の合成の record は実 Editor の入力で、期待は §5.3 の観測の文）。
 
 ## 6. Phase B 実装結果
 
