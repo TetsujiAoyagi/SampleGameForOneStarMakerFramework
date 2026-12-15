@@ -139,6 +139,35 @@ namespace SampleGame.Tests.Editor.Build
             Assert.That(Environment.GetEnvironmentVariable(A), Is.EqualTo("previous"));
         }
 
+        [Test]
+        public void ReleaseOnePlayLedger_RestoresOnlyTheGivenGeneration_EvenDuringTheTransition()
+        {
+            ApplyOnePlay();
+            var first = ContentDeliveryPlayBridge.OnePlayLedgerGeneration;
+            Assert.That(first, Is.Not.Empty);
+            ContentDeliveryPlayBridge.ApplyForOnePlay(new[] { new KeyValuePair<string, string>(A, "placed"), new KeyValuePair<string, string>(B, "placedB") });
+            var second = ContentDeliveryPlayBridge.OnePlayLedgerGeneration;
+            Assert.That(second, Is.Not.EqualTo(first), "置き直すたびに世代が変わる（同じ値でも）");
+
+            ContentDeliveryPlayBridge.ReleaseOnePlayLedger(first);
+            ContentDeliveryPlayBridge.ReleaseOnePlayLedger("");
+            AssertPlaced();
+            ContentDeliveryPlayBridge.ReleaseOnePlayLedger(second);
+            AssertRestored();
+            Assert.That(ContentDeliveryPlayBridge.OnePlayLedgerGeneration, Is.Empty);
+        }
+
+        [Test]
+        public void ReleaseOnePlayLedger_DoesNotTouchAManualLedger()
+        {
+            Environment.SetEnvironmentVariable(A, "window");
+            SessionState.SetString(LedgerKey, "{\"keys\":[\"" + A + "\"],\"previous\":[\"previous\"],\"installed\":[\"window\"],\"generation\":\"g\"}");
+            Assert.That(ContentDeliveryPlayBridge.OnePlayLedgerGeneration, Is.Empty);
+            ContentDeliveryPlayBridge.ReleaseOnePlayLedger("g");
+            Assert.That(ContentDeliveryPlayBridge.HasManualLedger, Is.True);
+            Assert.That(Environment.GetEnvironmentVariable(A), Is.EqualTo("window"));
+        }
+
         // ═══ AC3・AC4: 手で戻す ledger ═══
 
         [Test]

@@ -28,6 +28,10 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal Action ReleaseSnapshot { get; set; } = () => { };
         /// <summary>record の観測を閉じる（Play に至らずに idle へ戻った時）。</summary>
         internal Action CloseObservation { get; set; } = () => { };
+        /// <summary>今の「1 回の Play で戻す」ledger の世代（無ければ空）。</summary>
+        internal Func<string> OnePlayLedgerGeneration { get; set; } = () => string.Empty;
+        /// <summary>世代が引数の「1 回の Play で戻す」ledger だけを戻す（置き直された ledger は触らない）。</summary>
+        internal Action<string> ReleaseOnePlayLedger { get; set; } = _ => { };
 
         // ─── 経路 Built + local edits だけが呼ぶ port ───
 
@@ -85,8 +89,13 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         private readonly PlayEntryPorts _ports;
         private Phase _phase = Phase.Idle;
-        // EnterPlaymode を呼んだが EnteredPlayMode をまだ見ていない。Play に至らずに idle へ戻ったら、準備と観測を閉じる。
+        // Play に入る計画を record に書いた（入口自身の EnterPlaymode、素通りの Play、reload の前の domain から引き取った待ち）が、
+        // EnteredPlayMode をまだ見ていない。Play に至らずに idle へ戻ったら、準備と観測を閉じる。
         private bool _awaitingPlay;
+        // Play の待ちを持った時の「1 回の Play で戻す」ledger の世代（待っていた Play のための ledger。無ければ空）。
+        private string _awaitedLedger = string.Empty;
+        // 相 WaitingForTick の押下の時点の facts（判定の前の収集）。reload で途切れた押下と、判定の tick の収集の失敗の record に使う。
+        private PlayEntryFacts? _pressFacts;
 
         // ─── 取得の待ち（1 回の押下の間） ───
         // 待っている操作の id と取得の欄。始まり方が Deferred の時は、合流の key が違って先に走っていた操作の id。
@@ -112,14 +121,29 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         /// <summary>
         /// script の reload の直前（入口の callback が呼ぶ）。どの相でも transaction を閉じて相を Idle に戻し、取り消した押下の判定を
-        /// 待っていた時（相 WaitingForTick）だけ、record に残す計画を返す（押下が理由なしに消えないように）。他の相は null。
+        /// 待っていた時（相 WaitingForTick）だけ、record に残す計画と押下の時点の facts を返す（押下が理由なしに消えず、RunPurpose・経路・
+        /// Variant の有無も残るように）。他の相は計画も facts も null。
         /// </summary>
-        internal PlayEntryPlan? OnBeforeAssemblyReload()
+        internal (PlayEntryPlan? Plan, PlayEntryFacts? Facts) OnBeforeAssemblyReload()
         {
-            var plan = PlayEntryDecision.PressInterruptedByReload(_phase == Phase.WaitingForTick);
+            var waiting = _phase == Phase.WaitingForTick;
+            var plan = PlayEntryDecision.PressInterruptedByReload(waiting);
+            var facts = waiting ? _pressFacts : null;
             _closedForReload = true;
             _phase = Phase.Idle;
-            return plan;
+            _pressFacts = null;
+            return (plan, facts);
+        }
+
+        /// <summary>
+        /// reload の後の初期化（入口の static constructor が呼ぶ）: 前の domain が Play に入る計画を書いたまま EnteredPlayMode を見ずに reload
+        /// した（record が <see cref="PlayEntryRecord.IsAwaitingPlay"/>）時に、その Play の待ちを引き取る。Play に入れば EnteredPlayMode が待ちを消し、
+        /// 入らなければ最初の idle の tick で観測を閉じる。
+        /// </summary>
+        internal void ResumeAwaitingPlay()
+        {
+            if (_closedForReload) return;
+            BeginAwaitingPlay();
         }
 
         /// <summary>ExitingEditMode。ここの判定は取り消すかどうかにだけ使い、最終の判断は tick で行う。</summary>
@@ -135,6 +159,16 @@ namespace SampleGame.DependOnAll.Editor.Build
             }
 
             var entering = _phase == Phase.Entering;
+            // 前の押下の Play の待ちが残っている（Play に至らず、idle の閉じの tick より先に次の押下が来た）。入口自身の EnterPlaymode の中の
+            // 同期の再入ではないので、新しい押下を受ける前に前の待ちを確定する: 前の record を新しい計画が閉じずに上書きせず、前の待ちが
+            // 後で新しい押下の record と複製を閉じないように。待っていた Play のための「1 回の Play で戻す」ledger も、ここで戻す
+            // （移行中は idle の戻しが効かず、残すと新しい押下の判定が前の押下の値で素通りする）。その後に置き直された ledger は戻さない。
+            if (_awaitingPlay && !entering)
+            {
+                var awaitedLedger = _awaitedLedger;
+                SettleAwaitingPlay();
+                _ports.ReleaseOnePlayLedger(awaitedLedger);
+            }
             var facts = TryCollect(validateCandidate: false, out var failure);
             var plan = facts != null ? PlayEntryDecision.Decide(facts) : failure!;
 
@@ -150,7 +184,13 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (plan.Action == PlayEntryAction.PassThrough)
             {
                 // 再入の素通りは tick で書いた計画のまま。行 3 の一回の ledger は入口自身が置いたもの。
-                if (!entering && plan.Rule != PlayEntryRule.BatchMode) _ports.PublishPlanned(facts, plan);
+                // 素通りの Play も Play の待ちを持つ（他の購読者が Play を取り消すと、観測が開いたまま残るので）。待ちは計画を書く前に
+                // 持つ: 書く途中で投げても、書けた観測を idle の tick が閉じる。
+                if (!entering && plan.Rule != PlayEntryRule.BatchMode)
+                {
+                    BeginAwaitingPlay();
+                    _ports.PublishPlanned(facts, plan);
+                }
                 return;
             }
 
@@ -163,6 +203,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 _phase = Phase.WaitingForTick;
                 _ownStarted = false;
+                _pressFacts = facts;
             }
         }
 
@@ -197,11 +238,9 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (_closedForReload) return;
             if (_awaitingPlay && _phase == Phase.Idle && _ports.IsIdle())
             {
-                // 再 Play の要求が Play に至らなかった（受理されない、移行の中断、再入での拒否）。置いた複製と開始 Scene を戻し、
-                // Planned のまま開いた観測を閉じる。ledger は ContentDeliveryPlayBridge.HandleIdle が戻す。
-                _awaitingPlay = false;
-                _ports.ReleaseSnapshot();
-                _ports.CloseObservation();
+                // 再 Play の要求が Play に至らなかった（受理されない、移行の中断、再入での拒否、素通りの Play の取り消し、reload の後に
+                // 引き取った待ち）。置いた複製と開始 Scene を戻し、開いた観測を閉じる。ledger は ContentDeliveryPlayBridge.HandleIdle が戻す。
+                SettleAwaitingPlay();
             }
             if (_phase == Phase.Acquiring)
             {
@@ -210,17 +249,35 @@ namespace SampleGame.DependOnAll.Editor.Build
             }
             if (_phase != Phase.WaitingForTick || !_ports.IsIdle()) return;
             _phase = Phase.Idle;
+            var pressFacts = _pressFacts;
+            _pressFacts = null;
 
             var facts = TryCollect(validateCandidate: true, out var failure);
             var plan = facts != null ? PlayEntryDecision.Decide(facts) : failure!;
             if (plan.Action == PlayEntryAction.Reject)
             {
                 // 検証済みの base が無い Play だけが取得を待つ。前の行（明示設定・ledger・競合など）は今のまま止まる。
+                // 判定の tick の収集が失敗した時は、押下の時点の facts で record を書く（RunPurpose・経路・Variant の有無を落とさない）。
                 if (plan.Rule == PlayEntryRule.NoVerifiedCandidate && facts != null) StartAcquisition(facts, plan, retry: false);
-                else _ports.PublishBlocked(facts, plan);
+                else _ports.PublishBlocked(facts ?? pressFacts, plan);
                 return;
             }
             Proceed(facts, plan);
+        }
+
+        // Play の待ちを確定する: 置いた複製と開始 Scene を戻し、観測を閉じる（record が Play に入ったかで閉じ方を決める）。
+        private void BeginAwaitingPlay()
+        {
+            _awaitingPlay = true;
+            _awaitedLedger = _ports.OnePlayLedgerGeneration();
+        }
+
+        private void SettleAwaitingPlay()
+        {
+            _awaitingPlay = false;
+            _awaitedLedger = string.Empty;
+            _ports.ReleaseSnapshot();
+            _ports.CloseObservation();
         }
 
         /// <summary>
@@ -357,7 +414,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 if (plan.Action == PlayEntryAction.Intervene) _ports.ApplyForOnePlay(plan.Environment);
                 _ports.PublishPlanned(facts, plan);
                 _phase = Phase.Entering;
-                _awaitingPlay = true;
+                BeginAwaitingPlay();
                 _ports.EnterPlaymode();
             }
             catch (Exception ex)

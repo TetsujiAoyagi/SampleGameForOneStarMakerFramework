@@ -332,6 +332,103 @@ namespace SampleGame.Tests.Editor.Build
             StringAssert.Contains("script reload", closed.policy.reason);
         }
 
+        // ═══ Play に入らなかった押下と入場の観測（S5-a の AC5・AC6・AC8）═══
+
+        private static PlayEntryPlan LocalEditsOverlayPlan() =>
+            new PlayEntryPlan(PlayEntryAction.Intervene, PlayEntryRule.LocalEditsRoute, "because", PlayEntryDecision.Directory, revision: "rev-1")
+                .WithOverlay(new PlayEntryOverlayResult(PlayEntryOverlayState.Built, 1, Array.Empty<PlayEntryUnbuildableRoot>(), 0.1, 0.1, 0.1, 1.0,
+                    new PlayEntryOverlayArtifact(true, "overlay-1", @"D:\content\overlay-1", "", null)));
+
+        [Test]
+        public void NotEnteredPlay_ClosesAsNotEntered_AndLaterErrorsDoNotChangeIt([Values] bool errorBeforeClose, [Values] bool overlayPlanned)
+        {
+            var lines = new List<(LogType Type, string Message)>();
+            void OnLog(string message, string stack, LogType type)
+            {
+                if (message.StartsWith(PlayEntryRecord.LogPrefix, StringComparison.Ordinal)) lines.Add((type, message));
+            }
+            Application.logMessageReceived += OnLog;
+            try
+            {
+                if (overlayPlanned) PlayEntryRecord.BeginPlanned(Facts(PlayEntryRoute.BuiltWithLocalEdits), LocalEditsOverlayPlan());
+                else PlayEntryRecord.BeginPlanned(Facts(), SourcePlan());
+                if (errorBeforeClose)
+                {
+                    // 例: Play の移行の間に送った eval の timeout が Console に残す Error。
+                    PlayEntryRecord.ObserveLog("Failed to handle /api/exec request: Main thread operation timed out", LogType.Error, 5);
+                    Assert.That(Current.record.state, Is.EqualTo("Planned"), "入場の観測が無い間の Error は状態を変えない");
+                    Assert.That(lines, Is.Empty, "入場の観測が無い間の Error は 1 行を出さない");
+                }
+
+                Assert.That(PlayEntryRecord.StopObserving(), Is.Null, "入らなかった Play は起動の根の値を返さない");
+                var closed = Current.record;
+                Assert.That((closed.state, closed.observing, closed.overlayCheck), Is.EqualTo(("NotEntered", false, "")));
+                Assert.That(closed.errorCount, Is.EqualTo(errorBeforeClose ? 1 : 0));
+                Assert.That(lines.Select(x => x.Type), Is.EqualTo(new[] { LogType.Log }), "閉じた時に Log の 1 行だけ");
+                Assert.That(lines[0].Message, Does.Contain("state=NotEntered"));
+
+                PlayEntryRecord.ObserveLog("later unrelated error", LogType.Error, 6);
+                PlayEntryRecord.ObserveLog(PlayEntryRecord.ContentResolutionLogMarker + "wired=true", LogType.Log, 7);
+                PlayEntryRecord.MarkEnteredPlay(8);
+                Assert.That(PlayEntryRecord.StopObserving(), Is.Null);
+                var after = Current.record;
+                Assert.That((after.state, after.observing, after.errorCount, after.overlayCheck),
+                    Is.EqualTo(("NotEntered", false, errorBeforeClose ? 1 : 0, "")), "閉じた record は後の Error・行・通知で変わらない");
+                Assert.That(lines, Has.Count.EqualTo(1));
+                Assert.That(lines.Select(x => x.Message), Has.None.Contains("state=StartupFailed"));
+            }
+            finally { Application.logMessageReceived -= OnLog; }
+        }
+
+        [Test]
+        public void StartupLineWithoutEnteredPlayMode_ClosesByTheEnteredRules([Values] bool errorBeforeLine)
+        {
+            PlayEntryRecord.BeginPlanned(Facts(), SourcePlan());
+            if (errorBeforeLine) PlayEntryRecord.ObserveLog("before the line", LogType.Error, 1);
+            Assert.That(Current.record.state, Is.EqualTo("Planned"));
+            PlayEntryRecord.ObserveLog(PlayEntryRecord.IntakeLogMarker + "scene=Title copy=" + TitleCopy + " active=true", LogType.Log, 2);
+            Assert.That(Current.record.state, Is.EqualTo(errorBeforeLine ? "StartupFailed" : "Planned"), "起動の行の時点で保留した Error を起動の失敗にする");
+
+            PlayEntryRecord.StopObserving();
+            var record = Current.record;
+            Assert.That((record.state, record.observing), Is.EqualTo((errorBeforeLine ? "StartupFailed" : "EnteredPlay", false)),
+                "起動の行は Play に入った観測なので NotEntered にしない");
+        }
+
+        [Test]
+        public void IsAwaitingPlay_OnlyForAnObservingRecordThatHasNotEnteredPlay()
+        {
+            Assert.That(PlayEntryRecord.IsAwaitingPlay(null), Is.False, "record 無し");
+
+            PlayEntryRecord.BeginPlanned(Facts(), SourcePlan());
+            Assert.That(PlayEntryRecord.IsAwaitingPlay(Current), Is.True, "observing で未入場の Planned");
+
+            PlayEntryRecord.BeginPlanned(Facts(PlayEntryRoute.BuiltWithLocalEdits), LocalEditsOverlayPlan());
+            PlayEntryRecord.ObserveLog(PlayEntryRecord.OverlayRegisteredLogMarker + "identity=overlay-2 baseRevision=rev-1 path=D:\\content\\overlay-2", LogType.Log, 1);
+            Assert.That((Current.record.state, Current.record.observing), Is.EqualTo(("StartupFailed", true)));
+            Assert.That(PlayEntryRecord.IsAwaitingPlay(Current), Is.True, "observing で EnteredPlayMode 前の食い違いの StartupFailed");
+
+            PlayEntryRecord.MarkEnteredPlay(2);
+            Assert.That(PlayEntryRecord.IsAwaitingPlay(Current), Is.False, "EnteredPlayMode 済み");
+            PlayEntryRecord.StopObserving();
+            Assert.That(PlayEntryRecord.IsAwaitingPlay(Current), Is.False, "observing でない StartupFailed");
+
+            PlayEntryRecord.BeginPlanned(Facts(), SourcePlan());
+            PlayEntryRecord.MarkEnteredPlay(3);
+            PlayEntryRecord.StopObserving();
+            Assert.That((Current.record.state, PlayEntryRecord.IsAwaitingPlay(Current)), Is.EqualTo(("EnteredPlay", false)), "observing でない EnteredPlay");
+
+            PlayEntryRecord.BeginPlanned(Facts(), SourcePlan());
+            PlayEntryRecord.StopObserving();
+            Assert.That((Current.record.state, PlayEntryRecord.IsAwaitingPlay(Current)), Is.EqualTo(("NotEntered", false)), "observing でない NotEntered");
+
+            PlayEntryRecord.BeginAcquiring(Facts(PlayEntryRoute.Built), PlayEntryDecision.WaitingForAcquisition(NoCandidatePlan(), Waited()));
+            Assert.That(PlayEntryRecord.IsAwaitingPlay(Current), Is.False, "Acquiring");
+
+            PlayEntryRecord.MarkBlocked(Facts(PlayEntryRoute.Built), NoCandidatePlan());
+            Assert.That(PlayEntryRecord.IsAwaitingPlay(Current), Is.False, "Blocked");
+        }
+
         [Test]
         public void Settings_BuiltWithOpenScenes_Persists()
         {

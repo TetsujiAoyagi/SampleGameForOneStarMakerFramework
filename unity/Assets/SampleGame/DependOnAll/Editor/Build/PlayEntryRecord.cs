@@ -9,8 +9,11 @@ using UnityEngine;
 
 namespace SampleGame.DependOnAll.Editor.Build
 {
-    /// <summary>保存値は名前なので末尾に足す。<see cref="Acquiring"/> は Play を待たせて取得の終わりを待っている間。</summary>
-    internal enum PlayEntryState { Planned, EnteredPlay, Blocked, StartupFailed, Acquiring }
+    /// <summary>
+    /// 保存値は名前なので末尾に足す。<see cref="Acquiring"/> は Play を待たせて取得の終わりを待っている間。<see cref="NotEntered"/> は
+    /// Play に入る計画を書いたが、Play に入った観測（EnteredPlayMode か起動の行）が無いまま観測を閉じた押下。
+    /// </summary>
+    internal enum PlayEntryState { Planned, EnteredPlay, Blocked, StartupFailed, Acquiring, NotEntered }
 
     /// <summary>
     /// 直近の Play の policy（Play の前に決めた規則と計画）と record（その Play で起きた事実）。別の型にして混ぜない。
@@ -180,6 +183,11 @@ namespace SampleGame.DependOnAll.Editor.Build
             public string sealedLog = "";
             public double enteredPlayTime;
             public bool observing;
+            /// <summary>
+            /// EnteredPlayMode の前に起動の行（取り込み・登録・要求時解決・sealed）を観測した。起動の行は Play mode の Runtime だけが出すので、
+            /// Play に入った観測として数える（登録の行は EnteredPlayMode より前に出うる）。
+            /// </summary>
+            public bool sawStartupLine;
             /// <summary>起動の取り込みの段が log に出した Scene 名（宣言とは別の欄）。</summary>
             public string[] intake = Array.Empty<string>();
             /// <summary>Scene ごとの由来。取り込みで snapshot、起動の後に同名が複製以外の path から読まれたら snapshot->other。</summary>
@@ -188,8 +196,13 @@ namespace SampleGame.DependOnAll.Editor.Build
             public string copiesRemoved = "";
             /// <summary>起動の log で観測した、上書きつきの登録の identity。観測していなければ空。</summary>
             public string overlayRegistered = "";
+            /// <summary>起動の log で観測した、上書きつきの登録の base の revision と path（登録の行のまま）。観測していなければ空。</summary>
+            public string overlayRegisteredBaseRevision = "";
+            public string overlayRegisteredPath = "";
             /// <summary>
-            /// 入口の計画と起動の登録の突き合わせ（入口が新しい経路で介入した Play だけ）: <c>matched</c>・<c>mismatch</c>・空（未確定か対象外）。
+            /// 入口の計画と起動の登録の突き合わせ（入口が新しい経路で介入した Play だけ）: <c>matched</c>（3 つが一致し、起動が install の後の
+            /// 要求時解決の行まで届いた）・<c>unconfirmed</c>（一致する登録を見たが、要求時解決の行が来ずに観測を閉じた）・<c>mismatch</c>・
+            /// 空（未確定か対象外）。<c>mismatch</c> は同じ Play の中で他の値に戻さない。
             /// </summary>
             public string overlayCheck = "";
             /// <summary>Play を待たせた取得（取得を伴わない Play は空の欄）。</summary>
@@ -277,17 +290,30 @@ namespace SampleGame.DependOnAll.Editor.Build
             Debug.LogWarning(FormatConsoleLine(document));
         }
 
-        /// <summary>EnteredPlayMode。既に失敗を観測していれば StartupFailed を保つ。</summary>
+        /// <summary>
+        /// EnteredPlayMode。保留した Error・Exception と照合の食い違いがあれば StartupFailed、無ければ EnteredPlay。Console の 1 行は
+        /// EnteredPlay なら Log、StartupFailed なら Warning で 1 回出す（Error で出すと入口自身の 1 行が観測中の Error 件数に混ざる）。
+        /// </summary>
         internal static void MarkEnteredPlay(double now)
         {
             var document = Load();
             if (document == null || !document.record.observing) return;
             document.record.enteredPlayTime = now;
-            if (document.record.errorCount + document.record.exceptionCount == 0 && document.record.overlayCheck != "mismatch")
-                document.record.state = nameof(PlayEntryState.EnteredPlay);
+            var failed = HasStartupFailure(document.record);
+            document.record.state = (failed ? PlayEntryState.StartupFailed : PlayEntryState.EnteredPlay).ToString();
             Save(document);
-            Debug.Log(FormatConsoleLine(document));
+            if (failed) Debug.LogWarning(FormatConsoleLine(document));
+            else Debug.Log(FormatConsoleLine(document));
         }
+
+        /// <summary>
+        /// Play に入った観測があるか（EnteredPlayMode か起動の行）。無い間の Error は Play の前の Editor の Error でありうるので、起動の失敗に
+        /// せず数えて保留する（入らなかった押下を起動の失敗と言わない）。
+        /// </summary>
+        private static bool HasEntered(Record record) => record.enteredPlayTime > 0 || record.sawStartupLine;
+
+        private static bool HasStartupFailure(Record record) =>
+            record.errorCount + record.exceptionCount != 0 || record.overlayCheck == OverlayMismatch;
 
         /// <summary>Application.logMessageReceived の 1 件。観測窓の外と観測していない時は無視する。</summary>
         internal static void ObserveLog(string message, LogType type, double now)
@@ -299,50 +325,11 @@ namespace SampleGame.DependOnAll.Editor.Build
             var document = Load();
             if (document == null || !document.record.observing) return;
 
-            if (type == LogType.Log && message.StartsWith(OverlayRegisteredLogMarker, StringComparison.Ordinal))
-            {
-                document.record.overlayRegistered = ParseToken(message, "identity=");
-                if (ChecksOverlay(document))
-                {
-                    // 計画の上書きと違う identity、または上書きを計画しなかった Play の登録は、どちらも計画と起動が食い違う。
-                    var planned = document.policy.overlay.identity;
-                    if (planned.Length != 0 && string.Equals(planned, document.record.overlayRegistered, StringComparison.Ordinal))
-                        document.record.overlayCheck = "matched";
-                    else
-                        MarkOverlayMismatch(document, planned.Length == 0
-                            ? "The overlay was not planned, but startup registered overlay " + document.record.overlayRegistered + "."
-                            : "Startup registered overlay " + document.record.overlayRegistered + ", not the planned " + planned + ".");
-                }
-                Save(document);
-                return;
-            }
-
-            if (type == LogType.Log && message.StartsWith(ContentResolutionLogMarker, StringComparison.Ordinal))
-            {
-                // 登録の後の行。計画した上書きの登録の行がここまでに無ければ、起動は上書きを重ねていない。
-                if (ChecksOverlay(document) && document.record.overlayCheck.Length == 0 && document.policy.overlay.identity.Length != 0)
-                {
-                    MarkOverlayMismatch(document, "The overlay " + document.policy.overlay.identity + " was planned, but startup did not report registering it.");
-                    Save(document);
-                }
-                return;
-            }
-
-            if (type == LogType.Log && message.StartsWith(IntakeLogMarker, StringComparison.Ordinal))
-            {
-                var scene = ParseToken(message, "scene=");
-                if (scene.Length != 0 && !document.record.intake.Contains(scene, StringComparer.Ordinal))
-                {
-                    document.record.intake = document.record.intake.Append(scene).ToArray();
-                    SetOrigin(document, scene, OriginSnapshot, ParseToken(message, "copy="));
-                    Save(document);
-                }
-                return;
-            }
-
             if (type == LogType.Log)
             {
-                document.record.sealedLog = message;
+                // ここから下の Log は全て起動の行で、Play に入った観測でもある。保留した Error はこの時点で起動の失敗にする。
+                MarkStartupLineSeen(document);
+                ObserveStartupLine(document, message);
                 Save(document);
                 return;
             }
@@ -352,12 +339,101 @@ namespace SampleGame.DependOnAll.Editor.Build
             if (type == LogType.Exception) document.record.exceptionCount++;
             else document.record.errorCount++;
             if (document.record.firstFailure.Length == 0) document.record.firstFailure = message;
+            if (!HasEntered(document.record))
+            {
+                Save(document);
+                return;
+            }
             var firstFailure = document.record.state != nameof(PlayEntryState.StartupFailed);
             document.record.state = nameof(PlayEntryState.StartupFailed);
             Save(document);
             // Warning にする。Error で出すと入口自身の 1 行が観測中の Error 件数に混ざる。
             if (firstFailure) Debug.LogWarning(FormatConsoleLine(document));
         }
+
+        // EnteredPlayMode の前の最初の起動の行: 入場の印を立て、保留した Error があれば起動の失敗にする（Warning の 1 行）。
+        private static void MarkStartupLineSeen(Document document)
+        {
+            var record = document.record;
+            if (record.enteredPlayTime > 0 || record.sawStartupLine) return;
+            record.sawStartupLine = true;
+            if (record.errorCount + record.exceptionCount == 0 || record.state == nameof(PlayEntryState.StartupFailed)) return;
+            record.state = nameof(PlayEntryState.StartupFailed);
+            Debug.LogWarning(FormatConsoleLine(document));
+        }
+
+        private static void ObserveStartupLine(Document document, string message)
+        {
+            if (message.StartsWith(OverlayRegisteredLogMarker, StringComparison.Ordinal))
+            {
+                ObserveRegistration(document, PlayEntryOverlayCheck.Parse(message));
+                return;
+            }
+
+            if (message.StartsWith(ContentResolutionLogMarker, StringComparison.Ordinal))
+            {
+                // 要求時解決の行は install の後の配線の段で出る。一致する登録の行を見ていればここで初めて一致と言い、計画した上書きの
+                // 登録の行がここまでに無ければ、起動は上書きを重ねていない。
+                if (!ChecksOverlay(document) || document.record.overlayCheck.Length != 0 || document.policy.overlay.identity.Length == 0) return;
+                if (SawMatchingRegistration(document)) document.record.overlayCheck = OverlayMatched;
+                else MarkOverlayMismatch(document, NotRegisteredMessage(document));
+                return;
+            }
+
+            if (message.StartsWith(IntakeLogMarker, StringComparison.Ordinal))
+            {
+                var scene = ParseToken(message, "scene=");
+                if (scene.Length != 0 && !document.record.intake.Contains(scene, StringComparer.Ordinal))
+                {
+                    document.record.intake = document.record.intake.Append(scene).ToArray();
+                    SetOrigin(document, scene, OriginSnapshot, ParseToken(message, "copy="));
+                }
+                return;
+            }
+
+            document.record.sealedLog = message;
+        }
+
+        /// <summary>
+        /// 登録の行。食い違いを一度書いた Play では、観測の欄（食い違いを示した値）も照合の欄も変えない。それ以外は観測した 3 つを書き、
+        /// 照合の対象の Play で計画と違えば食い違い。一致しても欄は変えない（一致は要求時解決の行が来るまで言わず、既に一致なら一致のまま）。
+        /// 照合の途中（一致する登録を見た事）は record の欄だけに置き、要求時解決の行と閉じる時に record から計算し直す。
+        /// </summary>
+        private static void ObserveRegistration(Document document, PlayEntryOverlayCheck.Registration registered)
+        {
+            var record = document.record;
+            if (record.overlayCheck == OverlayMismatch) return;
+            record.overlayRegistered = registered.Identity;
+            record.overlayRegisteredBaseRevision = registered.BaseRevision;
+            record.overlayRegisteredPath = registered.Path;
+            if (!ChecksOverlay(document) || SawMatchingRegistration(document)) return;
+            var overlay = document.policy.overlay;
+            MarkOverlayMismatch(document, overlay.identity.Length == 0
+                ? "The overlay was not planned, but startup registered overlay " + registered.Identity + "."
+                : "Startup registered overlay " + registered.Identity + " (base revision " + registered.BaseRevision + ", path " + registered.Path +
+                  "), not the planned overlay " + overlay.identity + " (base revision " + record.revision + ", path " + overlay.contentPath + ").");
+        }
+
+        // 観測した登録が計画の上書きと 3 つとも一致するか（record の欄から読む）。
+        private static bool SawMatchingRegistration(Document document) =>
+            document.record.overlayRegistered.Length != 0
+            && PlayEntryOverlayCheck.Matches(document.policy.overlay.identity, document.record.revision, document.policy.overlay.contentPath,
+                new PlayEntryOverlayCheck.Registration(document.record.overlayRegistered, document.record.overlayRegisteredBaseRevision,
+                    document.record.overlayRegisteredPath));
+
+        private static string NotRegisteredMessage(Document document) =>
+            "The overlay " + document.policy.overlay.identity + " was planned, but startup did not report registering it.";
+
+        internal const string OverlayMatched = "matched";
+        internal const string OverlayMismatch = "mismatch";
+        internal const string OverlayUnconfirmed = "unconfirmed";
+
+        /// <summary>
+        /// reload の後の domain が引き取る Play の待ちか: 観測中で、EnteredPlayMode を観測していない record（状態は問わない。Play の前の
+        /// 照合の食い違いの StartupFailed も含む）。Acquiring・Blocked と閉じた record は観測していないので偽。
+        /// </summary>
+        internal static bool IsAwaitingPlay(Document? document) =>
+            document != null && document.record.observing && document.record.enteredPlayTime <= 0;
 
         /// <summary>
         /// 宣言の Scene が、起動の後に複製以外の path で load された。由来を snapshot->other にし、Warning を 1 回の Play で identity ごとに
@@ -399,27 +475,53 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         /// <summary>
         /// 観測が終わった Play の起動の値: content の候補を選んだ Play の観測が <c>EnteredPlay</c> のまま閉じた時だけ返す（観測の窓の中の失敗は
-        /// 閉じるまで分からないので、観測中は返さない）。経路 Source・素通り・候補の digest の無い record は null。record は値を返すだけで cache を書かない。
+        /// 閉じるまで分からないので、観測中は返さない）。<c>EnteredPlay</c> は EnteredPlayMode を観測し、観測の窓の間に失敗が無かった事を言う:
+        /// 起動の行だけで入場済みにして閉じた record（EnteredPlayMode を観測していない）は返さない。照合の欄（<c>matched</c>・<c>unconfirmed</c>）は
+        /// 見ない（根が守るのは base の revision で、上書きの directory は cache の entry ではない）。経路 Source・素通り・候補の digest の無い record は null。
+        /// record は値を返すだけで cache を書かない。
         /// </summary>
         internal static Launch? LaunchOf(Document? document)
         {
-            if (document == null || document.record.observing || document.record.state != nameof(PlayEntryState.EnteredPlay)) return null;
+            if (document == null || document.record.observing || document.record.state != nameof(PlayEntryState.EnteredPlay)
+                || document.record.enteredPlayTime <= 0) return null;
             var record = document.record;
             if (record.revision.Length == 0 || record.revision == Unknown || record.candidateDigest.Length == 0 || document.policy.runPurpose.Length == 0)
                 return null;
             return new Launch(document.policy.runPurpose, record.revision, record.candidateDigest, record.bootstrapUnits.ToArray());
         }
 
-        /// <summary>Edit mode に戻った。観測を閉じ、record は読めるまま残す。この呼び出しが観測を閉じた時は、起動の値（<see cref="LaunchOf"/>）を返す。</summary>
+        /// <summary>
+        /// 観測を閉じ、record は読めるまま残す。この呼び出しが観測を閉じた時は、起動の値（<see cref="LaunchOf"/>）を返す。閉じる口は 2 つ
+        /// （Edit mode に戻った時と、Play に至らずに Editor が idle に戻った時）で、どちらもここを通る。
+        /// <para>
+        /// Play に入った観測（EnteredPlayMode か起動の行）が無ければ <see cref="PlayEntryState.NotEntered"/> で閉じ、Console に Log の 1 行を出す
+        /// （照合の欄は書かない。保留した Error は件数と最初の文だけを残し、起動の失敗にしない）。入った Play で EnteredPlayMode を見ていない
+        /// （起動の行だけ）なら、入った Play の規則（失敗が無ければ EnteredPlay、あれば StartupFailed）で閉じる。照合の欄が空なら、一致する登録を
+        /// 見ていれば <c>unconfirmed</c>、計画した上書きの登録を見ていなければ食い違い。
+        /// </para>
+        /// </summary>
         internal static Launch? StopObserving()
         {
             var document = Load();
             if (document == null || !document.record.observing) return null;
-            // 起動が要求時解決の行に届かずに終わった Play でも、計画した上書きの登録の行が無ければ食い違いとして残す。
-            if (ChecksOverlay(document) && document.record.overlayCheck.Length == 0 && document.policy.overlay.identity.Length != 0
-                && document.record.enteredPlayTime > 0)
-                MarkOverlayMismatch(document, "The overlay " + document.policy.overlay.identity + " was planned, but startup did not report registering it.");
-            document.record.observing = false;
+            var record = document.record;
+            if (!HasEntered(record))
+            {
+                record.state = nameof(PlayEntryState.NotEntered);
+                record.observing = false;
+                Save(document);
+                Debug.Log(FormatConsoleLine(document));
+                return null;
+            }
+            if (ChecksOverlay(document) && record.overlayCheck.Length == 0 && document.policy.overlay.identity.Length != 0)
+            {
+                // 起動が要求時解決の行に届かずに終わった Play。一致する登録は見たが install の先を観測していない、または登録の行が無い。
+                if (SawMatchingRegistration(document)) record.overlayCheck = OverlayUnconfirmed;
+                else MarkOverlayMismatch(document, NotRegisteredMessage(document));
+            }
+            if (record.enteredPlayTime <= 0)
+                record.state = (HasStartupFailure(record) ? PlayEntryState.StartupFailed : PlayEntryState.EnteredPlay).ToString();
+            record.observing = false;
             Save(document);
             return LaunchOf(document);
         }
@@ -427,7 +529,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         // 食い違いは起動の失敗として数える（最初の失敗が無ければこれを最初の失敗にする）。Warning で 1 回出す。
         private static void MarkOverlayMismatch(Document document, string message)
         {
-            document.record.overlayCheck = "mismatch";
+            document.record.overlayCheck = OverlayMismatch;
             if (document.record.firstFailure.Length == 0) document.record.firstFailure = message;
             var first = document.record.state != nameof(PlayEntryState.StartupFailed);
             document.record.state = nameof(PlayEntryState.StartupFailed);

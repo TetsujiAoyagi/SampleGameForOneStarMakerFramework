@@ -289,11 +289,22 @@ namespace SampleGame.Tests.Editor.Build
         private static PlayEntryPlan BuiltPlan() =>
             new(PlayEntryAction.Intervene, PlayEntryRule.BuiltRoute, "built", "directory", revision: "rev-1");
 
+        private const string OverlayPath = @"D:\content\overlay-1";
+
+        private static PlayEntryPlan LocalEditsPlan() =>
+            new PlayEntryPlan(PlayEntryAction.Intervene, PlayEntryRule.LocalEditsRoute, "local edits", "directory", revision: "rev-1")
+                .WithOverlay(new PlayEntryOverlayResult(PlayEntryOverlayState.Built, 1, Array.Empty<PlayEntryUnbuildableRoot>(), 0.1, 0.1, 0.1, 1.0,
+                    new PlayEntryOverlayArtifact(true, "overlay-1", OverlayPath, "", null)));
+
         [TestCase("entered")]
         [TestCase("startupFailed")]
         [TestCase("blocked")]
         [TestCase("source")]
         [TestCase("closedTwice")]
+        [TestCase("notEntered")]
+        [TestCase("startupLineOnly")]
+        [TestCase("enteredUnconfirmed")]
+        [TestCase("overlayMismatch")]
         public void LaunchedRoot_IsWrittenOnlyWhenObservationEndsEntered(string ending)
         {
             var store = new FakeStore();
@@ -318,12 +329,30 @@ namespace SampleGame.Tests.Editor.Build
                         "source", "addressables"));
                     PlayEntryRecord.MarkEnteredPlay(100);
                     break;
+                case "notEntered":
+                    PlayEntryRecord.BeginPlanned(Facts(PlayEntryRoute.Built, UnitsCandidate()), BuiltPlan());
+                    break;
+                case "startupLineOnly":
+                    // 起動の行で入場済みにしたが EnteredPlayMode を観測していない（EnteredPlay で閉じても根は書かない）。
+                    PlayEntryRecord.BeginPlanned(Facts(PlayEntryRoute.Built, UnitsCandidate()), BuiltPlan());
+                    PlayEntryRecord.ObserveLog(PlayEntryRecord.ContentResolutionLogMarker + "wired=true", LogType.Log, 50);
+                    break;
+                case "enteredUnconfirmed":
+                case "overlayMismatch":
+                    PlayEntryRecord.BeginPlanned(Facts(PlayEntryRoute.BuiltWithLocalEdits, UnitsCandidate()), LocalEditsPlan());
+                    PlayEntryRecord.ObserveLog(PlayEntryRecord.OverlayRegisteredLogMarker + "identity=" + (ending == "overlayMismatch" ? "overlay-2" : "overlay-1") +
+                                               " baseRevision=rev-1 path=" + OverlayPath, LogType.Log, 50);
+                    PlayEntryRecord.MarkEnteredPlay(100);
+                    break;
             }
             var launch = PlayEntryRecord.StopObserving();
-            if (ending == "closedTwice") launch = PlayEntryRecord.StopObserving();
+            if (ending == "enteredUnconfirmed") Assert.That(PlayEntryRecord.Load()!.record.overlayCheck, Is.EqualTo("unconfirmed"));
+            if (ending == "overlayMismatch") Assert.That(PlayEntryRecord.Load()!.record.overlayCheck, Is.EqualTo("mismatch"));
             ContentRetentionHost.MarkLaunched(Ports(store), Owner, _cache, launch);
+            // 観測を閉じる 2 つの口（EnteredEditMode と idle の閉じ）は、それぞれ閉じた結果を起動の根の口へ渡す。2 度目の閉じは根を書かない。
+            if (ending == "closedTwice") ContentRetentionHost.MarkLaunched(Ports(store), Owner, _cache, PlayEntryRecord.StopObserving());
 
-            if (ending == "entered")
+            if (ending == "entered" || ending == "enteredUnconfirmed" || ending == "closedTwice")
             {
                 Assert.That(store.Launched, Has.Count.EqualTo(1));
                 var written = store.Launched[0];

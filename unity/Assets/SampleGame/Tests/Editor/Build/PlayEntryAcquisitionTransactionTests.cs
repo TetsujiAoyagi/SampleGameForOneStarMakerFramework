@@ -585,7 +585,7 @@ namespace SampleGame.Tests.Editor.Build
         {
             _transaction.OnExitingEditMode();
             Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.WaitingForTick));
-            var plan = _transaction.OnBeforeAssemblyReload();
+            var (plan, _) = _transaction.OnBeforeAssemblyReload();
             Assert.That(plan!.Reason, Is.EqualTo(PlayEntryDecision.PressInterruptedByReloadReason));
             Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Idle));
             Assert.That(_transaction.IsEntryIdle, Is.False, "閉じた transaction は依頼の処理に idle と見せない");
@@ -593,6 +593,18 @@ namespace SampleGame.Tests.Editor.Build
             Tick();
             Tick();
             Assert.That(_calls, Is.Empty, "閉じた後の tick は facts を集めず、判定も取得の開始も EnterPlaymode もしない");
+        }
+
+        [Test]
+        public void BeforeReload_WhileWaitingForTheTick_ReturnsThePressFacts()
+        {
+            _world.Route = PlayEntryRoute.BuiltWithLocalEdits;
+            _transaction.OnExitingEditMode();
+            Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.WaitingForTick));
+            var (plan, facts) = _transaction.OnBeforeAssemblyReload();
+            Assert.That(plan, Is.Not.Null);
+            Assert.That(facts, Is.Not.Null, "reload で途切れた押下の record に押下の facts を残す");
+            Assert.That((facts!.RunPurpose, facts.Route), Is.EqualTo(("spring-full", PlayEntryRoute.BuiltWithLocalEdits)));
         }
 
         [Test]
@@ -604,7 +616,7 @@ namespace SampleGame.Tests.Editor.Build
                 Press();
                 Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Acquiring));
             }
-            Assert.That(_transaction.OnBeforeAssemblyReload(), Is.Null, "取得の待ちは reload の後の初期化が閉じる");
+            Assert.That(_transaction.OnBeforeAssemblyReload(), Is.EqualTo(((PlayEntryPlan?)null, (PlayEntryFacts?)null)), "取得の待ちは reload の後の初期化が閉じる");
             Assert.That(_transaction.CurrentPhase, Is.EqualTo(PlayEntryTransaction.Phase.Idle));
         }
 
@@ -614,7 +626,7 @@ namespace SampleGame.Tests.Editor.Build
             _world.Starts.Enqueue(Started("op-a"));
             Press();
             var waitingCalls = _calls.Count;
-            Assert.That(_transaction.OnBeforeAssemblyReload(), Is.Null);
+            Assert.That(_transaction.OnBeforeAssemblyReload().Plan, Is.Null);
             // reload の前の取消の結果が、callback と domain の unload の間の tick で読めても、別の検証済みの base で Play に入らない。
             _world.Finish("op-a", "Canceled", candidate: true);
             _world.Outcomes["op-a"].interruption = ContentAcquireInterruptions.CodeUnload;
