@@ -306,6 +306,87 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
+        /// N3・T26 の旧い入口: NecessaryAlways の子 N が Ready に達した後・群の根 P の Ready の前に N を旧い Unload しても
+        /// （N の Ready の通知の中、または P の OnLoaded の gate の中）、旧い Unload は保留で即時に正常に戻り、N は P の OnLoaded の時に居て、
+        /// Ready:P の後に外れる。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator LegacyUnloadNecessaryChildBeforeRootReady_WaitsForRoot()
+            => UniTask.ToCoroutine(async () =>
+        {
+            foreach (var fromNotification in new[] { true, false })
+            {
+                var label = fromNotification ? "legacy Unload from N's Ready notification" : "legacy Unload inside P's OnLoaded";
+                BuildTree(("P", null, LoadType.OnDemand), ("N", "P", LoadType.NecessaryAlways));
+                var loadedGate = new UniTaskCompletionSource();
+                var loadedEntered = false;
+                var nPresentAtLoaded = false;
+                var preUnloadingAtLoaded = -1;
+                UniTask? unload = null;
+                ISceneInstance? child = null;
+                Factory.OnCreated = created =>
+                {
+                    if (!IsScene(created, "P"))
+                    {
+                        return;
+                    }
+
+                    created.LoadedAction = async _ =>
+                    {
+                        loadedEntered = true;
+                        if (!fromNotification)
+                        {
+                            await loadedGate.Task;
+                        }
+
+                        nPresentAtLoaded = Director.ContainsScene("N");
+                        preUnloadingAtLoaded = CountEvents("PreUnloading:N");
+                    };
+                };
+                OnEvent = sceneEvent =>
+                {
+                    if (fromNotification && sceneEvent.Type == SceneEventType.Ready && sceneEvent.SceneIdentify == "N")
+                    {
+                        child = sceneEvent.Instance;
+                        unload = Director.UnloadScene("N");
+                    }
+                };
+
+                var request = Scenes.Add("P");
+                if (!fromNotification)
+                {
+                    await WaitAsync(label + " P OnLoaded entered", () => loadedEntered);
+                    child = Scenes.Find("N");
+                    Assert.That(child?.HasReachedReady, Is.True, label + ": N is Ready before P's OnLoaded");
+                    await Within(Director.UnloadScene("N"));
+                    await HoldAsync(label + " N stays while P is in OnLoaded", () => CountEvents("PreUnloading:N") == 0 && Director.ContainsScene("N"));
+                    loadedGate.TrySetResult();
+                }
+                else
+                {
+                    Assert.That(unload, Is.Not.Null, label);
+                }
+
+                var parent = await Within(request);
+                if (unload is { } pending)
+                {
+                    Assert.That(await CaptureAsync(pending), Is.Null, label + ": the legacy Unload returns normally");
+                }
+
+                Assert.That(child, Is.Not.Null, label);
+                var end = await Within(child!.WhenEnded);
+                Assert.That(nPresentAtLoaded, Is.True, label + ": N exists when P's OnLoaded runs");
+                Assert.That(preUnloadingAtLoaded, Is.EqualTo(0), label + ": N's removal has not started at P's OnLoaded");
+                Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed), label);
+                Assert.That(end.ReachedReady, Is.True, label);
+                Assert.That(IndexOfEvent("Ready:P"), Is.GreaterThanOrEqualTo(0), label);
+                Assert.That(IndexOfEvent("Ready:P"), Is.LessThan(IndexOfEvent("PreUnloading:N")), label + ": N leaves after P's Ready");
+                Assert.That(parent.IsAvailable, Is.True, label + ": P stays");
+                Director.Dispose();
+            }
+        });
+
+        /// <summary>
         /// D2 b: 名前だけの旧い Add が祖先を自動生成し、祖先のロード中に対象を旧い Unload すると、窓の中の取消になる（CancelRequested、Added 0）。
         /// 祖先は締切を越えており、需要が全部無くなったので、Ready の後に Framework が外す（§4.6 の α。Withdrawn）。
         /// </summary>

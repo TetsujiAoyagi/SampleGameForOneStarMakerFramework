@@ -38,20 +38,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             try
             {
                 group.Failure ??= failure;
-                for (var i = 0; i < group.Members.Count; i++)
-                {
-                    var member = group.Members[i];
-                    if (ReferenceEquals(member, group.Root))
-                    {
-                        member.DecideReason(SceneEndReason.Failed, failure);
-                    }
-                    else
-                    {
-                        member.DecideReason(SceneEndReason.ParentRemoved);
-                    }
-
-                    member.MarkClosing();
-                }
+                DecideReclaimReasons(group, failure);
 
                 CascadeParentRemoved(group.Members);
                 group.CancelForReclaim();
@@ -61,63 +48,22 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 // 回収より前に撤去を始めていた member は、子から順に再開する（旧い回収と同じ）。
                 // 1 個体の再開の失敗で兄弟の回収を止めない。回収より前の撤去で解放が投げた個体は 1 回だけやり直す。
-                for (var i = memberPairs.Count - 1; i >= 0; i--)
+                await ResumeStartedMembersAsync(memberPairs, retryReleaseFailure: true);
+
+                await ReclaimRootAsync(group);
+
+                // 根の撤去が子孫の失敗で止まった（根は開き直して残る）。撤去を始めた子孫を 1 個体ずつ再開してから、根をもう 1 回撤去する
+                // （1 個体の失敗で兄弟と根の回収を止めない。解放が投げた個体は繰り返さない）。
+                if (_currentScenes.TryGetValue(group.Root.Identity, out var leftRoot)
+                    && ReferenceEquals(leftRoot.Lifetime, group.Root)
+                    && !group.Root.IsEnded
+                    && group.Root.ReleaseFailure == null
+                    && leftRoot.SceneBase.Lifecycle.IsActive)
                 {
-                    var memberPair = memberPairs[i];
-                    try
-                    {
-                        if (memberPair.Claim != null)
-                        {
-                            await ObserveCompletedTask(memberPair.Claim.Completion.Task);
-                        }
-
-                        if (!IsCurrentOrThrowIfClosed(memberPair) || !memberPair.SceneBase.Lifecycle.IsUnloadStarted)
-                        {
-                            continue;
-                        }
-
-                        memberPair.Lifetime.ClearReleaseFailureForRetry();
-                        await ResumeUnloadFromCurrentState(memberPair);
-                    }
-                    catch (Exception ex)
-                    {
-                        LogUnlessClosed(ex);
-                    }
-                }
-
-                if (_currentScenes.TryGetValue(group.Root.Identity, out var rootPair) && ReferenceEquals(rootPair.Lifetime, group.Root))
-                {
-                    var lifecycle = rootPair.SceneBase.Lifecycle;
-                    if (rootPair.Claim != null)
-                    {
-                        await ObserveCompletedTask(rootPair.Claim.Completion.Task);
-                    }
-
-                    if (!IsCurrentOrThrowIfClosed(rootPair))
-                    {
-                        return;
-                    }
-
-                    if (lifecycle.IsUnloadStarted)
-                    {
-                        // 上で 1 回再開した。残ったら下でログする（同じ再開を繰り返さない）。
-                    }
-                    else if (lifecycle.IsActive)
-                    {
-                        // 終われなかった時の要求の決着は、回収の後の SettleUnendedAfterReclaim が持つ。
-                        await RemoveSceneOrResume(rootPair);
-                    }
-                    else
-                    {
-                        try
-                        {
-                            await CleanupCanceledScene(rootPair);
-                        }
-                        catch (Exception ex)
-                        {
-                            LogUnlessClosed(ex);
-                        }
-                    }
+                    // 中断した撤去が根の合流を開き直して決定（Failed）を消したので、回収の決定を置き直す。
+                    DecideReclaimReasons(group, group.Failure ?? failure);
+                    await ResumeStartedMembersAsync(CurrentPairsOf(group), retryReleaseFailure: false);
+                    await ReclaimRootAsync(group);
                 }
 
                 LogLeftoverMembers(group);
@@ -136,6 +82,97 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
 
                 group.Reclaim.TrySetResult();
+            }
+        }
+
+        /// <summary>回収の決定: 根は Failed、NecessaryAlways の子は ParentRemoved。合流を閉じる。</summary>
+        private static void DecideReclaimReasons(SceneGroup group, Exception failure)
+        {
+            for (var i = 0; i < group.Members.Count; i++)
+            {
+                var member = group.Members[i];
+                if (ReferenceEquals(member, group.Root))
+                {
+                    member.DecideReason(SceneEndReason.Failed, failure);
+                }
+                else
+                {
+                    member.DecideReason(SceneEndReason.ParentRemoved);
+                }
+
+                member.MarkClosing();
+            }
+        }
+
+        /// <summary>撤去を始めていた member（根を除く）を、子から順に今の状態から再開する。1 個体の失敗はログして次へ進む。</summary>
+        private async UniTask ResumeStartedMembersAsync(List<ScenePair> memberPairs, bool retryReleaseFailure)
+        {
+            for (var i = memberPairs.Count - 1; i >= 0; i--)
+            {
+                var memberPair = memberPairs[i];
+                if (!retryReleaseFailure && (ReferenceEquals(memberPair.Lifetime.Group?.Root, memberPair.Lifetime) || memberPair.Lifetime.ReleaseFailure != null))
+                {
+                    continue;
+                }
+
+                try
+                {
+                    if (memberPair.Claim != null)
+                    {
+                        await ObserveCompletedTask(memberPair.Claim.Completion.Task);
+                    }
+
+                    if (!IsCurrentOrThrowIfClosed(memberPair) || !memberPair.SceneBase.Lifecycle.IsUnloadStarted)
+                    {
+                        continue;
+                    }
+
+                    memberPair.Lifetime.ClearReleaseFailureForRetry();
+                    await ResumeUnloadFromCurrentState(memberPair);
+                }
+                catch (Exception ex)
+                {
+                    LogUnlessClosed(ex);
+                }
+            }
+        }
+
+        /// <summary>群の根を、状態に応じて撤去・再開・取消の掃除で回収する。</summary>
+        private async UniTask ReclaimRootAsync(SceneGroup group)
+        {
+            if (_currentScenes.TryGetValue(group.Root.Identity, out var rootPair) && ReferenceEquals(rootPair.Lifetime, group.Root))
+            {
+                var lifecycle = rootPair.SceneBase.Lifecycle;
+                if (rootPair.Claim != null)
+                {
+                    await ObserveCompletedTask(rootPair.Claim.Completion.Task);
+                }
+
+                if (!IsCurrentOrThrowIfClosed(rootPair))
+                {
+                    return;
+                }
+
+                if (lifecycle.IsUnloadStarted)
+                {
+                    // member の再開で 1 回再開した。残ったら回収の最後にログする（同じ再開を繰り返さない）。
+                }
+                else if (lifecycle.IsActive)
+                {
+                    // 終われなかった時の要求の決着は、回収の後の SettleUnendedAfterReclaim が持つ。
+                    await RemoveSceneOrResume(rootPair);
+                }
+                else
+                {
+                    try
+                    {
+                        await CleanupCanceledScene(rootPair);
+                    }
+                    catch (Exception ex)
+                    {
+                        LogUnlessClosed(ex);
+                    }
+                }
             }
         }
 

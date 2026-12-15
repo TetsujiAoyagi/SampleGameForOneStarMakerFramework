@@ -790,18 +790,19 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return;
             }
 
-            // 6. 決めた撤去と、観測の間に来た Remove を Ready の手順の外で始める。NecessaryAlways の子は、群の根が Ready に達するか
-            // 終わるまで遅らせる（親の OnLoaded は子が居る前提）。
+            // 6. 決めた撤去と、観測の間に来た Remove・旧い Unload を Ready の手順の外で始める。NecessaryAlways の子は、群の根が
+            // Ready に達するか終わるまで遅らせる（親の OnLoaded は子が居る前提）。観測の間の旧い Unload は保留の印（RemovalMarked）で
+            // 来るので、保留と同じく Ready の後の撤去で外す。
             var group = instance.Group;
-            if (removal || instance.RemoveAfterReady)
+            if (removal || instance.RemoveAfterReady || instance.RemovalMarked)
             {
                 if (IsWaitingForGroupRoot(instance))
                 {
-                    (group!.DeferredMemberRemovals ??= new List<SceneInstance>()).Add(instance);
+                    AddDeferredMemberRemoval(group!, instance);
                 }
                 else
                 {
-                    StartRemovalAfterReady(pair, removal);
+                    StartRemovalAfterReady(pair, removal || !instance.RemoveAfterReady);
                 }
             }
 
@@ -822,6 +823,23 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
+        /// <summary>群の根の Ready を待つ子の撤去に足す（同じ個体を 2 回は足さない）。</summary>
+        private static void AddDeferredMemberRemoval(SceneGroup group, SceneInstance instance)
+        {
+            var list = group.DeferredMemberRemovals ??= new List<SceneInstance>();
+            if (!list.Contains(instance))
+            {
+                list.Add(instance);
+            }
+        }
+
+        /// <summary>
+        /// Ready に達した個体の撤去を、今は始めず Ready の後へ遅らせるか（新しい入口の Remove と旧い Unload の共通の判定）。
+        /// Ready の公開の観測の最中か、群の根でない NecessaryAlways の子で群の根がまだ Ready に達していない時。
+        /// </summary>
+        private static bool ShouldDeferReadyRemoval(SceneInstance instance)
+            => instance.PublishingReady || IsWaitingForGroupRoot(instance);
+
         /// <summary>群の根でない NecessaryAlways の子で、群の根がまだ Ready に達しておらず終わってもいない。</summary>
         private static bool IsWaitingForGroupRoot(SceneInstance instance)
             => instance.Group is { } group
@@ -835,6 +853,10 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private void StartRemovalAfterReady(ScenePair pair, bool decidedByPolicy)
         {
+            // 撤去の予約はここで消費する。以後の待ち手は実行中の撤去（所有）に合流し、その撤去が失敗して開き直した後の
+            // Remove は新しい撤去を始める（予約が残ると AlreadyDeferred で所有者の無いまま待つ）。
+            pair.Lifetime.RemoveAfterReady = false;
+            pair.PendingUnload = false;
             if (decidedByPolicy)
             {
                 StartReadyRemoval(pair);
@@ -1269,12 +1291,12 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             // Ready の公開の観測の最中（Ready の通知・継続の中の Remove）は合流だけを閉じ、撤去は公開の後に始める（T26）。
             // 群の根でない NecessaryAlways の子は、群の根が Ready に達するか終わるまで遅らせる（親の OnLoaded は子が居る前提）。
-            if (instance.PublishingReady || IsWaitingForGroupRoot(instance))
+            if (ShouldDeferReadyRemoval(instance))
             {
                 instance.RemoveAfterReady = true;
                 if (!instance.PublishingReady)
                 {
-                    (group.DeferredMemberRemovals ??= new List<SceneInstance>()).Add(instance);
+                    AddDeferredMemberRemoval(group, instance);
                 }
 
                 WriteRemoveOutcome(instance, SceneUnloadOutcome.Deferred, TelemetryLevel.Summary);

@@ -393,6 +393,49 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
+        /// N8・AC10・AC15: Ready の通知の中の Remove(P) は Ready の後に撤去を始める。子 C の解放が投げて P は開き直し、最初の Remove は
+        /// その例外で決着する。開き直した P への次の Remove は遅らせた予約に合流せず、新しい撤去を実行して（上限の frame の中で）決着する。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator DeferredRemoveReopened_NextRemoveSettles()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("P", null, LoadType.OnDemand), ("C", "P", LoadType.NecessaryAlways));
+            var releaseFailure = new InvalidOperationException("ss1 reopened child release fault");
+            var childUnloads = 0;
+            Director.UnitySceneUnloadAction = id => id == "C" && ++childUnloads == 1
+                ? UniTask.FromException(releaseFailure)
+                : UniTask.CompletedTask;
+            LogAssert.Expect(LogType.Exception, new Regex("ss1 reopened child release fault"));
+            SceneRemoval? first = null;
+            OnEvent = sceneEvent =>
+            {
+                if (first == null && sceneEvent.Type == SceneEventType.Ready && sceneEvent.SceneIdentify == "P")
+                {
+                    first = Scenes.Remove("P");
+                }
+            };
+
+            var parent = await Within(Scenes.Add("P"));
+            Assert.That(first, Is.Not.Null, "the Remove is issued from Ready:P");
+            Assert.That(await CaptureAsync(first!.AsUniTask()), Is.SameAs(releaseFailure), "AC15: the first Remove fails with the child's release exception");
+            Assert.That(parent.IsAvailable, Is.True, "P is reopened (its own removal had not started)");
+            Assert.That(parent.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Pending));
+
+            var next = Scenes.Remove(parent);
+            var failure = await CaptureAsync(next.AsUniTask());
+            if (failure == null)
+            {
+                var end = await Within(parent.WhenEnded);
+                Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed), "N8: the next Remove ran the removal");
+            }
+            else
+            {
+                Assert.That(parent.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Pending), "AC15: a failed Remove does not report the end");
+            }
+        });
+
+        /// <summary>
         /// AC15: Ready の P を Remove し、子 C の解放だけが投げる（親の撤去が始めた子の解放の失敗）。Remove(P) はその例外で決着する。
         /// </summary>
         [UnityTest]

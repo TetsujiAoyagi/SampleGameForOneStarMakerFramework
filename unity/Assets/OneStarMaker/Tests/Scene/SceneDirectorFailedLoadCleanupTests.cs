@@ -517,14 +517,14 @@ namespace OneStarMaker.Tests.SceneSystem
             var addTask = director.AddScene("Parent", null, CancellationToken.None);
             await viewInEntered.Task;
 
-            try
-            {
-                await director.UnloadScene("ChildA");
-            }
-            catch (InvalidOperationException)
-            {
-            }
+            // SS-1（N3・T26）: 群の根の Ready の前の NecessaryAlways の子への旧い Unload は保留で即時に正常に戻り、撤去を始めない。
+            // 根の失敗の回収が子の撤去を始める。子の PreUnload が投げても、兄弟と根の回収は止めない（子を再開してから根を撤去し直す）。
+            await director.UnloadScene("ChildA");
+            Assert.IsTrue(director.HasPendingUnload("ChildA"));
+            Assert.AreNotEqual(SceneState.PreUnloading, director.GetSceneState("ChildA"));
 
+            // 根の撤去の中の失敗と、子の再開の失敗の 2 回。
+            LogAssert.Expect(LogType.Exception, new Regex("ChildA PreUnload always fails"));
             LogAssert.Expect(LogType.Exception, new Regex("ChildA PreUnload always fails"));
             LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery left ChildA"));
 

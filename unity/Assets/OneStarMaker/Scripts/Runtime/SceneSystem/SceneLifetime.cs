@@ -293,6 +293,8 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             IsClosing = false;
             DecidedReason = null;
+            // 撤去の予約も残さない（開き直した個体への次の Remove が、所有者の無い予約に合流して待ち続けないように）。
+            RemoveAfterReady = false;
             if (_servicePhase == ServicePhase.Over && sceneBase.Lifecycle.State == SceneState.Stable)
             {
                 _servicePhase = ServicePhase.NotYet;

@@ -89,7 +89,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             target?.TrySetResult(pair.Lifetime);
 
             // 既にアンロード開始済み or ペンディング登録済みならスキップ
-            if (pair.SceneBase.Lifecycle.IsUnloadStarted || pair.PendingUnload)
+            if (pair.SceneBase.Lifecycle.IsUnloadStarted || pair.PendingUnload || pair.Lifetime.RemoveAfterReady)
             {
                 WriteOutcome(pair.SceneBase.Lifecycle.IsUnloadStarted ? SceneUnloadOutcome.AlreadyUnloading : SceneUnloadOutcome.AlreadyDeferred, true, TelemetryLevel.Verbose);
                 return;
@@ -99,7 +99,9 @@ namespace OneStarMaker.Runtime.SceneSystem
             // 根でない NecessaryAlways の子は、締切の前でも群を取り消さず、群の Ready の後にその子だけを外す（親の OnLoaded は子が居る前提）。
             // 保留も同期に IsClosing を立てるので、後の同じ名前の Add は次の世代になる。
             // 通常例外で Add が失敗した場合は失敗の回収が辞書と保留を消す。
-            if (pair.SceneBase.Lifecycle.IsInLoadingPhase)
+            // 群の根でない NecessaryAlways の子は、ロードの後（Initializing・Stable）でも群の根が Ready に達するまでは同じ保留にする。
+            if (pair.SceneBase.Lifecycle.IsInLoadingPhase
+                || (!pair.Lifetime.HasReachedReady && IsWaitingForGroupRoot(pair.Lifetime) && !IsLeaving(pair)))
             {
                 var instance = pair.Lifetime;
                 var group = pair.Group;
@@ -124,6 +126,23 @@ namespace OneStarMaker.Runtime.SceneSystem
                 // 原因はまだ決めない（Ready の前に失敗すれば Failed が勝つ。Ready の後の撤去で Removed に決まる）。
                 pair.PendingUnload = true;
                 instance.MarkClosing();
+                WriteOutcome(SceneUnloadOutcome.Deferred, true, telemetryLevel);
+                return;
+            }
+
+            // Ready に達した個体も、新しい入口の Remove と同じ判定で撤去を遅らせる（Ready の公開の観測の最中、または群の根が
+            // まだ Ready でない NecessaryAlways の子）。保留を立てて即時に正常に戻り、撤去は Ready の後の撤去として行う。
+            if (pair.Lifetime.HasReachedReady && !IsLeaving(pair) && ShouldDeferReadyRemoval(pair.Lifetime))
+            {
+                var instance = pair.Lifetime;
+                instance.DecideReason(SceneEndReason.Removed);
+                pair.PendingUnload = true;
+                instance.MarkClosing();
+                if (!instance.PublishingReady)
+                {
+                    AddDeferredMemberRemoval(instance.Group!, instance);
+                }
+
                 WriteOutcome(SceneUnloadOutcome.Deferred, true, telemetryLevel);
                 return;
             }
