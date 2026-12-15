@@ -254,6 +254,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             catch (Exception ex)
             {
                 ReleaseClaims(owned, ex);
+                RecordStranded(pair, owned, 1);
 
                 // この先発が所有した子孫で終われなかった物の Remove の待ち手は、ここで例外で決着させる（子孫は呼び手の再開の対象に
                 // ならない）。自分の組の待ち手は、再開を試みる呼び手（Remove・Ready の後の撤去・旧い Unload）が決着させる。
@@ -613,15 +614,43 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return;
             }
 
-            pair.CleanupCompletion = new UniTaskCompletionSource();
+            var completion = new UniTaskCompletionSource();
+            pair.CleanupCompletion = completion;
             try
             {
                 await CleanupCanceledSceneCore(pair);
             }
+            catch
+            {
+                // 途中で止まった掃除は済んだ扱いにしない（失敗の回収が子孫を再開した後に、もう 1 回掃除へ入れる）。
+                if (ReferenceEquals(pair.CleanupCompletion, completion))
+                {
+                    pair.CleanupCompletion = null;
+                }
+
+                throw;
+            }
             finally
             {
-                pair.CleanupCompletion.TrySetResult();
+                completion.TrySetResult();
             }
+        }
+
+        /// <summary>止まった撤去・掃除が所有して進めた子孫を、組に記録する（<paramref name="from"/> より後の所有）。</summary>
+        private static void RecordStranded(ScenePair pair, List<UnloadClaim> owned, int from)
+        {
+            if (owned.Count <= from)
+            {
+                return;
+            }
+
+            var stranded = new List<ScenePair>(owned.Count - from);
+            for (var i = from; i < owned.Count; i++)
+            {
+                stranded.Add(owned[i].Pair);
+            }
+
+            pair.StrandedDescendants = stranded;
         }
 
         private async UniTask CleanupCanceledSceneCore(ScenePair pair)
@@ -639,6 +668,12 @@ namespace OneStarMaker.Runtime.SceneSystem
             foreach (var child in pair.SceneBase.SceneResource.Children)
             {
                 if (!_currentScenes.TryGetValue(child.Identity, out var childPair))
+                {
+                    continue;
+                }
+
+                // 撤去を始めた子は、その撤去の所有者（または止まった撤去を引き継ぐ失敗の回収）に任せる。取消の掃除へは入れない。
+                if (childPair.SceneBase.Lifecycle.IsUnloadStarted)
                 {
                     continue;
                 }
@@ -685,6 +720,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 catch (Exception ex)
                 {
                     ReleaseClaims(owned, ex);
+                    RecordStranded(pair, owned, 0);
                     throw;
                 }
             }

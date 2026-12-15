@@ -436,6 +436,115 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
+        /// N5・AC7・§4.4: 根 P の OnLoaded が投げる（P は WaitLoadChildScene で Active でない）。回収の取消の掃除が NA の子 A・B の撤去を始め、
+        /// A の PreUnload が 1 回だけ投げて止まっても、回収は止まった撤去の子孫を引き継いで再開し、P の掃除まで進む。
+        /// 旧い Add は元の例外、P は Failed、A は Removed（先に保留した旧い Unload の決定）、B は ParentRemoved で終わり、同じ名前の再発行は上限の frame の中で Ready になる。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator RootLoadedFault_ChildPreUnloadFaultOnce_ReclaimCompletes()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("P", null, LoadType.OnDemand), ("A", "P", LoadType.NecessaryAlways), ("B", "P", LoadType.NecessaryAlways));
+            var loadedFault = new InvalidOperationException("ss1 root OnLoaded fault");
+            var childFault = new InvalidOperationException("ss1 child PreUnload fault once");
+            var loadedGate = new UniTaskCompletionSource();
+            var loadedEntered = false;
+            var rootLoads = 0;
+            var childPreUnloads = 0;
+            Factory.OnCreated = created =>
+            {
+                if (IsScene(created, "P") && ++rootLoads == 1)
+                {
+                    created.LoadedAction = async _ =>
+                    {
+                        loadedEntered = true;
+                        await loadedGate.Task;
+                        throw loadedFault;
+                    };
+                }
+                else if (IsScene(created, "A"))
+                {
+                    created.PreUnLoadAction = () => ++childPreUnloads == 1 ? UniTask.FromException(childFault) : UniTask.CompletedTask;
+                }
+            };
+            LogAssert.Expect(LogType.Exception, new Regex("ss1 child PreUnload fault once"));
+
+            var legacy = Director.AddScene("P", null, CancellationToken.None);
+            await WaitAsync("P OnLoaded entered", () => loadedEntered);
+            var root = Director.GetCurrentInstance("P")!;
+            var a = Director.GetCurrentInstance("A")!;
+            var b = Director.GetCurrentInstance("B")!;
+            Assert.That(a.HasReachedReady && b.HasReachedReady, Is.True, "A and B are Ready before P's OnLoaded");
+            await Within(Director.UnloadScene("A"));
+            loadedGate.TrySetResult();
+
+            Assert.That(await CaptureAsync(legacy), Is.SameAs(loadedFault), "the legacy Add throws the original exception");
+            Assert.That((await Within(root.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Failed), "P ends Failed");
+            Assert.That((await Within(a.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Removed), "A is resumed and ends (the held legacy Unload decided Removed first)");
+            Assert.That((await Within(b.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "B ends");
+            Assert.That(childPreUnloads, Is.EqualTo(2), "A's PreUnload is resumed once");
+            Assert.That(Director.ContainsScene("P") || Director.ContainsScene("A") || Director.ContainsScene("B"), Is.False, "nothing is left");
+
+            var again = await Within(Scenes.Add("P"));
+            Assert.That(again.HasReachedReady, Is.True, "the same name is issued again and reaches Ready");
+        });
+
+        /// <summary>
+        /// N3・N5・§4.4・I4: 根 P の OnStabled が投げる（P は Active）。P の撤去は NA の子 A と IncrementalAlways の子 B を所有して PreUnload を始め、
+        /// A の PreUnload が 1 回だけ投げて止まる。回収は別の群の B も、止まった撤去の所有のまま引き継いで終わらせる（実体の解放は 1 回）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator RootStabledFault_IncrementalSiblingOfFaultedChild_IsReclaimed()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("P", null, LoadType.OnDemand), ("A", "P", LoadType.NecessaryAlways), ("B", "P", LoadType.IncrementalAlways));
+            var stabledFault = new InvalidOperationException("ss1 root OnStabled fault");
+            var childFault = new InvalidOperationException("ss1 NA child PreUnload fault once");
+            var stabledGate = new UniTaskCompletionSource();
+            var stabledEntered = false;
+            var childPreUnloads = 0;
+            var incrementalUnloads = 0;
+            Factory.OnCreated = created =>
+            {
+                if (IsScene(created, "P"))
+                {
+                    created.StabledAction = async () =>
+                    {
+                        stabledEntered = true;
+                        await stabledGate.Task;
+                        throw stabledFault;
+                    };
+                }
+                else if (IsScene(created, "A"))
+                {
+                    created.PreUnLoadAction = () => ++childPreUnloads == 1 ? UniTask.FromException(childFault) : UniTask.CompletedTask;
+                }
+            };
+            Director.UnitySceneUnloadAction = id =>
+            {
+                if (id == "B")
+                {
+                    incrementalUnloads++;
+                }
+
+                return UniTask.CompletedTask;
+            };
+            LogAssert.Expect(LogType.Exception, new Regex("ss1 NA child PreUnload fault once"));
+
+            var legacy = Director.AddScene("P", null, CancellationToken.None);
+            await WaitAsync("P OnStabled entered and B Ready", () => stabledEntered && Scenes.Find("B")?.HasReachedReady == true);
+            var b = Scenes.Find("B")!;
+            stabledGate.TrySetResult();
+
+            Assert.That(await CaptureAsync(legacy), Is.SameAs(stabledFault), "the legacy Add throws the original exception");
+            var bEnd = await Within(b.WhenEnded);
+            Assert.That(bEnd.Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "B ends ParentRemoved");
+            Assert.That(incrementalUnloads, Is.EqualTo(1), "B's Unity scene is released once");
+            await WaitAsync("nothing left", () => !Director.ContainsScene("P") && !Director.ContainsScene("A") && !Director.ContainsScene("B"));
+            Assert.That(childPreUnloads, Is.EqualTo(2), "A's PreUnload is resumed once");
+        });
+
+        /// <summary>
         /// AC15: Ready の P を Remove し、子 C の解放だけが投げる（親の撤去が始めた子の解放の失敗）。Remove(P) はその例外で決着する。
         /// </summary>
         [UnityTest]

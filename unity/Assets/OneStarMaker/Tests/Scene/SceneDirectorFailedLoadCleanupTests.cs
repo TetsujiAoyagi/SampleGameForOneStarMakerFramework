@@ -535,8 +535,10 @@ namespace OneStarMaker.Tests.SceneSystem
                 await addTask;
                 Assert.Fail("InvalidOperationException が throw されるべき");
             }
-            catch (InvalidOperationException)
+            catch (InvalidOperationException ex)
             {
+                // 取り違え（ChildA の PreUnload の例外）を通さない。旧い Add は ViewIn の元の例外を投げる。
+                Assert.AreEqual("ViewIn failure after ChildA unload", ex.Message);
             }
 
             Assert.IsFalse(director.ContainsScene("Parent"));

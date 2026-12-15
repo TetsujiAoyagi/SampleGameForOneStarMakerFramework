@@ -48,25 +48,42 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 // 回収より前に撤去を始めていた member は、子から順に再開する（旧い回収と同じ）。
                 // 1 個体の再開の失敗で兄弟の回収を止めない。回収より前の撤去で解放が投げた個体は 1 回だけやり直す。
-                await ResumeStartedMembersAsync(memberPairs, retryReleaseFailure: true);
+                await ResumeStartedMembersAsync(memberPairs);
+
+                ScenePair? rootPairForCarry = null;
+                if (_currentScenes.TryGetValue(group.Root.Identity, out var firstRoot) && ReferenceEquals(firstRoot.Lifetime, group.Root))
+                {
+                    rootPairForCarry = firstRoot;
+                    firstRoot.StrandedDescendants = null;
+                }
 
                 await ReclaimRootAsync(group);
 
-                // 根の撤去が子孫の失敗で止まった（根は開き直して残る）。撤去を始めた子孫を 1 個体ずつ再開してから、根をもう 1 回撤去する
-                // （1 個体の失敗で兄弟と根の回収を止めない。解放が投げた個体は繰り返さない）。
-                if (_currentScenes.TryGetValue(group.Root.Identity, out var leftRoot)
-                    && ReferenceEquals(leftRoot.Lifetime, group.Root)
-                    && !group.Root.IsEnded
-                    && group.Root.ReleaseFailure == null
-                    && leftRoot.SceneBase.Lifecycle.IsActive)
+                // 根の撤去・取消の掃除が子孫の失敗で止まった（根は Active なら開き直し、Active でなければ掃除の前のまま残る）。
+                // その試行が所有して進めた子孫を参照のまま引き継いで 1 個体ずつ再開し、根をもう 1 回回収する
+                // （1 個体の失敗で兄弟と根の回収を止めない。別の処理が所有する子と解放が投げた個体は巻き込まない）。
+                var stranded = rootPairForCarry?.StrandedDescendants;
+                if (rootPairForCarry != null)
                 {
-                    // 中断した撤去が根の合流を開き直して決定（Failed）を消したので、回収の決定を置き直す。
+                    rootPairForCarry.StrandedDescendants = null;
+                }
+
+                if (stranded != null
+                    && IsCurrent(rootPairForCarry!)
+                    && !group.Root.IsEnded
+                    && group.Root.ReleaseFailure == null)
+                {
+                    // 中断した撤去が根の合流を開き直して決定（Failed）を消した場合に備え、回収の決定を置き直す。
                     DecideReclaimReasons(group, group.Failure ?? failure);
-                    await ResumeStartedMembersAsync(CurrentPairsOf(group), retryReleaseFailure: false);
+                    await ResumeStrandedAsync(stranded);
                     await ReclaimRootAsync(group);
                 }
 
                 LogLeftoverMembers(group);
+                if (stranded != null)
+                {
+                    LogLeftoverStranded(group, stranded);
+                }
             }
             catch (Exception cleanupEx)
             {
@@ -104,17 +121,12 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
-        /// <summary>撤去を始めていた member（根を除く）を、子から順に今の状態から再開する。1 個体の失敗はログして次へ進む。</summary>
-        private async UniTask ResumeStartedMembersAsync(List<ScenePair> memberPairs, bool retryReleaseFailure)
+        /// <summary>回収より前に撤去を始めていた member を、子から順に今の状態から再開する。1 個体の失敗はログして次へ進む。</summary>
+        private async UniTask ResumeStartedMembersAsync(List<ScenePair> memberPairs)
         {
             for (var i = memberPairs.Count - 1; i >= 0; i--)
             {
                 var memberPair = memberPairs[i];
-                if (!retryReleaseFailure && (ReferenceEquals(memberPair.Lifetime.Group?.Root, memberPair.Lifetime) || memberPair.Lifetime.ReleaseFailure != null))
-                {
-                    continue;
-                }
-
                 try
                 {
                     if (memberPair.Claim != null)
@@ -133,6 +145,63 @@ namespace OneStarMaker.Runtime.SceneSystem
                 catch (Exception ex)
                 {
                     LogUnlessClosed(ex);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 止まった撤去・掃除が所有して進めた子孫を、深い物から今の状態から再開する。終わった物・別の処理が所有する物・解放が投げた物・
+        /// 撤去を始めていない物は飛ばす。1 個体の失敗はログし、その個体の Remove の待ち手を同じ例外で決着させて次へ進む。
+        /// </summary>
+        private async UniTask ResumeStrandedAsync(List<ScenePair> stranded)
+        {
+            for (var i = stranded.Count - 1; i >= 0; i--)
+            {
+                var pair = stranded[i];
+                if (!IsCurrentOrThrowIfClosed(pair)
+                    || pair.Lifetime.IsEnded
+                    || pair.Lifetime.ReleaseFailure != null
+                    || pair.Claim != null
+                    || !pair.SceneBase.Lifecycle.IsUnloadStarted)
+                {
+                    continue;
+                }
+
+                try
+                {
+                    await ResumeUnloadFromCurrentState(pair);
+                }
+                catch (Exception ex)
+                {
+                    LogUnlessClosed(ex);
+                    if (!_closed && !pair.Lifetime.IsEnded)
+                    {
+                        FailStrandedRemovals(pair.Lifetime, pair.Lifetime.ReleaseFailure ?? ex);
+                    }
+                }
+            }
+        }
+
+        /// <summary>引き継いだ子孫のうち、群の member でないのに残った物をログする（member は <see cref="LogLeftoverMembers"/> が見る）。</summary>
+        private void LogLeftoverStranded(SceneGroup group, List<ScenePair> stranded)
+        {
+            if (_closed)
+            {
+                return;
+            }
+
+            for (var i = 0; i < stranded.Count; i++)
+            {
+                var pair = stranded[i];
+                if (ReferenceEquals(pair.Lifetime.Group, group) || pair.Lifetime.IsEnded || pair.Lifetime.ReleaseFailure != null)
+                {
+                    continue;
+                }
+
+                if (IsCurrent(pair))
+                {
+                    Debug.LogError(
+                        $"[SceneDirector] Failed-load recovery left {pair.Identity} in {pair.SceneBase.Lifecycle.State}");
                 }
             }
         }
