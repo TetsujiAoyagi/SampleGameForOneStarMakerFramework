@@ -49,7 +49,7 @@ namespace OneStarMaker.Tests.SceneSystem
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("P", null, LoadType.OnDemand), ("C", "P", LoadType.OnDemand));
-            var parent = await Scenes.Add("P");
+            var parent = await Within(Scenes.Add("P"));
             var gate = new UniTaskCompletionSource();
             UnloadGates["P"] = gate;
 
@@ -61,12 +61,12 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(await CaptureAsync(leaving.AsUniTask()), Is.InstanceOf<SceneRequestRejectedException>());
 
             gate.TrySetResult();
-            await removal;
+            await Within(removal);
             var ended = Scenes.AddChild(parent, "C");
             Assert.That(ended.Status, Is.EqualTo(SceneRequestStatus.Rejected));
             Assert.That(ended.Rejection, Is.EqualTo(SceneRejectReason.ParentEnded), "AC12: rejected after the parent ended");
 
-            var next = await Scenes.Add("P");
+            var next = await Within(Scenes.Add("P"));
             Assert.That(next, Is.Not.SameAs(parent));
             var stale = Scenes.AddChild(parent, "C");
             Assert.That(stale.Rejection, Is.EqualTo(SceneRejectReason.ParentEnded), "AC12: not bound to the next generation of the parent");
@@ -90,7 +90,7 @@ namespace OneStarMaker.Tests.SceneSystem
                     parentCreated++;
                 }
             };
-            await Scenes.Add("P");
+            await Within(Scenes.Add("P"));
             var gate = new UniTaskCompletionSource();
             Factory.GetCreated("P").PreUnLoadAction = () => gate.Task;
 
@@ -99,7 +99,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var request = Scenes.Add("C");
             var legacy = Director.AddScene("C", null, CancellationToken.None);
             gate.TrySetResult();
-            await removal;
+            await Within(removal);
 
             var failure = await CaptureAsync(request.AsUniTask());
             Assert.That(failure, Is.InstanceOf<SceneNotReadyException>(), "AC12: the new request is not ready");
@@ -118,7 +118,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var other = new TestableSceneDirector(new FakeSceneFactory(), UICommon, Map, AssetManagement);
             try
             {
-                var foreign = await ((IScenes)other).Add("P");
+                var foreign = await Within(((IScenes)other).Add("P"));
                 Assert.Throws<ArgumentException>(() => Scenes.AddChild(foreign, "C"), "AC12: another Director's instance as the parent");
                 Assert.Throws<ArgumentException>(() => Scenes.Remove(foreign), "AC12: another Director's instance as the target");
 
@@ -170,9 +170,9 @@ namespace OneStarMaker.Tests.SceneSystem
             var pending = wait!.Value;
             await HoldAsync("AC19 wait pending", () => pending.Status == UniTaskStatus.Pending);
             gate.TrySetResult();
-            var service = await pending;
+            var service = await Within(pending);
             Assert.That(service, Is.SameAs(Factory.GetCreated("P")), "AC19: the parent's service at its Stable");
-            await request;
+            await Within(request);
         });
 
         /// <summary>
@@ -220,8 +220,8 @@ namespace OneStarMaker.Tests.SceneSystem
             var child = Scenes.Add("C");
             await HoldAsync("AC19 hook waiting", () => serviceInHook == null && child.Status == SceneRequestStatus.Pending);
             viewInRelease.TrySetResult();
-            await parentRequest;
-            await child;
+            await Within(parentRequest);
+            await Within(child);
             Assert.That(serviceInHook, Is.SameAs(Factory.GetCreated("P")), "AC19: the hook's wait completes at the parent's Stable");
         });
 
@@ -247,13 +247,29 @@ namespace OneStarMaker.Tests.SceneSystem
                 }
             };
 
-            var parent = await Scenes.Add("P");
-            Assert.That(parent.TryGetService<SceneBase>(out var service), Is.True);
+            // Q28: P の OnStabled を止め、P が Stable かつ Ready の前の間に C を受理する（公開は Stable の時点で、Ready ではない）。
+            var stabledGate = new UniTaskCompletionSource();
+            Factory.OnCreated += created =>
+            {
+                if (IsScene(created, "P"))
+                {
+                    created.StabledAction = () => stabledGate.Task;
+                }
+            };
+            var parentRequest = Scenes.Add("P");
+            var parent = parentRequest.Instance!;
+            await WaitAsync("Q28 P stable, not ready", () => Director.IsSceneStable("P") && !parent.HasReachedReady);
+            Assert.That(parent.TryGetService<SceneBase>(out var service), Is.True, "AC19: published at Stable");
             Assert.That(service, Is.SameAs(Factory.GetCreated("P")));
             Assert.That(await CaptureAsync(parent.WaitService<IComparable>().AsUniTask()), Is.InstanceOf<InvalidCastException>(), "AC19: type mismatch");
 
-            await Scenes.Add("C");
+            var child = Scenes.Add("C");
+            await WaitAsync("Q28 C preloaded", () => publishedInChildHook.HasValue);
+            Assert.That(parent.HasReachedReady, Is.False, "Q28: P is still before Ready when C's hook runs");
             Assert.That(publishedInChildHook, Is.True, "AC19: published in the hook of a child admitted after the parent's Stable");
+            stabledGate.TrySetResult();
+            await Within(parentRequest);
+            await Within(child);
 
             var gate = new UniTaskCompletionSource();
             UnloadGates["P"] = gate;
@@ -262,7 +278,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(parent.IsServicePublished, Is.False);
             Assert.That(await CaptureAsync(parent.WaitService<SceneBase>().AsUniTask()), Is.InstanceOf<SceneServiceUnavailableException>());
             gate.TrySetResult();
-            await removal;
+            await Within(removal);
         });
 
         // ─── AC21 ───
@@ -276,19 +292,19 @@ namespace OneStarMaker.Tests.SceneSystem
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("H", null, LoadType.OnDemand), ("D", "H", LoadType.OnDemand));
-            var host = await Scenes.Add("H");
-            var dialog = await Scenes.AddChild(host, "D");
+            var host = await Within(Scenes.Add("H"));
+            var dialog = await Within(Scenes.AddChild(host, "D"));
             Assert.That(dialog.Parent, Is.SameAs(host));
             // D が自分を外す（ConfirmDialogScene の Scenes.Remove(Self) と同じ操作）。
             Scenes.Remove(dialog);
-            var closed = await dialog.WhenEnded;
+            var closed = await Within(dialog.WhenEnded);
             Assert.That(closed.Reason, Is.EqualTo(SceneEndReason.Removed), "AC21: the opener reads that the dialog closed");
             Assert.That(host.IsAvailable, Is.True);
 
-            var second = await Scenes.AddChild(host, "D");
+            var second = await Within(Scenes.AddChild(host, "D"));
             Assert.That(second, Is.Not.SameAs(dialog));
-            await Scenes.Remove(host);
-            var parentGone = await second.WhenEnded;
+            await Within(Scenes.Remove(host));
+            var parentGone = await Within(second.WhenEnded);
             Assert.That(parentGone.Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "AC21: removed together with the host");
         });
 

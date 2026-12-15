@@ -37,7 +37,7 @@ namespace OneStarMaker.Tests.SceneSystem
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("P", null, LoadType.OnDemand), ("C", "P", LoadType.OnDemand));
-            await Director.AddScene("P", null, CancellationToken.None);
+            await Within(Director.AddScene("P", null, CancellationToken.None));
             var gate = new UniTaskCompletionSource();
             Factory.OnCreated = created =>
             {
@@ -59,7 +59,7 @@ namespace OneStarMaker.Tests.SceneSystem
             var failure = await CaptureAsync(request.AsUniTask());
             Assert.That(failure, Is.InstanceOf<SceneNotReadyException>(), "B2: new request is not ready");
             Assert.That(((SceneNotReadyException)failure!).End.Reason, Is.EqualTo(SceneEndReason.ParentRemoved));
-            await unload;
+            await Within(unload);
             Assert.That(Director.ContainsScene("C"), Is.False, "B2: the child is not left");
         });
 
@@ -88,12 +88,12 @@ namespace OneStarMaker.Tests.SceneSystem
             var factory = new PlanCountingFactory();
             Director = new TestableSceneDirector(factory, UICommon, Map, AssetManagement);
 
-            var instance = await Scenes.Add("Planner");
+            var instance = await Within(Scenes.Add("Planner"));
             await HoldAsync("new entry ready", () => instance.IsAvailable);
             Assert.That(factory.PlanCalls, Is.EqualTo(0), "the new entry does not start the transition plan");
 
-            await Scenes.Remove(instance);
-            await Director.AddScene("Planner", null, CancellationToken.None);
+            await Within(Scenes.Remove(instance));
+            await Within(Director.AddScene("Planner", null, CancellationToken.None));
             Assert.That(factory.PlanCalls, Is.EqualTo(1), "the legacy entry interprets the plan once per instance");
         });
 
@@ -140,7 +140,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 "D2d child unity load not started",
                 () => !Director.UnitySceneLoadCallCounts.ContainsKey("C") && !StateIs("C", SceneState.Loading));
             stabledGate.TrySetResult();
-            await legacy;
+            await Within(legacy);
             Assert.That(Director.IsSceneStable("C"), Is.True);
             Assert.That(Director.UnitySceneLoadCallCounts["C"], Is.EqualTo(1));
         });
@@ -195,10 +195,10 @@ namespace OneStarMaker.Tests.SceneSystem
                 loadingDisplay: LoadingDisplayType.BlackScreen);
             await WaitAsync("pending loading", () => StateIs("Solo", SceneState.Loading));
             instance = Director.GetCurrentInstance("Solo");
-            await Director.UnloadScene("Solo");
+            await Within(Director.UnloadScene("Solo"));
             Assert.That(Director.HasPendingUnload("Solo"), Is.True, "the Unload is deferred");
             gate.TrySetResult();
-            await legacy;
+            await Within(legacy);
 
             Assert.That(startedAtTask, Is.True, "afterOnLoadedTask runs after the removal started");
             Assert.That(display.StartedAtHide, Is.True, "Hide runs after the removal started");
@@ -226,7 +226,7 @@ namespace OneStarMaker.Tests.SceneSystem
             }
 
             preLoadGate.TrySetResult();
-            await leader;
+            await Within(leader);
             Assert.That(Director.IsSceneStable("Solo"), Is.True, "before PoNR: the leader continues");
 
             // 締切の後: 合流者の取消は無視され、合流者は正常に戻る。
@@ -243,7 +243,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(await CaptureAsync(joiner), Is.Null, "after PoNR: the joiner's cancel is ignored");
             }
 
-            await second;
+            await Within(second);
             Assert.That(Director.IsSceneStable("Solo"), Is.True);
         });
 
@@ -259,17 +259,17 @@ namespace OneStarMaker.Tests.SceneSystem
             var firstWait = CaptureAsync(add.Request);
             var secondWait = CaptureAsync(add.Request);
             gate.TrySetResult();
-            Assert.That(await firstWait, Is.Null);
-            Assert.That(await secondWait, Is.Null);
-            await add.Request;
-            var target = await add.Target;
-            Assert.That(await add.Target, Is.SameAs(target));
+            Assert.That(await Within(firstWait), Is.Null);
+            Assert.That(await Within(secondWait), Is.Null);
+            await Within(add.Request);
+            var target = await Within(add.Target);
+            Assert.That(await Within(add.Target), Is.SameAs(target));
 
             var unload = Ops.BeginUnload("Solo");
-            await unload.Request;
-            await unload.Request;
-            Assert.That(await unload.Target, Is.SameAs(target));
-            Assert.That(await unload.Target, Is.SameAs(target));
+            await Within(unload.Request);
+            await Within(unload.Request);
+            Assert.That(await Within(unload.Target), Is.SameAs(target));
+            Assert.That(await Within(unload.Target), Is.SameAs(target));
         });
 
         /// <summary>
@@ -293,13 +293,14 @@ namespace OneStarMaker.Tests.SceneSystem
 
             var legacy = Director.AddScene("P", null, CancellationToken.None);
             await WaitAsync("N3 child preloading", () => StateIs("N", SceneState.PreLoading));
-            await Director.UnloadScene("N");
+            await Within(Director.UnloadScene("N"));
             gate.TrySetResult();
             Assert.That(await CaptureAsync(legacy), Is.Null, "N3: the legacy Add returns normally");
             Assert.That(CountEvents("Ready:P"), Is.EqualTo(1), "N3: P is Ready");
             Assert.That(CountEvents("Ready:N"), Is.EqualTo(1), "N3: N is Ready");
             await WaitAsync("N3 child removed", () => !Director.ContainsScene("N"));
             Assert.That(CountEvents("Removed:N"), Is.EqualTo(1), "N3: only N is removed later");
+            Assert.That(IndexOfEvent("Ready:P"), Is.LessThan(IndexOfEvent("Removed:N")), "N3: N is removed after P's Ready");
             await HoldAsync("N3 parent stays", () => Director.IsSceneStable("P"));
             Assert.That(CountEvents("CancelCleanedUp:P") + CountEvents("CancelCleanedUp:N"), Is.EqualTo(0));
         });
@@ -325,7 +326,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 await WaitAsync("D2b ancestor loading", () => StateIs("World", SceneState.Loading) && Director.ContainsScene("Cell"));
                 // 祖先は需要が無くなると Ready の後に外れるので、外れる前に個体を捕まえておく。
                 var world = Director.GetCurrentInstance("World");
-                await Director.UnloadScene("Cell");
+                await Within(Director.UnloadScene("Cell"));
                 gate.TrySetResult();
                 Assert.That(await CaptureAsync(legacy), Is.Null, "D2b: the legacy Add returns normally (canceled in the window)");
                 Assert.That(
@@ -335,7 +336,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(CountEvents("Added:Cell"), Is.EqualTo(0), "D2b: the target does not reach Stable");
                 Assert.That(CountEvents("CancelCleanedUp:Cell"), Is.EqualTo(1));
                 Assert.That(world, Is.Not.Null);
-                var worldEnd = await world!.WhenEnded;
+                var worldEnd = await Within(world!.WhenEnded);
                 Assert.That(worldEnd.Reason, Is.EqualTo(SceneEndReason.Withdrawn), "D2b: the ancestor without demand is removed after Ready");
                 Assert.That(worldEnd.ReachedReady, Is.True);
             }
@@ -357,14 +358,14 @@ namespace OneStarMaker.Tests.SceneSystem
             var first = Director.AddScene("Solo", null, CancellationToken.None);
             await WaitAsync("D2c loading", () => StateIs("Solo", SceneState.Loading));
             var old = Director.GetCurrentInstance("Solo")!;
-            await Director.UnloadScene("Solo");
+            await Within(Director.UnloadScene("Solo"));
             var third = Director.AddScene("Solo", null, CancellationToken.None);
             Director.SceneLoadGates.Remove("Solo");
             gate.TrySetResult();
-            await first;
-            await third;
+            await Within(first);
+            await Within(third);
 
-            Assert.That((await old.WhenEnded).Reason, Is.EqualTo(SceneEndReason.Removed), "D2c: the deferred instance is removed");
+            Assert.That((await Within(old.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Removed), "D2c: the deferred instance is removed");
             var current = Director.GetCurrentInstance("Solo");
             Assert.That(current, Is.Not.Null.And.Not.SameAs(old), "D2c: the third request made the next generation");
             Assert.That(Director.IsSceneStable("Solo"), Is.True);
@@ -425,7 +426,104 @@ namespace OneStarMaker.Tests.SceneSystem
             Director.Dispose();
         }
 
+        // ─── 旧い要求の後処理を先発の種類から切り離す（§4.10 の「保つ」行。今は先発の完了を合流者が共有する） ───
+
+        /// <summary>
+        /// 旧い Add の先発の表示（Show）を呼び手の取消で止めても、それは先発の需要の取り下げで、合流した新しい入口の要求は同じ世代で Ready を受ける。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator LegacyLeaderShowCanceled_JoinedNewRequestContinues()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var display = new GatedDisplay();
+            BuildTree(display, ("Solo", null, LoadType.OnDemand));
+            using var cts = new CancellationTokenSource();
+            var legacy = Director.AddScene("Solo", null, cts.Token, loadingDisplay: LoadingDisplayType.BlackScreen);
+            Assert.That(display.Shown, Is.True, "the leader is showing");
+            var joined = Scenes.Add("Solo");
+            Assert.That(joined.Instance, Is.Not.Null);
+
+            cts.Cancel();
+            Assert.That(await CaptureAsync(legacy), Is.InstanceOf<OperationCanceledException>(), "the leader gets OCE as before");
+            var instance = await Within(joined);
+            Assert.That(instance, Is.SameAs(joined.Instance), "the joined request is Ready on the same generation");
+            Assert.That(instance.HasReachedReady, Is.True);
+            Assert.That(CountEvents("Added:Solo"), Is.EqualTo(1));
+            Assert.That(CountEvents("CancelCleanedUp:Solo"), Is.EqualTo(0), "the generation is not stopped by the leader's cancel");
+        });
+
+        /// <summary>新しい入口の先発に、ロード中の旧い Add が合流すると、旧い要求が個体ごとに 1 回、遷移計画を解釈する。</summary>
+        [UnityTest]
+        public IEnumerator NewLeaderLegacyJoiner_StartsTransitionPlanOnce()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("Planner", null, LoadType.OnDemand));
+            Director.Dispose();
+            var factory = new PlanCountingFactory();
+            Director = new TestableSceneDirector(factory, UICommon, Map, AssetManagement);
+            var gate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["Planner"] = gate;
+
+            var leader = Scenes.Add("Planner");
+            await WaitAsync("plan loading", () => Director.ContainsScene("Planner") && Director.GetSceneState("Planner") == SceneState.Loading);
+            var legacyJoiner = Director.AddScene("Planner", null, CancellationToken.None);
+            var secondJoiner = Director.AddScene("Planner", null, CancellationToken.None);
+            gate.TrySetResult();
+            await Within(leader);
+            await Within(legacyJoiner);
+            await Within(secondJoiner);
+            Assert.That(factory.PlanCalls, Is.EqualTo(1), "a legacy request interprets the plan once even when the leader is the new entry");
+        });
+
+        /// <summary>
+        /// 旧い Add 同士の合流: 後発は先発の後処理（afterOnLoadedTask）が済むまで戻らず、先発の後処理の例外を同じに受ける。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator LegacyJoiner_SharesLeaderPostProcess()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("Solo", null, LoadType.OnDemand));
+            var loadGate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["Solo"] = loadGate;
+            var afterGate = new UniTaskCompletionSource();
+            var afterEntered = false;
+            var leader = Director.AddScene("Solo", () =>
+            {
+                afterEntered = true;
+                return afterGate.Task;
+            }, CancellationToken.None);
+            await WaitAsync("legacy loading", () => StateIs("Solo", SceneState.Loading));
+            var joiner = Director.AddScene("Solo", null, CancellationToken.None);
+            loadGate.TrySetResult();
+
+            await WaitAsync("leader's after task entered", () => afterEntered);
+            await HoldAsync("the joiner waits for the leader's post-processing",
+                () => joiner.Status == UniTaskStatus.Pending && leader.Status == UniTaskStatus.Pending);
+
+            var fault = new InvalidOperationException("ss1 shared after task fault");
+            afterGate.TrySetException(fault);
+            Assert.That(await CaptureAsync(leader), Is.SameAs(fault), "the leader fails with its after task");
+            Assert.That(await CaptureAsync(joiner), Is.SameAs(fault), "the joiner shares the leader's post-processing result");
+            await HoldAsync("the instance stays", () => Director.IsSceneStable("Solo"));
+        });
+
         // ─── 偽物 ───
+
+        /// <summary>Show を gate で止め、呼び手の取消で OCE を投げる表示。</summary>
+        private sealed class GatedDisplay : ILoadingDisplay
+        {
+            private readonly UniTaskCompletionSource _gate = new();
+
+            public bool Shown { get; private set; }
+
+            public UniTask Show(LoadingDisplayType displayType, CancellationToken ct)
+            {
+                Shown = true;
+                return _gate.Task.AttachExternalCancellation(ct);
+            }
+
+            public UniTask Hide(CancellationToken ct) => UniTask.CompletedTask;
+        }
 
         private sealed class ObservingDisplay : ILoadingDisplay
         {

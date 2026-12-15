@@ -93,6 +93,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>その名前の最新の世代（終わっていない物）。受理済みで未登録の世代を含む。</summary>
         private readonly Dictionary<string, SceneInstance> _latest = new(StringComparer.Ordinal);
 
+        /// <summary>
+        /// 終わっていない全部の世代（受理済みで未登録の物、名前の最新でなくなった物を含む）。名前から最新を引く _latest と分ける。
+        /// 閉鎖と親の撤去は、最新でなくなった未登録の世代（通過待ちのまま次の世代に名前を譲った物）もここから終える。
+        /// </summary>
+        private readonly List<SceneInstance> _live = new();
+
         /// <summary>需要を数える要求（未決着の要求と、成功で決着した後も Ready の前の世代への需要を保つ要求）。</summary>
         private readonly List<SceneRequest> _requests = new();
 
@@ -281,7 +287,15 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 generation = new SceneInstance(this, identity, ++_sequence);
                 generation.BindParentIfKnown(boundParent ?? FindLiveParent(identity));
+                if (!generation.IsParentBound)
+                {
+                    // 名前だけの Add で、親がまだ Active でない（ロード中・未登録）。手順が合流する生きた祖先を受理の時点で閉包へ足し、
+                    // 下の需要の評価で祖先の撤去の予約（締切の後に需要が 0 になった印）を解く（§4.4 の表の 7）。
+                    AddLiveAncestorsToLineage(generation);
+                }
+
                 _latest[identity] = generation;
+                _live.Add(generation);
                 created = true;
             }
 
@@ -357,6 +371,47 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// 定義上の祖先のうち、今その名前で生きていて合流を閉じていない世代を閉包へ足す。手順はこれらの組に合流する
+        /// （閉じ始めた祖先は手順が作り直すか T13 で止めるので足さない）。
+        /// </summary>
+        private void AddLiveAncestorsToLineage(SceneInstance generation)
+        {
+            var resource = _sceneResourceMap.GetSceneResource(generation.Identity);
+            // SceneResource は UnityEngine.Object。破棄済みを ?. で素通しさせない。
+            if (resource == null)
+            {
+                return;
+            }
+
+            for (var parent = resource.Parent; parent != null; parent = parent.Parent)
+            {
+                var ancestor = FindLatest(parent.Identity);
+                if (ancestor != null && !ancestor.IsClosing)
+                {
+                    generation.AddLineage(ancestor);
+                }
+            }
+        }
+
+        /// <summary>
+        /// 手順が祖先を選んだ・作った時に閉包へ足す。足した祖先の群が撤去の予約（締切の後に需要が 0）を持っていれば、
+        /// 新しい需要で解けるかを評価し直す（閉包が受理の後に広がった時も、表の 7 を受理の時と同じに当てる）。
+        /// </summary>
+        private void ExtendLineage(SceneInstance? owner, SceneInstance ancestor)
+        {
+            if (owner == null || !owner.AddLineage(ancestor) || _closed)
+            {
+                return;
+            }
+
+            var root = GroupRootOf(ancestor);
+            if (root.Reserved)
+            {
+                EvaluateDemand(root);
+            }
         }
 
         // ─── 取り下げ ───
@@ -466,9 +521,52 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
+        /// <summary>
+        /// 需要を数える群の根。登録された世代は自分の群の根。まだ登録されていない NecessaryAlways の子の世代は、生きている親の世代の群の根
+        /// （登録の時にその群へ入り、親の需要が群の需要になる。親への要求の閉包は NecessaryAlways の子を含む）。親が居なければ自分。
+        /// </summary>
+        private SceneInstance GroupRootOf(SceneInstance node)
+        {
+            for (var depth = 0; depth < 32; depth++)
+            {
+                if (node.Group != null)
+                {
+                    return node.Group.Root;
+                }
+
+                var resource = _sceneResourceMap.GetSceneResource(node.Identity);
+                // SceneResource は UnityEngine.Object。破棄済みを ?. で素通しさせない。
+                if (resource == null || resource.LoadType != LoadType.NecessaryAlways || resource.Parent == null)
+                {
+                    return node;
+                }
+
+                var parent = node.ParentCore ?? FindLatest(resource.Parent.Identity);
+                if (parent == null || parent.IsClosing || parent.HasReachedReady)
+                {
+                    // 親が居ない・閉じ始めた・生成を終えた（作り直す子は自分の群の根になる）。
+                    return node;
+                }
+
+                node = parent;
+            }
+
+            return node;
+        }
+
         private void EvaluateOnce(SceneInstance node, List<SceneInstance> visited)
         {
-            var root = node.Group?.Root ?? node;
+            var own = node.Group?.Root ?? node;
+            EvaluateRootOnce(own, visited);
+            var tree = GroupRootOf(node);
+            if (!ReferenceEquals(tree, own))
+            {
+                EvaluateRootOnce(tree, visited);
+            }
+        }
+
+        private void EvaluateRootOnce(SceneInstance root, List<SceneInstance> visited)
+        {
             if (visited.Contains(root))
             {
                 return;
@@ -488,6 +586,16 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             var group = root.Group;
             var demand = CountDemand(root);
+            if (group == null)
+            {
+                // 未登録の NecessaryAlways の子は、登録の時に入る親の群の需要も持つ（木が求める子を外部の取り下げで止めない。N3）。
+                var tree = GroupRootOf(root);
+                if (!ReferenceEquals(tree, root))
+                {
+                    demand += CountDemand(tree);
+                }
+            }
+
             var decision = SceneDemandPolicy.Decide(new SceneDemandPolicy.Input(
                 closed: false,
                 failed: group?.Failure != null,
@@ -558,9 +666,10 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private void CascadeParentRemoved(List<SceneInstance> parents)
         {
-            // 未登録の世代（受理の後、組を作る前）。
-            foreach (var pending in _latest.Values)
+            // 未登録の世代（受理の後、組を作る前）。名前の最新でなくなった物も含む。
+            for (var i = 0; i < _live.Count; i++)
             {
+                var pending = _live[i];
                 if (pending.IsRegistered || pending.IsClosing || pending.ParentCore == null)
                 {
                     continue;
@@ -653,30 +762,46 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             ReleaseHeldDemands();
+            ChooseLegacyDriver(instance, settled);
 
             // ── 観測 ──
-            // 4. Ready の通知。
-            _sceneEventSubject.OnNext(new SceneEvent(
-                SceneEventType.Ready, pair.Identity, SceneState.Stable, 0, instance));
-
-            // 5. WhenReady と要求の完了。
-            instance.PublishReady();
-            for (var i = 0; i < settled.Count; i++)
+            // 観測の間の Remove は合流を閉じるだけで、撤去は 6 で始める（通知・継続の途中で PreUnloading へ進めない）。
+            instance.PublishingReady = true;
+            try
             {
-                settled[i].Publish();
+                // 4. Ready の通知。
+                _sceneEventSubject.OnNext(new SceneEvent(
+                    SceneEventType.Ready, pair.Identity, SceneState.Stable, 0, instance));
+
+                // 5. WhenReady と要求の完了。
+                instance.PublishReady();
+                for (var i = 0; i < settled.Count; i++)
+                {
+                    settled[i].Publish();
+                }
+            }
+            finally
+            {
+                instance.PublishingReady = false;
             }
 
-            // 6. 決めた撤去を Ready の手順の外で始める。NecessaryAlways の子は、群の根が Ready に達するか終わるまで遅らせる。
-            var group = instance.Group;
-            if (removal)
+            if (_closed)
             {
-                if (group != null && !ReferenceEquals(group.Root, instance) && !group.Root.HasReachedReady && !group.Root.IsEnded)
+                return;
+            }
+
+            // 6. 決めた撤去と、観測の間に来た Remove を Ready の手順の外で始める。NecessaryAlways の子は、群の根が Ready に達するか
+            // 終わるまで遅らせる（親の OnLoaded は子が居る前提）。
+            var group = instance.Group;
+            if (removal || instance.RemoveAfterReady)
+            {
+                if (IsWaitingForGroupRoot(instance))
                 {
-                    (group.DeferredMemberRemovals ??= new List<SceneInstance>()).Add(instance);
+                    (group!.DeferredMemberRemovals ??= new List<SceneInstance>()).Add(instance);
                 }
                 else
                 {
-                    StartReadyRemoval(pair);
+                    StartRemovalAfterReady(pair, removal);
                 }
             }
 
@@ -688,11 +813,71 @@ namespace OneStarMaker.Runtime.SceneSystem
                 for (var i = 0; i < deferred.Count; i++)
                 {
                     if (_currentScenes.TryGetValue(deferred[i].Identity, out var memberPair)
-                        && ReferenceEquals(memberPair.Lifetime, deferred[i]))
+                        && ReferenceEquals(memberPair.Lifetime, deferred[i])
+                        && !IsLeaving(memberPair))
                     {
-                        StartReadyRemoval(memberPair);
+                        StartRemovalAfterReady(memberPair, !deferred[i].RemoveAfterReady);
                     }
                 }
+            }
+        }
+
+        /// <summary>群の根でない NecessaryAlways の子で、群の根がまだ Ready に達しておらず終わってもいない。</summary>
+        private static bool IsWaitingForGroupRoot(SceneInstance instance)
+            => instance.Group is { } group
+               && !ReferenceEquals(group.Root, instance)
+               && !group.Root.HasReachedReady
+               && !group.Root.IsEnded;
+
+        /// <summary>
+        /// Ready の後の撤去を始める。保留・回収の予約・需要 0 で決めた撤去は Ready の後の撤去（旧い要求はその終わりを待つ）、
+        /// 新しい入口の Remove を遅らせた物は Remove の撤去（SceneUnload の span を持つ）で行う。
+        /// </summary>
+        private void StartRemovalAfterReady(ScenePair pair, bool decidedByPolicy)
+        {
+            if (decidedByPolicy)
+            {
+                StartReadyRemoval(pair);
+            }
+            else
+            {
+                RemoveForRemovalAsync(pair).Forget();
+            }
+        }
+
+        /// <summary>
+        /// Ready に固定した旧い要求のうち、後処理を行う 1 つを選ぶ（この世代を作った旧い先発を優先し、居なければ最初の旧い要求）。
+        /// 先発が新しい入口でも、旧い要求があれば遷移計画と後処理の担い手が決まる。
+        /// </summary>
+        private static void ChooseLegacyDriver(SceneInstance instance, List<SceneRequest> settled)
+        {
+            if (instance.LegacyDriver != null)
+            {
+                return;
+            }
+
+            SceneRequest? driver = null;
+            for (var i = 0; i < settled.Count; i++)
+            {
+                var request = settled[i];
+                if (!request.Legacy)
+                {
+                    continue;
+                }
+
+                if (ReferenceEquals(request, instance.LegacyCreator))
+                {
+                    driver = request;
+                    break;
+                }
+
+                driver ??= request;
+            }
+
+            if (driver != null)
+            {
+                instance.LegacyDriver = driver;
+                instance.LegacyCompletion = new UniTaskCompletionSource();
             }
         }
 
@@ -708,30 +893,61 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         private async UniTaskVoid RunReadyRemoval(ScenePair pair, UniTaskCompletionSource done)
         {
+            Exception? failure = null;
             try
             {
-                await ReadyRemovalAsync(pair);
+                failure = await ReadyRemovalAsync(pair);
             }
             catch (Exception ex)
             {
                 LogUnlessClosed(ex);
+                failure = ex;
             }
             finally
             {
+                // 撤去を所有したこの flow の結果で待ち手を決着させる。終われなかった個体（解放の失敗・撤去の hook の失敗）の Remove は
+                // その例外で失敗し、旧い要求はその例外を受ける。正常な Ended を偽らない（WhenEnded は完了させない）。
+                var instance = pair.Lifetime;
+                if (!_closed && !instance.IsEnded && (instance.ReleaseFailure ?? failure) is { } stranded)
+                {
+                    instance.ReadyRemovalFailure = stranded;
+                    FailRemovals(instance, stranded);
+                }
+
                 done.TrySetResult();
             }
         }
 
-        private async UniTask ReadyRemovalAsync(ScenePair pair)
+        private async UniTask<Exception?> ReadyRemovalAsync(ScenePair pair)
         {
             // Ready の手順はこの撤去を await しない（手順の最後で始めて、手順はそのまま戻る）。
             if (_closed || !IsCurrent(pair))
             {
-                return;
+                return null;
             }
 
             pair.ParentReclaim = false;
-            await RemoveSceneOrResume(pair);
+            return await RemoveSceneOrResume(pair);
+        }
+
+        /// <summary>
+        /// 撤去を所有した flow が個体を終えられずに戻った時、その個体の Remove の待ち手を例外で決着させる（終わった個体には何もしない）。
+        /// 解放の失敗が保存されていればその例外を返す。待ち手ごとに 1 回ログする（待たない Remove の失敗を落とさない）。
+        /// </summary>
+        private void FailStrandedRemovals(SceneInstance instance, Exception failure)
+        {
+            if (_closed || instance.IsEnded || instance.Removals == null)
+            {
+                return;
+            }
+
+            var stranded = instance.ReleaseFailure ?? failure;
+            for (var i = 0; i < instance.Removals.Count; i++)
+            {
+                Debug.LogException(stranded);
+            }
+
+            FailRemovals(instance, stranded);
         }
 
         /// <summary>
@@ -815,6 +1031,14 @@ namespace OneStarMaker.Runtime.SceneSystem
             if (_latest.TryGetValue(instance.Identity, out var latest) && ReferenceEquals(latest, instance))
             {
                 _latest.Remove(instance.Identity);
+            }
+
+            _live.Remove(instance);
+
+            // 終わった NecessaryAlways の子を、生き続ける群から外す（往復で群の member が増え続けない）。
+            if (instance.Group is { } group && !ReferenceEquals(group.Root, instance))
+            {
+                group.Members.Remove(instance);
             }
 
             if (!_closed)
@@ -909,9 +1133,10 @@ namespace OneStarMaker.Runtime.SceneSystem
                 settled[i].Publish();
             }
 
-            if (cleanupFailure != null)
+            // 終われなかった個体の Remove は、終われなかった原因（解放の例外、無ければ元の失敗）で決着させる。
+            if ((cleanupFailure ?? failure) is { } stranded)
             {
-                FailRemovals(instance, cleanupFailure);
+                FailRemovals(instance, stranded);
             }
         }
 
@@ -1006,9 +1231,16 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             if (IsLeaving(pair) || pair.SceneBase.Lifecycle.IsUnloadStarted)
             {
-                // 既に撤去・取消へ進んでいる。その終わりを待つ。
+                // 既に撤去・取消へ進んでいる。その終わりを待つ（撤去を所有した処理の結果で決着する）。
                 instance.MarkClosing();
                 WriteRemoveOutcome(instance, SceneUnloadOutcome.AlreadyUnloading, TelemetryLevel.Verbose);
+                return removal;
+            }
+
+            if (instance.RemoveAfterReady)
+            {
+                // 遅らせた Remove が既にある。同じ撤去を待つ。
+                WriteRemoveOutcome(instance, SceneUnloadOutcome.AlreadyDeferred, TelemetryLevel.Verbose);
                 return removal;
             }
 
@@ -1034,6 +1266,21 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             instance.DecideReason(SceneEndReason.Removed);
             instance.MarkClosing();
+
+            // Ready の公開の観測の最中（Ready の通知・継続の中の Remove）は合流だけを閉じ、撤去は公開の後に始める（T26）。
+            // 群の根でない NecessaryAlways の子は、群の根が Ready に達するか終わるまで遅らせる（親の OnLoaded は子が居る前提）。
+            if (instance.PublishingReady || IsWaitingForGroupRoot(instance))
+            {
+                instance.RemoveAfterReady = true;
+                if (!instance.PublishingReady)
+                {
+                    (group.DeferredMemberRemovals ??= new List<SceneInstance>()).Add(instance);
+                }
+
+                WriteRemoveOutcome(instance, SceneUnloadOutcome.Deferred, TelemetryLevel.Summary);
+                return removal;
+            }
+
             RemoveForRemovalAsync(pair).Forget();
             return removal;
         }
@@ -1080,6 +1327,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
 
                 LogUnlessClosed(ex);
+                var stranded = ex;
                 if (IsCurrent(pair) && pair.SceneBase.Lifecycle.IsUnloadStarted)
                 {
                     try
@@ -1089,11 +1337,15 @@ namespace OneStarMaker.Runtime.SceneSystem
                     catch (Exception resumeEx)
                     {
                         LogUnlessClosed(resumeEx);
-                        if (instance.ReleaseFailure != null)
-                        {
-                            FailRemovals(instance, instance.ReleaseFailure);
-                        }
+                        stranded = resumeEx;
                     }
+                }
+
+                // 撤去を所有したこの flow が個体を終えられなかった（子の解放の失敗で撤去が中断し合流を開き直した、再開も失敗した）。
+                // 待ち手を例外で決着させる。ログは上で 1 回出した。
+                if (!_closed && !instance.IsEnded)
+                {
+                    FailRemovals(instance, instance.ReleaseFailure ?? stranded);
                 }
             }
             finally
@@ -1126,6 +1378,13 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>テスト用: 需要を数えている要求の数（未決着と、需要を保つ成功した要求）。</summary>
         internal int TrackedRequestCount => _requests.Count;
+
+        /// <summary>テスト用: 終わっていない全部の世代の数（名前の最新でなくなった未登録の世代を含む）。</summary>
+        internal int LiveGenerationCount => _live.Count;
+
+        /// <summary>テスト用: その名前の今の組が属する群の member の数（組が無ければ 0）。</summary>
+        internal int GroupMemberCount(string identity)
+            => _currentScenes.TryGetValue(identity, out var pair) ? pair.Group.Members.Count : 0;
 
         /// <summary>テスト用: 受理済みで未登録の世代を含む、終わっていない最新の世代の数。</summary>
         internal int LatestGenerationCount

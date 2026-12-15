@@ -94,7 +94,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                     && _currentScenes.TryGetValue(sceneIdentify, out var activePair)
                     && ReferenceEquals(activePair.Lifetime, joinable)
                     && activePair.SceneBase.Lifecycle.IsActive
-                    && !HasUnsettledRequest(joinable))
+                    && !HasUnsettledRequest(joinable)
+                    && !(joinable.LegacyCompletion is { } legacyCompletion && legacyCompletion.Task.Status == UniTaskStatus.Pending))
                 {
                     acted = joinable;
                     var skipMemory = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
@@ -152,6 +153,10 @@ namespace OneStarMaker.Runtime.SceneSystem
                 });
                 acted = request.InstanceCore;
                 var creator = request.InstanceCore != null && request.InstanceCore.Build != null && !HasOtherRequestBefore(request);
+                if (creator)
+                {
+                    request.InstanceCore!.LegacyCreator = request;
+                }
 
                 if (showGate != null)
                 {
@@ -162,9 +167,12 @@ namespace OneStarMaker.Runtime.SceneSystem
                     }
                     catch (Exception showFailure)
                     {
-                        // 世代は表示の例外で終わり、合流者は同じ例外を受ける。先発は手順の決着の後に同じ例外を投げる（記録しない）。
-                        showGate.TrySetResult(showFailure);
-                        if (request.InstanceCore != null)
+                        // 呼び手の取消で表示が止まった時は、先発の需要の取り下げ（受理の時の登録が取り下げ済み）であって世代の失敗ではない。
+                        // 合流者の需要が残れば世代は続き、残らなければ取り下げで閉じた世代を手順が終える。先発は今と同じく OCE を投げる。
+                        // それ以外の表示の失敗は、世代をその例外で終え、合流者は同じ例外を受ける。先発は手順の決着の後に同じ例外を投げる（記録しない）。
+                        var withdrawnByCaller = showFailure is OperationCanceledException && ct.IsCancellationRequested;
+                        showGate.TrySetResult(withdrawnByCaller ? null : showFailure);
+                        if (request.InstanceCore != null && (!withdrawnByCaller || request.InstanceCore.IsClosing))
                         {
                             await AwaitSettledGeneration(request.InstanceCore);
                         }
@@ -264,6 +272,46 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             var ready = instance!;
 
+            // 旧い要求の後処理は、Ready の公開で選んだ 1 つの旧い要求（担い手）が行う。他の旧い要求は担い手の後処理の完了を待ち、
+            // その例外を共有する（今の合流者が先発の完了を共有するのと同じ戻る時点）。先発が新しい入口でも、先発の取消で
+            // 担い手が抜けても、旧い要求が残れば後処理と遷移計画は 1 回走る。
+            if (ready.LegacyDriver != null && !ReferenceEquals(ready.LegacyDriver, request))
+            {
+                if (ready.LegacyCompletion is { } shared)
+                {
+                    await shared.Task;
+                }
+
+                return true;
+            }
+
+            try
+            {
+                await RunLegacyPostProcess(request, ready, afterOnLoadedTask, creator, progress, hide);
+            }
+            catch (Exception ex)
+            {
+                if (ready.LegacyCompletion is { } failed && failed.TrySetException(ex))
+                {
+                    ObserveInFlightException(failed.Task);
+                }
+
+                throw;
+            }
+
+            ready.LegacyCompletion?.TrySetResult();
+            return true;
+        }
+
+        /// <summary>旧い要求の担い手の後処理（今の先発の後処理と同じ順）。</summary>
+        private async UniTask RunLegacyPostProcess(
+            SceneRequest request,
+            SceneInstance ready,
+            Func<UniTask>? afterOnLoadedTask,
+            bool creator,
+            IProgress<SceneLoadProgress>? progress,
+            Func<UniTask>? hide)
+        {
             // 今と同じく、祖先の Unity ロードの完了（祖先の Ready）まで待つ（NecessaryAlways の子を名前で出した時）。
             for (var ancestor = ready.ParentCore; ancestor != null; ancestor = ancestor.ParentCore)
             {
@@ -303,12 +351,17 @@ namespace OneStarMaker.Runtime.SceneSystem
             if (ready.ReadyRemoval is { } removal)
             {
                 await removal;
+
+                // 撤去が個体を終えられなかった（解放の失敗など）。今の旧い Add と同じく、撤去の例外で失敗する。
+                if (ready.ReadyRemovalFailure is { } removalFailure)
+                {
+                    ExceptionDispatchInfo.Capture(removalFailure).Throw();
+                }
             }
 
-            // 遷移計画は旧い入口の先発の要求だけが、個体ごとに 1 回、Ready の後に解釈する。新しい入口は起動しない。
+            // 遷移計画は旧い要求の担い手だけが、個体ごとに 1 回、Ready の後に解釈する。新しい入口は起動しない。
             ThrowIfClosed();
-            if (creator
-                && !ready.TransitionPlanned
+            if (!ready.TransitionPlanned
                 && _currentScenes.TryGetValue(ready.Identity, out var targetPair)
                 && ReferenceEquals(targetPair.Lifetime, ready)
                 && !IsLeaving(targetPair)
@@ -322,8 +375,6 @@ namespace OneStarMaker.Runtime.SceneSystem
                     await ExecuteTransitionPlan(targetPair, plan);
                 }
             }
-
-            return true;
         }
 
         /// <summary>
@@ -639,6 +690,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 stage = SceneLoadOutcome.Canceled;
                 await StopGenerationAsync(generation, stop, touched, created);
+                HandOverSurvivingAncestors(generation, touched, options.Priority);
             }
             catch (OperationCanceledException) when (!_closed && IsCancellation(generation, touched, created))
             {
@@ -648,11 +700,13 @@ namespace OneStarMaker.Runtime.SceneSystem
                     new GenerationStop(generation.DecidedReason ?? SceneEndReason.ParentRemoved, null),
                     touched,
                     created);
+                HandOverSurvivingAncestors(generation, touched, options.Priority);
             }
             catch (Exception ex) when (!_closed)
             {
                 stage = SceneLoadOutcome.Failed;
                 await FailGenerationAsync(generation, ex, step, touched, created);
+                HandOverSurvivingAncestors(generation, touched, options.Priority);
             }
             finally
             {
@@ -660,6 +714,43 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     FinishLoadSpan(span, memBefore, sceneIdentify, stage, success, options.TelemetryLevel, generation.Sequence);
                 }
+            }
+        }
+
+        /// <summary>
+        /// 止まった手順（取り下げ・取消・失敗）が進めていた祖先のうち、他の需要で残り Ready の前の物を、別の生成の flow へ引き継ぐ。
+        /// 手順が作った祖先（Director が作った世代）を進める実行者は、作った手順だけである。手順が抜けると、祖先へ合流した要求が
+        /// 追加の発行なしでは進まない。最も深い祖先を引き継げば、その flow が root からの連鎖を進める（済んだ段には合流するだけ）。
+        /// 自分の生成の flow が動いている祖先（受理で作った世代）は、その flow に任せる。
+        /// </summary>
+        private void HandOverSurvivingAncestors(SceneInstance generation, List<ScenePair> touched, int priority)
+        {
+            if (_closed)
+            {
+                return;
+            }
+
+            for (var i = touched.Count - 1; i >= 0; i--)
+            {
+                var pair = touched[i];
+                var ancestor = pair.Lifetime;
+                if (ReferenceEquals(ancestor, generation)
+                    || !IsCurrent(pair)
+                    || ancestor.IsClosing
+                    || ancestor.IsEnded
+                    || ancestor.HasReachedReady)
+                {
+                    continue;
+                }
+
+                if (ancestor.Build is { } build && build.Task.Status == UniTaskStatus.Pending)
+                {
+                    return;
+                }
+
+                // span は作らない（要求の span は要求の側が持つ。祖先の手順の引継ぎは新しい要求ではない）。
+                RunGeneration(ancestor, new BuildOptions { Priority = priority, LegacyOwnsTelemetry = true }).Forget();
+                return;
             }
         }
 
@@ -932,7 +1023,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 if (_currentScenes.TryGetValue(sceneIdentify, out var joinedPair))
                 {
-                    lineageOwner?.AddLineage(joinedPair.Lifetime);
+                    ExtendLineage(lineageOwner, joinedPair.Lifetime);
                 }
 
                 await inFlight.Completion.Task;
@@ -942,7 +1033,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             if (_currentScenes.TryGetValue(sceneIdentify, out var existing)
                 && !existing.SceneBase.Lifecycle.IsNone)
             {
-                lineageOwner?.AddLineage(existing.Lifetime);
+                ExtendLineage(lineageOwner, existing.Lifetime);
                 return CurrentOrCanceled(sceneIdentify, bind);
             }
 
@@ -1042,7 +1133,13 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
 
                 // 世代: 受理の時に作った世代か、同じ名前で受理済みの未登録の世代か、Director が作る祖先・子の新しい世代。
-                var instance = bind ?? TakePendingGeneration(sceneIdentify) ?? new SceneInstance(this, sceneIdentify, ++_sequence);
+                var instance = bind ?? TakePendingGeneration(sceneIdentify);
+                if (instance == null)
+                {
+                    instance = new SceneInstance(this, sceneIdentify, ++_sequence);
+                    _live.Add(instance);
+                }
+
                 newInstance.Lifecycle.PhaseObserver = new SceneTelemetry(sceneIdentify, instance.Sequence);
                 _currentScenes.TryGetValue(sceneResource.Parent != null ? sceneResource.Parent.Identity : string.Empty, out var parentPair);
                 if (sceneResource.Parent == null)
@@ -1054,9 +1151,13 @@ namespace OneStarMaker.Runtime.SceneSystem
                     instance.BindParent(parentPair.Lifetime);
                 }
 
-                // NecessaryAlways の子は親の群に入る。それ以外（root・OnDemand・IncrementalAlways）は自分が群の根になる。
+                // NecessaryAlways の子は、生成の途中の親（Ready の前）の群に入る。それ以外（root・OnDemand・IncrementalAlways）と、
+                // 既に Ready に達した親の下に作り直す NecessaryAlways の子は、自分が群の根になる（生成を終えた親へ失敗と取消を広げない）。
                 SceneGroup group;
-                if (sceneResource.LoadType == LoadType.NecessaryAlways && parentPair != null && parentPair.Lifetime.Group != null)
+                if (sceneResource.LoadType == LoadType.NecessaryAlways
+                    && parentPair != null
+                    && parentPair.Lifetime.Group != null
+                    && !parentPair.Lifetime.HasReachedReady)
                 {
                     group = parentPair.Lifetime.Group;
                     group.Members.Add(instance);
@@ -1083,7 +1184,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 _currentScenes.Add(sceneIdentify, pair);
                 loadFlight.Owner = newInstance;
                 created.Add(pair);
-                lineageOwner?.AddLineage(instance);
+                ExtendLineage(lineageOwner, instance);
                 // OnPreLoadedImpl 以降で Assets.LoadAsync(ref, sceneId) と付随 asset の読み口が使えるよう注入。
                 // 読み口は起動時の mode と Variant、自分と祖先の付随 asset の宣言だけ（Map 全体は渡さない）。
                 newInstance.BindAssets(_assetManagement,
@@ -1108,7 +1209,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     var taskCount = 0;
                     foreach (var child in sceneResource.Children)
                     {
-                        if (child.LoadType != LoadType.OnDemand)
+                        if (child.LoadType == LoadType.NecessaryAlways)
                         {
                             tasks[taskCount++] = LoadSceneBase(
                                 child.Identity,
@@ -1116,6 +1217,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                                 created,
                                 bind: null,
                                 lineageOwner: null).AsUniTask();
+                        }
+                        else if (child.LoadType == LoadType.IncrementalAlways)
+                        {
+                            // IncrementalAlways の子の PreLoad の失敗は、その子の群だけを回収する（Unity ロード以降と同じく親に作用しない）。
+                            tasks[taskCount++] = PreLoadIncrementalChild(child.Identity, isLoadChildren, created);
                         }
                     }
                     await AwaitAllSettled(tasks, taskCount);
@@ -1125,13 +1231,43 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 var pair = _currentScenes[sceneIdentify];
                 loadFlight.Owner = pair.SceneBase;
-                lineageOwner?.AddLineage(pair.Lifetime);
+                ExtendLineage(lineageOwner, pair.Lifetime);
                 if (pair.SceneBase.Lifecycle.IsNone)
                 {
                     await pair.SceneBase.ExecutePreLoad(pair.Group.Token);
                 }
             }
         }
+
+        /// <summary>
+        /// IncrementalAlways の子の PreLoad。失敗したら、その子の群だけを回収して親の手順へは伝えない（親は Ready へ進む）。
+        /// 群の取消（親の取消・撤去に伴う取消）は今と同じく親の手順へ伝える。
+        /// </summary>
+        private async UniTask PreLoadIncrementalChild(string identity, bool isLoadChildren, List<ScenePair> created)
+        {
+            try
+            {
+                await LoadSceneBase(identity, isLoadChildren, created, bind: null, lineageOwner: null);
+            }
+            catch (Exception ex) when (!_closed && !IsChildCancellation(identity, ex))
+            {
+                Debug.LogError($"[SceneDirector] Incremental load failed: {identity}: {ex}");
+                if (!_currentScenes.TryGetValue(identity, out var childPair) || childPair.Lifetime.IsEnded)
+                {
+                    return;
+                }
+
+                await ReclaimFailedGroupAsync(childPair.Group, ex);
+                SettleUnendedAfterReclaim(childPair.Lifetime, ex);
+            }
+        }
+
+        /// <summary>子の PreLoad が受けた取消が、子の群の取消（親の取消・撤去・子の取り下げ）による物か。</summary>
+        private bool IsChildCancellation(string identity, Exception ex)
+            => ex is OperationCanceledException
+               && (!_currentScenes.TryGetValue(identity, out var childPair)
+                   || childPair.Group.Canceled
+                   || childPair.Lifetime.IsClosing);
 
         private static bool IsParentGone(SceneInstance generation)
             => generation.ParentCore is { } parent && (parent.IsClosing || parent.IsEnded);
@@ -1266,6 +1402,12 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                     if (!_currentScenes.TryGetValue(child.Identity, out var childPair))
                     {
+                        if (child.LoadType == LoadType.IncrementalAlways)
+                        {
+                            // IncrementalAlways の子は PreLoad の失敗で自分の群だけを回収済み。親は子なしで進む。
+                            continue;
+                        }
+
                         // 取消・回収で子の組が外れた（親の群の取消と同じ時に起きる）。親の手順は取消として止める。
                         throw new OperationCanceledException($"Child scene is no longer managed: {child.Identity}");
                     }
@@ -1275,7 +1417,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                         necessaryTasks[taskCount++] =
                             LoadUnityScene(childPair, ct, isLoadChildScene);
                     }
-                    else // IncrementalAlways
+                    else if (!childPair.Lifetime.IsClosing) // IncrementalAlways（回収・取消へ進んだ子は起動しない）
                     {
                         IncrementalLoadAsync(childPair, ct, isLoadChildScene).Forget();
                     }

@@ -151,7 +151,16 @@ namespace OneStarMaker.Runtime.SceneSystem
                 if (IsCurrent(pair))
                 {
                     joined = pair.Claim != null;
-                    await RemoveScene(pair);
+                    try
+                    {
+                        await RemoveScene(pair);
+                    }
+                    catch (Exception ex) when (!joined)
+                    {
+                        // この旧い Unload が撤去を所有して失敗した。合流していた新しい入口の Remove を同じ例外で決着させる。
+                        FailStrandedRemovals(pair.Lifetime, ex);
+                        throw;
+                    }
                 }
 
                 removeReturned = true;
@@ -226,6 +235,14 @@ namespace OneStarMaker.Runtime.SceneSystem
             catch (Exception ex)
             {
                 ReleaseClaims(owned, ex);
+
+                // この先発が所有した子孫で終われなかった物の Remove の待ち手は、ここで例外で決着させる（子孫は呼び手の再開の対象に
+                // ならない）。自分の組の待ち手は、再開を試みる呼び手（Remove・Ready の後の撤去・旧い Unload）が決着させる。
+                for (var i = 1; i < owned.Count; i++)
+                {
+                    FailStrandedRemovals(owned[i].Pair.Lifetime, ex);
+                }
+
                 throw;
             }
 

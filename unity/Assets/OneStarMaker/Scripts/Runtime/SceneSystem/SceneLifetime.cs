@@ -164,8 +164,34 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>Ready の後に Director が始めた撤去（保留の消費・回収の予約）。旧い要求はこの終わりまで待ってから戻る。</summary>
         internal UniTask? ReadyRemoval { get; set; }
 
+        /// <summary>
+        /// Ready の後に Director が始めた撤去が、個体を終えられずに戻った時の例外（解放の失敗、撤去の hook の失敗）。
+        /// 旧い入口の要求は、その撤去の終わりを待った後にこの例外を投げる（撤去の失敗を正常な戻りに変えない）。
+        /// </summary>
+        internal Exception? ReadyRemovalFailure { get; set; }
+
         /// <summary>この個体の Ended を待つ新しい入口の Remove。終わり・解放の失敗・閉鎖で一度だけ完了させる。</summary>
         internal List<SceneRemoval>? Removals { get; set; }
+
+        /// <summary>Ready の公開の観測（通知と継続）の最中。この間の Remove は撤去を始めず、公開の後に始める。</summary>
+        internal bool PublishingReady { get; set; }
+
+        /// <summary>
+        /// Ready の後の新しい入口の Remove を、公開の後か、群の根の Ready の後まで遅らせた（撤去の所有はまだ取らない）。
+        /// </summary>
+        internal bool RemoveAfterReady { get; set; }
+
+        /// <summary>この世代を作った旧い入口の先発の要求。旧い要求の後処理の担い手を選ぶ時に優先する。</summary>
+        internal SceneRequest? LegacyCreator { get; set; }
+
+        /// <summary>
+        /// この個体の旧い要求の後処理（afterOnLoadedTask・Hide・Ready の後の撤去の Ended・遷移計画）を行う 1 つの旧い要求。
+        /// Ready の公開で選ぶ。先発の種類（新旧）に依らず、旧い要求があれば 1 つ選ぶ。
+        /// </summary>
+        internal SceneRequest? LegacyDriver { get; set; }
+
+        /// <summary>担い手の後処理の完了。他の旧い要求はこれを待ち、担い手の後処理の例外を共有する（今の合流と同じ）。</summary>
+        internal UniTaskCompletionSource? LegacyCompletion { get; set; }
 
         /// <summary>生成の失敗をログした（新しい入口の要求がある時だけ、個体ごとに 1 回）。</summary>
         internal bool FailureLogged { get; set; }
@@ -193,14 +219,17 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
-        /// <summary>生成の手順が祖先を選んだ・作った時に、需要の閉包へ足す（重複は足さない）。</summary>
-        internal void AddLineage(SceneInstance ancestor)
+        /// <summary>生成の手順が祖先を選んだ・作った時に、需要の閉包へ足す（重複は足さない）。足した時は true。</summary>
+        internal bool AddLineage(SceneInstance ancestor)
         {
             var lineage = Lineage ??= new List<SceneInstance>(4);
-            if (!lineage.Contains(ancestor))
+            if (lineage.Contains(ancestor))
             {
-                lineage.Add(ancestor);
+                return false;
             }
+
+            lineage.Add(ancestor);
+            return true;
         }
 
         /// <summary>合流を閉じる（単調）。service の公開も終える。</summary>

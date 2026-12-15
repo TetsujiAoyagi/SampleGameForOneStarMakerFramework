@@ -3,6 +3,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -588,6 +589,12 @@ namespace OneStarMaker.Tests.SceneSystem
             return count;
         }
 
+        /// <summary>記録した通知の中の位置（無ければ -1）。通知の順を比べる。</summary>
+        protected int IndexOfEvent(string entry) => _events.IndexOf(entry);
+
+        /// <summary>記録した通知の中の最後の位置（無ければ -1）。</summary>
+        protected int LastIndexOfEvent(string entry) => _events.LastIndexOf(entry);
+
         protected bool StateIs(string id, SceneState state)
             => Director.ContainsScene(id) && Director.GetSceneState(id) == state;
 
@@ -628,18 +635,70 @@ namespace OneStarMaker.Tests.SceneSystem
             }
         }
 
-        protected static async UniTask<Exception?> CaptureAsync(UniTask task)
+        /// <summary>完了を待って例外を返す（成功なら null）。FrameLimit の上限つき（届かなければ失敗）。</summary>
+        protected async UniTask<Exception?> CaptureAsync(
+            UniTask task,
+            [CallerMemberName] string member = "",
+            [CallerLineNumber] int line = 0)
         {
             try
             {
-                await task;
+                await Within(task, member, line);
                 return null;
+            }
+            catch (AssertionException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
                 return ex;
             }
         }
+
+        /// <summary>
+        /// FrameLimit の上限つきで完了を待つ。上限までに完了しなければ失敗にする（誤った実装で次の検査へ進まず止まる事をなくす）。
+        /// 完了の後の継続は完了の source の中で同期に走るとは限らない。完了の時点の状態を読む言明は、完了の source の直接の継続で読む。
+        /// </summary>
+        protected async UniTask Within(UniTask task, [CallerMemberName] string member = "", [CallerLineNumber] int line = 0)
+        {
+            using var limit = new CancellationTokenSource();
+            task = task.Preserve();
+            var winner = await UniTask.WhenAny(task, FrameLimitTask(limit.Token));
+            limit.Cancel();
+            if (winner != 0)
+            {
+                Assert.Fail(member + ":" + line + ": not completed within " + FrameLimit + " frames | " + Describe());
+            }
+
+            // 完了済み。例外はここで伝わる。
+            await task;
+        }
+
+        /// <inheritdoc cref="Within(UniTask, string, int)"/>
+        protected async UniTask<T> Within<T>(UniTask<T> task, [CallerMemberName] string member = "", [CallerLineNumber] int line = 0)
+        {
+            using var limit = new CancellationTokenSource();
+            var (completed, result) = await UniTask.WhenAny(task, FrameLimitTask(limit.Token));
+            limit.Cancel();
+            if (!completed)
+            {
+                Assert.Fail(member + ":" + line + ": not completed within " + FrameLimit + " frames | " + Describe());
+            }
+
+            return result;
+        }
+
+        /// <inheritdoc cref="Within(UniTask, string, int)"/>
+        protected UniTask<ISceneInstance> Within(SceneRequest request, [CallerMemberName] string member = "", [CallerLineNumber] int line = 0)
+            => Within(request.AsUniTask(), member, line);
+
+        /// <inheritdoc cref="Within(UniTask, string, int)"/>
+        protected UniTask<SceneEnd> Within(SceneRemoval removal, [CallerMemberName] string member = "", [CallerLineNumber] int line = 0)
+            => Within(removal.AsUniTask(), member, line);
+
+        private static UniTask FrameLimitTask(CancellationToken ct)
+            => UniTask.DelayFrame(FrameLimit, PlayerLoopTiming.Update, ct).SuppressCancellationThrow().AsUniTask();
 
         protected string Describe()
             => "lastEvent: " + (_events.Count > 0 ? _events[_events.Count - 1] : "(none)")

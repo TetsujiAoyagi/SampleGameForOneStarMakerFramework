@@ -77,7 +77,7 @@ namespace OneStarMaker.Tests.SceneSystem
                       && Director.IsSceneStable("Solo"));
 
             stabledGate.TrySetResult();
-            var instance = await request;
+            var instance = await Within(request);
             Assert.That(instance, Is.SameAs(request.Instance), "AC1: the request returns its instance");
             Assert.That(instance.HasReachedReady, Is.True);
             Assert.That(order, Is.EqualTo(new[] { "Added", "Ready" }), "AC1: one Ready after Added");
@@ -100,10 +100,10 @@ namespace OneStarMaker.Tests.SceneSystem
 
             await WaitAsync("AC2 loading", () => StateIs("Solo", SceneState.Loading));
             gate.TrySetResult();
-            await first;
-            await second;
-            await legacy.Request;
-            Assert.That(await legacy.Target, Is.SameAs(first.Instance), "AC2: the legacy Target is the same instance");
+            await Within(first);
+            await Within(second);
+            await Within(legacy.Request);
+            Assert.That(await Within(legacy.Target), Is.SameAs(first.Instance), "AC2: the legacy Target is the same instance");
             Assert.That(Director.UnitySceneLoadCallCounts["Solo"], Is.EqualTo(1), "AC2: one Unity load");
         });
 
@@ -115,7 +115,7 @@ namespace OneStarMaker.Tests.SceneSystem
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("Solo", null, LoadType.OnDemand));
-            var old = await Scenes.Add("Solo");
+            var old = await Within(Scenes.Add("Solo"));
             var unloadGate = new UniTaskCompletionSource();
             UnloadGates["Solo"] = unloadGate;
             var nextLoadGate = new UniTaskCompletionSource();
@@ -128,14 +128,14 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(next.Instance, Is.Not.SameAs(old), "AC2: the next generation is a new reference");
 
             unloadGate.TrySetResult();
-            var oldEnd = await removal;
+            var oldEnd = await Within(removal);
             Assert.That(oldEnd.Reason, Is.EqualTo(SceneEndReason.Removed));
             await HoldAsync(
                 "AC2 old ended, next not ready",
                 () => old.WhenEnded.Status == UniTaskStatus.Succeeded && next.Instance!.WhenReady.Status == UniTaskStatus.Pending);
 
             nextLoadGate.TrySetResult();
-            var instance = await next;
+            var instance = await Within(next);
             Assert.That(instance, Is.SameAs(next.Instance));
             Assert.That(instance.HasReachedReady, Is.True);
         });
@@ -191,16 +191,120 @@ namespace OneStarMaker.Tests.SceneSystem
             await AssertClosedWithoutReady(request, () => readyCount);
         });
 
-        private static async UniTask AssertClosedWithoutReady(SceneRequest request, Func<int> readyCount)
+        /// <summary>
+        /// AC9: 名前の最新でなくなった未登録の世代も閉鎖で終わる。X₀ の撤去を unload の gate で止め、通過待ちの X₁ を Add → Remove(X₁)、
+        /// 次の X₂ を Add してから閉鎖する。X₁ の WhenReady・WhenEnded・Remove が決着する（最新だけを閉じる実装では X₁ が残る）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Dispose_ClosesSupersededUnregisteredGeneration()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("Solo", null, LoadType.OnDemand));
+            var x0 = await Within(Scenes.Add("Solo"));
+            var unloadGate = new UniTaskCompletionSource();
+            UnloadGates["Solo"] = unloadGate;
+            var x0Removal = Scenes.Remove(x0);
+            await WaitAsync("AC9 X0 unloading", () => StateIs("Solo", SceneState.Unloading));
+
+            var x1Request = Scenes.Add("Solo");
+            var x1 = x1Request.Instance!;
+            Assert.That(x1, Is.Not.SameAs(x0), "AC9: X1 is the next generation");
+            var x1Removal = Scenes.Remove(x1);
+            var x2Request = Scenes.Add("Solo");
+            Assert.That(x2Request.Instance, Is.Not.SameAs(x1), "AC9: X2 supersedes the closing X1");
+            Assert.That(Scenes.Find("Solo"), Is.SameAs(x2Request.Instance), "AC9: the name points at X2");
+            Assert.That(Director.LiveGenerationCount, Is.EqualTo(3), "AC9: X0, X1 and X2 are alive");
+
+            Director.Dispose();
+
+            Assert.That(await Within(x1.WhenReady), Is.False, "AC9: X1 never Ready");
+            Assert.That((await Within(x1.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.DirectorClosed), "AC9: X1 ends DirectorClosed");
+            Assert.That(await CaptureAsync(x1Removal.AsUniTask()), Is.InstanceOf<ObjectDisposedException>(), "AC9: Remove(X1) settles");
+            Assert.That(await CaptureAsync(x1Request.AsUniTask()), Is.InstanceOf<SceneNotReadyException>().Or.InstanceOf<ObjectDisposedException>(),
+                "AC9: the X1 request settles");
+            Assert.That(await CaptureAsync(x2Request.AsUniTask()), Is.InstanceOf<ObjectDisposedException>(), "AC9: the X2 request is closed");
+            Assert.That(await CaptureAsync(x0Removal.AsUniTask()), Is.InstanceOf<ObjectDisposedException>(), "AC9: Remove(X0) is closed");
+            Assert.That(Director.LiveGenerationCount, Is.EqualTo(0), "AC9: no generation left");
+        });
+
+        /// <summary>
+        /// AC20 (c)・T26 の NecessaryAlways の子: N の Ready の通知の中、または P の OnLoaded の gate の中で Remove(N) しても、
+        /// 撤去は群の根 P の Ready の後に始まる。P の OnLoaded の時に N は居て（PreUnloading 0）、Ready:P の後に Removed:N が来る。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator NecessaryChildRemovedBeforeRootReady_WaitsForRoot()
+            => UniTask.ToCoroutine(async () =>
+        {
+            foreach (var fromNotification in new[] { true, false })
+            {
+                var label = fromNotification ? "T26 from N's Ready notification" : "T26 inside P's OnLoaded";
+                BuildTree(("P", null, LoadType.OnDemand), ("N", "P", LoadType.NecessaryAlways));
+                var loadedGate = new UniTaskCompletionSource();
+                var loadedEntered = false;
+                var nPresentAtLoaded = false;
+                var preUnloadingAtLoaded = -1;
+                SceneRemoval? removal = null;
+                Factory.OnCreated = created =>
+                {
+                    if (created.SceneResource.Identity != "P")
+                    {
+                        return;
+                    }
+
+                    created.LoadedAction = async _ =>
+                    {
+                        loadedEntered = true;
+                        if (!fromNotification)
+                        {
+                            await loadedGate.Task;
+                        }
+
+                        nPresentAtLoaded = Director.ContainsScene("N");
+                        preUnloadingAtLoaded = CountEvents("PreUnloading:N");
+                    };
+                };
+                OnEvent = sceneEvent =>
+                {
+                    if (fromNotification && sceneEvent.Type == SceneEventType.Ready && sceneEvent.SceneIdentify == "N")
+                    {
+                        removal = Scenes.Remove("N");
+                    }
+                };
+
+                var request = Scenes.Add("P");
+                if (!fromNotification)
+                {
+                    await WaitAsync(label + " P OnLoaded entered", () => loadedEntered);
+                    Assert.That(Scenes.Find("N")?.HasReachedReady, Is.True, label + ": N is Ready before P's OnLoaded");
+                    removal = Scenes.Remove(Scenes.Find("N")!);
+                    await HoldAsync(label + " N stays while P is in OnLoaded", () => CountEvents("PreUnloading:N") == 0 && Director.ContainsScene("N"));
+                    loadedGate.TrySetResult();
+                }
+
+                var parent = await Within(request);
+                Assert.That(removal, Is.Not.Null, label);
+                var end = await Within(removal!);
+                Assert.That(nPresentAtLoaded, Is.True, label + ": N exists when P's OnLoaded runs");
+                Assert.That(preUnloadingAtLoaded, Is.EqualTo(0), label + ": N's removal has not started at P's OnLoaded");
+                Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed), label);
+                Assert.That(end.ReachedReady, Is.True, label);
+                Assert.That(IndexOfEvent("Ready:P"), Is.GreaterThanOrEqualTo(0), label);
+                Assert.That(IndexOfEvent("Ready:P"), Is.LessThan(IndexOfEvent("PreUnloading:N")), label + ": N leaves after P's Ready");
+                Assert.That(parent.IsAvailable, Is.True, label + ": P stays");
+                Director.Dispose();
+            }
+        });
+
+        private async UniTask AssertClosedWithoutReady(SceneRequest request, Func<int> readyCount)
         {
             var instance = request.Instance!;
             Assert.That(instance, Is.Not.Null, "AC9: the request was admitted");
-            Assert.That(await instance.WhenReady, Is.False, "AC9: no Ready");
+            Assert.That(await Within(instance.WhenReady), Is.False, "AC9: no Ready");
             Assert.That(instance.HasReachedReady, Is.False, "AC9: no Ready");
             Assert.That(readyCount(), Is.EqualTo(0), "AC9: no Ready notification");
-            var end = await instance.WhenEnded;
+            var end = await Within(instance.WhenEnded);
             Assert.That(end.Reason, Is.EqualTo(SceneEndReason.DirectorClosed), "AC9: DirectorClosed");
-            Assert.That(await instance.Ended, Is.EqualTo(SceneLifetimeEnd.DirectorClosed), "AC9: legacy DirectorClosed");
+            Assert.That(await Within(instance.Ended), Is.EqualTo(SceneLifetimeEnd.DirectorClosed), "AC9: legacy DirectorClosed");
         }
 
         /// <summary>
@@ -223,13 +327,13 @@ namespace OneStarMaker.Tests.SceneSystem
             var second = Scenes.Add("Solo");
             Assert.That(second.Instance, Is.SameAs(first.Instance), "AC11: one instance");
             loadGate.TrySetResult();
-            var outcome = await first.Outcome;
-            await second.Outcome;
+            var outcome = await Within(first.Outcome);
+            await Within(second.Outcome);
             Assert.That(first.Outcome.Status, Is.EqualTo(UniTaskStatus.Succeeded), "AC11: Outcome is not faulted");
             Assert.That(outcome.Status, Is.EqualTo(SceneRequestStatus.NotReady));
             Assert.That(outcome.End!.Value.Reason, Is.EqualTo(SceneEndReason.Failed));
             Assert.That(outcome.End!.Value.Failure, Is.SameAs(fault));
-            Assert.That((await first.Instance!.WhenEnded).Reason, Is.EqualTo(SceneEndReason.Failed), "AC11: WhenEnded reads the reason");
+            Assert.That((await Within(first.Instance!.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Failed), "AC11: WhenEnded reads the reason");
 
             var e1 = await CaptureAsync(first.AsUniTask());
             var e2 = await CaptureAsync(first.AsUniTask());
@@ -254,7 +358,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 var label = preloaded ? "AC17 preloaded root" : "AC17 auto-created root";
                 if (preloaded)
                 {
-                    await Scenes.Add("Root");
+                    await Within(Scenes.Add("Root"));
                 }
 
                 var childReady = 0;
@@ -274,7 +378,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 var reason = ((SceneNotReadyException)failure!).End.Reason;
                 Assert.That(reason, Is.EqualTo(SceneEndReason.Removed).Or.EqualTo(SceneEndReason.ParentRemoved), label);
                 Assert.That(await CaptureAsync(legacy), Is.Null, label + ": legacy request returns normally");
-                Assert.That(await request.Instance!.WhenReady, Is.False, label + ": WhenReady false");
+                Assert.That(await Within(request.Instance!.WhenReady), Is.False, label + ": WhenReady false");
                 await WaitAsync(label + " gone", () => !Director.ContainsScene("Root") && !Director.ContainsScene("Child"));
                 Assert.That(childReady, Is.EqualTo(0), label + ": no Ready notification");
                 Director.Dispose();
@@ -332,8 +436,8 @@ namespace OneStarMaker.Tests.SceneSystem
                 gate.TrySetResult();
                 await WaitAsync("AC20 (b) reissued", () => reissued != null);
                 Assert.That(reissued!.Instance, Is.Not.SameAs(withdrawn.Instance), "AC20 (b): the next generation");
-                var next = await reissued;
-                var oldEnd = await withdrawn.Instance!.WhenEnded;
+                var next = await Within(reissued);
+                var oldEnd = await Within(withdrawn.Instance!.WhenEnded);
                 Assert.That(oldEnd.Reason, Is.EqualTo(SceneEndReason.Withdrawn), "AC20 (b): the old generation was withdrawn");
                 Assert.That(next.HasReachedReady, Is.True);
                 Assert.That(Director.UnitySceneLoadCallCounts["B"], Is.EqualTo(2), "AC20 (b): loaded again after the old one ended");
@@ -343,19 +447,39 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 SceneRemoval? removal = null;
                 SceneRequest? requestC = null;
+                var preUnloadingInNotification = -1;
                 OnEvent = sceneEvent =>
                 {
                     if (sceneEvent.Type == SceneEventType.Ready && sceneEvent.SceneIdentify == "C")
                     {
                         // Ready は Add の呼び出しの中で同期に出うるので、要求の変数ではなく名前で相手を指す。
                         removal = Scenes.Remove("C");
+                        // 通知の中では撤去を始めない（合流だけを閉じ、撤去は公開の後。T26）。
+                        preUnloadingInNotification = CountEvents("PreUnloading:C");
                     }
                 };
+
+                // 要求の継続が Ready の公開の中で走るよう、Unity ロードの gate で Add の呼び出しの外へ Ready を出す。
+                var loadGate = new UniTaskCompletionSource();
+                Director.SceneLoadGates["C"] = loadGate;
                 requestC = Scenes.Add("C");
-                var instance = await requestC;
+                await WaitAsync("AC20 (c) loading", () => StateIs("C", SceneState.Loading));
+                // 要求の完了の source の直接の継続（公開の順の 5 の中で同期に走る）で読む。この時点でも撤去は始まっていない（撤去は公開の順の 6）。
+                var preUnloadingAtRequest = -1;
+                async UniTaskVoid ObserveAtRequestAsync(SceneRequest observed)
+                {
+                    await observed.Outcome;
+                    preUnloadingAtRequest = CountEvents("PreUnloading:C");
+                }
+
+                ObserveAtRequestAsync(requestC).Forget();
+                loadGate.TrySetResult();
+                var instance = await Within(requestC);
                 Assert.That(requestC.Status, Is.EqualTo(SceneRequestStatus.Ready), "AC20 (c): the request is Ready");
                 Assert.That(removal, Is.Not.Null);
-                var end = await removal!;
+                Assert.That(preUnloadingInNotification, Is.EqualTo(0), "AC20 (c): no PreUnloading inside the Ready notification");
+                Assert.That(preUnloadingAtRequest, Is.EqualTo(0), "AC20 (c): the removal starts after the request is published");
+                var end = await Within(removal!);
                 Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed), "AC20 (c): Remove waits Ended");
                 Assert.That(end.ReachedReady, Is.True);
                 Assert.That(instance.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Succeeded));
@@ -373,7 +497,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 var requestD = Scenes.Add("D");
                 var failure = await CaptureAsync(requestD.AsUniTask());
                 Assert.That(failure, Is.Null, "AC20 (d): the fixed request stays Ready");
-                var end = await requestD.Instance!.WhenEnded;
+                var end = await Within(requestD.Instance!.WhenEnded);
                 Assert.That(end.Reason, Is.EqualTo(SceneEndReason.DirectorClosed));
                 Assert.That(end.ReachedReady, Is.True, "AC20 (d): Ready is not revoked");
             }

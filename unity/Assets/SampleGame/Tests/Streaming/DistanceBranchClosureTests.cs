@@ -249,7 +249,8 @@ namespace OneStarMaker.Tests.Streaming
                 // 以前は取消が無視されて Stable に到達し、回収の予約で外していた（Added 1・実撤去 1）。
                 Assert.That(world.CountEvents("CancelCleanedUp:" + cell), Is.EqualTo(1), world.Describe(scene + ": canceled in the window"));
                 Assert.That(world.CountEvents("Added:" + cell), Is.EqualTo(0), world.Describe(scene + ": the cancel stops the child before its Unity load"));
-                Assert.That(world.UnloadCount(cell), Is.LessThanOrEqualTo(1), world.Describe(scene + ": the cancel cleanup releases the child at most once"));
+                // 取消の掃除も Unity の unload の呼び出しを 1 回行う（実ロード 0 とは別に数える。revision 12 で 1 のまま見ると決めた）。
+                Assert.That(world.UnloadCount(cell), Is.EqualTo(1), world.Describe(scene + ": the cancel cleanup calls the unload once"));
                 // Stable 後のフックの設定（fault）は、子が hook に届かないので効かない。旧い要求は窓の中の取消として正常に戻る。
                 Assert.That(world.Backend.AddFailure(cell), Is.Null, world.Describe(scene + ": the canceled Add returns normally"));
 

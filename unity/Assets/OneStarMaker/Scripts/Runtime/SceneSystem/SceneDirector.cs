@@ -382,8 +382,9 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             var closing = new List<ScenePair>(_currentScenes.Values);
             var claims = new List<UnloadClaim>(_inFlightUnloads.Values);
+            // 受理した未終端の全部の世代（名前の最新でなくなった未登録の世代を含む）を閉鎖の対象にする。
             var pending = new List<SceneInstance>();
-            foreach (var instance in _latest.Values)
+            foreach (var instance in _live)
             {
                 if (!instance.IsRegistered && !instance.IsEnded)
                 {
@@ -423,6 +424,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             var remaining = new List<SceneRequest>(_requests);
             _requests.Clear();
             _latest.Clear();
+            _live.Clear();
             foreach (var request in remaining)
             {
                 if (request.Fix(SceneAddOutcome.NotReady(

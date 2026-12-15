@@ -104,6 +104,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     }
                     else if (lifecycle.IsActive)
                     {
+                        // 終われなかった時の要求の決着は、回収の後の SettleUnendedAfterReclaim が持つ。
                         await RemoveSceneOrResume(rootPair);
                     }
                     else
@@ -287,8 +288,13 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
-        private async UniTask RemoveSceneOrResume(ScenePair pair)
+        /// <summary>
+        /// 撤去し、途中で失敗したら今の状態から 1 回再開する。失敗はログする。
+        /// </summary>
+        /// <returns>個体を終えられなかった時の最後の例外（終わった・失敗しなかった時は null）。</returns>
+        private async UniTask<Exception?> RemoveSceneOrResume(ScenePair pair)
         {
+            Exception? failure = null;
             try
             {
                 await RemoveScene(pair);
@@ -296,6 +302,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             catch (Exception ex)
             {
                 LogUnlessClosed(ex);
+                failure = ex;
             }
 
             try
@@ -309,7 +316,10 @@ namespace OneStarMaker.Runtime.SceneSystem
             catch (Exception resumeEx)
             {
                 LogUnlessClosed(resumeEx);
+                failure = resumeEx;
             }
+
+            return pair.Lifetime.IsEnded ? null : failure;
         }
 
         /// <summary>

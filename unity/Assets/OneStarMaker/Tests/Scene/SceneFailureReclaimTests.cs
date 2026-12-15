@@ -59,10 +59,10 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(await CaptureAsync(legacy), Is.SameAs(fault), "AC7: legacy request gets the same exception");
 
             var instance = first.Instance!;
-            var end = await instance.WhenEnded;
+            var end = await Within(instance.WhenEnded);
             Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Failed));
             Assert.That(end.ReachedReady, Is.False, "AC7: not Ready");
-            Assert.That(await instance.Ended, Is.EqualTo(SceneLifetimeEnd.Removed), "AC7: legacy Ended of the three-phase reclaim");
+            Assert.That(await Within(instance.Ended), Is.EqualTo(SceneLifetimeEnd.Removed), "AC7: legacy Ended of the three-phase reclaim");
             Assert.That(Director.ContainsScene("Solo"), Is.False, "AC7: not left in the dictionary");
             Assert.That(CountEvents("Ready:Solo"), Is.EqualTo(0), "AC7: no Ready notification");
         });
@@ -108,10 +108,10 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(failure.End.Failure, Is.SameAs(fault), "AC7: the child's exception is the parent's failure");
             Assert.That(n1, Is.Not.Null, "AC7: N1 reached Ready");
 
-            var n1End = await n1!.WhenEnded;
+            var n1End = await Within(n1!.WhenEnded);
             Assert.That(n1End.Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "AC7: N1 ends with ParentRemoved");
             Assert.That(n1End.ReachedReady, Is.True, "AC7: N1 had reached Ready");
-            Assert.That((await request.Instance!.WhenEnded).Reason, Is.EqualTo(SceneEndReason.Failed));
+            Assert.That((await Within(request.Instance!.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Failed));
             Assert.That(Director.ContainsScene("P") || Director.ContainsScene("N1") || Director.ContainsScene("N2"), Is.False, "AC7: the group is reclaimed");
         });
 
@@ -135,7 +135,7 @@ namespace OneStarMaker.Tests.SceneSystem
             LogAssert.Expect(LogType.Error, new Regex("Incremental load failed: I: .*ss1 incremental fault"));
 
             var request = Scenes.Add("P");
-            var parent = await request;
+            var parent = await Within(request);
             await WaitAsync("AC7 incremental child reclaimed", () => !Director.ContainsScene("I"));
             await HoldAsync("AC7 parent stays", () => Director.IsSceneStable("P") && parent.IsAvailable);
             Assert.That(parent.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Pending), "AC7: the parent does not end");
@@ -168,7 +168,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(failure.End.Reason, Is.EqualTo(SceneEndReason.Failed));
             Assert.That(failure.End.Failure, Is.SameAs(fault), "AC7-d: Failure is the original exception");
             Assert.That(failure.CleanupFailure, Is.SameAs(releaseFailure), "AC7-d: CleanupFailure is the release exception");
-            Assert.That(await request.Instance!.WhenReady, Is.False, "AC7-d: WhenReady completes with false");
+            Assert.That(await Within(request.Instance!.WhenReady), Is.False, "AC7-d: WhenReady completes with false");
 
             var instance = request.Instance!;
             await HoldAsync("AC7-d WhenEnded stays pending", () => instance.WhenEnded.Status == UniTaskStatus.Pending);
@@ -192,7 +192,7 @@ namespace OneStarMaker.Tests.SceneSystem
             => UniTask.ToCoroutine(async () =>
         {
             BuildTree(("Solo", null, LoadType.OnDemand));
-            var instance = await Scenes.Add("Solo");
+            var instance = await Within(Scenes.Add("Solo"));
             var releaseFailure = new InvalidOperationException("ss1 removal release fault");
             Director.UnitySceneUnloadAction = _ => UniTask.FromException(releaseFailure);
             LogAssert.Expect(LogType.Exception, new Regex("ss1 removal release fault"));
@@ -242,11 +242,198 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(failure.End.Reason, Is.EqualTo(SceneEndReason.Failed));
             Assert.That(failure.End.Failure, Is.SameAs(fault));
 
-            var cellB = await b;
+            var cellB = await Within(b);
             Assert.That(cellB.IsAvailable, Is.True, "AC16: Cell_B is Ready");
-            Assert.That(Director.IsSceneStable("Season"), Is.True, "AC16: Season is Ready");
+            var season = cellB.Parent!;
+            Assert.That(season.Identity, Is.EqualTo("Season"));
+            Assert.That(season.HasReachedReady, Is.True, "AC16: Season reached Ready (not only Stable)");
+            Assert.That(season.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Pending), "AC16: Season does not end");
             Assert.That(CountEvents("CancelCleanedUp:Season") + CountEvents("Removed:Season"), Is.EqualTo(0), "AC16: Season is not canceled");
             Assert.That(Director.ContainsScene("Cell_A"), Is.False, "AC16: Cell_A is reclaimed");
+        });
+
+        /// <summary>
+        /// AC16（相手が祖先自身）: Cell_A の Add が Season を自動生成し、Cell_A の PreLoad の間に Season を直接 Add する（合流するだけ）。
+        /// Cell_A の PreLoad が投げても、追加の発行なしで Season は Ready に達する（祖先を進める実行者が Cell_A の手順だけではない）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator AutoCreatedAncestorJoiner_ChildPreLoadFault_AncestorReachesReady()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(
+                ("Season", null, LoadType.OnDemand),
+                ("Cell_A", "Season", LoadType.OnDemand));
+            var fault = new InvalidOperationException("ss1 cell a preload fault (ancestor joiner)");
+            var cellGate = new UniTaskCompletionSource();
+            Factory.OnCreated = created =>
+            {
+                if (IsScene(created, "Cell_A"))
+                {
+                    created.PreLoadAction = _ => cellGate.Task;
+                }
+            };
+            LogAssert.Expect(LogType.Exception, new Regex("ss1 cell a preload fault \\(ancestor joiner\\)"));
+
+            var a = Scenes.Add("Cell_A");
+            await WaitAsync("AC16 cell preloading", () => StateIs("Cell_A", SceneState.PreLoading));
+            var seasonRequest = Scenes.Add("Season");
+            Assert.That(seasonRequest.Instance, Is.SameAs(Scenes.Find("Season")), "AC16: the direct Add joins the auto-created Season");
+            Assert.That(StateIs("Season", SceneState.PreLoaded), Is.True, "AC16: Season waits for Cell_A's flow");
+
+            cellGate.TrySetException(fault);
+            var failure = NotReady(await CaptureAsync(a.AsUniTask()), "AC16: Cell_A");
+            Assert.That(failure.End.Reason, Is.EqualTo(SceneEndReason.Failed));
+
+            var season = await Within(seasonRequest);
+            Assert.That(season.HasReachedReady, Is.True, "AC16: Season reaches Ready without another request");
+            await HoldAsync("AC16 Season stays", () => season.IsAvailable && season.WhenEnded.Status == UniTaskStatus.Pending);
+            Assert.That(Director.ContainsScene("Cell_A"), Is.False, "AC16: Cell_A is reclaimed");
+        });
+
+        // ─── IncrementalAlways の PreLoad・作り直した NecessaryAlways の子 ───
+
+        /// <summary>AC7-c: IncrementalAlways の子の PreLoad が投げても、親は失敗せず Ready に達し、子だけが回収される。</summary>
+        [UnityTest]
+        public IEnumerator IncrementalChildPreLoadFault_DoesNotFailParent()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(
+                ("P", null, LoadType.OnDemand),
+                ("I", "P", LoadType.IncrementalAlways));
+            var fault = new InvalidOperationException("ss1 incremental preload fault");
+            Factory.OnCreated = created =>
+            {
+                if (IsScene(created, "I"))
+                {
+                    created.PreLoadAction = _ => UniTask.FromException(fault);
+                }
+            };
+            LogAssert.Expect(LogType.Error, new Regex("Incremental load failed: I: .*ss1 incremental preload fault"));
+
+            var request = Scenes.Add("P");
+            var parent = await Within(request);
+            Assert.That(parent.HasReachedReady, Is.True, "AC7-c: P reaches Ready");
+            await WaitAsync("AC7-c incremental child reclaimed", () => !Director.ContainsScene("I"));
+            await HoldAsync("AC7-c parent stays", () => parent.IsAvailable && parent.WhenEnded.Status == UniTaskStatus.Pending);
+            Assert.That(CountEvents("Ready:P"), Is.EqualTo(1));
+        });
+
+        /// <summary>
+        /// AC7・N3: Ready の P の NecessaryAlways の子 N を外して作り直し、作り直した N の OnStabled が投げても、生成を終えた P は残る。
+        /// 往復で P の群の member が増えない（終わった子を群に持たない）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator RecreatedNecessaryChildFault_KeepsReadyParent()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("P", null, LoadType.OnDemand), ("N", "P", LoadType.NecessaryAlways));
+            var fault = new InvalidOperationException("ss1 recreated n stabled fault");
+            var failNext = false;
+            Factory.OnCreated = created =>
+            {
+                if (IsScene(created, "N") && failNext)
+                {
+                    created.StabledAction = () => UniTask.FromException(fault);
+                }
+            };
+
+            var parent = await Within(Scenes.Add("P"));
+            Assert.That(Director.GroupMemberCount("P"), Is.EqualTo(2), "P's group is {P, N}");
+
+            // 成功する往復を 2 回。P の群は育たない。
+            for (var round = 0; round < 2; round++)
+            {
+                var n = Scenes.Find("N")!;
+                Assert.That((await Within(Scenes.Remove(n))).Reason, Is.EqualTo(SceneEndReason.Removed));
+                Assert.That(Director.GroupMemberCount("P"), Is.EqualTo(1), "the ended N leaves P's group (round " + round + ")");
+                var renewed = await Within(Scenes.Add("N"));
+                Assert.That(renewed.Parent, Is.SameAs(parent), "the recreated N is under the same P");
+                Assert.That(Director.GroupMemberCount("P"), Is.EqualTo(1), "the recreated N does not join the finished P's group");
+            }
+
+            // 作り直した N の失敗は N だけを回収する。
+            Assert.That((await Within(Scenes.Remove(Scenes.Find("N")!))).Reason, Is.EqualTo(SceneEndReason.Removed));
+            failNext = true;
+            LogAssert.Expect(LogType.Exception, new Regex("ss1 recreated n stabled fault"));
+            var failed = NotReady(await CaptureAsync(Scenes.Add("N").AsUniTask()), "recreated N");
+            Assert.That(failed.End.Reason, Is.EqualTo(SceneEndReason.Failed));
+            await HoldAsync("P stays after the recreated N failed",
+                () => parent.IsAvailable && parent.WhenEnded.Status == UniTaskStatus.Pending && !Director.ContainsScene("N"));
+            Assert.That(Director.GroupMemberCount("P"), Is.EqualTo(1));
+        });
+
+        // ─── Remove の失敗の決着（AC10・AC15 を Solo の直接の撤去の外へ） ───
+
+        /// <summary>
+        /// AC15・T9: Unity ロードの間（締切の後）に Remove した個体が Ready の後の撤去で解放に失敗する。最初の Remove もその例外で決着し、
+        /// 個体は Ended を出さない。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator DeferredRemoveReleaseFailure_FirstRemoveFails()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("Solo", null, LoadType.OnDemand));
+            var loadGate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["Solo"] = loadGate;
+            var request = Scenes.Add("Solo");
+            await WaitAsync("AC15 loading", () => StateIs("Solo", SceneState.Loading));
+            var removal = Scenes.Remove(request.Instance!);
+
+            var releaseFailure = new InvalidOperationException("ss1 deferred removal release fault");
+            Director.UnitySceneUnloadAction = _ => UniTask.FromException(releaseFailure);
+            LogAssert.Expect(LogType.Exception, new Regex("ss1 deferred removal release fault"));
+            loadGate.TrySetResult();
+
+            var instance = await Within(request);
+            Assert.That(instance.HasReachedReady, Is.True, "T9: the request is Ready");
+            Assert.That(await CaptureAsync(removal.AsUniTask()), Is.SameAs(releaseFailure), "AC15: the first Remove fails with the release exception");
+            await HoldAsync("AC15 not ended", () => instance.WhenEnded.Status == UniTaskStatus.Pending);
+            Assert.That(CountEvents("Removed:Solo"), Is.EqualTo(0));
+            Assert.That(await CaptureAsync(Scenes.Remove(instance).AsUniTask()), Is.SameAs(releaseFailure), "AC15: the second Remove fails fast");
+        });
+
+        /// <summary>
+        /// AC15: Ready の P を Remove し、子 C の解放だけが投げる（親の撤去が始めた子の解放の失敗）。Remove(P) はその例外で決着する。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ParentRemoveChildReleaseFailure_RemoveFails()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("P", null, LoadType.OnDemand), ("C", "P", LoadType.NecessaryAlways));
+            var parent = await Within(Scenes.Add("P"));
+            var releaseFailure = new InvalidOperationException("ss1 child release fault");
+            Director.UnitySceneUnloadAction = id => id == "C" ? UniTask.FromException(releaseFailure) : UniTask.CompletedTask;
+            LogAssert.Expect(LogType.Exception, new Regex("ss1 child release fault"));
+
+            var removal = Scenes.Remove(parent);
+            Assert.That(await CaptureAsync(removal.AsUniTask()), Is.SameAs(releaseFailure), "AC15: Remove(P) fails with the child's release exception");
+            Assert.That(parent.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Pending), "AC15: P is not reported ended");
+            Assert.That(CountEvents("Removed:P"), Is.EqualTo(0));
+        });
+
+        /// <summary>
+        /// AC15: 旧い Unload が撤去の所有を取った後に新しい Remove が合流し、旧い Unload の撤去が解放で失敗する。合流した Remove も同じ例外で決着する。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator LegacyUnloadReleaseFailure_JoinedRemoveFails()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("Solo", null, LoadType.OnDemand));
+            var preUnloadGate = new UniTaskCompletionSource();
+            Factory.OnCreated = created => created.PreUnLoadAction = () => preUnloadGate.Task;
+            var instance = await Within(Scenes.Add("Solo"));
+            var releaseFailure = new InvalidOperationException("ss1 legacy unload release fault");
+            Director.UnitySceneUnloadAction = _ => UniTask.FromException(releaseFailure);
+            LogAssert.Expect(LogType.Exception, new Regex("ss1 legacy unload release fault"));
+
+            var legacy = Director.UnloadScene("Solo");
+            await WaitAsync("AC15 legacy unload started", () => StateIs("Solo", SceneState.PreUnloading));
+            var removal = Scenes.Remove(instance);
+            preUnloadGate.TrySetResult();
+
+            Assert.That(await CaptureAsync(legacy), Is.SameAs(releaseFailure), "the legacy Unload throws as before");
+            Assert.That(await CaptureAsync(removal.AsUniTask()), Is.SameAs(releaseFailure), "AC15: the joined Remove fails with the same exception");
+            Assert.That(instance.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Pending));
         });
     }
 }
