@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 3、2026-12-15。A2 の 2 件と外部計画レビュー 1 巡目（PR #298 のコメント、revision 2・head `2bf92150`）を §5.5 で採否に分けた。owner の凍結の前。program [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) §5 の S5-a の行）
+- status: `B`（Phase A は revision 3 で凍結、2026-12-15。A2 の 2 件と外部計画レビュー 1 巡目（PR #298 のコメント、revision 2・head `2bf92150`）を §5.5 で採否に分けた版。Phase B は未着手。program [EDITOR_WORKFLOW_PROGRAM.md](EDITOR_WORKFLOW_PROGRAM.md) §5 の S5-a の行）
 - branch: `claude/s5-a-play-record-truth`
 - implementation base commit: `2c1a2447`（develop、PR #297 のマージ。A1 を始めた時点）
 - implementation head commit: `未固定`
-- A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: 未凍結
+- A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: owner（TetsujiAoyagi）、2026-12-15、revision 3（この記録を含む commit が凍結版）。根拠: owner が chat で「凍結しよか」と指示した（外部計画レビュー 1 巡目の採否を見た後。2 巡目は頼まなかった）
 - risk: `normal`（program の S5-a の行のまま。公開面・asmdef・Runtime・Framework の code を変えない。変える型は SampleGame の Editor assembly の internal だけ。§3）
 - owner: TetsujiAoyagi
 - created: 2026-12-15
@@ -19,11 +19,12 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5.4）
-- 引継ぎ票（2026-12-15、A3 の主担当）:
-  - 次の Phase・役割と作業: Phase A の A3 の続き。外部計画レビュー 1 巡目は反映した（revision 3、§5.5）。owner が凍結を判断する（2 巡目を頼むなら、前巡の指摘の解消と修正の差分だけを読み、指摘は A1 の主担当が採否に分ける）。凍結の記録（承認者・日付・対象 revision・次担当 B）を §0 に書いた commit を凍結版とする
-  - 次の担当が読む HANDOFF の範囲: 既定（全節）
-  - 必要な権限: なし（読むだけ。Unity は起動しない）
-  - 停止規則: owner の凍結の前に Phase B に入らない。凍結の前の外部の指摘で目的・利用者の 2 欄を変えたら、目的レビューをやり直す（未関与の担当、1 回まで）
+- 引継ぎ票（2026-12-15、A3 の主担当。凍結）:
+  - 次の Phase・役割と作業: Phase B（実装）。§4 の順序で §3 の file を変え、§2.5 の新・変の test を足し、T1（§5.1 の起点 filter）を流し、§5.3 の R1・R2 の driver を書いて動作確認を 1 回ずつ行い、実装を PR #298 へ push する。B の出口で implementation head を固定し、引継ぎ票を発見 C へ書き換える
+  - 次の担当が読む HANDOFF の範囲: 既定（§0〜§5）
+  - 引き継ぐ commit: この票を含む commit（SHA は起動指示で渡す）。implementation head は `未固定` なので、B は凍結の記録・対象 revision・次担当 B を照合してから始める
+  - 必要な権限: Unity の EditMode テスト（T1）と、窓のある Editor の動作確認（R1・R2。実機の検証の scenario の基盤が用意する検証用の checkout で行い、main checkout の Editor を使わない）
+  - 停止規則: §4 の「Phase B から Phase A へ差し戻す条件」に当たったら実装を止めて Phase A へ戻す。凍結した条件・patch の表・test の完全名を変えない（変える必要が出たら A へ戻す）。全 EditMode 回帰は流さない（最終の head の全回帰ゲートで 1 回）
   - 引き渡さないもの: なし
 
 ## 1. 目的と対象外
