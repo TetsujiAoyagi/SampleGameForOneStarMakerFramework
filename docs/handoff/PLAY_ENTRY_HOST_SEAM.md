@@ -3,15 +3,15 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 A3 統合案（外部計画レビュー第2巡完了・追加レビュー反映済み）、未凍結
+- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 開始
 - branch: codex/s5-b-host-seam
 - implementation base commit: 2d0a6ad7fb9ded601cf39ae5fca35ce4d79f2c9f
 - implementation head commit: 未固定
 - risk: high（ログ定数の内部可視性と reload 後の監視先を扱うため）
 - owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18・20 章、README「試す」。
-- 次は owner の凍結判断。承認後に Phase A 主担当が全節を確認し、対象 revision と引継ぎ票を更新する。凍結承認、対象 revision と B への票が揃うまで実装禁止。
-- Phase A snapshot（A→B/C）、B result（B→C）、evidence（C→監査）、blind bundle（進行役→C'）と各取得案内は未生成。証拠の取得はローカル担当。C' には固定した blind 入力だけを渡す。A3 後の決定記録は PR 上の別記録、未開始。
-- task は s5-b-host-seam。Cloud の start は store-root-unavailable。対応する Windows 側で start/status を確認してから証拠を扱う。
+- 次は Phase B（実装）。読む範囲は既定（§0〜§5）。引き継ぐ commit はこの票を含む commit で、SHA は起動指示と PR 状態ブロックで渡す。必要な権限は Unity Editor のコンパイル確認と T1 の限定 run（§5 の起点 filter）。判定 C・C' は起動しない。
+- Phase A snapshot は不要（照合 script・期待値・patch なし。凍結入力はこの HANDOFF と固定 base だけ）。B result（B→C）、evidence（C→監査）、blind bundle（進行役→C'）と各取得案内は未生成。証拠の取得はローカル担当。C' には固定した blind 入力だけを渡す。A3 後の決定記録は PR 上の別記録、未開始。
+- task は s5-b-host-seam。Windows 側で 2026-12-17 に start し、status は active/end-not-recorded（version 1）。
 
 ## 1. 目的と入力（A0）
 
@@ -158,7 +158,7 @@ ContentAcquireRequests 377（+5）、PlayEntryTransaction 502（+35）は既存�
 
 ### 外部計画レビュー第2巡と追加レビュー（revision 2）
 
-[第2巡](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/301#issuecomment-7772457066) と [追加レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/301#pullrequestreview-6372263924) の対象は `9ac25664a8ac94687c8e5add5efbc44267948213`。第1巡の P1 2 件・P2 2 件は解消し、両レビューとも新たな阻害指摘なし。静的な計画レビューは完了。owner の凍結承認は未取得。
+[第2巡](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/301#issuecomment-7772457066) と [追加レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/301#pullrequestreview-6372263924) の対象は `9ac25664a8ac94687c8e5add5efbc44267948213`。第1巡の P1 2 件・P2 2 件は解消し、両レビューとも新たな阻害指摘なし。静的な計画レビューは完了。
 
 第2巡の B 向け確認事項は両方採用する。
 
@@ -166,6 +166,10 @@ ContentAcquireRequests 377（+5）、PlayEntryTransaction 502（+35）は既存�
 - §3.3・AC2 で、非 Ready でも受理済みの取消・終了・回収に到達できることを確認する。新規操作の拒否で後始末を止めない。
 
 追加の非阻害 4 件も採用。HANDOFF 削除後も残るよう上位計画で S5-b の risk と S5-d の撤去条件を更新し、3 つ目のログ文字列の統一を S5-d に割り当てた。§4 の列名を直し、§0 と本節にレビュー結果を記録した。目的・設計・合否条件は revision 2 のままで、A2 の再実施は不要。
+
+### A3 凍結
+
+owner が 2026-12-17 に revision 2（`84f5f10b` の内容）の凍結を承認した。次担当は B。B 前の照合で、固定 base 以降の develop は対象 36 本と追加機構に触れず、open PR の製品ファイルの重なりもない。#265 は README.md の別の行（UpdateSystem）だけが重なり、owner の判断待ちの draft である。owner は同日、#265 の D を待たずに B を始め、README の衝突を S5-b の D の前に調整すると決めた（§1 の「#265 の D まで B を待つ」をこの読みで置き換える）。
 
 ## 6. B と動作確認
 
