@@ -2,7 +2,7 @@
 
 全担当が着手の前に読む。工程の順序、独立性の条件、テストの段、全回帰ゲート、検証の後の取り直しと既知の失敗の受容はこの文書を正とする。他の参照文書の記述と食い違う所はこの文書が優先する。食い違いを見つけた担当は、作業の範囲で参照文書の側を直すか、PR に書いて次の改善へ送る。
 
-owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案と PR #242）。導入の理由と基準の値は [導入理由の実測記録](workflow-rationale.md#工程の順序を入れ替えた理由--ワークフロー-v2) にある。ワークフローは使いながら直す。効かない所が出たら、§効果の測定の値を根拠に直す。2026-12-09 に、全回帰を判定 C から外して最後のゲートにし、誤った実装の patch の run を再利用する条件を足した（[理由](workflow-rationale.md#全回帰を判定-c-から外した理由)）。この 2 つは、2026-12-09 より後に A3 で凍結する計画から適用する。全回帰を判定必須テストとして凍結済みの計画は、凍結した条件を優先する。その計画をこの規則へ移すのは凍結条件の変更なので、owner の承認を HANDOFF の A3 後の例外承認に記録してから移す。
+owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案と PR #242）。導入の理由と基準の値は [導入理由の実測記録](workflow-rationale.md#工程の順序を入れ替えた理由--ワークフロー-v2) にある。ワークフローは使いながら直す。効かない所が出たら、§効果の測定の値を根拠に直す。2026-12-09 に、全回帰を判定 C から外して最後のゲートにし、誤った実装の patch の run を再利用する条件を足した（[理由](workflow-rationale.md#全回帰を判定-c-から外した理由)）。この 2 つは、2026-12-09 より後に A3 で凍結する計画から適用する。2026-12-17 に、全回帰ゲートで落ちた後の修正が落ちた test とその test だけが使う helper に限られる時は、落ちた class だけを流し直す規則を足した（owner が SS-2（PR #302）で決めた扱いを恒久にした。§全回帰ゲートの「落ちた時」）。これは凍結の時期を問わず適用する。全回帰を判定必須テストとして凍結済みの計画は、凍結した条件を優先する。その計画をこの規則へ移すのは凍結条件の変更なので、owner の承認を HANDOFF の A3 後の例外承認に記録してから移す。
 
 ## 工程
 
@@ -78,9 +78,12 @@ owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案
 - **描画の条件。** 全回帰ゲートは `-WithGraphics` を付けて流し、Inconclusive 0 を取る条件で凍結する。runner は付けなければ `-nographics` で起動するので、コマンドに明示する。付けない条件は凍結しない。付けずに自然終了した run は、step の `failure` に Inconclusive の行と `Unity process が正常終了しませんでした: 2` の行の両方が付き（2026-12-10〜11 の 3 回中 3 回）、次の項の「理由が Inconclusive だけ」を満たせないためである（[読み違えやすい結果](../../../../tools/Harness/README.md#読み違えやすい結果)）。描画の device が無い環境で流すしかないスライスは、owner が A3 で例外として決める。凍結済みの計画は凍結した条件のままで、変える時は owner が凍結し直す。
 - **通常の条件と例外の関係。** 通常の条件は step の `status=passed`・`exitCode=0`・failed 0 である。そこから外れてよいのは、上の終了 stall の例外、A3 で凍結した Inconclusive の扱い、下の既知の失敗の受容の 3 つだけで、どれも書いてある範囲に限る。A3 で Inconclusive を許した計画では、step の `failed` の理由（`step.json` の `failure`）が Inconclusive だけである事を確かめる。Unity の process の異常終了や compile error を、Inconclusive と一緒に免除しない。
 - **既知の失敗の受容の範囲。** 下の「既知の失敗の受容」は、正常に終わった run の test の failed にだけ当てる。実行基盤の不成立（step の欠落、上の例外に当たらない強制終了、compile error、path 予算の違反）には当てない。全部を受容できれば通過とする。
-- **記録。** HANDOFF §7 の全回帰ゲートの欄に、流した head、コマンド、step の `status`・`exitCode`、XML の件数（total / passed / failed / skipped）と root の result、受容した失敗と結んだ既知の課題、所要時間を書く。XML・log・`step.json` と、停止・終了の原記録（見張りの summary、止めた run なら `stall-note.json`）は Evidence として保存するが、判定 C の evidence bundle と C' の blind bundle には入れない。
-- **落ちた時。** 受容できない失敗は B へ戻す。修正差分をレビューし、判定 C は下の「取り直し」の範囲（修正の影響範囲）だけを取り直す。`risk: high` では修正差分と取り直した証拠の証拠の監査も行う。その後、新しい最終の head でゲートを流す。
-- **通過の後に head が変わった時。** 通過した head からマージする head までの差分（`git diff --name-only <通過した head> <マージする head>`）が、全 EditMode の実行の入力に届かない file だけなら流し直さない。文書（`docs/`、`unity/Assets/Docs/`、その他の `.md`）と HANDOFF は届かない（harvest と HANDOFF の削除はこれに当たる）。それ以外の file は、`unity/` の外に在り、runner とその入力（`tools/run-tests.ps1`、`tools/Harness/`、`tools/path-budget.json`、runner が読む他の file）でない事を、判断担当が file ごとに理由を付けて記録した物だけを届かないと扱う。`unity/` の中の文書でない file、runner とその入力、届かないと記録できない file が 1 つでも在れば、その head で流し直す。
+- **記録。** HANDOFF §7 の全回帰ゲートの欄に、流した head、コマンド、step の `status`・`exitCode`、XML の件数（total / passed / failed / skipped）と root の result、受容した失敗と結んだ既知の課題、所要時間を書く。絞った run で通過とした時は、合わせて通過とした組（全件の run の head と、絞った run の head）を書き、絞った run についても head、コマンド（filter を含む）、step の `status`・`exitCode`、XML の件数と root の result、全件の run で落ちた test の結果、所要時間を書く。全件の run の head からの差分の file ごとの理由（下の「落ちた時」）もこの欄に書く。XML・log・`step.json` と、停止・終了の原記録（見張りの summary、止めた run なら `stall-note.json`）は Evidence として保存するが、判定 C の evidence bundle と C' の blind bundle には入れない。
+- **落ちた時。** 受容できない失敗は B へ戻す。修正差分をレビューし、判定 C は下の「取り直し」の範囲（修正の影響範囲）だけを取り直す。`risk: high` では修正差分と取り直した証拠の証拠の監査も行う。その後、新しい最終の head で、次のどちらかを流す。
+  - **落ちた class だけを流し直す。** 落ちた全件の run（以下「全件の run」）の head から新しい最終の head までの差分（`git diff --name-only <全件の run の head> <新しい最終の head>`）が、落ちた test と、その test だけが使う helper と、文書（`docs/`、`unity/Assets/Docs/`、その他の `.md`）・HANDOFF に限られる時は、全件を流し直さない。落ちた test を含む class を filter に取り、全件の run と同じ描画の条件（`-WithGraphics`。凍結した条件が違えばその条件）で 1 回流す（以下「絞った run」。例: `pwsh tools/run-tests.ps1 -WithGraphics -Filter '<class の完全名>[;<class の完全名>...]'`）。当てる条件は全部である: 全件の run が実行基盤として成立している（今回の invocation の `step.json` が在り、自然終了か上の終了 stall の例外に当たり、XML が完成し、`failure` の理由が test の failed だけ。compile error・path 予算の違反・上の例外に当たらない強制終了は当たらない）、全件の run の failed の全部が、絞った run の class に入るか、下の既知の失敗の受容で受容した物である、差分の file のどれも、製品・framework の code、共有の fixture・基底 class・SetUp、他の test も使う helper、asmdef、asset・Scene・serialized data、runner とその入力（`tools/run-tests.ps1`、`tools/Harness/`、`tools/path-budget.json`、runner が読む他の file）に当たらない。判断担当は、差分の file ごとに「落ちた test か、その test だけが使う helper か、文書か」と、helper なら他の test から使われていない事を確かめた方法を記録する。記録できない file が 1 つでも在れば、絞った run にしない。
+  - 絞った run の合否は、上の「合否」の条件を filter だけ替えて当てる（step の `status=passed`・`exitCode=0`、自然終了か終了 stall の例外、XML が 1 件以上で failed 0、root の result）。加えて、全件の run で落ちた test（method 名を変えたなら替わった test）が XML に在って `Passed` である事を確かめる。通過なら、全件の run と絞った run を合わせて、新しい最終の head のゲートの通過とする。絞った run が落ちたら B へ戻し、上と同じ条件で次の head を決める（差分は常に全件の run の head から測る）。
+  - **それ以外は全件を流し直す。** 差分が上の条件に当たらない時、条件を確かめられない時は、新しい最終の head で全件のゲートを流す。
+- **通過の後に head が変わった時。** 通過した head（絞った run で通過とした時は絞った run の head）からマージする head までの差分（`git diff --name-only <通過した head> <マージする head>`）が、全 EditMode の実行の入力に届かない file だけなら流し直さない。文書（`docs/`、`unity/Assets/Docs/`、その他の `.md`）と HANDOFF は届かない（harvest と HANDOFF の削除はこれに当たる）。それ以外の file は、`unity/` の外に在り、runner とその入力（`tools/run-tests.ps1`、`tools/Harness/`、`tools/path-budget.json`、runner が読む他の file）でない事を、判断担当が file ごとに理由を付けて記録した物だけを届かないと扱う。`unity/` の中の文書でない file、runner とその入力、届かないと記録できない file が 1 つでも在れば、その head で流し直す。
 
 ## 取り直しと既知の失敗の受容
 
@@ -142,7 +145,7 @@ owner が 2026-12-05 に恒久の規則として採用した（PR #241 の提案
 
 - HANDOFF の §6〜§8 には、各工程の結果の要約と未解決の指摘の一覧だけを書く。巡ごとの経過（開始の照合、実行の生の記録、巡ごとの所見）は PR のコメントか証拠の置き場に書く。blind の担当は PR を読まないので、渡す packet は現行どおり固定入力から作る。
 - 独立レビューと証拠の監査の状態は、HANDOFF §8 と PR の状態ブロックに別々に `未実施` / `完了` / `省略（risk: normal）` で書く。省略を PASS や完了と書かない。
-- 全回帰ゲートの状態は、HANDOFF §7 と PR の状態ブロックに `未実施` / `通過（head の SHA）` / `不成立（head の SHA）` / `適用除外` で書く。判定 C の GO を全回帰ゲートの通過と書かない。owner が不成立を受容して Phase D へ進めた run は、`通過` と書かず `不成立（owner 受容、head の SHA）` と書く。
+- 全回帰ゲートの状態は、HANDOFF §7 と PR の状態ブロックに `未実施` / `通過（head の SHA）` / `通過（全件 <全件の run の head の SHA> + 絞った run <head の SHA>）` / `不成立（head の SHA）` / `適用除外` で書く。判定 C の GO を全回帰ゲートの通過と書かない。owner が不成立を受容して Phase D へ進めた run は、`通過` と書かず `不成立（owner 受容、head の SHA）` と書く。
 - 引継ぎ票の implementation head 欄と「句」の規則は現行のまま残す。PR の状態ブロックだけで足りると分かったら、次の改善で消す。
 
 ## 効果の測定
