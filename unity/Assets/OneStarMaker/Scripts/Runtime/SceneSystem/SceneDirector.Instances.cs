@@ -639,12 +639,19 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// 締切の前の群の取消を決める（IsClosing を同期に立てる）。根は reason、NecessaryAlways の子は Withdrawn なら Withdrawn、
         /// それ以外は ParentRemoved。子孫の別の群は ParentRemoved で取り消すか、締切の後なら Ready の後の回収を予約する。
         /// 掃除は群ごとに 1 つの flow が行い、生成の手順はそれに合流する。
+        /// <paramref name="failureReclaim"/> は生成の失敗の回収がこの取消を決めた時だけ true。根に印を立て、子孫の取消・予約へ渡す。
         /// </summary>
-        private void CancelGroup(SceneGroup group, SceneEndReason reason)
+        private void CancelGroup(SceneGroup group, SceneEndReason reason, bool failureReclaim = false)
         {
             if (group.Canceled || group.DeadlinePassed || _closed)
             {
                 return;
+            }
+
+            if (failureReclaim)
+            {
+                // 取消の掃除はこの群の掃除が持つ。掃除が始まる前に根へ印を立て、根の掃除が引き取る子へ渡す。
+                group.Root.FailureReclaim = true;
             }
 
             var memberReason = reason == SceneEndReason.Withdrawn ? SceneEndReason.Withdrawn : SceneEndReason.ParentRemoved;
@@ -655,7 +662,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 member.MarkClosing();
             }
 
-            CascadeParentRemoved(group.Members);
+            CascadeParentRemoved(group.Members, failureReclaim);
             group.Cancel();
             CleanupCanceledGroupAsync(group).Forget();
         }
@@ -698,18 +705,20 @@ namespace OneStarMaker.Runtime.SceneSystem
                 var child = children[i];
                 var instance = child.Lifetime;
                 var childGroup = instance.Group!;
-                if (failureReclaim)
-                {
-                    // 生成の失敗の回収が外す子（取消の掃除・Ready の後の回収の予約のどちらでも、片付けの hook の例外で止めない）。
-                    instance.FailureReclaim = true;
-                }
 
+                // 印は、生成の失敗の回収がこの子の取消・予約を決めた時だけ渡す。先発の所有者（利用者の Remove・先の取消や予約）が
+                // 持っている子には立てない（その撤去の hook の扱いを途中で変えない）。
                 if (ReferenceEquals(childGroup.Root, instance) && !childGroup.DeadlinePassed)
                 {
-                    CancelGroup(childGroup, SceneEndReason.ParentRemoved);
+                    CancelGroup(childGroup, SceneEndReason.ParentRemoved, failureReclaim);
                 }
                 else if (!instance.HasReachedReady && !child.SceneBase.Lifecycle.IsActive && !instance.IsEnded)
                 {
+                    if (failureReclaim && !child.ParentReclaim && !instance.RemovalMarked && !instance.RemoveAfterReady)
+                    {
+                        instance.FailureReclaim = true;
+                    }
+
                     instance.DecideReason(SceneEndReason.ParentRemoved);
                     child.ParentReclaim = true;
                     instance.RemovalMarked = true;

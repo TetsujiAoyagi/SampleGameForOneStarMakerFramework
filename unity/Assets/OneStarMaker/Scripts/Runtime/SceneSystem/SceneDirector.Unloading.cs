@@ -610,11 +610,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
 
                 // 生成の失敗の回収の撤去が外す子孫は、その回収の規則（片付けの hook の例外で止めない）に従う。
-                if (leader.Pair.Lifetime.FailureReclaim && !childPair.Lifetime.IsEnded)
-                {
-                    childPair.Lifetime.FailureReclaim = true;
-                }
-
+                // 印は、この撤去が子の所有・取消・予約を取る時だけ渡す（先発の所有者が持つ子の hook の扱いは変えない）。
+                var failureReclaim = leader.Pair.Lifetime.FailureReclaim;
                 var lifecycle = childPair.SceneBase.Lifecycle;
                 if (lifecycle.IsActive)
                 {
@@ -622,6 +619,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                     if (childPair.Claim != null)
                     {
                         continue;
+                    }
+
+                    if (failureReclaim)
+                    {
+                        childPair.Lifetime.FailureReclaim = true;
                     }
 
                     // 子孫の終わりの理由: 群の取り下げは群の全部が Withdrawn、それ以外は親の撤去に伴う ParentRemoved。
@@ -646,10 +648,16 @@ namespace OneStarMaker.Runtime.SceneSystem
                     var childGroup = childPair.Group;
                     if (ReferenceEquals(childGroup.Root, childInstance) && !childGroup.DeadlinePassed)
                     {
-                        CancelGroup(childGroup, SceneEndReason.ParentRemoved);
+                        CancelGroup(childGroup, SceneEndReason.ParentRemoved, failureReclaim);
                     }
                     else
                     {
+                        if (failureReclaim && !childPair.ParentReclaim && !childPair.PendingUnload && !childInstance.RemoveAfterReady
+                            && !childInstance.IsEnded)
+                        {
+                            childInstance.FailureReclaim = true;
+                        }
+
                         childPair.ParentReclaim = true;
                         childPair.PendingUnload = true;
                         childInstance.MarkClosing();
@@ -743,16 +751,18 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
 
                 // 生成の失敗の回収の掃除が外す子は、その回収の規則（片付けの hook の例外で止めない）に従う。
-                if (pair.Lifetime.FailureReclaim)
-                {
-                    childPair.Lifetime.FailureReclaim = true;
-                }
-
+                // 印は、この掃除が子の所有・取消・掃除を取る時だけ渡す（先発の所有者が持つ子の hook の扱いは変えない）。
+                var failureReclaim = pair.Lifetime.FailureReclaim;
                 if (childPair.SceneBase.Lifecycle.IsActive)
                 {
                     if (childPair.Claim != null)
                     {
                         continue;
+                    }
+
+                    if (failureReclaim)
+                    {
+                        childPair.Lifetime.FailureReclaim = true;
                     }
 
                     childPair.Lifetime.DecideReason(SceneEndReason.ParentRemoved);
@@ -768,7 +778,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     childPair.Lifetime.DecideReason(SceneEndReason.ParentRemoved);
                     if (!childPair.Group.Canceled && !childPair.Group.DeadlinePassed)
                     {
-                        CancelGroup(childPair.Group, SceneEndReason.ParentRemoved);
+                        CancelGroup(childPair.Group, SceneEndReason.ParentRemoved, failureReclaim);
                     }
 
                     if (childPair.Group.Canceled)
@@ -803,6 +813,12 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             for (var i = 0; i < inactiveChildren.Count; i++)
             {
+                // 先の掃除が既に持つ子には印を立てない（その掃除に合流するだけ）。
+                if (pair.Lifetime.FailureReclaim && inactiveChildren[i].CleanupCompletion == null)
+                {
+                    inactiveChildren[i].Lifetime.FailureReclaim = true;
+                }
+
                 await CleanupCanceledScene(inactiveChildren[i]);
             }
 

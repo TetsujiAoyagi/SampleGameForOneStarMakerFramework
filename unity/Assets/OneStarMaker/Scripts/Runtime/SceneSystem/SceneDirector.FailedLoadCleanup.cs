@@ -40,6 +40,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 group.Failure ??= failure;
                 DecideReclaimReasons(group, failure);
+                MarkUnownedMembersForReclaim(group);
 
                 CascadeParentRemoved(group.Members, failureReclaim: true);
                 group.CancelForReclaim();
@@ -90,8 +91,27 @@ namespace OneStarMaker.Runtime.SceneSystem
                     member.DecideReason(SceneEndReason.ParentRemoved);
                 }
 
-                member.FailureReclaim = true;
                 member.MarkClosing();
+            }
+        }
+
+        /// <summary>
+        /// 生成の失敗の回収が今すぐ引き取る member（撤去の所有者が居ない物）に印を立てる。所有者が居る member は、
+        /// その所有者が終わって回収が実際に引き取る時に立てる（先発の撤去の hook の扱いを途中で変えない）。
+        /// </summary>
+        private void MarkUnownedMembersForReclaim(SceneGroup group)
+        {
+            for (var i = 0; i < group.Members.Count; i++)
+            {
+                var member = group.Members[i];
+                if (_currentScenes.TryGetValue(member.Identity, out var memberPair)
+                    && ReferenceEquals(memberPair.Lifetime, member)
+                    && memberPair.Claim != null)
+                {
+                    continue;
+                }
+
+                member.FailureReclaim = true;
             }
         }
 
@@ -129,6 +149,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                         continue;
                     }
 
+                    // 先発の所有者が終わり、回収がここで引き取る。
+                    memberPair.Lifetime.FailureReclaim = true;
                     memberPair.Lifetime.ClearReleaseFailureForRetry();
                     await ResumeUnloadForReclaim(memberPair);
                 }
@@ -155,6 +177,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                     return;
                 }
 
+                // 先発の所有者が居たなら、それが終わった今、回収が根を引き取る。
+                rootPair.Lifetime.FailureReclaim = true;
                 if (lifecycle.IsUnloadStarted)
                 {
                     // member の再開で 1 回再開した。残ったら回収の最後にログする（同じ再開を繰り返さない）。

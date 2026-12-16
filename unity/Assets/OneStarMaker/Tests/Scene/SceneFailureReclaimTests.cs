@@ -814,6 +814,176 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
+        /// revision 13（外部実装レビュー 7755056262 の阻害）: P → {A: NecessaryAlways, I: IncrementalAlways}、I → {G: IncrementalAlways}。A の PreLoad が投げ、
+        /// G の AfterUnload も投げる。回収が取り消す I の群の先にある G の群の取消にも回収の印が届き、G の AfterUnload は 1 回だけ呼ばれて
+        /// ログされ、G は ParentRemoved で終わる。旧い Add は A の例外を返し、同じ名前を出し直せる。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator NecessaryChildPreLoadFault_CanceledGrandchildGroupAfterUnloadFails_Reclaimed()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(
+                ("P", null, LoadType.OnDemand),
+                ("A", "P", LoadType.NecessaryAlways),
+                ("I", "P", LoadType.IncrementalAlways),
+                ("G", "I", LoadType.IncrementalAlways));
+            var preLoadFault = new InvalidOperationException("ss1 NA child PreLoad fault with a canceled grandchild group");
+            var preLoadGate = new UniTaskCompletionSource();
+            var preLoadEntered = false;
+            var childPreLoads = 0;
+            var grandchildAfterUnloads = 0;
+            Factory.OnCreated = created =>
+            {
+                if (IsScene(created, "A"))
+                {
+                    created.PreLoadAction = async _ =>
+                    {
+                        if (++childPreLoads == 1)
+                        {
+                            preLoadEntered = true;
+                            await preLoadGate.Task;
+                            throw preLoadFault;
+                        }
+                    };
+                }
+                else if (IsScene(created, "G"))
+                {
+                    // 最初の個体の AfterUnload は投げる。呼び直されれば回数で分かる。
+                    created.AfterUnLoadAction = () => ++grandchildAfterUnloads == 1
+                        ? UniTask.FromException(new InvalidOperationException("ss1 grandchild AfterUnload fails"))
+                        : UniTask.CompletedTask;
+                }
+            };
+            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnAfterUnLoadedImpl of G .*ss1 grandchild AfterUnload fails"));
+
+            var legacy = Director.AddScene("P", null, CancellationToken.None);
+            await WaitAsync("A PreLoad entered and G registered", () => preLoadEntered && Director.GetCurrentInstance("G") != null);
+            var grandchild = Director.GetCurrentInstance("G")!;
+            preLoadGate.TrySetResult();
+
+            Assert.That(await CaptureAsync(legacy), Is.SameAs(preLoadFault), "the legacy Add throws A's exception");
+            Assert.That((await Within(grandchild.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "G ends ParentRemoved");
+            Assert.That(grandchildAfterUnloads, Is.EqualTo(1), "G's AfterUnload is called once and not called again");
+            await WaitAsync("nothing left", () => !Director.ContainsScene("P") && !Director.ContainsScene("A")
+                && !Director.ContainsScene("I") && !Director.ContainsScene("G"));
+
+            var again = await Within(Scenes.Add("P"));
+            Assert.That(again.HasReachedReady, Is.True, "the same name is issued again and reaches Ready");
+        });
+
+        /// <summary>
+        /// revision 13（外部実装レビュー 7756375299 の阻害）: 利用者の通常の Remove が先に持つ IncrementalAlways の子 I の撤去は、途中で親 P の
+        /// 生成が失敗しても、回収の規則に切り替わらない。P の OnLoaded を止めている間に Ready の I を Remove し、I の PreUnload を止める。
+        /// AfterUnload は毎回投げる。P を失敗させた場合と成功させた場合で、Remove の結果・hook の回数・I の終わり・回収のログが同じ。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator UserRemoveOfIncrementalChild_ParentFailsMidway_KeepsNormalHookHandling()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(
+                ("P", null, LoadType.OnDemand),
+                ("I", "P", LoadType.IncrementalAlways),
+                ("Q", null, LoadType.OnDemand),
+                ("J", "Q", LoadType.IncrementalAlways));
+
+            // 通常の Remove の AfterUnload の例外の記録は、P の失敗の有無で比べる対象なので、件数は下で数える。
+            LogAssert.ignoreFailingMessages = true;
+            var succeeded = await RunUserRemoveOfIncrementalChild("Q", "J", failParent: false);
+            var failed = await RunUserRemoveOfIncrementalChild("P", "I", failParent: true);
+
+            Assert.That(failed.Outcome, Is.EqualTo(succeeded.Outcome), "the Remove settles the same way whether or not the parent failed");
+            Assert.That(failed.PreUnloads, Is.EqualTo(succeeded.PreUnloads), "PreUnload call count is the same");
+            Assert.That(failed.AfterUnloads, Is.EqualTo(succeeded.AfterUnloads), "AfterUnload call count is the same");
+            Assert.That(failed.Ended, Is.EqualTo(succeeded.Ended), "the child's end is the same");
+            Assert.That(succeeded.RecoveryLogs, Is.EqualTo(0), "no failed-load recovery log without a parent failure");
+            Assert.That(failed.RecoveryLogs, Is.EqualTo(0), "the user's Remove is not taken over by the failed-load recovery rule");
+            Assert.That(succeeded.Outcome, Is.Not.EqualTo("succeeded"), "the normal Remove fails on the AfterUnload exception");
+        });
+
+        private async UniTask<(string Outcome, int PreUnloads, int AfterUnloads, UniTaskStatus Ended, int RecoveryLogs)>
+            RunUserRemoveOfIncrementalChild(string parentId, string childId, bool failParent)
+        {
+            var parentFault = new InvalidOperationException("ss1 parent OnLoaded fault during the user's Remove of " + childId);
+            var loadedGate = new UniTaskCompletionSource();
+            var loadedEntered = false;
+            var preUnloadGate = new UniTaskCompletionSource();
+            var preUnloads = 0;
+            var afterUnloads = 0;
+            Factory.OnCreated = created =>
+            {
+                if (IsScene(created, parentId))
+                {
+                    created.LoadedAction = async _ =>
+                    {
+                        loadedEntered = true;
+                        await loadedGate.Task;
+                        if (failParent)
+                        {
+                            throw parentFault;
+                        }
+                    };
+                }
+                else if (IsScene(created, childId))
+                {
+                    created.PreUnLoadAction = () =>
+                    {
+                        preUnloads++;
+                        return preUnloadGate.Task;
+                    };
+                    created.AfterUnLoadAction = () =>
+                    {
+                        afterUnloads++;
+                        return UniTask.FromException(new InvalidOperationException("ss1 user-removed IA child AfterUnload always fails"));
+                    };
+                }
+            };
+
+            var recoveryLogs = 0;
+            void CountRecoveryLog(string message, string stackTrace, LogType type)
+            {
+                if (message.Contains("Failed-load recovery") && message.Contains(" of " + childId + " "))
+                {
+                    recoveryLogs++;
+                }
+            }
+
+            Application.logMessageReceived += CountRecoveryLog;
+            try
+            {
+                var legacy = Director.AddScene(parentId, null, CancellationToken.None);
+                await WaitAsync(childId + " Ready while " + parentId + " OnLoaded is held",
+                    () => loadedEntered && Scenes.Find(childId)?.HasReachedReady == true);
+                var child = Scenes.Find(childId)!;
+                var removal = Scenes.Remove(child).AsUniTask();
+                await WaitAsync(childId + " PreUnloading", () => StateIs(childId, SceneState.PreUnloading));
+
+                loadedGate.TrySetResult();
+                var legacyResult = await CaptureAsync(legacy);
+                if (failParent)
+                {
+                    Assert.That(legacyResult, Is.SameAs(parentFault), "the legacy Add throws the parent's exception");
+                    await WaitAsync(parentId + " reclaimed", () => !Director.ContainsScene(parentId));
+                }
+                else
+                {
+                    Assert.That(legacyResult, Is.Null, "the legacy Add succeeds");
+                }
+
+                preUnloadGate.TrySetResult();
+                var removeResult = await CaptureAsync(removal);
+                var outcome = removeResult == null
+                    ? "succeeded"
+                    : removeResult.GetType().Name
+                        + (removeResult.Message.Contains("AfterUnload always fails") ? " (the AfterUnload exception)" : " (other: " + removeResult.Message + ")");
+                return (outcome, preUnloads, afterUnloads, child.WhenEnded.Status, recoveryLogs);
+            }
+            finally
+            {
+                Application.logMessageReceived -= CountRecoveryLog;
+            }
+        }
+
+        /// <summary>
         /// AC15: Ready の P を Remove し、子 C の解放だけが投げる（親の撤去が始めた子の解放の失敗）。Remove(P) はその例外で決着する。
         /// </summary>
         [UnityTest]
