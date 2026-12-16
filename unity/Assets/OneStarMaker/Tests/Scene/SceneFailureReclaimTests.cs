@@ -1090,6 +1090,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(next.Rejection, Is.EqualTo(SceneRejectReason.ReleaseFailed));
             var removal = Scenes.Remove(parent).AsUniTask();
             Assert.That(removal.Status, Is.EqualTo(UniTaskStatus.Faulted), "AC15: Remove fails in the same frame");
+            Assert.That(await CaptureAsync(removal), Is.SameAs(releaseFailure), "AC15: with the release exception");
         });
 
         /// <summary>
