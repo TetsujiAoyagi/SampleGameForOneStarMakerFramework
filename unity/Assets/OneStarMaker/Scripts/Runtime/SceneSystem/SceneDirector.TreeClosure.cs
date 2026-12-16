@@ -739,8 +739,8 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         private static void LogCleanupFailure(SceneInstance instance, string cleanup, Exception ex)
             => Debug.LogError(
-                $"[SceneDirector] Cleanup '{cleanup}' of {instance.Identity} (instance {instance.Sequence}) threw; "
-                + $"the removal continues: {ex}");
+                $"[SceneDirector] Cleanup failure: {cleanup} of {instance.Identity} (instance {instance.Sequence}) threw; "
+                + $"the rest of that cleanup is skipped and the removal continues: {ex}");
 
         // ─── 実体の解放の失敗（ReleaseFailed の終端） ───
 

@@ -314,6 +314,10 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             var request = new SceneRequest(identity, generation, legacy, ct);
             _requests.Add(request);
+            if (!legacy)
+            {
+                generation.HasNewRequest = true;
+            }
             if (created)
             {
                 generation.Build = new UniTaskCompletionSource();
@@ -1182,12 +1186,19 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             // 解放の例外（cleanupFailure）は、投げた所（回収・撤去の flow）が 1 回ログする。ここでは元の失敗だけを出す。
+            // 同じ例外を複数の個体の失敗として報告する時（NecessaryAlways の子の段の失敗は祖先の失敗でもある）も、ログは例外ごとに 1 回。
             instance.FailureLogged = true;
-            if (failure != null)
+            if (failure != null && !_loggedFailures.TryGetValue(failure, out _))
             {
+                _loggedFailures.Add(failure, LoggedMark);
                 Debug.LogException(failure);
             }
         }
+
+        private static readonly object LoggedMark = new();
+
+        /// <summary>ログした生成の失敗（例外ごとに 1 回）。例外を保持しない。</summary>
+        private readonly System.Runtime.CompilerServices.ConditionalWeakTable<Exception, object> _loggedFailures = new();
 
         /// <summary>未登録のまま終わる世代を終える（登録の前の取り下げ・親の撤去・失敗・閉鎖）。</summary>
         private void EndUnregistered(SceneInstance instance, SceneEndReason reason)

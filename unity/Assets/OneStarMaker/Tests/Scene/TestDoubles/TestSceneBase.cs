@@ -34,6 +34,9 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
         /// <summary>OnAfterUnLoaded 中に実行するカスタムアクション。</summary>
         public Func<UniTask>? AfterUnLoadAction { get; set; }
 
+        /// <summary>Dispose(bool) の中で実行するカスタムアクション（片付けの例外の test 用）。</summary>
+        public Action? DisposeAction { get; set; }
+
         public TestSceneBase(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController) : base(sceneResource, sceneQuery, sceneController) { }
 
         /// <summary>この Scene 所有（<c>Scene(identity)</c>）のロード。lifecycle の action からテストが呼ぶ。</summary>
@@ -74,6 +77,12 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
         {
             AfterUnLoadCalled = true;
             return AfterUnLoadAction != null ? AfterUnLoadAction() : UniTask.CompletedTask;
+        }
+
+        protected override void Dispose(bool disposing)
+        {
+            base.Dispose(disposing);
+            DisposeAction?.Invoke();
         }
     }
 }

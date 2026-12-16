@@ -1036,8 +1036,9 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 // 群の根への新しい要求が無く、この手順の新しい要求が ParentRemoved で決着する時、元の例外を報告する所が無い。
                 // 回収の後に根の失敗として 1 回ログする（根の要求が報告するなら、その 1 回に合わせる）。
+                // この世代を求めた新しい入口の要求が既に Ready で決着していても（NecessaryAlways の子の Ready の後の祖先の失敗）報告する。
                 reportRootFailure = !ReferenceEquals(failedGroup.Root, generation)
-                    && HasUnsettledNewRequest(generation)
+                    && generation.HasNewRequest
                     && !HasUnsettledNewRequest(failedGroup.Root);
                 if (!failedGroup.Members.Contains(generation))
                 {
@@ -1066,7 +1067,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             // 回収の中で実体の解放が投げた世代は ReleaseFailed で終わり、要求はその終端で CleanupFailure 付きで決着している。
 
-            if (reportRootFailure && failedPair != null && !ReferenceEquals(generation.Failure, failure))
+            if (reportRootFailure && failedPair != null)
             {
                 LogFailureOnce(failedPair.Group.Root, failure);
             }

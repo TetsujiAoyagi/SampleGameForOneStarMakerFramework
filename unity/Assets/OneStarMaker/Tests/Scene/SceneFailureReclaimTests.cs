@@ -464,7 +464,7 @@ namespace OneStarMaker.Tests.SceneSystem
                     created.PreUnLoadAction = () => ++childPreUnloads == 1 ? UniTask.FromException(childFault) : UniTask.CompletedTask;
                 }
             };
-            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnPreUnLoadedImpl of A .*ss1 child PreUnload fault once"));
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of A .*ss1 child PreUnload fault once"));
 
             var legacy = Director.AddScene("P", null, CancellationToken.None);
             await WaitAsync("P OnLoaded entered", () => loadedEntered);
@@ -531,7 +531,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
                 return UniTask.CompletedTask;
             };
-            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnPreUnLoadedImpl of A .*ss1 nested child PreUnload fault once"));
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of A .*ss1 nested child PreUnload fault once"));
 
             var legacy = Director.AddScene("P", null, CancellationToken.None);
             await WaitAsync("M OnLoaded entered", () => loadedEntered);
@@ -610,8 +610,8 @@ namespace OneStarMaker.Tests.SceneSystem
 
                 return UniTask.CompletedTask;
             };
-            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnPreUnLoadedImpl of X .*ss1 X PreUnload fault once"));
-            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnPreUnLoadedImpl of A .*ss1 A PreUnload fault once"));
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of X .*ss1 X PreUnload fault once"));
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of A .*ss1 A PreUnload fault once"));
 
             var legacy = Director.AddScene("P", null, CancellationToken.None);
             await WaitAsync("M OnLoaded entered", () => loadedEntered);
@@ -739,7 +739,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
                 return UniTask.CompletedTask;
             };
-            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnPreUnLoadedImpl of I .*ss1 IA child PreUnload always fails"));
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of I .*ss1 IA child PreUnload always fails"));
 
             var legacy = Director.AddScene("P", null, CancellationToken.None);
             await WaitAsync("P OnLoaded entered and I loading", () => loadedEntered && StateIs("I", SceneState.Loading));
@@ -794,7 +794,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
                 return UniTask.CompletedTask;
             };
-            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnPreUnLoadedImpl of A .*ss1 NA child PreUnload fault once"));
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of A .*ss1 NA child PreUnload fault once"));
 
             var legacy = Director.AddScene("P", null, CancellationToken.None);
             await WaitAsync("P OnStabled entered and B Ready", () => stabledEntered && Scenes.Find("B")?.HasReachedReady == true);
@@ -850,7 +850,7 @@ namespace OneStarMaker.Tests.SceneSystem
                         : UniTask.CompletedTask;
                 }
             };
-            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnAfterUnLoadedImpl of G .*ss1 grandchild AfterUnload fails"));
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnAfterUnLoadedImpl of G .*ss1 grandchild AfterUnload fails"));
 
             var legacy = Director.AddScene("P", null, CancellationToken.None);
             await WaitAsync("A PreLoad entered and G registered", () => preLoadEntered && Director.GetCurrentInstance("G") != null);

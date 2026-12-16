@@ -208,6 +208,9 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>生成の失敗をログした（新しい入口の要求がある時だけ、個体ごとに 1 回）。</summary>
         internal bool FailureLogged { get; set; }
 
+        /// <summary>新しい入口の要求が一度でもこの個体を求めた（決着の後も保つ）。祖先の失敗を報告する所の有無を決める。</summary>
+        internal bool HasNewRequest { get; set; }
+
         /// <summary>
         /// この個体自身の生成の段（PreLoad・OnLoaded・ViewIn・OnStabled）が投げた最初の例外。生成の失敗が祖先の段として報告されても、
         /// その例外がこの個体の物なら、この個体を Failed（その例外）で終える（NecessaryAlways の子への直接の要求。T7・N5）。

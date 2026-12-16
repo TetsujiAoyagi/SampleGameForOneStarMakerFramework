@@ -467,7 +467,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.IsTrue(director.HasPendingUnload("TestScene"));
 
             // revision 13: 生成の失敗の回収の中の片付けの hook の例外は 1 回ログし、hook を呼び直さずに最後まで外す。
-            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnPreUnLoadedImpl of TestScene .*PreUnload always fails"));
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of TestScene .*PreUnload always fails"));
 
             gate.TrySetResult();
 
@@ -522,7 +522,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.IsTrue(director.HasPendingUnload("ChildA"));
             Assert.AreNotEqual(SceneState.PreUnloading, director.GetSceneState("ChildA"));
 
-            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnPreUnLoadedImpl of ChildA .*ChildA PreUnload always fails"));
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of ChildA .*ChildA PreUnload always fails"));
 
             viewInRelease.TrySetResult();
 
