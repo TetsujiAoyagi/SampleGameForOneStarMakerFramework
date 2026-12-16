@@ -36,7 +36,7 @@ namespace OneStarMaker.Tests.SceneSystem
         {
             // 基底の SetUp の後に包む（Director はこのテストの Build で作る）。ReleaseScene の失敗を名前ごとに差し込む。
             _assets = new FailingReleaseAssets(AssetManagement);
-            AssetManagement = _assets;
+            DirectorAssets = _assets;
         }
 
         [TearDown]

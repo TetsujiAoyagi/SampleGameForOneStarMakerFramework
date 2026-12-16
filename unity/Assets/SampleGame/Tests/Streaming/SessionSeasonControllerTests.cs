@@ -22,7 +22,8 @@ using UnityEngine.TestTools;
 namespace OneStarMaker.Tests.Streaming
 {
     /// <summary>
-    /// S-4b: 枝操作の直列化、Add≠Stable、Unload 早期 return、Stop 後の新規発行 0。
+    /// S-4b: 枝操作の直列化、Add≠Stable、Stop 後の新規発行 0。SS-2: 偽の controller は木を閉じないので、撤去の順の言明は実 Director の
+    /// DistanceSeasonIntegrationTests が持つ。ここでは発行元の停止の後に remover を 1 回呼び、その完了まで次の季節を出さない事を言明する。
     /// 時間はシグナル。具象 SceneDirector は使わない。
     /// </summary>
     [TestFixture]
@@ -110,41 +111,27 @@ namespace OneStarMaker.Tests.Streaming
             first.Forget();
         }
 
+        // SS-2: 次 Season の Add は、捕捉した季節の個体への remover の完了の後。remover は 1 回。
         [UnityTest]
-        public IEnumerator UnloadEarlyReturn_IsNotLifetimeEnd()
+        public IEnumerator SeasonSwitch_IssuesNextSeasonOnlyAfterRemover()
             => UniTask.ToCoroutine(async () =>
         {
             var fixture = CreateFixture();
             await fixture.Season.EnsureInitialWorldAsync(CancellationToken.None);
 
-            // UnloadScene は即 return しても、捕捉個体の終端イベントまでは切替を完了しない。
-            // 次 Season の Add は旧枝の発行済み Add（Lighting / 源流 Cell）の終端が揃ってから。
-            fixture.Controller.UnloadReturnsImmediately = true;
+            fixture.Remover.Hold = true;
             fixture.Controller.HoldStableUntilReleased = true;
             var switchTask = fixture.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
-            await UniTask.Yield();
-            Assert.That(switchTask.Status, Is.EqualTo(UniTaskStatus.Pending));
-            Assert.That(fixture.Controller.Unloaded.Contains("Season_Spring"), Is.True);
+            await AssertHeldOnRemoverAsync(fixture, switchTask, "Season_Spring");
 
-            fixture.Terminals.Emit("Season_Spring", SceneTerminalKind.Removed);
-            fixture.Terminals.Emit("Spring_Lighting", SceneTerminalKind.Removed);
-            fixture.Terminals.Emit("Spring_Cell_0_4", SceneTerminalKind.Removed);
-
-            await UniTask.WaitUntil(() => fixture.Query.IsSceneLoaded("Season_Summer"));
-            Assert.That(switchTask.Status, Is.EqualTo(UniTaskStatus.Pending));
-            fixture.Query.Stable.Add("Season_Summer");
-            fixture.Query.Stable.Add("Summer_Lighting");
-            fixture.Controller.ReleaseHeldAdds();
-
-            await UniTask.WaitUntil(() => fixture.Query.IsSceneLoaded("Summer_Cell_0_4"));
-            Assert.That(switchTask.Status, Is.EqualTo(UniTaskStatus.Pending));
-            fixture.Query.Stable.Add("Summer_Cell_0_4");
-            fixture.Controller.ReleaseHeldAdds();
+            fixture.Remover.Release();
+            await CompleteHeldSwitchAsync(fixture, "Season_Summer", "Summer_Lighting", "Summer_Cell_0_4");
             await switchTask;
+            Assert.That(fixture.Remover.Calls.Count, Is.EqualTo(1), "remover は切替ごとに 1 回");
         });
 
         [UnityTest]
-        public IEnumerator SeasonSwitch_WithEnvironmentCompanionAndDistanceRemove_CompletesBoundOps()
+        public IEnumerator SeasonSwitch_WithEnvironmentCompanionAndDistanceRemove_RemovesBranchOnce()
             => UniTask.ToCoroutine(async () =>
         {
             var fixture = CreateBranchConvergenceFixture();
@@ -154,64 +141,48 @@ namespace OneStarMaker.Tests.Streaming
             fixture.StreamingDriver!.Controller.Tick(new Vector3(125f, 48f, 1125f + 10000f));
             Assert.That(fixture.StreamingBackend!.Removed, Does.Contain("Spring_Cell_0_4"));
 
-            fixture.Controller.UnloadReturnsImmediately = true;
+            fixture.Remover.Hold = true;
             fixture.Controller.HoldStableUntilReleased = true;
             var switchTask = fixture.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
-            await UniTask.Yield();
-            Assert.That(switchTask.Status, Is.EqualTo(UniTaskStatus.Pending));
+            await AssertHeldOnRemoverAsync(fixture, switchTask, "Season_Spring");
+            Assert.That(fixture.Season.IsStreamingActive, Is.False, "発行元（距離 Tick）は remover の前に止める");
 
-            fixture.Terminals.Emit("Season_Spring", SceneTerminalKind.Removed);
-            fixture.Terminals.Emit("Spring_Lighting", SceneTerminalKind.Removed);
-            fixture.Terminals.Emit("Spring_Cell_0_4", SceneTerminalKind.Removed);
-            await UniTask.Yield();
-            Assert.That(
-                switchTask.Status,
-                Is.EqualTo(UniTaskStatus.Pending),
-                "Environment companion の終端前に切替を完了しない");
-
-            fixture.Terminals.Emit("Spring_Environment_0_4", SceneTerminalKind.Removed);
+            fixture.Remover.Release();
             await CompleteHeldSwitchAsync(fixture, "Season_Summer", "Summer_Lighting", "Summer_Cell_0_4");
             await switchTask;
+            Assert.That(fixture.Remover.Calls.Count, Is.EqualTo(1));
         });
 
+        // SS-2: Lighting など NecessaryAlways の子の終端は季節の Remove が待つ。Game は季節の個体だけを Remove し、往復で 1 回ずつ。
         [UnityTest]
-        public IEnumerator DelayedLightingTerminal_BlocksSameSeasonReentryUntilObservedInstanceEnds()
+        public IEnumerator SameSeasonReentry_RemovesEachSeasonInstanceOnce()
             => UniTask.ToCoroutine(async () =>
         {
             var fixture = CreateFixture();
             await fixture.Season.EnsureInitialWorldAsync(CancellationToken.None);
 
-            fixture.Controller.UnloadReturnsImmediately = true;
+            fixture.Remover.Hold = true;
             fixture.Controller.HoldStableUntilReleased = true;
             var toSummer = fixture.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
-            await UniTask.Yield();
-            Assert.That(toSummer.Status, Is.EqualTo(UniTaskStatus.Pending));
-
-            fixture.Terminals.Emit("Season_Spring", SceneTerminalKind.Removed);
-            fixture.Terminals.Emit("Spring_Cell_0_4", SceneTerminalKind.Removed);
-            await UniTask.Yield();
-            Assert.That(
-                toSummer.Status,
-                Is.EqualTo(UniTaskStatus.Pending),
-                "Lighting Removed が Season より遅いとき、観測個体の終端まで切替しない");
-
-            fixture.Terminals.Emit("Spring_Lighting", SceneTerminalKind.Removed);
+            await AssertHeldOnRemoverAsync(fixture, toSummer, "Season_Spring");
+            fixture.Remover.Release();
             await CompleteHeldSwitchAsync(fixture, "Season_Summer", "Summer_Lighting", "Summer_Cell_0_4");
             await toSummer;
 
+            fixture.Remover.Hold = true;
             var toSpring = fixture.Season.RequestSeasonAsync("Spring", 0, 4, CancellationToken.None);
             await UniTask.Yield();
-            fixture.Terminals.Emit("Season_Summer", SceneTerminalKind.Removed);
-            fixture.Terminals.Emit("Summer_Lighting", SceneTerminalKind.Removed);
-            fixture.Terminals.Emit("Summer_Cell_0_4", SceneTerminalKind.Removed);
+            Assert.That(fixture.Remover.Calls.Count, Is.EqualTo(2));
+            Assert.That(fixture.Remover.Calls[1].Identity, Is.EqualTo("Season_Summer"));
+            Assert.That(toSpring.Status, Is.EqualTo(UniTaskStatus.Pending));
+            fixture.Remover.Release();
             await CompleteHeldSwitchAsync(fixture, "Season_Spring", "Spring_Lighting", "Spring_Cell_0_4");
             await toSpring;
         });
 
-        // Season 直下の Atmosphere VFX は Lighting と同じ NecessaryAlways の子なので、controller の
-        // コードを変えずに観測個体へ登録され、枝の交換はその終端まで待つ（IncrementalAlways にすると観測されない）。
+        // Season 直下の Atmosphere VFX は Lighting と同じ NecessaryAlways の子。SS-2: その終端は季節の Remove が待ち、Game は季節だけを Remove する。
         [UnityTest]
-        public IEnumerator SpringAtmosphereVfx_IsObservedInstance_SwitchWaitsForItsTerminal()
+        public IEnumerator SpringAtmosphereVfx_SwitchRemovesSeasonOnly()
             => UniTask.ToCoroutine(async () =>
         {
             var fixture = CreateFixtureCore(includeOriginEnvironment: false, includeSpringAtmosphere: true);
@@ -219,22 +190,14 @@ namespace OneStarMaker.Tests.Streaming
             Assert.That(fixture.Query.IsSceneStable("Spring_AtmosphereVFX"), Is.True,
                 "前提: Season の Add が NecessaryAlways の Atmosphere を載せている");
 
-            fixture.Controller.UnloadReturnsImmediately = true;
+            fixture.Remover.Hold = true;
             fixture.Controller.HoldStableUntilReleased = true;
             var toSummer = fixture.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
-            await UniTask.Yield();
-            fixture.Terminals.Emit("Season_Spring", SceneTerminalKind.Removed);
-            fixture.Terminals.Emit("Spring_Cell_0_4", SceneTerminalKind.Removed);
-            fixture.Terminals.Emit("Spring_Lighting", SceneTerminalKind.Removed);
-            await UniTask.Yield();
-            Assert.That(
-                toSummer.Status,
-                Is.EqualTo(UniTaskStatus.Pending),
-                "Atmosphere の Removed が最後のとき、観測個体の終端まで切替しない");
-
-            fixture.Terminals.Emit("Spring_AtmosphereVFX", SceneTerminalKind.Removed);
+            await AssertHeldOnRemoverAsync(fixture, toSummer, "Season_Spring");
+            fixture.Remover.Release();
             await CompleteHeldSwitchAsync(fixture, "Season_Summer", "Summer_Lighting", "Summer_Cell_0_4");
             await toSummer;
+            Assert.That(fixture.Remover.Calls.Count, Is.EqualTo(1), "Atmosphere を個別に Remove しない");
         });
 
         [UnityTest]
@@ -282,9 +245,9 @@ namespace OneStarMaker.Tests.Streaming
             Assert.That(fixture.Season.IsWorldReady, Is.False);
         });
 
-        // AC4: Event が Live の間の切替は、Event の終端を待ってから次の Season を Add する。
+        // AC4: Event が Live の間の切替は、Event の発行元を止めてから季節を Remove し、その完了の後に次の Season を Add する。
         [UnityTest]
-        public IEnumerator SeasonSwitch_WithLiveMajorEvent_WaitsForEventTerminal()
+        public IEnumerator SeasonSwitch_WithLiveMajorEvent_StopsEventBeforeRemover()
             => UniTask.ToCoroutine(async () =>
         {
             var fixture = CreateFixtureCore(includeOriginEnvironment: false, includeMajorEvent: true);
@@ -292,26 +255,24 @@ namespace OneStarMaker.Tests.Streaming
             Assert.That(fixture.Season.RequestMajorEvent(MajorEventId), Is.EqualTo(MajorEventRequestResult.Accepted));
             Assert.That(fixture.Query.IsSceneStable(MajorEventId), Is.True);
 
-            fixture.Controller.UnloadReturnsImmediately = true;
+            fixture.Remover.Hold = true;
             fixture.Controller.HoldStableUntilReleased = true;
             var toSummer = fixture.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
-            await UniTask.Yield();
+            await AssertHeldOnRemoverAsync(fixture, toSummer, "Season_Spring");
             Assert.That(fixture.Season.RequestMajorEvent(MajorEventId), Is.EqualTo(MajorEventRequestResult.Rejected));
-            fixture.Terminals.Emit("Season_Spring", SceneTerminalKind.Removed);
-            fixture.Terminals.Emit("Spring_Lighting", SceneTerminalKind.Removed);
-            fixture.Terminals.Emit("Spring_Cell_0_4", SceneTerminalKind.Removed);
-            await UniTask.Yield();
-            Assert.That(fixture.Controller.Added, Does.Not.Contain("Season_Summer"), "Event の終端の前に次の Season を Add しない");
 
+            // 季節の Remove が Event まで閉じた（偽の側で終端を出す）後に remover が戻る。
             fixture.Terminals.Emit(MajorEventId, SceneTerminalKind.Removed);
+            fixture.Remover.Release();
             await CompleteHeldSwitchAsync(fixture, "Season_Summer", "Summer_Lighting", "Summer_Cell_0_4");
             await toSummer;
             Assert.That(fixture.Season.Registry.HasIncompleteAdd(MajorEventId), Is.False);
+            Assert.That(fixture.Remover.Calls.Count, Is.EqualTo(1));
         });
 
         // AC5 (i)〜(iii): Event の Add の await 中に切替を始める。(i) キャンセル窓の CancelCleanedUp（Add はその後に戻る）、
         // (ii) 窓の外のロードの後の Removed（Add が戻ってから終端）、(iii) Initializing の Removed（終端の後に Add が戻る）。
-        // どれも次の Season の Add は Event の終端の後で、Event の op は完了し、Event の個体は残らない。
+        // SS-2: どれも次の Season の Add は remover の完了の後で、Event の op は完了し、Event の個体は残らない。
         [UnityTest]
         public IEnumerator SeasonSwitch_DuringMajorEventAdd_WaitsForEventTerminal(
             [Values(EventAddPhase.CancelWindow, EventAddPhase.OutsideWindow, EventAddPhase.Initializing)] EventAddPhase phase)
@@ -323,14 +284,9 @@ namespace OneStarMaker.Tests.Streaming
             Assert.That(fixture.Season.RequestMajorEvent(MajorEventId), Is.EqualTo(MajorEventRequestResult.Accepted));
             Assert.That(fixture.Season.Registry.HasIncompleteAdd(MajorEventId), Is.True);
 
-            fixture.Controller.UnloadReturnsImmediately = true;
+            fixture.Remover.Hold = true;
             var toSummer = fixture.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
-            await UniTask.Yield();
-            fixture.Terminals.Emit("Season_Spring", SceneTerminalKind.Removed);
-            fixture.Terminals.Emit("Spring_Lighting", SceneTerminalKind.Removed);
-            fixture.Terminals.Emit("Spring_Cell_0_4", SceneTerminalKind.Removed);
-            await UniTask.Yield();
-            Assert.That(fixture.Controller.Added, Does.Not.Contain("Season_Summer"));
+            await AssertHeldOnRemoverAsync(fixture, toSummer, "Season_Spring");
 
             switch (phase)
             {
@@ -350,10 +306,14 @@ namespace OneStarMaker.Tests.Streaming
                     break;
             }
 
+            await UniTask.Yield();
+            Assert.That(fixture.Controller.Added, Does.Not.Contain("Season_Summer"), "Event の終わりだけでは切替しない（remover の完了の後）");
+            fixture.Remover.Release();
             await CompleteHeldSwitchAsync(fixture, "Season_Summer", "Summer_Lighting", "Summer_Cell_0_4");
             await toSummer;
             Assert.That(fixture.Season.Registry.HasIncompleteAdd(MajorEventId), Is.False);
             Assert.That(fixture.Query.GetLoadedScene(MajorEventId), Is.Null);
+            Assert.That(fixture.Remover.Calls.Count, Is.EqualTo(1));
         });
 
         // AC5 (iv): await より前に個体を捕捉できない発行。元の Add が例外で終わるまで 2 本目の Add を出さず、
@@ -397,6 +357,21 @@ namespace OneStarMaker.Tests.Streaming
 
         private static int CountAdds(Fixture fixture, string identity)
             => fixture.Controller.Added.FindAll(added => added == identity).Count;
+
+        /// <summary>切替が remover で止まっている事（Pending、remover は対象の季節に 1 回、次の季節は未発行）を 3 frame 保って確かめる。</summary>
+        private static async UniTask AssertHeldOnRemoverAsync(Fixture fixture, UniTask switchTask, string seasonIdentity)
+        {
+            for (var frame = 0; frame < 3; frame++)
+            {
+                await UniTask.Yield();
+                Assert.That(switchTask.Status, Is.EqualTo(UniTaskStatus.Pending), "remover の完了まで切替しない");
+                Assert.That(fixture.Remover.Calls.Count, Is.EqualTo(1), "remover は 1 回");
+                Assert.That(fixture.Remover.Calls[0].Identity, Is.EqualTo(seasonIdentity), "捕捉した季節の個体を Remove する");
+                Assert.That(fixture.Controller.Added, Does.Not.Contain(NextSeason(seasonIdentity)), "remover の完了の前に次の Season を Add しない");
+            }
+        }
+
+        private static string NextSeason(string seasonIdentity) => seasonIdentity == "Season_Spring" ? "Season_Summer" : "Season_Spring";
 
         private static async UniTask CompleteHeldSwitchAsync(
             Fixture fixture,
@@ -538,6 +513,7 @@ namespace OneStarMaker.Tests.Streaming
                 backend = new FakeStreamingBackend();
             }
 
+            var remover = new FakeBranchRemover();
             var season = new SessionSeasonController(
                 controller,
                 query,
@@ -548,17 +524,18 @@ namespace OneStarMaker.Tests.Streaming
                 () => null,
                 logger ?? NullLogger.Instance,
                 FakeReadyAdder(controller, query),
+                remover.Create(controller),
                 streamingDriverFactory: driverFactory);
             _seasons.Add(season);
 
-            return new Fixture(season, query, controller, terminals, driverHolder, queryBackend);
+            return new Fixture(season, query, controller, terminals, remover, driverHolder, queryBackend);
         }
 
         /// <summary>
         /// 偽の Director には新しい入口が無いので、Add の後に同じ個体の Stable を待つ旧い流れを test の側で持つ
         /// （本番は <see cref="SessionSeasonController.ReadyAdder"/> の IScenes.Add で、polling を書かない）。
         /// </summary>
-        private static Func<string, CancellationToken, UniTask<SceneBase>> FakeReadyAdder(ISceneController controller, ISceneQuery query)
+        private static Func<string, CancellationToken, UniTask<ISceneInstance>> FakeReadyAdder(ISceneController controller, ISceneQuery query)
             => async (identity, ct) =>
             {
                 await controller.AddScene(identity, afterOnLoadedTask: null, ct: ct);
@@ -567,8 +544,84 @@ namespace OneStarMaker.Tests.Streaming
                 await UniTask.WaitUntil(
                     () => ReferenceEquals(query.GetLoadedScene(identity), captured) && query.IsSceneStable(identity),
                     cancellationToken: ct);
-                return captured;
+                return new FakeSeasonInstance(captured);
             };
+
+        /// <summary>偽の adder が返す個体。service は捕捉した SceneBase だけ。</summary>
+        private sealed class FakeSeasonInstance : ISceneInstance
+        {
+            private readonly SceneBase _scene;
+
+            internal FakeSeasonInstance(SceneBase scene) => _scene = scene;
+
+            public string Identity => _scene.SceneResource.Identity;
+
+            public ISceneInstance? Parent => null;
+
+            public long Sequence => 1;
+
+            public bool HasReachedReady => true;
+
+            public bool IsClosing => false;
+
+            public bool IsAvailable => true;
+
+            public bool IsServicePublished => true;
+
+            public UniTask<bool> WhenReady => UniTask.FromResult(true);
+
+            public UniTask<SceneEnd> WhenEnded => UniTask.Never<SceneEnd>(CancellationToken.None);
+
+            public UniTask<SceneLifetimeEnd> Ended => UniTask.Never<SceneLifetimeEnd>(CancellationToken.None);
+
+            public bool TryGetService<T>(out T service) where T : class
+            {
+                if (_scene is T typed)
+                {
+                    service = typed;
+                    return true;
+                }
+
+                service = null!;
+                return false;
+            }
+
+            public UniTask<T> WaitService<T>(CancellationToken ct = default) where T : class
+                => TryGetService<T>(out var service) ? UniTask.FromResult(service) : UniTask.FromException<T>(new InvalidOperationException("fake"));
+        }
+
+        /// <summary>
+        /// 偽の remover。呼ばれた個体を記録し、偽の controller から季節の木を外す（終端は出さない）。Hold の間は Release まで戻らない。
+        /// </summary>
+        private sealed class FakeBranchRemover
+        {
+            private UniTaskCompletionSource? _gate;
+
+            internal List<ISceneInstance> Calls { get; } = new();
+
+            internal bool Hold { get; set; }
+
+            internal void Release()
+            {
+                Hold = false;
+                _gate?.TrySetResult();
+                _gate = null;
+            }
+
+            internal Func<ISceneInstance, CancellationToken, UniTask<SceneEnd>> Create(FakeBranchController controller)
+                => async (instance, ct) =>
+                {
+                    Calls.Add(instance);
+                    await controller.UnloadScene(instance.Identity);
+                    if (Hold)
+                    {
+                        _gate ??= new UniTaskCompletionSource();
+                        await _gate.Task.AttachExternalCancellation(ct);
+                    }
+
+                    return new SceneEnd(SceneEndReason.Removed, true, null);
+                };
+        }
 
         private SceneResource Track(SceneResource resource)
         {
@@ -583,6 +636,7 @@ namespace OneStarMaker.Tests.Streaming
                 FakeQuery query,
                 FakeBranchController controller,
                 FakeTerminalEvents terminals,
+                FakeBranchRemover remover,
                 DriverHolder? streamingDriver = null,
                 QueryBackedStreamingBackend? streamingBackend = null)
             {
@@ -590,6 +644,7 @@ namespace OneStarMaker.Tests.Streaming
                 Query = query;
                 Controller = controller;
                 Terminals = terminals;
+                Remover = remover;
                 StreamingDriverHolder = streamingDriver;
                 StreamingBackend = streamingBackend;
             }
@@ -598,6 +653,7 @@ namespace OneStarMaker.Tests.Streaming
             internal FakeQuery Query { get; }
             internal FakeBranchController Controller { get; }
             internal FakeTerminalEvents Terminals { get; }
+            internal FakeBranchRemover Remover { get; }
             internal DriverHolder? StreamingDriverHolder { get; }
             internal SessionWorldStreamingDriver? StreamingDriver => StreamingDriverHolder?.Driver;
             internal QueryBackedStreamingBackend? StreamingBackend { get; }

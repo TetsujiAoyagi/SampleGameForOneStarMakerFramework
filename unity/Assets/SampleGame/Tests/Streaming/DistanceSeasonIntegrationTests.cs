@@ -92,7 +92,8 @@ namespace OneStarMaker.Tests.Streaming
         });
 
         /// <summary>
-        /// 距離 Add がロード中のまま季節を切り替える（遠点を経ない）。親が先に外れても、その子が消えるまで Summer を発行しない。
+        /// AC11 (a): 距離 Add がロード中のまま季節を切り替える（遠点を経ない）。季節の Remove はセルが終わるまで Pending で、
+        /// Removed:Season_Spring は出ず、Summer は未発行。止めを外すと、セルと Lighting の後に季節が終わり、Remove が戻った直後の台帳は 0。
         /// </summary>
         [UnityTest]
         public IEnumerator ParentExit_WaitsForLoadingCell()
@@ -109,19 +110,23 @@ namespace OneStarMaker.Tests.Streaming
                 await world.WaitAsync("AC4 loading", () => world.Director.ContainsScene(cell) && world.Director.GetSceneState(cell) == SceneState.Loading);
 
                 var switching = world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
-                await world.WaitAsync("AC4 parent removed", () => world.CountEvents("Removed:" + DistanceWorld.SpringSeason) == 1);
+                await world.WaitAsync("AC11(a) remove issued", () => world.RemoveCalls == 1);
                 await world.HoldAsync(
-                    "AC4 waiting for cell",
+                    "AC11(a) the season Remove waits for the cell",
                     () => switching.Status == UniTaskStatus.Pending
+                          && world.CountEvents("Removed:" + DistanceWorld.SpringSeason) == 0
                           && world.CreatedCount(DistanceWorld.SummerSeason) == 0
-                          && world.Season.Registry.IncompleteCount == 0
-                          && world.Season.Tracker.LiveCount == 0
                           && world.Director.ContainsScene(cell));
 
                 gate.TrySetResult();
                 await world.WaitAsync("AC4 switched", () => switching.Status != UniTaskStatus.Pending);
                 await switching;
                 Assert.That(world.CountEvents("Removed:" + cell), Is.EqualTo(1), world.Describe("AC4: cell removed once"));
+                var seasonRemoved = IndexOf(world, "Removed:" + DistanceWorld.SpringSeason);
+                Assert.That(IndexOf(world, "Removed:" + cell), Is.LessThan(seasonRemoved), world.Describe("AC11(a): the cell ends before the season"));
+                Assert.That(IndexOf(world, "Removed:" + DistanceWorld.SpringLighting), Is.LessThan(seasonRemoved), world.Describe("AC11(a): Lighting ends before the season"));
+                Assert.That(world.RemoveCalls, Is.EqualTo(1), world.Describe("AC11(a): one Remove"));
+                Assert.That(world.AtRemoveReturn!.ToString(), Is.EqualTo(new Remnants(0, 0, 0, 0, 0).ToString()), world.Describe("AC11(a): ledgers at the Remove return"));
                 Assert.That(world.BeforeSummer!.DistancePending + world.BeforeSummer.DistanceLive, Is.EqualTo(0), world.Describe("AC4: distance remnants before Summer"));
                 Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(1), world.Describe("AC4: Summer once"));
             }
@@ -151,7 +156,8 @@ namespace OneStarMaker.Tests.Streaming
 
                 using var cts = new CancellationTokenSource();
                 var switching = world.Season.RequestSeasonAsync("Summer", 0, 4, cts.Token);
-                await world.WaitAsync("AC4 parent removed", () => world.CountEvents("Removed:" + DistanceWorld.SpringSeason) == 1);
+                // AC11 (c): 取消は撤去の開始の後（季節の Remove が cell を待っている間）。
+                await world.WaitAsync("AC11(c) remove issued", () => world.RemoveCalls == 1);
                 cts.Cancel();
                 await world.WaitAsync("AC4 canceled", () => switching.Status != UniTaskStatus.Pending);
                 Assert.That(switching.Status, Is.EqualTo(UniTaskStatus.Canceled), world.Describe("AC4: original wait canceled"));
@@ -161,6 +167,7 @@ namespace OneStarMaker.Tests.Streaming
                 await world.HoldAsync(
                     "AC4 reentry waits",
                     () => reentry.Status == UniTaskStatus.Pending
+                          && world.RemoveCalls == 2
                           && world.CreatedCount(DistanceWorld.SpringSeason) == springCreated
                           && world.Director.ContainsScene(cell));
 
@@ -301,17 +308,20 @@ namespace OneStarMaker.Tests.Streaming
                 world.Tick(DistanceWorld.OriginFarPoint);
                 await world.WaitAsync("AC5 B unloading", () => world.Director.ContainsScene(origin) && world.Director.GetSceneState(origin) == SceneState.Unloading);
                 var switching = world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
-                await world.WaitAsync("AC5 parent removed", () => world.CountEvents("Removed:" + DistanceWorld.SpringSeason) == 1);
+                await world.WaitAsync("AC5 remove issued", () => world.RemoveCalls == 1);
                 await world.HoldAsync(
                     "AC5 waiting for B",
                     () => switching.Status == UniTaskStatus.Pending
-                          && world.CreatedCount(DistanceWorld.SummerSeason) == 0
-                          && world.Season.Registry.IncompleteCount == 0
-                          && world.Season.Tracker.LiveCount == 0);
+                          && world.CountEvents("Removed:" + DistanceWorld.SpringSeason) == 0
+                          && world.CreatedCount(DistanceWorld.SummerSeason) == 0);
 
                 gate.TrySetResult();
                 await world.WaitAsync("AC5 switched", () => switching.Status != UniTaskStatus.Pending);
                 await switching;
+                Assert.That(
+                    LastIndexOf(world, "Removed:" + origin),
+                    Is.LessThan(IndexOf(world, "Removed:" + DistanceWorld.SpringSeason)),
+                    world.Describe("SS-2: the parent's Removed comes after B's"));
                 Assert.That(world.Backend.RemoveReturned(origin), Is.EqualTo(2), world.Describe("AC5: B's Remove returned"));
                 Assert.That(world.BeforeSummer!.ToString(), Is.EqualTo(new Remnants(0, 0, 0, 0, 0).ToString()), world.Describe("AC5: remnants before Summer"));
                 Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(1), world.Describe("AC5: Summer once"));
@@ -321,6 +331,216 @@ namespace OneStarMaker.Tests.Streaming
                 gate.TrySetResult();
             }
         });
+
+        // ─── AC11 (SS-2): 季節の枝は 1 回の Remove で閉じる ───
+
+        /// <summary>AC11 (a): セルが常駐する枝の切替。remover は 1 回で、Remove が戻った直後の台帳は全部 0。Summer は 1 回。</summary>
+        [UnityTest]
+        public IEnumerator SeasonSwitch_SingleRemove_DrainsBranch()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var world = DistanceWorld.Build(this);
+            await world.EnsureSpringAsync();
+            var cell = DistanceWorld.SpringCell;
+            world.Tick(DistanceWorld.NearPoint);
+            await world.WaitAsync("AC11(a) cell stable", () => world.Director.IsSceneStable(cell));
+
+            var switching = world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
+            await world.WaitAsync("AC11(a) switched", () => switching.Status != UniTaskStatus.Pending);
+            await switching;
+            Assert.That(world.RemoveCalls, Is.EqualTo(1), world.Describe("AC11(a): one Remove for the branch"));
+            Assert.That(world.AtRemoveReturn!.ToString(), Is.EqualTo(new Remnants(0, 0, 0, 0, 0).ToString()), world.Describe("AC11(a): ledgers at the Remove return"));
+            Assert.That(world.CountEvents("Removed:" + cell), Is.EqualTo(1), world.Describe("AC11(a): the cell removed once"));
+            Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(1), world.Describe("AC11(a): Summer once"));
+        });
+
+        /// <summary>
+        /// AC11 (b): 同じ枝に companion の Add と major Event の Add が飛んでいる間に切替える。季節の Remove は両方の終わりまで Pending で、
+        /// Remove が戻った直後の台帳は全部 0。Summer は 1 回。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator SeasonSwitch_WithCompanionAndEvent_DrainsBranch()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var world = DistanceWorld.Build(this, includeCompanionAndEvent: true);
+            var environmentGate = new UniTaskCompletionSource();
+            var eventGate = new UniTaskCompletionSource();
+            world.Director.SceneLoadGates[DistanceWorld.SpringEnvironment] = environmentGate;
+            world.Director.SceneLoadGates[DistanceWorld.SpringEvent] = eventGate;
+            try
+            {
+                await world.EnsureSpringAsync();
+                await world.WaitAsync(
+                    "AC11(b) companion loading",
+                    () => world.Director.ContainsScene(DistanceWorld.SpringEnvironment)
+                          && world.Director.GetSceneState(DistanceWorld.SpringEnvironment) == SceneState.Loading);
+                Assert.That(world.Season.RequestMajorEvent(DistanceWorld.SpringEvent), Is.EqualTo(MajorEventRequestResult.Accepted));
+                await world.WaitAsync(
+                    "AC11(b) event loading",
+                    () => world.Director.ContainsScene(DistanceWorld.SpringEvent)
+                          && world.Director.GetSceneState(DistanceWorld.SpringEvent) == SceneState.Loading);
+
+                var switching = world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
+                await world.WaitAsync("AC11(b) remove issued", () => world.RemoveCalls == 1);
+                await world.HoldAsync(
+                    "AC11(b) the season Remove waits for the companion and the event",
+                    () => switching.Status == UniTaskStatus.Pending
+                          && world.CountEvents("Removed:" + DistanceWorld.SpringSeason) == 0
+                          && world.CreatedCount(DistanceWorld.SummerSeason) == 0);
+
+                environmentGate.TrySetResult();
+                eventGate.TrySetResult();
+                await world.WaitAsync("AC11(b) switched", () => switching.Status != UniTaskStatus.Pending);
+                await switching;
+                Assert.That(world.RemoveCalls, Is.EqualTo(1), world.Describe("AC11(b): one Remove"));
+                Assert.That(world.AtRemoveReturn!.ToString(), Is.EqualTo(new Remnants(0, 0, 0, 0, 0).ToString()), world.Describe("AC11(b): ledgers at the Remove return"));
+                Assert.That(world.Director.ContainsScene(DistanceWorld.SpringEnvironment), Is.False, world.Describe("AC11(b): companion closed"));
+                Assert.That(world.Director.ContainsScene(DistanceWorld.SpringEvent), Is.False, world.Describe("AC11(b): event closed"));
+                Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(1), world.Describe("AC11(b): Summer once"));
+            }
+            finally
+            {
+                environmentGate.TrySetResult();
+                eventGate.TrySetResult();
+            }
+        });
+
+        /// <summary>
+        /// AC11 (c): 待ちを取り消した後にセルの解放が失敗する。再要求は旧い季節の個体の Remove をもう一度 await し、
+        /// SceneReleaseFailedException で失敗し、次の季節を発行しない（旧い季節の WhenEnded が Removed でも成功と扱わない）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator SeasonSwitch_CanceledWaitThenReleaseFailure_DoesNotIssueNext()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var world = DistanceWorld.Build(this);
+            await world.EnsureSpringAsync();
+            var cell = DistanceWorld.SpringCell;
+            var gate = new UniTaskCompletionSource();
+            world.Director.SceneLoadGates[cell] = gate;
+            try
+            {
+                world.Tick(DistanceWorld.NearPoint);
+                await world.WaitAsync("AC11(c) loading", () => world.Director.ContainsScene(cell) && world.Director.GetSceneState(cell) == SceneState.Loading);
+                world.UnloadFaults[cell] = new InvalidOperationException("ss2 cell release fault after a canceled wait");
+                LogAssert.Expect(LogType.Exception, new System.Text.RegularExpressions.Regex("ss2 cell release fault after a canceled wait"));
+
+                using var cts = new CancellationTokenSource();
+                var switching = world.Season.RequestSeasonAsync("Summer", 0, 4, cts.Token);
+                await world.WaitAsync("AC11(c) remove issued", () => world.RemoveCalls == 1);
+                cts.Cancel();
+                await world.WaitAsync("AC11(c) canceled", () => switching.Status != UniTaskStatus.Pending);
+                Assert.That(switching.Status, Is.EqualTo(UniTaskStatus.Canceled), world.Describe("AC11(c): the first wait is canceled"));
+
+                var again = world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
+                await world.WaitAsync("AC11(c) remover awaited again", () => world.RemoveCalls == 2);
+                gate.TrySetResult();
+                var failure = await CaptureAsync(again);
+                Assert.That(failure, Is.InstanceOf<SceneReleaseFailedException>(), world.Describe("AC11(c): the re-request fails"));
+                Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(0), world.Describe("AC11(c): Summer is not issued"));
+            }
+            finally
+            {
+                gate.TrySetResult();
+            }
+        });
+
+        /// <summary>
+        /// AC11 (e): InGame を出る形。季節の祖先に当たる撤去の drain の間に、距離の Tick がセルの名前だけの Add を出しても、
+        /// 撤去の後に季節・セルの Factory は呼ばれない（Add は拒否で終わる）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator SessionExit_LateCellAdd_DoesNotRecreateBranch()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var world = DistanceWorld.Build(this);
+            await world.EnsureSpringAsync();
+            var origin = DistanceWorld.SpringOrigin;
+            var cell = DistanceWorld.SpringCell;
+            var springCreated = world.CreatedCount(DistanceWorld.SpringSeason);
+            var cellCreated = world.CreatedCount(cell);
+            var gate = new UniTaskCompletionSource();
+            world.UnloadGates[origin] = gate;
+            try
+            {
+                // 季節の撤去（祖先の撤去の drain に当たる）を源流の実撤去で止め、その間に距離の Tick がセルの Add を出す。
+                var season = await Within(((IScenes)world.Director).Add(DistanceWorld.SpringSeason).AsUniTask());
+                var removal = ((IScenes)world.Director).Remove(season);
+                await world.WaitAsync("AC11(e) draining", () => world.Director.ContainsScene(origin) && world.Director.GetSceneState(origin) == SceneState.Unloading);
+                world.Tick(DistanceWorld.NearPoint);
+                await world.HoldAsync("AC11(e) the late Add does not create the cell", () => world.CreatedCount(cell) == cellCreated);
+
+                gate.TrySetResult();
+                await Within(removal.AsUniTask());
+                await world.HoldAsync(
+                    "AC11(e) not recreated",
+                    () => world.CreatedCount(DistanceWorld.SpringSeason) == springCreated
+                          && world.CreatedCount(cell) == cellCreated
+                          && !world.Director.ContainsScene(DistanceWorld.SpringSeason));
+            }
+            finally
+            {
+                gate.TrySetResult();
+            }
+        });
+
+        private static async UniTask<Exception?> CaptureAsync(UniTask task)
+        {
+            try
+            {
+                await Within(task);
+                return null;
+            }
+            catch (AssertionException)
+            {
+                throw;
+            }
+            catch (Exception ex)
+            {
+                return ex;
+            }
+        }
+
+        private static async UniTask Within(UniTask task)
+        {
+            task = task.Preserve();
+            var winner = await UniTask.WhenAny(task, UniTask.DelayFrame(DistanceWorld.FrameLimit, PlayerLoopTiming.Update));
+            Assert.That(winner, Is.EqualTo(0), "not completed within " + DistanceWorld.FrameLimit + " frames");
+            await task;
+        }
+
+        private static async UniTask<T> Within<T>(UniTask<T> task)
+        {
+            var (completed, result) = await UniTask.WhenAny(task, UniTask.DelayFrame(DistanceWorld.FrameLimit, PlayerLoopTiming.Update));
+            Assert.That(completed, Is.True, "not completed within " + DistanceWorld.FrameLimit + " frames");
+            return result;
+        }
+
+        private static int IndexOf(DistanceWorld world, string entry)
+        {
+            for (var i = 0; i < world.Events.Count; i++)
+            {
+                if (world.Events[i] == entry)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
+
+        private static int LastIndexOf(DistanceWorld world, string entry)
+        {
+            for (var i = world.Events.Count - 1; i >= 0; i--)
+            {
+                if (world.Events[i] == entry)
+                {
+                    return i;
+                }
+            }
+
+            return -1;
+        }
 
         /// <summary>
         /// 季節・源流・非源流の距離セルを持つ木と、実 Director・実 backend・実 controller の組立。
@@ -335,6 +555,8 @@ namespace OneStarMaker.Tests.Streaming
             internal const string SummerSeason = "Season_Summer";
             internal const string SummerLighting = "Summer_Lighting";
             internal const string SummerOrigin = "Summer_Cell_0_4";
+            internal const string SpringEnvironment = "Spring_Environment_0_4";
+            internal const string SpringEvent = "Spring_Event_MultiCellProof";
 
             /// <summary>失敗とみなすフレーム上限（§5 の 120 フレーム）。</summary>
             internal const int FrameLimit = 120;
@@ -383,7 +605,8 @@ namespace OneStarMaker.Tests.Streaming
             internal static DistanceWorld Build(
                 DistanceSeasonTestHost host,
                 bool includeSpringCell = true,
-                Func<ITrackedSceneStreamingBackend, ITrackedSceneStreamingBackend>? wrapBackend = null)
+                Func<ITrackedSceneStreamingBackend, ITrackedSceneStreamingBackend>? wrapBackend = null,
+                bool includeCompanionAndEvent = false)
             {
                 var spring = host.TrackResource(SceneTestHelper.CreateSceneResource(SpringSeason));
                 var springLight = host.TrackResource(SceneTestHelper.CreateSceneResource(SpringLighting, LoadType.NecessaryAlways, spring));
@@ -407,6 +630,17 @@ namespace OneStarMaker.Tests.Streaming
                 SceneTestHelper.AddChild(summer, summerOrigin);
 
                 var resources = new List<SceneResource> { spring, springLight, springOrigin, summer, summerLight, summerOrigin };
+                if (includeCompanionAndEvent)
+                {
+                    // 源流の Environment companion と、季節の直下の major Event（SessionSeasonControllerTests の木と同じ名前と親）。
+                    var environment = host.TrackResource(SceneTestHelper.CreateSceneResource(SpringEnvironment, parent: springOrigin));
+                    SceneTestHelper.AddChild(springOrigin, environment);
+                    var springEvent = host.TrackResource(SceneTestHelper.CreateSceneResource(SpringEvent, parent: spring));
+                    SceneTestHelper.AddChild(spring, springEvent);
+                    resources.Add(environment);
+                    resources.Add(springEvent);
+                }
+
                 if (springCell != null)
                 {
                     resources.Add(springCell);
@@ -428,6 +662,14 @@ namespace OneStarMaker.Tests.Streaming
                     () => null,
                     NullLogger.Instance,
                     SessionSeasonController.ReadyAdder(director),
+                    async (instance, ct) =>
+                    {
+                        // 撤去の回数と、Remove が戻った直後の台帳（Framework の契約を Game の外から確かめる独立の観測。AC11）。
+                        world!.RemoveCalls++;
+                        var end = await SessionSeasonController.BranchRemover(director)(instance, ct);
+                        world.AtRemoveReturn ??= world.SnapshotRemnants();
+                        return end;
+                    },
                     streamingDriverFactory: (issued, candidates) =>
                     {
                         // focus は null のまま。ループは Focus 待ちで止まり、Tick はテストが直接進める。
@@ -443,6 +685,11 @@ namespace OneStarMaker.Tests.Streaming
                 {
                     world._unloads.TryGetValue(id, out var unloads);
                     world._unloads[id] = unloads + 1;
+                    if (world.UnloadFaults.TryGetValue(id, out var fault))
+                    {
+                        return UniTask.FromException(fault);
+                    }
+
                     return world.UnloadGates.TryGetValue(id, out var unloadGate) ? unloadGate.Task : UniTask.CompletedTask;
                 };
                 host.SceneFactory.OnCreated = created =>
@@ -463,6 +710,15 @@ namespace OneStarMaker.Tests.Streaming
 
             /// <summary>Summer の季節が最初に生成される直前の旧枝の残件。</summary>
             internal Remnants? BeforeSummer { get; private set; }
+
+            /// <summary>季節の枝の remover を呼んだ回数。</summary>
+            internal int RemoveCalls { get; private set; }
+
+            /// <summary>最初の枝の Remove が正常に戻った直後の残件。</summary>
+            internal Remnants? AtRemoveReturn { get; private set; }
+
+            /// <summary>名前ごとの Unity の unload の失敗（解放の失敗の差し込み）。</summary>
+            internal Dictionary<string, Exception> UnloadFaults { get; } = new(StringComparer.Ordinal);
 
             internal Remnants SnapshotRemnants(string? excludeIdentity = null)
                 => new(

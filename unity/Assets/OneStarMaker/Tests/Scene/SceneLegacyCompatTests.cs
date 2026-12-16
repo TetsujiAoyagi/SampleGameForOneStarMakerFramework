@@ -31,7 +31,10 @@ namespace OneStarMaker.Tests.SceneSystem
 
         // ─── 保つ ───
 
-        /// <summary>B2: 受理の後に親が撤去され、取消を見ない PreLoad が戻った後、旧い Add は InvalidOperationException。新しい入口は ParentRemoved。</summary>
+        /// <summary>
+        /// B2: 受理の後に親が撤去され、取消を見ない PreLoad が戻った後、旧い Add は InvalidOperationException。新しい入口は ParentRemoved。
+        /// SS-2: 親は子の決着の後に外れる（PreLoad の間は親の Unload が Pending）。
+        /// </summary>
         [UnityTest]
         public IEnumerator ParentRemovedAfterPreLoad_LegacyThrowsInvalidOperation()
             => UniTask.ToCoroutine(async () =>
@@ -51,8 +54,10 @@ namespace OneStarMaker.Tests.SceneSystem
             var legacy = Director.AddScene("C", null, CancellationToken.None);
             var request = Scenes.Add("C");
             await WaitAsync("B2 child preloading", () => StateIs("C", SceneState.PreLoading));
-            var unload = Director.UnloadScene("P");
-            await WaitAsync("B2 parent removed", () => !Director.ContainsScene("P"));
+            var unload = Director.UnloadScene("P").Preserve();
+            await HoldAsync(
+                "B2 parent waits for the child",
+                () => Director.ContainsScene("P") && unload.Status == UniTaskStatus.Pending);
             gate.TrySetResult();
 
             Assert.That(await CaptureAsync(legacy), Is.InstanceOf<InvalidOperationException>(), "B2: legacy Add keeps the old type");
@@ -61,6 +66,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(((SceneNotReadyException)failure!).End.Reason, Is.EqualTo(SceneEndReason.ParentRemoved));
             await Within(unload);
             Assert.That(Director.ContainsScene("C"), Is.False, "B2: the child is not left");
+            Assert.That(Director.ContainsScene("P"), Is.False, "B2: the parent leaves after the child");
         });
 
         /// <summary>afterOnLoadedTask の例外で要求は失敗するが、個体は残る（要求ごとの後処理は個体を終わらせない）。</summary>

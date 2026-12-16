@@ -39,7 +39,8 @@ namespace OneStarMaker.Tests.Streaming
                 var cellCreated = world.CreatedCount(cell);
 
                 var switching = world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None);
-                await world.WaitAsync("AC7 parent removed", () => world.CountEvents("Removed:" + DistanceWorld.SpringSeason) == 1);
+                // AC11 (d): 親の撤去の開始の後（季節の Remove がセルを待っている間）に Director を閉じる。
+                await world.WaitAsync("AC11(d) remove issued", () => world.RemoveCalls == 1);
                 Assert.That(switching.Status, Is.EqualTo(UniTaskStatus.Pending), world.Describe("AC7: switch waits for the cell"));
 
                 world.Director.Dispose();
