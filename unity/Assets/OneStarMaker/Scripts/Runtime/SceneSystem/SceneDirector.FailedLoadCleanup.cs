@@ -76,8 +76,11 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
-        /// <summary>回収の決定: 根は Failed、NecessaryAlways の子は ParentRemoved。合流を閉じる。</summary>
-        private static void DecideReclaimReasons(SceneGroup group, Exception failure)
+        /// <summary>
+        /// 回収の決定: 根は Failed、NecessaryAlways の子は ParentRemoved。ただし自分の段で投げ、名前で直接求められている子は、
+        /// どの手順が段を進めたかに依らず Failed（自分の例外）。ParentRemoved の子を待つ旧い入口は、今と同じく元の例外で戻る。合流を閉じる。
+        /// </summary>
+        private void DecideReclaimReasons(SceneGroup group, Exception failure)
         {
             for (var i = 0; i < group.Members.Count; i++)
             {
@@ -86,9 +89,17 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     member.DecideReason(SceneEndReason.Failed, failure);
                 }
+                else if (member.OwnFault is { } ownFault && HasUnsettledRequest(member))
+                {
+                    member.DecideReason(SceneEndReason.Failed, ownFault);
+                }
                 else
                 {
                     member.DecideReason(SceneEndReason.ParentRemoved);
+                    if (failure is not OperationCanceledException)
+                    {
+                        member.LegacyFailure ??= failure;
+                    }
                 }
 
                 member.MarkClosing();
@@ -234,11 +245,27 @@ namespace OneStarMaker.Runtime.SceneSystem
             catch (Exception ex)
             {
                 LogUnlessClosed(ex);
-                if (!_closed && group.Root.ReleaseFailure is { } releaseFailure && !group.Root.IsEnded)
+                if (!_closed && group.Root.ReleaseFailure is { } releaseFailure)
                 {
-                    // 掃除が止まった群の根は閉じたまま残る。旧い入口の Add も、今と同じく例外で戻す（N6）。
-                    group.Root.LegacyFailure ??= releaseFailure;
-                    SettleUnendedFailure(group.Root, null, releaseFailure);
+                    // 掃除が止まった群の終わっていない member は、根と同じく閉じたまま残る。止めた例外を各 member に保存し、根でない
+                    // member への要求・Remove・同じ名前の Add も同じ形で決着させる。旧い入口の Add も、今と同じく例外で戻す（N6）。
+                    for (var i = 0; i < group.Members.Count; i++)
+                    {
+                        var member = group.Members[i];
+                        if (member.IsEnded)
+                        {
+                            continue;
+                        }
+
+                        if (_currentScenes.TryGetValue(member.Identity, out var memberPair) && ReferenceEquals(memberPair.Lifetime, member))
+                        {
+                            member.FixReleaseFailure(releaseFailure);
+                        }
+
+                        var stopped = member.ReleaseFailure ?? releaseFailure;
+                        member.LegacyFailure ??= stopped;
+                        SettleUnendedFailure(member, null, stopped);
+                    }
                 }
             }
             finally

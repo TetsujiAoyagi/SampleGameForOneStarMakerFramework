@@ -319,6 +319,15 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     await ancestor.WhenReady;
                 }
+
+                // 祖先が生成の失敗で Ready に達しなかった。今の旧い Add と同じく、回収の後にその失敗を投げる（後処理へ進まない）。
+                if (!ancestor.HasReachedReady && (ready.LegacyFailure ?? ancestor.Failure) != null)
+                {
+                    await AwaitSettledGeneration(ancestor);
+                    await AwaitSettledGeneration(ready);
+                    ThrowIfClosed();
+                    ExceptionDispatchInfo.Capture((ready.LegacyFailure ?? ancestor.Failure)!).Throw();
+                }
             }
 
             ThrowIfClosed();
@@ -442,6 +451,20 @@ namespace OneStarMaker.Runtime.SceneSystem
             for (var i = 0; i < _requests.Count; i++)
             {
                 if (!_requests[i].IsSettled && ReferenceEquals(_requests[i].InstanceCore, instance))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        private bool HasUnsettledNewRequest(SceneInstance instance)
+        {
+            for (var i = 0; i < _requests.Count; i++)
+            {
+                var request = _requests[i];
+                if (!request.IsSettled && !request.Legacy && ReferenceEquals(request.InstanceCore, instance))
                 {
                     return true;
                 }
@@ -785,7 +808,8 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>
         /// 手順が受けた OperationCanceledException が群の取消（取り下げ・撤去・親の撤去）による物か。取消の token が実際に立っている
-        /// （世代が閉じた、触れた群のどれかが取り消された）時だけ取消とする。それ以外（hook が自分で投げた取消の例外）は、
+        /// （世代が閉じた、触れた群・需要の閉包の祖先の群のどれかが取り消された）時だけ取消とする。合流した祖先の PreLoad の取消は、
+        /// 祖先が touched に入る前に届くので、需要の閉包（Lineage）でも見る。それ以外（hook が自分で投げた取消の例外）は、
         /// 締切の前でも後でも生成の失敗として扱う（T7・N5）。
         /// </summary>
         private static bool IsCancellation(SceneInstance generation, List<ScenePair> touched, List<ScenePair> created)
@@ -808,6 +832,17 @@ namespace OneStarMaker.Runtime.SceneSystem
                 if (IsGroupCanceled(created[i].Lifetime.Group))
                 {
                     return true;
+                }
+            }
+
+            if (generation.Lineage is { } lineage)
+            {
+                for (var i = 0; i < lineage.Count; i++)
+                {
+                    if (IsGroupCanceled(lineage[i].Group))
+                    {
+                        return true;
+                    }
                 }
             }
 
@@ -954,6 +989,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         private async UniTask FailGenerationAsync(SceneInstance generation, Exception failure, string step, List<ScenePair> touched, List<ScenePair> created)
         {
             ScenePair? failedPair = null;
+            var reportRootFailure = false;
             if (_currentScenes.TryGetValue(step, out var stepPair) && !stepPair.Lifetime.IsEnded
                 && (created.Contains(stepPair) || touched.Contains(stepPair)))
             {
@@ -977,6 +1013,12 @@ namespace OneStarMaker.Runtime.SceneSystem
             else
             {
                 var failedGroup = failedPair.Group;
+
+                // 群の根への新しい要求が無く、この手順の新しい要求が ParentRemoved で決着する時、元の例外を報告する所が無い。
+                // 回収の後に根の失敗として 1 回ログする（根の要求が報告するなら、その 1 回に合わせる）。
+                reportRootFailure = !ReferenceEquals(failedGroup.Root, generation)
+                    && HasUnsettledNewRequest(generation)
+                    && !HasUnsettledNewRequest(failedGroup.Root);
                 if (!failedGroup.Members.Contains(generation))
                 {
                     // 祖先の群の失敗で、この世代も作れなかった。
@@ -1007,6 +1049,11 @@ namespace OneStarMaker.Runtime.SceneSystem
             if (failedPair != null && !ReferenceEquals(failedPair.Lifetime, generation))
             {
                 SettleUnendedAfterReclaim(failedPair.Lifetime, failure);
+            }
+
+            if (reportRootFailure && failedPair != null && !ReferenceEquals(generation.Failure, failure))
+            {
+                LogFailureOnce(failedPair.Group.Root, failure);
             }
 
             await AwaitCanceledGroupsAsync(touched, created);
