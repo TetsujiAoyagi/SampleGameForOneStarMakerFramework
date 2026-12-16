@@ -77,6 +77,12 @@ Updater は次の 3 つを一体で扱います。
 
 `UpdaterDriver` がこの順序を固定し、`UpdateCoordinator` が各フェーズの実体を実行します。
 
+### 例外
+
+- managed element の `OnElementUpdate` / `OnElementLateUpdate` が投げた例外は、managed backend（`SequentialUpdateExecutionBackend`）が element ごとに捕まえて `Debug.LogError` に出す。同じ batch の残りの element、後の layer、後のフェーズは同じフレームで走る（`AGENTS.md` の「1つの `UpdateSystem` の例外で、他のシステムの `Tick` を止めない」）
+- 投げ続ける element は毎フレーム 1 行ずつログに出る。止めるには登録を解除する。解除の要求はそのフレームの `ApplyStructuralChanges()` で確定する
+- `OnElementStart`（`ActivatePendingRegistrations()`）、native backend、`ApplyMainThreadChanges()` の例外は捕まえずに伝播する。`UpdaterDriver` は `RunLateUpdate` / `ApplyMainThreadChanges` が投げても `ApplyMainThreadChanges` / `ApplyStructuralChanges` を走らせてから例外を伝播する
+
 ### Update / LateUpdate の意味
 
 - `RunUpdate(...)`

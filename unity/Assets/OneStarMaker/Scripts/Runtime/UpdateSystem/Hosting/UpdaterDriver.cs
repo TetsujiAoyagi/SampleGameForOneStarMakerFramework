@@ -45,9 +45,25 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
                 return;
             }
 
-            _runtimeHost.Coordinator.RunLateUpdate(Time.deltaTime, Time.unscaledDeltaTime);
-            _runtimeHost.Coordinator.ApplyMainThreadChanges();
-            _runtimeHost.Coordinator.ApplyStructuralChanges();
+            // 1 フレームの末尾（main thread への反映と構造変更の適用）は、前の段が投げても必ず走らせる。
+            // Element ごとの例外は backend が捕まえるが、native pipeline や main thread apply の例外はここまで伝播する。
+            // その場合も登録解除・並べ替えの要求を次フレームへ持ち越さない。例外自体は finally の後に伝播する。
+            var coordinator = _runtimeHost.Coordinator;
+            try
+            {
+                coordinator.RunLateUpdate(Time.deltaTime, Time.unscaledDeltaTime);
+            }
+            finally
+            {
+                try
+                {
+                    coordinator.ApplyMainThreadChanges();
+                }
+                finally
+                {
+                    coordinator.ApplyStructuralChanges();
+                }
+            }
         }
     }
 }
