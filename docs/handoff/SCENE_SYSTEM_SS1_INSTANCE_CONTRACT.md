@@ -1520,6 +1520,8 @@ E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡
 
 ### 証拠の監査（検証の後、implementation head `05e4fd1c`）
 
+**置き換えた:** この項は、下の「証拠の監査（implementation head `592e8e72`）」で置き換えた。`05e4fd1c` の監査の記録として残す。
+
 - 担当・日付: 実装と判定 C に関わっていない session（1・2 巡目の独立レビューと同じ session。モデルは Claude Opus 5.5。実装・発見 C・判定 C の担当と同じ系列なので、見落としが重なりうる）。2026-12-16。Unity は流していない（同じテストの再実行は必須でない）。
 - 入力: 引き継いだ commit `2286ccac` の HANDOFF の §1〜§5（revision 14）。§6 の「実装」「revision 13 の実装」「未実行」「実行の記録（T1）」「implementation head」「機械検査」「担当」。修正差分 `a28d8969..05e4fd1c`（2 巡目の独立レビューの head 以降。`docs/handoff` を除く）。C' の証拠の監査用 bundle（取得案内 `artifacts/ss1/cprime-evidence-audit-guide.md`）。§6 の所見と採否、§7、PR は読んでいない。
 - bundle の取得: `fetch` は `unconfirmed` で終わった（outputPath なし）。transfers に残った `download.zip` の sha256 が取得案内の packageSha256 `1809fff8…` と一致し、`manifest.json` の sha256 が reference の manifestSha256 `6bf2e91f…` と一致し、manifest の 4 file の sha256・bytes も一致した。`inventory.tsv` の 716 行は、3 つの zip を展開した 716 file の path・sha256・bytes と全部一致した（欠落 0・余剰 0）。この展開を入力にした。
@@ -1560,6 +1562,43 @@ E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡
 - bundle の R1・R2 の patch（test の comment）にも、発見 C の D1〜D4 の名前と外部レビューの comment の id が入っている。
 - 監査を始める前の `git log` で、判定 C の記録の commit `71d462ea` の件名を見た。件名は判定 C の結論の要約（限定 run 202 合格、Q5 は Q5b で名指しが赤、R1/R2、AC14 通過、GO）を含む。上の照合は全部生証拠から行ったが、結論を先に知っていた事は独立性を下げる。
 - 生証拠の外（osm-ss1 の T1 の run、`79fb21dd` の赤）は見ていない。全回帰ゲートの結果は入力にしていない。
+
+### 証拠の監査（検証の後、implementation head `592e8e72`）
+
+- 担当・日付: 実装と判定 C に関わっていない session（1・2 巡目の独立レビューと `05e4fd1c` の証拠の監査と同じ session。モデルは Claude Opus 5.5）。2026-12-16。Unity は流していない。
+- 入力:
+  - 引き継いだ commit `1083daa9` の HANDOFF の §1〜§5（revision 14）。`2286ccac` と同じ文字列である事を照合した。
+  - §6 の「実行の記録（T1）」「implementation head」「機械検査」。
+  - 前の監査の head 以降の差分 `05e4fd1c..592e8e72`（`docs/handoff` を除く。`SceneDirector.Loading.cs` と `SceneFailureReclaimTests.cs` の 2 file）。
+  - C' の証拠の監査用 bundle（取得案内 `artifacts/ss1/cprime-evidence-audit-guide-592e8e72.md`）。
+  - §6 の所見と採否、§7、PR は読んでいない。今回は `git log` を `--format=%h` だけで読み、commit の件名を見ていない。
+- bundle の取得: `fetch` は前回と同じく `unconfirmed` で終わった。transfers に残った `download.zip` を照合した。
+  - zip の sha256 は `a147d1f8…` で、取得案内の packageSha256 と一致した。
+  - `manifest.json` の sha256 は `bca34d5a…` で、reference の manifestSha256 と一致した。manifest の 4 file も一致し、manifest の head は `592e8e72` だった。
+  - `inventory.tsv` の 661 行は、展開した file と全部一致した（欠落 0・余剰 0）。
+- 検証した commit: 2 つの run は、どれも `07d30511` の上で流れた。`592e8e72..07d30511` は `docs/handoff` の 1 file だけ。各 case の前後で head は同じ、index は空で、`restore` の真偽は全部 true だった。当てた差分の +/- の行は、bundle の patch と 35 本とも一致した。
+- 限定 run: filter は §5 の 17 class で、前回と同じ。203 件すべて合格した（failed・skipped 0、step `passed`、終了コード 0）。
+  - §5 の名指しの method 76 個と、`Table_AllRows` の 23 件は、全部合格した。
+  - 今回の差分で足した `LegacyNecessaryChildAdd_ParentLoadedOwnCancel_ReturnsWithoutPostProcess` も合格した。修正の前の赤は §6 の T1 に記録がある（`ss1b-red-a05acbe4`）。生証拠は bundle に無い。
+- 誤った実装の patch: 35 本（Q5 は Q5b で当てた）は、どれも名指しの method を含む class を単独で指定した run で赤になり、名指しの method も全部赤になった。Q5b の名指しの 3 つも全部赤。
+  - 35 本の patch の +/- の行は、`05e4fd1c` の bundle の同じ名前の patch と全部同じ。
+  - 名指しの method の失敗の文言は、`05e4fd1c` の監査と同じ形だった。期待した観測との差（Q5b の AC3、Q11、Q33、Q38、Q14）も変わらず、どれも同じ誤りの因果である。
+  - 凍結の表の Q5 そのものは今回は流していない。Q5 を Q5b に替えて判定を弱めていない、という読みは前の項のとおり。
+- AC14:
+  - `launch-human` の起動した Player の identity（`20261216T075502211Z-…`）は、`build-playable` の XML の時間（07:55〜07:57 UTC）に build された物である。
+  - game の log は 70 行が全部読め、全部 `Information` だった。
+  - `Start requested.` は 1 回。`OnStabledImpl HomeScene` → `[InGameSession] initial season ensure started` → `Player ready at Cell stream spawn` が各 1 回、この順で出た。
+  - player.log に error・exception の行は無い。exit code 0、`killed`・`timeout` は false。AC14 の基準を満たす。
+  - `build-playable` の step は前回と同じく `failed`。XML は 1 件合格、Unity の終了コード 0。理由は CS8773 の 57 行で、前の項で書いた、SS-1 が触れない file のコンパイルの物と同じ。
+- 機械検査: `592e8e72` で git grep を流し直した。`is not SceneDirector` 0、PlayerScene の `UniTask.WaitUntil(` 0、`IsSceneStable(identity) && ReferenceEquals` 0、`HpGaugeScene.cs`・`ConfirmDialogScene.cs` の `Scenes.AddChild`/`Scenes.Remove` 2。§6 と一致する。
+- `ignoreFailingMessages` を使う 6 件: 出力の例外は、どれもその test が注入した物だけ。
+- 今回の差分の読み: 祖先の生成の失敗が `OperationCanceledException` の時、旧い Add は投げずに戻り、後処理へ進まない。§4.10 の旧い入口の戻り方を保つ向き（N6）で、新しい入口の振る舞いは変えない。test の 1 行の追加（`RootStabledFault_ChildReleaseFails_RootStaysFailed` で `Remove` の失敗を待って照合する）は言明を強める方向で、凍結条件を緩めない。
+
+**現在の問いを阻害する欠陥:** なし。
+
+**Phase A の記録の食い違い・後続の入力:** 前の項のまま開いている。AC8 の表に revision 12・14 の行が無い。§2 の「言明が逆になる test」に `FailedParent_ReleasesOnlyUnstartedClaims` が無い。`BuildPlayable` の step の分類。同じ例外の 2 回の log。
+
+**見られなかった範囲と blind の注記:** 前の項の注記（§0 の metadata の行、判定 C の commit の件名を先に見た事）はこの監査にも当てはまる。今回の bundle に R1・R2 は無い。生証拠の外の T1 の run は見ていない。全回帰ゲートの結果は入力にしていない。
 
 ## 9. Phase D
 
