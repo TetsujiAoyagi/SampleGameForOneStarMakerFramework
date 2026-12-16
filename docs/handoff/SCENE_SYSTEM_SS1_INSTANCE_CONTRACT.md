@@ -1499,6 +1499,48 @@ E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡
 
 **後続の入力（今回の差分から）:** `OwnFault`（`SceneLifetime.cs:206-210`）を使った NA の子への直接の要求の扱いと、`PublishEnd` で最新の世代を生きた前の個体へ戻す変更（`SceneDirector.Instances.cs:1068-1078`）は、読んだ範囲で凍結した条件に反しない。1 巡目の後続の入力 6 件は、今回の差分の対象外で未解消のまま。
 
+### 証拠の監査（検証の後、implementation head `05e4fd1c`）
+
+- 担当・日付: 実装と判定 C に関わっていない session（1・2 巡目の独立レビューと同じ session。モデルは Claude Opus 5.5。実装・発見 C・判定 C の担当と同じ系列なので、見落としが重なりうる）。2026-12-16。Unity は流していない（同じテストの再実行は必須でない）。
+- 入力: 引き継いだ commit `2286ccac` の HANDOFF の §1〜§5（revision 14）。§6 の「実装」「revision 13 の実装」「未実行」「実行の記録（T1）」「implementation head」「機械検査」「担当」。修正差分 `a28d8969..05e4fd1c`（2 巡目の独立レビューの head 以降。`docs/handoff` を除く）。C' の証拠の監査用 bundle（取得案内 `artifacts/ss1/cprime-evidence-audit-guide.md`）。§6 の所見と採否、§7、PR は読んでいない。
+- bundle の取得: `fetch` は `unconfirmed` で終わった（outputPath なし）。transfers に残った `download.zip` の sha256 が取得案内の packageSha256 `1809fff8…` と一致し、`manifest.json` の sha256 が reference の manifestSha256 `6bf2e91f…` と一致し、manifest の 4 file の sha256・bytes も一致した。`inventory.tsv` の 716 行は、3 つの zip を展開した 716 file の path・sha256・bytes と全部一致した（欠落 0・余剰 0）。この展開を入力にした。
+- 検証した commit: 3 つの run は、どれも `80108ee7` の上で流れた（`scenario-run.json`・`driver.jsonl`）。`05e4fd1c..80108ee7` は `docs/handoff` の 1 file だけなので、code は implementation head と同じ。各 case の前後で head は同じ、index は空、作業木の差分は当てた patch だけで、戻した後に作業木は元に戻った（`restore` の 3 つの真偽が全部 true）。当てた差分（`restore-before.work.diff`）の +/- の行は、`judge-inputs/patches` の同じ名前の patch と 38 本とも一致した。
+- 限定 run（`limited`）: filter は §5 の判定必須の表の class 17 個（新しい 7 class と互換の表の既存 10 class）の完全名を重複なく連結した物で、§5 の規則と一致する。202 件すべて合格（failed・skipped・inconclusive 0。step `status=passed`、子 process と Unity の終了コード 0、終了の確認あり）。§5 の表が名指しする method 76 個は全部この XML にあり、全部合格した。`SceneDemandPolicyTests.Table_AllRows` は `TestName` で 23 件の名前に展開され、全部合格した。2 巡目の独立レビューの head 以降に足した 5 件（`JoinedChild_ParentRemovedDuringPreLoad_EndsParentRemoved` ほか）も、この run で合格した。
+- 誤った実装の patch: §5 の 35 本は全部 bundle にあり、どれも、名指しの method を含む class の完全名を単独で指定した run で赤になった。名指しの method は、Q5 を除いて全部赤。
+  - **Q5 と Q5b。** 凍結の表の Q5 の patch（要求の取下げで、締切の前の世代だけを `CancelGroup` で取り消す）では、名指しの 3 つのうち `SharedAncestor_WithdrawOneCell_KeepsAncestorAndOther` は赤にならなかった（祖先は Unity ロードの中、つまり締切の後なので、patch が取り消さない）。別の run `ss1c-judge-05e4fd1c-q5b` の Q5b（取消の対象は同じで、締切を見ずに群を取り消す。差はこれだけ）では、名指しの 3 つが全部赤になった（Cell_B が `ParentRemoved`、つまり祖先が取り消された）。凍結した文言「要求の token を世代の取消に直結する」には、締切を見ない Q5b の方が近い。Q5 の形の誤りも、AC3 の 2 件と AC4-b で赤になる。このため、patch を作り直した事は判定を弱めていない、と読んだ。
+  - 期待した失敗の形と観測の差（どれも赤になる事は変わらず、誤りと同じ因果）:
+    - Q5b の AC3。期待は「B が OCE」。観測は、新しい入口の B が `SceneNotReadyException`（`Withdrawn`）だった。
+    - Q11。表の観測の代わりに、製品の診断の Error（`Failed-load recovery left Solo in Stable`）が unhandled log として test を赤にした。この log 自身が「辞書に Stable で残る」事を述べている。
+    - Q33。名指しの method は「元の例外の log が出ない」（要求が決着しないので、決着の時の log が出ない）で赤になった。上限まで Pending である事そのものは、同じ run の `RootStabledFault_ChildReleaseFails_RootStaysFailed` が「120 frame で完了しない」で示している。
+    - Q38。patch は Unity の解放の後で止めるので、表の「実撤去 0」ではなく、実撤去の後に `Removed` へ届かない形（lastEvent `Unloaded:Solo`）で赤になった。解放の前で止める誤りも同じ待ちで赤になる。
+    - Q14。名指しの 2 件は、120 frame の上限ではなく NUnit の 180000 ms の timeout で止まった。Pending のまま止まる事は同じ。
+  - R1・R2（凍結の表の外。修正の前の赤）: R1 は製品の code を `81caabbc` に、R2 は `95de34ed` に戻す patch（どちらも、`git diff 05e4fd1c <その commit>` の製品の行と一致した）。R1 は名指しの 2 件、R2 は名指しの 7 件が全部赤になった。R2 の 7 件には、独立レビューの 1 巡目の C'-1（`DeferredRemoveChildReleaseFailure_ParentStaysClosed_NextRemoveFailsFast`・`FailedParent_ReleasesOnlyUnstartedClaims`）と C'-2（`RootPreLoadOwnCancellationException_FailsNotParentRemoved`）の test が入る。`79fb21dd` で足した 5 件の修正の前の赤は、§6 の T1（`ss1b-red-79fb21dd`）にあるが、bundle には生証拠が無い。
+- AC14: `build-playable` の Player の identity（`20261216T064128981Z-…`）が、`launch-human` の起動した Player と一致する（同じ run で build した物）。game の log は 70 行で、全部 JSON として読め（`<unparsed>` に当たる行は 0）、全部 `Information` だった（Error 以上 0）。`Start requested.` は 1 回。`OnStabledImpl HomeScene` → `[InGameSession] initial season ensure started` → `Player ready at Cell stream spawn` が各 1 回、この順で出た。player.log にも error・exception の行は無い。窓は exit code 0 で閉じた（`killed` false、`timeout` false）。AC14 の基準を満たす。
+  - `build-playable` の step は `status=failed`（子 process の終了コード 1、`failure`「C# コンパイルエラーを検出しました」）。XML は 1 件合格、Unity の終了コード 0。Harness が拾ったのは unity.log の中の `-langversion:9.0` の BeeAssemblyBuilder のコンパイルで、ZLogger の補間文字列の CS8773 が 57 行出ていた。どれも SS-1 が変えていない file（`TitleScene.cs`・`InGameScene.cs` など。`190f265a..05e4fd1c` で差分なし）にある。Player は build されて起動した。SS-1 の欠陥ではないと読んだ（下の後続の入力）。
+- 機械検査（§5 の S7）: `190f265a` と `05e4fd1c` で git grep を流し直した。`is not SceneDirector` 1 → 0、PlayerScene の `UniTask.WaitUntil(` 1 → 0、`IsSceneStable(identity) && ReferenceEquals` 1 → 0、`HpGaugeScene.cs`・`ConfirmDialogScene.cs` の `Scenes.AddChild`/`Scenes.Remove` 0 → 2。§6 の記録と一致する。
+- `LogAssert.ignoreFailingMessages = true` を使う test（`SceneFailureReclaimTests` の 6 件）: 限定 run の出力に出た例外は、どれもその test が自分で注入した物だけで、想定外の例外は無かった。log の回数はこの 6 件では言明されない。
+
+**現在の問いを阻害する欠陥:** なし。凍結した §5 の判定必須の test は全部合格した。35 本の patch は全部赤になり、名指しの method も全部赤になった（Q5 の名指しは Q5b で）。AC14 は基準を満たし、機械検査も一致する。
+
+**C' 用決定記録（2 巡目の C'-3）:** revision 14（owner、2026-12-16）が §4.10 に N6 の例外の行を足して受けた。2 巡目で示した向き (ii) に当たる。撤去の条件は §4.3 にある。決定が不変条件を破る事も、凍結条件の意味・合否を変える事も示せないので、異議は出さない。
+
+**Phase A の記録の食い違い（阻害でない。人間または Phase D の担当へ）:**
+
+- §5 の AC8 の「互換の表の行と test」には、§4.10 の revision 12 の行（Distance の回収の 3 件）と revision 14 の行（通常の撤去が例外で止まった個体）に当たる行が無い。revision 14 の行は、`SceneOperationTests.FailedParent_ReleasesOnlyUnstartedClaims` と `SceneFailureReclaimTests` の該当 test が限定 run の class に入るので、合格の証拠がある。revision 12 の行の `DistanceBranchClosureTests` は限定 run の filter の外で、判定 C の bundle に証拠が無い（§6 の T1 では `OneStarMaker.Tests.Streaming` の filter で流れている。全回帰ゲートでも流れる）。
+- §2 の「言明が SS-1 で逆になる test」は 4 件のままで、revision 14 で言明が逆になった `SceneOperationTests.FailedParent_ReleasesOnlyUnstartedClaims`（2 巡目の C'-3 の対象）が入っていない。
+
+**後続の入力:**
+
+- 判定 C の基盤: `PlayerKindEndToEndTests.BuildPlayable` の step は、Unity 内部の `-langversion:9.0` のコンパイルの CS8773 を拾い、test が合格でも `failed` を返す。AC14 の判定が step の status に頼らないよう、Harness の分類を後続で見直す価値がある。
+- `NecessaryChildRequestedAfterParent_OwnLoadedFault_RequestsFailWithOriginal` では、同じ例外が 2 回 log された。`ignoreFailingMessages` のため回数は言明されない。1・2 巡目の「失敗の log の回数」の入力と合わせて SS-2 で見る。
+- 1・2 巡目の後続の入力は、そのまま開いている。
+
+**見られなかった範囲と blind の注記:**
+
+- 読む範囲の規定どおり、§0 の全文は読まない事になっていた。この担当は、引継ぎ票を探す時に §0 の metadata の行（status の行と revision 12〜14 の記録）を読んだ。そこには、発見 C の 2 巡目が owner に返した件の要約と、外部レビューの comment の id がある。
+- bundle の R1・R2 の patch（test の comment）にも、発見 C の D1〜D4 の名前と外部レビューの comment の id が入っている。
+- 生証拠の外（osm-ss1 の T1 の run、`79fb21dd` の赤）は見ていない。全回帰ゲートの結果は入力にしていない。
+
 ## 9. Phase D
 
 未着手。
