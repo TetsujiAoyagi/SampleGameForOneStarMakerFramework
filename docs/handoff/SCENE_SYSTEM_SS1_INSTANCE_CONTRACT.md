@@ -1418,6 +1418,20 @@ E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡
   - 推奨: 1（B の修正のまま、§4.3 の対象外の文と §4.10 に行を足す。head は変わらない）。他の選択肢は、2（この経路だけ開き直す）と 3（revision 13 の規則を通常の撤去へ広げる）。
   - 判定 C は、owner の判断の後に始める（1 なら `a28d8969` のまま）。
 
+- 判定 C（2026-12-16、implementation head `05e4fd1c`、凍結した条件は revision 14。担当は発見 C と同じ session。流したのは記録の commit `80108ee7`（製品と test の code は `05e4fd1c` と同じ）。全 run は検証用の checkout `osm-v/ss1-measure-M` で、scenario `ss1-measure` の基盤を使った）: **GO。**
+  - 限定 run（§5 の判定必須の 17 class。run id `ss1c-judge-05e4fd1c`、case `limited`）: 202 件すべて合格（failed 0・inconclusive 0）。step `passed`・exitCode 0。XML の class は 17 個すべてある。`a28d8969..05e4fd1c` で足した 5 本（`SceneFailureReclaimTests`）と期待を変えた 1 本（`SceneOperationTests`）は filter の中にあり、合格した。
+  - `LogAssert.ignoreFailingMessages` を使う 6 本（`SceneFailureReclaimTests`）の log: どれも test が投げた例外だけで、他の Error は無い。回数も test の言明と合う（P と N の要求が各 1 回で 2、OnStabled と解放の例外が各 1、成功・失敗の 2 回の run が同じ数で 4、他は 1）。
+  - 誤った実装の patch 35 本（同じ run id、case `Q1`〜`Q41`。名指しの method を含む class の完全名で単独指定）: 名指しの test は全部赤。どの case も compile error は無い（XML あり、failed ≥ 1）。
+    - 当て直し: `30e9a38d` で書いた 35 本のうち 34 本は `05e4fd1c` にそのまま当たった。B の修正の近くに当たる 7 本（Q2・Q13・Q22・Q28・Q29・Q33・Q38）は当てた結果を読み、言明どおりの誤りのままと確かめた。Q1 だけは `RecordOwnFault` の行の変化で当たらず、同じ言明（`CompleteReady` を `OnStabled` の前へ移す）で書き直した。
+    - Q5: 凍結前に書いた最小の形（要求の取り下げで閉包の世代を `CancelGroup` する）は、名指しの 3 本のうち `WithdrawOneOfTwo_OtherGetsReady`・`NecessaryChildDirectAdd_Withdrawn_ParentKeepsChild` を赤にしたが、`SharedAncestor_WithdrawOneCell_KeepsAncestorAndOther` は緑のまま。`CancelGroup` は締切の後の群を取り消さず（`SceneDirector.Instances.cs:646`）、この test の祖先 Season は Unity ロード中（締切の後）なので、最小の形では言明の誤りが起きない。言明どおり token を締切を見ずに世代の取消に直結する形（Q5b。run id `ss1c-judge-05e4fd1c-q5b`）で流し、名指しの 3 本とも赤（`SceneDemandTests` 20 件中 failed 10）。Q5 の判定は Q5b で行う。
+  - 修正の前の code での赤（§0 の「未実測」の 2 組。同じ run id、case `R1`・`R2`。filter は足した test の名前だけ）: R1（製品は `81caabbc`、test は `95de34ed`。revision 13 で足した 2 本）は 2 件すべて失敗。R2（製品は `95de34ed`、test は `a28d8969`。発見 C・独立レビューの 1 巡目で足した 5 本と、名前を変えた 1 本、期待を変えた `SceneOperationTests.FailedParent_ReleasesOnlyUnstartedClaims`）は 7 件すべて失敗。`05e4fd1c` で足した 5 本は B が確認済み（`ss1b-red-79fb21dd`、§6）。
+  - AC14（run id `ss1c-ac14-05e4fd1c`、`S41_RUN_ID` も同じ）: `BuildPlayable` は XML total 1・Passed。step は `failed`・exitCode 1 だが、原因は V3-1 と同じ build の後の Project Auditor の `CS8773`（57 行。§5.1 の V3-1 の行・`CONTENT_DIRECTORY_BUILD_FACTS.md` の既知の形）で、Player の build は成功（Unity 6000.6.9f1、写しの最長 path 202）。`LaunchPlayableHuman` は step `passed`・exitCode 0。実行の担当（AI）が Title の画面を保存し、「スタート」を 1 回 click し（PowerShell の Win32 呼び出し。desktop の操作の承認の UI は owner の不在で使えないため）、InGame の画面（Player のカプセル、HUD `Cell: Spring_Cell_0_4 [streaming]`、`Pos: 125, 28, 1125`）を保存して、閉じる要求で窓を閉じた（Player は exit 0）。
+    - game の log（70 行、`<unparsed>` 0、全部 Information）: `Loaded.`（Title）→ `Start requested.`（**1 回**）→ `OnStabledImpl HomeScene`（1 回）→ `[InGameSession] initial season ensure started`（1 回）→ `Player ready at Cell stream spawn (125.0, 28.0, 1125.0)`（1 回）。Error 以上の行は 0。`player.log` に exception・error の行は 0。→ §5 の AC14 の行を満たす。
+  - 機械検査（`05e4fd1c`）: §5 の S7 の grep 3 本は base `2c1a2447` で各 1 件・head で 0 件。`contract-audit` errors 0・warnings 0。`docs-audit` 違反なし（警告 7 件。この HANDOFF の §7・§8 が埋まった印を含む）。
+  - 全回帰は流していない（判定必須に含めない。最終の head の全回帰ゲートで 1 回）。発見 C の所見と判定 C の結果は独立レビューの session に渡していない。修正差分 `a28d8969..05e4fd1c` の発見 C の読みはしていない（依頼の範囲外。外部再レビューの阻害 3 件の修正で、限定 run と patch の run がこの head で通った）。
+  - 証拠: Artifact Storage の task `ss1-instance-contract` に stage した（`locality: local`。別 process の fetch で 5 file と限定 run の XML を確認）。中身は 3 つの run root・AC14 の Player の記録・当てた patch と driver・全 file の hash の一覧。取得案内（reference と packageSha256）は tracked の外の main checkout の `artifacts/ss1/judge-c-05e4fd1c-evidence-guide.md` に置いた。
+  - 次: C' の証拠の監査（この head の判定 C の生証拠と機械検査）→ 全回帰ゲート。
+
 ### 全回帰ゲート
 
 - 状態: 未実施
