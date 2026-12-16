@@ -346,7 +346,8 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>
         /// AC17: Home の形。子の OnStabled の中で祖先を撤去し、その撤去が子を外した後に OnStabled が戻る。
-        /// 子は Ready に達せず、新しい要求は SceneNotReadyException、旧い要求は正常に戻る。祖先が先に載っている形と、自動生成の形。
+        /// 子は Ready に達せず、新しい要求は SceneNotReadyException。旧い要求は閉じ始めの後に出るので InvalidOperationException（T13）。
+        /// 祖先が先に載っている形と、自動生成の形。
         /// </summary>
         [UnityTest]
         public IEnumerator StabledRemovesOwnAncestor_NotReady()
@@ -362,22 +363,34 @@ namespace OneStarMaker.Tests.SceneSystem
                 }
 
                 var childReady = 0;
+                var stabledRan = false;
                 OnEvent = sceneEvent => childReady += sceneEvent.Type == SceneEventType.Ready && sceneEvent.SceneIdentify == "Child" ? 1 : 0;
                 Factory.OnCreated = created =>
                 {
                     if (created.SceneResource.Identity == "Child")
                     {
-                        created.StabledAction = () => Director.UnloadScene("Root");
+                        created.StabledAction = () =>
+                        {
+                            stabledRan = true;
+                            return Director.UnloadScene("Root");
+                        };
                     }
                 };
 
                 var request = Scenes.Add("Child");
+                var closingStartedBeforeLegacy = stabledRan;
                 var legacy = Director.AddScene("Child", null, CancellationToken.None);
                 var failure = await CaptureAsync(request.AsUniTask());
                 Assert.That(failure, Is.InstanceOf<SceneNotReadyException>(), label + ": new request is not ready");
                 var reason = ((SceneNotReadyException)failure!).End.Reason;
                 Assert.That(reason, Is.EqualTo(SceneEndReason.Removed).Or.EqualTo(SceneEndReason.ParentRemoved), label);
-                Assert.That(await CaptureAsync(legacy), Is.Null, label + ": legacy request returns normally");
+                // 旧い Add の結果は、出した時点が閉じ始めの前か後かで 1 つに決まる（発見 C の F2）。この test の I/O は待たないので、
+                // どちらの形でも新しい Add が同期に Child の OnStabled まで進み、その中の Unload が Root の部分木を閉じ始めた後に旧い Add が出る。
+                // 閉じ始めた祖先の下の名前だけの Add として InvalidOperationException（§4.3、T13 の行）。閉じ始めの前に合流した旧い Add の
+                // 正常な戻り（T22）は SceneDirectorSceneScopedAssetLoadTests.ParentUnloadDuringChildOnLoadedAssetLoad_* が言明する。
+                Assert.That(closingStartedBeforeLegacy, Is.True, label + ": the closing started before the legacy Add");
+                var legacyFailure = await CaptureAsync(legacy);
+                Assert.That(legacyFailure, Is.InstanceOf<InvalidOperationException>(), label + ": legacy Add after the closing started (T13)");
                 Assert.That(await Within(request.Instance!.WhenReady), Is.False, label + ": WhenReady false");
                 await WaitAsync(label + " gone", () => !Director.ContainsScene("Root") && !Director.ContainsScene("Child"));
                 Assert.That(childReady, Is.EqualTo(0), label + ": no Ready notification");

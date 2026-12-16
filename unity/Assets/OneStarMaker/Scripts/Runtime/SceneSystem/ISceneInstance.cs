@@ -45,7 +45,10 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>true = Ready に達した、false = 達せずに終わった。何度でも待て、例外を投げない。</summary>
         UniTask<bool> WhenReady { get; }
 
-        /// <summary>終わりの詳細。何度でも待て、例外を投げない。実体の解放が投げて終われなかった個体では完了しない。</summary>
+        /// <summary>
+        /// 終わりの詳細。何度でも待て、例外を投げない。実体の解放が投げた個体も <see cref="SceneEndReason.ReleaseFailed"/> で完了する
+        /// （部分木の撤去の結果は <see cref="IScenes.Remove(ISceneInstance, CancellationToken)"/> で読む）。
+        /// </summary>
         UniTask<SceneEnd> WhenEnded { get; }
 
         /// <summary>service の公開の間で、SceneBase が T の時だけ true。</summary>
@@ -86,6 +89,12 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>Director の閉鎖で追跡を打ち切った。資源の解放を意味しない。</summary>
         DirectorClosed,
+
+        /// <summary>
+        /// 実体の解放（Unity の Scene の unload、Scene が所有する asset の解放）が投げた。正常な終わりではない。
+        /// 名前は Director の閉鎖まで隔離され、同じ名前の Add は <see cref="SceneRejectReason.ReleaseFailed"/> で拒まれる。
+        /// </summary>
+        ReleaseFailed,
     }
 
     /// <summary>個体の終わりの詳細。</summary>
@@ -104,7 +113,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>終わる前に Ready に達していたか。</summary>
         public bool ReachedReady { get; }
 
-        /// <summary>Failed の時の元の例外。それ以外は null。</summary>
+        /// <summary>Failed の時の元の例外、ReleaseFailed の時の解放の例外。それ以外は null。</summary>
         public Exception? Failure { get; }
 
         public override string ToString() => "SceneEnd(" + Reason + (ReachedReady ? ", ReachedReady" : "") + ")";

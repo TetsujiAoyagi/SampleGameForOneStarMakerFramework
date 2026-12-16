@@ -4,6 +4,7 @@ using System;
 using System.Collections;
 using System.Collections.Generic;
 using System.Runtime.CompilerServices;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -417,10 +418,10 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
-        /// 親 P が子孫の列挙で失敗した時、P と P が取った未進行の子 C の所有だけを外し、合流者を失敗で起こす。
-        /// 別の先発が持つ X の所有は残る。P と C は状態を巻き戻さず、開き直しもしない（§4.2 の IsClosing は一方向）。止めた例外を
-        /// 解放の失敗として閉じたまま残るので、通過待ちの Add は待ち続けずにその失敗で決着する。
-        /// 別の木では同じ相の兄弟の一方が失敗しても、他方のフックが決着するまで親は未決着で、兄弟の所有も残る。
+        /// SS-2 AC5: 親 P の撤去の中で子 D の取消の callback が投げても、例外は 1 回記録して進む。P は D の終端と、別の先発が持つ
+        /// X の終端を待ってから終わり、旧い Unload は正常に戻る。callback から出した C への合流は C の終わりで起き、通過待ちの Add は
+        /// P の終わりの後に次の世代で Ready になる。
+        /// 別の木では同じ相の兄弟の一方の hook が投げても、他方のフックが決着するまで親は未決着で、その後に正常に戻る。
         /// </summary>
         [UnityTest]
         public IEnumerator FailedParent_ReleasesOnlyUnstartedClaims()
@@ -467,28 +468,29 @@ namespace OneStarMaker.Tests.SceneSystem
             };
             var dAdd = Ops.BeginAdd("D");
             await WaitAsync("AC2 D preloading", () => StateIs("D", SceneState.PreLoading));
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: cancel callback of D .*cancel callback failed"));
 
-            var pUnloadFailure = await CaptureAsync(Director.UnloadScene("P"));
-            Assert.That(pUnloadFailure, Is.Not.Null, "AC2: enumeration failure reaches the caller");
-            Assert.That(cJoin, Is.Not.Null, "AC2: join issued from the cancel callback");
-            Assert.That(await CaptureAsync(cJoin!.Value.Request), Is.Not.Null, "AC2: joiner woken with the failure");
-            await WaitAsync("AC2 P add settled", () => pAdd!.Value.Request.Status != UniTaskStatus.Pending);
-            Assert.That(await CaptureAsync(pAdd!.Value.Request), Is.Not.Null, "§4.2: the waiting Add settles with P's saved failure (P is not reopened)");
-            Assert.That(Director.GetCurrentInstance("P")!.IsClosing, Is.True, "§4.2: P stays closed");
-            Assert.That(Director.IsSceneStable("P") && Director.IsSceneStable("C"), Is.True, "AC2: unstarted scenes not rolled back");
-            Assert.That(Director.HasUnloadClaim("P") || Director.HasUnloadClaim("C"), Is.False, "AC2: P and C claims released");
-            Assert.That(Director.HasUnloadClaim("X"), Is.True, "AC2: X stays owned by its leader");
-            Assert.That(Director.UnloadClaimCount, Is.EqualTo(1), "AC2: only X is claimed");
+            var pUnload = Director.UnloadScene("P").Preserve();
+            await WaitAsync("AC2 join issued from the cancel callback", () => cJoin != null && pAdd != null);
+            await HoldAsync(
+                "SS-2: P waits for D and X",
+                () => pUnload.Status == UniTaskStatus.Pending && Director.ContainsScene("P") && !Director.GetCurrentInstance("P")!.IsAvailable);
 
             dStop.TrySetResult();
             await WaitAsync("AC2 D canceled", () => dAdd.Request.Status != UniTaskStatus.Pending);
             await dAdd.Request;
             Assert.That(await (await dAdd.Target)!.Ended, Is.EqualTo(SceneLifetimeEnd.CancelCleanedUp), "AC2: D cleaned up");
+            await HoldAsync("SS-2: P waits for X held by another leader", () => pUnload.Status == UniTaskStatus.Pending);
 
             xGate.TrySetResult();
-            await xUnload;
+            await Within(xUnload);
             Assert.That(UnloadCount("X"), Is.EqualTo(1), "AC2: X unloaded once");
-            Assert.That(Director.GetCurrentInstance("C")!.IsClosing, Is.True, "§4.2: C (claimed by P's removal) stays closed with the failure");
+            Assert.That(await CaptureAsync(pUnload), Is.Null, "SS-2 AC5: the legacy Unload of P returns normally");
+            Assert.That(await CaptureAsync(cJoin!.Value.Request), Is.Null, "SS-2: the join to C settles with C's end");
+            Assert.That(await CaptureAsync(pAdd!.Value.Request), Is.Null, "SS-2: the waiting Add is served by the next generation");
+            Assert.That(Director.GetCurrentInstance("P")!.IsClosing, Is.False, "SS-2: the current P is the next generation");
+            Assert.That(Director.ContainsScene("C"), Is.False, "SS-2: C ended with P");
+            LogAssert.NoUnexpectedReceived();
             Factory.OnCreated = null;
             Director.Dispose();
 
@@ -498,6 +500,7 @@ namespace OneStarMaker.Tests.SceneSystem
             await Director.AddScene("S1", null, CancellationToken.None);
             await Director.AddScene("S2", null, CancellationToken.None);
             var siblingFailure = new InvalidOperationException("S1 pre-unload failed");
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of S1 .*S1 pre-unload failed"));
             Factory.GetCreated("S1").PreUnLoadAction = () => UniTask.FromException(siblingFailure);
             var s2Gate = new UniTaskCompletionSource();
             var s2Reached = false;
@@ -510,9 +513,10 @@ namespace OneStarMaker.Tests.SceneSystem
             await WaitAsync("AC2 sibling hooks", () => s2Reached && Factory.GetCreated("S1").PreUnLoadCalled);
             await HoldAsync(
                 "AC2 parent unresolved while sibling runs",
-                () => qUnload.Status == UniTaskStatus.Pending && Director.HasUnloadClaim("S2") && Director.HasUnloadClaim("Q"));
+                () => qUnload.Status == UniTaskStatus.Pending && Director.ContainsScene("Q"));
             s2Gate.TrySetResult();
-            Assert.That(await CaptureAsync(qUnload), Is.SameAs(siblingFailure), "AC2: original sibling failure after settle");
+            Assert.That(await CaptureAsync(qUnload), Is.Null, "SS-2 AC5: the hook exception is logged and the unload returns normally");
+            Assert.That(Director.ContainsScene("Q") || Director.ContainsScene("S1") || Director.ContainsScene("S2"), Is.False);
         });
     }
 
@@ -531,6 +535,9 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>名前ごとの実撤去のゲート。</summary>
         protected Dictionary<string, UniTaskCompletionSource> UnloadGates { get; } = new(StringComparer.Ordinal);
+
+        /// <summary>null でなければ BuildTree の Director へ AssetManagement の代わりに渡す（解放の失敗を差し込む包み）。</summary>
+        protected Runtime.AssetManagement.IAssetManagement? DirectorAssets { get; set; }
 
         /// <summary>通知を記録した直後に呼ぶフック（通知からの同期再入の場面）。</summary>
         protected Action<SceneEvent>? OnEvent { get; set; }
@@ -562,7 +569,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
             Map = SceneTestHelper.CreateSceneResourceMap(new List<SceneResource>(resources.Values).ToArray());
             CreatedSOs.Add(Map);
-            Director = new TestableSceneDirector(Factory, UICommon, Map, AssetManagement, loadingDisplay);
+            Director = new TestableSceneDirector(Factory, UICommon, Map, DirectorAssets ?? AssetManagement, loadingDisplay);
             Director.OnSceneEvent.Subscribe(Record);
             Director.UnitySceneUnloadAction = id =>
             {

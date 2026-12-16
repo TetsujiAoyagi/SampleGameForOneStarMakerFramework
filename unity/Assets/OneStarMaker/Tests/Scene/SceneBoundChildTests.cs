@@ -75,7 +75,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>
         /// AC12-b: 名前だけの Add が撤去を始めた親に当たる（T13）。親を作り直さず、子は残らない。
-        /// 新しい入口は ParentRemoved の SceneNotReadyException、旧い入口は InvalidOperationException。
+        /// 新しい入口は同期に Rejected(ParentLeaving)（SS-2 §4.3）、旧い入口は InvalidOperationException。
         /// </summary>
         [UnityTest]
         public IEnumerator NameOnlyAdd_ClosingParent_NoRecreateNoResidue()
@@ -101,9 +101,10 @@ namespace OneStarMaker.Tests.SceneSystem
             gate.TrySetResult();
             await Within(removal);
 
-            var failure = await CaptureAsync(request.AsUniTask());
-            Assert.That(failure, Is.InstanceOf<SceneNotReadyException>(), "AC12: the new request is not ready");
-            Assert.That(((SceneNotReadyException)failure!).End.Reason, Is.EqualTo(SceneEndReason.ParentRemoved));
+            Assert.That(request.Status, Is.EqualTo(SceneRequestStatus.Rejected), "SS-2: the new request is rejected at admission");
+            Assert.That(request.Rejection, Is.EqualTo(SceneRejectReason.ParentLeaving));
+            Assert.That(request.Instance, Is.Null, "SS-2: no generation is created under the closing parent");
+            Assert.That(await CaptureAsync(request.AsUniTask()), Is.InstanceOf<SceneRequestRejectedException>());
             Assert.That(await CaptureAsync(legacy), Is.InstanceOf<InvalidOperationException>(), "AC12: the legacy request keeps its type");
             await HoldAsync("AC12 no residue", () => !Director.ContainsScene("C") && !Director.ContainsScene("P"));
             Assert.That(parentCreated, Is.EqualTo(1), "AC12: the parent is not recreated");

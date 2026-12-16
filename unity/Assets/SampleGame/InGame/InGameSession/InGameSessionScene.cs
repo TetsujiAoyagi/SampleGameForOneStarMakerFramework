@@ -133,7 +133,8 @@ namespace SampleGame.InGame
                 _companionSet,
                 () => FocusWorldPosition,
                 _logger,
-                SessionSeasonController.ReadyAdder(Scenes));
+                SessionSeasonController.ReadyAdder(Scenes),
+                SessionSeasonController.BranchRemover(Scenes));
 
             _logger.ZLogInformation($"[InGameSession] SessionSeasonController created");
             return UniTask.CompletedTask;

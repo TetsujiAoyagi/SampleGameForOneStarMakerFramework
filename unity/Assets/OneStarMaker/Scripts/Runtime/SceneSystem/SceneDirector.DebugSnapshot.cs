@@ -37,7 +37,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                     pair.SceneBase.Lifecycle.State,
                     pair.Lifetime.Sequence,
                     CountAdmittedRequests(pair.Lifetime),
-                    pair.ParentReclaim);
+                    pair.ParentReclaim,
+                    pair.Lifetime.IsClosing,
+                    pair.Lifetime.Drain?.Live ?? 0,
+                    pair.Lifetime.Reserved,
+                    pair.Lifetime.ReleaseFailure != null);
             }
 
             // 保留は組ごとに持つ（同じ名前の次の個体の保留と混ざらないため）。写しは名前で出す。

@@ -120,7 +120,7 @@ namespace OneStarMaker.Tests.SceneSystem
                         return UniTask.FromException(new InvalidOperationException("ss1 root AfterUnload always fails"));
                     };
                 };
-                LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnAfterUnLoadedImpl of Root .*ss1 root AfterUnload always fails"));
+                LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnAfterUnLoadedImpl of Root .*ss1 root AfterUnload always fails"));
 
                 var add = Director.AddScene("Root", null, CancellationToken.None);
                 await Bounded(started.Task, "scene-scoped load started");

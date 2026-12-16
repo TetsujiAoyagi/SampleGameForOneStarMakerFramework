@@ -102,12 +102,34 @@ namespace OneStarMaker.Runtime.SceneSystem
             /// <param name="admittedRequests">この個体を対象か祖先の列に持つ、受理済みで決着していない要求の数（停止の診断用）。</param>
             /// <param name="parentReclaim">親の撤去による回収の予約があるか。</param>
             public SceneEntry(string id, SceneState state, long instanceSequence, int admittedRequests, bool parentReclaim)
+                : this(id, state, instanceSequence, admittedRequests, parentReclaim, false, 0, false, false)
+            {
+            }
+
+            /// <param name="closing">個体が閉じ始めている（合流を閉じた。IsClosing）。</param>
+            /// <param name="subtreeRemaining">個体が閉じ始めた時の部分木で、まだ終端していない世代の数（drain の残り）。</param>
+            /// <param name="reserved">締切の後に需要が 0 になった世代の回収の予約（需要 0 の Reserved）。</param>
+            /// <param name="releaseFailed">実体の解放の失敗で終わり、名前が隔離されている。</param>
+            public SceneEntry(
+                string id,
+                SceneState state,
+                long instanceSequence,
+                int admittedRequests,
+                bool parentReclaim,
+                bool closing,
+                int subtreeRemaining,
+                bool reserved,
+                bool releaseFailed)
             {
                 Id = id;
                 State = state;
                 InstanceSequence = instanceSequence;
                 AdmittedRequests = admittedRequests;
                 ParentReclaim = parentReclaim;
+                Closing = closing;
+                SubtreeRemaining = subtreeRemaining;
+                Reserved = reserved;
+                ReleaseFailed = releaseFailed;
             }
 
             public string Id { get; }
@@ -122,6 +144,18 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             /// <summary>親の撤去による回収の予約があるか。</summary>
             public bool ParentReclaim { get; }
+
+            /// <summary>個体が閉じ始めている（IsClosing）。</summary>
+            public bool Closing { get; }
+
+            /// <summary>閉じ始めた時の部分木で、まだ終端していない世代の数（drain の残り。閉じていなければ 0）。</summary>
+            public int SubtreeRemaining { get; }
+
+            /// <summary>締切の後に需要が 0 になった世代の回収の予約。</summary>
+            public bool Reserved { get; }
+
+            /// <summary>実体の解放の失敗で終わり、名前が隔離されている。</summary>
+            public bool ReleaseFailed { get; }
         }
 
         /// <summary>履歴の 1 つの entry。</summary>

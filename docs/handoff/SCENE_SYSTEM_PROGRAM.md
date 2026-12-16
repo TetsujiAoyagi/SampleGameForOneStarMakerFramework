@@ -14,8 +14,8 @@
 - harvest to: `unity/Assets/Docs/Architecture/05-scene.md`（公開契約と責務の境界）、`21-scene-streaming.md`（Streaming の backend と Game 側の構成）、`docs/GOALS_AND_STRENGTHS.md`（寿命の契約の到達点）
 - 関連: PR #285（要求と個体の寿命。この program の出発点）、[PR #282](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/282)（アーキテクチャ評価の賭け 1）、[PR #281](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/281)（SceneDirector の test 用の入口。凍結待ち）、[STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md)、[SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md)（S-5）、[HLOD_PROGRAM.md](HLOD_PROGRAM.md)、[VERIFICATION_LAYERS_PROGRAM.md](VERIFICATION_LAYERS_PROGRAM.md)、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - 引継ぎ票:
-  - 次の Phase・役割: SS-0（スパイク、PR #294。マージしない）と SS-1（PR #293、2026-12-16 にマージ。契約は `05-scene.md` §5.14 へ harvest し、HANDOFF は削除した）は済んだ。次に始めるのは SS-2 で、時期は owner が決める（O-3）。
-  - 次の作業: SS-2 を始める時は §9 の SS-2（「SS-1 から移送した入力」を含む）と SS-0 の結果を A0 の入力にして A1 初稿を書く。`high` なので、A0 だけを読んで代替の構成を出すレビューを A2 に足す。
+  - 次の Phase・役割: SS-0（スパイク、PR #294。マージしない）、SS-1（PR #293、2026-12-16 にマージ）、SS-2（PR #302、2026-12-17 にマージ）は済んだ。SS-1・SS-2 の契約は `05-scene.md` §5.14 へ harvest し、HANDOFF は削除した。次に始められるのは SS-3 と SS-4（どちらも依存は満たした）で、どれから・いつ始めるかは owner が決める（O-3）。
+  - 次の作業: SS-3 を始める時は §9 の SS-3（「SS-2 から移送した入力」を含む）を、SS-4 を始める時は §9 の SS-4 を A0 の入力にして A1 初稿を書く。SS-4 は `high` なので、A0 だけを読んで代替の構成を出すレビューを A2 に足す。
   - 引き継ぐ commit: この文書を含む計画 PR の最終 commit（tree の外で渡す）。
   - 必要な権限: なし（文書だけ）。
   - 停止規則: この文書の採用は、どのスライスの着手の指示でも、§4 の保証の変更の凍結でもない。§4.2 は向きであり、詳細な契約は各スライスの A3 が凍結する（O-2）。型名・引数・file の割りは各スライスの A1 が決める。
@@ -191,12 +191,12 @@ partial は 7 file・2,947 行ある〔調査〕。file の割りは状態の所
 | C3 | **Remove の await が戻る事は、その個体が終わった事を表す。** ロード中の相手でも同じ。待ちを取り消しても、始まった撤去は最後まで進む | 今は保留して戻る |
 | C4 | **生成に失敗した個体は回収する。** Ready に達する前に個体の手順が例外で失敗したら、Framework がその個体を回収し、求めていた全員に同じ失敗を返す。他の要求が残っている時の 1 人の取り下げ、既に Ready の個体への Add、要求ごとの後処理の失敗は、個体を終わらせない | 今は、Stable に達した後に `OnStabled` が投げた個体が残る（親の回収予約がある時だけ回収する。`SceneDirector.FailedLoadCleanup.cs:74`）〔確認〕 |
 | C5 | **個体は 1 つの参照で指す。** Ready と Ended は何度でも待てる。event・観測も同じ参照を運ぶ（足すだけ）。Scene の service を型で引く口を個体の参照に持たせる。名前の query は「今その名前で現役の個体」を、個体の query はその個体の節目を答える | 今は `ISceneLifetime` と `SceneBase` の 2 通り |
-| C6 | **親の個体の Remove は木を閉じる。** 閉じ始めた個体は、それより後に子を受け取らない。親を指した要求は拒まれ（C11）、内部の生成（定義の親からの引っ張り、祖先の自動生成）も閉じ始めた個体へ子を足さない。どの入口を通っても同じである。受理済みの要求と子孫の個体が全部終わってから終わる。LoadType に依らない | 今は、親の Unload の戻りがロード中の子を待たない。受理した親が去った子の Add を取り消す所までは今もある（`SceneDirector.Loading.cs:186-198`）〔確認〕 |
+| C6 | **親の個体の Remove は木を閉じる。** 閉じ始めた個体は、それより後に子を受け取らない。親を指した要求は拒まれ（C11）、内部の生成（定義の親からの引っ張り、祖先の自動生成）も閉じ始めた個体へ子を足さない。どの入口を通っても同じである。受理済みの要求と子孫の個体が全部終わってから終わる。LoadType に依らない | SS-2（PR #302）で成立した（`05-scene.md` §5.14 の「木を閉じる」）。以下は base `8199d89e` の観測: 親の Unload の戻りがロード中の子を待たない。受理した親が去った子の Add を取り消す所までは今もある（`SceneDirector.Loading.cs:186-198`）〔確認〕 |
 | C7 | **待たない呼び手は何も失わない。** 要求を await しなくても例外は観測済みになり、状態は名前で照合し直せる | 今と同じ（`WorldStreamingController` は変えない） |
 | C8 | **表示・履歴・取消の締切は寿命の契約に入れない。** Add / Remove の表示の引数は、遷移の層の糖衣へ移す | 今は Director の手順の中 |
 | C9 | **`SceneState` の 14 値は変えない。** Ready・Ended は個体の参照が持つ節目で、`SceneState` に値を足して表さない。更新・描画・演出の状態も足さない | — |
 | C10 | **同じ名前の個体は同時に 1 つ。** 周辺の「名前 = 個体」の前提（§2.6）は変えない | — |
-| C11 | **子の要求は親の個体を指して出せる。** 受理は発行の呼び出しの中で決まる。親を指した要求は、その親が閉じ始めた後と終わった後は必ず拒まれ、同じ名前の次の親へは届かない。名前だけの Add は糖衣で、発行の時点に現役の親が居ればその個体に結ばれ、居ない時・閉じ始めている時は「次の世代の祖先を作って載せる」要求になる（今と同じ）。旧い枝の発行元が名前だけで出して枝を作り直す事は防がない | 今も、OnDemand の子の Add は受理の時に現役の親の組へ結ばれる（`SceneDirector.Loading.cs:160-181`）〔確認〕。呼び手が親の世代を指定する手段は無く、旧い発行元を止めるのは Game である |
+| C11 | **子の要求は親の個体を指して出せる。** 受理は発行の呼び出しの中で決まる。親を指した要求は、その親が閉じ始めた後と終わった後は必ず拒まれ、同じ名前の次の親へは届かない。名前だけの Add は糖衣で、発行の時点に現役の親が居ればその個体に結ばれ、居ない時は祖先を作って載せる要求になる。親か祖先が閉じ始めている時は拒まれる（SS-2 の A3 で owner が決めた。2026-12-16。SS-2（PR #302）で受理の時点の同期の拒否になり、世代を作らない。新しい入口は `Rejected(ParentLeaving)`、旧い入口は失敗したタスクの `InvalidOperationException`）。旧い枝の発行元が名前だけで出して枝を作り直す事は防がない | 今も、OnDemand の子の Add は受理の時に現役の親の組へ結ばれる（`SceneDirector.Loading.cs:160-181`）〔確認〕。呼び手が親の世代を指定する手段は無く、旧い発行元を止めるのは Game である |
 
 **Ready の意味。**
 
@@ -396,6 +396,8 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 - **誤った実装の例:** 現役の子だけを待つ。受理済みで未登録の要求を数えない。締切を過ぎた子を待たずに戻る。締切の後の要求を、入口に依らず、閉じ始めた個体の下へ載せる。親を指した要求を、親を名前で引き直して次の世代へ届ける。閉鎖を Removed と報告する。
 - **2 巡目の入力:** R2-5・R2-6 を受け入れ条件に取る。
 - **停止規則:** 待ちが有限である事を示せない経路が残るなら、その経路を契約から外す案を owner に返す（保証の縮小）。
+- **完了（2026-12-17、PR #302）。** 2026-12-16 に A3 を凍結（revision 3、owner の指示）、2026-12-17 に revision 4（親の撤去で窓の中で取り消された子への旧い Add は正常に戻る）を owner が採った。B の差し戻し 4 巡と、判定 C・証拠の監査・全回帰ゲートを通過してマージした。木の契約（drain と 1 回の 3 相、閉じている部分木への受理の拒否、失敗の 3 分類と `ReleaseFailed` の終端、部分木の結果、新旧の入口の互換、有限性の保証の範囲）は `05-scene.md` §5.14 の「木を閉じる」「失敗と撤去」「旧い入口との関係」へ、季節の枝の閉じ方（発行元を止めて季節の個体の `Remove` を 1 回 await する）は `21-scene-streaming.md` §4 の「シーンツリー構成」と §8 へ harvest した。C6・C11 と R2-5・R2-6 への答え、下の「SS-1 から移送した入力」8 項目の分類は、SS-2 の HANDOFF の §2.4・§4。後続への入力は SS-3・SS-5 の「SS-2 から移送した入力」へ移した。HANDOFF は削除した。最後の版は [`2809c629` の SCENE_SYSTEM_SS2_TREE_CLOSURE.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/2809c6295326cf9078827e1630275e153333404b/docs/handoff/SCENE_SYSTEM_SS2_TREE_CLOSURE.md)（以下で「SS-2 の HANDOFF」と書く物）。
+- **ワークフローの改善（Scene の契約ではない。所有するスライスなし）:** 判定 C の patch の run を取り直す driver の記録（`run-log.jsonl`）に、run ごとの head の SHA と patch の hash を残す（SS-2 の証拠の監査の E2-1。生の証拠で結合を示して閉じたが、記録だけで結合を確かめられるようにする）。
 - **SS-1 から移送した入力（2026-12-16。SS-1 の Phase D。どれも SS-1 の凍結条件の合否を変えない。根拠の行は [`c5fa0ba9` の SS-1 の HANDOFF](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/c5fa0ba9f4cbe3ed6288ffe71e2f9db5b4c598f0/docs/handoff/SCENE_SYSTEM_SS1_INSTANCE_CONTRACT.md)）:**
   1. **止まった撤去の扱いを revision 13 の規則へ移す（SS-1 の revision 14 の撤去の条件）。** SS-1 は、通常の撤去（新しい `Remove`・旧い Unload・親の撤去）と取消の掃除が例外（子孫の片付けの hook・子孫の実体の解放・その個体自身の ViewOut・子孫の列挙）で止まった時、止まった個体を開き直さず、止めた例外を解放の失敗として保存して閉じたまま残す（`IsClosing` は一方向。旧い `AddScene` は保存した例外を投げ、旧い `UnloadScene` の出し直しは撤去をやり直し、新しい `Remove` の 2 回目は即座に失敗する。§4.10 の N6 の例外の行）。SS-2 で、生成の失敗の回収に入れた revision 13 の規則（片付けの hook の例外はログし、止めずに最後まで外す）を通常の撤去へ広げる時に、この扱いを外す。理由名 `ReleaseFailed` は hook の例外で止まった場合も含んでいる。名前と回復の手段はここで決める。
   2. **開き直さない理由（SS-2 で変える時の前提）。** (a) 開き直すと、子の撤去が始まった後の親を生きた個体へ戻す事になり、外れた NA の兄弟を欠いたまま Ready・合流を受け、「親は NA の子を必要とする」が破れたまま失敗が見えなくなる。(b) `IsClosing` の一方向性を崩すと、どこで判定しても前提が揺れる（SS-1 の発見 C・独立レビューの 1 巡目の阻害 3 件は、どれもここから出た）。(c) 閉じたまま解放の失敗を返せば、2 回目の `Remove` も同じ名前の Add も、待たずに同じ失敗で答えられる。
@@ -411,6 +413,10 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 - **変える所:** `SessionCellCompanionLoadDriver`・`MajorEventDriver`・源流の Add、Streaming の backend 2 本の統合。`IssuedSceneOperationRegistry`・`SceneTerminalTracker`・`SceneDirectorTerminalEvents`・`ISceneTerminalEvents`・`DistanceSceneOperations` の削除。
 - **受け入れの向き:** §2.4 の 12 件を、「契約が保証するようになった」「頼らなくなった」「Game の判断として残る（理由つき）」に 1 件ずつ分類し、最初の 2 つは test か code の削除で示す。削除は、同じ保証が Framework の test に在る事を対応の表で示してから行う。Game の test の assert は弱めない。
 - **数で測らない。** 行数は結果として記録するが、合否にしない。
+- **SS-2 から移送した入力（2026-12-17。SS-2 の Phase D。どれも SS-2 の凍結条件の合否を変えない。根拠の行は SS-2 の HANDOFF の §2.3）:**
+  1. **発行元を親の個体を指す `AddChild` へ移す。** SS-2 の受理の拒否は「閉じ始めた祖先が、その名前の最新の世代である窓」だけを抑える。明示の `Add` で次の世代が受理された後は、名前だけの Add はその次の世代に結ばれ、Framework は旧い枝と新しい枝の発行元を区別できない。旧い発行元の完全な遮断はここで行う。
+  2. **待たれない旧い `BeginAdd` の `Request` の失敗が、個体の失敗でない時にログされない**（SS-1 から移送した 5 (d) のうち、解放の失敗に由来しない残り）。旧い入口の最後の扱い（§10 の 4）と一緒に決める。
+  3. `AddAndCaptureStableAsync` の非正常経路は、SS-1 から移送した 7 のとおりここで読む。
 
 ### SS-4
 
@@ -427,6 +433,14 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 - **受け入れの向き:** 公開の契約と観測の出力が変わらない事（既存の test と patch の再利用の点検で示す）。個体の印の書き手が境界ごとに 1 つである事。`AddSceneCore` に当たる所が、1 つの変わる理由だけを持つ事（構造レビューで見る）。
 - **分割の検討:** 広いので、A1 で B・C（個体の手順と実体）と A・E（調停と観測）に分けるかを決める。
 - **SS-1 から移送した入力（2026-12-16。SS-1 の Phase D）:** 通常の撤去と生成の失敗の回収の違い（片付けの hook の例外の扱い、回収の印、所有の解除）を teardown policy として 1 か所に整理する案。SS-1 の中での分割の前倒しは要らないと判断した。SS-2 の上の「SS-1 から移送した入力」の 1・4 と同じ所を触るので、SS-2 の結果の後に A1 で読む。
+- **SS-2 から移送した入力（2026-12-17。SS-2 の Phase D。どれも SS-2 の凍結条件の合否を変えない。根拠の行は SS-2 の HANDOFF の §6・§7・§8）:**
+  1. **`GroupRootOf` の段数の上限と、`SceneResource` の親の定義の循環の検査**（C' の R2-1）。`SceneDirector.Instances.cs` の `GroupRootOf` は定義の親を 32 段で打ち切る。base から在り、使う所は Ready の前の需要の評価（`ExtendLineage`・`EvaluateOnce`・`EvaluateDemand`）だけで、受理の拒否（`CanAttachUnder`）にも部分木の数え（`IsUnder`）にも使わない。定義（`SceneResource.Parent`）を名前で引くので、上限は定義の循環の保護を兼ねる。外すなら循環の検査と一緒に決める。
+  2. **`SceneDirector.TreeClosure.cs` の分割。** 977 行（計画の見積もり +250）。計画の 3 責務（結ぶ判定・drain・片付けの記録）に、失敗の分類の側（`Quarantine`・部分木の結果の確定）が同じ file に入っている。変更の理由が違うので、調停の切り出し（§6 の A）で割る。`SubtreeDrain` はその種になる。
+  3. **Ready の手順で撤去を決めた個体の順。** `SceneDirector.Instances.cs` の Ready の手順は、需要 0 の予約で撤去を決めた個体に `IsClosing` を立てた後、部分木の印と drain の登録の前に外部の code（Ready の通知・継続）を走らせる。05-scene §5.14 の「閉じ始めの区間で外部の code の前に部分木を確定する」と字面が違う。祖先の鎖の判定と結ぶ時点の検査が閉じている部分木への受理を拒むので、凍結条件の違反を示す順序は見つかっていない。調停の整理で閉じ始めの区間の形に揃える。
+  4. **名前で解決した親の受理の時点の判定。** 名前だけの Add で解決した親には受理の時点で `CanAttachUnder` を当てず、結ぶ時点の検査で落ちる。受け入れ条件の違反は無い。受理の判定の置き場所を整理する時に揃える。
+  5. **`NecessaryAlways` の子の解放の失敗が、親の名前の再 Add を止める。** 子の名前の隔離で、親の次の世代の生成が隔離した子の名前に当たって `Failed` になる（親の名前を作り直せるのは、失敗した子が `OnDemand` の時だけ）。隔離と回復の範囲を決める時に扱う。解放の失敗からの回復（再試行、隔離した名前を解く手段）は、使う利用者が現れた時の後続とする。
+  6. **撤去の policy を 1 か所の部品へ寄せる構造の整理。** SS-2 は片付けの例外の規則を 1 つにし、記録して続ける関数を `RunCleanup` 1 つにしたが、file の割りは変えていない。上の「SS-1 から移送した入力」の teardown policy の案はこの形で読む。`WaitService` の token で取り消した待ち手が公開か終わりまで残る件（SS-1 から移送した 7）もここ。
+  7. **締切の後でも Unity のロードの直後で取消の掃除へ入る案。** 閉じている部分木の子に `OnStabled` を呼ばずに済むが、`SceneState` の遷移の意味を変えるので B の切り出しと一緒に決める。
 
 ## 10. 移行の方針
 
@@ -502,7 +516,7 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 - `MajorEventDriver` の捕捉の技巧が、context を受ける入口で要らなくなるか（§5）。
 - 調査の担当の報告のうち、起草の担当が抜き取りで確かめていない行（〔調査〕の印の所）。各スライスの A1 が、依拠する前に読み直す。
 - `OnStabled` の例外の後に残る個体や、先発の取消が合流者へ届く事に頼っている呼び手・test が在るか（O-2 で変わる副作用の範囲。SS-1 の A1 が一覧にする）。
-- 親が閉じ始めている時の名前だけの Add を、拒まずに次の世代の要求として受ける事（今と同じ）が、利用者の期待に合うか。拒む形との比較は SS-2 の A1 で行う。
+- ~~親が閉じ始めている時の名前だけの Add を、拒まずに次の世代の要求として受ける事が、利用者の期待に合うか~~ → SS-2 で拒むと決めた（owner、2026-12-16。[SS-2 の HANDOFF](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/2809c6295326cf9078827e1630275e153333404b/docs/handoff/SCENE_SYSTEM_SS2_TREE_CLOSURE.md) §4.3）。
 - 2 巡目の計画レビュー（対象 `01fa9505`）の指摘 R2-1〜R2-7 は解いていない。各スライスの A1 が答える（§9）。
 - 各 test の中身の網羅性は読んでいない。Unity では何も実行していない。
 

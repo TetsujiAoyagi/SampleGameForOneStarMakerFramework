@@ -3,6 +3,7 @@
 using System;
 using System.Collections;
 using System.Linq;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -10,6 +11,7 @@ using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
+using UnityEngine;
 using UnityEngine.TestTools;
 
 namespace OneStarMaker.Tests.SceneSystem
@@ -53,7 +55,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
-        public IEnumerator CancelCallbackFailure_RecordsFailedAndPreservesException()
+        public IEnumerator CancelCallbackFailure_LoggedOnce_UnloadCompletes()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
@@ -74,11 +76,14 @@ namespace OneStarMaker.Tests.SceneSystem
                 };
                 var add = director.AddScene("TestScene", null, CancellationToken.None);
                 await started.Task;
-                try { await director.UnloadScene("TestScene"); Assert.Fail("Cancel callback must throw"); }
-                catch (AggregateException ex) { Assert.IsInstanceOf<InvalidOperationException>(ex.InnerExceptions[0]); }
+                // SS-2 AC5: 取消の callback の例外は片付けの例外。1 回記録して進み、Unload は正常に戻る（PreLoad の決着の後）。
+                LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: cancel callback of TestScene .*callback failure"));
+                var unload = director.UnloadScene("TestScene").Preserve();
                 release.TrySetResult();
+                await unload;
                 await add;
-                Assert.AreEqual(1, sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "Failed" && !r.IsSuccess));
+                Assert.AreEqual(0, sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.Stage == "Failed" && !r.IsSuccess));
+                Assert.IsFalse(director.ContainsScene("TestScene"));
             }
             finally { release.TrySetResult(); AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
         });

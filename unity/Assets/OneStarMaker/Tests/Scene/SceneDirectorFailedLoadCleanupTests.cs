@@ -253,7 +253,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
-        public IEnumerator Recover_ResumesFailedPreUnload_AndAllowsReAdd()
+        public IEnumerator Recover_FailedPreUnload_LoggedAndRemoved_AllowsReAdd()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
@@ -283,6 +283,8 @@ namespace OneStarMaker.Tests.SceneSystem
                 };
             };
 
+            // SS-2 AC5: 片付けの例外は 1 回記録して撤去を続ける（止まった撤去の再開ではなく、最後まで外す）。
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of TestScene .*PreUnload failure"));
             var addTask = director.AddScene("TestScene", null, CancellationToken.None);
             await viewInEntered.Task;
             var unloadTask = director.UnloadScene("TestScene");
@@ -318,7 +320,7 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
-        public IEnumerator Recover_ResumesFailedUnityUnload_AndAllowsReAdd()
+        public IEnumerator Recover_FailedUnityUnload_QuarantinesName()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
@@ -344,6 +346,8 @@ namespace OneStarMaker.Tests.SceneSystem
                 }
             };
 
+            // SS-2 AC6: 実体の解放の失敗は個体を ReleaseFailed で終えて名前を隔離する（再試行しない。Director の閉鎖まで残る）。
+            LogAssert.Expect(LogType.Exception, new Regex("Unity unload failure"));
             var addTask = director.AddScene("TestScene", null, CancellationToken.None);
             await viewInEntered.Task;
             var unloadTask = director.UnloadScene("TestScene");
@@ -368,18 +372,23 @@ namespace OneStarMaker.Tests.SceneSystem
             {
             }
 
-            Assert.IsFalse(director.ContainsScene("TestScene"));
-            Assert.IsFalse(director.HasPendingUnload("TestScene"));
+            Assert.IsTrue(director.ContainsScene("TestScene"), "SS-2 AC6: the quarantined pair stays until the Director closes");
             DestroyRoots(roots);
 
             director.RootObjectsFactory = null;
             director.UnitySceneUnloadAction = null;
-            await director.AddScene("TestScene", null, CancellationToken.None);
-            Assert.AreEqual(SceneState.Stable, director.GetSceneState("TestScene"));
+            try
+            {
+                await director.AddScene("TestScene", null, CancellationToken.None);
+                Assert.Fail("the quarantined name must reject the legacy Add");
+            }
+            catch (InvalidOperationException)
+            {
+            }
         });
 
         [UnityTest]
-        public IEnumerator Recover_ResumesFailedAfterUnload_AndAllowsReAdd()
+        public IEnumerator Recover_FailedAfterUnload_LoggedAndRemoved_AllowsReAdd()
             => UniTask.ToCoroutine(async () =>
         {
             var director = SetupSingleScene();
@@ -409,6 +418,8 @@ namespace OneStarMaker.Tests.SceneSystem
                 };
             };
 
+            // SS-2 AC5: 片付けの例外は 1 回記録して撤去を続ける。
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnAfterUnLoadedImpl of TestScene .*AfterUnload failure"));
             var addTask = director.AddScene("TestScene", null, CancellationToken.None);
             await viewInEntered.Task;
             var unloadTask = director.UnloadScene("TestScene");
@@ -467,7 +478,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.IsTrue(director.HasPendingUnload("TestScene"));
 
             // revision 13: 生成の失敗の回収の中の片付けの hook の例外は 1 回ログし、hook を呼び直さずに最後まで外す。
-            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnPreUnLoadedImpl of TestScene .*PreUnload always fails"));
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of TestScene .*PreUnload always fails"));
 
             gate.TrySetResult();
 
@@ -522,7 +533,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.IsTrue(director.HasPendingUnload("ChildA"));
             Assert.AreNotEqual(SceneState.PreUnloading, director.GetSceneState("ChildA"));
 
-            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnPreUnLoadedImpl of ChildA .*ChildA PreUnload always fails"));
+            LogAssert.Expect(LogType.Error, new Regex("Cleanup failure: OnPreUnLoadedImpl of ChildA .*ChildA PreUnload always fails"));
 
             viewInRelease.TrySetResult();
 
