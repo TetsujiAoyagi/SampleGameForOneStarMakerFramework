@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `B`（A3 revision 6 を 2026-12-16 に凍結。外部計画レビュー 3 と 12:57 UTC の再確認を §5.1 で採否に分けた版。Phase B の着手待ち。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
+- status: `C`（A3 revision 6 を 2026-12-16 に凍結。revision 6 の Phase B を 2026-12-16 に完了（§6）。発見 C と独立レビューの着手待ち。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
 - branch: `claude/content-loadable-per-load`
 - implementation base commit: `ee0cc367`（develop、PR #299 のマージ。A1 を始めた時点）
-- implementation head commit: `未固定`
+- implementation head commit: `831045a3`
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: TetsujiAoyagi、2026-12-16、revision 6（commit `86630855` の本文）、外部計画レビュー 3 と 12:57 UTC の再確認の指摘を全て採った revision 6 を owner が凍結を承認（Draft PR #300 の作業 session での承認）。revision 3 の凍結（2026-12-16、`f0600d05`）は Phase B の差し戻しで置き換わった
 - risk: `high`（revision 4 で `normal` から上げた。理由は §2「risk の判断」）
 - owner: TetsujiAoyagi
@@ -20,13 +20,13 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: high` で独立レビューと証拠の監査を行う）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。
-  - 次の作業: B は §0〜§5 を読み、§4 の順に実装する（revision 3 の B の commit `cd12b668` の上に session の修正と AC6 の test を足し、§4 の backend のコメントを直す）。
-  - 読む範囲: 全節（Phase A の既定）。revision 4 の変更は本文に「revision 4」と書いた所と §5.1 の revision 4。
-  - 必要な権限: なし（文書だけ）。
-  - 停止規則: §4 の差し戻しの条件に当たったら実装を止め、§6 に観測を書いて Phase A へ戻す。
-  - 引き渡さないもの: なし（A2 の指摘と採否は §5.1 に記録済み）。
-  - 担当の起動の形: Phase B の担当は非対話（CLI）で動く。owner は答えられないので確認を求めず、停止規則で止まる。他の担当を起こさない。担当は §0 の照合（引継ぎ票）に従って始める。commit は担当が切り、push と PR の状態ブロックは進行役（PR #300 の作業 session）が行う。Unity を起動する前に、動いている Unity の process と空きメモリを確かめ、他の Unity が居れば待つ。§6 の implementation head は SHA で書く。
+  - 次の Phase・役割: 発見 C（構造・契約のレビュー）と独立レビュー（C' の前半）。動作確認は対象なし（§5「操作・実行時・目視条件の検証経路: 対象なし」）。
+  - 次の作業: 発見 C は implementation base `ee0cc367` から implementation head までの差分を §2〜§5 と照合する。独立レビューは C' 用の blind 入力（未生成。進行役が implementation head から作る）だけで読む。
+  - 読む範囲: 発見 C は既定（§0〜§8）。独立レビューは所定の blind 入力だけ。
+  - 必要な権限: 発見 C は Unity 不要（読むだけ）。判定 C の実行は発見 C と独立レビューの収束の後。
+  - 停止規則: 阻害の指摘は B へ戻す。設計判断が要る指摘は、ワークフローの「新しい事実の分類」で A 再開かを決める。
+  - 引き渡さないもの: 独立レビューに発見 C の所見と §6 の T1 の経過を渡さない。
+  - 担当の起動の形: commit は担当が切り、push と PR の状態ブロックは進行役（PR #300 の作業 session）が行う。Unity を起動する担当は、起動の前に動いている Unity の process と空きメモリを確かめる。
 
 ## 1. 目的と対象外
 
@@ -272,6 +272,23 @@ session の修正の配置の理由: 直す対象は session が native の task
   - このスライスへの影響: AC3b（I1(c)、S2）は、session を直さないと凍結した手順のまま合格にできない（遅れた cleanup が走らない）。P3（遅れた cleanup の過剰な解放）も、cleanup が走らない限り赤の意味を持たない。test が片付けで session を閉じられないと、同じ Editor の process の後の test が登録で落ちる（上の連鎖）。
 - 未実行: 判定必須の test の合格、AC1 以降の case、§5 の未確認 (2)、全回帰。
 - この節は revision 3 の Phase B の記録で、revision 4 の計画の入力にした。revision 4 の Phase B の結果はこの下に足す。
+
+### revision 6 の Phase B（2026-12-16）
+
+- 状態: 完了。implementation head `831045a3`（`cd12b668` の上。§4 の (4)・(5) と backend のコメント）。担当: Claude（Anthropic）、非対話の session。差し戻しの条件には当たらなかった。
+- 実装した物:
+  - `ContentDirectorySession`: `LoadAssetAsync`・`LoadSceneAsync`・`InstantiateAsync` から `Preserve()`・`AttachExternalCancellation`・`terminalCleanupOwnsCounter`・3 つの `DrainAbandoned*` を消し、§4 の形にした。private の `AwaitThroughObserver`（handoff を作り観測者を起動し、`AwaitHandoff` を返す）、`AwaitHandoff`（`ct.Register` で `TrySetCanceled(ct)`、method を抜ける時に解く。handoff を 1 回 await）、観測者 `ObserveNative`（`async UniTaskVoid` 1 つを 3 経路で共有。後始末を引数で受ける）の 3 つ。観測者は起動の時に同期に `BeginOperation()`、native を 1 回 await、成功なら `_liveTokens` を足してから `TrySetResult`、false なら戻して後始末（失敗は `_failedCleanups`）、native の例外は `TrySetException`、finally で `CompleteOperation()`。呼出側の「結果を受けた後に `ct` が立っていた」分岐は残し、3 経路とも `_liveTokens` を戻す（Scene・Instantiate は呼出側の増加を消したので戻しを足した）。呼出側の区間は今と同じく finally で必ず `CompleteOperation()`。§3 の「観測者 1 つ」に対し、呼出側の待ちを包む private の helper 2 つを足した（3 経路の同じ手順を 1 か所にするため。新しい型・file・公開面は無い）。775 行（予想 約 780）。
+  - `UnityContentDirectoryBackend` のコメント: 「確かめている」を「Editor 6000.6.9f1 の実測にあり、製品の経路の上では `BuildContentDirectoryIntegrationTests` が検証する」にした（§4。判定 C の合格の後に断定へ戻してよい）。
+  - `ContentDirectorySessionTests` を `partial` にした（881 行のまま）。`ContentDirectorySessionTests.Cancellation.cs`（新規、338 行）: §3 の 8 つの test 名で AC6a〜AC6g。3 つの load の method が `async UniTask<T>` で test の `UniTaskCompletionSource<T>` を 1 回 await する fake の native、Object と Scene の entry を持つ root と一時 directory・texture・fake の instance を片付ける fixture、`UniTask.Yield` を 1 回ずつ上限 600 frame まで待つ helper。失敗の message は全て `[AC6x]` で始まる。close の上限の失敗の message は「…close が 600 frame の内に終わらない」。
+- 機械検査: `pwsh tools/contract-audit.ps1` 違反 0（commit の前の working tree）。`docs-audit` はこの HANDOFF の更新の後に流した。compile は T1 の run で通った（下の 1 回目の compile error を直した後。触った file の `warning CS` は log に無い）。
+- T1（2026-12-16、6000.6.9f1、`-WithGraphics` なし、見張り `watch-unity-run.ps1` 越し。run は repo の `TestResults` の下で git 管理外）:
+  - 1 回目（§5 の起点 filter）: compile error 2 件（新しい test file に `using OneStarMaker.Runtime.AssetManagement;` が無く `SceneLoadOptions` が解決しない）で test は走らなかった。直した。
+  - 2 回目（同じ filter）: Unity が `PurposeBuildIndexIntegrationTests` の content の build（player script の compile）の途中で `mono-2.0-bdwgc.dll` の access violation（`0xc0000005`、Windows の Application の log の 22:41 の APPCRASH）で落ち、`results.xml` が無く step `failed`。落ちる前に新しい test は AC4 と AC2c(3) の unload の log まで進んでいた。落ちた test が残した `unity/Assets/OneStarMakerGenerated/` の fixture は消した。repo の文書に同じ crash の記録は無い。
+  - 限定 filter（§5 の判定必須の filter）: step `passed`・exit 0・自然終了。34 件全部 `Passed`（AC6 の 8 test、既存の session の test 全部、`SameEntryHeldByManyHoldersLoadsAndReleasesIndependently`、`ScenePrefabTextureAndTwoRepresentationsBuildAndMoveAsOneDirectory`）。
+  - 3 回目（起点 filter、変更なしで crash の再現を見る 1 回だけ）: step `passed`・exit 0・自然終了、384 件全部 `Passed`、約 20 分。crash は再現しなかった。原因は調べていない（1 回の再実行で止めた。後の run で同じ症状が出たら、この記録と突き合わせる）。
+- §5 の未確認の初回確認: (1) AC3a の前提は今回の head でも成り立った（AC3a の assert が通った）。(2) 10 frame の窓は延ばさずに足りた。限定 run の log で、AC4 は最後の handle を離した後 2 frame、AC2c(3) は追い出しの後 1 frame で prefab・material・texture が unload された。確認点の値は表のとおり 10 frame。
+- 任意の (5) 先行の赤の確認（§4）: 行っていない（判定の証拠は §5 の P6 の run）。
+- 未実行: 誤った実装の patch の run（P1〜P6。判定 C）、全回帰（全回帰ゲート）。
 
 ## 7. Phase C
 
