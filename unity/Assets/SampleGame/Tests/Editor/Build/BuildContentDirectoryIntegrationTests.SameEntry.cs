@@ -144,6 +144,9 @@ namespace OneStarMaker.Tests.Editor.Build
                     await WaitUntilBoundedAsync(id, () => native.EntryRecords.Count >= before + 2, "2 つの load が包みへ委譲されない");
                     Assert.That(native.EntryRecords[before + 1], Is.True,
                         $"[{id}] 2 つ目の委譲の入口で 1 つ目の実 backend の task が終わっていた（load の途中の再要求になっていない）");
+                    // 上限なしで待つと、誤った実装で native の待ちが終わらない時に [Timeout] で落ち、message が case の ID を持たない。
+                    await WaitUntilBoundedAsync(id, () => instantiate.Status != UniTaskStatus.Pending && load.Status != UniTaskStatus.Pending,
+                        "Instantiate と Load が終わらない");
                     var copy = holders.AddCopy(await instantiate);
                     var handle = holders.AddHandle(await load);
                     Assert.That(copy != null, Is.True, $"[{id}] Instantiate の copy が null");
