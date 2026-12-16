@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（差し戻し 1 巡目を B で直した。発見 C の修正差分の読みと、owner による revision 4 の確認を待つ。判定 C・C' は未着手）
+- status: `C`（差し戻し 2 巡目まで B で直した。revision 4 は owner が採った。発見 C の修正差分の読みを待つ。判定 C・C' は未着手）
 - branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
 - implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
-- implementation head commit: `eb184197`（差し戻し 1 巡目の後。前の head は `12626874`）
-- A3 凍結記録: owner（root）、2026-12-16、対象 revision 3。根拠: owner が「（M1 を）始めて。何もなければ凍結して」と指示し、凍結の前の実測 M1 が凍結条件の意味・合否を変えなかった（§5.6）。U-1 は owner が推奨の R を採った
+- implementation head commit: `271c5204`（差し戻し 2 巡目の後。前の head は `eb184197`・`12626874`）
+- A3 凍結記録: owner（root）、2026-12-16、対象 revision 3。revision 4（§4.6・§5.2 の B2 の行と、§5.3・§5.4 の名指しの method の追加）は owner が 2026-12-17 に採った（§5.6）。根拠: owner が「（M1 を）始めて。何もなければ凍結して」と指示し、凍結の前の実測 M1 が凍結条件の意味・合否を変えなかった（§5.6）。U-1 は owner が推奨の R を採った
 - risk: `high`（所有者・寿命・公開 API・並行処理を変える）
 - owner: root（依頼者）
 - created: 2026-12-16
@@ -20,7 +20,7 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: (1) owner: §5.6 の revision 4（§4.6・§5.2 の B2 の行。旧い Add は窓の中の取消として正常に戻る）を確認する。外部レビューの P1-2 は「後者に賛成、凍結条件・互換表・test の言明を一致させてから再凍結」で、この revision で一致させた。(2) 発見 C: 修正差分 `5ab3109b..eb184197` の製品と test（§6 の差し戻し 1 巡目）だけを読み、F1・F2・外部レビューの P1-1・P2 の解消を確かめる。(3) その後、判定 C（§5.4 の patch。W5 は F1 の test で、W8・W11・W27・W31 は §7 の当て方で）。C' は発見 C の差し戻しと別に行える
+  - 次の Phase・役割: (1) 発見 C: 修正差分 `5ab3109b..271c5204` の製品と test（§6 の差し戻し 1 巡目・2 巡目）と revision 4（§4.6・§5.2・§5.3・§5.4 の追加の行）だけを読み、F1・F2・外部実装レビューの P1-1（2 巡目の孫ありを含む）・P2 の解消を確かめる。(2) その後、判定 C（§5.4 の patch。W5 は `ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent` で、W8・W11・W27・W31 は §7 の当て方で）。C' は発見 C の差し戻しと別に行える
   - 読む範囲: B は §0、§5.3〜§5.4、§6、§7。他は既定
   - 必要な権限: Unity（B の T1 と、発見 C の修正確認の限定 run。主の checkout では流さず、検証用の checkout で流す）
   - 停止規則: F1 の直しで `Instances.cs:780-786` の閉じ始めの区間に部分木の印を足すと、W5 を観測できる状態が code から無くなる。その時は B で直さず Phase A へ戻す。C' には発見 C の所見（§7）を渡さない
@@ -701,6 +701,13 @@ catch (SceneReleaseFailedException ex)
   - `UserRemoveOfIncrementalChild_ParentFailsMidway_KeepsNormalHookHandling`（nit、§6 の 11）: 常に通る「回収のログ 0」を、子の AfterUnload の例外の「Cleanup failure」の記録が P の失敗の有無で同じ 1 回である言明に置き換えた。
 - 計画（revision 4、§5.6）: F3 / P1-2 の B2 の旧い Add は、窓の中の取消として正常に戻る（§4.6 に行を足し、§5.2 の行を直した）。§6 の 3 の書き直しをそのまま使う。
 - T1（検証用の checkout、§5.4 の起点 filter `OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming`、`watch-unity-run.ps1`）: implementation head `eb184197` で 630 件 Passed 630（step passed・自然終了・compile error 0、log に `ObjectDisposedException` 0。`TestResults/b2-t1-run2`）。途中の run: 触った 4 class の限定 run（`b2-touched1`、81/82）と T1 の 1 回目（`b2-t1-run1`、628/630）の失敗は、上の F2 の 2 回の固定の入力（2 件目の失敗は 1 件目が待たなかった旧い Add の例外の漏れ）。
+
+### 差し戻し 2 巡目（2026-12-17、外部実装レビュー 2 巡目の P1）
+
+- 入力: §5.6 の外部実装レビュー 2 巡目。1 巡目の修正（印だけで Active に着いていない失敗世代は回収が受け持つ）は、個体ごとに Active かだけを見ていた。失敗した子 C の下に Active な NecessaryAlways の孫 N がいると、回収は N を「印があり Active」として祖先の引き取りに任せて N の終端を待ち、祖先の drain は C の Active か終端を待って、互いを待った。
+- 赤の確認: 反例 test を孫あり／なしで回す形にし、test だけの commit（`ed4b0a10`、製品は `eb184197` と同じ）で流した。孫なしは通り、孫ありで `Remove(P)` が 120 frame で未完了（最後の通知は `Ready:N`。検証用の checkout の `TestResults/b3-p11na-red`）。
+- 修正（`SceneDirector.FailedLoadCleanup.cs`）: 群の根をこの回収が外す時（根が Active でなく、撤去の所有も撤去の開始も無い。`RootReclaimedHere`）、祖先の閉鎖の印だけを持つ Active な member を待たない。根の取消の掃除（`CleanupCanceledSceneCore`）が、所有の無い Active な子孫の所有を取って 3 相で外す（既存の処理）。所有か撤去の開始がある member の終端を待つ規則は変えない（二重の実行はしない）。
+- T1（検証用の checkout、§5.4 の起点 filter、`watch-unity-run.ps1`）: implementation head `271c5204` で 630 件 Passed 630（step passed・自然終了・compile error 0、log に `ObjectDisposedException` 0。`TestResults/b3-t1-run1`）。
 
 ### 動作確認
 
