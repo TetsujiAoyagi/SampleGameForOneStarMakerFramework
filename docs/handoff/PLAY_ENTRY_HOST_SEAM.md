@@ -3,13 +3,13 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。B 差し戻し 2（外部実装レビューの残りの P1）を修正済み（§6）、動作確認の取り直し待ち
+- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。B 差し戻し 2（外部実装レビューの残りの P1）を修正済み（§6）。動作確認の取り直し 2 で期待との差なし、発見 C・独立レビュー待ち
 - branch: codex/s5-b-host-seam
 - implementation base commit: 2d0a6ad7fb9ded601cf39ae5fca35ce4d79f2c9f
 - implementation head commit: a3b5ae0525f642f80002ba7a87256e528f713fd6
 - risk: high（ログ定数の内部可視性と reload 後の監視先を扱うため）
 - owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18・20 章、README「試す」。
-- 次は動作確認の取り直し（B 差し戻し 2 の後。製品が変わったため）。実行担当は B 以外のローカル担当で、`pwsh tools/s5a-play-record.ps1 -RunId <一意な英数字> -Commit <implementation head> -CheckHostEntry` を 1 回走らせ、§5 の期待と原記録を比べる（再実行用の checkout E は import 済み）。`-CheckHostEntry` は予約の後に delayCall の配りを 1 回呼ぶ（§6「B の差し戻し 1」）。読む範囲は §0〜§6。必要な権限は Unity の実 Editor の起動。動作確認の後は発見 C と独立レビュー。判定 C・C' はこの担当が起動しない。
+- 次は発見 C と独立レビュー（同じ implementation head を読む。独立レビューには発見 C の所見を渡さない）。動作確認の取り直し 2 は期待との差なし、未実施の条件はなし（§6「動作確認の取り直し 2」）。読む範囲は各担当の既定（SKILL.md の表）。判定 C・C' はこの担当が起動しない。動作確認の原記録はローカル（未保存）で、対象 head は implementation head と同じ。
 - Phase A snapshot は不要（照合 script・期待値・patch なし。凍結入力はこの HANDOFF と固定 base だけ）。B result（B→C）、evidence（C→監査）、blind bundle（進行役→C'）と各取得案内は未生成。証拠の取得はローカル担当。C' には固定した blind 入力だけを渡す。A3 後の決定記録は PR 上の別記録、未開始。
 - task は s5-b-host-seam。Windows 側で 2026-12-17 に start し、status は active/end-not-recorded（version 1）。
 
@@ -218,6 +218,13 @@ B 適応として直した（Phase A は再開しない）。外部実装レビ�
 - **P1（採用）:** `PlayerOverlayAttempt.startup` の初期値が NotStarted なので、`{"outcome":"Launched"}` が起動前の記録として Found になり、観測先を消して B を許していた。`PlayerOverlayRecords.ReadAttemptForObservation` は、初期値を番兵にした別の型で outcome と startup の欄の有無を読み（JsonUtility は欠落と既定値を区別しない）、欠けた記録を Corrupt にする。`SemanticProblem` は outcome と startup の組を照合する: 入口は Launched / LaunchedWithoutOverlay を Pending と一緒に書き（`PlayerOverlayLaunch.cs` の起動の段）、拒否・失敗を NotStarted と一緒に書く（`Refused`・`Stopped`）ので、起動した outcome と NotStarted、拒否・失敗の outcome と起動した startup を破損にする。入口が書く拒否の記録はそのまま通る。
 - テスト: `FinishAfterStateLoss_SemanticallyBrokenRecords_KeepTheKeyAndRefuseB` に、startup の欠け・outcome の欠け・起動した outcome と NotStarted・拒否の outcome と Pending を足し、実 PumpOnce でキーの保持と B の拒否（照合し直しの後も副作用 0）を確かめる。入口の書込関数で書いた拒否の記録が Found になる対照も足した。
 - 検査（B の session の観測。判定の入力にしない）: T1 は同じ 40 class の filter で 782 件全て Passed・自然終了、compile error 0。contract-audit・docs-audit はエラー 0。
+
+### 動作確認の取り直し 2（2026-12-17、B 差し戻し 2 の後）
+
+- 対象 head `a3b5ae05`。実行担当は B 以外のローカル担当（前回と同じ別 session）。コマンド `pwsh tools/s5a-play-record.ps1 -RunId s5b-oc3 -Commit a3b5ae0525f642f80002ba7a87256e528f713fd6 -CheckHostEntry`。checkout E を対象 head へ切り替え、Editor 6000.6.9f1 を 1 回起動。driver の exit 0、case-end の base ok、Editor は signal・終了コード 0・強制なし、checkout の復元一致。原記録は driver の checkout の `TestResults/scenario/s5a/s5b-oc3/`（ローカル、未保存）。
+- R1: 期待との差なし。reload の後に record は `NotEntered`・`observing=false`・`enteredPlayTime=0`（spring-full / Source）、無関係な Error の後も不変（errors=0）。
+- R2 と接続確認: 期待との差なし。保存値の元 `|`、初期値 `all-full|Built`、窓の callback の後 `spring-full|Source`。`RequestVerify` の戻り `reason=<none>`、ledger 空。spy は配りの前から `calls=spring-full;|reserved=False|ledger=`（呼出し 1 回、ledger 不変）、配りの後も同じ。Play 前の保存値 `spring-full|Source`。log に `state=EnteredPlay … errors=0 exceptions=0`（policy spring-full / Source、keys=2）、Play 中の record は observing true・isPlaying true、policy は保存値と一致。Exit の後 observing false・isPlaying false。Play 設定 `True|1`、入口の保存値 `|` に戻った。
+- 観測の注記（差ではない）: 前回と同じく、配りを呼ぶ前に予約の delayCall が走っていた。
 
 ### 未実行
 
