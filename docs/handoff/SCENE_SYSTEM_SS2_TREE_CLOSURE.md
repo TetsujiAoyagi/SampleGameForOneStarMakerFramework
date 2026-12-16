@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（Phase B 完了。発見 C と独立レビューの着手待ち）
+- status: `C`（発見 C の 1 巡目を記録。B への差し戻し 2 件と、owner に返す凍結条件の変更 1 件。独立レビューは未着手）
 - branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
 - implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `12626874`
@@ -20,11 +20,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の発見 C と、独立レビュー（C'）。動作確認の対象は無い（§6）。発見 C は §5.3 の判定必須の限定 run と §5.4 の patch の点検から始め、§6 の「HANDOFF との差」の 3・4・12 を必ず見る
-  - 読む範囲: 既定
-  - 必要な権限: Unity（EditMode の限定 run。主の checkout では流さず、検証用の checkout で流す）
-  - 停止規則: §6 の B 適応のどれかが凍結した条件の意味を変えると判断したら、判定へ進まず Phase A へ戻す。C' には発見 C の所見を渡さない
-  - 引き渡さないもの: なし
+  - 次の Phase・役割: (1) owner: §7 の F3（凍結した §5.2 の B2 の行の言明を変えるか）を決める。(2) Phase B の差し戻し: §7 の F1・F2 を直す（B 適応）。F3 を owner が推奨どおり採れば、Phase A の revision 4 で §4.6・§5.2 の行を直し、B の書き直しをそのまま使う。(3) 修正の後、発見 C が修正差分だけを読む（1 巡目の差し戻し）。独立レビュー（C'）は未着手で、発見 C の差し戻しとは別に同じ head か修正後の head で行える
+  - 読む範囲: B は §0、§5.3〜§5.4、§6、§7。他は既定
+  - 必要な権限: Unity（B の T1 と、発見 C の修正確認の限定 run。主の checkout では流さず、検証用の checkout で流す）
+  - 停止規則: F1 の直しで `Instances.cs:780-786` の閉じ始めの区間に部分木の印を足すと、W5 を観測できる状態が code から無くなる。その時は B で直さず Phase A へ戻す。C' には発見 C の所見（§7）を渡さない
+  - 引き渡さないもの: §7 の所見を C' へ
 
 ## 1. A0 planning packet（代替構成のレビューはこの節だけを読む）
 
@@ -672,7 +672,38 @@ catch (SceneReleaseFailedException ex)
 
 ## 7. Phase C
 
-未着手
+### 発見 C（1 巡目、2026-12-17）
+
+- 種別: 発見。対象 implementation base / head `2d0a6ad7` / `12626874`（引き継いだ commit `5ab3109b`。差分は HANDOFF だけ、PR の状態ブロックと一致を確かめた）。
+- 使用した evidence bundle の取得案内・状態: 未生成（発見 C は固定した commit の diff と B の T1 の生の結果で行った。判定 C 用の bundle は判定 C で作る）。
+- 機械検査: `pwsh tools/contract-audit.ps1` errors 0・warnings 0。`pwsh tools/docs-audit.ps1` errors 0（警告 6 は他の HANDOFF）。AC15 は base で 3 件・head で 0 件、`TearDownActiveBranchAsync` の本文の `_removeBranch(` は 1 件。
+- 構造適合: 変更した file は §3 の責務マップのとおり（`SceneDirector.cs` の +55 は閉鎖での drain の打ち切りと部分木の結果の決着で、§4.4 の閉鎖の行の実装）。asmdef・namespace・Runtime / Editor・Game → Framework の境界は計画どおり。SampleGame は §4.9 の delegate 2 つの形で、`IScenes` を持たない形を保つ。`SceneDirector.TreeClosure.cs` は 978 行（§6 の 13）で、計画の 3 責務（結ぶ判定・drain・片付けの記録）に、失敗の分類の側（`Quarantine`・部分木の結果の確定）が同じ file に入っている。変更の理由が違うので、SS-5 の分割の入力にする（後続）。
+- 現在の問いを阻害する findings:
+  - **F1（B へ、B 適応）W5 は名指しの test で赤にならない。** 違反: §2.5 の判定定義（§5.4 の patch が全部名指しの test で赤）。理由（code）: 閉じ始めの区間 `PlanSubtreeClose` は部分木の全 member に `MarkClosedByAncestor` で `IsClosing` を立てる（`SceneDirector.TreeClosure.cs:372-375`、`SceneLifetime.cs:270-274`）。`ClosingSubtree_RejectsGrandchildOfReservedChild` は P の drain の窓で `AddChild(N, "Y")` を出すので、直接の親 N だけを見る判定（`CanAttachUnder` の `TreeClosure.cs:223` の 1 段目）でも拒まれる。直接の親と祖先の鎖の判定が分かれる状態は code に在る: 需要 0 の予約で Ready に達した C は、Ready の手順で C だけに `IsClosing` が立ち（`SceneDirector.Instances.cs:780-786`）、部分木の印は撤去の開始（`StartRemovalAfterReady` → `RemoveSceneCore` の `CloseSubtreeOf`）まで立たない。その間に Ready の通知（`Instances.cs:810`）が走る。直し: 名指しの method に、この窓の場合（C の要求を締切の後に取り下げて需要 0 の予約にし、C の Ready の通知から `AddChild(N, "Y")` と名前だけの `Add("Y")` を出し、`Rejected(ParentLeaving)` と Y の Factory 0 を言明する）を足す。W5 の言明（`AddChild(N, "Y")` が受理される）は変えない。
+  - **F2（B へ、B 適応）§6 の 4 の `StabledRemovesOwnAncestor_NotReady` の旧い Add の言明が、両方の場合に「正常に戻るか `InvalidOperationException`」を許す。** 違反: AC14・N8（SS-1 の T22 の guard。§5.2 の「表に無い言明の変化は §4.6 と照合する」）。根が先に在る場合と自動生成の場合のそれぞれで、旧い Add が閉じ始めの前に出るか後に出るかは決まるはずで、§4.6 の行（T22 の正常な戻り、T13 の `InvalidOperationException`）のどちらか 1 つに当たる。両方を許すと、閉じ始めの前に出た旧い Add が失敗する誤り（T22 の破れ）でも通る。直し: 場合ごとに当たる行の結果を言明する。時点が本当に決まらないなら、その理由を code で示して comment に書く。
+  - **F3（owner へ。凍結条件の意味の変更）§6 の 3 の `ParentRemovedAfterPreLoad_LegacyThrowsInvalidOperation` は、凍結した §5.2 の行の言明（旧い Add は `InvalidOperationException` を保つ）と逆の言明（正常に戻る）に書き直されている。** 違反: §5.2・AC14、N8（SS-1 §4.10 の保つ行。§4.6 に「変える」の行は無い）。B の説明は事実と合う: SS-1 の例外は、取消を見ない PreLoad が戻った時に親が辞書から外れていた事だけから来ていた（`SceneDirector.Loading.cs:933-941` の条件）。SS-2 の N2 では親は子の決着まで辞書に残るので、この条件は親の撤去の経路では成り立たず、B2 は PR #285 の AC9 の guard（`DistanceBranchClosureTests` の 3 件。窓の中の取消は正常に戻る）と同じ状況になる。両方の言明を満たす規則は、入口や撤去の手段で子の戻り方を分けない限り無い（§4.6 の「1 つの個体の規則は 1 つ」）。したがって凍結した 2 つの言明は両立せず、どちらかの意味を変える。§0 の停止規則により判定へ進まない。推奨: B の書き直し（正常に戻る）を採り、Phase A の revision 4 で §4.6 に「親の撤去で窓の中で取り消された子への旧い Add は、SS-1 の『親が管理外』の `InvalidOperationException` ではなく、窓の中の取消として正常に戻る（変える）」の行を足し、§5.2 の行を直す。製品と test の変更は要らない。owner が `InvalidOperationException` を保つ方を採る時は、PR #285 の AC9 の 3 件の言明を変える事になり、同じく Phase A で扱う。
+- §6 の B 適応のうち阻害にしない物（読み方の確定）: 1・2（`ParentOwnsChild_DuplicateUnloadJoins` を保つ形で、base の振る舞い）、5（§4.6 の「隔離の名前への旧い Unload が即時に戻る」の文言どおり。base の LoadCanceled の場合だけ `InvalidOperationException` だった事は §4.6 の行が拾っていなかった）、6（`CancelCallbackFailure_LoggedOnce_UnloadCompletes` は §4.6 の「片付けの例外で旧い Unload が失敗する（変える）」の行）、7（span の名前・stage は変えていない。§1.4 の範囲）、8、9、10（§4.4 の「隔離した名前の下の世代」に既に書かれた帰結で、新しい事実ではない）、11（下の nit）、13（構造適合の欄）。
+- §5.4 の patch の言明の読み（push した head の code。Unity は使っていない。W1〜W14・W27 と W15〜W31 は同じ model の別の subagent 2 本が読み、阻害と判断した物と W26 は判断担当が自分で読んだ）:
+  - 赤になる経路を確かめた: W1・W2・W3・W4・W6・W7・W9・W10・W12・W13・W14・W15・W16・W17・W18・W20・W21・W22・W23・W24・W25・W26・W28・W29・W30。
+  - 赤にならない: W5（F1）。
+  - 当て方で結論が分かれる（判定 C が patch を書く時の注記。阻害にしない）: W8 は PreUnloading の通知の前に `IsClosing` を立てる全部の所（`TreeClosure.cs:304`・`:334`、`Unloading.cs:271` の `TakeClaim`）を通知の後へ動かさないと、残りが隠す。W11 は membership に入れる形では `Seal` の後の登録が拒まれて隠れるので、結果の確定（`TreeClosure.cs:796-802`）か撤去の flow に次の世代の待ちを足す形で書く。W27 は登録を (B) の後へ動かすだけでは、`RegisterDrainMember`（`TreeClosure.cs:456-469`）が登録の時点の状態を読むので数が合い、赤にならない。言明の失敗の観測（終端の取りこぼし）は、(A) で読んだ状態で後から登録する形で生じるので、その形で書く。W31 は確定の判定を個体の終端だけにする形（`TreeClosure.cs:855`）で書く。`_phaseHeld` だけを外す形では、C がまだ生きているので隠れる。
+  - 確かめられない（判定 C の patch の run に残す）: W19。回収が始まる時、C は群の member から外れている（`Instances.cs:1093-1096`）ので、群の member を回る解放のやり直しは C に届かない。名前で辞書を引くやり直しなら赤になる。名指しの test（`ReclaimAfterReleaseFailure_DoesNotRetry`）が回収と撤去の重なりを作れているかも、この読みでは確かめていない。
+  - 観測の形が §5.4 の文と違うが赤になる（判定 C の照合の注記）: W9（旧い P の下の登録ではなく、同期の `ParentRemoved` で `Within` が投げる）、W10（早い生成ではなく次の世代の `InvalidOperationException`）、W13（失敗ではなく上限まで Pending）、W23（`Remove(P)` の完了ではなく P の終わりの順）、W25（Summer の発行の時点ではなく、戻った直後の台帳の値）、W30（次の季節の発行ではなく remover の 2 回目の呼び出しの待ち）、W14 の 0 回の側（明示の Assert ではなく `LogAssert.Expect` の後検査）。
+- 後続スライスへ移送する findings・注記:
+  - `Instances.cs:780-786`: Ready の手順で撤去を決めた個体は、`IsClosing` を立てた後、部分木の印と drain の登録の前に外部の code（Ready の通知・継続）を走らせる。§4.2 の線形化点の文（閉じ始めの区間で外部の code の前に確定する）と字面が違うが、`CanAttachUnder` の祖先の鎖の判定と、結ぶ時点の検査（`Loading.cs:1368`）が N1 を保つので、凍結した条件の違反を示す順序は見つからなかった。SS-5 の調停の整理の入力。F1 の直しではここを変えない（§0 の停止規則）。
+  - `Instances.cs:295-302`: 名前で解決した親には受理の時点で `CanAttachUnder` を当てず、結ぶ時点（`Loading.cs:637`）で落ちる。AC の違反は無い。SS-5 の入力。
+  - `TreeClosure.cs:215`・`:260`: 鎖の深さ 64 を超えると `CanAttachUnder` は true、`IsUnder` は false を返す（受理・非 member の側に倒れる）。今の利用で届かない。nit。
+  - §6 の 11: `UserRemoveOfIncrementalChild_ParentFailsMidway_KeepsNormalHookHandling` の「回収のログ 0」は常に通る言明になった。消すか、同じ意味の言明に置き換える。nit（F1・F2 の直しと一緒でよい）。
+  - `TreeClosure.cs` の分割（構造適合の欄）→ SS-5。
+- 実行したテストコマンドと `-Filter`、対象を選んだ理由:
+  - B の T1（`b-t1-run5`、検証用の checkout `12626874`、`OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming`、`-WithGraphics` なし）の XML を読んだ。step passed・exit 0・自然終了、628 件 Passed。§5.3 の新規と既存の名指しの method（AC1〜AC13 の 44 件）は全部 XML に在り Passed。§5.3 の class は全部この 2 つの namespace に入る。
+  - §5.4 の起点 filter のうち B の T1 に入っていなかった分を流した: 検証用の checkout（`12626874`、clean）、`pwsh tools/Harness/watch-unity-run.ps1 -Filter 'OneStarMaker.Tests.Rendering.Vfx.VfxSystemSceneDirectorTests;OneStarMaker.Tests.Rendering.Vfx.VfxSystemSceneLifecycleFaultTests;OneStarMaker.Tests.UpdateSystem.UpdateSystemHostTests' -WithGraphics`（Scene の event を購読する test。§5.4 の「VfxSystemSceneDirectorTests と UpdateSystem の Scene の event の購読の test」に当たる物を検索で選んだ）。
+- テスト結果: 上の追加の run は 12 件 Passed（failed 0・skipped 0・inconclusive 0）、step passed・exit 0、自然終了（`forcedStop` 偽）、compile error 0。生の結果は検証用の checkout の `TestResults/c-disc-extra1`。
+- 判定必須のうち未実行: 全部（判定 C は未着手）。
+- 検証の後に head が変わった場合の再利用: なし（検証は未実施）。
+- 重い検証を発見段階で限定実行した場合の理由と範囲: なし（上の追加の run は起点 filter の範囲の T1 の不足分）。
+- 未確認事項: W19 の名指しの test が回収と撤去の重なりを作れているか。F2 の 2 つの場合の旧い Add の時点（B が確かめる）。
+- 担当・モデル: 発見 C の判断担当は Claude（Anthropic）の desktop の session（B と別の新しい session）。patch の言明の読みの一部は同じ model の subagent 2 本（新しい文脈。所見は判断担当が突き合わせた）。同じ系列で、B と共通の盲点がありうる。
 
 ### 全回帰ゲート
 
