@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`（[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) の SS-1）
-- status: `判定 C 完了`（判定 C は `592e8e72` で当て直して完了した〔§7〕。その前に `05e4fd1c` で完了していた〔§7〕。その修正差分への外部再確認の阻害 1 件〔祖先が自分の段で OCE を投げた時の旧い Add〕を implementation head `592e8e72` で直したので、判定 C を当て直す〔§6〕。以下は B までの経緯。revision 13。生成の失敗の回収は片付けの hook の例外で止めない規則に変え、それまでの再開・引き継ぎの仕組みを外した。§4.3 の「生成の失敗の回収の中の片付けの hook の例外」と §6 の「revision 13 の実装」。revision 13 への外部実装レビューの阻害 2 件〔回収の印を、回収が撤去を持つ所でだけ立てる〕は `95de34ed` で直した。修正差分への外部再レビューは 2 件とも GO（`issuecomment-7757878731`・`issuecomment-7757965932`、2026-12-16）で、owner の指示「凍結しよ」により B を implementation head `95de34ed` で確定した。発見 C と独立レビューの 1 巡目が戻した阻害 4 項目〔NA の子への直接の要求の失敗、Reopen をやめる、取消の掃除の AfterUnload の例外の決着、取消によらない OCE〕は `a28d8969` で直した〔§6〕。発見 C の 2 巡目が owner へ返した件は案 1 を revision 14 として記録した。`a28d8969` への外部再レビューの阻害 3 件は `05e4fd1c` で直した〔§6〕。外部実装レビューの 1〜5 巡目への対応の記録は §6 に残す）
+- status: `全回帰ゲート 通過（head 75919019）`（証拠の監査は `592e8e72` で完了〔§8〕。全回帰ゲートは §7。判定 C は `592e8e72` で当て直して完了した〔§7〕。その前に `05e4fd1c` で完了していた〔§7〕。その修正差分への外部再確認の阻害 1 件〔祖先が自分の段で OCE を投げた時の旧い Add〕を implementation head `592e8e72` で直したので、判定 C を当て直す〔§6〕。以下は B までの経緯。revision 13。生成の失敗の回収は片付けの hook の例外で止めない規則に変え、それまでの再開・引き継ぎの仕組みを外した。§4.3 の「生成の失敗の回収の中の片付けの hook の例外」と §6 の「revision 13 の実装」。revision 13 への外部実装レビューの阻害 2 件〔回収の印を、回収が撤去を持つ所でだけ立てる〕は `95de34ed` で直した。修正差分への外部再レビューは 2 件とも GO（`issuecomment-7757878731`・`issuecomment-7757965932`、2026-12-16）で、owner の指示「凍結しよ」により B を implementation head `95de34ed` で確定した。発見 C と独立レビューの 1 巡目が戻した阻害 4 項目〔NA の子への直接の要求の失敗、Reopen をやめる、取消の掃除の AfterUnload の例外の決着、取消によらない OCE〕は `a28d8969` で直した〔§6〕。発見 C の 2 巡目が owner へ返した件は案 1 を revision 14 として記録した。`a28d8969` への外部再レビューの阻害 3 件は `05e4fd1c` で直した〔§6〕。外部実装レビューの 1〜5 巡目への対応の記録は §6 に残す）
 - branch: `claude/gallant-hamilton-i6jnhz`（PR の base は `develop`）
 - 調査の base: `190f265a`（`develop` の head、2026-12-14。PR #289・#290 のマージ後）。code の事実はこの base で読んだ。行番号もこの base の物である
 - implementation base commit: `2c1a2447caed3398f59b3090955f5bad3ad3e644`（A3 の凍結の時の `develop` の head。調査の base `190f265a` からの差分は BuildContent・ContentResolution・Build の test と文書だけで、`Scripts/Runtime/SceneSystem`・`UpdateSystem`・`Tests/Scene`・`Tests/Streaming`・`SampleGame/OutGame`・`SampleGame/InGame`・`SampleGame/Tests/Streaming`・`Docs/Architecture/05-scene.md` は同じ。本文の行番号はそのまま使える）
@@ -23,12 +23,13 @@
   - Phase B result snapshot: 生成しない（判定 C と C' は commit で固定する。Phase B の実装結果は §6 にあり、C' の blind 入力には §6 から所見と採否を除いた項だけを使う。1・2 巡目の独立レビューと同じ作り方）。
   - 判定 C の evidence bundle: Artifact Storage の task `ss1-instance-contract` に stage した（`locality: local`、2026-12-16、別 process の fetch で確認）。implementation head `592e8e72` の物の取得案内は tracked の外の main checkout の `artifacts/ss1/judge-c-592e8e72-evidence-guide.md`（`05e4fd1c` の物は `judge-c-05e4fd1c-evidence-guide.md`。R1・R2 はこちらにある）。C' には渡さない（判定 C の要約を含む）。
   - C' の証拠の監査用 bundle: 同じ task に別の artifact として stage した（`locality: local`、2026-12-16、別 process の fetch で確認）。中身は判定必須の検証の生証拠だけ（2 つの run root、Player の記録、当てた patch と driver、全 file の hash の一覧）で、判定 C の結論・要約・指摘を含まない。implementation head `592e8e72` の物の取得案内は tracked の外の main checkout の `artifacts/ss1/cprime-evidence-audit-guide-592e8e72.md`（所見を含まない、C' 専用の案内）。`05e4fd1c` の物は `artifacts/ss1/cprime-evidence-audit-guide.md`（§8 の 1 回目の証拠の監査が使った）。凍結した Phase A・完全 diff・T0・T1 の結果は commit から作る（下の「読む範囲」）。
+- 外部実装レビュー: `592e8e72` で GO、未解決の阻害なし（`issuecomment-7764072237`、2026-12-16）。それまでの巡と対応は §6
 - 引継ぎ票:
-  - 次の Phase・役割: C' の証拠の監査（implementation head `592e8e72`）。判定 C は `592e8e72` で当て直して完了した（記録は §7、C' は読まない）。凍結した条件は revision 14。`05e4fd1c` での判定 C（§7）と C' の証拠の監査（§8）の記録は残す
-  - 次の作業: C' の証拠の監査を `592e8e72` で行う。入力は、凍結した Phase A（この票を含む commit の §1〜§5）、所見を含まない Phase B の実装結果（§6 の「実装」「revision 13 の実装」「未実行」「実行の記録（T1）」「implementation head」「機械検査」「担当」の項だけ）、完全 diff（`2c1a2447..592e8e72`、`docs/handoff` を除く）、C' の証拠の監査用 bundle（上の `592e8e72` の取得案内）。監査の後、判定 C と証拠の監査の所見を人間または Phase D の担当が突き合わせ、全回帰ゲートへ進む
-  - 読む範囲: 既定（証拠の監査は所定の blind 入力だけ。§0 の全文・§6 の所見と採否・§7・PR は読まない）
+  - 次の Phase・役割: Phase D（マージの前の最終確認）。全回帰ゲートは head `75919019`（製品と test の code は implementation head `592e8e72` と同じ）で通過した（§7）。判定 C は GO、証拠の監査は阻害なしで、突き合わせの食い違いは無い（§7）。外部実装レビューは `592e8e72` で GO
+  - 次の作業: Phase D を行う。突き合わせで Phase D に回した非阻害の点（証拠の監査が挙げた Phase A の記録の漏れ 2 件と、後の課題 2 件〔`BuildPlayable` の step の status、1 つの例外が 2 回ログに出る事〕）を扱い、harvest（§0 の harvest to）、証拠の保存・引渡しの確認、PR 本文への C・C' の要約、状態ブロックと最終 head の一致の確認をする。通過した head からマージする head までの差分が文書と HANDOFF だけなら全回帰は流し直さない（flow.md の全回帰ゲート）
+  - 読む範囲: 既定（Phase D は §0〜§9 と PR）
   - 引き継ぐ commit: この票を含む commit（SHA は tree の外で渡す）
-  - 必要な権限: Artifact Storage の fetch（通常操作。sandbox 外の実行）。同じテストの再実行は必須にしない。Unity を流すなら Harness の検証用の checkout で流し、主の checkout では流さない
+  - 必要な権限: Artifact Storage の fetch・stage・promote（通常操作。sandbox 外の実行）。Unity は要らない（流すなら Harness の検証用の checkout で、主の checkout では流さない）
   - 停止規則: 凍結した条件（revision 14）を変えない。変える判断が要れば Phase A へ戻す。asmdef の参照を足さない。`SceneState` を変えない。research branch（`claude/ss1-measure-spike`、`claude/ss0-scene-tree-spike`）をマージしない・取り込まない。全回帰は最終の head の全回帰ゲートで 1 回
   - 引き渡さないもの: C' に所見・採否の記録（§5.1・§6 の「HANDOFF との差」「Phase A へ戻した項目」「外部実装レビューへの対応」）と外部実装レビューの comment を渡さない
 ### 根拠の印
@@ -1454,9 +1455,15 @@ E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡
   - 証拠: task `ss1-instance-contract` に 2 つ stage した（どちらも `locality: local`、別 process の fetch で確認）。判定 C 用（要約を含む）の取得案内は main checkout の `artifacts/ss1/judge-c-592e8e72-evidence-guide.md`、C' の証拠の監査用（生証拠だけ）は `artifacts/ss1/cprime-evidence-audit-guide-592e8e72.md`。`05e4fd1c` の C' 用の案内は §8 が指す名前（`cprime-evidence-audit-guide.md`）のまま残した。
   - 次: C' の証拠の監査（`592e8e72`）→ 判定 C と証拠の監査の所見の突き合わせ → 全回帰ゲート。
 
+- 判定 C と証拠の監査の突き合わせ（2026-12-16。Phase B の session が §7 の `592e8e72` の項と §8 の `75919019` の記録を突き合わせた）: 判定 C は GO、証拠の監査は阻害なしで、食い違いは無い。監査が挙げた非阻害の点（Phase A の記録の漏れ 2 件、後の課題 2 件〔`BuildPlayable` の step の status、1 つの例外が 2 回ログに出る事〕）は Phase D で扱う。
+
 ### 全回帰ゲート
 
-- 状態: 未実施
+- 状態: **通過（head `75919019`）。** 製品と test の code は implementation head `592e8e72` と同じ（`592e8e72..75919019` は HANDOFF だけ）。2026-12-16、判定 C の実行担当（この節の判定 C と同じ session）。
+- 流した所とコマンド: 検証用の checkout `osm-v/ss1-measure-M`（HEAD `75919019` に detached で合わせた）で `pwsh tools/Harness/watch-unity-run.ps1 -RepoRoot <checkout M> -WithGraphics -OutputRoot <checkout M>/TestResults/ss1-gate-592e8e72`（空 filter の `tools/run-tests.ps1 -WithGraphics` を見張りつきで 1 回）。
+- 結果: step `status=passed`・`exitCode=0`・`failure` なし、filter 空、`withGraphics` true。XML の root は `Passed`、total 4319・passed 4262・failed 0・inconclusive 0・skipped 57（57 件とも label `Explicit`）。compile error 0。Unity は自然終了（`Exiting with code 0 (Ok)`）。見張りの summary は `watchExit` 0・`watchReason` runner-exited・`forcedStop` false で、終了 stall は起きず、止めていない。受容した失敗は無い。
+- 所要: 48 分（XML の duration 2838 秒）。
+- 証拠: task `ss1-instance-contract` に判定 C・C' の bundle とは別の artifact として stage した（`locality: local`、別 process の fetch で確認）。中身は見張りの出力 root の写し（watch-summary.json、launcher.json、runner の出力、results.xml・step.json・unity.log）と hash の一覧。取得案内は tracked の外の main checkout の `artifacts/ss1/full-regression-gate-592e8e72-guide.md`。
 
 ## 8. Phase C'
 
