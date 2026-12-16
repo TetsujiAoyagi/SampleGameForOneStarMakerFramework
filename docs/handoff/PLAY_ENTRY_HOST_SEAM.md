@@ -3,13 +3,13 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 A3 統合案（外部計画レビュー第1巡を反映）、未凍結
+- status: Phase A revision 2 A3 統合案（外部計画レビュー第2巡完了・追加レビュー反映済み）、未凍結
 - branch: codex/s5-b-host-seam
 - implementation base commit: 2d0a6ad7fb9ded601cf39ae5fca35ce4d79f2c9f
 - implementation head commit: 未固定
-- risk: high（上位の normal 想定に対し、ログ定数の内部可視性と reload 後の監視先を扱うため）
+- risk: high（ログ定数の内部可視性と reload 後の監視先を扱うため）
 - owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18・20 章、README「試す」。
-- 次は Phase A 主担当が第2巡で前巡の解消と修正差分を確認。全節を読む。GitHub と git のみ。凍結承認、対象 revision と B への票が揃うまで実装禁止。
+- 次は owner の凍結判断。承認後に Phase A 主担当が全節を確認し、対象 revision と引継ぎ票を更新する。凍結承認、対象 revision と B への票が揃うまで実装禁止。
 - Phase A snapshot（A→B/C）、B result（B→C）、evidence（C→監査）、blind bundle（進行役→C'）と各取得案内は未生成。証拠の取得はローカル担当。C' には固定した blind 入力だけを渡す。A3 後の決定記録は PR 上の別記録、未開始。
 - task は s5-b-host-seam。Cloud の start は store-root-unavailable。対応する Windows 側で start/status を確認してから証拠を扱う。
 
@@ -59,7 +59,8 @@
 - PlayerInputFiles 177、PlayerOverlayLaunch 450、PlayerOverlayStartupObserver 270、PlayerCompatibility 162、PlayerBuildProjectMutation 164（各 +0〜12）。PlayableStartScene と meta、ArtifactsRootOf、SampleGame.exe、Player 用 SpringFull、子環境の除去・注入、last attempt の場所、BS4 の Resources・StreamingAssets と marker は登録の Player 設定。ファイル列挙・照合・自己所有確認は規約。実行中の監視は下記の開始時の場所を維持。PlayerOverlayAttemptRecord 148（+25）は従来の Read の null で区別できない不在・読取失敗・破損を監視用に分ける。File.Exists の false だけで消失を決めず、直接読んで不在を確認する。PlayEntryOverlay 269 は具象型 cref の整理のみ（±2）。
 - ContentOriginSettings 121、ContentDeliveryWindow 221（各 +8）。samplegame-local-publish、samplegame-lan、transport root、bs4-spring-full、Full と案内の変数名は登録。保存値優先。Windows target と schema は現行の対応形式として規約に固定。cache の既定解決も維持。
 - AppInitializer 471（±2）と PurposeLaunchSettings 157（±10）は既存 friend 経由で SampleGame 側の新規 internal LaunchDefaults 0→15 の config path と prefix を共有し Editor は登録経由。Full→空、Whitebox→同名と未知値の扱いも host 関数。ContentDeliveryPlayBridge 293（+35）と新規 LaunchKeys 0→45 に runtimeMode、firstScene、sceneVariant、installed pair、buildIdentity、representation、unit の cache/set/index/budget/両 origin、directoryPath を集約。snapshot と overlay は既存 Framework 定数を参照。環境名変換を一本化し、コマンドライン検査、app-config.json の下層検査、ledger の書込・復元、Player で共用。
-- PlayEntryRecord 676（±2）の intake と resolution は Runtime Bootstrap の EditorPlaySnapshotIntake.LogPrefix と AbstractApplicationInitializer 1552（+1、3 出力箇所を置換）の internal const を正本にする。OneStarMaker.Editor に internal の定数転送 0→12 を置き AssemblyInfo 5（+1）で SampleGame.DependOnAll.Editor に friend を追加する。可視性は Editor 内部全体に広がる。利用はこの二定数だけに限り、差分で他の新規 internal 参照を拒む。公開 API 化や反射を避け、既存 Runtime → Editor の friend 経由で単一定義を保つための一時措置。Runtime の friend は増やさない。S5-d の完了条件に、OneStarMaker.Editor の AssemblyInfo から InternalsVisibleTo("SampleGame.DependOnAll.Editor") と一時転送型を削除し、移設先から直接 Runtime の定数を使えることの確認を加える。別 assembly は作らない。path 正規化の写しも S5-d で同じ assembly に移して解消。
+- PlayEntryRecord 676（±2）の intake と resolution は Runtime Bootstrap の EditorPlaySnapshotIntake.LogPrefix と AbstractApplicationInitializer 1552（+1、3 出力箇所を置換）の internal const を正本にする。OneStarMaker.Editor に internal の定数転送 0→12 を置き AssemblyInfo 5（+1）で SampleGame.DependOnAll.Editor に friend を追加する。可視性は Editor 内部全体に広がる。利用はこの二定数だけに限り、差分で他の新規 internal 参照を拒む。公開 API 化や反射を避け、既存 Runtime → Editor の friend 経由で単一定義を保つための一時措置。Runtime の friend は増やさない。S5-d の完了条件に、OneStarMaker.Editor の AssemblyInfo から InternalsVisibleTo("SampleGame.DependOnAll.Editor") と一時転送型を削除し、移設先から直接 Runtime の定数を使えることの確認を加える。別 assembly は作らない。
+- `SealedLogMarker` は一時転送の二定数に含めない。現行の起動行の判定を維持し、S5-d の移設時に Runtime と Editor の複写を解消する（上位計画にも記載）。path 正規化の写しも S5-d で同じ assembly に移して解消。
 - 既存キーは改名・移行なし。EditorUserSettings の OSM.PlayEntry.{RunPurpose,Route}、SessionState の OSM.PlayEntry.{Record.v1,SaveAssetsResponse.v1,WindowOpened}、OSM.ContentAcquire.{Outcomes.v1,RequestWait.v1}、OSM.ContentRetention.IdleReclaimTried.v1、OSM.ContentDelivery.PlayBridge.v1、UserSettings/OSMContent の Delivery、Origin、Pin、BaseSelection、AcquireRequest と AcquireRequest.processing の各 JSON は機構の規約。host 値が入る欄だけ登録を参照し自動上書きしない。
 
 ### 受理と終了
@@ -103,7 +104,7 @@ ContentAcquireRequests 377（+5）、PlayEntryTransaction 502（+35）は既存�
 
 ## 4. 受け入れ条件
 
-| ID | 条件 | 観測と EditMode の証拠（新規は予定名） |
+| ID・最低条件 | 検証方法・テスト名（新規は予定名） | 受け入れ条件（観測する結果） |
 |---|---|---|
 | AC1 N1 P1 | PlayHostAccessTests.FourStates | 未採用は介入・書込 0、初回 factory 再入と不正は理由付き拒否、起動・取得・claim・掃除 0。正常だけ 1 回開始。未採用で通常 Play を一周して窓・書込 0。例外で既定 Play に落ちれば失敗 |
 | AC2 N2 P1 | PlayHostAccessTests.FinishAfterStateLoss と既存 PlayEntryTransactionTests、ContentDeliveryPlayBridgeTests | 受理後に各非 Ready 状態へ。取消・lease 解放・record 終端は各所有分を一度、遅い旧 callback は新 ledger に作用 0。reload 有無を模した再購読・連続押下でも同じ。Player は A で Pending→static 消失→非 Ready または root B でも A を観測し B を変更しない。別 root B の起動要求は副作用 0 で拒否し A 終了後に許可。同一 root 置換、disk 世代差、破損・不在を別々に試す。旧 pump による新キー消去・購読解除 0 |
@@ -153,7 +154,18 @@ ContentAcquireRequests 377（+5）、PlayEntryTransaction 502（+35）は既存�
 | P2-2 | 従来の R2 は設定を直接書く。AC5 と §5 で実 callback と予約を検証 |
 | friend | 可視性の拡大を限定する。§3 の二定数以外の利用を差分監査し、S5-d の撤去対象を明記。旧 JSON の独立 fixture も維持 |
 
-受理と寿命が変わるため構造観点を再レビューした。GPT-6 Codex の別 session が §0 の clean detached base と修正 copy（SHA-256 783c54f00a197ccf292fe9fb65003893d55eff23aca47f46cc9ba1e7fa10ad66）を照合。受理・世代に追加の阻害なし。R2 が保存不良を隠せる指摘を採用し、§5 に異なる初期値、直接再設定の禁止、生の保存値と policy の照合を追加。目的・代替構成の前提は同じため両観点の再実施なし。第2巡は未実施、未凍結。
+受理と寿命が変わるため構造観点を再レビューした。GPT-6 Codex の別 session が §0 の clean detached base と修正 copy（SHA-256 783c54f00a197ccf292fe9fb65003893d55eff23aca47f46cc9ba1e7fa10ad66）を照合。受理・世代に追加の阻害なし。R2 が保存不良を隠せる指摘を採用し、§5 に異なる初期値、直接再設定の禁止、生の保存値と policy の照合を追加。目的・代替構成の前提は同じため両観点の再実施なし。
+
+### 外部計画レビュー第2巡と追加レビュー（revision 2）
+
+[第2巡](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/301#issuecomment-7772457066) と [追加レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/301#pullrequestreview-6372263924) の対象は `9ac25664a8ac94687c8e5add5efbc44267948213`。第1巡の P1 2 件・P2 2 件は解消し、両レビューとも新たな阻害指摘なし。静的な計画レビューは完了。owner の凍結承認は未取得。
+
+第2巡の B 向け確認事項は両方採用する。
+
+- §3.1・AC3 で、ApplyValues が途中例外でも finally で ledger を保存するため、最初の環境書込前に呼び手へ世代を渡す。成功時の戻り値だけに依存すると、失敗した世代を解放できない。
+- §3.3・AC2 で、非 Ready でも受理済みの取消・終了・回収に到達できることを確認する。新規操作の拒否で後始末を止めない。
+
+追加の非阻害 4 件も採用。HANDOFF 削除後も残るよう上位計画で S5-b の risk と S5-d の撤去条件を更新し、3 つ目のログ文字列の統一を S5-d に割り当てた。§4 の列名を直し、§0 と本節にレビュー結果を記録した。目的・設計・合否条件は revision 2 のままで、A2 の再実施は不要。
 
 ## 6. B と動作確認
 
