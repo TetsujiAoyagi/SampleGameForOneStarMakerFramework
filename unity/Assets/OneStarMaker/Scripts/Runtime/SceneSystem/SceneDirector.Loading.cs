@@ -983,6 +983,12 @@ namespace OneStarMaker.Runtime.SceneSystem
                     generation.DecideReason(SceneEndReason.Failed, failure);
                     generation.MarkClosing();
                 }
+                else if (ReferenceEquals(generation.OwnFault, failure))
+                {
+                    // この要求が名前で直接求めた NecessaryAlways の子が、自分の段で投げた（段の名前は祖先の物）。この個体を求めた
+                    // 要求には元の失敗を返す（T7・N5。D1）。群の他の子は今までどおり ParentRemoved。
+                    generation.DecideReason(SceneEndReason.Failed, failure);
+                }
 
                 await ReclaimFailedGroupAsync(failedGroup, failure);
 

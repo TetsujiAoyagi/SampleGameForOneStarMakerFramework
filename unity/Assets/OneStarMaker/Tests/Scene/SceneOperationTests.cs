@@ -418,7 +418,8 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>
         /// 親 P が子孫の列挙で失敗した時、P と P が取った未進行の子 C の所有だけを外し、合流者を失敗で起こす。
-        /// 別の先発が持つ X の所有は残り、通過待ちの Add は P を再評価して完了し、C は改めて撤去できる。
+        /// 別の先発が持つ X の所有は残る。P と C は状態を巻き戻さず、開き直しもしない（§4.2 の IsClosing は一方向）。止めた例外を
+        /// 解放の失敗として閉じたまま残るので、通過待ちの Add は待ち続けずにその失敗で決着する（SS-1 の発見 C 1 巡目の D2・D3）。
         /// 別の木では同じ相の兄弟の一方が失敗しても、他方のフックが決着するまで親は未決着で、兄弟の所有も残る。
         /// </summary>
         [UnityTest]
@@ -471,9 +472,9 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(pUnloadFailure, Is.Not.Null, "AC2: enumeration failure reaches the caller");
             Assert.That(cJoin, Is.Not.Null, "AC2: join issued from the cancel callback");
             Assert.That(await CaptureAsync(cJoin!.Value.Request), Is.Not.Null, "AC2: joiner woken with the failure");
-            await WaitAsync("AC2 P add re-evaluated", () => pAdd!.Value.Request.Status != UniTaskStatus.Pending);
-            await pAdd!.Value.Request;
-            Assert.That(await pAdd.Value.Target, Is.SameAs(Director.GetCurrentLifetime("P")), "AC2: waiting Add completes on P");
+            await WaitAsync("AC2 P add settled", () => pAdd!.Value.Request.Status != UniTaskStatus.Pending);
+            Assert.That(await CaptureAsync(pAdd!.Value.Request), Is.Not.Null, "§4.2: the waiting Add settles with P's saved failure (P is not reopened)");
+            Assert.That(Director.GetCurrentInstance("P")!.IsClosing, Is.True, "§4.2: P stays closed");
             Assert.That(Director.IsSceneStable("P") && Director.IsSceneStable("C"), Is.True, "AC2: unstarted scenes not rolled back");
             Assert.That(Director.HasUnloadClaim("P") || Director.HasUnloadClaim("C"), Is.False, "AC2: P and C claims released");
             Assert.That(Director.HasUnloadClaim("X"), Is.True, "AC2: X stays owned by its leader");
@@ -487,8 +488,7 @@ namespace OneStarMaker.Tests.SceneSystem
             xGate.TrySetResult();
             await xUnload;
             Assert.That(UnloadCount("X"), Is.EqualTo(1), "AC2: X unloaded once");
-            await Ops.BeginUnload("C").Request;
-            Assert.That(Director.ContainsScene("C"), Is.False, "AC2: C can be removed again");
+            Assert.That(Director.GetCurrentInstance("C")!.IsClosing, Is.True, "§4.2: C (claimed by P's removal) stays closed with the failure");
             Factory.OnCreated = null;
             Director.Dispose();
 

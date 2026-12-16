@@ -86,11 +86,6 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     member.DecideReason(SceneEndReason.Failed, failure);
                 }
-                else if (ReferenceEquals(member.OwnFault, failure))
-                {
-                    // 失敗したのはこの NecessaryAlways の子自身の段。この個体を求めた要求には元の失敗を返す（T7・N5）。
-                    member.DecideReason(SceneEndReason.Failed, failure);
-                }
                 else
                 {
                     member.DecideReason(SceneEndReason.ParentRemoved);
