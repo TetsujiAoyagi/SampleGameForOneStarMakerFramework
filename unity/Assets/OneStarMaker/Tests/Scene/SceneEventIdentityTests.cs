@@ -77,6 +77,10 @@ namespace OneStarMaker.Tests.SceneSystem
                         "§4.14: the " + label + " generation's phases carry its own sequence");
                 }
 
+                // SS-2: 撤去の span は Remove の待ち手の決着（部分木の結果の確定）の後に閉じる。2 つの span が閉じるまで待つ（上限つき）。
+                await WaitAsync(
+                    "unload spans closed",
+                    () => sink.Records.Count(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.TargetIdentity == "Solo") >= 2);
                 var loads = sink.Records.Where(r => r.Name == TelemetryStartType.SceneLoad && r.Payload.TargetIdentity == "Solo").ToArray();
                 var unloads = sink.Records.Where(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.TargetIdentity == "Solo").ToArray();
                 Assert.That(loads.Select(r => r.Payload.Stage), Is.EqualTo(new[] { "Completed", "Completed" }), "AC13: span name and stage are unchanged");

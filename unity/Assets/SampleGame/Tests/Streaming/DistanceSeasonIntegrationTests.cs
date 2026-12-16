@@ -370,8 +370,9 @@ namespace OneStarMaker.Tests.Streaming
             try
             {
                 await world.EnsureSpringAsync();
-                // companion は常駐セルに付く。源流を常駐させる（Focus を与える）。
-                world.Tick(DistanceWorld.OriginNearPoint);
+                // companion の driver は CellScene の親と実時間の tick で動くので、この木（TestSceneBase）では driver が発行する
+                // のと同じ旧い名前だけの AddScene を test が出す（枝の中に飛んでいる companion の Add）。
+                var companionAdd = world.Director.AddScene(DistanceWorld.SpringEnvironment, null, CancellationToken.None).Preserve();
                 await world.WaitAsync(
                     "AC11(b) companion loading",
                     () => world.Director.ContainsScene(DistanceWorld.SpringEnvironment)
@@ -397,6 +398,7 @@ namespace OneStarMaker.Tests.Streaming
                 Assert.That(world.RemoveCalls, Is.EqualTo(1), world.Describe("AC11(b): one Remove"));
                 Assert.That(world.AtRemoveReturn!.ToString(), Is.EqualTo(new Remnants(0, 0, 0, 0, 0).ToString()), world.Describe("AC11(b): ledgers at the Remove return"));
                 Assert.That(world.Director.ContainsScene(DistanceWorld.SpringEnvironment), Is.False, world.Describe("AC11(b): companion closed"));
+                Assert.That(companionAdd.Status, Is.Not.EqualTo(UniTaskStatus.Pending), world.Describe("AC11(b): the companion Add settled"));
                 Assert.That(world.Director.ContainsScene(DistanceWorld.SpringEvent), Is.False, world.Describe("AC11(b): event closed"));
                 Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(1), world.Describe("AC11(b): Summer once"));
             }
@@ -440,6 +442,10 @@ namespace OneStarMaker.Tests.Streaming
                 var failure = await CaptureAsync(again);
                 Assert.That(failure, Is.InstanceOf<SceneReleaseFailedException>(), world.Describe("AC11(c): the re-request fails"));
                 Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(0), world.Describe("AC11(c): Summer is not issued"));
+                // 撤去の flow の最後の段（部分木の結果の確定の後）が済むまで待ってから test を終える（解体で flow を中断しない）。
+                await world.WaitAsync(
+                    "AC11(c) flows settled",
+                    () => world.Director.InFlightOperationCount == 0 && world.Director.UnloadClaimCount == 0);
             }
             finally
             {

@@ -398,8 +398,10 @@ namespace OneStarMaker.Runtime.SceneSystem
                 if (group != null && ReferenceEquals(group.Root, x) && !group.DeadlinePassed && !group.Canceled)
                 {
                     // 締切の前の群は取り消す（掃除は群の掃除の flow）。群の NecessaryAlways の子は x の部分木なので同じ区間で印が立つ。
+                    // 旧い Add は、受理の後に親が去った時の今の型（InvalidOperationException。SS-1 の B2）で失敗する。
                     group.MarkCanceled();
                     plan.CanceledGroups.Add(group);
+                    x.LegacyFailure ??= new InvalidOperationException($"The parent of '{x.Identity}' is leaving.");
                 }
                 else if (!pair.SceneBase.Lifecycle.IsActive && !pair.SceneBase.Lifecycle.IsUnloadStarted
                          && group is not { Canceled: true })
