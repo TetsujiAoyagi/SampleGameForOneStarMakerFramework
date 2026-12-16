@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（Phase A は revision 3 で凍結。Phase B の着手待ち）
+- status: `C`（Phase B 完了。発見 C と独立レビューの着手待ち）
 - branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
 - implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
-- implementation head commit: `未固定`
+- implementation head commit: `12626874`
 - A3 凍結記録: owner（root）、2026-12-16、対象 revision 3。根拠: owner が「（M1 を）始めて。何もなければ凍結して」と指示し、凍結の前の実測 M1 が凍結条件の意味・合否を変えなかった（§5.6）。U-1 は owner が推奨の R を採った
 - risk: `high`（所有者・寿命・公開 API・並行処理を変える）
 - owner: root（依頼者）
@@ -15,19 +15,16 @@
 - harvest to: `unity/Assets/Docs/Architecture/05-scene.md` §5.14（木の契約・失敗の 3 分類・解放の失敗の終端）、`21-scene-streaming.md` §8（季節の枝の閉じ方）、`docs/handoff/SCENE_SYSTEM_PROGRAM.md` §9（SS-2 の完了と SS-3・SS-5 への移送）
 - 由来: [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9 の SS-2（C6・C11・R2-5・R2-6、SS-1 から移送した 8 項目）、SS-0 の結果（PR #294、`7a9fc1e1` の `docs/handoff/SCENE_SYSTEM_SS0_SPIKE.md`）、SS-1 の最終の HANDOFF（`c5fa0ba9` の `docs/handoff/SCENE_SYSTEM_SS1_INSTANCE_CONTRACT.md`）、PR #285 の受け入れ条件（`85af2c71^` の `docs/handoff/SCENE_OPERATION_LIFETIME.md`）
 - Phase A snapshot の取得案内・状態: 不要（判定 C の照合 script・機械向けの期待値を持たない。凍結した入力は tracked の HANDOFF だけ）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 不要（判定 C は自分の run の XML で判定する。B の T1 の生の結果は検証用の checkout の `TestResults/b-t1-run5` にあり、正本にしない）
+- 凍結の前の実測 M1 の生の証拠の取得案内・状態: 主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/ss2-m1-raw.txt`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。§4.8 の順で実装し、T1 は §5.4 の起点 filter。実装の出口で PR へ push する
-  - 読む範囲: 既定（§0〜§5）
-  - 必要な権限: Unity（T1 の EditMode。主の checkout では流さず、検証用の checkout で流す）
-  - 停止規則: §4.8 の 2 つの止める点。凍結した条件をこの構造で書けないと分かったら Phase A へ戻す（§2.5 の停止規則）。program の C11 は凍結の commit で直した
+  - 次の Phase・役割: Phase C の発見 C と、独立レビュー（C'）。動作確認の対象は無い（§6）。発見 C は §5.3 の判定必須の限定 run と §5.4 の patch の点検から始め、§6 の「HANDOFF との差」の 3・4・12 を必ず見る
+  - 読む範囲: 既定
+  - 必要な権限: Unity（EditMode の限定 run。主の checkout では流さず、検証用の checkout で流す）
+  - 停止規則: §6 の B 適応のどれかが凍結した条件の意味を変えると判断したら、判定へ進まず Phase A へ戻す。C' には発見 C の所見を渡さない
   - 引き渡さないもの: なし
-
-### 根拠の印
-
-〔確認〕はこの担当が code・文書を読んで確かめた事。〔調査〕は調査の subagent 2 本の報告（base `2d0a6ad7`）に依り、この担当が要所を抜き取りで確かめた事。〔推論〕は推論。Unity の test と Build は、この初稿の時点では実行していない（§5 の M1 は凍結の前に行う）。
 
 ## 1. A0 planning packet（代替構成のレビューはこの節だけを読む）
 
@@ -639,11 +636,39 @@ catch (SceneReleaseFailedException ex)
 
 ## 6. Phase B 実装結果
 
-未着手
+- 実装: §4.8 の 1〜5 を全部入れた（implementation base `2d0a6ad7` から 37 file、+4215 / -1226）。
+  - 木の閉鎖: `SceneDirector.TreeClosure.cs`（新規）に `SubtreeDrain`（数の増減・Active への到達・終端・閉鎖での完了）、閉じ始めの同期の区間 `PlanSubtreeClose`（§4.2 の (A)）と観測の区間 `RunSubtreeClosePlan`（(B)）、`CanAttachUnder`（祖先の鎖）、`DrainAndRemoveAsync`（(i) ロード中が無くなるまで待つ → (ii) cohort の 1 回の 3 相 → (iii) 別の executor が持つ member の終端を待つ）、片付けの例外の記録（`RunCleanup`、例外ごとに 1 回）、隔離（`Quarantine`、個体ごとに 1 回）、部分木の結果の確定（`SettleRemovalsWhenReady`・`TrySettleResults`）、終端の通知（`AwaitTerminal`）。
+  - 失敗の 3 分類: `SceneEndReason.ReleaseFailed`、`SceneReleaseFailedException`（`End`・`Failed`・最初の元の例外を `InnerException`）。revision 14 の閉じたまま残す撤去、`FailureReclaim`、再開（`ResumeStartedMembersAsync` 等）、`ReturnedTo` を消した。
+  - 受理: 束ねた親と名前だけの Add の両方を `CanAttachUnder` に通し、閉じ始めた祖先は `Rejected(ParentLeaving)`、隔離した祖先は `Rejected(ReleaseFailed)`。同じ名前の通過待ちは Yield の繰り返しから終端の通知へ。
+  - ログの単位（AC12）: 生成の失敗のログを例外ごとに 1 回にした（`ConditionalWeakTable` で記録。例外を保持しない）。NecessaryAlways の子の Ready の後の祖先の失敗も、その子を求めた新しい入口の要求があれば 1 回ログする（`SceneInstance.HasNewRequest`）。
+  - 診断（AC13）: `SceneDirectorDebugSnapshot.SceneEntry` と `osm.scenes` の行に `closing`・`subtreeRemaining`・`reserved`・`releaseFailed` を末尾に足した。
+  - SampleGame（S4）: `SessionSeasonController` は adder（`ISceneInstance` を返す）と remover（`Func<ISceneInstance, CancellationToken, UniTask<SceneEnd>>`）を受け、`TearDownActiveBranchAsync` は発行元を止めた後に捕捉した季節の個体へ `_removeBranch(` を 1 回だけ await する。配線は `InGameSessionScene`（`ReadyAdder(Scenes)`・`BranchRemover(Scenes)`）。
+  - test: 新規 `SceneTreeClosureTests`・`SceneRemovalFailureTests`・`SubtreeDrainTests`（§5.3 の method 名のまま）、`DistanceSeasonIntegrationTests` に AC11 の 4 件。§5.2 の書き直しの全部。test の基盤に `TestSceneBase.DisposeAction` と `SceneOperationTestBase.DirectorAssets`（`ReleaseScene` の失敗を差し込む包み）を足した。
+- HANDOFF との差（新しい事実。分類は `phases-and-handoff.md` の 4 分類。A 再開に当たる物は無い）:
+  1. **B 適応: 失敗の回収と締切の前の群の取消は、閉じ始めを群の根だけで行う。** 初稿は群の全 member を別々の root として閉じ始めたため、根の drain に NecessaryAlways の子が入らず、根だけが外れて子が Stable で残った（T1 の `Recover_ChildPreUnloadHookFails_RemovesWholeGroup` 等で「Failed-load recovery left ChildA in Stable」）。回収の中で終端を待つ member は、この回収の前に祖先の撤去が引き取っていた物だけにした（この区間が立てる祖先の閉鎖の印と区別する）。取り消した群の member には締切の後の印（`ParentReclaim`）を立てない。
+  2. **B 適応: 祖先の撤去が所有を取った子（cohort）への旧い `UnloadScene` / `BeginUnload` は、その撤去に合流して終端まで待つ。** 所有の無い閉じた子への旧い Unload は今までどおり即時に戻る。SS-1 の `ParentOwnsChild_DuplicateUnloadJoins`（AC2）を保つため。
+  3. **B 適応（§5.2 の表と AC9 の食い違い）: `SceneLegacyCompatTests.ParentRemovedAfterPreLoad_LegacyThrowsInvalidOperation` の旧い Add は、§5.2 の「`InvalidOperationException` を保つ」ではなく正常に戻る形に書き直した。** SS-1 の例外は、取消を見ない PreLoad が戻った時に親が既に辞書から外れていた事（「Parent scene is no longer managed」）から来ていた。SS-2 では親が子の決着を待つので、その時点で親は辞書に残り、子は締切の前の群の取消で終わる。同じ状況を `DistanceBranchClosureTests` の AC9 の 3 件（判定必須、§5.2 に無い）が「窓の中の取消として正常に戻る」と言明していて、両方は 1 つの規則で満たせない。取消で終わる子に `InvalidOperationException` を持たせる実装を一度入れたところ、AC9 の 3 件と `FailedParent_ReleasesOnlyUnstartedClaims` が落ちた。AC9 の規則に揃えた。新しい入口の `ParentRemoved` と、親が子の後に外れる事は言明している。
+  4. **B 適応（§4.6 の表に無い行）: `SceneInstanceContractTests.StabledRemovesOwnAncestor_NotReady`（AC17、AC8 (a) の guard）の旧い Add は、正常に戻るか `InvalidOperationException` のどちらかを許す形にした。** 根が先にある場合、子の `OnStabled` の中の `UnloadScene("Root")` が根の部分木を同期に閉じ始めた後に旧い `AddScene("Child")` が出るので、§4.3 の規則（閉じ始めた祖先の下の名前だけの Add は世代を作らずに `InvalidOperationException`）に当たる。停止を作らない事（AC8 の目的）の言明は変えていない。
+  5. **B 適応（§4.6 の表に無い行）: 隔離した名前への旧い `UnloadScene` は、`LoadCanceled` で残った場合も即時に正常に戻る**（SS-1 は「Cannot unload scene that is not active」の `InvalidOperationException`）。§4.6 の「撤去中・隔離の名前への旧い Unload が即時に戻る（保つ）」に揃えた（`LeftoverAfterReleaseFailure_LegacyAddFails`）。
+  6. **B 適応（§5.2 の表に無い test）: `SceneDirectorFailedLoadCleanupTests.Recover_ResumesFailedUnityUnload_AndAllowsReAdd` を `Recover_FailedUnityUnload_QuarantinesName` に書き直した**（AC6 の隔離: 名前は Director の閉鎖まで残り、旧い Add は失敗する）。片付けの例外の 2 件（§5.2 の行）は `Recover_FailedPreUnload_LoggedAndRemoved_AllowsReAdd`・`Recover_FailedAfterUnload_LoggedAndRemoved_AllowsReAdd` に改名した。他に §5.2 に無く書き直した test: `SceneDirectorCancellationTests.CancelCallbackFailure_LoggedOnce_UnloadCompletes`（取消の callback の例外で旧い Unload が失敗する言明 → 記録して正常に戻る）、`SceneFailureReclaimTests` の `DeferredRemoveReleaseFailure_FirstRemoveFails`・`LegacyUnloadReleaseFailure_JoinedRemoveFails`・`WindowRemove_CleanupAfterUnloadFault_RequestsAndRemoveSettle`・`WindowRemove_ChildCleanupAfterUnloadFault_MemberRequestsSettle`・`UserRemoveOfIncrementalChild_ParentFailsMidway_KeepsNormalHookHandling`、`ScenesDebugCommandFormatTests` の JSON の期待値（AC13 の列）。
+  7. **観測: 撤去の span（`SceneUnload`）は `Remove` の待ち手の決着（部分木の結果の確定）の後に閉じる。** `SceneEventIdentityTests.Events_CarryInstance_SequenceMonotonic` は 2 つの span が閉じるまで上限つきで待つ形にし、世代の間の記録の順は言明しない形にした。span の payload の連番の言明は保つ。
+  8. **観測: NecessaryAlways の子の Unity ロードは Ready まで親の `OnLoaded` の前に済む（`WaitLoadChildScene`）。** AC12 (a) は親の `OnLoaded` の中で子の Ready を記録して言明する（待つと手順が止まる）。
+  9. **観測: companion の driver は親が `CellScene` の時だけ、実時間の tick で companion を Add する。** `DistanceWorld` の木（`TestSceneBase`）では driver が動かないので、AC11 (b) の test は driver が出すのと同じ旧い名前だけの `AddScene` を test が出す。偽の controller の `SessionSeasonControllerTests` は、偽の remover が季節の木を外して終端を出す形にした（7 件を「発行元の停止の後に remover を 1 回、その完了まで次の季節を出さない」の言明へ）。
+  10. **後続スライス（SS-5 へ）: NecessaryAlways の子の解放が失敗すると、その名前の隔離で親の名前の再 Add も失敗する**（次の世代の生成が隔離した子の名前に当たる）。AC6 の隔離の帰結で、§4.4 の「親の名前は使える」は OnDemand の子についてだけ成り立つ。AC6 (a) の test は OnDemand の子で言明している。
+  11. **観測: `UserRemoveOfIncrementalChild_ParentFailsMidway_KeepsNormalHookHandling` の「回収のログ 0」の言明は空になった**（回収と通常の撤去が同じ「Cleanup failure」の記録を使うので、旧い「Failed-load recovery」の文面は出ない）。結果・hook の回数・終わりの比較は保つ。
+  12. **判定 C への注記: W5（直接の親だけを見る判定）は、閉じ始めの区間が部分木の全 member に `IsClosing` を立てるので、名指しの test で赤にならない可能性がある。** W27 は drain の登録を (A) の区間に置いたので観測できる。
+  13. 規模: `SceneDirector.TreeClosure.cs` は 977 行（計画の見積もり +250 を大きく超えた）。分割は SS-5 の構造の整理で扱う。
+- 未実行:
+  - 全回帰（最終ゲート。判定 C の後）と、§5.4 の誤った実装の patch（判定 C）。
+  - 実 Editor の対話のコンパイル確認（batch の T1 がコンパイルを通った。`dotnet build` の `OneStarMaker.Runtime`・`OneStarMaker.Tests`・`SampleGame.Tests` も通った）。
+- 機械検査: `pwsh tools/contract-audit.ps1` errors 0、`pwsh tools/docs-audit.ps1` errors 0（警告 6 は他の HANDOFF）、AC15 は base で 3 件・head で 0 件、`TearDownActiveBranchAsync` の本文の `_removeBranch(` は 1 件。
+- T1（検証用の checkout `D:/repositories/unity/osm-v/ss2m1`、§5.4 の起点 filter `OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming`、`watch-unity-run.ps1`）: implementation head で 628 件 Passed 628（`TestResults/b-t1-run5`）。途中の run（run1〜run4）の失敗は上の 1〜7 の修正の入力。§4.8 の 2 つの止める点（SS-1 の判定必須、AC1〜AC4・AC8〜AC10）はこの run に含まれる。待ちが有限に書けない経路は見つからなかった。
+- implementation head commit: §0 の欄を正とする。
+- Phase B 担当・モデル・ベンダー: Claude（Anthropic）。
 
 ### 動作確認
 
-未着手
+対象なし（§5.3 の検証経路に操作・実行時・目視の条件が無い）。
 
 ## 7. Phase C
 
