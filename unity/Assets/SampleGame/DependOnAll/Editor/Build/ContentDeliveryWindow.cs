@@ -27,10 +27,19 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>窓の設定（cache root・disk budget）。検証 Play と From published directory も同じ設定を読む。</summary>
         internal static Settings LoadSettings() => LoadSettings(SettingsPath);
 
-        private static Settings LoadSettings(string path) =>
-            File.Exists(path)
-                ? JsonUtility.FromJson<Settings>(File.ReadAllText(path)) ?? new Settings()
-                : new Settings();
+        /// <summary>保存値を優先し、保存値の無い欄だけを登録の既定（手入力の contentSet と表現）で埋める。</summary>
+        internal static Settings LoadSettings(string path)
+        {
+            var settings = new Settings();
+            var host = PlayHostAccess.Default.Read().Host;
+            if (host != null)
+            {
+                settings.contentSet = host.DeliveryContentSet;
+                settings.representation = host.DeliveryRepresentation;
+            }
+            if (File.Exists(path)) JsonUtility.FromJsonOverwrite(File.ReadAllText(path), settings);
+            return settings;
+        }
 
         private void OnDisable()
         {
@@ -132,9 +141,13 @@ namespace SampleGame.DependOnAll.Editor.Build
                 {
                     _status += "Source diagnosis unavailable: " + ex.Message + "\nVerified content remains prepared.";
                 }
-                _status += "\nSource files are needed for editing. Usual Editor Play uses the prepared install via Use For Next Play. "
-                    + "A matching BS4 Player can run without source files using SAMPLEGAME_CONTENT__INSTALLEDREVISIONPATH="
-                    + result.RevisionRoot + " and SAMPLEGAME_CONTENT__MANIFESTSHA256=" + result.ManifestSha256 + ".";
+                _status += "\nSource files are needed for editing. Usual Editor Play uses the prepared install via Use For Next Play.";
+                // 案内の環境変数名は登録の接頭辞で作る（登録が使えない時は案内を出さない）。
+                var host = PlayHostAccess.Default.Read().Host;
+                if (host != null)
+                    _status += " A matching Player can run without source files using "
+                        + PurposeLaunchSettings.EnvironmentName(LaunchKeys.InstalledRevisionPath, host) + "=" + result.RevisionRoot + " and "
+                        + PurposeLaunchSettings.EnvironmentName(LaunchKeys.ManifestSha256, host) + "=" + result.ManifestSha256 + ".";
             }
             catch (Exception ex)
             {
@@ -206,10 +219,11 @@ namespace SampleGame.DependOnAll.Editor.Build
             public string sourceRoot = "";
             public string httpBase = "";
             public string digest = "";
-            public string contentSet = "bs4-spring-full";
+            // 手入力の欄の既定は登録の値（LoadSettings が保存値の無い時だけ入れる）。
+            public string contentSet = "";
             public string revision = "";
             public string cacheRoot = "";
-            public string representation = "Full";
+            public string representation = "";
             public string installedRoot = "";
             public string preparedRoot = "";
             public string preparedDigest = "";

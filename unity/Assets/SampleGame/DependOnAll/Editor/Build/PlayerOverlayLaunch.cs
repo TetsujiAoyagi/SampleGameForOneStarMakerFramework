@@ -15,7 +15,7 @@ using Debug = UnityEngine.Debug;
 
 namespace SampleGame.DependOnAll.Editor.Build
 {
-    /// <summary>子 process の起動の要求。<see cref="Environment"/> は子の環境の全体（継承した値を含み、<c>SAMPLEGAME_*</c> は入口が置いた物だけ）。</summary>
+    /// <summary>子 process の起動の要求。<see cref="Environment"/> は子の環境の全体（継承した値を含み、登録の接頭辞の値は入口が置いた物だけ）。</summary>
     internal sealed class PlayerLaunchRequest
     {
         internal PlayerLaunchRequest(string executable, string arguments, IReadOnlyDictionary<string, string> environment)
@@ -45,7 +45,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal Action SaveAssets { get; set; } = () => { };
         /// <summary>Player の folder の <c>player-compat.json</c> を読む。読めなければ例外。</summary>
         internal Func<string, PlayerCompatibilityRecord> ReadPlayerCompatibility { get; set; } = _ => throw new InvalidOperationException("ReadPlayerCompatibility is not set.");
-        /// <summary>保存の後の disk から、Player の入力の指紋の file を集める（<see cref="PlayerInputFiles.Collect"/>）。</summary>
+        /// <summary>保存の後の disk から、Player の入力の指紋の file を集める（<see cref="PlayerInputFiles.Collect(PlayEntryPlayerSettings)"/>）。</summary>
         internal Func<IReadOnlyList<PlayerInputFileEntry>> CollectPlayerInputs { get; set; } = () => throw new InvalidOperationException("CollectPlayerInputs is not set.");
         /// <summary>base の install から上書きの段の port を作る（<c>suppliedSceneKeys</c> は空、contentSet は Player の上書きの物）。</summary>
         internal Func<ContentInstallResult, PlayEntryOverlayPorts> OverlayPorts { get; set; } = _ => throw new InvalidOperationException("OverlayPorts is not set.");
@@ -68,6 +68,16 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>process を作った後の観測を始める（製品は <see cref="PlayerOverlayStartupObserver.Begin"/>）。</summary>
         internal Action BeginObserving { get; set; } = () => { };
         internal Action<string> Info { get; set; } = _ => { };
+        /// <summary>Player の folder の実行 file の名前（製品は登録の Player の値）。</summary>
+        internal Func<string> ExecutableName { get; set; } = () => PlayHostAccess.RequireDefault().Player.Executable;
+        /// <summary>子の環境から消して置き直す環境変数の接頭辞（製品は登録の値）。</summary>
+        internal Func<string> EnvironmentPrefix { get; set; } = () => PlayHostAccess.RequireDefault().EnvironmentPrefix;
+        /// <summary>この起動の <c>last-attempt.json</c> の path（入口の先頭で 1 回だけ決める）。空なら観測先の照合をしない（観測先を持たない test）。</summary>
+        internal Func<string> RecordPath { get; set; } = () => string.Empty;
+        /// <summary>今観測している起動の記録先（無ければ null）と、観測先が読めない理由（読めれば空）。</summary>
+        internal Func<(string? Path, string Problem)> ObservedLocation { get; set; } = () => (null, string.Empty);
+        /// <summary>Pending を書けた後、観測を始める前に観測先（記録先・pid・起動の時刻）を保存する。</summary>
+        internal Action<string, int, string> RecordPending { get; set; } = (_, _, _) => { };
         internal Action<string> Warn { get; set; } = _ => { };
         /// <summary>止めた理由を Console と dialog に出す。</summary>
         internal Action<string> Stop { get; set; } = _ => { };
@@ -83,7 +93,8 @@ namespace SampleGame.DependOnAll.Editor.Build
     }
 
     /// <summary>
-    /// 遊べる Player に手元の編集の上書きを 1 つ重ねて起動する入口（menu 1 つ、D6）。順は、Player を決める → Player の compat を 1 回読み、
+    /// 遊べる Player に手元の編集の上書きを 1 つ重ねて起動する入口（menu 1 つ、D6）。Player の配置・宣言・実行 file・環境変数の接頭辞は
+    /// 登録（<see cref="PlayHostAccess"/>）の Player の値で、menu は製品の port を作る前に登録を確かめる。順は、Player を決める → Player の compat を 1 回読み、
     /// その identity を Player の identity と比べる → 未保存の物を保存の確認に通す → 保存の後の disk で Player の入力の指紋を同じ compat と照合する
     /// → base を決める（解決できなければ Player の横の transport から install して、もう 1 回決める）→ 上書きの段（準備・計画・認め・再利用か build）
     /// → digest を取り直す → 環境を組み立てて Player を起動する → 観測を始める。
@@ -91,7 +102,7 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// 止めるのは「入れた物が信用できない」時だけで、base だけの起動や別の revision へ縮退しない。content の編集が無い時だけ上書きの key なしで起動する
     /// （照合の失敗の縮退ではないことを Console と記録の <c>outcome</c> で分ける）。入口が書き換えるのは、Player 自身の revision の install
     /// （Framework の installer を通す。cache の他の revision への影響は installer の容量の確保だけ）と、新しい上書きの artifacts と
-    /// <c>artifacts/playable/overlays</c> の記録だけである。transport・Player の出力・source・既存の上書きの directory・Delivery の ledger・
+    /// 成果物の root の <c>overlays</c> の記録だけである。transport・Player の出力・source・既存の上書きの directory・Delivery の ledger・
     /// Editor の process の環境は書き換えず、Editor の Play の入口の状態（pin・選んだ base の記録）も読まない。
     /// </para>
     /// <para>規則は既存の port と <see cref="PlayablePlayerLocator"/>・<see cref="PlayerCompatibility"/> にあり、ここは順だけを持つ。</para>
@@ -104,12 +115,42 @@ namespace SampleGame.DependOnAll.Editor.Build
         private const string DialogTitle = "Play Playable Player With Local Edits";
 
         [MenuItem(MenuPath)]
-        private static void Menu() => Run(ProductPorts());
+        private static void Menu() => Launch(PlayHostAccess.Default, ProductPorts, message =>
+        {
+            Debug.LogError(LogPrefix + message);
+            if (!Application.isBatchMode) EditorUtility.DisplayDialog(DialogTitle, message, "OK");
+        });
+
+        /// <summary>
+        /// menu の入口。新しい起動の判定は製品の port を作る前（未採用は何もしない、未準備・不正は <paramref name="reject"/> に理由を出して
+        /// 起動しない）。起動しなかった時は null。
+        /// </summary>
+        internal static PlayerOverlayLaunchResult? Launch(PlayHostAccess access, Func<PlayEntryHost, PlayerOverlayLaunchPorts> ports, Action<string> reject)
+        {
+            PlayEntryHost? host;
+            try { host = access.ForNewOperation(); }
+            catch (InvalidOperationException ex)
+            {
+                reject(ex.Message);
+                return null;
+            }
+            return host == null ? null : Run(ports(host));
+        }
 
         internal static PlayerOverlayLaunchResult Run(PlayerOverlayLaunchPorts ports)
         {
             if (ports == null) throw new ArgumentNullException(nameof(ports));
             var attempt = new PlayerOverlayAttempt();
+
+            // (0) 記録先を 1 回だけ決め、観測中の起動と別の記録先なら何もせずに拒否する（記録を書き換えない。観測中の起動の結果を失わない）。
+            //     同じ記録先なら従来どおり置き換える。観測先が読めない時は新しい起動を保留し、別の root へ切り替えない。
+            var recordPath = ports.RecordPath();
+            var observed = ports.ObservedLocation();
+            if (observed.Problem.Length != 0)
+                return Refused(ports, attempt, observed.Problem + " New Player launches are held until the Editor restarts.");
+            if (recordPath.Length != 0 && observed.Path != null && !PlayerObservationLocation.SamePath(observed.Path, recordPath))
+                return Refused(ports, attempt, "The Player started with the records at " + observed.Path + " is still being observed. " +
+                                               "Launch again after its startup result is recorded (the records here would be " + recordPath + ").");
 
             // (1) Player。最新の 1 つだけを使い、古い Player へ戻らない。
             var player = ports.LocatePlayer();
@@ -221,15 +262,16 @@ namespace SampleGame.DependOnAll.Editor.Build
                 ports.Info(LogPrefix + NoOverlayNotice + ": the Player starts on the installed base only (" + overlay.State + ").");
             }
 
-            // (8) 子の環境。継承した SAMPLEGAME_* を全て消し、installed の pair と（あれば）上書きの 3 key だけを置く。
+            // (8) 子の環境。継承した登録の接頭辞の値を全て消し、installed の pair と（あれば）上書きの 3 key だけを置く。
+            var prefix = ports.EnvironmentPrefix();
             var environment = BuildEnvironment(ports.InheritedEnvironment(), install.RevisionRoot, install.ManifestSha256,
-                artifact == null ? null : (artifact.ContentPath, artifact.Identity, attempt.overlayDigest));
-            attempt.environmentNames = environment.Keys.Where(IsSampleGameVariable).OrderBy(x => x, StringComparer.Ordinal).ToArray();
+                artifact == null ? null : (artifact.ContentPath, artifact.Identity, attempt.overlayDigest), prefix);
+            attempt.environmentNames = environment.Keys.Where(x => LaunchKeys.IsPrefixed(prefix, x)).OrderBy(x => x, StringComparer.Ordinal).ToArray();
             attempt.playerLogPath = ports.NewPlayerLogPath();
             Process process;
             try
             {
-                process = ports.StartProcess(new PlayerLaunchRequest(Path.Combine(player.Directory, "SampleGame.exe"),
+                process = ports.StartProcess(new PlayerLaunchRequest(Path.Combine(player.Directory, ports.ExecutableName()),
                     "-logFile \"" + attempt.playerLogPath + "\"", environment));
             }
             catch (Exception ex)
@@ -244,6 +286,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             try { attempt.processStartUtcTicks = process.StartTime.ToUniversalTime().Ticks.ToString(CultureInfo.InvariantCulture); }
             catch (Exception ex) when (ex is InvalidOperationException or System.ComponentModel.Win32Exception) { attempt.processStartUtcTicks = string.Empty; }
             ports.WriteAttempt(attempt);
+            // Pending を書けた記録先を観測先として保存してから観測を始める（reload の後も登録の値に依らずこの記録を観測する）。
+            if (recordPath.Length != 0) ports.RecordPending(recordPath, attempt.pid, attempt.launchedUtcTicks);
             ports.BeginObserving();
             ports.Info(LogPrefix + attempt.outcome + ": Player " + player.Identity +
                        (artifact == null ? string.Empty : " with overlay " + artifact.Identity + " (" + attempt.reuse + ")") +
@@ -298,8 +342,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 case PlayerBaseInstallOutcome.TransportMissing:
                     stopped = Stopped(ports, attempt, PlayerOverlayOutcome.BaseNotInstalled,
-                        "The Player's content transport is missing: " + installed.Reason + ". Copy artifacts/playable/transport/" + player.Identity +
-                        "/ together with the Player folder, or build the playable Player again. " + PlayablePlayerLocator.BuildGuidance);
+                        "The Player's content transport is missing: " + installed.Reason + ". Copy the transport/" + player.Identity +
+                        "/ folder of the playable artifacts together with the Player folder, or build the playable Player again. " + PlayablePlayerLocator.BuildGuidance);
                     return null;
                 case PlayerBaseInstallOutcome.Failed:
                     stopped = Stopped(ports, attempt, PlayerOverlayOutcome.BaseInstallFailed, "Installing the Player's base failed: " + installed.Reason);
@@ -333,30 +377,42 @@ namespace SampleGame.DependOnAll.Editor.Build
             return start < 0 ? failure : failure.Substring(0, start).TrimEnd();
         }
 
+        /// <summary>製品の登録の接頭辞で <see cref="BuildEnvironment(IReadOnlyDictionary{string, string}, string, string, ValueTuple{string, string, string}?, string)"/>。</summary>
+        internal static Dictionary<string, string> BuildEnvironment(IReadOnlyDictionary<string, string> inherited, string revisionRoot, string manifestSha256,
+            (string Path, string Identity, string Digest)? overlay) =>
+            BuildEnvironment(inherited, revisionRoot, manifestSha256, overlay, PlayHostAccess.RequireDefault().EnvironmentPrefix);
+
         /// <summary>
-        /// 子 process の環境。継承した値から <c>SAMPLEGAME_</c> で始まる物を全て消し（Editor の Play が残しうる runtimeMode・firstScene・
-        /// playerKind や古い上書きの key を Player へ渡さない）、installed の pair と、上書きがあれば path・identity・digest を置く。
+        /// 子 process の環境。継承した値から登録の接頭辞（<paramref name="prefix"/>）で始まる物を全て消し（Editor の Play が残しうる runtimeMode・
+        /// firstScene・playerKind や古い上書きの key を Player へ渡さない）、installed の pair と、上書きがあれば path・identity・digest を置く。
         /// protected の値、初回 Scene、runtime の既定値、Editor の snapshot の印は置かない。
         /// </summary>
         internal static Dictionary<string, string> BuildEnvironment(IReadOnlyDictionary<string, string> inherited, string revisionRoot, string manifestSha256,
-            (string Path, string Identity, string Digest)? overlay)
+            (string Path, string Identity, string Digest)? overlay, string prefix)
         {
             var environment = new Dictionary<string, string>(StringComparer.OrdinalIgnoreCase);
             foreach (var pair in inherited)
-                if (!IsSampleGameVariable(pair.Key)) environment[pair.Key] = pair.Value;
-            environment[PurposeLaunchSettings.EnvironmentName("content:installedRevisionPath")] = revisionRoot;
-            environment[PurposeLaunchSettings.EnvironmentName("content:manifestSha256")] = manifestSha256;
+                if (!LaunchKeys.IsPrefixed(prefix, pair.Key)) environment[pair.Key] = pair.Value;
+            environment[LaunchKeys.EnvironmentName(prefix, LaunchKeys.InstalledRevisionPath)] = revisionRoot;
+            environment[LaunchKeys.EnvironmentName(prefix, LaunchKeys.ManifestSha256)] = manifestSha256;
             if (overlay != null)
             {
-                environment[PurposeLaunchSettings.EnvironmentName(ContentOverlayPlayConfig.OverlayPathKey)] = overlay.Value.Path;
-                environment[PurposeLaunchSettings.EnvironmentName(ContentOverlayPlayConfig.OverlayIdentityKey)] = overlay.Value.Identity;
-                environment[PurposeLaunchSettings.EnvironmentName(ContentOverlayPlayConfig.OverlayDigestKey)] = overlay.Value.Digest;
+                environment[LaunchKeys.EnvironmentName(prefix, LaunchKeys.OverlayPath)] = overlay.Value.Path;
+                environment[LaunchKeys.EnvironmentName(prefix, LaunchKeys.OverlayIdentity)] = overlay.Value.Identity;
+                environment[LaunchKeys.EnvironmentName(prefix, LaunchKeys.OverlayDigest)] = overlay.Value.Digest;
             }
             return environment;
         }
 
-        private static bool IsSampleGameVariable(string name) =>
-            name.StartsWith(PurposeLaunchSettings.EnvironmentPrefix, StringComparison.OrdinalIgnoreCase);
+        /// <summary>記録を書かずに止める（観測中の起動の記録を置き換えない拒否）。</summary>
+        private static PlayerOverlayLaunchResult Refused(PlayerOverlayLaunchPorts ports, PlayerOverlayAttempt attempt, string detail)
+        {
+            attempt.outcome = PlayerOverlayOutcome.EntryFailed.ToString();
+            attempt.detail = detail;
+            attempt.startup = nameof(PlayerOverlayStartup.NotStarted);
+            ports.Stop(LogPrefix + PlayerOverlayOutcome.EntryFailed + ": " + detail);
+            return new PlayerOverlayLaunchResult(attempt, null);
+        }
 
         private static PlayerOverlayLaunchResult Stopped(PlayerOverlayLaunchPorts ports, PlayerOverlayAttempt attempt, PlayerOverlayOutcome outcome, string detail)
         {
@@ -373,11 +429,14 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 入口の 1 回ごとに作る（menu も判定の test も <see cref="Run"/> の前に作り直す）。Delivery の窓の設定（cache root と予算）はこの port の組で
         /// 1 回だけ読み、1 回目と 2 回目の base の解決と install に同じ値を渡す。
         /// </summary>
-        internal static PlayerOverlayLaunchPorts ProductPorts()
+        internal static PlayerOverlayLaunchPorts ProductPorts() => ProductPorts(PlayHostAccess.RequireDefault());
+
+        /// <summary>登録 <paramref name="host"/> の Player の配置・宣言・実行 file・接頭辞の port。</summary>
+        internal static PlayerOverlayLaunchPorts ProductPorts(PlayEntryHost host)
         {
-            var projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
-            var playableRoot = SampleGamePlayerBuildCoordinator.ArtifactsRootOf(projectRoot, PlayerBuildKind.Playable);
-            var declaration = SampleGameBuildPurposes.SpringFull;
+            if (host == null) throw new ArgumentNullException(nameof(host));
+            var playableRoot = host.Player.ArtifactsRoot;
+            var declaration = host.Player.Declaration;
             ContentDeliveryWindow.Settings? settings = null;
             ContentDeliveryWindow.Settings LoadedSettings() => settings ??= ContentDeliveryWindow.LoadSettings();
             string CacheRoot() => VerifyPlayLauncher.ResolveCacheRoot(LoadedSettings().cacheRoot);
@@ -399,10 +458,10 @@ namespace SampleGame.DependOnAll.Editor.Build
                     "Save and continue", "Cancel"),
                 SaveAssets = () => { AssetDatabase.SaveAssets(); AssetDatabase.Refresh(); },
                 ReadPlayerCompatibility = directory => PlayerCompatibility.FromJson(File.ReadAllText(Path.Combine(directory, PlayerCompatibility.FileName))),
-                CollectPlayerInputs = PlayerInputFiles.Collect,
+                CollectPlayerInputs = () => PlayerInputFiles.Collect(host.Player),
                 // Player には snapshot の供給元が無いので、開いている Scene の編集も上書きに入れる（suppliedSceneKeys は空）。
-                OverlayPorts = install => SampleGameContentBuild.OverlayPorts(declaration, install, Array.Empty<string>(),
-                    SampleGameContentBuild.PlayerOverlayContentSetOf(declaration), () => EditorApplication.timeSinceStartup),
+                OverlayPorts = install => host.OverlayPorts(declaration, install, Array.Empty<string>(),
+                    host.PlayerOverlayContentSetOf(declaration), () => EditorApplication.timeSinceStartup),
                 ReadBuildRecord = identity => PlayerOverlayRecords.ReadBuildRecord(PlayerOverlayRecords.BuildRecordPath(playableRoot, identity), identity),
                 WriteBuildRecord = record => PlayerOverlayRecords.WriteBuildRecord(PlayerOverlayRecords.BuildRecordPath(playableRoot, record.identity), record),
                 InheritedEnvironment = CurrentEnvironment,
@@ -418,6 +477,15 @@ namespace SampleGame.DependOnAll.Editor.Build
                 BeginObserving = PlayerOverlayStartupObserver.Begin,
                 Info = Debug.Log,
                 Warn = Debug.LogWarning,
+                ExecutableName = () => host.Player.Executable,
+                EnvironmentPrefix = () => host.EnvironmentPrefix,
+                RecordPath = () => PlayerObservationLocation.Normalize(PlayerOverlayRecords.LastAttemptPath(playableRoot)),
+                ObservedLocation = () =>
+                {
+                    var entry = PlayerObservationLocation.Session.Read(out var problem);
+                    return (entry?.path, problem);
+                },
+                RecordPending = PlayerObservationLocation.Session.Write,
                 Stop = message =>
                 {
                     Debug.LogError(message);

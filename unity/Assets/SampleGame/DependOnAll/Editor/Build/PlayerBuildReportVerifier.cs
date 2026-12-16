@@ -39,7 +39,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         }
         /// <summary>Player に入ってはいけない GUID（map が参照する各 SceneResource）。元の UICommon の Scene と map は今の検査が見る。</summary>
         internal string[] ForbiddenGuids { get; }
-        /// <summary>mutation の root（<c>Assets/Resources/BS4/&lt;identity&gt;</c>）。この下の物は pack に入ってはいけない。</summary>
+        /// <summary>mutation の root（登録の Player の配置の一時 folder の <c>&lt;identity&gt;</c>）。この下の物は pack に入ってはいけない。</summary>
         internal string MutationRoot { get; }
         internal string StartSceneGuid { get; }
     }

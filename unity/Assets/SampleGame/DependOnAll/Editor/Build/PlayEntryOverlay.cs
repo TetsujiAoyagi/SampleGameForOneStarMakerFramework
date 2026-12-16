@@ -21,7 +21,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         UnbuildableOnly,
     }
 
-    /// <summary>計画の状態の写し（Framework の計画の型を SampleGame の段に持ち込まないため）。</summary>
+    /// <summary>計画の状態の写し（Framework の計画の型を Play 入口の段に持ち込まないため）。</summary>
     internal enum PlayEntryOverlayPlanState { NotRequired, BuildRequired, UnbuildableOnly }
 
     /// <summary>作り直せない root の、Play で何が起きるかの違う 3 つの組。</summary>
@@ -92,7 +92,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal string? ReuseRecordFailure { get; }
     }
 
-    /// <summary>上書きの段の port。実物は host（<see cref="SampleGameContentBuild"/>）が作り、test は fake にする。</summary>
+    /// <summary>上書きの段の port。実物は登録したゲームの関数（<see cref="PlayEntryHost.OverlayPorts"/>）が作り、test は fake にする。</summary>
     internal sealed class PlayEntryOverlayPorts
     {
         /// <summary>選択の準備（欠けを許す materialize・宣言の選択・合成）。失敗は例外。</summary>

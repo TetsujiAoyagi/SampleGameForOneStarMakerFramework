@@ -11,6 +11,11 @@ namespace SampleGame.DependOnAll.Editor.Build
     {
         /// <summary>引数が真なら候補の content まで検証する（content ツリー全体を見るので、最終判定だけで真にする）。</summary>
         internal Func<bool, PlayEntryFacts> CollectFacts { get; set; } = _ => throw new InvalidOperationException("CollectFacts is not set.");
+        /// <summary>
+        /// 押下で固定した選択で facts を集め直す（Scene・明示設定・pin・base・予算・候補は毎回読み、宣言と経路だけを固定の値にする）。
+        /// 製品は保存値ではなく引数の宣言と経路で読む。null なら <see cref="CollectFacts"/>（選択を固定しない test）。
+        /// </summary>
+        internal Func<bool, PlayEntrySelection, PlayEntryFacts>? CollectPinnedFacts { get; set; }
         internal Action CancelPlay { get; set; } = () => { };
         internal Func<bool> IsIdle { get; set; } = () => true;
         internal Action<IReadOnlyList<KeyValuePair<string, string>>> ApplyForOnePlay { get; set; } = _ => { };
@@ -65,6 +70,10 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal Func<string, ContentAcquireOutcome?> FindAcquisitionOutcome { get; set; } = _ => null;
         /// <summary>id の操作の取得の入力と今の設定が合流になるか。偽の時は理由（今の設定が読めない時の例外の文など）を返す。</summary>
         internal Func<string, (bool Same, string Reason)> SameAcquisitionInputs { get; set; } = _ => (true, string.Empty);
+        /// <summary>固定した選択の宣言で取得を始める（合流の key も同じ宣言で作る）。null なら <see cref="StartAcquisition"/>。</summary>
+        internal Func<PlayEntrySelection, ContentAcquireStart>? StartAcquisitionFor { get; set; }
+        /// <summary>固定した選択の宣言で、id の操作の入力と合流になるか。null なら <see cref="SameAcquisitionInputs"/>。</summary>
+        internal Func<string, PlayEntrySelection, (bool Same, string Reason)>? SameAcquisitionInputsFor { get; set; }
         /// <summary>Play を待たせて取得の終わりを待つ record を書く。</summary>
         internal Action<PlayEntryFacts?, PlayEntryPlan> PublishAcquiring { get; set; } = (_, _) => { };
     }
@@ -96,6 +105,11 @@ namespace SampleGame.DependOnAll.Editor.Build
         private string _awaitedLedger = string.Empty;
         // 相 WaitingForTick の押下の時点の facts（判定の前の収集）。reload で途切れた押下と、判定の tick の収集の失敗の record に使う。
         private PlayEntryFacts? _pressFacts;
+        // 新しい押下が固定した宣言と経路（押下の初回の facts から）。待ちの間の二度押しでは上書きしない。待ちの後の収集・取得・Play の直前に
+        // 今の選択と照合し、違えば候補の有無より先に止める（保存値の読み直しで、押した時と別の宣言の Play・取得・record にしない）。
+        private PlayEntrySelection? _pinned;
+        // 入口自身が介入の値を置いた「1 回の Play で戻す」ledger の世代。EnterPlaymode の中の同期の再入で、facts の世代と照合する。
+        private string _enteringLedger = string.Empty;
 
         // ─── 取得の待ち（1 回の押下の間） ───
         // 待っている操作の id と取得の欄。始まり方が Deferred の時は、合流の key が違って先に走っていた操作の id。
@@ -169,7 +183,20 @@ namespace SampleGame.DependOnAll.Editor.Build
                 SettleAwaitingPlay();
                 _ports.ReleaseOnePlayLedger(awaitedLedger);
             }
-            var facts = TryCollect(validateCandidate: false, out var failure);
+            // 入口自身の EnterPlaymode の中の再入は、押下で固定した選択で読む（保存値や他の ledger の対で別の計画を作らない）。
+            var facts = entering ? TryCollectPinned(validateCandidate: false, out var failure) : TryCollect(validateCandidate: false, out failure);
+            // 明示の未採用: 取り消し・record・窓・ledger のどれにも触れない（Unity の Play のまま）。
+            if (facts is { HostUnadopted: true }) return;
+            if (!entering) _pinned = facts?.Selection;
+            if (entering && _enteringLedger.Length != 0 && facts?.Selection != null
+                && !string.Equals(facts.Selection.LedgerGeneration, _enteringLedger, StringComparison.Ordinal))
+            {
+                // 入口が置いた ledger が再入の前に置き換わった（別の操作の値の下で Play に入らない）。
+                _ports.CancelPlay();
+                _ports.PublishBlocked(facts, PlayEntryDecision.EntryFailed(
+                    "The Play settings placed for this Play were replaced before Play started; press Play again."));
+                return;
+            }
             var plan = facts != null ? PlayEntryDecision.Decide(facts) : failure!;
 
             if (plan.Action == PlayEntryAction.PassThrough && plan.Rule == PlayEntryRule.SnapshotReentry && !entering)
@@ -208,16 +235,19 @@ namespace SampleGame.DependOnAll.Editor.Build
         }
 
         /// <summary>Play に入った。取り消しが効かなかった時に、Play を抜けた後の tick で再 Play しない。</summary>
-        internal void OnEnteredPlayMode()
+        /// <returns>入口がこの Play を待っていた（計画を書いた押下の Play）なら真。窓を開くかなど、押下を所有する時だけの処理に使う。</returns>
+        internal bool OnEnteredPlayMode()
         {
             if (_phase == Phase.Acquiring)
             {
                 // 取得の待ちの間の Play（取り消しが効かなかった、他の入口が Play に入った）。待ちは続け、終わった後の判定で止める。
                 _sawPlay = true;
-                return;
+                return false;
             }
+            var owned = _awaitingPlay;
             _phase = Phase.Idle;
             _awaitingPlay = false;
+            return owned;
         }
 
         /// <summary>
@@ -252,7 +282,14 @@ namespace SampleGame.DependOnAll.Editor.Build
             var pressFacts = _pressFacts;
             _pressFacts = null;
 
-            var facts = TryCollect(validateCandidate: true, out var failure);
+            var facts = TryCollectPinned(validateCandidate: true, out var failure);
+            // 押した後に選択・宣言が変わった: 候補の有無より先に、押下の時点の facts で止める。
+            var changed = PlayEntrySelection.Compare(_pinned, facts?.Selection);
+            if (changed != null)
+            {
+                _ports.PublishBlocked(pressFacts ?? facts, PlayEntryDecision.EntryFailed(changed));
+                return;
+            }
             var plan = facts != null ? PlayEntryDecision.Decide(facts) : failure!;
             if (plan.Action == PlayEntryAction.Reject)
             {
@@ -286,7 +323,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// </summary>
         private void StartAcquisition(PlayEntryFacts facts, PlayEntryPlan noCandidate, bool retry)
         {
-            var start = _ports.StartAcquisition();
+            var start = _pinned != null && _ports.StartAcquisitionFor != null ? _ports.StartAcquisitionFor(_pinned) : _ports.StartAcquisition();
             var waited = new PlayEntryRecord.Acquisition
             {
                 // 合流は走っている操作を始めたきっかけを待ちの間から示す。先行の待ち（Deferred）は結果が出た時に写す。
@@ -351,10 +388,17 @@ namespace SampleGame.DependOnAll.Editor.Build
                 _ports.PublishBlocked(_waitFacts, PlayEntryDecision.AcquisitionStateChanged(waited));
                 return;
             }
-            var facts = TryCollect(validateCandidate: true, out var failure);
+            var facts = TryCollectPinned(validateCandidate: true, out var failure);
             if (facts == null)
             {
                 _ports.PublishBlocked(_waitFacts, PlayEntryDecision.WithAcquisitionResult(failure!, waited));
+                return;
+            }
+            // 待ちの間に選択・宣言が変わった: 互換の候補があっても、押下の時点の facts で止める（自分の待ちだけを閉じ、取得は取り消さない）。
+            var changed = PlayEntrySelection.Compare(_pinned, facts.Selection);
+            if (changed != null)
+            {
+                _ports.PublishBlocked(_waitFacts, PlayEntryDecision.WithAcquisitionResult(PlayEntryDecision.EntryFailed(changed), waited));
                 return;
             }
             var plan = PlayEntryDecision.Decide(facts);
@@ -382,7 +426,9 @@ namespace SampleGame.DependOnAll.Editor.Build
                 // ⑤ 待っていた取得の入力と今の設定が合流にならない。
                 if (!deferred)
                 {
-                    var (same, reason) = _ports.SameAcquisitionInputs(_waitId);
+                    var (same, reason) = _pinned != null && _ports.SameAcquisitionInputsFor != null
+                        ? _ports.SameAcquisitionInputsFor(_waitId, _pinned)
+                        : _ports.SameAcquisitionInputs(_waitId);
                     if (!same)
                     {
                         _ports.PublishBlocked(facts, PlayEntryDecision.AcquisitionSettingsChanged(waited, reason));
@@ -411,7 +457,11 @@ namespace SampleGame.DependOnAll.Editor.Build
                 // 新しい経路の上書きの段は、複製の後・ledger の前に置く。複製の保存が source を書いても計画の hash が拾い、
                 // 計画より後の source の変更は build の前後の hash が失敗にする。
                 if (localEdits) plan = RunOverlay(facts!, plan);
-                if (plan.Action == PlayEntryAction.Intervene) _ports.ApplyForOnePlay(plan.Environment);
+                if (plan.Action == PlayEntryAction.Intervene)
+                {
+                    _ports.ApplyForOnePlay(plan.Environment);
+                    _enteringLedger = _ports.OnePlayLedgerGeneration();
+                }
                 _ports.PublishPlanned(facts, plan);
                 _phase = Phase.Entering;
                 BeginAwaitingPlay();
@@ -428,6 +478,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 // EnterPlaymode の中で同期の ExitingEditMode まで済んでいる。以後の ExitingEditMode は新しい Play の押下として扱う。
                 _phase = Phase.Idle;
+                _enteringLedger = string.Empty;
             }
         }
 
@@ -486,6 +537,20 @@ namespace SampleGame.DependOnAll.Editor.Build
             _ports.ReplaceWithEmptyScene();
             _ports.EnterPlaymode();
             return true;
+        }
+
+        // 押下で固定した選択があれば、その宣言と経路で集め直す（無ければ今の保存値で集める）。
+        private PlayEntryFacts? TryCollectPinned(bool validateCandidate, out PlayEntryPlan? failure)
+        {
+            if (_pinned == null || _ports.CollectPinnedFacts == null) return TryCollect(validateCandidate, out failure);
+            failure = null;
+            var pinned = _pinned;
+            try { return _ports.CollectPinnedFacts(validateCandidate, pinned); }
+            catch (Exception ex)
+            {
+                failure = PlayEntryDecision.EntryFailed("Could not read the Editor state: " + ex.Message);
+                return null;
+            }
         }
 
         private PlayEntryFacts? TryCollect(bool validateCandidate, out PlayEntryPlan? failure)

@@ -15,10 +15,13 @@ namespace SampleGame.DependOnAll.Editor.Build
         private const string ProbePath = "Assets/OneStarMakerGenerated/BS4/Bs4Probe.prefab";
         private const string ProbeRoot = "Assets/OneStarMakerGenerated/BS4";
         private const string ProbeMarker = "Assets/OneStarMakerGenerated/BS4/.bs4-fixture-owner";
-        private const string MapPath = "Assets/OneStarMakerCommon/SceneMap/SceneResourceMap.asset";
-        internal const string BootstrapScene = "Assets/OneStarMaker/Scenes/UISystem/UIScene.unity";
+        // map と bootstrap の Scene は content の合成と同じ値（再定義しない）。
+        private const string MapPath = SampleGameBootstrapContentComposer.SceneResourceMapPath;
+        internal const string BootstrapScene = SampleGameBootstrapContentComposer.UiCommonPath;
         /// <summary>遊べる Player の開始 Scene（commit した空の Scene。名前は <see cref="DirectoryBootstrapKeys.PlayableStartSceneName"/>）。</summary>
         internal const string PlayableStartScene = "Assets/SampleGame/DependOnAll/PlayerStart/PlayablePlayerStart.unity";
+        /// <summary>Player の folder の実行 file の名前（build の出力と、遊べる Player の入口の起動が同じ値を使う）。</summary>
+        internal const string PlayerExecutable = "SampleGame.exe";
 
         [MenuItem("Tools/OSM/Content/Build BS4 Spring Player")]
         private static void BuildMenu() => Build(PlayerBuildKind.Smoke);
@@ -86,13 +89,13 @@ namespace SampleGame.DependOnAll.Editor.Build
             // 配信用成果物と Player は同じ build identity を持ち、相互変換しない。
             var transportPath = ContentTransportPublisher.Publish(result,
                 Path.Combine(artifactsRoot, "transport", result.Identity));
-            var exe = Path.Combine(playerWork, "SampleGame.exe");
+            var exe = Path.Combine(playerWork, PlayerExecutable);
             var runtimeJson = RuntimeJson(result.Identity, declaration, probeToken, settings.PlayerKindValue);
             // Player の入力の指紋は mutation（IL2CPP と High、baked config、Resources/BS4 の印）を始める前の project から取る。
             // 入口は mutation の後の手元と比べるので、mutation が一時に変える物を指紋に入れると、自分で build した checkout でも止まる。
             // 動作確認の Player は compat を書かない（出力と receipt を変えない）。
             var compatibility = settings.CopiesBootstrap ? null : PlayerCompatibility.CreateRecord(result.Identity, PlayerInputFiles.Collect());
-            using (var mutation = new PlayerBuildProjectMutation(result.Identity, runtimeJson))
+            using (var mutation = new PlayerBuildProjectMutation(result.Identity, runtimeJson, PlayHostAccess.RequireDefault().Player))
             {
                 if (!settings.CopiesBootstrap)
                     return BuildPlayableFromStartScene(kind, result, input, artifactsRoot, playerWork, transportPath, exe, mutation, compatibility!);

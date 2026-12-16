@@ -170,48 +170,47 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// <summary>
     /// 検証 Play（宣言 1 つから build → publish → install → Play）と From published directory（batch の結果 file と published directory
     /// から install → Play）の Editor 側。開始前検査・確認の dialog・段の実装を持ち、段の順序は <see cref="VerifyPlaySequence"/> に任せる。
+    /// <para>
+    /// 宣言ごとの menu は持たない。検証 Play は Play Entry の窓の Verify（選んだ宣言）から入る。build 関数・publish の root・初回 Scene・
+    /// 宣言の照合は登録（<see cref="PlayHostAccess"/>）から読む。受理した宣言と経路 Built の対を bridge の ledger に置き、Play の入口の record は
+    /// 保存した選択ではなくこの対を写す。
+    /// </para>
     /// </summary>
     internal static class VerifyPlayLauncher
     {
-        internal const string MenuRoot = "Tools/OSM/Content/Verify Play/";
-        private const string AllFull = "all-full";
-        private const string Bs4SpringFull = "bs4-spring-full";
-        private const string SpringFull = "spring-full";
-        private const string SpringFullWhitebox = "spring-full-whitebox";
-        private const string SpringPlannerWhitebox = "spring-planner-whitebox";
-        private const string SpringWhitebox = "spring-whitebox";
         internal const string Target = "StandaloneWindows64-Player";
         // Delivery 窓の Prepare と同じ root schema。遊べる Player の base の install の要求も同じ値を使う（PlayerBaseInstall.Request）。
         internal const int RootSchemaVersion = 2;
         private const string LogPrefix = "[VerifyPlay] ";
 
-        [MenuItem(MenuRoot + AllFull)] private static void MenuAllFull() => VerifyFromMenu(AllFull);
-        [MenuItem(MenuRoot + Bs4SpringFull)] private static void MenuBs4SpringFull() => VerifyFromMenu(Bs4SpringFull);
-        [MenuItem(MenuRoot + SpringFull)] private static void MenuSpringFull() => VerifyFromMenu(SpringFull);
-        [MenuItem(MenuRoot + SpringFullWhitebox)] private static void MenuSpringFullWhitebox() => VerifyFromMenu(SpringFullWhitebox);
-        [MenuItem(MenuRoot + SpringPlannerWhitebox)] private static void MenuSpringPlannerWhitebox() => VerifyFromMenu(SpringPlannerWhitebox);
-        [MenuItem(MenuRoot + SpringWhitebox)] private static void MenuSpringWhitebox() => VerifyFromMenu(SpringWhitebox);
-
-        private static async void VerifyFromMenu(string name)
-        {
-            // menu の検証 Play は窓を持たず、取り消しの所有者が無いので最後まで続く。
-            try
-            {
-                var outcome = await VerifyAsync(SampleGameBuildPurposes.Find(name), interactive: true);
-                if (outcome.Kind != VerifyPlayOutcomeKind.PlayRequested)
-                    EditorUtility.DisplayDialog("Verify Play " + name, outcome.ToString(), "OK");
-            }
-            catch (Exception ex) { Debug.LogException(ex); }
-        }
-
         /// <summary>検証 Play の入口。<paramref name="interactive"/> が偽（eval・テスト）なら dialog を出さず、拒否で止まる。</summary>
-        internal static async Task<VerifyPlayOutcome> VerifyAsync(BuildPurposeDeclaration declaration, bool interactive)
+        internal static Task<VerifyPlayOutcome> VerifyAsync(BuildPurposeDeclaration declaration, bool interactive) =>
+            VerifyAsync(PlayHostAccess.Default, declaration, interactive);
+
+        /// <summary>登録 <paramref name="access"/> で検証 Play する。未採用・未準備・不正なら副作用より前に理由つきで拒否する。</summary>
+        internal static async Task<VerifyPlayOutcome> VerifyAsync(PlayHostAccess access, BuildPurposeDeclaration declaration, bool interactive)
         {
+            if (!TryHost(access, out var host, out var rejected)) return rejected!;
             var outcome = await VerifyPlaySequence.Shared.RunAsync(
-                new PurposeStages(declaration, interactive, SampleGameBuildPurposes.FirstSceneOf, ContentDeliveryWindow.LoadSettings()),
+                new PurposeStages(declaration, interactive, host!.FirstSceneOf, ContentDeliveryWindow.LoadSettings(), host),
                 CancellationToken.None);
             Report("verify " + declaration.Name, outcome);
             return outcome;
+        }
+
+        private static bool TryHost(PlayHostAccess access, out PlayEntryHost? host, out VerifyPlayOutcome? rejected)
+        {
+            rejected = null;
+            try { host = access.ForNewOperation(); }
+            catch (InvalidOperationException ex)
+            {
+                host = null;
+                rejected = VerifyPlayOutcome.Rejected(VerifyPlayStage.Start, ex.Message);
+                return false;
+            }
+            if (host != null) return true;
+            rejected = VerifyPlayOutcome.Rejected(VerifyPlayStage.Start, "This project does not use the OSM Play entry.");
+            return false;
         }
 
         /// <summary>
@@ -222,8 +221,9 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static async Task<VerifyPlayOutcome> ReceiveAsync(string resultFilePath, Func<string?> chooseFolder, bool interactive,
             CancellationToken token)
         {
+            if (!TryHost(PlayHostAccess.Default, out var host, out var rejected)) return rejected!;
             var outcome = await VerifyPlaySequence.Shared.RunAsync(
-                new ReceivedStages(resultFilePath, chooseFolder, interactive, SampleGameBuildPurposes.FirstSceneOf, ContentDeliveryWindow.LoadSettings()),
+                new ReceivedStages(resultFilePath, chooseFolder, interactive, host!.FirstSceneOf, ContentDeliveryWindow.LoadSettings(), host),
                 token);
             Report("receive " + resultFilePath, outcome);
             return outcome;
@@ -254,23 +254,30 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// PerformUnitySceneLoad が名前で再利用する。宣言の選択の内外を問わない）、名前が UICommon（LoadUICommonAsync が再利用する）、
         /// path が UiCommonPath。Variant の Scene は元と同じ名前なので名前の判定で両表現を覆う。untitled の空 Scene と map に無い Scene は通す。
         /// </summary>
-        internal static IReadOnlyList<string> FindReusableScenes(IEnumerable<(string Name, string Path)> loadedScenes, ICollection<string> mapSceneNames)
+        internal static IReadOnlyList<string> FindReusableScenes(IEnumerable<(string Name, string Path)> loadedScenes, ICollection<string> mapSceneNames) =>
+            FindReusableScenes(loadedScenes, mapSceneNames, PlayHostAccess.RequireDefault().UiCommonPath);
+
+        /// <summary>UICommon の Scene の path（<paramref name="uiCommonPath"/>）を登録の値で受ける。名前 UICommon は規約。</summary>
+        internal static IReadOnlyList<string> FindReusableScenes(IEnumerable<(string Name, string Path)> loadedScenes, ICollection<string> mapSceneNames,
+            string uiCommonPath)
         {
             var found = new List<string>();
             foreach (var (name, path) in loadedScenes)
             {
                 if ((name.Length != 0 && mapSceneNames.Contains(name))
                     || string.Equals(name, "UICommon", StringComparison.Ordinal)
-                    || string.Equals(path, SampleGameBootstrapContentComposer.UiCommonPath, StringComparison.Ordinal))
+                    || string.Equals(path, uiCommonPath, StringComparison.Ordinal))
                     found.Add(path.Length == 0 ? name : path);
             }
             return found;
         }
 
-        internal static IReadOnlyList<string> FindReusableLoadedScenes()
+        internal static IReadOnlyList<string> FindReusableLoadedScenes() => FindReusableLoadedScenes(PlayHostAccess.RequireDefault());
+
+        internal static IReadOnlyList<string> FindReusableLoadedScenes(PlayEntryHost host)
         {
-            var map = AssetDatabase.LoadAssetAtPath<SceneResourceMap>(SampleGameBootstrapContentComposer.SceneResourceMapPath);
-            if (map == null) throw new InvalidOperationException("SceneResourceMap is missing: " + SampleGameBootstrapContentComposer.SceneResourceMapPath);
+            var map = AssetDatabase.LoadAssetAtPath<SceneResourceMap>(host.SceneResourceMapPath);
+            if (map == null) throw new InvalidOperationException("SceneResourceMap is missing: " + host.SceneResourceMapPath);
             var names = new HashSet<string>(map.SceneResources.Where(x => x != null).Select(x => x.Identity), StringComparer.Ordinal);
             var loaded = new List<(string, string)>();
             for (var i = 0; i < SceneManager.sceneCount; i++)
@@ -278,16 +285,16 @@ namespace SampleGame.DependOnAll.Editor.Build
                 var scene = SceneManager.GetSceneAt(i);
                 if (scene.isLoaded) loaded.Add((scene.name, scene.path));
             }
-            return FindReusableScenes(loaded, names);
+            return FindReusableScenes(loaded, names, host.UiCommonPath);
         }
 
         /// <summary>
         /// 起動が再利用しうる Scene が開いていれば拒否する。menu からなら閉じて空 Scene で続けるかを聞く
         /// （未保存の変更は Unity の保存の確認を通す）。Play 後に元の構成へは戻さない。
         /// </summary>
-        private static string? OfferCloseScenes(bool interactive)
+        private static string? OfferCloseScenes(bool interactive, PlayEntryHost host)
         {
-            var scenes = FindReusableLoadedScenes();
+            var scenes = FindReusableLoadedScenes(host);
             if (scenes.Count == 0) return null;
             var message = "Open scenes that startup would reuse instead of the content directory: " + string.Join(", ", scenes);
             if (!interactive || !EditorUtility.DisplayDialog("Source scenes are open", message,
@@ -295,7 +302,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 return message;
             if (!EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo()) return message;
             EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-            scenes = FindReusableLoadedScenes();
+            scenes = FindReusableLoadedScenes(host);
             return scenes.Count == 0 ? null : message;
         }
 
@@ -315,11 +322,11 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         // ─── From published directory の照合（install の前） ───
 
-        /// <summary>結果 file の読み取り。BS5b-1 の書き手と同じ型で読む（失敗の file は exitCode と欄の欠けで拒否される）。</summary>
-        internal static string? ValidateResultFile(SampleGameContentBatch.SuccessFile? result)
+        /// <summary>結果 file の読み取り。batch の書き手と同じ型（<see cref="ContentBatchResult.Success"/>）で読む（失敗の file は exitCode と欄の欠けで拒否される）。</summary>
+        internal static string? ValidateResultFile(ContentBatchResult.Success? result)
         {
             if (result == null) return "The result file is not a batch result.";
-            if (result.exitCode != SampleGameContentBatch.ExitSuccess)
+            if (result.exitCode != ContentBatchResult.ExitSuccess)
                 return "The batch result is not a success (exitCode=" + result.exitCode + ").";
             var missing = new[]
             {
@@ -330,14 +337,19 @@ namespace SampleGame.DependOnAll.Editor.Build
         }
 
         /// <summary>published directory は結果 file の publishPath が手元に有ればそれ、無ければ folder の選択。</summary>
-        internal static string? ResolvePublishedDirectory(SampleGameContentBatch.SuccessFile result, Func<string?> chooseFolder) =>
+        internal static string? ResolvePublishedDirectory(ContentBatchResult.Success result, Func<string?> chooseFolder) =>
             Directory.Exists(result.publishPath) ? result.publishPath : chooseFolder();
 
         /// <summary>
         /// 結果 file と published directory の組の照合。SHA-256 → identity → 宣言の順。結果 file が最新の batch の結果であることは
         /// 保証しない（組が一致していれば受け取る）。宣言の無い manifest は Delivery 窓の手入力経路へ案内する。
         /// </summary>
-        internal static string? ValidatePublished(SampleGameContentBatch.SuccessFile result, string publishedDirectory,
+        internal static string? ValidatePublished(ContentBatchResult.Success result, string publishedDirectory,
+            out ContentTransportManifest? manifest, out BuildPurposeDeclaration? declaration) =>
+            ValidatePublished(result, publishedDirectory, PlayHostAccess.RequireDefault(), out manifest, out declaration);
+
+        /// <summary>manifest の宣言を登録 <paramref name="host"/> の宣言と照合する。</summary>
+        internal static string? ValidatePublished(ContentBatchResult.Success result, string publishedDirectory, PlayEntryHost host,
             out ContentTransportManifest? manifest, out BuildPurposeDeclaration? declaration)
         {
             manifest = null;
@@ -355,7 +367,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 return "The manifest has no declaration. Use the manual route in Tools/OSM/Content/Delivery.";
             if (!string.Equals(result.declaration, name, StringComparison.Ordinal))
                 return "The batch result declaration '" + result.declaration + "' is not the manifest declaration '" + name + "'.";
-            try { declaration = SampleGameBuildPurposes.Find(name); }
+            try { declaration = host.Find(name); }
             catch (ArgumentException ex) { return ex.Message; }
             return CompareDeclaration(manifest.declaration!, declaration);
         }
@@ -391,17 +403,27 @@ namespace SampleGame.DependOnAll.Editor.Build
             private readonly string _cacheRoot;
             private readonly long _diskBudget;
             protected readonly bool Interactive;
+            protected readonly PlayEntryHost Host;
             protected IReadOnlyList<string> ControlledKeys = Array.Empty<string>();
+            // 受理した published directory（宣言と内容の再確認に使う）。受理の前は null。
+            protected PublishedContent? Accepted;
+            // bridge が発行した「1 回の Play で戻す」ledger の世代（最初の環境の書込の前に受け取る）。戻しはこの世代だけ。
+            private string _issuedLedger = string.Empty;
 
-            protected DirectoryPlayStages(bool interactive, Func<string, string> firstSceneOf, ContentDeliveryWindow.Settings settings)
+            protected DirectoryPlayStages(bool interactive, Func<string, string> firstSceneOf, ContentDeliveryWindow.Settings settings,
+                PlayEntryHost? host)
             {
                 Interactive = interactive;
                 _firstSceneOf = firstSceneOf ?? throw new ArgumentNullException(nameof(firstSceneOf));
                 _cacheRoot = ResolveCacheRoot(settings.cacheRoot);
                 _diskBudget = settings.budget;
+                Host = host ?? PlayHostAccess.RequireDefault();
             }
 
             internal string CacheRoot => _cacheRoot;
+
+            /// <summary>bridge が発行した世代（発行の前は空）。</summary>
+            internal string IssuedLedger => _issuedLedger;
 
             public abstract string? CheckBeforeStart();
             public abstract PublishedContent Produce();
@@ -411,9 +433,9 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 ControlledKeys = controlledKeys;
                 return PlayAsLauncher.CheckEditorState()
-                       ?? OfferCloseScenes(Interactive)
+                       ?? OfferCloseScenes(Interactive, Host)
                        ?? PlayAsLauncher.OfferDeliveryReset(Interactive)
-                       ?? PlayAsLauncher.CheckLaunchConflicts(ControlledKeys, Environment.GetCommandLineArgs());
+                       ?? PlayAsLauncher.CheckLaunchConflicts(ControlledKeys, Environment.GetCommandLineArgs(), Host);
             }
 
             public async Task<InstalledContent> InstallAsync(PublishedContent published, CancellationToken token)
@@ -427,28 +449,54 @@ namespace SampleGame.DependOnAll.Editor.Build
             }
 
             /// <summary>
-            /// install の待ちの間に変わりうる状態の再検査（開いている Scene、Play・compile・asset の更新・移行中、profile、外の値、
-            /// ledger）。ここでは dialog を出さない。コマンドラインは process の間変わらないが、同じ関数で一緒に見る。
+            /// install の待ちの間に変わりうる状態の再検査（受理した宣言が今の登録にあり内容が同じか、開いている Scene、Play・compile・asset の
+            /// 更新・移行中、profile、外の値、ledger）。bridge の直前に呼ばれ、不成立なら環境を置かずに理由つきで終わる。ここでは dialog を
+            /// 出さない。コマンドラインは process の間変わらないが、同じ関数で一緒に見る。
             /// </summary>
             public string? CheckBeforePlay()
             {
-                var scenes = FindReusableLoadedScenes();
+                var accepted = CheckAcceptedDeclaration();
+                if (accepted != null) return accepted;
+                var scenes = FindReusableLoadedScenes(Host);
                 if (scenes.Count != 0) return "Open scenes that startup would reuse: " + string.Join(", ", scenes);
                 return PlayAsLauncher.CheckEditorState()
-                       ?? PlayAsLauncher.CheckLaunchConflicts(ControlledKeys, Environment.GetCommandLineArgs());
+                       ?? PlayAsLauncher.CheckLaunchConflicts(ControlledKeys, Environment.GetCommandLineArgs(), Host);
+            }
+
+            // 受理した宣言が登録に残り、表現と runtime 既定値が受理の時と同じか（install の待ちの間の変化で別の値の Play にしない）。
+            private string? CheckAcceptedDeclaration()
+            {
+                if (Accepted == null) return null;
+                if (!Host.TryFind(Accepted.DeclarationName, out var declaration))
+                    return "The declaration '" + Accepted.DeclarationName + "' is no longer registered.";
+                if (!string.Equals(declaration!.Representation.Primary, Accepted.Representation, StringComparison.Ordinal)
+                    || declaration.RuntimeDefaults.Count != Accepted.RuntimeDefaults.Count
+                    || !Accepted.RuntimeDefaults.All(x => declaration.RuntimeDefaults.Any(y =>
+                        string.Equals(x.Key, y.Key, StringComparison.OrdinalIgnoreCase) && string.Equals(x.Value, y.Value, StringComparison.Ordinal))))
+                    return "The declaration '" + Accepted.DeclarationName + "' changed after it was accepted.";
+                return null;
             }
 
             /// <summary>bridge が置く環境変数。初回 Scene は App がその宣言に決めた値（受け取る側の App の定義）。</summary>
             internal IReadOnlyList<KeyValuePair<string, string>> BridgeValues(PublishedContent published, InstalledContent installed) =>
                 PurposeLaunchSettings.DirectoryPlay(installed.RevisionRoot, installed.ManifestSha256, installed.Revision,
-                    published.Representation, published.RuntimeDefaults, _firstSceneOf(published.DeclarationName));
+                    published.Representation, published.RuntimeDefaults, _firstSceneOf(published.DeclarationName), Host);
 
+            /// <summary>
+            /// 受理した宣言と経路 Built の対を、置く値と同じ世代に保存する（record は保存した選択ではなくこの対を写す）。世代は最初の書込の前に
+            /// 受け取って保つ（途中の例外・入場の失敗では <see cref="ResetBridge"/> がこの世代だけを戻す）。
+            /// </summary>
             public void Bridge(PublishedContent published, InstalledContent installed) =>
-                ContentDeliveryPlayBridge.ApplyForOnePlay(BridgeValues(published, installed));
+                ContentDeliveryPlayBridge.ApplyForOnePlay(BridgeValues(published, installed), published.DeclarationName,
+                    nameof(PlayEntryRoute.Built), generation => _issuedLedger = generation);
 
             public void EnterPlaymode() => EditorApplication.EnterPlaymode();
 
-            public void ResetBridge() => ContentDeliveryPlayBridge.Reset();
+            /// <summary>この操作が発行した世代の ledger だけを戻す（後から置かれた世代と手の ledger は触らない）。</summary>
+            public void ResetBridge()
+            {
+                if (_issuedLedger.Length != 0) ContentDeliveryPlayBridge.ReleaseOnePlayLedger(_issuedLedger);
+            }
         }
 
         /// <summary>検証 Play: 宣言から Full build → publish。manifest SHA-256 はこの操作の publish の値をそのまま使う（外から受け取る値が無い）。</summary>
@@ -457,7 +505,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             private readonly BuildPurposeDeclaration _declaration;
 
             internal PurposeStages(BuildPurposeDeclaration declaration, bool interactive, Func<string, string> firstSceneOf,
-                ContentDeliveryWindow.Settings settings) : base(interactive, firstSceneOf, settings) =>
+                ContentDeliveryWindow.Settings settings, PlayEntryHost? host = null) : base(interactive, firstSceneOf, settings, host) =>
                 _declaration = declaration ?? throw new ArgumentNullException(nameof(declaration));
 
             public override string? CheckBeforeStart() =>
@@ -465,10 +513,9 @@ namespace SampleGame.DependOnAll.Editor.Build
 
             public override PublishedContent Produce()
             {
-                // build は同期（Editor が止まる。既存の Build menu と同じ）。publish は BS5b-1 の経路（Full 以外は拒否される）。
-                var result = SampleGameContentBuild.BuildResult(_declaration, BuildContentMode.Full);
-                var artifactsRoot = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "artifacts", "bs2b"));
-                var published = ContentTransportPublisher.Publish(result, Path.Combine(artifactsRoot, "transport", result.Identity));
+                // build は同期（Editor が止まる。既存の Build menu と同じ）。build 関数と publish の root は登録の値（Full 以外の publish は拒否される）。
+                var result = Host.BuildForVerify(_declaration);
+                var published = ContentTransportPublisher.Publish(result, Path.Combine(Host.ContentArtifactsRoot, "transport", result.Identity));
                 var manifestPath = Path.Combine(published, "transport.json");
                 var manifest = JsonUtility.FromJson<ContentTransportManifest>(File.ReadAllText(manifestPath))
                     ?? throw new InvalidOperationException("transport.json cannot be read: " + manifestPath);
@@ -476,7 +523,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                 if (mismatch != null) throw new InvalidOperationException(mismatch);
                 Debug.Log(LogPrefix + "published " + published);
                 RecordOriginHead(published, ContentOriginHeadWriter.Write, message => Debug.LogWarning(message));
-                return ToPublished(published, Sha256(manifestPath), manifest);
+                Accepted = ToPublished(published, Sha256(manifestPath), manifest);
+                return Accepted;
             }
         }
 
@@ -488,7 +536,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             private PublishedContent? _published;
 
             internal ReceivedStages(string resultFilePath, Func<string?> chooseFolder, bool interactive, Func<string, string> firstSceneOf,
-                ContentDeliveryWindow.Settings settings) : base(interactive, firstSceneOf, settings)
+                ContentDeliveryWindow.Settings settings, PlayEntryHost? host = null) : base(interactive, firstSceneOf, settings, host)
             {
                 _resultFilePath = resultFilePath ?? throw new ArgumentNullException(nameof(resultFilePath));
                 _chooseFolder = chooseFolder ?? throw new ArgumentNullException(nameof(chooseFolder));
@@ -497,16 +545,18 @@ namespace SampleGame.DependOnAll.Editor.Build
             public override string? CheckBeforeStart()
             {
                 if (!File.Exists(_resultFilePath)) return "The batch result file does not exist: " + _resultFilePath;
-                SampleGameContentBatch.SuccessFile? result;
-                try { result = JsonUtility.FromJson<SampleGameContentBatch.SuccessFile>(File.ReadAllText(_resultFilePath)); }
+                ContentBatchResult.Success? result;
+                try { result = JsonUtility.FromJson<ContentBatchResult.Success>(File.ReadAllText(_resultFilePath)); }
                 catch (ArgumentException ex) { return "The batch result file cannot be read: " + ex.Message; }
                 var reason = ValidateResultFile(result);
                 if (reason != null) return reason;
                 var directory = ResolvePublishedDirectory(result!, _chooseFolder);
                 if (string.IsNullOrWhiteSpace(directory)) return "No published directory was selected.";
-                reason = ValidatePublished(result!, directory!, out var manifest, out var declaration);
+                reason = ValidatePublished(result!, directory!, Host, out var manifest, out var declaration);
                 if (reason != null) return reason;
+                // ValidatePublished が照合した宣言を受理する。以後は保存した選択と独立にこの宣言で続ける。
                 _published = ToPublished(Path.GetFullPath(directory!), result!.manifestSha256.ToLowerInvariant(), manifest!);
+                Accepted = _published;
                 return CheckCommonBeforeStart(PurposeLaunchSettings.DirectoryPlayConfigKeys(declaration!.RuntimeDefaults));
             }
 

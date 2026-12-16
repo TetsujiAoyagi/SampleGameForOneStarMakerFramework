@@ -18,9 +18,13 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// </summary>
     internal static class PlayerInputFiles
     {
-        /// <summary>project の root（<c>unity/</c>）からの相対 path の file の列と、各 file の hash。</summary>
-        internal static IReadOnlyList<PlayerInputFileEntry> Collect()
+        /// <summary>project の root（<c>unity/</c>）からの相対 path の file の列と、各 file の hash（製品の登録の Player の配置で集める）。</summary>
+        internal static IReadOnlyList<PlayerInputFileEntry> Collect() => Collect(PlayHostAccess.RequireDefault().Player);
+
+        /// <summary>登録の Player の開始 Scene と、build の一時の場所の除外を <paramref name="player"/> から読んで集める。</summary>
+        internal static IReadOnlyList<PlayerInputFileEntry> Collect(PlayEntryPlayerSettings player)
         {
+            if (player == null) throw new ArgumentNullException(nameof(player));
             var projectRoot = Path.GetFullPath(Path.Combine(Application.dataPath, ".."));
             var candidates = new List<string>();
 
@@ -35,10 +39,10 @@ namespace SampleGame.DependOnAll.Editor.Build
                 candidates.AddRange(FilesUnder(projectRoot, Relative(projectRoot, resources)));
             if (Directory.Exists(Path.Combine(projectRoot, "Assets", "StreamingAssets")))
                 candidates.AddRange(FilesUnder(projectRoot, "Assets/StreamingAssets"));
-            candidates.Add(SampleGamePlayerBuildCoordinator.PlayableStartScene);
-            candidates.Add(SampleGamePlayerBuildCoordinator.PlayableStartScene + ".meta");
+            candidates.Add(player.StartScene);
+            candidates.Add(player.StartScene + ".meta");
 
-            var selected = PlayerCompatibility.Select(candidates);
+            var selected = PlayerCompatibility.Select(candidates, player);
             var entries = new List<PlayerInputFileEntry>(selected.Count);
             foreach (var path in selected)
             {

@@ -132,10 +132,10 @@ namespace SampleGame.DependOnAll
             => new NullLoadingDisplay();
 
         protected override string GetConfigFilePath()
-            => "Assets/SampleGame/Config/app-config.json";
+            => LaunchDefaults.ConfigFilePath;
 
         protected override string GetEnvironmentVariablePrefix()
-            => "SAMPLEGAME_";
+            => LaunchDefaults.EnvironmentVariablePrefix;
 
         protected override bool UseRequiredPlayerFileConfiguration => _useBs4PlayerMode;
         /// <summary>

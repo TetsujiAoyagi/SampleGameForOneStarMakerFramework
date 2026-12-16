@@ -45,6 +45,11 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// の後の読み直し）と判定の test の待ちの loop が同じ口を呼ぶ（同期の test の間は update が回らないため）。
     /// 状態は記録の file だけに持つ（domain reload で handle と static を失っても、pid と開始時刻と Player の log の path から続けられる）。
     /// </para>
+    /// <para>
+    /// 観測先は <see cref="PlayerObservationLocation"/>（入口が Pending を書いた時に保存）で決め、reload の後は登録より先にこれを読む。
+    /// 観測先が無い時（Editor の再起動）だけ、登録の Player の root の記録から Pending を引き取る。記録が別の世代に置き換わっていれば、Pending なら
+    /// 引き取り、終端なら古い観測先だけを消す。記録の不在は観測の終わりとして記録し、読めない記録は観測先を残して次の起動の要求か reload で照合し直す。
+    /// </para>
     /// </summary>
     [InitializeOnLoad]
     internal static class PlayerOverlayStartupObserver
@@ -55,10 +60,33 @@ namespace SampleGame.DependOnAll.Editor.Build
         private static double _nextPumpAt;
         private static bool _pumping;
 
+        private const string LogPrefix = "[PlayerOverlay] ";
+
         static PlayerOverlayStartupObserver()
         {
-            // Editor の起動と domain reload の後に、観測の途中の記録があれば続ける。
-            if (ReadCurrent()?.Startup == PlayerOverlayStartup.Pending) Begin();
+            // Editor の起動と domain reload の後: 観測先があれば登録より先にそれを続ける（壊れた観測先は pump が診断する）。
+            var entry = PlayerObservationLocation.Session.Read(out var problem);
+            if (entry != null || problem.Length != 0) Begin();
+            else ResumeFromRegistration();
+        }
+
+        /// <summary>観測先が無い時（Editor の再起動）だけ、登録の root の記録から Pending を引き取る。登録の準備の途中なら準備の後に試し直す。</summary>
+        private static void ResumeFromRegistration()
+        {
+            var read = PlayHostAccess.Default.Read();
+            if (read.State == PlayHostState.NotReady)
+            {
+                EditorApplication.delayCall += ResumeFromRegistration;
+                return;
+            }
+            if (!read.IsReady) return;
+            var path = PlayerOverlayRecords.LastAttemptPath(read.Host!.Player.ArtifactsRoot);
+            PlayerOverlayAttempt? attempt;
+            try { attempt = PlayerOverlayRecords.ReadAttempt(path); }
+            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return; }
+            if (attempt?.Startup != PlayerOverlayStartup.Pending) return;
+            PlayerObservationLocation.Session.Write(path, attempt.pid, attempt.launchedUtcTicks);
+            Begin();
         }
 
         /// <summary>
@@ -119,22 +147,81 @@ namespace SampleGame.DependOnAll.Editor.Build
         {
             if (EditorApplication.timeSinceStartup < _nextPumpAt) return;
             _nextPumpAt = EditorApplication.timeSinceStartup + PumpIntervalSeconds;
-            PlayerOverlayAttempt? attempt;
-            try { attempt = ObserveOnce(); }
+            bool keep;
+            try { keep = PumpOnce(PlayerObservationLocation.Session, ProductLiveness, ReadLog, Elapsed, Report, message => Debug.LogWarning(LogPrefix + message)); }
             catch (Exception ex)
             {
-                // 観測の失敗で update を毎 frame 落とさない。記録は Pending のまま残り、次の reload か入口の実行で読み直す。
+                // 観測の失敗で update を毎 frame 落とさない。観測先と記録は残り、次の reload か入口の実行で読み直す。
                 Debug.LogException(ex);
-                attempt = null;
+                keep = false;
             }
-            if (attempt?.Startup == PlayerOverlayStartup.Pending) return;
+            if (keep) return;
             EditorApplication.update -= Pump;
             _pumping = false;
         }
 
         /// <summary>
+        /// 観測先の 1 回（製品の pump の本体）。続けて観測するなら真。観測先・記録の世代は書込・報告・観測先の消去・購読の解除の直前に
+        /// 照合し、後から保存された新しい観測先は消さずに続ける。
+        /// </summary>
+        internal static bool PumpOnce(PlayerObservationLocation location, Func<PlayerOverlayAttempt, PlayerProcessLiveness> liveness,
+            Func<string, string?> readLog, Func<PlayerOverlayAttempt, double> elapsed, Action<PlayerOverlayAttempt> report, Action<string> diagnose)
+        {
+            var entry = location.Read(out var problem);
+            if (entry == null)
+            {
+                // 壊れた観測先は診断して止める（新しい起動は入口が保留し、別の root へ切り替えない）。
+                if (problem.Length != 0) diagnose(problem + " New Player launches are held until the Editor restarts.");
+                return false;
+            }
+            var read = PlayerOverlayRecords.ReadAttemptForObservation(entry.path);
+            switch (read.Kind)
+            {
+                case PlayerOverlayAttemptReadKind.Absent:
+                    // 消えた記録の成功を推測しない: 観測の終わりを残し、その世代の観測先だけを消す。
+                    diagnose("The Player launch record " + entry.path + " is gone; the observation of the Player process " + entry.pid +
+                             " ends without a startup result.");
+                    location.EraseIfSame(entry);
+                    return HasNewerOwner(location, entry);
+                case PlayerOverlayAttemptReadKind.Unreadable:
+                case PlayerOverlayAttemptReadKind.Corrupt:
+                    // 読めない: 観測先を残し、次の起動の要求か reload で照合し直す。
+                    diagnose("The Player launch record " + entry.path + " cannot be read (" + read.Problem +
+                             "); the observation pauses until the next launch request or script reload.");
+                    return false;
+            }
+            var attempt = read.Attempt!;
+            if (!entry.IsSameGeneration(attempt))
+            {
+                // 同じ記録先の新しい起動に置き換わった: Pending なら引き取り、終端なら古い観測先だけを消す。
+                if (attempt.Startup == PlayerOverlayStartup.Pending)
+                {
+                    location.Write(entry.path, attempt.pid, attempt.launchedUtcTicks);
+                    return true;
+                }
+                location.EraseIfSame(entry);
+                return HasNewerOwner(location, entry);
+            }
+            if (attempt.Startup == PlayerOverlayStartup.Pending)
+            {
+                var observed = ObserveOnce(entry.path, liveness, readLog, elapsed, report);
+                if (observed != null && observed.Startup == PlayerOverlayStartup.Pending && entry.IsSameGeneration(observed)) return true;
+            }
+            location.EraseIfSame(entry);
+            return HasNewerOwner(location, entry);
+        }
+
+        // 観測先が今、別の観測（後から入口が保存した起動）を指していれば真（購読を解かずに続ける）。
+        private static bool HasNewerOwner(PlayerObservationLocation location, PlayerObservationLocation.Entry previous)
+        {
+            var current = location.Read(out _);
+            return current != null && !(PlayerObservationLocation.SamePath(current.path, previous.path) && current.pid == previous.pid
+                                         && string.Equals(current.launchedUtcTicks, previous.launchedUtcTicks, StringComparison.Ordinal));
+        }
+
+        /// <summary>
         /// 今の記録を 1 回観測し、変われば記録を書き換えて Console（と、batch でなければ dialog）に出す。返り値は観測の後の記録
-        /// （記録が無ければ null）。製品の pump と判定の test の待ちの loop が呼ぶ。
+        /// （記録が無ければ null）。判定の test の待ちの loop が呼ぶ。記録先は観測先（無ければ製品の登録の Player の root）。
         /// </summary>
         internal static PlayerOverlayAttempt? ObserveOnce() => ObserveOnce(CurrentPath(), ProductLiveness, ReadLog, Elapsed, Report);
 
@@ -191,14 +278,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         }
 
         private static string CurrentPath() =>
-            PlayerOverlayRecords.LastAttemptPath(SampleGamePlayerBuildCoordinator.ArtifactsRootOf(
-                Path.GetFullPath(Path.Combine(Application.dataPath, "..")), PlayerBuildKind.Playable));
-
-        private static PlayerOverlayAttempt? ReadCurrent()
-        {
-            try { return PlayerOverlayRecords.ReadAttempt(CurrentPath()); }
-            catch (Exception ex) when (ex is IOException or UnauthorizedAccessException) { return null; }
-        }
+            PlayerObservationLocation.Session.Read(out _)?.path
+            ?? PlayerOverlayRecords.LastAttemptPath(PlayHostAccess.RequireDefault().Player.ArtifactsRoot);
 
         /// <summary>
         /// 起動中の Player が書いている <c>-logFile</c> を読む。Player が書き込みのために開いたままなので、書き込みと削除を共有する指定で開く

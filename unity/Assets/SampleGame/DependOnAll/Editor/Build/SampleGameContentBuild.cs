@@ -17,7 +17,8 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// <summary>シーン定義の読み取りから、宣言による選択、Content Directory の生成までをつなぐ Editor 入口。</summary>
     public static class SampleGameContentBuild
     {
-        private const string MapPath = "Assets/OneStarMakerCommon/SceneMap/SceneResourceMap.asset";
+        // map の場所は bootstrap の合成と同じ値（再定義しない）。
+        private const string MapPath = SampleGameBootstrapContentComposer.SceneResourceMapPath;
         private const string LogPrefix = "[SampleGameContentBuild] ";
 
         // menu は宣言ごとの Build。contentSet（名前）は旧 menu と同じで、bs4-spring-full は BS4 の Player build だけが使う。
@@ -232,27 +233,9 @@ namespace SampleGame.DependOnAll.Editor.Build
             return materialized;
         }
 
-        internal static SampleGameBootstrapComposition ComposeBootstrap(BuildMaterializationSnapshot snapshot, BuildPlan plan)
-        {
-            var uiGuid = RequireGuid(SampleGameBootstrapContentComposer.UiCommonPath);
-            var mapGuid = RequireGuid(SampleGameBootstrapContentComposer.SceneResourceMapPath);
-            var issues = new List<BuildMaterializationIssue>();
-            var builder = new AssetDependencySnapshotBuilder(new UnityAssetDatabaseGateway());
-            var uiClosure = builder.Build(uiGuid, SampleGameBootstrapContentComposer.UiCommonLogicalKey, issues);
-            var mapClosure = builder.Build(mapGuid, SampleGameBootstrapContentComposer.SceneResourceMapLogicalKey, issues);
-            if (issues.Count != 0 || uiClosure == null || mapClosure == null)
-                throw new InvalidOperationException("Bootstrap materialization failed: " +
-                    string.Join("; ", issues.Select(x => x.Code + ":" + x.SubjectKey)));
-            return SampleGameBootstrapContentComposer.Compose(plan, snapshot, uiGuid, uiClosure, mapGuid, mapClosure);
-        }
-
-        private static string RequireGuid(string path)
-        {
-            var guid = AssetDatabase.AssetPathToGUID(path);
-            if (string.IsNullOrEmpty(guid))
-                throw new InvalidOperationException("Bootstrap asset is missing: " + path);
-            return guid.ToLowerInvariant();
-        }
+        internal static BootstrapComposition ComposeBootstrap(BuildMaterializationSnapshot snapshot, BuildPlan plan) =>
+            BootstrapComposer.ComposeFromAssets(snapshot, plan, SampleGameBootstrapContentComposer.UiCommonPath,
+                SampleGameBootstrapContentComposer.SceneResourceMapPath, SampleGameBootstrapContentComposer.Keys);
     }
 
     /// <summary>宣言による選択が plan を作れなかった失敗。従来どおり <see cref="InvalidOperationException"/> として扱える。</summary>

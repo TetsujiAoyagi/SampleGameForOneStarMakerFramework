@@ -109,18 +109,19 @@ namespace SampleGame.Tests.Editor.Build
 
         // ═══ AC19: 宣言ごとの menu ═══
 
-        [TestCase(typeof(PlayAsLauncher), PlayAsLauncher.MenuRoot)]
-        [TestCase(typeof(VerifyPlayLauncher), VerifyPlayLauncher.MenuRoot)]
-        public void Menus_ExistOncePerDeclaration(Type launcher, string root)
+        // S5-b で旧契約（宣言ごとの menu の全件）を、宣言ごとの menu が無い契約に置き換えた（選択と Verify は Play Entry の窓。
+        // 窓の口の到達は PlayHostMenuTests が示す）。
+        [TestCase("Tools/OSM/Play As/")]
+        [TestCase("Tools/OSM/Content/Verify Play/")]
+        public void Menus_PerDeclaration_AreReplacedByThePlayEntryWindow(string root)
         {
-            var paths = launcher.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public)
+            var paths = typeof(PlayAsLauncher).Assembly.GetTypes()
+                .SelectMany(t => t.GetMethods(BindingFlags.Static | BindingFlags.NonPublic | BindingFlags.Public | BindingFlags.DeclaredOnly))
                 .SelectMany(m => m.GetCustomAttributes<MenuItem>())
                 .Select(a => a.menuItem)
                 .Where(p => p.StartsWith(root, StringComparison.Ordinal))
-                .Select(p => p.Substring(root.Length))
-                .OrderBy(x => x, StringComparer.Ordinal).ToArray();
-            Assert.That(paths, Is.EqualTo(SampleGameBuildPurposes.All.Select(d => d.Name).ToArray()),
-                "宣言を足したら " + launcher.Name + " の menu も足す");
+                .ToArray();
+            Assert.That(paths, Is.Empty, "宣言ごとの menu は Play Entry の窓の選択に置き換えた");
         }
 
         // ═══ AC2: コマンドラインと下位の層 ═══

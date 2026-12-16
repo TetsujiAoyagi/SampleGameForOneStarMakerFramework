@@ -9,7 +9,7 @@ using UnityEngine;
 namespace SampleGame.DependOnAll.Editor.Build
 {
     /// <summary>
-    /// この host の取得元の列: 手元の publish 済みの directory（batch と検証 Play が publish する <c>artifacts/bs2b/transport</c>）と、
+    /// 登録したゲームの取得元の列: 手元の publish 済みの directory（batch と検証 Play が publish する root。登録の既定の root）と、
     /// 任意の LAN の取得元（同じ配置を配る HTTP の server）。当たる順は手元 → LAN。
     /// どちらも申告の digest を認める（手元は書いた本人の同じ disk、LAN は owner の決定。申告と bytes の食い違いは検出するが、
     /// 同じ server が head と bytes を揃えて変えた時の真正性は pin がある時だけ保証される）。
@@ -21,10 +21,10 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// </summary>
     internal static class ContentOriginSettings
     {
-        /// <summary>結果と選んだ base の記録に出る、既定の directory の取得元の id。</summary>
-        internal const string LocalPublishOriginId = "samplegame-local-publish";
-        /// <summary>LAN の取得元の id。</summary>
-        internal const string LanOriginId = "samplegame-lan";
+        /// <summary>結果と選んだ base の記録に出る、既定の directory の取得元の id（製品の登録の値）。</summary>
+        internal static string LocalPublishOriginId => PlayHostAccess.RequireDefault().LocalPublishOriginId;
+        /// <summary>LAN の取得元の id（製品の登録の値）。</summary>
+        internal static string LanOriginId => PlayHostAccess.RequireDefault().LanOriginId;
         internal const string SettingsPath = "UserSettings/OSMContentOrigin.json";
 
         [Serializable]
@@ -52,8 +52,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             internal IReadOnlyList<string> Notes { get; }
         }
 
-        internal static string DefaultRoot =>
-            Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "artifacts", "bs2b", "transport"));
+        /// <summary>製品の登録の手元の取得元の既定の root。</summary>
+        internal static string DefaultRoot => Path.GetFullPath(PlayHostAccess.RequireDefault().DefaultOriginRoot);
 
         /// <summary>取得元の root と、既定に戻した理由（戻していなければ空）。file が無い・壊れている・相対 path の時は既定の root。</summary>
         internal static (string Root, string Note) ResolveRoot(string settingsPath, string defaultRoot)
@@ -107,14 +107,19 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static IReadOnlyList<ContentAcquisitionOrigin> Origins(string root) => Origins(root, null);
 
         /// <summary>取得元の列（手元 → LAN）。<paramref name="lanBaseUrl"/> が使えない値なら LAN の取得元を足さない。</summary>
-        internal static IReadOnlyList<ContentAcquisitionOrigin> Origins(string root, string? lanBaseUrl)
+        internal static IReadOnlyList<ContentAcquisitionOrigin> Origins(string root, string? lanBaseUrl) =>
+            Origins(root, lanBaseUrl, PlayHostAccess.RequireDefault());
+
+        /// <summary>取得元の列。id は <paramref name="host"/> の登録の値。</summary>
+        internal static IReadOnlyList<ContentAcquisitionOrigin> Origins(string root, string? lanBaseUrl, PlayEntryHost host)
         {
+            if (host == null) throw new ArgumentNullException(nameof(host));
             var origins = new List<ContentAcquisitionOrigin>
             {
-                new(ContentOrigins.Directory(LocalPublishOriginId, root), ContentOriginTrust.AcceptDeclared),
+                new(ContentOrigins.Directory(host.LocalPublishOriginId, root), ContentOriginTrust.AcceptDeclared),
             };
             if (!string.IsNullOrWhiteSpace(lanBaseUrl) && TryLanUri(lanBaseUrl!, out var uri))
-                origins.Add(new ContentAcquisitionOrigin(ContentOrigins.Http(LanOriginId, uri), ContentOriginTrust.AcceptDeclared));
+                origins.Add(new ContentAcquisitionOrigin(ContentOrigins.Http(host.LanOriginId, uri), ContentOriginTrust.AcceptDeclared));
             return origins;
         }
     }

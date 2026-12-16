@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using System.Globalization;
+using System.IO;
 using System.Linq;
 using System.Threading;
 using System.Threading.Tasks;
@@ -97,8 +98,10 @@ namespace SampleGame.DependOnAll.Editor.Build
     internal sealed class ContentAcquireSettings
     {
         internal ContentAcquireSettings(string cacheRoot, long diskBudgetBytes, string runPurpose, string originRoot, string lanBaseUrl,
-            IReadOnlyList<ContentAcquisitionOrigin> origins, string selectionPath, IReadOnlyList<string> notes, string pinPath = "")
+            IReadOnlyList<ContentAcquisitionOrigin> origins, string selectionPath, IReadOnlyList<string> notes, string pinPath = "",
+            PlayEntryHost? host = null)
         {
+            Host = host;
             CacheRoot = cacheRoot;
             DiskBudgetBytes = diskBudgetBytes;
             RunPurpose = runPurpose;
@@ -126,6 +129,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// test は temp の path を渡すか空のまま（pin を使わない今の case）にする。
         /// </summary>
         internal string PinPath { get; }
+        /// <summary>宣言を解決する登録（null は製品の登録）。設定を読んだ時の登録を、操作の間ずっと使う。</summary>
+        internal PlayEntryHost? Host { get; }
     }
 
     /// <summary>
@@ -472,7 +477,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         private static Snapshot TakeSnapshot(ContentAcquirePorts ports, bool declare = false)
         {
             var settings = ports.LoadSettings();
-            var declaration = SampleGameBuildPurposes.Find(settings.RunPurpose);
+            var declaration = (settings.Host ?? PlayHostAccess.RequireDefault()).Find(settings.RunPurpose);
             // pin の file は設定と同じ同期の区間で 1 回だけ読む（worker は読み直さない）。読めない pin は RequirePin が投げ、Start の
             // 設定の読みの失敗（Refused。public の Start() では Failed）になる: head へ黙って切り替えず、cache にも記録にも触れない。
             var pin = ContentPinFile.Read(settings.PinPath, declaration.Name, VerifyPlayLauncher.Target);
@@ -621,8 +626,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 // Play の入口と同じ選択を走らせて、Play が使う revision を取得の成否と分けて書く。
                 // pin がある時は Play の入口と同じく pin の組の install だけが候補になる（操作が始めに読んだ pin を使う）。
-                var play = PlayEntryCandidates.Select(settings.CacheRoot, declaration, VerifyPlayLauncher.Target, SampleGameBuildPurposes.FirstSceneOf,
-                    selection, op.Snapshot.Pin, settings);
+                var play = PlayEntryCandidates.Select(settings.CacheRoot, declaration, VerifyPlayLauncher.Target,
+                    (settings.Host ?? PlayHostAccess.RequireDefault()).FirstSceneOf, selection, op.Snapshot.Pin, settings);
                 outcome.playRevision = play.Candidate?.Revision ?? "";
                 outcome.playReason = PlayReason(play, selection.Entry, op.Snapshot.Pin);
                 warnings.AddRange(play.Warnings);
@@ -911,23 +916,46 @@ namespace SampleGame.DependOnAll.Editor.Build
         private static string Or(string value, string fallback) => value.Length == 0 ? fallback : value;
 
         /// <summary>製品の口（実機の検証は <see cref="ContentAcquirePorts.WithAcquire"/> で取得の本体だけを包む）。</summary>
-        internal static ContentAcquirePorts DefaultPorts() => new(
+        internal static ContentAcquirePorts DefaultPorts() => DefaultPorts(null);
+
+        /// <summary>
+        /// 製品の口。<paramref name="runPurpose"/> を渡すと、保存値ではなくその宣言で設定を読む（Play の押下が固定した宣言の取得と合流の key）。
+        /// </summary>
+        internal static ContentAcquirePorts DefaultPorts(string? runPurpose) => new(
             () => EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode ? "Stop Play first."
                 : EditorApplication.isCompiling || EditorApplication.isUpdating ? "Wait until compiling and asset import finish." : null,
-            LoadSettings,
+            () => LoadSettings(runPurpose),
             () => DateTime.UtcNow,
             entry => ContentBaseSelection.Write(ContentBaseSelection.DefaultPath, entry),
             (request, origins, store, progress, token) => ContentAcquisition.AcquireHeldAsync(request, origins, store, token, progress),
             ContentAcquirePorts.WaitWithoutThrowing, declareSelection: ContentRetentionHost.DeclareSelection);
 
         /// <summary>取得の設定（入口の候補の判定も同じ関数で読む）。</summary>
-        internal static ContentAcquireSettings LoadSettings()
+        internal static ContentAcquireSettings LoadSettings() => LoadSettings((string?)null);
+
+        /// <summary>
+        /// 新しい取得の設定。製品の登録を新しい操作の入口の判定で読む（未採用・未準備・不正は理由つきの例外で、開始は Refused になり
+        /// cache に触れない）。<paramref name="runPurpose"/> が null なら保存した Run Purpose。
+        /// </summary>
+        internal static ContentAcquireSettings LoadSettings(string? runPurpose) => LoadSettings(PlayHostAccess.Default, runPurpose);
+
+        /// <summary>読取器 <paramref name="access"/> の新しい操作の判定を通した設定（test は独立した読取器を渡す）。</summary>
+        internal static ContentAcquireSettings LoadSettings(PlayHostAccess access, string? runPurpose)
         {
+            var host = access.ForNewOperation() ?? throw new InvalidOperationException("This project does not use the OSM Play entry.");
+            return LoadSettings(host, runPurpose);
+        }
+
+        /// <summary>登録 <paramref name="host"/> の取得元と、宣言 <paramref name="runPurpose"/>（null なら保存値）の設定。</summary>
+        internal static ContentAcquireSettings LoadSettings(PlayEntryHost host, string? runPurpose)
+        {
+            if (host == null) throw new ArgumentNullException(nameof(host));
             var delivery = ContentDeliveryWindow.LoadSettings();
-            var origin = ContentOriginSettings.Resolve(ContentOriginSettings.SettingsPath, ContentOriginSettings.DefaultRoot);
-            return new ContentAcquireSettings(VerifyPlayLauncher.ResolveCacheRoot(delivery.cacheRoot), delivery.budget, PlayEntrySettings.RunPurpose,
-                origin.Root, origin.LanBaseUrl, ContentOriginSettings.Origins(origin.Root, origin.LanBaseUrl), ContentBaseSelection.DefaultPath,
-                origin.Notes, ContentPinFile.DefaultPath);
+            var origin = ContentOriginSettings.Resolve(ContentOriginSettings.SettingsPath, Path.GetFullPath(host.DefaultOriginRoot));
+            return new ContentAcquireSettings(VerifyPlayLauncher.ResolveCacheRoot(delivery.cacheRoot), delivery.budget,
+                runPurpose ?? PlayEntrySettings.RunPurposeOf(host), origin.Root, origin.LanBaseUrl,
+                ContentOriginSettings.Origins(origin.Root, origin.LanBaseUrl, host), ContentBaseSelection.DefaultPath, origin.Notes,
+                ContentPinFile.DefaultPath, host);
         }
     }
 }

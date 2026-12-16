@@ -38,7 +38,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             int code;
             try
             {
-                var artifactsRoot = SampleGameContentBuild.ArtifactsRoot;
+                // 宣言と root は Play 入口の登録と同じ供給元から読む。
+                var artifactsRoot = PlayHostAccess.RequireDefault().ContentArtifactsRoot;
                 var outcome = Run(Environment.GetCommandLineArgs(), Stages.Default, ContentOriginSettings.SettingsPath, artifactsRoot,
                     Path.Combine(artifactsRoot, "batch"));
                 code = outcome.ExitCode;
@@ -94,7 +95,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 var name = ReadPurpose(args);
                 if (name == null) return Finish(SampleGameContentBatch.ExitInvalidArguments, "Missing " + SampleGameContentBatch.PurposeArgument + " <declaration name>.");
                 BuildPurposeDeclaration declaration;
-                try { declaration = SampleGameBuildPurposes.Find(name); }
+                try { declaration = PlayHostAccess.RequireDefault().Find(name); }
                 catch (ArgumentException ex) { return Finish(SampleGameContentBatch.ExitInvalidArguments, ex.Message); }
                 file.declaration = declaration.Name;
 

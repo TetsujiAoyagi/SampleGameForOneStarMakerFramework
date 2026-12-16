@@ -30,15 +30,15 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>EnteredPlayMode からこの秒数の間の Error / Exception を起動の失敗として数える。後のゲーム中の Error と区別する境界。</summary>
         internal const double StartupObservationSeconds = 15;
         internal const string LogPrefix = "[PlayEntry] ";
-        /// <summary>起動の取り込みの段の成功の log（Runtime の EditorPlaySnapshotIntake.LogPrefix と同じ文字列）。</summary>
-        internal const string IntakeLogMarker = "[AppInit] Editor play snapshot intake: ";
+        /// <summary>起動の取り込みの段の成功の log（正本は Runtime の EditorPlaySnapshotIntake.LogPrefix。Editor の一時の転送を通して読む）。</summary>
+        internal const string IntakeLogMarker = OneStarMaker.Editor.RuntimeLogMarkers.SnapshotIntakeLogPrefix;
         /// <summary>起動が上書きつきの登録に成功した 1 行の先頭（Framework の Editor の公開定数）。</summary>
         internal const string OverlayRegisteredLogMarker = ContentOverlayPlayConfig.RegisteredLogMarker;
         /// <summary>
-        /// 起動が content の登録を終えた後に出す要求時解決の 1 行の先頭（Runtime の initializer と同じ文字列）。上書きつきの登録の行は
-        /// 登録の直後に出るので、この行までに来なければ「登録の行が無い」と読む。
+        /// 起動が content の登録を終えた後に出す要求時解決の 1 行の先頭（正本は Runtime の initializer の定数。Editor の一時の転送を通して読む）。
+        /// 上書きつきの登録の行は登録の直後に出るので、この行までに来なければ「登録の行が無い」と読む。
         /// </summary>
-        internal const string ContentResolutionLogMarker = "[AppInit] Content resolution: ";
+        internal const string ContentResolutionLogMarker = OneStarMaker.Editor.RuntimeLogMarkers.ContentResolutionLogPrefix;
         internal const string OriginSnapshot = "snapshot";
         /// <summary>
         /// 起動の後に、宣言の Scene と同名の Scene が複製以外の path から読まれた。どの供給元からかは言わない（由来の正本は Runtime の
