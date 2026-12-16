@@ -36,7 +36,7 @@ PR 本文の先頭に置く、この §0 の最小の写し。reference・hash �
 ```text
 状態: Phase <A / B / 動作確認 / C / C' / D> の <作業中 / 完了>
 独立レビュー / 証拠の監査: <未実施 / 完了 / 省略（risk: normal）> / <未実施 / 完了 / 省略（risk: normal）>
-全回帰ゲート: <未実施 / 通過（head <SHA>） / 不成立（head <SHA>） / 適用除外>
+全回帰ゲート: <未実施 / 通過（head <SHA>） / 通過（全件 <SHA> + 絞った run <SHA>） / 不成立（head <SHA>） / 適用除外>
 外部実装レビュー: 依頼文 <置いた head の SHA と時刻>、owner <頼んでいない / 頼んだ / 待つ / 見送り>、所見 <未着 / 届いた時刻と、外部が読んだ head の SHA / 読んだ head が不明>
 Phase A: revision <番号>、<未凍結 / 凍結済み>、commit <SHA>
 implementation base / head: <SHA> / <SHA または 未固定>
@@ -143,12 +143,18 @@ Evidence 取得案内: <未生成 / 未保存 / ローカル固定済み（未�
 
 判定 C の判断と証拠の監査の入力にしない。規則は `flow.md` の「全回帰ゲート」に従う。
 
-- 状態: 未実施 / 通過 / 不成立 / 適用除外
-- 流した head（最終の head）:
+- 状態: 未実施 / 通過 / 通過（全件 + 絞った run） / 不成立 / 適用除外
+- 流した head（最終の head。絞った run で通過とした時は、全件の run の head と絞った run の head の組）:
 - コマンド、step の `status`・`exitCode`、XML の件数（total / passed / failed / skipped）、root の result:
 - 終了の確認（自然終了 / 既知の終了 stall で止めた。止めた run は XML の完成の後に止めた事と、停止の原記録の所在）:
 - 受容した既知の失敗と結んだ課題（無ければ `なし`）:
 - 所要時間、担当・モデル:
+- 絞った run（`flow.md` の「落ちた時」で全件を流し直さなかった時だけ。run ごとに書く。無ければ `なし`）:
+  - 全件の run の `failure` の行（終了コード 2 の行を許したなら、`unity.log` の目印と crash の記録が無い事）:
+  - 全件の run の head からの差分の file ごとの理由（落ちた test / その test だけが使う helper / 文書。helper なら他の test から使われていない事を確かめた方法）:
+  - head、コマンド（filter を含む）、step の `status`・`exitCode`、XML の件数、root の result、終了の確認:
+  - 全件の run の XML との leaf の照合の結果（落ちた test の結果、改名・置換・追加・削除とその記録、対象の class の外で選ばれた leaf）:
+  - 所要時間:
 
 ## 8. Phase C'
 
