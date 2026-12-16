@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `C`（A3 revision 6 を 2026-12-16 に凍結。revision 6 の Phase B を 2026-12-16 に完了（§6）。発見 C を 2026-12-16 に完了（§7。阻害の指摘なし）。独立レビューを 2026-12-16 に完了（§8。阻害の指摘なし）。AC3a の待ちを上限付きにする test の修正を進行役が足した（§6）。判定 C を 2026-12-16 に実行し、2026-12-17 に GO（§7。限定 run の 2 回と P5 の強制停止は owner の常設の決定（選択肢 A の条件）で証拠に読んだ。patch の run は 6 本とも許した ID で赤）。次は証拠の監査。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
+- status: `C`（A3 revision 6 を 2026-12-16 に凍結。revision 6 の Phase B を 2026-12-16 に完了（§6）。発見 C を 2026-12-16 に完了（§7。阻害の指摘なし）。独立レビューを 2026-12-16 に完了（§8。阻害の指摘なし）。AC3a の待ちを上限付きにする test の修正を進行役が足した（§6）。判定 C を 2026-12-16 に実行し、2026-12-17 に GO（§7。限定 run の 2 回と P5 の強制停止は owner の常設の決定（選択肢 A の条件）で証拠に読んだ。patch の run は 6 本とも許した ID で赤）。次は証拠の監査。証拠の監査 PASS（2026-12-17、§8）。全回帰ゲートの着手待ち。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
 - branch: `claude/content-loadable-per-load`
 - implementation base commit: `ee0cc367`（develop、PR #299 のマージ。A1 を始めた時点）
 - implementation head commit: `e328e69c`
@@ -20,12 +20,12 @@
 - evidence bundle の取得案内・状態: 判定 C の生証拠をローカル固定済み（未昇格）。取得案内は同一 PC の handoff-guides に置いた（引渡し先: 進行役）。所見を含まない
 - C' blind bundle の取得案内・状態: 独立レビュー用の packet は未保存（同一 PC の進行役の scratchpad に固定。凍結した §1〜§5、所見を含まない B の結果、HANDOFF を除く完全 diff、head `831045a3` の関係 file）。証拠の監査用はローカル固定済み（未昇格）。取得案内は同一 PC の handoff-guides に置いた（引渡し先: 証拠の監査の担当、起動は進行役）。所見を含まない（凍結した §1〜§5、所見を含まない B の結果、HANDOFF を除く完全 diff と独立レビューの head からの差分、head の関係 file、T0、C' 用決定記録、判定の生証拠 81 file を bytes のまま）。別 process の fetch で 101 file の取得と元の file との hash の一致を確かめた
 - 引継ぎ票:
-  - 次の Phase・役割: 証拠の監査（C' の後半）。その後に判定 C と証拠の監査の所見の突き合わせ、全回帰ゲート。
-  - 次の作業: 証拠の監査用の bundle（取得案内は同一 PC の handoff-guides）を fetch し、所定の blind 入力だけで、証拠が凍結条件を満たすかを確かめる。担当は実装・判定に関わっていない新しい session（`risk: high`。使える別系列を充てる推奨は flow.md の「独立性」）。
-  - 読む範囲: 証拠の監査の担当は所定の blind 入力（bundle）だけを読み、この HANDOFF と PR を読まない。突き合わせと全回帰ゲートの担当は既定（§0〜§8）。
+  - 次の Phase・役割: 全回帰ゲート（Phase C の最終段。証拠の監査 PASS と所見の突き合わせは §8）。その後に Phase D。
+  - 次の作業: 最終の head（implementation head `e328e69c`。その後の commit は HANDOFF だけ）で、空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を `tools/Harness/watch-unity-run.ps1` 越しに 1 回流し、flow.md「全回帰ゲート」の合否で読み、§7 の全回帰ゲートの欄に記録する。XML・log・step・見張りの summary（止めたなら stall-note）は Evidence として stage し、取得案内を handoff-guides に置く（判定 C と C' の bundle には入れない）。
+  - 読む範囲: 既定（§0〜§8）。
   - 必要な権限: Artifacts の fetch（sandbox 外の非仮想化の pwsh。通常操作）。全回帰ゲートは Unity（sandbox 外の承認済み経路で `pwsh tools/run-tests.ps1 -WithGraphics`、空 filter）。
   - 停止規則: 阻害の指摘は B へ戻す。設計判断が要る指摘は、ワークフローの「新しい事実の分類」で A 再開かを決める。
-  - 引き渡さないもの: 証拠の監査に判定 C・発見 C の所見と、この HANDOFF の §7 を渡さない。
+  - 引き渡さないもの: なし。
   - 担当の起動の形: 担当は非対話（CLI）で動く。owner に確認を求めず停止規則で止まり、他の担当を起こさない。commit は担当が切り、push と PR の状態ブロックは進行役（PR #300 の作業 session）が行う。Unity を起動する担当は、起動の前に動いている Unity の process と空きメモリを確かめる。
 
 ## 1. 目的と対象外
@@ -386,7 +386,11 @@ session の修正の配置の理由: 直す対象は session が native の task
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 完了（1 巡、阻害の指摘なし）、証拠の監査 未実施（revision 4 で `risk: high`）
+- 状態（工程ごと）: 独立レビュー 完了（1 巡、阻害の指摘なし）、証拠の監査 PASS（1 巡、阻害の指摘なし）
+- 証拠の監査（2026-12-17）: 担当は Codex CLI（OpenAI、`gpt-5.6-luna`、effort medium、新しい session、workspace-write の sandbox）。実装・判定に関わっていない系列。入力は判定 C の担当が作った所見を含まない bundle（取得案内は同一 PC の handoff-guides。進行役が fetch して中身を変えずに packet に写し、混入の grep で所見が無い事を確かめた）と、bundle の外の規則の写し（証拠の監査の役割、flow の全回帰ゲートの節、Harness の停止規則、強制停止の run についての owner の常設の決定とこのスライスでの当て方）。HANDOFF・PR・判定 C と発見 C の所見は渡していない。読んだ head: `e328e69c`。
+  - 結論: PASS。限定 run の 34 件全部 Passed と判定必須の test の在り、P1〜P5 の各 1 test・別 process・許した ID（P1 AC3a、P2 AC1、P3 AC3b、P4 AC4、P5 AC4）、P6 の完全名ごとの 3 run の close の上限の赤（登録の連鎖を数えていない）、patch の中身と §5 の言明の一致、取った commit の tree が head と同じ事、実行条件が凍結どおりである事を、生証拠の行で確かめた。強制停止の 3 run（限定 2 回と P5）は、owner の常設の決定の条件（XML の完成の後、自分の run の Unity、停止の確認、runner の終了、stall-note）を満たす。
+  - 後続の入力: 全回帰ゲートと `-WithGraphics` の検証はこの bundle の対象外（全回帰は別の工程）。
+- 判定 C と証拠の監査の所見の突き合わせ（進行役、2026-12-17）: 矛盾なし。判定 C の GO の根拠（§7）と証拠の監査の確認は同じ生証拠の同じ値を指し、監査は判定 C に無い指摘を出していない。独立レビュー（§8 の上）と発見 C（§7）の後続の入力（Player・Domain Reload 有効・Addressables の経路、`Loadable` の参照の分離が Editor の実測に依る事）は §2「ここでは答えない問い」と同じで、harvest で program §10 の U12 の行に残す。外部実装レビューは owner が頼んでいない。全回帰ゲートへ進める。
 - 独立レビュー（2026-12-16）: 担当は Codex CLI（OpenAI、`gpt-5.6-luna`、effort medium、新しい session、workspace-write の sandbox）。Phase A〜C に関与していない系列。入力は進行役が作った blind の packet だけ（凍結した計画 §1〜§5（`c06194cc` の HANDOFF から抜粋）、所見を含まない B の結果（commit・§3 との差・最終の T1 の件数・未実行事項）、HANDOFF を除く `ee0cc367..831045a3` の完全 diff、head `831045a3` の AGENTS.md と関係 file）。発見 C の所見・T1 の途中経過・PR は渡していない。読んだ head: `831045a3`。
   - 阻害として挙げた 1 件「P1〜P6 と全回帰が未実行で GO 判定不可」は、判定 C と全回帰ゲートがこれから行う工程の順で、実装の欠陥ではない。阻害として扱わない（進行役の決定）。
   - 確認できた範囲: load ごとの新しい `Loadable`、型の不一致で作った個体の解放、native の task の二重の await を避ける観測者、遅れた成功・失敗・結果を受けた後の取消の 3 経路の扱い、後始末の前に unregister しない構造、AGENTS.md の常時契約（nullable・偽 null・`Task.Delay`・依存の向き）、AC の ID・case の順・片付けの構成。
