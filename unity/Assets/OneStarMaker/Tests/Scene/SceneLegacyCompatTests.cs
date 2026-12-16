@@ -32,8 +32,9 @@ namespace OneStarMaker.Tests.SceneSystem
         // ─── 保つ ───
 
         /// <summary>
-        /// B2: 受理の後に親が撤去され、取消を見ない PreLoad が戻った後、旧い Add は InvalidOperationException。新しい入口は ParentRemoved。
-        /// SS-2: 親は子の決着の後に外れる（PreLoad の間は親の Unload が Pending）。
+        /// B2: 受理の後に親が撤去され、取消を見ない PreLoad が戻る。新しい入口は ParentRemoved。
+        /// SS-2: 親は子の決着の後に外れる（PreLoad の間は親の Unload が Pending）。PreLoad が戻った時に親は辞書に残っているので、
+        /// 旧い Add は SS-1 の「親が管理外」の InvalidOperationException ではなく、窓の中の取消として正常に戻る（AC9 と同じ規則）。
         /// </summary>
         [UnityTest]
         public IEnumerator ParentRemovedAfterPreLoad_LegacyThrowsInvalidOperation()
@@ -60,7 +61,7 @@ namespace OneStarMaker.Tests.SceneSystem
                 () => Director.ContainsScene("P") && unload.Status == UniTaskStatus.Pending);
             gate.TrySetResult();
 
-            Assert.That(await CaptureAsync(legacy), Is.InstanceOf<InvalidOperationException>(), "B2: legacy Add keeps the old type");
+            Assert.That(await CaptureAsync(legacy), Is.Null, "B2 (SS-2): the legacy Add returns normally as a cancel in the window");
             var failure = await CaptureAsync(request.AsUniTask());
             Assert.That(failure, Is.InstanceOf<SceneNotReadyException>(), "B2: new request is not ready");
             Assert.That(((SceneNotReadyException)failure!).End.Reason, Is.EqualTo(SceneEndReason.ParentRemoved));
