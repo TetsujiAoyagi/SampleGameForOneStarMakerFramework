@@ -1616,7 +1616,7 @@ E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡
 - **Phase A の記録の漏れ 2 件を直した**（証拠の監査が挙げた食い違い。凍結した条件・合否は変えず、記録だけを直した）:
   - §5 の「互換の表の行と test（AC8）」に、§4.10 の revision 12 の行（Distance の回収の 3 件）と revision 14 の行（通常の撤去・取消の掃除が例外で止まった個体）に当たる 2 行を足した。test はどちらも判定 C の限定 run か T1・全回帰ゲートで合格している（revision 12 の `DistanceBranchClosureTests` は限定 run の filter の外で、T1 の `OneStarMaker.Tests.Streaming` と全回帰ゲートで合格）。
   - §2 の「言明が SS-1 で逆になる test」に `SceneOperationTests.FailedParent_ReleasesOnlyUnstartedClaims` を足した（5 件）。
-- **後続への入力を移した:** §6 の SS-2・SS-5 への入力（非阻害の 4 件〔元の例外がログされない、合流した N1 が `Failed`、`BuildPlayable` の step の status、1 つの例外が 2 回ログに出る〕、revision 14 の撤去の条件、開き直さない理由、子孫だけを隔離する案、複合の障害の回復の範囲）と、§8 の 1 巡目の後続の入力の残りを、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9 の SS-2・SS-5 の「SS-1 から移送した入力」へ移した。`BuildPlayable` の step の status は Scene の契約ではなく Harness の分類の件なので、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U11（所有する後続なし）の (ca) に置いた（同じ形の S4-0 の J2 がある所）。§6 の元の行には移した先を書いた。
+- **後続への入力を移した:** §6 の SS-2・SS-5 への入力（非阻害の 4 件〔元の例外がログされない、合流した N1 が `Failed`、`BuildPlayable` の step の status、1 つの例外が 2 回ログに出る〕、revision 14 の撤去の条件、開き直さない理由、子孫だけを隔離する案、複合の障害の回復の範囲）と、§8 の 1 巡目の後続の入力の残りを、[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9 の SS-2・SS-5 の「SS-1 から移送した入力」へ移した。`BuildPlayable` の step の status は Scene の契約ではなく Harness の分類の件なので、同じ所の 8 に「所有する後続なし」として置いた（`PLAY_CONTENT_RESOLUTION_PROGRAM.md` §10 の U11 は `develop` で直後に U12 の行が足されていて、同じ所へ足すとマージで衝突したため、そこには置かなかった）。§6 の元の行には移した先を書いた。
 - **証拠の保存・引渡しの確認:** task `ss1-instance-contract` の 3 つの bundle を、stage した process とは別の pwsh の process で取得案内どおり `fetch` した（2026-12-16）。3 つとも `status=passed`・`reasonCode=complete`・`stagingMissing=0`。
   - 判定 C（`judge-c-592e8e72-evidence-guide.md`）: zip の中の 661 file が `inventory.tsv` と全部一致（欠落 0・余剰 0）。
   - C' の証拠の監査用（`cprime-evidence-audit-guide-592e8e72.md`）: 661 file が全部一致。
@@ -1624,5 +1624,5 @@ E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡
   - 取得案内は main checkout の `artifacts/ss1/` にあり、引渡し先は各案内のとおり。`05e4fd1c` の物（`judge-c-05e4fd1c-evidence-guide.md`、`cprime-evidence-audit-guide.md`。R1・R2 の生証拠を含む）も同じ task に残る。保存していない物: Phase B の T1 の run（`osm-ss1` の `TestResults/`。判定の入力ではなく、結果は §6 にある）。
   - Evidence の日次清掃 job: `evidence schedule status` は `status=passed`（scheduler は登録済み、次回 2026-12-17 03:00）。
 - **PR 本文:** 判定 C と証拠の監査の結果の要約を足し、状態ブロックを最後の head に合わせた。
-- **develop との試しのマージ:** 衝突なし（下の「試しのマージ」）。
+- **develop との試しのマージ:** `git merge-tree --write-tree origin/develop <この記録の commit>` で衝突なし（実際のマージはしていない）。`develop`（`ee0cc367`）は調査の base `190f265a` から 48 commit 進んでいて、製品の code の差は BuildContent・ContentResolution・SampleGame の Editor の Build などで、`Scripts/Runtime/SceneSystem`・`Tests/Scene`・`Tests/Streaming`・`UpdateSystem` には無い。flow.md の「マージの後の `develop` の全回帰」に当たるか（統合した結果が検証した入力と実質的に違うか）は、マージの判断の時に判断担当が決める。
 - **残っている事（マージの前と後）:** owner のマージの判断と Draft の解除。マージの後の harvest（§0 の harvest to: `05-scene.md` の §5.14 を新しい入口の契約で置き換える、`21-scene-streaming.md` の backend の組み立て、`28-telemetry-contract-v3.md` の個体の連番。木の契約は SS-2 まで未成立と書く。program §9 の止める gate）、この HANDOFF の削除、`workflow-task.ps1 end`、branch と worktree の後始末。全回帰は、通過した head `75919019` からマージする head までの差分が文書と HANDOFF だけなら流し直さない。
