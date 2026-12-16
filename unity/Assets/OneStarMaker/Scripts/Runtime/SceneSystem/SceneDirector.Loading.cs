@@ -282,12 +282,14 @@ namespace OneStarMaker.Runtime.SceneSystem
                     await shared.Task;
                 }
 
-                return true;
+                // 担い手が祖先の取消の失敗で後処理へ進まずに戻った時は、同じく完了として数えない。
+                return !HasAncestorFailedBeforeReady(ready);
             }
 
+            bool postProcessed;
             try
             {
-                await RunLegacyPostProcess(request, ready, afterOnLoadedTask, creator, progress, hide);
+                postProcessed = await RunLegacyPostProcess(request, ready, afterOnLoadedTask, creator, progress, hide);
             }
             catch (Exception ex)
             {
@@ -300,11 +302,28 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             ready.LegacyCompletion?.TrySetResult();
-            return true;
+            return postProcessed;
         }
 
-        /// <summary>旧い要求の担い手の後処理（今の先発の後処理と同じ順）。</summary>
-        private async UniTask RunLegacyPostProcess(
+        /// <summary>祖先のどれかが、Ready に達せず失敗で終わったか。</summary>
+        private static bool HasAncestorFailedBeforeReady(SceneInstance ready)
+        {
+            for (var ancestor = ready.ParentCore; ancestor != null; ancestor = ancestor.ParentCore)
+            {
+                if (!ancestor.HasReachedReady && (ready.LegacyFailure ?? ancestor.Failure) != null)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 旧い要求の担い手の後処理（今の先発の後処理と同じ順）。
+        /// </summary>
+        /// <returns>後処理まで進んだか。祖先が OperationCanceledException の失敗で Ready に達しなかった時は、回収の後に後処理へ進まず false を返す。</returns>
+        private async UniTask<bool> RunLegacyPostProcess(
             SceneRequest request,
             SceneInstance ready,
             Func<UniTask>? afterOnLoadedTask,
@@ -321,12 +340,19 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
 
                 // 祖先が生成の失敗で Ready に達しなかった。今の旧い Add と同じく、回収の後にその失敗を投げる（後処理へ進まない）。
-                if (!ancestor.HasReachedReady && (ready.LegacyFailure ?? ancestor.Failure) != null)
+                // 失敗が OperationCanceledException なら（呼び手の取消でも群の取消でもない hook 自身の取消）、今の旧い Add と同じく
+                // 投げずに戻る。afterOnLoadedTask・Hide・遷移計画へは進まない（Hide は呼び手の finally が行う）。
+                if (!ancestor.HasReachedReady && (ready.LegacyFailure ?? ancestor.Failure) is { } ancestorFailure)
                 {
                     await AwaitSettledGeneration(ancestor);
                     await AwaitSettledGeneration(ready);
                     ThrowIfClosed();
-                    ExceptionDispatchInfo.Capture((ready.LegacyFailure ?? ancestor.Failure)!).Throw();
+                    if (ancestorFailure is OperationCanceledException)
+                    {
+                        return false;
+                    }
+
+                    ExceptionDispatchInfo.Capture(ancestorFailure).Throw();
                 }
             }
 
@@ -384,6 +410,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                     await ExecuteTransitionPlan(targetPair, plan);
                 }
             }
+
+            return true;
         }
 
         /// <summary>
