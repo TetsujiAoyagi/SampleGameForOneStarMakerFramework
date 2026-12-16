@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（全回帰ゲートは通過（`0590cbf1`。2 回目は owner の決定で落ちた class に絞った。§7）。差し戻し 4 巡目（全回帰ゲートで落ちた描画の test の書き直し）を B で直した。発見 C の修正差分の確認は完了し、阻害の指摘なし。判定 C の再利用の点検は GO を保った（§7、`0590cbf1`。限定 run を取り直し、patch の run は 31 件とも再利用）。修正差分と取り直した証拠の証拠の監査が残る）
+- status: `C`（全回帰ゲートは通過（`0590cbf1`。2 回目は owner の決定で落ちた class に絞った。§7）。差し戻し 4 巡目（全回帰ゲートで落ちた描画の test の書き直し）を B で直した。発見 C の修正差分の確認は完了し、阻害の指摘なし。判定 C の再利用の点検は GO を保った（§7、`0590cbf1`。限定 run を取り直し、patch の run は 31 件とも再利用）。修正差分と取り直した証拠の証拠の監査は PASS、判定 C との突き合わせは食い違いなし（§8）。Phase D が残る）
 - branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
 - implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `0590cbf1`（差し戻し 4 巡目の後。test だけの変更。前の head は `09d6cb51`・`271c5204`・`eb184197`・`12626874`）
@@ -18,9 +18,9 @@
 - Phase B result snapshot の取得案内・状態: 不要（判定 C は自分の run の XML で判定する。B の T1 の生の結果は検証用の checkout の `TestResults/b-t1-run5` にあり、正本にしない）
 - 凍結の前の実測 M1 の生の証拠の取得案内・状態: 主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/ss2-m1-raw.txt`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 31 件の run の生の結果、patch、diff、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。新しい head `09d6cb51` の取り直しの bundle（限定 run と patch 24 件の run、W5 の当て直し）も同じ取得案内の「取り直しの bundle」の節にある。どちらも送信側の fetch は通った。受け取り側の取得の確認は未。差し戻し 4 巡目の後の限定 run の取り直し（`0590cbf1`）も同じ取得案内の「取り直しの bundle（0590cbf1）」の節にあり、送信側の fetch は通った
-- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。1 巡目の bundle（凍結した計画 §1〜§5.5、§6 の本文、完全 diff、head の T0・T1）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/cprime-blind-bundle.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。送信側の fetch は通った。C' 1 巡目の所見（答えの全文・指示書・log）は同じ所の `cprime-r1-findings.md`。2 巡目の追加入力（修正差分・C' 用決定記録 版 1・新しい head の T0／T1）は `cprime-r2-input.md`、2 巡目の所見と決定記録 版 2 は `cprime-r2-findings.md`、新しい head への証拠の監査の所見と決定記録 版 3 は `cprime-r3-audit.md`（どちらも stage 済み、送信側の fetch は 2 巡目の追加入力で通った）
+- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。1 巡目の bundle（凍結した計画 §1〜§5.5、§6 の本文、完全 diff、head の T0・T1）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/cprime-blind-bundle.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。送信側の fetch は通った。C' 1 巡目の所見（答えの全文・指示書・log）は同じ所の `cprime-r1-findings.md`。2 巡目の追加入力（修正差分・C' 用決定記録 版 1・新しい head の T0／T1）は `cprime-r2-input.md`、2 巡目の所見と決定記録 版 2 は `cprime-r2-findings.md`、新しい head への証拠の監査の所見と決定記録 版 3 は `cprime-r3-audit.md`、差し戻し 4 巡目（`0590cbf1`）の監査の追加入力と所見は `cprime-r4-audit.md`（どちらも stage 済み、送信側の fetch は 2 巡目の追加入力で通った）
 - 引継ぎ票:
-  - 次の Phase・役割: flow.md の「落ちた時」の順。(1) 修正差分 `09d6cb51..0590cbf1`（test だけ）のレビュー（発見 C の担当）は完了（§7 の 4 巡目。阻害の指摘なし）。(2) 判定 C の再利用の点検: 完了（§7。GO を保つ。限定 run の取り直しの証拠は §0 の案内の「取り直しの bundle（0590cbf1）」）。(3) `risk: high` なので、修正差分と取り直した証拠の証拠の監査（C'）。(4) 全回帰ゲート: 通過（§7。2 回目は owner の決定で、1 回目に落ちた class を `-WithGraphics` で `75af5a86` に流した）。(3) の C' が PASS なら、判定 C と監査の所見の突き合わせの後に Phase D（owner のマージ判断）
+  - 次の Phase・役割: flow.md の「落ちた時」の順。(1) 修正差分 `09d6cb51..0590cbf1`（test だけ）のレビュー（発見 C の担当）は完了（§7 の 4 巡目。阻害の指摘なし）。(2) 判定 C の再利用の点検: 完了（§7。GO を保つ。限定 run の取り直しの証拠は §0 の案内の「取り直しの bundle（0590cbf1）」）。(3) `risk: high` なので、修正差分と取り直した証拠の証拠の監査（C'）: 完了（§8。PASS、突き合わせに食い違いなし）。(4) 全回帰ゲート: 通過（§7。2 回目は owner の決定で、1 回目に落ちた class を `-WithGraphics` で `75af5a86` に流した）。(3) の C' が PASS なら、判定 C と監査の所見の突き合わせの後に Phase D（owner のマージ判断）
   - その後: 修正差分のレビュー（発見 C。C' の 2 巡目までの範囲の外の test だけの変更なら、修正差分だけ）、判定 C の再利用の点検（`D` が test の file だけなら、flow.md の手順で patch の run は再利用できる見込み。限定 run は取り直す）、証拠の監査（`risk: high`）、最終の head で全回帰ゲート（`-WithGraphics`、空 filter）
   - 読む範囲: B は既定（§0〜§5、§6〜§8）
   - 必要な権限: B は test（必要なら製品）の変更と、検証用の checkout の Unity（`-WithGraphics` で `SampleGame.Tests.Rendering.Vfx.SeasonMajorEventPlayTests` を流す。他の session の Unity と重ねない）
@@ -1001,6 +1001,25 @@ catch (SceneReleaseFailedException ex)
   - 判定 C の未確認事項（W30 の `:440` の `Assert.Fail` の message が XML に残らない）は、監査も W30 を妥当とし、新しい阻害の根拠は出ていない。残存リスクとして残す。
   - 監査だけが挙げた E2-1（driver の記録の項目）は、決定記録 版 3 で閉じ、後続の改善に送った。判定 C の結論には影響しない。
 - 未解決の阻害の指摘: なし。後続の入力: R2-1（SS-5、`GroupRootOf` の段数の上限と `SceneResource` の親の定義の循環の検査）、E2-1（判定の driver の記録の項目）。
+
+
+### 差し戻し 4 巡目（`0590cbf1`）の修正差分と取り直した証拠の証拠の監査（2026-12-17、引き継いだ commit `75af5a86`、記録の時点の branch の先は `ca3f4f21`）
+
+- 入力: 判定 C の bundle 3 本（3 本目は新しい head の限定 run 2 回。`runs.zip` は展開した写しを足した）、修正差分 `09d6cb51..0590cbf1`（test の 2 file だけ）、実装の担当が書き直した test の class を描画ありで流した run 2 回（`b5-vfx-ac9`・`b5-vfx-ac9-2`）の写し、§7 の判定 C の再利用の点検（`0590cbf1`）の事実の部分（`D`、限定 run の取り直しの経過と他の Unity との重なりの記録、patch ごとの扱い。「結論」の行は除いた）、前の C' と同じ blind 入力、新しい head の source。経緯は「base から在る描画の test 1 件が全回帰で落ち、製品を変えずに test だけを書き直した」の事実だけを渡し、§7 の全回帰ゲートの記録・発見 C の 4 巡目は渡していない。追加入力は stage し、取得案内は §0。
+- 担当・モデル: 新しい Codex CLI の session（`gpt-5.6-luna`、effort medium、静的）。
+- 結論: **PASS**（阻害・後続の指摘なし）。担当が確かめた事:
+  - 修正差分: 製品の file は無い。書き直した test は AC9 の目的（Event が保留の後に終端、VFX と source が残らない、Event の Add 1 回、Season の終端 1 回）を保ち、§4.6 の 1 行目（旧い Unload は部分木の drain の後に戻る）に合う。足した helper は Season の PreUnloading の時点の Event の段を記録するだけで、他の観測を変えない。1 回目の書き直しの run は対象の test が Failed（5 / 6）、新しい head の run は 6 / 6 Passed。
+  - 限定 run: 1 回目（`c-judge3-limited`）は XML が 235 / 235 でも step が failed・exit 1（runner が `unity.log` を読めない）で成功契約を満たさず、証拠にしないのが正しい。2 回目（`c-judge3-limited2`）は step passed・exit 0、自然終了、compile error 0、235 / 235、filter は元と同じ、§5.3 の名指しの test が全部 Passed。
+  - patch の run 31 件の再利用: 累積の `D`（`09d6cb51` 起点は test の 2 file、`271c5204` 起点はそれに R1 の修正の 2 file）で点検 1〜4 を満たす。`D` の 2 file は名指しの test の入力に当たらず、同じ test assembly の `DistanceSeasonIntegrationTests` からも参照されない。31 件の漏れなし。
+  - **E4-1（nit）:** 取り直しの限定 run の時に別の worktree の Unity が動いていた。採用した run は自然終了・step passed・全件 Passed で、同じ checkout の run でもないので、結果の読みは変わらない。
+- 順序の注記: §7 の全回帰ゲートの 2 回目（`75af5a86`）は、この監査の前に流れた（flow.md は監査と突き合わせの後に流す）。この監査は head を変える指摘を出していないので、ゲートの対象の head は最終の head のまま変わらない。
+- 残存リスク・見られなかった範囲: 静的な監査で、テストの再実行はしていない。全回帰ゲートの結果は入力にしていない（flow.md）。
+
+### 判定 C と証拠の監査の所見の突き合わせ（差し戻し 4 巡目、2026-12-17）
+
+- 突き合わせた物: §7 の判定 C の再利用の点検（`0590cbf1`）と、上の監査。
+- 結論: **食い違いなし。** どちらも、新しい head の限定 run は 2 回目が証拠（1 回目は実行基盤の不成立）、patch の run 31 件は全部再利用できる、とした。監査の E4-1（他の Unity との重なり）は、判定 C が自分で記録した事実と同じで、どちらも結果の読みを変えないとした。
+- 未解決の阻害の指摘: なし。後続の入力は前の突き合わせのまま（R2-1、E2-1）。
 
 ## 9. Phase D
 
