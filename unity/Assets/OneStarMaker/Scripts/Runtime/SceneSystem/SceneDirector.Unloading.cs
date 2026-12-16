@@ -317,11 +317,13 @@ namespace OneStarMaker.Runtime.SceneSystem
                 DetachClaim(claim);
                 if (error != null)
                 {
-                    // 撤去を始める前に中断された組は合流を開き直す（通過待ちの次の世代はこの個体へ戻る）。
+                    // 自分の撤去を始める前に、子孫の失敗で撤去が止まった組は開き直さない（§4.2 の IsClosing は一方向）。
+                    // 止めた例外を解放の失敗として保存し、閉じたまま残す（T18・T23・E3・AC15: 2 回目の Remove は待たずに失敗し、
+                    // 同じ名前の後続の Add は世代を作らずに拒まれ、要求は CleanupFailure 付きで決着する）。
                     var pair = claim.Pair;
-                    if (IsCurrent(pair) && !pair.SceneBase.Lifecycle.IsUnloadStarted)
+                    if (IsCurrent(pair) && !pair.Lifetime.IsEnded && !pair.SceneBase.Lifecycle.IsUnloadStarted)
                     {
-                        pair.Lifetime.Reopen(pair.SceneBase);
+                        pair.Lifetime.FixReleaseFailure(error);
                     }
 
                     claim.Completion.TrySetException(error);
@@ -693,6 +695,17 @@ namespace OneStarMaker.Runtime.SceneSystem
             try
             {
                 await CleanupCanceledSceneCore(pair);
+            }
+            catch (Exception ex) when (!_closed)
+            {
+                // 掃除が自分か子孫の失敗（実体の解放・回収の外の片付けの hook）で止まった組は、終われずに閉じたまま残る。
+                // 止めた例外を解放の失敗として保存し、要求・Remove・後続の Add を T18・T23・E3 の経路で決着させる（D3・D4）。
+                if (IsCurrent(pair) && !pair.Lifetime.IsEnded)
+                {
+                    pair.Lifetime.FixReleaseFailure(ex);
+                }
+
+                throw;
             }
             finally
             {

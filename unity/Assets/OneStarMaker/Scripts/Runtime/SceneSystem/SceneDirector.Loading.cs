@@ -784,19 +784,20 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>
-        /// 手順が受けた OperationCanceledException が群の取消（取り下げ・撤去・親の撤去）による物か。
-        /// 締切の後の hook が投げた取消の例外は、生成の失敗として扱う。
+        /// 手順が受けた OperationCanceledException が群の取消（取り下げ・撤去・親の撤去）による物か。取消の token が実際に立っている
+        /// （世代が閉じた、触れた群のどれかが取り消された）時だけ取消とする。それ以外（hook が自分で投げた取消の例外）は、
+        /// 締切の前でも後でも生成の失敗として扱う（T7・N5。C'-2）。
         /// </summary>
         private static bool IsCancellation(SceneInstance generation, List<ScenePair> touched, List<ScenePair> created)
         {
-            if (generation.IsClosing)
+            if (generation.IsClosing || IsGroupCanceled(generation.Group))
             {
                 return true;
             }
 
             for (var i = 0; i < touched.Count; i++)
             {
-                if (touched[i].Lifetime.Group is { Canceled: true })
+                if (IsGroupCanceled(touched[i].Lifetime.Group))
                 {
                     return true;
                 }
@@ -804,13 +805,30 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             for (var i = 0; i < created.Count; i++)
             {
-                if (created[i].Lifetime.Group is { Canceled: true })
+                if (IsGroupCanceled(created[i].Lifetime.Group))
                 {
                     return true;
                 }
             }
 
-            return !(generation.Group is { DeadlinePassed: true });
+            return false;
+        }
+
+        private static bool IsGroupCanceled(SceneGroup? group)
+            => group != null && (group.Canceled || group.Token.IsCancellationRequested);
+
+        /// <summary>個体自身の生成の段を待ち、投げたらその例外を個体に記録して投げ直す。</summary>
+        private static async UniTask RecordOwnFault(SceneInstance instance, UniTask step)
+        {
+            try
+            {
+                await step;
+            }
+            catch (Exception ex)
+            {
+                instance.OwnFault ??= ex;
+                throw;
+            }
         }
 
         private bool IsActiveRegistered(SceneInstance instance)
@@ -1195,7 +1213,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 _sceneEventSubject.OnNext(new SceneEvent(
                     SceneEventType.StateChanged, sceneIdentify, SceneState.PreLoading, 0, instance));
                 ThrowIfClosed();
-                await newInstance.ExecutePreLoad(group.Token);
+                await RecordOwnFault(instance, newInstance.ExecutePreLoad(group.Token));
                 ThrowIfClosed();
                 _sceneEventSubject.OnNext(new SceneEvent(
                     SceneEventType.StateChanged, sceneIdentify, SceneState.PreLoaded,
@@ -1234,7 +1252,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 ExtendLineage(lineageOwner, pair.Lifetime);
                 if (pair.SceneBase.Lifecycle.IsNone)
                 {
-                    await pair.SceneBase.ExecutePreLoad(pair.Group.Token);
+                    await RecordOwnFault(pair.Lifetime, pair.SceneBase.ExecutePreLoad(pair.Group.Token));
                 }
             }
         }
@@ -1433,14 +1451,14 @@ namespace OneStarMaker.Runtime.SceneSystem
             ThrowIfClosed();
 
             // ロード後処理（OnLoadedImpl を呼ぶ。状態遷移はここでは行わない）
-            await sceneBase.ExecuteLoaded(ct);
+            await RecordOwnFault(pair.Lifetime, sceneBase.ExecuteLoaded(ct));
             ThrowIfClosed();
 
             // WaitLoadChildScene → Initializing: UIView の ViewIn
             TransitionSceneState(sceneIdentify, sceneBase, SceneState.Initializing);
             if (sceneBase.UIView != null)
             {
-                await _uiCommon.AddUIView(sceneIdentify, sceneBase.UIView, ct);
+                await RecordOwnFault(pair.Lifetime, _uiCommon.AddUIView(sceneIdentify, sceneBase.UIView, ct));
             }
 
             ThrowIfClosed();
@@ -1460,7 +1478,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 sceneBase.Lifecycle.LastPhaseElapsedMs, pair.Lifetime));
 
             ThrowIfClosed();
-            await sceneBase.ExecuteStabled();
+            await RecordOwnFault(pair.Lifetime, sceneBase.ExecuteStabled());
 
             // Ready の成立点: OnStabled が例外なく戻り、その時点で撤去の所有が無く、辞書のその名前の組で、閉鎖されていない。
             CompleteReady(pair);

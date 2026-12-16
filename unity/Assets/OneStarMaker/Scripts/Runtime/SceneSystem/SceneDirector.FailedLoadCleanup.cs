@@ -86,6 +86,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     member.DecideReason(SceneEndReason.Failed, failure);
                 }
+                else if (ReferenceEquals(member.OwnFault, failure))
+                {
+                    // 失敗したのはこの NecessaryAlways の子自身の段。この個体を求めた要求には元の失敗を返す（T7・N5）。
+                    member.DecideReason(SceneEndReason.Failed, failure);
+                }
                 else
                 {
                     member.DecideReason(SceneEndReason.ParentRemoved);
@@ -236,6 +241,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 LogUnlessClosed(ex);
                 if (!_closed && group.Root.ReleaseFailure is { } releaseFailure && !group.Root.IsEnded)
                 {
+                    // 掃除が止まった群の根は閉じたまま残る。旧い入口の Add も、今と同じく例外で戻す（N6）。
+                    group.Root.LegacyFailure ??= releaseFailure;
                     SettleUnendedFailure(group.Root, null, releaseFailure);
                 }
             }

@@ -203,6 +203,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>生成の失敗をログした（新しい入口の要求がある時だけ、個体ごとに 1 回）。</summary>
         internal bool FailureLogged { get; set; }
 
+        /// <summary>
+        /// この個体自身の生成の段（PreLoad・OnLoaded・ViewIn・OnStabled）が投げた最初の例外。生成の失敗が祖先の段として報告されても、
+        /// その例外がこの個体の物なら、この個体を Failed（その例外）で終える（NecessaryAlways の子への直接の要求。T7・N5）。
+        /// </summary>
+        internal Exception? OwnFault { get; set; }
+
         /// <summary>親を一度だけ結ぶ。受理の時に親が居れば受理の時、居なければ生成の手順が親を解決した時。</summary>
         internal void BindParent(SceneInstance? parent)
         {
@@ -285,28 +291,6 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             ReleaseFailure ??= releaseFailure;
             MarkClosing();
-        }
-
-        /// <summary>
-        /// 撤去の所有を取った後、実際の撤去（hook・状態の遷移）を始める前に撤去が失敗で中断された時、合流を開き直す。
-        /// 撤去の決定（原因・撤去の印）を取り消し、Stable なら service を公開し直す。終わった個体には何もしない。
-        /// </summary>
-        internal void Reopen(SceneBase sceneBase)
-        {
-            if (_end.HasValue || !IsClosing)
-            {
-                return;
-            }
-
-            IsClosing = false;
-            DecidedReason = null;
-            // 撤去の予約も残さない（開き直した個体への次の Remove が、所有者の無い予約に合流して待ち続けないように）。
-            RemoveAfterReady = false;
-            if (_servicePhase == ServicePhase.Over && sceneBase.Lifecycle.State == SceneState.Stable)
-            {
-                _servicePhase = ServicePhase.NotYet;
-                PublishService(sceneBase);
-            }
         }
 
         /// <summary>
