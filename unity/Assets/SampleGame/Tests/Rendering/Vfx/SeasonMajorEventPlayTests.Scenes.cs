@@ -138,8 +138,10 @@ namespace SampleGame.Tests.Rendering.Vfx
             /// <summary>Event の Removed の時点の、Event の VFX source の所有者の数（-1 は未観測）。</summary>
             internal int EventOwnersAtRemoved { get; private set; } = -1;
 
-            /// <summary>Event の Removed の時点で、Season の unload がまだ始まっていなかったか（null は未観測）。</summary>
-            internal bool? SeasonLoadedAtEventRemoved { get; private set; }
+            /// <summary>Season の PreUnloading の時点の Event の段（Event が居なければ null。未観測なら SeasonUnloadObserved が false）。</summary>
+            internal SceneState? EventStateAtSeasonUnload { get; private set; }
+
+            internal bool SeasonUnloadObserved { get; private set; }
 
             internal static SessionScenes Create(VfxRuntimeHost host)
             {
@@ -272,6 +274,15 @@ namespace SampleGame.Tests.Rendering.Vfx
                     return;
                 }
 
+                if (e.SceneIdentify == SeasonIdentity && e.Type == SceneEventType.StateChanged
+                    && e.State == SceneState.PreUnloading && !SeasonUnloadObserved)
+                {
+                    SeasonUnloadObserved = true;
+                    EventStateAtSeasonUnload = EventState;
+                    Log($"season PreUnloading eventState={EventState}");
+                    return;
+                }
+
                 if (e.SceneIdentify == Cell && e.Type == SceneEventType.Removed)
                 {
                     CellRemovedCount++;
@@ -299,7 +310,6 @@ namespace SampleGame.Tests.Rendering.Vfx
                     EventRemovedCount++;
                     EventState = null;
                     EventOwnersAtRemoved = _assets.GetOwners(_eventSourceKey).Count;
-                    SeasonLoadedAtEventRemoved = Director.GetLoadedScene(SeasonIdentity) != null;
                     Log($"event Removed owners={EventOwnersAtRemoved}");
                 }
             }

@@ -477,6 +477,7 @@ catch (SceneReleaseFailedException ex)
 | F `SceneDirectorFailedLoadCleanupTests.Recover_ResumesFailedPreUnload_AndAllowsReAdd`・`Recover_ResumesFailedAfterUnload` | 片付けの例外で止まった撤去を再開する | 止まらないので、再開ではなく「例外を記録して最後まで外す」の言明に書き直す |
 | F `SceneDirectorSceneScopedAssetLoadTests.ParentUnloadDuringChildOnLoadedAssetLoad_RunsOnceAfterStable_AndLeavesNoOwner`（:67。M1-d で見つけた唯一の近い test。新しい入口で T11 の締切の後を言明する test は 0 件） | 子の `OnLoaded` の途中（締切の後）に親を旧い `UnloadScene` で外すと、旧い Add は正常に戻り、子が Stable に達してから PreUnloading が 1 回（:84・:212-216） | 子は Active で親の flow に引き取られる。旧い Add の正常な戻り、PreUnloading 1 回、owner の残り 0 は保つ。「Stable に達してから」は言明しない（§4.2） |
 
+| G `SeasonMajorEventPlayTests.SessionUnloadDuringEventLoad_EventEndsAfterPending_AndRequestsAreRejected`（`-WithGraphics` でしか走らない。Phase A と B の探索・T1 で漏れ、全回帰ゲートで見つけた。B の差し戻し 4 巡目で追記） | Session の旧い Unload の開始の次のフレームに Season の unload が始まり、その後の要求が Season の未ロードで拒否される | §4.6 の 1 行目の順: Season の unload は Event の決着と drain の後。unload の直後の要求は同じ identity のロード中として `AlreadyActive`（Add しない）、Event は Session の unload が戻る前に終端し、その時点で Season の unload は始まっていない。VFX と source が残らない事、Add が 1 回だけである事は保つ。method 名は変えない |
 探し方と限界: 調査の subagent が `OneStarMaker/Tests/Scene`・`Streaming` と `SampleGame/Tests/Streaming` を、親の撤去の後の辞書・Removed の待ち、片付けと解放の例外、T13 の形で読んだ。helper の中の待ちは拾い切れていない。Phase B の T1 で落ちた test は、この表に無ければ §4.6 の表と照合し、表に無い言明の変化なら Phase A へ戻す。
 
 ### 5.3 判定必須テスト（GO 候補 head）

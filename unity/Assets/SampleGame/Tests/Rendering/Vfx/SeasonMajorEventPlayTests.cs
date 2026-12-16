@@ -246,9 +246,14 @@ namespace SampleGame.Tests.Rendering.Vfx
                     Assert.That(session.RequestMajorEvent(EventIdentity), Is.EqualTo(MajorEventRequestResult.AlreadyActive), "Session の unload の開始の後の要求は Add しない");
                     await unload;
 
-                    // 旧い Unload は部分木の drain の後に戻る: Event は戻る前に終端し、その時点で Season の unload は始まっていない。
+                    // 旧い Unload は部分木の drain の後に戻る: Event は戻る前に終端する。Season の unload（3 相の最初の PreUnloading）は、
+                    // ロード中の Event が Active に着くか終端した後（drain の後）に始まり、Event は同じ 3 相の cohort で外れる。
                     Assert.That(scenes.EventRemovedCount, Is.EqualTo(1), "Session の unload が Event の終端の前に戻った");
-                    Assert.That(scenes.SeasonLoadedAtEventRemoved, Is.True, "Event の終端より前に Season の unload が始まった");
+                    Assert.That(scenes.SeasonUnloadObserved, Is.True, "Season の PreUnloading を観測しない");
+                    Assert.That(
+                        scenes.EventStateAtSeasonUnload,
+                        Is.Not.EqualTo(SceneState.Loading).And.Not.EqualTo(SceneState.Loaded).And.Not.EqualTo(SceneState.WaitLoadChildScene),
+                        "Event のロード中に Season の unload が始まった（drain の前）");
                     Assert.That(scenes.SeasonRemovedCount, Is.EqualTo(1), "Session の unload の後に Season が残る");
                     await UniTask.NextFrame();
                     TestContext.Out.WriteLine($"stateAtUnload={stateAtUnload}\n" + string.Join("\n", scenes.Timeline));
