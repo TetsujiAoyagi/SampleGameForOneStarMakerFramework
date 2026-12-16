@@ -85,6 +85,11 @@ directory 由来の token が session 利用権を保持する。caller の取�
 発行済み処理が終端してから、不要になった成功結果と依存資源を回収する。明示 close は
 新規受付を止めて処理を drain し、live owner/Prefab instance が残れば `ResourcesInUse`
 として登録を保ち、解放後の再試行を許す。cache entry も解放前は revision の利用中とみなす。
+backend は load のたびに entry の `LoadableObjectId` から新しい `Loadable<Object>` を作り、返す token がその個体を持つ（型の不一致で捨てる時は作った個体を解放する）。
+そのため同じ解決済み entry を、Load の handle・resident cache・Instantiate の copy の複数の持ち手が同時に（native の load の途中を含めて）持て、ある持ち手の解放・追い出し・型の不一致の後始末は、他の持ち手の asset とその依存（material・texture）を落とさない。
+session は Object・Scene・Instantiate の native の task を 1 つの観測者だけが 1 回 await し、結果を呼出し側へ渡せたかで持ち主を一度で決める。取消が先に勝った結果は観測者が終端で解放し、その後の drain と close は終わる。
+実 integration の `BuildContentDirectoryIntegrationTests.SameEntryHeldByManyHoldersLoadsAndReleasesIndependently` と `ContentDirectorySessionTests`（取消の経路）が Editor 6000.6.9f1 で確かめる（U12、[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「同じ `Loadable` を載せたまま、もう一度 load する（Editor、6000.6.9f1）」）。
+測っていない: Player、Domain Reload 有効の Play、Unity の他の版、archive、sub-asset、同じ Scene の entry の二重 load。
 
 `ContentRevisionGate` は identity+target と正規化 absolute path の双方について、
 同一 process の token と同一 Windows user の process lease を束ねる。登録側は shared read lease を
@@ -967,7 +972,6 @@ loader が成功として返す record の候補の identity は、その handle
 - record が言うのは採用した **root の entry** の層までで、その Scene から見える依存の asset の版が同じ層に揃うことは言わない（上の「id による影」の限界）。
 - 起動時の読み込み（UICommon の Scene、SceneResourceMap）と、`SceneBase` が読む付属 asset は resolver を通らず、record は無い。単位の session でも取得しないので、読む時点で登録済みの単位に在る必要がある（上の「単位に分けた revision の供給元」の host の規約。起動の key から始めた Play では bootstrap の組に在る必要があり、無ければ `EntryMissing`（理由に単位の名前）で起動の失敗になる。起動はこの規約を前もって検査しない）。Player では配線しない。
 - 採用の後に content 入口が失敗した時、probe と候補は呼び手に残らない。`Rejected` の expected identity は record に残らない。要求をまたぐ pin と revision の固定は無い。
-- 同じ解決済みの entry の `Loadable` のインスタンスが載っている間に、それをもう一度 native で load する経路は失敗する（6000.6.9f1 の Editor で観測）。意図した API の制限ではなく既知の不具合で、直すのは別の作業。backend は load のたびに root の entry が持つ同じ `Loadable` のインスタンスで `LoadAsync` を呼び、Unity は載っている間の同じインスタンスの 2 回目の load を例外にする（[実測の事実](../../../../docs/unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「同じ `Loadable` を載せたまま、もう一度 load する（Editor、6000.6.9f1）」）。単位は logical key ではなく解決した entry で、同じ key でも表現ごとに別の entry なら当たらず、別の表現の要求が `Full` へ落ちて同じ entry に解決されれば当たる。実測したのは、backend の `InstantiateAsync` を同じ entry で 2 回続けた時で、2 回目が失敗した。code の上では次も同じ形だが、測っていない: 同じ entry を `LoadContentAssetAsync` か resident cache が持つ間の `InstantiateContentAsync`、`LoadContentAssetAsync` を取り消した直後の同じ entry の再要求（取消は直列化の gate を離すが、先の native load は `DrainAbandonedAsset` が終えるまで同じ `Loadable` に残る）。`LoadContentAssetAsync` が成功した token を台帳で共有している間の再要求は native の load を呼ばないので当たらない。製品の呼び手（test を除く）は `InstantiateContentAsync` を使っていない。
 - `SceneDirector` の取消は Unity の Scene の load に届かない。
 - resident cache から取り出す asset が別の directory・別の層の物にならないことは cache の key に依る。key は session に共通の前置き（base の path・identity・target）の後に、上書きの層なら `~overlay:` と上書きの path・identity を続け、close と Play 停止の退避は共通の前置き 1 回で両方の層に届く。key を作るのは session（`GetObjectKey`・`CachePrefix`）と `AssetManagement.EvictContentDirectoryCache` だけである。
 - directory の層の経路の実 Editor での確認は Reload Domain 無効の Play だけである。snapshot の Play は Reload Domain の無効と有効の両方で確かめた。Player の実機は確かめていない。session と gate の層の化を通る 1 層の経路の Player の実機の非退行は S4-1 が確かめる。
