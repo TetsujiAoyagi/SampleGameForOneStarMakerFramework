@@ -137,7 +137,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 var attempt = JsonUtility.FromJson<PlayerOverlayAttempt>(json);
                 if (attempt == null) return new PlayerOverlayAttemptRead(PlayerOverlayAttemptReadKind.Corrupt, null, "The record is empty.");
-                var problem = SemanticProblem(attempt);
+                var problem = MissingFieldProblem(json) ?? SemanticProblem(attempt);
                 return problem != null
                     ? new PlayerOverlayAttemptRead(PlayerOverlayAttemptReadKind.Corrupt, null, problem)
                     : new PlayerOverlayAttemptRead(PlayerOverlayAttemptReadKind.Found, attempt, string.Empty);
@@ -146,6 +146,25 @@ namespace SampleGame.DependOnAll.Editor.Build
             {
                 return new PlayerOverlayAttemptRead(PlayerOverlayAttemptReadKind.Corrupt, null, ex.Message);
             }
+        }
+
+        // JsonUtility は欠けた欄を型の初期値（startup は NotStarted）で補い、欠落と既定値を区別しない。欄の有無だけを、初期値を
+        // 番兵にした別の型で読む（入口は全ての記録に outcome と startup を書く。欠けた記録を起動前の拒否と読まない）。
+        [Serializable]
+        private sealed class FieldPresence
+        {
+            internal const string Missing = "\u0001missing";
+            public string outcome = Missing;
+            public string startup = Missing;
+        }
+
+        private static string? MissingFieldProblem(string json)
+        {
+            var presence = JsonUtility.FromJson<FieldPresence>(json);
+            if (presence == null) return "The record is empty.";
+            if (presence.outcome == FieldPresence.Missing) return "The record has no outcome.";
+            if (presence.startup == FieldPresence.Missing) return "The record has no startup state.";
+            return null;
         }
 
         /// <summary>
@@ -159,6 +178,11 @@ namespace SampleGame.DependOnAll.Editor.Build
                 return "The record has an unknown outcome '" + attempt.outcome + "'.";
             if (Array.IndexOf(Enum.GetNames(typeof(PlayerOverlayStartup)), attempt.startup) < 0)
                 return "The record has an unknown startup state '" + attempt.startup + "'.";
+            // 入口は process を作った時だけ Launched / LaunchedWithoutOverlay と Pending を書き（観測が後で終端へ変える）、拒否・失敗は
+            // NotStarted と一緒に書く。食い違う組は破損（起動した記録を起動前の拒否と読んで観測先を消さない）。
+            var launched = attempt.outcome == nameof(PlayerOverlayOutcome.Launched) || attempt.outcome == nameof(PlayerOverlayOutcome.LaunchedWithoutOverlay);
+            if (launched != (attempt.Startup != PlayerOverlayStartup.NotStarted))
+                return "The record's outcome '" + attempt.outcome + "' contradicts its startup state '" + attempt.startup + "'.";
             if (attempt.Startup != PlayerOverlayStartup.NotStarted
                 && (attempt.pid <= 0 || !long.TryParse(attempt.launchedUtcTicks, System.Globalization.NumberStyles.None,
                     System.Globalization.CultureInfo.InvariantCulture, out _)))

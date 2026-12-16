@@ -440,6 +440,12 @@ namespace SampleGame.Tests.Editor.Build
                          ("unknown startup", "{\"outcome\":\"Launched\",\"startup\":\"Sideways\",\"pid\":70,\"launchedUtcTicks\":\"700\"}"),
                          ("missing generation", "{\"outcome\":\"Launched\",\"startup\":\"Pending\",\"pid\":0,\"launchedUtcTicks\":\"\"}"),
                          ("unknown outcome", "{\"outcome\":\"Exploded\",\"startup\":\"Failed\",\"pid\":70,\"launchedUtcTicks\":\"700\"}"),
+                         // 欠けた startup を型の初期値（NotStarted）で補って起動前の拒否と読まない。
+                         ("missing startup", "{\"outcome\":\"Launched\"}"),
+                         ("missing outcome", "{\"startup\":\"NotStarted\"}"),
+                         // 起動した outcome と起動前の startup、拒否の outcome と起動した startup の食い違い。
+                         ("launched but not started", "{\"outcome\":\"Launched\",\"startup\":\"NotStarted\"}"),
+                         ("refused but started", "{\"outcome\":\"Cancelled\",\"startup\":\"Pending\",\"pid\":70,\"launchedUtcTicks\":\"700\"}"),
                      })
             {
                 var memory = new MemoryLocation();
@@ -466,6 +472,10 @@ namespace SampleGame.Tests.Editor.Build
             // 正しい起動前の拒否の記録（NotStarted、pid なし）は破損ではない（同じ記録先の新しい試行として旧観測を終える）。
             var refusal = new PlayerOverlayAttempt { outcome = nameof(PlayerOverlayOutcome.NoPlayablePlayer), startup = nameof(PlayerOverlayStartup.NotStarted) };
             Assert.That(PlayerOverlayRecords.SemanticProblem(refusal), Is.Null);
+            var refusalPath = Path.Combine(_root, "refusal", "last-attempt.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(refusalPath)!);
+            PlayerOverlayRecords.WriteAttempt(refusalPath, refusal);
+            Assert.That(PlayerOverlayRecords.ReadAttemptForObservation(refusalPath).Kind, Is.EqualTo(PlayerOverlayAttemptReadKind.Found), "入口が書く拒否の記録");
             // 観測先の世代の欠け（pid・時刻）は壊れた観測先として扱う。
             var broken = new MemoryLocation { Value = "{\"path\":\"" + b.Replace("\\", "/") + "\",\"pid\":0,\"launchedUtcTicks\":\"\"}" };
             Assert.That(broken.Location.Read(out var problem), Is.Null);
