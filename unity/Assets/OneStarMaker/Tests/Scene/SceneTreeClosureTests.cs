@@ -553,6 +553,56 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That((await Within(c.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Withdrawn), "F1: C ends as withdrawn after Ready");
         });
 
+        /// <summary>
+        /// N1 の「祖先の鎖の全部」（C' 1 巡目の R1）: 140 段の NecessaryAlways の鎖 L0〜L139 と、最深の L139 の下でロード中の OnDemand の子 D。
+        /// Remove(L0) の drain の間に、最深の L139 への AddChild は Rejected(ParentLeaving)。Remove(L0) は D と全部の段の終端の後に完了する。
+        /// 段数は、走査を 64 段で打ち切る誤りが両方の言明で赤になる深さ（根から 64 段より深い世代に印が立たず、最深から 64 段辿っても
+        /// 印の無い区間に留まる）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator DeepChain_ClosesAndRejectsBeyondAnyFixedDepth() => UniTask.ToCoroutine(async () =>
+        {
+            const int levels = 140;
+            var nodes = new List<(string Id, string? Parent, LoadType LoadType)>(levels + 2);
+            for (var i = 0; i < levels; i++)
+            {
+                nodes.Add(("L" + i, i == 0 ? null : "L" + (i - 1), i == 0 ? LoadType.OnDemand : LoadType.NecessaryAlways));
+            }
+
+            var deepest = "L" + (levels - 1);
+            nodes.Add(("D", deepest, LoadType.OnDemand));
+            nodes.Add(("Y", deepest, LoadType.OnDemand));
+            Build(nodes.ToArray());
+
+            var root = await StableRoot("L0");
+            var bottom = Director.GetCurrentInstance(deepest)!;
+            Assert.That(bottom.HasReachedReady, Is.True, "R1: the deepest level is Ready (premise)");
+            var gate = Gate("D");
+            var addD = Scenes.AddChild(bottom, "D");
+            var d = addD.Instance!;
+            await WaitAsync("R1 D loading", () => StateIs("D", SceneState.Loading));
+
+            var order = new List<string>();
+            TrackEnd(d, order, "D");
+            TrackEnd(bottom, order, deepest);
+            TrackEnd(root, order, "L0");
+            var removal = Scenes.Remove(root);
+            var atCompletion = AtCompletion(removal);
+
+            var late = Scenes.AddChild(bottom, "Y");
+            Assert.That(late.Status, Is.EqualTo(SceneRequestStatus.Rejected), "R1: AddChild under the deepest level is rejected");
+            Assert.That(late.Rejection, Is.EqualTo(SceneRejectReason.ParentLeaving), "R1: rejection reason");
+            await HoldAsync("R1 held", () => !removal.IsSettled && !Ended(d) && !Ended(bottom));
+
+            gate.TrySetResult();
+            var result = await Within(atCompletion);
+            Assert.That(result.Failure, Is.Null, "R1: Remove(L0) completes normally");
+            Assert.That(order, Is.EqualTo(new[] { "D", deepest, "L0" }), "R1: the deepest descendants end before the root");
+            Assert.That(result.Requests, Is.EqualTo(0), "R1: no admitted request at completion");
+            Assert.That(result.Live, Is.EqualTo(0), "R1: no live generation at completion");
+            Assert.That(Created("Y"), Is.EqualTo(0), "R1: Y is never created");
+        });
+
         /// <summary>AC3 (d): P の PreUnloading の通知から同期に出した AddChild(P) も拒む（閉じ始めの印は通知の前に立つ）。</summary>
         [UnityTest]
         public IEnumerator ClosingParent_RejectsFromPreUnloadingEvent() => UniTask.ToCoroutine(async () =>
