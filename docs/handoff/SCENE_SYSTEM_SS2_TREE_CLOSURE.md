@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（差し戻し 2 巡目まで B で直した。revision 4 は owner が採った。発見 C の差し戻しの確認は完了し、阻害の指摘なし。判定 C・C' は未着手）
+- status: `C`（判定 C は GO（2026-12-17、§7）。独立レビュー・証拠の監査（C'）と全回帰ゲートは未着手）
 - branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
 - implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `271c5204`（差し戻し 2 巡目の後。前の head は `eb184197`・`12626874`）
@@ -17,14 +17,14 @@
 - Phase A snapshot の取得案内・状態: 不要（判定 C の照合 script・機械向けの期待値を持たない。凍結した入力は tracked の HANDOFF だけ）
 - Phase B result snapshot の取得案内・状態: 不要（判定 C は自分の run の XML で判定する。B の T1 の生の結果は検証用の checkout の `TestResults/b-t1-run5` にあり、正本にしない）
 - 凍結の前の実測 M1 の生の証拠の取得案内・状態: 主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/ss2-m1-raw.txt`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 31 件の run の生の結果、patch、diff、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。送信側の fetch は通った。受け取り側の取得の確認は未
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（§5.3 の判定必須の限定 run と §5.4 の patch の run。W5 は `ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent` で、W8・W11・W27・W31 は §7 の発見 C（1 巡目）の当て方で。W19 は §7 の「確かめられない」の注記を見る）。発見 C と外部実装レビュー（3 巡目）に未解決の阻害の指摘は無い。C' は判定 C と別に行える
-  - 読む範囲: 既定
-  - 必要な権限: Unity（判定 C の限定 run と patch の run。主の checkout では流さず、検証用の checkout で流す）
-  - 停止規則: W5 の名指しの test が patch なしで赤、または前提の言明（C の Ready の通知の時点で N に印が無い）で落ちる時は、patch の赤と読まず、§6 の差し戻しの記録と照合してから B へ戻すかを決める。C' には発見 C の所見（§7）を渡さない
-  - 引き渡さないもの: §7 の所見を C' へ
+  - 次の Phase・役割: C'（独立レビュー（前半）と証拠の監査（後半））。独立レビューは判定 C の前に済んでいないので、1 巡目は全体を初見で読む。両方の完了と、判定 C・証拠の監査の所見の突き合わせの後に、最終の head で全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、検証用の checkout）
+  - 読む範囲: 既定（C' は所定の blind 入力だけ）
+  - 必要な権限: C' は読むだけ（bundle の fetch は sandbox の外）。C' blind bundle は未生成で、C' を始める担当が、固定差分・所見を含まない Phase B の結果・T0／T1 の結果から作り、証拠の監査には判定 C の evidence bundle（§0 の案内）を加える。全回帰ゲートは Unity（検証用の checkout で流す。他の session の Unity と重ねない）
+  - 停止規則: C' が head を変える指摘を出したら B へ戻し、判定 C の限定 run と patch の run は flow.md の「限定 run と patch の run の再利用」で点検する
+  - 引き渡さないもの: §7 の発見 C・判定 C の所見と結論、§6 の差し戻しの記録のうち発見 C の所見を C' へ
 
 ## 1. A0 planning packet（代替構成のレビューはこの節だけを読む）
 
@@ -767,6 +767,63 @@ catch (SceneReleaseFailedException ex)
 - 実行したテスト: なし（Unity は使っていない）。B の T1（検証用の checkout `D:/repositories/unity/osm-v/ss2m1`、HEAD `271c5204`、`TestResults/b3-t1-run1`）の XML を読んだ: root の result Passed、630 / 630、failed 0・inconclusive 0・skipped 0、`step.json` は passed・exitCode 0、見張りの理由 `runner-exited`。修正で足した・書き直した test（`ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent`・`ParentRemove_ChildFailsAfterDeadline_ReclaimEndsChild`・`StabledRemovesOwnAncestor_NotReady`・`UserRemoveOfIncrementalChild_ParentFailsMidway_KeepsNormalHookHandling`・`ParentRemovedAfterPreLoad_LegacyThrowsInvalidOperation`）と T22 の guard は XML に在り Passed。この run は B の証拠で、判定 C の限定 run の代わりにしない。
 - 未確認事項: W5 の patch での赤（判定 C）。W19 は 1 巡目のまま判定 C の patch の run に残る。
 - 担当・モデル: Claude（Anthropic）の desktop の session（B・発見 C の 1 巡目と別の新しい session）。同じ系列で、B と共通の盲点がありうる。
+
+### 判定 C（2026-12-17）
+
+- 種別: 判定。対象 implementation base / head `2d0a6ad7` / `271c5204`（引き継いだ commit `dee3f31a`。PR の状態ブロックと一致し、head からの差分は HANDOFF だけ）。
+- **結論: GO。** §2.5 の判定定義の 3 点（§5.3 の限定 run が全部 Passed、§5.4 の patch 31 件が全部名指しの test で赤、AC15 の機械検査が base と head で期待どおり）を満たす。
+- 使用した evidence bundle の取得案内・状態: §0 と同じ案内（ローカル固定済み（未昇格））。判定の結論・所見を含まないので、証拠の監査にもそのまま渡せる。
+- 機械検査: `pwsh tools/contract-audit.ps1` 違反なし。`pwsh tools/docs-audit.ps1` errors 0（警告 6 は他の HANDOFF）。AC15: base で 3 件（`WaitAllIncomplete`・`WaitAllLive`・`WaitDrainedAsync`）・head で 0 件、`TearDownActiveBranchAsync` の本文の `_removeBranch(old, waitCts.Token)` は 1 件。
+- 構造適合: 発見 C の欄のとおり（判定 C は読み直していない）。
+- 現在の問いを阻害する findings: なし。
+- 後続スライスへ移送する findings: なし（発見 C の移送の欄に足す物は無い）。
+- 実行したテストコマンドと `-Filter`、対象を選んだ理由: どれも検証用の checkout（`osm-v/ss2m1`、detached、HEAD `271c5204`、各 run の前後で clean）で `pwsh tools/Harness/watch-unity-run.ps1 -Filter <filter> -OutputRoot TestResults/<run>`（`-WithGraphics` なし。§5.3・§5.4 は描画の条件を置いていない）。
+  - 限定 run（`c-judge-limited1`）: §5.3 の末尾の class の完全名 18 個をセミコロンで連結した filter（`SceneTreeClosureTests`・`SceneRemovalFailureTests`・`SubtreeDrainTests`・SS-1 の 7 class・PR #285 の 8 class）。
+  - patch の run（`c-judge-W<n>`）: 判定 C が §5.4 の言明から書いた patch を 1 件ずつ製品にだけ当て、名指しの method を含む class の完全名だけを filter にした（`SceneTreeClosureTests`・`SceneRemovalFailureTests`・`DistanceSeasonIntegrationTests` のどれか 1 つ）。run の後に `git checkout -- .` で戻し、clean を確かめた（31 件とも）。patch は同じ model の subagent 3 本が書き、§5.4 の言明・§7 の発見 C の当て方の注記に合うかを判断担当が読んだ（W8・W21・W27 は差分を読んだ）。製品の file の dotnet の build は、patch ごとに 0 エラー（SampleGame の 2 件は offline で build できず、Unity の compile error 0 で確かめた）。
+- テスト結果:
+  - 限定 run: step `passed`・exit 0、自然終了（`forcedStop` 偽）、compile error 0。XML の root は Passed、234 / 234（failed・skipped・inconclusive 0）。§5.3 の名指しの method は全部 XML に在り Passed。class ごとの集合は B の T1（`b3-t1-run1`）の同じ class の集合と一致した（欠け・余り 0）。
+  - patch の run: 31 件とも compile error 0、自然終了、名指しの test が Failed（step は test の失敗で `failed`・exit 1）。名指しの test の失敗の観測:
+
+    | patch | 名指しの test の失敗の message（要旨） | §5.4 の観測との関係 |
+    |---|---|---|
+    | W1 | `AC1(4) held` の frame 1 で偽（P が子より先に終わる） | 形が違う: `Remove(P)` は部分木の結果の確定で Pending のまま、P の終わりで観測した |
+    | W2 | `AC1(7)` 受理した世代が閉じ始めの区間で終わらない | 同じ（C の要求が P の完了の後に決着する側） |
+    | W3 | `AC1(3) held` の frame 1 で偽（掃除を止めたまま P が終わる） | 形が違う（W1 と同じ理由） |
+    | W4 | `AC2 held` の frame 1 で偽（G が残ったまま進む） | 形が違う（W1 と同じ理由） |
+    | W5 | `F1: AddChild(N, Y) is rejected` が `NotReady`（受理された） | 同じ |
+    | W6 | `AC3(b) new entry` が `NotReady`（名前だけの Add が受理された） | 同じ |
+    | W7 | `AC3(e)` I の Factory が 1 | 同じ |
+    | W8 | `AC3(d)` 通知の中の `AddChild` が `NotReady`（受理された） | 同じ |
+    | W9 | `SceneNotReadyException`（D が `ParentRemoved`） | §7 の発見 C の注記と同じ形 |
+    | W10 | `AC4` 次の世代の Factory の時点の旧い asset の解放の記録が 0 | 同じ |
+    | W11 | `:754` の `Remove(P)` が 120 frame で未完了 | 同じ |
+    | W12 | 投げ直した `c1 PreUnload fault` の未処理のログ（TearDown に `c4 Dispose fault`） | 形が違う: `Remove(P)` の失敗の前に、撤去の flow から漏れた例外のログで落ちた |
+    | W13 | 投げ直した `d AfterUnload fault` の未処理のログ | 形が違う（§7 の注記の上限まで Pending の前に、同じ理由のログで落ちた） |
+    | W14 | 2 回目の `Cleanup failure` の Error のログが未処理（2 回記録する側の patch） | 同じ（`LogAssert` の回数の不一致） |
+    | W15 | `AC6(a): C is not reported Removed` が 1 | 同じ |
+    | W16 | `:319` の `Remove(P)` が 120 frame で未完了 | 同じ |
+    | W17 | `:319` の `Remove(P)` が 120 frame で未完了 | 同じ（P の `WhenEnded` が Pending の側） |
+    | W18 | `SceneReleaseFailedException`（隔離した C を P' の部分木に数えた） | 同じ |
+    | W19 | `AC6(d) C stays ReleaseFailed` の frame 1 で偽（解放をやり直した） | 形が違う: `Removed:C` 1 ではなく、同じ hold の C の unload の回数・状態で観測した（test は C の unload の失敗を残すので、やり直しは再び失敗する）。§7 の「確かめられない」は、回収と撤去の重なりが作れていて赤になる事で閉じた |
+    | W20 | `AC7` `Remove` の例外が `ObjectDisposedException` でなく null（正常に戻った） | 同じ |
+    | W21 | `:878` の `Remove(P)` が 120 frame で未完了 | 同じ |
+    | W22 | `:902` の P の終わりが 120 frame で未完了（取消の後に子と P が残る） | 同じ |
+    | W23 | `AC9(a) held` の frame 1 で偽（P が終わる） | §7 の発見 C の注記と同じ形（P の終わりの順） |
+    | W24 | `:1042` の `Remove(R)` が 120 frame で未完了 | 同じ |
+    | W25 | 製品の `AssertSingleStableSeason` の `InvalidOperationException`（Spring と Summer が両方 Stable） | 形が違う: 台帳の値の前に、旧い季節が生きている間に Summer が Stable に達した事を製品の検査が投げた（§5.4 の「セルが生きている間に Summer の発行」の帰結） |
+    | W26 | `AC12(c)` N1 の理由が `Failed` | 同じ |
+    | W27 | `:698` の完了が 120 frame で未完了 | 同じ（上限まで Pending の側） |
+    | W28 | `AC6(e) later` 後の `Remove(P)` が正常に戻った | 同じ |
+    | W29 | `:1003` の `Remove(P)` が 120 frame で未完了 | 同じ |
+    | W30 | 期待したログ（`ss2 cell release fault after a canceled wait`）が出ない | 形が違う: patch は再入で remover を呼ばない形なので、`:440` の 2 回目の呼び出しの待ちは成り立たず、門を開ける前に test が抜ける。報告された message は終わりの `LogAssert` の検査で、`:440` の `Assert.Fail` の message は XML に残っていない |
+    | W31 | `AC6(e')` 終端の継続からの `Remove(P)` が確定の前に決着した | 同じ（確定を個体の終端だけにした帰結） |
+
+  - 「形が違う」の行は、どれも名指しの test の中で、入れた誤りの帰結として落ちた（patch を外した限定 run では同じ test が Passed）。凍結した言明・判定定義の意味は変えない読みなので、判定は担当が決めた。
+- 判定必須のうち未実行: なし（§5.4 に T3（実機・操作・目視の条件）は無い）。
+- 検証の後に head が変わった場合の再利用: なし（判定 C の後に head は変わっていない）。
+- 重い検証を発見段階で限定実行した場合の理由と範囲: なし。
+- 未確認事項: W30 の `:440` の `Assert.Fail` の message（XML に残らない）。独立レビュー（C' の前半）は判定 C の前に済んでいない（§0 の引継ぎ票が判定 C を先にした）。独立レビューが head を変える指摘を出したら、§7 の限定 run と patch の run は flow.md の「限定 run と patch の run の再利用」で点検する。
+- 担当・モデル: 判断担当と実行担当は同じ session（Claude（Anthropic）の desktop の session。B・発見 C の 1 巡目・2 巡目と別の新しい session）。patch を書いた subagent 3 本は同じ model の新しい文脈。同じ系列で、B と共通の盲点がありうる。
 
 ### 全回帰ゲート
 
