@@ -29,9 +29,17 @@ namespace OneStarMaker.Tests.Editor.Build
 {
     // 実 Content Directory を作る統合テスト。Editor で build し、source fixture を消してから
     // PlayMode で移設先だけを登録することで、AssetDatabase 上の source に依存した見かけの成功を避ける。
-    public sealed class BuildContentDirectoryIntegrationTests
+    public sealed partial class BuildContentDirectoryIntegrationTests
     {
         private const string FixtureParent = "Assets/OneStarMakerGenerated/BS3Tests";
+        // 実 bootstrap が読む content の環境変数。Play の前に process と user の両方で消し、test の後に戻す。
+        // [0] が runtimeMode。
+        private static readonly string[] ContentEnvNames =
+        {
+            "SAMPLEGAME_CONTENT__RUNTIMEMODE", "SAMPLEGAME_CONTENT__INSTALLEDREVISIONPATH",
+            "SAMPLEGAME_CONTENT__BUILDIDENTITY", "SAMPLEGAME_CONTENT__REPRESENTATION",
+            "SAMPLEGAME_CONTENT__MANIFESTSHA256"
+        };
         private string _folder = "";
         private string _copy = "";
         private string _deliveryRoot = "";
@@ -134,12 +142,7 @@ namespace OneStarMaker.Tests.Editor.Build
             EnsureFolder(FixtureParent);
             _folder = FixtureParent + "/" + Guid.NewGuid().ToString("N");
             EnsureFolder(_folder);
-            var contentEnvNames = new[]
-            {
-                "SAMPLEGAME_CONTENT__RUNTIMEMODE", "SAMPLEGAME_CONTENT__INSTALLEDREVISIONPATH",
-                "SAMPLEGAME_CONTENT__BUILDIDENTITY", "SAMPLEGAME_CONTENT__REPRESENTATION",
-                "SAMPLEGAME_CONTENT__MANIFESTSHA256"
-            };
+            var contentEnvNames = ContentEnvNames;
             var previousContentEnv = contentEnvNames
                 .Select(name => Environment.GetEnvironmentVariable(name, EnvironmentVariableTarget.Process))
                 .ToArray();
@@ -156,76 +159,10 @@ namespace OneStarMaker.Tests.Editor.Build
             var previous = EditorSceneManager.GetSceneManagerSetup();
             try
             {
-                // Scene と二つの Prefab が同じ Material/Texture を参照する fixture を作る。
-                // High/Low は同じ logical key だが別 physical key。Excluded は選択されない root。
-                var texture = new Texture2D(2, 2);
-                texture.SetPixels(new[] { Color.red, Color.red, Color.red, Color.red });
-                texture.Apply();
-                var texturePath = _folder + "/Texture.png";
-                File.WriteAllBytes(Path.Combine(Application.dataPath, texturePath.Substring("Assets/".Length)), texture.EncodeToPNG());
-                UnityEngine.Object.DestroyImmediate(texture);
-                AssetDatabase.ImportAsset(texturePath);
-                var shader = Shader.Find("Universal Render Pipeline/Lit");
-                if (shader == null) shader = Shader.Find("Standard");
-                if (shader == null) throw new InvalidOperationException("Fixture shader is unavailable.");
-                var mat = new Material(shader);
-                mat.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
-                var matPath = _folder + "/Shared.mat";
-                AssetDatabase.CreateAsset(mat, matPath);
-                var paths = new[] { _folder + "/Scene.unity", _folder + "/High.prefab",
-                    _folder + "/Low.prefab", texturePath, _folder + "/Excluded.prefab" };
-                var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
-                var sceneObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                sceneObject.GetComponent<Renderer>().sharedMaterial = mat;
-                EditorSceneManager.SaveScene(scene, paths[0]);
-                UnityEngine.Object.DestroyImmediate(sceneObject);
-                for (var i = 1; i <= 2; i++)
-                {
-                    var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
-                    go.GetComponent<Renderer>().sharedMaterial = mat;
-                    PrefabUtility.SaveAsPrefabAsset(go, paths[i]);
-                    UnityEngine.Object.DestroyImmediate(go);
-                }
-                var excluded = new GameObject("Excluded");
-                PrefabUtility.SaveAsPrefabAsset(excluded, paths[4]);
-                UnityEngine.Object.DestroyImmediate(excluded);
-                EditorSceneManager.SaveScene(scene, paths[0]);
-                AssetDatabase.SaveAssets();
-
-                var candidates = paths.Select((path, i) => new BuildContentCandidate("fixture-" + i,
-                    i == 1 || i == 2 ? "shared-logical" : "logical-" + i,
-                    AssetDatabase.AssetPathToGUID(path), new BuildProvenance("fixture", path))).ToArray();
-                var tags = new Dictionary<string, IReadOnlyList<BuildTag>> {
-                    [candidates[1].StableKey] = new[] { new BuildTag("Representation", "High") },
-                    [candidates[2].StableKey] = new[] { new BuildTag("Representation", "Low") },
-                    [candidates[4].StableKey] = new[] { new BuildTag("Representation", "Excluded") }
-                };
-                var closures = paths.Select((path, i) => new BuildDependencySnapshot(candidates[i].PhysicalKey, path,
-                    // fixture 作成時だけ Unity に閉包を採取させる。本番 consumer は snapshot を再計算しない。
-                    AssetDatabase.GetDependencies(path).Where(p => p.StartsWith("Assets/", StringComparison.Ordinal))
-                        .Select(p => new BuildDependencyEntry(AssetDatabase.AssetPathToGUID(p), p)))).ToArray();
-                var snapshot = new BuildMaterializationSnapshot(candidates, tags,
-                    new[] { new BuildContentRequirement("shared-logical", BuildContentCardinality.OneOrMore) }, closures);
-                var selection = new BuildTagSelector().Select(new BuildRequest(new[] {
-                        new BuildTag("Representation", "High"), new BuildTag("Representation", "Low") }),
-                    snapshot.Candidates, snapshot.TagProviders,
-                    new BuildSelectionPolicy(new BuildTagSchema(new[] {
-                        new KeyValuePair<string, IEnumerable<string>>("Representation", new[] { "High", "Low", "Excluded" })
-                    }), snapshot.Requirements));
-                Assert.That(selection.IsSuccess, Is.True);
                 // 2回目 Play は実 AppInitializer の directory 起動なので、本番と同じ bootstrap を合成する。
-                var bootstrapIssues = new List<BuildMaterializationIssue>();
-                var bootstrapBuilder = new AssetDependencySnapshotBuilder(new UnityAssetDatabaseGateway());
-                var uiGuid = AssetDatabase.AssetPathToGUID(SampleGameBootstrapContentComposer.UiCommonPath).ToLowerInvariant();
-                var mapGuid = AssetDatabase.AssetPathToGUID(SampleGameBootstrapContentComposer.SceneResourceMapPath).ToLowerInvariant();
-                var uiClosure = bootstrapBuilder.Build(uiGuid, SampleGameBootstrapContentComposer.UiCommonLogicalKey, bootstrapIssues);
-                var mapClosure = bootstrapBuilder.Build(mapGuid, SampleGameBootstrapContentComposer.SceneResourceMapLogicalKey, bootstrapIssues);
-                Assert.That(bootstrapIssues, Is.Empty);
-                Assert.That(uiClosure, Is.Not.Null);
-                Assert.That(mapClosure, Is.Not.Null);
-                var bootstrap = SampleGameBootstrapContentComposer.Compose(
-                    selection.Plan!, snapshot, uiGuid, uiClosure!, mapGuid, mapClosure!);
-                snapshot = bootstrap.Snapshot;
+                var bootstrap = CreateFixture(composeBootstrap: true);
+                var snapshot = bootstrap.Snapshot;
+                var matPath = bootstrap.MaterialPath;
                 // 実 build の生成物はこのテスト専用領域へ置き、過去の検証ログを上書きしない。
                 var artifacts = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "TestResults", "bs3-fixture"));
                 var workspace = Path.Combine(artifacts, "work", BuildContentCoordinator.TargetName, "fixture");
@@ -438,6 +375,82 @@ namespace OneStarMaker.Tests.Editor.Build
                 Environment.SetEnvironmentVariable(contentEnvNames[i], previousUserContentEnv[i], EnvironmentVariableTarget.User);
             }
         }
+        }
+
+        // Scene と二つの Prefab が同じ Material/Texture を参照する fixture を _folder に作り、選択する。
+        // High/Low は同じ logical key だが別 physical key。Excluded は選択されない root。
+        // composeBootstrap は実 AppInitializer の directory 起動に要る bootstrap の entry を足す
+        // （addressables の Play だけで session を手で登録する test は足さない）。
+        private (BuildPlan Plan, BuildMaterializationSnapshot Snapshot, string MaterialPath) CreateFixture(bool composeBootstrap)
+        {
+            var texture = new Texture2D(2, 2);
+            texture.SetPixels(new[] { Color.red, Color.red, Color.red, Color.red });
+            texture.Apply();
+            var texturePath = _folder + "/Texture.png";
+            File.WriteAllBytes(Path.Combine(Application.dataPath, texturePath.Substring("Assets/".Length)), texture.EncodeToPNG());
+            UnityEngine.Object.DestroyImmediate(texture);
+            AssetDatabase.ImportAsset(texturePath);
+            var shader = Shader.Find("Universal Render Pipeline/Lit");
+            if (shader == null) shader = Shader.Find("Standard");
+            if (shader == null) throw new InvalidOperationException("Fixture shader is unavailable.");
+            var mat = new Material(shader);
+            mat.mainTexture = AssetDatabase.LoadAssetAtPath<Texture2D>(texturePath);
+            var matPath = _folder + "/Shared.mat";
+            AssetDatabase.CreateAsset(mat, matPath);
+            var paths = new[] { _folder + "/Scene.unity", _folder + "/High.prefab",
+                _folder + "/Low.prefab", texturePath, _folder + "/Excluded.prefab" };
+            var scene = EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single);
+            var sceneObject = GameObject.CreatePrimitive(PrimitiveType.Cube);
+            sceneObject.GetComponent<Renderer>().sharedMaterial = mat;
+            EditorSceneManager.SaveScene(scene, paths[0]);
+            UnityEngine.Object.DestroyImmediate(sceneObject);
+            for (var i = 1; i <= 2; i++)
+            {
+                var go = GameObject.CreatePrimitive(PrimitiveType.Cube);
+                go.GetComponent<Renderer>().sharedMaterial = mat;
+                PrefabUtility.SaveAsPrefabAsset(go, paths[i]);
+                UnityEngine.Object.DestroyImmediate(go);
+            }
+            var excluded = new GameObject("Excluded");
+            PrefabUtility.SaveAsPrefabAsset(excluded, paths[4]);
+            UnityEngine.Object.DestroyImmediate(excluded);
+            EditorSceneManager.SaveScene(scene, paths[0]);
+            AssetDatabase.SaveAssets();
+
+            var candidates = paths.Select((path, i) => new BuildContentCandidate("fixture-" + i,
+                i == 1 || i == 2 ? "shared-logical" : "logical-" + i,
+                AssetDatabase.AssetPathToGUID(path), new BuildProvenance("fixture", path))).ToArray();
+            var tags = new Dictionary<string, IReadOnlyList<BuildTag>> {
+                [candidates[1].StableKey] = new[] { new BuildTag("Representation", "High") },
+                [candidates[2].StableKey] = new[] { new BuildTag("Representation", "Low") },
+                [candidates[4].StableKey] = new[] { new BuildTag("Representation", "Excluded") }
+            };
+            var closures = paths.Select((path, i) => new BuildDependencySnapshot(candidates[i].PhysicalKey, path,
+                // fixture 作成時だけ Unity に閉包を採取させる。本番 consumer は snapshot を再計算しない。
+                AssetDatabase.GetDependencies(path).Where(p => p.StartsWith("Assets/", StringComparison.Ordinal))
+                    .Select(p => new BuildDependencyEntry(AssetDatabase.AssetPathToGUID(p), p)))).ToArray();
+            var snapshot = new BuildMaterializationSnapshot(candidates, tags,
+                new[] { new BuildContentRequirement("shared-logical", BuildContentCardinality.OneOrMore) }, closures);
+            var selection = new BuildTagSelector().Select(new BuildRequest(new[] {
+                    new BuildTag("Representation", "High"), new BuildTag("Representation", "Low") }),
+                snapshot.Candidates, snapshot.TagProviders,
+                new BuildSelectionPolicy(new BuildTagSchema(new[] {
+                    new KeyValuePair<string, IEnumerable<string>>("Representation", new[] { "High", "Low", "Excluded" })
+                }), snapshot.Requirements));
+            Assert.That(selection.IsSuccess, Is.True);
+            if (!composeBootstrap) return (selection.Plan!, snapshot, matPath);
+            var bootstrapIssues = new List<BuildMaterializationIssue>();
+            var bootstrapBuilder = new AssetDependencySnapshotBuilder(new UnityAssetDatabaseGateway());
+            var uiGuid = AssetDatabase.AssetPathToGUID(SampleGameBootstrapContentComposer.UiCommonPath).ToLowerInvariant();
+            var mapGuid = AssetDatabase.AssetPathToGUID(SampleGameBootstrapContentComposer.SceneResourceMapPath).ToLowerInvariant();
+            var uiClosure = bootstrapBuilder.Build(uiGuid, SampleGameBootstrapContentComposer.UiCommonLogicalKey, bootstrapIssues);
+            var mapClosure = bootstrapBuilder.Build(mapGuid, SampleGameBootstrapContentComposer.SceneResourceMapLogicalKey, bootstrapIssues);
+            Assert.That(bootstrapIssues, Is.Empty);
+            Assert.That(uiClosure, Is.Not.Null);
+            Assert.That(mapClosure, Is.Not.Null);
+            var bootstrap = SampleGameBootstrapContentComposer.Compose(
+                selection.Plan!, snapshot, uiGuid, uiClosure!, mapGuid, mapClosure!);
+            return (bootstrap.Plan, bootstrap.Snapshot, matPath);
         }
 
         private static (object initializer, FieldInfo session, FieldInfo director) GetBootstrapState()

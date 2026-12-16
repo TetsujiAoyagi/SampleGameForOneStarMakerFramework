@@ -577,10 +577,20 @@ SampleGame の Player の入力の指紋（[35 章](../../unity/Assets/Docs/Arch
 - **載っている間の 2 回目の load:** root の entry の `Loadable` で `LoadAsync` を待ち終え（`Status` は `Loaded`）、同じインスタンスでもう一度 `LoadAsync` を呼ぶと、例外 `ObjectLoadOperation<Object> ... is being awaited multiple times.` で失敗した。1 回目に載せた prefab・mesh・material・texture は無事で、`Status` は `Loaded` のままだった。
 - **`Release` の後の load:** 同じインスタンスで load → `Release` の後は、`Status` が `None` に戻り、載せた prefab は `== null` になった。その後の同じインスタンスの `LoadAsync` は成功した。
 - **同じ id の別のインスタンス:** `LoadableObjectId` から `Loadable<Object>` を 2 つ作ってそれぞれ load すると、同じ実体が返った。片方を `Release` しても、prefab と、それから `Instantiate` した copy の mesh・material・texture は無事だった。両方を `Release` すると、prefab は `== null` になり、copy の GameObject は残ったが、その `sharedMaterial` と `sharedMesh` は `== null` になった（確認点は `Release` の 5 frame 後）。
-- **製品の backend:** 製品の `UnityContentDirectoryBackend` で同じ directory を登録し、同じ entry で `InstantiateAsync` を 2 回続けると、1 回目は成功し、2 回目は上の 1 つ目と同じ例外で失敗した。1 回目の copy は無事だった。backend は load のたびに root の entry が持つ同じ `Loadable` のインスタンスで `LoadAsync` を呼ぶ。
+- **製品の backend:** 製品の `UnityContentDirectoryBackend` で同じ directory を登録し、同じ entry で `InstantiateAsync` を 2 回続けると、1 回目は成功し、2 回目は上の 1 つ目と同じ例外で失敗した。1 回目の copy は無事だった。backend は load のたびに root の entry が持つ同じ `Loadable` のインスタンスで `LoadAsync` を呼んでいた（直す前の観測）。
+- **直した後の製品の backend（2026-12-17、U12）:** backend が load のたびに `LoadableObjectId` から新しい `Loadable<Object>` を作る形にした後、実 integration の fixture の同じ entry の prefab で次が通った（6000.6.9f1、Domain Reload 無効の Editor、test の限定 run と全 EditMode の回帰）: native の load の途中の再要求（2 つ目の委譲の入口で 1 つ目の task が未完了だった事を記録して確かめた）、`InstantiateContentAsync` の 2 回、Load の handle と Instantiate の両方の順、型の不一致（`TypeMismatch`）の後始末、resident cache から copy と逆順、取消の直後の再要求と遅れた cleanup。どれも、片方を離した 10 frame 後に残る側の material・texture が `!= null` だった。最後の handle を離すと prefab・material・texture は 2 frame の内に、cache の追い出しの後は 1 frame の内に `== null` になり、その後の load し直しと close は成功した。
 - **含意:** `Loadable` のインスタンスは、載っている間の参照を 1 つしか表さない。同じ asset を同時に複数の持ち手で持つには、持ち手ごとに id から別のインスタンスを作るか、1 つの load を持ち手の間で共有する。`Instantiate` した copy は元の asset の mesh・material・texture を共有するので、copy が残る間は元の asset の参照を離さない。
 
-測っていないもの（結果を変えうる）: Player、Domain Reload 有効の Play、load の途中（待ち終える前）の 2 回目の load、Scene の load、sub-asset、archive（`UseArchive`）、製品の `AssetManagement` の入口（`InstantiateContentAsync` と、`LoadContentAssetAsync` か resident cache が同じ key を持つ間の `InstantiateContentAsync`）、Unity の他の版。
+測っていないもの（結果を変えうる）: Player、Domain Reload 有効の Play、Scene の load、sub-asset、archive（`UseArchive`）、Unity の他の版。load の途中の 2 回目の load と製品の `AssetManagement` の入口は、直した後に上の行で測った。
+
+## 取消した load の遅れた cleanup が走らない（Editor、6000.6.9f1、直す前の session）
+
+直す前の `ContentDirectorySession` は、取消された load の native の task を `Preserve()` して `AttachExternalCancellation` で待ち、取消の後の cleanup がもう一度 await していた（2026-12-16、U12 の Phase B で見つけた）。製品の backend の load は `async UniTask` で、その source は continuation を 1 つしか持てない。`Preserve()` の `MemoizeSource` は完了の前の `OnCompleted` を元の source へそのまま渡すので、2 回目の await が `InvalidOperationException: Already continuation registered, can not await twice or get Status after await.` になった。
+
+- **Editor の eval での再現:** `async` の UniTask を `Preserve()` し、`AttachExternalCancellation` を付けて取消してから、`try { await op; } catch (Exception) { } finally { … }` の `async UniTaskVoid` で待つと、catch に上の例外が入り、finally が走らなかった。元の処理を完了させても何も起きなかった。`AttachExternalCancellation` を付けない対照では finally が走った（compiler の生成物は見ていない）。
+- **帰結:** cleanup の finally の処理の数の戻しが走らず、drain と close が終わらなかった。遅れて届いた token を誰も解放しなかった。実 integration の test では、取消の直後の再要求の後に session を閉じられず、同じ Editor の process の後の test が登録（`A content directory is already registered in this process.`）で落ちた。Object・Scene・Instantiate の 3 経路が同じ形だった。
+- **直した後（2026-12-17）:** session は native の task を 1 つの観測者だけが 1 回 await し、`UniTaskCompletionSource` への受け渡しの成否で持ち主を決める。`async UniTask` を返す fake の native の test（`ContentDirectorySessionTests` の取消の経路）で、3 経路それぞれの取消の後に native を完了させると、後始末が 1 回走って close が 600 frame の内に終わった。native の失敗の転送、取消の後の失敗、取消しない成功、結果を受けた後の取消も同じ test で通った。二重の await に戻した patch では、3 経路とも close が上限の内に終わらず失敗した。
+- **同じ形で測っていないもの:** Addressables の経路の `AssetManagement.LoadBackendAssetDedup` も `async UniTask` の task を `Preserve()` して並行の呼出し側に await させる。code の読みだけで、実測していない。
 
 ## 確かめていないこと
 
