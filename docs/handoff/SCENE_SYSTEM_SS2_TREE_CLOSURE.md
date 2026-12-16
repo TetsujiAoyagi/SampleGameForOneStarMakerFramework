@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C は GO（2026-12-17、§7）。独立レビュー・証拠の監査（C'）と全回帰ゲートは未着手）
+- status: `B`（差し戻し 3 巡目。C' の 1 巡目の独立レビューが阻害 1 件（R1、§8）を出した。判定 C の GO（`271c5204`、§7）は、修正の後に flow.md の「限定 run と patch の run の再利用」で点検する。全回帰ゲートは未着手）
 - branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
 - implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `271c5204`（差し戻し 2 巡目の後。前の head は `eb184197`・`12626874`）
@@ -18,12 +18,12 @@
 - Phase B result snapshot の取得案内・状態: 不要（判定 C は自分の run の XML で判定する。B の T1 の生の結果は検証用の checkout の `TestResults/b-t1-run5` にあり、正本にしない）
 - 凍結の前の実測 M1 の生の証拠の取得案内・状態: 主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/ss2-m1-raw.txt`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 31 件の run の生の結果、patch、diff、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。送信側の fetch は通った。受け取り側の取得の確認は未
-- C' blind bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。1 巡目の bundle（凍結した計画 §1〜§5.5、§6 の本文、完全 diff、head の T0・T1）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/cprime-blind-bundle.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。送信側の fetch は通った。C' 1 巡目の所見（答えの全文・指示書・log）は同じ所の `cprime-r1-findings.md`
 - 引継ぎ票:
-  - 次の Phase・役割: C'（独立レビュー（前半）と証拠の監査（後半））。独立レビューは判定 C の前に済んでいないので、1 巡目は全体を初見で読む。両方の完了と、判定 C・証拠の監査の所見の突き合わせの後に、最終の head で全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、検証用の checkout）
-  - 読む範囲: 既定（C' は所定の blind 入力だけ）
-  - 必要な権限: C' は読むだけ（bundle の fetch は sandbox の外）。C' blind bundle は未生成で、C' を始める担当が、固定差分・所見を含まない Phase B の結果・T0／T1 の結果から作り、証拠の監査には判定 C の evidence bundle（§0 の案内）を加える。全回帰ゲートは Unity（検証用の checkout で流す。他の session の Unity と重ねない）
-  - 停止規則: C' が head を変える指摘を出したら B へ戻し、判定 C の限定 run と patch の run は flow.md の「限定 run と patch の run の再利用」で点検する
+  - 次の Phase・役割: B（差し戻し 3 巡目）。§8 の R1 を直す: `SceneDirector.TreeClosure.cs` の `CanAttachUnder`・`IsUnder`・`DepthOf` の祖先の走査の固定の上限（64 段）を外し、§2.1 N1 の「祖先の鎖の全部」を満たす（祖先の鎖は作成時に生きた親を指すので循環しない。循環を防ぐ理由が残るなら、上限で黙って打ち切らずに有限に失敗させる）。65 段を超える鎖で、最上位の撤去が最深の子孫まで閉じ、最深の親への `AddChild` が `Rejected(ParentLeaving)` になる test を足し、T1 の起点 filter で流す。その後、修正差分のレビュー（発見 C の担当と、C' の 2 巡目）、判定 C の再利用の点検（flow.md）、証拠の監査、所見の突き合わせ、全回帰ゲートの順
+  - 読む範囲: B は既定（§0〜§5、§6〜§8）。C' の 2 巡目は 1 巡目と同じ blind 入力に、修正差分と §8 の C' 用決定記録（R1・E1 の結論と理由）だけを足す
+  - 必要な権限: B は製品と test の変更、検証用の checkout の Unity（他の session の Unity と重ねない）。C' は読むだけ
+  - 停止規則: 修正が N1 以外の凍結条件の意味を変えるなら A へ戻す。全回帰ゲートは C' の 2 巡目の後
   - 引き渡さないもの: §7 の発見 C・判定 C の所見と結論、§6 の差し戻しの記録のうち発見 C の所見を C' へ
 
 ## 1. A0 planning packet（代替構成のレビューはこの節だけを読む）
@@ -831,7 +831,17 @@ catch (SceneReleaseFailedException ex)
 
 ## 8. Phase C'
 
-未着手
+### 1 巡目（2026-12-17、対象 base / head `2d0a6ad7` / `271c5204`、引き継いだ commit `ed53203a`）
+
+- 入力: §0 の C' blind bundle（独立レビュー）と、それに判定 C の evidence bundle を加えた物（証拠の監査）。どちらも Artifact Storage から fetch した写しを加工せずに渡し、head の `git archive`（Runtime の SceneSystem、Tests の Scene、SampleGame、Architecture の 2 文書、AGENTS.md）と規則の写しを足した。発見 C・判定 C の所見、§5.6、§6 の差し戻しの記録、PR は渡していない。blind の注記: 凍結した計画（revision 4）の本文と diff の中の test のコメント 2 か所が、改訂の理由として発見 C の F1・F2 と外部実装レビューの P1-2 を名指しする（凍結文と固定差分なので加工していない）。
+- 担当・モデル: 独立レビューと証拠の監査は、別々の新しい Codex CLI の session（OpenAI `gpt-5.6-luna`、effort medium、静的。テストの再実行なし）。B・発見 C・判定 C（どれも Anthropic）と別系列。進行役（bundle の作成・指摘の採否）は Anthropic の新しい session で、判定 C の記録を読んでいるので、レビュー自体はしていない。
+- 独立レビュー: **完了（阻害 1 件）**。
+  - **R1（阻害・採る）:** `SceneDirector.TreeClosure.cs` の `CanAttachUnder`（`:215`）・`IsUnder`（`:260`）・`DepthOf`（`:288`）が祖先の鎖を `depth < 64` で打ち切る。§2.1 N1 は「判定は直接の親だけでなく祖先の鎖の全部を見る」。順序: 65 段を超える親子の鎖を作り、最上位 P の `Remove` の drain の間に最深の世代の下へ `AddChild` を出すと、閉じ始めた P が走査に入らず受理される。部分木の数え（`IsUnder` を使う `:356`・`:420`・`:484`・`:798` ほか）からも 64 段より深い世代が漏れ、`Remove(P)` がそれらの終端の前に完了しうる。進行役が code で上限を確かめた（base には無く、SS-2 で足した）。凍結条件の明示の文言に対する反例なので blocker の基準を満たす。B へ戻す。
+  - 他に確かめた事（担当の答え）: §5.3 の名指しの test の在処、head の T1（630 / 630、自然終了）と T0（errors 0）、`SceneState` 14 値・`#nullable enable`・`record`・`Task.Delay` / `Thread.Sleep`・Runtime の `UnityEditor` 依存に違反なし、SampleGame の `TearDownActiveBranchAsync` が捕捉した個体を remover へ 1 回渡す形。
+- 証拠の監査: **未完了（担当の答えは FAIL。阻害 1 件を進行役が不採用にし、C' の 2 巡目で担当が確認するまで未解決）**。限定 run（234 / 234、自然終了、§5.3 の 18 class を含む filter）、W1〜W4・W6〜W31（patch が言明どおり・名指しの test が Failed・誤りの帰結）、AC15 の機械検査は妥当とした。
+  - **E1（担当は阻害。不採用）:** W5 の名指しの test の失敗が `Rejected` の期待に対して `NotReady` で、「受理された」と断定できない、という指摘。**C' 用決定記録（2026-12-17、版 1）:** 不採用。`SceneRequestStatus.Rejected` は発行の呼び出しの中（`SceneDirector.Instances.cs:264`〜`:291` の `Rejected(...)`、受理の前）でしか決まらず、`NotReady` は「受理された後、Ready に達せずに終わる事が確定した」状態（`SceneRequest.cs:13`〜`:28`）。したがって `NotReady` は `AddChild(N, "Y")` が受理された事を示し、§5.4 の W5 の観測（受理される）と一致する。凍結条件の意味・合否は変えない読みである。
+- 残存リスク・見られなかった範囲: どちらの担当も静的に読んだだけで、答えは短い（独立レビュー 約 4 分）。独立レビューは R1 以外の待ちの有限性・二重解放の経路を個別に列挙していない。Codex luna は規則・事実の読み違いの blocker を出す事がある（E1 がその例）。
+- 突き合わせ: 未（C' の 2 巡目の後）。
 
 ## 9. Phase D
 
