@@ -339,10 +339,17 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>PreUnloading → PreUnloaded。リソース解放の準備。キャンセル不可。</summary>
-        internal async UniTask ExecutePreUnLoad()
+        /// <param name="onHookFailure">
+        /// 失敗の回収の中だけ渡す。渡すと、フック本体（の呼び出しと await）の例外はこの callback に渡して握り、閉鎖の確認と
+        /// 正規の遷移（PreUnloaded）は通す。Director の閉鎖の後の例外は握らない（型ではなく閉鎖の状態で見る）。
+        /// </param>
+        internal async UniTask ExecutePreUnLoad(Action<string, Exception>? onHookFailure = null)
         {
             _lifecycle.TransitionTo(SceneState.PreUnloading);
-            await ContinuePreUnLoadFromCurrent();
+            _rootObjects.Clear();
+            await InvokeUnloadHook(nameof(OnPreUnLoadedImpl), OnPreUnLoadedImpl, onHookFailure);
+            ThrowIfDirectorClosed();
+            _lifecycle.TransitionTo(SceneState.PreUnloaded);
         }
 
         /// <summary>
@@ -364,10 +371,45 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>Unloaded → AfterUnloading。最終クリーンアップ。キャンセル不可。</summary>
-        internal async UniTask ExecuteAfterUnLoad()
+        /// <param name="onHookFailure"><see cref="ExecutePreUnLoad"/> と同じ（失敗の回収の中だけ渡す）。</param>
+        internal async UniTask ExecuteAfterUnLoad(Action<string, Exception>? onHookFailure = null)
         {
             _lifecycle.TransitionTo(SceneState.AfterUnloading);
-            await OnAfterUnLoadedImpl();
+            await InvokeUnloadHook(nameof(OnAfterUnLoadedImpl), OnAfterUnLoadedImpl, onHookFailure);
+        }
+
+        /// <summary>
+        /// 失敗の回収が、回収の前にフックが投げて PreUnloading に止まっていた個体を引き取る。投げたフックは呼び直さず、
+        /// 正規の遷移（PreUnloaded）だけを済ませる。
+        /// </summary>
+        internal void CompletePreUnLoadWithoutHook()
+        {
+            if (_lifecycle.State != SceneState.PreUnloading)
+            {
+                throw new InvalidOperationException(
+                    $"CompletePreUnLoadWithoutHook requires PreUnloading, but was {_lifecycle.State}");
+            }
+
+            _rootObjects.Clear();
+            _lifecycle.TransitionTo(SceneState.PreUnloaded);
+        }
+
+        private async UniTask InvokeUnloadHook(string hookName, Func<UniTask> hook, Action<string, Exception>? onHookFailure)
+        {
+            if (onHookFailure == null)
+            {
+                await hook();
+                return;
+            }
+
+            try
+            {
+                await hook();
+            }
+            catch (Exception ex) when (!_directorClosed.IsCancellationRequested)
+            {
+                onHookFailure(hookName, ex);
+            }
         }
 
         /// <summary>

@@ -69,12 +69,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             public bool ParentReclaim { get; set; }
 
             /// <summary>
-            /// この組の撤去・取消の掃除が子孫の失敗で止まった時、その試行が所有して撤去を進めた子孫（所有の順）。
-            /// 失敗の回収が 2 回目の通過で参照のまま引き継いで再開する（別の処理が所有する子は入らない）。
-            /// </summary>
-            public List<ScenePair>? StrandedDescendants { get; set; }
-
-            /// <summary>
             /// Scene を AssetManagement の Scene の台帳経由で unload する組なら true（Addressables・Content Directory・Editor の Play の複製から読んだ Scene）。
             /// Phase 2/3 で AssetManagement 経由の Unload/Release に使用する。複製が宣言する identity は組を作る時点で true にする。
             /// Editor 既存シーン等で SceneManager から取得した場合は false。

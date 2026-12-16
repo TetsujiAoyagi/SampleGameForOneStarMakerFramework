@@ -247,8 +247,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             var owned = new List<UnloadClaim>(4);
             var claim = TakeClaim(pair, null);
             owned.Add(claim);
-            // この試行の記録だけを残す（前の試行の古い記録を、失敗の回収が拾わないように）。
-            pair.StrandedDescendants = null;
             try
             {
                 await RemoveSceneCore(pair, claim, owned);
@@ -256,7 +254,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             catch (Exception ex)
             {
                 ReleaseClaims(owned, ex);
-                RecordStranded(pair, owned, 1);
 
                 // この先発が所有した子孫で終われなかった物の Remove の待ち手は、ここで例外で決着させる（子孫は呼び手の再開の対象に
                 // ならない）。自分の組の待ち手は、再開を試みる呼び手（Remove・Ready の後の撤去・旧い Unload）が決着させる。
@@ -382,6 +379,12 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return;
             }
 
+            if (pairs.TrueForAll(p => p.Lifetime.FailureReclaim))
+            {
+                await RunReclaimPhases(pairs);
+                return;
+            }
+
             var phaseTasks = new UniTask[pairs.Count];
 
             // ── Phase 1: 全子孫の ViewOut + PreUnload ──
@@ -411,6 +414,62 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>
+        /// 生成の失敗の回収の 3 相。相の境（兄弟の ViewOut・PreUnload が全部済むまで Unity の Scene を外さない）は保ち、
+        /// ある相で失敗した個体だけを次の相から外して、正常な兄弟は先へ進める（片付けの hook の例外は相の中で握られるので、
+        /// ここで外れるのは実体の解放の失敗など Framework 側の失敗）。最後に最初の失敗を投げる（外れた個体は終わったと報告しない）。
+        /// </summary>
+        private async UniTask RunReclaimPhases(List<ScenePair> pairs)
+        {
+            Exception? first = null;
+            var current = pairs;
+            var phases = new Func<ScenePair, UniTask>[] { PhasePreUnload, PhaseUnityUnload, PhaseAfterUnloadAndDispose };
+            for (var phase = 0; phase < phases.Length && current.Count > 0; phase++)
+            {
+                var run = phases[phase];
+                var tasks = new UniTask<Exception?>[current.Count];
+                for (var i = 0; i < current.Count; i++)
+                {
+                    tasks[i] = CapturePhase(run, current[i]);
+                }
+
+                var failures = await UniTask.WhenAll(tasks);
+                ThrowIfClosed();
+                var survivors = new List<ScenePair>(current.Count);
+                for (var i = 0; i < current.Count; i++)
+                {
+                    if (failures[i] == null)
+                    {
+                        survivors.Add(current[i]);
+                    }
+                    else
+                    {
+                        first ??= failures[i];
+                    }
+                }
+
+                current = survivors;
+            }
+
+            if (first != null)
+            {
+                ExceptionDispatchInfo.Capture(first).Throw();
+            }
+        }
+
+        private async UniTask<Exception?> CapturePhase(Func<ScenePair, UniTask> phase, ScenePair pair)
+        {
+            try
+            {
+                await phase(pair);
+                return null;
+            }
+            catch (Exception ex) when (!(_closed && ex is ObjectDisposedException))
+            {
+                return ex;
+            }
+        }
+
+        /// <summary>
         /// Phase 1: ViewOut + PreUnload を実行する。
         /// 全 Unity Scene がまだ存在するフェーズで呼ばれる。
         /// </summary>
@@ -437,7 +496,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             ThrowIfClosed();
 
             // Stable → PreUnloading → PreUnloaded
-            await pair.SceneBase.ExecutePreUnLoad();
+            await pair.SceneBase.ExecutePreUnLoad(ReclaimHookHandler(pair));
             ThrowIfClosed();
             _sceneEventSubject.OnNext(new SceneEvent(
                 SceneEventType.StateChanged, sceneIdentify, SceneState.PreUnloaded,
@@ -472,7 +531,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return;
             }
 
-            await pair.SceneBase.ExecuteAfterUnLoad();
+            await pair.SceneBase.ExecuteAfterUnLoad(ReclaimHookHandler(pair));
             DisposeUnloadedScene(pair);
         }
 
@@ -550,6 +609,12 @@ namespace OneStarMaker.Runtime.SceneSystem
                     continue;
                 }
 
+                // 生成の失敗の回収の撤去が外す子孫は、その回収の規則（片付けの hook の例外で止めない）に従う。
+                if (leader.Pair.Lifetime.FailureReclaim && !childPair.Lifetime.IsEnded)
+                {
+                    childPair.Lifetime.FailureReclaim = true;
+                }
+
                 var lifecycle = childPair.SceneBase.Lifecycle;
                 if (lifecycle.IsActive)
                 {
@@ -616,40 +681,14 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return;
             }
 
-            var completion = new UniTaskCompletionSource();
-            pair.CleanupCompletion = completion;
+            pair.CleanupCompletion = new UniTaskCompletionSource();
             try
             {
                 await CleanupCanceledSceneCore(pair);
             }
-            catch
-            {
-                // 途中で止まった掃除は済んだ扱いにしない（失敗の回収が子孫を再開した後に、もう 1 回掃除へ入れる）。
-                if (ReferenceEquals(pair.CleanupCompletion, completion))
-                {
-                    pair.CleanupCompletion = null;
-                }
-
-                throw;
-            }
             finally
             {
-                completion.TrySetResult();
-            }
-        }
-
-        /// <summary>止まった撤去・掃除が所有して進めた子孫を、組に記録する（<paramref name="from"/> より後の所有）。</summary>
-        private static void RecordStranded(ScenePair pair, List<UnloadClaim> owned, int from)
-        {
-            if (owned.Count <= from)
-            {
-                return;
-            }
-
-            var stranded = pair.StrandedDescendants ??= new List<ScenePair>(owned.Count - from);
-            for (var i = from; i < owned.Count; i++)
-            {
-                stranded.Add(owned[i].Pair);
+                pair.CleanupCompletion.TrySetResult();
             }
         }
 
@@ -660,9 +699,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             var inactiveChildren = new List<ScenePair>();
             var otherGroups = new List<SceneGroup>();
             var owned = new List<UnloadClaim>();
-
-            // この試行の記録だけを残す（前の試行・開き直した撤去の古い記録を、失敗の回収が拾わないように）。
-            pair.StrandedDescendants = null;
 
             // 締切を越えた別の群の子（IncrementalAlways など）は、進行中のロードの決着を待ってから、待った後の状態で分類する。
             // ロードの途中で掃除すると、実体のロードが掃除の後に完了して外す持ち主が居なくなる（待つ間に Ready に達して
@@ -700,10 +736,16 @@ namespace OneStarMaker.Runtime.SceneSystem
                     continue;
                 }
 
-                // 撤去を始めた子は、その撤去の所有者（または止まった撤去を引き継ぐ失敗の回収）に任せる。取消の掃除へは入れない。
+                // 撤去を始めた子は、その撤去の所有者に任せる。取消の掃除へは入れない。
                 if (childPair.SceneBase.Lifecycle.IsUnloadStarted)
                 {
                     continue;
+                }
+
+                // 生成の失敗の回収の掃除が外す子は、その回収の規則（片付けの hook の例外で止めない）に従う。
+                if (pair.Lifetime.FailureReclaim)
+                {
+                    childPair.Lifetime.FailureReclaim = true;
                 }
 
                 if (childPair.SceneBase.Lifecycle.IsActive)
@@ -747,8 +789,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
                 catch (Exception ex)
                 {
-                    ReleaseClaims(owned, ex);
-                    RecordStranded(pair, owned, 0);
+                ReleaseClaims(owned, ex);
                     throw;
                 }
             }
@@ -762,22 +803,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             for (var i = 0; i < inactiveChildren.Count; i++)
             {
-                var inactiveChild = inactiveChildren[i];
-                try
-                {
-                    await CleanupCanceledScene(inactiveChild);
-                }
-                catch
-                {
-                    // 再帰の先の掃除が子孫の失敗で止まった。その記録をこの組へ移し、失敗の回収の根まで届ける。
-                    if (inactiveChild.StrandedDescendants is { } nested)
-                    {
-                        inactiveChild.StrandedDescendants = null;
-                        (pair.StrandedDescendants ??= new List<ScenePair>()).AddRange(nested);
-                    }
-
-                    throw;
-                }
+                await CleanupCanceledScene(inactiveChildren[i]);
             }
 
             if (!IsCurrentOrThrowIfClosed(pair))
@@ -796,7 +822,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             ThrowIfClosed();
 
             // PreLoad で確保したリソースを解放する（LoadCanceled → AfterUnloading）
-            await pair.SceneBase.ExecuteAfterUnLoad();
+            await pair.SceneBase.ExecuteAfterUnLoad(ReclaimHookHandler(pair));
             if (!IsCurrentOrThrowIfClosed(pair))
             {
                 return;

@@ -138,6 +138,13 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>締切の後に需要が 0 になった世代の回収の予約。新しい需要で解ける（公開の順の 2 まで）。</summary>
         internal bool Reserved { get; set; }
 
+        /// <summary>
+        /// 生成の失敗の回収で外す個体（失敗した群の member と、その回収が外す子孫・回収の予約を置いた子）。この個体の撤去・掃除では、
+        /// 片付けの hook（PreUnload・AfterUnload）の例外をログして先へ進む（revision 13）。撤去を誰が何のために始めたかを、
+        /// 非同期に引き渡した先（Ready の後の撤去を含む）まで個体で持つ。通常の Remove・Unload の個体には立たない。
+        /// </summary>
+        internal bool FailureReclaim { get; set; }
+
         /// <summary>この世代が属する NecessaryAlways の群。登録の時に決まる。</summary>
         internal SceneGroup? Group { get; set; }
 

@@ -438,7 +438,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>
         /// N5・AC7・§4.4: 根 P の OnLoaded が投げる（P は WaitLoadChildScene で Active でない）。回収の取消の掃除が NA の子 A・B の撤去を始め、
-        /// A の PreUnload が 1 回だけ投げて止まっても、回収は止まった撤去の子孫を引き継いで再開し、P の掃除まで進む。
+        /// A の PreUnload が投げても（revision 13: 例外はログし、hook は呼び直さない）、回収は A・B を外して P の掃除まで進む。
         /// 旧い Add は元の例外、P は Failed、A は Removed（先に保留した旧い Unload の決定）、B は ParentRemoved で終わり、同じ名前の再発行は上限の frame の中で Ready になる。
         /// </summary>
         [UnityTest]
@@ -468,7 +468,7 @@ namespace OneStarMaker.Tests.SceneSystem
                     created.PreUnLoadAction = () => ++childPreUnloads == 1 ? UniTask.FromException(childFault) : UniTask.CompletedTask;
                 }
             };
-            LogAssert.Expect(LogType.Exception, new Regex("ss1 child PreUnload fault once"));
+            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnPreUnLoadedImpl of A .*ss1 child PreUnload fault once"));
 
             var legacy = Director.AddScene("P", null, CancellationToken.None);
             await WaitAsync("P OnLoaded entered", () => loadedEntered);
@@ -481,9 +481,9 @@ namespace OneStarMaker.Tests.SceneSystem
 
             Assert.That(await CaptureAsync(legacy), Is.SameAs(loadedFault), "the legacy Add throws the original exception");
             Assert.That((await Within(root.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Failed), "P ends Failed");
-            Assert.That((await Within(a.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Removed), "A is resumed and ends (the held legacy Unload decided Removed first)");
+            Assert.That((await Within(a.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Removed), "A ends (the held legacy Unload decided Removed first)");
             Assert.That((await Within(b.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "B ends");
-            Assert.That(childPreUnloads, Is.EqualTo(2), "A's PreUnload is resumed once");
+            Assert.That(childPreUnloads, Is.EqualTo(1), "A's PreUnload is called once and not called again (revision 13)");
             Assert.That(Director.ContainsScene("P") || Director.ContainsScene("A") || Director.ContainsScene("B"), Is.False, "nothing is left");
 
             var again = await Within(Scenes.Add("P"));
@@ -492,7 +492,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>
         /// N5・AC7・§4.4: 3 階層（P → M → A・B、全部 NecessaryAlways の群）。M の OnLoaded が投げ、取消の掃除が P から M へ再帰した先で
-        /// A の PreUnload が 1 回だけ投げて止まる。止まった再帰の記録は根まで届き、回収は A・B を再開して P・M の掃除まで進む。
+        /// A の PreUnload が投げる。回収は止まらず（revision 13）、A・B・M・P を外す。
         /// </summary>
         [UnityTest]
         public IEnumerator NestedLoadedFault_ChildPreUnloadFaultOnce_ReclaimCompletes()
@@ -535,7 +535,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
                 return UniTask.CompletedTask;
             };
-            LogAssert.Expect(LogType.Exception, new Regex("ss1 nested child PreUnload fault once"));
+            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnPreUnLoadedImpl of A .*ss1 nested child PreUnload fault once"));
 
             var legacy = Director.AddScene("P", null, CancellationToken.None);
             await WaitAsync("M OnLoaded entered", () => loadedEntered);
@@ -549,9 +549,9 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(await CaptureAsync(legacy), Is.SameAs(loadedFault), "the legacy Add throws the original exception");
             Assert.That((await Within(root.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Failed), "P ends Failed");
             Assert.That((await Within(m.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "M ends");
-            Assert.That((await Within(a.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "A is resumed and ends");
+            Assert.That((await Within(a.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "A ends");
             Assert.That((await Within(b.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "B ends");
-            Assert.That(childPreUnloads, Is.EqualTo(2), "A's PreUnload is resumed once");
+            Assert.That(childPreUnloads, Is.EqualTo(1), "A's PreUnload is called once and not called again (revision 13)");
             Assert.That(bUnloads, Is.EqualTo(1), "B's Unity scene is released once");
             Assert.That(Director.ContainsScene("P") || Director.ContainsScene("M") || Director.ContainsScene("A") || Director.ContainsScene("B"),
                 Is.False, "nothing is left");
@@ -562,8 +562,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>
         /// N5・§4.4・T7: P → {X, M}、M → {A, B}（全部 NecessaryAlways の群）。M の OnLoaded が投げ、X と A の PreUnload がそれぞれ 1 回だけ投げる。
-        /// 根の掃除はまず X で止まり、X を再開した後の根の再試行で初めて M の先の A で止まる。回収はその新しい記録も引き継いで A・B を再開し、
-        /// 全員を終える（同じ個体の再開は 1 回まで）。
+        /// 2 つの階層の hook の例外でも回収は止まらず（revision 13）、どの hook も 1 回だけ呼ばれて全員を外す。
         /// </summary>
         [UnityTest]
         public IEnumerator NestedLoadedFault_FaultsOnTwoLevels_ReclaimCompletes()
@@ -615,8 +614,8 @@ namespace OneStarMaker.Tests.SceneSystem
 
                 return UniTask.CompletedTask;
             };
-            LogAssert.Expect(LogType.Exception, new Regex("ss1 X PreUnload fault once"));
-            LogAssert.Expect(LogType.Exception, new Regex("ss1 A PreUnload fault once"));
+            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnPreUnLoadedImpl of X .*ss1 X PreUnload fault once"));
+            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnPreUnLoadedImpl of A .*ss1 A PreUnload fault once"));
 
             var legacy = Director.AddScene("P", null, CancellationToken.None);
             await WaitAsync("M OnLoaded entered", () => loadedEntered);
@@ -632,8 +631,8 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That((await Within(instances[i].WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "every child ends");
             }
 
-            Assert.That(xPreUnloads, Is.EqualTo(2), "X's PreUnload is resumed once");
-            Assert.That(aPreUnloads, Is.EqualTo(2), "A's PreUnload is resumed once");
+            Assert.That(xPreUnloads, Is.EqualTo(1), "X's PreUnload is called once (revision 13)");
+            Assert.That(aPreUnloads, Is.EqualTo(1), "A's PreUnload is called once (revision 13)");
             Assert.That(bUnloads, Is.EqualTo(1), "B's Unity scene is released once");
             Assert.That(new[] { "P", "X", "M", "A", "B" }.Any(Director.ContainsScene), Is.False, "nothing is left");
 
@@ -699,8 +698,69 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
+        /// revision 13（設計レビューの境界 2）: 根 P の OnLoaded が投げた時、Unity ロード中の IncrementalAlways の子 I は、ロードの後に自分の
+        /// Ready の後の撤去（回収の予約）で外れる。その撤去も親の失敗に由来するので、I の PreUnload が毎回投げても呼び出しは 1 回で、
+        /// 実体の解放 1 回・ParentRemoved まで進む。旧い Add は元の例外。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator RootLoadedFault_LoadingIncrementalChildPreUnloadFails_RemovedOnce()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("P", null, LoadType.OnDemand), ("I", "P", LoadType.IncrementalAlways));
+            var loadedFault = new InvalidOperationException("ss1 root OnLoaded fault before IA child PreUnload fault");
+            var loadedGate = new UniTaskCompletionSource();
+            var loadedEntered = false;
+            var childGate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["I"] = childGate;
+            var childPreUnloads = 0;
+            var childUnloads = 0;
+            Factory.OnCreated = created =>
+            {
+                if (IsScene(created, "P"))
+                {
+                    created.LoadedAction = async _ =>
+                    {
+                        loadedEntered = true;
+                        await loadedGate.Task;
+                        throw loadedFault;
+                    };
+                }
+                else if (IsScene(created, "I"))
+                {
+                    created.PreUnLoadAction = () =>
+                    {
+                        childPreUnloads++;
+                        return UniTask.FromException(new InvalidOperationException("ss1 IA child PreUnload always fails"));
+                    };
+                }
+            };
+            Director.UnitySceneUnloadAction = id =>
+            {
+                if (id == "I")
+                {
+                    childUnloads++;
+                }
+
+                return UniTask.CompletedTask;
+            };
+            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnPreUnLoadedImpl of I .*ss1 IA child PreUnload always fails"));
+
+            var legacy = Director.AddScene("P", null, CancellationToken.None);
+            await WaitAsync("P OnLoaded entered and I loading", () => loadedEntered && StateIs("I", SceneState.Loading));
+            var child = Director.GetCurrentInstance("I")!;
+            loadedGate.TrySetResult();
+            childGate.TrySetResult();
+
+            Assert.That(await CaptureAsync(legacy), Is.SameAs(loadedFault), "the legacy Add throws the original exception");
+            Assert.That((await Within(child.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "I ends ParentRemoved");
+            Assert.That(childPreUnloads, Is.EqualTo(1), "I's PreUnload is called once");
+            Assert.That(childUnloads, Is.EqualTo(1), "I's Unity scene is released once");
+            await WaitAsync("nothing left", () => !Director.ContainsScene("P") && !Director.ContainsScene("I"));
+        });
+
+        /// <summary>
         /// N3・N5・§4.4・I4: 根 P の OnStabled が投げる（P は Active）。P の撤去は NA の子 A と IncrementalAlways の子 B を所有して PreUnload を始め、
-        /// A の PreUnload が 1 回だけ投げて止まる。回収は別の群の B も、止まった撤去の所有のまま引き継いで終わらせる（実体の解放は 1 回）。
+        /// A の PreUnload が投げても撤去は止まらず（revision 13）、別の群の B も同じ撤去で終わる（実体の解放は 1 回）。
         /// </summary>
         [UnityTest]
         public IEnumerator RootStabledFault_IncrementalSiblingOfFaultedChild_IsReclaimed()
@@ -738,7 +798,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
                 return UniTask.CompletedTask;
             };
-            LogAssert.Expect(LogType.Exception, new Regex("ss1 NA child PreUnload fault once"));
+            LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnPreUnLoadedImpl of A .*ss1 NA child PreUnload fault once"));
 
             var legacy = Director.AddScene("P", null, CancellationToken.None);
             await WaitAsync("P OnStabled entered and B Ready", () => stabledEntered && Scenes.Find("B")?.HasReachedReady == true);
@@ -750,7 +810,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(bEnd.Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "B ends ParentRemoved");
             Assert.That(incrementalUnloads, Is.EqualTo(1), "B's Unity scene is released once");
             await WaitAsync("nothing left", () => !Director.ContainsScene("P") && !Director.ContainsScene("A") && !Director.ContainsScene("B"));
-            Assert.That(childPreUnloads, Is.EqualTo(2), "A's PreUnload is resumed once");
+            Assert.That(childPreUnloads, Is.EqualTo(1), "A's PreUnload is called once and not called again (revision 13)");
         });
 
         /// <summary>

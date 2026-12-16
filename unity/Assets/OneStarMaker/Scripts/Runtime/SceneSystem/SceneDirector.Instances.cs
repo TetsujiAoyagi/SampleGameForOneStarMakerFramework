@@ -664,7 +664,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// 群の世代が去る時、その子孫の別の群と未登録の世代を ParentRemoved で閉じる。締切の前の群は取り消し、締切の後の世代は
         /// Ready の後の回収を予約する（Ready の後の個体は親の 3 相の撤去が外す）。
         /// </summary>
-        private void CascadeParentRemoved(List<SceneInstance> parents)
+        private void CascadeParentRemoved(List<SceneInstance> parents, bool failureReclaim = false)
         {
             // 未登録の世代（受理の後、組を作る前）。名前の最新でなくなった物も含む。
             for (var i = 0; i < _live.Count; i++)
@@ -698,6 +698,12 @@ namespace OneStarMaker.Runtime.SceneSystem
                 var child = children[i];
                 var instance = child.Lifetime;
                 var childGroup = instance.Group!;
+                if (failureReclaim)
+                {
+                    // 生成の失敗の回収が外す子（取消の掃除・Ready の後の回収の予約のどちらでも、片付けの hook の例外で止めない）。
+                    instance.FailureReclaim = true;
+                }
+
                 if (ReferenceEquals(childGroup.Root, instance) && !childGroup.DeadlinePassed)
                 {
                     CancelGroup(childGroup, SceneEndReason.ParentRemoved);
