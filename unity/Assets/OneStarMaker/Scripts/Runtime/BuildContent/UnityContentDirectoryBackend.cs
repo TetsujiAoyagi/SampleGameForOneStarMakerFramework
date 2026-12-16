@@ -34,7 +34,14 @@ namespace OneStarMaker.Runtime.BuildContent
 
         public async UniTask<IBackendAsset> LoadObjectAsync<T>(BuildContentEntry entry) where T : UnityEngine.Object
         {
-            var loadable = entry.Object ?? throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidRoot, "Object entry has no loadable locator.");
+            var locator = entry.Object ?? throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidRoot, "Object entry has no loadable locator.");
+            // root の entry が持つ Loadable は全ての持ち手で共有される 1 個体なので、それに
+            // LoadAsync を重ねると載っている間の 2 回目が失敗し、Release も共有の参照を落とす。
+            // load ごとに同じ id から個体を作り、返す token がその個体だけを所有・解放する。
+            // 同じ id の別個体が同じ実体を返し、片方の Release が他方を壊さないことは
+            // Editor 6000.6.9f1 の実測と BuildContentDirectoryIntegrationTests が確かめている。
+            var id = locator.LoadableObjectId;
+            var loadable = new Loadable<UnityEngine.Object>(id);
             var loaded = await loadable.LoadAsync();
             if (loaded == null || !typeof(T).IsInstanceOfType(loaded))
             {
