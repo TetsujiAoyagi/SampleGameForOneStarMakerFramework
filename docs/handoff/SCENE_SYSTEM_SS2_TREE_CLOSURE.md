@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（差し戻し 3 巡目（R1）を B で直した。修正差分のレビューは発見 C・C' の 2 巡目とも完了し、未解決の阻害の指摘なし（§7・§8）。判定 C の再利用の点検、新しい head への証拠の監査、所見の突き合わせ、全回帰ゲートが残る）
+- status: `C`（差し戻し 3 巡目（R1）を B で直した。修正差分のレビューは発見 C・C' の 2 巡目とも完了し、未解決の阻害の指摘なし（§7・§8）。判定 C の再利用の点検は GO を保った（§7、新しい head で限定 run と patch 24 件を取り直し、7 件を再利用）。新しい head への証拠の監査、所見の突き合わせ、全回帰ゲートが残る）
 - branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
 - implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `09d6cb51`（差し戻し 3 巡目の後。前の head は `271c5204`・`eb184197`・`12626874`）
@@ -17,10 +17,10 @@
 - Phase A snapshot の取得案内・状態: 不要（判定 C の照合 script・機械向けの期待値を持たない。凍結した入力は tracked の HANDOFF だけ）
 - Phase B result snapshot の取得案内・状態: 不要（判定 C は自分の run の XML で判定する。B の T1 の生の結果は検証用の checkout の `TestResults/b-t1-run5` にあり、正本にしない）
 - 凍結の前の実測 M1 の生の証拠の取得案内・状態: 主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/ss2-m1-raw.txt`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み
-- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 31 件の run の生の結果、patch、diff、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。送信側の fetch は通った。受け取り側の取得の確認は未
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 31 件の run の生の結果、patch、diff、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。新しい head `09d6cb51` の取り直しの bundle（限定 run と patch 24 件の run、W5 の当て直し）も同じ取得案内の「取り直しの bundle」の節にある。どちらも送信側の fetch は通った。受け取り側の取得の確認は未
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。1 巡目の bundle（凍結した計画 §1〜§5.5、§6 の本文、完全 diff、head の T0・T1）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/cprime-blind-bundle.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。送信側の fetch は通った。C' 1 巡目の所見（答えの全文・指示書・log）は同じ所の `cprime-r1-findings.md`。2 巡目の追加入力（修正差分・C' 用決定記録 版 1・新しい head の T0／T1）は `cprime-r2-input.md`、2 巡目の所見と決定記録 版 2 は `cprime-r2-findings.md`（どちらも stage 済み、送信側の fetch は 2 巡目の追加入力で通った）
 - 引継ぎ票:
-  - 次の Phase・役割: (1) 修正差分 `271c5204..09d6cb51` のレビュー: 発見 C の担当は完了（§7 の 3 巡目。阻害の指摘なし）。C' の 2 巡目も完了（§8。R1 解消、E1 は決定に同意、R2-1 は決定に同意して後続へ）。(2) 判定 C の再利用の点検（flow.md の「限定 run と patch の run の再利用」。変更は `SceneDirector.TreeClosure.cs` の 3 つの走査と test 1 件）。(3) 証拠の監査（(2) の再利用の表と `D` を入力に加え、再利用した run が点検を満たすかを見る。`271c5204` の証拠は C' 1 巡目の監査で阻害なし（E1 は解消）。C' の担当は Phase A〜C に関与していない session）、判定 C と監査の所見の突き合わせ。(4) 最終の head で全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、検証用の checkout）
+  - 次の Phase・役割: (1) 修正差分 `271c5204..09d6cb51` のレビュー: 発見 C の担当は完了（§7 の 3 巡目。阻害の指摘なし）。C' の 2 巡目も完了（§8。R1 解消、E1 は決定に同意、R2-1 は決定に同意して後続へ）。(2) 判定 C の再利用の点検: 完了（§7。GO を保つ）。(3) 証拠の監査（(2) の再利用の表と `D` を入力に加え、再利用した run が点検を満たすかを見る。`271c5204` の証拠は C' 1 巡目の監査で阻害なし（E1 は解消）。C' の担当は Phase A〜C に関与していない session）、判定 C と監査の所見の突き合わせ。(4) 最終の head で全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、検証用の checkout）
   - 読む範囲: B は既定（§0〜§5、§6〜§8）。C' の 2 巡目は 1 巡目と同じ blind 入力に、修正差分と §8 の C' 用決定記録（R1・E1 の結論と理由）だけを足す
   - 必要な権限: B は製品と test の変更、検証用の checkout の Unity（他の session の Unity と重ねない）。C' は読むだけ
   - 停止規則: 修正が N1 以外の凍結条件の意味を変えるなら A へ戻す。全回帰ゲートは (2)・(3) の後
@@ -846,6 +846,55 @@ catch (SceneReleaseFailedException ex)
 - 重い検証を発見段階で限定実行した場合の理由と範囲: なし。
 - 未確認事項: W30 の `:440` の `Assert.Fail` の message（XML に残らない）。独立レビュー（C' の前半）は判定 C の前に済んでいない（§0 の引継ぎ票が判定 C を先にした）。独立レビューが head を変える指摘を出したら、§7 の限定 run と patch の run は flow.md の「限定 run と patch の run の再利用」で点検する。
 - 担当・モデル: 判断担当と実行担当は同じ session（Claude（Anthropic）の desktop の session。B・発見 C の 1 巡目・2 巡目と別の新しい session）。patch を書いた subagent 3 本は同じ model の新しい文脈。同じ系列で、B と共通の盲点がありうる。
+
+### 判定 C の再利用の点検（新しい head `09d6cb51`、2026-12-17）
+
+- 種別: 判定（検証の後の head の変更）。元の head `271c5204`（判定 C の run を取った head）、新しい head `09d6cb51`（C' 1 巡目の R1 の修正）。引き継いだ commit `6cc6e7cf`（`09d6cb51` から HANDOFF だけの差分）。
+- **結論: 新しい head で GO を保つ。** 限定 run は新しい head で全部 Passed、patch 31 件は全部が新しい head で取り直して赤か、再利用の点検を満たす元の run で赤、AC15 は対象の file が変わっていない（`D` に無い）ので元の結果のまま。
+- `D`（`git diff --name-only 271c5204 09d6cb51 -- . ':!docs'`）: `SceneDirector.TreeClosure.cs`（`CanAttachUnder`・`IsUnder`・`DepthOf` の 64 段の打ち切りの撤去。+5 / -6）と `SceneTreeClosureTests.cs`（`DeepChain_ClosesAndRejectsBeyondAnyFixedDepth` の追加。+50 / -0、1 hunk で既存の method・helper に変更なし）。
+- 限定 run（手順 2、`c-judge2-limited`、§7 の判定 C と同じ filter）: step `passed`・exit 0、自然終了、compile error 0。root の result は Passed、235 / 235（failed・skipped・inconclusive 0）。元の run の 234 件は全部在り Passed で、足した `DeepChain_ClosesAndRejectsBeyondAnyFixedDepth` が 1 件増えた。
+- patch の run（取り直しの 24 件、`c-judge2-W<n>`）: どれも新しい head に当て、名指しの method を含む class だけを流し、後に clean に戻した。24 件とも compile error 0、自然終了、名指しの test が Failed。失敗の message は元の head の run と同じ（`SceneTreeClosureTests` の `Within` の行番号は test の追加で 50 行ずれた）。§7 の判定 C の表の「形が違う」の読みも同じ。
+- 足した名指しの test と、それに対する patch: なし（`DeepChain_ClosesAndRejectsBeyondAnyFixedDepth` は §5.3・§5.4 の名指しではなく、限定 run の class に入るので限定 run で Passed を見た）。
+- patch ごとの扱い:
+
+| patch | 受け入れ条件 | 名指しの test | run を取った head | 扱い | 理由 |
+|---|---|---|---|---|---|
+| W1 | AC1 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.ParentRemove_WaitsChild_AfterDeadline` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W2 | AC1 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.ParentRemove_WaitsChild_LineageOnlyAdmission` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W3 | AC1 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.ParentRemove_WaitsChild_AdmittedInPreLoadedEvent` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W4 | AC2 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.ParentRemove_WaitsGrandchild` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W5 | AC3 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent` | `09d6cb51` | 当て直して取り直し | 点検 1（`SceneDirector.TreeClosure.cs`）。元の patch は修正で消えた `depth` の変数を使うので当たらない。`depth == 0 && node.IsClosing` を同じ意味の `node == parent && node.IsClosing` に書き直した（変えた hunk はこの 1 行で、`Lineage` の印の判定を外す hunk と `Instances.cs` の hunk は同じ）。言明（直接の親の `IsClosing` だけを見る）は変えていない。元と書き直しの両方を取り直しの bundle に入れた |
+| W6 | AC3 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.ClosingSubtree_RejectsBoundAndNameOnlyAdds` | `09d6cb51` | 取り直し | 点検 1〜3 は満たすが点検 4: R1 の違反根拠は N1（AC3・AC11）と、64 段より深い世代を待たずに `Remove(P)` が完了する N2 の順。この patch の受け入れ条件がそれに当たる |
+| W7 | AC3 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.RemoveFromPreLoadedEvent_DoesNotSpawnIncrementalChild` | `09d6cb51` | 取り直し | 点検 1〜3 は満たすが点検 4: R1 の違反根拠は N1（AC3・AC11）と、64 段より深い世代を待たずに `Remove(P)` が完了する N2 の順。この patch の受け入れ条件がそれに当たる |
+| W8 | AC3 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.ClosingParent_RejectsFromPreUnloadingEvent` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W9 | AC3 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.NameOnlyAddAfterNextGeneration_BindsToNextGeneration` | `09d6cb51` | 取り直し | 点検 1〜3 は満たすが点検 4: R1 の違反根拠は N1（AC3・AC11）と、64 段より深い世代を待たずに `Remove(P)` が完了する N2 の順。この patch の受け入れ条件がそれに当たる |
+| W10 | AC4 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.SameNameNextGeneration_AfterRelease_RemoveDoesNotWait` | `271c5204` | 再利用 | 点検 1〜4 を満たす（patch は `D` の file を触らない。名指しの test の file の変更は新しい method 1 件の追加だけで削除 0、既存の method・SetUp・helper に変更なし。`D` に test の入力・runner の file は無い。R1 の違反根拠にこの受け入れ条件は無い）。手順 4: `SceneDirector.Unloading.cs` の解放と終端の順だけを変える。test の木は 2 段で、修正（64 段の打ち切りの撤去）は 64 段未満の鎖では同じ結果を返すので、誤りから assert（次の世代の Factory の時点の解放の記録）までの経路に届かない |
+| W11 | AC4 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.SameNameNextGeneration_AfterRelease_RemoveDoesNotWait` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W12 | AC5 | `OneStarMaker.Tests.SceneSystem.SceneRemovalFailureTests.CleanupFaults_NormalRemoval_ContinueLoggedOnce` | `271c5204` | 再利用 | 点検 1〜4 を満たす（patch は `D` の file を触らない。名指しの test の file の変更は新しい method 1 件の追加だけで削除 0、既存の method・SetUp・helper に変更なし。`D` に test の入力・runner の file は無い。R1 の違反根拠にこの受け入れ条件は無い）。手順 4: `SceneDirector.Unloading.cs` の hook の例外の投げ直しだけ。test の木は 2〜3 段で、修正の走査は同じ結果を返す。経路（hook の例外 → 撤去の flow → ログ・`Remove(P)`）に届かない |
+| W13 | AC5 | `OneStarMaker.Tests.SceneSystem.SceneRemovalFailureTests.CleanupFaults_CancelCleanup_ContinueLoggedOnce` | `271c5204` | 再利用 | 点検 1〜4 を満たす（patch は `D` の file を触らない。名指しの test の file の変更は新しい method 1 件の追加だけで削除 0、既存の method・SetUp・helper に変更なし。`D` に test の入力・runner の file は無い。R1 の違反根拠にこの受け入れ条件は無い）。手順 4: `SceneDirector.Unloading.cs` の取消の掃除の例外の投げ直しだけ。W12 と同じ理由 |
+| W14 | AC5 | `OneStarMaker.Tests.SceneSystem.SceneRemovalFailureTests.CleanupFaults_NormalRemoval_ContinueLoggedOnce` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W15 | AC6 | `OneStarMaker.Tests.SceneSystem.SceneRemovalFailureTests.ChildReleaseFailure_ParentEnds_ChildQuarantined` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W16 | AC6 | `OneStarMaker.Tests.SceneSystem.SceneRemovalFailureTests.ChildReleaseFailure_ParentEnds_ChildQuarantined` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W17 | AC6 | `OneStarMaker.Tests.SceneSystem.SceneRemovalFailureTests.ChildReleaseFailure_ParentEnds_ChildQuarantined` | `271c5204` | 再利用 | 点検 1〜4 を満たす（patch は `D` の file を触らない。名指しの test の file の変更は新しい method 1 件の追加だけで削除 0、既存の method・SetUp・helper に変更なし。`D` に test の入力・runner の file は無い。R1 の違反根拠にこの受け入れ条件は無い）。手順 4: `SceneDirector.Unloading.cs` の `RemoveSceneCore` で部分木の解放の失敗の後に戻るだけ。部分木の数えは 2 段の木で修正の前後に同じで、経路に届かない |
+| W18 | AC6 | `OneStarMaker.Tests.SceneSystem.SceneRemovalFailureTests.ChildReleaseFailure_ParentEnds_ChildQuarantined` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W19 | AC6 | `OneStarMaker.Tests.SceneSystem.SceneRemovalFailureTests.ReclaimAfterReleaseFailure_DoesNotRetry` | `271c5204` | 再利用 | 点検 1〜4 を満たす（patch は `D` の file を触らない。名指しの test の file の変更は新しい method 1 件の追加だけで削除 0、既存の method・SetUp・helper に変更なし。`D` に test の入力・runner の file は無い。R1 の違反根拠にこの受け入れ条件は無い）。手順 4: `SceneDirector.FailedLoadCleanup.cs` の回収の最後のやり直しだけ。やり直しの対象を選ぶ `IsUnder` は修正で打ち切りが外れたが、test の木は 2 段で同じ結果を返す |
+| W20 | AC7 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.DisposeDuringDrain_DirectorClosed` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W21 | AC8 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.LateActiveChild_StabledAwaitsParentRemoval_Converges` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W22 | AC8 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.RemoveWaitCanceled_DrainContinues` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W23 | AC9 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.ParentRemove_WaitsChildOwnedByOtherRemoval` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W24 | AC10 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.ParentRemove_ConsumesPendingOfIncrementalAndAutoAncestor` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W25 | AC11 | `OneStarMaker.Tests.Streaming.DistanceSeasonIntegrationTests.SeasonSwitch_SingleRemove_DrainsBranch` | `09d6cb51` | 取り直し | 点検 1〜3 は満たすが点検 4: R1 の違反根拠は N1（AC3・AC11）と、64 段より深い世代を待たずに `Remove(P)` が完了する N2 の順。この patch の受け入れ条件がそれに当たる |
+| W26 | AC12 | `OneStarMaker.Tests.SceneSystem.SceneRemovalFailureTests.JoinedNecessaryChild_SiblingFault_EndsParentRemoved` | `271c5204` | 再利用 | 点検 1〜4 を満たす（patch は `D` の file を触らない。名指しの test の file の変更は新しい method 1 件の追加だけで削除 0、既存の method・SetUp・helper に変更なし。`D` に test の入力・runner の file は無い。R1 の違反根拠にこの受け入れ条件は無い）。手順 4: `SceneDirector.FailedLoadCleanup.cs` の終わりの理由の決定だけ。経路（回収の理由 → N1 の `End.Reason`）に修正の走査は無い |
+| W27 | AC3 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.ClosingSubtree_SynchronousReentry_NoEarlyOrLostCompletion` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W28 | AC6 | `OneStarMaker.Tests.SceneSystem.SceneRemovalFailureTests.SubtreeReleaseResult_StableOnReawaitAndAncestor` | `271c5204` | 再利用 | 点検 1〜4 を満たす（patch は `D` の file を触らない。名指しの test の file の変更は新しい method 1 件の追加だけで削除 0、既存の method・SetUp・helper に変更なし。`D` に test の入力・runner の file は無い。R1 の違反根拠にこの受け入れ条件は無い）。手順 4: `SceneDirector.Instances.cs` の終わった世代への `Remove` の返し方だけ。部分木の結果の集合は 2 段の木で修正の前後に同じで、経路に届かない |
+| W29 | AC9 | `OneStarMaker.Tests.SceneSystem.SceneTreeClosureTests.OverlappingDrains_ChildAndParent_BothCompleteInOrder` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+| W30 | AC11 | `OneStarMaker.Tests.Streaming.DistanceSeasonIntegrationTests.SeasonSwitch_CanceledWaitThenReleaseFailure_DoesNotIssueNext` | `09d6cb51` | 取り直し | 点検 1〜3 は満たすが点検 4: R1 の違反根拠は N1（AC3・AC11）と、64 段より深い世代を待たずに `Remove(P)` が完了する N2 の順。この patch の受け入れ条件がそれに当たる |
+| W31 | AC6 | `OneStarMaker.Tests.SceneSystem.SceneRemovalFailureTests.SubtreeReleaseResult_CrossPhaseFailure_SettledBeforeReturn` | `09d6cb51` | 取り直し | 点検 1（patch が `SceneDirector.TreeClosure.cs` を触り、それが `D` に在る）。同じ bytes が新しい head に当たった |
+
+- 使用した evidence bundle: 取り直しの run は新しい bundle（§0 の案内の「取り直しの bundle」）。再利用した 7 件は元の bundle のまま。
+- 実行したコマンド: 検証用の checkout（`osm-v/ss2m1`、HEAD `09d6cb51`、clean）で `watch-unity-run.ps1`（`-WithGraphics` なし。§7 の判定 C と同じ）。他の Unity の process が無い事を起動の前に確かめた。
+- 未確認事項: W30 の `:440` の `Assert.Fail` の message（元の run と同じく XML に残らない）。
+- 担当・モデル: §7 の判定 C と同じ session（Claude（Anthropic））。B・発見 C・C' と別の session。
 
 ### 全回帰ゲート
 
