@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 2。外部計画レビューの 1 巡目を反映）
+- status: `A`（A3 統合案 revision 3。外部計画レビューの 2 巡目を反映）
 - branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
 - implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `未固定`
@@ -140,7 +140,7 @@
 | # | 成立条件 |
 |---|---|
 | S1 | `await Scenes.Remove(P)` は、P と、閉じ始めの時点の P の部分木の全部が正常に終わった時に、P の `SceneEnd` を返して正常に戻る。戻った時点で、P を祖先（`ParentCore` の鎖と `Lineage`）に持つ未決着の受理済みの要求は 0、P の部分木の生きた世代は 0。LoadType 3 種と、受理の各時点（Factory の中、登録の直後の None、`PreLoaded` の通知の中、締切の後の Unity ロード中、親が Active でない時の受理）と、3 階層で成り立つ |
-| S2 | 部分木の中で実体の解放が失敗した時、`Remove(P)` は `SceneReleaseFailedException`（解放に失敗した個体の一覧と P の `SceneEnd` を持つ）で失敗する。解放に失敗した個体の `WhenEnded` は `ReleaseFailed` で完了する（終端の無い残留にしない）。他の個体（兄弟・P）は終わりまで進む。解放に失敗した名前は隔離され、同じ名前の Add は `Rejected(ReleaseFailed)`、その個体への `Remove` は即座に同じ型で失敗する。P の名前は作り直せ、作り直した P' の `Remove` は正常に戻る。**部分木の撤去の結果（失敗の集合）は世代に結ばれ、その世代への `Remove` を何度・いつ（終端の後、合流者、祖先の撤去に引き取られた後）await しても同じに得られる。** 個体の `SceneEnd` は個体の終わりで、部分木の結果とは別。作り直した P' には伝わらない |
+| S2 | 部分木の中で実体の解放が失敗した時、`Remove(P)` は `SceneReleaseFailedException`（解放に失敗した個体の一覧と P の `SceneEnd` を持つ）で失敗する。解放に失敗した個体の `WhenEnded` は `ReleaseFailed` で完了する（終端の無い残留にしない）。他の個体（兄弟・P）は終わりまで進む。解放に失敗した名前は隔離され、同じ名前の Add は `Rejected(ReleaseFailed)`、その個体への `Remove` は即座に同じ型で失敗する。P の名前は作り直せ、作り直した P' の `Remove` は正常に戻る。**部分木の撤去の結果（失敗の集合）は世代に結ばれ、その世代への `Remove` を何度・いつ（終端の後、合流者、祖先の撤去に引き取られた後）await しても同じに得られる。** 部分木の結果は、部分木の全部の member が終端し、それらを外す executor の相が全部終わった時に確定する。確定の前の `Remove` は（対象が既に隔離されていても）確定を待つ。個体の `SceneEnd` は個体の終わりで、部分木の結果とは別。作り直した P' には伝わらない |
 | S3 | 片付けの code の例外があっても、`Remove(P)` は正常に戻り、Director のログに例外ごとに 1 回出る（識別子・`Sequence`・どの片付けか） |
 | S4 | SampleGame の `TearDownActiveBranchAsync` は、発行元を止めた後、捕捉した季節の個体の `Remove` を 1 回 await するだけで旧い枝を閉じる。戻った直後、Game の台帳（`_registry` の未完了、`_tracker` の生存、`_distance` の残件）は全部 0。PR #285 の AC1〜AC9 の順序が、枝の待ちを 1 回にした形で通る |
 | S5 | 止まった drain（hook が戻らない）を、`osm.scenes` から「どの個体が閉じ始めていて、部分木に何が残り、どの個体が何の段にいるか」で診断できる |
@@ -156,7 +156,7 @@
 | AC3 | N1 | **閉じている部分木への受理**（drain の窓の中で試す）。P の子 C を締切の後のロードで止め、P の撤去が drain で待っている間に: (a) `AddChild(P, "D")` は `Rejected(ParentLeaving)`、(b) 名前だけの新しい `Add("D")` と旧い `AddScene("D")` は §4.3 の規則のとおり（推奨案では同期に `Rejected(ParentLeaving)` / 失敗したタスク `InvalidOperationException`、世代を作らない）、(c) 予約の子 C の NecessaryAlways の子 N を親にした `AddChild(N, "Y")` と名前だけの `Add("Y")` も拒否（祖先の鎖の判定）、(d) P の `PreUnloading` の通知から同期に出した `AddChild(P)` も拒否（K2 (5)）、(e) P の `PreLoaded` の通知から同期に `Remove(P)` を出した時、P の IncrementalAlways の子は作られない（Factory の回数 0）、(f) `Add("P")` で次の世代 P' を受理した後の `Add("D")` は P' に結ばれ、旧い P の下に登録されない（P' の Ready の後に P' の子として作られる）。(g) **同期の再入**: 閉じ始めの区間で決着した要求の継続（OCE の catch）、取消の callback、`PublishEnd` の継続から、同期に子孫への `Remove`・`AddChild`・名前だけの Add を出す。drain が数え始める前に終端の通知が来ても取りこぼさず、二重に減らさず、0 になる前に完了しない。どの場合も、旧い P の Factory の回数は 1 のまま、`Remove(P)` の完了の時点で旧い P の部分木は 0。不合格例: 閉じている P の部分木に子が作られる（SS-0 の B3）、(c) で Y が受理される、(e) で I が作られる、(f) で D が旧い P の下に登録される、(g) で `Remove(P)` が子の終端の前に完了するか上限まで Pending |
 | AC4 | N3 | **同じ名前の次の世代（R2-5）**（K1・K9）。P に `AssetOwner.Scene(P)` の asset を持たせ、P の `AfterUnLoadAction` を止めた間に `Add("P")` を出す。新しい要求は次の世代の参照を同期に受け、旧い P の `ReleaseScene`（`FakeAssetBackend` の解放の記録に P の asset が出る）と `Removed:P` の通知の後にしか次の世代の Factory が呼ばれない。`AfterUnLoadAction` を外すと `Remove(P)` が完了し、その時点で次の世代の要求は Pending でよい（`Remove(P)` は次の世代を待たない）。不合格例: 旧い P の asset の解放の前に次の世代が作られる。`Remove(P)` が次の世代の Ready まで完了しない |
 | AC5 | N5・S3 | **片付けの code の例外**（全部の撤去の経路）。(a) 通常の撤去: `Remove(P)` の中で、子 C1 の `PreUnLoadAction`、子 C2 の `AfterUnLoadAction`、UIView を持つ子 C3 の ViewOut、子 C4 の `Dispose(bool)` の override が投げる。(b) 取消の掃除: 締切の前の子 D の取消の callback（PreLoad に渡った token の登録）と D の `AfterUnLoadAction` が投げる。(c) 生成の失敗の回収の中: 子 E の `OnStabled` の失敗の回収で E の `PreUnLoadAction` が投げる。(d) 旧い `UnloadScene("P")` で (a) と同じ形。どの場合も全部の個体が終わり（理由は `Removed` / `ParentRemoved` / `Withdrawn` / `Failed` の今の規則）、`Remove(P)` と旧い Unload は正常に戻り、Director のログは例外ごとに 1 回（`LogAssert`）。同じ名前の `Add("P")` は新しい世代を作る。不合格例: `Remove(P)` が失敗し P が閉じたまま残る（今の revision 14）、取消の掃除の側だけ閉じたまま残る、ログが 0 回か 2 回 |
-| AC6 | N4・N6・S2 | **実体の解放の失敗。** (a) `Remove(P)` の中で子 C の Unity の unload が投げる。兄弟 S と P は終わりまで進み（S は `ParentRemoved`、P は `Removed`、`Removed:P` の通知 1）、`Remove(P)` は `SceneReleaseFailedException`（`Failed` の一覧が C だけ、`End.Reason == Removed`、`InnerException` が元の例外）。C の `WhenEnded` は `ReleaseFailed`（`ReachedReady` は true、`Failure` が元の例外）で完了し、`Removed:C` の通知は 0。`Add("C")` は `Rejected(ReleaseFailed)`、`Remove(C)` は即座に `SceneReleaseFailedException`。`Add("P")` は新しい世代 P' を作り、`Remove(P')` は正常に戻る（隔離した C を P' の部分木に数えない）。(b) P 自身の unload が投げると、P の `WhenEnded` が `ReleaseFailed`、`Remove(P)` は同じ例外型（`End.Reason == ReleaseFailed`）。(c) `ReleaseScene` が投げる場合も (a) と同じ。(d) X > P > C（C は P の NecessaryAlways の子）で、P が `OnStabled` の途中に `Remove(X)` を出し、C の unload が投げ、その後 P の `OnStabled` が投げる（生成の失敗の回収が走る）。C は `ReleaseFailed` のまま、回収は C の解放をやり直さず、`Removed:C` の通知 0。(e) **結果の再取得と集約**: (a) の後に `Remove(P)` をもう一度 await しても、合流者が await しても、同じ `Failed`（C）で `SceneReleaseFailedException`。X > P > C で C が失敗し P は `Removed` の時、`Remove(X)` も、その後の `Remove(P)` も `Failed` に C を持つ。P' の `Remove` には伝わらない。(f) C が自分の `Remove(C)` で既に隔離された後に `Remove(P)` を出すと、P は終わり、`Remove(P)` は `Failed` に C を持つ（部分木は正常に解放されていない）。不合格例: `Remove(P)` が正常に戻る、C を `Removed` と報告する、`Remove(P)` が完了しない、P が閉じたまま残る、`Remove(P')` が毎回失敗する、(d) で C が後から `Removed` になる、(e) で 2 回目の await か祖先の撤去の後の `Remove(P)` が正常に戻る |
+| AC6 | N4・N6・S2 | **実体の解放の失敗。** (a) `Remove(P)` の中で子 C の Unity の unload が投げる。兄弟 S と P は終わりまで進み（S は `ParentRemoved`、P は `Removed`、`Removed:P` の通知 1）、`Remove(P)` は `SceneReleaseFailedException`（`Failed` の一覧が C だけ、`End.Reason == Removed`、`InnerException` が元の例外）。C の `WhenEnded` は `ReleaseFailed`（`ReachedReady` は true、`Failure` が元の例外）で完了し、`Removed:C` の通知は 0。`Add("C")` は `Rejected(ReleaseFailed)`、`Remove(C)` は即座に `SceneReleaseFailedException`。`Add("P")` は新しい世代 P' を作り、`Remove(P')` は正常に戻る（隔離した C を P' の部分木に数えない）。(b) P 自身の unload が投げると、P の `WhenEnded` が `ReleaseFailed`、`Remove(P)` は同じ例外型（`End.Reason == ReleaseFailed`）。(c) `ReleaseScene` が投げる場合も (a) と同じ。(d) X > P > C（C は P の NecessaryAlways の子）で、P が `OnStabled` の途中に `Remove(X)` を出し、C の unload が投げ、その後 P の `OnStabled` が投げる（生成の失敗の回収が走る）。C は `ReleaseFailed` のまま、回収は C の解放をやり直さず、`Removed:C` の通知 0。(e) **結果の再取得と集約**: (a) の後に `Remove(P)` をもう一度 await しても、合流者が await しても、同じ `Failed`（C）で `SceneReleaseFailedException`。X > P > C で C が失敗し P は `Removed` の時、`Remove(X)` も、その後の `Remove(P)` も `Failed` に C を持つ。P' の `Remove` には伝わらない。X > P > C で、C の Unity の unload は成功し、P の Unity の unload が失敗し（P は `ReleaseFailed` で終端）、次の相で C の `ReleaseScene` が失敗する順では、P の `WhenEnded` の継続から出した `Remove(P)` は結果の確定まで Pending で、`Remove(X)` の完了の後の `Remove(P)` と同じく `Failed` が {P, C}。`Remove(X)` の `Failed` も {P, C}。(f) C が自分の `Remove(C)` で既に隔離された後に `Remove(P)` を出すと、P は終わり、`Remove(P)` は `Failed` に C を持つ（部分木は正常に解放されていない）。不合格例: `Remove(P)` が正常に戻る、C を `Removed` と報告する、`Remove(P)` が完了しない、P が閉じたまま残る、`Remove(P')` が毎回失敗する、(d) で C が後から `Removed` になる、(e) で 2 回目の await か祖先の撤去の後の `Remove(P)` が正常に戻る、P の終端の継続からの `Remove(P)` が {P} だけで失敗する |
 | AC7 | N4 | **drain の途中の閉鎖**（K11 (2)）。C を止めた drain の間に Director を Dispose する。`Remove(P)` は `ObjectDisposedException`、P・C の `WhenEnded` は `DirectorClosed`、`Removed` の通知 0。解放の失敗の後に閉鎖が来た場合は、`Remove` の await は `ObjectDisposedException`（閉鎖が優先）、既に `ReleaseFailed` で終端した個体の `WhenEnded` は変わらない |
 | AC8 | N7 | **停止を作らない。** (a) Home の形（SS-1 の AC17 の `StabledRemovesOwnAncestor_NotReady` を guard として残す）。(b) Result の形: 祖先 R の部分木に締切の後のロード中の子 L があり、Stable の子 H の `OnStabled` が旧い `UnloadScene(R)` を await する。(c) 閉じ始めの後に Active になる子の形: P の撤去の drain の間に、締切の後のロード中だった子 L の `StabledAction` が `await Remove(P)`（と、別の場合に旧い `UnloadScene(P)`）をする。(c) は L の `StabledAction` が実際に始まって await に入った事（hook の中の印）を言明してから止めを外す（hook が走らずに通る偽の GO を避ける）。(b)(c) とも止めを外すと全部の個体が終わり、`Remove` と hook が戻る（上限の内）。(c) の L は Ready に達しない。(d) `Remove(P)` の待ちの token を drain の途中で取り消すと、待ち手は OCE、drain は続き P と子が終わる（K10）。不合格例: (b)(c) で上限まで止まる |
 | AC9 | N2 | **撤去の所有と合流。** (a) 子 C が自分の `Remove(C)` で `AfterUnLoadAction` に止まっている時に `Remove(P)` を出す。`Remove(P)` は C の終わりの後に完了し、C の Unity の unload は 1 回。(b) 子 C に旧い Unload の保留（締切の後）が立っている時に `Remove(P)` を出す。C は 1 回だけ外れ、`Remove(P)` はその後に完了する。(c) P の drain の間に子 C へ新しい `Remove(C)` を出すと、例外なく C の終わりで完了する（P と同じ撤去に合流する）。(d) **重なる drain**: C が自分の `Remove(C)` で drain 中（孫 G を締切の後で止める）の時に `Remove(P)` を出す。G の Active への到達と終端は C と P の両方の drain に届き、どちらも 0 になる前に完了せず、G の止めを外すと G → C → P の順に完了する。不合格例: (a) で P が C を待たずに終わる、C が 2 回 unload される、(c) で例外、(d) で P の drain が G の通知を受けずに上限まで Pending か、G の前に完了 |
@@ -203,7 +203,8 @@
 - A3 後の例外承認: なし
 - 決定記録: なし
 - 本文へ転記した実装制約: §1.4。
-- 未決事項（人間の価値判断が要るもの）:
+- 未決事項（人間の価値判断が要るもの）: なし。
+  - **U-1（owner の決定、2026-12-16）: 推奨の R（拒む）を採る。** 外部計画レビューの 2 巡目の後、owner が「推奨でよい」と答えた（2 巡目の指摘は部分木の失敗の結果の確定点で、U-1 に関わらない）。program §4.2 の C11 の文言と互換の表は、凍結の commit で直す（§4.3）。以下は返した時の文面。
   - **U-1. 閉じ始めた祖先の下への名前だけの Add。** owner が採用した program の C11 の文言は「閉じ始めている時は次の世代の祖先を作って載せる」で、この担当の推奨はそれを改めて「拒む」にする（§4.3）。owner が個別に採った向きの文言を変えるので返す。推奨（拒む）では、閉じている枝の中の遅れた発行元が枝を作り直さず、InGame を出る時の撤去が今と同じく安全に終わる。program どおり（次の世代）なら、InGame を出る時に止まる前の発行元の Add が Session ごと作り直しうるので、SS-2 の中で SampleGame の全発行元を `AddChild` へ移す（SS-3 の大半の前倒し）か、発行元の停止を撤去の前へ動かす変更が要る。A0 だけから代替構成を出した担当も、独立に「拒む」を選んだ（§5.6）。返答に依らない作業（AC1〜AC2・AC4〜AC14）は進める。
 
 ## 3. 責務マップ
@@ -341,7 +342,7 @@ Remove(P) の await = P の終端。正常な戻りは「部分木の全部が�
 | **実体の解放の失敗**（Framework の資源） | Unity の Scene の unload、`IAssetManagement.ReleaseScene` | その個体を次の相から外し、`ReleaseFailed` の終端にする（`WhenEnded` を完了、`ReachedReady` は保つ、`Failure` に元の例外）。`Removed` の通知は出さない。ログは個体ごとに 1 回。名前を隔離する（辞書に残し、同じ名前の Add は `Rejected(ReleaseFailed)`、その個体への 2 回目の `Remove` は即座に同じ型で失敗）。兄弟と祖先は先へ進む。部分木の列挙は世代の参照の鎖で行い、名前で引かない（隔離した個体を次の世代の親の部分木に数えない） | `ReleaseFailed` | 部分木に 1 つでもあれば `SceneReleaseFailedException`（失敗した個体の一覧、対象の `SceneEnd`、最初の元の例外を `InnerException`） |
 | **Director の閉鎖** | Dispose | 今のまま。解放の失敗と重なった時も、まだ終わっていない `Remove` の await は `ObjectDisposedException`（閉鎖が優先）。既に `ReleaseFailed` で終端した個体の `WhenEnded` は変えない | `DirectorClosed` | `ObjectDisposedException` |
 
-- **部分木の撤去の結果は世代に結ぶ**（外部計画レビューの P1-1）。個体の `SceneEnd`（`WhenEnded`）は個体の終わりで、部分木の撤去の結果とは別である。閉じた世代は、自分の部分木で解放に失敗した個体の集合（閉じ始めの時点で既に隔離されていた個体を含む）を持つ。その世代への `Remove` は、何度・いつ（drain の途中の合流、終端の後、その世代が祖先の撤去に引き取られた後）await しても、集合が空でなければ同じ集合で `SceneReleaseFailedException` を投げる。祖先 X の撤去の結果は、X の部分木の全部の失敗（P の部分木の分を含む）を持つ。作り直した P' は新しい世代なので、旧い P の失敗を持たない。公開 API は足さない（既存の `Remove` を再び await する）。
+- **部分木の撤去の結果は世代に結ぶ**（外部計画レビューの P1-1）。個体の `SceneEnd`（`WhenEnded`）は個体の終わりで、部分木の撤去の結果とは別である。閉じた世代は、自分の部分木で解放に失敗した個体の集合（閉じ始めの時点で既に隔離されていた個体を含む）を持つ。**部分木の結果の確定点**は、その世代の部分木の全部の member（その世代自身を含む）が終端し、それらを外す executor の相が全部終わった時である。個体の終端（`WhenEnded`）とは別の時点で、相をまたぐ失敗（ある相で自分が `ReleaseFailed` で終端した後、次の相で子孫の `ReleaseScene` が失敗する）は確定の前に集合へ入る。その世代への `Remove` は、何度・いつ（drain の途中の合流、終端の後、その世代が祖先の撤去に引き取られた後）await しても、確定を待ち、集合が空でなければ同じ集合で `SceneReleaseFailedException` を投げる。隔離した個体への `Remove` が即座に失敗するのは、確定の後だけである（確定は executor の有限の相の後なので、待ちは有限）。祖先 X の撤去の結果は、X の部分木の全部の失敗（P の部分木の分を含む）を持つ。作り直した P' は新しい世代なので、旧い P の失敗を持たない。公開 API は足さない（既存の `Remove` を再び await する）。
 - **`SceneBase.Dispose` の分類。** Director が呼ぶ `SceneBase.Dispose()` のうち、Framework の後始末（`ReleaseScene` は Dispose の前に済む。`Unloading.cs:557-558`）は解放、Game が override する `Dispose(bool)` の例外は片付けの code として扱う（A2 の指摘）。Game の誤り 1 つで名前を Director の閉鎖まで隔離しないため。
 - **隔離した名前の行方。** Director の閉鎖と、その後の `ReleaseAll`（05-scene §5.8 の Shutdown 契約）で片付く。自動の再試行はしない: 再試行して安全かは失敗の原因（Scene の handle が無効、Addressables の参照の不整合）で違い、Framework は判定できない。隔離した名前を解く API は、使う利用者が居ないので作らない（§2.3）。
 - **隔離した名前の下の世代。** 親 P の名前を作り直すと、P の NecessaryAlways の子の名前が隔離されていれば、その子の生成は拒否で失敗し、P' の生成は `Failed` になる（決まった失敗で、止まらない）。
@@ -377,11 +378,11 @@ Remove(P) の await = P の終端。正常な戻りは「部分木の全部が�
 public enum SceneEndReason { None = 0, Removed, ParentRemoved, Withdrawn, Failed, DirectorClosed, ReleaseFailed }  // ReleaseFailed を足す
 
 /// Remove の部分木の中で実体の解放が失敗した。失敗した個体は ReleaseFailed で終わり、名前は隔離された。
-/// 隔離した個体への 2 回目以降の Remove も、この型で即座に失敗する（End は ReleaseFailed、Failed はその個体だけ）。
+/// 同じ世代への 2 回目以降の Remove も、部分木の結果の確定の後に同じ値でこの型を投げる（隔離した個体への Remove も同じ）。
 public sealed class SceneReleaseFailedException : Exception
 {
     public SceneEnd End { get; }                                // 対象の終わり（対象自身が失敗なら ReleaseFailed）
-    public IReadOnlyList<ISceneInstance> Failed { get; }        // 解放に失敗した個体（対象を含みうる）
+    public IReadOnlyList<ISceneInstance> Failed { get; }        // 対象自身を含む、その世代の部分木で解放に失敗した全部の個体
 }
 ```
 
@@ -488,7 +489,7 @@ catch (SceneReleaseFailedException ex)
 | AC3 | F `SceneTreeClosureTests.ClosingSubtree_SynchronousReentry_NoEarlyOrLostCompletion`・`ClosingSubtree_RejectsBoundAndNameOnlyAdds`・`ClosingSubtree_RejectsGrandchildOfReservedChild`・`ClosingParent_RejectsFromPreUnloadingEvent`・`RemoveFromPreLoadedEvent_DoesNotSpawnIncrementalChild`・`NameOnlyAddAfterNextGeneration_BindsToNextGeneration` |
 | AC4 | F `SceneTreeClosureTests.SameNameNextGeneration_AfterRelease_RemoveDoesNotWait` |
 | AC5 | F `SceneRemovalFailureTests.CleanupFaults_NormalRemoval_ContinueLoggedOnce`・`CleanupFaults_CancelCleanup_ContinueLoggedOnce`・`CleanupFaults_FailureReclaim_ContinueLoggedOnce`・`CleanupFaults_LegacyUnload_ReturnsNormally` |
-| AC6 | F `SceneRemovalFailureTests.ChildReleaseFailure_ParentEnds_ChildQuarantined`・`TargetReleaseFailure_EndsReleaseFailed`・`ReleaseSceneFailure_Quarantined`・`ReclaimAfterReleaseFailure_DoesNotRetry`・`SubtreeReleaseResult_StableOnReawaitAndAncestor`・`AlreadyQuarantinedChild_ParentRemoveReportsIt` |
+| AC6 | F `SceneRemovalFailureTests.ChildReleaseFailure_ParentEnds_ChildQuarantined`・`TargetReleaseFailure_EndsReleaseFailed`・`ReleaseSceneFailure_Quarantined`・`ReclaimAfterReleaseFailure_DoesNotRetry`・`SubtreeReleaseResult_StableOnReawaitAndAncestor`・`SubtreeReleaseResult_CrossPhaseFailure_SettledBeforeReturn`・`AlreadyQuarantinedChild_ParentRemoveReportsIt` |
 | AC7 | F `SceneTreeClosureTests.DisposeDuringDrain_DirectorClosed` |
 | AC8 | F `SceneInstanceContractTests.StabledRemovesOwnAncestor_NotReady`（既存）、F `SceneTreeClosureTests.ResultShape_StabledAwaitsLegacyUnloadOfAncestor_Converges`・`LateActiveChild_StabledAwaitsParentRemoval_Converges`・`RemoveWaitCanceled_DrainContinues` |
 | AC9 | F `SceneTreeClosureTests.ParentRemove_WaitsChildOwnedByOtherRemoval`・`ParentRemove_ConsumesChildPendingUnloadOnce`・`ChildRemoveDuringParentDrain_Joins`・`OverlappingDrains_ChildAndParent_BothCompleteInOrder` |
@@ -534,6 +535,7 @@ catch (SceneReleaseFailedException ex)
 | W28 | AC6 | 部分木の撤去の結果を最初の `Remove` の flow だけに持たせる（世代に結ばない） | `SubtreeReleaseResult_StableOnReawaitAndAncestor` | 2 回目の await か、祖先の撤去の後の `Remove(P)` が正常に戻る |
 | W29 | AC9 | member の遷移を 1 つの drain にしか届けない | `OverlappingDrains_ChildAndParent_BothCompleteInOrder` | P の drain が上限まで Pending |
 | W30 | AC11 | 待ちの取消の後の再入で旧い季節の `WhenEnded` だけを見る | `SeasonSwitch_CanceledWaitThenReleaseFailure_DoesNotIssueNext` | 次の季節が発行される |
+| W31 | AC6 | 部分木の結果を個体の終端の時点で確定する | `SubtreeReleaseResult_CrossPhaseFailure_SettledBeforeReturn` | P の終端の継続からの `Remove(P)` の `Failed` が {P} だけ |
 | W26 | AC12 | 合流した NA の子を `Failed` で終える（今の振る舞い） | `JoinedNecessaryChild_SiblingFault_EndsParentRemoved` | N1 の理由が `Failed` |
 
 外した物: AC13（診断）は不変条件でなく、assert だけにする。AC15 は機械検査。AC11 (e) は U-1 の決定に依るので、patch は W6 で足りる（同じ判定の誤り）。
@@ -613,6 +615,13 @@ catch (SceneReleaseFailedException ex)
 | P1-3 有限性と 3 相の保証の範囲を一致させる | 採用 | N7 を `OnStabled` の経路に絞り、保証しない待ち（ロード中の子孫の `OnPreLoaded` / `OnLoaded`、全子孫の片付けの code）を N7・§4.2 の 5・§4.5 に明記。§4.2 に 3 相の保証の範囲（P の cohort の中だけ。別 executor の世代はその executor の順で、今と同じ）。AC8 (c) に hook の開始の言明 |
 | P2 R の限界（旧い発行元の完全な fencing ではない）、C11 と互換の表を同時に直す | 採用 | §4.3 の「R の限界」、凍結の commit で program の C11・互換の表を直す事、05-scene の harvest |
 | P2 AC1 (7) と §4.2 の同期の決着の衝突 | 採用 | AC1 (7) を「Pending を求めず、Show を外しても Factory・登録・作り直しが起きない」に直した。表示は旧い要求の flow が持ち、drain の対象にしない |
+
+- 外部計画レビューの 2 巡目（PR #302 のコメント、対象 `5d6c1791`、2026-12-16）: 1 巡目の P1-2・P1-3・P2 は解消と判断。P1-1 の再取得について 2 点。文書のレビューで、Unity の実測と実装の検証は行っていない。
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| P1 個体の終端の時点では部分木の失敗の集合が確定しない（相をまたぐ失敗） | 採用 | §4.4 に部分木の結果の確定点（全 member の終端と executor の相の終わり）を書き、確定の前の `Remove` は隔離済みでも確定を待つ。S2、AC6 (e) に相をまたぐ順、W31 |
+| P2 公開 API の説明が単独の失敗を前提にしている | 採用 | §4.7 の XML comment を「対象自身を含む、その世代の部分木で解放に失敗した全部の個体」に |
 
 - 影響する A2 観点の再レビュー: 1 巡目の修正は §4.2（線形化点・重なる drain・3 相の範囲）と §4.4（部分木の結果）で、A2-3（所有・寿命）と A2-4（不変条件の反証）の観点に効く。A2 を重ねず、外部計画レビューの 2 巡目（修正差分）で受ける。
 - 凍結の前の実測 M1: 未実施（§5.5）。
