@@ -3,13 +3,13 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）、動作確認待ち
+- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。動作確認で期待との差（§6）、B へ差し戻し
 - branch: codex/s5-b-host-seam
 - implementation base commit: 2d0a6ad7fb9ded601cf39ae5fca35ce4d79f2c9f
 - implementation head commit: 3f96c351d43aca4f231853e570a5b029ab114015
 - risk: high（ログ定数の内部可視性と reload 後の監視先を扱うため）
 - owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18・20 章、README「試す」。
-- 次は動作確認（§5 の `-CheckHostEntry` 付き R1・R2）。実行担当は B 以外のローカル担当で、implementation head を `-Commit` に渡して `pwsh tools/s5a-play-record.ps1 -RunId <一意な英数字> -Commit <implementation head> -CheckHostEntry` を 1 回走らせ、§5 の期待（R1・R2 と接続確認）と保存された原記録を比べる。読む範囲は §0〜§6。必要な権限は Unity の実 Editor の起動（検証用 checkout E）。動作確認の後は発見 C と独立レビュー。判定 C・C' はこの担当が起動しない。`-CheckHostEntry` の初回の疎通は未確認（到達しなければ観測支援を直し、未確認のまま合格にしない）。
+- 次は B の差し戻し（動作確認の差。発見 C の巡に数える）。B は §6「動作確認（2026-12-17）」の差を読み、`-CheckHostEntry` の Verify の予約が実 Editor で spy に届かない原因を製品か観測支援かに切り分けて直す。読む範囲は §0〜§6。直した head で、B 以外のローカル担当が §5 の動作確認（`pwsh tools/s5a-play-record.ps1 -RunId <一意な英数字> -Commit <新しい head> -CheckHostEntry`）を取り直す。R1 の差はなし。判定 C・C' は起動しない。
 - Phase A snapshot は不要（照合 script・期待値・patch なし。凍結入力はこの HANDOFF と固定 base だけ）。B result（B→C）、evidence（C→監査）、blind bundle（進行役→C'）と各取得案内は未生成。証拠の取得はローカル担当。C' には固定した blind 入力だけを渡す。A3 後の決定記録は PR 上の別記録、未開始。
 - task は s5-b-host-seam。Windows 側で 2026-12-17 に start し、status は active/end-not-recorded（version 1）。
 
@@ -185,6 +185,13 @@ owner が 2026-12-17 に revision 2（`84f5f10b` の内容）の凍結を承認�
 
 - 初回の T1 の filter（namespace 指定）は Explicit の PlayerOverlayEndToEndTests も拾い、`S42_RUN_ID` 未設定で失敗した。PublishedOriginAcquireIntegrationTests は Unity の build system の内部 error（Bee の backend）で失敗し、その後の run は `Library/Bee` の CodeGen が欠けて compile できなかった。この worktree の `Library/Bee`（生成物）だけを消して取り直した。製品の失敗ではない。
 - `tools/s5a-play-record.ps1` の `-CheckHostEntry` は §5 の見込み（+30 程度）より大きい（+80 行）。窓の callback と予約の口が internal なので eval から reflection と式木で呼ぶため。
+
+### 動作確認（2026-12-17）
+
+- 対象 head `3f96c351`。実行担当は B 以外のローカル担当（別 session）。コマンド `pwsh tools/s5a-play-record.ps1 -RunId s5b-oc1 -Commit 3f96c351d43aca4f231853e570a5b029ab114015 -CheckHostEntry`。基盤が checkout E（`osm-v\s5a-E`）を新規に作り、Editor 6000.6.9f1 を 1 回起動。driver の exit 0、case-end の base ok、Editor は signal・終了コード 0・強制なし、checkout の復元一致。原記録は driver の checkout の `TestResults/scenario/s5a/s5b-oc1/`（ローカル、未保存）。
+- R1: 期待との差なし。script reload の後に record は `state=NotEntered`・`observing=false`・`enteredPlayTime=0`（policy spring-full / Source）。無関係な Error の後も record は不変（errors=0）。
+- R2 と接続確認: **期待との差あり。** 初期値の書込と読戻しは `all-full|Built`、窓の callback の後の保存値は `spring-full|Source`（既定値の補完なしの読取）。`RequestVerify` の戻りは `reason=<none>`、ledger は空。その後の実 delayCall を待つ読取（3 秒の静止、期限 60 秒）は最初から期限まで `calls=|reserved=True|ledger=` のままで、spy の呼出し 0、予約は解除されず、driver は `状態が期限までに条件を満たしませんでした` で R2 を中断した。このため R2 の実 Play（EnterPlaymode）は送られず、EnteredPlay と record の policy（`recordPolicy` 空）は観測なし。finally の復元: Play 設定 `True|1` に戻り、入口の保存値は元の未設定へ書き戻して読戻しは `|`（空文字。`<unset>` ではない）。
+- 原因は調べていない（製品の予約の実行条件か、観測支援の呼び方かは未切り分け）。§5 の「到達しなければ観測支援を直し、未確認のまま合格にしない」に当たるので B へ戻す。未実施の条件: R2 の実 Play と policy の照合（上の中断による）。
 
 ### 未実行
 
