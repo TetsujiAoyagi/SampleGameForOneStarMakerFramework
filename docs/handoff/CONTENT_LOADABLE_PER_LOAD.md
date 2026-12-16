@@ -21,7 +21,7 @@
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
   - 次の Phase・役割: Phase A（revision 4 の A1 から。新しい事実の分類は「A 再開」）。
-  - 次の作業: §6「Phase A へ戻す事実」を入力に、`ContentDirectorySession` の取消の経路の欠陥をこのスライスで直すか（§3 に file を足す）、別のスライスへ分けて AC3b をどう扱うかを決め、A2・A3 を行う。B が commit した実装（§6 の「実装した物」）を使うか直すかも決める。
+  - 次の作業: §6「Phase A へ戻す事実」を入力に revision 4 を作り、A2・A3 を行う。進行役の決定（2026-12-16）: (a) 取消の経路の欠陥はこのスライスで直す（U12 の目的の S2・I1(c) は取消の直後の再要求と遅れた cleanup を含み、直さないと AC3b を判定できない。分けると AC3b を外した GO になる）。§3 に `ContentDirectorySession.cs` を足す。直し方の第一候補は、native の task を session が 1 回だけ待ち、結果を複数の待ち手を許す形（既存の `_appendReleased` と同じ `UniTaskCompletionSource`）に移して、呼出し側と drain がそれを待つ形で、Object・Scene・Instantiate の 3 経路に当てる（理想の形から測り、他の候補と比べた理由を書く）。(b) 既存の fake の test が `UniTaskCompletionSource` を返してこの形を通らなかった事を受け、`async UniTask` を返す fake で 3 経路の取消の後に cleanup が走り close が終わる事を見る Unity なしの test と、誤った実装の patch を足す。(c) 並行処理の経路を変えるので、risk の判断を見直して書く。(d) B の実装（§6）は凍結した計画どおりなので使う。owner の凍結の前に Phase B を始めない。
   - 読む範囲: 全節（Phase A の既定）。§6 を先に読む。
   - 必要な権限: Phase A はなし（文書だけ。原因の再現を確かめ直すなら Unity の Editor の eval）。
   - 停止規則: Phase A の規則のまま。
