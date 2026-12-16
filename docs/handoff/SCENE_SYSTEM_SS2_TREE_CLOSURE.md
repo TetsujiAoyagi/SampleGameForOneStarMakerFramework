@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（差し戻し 3 巡目（R1）を B で直した。修正差分のレビューは発見 C・C' の 2 巡目とも完了し、未解決の阻害の指摘なし（§7・§8）。判定 C の再利用の点検は GO を保った（§7、新しい head で限定 run と patch 24 件を取り直し、7 件を再利用）。新しい head への証拠の監査、所見の突き合わせ、全回帰ゲートが残る）
+- status: `C`（差し戻し 3 巡目（R1）を B で直した。修正差分のレビューは発見 C・C' の 2 巡目とも完了し、未解決の阻害の指摘なし（§7・§8）。判定 C の再利用の点検は GO を保った（§7、新しい head で限定 run と patch 24 件を取り直し、7 件を再利用）。新しい head への証拠の監査は PASS、判定 C と監査の所見の突き合わせは食い違いなし（§8）。全回帰ゲートが残る）
 - branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
 - implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `09d6cb51`（差し戻し 3 巡目の後。前の head は `271c5204`・`eb184197`・`12626874`）
@@ -18,9 +18,9 @@
 - Phase B result snapshot の取得案内・状態: 不要（判定 C は自分の run の XML で判定する。B の T1 の生の結果は検証用の checkout の `TestResults/b-t1-run5` にあり、正本にしない）
 - 凍結の前の実測 M1 の生の証拠の取得案内・状態: 主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/ss2-m1-raw.txt`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 31 件の run の生の結果、patch、diff、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。新しい head `09d6cb51` の取り直しの bundle（限定 run と patch 24 件の run、W5 の当て直し）も同じ取得案内の「取り直しの bundle」の節にある。どちらも送信側の fetch は通った。受け取り側の取得の確認は未
-- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。1 巡目の bundle（凍結した計画 §1〜§5.5、§6 の本文、完全 diff、head の T0・T1）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/cprime-blind-bundle.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。送信側の fetch は通った。C' 1 巡目の所見（答えの全文・指示書・log）は同じ所の `cprime-r1-findings.md`。2 巡目の追加入力（修正差分・C' 用決定記録 版 1・新しい head の T0／T1）は `cprime-r2-input.md`、2 巡目の所見と決定記録 版 2 は `cprime-r2-findings.md`（どちらも stage 済み、送信側の fetch は 2 巡目の追加入力で通った）
+- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。1 巡目の bundle（凍結した計画 §1〜§5.5、§6 の本文、完全 diff、head の T0・T1）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/cprime-blind-bundle.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。送信側の fetch は通った。C' 1 巡目の所見（答えの全文・指示書・log）は同じ所の `cprime-r1-findings.md`。2 巡目の追加入力（修正差分・C' 用決定記録 版 1・新しい head の T0／T1）は `cprime-r2-input.md`、2 巡目の所見と決定記録 版 2 は `cprime-r2-findings.md`、新しい head への証拠の監査の所見と決定記録 版 3 は `cprime-r3-audit.md`（どちらも stage 済み、送信側の fetch は 2 巡目の追加入力で通った）
 - 引継ぎ票:
-  - 次の Phase・役割: (1) 修正差分 `271c5204..09d6cb51` のレビュー: 発見 C の担当は完了（§7 の 3 巡目。阻害の指摘なし）。C' の 2 巡目も完了（§8。R1 解消、E1 は決定に同意、R2-1 は決定に同意して後続へ）。(2) 判定 C の再利用の点検: 完了（§7。GO を保つ）。(3) 証拠の監査（(2) の再利用の表と `D` を入力に加え、再利用した run が点検を満たすかを見る。`271c5204` の証拠は C' 1 巡目の監査で阻害なし（E1 は解消）。C' の担当は Phase A〜C に関与していない session）、判定 C と監査の所見の突き合わせ。(4) 最終の head で全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、検証用の checkout）
+  - 次の Phase・役割: (1) 修正差分 `271c5204..09d6cb51` のレビュー: 発見 C の担当は完了（§7 の 3 巡目。阻害の指摘なし）。C' の 2 巡目も完了（§8。R1 解消、E1 は決定に同意、R2-1 は決定に同意して後続へ）。(2) 判定 C の再利用の点検: 完了（§7。GO を保つ）。(3) 証拠の監査と所見の突き合わせ: 完了（§8。新しい head の証拠の監査は PASS、E2-1 は決定に同意、突き合わせに食い違いなし）。(4) 最終の head で全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、検証用の checkout）
   - 読む範囲: B は既定（§0〜§5、§6〜§8）。C' の 2 巡目は 1 巡目と同じ blind 入力に、修正差分と §8 の C' 用決定記録（R1・E1 の結論と理由）だけを足す
   - 必要な権限: B は製品と test の変更、検証用の checkout の Unity（他の session の Unity と重ねない）。C' は読むだけ
   - 停止規則: 修正が N1 以外の凍結条件の意味を変えるなら A へ戻す。全回帰ゲートは (2)・(3) の後
@@ -912,7 +912,7 @@ catch (SceneReleaseFailedException ex)
 - 証拠の監査: **未完了（担当の答えは FAIL。阻害 1 件を進行役が不採用にし、C' の 2 巡目で担当が確認するまで未解決）**。限定 run（234 / 234、自然終了、§5.3 の 18 class を含む filter）、W1〜W4・W6〜W31（patch が言明どおり・名指しの test が Failed・誤りの帰結）、AC15 の機械検査は妥当とした。
   - **E1（担当は阻害。不採用）:** W5 の名指しの test の失敗が `Rejected` の期待に対して `NotReady` で、「受理された」と断定できない、という指摘。**C' 用決定記録（2026-12-17、版 1）:** 不採用。`SceneRequestStatus.Rejected` は発行の呼び出しの中（`SceneDirector.Instances.cs:264`〜`:291` の `Rejected(...)`、受理の前）でしか決まらず、`NotReady` は「受理された後、Ready に達せずに終わる事が確定した」状態（`SceneRequest.cs:13`〜`:28`）。したがって `NotReady` は `AddChild(N, "Y")` が受理された事を示し、§5.4 の W5 の観測（受理される）と一致する。凍結条件の意味・合否は変えない読みである。
 - 残存リスク・見られなかった範囲: どちらの担当も静的に読んだだけで、答えは短い（独立レビュー 約 4 分）。独立レビューは R1 以外の待ちの有限性・二重解放の経路を個別に列挙していない。Codex luna は規則・事実の読み違いの blocker を出す事がある（E1 がその例）。
-- 突き合わせ: 未（新しい head への証拠の監査の後）。
+- 突き合わせ: 下の「判定 C と証拠の監査の所見の突き合わせ」。
 
 ### 2 巡目（2026-12-17、対象 implementation head `09d6cb51`、引き継いだ commit `b5c6d48b`。記録の時点の branch の先は `6cc6e7cf`）
 
@@ -923,6 +923,25 @@ catch (SceneReleaseFailedException ex)
   - **R2-1（担当は阻害。不採用、後続へ）:** `SceneDirector.Instances.cs` の `GroupRootOf`（`:599`）に `depth < 32` の打ち切りが残る、という指摘。**C' 用決定記録（版 2）:** 阻害として採らない。理由: (1) base `2d0a6ad7` に同じ形で在り、SS-2 は変えていない。(2) 使う所は Ready の前の需要の評価（`ExtendLineage`・`EvaluateOnce`・`EvaluateDemand`）だけで、N1 の受理（`CanAttachUnder`）にも S1 の部分木の数え（`IsUnder`）にも使わず、閉じ始めた親で止まる時も何も結ばない。(3) N1・S1 が破れる具体的な順序が示されていない。(4) `SceneResource.Parent`（data の定義）を名前で引くので、上限は定義の循環の保護も兼ね、外すなら循環の検査と一緒に決める。**指摘した担当（新しい session）が決定に同意した**（「決定に同意し解消（後続へ）」）。後続の入力: Scene System program の SS-5（構造の整理）で、`GroupRootOf` の段数の上限と `SceneResource` の親の定義の循環の検査を合わせて扱う。
 - 証拠の監査: **E1 は解消**（指摘した担当が決定記録 版 1 に同意した。`Rejected` は `Admit` の受理の前の判定でしか返らず、受理された要求だけが世代を作り、`NotReady` はその個体が Ready の前に終わった時に決まる、と source で確かめた）。これで `271c5204` の判定 C の証拠への監査に未解決の阻害は無い。新しい head への再利用の点検（§0 の (2)）の後の証拠の監査（(3)）は未。
 - 残存リスク・見られなかった範囲: 静的なレビューだけ（テストの再実行なし）。2 巡目は修正差分と、その影響経路を中心に見た。同じ種類の固定の上限は、SceneSystem の source で `GroupRootOf` のほかに担当は挙げていない。
+
+
+### 新しい head（`09d6cb51`）への証拠の監査（2026-12-17、引き継いだ commit `1b7737d0`）
+
+- 入力: 判定 C の evidence bundle の 1 本目（元の head `271c5204`、3 本目の版）と 2 本目（新しい head の取り直しの bundle。`runs.zip` は展開した写しを足した。展開しただけで、`runs-index.txt` の hash と担当が照合した）、§7 の判定 C の再利用の点検の記録のうち事実の部分（`D` と patch ごとの扱いの表。「結論」の行と §7 の判定 C の表は除いた）、1・2 巡目と同じ blind 入力、新しい head の source。
+- 担当・モデル: 新しい Codex CLI の session（`gpt-5.6-luna`、effort medium、静的）。監査と、E2-1 の決定の確認の 2 本。
+- 結論: **PASS**（E2-1 の決定の確認の後に担当が更新した）。担当が確かめた事: 新しい head の限定 run（235 / 235、自然終了、§5.3 の 18 class、filter は元と同じ）、取り直しの 24 件（名指しの test が Failed、compile error 0、強制停止なし、失敗が誤りの帰結）、W5 の当て直し（`W5r` は hunk 1 行だけを同じ意味に書き直し、言明を変えない）、再利用の 7 件（W10・W12・W13・W17・W19・W26・W28 は点検 1〜4 と手順 4 を満たす）、31 件の照合の漏れなし、足した test（`DeepChain_…`）に patch が無い扱い。
+  - **E2-1（担当は阻害。不採用、担当が同意）:** 取り直しの run の記録（`run-log.jsonl`）に run ごとの head の SHA と patch の hash が無く、driver の `ExpectedHead` の既定値が元の head なので、新しい head に同じ bytes を当てた結果と確定できない、という指摘。**C' 用決定記録（版 3）:** 阻害として採らない。生の証拠で結合が成り立つ: (1) stack の `SceneDirector.TreeClosure.cs` の行番号が、取り直しの 23 件と限定 run の全部で元の run より 1 小さく、修正で 1 行減った新しい head の行に合う（例 `:313` → `:312` は `RunSubtreeClosePlan(plan);`）。(2) `SceneTreeClosureTests` の run の XML に、新しい head の test の file にしか無い `DeepChain_…` が在り、経路に触れない patch の run では Passed（製品に 64 段の打ち切りが無い）。(3) `W5r` の文脈は修正の後の走査で、元の head に当たらない。(4) W30 は run の記録で W29 と W31 の間に在り、driver は 1 回の起動の中で patch ごとに HEAD を同じ値と比べる。(5) driver が当てた directory の patch は元の bundle の patch と SHA-256 が全部一致（進行役が照合）。**指摘した担当（新しい session）が決定に同意した。** 後続の入力: 判定の driver の記録に、run ごとの head の SHA と patch の hash を残す（ワークフローの改善。凍結条件の合否は変えない）。
+- 残存リスク・見られなかった範囲: 静的な監査で、テストの再実行はしていない。patch の hash の一致（決定記録の 5）は packet の外の原 source で進行役が照合した。
+
+### 判定 C と証拠の監査の所見の突き合わせ（2026-12-17）
+
+- 突き合わせた物: §7 の判定 C（元の head の GO、patch 31 件の表と「形が違う」の読み、未確認事項）と判定 C の再利用の点検（新しい head）、この節の C' の証拠の監査（元の head の 1 巡目と、新しい head）。どちらも記録の後に初めて並べた。
+- 結論: **食い違いなし。** 両方とも、§5.3 の限定 run が全部 Passed、§5.4 の patch 31 件が全部名指しの test で赤（元の head の 7 件の再利用を含む）、AC15 の機械検査が期待どおり、で凍結条件を満たすとした。
+  - W5: 判定 C は `NotReady` を「受理された」と読み、監査の E1 は同じ観測を疑ったが、決定記録 版 1 で同じ読みに揃い、担当が同意した。
+  - 判定 C が「形が違う」とした W1・W3・W4・W12・W13・W19・W25・W30 は、監査も 1 巡目で、入れた誤りの帰結として妥当とした（どれも疑義なし）。
+  - 判定 C の未確認事項（W30 の `:440` の `Assert.Fail` の message が XML に残らない）は、監査も W30 を妥当とし、新しい阻害の根拠は出ていない。残存リスクとして残す。
+  - 監査だけが挙げた E2-1（driver の記録の項目）は、決定記録 版 3 で閉じ、後続の改善に送った。判定 C の結論には影響しない。
+- 未解決の阻害の指摘: なし。後続の入力: R2-1（SS-5、`GroupRootOf` の段数の上限と `SceneResource` の親の定義の循環の検査）、E2-1（判定の driver の記録の項目）。
 
 ## 9. Phase D
 
