@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 6、2026-12-16。外部計画レビュー 3 と 12:57 UTC の再確認を §5.1 で採否に分けた版。owner の凍結を待つ。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
+- status: `B`（A3 revision 6 を 2026-12-16 に凍結。外部計画レビュー 3 と 12:57 UTC の再確認を §5.1 で採否に分けた版。Phase B の着手待ち。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
 - branch: `claude/content-loadable-per-load`
 - implementation base commit: `ee0cc367`（develop、PR #299 のマージ。A1 を始めた時点）
 - implementation head commit: `未固定`
-- A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: TetsujiAoyagi、2026-12-16、revision 3（commit `f0600d05` の本文）、外部計画レビューの指摘を全て採った revision 3 を owner が読んで凍結を承認（Draft PR #300 の作業 session での承認）。revision 4: 未凍結
+- A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: TetsujiAoyagi、2026-12-16、revision 6（commit `86630855` の本文）、外部計画レビュー 3 と 12:57 UTC の再確認の指摘を全て採った revision 6 を owner が凍結を承認（Draft PR #300 の作業 session での承認）。revision 3 の凍結（2026-12-16、`f0600d05`）は Phase B の差し戻しで置き換わった
 - risk: `high`（revision 4 で `normal` から上げた。理由は §2「risk の判断」）
 - owner: TetsujiAoyagi
 - created: 2026-12-16
@@ -20,13 +20,13 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: high` で独立レビューと証拠の監査を行う）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A（revision 6 の owner の凍結。外部計画レビュー 3 は revision 6 に入れた）。凍結の後は Phase B。
-  - 次の作業: owner が revision 6 を読んで凍結を判断する。凍結の後、B は §0〜§5 を読み、§4 の順に実装する（revision 3 の B の commit `cd12b668` の上に session の修正と AC6 の test を足し、§4 の backend のコメントを直す）。
+  - 次の Phase・役割: Phase B（実装）。
+  - 次の作業: B は §0〜§5 を読み、§4 の順に実装する（revision 3 の B の commit `cd12b668` の上に session の修正と AC6 の test を足し、§4 の backend のコメントを直す）。
   - 読む範囲: 全節（Phase A の既定）。revision 4 の変更は本文に「revision 4」と書いた所と §5.1 の revision 4。
   - 必要な権限: なし（文書だけ）。
-  - 停止規則: Phase A の規則のまま。owner の凍結の前に Phase B を始めない。
+  - 停止規則: §4 の差し戻しの条件に当たったら実装を止め、§6 に観測を書いて Phase A へ戻す。
   - 引き渡さないもの: なし（A2 の指摘と採否は §5.1 に記録済み）。
-  - 担当の起動の形: 担当は §0 の照合（引継ぎ票）に従って始める。commit は担当が切り、push と PR の状態ブロックは進行役（PR #300 の作業 session）が行う。
+  - 担当の起動の形: Phase B の担当は非対話（CLI）で動く。owner は答えられないので確認を求めず、停止規則で止まる。他の担当を起こさない。担当は §0 の照合（引継ぎ票）に従って始める。commit は担当が切り、push と PR の状態ブロックは進行役（PR #300 の作業 session）が行う。Unity を起動する前に、動いている Unity の process と空きメモリを確かめ、他の Unity が居れば待つ。§6 の implementation head は SHA で書く。
 
 ## 1. 目的と対象外
 
