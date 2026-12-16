@@ -3,13 +3,13 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 1 A3 統合案（外部計画レビュー前）、未凍結
+- status: Phase A revision 2 A3 統合案（外部計画レビュー第1巡を反映）、未凍結
 - branch: codex/s5-b-host-seam
 - implementation base commit: 2d0a6ad7fb9ded601cf39ae5fca35ce4d79f2c9f
 - implementation head commit: 未固定
 - risk: high（上位の normal 想定に対し、ログ定数の内部可視性と reload 後の監視先を扱うため）
-- owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18 章、README「試す」。
-- 次は Phase A 主担当が外部計画レビューを反映。全節を読む。GitHub と git のみ。凍結承認、対象 revision と B への票が揃うまで実装禁止。
+- owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18・20 章、README「試す」。
+- 次は Phase A 主担当が第2巡で前巡の解消と修正差分を確認。全節を読む。GitHub と git のみ。凍結承認、対象 revision と B への票が揃うまで実装禁止。
 - Phase A snapshot（A→B/C）、B result（B→C）、evidence（C→監査）、blind bundle（進行役→C'）と各取得案内は未生成。証拠の取得はローカル担当。C' には固定した blind 入力だけを渡す。A3 後の決定記録は PR 上の別記録、未開始。
 - task は s5-b-host-seam。Cloud の start は store-root-unavailable。対応する Windows 側で start/status を確認してから証拠を扱う。
 
@@ -18,9 +18,9 @@
 - 目的: Editor の Play 入口を別のゲームでも使えるよう、ゲーム固有の宣言や設定を一度定めれば、同じ選択から従来どおりに起動・取得・検証でき、宣言ごとのメニューを保守せずに済むようにする。
 - 利用者: ゲームの起動条件を定義する開発者と、Unity Editor で宣言を選んで遊ぶ・検証する開発者。
 
-[上位計画](EDITOR_WORKFLOW_PROGRAM.md) §5 G3 前半。問いは SampleGame 内で機構が host 型を知らず一登録で動き、固定メニューの吸収以外は挙動を保てるか。S5-a #298 と #260 は develop に反映済み。A1 で open PR #264・265・276・281・282・296・300 の変更ファイルを照合。製品の重複なし。#265 は harvest 先 README.md が重なるため D の前に調整。B 前にも照合し、同じファイルに触れる先行スライス（#265 を含む）の D まで B を待つ。
+[上位計画](EDITOR_WORKFLOW_PROGRAM.md) §5 G3 前半。問いは SampleGame 内で機構が host 型を知らず一登録で動き、固定メニューの吸収と §3.1 の誤記録・選択すり替えの防止を除いて挙動を保てるか。S5-a #298 と #260 は develop に反映済み。A1 で open PR #264・265・276・281・282・296・300 の変更ファイルを照合。製品の重複なし。#265 は harvest 先 README.md が重なるため D の前に調整。B 前にも照合し、同じファイルに触れる先行スライス（#265 を含む）の D まで B を待つ。
 
-現況は SampleGame/DependOnAll/Editor/Build の C# 45 本、10,484 行。SampleGame* 7 本、SeasonSceneTagPolicy、Bs4FixtureComposer を除く 36 本が対象。登録前に購読が動き得る。Runtime の起動ログと Editor の判定は同じ文字列を別々に持ち、Runtime internal は SampleGame Editor に見えない。新しい公開 API・asmdef 参照・Framework から Game への型依存を作らない。既存の所有者・寿命、明示設定、保存形式を守る。未決事項はなし。
+現況は SampleGame/DependOnAll/Editor/Build の C# 45 本、10,484 行。SampleGame* 7 本、SeasonSceneTagPolicy、Bs4FixtureComposer を除く 36 本が対象。登録前に購読が動き得る。Runtime の起動ログと Editor の判定は同じ文字列を別々に持ち、Runtime internal は SampleGame Editor に見えない。新しい公開 API・asmdef 参照・Framework から Game への型依存を作らない。既存の所有者・寿命、明示設定、保存形式の後方互換性を守る。未決事項はなし。
 
 最低限、未採用と採用済みの失敗を分け、受理後の回収を保ち、別の値で全消費先を検証し、選択から既存の操作へ到達できれば S5-c に進める。状態表示と回復の拡充は S5-c、Framework 移設・公開契約・実 host の対照は S5-d、pin writer と hook は S5-e。新経路と BuildSystem 単独化は対象外。
 
@@ -56,32 +56,68 @@
 - PlayAsLauncher 176、VerifyPlayLauncher 517（各 −15 前後）。宣言定数と属性を撤去。Source は既存の SourceRoute（明示設定・one-play ledger 優先、競合・保存確認・Fast Mode 判定を維持。旧 Launch の強制適用や Delivery リセットを通常 Play に足さない）、Verify は Window の常設ボタンと既存回復ボタンから同じ VerifyAsync(interactive: true) へ。押下時の宣言を捕捉、delayCall で状態・idle・選択を再確認し変わったら理由付き中止。回復は表示した policy の宣言と現在選択が異なれば再選択を案内。多重予約を防ぎ finally で解除。ExecuteMenuItem の旧 path 参照を残さない。Verify の build 関数と artifacts/bs2b は登録から。受領も同じ検索を使う。
 - SampleGameContentBatch 251（−30）、新規 ContentBatchResult 0→60。成功・失敗 DTO のフィールドと exit 値をここに集約し既存 nested 型は継承だけの互換層、公開 const は別名。Verify は基底 DTO を読む。executeMethod、-osmPurpose、last-result.json と unit 用の SampleGameUnitReleaseBatch 251 の別形式、Player build coordinator 346、季節 tag・fixture・unit layout、Content/Build は host のまま。これらの機構への入口で宣言と root を同じ供給元に揃える（各 +0〜10）。
 - SampleGameBootstrapContentComposer 107（−80）は map path と互換呼出しを残す。新規 BootstrapComposer 0→100 に UI path、論理キー・表現を引数で受ける合成、GUID・closure・衝突検査と plan/snapshot の対を置く。DirectoryBootstrapKeys は登録側で解決。map 読みは Verify と Interceptor で同じ登録値。Selection / Materialization の現行可視性を使い、移設時の公開境界は S5-d。
-- PlayerInputFiles 177、PlayerOverlayLaunch 450、PlayerOverlayStartupObserver 270、PlayerCompatibility 162、PlayerBuildProjectMutation 164（各 +0〜12）。PlayableStartScene と meta、ArtifactsRootOf、SampleGame.exe、Player 用 SpringFull、子環境の除去・注入、last attempt の場所、BS4 の Resources・StreamingAssets と marker は登録の Player 設定。ファイル列挙・照合・自己所有確認は規約。実行中の監視は下記の開始時の場所を維持。PlayerOverlayAttemptRecord 148 と PlayEntryOverlay 269 は注釈・具象型 cref の整理のみ（±2）。
+- PlayerInputFiles 177、PlayerOverlayLaunch 450、PlayerOverlayStartupObserver 270、PlayerCompatibility 162、PlayerBuildProjectMutation 164（各 +0〜12）。PlayableStartScene と meta、ArtifactsRootOf、SampleGame.exe、Player 用 SpringFull、子環境の除去・注入、last attempt の場所、BS4 の Resources・StreamingAssets と marker は登録の Player 設定。ファイル列挙・照合・自己所有確認は規約。実行中の監視は下記の開始時の場所を維持。PlayerOverlayAttemptRecord 148（+25）は従来の Read の null で区別できない不在・読取失敗・破損を監視用に分ける。File.Exists の false だけで消失を決めず、直接読んで不在を確認する。PlayEntryOverlay 269 は具象型 cref の整理のみ（±2）。
 - ContentOriginSettings 121、ContentDeliveryWindow 221（各 +8）。samplegame-local-publish、samplegame-lan、transport root、bs4-spring-full、Full と案内の変数名は登録。保存値優先。Windows target と schema は現行の対応形式として規約に固定。cache の既定解決も維持。
-- AppInitializer 471（±2）と PurposeLaunchSettings 157（±10）は既存 friend 経由で SampleGame 側の新規 internal LaunchDefaults 0→15 の config path と prefix を共有し Editor は登録経由。Full→空、Whitebox→同名と未知値の扱いも host 関数。ContentDeliveryPlayBridge 293（±15）と新規 LaunchKeys 0→45 に runtimeMode、firstScene、sceneVariant、installed pair、buildIdentity、representation、unit の cache/set/index/budget/両 origin、directoryPath を集約。snapshot と overlay は既存 Framework 定数を参照。環境名変換を一本化し、コマンドライン検査、app-config.json の下層検査、ledger の書込・復元、Player で共用。
-- PlayEntryRecord 676（±2）の intake と resolution は Runtime Bootstrap の EditorPlaySnapshotIntake.LogPrefix と AbstractApplicationInitializer 1552（+1、3 出力箇所を置換）の internal const を正本にする。OneStarMaker.Editor に internal の定数転送 0→12 を置き AssemblyInfo 5（+1）で SampleGame.DependOnAll.Editor に friend を追加する。可視性は Editor 内部全体に広がる。利用はこの二定数だけに限り、差分で他の新規 internal 参照を拒む。公開 API 化や反射を避け、既存 Runtime → Editor の friend 経由で単一定義を保つための一時措置。Runtime の friend は増やさない。S5-d で撤去。path 正規化の写しも S5-d で同じ assembly に移して解消。
-- 保存キーは変更・移行なし。EditorUserSettings の OSM.PlayEntry.{RunPurpose,Route}、SessionState の OSM.PlayEntry.{Record.v1,SaveAssetsResponse.v1,WindowOpened}、OSM.ContentAcquire.{Outcomes.v1,RequestWait.v1}、OSM.ContentRetention.IdleReclaimTried.v1、OSM.ContentDelivery.PlayBridge.v1、UserSettings/OSMContent の Delivery、Origin、Pin、BaseSelection、AcquireRequest と AcquireRequest.processing の各 JSON は機構の規約。host 値が入る欄だけ登録を参照し自動上書きしない。
+- AppInitializer 471（±2）と PurposeLaunchSettings 157（±10）は既存 friend 経由で SampleGame 側の新規 internal LaunchDefaults 0→15 の config path と prefix を共有し Editor は登録経由。Full→空、Whitebox→同名と未知値の扱いも host 関数。ContentDeliveryPlayBridge 293（+35）と新規 LaunchKeys 0→45 に runtimeMode、firstScene、sceneVariant、installed pair、buildIdentity、representation、unit の cache/set/index/budget/両 origin、directoryPath を集約。snapshot と overlay は既存 Framework 定数を参照。環境名変換を一本化し、コマンドライン検査、app-config.json の下層検査、ledger の書込・復元、Player で共用。
+- PlayEntryRecord 676（±2）の intake と resolution は Runtime Bootstrap の EditorPlaySnapshotIntake.LogPrefix と AbstractApplicationInitializer 1552（+1、3 出力箇所を置換）の internal const を正本にする。OneStarMaker.Editor に internal の定数転送 0→12 を置き AssemblyInfo 5（+1）で SampleGame.DependOnAll.Editor に friend を追加する。可視性は Editor 内部全体に広がる。利用はこの二定数だけに限り、差分で他の新規 internal 参照を拒む。公開 API 化や反射を避け、既存 Runtime → Editor の friend 経由で単一定義を保つための一時措置。Runtime の friend は増やさない。S5-d の完了条件に、OneStarMaker.Editor の AssemblyInfo から InternalsVisibleTo("SampleGame.DependOnAll.Editor") と一時転送型を削除し、移設先から直接 Runtime の定数を使えることの確認を加える。別 assembly は作らない。path 正規化の写しも S5-d で同じ assembly に移して解消。
+- 既存キーは改名・移行なし。EditorUserSettings の OSM.PlayEntry.{RunPurpose,Route}、SessionState の OSM.PlayEntry.{Record.v1,SaveAssetsResponse.v1,WindowOpened}、OSM.ContentAcquire.{Outcomes.v1,RequestWait.v1}、OSM.ContentRetention.IdleReclaimTried.v1、OSM.ContentDelivery.PlayBridge.v1、UserSettings/OSMContent の Delivery、Origin、Pin、BaseSelection、AcquireRequest と AcquireRequest.processing の各 JSON は機構の規約。host 値が入る欄だけ登録を参照し自動上書きしない。
 
 ### 受理と終了
 
 6 つの InitializeOnLoad の購読は維持。Interceptor の新規押下、AcquireLauncher の開始、AcquireRequests の claim 前、RetentionHost の新規回収、Delivery の設定適用、Player 起動、両窓と toolbar の新規操作で同じ読取を使う。未採用なら何もせず、未準備・不正なら開始せず Play を止め理由を返す。読み取り表示は無効状態を表示し、依頼は消さない。受理点は既存 transaction・依頼・ledger が所有を取る時。受理した操作にはその値を渡す。再入場、取消、log 購読、beforeAssemblyReload、CloseInterruptedWait、ResumeAwaitingPlay、bridge の世代照合・復元、PlayerOverlayStartupObserver の終了は新規操作の guard の外。購読と予約は domain 当たり一つ、Play ごとに積まない。
 
-- static 入口は既定の読取器を internal 関数に渡すだけにし、状態・値・副作用の port を差し替えて同じ分岐を通す。受理時の宣言 ID と値を取得完了まで固定。保存選択の変化や宣言消失で別宣言へ継続せず、再解決不能なら理由付きで閉じる。AcquireRequests は既存待機を回収してから未処理ファイルの Move 前で判定する。保持の idle フラグも開始前に消費しない。
+- static 入口は既定の読取器を internal 関数に渡すだけにし、状態・値・副作用の port を差し替えて同じ分岐を通す。宣言と経路の扱いは §3.1 に従う。AcquireRequests は既存待機を回収してから未処理ファイルの Move 前で判定する。保持の idle フラグも開始前に消費しない。
 - ExitingEditMode は新規押下か既存 transaction の再入かを先に区別する。EnteredPlayMode の OpenOncePerSession は Ready かつ今回の対象押下に限る。EnteredEditMode の記録・保持更新は当該操作を所有する時だけ。古い終了済み record の存在を受理とみなさない。未採用の一周で窓、既存設定・record への書込は 0。テストランナーの既存除外は維持。
-- Player の last-attempt.json は従来のまま。新規 PlayerObservationLocation（0→60、Editor 内部）を監視側が所有。製品の Pending 書込成功時に正規化済みの記録先・pid・launchedUtcTicks を SessionState の OSM.PlayerOverlay.Pending.v1 に保存してから Begin。reload 後は登録より先にこれを読み、同じ世代だけを観測する。終端・置換時に該当世代だけ消す。読取不能を別 root の成功にせず診断。Editor 再起動でセッション情報が消えた場合は既存の登録 root から Pending を再開し、同じ情報を保持する。登録が未準備なら準備後に再試行。Editor 自体を閉じた間の host 移転は保証しない。
+### 3.1. 宣言と経路の引き渡し（N2・N3）
 
-ContentAcquireRequests 377（+5）、PlayEntryTransaction 502（+0〜10）は既存境界に委譲を置く。大きな既存型は値の取得元・呼出しのみ変更し、状態判断、合成、DTO、キー、結線を別ファイルに出す。50% 超の AssemblyInfo は属性のみで分割しない。新規テストは状態・結線・menu 別に各 0→150〜250 行。Unity C# は #nullable enable、record 禁止、Unity 偽 null と path 予算を守り、待ちは信号か注入時計。asmdef・SceneState・資産所有・Update 順序・公開 logger を変えない。
+base の PlayEntryInterceptor.CollectFacts は毎回保存値を読む。PlayEntryTransaction.TickAcquiring は取得後に候補があれば SameAcquisitionInputs の前に Proceed できる。VerifyPlayLauncher.DirectoryPlayStages は環境だけを渡すため、Receive(A) で保存選択 B を record に書ける。いずれも静的に見つけた既存の経路で、実機での再現は未確認。操作と記録を同じ入力で結ぶのは S5-b。S5-a の照合・終端規則は維持し、表示の追加は S5-c に送る。
+
+| 入口・所有者 | 何を固定し、いつ見直すか |
+|---|---|
+| 通常 Play / PlayEntryTransaction | 新規 OnExitingEditMode の初回 facts から宣言 ID、解決済み宣言（表現・runtime defaults・初回 Scene を含む）、Route を押下単位で保持する。待機中の二度押しで上書きしない。OnTick、取得開始・合流・Deferred 再試行、TickAcquiring の再判定、Proceed 直前で照合。保存選択または経路の変化、宣言の消失・内容差は候補の有無より先に元の facts で理由付き Blocked。自分の待ちだけを閉じ、共有取得は取り消さない |
+| Interceptor と取得 | 製品の CollectFacts と ContentAcquireLauncher.LoadSettings に固定値を渡す内部経路を設ける。StartAcquisition と SameAcquisitionInputs も同じ宣言で key を作る。Scene、明示設定、pin、base、予算、候補は毎回収集する。手動取得と依頼の既存 key 判定を維持。Entering の同期再入は元の選択と自分の ledger 世代で既存の安全判定を通し、別の計画を発行しない |
+| Verify / Receive | Verify は予約時の選択を delayCall で再確認してから引き受ける。Receive は ValidatePublished が照合した宣言を採用する。以降は保存選択と独立に A を継続。install 後、Bridge の直前に同じ宣言・内容、CheckBeforePlay、登録状態を再確認し、不成立なら環境を置かず理由付き終了。保存選択は書き換えない |
+| Bridge → Interceptor → record | DirectoryPlayStages は BridgeValues と同じ published.DeclarationName と Built を ApplyForOnePlay に渡す。ContentDeliveryPlayBridge の既存 ledger に任意の宣言名・経路を同一世代で保存する（旧 JSON は両方なし）。ExitingEditMode では一致する世代の対を保存選択より優先して facts に取り込み、OnePlayLedger の判定と BeginPlanned に渡す。Receive(A) でも policy は A / Built。通常の再入は transaction の値を優先。旧形式・手動の明示設定の優先順位は変えない |
+| 失敗と回収 | 対の片欠け、不明な宣言、意図した世代との不一致なら既定に落とさず中止。環境の書込前に bridge が発行した世代を DirectoryPlayStages に渡して保持し、途中例外、再解決不能、EnterPlaymode 失敗時はその世代だけ ReleaseOnePlayLedger で復元。ResetBridge の無条件 Reset は使わない。新世代と手動設定は触らない。正常な引渡し後は既存の待ち・idle・reload・終了処理で閉じる。reload 後の観測は保存済み record を使い、選択を読み直さない |
+
+既存のテスト用 port の呼び方を維持する。選択の比較は新規 internal PlayEntrySelection（0→60）、保持は transaction、ledger の保存と解除は bridge に集約する。新しい独立の状態機械は置かない。
+
+### 3.2. Player の単一監視（N2）
+
+Player の last-attempt.json は維持。新規 PlayerObservationLocation（0→80、Editor 内部）を監視側が所有する。製品の Pending 書込成功時に正規化した記録先・pid・launchedUtcTicks を SessionState の OSM.PlayerOverlay.Pending.v1 に保存してから Begin。reload 後は登録より先にこれを読む。Editor 再起動でキーがない場合のみ従来の登録 root から Pending を再開する。未準備なら準備後に再試行。Editor 自体を閉じた間の host 移転は保証しない。
+
+- PlayerOverlayLaunch.Run の先頭で、起動に使う記録先を一度決める。監視中の A と異なる B は理由付きで拒否する。LocatePlayer、install、process 起動、WriteAttempt より前で返し、記録を書き換える Stopped は通さない。A の終了後は B を許す。設定が B に変わるだけでは A の観測を変えない。
+- 同じ記録先なら従来どおり last-attempt を置換する。Begin が購読済みでも次の pump は新世代を読む。キーと同じ path の disk が別世代なら旧観測を破棄し、disk の Pending を引き取る。終端なら旧キーだけを消す。書込・報告・キー消去・購読解除の直前に対象世代を再照合し、新しい所有者がいれば旧 callback は何もしない。
+- location の破損や disk 読取不能は診断して新規起動を保留し、別 root に切り替えない。ファイル不在と読取失敗を区別し、前者は消失を記録して旧世代を終了、後者はキーを維持して次の起動要求または reload で再照合する。成功を推測しない。
+
+### 3.3. 新規開始と回収の境界
+
+| 製品の入口 | 新規開始の判定位置 | 非 Ready でも残す経路 | 証拠 |
+|---|---|---|---|
+| Interceptor | 既存の待ち・再入を区別し、batch と TestRunnerScene の既存除外を host 取得より先に適用。通常押下だけ開始判定 | log、reload、EnteredEditMode、snapshot 解除と record 終端 | AC1・2・6 |
+| Toolbar / Window / Delivery | 選択変更・新規取得・Verify 予約と実行・Receive・設定適用・空 Scene での再試行の各入口 | DrawAcquisition の Cancel、Stop waiting、既存 ledger のリセット。窓全体を無効化しない。実行中・待機中の操作は Source での早期 return より前に表示し、宣言一覧の取得に依存させない | AC1・2・5 |
+| AcquireLauncher / Requests / RetentionHost | 直接 Start も対象。依頼・idle 回収は既存 batch 除外の後、Move・idle フラグの前 | 受理済み依頼の待ち、取消、lease 解放、起動済みの保持記録 | AC1・2・3 |
+| PlayerOverlayLaunch / Observer | 製品 port の生成前に登録を確認し、Run で §3.2 を適用 | Begin、観測と終端、旧世代の照合 | AC2・3 |
+
+ContentAcquireRequests 377（+5）、PlayEntryTransaction 502（+35）は既存境界に委譲を置く。大きな既存型は値の取得元・呼出しのみ変更し、状態判断、合成、DTO、キー、結線を別ファイルに出す。50% 超の AssemblyInfo は属性のみで分割しない。新規テストは状態・結線・menu 別に各 0→150〜250 行。Unity C# は #nullable enable、record 禁止、Unity 偽 null と path 予算を守り、待ちは信号か注入時計。asmdef・SceneState・資産所有・Update 順序・公開 logger を変えない。
 
 ## 4. 受け入れ条件
 
 | ID | 条件 | 観測と EditMode の証拠（新規は予定名） |
 |---|---|---|
 | AC1 N1 P1 | PlayHostAccessTests.FourStates | 未採用は介入・書込 0、初回 factory 再入と不正は理由付き拒否、起動・取得・claim・掃除 0。正常だけ 1 回開始。未採用で通常 Play を一周して窓・書込 0。例外で既定 Play に落ちれば失敗 |
-| AC2 N2 P1 | PlayHostAccessTests.FinishAfterStateLoss と既存 PlayEntryTransactionTests、ContentDeliveryPlayBridgeTests | 受理後に各非 Ready 状態へ。取消・lease 解放・record 終端は各所有分を一度、遅い旧 callback は新 ledger に作用 0。reload 有無を模した再購読・連続押下でも同じ。Player は A で Pending→static 消失→非 Ready または root B でも A を観測し B を変更しない。旧 pid・時刻の結果を新世代に書かない |
+| AC2 N2 P1 | PlayHostAccessTests.FinishAfterStateLoss と既存 PlayEntryTransactionTests、ContentDeliveryPlayBridgeTests | 受理後に各非 Ready 状態へ。取消・lease 解放・record 終端は各所有分を一度、遅い旧 callback は新 ledger に作用 0。reload 有無を模した再購読・連続押下でも同じ。Player は A で Pending→static 消失→非 Ready または root B でも A を観測し B を変更しない。別 root B の起動要求は副作用 0 で拒否し A 終了後に許可。同一 root 置換、disk 世代差、破損・不在を別々に試す。旧 pump による新キー消去・購読解除 0 |
 | AC3 N3 P1 | PlayHostBindingTests.AlternateHost と構造検査 | 既定と一覧順を変え、別名・初回 Scene・map・表現・prefix・config・origin・root・exe・overlay 関数に差し替える。追加宣言で Play・取得・Verify を通し、実際の判定入力、build 引数、受領、子 process 要求と監視先を spy で比較。旧値の残留、未知名の成功を拒む |
 | AC4 N3 P1 | PlayHostBindingTests.WireCompatibility と既存 SampleGameContentBatchTests、PublishedDirectoryReceiveTests、SampleGameBootstrapContentComposerTests、PlayEntryRecordTests | 旧 JSON の成功・失敗と不正 digest、合成の衝突、保存設定と環境復元、ログの一致・不一致を検査。旧形式は base から独立に転記し新 DTO 同士の往復だけにしない |
 | AC5 N1 N3 P2 | PlayHostMenuTests.SelectedPurpose と PurposeLaunchSettingsTests | 全 6 宣言と追加宣言で Source と Verify の選択値、通常・回復の到達先、二重押下・選択変更・busy の拒否を確認。旧属性 0、Build 保持。既存 Menus_ExistOncePerDeclaration の 2 ケースだけ旧契約のため置換（224 行、±15）。menu 差分を独立して示す |
 | AC6 N2 P1 | §5 R1・R2 | reload 後の押下を閉じ、実 Play の観測を取り落とさない |
+
+§3.1 の挙動修正は既存テストの通過と分けて示す。追加の反証例は既存 fixture と新規 PlayHostBindingTests、PlayHostMenuTests で製品の入口を通す。
+
+- AC1・2 は §3.3 各行で開始側の副作用 0 と回収側の呼出し回数を別々に測る。非 Ready の窓でも Cancel と Stop waiting が届き、batch と TestRunnerScene が host 未準備で止まらない。
+- AC2・3 は A 受理後に tick 前・取得待ち・Deferred 再試行で宣言だけ、経路だけを変える。互換候補ありでも A の Blocked、B の取得・起動・ledger 残留 0。変更なしなら再入まで A。取得に渡した key、判定 facts と record を照合する。
+- AC3・5 は Verify(A) の install 中に保存値を B / Source に変更する場合と、初めから B / Source の Receive(A) を区別する。両方で bridge の環境と policy が A / Built、保存値は B / Source。宣言消失、適用途中の例外、入場失敗、世代置換では旧環境の残留も新世代の解除も 0。旧 ledger の読取も確認する。
+- AC5 は通常・回復ボタンと同じ callback を呼び、実際の予約先から VerifyAsync に渡す宣言を spy で確認する。予約から受理までの選択変更・busy では呼出し 0。固定 path の参照は base の tools に 0、README、Architecture 20・35 章、PLAY_CONTENT_RESOLUTION_PROGRAM の現況説明にある。実装と同時に利用手順を更新し、過去の記述は当時のものと区別。D で再検索する。
 
 構造検査は新規 PlayHostBoundaryTests（0→100）。上記 36 本と追加機構を全列挙し、host 除外を明記した許可リスト以外の全 .cs を対象に host 型名（コメント・別名含む）、宣言名・固定 path・prefix・origin・exe と旧 menu 呼出しを検索。namespace 自体は許す。直接参照 0 に加え、§3 各行を差分で追い、反射・文字列合成・機構を除外側へ逃がす変更も不合格。既存テストは AC5 以外変更なし。
 
@@ -89,6 +125,7 @@ ContentAcquireRequests 377（+5）、PlayEntryTransaction 502（+0〜10）は既
 
 - T0 は pwsh tools/contract-audit.ps1 と pwsh tools/docs-audit.ps1。Windows、ProjectVersion 指定の Unity、Editor を閉じて runner を使用。B の T1 起点は PlayHost、PurposeLaunchSettingsTests、PlayEntryTransactionTests と変更 member の参照元。判定 C は別 session がレビュー収束後の固定 head で pwsh tools/run-tests.ps1 -WithGraphics -Filter 'SampleGame.Tests.Editor.Build;OneStarMaker.Tests.Editor.Build' を 1 回。対象 Build フォルダの既存全件（AC5 置換を除く）と新規全件を source と XML で突合し全件 Passed、step 成功・終了確認。誤実装 patch は使わない。差替え・失敗注入で観測する。
 - 動作確認は B 完了 head、判定 C は GO 候補 head。各ローカル実行担当が pwsh tools/s5a-play-record.ps1 -RunId <一意な英数字> -Commit <SHA> を実行。既存 Scenario の専用 E で R1 は reload 無効設定の合成 Planned を script reload 後 NotEntered・観測終了、後続 Error で不変。R2 は reload 有効、spring-full Source で実際に入場し EnteredPlay、終了後観測なし、設定復元。R1 は実入場の証明には使わない。通常の reload 無効連続操作は AC2 で担保。S5-a で成立した経路。失敗時は基盤と製品を切り分け、観測不能なら未検証で停止。
+- AC5 の接続確認は tools/s5a-play-record.ps1（234 行、+30 程度）の S5-b 用オプション `-CheckHostEntry` を上記実行に付ける。従来の既定実行は維持。R2 の入場前に all-full / Built を初期値にして読み戻す。base 174–175 行の Get-EntrySettingsCode は読取時にも書くので、このオプションでは両呼出しを外す。実窓と同じ選択 callback で spring-full / Source を指定し、EditorUserSettings の両キーを既定値補完なしで読み、保存を確認する。通常 Verify の予約 callback に末端だけ build しない spy を渡す。実 EditorApplication.delayCall の後、宣言名と呼出し 1 回を Scenario の eval で読み、実 build 0、ledger 変更なしを確認してから再設定せず既存 R2 の実 Play に進み、record の policy.runPurpose と route が保存した spring-full / Source と一致することを確認する。専用 E で元の選択・経路の未設定も含め finally で復元し、前後値と到達記録を保存。物理クリックや描画の証明は含めない。新規 callback の疎通は未確認。初回は実装後のローカル動作確認、到達不能なら観測支援を直し、未確認のまま合格にしない。
 - 高コスト証拠なし（新規 build・LAN・実機行列なし）。照合 script なし。判定担当が XML、step、scenario の前後値・log・終了記録を上の期待と直接比較し、head とともに保存。C' は同じ原記録を blind bundle で読む。全回帰は監査・外部実装レビュー収束後、最終 head で空 filter の pwsh tools/run-tests.ps1 -WithGraphics を 1 回。failed / inconclusive 0、runner と終了は flow のゲートに従う。
 - 全 AC 成立かつ常時契約違反なしで GO、反例は NO-GO。契約・寿命・依存を変えるなら A 再開。分割しない。固定メニューも宣言の別定義で、残すと一登録の問いに答えられない。表示刷新や新経路は別の問い。
 
@@ -102,7 +139,21 @@ ContentAcquireRequests 377（+5）、PlayEntryTransaction 502（+0〜10）は既
 | 代替構成 | A0 のみ 074406bd8c4d653daa66f7362abfe9d6e120e33183b98507f23c86ccdb506e83 | 一括検証、選択 ID と受理済み操作の分離、A 受理後に B が選ばれる反例を採用。操作だけを公開する案は値を必要とする判定・表示を host に戻すため不採用。ログの複写を一致テストだけで保つ案も上位の単一定義を満たさないため不採用 |
 | 構造 | A1 固定 copy f6e3818291783ec7d86529375144bf97a8f01b111cb0eab958b98a4f651a8253 | 全件採用。監視先の reload 越しの保持、未採用の窓抑止、実入口への読取器注入、依頼の Move 境界、friend の影響と撤去、cref の検査を §3・AC1〜3 に反映 |
 
-保留指摘なし。外部計画レビューは未実施。監視先の保持を追加したため、同じ構造担当が §0〜5 の改訂 copy（SHA-256 3d77e3ad40d68c11bb5dd81789a83449b34c75aec3fdc4d8b8cb6f2d6af51058）で修正差分を再確認。前回指摘は解消、新たな構造上の阻害なし。owner の凍結判断は未取得。
+保留指摘なし。第1巡前の記録。監視先の保持を追加したため、同じ構造担当が §0〜5 の改訂 copy（SHA-256 3d77e3ad40d68c11bb5dd81789a83449b34c75aec3fdc4d8b8cb6f2d6af51058）で修正差分を再確認。前回指摘は解消、新たな構造上の阻害なし。owner の凍結判断は未取得。
+
+### 外部計画レビュー第1巡 → revision 2
+
+[対象 e77139f のコメント](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/301#issuecomment-7771304756) は静的レビュー。全件採用し、目的・利用者は変更なし。追加の分割、全宣言の実 build、LAN、複数 Player 監視は不要。
+
+| 指摘 | 採用理由と反映先 |
+|---|---|
+| P1-1 | 保存値の再読で起動と記録がずれる。§3.1、AC2・3・5 で待ちと受領を区別 |
+| P1-2 | 監視先一つで異なる記録を同時に持てない。§3.2 と AC2 で別 root の開始を制限 |
+| P2-1 | 窓全体の無効化で取消も失う。§3.3 と AC1・2 に除外順と回収先を明記 |
+| P2-2 | 従来の R2 は設定を直接書く。AC5 と §5 で実 callback と予約を検証 |
+| friend | 可視性の拡大を限定する。§3 の二定数以外の利用を差分監査し、S5-d の撤去対象を明記。旧 JSON の独立 fixture も維持 |
+
+受理と寿命が変わるため構造観点を再レビューした。GPT-6 Codex の別 session が §0 の clean detached base と修正 copy（SHA-256 783c54f00a197ccf292fe9fb65003893d55eff23aca47f46cc9ba1e7fa10ad66）を照合。受理・世代に追加の阻害なし。R2 が保存不良を隠せる指摘を採用し、§5 に異なる初期値、直接再設定の禁止、生の保存値と policy の照合を追加。目的・代替構成の前提は同じため両観点の再実施なし。第2巡は未実施、未凍結。
 
 ## 6. B と動作確認
 
