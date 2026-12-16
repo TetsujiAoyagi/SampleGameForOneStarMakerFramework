@@ -1069,7 +1069,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 _latest.Remove(instance.Identity);
 
-                // 終わった世代の前の個体が辞書に生きて残っていれば、その名前の最新へ戻す（生きた個体を Find から消さない。D2）。
+                // 終わった世代の前の個体が辞書に生きて残っていれば、その名前の最新へ戻す（生きた個体を Find から消さない）。
                 if (_currentScenes.TryGetValue(instance.Identity, out var livePair)
                     && !ReferenceEquals(livePair.Lifetime, instance)
                     && !livePair.Lifetime.IsEnded)

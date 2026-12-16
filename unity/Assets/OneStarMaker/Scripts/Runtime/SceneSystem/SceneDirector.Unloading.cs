@@ -699,7 +699,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             catch (Exception ex) when (!_closed)
             {
                 // 掃除が自分か子孫の失敗（実体の解放・回収の外の片付けの hook）で止まった組は、終われずに閉じたまま残る。
-                // 止めた例外を解放の失敗として保存し、要求・Remove・後続の Add を T18・T23・E3 の経路で決着させる（D3・D4）。
+                // 止めた例外を解放の失敗として保存し、要求・Remove・後続の Add を T18・T23・E3 の経路で決着させる。
                 if (IsCurrent(pair) && !pair.Lifetime.IsEnded)
                 {
                     pair.Lifetime.FixReleaseFailure(ex);

@@ -786,7 +786,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>
         /// 手順が受けた OperationCanceledException が群の取消（取り下げ・撤去・親の撤去）による物か。取消の token が実際に立っている
         /// （世代が閉じた、触れた群のどれかが取り消された）時だけ取消とする。それ以外（hook が自分で投げた取消の例外）は、
-        /// 締切の前でも後でも生成の失敗として扱う（T7・N5。C'-2）。
+        /// 締切の前でも後でも生成の失敗として扱う（T7・N5）。
         /// </summary>
         private static bool IsCancellation(SceneInstance generation, List<ScenePair> touched, List<ScenePair> created)
         {
@@ -986,7 +986,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 else if (ReferenceEquals(generation.OwnFault, failure))
                 {
                     // この要求が名前で直接求めた NecessaryAlways の子が、自分の段で投げた（段の名前は祖先の物）。この個体を求めた
-                    // 要求には元の失敗を返す（T7・N5。D1）。群の他の子は今までどおり ParentRemoved。
+                    // 要求には元の失敗を返す（T7・N5）。群の他の子は今までどおり ParentRemoved。
                     generation.DecideReason(SceneEndReason.Failed, failure);
                 }
 
