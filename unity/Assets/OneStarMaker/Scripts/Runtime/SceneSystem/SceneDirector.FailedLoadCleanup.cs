@@ -69,10 +69,14 @@ namespace OneStarMaker.Runtime.SceneSystem
                 await AwaitRemainingInFlightLoads(memberPairs);
 
                 // 回収より前に撤去を始めていた member（別の executor が持つ物）は、その終端を待つ。終端した member には触らない。
+                // 根をこの回収が外す（根が Active でなく、所有も撤去の開始も無い）時、祖先の閉鎖の印だけを持つ Active な member は
+                // 祖先の flow に引き取られない（祖先の drain は根が Active か終端になるのを待つ）。根の取消の掃除が所有を取って外すので待たない。
+                var rootReclaimedHere = RootReclaimedHere(group);
                 for (var i = memberPairs.Count - 1; i >= 0; i--)
                 {
                     var memberPair = memberPairs[i];
-                    if (HeldByOtherExecutor(memberPair, ContainsReference(ownedElsewhere, memberPair.Lifetime)))
+                    var ancestorMarked = ContainsReference(ownedElsewhere, memberPair.Lifetime) && !rootReclaimedHere;
+                    if (HeldByOtherExecutor(memberPair, ancestorMarked))
                     {
                         await AwaitTerminal(memberPair.Lifetime);
                     }
@@ -154,6 +158,23 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 await CleanupCanceledScene(rootPair);
             }
+        }
+
+        /// <summary>
+        /// 群の根をこの回収が外すか（ReclaimRootAsync が取消の掃除へ進む形）。根が辞書のその世代で、終わっておらず、
+        /// Active でなく、撤去の所有も撤去の開始も無い。根の掃除は、所有の無い Active な子孫の所有を取って 3 相で外す。
+        /// </summary>
+        private bool RootReclaimedHere(SceneGroup group)
+        {
+            if (!_currentScenes.TryGetValue(group.Root.Identity, out var rootPair)
+                || !ReferenceEquals(rootPair.Lifetime, group.Root)
+                || group.Root.IsEnded)
+            {
+                return false;
+            }
+
+            var lifecycle = rootPair.SceneBase.Lifecycle;
+            return rootPair.Claim == null && !lifecycle.IsUnloadStarted && !lifecycle.IsActive;
         }
 
         /// <summary>

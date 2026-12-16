@@ -484,9 +484,9 @@ catch (SceneReleaseFailedException ex)
 
 | AC | test（新規は案） |
 |---|---|
-| AC1 | F `SceneTreeClosureTests.ParentRemove_WaitsChild_AdmittedAtFactory`・`_AdmittedRegisteredNone`・`_AdmittedInPreLoadedEvent`・`_AfterDeadline`・`_NecessaryChildLoading`・`_IncrementalChildLoading`・`_LineageOnlyAdmission` |
+| AC1 | F `SceneTreeClosureTests.ParentRemove_WaitsChild_AdmittedAtFactory`・`_AdmittedRegisteredNone`・`_AdmittedInPreLoadedEvent`・`_AfterDeadline`・`_NecessaryChildLoading`・`_IncrementalChildLoading`・`_LineageOnlyAdmission`・`ParentRemove_ChildFailsAfterDeadline_ReclaimEndsChild`（revision 4 で追加。(4) の失敗の対、NecessaryAlways の孫あり／なし） |
 | AC2 | F `SceneTreeClosureTests.ParentRemove_WaitsGrandchild` |
-| AC3 | F `SceneTreeClosureTests.ClosingSubtree_SynchronousReentry_NoEarlyOrLostCompletion`・`ClosingSubtree_RejectsBoundAndNameOnlyAdds`・`ClosingSubtree_RejectsGrandchildOfReservedChild`・`ClosingParent_RejectsFromPreUnloadingEvent`・`RemoveFromPreLoadedEvent_DoesNotSpawnIncrementalChild`・`NameOnlyAddAfterNextGeneration_BindsToNextGeneration` |
+| AC3 | F `SceneTreeClosureTests.ClosingSubtree_SynchronousReentry_NoEarlyOrLostCompletion`・`ClosingSubtree_RejectsBoundAndNameOnlyAdds`・`ClosingSubtree_RejectsGrandchildOfReservedChild`・`ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent`（revision 4 で追加。W5 の赤の正本）・`ClosingParent_RejectsFromPreUnloadingEvent`・`RemoveFromPreLoadedEvent_DoesNotSpawnIncrementalChild`・`NameOnlyAddAfterNextGeneration_BindsToNextGeneration` |
 | AC4 | F `SceneTreeClosureTests.SameNameNextGeneration_AfterRelease_RemoveDoesNotWait` |
 | AC5 | F `SceneRemovalFailureTests.CleanupFaults_NormalRemoval_ContinueLoggedOnce`・`CleanupFaults_CancelCleanup_ContinueLoggedOnce`・`CleanupFaults_FailureReclaim_ContinueLoggedOnce`・`CleanupFaults_LegacyUnload_ReturnsNormally` |
 | AC6 | F `SceneRemovalFailureTests.ChildReleaseFailure_ParentEnds_ChildQuarantined`・`TargetReleaseFailure_EndsReleaseFailed`・`ReleaseSceneFailure_Quarantined`・`ReclaimAfterReleaseFailure_DoesNotRetry`・`SubtreeReleaseResult_StableOnReawaitAndAncestor`・`SubtreeReleaseResult_CrossPhaseFailure_SettledBeforeReturn`・`AlreadyQuarantinedChild_ParentRemoveReportsIt` |
@@ -510,7 +510,7 @@ catch (SceneReleaseFailedException ex)
 | W2 | AC1 | 閉じ始めと drain が `ParentCore` の鎖だけを見て、`Lineage` だけの受理を数えない | `ParentRemove_WaitsChild_LineageOnlyAdmission` | Show を外した後に C が P を作り直す（P の Factory 2 回）か、C の要求が `Remove(P)` の完了の後に決着 |
 | W3 | AC1 | 締切の前の群の取消の掃除を待たない | `ParentRemove_WaitsChild_AdmittedInPreLoadedEvent` | 掃除の hook を止めたまま完了 |
 | W4 | AC2 | drain を直接の子だけにする | `ParentRemove_WaitsGrandchild` | G が残ったまま完了 |
-| W5 | AC3 | 結ぶ前の判定が直接の親の `IsClosing` だけを見る | `ClosingSubtree_RejectsGrandchildOfReservedChild` | `AddChild(N, "Y")` が受理される |
+| W5 | AC3 | 結ぶ前の判定が直接の親の `IsClosing` だけを見る | `ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent`（revision 4 で正本を移した。`ClosingSubtree_RejectsGrandchildOfReservedChild` は閉じ始めの区間が N にも印を立てるので、この patch では赤にならない。§7 の F1） | `AddChild(N, "Y")` が受理される（C の Ready の通知の中、N に印が無い窓） |
 | W6 | AC3 | 名前だけの Add の祖先の判定を外す | `ClosingSubtree_RejectsBoundAndNameOnlyAdds` | 要求が `Rejected` でない、または P の Factory が 2 回 |
 | W7 | AC3 | 内部の生成で親の閉鎖を見ない | `RemoveFromPreLoadedEvent_DoesNotSpawnIncrementalChild` | I の Factory が 1 回 |
 | W8 | AC3 | 閉じ始めの印を通知の後に立てる | `ClosingParent_RejectsFromPreUnloadingEvent` | 通知の中の `AddChild` が受理される |
@@ -645,7 +645,15 @@ catch (SceneReleaseFailedException ex)
 | P2 W5 の偽 GO | 採用 | 発見 C の F1。直接の親と祖先の鎖が分かれる窓の test を足した |
 | P2 取消・回収の経路で drain が外れない | 採用 | 個体の終端の公開（`PublishEnd`）で drain との相互参照を外す。経路に依らず 1 か所 |
 
-- revision 4 の凍結: 対象は §4.6 の 1 行と §5.2 の 1 行だけ。他の凍結条件の意味と合否は変えない。owner の確認は §0 の引継ぎ票に置く。
+- revision 4 の凍結: 対象は §4.6 の 1 行と §5.2 の 1 行（B2 の旧い Add は窓の中の取消として正常に戻る）、および §5.3・§5.4 の名指しの method の追加（W5 の赤の正本を `ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent` へ移し、AC1 に `ParentRemove_ChildFailsAfterDeadline_ReclaimEndsChild` を足す。どちらも判定必須を足す側で、既存の言明は変えない）。他の凍結条件の意味と合否は変えない。**owner が採った（2026-12-17）。** 外部実装レビュー 2 巡目も revision 4 の比較と変更に賛成（owner の承認の代行ではないと明記）。
+
+- 外部実装レビュー 2 巡目（PR #302 のコメント、対象 `7c1697d5` / 実装 `eb184197`、2026-12-17）: 判定は HOLD（P1-1 の同じ経路の反例 1 件）。修正差分の静的なレビューで、Unity は実行していない。
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| P1 Active な NecessaryAlways の孫がいる失敗群では、回収が孫を祖先の引き取りに任せて終端を待ち、祖先の drain は失敗した子の Active か終端を待つ | 採用 | §6 の差し戻し 2 巡目。反例 test を孫あり／なしで回す形にした |
+| revision 4・F2・drain の寿命 | 解消と判断（revision 4 は owner の確認で解消） | — |
+| W5 の名指しの method が旧い method のまま | 採用 | §5.3 の AC3 と §5.4 の W5 に新しい method を載せ、W5 の赤の正本を明示した |
 
 ## 6. Phase B 実装結果
 
