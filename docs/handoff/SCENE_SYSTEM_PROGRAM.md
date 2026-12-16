@@ -386,7 +386,7 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 - **混在と競合の場合（受け入れに入れる）:** 旧い先発に新しい呼び手が合流する場合と、その逆。合流者 1 人が要求を取り下げても個体が続く事。要求が全部取り下げられた個体が、載ったまま残らない事（締切の後の扱いは R2-2 で決める）。既に Ready の個体への Add。Ready の直後に Remove が競合し、Ready の到達と Ended の両方が読める事。生成の失敗で、求めていた全員が同じ失敗を受け、個体が回収される事。旧い member の呼び手の戻り方が §4.2 の表のとおりである事。
 - **誤った実装の例（A1 で patch にする）:** Ready を `OnStabled` の完了より前に立てる。保留で消えた個体を「今も使える」と返す。合流者に別の参照を返す。旧個体の Ended で新個体の Ready を解く。他の要求が残っているのに、1 人の取り下げで個体を回収する。全員が取り下げた個体を載せたままにする。
 - **2 巡目の入力:** R2-1〜R2-4 を受け入れ条件と誤った実装の例に取る。A3 の凍結は、この 4 行に答えてからにする（2 巡目の判定の条件）。
-- **HANDOFF（2026-12-14 に A1 の初稿、2026-12-15 に A3 を凍結（revision 11、owner の指示）。次は Phase B）:** [SCENE_SYSTEM_SS1_INSTANCE_CONTRACT.md](SCENE_SYSTEM_SS1_INSTANCE_CONTRACT.md)。SS-0 の結果（PR #294、マージしない）は [`7a9fc1e1` の SCENE_SYSTEM_SS0_SPIKE.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/7a9fc1e10911f16fb3760516b7bf56d69b32fbf6/docs/handoff/SCENE_SYSTEM_SS0_SPIKE.md) を正とする。SS-2 固有の入力（同 §6: 解放の失敗の残り B7 / K11、C6 と逆の既存の途中状態の言明、実 Director で未検証の Event / companion の経路、通知型の drain の有限性）もこの commit を参照する。R2-1〜R2-4 への答えは同 §4.0。上の「A1 で比べる事」は、遷移計画は (a)、保留の消費は個体の Ready へ移すと決めた（同 §4.11）。保留の消費の場所の変更は、下の SS-2 から SS-1 へ移した（C3 を SS-1 で成り立たせるのに要るため。提供する機能・保証・優先順位は変わらない）。
+- **HANDOFF（2026-12-14 に A1 の初稿、2026-12-15 に A3 を凍結（revision 11、owner の指示）。revision 14 まで改訂し、2026-12-16 に判定 C・証拠の監査・全回帰ゲートを通過して Phase D。後続への入力は SS-2・SS-5 の「SS-1 から移送した入力」へ移した）:** [SCENE_SYSTEM_SS1_INSTANCE_CONTRACT.md](SCENE_SYSTEM_SS1_INSTANCE_CONTRACT.md)。SS-0 の結果（PR #294、マージしない）は [`7a9fc1e1` の SCENE_SYSTEM_SS0_SPIKE.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/7a9fc1e10911f16fb3760516b7bf56d69b32fbf6/docs/handoff/SCENE_SYSTEM_SS0_SPIKE.md) を正とする。SS-2 固有の入力（同 §6: 解放の失敗の残り B7 / K11、C6 と逆の既存の途中状態の言明、実 Director で未検証の Event / companion の経路、通知型の drain の有限性）もこの commit を参照する。R2-1〜R2-4 への答えは同 §4.0。上の「A1 で比べる事」は、遷移計画は (a)、保留の消費は個体の Ready へ移すと決めた（同 §4.11）。保留の消費の場所の変更は、下の SS-2 から SS-1 へ移した（C3 を SS-1 で成り立たせるのに要るため。提供する機能・保証・優先順位は変わらない）。
 - **後続へ送る:** 木の契約（SS-2）、表示の引数の移動と遷移の結果（SS-4）。
 
 ### SS-2
@@ -396,6 +396,14 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 - **誤った実装の例:** 現役の子だけを待つ。受理済みで未登録の要求を数えない。締切を過ぎた子を待たずに戻る。締切の後の要求を、入口に依らず、閉じ始めた個体の下へ載せる。親を指した要求を、親を名前で引き直して次の世代へ届ける。閉鎖を Removed と報告する。
 - **2 巡目の入力:** R2-5・R2-6 を受け入れ条件に取る。
 - **停止規則:** 待ちが有限である事を示せない経路が残るなら、その経路を契約から外す案を owner に返す（保証の縮小）。
+- **SS-1 から移送した入力（2026-12-16。SS-1 の Phase D。どれも SS-1 の凍結条件の合否を変えない。根拠の行は PR #293 の SS-1 の HANDOFF）:**
+  1. **止まった撤去の扱いを revision 13 の規則へ移す（SS-1 の revision 14 の撤去の条件）。** SS-1 は、通常の撤去（新しい `Remove`・旧い Unload・親の撤去）と取消の掃除が例外（子孫の片付けの hook・子孫の実体の解放・その個体自身の ViewOut・子孫の列挙）で止まった時、止まった個体を開き直さず、止めた例外を解放の失敗として保存して閉じたまま残す（`IsClosing` は一方向。旧い `AddScene` は保存した例外を投げ、旧い `UnloadScene` の出し直しは撤去をやり直し、新しい `Remove` の 2 回目は即座に失敗する。§4.10 の N6 の例外の行）。SS-2 で、生成の失敗の回収に入れた revision 13 の規則（片付けの hook の例外はログし、止めずに最後まで外す）を通常の撤去へ広げる時に、この扱いを外す。理由名 `ReleaseFailed` は hook の例外で止まった場合も含んでいる。名前と回復の手段はここで決める。
+  2. **開き直さない理由（SS-2 で変える時の前提）。** (a) 開き直すと、子の撤去が始まった後の親を生きた個体へ戻す事になり、外れた NA の兄弟を欠いたまま Ready・合流を受け、「親は NA の子を必要とする」が破れたまま失敗が見えなくなる。(b) `IsClosing` の一方向性を崩すと、どこで判定しても前提が揺れる（SS-1 の発見 C・独立レビューの 1 巡目の阻害 3 件は、どれもここから出た）。(c) 閉じたまま解放の失敗を返せば、2 回目の `Remove` も同じ名前の Add も、待たずに同じ失敗で答えられる。
+  3. **子孫だけを隔離して親の名前を再利用する案。** 子孫の解放の失敗で親を止めずに、親の Unity Scene までは外し、失敗した子孫だけを解放の失敗として隔離すれば、親の名前を再利用できる。木を閉じる契約と復旧の設計なので SS-2 で扱う（SS-1 は AC15 のまま、親も閉じたまま解放の失敗）。止めた子孫が hook の例外だけの時の再利用の可否も同じ所で決める。
+  4. **複合の障害の回復の範囲。** 生成の失敗と Framework 側の実体の解放の失敗が重なると、`RunReclaimPhases` は同じ相の正常な兄弟を進めるが最後に例外を投げ直すので、根の相（`RemoveSceneCore`）や取消の掃除の後続の Active でない枝に届かない場合がある。`FailureReclaim` は個体の印なので、撤去が止まって閉じたまま残った個体への後続の撤去（旧い Unload のやり直し）に印が残る。`Claim.Completion` と通常の Remove の catch の後の処理は同じ所有期間でない。所有の境界を整理する時は、対照 test と回収の予約の test を対で残し、SS-1 に一般の再試行の仕組みを戻さない。
+  5. **失敗のログ。** (a) `Scenes.Add("N")`（NA の子）だけを出し、N の Ready の後に親 P の `OnLoaded` が投げると、元の例外がログされない。(b) `NecessaryChildRequestedAfterParent_OwnLoadedFault_RequestsFailWithOriginal`（P を先に出し、N の要求が合流する順）では、同じ例外が 2 回ログされる（test は `LogAssert.ignoreFailingMessages` を使うので回数を言明しない）。(c) Remove の失敗のログは撤去の flow ごとに 1 回で、§4.3 の「Remove ごとに 1 回」と単位が違う。AC11 の「待たない Remove の失敗が 1 回ログされる」を単独で言明する test は無い。(d) 待たれない旧い `BeginAdd`・`BeginUnload` の `Request` の失敗は、どこにもログされない（base は GC の時の未観測の例外で出ていた）。ログの回数と単位をまとめて決める。
+  6. **合流した NA の子の終わり方。** 合流した N1 が、兄弟 N2 の PreLoad の失敗で `ParentRemoved` でなく `Failed` で終わる（N1 自身の要求がある時の `OwnFault` の扱いの帰結）。群の失敗で、自分の要求を持つ member をどう終えるかを決める。
+  7. **SS-1 のレビューが挙げた残り。** `CascadeParentRemoved` は旧い Unload の保留を除かずに回収の印を立て、`CollectLoadedDescendants` は除く（条件が 2 か所で食い違う）。`osm.scenes` の回収の予約は `ParentReclaim` だけで、締切の後に需要 0 で立てた予約（`Reserved`）を出さない。`SceneDirectorFailedLoadCleanupTests.Recover_ResumesFailedPreUnload_AndAllowsReAdd`・`Recover_ResumesFailedAfterUnload` は hook の呼び出し回数を言明せず、回収の途中の閉鎖を見る test が無い。`WaitService` の ct で取り消した待ち手が、公開か終わりまで残る。`SessionSeasonController.AddAndCaptureStableAsync` の非正常経路（締切の後の session の取消が取り下げとして効く、失敗の型が `SceneNotReadyException` になる、観測の登録が try の外）は SS-3 で発行元を移す時に読む。
 
 ### SS-3
 
@@ -417,6 +425,7 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 - **変える所:** `SceneDirector` の内部を §6 の境界へ。終端処理・回収・合流の型の重複を畳む。状態遷移の所有を 1 か所にする。`UICommon` の具象への依存を port に替える。Unity の I/O の差し替えを、派生の override から C の差し替えへ移す。
 - **受け入れの向き:** 公開の契約と観測の出力が変わらない事（既存の test と patch の再利用の点検で示す）。個体の印の書き手が境界ごとに 1 つである事。`AddSceneCore` に当たる所が、1 つの変わる理由だけを持つ事（構造レビューで見る）。
 - **分割の検討:** 広いので、A1 で B・C（個体の手順と実体）と A・E（調停と観測）に分けるかを決める。
+- **SS-1 から移送した入力（2026-12-16。SS-1 の Phase D）:** 通常の撤去と生成の失敗の回収の違い（片付けの hook の例外の扱い、回収の印、所有の解除）を teardown policy として 1 か所に整理する案。SS-1 の中での分割の前倒しは要らないと判断した。SS-2 の上の「SS-1 から移送した入力」の 1・4 と同じ所を触るので、SS-2 の結果の後に A1 で読む。
 
 ## 10. 移行の方針
 
