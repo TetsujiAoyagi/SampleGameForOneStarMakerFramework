@@ -414,7 +414,7 @@ namespace OneStarMaker.Tests.Streaming
 
                 var map = host.TrackResource(SceneTestHelper.CreateSceneResourceMap(resources.ToArray()));
                 var director = host.CreateDirector(map);
-                var terminals = new SceneDirectorTerminalEvents(director);
+                var terminals = new SceneDirectorTerminalEvents(director.OnSceneEvent);
                 var backend = new RecordingBackend(new SceneDirectorStreamingBackend(director));
                 ITrackedSceneStreamingBackend seasonBackend = wrapBackend != null ? wrapBackend(backend) : backend;
                 DistanceWorld? world = null;
@@ -427,6 +427,7 @@ namespace OneStarMaker.Tests.Streaming
                     CellCompanionSet.Full,
                     () => null,
                     NullLogger.Instance,
+                    SessionSeasonController.ReadyAdder(director),
                     streamingDriverFactory: (issued, candidates) =>
                     {
                         // focus は null のまま。ループは Focus 待ちで止まり、Tick はテストが直接進める。

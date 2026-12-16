@@ -3,6 +3,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Text.RegularExpressions;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -84,6 +85,76 @@ namespace OneStarMaker.Tests.SceneSystem
                 AssertUnloadedOnceAfterStableWithoutOwner(events);
                 Assert.That(Director.ContainsScene("Cell"), Is.False);
             });
+
+        /// <summary>
+        /// revision 13（設計レビューが優先した 2 件の 1）: Active でない根（OnLoaded が投げて WaitLoadChildScene）の取消の掃除で AfterUnload が
+        /// 投げても、hook は 1 回でログに出し、Framework の asset の解放・終端・同じ名前の再発行まで進む。旧い Add は元の例外。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator RootLoadedFault_AfterUnloadHookFails_ReleasesAssetsAndEnds()
+            => UniTask.ToCoroutine(async () =>
+            {
+                SetupSingleScene("Root");
+                var loadedFault = new InvalidOperationException("ss1 root OnLoaded fault after scene-scoped load");
+                var started = new UniTaskCompletionSource();
+                var creations = 0;
+                var afterUnloads = 0;
+                ISceneInstance? first = null;
+                Factory.OnCreated = scene =>
+                {
+                    if (scene.SceneResource.Identity != "Root" || ++creations != 1)
+                    {
+                        return;
+                    }
+
+                    scene.LoadedAction = async ct =>
+                    {
+                        var load = scene.LoadSceneScopedAssetForTest<UnityEngine.Object>(AssetKey.FromAddress(Address), ct);
+                        started.TrySetResult();
+                        await load;
+                        throw loadedFault;
+                    };
+                    scene.AfterUnLoadAction = () =>
+                    {
+                        afterUnloads++;
+                        return UniTask.FromException(new InvalidOperationException("ss1 root AfterUnload always fails"));
+                    };
+                };
+                LogAssert.Expect(LogType.Error, new Regex("Failed-load recovery: OnAfterUnLoadedImpl of Root .*ss1 root AfterUnload always fails"));
+
+                var add = Director.AddScene("Root", null, CancellationToken.None);
+                await Bounded(started.Task, "scene-scoped load started");
+                first = Director.GetCurrentInstance("Root");
+                _backend.CompletePending();
+
+                Exception? caught = null;
+                try
+                {
+                    await Bounded(add, "legacy Add settles");
+                }
+                catch (Exception ex)
+                {
+                    caught = ex;
+                }
+
+                Assert.That(caught, Is.SameAs(loadedFault), "the legacy Add throws the original exception");
+                Assert.That(first, Is.Not.Null);
+                Assert.That(first!.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Succeeded), "the root ends");
+                Assert.That(afterUnloads, Is.EqualTo(1), "AfterUnload is called once");
+                Assert.That(_backend.ReleasedCount, Is.EqualTo(1), "the scene-scoped asset is returned to the backend");
+                Assert.That(Director.ContainsScene("Root"), Is.False);
+
+                await Bounded(Director.AddScene("Root", null, CancellationToken.None), "the same name is issued again");
+                Assert.That(Director.IsSceneStable("Root"), Is.True, "the same name reaches Stable again");
+            });
+
+        private static async UniTask Bounded(UniTask task, string what)
+        {
+            task = task.Preserve();
+            var winner = await UniTask.WhenAny(task, UniTask.DelayFrame(120));
+            Assert.That(winner, Is.EqualTo(0), what + ": not completed within 120 frames");
+            await task;
+        }
 
         // ─── helpers ───
 

@@ -21,6 +21,12 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>キャンセルによるクリーンアップが完了した。</summary>
         CancelCleanedUp,
+
+        /// <summary>
+        /// 個体が Ready に達した（その個体の OnStabled が例外なく戻った後、個体ごとに 1 回）。<see cref="Added"/> の位置と意味は変えない。
+        /// State は Stable なので、型を見ずに State だけで判断する購読者は Added に続いて Stable を見る。
+        /// </summary>
+        Ready,
     }
 
     /// <summary>
@@ -45,14 +51,30 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>イベント発生時刻 (UTC ticks)。テレメトリ用。</summary>
         public long TimestampUtcTicks { get; }
 
+        /// <summary>
+        /// この通知が属する個体（世代）。同じ個体の通知は同じ参照を運ぶ。Director が出す通知では必ず入る。
+        /// 既存の public constructor で作った通知では null。
+        /// </summary>
+        public ISceneInstance? Instance => InstanceCore;
+
+        /// <summary>この通知が属する個体の具象。</summary>
+        internal SceneInstance? InstanceCore { get; }
+
         public SceneEvent(SceneEventType type, string sceneIdentify, SceneState state,
             long elapsedMs = 0)
+            : this(type, sceneIdentify, state, elapsedMs, null)
+        {
+        }
+
+        /// <summary>Director が個体を必ず入れる constructor。</summary>
+        internal SceneEvent(SceneEventType type, string sceneIdentify, SceneState state, long elapsedMs, SceneInstance? instance)
         {
             Type = type;
             SceneIdentify = sceneIdentify;
             State = state;
             ElapsedMs = elapsedMs;
             TimestampUtcTicks = DateTime.UtcNow.Ticks;
+            InstanceCore = instance;
         }
 
         public override string ToString()

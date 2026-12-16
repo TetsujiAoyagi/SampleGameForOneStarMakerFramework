@@ -76,12 +76,15 @@ debugstudio-cli send --command osm.scenes --payload "{}"
 The payload is ignored; send `{}`. A successful read prints `success=true message=captured` (exit `0`, stdout) and a JSON payload such as:
 
 ```json
-{"capturedFrame":1234,"scenes":[{"id":"OutGameSession","state":"Stable","pendingUnload":false}],"history":[{"from":"Title","to":"OutGameSession"}],"canGoBack":true}
+{"capturedFrame":1234,"scenes":[{"id":"OutGameSession","state":"Stable","pendingUnload":false,"instanceSeq":1,"admittedRequests":0,"parentReclaim":false}],"history":[{"from":"Title","to":"OutGameSession"}],"canGoBack":true}
 ```
 
 - `capturedFrame`: the frame the values were read in. The values are those of that frame; a later read may differ. Do not use it to tell Plays apart (it is not guaranteed to restart smaller in a new Play).
 - `scenes`: SceneDirector's managed set, ordered by `id` (ordinal). This is not the set of Unity scenes that are loaded, and `state` is SceneDirector's lifecycle state, not Unity's load state. A scene is listed from the moment SceneDirector starts adding it (before PreLoad) until its unload completes, so scenes that have not reached `Stable` yet are included. A destroyed scene is not listed. States are written by name. Intermediate states (such as `PreLoading` or `LoadCanceled`) appear as they are. Empty is `[]`.
 - `pendingUnload`: whether this row's scene is waiting to be unloaded (an unload requested while it was still loading). Waiting ids that are no longer in the managed set do not appear.
+- `instanceSeq`: the sequence number of this scene instance (generation). It increases in admission order within one SceneDirector and changes for the next instance with the same id. It is for observation only and differs between runs.
+- `admittedRequests`: how many admitted, unsettled requests have this instance as their target or in their ancestor chain. Use it to diagnose a wait that stopped inside a scene hook.
+- `parentReclaim`: whether a parent's removal has reserved this instance for removal.
 - `history`: SceneDirector's stack of return destinations, newest first. It is not a record of successful transitions: `SwitchScene` pushes an entry before it unloads and adds, so an entry can exist during a transition or after a failed one. Only `SwitchScene` with a source pushes; a successful `GoBack` removes one; `ClearHistory` empties it. At most 8 entries are kept; beyond that the oldest is dropped silently. Empty is `[]`.
 - `canGoBack`: SceneDirector's existing `CanGoBack` (the history is not empty). It does not guarantee that `GoBack` succeeds.
 - Fields are only ever added; existing names and meanings are not changed or removed.

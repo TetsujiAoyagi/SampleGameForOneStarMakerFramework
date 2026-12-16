@@ -94,14 +94,34 @@ namespace OneStarMaker.Runtime.SceneSystem
         public readonly struct SceneEntry
         {
             public SceneEntry(string id, SceneState state)
+                : this(id, state, 0, 0, false)
+            {
+            }
+
+            /// <param name="instanceSequence">個体（世代）の連番（観測用。run ごとに変わる）。</param>
+            /// <param name="admittedRequests">この個体を対象か祖先の列に持つ、受理済みで決着していない要求の数（停止の診断用）。</param>
+            /// <param name="parentReclaim">親の撤去による回収の予約があるか。</param>
+            public SceneEntry(string id, SceneState state, long instanceSequence, int admittedRequests, bool parentReclaim)
             {
                 Id = id;
                 State = state;
+                InstanceSequence = instanceSequence;
+                AdmittedRequests = admittedRequests;
+                ParentReclaim = parentReclaim;
             }
 
             public string Id { get; }
 
             public SceneState State { get; }
+
+            /// <summary>個体（世代）の連番。0 は個体の無い写し。</summary>
+            public long InstanceSequence { get; }
+
+            /// <summary>この個体を対象か祖先の列に持つ、受理済みで決着していない要求の数。</summary>
+            public int AdmittedRequests { get; }
+
+            /// <summary>親の撤去による回収の予約があるか。</summary>
+            public bool ParentReclaim { get; }
         }
 
         /// <summary>履歴の 1 つの entry。</summary>

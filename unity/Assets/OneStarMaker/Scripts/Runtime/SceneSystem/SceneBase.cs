@@ -116,6 +116,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         // 遷移の所有者（SceneLifecycleManager を持つこの型と Director）は変えない。ISceneQuery 以外の Director への依存は持たない。
         private CancellationToken _directorClosed;
 
+        // 生成した Director が登録の直後に注入する個体の入口（BindAssets と同じ時点）。偽の Director が作る個体には入らない。
+        private IScenes? _scenes;
+        private ISceneInstance? _self;
+        private ISceneOperations? _sceneOperations;
+        private ISceneVolumeQuery? _sceneVolumes;
+
         /// <summary>SceneBase を生成する。</summary>
         /// <param name="sceneResource">このシーンの定義情報。</param>
         /// <param name="sceneQuery">ロード済みシーンへの読み取り専用アクセス。</param>
@@ -143,6 +149,26 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// 他のシーンへの遷移や追加、Unloadなど行う
         /// </summary>
         protected ISceneController SceneController => _sceneController;
+
+        /// <summary>
+        /// Scene System の公開の入口（寿命の操作と観測）。新しいコードはこれを使う。
+        /// 生成した Director が登録の直後に注入する。注入されていない個体（テストの偽の Director が作る個体）で読むと InvalidOperationException。
+        /// </summary>
+        protected IScenes Scenes => _scenes ?? throw NotBound(nameof(Scenes));
+
+        /// <summary>この SceneBase の個体（世代）。登録の時に結ばれ、変わらない。</summary>
+        protected ISceneInstance Self => _self ?? throw NotBound(nameof(Self));
+
+        /// <summary>受理の時に結ばれた親の個体。root は null。親の service は <see cref="ISceneInstance.WaitService{T}"/> で待つ。</summary>
+        protected ISceneInstance? ParentScene => Self.Parent;
+
+        /// <summary>
+        /// 追跡付きの旧い入口（BeginAdd / BeginUnload）。SS-3 まで Game の追跡の code が使う移行期の口で、新しいコードは <see cref="Scenes"/> を使う。
+        /// </summary>
+        protected ISceneOperations SceneOperations => _sceneOperations ?? throw NotBound(nameof(SceneOperations));
+
+        /// <summary>空間政策が読む未ロード候補の体積。寿命の操作と変わる理由が違うので <see cref="Scenes"/> に入れない。</summary>
+        protected ISceneVolumeQuery SceneVolumes => _sceneVolumes ?? throw NotBound(nameof(SceneVolumes));
 
         /// <summary>
         /// Addressables Load / Release API。
@@ -227,6 +253,18 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         internal void BindDirectorClosed(CancellationToken directorClosed) => _directorClosed = directorClosed;
 
+        /// <summary>個体の入口を注入する。生成した Director が登録の直後に 1 回だけ呼ぶ（BindAssets と同じ時点）。</summary>
+        internal void BindInstance(IScenes scenes, ISceneInstance self, ISceneOperations sceneOperations, ISceneVolumeQuery sceneVolumes)
+        {
+            _scenes = scenes ?? throw new ArgumentNullException(nameof(scenes));
+            _self = self ?? throw new ArgumentNullException(nameof(self));
+            _sceneOperations = sceneOperations ?? throw new ArgumentNullException(nameof(sceneOperations));
+            _sceneVolumes = sceneVolumes ?? throw new ArgumentNullException(nameof(sceneVolumes));
+        }
+
+        private InvalidOperationException NotBound(string member)
+            => new($"{member} of '{_sceneResource.Identity}' is not bound. Only scenes created by a SceneDirector receive it.");
+
         /// <summary>ライフサイクルマネージャ（状態の読み取り用）。</summary>
         internal SceneLifecycleManager Lifecycle => _lifecycle;
 
@@ -301,10 +339,17 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>PreUnloading → PreUnloaded。リソース解放の準備。キャンセル不可。</summary>
-        internal async UniTask ExecutePreUnLoad()
+        /// <param name="onHookFailure">
+        /// 失敗の回収の中だけ渡す。渡すと、フック本体（の呼び出しと await）の例外はこの callback に渡して握り、閉鎖の確認と
+        /// 正規の遷移（PreUnloaded）は通す。Director の閉鎖の後の例外は握らない（型ではなく閉鎖の状態で見る）。
+        /// </param>
+        internal async UniTask ExecutePreUnLoad(Action<string, Exception>? onHookFailure = null)
         {
             _lifecycle.TransitionTo(SceneState.PreUnloading);
-            await ContinuePreUnLoadFromCurrent();
+            _rootObjects.Clear();
+            await InvokeUnloadHook(nameof(OnPreUnLoadedImpl), OnPreUnLoadedImpl, onHookFailure);
+            ThrowIfDirectorClosed();
+            _lifecycle.TransitionTo(SceneState.PreUnloaded);
         }
 
         /// <summary>
@@ -326,10 +371,45 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>Unloaded → AfterUnloading。最終クリーンアップ。キャンセル不可。</summary>
-        internal async UniTask ExecuteAfterUnLoad()
+        /// <param name="onHookFailure"><see cref="ExecutePreUnLoad"/> と同じ（失敗の回収の中だけ渡す）。</param>
+        internal async UniTask ExecuteAfterUnLoad(Action<string, Exception>? onHookFailure = null)
         {
             _lifecycle.TransitionTo(SceneState.AfterUnloading);
-            await OnAfterUnLoadedImpl();
+            await InvokeUnloadHook(nameof(OnAfterUnLoadedImpl), OnAfterUnLoadedImpl, onHookFailure);
+        }
+
+        /// <summary>
+        /// 失敗の回収が、回収の前にフックが投げて PreUnloading に止まっていた個体を引き取る。投げたフックは呼び直さず、
+        /// 正規の遷移（PreUnloaded）だけを済ませる。
+        /// </summary>
+        internal void CompletePreUnLoadWithoutHook()
+        {
+            if (_lifecycle.State != SceneState.PreUnloading)
+            {
+                throw new InvalidOperationException(
+                    $"CompletePreUnLoadWithoutHook requires PreUnloading, but was {_lifecycle.State}");
+            }
+
+            _rootObjects.Clear();
+            _lifecycle.TransitionTo(SceneState.PreUnloaded);
+        }
+
+        private async UniTask InvokeUnloadHook(string hookName, Func<UniTask> hook, Action<string, Exception>? onHookFailure)
+        {
+            if (onHookFailure == null)
+            {
+                await hook();
+                return;
+            }
+
+            try
+            {
+                await hook();
+            }
+            catch (Exception ex) when (!_directorClosed.IsCancellationRequested)
+            {
+                onHookFailure(hookName, ex);
+            }
         }
 
         /// <summary>

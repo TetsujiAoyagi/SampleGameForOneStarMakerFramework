@@ -1,0 +1,58 @@
+#nullable enable
+
+using System;
+using System.Threading;
+using R3;
+
+namespace OneStarMaker.Runtime.SceneSystem
+{
+    /// <summary>
+    /// Scene System の公開の入口。SceneBase には Scenes として注入される。寿命の操作と、その観測だけを持つ。
+    /// 新しいコードはこの入口を使う。旧い <see cref="ISceneController"/>・<see cref="ISceneOperations"/> は同じ個体の上の互換である。
+    /// </summary>
+    /// <remarks>
+    /// 引数の誤り（null、存在しない名前、直接の子でない名前、この Director が作っていない個体）は同期の <see cref="ArgumentException"/>。
+    /// 要求の失敗は要求の値（<see cref="SceneRequest"/>・<see cref="SceneRemoval"/>）で返し、await しなくても未観測例外を出さない。
+    /// 失敗は Director が個体ごとに 1 回ログする。
+    /// 個体の hook（OnPreLoaded・OnLoaded・OnStabled）の中から要求を出してよいが、自分の個体の Ready に依存する完了
+    /// （自分の子孫の要求の Ready、NecessaryAlways の子から見た親の Ready・service の公開）と、自分がまだ Active でない hook からの
+    /// 自分か祖先の Remove の完了は await しない。どちらも止まる。
+    /// </remarks>
+    public interface IScenes
+    {
+        /// <summary>
+        /// 名前で Scene を出す。祖先と NecessaryAlways / IncrementalAlways の子は木の定義から Framework が作る。
+        /// 同じ名前の個体が生きていて合流を閉じていなければ（<see cref="ISceneInstance.IsClosing"/> でなければ）、その個体に合流する。
+        /// ct はこの要求の取り下げ。他の要求や木の需要が残っていれば、個体の生成は続く。
+        /// </summary>
+        SceneRequest Add(string identity, CancellationToken ct = default, SceneAddOptions? options = null);
+
+        /// <summary>
+        /// 親の個体の下に子を出す。identity は parent の直接の子（違えば同期の <see cref="ArgumentException"/>）。
+        /// 親が撤去を始めた後・終わった後は受理しない（Instance は null、Status は Rejected）。
+        /// 親が受理の時に Active なら子の生成はすぐ始まる。Active でなければ受理して、子の生成は親の OnStabled が戻るまで待つ。
+        /// </summary>
+        SceneRequest AddChild(ISceneInstance parent, string identity, CancellationToken ct = default, SceneAddOptions? options = null);
+
+        /// <summary>
+        /// 個体を外す。呼び出しの中で撤去の権限が行使され（IsClosing が立つ）、await はその個体の Ended まで待つ。
+        /// ct は待ちをやめるだけで、撤去は止めない。既に終わっていれば即座にその終わりを返す。
+        /// </summary>
+        SceneRemoval Remove(ISceneInstance scene, CancellationToken ct = default);
+
+        /// <summary>名前の糖衣。呼び出しの時点の <see cref="Find"/> を外す。無ければ Scene が null で、await が Reason = None を返す。</summary>
+        SceneRemoval Remove(string identity, CancellationToken ct = default);
+
+        /// <summary>
+        /// その名前の最新の世代で、終わっていない物（IsClosing でもありうる）。無ければ null。
+        /// Add が合流するのは、これが IsClosing でない時だけ。
+        /// </summary>
+        ISceneInstance? Find(string identity);
+
+        /// <summary>Director の閉鎖。閉鎖後も取消済みとして読める（<see cref="ISceneOperations.Closed"/> と同じ値）。</summary>
+        CancellationToken Closed { get; }
+
+        /// <summary>観測。通知は <see cref="SceneEvent.Instance"/> を運ぶ。</summary>
+        Observable<SceneEvent> Events { get; }
+    }
+}

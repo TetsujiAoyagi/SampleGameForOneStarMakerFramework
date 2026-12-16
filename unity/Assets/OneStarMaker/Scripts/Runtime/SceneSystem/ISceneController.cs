@@ -1,3 +1,5 @@
+#nullable enable
+
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Foundation.Telemetry;
 using System;
@@ -10,8 +12,10 @@ namespace OneStarMaker.Runtime.SceneSystem
     {
         /// <summary>
         /// シーンを追加する。必要に応じて親シーンも再帰的にロードする。
-        /// キャンセルは SceneBase PreLoad フェーズのみ有効（キャンセル窓）。
-        /// Unity Scene ロード開始以降はキャンセル不可（ポイント・オブ・ノーリターン）。
+        /// キャンセルは対象の群（その個体と NecessaryAlways の子）の締切、つまり群の根の Unity Scene ロードの開始の前だけ有効（キャンセル窓）。
+        /// 締切の後の取消は無視され、Add は正常に戻り、個体は残る。
+        /// 同じ個体の規則（<see cref="IScenes"/> と同じ世代と需要）の上で、戻り方だけを今と同じに写す旧い入口である。
+        /// 新しいコードは <see cref="IScenes.Add"/> を使う（個体の参照・Ready・取り下げを要求ごとに返す）。
         /// </summary>
         /// <param name="sceneIdentify">シーンの一意識別子。</param>
         /// <param name="afterOnLoadedTask">ロード後に追加実行するタスク。</param>
@@ -36,7 +40,8 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>
         /// シーンをアンロードする。子シーンも再帰的にアンロードされる。
         /// アンロード処理はキャンセル不可。開始したら必ず最終状態まで到達する。
-        /// ロード中のシーンに対しては、キャンセル窓内ならキャンセル、窓外なら Stable 到達を待ってからアンロードする。
+        /// ロード中のシーンに対しては、キャンセル窓内ならキャンセル、窓外なら保留（即座に戻る）にし、個体の Ready の後に Director が外す。
+        /// 新しいコードは <see cref="IScenes.Remove(ISceneInstance, CancellationToken)"/> を使う（個体を指し、Ended まで待てる）。
         /// </summary>
         /// <param name="sceneIdentify">シーンの一意識別子。</param>
         /// <param name="loadingDisplay">ローディング表示モード。</param>

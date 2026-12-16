@@ -431,13 +431,15 @@ namespace OneStarMaker.Tests.Streaming
             leaderCts.Cancel();
 
             await AwaitObservingCancellationAsync(leaderTask, "先発 AddScene");
+
+            // SS-1（§4.10 の「先発の取消で合流者にも OCE」を変える行）: 合流者は自分の需要で同じ個体を続ける。
+            // 先発の取消は群を止めないので、PreLoad の gate を開けるまで合流者は戻らない。
+            preLoadGate.TrySetResult();
             await AwaitObservingCancellationAsync(joinerTask, "合流 AddScene");
 
-            preLoadGate.TrySetResult();
-
-            Assert.IsFalse(
+            Assert.IsTrue(
                 backend.IsLoaded(targetCell),
-                "先発キャンセル後、合流側はシーン未ロードのまま正常終了し得る（G-6）。");
+                "先発キャンセル後も、合流側の需要で同じセルがロードされる（SS-1）。");
 
             await WaitForConvergenceAsync(controller, backend, candidates, settings, focus);
 

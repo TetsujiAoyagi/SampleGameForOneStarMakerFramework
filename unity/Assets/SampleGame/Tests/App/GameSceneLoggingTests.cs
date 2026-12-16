@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections;
 using System.Collections.Generic;
 using System.Reflection;
 using Microsoft.Extensions.Logging;
@@ -12,6 +13,9 @@ using OneStarMaker.Runtime.Rendering.Environments;
 using OneStarMaker.Tests.CameraSystem;
 using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Tests.SceneSystem.Helpers;
+using OneStarMaker.Tests.SceneSystem.TestDoubles;
+using OneStarMaker.Tests.SceneSystem;
+using UnityEngine.TestTools;
 using SampleGame.DependOnAll;
 using SampleGame.InGame.World;
 using SampleGame.InGame.Streaming;
@@ -342,41 +346,76 @@ namespace OneStarMaker.Tests.SampleGame
     /// </para>
     /// </summary>
     [TestFixture]
-    public sealed class GameSceneCommandTests
+    public sealed class GameSceneCommandTests : SceneDirectorTestBase
     {
-        [Test]
-        public void HpGaugeScene_HandleOpenDialogRequested_CallsAddSceneConfirmDialog()
+        private IScenes Scenes => Director;
+
+        /// <summary>HpGauge のダイアログ要求は、自分の個体の下に ConfirmDialog を開く（AddChild(Self)）。</summary>
+        [UnityTest]
+        public IEnumerator HpGaugeScene_HandleOpenDialogRequested_OpensConfirmDialogUnderSelf()
+            => UniTask.ToCoroutine(async () =>
         {
-            var sceneController = new StubSceneController();
-            var resource = SceneTestHelper.CreateSceneResource("HpGauge");
+            BuildDialogTree();
+            var host = await Scenes.Add("HpGauge");
+            Assert.That(host.TryGetService<HpGaugeScene>(out var hpGauge), Is.True);
 
-            var scene = new HpGaugeScene(
-                resource,
-                new StubSceneQuery(),
-                sceneController,
-                NullLoggerFactory.Instance);
+            InvokeNonPublic(hpGauge, nameof(HpGaugeScene), "HandleOpenDialogRequested");
+            await WaitUntilAsync(() => Scenes.Find("ConfirmDialog") is { IsAvailable: true });
 
-            InvokeNonPublic(scene, nameof(HpGaugeScene), "HandleOpenDialogRequested");
+            var dialog = Scenes.Find("ConfirmDialog")!;
+            Assert.That(dialog.Parent, Is.SameAs(host), "the dialog is bound to the HpGauge instance");
+        });
 
-            Assert.AreEqual(1, sceneController.AddSceneCallCount);
-            Assert.AreEqual("ConfirmDialog", sceneController.LastAddedSceneIdentity);
+        /// <summary>ConfirmDialog の決定は自分の個体を外す（Remove(Self)）。開いた側は WhenEnded で Removed を読める。</summary>
+        [UnityTest]
+        public IEnumerator ConfirmDialogScene_HandleDecided_RemovesSelf()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildDialogTree();
+            var host = await Scenes.Add("HpGauge");
+            var dialog = await Scenes.AddChild(host, "ConfirmDialog");
+            Assert.That(dialog.TryGetService<ConfirmDialogScene>(out var confirm), Is.True);
+
+            InvokeNonPublic(confirm, nameof(ConfirmDialogScene), "HandleDecided", false);
+            var end = await dialog.WhenEnded;
+
+            Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed));
+            Assert.That(host.IsAvailable, Is.True, "the host stays");
+        });
+
+        private void BuildDialogTree()
+        {
+            var hpGauge = SceneTestHelper.CreateSceneResource("HpGauge", LoadType.OnDemand);
+            var dialog = SceneTestHelper.CreateSceneResource("ConfirmDialog", LoadType.OnDemand, hpGauge);
+            SceneTestHelper.AddChild(hpGauge, dialog);
+            CreatedSOs.Add(hpGauge);
+            CreatedSOs.Add(dialog);
+            Map = SceneTestHelper.CreateSceneResourceMap(hpGauge, dialog);
+            CreatedSOs.Add(Map);
+            Director = new TestableSceneDirector(new DialogSceneFactory(), UICommon, Map, AssetManagement);
         }
 
-        [Test]
-        public void ConfirmDialogScene_HandleDecided_CallsUnloadSelf()
+        private static async UniTask WaitUntilAsync(Func<bool> condition)
         {
-            var sceneController = new StubSceneController();
-            var resource = SceneTestHelper.CreateSceneResource("ConfirmDialog");
-            var scene = new ConfirmDialogScene(
-                resource,
-                new StubSceneQuery(),
-                sceneController,
-                NullLoggerFactory.Instance);
+            for (var frame = 0; frame < 120; frame++)
+            {
+                if (condition())
+                {
+                    return;
+                }
 
-            InvokeNonPublic(scene, nameof(ConfirmDialogScene), "HandleDecided", false);
+                await UniTask.Yield();
+            }
 
-            Assert.AreEqual(1, sceneController.UnloadSceneCallCount);
-            Assert.AreEqual("ConfirmDialog", sceneController.LastUnloadedSceneIdentity);
+            Assert.Fail("not reached within 120 frames");
+        }
+
+        private sealed class DialogSceneFactory : ISceneFactory
+        {
+            public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController)
+                => sceneResource.Identity == "HpGauge"
+                    ? new HpGaugeScene(sceneResource, sceneQuery, sceneController, NullLoggerFactory.Instance)
+                    : new ConfirmDialogScene(sceneResource, sceneQuery, sceneController, NullLoggerFactory.Instance);
         }
 
         private static void InvokeNonPublic(
@@ -390,50 +429,6 @@ namespace OneStarMaker.Tests.SampleGame
                 BindingFlags.Instance | BindingFlags.NonPublic);
             Assert.NotNull(method, $"{typeName}.{methodName} が見つかりません。");
             method!.Invoke(target, arguments);
-        }
-
-        private sealed class StubSceneQuery : ISceneQuery
-        {
-            public SceneBase? GetLoadedScene(string identity) => null;
-
-            public bool IsSceneLoaded(string identity) => false;
-            public bool IsSceneStable(string identity) => false;
-        }
-
-        private sealed class StubSceneController : ISceneController
-        {
-            public int AddSceneCallCount { get; private set; }
-            public string? LastAddedSceneIdentity { get; private set; }
-            public int UnloadSceneCallCount { get; private set; }
-            public string? LastUnloadedSceneIdentity { get; private set; }
-
-            public UniTask AddScene(string sceneIdentify, Func<UniTask>? afterOnLoadedTask, CancellationToken ct, SceneContext? context = null, IProgress<SceneLoadProgress>? progress = null, LoadingDisplayType loadingDisplay = LoadingDisplayType.None, IReadOnlyDictionary<string, string>? telemetryTags = null, int priority = 100, TelemetryLevel telemetryLevel = TelemetryLevel.Summary)
-            {
-                AddSceneCallCount++;
-                LastAddedSceneIdentity = sceneIdentify;
-                return UniTask.CompletedTask;
-            }
-
-            public void ClearHistory()
-            {
-            }
-
-            public UniTask GoBack(CancellationToken ct, SceneContext? context = null, LoadingDisplayType loadingDisplay = LoadingDisplayType.BlackScreen, IReadOnlyDictionary<string, string>? telemetryTags = null)
-            {
-                return UniTask.CompletedTask;
-            }
-
-            public UniTask SwitchScene(string? fromSceneIdentify, string toSceneIdentify, CancellationToken ct, SceneContext? context = null, LoadingDisplayType loadingDisplay = LoadingDisplayType.BlackScreen, IReadOnlyDictionary<string, string>? telemetryTags = null)
-            {
-                return UniTask.CompletedTask;
-            }
-
-            public UniTask UnloadScene(string sceneIdentify, LoadingDisplayType loadingDisplay = LoadingDisplayType.None, IReadOnlyDictionary<string, string>? telemetryTags = null, TelemetryLevel telemetryLevel = TelemetryLevel.Summary)
-            {
-                UnloadSceneCallCount++;
-                LastUnloadedSceneIdentity = sceneIdentify;
-                return UniTask.CompletedTask;
-            }
         }
 
     }

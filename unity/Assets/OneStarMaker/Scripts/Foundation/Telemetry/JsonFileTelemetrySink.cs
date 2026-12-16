@@ -66,6 +66,8 @@ namespace OneStarMaker.Foundation.Telemetry
             var payloadCpuMs = record.Payload.HasFrame ? record.Payload.CpuMs : 0f;
             var payloadGpuAvailable = record.Payload.HasFrame && record.Payload.GpuAvailable;
             var payloadGcGen0Delta = record.Payload.HasEventDetail ? record.Payload.GcGen0Delta : 0;
+            // Scene の個体の連番（SceneLoad / SceneUnload / ScenePhase）。個体を持たない記録では 0。
+            var payloadInstanceSequence = record.Payload.InstanceSequence;
             var traceId = record.TraceId;
             var spanId = record.SpanId;
             var parentSpanId = record.ParentSpanId;
@@ -99,7 +101,7 @@ namespace OneStarMaker.Foundation.Telemetry
             _logger.Log(
                 logLevel,
                 TelemetryZLoggerConstants.EventId,
-                "[Telemetry] name={Name} kind={Kind} schemaVersion={SchemaVersion} success={IsSuccess} elapsedMs={ElapsedMs} traceId={TraceId} spanId={SpanId} parentSpanId={ParentSpanId} startTimestampUtcTicks={StartTimestampUtcTicks} endTimestampUtcTicks={EndTimestampUtcTicks} telemetryLevel={TelemetryLevel} tagBits={TagBits} tagNames={TagNames} payloadShape={PayloadShape} payloadTargetIdentity={PayloadTargetIdentity} payloadStage={PayloadStage} payloadManagedDeltaBytes={PayloadManagedDeltaBytes} payloadNativeDeltaBytes={PayloadNativeDeltaBytes} payloadFps={PayloadFps} payloadCpuMs={PayloadCpuMs} payloadGpuAvailable={PayloadGpuAvailable} payloadGcGen0Delta={PayloadGcGen0Delta} cpuTime={CpuTime} gpuTime={GpuTime} managedMem={ManagedMem} nativeMem={NativeMem} sceneFrom={SceneFrom} sceneTo={SceneTo} cameraTotalViewCount={CameraTotalViewCount} cameraAdditionalViewCount={CameraAdditionalViewCount} cameraBlendingViewCount={CameraBlendingViewCount} cameraMaxStackDepthTotal={CameraMaxStackDepthTotal} cameraViewId={CameraViewId} cameraActiveCameraHash={CameraActiveCameraHash} sessionId={SessionId} producerSequence={ProducerSequence} unityFrameAtStart={UnityFrameAtStart} unityFrameAtEnd={UnityFrameAtEnd}",
+                "[Telemetry] name={Name} kind={Kind} schemaVersion={SchemaVersion} success={IsSuccess} elapsedMs={ElapsedMs} traceId={TraceId} spanId={SpanId} parentSpanId={ParentSpanId} startTimestampUtcTicks={StartTimestampUtcTicks} endTimestampUtcTicks={EndTimestampUtcTicks} telemetryLevel={TelemetryLevel} tagBits={TagBits} tagNames={TagNames} payloadShape={PayloadShape} payloadTargetIdentity={PayloadTargetIdentity} payloadStage={PayloadStage} payloadManagedDeltaBytes={PayloadManagedDeltaBytes} payloadNativeDeltaBytes={PayloadNativeDeltaBytes} payloadFps={PayloadFps} payloadCpuMs={PayloadCpuMs} payloadGpuAvailable={PayloadGpuAvailable} payloadGcGen0Delta={PayloadGcGen0Delta} payloadInstanceSequence={PayloadInstanceSequence} cpuTime={CpuTime} gpuTime={GpuTime} managedMem={ManagedMem} nativeMem={NativeMem} sceneFrom={SceneFrom} sceneTo={SceneTo} cameraTotalViewCount={CameraTotalViewCount} cameraAdditionalViewCount={CameraAdditionalViewCount} cameraBlendingViewCount={CameraBlendingViewCount} cameraMaxStackDepthTotal={CameraMaxStackDepthTotal} cameraViewId={CameraViewId} cameraActiveCameraHash={CameraActiveCameraHash} sessionId={SessionId} producerSequence={ProducerSequence} unityFrameAtStart={UnityFrameAtStart} unityFrameAtEnd={UnityFrameAtEnd}",
                 name,
                 kind,
                 schemaVersion,
@@ -122,6 +124,7 @@ namespace OneStarMaker.Foundation.Telemetry
                 payloadCpuMs,
                 payloadGpuAvailable,
                 payloadGcGen0Delta,
+                payloadInstanceSequence,
                 cpuTime,
                 gpuTime,
                 managedMem,

@@ -31,7 +31,13 @@ namespace OneStarMaker.Runtime.SceneSystem
             var i = 0;
             foreach (var kvp in _currentScenes)
             {
-                scenes[i++] = new SceneDirectorDebugSnapshot.SceneEntry(kvp.Key, kvp.Value.SceneBase.Lifecycle.State);
+                var pair = kvp.Value;
+                scenes[i++] = new SceneDirectorDebugSnapshot.SceneEntry(
+                    kvp.Key,
+                    pair.SceneBase.Lifecycle.State,
+                    pair.Lifetime.Sequence,
+                    CountAdmittedRequests(pair.Lifetime),
+                    pair.ParentReclaim);
             }
 
             // 保留は組ごとに持つ（同じ名前の次の個体の保留と混ざらないため）。写しは名前で出す。
@@ -55,6 +61,22 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             return new SceneDirectorDebugSnapshot(scenes, pendingUnloads, history, CanGoBack);
+        }
+
+        /// <summary>この個体を対象か祖先の列に持つ、受理済みで決着していない要求の数（field を読むだけ）。</summary>
+        private int CountAdmittedRequests(SceneInstance instance)
+        {
+            var count = 0;
+            for (var r = 0; r < _requests.Count; r++)
+            {
+                var request = _requests[r];
+                if (!request.IsSettled && request.InstanceCore is { } target && IsInClosure(target, instance))
+                {
+                    count++;
+                }
+            }
+
+            return count;
         }
     }
 }

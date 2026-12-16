@@ -119,8 +119,9 @@ namespace OneStarMaker.Tests.Streaming
         });
 
         /// <summary>
-        /// 登録直後（状態 None）の子の最初の PreLoading 通知から切替を始める。親の列挙はその子に回収を予約し、
-        /// 取消が効かなくても Stable 到達時に一度だけ撤去する。Stable 後のフックが投げる場合も（別の木）、予約した子だけを回収し元例外を伝える。
+        /// 登録直後（状態 None）の子の最初の PreLoading 通知から切替を始める。子は自分の群の締切（Unity ロードの開始）の前なので、
+        /// 親の撤去はその子を取り消す（SS-1 の T11。以前は取消が無視され、Stable の後に回収の予約で外した）。
+        /// Stable 後のフックが投げる木でも（別の木）、子は hook に届く前に取り消され、旧い要求は正常に戻る。
         /// </summary>
         [UnityTest]
         public IEnumerator CloseDuringPreLoadingEvent_ReclaimsOnlySelectedChild()
@@ -132,8 +133,8 @@ namespace OneStarMaker.Tests.Streaming
         });
 
         /// <summary>
-        /// PreLoaded の通知内から切替を始める。取消の要求だけでは子は止まらず Stable へ進むが、
-        /// 親の回収予約により対象は終わり、実撤去は 1 回。
+        /// PreLoaded の通知内から切替を始める。子は Unity ロードの前（締切の前）なので、取消で止まる（SS-1 の T11）。
+        /// 以前は取消が無視されて Stable へ進み、親の回収予約で外した。どちらでも子の終わりは 1 回。
         /// </summary>
         [UnityTest]
         public IEnumerator CloseAtPreLoaded_ReclaimsDespiteIgnoredCancel()
@@ -143,9 +144,9 @@ namespace OneStarMaker.Tests.Streaming
         });
 
         /// <summary>
-        /// 凍結した必須表の外の追加テスト。PreLoaded の通知内から切替を始め、子の Stable 後のフックが
-        /// OperationCanceledException で終わる。親の回収予約を持つその子だけを回収し、旧枝は空になって Summer が一度だけ始まる。
-        /// 元の要求は既存の取消の分類（呼び手の取消でも親の離脱でもない取消は正常復帰）のとおり正常に戻る。
+        /// 凍結した必須表の外の追加テスト。PreLoaded の通知内から切替を始める。子の Stable 後のフックは
+        /// OperationCanceledException で終わる設定だが、子は締切の前に取り消されるので hook に届かない（SS-1 の T11）。
+        /// 旧枝は空になって Summer が一度だけ始まり、元の要求は窓の中の取消として正常に戻る。
         /// </summary>
         [UnityTest]
         public IEnumerator CloseAtPreLoaded_StabledCancel_ReclaimsChild()
@@ -244,17 +245,14 @@ namespace OneStarMaker.Tests.Streaming
                           && world.CreatedCount(DistanceWorld.SummerSeason) == 0
                           && !world.Director.ContainsScene(cell));
                 Assert.That(world.CountEvents("Removed:" + cell) + world.CountEvents("CancelCleanedUp:" + cell), Is.EqualTo(1), world.Describe(scene + ": child ended once"));
-                // 取消は子を止めなかった（Stable に到達した）ことを対照にし、回収予約による実撤去が 1 回であることを見る。
-                Assert.That(world.CountEvents("Added:" + cell), Is.EqualTo(1), world.Describe(scene + ": cancel alone did not stop the child"));
-                Assert.That(world.UnloadCount(cell), Is.EqualTo(1), world.Describe(scene + ": child unloaded once"));
-                if (fault is OperationCanceledException)
-                {
-                    Assert.That(world.Backend.AddFailure(cell), Is.Null, world.Describe(scene + ": cancel becomes a normal return"));
-                }
-                else if (fault != null)
-                {
-                    Assert.That(world.Backend.AddFailure(cell), Is.SameAs(fault), world.Describe(scene + ": original exception"));
-                }
+                // SS-1（T11）: 子は自分の群の締切（Unity ロードの開始）の前なので、親の撤去は子を取り消す。
+                // 以前は取消が無視されて Stable に到達し、回収の予約で外していた（Added 1・実撤去 1）。
+                Assert.That(world.CountEvents("CancelCleanedUp:" + cell), Is.EqualTo(1), world.Describe(scene + ": canceled in the window"));
+                Assert.That(world.CountEvents("Added:" + cell), Is.EqualTo(0), world.Describe(scene + ": the cancel stops the child before its Unity load"));
+                // 取消の掃除も Unity の unload の呼び出しを 1 回行う（実ロード 0 とは別に数える。revision 12 で 1 のまま見ると決めた）。
+                Assert.That(world.UnloadCount(cell), Is.EqualTo(1), world.Describe(scene + ": the cancel cleanup calls the unload once"));
+                // Stable 後のフックの設定（fault）は、子が hook に届かないので効かない。旧い要求は窓の中の取消として正常に戻る。
+                Assert.That(world.Backend.AddFailure(cell), Is.Null, world.Describe(scene + ": the canceled Add returns normally"));
 
                 sibling.TrySetResult();
                 await world.WaitAsync(scene + " switched", () => switching!.Value.Status != UniTaskStatus.Pending);

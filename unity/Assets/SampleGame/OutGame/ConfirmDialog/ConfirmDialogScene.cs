@@ -46,7 +46,8 @@ namespace SampleGame.OutGame.Scenes
 
         private void HandleDecided(bool _)
         {
-            SceneController.UnloadScene(SceneResource.Identity).Forget();
+            // 名前ではなく自分の個体を外す（同じ名前の次の世代へ届かない）。失敗は Director がログする。
+            Scenes.Remove(Self);
         }
     }
 }

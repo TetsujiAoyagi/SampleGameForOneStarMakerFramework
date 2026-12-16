@@ -3,6 +3,7 @@
 using System;
 using System.Collections;
 using System.Collections.Generic;
+using System.Runtime.CompilerServices;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
@@ -256,7 +257,8 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>
         /// PreLoad の取消（Unload による）は Add を正常復帰させ、対象は CancelCleanedUp で終わる。生成前の失敗は対象なしで元例外。
-        /// 対象の無い Remove は後発の個体に結び付かない。外部トークンで取り消した先発への合流者は OperationCanceledException。
+        /// 対象の無い Remove は後発の個体に結び付かない。外部トークンで取り消した先発は OperationCanceledException、
+        /// 合流者は自分の需要で個体を続け、正常に戻る（SS-1 の §4.10「先発の取消で合流者にも OCE」を変える行）。
         /// </summary>
         [UnityTest]
         public IEnumerator CancelAndMissing_DistinguishTarget()
@@ -287,21 +289,26 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(await later.Target, Is.Not.Null, "AC3: later Add has its own target");
             await Ops.BeginUnload("Solo").Request;
 
-            Factory.OnCreated = created => created.PreLoadAction = ct => UniTask.Never(ct);
+            var preLoadGate = new UniTaskCompletionSource();
+            Factory.OnCreated = created => created.PreLoadAction = ct => preLoadGate.Task.AttachExternalCancellation(ct);
             using var cts = new CancellationTokenSource();
             var externalLeader = Director.AddScene("Solo", null, cts.Token);
             var follower = Ops.BeginAdd("Solo");
             await WaitAsync("AC3 external preloading", () => StateIs("Solo", SceneState.PreLoading));
             cts.Cancel();
             Assert.That(await CaptureAsync(externalLeader), Is.InstanceOf<OperationCanceledException>(), "AC3: leader canceled");
-            Assert.That(await CaptureAsync(follower.Request), Is.InstanceOf<OperationCanceledException>(), "AC3: follower canceled");
+            preLoadGate.TrySetResult();
+            Assert.That(await CaptureAsync(follower.Request), Is.Null, "AC3: follower returns normally on its own demand");
             var followerLifetime = await follower.Target;
             Assert.That(followerLifetime, Is.Not.Null, "AC3: follower keeps the selected target");
-            Assert.That(await followerLifetime!.Ended, Is.EqualTo(SceneLifetimeEnd.CancelCleanedUp));
+            Assert.That(Director.IsSceneStable("Solo"), Is.True, "AC3: the instance continues");
+            Assert.That(followerLifetime!.Ended.Status, Is.EqualTo(UniTaskStatus.Pending), "AC3: not canceled by the leader");
+            await Ops.BeginUnload("Solo").Request;
+            Assert.That(await followerLifetime.Ended, Is.EqualTo(SceneLifetimeEnd.Removed));
         });
 
         /// <summary>
-        /// Stable 後のフック例外は同じ例外を要求へ返し、対象は null にせず、後の実撤去まで終わらない。
+        /// Stable 後のフック例外は同じ例外を要求へ返し、対象は null にしない。個体は失敗として回収される（SS-1 の N5・AC7。以前は後の実撤去まで残った）。
         /// 保留を繰り返しても取消・保留を実撤去と扱わない。Director の解体は Removed と報告しない。
         /// </summary>
         [UnityTest]
@@ -316,11 +323,8 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(await CaptureAsync(faulted.Request), Is.SameAs(fault), "AC3: original exception");
             var lifetime = await faulted.Target;
             Assert.That(lifetime, Is.Not.Null, "AC3: target retained after a Stable hook fault");
-            await HoldAsync(
-                "AC3 stable after fault",
-                () => Director.IsSceneStable("Solo") && lifetime!.Ended.Status == UniTaskStatus.Pending);
-            await Ops.BeginUnload("Solo").Request;
-            Assert.That(await lifetime!.Ended, Is.EqualTo(SceneLifetimeEnd.Removed), "AC3: ended by the later removal");
+            Assert.That(await lifetime!.Ended, Is.EqualTo(SceneLifetimeEnd.Removed), "AC7: reclaimed after a Stable hook fault");
+            Assert.That(Director.ContainsScene("Solo"), Is.False, "AC7: not left Stable");
 
             Factory.OnCreated = null;
             var gate = new UniTaskCompletionSource();
@@ -414,7 +418,8 @@ namespace OneStarMaker.Tests.SceneSystem
 
         /// <summary>
         /// 親 P が子孫の列挙で失敗した時、P と P が取った未進行の子 C の所有だけを外し、合流者を失敗で起こす。
-        /// 別の先発が持つ X の所有は残り、通過待ちの Add は P を再評価して完了し、C は改めて撤去できる。
+        /// 別の先発が持つ X の所有は残る。P と C は状態を巻き戻さず、開き直しもしない（§4.2 の IsClosing は一方向）。止めた例外を
+        /// 解放の失敗として閉じたまま残るので、通過待ちの Add は待ち続けずにその失敗で決着する。
         /// 別の木では同じ相の兄弟の一方が失敗しても、他方のフックが決着するまで親は未決着で、兄弟の所有も残る。
         /// </summary>
         [UnityTest]
@@ -467,9 +472,9 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(pUnloadFailure, Is.Not.Null, "AC2: enumeration failure reaches the caller");
             Assert.That(cJoin, Is.Not.Null, "AC2: join issued from the cancel callback");
             Assert.That(await CaptureAsync(cJoin!.Value.Request), Is.Not.Null, "AC2: joiner woken with the failure");
-            await WaitAsync("AC2 P add re-evaluated", () => pAdd!.Value.Request.Status != UniTaskStatus.Pending);
-            await pAdd!.Value.Request;
-            Assert.That(await pAdd.Value.Target, Is.SameAs(Director.GetCurrentLifetime("P")), "AC2: waiting Add completes on P");
+            await WaitAsync("AC2 P add settled", () => pAdd!.Value.Request.Status != UniTaskStatus.Pending);
+            Assert.That(await CaptureAsync(pAdd!.Value.Request), Is.Not.Null, "§4.2: the waiting Add settles with P's saved failure (P is not reopened)");
+            Assert.That(Director.GetCurrentInstance("P")!.IsClosing, Is.True, "§4.2: P stays closed");
             Assert.That(Director.IsSceneStable("P") && Director.IsSceneStable("C"), Is.True, "AC2: unstarted scenes not rolled back");
             Assert.That(Director.HasUnloadClaim("P") || Director.HasUnloadClaim("C"), Is.False, "AC2: P and C claims released");
             Assert.That(Director.HasUnloadClaim("X"), Is.True, "AC2: X stays owned by its leader");
@@ -483,8 +488,7 @@ namespace OneStarMaker.Tests.SceneSystem
             xGate.TrySetResult();
             await xUnload;
             Assert.That(UnloadCount("X"), Is.EqualTo(1), "AC2: X unloaded once");
-            await Ops.BeginUnload("C").Request;
-            Assert.That(Director.ContainsScene("C"), Is.False, "AC2: C can be removed again");
+            Assert.That(Director.GetCurrentInstance("C")!.IsClosing, Is.True, "§4.2: C (claimed by P's removal) stays closed with the failure");
             Factory.OnCreated = null;
             Director.Dispose();
 
@@ -585,6 +589,12 @@ namespace OneStarMaker.Tests.SceneSystem
             return count;
         }
 
+        /// <summary>記録した通知の中の位置（無ければ -1）。通知の順を比べる。</summary>
+        protected int IndexOfEvent(string entry) => _events.IndexOf(entry);
+
+        /// <summary>記録した通知の中の最後の位置（無ければ -1）。</summary>
+        protected int LastIndexOfEvent(string entry) => _events.LastIndexOf(entry);
+
         protected bool StateIs(string id, SceneState state)
             => Director.ContainsScene(id) && Director.GetSceneState(id) == state;
 
@@ -625,18 +635,70 @@ namespace OneStarMaker.Tests.SceneSystem
             }
         }
 
-        protected static async UniTask<Exception?> CaptureAsync(UniTask task)
+        /// <summary>完了を待って例外を返す（成功なら null）。FrameLimit の上限つき（届かなければ失敗）。</summary>
+        protected async UniTask<Exception?> CaptureAsync(
+            UniTask task,
+            [CallerMemberName] string member = "",
+            [CallerLineNumber] int line = 0)
         {
             try
             {
-                await task;
+                await Within(task, member, line);
                 return null;
+            }
+            catch (AssertionException)
+            {
+                throw;
             }
             catch (Exception ex)
             {
                 return ex;
             }
         }
+
+        /// <summary>
+        /// FrameLimit の上限つきで完了を待つ。上限までに完了しなければ失敗にする（誤った実装で次の検査へ進まず止まる事をなくす）。
+        /// 完了の後の継続は完了の source の中で同期に走るとは限らない。完了の時点の状態を読む言明は、完了の source の直接の継続で読む。
+        /// </summary>
+        protected async UniTask Within(UniTask task, [CallerMemberName] string member = "", [CallerLineNumber] int line = 0)
+        {
+            using var limit = new CancellationTokenSource();
+            task = task.Preserve();
+            var winner = await UniTask.WhenAny(task, FrameLimitTask(limit.Token));
+            limit.Cancel();
+            if (winner != 0)
+            {
+                Assert.Fail(member + ":" + line + ": not completed within " + FrameLimit + " frames | " + Describe());
+            }
+
+            // 完了済み。例外はここで伝わる。
+            await task;
+        }
+
+        /// <inheritdoc cref="Within(UniTask, string, int)"/>
+        protected async UniTask<T> Within<T>(UniTask<T> task, [CallerMemberName] string member = "", [CallerLineNumber] int line = 0)
+        {
+            using var limit = new CancellationTokenSource();
+            var (completed, result) = await UniTask.WhenAny(task, FrameLimitTask(limit.Token));
+            limit.Cancel();
+            if (!completed)
+            {
+                Assert.Fail(member + ":" + line + ": not completed within " + FrameLimit + " frames | " + Describe());
+            }
+
+            return result;
+        }
+
+        /// <inheritdoc cref="Within(UniTask, string, int)"/>
+        protected UniTask<ISceneInstance> Within(SceneRequest request, [CallerMemberName] string member = "", [CallerLineNumber] int line = 0)
+            => Within(request.AsUniTask(), member, line);
+
+        /// <inheritdoc cref="Within(UniTask, string, int)"/>
+        protected UniTask<SceneEnd> Within(SceneRemoval removal, [CallerMemberName] string member = "", [CallerLineNumber] int line = 0)
+            => Within(removal.AsUniTask(), member, line);
+
+        private static UniTask FrameLimitTask(CancellationToken ct)
+            => UniTask.DelayFrame(FrameLimit, PlayerLoopTiming.Update, ct).SuppressCancellationThrow().AsUniTask();
 
         protected string Describe()
             => "lastEvent: " + (_events.Count > 0 ? _events[_events.Count - 1] : "(none)")

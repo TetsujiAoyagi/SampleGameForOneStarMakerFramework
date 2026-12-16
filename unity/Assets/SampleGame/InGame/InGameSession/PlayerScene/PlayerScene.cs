@@ -148,17 +148,22 @@ namespace SampleGame.InGame
         {
             try
             {
-                // NecessaryAlways 子の OnStabled は親 OnLoaded（controller 生成）より先に走り得る。
+                // NecessaryAlways の子の OnStabled は親の OnLoaded（controller の生成）より先に走る。hook の中では待たず、
+                // この継続で親の service の公開（親の Stable）を待つ。親の Ready は待たない（子の Ready を妨げない）。
                 // 15 秒上限は付けない。失敗時も入力は上げない。
-                await UniTask.WaitUntil(
-                    () =>
-                    {
-                        _sessionServices = TryResolveSessionServices();
-                        return _sessionServices != null;
-                    },
-                    cancellationToken: ct);
+                var parent = ParentScene
+                    ?? throw new InvalidOperationException("PlayerScene には InGameSession の親が要ります。");
+                try
+                {
+                    _sessionServices = await parent.WaitService<IInGameSessionServices>(ct);
+                }
+                catch (SceneServiceUnavailableException)
+                {
+                    // 公開の前に親の撤去・失敗が始まった。入力は上げない。
+                    return;
+                }
 
-                if (_sessionServices == null || _flyer == null)
+                if (_flyer == null)
                 {
                     return;
                 }
@@ -191,17 +196,6 @@ namespace SampleGame.InGame
                     _flyer.InputEnabled = false;
                 }
             }
-        }
-
-        private IInGameSessionServices? TryResolveSessionServices()
-        {
-            var parent = SceneResource.Parent;
-            if (parent == null)
-            {
-                return null;
-            }
-
-            return SceneQuery.GetLoadedScene(parent.Identity) as IInGameSessionServices;
         }
     }
 }

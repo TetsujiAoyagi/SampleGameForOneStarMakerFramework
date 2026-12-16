@@ -102,6 +102,8 @@ MessagePack wire 上の `elapsedMs` は型都合で常に存在するが、**exp
 
 `ScenePhase` は状態から次の状態へ進む時に、終わった状態名と滞在時間を Verbose で出す。`None` と常駐の `Stable` は出さず、最後の `AfterUnloading` は管理集合からの除去時に閉じる。`Release()` による一括解放では最後の phase は欠測する。ViewOut は `PreUnloading` より前なので phase のどれにも含まれない。
 
+`SceneLoad`・`SceneUnload`・`ScenePhase` の payload には、作用した Scene の個体の連番 `TelemetryPayload.InstanceSequence`（[§05 §5.14](05-scene.md) の `ISceneInstance.Sequence`）が入る。DebugSocket の wire では `DebugTelemetryPayloadV1` の Key 21（optional i64）、JSON の file sink では `payloadInstanceSequence` である。連番は SceneDirector の中で受理の順に 1 から振る観測用の値で、run ごとに変わる。比較の key にしない。個体が決まらない行（対象が無い Unload など）では欠測する（wire では省略、file sink では 0）。span の名前・stage・`targetIdentity` は変えていない。同じ identity の行を個体に結ぶには、traceId や行順ではなくこの連番を使う。DebugStudio は wire の項目を受けるが、export と表示にはまだ出さない。
+
 `SceneLoad` の stage は `Completed`、`AlreadyActive`、`Joined`、`Canceled`、`Failed`。`SceneUnload` は `Completed`、`Joined`、`NotManaged`、`AlreadyUnloading`、`AlreadyDeferred`、`CancelRequested`、`Deferred`、`Failed`。`Completed` は API が正常に戻った事で、unload が実際に対象を除去した事は保証しない。`CancelRequested` は取消の依頼であり、取消が効いた事は保証しない。合流した load の成否は先発が `Completed` の場合だけ成功である。
 
 同じ session と identity の `ScenePhase` を producerSequence の順に読むと `PreLoading` から `AfterUnloading` までが一つの寿命で、同じ identity の寿命は重ならない。要求の完了行は phase に対して前後しうるため、要求を行順や traceId で特定の寿命に結び付けない。再帰で作られた Scene と親によって落ちた子には、その Scene 自身の要求行が無い場合もある。
@@ -167,3 +169,4 @@ Summary では `ScenePhase`、`AlreadyActive`、`NotManaged`、`AlreadyUnloading
 |---|---|
 | 2026-08-01 | 初版。§16 は Update 基盤が占有していたため §28 として採番 |
 | 2026-08-15 | 設計理由（§1.1〜§1.3）と決定済み論点（§7）を計画書から吸収し、本書を単独で読めるようにした |
+| 2026-12-16 | Scene の payload に個体の連番（`InstanceSequence`）を足した（SS-1、PR #293） |

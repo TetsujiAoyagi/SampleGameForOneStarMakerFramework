@@ -547,11 +547,28 @@ namespace OneStarMaker.Tests.Streaming
                 CellCompanionSet.Full,
                 () => null,
                 logger ?? NullLogger.Instance,
+                FakeReadyAdder(controller, query),
                 streamingDriverFactory: driverFactory);
             _seasons.Add(season);
 
             return new Fixture(season, query, controller, terminals, driverHolder, queryBackend);
         }
+
+        /// <summary>
+        /// 偽の Director には新しい入口が無いので、Add の後に同じ個体の Stable を待つ旧い流れを test の側で持つ
+        /// （本番は <see cref="SessionSeasonController.ReadyAdder"/> の IScenes.Add で、polling を書かない）。
+        /// </summary>
+        private static Func<string, CancellationToken, UniTask<SceneBase>> FakeReadyAdder(ISceneController controller, ISceneQuery query)
+            => async (identity, ct) =>
+            {
+                await controller.AddScene(identity, afterOnLoadedTask: null, ct: ct);
+                var captured = query.GetLoadedScene(identity)
+                    ?? throw new InvalidOperationException($"AddScene('{identity}') 完了後に個体を捕捉できません。");
+                await UniTask.WaitUntil(
+                    () => ReferenceEquals(query.GetLoadedScene(identity), captured) && query.IsSceneStable(identity),
+                    cancellationToken: ct);
+                return captured;
+            };
 
         private SceneResource Track(SceneResource resource)
         {

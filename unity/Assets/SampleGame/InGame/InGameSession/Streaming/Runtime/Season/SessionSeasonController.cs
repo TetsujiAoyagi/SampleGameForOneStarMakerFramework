@@ -46,6 +46,8 @@ namespace SampleGame.InGame.Streaming
         private readonly SceneTerminalTracker _tracker;
         private readonly ITrackedSceneStreamingBackend _streamingBackend;
         private readonly IssuedSceneController _issuedScenes;
+        // 季節と源流の Add の本体。await は Ready の個体の SceneBase で戻る（本番は IScenes.Add。Stable の polling を書かない）。
+        private readonly Func<string, CancellationToken, UniTask<SceneBase>> _addReady;
         private readonly CellCompanionSet _companionSet;
         private readonly Func<Vector3?> _focusProvider;
         private readonly Microsoft.Extensions.Logging.ILogger _logger;
@@ -82,6 +84,7 @@ namespace SampleGame.InGame.Streaming
             CellCompanionSet companionSet,
             Func<Vector3?> focusProvider,
             Microsoft.Extensions.Logging.ILogger logger,
+            Func<string, CancellationToken, UniTask<SceneBase>> addReady,
             Func<ISceneStreamingBackend, StreamingCandidateSet, SessionWorldStreamingDriver>? streamingDriverFactory = null,
             Func<ISceneController, ISceneQuery, Func<IReadOnlyList<string>>, SessionCellCompanionLoadDriver>? companionDriverFactory = null)
         {
@@ -96,6 +99,7 @@ namespace SampleGame.InGame.Streaming
             _tracker = new SceneTerminalTracker(terminalEvents, _registry.CompleteInstance);
             _streamingBackend = streamingBackend ?? throw new ArgumentNullException(nameof(streamingBackend));
             _issuedScenes = new IssuedSceneController(this, sceneController);
+            _addReady = addReady ?? throw new ArgumentNullException(nameof(addReady));
             _streamingDriverFactory = streamingDriverFactory
                 ?? ((backend, candidates) => new SessionWorldStreamingDriver(backend, candidates, _focusProvider, _logger));
             _companionDriverFactory = companionDriverFactory
@@ -370,26 +374,56 @@ namespace SampleGame.InGame.Streaming
             }
         }
 
-        private async UniTask<SceneBase> AddAndCaptureStableAsync(string identity, CancellationToken ct)
+        /// <summary>
+        /// 新しい入口（<see cref="IScenes.Add"/>）で Ready の個体を出し、その SceneBase を返す <see cref="_addReady"/> を作る。
+        /// await は個体の Ready で戻るので、Stable の polling と、名前で個体を引き直す照合が要らない。
+        /// SceneBase は service の公開の間（Ready の直後を含む）だけ <see cref="ISceneInstance.TryGetService{T}"/> で取れる。
+        /// </summary>
+        internal static Func<string, CancellationToken, UniTask<SceneBase>> ReadyAdder(IScenes scenes)
         {
-            await _issuedScenes.AddScene(
-                identity,
-                afterOnLoadedTask: null,
-                ct: ct);
-
-            // Add の戻りは Stable を保証しない。個体を捕捉してから Query で同一個体の Stable を待つ。
-            var captured = _query.GetLoadedScene(identity);
-            if (captured == null)
+            if (scenes == null)
             {
-                throw new InvalidOperationException($"AddScene('{identity}') 完了後に個体を捕捉できません。");
+                throw new ArgumentNullException(nameof(scenes));
             }
 
+            return async (identity, ct) =>
+            {
+                var instance = await scenes.Add(identity, ct);
+                if (!instance.TryGetService<SceneBase>(out var scene))
+                {
+                    throw new InvalidOperationException($"Add('{identity}') の個体は Ready の直後に撤去が始まりました。");
+                }
+
+                return scene;
+            };
+        }
+
+        private async UniTask<SceneBase> AddAndCaptureStableAsync(string identity, CancellationToken ct)
+        {
+            // 発行の記録（停止後の拒否と、枝の終了処理の待ち）は今と同じく Add の前に取る。
+            ThrowIfCannotIssueAdd(identity);
+            if (!_registry.TryRegisterAdd(identity, out var opId))
+            {
+                throw new InvalidOperationException($"発行停止後の AddScene は拒否します: '{identity}'。");
+            }
+
+            SceneBase captured;
+            try
+            {
+                // await は Ready の個体で戻る（Add の戻りの後に Stable を待つ polling は要らない）。
+                captured = await _addReady(identity, ct);
+                _registry.RememberAddOp(identity, opId);
+            }
+            catch
+            {
+                _registry.CompleteOp(opId);
+                throw;
+            }
+
+            var gen = _tracker.RegisterObservedInstance(captured);
+            _registry.BindInstance(opId, gen);
+            _registry.BindIncompleteForIdentity(identity, gen);
             BindCapturedInstance(identity, captured);
-
-            await UniTask.WaitUntil(
-                () => _query.IsSceneStable(identity) && ReferenceEquals(_query.GetLoadedScene(identity), captured),
-                cancellationToken: ct);
-
             return captured;
         }
 
