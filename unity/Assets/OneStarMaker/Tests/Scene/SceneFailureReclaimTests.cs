@@ -490,6 +490,133 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
+        /// N5・AC7・§4.4: 3 階層（P → M → A・B、全部 NecessaryAlways の群）。M の OnLoaded が投げ、取消の掃除が P から M へ再帰した先で
+        /// A の PreUnload が 1 回だけ投げて止まる。止まった再帰の記録は根まで届き、回収は A・B を再開して P・M の掃除まで進む。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator NestedLoadedFault_ChildPreUnloadFaultOnce_ReclaimCompletes()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(
+                ("P", null, LoadType.OnDemand),
+                ("M", "P", LoadType.NecessaryAlways),
+                ("A", "M", LoadType.NecessaryAlways),
+                ("B", "M", LoadType.NecessaryAlways));
+            var loadedFault = new InvalidOperationException("ss1 middle OnLoaded fault");
+            var childFault = new InvalidOperationException("ss1 nested child PreUnload fault once");
+            var loadedGate = new UniTaskCompletionSource();
+            var loadedEntered = false;
+            var middleLoads = 0;
+            var childPreUnloads = 0;
+            var bUnloads = 0;
+            Factory.OnCreated = created =>
+            {
+                if (IsScene(created, "M") && ++middleLoads == 1)
+                {
+                    created.LoadedAction = async _ =>
+                    {
+                        loadedEntered = true;
+                        await loadedGate.Task;
+                        throw loadedFault;
+                    };
+                }
+                else if (IsScene(created, "A"))
+                {
+                    created.PreUnLoadAction = () => ++childPreUnloads == 1 ? UniTask.FromException(childFault) : UniTask.CompletedTask;
+                }
+            };
+            Director.UnitySceneUnloadAction = id =>
+            {
+                if (id == "B")
+                {
+                    bUnloads++;
+                }
+
+                return UniTask.CompletedTask;
+            };
+            LogAssert.Expect(LogType.Exception, new Regex("ss1 nested child PreUnload fault once"));
+
+            var legacy = Director.AddScene("P", null, CancellationToken.None);
+            await WaitAsync("M OnLoaded entered", () => loadedEntered);
+            var root = Director.GetCurrentInstance("P")!;
+            var m = Director.GetCurrentInstance("M")!;
+            var a = Director.GetCurrentInstance("A")!;
+            var b = Director.GetCurrentInstance("B")!;
+            Assert.That(a.HasReachedReady && b.HasReachedReady, Is.True, "A and B are Ready before M's OnLoaded");
+            loadedGate.TrySetResult();
+
+            Assert.That(await CaptureAsync(legacy), Is.SameAs(loadedFault), "the legacy Add throws the original exception");
+            Assert.That((await Within(root.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Failed), "P ends Failed");
+            Assert.That((await Within(m.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "M ends");
+            Assert.That((await Within(a.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "A is resumed and ends");
+            Assert.That((await Within(b.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "B ends");
+            Assert.That(childPreUnloads, Is.EqualTo(2), "A's PreUnload is resumed once");
+            Assert.That(bUnloads, Is.EqualTo(1), "B's Unity scene is released once");
+            Assert.That(Director.ContainsScene("P") || Director.ContainsScene("M") || Director.ContainsScene("A") || Director.ContainsScene("B"),
+                Is.False, "nothing is left");
+
+            var again = await Within(Scenes.Add("P"));
+            Assert.That(again.HasReachedReady, Is.True, "the same name is issued again and reaches Ready");
+        });
+
+        /// <summary>
+        /// N3・N5・§4.4: 根 P の OnLoaded が投げた時、Unity ロード中の IncrementalAlways の子 I は、ロードの決着を待ってから回収する。
+        /// ロードの gate を開く前は I は終わらず実体の解放も呼ばれず、開いた後に解放 1 回・ParentRemoved・残留なし（解放はロードの完了の後）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator RootLoadedFault_LoadingIncrementalChild_ReclaimedAfterItsLoad()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("P", null, LoadType.OnDemand), ("I", "P", LoadType.IncrementalAlways));
+            var loadedFault = new InvalidOperationException("ss1 root OnLoaded fault with loading IA child");
+            var loadedGate = new UniTaskCompletionSource();
+            var loadedEntered = false;
+            var childGate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["I"] = childGate;
+            var childGateOpened = false;
+            var childUnloads = 0;
+            var childUnloadedBeforeLoad = false;
+            Factory.OnCreated = created =>
+            {
+                if (IsScene(created, "P"))
+                {
+                    created.LoadedAction = async _ =>
+                    {
+                        loadedEntered = true;
+                        await loadedGate.Task;
+                        throw loadedFault;
+                    };
+                }
+            };
+            Director.UnitySceneUnloadAction = id =>
+            {
+                if (id == "I")
+                {
+                    childUnloads++;
+                    childUnloadedBeforeLoad |= !childGateOpened;
+                }
+
+                return UniTask.CompletedTask;
+            };
+
+            var legacy = Director.AddScene("P", null, CancellationToken.None);
+            await WaitAsync("P OnLoaded entered and I loading", () => loadedEntered && StateIs("I", SceneState.Loading));
+            var child = Director.GetCurrentInstance("I")!;
+            loadedGate.TrySetResult();
+
+            await HoldAsync("I is not reclaimed while its Unity load is in flight",
+                () => child.WhenEnded.Status == UniTaskStatus.Pending && childUnloads == 0);
+            childGateOpened = true;
+            childGate.TrySetResult();
+
+            Assert.That(await CaptureAsync(legacy), Is.SameAs(loadedFault), "the legacy Add throws the original exception");
+            Assert.That((await Within(child.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "I ends ParentRemoved");
+            Assert.That(childUnloads, Is.EqualTo(1), "I's Unity scene is released once");
+            Assert.That(childUnloadedBeforeLoad, Is.False, "I's release comes after its load completed");
+            await WaitAsync("nothing left", () => !Director.ContainsScene("P") && !Director.ContainsScene("I"));
+        });
+
+        /// <summary>
         /// N3・N5・§4.4・I4: 根 P の OnStabled が投げる（P は Active）。P の撤去は NA の子 A と IncrementalAlways の子 B を所有して PreUnload を始め、
         /// A の PreUnload が 1 回だけ投げて止まる。回収は別の群の B も、止まった撤去の所有のまま引き継いで終わらせる（実体の解放は 1 回）。
         /// </summary>

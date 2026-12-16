@@ -247,6 +247,8 @@ namespace OneStarMaker.Runtime.SceneSystem
             var owned = new List<UnloadClaim>(4);
             var claim = TakeClaim(pair, null);
             owned.Add(claim);
+            // この試行の記録だけを残す（前の試行の古い記録を、失敗の回収が拾わないように）。
+            pair.StrandedDescendants = null;
             try
             {
                 await RemoveSceneCore(pair, claim, owned);
@@ -644,13 +646,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return;
             }
 
-            var stranded = new List<ScenePair>(owned.Count - from);
+            var stranded = pair.StrandedDescendants ??= new List<ScenePair>(owned.Count - from);
             for (var i = from; i < owned.Count; i++)
             {
                 stranded.Add(owned[i].Pair);
             }
-
-            pair.StrandedDescendants = stranded;
         }
 
         private async UniTask CleanupCanceledSceneCore(ScenePair pair)
@@ -660,6 +660,34 @@ namespace OneStarMaker.Runtime.SceneSystem
             var inactiveChildren = new List<ScenePair>();
             var otherGroups = new List<SceneGroup>();
             var owned = new List<UnloadClaim>();
+
+            // この試行の記録だけを残す（前の試行・開き直した撤去の古い記録を、失敗の回収が拾わないように）。
+            pair.StrandedDescendants = null;
+
+            // 締切を越えた別の群の子（IncrementalAlways など）は、進行中のロードの決着を待ってから、待った後の状態で分類する。
+            // ロードの途中で掃除すると、実体のロードが掃除の後に完了して外す持ち主が居なくなる（待つ間に Ready に達して
+            // 回収の予約で撤去が始まる事もあるので、待つ前の分類は使わない）。
+            var loadingOtherGroups = new List<ScenePair>();
+            foreach (var child in pair.SceneBase.SceneResource.Children)
+            {
+                if (_currentScenes.TryGetValue(child.Identity, out var childPair)
+                    && !ReferenceEquals(childPair.Group, pair.Group)
+                    && childPair.Group.DeadlinePassed
+                    && !childPair.SceneBase.Lifecycle.IsActive
+                    && !childPair.SceneBase.Lifecycle.IsUnloadStarted)
+                {
+                    loadingOtherGroups.Add(childPair);
+                }
+            }
+
+            if (loadingOtherGroups.Count > 0)
+            {
+                await AwaitRemainingInFlightLoads(loadingOtherGroups);
+                if (!IsCurrentOrThrowIfClosed(pair))
+                {
+                    return;
+                }
+            }
 
             // 子シーンを分類する。
             // 既に active へ到達した subtree は sibling-safe な 3-phase でまとめて落とし、
@@ -734,7 +762,22 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             for (var i = 0; i < inactiveChildren.Count; i++)
             {
-                await CleanupCanceledScene(inactiveChildren[i]);
+                var inactiveChild = inactiveChildren[i];
+                try
+                {
+                    await CleanupCanceledScene(inactiveChild);
+                }
+                catch
+                {
+                    // 再帰の先の掃除が子孫の失敗で止まった。その記録をこの組へ移し、失敗の回収の根まで届ける。
+                    if (inactiveChild.StrandedDescendants is { } nested)
+                    {
+                        inactiveChild.StrandedDescendants = null;
+                        (pair.StrandedDescendants ??= new List<ScenePair>()).AddRange(nested);
+                    }
+
+                    throw;
+                }
             }
 
             if (!IsCurrentOrThrowIfClosed(pair))
