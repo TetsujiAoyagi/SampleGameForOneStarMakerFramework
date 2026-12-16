@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（差し戻し 3 巡目（R1）を B で直した。修正差分のレビュー（発見 C と C' の 2 巡目）、判定 C の再利用の点検、証拠の監査、所見の突き合わせ、全回帰ゲートが残る）
+- status: `C`（差し戻し 3 巡目（R1）を B で直した。発見 C の修正差分の確認は完了し、阻害の指摘なし。修正差分のレビュー（C' の 2 巡目）、判定 C の再利用の点検、証拠の監査、所見の突き合わせ、全回帰ゲートが残る）
 - branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
 - implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `09d6cb51`（差し戻し 3 巡目の後。前の head は `271c5204`・`eb184197`・`12626874`）
@@ -20,7 +20,7 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 31 件の run の生の結果、patch、diff、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。送信側の fetch は通った。受け取り側の取得の確認は未
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。1 巡目の bundle（凍結した計画 §1〜§5.5、§6 の本文、完全 diff、head の T0・T1）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/cprime-blind-bundle.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。送信側の fetch は通った。C' 1 巡目の所見（答えの全文・指示書・log）は同じ所の `cprime-r1-findings.md`
 - 引継ぎ票:
-  - 次の Phase・役割: (1) 修正差分 `271c5204..09d6cb51` のレビュー: 発見 C の担当（R1 の解消と、走査の変更が他の言明を変えない事）と C' の 2 巡目（1 巡目と同じ blind 入力に、修正差分と §8 の C' 用決定記録だけを足す。E1 の決定記録の確認を含む）。(2) 判定 C の再利用の点検（flow.md の「限定 run と patch の run の再利用」。変更は `SceneDirector.TreeClosure.cs` の 3 つの走査と test 1 件）。(3) 証拠の監査、判定 C と監査の所見の突き合わせ。(4) 最終の head で全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、検証用の checkout）
+  - 次の Phase・役割: (1) 修正差分 `271c5204..09d6cb51` のレビュー: 発見 C の担当は完了（§7 の 3 巡目。阻害の指摘なし）。残りは C' の 2 巡目（1 巡目と同じ blind 入力に、修正差分と §8 の C' 用決定記録だけを足す。E1 の決定記録の確認を含む）。(2) 判定 C の再利用の点検（flow.md の「限定 run と patch の run の再利用」。変更は `SceneDirector.TreeClosure.cs` の 3 つの走査と test 1 件）。(3) 証拠の監査、判定 C と監査の所見の突き合わせ。(4) 最終の head で全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、検証用の checkout）
   - 読む範囲: B は既定（§0〜§5、§6〜§8）。C' の 2 巡目は 1 巡目と同じ blind 入力に、修正差分と §8 の C' 用決定記録（R1・E1 の結論と理由）だけを足す
   - 必要な権限: B は製品と test の変更、検証用の checkout の Unity（他の session の Unity と重ねない）。C' は読むだけ
   - 停止規則: 修正が N1 以外の凍結条件の意味を変えるなら A へ戻す。全回帰ゲートは C' の 2 巡目の後
@@ -775,6 +775,20 @@ catch (SceneReleaseFailedException ex)
 - 実行したテスト: なし（Unity は使っていない）。B の T1（検証用の checkout `D:/repositories/unity/osm-v/ss2m1`、HEAD `271c5204`、`TestResults/b3-t1-run1`）の XML を読んだ: root の result Passed、630 / 630、failed 0・inconclusive 0・skipped 0、`step.json` は passed・exitCode 0、見張りの理由 `runner-exited`。修正で足した・書き直した test（`ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent`・`ParentRemove_ChildFailsAfterDeadline_ReclaimEndsChild`・`StabledRemovesOwnAncestor_NotReady`・`UserRemoveOfIncrementalChild_ParentFailsMidway_KeepsNormalHookHandling`・`ParentRemovedAfterPreLoad_LegacyThrowsInvalidOperation`）と T22 の guard は XML に在り Passed。この run は B の証拠で、判定 C の限定 run の代わりにしない。
 - 未確認事項: W5 の patch での赤（判定 C）。W19 は 1 巡目のまま判定 C の patch の run に残る。
 - 担当・モデル: Claude（Anthropic）の desktop の session（B・発見 C の 1 巡目と別の新しい session）。同じ系列で、B と共通の盲点がありうる。
+
+### 発見 C（3 巡目、差し戻し 3 巡目（C' の R1）の確認、2026-12-17）
+
+- 種別: 発見（差し戻しの確認）。引き継いだ commit `b5c6d48b`（PR の状態ブロックと一致。implementation head `09d6cb51` は祖先で、その後の差分は HANDOFF だけ）。読んだ範囲: 修正差分 `271c5204..09d6cb51`（`SceneDirector.TreeClosure.cs` の 3 つの走査と `SceneTreeClosureTests` の 1 件）、§6 の差し戻し 3 巡目、§8 の R1。
+- **R1 解消。** `CanAttachUnder`・`IsUnder`・`DepthOf` から `depth < 64` の打ち切りが外れ、`ParentCore` の鎖を根まで辿る。Runtime の SceneSystem に固定の段数の上限は残っていない（`< 64` の検索 0 件）。`CanAttachUnder` の各段の `Lineage` の検査と、`IsUnder` の `Lineage` の照合は変わっていない（`Lineage` の要素の鎖は辿らない。base から同じ）。
+- 打ち切りを外した走査が終わる事: `ParentCore` は `BindParent` で 1 回だけ結ばれ、結ぶ先は全部、自分の SceneResource の親の名前の世代である（`AddChild` は親の個体の名前が SceneResource の親と一致しなければ `ArgumentException`、名前だけの Add・祖先の自動生成・登録の時の結びは SceneResource の親の鎖から解く）。したがって鎖は SceneResource の親の鎖を厳密に上り、その長さで終わる。SceneResource の親の鎖の有限性は base の `ResolveNameOnlyParent`・`AddLiveAncestorsToLineage` が上限なしの走査で既に前提にしている。code の comment の理由（「作成時に生きた親を指す」）より、この理由の方が正確だが、結論は同じなので直しは求めない（nit）。
+- 他の言明を変えない事: 64 段以下の鎖では、新旧の走査は同じ世代の集合を同じ順で見る（旧い `CanAttachUnder`・`IsUnder` は最大 64 個の世代、`DepthOf` は 64 で頭打ち。どれも 64 段以下では打ち切りに届かない）。§5.3 の判定必須の test と既存の test の木はどれも浅く、結果は変わらない。`DepthOf` の利用は cohort の外す順の並べ替え（`TreeClosure.cs` の (ii)）だけで、65 段より深い鎖でだけ順が正しくなる側に変わる。凍結条件の意味は変えていない（N1 の文言どおり）。
+- 足した test `DeepChain_ClosesAndRejectsBeyondAnyFixedDepth`: 140 段は、根から 64 段までにしか印が立たず、最深から 64 段辿っても印の無い区間に留まる深さで、旧い走査の誤りに届く（§6 の段数の説明と合う）。§5.3 の名指しに足さない B の判断は、凍結条件を足さない側で妥当と読む。
+- 証拠（検証用の checkout `D:/repositories/unity/osm-v/ss2m1`、HEAD `09d6cb51`）: `b4-r1-red`（`6e8a39cd`、名指しの 1 件）は Failed 1、`R1: AddChild under the deepest level is rejected` で Expected `Rejected` / But was `NotReady`。`b4-t1-run1`（§5.4 の起点 filter）は root の result Passed、631 / 631、failed 0・inconclusive 0・skipped 0、`step.json` は passed・exitCode 0、見張りの理由 `runner-exited`、足した test は Passed。B の証拠で、判定 C の再利用の点検の代わりにしない。
+- 1 巡目の記録との関係: 発見 C の 1 巡目は、この上限を「今の利用で届かない」として nit・後続へ送った（§7 の 1 巡目）。N1 の文言（祖先の鎖の全部）への反例として読まなかったのは発見 C の見落としで、C' の R1 の判断が正しい。
+- 現在の問いを阻害する findings: なし。
+- 実行したテスト: なし（Unity は使っていない）。
+- 未確認事項: なし（判定 C の再利用の点検は §0 の引継ぎ票の (2)）。
+- 担当・モデル: Claude（Anthropic）の desktop の session（発見 C の 2 巡目と同じ session。B・判定 C・C' と別）。同じ系列で、B と共通の盲点がありうる。
 
 ### 判定 C（2026-12-17）
 
