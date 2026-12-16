@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C の 1 巡目を記録。B への差し戻し 2 件と、owner に返す凍結条件の変更 1 件。独立レビューは未着手）
+- status: `C`（差し戻し 1 巡目を B で直した。発見 C の修正差分の読みと、owner による revision 4 の確認を待つ。判定 C・C' は未着手）
 - branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
 - implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
-- implementation head commit: `12626874`
+- implementation head commit: `eb184197`（差し戻し 1 巡目の後。前の head は `12626874`）
 - A3 凍結記録: owner（root）、2026-12-16、対象 revision 3。根拠: owner が「（M1 を）始めて。何もなければ凍結して」と指示し、凍結の前の実測 M1 が凍結条件の意味・合否を変えなかった（§5.6）。U-1 は owner が推奨の R を採った
 - risk: `high`（所有者・寿命・公開 API・並行処理を変える）
 - owner: root（依頼者）
@@ -20,7 +20,7 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: (1) owner: §7 の F3（凍結した §5.2 の B2 の行の言明を変えるか）を決める。(2) Phase B の差し戻し: §7 の F1・F2 を直す（B 適応）。F3 を owner が推奨どおり採れば、Phase A の revision 4 で §4.6・§5.2 の行を直し、B の書き直しをそのまま使う。(3) 修正の後、発見 C が修正差分だけを読む（1 巡目の差し戻し）。独立レビュー（C'）は未着手で、発見 C の差し戻しとは別に同じ head か修正後の head で行える
+  - 次の Phase・役割: (1) owner: §5.6 の revision 4（§4.6・§5.2 の B2 の行。旧い Add は窓の中の取消として正常に戻る）を確認する。外部レビューの P1-2 は「後者に賛成、凍結条件・互換表・test の言明を一致させてから再凍結」で、この revision で一致させた。(2) 発見 C: 修正差分 `5ab3109b..eb184197` の製品と test（§6 の差し戻し 1 巡目）だけを読み、F1・F2・外部レビューの P1-1・P2 の解消を確かめる。(3) その後、判定 C（§5.4 の patch。W5 は F1 の test で、W8・W11・W27・W31 は §7 の当て方で）。C' は発見 C の差し戻しと別に行える
   - 読む範囲: B は §0、§5.3〜§5.4、§6、§7。他は既定
   - 必要な権限: Unity（B の T1 と、発見 C の修正確認の限定 run。主の checkout では流さず、検証用の checkout で流す）
   - 停止規則: F1 の直しで `Instances.cs:780-786` の閉じ始めの区間に部分木の印を足すと、W5 を観測できる状態が code から無くなる。その時は B で直さず Phase A へ戻す。C' には発見 C の所見（§7）を渡さない
@@ -678,6 +678,21 @@ catch (SceneReleaseFailedException ex)
 - T1（検証用の checkout `D:/repositories/unity/osm-v/ss2m1`、§5.4 の起点 filter `OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming`、`watch-unity-run.ps1`）: implementation head で 628 件 Passed 628（`TestResults/b-t1-run5`）。途中の run（run1〜run4）の失敗は上の 1〜7 の修正の入力。§4.8 の 2 つの止める点（SS-1 の判定必須、AC1〜AC4・AC8〜AC10）はこの run に含まれる。待ちが有限に書けない経路は見つからなかった。
 - implementation head commit: §0 の欄を正とする。
 - Phase B 担当・モデル・ベンダー: Claude（Anthropic）。
+
+### 差し戻し 1 巡目（2026-12-17、発見 C の F1〜F3 と外部実装レビューの P1・P2）
+
+- 入力: §7 の発見 C の 1 巡目（F1・F2・F3、nit の §6 の 11）と、§5.6 の外部実装レビュー（P1-1・P1-2・P2）。外部レビューの P1-1 と drain の寿命は発見 C の記録に無かった（発見 C はレビューの前に点検した）。
+- 製品:
+  - **P1-1（実在を確かめた）:** 祖先の撤去が閉じ始めた後に、締切の後の子 C が `OnLoaded` の例外で失敗すると、C は Active に着かず、C の群の回収は「祖先の閉鎖の印」だけを根拠に C の終端を待ち、祖先の drain は C の Active か終端を待って、互いを待った。修正前の head（`14ea2da8`、test だけを足した commit）で反例 test が赤（`Remove(P)` が 120 frame で未完了、C は `WaitLoadChildScene`。検証用の checkout の `TestResults/b2-p11-red`）。修正: 回収が待つ member を「撤去の所有があるか撤去が始まっている物、または印があり Active に着いている物」に限った（`SceneDirector.FailedLoadCleanup.cs` の `HeldByOtherExecutor`）。印だけで Active に着いていない失敗世代は、回収が終端まで受け持つ。§4.2 の所有の表（途中で失敗すれば回収で終端）のとおりで、新しい規則ではない。
+  - **P2 drain の寿命:** 取消の掃除・非 Active の回収で終わった世代は、自分の drain と member の側の参照を外していなかった。個体の終端の公開（`PublishEnd`）で、経路に依らず相互参照を外す（撤去の flow が待っている drain は flow の局所の参照で生きる）。
+- test:
+  - `SceneTreeClosureTests.ParentRemove_ChildFailsAfterDeadline_ReclaimEndsChild`（新規。AC1 (4) の対。C の終端・要求の決着・P の完了・C と P の実体の解放 1 回・drain の参照 0）。
+  - `SceneTreeClosureTests.ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent`（新規、F1）: 需要 0 の予約で Ready に達した C の Ready の通知の中で、N に印が無い事を言明した上で、`AddChild(N, "Y")` と名前だけの `Add("Y")` が `Rejected(ParentLeaving)`、Y の Factory 0。直接の親だけを見る判定（W5）では受理される窓。
+  - `RunCanceledChildCase`（AC1 (2)(3)）に drain の参照 0 を足した（P2）。
+  - `SceneInstanceContractTests.StabledRemovesOwnAncestor_NotReady`（F2）: 旧い Add を 1 つの結果に固定した。最初に「両方の場合で正常に戻る（T22）」と固定したところ赤になり、原因は test の I/O が待たないので新しい Add が同期に Child の `OnStabled` まで進み、旧い Add が閉じ始めの後に出る事だった（2 つの場合とも）。したがって両方の場合で §4.3（T13）の `InvalidOperationException` に当たる。前提（旧い Add の前に `OnStabled` が走った）も言明した。閉じ始めの前に合流した旧い Add の正常な戻り（T22）は `ParentUnloadDuringChildOnLoadedAssetLoad_RunsOnceAfterStable_AndLeavesNoOwner` が言明する。§6 の 4 の「正常に戻るか例外かのどちらか」は撤回する。
+  - `UserRemoveOfIncrementalChild_ParentFailsMidway_KeepsNormalHookHandling`（nit、§6 の 11）: 常に通る「回収のログ 0」を、子の AfterUnload の例外の「Cleanup failure」の記録が P の失敗の有無で同じ 1 回である言明に置き換えた。
+- 計画（revision 4、§5.6）: F3 / P1-2 の B2 の旧い Add は、窓の中の取消として正常に戻る（§4.6 に行を足し、§5.2 の行を直した）。§6 の 3 の書き直しをそのまま使う。
+- T1（検証用の checkout、§5.4 の起点 filter `OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming`、`watch-unity-run.ps1`）: implementation head `eb184197` で 630 件 Passed 630（step passed・自然終了・compile error 0、log に `ObjectDisposedException` 0。`TestResults/b2-t1-run2`）。途中の run: 触った 4 class の限定 run（`b2-touched1`、81/82）と T1 の 1 回目（`b2-t1-run1`、628/630）の失敗は、上の F2 の 2 回の固定の入力（2 件目の失敗は 1 件目が待たなかった旧い Add の例外の漏れ）。
 
 ### 動作確認
 
