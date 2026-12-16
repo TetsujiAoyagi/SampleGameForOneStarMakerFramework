@@ -243,8 +243,9 @@ namespace OneStarMaker.Tests.SceneSystem
             var addD = Scenes.AddChild(p, "D");
             var d = addD.Instance!;
             await WaitAsync("AC5(b) D in PreLoad", () => entered);
-            LogAssert.Expect(LogType.Error, CleanupLog("cancel callback", "D", "d cancel callback fault"));
+            // 取消の継続（PreLoad の待ちの終わり → 取消の掃除）は Cancel の中で同期に走るので、AfterUnload の記録が先になる。
             LogAssert.Expect(LogType.Error, CleanupLog("OnAfterUnLoadedImpl", "D", "d AfterUnload fault"));
+            LogAssert.Expect(LogType.Error, CleanupLog("cancel callback", "D", "d cancel callback fault"));
 
             var end = await Within(Scenes.Remove(p));
             Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed), "AC5(b): Remove(P) returns normally");
@@ -554,15 +555,16 @@ namespace OneStarMaker.Tests.SceneSystem
             Build(("P", null, LoadType.OnDemand), ("N", "P", LoadType.NecessaryAlways));
             var fault = new InvalidOperationException("p OnLoaded fault after the NA child is Ready");
             SceneRequest? requestN = null;
+            bool? nReadyAtFault = null;
             Factory.OnCreated = created =>
             {
                 if (IsScene(created, "P"))
                 {
-                    created.LoadedAction = async _ =>
+                    // NecessaryAlways の子の Unity ロード（Ready まで）は親の OnLoaded の前に済む（WaitLoadChildScene）。
+                    created.LoadedAction = _ =>
                     {
-                        await UniTask.WaitUntil(() => requestN?.Instance != null);
-                        await requestN!.Instance!.WhenReady;
-                        throw fault;
+                        nReadyAtFault = requestN?.Instance?.HasReachedReady;
+                        return UniTask.FromException(fault);
                     };
                 }
             };
@@ -574,6 +576,7 @@ namespace OneStarMaker.Tests.SceneSystem
             loadGate.TrySetResult();
 
             var n = await Within(requestN);
+            Assert.That(nReadyAtFault, Is.True, "AC12(a): N is Ready when P's OnLoaded throws");
             Assert.That(n.HasReachedReady, Is.True, "AC12(a): N reaches Ready");
             var nEnd = await Within(n.WhenEnded);
             Assert.That(nEnd.Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "AC12(a): N leaves with its parent");

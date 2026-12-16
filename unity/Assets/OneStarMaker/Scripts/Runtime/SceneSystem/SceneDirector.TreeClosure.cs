@@ -401,7 +401,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                     group.MarkCanceled();
                     plan.CanceledGroups.Add(group);
                 }
-                else if (!pair.SceneBase.Lifecycle.IsActive && !pair.SceneBase.Lifecycle.IsUnloadStarted)
+                else if (!pair.SceneBase.Lifecycle.IsActive && !pair.SceneBase.Lifecycle.IsUnloadStarted
+                         && group is not { Canceled: true })
                 {
                     // 締切の後のロード中: Active に着いた時点で祖先の撤去の flow が引き取る（Ready に達しない）。診断の印。
                     pair.ParentReclaim = true;

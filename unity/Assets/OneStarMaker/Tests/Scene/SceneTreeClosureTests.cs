@@ -454,7 +454,8 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 if (removal == null && IsState(sceneEvent, SceneState.PreLoaded, "P"))
                 {
-                    removal = Scenes.Remove(addP!.Instance!);
+                    // 通知は Add の呼び出しの中で同期に来る（Add の戻りの前）。名前で引く。
+                    removal = Scenes.Remove("P");
                 }
             };
 

@@ -370,6 +370,8 @@ namespace OneStarMaker.Tests.Streaming
             try
             {
                 await world.EnsureSpringAsync();
+                // companion は常駐セルに付く。源流を常駐させる（Focus を与える）。
+                world.Tick(DistanceWorld.OriginNearPoint);
                 await world.WaitAsync(
                     "AC11(b) companion loading",
                     () => world.Director.ContainsScene(DistanceWorld.SpringEnvironment)

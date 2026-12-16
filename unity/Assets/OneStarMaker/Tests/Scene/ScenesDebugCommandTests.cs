@@ -50,9 +50,9 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(result.PayloadJson, Is.EqualTo(
                 "{\"capturedFrame\":42," +
                 "\"scenes\":[" +
-                "{\"id\":\"A\",\"state\":\"PreLoading\",\"pendingUnload\":false,\"instanceSeq\":0,\"admittedRequests\":0,\"parentReclaim\":false}," +
-                "{\"id\":\"a\",\"state\":\"LoadCanceled\",\"pendingUnload\":true,\"instanceSeq\":0,\"admittedRequests\":0,\"parentReclaim\":false}," +
-                "{\"id\":\"b\",\"state\":\"Stable\",\"pendingUnload\":false,\"instanceSeq\":0,\"admittedRequests\":0,\"parentReclaim\":false}]," +
+                "{\"id\":\"A\",\"state\":\"PreLoading\",\"pendingUnload\":false,\"instanceSeq\":0,\"admittedRequests\":0,\"parentReclaim\":false,\"closing\":false,\"subtreeRemaining\":0,\"reserved\":false,\"releaseFailed\":false}," +
+                "{\"id\":\"a\",\"state\":\"LoadCanceled\",\"pendingUnload\":true,\"instanceSeq\":0,\"admittedRequests\":0,\"parentReclaim\":false,\"closing\":false,\"subtreeRemaining\":0,\"reserved\":false,\"releaseFailed\":false}," +
+                "{\"id\":\"b\",\"state\":\"Stable\",\"pendingUnload\":false,\"instanceSeq\":0,\"admittedRequests\":0,\"parentReclaim\":false,\"closing\":false,\"subtreeRemaining\":0,\"reserved\":false,\"releaseFailed\":false}]," +
                 "\"history\":[{\"from\":\"x\",\"to\":\"y\"},{\"from\":\"w\",\"to\":\"x\"}]," +
                 "\"canGoBack\":true}"));
         }

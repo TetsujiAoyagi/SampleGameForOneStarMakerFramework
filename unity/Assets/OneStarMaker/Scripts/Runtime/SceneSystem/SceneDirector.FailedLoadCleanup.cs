@@ -40,9 +40,20 @@ namespace OneStarMaker.Runtime.SceneSystem
                 group.Failure ??= failure;
 
                 // (A) 閉じ始めの同期の区間: member の原因と印、群の取消の決定、部分木の確定。
+                // 回収より前に別の executor（祖先の撤去）が引き取っていた member。この区間が立てる祖先の閉鎖の印と区別する。
+                var ownedElsewhere = new List<SceneInstance>();
+                for (var i = 0; i < group.Members.Count; i++)
+                {
+                    if (group.Members[i].ClosedByAncestor)
+                    {
+                        ownedElsewhere.Add(group.Members[i]);
+                    }
+                }
+
                 DecideReclaimReasons(group, failure);
                 group.MarkCanceled();
-                var plan = PlanSubtreeClose(new List<SceneInstance>(group.Members));
+                // 部分木は群の根で閉じる（NecessaryAlways の子は根の部分木の member になり、根の drain が数える）。
+                var plan = PlanSubtreeClose(new List<SceneInstance>(1) { group.Root });
 
                 // (B) 観測と外部の code。
                 for (var i = 0; i < group.Members.Count; i++)
@@ -61,7 +72,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     var memberPair = memberPairs[i];
                     if (memberPair.Claim != null || memberPair.SceneBase.Lifecycle.IsUnloadStarted
-                        || memberPair.Lifetime.ClosedByAncestor)
+                        || ContainsReference(ownedElsewhere, memberPair.Lifetime))
                     {
                         await AwaitTerminal(memberPair.Lifetime);
                     }

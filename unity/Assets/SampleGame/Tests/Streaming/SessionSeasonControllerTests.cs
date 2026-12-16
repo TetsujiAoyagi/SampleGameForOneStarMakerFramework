@@ -261,8 +261,7 @@ namespace OneStarMaker.Tests.Streaming
             await AssertHeldOnRemoverAsync(fixture, toSummer, "Season_Spring");
             Assert.That(fixture.Season.RequestMajorEvent(MajorEventId), Is.EqualTo(MajorEventRequestResult.Rejected));
 
-            // 季節の Remove が Event まで閉じた（偽の側で終端を出す）後に remover が戻る。
-            fixture.Terminals.Emit(MajorEventId, SceneTerminalKind.Removed);
+            // 季節の Remove が Event まで閉じた（偽の remover が終端を出す）後に remover が戻る。
             fixture.Remover.Release();
             await CompleteHeldSwitchAsync(fixture, "Season_Summer", "Summer_Lighting", "Summer_Cell_0_4");
             await toSummer;
@@ -524,7 +523,7 @@ namespace OneStarMaker.Tests.Streaming
                 () => null,
                 logger ?? NullLogger.Instance,
                 FakeReadyAdder(controller, query),
-                remover.Create(controller),
+                remover.Create(controller, query, terminals),
                 streamingDriverFactory: driverFactory);
             _seasons.Add(season);
 
@@ -591,7 +590,8 @@ namespace OneStarMaker.Tests.Streaming
         }
 
         /// <summary>
-        /// 偽の remover。呼ばれた個体を記録し、偽の controller から季節の木を外す（終端は出さない）。Hold の間は Release まで戻らない。
+        /// 偽の remover。呼ばれた個体を記録し、偽の controller から季節の木を外し、外した個体の Removed を出す（実 Director の Remove が
+        /// 部分木を閉じた後に戻るのと同じく、台帳の終端は remover の完了より前）。Hold の間は Release まで戻らない。
         /// </summary>
         private sealed class FakeBranchRemover
         {
@@ -608,11 +608,23 @@ namespace OneStarMaker.Tests.Streaming
                 _gate = null;
             }
 
-            internal Func<ISceneInstance, CancellationToken, UniTask<SceneEnd>> Create(FakeBranchController controller)
+            internal Func<ISceneInstance, CancellationToken, UniTask<SceneEnd>> Create(
+                FakeBranchController controller,
+                FakeQuery query,
+                FakeTerminalEvents terminals)
                 => async (instance, ct) =>
                 {
                     Calls.Add(instance);
+                    var before = new List<string>(query.Loaded);
                     await controller.UnloadScene(instance.Identity);
+                    foreach (var identity in before)
+                    {
+                        if (!query.Loaded.Contains(identity))
+                        {
+                            terminals.Emit(identity, SceneTerminalKind.Removed);
+                        }
+                    }
+
                     if (Hold)
                     {
                         _gate ??= new UniTaskCompletionSource();

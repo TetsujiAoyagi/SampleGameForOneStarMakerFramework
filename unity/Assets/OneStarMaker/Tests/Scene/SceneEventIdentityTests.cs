@@ -81,7 +81,9 @@ namespace OneStarMaker.Tests.SceneSystem
                 var unloads = sink.Records.Where(r => r.Name == TelemetryStartType.SceneUnload && r.Payload.TargetIdentity == "Solo").ToArray();
                 Assert.That(loads.Select(r => r.Payload.Stage), Is.EqualTo(new[] { "Completed", "Completed" }), "AC13: span name and stage are unchanged");
                 Assert.That(loads.Select(r => r.Payload.InstanceSequence), Is.EqualTo(new[] { first.Sequence, second.Sequence }), "§4.14: the load span carries the sequence");
-                Assert.That(unloads.Select(r => r.Payload.InstanceSequence), Is.EqualTo(new[] { first.Sequence, second.Sequence }), "§4.14: the unload span carries the sequence");
+                // SS-2: 撤去の span は Remove の待ち手の決着（部分木の結果の確定）の後に閉じるので、世代の間の記録の順は決めない。
+                Assert.That(unloads.Select(r => r.Payload.InstanceSequence), Is.EquivalentTo(new[] { first.Sequence, second.Sequence }),
+                    "§4.14: the unload span carries the sequence: " + string.Join(",", unloads.Select(r => r.Payload.Stage + "#" + r.Payload.InstanceSequence)));
                 var phases = sink.Records.Where(r => r.Name == TelemetryStartType.ScenePhase && r.Payload.TargetIdentity == "Solo").ToArray();
                 Assert.That(phases, Is.Not.Empty);
                 Assert.That(phases.All(r => r.Payload.InstanceSequence == first.Sequence || r.Payload.InstanceSequence == second.Sequence), Is.True, "§4.14: phases carry the sequence");

@@ -377,7 +377,10 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(failure, Is.InstanceOf<SceneNotReadyException>(), label + ": new request is not ready");
                 var reason = ((SceneNotReadyException)failure!).End.Reason;
                 Assert.That(reason, Is.EqualTo(SceneEndReason.Removed).Or.EqualTo(SceneEndReason.ParentRemoved), label);
-                Assert.That(await CaptureAsync(legacy), Is.Null, label + ": legacy request returns normally");
+                // SS-2 §4.3: Child の OnStabled の中の Unload が Root の部分木を同期に閉じ始めた後に出た旧い Add は、閉じ始めた祖先の下の
+                // 名前だけの Add として InvalidOperationException で拒まれる（世代を作らない）。閉じ始めの前に出れば正常に戻る（T22）。
+                var legacyFailure = await CaptureAsync(legacy);
+                Assert.That(legacyFailure == null || legacyFailure is InvalidOperationException, Is.True, label + ": legacy request: " + legacyFailure);
                 Assert.That(await Within(request.Instance!.WhenReady), Is.False, label + ": WhenReady false");
                 await WaitAsync(label + " gone", () => !Director.ContainsScene("Root") && !Director.ContainsScene("Child"));
                 Assert.That(childReady, Is.EqualTo(0), label + ": no Ready notification");

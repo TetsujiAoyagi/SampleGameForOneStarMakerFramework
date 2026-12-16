@@ -728,7 +728,8 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             group.MarkCanceled();
-            var plan = PlanSubtreeClose(new List<SceneInstance>(group.Members));
+            // 部分木は群の根で閉じる（NecessaryAlways の子は根の部分木の member）。
+            var plan = PlanSubtreeClose(new List<SceneInstance>(1) { group.Root });
 
             // (B) 観測と外部の code。
             for (var i = 0; i < group.Members.Count; i++)

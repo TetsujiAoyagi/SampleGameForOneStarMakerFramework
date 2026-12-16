@@ -500,15 +500,10 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(again.Status, Is.Not.EqualTo(UniTaskStatus.Pending), leftState + ": the legacy Add does not wait");
             Assert.That(await CaptureAsync(again), Is.SameAs(releaseFailure), leftState + ": with the saved release exception");
 
-            var unload = await CaptureAsync(Director.UnloadScene("Solo"));
-            if (leftState == SceneState.LoadCanceled)
-            {
-                Assert.That(unload, Is.InstanceOf<InvalidOperationException>(), "LoadCanceled: the legacy Unload returns at once with the old exception");
-            }
-            else
-            {
-                Assert.That(unload, Is.Null, "Unloading: the legacy Unload returns at once");
-            }
+            // SS-2 §4.6: 隔離した名前への旧い Unload は、撤去中と同じく即時に戻る（正常な終わりの報告ではない）。
+            var unload = Director.UnloadScene("Solo");
+            Assert.That(unload.Status, Is.Not.EqualTo(UniTaskStatus.Pending), leftState + ": the legacy Unload returns at once");
+            Assert.That(await CaptureAsync(unload), Is.Null, leftState + ": the legacy Unload returns at once");
 
             Director.Dispose();
         }

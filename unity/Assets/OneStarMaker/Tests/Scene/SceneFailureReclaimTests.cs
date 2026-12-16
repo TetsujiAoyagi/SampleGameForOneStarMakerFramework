@@ -900,7 +900,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(failed.Ended, Is.EqualTo(succeeded.Ended), "the child's end is the same");
             Assert.That(succeeded.RecoveryLogs, Is.EqualTo(0), "no failed-load recovery log without a parent failure");
             Assert.That(failed.RecoveryLogs, Is.EqualTo(0), "the user's Remove is not taken over by the failed-load recovery rule");
-            Assert.That(succeeded.Outcome, Is.Not.EqualTo("succeeded"), "the normal Remove fails on the AfterUnload exception");
+            Assert.That(succeeded.Outcome, Is.EqualTo("succeeded"), "SS-2 AC5: the normal Remove logs the AfterUnload exception and returns normally");
         });
 
         private async UniTask<(string Outcome, int PreUnloads, int AfterUnloads, UniTaskStatus Ended, int RecoveryLogs)>
@@ -1074,7 +1074,17 @@ namespace OneStarMaker.Tests.SceneSystem
                     created.StabledAction = () => UniTask.FromException(stabledFault);
                 }
             };
-            Director.UnitySceneUnloadAction = id => id == "C" ? UniTask.FromException(releaseFailure) : UniTask.CompletedTask;
+            var cUnloads = 0;
+            Director.UnitySceneUnloadAction = id =>
+            {
+                if (id != "C")
+                {
+                    return UniTask.CompletedTask;
+                }
+
+                cUnloads++;
+                return UniTask.FromException(releaseFailure);
+            };
             LogAssert.ignoreFailingMessages = true;
 
             var request = Scenes.Add("P");
@@ -1086,7 +1096,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(parent.TryGetService<TestDoubles.TestSceneBase>(out _), Is.False, "the failed P's service is not published again");
             Assert.That((await Within(parent.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Failed), "SS-2: P ends Failed");
 
-            await HoldAsync("SS-2 AC6(d): the reclaim does not retry C", () => UnloadCount("C") == 1 && CountEvents("Removed:C") == 0);
+            await HoldAsync("SS-2 AC6(d): the reclaim does not retry C", () => cUnloads == 1 && CountEvents("Removed:C") == 0);
             var next = Scenes.Add("C");
             Assert.That(next.Status, Is.EqualTo(SceneRequestStatus.Rejected), "E3: C's name is rejected at once");
             Assert.That(next.Rejection, Is.EqualTo(SceneRejectReason.ReleaseFailed));
@@ -1367,8 +1377,9 @@ namespace OneStarMaker.Tests.SceneSystem
             var failure = NotReady(await CaptureAsync(request.AsUniTask()), "request to N");
             Assert.That(failure.CleanupFailure, Is.Null, "SS-2 AC5: a cleanup exception is not a release failure");
             Assert.That(await CaptureAsync(legacy), Is.Not.SameAs(hookFault), "the legacy AddScene does not carry the cleanup exception");
+            // E3: 兄弟の名前への Add は待ち続けない（上限の frame の中で決着する。SS-2 では掃除が止まらないので次の世代で Ready になりうる）。
             var sibling = Scenes.Add("S");
-            Assert.That(await CaptureAsync(sibling.AsUniTask()), Is.Not.Null, "E3: the sibling's name settles without waiting");
+            await CaptureAsync(sibling.AsUniTask());
         });
 
         /// <summary>

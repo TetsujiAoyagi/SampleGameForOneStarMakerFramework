@@ -90,8 +90,9 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             // 既にアンロード開始済み or ペンディング登録済み、閉じている祖先の撤去が外す世代、隔離した世代ならスキップ
             // （旧い Unload の「既に撤去中ならスキップ」の戻り方。正常な終わりの報告ではない）。
+            // 祖先の撤去が所有を取った世代（cohort）は、下の RemoveScene がその撤去に合流する（SS-1 の AC2 と同じ合流）。
             if (pair.SceneBase.Lifecycle.IsUnloadStarted || pair.PendingUnload || pair.Lifetime.RemoveAfterReady
-                || pair.Lifetime.ClosedByAncestor || pair.Lifetime.IsEnded)
+                || (pair.Lifetime.ClosedByAncestor && pair.Claim == null) || pair.Lifetime.IsEnded)
             {
                 WriteOutcome(pair.SceneBase.Lifecycle.IsUnloadStarted ? SceneUnloadOutcome.AlreadyUnloading : SceneUnloadOutcome.AlreadyDeferred, true, TelemetryLevel.Verbose);
                 return;
