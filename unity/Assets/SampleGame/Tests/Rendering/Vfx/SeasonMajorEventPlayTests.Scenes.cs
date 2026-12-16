@@ -138,6 +138,9 @@ namespace SampleGame.Tests.Rendering.Vfx
             /// <summary>Event の Removed の時点の、Event の VFX source の所有者の数（-1 は未観測）。</summary>
             internal int EventOwnersAtRemoved { get; private set; } = -1;
 
+            /// <summary>Event の Removed の時点で、Season の unload がまだ始まっていなかったか（null は未観測）。</summary>
+            internal bool? SeasonLoadedAtEventRemoved { get; private set; }
+
             internal static SessionScenes Create(VfxRuntimeHost host)
             {
                 var session = Clone(LoadResource(SessionResourcePath), null);
@@ -296,6 +299,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                     EventRemovedCount++;
                     EventState = null;
                     EventOwnersAtRemoved = _assets.GetOwners(_eventSourceKey).Count;
+                    SeasonLoadedAtEventRemoved = Director.GetLoadedScene(SeasonIdentity) != null;
                     Log($"event Removed owners={EventOwnersAtRemoved}");
                 }
             }

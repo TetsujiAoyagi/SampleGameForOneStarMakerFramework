@@ -209,6 +209,9 @@ namespace SampleGame.Tests.Rendering.Vfx
             });
 
         // ═══ AC9: Event の窓の外のロード中に Session を unload しても、Event は保留の後に終端し、VFX と source が残らない ═══
+        // SS-2（§4.2・§4.6 の 1 行目）: Session の旧い Unload は、ロード中の Event の決着と部分木の drain の後に Season を外す。
+        // drain の間は Season の unload が始まっていないので、Session の unload の直後の要求は同じ identity のロード中として AlreadyActive（Add しない）。
+        // method 名は履歴のため変えない（SS-1 では Season の unload が先に始まり、要求は Season の未ロードで拒否された）。
 
         [UnityTest]
         public IEnumerator SessionUnloadDuringEventLoad_EventEndsAfterPending_AndRequestsAreRejected()
@@ -235,18 +238,18 @@ namespace SampleGame.Tests.Rendering.Vfx
                     Assert.That(session.RequestMajorEvent(EventIdentity), Is.EqualTo(MajorEventRequestResult.AlreadyActive), "Session の unload の前のロード中の要求");
                     Assert.That(scenes.EventPreLoadingCount, Is.EqualTo(1), "ロード中の要求で Event の Add が発行された");
 
-                    // 表示付きの unload は表示の await の後に unload へ入るので、開始の次のフレームに Season の unload が始まるよう表示なしにする。
                     var unload = scenes.Director.UnloadScene(SessionIdentity, LoadingDisplayType.None);
 
-                    await UniTask.NextFrame();
-                    // 前提が崩れたときは AlreadyActive の合否で決めず、前提不成立として落とす。
-                    Assert.That(scenes.Director.GetLoadedScene(SeasonIdentity) == null, Is.True, "前提不成立: Session の unload の開始の次のフレームに Season の unload が始まっていない");
-                    Assert.That(scenes.EventRemovedCount, Is.Zero, "前提不成立: 要求の前に Event が終端した");
-                    // driver は Session の停止（子の保留の後）より前で Loading のまま。拒否は Season の未ロードの判定による（理由は単体で見る）。
-                    Assert.That(session.RequestMajorEvent(EventIdentity), Is.EqualTo(MajorEventRequestResult.Rejected), "Session の unload の開始の後の要求");
+                    // 同じフレームの中（frame を進めない）: Event はまだロード中で、Season の unload は drain の後なので始まっていない。
+                    Assert.That(scenes.EventRemovedCount, Is.Zero, "前提: 要求の前に Event が終端した");
+                    Assert.That(scenes.Director.GetLoadedScene(SeasonIdentity) != null, Is.True, "Session の unload の開始の直後に Season の unload が始まった（drain の前）");
+                    Assert.That(session.RequestMajorEvent(EventIdentity), Is.EqualTo(MajorEventRequestResult.AlreadyActive), "Session の unload の開始の後の要求は Add しない");
                     await unload;
 
-                    await scenes.WaitEventRemovedAsync(1);
+                    // 旧い Unload は部分木の drain の後に戻る: Event は戻る前に終端し、その時点で Season の unload は始まっていない。
+                    Assert.That(scenes.EventRemovedCount, Is.EqualTo(1), "Session の unload が Event の終端の前に戻った");
+                    Assert.That(scenes.SeasonLoadedAtEventRemoved, Is.True, "Event の終端より前に Season の unload が始まった");
+                    Assert.That(scenes.SeasonRemovedCount, Is.EqualTo(1), "Session の unload の後に Season が残る");
                     await UniTask.NextFrame();
                     TestContext.Out.WriteLine($"stateAtUnload={stateAtUnload}\n" + string.Join("\n", scenes.Timeline));
                     Assert.That(scenes.Director.IsSceneLoaded(EventIdentity), Is.False, "Removed の次のフレームに Event の個体が残る");
