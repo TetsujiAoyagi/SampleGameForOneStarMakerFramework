@@ -898,12 +898,14 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(failed.PreUnloads, Is.EqualTo(succeeded.PreUnloads), "PreUnload call count is the same");
             Assert.That(failed.AfterUnloads, Is.EqualTo(succeeded.AfterUnloads), "AfterUnload call count is the same");
             Assert.That(failed.Ended, Is.EqualTo(succeeded.Ended), "the child's end is the same");
-            Assert.That(succeeded.RecoveryLogs, Is.EqualTo(0), "no failed-load recovery log without a parent failure");
-            Assert.That(failed.RecoveryLogs, Is.EqualTo(0), "the user's Remove is not taken over by the failed-load recovery rule");
+            // 回収と通常の撤去は同じ「Cleanup failure」の記録を使う。子の AfterUnload の例外の記録が、P の失敗の有無で同じ 1 回
+            // （回収の規則に切り替わって記録が増える・消える誤りを拒む）。
+            Assert.That(succeeded.CleanupLogs, Is.EqualTo(1), "the AfterUnload exception is logged once by the normal Remove");
+            Assert.That(failed.CleanupLogs, Is.EqualTo(succeeded.CleanupLogs), "the user's Remove is not taken over by the failed-load recovery rule");
             Assert.That(succeeded.Outcome, Is.EqualTo("succeeded"), "SS-2 AC5: the normal Remove logs the AfterUnload exception and returns normally");
         });
 
-        private async UniTask<(string Outcome, int PreUnloads, int AfterUnloads, UniTaskStatus Ended, int RecoveryLogs)>
+        private async UniTask<(string Outcome, int PreUnloads, int AfterUnloads, UniTaskStatus Ended, int CleanupLogs)>
             RunUserRemoveOfIncrementalChild(string parentId, string childId, bool failParent)
         {
             var parentFault = new InvalidOperationException("ss1 parent OnLoaded fault during the user's Remove of " + childId);
@@ -941,16 +943,16 @@ namespace OneStarMaker.Tests.SceneSystem
                 }
             };
 
-            var recoveryLogs = 0;
-            void CountRecoveryLog(string message, string stackTrace, LogType type)
+            var cleanupLogs = 0;
+            void CountCleanupLog(string message, string stackTrace, LogType type)
             {
-                if (message.Contains("Failed-load recovery") && message.Contains(" of " + childId + " "))
+                if (message.Contains("Cleanup failure") && message.Contains(" of " + childId + " (instance"))
                 {
-                    recoveryLogs++;
+                    cleanupLogs++;
                 }
             }
 
-            Application.logMessageReceived += CountRecoveryLog;
+            Application.logMessageReceived += CountCleanupLog;
             try
             {
                 var legacy = Director.AddScene(parentId, null, CancellationToken.None);
@@ -978,11 +980,11 @@ namespace OneStarMaker.Tests.SceneSystem
                     ? "succeeded"
                     : removeResult.GetType().Name
                         + (removeResult.Message.Contains("AfterUnload always fails") ? " (the AfterUnload exception)" : " (other: " + removeResult.Message + ")");
-                return (outcome, preUnloads, afterUnloads, child.WhenEnded.Status, recoveryLogs);
+                return (outcome, preUnloads, afterUnloads, child.WhenEnded.Status, cleanupLogs);
             }
             finally
             {
-                Application.logMessageReceived -= CountRecoveryLog;
+                Application.logMessageReceived -= CountCleanupLog;
             }
         }
 

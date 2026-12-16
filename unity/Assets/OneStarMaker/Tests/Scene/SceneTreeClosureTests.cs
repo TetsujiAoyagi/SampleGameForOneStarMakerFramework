@@ -199,6 +199,21 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(failure, Is.InstanceOf<SceneNotReadyException>(), label);
             Assert.That(((SceneNotReadyException)failure!).End.Reason, Is.EqualTo(SceneEndReason.ParentRemoved), label);
             Assert.That(Created("P"), Is.EqualTo(1), label + ": P is not recreated");
+            AssertNoDrainReferences(label, c, p);
+        }
+
+        /// <summary>
+        /// 外部実装レビュー P2: 終わった世代は drain と相互参照を持たない（取消の掃除・回収・撤去のどれで終わっても）。
+        /// 終わった個体を利用者が保持しても、完了した drain が旧い枝の個体群を保持しない。
+        /// </summary>
+        private static void AssertNoDrainReferences(string label, params ISceneInstance[] instances)
+        {
+            foreach (var instance in instances)
+            {
+                var generation = (SceneInstance)instance;
+                Assert.That(generation.Drain, Is.Null, label + ": no own drain after the end of " + instance.Identity);
+                Assert.That(generation.Drains, Is.Null, label + ": not a member of a drain after the end of " + instance.Identity);
+            }
         }
 
         /// <summary>AC1 (4): 締切の後の Unity ロード中の子。止めている間 Remove(P) は Pending。子は Ready に達しない（ParentRemoved）。</summary>
@@ -271,6 +286,7 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(UnloadCount("C"), Is.EqualTo(1), "P1-1: the child's scene is released once");
             Assert.That(UnloadCount("P"), Is.EqualTo(1), "P1-1: the parent's scene is released once");
             Assert.That(Director.ContainsScene("C") || Director.ContainsScene("P"), Is.False, "P1-1: nothing left registered");
+            AssertNoDrainReferences("P1-1 (P2)", c, p);
         });
 
         /// <summary>AC1 (5): NecessaryAlways の子 N が締切の後のロード中に、ロード中の P を Remove。</summary>
@@ -458,6 +474,53 @@ namespace OneStarMaker.Tests.SceneSystem
             await Within(removal);
             Assert.That(Created("Y"), Is.EqualTo(0), "AC3(c): Y is never created");
             Assert.That(Director.LiveGenerationCount, Is.EqualTo(0));
+        });
+
+        /// <summary>
+        /// AC3 (c) の窓（発見 C の F1）: 締切の後に取り下げた C は需要 0 の予約で Ready に達し、Ready の手順で C だけに閉鎖の印が立つ。
+        /// 部分木の印はその後の撤去の開始まで立たないので、C の Ready の通知の中では N に印が無く、祖先の鎖（C）だけが閉じている。
+        /// その通知から出した AddChild(N, Y) と名前だけの Add(Y) は拒まれ、Y は作られない（直接の親だけを見る判定では受理される。W5）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent() => UniTask.ToCoroutine(async () =>
+        {
+            Build(
+                ("C", null, LoadType.OnDemand),
+                ("N", "C", LoadType.NecessaryAlways),
+                ("Y", "N", LoadType.OnDemand));
+            var gate = Gate("C");
+            using var cts = new CancellationTokenSource();
+            var addC = Scenes.Add("C", cts.Token);
+            await WaitAsync("F1 C loading", () => StateIs("C", SceneState.Loading));
+            cts.Cancel();
+            Assert.That(await CaptureAsync(addC.AsUniTask()), Is.InstanceOf<OperationCanceledException>(), "F1: C is withdrawn after the deadline");
+
+            SceneRequest? bound = null;
+            SceneRequest? nameOnly = null;
+            var nClosingAtEvent = true;
+            OnEvent = sceneEvent =>
+            {
+                if (bound == null && sceneEvent.Type == SceneEventType.Ready && sceneEvent.SceneIdentify == "C")
+                {
+                    var n = Director.GetCurrentInstance("N")!;
+                    nClosingAtEvent = ((SceneInstance)n).IsClosing;
+                    bound = Scenes.AddChild(n, "Y");
+                    nameOnly = Scenes.Add("Y");
+                }
+            };
+
+            gate.TrySetResult();
+            var c = addC.Instance!;
+            await WaitAsync("F1 C ended", () => Ended(c));
+            Assert.That(bound, Is.Not.Null, "F1: the requests were issued from C's Ready event");
+            Assert.That(nClosingAtEvent, Is.False, "F1: N itself is not marked at C's Ready event (only the ancestor chain is closing)");
+            Assert.That(bound!.Status, Is.EqualTo(SceneRequestStatus.Rejected), "F1: AddChild(N, Y) is rejected");
+            Assert.That(bound.Rejection, Is.EqualTo(SceneRejectReason.ParentLeaving), "F1: AddChild(N, Y) rejection");
+            Assert.That(nameOnly!.Status, Is.EqualTo(SceneRequestStatus.Rejected), "F1: Add(Y) is rejected");
+            Assert.That(nameOnly.Rejection, Is.EqualTo(SceneRejectReason.ParentLeaving), "F1: Add(Y) rejection");
+            await WaitAsync("F1 settled", () => Director.LiveGenerationCount == 0);
+            Assert.That(Created("Y"), Is.EqualTo(0), "F1: Y is never created");
+            Assert.That((await Within(c.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Withdrawn), "F1: C ends as withdrawn after Ready");
         });
 
         /// <summary>AC3 (d): P の PreUnloading の通知から同期に出した AddChild(P) も拒む（閉じ始めの印は通知の前に立つ）。</summary>

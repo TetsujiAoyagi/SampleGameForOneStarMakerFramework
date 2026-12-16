@@ -1059,6 +1059,12 @@ namespace OneStarMaker.Runtime.SceneSystem
             // 終端は、この世代を member に持つ全部の drain の数を、外部の code より先に 1 回だけ減らす。
             NotifyDrainsTerminal(instance);
 
+            // 終端した世代は drain に数えられる事も、自分の drain を待つ事もない。撤去・取消の掃除・回収のどの経路で終わっても、
+            // ここで drain との相互参照を外す（終わった個体を利用者が保持しても、完了した drain が旧い枝の個体群を保持しない）。
+            // 撤去の flow が待っている drain は flow の局所の参照で生き、外しても待ちは変わらない。
+            instance.Drains = null;
+            DetachDrain(instance);
+
             var end = instance.End!.Value;
             List<SceneRequest> settled;
             if (end.Reason == SceneEndReason.ReleaseFailed)

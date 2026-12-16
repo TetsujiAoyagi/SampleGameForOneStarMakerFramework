@@ -40,7 +40,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 group.Failure ??= failure;
 
                 // (A) 閉じ始めの同期の区間: member の原因と印、群の取消の決定、部分木の確定。
-                // 回収より前に別の executor（祖先の撤去）が引き取っていた member。この区間が立てる祖先の閉鎖の印と区別する。
+                // 回収より前に祖先の閉鎖の印が立っていた member。この区間が立てる印と区別する。印は撤去の遂行者の所有ではないので、
+                // 待つのは Active に着いて祖先の flow が引き取れる物だけ（下の HeldByOtherExecutor）。
                 var ownedElsewhere = new List<SceneInstance>();
                 for (var i = 0; i < group.Members.Count; i++)
                 {
@@ -71,8 +72,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 for (var i = memberPairs.Count - 1; i >= 0; i--)
                 {
                     var memberPair = memberPairs[i];
-                    if (memberPair.Claim != null || memberPair.SceneBase.Lifecycle.IsUnloadStarted
-                        || ContainsReference(ownedElsewhere, memberPair.Lifetime))
+                    if (HeldByOtherExecutor(memberPair, ContainsReference(ownedElsewhere, memberPair.Lifetime)))
                     {
                         await AwaitTerminal(memberPair.Lifetime);
                     }
@@ -142,7 +142,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             var lifecycle = rootPair.SceneBase.Lifecycle;
-            if (rootPair.Claim != null || lifecycle.IsUnloadStarted || group.Root.ClosedByAncestor)
+            if (HeldByOtherExecutor(rootPair, group.Root.ClosedByAncestor))
             {
                 await AwaitTerminal(group.Root);
             }
@@ -154,6 +154,17 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 await CleanupCanceledScene(rootPair);
             }
+        }
+
+        /// <summary>
+        /// 別の executor が終端まで外す世代か。撤去の所有があるか撤去が始まっている物、または祖先の閉鎖の印があり Active に着いている物
+        /// （祖先の flow が cohort に引き取る）。印があっても Active に着いていない失敗世代は、祖先の flow が引き取れない
+        /// （drain は Active か終端を待つ）ので、回収が終端まで受け持つ。待つと祖先の drain と回収が互いを待つ。
+        /// </summary>
+        private static bool HeldByOtherExecutor(ScenePair pair, bool closedByAncestor)
+        {
+            var lifecycle = pair.SceneBase.Lifecycle;
+            return pair.Claim != null || lifecycle.IsUnloadStarted || (closedByAncestor && lifecycle.IsActive);
         }
 
         /// <summary>
