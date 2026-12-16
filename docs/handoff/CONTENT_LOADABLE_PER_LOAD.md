@@ -5,11 +5,11 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 3、2026-12-16。revision 2 への外部計画レビューを §5.1 で採否に分けた版。owner の凍結を待つ。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
+- status: `B`（A3 revision 3 を 2026-12-16 に凍結。revision 2 への外部計画レビューを §5.1 で採否に分けた版。Phase B の着手待ち。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
 - branch: `claude/content-loadable-per-load`
 - implementation base commit: `ee0cc367`（develop、PR #299 のマージ。A1 を始めた時点）
 - implementation head commit: `未固定`
-- A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: `未凍結`
+- A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: TetsujiAoyagi、2026-12-16、revision 3（commit `f0600d05` の本文）、外部計画レビューの指摘を全て採った revision 3 を owner が読んで凍結を承認（Draft PR #300 の作業 session での承認）
 - risk: `normal`（理由は §2「risk の判断」）
 - owner: TetsujiAoyagi
 - created: 2026-12-16
@@ -20,10 +20,10 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の A3（owner の凍結。外部計画レビューは revision 2 で受け、revision 3 に入れた）。凍結の後は Phase B（実装）。
-  - 次の作業: 凍結の後、B は §0〜§5 を読んで §4 の順に実装し、§5 の起点 filter を T1 として流す。
+  - 次の Phase・役割: Phase B（実装）。
+  - 次の作業: B は §0〜§5 を読んで §4 の順に実装し、§5 の起点 filter を T1 として流す。
   - 必要な権限: Phase A はなし（文書だけ）。Phase B は Unity（EditMode の test。起動の前に動いている Unity の process と空きメモリを確かめる）。
-  - 停止規則: owner の凍結の前に Phase B を始めない。
+  - 停止規則: §4 の差し戻しの条件に当たったら実装を止め、§6 に観測を書いて Phase A へ戻す。
   - 引き渡さないもの: A2 の担当どうしの指摘。
 
 ## 1. 目的と対象外
