@@ -52,19 +52,11 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>根でない NecessaryAlways の子の撤去で、群の Ready の後に始める物。</summary>
         internal List<SceneInstance>? DeferredMemberRemovals { get; set; }
 
-        internal void Cancel()
-        {
-            if (Canceled || DeadlinePassed)
-            {
-                return;
-            }
-
-            Canceled = true;
-            _cts.Cancel();
-        }
-
-        /// <summary>失敗の回収で、締切の前の群の進行中の PreLoad を止める。締切の後は何もしない。</summary>
-        internal void CancelForReclaim()
+        /// <summary>
+        /// 取消を決める（閉じ始めの同期の区間。取消の callback はまだ走らせない）。締切の後は何もしない。
+        /// 失敗の回収は取消済みの群にも呼ぶ（決定は 1 回）。
+        /// </summary>
+        internal void MarkCanceled()
         {
             if (DeadlinePassed)
             {
@@ -72,10 +64,20 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             Canceled = true;
-            if (!_cts.IsCancellationRequested)
+        }
+
+        /// <summary>
+        /// 決めた取消を PreLoad の token へ伝える（区間の後）。token に登録された Game の callback の例外は
+        /// <see cref="AggregateException"/> で呼び手へ返る（呼び手が 1 つずつ記録する）。
+        /// </summary>
+        internal void FireCancel()
+        {
+            if (!Canceled || _cts.IsCancellationRequested)
             {
-                _cts.Cancel();
+                return;
             }
+
+            _cts.Cancel();
         }
     }
 
@@ -262,20 +264,13 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return Rejected(identity, legacy, ct, SceneRejectReason.DirectorClosed, null);
             }
 
-            if (boundParent != null)
+            // 指した親の祖先の鎖に、閉じ始めた世代か隔離した世代があれば受理しない（直接の親だけを見ない。N1）。
+            if (boundParent != null && !CanAttachUnder(boundParent, out var boundBlock))
             {
-                if (boundParent.IsEnded)
-                {
-                    return Rejected(identity, legacy, ct, SceneRejectReason.ParentEnded, null);
-                }
-
-                if (boundParent.IsClosing)
-                {
-                    return Rejected(identity, legacy, ct, SceneRejectReason.ParentLeaving, null);
-                }
+                return Rejected(identity, legacy, ct, boundBlock, boundBlock == SceneRejectReason.ReleaseFailed ? FirstReleaseFailureInChain(boundParent) : null);
             }
 
-            // 同じ名前の前の世代が実体の解放の失敗で残っていれば、通過を待つと止まるので世代を作らない。
+            // 同じ名前の前の世代が実体の解放の失敗で隔離されていれば、通過を待つと止まるので世代を作らない。
             if (_currentScenes.TryGetValue(identity, out var residue) && residue.Lifetime.ReleaseFailure != null)
             {
                 return Rejected(identity, legacy, ct, SceneRejectReason.ReleaseFailed, residue.Lifetime.ReleaseFailure);
@@ -285,8 +280,26 @@ namespace OneStarMaker.Runtime.SceneSystem
             var created = false;
             if (generation == null || generation.IsClosing)
             {
+                // 名前だけの Add は、定義の祖先の鎖を各名前の最新の世代で解決する（§4.3）。閉じ始めて終わっていない祖先の下は拒み、
+                // 隔離された祖先の下は ReleaseFailed で拒む。直接の親の名前の最新が旧い世代の通過を待つ次の世代なら、その世代に結ぶ。
+                SceneInstance? nameParent = null;
+                if (boundParent == null)
+                {
+                    var block = ResolveNameOnlyParent(identity, out nameParent, out var saved);
+                    if (block != SceneRejectReason.None)
+                    {
+                        return Rejected(identity, legacy, ct, block, saved);
+                    }
+                }
+
+                if (boundParent == null && nameParent != null && !nameParent.IsRegistered)
+                {
+                    // 次の世代 P' に結ぶ。子の生成は P' の OnStabled の後（親を指した要求で、親が Active でない時と同じ順）。
+                    options.BoundParent = nameParent;
+                }
+
                 generation = new SceneInstance(this, identity, ++_sequence);
-                generation.BindParentIfKnown(boundParent ?? FindLiveParent(identity));
+                generation.BindParentIfKnown(boundParent ?? nameParent);
                 if (!generation.IsParentBound)
                 {
                     // 名前だけの Add で、親がまだ Active でない（ロード中・未登録）。手順が合流する生きた祖先を受理の時点で閉包へ足し、
@@ -346,28 +359,80 @@ namespace OneStarMaker.Runtime.SceneSystem
             return request;
         }
 
-        /// <summary>受理の時に稼働している直接の親の個体（撤去・取消に進んでいない Active な組）。居なければ null。</summary>
-        private SceneInstance? FindLiveParent(string identity)
+        /// <summary>
+        /// 名前だけの Add の祖先の鎖を、定義の祖先の各名前の最新の世代で解決する（受理の時点、同期）。
+        /// 鎖の中の最新の世代が閉じ始めて終わっていなければ ParentLeaving、名前が隔離されていれば ReleaseFailed で拒む。
+        /// 拒まない時、結ぶ親（直接の親の名前の最新が、撤去・取消に進んでいない Active な組か、旧い世代の通過を待つ次の世代）を返す。
+        /// 祖先がまだ居なければ結ばない（手順が祖先を作る。C11 の「居ない時は祖先を作る」）。
+        /// </summary>
+        private SceneRejectReason ResolveNameOnlyParent(string identity, out SceneInstance? parent, out Exception? saved)
         {
+            parent = null;
+            saved = null;
             var resource = _sceneResourceMap.GetSceneResource(identity);
             // SceneResource は UnityEngine.Object。破棄済みを ?. で素通しさせない。
             if (resource == null)
             {
-                return null;
+                return SceneRejectReason.None;
             }
 
-            var parent = resource.Parent;
-            if (parent == null)
+            var direct = true;
+            for (var ancestor = resource.Parent; ancestor != null; ancestor = ancestor.Parent)
             {
-                return null;
+                var latest = FindLatest(ancestor.Identity);
+                _currentScenes.TryGetValue(ancestor.Identity, out var ancestorPair);
+                if (latest == null)
+                {
+                    // 最新が隔離されて終わっている名前（組は辞書に残る）。
+                    if (ancestorPair != null && ancestorPair.Lifetime.ReleaseFailure is { } releaseFailure)
+                    {
+                        saved = releaseFailure;
+                        return SceneRejectReason.ReleaseFailed;
+                    }
+
+                    direct = false;
+                    continue;
+                }
+
+                if (latest.IsClosing)
+                {
+                    return SceneRejectReason.ParentLeaving;
+                }
+
+                if (direct)
+                {
+                    if (latest.IsRegistered)
+                    {
+                        if (ancestorPair != null
+                            && ReferenceEquals(ancestorPair.Lifetime, latest)
+                            && ancestorPair.SceneBase.Lifecycle.IsActive
+                            && !IsLeaving(ancestorPair))
+                        {
+                            parent = latest;
+                        }
+                    }
+                    else if (ancestorPair != null && !ReferenceEquals(ancestorPair.Lifetime, latest))
+                    {
+                        // 旧い世代の通過を待つ次の世代 P'。名前で引き直さず、この世代の参照に結ぶ。
+                        parent = latest;
+                    }
+                }
+
+                direct = false;
             }
 
-            if (_currentScenes.TryGetValue(parent.Identity, out var parentPair)
-                && parentPair.SceneBase.Lifecycle.IsActive
-                && !IsLeaving(parentPair)
-                && !parentPair.Lifetime.IsClosing)
+            return SceneRejectReason.None;
+        }
+
+        /// <summary>parent の祖先の鎖で最初に見つかる隔離した世代の解放の例外。</summary>
+        private static Exception? FirstReleaseFailureInChain(SceneInstance parent)
+        {
+            for (var node = parent; node != null; node = node.ParentCore)
             {
-                return parentPair.Lifetime;
+                if (node.ReleaseFailure != null)
+                {
+                    return node.ReleaseFailure;
+                }
             }
 
             return null;
@@ -375,7 +440,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>
         /// 定義上の祖先のうち、今その名前で生きていて合流を閉じていない世代を閉包へ足す。手順はこれらの組に合流する
-        /// （閉じ始めた祖先は手順が作り直すか T13 で止めるので足さない）。
+        /// （閉じ始めた祖先の下の受理は、受理の時点で拒んでいる）。
         /// </summary>
         private void AddLiveAncestorsToLineage(SceneInstance generation)
         {
@@ -628,103 +693,48 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
-        /// <summary>未登録の世代の合流を閉じ、原因を決める。生成の手順が次の確認点で終える。</summary>
+        /// <summary>
+        /// 未登録の世代の合流を閉じ、原因を決める。生成の手順が次の確認点で終える。この世代を祖先に持つ受理済みの世代も閉じる。
+        /// </summary>
         private void CloseUnregistered(SceneInstance instance, SceneEndReason reason)
         {
             instance.DecideReason(reason);
-            instance.MarkClosing();
+            CloseSubtreeOf(instance);
         }
 
         /// <summary>
-        /// 締切の前の群の取消を決める（IsClosing を同期に立てる）。根は reason、NecessaryAlways の子は Withdrawn なら Withdrawn、
-        /// それ以外は ParentRemoved。子孫の別の群は ParentRemoved で取り消すか、締切の後なら Ready の後の回収を予約する。
-        /// 掃除は群ごとに 1 つの flow が行い、生成の手順はそれに合流する。
-        /// <paramref name="failureReclaim"/> は生成の失敗の回収がこの取消を決めた時だけ true。根に印を立て、子孫の取消・予約へ渡す。
+        /// 締切の前の群の取消を決める。根は reason、NecessaryAlways の子は Withdrawn なら Withdrawn、それ以外は ParentRemoved。
+        /// 閉じ始めの同期の区間で、群の member と、その部分木（子孫の別の群、未登録の世代、Lineage だけの受理）の印と決着の値を確定し、
+        /// 区間の後で取消の callback と掃除を始める。掃除は群ごとに 1 つの flow が行い、生成の手順はそれに合流する。
         /// </summary>
-        private void CancelGroup(SceneGroup group, SceneEndReason reason, bool failureReclaim = false)
+        private void CancelGroup(SceneGroup group, SceneEndReason reason)
         {
             if (group.Canceled || group.DeadlinePassed || _closed)
             {
                 return;
             }
 
-            if (failureReclaim)
-            {
-                // 取消の掃除はこの群の掃除が持つ。掃除が始まる前に根へ印を立て、根の掃除が引き取る子へ渡す。
-                group.Root.FailureReclaim = true;
-            }
-
+            // (A) 閉じ始めの同期の区間。
             var memberReason = reason == SceneEndReason.Withdrawn ? SceneEndReason.Withdrawn : SceneEndReason.ParentRemoved;
             for (var i = 0; i < group.Members.Count; i++)
             {
                 var member = group.Members[i];
                 member.DecideReason(ReferenceEquals(member, group.Root) ? reason : memberReason);
-                member.MarkClosing();
+                member.MarkClosingQuietly();
             }
 
-            CascadeParentRemoved(group.Members, failureReclaim);
-            group.Cancel();
+            group.MarkCanceled();
+            var plan = PlanSubtreeClose(new List<SceneInstance>(group.Members));
+
+            // (B) 観測と外部の code。
+            for (var i = 0; i < group.Members.Count; i++)
+            {
+                group.Members[i].MarkClosing();
+            }
+
+            RunSubtreeClosePlan(plan);
+            FireGroupCancel(group);
             CleanupCanceledGroupAsync(group).Forget();
-        }
-
-        /// <summary>
-        /// 群の世代が去る時、その子孫の別の群と未登録の世代を ParentRemoved で閉じる。締切の前の群は取り消し、締切の後の世代は
-        /// Ready の後の回収を予約する（Ready の後の個体は親の 3 相の撤去が外す）。
-        /// </summary>
-        private void CascadeParentRemoved(List<SceneInstance> parents, bool failureReclaim = false)
-        {
-            // 未登録の世代（受理の後、組を作る前）。名前の最新でなくなった物も含む。
-            for (var i = 0; i < _live.Count; i++)
-            {
-                var pending = _live[i];
-                if (pending.IsRegistered || pending.IsClosing || pending.ParentCore == null)
-                {
-                    continue;
-                }
-
-                if (parents.Contains(pending.ParentCore))
-                {
-                    CloseUnregistered(pending, SceneEndReason.ParentRemoved);
-                }
-            }
-
-            // 登録された子孫。
-            var children = new List<ScenePair>();
-            foreach (var pair in _currentScenes.Values)
-            {
-                var parent = pair.Lifetime.ParentCore;
-                if (parent != null && parents.Contains(parent) && pair.Lifetime.Group != null
-                    && !parents.Contains(pair.Lifetime))
-                {
-                    children.Add(pair);
-                }
-            }
-
-            for (var i = 0; i < children.Count; i++)
-            {
-                var child = children[i];
-                var instance = child.Lifetime;
-                var childGroup = instance.Group!;
-
-                // 印は、生成の失敗の回収がこの子の取消・予約を決めた時だけ渡す。先発の所有者（利用者の Remove・先の取消や予約）が
-                // 持っている子には立てない（その撤去の hook の扱いを途中で変えない）。
-                if (ReferenceEquals(childGroup.Root, instance) && !childGroup.DeadlinePassed)
-                {
-                    CancelGroup(childGroup, SceneEndReason.ParentRemoved, failureReclaim);
-                }
-                else if (!instance.HasReachedReady && !child.SceneBase.Lifecycle.IsActive && !instance.IsEnded)
-                {
-                    if (failureReclaim && !child.ParentReclaim && !instance.RemovalMarked && !instance.RemoveAfterReady)
-                    {
-                        instance.FailureReclaim = true;
-                    }
-
-                    instance.DecideReason(SceneEndReason.ParentRemoved);
-                    child.ParentReclaim = true;
-                    instance.RemovalMarked = true;
-                    instance.MarkClosing();
-                }
-            }
         }
 
         // ─── Ready の公開 ───
@@ -739,6 +749,13 @@ namespace OneStarMaker.Runtime.SceneSystem
             ThrowIfClosed();
             var instance = pair.Lifetime;
             if (!IsCurrent(pair) || pair.Claim != null || instance.IsEnded || instance.HasReachedReady)
+            {
+                return;
+            }
+
+            // 閉じている祖先の部分木に入った世代は Ready に達しない。祖先の撤去の flow が Active に着いた所で引き取る
+            // （Ready を待って外すと、この世代の OnStabled が祖先の撤去を await した時に止まる。N7）。要求は終端で NotReady に決着する。
+            if (instance.ClosedByAncestor)
             {
                 return;
             }
@@ -830,7 +847,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     if (_currentScenes.TryGetValue(deferred[i].Identity, out var memberPair)
                         && ReferenceEquals(memberPair.Lifetime, deferred[i])
-                        && !IsLeaving(memberPair))
+                        && !IsLeaving(memberPair)
+                        && !deferred[i].ClosedByAncestor)
                     {
                         StartRemovalAfterReady(memberPair, !deferred[i].RemoveAfterReady);
                     }
@@ -918,11 +936,14 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
-        /// <summary>Ready の後の撤去（保留の消費・回収の予約）。失敗はログし、終われない時は解放の例外を保存する。</summary>
+        /// <summary>
+        /// Ready の後の撤去（保留の消費・回収の予約）。片付けの例外は撤去の中で記録して進み、実体の解放の失敗は ReleaseFailed の終端に
+        /// なるので、撤去は個体を必ず終える。旧い要求は終わりの後に部分木の解放の失敗を元の例外で受ける。
+        /// </summary>
         private void StartReadyRemoval(ScenePair pair)
         {
             pair.PendingUnload = false;
-            // 合流者と旧い入口の要求が同時に待てるよう、完了だけを source で配る（撤去の失敗は中でログ済み）。
+            // 合流者と旧い入口の要求が同時に待てるよう、完了だけを source で配る。
             var done = new UniTaskCompletionSource();
             pair.Lifetime.ReadyRemoval = done.Task;
             RunReadyRemoval(pair, done).Forget();
@@ -930,61 +951,28 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         private async UniTaskVoid RunReadyRemoval(ScenePair pair, UniTaskCompletionSource done)
         {
-            Exception? failure = null;
             try
             {
-                failure = await ReadyRemovalAsync(pair);
+                // Ready の手順はこの撤去を await しない（手順の最後で始めて、手順はそのまま戻る）。
+                if (!_closed && IsCurrent(pair))
+                {
+                    pair.ParentReclaim = false;
+                    await RemoveScene(pair);
+                }
             }
             catch (Exception ex)
             {
+                // 閉鎖と、Framework の想定外の失敗。後者で個体が終わらなければ、待ち手を止めないよう例外で決着させる。
                 LogUnlessClosed(ex);
-                failure = ex;
+                if (!_closed && !pair.Lifetime.IsEnded)
+                {
+                    FailRemovals(pair.Lifetime, ex);
+                }
             }
             finally
             {
-                // 撤去を所有したこの flow の結果で待ち手を決着させる。終われなかった個体（解放の失敗・撤去の hook の失敗）の Remove は
-                // その例外で失敗し、旧い要求はその例外を受ける。正常な Ended を偽らない（WhenEnded は完了させない）。
-                var instance = pair.Lifetime;
-                if (!_closed && !instance.IsEnded && (instance.ReleaseFailure ?? failure) is { } stranded)
-                {
-                    instance.ReadyRemovalFailure = stranded;
-                    FailRemovals(instance, stranded);
-                }
-
                 done.TrySetResult();
             }
-        }
-
-        private async UniTask<Exception?> ReadyRemovalAsync(ScenePair pair)
-        {
-            // Ready の手順はこの撤去を await しない（手順の最後で始めて、手順はそのまま戻る）。
-            if (_closed || !IsCurrent(pair))
-            {
-                return null;
-            }
-
-            pair.ParentReclaim = false;
-            return await RemoveSceneOrResume(pair);
-        }
-
-        /// <summary>
-        /// 撤去を所有した flow が個体を終えられずに戻った時、その個体の Remove の待ち手を例外で決着させる（終わった個体には何もしない）。
-        /// 解放の失敗が保存されていればその例外を返す。待ち手ごとに 1 回ログする（待たない Remove の失敗を落とさない）。
-        /// </summary>
-        private void FailStrandedRemovals(SceneInstance instance, Exception failure)
-        {
-            if (_closed || instance.IsEnded || instance.Removals == null)
-            {
-                return;
-            }
-
-            var stranded = instance.ReleaseFailure ?? failure;
-            for (var i = 0; i < instance.Removals.Count; i++)
-            {
-                Debug.LogException(stranded);
-            }
-
-            FailRemovals(instance, stranded);
         }
 
         /// <summary>
@@ -1063,8 +1051,24 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return;
             }
 
+            // 終端は、この世代を member に持つ全部の drain の数を、外部の code より先に 1 回だけ減らす。
+            NotifyDrainsTerminal(instance);
+
             var end = instance.End!.Value;
-            var settled = SettleNotReady(instance, end, null);
+            List<SceneRequest> settled;
+            if (end.Reason == SceneEndReason.ReleaseFailed)
+            {
+                // 解放の失敗で終わった個体の Ready の前の要求は、Ready に達しなかった原因（回収なら Failed）と解放の例外で決着する。
+                var decided = instance.DecidedReason ?? SceneEndReason.Removed;
+                settled = SettleNotReady(
+                    instance,
+                    new SceneEnd(decided, false, decided == SceneEndReason.Failed ? instance.Failure : null),
+                    instance.ReleaseFailure);
+            }
+            else
+            {
+                settled = SettleNotReady(instance, end, null);
+            }
             if (_latest.TryGetValue(instance.Identity, out var latest) && ReferenceEquals(latest, instance))
             {
                 _latest.Remove(instance.Identity);
@@ -1102,21 +1106,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                 settled[i].Publish();
             }
 
-            var removals = instance.Removals;
-            instance.Removals = null;
-            if (removals != null)
+            // Remove の待ち手は、この世代の部分木の結果の確定で決着する（個体の終端とは別の時点）。この終端で確定する祖先の結果も見る。
+            SettleRemovalsWhenReady(instance);
+            if (!_closed)
             {
-                for (var i = 0; i < removals.Count; i++)
-                {
-                    if (end.Reason == SceneEndReason.DirectorClosed)
-                    {
-                        removals[i].CompleteClosed();
-                    }
-                    else
-                    {
-                        removals[i].Complete(end);
-                    }
-                }
+                TrySettleResults();
             }
         }
 
@@ -1156,35 +1150,9 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>
-        /// 生成の失敗の回収で個体が終われなかった（実体の解放の失敗、撤去の hook が投げ続ける）。要求は NotReady（解放の失敗なら
-        /// CleanupFailure 付き）で決着し、WhenReady は false で完了する。WhenEnded は完了しない（正常な終わりを偽らない）。
+        /// 撤去の flow が Framework の想定外の失敗で個体を終えられずに戻った時だけ、その個体の Remove の待ち手を例外で決着させる
+        /// （待ち手を止めない）。片付けの例外と実体の解放の失敗では呼ばない（どちらも個体は終端に着く）。
         /// </summary>
-        private void SettleUnendedFailure(SceneInstance instance, Exception? failure, Exception? cleanupFailure)
-        {
-            var settled = SettleNotReady(instance, new SceneEnd(SceneEndReason.Failed, false, failure), cleanupFailure);
-            if (!_closed)
-            {
-                for (var i = 0; i < settled.Count; i++)
-                {
-                    EvaluateClosure(settled[i].InstanceCore!);
-                }
-
-                ReleaseHeldDemands();
-            }
-
-            instance.PublishNotReady();
-            for (var i = 0; i < settled.Count; i++)
-            {
-                settled[i].Publish();
-            }
-
-            // 終われなかった個体の Remove は、終われなかった原因（解放の例外、無ければ元の失敗）で決着させる。
-            if ((cleanupFailure ?? failure) is { } stranded)
-            {
-                FailRemovals(instance, stranded);
-            }
-        }
-
         private static void FailRemovals(SceneInstance instance, Exception failure)
         {
             var removals = instance.Removals;
@@ -1249,19 +1217,14 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return removal;
             }
 
-            if (instance.ReleaseFailure != null)
-            {
-                removal.Fail(instance.ReleaseFailure);
-                return removal;
-            }
+            (instance.Removals ??= new List<SceneRemoval>()).Add(removal);
 
+            // 終わった世代（隔離した個体を含む）への Remove は、その世代の部分木の結果を返す（確定の前なら確定を待つ）。
             if (instance.IsEnded)
             {
-                removal.Complete(instance.End!.Value);
+                SettleRemovalsWhenReady(instance);
                 return removal;
             }
-
-            (instance.Removals ??= new List<SceneRemoval>()).Add(removal);
 
             if (!instance.IsRegistered)
             {
@@ -1271,6 +1234,13 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             if (!_currentScenes.TryGetValue(instance.Identity, out var pair) || !ReferenceEquals(pair.Lifetime, instance))
             {
+                return removal;
+            }
+
+            if (instance.ClosedByAncestor)
+            {
+                // 閉じている祖先の撤去が外す。同じ撤去に合流し、この世代の部分木の結果を待つ（新しい executor を立てない）。
+                WriteRemoveOutcome(instance, SceneUnloadOutcome.AlreadyUnloading, TelemetryLevel.Verbose);
                 return removal;
             }
 
@@ -1302,15 +1272,15 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
 
                 // 締切の後・Ready の前、または群の根でない NecessaryAlways の子: 印だけを立て、Ready の後に外す（T9・T29）。
-                // 原因はまだ決めない（Ready の前に失敗すれば Failed が勝つ）。
+                // 原因はまだ決めない（Ready の前に失敗すれば Failed が勝つ）。閉じ始めはこの呼び出しで、部分木はここで閉じる。
                 instance.RemovalMarked = true;
-                instance.MarkClosing();
+                CloseSubtreeOf(instance);
                 WriteRemoveOutcome(instance, SceneUnloadOutcome.Deferred, TelemetryLevel.Summary);
                 return removal;
             }
 
             instance.DecideReason(SceneEndReason.Removed);
-            instance.MarkClosing();
+            CloseSubtreeOf(instance);
 
             // Ready の公開の観測の最中（Ready の通知・継続の中の Remove）は合流だけを閉じ、撤去は公開の後に始める（T26）。
             // 群の根でない NecessaryAlways の子は、群の根が Ready に達するか終わるまで遅らせる（親の OnLoaded は子が居る前提）。
@@ -1346,8 +1316,9 @@ namespace OneStarMaker.Runtime.SceneSystem
             var success = false;
             try
             {
+                // 待ち手は個体の終端の公開（PublishEnd）で、部分木の結果の確定の後に決着する。ここは撤去を進めるだけ。
                 await RemoveScene(pair);
-                success = true;
+                success = FirstSubtreeFailure(pair.Lifetime) == null;
             }
             catch (Exception ex)
             {
@@ -1357,40 +1328,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                     return;
                 }
 
-                if (instance.ReleaseFailure != null)
-                {
-                    // 解放の失敗は Remove ごとに 1 回ログし、待ち手へ同じ例外を返す。個体は終わらない。
-                    var removals = instance.Removals;
-                    var count = removals?.Count ?? 0;
-                    for (var i = 0; i < count; i++)
-                    {
-                        Debug.LogException(instance.ReleaseFailure);
-                    }
-
-                    FailRemovals(instance, instance.ReleaseFailure);
-                    return;
-                }
-
+                // Framework の想定外の失敗だけがここへ来る（片付けの例外は記録して進み、解放の失敗は終端になる）。
                 LogUnlessClosed(ex);
-                var stranded = ex;
-                if (IsCurrent(pair) && pair.SceneBase.Lifecycle.IsUnloadStarted)
-                {
-                    try
-                    {
-                        await ResumeUnloadFromCurrentState(pair);
-                    }
-                    catch (Exception resumeEx)
-                    {
-                        LogUnlessClosed(resumeEx);
-                        stranded = resumeEx;
-                    }
-                }
-
-                // 撤去を所有したこの flow が個体を終えられなかった（子の解放の失敗で撤去が中断し合流を開き直した、再開も失敗した）。
-                // 待ち手を例外で決着させる。ログは上で 1 回出した。
                 if (!_closed && !instance.IsEnded)
                 {
-                    FailRemovals(instance, instance.ReleaseFailure ?? stranded);
+                    FailRemovals(instance, ex);
                 }
             }
             finally

@@ -340,10 +340,10 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>PreUnloading → PreUnloaded。リソース解放の準備。キャンセル不可。</summary>
         /// <param name="onHookFailure">
-        /// 失敗の回収の中だけ渡す。渡すと、フック本体（の呼び出しと await）の例外はこの callback に渡して握り、閉鎖の確認と
-        /// 正規の遷移（PreUnloaded）は通す。Director の閉鎖の後の例外は握らない（型ではなく閉鎖の状態で見る）。
+        /// フック本体（の呼び出しと await）の例外を受ける。Director は全部の撤去（通常の撤去・取消の掃除・生成の失敗の回収）で渡し、
+        /// 例外を記録して握る。閉鎖の確認と正規の遷移（PreUnloaded）は通す。Director の閉鎖の後の例外は握らない（型ではなく閉鎖の状態で見る）。
         /// </param>
-        internal async UniTask ExecutePreUnLoad(Action<string, Exception>? onHookFailure = null)
+        internal async UniTask ExecutePreUnLoad(Action<string, Exception> onHookFailure)
         {
             _lifecycle.TransitionTo(SceneState.PreUnloading);
             _rootObjects.Clear();
@@ -352,56 +352,20 @@ namespace OneStarMaker.Runtime.SceneSystem
             _lifecycle.TransitionTo(SceneState.PreUnloaded);
         }
 
-        /// <summary>
-        /// すでに PreUnloading にいる個体の残り（フック → PreUnloaded）。
-        /// 途中失敗した RemoveScene を再開するとき、TransitionTo(PreUnloading) を再実行しない。
-        /// </summary>
-        internal async UniTask ContinuePreUnLoadFromCurrent()
-        {
-            if (_lifecycle.State != SceneState.PreUnloading)
-            {
-                throw new InvalidOperationException(
-                    $"ContinuePreUnLoadFromCurrent requires PreUnloading, but was {_lifecycle.State}");
-            }
-
-            _rootObjects.Clear();
-            await OnPreUnLoadedImpl();
-            ThrowIfDirectorClosed();
-            _lifecycle.TransitionTo(SceneState.PreUnloaded);
-        }
-
-        /// <summary>Unloaded → AfterUnloading。最終クリーンアップ。キャンセル不可。</summary>
-        /// <param name="onHookFailure"><see cref="ExecutePreUnLoad"/> と同じ（失敗の回収の中だけ渡す）。</param>
-        internal async UniTask ExecuteAfterUnLoad(Action<string, Exception>? onHookFailure = null)
+        /// <summary>Unloaded（または LoadCanceled）→ AfterUnloading。最終クリーンアップ。キャンセル不可。</summary>
+        /// <param name="onHookFailure"><see cref="ExecutePreUnLoad"/> と同じ。</param>
+        internal async UniTask ExecuteAfterUnLoad(Action<string, Exception> onHookFailure)
         {
             _lifecycle.TransitionTo(SceneState.AfterUnloading);
             await InvokeUnloadHook(nameof(OnAfterUnLoadedImpl), OnAfterUnLoadedImpl, onHookFailure);
         }
 
         /// <summary>
-        /// 失敗の回収が、回収の前にフックが投げて PreUnloading に止まっていた個体を引き取る。投げたフックは呼び直さず、
-        /// 正規の遷移（PreUnloaded）だけを済ませる。
+        /// 片付けのフックを呼ぶ。フックの例外は handler へ渡して握る（投げたフックの残りは実行されない）。片付けの code の失敗は
+        /// 撤去を止めない（Framework の資源の解放と終端は続く。Game の独自の資源の漏れは Game の誤りとしてログで知らせる）。
         /// </summary>
-        internal void CompletePreUnLoadWithoutHook()
+        private async UniTask InvokeUnloadHook(string hookName, Func<UniTask> hook, Action<string, Exception> onHookFailure)
         {
-            if (_lifecycle.State != SceneState.PreUnloading)
-            {
-                throw new InvalidOperationException(
-                    $"CompletePreUnLoadWithoutHook requires PreUnloading, but was {_lifecycle.State}");
-            }
-
-            _rootObjects.Clear();
-            _lifecycle.TransitionTo(SceneState.PreUnloaded);
-        }
-
-        private async UniTask InvokeUnloadHook(string hookName, Func<UniTask> hook, Action<string, Exception>? onHookFailure)
-        {
-            if (onHookFailure == null)
-            {
-                await hook();
-                return;
-            }
-
             try
             {
                 await hook();
@@ -410,21 +374,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 onHookFailure(hookName, ex);
             }
-        }
-
-        /// <summary>
-        /// すでに AfterUnloading にいる個体の残りフック。
-        /// ExecuteAfterUnLoad は TransitionTo(AfterUnloading) から入るため、再開時は呼べない。
-        /// </summary>
-        internal async UniTask ContinueAfterUnLoadFromCurrent()
-        {
-            if (_lifecycle.State != SceneState.AfterUnloading)
-            {
-                throw new InvalidOperationException(
-                    $"ContinueAfterUnLoadFromCurrent requires AfterUnloading, but was {_lifecycle.State}");
-            }
-
-            await OnAfterUnLoadedImpl();
         }
 
         /// <summary>フックの待ちの間に Director が解体されていたら、状態を進めずに抜ける。</summary>

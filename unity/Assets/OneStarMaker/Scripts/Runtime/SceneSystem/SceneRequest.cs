@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Threading;
 using Cysharp.Threading.Tasks;
@@ -32,7 +33,10 @@ namespace OneStarMaker.Runtime.SceneSystem
     {
         None = 0,
 
-        /// <summary>指した親が撤去・取消を始めていた。</summary>
+        /// <summary>
+        /// 指した親、または親か祖先（名前だけの Add では、定義の祖先の各名前の最新の世代）が撤去・取消を始めていた。
+        /// 閉じている部分木の中には、どの入口でも新しい世代を作らない。
+        /// </summary>
         ParentLeaving,
 
         /// <summary>指した親が終わっていた。</summary>
@@ -41,7 +45,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>Director が閉じていた。</summary>
         DirectorClosed,
 
-        /// <summary>同じ名前の前の世代が、実体の解放の失敗で終われずに残っている。</summary>
+        /// <summary>同じ名前の前の世代（か、その祖先）が実体の解放の失敗で終わり、名前が隔離されている。</summary>
         ReleaseFailed,
     }
 
@@ -201,7 +205,8 @@ namespace OneStarMaker.Runtime.SceneSystem
         public SceneRejectReason Rejection { get; }
 
         /// <summary>
-        /// 回収の中で実体の解放が投げた時の例外。null でなければ個体は終わっていない（WhenEnded は未完了）。
+        /// 個体を外す中で実体の解放が投げた時の例外。null でなければ個体は ReleaseFailed で終わり（WhenEnded は ReleaseFailed）、
+        /// 名前は隔離された。End の理由は Ready に達しなかった原因（生成の失敗の回収なら Failed）のまま。
         /// </summary>
         public Exception? CleanupFailure { get; }
 
@@ -221,6 +226,8 @@ namespace OneStarMaker.Runtime.SceneSystem
     /// <summary>
     /// 1 回の Remove。結果は値で持ち、faulted の UniTask を作らない。何度でも await できる。
     /// await しなくても失敗は Director がログする。待ちの ct は待ちだけに効き、撤去は止めない。
+    /// 正常な戻りは、対象と、閉じ始めの時点の対象の部分木の全部が正常に終わった事を表す。部分木の中で実体の解放が失敗していれば
+    /// <see cref="SceneReleaseFailedException"/>。同じ世代への Remove は、何度・いつ await しても同じ部分木の結果を得る。
     /// </summary>
     public sealed class SceneRemoval
     {
@@ -237,8 +244,8 @@ namespace OneStarMaker.Runtime.SceneSystem
         public ISceneInstance? Scene { get; }
 
         /// <summary>
-        /// Ended → SceneEnd。待ちの ct → <see cref="OperationCanceledException"/>（撤去は続く）。
-        /// 実体の解放の失敗 → その例外（個体は終わらない）。閉鎖 → <see cref="ObjectDisposedException"/>。
+        /// 部分木の全部の正常な終わり → 対象の SceneEnd。待ちの ct → <see cref="OperationCanceledException"/>（撤去は続く）。
+        /// 部分木の実体の解放の失敗 → <see cref="SceneReleaseFailedException"/>。閉鎖 → <see cref="ObjectDisposedException"/>（閉鎖が優先）。
         /// </summary>
         public UniTask<SceneEnd>.Awaiter GetAwaiter() => AsUniTask().GetAwaiter();
 
@@ -321,7 +328,8 @@ namespace OneStarMaker.Runtime.SceneSystem
 
     /// <summary>
     /// 要求が Ready に達しないと確定した。End は確定した終わりの理由（ReachedReady は常に false）。
-    /// CleanupFailure が null でなければ、回収の中で実体の解放が投げ、個体は終わっていない（WhenEnded は未完了）。
+    /// CleanupFailure が null でなければ、個体を外す中（生成の失敗の回収を含む）で実体の解放が投げた。End の理由は Ready に
+    /// 達しなかった原因のまま（回収なら Failed）で、個体の WhenEnded は <see cref="SceneEndReason.ReleaseFailed"/>。
     /// </summary>
     public sealed class SceneNotReadyException : SceneAddException
     {
@@ -338,6 +346,26 @@ namespace OneStarMaker.Runtime.SceneSystem
         public ISceneInstance? Instance { get; }
 
         public Exception? CleanupFailure { get; }
+    }
+
+    /// <summary>
+    /// Remove の部分木の中で実体の解放が失敗した。失敗した個体は ReleaseFailed で終わり、名前は隔離された。
+    /// 同じ世代への 2 回目以降の Remove も、部分木の結果の確定の後に同じ値でこの型を投げる（隔離した個体への Remove も同じ）。
+    /// </summary>
+    public sealed class SceneReleaseFailedException : Exception
+    {
+        internal SceneReleaseFailedException(SceneEnd end, IReadOnlyList<ISceneInstance> failed, Exception? firstFailure)
+            : base("Releasing " + failed.Count + " scene instance(s) failed while removing a scene subtree.", firstFailure)
+        {
+            End = end;
+            Failed = failed;
+        }
+
+        /// <summary>対象の終わり（対象自身が失敗なら ReleaseFailed）。</summary>
+        public SceneEnd End { get; }
+
+        /// <summary>対象自身を含む、その世代の部分木で解放に失敗した全部の個体。</summary>
+        public IReadOnlyList<ISceneInstance> Failed { get; }
     }
 
     /// <summary>要求を受理しなかった。個体は作っていない。</summary>

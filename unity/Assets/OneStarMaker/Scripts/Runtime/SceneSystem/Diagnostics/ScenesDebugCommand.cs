@@ -73,6 +73,10 @@ namespace OneStarMaker.Runtime.SceneSystem
                     instanceSeq = sorted[i].InstanceSequence,
                     admittedRequests = sorted[i].AdmittedRequests,
                     parentReclaim = sorted[i].ParentReclaim,
+                    closing = sorted[i].Closing,
+                    subtreeRemaining = sorted[i].SubtreeRemaining,
+                    reserved = sorted[i].Reserved,
+                    releaseFailed = sorted[i].ReleaseFailed,
                 };
             }
 
@@ -120,6 +124,12 @@ namespace OneStarMaker.Runtime.SceneSystem
             public long instanceSeq;
             public int admittedRequests;
             public bool parentReclaim;
+
+            // SS-2 で足した項目（後ろに足すだけ）。止まった drain の診断に、閉じ始め・部分木の残り・需要 0 の予約・解放の失敗の隔離を出す。
+            public bool closing;
+            public int subtreeRemaining;
+            public bool reserved;
+            public bool releaseFailed;
         }
 
         [Serializable]

@@ -392,11 +392,25 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
             }
 
+            // 閉じ始めた部分木の drain を打ち切る（待つ撤去の flow は閉鎖を確かめて ObjectDisposedException で終わる）。
+            var drains = new List<SubtreeDrain>();
+            foreach (var instance in _live)
+            {
+                CollectDrains(instance, drains);
+            }
+
             foreach (var pair in closing)
             {
+                CollectDrains(pair.Lifetime, drains);
                 pair.SceneBase.Dispose();
                 pair.Lifetime.Fix(SceneLifetimeEnd.DirectorClosed);
                 pair.Claim = null;
+            }
+
+            // 解放の失敗で終わった個体の WhenEnded は ReleaseFailed のまま変えない。旧い Ended は今と同じく閉鎖で DirectorClosed。
+            for (var q = 0; q < _quarantined.Count; q++)
+            {
+                _quarantined[q].CloseLegacyLifetime();
             }
 
             foreach (var instance in pending)
@@ -421,6 +435,22 @@ namespace OneStarMaker.Runtime.SceneSystem
                 PublishEnd(instance);
             }
 
+            for (var d = 0; d < drains.Count; d++)
+            {
+                drains[d].Close();
+            }
+
+            // 部分木の結果の確定を待っていた Remove は、閉鎖で決着する（閉鎖が優先）。
+            var unsettled = new List<SceneInstance>(_unsettledResults);
+            _unsettledResults.Clear();
+            foreach (var instance in unsettled)
+            {
+                CompleteRemovals(instance);
+            }
+
+            _quarantined.Clear();
+            _phaseHeld.Clear();
+
             var remaining = new List<SceneRequest>(_requests);
             _requests.Clear();
             _latest.Clear();
@@ -444,6 +474,25 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
+        private static void CollectDrains(SceneInstance instance, List<SubtreeDrain> drains)
+        {
+            if (instance.Drain is { } own && !drains.Contains(own))
+            {
+                drains.Add(own);
+            }
+
+            if (instance.Drains is { } memberOf)
+            {
+                for (var i = 0; i < memberOf.Count; i++)
+                {
+                    if (!drains.Contains(memberOf[i]))
+                    {
+                        drains.Add(memberOf[i]);
+                    }
+                }
+            }
+        }
+
         /// <summary>
         /// SceneState 遷移と StateChanged 通知を一体化する。
         /// 外部購読者はこのイベントを見て activation 解禁可否を判定するため、
@@ -455,6 +504,12 @@ namespace OneStarMaker.Runtime.SceneSystem
             ThrowIfClosed();
             sceneBase.Lifecycle.TransitionTo(newState);
             _currentScenes.TryGetValue(sceneIdentify, out var pair);
+            if (newState == SceneState.Initializing && pair != null && ReferenceEquals(pair.SceneBase, sceneBase))
+            {
+                // Active への到達は、閉じている祖先の drain の数を通知（外部の code）より先に減らす。
+                NotifyDrainsActive(pair.Lifetime);
+            }
+
             _sceneEventSubject.OnNext(new SceneEvent(
                 SceneEventType.StateChanged,
                 sceneIdentify,

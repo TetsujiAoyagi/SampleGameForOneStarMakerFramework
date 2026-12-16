@@ -214,8 +214,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
             finally
             {
-                var reported = acted?.ReturnedTo ?? acted;
-                target?.TrySetResult(reported is { IsRegistered: true } ? reported : null);
+                target?.TrySetResult(acted is { IsRegistered: true } ? acted : null);
             }
         }
 
@@ -234,13 +233,6 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             var outcome = await request.Outcome;
             var instance = request.InstanceCore;
-            if (outcome.Status != SceneRequestStatus.Ready && instance?.ReturnedTo != null)
-            {
-                // 撤去の中断で前の個体へ戻った世代: 今と同じく、通過待ちの Add は前の個体で正常に戻る。
-                await AwaitSettledGeneration(instance);
-                return true;
-            }
-
             switch (outcome.Status)
             {
                 case SceneRequestStatus.Ready:
@@ -257,6 +249,12 @@ namespace OneStarMaker.Runtime.SceneSystem
                     if (outcome.Rejection == SceneRejectReason.ReleaseFailed && outcome.CleanupFailure != null)
                     {
                         ExceptionDispatchInfo.Capture(outcome.CleanupFailure).Throw();
+                    }
+
+                    if (outcome.Rejection is SceneRejectReason.ParentLeaving or SceneRejectReason.ParentEnded)
+                    {
+                        // 閉じ始めた祖先の下への名前だけの Add（T13 と同じ型。世代は作っていない）。
+                        throw new InvalidOperationException($"The parent of '{request.Identity}' is leaving.");
                     }
 
                     throw new ObjectDisposedException(nameof(SceneDirector));
@@ -387,8 +385,8 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 await removal;
 
-                // 撤去が個体を終えられなかった（解放の失敗など）。今の旧い Add と同じく、撤去の例外で失敗する。
-                if (ready.ReadyRemovalFailure is { } removalFailure)
+                // 撤去の部分木で実体の解放が失敗した。今の旧い Add と同じく、元の解放の例外で失敗する。
+                if (ready.IsEnded && FirstSubtreeFailure(ready) is { } removalFailure)
                 {
                     ExceptionDispatchInfo.Capture(removalFailure).Throw();
                 }
@@ -603,8 +601,10 @@ namespace OneStarMaker.Runtime.SceneSystem
                     }
                 }
 
-                // 撤去・取消へ進んだ旧い世代は辞書から外れるまで待つ（中途半端な lifecycle を跨ぐより待機した方が整合性を保ちやすい）。
-                // 撤去の所有を取った組も旧い世代として待つ。通知・ViewOut の間は実状態がまだ Stable のため。
+                // 同じ名前の旧い世代の通過を、その終端の通知で待つ（N3。frame の照合で待たない）。旧い世代が正常に終わって辞書から
+                // 外れていれば登録へ進む。解放の失敗で終わって隔離されていれば、この世代を Failed（CleanupFailure 付き）で止める。
+                // 閉鎖なら閉鎖で終える。旧い世代の撤去は次の世代を待たない（次の世代はこの手順の中で待つだけで、旧い drain に数えない）。
+                // 旧い世代は合流を閉じている（IsClosing は一方向で、閉じた世代を開き直す経路は無い）。
                 while (true)
                 {
                     ThrowIfClosed();
@@ -621,24 +621,16 @@ namespace OneStarMaker.Runtime.SceneSystem
                     var previous = existing.Lifetime;
                     if (previous.ReleaseFailure != null)
                     {
-                        // 前の世代が実体の解放の失敗で残った。通過を待つと止まるので、この世代を失敗で終える。
+                        // 前の世代が実体の解放の失敗で隔離された。この世代を失敗で終える。
                         throw new GenerationStop(SceneEndReason.Failed, previous.ReleaseFailure, previous.ReleaseFailure);
                     }
 
-                    if (IsLeaving(existing) || previous.IsClosing || previous.IsEnded)
+                    if (!previous.IsClosing && !IsLeaving(existing))
                     {
-                        await UniTask.Yield();
-                        continue;
+                        throw new InvalidOperationException($"Scene '{sceneIdentify}' is registered by another generation.");
                     }
 
-                    if (existing.SceneBase.Lifecycle.IsActive)
-                    {
-                        // 前の世代の撤去が始まる前に中断され、合流を開き直した。この世代は作らずに前の個体へ戻す。
-                        generation.ReturnedTo = previous;
-                        throw new GenerationStop(SceneEndReason.Withdrawn, null);
-                    }
-
-                    throw new InvalidOperationException($"Scene '{sceneIdentify}' is registered by another generation.");
+                    await AwaitTerminal(previous);
                 }
 
                 // 親を指した要求で、親が受理の時に Active でなければ、親の OnStabled が戻るまで子の生成を始めない（親子のロード順を変えない）。
@@ -907,7 +899,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         private void ThrowIfParentGone(SceneInstance generation)
         {
             var parent = generation.ParentCore;
-            if (parent == null || (!parent.IsClosing && !parent.IsEnded))
+            if (parent == null || CanAttachUnder(parent, out _))
             {
                 return;
             }
@@ -1072,12 +1064,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
             }
 
-            // 回収の中で終われなかった世代の要求は、回収の試みの終わりで決着させる（実体の解放の失敗なら CleanupFailure 付き）。
-            SettleUnendedAfterReclaim(generation, failure);
-            if (failedPair != null && !ReferenceEquals(failedPair.Lifetime, generation))
-            {
-                SettleUnendedAfterReclaim(failedPair.Lifetime, failure);
-            }
+            // 回収の中で実体の解放が投げた世代は ReleaseFailed で終わり、要求はその終端で CleanupFailure 付きで決着している。
 
             if (reportRootFailure && failedPair != null && !ReferenceEquals(generation.Failure, failure))
             {
@@ -1085,21 +1072,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
 
             await AwaitCanceledGroupsAsync(touched, created);
-        }
-
-        /// <summary>
-        /// 回収の試みが終わった時に、終われなかった世代（実体の解放の失敗、撤去の hook が投げ続ける）の要求を失敗で決着させる。
-        /// WhenEnded は完了させない（正常な終わりを偽らない）。
-        /// </summary>
-        private void SettleUnendedAfterReclaim(SceneInstance instance, Exception failure)
-        {
-            if (instance.IsEnded || _closed)
-            {
-                return;
-            }
-
-            instance.LegacyFailure ??= failure;
-            SettleUnendedFailure(instance, instance.Failure ?? failure, instance.ReleaseFailure);
         }
 
         // ─── Private: Scene loading ───
@@ -1127,6 +1099,13 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 await inFlight.Completion.Task;
                 return CurrentOrCanceled(sceneIdentify, bind);
+            }
+
+            if (_currentScenes.TryGetValue(sceneIdentify, out var quarantined) && quarantined.Lifetime.ReleaseFailure is { } releaseFailure)
+            {
+                // 名前が実体の解放の失敗で隔離されている。この名前の世代は作らない（祖先・子として作る手順も、決まった失敗で止まる）。
+                throw new InvalidOperationException(
+                    $"Scene '{sceneIdentify}' is quarantined after a release failure.", releaseFailure);
             }
 
             if (_currentScenes.TryGetValue(sceneIdentify, out var existing)
@@ -1218,6 +1197,23 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 ThrowIfClosed();
                 ThrowIfBoundGenerationLeft(bind);
+
+                // 結ぶ前の判定（N1）: 内部の生成（NecessaryAlways / IncrementalAlways の子、祖先の自動生成）も、閉じ始めた世代か隔離した
+                // 世代を祖先の鎖に持つ親の下には作らない。Factory を呼ぶ前に、群の取消と同じ取消として止める。
+                if (sceneResource.Parent != null
+                    && _currentScenes.TryGetValue(sceneResource.Parent.Identity, out var attachParent)
+                    && !CanAttachUnder(attachParent.Lifetime, out _))
+                {
+                    if (bind != null || lineageOwner != null)
+                    {
+                        // 世代の手順が祖先・対象を作る所: 受理の後に祖先が閉じ始めた。作らずに ParentRemoved で止める。
+                        throw new GenerationStop(
+                            SceneEndReason.ParentRemoved,
+                            new InvalidOperationException($"Parent scene is leaving: {sceneResource.Parent.Identity}"));
+                    }
+
+                    throw new OperationCanceledException($"The parent of '{sceneIdentify}' is closing.");
+                }
 
                 var newInstance = _sceneFactory.CreateSceneClass(sceneResource, this, this)
                     ?? throw new InvalidOperationException($"SceneFactory returned null for: {sceneIdentify}");
@@ -1357,7 +1353,6 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
 
                 await ReclaimFailedGroupAsync(childPair.Group, ex);
-                SettleUnendedAfterReclaim(childPair.Lifetime, ex);
             }
         }
 
@@ -1589,7 +1584,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 Debug.LogError($"[SceneDirector] Incremental load failed: {childPair.Identity}: {ex}");
                 await ReclaimFailedGroupAsync(childPair.Group, ex);
-                SettleUnendedAfterReclaim(childPair.Lifetime, ex);
             }
         }
 
