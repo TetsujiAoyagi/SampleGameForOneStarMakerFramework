@@ -3,13 +3,13 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。動作確認で期待との差（§6）、B へ差し戻し
+- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。動作確認の差と外部実装レビューの B 差し戻し 1 を修正済み（§6）、動作確認の取り直し待ち
 - branch: codex/s5-b-host-seam
 - implementation base commit: 2d0a6ad7fb9ded601cf39ae5fca35ce4d79f2c9f
-- implementation head commit: 3f96c351d43aca4f231853e570a5b029ab114015
+- implementation head commit: 6845e4f572ec322d83050833c9c8509fca4f4e38
 - risk: high（ログ定数の内部可視性と reload 後の監視先を扱うため）
 - owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18・20 章、README「試す」。
-- 次は B の差し戻し（動作確認の差。発見 C の巡に数える）。B は §6「動作確認（2026-12-17）」の差を読み、`-CheckHostEntry` の Verify の予約が実 Editor で spy に届かない原因を製品か観測支援かに切り分けて直す。読む範囲は §0〜§6。直した head で、B 以外のローカル担当が §5 の動作確認（`pwsh tools/s5a-play-record.ps1 -RunId <一意な英数字> -Commit <新しい head> -CheckHostEntry`）を取り直す。R1 の差はなし。判定 C・C' は起動しない。
+- 次は動作確認の取り直し（B 差し戻し 1 の後。発見 C の巡に数える）。実行担当は B 以外のローカル担当で、`pwsh tools/s5a-play-record.ps1 -RunId <一意な英数字> -Commit <implementation head> -CheckHostEntry` を 1 回走らせ、§5 の期待と原記録を比べる（再実行用の checkout E は import 済み）。`-CheckHostEntry` は予約の後に delayCall の配りを 1 回呼ぶ（§6「B の差し戻し 1」）。読む範囲は §0〜§6。必要な権限は Unity の実 Editor の起動。動作確認の後は発見 C と独立レビュー。判定 C・C' はこの担当が起動しない。
 - Phase A snapshot は不要（照合 script・期待値・patch なし。凍結入力はこの HANDOFF と固定 base だけ）。B result（B→C）、evidence（C→監査）、blind bundle（進行役→C'）と各取得案内は未生成。証拠の取得はローカル担当。C' には固定した blind 入力だけを渡す。A3 後の決定記録は PR 上の別記録、未開始。
 - task は s5-b-host-seam。Windows 側で 2026-12-17 に start し、status は active/end-not-recorded（version 1）。
 
@@ -193,9 +193,20 @@ owner が 2026-12-17 に revision 2（`84f5f10b` の内容）の凍結を承認�
 - R2 と接続確認: **期待との差あり。** 初期値の書込と読戻しは `all-full|Built`、窓の callback の後の保存値は `spring-full|Source`（既定値の補完なしの読取）。`RequestVerify` の戻りは `reason=<none>`、ledger は空。その後の実 delayCall を待つ読取（3 秒の静止、期限 60 秒）は最初から期限まで `calls=|reserved=True|ledger=` のままで、spy の呼出し 0、予約は解除されず、driver は `状態が期限までに条件を満たしませんでした` で R2 を中断した。このため R2 の実 Play（EnterPlaymode）は送られず、EnteredPlay と record の policy（`recordPolicy` 空）は観測なし。finally の復元: Play 設定 `True|1` に戻り、入口の保存値は元の未設定へ書き戻して読戻しは `|`（空文字。`<unset>` ではない）。
 - 原因は調べていない（製品の予約の実行条件か、観測支援の呼び方かは未切り分け）。§5 の「到達しなければ観測支援を直し、未確認のまま合格にしない」に当たるので B へ戻す。未実施の条件: R2 の実 Play と policy の照合（上の中断による）。
 
+### B の差し戻し 1（2026-12-17。動作確認の差と外部実装レビュー）
+
+B 適応として直した（Phase A は再開しない）。外部実装レビューは PR #301 の 2026-12-16T22:22:54Z のコメントで、読んだ head は `3f96c351d43aca4f231853e570a5b029ab114015`。
+
+- **動作確認の差（Verify の予約が spy に届かない）: 観測支援の原因。** 予約の再確認は `EditorApplication.delayCall` に積まれ、窓の OnGUI には依らない。窓のない・非フォーカスの Editor では delayCall の tick が来ない（[実測の事実](../../.agents/skills/osm-unity-editor/references/editor-eval-facts.md)「eval と main thread」と同じ）。B の Editor（6000.6.9f1、この worktree）で再現した: 予約の後 `calls=|reserved=True`、Unity 自身の delayCall の配り `EditorApplication.Internal_CallDelayFunctions` を 1 回呼ぶと `calls=spring-full;|reserved=False`（spy は 1 回、ledger は空のまま）。製品は変えず、`tools/s5a-play-record.ps1` の `-CheckHostEntry` が予約の後に配りを 1 回呼び、その前後の spy を `spyBeforeDispatch`・`spy` に残す。予約の口と spy は変えていない。B の確認は eval の写しを B の Editor へ送っただけで、driver の実行（R2 の実 Play を含む）は取り直しで確かめる。復元の読戻しが `<unset>` でなく空文字になる点は、`EditorUserSettings.SetConfigValue(key, null)` の結果で、入口は空と未設定を同じ既定に読む（差として残さない）。
+- **P1-1（採用）:** EnteredEditMode の後始末を、観測中（受理済みの押下の所有）の record だけに行う。`PlayEntryInterceptor.OnPlayModeStateChanged` は observing でない record を書かず、`PlayEntryRecord.MarkCopiesRemoved` も observing を確かめる。登録の状態は見ない（非 Ready でも受理済みの観測は閉じる）。テスト `PlayHostAccessTests.FourStates_PlayEnd_RewritesOnlyTheRecordItObserves` は製品の分配を通し、終わった snapshot の record の不変と、観測中の record を閉じる対照を見る。
+- **P1-2（採用）:** `PlayerOverlayRecords.ReadAttemptForObservation` が、既知の outcome・startup と、起動した記録の pid・起動の時刻を確かめ、欠ければ Corrupt（キーを残し次の起動を保留）。起動前の拒否の記録（NotStarted、pid なし）は通る。`PlayerObservationLocation.Read` も pid と時刻の欠けを壊れた値にする。テスト `FinishAfterStateLoss_SemanticallyBrokenRecords_KeepTheKeyAndRefuseB`（`{}`・未知の startup・世代の欠け・未知の outcome）。
+- **P1-3（採用）:** `PlayerOverlayLaunch.Run` は観測中の別の記録先に当たると、拒否の前に `RecheckObserved`（製品は `PlayerOverlayStartupObserver.Recheck`。1 回 pump し、続けるなら購読を戻す）で照合し直す。テスト `FinishAfterStateLoss_PausedObservation_IsRecheckedByTheNextLaunchRequest`（休止 → 戻って Pending なら拒否 → 終端なら B へ進む）。
+- **P2（採用）:** pump は別の世代の Pending の引き取りを読んだ観測先のままの時だけ書き（`ReplaceIfSame`）、読めない記録の休止でも新しい観測先があれば購読を続ける。テスト `FinishAfterStateLoss_OldPump_KeepsTheSubscriptionAndKeyOfANewerLocation` は実 PumpOnce の生存の照会と診断の境界で新しい観測先を置き、戻り値・新キー・報告を見る（旧 `EraseIfSame` 単体のテストを置き換え）。
+- 検査（B の session の観測。判定の入力にしない）: T1 は前回と同じ 40 class の filter で 782 件中 781 Passed、1 件（上の P2 のテストで log を null にしたため終端にならなかった。テストの入力だけを直した）の後、PlayHostAccessTests の 14 件を再 run して全 Passed・自然終了。compile error 0。contract-audit・docs-audit はエラー 0。
+
 ### 未実行
 
-- 動作確認（R1・R2 と `-CheckHostEntry`）、発見 C、独立レビュー、判定 C、全回帰ゲート。
+- 動作確認の取り直し（R1・R2 と `-CheckHostEntry`）、発見 C、独立レビュー、判定 C、全回帰ゲート。
 - Explicit の EndToEnd と *IntegrationTests（判定 C の filter に入る）。
 
 ## 7. 発見 C・判定 C
