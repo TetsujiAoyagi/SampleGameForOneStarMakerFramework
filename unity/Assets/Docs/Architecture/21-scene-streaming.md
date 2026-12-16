@@ -126,7 +126,7 @@ Main (ルート)
 
 上図が現況である。四季は同じ 9×6 座標を持ち、論理 Resource は Season 4 + Lighting 4 + Cell 216 + Environment 216 = 440、Scene payload は Lighting 4 + Cell Full/Whitebox 432 + Environment 216 = 652。旧 `World` ノードと一括生成器は残さない。
 
-初期化は `Season_Spring` Stable → `Spring_Cell_0_4` Stable → WorldReady 通知 → Player の Teleport / focus 登録 / 入力 ON → 距離 Tick 開始の順。Add の戻りを Stable とみなさない。季節切替では、旧枝のドライバを止めて距離の発行を閉じ、Season の Unload を先に発行する。この枝が発行した companion Add などは観測個体世代へ結び、距離の Add / Remove は枝ごとの `DistanceSceneOperations` が SceneSystem の要求と個体の寿命（[§05 §5.14](05-scene.md)）で別々に数える。Season と NecessaryAlways Lighting を含む全観測個体の終端と、距離分の要求・個体の両方が空になった後に、次の Season を Add する。距離の Add が戻る前にセルが撤去されても、その個体の終了で旧枝の待ちが解け、同じセルへの再入は要さない。親の撤去が受理済みの距離の子を取りこぼしても、子が消えるまで次の Season は始まらない。待機を取り消した後の再要求は、同じ季節へ戻る場合も旧枝の残りを待つ。Director の閉鎖を観測した枝は、切替を `ObjectDisposedException` で失敗させ、次の Season を発行しない。Session 終了は新規発行を止め（停止した枝への距離 Add は Tick へ投げず、失敗したタスクで拒否する）、lifecycle callback 内で drain を await しない。
+初期化は `Season_Spring` Ready → `Spring_Cell_0_4` Ready → WorldReady 通知 → Player の Teleport / focus 登録 / 入力 ON → 距離 Tick 開始の順。季節と源流の Add は `IScenes.Add` の await で Ready の個体を得る（[§05 §5.14](05-scene.md)。旧い Add の戻りは Ready を意味しない）。季節切替では、旧枝のドライバを止めて距離の発行を閉じ、Season の Unload を先に発行する。この枝が発行した companion Add などは観測個体世代へ結び、距離の Add / Remove は枝ごとの `DistanceSceneOperations` が SceneSystem の要求と個体の寿命（[§05 §5.14](05-scene.md)）で別々に数える。Season と NecessaryAlways Lighting を含む全観測個体の終端と、距離分の要求・個体の両方が空になった後に、次の Season を Add する。距離の Add が戻る前にセルが撤去されても、その個体の終了で旧枝の待ちが解け、同じセルへの再入は要さない。親の撤去が受理済みの距離の子を取りこぼしても、子が消えるまで次の Season は始まらない。待機を取り消した後の再要求は、同じ季節へ戻る場合も旧枝の残りを待つ。Director の閉鎖を観測した枝は、切替を `ObjectDisposedException` で失敗させ、次の Season を発行しない。Session 終了は新規発行を止め（停止した枝への距離 Add は Tick へ投げず、失敗したタスクで拒否する）、lifecycle callback 内で drain を await しない。
 
 ### Cell 作業単位と子シーン（CCS / 2026-07-26）
 
@@ -298,6 +298,7 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 - Controller は純 C#・MonoBehaviour 非使用。テストは FakeSceneDirector（`ISceneStreamingBackend` インターフェース経由）で行う
 - **`ISceneStreamingBackend`**（`AddCell` / `RemoveCell` の2メソッド程度）を Controller と SceneDirector の間に挟む。これが §11 撤退ラインの差し替え点になり、Proxy ティア（§22）も同型のバックエンドとして追加する
 - 要求と個体を追う呼び手には、任意の能力 **`ITrackedSceneStreamingBackend`**（`BeginAdd` / `BeginRemove` / `Closed`）がある。SceneSystem の `SceneOperation` と閉鎖をそのまま転送し、独自の操作型・寿命表は持たない。`SceneDirectorStreamingBackend` が実装し、従来の `RequestAdd` / `RequestRemove` も同じ priority・Verbose・表示なしで同じ本体を通る
+- **backend の組み立て。** `SceneDirectorStreamingBackend` は `(ISceneOperations, ISceneQuery)` から組み立てる。Scene の中では、注入された `SceneOperations` と `SceneQuery` を渡す（`InGameSessionScene`。具象の `SceneDirector` への downcast は要らない）。具象の `SceneDirector` を受ける constructor は互換で残している。`IsLoaded` は従来どおり Stable で読む。距離のセルの発行元を新しい入口（`IScenes`）へ移すのは SS-3
 
 ---
 

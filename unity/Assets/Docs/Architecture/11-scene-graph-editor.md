@@ -347,7 +347,7 @@ SceneDirector.AddScene("InGame")
   │       外部 CancellationToken でキャンセル可能
   │
   ├─ [4] ★ ポイント・オブ・ノーリターン
-  │       LoadCts をクリア → 以降キャンセル不可
+  │       群の根の Unity ロードの開始で群の締切を越える → 以降キャンセル不可（05-scene §5.8）
   │
   ├─ [5] Unity Scene ロード
   │       SceneResource.Load(variant)
