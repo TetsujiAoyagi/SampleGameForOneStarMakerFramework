@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `C`（A3 revision 6 を 2026-12-16 に凍結。revision 6 の Phase B を 2026-12-16 に完了（§6）。発見 C を 2026-12-16 に完了（§7。阻害の指摘なし）。独立レビューの完了待ち、その後に判定 C。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
+- status: `C`（A3 revision 6 を 2026-12-16 に凍結。revision 6 の Phase B を 2026-12-16 に完了（§6）。発見 C を 2026-12-16 に完了（§7。阻害の指摘なし）。独立レビューを 2026-12-16 に完了（§8。阻害の指摘なし）。AC3a の待ちを上限付きにする test の修正を進行役が足した（§6）。判定 C の着手待ち。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
 - branch: `claude/content-loadable-per-load`
 - implementation base commit: `ee0cc367`（develop、PR #299 のマージ。A1 を始めた時点）
-- implementation head commit: `831045a3`
+- implementation head commit: `e328e69c`（`831045a3` の上の test だけの修正。§6）
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: TetsujiAoyagi、2026-12-16、revision 6（commit `86630855` の本文）、外部計画レビュー 3 と 12:57 UTC の再確認の指摘を全て採った revision 6 を owner が凍結を承認（Draft PR #300 の作業 session での承認）。revision 3 の凍結（2026-12-16、`f0600d05`）は Phase B の差し戻しで置き換わった
 - risk: `high`（revision 4 で `normal` から上げた。理由は §2「risk の判断」）
 - owner: TetsujiAoyagi
@@ -18,15 +18,15 @@
 - Phase A snapshot の取得案内・状態（必要な場合）: 不要（Git 外の補助 file を A2 に渡さない）
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
-- C' blind bundle の取得案内・状態: 未生成（`risk: high` で独立レビューと証拠の監査を行う）
+- C' blind bundle の取得案内・状態: 独立レビュー用の packet は未保存（同一 PC の進行役の scratchpad に固定。凍結した §1〜§5、所見を含まない B の結果、HANDOFF を除く完全 diff、head `831045a3` の関係 file）。証拠の監査用は未生成（判定 C の後に作る）
 - 引継ぎ票:
-  - 次の Phase・役割: 独立レビュー（C' の前半。発見 C は完了、§7）。独立レビューが阻害の指摘なしで終わった後（または指摘を B で直し、指摘した担当が修正差分を確かめた後）に判定 C。動作確認は対象なし（§5「操作・実行時・目視条件の検証経路: 対象なし」）。
-  - 次の作業: 独立レビューは C' 用の blind 入力（未生成。進行役が implementation head から作る）だけで読む。判定 C は §5 の判定必須テスト（限定 run と P1〜P6 の patch の run。P6 は完全名ごとの 3 run、P1〜P5 は patch ごとに別の Editor process）を implementation head で取り、§7 の発見 C の「判定 C への申し送り」と「未確認」（P1 の AC3a の経路）を読んでから patch を書く。
-  - 読む範囲: 独立レビューは所定の blind 入力だけ。判定 C は既定（§0〜§8）。
+  - 次の Phase・役割: 判定 C（発見 C §7・独立レビュー §8 とも阻害なしで収束）。動作確認は対象なし（§5「操作・実行時・目視条件の検証経路: 対象なし」）。
+  - 次の作業: 判定 C は §5 の判定必須テスト（限定 run と P1〜P6 の patch の run。P6 は完全名ごとの 3 run、P1〜P5 は patch ごとに別の Editor process）を implementation head で取り、§7 の発見 C の「判定 C への申し送り」と「未確認」（P1 の AC3a の経路）を読んでから patch を書く。
+  - 読む範囲: 既定（§0〜§8）。
   - 必要な権限: 判定 C は Unity（sandbox 外の承認済み経路で `pwsh tools/run-tests.ps1`）。発見 C と独立レビューの収束の後に始める。
   - 停止規則: 阻害の指摘は B へ戻す。設計判断が要る指摘は、ワークフローの「新しい事実の分類」で A 再開かを決める。
-  - 引き渡さないもの: 独立レビューに発見 C の所見と §6 の T1 の経過を渡さない。
-  - 担当の起動の形: commit は担当が切り、push と PR の状態ブロックは進行役（PR #300 の作業 session）が行う。Unity を起動する担当は、起動の前に動いている Unity の process と空きメモリを確かめる。
+  - 引き渡さないもの: 証拠の監査に判定 C・発見 C の所見を渡さない（証拠の監査用の bundle は判定 C の担当が作る）。
+  - 担当の起動の形: 担当は非対話（CLI）で動く。owner に確認を求めず停止規則で止まり、他の担当を起こさない。commit は担当が切り、push と PR の状態ブロックは進行役（PR #300 の作業 session）が行う。Unity を起動する担当は、起動の前に動いている Unity の process と空きメモリを確かめる。
 
 ## 1. 目的と対象外
 
@@ -290,6 +290,8 @@ session の修正の配置の理由: 直す対象は session が native の task
 - 任意の (5) 先行の赤の確認（§4）: 行っていない（判定の証拠は §5 の P6 の run）。
 - 未実行: 誤った実装の patch の run（P1〜P6。判定 C）、全回帰（全回帰ゲート）。
 
+- 進行役の test の修正（2026-12-16、commit `e328e69c`。発見 C の §7 の「P1 の AC3a の経路は確かめられない」を受けた）: AC3a の `await instantiate`・`await load` に上限が無く、P1 で native の待ちが終わらない形なら `[Timeout]` で落ちて message が case の ID を持たない（判定定義で赤と数えない）。2 つの取得の終端を既存の `WaitUntilBoundedAsync`（1800 frame）で待ってから await する形にした（3 行の追加。製品の code と他の case は変えない）。T1 は流していない（判定 C の限定 run が初めて流す）。この修正の差分は発見 C・独立レビューとも読んでいない（test の待ちの上限だけで、受け入れ条件・手順を変えない）。
+
 ## 7. Phase C
 
 ### 発見 C（2026-12-16）
@@ -325,7 +327,13 @@ session の修正の配置の理由: 直す対象は session が native の task
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 未実施、証拠の監査 未実施（revision 4 で `risk: high`）
+- 状態（工程ごと）: 独立レビュー 完了（1 巡、阻害の指摘なし）、証拠の監査 未実施（revision 4 で `risk: high`）
+- 独立レビュー（2026-12-16）: 担当は Codex CLI（OpenAI、`gpt-5.6-luna`、effort medium、新しい session、workspace-write の sandbox）。Phase A〜C に関与していない系列。入力は進行役が作った blind の packet だけ（凍結した計画 §1〜§5（`c06194cc` の HANDOFF から抜粋）、所見を含まない B の結果（commit・§3 との差・最終の T1 の件数・未実行事項）、HANDOFF を除く `ee0cc367..831045a3` の完全 diff、head `831045a3` の AGENTS.md と関係 file）。発見 C の所見・T1 の途中経過・PR は渡していない。読んだ head: `831045a3`。
+  - 阻害として挙げた 1 件「P1〜P6 と全回帰が未実行で GO 判定不可」は、判定 C と全回帰ゲートがこれから行う工程の順で、実装の欠陥ではない。阻害として扱わない（進行役の決定）。
+  - 確認できた範囲: load ごとの新しい `Loadable`、型の不一致で作った個体の解放、native の task の二重の await を避ける観測者、遅れた成功・失敗・結果を受けた後の取消の 3 経路の扱い、後始末の前に unregister しない構造、AGENTS.md の常時契約（nullable・偽 null・`Task.Delay`・依存の向き）、AC の ID・case の順・片付けの構成。
+  - 後続の入力（重要。このスライスを止めない）: Player・Domain Reload 有効・Addressables の経路は未確認（§2「ここでは答えない問い」と同じ）。`Loadable` の個体ごとの参照の分離は Editor 6000.6.9f1 の実測に依る。同期の完了・取消の callback・`CloseAsync` の同時進行は静的な読みだけでは全ての順を排除できないので、AC6 と P6 の run の結果を証拠に残す。
+  - 見られなかった範囲: test の実行（静的なレビュー）。
+
 
 ## 9. Phase D
 
