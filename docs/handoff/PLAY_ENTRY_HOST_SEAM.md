@@ -3,13 +3,13 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。動作確認の差と外部実装レビューの B 差し戻し 1 を修正済み（§6）、動作確認の取り直し待ち
+- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。動作確認の差と外部実装レビューの B 差し戻し 1 を修正済み（§6）。動作確認の取り直しで期待との差なし、発見 C・独立レビュー待ち
 - branch: codex/s5-b-host-seam
 - implementation base commit: 2d0a6ad7fb9ded601cf39ae5fca35ce4d79f2c9f
 - implementation head commit: 6845e4f572ec322d83050833c9c8509fca4f4e38
 - risk: high（ログ定数の内部可視性と reload 後の監視先を扱うため）
 - owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18・20 章、README「試す」。
-- 次は動作確認の取り直し（B 差し戻し 1 の後。発見 C の巡に数える）。実行担当は B 以外のローカル担当で、`pwsh tools/s5a-play-record.ps1 -RunId <一意な英数字> -Commit <implementation head> -CheckHostEntry` を 1 回走らせ、§5 の期待と原記録を比べる（再実行用の checkout E は import 済み）。`-CheckHostEntry` は予約の後に delayCall の配りを 1 回呼ぶ（§6「B の差し戻し 1」）。読む範囲は §0〜§6。必要な権限は Unity の実 Editor の起動。動作確認の後は発見 C と独立レビュー。判定 C・C' はこの担当が起動しない。
+- 次は発見 C と独立レビュー（同じ implementation head を読む。独立レビューには発見 C の所見を渡さない）。動作確認の取り直しは期待との差なし、未実施の条件はなし（§6「動作確認の取り直し」）。読む範囲は各担当の既定（SKILL.md の表）。判定 C・C' はこの担当が起動しない。動作確認の原記録はローカル（未保存）で、対象 head は implementation head と同じ。
 - Phase A snapshot は不要（照合 script・期待値・patch なし。凍結入力はこの HANDOFF と固定 base だけ）。B result（B→C）、evidence（C→監査）、blind bundle（進行役→C'）と各取得案内は未生成。証拠の取得はローカル担当。C' には固定した blind 入力だけを渡す。A3 後の決定記録は PR 上の別記録、未開始。
 - task は s5-b-host-seam。Windows 側で 2026-12-17 に start し、status は active/end-not-recorded（version 1）。
 
@@ -204,9 +204,16 @@ B 適応として直した（Phase A は再開しない）。外部実装レビ�
 - **P2（採用）:** pump は別の世代の Pending の引き取りを読んだ観測先のままの時だけ書き（`ReplaceIfSame`）、読めない記録の休止でも新しい観測先があれば購読を続ける。テスト `FinishAfterStateLoss_OldPump_KeepsTheSubscriptionAndKeyOfANewerLocation` は実 PumpOnce の生存の照会と診断の境界で新しい観測先を置き、戻り値・新キー・報告を見る（旧 `EraseIfSame` 単体のテストを置き換え）。
 - 検査（B の session の観測。判定の入力にしない）: T1 は前回と同じ 40 class の filter で 782 件中 781 Passed、1 件（上の P2 のテストで log を null にしたため終端にならなかった。テストの入力だけを直した）の後、PlayHostAccessTests の 14 件を再 run して全 Passed・自然終了。compile error 0。contract-audit・docs-audit はエラー 0。
 
+### 動作確認の取り直し（2026-12-17、B 差し戻し 1 の後）
+
+- 対象 head `6845e4f5`。実行担当は B 以外のローカル担当（初回と同じ別 session）。コマンド `pwsh tools/s5a-play-record.ps1 -RunId s5b-oc2 -Commit 6845e4f572ec322d83050833c9c8509fca4f4e38 -CheckHostEntry`。checkout E（`osm-v\s5a-E`）を基盤が対象 head へ切り替え、Editor 6000.6.9f1 を 1 回起動。driver の exit 0、case-end の base ok、Editor は signal・終了コード 0・強制なし、checkout の復元一致。原記録は driver の checkout の `TestResults/scenario/s5a/s5b-oc2/`（ローカル、未保存）。
+- R1: 期待との差なし。script reload の後に record は `state=NotEntered`・`observing=false`・`enteredPlayTime=0`（policy spring-full / Source）。無関係な Error の後も不変（errors=0）。
+- R2 と接続確認: 期待との差なし。入場前の保存値は元が `|`（空文字。前回の run の復元が残した値）、初期値の書込と読戻し `all-full|Built`、窓の callback の後 `spring-full|Source`。`RequestVerify` の戻り `reason=<none>`、ledger 空。spy は配りの前の読取で既に `calls=spring-full;|reserved=False|ledger=`（呼出し 1 回、予約解除、ledger 不変）、配りの後も同じ。Play 前の保存値 `spring-full|Source`（再設定なし）。EnterPlaymode の後 log に `[PlayEntry] policy: purpose=spring-full route=Source action=Intervene rule=SourceRoute keys=2 … | record: state=EnteredPlay … errors=0 exceptions=0`、Play 中の record は `EnteredPlay`・observing true・isPlaying true、policy `spring-full|Source` は保存値と一致。ExitPlaymode の後 record は observing false、isPlaying false。Play 設定は `True|1` に、入口の保存値は `|` に戻った。
+- 観測の注記（差ではない）: 今回は配りを呼ぶ前に予約の delayCall が走っていたので、追加した配りの呼出しが予約を解いた場面は観測していない。初回（`s5b-oc1`）は 60 秒解けなかった。
+
 ### 未実行
 
-- 動作確認の取り直し（R1・R2 と `-CheckHostEntry`）、発見 C、独立レビュー、判定 C、全回帰ゲート。
+- 発見 C、独立レビュー、判定 C、全回帰ゲート。
 - Explicit の EndToEnd と *IntegrationTests（判定 C の filter に入る）。
 
 ## 7. 発見 C・判定 C
