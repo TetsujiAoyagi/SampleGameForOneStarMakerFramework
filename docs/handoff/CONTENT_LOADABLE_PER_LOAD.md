@@ -25,6 +25,7 @@
   - 必要な権限: Phase A はなし（文書だけ）。Phase B は Unity（EditMode の test。起動の前に動いている Unity の process と空きメモリを確かめる）。
   - 停止規則: §4 の差し戻しの条件に当たったら実装を止め、§6 に観測を書いて Phase A へ戻す。
   - 引き渡さないもの: A2 の担当どうしの指摘。
+  - 担当の起動の形: Phase B の担当は非対話（CLI）で動く。owner は答えられないので確認を求めず、停止規則で止まる。他の担当を起こさない。commit は担当が切り、push と PR の状態ブロックは進行役（PR #300 の作業 session）が行う。§6 の implementation head は SHA で書く。
 
 ## 1. 目的と対象外
 
