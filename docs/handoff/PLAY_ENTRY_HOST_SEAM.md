@@ -3,13 +3,13 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。B 差し戻し 2（外部実装レビューの残りの P1）を修正済み（§6）。動作確認の取り直し 2 で期待との差なし。発見 C 完了（阻害の指摘 1 件、§7）、独立レビューの記録待ち
+- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。B 差し戻し 3（発見 C の C-1・N-1、独立レビュー 1 巡目の F1）を修正済み（§6）、動作確認の取り直し待ち
 - branch: codex/s5-b-host-seam
 - implementation base commit: 2d0a6ad7fb9ded601cf39ae5fca35ce4d79f2c9f
-- implementation head commit: a3b5ae0525f642f80002ba7a87256e528f713fd6
+- implementation head commit: 1c4cfdafb8fdbc6e39112dc53dc6ef53f31004f6
 - risk: high（ログ定数の内部可視性と reload 後の監視先を扱うため）
 - owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18・20 章、README「試す」。
-- 次は B の差し戻し 3（発見 C の阻害の指摘 C-1 と、同じ巡で行う配置の決定 N-1（§7）、独立レビュー 1 巡目の阻害の指摘 F1（§8））。発見 C と独立レビューの所見は、どちらも記録済み。修正の後は、発見 C と独立レビューがそれぞれ自分の指摘の解消と修正差分だけを確かめる（独立レビューには発見 C の所見と B の差し戻しの記録を渡さず、F1 への決定記録だけを渡す）。読む範囲は B の既定（差し戻しなので §6〜§8 も）。判定 C・C' はこの担当が起動しない。動作確認の取り直し 2 の原記録はローカル（未保存）で、対象 head は implementation head と同じ。
+- 次は動作確認の取り直し（B 差し戻し 3 の後。製品が変わったため）。実行担当は B 以外のローカル担当で、`pwsh tools/s5a-play-record.ps1 -RunId <一意な英数字> -Commit <implementation head> -CheckHostEntry` を 1 回走らせ、§5 の期待と原記録を比べる（再実行用の checkout E は import 済み）。その後、発見 C は C-1・N-1 の解消と修正差分を、独立レビューは F1 の解消と修正差分を確かめる（独立レビューには §6「F1 への決定記録」だけを渡し、発見 C の所見と B の差し戻しの他の記録は渡さない）。読む範囲は §0〜§6。必要な権限は Unity の実 Editor の起動。判定 C・C' はこの担当が起動しない。
 - Phase A snapshot は不要（照合 script・期待値・patch なし。凍結入力はこの HANDOFF と固定 base だけ）。B result（B→C）、evidence（C→監査）、blind bundle（進行役→C'）と各取得案内は未生成。証拠の取得はローカル担当。C' には固定した blind 入力だけを渡す。A3 後の決定記録は PR 上の別記録、未開始。
 - task は s5-b-host-seam。Windows 側で 2026-12-17 に start し、status は active/end-not-recorded（version 1）。
 
@@ -229,6 +229,24 @@ B 適応として直した（Phase A は再開しない）。外部実装レビ�
 ### 外部実装レビュー 3 件目（2026-12-17）
 
 PR #301 の 2026-12-16T23:27:38Z のコメント。読んだ head は `a3b5ae0525f642f80002ba7a87256e528f713fd6`。前回の P1 は解消、修正差分に新たな阻害の指摘なし（静的。修正差分に限る）。
+
+### B の差し戻し 3（2026-12-17。発見 C の C-1・N-1 と独立レビュー 1 巡目の F1）
+
+引き継いだ commit は `2b9192441d362981c290506a8608e18e7d8216db`。発見 C（§7）と独立レビューの所見（§8、全文は引渡し先の `cprime-r1-findings.md`）は、どちらも head `a3b5ae0525f642f80002ba7a87256e528f713fd6` を読んだもの。B 適応として直した（契約・責務配置は変えない）。
+
+- **C-1（採用）:** 押下の途中で製品の登録を読み直していた 2 つの消費先を、押下の facts の登録へ替えた。(a) 上書きの環境: `PlayEntryOverlayResult.EnvironmentFor(host)` を足し、`PlayEntryPlan.WithOverlay(overlay, host)` を transaction が `facts.Host` で呼ぶ（`Environment` は製品の登録の互換の口として残す）。(b) 複製の準備: transaction の port に `PrepareSnapshotFor(facts)` を足し、入口は `PlayEntryInterceptor.PrepareSnapshot(facts, prepare)` で facts の登録の map から要求する Scene を決める（既存の `PrepareSnapshot` の口は残し、既存テストは変えない）。
+- **F1（採用。C-1 と同じ根）:** 下の「F1 への決定記録」。
+- **N-1（採用）:** `PlayEntryVerifyReservation` と `PlayEntryVerifyPorts` を同じ assembly・namespace の `PlayEntryVerifyReservation.cs`（機構）へ移した（中身は変えない）。`PlayEntryWindow.cs` は 434 → 326 行（base 277 から +49）。残りの増分は窓の選択・Verify の常設のボタン・非 Ready の表示で、窓の描画の責務なので分けない。`PlayHostBoundaryTests` の機構の列挙に足した（44 本）。`PlayerOverlayAttemptRecord.cs` と `PlayerOverlayStartupObserver.cs` は §7 の決定のとおり分けない。
+- **反証の確認（B の session の観測）:** 修正の前の誤りと F1 の 2 つの差し替えを同時に当てた作業木（commit しない）で `PlayHostBindingTests` を流し、新しいテスト 4 件だけが赤（21 件中 17 Passed）。当てた物: `PlayerOverlayLaunch` の子の環境を接頭辞なしの `BuildEnvironment`（製品の接頭辞）に、`CollectFacts` の `PlayAs(declaration, host)` を `PlayAs(declaration)` に、transaction の `WithOverlay(overlay, facts.Host)` を `WithOverlay(overlay)` に、複製の準備の map を製品の登録に。元に戻してから commit した。
+- **検査（B の session の観測。判定の入力にしない）:** T1 は implementation head `1c4cfdaf` を commit した後に、40 class の filter（足したテストは既存の class の中）で取り、786 件全て Passed・自然終了・compile error 0。contract-audit はエラー 0・警告 0、docs-audit はエラー 0・警告 7（この HANDOFF の §7・§8 が埋まった harvest の催促が 1 件増えた）。原記録はローカル（B の scratchpad の `t1-<head>`。head の SHA を置いた file を同じ場所に置いた）。
+
+### F1 への決定記録（独立レビュー 2 巡目へ渡す）
+
+- **結論:** 採用。別の登録で製品の入口を通すテストを足し、AC3 の Play の判定入力と Player の子 process の要求を、関数単位でなく製品の経路で観測する。AC3 の読みは変えない（Phase A は再開しない）。
+- **Play の判定入力:** `PlayEntryInterceptor.CollectFacts` を、batch の除外と Editor の Scene の読取（製品の口）と、Scene を受ける本体 `CollectFacts(access, validate, pinned, openScenes, loadedScenes)` に分けた。製品の口は本体へ渡すだけで、batch と Test Runner の Scene の除外が登録より先なのは変わらない。テスト `PlayHostBindingTests.AlternateHost_PressFacts_AreCollectedWithItsRegistration` は別の登録の読取器で本体を通し、Source の判定入力の名前が別の登録の接頭辞・表現だけで作られることを見る。
+- **子 process の要求:** テスト `AlternateHost_PlayerLaunch_RequestsItsExecutableAndPrefixOnly` は `PlayerOverlayLaunch.ProductPorts(別の登録)` の実行 file・接頭辞・記録先の口をそのまま使い、上流の段だけを fake にして `PlayerOverlayLaunch.Run` を動かし、`StartProcess` の spy で実行 file 名と子の環境の名前（継承した旧い値の除去を含む）を見る。
+- **同じ根の 2 か所:** 押下の途中の上書きの環境と複製の map も、押下の登録を使うよう直し、テスト `AlternateHost_LocalEditsPlay_PlacesTheOverlayKeysWithItsPrefix` と `AlternateHost_SnapshotPreparation_UsesItsMap` を足した。
+- **理由:** 製品の登録が 1 つの間は、製品の登録を読み直しても実行時の差が出ない。凍結した AC3 は別の値を製品の入口に通して旧値の残留を拒むことを求めるので、証拠をテストで持つ。F1 が挙げた 2 つの差し替え（`PlayerOverlayLaunch` の子の環境を製品の接頭辞に、`CollectFacts` の `PlayAs(declaration, host)` を `PlayAs(declaration)` に）は、どちらも上のテストを赤にすることを確かめた。
 
 ### 未実行
 
