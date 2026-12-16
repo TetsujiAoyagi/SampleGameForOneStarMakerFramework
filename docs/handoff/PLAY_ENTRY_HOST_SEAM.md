@@ -9,7 +9,7 @@
 - implementation head commit: a3b5ae0525f642f80002ba7a87256e528f713fd6
 - risk: high（ログ定数の内部可視性と reload 後の監視先を扱うため）
 - owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18・20 章、README「試す」。
-- 次は B の差し戻し 3（発見 C の阻害の指摘 C-1 と、同じ巡で行う配置の決定 N-1。§7）。独立レビューは同じ implementation head を別 session で読んでいる: その所見が記録されてから B を始め、届いた阻害の指摘も同じ巡で直す（独立レビューには発見 C の所見を渡さない）。修正の後は発見 C が修正差分だけを確かめる。読む範囲は B の既定（差し戻しなので §6〜§8 も）。判定 C・C' はこの担当が起動しない。動作確認の取り直し 2 の原記録はローカル（未保存）で、対象 head は implementation head と同じ。
+- 次は B の差し戻し 3（発見 C の阻害の指摘 C-1 と、同じ巡で行う配置の決定 N-1（§7）、独立レビュー 1 巡目の阻害の指摘 F1（§8））。発見 C と独立レビューの所見は、どちらも記録済み。修正の後は、発見 C と独立レビューがそれぞれ自分の指摘の解消と修正差分だけを確かめる（独立レビューには発見 C の所見と B の差し戻しの記録を渡さず、F1 への決定記録だけを渡す）。読む範囲は B の既定（差し戻しなので §6〜§8 も）。判定 C・C' はこの担当が起動しない。動作確認の取り直し 2 の原記録はローカル（未保存）で、対象 head は implementation head と同じ。
 - Phase A snapshot は不要（照合 script・期待値・patch なし。凍結入力はこの HANDOFF と固定 base だけ）。B result（B→C）、evidence（C→監査）、blind bundle（進行役→C'）と各取得案内は未生成。証拠の取得はローカル担当。C' には固定した blind 入力だけを渡す。A3 後の決定記録は PR 上の別記録、未開始。
 - task は s5-b-host-seam。Windows 側で 2026-12-17 に start し、status は active/end-not-recorded（version 1）。
 
@@ -248,6 +248,8 @@ PR #301 の 2026-12-16T23:27:38Z のコメント。読んだ head は `a3b5ae052
 
 ## 8. C' と D
 
-- 独立レビュー: 未実施
+- 独立レビュー: 1 巡目完了（head a3b5ae05、阻害 1・後続 8）。新しい session（Claude Opus 5.5）が blind bundle（取得案内は §0 の引渡し先、所見を含まない）と固定 head の code だけを読んだ。実装と同じ系列で、共通の盲点がありうる。送信側の fetch は通ったが、受信側の fetch は `unconfirmed` で、残った download.zip の packageSha256・manifestSha256・15 file の hash を照合して読んだ。所見の全文は取得案内と同じ引渡し先の `cprime-r1-findings.md`。
+  - F1（阻害、AC3）: 別の登録で、製品の入口を通した Play の判定入力と、Player の子 process の要求を spy で比べるテストが無い。CollectFacts は batch 実行で登録を読む前に返る。`PlayerOverlayLaunch.cs:275` を製品の接頭辞に、`PlayEntryInterceptor.cs:367` の `PlayAs(declaration, host)` を `PlayAs(declaration)` に替えても、どのテストも赤にならない。読んだ範囲の製品は正しく登録を渡しており、足りないのは証拠。
+  - 後続・判定 C への入力 8 件: T1 の run が head の commit より前で head を示せない（判定 C の限定 run で閉じる）／壊れた観測先を回復する口が無い（S5-c）／`-CheckHostEntry` は内部 API で積まれた delayCall を全部走らせる（判定 C の読み）／friend の機械検査は Editor/Build の中だけ（手で全体を照合済み）／Verify の bridge 直前の再確認は同じ domain で常に同じ答え（S5-d）／未採用で Delivery の Use For Next Play が理由を出す・非 Ready の窓が既定値を空で保存しうる／欄の欠落だけの破損の形がテストに無い／非 Ready の実 Play は未観測（F1 と同根）。
 - 証拠の監査: 未実施
 - D の保存・引渡し・task 終了・後始末: 未着手
