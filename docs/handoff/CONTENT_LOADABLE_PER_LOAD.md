@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 5、2026-12-16。revision 4 への外部計画レビュー（PR #300 のコメント、head `af91d633`）を §5.1 で採否に分けた版。owner の凍結を待つ。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
+- status: `A`（A3 統合案 revision 6、2026-12-16。外部計画レビュー 3 と 12:57 UTC の再確認を §5.1 で採否に分けた版。owner の凍結を待つ。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
 - branch: `claude/content-loadable-per-load`
 - implementation base commit: `ee0cc367`（develop、PR #299 のマージ。A1 を始めた時点）
 - implementation head commit: `未固定`
@@ -20,8 +20,8 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: high` で独立レビューと証拠の監査を行う）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A（revision 5 の owner の凍結。外部計画レビュー 2 は revision 5 に入れた）。凍結の後は Phase B。
-  - 次の作業: owner が revision 5 を読んで凍結を判断する。凍結の後、B は §0〜§5 を読み、§4 の順に実装する（revision 3 の B の commit `cd12b668` の上に session の修正と AC6 の test を足し、§4 の backend のコメントを直す）。
+  - 次の Phase・役割: Phase A（revision 6 の owner の凍結。外部計画レビュー 3 は revision 6 に入れた）。凍結の後は Phase B。
+  - 次の作業: owner が revision 6 を読んで凍結を判断する。凍結の後、B は §0〜§5 を読み、§4 の順に実装する（revision 3 の B の commit `cd12b668` の上に session の修正と AC6 の test を足し、§4 の backend のコメントを直す）。
   - 読む範囲: 全節（Phase A の既定）。revision 4 の変更は本文に「revision 4」と書いた所と §5.1 の revision 4。
   - 必要な権限: なし（文書だけ）。
   - 停止規則: Phase A の規則のまま。owner の凍結の前に Phase B を始めない。
@@ -132,7 +132,7 @@ session の修正の配置の理由: 直す対象は session が native の task
 ## 4. 実装計画
 
 - 変更対象: §3 の 6 file（Runtime は backend と session の 2 file）。
-- 順序: (1) backend の `LoadObjectAsync` を直す（型の不一致の時は作った個体を解放する）。(2) fixture の helper を切り出し、既存の test が同じ手順で動くことを保つ。(3) 新しい test を書く。(1)〜(3) は revision 3 の Phase B が commit `cd12b668` で書いた（§6）。revision 4 の計画は (1)〜(3) を変えないので、B はその commit の上から続け、作り直さない。(4) session の取消の経路を下の形に直す。(5) AC6 の test を書く。(4) の前に (5) を書いて、直す前の session で AC6a〜AC6c・AC6e が赤、AC6d・AC6f・AC6g が緑になる事を T1 で見てよい（任意。判定の証拠は §5 の patch の run）。
+- 順序: (1) backend の `LoadObjectAsync` を直す（型の不一致の時は作った個体を解放する）。(2) fixture の helper を切り出し、既存の test が同じ手順で動くことを保つ。(3) 新しい test を書く。(1)〜(3) は revision 3 の Phase B が commit `cd12b668` で書いた（§6）。revision 4 の計画は (1)〜(3) を変えないので、B はその commit の上から続け、作り直さない。(4) session の取消の経路を下の形に直す。(5) AC6 の test を書く。(4) の前に (5) を書いて、直す前の session で AC6a〜AC6c・AC6e が赤、AC6d・AC6f・AC6g が緑になる事を T1 で見てよい（任意。判定の証拠は §5 の patch の run。行うなら §5 の P6 と同じく、test の完全名で 1 つずつ別の Editor process で流す）。
 - session の取消の経路の直し方（revision 4。A3 で A2 の代替構成のレビューの推奨を採って、A1 の初稿の形から変えた。§5.1）:
   - 理想の形: native の 1 つの load の task を await するのは、発行した時から 1 つの観測者だけにする。結果の持ち主（呼出し側か、session の後始末か）は、終端の時点の 1 回の判定で決まる。呼出し側の待ちは取消で即座に終われ、native の task は終端まで観測者が待つ。source の実装（continuation を何個持てるか）に依らない。後始末は native の完了の側で走る。
   - 採る形（3 つの load の method に同じ形を当てる。名前は B が決める）:
@@ -153,7 +153,7 @@ session の修正の配置の理由: 直す対象は session が native の task
   3. session 2（cache を持つ `AssetManagement`、§2 の AC2c）で AC2c を走らせ、close する。
   4. Play を出る。
 - B が直す既存の実装（`cd12b668`）の 1 点: `UnityContentDirectoryBackend.cs` のコメント「`BuildContentDirectoryIntegrationTests` が確かめている」は、AC1 以降が通るまで断定しない書き方（「が検証する」）にする。判定必須の test の合格の後に断定へ戻してよい。
-- Phase B から Phase A へ差し戻す条件: `new Loadable<Object>(ref id)` が製品の経路で使えない（例外、別の実体を返す、片方の解放が他方を壊す）。AC3a の前提（2 つ目の委譲の入口で 1 つ目の実 backend の task が未完了）か、AC4・AC2c(3) の 10 frame の窓が、unpatched の run で成り立たない。§3 に無い file・公開 API・asmdef の参照が要る。session の取消の経路が上の形で直らない（AC6a〜AC6g のどれかが直した session で通らない、または既存の `ContentDirectorySessionTests` の test が落ちる）。
+- Phase B から Phase A へ差し戻す条件: `new Loadable<Object>(ref id)` が製品の経路で使えない（例外、別の実体を返す、片方の解放が他方を壊す）。AC3a の前提（2 つ目の委譲の入口で 1 つ目の実 backend の task が未完了）が unpatched の run で成り立たない。AC4・AC2c(3) で 60 frame の窓でも unload が観測できない（確認点の frame 数は B が 10 から 60 まで延ばしてよい。値は全ての case の確認点で共通にし、AC4・AC2c(3) で unload を観測した frame 数と使った値を §6 に書く。表の「10 frame」はその値に読み替える。確かめる強さは変わらない）。§3 に無い file・公開 API・asmdef の参照が要る。session の取消の経路が上の形で直らない（AC6a〜AC6g のどれかが直した session で通らない、または既存の `ContentDirectorySessionTests` の test が落ちる）。
 - 対象外を維持する方法: Scene の経路（session の `LoadSceneAsync` の native の task の待ち方だけは上の形に揃える。Scene の二重 load・台帳の規則は変えない）・台帳・cache・`AddressableBackend`・`AssetManagement` の code に触らない。session は §3 の行に書いた所だけを変える。既存の test の assert を変えない。
 
 ## 5. テストとレビュー計画
@@ -170,7 +170,7 @@ session の修正の配置の理由: 直す対象は session が native の task
   | 既存の session の取消・drain の規則を保つ | `OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests` の既存の test 全部 |
 
   限定 run の filter: `OneStarMaker.Tests.Editor.Build.BuildContentDirectoryIntegrationTests;OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests`。実機の証拠（T3）: なし。
-- 誤った実装の patch（patch の file は判定 C の担当が言明から書く。P1〜P5 の名指しの test は `SameEntryHeldByManyHoldersLoadsAndReleasesIndependently` で、限定 filter はその完全名。P6 の名指しの test は AC6a・AC6b・AC6c の 3 つの test で、限定 filter は `OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests`。P1〜P5 は session を直した head に当てる）:
+- 誤った実装の patch（patch の file は判定 C の担当が言明から書く。P1〜P5 の名指しの test は `SameEntryHeldByManyHoldersLoadsAndReleasesIndependently` で、限定 filter はその完全名。P6 の名指しの test は AC6a・AC6b・AC6c の 3 つの test で、class 全体の filter では流さない。P6 を当てた head で、3 つの test を完全名で 1 つずつ、別の Editor process で流す（3 run。閉じられない session が `ContentRevisionGate` の static の登録を process に残し、同じ run の後の test が `A content directory is already registered in this process.` の連鎖で落ちるため。§6 の T1 の後続 3 件と同じ）。赤と数えるのは、取消の後の close が上限の内に終わらない assert で落ちた時だけとし、登録の失敗は数えない。P1〜P5 も、patch で session が閉じられない時の連鎖の失敗を赤と数えず、限定 filter の 1 test の run を patch ごとに別の Editor process で流す。P1〜P5 は session を直した head に当てる）:
 
   | patch | 言明 | 受け入れ条件 | 失敗の message に許す AC の ID |
   |---|---|---|---|
@@ -187,7 +187,7 @@ session の修正の配置の理由: 直す対象は session が native の task
 - 全回帰ゲートの実行条件: `-WithGraphics` を付けて流す。
 - 統合・Unity テスト: 上の起点 filter と判定必須。Unity を起動する担当は、起動の前に動いている Unity の process と空きメモリを確かめる（他の session が Unity を使っていることがある）。
 - 操作・実行時・目視条件の検証経路: 対象なし（全て EditMode の integration test の中で、Play の出入りも test が行う）。
-- 未知の操作経路の疎通結果: 2 つが未確認。初回確認は Phase B の T1（B が流す起点 filter の run）。(1) AC3a の前提（2 つ目の委譲の入口で 1 つ目の実 backend の task が未完了）。各 case の前の assert で台帳と copy が空なので native load は frame をまたぐと読む。AC3b の順は包みの保留で決まり、native の時間に依らない。(2) AC4・AC2c(3) の 10 frame の窓（実測は「`Release` の 5 frame 後に copy の material が `== null`」まで）。どちらかが base の上の unpatched の run で成り立たなければ、§4 のとおり A へ戻して前提の作り方か確認点の frame 数を決め直す。revision 3 の B の T1 で (1) は成り立った（§6）。(2) は AC3b で止まったので未確認のまま、revision 4 の B の T1 で初めて見る。AC6 の経路（fake の native と EditMode の frame の待ち）は、既存の `CancelledInstance_DestroysUnownedGameObjectBeforeUnregister` が同じ待ち（`UniTask.WaitUntil`）を EditMode で通しているので既知とする。
+- 未知の操作経路の疎通結果: 2 つが未確認。初回確認は Phase B の T1（B が流す起点 filter の run）。(1) AC3a の前提（2 つ目の委譲の入口で 1 つ目の実 backend の task が未完了）。各 case の前の assert で台帳と copy が空なので native load は frame をまたぐと読む。AC3b の順は包みの保留で決まり、native の時間に依らない。(2) AC4・AC2c(3) の 10 frame の窓（実測は「`Release` の 5 frame 後に copy の material が `== null`」まで）。(1) が成り立たないか、(2) が 60 frame まで延ばしても成り立たなければ、§4 のとおり A へ戻す（(2) は 60 frame までは B が延ばしてよい）。revision 3 の B の T1 で (1) は成り立った（§6）。(2) は AC3b で止まったので未確認のまま、revision 4 の B の T1 で初めて見る。AC6 の経路（fake の native と EditMode の frame の待ち）は、既存の `CancelledInstance_DestroysUnownedGameObjectBeforeUnregister` が同じ待ち（`UniTask.WaitUntil`）を EditMode で通しているので既知とする。
 - 人間の判断が必要な条件: なし
 - 高コスト証拠: なし
 - 判定 C の照合 script の方式: なし（XML の test 名と結果、patch ごとの失敗の message を読む）
@@ -243,6 +243,15 @@ session の修正の配置の理由: 直す対象は session が native の task
   - backend のコメントの「確かめている」: 採用。§4 で B に直させる。
   - Addressables の経路の同じ形・Player・他の系への helper の展開: 記録に留める（revision 4 の §2 のまま）。
   - 影響する A2 観点の再レビュー: 要らない。採ったのは外部計画レビューの指摘で、patch の削減と文言の明記だけ。責務・依存・公開面は revision 4 と同じ。
+- 再確認のコメント（PR #300、2026-12-16 12:57 UTC、head `af91d633`。revision 4 の公開の前の静的なレビュー）:
+  - 完了通知の再入と所有権: 採用（今の形で足りる）。観測者は `_liveTokens` を足してから `TrySetResult` を呼び、その成否で持ち主を決めた後に通知の後の状態を変えない。観測者の `CompleteOperation()` は `TrySetResult` の後（呼出し側の continuation が同期に走った後）になるが、token の所有権は通知の前に決まっている。処理の数が 1 残る間に呼出し側が `CloseAsync` を呼んでも観測者の終端を待ってから閉じる。追加の競合 test は足さない（外部計画レビュー 3 の確認と同じ）。
+  - 赤の試験の隔離: 採用。§5 の patch の run を test の完全名ごとの別の Editor process にした。製品に強制の unregister は足さない。
+- 外部計画レビュー 3（revision 5、PR #300 のコメント、2026-12-16、head `f4fae992`。静的なレビュー）: 判定は 1・2 を書き足せば凍結してよく、再レビューは要らない。
+  - 1（P6 は class の filter では 3 経路の赤を確かめられない）: 採用。§5 の P6 を完全名ごとの 3 run にし、赤は close の上限の assert の失敗だけと数える。§4 の (5) の任意の赤の確認も同じ流し方にした。
+  - 2（12:57 UTC の再確認の採否が無い）: 採用。上の記録。
+  - 3（10 frame の窓が足りない時に A へ戻さず延ばせるようにする）: 採用。§4 の差し戻しの条件を「60 frame でも unload を観測できない」にし、B が共通の値で延ばしてよいとした。
+  - 4（PR 本文の要約が revision 3 のまま）: 採用。進行役が PR 本文を直す。
+  - 進め方: 凍結の後に A へ戻すのは §4 の差し戻しの条件に当たった時だけ。新しい懸念は I1・I2 を破る具体的な順序を示せなければ記録だけして止めない。Player・Domain Reload 有効・Addressables の同じ形は「測っていない」と記録し、GO を Player での保証と読まない。
 
 ## 6. Phase B 実装結果
 
