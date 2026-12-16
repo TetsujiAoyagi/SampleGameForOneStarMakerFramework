@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `C`（A3 revision 6 を 2026-12-16 に凍結。revision 6 の Phase B を 2026-12-16 に完了（§6）。発見 C を 2026-12-16 に完了（§7。阻害の指摘なし）。独立レビューを 2026-12-16 に完了（§8。阻害の指摘なし）。AC3a の待ちを上限付きにする test の修正を進行役が足した（§6）。判定 C を 2026-12-16 に実行し、2026-12-17 に GO（§7。限定 run の 2 回と P5 の強制停止は owner の常設の決定（選択肢 A の条件）で証拠に読んだ。patch の run は 6 本とも許した ID で赤）。証拠の監査 PASS（2026-12-17、§8）。全回帰ゲートの着手待ち。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
+- status: `C`（A3 revision 6 を 2026-12-16 に凍結。revision 6 の Phase B を 2026-12-16 に完了（§6）。発見 C を 2026-12-16 に完了（§7。阻害の指摘なし）。独立レビューを 2026-12-16 に完了（§8。阻害の指摘なし）。AC3a の待ちを上限付きにする test の修正を進行役が足した（§6）。判定 C を 2026-12-16 に実行し、2026-12-17 に GO（§7。限定 run の 2 回と P5 の強制停止は owner の常設の決定（選択肢 A の条件）で証拠に読んだ。patch の run は 6 本とも許した ID で赤）。証拠の監査 PASS（2026-12-17、§8）。全回帰ゲート通過（2026-12-17、head `08530e53`、自然終了、§7）。Phase D の着手待ち。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
 - branch: `claude/content-loadable-per-load`
 - implementation base commit: `ee0cc367`（develop、PR #299 のマージ。A1 を始めた時点）
 - implementation head commit: `e328e69c`
@@ -17,14 +17,14 @@
 - harvest to: [CONTENT_DIRECTORY_BUILD_FACTS.md](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) に session の取消の経路の欠陥（`async UniTask` の native の task を 2 回 await して遅れた cleanup が走らなかった事。§6）と、直した後に AC6 で確かめた事を観測として足す（revision 4）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「まだ保証しないこと」の同じ `Loadable` の項（保証へ移し、測った環境と測っていない環境を書く）、[CONTENT_DIRECTORY_BUILD_FACTS.md](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「同じ `Loadable` を載せたまま、もう一度 load する」の「製品の backend」の行（直した後の観測を足す）、program §10 の U12 の行（完了の記録）
 - Phase A snapshot の取得案内・状態（必要な場合）: 不要（Git 外の補助 file を A2 に渡さない）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 判定 C の生証拠をローカル固定済み（未昇格）。取得案内は同一 PC の handoff-guides に置いた（引渡し先: 進行役）。所見を含まない
+- evidence bundle の取得案内・状態: 判定 C の生証拠をローカル固定済み（未昇格）。取得案内は同一 PC の handoff-guides に置いた（引渡し先: 進行役）。所見を含まない。全回帰ゲートの原記録（XML・log・step・見張りの summary・launcher・runner の出力、9 file）は別の bundle としてローカル固定済み（未昇格）。取得案内は同一 PC の handoff-guides（`full-regression-08530e53`、引渡し先: 進行役と Phase D）。判定 C と C' の bundle には入れていない。送信側の別 process の fetch で 9 file の一致を確かめた
 - C' blind bundle の取得案内・状態: 独立レビュー用の packet は未保存（同一 PC の進行役の scratchpad に固定。凍結した §1〜§5、所見を含まない B の結果、HANDOFF を除く完全 diff、head `831045a3` の関係 file）。証拠の監査用はローカル固定済み（未昇格）。取得案内は同一 PC の handoff-guides に置いた（引渡し先: 証拠の監査の担当、起動は進行役）。所見を含まない（凍結した §1〜§5、所見を含まない B の結果、HANDOFF を除く完全 diff と独立レビューの head からの差分、head の関係 file、T0、C' 用決定記録、判定の生証拠 81 file を bytes のまま）。別 process の fetch で 101 file の取得と元の file との hash の一致を確かめた
 - 引継ぎ票:
-  - 次の Phase・役割: 全回帰ゲート（Phase C の最終段。証拠の監査 PASS と所見の突き合わせは §8）。その後に Phase D。
-  - 次の作業: 最終の head（implementation head `e328e69c`。その後の commit は HANDOFF だけ）で、空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を `tools/Harness/watch-unity-run.ps1` 越しに 1 回流し、flow.md「全回帰ゲート」の合否で読み、§7 の全回帰ゲートの欄に記録する。XML・log・step・見張りの summary（止めたなら stall-note）は Evidence として stage し、取得案内を handoff-guides に置く（判定 C と C' の bundle には入れない）。
-  - 読む範囲: 既定（§0〜§8）。
-  - 必要な権限: Artifacts の fetch（sandbox 外の非仮想化の pwsh。通常操作）。全回帰ゲートは Unity（sandbox 外の承認済み経路で `pwsh tools/run-tests.ps1 -WithGraphics`、空 filter）。
-  - 停止規則: 阻害の指摘は B へ戻す。設計判断が要る指摘は、ワークフローの「新しい事実の分類」で A 再開かを決める。
+  - 次の Phase・役割: Phase D（全回帰ゲートは通過。§7）。
+  - 次の作業: 進行役が push と PR #300 の状態ブロックを更新し、owner のマージ判断を受ける。マージの後に Phase D の保存・引渡し確認、§0 の harvest、HANDOFF の削除。通過した head `08530e53` からマージする head までの差分は flow.md「通過の後に head が変わった時」で読む（文書と HANDOFF だけなら流し直さない）。
+  - 読む範囲: 既定（§0〜§8）。Phase D の担当は §9 も。
+  - 必要な権限: Artifacts の fetch（sandbox 外の非仮想化の pwsh。通常操作）。Unity は不要。
+  - 停止規則: マージする head が通過した head から文書・HANDOFF 以外を変えていれば、全回帰ゲートを流し直す。
   - 引き渡さないもの: なし。
   - 担当の起動の形: 担当は非対話（CLI）で動く。owner に確認を求めず停止規則で止まり、他の担当を起こさない。commit は担当が切り、push と PR の状態ブロックは進行役（PR #300 の作業 session）が行う。Unity を起動する担当は、起動の前に動いている Unity の process と空きメモリを確かめる。
 
@@ -382,7 +382,15 @@ session の修正の配置の理由: 直す対象は session が native の task
 
 ### 全回帰ゲート
 
-- 状態: 未実施
+- 状態: **通過**（2026-12-17）。担当: Claude（Anthropic）、非対話の新しい session（検証の側の実行担当。実装の session ではない）。
+- 対象: head `08530e53`（implementation head `e328e69c` から HANDOFF だけの差分。`git merge-base --is-ancestor` と `git diff --name-only e328e69c 08530e53 -- . ':!docs'` が空で確かめた）。作業ツリー clean。起動前に他の Unity は無し（見張りの `unityAtStart` も空）、空きメモリは物理 約 17.6 GB・commit 約 10.7 GB。
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot <repo>/TestResults/u12-full-regression-20261217`（空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を見張り越しに 1 回。sandbox 外）。
+- step（今回の invocation `d1b03f7c`）: `status=passed`、`exitCode=0`、`failure` 空、`filter` 空、`withGraphics` 真、compile error 0、Unity の process の終了コード 0。
+- 終わり方: Unity は自然終了（見張りの `watchExit` 0、`watchReason` `runner-exited`、`forcedStop` 偽、stall-note なし。`unity.log` の末尾は `Exiting with code 0 (Ok)`）。
+- XML: total 4278 / passed 4221 / failed 0 / skipped 57 / inconclusive 0、root `Passed`。skipped 57 は Benchmark・ContentUnits・Player の end-to-end 等の既存の skip で、このスライスの変更とは関係しない（合否は failed 0 で読む）。
+- 受容した失敗: なし（既知の課題との結び付けなし）。
+- 所要: Unity の process 約 56 分（XML の実行 約 54.9 分）。
+- 原記録: Evidence として stage した（§0 の evidence bundle の欄）。判定 C の evidence bundle と C' の blind bundle には入れていない。
 
 ## 8. Phase C'
 
