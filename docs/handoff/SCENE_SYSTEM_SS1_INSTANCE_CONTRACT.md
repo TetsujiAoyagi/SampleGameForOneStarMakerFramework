@@ -1374,7 +1374,42 @@ E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡
 
 ## 8. Phase C'
 
-未着手。
+### 独立レビュー（検証の前。1 巡目、implementation head `95de34ed`）
+
+- 状態: 完了（判定は判定 C と証拠の監査の後に Phase D が突き合わせる）。2026-12-16。
+- 担当と独立性: 実装・発見 C・判定 C に関わっていない新規 session（Claude Opus 5.5）。code の読みの一部（生成の失敗の回収、旧い入口・公開 API・SampleGame）は、同じ blind 入力だけを渡した同じモデルの subagent 2 本に分け、所見を自分で抜き取りで確かめた。全部が同じ系列なので、共通の盲点がありうる。発見 C の所見、§5.1・§6 の採否の記録、外部実装レビューの comment、PR は読んでいない。
+- blind 入力（tracked の外の scratchpad に作った。所定の bundle の stage はしていない）:
+  - 凍結した Phase A: revision 13 を記録した `b9a68573` の本書の §1〜§5（§5.1 の前まで）。sha256 `07f84f9b…`。§1〜§5 は `30e9a38d` と同じ。
+  - Phase B の実装結果: `30e9a38d` の §6 から「実装」「revision 13 の実装」「未実行」「実行の記録（T1）」「implementation head」「機械検査」「担当」の項だけを抜いた物。sha256 `105da780…`。
+  - 完全 diff: `190f265a..95de34ed`、`docs/handoff` を除く。sha256 `22f7cc6a…`。§0 の implementation base `2c1a2447` は head の祖先ではない（head の merge-base は `190f265a`）。`2c1a2447..95de34ed` の 2 点の diff は BuildContent 等の develop の差分を逆向きに含むので、diff は merge-base から取った。§5 の S7 の機械検査は `2c1a2447` と `190f265a` で対象の file が同じなので結果は変わらない。
+  - T1 の結果は上の §6 の写しの中の記録だけ。Unity は流していない（所見はどれも code の読みによる）。
+
+**現在の問いを阻害する欠陥（2 件）**
+
+- **C'-1 子孫の実体の解放の失敗で、撤去・回収の対象の個体が開き直り、解放の失敗として固定されない。** 確信度: 中〜高。
+  - 違反する条件: §4.2 の `IsClosing`「単調」（`ISceneInstance.cs` の doc も同じ）、AC15（「撤去の中で子の実体の解放が例外を投げる。… 同じ個体への 2 回目の `Remove` は待たずに同じ例外で失敗する」）、T23・E3（回収の中の解放の失敗で、要求は `CleanupFailure` 付き、同じ名前の後続の Add は `Rejected(ReleaseFailed)`）、N5。
+  - 一次証拠: `RemoveSceneCore`・`CleanupCanceledSceneCore` は子孫の 3 相（`RunPhases`）を自分の PreUnload の前に済ませる（`SceneDirector.Unloading.cs:362-368`）。子孫の unload が投げると `PerformUnitySceneUnloadOrKeepFailure`（`:584-594`）は子孫にだけ `FixReleaseFailure` を立てる。根は撤去を始めていないので `ReleaseClaims`（`:319-325`）が `Reopen`（`SceneLifetime.cs:294-310`）を呼び、`IsClosing` を false に戻し、原因を消し、service を公開し直す。拒否（`SceneDirector.Instances.cs:279`）、2 回目の `Remove`（`:1244`）、回収の決着（`SceneDirector.Loading.cs:995-1003`）は、どれも根の `ReleaseFailure` しか見ない。
+  - 順序 (a) 通常の Remove: P（OnDemand）の下に NA の子 C。`Remove(P)` の中で C の unload が投げる。1 回目の `Remove` は C の例外で失敗する（正しい）。P は `IsClosing = false`・`IsAvailable = true` に戻る。2 回目の `Remove(P)` は待たずに失敗せず、新しい撤去を走らせ、C が直れば P は `Removed` で終わる。`SceneFailureReclaimTests.DeferredRemoveReopened_NextRemoveSettles` はこの開き直しを期待として言明し、2 回目の `Remove` の成功と失敗の両方を合格にしている。§5 で AC15 に名指しした test は子の無い `Solo` の自分の解放だけを見る。1 回目の撤去の間に受理された `Scenes.Add("P")` の世代は `ReturnedTo` で止まり（`Loading.cs:583-587`）、新しい入口の要求は取り下げていないのに `SceneNotReadyException(Withdrawn)` を受ける（S1）。
+  - 順序 (b) 生成の失敗の回収: P の下に NA の子 C。P の `OnLoaded` が投げ（取消の掃除の経路）、または `OnStabled` が投げ（3 相の経路）、回収の中で C の unload が投げる。P の `ReleaseFailure` は null のままなので、要求は `CleanupFailure == null` で決着する。取消の掃除の経路では P は閉じたまま辞書に残り、後続の `Scenes.Add("P")` は拒否されずに通過待ち（`Loading.cs:557-583`）で止まる。3 相の経路では P が開き直し、失敗した P に旧い Add が `AlreadyActive` で成功し、新しい Add は生成の flow の無い Ready 前の P に合流して決着しない。回収の印 `FailureReclaim` も開き直した個体に残り、後の利用者の `Remove(P)` で片付けの hook の例外が握られる（revision 13 の「並行する無関係な Remove に漏らさない」）。
+  - 修正の向き（案）: 子孫の解放の失敗で撤去・回収が止まった個体を開き直さず、その個体にも解放の失敗を記録して T18・T23 の経路に乗せる。開き直しを契約として残すなら、§4.2 の「単調」と AC15 の文を変える事になるので Phase A へ戻す判断になる。
+- **C'-2 締切の前に hook が取消によらない `OperationCanceledException` を投げると、個体は `ParentRemoved` で終わる。** 確信度: 中。
+  - 違反する条件: S1（Ready に達しない理由を区別できる）、N5（手順が例外で失敗した個体の要求には全員に同じ失敗を返す）、T7。
+  - 一次証拠: `IsCancellation`（`SceneDirector.Loading.cs:790-814`）は、世代が閉じておらず群の取消も無くても、自分の群が締切の前なら true を返す。`catch (OperationCanceledException)`（`:695-703`）はそれを `GenerationStop(DecidedReason ?? ParentRemoved)` にする。
+  - 順序: 親の無い OnDemand の R。`OnPreLoaded` が自前の timeout などで `OperationCanceledException` を投げる（群の token は取り消されていない）。R は `ParentRemoved` で終わり、`Scenes.Add("R")` は `SceneNotReadyException`（`End.Reason = ParentRemoved`、`Failure = null`）を受ける。親は無く、元の例外は失われる。締切の後の同じ例外は `Failed` になる（`:788` の comment）ので、締切の前後で扱いが分かれる。旧い入口は今と同じく正常に戻る（`ThrowLegacyNotReady`）ので N6 には触れない。新しい入口のこの経路を見る test は無い。
+
+**後続スライスの入力（違反根拠を伴わない、または凍結文の読みの確定で足りる物）**
+
+- Remove の失敗のログの単位: §4.3 は「Remove ごとに 1 回」、実装は撤去の flow ごとに 1 回で、解放の失敗で残った個体への 2 回目以降の `Remove` はログしない。`RemovalReleaseFailure_NotReportedRemoved_SecondRemoveFailsFast` は 2 回の Remove でログ 1 回を期待する。AC11 の「待たない Remove の失敗が 1 回ログされる」を単独で言明する test は無い。読みの確定か test の追加。
+- 待たれない旧い `BeginAdd`・`BeginUnload` の `Request` の失敗が、`Shareable` の観測済みの扱い（`SceneDirector.Operations.cs:68-93`）で、どこにもログされなくなった（base は GC の時の UnobservedTaskException で出ていた。`LogFailureOnce` は新しい入口の要求がある時だけ）。§4.10 の「緩める」行に書かれていない副作用。
+- `SessionSeasonController.AddAndCaptureStableAsync`（`:401-427`）の非正常経路: 締切の後の session の取消が取り下げとして効く（T2 どおり）、失敗の型が `SceneNotReadyException` になり Game の側でもログされる、`RegisterObservedInstance`・`BindInstance` が try の外に出た。AC14 は正常経路だけを見る。
+- `CascadeParentRemoved`（`SceneDirector.Instances.cs:715-720`）は旧い Unload の保留を除かずに回収の印を立てる。`CollectLoadedDescendants` は除く。条件が 2 か所で食い違う。
+- `osm.scenes` の回収の予約は `ParentReclaim` だけで、締切の後に需要 0 で立てた予約（`Reserved`）を出さない（§4.14 の「回収の予約の有無」に含むかは文から決められない）。
+- 誤った実装でも緑のまま残りうる test: `SceneDirectorFailedLoadCleanupTests.Recover_ResumesFailedPreUnload_AndAllowsReAdd` と `Recover_ResumesFailedAfterUnload` は hook の呼び出し回数を言明しない（回収が hook を呼び直す実装でも通る）。回収の途中の閉鎖を見る test が無い（code は閉鎖の例外を握っていないと読めた）。
+- 軽微: `WaitService` の ct で取り消した待ち手が、公開か終わりまで `_serviceWaiters` に残る（`SceneLifetime.cs:436-438`）。
+
+**確かめて欠陥を見つけなかった範囲:** `SceneDemandPolicy` と §4.4 の表（行ごと）、受理・需要の閉包・取り下げ・Ready の公開の順（1〜6）・終わりの公開（`SceneDirector.Instances.cs`）、群ごとの締切（`LoadUnitySceneCore`）、閉鎖（`Release`）、公開 API の signature と制約（`#nullable enable`、`record`・`init` 無し、asmdef・`SceneState` の差分無し、E5）、§4.10 の各行、§4.14 の追加（protocol の fixture・DebugStudio の契約を含む）、S7 の機械検査（3 つの grep を自分で流し、`190f265a` で各 1、head で各 0）、PlayerScene の `WaitService` の継続、revision 13 の hook の例外の受け手の範囲（ViewOut・`ReleaseScene`・`Dispose`・閉鎖の後の例外を握らない）。
+
+**見られなかった範囲と残存リスク:** Unity の test・AC14 は流していない。`SceneDirector.Transitions.cs` の呼び出し先の細部、DebugStudio の消費側、`SceneDemandTests`・`SceneFailureReclaimTests` の全 method の読み、`RunGenerationCore` の祖先の引継ぎ（`HandOverSurvivingAncestors`）と、受理の後に閉包へ入る前の祖先が他の要求の取り下げで取り消される窓は深く追っていない。
 
 ## 9. Phase D
 
