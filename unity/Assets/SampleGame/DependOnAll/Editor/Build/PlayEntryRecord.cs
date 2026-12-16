@@ -453,11 +453,14 @@ namespace SampleGame.DependOnAll.Editor.Build
                                  ", not from the play snapshot; it no longer runs the scene you were editing.");
         }
 
-        /// <summary>snapshot のある Play の後、複製の file が残っていないかを書く。snapshot の無い Play では何もしない。</summary>
+        /// <summary>
+        /// snapshot のある Play の後、複製の file が残っていないかを書く。snapshot の無い Play と、観測を閉じた（終わった）record では
+        /// 何もしない（前の Play の終わった record を、今の Play の終わりで書き換えない）。
+        /// </summary>
         internal static void MarkCopiesRemoved(bool removed)
         {
             var document = Load();
-            if (document == null || document.policy.snapshot.Length == 0) return;
+            if (document == null || !document.record.observing || document.policy.snapshot.Length == 0) return;
             document.record.copiesRemoved = removed ? "yes" : "no";
             Save(document);
         }

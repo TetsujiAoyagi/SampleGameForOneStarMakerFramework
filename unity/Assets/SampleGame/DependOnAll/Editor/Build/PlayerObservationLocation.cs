@@ -58,7 +58,10 @@ namespace SampleGame.DependOnAll.Editor.Build
             try
             {
                 var entry = JsonUtility.FromJson<Entry>(json);
-                if (entry != null && entry.path.Length != 0 && Path.IsPathRooted(entry.path)) return entry;
+                // 観測先は起動した Player の世代（pid と起動の時刻）を必ず持つ。欠けた値は壊れた値として扱う（別の root へ切り替えない）。
+                if (entry != null && entry.path.Length != 0 && Path.IsPathRooted(entry.path) && entry.pid > 0
+                    && long.TryParse(entry.launchedUtcTicks, System.Globalization.NumberStyles.None, System.Globalization.CultureInfo.InvariantCulture, out _))
+                    return entry;
             }
             catch (ArgumentException) { }
             problem = "The Player observation location (" + SessionKey + ") cannot be read.";
@@ -68,13 +71,26 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal void Write(string recordPath, int pid, string launchedUtcTicks) =>
             _write(JsonUtility.ToJson(new Entry { path = Normalize(recordPath), pid = pid, launchedUtcTicks = launchedUtcTicks }));
 
+        /// <summary>今の値が <paramref name="entry"/> と同じ観測の時だけ、同じ記録先の新しい世代へ置き換える（後から保存した別の観測を上書きしない）。</summary>
+        internal bool ReplaceIfSame(Entry entry, int pid, string launchedUtcTicks)
+        {
+            if (!IsCurrent(entry)) return false;
+            Write(entry.path, pid, launchedUtcTicks);
+            return true;
+        }
+
+        /// <summary>今の値が <paramref name="entry"/> と同じ観測か。</summary>
+        internal bool IsCurrent(Entry entry)
+        {
+            var current = Read(out _);
+            return current != null && SamePath(current.path, entry.path) && current.pid == entry.pid
+                   && string.Equals(current.launchedUtcTicks, entry.launchedUtcTicks, StringComparison.Ordinal);
+        }
+
         /// <summary>今の値が <paramref name="entry"/> と同じ観測の時だけ消す（後から保存した新しい観測を消さない）。</summary>
         internal bool EraseIfSame(Entry entry)
         {
-            var current = Read(out _);
-            if (current == null || !SamePath(current.path, entry.path) || current.pid != entry.pid
-                || !string.Equals(current.launchedUtcTicks, entry.launchedUtcTicks, StringComparison.Ordinal))
-                return false;
+            if (!IsCurrent(entry)) return false;
             _erase();
             return true;
         }

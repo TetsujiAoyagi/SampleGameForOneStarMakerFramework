@@ -227,7 +227,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>回復操作「空 Scene で Play」。保存を拒まれたら偽。</summary>
         internal static bool RecoverInEmptyScene() => Transaction.RecoverInEmptyScene();
 
-        private static void OnPlayModeStateChanged(PlayModeStateChange change)
+        /// <summary>Play mode の通知の分配（製品の購読と test が同じ経路を通る）。</summary>
+        internal static void OnPlayModeStateChanged(PlayModeStateChange change)
         {
             switch (change)
             {
@@ -246,8 +247,12 @@ namespace SampleGame.DependOnAll.Editor.Build
                     break;
                 }
                 case PlayModeStateChange.EnteredEditMode:
+                {
                     // 複製の解除は PlaySnapshotSession が同じ通知で行う。購読の順序に依らないよう、ここでも呼ぶ（何度呼んでも同じ）。
                     PlaySnapshotSession.Release();
+                    // record の後始末は、入口が今観測している Play（受理済みの押下の所有）だけに行う。登録の状態は見ない（非 Ready でも
+                    // 受理済みの観測は閉じる）。観測を閉じた古い record は、未採用の通常の Play の終わりでも書き換えない。
+                    if (PlayEntryRecord.Load() is not { record: { observing: true } }) break;
                     PlayEntryRecord.MarkCopiesRemoved(PlaySnapshotSession.HasNoCopiesOnDisk);
                     // 起動の根は観測が EnteredPlay のまま閉じた時だけ書く（MarkEnteredPlay の時点では観測の窓の中の失敗がまだ分からない）。
                     ContentRetentionHost.MarkLaunched(PlayEntryRecord.StopObserving());
@@ -255,6 +260,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                     if (PlayEntryRecord.Load() is { policy: { snapshot: { Length: > 0 } } } finished)
                         Debug.Log(PlayEntryRecord.FormatConsoleLine(finished));
                     break;
+                }
             }
         }
 

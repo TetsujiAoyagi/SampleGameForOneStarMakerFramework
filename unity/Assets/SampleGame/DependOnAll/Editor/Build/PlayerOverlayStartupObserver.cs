@@ -134,6 +134,22 @@ namespace SampleGame.DependOnAll.Editor.Build
             return new PlayerOverlayStartupStep(PlayerOverlayStartup.Pending, string.Empty, false);
         }
 
+        /// <summary>
+        /// 入口の起動の要求が観測中の別の記録先に当たった時の照合し直し（製品の観測先で 1 回 pump し、続けるなら購読を戻す）。
+        /// 読めずに休止した観測が戻った・終わった時に、reload を待たずに次の起動を判断できる。
+        /// </summary>
+        internal static void Recheck()
+        {
+            bool keep;
+            try { keep = PumpOnce(PlayerObservationLocation.Session, ProductLiveness, ReadLog, Elapsed, Report, message => Debug.LogWarning(LogPrefix + message)); }
+            catch (Exception ex)
+            {
+                Debug.LogException(ex);
+                return;
+            }
+            if (keep) Begin();
+        }
+
         /// <summary>製品の pump を始める（入口が process を作った後と、読み直しで <c>Pending</c> を見つけた時）。何度呼んでも 1 つ。</summary>
         internal static void Begin()
         {
@@ -185,10 +201,11 @@ namespace SampleGame.DependOnAll.Editor.Build
                     return HasNewerOwner(location, entry);
                 case PlayerOverlayAttemptReadKind.Unreadable:
                 case PlayerOverlayAttemptReadKind.Corrupt:
-                    // 読めない: 観測先を残し、次の起動の要求か reload で照合し直す。
+                    // 読めない: 観測先を残し、次の起動の要求（入口の照合し直し）か reload で照合し直す。読んだ後に入口が別の観測を
+                    // 保存していれば、その観測の購読を解かない。
                     diagnose("The Player launch record " + entry.path + " cannot be read (" + read.Problem +
                              "); the observation pauses until the next launch request or script reload.");
-                    return false;
+                    return HasNewerOwner(location, entry);
             }
             var attempt = read.Attempt!;
             if (!entry.IsSameGeneration(attempt))
@@ -196,7 +213,8 @@ namespace SampleGame.DependOnAll.Editor.Build
                 // 同じ記録先の新しい起動に置き換わった: Pending なら引き取り、終端なら古い観測先だけを消す。
                 if (attempt.Startup == PlayerOverlayStartup.Pending)
                 {
-                    location.Write(entry.path, attempt.pid, attempt.launchedUtcTicks);
+                    // 読んだ観測先のままの時だけ引き取る（その間に入口が保存した別の観測を上書きしない）。どちらでも購読は続ける。
+                    location.ReplaceIfSame(entry, attempt.pid, attempt.launchedUtcTicks);
                     return true;
                 }
                 location.EraseIfSame(entry);

@@ -78,6 +78,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal Func<(string? Path, string Problem)> ObservedLocation { get; set; } = () => (null, string.Empty);
         /// <summary>Pending を書けた後、観測を始める前に観測先（記録先・pid・起動の時刻）を保存する。</summary>
         internal Action<string, int, string> RecordPending { get; set; } = (_, _, _) => { };
+        /// <summary>観測中の別の記録先に当たった時、観測を 1 回照合し直す（製品は <see cref="PlayerOverlayStartupObserver.Recheck"/>）。</summary>
+        internal Action RecheckObserved { get; set; } = () => { };
         internal Action<string> Warn { get; set; } = _ => { };
         /// <summary>止めた理由を Console と dialog に出す。</summary>
         internal Action<string> Stop { get; set; } = _ => { };
@@ -146,6 +148,12 @@ namespace SampleGame.DependOnAll.Editor.Build
             //     同じ記録先なら従来どおり置き換える。観測先が読めない時は新しい起動を保留し、別の root へ切り替えない。
             var recordPath = ports.RecordPath();
             var observed = ports.ObservedLocation();
+            if (observed.Problem.Length == 0 && recordPath.Length != 0 && observed.Path != null && !PlayerObservationLocation.SamePath(observed.Path, recordPath))
+            {
+                // 拒否の前に観測中の起動を照合し直す（読めずに休止した観測が終わっていれば、観測先が消えて次の起動を許す）。
+                ports.RecheckObserved();
+                observed = ports.ObservedLocation();
+            }
             if (observed.Problem.Length != 0)
                 return Refused(ports, attempt, observed.Problem + " New Player launches are held until the Editor restarts.");
             if (recordPath.Length != 0 && observed.Path != null && !PlayerObservationLocation.SamePath(observed.Path, recordPath))
@@ -486,6 +494,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                     return (entry?.path, problem);
                 },
                 RecordPending = PlayerObservationLocation.Session.Write,
+                RecheckObserved = PlayerOverlayStartupObserver.Recheck,
                 Stop = message =>
                 {
                     Debug.LogError(message);

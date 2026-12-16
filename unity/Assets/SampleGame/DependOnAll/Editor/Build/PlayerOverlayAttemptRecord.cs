@@ -136,14 +136,34 @@ namespace SampleGame.DependOnAll.Editor.Build
             try
             {
                 var attempt = JsonUtility.FromJson<PlayerOverlayAttempt>(json);
-                return attempt == null
-                    ? new PlayerOverlayAttemptRead(PlayerOverlayAttemptReadKind.Corrupt, null, "The record is empty.")
+                if (attempt == null) return new PlayerOverlayAttemptRead(PlayerOverlayAttemptReadKind.Corrupt, null, "The record is empty.");
+                var problem = SemanticProblem(attempt);
+                return problem != null
+                    ? new PlayerOverlayAttemptRead(PlayerOverlayAttemptReadKind.Corrupt, null, problem)
                     : new PlayerOverlayAttemptRead(PlayerOverlayAttemptReadKind.Found, attempt, string.Empty);
             }
             catch (ArgumentException ex)
             {
                 return new PlayerOverlayAttemptRead(PlayerOverlayAttemptReadKind.Corrupt, null, ex.Message);
             }
+        }
+
+        /// <summary>
+        /// 構文は読めても入口が書く形でない記録の理由（無ければ null）。入口は全ての記録に既知の <c>outcome</c> と <c>startup</c> を書き、
+        /// 起動した記録（<c>startup</c> が <c>NotStarted</c> でない）には pid と起動の時刻を書く。<c>{}</c>・未知の状態・世代の欠けた記録を
+        /// 終端と読むと、観測中の起動を失い別の記録先の起動を許すので、観測はこれを破損として扱う（起動前の拒否の記録は正しい形のまま通る）。
+        /// </summary>
+        internal static string? SemanticProblem(PlayerOverlayAttempt attempt)
+        {
+            if (Array.IndexOf(Enum.GetNames(typeof(PlayerOverlayOutcome)), attempt.outcome) < 0)
+                return "The record has an unknown outcome '" + attempt.outcome + "'.";
+            if (Array.IndexOf(Enum.GetNames(typeof(PlayerOverlayStartup)), attempt.startup) < 0)
+                return "The record has an unknown startup state '" + attempt.startup + "'.";
+            if (attempt.Startup != PlayerOverlayStartup.NotStarted
+                && (attempt.pid <= 0 || !long.TryParse(attempt.launchedUtcTicks, System.Globalization.NumberStyles.None,
+                    System.Globalization.CultureInfo.InvariantCulture, out _)))
+                return "The record of a started Player has no process id or launch time.";
+            return null;
         }
 
         /// <summary>無い・読めない・identity が違う時は null（入口は build し直す）。</summary>

@@ -123,6 +123,13 @@ UnityEditor.SessionState.EraseString("$spyKey");
 var reason = win.GetMethod("RequestVerify", f).Invoke(null, new object[] { "spring-full", ports });
 return "reason=" + (reason ?? "<none>") + "|ledger=" + UnityEditor.SessionState.GetString("OSM.ContentDelivery.PlayBridge.v1", "");
 "@
+# 窓のない・非フォーカスの Editor では delayCall の tick が来ない（references/editor-eval-facts.md「eval と main thread」、2026-12-17 の動作確認で
+# 予約が 60 秒解けなかった）。押下の後の OnGUI の抜けに当たる Unity 自身の delayCall の配り（Internal_CallDelayFunctions）を 1 回呼び、
+# 積まれた実の delayCall（製品の予約の再確認）を main thread で走らせる。製品の予約の口と spy は変えない。
+$runDelayCalls = @"
+typeof(UnityEditor.EditorApplication).GetMethod("Internal_CallDelayFunctions", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Invoke(null, null);
+return "dispatched";
+"@
 $readVerifySpy = @"
 var res = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryVerifyReservation, SampleGame.DependOnAll.Editor");
 var shared = res.GetProperty("Shared", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
@@ -135,6 +142,8 @@ function Invoke-HostEntryCheck([psobject]$Context, [psobject]$Session, [System.C
     $R2.hostEntry = [ordered]@{ initial="$(Read-ScenarioEditor $Context $Session -Code (Get-WriteEntryKeysCode 'all-full' 'Built'))" }
     $R2.hostEntry.selected = "$(Read-ScenarioEditor $Context $Session -Code $selectByWindow)"
     $R2.hostEntry.reserve = "$(Read-ScenarioEditor $Context $Session -Code $reserveVerify)"
+    $R2.hostEntry.spyBeforeDispatch = "$(Read-ScenarioEditor $Context $Session -Code $readVerifySpy)"
+    $R2.hostEntry.dispatch = "$(Read-ScenarioEditor $Context $Session -Code $runDelayCalls)"
     $R2.hostEntry.spy = "$(Wait-ScenarioEditor $Context $Session -Code $readVerifySpy -QuietMs 3000 -TimeoutMs 60000 -Until { param($value) "$value" -match 'reserved=False' })"
     $R2.hostEntry.keysBeforePlay = "$(Read-ScenarioEditor $Context $Session -Code $readEntryKeys)"
 }

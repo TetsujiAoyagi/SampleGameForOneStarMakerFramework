@@ -396,17 +396,150 @@ namespace SampleGame.Tests.Editor.Build
         }
 
         [Test]
-        public void FinishAfterStateLoss_OldPump_DoesNotEraseANewerLocation()
+        public void FinishAfterStateLoss_OldPump_KeepsTheSubscriptionAndKeyOfANewerLocation()
         {
+            var newer = PlayerObservationLocation.Normalize(Path.Combine(_root, "c", "last-attempt.json"));
+            var diagnoses = new List<string>();
+
+            // 同じ世代の Pending を観測中（生存の照会の境界）に、入口が新しい観測先を保存した: 旧い pump は記録を終端にしても、新キーを消さず
+            // 購読を続ける。
             var memory = new MemoryLocation();
-            var a = WriteAttempt("a", 50, "500", PlayerOverlayStartup.Failed);
+            var a = WriteAttempt("a", 50, "500");
             memory.Location.Write(a, 50, "500");
-            var old = memory.Location.Read(out _)!;
-            // 旧い pump が読んだ後に、入口が新しい観測先を保存した。
-            memory.Location.Write(Path.Combine(_root, "c", "last-attempt.json"), 51, "501");
-            Assert.That(memory.Location.EraseIfSame(old), Is.False);
+            var reports = new List<string>();
+            var keep = PlayerOverlayStartupObserver.PumpOnce(memory.Location, _ =>
+            {
+                memory.Location.Write(newer, 51, "501");
+                return PlayerProcessLiveness.Exited;
+            }, _ => string.Empty, _ => 1, x => reports.Add(x.startup), diagnoses.Add);
+            Assert.That(keep, Is.True, "新しい観測の購読を解かない");
             Assert.That(memory.Location.Read(out _)!.pid, Is.EqualTo(51));
             Assert.That(memory.Erases, Is.EqualTo(0), "旧 pump による新キーの消去 0");
+            Assert.That(reports, Has.Count.EqualTo(1), "旧い世代の記録は自分の終端だけを書く");
+
+            // 読めない記録の診断（境界）の間に新しい観測先が保存された: 購読を続け、新キーはそのまま。
+            var paused = new MemoryLocation();
+            var corrupt = Path.Combine(_root, "d", "last-attempt.json");
+            Directory.CreateDirectory(Path.GetDirectoryName(corrupt)!);
+            File.WriteAllText(corrupt, "{ not json");
+            paused.Location.Write(corrupt, 60, "600");
+            keep = PlayerOverlayStartupObserver.PumpOnce(paused.Location, _ => PlayerProcessLiveness.Alive, _ => null, _ => 1, _ => { },
+                message => { diagnoses.Add(message); paused.Location.Write(newer, 61, "601"); });
+            Assert.That(keep, Is.True);
+            Assert.That(paused.Location.Read(out _)!.pid, Is.EqualTo(61));
+            Assert.That(paused.Erases, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void FinishAfterStateLoss_SemanticallyBrokenRecords_KeepTheKeyAndRefuseB()
+        {
+            var b = PlayerObservationLocation.Normalize(Path.Combine(_root, "b", "last-attempt.json"));
+            foreach (var (label, json) in new[]
+                     {
+                         ("empty object", "{}"),
+                         ("unknown startup", "{\"outcome\":\"Launched\",\"startup\":\"Sideways\",\"pid\":70,\"launchedUtcTicks\":\"700\"}"),
+                         ("missing generation", "{\"outcome\":\"Launched\",\"startup\":\"Pending\",\"pid\":0,\"launchedUtcTicks\":\"\"}"),
+                         ("unknown outcome", "{\"outcome\":\"Exploded\",\"startup\":\"Failed\",\"pid\":70,\"launchedUtcTicks\":\"700\"}"),
+                     })
+            {
+                var memory = new MemoryLocation();
+                var path = WriteAttempt("a-" + label.Replace(' ', '-'), 70, "700");
+                memory.Location.Write(path, 70, "700");
+                File.WriteAllText(path, json);
+                var kept = memory.Value;
+                var diagnoses = new List<string>();
+                Assert.That(Pump(memory, diagnoses), Is.False, label);
+                Assert.That(memory.Value, Is.EqualTo(kept), label + ": キーを残す");
+                Assert.That(diagnoses, Has.Count.EqualTo(1), label);
+                var calls = new List<string>();
+                PlayerOverlayLaunch.Run(new PlayerOverlayLaunchPorts
+                {
+                    RecordPath = () => b,
+                    ObservedLocation = () => { var e = memory.Location.Read(out var p); return (e?.path, p); },
+                    RecheckObserved = () => { calls.Add("Recheck"); Pump(memory, diagnoses); },
+                    LocatePlayer = () => { calls.Add("Locate"); throw new InvalidOperationException("must not locate"); },
+                    WriteAttempt = _ => calls.Add("Write"),
+                });
+                Assert.That(calls, Is.EqualTo(new[] { "Recheck" }), label + ": B は副作用 0 で拒否");
+            }
+
+            // 正しい起動前の拒否の記録（NotStarted、pid なし）は破損ではない（同じ記録先の新しい試行として旧観測を終える）。
+            var refusal = new PlayerOverlayAttempt { outcome = nameof(PlayerOverlayOutcome.NoPlayablePlayer), startup = nameof(PlayerOverlayStartup.NotStarted) };
+            Assert.That(PlayerOverlayRecords.SemanticProblem(refusal), Is.Null);
+            // 観測先の世代の欠け（pid・時刻）は壊れた観測先として扱う。
+            var broken = new MemoryLocation { Value = "{\"path\":\"" + b.Replace("\\", "/") + "\",\"pid\":0,\"launchedUtcTicks\":\"\"}" };
+            Assert.That(broken.Location.Read(out var problem), Is.Null);
+            Assert.That(problem, Is.Not.Empty);
+        }
+
+        [Test]
+        public void FinishAfterStateLoss_PausedObservation_IsRecheckedByTheNextLaunchRequest()
+        {
+            var b = PlayerObservationLocation.Normalize(Path.Combine(_root, "b", "last-attempt.json"));
+            var memory = new MemoryLocation();
+            var a = WriteAttempt("a", 80, "800");
+            memory.Location.Write(a, 80, "800");
+            var diagnoses = new List<string>();
+            var calls = new List<string>();
+            PlayerOverlayLaunchPorts Ports() => new()
+            {
+                RecordPath = () => b,
+                ObservedLocation = () => { var e = memory.Location.Read(out var p); return (e?.path, p); },
+                RecheckObserved = () => { calls.Add("Recheck"); Pump(memory, diagnoses, liveness: PlayerProcessLiveness.Alive); },
+                LocatePlayer = () => { calls.Add("Locate"); throw new InvalidOperationException("reached the launch"); },
+            };
+
+            // 一時的に読めない → pump は休止（キーは残る）。
+            var original = File.ReadAllText(a);
+            File.WriteAllText(a, "{ not json");
+            Assert.That(Pump(memory, diagnoses), Is.False);
+            // 記録が戻り Pending のまま: 次の B の要求は照合し直しても A を観測中として拒否する。
+            File.WriteAllText(a, original);
+            PlayerOverlayLaunch.Run(Ports());
+            Assert.That(calls, Is.EqualTo(new[] { "Recheck" }));
+            // A が終端になった: 次の B の要求の照合し直しで観測先が消え、B の起動へ進む（reload を待たない）。
+            WriteAttempt("a", 80, "800", PlayerOverlayStartup.Failed);
+            calls.Clear();
+            Assert.Throws<InvalidOperationException>(() => PlayerOverlayLaunch.Run(Ports()));
+            Assert.That(calls, Is.EqualTo(new[] { "Recheck", "Locate" }));
+            Assert.That(memory.Value, Is.Empty);
+        }
+
+        // ═══ AC1: 未採用の Play の終わり（製品の Play mode の通知の分配） ═══
+
+        private static PlayEntryPlan SnapshotPlan() => new(PlayEntryAction.Intervene, PlayEntryRule.SnapshotRoute, "because", "directory",
+            new[] { new KeyValuePair<string, string>("ALTGAME_CONTENT__RUNTIMEMODE", "directory") }, revision: "revision-1");
+
+        private static void BeginSnapshotRecord() =>
+            PlayEntryRecord.BeginPlanned(new PlayEntryFacts { RunPurpose = PlayHostFixture.Extra, Route = PlayEntryRoute.BuiltWithOpenScenes }, SnapshotPlan(),
+                new[] { new PlayEntryRecord.SnapshotScene { identity = "Title", sourcePath = "Assets/Alt/Title.unity", sha256 = "0123456789abcdef", active = true } });
+
+        [Test]
+        public void FourStates_PlayEnd_RewritesOnlyTheRecordItObserves()
+        {
+            var saved = UnityEditor.SessionState.GetString(PlayEntryRecord.SessionKey, string.Empty);
+            try
+            {
+                // 終わった snapshot の record が残ったまま、未採用（または非 Ready）の通常の Play を一周した: 終わりの通知は record を書かない。
+                BeginSnapshotRecord();
+                PlayEntryRecord.StopObserving();
+                var finished = UnityEditor.SessionState.GetString(PlayEntryRecord.SessionKey, string.Empty);
+                PlayEntryInterceptor.OnPlayModeStateChanged(UnityEditor.PlayModeStateChange.EnteredEditMode);
+                Assert.That(UnityEditor.SessionState.GetString(PlayEntryRecord.SessionKey, string.Empty), Is.EqualTo(finished));
+
+                // 対照: 観測中の（受理済みの押下の）record は、登録の状態に依らず同じ通知で閉じる。
+                BeginSnapshotRecord();
+                PlayEntryInterceptor.OnPlayModeStateChanged(UnityEditor.PlayModeStateChange.EnteredEditMode);
+                var closed = PlayEntryRecord.Load()!;
+                Assert.That(closed.record.observing, Is.False);
+                Assert.That(closed.record.copiesRemoved, Is.Not.Empty);
+                Assert.That(closed.record.state, Is.EqualTo(nameof(PlayEntryState.NotEntered)));
+            }
+            finally
+            {
+                if (saved.Length == 0) UnityEditor.SessionState.EraseString(PlayEntryRecord.SessionKey);
+                else UnityEditor.SessionState.SetString(PlayEntryRecord.SessionKey, saved);
+            }
         }
     }
 
