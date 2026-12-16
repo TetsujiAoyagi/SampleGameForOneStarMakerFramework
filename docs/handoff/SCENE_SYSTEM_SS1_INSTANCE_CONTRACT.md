@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`（[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) の SS-1）
-- status: `B 完了`（revision 13。生成の失敗の回収は片付けの hook の例外で止めない規則に変え、それまでの再開・引き継ぎの仕組みを外した。§4.3 の「生成の失敗の回収の中の片付けの hook の例外」と §6 の「revision 13 の実装」。revision 13 への外部実装レビューの阻害 2 件〔回収の印を、回収が撤去を持つ所でだけ立てる〕は `95de34ed` で直した。外部実装レビューの 1〜5 巡目への対応の記録は §6 に残す）
+- status: `B 完了`（revision 13。生成の失敗の回収は片付けの hook の例外で止めない規則に変え、それまでの再開・引き継ぎの仕組みを外した。§4.3 の「生成の失敗の回収の中の片付けの hook の例外」と §6 の「revision 13 の実装」。revision 13 への外部実装レビューの阻害 2 件〔回収の印を、回収が撤去を持つ所でだけ立てる〕は `95de34ed` で直した。修正差分への外部再レビューは 2 件とも GO（`issuecomment-7757878731`・`issuecomment-7757965932`、2026-12-16）で、owner の指示「凍結しよ」により B を implementation head `95de34ed` で確定した。外部実装レビューの 1〜5 巡目への対応の記録は §6 に残す）
 - branch: `claude/gallant-hamilton-i6jnhz`（PR の base は `develop`）
 - 調査の base: `190f265a`（`develop` の head、2026-12-14。PR #289・#290 のマージ後）。code の事実はこの base で読んだ。行番号もこの base の物である
 - implementation base commit: `2c1a2447caed3398f59b3090955f5bad3ad3e644`（A3 の凍結の時の `develop` の head。調査の base `190f265a` からの差分は BuildContent・ContentResolution・Build の test と文書だけで、`Scripts/Runtime/SceneSystem`・`UpdateSystem`・`Tests/Scene`・`Tests/Streaming`・`SampleGame/OutGame`・`SampleGame/InGame`・`SampleGame/Tests/Streaming`・`Docs/Architecture/05-scene.md` は同じ。本文の行番号はそのまま使える）
@@ -20,8 +20,8 @@
 - Phase A snapshot の取得案内・状態: 不要（判定 C の照合 script の方式は `なし`、機械向けの期待値・script・fixture を凍結しない。凍結した入力は凍結版の commit の HANDOFF だけ）。凍結の前の実測の証拠は §5.1 の「凍結の前の実測の取り直し」（task `ss1-instance-contract`、promoted。取得案内は tracked の外の main checkout の `artifacts/ss1/evidence-guide.md`）。A2 の入力版は §5.1 に記録した（base `b778a2ef`、本書の sha256 `7482401c…`）
 - Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 外部レビューが revision 13 への外部実装レビューの阻害 2 件の修正（`81caabbc` から implementation head まで）と足した test 2 件を確かめる（PR #293 の依頼文。阻害の基準は前回の依頼文と同じ）。その後にレビュー（発見 C と独立レビュー）。AC14（Play の経路）は §5 のとおり判定 C の実行担当が流す
-  - 次の作業: implementation head を発見 C（構造・契約）と、その所見を渡さない独立レビューが読む
+  - 次の Phase・役割: レビュー（発見 C と独立レビュー）。外部実装レビューは implementation head で GO（阻害なし）。動作確認: AC14（Play の経路）は B では未実施で、§5 のとおり判定 C の実行担当が判定 C の完了の前に流す
+  - 次の作業: implementation head を発見 C（構造・契約）と、その所見を渡さない独立レビューが読む。判定 C の担当への申し送り（§6 の外部実装レビューの GO の行）: revision 13 で足した test 2 件の修正の前の code での赤は未実測、`LogAssert.ignoreFailingMessages` を使う対照 test は log も確かめる
   - 読む範囲: 既定（発見 C は §0〜§8。独立レビューは所定の blind 入力だけ）
   - 引き継ぐ commit: この票を含む commit（SHA は tree の外で渡す）
   - 必要な権限: ローカルの Unity（Editor のコンパイルの確認と、Harness の検証用の checkout での限定 run）。Unity は主の checkout では流さない。資格情報・sandbox 外の実行は、Artifact Storage の通常操作の時だけ
@@ -1340,6 +1340,7 @@ E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡
   1. 回収の印が、取り消した別の群の先にある孫の群へ届かない（§4.3 の「規則を当てる撤去」）。P → {A: NA, I: IA}、I → {G: IA} で A の PreLoad が投げ G の AfterUnload も投げると、`CancelGroup` の中の cascade が印を渡さず、G の掃除が I の掃除より先に同期で AfterUnload まで進んで例外が抜け、G が `AfterUnloading` のまま残っていた。→ `CancelGroup` は回収の取消である事を引数で受け、掃除が始まる前に群の根へ印を立て、その cascade へ渡す（印の無い通常の取消は変わらない）。test: `SceneFailureReclaimTests.NecessaryChildPreLoadFault_CanceledGrandchildGroupAfterUnloadFails_Reclaimed`（G の AfterUnload 1 回、G は `ParentRemoved`、旧い Add は A の例外、残留なし、P の再発行が Ready）。
   2. 通常の `Remove` が既に持っている IA の子に、回収が印を上書きする（§4.3 の「対象外」、方針変更の「通常の Remove / Unload の hook の扱いは変えない」）。P の `OnLoaded` の間に利用者が Ready の I を Remove し、その PreUnload の途中で P が失敗すると、I に印が立ち、通常の Remove の AfterUnload の例外がログだけになって Remove が成功していた。→ 印は、回収がその撤去の取消・予約・所有の取得・掃除の開始を決めた所でだけ立てる: cascade は取消（`CancelGroup` 経由）と、先の予約（`ParentReclaim`・`PendingUnload`・`RemoveAfterReady`）が無い子の予約。`CollectLoadedDescendants` と取消の掃除は Claim の判定の後、所有を取る時・取消を決めた時。取消の掃除の Active でない子は、先の掃除が無い時だけ。失敗した群の member は、撤去の所有者が居ない物だけをすぐに、所有者が居た物は、その所有者が終わって回収が引き取る時（`ResumeStartedMembersAsync`・`ReclaimRootAsync`）に立てる。test: `SceneFailureReclaimTests.UserRemoveOfIncrementalChild_ParentFailsMidway_KeepsNormalHookHandling`（P が失敗する木と失敗しない木で同じ gate の順に流し、Remove の結果・PreUnload と AfterUnload の回数・I の終わり・回収のログの件数〔どちらも 0〕が同じ。通常の Remove は AfterUnload の例外で失敗する）。
   - SS-2 / SS-5 への入力（非阻害。SS-1 では直さない）: (a) 生成の失敗と Framework 側の実体の解放の失敗が重なると、`RunReclaimPhases` は同じ相の正常な兄弟を進めるが最後に例外を投げ直すので、根の相（`RemoveSceneCore`）や取消の掃除の後続の Active でない枝に届かない場合がある。hook の例外だけなら相の失敗にならないので revision 13 の規則とは別。解放の失敗を含む複合の障害の回復の範囲は SS-2 で整理し、SS-1 に一般の再試行の仕組みを戻さない。(b) `FailureReclaim` は個体の印なので、Framework 側の失敗で撤去が止まり Reopen した個体への後続の通常の撤去に印が残る（SS-2 の所有・再開の契約の入力）。(c) 通常の撤去と生成の失敗の回収の違いを teardown policy として整理する案（今回の分割の前倒しは不要。SS-5 の A1 で読む）。
+- 修正差分（`81caabbc..95de34ed`）への外部再レビュー（2026-12-16）: `issuecomment-7757878731` GO、`issuecomment-7757965932` GO（`ss1b-r13b-95de34ed` の SHA・step・XML 742/742 と unity.log も照合）。阻害なし。owner の指示「凍結しよ」により B を implementation head `95de34ed` で確定した。判定 C の担当への申し送り（非阻害）: (a) 足した test 2 件（`NecessaryChildPreLoadFault_CanceledGrandchildGroupAfterUnloadFails_Reclaimed`・`UserRemoveOfIncrementalChild_ParentFailsMidway_KeepsNormalHookHandling`）が修正の前の code で赤になる事は未実測。判定 C の誤った実装の patch の run に含められるならそこで確かめる。(b) 対照 test は `LogAssert.ignoreFailingMessages` を使うので、判定の時は意図しないエラーログが無い事も log で確かめる。(c) `Claim.Completion` と通常の Remove の catch の後の再開が同じ所有期間でない事、回収の途中で Framework 自身の解放が失敗する複合の経路は SS-2 / SS-5 の入力（前の行の SS-2 / SS-5 への入力と同じ扱い）。SS-2 / SS-5 で所有の境界を整理する時は、対照 test と回収の予約の test を対で残す。
 - 未実行:
   - 全回帰（最終の head の全回帰ゲートで 1 回。Phase B では流さない）。
   - AC14（SampleGame の Play の経路。判定 C の実行担当）と `PlayerKindEndToEndTests`。
