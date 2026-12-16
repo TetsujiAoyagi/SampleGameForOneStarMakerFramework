@@ -364,6 +364,7 @@ Remove(P) の await = P の終端。正常な戻りは「部分木の全部が�
 | Active な親への旧い `UnloadScene` / `BeginUnload` / `SwitchScene` の旧い側の撤去は、親の個体の終わりで戻り、ロード中の子孫が後に残りうる | **変える。** 部分木の drain の後に戻る（戻る時点が遅くなる。例外の型は変えない） | 木の規則は入口で分けない（C6）。旧い Unload の戻りの時点は「対象の終わり」で、その終わりが部分木の後になる |
 | ロード中の相手への旧い Unload が即時に戻る（窓の中は取消を頼み、外は保留） | **保つ** | SS-1 と同じ。drain は親の撤去の規則で、対象自身がロード中の時の戻り方は変えない |
 | 撤去中・隔離の名前への旧い Unload が即時に戻る（`Unloading.cs:92-96`） | **保つ** | 旧い Unload の「既に撤去中ならスキップ」の戻り方。正常な終わりの報告ではない |
+| 親の撤去で、締切の前の群の取消として終わる子への旧い `AddScene`（SS-1 では、取消を見ない PreLoad が戻った時に親が辞書から外れていて「Parent scene is no longer managed」の `InvalidOperationException`） | **変える（revision 4）。** 窓の中の取消として正常に戻る（PR #285 の AC9 と同じ規則）。新しい入口は `SceneNotReadyException(ParentRemoved)` | N2 で親は子の決着まで辞書に残るので、SS-1 の例外の条件が親の撤去の経路で成り立たない。1 つの個体の規則は 1 つなので、AC9 の 3 件（窓の中の取消は正常に戻る）と同じ戻り方になる（§5.6 の外部実装レビュー P1-2） |
 | 閉じ始めた祖先の下への名前だけの旧い `AddScene` が、受理の後に `InvalidOperationException` で失敗する（T13） | **保つ（型）**。推奨案では受理の時点で世代を作らずに同じ型で失敗する | U-1 |
 | （新しい入口、SS-1 の T11 の行）親の撤去が締切の後のロード中の子を見つけた時、子の要求は Ready の個体を受ける | **変える。** 子は Active に入った時点で親の flow に外され、Ready に達しない。新しい入口の要求は `SceneNotReadyException(ParentRemoved)`。旧い Add の戻り方は SS-1 の T22（祖先の撤去で Ready に達しなかった旧い要求は正常に戻る）と同じ | N7（§4.2 の順の理由）。T11 の表は「親の Remove が子の終わりを待つかは SS-2」とこの所を SS-2 に残していた |
 | 撤去の中の片付けの例外で旧い Unload が失敗し、個体が閉じたまま残る（revision 14） | **変える。** 旧い Unload は正常に戻り、個体は終わる（AC5 (d)） | N5 |
@@ -468,7 +469,7 @@ catch (SceneReleaseFailedException ex)
 | G `DistanceSeasonIntegrationTests.OriginReturnsAsDistanceCell_WaitsForSecondLifetime`（:272） | 源流 B を Unloading で止めたまま親の Removed を待つ（:304） | 親の Removed が B の後である事を言明する |
 | G `DistanceBranchClosureTests.DisposeBeforeRequestReturns_FailsSwitch`（:26） | セルの Loading の間に親の Removed を待ってから Dispose（:42） | 親の撤去の開始の後に Dispose（AC11 (d)） |
 | G `SessionSeasonControllerTests` の 4 段の待ちを言明する 7 件（:114・:147・:178・:214・:287・:316・:362） | 偽の controller が子の終端より先に季節の Removed を出し、4 段の待ちを見る | 偽の controller は木を閉じないので、撤去の順の言明は実 Director の `DistanceSeasonIntegrationTests` へ移す。偽の側は、発行元の停止の後に remover を 1 回呼び、その完了まで次の季節を出さない事だけを言明する（major Event の Idle への戻り（:287 系）は残す） |
-| F `SceneLegacyCompatTests.ParentRemovedAfterPreLoad_LegacyThrowsInvalidOperation`（:36） | 子 C が取消を見ない PreLoad の間に、P が辞書から外れるのを待つ（:54-55） | P は C の決着の後に外れる。旧い Add の例外の型（`InvalidOperationException`）は保つ |
+| F `SceneLegacyCompatTests.ParentRemovedAfterPreLoad_LegacyThrowsInvalidOperation`（:36） | 子 C が取消を見ない PreLoad の間に、P が辞書から外れるのを待つ（:54-55） | P は C の決着の後に外れる。旧い Add は窓の中の取消として正常に戻る（revision 4。§4.6 の行。method 名は履歴のため変えない） |
 | F `SceneBoundChildTests.NameOnlyAdd_ClosingParent_NoRecreateNoResidue`（:81） | 閉じ始めた P の下の名前だけの Add が `SceneNotReadyException(ParentRemoved)`、旧い入口は `InvalidOperationException` | 推奨案: 新しい入口は同期に `Rejected(ParentLeaving)`、旧い入口は同じ型。`parentCreated == 1` と残留 0 は保つ |
 | F `SceneOperationTests.FailedParent_ReleasesOnlyUnstartedClaims`（:426） | 取消の callback の例外で失敗した P が閉じたまま解放の失敗で残る（revision 14） | P は例外を記録して進み、X の終わりの後に終わる。`Remove` は正常に戻る |
 | F `SceneFailureReclaimTests` の解放の失敗の 6 件（:1019・:402・:1063・:1378・:192・:150） | 片付けの例外で P が閉じたまま、解放の失敗で `WhenEnded` が未完了、`Remove` は元の例外 | 片付けの例外の場合は P が終わる。解放の失敗の場合は、失敗した個体の `WhenEnded` が `ReleaseFailed`、兄弟と P は進む、新しい `Remove` は `SceneReleaseFailedException`。2 回目の `Remove` の即座の失敗と `Rejected(ReleaseFailed)` は保つ。`RootStabledFault_ChildReleaseFails_RootStaysFailed`（:1063）は AC6 (d) の形で、回収が終端した子に触らない事を言明する |
@@ -633,6 +634,18 @@ catch (SceneReleaseFailedException ex)
 | M1-d | 新しい入口で T11 の締切の後を言明する test は 0 件。旧い入口の近い test が 1 件 | §5.2 の最後の行をその test に置き換えた |
 
 凍結条件（不変条件・成立条件・受け入れ条件・patch・判定定義）の意味と合否を変えた観測は無い。
+
+- 外部実装レビュー（PR #302 のコメント、対象 `5ab3109b`、2026-12-17）: 判定は HOLD（Phase C の判定の run の前に P1 を解消）。静的なレビューで、Unity は実行していない。採否と反映は下の表。P1-2 は凍結した §5.2 の行の意味の変更なので、該当の行だけを revision 4 として Phase A に戻した（発見 C の F3 と同じ件）。
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| P1-1 閉鎖中のロード失敗で drain と回収が互いを待つ | 採用（実在を確かめた） | §6 の差し戻し 1 巡目。修正前の head で反例 test が赤（`Remove(P)` が 120 frame で未完了）。回収は、印だけで Active に着いていない失敗世代を終端まで受け持つ |
+| P1-2 B 適応 3 は凍結した互換の契約の変更 | 採用（revision 4、限定の再凍結） | 2 案の比較: (a) `InvalidOperationException` を保つ案は、取消で終わる子に SS-1 の例外を持たせる事になり、PR #285 の AC9 の 3 件（判定必須）と `FailedParent_ReleasesOnlyUnstartedClaims` の言明を変える（B で一度入れて 4 件が落ちた）。入口や撤去の手段で子の戻り方を分けない限り両立しない。(b) 窓の中の取消として正常に戻る案は、AC9 と同じ 1 つの規則で、製品と test の変更は無い。**(b) を採る。** §4.6 に「変える」の行、§5.2 の B2 の行を直した。旧 API の利用者から見える差は、親の撤去の窓で取り消された子への旧い Add が失敗から正常な戻りになる事（新しい入口の `ParentRemoved` は変えない） |
+| P1-2 後半 B 適応 4 の両方の許容は U-1 の証拠にならない | 採用 | U-1 の受理の拒否は `ClosingSubtree_RejectsBoundAndNameOnlyAdds`（AC3 (b)）が旧い入口の `InvalidOperationException` を決定的に言明している。`StabledRemovesOwnAncestor_NotReady` は旧い Add を正常な戻り（T22）の 1 つに固定した（発見 C の F2） |
+| P2 W5 の偽 GO | 採用 | 発見 C の F1。直接の親と祖先の鎖が分かれる窓の test を足した |
+| P2 取消・回収の経路で drain が外れない | 採用 | 個体の終端の公開（`PublishEnd`）で drain との相互参照を外す。経路に依らず 1 か所 |
+
+- revision 4 の凍結: 対象は §4.6 の 1 行と §5.2 の 1 行だけ。他の凍結条件の意味と合否は変えない。owner の確認は §0 の引継ぎ票に置く。
 
 ## 6. Phase B 実装結果
 
