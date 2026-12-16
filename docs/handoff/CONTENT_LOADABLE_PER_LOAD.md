@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `B`（A3 revision 3 を 2026-12-16 に凍結。revision 2 への外部計画レビューを §5.1 で採否に分けた版。Phase B の着手待ち。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
+- status: `A`（A3 revision 3 を 2026-12-16 に凍結。Phase B が 2026-12-16 に §4 の差し戻しの条件「§3 に無い file が要る」に当たって止まり、Phase A へ戻した。観測は §6。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
 - branch: `claude/content-loadable-per-load`
 - implementation base commit: `ee0cc367`（develop、PR #299 のマージ。A1 を始めた時点）
 - implementation head commit: `未固定`
@@ -20,12 +20,13 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。
-  - 次の作業: B は §0〜§5 を読んで §4 の順に実装し、§5 の起点 filter を T1 として流す。
-  - 必要な権限: Phase A はなし（文書だけ）。Phase B は Unity（EditMode の test。起動の前に動いている Unity の process と空きメモリを確かめる）。
-  - 停止規則: §4 の差し戻しの条件に当たったら実装を止め、§6 に観測を書いて Phase A へ戻す。
+  - 次の Phase・役割: Phase A（revision 4 の A1 から。新しい事実の分類は「A 再開」）。
+  - 次の作業: §6「Phase A へ戻す事実」を入力に、`ContentDirectorySession` の取消の経路の欠陥をこのスライスで直すか（§3 に file を足す）、別のスライスへ分けて AC3b をどう扱うかを決め、A2・A3 を行う。B が commit した実装（§6 の「実装した物」）を使うか直すかも決める。
+  - 読む範囲: 全節（Phase A の既定）。§6 を先に読む。
+  - 必要な権限: Phase A はなし（文書だけ。原因の再現を確かめ直すなら Unity の Editor の eval）。
+  - 停止規則: Phase A の規則のまま。
   - 引き渡さないもの: A2 の担当どうしの指摘。
-  - 担当の起動の形: Phase B の担当は非対話（CLI）で動く。owner は答えられないので確認を求めず、停止規則で止まる。他の担当を起こさない。commit は担当が切り、push と PR の状態ブロックは進行役（PR #300 の作業 session）が行う。§6 の implementation head は SHA で書く。
+  - 担当の起動の形: 担当は §0 の照合（引継ぎ票）に従って始める。commit は担当が切り、push と PR の状態ブロックは進行役（PR #300 の作業 session）が行う。
 
 ## 1. 目的と対象外
 
@@ -179,7 +180,22 @@
 
 ## 6. Phase B 実装結果
 
-未着手。
+- 状態: 中断（§4 の差し戻しの条件に当たった）。implementation head は固定しない。担当: Claude（Anthropic）、非対話の session。
+- 実装した物（commit `cd12b668`。§4 の (1)〜(3) を全て書いた）:
+  - `UnityContentDirectoryBackend.LoadObjectAsync` が `entry.Object.LoadableObjectId` から load ごとに `new Loadable<UnityEngine.Object>(id)` を作り、返す `DirectoryAsset` にその個体を持たせる。型の不一致の時は作った個体を解放する。constructor は Unity 6000.6.9f1 の XML で `#ctor(Unity.Loading.LoadableObjectId&)`。既存の code と同じく `ref` を書かずに渡して compile が通った。
+  - `BuildContentDirectoryIntegrationTests` を `partial` にし、fixture の作成を `CreateFixture(bool composeBootstrap)` に切り出した。既存の test の手順と assert は変えていない。content の環境変数の名前の一覧を static の field にし、既存の test と新しい test が共有する。
+  - 新しい test `OneStarMaker.Tests.Editor.Build.BuildContentDirectoryIntegrationTests.SameEntryHeldByManyHoldersLoadsAndReleasesIndependently`（`BuildContentDirectoryIntegrationTests.SameEntry.cs`、§2 の表の順の 8 case、包み、session ごとの片付け）。
+  - B 適応（凍結した条件の合否を変えない読み）: AC2c の「snapshot が 1 件を持つ」は、`CacheStatsSnapshot` が件数を持たないので、cache の `estimateBytes` を 1 に固定し、`ResidentBytes` の合計が 1 である事で読む。cache の既定の解放の口（Content Directory の token は使わない）は呼ばれたら例外にした。
+- 機械検査: `pwsh tools/contract-audit.ps1` は違反 0（commit の前の working tree）。`docs-audit` は HANDOFF の更新の後に流した（下）。compile は T1 の run の中で通った（error 0。nullable の警告 3 件は直してから commit した。直した後は、起動した Editor で eval が通り `isCompiling` が偽だった所までで、警告が消えた事は確かめていない）。
+- T1（§5 の起点 filter、`-WithGraphics` なし、2026-12-16、6000.6.9f1、run は repo の `TestResults` の下で git 管理外）: step `failed`、12 件中 passed 8・failed 4。
+  - 新しい test: AC3a は通った（§5 の未確認 (1) の前提「2 つ目の委譲の入口で 1 つ目の実 backend の task が未完了」は、base の session と修正した backend の上で成り立った）。AC3b で `[AC3b] 取消した load の cleanup が終わらない（1800 frame）` で落ちた。その前の AC3b の assert（取消が `OperationCanceledException` で終わる、直後の drain の待ちが未完了、先行の参照が載ったままの再要求が成功し material・texture が残る）は通った。AC1 以降は走っていないので、§5 の未確認 (2)（10 frame の窓）は測れていない。
+  - 他の失敗 3 件（`ScenePrefabTextureAndTwoRepresentationsBuildAndMoveAsOneDirectory`、`EditorSnapshotCandidateIntegrationTests`、`RegisteredDirectoryRouteIntegrationTests` の各 1 件）は全て登録の時の `A content directory is already registered in this process.` で、新しい test の session 1 が閉じられずに登録を残した事の連鎖である（`unity.log` に新しい test の片付けの `Same-entry session operations did not drain.` がある）。
+- Phase A へ戻す事実（分類: A 再開。直すには §3 に無い `ContentDirectorySession.cs` の変更が要る）:
+  - **`ContentDirectorySession` の取消の経路は、native の load が取消の後に完了すると、その token を解放せず、処理の数を 0 に戻さない。** `LoadAssetAsync` は `operation = native.LoadObjectAsync<T>(entry).Preserve()` を `operation.AttachExternalCancellation(ct)` で待ち、取消されると `DrainAbandonedAsset(native, operation)` がもう一度 `await operation` する。`AttachExternalCancellation` は内部で `operation` を既に await している（UniTask の `AttachExternalCancellationSource.RunTask`）。`Preserve()` の `MemoizeSource` は完了の前の `OnCompleted` を元の source へそのまま渡し、`async UniTask` の source は continuation を 1 つしか持てないので、2 回目の `await` が `InvalidOperationException: Already continuation registered, can not await twice or get Status after await.` になる。
+  - Editor の eval（6000.6.9f1、UniTask は project の package）で、同じ形を同期に再現した: `async` の UniTask を `Preserve()` し、`AttachExternalCancellation` を付けて取消してから、`try { await op; } catch (Exception) { } finally { … }` の `async UniTaskVoid` で待つと、catch に上の例外が入り、**finally が走らず**、元の処理を完了させても何も起きなかった。`AttachExternalCancellation` を付けない対照では finally が走った。C# の async の状態機械は中断のために finally を状態の値で守っており、`AwaitUnsafeOnCompleted` の中で投げた例外を catch が受けた時は finally を飛ばす、と読んでいる（この読みは eval の観測と合うが、compiler の生成物は見ていない）。
+  - 帰結（code の読み）: `DrainAbandonedAsset` の finally の `CompleteOperation()` が呼ばれないので `_pendingOperations` が 0 に戻らず、`WaitForOperationsDrainedAsync`・`StopAndDrainAsync`・`CloseAsync` は終わらない。遅れて届いた token は誰も解放しない（native の参照の漏れ）。同じ形が `LoadSceneAsync`（`DrainAbandonedScene`）と `InstantiateAsync`（`DrainAbandonedInstance`）にもある。製品の backend の `LoadObjectAsync`・`InstantiateAsync`・`LoadSceneAsync` は `async UniTask` なので、包みに固有の事ではない。session は base `ee0cc367` から変えていないので、この欠陥は base にある。session の取消の fake の test は `UniTaskCompletionSource<T>`（複数の await を許す）を返す fake で、この形を通らない。他の `AttachExternalCancellation` の使い方（`UICommon`、SampleGame の Streaming）は `UniTaskCompletionSource` の `Task` か、1 回だけ await する形で、検索した範囲では同じ形は無い。
+  - このスライスへの影響: AC3b（I1(c)、S2）は、session を直さないと凍結した手順のまま合格にできない（遅れた cleanup が走らない）。P3（遅れた cleanup の過剰な解放）も、cleanup が走らない限り赤の意味を持たない。test が片付けで session を閉じられないと、同じ Editor の process の後の test が登録で落ちる（上の連鎖）。
+- 未実行: 判定必須の test の合格、AC1 以降の case、§5 の未確認 (2)、全回帰。
 
 ## 7. Phase C
 
