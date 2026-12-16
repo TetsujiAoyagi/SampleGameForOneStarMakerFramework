@@ -60,30 +60,50 @@ namespace OneStarMaker.Runtime.SceneSystem
                 await ReclaimRootAsync(group);
 
                 // 根の撤去・取消の掃除が子孫の失敗で止まった（根は Active なら開き直し、Active でなければ掃除の前のまま残る）。
-                // その試行が所有して進めた子孫を参照のまま引き継いで 1 個体ずつ再開し、根をもう 1 回回収する
-                // （1 個体の失敗で兄弟と根の回収を止めない。別の処理が所有する子と解放が投げた個体は巻き込まない）。
-                var stranded = rootPairForCarry?.StrandedDescendants;
-                if (rootPairForCarry != null)
+                // その試行が所有して進めた子孫を参照のまま引き継いで 1 個体ずつ再開し、根をもう 1 回回収する。根の再試行が別の階層で
+                // 初めて止まれば、その記録も引き継ぐ。まだ再開を試みていない個体が新しく止まった間だけ繰り返す（同じ個体の再開は
+                // 1 回まで。1 個体の失敗で兄弟と根の回収を止めない。別の処理が所有する子と解放が投げた個体は巻き込まない）。
+                var attempted = new HashSet<ScenePair>();
+                var seen = new HashSet<ScenePair>();
+                var allStranded = new List<ScenePair>();
+                while (rootPairForCarry?.StrandedDescendants is { } stranded)
                 {
                     rootPairForCarry.StrandedDescendants = null;
-                }
+                    for (var i = 0; i < stranded.Count; i++)
+                    {
+                        if (seen.Add(stranded[i]))
+                        {
+                            allStranded.Add(stranded[i]);
+                        }
+                    }
 
-                if (stranded != null
-                    && IsCurrent(rootPairForCarry!)
-                    && !group.Root.IsEnded
-                    && group.Root.ReleaseFailure == null)
-                {
+                    if (!IsCurrent(rootPairForCarry) || group.Root.IsEnded || group.Root.ReleaseFailure != null)
+                    {
+                        break;
+                    }
+
+                    var fresh = new List<ScenePair>(stranded.Count);
+                    for (var i = 0; i < stranded.Count; i++)
+                    {
+                        if (attempted.Add(stranded[i]))
+                        {
+                            fresh.Add(stranded[i]);
+                        }
+                    }
+
+                    if (fresh.Count == 0)
+                    {
+                        break;
+                    }
+
                     // 中断した撤去が根の合流を開き直して決定（Failed）を消した場合に備え、回収の決定を置き直す。
                     DecideReclaimReasons(group, group.Failure ?? failure);
-                    await ResumeStrandedAsync(stranded);
+                    await ResumeStrandedAsync(fresh);
                     await ReclaimRootAsync(group);
                 }
 
                 LogLeftoverMembers(group);
-                if (stranded != null)
-                {
-                    LogLeftoverStranded(group, stranded);
-                }
+                LogLeftoverStranded(group, allStranded);
             }
             catch (Exception cleanupEx)
             {

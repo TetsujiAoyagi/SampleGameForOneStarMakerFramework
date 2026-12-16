@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections;
+using System.Linq;
 using System.Text.RegularExpressions;
 using System.Threading;
 using Cysharp.Threading.Tasks;
@@ -554,6 +555,87 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(bUnloads, Is.EqualTo(1), "B's Unity scene is released once");
             Assert.That(Director.ContainsScene("P") || Director.ContainsScene("M") || Director.ContainsScene("A") || Director.ContainsScene("B"),
                 Is.False, "nothing is left");
+
+            var again = await Within(Scenes.Add("P"));
+            Assert.That(again.HasReachedReady, Is.True, "the same name is issued again and reaches Ready");
+        });
+
+        /// <summary>
+        /// N5・§4.4・T7: P → {X, M}、M → {A, B}（全部 NecessaryAlways の群）。M の OnLoaded が投げ、X と A の PreUnload がそれぞれ 1 回だけ投げる。
+        /// 根の掃除はまず X で止まり、X を再開した後の根の再試行で初めて M の先の A で止まる。回収はその新しい記録も引き継いで A・B を再開し、
+        /// 全員を終える（同じ個体の再開は 1 回まで）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator NestedLoadedFault_FaultsOnTwoLevels_ReclaimCompletes()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(
+                ("P", null, LoadType.OnDemand),
+                ("X", "P", LoadType.NecessaryAlways),
+                ("M", "P", LoadType.NecessaryAlways),
+                ("A", "M", LoadType.NecessaryAlways),
+                ("B", "M", LoadType.NecessaryAlways));
+            var loadedFault = new InvalidOperationException("ss1 two-level OnLoaded fault");
+            var loadedGate = new UniTaskCompletionSource();
+            var loadedEntered = false;
+            var middleLoads = 0;
+            var xPreUnloads = 0;
+            var aPreUnloads = 0;
+            var bUnloads = 0;
+            Factory.OnCreated = created =>
+            {
+                if (IsScene(created, "M") && ++middleLoads == 1)
+                {
+                    created.LoadedAction = async _ =>
+                    {
+                        loadedEntered = true;
+                        await loadedGate.Task;
+                        throw loadedFault;
+                    };
+                }
+                else if (IsScene(created, "X"))
+                {
+                    created.PreUnLoadAction = () => ++xPreUnloads == 1
+                        ? UniTask.FromException(new InvalidOperationException("ss1 X PreUnload fault once"))
+                        : UniTask.CompletedTask;
+                }
+                else if (IsScene(created, "A"))
+                {
+                    created.PreUnLoadAction = () => ++aPreUnloads == 1
+                        ? UniTask.FromException(new InvalidOperationException("ss1 A PreUnload fault once"))
+                        : UniTask.CompletedTask;
+                }
+            };
+            Director.UnitySceneUnloadAction = id =>
+            {
+                if (id == "B")
+                {
+                    bUnloads++;
+                }
+
+                return UniTask.CompletedTask;
+            };
+            LogAssert.Expect(LogType.Exception, new Regex("ss1 X PreUnload fault once"));
+            LogAssert.Expect(LogType.Exception, new Regex("ss1 A PreUnload fault once"));
+
+            var legacy = Director.AddScene("P", null, CancellationToken.None);
+            await WaitAsync("M OnLoaded entered", () => loadedEntered);
+            var instances = new[] { "P", "X", "M", "A", "B" }.Select(id => Director.GetCurrentInstance(id)!).ToArray();
+            Assert.That(instances[1].HasReachedReady && instances[3].HasReachedReady && instances[4].HasReachedReady, Is.True,
+                "X, A and B are Ready before M's OnLoaded");
+            loadedGate.TrySetResult();
+
+            Assert.That(await CaptureAsync(legacy), Is.SameAs(loadedFault), "the legacy Add throws the original exception");
+            Assert.That((await Within(instances[0].WhenEnded)).Reason, Is.EqualTo(SceneEndReason.Failed), "P ends Failed");
+            for (var i = 1; i < instances.Length; i++)
+            {
+                Assert.That((await Within(instances[i].WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ParentRemoved), "every child ends");
+            }
+
+            Assert.That(xPreUnloads, Is.EqualTo(2), "X's PreUnload is resumed once");
+            Assert.That(aPreUnloads, Is.EqualTo(2), "A's PreUnload is resumed once");
+            Assert.That(bUnloads, Is.EqualTo(1), "B's Unity scene is released once");
+            Assert.That(new[] { "P", "X", "M", "A", "B" }.Any(Director.ContainsScene), Is.False, "nothing is left");
 
             var again = await Within(Scenes.Add("P"));
             Assert.That(again.HasReachedReady, Is.True, "the same name is issued again and reaches Ready");
