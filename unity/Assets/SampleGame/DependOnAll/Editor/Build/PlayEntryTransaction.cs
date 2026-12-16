@@ -29,6 +29,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal Action ReplaceWithEmptyScene { get; set; } = () => { };
         /// <summary>混成の経路の準備（開いている Scene の複製、開始 Scene、宣言）。失敗は例外で、準備は自分の作った物を戻してから投げる。</summary>
         internal Action PrepareSnapshot { get; set; } = () => { };
+        /// <summary>押下の facts（その登録）で複製を準備する口。設定されていれば <see cref="PrepareSnapshot"/> の代わりに呼ぶ。</summary>
+        internal Action<PlayEntryFacts?>? PrepareSnapshotFor { get; set; }
         /// <summary>snapshot の解除。何度呼んでも同じ結果になる。</summary>
         internal Action ReleaseSnapshot { get; set; } = () => { };
         /// <summary>record の観測を閉じる（Play に至らずに idle へ戻った時）。</summary>
@@ -453,7 +455,11 @@ namespace SampleGame.DependOnAll.Editor.Build
                 // 確かめずに進むと入口が利用者の未保存の編集を黙って確定する。「やめる」なら何も書かずに止める。
                 if (localEdits && !ConfirmUnsavedAssets(facts!, plan)) return;
                 // 複製の準備 → 宣言 → ledger → 再 Play の順。再 Play の同期の ExitingEditMode が見る session と ledger を先に揃える。
-                if (snapshot) _ports.PrepareSnapshot();
+                if (snapshot)
+                {
+                    if (_ports.PrepareSnapshotFor != null) _ports.PrepareSnapshotFor(facts);
+                    else _ports.PrepareSnapshot();
+                }
                 // 新しい経路の上書きの段は、複製の後・ledger の前に置く。複製の保存が source を書いても計画の hash が拾い、
                 // 計画より後の source の変更は build の前後の hash が失敗にする。
                 if (localEdits) plan = RunOverlay(facts!, plan);
@@ -523,7 +529,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             var overlay = _ports.RunOverlay(facts);
             if (_ports.IsCompilingOrUpdating())
                 throw new InvalidOperationException("Scripts are compiling or assets are importing after the overlay step. Press Play again when it finishes.");
-            return plan.WithOverlay(overlay);
+            // 上書きの key の環境変数名は押下の facts の登録の接頭辞で作る。
+            return plan.WithOverlay(overlay, facts.Host);
         }
 
         /// <summary>

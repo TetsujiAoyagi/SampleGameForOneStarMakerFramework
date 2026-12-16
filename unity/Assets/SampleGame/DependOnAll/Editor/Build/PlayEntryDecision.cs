@@ -162,10 +162,10 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 上書きの段の結果を足した計画。置く値は判定の値に上書きの key（登録する時だけ）を足したもので、Warning に作り直せない root と
         /// 記録の失敗を足す。判定は上書きの中身を知らず、合わせるのは入口の順序（<see cref="PlayEntryTransaction"/>）だけである。
         /// </summary>
-        internal PlayEntryPlan WithOverlay(PlayEntryOverlayResult overlay)
+        internal PlayEntryPlan WithOverlay(PlayEntryOverlayResult overlay, PlayEntryHost? host = null)
         {
             if (overlay == null) throw new ArgumentNullException(nameof(overlay));
-            return new PlayEntryPlan(Action, Rule, Reason, EffectiveMode, Environment.Concat(overlay.Environment).ToArray(), AlignFastMode,
+            return new PlayEntryPlan(Action, Rule, Reason, EffectiveMode, Environment.Concat(overlay.EnvironmentFor(host)).ToArray(), AlignFastMode,
                 Recovery, Warnings.Concat(PlayEntryOverlay.Warnings(overlay)).ToArray(), Revision, overlay) { Acquisition = Acquisition };
         }
 

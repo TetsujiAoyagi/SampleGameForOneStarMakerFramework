@@ -259,6 +259,156 @@ namespace SampleGame.Tests.Editor.Build
                 Is.EqualTo(new[] { "Assets/Resources/BS4/x/a.asset" }), "登録の一時の場所だけを指紋から外す");
         }
 
+        // ═══ AC3: 製品の入口を別の登録で通す（判定の入力・子 process の要求・複製の map・上書きの環境） ═══
+
+        [Test]
+        public void AlternateHost_PressFacts_AreCollectedWithItsRegistration()
+        {
+            // 開いている Scene の再利用の判定は map の asset を読むので、この test だけ実在の map を指す（接頭辞と表現は別の登録のまま）。
+            var definition = PlayHostFixture.Definition(_root);
+            definition.SceneResourceMapPath = SampleGameBootstrapContentComposer.SceneResourceMapPath;
+            var host = PlayHostFixture.Host(definition);
+            var access = PlayHostFixture.Access(definition);
+            var savedPurpose = EditorUserSettings.GetConfigValue(PlayEntrySettings.RunPurposeKey);
+            var savedRoute = EditorUserSettings.GetConfigValue(PlayEntrySettings.RouteKey);
+            try
+            {
+                EditorUserSettings.SetConfigValue(PlayEntrySettings.RunPurposeKey, PlayHostFixture.Extra);
+                EditorUserSettings.SetConfigValue(PlayEntrySettings.RouteKey, nameof(PlayEntryRoute.Source));
+                // batch の除外の後の製品の本体（Scene は空で渡す。Test Runner の Scene の除外も通らない）。
+                var facts = PlayEntryInterceptor.CollectFacts(access, false, null, Array.Empty<string>(), Array.Empty<(string, string)>());
+                Assert.That(facts.HostUnadopted, Is.False);
+                Assert.That(facts.Host!.Names, Is.EqualTo(host.Names));
+                Assert.That((facts.RunPurpose, facts.Route), Is.EqualTo((PlayHostFixture.Extra, PlayEntryRoute.Source)));
+                var names = facts.SourceEnvironment!.Select(x => x.Key).ToArray();
+                Assert.That(names, Is.EquivalentTo(new[] { "ALTGAME_CONTENT__RUNTIMEMODE", "ALTGAME_ASSETS__SCENEVARIANT", "ALTGAME_ALT__FLAG" }),
+                    "Source の判定の入力は押下の登録の接頭辞と表現で作る");
+                Assert.That(facts.SourceEnvironment!.Single(x => x.Key == "ALTGAME_ASSETS__SCENEVARIANT").Value, Is.EqualTo("AltBox"));
+            }
+            finally
+            {
+                EditorUserSettings.SetConfigValue(PlayEntrySettings.RunPurposeKey, savedPurpose);
+                EditorUserSettings.SetConfigValue(PlayEntrySettings.RouteKey, savedRoute);
+            }
+        }
+
+        [Test]
+        public void AlternateHost_PlayerLaunch_RequestsItsExecutableAndPrefixOnly()
+        {
+            var host = PlayHostFixture.Host(PlayHostFixture.Definition(_root));
+            const string playerId = "20261217T010000000Z-alt";
+            var playerDirectory = Path.Combine(_root, "alt-player", "players", playerId);
+            var install = new ContentInstallResult("C:/cache/alt", "C:/cache/alt/content",
+                new ValidatedContentManifest("alt-sha", new ContentTransportManifest { contentSet = PlayHostFixture.Extra, revision = playerId, target = "t" },
+                    Array.Empty<ContentTransportFile>(), 0), true);
+            var inputs = new[] { new PlayerInputFileEntry("ProjectSettings/TagManager.asset", "aa") };
+            PlayerLaunchRequest? launched = null;
+            // 製品の port（別の登録）を元に、上流の段だけを fake にする。実行 file・接頭辞・記録先は登録の port のまま。
+            var ports = PlayerOverlayLaunch.ProductPorts(host);
+            ports.LocatePlayer = () => PlayablePlayerLocator.Choose(new[] { new PlayablePlayerCandidate(playerId, playerDirectory, playerId, "transport-sha", true, null) });
+            ports.ResolveBase = _ => PlayerBaseResolution.Resolved(install);
+            ports.InstallBase = _ => throw new InvalidOperationException("must not install");
+            ports.MainThreadInstallRunning = () => false;
+            ports.ConfirmSaveScenes = () => true;
+            ports.EnumerateUnsavedAssets = () => Array.Empty<string>();
+            ports.ReadPlayerCompatibility = _ => PlayerCompatibility.CreateRecord(playerId, inputs);
+            ports.CollectPlayerInputs = () => inputs;
+            ports.OverlayPorts = _ => new PlayEntryOverlayPorts
+            {
+                Prepare = () => { },
+                Plan = () => new PlayEntryOverlayPlanSummary(PlayEntryOverlayPlanState.BuildRequired, 1, Array.Empty<PlayEntryUnbuildableRoot>(), new[] { "Title" }),
+                AcknowledgeAndReuse = () => null,
+                AcknowledgeAndBuild = () => new PlayEntryOverlayArtifact(true, "alt-overlay", Path.Combine(_root, "alt-overlay"), "", null),
+            };
+            ports.ComputeDigest = _ => "digest-1";
+            ports.ReadBuildRecord = id => new PlayerOverlayBuildRecord { identity = id, digest = "digest-1" };
+            ports.WriteBuildRecord = _ => { };
+            ports.BeforeProcessStart = _ => { };
+            ports.InheritedEnvironment = () => new Dictionary<string, string> { ["PATH"] = "C:/bin", ["ALTGAME_OLD__VALUE"] = "old" };
+            ports.NewPlayerLogPath = () => Path.Combine(_root, "p.log");
+            ports.StartProcess = request => { launched = request; return System.Diagnostics.Process.GetCurrentProcess(); };
+            ports.WriteAttempt = _ => { };
+            ports.RecordPending = (_, _, _) => { };
+            ports.ObservedLocation = () => (null, string.Empty);
+            ports.RecheckObserved = () => { };
+            ports.BeginObserving = () => { };
+            ports.Info = _ => { };
+            ports.Warn = _ => { };
+            ports.Stop = _ => { };
+
+            var result = PlayerOverlayLaunch.Run(ports);
+            Assert.That(result.Outcome, Is.EqualTo(PlayerOverlayOutcome.Launched), result.Attempt.detail);
+            Assert.That(Path.GetFileName(launched!.Executable), Is.EqualTo("Alt.exe"));
+            var placed = launched.Environment.Keys.Where(x => x != "PATH").OrderBy(x => x, StringComparer.Ordinal).ToArray();
+            Assert.That(placed, Is.EqualTo(new[]
+            {
+                "ALTGAME_CONTENT__INSTALLEDREVISIONPATH", "ALTGAME_CONTENT__MANIFESTSHA256",
+                LaunchKeys.EnvironmentName(PlayHostFixture.Prefix, LaunchKeys.OverlayDigest),
+                LaunchKeys.EnvironmentName(PlayHostFixture.Prefix, LaunchKeys.OverlayIdentity),
+                LaunchKeys.EnvironmentName(PlayHostFixture.Prefix, LaunchKeys.OverlayPath),
+            }.OrderBy(x => x, StringComparer.Ordinal)), "子の環境は登録の接頭辞の値だけ（継承した旧い値は消す）");
+            Assert.That(result.Attempt.environmentNames, Is.EqualTo(placed));
+        }
+
+        [Test]
+        public void AlternateHost_SnapshotPreparation_UsesItsMap()
+        {
+            var host = PlayHostFixture.Host(PlayHostFixture.Definition(_root));
+            var prepared = 0;
+            // 別の登録の map（存在しない asset）を読むので、製品の map で準備に進まずに止まる。
+            var ex = Assert.Throws<InvalidOperationException>(() =>
+                PlayEntryInterceptor.PrepareSnapshot(new PlayEntryFacts { Host = host }, _ => prepared++));
+            Assert.That(ex!.Message, Does.Contain(host.SceneResourceMapPath));
+            Assert.That(prepared, Is.EqualTo(0));
+        }
+
+        [Test]
+        public void AlternateHost_LocalEditsPlay_PlacesTheOverlayKeysWithItsPrefix()
+        {
+            var host = PlayHostFixture.Host(PlayHostFixture.Definition(_root));
+            var extra = host.Find(PlayHostFixture.Extra);
+            var prepared = false;
+            var applied = false;
+            PlayEntryHost? preparedFor = null;
+            IReadOnlyList<KeyValuePair<string, string>> placed = Array.Empty<KeyValuePair<string, string>>();
+            PlayEntryFacts Facts()
+            {
+                var facts = new PlayEntryFacts
+                {
+                    Host = host, RunPurpose = extra.Name, Route = PlayEntryRoute.BuiltWithLocalEdits,
+                    Candidate = new PlayEntryCandidate("revision-1", PurposeLaunchSettings.DirectoryPlay("root", "digest", "revision-1", "Whitebox",
+                        extra.RuntimeDefaults, host.FirstSceneOf(extra.Name), host), false),
+                    OpenScenes = new[] { ("Title", "Assets/Alt/Title.unity") },
+                    ReusableScenes = new[] { "Assets/Alt/Title.unity" },
+                    HasOnePlayLedger = applied,
+                    SnapshotMatchesOpenScenes = prepared,
+                };
+                if (applied)
+                    facts.EnvironmentLayer = new PlayEntryConfigLayer(new Dictionary<string, string> { [PlayEntryDecision.RuntimeModeKey] = "directory" });
+                return facts;
+            }
+            PlayEntryTransaction? transaction = null;
+            transaction = new PlayEntryTransaction(new PlayEntryPorts
+            {
+                CollectFacts = _ => Facts(),
+                IsIdle = () => true,
+                ApplyForOnePlay = values => { placed = values; applied = true; },
+                EnterPlaymode = () => transaction!.OnExitingEditMode(),
+                PrepareSnapshotFor = facts => { preparedFor = facts?.Host; prepared = true; },
+                ReleaseSnapshot = () => prepared = false,
+                EnumerateUnsavedAssets = () => Array.Empty<string>(),
+                RunOverlay = _ => new PlayEntryOverlayResult(PlayEntryOverlayState.Built, 1, Array.Empty<PlayEntryUnbuildableRoot>(), 0.5, 1.5, 0.1, 3.0,
+                    new PlayEntryOverlayArtifact(true, "alt-overlay", "D:/content/alt-overlay", "", null)),
+            });
+            transaction.OnExitingEditMode();
+            transaction.OnTick();
+            Assert.That(preparedFor, Is.SameAs(host), "複製の準備は押下の facts の登録で行う");
+            Assert.That(placed, Is.Not.Empty);
+            Assert.That(placed.Where(x => !x.Key.StartsWith(PlayHostFixture.Prefix, StringComparison.Ordinal)).Select(x => x.Key), Is.Empty,
+                "上書きの key を含む全ての値が押下の登録の接頭辞");
+            Assert.That(placed.Select(x => x.Key), Has.Member(LaunchKeys.EnvironmentName(PlayHostFixture.Prefix, LaunchKeys.OverlayIdentity)));
+        }
+
         // ═══ AC3: 受理した宣言と経路の対（bridge → 入口） ═══
 
         [Test]

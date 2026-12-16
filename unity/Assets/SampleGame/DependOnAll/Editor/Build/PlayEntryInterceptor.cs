@@ -51,8 +51,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             ConfirmSaveScenes = EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo,
             ReplaceWithEmptyScene = () => EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single),
             // 起動時に lifecycle へ要求する Scene の規則: 開いている Scene のうち SceneResourceMap にある物は全て要求する（今までの動きと同じで、
-            // 利用者の新しい入力は無い）。port の Action の形は変えない。
-            PrepareSnapshot = () => PlaySnapshotSession.Prepare(ReadSceneResourceMapNames(PlayHostAccess.RequireDefault()).Contains),
+            // 利用者の新しい入力は無い）。map は押下の facts の登録の値（製品の登録を読み直さない）。
+            PrepareSnapshotFor = facts => PrepareSnapshot(facts, PlaySnapshotSession.Prepare),
             ReleaseSnapshot = PlaySnapshotSession.Release,
             // 観測を閉じる 2 つの口（ここと EnteredEditMode）は同じ判断を通す: 閉じた観測が EnteredPlay のまま終わった Play なら起動の根を書く。
             CloseObservation = () => ContentRetentionHost.MarkLaunched(PlayEntryRecord.StopObserving()),
@@ -159,6 +159,13 @@ namespace SampleGame.DependOnAll.Editor.Build
 
         /// <summary>窓の「Stop waiting for Play」。この Play の待ちだけを捨てる（取得は続く）。待っていなければ何もしない。</summary>
         internal static bool AbandonWait() => Transaction.AbandonWait();
+
+        /// <summary>
+        /// 複製の準備。起動時に要求する Scene を押下の facts の登録（<see cref="PlayEntryFacts.Host"/>）の map で決めて <paramref name="prepare"/> に渡す
+        /// （製品は <see cref="PlaySnapshotSession.Prepare"/>）。facts に登録が無い時だけ製品の登録を読む。
+        /// </summary>
+        internal static void PrepareSnapshot(PlayEntryFacts? facts, Action<Func<string, bool>> prepare) =>
+            prepare(ReadSceneResourceMapNames(facts?.Host ?? PlayHostAccess.RequireDefault()).Contains);
 
         /// <summary>SceneResourceMap の Scene 名（Prepare の時点の登録の map の asset から読む。map が無ければ例外で、入口は準備の失敗として扱う）。</summary>
         private static HashSet<string> ReadSceneResourceMapNames(PlayEntryHost host)
@@ -315,9 +322,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// </summary>
         internal static PlayEntryFacts CollectFacts(PlayHostAccess access, bool validateCandidate, PlayEntrySelection? pinned)
         {
-            var facts = new PlayEntryFacts { IsBatchMode = Application.isBatchMode };
-            if (facts.IsBatchMode) return facts;
-
+            if (Application.isBatchMode) return new PlayEntryFacts { IsBatchMode = true };
             var openScenes = new List<string>();
             var loadedScenes = new List<(string Name, string Path)>();
             for (var i = 0; i < SceneManager.sceneCount; i++)
@@ -326,6 +331,17 @@ namespace SampleGame.DependOnAll.Editor.Build
                 openScenes.Add(scene.name);
                 if (scene.isLoaded) loadedScenes.Add((scene.name, scene.path));
             }
+            return CollectFacts(access, validateCandidate, pinned, openScenes, loadedScenes);
+        }
+
+        /// <summary>
+        /// batch の除外の後の押下の事実（開いている Scene の名前と、load 済みの Scene を受ける）。製品の <see cref="CollectFacts(PlayHostAccess, bool, PlayEntrySelection?)"/>
+        /// は Editor の Scene を読んでここへ渡すだけで、test は batch の test runner からも別の登録で同じ本体を通す。
+        /// </summary>
+        internal static PlayEntryFacts CollectFacts(PlayHostAccess access, bool validateCandidate, PlayEntrySelection? pinned,
+            IReadOnlyList<string> openScenes, IReadOnlyList<(string Name, string Path)> loadedScenes)
+        {
+            var facts = new PlayEntryFacts();
             facts.IsTestRunnerScene = PlayEntryDecision.IsTestRunnerScene(openScenes);
             if (facts.IsTestRunnerScene) return facts;
 

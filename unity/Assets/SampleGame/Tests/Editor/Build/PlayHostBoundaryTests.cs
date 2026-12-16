@@ -26,7 +26,7 @@ namespace SampleGame.Tests.Editor.Build
             "SampleGameUnitReleaseBatch.cs", "SeasonSceneTagPolicy.cs",
         };
 
-        /// <summary>機構: base の 36 本と S5-b の追加 7 本。</summary>
+        /// <summary>機構: base の 36 本と S5-b の追加 8 本。</summary>
         private static readonly string[] Mechanism =
         {
             "ContentAcquireContract.cs", "ContentAcquireLauncher.cs", "ContentAcquireOutcomes.cs", "ContentAcquireRequests.cs",
@@ -39,7 +39,7 @@ namespace SampleGame.Tests.Editor.Build
             "PlayerOverlayStartupObserver.cs", "PurposeLaunchSettings.cs", "UnityPlayerBuildAdapter.cs", "VerifyPlayLauncher.cs",
             // S5-b の追加
             "BootstrapComposer.cs", "ContentBatchResult.cs", "LaunchKeys.cs", "PlayEntryHost.cs", "PlayEntrySelection.cs", "PlayHostAccess.cs",
-            "PlayerObservationLocation.cs",
+            "PlayerObservationLocation.cs", "PlayEntryVerifyReservation.cs",
         };
 
         private static readonly string[] HostTypes =
@@ -59,7 +59,7 @@ namespace SampleGame.Tests.Editor.Build
         public void EveryFileIsClassified_AndTheMechanismHasNoHostValues()
         {
             var files = Directory.GetFiles(Folder, "*.cs").Select(Path.GetFileName).OrderBy(x => x, StringComparer.Ordinal).ToArray();
-            Assert.That(Mechanism, Has.Length.EqualTo(43));
+            Assert.That(Mechanism, Has.Length.EqualTo(44));
             Assert.That(files, Is.EquivalentTo(Mechanism.Concat(Host)), "新しい file は機構か host に分類する");
 
             var product = PlayHostAccess.RequireDefault();

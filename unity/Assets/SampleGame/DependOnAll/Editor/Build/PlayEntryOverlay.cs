@@ -141,20 +141,20 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 上書きを登録する Play が、Built + open scenes の値に足して置く環境変数。登録しない Play では空。単位の base の計画なら、上書きの
         /// 2 key に起動の組の key を足す（値は計画の値で空にならない。環境変数は空文字を運べない）。
         /// </summary>
-        internal IReadOnlyList<KeyValuePair<string, string>> Environment
+        internal IReadOnlyList<KeyValuePair<string, string>> Environment => EnvironmentFor(null);
+
+        /// <summary><see cref="Environment"/> を登録 <paramref name="host"/> の接頭辞で作る（null なら製品の登録）。入口は押下の facts の登録を渡す。</summary>
+        internal IReadOnlyList<KeyValuePair<string, string>> EnvironmentFor(PlayEntryHost? host)
         {
-            get
+            if (Artifact == null) return Array.Empty<KeyValuePair<string, string>>();
+            var values = new List<KeyValuePair<string, string>>
             {
-                if (Artifact == null) return Array.Empty<KeyValuePair<string, string>>();
-                var values = new List<KeyValuePair<string, string>>
-                {
-                    new(PurposeLaunchSettings.EnvironmentName(ContentOverlayPlayConfig.OverlayPathKey), Artifact.ContentPath),
-                    new(PurposeLaunchSettings.EnvironmentName(ContentOverlayPlayConfig.OverlayIdentityKey), Artifact.Identity),
-                };
-                if (UnitOverlayBaseUnits != null)
-                    values.Add(new(PurposeLaunchSettings.EnvironmentName(ContentOverlayPlayConfig.UnitOverlayBaseUnitsKey), UnitOverlayBaseUnits));
-                return values;
-            }
+                new(PurposeLaunchSettings.EnvironmentName(ContentOverlayPlayConfig.OverlayPathKey, host), Artifact.ContentPath),
+                new(PurposeLaunchSettings.EnvironmentName(ContentOverlayPlayConfig.OverlayIdentityKey, host), Artifact.Identity),
+            };
+            if (UnitOverlayBaseUnits != null)
+                values.Add(new(PurposeLaunchSettings.EnvironmentName(ContentOverlayPlayConfig.UnitOverlayBaseUnitsKey, host), UnitOverlayBaseUnits));
+            return values;
         }
     }
 
