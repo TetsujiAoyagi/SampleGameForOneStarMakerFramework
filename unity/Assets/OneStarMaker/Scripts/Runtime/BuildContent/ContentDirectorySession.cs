@@ -432,21 +432,18 @@ namespace OneStarMaker.Runtime.BuildContent
             if (_appendWaiting) await WaitWhileAppendingAsync(ct);
             EnsureAccepting(); ct.ThrowIfCancellationRequested();
             BeginOperation();
-            var terminalCleanupOwnsCounter = false;
             ContentDirectoryLayers.Layer? selected = null;
             try
             {
                 // 呼出側の取消は Unity のロード自体を止めない。遅れて成功した資源を回収するまで
-                // directory を unregister すると、native handle の寿命が逆転する。
+                // directory を unregister すると、native handle の寿命が逆転する（観測者が終端まで待って解放する）。
                 var (layer, entry) = ResolveForLoad(logicalKey, BuildContentKind.Object, representation);
                 selected = layer;
                 var native = layer.Native;
-                var operation = native.LoadObjectAsync<T>(entry).Preserve();
-                IBackendAsset asset;
-                try { asset = await operation.AttachExternalCancellation(ct); }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                { terminalCleanupOwnsCounter = true; DrainAbandonedAsset(native, operation).Forget(); throw; }
-                Interlocked.Increment(ref _liveTokens);
+                var operation = native.LoadObjectAsync<T>(entry);
+                var asset = await AwaitThroughObserver(operation, ct,
+                    abandoned => { native.Release(abandoned); return UniTask.CompletedTask; });
+                // 結果を受けた後に取消が立っていた: 受けた token は呼出側の物なので、ここで返す（観測者は受け渡しの時に数えた）。
                 if (ct.IsCancellationRequested)
                 {
                     try { native.Release(asset); }
@@ -463,7 +460,7 @@ namespace OneStarMaker.Runtime.BuildContent
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.OperationFailed,
                     "Content object load failed" + (selected == null ? "" : LayerSuffix(selected)) + ".", BuildIdentity, Target, logicalKey, representation, ex);
             }
-            finally { if (!terminalCleanupOwnsCounter) CompleteOperation(); }
+            finally { CompleteOperation(); }
         }
 
         public async UniTask<IBackendScene> LoadSceneAsync(string sceneIdentity, string representation, SceneLoadOptions options, CancellationToken ct)
@@ -474,25 +471,22 @@ namespace OneStarMaker.Runtime.BuildContent
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.InvalidConfiguration,
                     "Deferred scene activation is not supported by content directory loads.", BuildIdentity, Target, sceneIdentity, representation);
             BeginOperation();
-            var terminalCleanupOwnsCounter = false;
             ContentDirectoryLayers.Layer? selected = null;
             try
             {
                 var (layer, entry) = ResolveForLoad(sceneIdentity, BuildContentKind.Scene, representation);
                 selected = layer;
                 var native = layer.Native;
-                var operation = native.LoadSceneAsync(entry, options).Preserve();
-                IBackendScene scene;
-                try { scene = await operation.AttachExternalCancellation(ct); }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                { terminalCleanupOwnsCounter = true; DrainAbandonedScene(native, operation).Forget(); throw; }
+                var operation = native.LoadSceneAsync(entry, options);
+                var scene = await AwaitThroughObserver(operation, ct, abandoned => native.UnloadSceneAsync(abandoned));
                 if (ct.IsCancellationRequested)
                 {
                     try { await native.UnloadSceneAsync(scene); }
                     catch (Exception) { _failedCleanups.Add(() => native.UnloadSceneAsync(scene)); }
+                    Interlocked.Decrement(ref _liveTokens);
                     ct.ThrowIfCancellationRequested();
                 }
-                Interlocked.Increment(ref _liveTokens); return new SessionScene(scene, native, ReleaseToken);
+                return new SessionScene(scene, native, ReleaseToken);
             }
             catch (ContentDirectoryException) { throw; }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -501,7 +495,7 @@ namespace OneStarMaker.Runtime.BuildContent
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.OperationFailed,
                     "Content scene load failed" + (selected == null ? "" : LayerSuffix(selected)) + ".", BuildIdentity, Target, sceneIdentity, representation, ex);
             }
-            finally { if (!terminalCleanupOwnsCounter) CompleteOperation(); }
+            finally { CompleteOperation(); }
         }
 
         public async UniTask<IBackendInstance> InstantiateAsync(string logicalKey, string representation, Transform? parent, bool worldSpace, CancellationToken ct)
@@ -509,25 +503,22 @@ namespace OneStarMaker.Runtime.BuildContent
             if (_appendWaiting) await WaitWhileAppendingAsync(ct);
             EnsureAccepting(); ct.ThrowIfCancellationRequested();
             BeginOperation();
-            var terminalCleanupOwnsCounter = false;
             ContentDirectoryLayers.Layer? selected = null;
             try
             {
                 var (layer, entry) = ResolveForLoad(logicalKey, BuildContentKind.Object, representation);
                 selected = layer;
                 var native = layer.Native;
-                var operation = native.InstantiateAsync(entry, parent, worldSpace).Preserve();
-                IBackendInstance instance;
-                try { instance = await operation.AttachExternalCancellation(ct); }
-                catch (OperationCanceledException) when (ct.IsCancellationRequested)
-                { terminalCleanupOwnsCounter = true; DrainAbandonedInstance(native, operation).Forget(); throw; }
+                var operation = native.InstantiateAsync(entry, parent, worldSpace);
+                var instance = await AwaitThroughObserver(operation, ct, abandoned => CleanupAbandonedInstance(native, abandoned));
                 if (ct.IsCancellationRequested)
                 {
                     try { await CleanupAbandonedInstance(native, instance); }
                     catch (Exception) { _failedCleanups.Add(() => CleanupAbandonedInstance(native, instance)); }
+                    Interlocked.Decrement(ref _liveTokens);
                     ct.ThrowIfCancellationRequested();
                 }
-                Interlocked.Increment(ref _liveTokens); return new SessionInstance(instance, native, ReleaseToken);
+                return new SessionInstance(instance, native, ReleaseToken);
             }
             catch (ContentDirectoryException) { throw; }
             catch (OperationCanceledException) when (ct.IsCancellationRequested) { throw; }
@@ -536,7 +527,7 @@ namespace OneStarMaker.Runtime.BuildContent
                 throw new ContentDirectoryException(ContentDirectoryFailureCode.OperationFailed,
                     "Content prefab instantiation failed" + (selected == null ? "" : LayerSuffix(selected)) + ".", BuildIdentity, Target, logicalKey, representation, ex);
             }
-            finally { if (!terminalCleanupOwnsCounter) CompleteOperation(); }
+            finally { CompleteOperation(); }
         }
 
         public async UniTask CloseAsync()
@@ -570,37 +561,47 @@ namespace OneStarMaker.Runtime.BuildContent
 
         public void BeginSynchronousShutdown() { StopSupply(); if (Volatile.Read(ref _liveTokens)==0 && Volatile.Read(ref _pendingOperations)==0 && _failedCleanups.Count==0) CloseNow(); }
 
-        private async UniTaskVoid DrainAbandonedAsset(IContentNativeDirectory native, UniTask<IBackendAsset> operation)
+        // native の 1 つの load の task を await するのは観測者だけにし、呼出側は受け渡しの source を 1 回だけ待つ。
+        // native の task は continuation を 1 つしか持てないことがある（async UniTask の source。製品の backend がそう）。
+        // 呼出側と後始末の 2 か所で await すると 2 回目が例外になり、後始末の finally が走らず、処理の数が 0 に戻らない。
+        // 取消は受け渡しを取消すだけで、native の load は止めない（呼出側の待ちは即座に終わり、native の終端は観測者が待つ）。
+        private UniTask<TResult> AwaitThroughObserver<TResult>(UniTask<TResult> operation, CancellationToken ct, Func<TResult, UniTask> cleanupAbandoned)
         {
-            try
-            {
-                var asset = await operation;
-                try { native.Release(asset); }
-                catch (Exception) { _failedCleanups.Add(() => { native.Release(asset); return UniTask.CompletedTask; }); }
-            }
-            catch (Exception) { /* native load 自体が失敗した場合は解放対象が発行されていない。 */ }
-            finally { CompleteOperation(); }
+            var handoff = new UniTaskCompletionSource<TResult>();
+            ObserveNative(operation, handoff, cleanupAbandoned).Forget();
+            return AwaitHandoff(handoff, ct);
         }
-        private async UniTaskVoid DrainAbandonedScene(IContentNativeDirectory native, UniTask<IBackendScene> operation)
+
+        private static async UniTask<TResult> AwaitHandoff<TResult>(UniTaskCompletionSource<TResult> handoff, CancellationToken ct)
         {
-            try
-            {
-                var scene = await operation;
-                try { await native.UnloadSceneAsync(scene); }
-                catch (Exception) { _failedCleanups.Add(() => native.UnloadSceneAsync(scene)); }
-            }
-            catch (Exception) { /* native load 自体の失敗。 */ }
-            finally { CompleteOperation(); }
+            // 登録は待ちを抜ける時に解く。既に取消されていれば登録の中で同期に取消す（受け渡しが先に済んでいれば何もしない）。
+            using (ct.Register(() => handoff.TrySetCanceled(ct)))
+                return await handoff.Task;
         }
-        private async UniTaskVoid DrainAbandonedInstance(IContentNativeDirectory native, UniTask<IBackendInstance> operation)
+
+        // 結果の持ち主は受け渡しの TrySetResult の成否の 1 回で決まる（source は状態を 1 回だけ確定する）。成功なら呼出側の token として
+        // 数え、取消が先に勝っていれば session が後始末する。数は通知の前に足す（呼出側の continuation は TrySetResult の中で同期に走る）。
+        // 処理の数は起動の時に同期に足し、どの終端でも 1 回だけ戻す。close はこの観測者の終端と後始末を待つ。
+        private async UniTaskVoid ObserveNative<TResult>(UniTask<TResult> operation, UniTaskCompletionSource<TResult> handoff,
+            Func<TResult, UniTask> cleanupAbandoned)
         {
+            BeginOperation();
             try
             {
-                var instance = await operation;
-                try { await CleanupAbandonedInstance(native, instance); }
-                catch (Exception) { _failedCleanups.Add(() => CleanupAbandonedInstance(native, instance)); }
+                TResult result;
+                try { result = await operation; }
+                catch (Exception ex)
+                {
+                    // native の load 自体の失敗は解放する物を発行していない。取消が先に勝っていれば何もしない。
+                    handoff.TrySetException(ex);
+                    return;
+                }
+                Interlocked.Increment(ref _liveTokens);
+                if (handoff.TrySetResult(result)) return;
+                Interlocked.Decrement(ref _liveTokens);
+                try { await cleanupAbandoned(result); }
+                catch (Exception) { _failedCleanups.Add(() => cleanupAbandoned(result)); }
             }
-            catch (Exception) { /* native load 自体の失敗。 */ }
             finally { CompleteOperation(); }
         }
         private static async UniTask CleanupAbandonedInstance(IContentNativeDirectory native, IBackendInstance instance)

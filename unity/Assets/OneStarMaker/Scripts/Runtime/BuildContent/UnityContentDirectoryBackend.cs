@@ -39,7 +39,7 @@ namespace OneStarMaker.Runtime.BuildContent
             // LoadAsync を重ねると載っている間の 2 回目が失敗し、Release も共有の参照を落とす。
             // load ごとに同じ id から個体を作り、返す token がその個体だけを所有・解放する。
             // 同じ id の別個体が同じ実体を返し、片方の Release が他方を壊さないことは
-            // Editor 6000.6.9f1 の実測と BuildContentDirectoryIntegrationTests が確かめている。
+            // Editor 6000.6.9f1 の実測にあり、製品の経路の上では BuildContentDirectoryIntegrationTests が検証する。
             var id = locator.LoadableObjectId;
             var loadable = new Loadable<UnityEngine.Object>(id);
             var loaded = await loadable.LoadAsync();

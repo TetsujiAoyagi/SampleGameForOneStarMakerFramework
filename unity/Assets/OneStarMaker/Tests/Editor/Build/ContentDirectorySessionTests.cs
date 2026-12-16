@@ -19,7 +19,7 @@ using UnityEngine.SceneManagement;
 
 namespace OneStarMaker.Tests.Editor.Build
 {
-    public sealed class ContentDirectorySessionTests
+    public sealed partial class ContentDirectorySessionTests
     {
         private const string ScenePath = "Assets/OneStarMaker/Scenes/UISystem/UIScene.unity";
 
