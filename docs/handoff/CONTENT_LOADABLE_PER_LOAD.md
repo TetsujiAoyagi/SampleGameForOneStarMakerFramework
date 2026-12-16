@@ -5,27 +5,27 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `A`（A3 revision 3 を 2026-12-16 に凍結。Phase B が 2026-12-16 に §4 の差し戻しの条件「§3 に無い file が要る」に当たって止まり、Phase A へ戻した。観測は §6。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
+- status: `A`（A3 revision 3 を 2026-12-16 に凍結。Phase B が 2026-12-16 に §4 の差し戻しの条件「§3 に無い file が要る」に当たって止まり、Phase A へ戻した。観測は §6。revision 4 の A3 統合案を 2026-12-16 に作り、外部計画レビューと owner の凍結を待つ。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
 - branch: `claude/content-loadable-per-load`
 - implementation base commit: `ee0cc367`（develop、PR #299 のマージ。A1 を始めた時点）
 - implementation head commit: `未固定`
-- A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: TetsujiAoyagi、2026-12-16、revision 3（commit `f0600d05` の本文）、外部計画レビューの指摘を全て採った revision 3 を owner が読んで凍結を承認（Draft PR #300 の作業 session での承認）
-- risk: `normal`（理由は §2「risk の判断」）
+- A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: TetsujiAoyagi、2026-12-16、revision 3（commit `f0600d05` の本文）、外部計画レビューの指摘を全て採った revision 3 を owner が読んで凍結を承認（Draft PR #300 の作業 session での承認）。revision 4: 未凍結
+- risk: `high`（revision 4 で `normal` から上げた。理由は §2「risk の判断」）
 - owner: TetsujiAoyagi
 - created: 2026-12-16
 - expires: 2027-02-28（program の期限）、または Phase D
-- harvest to: [13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「まだ保証しないこと」の同じ `Loadable` の項（保証へ移し、測った環境と測っていない環境を書く）、[CONTENT_DIRECTORY_BUILD_FACTS.md](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「同じ `Loadable` を載せたまま、もう一度 load する」の「製品の backend」の行（直した後の観測を足す）、program §10 の U12 の行（完了の記録）
+- harvest to: [CONTENT_DIRECTORY_BUILD_FACTS.md](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) に session の取消の経路の欠陥（`async UniTask` の native の task を 2 回 await して遅れた cleanup が走らなかった事。§6）と、直した後に AC6 で確かめた事を観測として足す（revision 4）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「まだ保証しないこと」の同じ `Loadable` の項（保証へ移し、測った環境と測っていない環境を書く）、[CONTENT_DIRECTORY_BUILD_FACTS.md](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「同じ `Loadable` を載せたまま、もう一度 load する」の「製品の backend」の行（直した後の観測を足す）、program §10 の U12 の行（完了の記録）
 - Phase A snapshot の取得案内・状態（必要な場合）: 不要（Git 外の補助 file を A2 に渡さない）
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
-- C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く）
+- C' blind bundle の取得案内・状態: 未生成（`risk: high` で独立レビューと証拠の監査を行う）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A（revision 4 の A1 から。新しい事実の分類は「A 再開」）。
-  - 次の作業: §6「Phase A へ戻す事実」を入力に revision 4 を作り、A2・A3 を行う。進行役の決定（2026-12-16）: (a) 取消の経路の欠陥はこのスライスで直す（U12 の目的の S2・I1(c) は取消の直後の再要求と遅れた cleanup を含み、直さないと AC3b を判定できない。分けると AC3b を外した GO になる）。§3 に `ContentDirectorySession.cs` を足す。直し方の第一候補は、native の task を session が 1 回だけ待ち、結果を複数の待ち手を許す形（既存の `_appendReleased` と同じ `UniTaskCompletionSource`）に移して、呼出し側と drain がそれを待つ形で、Object・Scene・Instantiate の 3 経路に当てる（理想の形から測り、他の候補と比べた理由を書く）。(b) 既存の fake の test が `UniTaskCompletionSource` を返してこの形を通らなかった事を受け、`async UniTask` を返す fake で 3 経路の取消の後に cleanup が走り close が終わる事を見る Unity なしの test と、誤った実装の patch を足す。(c) 並行処理の経路を変えるので、risk の判断を見直して書く。(d) B の実装（§6）は凍結した計画どおりなので使う。owner の凍結の前に Phase B を始めない。
-  - 読む範囲: 全節（Phase A の既定）。§6 を先に読む。
-  - 必要な権限: Phase A はなし（文書だけ。原因の再現を確かめ直すなら Unity の Editor の eval）。
-  - 停止規則: Phase A の規則のまま。
-  - 引き渡さないもの: A2 の担当どうしの指摘。
+  - 次の Phase・役割: Phase A（revision 4 の A3 統合案の外部計画レビューと、owner の凍結）。
+  - 次の作業: 進行役が A3 案（この票を含む commit）を Draft PR #300 へ push し、状態ブロックを更新して外部計画レビューを頼む。外部の指摘の採否は Phase A の主担当が §5.1 の revision 4 に書く（設計・受け入れ条件を変えたら、影響する A2 観点の再レビューの要否も書く）。owner が凍結を承認したら、§0 の A3 凍結記録に revision 4 の承認を書いて凍結版を commit し、票を Phase B へ向ける。Phase B は commit `cd12b668` の実装の上から §4 の (4)・(5) を行う。
+  - 読む範囲: 全節（Phase A の既定）。revision 4 の変更は本文に「revision 4」と書いた所と §5.1 の revision 4。
+  - 必要な権限: なし（文書だけ）。
+  - 停止規則: Phase A の規則のまま。owner の凍結の前に Phase B を始めない。
+  - 引き渡さないもの: なし（A2 の指摘と採否は §5.1 に記録済み）。
   - 担当の起動の形: 担当は §0 の照合（引継ぎ票）に従って始める。commit は担当が切り、push と PR の状態ブロックは進行役（PR #300 の作業 session）が行う。
 
 ## 1. 目的と対象外
@@ -33,15 +33,16 @@
 - 目的: 同じ Content の asset（解決した同じ entry）を、Load の handle・resident cache・Instantiate した copy など複数の持ち手が同時に持っても、2 つ目以降の取得が失敗せず、どの持ち手の解放も他の持ち手が持つ asset とその依存（material・texture）を壊さないようにする。
 - 利用者: Content Directory から asset を読むゲームの code を書く開発者（`IAssetManagement` の `LoadContentAssetAsync`・`InstantiateContentAsync` を呼ぶ側）。
 - 対象外:
-  - Scene の load（`LoadSceneAsync` は `LoadableSceneId` から `SceneManager` で読み、`Loadable` を使わない。同じ Scene の二重 load を許すかは program §10 の U12 の「Scene へ広げるかは別に決める」のまま。Scene の台帳は identity で 1 つに束ねている）。
+  - Scene の load（`LoadSceneAsync` は `LoadableSceneId` から `SceneManager` で読み、`Loadable` を使わない。同じ Scene の二重 load を許すかは program §10 の U12 の「Scene へ広げるかは別に決める」のまま。Scene の台帳は identity で 1 つに束ねている）。revision 4 の session の取消の経路の修正は、同じ欠陥がある session の `LoadSceneAsync` にも当てる（§4）が、Scene の二重 load は対象外のまま。
   - 台帳（`AssetRegistry`）による load の共有の規則、resident cache の方針、公開 API、root の schema（`BuildContentEntry` の serialized の形）。
-  - Addressables の経路（`AddressableBackend`）。
+  - Addressables の経路（`AddressableBackend`）。revision 4 の調査で、`AssetManagement.LoadBackendAssetDedup` が `async UniTask` の `AddressableBackend.LoadAssetAsync` を `Preserve()` して並行の caller に共有し、2 人目が同じ task を await する形を見つけた（同じ欠陥の形。code の読みだけで、実測していない）。このスライスでは直さない（§2「ここでは答えない問い」）。
   - Player・Domain Reload 有効の Play・archive（`UseArchive`）・sub-asset での観測（§2「ここでは答えない問い」）。
 - 現況（base `ee0cc367`）:
   - `UnityContentDirectoryBackend.LoadObjectAsync<T>`（`unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/UnityContentDirectoryBackend.cs:35`）は root の entry が持つ `Loadable<Object>`（`entry.Object`）そのものに `LoadAsync` を呼び、返す `DirectoryAsset` にその同じインスタンスを持たせる。`InstantiateAsync` も同じ経路で prefab を読む。
   - Unity 6000.6.9f1 の Editor で、同じ `Loadable` のインスタンスが載っている間に 2 回目の `LoadAsync` を呼ぶと `ObjectLoadOperation<Object> ... is being awaited multiple times.` で失敗する。同じ `LoadableObjectId` から作った別のインスタンスは、それぞれ load でき、同じ実体を返し、片方の `Release` で他方の持つ prefab と copy の mesh・material・texture は壊れない（[実測](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「同じ `Loadable` を載せたまま、もう一度 load する（Editor、6000.6.9f1）」）。
   - 製品の backend で同じ entry を `InstantiateAsync` で 2 回続けると、2 回目が上の例外で失敗する（同じ実測）。
-  - session（`ContentDirectorySession`）は native の load を token に包み、取消された load は `DrainAbandonedAsset` が終端まで待って解放する。`AssetManagement.LoadContentAssetAsync` は台帳で同じ key の token を共有し（2 回目は native load を呼ばない）、`InstantiateContentAsync` は台帳を通らず copy ごとに native load を呼ぶ。
+  - session（`ContentDirectorySession`）は native の load を token に包み、取消された load は `DrainAbandonedAsset` が終端まで待って解放する設計である。`AssetManagement.LoadContentAssetAsync` は台帳で同じ key の token を共有し（2 回目は native load を呼ばない。`_contentAssetLoadGate` で直列化し、同じ task を 2 回 await しない）、`InstantiateContentAsync` は台帳を通らず copy ごとに native load を呼ぶ。
+  - （revision 4 で追加）session の取消の経路は、native の task が `async UniTask` の時に働かない（§6「Phase A へ戻す事実」。Phase B の Editor の eval で再現）。`LoadAssetAsync`・`LoadSceneAsync`・`InstantiateAsync` は native の task を `Preserve()` し、`AttachExternalCancellation(ct)` で 1 回 await し、取消されると `DrainAbandoned*` がもう一度 await する。`Preserve()` の `MemoizeSource` は完了の前の `OnCompleted` を元の source へ渡し（UniTask の package の `UniTask.cs` の `MemoizeSource.OnCompleted`）、`async UniTask` の source は continuation を 1 つしか持てないので、2 回目の await が `InvalidOperationException` になり、drain の finally の `CompleteOperation()` が走らない。製品の `UnityContentDirectoryBackend` の 3 つの load は `async UniTask` なので、製品の経路で、取消の後に完了した load の token は解放されず、session の処理の数は 0 に戻らず、`WaitForOperationsDrainedAsync`・`StopAndDrainAsync`・`CloseAsync` は終わらない。base `ee0cc367` から在る欠陥で、session の取消の fake の test は複数の await を許す `UniTaskCompletionSource<T>` の `Task` を返すので、この形を通らない。
   - `Loadable<T>` は public な `Loadable(ref LoadableObjectId)` の constructor を持つ（Unity 6000.6.9f1 の `UnityEngine.ContentLoadModule.xml`。runtime の API で `UnityEditor` に依存しない）。既存の code は Editor の build 側（`UnityContentDirectoryAdapter`）と test でだけこの constructor を使う。
 - UC ごとの利用者の入力:
 
@@ -56,12 +57,12 @@
 - このスライスが答える問い: 製品の backend が load ごとに別の `Loadable` を作れば、同じ解決済み entry を複数の持ち手が同時に持つ実 Content Directory の経路（Load の handle・resident cache・Instantiate、取消と再要求、最後の解放と load し直し）が、Editor 6000.6.9f1 で失敗せず、互いの asset を壊さないか。
 - 進める最低条件:
   - 不変条件:
-    - **I1 ある持ち手の解放が、他の持ち手の asset とその依存を壊さない。** 崩しうる経路: (a) backend が持ち手の間で同じ `Loadable` を共有し、片方の `Release` が共有の参照を落とす（今の `entry.Object` の共有。今は 2 回目の load が先に失敗するので表に出ていない）、(b) `InstantiateAsync` が copy を返した後に元の prefab の参照を離す（copy は元の asset の mesh・material・texture を共有する）、(c) 取消された load の遅れた cleanup（`DrainAbandonedAsset`）が、後の要求の参照を落とす、(d) resident cache の追い出し（`EvictByPrefix` から `ReleaseBackend`）が他の持ち手の参照を落とす、(e) 取得が型の不一致で失敗した時の解放（`LoadObjectAsync` の型の検査）が、自分の作った個体でなく共有の参照を落とす。探索した境界: `UnityContentDirectoryBackend`、`ContentDirectorySession` の Load・Instantiate・Release・Drain の経路、`AssetManagement.ContentDirectory.cs` と `AssetManagement.cs` の `ReleaseOrStore`・`ReleaseBackend`。未確認: Unity の native の参照数が `Loadable` のインスタンスごとに数えられることは Editor の 1 回の実測だけで、Unity の文書には書かれていない（AC で製品の経路の上で測る）。
-    - **I2 成功した load と型の不一致の経路で、全ての持ち手が離れた後に、native の参照が残らない（native の `LoadAsync` 自体が失敗した経路は対象外）。** 崩しうる経路: load ごとに作った `Loadable` を、返す token が持たない・解放しない（参照の漏れ）。型の不一致で捨てる時に、作ったインスタンスを解放しない。探索した境界: `LoadObjectAsync` の成功・型の不一致の経路、`DirectoryAsset.Release`、`DirectoryInstance.Release`。未確認: `LoadAsync` が例外で終わった時の `Loadable` の状態（解放が要るか）。今の code と同じく解放しない（I2 の観測は成功した load にだけ当てる）。
+    - **I1 ある持ち手の解放が、他の持ち手の asset とその依存を壊さない。** 崩しうる経路: (a) backend が持ち手の間で同じ `Loadable` を共有し、片方の `Release` が共有の参照を落とす（今の `entry.Object` の共有。今は 2 回目の load が先に失敗するので表に出ていない）、(b) `InstantiateAsync` が copy を返した後に元の prefab の参照を離す（copy は元の asset の mesh・material・texture を共有する）、(c) 取消された load の遅れた cleanup（base の `DrainAbandonedAsset`。revision 4 の後は session の観測者の後始末）が、後の要求の参照を落とす（revision 4: 今の session では遅れた cleanup がそもそも走らないので、この経路は session を直した後に初めて表に出る）、(d) resident cache の追い出し（`EvictByPrefix` から `ReleaseBackend`）が他の持ち手の参照を落とす、(e) 取得が型の不一致で失敗した時の解放（`LoadObjectAsync` の型の検査）が、自分の作った個体でなく共有の参照を落とす。探索した境界: `UnityContentDirectoryBackend`、`ContentDirectorySession` の Load・Instantiate・Release・Drain の経路、`AssetManagement.ContentDirectory.cs` と `AssetManagement.cs` の `ReleaseOrStore`・`ReleaseBackend`。未確認: Unity の native の参照数が `Loadable` のインスタンスごとに数えられることは Editor の 1 回の実測だけで、Unity の文書には書かれていない（AC で製品の経路の上で測る）。
+    - **I2 成功した load と型の不一致の経路で、全ての持ち手が離れた後に、native の参照が残らない（native の `LoadAsync` 自体が失敗した経路は対象外）。** 崩しうる経路: load ごとに作った `Loadable` を、返す token が持たない・解放しない（参照の漏れ）。型の不一致で捨てる時に、作ったインスタンスを解放しない。取消の後に成功した native の load の token を、遅れた cleanup が受け取れず解放しない（revision 4。今の session の欠陥で、Object・Scene・Instantiate の 3 経路にある）。session を直す時に、native の task の結果や例外を呼出し側へ渡しそこねる（呼出し側が永久に待つ）、観測者が終端で処理の数を戻さない、取消が先に勝った結果を後始末しない、呼出し側が受け取った結果まで後始末する（過剰な解放）。探索した境界: `LoadObjectAsync` の成功・型の不一致の経路、`DirectoryAsset.Release`、`DirectoryInstance.Release`、session の `LoadAssetAsync`・`LoadSceneAsync`・`InstantiateAsync` の取消の分岐と `DrainAbandonedAsset`・`DrainAbandonedScene`・`DrainAbandonedInstance`、`AttachExternalCancellation` と `Preserve()` の UniTask の実装。未確認: `LoadAsync` が例外で終わった時の `Loadable` の状態（解放が要るか）。今の code と同じく解放しない（I2 の観測は成功した load にだけ当てる）。
   - 成立条件:
     - **S1** 同じ解決済み entry に対し、別の持ち手が持っている間（載っている間と、load の途中）の 2 回目以降の取得が成功する。
     - **S2** 取消の直後の同じ entry の再要求が成功する。
-    - **S3** 最後の解放の後に同じ entry を load し直せ、全てを離した後の session の close が成功する。
+    - **S3** 最後の解放の後に同じ entry を load し直せ、全てを離した後の session の close が成功する。取消した load の native の task が後で終わった場合も、その後の close が終わる（revision 4 で明記）。
 - 受け入れ条件（全て実 Content Directory、製品の `UnityContentDirectoryBackend`、`AssetManagement` で、既存の実 integration fixture の `shared-logical`/`Low` の prefab（Cube に `Shared.mat`、その `mainTexture` が `Texture.png`）を使う。「material・texture が残る」は copy か prefab の `Renderer.sharedMaterial != null` かつ `sharedMaterial.mainTexture != null`。mesh は built-in の Cube なので判別に使わない。「確認点」は破棄・解放・追い出し・drain の後（破棄なら破棄した GameObject が `== null` になってから）10 frame 後。10 frame の窓は AC4 が陽性の対照として確かめる。session は製品の `UnityContentDirectoryBackend` を test の中の薄い包み（`IContentNativeDirectory` を実装し、全ての呼出しを実 backend へそのまま渡す。§3）越しに登録する。包みは実 backend の load・解放を置き換えず、(i) 委譲した load の呼出しごとに、その入口で先に委譲した load の実 backend の task がまだ終わっていないかを記録し、(ii) 鍵を掛けた時だけ、次の `LoadObjectAsync` の成功 token を、実 backend が返した後に test が鍵を外すまで session へ返さない。case は下の表の順に走らせ（順は凍結する）、各 case の前に、対象の key が台帳に無く（`LoadedAssetCountForTests == 0`）生きている copy が無いことを assert する。失敗の message には case の ID を付ける）:
 
   | ID | 検証する条件 | 手順と観測 |
@@ -78,13 +79,26 @@
   各 case は終わった時に自分の ID を完了の記録へ足し、test の最後で記録が表の順の全ての ID と一致することを assert する（途中の skip や早い return を合格と取り違えない）。
 
   合格例・不合格例（AC1）: 2 つ目の copy が確認点で material と texture を持つ → 合格。2 回目の `InstantiateContentAsync` が例外 → 不合格（S1）。確認点で `sharedMaterial == null` → 不合格（I1）。確認点より前に一度だけ見て残っていた、は合格の根拠にしない（確認点で見る）。
+
+  session の取消の経路の受け入れ条件（revision 4 で追加。実 Content Directory を使わない EditMode の test。上の表の実 integration の test と別の test にする。AC3b は取消の直後の再要求と遅れた cleanup が後続を壊さない事を実 backend で見て、ここは 3 経路それぞれで遅れた cleanup が走って close が終わる事を、製品の backend と同じ `async UniTask` の source で見る）。共通の形: session を、3 つの load の method が `async UniTask<T>` の method で、中で test が持つ `UniTaskCompletionSource<T>` を 1 回 await して返す fake の native（`IContentNativeDirectory`）で登録する（返る task の source は async の method の builder の物で、製品の backend と同じく continuation を 1 つしか持てない）。各 test は自分の native の load の呼出しが 1 回だった事も assert する。待つ時は `UniTask.Yield` を 1 回ずつ、上限 600 frame まで繰り返し、上限に達したら失敗にする。失敗の message には AC の ID を付ける:
+
+  | ID | 検証する条件 | 手順と観測 |
+  |---|---|---|
+  | AC6a | I2、S3 | Object: `LoadAssetAsync<Texture2D>` を取消 token 付きで始め、取消す。呼出し側が `OperationCanceledException` で終わる。`CloseAsync()` を始め、未完了で unregister が 0 回である。fake の source を fake の asset で完了させる。上限の内に close が例外なく終わり、fake の `Release` が 1 回、unregister が 1 回。 |
+  | AC6b | I2、S3 | Scene: `LoadSceneAsync` で AC6a と同じ手順。完了させるのは fake の scene。close が終わり、fake の `UnloadSceneAsync` が 1 回、unregister が 1 回。 |
+  | AC6c | I2、S3 | Instantiate: `InstantiateAsync` で AC6a と同じ手順。完了させるのは GameObject を持つ fake の instance。close が終わり、その GameObject が `== null`、fake の `Release` が 1 回、unregister が 1 回。 |
+  | AC6d | S3 | native の失敗の転送: 取消 token なしで `LoadAssetAsync<Texture2D>` を始め、fake の source を例外（`InvalidOperationException`）で完了させる。上限の内に呼出し側が `ContentDirectoryException`（`OperationFailed`、内側の例外がその `InvalidOperationException`）で終わり、続く `CloseAsync()` が例外なく終わり、unregister が 1 回、`Release` が 0 回。 |
+  | AC6e | I2、S3 | 取消の後の native の失敗: `LoadAssetAsync<Texture2D>` を取消 token 付きで始め、取消す。呼出し側が `OperationCanceledException` で終わる。`CloseAsync()` を始め、未完了である。fake の source を例外（`InvalidOperationException`）で完了させる。上限の内に close が例外なく終わり、`Release` が 0 回、unregister が 1 回。 |
+  | AC6f | I1、I2、S3 | 取消しない成功の持ち主: 取消 token なしで `LoadAssetAsync<Texture2D>` を始め、fake の source を fake の asset で完了させる。上限の内に呼出し側が token を受け取り、その時点で `Release` が 0 回。`CloseAsync()` が `ContentDirectoryException`（`ResourcesInUse`）で拒まれ、`Release` は 0 回のまま。token を解放すると `Release` が 1 回になり、続く `CloseAsync()` が例外なく終わり、unregister が 1 回。 |
+  | AC6g | I2、S3 | 結果を受けた後の取消（Scene と Instantiate の 2 経路で、別の test）: fake の native の load の method が、その中で同期に `cts.Cancel()` してから、完了済みの結果（fake の scene、GameObject を持つ fake の instance）を返す。呼出し側が `OperationCanceledException` で終わる。後始末が 1 回走る（Scene は `UnloadSceneAsync` が 1 回、Instantiate は GameObject が `== null` で `Release` が 1 回）。続く `CloseAsync()` が上限の内に例外なく終わり（`ResourcesInUse` にならない）、unregister が 1 回。 |
 - ここでは答えない問いと所有する後続スライス:
   - Player・Domain Reload 有効の Play・Unity の他の版・archive・sub-asset で同じ振る舞いか: 所有する後続なし（program §10 の U12 の行に「測っていない環境」として記録を残す）。Player は、実 Content Directory を Player で開いて任意の case を走らせる既存の経路が無く、作れば別の harness になる（依頼の「別の巨大な harness は作らない」）ので、このスライスでは測らない。
   - Scene へ広げるか: program §10 の U12 のまま（所有する後続なし）。
   - `LoadAsync` が失敗した時の `Loadable` の解放の要否: 所有する後続なし（今の code の振る舞いを変えない）。
-- スライス分割の判断: 契機なし。変更理由は 1 つ（backend の native の参照の持ち方）で、受け入れ条件は全てこの問いの判定に使う。分割しない。
-- risk の判断: `normal`。公開 API・asmdef・`SceneState`・Addressables・並行処理の規則を変えない。所有者・寿命については、token と解放の対応（1 つの token が 1 つの native の参照を持ち、token の解放がそれを返す）は今の設計の契約で、変えるのは backend がその契約どおりに持ち手ごとの参照を作ることだけである。session と `AssetManagement` の所有の規則は変えない。
-- 判定定義: GO は、受け入れ条件の表の test の限定 run で表の test が全部 XML に在って `Passed`、§5 の誤った実装の patch が全部、名指しの test を `Failed` にし、その失敗の message が §5 の表でその patch に許した AC の ID を持つこと。どれかを満たさなければ NO-GO。
+  - Addressables の経路の `AssetManagement.LoadBackendAssetDedup` が、`async UniTask` の task を `Preserve()` して並行の caller に 2 回 await させる形（§1 対象外。同じ欠陥の形だが code の読みだけで実測していない）: 所有する後続なし。harvest で program §10 の U12 の行に入力として残す（Addressables の経路は U12 の対象外で、program に所有する行が無い）。
+- スライス分割の判断（revision 4 で見直した）: 分割しない。session の取消の経路の欠陥は backend の持ち方とは別の変更理由だが、このスライスの問いの「取消と再要求」の経路（S2、I1(c)、AC3b）は、session を直さないと遅れた cleanup が走らず判定できない。session の修正を別のスライスに分けると、このスライスは AC3b を外した GO しか出せず、問いに答えない（2026-12-16 の進行役の決定。§5.1 の revision 4 の記録）。session の修正の成立は AC6 で別に判定でき、AC3b はその上で backend の修正を見る。受け入れ条件は全てこのスライスの問い（取消と再要求を含む）の判定に使う。
+- risk の判断（revision 4 で `normal` から `high` に上げた）: session の 3 つの load の、native の task の完了の受け取り方（取消の時と、取消しない時の両方）を変える。全ての Content Directory の load が通る非同期の経路で、誤ると呼出し側か drain が永久に待つ、token が漏れる、二重に解放する。高リスクの例の「並行処理」に当たる。revision 3 で `normal` にした理由（並行処理の規則を変えない）は成り立たなくなった。公開 API・asmdef・`SceneState`・Addressables は変えない。所有者・寿命の規則（1 つの token が 1 つの native の参照を持ち、token の解放がそれを返す。取消された load の結果は session が終端まで待って解放する）は変えず、session がその規則どおりに動くように直す。`high` に伴い、A2 に代替構成のレビューを足し（§5.1）、独立レビューと証拠の監査を行う（§5）。
+- 判定定義: GO は、受け入れ条件の表（実 integration と session の取消の経路の 2 つの表）の test の限定 run で表の test が全部 XML に在って `Passed`、§5 の誤った実装の patch が全部、名指しの test を `Failed` にし、その失敗の message が §5 の表でその patch に許した AC の ID を持つこと。どれかを満たさなければ NO-GO。
 - 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
 - A3 後の例外承認: なし
 - 決定記録: なし
@@ -103,55 +117,88 @@
 | `unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/UnityContentDirectoryBackend.cs` | Unity の native の load を token にする（既存） | `LoadObjectAsync` が `entry.Object` の `LoadableObjectId` から load ごとに新しい `Loadable<Object>` を作り、その個体を `DirectoryAsset` に持たせる。型の不一致の時は作った個体を解放する | 作った `Loadable` は返す `DirectoryAsset` が所有し、その `Release`（session の token の解放）で返す。今と同じ所有の線 | 変えない（`Unity.Loading`） | internal のまま | 実 Content Directory の integration test（Unity の native なしで測れない。fake は session の規則の test が既に持つ） | 133 → 約 136 |
 | `unity/Assets/SampleGame/Tests/Editor/Build/BuildContentDirectoryIntegrationTests.cs` | 実 Content Directory の integration test（既存） | fixture（texture・material・Scene・prefab・選択・bootstrap の合成）の作成を private の helper に切り出し、既存の test と新しい test が使う。bootstrap の合成は引数で切れる形にする（新しい test は addressables の Play だけなので使わない）。既存の test の手順と assert は変えない。class を `partial` にする | test の寿命（既存の `[UnityTearDown]` の片付け） | 変えない | なし | Unity の test | 493 → 約 510 |
 | `unity/Assets/SampleGame/Tests/Editor/Build/BuildContentDirectoryIntegrationTests.SameEntry.cs`（新規） | 同じ entry を複数の持ち手で持つ受け入れ条件の test | 新しい `[UnityTest]` 1 つ（`[Timeout(360000)]`。§2 の case を表の順に 1 つの Play の中で走らせ、case ごとに失敗の message に AC の ID を付け、完了の記録を最後に assert する）。§2 の包み（`IContentNativeDirectory` を実装する private の入れ子 class。`SampleGame.Tests.Editor` は Runtime の `InternalsVisibleTo` に入っているので asmdef の参照は足さない）を持ち、session 1・2 ともこれ越しに登録する。fixture は上の helper で作り、Full の build を 1 回、local の取得元から install し、`ContentDirectorySession.RegisterVerified` で登録する。test の `IBudgetProvider` を中に持つ。session ごとに `try/finally` で囲み、finally で残った handle の `Release`、残った copy の破棄、`WaitForOperationsDrainedAsync` の待ち、`CloseAsync` を行う（既存の test の close の形と同じ）。finally の中の例外は記録に留め、本体の case の失敗を上書きしない | 同じ class の片付けを使う | 既存の test assembly の参照のまま | なし | Unity の test | 新規 約 270 |
+| `unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/ContentDirectorySession.cs`（revision 4 で追加） | session の load・取消・drain・close（既存） | `LoadAssetAsync`・`LoadSceneAsync`・`InstantiateAsync` で、native の task を 1 つの観測者だけが await し、受け渡しの `UniTaskCompletionSource<T>` の成否で結果の持ち主を決める形に変える（§4「session の取消の経路の直し方」）。`Preserve()`・`AttachExternalCancellation`・3 つの `DrainAbandoned*`・`terminalCleanupOwnsCounter` を消し、観測者（private の `async UniTaskVoid` 1 つ）を足す。counter の関数（`BeginOperation`・`CompleteOperation`）、`ReleaseToken`、`CleanupAbandonedInstance`、`_failedCleanups` と close の経路は変えない | 変えない（取消された load の結果は session が終端まで待って解放する。今の設計の所有の線。持ち主の判定を 1 か所に寄せる） | 変えない（UniTask） | なし（private だけ） | session の fake の EditMode test（下の新規 file）と既存の session の test | 774 → 約 780 |
+| `unity/Assets/OneStarMaker/Tests/Editor/Build/ContentDirectorySessionTests.cs`（revision 4 で追加） | session の規則の fake の test（既存） | class を `partial` にするだけ（新しい file が既存の `CreateRoot`・`FakeScene`・`FakeInstance`・`FakeAsset` を使う）。既存の test と fake は変えない | test の寿命 | 変えない | なし | Unity の EditMode test | 881 → 881 |
+| `unity/Assets/OneStarMaker/Tests/Editor/Build/ContentDirectorySessionTests.Cancellation.cs`（revision 4 で追加、新規） | session の取消の経路の受け入れ条件の test（AC6a〜AC6g） | 8 つの `[Test]`（下の名前）。3 つの load の method が `async UniTask<T>` の fake の native（private の入れ子 class）と、Object と Scene の entry を持つ root を作る helper を持つ。片付けは既存の test と同じ `try/finally`（root と一時 directory を消す。残った GameObject を破棄する） | test の寿命 | 既存の test assembly の参照のまま | なし | Unity の EditMode test（実 Content Directory を使わない） | 新規 約 290 |
+
+AC6 の test の名前（`OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests.` の後）: AC6a `CancelledObjectLoad_AsyncNativeCompletion_ReleasesLateTokenAndCloses`、AC6b `CancelledSceneLoad_AsyncNativeCompletion_UnloadsLateSceneAndCloses`、AC6c `CancelledInstantiate_AsyncNativeCompletion_DestroysLateInstanceAndCloses`、AC6d `AsyncNativeLoadFailure_IsForwardedAndSessionCloses`、AC6e `CancelledObjectLoad_LateNativeFailure_ReleasesNothingAndCloses`、AC6f `AsyncNativeLoadSuccess_CallerOwnsTokenUntilRelease`、AC6g `SceneCancelledAfterNativeCompletion_CleansUpOnceAndCloses` と `InstantiateCancelledAfterNativeCompletion_CleansUpOnceAndCloses`。
+
+B の実装（commit `cd12b668`）の行数: backend 140、`BuildContentDirectoryIntegrationTests.cs` 506、`BuildContentDirectoryIntegrationTests.SameEntry.cs` 540（予想 約 270 を超えた）。500 行の超過は分割しない: `SameEntry.cs` は 1 つの `[UnityTest]` の凍結した順の case 列と、それだけが使う包み・予算の入れ子 class で、変更理由は 1 つ（このスライスの受け入れ条件）。包みを別 file にしても同じ test だけが使い、読む時に行き来が増える。既存の `BuildContentDirectoryIntegrationTests.cs` の 506 行は fixture の helper を切り出した結果で、既存の test 1 つと helper で、責務は増えていない。`ContentDirectorySession.cs`（774 行）と `ContentDirectorySessionTests.cs`（881 行）は base から 500 行を超えている既存の file で、このスライスは session の 3 つの load の method の待ち方を入れ替える（3 つの drain を 1 つの観測者にまとめ、行数はほぼ変わらない）だけで、test は別の partial の file に置くので、既存の大きさを分割する理由にしない（分割は別の変更理由）。
+
+session の修正の配置の理由: 直す対象は session が native の task を待つ形そのもので、3 つの load の method と `DrainAbandoned*` が session の private にある。観測者も session の private に置く（session の外で同じ形を使う所は無い。§1 の Addressables の dedup は対象外）。新しい型や file にしない（実装 1 つで層を作らない）。test は既存の fake と root の helper を使うために同じ class の partial にし、既存の 881 行の file には足さない。
 
 配置の理由: 新しい test は既存の fixture と片付け（`[UnityTearDown]`、`_folder`・`_copy`・`_deliveryRoot`）を同じ class で共有する必要があるので、同じ class の `partial` の別 file に置く。既存の file に足すと 500 行を超え、既存の大きな test と新しい case が 1 file に混ざる。別の class にすると片付けの経路を複写することになる。
 
 ## 4. 実装計画
 
-- 変更対象: §3 の 3 file（Runtime は backend の 1 file だけ）。
-- 順序: (1) backend の `LoadObjectAsync` を直す（型の不一致の時は作った個体を解放する）。(2) fixture の helper を切り出し、既存の test が同じ手順で動くことを保つ。(3) 新しい test を書く。
+- 変更対象: §3 の 6 file（Runtime は backend と session の 2 file）。
+- 順序: (1) backend の `LoadObjectAsync` を直す（型の不一致の時は作った個体を解放する）。(2) fixture の helper を切り出し、既存の test が同じ手順で動くことを保つ。(3) 新しい test を書く。(1)〜(3) は revision 3 の Phase B が commit `cd12b668` で書いた（§6）。revision 4 の計画は (1)〜(3) を変えないので、B はその commit の上から続け、作り直さない。(4) session の取消の経路を下の形に直す。(5) AC6 の test を書く。(4) の前に (5) を書いて、直す前の session で AC6a〜AC6c・AC6e が赤、AC6d・AC6f・AC6g が緑になる事を T1 で見てよい（任意。判定の証拠は §5 の patch の run）。
+- session の取消の経路の直し方（revision 4。A3 で A2 の代替構成のレビューの推奨を採って、A1 の初稿の形から変えた。§5.1）:
+  - 理想の形: native の 1 つの load の task を await するのは、発行した時から 1 つの観測者だけにする。結果の持ち主（呼出し側か、session の後始末か）は、終端の時点の 1 回の判定で決まる。呼出し側の待ちは取消で即座に終われ、native の task は終端まで観測者が待つ。source の実装（continuation を何個持てるか）に依らない。後始末は native の完了の側で走る。
+  - 採る形（3 つの load の method に同じ形を当てる。名前は B が決める）:
+    - 呼出し側の method は、native の呼出し（同期に投げれば今と同じく外の `try` で受ける）の後に、受け渡しの `UniTaskCompletionSource<T>`（以下 handoff）を作り、観測者を起動し、`ct.Register` で `handoff.TrySetCanceled(ct)` を呼ばせて（登録は method を抜ける時に解く）、`handoff.Task` を 1 回だけ await する。`Preserve()`・`AttachExternalCancellation`・`DrainAbandoned*`・`terminalCleanupOwnsCounter` は使わない（消す）。
+    - 観測者は session の private の `async UniTaskVoid` 1 つ（3 経路で共有し、後始末の処理を引数で受ける）。起動の時に同期に `BeginOperation()` し、native の task を 1 回だけ await する。成功なら `_liveTokens` を足してから `handoff.TrySetResult(r)` を呼び、false（取消が先に勝った）なら `_liveTokens` を戻して後始末（Object は `native.Release`、Scene は `native.UnloadSceneAsync`、Instantiate は `CleanupAbandonedInstance`。失敗は今の drain と同じく `_failedCleanups` に足す）を走らせる。native が例外で終われば `handoff.TrySetException(ex)` を呼ぶ（false なら何もしない。解放する物は無い）。どの経路も finally で `CompleteOperation()` する。
+    - 呼出し側の処理の数は今と同じく自分の区間を `BeginOperation`・`CompleteOperation`（finally で必ず）で数える。観測者は自分の分を別に数える。これで close は、呼出し側の区間と、観測者の終端と後始末の両方を待つ。
+    - 呼出し側が結果を受けた後に `ct` が立っていた時の今の分岐（受けた token を解放して `OperationCanceledException`）は残す。`_liveTokens` は観測者が受け渡しの時に数えるので、この分岐は数を戻す。呼出し側は token を受けた時に数を足さない（二重に数えない）。
+    - `UniTaskCompletionSource<T>` は状態を CAS で 1 回だけ確定し（UniTask の package の `UniTaskCompletionSource.cs` の `TrySignalCompletion`）、`TrySetException` は `OperationCanceledException` を取消として持つ。session の `_appendReleased` が同じ型を使う。
+  - 他の候補と比べた理由:
+    - native の task を 1 回だけ await して結果を `UniTaskCompletionSource<T>` へ写す helper を置き、`Preserve()` をそれに置き換えるだけにする（A1 の初稿の形。変更は約 15 行）: 2 回目の await は例外にならなくなるが、結果を受け取る口が呼出し側（`AttachExternalCancellation` の中の待ち）と `DrainAbandoned*` の 2 つ残り、持ち主は `AttachExternalCancellation` の中の先勝ちと呼出し側の catch の分岐の 2 か所で決まる。後始末は呼出し側の取消の continuation の上で始まり、取消が main thread の外で起きて、その時に結果が既に届いていれば、解放が main thread の外で走りうる（code の読み。今の base にもある性質）。理想の形から遠いので採らない。採る形では後始末の解放は native の完了の側で走る。ただし close（処理の数を最後に 0 にした所の `CloseNow`）は、別 thread で取消すと、その thread の上の呼出し側の finally で走りうる（base と同じ）。`ct` の取消は main thread で行う前提とし、別 thread の取消はこのスライスでも保証しない。
+    - native の契約を「返す task は複数の await を許す」に変え、backend の側で包む: 不変条件を各 backend の実装者に押し付け、今回の欠陥が fake で隠れたのと同じ構図を残す。採らない。
+    - drain が `operation.Status` を毎 frame 見て、`MemoizeSource` が保存した結果を読む（2 回目の await をしない）: 1 人目の待ちの `GetResult` に依る polling で、取消と完了の順の推論が不明瞭になる。採らない。
+    - `AttachExternalCancellation` をやめ、呼出し側も native の終端まで待つ: 取消で呼出し側の待ちが即座に終わる今の振る舞い（既存の `CancelledSceneLoad_DrainsNativeCompletionBeforeUnregister` 等が見る）を変える。採らない。
+  - 変えない事: 取消の後に完了した結果を session が解放する事、取消が native の load を止めない事、取消で呼出し側の待ちが即座に終わる事、close が全ての処理の終端を待つ事、`_failedCleanups` の再試行、例外の写し方（呼出し側は `OperationCanceledException` をそのまま、他を `ContentDirectoryException`（`OperationFailed`）に包む）。既存の fake の test（`UniTaskCompletionSource` を返す fake）も観測者を通るので、今と同じ結果になる事を見る。
 - 新しい test の流れ（case の順は §2 の表の順で凍結する。patch の赤の位置がこの順に依る）:
   1. fixture を作って Full で 1 回 build し、`ContentTransportPublisher.Publish` と `LocalContentArtifactSource` で install する（HTTP の取得元と Incremental の build は既存の test が見るので使わない）。source の asset を消してから Play に入る（`SAMPLEGAME_CONTENT__RUNTIMEMODE=addressables`。既存の test と同じ）。
   2. session 1（cache なしの `AssetManagement`）で AC3a・AC3b・AC1・AC2a・AC2b・AC5・AC4 を走らせる（AC4 が close する）。
   3. session 2（cache を持つ `AssetManagement`、§2 の AC2c）で AC2c を走らせ、close する。
   4. Play を出る。
-- Phase B から Phase A へ差し戻す条件: `new Loadable<Object>(ref id)` が製品の経路で使えない（例外、別の実体を返す、片方の解放が他方を壊す）。AC3a の前提（2 つ目の委譲の入口で 1 つ目の実 backend の task が未完了）か、AC4・AC2c(3) の 10 frame の窓が、unpatched の run で成り立たない。§3 に無い file・公開 API・asmdef の参照が要る。
-- 対象外を維持する方法: Scene の経路・台帳・cache・`AddressableBackend` の code に触らない。既存の test の assert を変えない。
+- Phase B から Phase A へ差し戻す条件: `new Loadable<Object>(ref id)` が製品の経路で使えない（例外、別の実体を返す、片方の解放が他方を壊す）。AC3a の前提（2 つ目の委譲の入口で 1 つ目の実 backend の task が未完了）か、AC4・AC2c(3) の 10 frame の窓が、unpatched の run で成り立たない。§3 に無い file・公開 API・asmdef の参照が要る。session の取消の経路が上の形で直らない（AC6a〜AC6g のどれかが直した session で通らない、または既存の `ContentDirectorySessionTests` の test が落ちる）。
+- 対象外を維持する方法: Scene の経路（session の `LoadSceneAsync` の native の task の待ち方だけは上の形に揃える。Scene の二重 load・台帳の規則は変えない）・台帳・cache・`AddressableBackend`・`AssetManagement` の code に触らない。session は §3 の行に書いた所だけを変える。既存の test の assert を変えない。
 
 ## 5. テストとレビュー計画
 
-- 単体テスト: なし（変える中核ロジックは Unity の native の参照の持ち方だけで、Unity なしで意味のある test が書けない。session の規則の fake の test は変えない）。
-- 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.Editor.Build.BuildContentDirectoryIntegrationTests;OneStarMaker.Tests.Editor.Build.ContentInstallTestOperationTests;OneStarMaker.Tests.Editor.Build.EditorSnapshotCandidateIntegrationTests;OneStarMaker.Tests.Editor.Build.PurposeBuildIndexIntegrationTests;OneStarMaker.Tests.Editor.Build.RegisteredDirectoryRouteIntegrationTests`（実の `UnityContentDirectoryBackend` を使う既存の test と、`BuildContentDirectoryIntegrationTests` の片付けの口を直接使う `ContentInstallTestOperationTests`。検索で拾った。実 backend を使う `ContentUnitDemandCases`・`ContentUnitOverlayCases` は `[Explicit]` の harness の case で、専用の script から流すので意図して除く）。
+- 単体テスト: backend の native の参照の持ち方は、Unity の native なしで意味のある test が書けないので実 integration の test で見る。revision 4 の session の取消の経路の修正（新しい中核ロジック）は、実 Content Directory を使わない fake の EditMode test（AC6a〜AC6g、§3 の新規 file）で見る。既存の session の fake の test は変えない。
+- 差し戻し中の起点 `-Filter`: `OneStarMaker.Tests.Editor.Build.BuildContentDirectoryIntegrationTests;OneStarMaker.Tests.Editor.Build.ContentInstallTestOperationTests;OneStarMaker.Tests.Editor.Build.EditorSnapshotCandidateIntegrationTests;OneStarMaker.Tests.Editor.Build.PurposeBuildIndexIntegrationTests;OneStarMaker.Tests.Editor.Build.RegisteredDirectoryRouteIntegrationTests;OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests;OneStarMaker.Tests.Editor.Build.ContentOverlaySessionTests;OneStarMaker.Tests.Editor.Build.AttachedAssetDirectoryTests;OneStarMaker.Tests.Editor.Build.OverlayDirectoryProviderTests;OneStarMaker.Tests.Editor.Build.RegisteredDirectoryProviderTests;OneStarMaker.Tests.Editor.Build.Units;OneStarMaker.Tests.Editor.Build.AttachedAssetDirectoryIntegrationTests;OneStarMaker.Tests.Editor.Build.OverlayRegistrationIntegrationTests;OneStarMaker.Tests.BuildContent.Distribution.ContentDeliveryFailureMatrixTests;OneStarMaker.Tests.Editor.Build.OverlayFromLocalEditsIntegrationTests`（実の `UnityContentDirectoryBackend` を使う既存の test と、`BuildContentDirectoryIntegrationTests` の片付けの口を直接使う `ContentInstallTestOperationTests`。revision 4 で、`ContentDirectorySession` を登録して load を通す test を検索で足した（`ContentDirectorySessionTests` 以降。`OverlayFromLocalEditsIntegrationTests` は実 backend の session の `LoadSceneAsync` を通し、build が 6 回で重いが、取消しない成功の経路の受け取り方も変えるので入れる。`OneStarMaker.Tests.Editor.Build.Units` は namespace の前方一致で、その下に `[Explicit]` の test は無い）。実 backend を使う `ContentUnitDemandCases`・`ContentUnitOverlayCases` は `[Explicit]` の harness の case（namespace `OneStarMaker.Tests.Editor.ContentUnits`）で、専用の script から流すので意図して除く）。
 - 判定必須テスト:
 
   | 受け入れ条件 | test の完全名 |
   |---|---|
-  | AC3a・AC3b・AC1・AC2a・AC2b・AC5・AC4・AC2c（全ての小 case。完了の記録の assert を含む） | `OneStarMaker.Tests.Editor.Build.BuildContentDirectoryIntegrationTests.<新しい test の名前>`（B が名前を決め、§6 に書く） |
+  | AC3a・AC3b・AC1・AC2a・AC2b・AC5・AC4・AC2c（全ての小 case。完了の記録の assert を含む） | `OneStarMaker.Tests.Editor.Build.BuildContentDirectoryIntegrationTests.SameEntryHeldByManyHoldersLoadsAndReleasesIndependently`（revision 3 の B が決めた名前。§6） |
+  | AC6a〜AC6g | `OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests.` の後に §3 の 8 つの名前 |
   | 既存の fixture の振る舞いを保つ | `OneStarMaker.Tests.Editor.Build.BuildContentDirectoryIntegrationTests.ScenePrefabTextureAndTwoRepresentationsBuildAndMoveAsOneDirectory` |
+  | 既存の session の取消・drain の規則を保つ | `OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests` の既存の test 全部 |
 
-  限定 run の filter: `OneStarMaker.Tests.Editor.Build.BuildContentDirectoryIntegrationTests`。実機の証拠（T3）: なし。
-- 誤った実装の patch（patch の file は判定 C の担当が言明から書く。名指しの test は全て上の新しい test。限定 filter は `OneStarMaker.Tests.Editor.Build.BuildContentDirectoryIntegrationTests.<新しい test の名前>`）:
+  限定 run の filter: `OneStarMaker.Tests.Editor.Build.BuildContentDirectoryIntegrationTests;OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests`。実機の証拠（T3）: なし。
+- 誤った実装の patch（patch の file は判定 C の担当が言明から書く。P1〜P5 の名指しの test は `SameEntryHeldByManyHoldersLoadsAndReleasesIndependently` で、限定 filter はその完全名。P6〜P13 の名指しの test は表の AC6 の test で、限定 filter は `OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests`。P1〜P5 は session を直した head に当てる）:
 
   | patch | 言明 | 受け入れ条件 | 失敗の message に許す AC の ID |
   |---|---|---|---|
   | P1 | `LoadObjectAsync` が新しい `Loadable` を作らず、`entry.Object` に `LoadAsync` を呼んでそれを持たせる（base の振る舞い） | AC3a、AC3b、AC1、AC2a、AC2b、AC2c | AC3a または AC3b（AC3a の「load の途中の再要求」の base の振る舞いは測っていない。途中なら通っても、AC3b の再要求は先行の参照が載ったままの 2 回目の load で、実測どおり失敗する） |
   | P2 | `InstantiateAsync` が copy を作った直後に元の prefab の `DirectoryAsset` を解放する（copy が元の asset の参照を持たない） | AC1、AC2a | AC1（AC3a・AC3b は copy の material を見ないので先に落ちない） |
-  | P3 | 取消の遅れた cleanup（`DrainAbandonedAsset`）が、自分の asset に加えて、自分より後に backend が返した同じ entry の生きている token があれば、それも解放する（過剰な解放。AC3b では包みの保留で、その token が必ず在る） | AC3b | AC3b |
+  | P3 | 取消の遅れた cleanup（session の観測者の、取消が先に勝った時の後始末）が、自分の asset に加えて、自分より後に backend が返した同じ entry の生きている token があれば、それも解放する（過剰な解放。AC3b では包みの保留で、その token が必ず在る） | AC3b | AC3b |
   | P4 | `DirectoryAsset.Release` が `Loadable.Release` を呼ばない（参照の漏れ） | AC4 | AC4 |
   | P5 | 型の不一致の時に、作った個体でなく `entry.Object` を解放する | AC5、AC4 | AC5 または AC4（`entry.Object` の解放が例外になれば AC5、ならなければ漏れを AC4 が捕まえる） |
+  | P6 | session の `LoadAssetAsync` だけを base の形に戻す（native の task を `Preserve()` して `AttachExternalCancellation(ct)` で待ち、取消されたら base の `DrainAbandonedAsset` と同じ処理がもう一度 await する） | AC6a | AC6a |
+  | P7 | session の `LoadSceneAsync` だけを P6 と同じく base の形に戻す | AC6b | AC6b |
+  | P8 | session の `InstantiateAsync` だけを P6 と同じく base の形に戻す | AC6c | AC6c |
+  | P9 | 観測者が native の例外を handoff へ移さずに捨てる（`catch` で受けて何もしない。呼出し側の待ちは終わらない） | AC6d | AC6d |
+  | P10 | 観測者が、native が例外で終わった時に `CompleteOperation()` を呼ばない（成功の経路でだけ呼ぶ） | AC6e | AC6e |
+  | P11 | 観測者が、handoff の `TrySetResult` が false の時（取消が先に勝った）に後始末を走らせない（結果の漏れ） | AC6a、AC6b、AC6c | AC6a（名指しは AC6a の test） |
+  | P12 | 観測者が、handoff の `TrySetResult` の成否に依らず結果を後始末する（呼出し側が持つ token の過剰な解放） | AC6f | AC6f |
+  | P13 | 呼出し側が結果を受けた後に `ct` が立っていた分岐で、Scene と Instantiate の経路が `_liveTokens` を戻さない | AC6g | AC6g（名指しは AC6g の Scene と Instantiate の 2 つの test） |
 
 - 全回帰ゲートの適用除外: なし
 - 全回帰ゲートの実行条件: `-WithGraphics` を付けて流す。
 - 統合・Unity テスト: 上の起点 filter と判定必須。Unity を起動する担当は、起動の前に動いている Unity の process と空きメモリを確かめる（他の session が Unity を使っていることがある）。
 - 操作・実行時・目視条件の検証経路: 対象なし（全て EditMode の integration test の中で、Play の出入りも test が行う）。
-- 未知の操作経路の疎通結果: 2 つが未確認。初回確認は Phase B の T1（B が流す起点 filter の run）。(1) AC3a の前提（2 つ目の委譲の入口で 1 つ目の実 backend の task が未完了）。各 case の前の assert で台帳と copy が空なので native load は frame をまたぐと読む。AC3b の順は包みの保留で決まり、native の時間に依らない。(2) AC4・AC2c(3) の 10 frame の窓（実測は「`Release` の 5 frame 後に copy の material が `== null`」まで）。どちらかが base の上の unpatched の run で成り立たなければ、§4 のとおり A へ戻して前提の作り方か確認点の frame 数を決め直す。
+- 未知の操作経路の疎通結果: 2 つが未確認。初回確認は Phase B の T1（B が流す起点 filter の run）。(1) AC3a の前提（2 つ目の委譲の入口で 1 つ目の実 backend の task が未完了）。各 case の前の assert で台帳と copy が空なので native load は frame をまたぐと読む。AC3b の順は包みの保留で決まり、native の時間に依らない。(2) AC4・AC2c(3) の 10 frame の窓（実測は「`Release` の 5 frame 後に copy の material が `== null`」まで）。どちらかが base の上の unpatched の run で成り立たなければ、§4 のとおり A へ戻して前提の作り方か確認点の frame 数を決め直す。revision 3 の B の T1 で (1) は成り立った（§6）。(2) は AC3b で止まったので未確認のまま、revision 4 の B の T1 で初めて見る。AC6 の経路（fake の native と EditMode の frame の待ち）は、既存の `CancelledInstance_DestroysUnownedGameObjectBeforeUnregister` が同じ待ち（`UniTask.WaitUntil`）を EditMode で通しているので既知とする。
 - 人間の判断が必要な条件: なし
 - 高コスト証拠: なし
 - 判定 C の照合 script の方式: なし（XML の test 名と結果、patch ごとの失敗の message を読む）
 - 機械検査: `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`
 - A0/A1 主担当・モデル・ベンダー: Claude（Anthropic）
-- 独立レビュー・証拠の監査の担当: 省略（`risk: normal`）
-- 独立性の推奨（別系列）を満たせない場合の記録: 該当なし（独立レビューを省く）
+- 独立レビュー・証拠の監査の担当: 行う（revision 4 で `risk: high`）。担当は各工程の開始時に選ぶ。Phase A は Anthropic の系列だけを使ったので、独立レビューと証拠の監査には、使えるなら Phase A・B・C に関与していない系列を充てる（[独立性](../../.agents/skills/osm-workflow/references/flow.md#独立性) の推奨）。
+- 独立性の推奨（別系列）を満たせない場合の記録: 満たせない時は、その工程の記録に同じ系列である事と共通の盲点がありうる事を書く。
 
 ### 5.1 A2 の独立レビューと A3 の採否
 
@@ -177,6 +224,18 @@
   - 軽微: 判定必須の表記を全ての小 case にし、完了の記録の assert を足した。I2 の見出しを成功した load と型の不一致の経路に限った。constructor は `ref` を書いた。
   - 計画をこれ以上広げない、Player の harness を足さない、risk `normal`: 受け入れた。
   - 影響する A2 観点の再レビュー: 要らない。足したのは外部計画レビューの修正案の test の中の包みと case で、Runtime・公開面・依存は revision 2 と同じ。
+- revision 4（2026-12-16。Phase B の差し戻し（§6）を入力に、A1 から。新しい事実の分類は A 再開）:
+  - 入力の決定（進行役、2026-12-16）: session の取消の経路の欠陥はこのスライスで直す（U12 の目的の S2・I1(c) は取消の直後の再要求と遅れた cleanup を含み、直さないと AC3b を判定できない。分けると AC3b を外した GO になる）。§3 に `ContentDirectorySession.cs` を足す。`async UniTask` を返す fake の test と誤った実装の patch を足す。並行処理の経路を変えるので risk を見直す。revision 3 の B の実装（commit `cd12b668`）は凍結した計画どおりなので使う。
+  - A1 主担当: Claude（Anthropic）。目的・利用者の 2 欄は revision 3 から変えていないので、目的レビューはやり直さない（revision 1 の記録のまま）。
+  - A2 の担当・入力版（どれも同じモデルの別の context の subagent、Claude・Anthropic。共通の盲点がありうる）:
+    - アーキテクチャゲート: commit `af91d633` の clean detached checkout と、A1 の HANDOFF の固定 copy（sha256 `81abe4e1095d583a69a8e33bd6b5ccbb4f443a156e5f5f2177c5f0e9e4319801`）。A3 で設計を変えた後、同じ担当が修正差分を再レビューした（A3 案の固定 copy、sha256 `740fcd50c72060cc89127c203a74cb5e220dfa91e0708e5be043bfa583237f0c`、と A1 の copy からの diff）。
+    - 代替構成（`risk: high` の追加。初稿を見ない）: 同じ checkout と、A0 の抜粋（§1 と §6「Phase A へ戻す事実」、sha256 `56a408a9bd42777317744cee4ca14789070bd4c405581f50c9262139e26c65e3`）だけ。初稿の HANDOFF は読んでいない。
+  - A3 統合担当・採否: 主担当（Claude、Anthropic）。根拠は `ContentDirectorySession.cs` と UniTask の package（`MemoizeSource`、`AttachExternalCancellation`、`UniTaskCompletionSource<T>`）で確かめた。
+    - 代替構成の推奨（1 つの観測者が native を 1 回だけ await し、handoff の `TrySetResult` の成否で持ち主を 1 回で決める。初稿の形は受け取る口が 2 つ残り、後始末が取消した側の thread で始まりうる）: 採用。初稿は「受け取る口が 1 つ」を理想に掲げながら、比較で差を「書き直しの量だけ」として退けていた。§4 の採る形と比較を書き直し、§3 の session の行を変えた。代替構成の test の案のうち、取消の後の native の失敗（AC6e）と、取消しない成功の持ち主（AC6f）を採った。fake の source が `OnCompleted` の回数を数える案は不採用: `async UniTask` の fake で 2 回目の await は close の hang として赤になり、製品と同じ source の形で見られる。後始末の失敗の再試行は既存の `CancelledSceneCleanupFailure_RetainsRegistrationUntilRetry` が観測者を通るので足さない。同じ形の欠陥の `AssetManagement.LoadBackendAssetDedup` は §2「ここでは答えない問い」へ。
+    - アーキテクチャゲート 1 回目（阻害なし）: 重要 1（§8 が risk `normal` のまま）は採用し直した。軽微: 起点 filter に `OverlayFromLocalEditsIntegrationTests` が無い → 採用、AC6d の紐付けが I2 の除外と合わない → 採用（S3 だけにした）、取消の後の native の失敗の AC が無い → 採用（AC6e）、文書の形の崩れ → 採用、harvest に session の欠陥が無い → 採用（§0）。
+    - アーキテクチャゲート再レビュー（阻害なし）: 重要 1（結果を受けた後に `ct` が立っていた分岐の `_liveTokens` の戻しは revision 4 で 3 経路の数え方が変わるのに、守る AC が無い）は採用し、AC6g（Scene と Instantiate）と P13 を足した。軽微: 別 thread の取消で close が main thread の外で走りうる（base と同じ）→ 採用、§4 に前提として書いた。P11 の名指しの明記 → 採用。§5.1 の記録 → この節。P10 で AC6d も落ちる → 記録だけ（判定は名指しの AC6e で読む）。
+    - 影響する A2 観点の再レビュー: アーキテクチャゲートは上のとおり修正差分を再レビューした。AC6g・P13 と軽微の修正はその再レビューの指摘の修正案をそのまま採った物で、再々レビューはしない。代替構成の担当は推奨が採られたので再レビューしない。目的レビューは 2 欄を変えていないのでやり直さない。
+  - 外部計画レビュー: 未（revision 4 の A3 案を Draft PR #300 で受ける）。
 
 ## 6. Phase B 実装結果
 
@@ -196,6 +255,7 @@
   - 帰結（code の読み）: `DrainAbandonedAsset` の finally の `CompleteOperation()` が呼ばれないので `_pendingOperations` が 0 に戻らず、`WaitForOperationsDrainedAsync`・`StopAndDrainAsync`・`CloseAsync` は終わらない。遅れて届いた token は誰も解放しない（native の参照の漏れ）。同じ形が `LoadSceneAsync`（`DrainAbandonedScene`）と `InstantiateAsync`（`DrainAbandonedInstance`）にもある。製品の backend の `LoadObjectAsync`・`InstantiateAsync`・`LoadSceneAsync` は `async UniTask` なので、包みに固有の事ではない。session は base `ee0cc367` から変えていないので、この欠陥は base にある。session の取消の fake の test は `UniTaskCompletionSource<T>`（複数の await を許す）を返す fake で、この形を通らない。他の `AttachExternalCancellation` の使い方（`UICommon`、SampleGame の Streaming）は `UniTaskCompletionSource` の `Task` か、1 回だけ await する形で、検索した範囲では同じ形は無い。
   - このスライスへの影響: AC3b（I1(c)、S2）は、session を直さないと凍結した手順のまま合格にできない（遅れた cleanup が走らない）。P3（遅れた cleanup の過剰な解放）も、cleanup が走らない限り赤の意味を持たない。test が片付けで session を閉じられないと、同じ Editor の process の後の test が登録で落ちる（上の連鎖）。
 - 未実行: 判定必須の test の合格、AC1 以降の case、§5 の未確認 (2)、全回帰。
+- この節は revision 3 の Phase B の記録で、revision 4 の計画の入力にした。revision 4 の Phase B の結果はこの下に足す。
 
 ## 7. Phase C
 
@@ -207,7 +267,7 @@
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 省略（risk: normal）、証拠の監査 省略（risk: normal）
+- 状態（工程ごと）: 独立レビュー 未実施、証拠の監査 未実施（revision 4 で `risk: high`）
 
 ## 9. Phase D
 
