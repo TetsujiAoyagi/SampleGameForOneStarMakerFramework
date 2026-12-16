@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（差し戻し 4 巡目（全回帰ゲートで落ちた描画の test の書き直し）を B で直した。発見 C の修正差分の確認は完了し、阻害の指摘なし。判定 C の再利用の点検、修正差分と取り直した証拠の証拠の監査、全回帰ゲートが残る）
+- status: `C`（差し戻し 4 巡目（全回帰ゲートで落ちた描画の test の書き直し）を B で直した。発見 C の修正差分の確認は完了し、阻害の指摘なし。判定 C の再利用の点検は GO を保った（§7、`0590cbf1`。限定 run を取り直し、patch の run は 31 件とも再利用）。修正差分と取り直した証拠の証拠の監査、全回帰ゲートが残る）
 - branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
 - implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `0590cbf1`（差し戻し 4 巡目の後。test だけの変更。前の head は `09d6cb51`・`271c5204`・`eb184197`・`12626874`）
@@ -17,10 +17,10 @@
 - Phase A snapshot の取得案内・状態: 不要（判定 C の照合 script・機械向けの期待値を持たない。凍結した入力は tracked の HANDOFF だけ）
 - Phase B result snapshot の取得案内・状態: 不要（判定 C は自分の run の XML で判定する。B の T1 の生の結果は検証用の checkout の `TestResults/b-t1-run5` にあり、正本にしない）
 - 凍結の前の実測 M1 の生の証拠の取得案内・状態: 主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/ss2-m1-raw.txt`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み
-- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 31 件の run の生の結果、patch、diff、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。新しい head `09d6cb51` の取り直しの bundle（限定 run と patch 24 件の run、W5 の当て直し）も同じ取得案内の「取り直しの bundle」の節にある。どちらも送信側の fetch は通った。受け取り側の取得の確認は未
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 31 件の run の生の結果、patch、diff、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。新しい head `09d6cb51` の取り直しの bundle（限定 run と patch 24 件の run、W5 の当て直し）も同じ取得案内の「取り直しの bundle」の節にある。どちらも送信側の fetch は通った。受け取り側の取得の確認は未。差し戻し 4 巡目の後の限定 run の取り直し（`0590cbf1`）も同じ取得案内の「取り直しの bundle（0590cbf1）」の節にあり、送信側の fetch は通った
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。1 巡目の bundle（凍結した計画 §1〜§5.5、§6 の本文、完全 diff、head の T0・T1）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/cprime-blind-bundle.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。送信側の fetch は通った。C' 1 巡目の所見（答えの全文・指示書・log）は同じ所の `cprime-r1-findings.md`。2 巡目の追加入力（修正差分・C' 用決定記録 版 1・新しい head の T0／T1）は `cprime-r2-input.md`、2 巡目の所見と決定記録 版 2 は `cprime-r2-findings.md`、新しい head への証拠の監査の所見と決定記録 版 3 は `cprime-r3-audit.md`（どちらも stage 済み、送信側の fetch は 2 巡目の追加入力で通った）
 - 引継ぎ票:
-  - 次の Phase・役割: flow.md の「落ちた時」の順。(1) 修正差分 `09d6cb51..0590cbf1`（test だけ）のレビュー（発見 C の担当）は完了（§7 の 4 巡目。阻害の指摘なし）。(2) 判定 C の再利用の点検（変えた file は `SampleGame/Tests/Rendering/Vfx` の 2 つだけ）。(3) `risk: high` なので、修正差分と取り直した証拠の証拠の監査（C'）。(4) 新しい最終の head で全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、検証用の checkout、検証の側の実行担当）
+  - 次の Phase・役割: flow.md の「落ちた時」の順。(1) 修正差分 `09d6cb51..0590cbf1`（test だけ）のレビュー（発見 C の担当）は完了（§7 の 4 巡目。阻害の指摘なし）。(2) 判定 C の再利用の点検: 完了（§7。GO を保つ。限定 run の取り直しの証拠は §0 の案内の「取り直しの bundle（0590cbf1）」）。(3) `risk: high` なので、修正差分と取り直した証拠の証拠の監査（C'）。(4) 新しい最終の head で全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、検証用の checkout、検証の側の実行担当）
   - その後: 修正差分のレビュー（発見 C。C' の 2 巡目までの範囲の外の test だけの変更なら、修正差分だけ）、判定 C の再利用の点検（`D` が test の file だけなら、flow.md の手順で patch の run は再利用できる見込み。限定 run は取り直す）、証拠の監査（`risk: high`）、最終の head で全回帰ゲート（`-WithGraphics`、空 filter）
   - 読む範囲: B は既定（§0〜§5、§6〜§8）
   - 必要な権限: B は test（必要なら製品）の変更と、検証用の checkout の Unity（`-WithGraphics` で `SampleGame.Tests.Rendering.Vfx.SeasonMajorEventPlayTests` を流す。他の session の Unity と重ねない）
@@ -922,6 +922,26 @@ catch (SceneReleaseFailedException ex)
 - 実行したコマンド: 検証用の checkout（`osm-v/ss2m1`、HEAD `09d6cb51`、clean）で `watch-unity-run.ps1`（`-WithGraphics` なし。§7 の判定 C と同じ）。他の Unity の process が無い事を起動の前に確かめた。
 - 未確認事項: W30 の `:440` の `Assert.Fail` の message（元の run と同じく XML に残らない）。
 - 担当・モデル: §7 の判定 C と同じ session（Claude（Anthropic））。B・発見 C・C' と別の session。
+
+### 判定 C の再利用の点検（新しい head `0590cbf1`、差し戻し 4 巡目の後、2026-12-17）
+
+- 種別: 判定（検証の後の head の変更）。新しい head `0590cbf1`（全回帰ゲートで落ちた描画の test の書き直し）。引き継いだ commit `dc7ab022`（`0590cbf1` から HANDOFF だけの差分）。
+- **結論: 新しい head で GO を保つ。** 限定 run は新しい head で取り直して全部 Passed。patch の run は 31 件とも再利用（新しい head の差分は test の側の file だけで、点検 1〜4 を満たす）。AC15 の対象の file は変わっていない。
+- `D`（run を取った head からの累積）:
+  - `09d6cb51` 起点（取り直した 24 件）: `SampleGame/Tests/Rendering/Vfx/SeasonMajorEventPlayTests.cs`（+16 / -8）と `.Scenes.cs`（+14 / -0）だけ。製品の file は無い。
+  - `271c5204` 起点（再利用した 7 件）: 上の 2 file に、前回の点検で読んだ `SceneDirector.TreeClosure.cs`・`SceneTreeClosureTests.cs` を加えた物。
+- 限定 run（手順 2）: 1 回目（`c-judge3-limited`）は 235 / 235 Passed だが、runner が `unity.log` を読めず（「別の process が使用中」）step が `failed`・exit 1 で、成功証拠にしない（実行基盤の不成立。test の結果ではない）。同じ head・同じ filter で 1 回取り直した（`c-judge3-limited2`）: step `passed`・exit 0、自然終了、compile error 0、root の result は Passed、235 / 235（failed・skipped・inconclusive 0）。test の集合は `09d6cb51` の限定 run と同じ。
+  - **重ねの記録:** 取り直しの起動の時点で、別の worktree（`s4-3b-3-compat-policy-a9d37b`）の窓のある Editor（22:34:44Z 起動、Hub から）とその import worker・`unity command eval` が動いていた。起動の前の確認で数を見たが止めずに起動した（担当の手落ち）。他の Unity は止めていない。重ねは資源の規則で、取り直しの run は自然終了・step passed で終わったので、証拠として使う。1 回目の `unity.log` の読み取りの失敗がこの Editor の起動と関係するかは確かめていない。
+- patch ごとの扱い（全部 `再利用`）:
+
+| patch | 受け入れ条件 | run を取った head | 扱い | 理由 |
+|---|---|---|---|---|
+| W1〜W9（W5 は当て直しの `W5r`）・W11・W14〜W16・W18・W20〜W25・W27・W29〜W31 の 24 件 | §5.4 の各行 | `09d6cb51` | 再利用 | 点検 1: patch の file（製品）は `D` に無い。点検 2: 名指しの test を定義する file は `D` に無い。点検 3: `D` の 2 file は `SeasonMajorEventPlayTests`（partial）の test と、その class の中の helper（`SessionScenes`）だけで、名指しの test の基底・SetUp・共有の helper・data・asmdef ではない（`DistanceSeasonIntegrationTests` と同じ test assembly だが、その class から参照されない）。runner の入力は無い。点検 4: 修正の元（§7 の全回帰ゲートの不成立）は受け入れ条件を違反根拠に挙げていない（§4.6 の 1 行目の変更で前提が古くなった test）。`D` が test の側の file だけなので手順 4 は要らない |
+| W10・W12・W13・W17・W19・W26・W28 の 7 件 | §5.4 の各行 | `271c5204` | 再利用 | 前回の点検（`09d6cb51` の節）の点検 1〜4 と手順 4 の判断に、今回の `D` の増分（上の 2 file）は届かない。増分は test の側だけで、上の行と同じ理由で点検 2〜4 を満たす |
+
+- 使用した evidence bundle: 取り直した限定 run は新しい bundle（§0 の案内の「取り直しの bundle（0590cbf1）」の節）。patch の run は前の 2 つの bundle のまま。
+- 未確認事項: なし（W30 の注記は前の節のまま）。
+- 担当・モデル: §7 の判定 C と同じ session（Claude（Anthropic））。
 
 ### 全回帰ゲート
 
