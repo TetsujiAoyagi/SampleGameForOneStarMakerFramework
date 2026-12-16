@@ -5,10 +5,10 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `C`（A3 revision 6 を 2026-12-16 に凍結。revision 6 の Phase B を 2026-12-16 に完了（§6）。発見 C を 2026-12-16 に完了（§7。阻害の指摘なし）。独立レビューを 2026-12-16 に完了（§8。阻害の指摘なし）。AC3a の待ちを上限付きにする test の修正を進行役が足した（§6）。判定 C の着手待ち。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
+- status: `C`（A3 revision 6 を 2026-12-16 に凍結。revision 6 の Phase B を 2026-12-16 に完了（§6）。発見 C を 2026-12-16 に完了（§7。阻害の指摘なし）。独立レビューを 2026-12-16 に完了（§8。阻害の指摘なし）。AC3a の待ちを上限付きにする test の修正を進行役が足した（§6）。判定 C を 2026-12-16 に実行し、未完了で止めた（§7。限定 run の 2 回とも XML 完成の後の既知の終了 stall で強制停止になり、成功証拠の条件を満たさない。patch の run は 6 本とも許した ID で赤）。owner の判断待ち。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
 - branch: `claude/content-loadable-per-load`
 - implementation base commit: `ee0cc367`（develop、PR #299 のマージ。A1 を始めた時点）
-- implementation head commit: `e328e69c`（`831045a3` の上の test だけの修正。§6）
+- implementation head commit: `e328e69c`
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠）: TetsujiAoyagi、2026-12-16、revision 6（commit `86630855` の本文）、外部計画レビュー 3 と 12:57 UTC の再確認の指摘を全て採った revision 6 を owner が凍結を承認（Draft PR #300 の作業 session での承認）。revision 3 の凍結（2026-12-16、`f0600d05`）は Phase B の差し戻しで置き換わった
 - risk: `high`（revision 4 で `normal` から上げた。理由は §2「risk の判断」）
 - owner: TetsujiAoyagi
@@ -17,11 +17,11 @@
 - harvest to: [CONTENT_DIRECTORY_BUILD_FACTS.md](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md) に session の取消の経路の欠陥（`async UniTask` の native の task を 2 回 await して遅れた cleanup が走らなかった事。§6）と、直した後に AC6 で確かめた事を観測として足す（revision 4）、[13 章](../../unity/Assets/Docs/Architecture/13-resource-system.md)「まだ保証しないこと」の同じ `Loadable` の項（保証へ移し、測った環境と測っていない環境を書く）、[CONTENT_DIRECTORY_BUILD_FACTS.md](../unity-content/CONTENT_DIRECTORY_BUILD_FACTS.md)「同じ `Loadable` を載せたまま、もう一度 load する」の「製品の backend」の行（直した後の観測を足す）、program §10 の U12 の行（完了の記録）
 - Phase A snapshot の取得案内・状態（必要な場合）: 不要（Git 外の補助 file を A2 に渡さない）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 判定 C の生証拠をローカル固定済み（未昇格）。取得案内は同一 PC の handoff-guides に置いた（引渡し先: 進行役）。所見を含まない
 - C' blind bundle の取得案内・状態: 独立レビュー用の packet は未保存（同一 PC の進行役の scratchpad に固定。凍結した §1〜§5、所見を含まない B の結果、HANDOFF を除く完全 diff、head `831045a3` の関係 file）。証拠の監査用は未生成（判定 C の後に作る）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（発見 C §7・独立レビュー §8 とも阻害なしで収束）。動作確認は対象なし（§5「操作・実行時・目視条件の検証経路: 対象なし」）。
-  - 次の作業: 判定 C は §5 の判定必須テスト（限定 run と P1〜P6 の patch の run。P6 は完全名ごとの 3 run、P1〜P5 は patch ごとに別の Editor process）を implementation head で取り、§7 の発見 C の「判定 C への申し送り」と「未確認」（P1 の AC3a の経路）を読んでから patch を書く。
+  - 次の Phase・役割: owner の判断（§7 の判定 C「owner に返す事項」）。その後に判定 C の完了（判断担当）、証拠の監査、全回帰ゲート。
+  - 次の作業: owner が §7 の判定 C の「owner に返す事項」を決める。強制停止の限定 run を判定の証拠に読むと決めたら、判定 C の担当が §7 の記録で GO と書き、証拠の監査用の bundle を作る（patch の run は取り直さない）。読まないと決めたら、自然終了の限定 run を得る方法（owner が許す取り直しの回数か条件）を決めてから判定 C の担当が 1 run を取る。
   - 読む範囲: 既定（§0〜§8）。
   - 必要な権限: 判定 C は Unity（sandbox 外の承認済み経路で `pwsh tools/run-tests.ps1`）。発見 C と独立レビューの収束の後に始める。
   - 停止規則: 阻害の指摘は B へ戻す。設計判断が要る指摘は、ワークフローの「新しい事実の分類」で A 再開かを決める。
@@ -320,6 +320,42 @@ session の修正の配置の理由: 直す対象は session が native の task
 - findings ledger: 阻害・重要の指摘は無い。上の 2 つの記録（helper 2 つの追加、`SameEntry.cs` の 540 行）は軽微・obvious・accepted（B の §6・§3 の記録と同じ判断。修正なし）。
 - 実行したテスト: なし（発見 C は Unity を使わない。§6 の T1 を入力にした）。
 - 未確認: P1 の AC3a の経路（上）。動作確認は §5 で対象なし。
+
+### 判定 C（2026-12-16）
+
+- 種別: 判定 C。担当: Claude（Anthropic）、非対話の新しい session（実装・計画・発見 C の session の会話を持たない）。実行担当と判断担当を兼ねる。
+- 入力: 引き継ぐ commit `ca6c920d`（implementation head `e328e69c` から HANDOFF だけの差分。`git merge-base --is-ancestor` と `git diff --stat` で確かめた）。PR #300 の状態ブロックは引き継ぐ commit・base・head とも一致。§0〜§8。
+- 結果: **判定 C 未完了**（GO でも NO-GO でもない）。受け入れ条件の test は全部 Passed で、誤った実装の patch は全部、許した ID で赤だった。ただし限定 run の 2 回とも Unity が自然終了せず、見張りが XML の完成の後に止めた。Harness README の停止規則は、強制停止の取得を成功証拠にしない（例外は全回帰ゲートだけ）。同じ規則で追加の取得は 1 回に限ったので、3 回目は取っていない。製品の欠陥は見つかっていない。
+- 機械検査（`ca6c920d` の clean な tree）: `pwsh tools/contract-audit.ps1` 違反 0・警告 0（検査 1〜9）。
+- 実行（6000.6.9f1、`-WithGraphics` なし（§5 の凍結のまま。T1 の限定 run と同じ条件）、`tools/Harness/watch-unity-run.ps1` 越し。run は 1 本ずつ別の Unity process。開始の前に他の Unity の process は無かった。生の記録は evidence bundle）:
+
+  | run | filter | step | 件数 | 終わり方 | 名指しの test と message |
+  |---|---|---|---|---|---|
+  | 限定 1 | §5 の限定 run の filter | passed / 0 | 34 件全部 Passed | XML 完成の後に既知の終了 stall。見張りが止めた（stopConfirmed、runnerExitedAfterStop、stall-note あり） | §5 の判定必須の 10 test（新しい test、AC6 の 8 test、既存の fixture の test）と既存の session の test が全部 Passed |
+  | 限定 2（停止規則の 1 回の追加取得） | 同上 | passed / 0 | 34 件全部 Passed | 同じ症状で見張りが止めた | 同上 |
+  | P1 | 新しい test の完全名 | failed / 1 | 1 件 Failed | 自然終了 | `[AC3a] 予期しない例外: … ObjectLoadOperation<Object> … is being awaited multiple times.` |
+  | P2 | 同上 | failed / 1 | 1 件 Failed | 自然終了 | `[AC1] 2 つ目の copy の sharedMaterial が null` |
+  | P3 | 同上 | failed / 1 | 1 件 Failed | 自然終了 | `[AC3b] 遅れた cleanup の後の再要求の handle の prefab が破棄されている` |
+  | P4 | 同上 | failed / 1 | 1 件 Failed | 自然終了 | `[AC4] 最後の handle を離した後 10 frame 以内に unload されない（prefab False、material False、texture False）` |
+  | P5 | 同上 | failed / 1 | 1 件 Failed | XML 完成の後に終了 stall で見張りが止めた | `[AC4] 最後の handle を離した後 10 frame 以内に unload されない（…）`（`entry.Object.Release()` は投げず、作った個体が漏れた側） |
+  | P6（AC6a） | AC6a の完全名 | failed / 1 | 1 件 Failed | 自然終了 | `[AC6a] 取消の後の closeが 600 frame の内に終わらない` |
+  | P6（AC6b） | AC6b の完全名 | failed / 1 | 1 件 Failed | 自然終了 | `[AC6b] 取消の後の closeが 600 frame の内に終わらない` |
+  | P6（AC6c） | AC6c の完全名 | failed / 1 | 1 件 Failed | 自然終了 | `[AC6c] 取消の後の closeが 600 frame の内に終わらない` |
+
+  全 run で compile error 0。P1〜P5 の XML は新しい test 1 件だけ、P6 の各 XML は名指しの 1 test だけを持つ。各 run の後に patch を戻し、working tree が clean である事を確かめた。
+- patch の書き方（言明からの読み。evidence bundle に file）: P1 は `LoadObjectAsync` で `entry.Object` に `LoadAsync` する（base の形）。P2 は Instantiate の直後に元 prefab の `DirectoryAsset` を解放する。P3 は session の Object の経路で、呼出側へ返した token を（logical key・表現・token で）覚え、観測者の取消が先に勝った後始末が、自分の token に加えて同じ entry の生きている token を全部解放する（「自分より後に backend が返した」を「後始末の時点で生きている同じ entry の token」で近似した。AC3b では各 case の前に台帳が空なので、それは再要求の token だけで、言明と同じ物になる）。P4 は `DirectoryAsset.Release` が `Loadable.Release` を呼ばない。P5 は型の不一致の時に `entry.Object` を解放する。P6 は session の file を base `ee0cc367` の形へ戻す（`git diff e328e69c ee0cc367` の session の差分。発見 C の申し送りの `_liveTokens` の戻しも base に戻る）。
+- 照合（判定定義）: P1〜P6 は全部、名指しの test を `Failed` にし、message が §5 の表で許した AC の ID を持つ（P1 は AC3a、P2 は AC1、P3 は AC3b、P4 は AC4、P5 は AC4、P6 は 3 run がそれぞれ AC6a・AC6b・AC6c で、赤は close の上限の assert）。発見 C の「未確認」だった P1 の AC3a の経路は、load の途中の 2 回目の `LoadAsync` が例外になる形で、`[AC3a]` で落ちた。限定 run は 2 回とも表の test が全部 XML に在って `Passed` だが、上のとおり強制停止の run である。
+- P5 の run も強制停止の run である。赤の読みは完成した XML の message で、成功証拠の扱いとは別だが、証拠の監査が読めるように記録する。
+- 終了 stall の記録: 停止規則の「最初の 1 回だけ限定調査」は行っていない（原因の調査はせず、自然終了の run を得るための取り直しを 1 回だけ行った。その前に意図を driver の log に書いた）。症状は既知の物と一致する（XML 完成の後、thread 1 つで CPU 時間が増え続ける）。10 run のうち 3 run（限定 2 回と P5、どれも実 Content Directory の build を含む約 3 分以上の run）で起きた。Phase B の T1 の限定 run（同じ filter）は自然終了していた。
+- 現在の問いを阻害する指摘: なし（製品・test の欠陥は無い）。
+- 後続スライスへ移送する指摘: なし。
+- owner に返す事項（価値判断。担当では決められない）: 限定 run の自然終了の証拠が無い事をどう扱うか。
+  - 足りない判断: 強制停止の run を判定 C の成功証拠に読むかは、runner の成功契約の例外を広げる事で、owner が全回帰ゲートに限って決めた例外（flow.md、2026-12-09）の範囲の外にある。
+  - 選択肢 A（推奨）: 全回帰ゲートの例外と同じ条件（症状が既知の終了 stall と一致、XML の完成の後に止めた、自分の run の Unity だけを止めた、止めた後に runner が終わって step が在る、見張りの summary が `stopConfirmed`・`runnerExitedAfterStop` が真、stall-note を同じ証拠に入れた）を満たす限定 run を、このスライスの判定 C の証拠に読む。今ある 2 run が条件を満たすので、追加の Unity の実行なしで GO にでき、証拠の監査へ進める。理由: 合否に効くのは XML の test の結果で、終了の stall は全テストの後に起き、結果を書き換えない。2 run とも同じ 34 件 Passed。
+  - 選択肢 B: 例外を広げず、自然終了の限定 run を取り直す。停止規則の追加取得の上限（1 回）を超えるので、owner が回数か条件（例: `-WithGraphics`、他の時間帯）を決める。stall がまた起きれば同じ所で止まる。
+  - 選択肢 C: 限定 run の判定を全回帰ゲートの通過で代える。全回帰ゲートは受け入れ条件の証拠に使わない規則（flow.md）を変える事になるので推奨しない。
+- evidence bundle: ローカル固定済み（未昇格）。中身は全 10 run の `results.xml`・`unity.log`・`step.json`・`watch-summary.json`・`launcher.json`・runner の標準出力と標準エラー、限定 2 回と P5 の `stall-note.json`、P1〜P6 の patch、driver の script と log（81 file）。別 process の fetch で 81 file の取得と XML の閲覧を確かめた。証拠の監査用の bundle は作っていない（判定 C が未完了のため）。
+- 判定必須のうち未実行: なし（全部実行した。限定 run の自然終了の証拠だけが無い）。
 
 ### 全回帰ゲート
 
