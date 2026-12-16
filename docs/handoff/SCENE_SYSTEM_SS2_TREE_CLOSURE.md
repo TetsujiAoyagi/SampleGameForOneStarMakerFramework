@@ -1,0 +1,618 @@
+# Scene System SS-2: 親の個体の 1 回の Remove で、受理済みの要求とロード中の子孫まで閉じる（slice）
+
+## 0. メタデータ
+
+- type: `slice`
+- status: `A`（A3 統合案 revision 1。外部計画レビューの前）
+- branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
+- implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
+- implementation head commit: `未固定`
+- A3 凍結記録: 未凍結
+- risk: `high`（所有者・寿命・公開 API・並行処理を変える）
+- owner: root（依頼者）
+- created: 2026-12-16
+- expires: 2027-03-31、または Phase D の harvest
+- harvest to: `unity/Assets/Docs/Architecture/05-scene.md` §5.14（木の契約・失敗の 3 分類・解放の失敗の終端）、`21-scene-streaming.md` §8（季節の枝の閉じ方）、`docs/handoff/SCENE_SYSTEM_PROGRAM.md` §9（SS-2 の完了と SS-3・SS-5 への移送）
+- 由来: [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9 の SS-2（C6・C11・R2-5・R2-6、SS-1 から移送した 8 項目）、SS-0 の結果（PR #294、`7a9fc1e1` の `docs/handoff/SCENE_SYSTEM_SS0_SPIKE.md`）、SS-1 の最終の HANDOFF（`c5fa0ba9` の `docs/handoff/SCENE_SYSTEM_SS1_INSTANCE_CONTRACT.md`）、PR #285 の受け入れ条件（`85af2c71^` の `docs/handoff/SCENE_OPERATION_LIFETIME.md`）
+- Phase A snapshot の取得案内・状態: 未生成（判定 C の照合 script を使わないので、凍結時に要るかを A3 で決める）
+- Phase B result snapshot の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: 未生成
+- 引継ぎ票:
+  - 次の Phase・役割: Phase A の外部計画レビュー（Draft PR）。その後、主担当が §5.5 の凍結の前の実測 M1 を行い、owner の凍結判断（U-1 を含む）を受ける
+  - 読む範囲: 既定（全節）
+  - 必要な権限: なし（文書だけ）。§5 の凍結前の実測 M1 は Unity を使う（Phase A の主担当が行う）
+  - 停止規則: Phase B に進まない。外部計画レビューと owner の凍結判断で止まる
+  - 引き渡さないもの: なし（A2 の所見は §5.6 に記録済み）
+
+### 根拠の印
+
+〔確認〕はこの担当が code・文書を読んで確かめた事。〔調査〕は調査の subagent 2 本の報告（base `2d0a6ad7`）に依り、この担当が要所を抜き取りで確かめた事。〔推論〕は推論。Unity の test と Build は、この初稿の時点では実行していない（§5 の M1 は凍結の前に行う）。
+
+## 1. A0 planning packet（代替構成のレビューはこの節だけを読む）
+
+### 1.1 目的と利用者
+
+- 目的: 親 Scene の個体に対する 1 回の Remove によって、受理済みの要求、ロード中の個体を含む子孫全体の寿命が安全に収束する契約を完成させる。ゲーム側が Framework 内部の状態や処理順序を理解し、個別に待機・追跡・回収する必要がない状態を目指す。SampleGame の季節の枝の撤去を、親 1 回の await に置き換えられることを具体的な利用者側の成果とする。
+- 利用者: (a) OSM で Scene の枝（親とその子孫）を出し入れするゲーム開発者。画面の切替を書く人と、Streaming のように継続して追加・撤去する仕組みを書く人。(b) Scene System を変更する担当（人と AI）。
+
+### 1.2 現況（base `2d0a6ad7`）
+
+**SS-1 が完成させた事（出発点。作り直さない）。** 新しい入口 `IScenes`（`Add` / `AddChild` / `Remove` / `Find`）、個体の参照 `ISceneInstance`（`WhenReady`・`WhenEnded`・`IsClosing`・service の公開）、要求の値 `SceneRequest`・`SceneRemoval`、終わりの理由 `SceneEndReason`（`Removed`・`ParentRemoved`・`Withdrawn`・`Failed`・`DirectorClosed`）、生成の需要と取り下げ、生成の失敗の回収、保留の消費を個体の Ready へ移した事。契約は `05-scene.md` §5.14。そこに「木の契約は未成立」とある〔確認〕。
+
+**親の Remove は、親の個体の終わりで戻る。子孫の全部は待たない**〔調査〕。親の撤去は `CollectLoadedDescendants`（`SceneDirector.Unloading.cs:605-672`）で子孫を同期に分ける。
+
+| 子孫の状態 | 今の扱い | 親が待つか |
+|---|---|---|
+| Active（Initializing / Stable） | 親の flow が撤去の所有を取り、3 相で一緒に外す（`:637`） | 待つ |
+| Active で、別の撤去の flow が所有を持つ | 飛ばす（`:621-624`） | 待たない |
+| ロード中で、子の群の締切の前 | 群の取消（`CancelGroup`）。掃除は Forget の flow（`SceneDirector.Instances.cs:667`） | 待たない |
+| ロード中で締切の後、または群の根でない NecessaryAlways の子 | 回収の予約（`ParentReclaim`）。子の Ready の後に撤去（`:663-665`） | 待たない |
+| 受理済みで未登録 | `CascadeParentRemoved` → `CloseUnregistered`（`Instances.cs:677-689`）。ただし親を `ParentCore` に結んだ世代だけ。親が Active でない時に受理された名前だけの Add は親に結ばれないので届かない（`Instances.cs:289-295`） | 待たない |
+
+取消の経路（`CleanupCanceledSceneCore`、`Unloading.cs:716-878`）は、登録済みの子孫を全部待ってから自分を掃除する。通常の撤去の経路だけが待たない〔調査〕。
+
+**閉じ始めた親の下に、まだ子が作られうる**〔調査〕。
+
+- 名前だけの Add が閉じ始めた祖先を解決した時、祖先を作り直そうとして `LoadSceneBase` が既存の組を返し、`GenerationStop(ParentRemoved)` で止まる（`Loading.cs:670-685`）。旧い入口は `InvalidOperationException`、新しい入口は `SceneNotReadyException(ParentRemoved)` になる（SS-1 の T13）。世代は受理されてから失敗する。
+- Director が作る子（NecessaryAlways / IncrementalAlways）と自動生成の祖先は、親の組を引いて結ぶ時に `IsClosing` を見ない（`Loading.cs:1243-1251`）。親の PreLoad の後の子の生成の loop（`:1304-1327`）は閉鎖だけを見る。〔推論〕`PreLoaded` の通知の購読者が同期に親を Remove すると、`CascadeParentRemoved` が列挙を終えた後に IncrementalAlways の子が新しい群で作られうる。
+- `AddChild` は閉じ始めた親を同期に拒む（`ParentLeaving` / `ParentEnded`、`Instances.cs:267-275`）〔調査〕。
+
+**同じ名前の次の世代は、前の世代が辞書から外れるのを frame ごとの照合で待つ**（`Loading.cs:608-642` の `while` と `UniTask.Yield`）〔確認〕。前の世代が解放の失敗で残れば、次の世代を `Failed` で止める（`:620-624`）。
+
+**撤去の中の例外**〔調査〕。
+
+| 例外 | 今の扱い |
+|---|---|
+| 片付けの hook（`OnPreUnLoaded` / `OnAfterUnLoaded`）、ViewOut、取消の callback（`CancellationTokenSource.Cancel` の中で Game の code が投げる） | 生成の失敗の回収（印 `FailureReclaim`）の中だけ、hook の例外をログして進む（`SceneBase.cs:397-413`、`FailedLoadCleanup.cs:133-143`）。通常の撤去では例外が flow を止め、止まった個体は開き直さずに解放の失敗として閉じたまま残る（`Unloading.cs:307-337`。SS-1 の revision 14 の暫定）。ViewOut は回収の中でも包まれない |
+| Unity の Scene の unload（実体の解放） | `FixReleaseFailure` で解放の失敗を保存し、投げ直す（`Unloading.cs:587-598`）。`WhenEnded` は完了しない（`Instances.cs:1162-1186` が意図的に完了させない）。2 回目の新しい `Remove` は即座に失敗し、同じ名前の Add は `Rejected(ReleaseFailed)` |
+| Director の閉鎖 | `DirectorClosed` で終わり、`Remove` は `ObjectDisposedException`（`SceneDirector.cs:359-445`） |
+
+3 相の各相は全部の個体を settle してから最初の例外を投げ直すので、1 つの失敗が次の相を止める（`Loading.cs:1721-1740`）〔調査〕。
+
+**SampleGame の季節の枝の閉じ方**（`SessionSeasonController.cs:321-367`）〔調査〕。発行元を同期に止めた後、4 段の待ちを重ねる: 名前の旧い `UnloadScene` と個体の終わりの待ち、`_registry.WaitAllIncomplete`、`_tracker.WaitAllLive`（遅れて消える Lighting のため）、`_distance.WaitDrainedAsync`。これを支える Game の code は約 970 行ある（program §2.3）。
+
+| 発行元 | 入口 |
+|---|---|
+| 季節と源流のセル | 新しい入口の名前の `IScenes.Add`（`ReadyAdder`。`SceneBase` を返し、個体の参照は返さない） |
+| 距離のセル | 旧い `ISceneOperations.BeginAdd` / `BeginUnload`（名前） |
+| companion、major Event | 旧い `ISceneController.AddScene` / `UnloadScene`（名前） |
+
+**閉じている途中の枝に、発行元がまだ名前で Add を出しうる**〔確認〕。InGame を出る時の撤去では、`SessionSeasonController` を止めるのは `InGameSessionScene.OnPreUnLoadedImpl`（`InGameSessionScene.cs:151-167`）で、3 相では子孫の相の後に走る。子孫が外れている間、発行元はまだ生きている。今、その間に出た名前だけの Add は T13 で失敗して終わる。
+
+**季節の切替は Play では起きない**〔調査〕。`RequestSeasonAsync` を切替として呼ぶのは test だけで、Play で枝の撤去を通るのは、InGame を出る時の Session ごとの撤去（`ResultScene.OnStabledImpl` → `SceneFlow.EnterOutGame` → `SwitchScene`）である。
+
+### 1.3 要求
+
+1. SS-1 の公開 API と個体の寿命の契約を出発点とし、不必要に再設計しない。
+2. 親の閉鎖と子の受理の競合について、新旧の入口、内部の生成、全部の LoadType に共通する不変条件を定義する。
+3. 旧い世代の収束と新しい世代の生成を分ける（R2-5: 旧い世代の名前を key にした資源の解放の前に次の世代を生成しない事と、旧い枝の drain が次の世代の要求を待たない事を対にする）。
+4. Game の終了 hook の例外と、Framework の実体の解放の失敗を区別する。前者は原則として記録して撤去を続ける方向で検討する。
+5. `IsClosing` の一方向を保つ。
+6. 正常な終わり、部分的な解放の失敗、Director の閉鎖を混同しない（R2-6: 正常な終わりは、対象の世代の手順と資源の解放が終わった事）。
+7. 外部の処理（hook と I/O）が正常に戻る前提で、収束が有限である事を説明する。polling や timeout による打ち切りを、正常な収束の保証として扱わない。
+8. SceneDirector の責務の分割（SS-5）と遷移の再設計（SS-4）を前倒ししない。
+9. SS-1 から移送した 8 項目を、主目的との関係で「今回解く」と「後続へ送る」に理由つきで分ける。既存の契約違反を安易に送らない。
+10. 既存の test と SS-0 の証拠を再利用し、同じ問題の再調査と同じ保証の重複の検証を避ける。
+
+### 1.4 制約（常時契約から本文へ転記）
+
+`SceneState` の 14 値を減らさず並べ替えず足さない（状態の変更は `SceneLifecycleManager`）。Game → Framework の一方向、asmdef の参照を足さない。資産は `IAssetManagement` 経由。公開 API のログは `ILogger<T>`（`ZLogger*` を出さない。Director のログは SS-1 と同じ `Debug.LogException` のまま）。`record` と `init` を使わない。新規・編集の `.cs` の先頭に `#nullable enable`。破棄されうる `UnityEngine.Object` は `== null`。Editor の code を Runtime に置かない。test で `Task.Delay` / `Thread.Sleep` を使わない。観測の span の名前・stage・`osm.scenes` の既存の項目は変えない（足すだけ）。path は `tools/path-budget.json`。参照 0 を削除の理由にしない。
+
+### 1.5 対象外
+
+- 発行元（距離・companion・major Event・源流）を新しい入口や `AddChild` へ移す事、Game の台帳（`IssuedSceneOperationRegistry`・`SceneTerminalTracker`・`DistanceSceneOperations` 等）の削除、Streaming の backend の統合（SS-3）。
+- 遷移（Switch・GoBack・表示・履歴）の再設計（SS-4）。SceneDirector の file・class の分割、印の書き手の構造の整理（SS-5）。
+- 同じ名前の 2 個体の共存、周辺の名前 key の変更（program §7）。
+- 解放の失敗からの自動の再試行と、資源の回復の仕組み（§2 で理由を書く）。
+- Update の Scene 単位の停止、描画の制御。
+
+### 1.6 このスライスが答える問いと、後続へ送る問い
+
+- 答える問い: 「親の個体への 1 回の Remove で、受理済みの要求とロード中を含む子孫の全部が、どの入口・LoadType・受理の時点でも、外部の処理が戻る限り有限の時間で終わる（または解放の失敗として終端する）か。その契約の上で、SampleGame の季節の枝の撤去は、発行元を止めて親を 1 回 await するだけになるか。」
+- 後続へ送る問い: §2 の「ここでは答えない問い」。
+
+### 1.7 未決事項（A0 の時点）
+
+- 閉じ始めた祖先の下への名前だけの Add を、拒むか、次の世代の要求として受けるか（program §13 の未確認。program の C11 の文言は後者）。
+
+## 2. 意思決定と受け入れ境界
+
+- このスライスが答える問い: §1.6。
+
+### 2.1 進める最低条件
+
+**不変条件**（起きてはいけない事）
+
+| # | 守る主張 | 主張を崩しうる既存の経路（洗った範囲） |
+|---|---|---|
+| N1 | **閉じ始めた個体の部分木に、閉じ始めの後で新しい世代を作らない・結ばない。** どの入口（新しい `Add` / `AddChild`、旧い `AddScene` / `BeginAdd`、遷移の中の Add）でも、内部の生成（NecessaryAlways / IncrementalAlways の子、祖先の自動生成）でも同じ。判定は直接の親だけでなく祖先の鎖の全部を見る | 名前だけの Add の祖先の解決（`Instances.cs:286-300`・`:380-397`、`Loading.cs:670-685`）、内部の生成が親の `IsClosing` を見ない所（`Loading.cs:1243-1251`・`:1304-1327`・`:1495-1523`）、通知の購読者からの同期の再入（`Loading.cs:1299` の `PreLoaded`、撤去の `PreUnloading`）、受理の後に親の Stable を待つ `AddChild`（`Loading.cs:646-652`）、同じ名前の通過待ち（`:608-642`）、直接の親だけを見る `AddChild` の判定（`Instances.cs:272`）と、印の立たない孫（予約の子の NecessaryAlways の子。`Unloading.cs:646-666` は再帰しない、`Instances.cs:693-700` は直接の子だけ）、同じ名前の次の世代 P' が受理された後の名前だけの Add が辞書の旧い P を引いて結ぶ所（`Loading.cs:1132-1136`・`:1243-1251`）。探索した境界: `SceneSystem/` の Runtime の受理と生成の経路。未確認: 遷移計画の中の Add が別の経路を持つか（旧い入口を通る見込み〔推論〕） |
+| N2 | **親の撤去の正常な完了は、閉じ始めの時点でその部分木に属した全部の世代の終端の後である。** 完了とは、新しい `Remove` の正常な戻り、親の `WhenEnded`、旧い Unload の戻り、親の `Removed` の通知である | §1.2 の表の「待たない」の 4 行。取消の掃除が Forget の flow（`Instances.cs:667`）。別の leader の所有を飛ばす所（`Unloading.cs:621-624`）。`CascadeParentRemoved` が `ParentCore` の無い受理（`Lineage` だけで祖先を持つ受理。表示の Show の間に受理された旧い Add など、`Loading.cs:592`）を拾わない所（`Instances.cs:289-295`・`:680`） |
+| N3 | **同じ名前の次の世代は、旧い世代が正常に終わって辞書から外れた後にしか登録・ロードされない。旧い世代の撤去の完了は、次の世代の要求を待たない**（R2-5） | 通過待ちの loop（`Loading.cs:608-642`）と、そこを通知で起こした時の分岐（旧い世代が `ReleaseFailed` で終わって辞書に残る場合の登録の key の重複。`Loading.cs:1283`）、旧い世代の終端の順（`Unloading.cs:546-581`） |
+| N4 | **実体の解放に失敗した個体を、正常に終わったと報告しない。Director の閉鎖を、正常な終わりとも解放の失敗とも報告しない。** 部分木に解放の失敗がある時、親の `Remove` を正常に戻さない。正常な終わりの報告とは、その個体の `SceneEndReason.Removed` / `ParentRemoved`、`Removed` の通知、`Remove` の正常な戻りである | `PerformUnitySceneUnloadOrKeepFailure`（`Unloading.cs:587-598`）、`ReleaseClaims`（`:307-337`）、`DisposeUnloadedScene`（`:546-581`）、取消の掃除の終端（`:860-877`）、閉鎖（`SceneDirector.cs:359-445`）、**解放の失敗の後の再試行**（`ResumeStartedMembersAsync`・`ClearReleaseFailureForRetry`、`FailedLoadCleanup.cs:146-171`・`SceneLifetime.cs:300`、`RemoveForRemovalAsync` の再開 `Instances.cs:1373-1386`、`RemoveSceneOrResume` `FailedLoadCleanup.cs:416-446`）。名前で部分木を列挙する所（`Unloading.cs:607-611`・`:753-758`）は、隔離した個体を次の世代の親の部分木に数えうる |
+| N5 | **Game の片付けの code の例外は、撤去を止めない。** 投げた個体も、兄弟も、祖先も、子孫も、Framework の資源の解放と終端まで進み、閉じたまま残らない。例外は 1 回ずつ記録される。通常の撤去、取消の掃除、生成の失敗の回収のどれでも同じ | `SceneBase.InvokeUnloadHook` が handler の無い時に投げる所（`SceneBase.cs:397-413`）、3 相の settle の後の投げ直し（`Loading.cs:1721-1740`）、ViewOut が包まれない所（`Unloading.cs:497`）、取消の callback（`CancelGroup` の `group.Cancel()`、`Instances.cs:667`）、取消の掃除の hook（`Unloading.cs:699-709`・`:854`）、Game が override する `SceneBase.Dispose(bool)`（`SceneBase.cs:480`）、revision 14 の閉じたままにする所（`Unloading.cs:307-337`・`:699-709`） |
+| N6 | **`IsClosing` は一方向で、終端した個体には誰も触らない。** 閉じ始めた個体を開き直さない。`ReleaseFailed` で終端した個体の解放をやり直さない | 通過待ちの loop の「合流を開き直した」分岐（`Loading.cs:632-637`）、N4 の再試行の経路 |
+| N7 | **このスライスは新しい停止を作らない。** 部分木の子孫の hook（`OnStabled` を含む）が、閉じている祖先の撤去の完了を await しても止まらない（閉じ始めの時点でロード中だった子孫を含む）。旧い世代の撤去と次の世代の生成は互いを待たない。Remove の待ちの取消は撤去を止めない | `HomeScene.cs:34-40`・`ResultScene.cs:39-43`（`OnStabled` から祖先の撤去を await）、回収の予約の撤去が Ready の後にしか始まらない所（`Loading.cs:1562-1565`、`Instances.cs:812-821`）と、合流者が撤去の所有の完了を待つ所（`Unloading.cs:235-239`）の組み合わせ、N3 の経路 |
+| N8 | **SS-1 の不変条件（SS-1 の N1〜N8）と PR #285 の I1〜I6 は、§4.6 の表で「変える」とした行の外で保つ** | SS-1・PR #285 の判定必須の test（§5.3） |
+
+**成立条件**（起きなければならない事）
+
+| # | 成立条件 |
+|---|---|
+| S1 | `await Scenes.Remove(P)` は、P と、閉じ始めの時点の P の部分木の全部が正常に終わった時に、P の `SceneEnd` を返して正常に戻る。戻った時点で、P を祖先（`ParentCore` の鎖と `Lineage`）に持つ未決着の受理済みの要求は 0、P の部分木の生きた世代は 0。LoadType 3 種と、受理の各時点（Factory の中、登録の直後の None、`PreLoaded` の通知の中、締切の後の Unity ロード中、親が Active でない時の受理）と、3 階層で成り立つ |
+| S2 | 部分木の中で実体の解放が失敗した時、`Remove(P)` は `SceneReleaseFailedException`（解放に失敗した個体の一覧と P の `SceneEnd` を持つ）で失敗する。解放に失敗した個体の `WhenEnded` は `ReleaseFailed` で完了する（終端の無い残留にしない）。他の個体（兄弟・P）は終わりまで進む。解放に失敗した名前は隔離され、同じ名前の Add は `Rejected(ReleaseFailed)`、その個体への `Remove` は即座に同じ型で失敗する。P の名前は作り直せ、作り直した P' の `Remove` は正常に戻る |
+| S3 | 片付けの code の例外があっても、`Remove(P)` は正常に戻り、Director のログに例外ごとに 1 回出る（識別子・`Sequence`・どの片付けか） |
+| S4 | SampleGame の `TearDownActiveBranchAsync` は、発行元を止めた後、捕捉した季節の個体の `Remove` を 1 回 await するだけで旧い枝を閉じる。戻った直後、Game の台帳（`_registry` の未完了、`_tracker` の生存、`_distance` の残件）は全部 0。PR #285 の AC1〜AC9 の順序が、枝の待ちを 1 回にした形で通る |
+| S5 | 止まった drain（hook が戻らない）を、`osm.scenes` から「どの個体が閉じ始めていて、部分木に何が残り、どの個体が何の段にいるか」で診断できる |
+
+### 2.2 受け入れ条件
+
+時点の止め方は既存の gate（`SceneLoadGates`、`PreLoadAction`・`LoadedAction`・`StabledAction`・`PreUnLoadAction`・`AfterUnLoadAction`、`UnitySceneUnloadAction`、`FakeLoadingDisplay.ShowGate`）を使う。待ちは 120 frame の上限つきで、到達点で 3 frame 保つ（PR #285・SS-1 と同じ規則）。上限に達した待ちは失敗で、成功に数えない。順の言明で「後」と書いた所は、同じ同期の連鎖の中で同時に決まってもよい（先に来てはいけない、の意味）。
+
+| AC | 検証する条件 | 内容（合格例 / 不合格例） |
+|---|---|---|
+| AC1 | N2・S1 | **受理の時点 × LoadType。** P（Stable）の OnDemand の子 C が (1) Factory の中、(2) 登録の直後の None、(3) `PreLoaded` の通知の中、(4) 締切の後の Unity ロード中の時に `Remove(P)` を出す。(5) NecessaryAlways の子 N が締切の後のロード中に、ロード中の P を `Remove`（SS-0 の K4 (1)）。(6) IncrementalAlways の子 I が Unity ロード中に P を `Remove`（K4 (2)）。(7) P が Loading の間に、表示つきの旧い `AddScene("C")` を `ShowGate` で止めて受理させ（`ParentCore` が無く `Lineage` だけの受理）、P が Ready の後に `Remove(P)` を出し、Show を外す。各場合で、子を止めている間は `Remove(P)` と P の `WhenEnded` が Pending、P は辞書に残る。止めを外すと、子の `WhenEnded` の後に P の `WhenEnded` と `Remove(P)` の完了が来て、完了の時点で P を祖先に持つ未決着の要求 0・部分木の生きた世代 0、P の Factory の回数は増えていない。子の要求は (1)(2)(3)(7) が `SceneNotReadyException(ParentRemoved)`（(3) は締切の前なので取消。`Loading.cs:1299` は締切 `:1468` の前）、(4) は §4.2 の規則で `SceneNotReadyException(ParentRemoved)`（Ready に達しない）。不合格例: 子を止めたまま `Remove(P)` が完了する（今の振る舞い。SS-0 の B1・B2）、(7) で C が P を作り直す |
+| AC2 | N2・S1 | **3 階層**（K3）: P > C > G。G は C に受理され締切の後のロード中、C は Stable。G の止めを外すまで `Remove(P)` も C の `WhenEnded` も Pending。止めを外すと G の `WhenEnded` → C → P の順（§4.2 の順: 部分木の全部が Active か終端になってから 1 回の 3 相）。不合格例: G が残ったまま完了する、C が G より先に終わる |
+| AC3 | N1 | **閉じている部分木への受理**（drain の窓の中で試す）。P の子 C を締切の後のロードで止め、P の撤去が drain で待っている間に: (a) `AddChild(P, "D")` は `Rejected(ParentLeaving)`、(b) 名前だけの新しい `Add("D")` と旧い `AddScene("D")` は §4.3 の規則のとおり（推奨案では同期に `Rejected(ParentLeaving)` / 失敗したタスク `InvalidOperationException`、世代を作らない）、(c) 予約の子 C の NecessaryAlways の子 N を親にした `AddChild(N, "Y")` と名前だけの `Add("Y")` も拒否（祖先の鎖の判定）、(d) P の `PreUnloading` の通知から同期に出した `AddChild(P)` も拒否（K2 (5)）、(e) P の `PreLoaded` の通知から同期に `Remove(P)` を出した時、P の IncrementalAlways の子は作られない（Factory の回数 0）、(f) `Add("P")` で次の世代 P' を受理した後の `Add("D")` は P' に結ばれ、旧い P の下に登録されない（P' の Ready の後に P' の子として作られる）。どの場合も、旧い P の Factory の回数は 1 のまま、`Remove(P)` の完了の時点で旧い P の部分木は 0。不合格例: 閉じている P の部分木に子が作られる（SS-0 の B3）、(c) で Y が受理される、(e) で I が作られる、(f) で D が旧い P の下に登録される |
+| AC4 | N3 | **同じ名前の次の世代（R2-5）**（K1・K9）。P に `AssetOwner.Scene(P)` の asset を持たせ、P の `AfterUnLoadAction` を止めた間に `Add("P")` を出す。新しい要求は次の世代の参照を同期に受け、旧い P の `ReleaseScene`（`FakeAssetBackend` の解放の記録に P の asset が出る）と `Removed:P` の通知の後にしか次の世代の Factory が呼ばれない。`AfterUnLoadAction` を外すと `Remove(P)` が完了し、その時点で次の世代の要求は Pending でよい（`Remove(P)` は次の世代を待たない）。不合格例: 旧い P の asset の解放の前に次の世代が作られる。`Remove(P)` が次の世代の Ready まで完了しない |
+| AC5 | N5・S3 | **片付けの code の例外**（全部の撤去の経路）。(a) 通常の撤去: `Remove(P)` の中で、子 C1 の `PreUnLoadAction`、子 C2 の `AfterUnLoadAction`、UIView を持つ子 C3 の ViewOut、子 C4 の `Dispose(bool)` の override が投げる。(b) 取消の掃除: 締切の前の子 D の取消の callback（PreLoad に渡った token の登録）と D の `AfterUnLoadAction` が投げる。(c) 生成の失敗の回収の中: 子 E の `OnStabled` の失敗の回収で E の `PreUnLoadAction` が投げる。(d) 旧い `UnloadScene("P")` で (a) と同じ形。どの場合も全部の個体が終わり（理由は `Removed` / `ParentRemoved` / `Withdrawn` / `Failed` の今の規則）、`Remove(P)` と旧い Unload は正常に戻り、Director のログは例外ごとに 1 回（`LogAssert`）。同じ名前の `Add("P")` は新しい世代を作る。不合格例: `Remove(P)` が失敗し P が閉じたまま残る（今の revision 14）、取消の掃除の側だけ閉じたまま残る、ログが 0 回か 2 回 |
+| AC6 | N4・N6・S2 | **実体の解放の失敗。** (a) `Remove(P)` の中で子 C の Unity の unload が投げる。兄弟 S と P は終わりまで進み（S は `ParentRemoved`、P は `Removed`、`Removed:P` の通知 1）、`Remove(P)` は `SceneReleaseFailedException`（`Failed` の一覧が C だけ、`End.Reason == Removed`、`InnerException` が元の例外）。C の `WhenEnded` は `ReleaseFailed`（`ReachedReady` は true、`Failure` が元の例外）で完了し、`Removed:C` の通知は 0。`Add("C")` は `Rejected(ReleaseFailed)`、`Remove(C)` は即座に `SceneReleaseFailedException`。`Add("P")` は新しい世代 P' を作り、`Remove(P')` は正常に戻る（隔離した C を P' の部分木に数えない）。(b) P 自身の unload が投げると、P の `WhenEnded` が `ReleaseFailed`、`Remove(P)` は同じ例外型（`End.Reason == ReleaseFailed`）。(c) `ReleaseScene` が投げる場合も (a) と同じ。(d) X > P > C（C は P の NecessaryAlways の子）で、P が `OnStabled` の途中に `Remove(X)` を出し、C の unload が投げ、その後 P の `OnStabled` が投げる（生成の失敗の回収が走る）。C は `ReleaseFailed` のまま、回収は C の解放をやり直さず、`Removed:C` の通知 0。不合格例: `Remove(P)` が正常に戻る、C を `Removed` と報告する、`Remove(P)` が完了しない、P が閉じたまま残る、`Remove(P')` が毎回失敗する、(d) で C が後から `Removed` になる |
+| AC7 | N4 | **drain の途中の閉鎖**（K11 (2)）。C を止めた drain の間に Director を Dispose する。`Remove(P)` は `ObjectDisposedException`、P・C の `WhenEnded` は `DirectorClosed`、`Removed` の通知 0。解放の失敗の後に閉鎖が来た場合は、`Remove` の await は `ObjectDisposedException`（閉鎖が優先）、既に `ReleaseFailed` で終端した個体の `WhenEnded` は変わらない |
+| AC8 | N7 | **停止を作らない。** (a) Home の形（SS-1 の AC17 の `StabledRemovesOwnAncestor_NotReady` を guard として残す）。(b) Result の形: 祖先 R の部分木に締切の後のロード中の子 L があり、Stable の子 H の `OnStabled` が旧い `UnloadScene(R)` を await する。(c) 閉じ始めの後に Active になる子の形: P の撤去の drain の間に、締切の後のロード中だった子 L の `StabledAction` が `await Remove(P)`（と、別の場合に旧い `UnloadScene(P)`）をする。(b)(c) とも止めを外すと全部の個体が終わり、`Remove` と hook が戻る（上限の内）。(c) の L は Ready に達しない。(d) `Remove(P)` の待ちの token を drain の途中で取り消すと、待ち手は OCE、drain は続き P と子が終わる（K10）。不合格例: (b)(c) で上限まで止まる |
+| AC9 | N2 | **撤去の所有と合流。** (a) 子 C が自分の `Remove(C)` で `AfterUnLoadAction` に止まっている時に `Remove(P)` を出す。`Remove(P)` は C の終わりの後に完了し、C の Unity の unload は 1 回。(b) 子 C に旧い Unload の保留（締切の後）が立っている時に `Remove(P)` を出す。C は 1 回だけ外れ、`Remove(P)` はその後に完了する。(c) P の drain の間に子 C へ新しい `Remove(C)` を出すと、例外なく C の終わりで完了する（P と同じ撤去に合流する）。不合格例: (a) で P が C を待たずに終わる、C が 2 回 unload される、(c) で例外 |
+| AC10 | N2・S1 | **木の中の保留の消費**（K12 を親の閉鎖の経路で）。IncrementalAlways の子と、子の Add が祖先として自動生成した個体が、締切の後のロード中に祖先の `Remove` を受ける。どちらも 1 回だけ外れ、祖先の `Remove` はその後に完了する |
+| AC11 | S4・N1・N2 | **SampleGame の枝**（実 Director、`DistanceWorld`）。(a) 距離のセルを Loading で止めたまま季節の切替を始める。季節の `Remove` が Pending の間、`Removed:Season_Spring` は無く、Summer は未発行。止めを外すと、セルと Lighting の `WhenEnded` の後に季節が終わり、Summer の発行は 1 回。`Remove` が戻った直後に `_registry` の未完了 0、`_tracker` の生存 0、`_distance` の残件 0。(b) 同じ枝に companion の Add と major Event の Add が飛んでいる場合も同じ（実 Director で初めて確かめる。SS-0 §6.8）。(c) 待ちを取り消した後の同じ季節への再要求は、旧い季節の個体の `WhenEnded` の後に発行される。(d) drain の途中の Director の閉鎖で切替は `ObjectDisposedException`、次の季節を発行しない。(e) InGame を出る形: `InGameSession` に当たる祖先の撤去の drain の間に、距離の Tick がセルの名前だけの Add を出しても、撤去の後に季節・祖先の Factory は呼ばれない（推奨案では Add は拒否で終わる）。不合格例: セルが生きている間に Summer が発行される、(e) で季節が作り直される |
+| AC12 | §2.4 の移送 5・6 | **失敗の記録の単位。** (a) NecessaryAlways の子 N だけを `Add` し、N の Ready の後に親 P の `OnLoaded` が投げると、元の例外が 1 回ログされる。(b) `NecessaryChildRequestedAfterParent_OwnLoadedFault_RequestsFailWithOriginal` の順で、同じ例外のログが 1 回。(c) 合流した NecessaryAlways の子 N1 が、兄弟 N2 の PreLoad の失敗で `ParentRemoved` で終わり、N1 自身の要求は `SceneNotReadyException(ParentRemoved)`。不合格例: (a) ログ 0、(b) ログ 2、(c) N1 が `Failed` |
+| AC13 | S5 | **診断。** C の `LoadedAction` を止めた drain の間の `CaptureDebugSnapshot` に、P の行で閉じ始め（`closing`）と部分木の残り（項目名の案 `subtreeRemaining`）が 1 以上、C の行で回収の予約（`ParentReclaim` と、需要 0 の `Reserved` の両方を出す）と段（`SceneState`）。止めを外した後は P・C の行が無い。解放の失敗で隔離した名前は行に `releaseFailed` が出る |
+| AC14 | N8 | §5.3 の「guard として残す既存の test」が全部 Passed。§5.2 の「言明が変わる test」は、書き直した言明で Passed |
+| AC15 | S4 | **機械検査。** base で 1 件以上、GO の head で 0 件: `git grep -n "WaitAllIncomplete\|WaitAllLive\|WaitDrainedAsync" -- unity/Assets/SampleGame/InGame/InGameSession/Streaming/Runtime/Season/SessionSeasonController.cs`。GO の head で `TearDownActiveBranchAsync` の本文に、捕捉した個体を渡す `_removeBranch(` の呼び出しが 1 件（§4.9 の delegate） |
+
+各不変条件の失敗経路を含む受け入れ条件: N1→AC3・AC11 (e)、N2→AC1・AC2・AC9・AC10・AC11、N3→AC4、N4→AC6・AC7、N5→AC5、N6→AC6 (d)、N7→AC8、N8→AC14。
+
+### 2.3 ここでは答えない問いと所有する後続スライス
+
+- 発行元を `AddChild`（親の個体を指す形）へ移し、名前だけの Add で枝を作り直す余地を無くす事。Game の台帳・終端の追跡・距離の待ちの削除 → SS-3。
+- 解放の失敗からの回復（再試行、隔離した名前を解く手段） → 利用者が現れた時の後続（program の候補に登録する）。理由は §4.4。
+- 遷移の結果の型、Switch・GoBack の重なり → SS-4。
+- 撤去の policy（片付けの例外の扱い・印・所有）を 1 か所の部品へ寄せる構造の整理 → SS-5（SS-2 は規則を 1 つにし、記録して続ける関数を 1 つにするが、file の割りは変えない）。
+- `WaitService` の token で取り消した待ち手が公開か終わりまで残る（SS-1 の移送 7）→ SS-5。個体の寿命で有界で、契約違反ではない。
+- `AddAndCaptureStableAsync` の非正常経路（SS-1 の移送 7）→ SS-3。
+- 待たれない旧い `BeginAdd` の `Request` の失敗が、個体の失敗でない時にログされない（移送 5 (d) の一部）→ SS-3（旧い入口の最後の扱い。program §10 の 4）。
+- Harness の `step.json` の分類（移送 8）→ Player の build を判定に使う次のスライス。SS-2 は Player の build を判定に使わない（§5.4）。
+- 締切の後でも Unity のロードの直後（Loaded）で取消の掃除へ入り、閉じている部分木の子に `OnStabled` を呼ばない案 → SS-5 の B（SS-1 の §4.6 の案 δ と同じ。`SceneState` の遷移の意味を変えるため）。
+
+### 2.4 SS-1 から移送した 8 項目の分類
+
+| # | 項目（program §9 の SS-2） | 分類 | 理由 |
+|---|---|---|---|
+| 1 | 止まった撤去を revision 13 の規則へ移す | **今回解く**（N5・AC5） | 止まった個体は終わらないので、drain が有限に終わる事（要求 7）と両立しない |
+| 2 | 開き直さない理由 | **今回の前提として採る**（N6） | 片付けの例外は止めずに進め、実体の解放の失敗は終端にするので、開き直す必要そのものが無くなる |
+| 3 | 子孫だけを隔離して親の名前を再利用する | **今回解く**（S2・AC6） | 解放の失敗を部分木の中に閉じ込めないと、親の Remove が有限に終わらないか、親の名前が使えなくなる |
+| 4 | 複合の障害の回復の範囲 | **終端と所有に関わる部分を今回解く**（§4.2 の所有の表・§4.8 の印の表、AC5 (c)・AC6 (d)・AC9）。構造の整理は SS-5 | 終端した個体の再試行（`ResumeStartedMembersAsync` 等）は N4・N6 を破る（A2 の阻害 G1）。片付けの例外を全部の撤去で止めない規則にすると、`FailureReclaim` の区別と、止まった撤去の再開は要らなくなる。待つ側を個体の終端だけに揃えると、`Claim.Completion` と所有期間のずれは待ちの正しさに効かなくなる |
+| 5 | 失敗のログの回数と単位 | (a)(b)(c) と、(d) のうち解放の失敗に由来する物は**今回解く**（AC12、§4.4）。(d) の残りは SS-3 | (a)(b) は 05-scene §5.14 の「個体ごとに 1 回」への既存の違反で、送らない。(c) は SS-2 が失敗の分類を決め直すので単位を同じ所で決める（個体の失敗は個体ごとに 1 回、片付けの例外は例外ごとに 1 回、解放の失敗は個体ごとに 1 回。`Remove` ごとの追加のログは出さない） |
+| 6 | 合流した NA の子の終わり方 | **今回解く**（AC12 (c)） | 05-scene §5.14 の「NA の子の失敗は親の失敗で、親の部分木は `ParentRemoved` で外れる」への既存の食い違い |
+| 7 | SS-1 のレビューの残り | (i) `CascadeParentRemoved` と `CollectLoadedDescendants` の保留の条件の食い違い: **事実で閉じる**（`PendingUnload` は `RemovalMarked` の別名で、両方とも同じ印を除く。`SceneDirector.cs:59-63`・`Unloading.cs:657`・`Instances.cs:717`〔確認〕。違いは前提の分岐だけで、§4.2 の drain が両方を置き換える）。(ii) `osm.scenes` の予約: **今回解く**（AC13）。(iii) 回収の test が hook の回数を言明しない・回収の途中の閉鎖の test が無い: **今回解く**（AC5 (c)・AC7 で同じ経路を言明する）。(iv)(v): §2.3 | (ii)(iii) は drain の診断と終端の言明そのもの |
+| 8 | Harness の build の step の分類 | 後続（§2.3） | Scene の契約ではない |
+
+### 2.5 スライス分割の判断
+
+契機は「独立した変更理由の混在」（木の閉鎖と drain、失敗の 3 分類、SampleGame の枝）。**分割しない。** 失敗の 3 分類は drain の有限性の前提である（片付けの例外で止まった個体と終端の無い解放の失敗が残る限り、親の Remove は終わらないか失敗のまま閉じる）。SampleGame の枝は program §10 の 3（Framework だけを変えて Game を後で合わせるスライスを作らない）と目的の成果そのもの。移送 5・6 のログと終わりの理由は小さく、同じ失敗の経路を触る。代わりに §4.9 の実装の順に止める点を置く。
+
+- 判定定義: GO＝§5.3 の判定必須の test が限定 run で全部 Passed、§5.4 の誤った実装の patch が全部名指しの test で赤、AC15 の機械検査が base と head で期待どおり。NO-GO＝それ以外。
+- 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。program §9 の SS-2 の停止規則（待ちが有限である事を示せない経路が残るなら、その経路を契約から外す案を owner に返す）を適用する。
+- A3 後の例外承認: なし
+- 決定記録: なし
+- 本文へ転記した実装制約: §1.4。
+- 未決事項（人間の価値判断が要るもの）:
+  - **U-1. 閉じ始めた祖先の下への名前だけの Add。** owner が採用した program の C11 の文言は「閉じ始めている時は次の世代の祖先を作って載せる」で、この担当の推奨はそれを改めて「拒む」にする（§4.3）。owner が個別に採った向きの文言を変えるので返す。推奨（拒む）では、閉じている枝の中の遅れた発行元が枝を作り直さず、InGame を出る時の撤去が今と同じく安全に終わる。program どおり（次の世代）なら、InGame を出る時に止まる前の発行元の Add が Session ごと作り直しうるので、SS-2 の中で SampleGame の全発行元を `AddChild` へ移す（SS-3 の大半の前倒し）か、発行元の停止を撤去の前へ動かす変更が要る。A0 だけから代替構成を出した担当も、独立に「拒む」を選んだ（§5.6）。返答に依らない作業（AC1〜AC2・AC4〜AC14）は進める。
+
+## 3. 責務マップ
+
+| file（現在行数〔確認〕） | 責務と変更理由 | 所有者・寿命 | 依存・公開面 | 予想増分 |
+|---|---|---|---|---|
+| 新規 `SceneSystem/SceneDirector.TreeClosure.cs` | (1) 結ぶ前の判定の 1 か所 `CanAttachUnder`（世代の参照の祖先の鎖に閉じ始めた世代・隔離した世代が無いか。N1）。(2) drain の状態を持つ internal の小さな class `SubtreeDrain`（閉じる個体ごと。部分木の生きた世代の数、Active か終端でない世代の数、完了の source。減らす点は世代の終端の公開 `PublishEnd` と Active への到達の 2 か所だけ）。(3) 片付けの code の例外を記録して続ける関数 `RunCleanup`（全部の撤去の経路がここを通る） | Director（調停の不変条件の群） | internal。`SubtreeDrain` は Unity の型に依らず、数の増減と完了だけを持つので単体の test を書ける | +250 |
+| `SceneDirector.Instances.cs`（1452） | `Admit` の祖先の判定（§4.3）、`CascadeParentRemoved` を `Lineage` の受理まで広げて drain の登録へ、`RemoveInstance` の完了を drain の後へ、`SettleUnendedFailure` を解放の失敗の終端へ、`RemoveForRemovalAsync` の再開を消す | Director | internal | +60 / −60 |
+| `SceneDirector.Unloading.cs`（919） | `RemoveSceneCore` の順を「閉じ始め → drain（部分木が Active か終端）→ 部分木の 1 回の 3 相 → 自分」へ（§4.2）。片付けの例外を `RunCleanup` で。失敗した個体だけを次の相から外す（今の `RunReclaimPhases` の形を全部の撤去へ）。revision 14 の閉じたままにする処理を消す。解放の失敗を終端にする | Director | internal | +80 / −120 |
+| `SceneDirector.Loading.cs`（1742） | 内部の生成と結ぶ所の `CanAttachUnder`（`:1243-1251`・`:1304-1327`・`:1495-1523`）。通過待ちの loop を前の世代の終端の通知へ（`:608-642`。起きた後の分岐は §4.2）。T13 の分岐を受理の時点の拒否へ移し、結ぶ時点の検査は残す（`:670-685`）。移送 5 (a)(b) のログ | Director | internal | +40 / −50 |
+| `SceneDirector.FailedLoadCleanup.cs`（483） | `FailureReclaim` の印と、止まった撤去の再開（`ResumeStartedMembersAsync` の解放のやり直し、`RemoveSceneOrResume`、`ResumeUnloadFromCurrentState`）を消し、終端を待つ形へ。移送 6 の終わりの理由 | Director | internal | −80 |
+| `SceneLifetime.cs`（449） | 解放の失敗の終端（`WhenEnded` を `ReleaseFailed` で完了）。`ClearReleaseFailureForRetry` と `FailureReclaim` の除去 | 個体 | internal | +20 / −20 |
+| `ISceneInstance.cs`（128）・`SceneRequest.cs`（354） | `SceneEndReason.ReleaseFailed`、`SceneReleaseFailedException`、文書の意味の改訂（§4.7） | — | 公開（足すだけ） | +50 |
+| `IScenes.cs`（58） | XML comment（木の契約、hook の中の撤去の規則） | — | 公開 | +10 |
+| `SceneBase.cs`（499） | `InvokeUnloadHook` と `Dispose` の呼び出しを `RunCleanup` 経由に（handler を必須に） | 個体 | internal | +5 / −5 |
+| `SceneDirector.DebugSnapshot.cs`（82） | `closing`・`subtreeRemaining`・`Reserved`・`releaseFailed` を足す（AC13） | 観測 | 足すだけ | +25 |
+| SampleGame `SessionSeasonController.cs`（701）、`InGameSessionScene.cs`（:127-136 の配線） | §4.9。adder が `ISceneInstance` を返す delegate と、remover の delegate の 2 つを constructor で受ける（`SessionSeasonController` は `IScenes` を持たない形を保ち、偽の controller の test の境界を変えない） | Game | — | −40 |
+| test | §5 | — | — | +1,300 程度 |
+
+- **行数の警報。** `Loading.cs`・`Instances.cs`・`Unloading.cs` は既に 500 行を超える。新しい規則は新規の partial の `TreeClosure.cs` に置き、既存の 3 file には呼び出しと削除だけを足す（正味は減る見込み）。同じ class の partial なので、program §6 の「1 つの不変条件の群を 1 つの持ち主が守る」に反しない。file の割り直しは SS-5。`SubtreeDrain` は SS-5 で調停を切り出す時の種になる。
+- **配置の理由。** 結ぶ前の判定と drain は、合流・撤去の所有・保留と同じ不変条件の群（調停）に属するので、Director の partial に置く。`SubtreeDrain` だけは状態の持ち主が「閉じる個体ごと」で Director 全体と寿命が違うので、別の internal class にする。
+- **単体テストの方針。** `SubtreeDrain` の数の増減と完了（終端・Active への到達・閉鎖）は Unity なしの表の test（`SubtreeDrainTests`）。時点と結線は実 Director と `TestableSceneDirector` の合成の木で、gate で時点を止めて書く（SS-1 と同じ）。SampleGame の枝は `DistanceWorld`（実 Director）で書く。
+
+### 3.1 印の書き手と消し手（SS-2 の後）
+
+| 印 | 今の書き手（〔調査〕） | SS-2 の後 |
+|---|---|---|
+| `IsClosing`（`MarkClosing`） | `TakeClaim`・`Fix`・`FixReleaseFailure`・予約・取消の決定・`Remove` | 残す。一方向。閉じ始めの同期の区間で部分木の全部の世代に立てる（今も Active・予約の子には立つ。未登録・`Lineage` の受理へ広げる） |
+| `Claim`（`UnloadClaim`） | `TakeClaim`（`Unloading.cs:278-286`） | 残す。executor の印。合流者は `Claim.Completion` ではなく世代の終端を待つ（`Unloading.cs:235-239` を置き換える） |
+| `RemovalMarked`（= `PendingUnload`） | 旧い Unload の保留、`Remove` の印、予約 | 残す（Ready の後の撤去の印。部分木の外の個体への撤去で使う）。閉じている部分木の中では drain が Active への到達で引き取るので、Ready の後の消費まで待たない |
+| `ParentReclaim` | `CollectLoadedDescendants`・`CascadeParentRemoved` | 残す（診断と、閉鎖の経路の判別）。消し手は世代の終端 |
+| `RemoveAfterReady` | `RemoveInstance` | 残す（部分木の外の Ready の後の撤去） |
+| `FailureReclaim` | 10 か所超（`Unloading.cs:616-664`・`:768-832`、`Instances.cs:654`・`:717`、`FailedLoadCleanup.cs:125`・`:164`・`:192`） | **消す。** 片付けの例外の扱いが全部の撤去で同じになるため |
+| `ReleaseFailure` | `FixReleaseFailure` | 残す。終端の印。**消し手は無い**（`ClearReleaseFailureForRetry` を消す） |
+| `ReadyRemovalFailure` | `RunReadyRemoval` | 解放の失敗の終端へ置き換え、消す |
+| `CleanupCompletion` | 取消の掃除 | 残すが、待つ側は世代の終端を待つ |
+| `ReturnedTo` | 通過待ちの loop（`Loading.cs:632-637`） | N6 の後は通らない見込み。Phase B で到達しない事を確かめた上で、置き換えの残骸として消す候補（参照 0 だけを理由にしない） |
+| `DecidedReason` | 各経路 | 残す |
+| 群の `DeferredMemberRemovals` | `ShouldDeferReadyRemoval` | 残す（部分木の外） |
+| `SubtreeDrain`（新規） | 閉じ始め | 閉じる個体ごと。消し手は drain の完了と閉鎖 |
+
+## 4. 設計
+
+### 4.1 あるべき姿と、今との距離
+
+```text
+親の個体 P の閉じ始め（撤去の呼び出しの中、同期）
+  ├─ 閉じ始めの時点の P の部分木 = { 祖先の鎖（ParentCore と Lineage）に P を持つ世代 }  ← 以後は増えない（N1）
+  ├─ drain: 部分木の全部の世代が「Active か終端」になるまで待つ（ロード中は Active へ進むか取消で終わる。polling しない）
+  ├─ 部分木の Active な世代を 1 回の 3 相で外す（今の順。兄弟・親を引ける）。別の executor が持つ世代は、その終端を待つ
+  └─ P 自身の相 → P の終端
+Remove(P) の await = P の終端。正常な戻りは「部分木の全部が正常に終わった」時だけ（N4）
+```
+
+今との距離は 3 つで、どれも調停（program §6 の A）の中の規則の追加と置換で、個体の手順（B）と実体の出し入れ（C）の切り出しは要らない（SS-0 §6.7 の答えと同じ）。
+
+1. **結ぶ判定が経路ごとに散り、直接の親しか見ない**（N1 の経路）。→ 受理と内部の生成の全部が、1 つの判定 `CanAttachUnder`（世代の参照の祖先の鎖に、閉じ始めた世代か隔離した世代があるか）を通る。
+2. **drain が無い**（§1.2 の表の「待たない」の 4 行）。→ 閉じ始めの時点で部分木を数え、通知で減らし、0 になってから 3 相と P 自身の相へ進む。
+3. **撤去の中の失敗が終端を持たない**（片付けの例外で閉じたまま、解放の失敗で `WhenEnded` が未完了、解放のやり直しで終端の後に `Removed`）。→ 片付けの例外は記録して進め、解放の失敗は `ReleaseFailed` の終端にし、終端した個体には触らない。
+
+### 4.2 木を閉じる契約（drain・順・所有）
+
+**閉じ始め。** P の `IsClosing` が立つ時（`Remove`・旧い Unload・保留・回収の予約の確定・取消の決定・閉鎖。SS-1 の定義のまま）を P の閉じ始めとする。閉じ始めの同期の区間で、次を外部の code を呼ぶ前に確定する（SS-1 の「印を確定してから観測を走らせる」と同じ規則。AC3 (d)）。
+
+1. 部分木の全部の世代（登録済み・未登録、`ParentCore` の鎖でも `Lineage` でも P を祖先に持つ物）に `IsClosing` を立てる。締切の前の群の根は取消を決める（今の規則）。
+2. 世代を持たない、または未登録の世代に結ばれた受理済みの要求を `ParentRemoved` で決着させ、その世代を作らずに終える（今の `CloseUnregistered` を `Lineage` の受理へ広げる。AC1 (7)）。
+3. `SubtreeDrain` を作る: 部分木の生きた世代の数と、そのうち Active でも終端でもない世代の数。
+
+**順。** P の flow は (i) Active でも終端でもない世代が 0 になるまで待つ → (ii) 部分木の Active な世代のうち、別の executor が持たない物の撤去の所有を取り、1 回の 3 相（post-order。今の `RunPhases`）で外す → (iii) 別の executor が持つ世代の終端を待つ → (iv) P 自身の相（ViewOut・PreUnload → Unity の unload → AfterUnload・解放・Dispose）。
+
+- (i) の待ちで、締切の前の世代は取消の掃除で終端へ、締切の後の世代は Unity のロードと `OnLoaded` を経て Active（Initializing）へ進む。**閉じ始めの時点でロード中だった世代は、Active に入った時点で P の flow の対象になり、Ready に達しない**（終わりの理由 `ParentRemoved`。Initializing の途中で撤去の所有が勝つ今の分岐のとおり）。これは SS-1 の T11 の「締切の後: Ready の個体」を、親の閉鎖の経路だけ変える（§4.6）。理由は N7: 締切の後の子が Ready まで進むのを待つと、その子の `OnStabled` が閉じている祖先の撤去を await した時に、親は子の Ready を、子は親の終わりを待って止まる（A2 の阻害の指摘）。
+- 1 回の 3 相にまとめるので、部分木の全部の ViewOut・PreUnload が、どの Unity の Scene の unload よりも先に走る（今の「兄弟・親の参照を引ける」の保証を、遅れて Active になった世代にも保つ）。P の Unity の Scene と service の object は (iv) まで生きている。
+- Active な世代は、その Ready（`OnStabled` の戻り）を待たずに外す（Home・Result の形。N7）。
+
+**待ち方。** `SubtreeDrain` の数は閉じ始めの時点で決まり、N1 により以後は増えない。減らす点は、世代の終端の公開（`PublishEnd`）と、世代の Active への到達の 2 か所だけで、0 で `UniTaskCompletionSource` を完了させる。frame の照合と timeout を使わない。要求は、閉じ始めの同期の区間（2）か、その世代の終端で決着するので、要求は別に数えない（S1 の「受理済みの要求 0」は観測で確かめる）。
+
+**同じ名前の通過待ち**（N3）も、前の世代の終端の通知で起こす。起きた後の分岐: 前の世代が正常に終わって辞書から外れていれば登録へ進む。`ReleaseFailed` で終わっていれば、今の `Loading.cs:620-624` と同じくこの世代を `Failed`（`CleanupFailure` 付き）で止める。閉鎖なら閉鎖で終える。
+
+**撤去の所有（executor）の表。** 1 つの世代を終端まで進める executor は、どの時点でも 1 つである。待つ側は executor の完了（`Claim.Completion`）や辞書からの除去ではなく、世代の終端だけを待つ。終端した世代には、どの executor も触らない（N6）。
+
+| 閉じ始めの時の子孫の状態 | executor | 所有の移譲 | P が待つ物 |
+|---|---|---|---|
+| Active（`OnStabled` の途中を含む） | P の flow（(ii) の 3 相） | P が撤去の所有を取る | 3 相の完了（同じ flow） |
+| Active で、別の leader が撤去の所有を持つ | その leader | 移さない | その世代の終端 |
+| ロード中、群の締切の前、群の根 | 群の取消の掃除 | 群へ | 群の全 member の終端 |
+| ロード中、締切の後（群の根でない NA の子、旧い Unload の保留・需要 0 の予約が立っている物を含む） | Active に入った時点で P の flow（(ii)） | 予約・保留の Ready の後の消費は行わない（P の flow が引き取る。1 回だけ外れる） | Active への到達（または途中の失敗の回収の終端） |
+| 受理済みで未登録、世代を持たない要求 | なし（閉じ始めの同期の区間で終える） | — | 決着（同期に済む） |
+| 生成の失敗の回収の途中 | 回収の flow | 移さない | その世代の終端 |
+| `ReleaseFailed` で終端済み（隔離） | なし（誰も触らない） | — | 待たない（終端済み） |
+
+- **executor が失敗した時。** 片付けの例外は executor の中で記録して続ける（§4.4）。実体の解放の失敗は、その世代を `ReleaseFailed` の終端にして、その世代を次の相から外し、executor は残りを進める。どちらでも世代は終端に着くので、待つ側は止まらない。所有を別の executor へ移し直す事は無い（再試行しない）。
+- **生成の失敗の回収と通常の撤去が重なる時**（AC6 (d)）。回収は、別の executor の撤去の終端を待ってから、まだ終端していない世代だけを回収する。終端した世代の解放のやり直しはしない（今の `ResumeStartedMembersAsync`・`ClearReleaseFailureForRetry` を消す）。
+
+**有限性の説明**（要求 7）。前提: 外部の処理（Game の hook、Unity と Content の I/O、`ILoadingDisplay`）が有限の時間で戻るか投げる。
+
+1. drain の集合（部分木の世代）は閉じ始めの時点で有限で、N1（祖先の鎖の全部を見る判定、内部の生成も同じ判定、次の世代 P' への名前だけの Add は P' に結ぶ）により増えない。
+2. 各世代は有限の時間で Active か終端に着く。締切の前の群は取消の掃除（前提で有限）。締切の後の世代は Unity のロードと `OnLoaded` を経て Active へ（前提で有限。途中で失敗すれば回収で終端）。未登録は同期に終わる。別の executor の撤去と回収も同じ手順で終端に着く。片付けの例外は手順を止めず、解放の失敗は終端になるので、途中で止まったまま残る世代は無い。
+3. (ii) の 3 相と (iv) は有限の手順。
+4. 待ちの依存: P は子孫が Active か終端になる事と、別の executor の終端を待つ。子孫が Active になるまでの手順（Unity のロード・`OnLoaded`）は、P の撤去の完了を await しない限り P を待たない。Active になった後の hook（`OnStabled`）が P の撤去を待っても、P は Ready を待たずに外すので閉路にならない（N7・AC8 (c)）。同じ名前の次の世代は旧い世代の終端を待ち、旧い世代は次の世代を待たない（N3）。
+5. 前提が破れた時（hook が戻らない）と、ロード中の子孫の `OnPreLoaded` / `OnLoaded` が閉じている祖先の撤去の完了を await した時は止まる。保証しない範囲として 05-scene に書き、診断（S5・AC13）で止まった所を示す。timeout による打ち切りは入れない（打ち切ると、止まった hook の Scene を正常に終えたと偽るか、閉じたまま残すかのどちらかになる）。
+
+### 4.3 閉じ始めた祖先の下への受理（C11、U-1 の推奨）
+
+**規則（推奨）。** 名前だけの Add（新旧）は、受理の時に定義の祖先の鎖を、各名前の最新の世代で解決する。
+
+- 鎖の中の最新の世代が閉じ始めていて終わっていなければ、要求を同期に拒否する（新しい入口は `Rejected(ParentLeaving)`、旧い入口は世代を作らずに失敗したタスク `InvalidOperationException`。今の T13 と同じ型）。
+- 鎖の中の名前の最新の世代が隔離されていれば `Rejected(ReleaseFailed)`。
+- 鎖の中の名前の最新の世代が、旧い世代の通過を待つ次の世代 P' なら、P' に結ぶ（子の生成は P' の `OnStabled` の後。今の `AddChild` で親が Active でない時と同じ順）。結ぶのは世代の参照で、名前で引き直さない。結ぶ時点にも `CanAttachUnder` を当てる（受理の後に祖先が閉じ始めた時の検査を残す）。
+- 対象の名前そのものの世代だけが閉じ始めている時は、SS-1 のとおり次の世代を作る（T5・T30）。
+- 内部の生成（NA / IA の子、祖先の自動生成）も同じ判定で、閉じ始めた世代の下には作らない。
+
+| 案 | 内容 | 閉じている枝の中の遅れた発行元 | 時点への依存 | 今との差 |
+|---|---|---|---|---|
+| **R（推奨）拒む** | 閉じ始めた祖先の下の名前だけの Add は受理しない | 枝を作り直さない。InGame を出る時、`SessionSeasonController` が止まる前に出たセルの Add は拒まれて終わる（今の T13 と同じ結果を、世代を作らずに同期で返す） | 閉じ始めから終わりまでの窓だけを拒む。祖先が終わった後の名前だけの Add は祖先を作る（C11 の「防がない」のまま） | T13 の失敗を受理の時点の拒否へ早める。新しい入口の結果が `NotReady(ParentRemoved)` から `Rejected(ParentLeaving)` に変わる |
+| N（program の文言）次の世代 | 閉じ始めた祖先が去るのを待って、次の世代の祖先から作る | InGame を出る時、発行元の遅れた Add が `InGameSession` と季節を作り直しうる（発行元を止めるのは `InGameSession` の PreUnload で、3 相では子孫の後。§1.2） | 時点に依らず「名前の個体が在る事を求める」 | SampleGame の全発行元を SS-2 の中で `AddChild` へ移すか、停止の順を変える必要がある |
+
+推奨の理由: (1) 閉じている途中に名前だけの Add を出しうるのは、閉じている部分木の中に住む発行元（その寿命が部分木に結ばれている物）で、それは部分木が終われば止まる。拒む窓は、ちょうどその「遅れた発行元」が生きている窓である。(2) 部分木の外から「外してすぐ載せ直す」呼び手は、`await Remove(P)` の後に Add すれば同じ事を 1 行増やすだけで書ける。対象そのものの載せ直し（T5）は今のまま 1 行で書ける。(3) N は SampleGame を壊すので、SS-3 の前倒し（発行元の移行）を SS-2 に混ぜる事になり、要求 8 の範囲を超える。(4) N で受けた要求を drain が待てば R2-5 に反し、待たなければ閉じた木の外で枝が蘇る（A0 だけから代替構成を出した担当の指摘）。
+
+**C11 の文言の直し。** 推奨が採られたら、program §4.2 の C11 の「居ない時・閉じ始めている時は次の世代の祖先を作って載せる要求になる（今と同じ）」を「居ない時は祖先を作る。閉じ始めている時は拒む」に直す（SS-0 が「今と同じ」は誤りと示した。SS-1 の HANDOFF §4.12）。
+
+### 4.4 失敗の 3 分類と、解放の失敗の終端（R2-6）
+
+| 分類 | 何か | 扱い | 個体の終わり | `Remove` の await |
+|---|---|---|---|---|
+| **片付けの code の失敗**（Game の code） | `OnPreUnLoaded`・`OnAfterUnLoaded`、UIView の ViewOut、取消の callback（`CancellationTokenSource.Cancel` が投げる Game の callback）、`SceneBase.Dispose(bool)` の override | `RunCleanup` が Director のログに例外ごとに 1 回（identity・`Sequence`・どの片付けか）。投げた片付けの残りは実行されない。撤去は止めず、その個体も兄弟・祖先・子孫も先へ進む。全部の撤去（通常の撤去、取消の掃除、生成の失敗の回収）で同じ規則 | 理由は変えない（`Removed` / `ParentRemoved` / `Withdrawn` / `Failed`） | 正常に戻る（Framework の資源の解放と終端は済んでいる。Game の独自の資源の漏れは Game の誤りとしてログで知らせる） |
+| **実体の解放の失敗**（Framework の資源） | Unity の Scene の unload、`IAssetManagement.ReleaseScene` | その個体を次の相から外し、`ReleaseFailed` の終端にする（`WhenEnded` を完了、`ReachedReady` は保つ、`Failure` に元の例外）。`Removed` の通知は出さない。ログは個体ごとに 1 回。名前を隔離する（辞書に残し、同じ名前の Add は `Rejected(ReleaseFailed)`、その個体への 2 回目の `Remove` は即座に同じ型で失敗）。兄弟と祖先は先へ進む。部分木の列挙は世代の参照の鎖で行い、名前で引かない（隔離した個体を次の世代の親の部分木に数えない） | `ReleaseFailed` | 部分木に 1 つでもあれば `SceneReleaseFailedException`（失敗した個体の一覧、対象の `SceneEnd`、最初の元の例外を `InnerException`） |
+| **Director の閉鎖** | Dispose | 今のまま。解放の失敗と重なった時も、まだ終わっていない `Remove` の await は `ObjectDisposedException`（閉鎖が優先）。既に `ReleaseFailed` で終端した個体の `WhenEnded` は変えない | `DirectorClosed` | `ObjectDisposedException` |
+
+- **`SceneBase.Dispose` の分類。** Director が呼ぶ `SceneBase.Dispose()` のうち、Framework の後始末（`ReleaseScene` は Dispose の前に済む。`Unloading.cs:557-558`）は解放、Game が override する `Dispose(bool)` の例外は片付けの code として扱う（A2 の指摘）。Game の誤り 1 つで名前を Director の閉鎖まで隔離しないため。
+- **隔離した名前の行方。** Director の閉鎖と、その後の `ReleaseAll`（05-scene §5.8 の Shutdown 契約）で片付く。自動の再試行はしない: 再試行して安全かは失敗の原因（Scene の handle が無効、Addressables の参照の不整合）で違い、Framework は判定できない。隔離した名前を解く API は、使う利用者が居ないので作らない（§2.3）。
+- **隔離した名前の下の世代。** 親 P の名前を作り直すと、P の NecessaryAlways の子の名前が隔離されていれば、その子の生成は拒否で失敗し、P' の生成は `Failed` になる（決まった失敗で、止まらない）。
+- **旧い入口の戻り方は保つ**（N8）。旧い Unload は今と同じく元の例外を投げる（ラップしない）。旧い `ISceneLifetime.Ended` の 3 値には解放の失敗に当たる値が無いので、今と同じく完了させない（旧い 3 値に値を足すと、旧い購読者の switch を変える）。
+- **revision 14 の暫定と再開を外す。** 通常の撤去・取消の掃除が片付けの例外で止まった個体を閉じたままにする処理（`Unloading.cs:307-337`・`:699-709`）、`FailureReclaim`、止まった撤去の再開（`ResumeUnloadFromCurrentState`・`RemoveSceneOrResume`・`ResumeStartedMembersAsync` の解放のやり直し）を消す。片付けの例外は止めないので撤去は途中で止まらず、実体の解放の失敗は終端になるので、再開する対象が無くなる。
+
+### 4.5 hook の中からの要求と循環（K5 の続き）
+
+- SS-1 の規則（自分の Ready に依存する完了と、Active でない hook からの自分か祖先の `Remove` の完了を await しない）に、**旧い入口の `UnloadScene` / `SwitchScene` で自分か祖先を外す完了も同じ**を足す。SS-2 の後は旧い Unload でも親の撤去がロード中の子孫を待つので、ロード中の子孫の `OnPreLoaded`・`OnLoaded` から祖先の撤去を await すると止まる（今は親の撤去が先に戻るので止まらない）。
+- Active な hook（`OnStabled`）からの祖先の撤去の await は止まらない。閉じ始めの時点でロード中だった子孫が後で Active になった場合も同じ（§4.2 の順）。その子孫は Ready に達しない。
+- SampleGame の hook は、季節の枝の中で祖先の撤去を await していない〔調査〕（`InGameSessionScene` の `OnPreUnLoadedImpl` は同期、`SeasonMajorEventScene.OnLoadedImpl`・`CellCompanionScene.OnLoadedImpl` は asset のロードだけを await）。Home・Result は `OnStabled` からなので止まらない。
+- 停止の検出の仕組みは作らない（SS-1 と同じ理由）。診断は AC13 の `osm.scenes`。
+
+### 4.6 新旧の入口の互換と、SS-1 の契約の行の変更（SS-1 §4.10 の表への追加）
+
+1 つの個体の規則は 1 つで、入口は戻り方だけを変える。
+
+| 振る舞い | 扱い | 理由 |
+|---|---|---|
+| Active な親への旧い `UnloadScene` / `BeginUnload` / `SwitchScene` の旧い側の撤去は、親の個体の終わりで戻り、ロード中の子孫が後に残りうる | **変える。** 部分木の drain の後に戻る（戻る時点が遅くなる。例外の型は変えない） | 木の規則は入口で分けない（C6）。旧い Unload の戻りの時点は「対象の終わり」で、その終わりが部分木の後になる |
+| ロード中の相手への旧い Unload が即時に戻る（窓の中は取消を頼み、外は保留） | **保つ** | SS-1 と同じ。drain は親の撤去の規則で、対象自身がロード中の時の戻り方は変えない |
+| 撤去中・隔離の名前への旧い Unload が即時に戻る（`Unloading.cs:92-96`） | **保つ** | 旧い Unload の「既に撤去中ならスキップ」の戻り方。正常な終わりの報告ではない |
+| 閉じ始めた祖先の下への名前だけの旧い `AddScene` が、受理の後に `InvalidOperationException` で失敗する（T13） | **保つ（型）**。推奨案では受理の時点で世代を作らずに同じ型で失敗する | U-1 |
+| （新しい入口、SS-1 の T11 の行）親の撤去が締切の後のロード中の子を見つけた時、子の要求は Ready の個体を受ける | **変える。** 子は Active に入った時点で親の flow に外され、Ready に達しない。新しい入口の要求は `SceneNotReadyException(ParentRemoved)`。旧い Add の戻り方は SS-1 の T22（祖先の撤去で Ready に達しなかった旧い要求は正常に戻る）と同じ | N7（§4.2 の順の理由）。T11 の表は「親の Remove が子の終わりを待つかは SS-2」とこの所を SS-2 に残していた |
+| 撤去の中の片付けの例外で旧い Unload が失敗し、個体が閉じたまま残る（revision 14） | **変える。** 旧い Unload は正常に戻り、個体は終わる（AC5 (d)） | N5 |
+| 撤去の中の実体の解放の失敗で旧い Unload がその例外で失敗する | **保つ**（ラップしない） | 例外の型を保つ |
+| 旧い `ISceneLifetime.Ended` は解放の失敗で完了しない | **保つ** | §4.4 |
+| 解放の失敗で残った名前への旧い `AddScene` が保存した例外で失敗する | **保つ** | SS-1 のまま |
+
+### 4.7 公開 API の変更（SS-1 の型への追加と、文書の意味の改訂）
+
+```csharp
+public enum SceneEndReason { None = 0, Removed, ParentRemoved, Withdrawn, Failed, DirectorClosed, ReleaseFailed }  // ReleaseFailed を足す
+
+/// Remove の部分木の中で実体の解放が失敗した。失敗した個体は ReleaseFailed で終わり、名前は隔離された。
+/// 隔離した個体への 2 回目以降の Remove も、この型で即座に失敗する（End は ReleaseFailed、Failed はその個体だけ）。
+public sealed class SceneReleaseFailedException : Exception
+{
+    public SceneEnd End { get; }                                // 対象の終わり（対象自身が失敗なら ReleaseFailed）
+    public IReadOnlyList<ISceneInstance> Failed { get; }        // 解放に失敗した個体（対象を含みうる）
+}
+```
+
+- **文書の意味の改訂**（値・member は足さない）: `SceneEnd.Failure`（`ISceneInstance.cs:107`。`Failed` の時だけ → `Failed` と `ReleaseFailed` の時）、`ISceneInstance.WhenEnded`（`:48`。解放の失敗でも `ReleaseFailed` で完了する）、`SceneRemoval`（`SceneRequest.cs:241`。正常な戻りは部分木の全部の正常な終わり、解放の失敗は `SceneReleaseFailedException`）、`SceneNotReadyException.CleanupFailure`（`:204`・`:324`。生成の失敗の回収の中の解放の失敗。`End.Reason` は `Failed` のまま、個体の `WhenEnded` は `ReleaseFailed`）、`SceneRejectReason.ParentLeaving`（親か祖先が撤去を始めている。U-1 の推奨が採られた時）、`IScenes.Remove` と `IScenes.AddChild` の XML comment（木の契約）。
+- 片付けの例外の数を `SceneEnd` に持たせる案は採らない（ログで足り、使う利用者が居ない。A2 の指摘）。`SceneEnd` の公開の constructor は変えない。
+- SS-1 の公開の型の作り直しは要らない（program §9 の止める gate に当たらない）。`SceneEndReason` に値を足す事は SS-1 が予告した（05-scene §5.14、SS-1 の HANDOFF §4.12）。
+
+### 4.8 実装の順と止める点（Phase B の入力）
+
+1. 失敗の 3 分類（§4.4）: `RunCleanup` で片付けの例外を全部の撤去で記録して続ける、`ReleaseFailed` の終端、revision 14・`FailureReclaim`・再開の除去。既存の test の言明の書き直し（§5.2）。**最初の止める点:** SS-1 の判定必須（§5.3）を T1 で流す。
+2. 結ぶ前の判定 `CanAttachUnder`（N1、§4.3）を受理と内部の生成の全部に入れる。
+3. `SubtreeDrain` と §4.2 の順、通過待ちの通知化。**2 つ目の止める点:** AC1〜AC4・AC8〜AC10 を T1 で流し、待ちが有限に書けない経路が見つかれば Phase A へ戻す（停止規則）。
+4. ログの単位と終わりの理由（移送 5・6）、診断（AC13）。
+5. SampleGame の枝（S4）と、言明が変わる Game の test の書き直し。
+
+### 4.9 利用者の code の before / after
+
+**季節の枝の撤去**（`SessionSeasonController.TearDownActiveBranchAsync`）
+
+```csharp
+// Before（:321-367）: 発行元を止めた後、4 段の待ち
+await UnloadCapturedAsync(oldSeason, waitCts.Token);              // 旧い名前の Unload。戻りは寿命の終わりではないので個体の終わりを待ち直す
+await _registry.WaitAllIncomplete(waitCts.Token);                 // Game が記録した発行済みの要求
+await _tracker.WaitAllLive(waitCts.Token);                        // Game が捕捉した個体（遅れて消える Lighting を含む）
+if (_distance != null) await _distance.WaitDrainedAsync(waitCts.Token);   // 距離のセルの要求と個体
+
+// After（SS-2）: 発行元を止め（今と同じ）、捕捉した季節の個体を 1 回 Remove する
+var old = _activeSeasonInstance;                                  // ReadyAdder が返した ISceneInstance（名前の文字列ではない）
+_majorEventDriver?.Stop(); _streamingDriver?.Dispose(); _distance?.Stop(); _companionDriver?.Dispose();
+try
+{
+    await _removeBranch(old, waitCts.Token);                      // 中の要求と子孫が全部終わってから戻る
+}
+catch (ObjectDisposedException) { ThrowIfDirectorClosed(); throw; }   // Director の閉鎖
+// SceneReleaseFailedException はそのまま上へ（切替は失敗。隔離された名前は Director の閉鎖まで残る）
+```
+
+- **注入の形**（A2 の指摘）。`SessionSeasonController` は `IScenes` を持たない今の形を保ち、constructor で 2 つの delegate を受ける: `ISceneInstance` を返す adder（今の `ReadyAdder` を変える）と、remover（`Func<ISceneInstance, CancellationToken, UniTask<SceneEnd>>`）。配線は `InGameSessionScene.cs:127-136`（`Scenes.Add` / `Scenes.Remove` から作る）。偽の controller の test は、偽の adder・remover を渡す。
+- 台帳（`_registry`・`_tracker`・`_distance`）は SS-3 まで残すが、撤去では待たない。SS-2 の test は、`Remove` が戻った直後に台帳が全部 0 である事を、Framework の契約を Game の外から確かめる独立の観測として使う（AC11）。
+- 待ちを取り消した後の再入は、保持した旧い季節の個体の `WhenEnded` を待つ（台帳を待たない）。閉鎖の検出は `ObjectDisposedException` と `IScenes.Closed` で行う（`_distance.HasObservedClose` に頼らない）。
+
+**InGame を出る時**（code は変わらない。意味が変わる）
+
+```csharp
+// ResultScene.OnStabledImpl → SceneFlow.EnterOutGame → SwitchScene(InGameSession → OutGame)
+// SS-2 の後: InGameSession の撤去は、締切の後にロード中のセルが Active になるのを待ち、部分木を 1 回の 3 相で外してから、
+// InGameSession 自身の PreUnload（SessionSeasonController の Dispose）へ進む。
+// その間に出た距離・companion の名前だけの Add は、推奨案では拒否されて終わる（枝を作り直さない）。
+```
+
+**失敗の扱い**（新しい利用者の code。書かなくても止まらない）
+
+```csharp
+try { await Scenes.Remove(branch, ct); }
+catch (SceneReleaseFailedException ex)
+{
+    logger.LogError(ex, "branch release failed: {Count}", ex.Failed.Count);   // 隔離された名前は Add できない
+}
+```
+
+### 4.10 UC ごとの利用者の入力
+
+| UC | 利用者が選ぶ・入れるもの | 機械が決めるもの | 目的からの正当化 |
+|---|---|---|---|
+| 枝を閉じる | 閉じる親の個体（実行時の操作。Add の戻りで得た参照）、待ちをやめる token（任意） | 部分木の範囲、子孫の撤去の順と executor、受理の拒否、待ちの完了 | 「親 1 回の await」以外の入力を求めない（目的の「個別に待機・追跡・回収する必要がない」）。順序・部分撤去・force・timeout・retry の選択肢を足さない（目的レビュー） |
+| 閉じた後の失敗を知る | 例外を catch するか（任意） | 失敗の分類、隔離 | 正常・部分的な失敗・閉鎖を混同しない（要求 6） |
+| 枝の中で子を出す | なし（SS-2 では入力を増やさない。発行元の `AddChild` への移行は SS-3） | 閉じ始めた枝への受理の拒否 | 閉じている枝の作り直しを Game が防がなくて済む |
+
+## 5. テストとレビュー計画
+
+### 5.1 既存の test と SS-0 の証拠の再利用
+
+- **SS-0 の試作の test**（`7a9fc1e1` の `SceneTreeCloseSpikeTests`、K1〜K12）は、場合の組み立てと gate の置き方をそのまま Phase B の新しい test の下書きに使う（AC1〜AC4・AC7〜AC10 は K の番号と対応させてある）。試作の入口（`BeginAddUnder`・`RemoveTreeAsync`）は SS-1 の `AddChild`・`Remove` に置き換える。SS-0 の結果のうち、SS-1 で変わらない経路の観測（K1・K2・K3・K10・K11 の閉鎖）は、同じ現象を再調査しない。
+- **PR #285 の 22 件の patch の言明**と SS-1 の 35 件の patch の言明は、言明が変わらない物を guard として判定必須に残す（§5.3）。
+- SS-0 の「C3 の契約差」の 3 件（`OnDemandChild_JoinsEndsAndReenters`・`ReentrantRemoval_KeepsSuccessorPendingUnload`・`StabledFault_RetainsTargetUntilRemoval`）は、旧い Unload のロード中の相手への即時の戻りを保つので、SS-2 でも変わらない〔調査〕。
+- test の基盤の観測の口は実在する〔調査〕: `SceneLoadGates`・各 Action の gate・`UnitySceneUnloadAction`・`CaptureDebugSnapshot`（`ParentReclaim`・`AdmittedRequests`）・`TrackedRequestCount`・`LiveGenerationCount`・投げる UIView（`SceneDirectorFailedLoadCleanupTests.cs:599`）・`FakeAssetBackend` の解放の記録（`FakeAssetBackend.cs:32`・`:91`。backend の asset の解放だけを記録するので、AC4 の P に asset を持たせる）。
+
+### 5.2 言明が変わる既存の test（Phase B で書き直す）
+
+| test | 今の言明 | SS-2 の後 |
+|---|---|---|
+| G `DistanceSeasonIntegrationTests.ParentExit_WaitsForLoadingCell`（:98） | セルを Loading で止めたまま `Removed:Season_Spring` を待つ（:112） | 季節の `Remove` が Pending で、`Removed:Season_Spring` が無い事を言明し、止めを外した後の順を見る（AC11 (a)） |
+| G `DistanceSeasonIntegrationTests.CanceledSwitch_ReentryWaitsForOldBranch`（:139） | 同じ（:154） | 取消の時点を「撤去の開始の後」にする（AC11 (c)） |
+| G `DistanceSeasonIntegrationTests.OriginReturnsAsDistanceCell_WaitsForSecondLifetime`（:272） | 源流 B を Unloading で止めたまま親の Removed を待つ（:304） | 親の Removed が B の後である事を言明する |
+| G `DistanceBranchClosureTests.DisposeBeforeRequestReturns_FailsSwitch`（:26） | セルの Loading の間に親の Removed を待ってから Dispose（:42） | 親の撤去の開始の後に Dispose（AC11 (d)） |
+| G `SessionSeasonControllerTests` の 4 段の待ちを言明する 7 件（:114・:147・:178・:214・:287・:316・:362） | 偽の controller が子の終端より先に季節の Removed を出し、4 段の待ちを見る | 偽の controller は木を閉じないので、撤去の順の言明は実 Director の `DistanceSeasonIntegrationTests` へ移す。偽の側は、発行元の停止の後に remover を 1 回呼び、その完了まで次の季節を出さない事だけを言明する（major Event の Idle への戻り（:287 系）は残す） |
+| F `SceneLegacyCompatTests.ParentRemovedAfterPreLoad_LegacyThrowsInvalidOperation`（:36） | 子 C が取消を見ない PreLoad の間に、P が辞書から外れるのを待つ（:54-55） | P は C の決着の後に外れる。旧い Add の例外の型（`InvalidOperationException`）は保つ |
+| F `SceneBoundChildTests.NameOnlyAdd_ClosingParent_NoRecreateNoResidue`（:81） | 閉じ始めた P の下の名前だけの Add が `SceneNotReadyException(ParentRemoved)`、旧い入口は `InvalidOperationException` | 推奨案: 新しい入口は同期に `Rejected(ParentLeaving)`、旧い入口は同じ型。`parentCreated == 1` と残留 0 は保つ |
+| F `SceneOperationTests.FailedParent_ReleasesOnlyUnstartedClaims`（:426） | 取消の callback の例外で失敗した P が閉じたまま解放の失敗で残る（revision 14） | P は例外を記録して進み、X の終わりの後に終わる。`Remove` は正常に戻る |
+| F `SceneFailureReclaimTests` の解放の失敗の 6 件（:1019・:402・:1063・:1378・:192・:150） | 片付けの例外で P が閉じたまま、解放の失敗で `WhenEnded` が未完了、`Remove` は元の例外 | 片付けの例外の場合は P が終わる。解放の失敗の場合は、失敗した個体の `WhenEnded` が `ReleaseFailed`、兄弟と P は進む、新しい `Remove` は `SceneReleaseFailedException`。2 回目の `Remove` の即座の失敗と `Rejected(ReleaseFailed)` は保つ。`RootStabledFault_ChildReleaseFails_RootStaysFailed`（:1063）は AC6 (d) の形で、回収が終端した子に触らない事を言明する |
+| F `SceneDirectorFailedLoadCleanupTests.Recover_ResumesFailedPreUnload_AndAllowsReAdd`・`Recover_ResumesFailedAfterUnload` | 片付けの例外で止まった撤去を再開する | 止まらないので、再開ではなく「例外を記録して最後まで外す」の言明に書き直す |
+| SS-1 の T11 の締切の後の場合（親の撤去がロード中の子を見つけ、子の要求が Ready）を言明する test | 子の要求が Ready の個体 | `SceneNotReadyException(ParentRemoved)`（§4.6）。該当の method は凍結の前に検索で列挙する（§5.5 の M1-d） |
+
+探し方と限界: 調査の subagent が `OneStarMaker/Tests/Scene`・`Streaming` と `SampleGame/Tests/Streaming` を、親の撤去の後の辞書・Removed の待ち、片付けと解放の例外、T13 の形で読んだ。helper の中の待ちは拾い切れていない。Phase B の T1 で落ちた test は、この表に無ければ §4.6 の表と照合し、表に無い言明の変化なら Phase A へ戻す。
+
+### 5.3 判定必須テスト（GO 候補 head）
+
+新しい test は 3 class に置く。F `SceneTreeClosureTests`（AC1〜AC4・AC7〜AC10・AC13）、F `SceneRemovalFailureTests`（AC5・AC6・AC12）、F `SubtreeDrainTests`（`SubtreeDrain` の単体。Unity の型に依らない）。前の 2 つは `SceneOperationTestBase` を継ぐ。G は SampleGame の `DistanceSeasonIntegrationTests` に足す。F は `OneStarMaker.Tests.SceneSystem.`、G は `OneStarMaker.Tests.Streaming.`。
+
+| AC | test（新規は案） |
+|---|---|
+| AC1 | F `SceneTreeClosureTests.ParentRemove_WaitsChild_AdmittedAtFactory`・`_AdmittedRegisteredNone`・`_AdmittedInPreLoadedEvent`・`_AfterDeadline`・`_NecessaryChildLoading`・`_IncrementalChildLoading`・`_LineageOnlyAdmission` |
+| AC2 | F `SceneTreeClosureTests.ParentRemove_WaitsGrandchild` |
+| AC3 | F `SceneTreeClosureTests.ClosingSubtree_RejectsBoundAndNameOnlyAdds`・`ClosingSubtree_RejectsGrandchildOfReservedChild`・`ClosingParent_RejectsFromPreUnloadingEvent`・`RemoveFromPreLoadedEvent_DoesNotSpawnIncrementalChild`・`NameOnlyAddAfterNextGeneration_BindsToNextGeneration` |
+| AC4 | F `SceneTreeClosureTests.SameNameNextGeneration_AfterRelease_RemoveDoesNotWait` |
+| AC5 | F `SceneRemovalFailureTests.CleanupFaults_NormalRemoval_ContinueLoggedOnce`・`CleanupFaults_CancelCleanup_ContinueLoggedOnce`・`CleanupFaults_FailureReclaim_ContinueLoggedOnce`・`CleanupFaults_LegacyUnload_ReturnsNormally` |
+| AC6 | F `SceneRemovalFailureTests.ChildReleaseFailure_ParentEnds_ChildQuarantined`・`TargetReleaseFailure_EndsReleaseFailed`・`ReleaseSceneFailure_Quarantined`・`ReclaimAfterReleaseFailure_DoesNotRetry` |
+| AC7 | F `SceneTreeClosureTests.DisposeDuringDrain_DirectorClosed` |
+| AC8 | F `SceneInstanceContractTests.StabledRemovesOwnAncestor_NotReady`（既存）、F `SceneTreeClosureTests.ResultShape_StabledAwaitsLegacyUnloadOfAncestor_Converges`・`LateActiveChild_StabledAwaitsParentRemoval_Converges`・`RemoveWaitCanceled_DrainContinues` |
+| AC9 | F `SceneTreeClosureTests.ParentRemove_WaitsChildOwnedByOtherRemoval`・`ParentRemove_ConsumesChildPendingUnloadOnce`・`ChildRemoveDuringParentDrain_Joins` |
+| AC10 | F `SceneTreeClosureTests.ParentRemove_ConsumesPendingOfIncrementalAndAutoAncestor` |
+| AC11 | G `DistanceSeasonIntegrationTests.SeasonSwitch_SingleRemove_DrainsBranch`・`SeasonSwitch_WithCompanionAndEvent_DrainsBranch`・`SessionExit_LateCellAdd_DoesNotRecreateBranch` と §5.2 の書き直した 4 件 |
+| AC12 | F `SceneRemovalFailureTests.NecessaryChildOnly_ParentLoadedFault_LoggedOnce`・`JoinedNecessaryChild_SiblingFault_EndsParentRemoved`、既存の `NecessaryChildRequestedAfterParent_OwnLoadedFault_RequestsFailWithOriginal`（ログ 1 回の言明を足す） |
+| AC13 | F `SceneTreeClosureTests.StuckDrain_SnapshotShowsSubtreeAndReservations` |
+| AC14 | SS-1 の判定必須の 7 class と、PR #285 の判定必須の F・G の class（§5.2 で書き直した method を含む）の全 method |
+| — | F `SubtreeDrainTests`（全 method。数の増減・Active への到達・終端・閉鎖での完了） |
+
+限定 run の filter は、上の class の完全名をセミコロンで連結する（`SceneTreeClosureTests`・`SceneRemovalFailureTests`・`SubtreeDrainTests`・SS-1 の 7 class・PR #285 の `SceneOperationTests`・`SceneOperationBoundaryTests`・`SceneDirectorTransitionTests`・`DistanceSceneOperationsTests`・`DistanceSeasonIntegrationTests`・`DistanceBranchClosureTests`・`SessionSeasonControllerTests`・`SceneLegacyCompatTests`・`SceneDirectorFailedLoadCleanupTests`）。
+
+### 5.4 誤った実装の patch（判定 C が 1 件ずつ製品へ入れ、名指しの method を含む class を単独で指定して赤を確かめる）
+
+| patch | AC | 誤り | 名指しの method | 期待する失敗の観測 |
+|---|---|---|---|---|
+| W1 | AC1 | drain が Active な子孫だけを待つ（今の振る舞い） | `ParentRemove_WaitsChild_AfterDeadline` | 子を止めたまま `Remove(P)` が完了 |
+| W2 | AC1 | 閉じ始めと drain が `ParentCore` の鎖だけを見て、`Lineage` だけの受理を数えない | `ParentRemove_WaitsChild_LineageOnlyAdmission` | Show を外した後に C が P を作り直す（P の Factory 2 回）か、C の要求が `Remove(P)` の完了の後に決着 |
+| W3 | AC1 | 締切の前の群の取消の掃除を待たない | `ParentRemove_WaitsChild_AdmittedInPreLoadedEvent` | 掃除の hook を止めたまま完了 |
+| W4 | AC2 | drain を直接の子だけにする | `ParentRemove_WaitsGrandchild` | G が残ったまま完了 |
+| W5 | AC3 | 結ぶ前の判定が直接の親の `IsClosing` だけを見る | `ClosingSubtree_RejectsGrandchildOfReservedChild` | `AddChild(N, "Y")` が受理される |
+| W6 | AC3 | 名前だけの Add の祖先の判定を外す | `ClosingSubtree_RejectsBoundAndNameOnlyAdds` | 要求が `Rejected` でない、または P の Factory が 2 回 |
+| W7 | AC3 | 内部の生成で親の閉鎖を見ない | `RemoveFromPreLoadedEvent_DoesNotSpawnIncrementalChild` | I の Factory が 1 回 |
+| W8 | AC3 | 閉じ始めの印を通知の後に立てる | `ClosingParent_RejectsFromPreUnloadingEvent` | 通知の中の `AddChild` が受理される |
+| W9 | AC3 | 次の世代 P' の後の名前だけの Add を、辞書の名前で親を引いて結ぶ | `NameOnlyAddAfterNextGeneration_BindsToNextGeneration` | D が旧い P の下に登録される |
+| W10 | AC4 | 次の世代を旧い世代の解放の前に作る | `SameNameNextGeneration_AfterRelease_RemoveDoesNotWait` | 旧い P の asset の解放の記録の前に Factory |
+| W11 | AC4 | drain に同じ名前の次の世代を数える | 同上 | `AfterUnLoadAction` を外しても、次の世代の Ready まで `Remove(P)` が Pending |
+| W12 | AC5 | 通常の撤去の片付けの例外で止める（revision 14） | `CleanupFaults_NormalRemoval_ContinueLoggedOnce` | `Remove(P)` が失敗、P が閉じたまま |
+| W13 | AC5 | 取消の掃除の片付けの例外で止める | `CleanupFaults_CancelCleanup_ContinueLoggedOnce` | D が閉じたまま、`Remove(P)` が失敗 |
+| W14 | AC5 | 片付けの例外を記録しない、または 2 回記録する | `CleanupFaults_NormalRemoval_ContinueLoggedOnce` | `LogAssert` の回数の不一致 |
+| W15 | AC6 | 解放の失敗を `Removed` と報告する | `ChildReleaseFailure_ParentEnds_ChildQuarantined` | `Removed:C` の通知 1、または `Remove(P)` が正常に戻る |
+| W16 | AC6 | 解放の失敗の個体の `WhenEnded` を完了させない（今の振る舞い） | 同上 | `Remove(P)` が上限まで Pending |
+| W17 | AC6 | 子孫の解放の失敗で親を止める | 同上 | P の `WhenEnded` が Pending か `ReleaseFailed`、`Add("P")` が `Rejected` |
+| W18 | AC6 | 部分木を名前で列挙する（隔離した C を P' の部分木に数える） | 同上 | `Remove(P')` が `SceneReleaseFailedException` |
+| W19 | AC6 | 回収が終端した個体の解放をやり直す | `ReclaimAfterReleaseFailure_DoesNotRetry` | `Removed:C` の通知 1 |
+| W20 | AC7 | 閉鎖を `Removed` と報告する | `DisposeDuringDrain_DirectorClosed` | `Removed` の通知、または `Remove` が正常に戻る |
+| W21 | AC8 | 閉じ始めの時点でロード中だった子を、Ready の後の予約で外す（Ready を待つ） | `LateActiveChild_StabledAwaitsParentRemoval_Converges` | 上限まで止まる |
+| W22 | AC8 | 待ちの token を drain に渡す | `RemoveWaitCanceled_DrainContinues` | 取消の後に子と P が残る |
+| W23 | AC9 | 別の leader が持つ子を drain から外す | `ParentRemove_WaitsChildOwnedByOtherRemoval` | C の `AfterUnLoadAction` を止めたまま `Remove(P)` が完了 |
+| W24 | AC10 | 親の閉鎖の経路で IA の子の予約を引き取らない | `ParentRemove_ConsumesPendingOfIncrementalAndAutoAncestor` | 上限まで Pending |
+| W25 | AC11 | 季節の切替で remover を await せず次の季節を出す | `SeasonSwitch_SingleRemove_DrainsBranch` | セルが生きている間に Summer の発行 |
+| W26 | AC12 | 合流した NA の子を `Failed` で終える（今の振る舞い） | `JoinedNecessaryChild_SiblingFault_EndsParentRemoved` | N1 の理由が `Failed` |
+
+外した物: AC13（診断）は不変条件でなく、assert だけにする。AC15 は機械検査。AC11 (e) は U-1 の決定に依るので、patch は W6 で足りる（同じ判定の誤り）。
+
+- 起点 `-Filter`（発見用）: `OneStarMaker.Tests.SceneSystem;OneStarMaker.Tests.Streaming`（SS-1 と同じ）に、`VfxSystemSceneDirectorTests` と UpdateSystem の Scene の event の購読の test を足す。
+- 全回帰ゲートの適用除外: なし。全回帰ゲートの実行条件: `-WithGraphics`。
+- 統合・Unity テスト: Player の build は判定に使わない。Play で SS-2 の変更を通るのは InGame を出る時の撤去だけで、その経路の順（`ResultScene` の `OnStabled` からの祖先の撤去、ロード中のセルの drain、遅れた Add の拒否）は AC8 (b)・AC11 (e)・AC3 が実 Director で見る。
+- 操作・実行時・目視条件の検証経路: なし。人間の判断が必要な条件: なし。高コスト証拠: なし。判定 C の照合 script の方式: なし（XML で判定する）。
+- 機械検査: `pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1`、AC15。
+
+### 5.5 凍結の前の Unity の実測（M1）と検索（M1-d）
+
+静的な調査で確定できず、凍結する条件の読みを変えうる前提が 3 つある。SS-0 の観測は SS-1 の前の base（`190f265a`）で、SS-1 は生成の flow を書き直したので、今の base で取り直す。
+
+| # | 何を判断するためか | 場合 | 答えの写し |
+|---|---|---|---|
+| M1-a | W1・W2 の言明（今の振る舞いが不合格例である事）が今の base で成り立つか | SS-0 の B1・B2 を SS-1 の `Remove` で: 締切の後のロード中の子と、Factory の中の受理を持つ P を `Remove`。AC1 (7) の `Lineage` だけの受理 | 子より先に完了 → AC1 の不合格例のまま。子を待つ → AC1 の該当の場合は既に成り立つので、patch の言明を直す |
+| M1-b | N1 の内部の生成の経路（`PreLoaded` の通知からの同期の `Remove` の後の IA の子。〔推論〕）と、予約の子の NA の子への `AddChild` が実在するか | P に IA の子 I。P の `PreLoaded` の通知の購読者から `Remove(P)`。予約の子 C の NA の子 N へ `AddChild(N, "Y")` | 作られる・受理される → AC3 (c)(e) と W5・W7 を必須にする。作られない → AC3 は guard、patch で誤りを入れて確かめる（patch の言明は変えない） |
+| M1-c | U-1 の推奨の根拠（InGame を出る時に、閉じている枝の中の名前だけの Add が出るか） | `DistanceWorld` の木の上に `InGameSession` に当たる祖先を置き、その撤去の間に距離の Tick を続ける | Add が出る → U-1 の根拠に記録。出ない（Tick が止まる） → 根拠を「止まる前の発行元の Add は今の code の形からは出ない」に直し、推奨は時点への依存の議論（§4.3 の (1)(2)(4)）だけで残す |
+| M1-d | §5.2 の最後の行（SS-1 の T11 の締切の後の場合を言明する test）の列挙（Unity は使わない） | `OneStarMaker/Tests/Scene` と `SampleGame/Tests/Streaming` を、親の撤去・回収の予約・締切の後の子の Ready の言明で検索して読む | 列挙して §5.2 に書く。0 件なら行を消す |
+
+- 担当と時期: Phase A の主担当が、外部計画レビューの後、A3 の凍結の前に行う。捨てる test file を検証用の checkout（`tools/Harness/README.md` の「実機の検証の scenario」の基盤）に置き、限定 filter の `run-tests.ps1 -WithGraphics` を `watch-unity-run.ps1` 越しに同じ head で 2 回流す。結果が違えば `判定不能` で、凍結の前に原因を書く。
+- test file は git にも Phase A の commit にも入れない。結果（場合ごとの観測と写し）は §5.6 の A3 の採否に記録し、生の XML と log は Artifact Storage の task `ss2-subtree-removal` に stage する。
+- 取らない物: 片付けの例外と解放の失敗の今の振る舞い（SS-1 の test が言明していて、§5.2 の表に書いた）。
+
+### 5.6 A2 の独立レビューと A3 の採否
+
+- A0/A1 主担当・A3 統合担当: Claude Code の desktop の session（Anthropic の Claude）。
+- A2 の入力版: base `2d0a6ad7` の clean な detached checkout、HANDOFF の A1 の copy（sha256 `57f7499303e7b9becadc26ceace0e05b03e32876b2cae496370eb0bc3aa312b3`）。目的レビューは §1.1 の目的と利用者の原文（sha256 `7dac2ab488ab9beeb45fa2bd2e7fb4f4c42b36afb60e9c99e06c04a0ec33a675`）。代替構成は §1 の copy（sha256 `647b775c7ac9755412d6abfb49c06cf5331b03358b35bd3a6f3e881ffe602bbd`）。
+- A2 の担当: 4 観点とも主担当と同じ model の別の subagent（新しい文脈、互いの所見を渡さない）。`独立性制約あり`（同じ系列で、共通の盲点がありうる）。目的レビューと代替構成は同じ担当で、目的レビューの回答を記録した後に A0 を渡した（目的レビューのやり直しが要る時は未関与の担当を使う）。
+
+| A2 | 観点 | 結果 |
+|---|---|---|
+| A2-1 | 目的レビュー | 保証 10 項・作らない物 9 項 |
+| A2-2 | A0 だけからの代替構成 | 1 つの同期の結ぶ関数、部分木の数の通知での待ち、§1.7 は「拒む」、壊れやすい所 10 |
+| A2-3 | アーキテクチャゲート | 条件付き（阻害 1、要修正 5、提案 2） |
+| A2-4 | 不変条件の反証と patch の判定可能性 | 阻害 1、要修正 7、提案 2 |
+
+**A3 の採否**（A1 からの変更は全部この revision に入れた）
+
+| 指摘 | 採否 | 反映 |
+|---|---|---|
+| A2-3 G1（阻害）回収の再試行が `ReleaseFailed` の個体の解放をやり直し `Removed` を出す | 採用 | N4・N6 の経路、§4.2 の所有の表の 2 行（回収の途中、終端済み）、§4.4 の再開の除去、AC6 (d)、W19 |
+| A2-4 #1（阻害）閉じ始めの後に Active になった子の `OnStabled` が親の撤去を待つと止まる | 採用 | §4.2 の順を「drain（Active か終端）→ 1 回の 3 相 → 自分」にし、閉じ始めの時点でロード中だった子は Active で引き取る（Ready に達しない）。§4.6 に SS-1 の T11 の行の変更、AC8 (c)、W21 |
+| A2-4 #2 3 相と drain を並行にすると AC11 (a)・AC2 の順と食い違う | 採用 | 同じ順の変更で解消。AC2 に順、AC11 (a) を「セルと Lighting の後に季節」に |
+| A2-4 #3 予約の子の NA の子への `AddChild` が通る（直接の親だけの判定） | 採用 | N1 を祖先の鎖の判定に、AC3 を drain の窓の中で試す形に、AC3 (c)、W5 |
+| A2-4 #4 次の世代 P' の後の名前だけの Add が旧い P に結ばれる | 採用 | §4.3（最新の世代に結ぶ、結ぶ時点の検査を残す）、AC3 (f)、W9 |
+| A2-4 #5 W2 に検出力が無い。本当の穴は `Lineage` だけの受理 | 採用 | AC1 (7)、閉じ始めの 2 を `Lineage` へ、W2 を差し替え |
+| A2-4 #6 AC1 (3) の期待値の誤り（`PreLoaded` は締切の前） | 採用 | AC1 の期待値を直した |
+| A2-4 #7 名前で部分木を列挙する実装が `Remove(P')` を壊す。N4 の文言 | 採用 | AC6 (a) に `Remove(P')` の正常な戻り、W18、N4 を個体ごとの文言に、§4.4 に参照の鎖での列挙 |
+| A2-4 #8 AC5・AC6 の範囲（取消の掃除・回収・旧い Unload・`ReleaseScene`・`Dispose`） | 採用 | AC5 (a)〜(d)、AC6 (c)、W13 |
+| A2-3 G4・A2-4 #8 `Dispose(bool)` は Game の code | 採用 | §4.4 で片付けの code へ |
+| A2-4 #9 AC4 の観測の口（asset）と無意味な止め、AC1 の順の書き方、AC7 の優先 | 採用 | AC4・AC1・AC7 と §2.2 の冒頭を直した |
+| A2-4 #10・A2-3 G6 `_activeSeason` は名前、注入の形が割れている | 採用 | §4.9 の delegate 2 つ、AC15 の形 |
+| A2-3 G2 印の書き手と消し手の表 | 採用 | §3.1 |
+| A2-3 G3 通過待ちを終端で起こした後の分岐、隔離した祖先 | 採用 | §4.2 の通過待ち、§4.3 の `Rejected(ReleaseFailed)` |
+| A2-3 G5 公開の文書の意味、`CleanupFaults`、2 回目の `Remove` の型 | 採用 | §4.7。`CleanupFaults` は足さない（ログで足り、利用者が居ない） |
+| A2-3 G7 drain の状態の持ち主と数え方、記録して続ける関数の置き場 | 採用 | §3 の `SubtreeDrain`・`RunCleanup`、`SubtreeDrainTests`、要求は数えない |
+| A2-3 G8 `ReturnedTo` の分岐の削除 | 保留 | §3.1 に削除の候補として書いた。到達しない事を Phase B で確かめてから消す（参照 0 だけを理由にしない） |
+| A2-2 1 つの同期の結ぶ関数 | 採用 | `CanAttachUnder` |
+| A2-2 解放の失敗の `WhenEnded` は完了させない（今のまま） | 不採用 | 待つ側が永久に止まる（要求 7 の「終端の無い残留」）。終端を足す（§4.4） |
+| A2-2 壊れやすい所 G（親の drain 中の子孫への 2 回目の Remove は合流） | 採用 | AC9 (c) |
+| A2-2 壊れやすい所 J（InGame を出る時の遅れた Add） | 採用 | AC11 (e)、M1-c |
+| A2-1 目的レビューの保証のうち「Remove の受理後に活性化させない」 | 一部採用 | 閉じ始めの時点でロード中だった子は Ready に達しない（§4.2）。Active（Initializing）へは進む（Loaded の直後で止める案は `SceneState` の遷移の意味を変えるので SS-5。§2.3） |
+| A2-1 「完了の後に枝の callback や Tick が走らない」 | 採用（既存の終端の定義で足りる） | 終端は `Dispose` と台帳の更新の後（§4.4 の扱いのまま） |
+| A2-1 作らない物（Remove の options、Game の追跡の道具、新しい状態値、名前・一括撤去） | 採用 | §4.10 に書いた。この計画はどれも作らない |
+| A2-4 の §2.4 の移送 4 の AC | 採用 | AC6 (d) |
+
+- 影響する A2 観点の再レビュー: §4.2 の順（drain → 3 相）と T11 の行の変更は、A2-3・A2-4 の両方の観点に効くので、外部計画レビューの 1 巡目でこの 2 点を重点として依頼する（A2 を重ねず、外部レビューで受ける）。
+- 独立レビュー・証拠の監査の担当（C'）: Phase A で使っていない系列（Codex が使えればそれ）を残す。
+- 外部計画レビュー: 未実施（Draft PR で依頼する）。
+- 凍結の前の実測 M1: 未実施（§5.5）。
+
+## 6. Phase B 実装結果
+
+未着手
+
+### 動作確認
+
+未着手
+
+## 7. Phase C
+
+未着手
+
+### 全回帰ゲート
+
+未着手
+
+## 8. Phase C'
+
+未着手
+
+## 9. Phase D
+
+未着手
