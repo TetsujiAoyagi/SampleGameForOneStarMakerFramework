@@ -1295,6 +1295,36 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
+        /// N6: P → N（NecessaryAlways）に旧い AddScene("N") だけを出し、N の Ready の後に P の OnLoaded が自前の OperationCanceledException を投げる
+        /// （呼び手の取消でも群の取消でもない）。今の旧い Add と同じく、回収の後に例外なしで戻り、afterOnLoadedTask は走らず、P と N は残らない。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator LegacyNecessaryChildAdd_ParentLoadedOwnCancel_ReturnsWithoutPostProcess()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("P", null, LoadType.OnDemand), ("N", "P", LoadType.NecessaryAlways));
+            var ownCancel = new OperationCanceledException("ss1 parent OnLoaded own timeout under a legacy NA child add");
+            Factory.OnCreated = created =>
+            {
+                if (IsScene(created, "P"))
+                {
+                    created.LoadedAction = _ => UniTask.FromException(ownCancel);
+                }
+            };
+
+            var afterRan = false;
+            var legacy = Director.AddScene("N", () =>
+            {
+                afterRan = true;
+                return UniTask.CompletedTask;
+            }, CancellationToken.None);
+
+            Assert.That(await CaptureAsync(legacy), Is.Null, "N6: the legacy AddScene returns normally when the parent's own step ends with an OperationCanceledException");
+            Assert.That(afterRan, Is.False, "afterOnLoadedTask does not run for a reclaimed N");
+            Assert.That(Director.ContainsScene("P") || Director.ContainsScene("N"), Is.False, "P and N are reclaimed before the legacy call returns");
+        });
+
+        /// <summary>
         /// N6・S3・T8・E3: P → {N, S: NecessaryAlways}。S の PreLoad の間に P を Remove して群を取り消し、取消の掃除で N の AfterUnload が投げる。
         /// 群の根でない N への新旧の要求と Remove は待ち続けずに決着し、兄弟 S の名前への Add も待ち続けない。
         /// </summary>
