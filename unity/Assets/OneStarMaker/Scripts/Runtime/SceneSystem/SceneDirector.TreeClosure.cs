@@ -211,8 +211,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return false;
             }
 
-            var node = parent;
-            for (var depth = 0; node != null && depth < 64; depth++)
+            // 祖先の鎖の全部を見る（N1）。鎖は作成時に生きた親を指すので循環せず、固定の段数で打ち切らない。
+            for (var node = parent; node != null; node = node.ParentCore)
             {
                 if (node.ReleaseFailure != null)
                 {
@@ -243,8 +243,6 @@ namespace OneStarMaker.Runtime.SceneSystem
                         }
                     }
                 }
-
-                node = node.ParentCore;
             }
 
             return true;
@@ -256,8 +254,9 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private static bool IsUnder(SceneInstance x, SceneInstance root)
         {
+            // 祖先の鎖の全部を辿る（固定の段数で打ち切ると、深い世代が部分木の数えから漏れる）。
             var node = x;
-            for (var depth = 0; node != null && depth < 64; depth++)
+            while (node != null)
             {
                 if (node.Lineage is { } lineage)
                 {
@@ -285,7 +284,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         private static int DepthOf(SceneInstance instance)
         {
             var depth = 0;
-            for (var node = instance.ParentCore; node != null && depth < 64; node = node.ParentCore)
+            for (var node = instance.ParentCore; node != null; node = node.ParentCore)
             {
                 depth++;
             }
