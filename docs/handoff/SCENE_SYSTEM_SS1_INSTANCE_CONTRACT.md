@@ -1437,6 +1437,27 @@ E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡
 
 **見られなかった範囲と残存リスク:** Unity の test・AC14 は流していない。`SceneDirector.Transitions.cs` の呼び出し先の細部、DebugStudio の消費側、`SceneDemandTests`・`SceneFailureReclaimTests` の全 method の読み、`RunGenerationCore` の祖先の引継ぎ（`HandOverSurvivingAncestors`）と、受理の後に閉包へ入る前の祖先が他の要求の取り下げで取り消される窓は深く追っていない。
 
+### 独立レビュー 2 巡目（implementation head `a28d8969`、修正差分 `95de34ed..a28d8969`）
+
+- 状態: 完了。2026-12-16。担当・モデル・独立性は 1 巡目と同じ（Claude Opus 5.5 の同じ session。今回は subagent を使っていない）。
+- 入力: 凍結した Phase A は 1 巡目と同じ（`ac8ba7f8` の §1〜§5 は `b9a68573` と同じ。Phase A の revision は変わっていない）。Phase B の実装結果は `ac8ba7f8` の §6 の「未実行」「実行の記録（T1）」「implementation head」「機械検査」「担当」の項（sha256 `1636c2df…`）。修正差分は `95de34ed..a28d8969`（`docs/handoff` を除く。sha256 `aaa15f8a…`）。C' 用の決定記録は渡されていない。§6 の発見 C への対応の項と §7 は読んでいない。修正差分の code・test の comment と T1 の記録の 1 行に、発見 C の指摘の記号（D1〜D4）とその要約が書かれており、読んだ。blind は完全ではない。Unity は流していない。
+
+**前巡の指摘の解消**
+
+- **C'-1: 指摘した経路は解消した。** `Reopen` を消し、`ReleaseClaims` は自分の撤去を始める前に止まった組へ止めた例外を `FixReleaseFailure` で保存する（`SceneDirector.Unloading.cs:317-327`）。取消の掃除が止まった組も同じにした（`:696-709`）。これで `IsClosing` は一方向になる。2 回目の `Remove` は保存した例外で待たずに失敗する。同じ名前の Add は `Rejected(ReleaseFailed)` になる。通過待ちの世代は `CleanupFailure` 付きで終わる（`Withdrawn` にならない）。回収の決着も `CleanupFailure` 付きになる。開き直した個体に `FailureReclaim` の印が残る問題も、開き直しが無くなったので消えた。test は `DeferredRemoveChildReleaseFailure_ParentStaysClosed_NextRemoveFailsFast`・`RemoveStoppedByChildHook_AddDuringRemoval_SettlesAndKeepsLatest`・`RootStabledFault_ChildReleaseFails_RootStaysFailed` を足した。
+- **C'-2: 解消した。** `IsCancellation`（`SceneDirector.Loading.cs:786-819`）は、世代が閉じたか、触れた群の取消が実際に立った時だけ取消とする。hook が自分で投げた `OperationCanceledException` は、締切の前でも `Failed` になる。旧い入口は `ThrowLegacyNotReady` で今と同じく正常に戻る。test は `RootPreLoadOwnCancellationException_FailsNotParentRemoved`。
+
+**修正差分が持ち込んだ、現在の問いを阻害する欠陥（1 件）**
+
+- **C'-3: 撤去・取消の掃除が実体の解放以外の例外で止まった時も、旧い入口の戻り方が変わった。** 確信度: 中〜高。
+  - 違反する条件: N6、§4.10。「変える」行の 11（M9）が対象にするのは「解放の失敗で残った名前」だけである。§4.3 は、通常の `Remove`・Unload の hook の失敗の扱いを対象外（SS-2）とし、`ResumeUnloadFromCurrentState` も変えないとする。§2 の「言明が SS-1 で逆になる test」は 4 件が正とされている。
+  - 一次証拠: 修正の後の `ReleaseClaims` と `CleanupCanceledScene` の catch は、止めた例外の種類を見ずに `FixReleaseFailure` を立てる。子の PreUnload・ViewOut の hook、取消の callback、子孫の列挙の例外も対象になる。立った後は `Admit`（`SceneDirector.Instances.cs:279`）が旧い入口の Add も拒み、`CompleteLegacyAdd` はその例外を投げる。
+  - 順序: base（`190f265a`）では、`ReleaseClaims` は所有を外して完了させるだけで、P は Stable のまま再び使えた。修正の後は、旧い `UnloadScene("P")`／`BeginUnload("P")` の撤去が子の PreUnload の例外で止まると、P は閉じたまま「解放の失敗」として残る。その後の同じ名前の旧い `AddScene("P")`／`BeginAdd("P")` は、今の正常な戻り（P で完了する）でなく、その hook の例外で失敗する。P が取った子 C への旧い `BeginUnload("C")` も、C を外せなくなった。
+  - 既存の test の言明の書き換え: `SceneOperationTests.FailedParent_ReleasesOnlyUnstartedClaims`（取消の callback の例外で P の撤去が止まる場合）で、「通過待ちの旧い Add は P で完了する」「C は改めて撤去できる」を、「その Add は失敗で決着する」「P と C は閉じたまま」に書き換えた。この test は凍結した 4 件に入っていない。新しい入口でも、hook の失敗で残った個体への Add が `ReleaseFailed`（「前の世代が解放の失敗で残っている」）で拒まれ、理由の名と合わない。
+  - 直し方の向きと判断: §4.2 の `IsClosing` の一方向（開き直さない）と、N6 の旧い戻り方を保つ事の両方を満たす形は 2 つ考えられる。(i) 実体の解放の失敗だけを `ReleaseFailure` として扱い、hook の失敗で止まった個体には旧い入口の今の戻り方（P で完了する Add、改めて出せる Unload）を写す。(ii) 旧い戻り方を変える行として §4.10 に足す。(i) は凍結した条件の中で B が直せる見込み。(ii) は凍結した条件を変えるので、owner の判断で Phase A を新しい revision として開くことになる。この担当は (ii) を選ばない。(i) で直せるかは B が確かめる。
+
+**後続の入力（今回の差分から）:** `OwnFault`（`SceneLifetime.cs:206-210`）を使った NA の子への直接の要求の扱いと、`PublishEnd` で最新の世代を生きた前の個体へ戻す変更（`SceneDirector.Instances.cs:1068-1078`）は、読んだ範囲で凍結した条件に反しない。1 巡目の後続の入力 6 件は、今回の差分の対象外で未解消のまま。
+
 ## 9. Phase D
 
 未着手。
