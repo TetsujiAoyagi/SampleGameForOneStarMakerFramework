@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `C`（A3 revision 6 を 2026-12-16 に凍結。revision 6 の Phase B を 2026-12-16 に完了（§6）。発見 C と独立レビューの着手待ち。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
+- status: `C`（A3 revision 6 を 2026-12-16 に凍結。revision 6 の Phase B を 2026-12-16 に完了（§6）。発見 C を 2026-12-16 に完了（§7。阻害の指摘なし）。独立レビューの完了待ち、その後に判定 C。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
 - branch: `claude/content-loadable-per-load`
 - implementation base commit: `ee0cc367`（develop、PR #299 のマージ。A1 を始めた時点）
 - implementation head commit: `831045a3`
@@ -20,10 +20,10 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: high` で独立レビューと証拠の監査を行う）
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（構造・契約のレビュー）と独立レビュー（C' の前半）。動作確認は対象なし（§5「操作・実行時・目視条件の検証経路: 対象なし」）。
-  - 次の作業: 発見 C は implementation base `ee0cc367` から implementation head までの差分を §2〜§5 と照合する。独立レビューは C' 用の blind 入力（未生成。進行役が implementation head から作る）だけで読む。
-  - 読む範囲: 発見 C は既定（§0〜§8）。独立レビューは所定の blind 入力だけ。
-  - 必要な権限: 発見 C は Unity 不要（読むだけ）。判定 C の実行は発見 C と独立レビューの収束の後。
+  - 次の Phase・役割: 独立レビュー（C' の前半。発見 C は完了、§7）。独立レビューが阻害の指摘なしで終わった後（または指摘を B で直し、指摘した担当が修正差分を確かめた後）に判定 C。動作確認は対象なし（§5「操作・実行時・目視条件の検証経路: 対象なし」）。
+  - 次の作業: 独立レビューは C' 用の blind 入力（未生成。進行役が implementation head から作る）だけで読む。判定 C は §5 の判定必須テスト（限定 run と P1〜P6 の patch の run。P6 は完全名ごとの 3 run、P1〜P5 は patch ごとに別の Editor process）を implementation head で取り、§7 の発見 C の「判定 C への申し送り」と「未確認」（P1 の AC3a の経路）を読んでから patch を書く。
+  - 読む範囲: 独立レビューは所定の blind 入力だけ。判定 C は既定（§0〜§8）。
+  - 必要な権限: 判定 C は Unity（sandbox 外の承認済み経路で `pwsh tools/run-tests.ps1`）。発見 C と独立レビューの収束の後に始める。
   - 停止規則: 阻害の指摘は B へ戻す。設計判断が要る指摘は、ワークフローの「新しい事実の分類」で A 再開かを決める。
   - 引き渡さないもの: 独立レビューに発見 C の所見と §6 の T1 の経過を渡さない。
   - 担当の起動の形: commit は担当が切り、push と PR の状態ブロックは進行役（PR #300 の作業 session）が行う。Unity を起動する担当は、起動の前に動いている Unity の process と空きメモリを確かめる。
@@ -292,7 +292,32 @@ session の修正の配置の理由: 直す対象は session が native の task
 
 ## 7. Phase C
 
-未着手。
+### 発見 C（2026-12-16）
+
+- 種別: 発見 C。担当: Claude（Anthropic）、非対話の新しい session（実装・計画の session の会話を持たない）。
+- 入力: implementation base `ee0cc367` から head `831045a3` の完全 diff（`git diff ee0cc367 831045a3`。10 file、+1320 / -127）、§0〜§6、§6 の T1 の記録。evidence bundle は作っていない（取得案内は未生成のまま。発見 C は commit 固定の diff で読んだ）。Unity は使っていない。
+- 機械検査（head `831045a3` と同じ tree の HEAD で）: `pwsh tools/contract-audit.ps1` 違反 0（検査 1〜9、警告 0）。`pwsh tools/docs-audit.ps1` 違反 0（警告 7 件は検査 3 の「§7/§8 が埋まっている」で、この HANDOFF を含む既存の HANDOFF に出る。exit code に影響しない）。
+- 構造適合（§3 の責務マップと照合）:
+  - `ContentDirectorySession.cs`（774 → 775 行）: 3 つの load から `Preserve()`・`AttachExternalCancellation`・`terminalCleanupOwnsCounter`・`DrainAbandoned*` が消え、観測者 `ObserveNative`（`async UniTaskVoid` 1 つ）が入った。§3 の「観測者 1 つ」に対し、呼出側の待ちを包む private の `AwaitThroughObserver`・`AwaitHandoff` が増えた（§6 に B が記録）。private で、新しい型・状態・公開面・依存は無く、§4 の「名前は B が決める」の範囲と読む。counter の関数・`ReleaseToken`・`CleanupAbandonedInstance`・`_failedCleanups`・close の経路は diff に無い（変えていない）。
+  - `UnityContentDirectoryBackend.cs`: `LoadObjectAsync` だけが変わり、型の不一致の時は作った個体を解放する。コメントは §4 の指示どおり「検証する」。
+  - `BuildContentDirectoryIntegrationTests.cs`: fixture の作成を `CreateFixture(bool)` へ移しただけで、既存の test の手順と assert は同じ（`git diff -w` で、移した行は同じ文）。`ContentEnvNames` の共有と `partial` 化。
+  - `ContentDirectorySessionTests.cs` は `partial` の 1 語だけ。新しい 2 file はどちらも `#nullable enable`、asmdef の変更は無い。
+  - 行数の警報: `BuildContentDirectoryIntegrationTests.SameEntry.cs` 540 行は 非分割妥当（§3 の B の判断に同意。1 つの `[UnityTest]` の凍結した順の case 列と、それだけが使う包み・予算の入れ子 class で、変更理由は 1 つ）。`ContentDirectorySession.cs` と `ContentDirectorySessionTests.cs` の 500 行超は base から在る（このスライスが作った劣化ではない）。
+- 受け入れ条件と test の照合: §2 の 2 つの表の手順を test の code と 1 行ずつ照合した。AC3a〜AC2c は表の順（`SameEntryCaseOrder`）、各 case の前の台帳・copy の assert、完了の記録の assert、case の ID 付きの message（`RunCaseAsync` が assert 以外の例外も ID 付きの失敗にする）、包みの (i)(ii)、cache の作り方が表どおり。AC6a〜AC6g は 8 つの名前が §3 と一致し、fake の 3 つの load が `async UniTask<T>` の method、上限 600 frame の `UniTask.Yield` の待ち、load の呼出し 1 回の assert、`[AC6x]` の message が §2 どおり。
+- 失敗経路（session の観測者。§4「変えない事」と I2・S3 に照らして読んだ。main thread の前提）: 成功（観測者が `_liveTokens` を足してから `TrySetResult`、呼出側は数えない）、取消が先（`TrySetResult` が false で数を戻して後始末、失敗は `_failedCleanups`）、native の失敗（`TrySetException`、取消が先なら何もしない）、結果を受けた後の取消（3 経路とも呼出側が後始末して数を戻す）、同期の完了・同期の取消（AC6g の形。`ct.Register` が登録の中で同期に `TrySetCanceled` を試み、受け渡しが先に済んでいれば何もしない）、native の同期の throw（観測者を起動する前に外の `try` が受ける）。どの経路も観測者の finally の `CompleteOperation()` が 1 回で、呼出側の区間も finally で 1 回。受け渡しは必ず `AwaitHandoff` が 1 回 await するので、観測されない例外は残らない。I1・I2・S3 を破る順序は見つからなかった。
+- 誤った実装の patch の言明の読み（head `831045a3` の code で、限定 filter に入る事・誤りへの到達・assert）:
+  - P2 → AC1: 赤になる経路を読めた。copy ごとの個体が直後に解放されるので、AC1 で 2 つ目の copy の material・texture は確認点で `== null`（AC4 が示す unload の速さ）。AC3a・AC3b は copy の material を見ず、AC3a の Load の handle は自分の個体を持つので先に落ちない。
+  - P3 → AC3b: 経路を読めた。包みの保留で、遅れた cleanup の時点に再要求の token が必ず生きており、それも解放されると全ての参照が落ち、確認点の `AssertDependenciesAlive(... handle.Value ...)` が `[AC3b]` で落ちる。
+  - P4 → AC4: 経路を読めた。AC3a〜AC5 は「残る」側だけを見るので通り、AC4 の `AssertUnloadedWithinCheckpointAsync` が `[AC4]` で落ちる。
+  - P5 → AC5 または AC4: 経路を読めた。`entry.Object.Release()`（このスライスの後は一度も load されない個体）が投げれば session が `OperationFailed` に包み AC5 の code の assert が落ちる。投げなければ作った個体が漏れて AC4 で落ちる。同じ id の他の個体の参照を落とす形なら AC5 の copy の assert で落ちる。どれも許した ID。
+  - P6 → AC6a・AC6b・AC6c: 経路を読めた。取消の時点で base の drain の 2 回目の `await` が `MemoizeSource` 越しに `async UniTask` の source の 2 つ目の continuation を登録して投げ、drain の finally が走らない（§6 の eval と同じ形）。close は 600 frame の上限の assert で `[AC6x] 取消の後の close が 600 frame の内に終わらない` で落ちる。それより前の assert（取消、close が未完了、unregister 0 回）は base の形でも通る。
+  - P1 → AC3a または AC3b: 確かめられない（判定 C の patch の run に残す）。AC3b は実測（載っている間の 2 回目の `LoadAsync` が失敗する）どおりなら `[AC3b] 予期しない例外` で落ちる。AC3a の「load の途中の 2 回目の `LoadAsync`」の native の振る舞いは測っていない。例外なら `[AC3a]` で落ちるが、native の待ちが終わらない形なら、AC3a の `await instantiate`・`await load` に上限が無いので `[Timeout]` で落ち、message が AC の ID を持たない（判定定義では赤と数えない）。code の読みで、そうなるとも、ならないとも示せない。
+- 現在の問いを阻害する指摘: なし。
+- 後続スライスへ移送する指摘: なし（Addressables の `LoadBackendAssetDedup` の同じ形は §2 で既に記録済み）。
+- 判定 C への申し送り（指摘ではない）: P6 の patch は、head では `_liveTokens` を観測者が数えるので、base の形へ戻す時は呼出側の加算（Object は await の直後、Scene・Instantiate は return の直前）と、Scene・Instantiate の「結果を受けた後の取消」の分岐に head が足した数の戻しも base に戻す（3 経路を base の形に揃える。§5 の言明どおり）。
+- findings ledger: 阻害・重要の指摘は無い。上の 2 つの記録（helper 2 つの追加、`SameEntry.cs` の 540 行）は軽微・obvious・accepted（B の §6・§3 の記録と同じ判断。修正なし）。
+- 実行したテスト: なし（発見 C は Unity を使わない。§6 の T1 を入力にした）。
+- 未確認: P1 の AC3a の経路（上）。動作確認は §5 で対象なし。
 
 ### 全回帰ゲート
 
