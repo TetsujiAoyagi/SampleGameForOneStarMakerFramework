@@ -5,7 +5,7 @@
 このtracked文書の全Phase欄では、各成果物の取得案内を渡す既存の引渡し先・担当と状態（未生成／未保存／ローカル固定済み（未昇格）／引渡し未完了／確認済み）を、公開可能な範囲で記録する。取得に使うreference・期待packageSha256の実値、ローカルpath、内部catalog/receiptはこの文書へ転記しない。
 
 - type: `slice`
-- status: `A`（A3 revision 3 を 2026-12-16 に凍結。Phase B が 2026-12-16 に §4 の差し戻しの条件「§3 に無い file が要る」に当たって止まり、Phase A へ戻した。観測は §6。revision 4 の A3 統合案を 2026-12-16 に作り、外部計画レビューと owner の凍結を待つ。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
+- status: `A`（A3 統合案 revision 5、2026-12-16。revision 4 への外部計画レビュー（PR #300 のコメント、head `af91d633`）を §5.1 で採否に分けた版。owner の凍結を待つ。program [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) §10 の U12）
 - branch: `claude/content-loadable-per-load`
 - implementation base commit: `ee0cc367`（develop、PR #299 のマージ。A1 を始めた時点）
 - implementation head commit: `未固定`
@@ -20,8 +20,8 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: high` で独立レビューと証拠の監査を行う）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A（revision 4 の A3 統合案の外部計画レビューと、owner の凍結）。
-  - 次の作業: 進行役が A3 案（この票を含む commit）を Draft PR #300 へ push し、状態ブロックを更新して外部計画レビューを頼む。外部の指摘の採否は Phase A の主担当が §5.1 の revision 4 に書く（設計・受け入れ条件を変えたら、影響する A2 観点の再レビューの要否も書く）。owner が凍結を承認したら、§0 の A3 凍結記録に revision 4 の承認を書いて凍結版を commit し、票を Phase B へ向ける。Phase B は commit `cd12b668` の実装の上から §4 の (4)・(5) を行う。
+  - 次の Phase・役割: Phase A（revision 5 の owner の凍結。外部計画レビュー 2 は revision 5 に入れた）。凍結の後は Phase B。
+  - 次の作業: owner が revision 5 を読んで凍結を判断する。凍結の後、B は §0〜§5 を読み、§4 の順に実装する（revision 3 の B の commit `cd12b668` の上に session の修正と AC6 の test を足し、§4 の backend のコメントを直す）。
   - 読む範囲: 全節（Phase A の既定）。revision 4 の変更は本文に「revision 4」と書いた所と §5.1 の revision 4。
   - 必要な権限: なし（文書だけ）。
   - 停止規則: Phase A の規則のまま。owner の凍結の前に Phase B を始めない。
@@ -146,12 +146,13 @@ session の修正の配置の理由: 直す対象は session が native の task
     - native の契約を「返す task は複数の await を許す」に変え、backend の側で包む: 不変条件を各 backend の実装者に押し付け、今回の欠陥が fake で隠れたのと同じ構図を残す。採らない。
     - drain が `operation.Status` を毎 frame 見て、`MemoizeSource` が保存した結果を読む（2 回目の await をしない）: 1 人目の待ちの `GetResult` に依る polling で、取消と完了の順の推論が不明瞭になる。採らない。
     - `AttachExternalCancellation` をやめ、呼出し側も native の終端まで待つ: 取消で呼出し側の待ちが即座に終わる今の振る舞い（既存の `CancelledSceneLoad_DrainsNativeCompletionBeforeUnregister` 等が見る）を変える。採らない。
-  - 変えない事: 取消の後に完了した結果を session が解放する事、取消が native の load を止めない事、取消で呼出し側の待ちが即座に終わる事、close が全ての処理の終端を待つ事、`_failedCleanups` の再試行、例外の写し方（呼出し側は `OperationCanceledException` をそのまま、他を `ContentDirectoryException`（`OperationFailed`）に包む）。既存の fake の test（`UniTaskCompletionSource` を返す fake）も観測者を通るので、今と同じ結果になる事を見る。
+  - 変えない事: 取消の後に完了した結果を session が解放する事、取消が native の load を止めない事、取消で呼出し側の待ちが即座に終わる事、close が全ての処理の終端を待つ事、`_failedCleanups` の再試行、処理の数が操作ごとに必ず 1 回だけ終端する事（今の `terminalCleanupOwnsCounter` が守る契約。変数の形は観測者の数え方に置き換わってよい）、後始末が終わるまで unregister しない事、native が同期に完了・同期に投げる経路と、入口で既に取消されている経路の今の振る舞い、main thread の前提。製品に test のための強制の unregister を足さない（test の失敗で片付けが終わらない時は、既存の test runner の隔離と停止で扱う）。新しい汎用の async の基盤・公開 API・台帳・cache・schema は変えない、例外の写し方（呼出し側は `OperationCanceledException` をそのまま、他を `ContentDirectoryException`（`OperationFailed`）に包む）。既存の fake の test（`UniTaskCompletionSource` を返す fake）も観測者を通るので、今と同じ結果になる事を見る。
 - 新しい test の流れ（case の順は §2 の表の順で凍結する。patch の赤の位置がこの順に依る）:
   1. fixture を作って Full で 1 回 build し、`ContentTransportPublisher.Publish` と `LocalContentArtifactSource` で install する（HTTP の取得元と Incremental の build は既存の test が見るので使わない）。source の asset を消してから Play に入る（`SAMPLEGAME_CONTENT__RUNTIMEMODE=addressables`。既存の test と同じ）。
   2. session 1（cache なしの `AssetManagement`）で AC3a・AC3b・AC1・AC2a・AC2b・AC5・AC4 を走らせる（AC4 が close する）。
   3. session 2（cache を持つ `AssetManagement`、§2 の AC2c）で AC2c を走らせ、close する。
   4. Play を出る。
+- B が直す既存の実装（`cd12b668`）の 1 点: `UnityContentDirectoryBackend.cs` のコメント「`BuildContentDirectoryIntegrationTests` が確かめている」は、AC1 以降が通るまで断定しない書き方（「が検証する」）にする。判定必須の test の合格の後に断定へ戻してよい。
 - Phase B から Phase A へ差し戻す条件: `new Loadable<Object>(ref id)` が製品の経路で使えない（例外、別の実体を返す、片方の解放が他方を壊す）。AC3a の前提（2 つ目の委譲の入口で 1 つ目の実 backend の task が未完了）か、AC4・AC2c(3) の 10 frame の窓が、unpatched の run で成り立たない。§3 に無い file・公開 API・asmdef の参照が要る。session の取消の経路が上の形で直らない（AC6a〜AC6g のどれかが直した session で通らない、または既存の `ContentDirectorySessionTests` の test が落ちる）。
 - 対象外を維持する方法: Scene の経路（session の `LoadSceneAsync` の native の task の待ち方だけは上の形に揃える。Scene の二重 load・台帳の規則は変えない）・台帳・cache・`AddressableBackend`・`AssetManagement` の code に触らない。session は §3 の行に書いた所だけを変える。既存の test の assert を変えない。
 
@@ -169,7 +170,7 @@ session の修正の配置の理由: 直す対象は session が native の task
   | 既存の session の取消・drain の規則を保つ | `OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests` の既存の test 全部 |
 
   限定 run の filter: `OneStarMaker.Tests.Editor.Build.BuildContentDirectoryIntegrationTests;OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests`。実機の証拠（T3）: なし。
-- 誤った実装の patch（patch の file は判定 C の担当が言明から書く。P1〜P5 の名指しの test は `SameEntryHeldByManyHoldersLoadsAndReleasesIndependently` で、限定 filter はその完全名。P6〜P13 の名指しの test は表の AC6 の test で、限定 filter は `OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests`。P1〜P5 は session を直した head に当てる）:
+- 誤った実装の patch（patch の file は判定 C の担当が言明から書く。P1〜P5 の名指しの test は `SameEntryHeldByManyHoldersLoadsAndReleasesIndependently` で、限定 filter はその完全名。P6 の名指しの test は AC6a・AC6b・AC6c の 3 つの test で、限定 filter は `OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests`。P1〜P5 は session を直した head に当てる）:
 
   | patch | 言明 | 受け入れ条件 | 失敗の message に許す AC の ID |
   |---|---|---|---|
@@ -178,14 +179,9 @@ session の修正の配置の理由: 直す対象は session が native の task
   | P3 | 取消の遅れた cleanup（session の観測者の、取消が先に勝った時の後始末）が、自分の asset に加えて、自分より後に backend が返した同じ entry の生きている token があれば、それも解放する（過剰な解放。AC3b では包みの保留で、その token が必ず在る） | AC3b | AC3b |
   | P4 | `DirectoryAsset.Release` が `Loadable.Release` を呼ばない（参照の漏れ） | AC4 | AC4 |
   | P5 | 型の不一致の時に、作った個体でなく `entry.Object` を解放する | AC5、AC4 | AC5 または AC4（`entry.Object` の解放が例外になれば AC5、ならなければ漏れを AC4 が捕まえる） |
-  | P6 | session の `LoadAssetAsync` だけを base の形に戻す（native の task を `Preserve()` して `AttachExternalCancellation(ct)` で待ち、取消されたら base の `DrainAbandonedAsset` と同じ処理がもう一度 await する） | AC6a | AC6a |
-  | P7 | session の `LoadSceneAsync` だけを P6 と同じく base の形に戻す | AC6b | AC6b |
-  | P8 | session の `InstantiateAsync` だけを P6 と同じく base の形に戻す | AC6c | AC6c |
-  | P9 | 観測者が native の例外を handoff へ移さずに捨てる（`catch` で受けて何もしない。呼出し側の待ちは終わらない） | AC6d | AC6d |
-  | P10 | 観測者が、native が例外で終わった時に `CompleteOperation()` を呼ばない（成功の経路でだけ呼ぶ） | AC6e | AC6e |
-  | P11 | 観測者が、handoff の `TrySetResult` が false の時（取消が先に勝った）に後始末を走らせない（結果の漏れ） | AC6a、AC6b、AC6c | AC6a（名指しは AC6a の test） |
-  | P12 | 観測者が、handoff の `TrySetResult` の成否に依らず結果を後始末する（呼出し側が持つ token の過剰な解放） | AC6f | AC6f |
-  | P13 | 呼出し側が結果を受けた後に `ct` が立っていた分岐で、Scene と Instantiate の経路が `_liveTokens` を戻さない | AC6g | AC6g（名指しは AC6g の Scene と Instantiate の 2 つの test） |
+  | P6 | session の `LoadAssetAsync`・`LoadSceneAsync`・`InstantiateAsync` を base の二重の await の形に戻す（native の task を `Preserve()` して `AttachExternalCancellation(ct)` で待ち、取消されたら base の `DrainAbandoned*` と同じ処理がもう一度 await する） | AC6a、AC6b、AC6c | 3 つの test がそれぞれ自分の ID（AC6a・AC6b・AC6c）で落ちる事（3 経路それぞれで赤の理由を確かめる） |
+
+  AC6d〜AC6g は patch を持たない回帰の test として残す（外部計画レビューの「代表 1 種で十分、patch の増殖は不要」を採った。§5.1）。AC6c の GameObject の観測は fake の instance の GameObject で、実 Content の instance の破棄は既存の Unity の test と AC1〜AC5 が見る保証であり、AC6c が確かめたとは書かない。
 
 - 全回帰ゲートの適用除外: なし
 - 全回帰ゲートの実行条件: `-WithGraphics` を付けて流す。
@@ -236,6 +232,17 @@ session の修正の配置の理由: 直す対象は session が native の task
     - アーキテクチャゲート再レビュー（阻害なし）: 重要 1（結果を受けた後に `ct` が立っていた分岐の `_liveTokens` の戻しは revision 4 で 3 経路の数え方が変わるのに、守る AC が無い）は採用し、AC6g（Scene と Instantiate）と P13 を足した。軽微: 別 thread の取消で close が main thread の外で走りうる（base と同じ）→ 採用、§4 に前提として書いた。P11 の名指しの明記 → 採用。§5.1 の記録 → この節。P10 で AC6d も落ちる → 記録だけ（判定は名指しの AC6e で読む）。
     - 影響する A2 観点の再レビュー: アーキテクチャゲートは上のとおり修正差分を再レビューした。AC6g・P13 と軽微の修正はその再レビューの指摘の修正案をそのまま採った物で、再々レビューはしない。代替構成の担当は推奨が採られたので再レビューしない。目的レビューは 2 欄を変えていないのでやり直さない。
   - 外部計画レビュー: 未（revision 4 の A3 案を Draft PR #300 で受ける）。
+
+- 外部計画レビュー 2（revision 4 の前の範囲への所見、PR #300 のコメント、2026-12-16、head `af91d633`。静的なレビュー）: 判定は A 再開と同じスライスでの修正に賛成、Runtime は backend と session の 2 file を基本の上限、これ以上の横断設計は要らない。進行役が revision 4（`19a3b992`）と照合して A3 で採否に分けた:
+  - native の task を 1 回だけ await し、複数の待ち手を許す `UniTaskCompletionSource<T>` へ移す private の helper、全ての終端の転送、持ち主は呼出し側か後始末の一方だけ: revision 4 の観測者の形がこれに当たる。採用済み。
+  - `terminalCleanupOwnsCounter` と後始末の再試行の契約、`CompleteOperation` は 1 回、後始末まで unregister しない、同期の完了と既に取消済みの経路、main thread の前提、製品に強制の unregister を入れない: §4「変えない事」に明記した。
+  - 3 経路を一緒に直し、Scene は取消の後の unload と counter の終端だけ: revision 4 のまま。
+  - `async UniTask` の fake、3 経路の取消の後の完了、遅れた失敗を代表 1 経路: AC6a〜AC6c と AC6e が当たる。採用済み。Unity なしの test で実 GameObject の破棄を確かめたと書かない: §5 に明記した。
+  - patch は二重の await へ戻す代表 1 種で十分、増殖させない: 採用。revision 4 の P6〜P13 を、3 経路をまとめて base の形へ戻す P6 の 1 つにし、3 つの test がそれぞれ自分の ID で落ちる事を求める。AC6d〜AC6g は patch の無い回帰の test として残す（A2 の再レビューが求めた AC6g・P13 のうち P13 はここで外した。AC6g の test は残す）。
+  - risk の再評価: revision 4 の `high` のまま（規約どおり独立レビューと証拠の監査を行う）。
+  - backend のコメントの「確かめている」: 採用。§4 で B に直させる。
+  - Addressables の経路の同じ形・Player・他の系への helper の展開: 記録に留める（revision 4 の §2 のまま）。
+  - 影響する A2 観点の再レビュー: 要らない。採ったのは外部計画レビューの指摘で、patch の削減と文言の明記だけ。責務・依存・公開面は revision 4 と同じ。
 
 ## 6. Phase B 実装結果
 
