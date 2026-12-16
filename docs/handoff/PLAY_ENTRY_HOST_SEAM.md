@@ -3,13 +3,13 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 開始
+- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）、動作確認待ち
 - branch: codex/s5-b-host-seam
 - implementation base commit: 2d0a6ad7fb9ded601cf39ae5fca35ce4d79f2c9f
-- implementation head commit: 未固定
+- implementation head commit: 3f96c351d43aca4f231853e570a5b029ab114015
 - risk: high（ログ定数の内部可視性と reload 後の監視先を扱うため）
 - owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18・20 章、README「試す」。
-- 次は Phase B（実装）。読む範囲は既定（§0〜§5）。引き継ぐ commit はこの票を含む commit で、SHA は起動指示と PR 状態ブロックで渡す。必要な権限は Unity Editor のコンパイル確認と T1 の限定 run（§5 の起点 filter）。判定 C・C' は起動しない。
+- 次は動作確認（§5 の `-CheckHostEntry` 付き R1・R2）。実行担当は B 以外のローカル担当で、implementation head を `-Commit` に渡して `pwsh tools/s5a-play-record.ps1 -RunId <一意な英数字> -Commit <implementation head> -CheckHostEntry` を 1 回走らせ、§5 の期待（R1・R2 と接続確認）と保存された原記録を比べる。読む範囲は §0〜§6。必要な権限は Unity の実 Editor の起動（検証用 checkout E）。動作確認の後は発見 C と独立レビュー。判定 C・C' はこの担当が起動しない。`-CheckHostEntry` の初回の疎通は未確認（到達しなければ観測支援を直し、未確認のまま合格にしない）。
 - Phase A snapshot は不要（照合 script・期待値・patch なし。凍結入力はこの HANDOFF と固定 base だけ）。B result（B→C）、evidence（C→監査）、blind bundle（進行役→C'）と各取得案内は未生成。証拠の取得はローカル担当。C' には固定した blind 入力だけを渡す。A3 後の決定記録は PR 上の別記録、未開始。
 - task は s5-b-host-seam。Windows 側で 2026-12-17 に start し、status は active/end-not-recorded（version 1）。
 
@@ -173,7 +173,23 @@ owner が 2026-12-17 に revision 2（`84f5f10b` の内容）の凍結を承認�
 
 ## 6. B と動作確認
 
-未着手。
+### B の結果（2026-12-17）
+
+- 実装は §3 のとおり。新規の機構は PlayEntryHost・PlayHostAccess・PlayEntrySelection・PlayerObservationLocation・LaunchKeys・ContentBatchResult・BootstrapComposer（Editor/Build）、host は SampleGamePlayHost と DependOnAll の LaunchDefaults、一時の friend は OneStarMaker.Editor の RuntimeLogMarkers（S5-d で撤去）。宣言ごとの Play As・Verify Play の menu を撤去し、窓の選択（`SelectRunPurpose`・`SelectRoute`）と Verify の予約（`PlayEntryVerifyReservation`）に置き換えた。
+- 新規テスト: PlayHostAccessTests（AC1・2）、PlayHostBindingTests（AC3・4。別の登録 `PlayHostFixture` を同じ file に置く）、PlayHostMenuTests（AC5）、PlayHostBoundaryTests（構造検査。機構 43 本・host 10 本を全列挙）。既存テストの変更は PurposeLaunchSettingsTests の `Menus_ExistOncePerDeclaration` 2 ケースの置換だけ（AC5）。
+- 機械検査: `pwsh tools/contract-audit.ps1` errors 0、`pwsh tools/docs-audit.ps1` errors 0（警告 6 は既存の handoff の harvest の催促）。
+- Editor のコンパイル: T1 の runner の Unity（6000.6.9f1、batch）で compile error 0。
+- T1（B の session の観測。判定の入力にしない）: filter は SampleGame.Tests.Editor.Build の unit の 39 class と OneStarMaker.Tests.Editor.Build.SampleGameBootstrapContentComposerTests（Explicit の EndToEnd 2 class と *IntegrationTests は除く。判定 C の範囲）。779 件中 778 Passed、1 件（PlayHostBindingTests の書込途中の例外の注入。Mono では 32767 文字を超える値で投げなかった）を注入の方法だけ直し、PlayHostBindingTests の 17 件を再 run して全 Passed・自然終了。
+
+### B 適応
+
+- 初回の T1 の filter（namespace 指定）は Explicit の PlayerOverlayEndToEndTests も拾い、`S42_RUN_ID` 未設定で失敗した。PublishedOriginAcquireIntegrationTests は Unity の build system の内部 error（Bee の backend）で失敗し、その後の run は `Library/Bee` の CodeGen が欠けて compile できなかった。この worktree の `Library/Bee`（生成物）だけを消して取り直した。製品の失敗ではない。
+- `tools/s5a-play-record.ps1` の `-CheckHostEntry` は §5 の見込み（+30 程度）より大きい（+80 行）。窓の callback と予約の口が internal なので eval から reflection と式木で呼ぶため。
+
+### 未実行
+
+- 動作確認（R1・R2 と `-CheckHostEntry`）、発見 C、独立レビュー、判定 C、全回帰ゲート。
+- Explicit の EndToEnd と *IntegrationTests（判定 C の filter に入る）。
 
 ## 7. 発見 C・判定 C
 
