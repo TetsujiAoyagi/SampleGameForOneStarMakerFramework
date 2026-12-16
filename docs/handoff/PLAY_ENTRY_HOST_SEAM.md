@@ -3,13 +3,13 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。B 差し戻し 2（外部実装レビューの残りの P1）を修正済み（§6）。動作確認の取り直し 2 で期待との差なし、発見 C・独立レビュー待ち
+- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。B 差し戻し 2（外部実装レビューの残りの P1）を修正済み（§6）。動作確認の取り直し 2 で期待との差なし。発見 C 完了（阻害の指摘 1 件、§7）、独立レビューの記録待ち
 - branch: codex/s5-b-host-seam
 - implementation base commit: 2d0a6ad7fb9ded601cf39ae5fca35ce4d79f2c9f
 - implementation head commit: a3b5ae0525f642f80002ba7a87256e528f713fd6
 - risk: high（ログ定数の内部可視性と reload 後の監視先を扱うため）
 - owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18・20 章、README「試す」。
-- 次は発見 C と独立レビュー（同じ implementation head を読む。独立レビューには発見 C の所見を渡さない）。動作確認の取り直し 2 は期待との差なし、未実施の条件はなし（§6「動作確認の取り直し 2」）。読む範囲は各担当の既定（SKILL.md の表）。判定 C・C' はこの担当が起動しない。動作確認の原記録はローカル（未保存）で、対象 head は implementation head と同じ。
+- 次は B の差し戻し 3（発見 C の阻害の指摘 C-1 と、同じ巡で行う配置の決定 N-1。§7）。独立レビューは同じ implementation head を別 session で読んでいる: その所見が記録されてから B を始め、届いた阻害の指摘も同じ巡で直す（独立レビューには発見 C の所見を渡さない）。修正の後は発見 C が修正差分だけを確かめる。読む範囲は B の既定（差し戻しなので §6〜§8 も）。判定 C・C' はこの担当が起動しない。動作確認の取り直し 2 の原記録はローカル（未保存）で、対象 head は implementation head と同じ。
 - Phase A snapshot は不要（照合 script・期待値・patch なし。凍結入力はこの HANDOFF と固定 base だけ）。B result（B→C）、evidence（C→監査）、blind bundle（進行役→C'）と各取得案内は未生成。証拠の取得はローカル担当。C' には固定した blind 入力だけを渡す。A3 後の決定記録は PR 上の別記録、未開始。
 - task は s5-b-host-seam。Windows 側で 2026-12-17 に start し、status は active/end-not-recorded（version 1）。
 
@@ -226,14 +226,23 @@ B 適応として直した（Phase A は再開しない）。外部実装レビ�
 - R2 と接続確認: 期待との差なし。保存値の元 `|`、初期値 `all-full|Built`、窓の callback の後 `spring-full|Source`。`RequestVerify` の戻り `reason=<none>`、ledger 空。spy は配りの前から `calls=spring-full;|reserved=False|ledger=`（呼出し 1 回、ledger 不変）、配りの後も同じ。Play 前の保存値 `spring-full|Source`。log に `state=EnteredPlay … errors=0 exceptions=0`（policy spring-full / Source、keys=2）、Play 中の record は observing true・isPlaying true、policy は保存値と一致。Exit の後 observing false・isPlaying false。Play 設定 `True|1`、入口の保存値 `|` に戻った。
 - 観測の注記（差ではない）: 前回と同じく、配りを呼ぶ前に予約の delayCall が走っていた。
 
+### 外部実装レビュー 3 件目（2026-12-17）
+
+PR #301 の 2026-12-16T23:27:38Z のコメント。読んだ head は `a3b5ae0525f642f80002ba7a87256e528f713fd6`。前回の P1 は解消、修正差分に新たな阻害の指摘なし（静的。修正差分に限る）。
+
 ### 未実行
 
-- 発見 C、独立レビュー、判定 C、全回帰ゲート。
+- 独立レビュー、判定 C、全回帰ゲート。
 - Explicit の EndToEnd と *IntegrationTests（判定 C の filter に入る）。
 
 ## 7. 発見 C・判定 C
 
-- 発見 C: 未実施
+- 発見 C（1 回目、2026-12-17）: implementation head `a3b5ae05`（base `2d0a6ad7`）の完全 diff を、凍結した §2〜§5 と照合した。担当は B・動作確認に関わっていない別 session。独立レビューの所見は見ていない。Unity は使っていない（静的）。`pwsh tools/contract-audit.ps1` は errors 0・warnings 0。誤った実装の patch は凍結していないので、読む言明はない。経過と根拠の行は PR のコメントに置く。
+  - 構造の適合: 新規の機構 7 本・host 2 本の配置、namespace、asmdef の参照なし、Framework → Game の型依存なし、一時の friend の利用が二定数だけ（OneStarMaker.Editor の internal で差分が使うのは `RuntimeLogMarkers` だけ。`AssetDependencySnapshotBuilder` 等は別 assembly の既存 friend）、Runtime の friend の増加なし、旧 menu の撤去と Build の menu の保持は計画どおり。受理・寿命・Player の単一監視・Verify の予約・ledger の世代は §3.1〜§3.3 と食い違いを見つけなかった。
+  - **C-1（阻害。違反根拠: §3「受理と終了」の「受理した操作にはその値を渡す」、AC3、N3）:** 受理した押下の途中で、押下の facts の登録（`facts.Host`）ではなく製品の登録（`PlayHostAccess.Default`）を読み直す消費先が 2 つ残る。(a) `PlayEntryOverlay.cs` 151–155 行の `PlayEntryOverlayResult.Environment` が host を受けない `PurposeLaunchSettings.EnvironmentName` で上書きの key（path・identity・単位の組）の環境変数名を作り、`PlayEntryDecision.cs` 168 行で `facts.Host` の接頭辞の値に連結される。(b) `PlayEntryInterceptor.cs` 55 行の `PrepareSnapshot` が `RequireDefault()` の map で要求する Scene を決める（同じ押下の `RunOverlay` は `facts.Host` の map を読む）。順序: 接頭辞と map を変えた別の登録を読取器に渡して `CollectFacts(access, …)` → 経路 Built + local edits で上書きがある → 計画の環境に製品の接頭辞の上書きの key が入り（別の登録の接頭辞の競合検査とも食い違う）、Built + open scenes では製品の map で複製の要求を決める。製品（登録 1 つ）では両者が同じ物なので実行時の差は出ないが、AC3 の別の値の検証がこの 2 つの消費先を通らず、旧値の残留を示せない。修正先は B 適応（契約・責務配置は変えない）: 上書きの環境は押下の登録の接頭辞で作り、複製の準備は押下の登録の map を使う。`PlayHostBindingTests` に、別の登録で local edits の環境変数名と複製の準備の map を見る対照を足す。
+  - **N-1（非阻害。配置の決定）:** `PlayEntryWindow.cs` が 277 → 434 行（+56%。§3 の見込みは +5〜25）。増分の大半は Verify の予約（`PlayEntryVerifyReservation`・`PlayEntryVerifyPorts`。予約の状態と delayCall の結線）で、§3.3 の「状態判断…を別ファイルに出す」に合わない。§6 に分割・非分割の判断の記録もない。決定: B の差し戻し 3 で予約と port を同じ assembly・namespace の別 file へ出す（`PlayHostBoundaryTests` の機構の列挙に足す）。`PlayerOverlayAttemptRecord.cs`（148 → 233、+57%）と `PlayerOverlayStartupObserver.cs`（270 → 369、+36%）は、増分が同じ責務（記録の読みと pump の本体）なので非分割とする。
+  - 後続スライスの入力（S5-d）: host を省いた互換の口（`PurposeLaunchSettings.EnvironmentName(key)`、`ContentOriginSettings.LocalPublishOriginId` 等）は製品の登録へ委ねている。Framework へ移す時に、操作の値を渡す口へ寄せて省ける口を整理する。
+  - 未確認: `CollectFacts` を別の登録で実際に通すこと（Unity の Scene の状態が要る）は静的に読んだだけ。
 - 判定 C: 未実施
 - 全回帰ゲート: 未実施
 
