@@ -3,13 +3,14 @@
 ## 0. メタデータ
 
 - type: `slice`（[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) の SS-1）
-- status: `B 完了`（revision 12。外部実装レビュー（`474d9a92`）の阻害 8 件と test の観測、再レビュー（`47e4eed4`・`05dc90a9`・`a04718f2` の 2 件ずつと `c8924e8a` の 1 件）の阻害を直し、implementation head を固定した。§6 の「外部実装レビュー（`474d9a92`）への対応」と「外部実装レビューの再確認（`47e4eed4`）への対応」「外部実装レビューの 3 巡目（`05dc90a9`）への対応」「4 巡目（`a04718f2`）への対応」「5 巡目（`c8924e8a`）への対応」）
+- status: `B 完了`（revision 13。生成の失敗の回収は片付けの hook の例外で止めない規則に変え、それまでの再開・引き継ぎの仕組みを外した。§4.3 の「生成の失敗の回収の中の片付けの hook の例外」と §6 の「revision 13 の実装」。外部実装レビューの 1〜5 巡目への対応の記録は §6 に残す）
 - branch: `claude/gallant-hamilton-i6jnhz`（PR の base は `develop`）
 - 調査の base: `190f265a`（`develop` の head、2026-12-14。PR #289・#290 のマージ後）。code の事実はこの base で読んだ。行番号もこの base の物である
 - implementation base commit: `2c1a2447caed3398f59b3090955f5bad3ad3e644`（A3 の凍結の時の `develop` の head。調査の base `190f265a` からの差分は BuildContent・ContentResolution・Build の test と文書だけで、`Scripts/Runtime/SceneSystem`・`UpdateSystem`・`Tests/Scene`・`Tests/Streaming`・`SampleGame/OutGame`・`SampleGame/InGame`・`SampleGame/Tests/Streaming`・`Docs/Architecture/05-scene.md` は同じ。本文の行番号はそのまま使える）
-- implementation head commit: `bf162b83a91e8792e2e07c3b7a037f89c836f33d`
+- implementation head commit: `81caabbcfd4c4023f87b28b876abf49526a8fd1d`
 - A3 凍結記録: 承認者 owner（root）。日付 2026-12-15。対象 revision 11（revision 10 に owner の判断と凍結の記録を足した版）。承認の根拠: owner の指示「8 点は推奨どおりで、A3 を凍結して」。外部計画レビュー（revision 9 への comment、`8dc0b03c`）が「局所の 3 点の整理と owner の判断の後に凍結へ進んでよい」とし、3 点は revision 10 で反映した。§2 の 8 点は推奨どおり（文言を変えず N/S/AC と UC で受ける）。旧い呼び手の副作用を変える行は §4.10 の 11 行（「変える」10 行と「緩める」1 行。下の §2 に一覧）
 - revision 12 の記録: 承認者 owner（root）。日付 2026-12-16。Phase B が戻した 3 か所（§6 の「Phase A へ戻す項目」）を推奨案どおりに決めた（owner の指示「推奨通りでいい」）。変えた行は §2 の旧い呼び手の副作用の一覧（12 行目を足した）と「言明が逆になる test」・「保つ側」、§4.10 の 1 行の追加と N3 の行の括弧書き、§5 の N3・D2 d の行。他の凍結した条件は revision 11 のまま。外部実装レビュー（`474d9a92` への comment、2026-12-15）の 3 か所への意見（Distance の `UnloadCount` は 1 のまま、N3 は `Ready:P` の後に `Removed:N`）も入れた
+- revision 13 の記録: 承認者 owner（root）。日付 2026-12-16。PR #293 の方針変更の comment（`issuecomment-7754533997`、2026-12-16 00:25 UTC。owner 承認）に従い、生成の失敗の回収の中の片付けの hook（`PreUnload`・`AfterUnload`）の例外は、ログしてその個体・兄弟・親を止めずに最後まで外す規則に変えた（§4.3・T7）。理由: 外部実装レビューの 3〜5 巡目の阻害 5 件はすべて生成の失敗の回収の中で、うち 4 件は生成の失敗と片付けの hook の例外が重なった場合だった。hook が投げるたびに回収を止めて記録し再開する作りは、直すたびに次の組合せが出た。受け入れる損失: 投げた hook の残りは実行されないので、その Scene が自前で確保した物は漏れ得る（Unity の Scene の解放と Framework が管理する asset の解放までは進める）。境界は 2 件の設計レビュー（`issuecomment-7754584148`・`issuecomment-7754640536`、どちらも GO）で具体化した物を §4.3 に書いた。他の凍結した条件は revision 12 のまま
 - risk: `high`（公開 API、所有者・寿命、並行処理、旧い呼び手の副作用を変える）
 - owner: root（依頼者）
 - created: 2026-12-14
@@ -19,12 +20,12 @@
 - Phase A snapshot の取得案内・状態: 不要（判定 C の照合 script の方式は `なし`、機械向けの期待値・script・fixture を凍結しない。凍結した入力は凍結版の commit の HANDOFF だけ）。凍結の前の実測の証拠は §5.1 の「凍結の前の実測の取り直し」（task `ss1-instance-contract`、promoted。取得案内は tracked の外の main checkout の `artifacts/ss1/evidence-guide.md`）。A2 の入力版は §5.1 に記録した（base `b778a2ef`、本書の sha256 `7482401c…`）
 - Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: レビュー（発見 C と独立レビュー）。並行して、外部実装レビューの担当が修正差分（`c8924e8a` から implementation head まで）を確かめる（PR #293 の依頼文）。AC14（Play の経路）は §5 のとおり判定 C の実行担当が流す
+  - 次の Phase・役割: 外部レビューが revision 13 と実装の差分（`bf162b83` から implementation head まで）を合わせて確かめる（PR #293 の依頼文。阻害の基準は依頼文のとおり）。その後にレビュー（発見 C と独立レビュー）。AC14（Play の経路）は §5 のとおり判定 C の実行担当が流す
   - 次の作業: implementation head を発見 C（構造・契約）と、その所見を渡さない独立レビューが読む
   - 読む範囲: 既定（発見 C は §0〜§8。独立レビューは所定の blind 入力だけ）
   - 引き継ぐ commit: この票を含む commit（SHA は tree の外で渡す）
   - 必要な権限: ローカルの Unity（Editor のコンパイルの確認と、Harness の検証用の checkout での限定 run）。Unity は主の checkout では流さない。資格情報・sandbox 外の実行は、Artifact Storage の通常操作の時だけ
-  - 停止規則: 凍結した条件（revision 12）を変えない。変える判断が要れば Phase A へ戻す。asmdef の参照を足さない。`SceneState` を変えない。research branch（`claude/ss1-measure-spike`、`claude/ss0-scene-tree-spike`）をマージしない・取り込まない。全回帰は最終の head の全回帰ゲートで 1 回
+  - 停止規則: 凍結した条件（revision 13）を変えない。変える判断が要れば Phase A へ戻す。asmdef の参照を足さない。`SceneState` を変えない。research branch（`claude/ss1-measure-spike`、`claude/ss0-scene-tree-spike`）をマージしない・取り込まない。全回帰は最終の head の全回帰ゲートで 1 回
   - 引き渡さないもの: C' に所見・採否の記録（§5.1・§6 の「HANDOFF との差」「Phase A へ戻した項目」「外部実装レビューへの対応」）と外部実装レビューの comment を渡さない
 ### 根拠の印
 
@@ -511,6 +512,17 @@ ISceneInstance の節目:  受理 ─▶ 登録 ─▶ 締切（その個体の 
   結果の固定（1〜3）と継続の実行（4〜5）を分けるので、4〜5 の中から同期に再入した操作は、確定した結果を変えない（T24〜T27）。大がかりな scheduler や再入の検出は作らない。旧い入口の要求も 3 で同じく固定し、後処理（`afterOnLoadedTask`・Hide・保留の Ended の待ち）は 6 の後に旧い要求の flow が行う。
 - **要求の結果は `WhenReady` と同じ**（G5）。Ready に達したら、その後すぐ撤去が続く場合も、要求は個体を返す（撤去は `WhenEnded` で読む）。Ready に達しない事が確定した時だけ `SceneNotReadyException`。だから `SceneNotReadyException.End.ReachedReady` は常に false である。
 - **失敗の回収が解放で投げた時**（E3。T23）。生成が失敗した世代の要求と `WhenReady` の待ち手は、回収の試みが終わった時（成功・失敗のどちらでも）に結果を固定する（今の旧い Add も回収の後に元の例外を投げるので、戻る時点は今と同じ）。回収が成功すれば `SceneNotReadyException`（`End` = `Failed`、`Failure` = 元の例外、`CleanupFailure` = null）で、`WhenEnded` も完了する。回収の中で実体の解放が投げれば、`SceneNotReadyException` の `Failure` に元の例外、`CleanupFailure` に解放の例外を入れ、`WhenReady` は false で完了し、`WhenEnded` は**完了しない**（正常な Ended を偽らない。SS-2 まで既知の制約）。旧い入口の要求は元の例外を今と同じ型で受ける。失敗は Director のログに元の例外と解放の例外を 1 回ずつ出す。
+- **生成の失敗の回収の中の片付けの hook の例外**（revision 13。owner 承認 2026-12-16）。
+  1. 生成の失敗の回収の中では、片付けの hook（`PreUnload`・`AfterUnload`）の例外をログし、その個体も兄弟も親も止めずに最後まで外す。投げた hook はもう呼ばない。
+  2. 失敗した親の部分木にある正常な子は、今までどおり一緒に外す（`ParentRemoved`）。
+  3. 要求が受け取るのは、今までどおり元の失敗の例外。片付けの hook の例外はログだけに出す（identity・個体の連番・hook の名前を付ける。新しい telemetry の schema は作らない）。
+  - **受け入れる損失:** 投げた hook の残りの処理は実行されないので、その Scene が自前で確保した物は漏れ得る。Unity の Scene の解放と、Framework が管理する asset の解放（`ReleaseScene`）・`Dispose`・辞書と寿命の台帳の更新までは進める。`Ended` は利用者の独自の資源が全部解放された証明ではない。
+  - **個体ごとの完了の条件:** Unity の Scene の unload・Framework の asset の解放・SceneBase の破棄・辞書と寿命の台帳の更新が正常に済んだ個体だけを終端として公開する。実体の解放（Unity の Scene の unload）が投げた個体は終わったと報告しない（T18・T23 のまま）。Framework 自身の後始末（`ReleaseScene`・`Dispose`）の例外は hook の例外として握らない。
+  - **例外を受ける範囲:** hook 本体の呼び出しと await だけ。閉鎖の確認と正規の遷移（`PreUnloading → PreUnloaded`、`AfterUnloading` からの解放と `Dispose`）は通す。Director の閉鎖の後の例外は握らない（hook が投げた `ObjectDisposedException` と閉鎖は型では区別できないので、閉鎖の状態で見る）。ViewOut・状態の通知・Framework の内部処理の例外は対象外。
+  - **規則を当てる撤去:** 生成の失敗の回収が外す個体（失敗した群の member、その回収の撤去・取消の掃除が外す子孫、回収が Ready の後の撤去を予約した別の群の子）に、個体の印（`FailureReclaim`）で持たせる。撤去が非同期に引き渡された先（ロード中だった IA の子が Ready に達して自分で始める Ready の後の撤去を含む）まで印で保つ。`ParentRemoved` や Director 全体の印では決めない（通常の親の `Remove` も同じ予約を使い、並行する無関係な `Remove` に漏れるため）。
+  - **3 相の境:** 回収の中も、兄弟の ViewOut・PreUnload が全部済むまで Unity の Scene を外さない。ある相で失敗した個体（実体の解放の失敗など）だけを次の相から外し、正常な兄弟は先へ進める。根からの再試行・中断の記録の引き継ぎは持たない。
+  - **回収の前に止まっていた撤去:** 既存の所有者の終わりを待ってから引き取る。`PreUnloading`・`AfterUnloading` に止まっているのは、その hook が呼ばれて投げた個体なので、hook を呼び直さずに正規の遷移・解放・`Dispose` へ進める。まだ呼んでいない後の相の hook は 1 回呼ぶ。汎用の進捗の台帳は作らない（今の状態で区別する）。
+  - **対象外:** 通常の `Remove`・Unload の hook の失敗の扱い（SS-2 で扱う）。その再開（`ResumeUnloadFromCurrentState`）は変えない。
 - **解放が投げて残った世代への後続の操作**（E3）。その世代への 2 回目以降の**新しい入口の** `Remove` は待たず、保存した解放の例外で即座に失敗する（旧い入口の Unload は失敗させない。今の即座の戻りのまま: `LoadCanceled` では `InvalidOperationException`、`Unloading` では正常に戻る。実測 M9a・M9b）。同じ名前の後続の Add は、旧い世代の通過を待つと止まるので、**世代を作らずに拒否する**（`Rejected`、`ReleaseFailed`。P5）。毎 Tick 出し直す呼び手（`WorldStreamingController`）でも世代とログが増えない（ログは残った世代に 1 回だけ）。解放の失敗より**前に**受理されて通過を待っていた世代も、同じ時点で `SceneNotReadyException`（`Failed`、`Failure` = null、`CleanupFailure` = 保存した解放の例外）で終わる。旧い入口の Add はどちらも保存した解放の例外を投げる（今は止まる。§4.10 の「変える」行）。旧い入口の Unload は今の振る舞いを保つ（下）。再生成を許すか・資源をどう戻すかは SS-2（R2-6）。
   - **今の機構の実測**（凍結の前の実測 M9。§5.1）。回収の中の解放の失敗で残る状態は経路で違う: Unity ロードの後・`OnLoaded` の失敗（取消の掃除）は `LoadCanceled`、ViewIn の失敗（3 相）は `Unloading` に残り、どちらも寿命は終わらない。旧い Add は元の例外で戻る（SS-1 と同じ）。2 回目の旧い Unload は即座に戻る（`LoadCanceled` では `InvalidOperationException`「not active」、`Unloading` では正常に戻るが個体は終わらない）。同じ名前の旧い Add は 60 frame の後も戻らない（止まる）。旧い Unload の即座の戻りは「旧い Unload の即時の戻りを保つ」（§4.10）の中なので変えない。新しい `Remove` はどちらの状態でも保存した解放の例外で即座に失敗する（正常に戻して終わったと誤読させない）。
 - **service の公開**（V3、§4.7）。個体が Stable に着いてから撤去が始まるまでの間、`TryGetService<T>` が SceneBase を T として返す。`OnLoaded` と ViewIn の後なので、Scene が `OnLoaded` で作る service は揃っている。公開の終わりで、個体は SceneBase への参照を外す（G9）。
@@ -566,7 +578,7 @@ ISceneInstance の節目:  受理 ─▶ 登録 ─▶ 締切（その個体の 
 | T4 | T2 の印の後、Ready の判定の前に新しい Add | 新しい要求は同じ個体の Ready を受ける | 印を解き、撤去しない |
 | T5 | T1 の取消を決めた後に新しい Add | 新しい要求は**新しい世代**に作用する（旧い世代の通過を待つ） | 旧い世代は取消の掃除で終わる。取消を決めた世代には合流させない |
 | T6 | Ready の後に取り下げ | 要求は既に正常に戻っている（token は何もしない） | 変わらない |
-| T7 | Ready の前に個体の手順が例外 | 全員が `SceneNotReadyException`（`Failed`、`Failure` に元の例外） | 回収（今の 3 相か取消の掃除。状態で選ぶ）。部分木は `ParentRemoved` |
+| T7 | Ready の前に個体の手順が例外 | 全員が `SceneNotReadyException`（`Failed`、`Failure` に元の例外） | 回収（今の 3 相か取消の掃除。状態で選ぶ）。部分木は `ParentRemoved`。回収の中の片付けの hook の例外はログして止めない（revision 13。§4.3） |
 | T8 | Ready の前に Remove（群の締切の前） | `SceneNotReadyException`（`Removed`） | 取消の掃除。群の根でない NA の子への Remove は群の Ready の後に撤去（T29） |
 | T9 | Ready の前に Remove（締切の後） | Ready の個体（要求の結果は `WhenReady` と同じ。G5） | Ready まで進めてから撤去（`Removed`、Ready 済み）。Remove の待ちは Ended まで |
 | T10 | Ready の通知の中で同期に Remove | Ready の個体 | Ended が続く |
@@ -1315,6 +1327,15 @@ E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡
   - 後続への入力（非阻害。SS-5 の A1 で読む）: 同じ comment（00:01 UTC）が、`SceneDirector` の partial の行数（2,947 → 5,385 行）と分割の 3 点（回収の引き継ぎを持つ所を先に 1 つにする、寿命の調停の中の純粋な判定〔需要・回収の対象の選択・子の分類〕を `SceneDemandPolicy` と同じ形で外へ出せるか、「個体の手順を先に切り出さない」を SS-2 の A1 でこの規模を入力に見直す）を出した。SS-1 では割り直さない。原文は PR #293 の comment。5 巡目の comment（2026-12-16 00:14 UTC。partial 8 file の計 5,428 行）は、「記録は届いたが、読む時点が過ぎている」形（上の 5 巡目の 1）を分割の前の回帰の case に残す事、どの個体を誰が引き継ぎ何をもって回収の完了とするかを 1 か所で追える形にする事、ロードの待ちの前後で変わる子の分類を待った後の状態を入力にする判定として分ける事を足した（SS-2・SS-5 の A1 で読む）。
 - 外部実装レビューの 5 巡目（`c8924e8a` への comment、2026-12-16 00:14 UTC。NO-GO、阻害 1 件。4 巡目の 2 件は元の再現で閉じたと確認）への対応（B の作業。凍結した条件は変えない）。**implementation head `bf162b83` で直した。**
   1. 根の再試行の中で初めて止まった子孫の記録に受け手が居ない（N5・§4.4・T7）。P → {X, M}、M → {A, B} で、根の掃除がまず X で止まり、X を再開した後の根の再試行で初めて M の先の A で止まると、その記録を読まずに回収が終わり、A・B・M・P が残っていた。→ 回収は、再開を試みた個体を参照で持ち、根の試行が残した記録に、まだ再開を試みていない個体がある間だけ、引き継いで再開し根を回収し直す（固定の回数ではない。同じ個体の再開は 1 回まで。別の所有者・解放が投げた個体の除外は前回のまま）。新しい個体が無ければ止めて、残った物をログする。test: `SceneFailureReclaimTests.NestedLoadedFault_FaultsOnTwoLevels_ReclaimCompletes`（元の例外、X と A の PreUnload が各 2 回、B の解放 1 回、全員の終端〔P は `Failed`、他は `ParentRemoved`〕、残留なし、P の再発行が Ready）。
+- **revision 13 の実装**（PR #293 の方針変更の comment `issuecomment-7754533997` と設計レビュー 2 件。implementation head `81caabbc`）。
+  - 規則（§4.3 の「生成の失敗の回収の中の片付けの hook の例外」）: `SceneBase.ExecutePreUnLoad`・`ExecuteAfterUnLoad` に、回収の中だけ渡す hook の例外の受け手を足した。受け手は hook 本体の呼び出しと await の例外だけを受け、閉鎖の確認と正規の遷移は通す（閉鎖の後は握らない）。Director は個体の印 `SceneInstance.FailureReclaim` が立つ個体にだけ受け手を渡し、identity・連番・hook の名前を付けて `LogError` する。
+  - 印を立てる所: 失敗した群の member（`DecideReclaimReasons`）、回収の `CascadeParentRemoved`（取消・予約を置いた子。ロード中の IA の子が後で自分で始める Ready の後の撤去もこの印で規則に入る）、回収の撤去が集める子孫（`CollectLoadedDescendants`）、回収の取消の掃除が扱う子（`CleanupCanceledSceneCore`）。
+  - 3 相: 全部が回収の個体なら `RunReclaimPhases`（相の境を保ち、相で失敗した個体だけを次の相から外し、最後に最初の失敗を投げる）。それ以外は今の `RunPhases` のまま。
+  - 回収の前に止まっていた撤去の引き取り: `ResumeUnloadForReclaim`（所有者の終わりを待った後、`PreUnloading` は hook を呼ばずに `PreUnloaded` へ、`AfterUnloading` は hook を呼ばずに解放と `Dispose` へ。他の状態は今の再開）。通常の `Remove` の再開 `ResumeUnloadFromCurrentState` は変えていない。
+  - 外した仕組み（3〜5 巡目の対応で入れた物）: 中断の記録 `ScenePair.StrandedDescendants` と記録・受け渡し（`RecordStranded`、再帰の先から親への移し替え）、根の回収の繰り返し（再開を試みた個体の集合と新しい記録の引き継ぎ）、`ResumeStrandedAsync`・`LogLeftoverStranded`、止まった取消の掃除を済んだ扱いにしない `CleanupCompletion` の外し。残した物: `c8924e8a` の「締切を越えた別の群の子の進行中のロードの決着を待ってから分類する」と、取消の掃除が撤去を始めた子を所有者に任せる事（別の問題。方針変更の「変えない事」）。
+  - test の期待を直した: `SceneDirectorFailedLoadCleanupTests` の `Recover_ResumeHookKeepsFailing_ClearsPendingAndLogsLeftover` → `Recover_PreUnloadHookFails_RemovesAndLogsHookOnce`、`Recover_ResumeHookKeepsFailing_DoesNotSkipSiblingCleanup` → `Recover_ChildPreUnloadHookFails_RemovesWholeGroup`（hook が投げた個体も残らず、hook のログは 1 回、旧い Add は元の例外）。`SceneFailureReclaimTests` の `RootLoadedFault_ChildPreUnloadFaultOnce_ReclaimCompletes`・`NestedLoadedFault_ChildPreUnloadFaultOnce_ReclaimCompletes`・`NestedLoadedFault_FaultsOnTwoLevels_ReclaimCompletes`・`RootStabledFault_IncrementalSiblingOfFaultedChild_IsReclaimed` は PreUnload の呼び出しを 1 回に直した（B の解放 1 回・全員の終端・元の例外・同名の再発行の観測は残す）。
+  - 足した test（設計レビューが優先した 2 件）: `SceneFailureReclaimTests.RootLoadedFault_LoadingIncrementalChildPreUnloadFails_RemovedOnce`（ロードの gate 付きの IA の子 I の PreUnload が毎回投げても、呼び出し 1 回・実体の解放 1 回・`ParentRemoved`・元の例外）、`SceneDirectorSceneScopedAssetLoadTests.RootLoadedFault_AfterUnloadHookFails_ReleasesAssetsAndEnds`（Active でない根の AfterUnload が投げても、hook 1 回・Scene 所有の asset が backend に返る・終端・同じ名前の再発行・元の例外）。
+  - 規則が成り立たない点は見つかっていない。
 - 未実行:
   - 全回帰（最終の head の全回帰ゲートで 1 回。Phase B では流さない）。
   - AC14（SampleGame の Play の経路。判定 C の実行担当）と `PlayerKindEndToEndTests`。
@@ -1332,8 +1353,9 @@ E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡
   - 同じ head の最初の run（run id `ss1b-fix9-c8924e8a`）: 737 件すべて合格だが、Harness が終了の直後に `unity.log` を読めず（他の process が開いていた）step は `failed`。テストの結果ではないので同じ head で流し直した。
   - implementation head `c8924e8a`（run id `ss1b-fix10-c8924e8a`、同じ filter）: 737 件すべて合格（failed 0）。step `status=passed`・`exitCode=0`、Unity の終了コード 0。記録は `osm-ss1` の `TestResults/scenario/ss1-measure/ss1b-fix10-c8924e8a/`（tracked の外）。
   - implementation head `bf162b83`（run id `ss1b-fix11-bf162b83`、同じ filter）: 738 件すべて合格（failed 0）。step `status=passed`・`exitCode=0`、Unity の終了コード 0。記録は `osm-ss1` の `TestResults/scenario/ss1-measure/ss1b-fix11-bf162b83/`（tracked の外）。
-- implementation head commit: `bf162b83a91e8792e2e07c3b7a037f89c836f33d`
-- 機械検査（§5 の S7 の 3 つ。implementation base `2c1a2447` → implementation head `bf162b83`）: `is not SceneDirector` 1 → 0、PlayerScene の `UniTask.WaitUntil(` 1 → 0、`IsSceneStable(identity) && ReferenceEquals` 1 → 0。`pwsh tools/contract-audit.ps1` は errors 0・warnings 0。
+  - implementation head `81caabbc`（revision 13。run id `ss1b-r13a-81caabbc`、同じ filter）: 740 件すべて合格（failed 0）。step `status=passed`・`exitCode=0`、Unity の終了コード 0。記録は `osm-ss1` の `TestResults/scenario/ss1-measure/ss1b-r13a-81caabbc/`（tracked の外）。
+- implementation head commit: `81caabbcfd4c4023f87b28b876abf49526a8fd1d`
+- 機械検査（§5 の S7 の 3 つ。implementation base `2c1a2447` → implementation head `81caabbc`）: `is not SceneDirector` 1 → 0、PlayerScene の `UniTask.WaitUntil(` 1 → 0、`IsSceneStable(identity) && ReferenceEquals` 1 → 0。`pwsh tools/contract-audit.ps1` は errors 0・warnings 0。
 - Phase B 担当: SS-1 の Phase B の実装担当（エージェント）
 
 ## 7. Phase C
