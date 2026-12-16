@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`（[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) の SS-1）
-- status: `B 完了`（判定 C は `05e4fd1c` で完了した〔§7〕。その修正差分への外部再確認の阻害 1 件〔祖先が自分の段で OCE を投げた時の旧い Add〕を implementation head `592e8e72` で直したので、判定 C を当て直す〔§6〕。以下は B までの経緯。revision 13。生成の失敗の回収は片付けの hook の例外で止めない規則に変え、それまでの再開・引き継ぎの仕組みを外した。§4.3 の「生成の失敗の回収の中の片付けの hook の例外」と §6 の「revision 13 の実装」。revision 13 への外部実装レビューの阻害 2 件〔回収の印を、回収が撤去を持つ所でだけ立てる〕は `95de34ed` で直した。修正差分への外部再レビューは 2 件とも GO（`issuecomment-7757878731`・`issuecomment-7757965932`、2026-12-16）で、owner の指示「凍結しよ」により B を implementation head `95de34ed` で確定した。発見 C と独立レビューの 1 巡目が戻した阻害 4 項目〔NA の子への直接の要求の失敗、Reopen をやめる、取消の掃除の AfterUnload の例外の決着、取消によらない OCE〕は `a28d8969` で直した〔§6〕。発見 C の 2 巡目が owner へ返した件は案 1 を revision 14 として記録した。`a28d8969` への外部再レビューの阻害 3 件は `05e4fd1c` で直した〔§6〕。外部実装レビューの 1〜5 巡目への対応の記録は §6 に残す）
+- status: `判定 C 完了`（判定 C は `592e8e72` で当て直して完了した〔§7〕。その前に `05e4fd1c` で完了していた〔§7〕。その修正差分への外部再確認の阻害 1 件〔祖先が自分の段で OCE を投げた時の旧い Add〕を implementation head `592e8e72` で直したので、判定 C を当て直す〔§6〕。以下は B までの経緯。revision 13。生成の失敗の回収は片付けの hook の例外で止めない規則に変え、それまでの再開・引き継ぎの仕組みを外した。§4.3 の「生成の失敗の回収の中の片付けの hook の例外」と §6 の「revision 13 の実装」。revision 13 への外部実装レビューの阻害 2 件〔回収の印を、回収が撤去を持つ所でだけ立てる〕は `95de34ed` で直した。修正差分への外部再レビューは 2 件とも GO（`issuecomment-7757878731`・`issuecomment-7757965932`、2026-12-16）で、owner の指示「凍結しよ」により B を implementation head `95de34ed` で確定した。発見 C と独立レビューの 1 巡目が戻した阻害 4 項目〔NA の子への直接の要求の失敗、Reopen をやめる、取消の掃除の AfterUnload の例外の決着、取消によらない OCE〕は `a28d8969` で直した〔§6〕。発見 C の 2 巡目が owner へ返した件は案 1 を revision 14 として記録した。`a28d8969` への外部再レビューの阻害 3 件は `05e4fd1c` で直した〔§6〕。外部実装レビューの 1〜5 巡目への対応の記録は §6 に残す）
 - branch: `claude/gallant-hamilton-i6jnhz`（PR の base は `develop`）
 - 調査の base: `190f265a`（`develop` の head、2026-12-14。PR #289・#290 のマージ後）。code の事実はこの base で読んだ。行番号もこの base の物である
 - implementation base commit: `2c1a2447caed3398f59b3090955f5bad3ad3e644`（A3 の凍結の時の `develop` の head。調査の base `190f265a` からの差分は BuildContent・ContentResolution・Build の test と文書だけで、`Scripts/Runtime/SceneSystem`・`UpdateSystem`・`Tests/Scene`・`Tests/Streaming`・`SampleGame/OutGame`・`SampleGame/InGame`・`SampleGame/Tests/Streaming`・`Docs/Architecture/05-scene.md` は同じ。本文の行番号はそのまま使える）
@@ -21,14 +21,14 @@
 - Phase A snapshot の取得案内・状態: 不要（判定 C の照合 script の方式は `なし`、機械向けの期待値・script・fixture を凍結しない。凍結した入力は凍結版の commit の HANDOFF だけ）。凍結の前の実測の証拠は §5.1 の「凍結の前の実測の取り直し」（task `ss1-instance-contract`、promoted。取得案内は tracked の外の main checkout の `artifacts/ss1/evidence-guide.md`）。A2 の入力版は §5.1 に記録した（base `b778a2ef`、本書の sha256 `7482401c…`）
 - Phase B result snapshot / evidence bundle / C' blind bundle:
   - Phase B result snapshot: 生成しない（判定 C と C' は commit で固定する。Phase B の実装結果は §6 にあり、C' の blind 入力には §6 から所見と採否を除いた項だけを使う。1・2 巡目の独立レビューと同じ作り方）。
-  - 判定 C の evidence bundle: Artifact Storage の task `ss1-instance-contract` に stage した（`locality: local`、2026-12-16、別 process の fetch で確認）。判定 C の担当が使う取得案内は tracked の外の main checkout の `artifacts/ss1/judge-c-05e4fd1c-evidence-guide.md`。C' には渡さない（判定 C の要約を含む）。
-  - C' の証拠の監査用 bundle: 同じ task に別の artifact として stage した（`locality: local`、2026-12-16、別 process の fetch で確認）。中身は判定必須の検証の生証拠だけ（3 つの run root、Player の記録、当てた patch と driver、全 file の hash の一覧）で、判定 C の結論・要約・指摘を含まない。取得案内は tracked の外の main checkout の `artifacts/ss1/cprime-evidence-audit-guide.md`（所見を含まない、C' 専用の案内）。凍結した Phase A・完全 diff・T0・T1 の結果は commit から作る（下の「読む範囲」）。
+  - 判定 C の evidence bundle: Artifact Storage の task `ss1-instance-contract` に stage した（`locality: local`、2026-12-16、別 process の fetch で確認）。implementation head `592e8e72` の物の取得案内は tracked の外の main checkout の `artifacts/ss1/judge-c-592e8e72-evidence-guide.md`（`05e4fd1c` の物は `judge-c-05e4fd1c-evidence-guide.md`。R1・R2 はこちらにある）。C' には渡さない（判定 C の要約を含む）。
+  - C' の証拠の監査用 bundle: 同じ task に別の artifact として stage した（`locality: local`、2026-12-16、別 process の fetch で確認）。中身は判定必須の検証の生証拠だけ（2 つの run root、Player の記録、当てた patch と driver、全 file の hash の一覧）で、判定 C の結論・要約・指摘を含まない。implementation head `592e8e72` の物の取得案内は tracked の外の main checkout の `artifacts/ss1/cprime-evidence-audit-guide-592e8e72.md`（所見を含まない、C' 専用の案内）。`05e4fd1c` の物は `artifacts/ss1/cprime-evidence-audit-guide.md`（§8 の 1 回目の証拠の監査が使った）。凍結した Phase A・完全 diff・T0・T1 の結果は commit から作る（下の「読む範囲」）。
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（新しい head で当て直し。implementation head `592e8e72`）。凍結した条件は revision 14。`05e4fd1c` からの差分は `05e4fd1c..592e8e72`（`docs/handoff` を除くと、旧い後処理の 1 か所と test 2 か所。§6）。`05e4fd1c` での判定 C（§7）と C' の証拠の監査（§8）の記録は残す
-  - 次の作業: 判定 C を `592e8e72` で当て直す。AC14 は判定 C の実行担当が流す（§5）。当て直しの後、C' の証拠の監査と、判定 C と証拠の監査の所見の突き合わせへ進み、全回帰ゲートへ進む
-  - 読む範囲: 既定（判定 C は §0〜§8。C' の証拠の監査は所定の blind 入力だけ）
+  - 次の Phase・役割: C' の証拠の監査（implementation head `592e8e72`）。判定 C は `592e8e72` で当て直して完了した（記録は §7、C' は読まない）。凍結した条件は revision 14。`05e4fd1c` での判定 C（§7）と C' の証拠の監査（§8）の記録は残す
+  - 次の作業: C' の証拠の監査を `592e8e72` で行う。入力は、凍結した Phase A（この票を含む commit の §1〜§5）、所見を含まない Phase B の実装結果（§6 の「実装」「revision 13 の実装」「未実行」「実行の記録（T1）」「implementation head」「機械検査」「担当」の項だけ）、完全 diff（`2c1a2447..592e8e72`、`docs/handoff` を除く）、C' の証拠の監査用 bundle（上の `592e8e72` の取得案内）。監査の後、判定 C と証拠の監査の所見を人間または Phase D の担当が突き合わせ、全回帰ゲートへ進む
+  - 読む範囲: 既定（証拠の監査は所定の blind 入力だけ。§0 の全文・§6 の所見と採否・§7・PR は読まない）
   - 引き継ぐ commit: この票を含む commit（SHA は tree の外で渡す）
-  - 必要な権限: ローカルの Unity（Harness の検証用の checkout での限定 run と AC14）。Unity は主の checkout では流さない。資格情報・sandbox 外の実行は、Artifact Storage の通常操作の時だけ
+  - 必要な権限: Artifact Storage の fetch（通常操作。sandbox 外の実行）。同じテストの再実行は必須にしない。Unity を流すなら Harness の検証用の checkout で流し、主の checkout では流さない
   - 停止規則: 凍結した条件（revision 14）を変えない。変える判断が要れば Phase A へ戻す。asmdef の参照を足さない。`SceneState` を変えない。research branch（`claude/ss1-measure-spike`、`claude/ss0-scene-tree-spike`）をマージしない・取り込まない。全回帰は最終の head の全回帰ゲートで 1 回
   - 引き渡さないもの: C' に所見・採否の記録（§5.1・§6 の「HANDOFF との差」「Phase A へ戻した項目」「外部実装レビューへの対応」）と外部実装レビューの comment を渡さない
 ### 根拠の印
@@ -1428,7 +1428,7 @@ E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡
   - 推奨: 1（B の修正のまま、§4.3 の対象外の文と §4.10 に行を足す。head は変わらない）。他の選択肢は、2（この経路だけ開き直す）と 3（revision 13 の規則を通常の撤去へ広げる）。
   - 判定 C は、owner の判断の後に始める（1 なら `a28d8969` のまま）。
 
-- 判定 C（2026-12-16、implementation head `05e4fd1c`、凍結した条件は revision 14。担当は発見 C と同じ session。流したのは記録の commit `80108ee7`（製品と test の code は `05e4fd1c` と同じ）。全 run は検証用の checkout `osm-v/ss1-measure-M` で、scenario `ss1-measure` の基盤を使った）: **GO。**
+- **（置き換えた: 下の `592e8e72` の判定 C）** 判定 C（2026-12-16、implementation head `05e4fd1c`、凍結した条件は revision 14。担当は発見 C と同じ session。流したのは記録の commit `80108ee7`（製品と test の code は `05e4fd1c` と同じ）。全 run は検証用の checkout `osm-v/ss1-measure-M` で、scenario `ss1-measure` の基盤を使った）: **GO。**
   - 限定 run（§5 の判定必須の 17 class。run id `ss1c-judge-05e4fd1c`、case `limited`）: 202 件すべて合格（failed 0・inconclusive 0）。step `passed`・exitCode 0。XML の class は 17 個すべてある。`a28d8969..05e4fd1c` で足した 5 本（`SceneFailureReclaimTests`）と期待を変えた 1 本（`SceneOperationTests`）は filter の中にあり、合格した。
   - `LogAssert.ignoreFailingMessages` を使う 6 本（`SceneFailureReclaimTests`）の log: どれも test が投げた例外だけで、他の Error は無い。回数も test の言明と合う（P と N の要求が各 1 回で 2、OnStabled と解放の例外が各 1、成功・失敗の 2 回の run が同じ数で 4、他は 1）。
   - 誤った実装の patch 35 本（同じ run id、case `Q1`〜`Q41`。名指しの method を含む class の完全名で単独指定）: 名指しの test は全部赤。どの case も compile error は無い（XML あり、failed ≥ 1）。
@@ -1441,6 +1441,18 @@ E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡
   - 全回帰は流していない（判定必須に含めない。最終の head の全回帰ゲートで 1 回）。発見 C の所見と判定 C の結果は独立レビューの session に渡していない。修正差分 `a28d8969..05e4fd1c` の発見 C の読みはしていない（依頼の範囲外。外部再レビューの阻害 3 件の修正で、限定 run と patch の run がこの head で通った）。
   - 証拠: Artifact Storage の task `ss1-instance-contract` に stage した（`locality: local`。別 process の fetch で 5 file と限定 run の XML を確認）。中身は 3 つの run root・AC14 の Player の記録・当てた patch と driver・全 file の hash の一覧。取得案内（reference と packageSha256）は tracked の外の main checkout の `artifacts/ss1/judge-c-05e4fd1c-evidence-guide.md` に置いた。
   - 次: C' の証拠の監査（この head の判定 C の生証拠と機械検査）→ 全回帰ゲート。
+
+- 判定 C の当て直し（2026-12-16、implementation head `592e8e72`、凍結した条件は revision 14。担当は上と同じ session。流したのは記録の commit `07d30511`（製品と test の code は `592e8e72` と同じ）。全 run は検証用の checkout `osm-v/ss1-measure-M`）: **GO。** 上の `05e4fd1c` の項を置き換える。
+  - `05e4fd1c` からの code の差分: `SceneDirector.Loading.cs`（旧い後処理の `CompleteLegacyAdd`・`RunLegacyPostProcess`。祖先が自分の段で OCE を投げた時に正常に戻る）と `SceneFailureReclaimTests`（1 本を足し、1 本に await を足した）。
+  - 限定 run（§5 の 17 class。run id `ss1c-judge-592e8e72`、case `limited`）: 203 件すべて合格（failed 0・inconclusive 0）。step `passed`・exitCode 0。XML の class は 17 個すべてある。足した `LegacyNecessaryChildAdd_ParentLoadedOwnCancel_ReturnsWithoutPostProcess` は filter の中にあり、合格した。
+  - `LogAssert.ignoreFailingMessages` を使う 6 本の log: `05e4fd1c` と同じく、test が投げた例外だけが同じ回数（2・1・各 1・4・1・1）。他の Error は無い。足した test は `ignoreFailingMessages` を使わない。
+  - 誤った実装の patch 35 本（同じ run id。Q5 は Q5b の形）: 名指しの test は全部赤。compile error の case は無い。当て直し: 35 本とも `592e8e72` にそのまま当たった。今回の code の差分（`Loading.cs` の旧い後処理、新しい行で 285〜413）に重なる hunk は無く、`Loading.cs` に当たる patch（Q1・Q12・Q13・Q22・Q23・Q28・Q29・Q33・Q36）は行がずれただけ。変えた hunk は無い。
+  - 修正の前の code での赤: R1・R2 は `05e4fd1c` の項で実測したので流し直していない。足した 1 本の赤は B が確認済み（`ss1b-r14c-df5d83d0`、§6）。
+  - AC14（run id `ss1c-ac14-592e8e72`）: `BuildPlayable` は XML total 1・Passed。step の `failed` は前と同じ Project Auditor の `CS8773` 57 行（既知の形）で、Player の build は成功（写しの最長 path 202）。`LaunchPlayableHuman` は step `passed`・exitCode 0。前と同じ手順で Title を保存し、「スタート」を 1 回 click し、InGame（HUD `Cell: Spring_Cell_0_4 [streaming]`、`Pos: 125, 28, 1125`）を保存して、閉じる要求で窓を閉じた（Player は exit 0）。game の log は 70 行、`<unparsed>` 0、全部 Information: `Loaded.` → `Start requested.`（**1 回**）→ `OnStabledImpl HomeScene` → `[InGameSession] initial season ensure started` → `Player ready at Cell stream spawn (125.0, 28.0, 1125.0)`（各 1 回、この順）。Error 以上 0。`player.log` に exception・error の行は 0。→ §5 の AC14 の行を満たす。
+  - 機械検査（`592e8e72`）: S7 の grep 3 本は head で 0 件（base は前の項のとおり各 1 件）。`contract-audit` errors 0・warnings 0。`docs-audit` 違反なし（警告 7 件）。
+  - 全回帰は流していない。判定 C の結果は C' の session に渡していない。
+  - 証拠: task `ss1-instance-contract` に 2 つ stage した（どちらも `locality: local`、別 process の fetch で確認）。判定 C 用（要約を含む）の取得案内は main checkout の `artifacts/ss1/judge-c-592e8e72-evidence-guide.md`、C' の証拠の監査用（生証拠だけ）は `artifacts/ss1/cprime-evidence-audit-guide-592e8e72.md`。`05e4fd1c` の C' 用の案内は §8 が指す名前（`cprime-evidence-audit-guide.md`）のまま残した。
+  - 次: C' の証拠の監査（`592e8e72`）→ 判定 C と証拠の監査の所見の突き合わせ → 全回帰ゲート。
 
 ### 全回帰ゲート
 
