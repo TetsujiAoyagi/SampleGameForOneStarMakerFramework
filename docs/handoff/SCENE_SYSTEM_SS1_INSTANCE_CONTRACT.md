@@ -1366,7 +1366,15 @@ E1〜E3 は中核の契約を足したので、外部計画レビューの 2 巡
 
 ## 7. Phase C
 
-未着手。
+- 発見 C 1 巡目（2026-12-16、head `95de34ed`、Claude Opus 5.5 の別 session。所見と根拠の行は PR の `issuecomment-7758366015`）: **B へ差し戻す（阻害 4 件）。** 独立レビューには所見を渡していない。
+  - 機械検査: `contract-audit` errors 0・warnings 0。`docs-audit` 違反なし。§5 の S7 の grep 3 本は base で各 1 件・head で 0 件。`HpGaugeScene`・`ConfirmDialogScene` は新しい入口を使う。
+  - D1（T7・N5・S4・N6）: NA の子へ名前で直接 Add した要求が、その子自身の hook の失敗を `ParentRemoved`（`Failure` なし）で受ける。元の例外はログされず、旧い `AddScene` は正常に戻る（base は例外）。
+  - D2（T17・S1・S2）: 撤去が中断して前の個体へ戻る（`ReturnedTo`）と、`PublishEnd` が `_latest` を消す。Ready の個体が `Find` で null になり、新しい入口の Add が毎回 `Withdrawn` で終わる。
+  - D3（T23・E3・N5）: 失敗の回収で子の実体の解放が投げると、失敗した根が `Reopen` され、合流と service を受ける。後続の Add と `Remove` が待ち続け、要求の `CleanupFailure` が欠ける。§6 の SS-2 への入力 (a)(b) は、この帰結を書いていない。
+  - D4（N6・S3・T8）: 取消の掃除で `AfterUnload` の hook が投げると、要求と `Remove` が決着せず、旧い `AddScene` が戻らない（base は例外で戻った）。
+  - 誤った実装の patch 35 本の言明: 名指しの method は全部ある。赤にならない理由を code で示せた言明は無い。Q15・Q23・Q25・Q27・Q36 は patch の形で決まるので、判定 C の patch の run で確かめる。
+  - 後続への入力（非阻害）: 表の test が §4.4 の「組の全部」でない（§5 の定めは満たす）、表を通らない Remove の判定、§3 からの配置と行数の乖離、DebugStudio が連番を表示しない、SS-2 への撤去の中断の 3 経路。一覧は PR の comment にある。
+  - 次: B が D1〜D4 を直す（B と発見 C の往復の 1 巡目）。発見 C は修正差分だけを読む。判定 C は修正の head で始める（限定 run の filter と patch は準備済み）。
 
 ### 全回帰ゲート
 
