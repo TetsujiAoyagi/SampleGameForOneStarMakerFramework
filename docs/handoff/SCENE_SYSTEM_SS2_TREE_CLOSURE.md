@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（差し戻し 2 巡目まで B で直した。revision 4 は owner が採った。発見 C の修正差分の読みを待つ。判定 C・C' は未着手）
+- status: `C`（差し戻し 2 巡目まで B で直した。revision 4 は owner が採った。発見 C の差し戻しの確認は完了し、阻害の指摘なし。判定 C・C' は未着手）
 - branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
 - implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `271c5204`（差し戻し 2 巡目の後。前の head は `eb184197`・`12626874`）
@@ -20,10 +20,10 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: (1) 発見 C: 修正差分 `5ab3109b..271c5204` の製品と test（§6 の差し戻し 1 巡目・2 巡目）と revision 4（§4.6・§5.2・§5.3・§5.4 の追加の行）だけを読み、F1・F2・外部実装レビューの P1-1（2 巡目の孫ありを含む）・P2 の解消を確かめる。(2) その後、判定 C（§5.4 の patch。W5 は `ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent` で、W8・W11・W27・W31 は §7 の当て方で）。C' は発見 C の差し戻しと別に行える
-  - 読む範囲: B は §0、§5.3〜§5.4、§6、§7。他は既定
-  - 必要な権限: Unity（B の T1 と、発見 C の修正確認の限定 run。主の checkout では流さず、検証用の checkout で流す）
-  - 停止規則: F1 の直しで `Instances.cs:780-786` の閉じ始めの区間に部分木の印を足すと、W5 を観測できる状態が code から無くなる。その時は B で直さず Phase A へ戻す。C' には発見 C の所見（§7）を渡さない
+  - 次の Phase・役割: 判定 C（§5.3 の判定必須の限定 run と §5.4 の patch の run。W5 は `ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent` で、W8・W11・W27・W31 は §7 の発見 C（1 巡目）の当て方で。W19 は §7 の「確かめられない」の注記を見る）。発見 C と外部実装レビュー（3 巡目）に未解決の阻害の指摘は無い。C' は判定 C と別に行える
+  - 読む範囲: 既定
+  - 必要な権限: Unity（判定 C の限定 run と patch の run。主の checkout では流さず、検証用の checkout で流す）
+  - 停止規則: W5 の名指しの test が patch なしで赤、または前提の言明（C の Ready の通知の時点で N に印が無い）で落ちる時は、patch の赤と読まず、§6 の差し戻しの記録と照合してから B へ戻すかを決める。C' には発見 C の所見（§7）を渡さない
   - 引き渡さないもの: §7 の所見を C' へ
 
 ## 1. A0 planning packet（代替構成のレビューはこの節だけを読む）
@@ -641,7 +641,7 @@ catch (SceneReleaseFailedException ex)
 |---|---|---|
 | P1-1 閉鎖中のロード失敗で drain と回収が互いを待つ | 採用（実在を確かめた） | §6 の差し戻し 1 巡目。修正前の head で反例 test が赤（`Remove(P)` が 120 frame で未完了）。回収は、印だけで Active に着いていない失敗世代を終端まで受け持つ |
 | P1-2 B 適応 3 は凍結した互換の契約の変更 | 採用（revision 4、限定の再凍結） | 2 案の比較: (a) `InvalidOperationException` を保つ案は、取消で終わる子に SS-1 の例外を持たせる事になり、PR #285 の AC9 の 3 件（判定必須）と `FailedParent_ReleasesOnlyUnstartedClaims` の言明を変える（B で一度入れて 4 件が落ちた）。入口や撤去の手段で子の戻り方を分けない限り両立しない。(b) 窓の中の取消として正常に戻る案は、AC9 と同じ 1 つの規則で、製品と test の変更は無い。**(b) を採る。** §4.6 に「変える」の行、§5.2 の B2 の行を直した。旧 API の利用者から見える差は、親の撤去の窓で取り消された子への旧い Add が失敗から正常な戻りになる事（新しい入口の `ParentRemoved` は変えない） |
-| P1-2 後半 B 適応 4 の両方の許容は U-1 の証拠にならない | 採用 | U-1 の受理の拒否は `ClosingSubtree_RejectsBoundAndNameOnlyAdds`（AC3 (b)）が旧い入口の `InvalidOperationException` を決定的に言明している。`StabledRemovesOwnAncestor_NotReady` は旧い Add を正常な戻り（T22）の 1 つに固定した（発見 C の F2） |
+| P1-2 後半 B 適応 4 の両方の許容は U-1 の証拠にならない | 採用 | U-1 の受理の拒否は `ClosingSubtree_RejectsBoundAndNameOnlyAdds`（AC3 (b)）が旧い入口の `InvalidOperationException` を決定的に言明している。`StabledRemovesOwnAncestor_NotReady` は旧い Add を 1 つの結果に固定した（両方の場合で閉じ始めの後に出るので §4.3 の `InvalidOperationException`、T13。正常な戻り（T22）は別の test が言明する。§6 の差し戻し 1 巡目。発見 C の F2）。※ 当初この欄は「正常な戻り（T22）に固定」と書いていた。test の言明と食い違うので、発見 C の 2 巡目が直した |
 | P2 W5 の偽 GO | 採用 | 発見 C の F1。直接の親と祖先の鎖が分かれる窓の test を足した |
 | P2 取消・回収の経路で drain が外れない | 採用 | 個体の終端の公開（`PublishEnd`）で drain との相互参照を外す。経路に依らず 1 か所 |
 
@@ -654,6 +654,8 @@ catch (SceneReleaseFailedException ex)
 | P1 Active な NecessaryAlways の孫がいる失敗群では、回収が孫を祖先の引き取りに任せて終端を待ち、祖先の drain は失敗した子の Active か終端を待つ | 採用 | §6 の差し戻し 2 巡目。反例 test を孫あり／なしで回す形にした |
 | revision 4・F2・drain の寿命 | 解消と判断（revision 4 は owner の確認で解消） | — |
 | W5 の名指しの method が旧い method のまま | 採用 | §5.3 の AC3 と §5.4 の W5 に新しい method を載せ、W5 の赤の正本を明示した |
+
+- 外部実装レビュー 3 巡目（PR #302 の review、読んだ head `d7255c88` / 実装 `271c5204`、2026-12-17）: 前回の P1 は解消、修正差分 `7c1697d5..d7255c88` に新しい阻害の指摘なし。既存の results.xml と step.json を照合した静的なレビューで、Unity は実行していない。W5 の patch での赤の確認は判定 C に残る。
 
 ## 6. Phase B 実装結果
 
@@ -747,6 +749,24 @@ catch (SceneReleaseFailedException ex)
 - 重い検証を発見段階で限定実行した場合の理由と範囲: なし（上の追加の run は起点 filter の範囲の T1 の不足分）。
 - 未確認事項: W19 の名指しの test が回収と撤去の重なりを作れているか。F2 の 2 つの場合の旧い Add の時点（B が確かめる）。
 - 担当・モデル: 発見 C の判断担当は Claude（Anthropic）の desktop の session（B と別の新しい session）。patch の言明の読みの一部は同じ model の subagent 2 本（新しい文脈。所見は判断担当が突き合わせた）。同じ系列で、B と共通の盲点がありうる。
+
+### 発見 C（2 巡目、差し戻しの確認、2026-12-17）
+
+- 種別: 発見（差し戻しの確認）。引き継いだ commit `d7255c88`（PR の状態ブロックと一致。implementation head `271c5204` は祖先で、その後の差分は HANDOFF だけ）。読んだ範囲: 修正差分 `5ab3109b..271c5204` の製品 2 file と test 3 file、revision 4 の行（§4.6・§5.2・§5.3・§5.4）、§5.6・§6 の差し戻しの記録。
+- 機械検査: `pwsh tools/contract-audit.ps1` 違反なし。`pwsh tools/docs-audit.ps1` errors 0（警告 6 は他の HANDOFF）。
+- 1 巡目の指摘の解消:
+  - **F1 解消。** `ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent` は、Ready の手順で C だけに `IsClosing` が立ち（`Instances.cs` の Ready の手順の 2）、部分木の印は撤去の開始まで立たない窓の中（Ready の通知）で、N に印が無い事を前提として言明してから `AddChild(N, "Y")` と名前だけの `Add("Y")` の `Rejected(ParentLeaving)` と Y の Factory 0 を言明する。正しい実装では `Admit` の `CanAttachUnder` が鎖の C で拒み、名前だけの側は `ResolveNameOnlyParent` が最新の C の `IsClosing` で同期に拒む。W5（直接の親の `IsClosing` だけを見る）では N で止まらず受理されるので、`bound.Status` の言明で赤になる経路がある（patch の run は判定 C）。`Instances.cs` の閉じ始めの区間に部分木の印は足されていない（§0 の旧い停止規則に当たらない）。§5.3 の AC3 と §5.4 の W5 は新しい method を名指す。
+  - **F2 解消。** `StabledRemovesOwnAncestor_NotReady` は両方の場合で旧い Add の前に Child の `OnStabled` が走った事を前提として言明し、旧い Add を `InvalidOperationException`（§4.6 の T13 の行）の 1 つに固定した。閉じ始めの前に合流した旧い Add の正常な戻り（T22）は `ParentUnloadDuringChildOnLoadedAssetLoad_RunsOnceAfterStable_AndLeavesNoOwner` が `await add` で言明する（読んで確かめた）。1 巡目の未確認事項（2 つの場合の旧い Add の時点）もこの前提の言明で閉じた。
+  - **F3 解消。** revision 4 の §4.6 の行（B2 の旧い Add は窓の中の取消として正常に戻る、変える）と §5.2 の B2 の行は、B の書き直し（§6 の 3）と一致し、owner の採用が §0・§5.6 に記録されている。
+  - nit（§6 の 11）解消: 常に通る「回収のログ 0」は、子の AfterUnload の例外の「Cleanup failure」の記録が P の失敗の有無で同じ 1 回である言明に置き換わった。
+- 外部実装レビューの指摘の解消:
+  - **P1-1（孫あり／なし）解消。** `HeldByOtherExecutor` は、所有か撤去の開始がある世代、または祖先の印があり Active な世代だけを待つ。群の根をこの回収が外す時（`RootReclaimedHere`: 根が Active でなく所有も撤去の開始も無い）は印だけの Active な member を待たず、根の取消の掃除が所有を取って外す。祖先の drain は根が Active か終端になるまで (ii) の所有の取得へ進まないので、回収の掃除と祖先の flow が同じ世代を取り合う順は無い。NecessaryAlways の子は親の `OnLoaded` の前に Ready に達する（§6 の 8）ので、「根が Active で、印のある非 Active の NecessaryAlways の member が失敗した群」は作れない。赤の証拠（`b2-p11-red`: 孫なし、`b3-p11na-red`: 孫あり、どちらも `ParentRemove_ChildFailsAfterDeadline_ReclaimEndsChild` が 120 frame で未完了）と修正後の T1（`b3-t1-run1`）の XML・`step.json` を検証用の checkout で読んだ。
+  - **P2 解消。** `PublishEnd` が `NotifyDrainsTerminal` の後に `Drains` と自分の drain を外す。撤去の flow は drain を `DrainAndRemoveAsync` の局所の list で持ち、部分木の結果の確定（`IsSubtreeResultSettled`）と閉鎖（`CollectDrains`）は終わった世代の drain に依らないので、外しても待ち・確定は変わらない。test は AC1 (2)(3)(4) の経路で drain の参照 0 を言明する。
+- 記録の修正: §5.6 の P1-2 後半の欄が「`StabledRemovesOwnAncestor_NotReady` は旧い Add を正常な戻り（T22）に固定」と書いていて、test の言明（T13）と食い違っていたので直した。外部実装レビュー 3 巡目（阻害の指摘なし）を §5.6 に記録した。
+- 現在の問いを阻害する findings: なし。
+- 実行したテスト: なし（Unity は使っていない）。B の T1（検証用の checkout `D:/repositories/unity/osm-v/ss2m1`、HEAD `271c5204`、`TestResults/b3-t1-run1`）の XML を読んだ: root の result Passed、630 / 630、failed 0・inconclusive 0・skipped 0、`step.json` は passed・exitCode 0、見張りの理由 `runner-exited`。修正で足した・書き直した test（`ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent`・`ParentRemove_ChildFailsAfterDeadline_ReclaimEndsChild`・`StabledRemovesOwnAncestor_NotReady`・`UserRemoveOfIncrementalChild_ParentFailsMidway_KeepsNormalHookHandling`・`ParentRemovedAfterPreLoad_LegacyThrowsInvalidOperation`）と T22 の guard は XML に在り Passed。この run は B の証拠で、判定 C の限定 run の代わりにしない。
+- 未確認事項: W5 の patch での赤（判定 C）。W19 は 1 巡目のまま判定 C の patch の run に残る。
+- 担当・モデル: Claude（Anthropic）の desktop の session（B・発見 C の 1 巡目と別の新しい session）。同じ系列で、B と共通の盲点がありうる。
 
 ### 全回帰ゲート
 
