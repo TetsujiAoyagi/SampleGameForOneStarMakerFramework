@@ -20,8 +20,8 @@
 - evidence bundle の取得案内・状態: 判定 C の生証拠をローカル固定済み（未昇格）。取得案内は同一 PC の handoff-guides に置いた（引渡し先: 進行役）。所見を含まない
 - C' blind bundle の取得案内・状態: 独立レビュー用の packet は未保存（同一 PC の進行役の scratchpad に固定。凍結した §1〜§5、所見を含まない B の結果、HANDOFF を除く完全 diff、head `831045a3` の関係 file）。証拠の監査用は未生成（判定 C の後に作る）
 - 引継ぎ票:
-  - 次の Phase・役割: owner の判断（§7 の判定 C「owner に返す事項」）。その後に判定 C の完了（判断担当）、証拠の監査、全回帰ゲート。
-  - 次の作業: owner が §7 の判定 C の「owner に返す事項」を決める。強制停止の限定 run を判定の証拠に読むと決めたら、判定 C の担当が §7 の記録で GO と書き、証拠の監査用の bundle を作る（patch の run は取り直さない）。読まないと決めたら、自然終了の限定 run を得る方法（owner が許す取り直しの回数か条件）を決めてから判定 C の担当が 1 run を取る。
+  - 次の Phase・役割: 判定 C の完了（判断担当）。その後に証拠の監査、全回帰ゲート。
+  - 次の作業: §7 の判定 C の「owner に返す事項への決定」（選択肢 A）に従い、今ある 10 run の evidence bundle を照合して、限定 run の 2 回と P5 が選択肢 A の条件を満たすかを確かめる。満たせば §7 に GO と書き、証拠の監査用の bundle（所見を含まない。flow と review-evidence の規則）を作って取得案内を残す。Unity の run は取り直さない。満たさない条件があれば、何が欠けたかを書いて止まる。
   - 読む範囲: 既定（§0〜§8）。
   - 必要な権限: 判定 C は Unity（sandbox 外の承認済み経路で `pwsh tools/run-tests.ps1`）。発見 C と独立レビューの収束の後に始める。
   - 停止規則: 阻害の指摘は B へ戻す。設計判断が要る指摘は、ワークフローの「新しい事実の分類」で A 再開かを決める。
@@ -354,6 +354,7 @@ session の修正の配置の理由: 直す対象は session が native の task
   - 選択肢 A（推奨）: 全回帰ゲートの例外と同じ条件（症状が既知の終了 stall と一致、XML の完成の後に止めた、自分の run の Unity だけを止めた、止めた後に runner が終わって step が在る、見張りの summary が `stopConfirmed`・`runnerExitedAfterStop` が真、stall-note を同じ証拠に入れた）を満たす限定 run を、このスライスの判定 C の証拠に読む。今ある 2 run が条件を満たすので、追加の Unity の実行なしで GO にでき、証拠の監査へ進める。理由: 合否に効くのは XML の test の結果で、終了の stall は全テストの後に起き、結果を書き換えない。2 run とも同じ 34 件 Passed。
   - 選択肢 B: 例外を広げず、自然終了の限定 run を取り直す。停止規則の追加取得の上限（1 回）を超えるので、owner が回数か条件（例: `-WithGraphics`、他の時間帯）を決める。stall がまた起きれば同じ所で止まる。
   - 選択肢 C: 限定 run の判定を全回帰ゲートの通過で代える。全回帰ゲートは受け入れ条件の証拠に使わない規則（flow.md）を変える事になるので推奨しない。
+- owner に返す事項への決定（進行役、2026-12-17）: 選択肢 A。owner の常設の決定（2026-11-30、owner「どうせ強制終了は起きるから、それで証拠にならないと言ってたら全部証拠になってない」。停止規則で止めた run も、XML と記録が揃っていれば証拠として扱い、取り直しを求めない）が判定 C の run にも当たるので、owner へ改めて返さない。限定 run の 2 回と P5 の run は、選択肢 A の条件（症状が既知の終了 stall と一致、XML の完成の後に止めた、自分の run の Unity だけを止めた、止めた後に runner が終わって step が在る、見張りの summary の `stopConfirmed`・`runnerExitedAfterStop` が真、stall-note を同じ証拠に入れた）を満たす限りで、判定 C の証拠に読む。取り直しはしない。強制停止の run であることは記録に残す。
 - evidence bundle: ローカル固定済み（未昇格）。中身は全 10 run の `results.xml`・`unity.log`・`step.json`・`watch-summary.json`・`launcher.json`・runner の標準出力と標準エラー、限定 2 回と P5 の `stall-note.json`、P1〜P6 の patch、driver の script と log（81 file）。別 process の fetch で 81 file の取得と XML の閲覧を確かめた。証拠の監査用の bundle は作っていない（判定 C が未完了のため）。
 - 判定必須のうち未実行: なし（全部実行した。限定 run の自然終了の証拠だけが無い）。
 
