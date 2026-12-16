@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（差し戻し 3 巡目。C' の 1 巡目の独立レビューが阻害 1 件（R1、§8）を出した。判定 C の GO（`271c5204`、§7）は、修正の後に flow.md の「限定 run と patch の run の再利用」で点検する。全回帰ゲートは未着手）
+- status: `C`（差し戻し 3 巡目（R1）を B で直した。修正差分のレビュー（発見 C と C' の 2 巡目）、判定 C の再利用の点検、証拠の監査、所見の突き合わせ、全回帰ゲートが残る）
 - branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
 - implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
-- implementation head commit: `271c5204`（差し戻し 2 巡目の後。前の head は `eb184197`・`12626874`）
+- implementation head commit: `09d6cb51`（差し戻し 3 巡目の後。前の head は `271c5204`・`eb184197`・`12626874`）
 - A3 凍結記録: owner（root）、2026-12-16、対象 revision 3。revision 4（§4.6・§5.2 の B2 の行と、§5.3・§5.4 の名指しの method の追加）は owner が 2026-12-17 に採った（§5.6）。根拠: owner が「（M1 を）始めて。何もなければ凍結して」と指示し、凍結の前の実測 M1 が凍結条件の意味・合否を変えなかった（§5.6）。U-1 は owner が推奨の R を採った
 - risk: `high`（所有者・寿命・公開 API・並行処理を変える）
 - owner: root（依頼者）
@@ -20,7 +20,7 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 31 件の run の生の結果、patch、diff、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。送信側の fetch は通った。受け取り側の取得の確認は未
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。1 巡目の bundle（凍結した計画 §1〜§5.5、§6 の本文、完全 diff、head の T0・T1）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/cprime-blind-bundle.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。送信側の fetch は通った。C' 1 巡目の所見（答えの全文・指示書・log）は同じ所の `cprime-r1-findings.md`
 - 引継ぎ票:
-  - 次の Phase・役割: B（差し戻し 3 巡目）。§8 の R1 を直す: `SceneDirector.TreeClosure.cs` の `CanAttachUnder`・`IsUnder`・`DepthOf` の祖先の走査の固定の上限（64 段）を外し、§2.1 N1 の「祖先の鎖の全部」を満たす（祖先の鎖は作成時に生きた親を指すので循環しない。循環を防ぐ理由が残るなら、上限で黙って打ち切らずに有限に失敗させる）。65 段を超える鎖で、最上位の撤去が最深の子孫まで閉じ、最深の親への `AddChild` が `Rejected(ParentLeaving)` になる test を足し、T1 の起点 filter で流す。その後、修正差分のレビュー（発見 C の担当と、C' の 2 巡目）、判定 C の再利用の点検（flow.md）、証拠の監査、所見の突き合わせ、全回帰ゲートの順
+  - 次の Phase・役割: (1) 修正差分 `271c5204..09d6cb51` のレビュー: 発見 C の担当（R1 の解消と、走査の変更が他の言明を変えない事）と C' の 2 巡目（1 巡目と同じ blind 入力に、修正差分と §8 の C' 用決定記録だけを足す。E1 の決定記録の確認を含む）。(2) 判定 C の再利用の点検（flow.md の「限定 run と patch の run の再利用」。変更は `SceneDirector.TreeClosure.cs` の 3 つの走査と test 1 件）。(3) 証拠の監査、判定 C と監査の所見の突き合わせ。(4) 最終の head で全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、検証用の checkout）
   - 読む範囲: B は既定（§0〜§5、§6〜§8）。C' の 2 巡目は 1 巡目と同じ blind 入力に、修正差分と §8 の C' 用決定記録（R1・E1 の結論と理由）だけを足す
   - 必要な権限: B は製品と test の変更、検証用の checkout の Unity（他の session の Unity と重ねない）。C' は読むだけ
   - 停止規則: 修正が N1 以外の凍結条件の意味を変えるなら A へ戻す。全回帰ゲートは C' の 2 巡目の後
@@ -710,6 +710,14 @@ catch (SceneReleaseFailedException ex)
 - 赤の確認: 反例 test を孫あり／なしで回す形にし、test だけの commit（`ed4b0a10`、製品は `eb184197` と同じ）で流した。孫なしは通り、孫ありで `Remove(P)` が 120 frame で未完了（最後の通知は `Ready:N`。検証用の checkout の `TestResults/b3-p11na-red`）。
 - 修正（`SceneDirector.FailedLoadCleanup.cs`）: 群の根をこの回収が外す時（根が Active でなく、撤去の所有も撤去の開始も無い。`RootReclaimedHere`）、祖先の閉鎖の印だけを持つ Active な member を待たない。根の取消の掃除（`CleanupCanceledSceneCore`）が、所有の無い Active な子孫の所有を取って 3 相で外す（既存の処理）。所有か撤去の開始がある member の終端を待つ規則は変えない（二重の実行はしない）。
 - T1（検証用の checkout、§5.4 の起点 filter、`watch-unity-run.ps1`）: implementation head `271c5204` で 630 件 Passed 630（step passed・自然終了・compile error 0、log に `ObjectDisposedException` 0。`TestResults/b3-t1-run1`）。
+
+### 差し戻し 3 巡目（2026-12-17、C' 1 巡目の R1）
+
+- 入力: §8 の R1。`CanAttachUnder`・`IsUnder`・`DepthOf` が祖先の鎖を 64 段で打ち切り、§2.1 N1 の「祖先の鎖の全部」を破っていた（base に無く、SS-2 で足した上限）。
+- 赤の確認: `SceneTreeClosureTests.DeepChain_ClosesAndRejectsBeyondAnyFixedDepth` を足し、test だけの commit（`6e8a39cd`、製品は `271c5204` と同じ）で流した。最深の段への `AddChild` が `Rejected` でなく受理された（`NotReady`。検証用の checkout の `TestResults/b4-r1-red`）。段数は 140: 65 段では、根から 64 段までの世代に印が立つので、最深から 64 段辿ると印のある世代に当たって拒まれ、打ち切りの誤りが赤にならない。最深から 64 段辿っても印の無い区間に留まる深さにした。
+- 修正（`SceneDirector.TreeClosure.cs`）: 3 つの走査の固定の上限を外した。祖先の鎖（`ParentCore`・`Lineage`）は作成時に生きた親を指すので循環しない。凍結条件の意味は変えない（N1 の文言どおりにした）。
+- test は §5.3 の名指しに足していない（凍結条件を足す変更になるので。B の test として置き、判定 C の再利用の点検と C' の 2 巡目の入力にする）。
+- T1（検証用の checkout、§5.4 の起点 filter、`watch-unity-run.ps1`）: implementation head `09d6cb51` で 631 件 Passed 631（step passed・自然終了・compile error 0、log に `ObjectDisposedException` 0。`TestResults/b4-t1-run1`）。
 
 ### 動作確認
 
