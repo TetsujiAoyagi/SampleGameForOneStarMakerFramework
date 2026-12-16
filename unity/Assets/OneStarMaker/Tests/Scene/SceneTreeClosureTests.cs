@@ -250,43 +250,73 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         /// <summary>
-        /// AC1 (4) の対（外部実装レビュー P1-1）: 締切の後の子 C が OnLoaded で止まっている間に Remove(P)、その後 C の OnLoaded が例外で終わる。
-        /// C は Active に着かないので、C を終端まで外すのは C の失敗の回収。P の撤去と回収が互いを待たず、C の終端・要求の決着・P の完了・実体の解放 1 回。
+        /// AC1 (4) の対（外部実装レビュー P1-1、2 巡目）: 締切の後の子 C が OnLoaded で止まっている間に Remove(P)、その後 C の OnLoaded が例外で終わる。
+        /// C は Active に着かないので、C を終端まで外すのは C の失敗の回収。NecessaryAlways の孫 N がある形では、N は C の OnLoaded の前に
+        /// Ready（Active）で、同じ群に Active と非 Active が混ざる。どちらの形でも P の撤去と回収が互いを待たず、
+        /// 全部の終端・要求の決着・P の完了・各実体の解放 1 回・drain の参照 0。
         /// </summary>
         [UnityTest]
         public IEnumerator ParentRemove_ChildFailsAfterDeadline_ReclaimEndsChild() => UniTask.ToCoroutine(async () =>
         {
-            Build(("P", null, LoadType.OnDemand), ("C", "P", LoadType.OnDemand));
-            var p = await StableRoot("P");
-            var loadedGate = new UniTaskCompletionSource();
-            var fault = new InvalidOperationException("ss2 p1-1 loaded fault");
-            OnCreate("C", scene => scene.LoadedAction = async _ =>
+            foreach (var withNecessary in new[] { false, true })
             {
-                await loadedGate.Task;
-                throw fault;
-            });
-            var addC = Scenes.AddChild(p, "C");
-            var c = addC.Instance!;
-            await WaitAsync("P1-1 C in OnLoaded", () => Factory.WasCreated("C") && Factory.GetCreated("C").LoadedCalled);
+                var label = withNecessary ? "P1-1 with NA grandchild" : "P1-1";
+                if (withNecessary)
+                {
+                    Build(("P", null, LoadType.OnDemand), ("C", "P", LoadType.OnDemand), ("N", "C", LoadType.NecessaryAlways));
+                }
+                else
+                {
+                    Build(("P", null, LoadType.OnDemand), ("C", "P", LoadType.OnDemand));
+                }
 
-            var order = new List<string>();
-            TrackEnd(c, order, "C");
-            TrackEnd(p, order, "P");
-            var removal = Scenes.Remove(p);
-            var atCompletion = AtCompletion(removal);
-            await HoldAsync("P1-1 held", () => !removal.IsSettled && !Ended(c) && Director.ContainsScene("P"));
+                var p = await StableRoot("P");
+                var loadedGate = new UniTaskCompletionSource();
+                var fault = new InvalidOperationException("ss2 p1-1 loaded fault");
+                OnCreate("C", scene => scene.LoadedAction = async _ =>
+                {
+                    await loadedGate.Task;
+                    throw fault;
+                });
+                var addC = Scenes.AddChild(p, "C");
+                var c = addC.Instance!;
+                await WaitAsync(label + " C in OnLoaded", () => Factory.WasCreated("C") && Factory.GetCreated("C").LoadedCalled);
+                ISceneInstance? n = null;
+                if (withNecessary)
+                {
+                    n = Director.GetCurrentInstance("N")!;
+                    Assert.That(n.HasReachedReady, Is.True, label + ": N is Ready before C's OnLoaded ends (premise)");
+                }
 
-            loadedGate.TrySetResult();
-            var result = await Within(atCompletion);
-            Assert.That(result.Failure, Is.Null, "P1-1: Remove(P) completes normally");
-            Assert.That(order, Is.EqualTo(new[] { "C", "P" }), "P1-1: C ends before P");
-            Assert.That(result.Requests, Is.EqualTo(0), "P1-1: the child's request is settled");
-            Assert.That(result.Live, Is.EqualTo(0), "P1-1: no live generation under P");
-            Assert.That(await CaptureAsync(addC.AsUniTask()), Is.InstanceOf<SceneNotReadyException>(), "P1-1: the child request fails");
-            Assert.That(UnloadCount("C"), Is.EqualTo(1), "P1-1: the child's scene is released once");
-            Assert.That(UnloadCount("P"), Is.EqualTo(1), "P1-1: the parent's scene is released once");
-            Assert.That(Director.ContainsScene("C") || Director.ContainsScene("P"), Is.False, "P1-1: nothing left registered");
-            AssertNoDrainReferences("P1-1 (P2)", c, p);
+                var order = new List<string>();
+                TrackEnd(c, order, "C");
+                TrackEnd(p, order, "P");
+                var removal = Scenes.Remove(p);
+                var atCompletion = AtCompletion(removal);
+                await HoldAsync(label + " held", () => !removal.IsSettled && !Ended(c) && Director.ContainsScene("P"));
+
+                loadedGate.TrySetResult();
+                var result = await Within(atCompletion);
+                Assert.That(result.Failure, Is.Null, label + ": Remove(P) completes normally");
+                Assert.That(order, Is.EqualTo(new[] { "C", "P" }), label + ": C ends before P");
+                Assert.That(result.Requests, Is.EqualTo(0), label + ": the child's request is settled");
+                Assert.That(result.Live, Is.EqualTo(0), label + ": no live generation under P");
+                Assert.That(await CaptureAsync(addC.AsUniTask()), Is.InstanceOf<SceneNotReadyException>(), label + ": the child request fails");
+                Assert.That(UnloadCount("C"), Is.EqualTo(1), label + ": the child's scene is released once");
+                Assert.That(UnloadCount("P"), Is.EqualTo(1), label + ": the parent's scene is released once");
+                Assert.That(Director.ContainsScene("C") || Director.ContainsScene("P"), Is.False, label + ": nothing left registered");
+                if (n != null)
+                {
+                    Assert.That(Ended(n), Is.True, label + ": N ends");
+                    Assert.That(UnloadCount("N"), Is.EqualTo(1), label + ": N's scene is released once");
+                    Assert.That(Director.ContainsScene("N"), Is.False, label + ": N is not registered");
+                    AssertNoDrainReferences(label + " (P2)", c, p, n);
+                }
+                else
+                {
+                    AssertNoDrainReferences(label + " (P2)", c, p);
+                }
+            }
         });
 
         /// <summary>AC1 (5): NecessaryAlways の子 N が締切の後のロード中に、ロード中の P を Remove。</summary>
