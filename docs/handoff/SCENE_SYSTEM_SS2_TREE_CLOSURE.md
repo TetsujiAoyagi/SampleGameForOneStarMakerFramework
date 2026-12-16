@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（差し戻し 4 巡目（全回帰ゲートで落ちた描画の test の書き直し）を B で直した。修正差分のレビュー、判定 C の再利用の点検、修正差分と取り直した証拠の証拠の監査、全回帰ゲートが残る）
+- status: `C`（差し戻し 4 巡目（全回帰ゲートで落ちた描画の test の書き直し）を B で直した。発見 C の修正差分の確認は完了し、阻害の指摘なし。判定 C の再利用の点検、修正差分と取り直した証拠の証拠の監査、全回帰ゲートが残る）
 - branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
 - implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `0590cbf1`（差し戻し 4 巡目の後。test だけの変更。前の head は `09d6cb51`・`271c5204`・`eb184197`・`12626874`）
@@ -20,7 +20,7 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 31 件の run の生の結果、patch、diff、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。新しい head `09d6cb51` の取り直しの bundle（限定 run と patch 24 件の run、W5 の当て直し）も同じ取得案内の「取り直しの bundle」の節にある。どちらも送信側の fetch は通った。受け取り側の取得の確認は未
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。1 巡目の bundle（凍結した計画 §1〜§5.5、§6 の本文、完全 diff、head の T0・T1）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/cprime-blind-bundle.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。送信側の fetch は通った。C' 1 巡目の所見（答えの全文・指示書・log）は同じ所の `cprime-r1-findings.md`。2 巡目の追加入力（修正差分・C' 用決定記録 版 1・新しい head の T0／T1）は `cprime-r2-input.md`、2 巡目の所見と決定記録 版 2 は `cprime-r2-findings.md`、新しい head への証拠の監査の所見と決定記録 版 3 は `cprime-r3-audit.md`（どちらも stage 済み、送信側の fetch は 2 巡目の追加入力で通った）
 - 引継ぎ票:
-  - 次の Phase・役割: flow.md の「落ちた時」の順。(1) 修正差分 `09d6cb51..0590cbf1`（test だけ）のレビュー（発見 C の担当）。(2) 判定 C の再利用の点検（変えた file は `SampleGame/Tests/Rendering/Vfx` の 2 つだけ）。(3) `risk: high` なので、修正差分と取り直した証拠の証拠の監査（C'）。(4) 新しい最終の head で全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、検証用の checkout、検証の側の実行担当）
+  - 次の Phase・役割: flow.md の「落ちた時」の順。(1) 修正差分 `09d6cb51..0590cbf1`（test だけ）のレビュー（発見 C の担当）は完了（§7 の 4 巡目。阻害の指摘なし）。(2) 判定 C の再利用の点検（変えた file は `SampleGame/Tests/Rendering/Vfx` の 2 つだけ）。(3) `risk: high` なので、修正差分と取り直した証拠の証拠の監査（C'）。(4) 新しい最終の head で全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、検証用の checkout、検証の側の実行担当）
   - その後: 修正差分のレビュー（発見 C。C' の 2 巡目までの範囲の外の test だけの変更なら、修正差分だけ）、判定 C の再利用の点検（`D` が test の file だけなら、flow.md の手順で patch の run は再利用できる見込み。限定 run は取り直す）、証拠の監査（`risk: high`）、最終の head で全回帰ゲート（`-WithGraphics`、空 filter）
   - 読む範囲: B は既定（§0〜§5、§6〜§8）
   - 必要な権限: B は test（必要なら製品）の変更と、検証用の checkout の Unity（`-WithGraphics` で `SampleGame.Tests.Rendering.Vfx.SeasonMajorEventPlayTests` を流す。他の session の Unity と重ねない）
@@ -477,7 +477,7 @@ catch (SceneReleaseFailedException ex)
 | F `SceneDirectorFailedLoadCleanupTests.Recover_ResumesFailedPreUnload_AndAllowsReAdd`・`Recover_ResumesFailedAfterUnload` | 片付けの例外で止まった撤去を再開する | 止まらないので、再開ではなく「例外を記録して最後まで外す」の言明に書き直す |
 | F `SceneDirectorSceneScopedAssetLoadTests.ParentUnloadDuringChildOnLoadedAssetLoad_RunsOnceAfterStable_AndLeavesNoOwner`（:67。M1-d で見つけた唯一の近い test。新しい入口で T11 の締切の後を言明する test は 0 件） | 子の `OnLoaded` の途中（締切の後）に親を旧い `UnloadScene` で外すと、旧い Add は正常に戻り、子が Stable に達してから PreUnloading が 1 回（:84・:212-216） | 子は Active で親の flow に引き取られる。旧い Add の正常な戻り、PreUnloading 1 回、owner の残り 0 は保つ。「Stable に達してから」は言明しない（§4.2） |
 
-| G `SeasonMajorEventPlayTests.SessionUnloadDuringEventLoad_EventEndsAfterPending_AndRequestsAreRejected`（`-WithGraphics` でしか走らない。Phase A と B の探索・T1 で漏れ、全回帰ゲートで見つけた。B の差し戻し 4 巡目で追記） | Session の旧い Unload の開始の次のフレームに Season の unload が始まり、その後の要求が Season の未ロードで拒否される | §4.6 の 1 行目の順: Season の unload は Event の決着と drain の後。unload の直後の要求は同じ identity のロード中として `AlreadyActive`（Add しない）、Event は Session の unload が戻る前に終端し、その時点で Season の unload は始まっていない。VFX と source が残らない事、Add が 1 回だけである事は保つ。method 名は変えない |
+| G `SeasonMajorEventPlayTests.SessionUnloadDuringEventLoad_EventEndsAfterPending_AndRequestsAreRejected`（`-WithGraphics` でしか走らない。Phase A と B の探索・T1 で漏れ、全回帰ゲートで見つけた。B の差し戻し 4 巡目で追記） | Session の旧い Unload の開始の次のフレームに Season の unload が始まり、その後の要求が Season の未ロードで拒否される | §4.6 の 1 行目の順: Season の unload は Event の決着と drain の後。unload の直後の要求は同じ identity のロード中として `AlreadyActive`（Add しない）、Event は Session の unload が戻る前に終端し、Season の unload（PreUnloading）の時点で Event はロード中でない（drain の後。Event は Season と同じ cohort で外れる）。VFX と source が残らない事、Add が 1 回だけである事は保つ。method 名は変えない |
 探し方と限界: 調査の subagent が `OneStarMaker/Tests/Scene`・`Streaming` と `SampleGame/Tests/Streaming` を、親の撤去の後の辞書・Removed の待ち、片付けと解放の例外、T13 の形で読んだ。helper の中の待ちは拾い切れていない。Phase B の T1 で落ちた test は、この表に無ければ §4.6 の表と照合し、表に無い言明の変化なら Phase A へ戻す。
 
 ### 5.3 判定必須テスト（GO 候補 head）
@@ -803,6 +803,19 @@ catch (SceneReleaseFailedException ex)
 - 実行したテスト: なし（Unity は使っていない）。
 - 未確認事項: なし（判定 C の再利用の点検は §0 の引継ぎ票の (2)）。
 - 担当・モデル: Claude（Anthropic）の desktop の session（発見 C の 2 巡目と同じ session。B・判定 C・C' と別）。同じ系列で、B と共通の盲点がありうる。
+
+### 発見 C（4 巡目、差し戻し 4 巡目（全回帰ゲートで落ちた描画の test）の確認、2026-12-17）
+
+- 種別: 発見（差し戻しの確認）。引き継いだ commit `8399c15e`（PR の状態ブロックと一致。implementation head `0590cbf1` は祖先で、その後の差分は HANDOFF だけ）。読んだ範囲: 修正差分 `09d6cb51..0590cbf1`（`SampleGame/Tests/Rendering/Vfx` の 2 file だけ。製品の変更なし）、§6 の差し戻し 4 巡目、§5.2 の追加の行、§4.6 の 1 行目。
+- **AC9（この test の元の AC: Event は保留の後に終端し、VFX と source が残らない）と §4.6 の 1 行目に合う。** 消した言明は SS-1 の順の前提（Session の unload の開始の次のフレームに Season の unload が始まる、その後の要求は Season の未ロードで `Rejected`）だけで、§4.6 の 1 行目（旧い Unload は部分木の drain の後に戻る）の帰結として説明できる。要求の結果が `Rejected` から `AlreadyActive` に変わるのは、drain の間 Season が Stable で同じ identity のロード中が在るという順の帰結で、どちらも Event の Add を出さない（Add 1 回の言明は unload の前後とも保つ）。VFX・source・Event の個体が残らない言明と、Event の窓の外のロード中（Loading・Loaded・WaitLoadChildScene）で unload する前提の言明は変えていない。frame を進めずに要求を出すので、drain の窓の中である事は frame の数に依らない。凍結条件の意味は変えない（§0 の停止規則に当たらない）。
+- **SS-1 の順の誤りで赤になる。** SS-1 の順（Season の unload が Event の決着の前に始まり、旧い Unload が Session の終わりで戻る）なら、(a) `await unload` の直後の `EventRemovedCount == 1` が落ちる（元の test は戻った後に Event の終端を待っていた）、(b) Season の PreUnloading の時点の Event の段がロード中になり、`EventStateAtSeasonUnload` の言明が落ちる。Event の段はロード中から PreLoading へ戻らないので、除く 3 段で足りる。観測の口（`SessionScenes` の Season の `StateChanged(PreUnloading)` の最初の 1 回）は Event の段を読むだけで、他の観測を変えない。確認の run の log は `season PreUnloading eventState=PreUnloaded`（Event は同じ cohort で先に PreUnload を終えている。§4.2 の (ii)）。
+- **検索の範囲は足りる。** 全回帰ゲート（`218cf849`、`-WithGraphics`、空 filter）が全 EditMode の test を描画ありで流し、SS-1 の順を実行時に言明する test はそこで落ちる。落ちたのはこの 1 件だけで、B の Rendering の検索の結果と合う。全回帰の外にある test も見た: `ContentUnitDemandCases`・`ContentUnitOverlayCases` は `[Explicit]` で別 process の driver が呼び、観測を record に書くだけで合否を決めない。`PlayerKindEndToEndTests`・`PlayerOverlayEndToEndTests` は `[Explicit]` の Player の E2E で、Director の旧い Unload を出さない。PlayMode だけの test assembly は無い（Test の asmdef は Editor か全 platform）。B の検索の対象の 3 class（`LocalVfxEventPlayTests`・`VfxScenePlayTests`・`VfxSystemSceneDirectorTests`）の旧い Unload は、どれも子孫が Stable の木を外す（ロード中の子孫が無い）ので、§4.6 の 1 行目の順の変更が届かない事を読んで確かめた。前提を言明せずに空に通る test が他に残る可能性は、検索でも全回帰でも消せない（残存リスク）。
+- 証拠（検証用の checkout `D:/repositories/unity/osm-v/ss2m1`、HEAD `0590cbf1`、描画あり）: `b5-vfx-ac9`（`af2e5efb`）は failed 1、`Event の終端より前に Season の unload が始まった`（§6 の 1 回目の書き直しの言明。§4.2 の (ii) の順と合わない言明で、製品の誤りではない）。`b5-vfx-ac9-2` は root の result Passed、6 / 6、failed 0・inconclusive 0・skipped 0、`step.json` は passed・exitCode 0、見張りの理由 `runner-exited`。
+- 記録の修正: §5.2 の追加の行が「Event は Session の unload が戻る前に終端し、その時点で Season の unload は始まっていない」と書いていて、§6 の 1 回目の書き直しが赤になった言明（Event の Removed の時点で Season の unload が始まっていない）と同じ読みになり、最終の test の言明（Season の PreUnloading の時点で Event はロード中でない）と食い違っていたので直した。
+- 現在の問いを阻害する findings: なし。
+- 実行したテスト: なし（Unity は使っていない）。
+- 未確認事項: なし（判定 C の再利用の点検は §0 の引継ぎ票の (2)）。
+- 担当・モデル: Claude（Anthropic）の desktop の session（発見 C の 2・3 巡目と同じ session。B・判定 C・C' と別）。同じ系列で、B と共通の盲点がありうる。
 
 ### 判定 C（2026-12-17）
 
