@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（差し戻し 3 巡目（R1）を B で直した。修正差分のレビューは発見 C・C' の 2 巡目とも完了し、未解決の阻害の指摘なし（§7・§8）。判定 C の再利用の点検は GO を保った（§7、新しい head で限定 run と patch 24 件を取り直し、7 件を再利用）。新しい head への証拠の監査は PASS、判定 C と監査の所見の突き合わせは食い違いなし（§8）。全回帰ゲートが残る）
+- status: `B`（全回帰ゲートが不成立（`218cf849`、§7）。SS-2 の順の変更で言明が変わった test 1 件（§5.2 の表に無い）の書き直しが要る。判定 C の GO・証拠の監査の PASS は `09d6cb51` の物）
 - branch: `claude/ss2-subtree-removal`（`develop` の `2d0a6ad7` から）
 - implementation base commit: `2d0a6ad7`（PR #293 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `09d6cb51`（差し戻し 3 巡目の後。前の head は `271c5204`・`eb184197`・`12626874`）
@@ -20,10 +20,11 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 31 件の run の生の結果、patch、diff、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。新しい head `09d6cb51` の取り直しの bundle（限定 run と patch 24 件の run、W5 の当て直し）も同じ取得案内の「取り直しの bundle」の節にある。どちらも送信側の fetch は通った。受け取り側の取得の確認は未
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。1 巡目の bundle（凍結した計画 §1〜§5.5、§6 の本文、完全 diff、head の T0・T1）。取得案内は主の checkout の `artifacts/handoff-guides/ss2-subtree-removal/cprime-blind-bundle.md`（git 管理外）。Artifact Storage の task `ss2-subtree-removal` に stage 済み。送信側の fetch は通った。C' 1 巡目の所見（答えの全文・指示書・log）は同じ所の `cprime-r1-findings.md`。2 巡目の追加入力（修正差分・C' 用決定記録 版 1・新しい head の T0／T1）は `cprime-r2-input.md`、2 巡目の所見と決定記録 版 2 は `cprime-r2-findings.md`、新しい head への証拠の監査の所見と決定記録 版 3 は `cprime-r3-audit.md`（どちらも stage 済み、送信側の fetch は 2 巡目の追加入力で通った）
 - 引継ぎ票:
-  - 次の Phase・役割: (1) 修正差分 `271c5204..09d6cb51` のレビュー: 発見 C の担当は完了（§7 の 3 巡目。阻害の指摘なし）。C' の 2 巡目も完了（§8。R1 解消、E1 は決定に同意、R2-1 は決定に同意して後続へ）。(2) 判定 C の再利用の点検: 完了（§7。GO を保つ）。(3) 証拠の監査と所見の突き合わせ: 完了（§8。新しい head の証拠の監査は PASS、E2-1 は決定に同意、突き合わせに食い違いなし）。(4) 最終の head で全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter、検証用の checkout）
-  - 読む範囲: B は既定（§0〜§5、§6〜§8）。C' の 2 巡目は 1 巡目と同じ blind 入力に、修正差分と §8 の C' 用決定記録（R1・E1 の結論と理由）だけを足す
-  - 必要な権限: B は製品と test の変更、検証用の checkout の Unity（他の session の Unity と重ねない）。C' は読むだけ
-  - 停止規則: 修正が N1 以外の凍結条件の意味を変えるなら A へ戻す。全回帰ゲートは (2)・(3) の後
+  - 次の Phase・役割: B（差し戻し 4 巡目）。`SampleGame.Tests.Rendering.Vfx.SeasonMajorEventPlayTests.SessionUnloadDuringEventLoad_EventEndsAfterPending_AndRequestsAreRejected` を §4.2・§4.6 の 1 行目の順（Session の旧い Unload は、ロード中の Event の決着と部分木の drain の後に Season を外す）で書き直す。前提の「次のフレームに Season の unload が始まる」と、その後の要求の拒否の理由（Season の未ロード）の言明を、新しい順で成り立つ形に直す。AC9 の目的（Event は保留の後に終端し、VFX と source が残らない、Session の unload の後に Event の Add が出ない）は保つ。製品を変える必要が出たら、§4.6 と照合し、凍結条件の意味が変わるなら A へ戻す。書き直しの後に、§5.2 の表に行を足す（`-WithGraphics` でしか走らない test の探し漏れ。同じ class の他の test と `SampleGame.Tests.Rendering.Vfx` の Session・Season の撤去の順を言明する test を検索して確かめる）
+  - その後: 修正差分のレビュー（発見 C。C' の 2 巡目までの範囲の外の test だけの変更なら、修正差分だけ）、判定 C の再利用の点検（`D` が test の file だけなら、flow.md の手順で patch の run は再利用できる見込み。限定 run は取り直す）、証拠の監査（`risk: high`）、最終の head で全回帰ゲート（`-WithGraphics`、空 filter）
+  - 読む範囲: B は既定（§0〜§5、§6〜§8）
+  - 必要な権限: B は test（必要なら製品）の変更と、検証用の checkout の Unity（`-WithGraphics` で `SampleGame.Tests.Rendering.Vfx.SeasonMajorEventPlayTests` を流す。他の session の Unity と重ねない）
+  - 停止規則: 書き直しが §4.6 の行で説明できない言明の変化を要するなら A へ戻す
   - 引き渡さないもの: §7 の発見 C・判定 C の所見と結論、§6 の差し戻しの記録のうち発見 C の所見を C' へ
 
 ## 1. A0 planning packet（代替構成のレビューはこの節だけを読む）
@@ -898,7 +899,13 @@ catch (SceneReleaseFailedException ex)
 
 ### 全回帰ゲート
 
-未着手
+- 状態: **不成立（`218cf849`）**。受容できない failed 1 件。B へ戻す（§0 の引継ぎ票）。
+- 流した head（最終の head）: `218cf849`（implementation head `09d6cb51` から HANDOFF だけの差分）。検証用の checkout `osm-v/ss2m1`（detached、clean）。起動の前に他の Unity の process が無い事を確かめた。
+- コマンド: `pwsh tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot TestResults/c-gate-218cf849`（空 filter の `run-tests.ps1 -WithGraphics`）。step `status=failed`・`exitCode=1`、`failure` は「失敗したテストがあります」「XML root result が Passed ではありません」の 2 行、compile error 0。XML: total 4436 / passed 4378 / failed 1 / skipped 57 / inconclusive 0、root の result `Failed(Child)`。skipped 57 は `[Explicit]` 等の Player・Build の end-to-end と計測の test（`StreamingPolicyMeasurementTests`・`ContentUnit*Cases`・`PlayerKindEndToEndTests`・`PlayerOverlayEndToEndTests`・`OverlayFromLocalEditsR8Tests`）。
+- 失敗: `SampleGame.Tests.Rendering.Vfx.SeasonMajorEventPlayTests.SessionUnloadDuringEventLoad_EventEndsAfterPending_AndRequestsAreRejected`（`:243`）。message「前提不成立: Session の unload の開始の次のフレームに Season の unload が始まっていない」。test は base から変わっていない。test は Event をロード中（窓の外）のまま旧い `UnloadScene(Session)` を出し、次のフレームに Season が外れている事を前提として言明する。SS-2 では §4.6 の 1 行目（Active な親への旧い Unload は部分木の drain の後に戻る。変える）と §4.2 の順（ロード中の子孫が Active か終端になるまで待ち、その後に部分木を 1 回の 3 相で外す）により、Season は Event の決着まで外れない。したがってこの slice の凍結した変更が言明を変えた test で、§5.2 の表に無かった（描画を要するので `AssumeGraphicsSupported` で、`-WithGraphics` なしの B の T1 と判定 C の run では走らなかった）。flow.md の既知の失敗の受容の 1（今回の受け入れ条件の変更そのものによる）に当たり、受容できない。§5.2 の「表に無い言明の変化は §4.6 と照合する」により、§4.6 の行に当たるので Phase A ではなく B の書き直し。
+- 終了の確認: XML の完成（22:16:24Z）の後、120 秒の猶予を過ぎても Unity が終わらず、見張りが停止規則どおりに自分の run の Unity（PID 9688、親は runner の pwsh）だけを止めた（既知の終了 stall。`forcedStop`・`stopConfirmed`・`runnerExitedAfterStop` が真、`stall-note.json` あり）。flow.md の例外で止めた run も自然終了と同じに読めるが、failed 1 で不成立は変わらない。
+- 受容した既知の失敗と結んだ課題: なし。
+- 所要時間: 起動から終わりまで約 52 分（XML の完成まで 49 分）。担当・モデル: 判定 C と同じ session（Claude（Anthropic））。生の結果は検証用の checkout の `TestResults/c-gate-218cf849`（XML・`unity.log`・`step.json`・`watch-summary.json`・`stall-note.json`）。
 
 ## 8. Phase C'
 
