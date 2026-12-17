@@ -19,7 +19,7 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: high` なので独立レビューと証拠の監査を行う。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C と独立レビュー（同じ head。互いの所見を渡さない）。動作確認は対象なし（§5）。発見 C は implementation head の差分を §2.3 の受け入れ条件・§2.4 の表・§5.3 の対応の表と突き合わせ、所見を §7 に書く。独立レビューは §5 の「独立レビューと証拠の監査で特に確かめる事」（§5.3 の各行の対応先が元の言明と同じ事を言明しているかを test の code で確かめる）を含めて差分を読み、§8 に書く。
+  - 次の Phase・役割: 判定 C（発見 C と独立レビューは完了し、どちらも阻害の指摘なし。§7・§8）。implementation head で受け入れ条件の test の限定 run と patch P1〜P23 の run を取り、照合して GO / NO-GO を §7 に書き、evidence bundle と C' blind bundle の取得案内を §0 に書く。§7 の発見 C の「判定 C で確かめる条件」（P21・P23）を見る。
   - その後の工程（`flow.md` の順。`risk: high`）: 差し戻しがあれば B → 判定 C（限定 run・patch P1〜P23 の run。§5 の確認観点と §5.3 の表の完全名に従う）→ 証拠の監査（C'）→ 判定 C と監査の所見の突き合わせ → 全回帰ゲート（`-WithGraphics`、空 filter、最終の head で 1 回）→ Phase D（owner のマージ判断）。
   - 担当の分け方: 各工程は新しい session で始める。独立レビューと証拠の監査は Phase A〜C に関与していない担当（使えるなら OpenAI の Codex。起動の前に最小のプローブで確かめる。使えなければ Anthropic の新しい session で `独立性制約あり`）。
   - 読む範囲: 既定（SKILL.md の表）。§6 の B 適応と観測を必ず読む（§2.3・§5 の想定と違う所がある）。
@@ -523,7 +523,11 @@ P7・P11・P12・P15・P22 の名指しの test は移植で名前が変わり�
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 未実施、証拠の監査 未実施
+- 状態（工程ごと）: 独立レビュー 完了、証拠の監査 未実施
+- 独立レビュー 1 巡目（読んだ head `669da1da`）: **阻害の指摘なし**。担当は OpenAI Codex（`gpt-5.6-luna`、effort high、`codex exec`、新しい session）で、Phase A〜C に関与していない別系列。blind の入力は進行役が固定 commit から作った packet だけ（凍結版 `9e083d05` の HANDOFF、`669da1da` の HANDOFF の §6 と B が埋めた §2.4・§5.3 の表、`be0d2c8b..669da1da` の完全 diff（HANDOFF を除く）、`669da1da` の `unity/Assets` の framework・SampleGame・Docs と `AGENTS.md`、B の T1 の生の結果、規則の文書）。発見 C の所見・PR は渡していない。静的レビューで test は流していない。
+  - 確かめた事: AC1〜AC17・I1〜I5・E1〜E6・常時契約に blocker の基準を満たす違反なし。§5.3 の表の各行は、対応先が同じ保証を言明しているか、旧い内部の仕組みを消して §2.4 で不要と分類した保証へ置き換えたものと読めた（行ごとの確認は PR のコメント）。B の §6 の計画との差は凍結条件の意味を変えていない。T1 の生の結果（641 Passed、failed 0、step passed、自然終了）は B の記録と合う。
+  - 非阻害: R1-N1 `ISceneStreamingBackend.RequestAdd` の公開の doc comment が「Ready で完了」を明記していない（`ISceneStreamingBackend.cs:13`）。後続で明文化する入力。R1-N2 B 適応 2・5 は凍結条件の意味を変えていない（確認の記録）。
+  - 見られなかった範囲: patch P1〜P23 の run（判定 C の範囲）、test の実行。
 
 ## 9. Phase D
 
