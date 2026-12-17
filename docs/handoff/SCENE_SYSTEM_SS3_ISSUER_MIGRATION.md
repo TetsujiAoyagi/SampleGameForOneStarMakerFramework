@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C を終えた（§7）。次は証拠の監査（C' の後半））
+- status: `C`（全回帰ゲートを通過した（§7）。次は Phase D（owner のマージ判断））
 - branch: `claude/ss3-issuer-migration`（`develop` の `be0d2c8b` から）
 - implementation base commit: `be0d2c8b`（PR #303 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `669da1dab13b1dff6b6a35640e81fc13ae2518e8`
@@ -19,8 +19,8 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 25 件の run の生の結果、patch、patch を作った script、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss3-issuer-migration` に stage 済み。送信側の別 process の fetch は通った。受け取り側の取得の確認は未
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。凍結した計画（`9e083d05` の HANDOFF）、Phase B の実装結果の抜粋（`669da1da` の HANDOFF の §2.4 の表・§5.3 の B の表・§6）、完全 diff（HANDOFF を除く）、B の T1 の生の結果。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/cprime-blind-bundle.md`（git 管理外）。同じ task に stage 済み。送信側の別 process の fetch は通った。証拠の監査は、これに上の evidence bundle を加えて読む（独立レビューの 1 巡目は進行役が作った packet を読んだ。§8）
 - 引継ぎ票:
-  - 次の Phase・役割: 全回帰ゲート（発見 C・独立レビュー・判定 C（GO）・証拠の監査（PASS）・その突き合わせは完了。§7・§8。owner は外部実装レビューを頼んでいないので待たない）。`flow.md` の「全回帰ゲート」に従い、implementation head `669da1da`（その後の commit は HANDOFF だけ）で空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回流し、合否を §7 の「全回帰ゲート」の欄に書く。落ちたら `flow.md` の「落ちた時」に従い、B へ戻す所見を PR に書いて止まる。
-  - その後の工程（`flow.md` の順。`risk: high`）: Phase D（owner のマージ判断）。証拠の監査の指摘で head が変われば B へ戻し、判定 C は `flow.md` の「限定 run と patch の run の再利用」で取り直しを決める。
+  - 次の Phase・役割: Phase D（owner のマージ判断と harvest）。Phase C・C' は全部完了（発見 C・独立レビュー・判定 C（GO）・証拠の監査（PASS）・突き合わせ・全回帰ゲート（通過、`669da1da`）。§7・§8）。owner は外部実装レビューを頼んでいない。
+  - その後の工程: マージの後の harvest（§0 の harvest to と、§7 の発見 C の移送の 1 の `24-rendering-system.md`）。マージする head までの差分が文書と HANDOFF だけなら全回帰は流し直さない（`flow.md` の「通過の後に head が変わった時」）。
   - 担当の分け方: 各工程は新しい session で始める。独立レビューと証拠の監査は Phase A〜C に関与していない担当（使えるなら OpenAI の Codex。起動の前に最小のプローブで確かめる。使えなければ Anthropic の新しい session で `独立性制約あり`）。
   - 読む範囲: 既定（SKILL.md の表。証拠の監査は HANDOFF を読まず、所定の blind 入力だけ。B の §6 は C' blind bundle の `phase-b-result-669da1da.md` に入っている）。突き合わせと全回帰ゲートの担当は §7 の判定 C を読む。
   - 必要な権限: 証拠の監査は bundle の fetch（Artifact Storage の通常操作。sandbox の外）と読むだけ（Unity は要らない。同じ test の再実行は必須にしない）。全回帰ゲートは検証用の checkout での Unity の EditMode（`-WithGraphics`。他の session の Unity と重ねない。判定 C が使った検証用の checkout `D:/repositories/unity/osm-v/ss3j`（`669da1da` の detached、register 済み、Library あり）を使ってよい）。
@@ -577,7 +577,14 @@ P7・P11・P12・P15・P22 の名指しの test は移植で名前が変わり�
 
 ### 全回帰ゲート
 
-- 状態: 未実施
+- 状態: **通過（`669da1da`）**。
+- 流した head（最終の head）: `669da1da`（implementation head。引き継いだ commit `781fb36b` との差分は HANDOFF だけ）。検証用の checkout `D:/repositories/unity/osm-v/ss3j`（`669da1da` の detached、clean、判定 C と同じ）。開始の照合: PR #306 の timeline の新着は証拠の監査の転記まで（ゲートを止める物なし）。起動の前に CIM で `Unity.exe` が 0 個である事を確かめた（summary の `unityAtStart` も空）。
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -RepoRoot D:\repositories\unity\osm-v\ss3j -WithGraphics -OutputRoot <作業の checkout>\TestResults\ss3-gate-full`（空 filter の `run-tests.ps1 -WithGraphics`。`Start-Process` で切り離した）。
+- 結果: step `status=passed`・`exitCode=0`、`failure` なし、`filter` 空・`withGraphics` 真、compile error 0。自然終了（`forcedStop` 偽、見張りの理由 `runner-exited`、Unity の終了コード 0、`unity.log` に `Exiting with code 0 (Ok)`）。XML: total 4445 / passed 4388 / failed 0 / skipped 57 / inconclusive 0、root の result `Passed`。skipped 57 は `[Explicit]` 等の Player・Build の end-to-end と計測の test（`StreamingPolicyMeasurementTests` の `S92_AC5_6_*` 7、`ContentUnit*Cases` 16、`OverlayFromLocalEditsR8Tests` 2、`PlayerKindEndToEndTests` 14、`PlayerOverlayEndToEndTests` 18。SS-2 のゲートと同じ集合）。
+- 受容した既知の失敗と結んだ課題: なし。
+- 所要時間: 起動から終わりまで約 49 分（XML の test の時間 約 48.6 分）。
+- 生の結果: 作業の checkout `D:/repositories/unity/osm-s4d5` の `TestResults/ss3-gate-full`（git 管理外。`cce9a2e3-…/` の `results.xml`・`unity.log`・`step.json`、`watch-summary.json`、`launcher.json`、runner の標準出力）。判定 C の evidence bundle と C' blind bundle には入れていない。
+- 担当・モデル: Claude（Anthropic）、新しい session（全回帰ゲートの実行担当。実装の session ではない）。
 
 ## 8. Phase C'
 
