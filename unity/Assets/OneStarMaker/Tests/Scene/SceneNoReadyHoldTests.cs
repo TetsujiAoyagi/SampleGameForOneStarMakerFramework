@@ -341,6 +341,67 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(p.IsAvailable, Is.True, "P stays");
         });
 
+        /// <summary>
+        /// 外した後に OnLoaded が投げた例外が、ログか世代の終わりのどちらかに出る。今の規則は「Ready の前の失敗は Failed が勝つ」で残す。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Added_FaultAfterRemovalInLoaded_IsNotLost([Values("Remove", "Legacy", "Withdraw")] string operation)
+            => UniTask.ToCoroutine(async () =>
+        {
+            var logged = 0;
+            void OnLog(string condition, string stackTrace, UnityEngine.LogType type)
+            {
+                if (condition.Contains("spike fault PLoaded", StringComparison.Ordinal))
+                {
+                    logged++;
+                }
+            }
+
+            UnityEngine.Application.logMessageReceived += OnLog;
+            try
+            {
+                var (p, gate) = await HoldAndRemoveAsync("PLoaded", operation, "PLoaded");
+                gate.TrySetResult();
+                var end = await Within(p.WhenEnded);
+                await WaitAsync(operation + " nothing in flight", () => Director.InFlightOperationCount == 0);
+                TestContext.WriteLine(operation + " reason=" + end.Reason + " failure=" + (end.Failure?.Message ?? "(null)") + " logged=" + logged);
+                Assert.That(end.Failure != null || logged > 0, Is.True, operation + ": the fault is lost, reason=" + end.Reason);
+            }
+            finally
+            {
+                UnityEngine.Application.logMessageReceived -= OnLog;
+            }
+        });
+
+        /// <summary>変えない規則: Ready の通知の中の Remove は、要求の公開の後に撤去を始める（ReadyNotification_Reentry の (c) と同じ）。</summary>
+        [UnityTest]
+        public IEnumerator Kept_RemoveInReadyNotification_StartsAfterPublication()
+            => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("C", null, LoadType.OnDemand));
+            SceneRemoval? removal = null;
+            var preUnloadingInNotification = -1;
+            OnEvent = sceneEvent =>
+            {
+                if (sceneEvent.Type == SceneEventType.Ready && sceneEvent.SceneIdentify == "C")
+                {
+                    removal = Scenes.Remove("C");
+                    preUnloadingInNotification = CountEvents("PreUnloading:C");
+                }
+            };
+            var gate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["C"] = gate;
+            var request = Scenes.Add("C");
+            await WaitAsync("loading", () => StateIs("C", SceneState.Loading));
+            gate.TrySetResult();
+            await Within(request);
+            Assert.That(request.Status, Is.EqualTo(SceneRequestStatus.Ready));
+            Assert.That(preUnloadingInNotification, Is.EqualTo(0), "no PreUnloading inside the notification");
+            var end = await Within(removal!);
+            Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed));
+            Assert.That(end.ReachedReady, Is.True);
+        });
+
         private async UniTaskVoid UnloadQuietly()
         {
             try
@@ -353,9 +414,9 @@ namespace OneStarMaker.Tests.SceneSystem
             }
         }
 
-        private async UniTask<(ISceneInstance P, UniTaskCompletionSource Gate)> HoldAndRemoveAsync(string point, string operation)
+        private async UniTask<(ISceneInstance P, UniTaskCompletionSource Gate)> HoldAndRemoveAsync(string point, string operation, string fault = "None")
         {
-            var gate = BuildHeldTree(point, "None");
+            var gate = BuildHeldTree(point, fault);
             var root = await Within(Scenes.Add("R"));
             var cts = new CancellationTokenSource();
             var request = Scenes.AddChild(root, "P", cts.Token);
