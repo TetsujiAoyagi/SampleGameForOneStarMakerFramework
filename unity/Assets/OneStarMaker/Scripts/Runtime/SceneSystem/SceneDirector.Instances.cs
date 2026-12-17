@@ -56,9 +56,9 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// 取消を決める（閉じ始めの同期の区間。取消の callback はまだ走らせない）。締切の後は何もしない。
         /// 失敗の回収は取消済みの群にも呼ぶ（決定は 1 回）。
         /// </summary>
-        internal void MarkCanceled()
+        internal void MarkCanceled(bool afterDeadline = false)
         {
-            if (DeadlinePassed)
+            if (DeadlinePassed && !afterDeadline)
             {
                 return;
             }
@@ -72,7 +72,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         internal void FireCancel()
         {
-            if (!Canceled || _cts.IsCancellationRequested)
+            if (!Canceled || DeadlinePassed || _cts.IsCancellationRequested)
             {
                 return;
             }
@@ -713,9 +713,28 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private void CancelGroup(SceneGroup group, SceneEndReason reason)
         {
-            if (group.Canceled || group.DeadlinePassed || _closed)
+            if (group.Canceled || _closed)
             {
                 return;
+            }
+
+            if (group.DeadlinePassed)
+            {
+                // 祖先の撤去が引き取る群と、失敗の回収が進んでいる群は、その遂行者に任せる。
+                if (group.Root.ClosedByAncestor || group.Reclaim != null
+                    || !TryGetCurrentPair(group.Root, out var rootPair) || IsLeaving(rootPair))
+                {
+                    return;
+                }
+
+                // 既に Active（OnStabled の途中など）なら、取消の掃除でなく通常の撤去をその場で始める。
+                if (rootPair.SceneBase.Lifecycle.IsActive)
+                {
+                    group.Root.DecideReason(reason);
+                    CloseSubtreeOf(group.Root);
+                    StartReadyRemoval(rootPair);
+                    return;
+                }
             }
 
             // (A) 閉じ始めの同期の区間。
@@ -727,7 +746,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 member.MarkClosingQuietly();
             }
 
-            group.MarkCanceled();
+            group.MarkCanceled(afterDeadline: true);
             // 部分木は群の根で閉じる（NecessaryAlways の子は根の部分木の member）。
             var plan = PlanSubtreeClose(new List<SceneInstance>(1) { group.Root });
 
@@ -1299,7 +1318,16 @@ namespace OneStarMaker.Runtime.SceneSystem
             var group = instance.Group!;
             if (!instance.HasReachedReady)
             {
-                if (!group.DeadlinePassed && ReferenceEquals(group.Root, instance))
+                if (ReferenceEquals(group.Root, instance) && pair.SceneBase.Lifecycle.IsActive)
+                {
+                    instance.DecideReason(SceneEndReason.Removed);
+                    CloseSubtreeOf(instance);
+                    TakeRemoveTelemetryLevel(instance, requestedLevel);
+                    RemoveForRemovalAsync(pair).Forget();
+                    return removal;
+                }
+
+                if (ReferenceEquals(group.Root, instance))
                 {
                     instance.RemovalMarked = true;
                     instance.DecideReason(SceneEndReason.Removed);

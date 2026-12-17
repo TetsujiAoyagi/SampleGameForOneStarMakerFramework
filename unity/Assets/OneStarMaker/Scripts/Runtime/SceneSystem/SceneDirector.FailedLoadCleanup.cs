@@ -34,6 +34,12 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return;
             }
 
+            if (group.DeadlinePassed && group.Cleanup != null)
+            {
+                await group.Cleanup.Task;
+                return;
+            }
+
             group.Reclaim = new UniTaskCompletionSource();
             try
             {
@@ -211,10 +217,16 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 if (_currentScenes.TryGetValue(group.Root.Identity, out var rootPair)
                     && ReferenceEquals(rootPair.Lifetime, group.Root)
-                    && !rootPair.SceneBase.Lifecycle.IsActive
                     && !rootPair.SceneBase.Lifecycle.IsUnloadStarted)
                 {
-                    await CleanupCanceledScene(rootPair);
+                    if (rootPair.SceneBase.Lifecycle.IsActive)
+                    {
+                        await RemoveScene(rootPair);
+                    }
+                    else
+                    {
+                        await CleanupCanceledScene(rootPair);
+                    }
                 }
             }
             catch (Exception ex)
