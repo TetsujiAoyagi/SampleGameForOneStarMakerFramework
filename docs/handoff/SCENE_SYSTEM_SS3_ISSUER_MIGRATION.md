@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（Phase B を終えた。発見 C と独立レビューの前）
+- status: `C`（発見 C を終えた。阻害の指摘なし（§7）。独立レビューの完了の後に判定 C）
 - branch: `claude/ss3-issuer-migration`（`develop` の `be0d2c8b` から）
 - implementation base commit: `be0d2c8b`（PR #303 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `669da1dab13b1dff6b6a35640e81fc13ae2518e8`
@@ -493,7 +493,29 @@ P7・P11・P12・P15・P22 の名指しの test は移植で名前が変わり�
 
 ## 7. Phase C
 
-（未着手）
+### 発見 C（implementation head `669da1da`）
+
+- 種別: 発見（GO の判定はしない）。開始の照合: 引き継ぐ commit `9e94edbd` = HEAD、作業ツリーは clean、implementation head `669da1da` は HEAD の祖先で差分は HANDOFF だけ、PR #306 の状態ブロックと一致。
+- 使用した evidence bundle の取得案内・状態: 未生成（発見 C は commit 固定の差分 `be0d2c8b..669da1da` を読んだ。Unity は使っていない）。
+- 構造適合: 合う。変更 file は §3 の責務マップのとおりで、asmdef・namespace・フォルダの追加は無い（`MajorEventCompletion` は `World/`、空になった `IssuedOperations/` は `.meta` ごと削除）。行数は `SessionSeasonController.cs` 476（716 から減）、他も 500 未満。§5.2: 1 つ目は空、2 つ目は `InGameSessionScene.cs` の constructor の宣言の 2 行だけ、3 つ目は `WorldStreamingController.cs` の差分なし・`SceneSystem` は 6 file で、中身は D-7（`SceneRemoveOptions`、水準の受け渡し、`RunReadyRemoval` の span、cref の直し）だけ。`pwsh tools/contract-audit.ps1` errors 0・warnings 0。変更・追加した `.cs` は全部 `#nullable enable`、`record` なし、偽 null の対象（`UnityEngine.Object`）への `?.` は無い（`SceneBase` は `UnityEngine.Object` でない）。§2.4 の削除の示し方（`UnloadCapturedAsync`・`WaitForInstance`・`IssueMajorEventAdd`・`AttachMajorEventCompletion`・`SetCompletionHandler`・`RegisterNecessaryAlwaysChildren`・`HasObservedClose` 等）は code に無い事を `git grep` で確かめた。§2.4 の 7（`PlayerScene.cs` の `WaitService`）は差分なし。
+- 受け入れ条件と名指しの test: §2.3・§5.3・§5.4 の名指しの test は全部 head に在る（削除した 16 件と書き直した `IssueWithoutCapture_StaysEndingUntilAddEnds` だけが無く、§5.3 の表と一致）。test の数は base 145 → head 146（`[TestCase]` → `[Values]` の置き換えは件数を減らしていない）。
+- 誤った実装の patch の言明の読み（`phase-c.md`。Unity は使わない）: P1〜P23 の全部で、誤りを入れた時に名指しの test が赤になる経路（filter に入る、誤りの所へ到達する、assert が観測する）を head の code で読めた。赤にならない理由を示せた言明は無い。条件つきの 2 件:
+  - P21: 旧い companion の driver は `Dispose` の後も `ReconcileOnceAsync` の本体へ入る（B 適応 4 で `_disposed` の確認を外した）。旧い枝の距離の driver の resident は旧い backend（親が旧い季節）の `IsLoaded` で空になり、加えて `FindOwnCell` が旧い季節の参照で弾くので、正しい実装では Add 0。P21（季節と resident の両方を controller の今の field から読む）では次の枝のセルに Add が出て赤。季節か resident の片方だけを替える patch では赤にならないので、判定 C は言明どおり両方を替え、失敗の位置が `CountAdds` の assert である事を見る。
+  - P23: 赤になるのは、`_worldReady.TrySetResult()` が test の `WaitUntilWorldReady` の継続を同期に走らせ（`AttachExternalCancellation` は取り消せない token では元の task を返す）、その中の停止が `Start` の前に来る時。`SessionWorldStreamingDriver.Stop` は `_loopCts` を null にするので、停止の後の `Start` は loop を始め直し `IsStreamingActive` が true になる。test は「継続が Start の前に走った事」を別の assert で言明していない（§5 の確認観点の 4 つ目）ので、判定 C は P23 の run が `IsStreamingActive` の assert で赤になる事でこの順を確かめる。赤にならなければ AC10 の証拠不足。
+- 現在の問いを阻害する findings: なし。
+- 阻害しない findings（担当の決定。凍結条件の意味・合否は変えない）:
+  1. B 適応 4（companion の driver の `ReconcileOnceAsync` から `_disposed` の確認を外した）は、§5 の確認観点の P21 の項の「製品の停止の確認を弱めたり…しない」の字面に当たる。不採用（差し戻さない）。理由: 製品で `ReconcileOnceAsync` を呼ぶのは `RunLoopAsync` だけで、渡す token は `_loopCts` の物、`Dispose` は `Stop` で取り消してから破棄するので、製品の経路で停止の後に照合が進む事は無い。I4・AC10 の言明（`IsCompanionRunning` が false、停止の後の Add 0）は `StopWorldOperations_RejectsNewIssues_DoesNotDrain` に残る。旧い参照の固定（I1）は `FindOwnCell` の季節の参照の比較が守る。
+  2. §6 の B 適応 1 の記録の字面「`Remove` が水準を渡した時（`RemoveTelemetryLevel` が非 null）だけ」は code と少し違う。`TakeRemoveTelemetryLevel` は options の無い新しい入口の `Remove` でも `Summary` を記録するので、締切の後・Ready の前に options なしの `Remove` が印を立てた撤去も、base に無かった `Completed` / `Failed` の span を `Summary` で書く。D-7 の「撤去の権限を取った `Remove` が書く stage」のとおりで、記録を足すだけ（既存の記録の水準は変えない）なので受け入れる。記録の直しは次に HANDOFF を書く担当でよい（code の変更は要らない）。
+  3. `RunReadyRemoval` は Director の閉鎖の後に撤去が失敗した時、開いた span を閉じない（`RemoveForRemovalAsync` は常に閉じる）。root span で親の stack は持たず、閉鎖の後なので観測に残る害は無い。nit として記録だけ。
+- 後続スライスへ移送する findings:
+  1. `unity/Assets/Docs/Architecture/24-rendering-system.md` の「S-4d5a から送った事項」の 2 項（`IssuedSceneController.AddScene` の登録の時点、`MajorEventDriver` の捕捉できない Add）は、SS-3 で消えた型と解消した経路を指したまま。`05-scene.md` の「SampleGame で新しい入口を使うのは…（移すのは SS-3）」の段落も旧い。後者は §0 の harvest 先（§5.14）に入っているが、前者は入っていない。Phase D の harvest に `24-rendering-system.md` のこの 2 項の扱い（解消の記録か削除）を足す。
+  2. AC8 の「季節は `InGameSession` の個体を親に `AddChild`」は、名指しの test（`DistanceWorld` は `sessionParent: null`）では言明されていない。経路は実 `InGameSession` を載せる `SeasonMajorEventPlayTests` が通るが、季節の `Parent` は assert していない。code（`RequestSeasonAsync` の `_sessionParent != null` の分岐）は計画どおり。受け入れ条件の追加は求めない（program の SS-3 の後の入力として、親の assert を足すかを次に触る担当が決める）。
+- 実行したテストコマンド: なし（発見 C は読むだけ。`pwsh tools/contract-audit.ps1` だけを流した）。
+- テスト結果: なし。判定必須のうち未実行: 全部（限定 run、patch P1〜P23 の run は判定 C）。
+- 検証の後に head が変わった場合の再利用: なし。
+- 重い検証を発見段階で限定実行した場合の理由と範囲: なし。
+- 未確認事項: §5.3 の各行の対応先が元の言明と同じ事を言明しているかの読み込みは、独立レビューの観点（§5）なので発見 C では存在と件数の照合までにした。
+- 担当・モデル: Claude（Anthropic）、Phase A〜B と別の session。Phase A〜B と同じ系列なので、共通の盲点がありうる。
 
 ### 全回帰ゲート
 
