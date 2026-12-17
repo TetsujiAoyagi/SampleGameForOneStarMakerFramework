@@ -9,7 +9,7 @@
 - implementation head commit: 1c4cfdafb8fdbc6e39112dc53dc6ef53f31004f6
 - risk: high（ログ定数の内部可視性と reload 後の監視先を扱うため）
 - owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18・20 章、README「試す」。
-- 次は独立レビュー 2 巡目（F1 の解消と修正差分の確認）の記録を待って、判定 C（GO 候補 head は implementation head `1c4cfdaf`。§5 の判定必須の限定 run と実機の証拠）。発見 C の修正差分の確認は阻害なし（§7）。動作確認の取り直し 3 は期待との差なし、未実施の条件はなし（§6「動作確認の取り直し 3」。原記録はローカル、未保存、対象 head は implementation head と同じ）。独立レビューには発見 C の所見を渡さない。読む範囲は判定 C の既定（SKILL.md の表）。判定 C・C' はこの担当が起動しない。
+- 次は判定 C（GO 候補 head は implementation head `1c4cfdaf`。§5 の判定必須の限定 run と実機の証拠を原則 1 回）。発見 C の修正差分の確認は阻害なし（§7）、独立レビュー 2 巡目も阻害なし（§8）。動作確認の取り直し 3 は期待との差なし、未実施の条件はなし（§6「動作確認の取り直し 3」。原記録はローカル、未保存、対象 head は implementation head と同じ）。判定 C の実行担当・判断担当は、実装と、発見 C・独立レビューに関わっていない新しい session。証拠の監査には判定 C の結論を渡さない。読む範囲は判定 C の既定（SKILL.md の表）。
 - Phase A snapshot は不要（照合 script・期待値・patch なし。凍結入力はこの HANDOFF と固定 base だけ）。B result（B→C）、evidence（C→監査）、blind bundle（進行役→C'）と各取得案内は未生成。証拠の取得はローカル担当。C' には固定した blind 入力だけを渡す。A3 後の決定記録は PR 上の別記録、未開始。
 - task は s5-b-host-seam。Windows 側で 2026-12-17 に start し、status は active/end-not-recorded（version 1）。
 
@@ -280,5 +280,8 @@ PR #301 の 2026-12-16T23:27:38Z のコメント。読んだ head は `a3b5ae052
 - 独立レビュー: 1 巡目完了（head a3b5ae05、阻害 1・後続 8）。新しい session（Claude Opus 5.5）が blind bundle（取得案内は §0 の引渡し先、所見を含まない）と固定 head の code だけを読んだ。実装と同じ系列で、共通の盲点がありうる。送信側の fetch は通ったが、受信側の fetch は `unconfirmed` で、残った download.zip の packageSha256・manifestSha256・15 file の hash を照合して読んだ。所見の全文は取得案内と同じ引渡し先の `cprime-r1-findings.md`。
   - F1（阻害、AC3）: 別の登録で、製品の入口を通した Play の判定入力と、Player の子 process の要求を spy で比べるテストが無い。CollectFacts は batch 実行で登録を読む前に返る。`PlayerOverlayLaunch.cs:275` を製品の接頭辞に、`PlayEntryInterceptor.cs:367` の `PlayAs(declaration, host)` を `PlayAs(declaration)` に替えても、どのテストも赤にならない。読んだ範囲の製品は正しく登録を渡しており、足りないのは証拠。
   - 後続・判定 C への入力 8 件: T1 の run が head の commit より前で head を示せない（判定 C の限定 run で閉じる）／壊れた観測先を回復する口が無い（S5-c）／`-CheckHostEntry` は内部 API で積まれた delayCall を全部走らせる（判定 C の読み）／friend の機械検査は Editor/Build の中だけ（手で全体を照合済み）／Verify の bridge 直前の再確認は同じ domain で常に同じ答え（S5-d）／未採用で Delivery の Use For Next Play が理由を出す・非 Ready の窓が既定値を空で保存しうる／欄の欠落だけの破損の形がテストに無い／非 Ready の実 Play は未観測（F1 と同根）。
+  - 2 巡目完了（head 1c4cfdaf、前巡の head a3b5ae05 からの修正差分。阻害 0・後続 1）。同じ session が、F1 への決定記録・修正差分・完全 diff・新 head の T0 と T1 を入れた 2 巡目の blind bundle（取得案内は引渡し先の `cprime-blind-bundle-r2.md`）を読んだ。受信側の fetch は今回も `unconfirmed` で、zip の hash を照合して読んだ。所見の全文は `cprime-r2-findings.md`。
+    - F1 は解消（別の登録で製品の口を通す 4 テストが、前巡の 2 つの差し替えを赤にすると読んだ。code を読んだ判断）。前巡の後続の入力 1（T1 の head）は、head の commit の 11 秒後に始まった run で閉じた。
+    - R2-1（後続、阻害しない）: 別の登録で本体を通すテストは Source の経路だけを比べ、Built 系の競合検査に渡す key の名前は見ていない。今の code は押下の登録を渡している。判定 C の読みか S5-d の入力。前巡の入力 2〜8 は残る。
 - 証拠の監査: 未実施
 - D の保存・引渡し・task 終了・後始末: 未着手
