@@ -3,13 +3,13 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。B 差し戻し 3（発見 C の C-1・N-1、独立レビュー 1 巡目の F1）を修正済み（§6）、動作確認の取り直し待ち
+- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。B 差し戻し 3（発見 C の C-1・N-1、独立レビュー 1 巡目の F1）を修正済み（§6）。動作確認の取り直し 3 で期待との差なし、発見 C・独立レビューの修正差分の確認待ち
 - branch: codex/s5-b-host-seam
 - implementation base commit: 2d0a6ad7fb9ded601cf39ae5fca35ce4d79f2c9f
 - implementation head commit: 1c4cfdafb8fdbc6e39112dc53dc6ef53f31004f6
 - risk: high（ログ定数の内部可視性と reload 後の監視先を扱うため）
 - owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18・20 章、README「試す」。
-- 次は動作確認の取り直し（B 差し戻し 3 の後。製品が変わったため）。実行担当は B 以外のローカル担当で、`pwsh tools/s5a-play-record.ps1 -RunId <一意な英数字> -Commit <implementation head> -CheckHostEntry` を 1 回走らせ、§5 の期待と原記録を比べる（再実行用の checkout E は import 済み）。その後、発見 C は C-1・N-1 の解消と修正差分を、独立レビューは F1 の解消と修正差分を確かめる（独立レビューには §6「F1 への決定記録」だけを渡し、発見 C の所見と B の差し戻しの他の記録は渡さない）。読む範囲は §0〜§6。必要な権限は Unity の実 Editor の起動。判定 C・C' はこの担当が起動しない。
+- 次は発見 C と独立レビューによる修正差分の確認（implementation head `1c4cfdaf`）。発見 C は C-1・N-1 の解消と修正差分を、独立レビューは F1 の解消と修正差分を確かめる（独立レビューには §6「F1 への決定記録」だけを渡し、発見 C の所見と B の差し戻しの他の記録は渡さない）。動作確認の取り直し 3 は期待との差なし、未実施の条件はなし（§6「動作確認の取り直し 3」。原記録はローカル、未保存、対象 head は implementation head と同じ）。判定 C・C' はこの担当が起動しない。
 - Phase A snapshot は不要（照合 script・期待値・patch なし。凍結入力はこの HANDOFF と固定 base だけ）。B result（B→C）、evidence（C→監査）、blind bundle（進行役→C'）と各取得案内は未生成。証拠の取得はローカル担当。C' には固定した blind 入力だけを渡す。A3 後の決定記録は PR 上の別記録、未開始。
 - task は s5-b-host-seam。Windows 側で 2026-12-17 に start し、status は active/end-not-recorded（version 1）。
 
@@ -247,6 +247,13 @@ PR #301 の 2026-12-16T23:27:38Z のコメント。読んだ head は `a3b5ae052
 - **子 process の要求:** テスト `AlternateHost_PlayerLaunch_RequestsItsExecutableAndPrefixOnly` は `PlayerOverlayLaunch.ProductPorts(別の登録)` の実行 file・接頭辞・記録先の口をそのまま使い、上流の段だけを fake にして `PlayerOverlayLaunch.Run` を動かし、`StartProcess` の spy で実行 file 名と子の環境の名前（継承した旧い値の除去を含む）を見る。
 - **同じ根の 2 か所:** 押下の途中の上書きの環境と複製の map も、押下の登録を使うよう直し、テスト `AlternateHost_LocalEditsPlay_PlacesTheOverlayKeysWithItsPrefix` と `AlternateHost_SnapshotPreparation_UsesItsMap` を足した。
 - **理由:** 製品の登録が 1 つの間は、製品の登録を読み直しても実行時の差が出ない。凍結した AC3 は別の値を製品の入口に通して旧値の残留を拒むことを求めるので、証拠をテストで持つ。F1 が挙げた 2 つの差し替え（`PlayerOverlayLaunch` の子の環境を製品の接頭辞に、`CollectFacts` の `PlayAs(declaration, host)` を `PlayAs(declaration)` に）は、どちらも上のテストを赤にすることを確かめた。
+
+### 動作確認の取り直し 3（2026-12-17、B 差し戻し 3 の後）
+
+- 対象 head `1c4cfdaf`。実行担当は B 以外のローカル担当（前回と同じ別 session）。コマンド `pwsh tools/s5a-play-record.ps1 -RunId s5b-oc4 -Commit 1c4cfdafb8fdbc6e39112dc53dc6ef53f31004f6 -CheckHostEntry`。checkout E を対象 head へ切り替え、Editor 6000.6.9f1 を 1 回起動。driver の exit 0、case-end の base ok、Editor は signal・終了コード 0・強制なし、checkout の復元一致。原記録は driver の checkout の `TestResults/scenario/s5a/s5b-oc4/`（ローカル、未保存）。
+- R1: 期待との差なし。reload の後に record は `NotEntered`・`observing=false`・`enteredPlayTime=0`（spring-full / Source）、無関係な Error の後も不変（errors=0）。
+- R2 と接続確認: 期待との差なし。保存値の元 `|`、初期値 `all-full|Built`、窓の callback の後 `spring-full|Source`。`RequestVerify` の戻り `reason=<none>`、ledger 空。spy は配りの前から `calls=spring-full;|reserved=False|ledger=`（呼出し 1 回、ledger 不変）、配りの後も同じ。Play 前の保存値 `spring-full|Source`。log に `state=EnteredPlay … errors=0 exceptions=0`（policy spring-full / Source、keys=2）、Play 中の record は observing true・isPlaying true、policy は保存値と一致。Exit の後 observing false・isPlaying false。Play 設定 `True|1`、入口の保存値 `|` に戻った。
+- 観測の注記（差ではない）: 前回と同じく、配りを呼ぶ前に予約の delayCall が走っていた。
 
 ### 未実行
 
