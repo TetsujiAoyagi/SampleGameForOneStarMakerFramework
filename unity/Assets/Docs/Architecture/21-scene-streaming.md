@@ -431,7 +431,7 @@ R-3 を「将来」から本チケットへ繰り上げ、`SwitchSceneCore` 冒�
 - UpdateSystem への接続アダプタ・Tick 間引き（5Hz / 1/4 セル移動）はアダプタ側の責務で T-07 にて実装
 
 **T-06.5 完了記録 (2026-07-06):**
-`Runtime/Streaming/SceneDirectorStreamingBackend.cs`（`ISceneStreamingBackend` の本実装）を新設。`RequestAdd` → `AddScene(cellId, null, CancellationToken.None, loadingDisplay: None, priority, telemetryLevel: Verbose)`、`RequestRemove` → `UnloadScene(cellId, telemetryLevel: Verbose)` へ委譲（R-4 / H-3）。`IsLoaded` は `GetLoadedScene` + `Lifecycle.State == Stable` で **Stable のみ true**（`ISceneQuery.IsSceneLoaded` は Loading 中も true になるため不使用。G-6 再照合の観測点として Loading/アンロード中/未登録を false に統一）。
+`Runtime/Streaming/SceneDirectorStreamingBackend.cs`（`ISceneStreamingBackend` の本実装）を新設。`RequestAdd` → `AddScene(cellId, null, CancellationToken.None, loadingDisplay: None, priority, telemetryLevel: Verbose)`、`RequestRemove` → `UnloadScene(cellId, telemetryLevel: Verbose)` へ委譲（R-4 / H-3）。`IsLoaded` は `GetLoadedScene` + `Lifecycle.State == Stable` で **Stable のみ true**（`ISceneQuery.IsSceneLoaded` は Loading 中も true になるため不使用。G-6 再照合の観測点として Loading/アンロード中/未登録を false に統一）。この委譲と `IsLoaded` の読みは、Scene System の SS-3（PR #306）で `IScenes` の上の 1 本に書き直した。今の振る舞いは §8 の「backend の組み立て」「`IsLoaded` の意味」。
 テスト: `Tests/Streaming/StreamingIntegrationTests.cs` に 6 本（施行表の 5 本: グリッド横断で最終常駐集合 == desired の完全一致、高速通過のキャンセル窓内/PoNR 後 2 経路 + 例外ログ 0、先発キャンセル後の合流 Add が再照合で最終ロード（G-6 実機検証）、World アンロードの全セル再帰破棄 + Controller 再生成での desired 復元、保留アンロードの Stable 到達後自動実行。追加 1 本: backend 委譲パラメータの直接検証 = 距離順 priority 0/1 と SceneLoad/SceneUnload スパンの Verbose）。`SceneDirectorTestBase` に `SetupWorldWithCellGrid(gridWidth, gridHeight)` ヘルパーを追加。TDD サイクル: スケルトン（NotImplementedException）+ レッド 5 本を Unity バッチで確認後に実装。
 検証結果:
 
