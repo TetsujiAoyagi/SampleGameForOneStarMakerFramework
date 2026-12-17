@@ -3,12 +3,12 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案。A2 の 3 件を統合した（§5.1）。外部計画レビューと owner の凍結の前）
+- status: `A`（A3 統合案 revision 2。外部計画レビュー 1 巡目の指摘で risk を high に上げ、A2 に代替構成のレビューを足して統合した（§5.1）。外部計画レビュー 2 巡目と owner の凍結の前）
 - branch: `claude/ss3-issuer-migration`（`develop` の `be0d2c8b` から）
 - implementation base commit: `be0d2c8b`（PR #303 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `未固定`
 - A3 凍結記録: `未凍結`
-- risk: `normal`（program の割り当て。Game と Streaming の backend だけを変える。Framework の公開面の変更は、`SceneDirectorStreamingBackend` の constructor と置き換えの残骸の `ITrackedSceneStreamingBackend` の削除、`ISceneStreamingBackend.IsLoaded` の意味（Stable → Ready で撤去が始まっていない）と `RequestRemove` の完了の時点（保留して戻る → 寿命の終わり）の 2 つの意味の変更である（§2.5 の D-1）。normal のままにする根拠: 利用者は `WorldStreamingController` 1 つで、その政策は `IsLoaded` の再照合（G-6）と in-flight の印にしか戻りを使わず、どちらの変更でも出す要求の集合は変わらない（遅れるだけ）。`SceneSystem` の契約・状態・寿命の規則は変えない）
+- risk: `high`（外部計画レビューの指摘で normal から上げた。§5.1 の E-1。program は「Game と Streaming の backend だけ」と見て normal にしたが、この計画は Framework の公開面を変える: `SceneDirectorStreamingBackend` の constructor と置き換えの残骸の `ITrackedSceneStreamingBackend` を消し、`ISceneStreamingBackend.IsLoaded` の意味（Stable → Ready で撤去が始まっていない）と `RequestRemove` の完了の時点（保留して戻る → 寿命の終わり）を変える（§2.5 の D-1）。`phases-and-handoff.md` は公開 API を変えるスライスを高リスクの例に挙げる。`SceneSystem` の契約・状態・寿命の規則は変えない）
 - owner: root（依頼者）
 - created: 2026-12-17
 - expires: 2027-03-31、または Phase D の harvest
@@ -17,7 +17,7 @@
 - Phase A snapshot の取得案内・状態: 不要（判定 C の照合 script・機械向けの期待値を持たない。凍結する入力は tracked の HANDOFF だけ）
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
-- C' blind bundle の取得案内・状態: 不要（`risk: normal` で独立レビューと証拠の監査を省く。§5）
+- C' blind bundle の取得案内・状態: 未生成（`risk: high` なので独立レビューと証拠の監査を行う。§5）
 - 引継ぎ票:
   - 次の Phase・役割: Phase A の外部計画レビュー（Draft PR）。その後 owner の凍結判断。凍結されたら Phase B（実装）
   - 次の作業: 外部計画レビューの指摘を §5.1 の採否に足し、owner の凍結を §0 に記録して凍結版を commit する
@@ -114,7 +114,7 @@ companion・major Event・源流・距離・季節の発行元を親の個体を
 
 - **E1. 5 つの発行元が親の個体を指す入口で出す。** 季節は `InGameSession` の個体（`Self`）を親に、源流・距離のセル・major Event は季節の個体を親に、companion はセルの個体を親に、`AddChild` で出す。撤去は個体の `Remove` で出す。名前だけの Add・Unload と、旧い `ISceneController` / `ISceneOperations` / `ISceneQuery` を、季節の枝の発行元が使わない。
 - **E2. Game の台帳と終端の追跡が無い。** `IssuedSceneOperationRegistry`・`SceneTerminalTracker`・`SceneDirectorTerminalEvents`・`ISceneTerminalEvents`・`DistanceSceneOperations` と、Framework の `ITrackedSceneStreamingBackend` を削除する。`InGameSession` の組み立ては注入済みの口（`Scenes`・`Self`・`SceneVolumes`）と Game の設定だけで行う。
-- **E3. 距離の backend は新しい入口の上の 1 本である。** `SceneDirectorStreamingBackend` は `IScenes` と任意の親の個体で組み、旧い入口を通らない。
+- **E3. 距離の backend は新しい入口の上の 1 本である。** `SceneDirectorStreamingBackend` は `IScenes` と任意の親の個体で組み、旧い入口を通らない。セルの撤去の span の水準は今と同じ（`Verbose`）。
 - **E4. major Event の完了の通知先は、要求の context で個体に渡る。** Add の最初の await の前に名前で個体を捕捉する技巧（§2.4 の 3・4）を使わない。
 - **E5. §2.4 の 12 件が、1 件ずつ分類されている。**（§2.4 の表）
 - **E6. Game の判断として残る物（季節の切替の直列化と同じ季節の no-op、major Event の受理の規則と拒否の理由、companion の選び方、WorldReady の順）の振る舞いが、移行の前と同じである。**
@@ -129,7 +129,7 @@ test の完全名の接頭辞: `SampleGame/Tests/Streaming/` の class は `OneS
 | AC2 | AC1 と同じ状況で、S1 の枝の backend の `RequestRemove(cell)` は、S2 の下の `cell` の個体を外さない（その個体は `IsAvailable` のまま。backend の task は正常に完了する）。S2 の下の `cell` がロード中（Ready の前）の時も外さない（その個体は後で Ready になる）。S2 の枝の backend の `RequestRemove(cell)` は外す | I2、E3 | `DistanceSeasonIntegrationTests.OldBranchDistanceRemove_DoesNotRemoveNextBranchCell` |
 | AC3 | 親を持つ backend の `IsLoaded(cell)` は、`Find(cell)` の個体の `Parent` が backend の親と同じ参照で、`IsAvailable` の時だけ true。閉じ始めた個体、Ready の前の個体（`OnStabled` を止めて Stable のまま Ready の前にある個体を含む）、別の親の個体（同じ名前の親の次の世代の下の個体で見る。名前の比較では区別できない配置）は false。親を持たない backend（`SceneDirectorStreamingBackend(SceneDirector)`）は親を見ず、`IsAvailable` で答える | E3 | `SceneStreamingBackendTests.IsLoaded_OnlyAvailableUnderOwnParent`（新設） |
 | AC4 | 親を持つ backend の `RequestAdd` は `AddChild(parent, cell, Priority, Verbose)` を、親を持たない backend は `Add(cell, Priority, Verbose)` を出す。親が閉じ始めた後の `RequestAdd` は拒否で終わり、`WorldStreamingController` の観測（`ObserveAddCompletionAsync`）で例外が観測され、未観測の例外のログが出ない | E3、I1 | `SceneStreamingBackendTests.RequestAdd_AfterParentClosing_IsRejectedAndObserved`（新設） |
-| AC5 | companion の driver は、resident のセルのうち、今の季節の個体を親に持ち `IsAvailable` なセルの個体にだけ `AddChild` を出す。照合がセルの個体 C1 を引いた後、C1 が外され、同じ名前の次の世代 C1' が Ready になってから C1 を親に出た companion の Add は拒否で終わり、C1' の下に companion を作らない（不合格例: C1' の下に companion が作られる）。Add の後に親のセルを名前で引き直して Unload する処理は無い（セルの撤去が companion を閉じる） | I1、I2、E1 | `DistanceSeasonIntegrationTests.CompanionAdd_AfterCellReentry_IsRejected`、`SessionCellCompanionLoadDriverTests`（既存の選び方の test は保つ） |
+| AC5 | 親のセルが外れた後の拒否は警告にならない。companion の driver は、resident のセルのうち、今の季節の個体を親に持ち `IsAvailable` なセルの個体にだけ `AddChild` を出す。照合がセルの個体 C1 を引いた後、C1 が外され、同じ名前の次の世代 C1' が Ready になってから C1 を親に出た companion の Add は拒否で終わり、C1' の下に companion を作らない（不合格例: C1' の下に companion が作られる）。Add の後に親のセルを名前で引き直して Unload する処理は無い（セルの撤去が companion を閉じる） | I1、I2、E1 | `DistanceSeasonIntegrationTests.CompanionAdd_AfterCellReentry_IsRejected`、`SessionCellCompanionLoadDriverTests`（既存の選び方の test は保つ） |
 | AC6 | major Event は季節の個体を親に `AddChild` で出し、完了の通知先を `SceneAddOptions.Context` で渡す。`SeasonMajorEventScene` は `OnStabled` の時点で通知先を持っている。driver は Add の前に名前で個体を引かない | E1、E4 | `SeasonMajorEventPlayTests.CompletionHandler_DeliveredByContextBeforeStabled`（新設。SampleGame.Tests.Rendering.Vfx） |
 | AC7 | major Event の driver が Idle に戻るのは、要求の決着と、受理された個体の `WhenEnded` の両方を観測した後だけ。完了の後は、その個体の `Remove`（名前ではなく参照）を 1 回出す。参照で出す事は、E1 の撤去を実体の unload で止め、その間に名前の Add で E1' を受理させてから E1 の完了を通知し、E1' が `IsAvailable` のまま残る事で見る。同期の拒否（`Instance` が null）は Add の失敗と同じに扱い、Error を 1 回ログして Idle へ戻る。受理の判定（`Admit`）の理由の集合と順は変えない（季節の生死・入れ替わり・利用可能は季節の個体の `WhenEnded`・`Find`・`IsAvailable` で読む） | E4、E6、I2 | `MajorEventDriverTests` の既存の 13 件を移植した物（下の §5.3 の表）。新設 `MajorEventDriverTests.Completion_RemovesCapturedInstanceNotName` |
 | AC8 | 季節は `InGameSession` の個体を親に `AddChild` で出す（test の組み立てで親が無い時は `Add`）。源流は季節の個体を親に出す。源流の Add が失敗したら、季節の個体の `Remove` を 1 回 await して枝を外し、元の失敗を投げる | E1、I3 | `DistanceSeasonIntegrationTests.OriginFailure_RemovesSeasonSubtreeOnce`（新設） |
@@ -139,6 +139,7 @@ test の完全名の接頭辞: `SampleGame/Tests/Streaming/` の class は `OneS
 | AC12 | 削除する型が無い: `IssuedSceneOperationRegistry`・`SceneTerminalTracker`・`SceneDirectorTerminalEvents`・`ISceneTerminalEvents`・`DistanceSceneOperations`・`ITrackedSceneStreamingBackend`。`SampleGame/InGame/InGameSession/Streaming/` と `InGameSessionScene.cs` の code に `ISceneController`・`ISceneOperations`・`ISceneQuery`・`GetLoadedScene`・`IsSceneStable`・`IsSceneLoaded`・`AddScene`・`UnloadScene` の参照が無い | E1、E2 | 機械検査（§5.2 の `git grep`。判定 C が head で流す） |
 | AC13 | 削除・書き直した Game の test の言明ごとに、書き直した test か Framework の test（完全名）が対応している（§5.3 の対応の表が埋まっていて、表の test が限定 run で `Passed`）。表に無い削除は無い | I5 | 対応の表と限定 run |
 | AC14 | §2.4 の 12 件の分類が、表の「示し方」のとおりに成り立っている（削除なら head の code に無い、test なら表の test が `Passed`、文書なら文書に在る） | E5 | §2.4 の表（判定 C が 1 件ずつ照合） |
+| AC17 | 親を持つ backend と親を持たない backend の `RequestRemove` は、撤去の span（`SceneUnload`）を `Verbose` で書く（今と同じ水準。名前・stage は変えない）。`IScenes.Remove` を options なしで呼んだ撤去は今と同じ `Summary`。同じ世代へ 2 回目の `Remove` が別の水準を渡しても、span の水準は最初の `Remove` の値 | §1.3（観測は足すだけ）、D-7 | `SceneStreamingBackendTests.RequestRemove_WritesVerboseUnloadSpan`（新設。B は既存の Telemetry の test の観測の口を使う） |
 | AC16 | 季節 S が Ready の後、源流の Ready の前に切替の ct を取り消すと、切替は `OperationCanceledException` で終わり、次の別の季節の要求は S の `Remove` が戻った後に発行される。S が残ったまま次の季節が Ready にならない（不合格例: `AssertSingleStableSeason` が投げる、S が生きたまま次が発行される） | I3 | `DistanceSeasonIntegrationTests.CanceledAfterSeasonReady_NextRequestRemovesSeasonFirst`（新設） |
 | AC15 | Game の判断の振る舞いが同じ: 枝の操作中の別の季節の拒否、同じ季節の no-op、WorldReady は源流の Ready の後・距離の Tick の Start の前、初回の Ensure は呼び手を待たせない、Ensure の失敗は WorldReady を失敗にする、companion の選び方（role の重複は選ばない、構造でない子は警告） | E6 | 既存を移植: `SessionSeasonControllerTests` の `Ensure_DoesNotBlockCaller_UntilStable`・`RequestSeason_WhileBusy_RejectsOtherSeason`・`EnsureFailure_SetsWorldReadyException`・`SeasonSwitch_IssuesNextSeasonOnlyAfterRemover`、`SessionCellCompanionLoadDriverTests` の全件 |
 
@@ -173,7 +174,7 @@ test の完全名の接頭辞: `SampleGame/Tests/Streaming/` の class は `OneS
 
 - **D-1. 距離の backend を新しい入口の上の 1 本にする。** `SceneDirectorStreamingBackend` を `IScenes` の上に書き直す。constructor は `(IScenes scenes, ISceneInstance? parent = null)` と、互換の `(SceneDirector)`（`this(director, null)`）。`(ISceneOperations, ISceneQuery)` の constructor と `ITrackedSceneStreamingBackend`（`BeginAdd` / `BeginRemove` / `Closed`）は削除する。どちらも PR #285・SS-1 が `DistanceSceneOperations` のために足した物で、利用者は `InGameSessionScene` と `DistanceSceneOperations` と test の fake だけである（§1.2。置き換えの残骸）。型の名前は変えない（公開の型で、`21-scene-streaming.md` と Framework の test が参照する）。
   - `RequestAdd(cell, priority)`: 親があれば `AddChild(parent, cell, options)`、無ければ `Add(cell, options)`。options は `Priority = priority`、`TelemetryLevel = Verbose`（今と同じ）。戻りは要求の `AsUniTask()`（Ready で完了、拒否・NotReady・取り下げは例外。`WorldStreamingController` が観測する）。
-  - `RequestRemove(cell)`: `Find(cell)` が null なら完了。親があって `Find(cell).Parent` が親と違う参照なら何もせず完了（他の枝の個体に触れない。I2）。それ以外は `Remove(instance).AsUniTask()`。戻りは寿命の終わりで完了する（C3。今の「保留して戻る」から変わる。`WorldStreamingController` は in-flight の印を長く持つだけで、政策は変わらない）。in-flight の Add のセルにも Remove が来るので、ロード中の個体と、受理済みで前の世代の通過を待つ次の世代も、同じ親の下なら外す（今の保留の撤去と同じ結果。害は無い）。
+  - `RequestRemove(cell)`: `Find(cell)` が null なら完了。親があって `Find(cell).Parent` が親と違う参照なら何もせず完了（他の枝の個体に触れない。I2）。それ以外は `Remove(instance, default, new SceneRemoveOptions { TelemetryLevel = Verbose }).AsUniTask()`（D-7）。戻りは寿命の終わりで完了する（C3。今の「保留して戻る」から変わる。`WorldStreamingController` は in-flight の印を長く持つだけで、政策は変わらない）。in-flight の Add のセルにも Remove が来るので、ロード中の個体と、受理済みで前の世代の通過を待つ次の世代も、同じ親の下なら外す（今の保留の撤去と同じ結果。害は無い）。
   - backend は枝ごとに作り、親を差し替えない。親は constructor で受けた個体の参照で持ち、名前（`Find(season)`）から解き直さない。
   - `IsLoaded(cell)`: `Find(cell)` が `IsAvailable` で、親があれば `Parent` が親と同じ参照。意味が「Stable」から「Ready（`OnStabled` の後）で撤去が始まっていない」に変わる。`ISceneStreamingBackend.IsLoaded` の doc comment と `21-scene-streaming.md` §8 を合わせて直す。
   - 置き場所: Framework の `Runtime/Streaming/`（今の file）。asmdef は変えない（`OneStarMaker.Runtime` の中で `SceneSystem` を参照済み）。
@@ -181,13 +182,14 @@ test の完全名の接頭辞: `SampleGame/Tests/Streaming/` の class は `OneS
   - 季節の要求が受理された後に枝の確立が取消・失敗で抜けた時は、受理された季節の個体（`SceneRequest.Instance`）を必ず外す対象として残す。失敗はその場で `Remove` を 1 回 await し（AC8）、取消は待たずに抜けるが、その個体を `_activeSeasonInstance` に入れ `_branchClosing` を立てる（次の要求の `TearDown` がその個体の `Remove` を待ってから発行する。AC16）。季節が Ready の後の取り下げは個体を終わらせないので（`05-scene.md` §5.14）、Framework に任せない。
   - driver の `Start`（源流の Ready の後）は `_stopped` を見てから行う（停止が driver の生成と Start の間に来た時に loop を始めない）。
   - test の継ぎ目: fake の `ISceneController`・`ISceneQuery`・終端の event の上の controller の test は、実 Director の組み立て（`DistanceSeasonIntegrationTests.DistanceWorld`）へ移す。`IScenes` の fake は作らない（`SceneRequest`・`SceneRemoval` の internal の constructor には `InternalsVisibleTo("SampleGame.Tests")` で届くが、fake は Framework の契約の写しを Game の test に書く事になり、写しの誤りと製品の誤りを区別できない）。
-- **D-3. companion の driver は、セルの個体を親に `AddChild` で出す。** 入力は `IScenes`、今の季節の個体を返す `Func<ISceneInstance?>`、resident の名前、companion の組、logger。セルの個体は `Find(cell)` で引き、`Parent` が今の季節の個体と同じ参照で `IsAvailable` な物だけを親にする。子の候補（`SceneResource.Children`）は、そのセルの個体の `TryGetService<CellScene>` で得た Scene の `SceneResource` から読む（`ISceneInstance` は `SceneResource` を公開しない。service は `IsAvailable` の間は公開されている）。1 回の照合の中では、引いたセルの個体の参照を最後まで使い、名前で引き直さない。子が既に在る（`Find(child)` の `Parent` がそのセルの個体）か in-flight なら出さない（`CellCompanionLoadRules.ShouldAdd` の入力をこの読みに替える）。Add の後の「親が入れ替わっていたら名前で Unload」は消す（セルの撤去が部分木として companion を閉じる。§2.4 の 6 と同じ契約）。loop の token は要求の取り下げとして渡す（今と同じく driver の `Dispose` で取り下げる）。`GetLoadedCompanionIdentities` も同じ読みにする。
+- **D-3. companion の driver は、セルの個体を親に `AddChild` で出す。** 入力は `IScenes`、今の季節の個体を返す `Func<ISceneInstance?>`、resident の名前、companion の組、logger。セルの個体は `Find(cell)` で引き、`Parent` が今の季節の個体と同じ参照で `IsAvailable` な物だけを親にする。子の候補（`SceneResource.Children`）は、そのセルの個体の `TryGetService<CellScene>` で得た Scene の `SceneResource` から読む（`ISceneInstance` は `SceneResource` を公開しない。service は `IsAvailable` の間は公開されている）。1 回の照合の中では、引いたセルの個体の参照を最後まで使い、名前で引き直さない。`AddChild` の `Rejected(ParentLeaving / ParentEnded)` は、セルが外れた時の正常な結果として扱い、警告を出さず再試行もしない（次の照合はセルの今の個体を引き直す）。それ以外の失敗は今と同じく Warning を 1 回出す。子が既に在る（`Find(child)` の `Parent` がそのセルの個体）か in-flight なら出さない（`CellCompanionLoadRules.ShouldAdd` の入力をこの読みに替える）。Add の後の「親が入れ替わっていたら名前で Unload」は消す（セルの撤去が部分木として companion を閉じる。§2.4 の 6 と同じ契約）。loop の token は要求の取り下げとして渡す（今と同じく driver の `Dispose` で取り下げる）。`GetLoadedCompanionIdentities` も同じ読みにする。
 - **D-4. major Event の driver は、季節の個体を親に `AddChild` で出し、通知先を context で渡す。** 入力は `IScenes`、季節の個体、logger。通知先は SampleGame の小さな型 `MajorEventCompletion`（`Action` を 1 つ持つ sealed class。`SceneContext` の key は型なので `Action` を直接入れない）を `SceneContext` に入れて `SceneAddOptions.Context` で渡す。`SeasonMajorEventScene` は `OnStabled` で `Context?.Get<MajorEventCompletion>()` を読み、受付を始める（Context は PreLoad の後、Unity のロードの前に入る。`SceneDirector.Loading.cs:693-696`〔確認〕）。`SetCompletionHandler` と、controller の `IssueMajorEventAdd`・`CompleteMajorEventAddAsync`・`AttachMajorEventCompletion` は消す。
   - 状態: 受理で Loading。要求が Ready で Live。完了の通知か NotReady で Ending（完了なら個体の `Remove` を 1 回出す）。要求の決着と個体の `WhenEnded` の両方を観測して Idle。同期の拒否（`Instance` が null）は Error を 1 回ログして Idle。`Request` の戻りは Accepted のまま（「Add を 1 回発行した」の意味は変わらない）。
   - `Admit` は副作用の無い静的な判定のまま、季節の入力を `SceneBase` の 2 つと `seasonStable` から、季節の個体の 3 つの読み（終わったか、`Find(season)` が同じ参照か、`IsAvailable` か）に替える。構造の判定（NotSeasonChild・NotOnDemand・StreamByDistance）は、controller が枝の確立の時に捕捉した季節の `SceneBase.SceneResource` を driver の constructor で受けて読む。理由の集合と順は変えない（§1.3）。
   - context は個体を作った要求の物だけが入り、合流した要求の context は捨てられる（`SceneDirector.Instances.cs:279-310`、`Loading.cs:693`）。driver が `AddChild` を出すのは Idle の時だけで、Idle は前の個体の `WhenEnded` を観測した後なので、同じ名前の生きた（閉じていない）個体は無く、合流は起きない（driver はその枝の Event の唯一の発行元）。B は `AddChild` の直前に `Find(event)` が null か閉じ始めている事を確かめ、合流が起きたら Error をログして Idle に戻す（通知先の無い個体を Live にしない）。
   - 置き場所: `MajorEventCompletion` は `World/`（`SeasonMajorEventScene` の隣。Scene が読む型なので Scene の側に置く）。
 - **D-5. 台帳を消す。** 発行の登録・停止の拒否は `_stopped` と各 driver の停止が持つ（今も持っている）。失敗の回収（`ReleaseCapturedOnFailureAsync`）は季節の個体の `Remove` 1 回にする（源流は季節の部分木なので一緒に閉じる）。test の観測口（`Registry`・`Tracker`・`Distance`）は消し、test は個体（`Find`・`WhenEnded`）と Director の記録で見る。
+- **D-7. `IScenes.Remove` に撤去の span の水準を渡す口を足す（観測を変えないため）。** 旧い経路はセルの撤去を `TelemetryLevel.Verbose` で書く（H-3。`SceneDirectorStreamingBackend.cs:63`）。新しい `Remove` は撤去の span を常に `Summary` で書く（`SceneDirector.Instances.cs:1373`）〔確認〕ので、そのまま移すとセルの撤去の span が Summary の出力に増え、program §10 の 5「観測は足すだけ」に反する。`SceneAddOptions` と同じ形の `SceneRemoveOptions`（`TelemetryLevel`。既定は `Summary`）を足し、`IScenes.Remove(ISceneInstance, CancellationToken, SceneRemoveOptions? options = null)` と名前の糖衣に任意の引数で渡す。Director は撤去の flow を始めた `Remove` の値で span を書く（同じ世代への 2 回目以降の `Remove` の値は使わない。Add の options の「個体を作った要求の値だけが効く」と同じ規則）。backend は `Verbose` を渡す。span の名前・stage・項目は変えない。置き場所は `SceneSystem/SceneRequest.cs`（`SceneAddOptions` の隣）。
 - **D-6. 停止の扱い（SS-1 から移送した入力の 7）。** (a) 締切の後・Ready の前の Session の取消は要求の取り下げとして効き、取り下げた季節は Framework が Ready の後に外す（`Withdrawn`）。ただし Ready の後の取消は個体を終わらせない（`05-scene.md` §5.14）ので、受理された季節の個体は D-2 のとおり controller が外す対象として残し、次の要求の前に `Remove` を待つ（A2 の反証が、base の code で取消の後に季節が残り次の季節と並ぶ順序を示した。AC16）。(b) 失敗の型が `SceneNotReadyException` になる事は、WorldReady の失敗の型としてそのまま返す（今も呼び手は型で分けていない〔確認。`EnsureInitialWorldAsync` は log して投げ直すだけ〕）。(c) 観測の登録が try の外にある件は、台帳の削除で消える。
 
 ### 2.6 ここでは答えない問いと所有する後続
@@ -224,6 +226,7 @@ test の完全名の接頭辞: `SampleGame/Tests/Streaming/` の class は `OneS
 | file | 責務（一文） | 変更理由 | 所有者・寿命 | 依存 | 公開面 | テスト境界 | 現在行数 → 予想 |
 |---|---|---|---|---|---|---|---|
 | Framework `Runtime/Streaming/SceneDirectorStreamingBackend.cs` | 名前だけの政策の要求を、親の個体の下の要求へ写す | 発行の入口の変更 | 状態を持たない（親の参照だけ）。寿命は枝（作った呼び手） | `IScenes`・`ISceneInstance` | constructor 2 つ。`ITracked` の 3 member を消す | Framework の EditMode（実 Director） | 82 → 約 90 |
+| Framework `Runtime/SceneSystem/IScenes.cs`・`SceneRequest.cs`・`SceneDirector.Instances.cs` | `Remove` に撤去の span の水準を渡す（D-7） | 観測の水準を保つ | 撤去の flow（既存） | 既存 | `SceneRemoveOptions` の追加と `Remove` の任意の引数 | Framework の EditMode | 62・382・1412 → それぞれ約 +5・+15・+10 |
 | Framework `Runtime/Streaming/ITrackedSceneStreamingBackend.cs` | （削除） | 置き換えの残骸 | — | — | 公開 interface の削除 | — | 24 → 0 |
 | Framework `Runtime/Streaming/ISceneStreamingBackend.cs` | 政策と機構の境界 | `IsLoaded` の意味の文言 | — | — | doc comment だけ | — | 22 → 22 |
 | SampleGame `Streaming/Runtime/Season/SessionSeasonController.cs` | 季節の枝の直列化・確立・撤去・driver の生成 | 発行の入口、台帳の削除 | 枝の状態。寿命は `InGameSession` の OnLoaded から OnPreUnLoaded | `IScenes`・`ISceneInstance`・`ISceneVolumeQuery`・driver | internal | SampleGame EditMode（実 Director） | 716 → 約 420 |
@@ -241,9 +244,9 @@ asmdef・namespace・フォルダの追加は無い（`MajorEventCompletion` は
 ## 4. 実装計画
 
 - 変更対象: §3 の表。test は §5。
-- 順序（commit の単位の目安）: (1) backend の 1 本化と Framework の test（AC3・AC4）。(2) 距離の発行元と季節・源流を移し、`DistanceSceneOperations`・`ITracked` を消す（AC1・AC2・AC8・AC9・AC11）。(3) companion を移す（AC5）。(4) major Event を移す（AC6・AC7）。(5) 台帳・終端の追跡を消し、`InGameSession` の組み立てを直す（AC10・AC12）。(6) test の対応の表と §2.4 の表の示し方を埋める（AC13・AC14）。(7) 文書の comment（§2.4 の 8・`InGameSessionScene.cs:145`）。
+- 順序（commit の単位の目安）: (1) `SceneRemoveOptions`（D-7）、backend の 1 本化と Framework の test（AC3・AC4・AC17）。(2) 距離の発行元と季節・源流を移し、`DistanceSceneOperations`・`ITracked` を消す（AC1・AC2・AC8・AC9・AC11）。(3) companion を移す（AC5）。(4) major Event を移す（AC6・AC7）。(5) 台帳・終端の追跡を消し、`InGameSession` の組み立てを直す（AC10・AC12）。(6) test の対応の表と §2.4 の表の示し方を埋める（AC13・AC14）。(7) 文書の comment（§2.4 の 8・`InGameSessionScene.cs:145`）。
 - Phase B から Phase A へ差し戻す条件: §2.5 の D-1〜D-6 で受け入れ条件を満たせない（例: context が `OnStabled` より後に入る経路がある、major Event の要求が合流して context が入らない経路がある、`Find` の `Parent` の比較で I2 を守れない順序がある）。`MajorEventRejectReason` を増やす・順を変える必要。Framework の `SceneSystem` の振る舞いの変更が要る。asmdef の参照の追加が要る。削除する Game の test の言明に対応する test が無く、作るのに Framework の変更が要る。
-- 対象外を維持する方法: `WorldStreamingController`・`SceneDirector`・`ISceneController`・`ISceneOperations` の code を変えない（AC12 の grep とは別に、判定 C が `git diff --stat` でこの 4 つの file に差分が無い事を見る）。
+- 対象外を維持する方法: `WorldStreamingController`・`ISceneController`・`ISceneOperations` の code を変えない。`SceneSystem` の差分は D-7（`IScenes.cs`・`SceneRequest.cs`・`SceneDirector.Instances.cs` の撤去の span の水準）だけにする（判定 C が §5.2 の 3 つ目で見る）。
 
 ## 5. テストとレビュー計画
 
@@ -256,12 +259,13 @@ asmdef・namespace・フォルダの追加は無い（`MajorEventCompletion` は
 - 人間の判断が必要な条件: なし。
 - 高コスト証拠: なし。
 - 判定 C の照合 script の方式: なし（XML の照合と `git grep`）。
-- 全回帰ゲートの適用除外: なし。証拠の監査は省くので、判定 C の GO の後、最終の head で 1 回流す。
+- 全回帰ゲートの適用除外: なし。判定 C の GO と証拠の監査の PASS と、両者の所見の突き合わせの後、最終の head で 1 回流す。
 - 全回帰ゲートの実行条件: `pwsh tools/run-tests.ps1 -WithGraphics`（空 filter）。
 - 機械検査: `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`、§5.2。
 - A0/A1 主担当: Anthropic の model（この session）。
-- 独立レビュー・証拠の監査: 省略（`risk: normal`）。構造・契約のレビュー（発見 C）、判定 C、全回帰ゲートは行う。
-- 独立性の推奨: `risk: normal` なので対象外。
+- 独立レビュー・証拠の監査: 行う（`risk: high`）。担当は Phase A〜C に関与していない担当。使える別系列（OpenAI の Codex）があれば充て、無ければ Anthropic の新しい session で `独立性制約あり` と記録する。独立レビューは発見 C と同じ head を、発見 C の所見を渡さずに読む。
+- 独立レビューと証拠の監査で特に確かめる事（外部計画レビューの E-1）: Game の test を消しても保証が弱まらない事。消す Game の test は 16 件（`IssuedSceneOperationRegistryTests` 6、`SceneTerminalTrackerTests` 4、`DistanceSceneOperationsTests` 4、`SessionSeasonControllerTests` の `Ensure_AddCompleteIsNotStable`・`MajorEventIssueWithoutCapture_WaitsForOriginalAddToFail` 2）。§5.3 の対応の表の各行について、対応先の test が元の言明と同じ事を言明しているかを、test の code を読んで確かめる（表に書いてある事を信じない）。
+- 独立性の推奨: `risk: high` なので、独立レビューと証拠の監査には Phase A（起草・A2・A3 は Anthropic の model）・B・C に関与していない系列を優先する。満たせない時は同じ系列である事と共通の盲点がありうる事を §8 に書く。
 
 ### 5.1 A2 の独立レビューと A3 の採否
 
@@ -273,7 +277,7 @@ asmdef・namespace・フォルダの追加は無い（`MajorEventCompletion` は
 | R-P | 目的レビュー（問いは固定の 2 つ） | §1.1 の目的・利用者の原文だけ（sha256 `c60e222c100241ef5e6637cc4430923b0c5d31274729f6af2696efc7fc3778cd`） |
 | R-F | 不変条件の反証と、誤った実装が GO になる反例（計画の変更は実装済みと仮定） | 上の base と copy |
 
-`risk: normal` なので、A0 だけを読む代替構成のレビューは置かない。
+A0 だけを読む代替構成のレビュー（R-X）は、外部計画レビューで risk を high に上げた後に足した（下の E-1）。
 
 **A3 の採否**（統合担当: 起草と同じ session）。
 
@@ -299,6 +303,25 @@ asmdef・namespace・フォルダの追加は無い（`MajorEventCompletion` は
 
 影響する A2 観点の再レビュー: 行わない。変更は受け入れ条件の配置の具体化、事実の訂正、D-2 の取消の経路の規則（AC16）で、責務の配置・依存・公開面（R-A の観点）を変えていない。D-2 の追加は I3 を守る規則を足す向きで、R-F の指摘をそのまま閉じる。外部計画レビュー（Draft PR）で 1 巡読む。
 
+**外部計画レビュー 1 巡目（PR #306 のコメント、対象 `c3586518`、2026-12-17）と、それを受けた A2 の追加。**
+
+| # | 指摘（要点） | 出所 | 採否 | 反映 |
+|---|---|---|---|---|
+| E-1 | risk を high に上げる。program の normal は「Game と Streaming の backend だけ」と見た時の割り当てだが、計画は公開面（`ITracked`・constructor の削除、`IsLoaded`・`RequestRemove` の意味）を変える。独立レビューと証拠の監査を入れ、Game の test 16 件を消しても保証が弱まらない事を確かめる | 外部計画レビュー | 採用 | §0 の risk、§5（独立レビュー・証拠の監査を行い、16 件の対応の表を test の code で確かめる事を見る点に足した）、§8 の状態、C' の欄、program の SS-3 の行と §0 の risk の行を直した。`phases-and-handoff.md` が公開 API を変えるスライスを高リスクの例に挙げるのはそのとおりで、A1 の normal の根拠（利用者が 1 つ）は risk の判断の基準ではなかった |
+| E-1' | high にしたので、A0 だけを読む代替構成のレビュー（R-X）を A2 に足した。入力は §1 だけの固定 copy（sha256 `3ac6adfa23226be887e10426e948e750c9293c6014bf2cf89c03c85d2b39093c`）と base `be0d2c8b`。`docs/handoff/` と PR は読ませていない。起草と同じ model の別 subagent（独立性制約あり） | 主担当 | — | 下の R-X の行 |
+
+R-X の回答は、初稿と同じ構成（親の個体を指す `AddChild` と個体の `Remove`、Framework の backend に親を持たせる、context で完了の通知先を渡す、実 Director の test、スライスを分けない）を独立に出した。初稿と違う所と採否:
+
+| # | R-X の指摘 | 採否 | 反映 |
+|---|---|---|---|
+| X-1 | `IScenes.Remove` に Telemetry の水準の引数が無いので、セルの撤去の span が Verbose から Summary に変わる（H-3。観測は足すだけに反する） | 採用 | D-7（`SceneRemoveOptions`）、AC17、P16。§3・§4・§5.2 の `SceneSystem` の差分の範囲を直した |
+| X-2 | companion の loop が親のセルの撤去の後の拒否を失敗として扱うと、警告が増える | 採用 | D-3 と AC5 に、拒否は正常な結果で警告しない事を書いた |
+| X-3 | `ITrackedSceneStreamingBackend` は消さず、旧い member の扱いへ呼び手の数として渡す | 不採用 | 置き換えの残骸である（`DistanceSceneOperations` のために足し、利用者はそれと test の fake だけ。§1.2）。AGENTS.md の「置き換え残骸と確認できたものだけが削除候補」に当たる。残すと、旧い `SceneOperation` を転送するだけの公開 interface が、旧い member の扱いが決まるまで利用者 0 のまま残る。旧い member（`ISceneController`・`ISceneOperations`）の扱いは §2.6 のとおり別に決める |
+| X-4 | major Event の完了の通知に個体の参照を添え、旧い世代の遅れた通知を参照で捨てる | 不採用（同じ保証が既にある） | driver は発行ごとの番号（`issueId`）で古い通知を捨てる（`MajorEventDriver.cs:356-361`）。D-4 はこれを変えない |
+| X-5 | 源流と距離のセルは同じ名前の個体に合流するので、片方の `Remove` がもう片方の使う個体を外す | 確認（今と同じ振る舞い） | 今の名前の Unload と同じ結果で、既存の `OriginReturnsAsDistanceCell_WaitsForSecondLifetime` が見ている。計画は変えない |
+
+影響する A2 観点の再レビュー: D-7 は `SceneSystem` の公開面を足すので、アーキテクチャゲート（R-A）の観点に当たる。足すのは `SceneAddOptions` と同じ形の任意の引数 1 つで、依存・所有者・寿命・状態を変えない。外部計画レビューの 2 巡目で、D-7 と risk の変更の差分を読む。
+
 照合の試行: 対象外（判定 C の照合 script を持たない）。
 
 ### 5.2 機械検査（AC12）
@@ -311,7 +334,7 @@ git grep -n -E '\b(ISceneController|ISceneOperations|ISceneQuery|GetLoadedScene|
 git diff --stat <implementation base> <head> -- unity/Assets/OneStarMaker/Scripts/Runtime/Streaming/WorldStreamingController.cs 'unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/'
 ```
 
-3 つ目は `SceneSystem` と `WorldStreamingController` を変えていない事を見る（空であるべき）。`InGameSessionScene.cs` の constructor の引数（`ISceneQuery sceneQuery, ISceneController sceneController`）は `SceneBase` の constructor へ渡す物なので 2 つ目に当たる。B はこの 2 行を `SceneBase` の基底の呼び出しだけに残し、判定 C は 2 つ目の出力のうち `InGameSessionScene.cs` の constructor の宣言と `base(...)` の行だけを除外として読む（他の行が 1 つでも在れば不合格）。
+3 つ目は `WorldStreamingController` を変えていない事と、`SceneSystem` の差分が `IScenes.cs`・`SceneRequest.cs`・`SceneDirector.Instances.cs` の 3 つだけで、その中身が D-7（`SceneRemoveOptions` と span の水準）に限られる事を見る（判定 C が 3 file の diff を読む）。`InGameSessionScene.cs` の constructor の引数（`ISceneQuery sceneQuery, ISceneController sceneController`）は `SceneBase` の constructor へ渡す物なので 2 つ目に当たる。B はこの 2 行を `SceneBase` の基底の呼び出しだけに残し、判定 C は 2 つ目の出力のうち `InGameSessionScene.cs` の constructor の宣言と `base(...)` の行だけを除外として読む（他の行が 1 つでも在れば不合格）。
 
 ### 5.3 削除・書き直す test の対応の表（AC13）
 
@@ -350,6 +373,7 @@ B が埋める。行の単位は削除または書き直す test の method。�
 | P13a | controller が backend を 1 つだけ作り、切替で親を差し替える | AC11 | `DistanceSeasonIntegrationTests.SameSeasonReentry_OldBranchBackend_DoesNotReachNextSeason` |
 | P13b | backend が親を個体の参照でなく `Find(seasonIdentity)` で解く | AC11 | `DistanceSeasonIntegrationTests.SameSeasonReentry_OldBranchBackend_DoesNotReachNextSeason` |
 | P14 | 切替の取消の経路で、受理された季節の個体を外す対象として残さない | AC16 | `DistanceSeasonIntegrationTests.CanceledAfterSeasonReady_NextRequestRemovesSeasonFirst` |
+| P16 | backend が `Remove` に options を渡さない（span が Summary になる） | AC17 | `SceneStreamingBackendTests.RequestRemove_WritesVerboseUnloadSpan` |
 | P15 | `Admit` の入力の「季節が入れ替わった」を参照の比較でなく null の判定で作る | AC7 | `MajorEventDriverTests` の入れ替わりの test（移植後の名前。同じ名前の季節の次の世代で見る） |
 
 P7・P11・P12・P15 の名指しの test は移植で名前が変わりうる。B は移植後の完全名を §5.3 の表に書き、判定 C はその名前で流す（言明は変えない）。
@@ -368,7 +392,7 @@ P7・P11・P12・P15 の名指しの test は移植で名前が変わりうる�
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 省略（risk: normal）、証拠の監査 省略（risk: normal）
+- 状態（工程ごと）: 独立レビュー 未実施、証拠の監査 未実施
 
 ## 9. Phase D
 

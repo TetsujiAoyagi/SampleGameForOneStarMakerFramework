@@ -7,7 +7,7 @@
 - branch: `claude/scene-system-program`（計画だけの branch。PR の base は `develop`。各スライスは自分の branch を `develop` から切る）
 - 調査の base: `8199d89e`（`develop` の head、2026-12-14。[PR #285](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/285) のマージ後）。code の事実は全てこの base で読んだ。各スライスの着手時に head を取り直す
 - implementation head commit: 該当なし（program）
-- risk: スライスごとに決める。公開 API・所有者・寿命・並行処理を変える SS-1・SS-2・SS-4 は `high`
+- risk: スライスごとに決める。公開 API・所有者・寿命・並行処理を変える SS-1・SS-2・SS-4 は `high`。SS-3 も backend の公開面を変えるので `high`（SS-3 の Phase A で上げた）
 - owner: root（依頼者）
 - created: 2026-12-14
 - expires: 2027-03-31、または §9 の各スライスの HANDOFF へ取り込まれた時点。期限時は owner が更新・廃止を判断する
@@ -347,7 +347,7 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 | **SS-0** | 木の収束と受理の成立（スパイク） | C6・C11 を今の機構（撤去の所有・回収予約・保留・受理した親の記録）の上に、停止を作らずに置けるか。季節の枝の 4 段の待ちを親の Remove 1 回に替えて、PR #285 の順序（AC1〜AC9）は成り立つか | なし | research |
 | **SS-1** | 個体の契約と 1 つの入口 | C1〜C5・C7 を個体の単位で完成させられるか。新旧の入口が同じ個体に混在しても §4.2 の表のとおりに振る舞うか。downcast 無しで Game が全部の口へ届くか | A1 は SS-0 と並行できる。**A3 の凍結は SS-0 の結果を取り込んだ後** | high |
 | **SS-2** | 木を閉じる契約 | C6・C11 を、全部の受理の経路に共通の保証にできるか。季節の枝の閉じ方は親 1 回の await になるか | SS-0 の成立、SS-1 | high |
-| **SS-3** | 残る発行元の移行と Game の台帳の撤去 | companion・major Event・源流を新しい入口へ移した時、Game の台帳・終端の追跡・距離の待ちは消せるか。残る物は Game の判断だと言えるか | SS-2 | normal（Game と Streaming の backend だけ） |
+| **SS-3** | 残る発行元の移行と Game の台帳の撤去 | companion・major Event・源流を新しい入口へ移した時、Game の台帳・終端の追跡・距離の待ちは消せるか。残る物は Game の判断だと言えるか | SS-2 | high（Game と Streaming の backend。backend の公開面と `IsLoaded`・`RequestRemove` の意味を変えるので、SS-3 の Phase A の外部計画レビューで normal から上げた） |
 | **SS-4** | 遷移を公開の契約の上へ移す | Switch・GoBack・履歴・表示を A の外に置けるか。遷移の結果と、重なった遷移の規則は何か。別の手順を調停を変えずに足せるか | SS-1 | high |
 | **SS-5** | Director を境界に沿って分ける | §6 の A・B・C・E に、振る舞いを変えずに分けられるか。印の書き手と終端処理は 1 か所になるか | SS-2・SS-4 | high（振る舞いは変えない。広い） |
 | **SS-R1** | Update の gate の観測 | 距離セルが出入りし続ける間、新しい Element の活性化はどれだけ待たされるか | なし。S-9-5 の参照フライトで取れるならそこで取る | research |
