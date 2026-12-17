@@ -4,7 +4,7 @@
 
 - type: research
 - 位置づけ: SS-5（[SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9「Director を境界に沿って分ける」）の A0・A1 に先立つ、読解だけの調査の記録である。**実装指示でも、採用された計画でもない。** §1〜§5 は確かめた事実と、印を付けた推論である。§6 は調査者の提案で、**owner 未採否**。本書を根拠に実装を始めない
-- status: 2026-12-17 の初稿を、同日に改訂した。owner の依頼（SS-2 の完了の後、SS-5 の事前調査だけを独立に行う。実装はしない。下の 5 つの問いに答える）で書いた。改訂は、初稿（commit `acdced58`）への独立レビューの指摘を、code と program の行で確かめて反映した物である。変えたのは、要約、§3、§4.2 と §4.4 の一部、§4.5・§4.6（新設）、§5.1 と §5.3 の一部、§6、§7。§1 と §2 の事実は変えていない
+- status: 2026-12-17 の初稿を、同日に 2 回改訂した。owner の依頼（SS-2 の完了の後、SS-5 の事前調査だけを独立に行う。実装はしない。下の 5 つの問いに答える）で書いた。1 回目の改訂は、初稿（commit `acdced58`）への独立レビューの指摘を、code と program の行で確かめて反映した物である（要約、§3、§4.2 と §4.4 の一部、§4.5・§4.6（新設）、§5.1 と §5.3 の一部、§6、§7）。2 回目の改訂は、1 回目の版（commit `34b0bf79`）への再レビューと計画レビューの指摘を、同じく code の行で確かめて反映した物である（要約の 3 と 6、§3.3、§4.4 の 4、§4.6、§6.1〜§6.7、§7）。§1 と §2 の事実は変えていない
 - owner: root（依頼者）
 - created: 2026-12-17
 - expires: 2027-02-28、または下の harvest 先への取り込み。期限時は owner が更新・廃止を判断する
@@ -22,10 +22,10 @@
 
 1. **状態の置き場は 8 か所で、個体の印の書き手は 6 file に散っている。** `SceneInstance` には、どの partial からも代入できる member が 22 個ある。合流を閉じる `MarkClosing` は 5 file の 12 か所、終わりの原因を決める `DecideReason` は 5 file の 20 か所、終わりを固定する `Fix` は 4 file の 6 か所から呼ばれる（§1）。SS-1・SS-2 が契約を足した分だけ印は増えた。増えた事は契約の実装で、欠陥ではない。ただし program §13 の完了条件 5（個体の印と終端処理の書き手が 1 か所）までの距離は、program §2.7 が書いた時点（組の 4 つの印を 3 file が書く）より長い。
 2. **起きないはずの状態を止めているのは、型ではなく guard の位置である。** 代表は 6 つ（§2）。そのうち 1 つは逆向きで、起きない状態のための分岐が code に残っている（`ParentReclaim` を Ready の手順で読む 2 行。今の書き手の下では真にならない〔推論〕）。
-3. **重複に見える物は 8 組あるが、畳めるのは一部である（§3）。** 種類は 4 つある: 同じ事実の別名（2 つ）、導出できる値、意図した索引と完了の source、独立した事実。「Ready の後に外す」に関わる 5 つの印は、取り消せる予約・取り消せない決定・開始の時期・群の索引・診断という別々の事実で、1 つの値にはならない。「去りつつある」も、受理の停止・実行の所有・進行という 3 つの問いに分かれる。1 か所に出来るのは印ではなく、呼び手ごとに違う読み方の式である。
+3. **重複に見える物は 8 組あるが、畳めるのは一部である（§3）。** 種類は 4 つある: 同じ事実の別名（2 つ）、導出できる値、意図した索引と完了の source、独立した事実。「Ready の後に外す」に関わる 5 つの印は、取り消せる予約・取り消せない決定・開始の時期・群の索引・診断という別々の事実で、1 つの値にはならない。開始の時期の印は、他の印との組で、撤去の開始の方法（誰が完了を待つか）も選んでいる（§3.3）。「去りつつある」も、受理の停止・実行の所有・進行という 3 つの問いに分かれる。1 か所に出来るのは印ではなく、呼び手ごとに違う読み方の式である。
 4. **撤去の経路は 3 つだが、終端まで運ぶ code は 2 つである（§4）。** 失敗の回収は自前の終端を持たず、根の `SceneState` を見て通常の撤去か取消の掃除を選ぶ。個体が終わる出口は 5 つ（登録済みの通常と取消、隔離、未登録、閉鎖）で、同じ並びを持つのは登録済みの 2 つの後半だけである（§4.5）。本質の差の中心は 3 つ（走らせてよい hook、「ちょうど 1 回」の単位、原因と報告）で、失敗の回収に固有なのは他の実行者との調停だけである。新旧の入口の梯子は、1 つの窓で個体への副作用が違う（§4.4 の 3）。
 5. **file を分けて消えるのは、書き手の散らばりと、読み方の式の不揃いである。消えないのは、await と外部の code の呼び出しのたびに世界が変わる事から来る再確認と、木・群・世代の契約そのものである（§5）。** 旧い入口の写像の複雑性は、分割では消えず、旧い member の存廃の裁定で消える。
-6. **提案（§6）: 分ける数を前もって決めない。** 今はこの記録までとする。SS-3・SS-4 と旧い member の裁定の後に棚卸しを取り直し、最初は登録済みの個体の終端の確定（5a）だけを計画する。残りの 6 つは候補で、5a の後に 1 つずつ判断し直す。振る舞いか契約を変える 6 つの課題は、候補に含めず、裁定の対象として分けた（§6.5）。
+6. **提案（§6）: 分ける数を前もって決めない。** 今はこの記録までとする。SS-3・SS-4 と旧い member の裁定の後に棚卸しを取り直し、最初は登録済みの個体の終端の確定（5a）だけを計画する。残りの 6 つは候補で、5a の後に 1 つずつ判断し直す。旧い member が廃止の裁定なら、旧い入口だけの部分の削除を 5c の前に置く。5c は、印の集約だけでなく、撤去の開始の方法と、部分木を確定する時点を合否に含める。振る舞いか契約を変える 7 つの課題は、候補に含めず、裁定の対象として分けた（§6.5）。
 
 ## 1. 現在の状態・印の全種類と書き手
 
@@ -238,7 +238,7 @@ setter が private で、名前の付いた操作からしか変わらない。
 | # | 意味 | 表している物 | 読む側の式が揃っていない例 |
 |---|---|---|---|
 | 1 | Ready の前に撤去を頼まれた | `SceneInstance.RemovalMarked` と `ScenePair.PendingUnload`（同じ field の 2 つの名前。`Director.cs:59-63`） | 新しい入口は `RemovalMarked`（`Instances.cs:1285`・`:1294`）、旧い入口は `PendingUnload`（`Unloading.cs:131`・`:143`）と書く。`osm.scenes` は `PendingUnload` を読む（`DebugSnapshot.cs:51`） |
-| 2 | Ready の後に外す | `RemovalMarked`、`Reserved`、`ParentReclaim`、`RemoveAfterReady`、`SceneGroup.DeferredMemberRemovals`（と完了の `ReadyRemoval`） | Ready の手順が 2 回に分けて読む: `Instances.cs:772-786`（`RemovalMarked \|\| ParentReclaim`、`Reserved`）と `:834`（`removal \|\| RemoveAfterReady \|\| RemovalMarked`）。消すのは `:896-897`・`:950`・`:964` の 3 か所 |
+| 2 | Ready の後に外す | `RemovalMarked`、`Reserved`、`ParentReclaim`、`RemoveAfterReady`、`SceneGroup.DeferredMemberRemovals`（と完了の `ReadyRemoval`） | Ready の手順が分けて読む: `Instances.cs:772-786`（`RemovalMarked \|\| ParentReclaim`、`Reserved`）、`:834`（`removal \|\| RemoveAfterReady \|\| RemovalMarked`）、起動の方法を選ぶ `:842` と `:858`（§3.3 の「開始の方法」）。消すのは `:896-897`・`:950`・`:964` の 3 か所 |
 | 3 | 去りつつある | `IsClosing`、`IsLeaving(pair)`（`Operations.cs:148-151`。所有か `IsUnloadStarted` か `IsLoadCanceled`）、`ClosedByAncestor`、`SubtreeCloseStarted`、`Drain != null`、`SceneGroup.Canceled` | `Instances.cs:1265` は `IsLeaving(pair) \|\| IsUnloadStarted`（後ろの項は `IsLeaving` に含まれる）。`Unloading.cs:94-95` は 5 項、`Unloading.cs:240` は 3 項、`FailedLoadCleanup.cs:188` は 3 項で、項の組が全部違う。`IsLeaving` の呼び出しは 10 か所 |
 | 4 | 誰かが終端まで運んでいる | `ScenePair.Claim` と `_inFlightUnloads`（対）、`PhaseHolds` と `_phaseHeld`（対）、`ClosedByAncestor`（祖先の flow が引き取る）、`ScenePair.CleanupCompletion`、`SceneGroup.Cleanup`、`SceneGroup.Reclaim` | 「別の実行者が持つか」の式が `FailedLoadCleanup.cs:185-189`、`Unloading.cs:240`、`FailedLoadCleanup.cs:177` で別々に書かれている |
 | 5 | Ready に達した | `HasReachedReady`、`_ready` の完了、要求の `Ready`、`PublishingReady`（公開の最中） | `SceneState.Stable`・service の公開・`Added` の通知は `OnStabled` より前に立つ（`Loading.cs:1551-1558`）ので、Ready の代わりに読めない（program §4.2 が既に書いている） |
@@ -267,12 +267,19 @@ setter が private で、名前の付いた操作からしか変わらない。
 |---|---|---|---|---|
 | `Reserved` | 締切の後、Ready の前に、群の需要が 0 になった。Ready の後に回収する予約 | `EvaluateDemand` だけ（`Instances.cs:692`）。Ready の後は評価しない（`:651`） | **取り消せる。** 需要が戻れば解く（`Instances.cs:695`、判定は `SceneDemandPolicy.cs:109-112`） | 閉じない（`SceneDemandPolicy.cs:30` の comment「IsClosing はまだ立てない」）。閉じるのは、Ready の手順が撤去を決めた時である（`Instances.cs:780-786`） |
 | `RemovalMarked`（別名 `PendingUnload`） | Ready の前の個体が、明示の撤去を受けた | 新しい入口は `Instances.cs:1285`・`:1294`、旧い入口は `Unloading.cs:115`・`:131` | **取り消せない。** 締切の前の群の根なら、同じ枝で原因を決めて群を取り消す（`Instances.cs:1283-1289`、`Unloading.cs:111-118`）。それ以外は、同じ枝で部分木を閉じ始める（`Instances.cs:1294-1295`、`Unloading.cs:131-132`） | 閉じる |
-| `RemoveAfterReady` | Ready に達した個体への新しい Remove を、今は始められない（Ready の公開の最中か、群の根の Ready を待つ member。`Instances.cs:878-886`） | `Instances.cs:1307` | 撤去の決定は、この印の前に確定している（`Instances.cs:1300-1301` が原因を決めて部分木を閉じ始める）。この印が運ぶのは**開始の時期**だけである | （既に閉じている） |
+| `RemoveAfterReady` | Ready に達した個体への新しい Remove を、今は始められない（Ready の公開の最中か、群の根の Ready を待つ member。`Instances.cs:878-886`） | `Instances.cs:1307` | 撤去の決定は、この印の前に確定している（`Instances.cs:1300-1301` が原因を決めて部分木を閉じ始める）。この印が運ぶのは開始の時期と、他の印との組で決まる**開始の方法**である（下の「開始の方法」） | （既に閉じている） |
 | `SceneGroup.DeferredMemberRemovals` | 事実ではなく索引。根の Ready を待つ member の撤去を、根の Ready の時に始めるための列 | `Instances.cs:867` | 始める前に、同じ世代か・去りつつないか・祖先に閉じられていないかを確かめ直す（`Instances.cs:847-861`） | — |
 | `ScenePair.ParentReclaim` | 祖先が部分木を閉じ始めた時点で、締切の後のロード中だった | `TreeClosure.cs:407`（comment は「診断の印」） | 取り消せない（同じ loop の `:373` で `ClosedByAncestor` が立つ） | 閉じる |
 
 - 旧い入口は、新しい入口が `RemoveAfterReady` で表す開始の時期も `PendingUnload` に載せる（`Unloading.cs:139-143`）。だから別名の `PendingUnload` は、旧い梯子の中で 2 つの事実を運んでいる。
-- **共存。** `Reserved` と `RemovalMarked` は同じ個体に立ちうる（予約の後に明示の撤去が来る）。Ready の手順は原因を `RemovalMarked` の側で決める（`Instances.cs:782-783`）。`RemovalMarked` と `RemoveAfterReady` も立ちうる（Ready の前に印が立ち、Ready の公開の最中に次の Remove が来る）〔推論〕。`Instances.cs:834` と `:892-906` が、起動を 1 回にまとめる。
+- **共存。** `Reserved` と `RemovalMarked` は同じ個体に立ちうる（予約の後に明示の撤去が来る）。Ready の手順は原因を `RemovalMarked` の側で決める（`Instances.cs:782-783`）。`RemovalMarked` と `RemoveAfterReady` も立ちうる（Ready の前に印が立ち、Ready の公開の最中に次の Remove が来る）〔推論〕。`Instances.cs:834` と `:892-906` が、起動を 1 回にまとめる。どちらの方法で始まるかは、次の項に書く。
+- **開始の方法（誰が完了を待つか）。** Ready の後の撤去の始め方は 2 つある（`Instances.cs:892-906`）。`StartReadyRemoval`（`Instances.cs:948-955`）は SceneUnload の span を持たず、完了を `ReadyRemoval` で配る。旧い Add はその完了まで戻らず、部分木の解放の失敗を受ける（`Loading.cs:383-393`）。`RemoveForRemovalAsync`（`Instances.cs:1329`）は SceneUnload の span を持ち、`ReadyRemoval` を配らない。旧い Add は 1 回譲るだけで、撤去の終わりを待たずに進む（`Loading.cs:360-363`）。どちらを使うかは、印から 2 か所で選ぶ。その場で始める時の式は `removal || !instance.RemoveAfterReady`（`Instances.cs:842`。`removal` は、通知の前に判定表が出した決定である。`:772-779`）。根の Ready を待った子を始める時の式は `!deferred[i].RemoveAfterReady`（`Instances.cs:858`）。だから `RemoveAfterReady` は、開始の時期だけでなく、他の印との組で開始の方法も選んでいる。次の 4 つの形は、行を読んで辿った物である〔推論: 実行していない〕。
+  1. **Ready の通知の中だけで、新しい Remove を受けた個体。** `removal` は偽、`RemoveAfterReady` は真（`Instances.cs:1307`）。`RemoveForRemovalAsync` で始まる。span が在り、旧い Add は待たない。
+  2. **締切の後・Ready の前に新しい Remove を受け、Ready の通知の中でもう 1 回 Remove を受けた個体。** 1 回目で `RemovalMarked` が立ち（`Instances.cs:1294`）、2 回目で `RemoveAfterReady` が立つ（`Instances.cs:1300-1307`）。`removal` が真なので `StartReadyRemoval` で始まる。span は無く、旧い Add は撤去の終わりを待つ。2 回目の Remove は方法を変えない。
+  3. **2 と同じ印の組を持つ、根の Ready を待つ子。** Ready の前に Remove を受け（`Instances.cs:1294`）、Ready に達して列へ入り（`Instances.cs:836-838`）、根を待つ間にもう 1 回 Remove を受ける（`Instances.cs:1305-1311`）。根の Ready の時の式は `removal` を含まないので、`RemoveForRemovalAsync` で始まる。同じ印の組で、2 とは逆の方法になる。
+  4. **Ready の通知の中の旧い Unload。** 旧い入口は `PendingUnload`（＝`RemovalMarked`）で来るので（`Unloading.cs:139-143`）、`RemoveAfterReady` は偽で、`StartReadyRemoval` で始まる（`Instances.cs:830-832` の comment）。同じ窓の新しい Remove（1）とは方法が違う。
+
+  2 と 3 の違いが意図か偶然かは、code からは決まらない〔未確認〕。
 - **実際に止めている組合せ（guard の行）。**
   1. 祖先に閉じられた個体は Ready に達しない（`Instances.cs:763-766`）。だから Ready の手順が `ParentReclaim` を読む行は真にならない〔推論〕（§2.1）。
   2. 撤去の所有を取られた個体は Ready に達しない（`Instances.cs:756`）。
@@ -280,7 +287,7 @@ setter が private で、名前の付いた操作からしか変わらない。
   4. 締切の前の群の根の `RemovalMarked` は、群の取消と同じ枝でしか立たない（上の表）。印が立ったまま群がロードを続ける形は無い。
   5. `Canceled` と `DeadlinePassed` は両立しない（§2.3）。
 - **型が止めていない組合せ。** `RemoveAfterReady` かつ Ready の前、`Reserved` かつ締切の前、`ParentReclaim` かつ `ClosedByAncestor` でない、は代入できる。起きない事を守っているのは、書き手の枝の位置である。
-- **1 か所にできるのは印ではなく、読み方である。** Ready の手順は、これらを 3 か所で読んで 1 つの決定にする（`Instances.cs:772-786` が判定表へ渡す、`:834` が起動するかを決める、`:892-906` が起動の種類を選ぶ）。SS-5 で出来るのは、この読み方を「Ready の後に外すと決まっているか」と「今始めてよいか」の 2 つの query にする事と、各印の代入を持ち主の操作の後ろへ置く事である。5 つを 1 つの値にすると、取り消せる予約と取り消せない決定の区別、決定と開始の時期の区別が消える。
+- **1 か所にできるのは印ではなく、読み方である。** Ready の手順は、これらを 4 か所で読む（`Instances.cs:772-786` が判定表へ渡す、`:834` が起動するかを決める、`:842` と `:858` が起動の方法を選ぶ。`:892-906` はその方法で始める）。SS-5 で出来るのは、この読み方を 3 つの決定にする事と、各印の代入を持ち主の操作の後ろへ置く事である。3 つは「Ready の後に外すと決まっているか」「今始めてよいか」「どの方法で始めるか（誰が完了を待つか）」である。3 つ目を落とすと、印を整理した後も、旧い Add が待つかどうかと span の有無が、式の書き方で変わる。公開の前の決定（`removal`）は今のとおり手順の局所の値で持てばよく、開始の方法のために持続する印を足す必要は無い〔推論〕。5 つを 1 つの値にすると、取り消せる予約と取り消せない決定の区別、決定と開始の時期の区別が消える。
 
 ### 3.4 「去りつつある」と「誰が運ぶか」は、3 つの別の問いである
 
@@ -348,7 +355,7 @@ setter が private で、名前の付いた操作からしか変わらない。
 1. **終端の尾が 2 か所に在る**（§4.2）。
 2. **撤去を決める梯子が 2 本ある。** `RemoveInstance` と `UnloadSceneCore` は同じ枝を持つ（既に去りつつあれば合流か即時の戻り、締切の前の群の根なら取消、締切の後か根でない `NecessaryAlways` の子なら印を立てて Ready の後、Ready の公開の最中なら遅らせる、それ以外は実行）。印の名前が違う（`RemoveAfterReady` と `PendingUnload`）。
 3. **2 本の梯子は、1 つの窓で個体への副作用が違う。** 群の根が Active に着いてから Ready に達するまで（`OnStabled` の戻りの前）に撤去を受けた時である。新しい入口は印を立てて Ready の後へ遅らせる（`Instances.cs:1281-1297`）。個体は Ready に達し、その後に撤去される。旧い入口は直ちに撤去を始める（`Unloading.cs:106-107` は `IsInLoadingPhase` か、根を待つ子かで分けるので、Active な根は `:177` の実行へ進む）。所有を取られた個体は Ready に達しない（`Instances.cs:756`）ので、Ready の通知は出ず、要求は Ready で決着しない〔推論〕。これは呼び手への戻り方の差ではなく、個体の側の差である。program §4.2 の表と §10 の 1 は、個体の副作用が入口に依らない事を求めているので、この窓は program と一致していない〔推論〕。揃えるかどうかは契約の変更で、owner が決める（§6.5 の 3）。この窓を言明する既存の test は §6.7 の 1 に書く。
-4. **Ready の後の撤去の起動が 2 通りある**（`StartRemovalAfterReady`。`Instances.cs:892-906`）。需要 0・保留で決めた撤去は `StartReadyRemoval`（span なし、完了を `ReadyRemoval` で配る）、遅らせた新しい Remove は `RemoveForRemovalAsync`（span 付き）。違いは観測と完了の配り方だけである。
+4. **Ready の後の撤去の起動が 2 通りある**（`StartRemovalAfterReady`。`Instances.cs:892-906`）。需要 0・保留で決めた撤去は `StartReadyRemoval`（span なし、完了を `ReadyRemoval` で配る）、遅らせた新しい Remove は `RemoveForRemovalAsync`（span 付き）。違いは観測と完了の配り方に加えて、**旧い Add が撤去の終わりを待つかどうか**に及ぶ（`Loading.cs:383-393`。待つ時は、部分木の解放の失敗を旧い Add が受ける）。どちらで始めるかは印の組から選ばれ、同じ印の組でも、その場で始める時と、根の Ready を待った子を始める時で式が違う（§3.3 の「開始の方法」）。2 つを畳む前に、撤去の回数・待ち手ごとの結果・span の有無を characterization で固定する（§6.7 の 8）。
 5. **同じ 2 つの印の消去が、個体が終わる出口ごとに書かれている**（§4.5 の 1〜3）。
 
 ### 4.5 個体が終わる出口と、回収の flow の終了
@@ -373,10 +380,15 @@ setter が private で、名前の付いた操作からしか変わらない。
 1 と 2 の (c) は、通知の購読者（外部の code）を同期に呼ぶ。その前後で見える状態を書く。
 
 - **通知の最中に見える状態。** 名前は `_currentScenes` から除かれ、終わりは固定され（`IsEnded` は真）、所有は切り離されている。`_latest`・`_live`・群の member・要求の決着・drain の数・終わりの完了は、まだ直っていない（通知の後の `PublishEnd` が直す。`Instances.cs:1052-1126`）。購読者が同じ名前の Add や Remove を同期に出すと、この中間の状態を見る。
-- **購読者が投げる時。** `PublishEnd` と所有の完了は finally に在る（`Unloading.cs:506-510`・`:720-723`）。終わりの公開と待ち手の解放は行われ、例外はその後に撤去の実行者へ伝わる。
+- **購読者が投げる時。** 2 つの場合を分ける。
+  1. **購読の callback の中の例外。** 通知は R3 の `Subject` で配る（`Director.cs:142`）。同梱の R3 の README は、pipeline の中の例外は `OnErrorResume` へ流れ、`Subscribe` が処理しなければ `ObservableSystem` の未処理の例外の handler へ渡る、と書いている（`unity/Assets/Packages/R3.1.3.1/README.md:83`・`:476`）。この通りなら、callback の例外は `OnNext` の呼び手（終端の関数）へ戻らず、finally の有無に関わらず次の行へ進む〔未確認: package に在るのは DLL と README だけで、R3 の source は読んでいない。repo の `.cs` に `OnErrorResume` の実装と handler の登録は見つからない〕。
+  2. **`OnNext` から実際に例外が出る時**（未処理の例外の handler 自身が投げる等）。`PublishEnd` と所有の完了は finally に在るので（`Unloading.cs:506-510`・`:720-723`）、終わりの公開と所有の完了は行われ、例外はその後に撤去の実行者へ伝わる。
+
+  finally が在る事から言えるのは 2 だけである。1 の伝わり方は finally からは決まらない。
+- **`PublishEnd` 自身が投げる時。** `PublishEnd` は、需要の再評価・個体と要求の継続・Remove の待ち手の決着を同期に行う（`Instances.cs:1104-1125`）。ここから例外が出ると、同じ finally の次の行に在る所有の完了（`Unloading.cs:509`）は走らない。通常の撤去では、外側の `RemoveScene` の catch が、まだ完了していない所有を例外で完了させる（`Unloading.cs:258-262`・`:296-317`）〔推論: 途中の相が例外を握らず、その所有が先発の `owned` に入っている時〕。「finally に `PublishEnd` と所有の完了が在る」事と、「`PublishEnd` が投げても所有の完了が保証される」事は別である。欠陥とは言っていない。5a が保つ順を決める時に、外側の扱いまで含めて characterization にする（§6.7 の 2）。
 - **隔離。** 通知が無いので購読者の再入は無い。名前は塞がったままで、旧い `Ended` は閉鎖まで未完了である（§2.4）。
 - **閉鎖。** 通知の subject を閉じてから公開するので、`Removed` の購読者は呼ばれない。
-- **保つ順〔推論〕。** 1 と 2 を 1 つの関数にしても、(b) の全部が通知より前、`PublishEnd` と所有の完了が通知より後で finally の中、という順は変えられない。既存の test がこの順のどこを言明しているかは §6.7 に書く。
+- **保つ順〔推論〕。** §4.5 の 1 と 2 を 1 つの関数にしても、(b) の全部が通知より前、`PublishEnd` と所有の完了が通知より後で finally の中、という順は変えられない。既存の test がこの順のどこを言明しているかは §6.7 に書く。
 
 ## 5. 分割で消える複雑性と、分割しても残る複雑性
 
@@ -426,9 +438,9 @@ setter が private で、名前の付いた操作からしか変わらない。
 program は SS-5 を 1 スライスとし、A1 で「B・C と A・E」の 2 つに分けるかを決める、としている。**2 つでは足りない。ただし、分ける数を前もって確定すべきでもない。次の順で進めるべきである。**
 
 1. **今は、この記録の修正までとする。** SS-3 と SS-4 を先に進める今の依存（program §9）を保つ。
-2. **SS-4 の後、旧い member の存廃（program §10 の 4）の裁定を受けてから、最新の develop で §1〜§4 を差分で取り直す。** 旧い入口の形が決まるまで、§6.2 の 5c と 5f の大きさは決まらない。
-3. **最初に計画するスライスは、登録済みの個体の終端の確定（5a）だけとする。** 小さく、そこで止まれて、後の候補の全部が通る場所である。
-4. **5a の後は、実際に減った複雑性を見て、残りの候補を 1 つずつ判断し直す。** 統合する事も、やめる事も結果に含める。スライスの数は成果ではない。
+2. **SS-4 の後、旧い member の存廃（program §10 の 4）の裁定を受けてから、最新の develop で §1〜§4 を差分で取り直す。** 旧い入口の形が決まるまで、§6.2 の 5c と 5f の大きさは決まらない。廃止の裁定なら、5f のうち旧い入口だけの部分（入口・梯子・旧い入口のための印）の削除を 5c より前に置く。5c が扱う組合せ（§3.3 の「開始の方法」の 4 と、旧い Add の待ち）が先に減るからである。残す裁定なら、旧い Add が何を待つかを 5c より前に固定する。
+3. **最初に計画する統合は、登録済みの個体の終端の確定（5a）だけとする。** 取り直しで、§4.5 の 1 と 2 の両方の経路が残っている事を確かめてから計画する。小さく、そこで止まれて、後の候補の全部が通る場所である。
+4. **5a の後は、実際に減った複雑性を見て、残りの候補を 1 つずつ判断し直す。** 統合する事も、やめる事も結果に含める。スライスの数は成果ではない。並べ方は 2 つだけ先に決めておく。5c と、5d のうち閉じ始めに関わる部分は、1 つの設計として扱い、`TreeClosure.cs` の file の分割は後へ回す。5b は 5e の前に置く。
 
 理由は 3 つある。
 
@@ -442,12 +454,12 @@ program は SS-5 を 1 スライスとし、A1 で「B・C と A・E」の 2 つ
 
 | 候補 | 目的 | 受ける入力 | 前提 |
 |---|---|---|---|
-| **5a 登録済みの個体の終端の確定** | §4.5 の 1 と 2 の (b)(c) を、A の 1 つの操作にする。§4.5 の 3〜6 は別の契約として残す | SS-1 の teardown policy、SS-2 の 6 の前半 | SS-2 だけ |
-| **5b 実体の出し入れ（C）** | `PerformUnityScene*` の差し替えを、派生の override から C の差し替えへ移す。`BackendSceneLoaded`・`ContentRecord` と、content の記録の読み口の interface を C に置く | program §8（Content の要求時解決） | SS-3（Streaming の backend 2 本の統合が、C の供給元の形を変える〔推論〕）。S4-4b-11 と同じ場所なので、先に入った方に合わせる |
-| **5c 撤去の決定と開始の時期** | §3.3 の印の代入を A の操作の後ろへ閉じ、Ready の手順の 3 か所の読み方を 2 つの query にする。印を 1 つの値にはしない | SS-2 の 3 | 5a、SS-4、旧い member の裁定 |
-| **5d 受理・所有・進行の問いと、`TreeClosure.cs` の分割** | §3.4 の 3 つの問いを、問いごとの query にする。`TreeClosure.cs` を、結ぶ判定・閉じ始めと drain・失敗の分類と部分木の結果に割る | SS-2 の 2、SS-2 の 4 | 5a、5c |
+| **5a 登録済みの個体の終端の確定** | §4.5 の 1 と 2 の (b)(c) を、A の 1 つの操作にする。§4.5 の 3〜6 は別の契約として残す | SS-1 の teardown policy、SS-2 の 6 の前半 | SS-2 だけ（取り直しで §4.5 の 1・2 が残っている事を確かめる） |
+| **5b 実体の出し入れ（C）** | `PerformUnityScene*` の差し替えを、派生の override から C の差し替えへ移す。`BackendSceneLoaded`・`ContentRecord` と、content の記録の読み口の interface を C に置く。世代ごとの実体の記録は、登録の時から C が持ち、今の世代を選ぶのは A とする | program §8（Content の要求時解決） | SS-3（Streaming の backend 2 本の統合が、C の供給元の形を変える〔推論〕）。S4-4b-11 と同じ場所なので、先に入った方に合わせる |
+| **5c 撤去の決定と、開始の時期・方法** | §3.3 の印の代入を A の操作の後ろへ閉じ、Ready の手順の読み方を 3 つの決定（外すと決まっているか、今始めてよいか、どの方法で始めるか）にする。需要 0 の予約を消費する時の、部分木を確定する時点と外部へ知らせる時点を別々に決める。印を 1 つの値にはせず、持続する印も足さない | SS-2 の 3 | 5a、SS-4、旧い member の裁定（廃止なら、5f の旧い入口だけの部分の削除の後）。5d の閉じ始めの部分と一緒に設計する |
+| **5d 受理・所有・進行の問いと、`TreeClosure.cs` の分割** | §3.4 の 3 つの問いを、問いごとの query にする。`TreeClosure.cs` を、結ぶ判定・閉じ始めと drain・失敗の分類と部分木の結果に割る | SS-2 の 2、SS-2 の 4 | 5a、5c（閉じ始めの部分は 5c と一緒に設計し、file の分割は後） |
 | **5e 個体の手順（B）** | 進める段と巻き戻す段を 1 つの型に置く。`SceneState` を進める決定と通知の発行を B の 1 か所にする（通知の順は変えない）。`UICommon` を B の port にする | program §6（状態遷移の所有）、program §8（UISystem）、SS-2 の 6 の後半 | 5a、5b、5d |
-| **5f 旧い入口** | 裁定に従う。消すなら、旧い入口と、旧い入口のための印・別名を削除する。残すなら、新しい入口を呼ぶ薄い adapter にする | program §10 の 4、SS-2 が SS-3 へ送った入力 2（待たれない旧い `BeginAdd` の失敗のログ。program §9 SS-3） | SS-3、SS-4、旧い member の裁定 |
+| **5f 旧い入口** | 裁定に従う。消すなら、旧い入口と、旧い入口のための印・別名を削除する（新しい入口も使う照合の helper と保持型は A に残す）。残すなら、新しい入口を呼ぶ薄い adapter にする | program §10 の 4、SS-2 が SS-3 へ送った入力 2（待たれない旧い `BeginAdd` の失敗のログ。program §9 SS-3） | SS-3、SS-4、旧い member の裁定。廃止なら、旧い入口だけの部分の削除は 5c の前 |
 | **5g 調停（A）の仕上げと観測（E）** | 残った Director を A として閉じ、テレメトリの包みを E へ寄せる（名前と stage は変えない）。判定表の定数の入力（§2.7）を整える | SS-2 の 1、program §8（Telemetry・起動） | 上の全部 |
 
 - program の「B・C と A・E」との対応: C は 5b、B は 5e、A は 5a・5c・5d・5g、E は 5g。5f は program の SS-5 の項に無い（旧い入口の複雑性は分割では消えない。§5.3）。
@@ -464,26 +476,28 @@ program は SS-5 を 1 スライスとし、A1 で「B・C と A・E」の 2 つ
 - **正規の持ち主:** A。登録済みの個体の終わりの確定（名前を除く、2 つの印を消す、`Fix`、所有の切り離し、通知、`PublishEnd`、所有の完了）を 1 つの操作にする。
 - **禁止する依存:** この操作から、hook・`ReleaseScene`・Unity の I/O を呼ばない。§4.5 の (a) は呼び手の 2 か所に残す。
 - **足さない責務:** 隔離・未登録・閉鎖・回収の flow の finally を同じ関数へ入れない。3 経路の差の全部を運ぶ policy の型を作らない。引数は §4.5 の 3 点（旧い終わりの値、通知の種類と段、所有の有無）だけにする。A・B・C を横断する controller にしない。
-- **test:** `SceneOperationTests.ReentrantRemoval_KeepsSuccessorPendingUnload`・`Reentry_DoesNotAdoptOldTarget`、`SceneTreeClosureTests.SameNameNextGeneration_AfterRelease_RemoveDoesNotWait`、`SceneRemovalFailureTests` の隔離の列、`SceneOperationBoundaryTests.DisposeDuringAfterUnload_FailsLeader`。不足は §6.7 の 2。
+- **A1 で決める境目:** 段を閉じる `CloseCurrentPhase`（`Unloading.cs:489`・`:709`）を、A の確定の操作に入れるか、呼び手に残すか。段を閉じるのは 1 個体の手順の事実なので、呼び手（後の B）に残し、A の操作は名前を除く所から始めるべきである〔推論〕。
+- **test:** `SceneOperationTests.ReentrantRemoval_KeepsSuccessorPendingUnload`・`Reentry_DoesNotAdoptOldTarget`、`SceneTreeClosureTests.SameNameNextGeneration_AfterRelease_RemoveDoesNotWait`、`SceneRemovalFailureTests` の隔離の列、`SceneOperationBoundaryTests.DisposeDuringAfterUnload_FailsLeader`。不足は §6.7 の 2（購読の callback の例外、`OnNext` から出る例外、`PublishEnd` 自身の例外を分け、外側の `RemoveScene` の扱いまで含める）。
 - **止まれる完了点:** 5a だけで止めても成り立つ。出口の数は変わらず、同じ並びが 1 つ減る。
 
 **5b 実体の出し入れ（C）**
 
 - **消す物:** 継承による差し替え（`PerformUnitySceneLoad`・`PerformUnitySceneUnload` の `protected virtual` と、それを override する test の派生 class 3 つ）。content の記録が個体の組に載っている事（`ScenePair.ContentRecord`）。
-- **正規の持ち主:** C（どの台帳から返すか、content の記録。program §6）。
+- **正規の持ち主:** C（どの台帳から返すか、content の記録。program §6）。世代ごとの実体の記録は、登録の時から C が持つ。今は、Editor の複製の返し先を、PreLoad の前の、組を作る時点で決めている（`Loading.cs:1270-1280`）。content の記録は、await の前に取った組へ書く（`Loading.cs:1689-1707`）。どちらも世代（組）に付く事実で、名前に付く事実ではない。今の世代がどれかを選ぶのは A で、C は A が渡した世代の記録を引く。
 - **禁止する依存:** C は `SceneState` と個体の印を参照しない。lifecycle を知らない。
 - **足さない責務:** UI の port を C に置かない（B の物。5e）。Streaming の backend の形を決めない（SS-3）。
 - **test:** 派生 class を使う test（`TestableSceneDirector` を使う物、`SceneDirectorContentLoaderTests`、SampleGame の `CellSceneTests`）が、差し替えの形だけを変えて同じ言明のまま緑である事。
-- **止まれる完了点:** 派生の override が 0 になった所。
+- **止まれる完了点:** 派生の override が 0 になった所。ただし 0 だけでは合格にしない。次の 2 つを確かめる。PreLoad の取消・失敗で、要求していない Editor の複製を離さない事（既存の `SceneDirectorContentLoaderTests.DeclaredSnapshotScene_IsReadThroughTheLoader_AndUnloadedThroughTheRegistry`・`DeclaredSnapshotScene_CanceledInPreLoad_IsCleanedUpThroughTheRegistryOnly`・`DeclaredSnapshotScene_FailedInPreLoad_IsCleanedUpThroughTheRegistryOnly` が、同じ言明のまま緑である事）。同じ名前の再 Add に、古い世代の記録が混ざらない事（これを言明する test が在るかは見ていない〔未確認〕）。
 
-**5c 撤去の決定と開始の時期**
+**5c 撤去の決定と、開始の時期・方法**
 
-- **消す重複:** Ready の手順の 3 か所の読み方（`Instances.cs:772-786`・`:834`・`:892-906`）。`RemovalMarked` の代入が 2 file に在る事。起きない分岐（§2.1 の 2 行と消去の 1 行。その行を通る test が無い事を確かめてから）。
-- **正規の持ち主:** A。query は 2 つにする: 「Ready の後に外すと決まっているか」「今始めてよいか」。
-- **禁止する依存:** 印を 1 つの値に畳まない（§3.3）。旧い member の裁定の前に、旧い入口のための state を新しく作らない。
-- **足さない責務:** §4.4 の 3 の窓を黙って揃えない（契約の変更。§6.5 の 3）。
-- **test:** `SceneDemandTests.RemoveLoading_BeforePoNR_WaitsEnded`・`RemoveLoading_AfterPoNR_WaitsEnded`・`SoleWithdraw_AfterPoNR_ReadyThenRemoved`・`WithdrawAfterPoNR_NewAddBeforeReady_KeepsInstance`、`SceneInstanceContractTests.ReadyNotification_Reentry`・`NecessaryChildRemovedBeforeRootReady_WaitsForRoot`、`SceneLegacyCompatTests.LegacyUnloadNecessaryChildBeforeRootReady_WaitsForRoot`、`SceneDemandPolicyTests`。不足は §6.7 の 1。
-- **止まれる完了点:** 印の代入が A の操作だけになり、Ready の手順が 2 つの query を読む形になった所。5f が続かなくても成り立つ。
+- **消す重複:** Ready の手順の読み方（`Instances.cs:772-786`・`:834`・`:842`・`:858`・`:892-906`）。`RemovalMarked` の代入が 2 file に在る事。起きない分岐（§2.1 の 2 行と消去の 1 行。その行を通る test が無い事を確かめてから）。
+- **正規の持ち主:** A。決定は 3 つにする: 「Ready の後に外すと決まっているか」「今始めてよいか」「どの方法で始めるか（誰が完了を待つか）」。3 つ目も A が、公開の後と、根の Ready を待った子を始める時に決める。公開の前の決定（`Instances.cs:772-779` の `removal`）は、今のとおり手順の局所の値で持つ。
+- **禁止する依存:** 印を 1 つの値に畳まない（§3.3）。開始の方法を新しい持続する印で運ばない。旧い member の裁定の前に、旧い入口のための state を新しく作らない。
+- **足さない責務:** §4.4 の 3 の窓を黙って揃えない（契約の変更。§6.5 の 3）。開始の方法の 2 つの式（`Instances.cs:842` と `:858`）の違いを、characterization の前に揃えない。`CloseSubtreeOf` を Ready の通知の前へ単に動かさない（下の項）。
+- **SS-2 の入力 3 は、印の集約と query 化では解けない。** 今の順は、撤去の決定と `IsClosing`（`Instances.cs:780-786`）→ Ready の通知と継続（`Instances.cs:806-822`）→ 撤去の開始（`Instances.cs:834-843`）→ 撤去の本体が部分木を閉じ始める（`Unloading.cs:338-339`）、である。読み方を A の決定にしても、この順は変わらない。`CloseSubtreeOf` を通知の前へ単に動かすと、区間の後ろの外部への知らせ（service の公開の終わり、未登録の世代の終わりの公開、群の取消の callback と掃除の開始。`TreeClosure.cs:434-453`）も、Ready の通知の前へ動く。決めるのは 2 つの時点である: **部分木を確定する時点**（membership・印・原因・drain の登録。`PlanSubtreeClose`。`TreeClosure.cs:320-432`）と、**外部へ知らせる時点**（`RunSubtreeClosePlan`）。この 2 つは既に別の関数である（`TreeClosure.cs:310-312`）。確定は Ready の通知の前、知らせるのは公開の後、に分けるべきである〔推論〕。観測が変わるなら裁定に回す（§6.5 の 7）。今の順を言明している test が 1 つ在る（§6.7 の 9）。
+- **test:** `SceneDemandTests.RemoveLoading_BeforePoNR_WaitsEnded`・`RemoveLoading_AfterPoNR_WaitsEnded`・`SoleWithdraw_AfterPoNR_ReadyThenRemoved`・`WithdrawAfterPoNR_NewAddBeforeReady_KeepsInstance`、`SceneInstanceContractTests.ReadyNotification_Reentry`・`NecessaryChildRemovedBeforeRootReady_WaitsForRoot`、`SceneLegacyCompatTests.LegacyUnloadNecessaryChildBeforeRootReady_WaitsForRoot`・`PendingInstance_AfterTaskAndHideRunAfterRemovalStarts`、`SceneTreeClosureTests.ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent`、`SceneDemandPolicyTests`。不足は §6.7 の 1・8・9。
+- **止まれる完了点:** 印の代入が A の操作だけになり、Ready の手順が 3 つの決定を A から読む形になった所。その前に、§3.3 の「開始の方法」の 1〜3 の形で、撤去の回数・待ち手ごとの結果・span の有無が今と同じである事を固定する（§6.7 の 8）。入力 3 は、§6.5 の 7 の採否が決まるまで未解決と書く。印の集約だけで解決済みにしない。5f が続かなくても成り立つ。
 
 **5d 受理・所有・進行の問いと、`TreeClosure.cs` の分割**
 
@@ -492,11 +506,12 @@ program は SS-5 を 1 スライスとし、A1 で「B・C と A・E」の 2 つ
 - **禁止する依存:** 万能の `IsLeaving` を作らない（§3.4）。drain の段を `SceneState` から導出しない（§3.2）。
 - **足さない責務:** 隔離と回復の範囲を変えない（§6.5 の 4）。
 - **test:** `SceneTreeClosureTests.ClosingSubtree_SynchronousReentry_NoEarlyOrLostCompletion`・`ResultShape_StabledAwaitsLegacyUnloadOfAncestor_Converges`・`LateActiveChild_StabledAwaitsParentRemoval_Converges`・`DisposeDuringDrain_DirectorClosed`、`SubtreeDrainTests`、`SceneFailureReclaimTests`。
-- **止まれる完了点:** file の分割だけでも止まれる。query の方は、5c の結果を見て要否を判断し直す。
+- **止まれる完了点:** file の分割だけでも止まれる。ただしそれは中間点で、program の構造の目標（§13 の条件 5）の達成には数えない。query の方は、閉じ始めに関わる部分を 5c と一緒に設計し、残りは 5c の結果を見て要否を判断し直す。
 
 **5e 個体の手順（B）**
 
-- **消す物:** 段を進める所が 2 つの class に分かれている事（§1.3）。`LoadUnitySceneCore` が 4 つの境界を跨ぐ事（§5.1）。`_uiCommon` の具象への依存 2 か所。`WaitService` の token で取り消した待ち手が、service の公開か終わりまで列に残る事（`SceneLifetime.cs:431-469`。SS-2 の 6 の後半）。
+- **消す物:** 段を進める所が 2 つの class に分かれている事（§1.3）。`LoadUnitySceneCore` が 4 つの境界を跨ぐ事（§5.1）。`_uiCommon` の具象への依存 2 か所。
+- **別の合否で扱う物:** `WaitService` の token で取り消した待ち手が、service の公開か終わりまで列に残る事（`SceneLifetime.cs:431-469`。SS-2 の 6 の後半）。待ち手の列は `SceneInstance` が持つので（`SceneLifetime.cs:449`）、正規の持ち主が B とは限らない。持ち主は A1 で決める。構造の移動（段と巻き戻しを型に置く事）と、残留の改善には、別々に合否を付ける。
 - **正規の持ち主:** B（1 個体の `SceneState`、進めた段、取消の token。program §6）。
 - **禁止する依存:** B は他の個体・木・群・台帳を知らない（`_currentScenes`・`SceneGroup`・`SubtreeDrain` を参照しない）。
 - **足さない責務:** 通知を「実際の遷移の後に 1 回」へ揃えない。締切の後の取消の掃除（SS-2 の 7）を入れない。どちらも振る舞いの変更である（§6.5 の 1・2）。ViewIn・ViewOut の位置を変えない（program §8）。
@@ -505,13 +520,13 @@ program は SS-5 を 1 スライスとし、A1 で「B・C と A・E」の 2 つ
 
 **5f 旧い入口**
 
-- **消す物:** 裁定による。消す案は、`Loading.cs:45-519`、`Unloading.cs:62` からの梯子、`Operations.cs`、§1.6 の旧い入口のための印 5 個、別名 `PendingUnload`、旧い終わり（`_legacyEnd` 等）を削除する。残す案は、同じ物を個体の印から外し、新しい入口を呼ぶ薄い adapter にする。
+- **消す物:** 裁定による。消す案は、`Loading.cs:45-519`、`Unloading.cs:62` からの梯子、`Operations.cs` のうち `ISceneOperations` の実装（`Closed`・`BeginAdd`・`BeginUnload`・`Shareable`。`Operations.cs:22-92`）、§1.6 の旧い入口のための印 5 個、別名 `PendingUnload`、旧い終わり（`_legacyEnd` 等）を削除する。`Operations.cs:129-193` は消さない。照合の helper（`IsCurrent`・`IsCurrentOrThrowIfClosed`・`IsLeaving`・`ThrowIfClosed`）と保持型（`UnloadClaim`・`LoadFlight`）で、新しい入口と撤去の flow も使うので、A に残す。`Operations.cs:94-127` の test の読み口は、読む test の移し先と一緒に決める。残す案は、同じ物を個体の印から外し、新しい入口を呼ぶ薄い adapter にする。その場合は、旧い Add が何を待つか（§3.3 の「開始の方法」）を先に固定する。
 - **正規の持ち主:** 残す案では adapter。個体の印を持たない。
 - **禁止する依存:** 裁定の前に、旧い入口のための state を新しく作らない。adapter から個体の印を直接書かない。
 - **足さない責務:** 「どちらの結論でも要る作業」を先取りしない。呼び手を 0 に出来るなら、削除の方が小さい。
 - **今の呼び手（base の値）:** 下の表。SS-3 が SampleGame の側を変えるので、裁定の時に取り直す。
 - **test:** `SceneLegacyCompatTests`、`SceneOperationTests`、`SceneOperationBoundaryTests`。消す案では、これらが言明している契約のうち、残す物の一覧を先に作る。
-- **止まれる完了点:** 裁定と取り直しの後に決める。
+- **止まれる完了点:** 裁定と取り直しの後に決める。廃止の裁定なら、旧い入口だけの部分の削除を 5c の前に行う（§6.1 の 2）。
 
 | 文字列 | `OneStarMaker/Scripts` | `OneStarMaker/Tests` | `unity/Assets/OneStarMaker/` の外 |
 |---|---|---|---|
@@ -549,11 +564,11 @@ program が SS-5 に置いた物と、SS-5 へ送られた入力の行き先で�
 | SS-1 から: teardown policy | 5a。範囲は §4.5 の 3 点に限る |
 | SS-2 の 1: `GroupRootOf` の 32 段の上限と、定義の循環の検査 | 5g で 2 つを一緒に扱う。外すかどうかは裁定 5 |
 | SS-2 の 2: `TreeClosure.cs` の分割 | 5d |
-| SS-2 の 3: Ready の手順で撤去を決めた個体の順 | 5c |
+| SS-2 の 3: Ready の手順で撤去を決めた個体の順 | 5c。印の集約と query 化だけでは解決しない（順は変わらない。§6.3 の 5c）。部分木を確定する時点と外部へ知らせる時点を分けて決める。観測が変わるなら裁定 7 |
 | SS-2 の 4: 名前で解決した親の受理の時点の判定 | 5d（結ぶ判定） |
 | SS-2 の 5: `NecessaryAlways` の子の解放の失敗が親の再 Add を止める | 見送る。裁定 4 |
 | SS-2 の 6 前半: 撤去の policy を 1 か所の部品へ | 5a |
-| SS-2 の 6 後半: `WaitService` の取り消した待ち手の残留 | 5e |
+| SS-2 の 6 後半: `WaitService` の取り消した待ち手の残留 | 5e の A1 で持ち主を決める（待ち手の列は `SceneInstance` が持つ）。構造の移動とは別の合否 |
 | SS-2 の 7: 締切の後でも Unity のロードの直後で取消の掃除へ入る | 5e に含めない。裁定 2 |
 | SS-2 が SS-3 へ送った入力 2・§10 の 4: 旧い member の最後の扱い | 5f の前提。裁定 6 |
 | §8 Content の要求時解決: C の中に閉じる。記録の読み口を interface へ | 5b |
@@ -562,7 +577,7 @@ program が SS-5 に置いた物と、SS-5 へ送られた入力の行き先で�
 
 ### 6.5 振る舞いか契約を変える課題
 
-次の 6 つは、構造の整理ではない。どの候補にも黙って含めない。採るなら、owner の裁定と、既存の test とは別の受け入れ条件が要る。各項に調査者の今の立場を書く。
+次の 7 つは、構造の整理ではない。どの候補にも黙って含めない。採るなら、owner の裁定と、既存の test とは別の受け入れ条件が要る。各項に調査者の今の立場を書く。
 
 1. **通知を実際の遷移の後に 1 回に揃える**（§2.5 と program §6）。SS-5 の中では今の順を保つべきである。揃えると観測の出力が変わり、揃えて得をする読み手を見つけていない〔未確認: 通知の購読者と `osm.scenes` の読み手は読んでいない〕。保つ場合、program §6 のこの 1 文と code は一致しないまま残る。揃えるスライスを足すか、この 1 文を SS-5 の完了の外に置くと program に書くか、どちらかが決まるまで SS-5 を完了とは言えない。
 2. **締切の後でも Unity のロードの直後で取消の掃除へ入る**（SS-2 の 7）。5e に含めず、5e の後に単独で判断すべきである。`SceneState` の遷移の意味が変わる。これも、採否が決まるまで SS-5 の残りとして残る。
@@ -570,6 +585,7 @@ program が SS-5 に置いた物と、SS-5 へ送られた入力の行き先で�
 4. **隔離と回復の範囲**（SS-2 の 5）。SS-5 では変えない。program が「使う利用者が現れた時の後続」としている。
 5. **`GroupRootOf` の 32 段の上限**（SS-2 の 1）。外すなら、定義の循環の検査と同じスライスにする。上限だけを外さない。
 6. **旧い member の存廃**（program §10 の 4）。SS-3 と SS-4 の後の呼び手の数で決めるべきで、今は決めない。base では、Framework の外の test でない呼び手は 4 file である（§6.3 の表）。
+7. **需要 0 の予約を消費する時の、部分木を確定する時点と、外部へ知らせる時点**（SS-2 の 3。program §9 SS-5）。今は、Ready の通知と継続の後に部分木を閉じ始める（§6.3 の 5c）。確定は Ready の通知の前、知らせるのは公開の後、に分けるべきである〔推論〕。program がこの入力に書いた向き（閉じ始めの区間の形に揃える）と同じである。ただし、通知の中から見える物が変わりうる。今は、根の Ready の通知の中では子に印が無い（`SceneTreeClosureTests.ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent` がそう言明している）。通知の中から Ready に達した子を Remove すると、子の原因は `Removed` に決まり、子は自分の撤去で外れる（`Instances.cs:1300-1317`）。確定を前へ動かすと、子はその時点で祖先に閉じられていて、原因は `ParentRemoved` か `Withdrawn` に決まっている（`TreeClosure.cs:371-373`。原因は 1 回だけ決まる）〔推論〕。通知の中からの Add・Remove の受理の結果、子の終わりの理由、根の撤去の完了の順を、今の順のまま characterization にしてから比べる（§6.7 の 9）。違うなら契約の変更で、採否は owner が決める。同じだと示せた時だけ、5c の構造の整理として扱える。program は、凍結条件の違反を示す順序は見つかっていないと書いている。本書も、今の順を違反とは言っていない。
 
 ### 6.6 合否の見方
 
@@ -577,6 +593,10 @@ program が SS-5 に置いた物と、SS-5 へ送られた入力の行き先で�
 - **各候補は §6.3 の 6 項で見る。** 消すと言った状態や決定が型から無くなったか。持ち主の操作の外から書けなくなったか。禁止した依存が無いか。足さないと言った責務を足していないか。
 - **最後の形の判定。** B は他の個体と木を知らない。C は lifecycle を知らない。E は書かない。A は hook と Unity の I/O を直接呼ばない。
 - setter を private にした事、partial の間で関数を動かした事だけでは合格にしない。
+- 5c は、印の代入が 1 か所になった事だけでは合格にしない。§6.7 の 8 の形で、撤去の回数・待ち手ごとの結果・span の有無が保たれた事と、SS-2 の入力 3 の扱い（§6.5 の 7）が書かれている事を見る。
+- 5d を file の分割だけで止めた時は、中間点と書く。program の構造の目標（§13 の条件 5）の達成に数えない。
+- 5e の構造の移動と、`WaitService` の待ち手の残留の改善には、別々に合否を付ける。
+- 5b は、派生の override が 0 になった事だけでは合格にしない（§6.3 の 5b の 2 つ）。
 - §5.2 の再確認（await の後の `IsCurrent`・`IsEnded`・`ThrowIfClosed`）を減らした事を成果に数えない。減らすなら、その再確認が守っていた順序を言明する test を名指しする。
 - 観測の出力（span の名前、stage、`osm.scenes` の項目、通知の順）を変えない。PR #285・#293・#302 の patch の再利用の点検も今までどおり行う。
 - 候補を統合した事、やめた事も正当な結果である。
@@ -588,12 +608,14 @@ test の本文を読んだのは、ここに「読んだ」と書いた物だけ
 | # | 窓 | 言明している既存の test | 不足 |
 |---|---|---|---|
 | 1 | 群の根が Active に着いてから Ready に達するまでの撤去（§4.4 の 3） | 旧い入口: `SceneDirectorFailedLoadCleanupTests.UnloadScene_DuringInitializing_RemovesScene_AndAllowsReAdd`（読んだ。ViewIn の最中の `UnloadScene` で撤去され、Add は正常に戻り、再 Add できる。Ready の有無は言明しない）。近い形: `SceneDemandTests.RemoveLoading_AfterPoNR_WaitsEnded`（読んだ。新しい入口、ロード中）、`SceneInstanceContractTests.NecessaryChildRemovedBeforeRootReady_WaitsForRoot` と `SceneLegacyCompatTests.LegacyUnloadNecessaryChildBeforeRootReady_WaitsForRoot`（根を待つ子の、新旧の対）。`OnStabled` の中から祖先を外す形は在る（`SceneInstanceContractTests.StabledRemovesOwnAncestor_NotReady` は読んだ。旧い入口。`SceneRemovalFailureTests.ReclaimAfterReleaseFailure_DoesNotRetry` は新しい入口）が、祖先に閉じられる別の窓である（§2.1） | **新しい入口で、Active かつ Ready の前の群の根そのものを Remove する test は、検索した範囲で見つからない。** 新旧を並べ、Ready の通知の有無・要求の結果・終わりの理由を言明する characterization の候補である。5c より前に要る |
-| 2 | 終端の通知（`Removed`・`CancelCleanedUp`）からの同期の再入（§4.6） | `SceneOperationTests.ReentrantRemoval_KeepsSuccessorPendingUnload`（読んだ。取消・失敗・保留の 3 経路で、終端の通知から旧い入口の同名の Add と Unload を出す）、`Reentry_DoesNotAdoptOldTarget`（読んだ。`PreUnloading` の通知と `Ended` の継続から）、`SceneTreeClosureTests.SameNameNextGeneration_AfterRelease_RemoveDoesNotWait` | 新しい入口（`Add`・`Remove`）での同じ形、終端の通知の中の閉鎖、購読者が投げる形は、検索した範囲で見つからない。5a より前に、少なくとも購読者が投げる形を characterization にする |
+| 2 | 終端の通知（`Removed`・`CancelCleanedUp`）からの同期の再入（§4.6） | `SceneOperationTests.ReentrantRemoval_KeepsSuccessorPendingUnload`（読んだ。取消・失敗・保留の 3 経路で、終端の通知から旧い入口の同名の Add と Unload を出す）、`Reentry_DoesNotAdoptOldTarget`（読んだ。`PreUnloading` の通知と `Ended` の継続から）、`SceneTreeClosureTests.SameNameNextGeneration_AfterRelease_RemoveDoesNotWait` | 新しい入口（`Add`・`Remove`）での同じ形、終端の通知の中の閉鎖、購読者が投げる形は、検索した範囲で見つからない。5a より前に、少なくとも投げる形を characterization にする。投げる形は 3 つに分ける: 購読の callback の中の例外（R3 が呼び手へ戻すかどうか。§4.6）、`OnNext` から実際に出る例外、`PublishEnd` 自身の例外（外側の `RemoveScene` の扱いを含む） |
 | 3 | Ready の通知の中の再入 | `SceneInstanceContractTests.ReadyNotification_Reentry`（読んだ。取消・同名の Add・Remove・閉鎖の 4 形） | — |
 | 4 | 閉じ始めの区間の再入 | `SceneTreeClosureTests.ClosingSubtree_SynchronousReentry_NoEarlyOrLostCompletion`（読んだ） | — |
 | 5 | 隔離（解放の失敗） | `SceneRemovalFailureTests.ChildReleaseFailure_ParentEnds_ChildQuarantined`・`TargetReleaseFailure_EndsReleaseFailed`・`ReleaseSceneFailure_Quarantined`・`ReclaimAfterReleaseFailure_DoesNotRetry`・`AlreadyQuarantinedChild_ParentRemoveReportsIt`、`SceneFailureReclaimTests.RemovalReleaseFailure_NotReportedRemoved_SecondRemoveFailsFast`・`LegacyUnloadReleaseFailure_JoinedRemoveFails`、`SceneLegacyCompatTests.LeftoverAfterReleaseFailure_LegacyAddFails` | 新しい終わりと旧い `Ended` の差（§2.4）をどれが言明しているかは見ていない〔未確認〕 |
 | 6 | 閉鎖 | `SceneOperationBoundaryTests.DisposeDuringAfterUnload_FailsLeader`（閉鎖の後に `Removed` が出ない言明を読んだ）・`DisposeFromStateEvents_StopsFurtherWork`、`SceneTreeClosureTests.DisposeDuringDrain_DirectorClosed`、`SceneInstanceContractTests.Dispose_InsideStabled_NoReady` | — |
 | 7 | 回収の flow の終了の、印の消去（§4.5 の 6） | 名前からは特定していない〔未確認〕。近い名前は `SceneDirectorCancellationTests.PendingUnload_ClearedOnCancelCleanup` | 5a はこの消去に触らないので、5a の前提にはならない |
+| 8 | Ready の後の撤去の開始の方法（§3.3 の「開始の方法」の 1〜4） | 1 の形: `SceneInstanceContractTests.ReadyNotification_Reentry`（読んだ。通知の中の `Scenes.Remove` で、要求は Ready、Remove は Ended まで待ち、通知の中で `PreUnloading` は出ない。span と旧い Add の待ちは言明しない）。旧い Add の待ち: `SceneLegacyCompatTests.PendingInstance_AfterTaskAndHideRunAfterRemovalStarts`（読んだ。ロード中の旧い Unload で保留を立てた個体で、旧い Add は撤去の Ended の後に戻る）。保留の stage: `SceneDirectorTelemetryTests.DeferredUnloadAndRepeat_AreSeparateRequests`（読んだ。旧い入口の `Deferred` と `AlreadyDeferred` が 1 回ずつ） | **2 の形（Ready の前の Remove と、通知の中の 2 回目の Remove）と、3 の形（根を待つ子での同じ組）は、検索した範囲で見つからない。** 1〜4 を並べ、撤去の回数・Remove と旧い Add の待ち手ごとの結果・SceneUnload の span の有無を言明する characterization の候補である。5c より前に要る |
+| 9 | 需要 0 で撤去を決めた根の、Ready の通知の中の子の Add・Remove（§6.5 の 7） | `SceneTreeClosureTests.ReservedChildReadyEvent_RejectsGrandchildUnderUnmarkedParent`（読んだ。締切の後に取り下げた根の Ready の通知の中では、`NecessaryAlways` の子に閉じの印が無い事と、その子への `AddChild` と名前だけの `Add` が `ParentLeaving` で拒まれる事を言明する。**印が無い事の言明は、今の順そのものである**）。近い形: `SceneInstanceContractTests.ReadyNotification_Reentry`（読んだ。需要 0 で引き上げた個体への同名の Add が次の世代になる）、`SceneDemandTests.SoleWithdraw_AfterPoNR_ReadyThenRemoved` | 同じ通知の中から、その根の子を Remove する形は、検索した範囲で見つからない。子の終わりの理由と、根の撤去の完了の順を、今の順のまま言明する characterization の候補である。5c の A1 より前に要る |
 
 ### 6.8 program の依存との関係
 
@@ -606,6 +628,11 @@ test の本文を読んだのは、ここに「読んだ」と書いた物だけ
 - Unity と test は実行していない。§2 の「表現できる状態」は、どれも実際に起こした物ではない。
 - test の本文は、§6.7 に「読んだ」と書いた物だけを読んだ。ほかは名前だけである。「検索した範囲で見つからない」は、`unity/Assets/OneStarMaker/Tests/Scene/` の test の名前と、`StabledAction`・`Scenes.Remove(`・`SceneEventType.Removed`・`CancelCleanedUp`・`throw new` を含む行の前後を検索した結果で、無い事の証明ではない。
 - §6.3 の呼び手の数は文字列の一致で、型を解決していない。
+- R3 の source は読んでいない。package に在るのは DLL と README だけである。§4.6 の「購読の callback の中の例外」は、README の記述からの読みである。
+- §3.3 の「開始の方法」の 1〜4 は、行を読んで辿った物で、実行していない。2 と 3 で方法が逆になる事が意図かどうかは、code からは決まらない。
+- §6.7 の 8・9 の「見つからない」は、Ready の通知の handler から `Scenes.Remove(`・`UnloadScene(`・`AddChild(` を呼ぶ行の前後を検索した結果である。
+- 同じ名前の再 Add に古い世代の content の記録が混ざらない事を言明する test が在るかは、見ていない（§6.3 の 5b）。
+- §6.5 の 7 で、確定の時点を動かした時に観測がどう変わるかは、行からの推論である。動かした code は書いていない。
 - 通知の購読者と `osm.scenes` の読み手は読んでいない（§6.5 の 1）。
 - §2.7 の上限（32 段、4 巡）を越えた時を言明する test の有無は見ていない。
 - `Transitions.cs`（280 行）は、旧い入口だけを通る事を確かめた範囲でしか読んでいない。SS-4 が変える所なので、状態の一覧では履歴（`_sceneHistory`）を 1 行に留めた。
