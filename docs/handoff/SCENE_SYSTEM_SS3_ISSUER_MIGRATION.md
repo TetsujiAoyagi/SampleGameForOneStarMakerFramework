@@ -26,6 +26,7 @@
   - 必要な権限: B は SampleGame と Framework の Streaming・SceneSystem（D-7 の範囲）の code と test の変更、検証用の checkout での Unity の EditMode（`SampleGame.Tests.Rendering.Vfx.SeasonMajorEventPlayTests` は `-WithGraphics`。他の session の Unity と重ねない）。
   - 停止規則: §4 の「Phase A へ差し戻す条件」に当たったら B を止めて A へ戻す。owner の価値判断が要る事項は PR に書いて止まる（担当が決められる事は決めて記録する）。マージはしない（Phase D は owner）。
   - 引き渡さないもの: 発見 C の所見を独立レビューと C' へ。判定 C の結論を C' へ。
+  - 起動の形（進行役、2026-12-17 追記。凍結条件の意味・合否は変えない）: B〜全回帰ゲートの各担当は、進行役が非対話（`claude -p` 等）で 1 工程ずつ起こす。owner は外出中で答えられず、進行役も途中の問いに答えられない。担当は確認を求めず、決められる事は決めて記録し、停止規則に当たったら理由を PR のコメントと最終メッセージに書いて終える。他の担当・session を起こさない（次の担当は進行役が起こす）。各工程の出口で、自分の記録 commit を push し、最終メッセージに push した SHA を書く。Unity を起動する前に、全 checkout の `Unity.exe` を数え（CIM）、他の Unity が居れば終わるまで待つ。長い Unity の run は `Start-Process` で切り離し、10 分以内の前景の確かめを繰り返して待つ（turn を終えると非対話の session が終わるため）。
 
 ## 1. A0 planning packet
 
