@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（外部実装レビューの阻害の指摘 EX-1・EX-2 を B が直し（§6 の「差し戻しの修正」）、修正差分の発見 C が閉じた事を確かめた（§7。阻害の指摘なし）。次は判定 C の取り直し）
+- status: `C`（外部実装レビューの阻害の指摘 EX-1・EX-2 を B が直し（§6 の「差し戻しの修正」）、修正差分の発見 C が閉じた事を確かめ、判定 C を新しい head `32924053` で取り直した（§7 の「判定 C（取り直し）」）。次は修正差分と取り直した証拠の証拠の監査）
 - branch: `claude/ss3-issuer-migration`（`develop` の `be0d2c8b` から）
 - implementation base commit: `be0d2c8b`（PR #303 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `329240532057c481519a81b60cb0b082159bc92d`
@@ -16,15 +16,15 @@
 - 由来: [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9 の SS-3（「SS-2 から移送した入力」3 項目と、SS-1 から移送した入力の 7 のうち SS-3 の分）、§2.4 の 12 件、§10 の移行の方針。SS-2 の最終の HANDOFF（`2809c629` の `docs/handoff/SCENE_SYSTEM_SS2_TREE_CLOSURE.md`）
 - Phase A snapshot の取得案内・状態: 不要（判定 C の照合 script・機械向けの期待値を持たない。凍結する入力は tracked の HANDOFF だけ）
 - Phase B result snapshot の取得案内・状態: 不要（判定 C は自分の run の XML で判定する。B の T1 の生の結果は作業の checkout `D:/repositories/unity/osm-s4d5` の `TestResults/ss3-b-t1-run3`（git 管理外）にあり、正本にしない）
-- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 25 件の run の生の結果、patch、patch を作った script、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss3-issuer-migration` に stage 済み。送信側の別 process の fetch は通った。受け取り側の取得の確認は未
-- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。凍結した計画（`9e083d05` の HANDOFF）、Phase B の実装結果の抜粋（`669da1da` の HANDOFF の §2.4 の表・§5.3 の B の表・§6）、完全 diff（HANDOFF を除く）、B の T1 の生の結果。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/cprime-blind-bundle.md`（git 管理外）。同じ task に stage 済み。送信側の別 process の fetch は通った。証拠の監査は、これに上の evidence bundle を加えて読む（独立レビューの 1 巡目は進行役が作った packet を読んだ。§8）
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。2 つある。(1) 新しい head `32924053` の取り直しの bundle（限定 run・取り直した patch 13 件の run の生の結果、patch、patch を作った script、機械検査、再利用の表。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/judge-c-evidence-32924053.md`。(2) 前の head `669da1da` の bundle（再利用した patch 15 件の run はここに在る）。取得案内は同じ置き場の `judge-c-evidence.md`。どちらも git 管理外で、Artifact Storage の task `ss3-issuer-migration` に stage 済み。送信側の別 process の fetch は両方通った。受け取り側の取得の確認は未
+- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。新しい head `32924053` で作り直した。凍結した計画（`9e083d05` の HANDOFF）、Phase B の実装結果の抜粋（`e04dc9b0` の HANDOFF の §2.4 の表・§5.3 の B の表・§5.4 の「差し戻しで足した物」・§6）、完全 diff と修正差分（`669da1da..32924053`。どちらも HANDOFF を除く）、B の T1 の生の結果（`6d7bb305` と差し戻しの修正の分）。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/cprime-blind-bundle-32924053.md`（git 管理外）。同じ task に stage 済み。送信側の別 process の fetch は通った。証拠の監査は、これに上の evidence bundle の 2 つを加えて読む（前の `669da1da` の blind bundle は同じ置き場の `cprime-blind-bundle.md`。独立レビューの 1 巡目は進行役が作った packet を読んだ。§8）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（新しい head `32924053` での取り直し。新しい session）。範囲は下の「その後の工程」の判定 C の項。修正差分の発見 C（§7 の「発見 C（差し戻しの修正差分）」）は EX-1・EX-2 が閉じ、新しい阻害が無く、P24〜P26 の赤の経路を読めた。再利用の表（`flow.md` の「限定 run と patch の run の再利用」）は判定 C が作り、§7 に書く。
+  - 次の Phase・役割: 証拠の監査（C' の後半の 2 巡目。新しい session。Phase A〜C に関与していない担当）。範囲は `review-evidence.md` の「巡ごとの範囲」と下の「その後の工程」の証拠の監査の項: 修正差分（`669da1da..32924053`）、取り直した証拠（`32924053` の限定 run と patch 13 件の run）、再利用の表と `D`（evidence bundle の `reuse-table.md`。再利用した 15 件の run は前の bundle に在る）。判定 C の取り直し（§7 の「判定 C（取り直し）」）は完了した。C' 用決定記録: なし（C' の前の巡は阻害の指摘を出していない）。
   - B の差し戻しの修正の結果: §6 の「差し戻しの修正」（再現 test 3 件は修正前の head で赤、修正後の T1 で Passed）。
   - その後の工程（`flow.md` の「取り直し」。範囲は進行役が 2026-12-17 に決め、owner が承認した）: 発見 C（修正差分だけを読む。EX-1・EX-2 が閉じたかと、新しい阻害が無いか）→ 判定 C（新しい head で: 限定 run（patch なし、元の filter に足した test を加える）を 1 回取り直す。`SessionSeasonController.cs` を触る patch P9・P10・P11・P12・P13a・P14・P17・P18・P21・P23 を取り直す（点検 1。AC8〜AC10 の行は点検 4 にも当たる）。`DistanceSeasonIntegrationTests` の共有の helper・fake・SetUp を変えたなら P1・P2・P5・P13b も取り直す（点検 2・3）。修正が P6 の経路（controller の Event の入口）に届くなら P6 も取り直す（手順 4）。P3・P4・P4b・P16・P19・P20・P7・P8・P15・P22 は点検 1〜4 を満たせば元の run（`669da1da`）を再利用する。差し戻しで足した patch は新しく取る。再利用の表を §7 に書き、evidence bundle と C' blind bundle を新しい head で作り直す）→ 証拠の監査（C'。修正差分と取り直した証拠と再利用の表）→ 突き合わせ → 全回帰ゲート（新しい最終の head で空 filter・`-WithGraphics` を 1 回。製品の code が変わるので絞った run は使わない）→ Phase D。外部実装レビューの担当による修正差分の確認は owner が頼むなら受ける。owner が「まるまる頼む」と言ったので、ゲートはそれを待たない（発見 C と証拠の監査が EX-1・EX-2 の解消を確かめる）。
   - 担当の分け方: 各工程は新しい session で始める。独立レビューと証拠の監査は Phase A〜C に関与していない担当（使えるなら OpenAI の Codex。起動の前に最小のプローブで確かめる。使えなければ Anthropic の新しい session で `独立性制約あり`）。
-  - 読む範囲: 既定（SKILL.md の表。証拠の監査は HANDOFF を読まず、所定の blind 入力だけ。B の §6 は C' blind bundle の `phase-b-result-669da1da.md` に入っている）。突き合わせと全回帰ゲートの担当は §7 の判定 C を読む。
-  - 必要な権限: 証拠の監査は bundle の fetch（Artifact Storage の通常操作。sandbox の外）と読むだけ（Unity は要らない。同じ test の再実行は必須にしない）。全回帰ゲートは検証用の checkout での Unity の EditMode（`-WithGraphics`。他の session の Unity と重ねない。判定 C が使った検証用の checkout `D:/repositories/unity/osm-v/ss3j`（`669da1da` の detached、register 済み、Library あり）を使ってよい）。
+  - 読む範囲: 既定（SKILL.md の表。証拠の監査は HANDOFF を読まず、所定の blind 入力だけ。B の §6（差し戻しの修正を含む）は `32924053` の C' blind bundle の `phase-b-result-e04dc9b0.md` に入っている）。突き合わせと全回帰ゲートの担当は §7 の判定 C と判定 C（取り直し）を読む。
+  - 必要な権限: 証拠の監査は bundle の fetch（Artifact Storage の通常操作。sandbox の外）と読むだけ（Unity は要らない。同じ test の再実行は必須にしない）。全回帰ゲートは検証用の checkout での Unity の EditMode（`-WithGraphics`。他の session の Unity と重ねない。判定 C が使った検証用の checkout `D:/repositories/unity/osm-v/ss3j`（判定 C の取り直しで `32924053` の detached に移した。clean、register 済み、Library あり）を使ってよい）。
   - 停止規則: 差し戻しの所見は B へ返す（B は新しい session）。Phase A へ差し戻す条件は §4 のまま。owner の価値判断が要る事項は PR に書いて止まる（担当が決められる事は決めて記録する）。マージはしない（Phase D は owner）。
   - 引き渡さないもの: 発見 C の所見と判定 C の結論・記録（§7）を C' へ。C' は PR と可変な HANDOFF を読まない。
   - 起動の形（進行役、2026-12-17 追記。凍結条件の意味・合否は変えない）: 各担当は、進行役が非対話（`claude -p` 等）で 1 工程ずつ起こす。owner は外出中で答えられず、進行役も途中の問いに答えられない。担当は確認を求めず、決められる事は決めて記録し、停止規則に当たったら理由を PR のコメントと最終メッセージに書いて終える。他の担当・session を起こさない（次の担当は進行役が起こす）。各工程の出口で、自分の記録 commit を push し、最終メッセージに push した SHA を書く。Unity を起動する前に、全 checkout の `Unity.exe` を数え（CIM）、他の Unity が居れば終わるまで待つ。長い Unity の run は `Start-Process` で切り離し、10 分以内の前景の確かめを繰り返して待つ（turn を終えると非対話の session が終わるため）。
@@ -630,6 +630,60 @@ P7・P11・P12・P15・P22 の名指しの test は移植で名前が変わり�
 - 未確認事項: なし。
 - 担当・モデル: Claude（Anthropic）、Phase A〜C の各 session と別の新しい session。B・判定 C と同じ系列なので、共通の盲点がありうる。
 
+### 判定 C（取り直し。implementation head `32924053`、2026-12-17）
+
+- 種別: 判定（差し戻しの後の取り直し。`flow.md` の「限定 run と patch の run の再利用」）。対象 implementation base / head `be0d2c8b` / `32924053`。開始の照合: 引き継いだ commit `a293e13c` = HEAD、作業ツリーは clean、`32924053` は HEAD の祖先で差分は HANDOFF だけ、PR #306 の状態ブロックの `引き継ぐ commit`・base / head と一致。PR の timeline に `a293e13c` の記録の後の新着は無い。外部実装レビューの担当による修正差分の確認は頼まれておらず、待たない（§0）。
+- **結論: GO。** §2.8 の判定定義の 4 点を `32924053` で満たす: 限定 run で §2.3・§5.3 の表の test が全部 XML に在って `Passed`。§5.4 の patch 28 件（P1〜P26、P4b、P13a、P13b）が全部、名指しの test を、入れた誤りによって赤にした（13 件は `32924053` で取り、15 件は下の表の点検で `669da1da` の run を再利用した）。AC12 の機械検査が空（§5.2 の除外の 2 行だけ）。AC13・AC14 の表が照合で全部合う。
+- 使用した evidence bundle の取得案内・状態: §0 のとおり。取り直しの bundle（`judge-c-evidence-32924053.md`）と、再利用した run の前の bundle（`judge-c-evidence.md`）。どちらも判定の結論・所見を含まない。
+- 機械検査（`32924053`。`a293e13c` の checkout で流した物は `32924053` との差が HANDOFF だけ）: `pwsh tools/contract-audit.ps1` errors 0・warnings 0。`pwsh tools/docs-audit.ps1` errors 0（警告 7 は §7・§8 の欄の書式の検査）。§5.2: 1 つ目は空。2 つ目は `InGameSessionScene.cs:60-61` の constructor の宣言の 2 行だけ（除外に当たる）。3 つ目は `WorldStreamingController.cs` の差分なし、`SceneSystem` は 6 file +62 / −14 で、差分の bytes は `be0d2c8b..669da1da` と同じ（`cmp` で一致。前の判定 C が全部を読んで D-7 の範囲と確かめた物）。
+- 構造適合: 修正差分の発見 C の欄のとおり（判定 C は読み直していない）。
+- 実行したテストコマンドと `-Filter`: 検証用の checkout `D:/repositories/unity/osm-v/ss3j` を `669da1da` から `32924053` の detached へ移し（clean、register 済み）、どの run も `pwsh tools/Harness/watch-unity-run.ps1 -RepoRoot <checkout> -Filter <filter> -WithGraphics -OutputRoot <run>`。開始の前に `Unity.exe` が 0 個（各 run の `unityAtStart` も空）。
+  - 限定 run: 前の判定 C と同じ filter（§5 の起点 filter に `OneStarMaker.Tests.SceneSystem|OneStarMaker.Tests.SampleGame.GameSceneLoggingTests|SampleGame.Tests.Rendering.Vfx.MajorEventAuthoringTests` を足した物。足した理由は前の判定 C の欄）。
+  - patch の run: §5 の起点 filter。1 件ずつ製品の code に当て、run の後に `git checkout -- .` で戻した（script が各 run の前後で clean と HEAD を確かめた）。同じ bytes が当たる 8 件（P10・P11・P12・P13a・P17・P18・P21・P23。`git apply --check` が通った）は前の bundle の patch をそのまま `git apply` した。当てた後の差分の変える行は前の patch と同じ。P9・P14 は当て直した（下の表。変える行は P9 が呼び出しの引数だけ違い、P14 は同じ）。P24〜P26 は §5.4 の言明から書いた（P24: 取消・停止の catch の `StopBranchIssuers();` を消す。P25: `_worldReadySucceeded && !_stopped` を `_worldReadySucceeded` に戻す。P26: `RemoveSeasonOnFailureAsync` の catch の `KeepAcceptedSeasonForRemoval` を消す）。
+- 再利用の表（`669da1da` → `32924053`。`D` = `git diff --name-only 669da1da 32924053 -- . ':!docs'` は `SessionSeasonController.cs`（製品、+12 / −3）と `DistanceSeasonIntegrationTests.Branches.cs`（test、+126 / −0）の 2 file。表と点検の記録は evidence bundle の `reuse-table.md` にもある）:
+  - 手順 2: `D` が空でないので限定 run を取り直した。
+  - 点検 2: `Branches.cs` の差分は削除 0、1 つの hunk で、既存の最後の test method の閉じの後に新しい test method 3 件と、それだけが使う private の nested class `CallbackLogger` を足しただけ。既存の名指しの test は変わっていない。
+  - 点検 3: 既存の test の入力（`DistanceSeasonIntegrationTests.World.cs` の `DistanceWorld`・fake・SetUp、基底、asmdef、data、runner、`Packages/`・`ProjectSettings/`）は `D` に無い。
+  - 点検 4: 修正の元の EX-1 は I4・AC10、EX-2 は I3・AC8・AC9 を違反根拠に挙げた。その行の patch（P9・P10・P11・P12・P17・P18・P23）は点検 1 でも取り直しに当たる。
+  - 手順 4: 修正が変える処理は `SessionSeasonController` の 3 か所で、(a) 取消・停止の catch（`_stopped` か ct の取消の時だけ通る）、(b) 切替の終わりの距離の `Start` の条件の `!_stopped`（停止していなければ前と同じ）、(c) `RemoveSeasonOnFailureAsync` の catch（源流の失敗の回収で季節の `Remove` が投げた時だけ通る）。再利用した patch の名指しの test は、どれもこの 3 つの経路を通らずに assert へ届く（下の表の理由）。
+
+  | patch | 受け入れ条件 | 名指しの test | run を取った head | 扱い | 理由 |
+  |---|---|---|---|---|---|
+  | P1 | AC1、AC4 | `DistanceSeasonIntegrationTests.OldBranchDistanceAdd_AfterSameSeasonReentry_IsRejected` | `669da1da` | 再利用 | 点検 1〜4 を満たす（patch は backend）。test は停止・取消・源流の失敗なし（ct は `None`）で `Spring → Summer → Spring` を切り替え、旧い backend を直接呼ぶ。(a)(b)(c) は経路で振る舞いを変えない |
+  | P2 | AC2 | `DistanceSeasonIntegrationTests.OldBranchDistanceRemove_DoesNotRemoveNextBranchCell` | `669da1da` | 再利用 | P1 と同じ |
+  | P3・P4・P4b | AC3 | `SceneStreamingBackendTests.IsLoaded_OnlyAvailableUnderOwnParent` | `669da1da` | 再利用 | 点検 1〜4 を満たす。Framework の backend の test で、controller を使わない |
+  | P5 | AC5 | `DistanceSeasonIntegrationTests.CompanionAdd_AfterCellReentry_IsRejected` | `669da1da` | 再利用 | 点検 1〜4 を満たす（patch は companion の driver）。test は companion の driver を直接止めて `TryAddAsync` を呼び、controller の停止・取消・源流の失敗の経路を通らない |
+  | P6 | AC6 | `SeasonMajorEventPlayTests.CompletionHandler_DeliveredByContextBeforeStabled` | `669da1da` | 再利用 | 点検 1〜4 を満たす（patch は `MajorEventDriver`）。誤りから assert（Ready の時点の通知先）までは controller の Event の入口と driver で、`RequestMajorEvent`・`MajorEventDriver` の差分は無い。assert は Session の停止より前 |
+  | P7・P8・P15・P22 | AC7 | `MajorEventDriverTests` の名指しの各 test | `669da1da` | 再利用 | 点検 1〜4 を満たす。test は `MajorEventDriver` を直接組み、controller を使わない |
+  | P9 | AC8 | `DistanceSeasonIntegrationTests.OriginFailure_RemovesSeasonSubtreeOnce` | `32924053` | 当て直して取り直し | 点検 1・4。元の bytes は当たらない（`RemoveSeasonOnFailureAsync` の引数が増えた）。消す分岐は同じ |
+  | P10・P11 | AC9 | `DistanceBranchClosureTests.Closed_RejectsSameSeasonBeforeNoOp`、`SessionSeasonControllerTests.SeasonSwitch_IssuesNextSeasonOnlyAfterRemover` | `32924053` | 取り直し | 点検 1・4。同じ bytes |
+  | P12・P17・P18・P23 | AC10 | `SessionSeasonControllerTests.StopWorldOperations_RejectsNewIssues_DoesNotDrain`、`DistanceSeasonIntegrationTests` の `StopReenteredDuringTick_BlocksRemainingCellAdds`・`StopAfterSeasonReady_DoesNotIssueOriginOrStartDrivers`・`StopInWorldReadyContinuation_DoesNotStartDrivers` | `32924053` | 取り直し | 点検 1・4。同じ bytes |
+  | P13a | AC11 | `DistanceSeasonIntegrationTests.SameSeasonReentry_OldBranchBackend_DoesNotReachNextSeason` | `32924053` | 取り直し | 点検 1。同じ bytes |
+  | P13b | AC11 | 同上 | `669da1da` | 再利用 | 点検 1〜4 を満たす（patch は backend）。test の切替は停止・取消・源流の失敗なし |
+  | P14 | AC16 | `DistanceSeasonIntegrationTests.CanceledAfterSeasonReady_NextRequestRemovesSeasonFirst` | `32924053` | 当て直して取り直し | 点検 1。消す行と同じ行が `RemoveSeasonOnFailureAsync` の catch にも足され、元の bytes は当たらない。取消・停止の catch の同じ 1 行を前後の行で特定して消す |
+  | P16・P19・P20 | AC17 | `SceneStreamingBackendTests.RequestRemove_WritesVerboseUnloadSpan` | `669da1da` | 再利用 | 点検 1〜4 を満たす。Framework の backend の test で、controller を使わない |
+  | P21 | AC5 | `DistanceSeasonIntegrationTests.CompanionDriver_OldBranch_DoesNotIssueToNextBranch` | `32924053` | 取り直し | 点検 1。同じ bytes |
+  | P24・P25・P26 | AC10、AC10、AC8・AC9 | `DistanceSeasonIntegrationTests` の `StopInSeasonReady_RejectsMajorEventAfterStop`・`StopInCompanionStart_DoesNotStartDistanceDriver`・`OriginFailureWithSeasonReleaseFailure_DoesNotIssueNextSeason` | `32924053` | 新規 | 差し戻しで足した patch |
+
+- テスト結果:
+  - 限定 run: step `passed`・exit 0、自然終了（`forcedStop` 偽）、compile error 0。XML の root は Passed、644 / 644（failed・skipped・inconclusive 0）。test の集合は前の判定 C の限定 run（641）に、足した 3 件（`StopInSeasonReady_RejectsMajorEventAfterStop`・`StopInCompanionStart_DoesNotStartDistanceDriver`・`OriginFailureWithSeasonReleaseFailure_DoesNotIssueNextSeason`）を加えた物と一致する（欠け・余り 0）。§2.3・§5.3・§5.4 が名指す test は全部 XML に在り `Passed`。
+  - patch の run（13 件）: どれも compile error 0、自然終了、XML は完成、名指しの test が Failed（step は test の失敗で `failed`・exit 1。`failure` は「失敗したテストがあります」「XML root result が Passed ではありません」「Unity process が正常終了しませんでした: 2」）。どの run も `StreamingPolicyMeasurementTests` の `S92_AC5_6_*` 7 件が tree の汚れで落ちる（前と同じ）。取り直した 10 件の名指しの test の失敗の位置と message は `669da1da` の run と同じ（前の判定 C の表の行のとおり）。落ちた test の集合が前と違うのは、足した 3 件が巻き込まれた所（P9・P11 で `OriginFailureWithSeasonReleaseFailure_*`、P18 で `StopInSeasonReady_*`。どれもその patch が外す確認に頼る test）と、P9 の run で未観測の例外が後の別の test に漏れる先が `Run_InputOnThrows_*` から `RepeatedVisits_KeepOnlyLiveTargets` に替わった所だけ（§6 の観測 7 と同じ現象。名指しの test の判定に関わらない）。新規の 3 件:
+
+    | patch | 失敗の位置 | message（要旨） | 言明との関係 |
+    |---|---|---|---|
+    | P24 | `DistanceSeasonIntegrationTests.Branches.cs:404` | EX-1: 停止の後の Event の要求が `Rejected` でなく `Accepted` | 同じ（停止の後に作った driver が止まらずに受理した）。落ちた test は名指しの 1 件と tree の汚れの 7 件だけ |
+    | P25 | `Branches.cs:439` | EX-1: 停止の後に距離の driver が Start した（`IsStreamingActive` が true） | 同じ（companion の `Start` からの停止を距離の `Start` が巻き戻した）。落ちた test は名指しの 1 件と 7 件だけ |
+    | P26 | `Branches.cs:470` | EX-2: 次の季節の要求が `SceneReleaseFailedException` でなく null（成功） | 同じ（季節を残さず、次の Summer が発行された）。落ちた test は名指しの 1 件と 7 件だけ |
+
+- AC13: `669da1da..32924053` の test の差分は `Branches.cs` への method 3 件の追加だけ（消えた test は無い）。前の判定 C の照合（消えたのは §5.3 の表の削除 16 件と書き直し 1 件だけ）がそのまま成り立ち、表の対応先の test は全部、限定 run で `Passed`。
+- AC14: `32924053` で照合し直した。2・3・4・6・9・10 の示し方の型と member（`UnloadCapturedAsync`・`WaitForInstance`・`IssueMajorEventAdd`・`AttachMajorEventCompletion`・`CompleteMajorEventAddAsync`・`SetCompletionHandler`・`RegisterNecessaryAlwaysChildren`・`SceneTerminalTracker`・`ISceneTerminalEvents`・`SceneDirectorTerminalEvents`・`HasObservedClose`）は `unity/Assets` の `.cs` に無い。5 は `MajorEventDriver.cs` に `GetLoadedScene` が無い。7 は `PlayerScene.cs:158` が `WaitService` を使い base からの差分なし。8 は `InGameUI.cs:59` の comment が「契約の順」。12 は `SampleGameUnitPlayProbe.cs` の差分なし。表の test（1・5・11 等）は限定 run で `Passed`。
+- 現在の問いを阻害する findings: なし。
+- 後続スライスへ移送する findings: なし。
+- 判定必須のうち未実行: なし（T3 は無い。動作確認は対象なし）。
+- Unity の run: 14 回（限定 run 1、patch の run 13）。1 回の所要は約 1.5〜1.8 分（限定 run は約 2.5 分）。
+- 未確認事項: なし。
+- 担当・モデル: 判断担当と実行担当は同じ session（Claude（Anthropic）、B・発見 C・前の判定 C と別の新しい session）。patch（当て直しと新規）も同じ session が書いた。B・発見 C と同じ系列で、共通の盲点がありうる。
+
 ### 全回帰ゲート
 
 - 状態: 未実施（新しい head の前。下の `669da1da` の run は通過したが、差し戻しで最終の head でなくなった）。以下は `669da1da` の run の記録。
@@ -643,7 +697,7 @@ P7・P11・P12・P15・P22 の名指しの test は移植で名前が変わり�
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 完了、証拠の監査 完了
+- 状態（工程ごと）: 独立レビュー 完了（`669da1da`。差し戻しの修正差分は修正差分の発見 C が読んだ）、証拠の監査 未実施（`32924053` の 2 巡目。下の 1 巡目は `669da1da` の物）
 - 独立レビュー 1 巡目（読んだ head `669da1da`）: **阻害の指摘なし**。担当は OpenAI Codex（`gpt-5.6-luna`、effort high、`codex exec`、新しい session）で、Phase A〜C に関与していない別系列。blind の入力は進行役が固定 commit から作った packet だけ（凍結版 `9e083d05` の HANDOFF、`669da1da` の HANDOFF の §6 と B が埋めた §2.4・§5.3 の表、`be0d2c8b..669da1da` の完全 diff（HANDOFF を除く）、`669da1da` の `unity/Assets` の framework・SampleGame・Docs と `AGENTS.md`、B の T1 の生の結果、規則の文書）。発見 C の所見・PR は渡していない。静的レビューで test は流していない。
   - 確かめた事: AC1〜AC17・I1〜I5・E1〜E6・常時契約に blocker の基準を満たす違反なし。§5.3 の表の各行は、対応先が同じ保証を言明しているか、旧い内部の仕組みを消して §2.4 で不要と分類した保証へ置き換えたものと読めた（行ごとの確認は PR のコメント）。B の §6 の計画との差は凍結条件の意味を変えていない。T1 の生の結果（641 Passed、failed 0、step passed、自然終了）は B の記録と合う。
   - 非阻害: R1-N1 `ISceneStreamingBackend.RequestAdd` の公開の doc comment が「Ready で完了」を明記していない（`ISceneStreamingBackend.cs:13`）。後続で明文化する入力。R1-N2 B 適応 2・5 は凍結条件の意味を変えていない（確認の記録）。
