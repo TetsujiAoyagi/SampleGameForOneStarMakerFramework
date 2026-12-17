@@ -296,4 +296,7 @@ PR #301 の 2026-12-16T23:27:38Z のコメント。読んだ head は `a3b5ae052
   - T3: R1・R2・`-CheckHostEntry` の各項目は §5 の期待どおり。spy の呼出しは明示の配りより前に記録済みで、delayCall が自然に走ったと読む（予約の中の同期の呼出しと区別する記録は無い）。
   - 後続への入力: 凍結した判定 filter が Explicit を拾い「全件 Passed」を凍結のままでは満たせない形だった／path 予算が test の作る `TestResults/` 下の path を覆わない／`-CheckHostEntry` に予約の直後の spy の読みを足す／元の選択の空文字が未設定と区別されず書き戻される。
 - 判定 C と証拠の監査の突き合わせ（2026-12-17、進行役）: 結論は GO と PASS で一致。限定 run の受容 34 件の分類と理由は両者で同じ。監査が前提にした条件 4 は、判定 C の記録が (a) Explicit の 33 件を Harness README「読み違えやすい結果」の既知の挙動と、検証の層の program への後続の入力に、(b) 260 文字の 1 件を Harness README の path 予算の保証の外（test が動的に作る path）に結んでおり、満たす。T3 の読み（自然な delayCall による到達）も一致。食い違いなし。両者の後続の入力（判定 filter の Explicit、path 予算の範囲）は同じ課題を指しており、Phase D で program へ送る。
-- D の保存・引渡し・task 終了・後始末: 未着手
+- D の保存・引渡し（2026-12-17、進行役）: 採用した Evidence は全て Artifact Storage にローカル固定済み（未昇格）。C' の blind bundle 2 本（独立レビュー 1・2 巡目）、判定 C の evidence bundle（115 file）、全回帰ゲートの Evidence（8 file）。取得案内 4 つと C' の所見 3 つ（1・2 巡目・監査）、B の最終 T1 の写しは git 管理外の引渡し先 `artifacts/handoff-guides/s5-b-host-seam/` にある。送信側の fetch と hash の照合は各担当が確かめた。C' の受信側の fetch は 3 回とも `unconfirmed` で、残った zip の hash を照合して読んだ（原因は未調査）。動作確認の原記録（s5b-oc1〜oc4）は oc4 だけを判定 C の bundle に収めた。oc1〜oc3 は差し戻し前の head の観測で、ローカルの worktree にだけある。`evidence schedule status` は passed。
+- #265 との README の重なり: #265 は未マージの draft のまま。S5-b の README の変更は「試す」1・3 と機能の表の Play の行で、#265 の UpdateSystem の行と別の行。develop へのマージに conflict はない。#265 の側が後で rebase する時に解消する。
+- harvest: 35 章「Play の入口の host 登録（S5-b）」、04 章 §4.8 の接頭辞、program §5 の S5-b の行と §8「S5-b から移送した未確認」、docs/README.md の S5-b の項。全回帰ゲートの通過（1c4cfdaf）からの差分は文書と HANDOFF だけで、全 EditMode の実行の入力に届かない。
+- task 終了・後始末: マージの後に行う（この HANDOFF は harvest の後に削除する）。
