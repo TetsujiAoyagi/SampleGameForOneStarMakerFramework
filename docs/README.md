@@ -53,6 +53,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **未承認の単一スライス候補:** `UI_ACCESSIBILITY_BUTTON_PILOT.md` は Button の Windows Narrator 最初の実証に向けた A1 改稿（A2・PR コメントを照合）。実装キューではなく、検証経路と人間の A3 合意が未成立。保留中で、実装は未着手（2026-12-12）。owner は root、期限は 2027-02-28 または置換 revision、harvest 先は Architecture §6。上の表の program とは別に保持する。
 
+**凍結待ちの単一スライス（S4-5a）:** `PLAYER_UNIT_REVISION_START.md` は、遊べる Windows Player で単位に分けた revision を起動し、bootstrap の外の単位を Player 自身の process で取得・検証・登録する計画である（A3 統合案 revision 1、2026-12-17）。`PLAY_CONTENT_RESOLUTION_PROGRAM.md` §8 の S4-5 の行のうち、端末と Android・iOS の toolchain 無しで確かめられる最初の分で、付録 A に S4-5 の入力の分け方を持つ。未凍結で、実装キューではない。owner の裁定が要る物は 1 つ（遊べる Player が、build の時に焼いた revision と別の revision を遊ぶ事を認めるか）。harvest 先と期限（2027-02-28）は本文 §0 に書いてある。
+
 **検証の層:** `VERIFICATION_LAYERS_PROGRAM.md` は、受け入れ条件の証明の場所（.NET・対象の環境・Unity）を assembly の境界で決める検証の構造の A0 planning packet である。実装キューではない。状態・owner・期限・harvest 先は本文 §0 を正とする。
 
 **Scene System の再設計:** `SCENE_SYSTEM_PROGRAM.md` は、Scene System（通常の Scene 操作と Streaming）の利用者の契約を先に決め、SceneDirector の責務をその契約に沿って分ける program の A0 planning packet である（スライス列 SS-0〜SS-5 と SS-R1）。実装キューではない。owner が 2026-12-14 に program として採用した（PR #289。O-1 は採用、O-2 は強い寿命の保証という方向を採用し、詳細な契約は各スライスの A3 で凍結する、O-3 の着手の時期は別途判断）。採用は着手の指示ではない。2 巡目の計画レビューの指摘は、本文 §9 に SS-0〜SS-4 の設計入力・受け入れ条件として記録した。状態・owner・期限・harvest 先は本文 §0 を正とする。 SS-1 は完了した（PR #293、2026-12-16。契約は Architecture §05 §5.14 へ harvest し、HANDOFF は削除した）。
