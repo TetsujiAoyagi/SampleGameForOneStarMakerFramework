@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 4。外部計画レビュー 3 巡目の指摘（判定必須の名指しの漏れ、`WorldReady` の継続からの停止の再入）を反映した（§5.1）。再確認と owner の凍結の前）
+- status: `B`（A3 を凍結した。revision 4。Phase B の前）
 - branch: `claude/ss3-issuer-migration`（`develop` の `be0d2c8b` から）
 - implementation base commit: `be0d2c8b`（PR #303 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `未固定`
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: owner（root）、2026-12-17、対象 revision 4。根拠: 外部計画レビュー 4 巡目（PR #306、対象 `cd6485f2`）が「A3 凍結可」と返し、owner がその結果を確かめて「その後凍結しよ」と指示した（会話の指示）。凍結の時に足したのは、4 巡目の B・C への注意（§5 の判定 C の確認観点）と、この §0 だけで、凍結条件の意味・合否は revision 4 から変えていない
 - risk: `high`（外部計画レビューの指摘で normal から上げた。§5.1 の E-1。program は「Game と Streaming の backend だけ」と見て normal にしたが、この計画は Framework の公開面を変える: `SceneDirectorStreamingBackend` の constructor と置き換えの残骸の `ITrackedSceneStreamingBackend` を消し、`ISceneStreamingBackend.IsLoaded` の意味（Stable → Ready で撤去が始まっていない）と `RequestRemove` の完了の時点（保留して戻る → 寿命の終わり）を変える（§2.5 の D-1）。`phases-and-handoff.md` は公開 API を変えるスライスを高リスクの例に挙げる。`SceneSystem` の契約・状態・寿命の規則は変えない）
 - owner: root（依頼者）
 - created: 2026-12-17
@@ -19,12 +19,13 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: high` なので独立レビューと証拠の監査を行う。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の外部計画レビュー（Draft PR）。その後 owner の凍結判断。凍結されたら Phase B（実装）
-  - 次の作業: 外部計画レビューの指摘を §5.1 の採否に足し、owner の凍結を §0 に記録して凍結版を commit する
-  - 読む範囲: 既定（Phase A は全節）
-  - 必要な権限: なし（文書だけ）
-  - 停止規則: owner の凍結の前に B を始めない
-  - 引き渡さないもの: なし
+  - 次の Phase・役割: Phase B（実装）。B の担当は §4 の順に実装し、T0・T1（§5 の起点 filter）を流し、§5.3 の対応の表と §2.4 の表の示し方を埋めて、実装を PR #306 へ push する（PR の本文の要約と状態ブロックを実装に合わせ、Draft のまま）。
+  - その後の工程（`flow.md` の順。`risk: high`）: 動作確認は対象なし（§5）→ 発見 C と独立レビュー（同じ head。互いの所見を渡さない）→ 差し戻しがあれば B → 判定 C（限定 run・patch P1〜P23 の run。§5 の確認観点に従う）→ 証拠の監査（C'）→ 判定 C と監査の所見の突き合わせ → 全回帰ゲート（`-WithGraphics`、空 filter、最終の head で 1 回）→ Phase D（owner のマージ判断）。
+  - 担当の分け方: 各工程は新しい session で始め、B の session は判定 C を流さない。独立レビューと証拠の監査は Phase A〜C に関与していない担当（使えるなら OpenAI の Codex。起動の前に最小のプローブで確かめる。使えなければ Anthropic の新しい session で `独立性制約あり`）。
+  - 読む範囲: 既定（SKILL.md の表）。
+  - 必要な権限: B は SampleGame と Framework の Streaming・SceneSystem（D-7 の範囲）の code と test の変更、検証用の checkout での Unity の EditMode（`SampleGame.Tests.Rendering.Vfx.SeasonMajorEventPlayTests` は `-WithGraphics`。他の session の Unity と重ねない）。
+  - 停止規則: §4 の「Phase A へ差し戻す条件」に当たったら B を止めて A へ戻す。owner の価値判断が要る事項は PR に書いて止まる（担当が決められる事は決めて記録する）。マージはしない（Phase D は owner）。
+  - 引き渡さないもの: 発見 C の所見を独立レビューと C' へ。判定 C の結論を C' へ。
 
 ## 1. A0 planning packet
 
@@ -354,12 +355,16 @@ R-X の回答は、初稿と同じ構成（親の個体を指す `AddChild` と�
 
 影響する A2 観点の再レビュー: 行わない（受け入れ条件と判定の読み方を足しただけで、設計を変えていない）。
 
+**外部計画レビュー 4 巡目（凍結の前の再確認。PR #306 のコメント、対象 `cd6485f2`、2026-12-17）。** 判定は「A3 凍結可（計画レビュー GO）」。E3-1〜E3-3 の解消を確認し、2 巡目の D-3・D-4・D-7・D-8 の対応も保たれているとした。B・C への注意 2 点（P21 の配置、P23 の観測。阻害ではない）は、§5 の判定 C の確認観点に書いた。
+
 照合の試行: 対象外（判定 C の照合 script を持たない）。
 
 **判定 C の確認観点（外部計画レビュー 3 巡目から）。**
 
 - AC17 は stage ごと（`CancelRequested`、2 種類の `Deferred`、即時と遅らせた後の `Completed`）に、test がその stage の span の水準を言明しているかを読む。P19 は複数の stage の誤りをまとめて入れるので、1 つの stage が赤になった事で他の stage も検証済みとは扱わない。言明の無い stage があれば AC17 の証拠不足。stage ごとの patch は求めない。
 - patch の run では、名指しの test が XML に在って実行され、狙った誤りによって失敗した事を生の結果（失敗の message と位置）で確かめる。compile の失敗、XML の欠落、別の原因の失敗を検出と扱わない。
+- **P21 と AC5 の配置（4 巡目の注意）。** 旧い companion の driver は `Dispose` の後なら `ReconcileOnceAsync` の冒頭の `_disposed` の確認だけで正常に終わるので、旧い参照を呼ぶだけでは、可変な field を読む誤りでも赤にならない。B は、参照の固定を確かめる経路（driver が季節・resident を読む所）まで実際に到達する配置にする（例: 照合の途中の await で止めている間に枝を切り替え、再開した照合が次の枝を引かない事）。製品の停止の確認を弱めたり、新しい機構を作ったりしない。判定 C は P21 の失敗の位置がその経路である事を見る。
+- **P23 と AC10 の観測（4 巡目の注意）。** `WorldReady` の継続が driver の `Start` より前に走った事と、停止の後に Start しない事（既に Start 済みの driver があれば停止した状態を保つ事）を test が言明している事を見る。
 
 ### 5.2 機械検査（AC12）
 
