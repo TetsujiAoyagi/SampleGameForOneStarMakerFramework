@@ -179,18 +179,18 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <inheritdoc />
-        public SceneRemoval Remove(ISceneInstance scene, CancellationToken ct = default)
+        public SceneRemoval Remove(ISceneInstance scene, CancellationToken ct = default, SceneRemoveOptions? options = null)
         {
             if (scene == null)
             {
                 throw new ArgumentNullException(nameof(scene));
             }
 
-            return RemoveInstance(OwnInstance(scene, nameof(scene)), ct);
+            return RemoveInstance(OwnInstance(scene, nameof(scene)), ct, options?.TelemetryLevel ?? TelemetryLevel.Summary);
         }
 
         /// <inheritdoc />
-        public SceneRemoval Remove(string identity, CancellationToken ct = default)
+        public SceneRemoval Remove(string identity, CancellationToken ct = default, SceneRemoveOptions? options = null)
         {
             if (identity == null)
             {
@@ -213,7 +213,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return none;
             }
 
-            return RemoveInstance(found, ct);
+            return RemoveInstance(found, ct, options?.TelemetryLevel ?? TelemetryLevel.Summary);
         }
 
         /// <inheritdoc />
@@ -956,13 +956,27 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         private async UniTaskVoid RunReadyRemoval(ScenePair pair, UniTaskCompletionSource done)
         {
+            // 新しい入口の Remove が締切の後・Ready の前に印を立てた撤去は、その Remove の撤去として SceneUnload の span
+            // （Completed / Failed）をその Remove の水準で書く。旧い Unload の保留と政策で決めた撤去は今のまま span を持たない。
+            var writesSpan = false;
+            TelemetrySpan? span = null;
+            var memBefore = default(RuntimeTelemetryMemorySnapshot);
+            var success = false;
             try
             {
                 // Ready の手順はこの撤去を await しない（手順の最後で始めて、手順はそのまま戻る）。
                 if (!_closed && IsCurrent(pair))
                 {
+                    if (pair.Lifetime.RemoveTelemetryLevel != null)
+                    {
+                        writesSpan = true;
+                        span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneUnload, null);
+                        memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+                    }
+
                     pair.ParentReclaim = false;
                     await RemoveScene(pair);
+                    success = FirstSubtreeFailure(pair.Lifetime) == null;
                 }
             }
             catch (Exception ex)
@@ -976,6 +990,11 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
             finally
             {
+                if (writesSpan && !(_closed && !success))
+                {
+                    FinishRemoveSpan(span, memBefore, pair.Lifetime, success);
+                }
+
                 done.TrySetResult();
             }
         }
@@ -1226,7 +1245,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// 個体を外す。呼び出しの中で IsClosing を立て、await はその個体の Ended まで待つ。締切の前は取消、締切の後・Ready の前は
         /// 印を立てて Ready の後に撤去、Ready の後はすぐ撤去する。待ちの token は撤去の flow に渡さない。
         /// </summary>
-        private SceneRemoval RemoveInstance(SceneInstance instance, CancellationToken ct)
+        private SceneRemoval RemoveInstance(SceneInstance instance, CancellationToken ct, TelemetryLevel requestedLevel)
         {
             var removal = new SceneRemoval(instance, ct);
             if (_closed)
@@ -1285,7 +1304,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     instance.RemovalMarked = true;
                     instance.DecideReason(SceneEndReason.Removed);
                     CancelGroup(group, SceneEndReason.Removed);
-                    WriteRemoveOutcome(instance, SceneUnloadOutcome.CancelRequested, TelemetryLevel.Summary);
+                    WriteRemoveOutcome(instance, SceneUnloadOutcome.CancelRequested, TakeRemoveTelemetryLevel(instance, requestedLevel));
                     return removal;
                 }
 
@@ -1293,12 +1312,13 @@ namespace OneStarMaker.Runtime.SceneSystem
                 // 原因はまだ決めない（Ready の前に失敗すれば Failed が勝つ）。閉じ始めはこの呼び出しで、部分木はここで閉じる。
                 instance.RemovalMarked = true;
                 CloseSubtreeOf(instance);
-                WriteRemoveOutcome(instance, SceneUnloadOutcome.Deferred, TelemetryLevel.Summary);
+                WriteRemoveOutcome(instance, SceneUnloadOutcome.Deferred, TakeRemoveTelemetryLevel(instance, requestedLevel));
                 return removal;
             }
 
             instance.DecideReason(SceneEndReason.Removed);
             CloseSubtreeOf(instance);
+            var level = TakeRemoveTelemetryLevel(instance, requestedLevel);
 
             // Ready の公開の観測の最中（Ready の通知・継続の中の Remove）は合流だけを閉じ、撤去は公開の後に始める（T26）。
             // 群の根でない NecessaryAlways の子は、群の根が Ready に達するか終わるまで遅らせる（親の OnLoaded は子が居る前提）。
@@ -1310,13 +1330,19 @@ namespace OneStarMaker.Runtime.SceneSystem
                     AddDeferredMemberRemoval(group, instance);
                 }
 
-                WriteRemoveOutcome(instance, SceneUnloadOutcome.Deferred, TelemetryLevel.Summary);
+                WriteRemoveOutcome(instance, SceneUnloadOutcome.Deferred, level);
                 return removal;
             }
 
             RemoveForRemovalAsync(pair).Forget();
             return removal;
         }
+
+        /// <summary>
+        /// 撤去の権限を取った Remove の span の水準を個体に記録して返す。同じ世代へ先に権限を取った Remove があれば、その値が勝つ。
+        /// </summary>
+        private static TelemetryLevel TakeRemoveTelemetryLevel(SceneInstance instance, TelemetryLevel requestedLevel)
+            => instance.RemoveTelemetryLevel ??= requestedLevel;
 
         /// <summary>撤去を始めなかった Remove の結果を、旧い Unload と同じ stage の語彙で記録する（elapsed は呼び出しの中なので 0）。</summary>
         private static void WriteRemoveOutcome(SceneInstance instance, SceneUnloadOutcome outcome, TelemetryLevel level)
@@ -1359,6 +1385,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
+        /// <summary>撤去の span を閉じる。水準は、撤去の印を立てた新しい入口の Remove の値（無ければ Summary）。</summary>
         private void FinishRemoveSpan(TelemetrySpan? span, RuntimeTelemetryMemorySnapshot memBefore, SceneInstance instance, bool success)
         {
             try
@@ -1370,7 +1397,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                     memAfter,
                     targetIdentity: instance.Identity,
                     stage: (success ? SceneUnloadOutcome.Completed : SceneUnloadOutcome.Failed).ToString());
-                AppTelemetry.FinishSpan(span, metadata, success, TelemetryLevel.Summary, tags, payload.WithInstanceSequence(instance.Sequence));
+                AppTelemetry.FinishSpan(span, metadata, success, instance.RemoveTelemetryLevel ?? TelemetryLevel.Summary, tags,
+                    payload.WithInstanceSequence(instance.Sequence));
             }
             catch (Exception ex)
             {

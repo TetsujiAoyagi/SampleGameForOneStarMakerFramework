@@ -41,7 +41,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// シーンをアンロードする。子シーンも再帰的にアンロードされる。
         /// アンロード処理はキャンセル不可。開始したら必ず最終状態まで到達する。
         /// ロード中のシーンに対しては、キャンセル窓内ならキャンセル、窓外なら保留（即座に戻る）にし、個体の Ready の後に Director が外す。
-        /// 新しいコードは <see cref="IScenes.Remove(ISceneInstance, CancellationToken)"/> を使う（個体を指し、Ended まで待てる）。
+        /// 新しいコードは <see cref="IScenes.Remove(ISceneInstance, CancellationToken, SceneRemoveOptions)"/> を使う（個体を指し、Ended まで待てる）。
         /// </summary>
         /// <param name="sceneIdentify">シーンの一意識別子。</param>
         /// <param name="loadingDisplay">ローディング表示モード。</param>

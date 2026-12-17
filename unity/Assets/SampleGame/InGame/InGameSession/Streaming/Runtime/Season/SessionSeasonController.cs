@@ -5,26 +5,24 @@ using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
-using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Runtime.Streaming;
-using SampleGame.InGame.World;
 using UnityEngine;
 using ZLogger;
 
 namespace SampleGame.InGame.Streaming
 {
     /// <summary>
-    /// 季節枝操作の直列化、active 枝、両 driver の生成破棄、発行済み操作の所有、失敗の伝播。
+    /// 季節枝操作の直列化、active 枝、枝ごとの発行元（距離・companion・major Event）の生成破棄、失敗の伝播。
     /// Session 終了時は受付停止だけで drain しない。具象 SceneDirector は見ない。
     /// </summary>
     /// <remarks>
     /// 枝操作は 1 件だけ。操作中の別 Season は待たせず拒否する。同一 Season だけ no-op。
-    /// 旧枝は、発行元を止めた後に捕捉した季節の個体を 1 回 Remove して手放す（SS-2: Remove は枝の中の受理済みの要求と子孫が
-    /// 全部終わってから戻る）。台帳（registry・tracker・距離）は SS-3 まで残すが、撤去では待たない。
-    /// Add 完了 ≠ Stable。WorldReady は源流 Cell の Stable 後、距離 Tick の Start より前に完了する。
-    /// 距離の Add / Remove は枝ごとの <see cref="DistanceSceneOperations"/> だけに通し、旧台帳（registry・tracker）には積まない。
-    /// Director の閉鎖は発行の前から観測し、閉鎖を観測した枝は切替に成功しない。
+    /// 季節は Session の個体を親に、源流・距離のセル・major Event は季節の個体を親に、companion はセルの個体を親に出す。
+    /// 旧い枝の発行元が遅れて出した要求は、親（旧い季節の個体）が閉じているので Framework が拒否し、次の枝に作用しない。
+    /// 旧枝は、発行元を止めた後に季節の個体を 1 回 Remove して手放す（Remove は枝の中の受理済みの要求と子孫が全部終わってから戻る）。
+    /// Add の await は Ready で戻る。WorldReady は源流 Cell の Ready 後、距離 Tick の Start より前に完了する。
+    /// Director の閉鎖は <see cref="IScenes.Closed"/> で発行の前から観測し、閉鎖を観測した枝は切替に成功しない。
     /// </remarks>
     internal sealed class SessionSeasonController : IDisposable
     {
@@ -38,35 +36,24 @@ namespace SampleGame.InGame.Streaming
 
         private static readonly IReadOnlyList<string> EmptyIdentities = Array.Empty<string>();
 
-        private readonly ISceneController _sceneController;
-        private readonly ISceneQuery _query;
-        private readonly ISceneTerminalEvents _terminalEvents;
+        private readonly IScenes _scenes;
+        // 季節の親（InGameSession の個体）。test の組み立てで親が無い時は null で、季節は名前の Add で出す。
+        private readonly ISceneInstance? _sessionParent;
         private readonly ISceneVolumeQuery _volumes;
-        private readonly IssuedSceneOperationRegistry _registry = new();
-        private readonly SceneTerminalTracker _tracker;
-        private readonly ITrackedSceneStreamingBackend _streamingBackend;
-        private readonly IssuedSceneController _issuedScenes;
-        // 季節と源流の Add の本体。await は Ready の個体で戻る（本番は IScenes.Add。Stable の polling を書かない）。
-        private readonly Func<string, CancellationToken, UniTask<ISceneInstance>> _addReady;
-        // 枝の撤去の本体（本番は IScenes.Remove）。部分木の受理済みの要求と子孫が全部終わってから戻る。
-        private readonly Func<ISceneInstance, CancellationToken, UniTask<SceneEnd>> _removeBranch;
         private readonly CellCompanionSet _companionSet;
         private readonly Func<Vector3?> _focusProvider;
         private readonly Microsoft.Extensions.Logging.ILogger _logger;
         private readonly Func<ISceneStreamingBackend, StreamingCandidateSet, SessionWorldStreamingDriver> _streamingDriverFactory;
-        private readonly Func<ISceneController, ISceneQuery, Func<IReadOnlyList<string>>, SessionCellCompanionLoadDriver> _companionDriverFactory;
+        private readonly Func<IScenes, ISceneInstance, Func<IReadOnlyList<string>>, SessionCellCompanionLoadDriver> _companionDriverFactory;
         private readonly UniTaskCompletionSource _worldReady = new();
         private readonly CancellationTokenSource _stopCts = new();
 
         private SessionWorldStreamingDriver? _streamingDriver;
-        // 今の枝の距離の要求と個体。枝を作るたびに作り直し、旧枝の終了処理が空になるまで待ってから手放す。
-        private DistanceSceneOperations? _distance;
-        // 旧枝の終了処理中（ドライバと距離の発行は止めたが、残件がまだ空でない）。待機を取り消して抜けた後も残る。
+        // 旧枝の終了処理中（発行元は止めたが、季節の個体の Remove がまだ戻っていない）。待機を取り消して抜けた後も残る。
         private bool _branchClosing;
         private SessionCellCompanionLoadDriver? _companionDriver;
         private MajorEventDriver? _majorEventDriver;
-        private SceneBase? _activeSeasonScene;
-        // 今の季節の個体（adder が返した物。名前の文字列ではない）。撤去の対象で、待ちを取り消した後の再入も同じ個体を Remove する。
+        // 今の季節の個体（受理で得た参照。名前の文字列ではない）。撤去の対象で、待ちを取り消した後の再入も同じ個体を Remove する。
         private ISceneInstance? _activeSeasonInstance;
         private string? _activeSeason;
         private string? _inFlightSeason;
@@ -76,48 +63,41 @@ namespace SampleGame.InGame.Streaming
         private bool _worldReadySucceeded;
 
         /// <summary>
-        /// 純な枝コントローラを構築する。購読は最初の Add/Unload より前（生成時）に始める。
-        /// SceneDirector 具象は受け取らず、adapter / backend / query だけを見る。
+        /// 枝コントローラを構築する。SceneDirector 具象は受け取らず、SceneBase に注入された口だけを見る。
         /// </summary>
+        /// <param name="scenes">Scene System の入口。</param>
+        /// <param name="sessionParent">季節の親の個体（InGameSession の Self）。null なら季節を名前の Add で出す（test の組み立て）。</param>
         internal SessionSeasonController(
-            ISceneController sceneController,
-            ISceneQuery sceneQuery,
+            IScenes scenes,
+            ISceneInstance? sessionParent,
             ISceneVolumeQuery volumeQuery,
-            ITrackedSceneStreamingBackend streamingBackend,
-            ISceneTerminalEvents terminalEvents,
             CellCompanionSet companionSet,
             Func<Vector3?> focusProvider,
             Microsoft.Extensions.Logging.ILogger logger,
-            Func<string, CancellationToken, UniTask<ISceneInstance>> addReady,
-            Func<ISceneInstance, CancellationToken, UniTask<SceneEnd>> removeBranch,
             Func<ISceneStreamingBackend, StreamingCandidateSet, SessionWorldStreamingDriver>? streamingDriverFactory = null,
-            Func<ISceneController, ISceneQuery, Func<IReadOnlyList<string>>, SessionCellCompanionLoadDriver>? companionDriverFactory = null)
+            Func<IScenes, ISceneInstance, Func<IReadOnlyList<string>>, SessionCellCompanionLoadDriver>? companionDriverFactory = null)
         {
-            _sceneController = sceneController ?? throw new ArgumentNullException(nameof(sceneController));
-            _query = sceneQuery ?? throw new ArgumentNullException(nameof(sceneQuery));
-            _terminalEvents = terminalEvents ?? throw new ArgumentNullException(nameof(terminalEvents));
+            _scenes = scenes ?? throw new ArgumentNullException(nameof(scenes));
+            _sessionParent = sessionParent;
             _volumes = volumeQuery ?? throw new ArgumentNullException(nameof(volumeQuery));
             _companionSet = companionSet;
             _focusProvider = focusProvider ?? throw new ArgumentNullException(nameof(focusProvider));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-            // 終端購読は Add より前。購読開始前のイベントは replay しない。
-            _tracker = new SceneTerminalTracker(terminalEvents, _registry.CompleteInstance);
-            _streamingBackend = streamingBackend ?? throw new ArgumentNullException(nameof(streamingBackend));
-            _issuedScenes = new IssuedSceneController(this, sceneController);
-            _addReady = addReady ?? throw new ArgumentNullException(nameof(addReady));
-            _removeBranch = removeBranch ?? throw new ArgumentNullException(nameof(removeBranch));
             _streamingDriverFactory = streamingDriverFactory
                 ?? ((backend, candidates) => new SessionWorldStreamingDriver(backend, candidates, _focusProvider, _logger));
             _companionDriverFactory = companionDriverFactory
-                ?? ((controller, query, residents) =>
-                    new SessionCellCompanionLoadDriver(controller, query, residents, _companionSet, _logger));
+                ?? ((entry, season, residents) =>
+                    new SessionCellCompanionLoadDriver(entry, season, residents, _companionSet, _logger));
         }
 
-        /// <summary>初期 Season / 源流 Cell が Stable し、距離 Tick 開始前の準備が終わったか。</summary>
+        /// <summary>初期 Season / 源流 Cell が Ready し、距離 Tick 開始前の準備が終わったか。</summary>
         internal bool IsWorldReady => _worldReadySucceeded;
 
         /// <summary>距離 Tick が Start 済みか。初期化待ちには使わない。</summary>
         internal bool IsStreamingActive => _streamingDriver is { IsRunning: true };
+
+        /// <summary>今の枝の companion の driver が回っているか（test・診断用）。</summary>
+        internal bool IsCompanionRunning => _companionDriver is { IsRunning: true };
 
         /// <summary>active 候補のうち Focus の XZ が体積に入る identity。HUD はこれを使う。</summary>
         internal string? CurrentCellIdentity => _streamingDriver?.CurrentCellIdentity;
@@ -140,15 +120,6 @@ namespace SampleGame.InGame.Streaming
             return _majorEventDriver.Request(eventIdentity, _branchBusy);
         }
 
-        /// <summary>テストが発行済み所有を観測する口。本番の子シーンは見ない。</summary>
-        internal IssuedSceneOperationRegistry Registry => _registry;
-
-        /// <summary>テストが観測個体の表を読む口。</summary>
-        internal SceneTerminalTracker Tracker => _tracker;
-
-        /// <summary>テストが今の枝（終了処理中の旧枝を含む）の距離の残件を読む口。</summary>
-        internal DistanceSceneOperations? Distance => _distance;
-
         /// <summary>
         /// WorldReady まで待つ。内部は CompletionSource なので、完了後の呼び出しは同じ結果を即返す。
         /// </summary>
@@ -163,7 +134,7 @@ namespace SampleGame.InGame.Streaming
 
         /// <summary>
         /// 初期枝を載せる。成功したら WorldReady を完了し、その後に距離 Driver.Start する。
-        /// 失敗した Add の FW 回収と例外は待つ。枝全体の issued drain は待たない。
+        /// 失敗した Add の FW 回収と例外は待つ。枝全体の drain は待たない。
         /// </summary>
         internal async UniTask EnsureInitialWorldAsync(CancellationToken ct)
         {
@@ -174,7 +145,11 @@ namespace SampleGame.InGame.Streaming
                 _worldReadySucceeded = true;
                 _worldReady.TrySetResult();
                 // 距離 Tick は WorldReady より後。Focus 待ちに入るだけで、入力解禁は Player 側。
-                _streamingDriver?.Start();
+                // WorldReady の完了の継続から停止に再入しうるので、Start の直前に停止を見る（停止の後に loop を始めない）。
+                if (!_stopped)
+                {
+                    _streamingDriver?.Start();
+                }
             }
             catch (OperationCanceledException)
             {
@@ -190,7 +165,7 @@ namespace SampleGame.InGame.Streaming
 
         /// <summary>
         /// 季節枝の排他入口。操作中の別 Season は拒否。同一 Season は no-op。
-        /// 次 Season の Add は、旧枝の発行済み操作と捕捉個体の終端が揃ってから。
+        /// 次 Season の Add は、旧い季節の個体の Remove が戻ってから（旧枝の部分木が全部終わってから）。
         /// </summary>
         internal async UniTask RequestSeasonAsync(string season, int originX, int originY, CancellationToken ct)
         {
@@ -222,39 +197,52 @@ namespace SampleGame.InGame.Streaming
 
             _branchBusy = true;
             _inFlightSeason = season;
-            SceneBase? capturedSeason = null;
-            SceneBase? capturedOrigin = null;
+            // 受理された季節の個体。枝の確立が取消・失敗で抜けても、必ず外す対象として残す（Ready の後の取り下げは個体を終わらせない）。
+            ISceneInstance? acceptedSeason = null;
             try
             {
                 await TearDownActiveBranchAsync(ct);
 
                 ThrowIfDirectorClosed();
-                ISceneInstance seasonInstance;
-                (seasonInstance, capturedSeason) = await AddAndCaptureStableAsync(seasonIdentity, ct);
-                AssertSingleStableSeason(seasonIdentity);
-                // Lighting は親 Add が載せる NecessaryAlways。Game 側で観測個体として登録する。
-                RegisterNecessaryAlwaysChildren(capturedSeason);
+                ThrowIfStopped(seasonIdentity);
+                var seasonRequest = _sessionParent != null
+                    ? _scenes.AddChild(_sessionParent, seasonIdentity, ct)
+                    : _scenes.Add(seasonIdentity, ct);
+                acceptedSeason = seasonRequest.Instance;
+                var seasonInstance = await seasonRequest;
+                // SceneBase は service の公開の間（Ready の直後を含む）だけ TryGetService で取れる。
+                if (!seasonInstance.TryGetService<SceneBase>(out var seasonScene))
+                {
+                    throw new InvalidOperationException($"Add('{seasonIdentity}') の個体は Ready の直後に撤去が始まりました。");
+                }
+
+                AssertSingleAvailableSeason(seasonIdentity);
 
                 var candidates = SeasonCandidateSelection.FromSeasonChildren(
-                    capturedSeason.SceneResource.Children,
+                    seasonScene.SceneResource.Children,
                     _volumes);
-                CreateDrivers(capturedSeason, candidates);
+                CreateBranchIssuers(seasonInstance, seasonScene.SceneResource, candidates);
 
                 var originIdentity = SeasonCellNames.Cell(season, originX, originY);
                 ThrowIfDirectorClosed();
-                (_, capturedOrigin) = await AddAndCaptureStableAsync(originIdentity, ct);
+                // 季節の Ready の後・源流の Add の前の停止は、源流を出さず driver も Start しない。
+                ThrowIfStopped(originIdentity);
+                await _scenes.AddChild(seasonInstance, originIdentity, ct);
 
-                _companionDriver?.Start();
-                _activeSeasonScene = capturedSeason;
                 _activeSeasonInstance = seasonInstance;
                 _activeSeason = season;
-                // 切替後は既に WorldReady 済みなので距離 Tick を再開する。初回 Ensure は呼び出し側が Start する。
-                if (_worldReadySucceeded)
+                if (!_stopped)
                 {
-                    _streamingDriver?.Start();
+                    _companionDriver?.Start();
+                    // 切替後は既に WorldReady 済みなので距離 Tick を再開する。初回 Ensure は呼び出し側が Start する。
+                    // companion の Start から停止へ同期に再入しうるので、距離の Start の直前にもう一度見る（停止の後に loop を始めない）。
+                    if (_worldReadySucceeded && !_stopped)
+                    {
+                        _streamingDriver?.Start();
+                    }
                 }
             }
-            catch (Exception) when (_streamingBackend.Closed.IsCancellationRequested)
+            catch (Exception) when (_scenes.Closed.IsCancellationRequested)
             {
                 // 閉鎖は取消に変えない。閉鎖を観測した枝の切替は失敗で終える。
                 _worldReady.TrySetException(new ObjectDisposedException(nameof(SceneDirector)));
@@ -262,15 +250,19 @@ namespace SampleGame.InGame.Streaming
             }
             catch (Exception ex) when (_stopped || ct.IsCancellationRequested)
             {
+                // 取消は待たずに抜ける。受理された季節は次の要求の TearDown がその Remove を待ってから発行する。
+                // 枝の発行元は止める。停止が季節の Ready の通知から同期に再入した時は、停止の後に作った発行元が止まっていない。
+                StopBranchIssuers();
+                KeepAcceptedSeasonForRemoval(acceptedSeason, season);
                 _worldReady.TrySetCanceled();
                 throw new OperationCanceledException("Season branch canceled.", ex, ct);
             }
             catch
             {
-                // 失敗した Add は FW が回収済み。ここでは捕捉できた Season / 源流だけを手放す。
-                if (!_stopped)
+                // 失敗した Add は FW が回収済み。受理された季節があれば、その部分木（源流を含む）を 1 回の Remove で外してから投げる。
+                if (acceptedSeason != null)
                 {
-                    await ReleaseCapturedOnFailureAsync(capturedSeason, capturedOrigin, ct);
+                    await RemoveSeasonOnFailureAsync(acceptedSeason, season);
                 }
 
                 throw;
@@ -285,6 +277,10 @@ namespace SampleGame.InGame.Streaming
         /// <summary>
         /// 新規 Add / 季節切替を同期的に拒否し、発行を止め、WorldReady を cancel する。drain はしない。
         /// </summary>
+        /// <remarks>
+        /// 停止の印は同期に立てる。距離の Tick の途中（Add の受理の通知の同期の購読者）からの再入でも、
+        /// 同じ Tick の残りの Add は停止ゲートが内側へ渡さない。
+        /// </remarks>
         internal void StopWorldOperations()
         {
             if (_stopped)
@@ -296,15 +292,13 @@ namespace SampleGame.InGame.Streaming
             _stopCts.Cancel();
             _majorEventDriver?.Stop();
             _streamingDriver?.Stop();
-            _distance?.Stop();
             _companionDriver?.Stop();
-            _registry.StopNewIssues();
             _worldReady.TrySetCanceled();
         }
 
         /// <inheritdoc />
         /// <remarks>
-        /// driver と購読を外すだけ。発行済みの await はしない。残留は FW のツリー Unload が所有する。
+        /// driver を外すだけ。発行済みの await はしない。残留は FW のツリー Unload が所有する。
         /// </remarks>
         public void Dispose()
         {
@@ -319,10 +313,6 @@ namespace SampleGame.InGame.Streaming
             _companionDriver = null;
             _streamingDriver?.Dispose();
             _streamingDriver = null;
-            _distance?.Dispose();
-            _distance = null;
-            _tracker.Dispose();
-            _registry.Dispose();
             _stopCts.Dispose();
         }
 
@@ -336,266 +326,113 @@ namespace SampleGame.InGame.Streaming
             var old = _activeSeasonInstance;
             // 旧枝を終了処理中として保持する。待機を取り消して抜けても、同じ季節の再要求は no-op にせず、同じ個体の Remove を待ち直す。
             _branchClosing = true;
-            // 発行元を止める（今と同じ）。枝の中に残った要求と子孫は、季節の Remove が閉じる。
-            _majorEventDriver?.Stop();
-            _majorEventDriver = null;
-            // companion は Stop だけの再 Start ができない（CTS が残る）ので破棄して作り直す。
-            _streamingDriver?.Dispose();
-            _streamingDriver = null;
-            _distance?.Stop();
-            _companionDriver?.Dispose();
-            _companionDriver = null;
+            // 発行元を止める。枝の中に残った要求と子孫は、季節の Remove が閉じる。
+            StopBranchIssuers();
 
             // 待ちは呼び手の取消・セッション停止・Director の閉鎖のどれでも抜ける。閉鎖は失敗として扱う（下の ThrowIfDirectorClosed）。
             // SceneReleaseFailedException はそのまま上へ（切替は失敗。隔離された名前は Director の閉鎖まで残る）。
-            using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _stopCts.Token, _streamingBackend.Closed);
+            using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(ct, _stopCts.Token, _scenes.Closed);
             try
             {
-                await _removeBranch(old, waitCts.Token);
+                await _scenes.Remove(old, waitCts.Token);
             }
             catch (ObjectDisposedException)
             {
                 ThrowIfDirectorClosed();
                 throw;
             }
-            catch (OperationCanceledException) when (_streamingBackend.Closed.IsCancellationRequested)
+            catch (OperationCanceledException) when (_scenes.Closed.IsCancellationRequested)
             {
                 ThrowIfDirectorClosed();
                 throw;
             }
 
             ThrowIfDirectorClosed();
-            _distance?.Dispose();
-            _distance = null;
-            _activeSeasonScene = null;
             _activeSeasonInstance = null;
             _activeSeason = null;
             _branchClosing = false;
         }
 
+        /// <summary>今の枝の発行元を止めて手放す。companion は Stop だけの再 Start ができない（CTS が残る）ので破棄して作り直す。</summary>
+        private void StopBranchIssuers()
+        {
+            _majorEventDriver?.Stop();
+            _majorEventDriver = null;
+            _streamingDriver?.Dispose();
+            _streamingDriver = null;
+            _companionDriver?.Dispose();
+            _companionDriver = null;
+        }
+
+        /// <summary>
+        /// 取消で抜けた枝の季節を、次の要求の TearDown が外す対象として残す。
+        /// 旧い季節を外し終える前の取消（受理が無い）なら、旧い季節がそのまま残っている。
+        /// </summary>
+        private void KeepAcceptedSeasonForRemoval(ISceneInstance? acceptedSeason, string season)
+        {
+            if (acceptedSeason == null || _activeSeasonInstance != null)
+            {
+                return;
+            }
+
+            _activeSeasonInstance = acceptedSeason;
+            _activeSeason = season;
+            _branchClosing = true;
+        }
+
+        /// <remarks>
+        /// Remove が戻らずに抜けた時（解放の失敗、停止・閉鎖で待ちをやめた時）は、季節を外し終えていない物として残す。
+        /// 次の要求の TearDown が同じ個体の Remove をもう一度 await する（同じ世代は同じ部分木の結果を返すので、
+        /// 解放の失敗なら次の要求も失敗し、次の季節を発行しない）。
+        /// </remarks>
+        private async UniTask RemoveSeasonOnFailureAsync(ISceneInstance acceptedSeason, string season)
+        {
+            StopBranchIssuers();
+            try
+            {
+                // 停止・閉鎖は呼び手の待ちだけを抜ける（撤去は止まらない）。
+                using var waitCts = CancellationTokenSource.CreateLinkedTokenSource(_stopCts.Token, _scenes.Closed);
+                await _scenes.Remove(acceptedSeason, waitCts.Token);
+            }
+            catch (Exception ex)
+            {
+                _logger.ZLogWarning(ex, $"Failed season remove during ensure recovery");
+                KeepAcceptedSeasonForRemoval(acceptedSeason, season);
+            }
+        }
+
         private void ThrowIfDirectorClosed()
         {
-            if (_streamingBackend.Closed.IsCancellationRequested || (_distance != null && _distance.HasObservedClose))
+            if (_scenes.Closed.IsCancellationRequested)
             {
                 throw new ObjectDisposedException(nameof(SceneDirector), "Director の閉鎖後の季節操作は拒否します。");
             }
         }
 
-        /// <summary>
-        /// 新しい入口（<see cref="IScenes.Add"/>）で Ready の個体を返す <see cref="_addReady"/> を作る。
-        /// await は個体の Ready で戻るので、Stable の polling と、名前で個体を引き直す照合が要らない。
-        /// </summary>
-        internal static Func<string, CancellationToken, UniTask<ISceneInstance>> ReadyAdder(IScenes scenes)
+        private void ThrowIfStopped(string identity)
         {
-            if (scenes == null)
+            if (_stopped)
             {
-                throw new ArgumentNullException(nameof(scenes));
-            }
-
-            return (identity, ct) => scenes.Add(identity, ct).AsUniTask();
-        }
-
-        /// <summary>新しい入口（<see cref="IScenes.Remove(ISceneInstance, CancellationToken)"/>）で枝を撤去する <see cref="_removeBranch"/> を作る。</summary>
-        internal static Func<ISceneInstance, CancellationToken, UniTask<SceneEnd>> BranchRemover(IScenes scenes)
-        {
-            if (scenes == null)
-            {
-                throw new ArgumentNullException(nameof(scenes));
-            }
-
-            return (instance, ct) => scenes.Remove(instance, ct).AsUniTask();
-        }
-
-        private async UniTask<(ISceneInstance Instance, SceneBase Scene)> AddAndCaptureStableAsync(string identity, CancellationToken ct)
-        {
-            // 発行の記録（停止後の拒否と、枝の終了処理の待ち）は今と同じく Add の前に取る。
-            ThrowIfCannotIssueAdd(identity);
-            if (!_registry.TryRegisterAdd(identity, out var opId))
-            {
-                throw new InvalidOperationException($"発行停止後の AddScene は拒否します: '{identity}'。");
-            }
-
-            ISceneInstance instance;
-            SceneBase captured;
-            try
-            {
-                // await は Ready の個体で戻る（Add の戻りの後に Stable を待つ polling は要らない）。
-                // SceneBase は service の公開の間（Ready の直後を含む）だけ TryGetService で取れる。
-                instance = await _addReady(identity, ct);
-                if (!instance.TryGetService<SceneBase>(out captured))
-                {
-                    throw new InvalidOperationException($"Add('{identity}') の個体は Ready の直後に撤去が始まりました。");
-                }
-
-                _registry.RememberAddOp(identity, opId);
-            }
-            catch
-            {
-                _registry.CompleteOp(opId);
-                throw;
-            }
-
-            var gen = _tracker.RegisterObservedInstance(captured);
-            _registry.BindInstance(opId, gen);
-            _registry.BindIncompleteForIdentity(identity, gen);
-            BindCapturedInstance(identity, captured);
-            return (instance, captured);
-        }
-
-        private async UniTask UnloadCapturedAsync(SceneBase captured, CancellationToken ct)
-        {
-            var identity = captured.SceneResource.Identity;
-            // Game の登録履歴に未終端個体も未完了 Add も無ければ no-op。FW 辞書は覗かない。
-            if (!_tracker.HasLiveInstance(identity) && !_registry.HasIncompleteAdd(identity))
-            {
-                return;
-            }
-
-            // 親の要求自体も Director の閉鎖で待ちを抜ける（閉鎖の失敗は呼び手が判定する）。元の要求は内部で最後まで観測される。
-            await _issuedScenes.UnloadScene(identity).AttachExternalCancellation(_streamingBackend.Closed);
-            // UnloadScene はロード中だと pending して即 return する。寿命終端はイベントで待つ。
-            await _tracker.WaitForInstance(captured, ct);
-        }
-
-        private async UniTask ReleaseCapturedOnFailureAsync(
-            SceneBase? capturedSeason,
-            SceneBase? capturedOrigin,
-            CancellationToken ct)
-        {
-            if (capturedOrigin != null && _tracker.HasLiveInstance(capturedOrigin.SceneResource.Identity))
-            {
-                try
-                {
-                    await UnloadCapturedAsync(capturedOrigin, ct);
-                }
-                catch (Exception ex)
-                {
-                    _logger.ZLogWarning(ex, $"Failed origin unload during ensure recovery");
-                }
-            }
-
-            if (capturedSeason != null && _tracker.HasLiveInstance(capturedSeason.SceneResource.Identity))
-            {
-                try
-                {
-                    await UnloadCapturedAsync(capturedSeason, ct);
-                }
-                catch (Exception ex)
-                {
-                    _logger.ZLogWarning(ex, $"Failed season unload during ensure recovery");
-                }
+                throw new InvalidOperationException($"発行停止後の Add は拒否します: '{identity}'。");
             }
         }
 
-        private void RegisterNecessaryAlwaysChildren(SceneBase seasonScene)
+        private void CreateBranchIssuers(ISceneInstance season, SceneResource seasonResource, StreamingCandidateSet candidates)
         {
-            var children = seasonScene.SceneResource.Children;
-            for (var i = 0; i < children.Count; i++)
-            {
-                var child = children[i];
-                if (child.LoadType != LoadType.NecessaryAlways || !_query.IsSceneStable(child.Identity))
-                {
-                    continue;
-                }
-
-                var instance = _query.GetLoadedScene(child.Identity);
-                if (instance == null)
-                {
-                    continue;
-                }
-
-                BindCapturedInstance(child.Identity, instance);
-            }
-        }
-
-        private void BindCapturedInstance(string identity, SceneBase instance)
-        {
-            var gen = _tracker.RegisterObservedInstance(instance);
-            _registry.BindLatestAdd(identity, gen);
-            _registry.BindIncompleteForIdentity(identity, gen);
-        }
-
-        private void TryCaptureAndBind(string identity, int opId)
-        {
-            var captured = _query.GetLoadedScene(identity);
-            if (captured == null)
-            {
-                return;
-            }
-
-            var gen = _tracker.RegisterObservedInstance(captured);
-            _registry.BindInstance(opId, gen);
-            _registry.BindIncompleteForIdentity(identity, gen);
-        }
-
-        /// <summary>
-        /// major Event の Add。親が Stable なら個体は Add の最初の await より前に辞書に入るので、<b>await より前に</b>観測登録する。
-        /// <see cref="IssuedSceneController.AddScene"/> の await 後の bind では、await 中に終端した個体の op が切替の待ちを塞ぎうる
-        /// （既存の経路は変えない）。token は渡さない。Session の停止で残った Event は Framework の親子の unload が回収する。
-        /// </summary>
-        private (SceneBase? Captured, UniTask Add) IssueMajorEventAdd(string identity)
-        {
-            if (_stopped || !_registry.TryRegisterAdd(identity, out var opId))
-            {
-                return (null, UniTask.FromException(new InvalidOperationException($"発行停止後の major Event の Add は拒否します: '{identity}'。")));
-            }
-
-            var add = _sceneController.AddScene(identity, afterOnLoadedTask: null, CancellationToken.None);
-            var captured = _query.GetLoadedScene(identity);
-            if (captured != null)
-            {
-                var gen = _tracker.RegisterObservedInstance(captured);
-                _registry.BindInstance(opId, gen);
-                _registry.BindIncompleteForIdentity(identity, gen);
-            }
-
-            return (captured, CompleteMajorEventAddAsync(identity, opId, add, bound: captured != null));
-        }
-
-        private async UniTask CompleteMajorEventAddAsync(string identity, int opId, UniTask add, bool bound)
-        {
-            try
-            {
-                await add;
-                _registry.RememberAddOp(identity, opId);
-                if (!bound)
-                {
-                    TryCaptureAndBind(identity, opId);
-                }
-            }
-            catch
-            {
-                _registry.CompleteOp(opId);
-                throw;
-            }
-        }
-
-        private static void AttachMajorEventCompletion(SceneBase scene, Action onCompleted)
-            => (scene as SeasonMajorEventScene)?.SetCompletionHandler(onCompleted);
-
-        private void CreateDrivers(SceneBase season, StreamingCandidateSet candidates)
-        {
-            _streamingDriver?.Dispose();
-            _companionDriver?.Dispose();
-            _majorEventDriver?.Stop();
-            _majorEventDriver = new MajorEventDriver(
-                season,
-                _query,
-                _terminalEvents,
-                IssueMajorEventAdd,
-                identity => _issuedScenes.UnloadScene(identity),
-                AttachMajorEventCompletion,
-                _logger);
-            _distance?.Dispose();
-            _distance = new DistanceSceneOperations(_streamingBackend);
-            _streamingDriver = _streamingDriverFactory(_distance, candidates);
+            StopBranchIssuers();
+            _majorEventDriver = new MajorEventDriver(_scenes, season, seasonResource, _logger);
+            // backend は枝ごとに作り、親（この枝の季節の個体）を差し替えない。停止ゲートは controller の停止の印だけを読む。
+            var backend = new StopGatedBackend(this, new SceneDirectorStreamingBackend(_scenes, season));
+            var streamingDriver = _streamingDriverFactory(backend, candidates);
+            _streamingDriver = streamingDriver;
+            // companion の driver は、この枝の季節の個体と距離の driver を固定して持つ（controller の可変な field を読まない）。
             _companionDriver = _companionDriverFactory(
-                _issuedScenes,
-                _query,
-                () => _streamingDriver?.GetResidentCellIdentities() ?? EmptyIdentities);
+                _scenes,
+                season,
+                () => streamingDriver.GetResidentCellIdentities());
         }
 
-        private void AssertSingleStableSeason(string expectedIdentity)
+        private void AssertSingleAvailableSeason(string expectedIdentity)
         {
             for (var i = 0; i < SeasonIdentities.Length; i++)
             {
@@ -605,112 +442,44 @@ namespace SampleGame.InGame.Streaming
                     continue;
                 }
 
-                if (_query.IsSceneStable(identity))
+                var other = _scenes.Find(identity);
+                if (other != null && other.IsAvailable)
                 {
                     throw new InvalidOperationException(
-                        $"Stable な Season が複数あります: '{identity}' と '{expectedIdentity}'。");
+                        $"Ready な Season が複数あります: '{identity}' と '{expectedIdentity}'。");
                 }
             }
         }
 
-        private void ThrowIfCannotIssueAdd(string identity)
-        {
-            if (_stopped)
-            {
-                throw new InvalidOperationException($"発行停止後の Add は拒否します: '{identity}'。");
-            }
-        }
-
         /// <summary>
-        /// Ensure / companion 向け decorator。登録してから Add/Unload する。
-        /// 既に発行した Add に属する回収 Unload は Stop 後も許可する。
+        /// 距離の backend の停止ゲート。controller の停止の後の Add を内側へ渡さず、失敗したタスクで返す
+        /// （Tick の同期の stack へ投げない。WorldStreamingController が観測する）。Remove と IsLoaded はそのまま通す。
+        /// 要求も個体も数えない。
         /// </summary>
-        private sealed class IssuedSceneController : ISceneController
+        private sealed class StopGatedBackend : ISceneStreamingBackend
         {
             private readonly SessionSeasonController _owner;
-            private readonly ISceneController _inner;
+            private readonly ISceneStreamingBackend _inner;
 
-            internal IssuedSceneController(SessionSeasonController owner, ISceneController inner)
+            internal StopGatedBackend(SessionSeasonController owner, ISceneStreamingBackend inner)
             {
                 _owner = owner;
                 _inner = inner;
             }
 
-            public async UniTask AddScene(
-                string sceneIdentify,
-                Func<UniTask>? afterOnLoadedTask,
-                CancellationToken ct,
-                SceneContext? context = null,
-                IProgress<SceneLoadProgress>? progress = null,
-                LoadingDisplayType loadingDisplay = LoadingDisplayType.None,
-                IReadOnlyDictionary<string, string>? telemetryTags = null,
-                int priority = 100,
-                OneStarMaker.Foundation.Telemetry.TelemetryLevel telemetryLevel = OneStarMaker.Foundation.Telemetry.TelemetryLevel.Summary)
+            public UniTask RequestAdd(string cellId, int priority)
             {
-                _owner.ThrowIfCannotIssueAdd(sceneIdentify);
-                if (!_owner._registry.TryRegisterAdd(sceneIdentify, out var opId))
+                if (_owner._stopped)
                 {
-                    throw new InvalidOperationException($"発行停止後の AddScene は拒否します: '{sceneIdentify}'。");
+                    return UniTask.FromException(new InvalidOperationException($"発行停止後の距離 Add は拒否します: '{cellId}'。"));
                 }
 
-                try
-                {
-                    await _inner.AddScene(
-                        sceneIdentify,
-                        afterOnLoadedTask,
-                        ct,
-                        context,
-                        progress,
-                        loadingDisplay,
-                        telemetryTags,
-                        priority,
-                        telemetryLevel);
-                    _owner._registry.RememberAddOp(sceneIdentify, opId);
-                    _owner.TryCaptureAndBind(sceneIdentify, opId);
-                }
-                catch
-                {
-                    _owner._registry.CompleteOp(opId);
-                    throw;
-                }
+                return _inner.RequestAdd(cellId, priority);
             }
 
-            public async UniTask UnloadScene(
-                string sceneIdentify,
-                LoadingDisplayType loadingDisplay = LoadingDisplayType.None,
-                IReadOnlyDictionary<string, string>? telemetryTags = null,
-                OneStarMaker.Foundation.Telemetry.TelemetryLevel telemetryLevel = OneStarMaker.Foundation.Telemetry.TelemetryLevel.Summary)
-            {
-                if (!_owner._registry.TryRegisterUnload(sceneIdentify, out var opId))
-                {
-                    throw new InvalidOperationException($"発行停止後の UnloadScene は拒否します: '{sceneIdentify}'。");
-                }
+            public UniTask RequestRemove(string cellId) => _inner.RequestRemove(cellId);
 
-                if (_owner._tracker.TryGetLiveGeneration(sceneIdentify, out var gen))
-                {
-                    _owner._registry.BindInstance(opId, gen);
-                }
-
-                await _inner.UnloadScene(sceneIdentify, loadingDisplay, telemetryTags, telemetryLevel);
-            }
-
-            public UniTask SwitchScene(
-                string? fromSceneIdentify,
-                string toSceneIdentify,
-                CancellationToken ct,
-                SceneContext? context = null,
-                LoadingDisplayType loadingDisplay = LoadingDisplayType.BlackScreen,
-                IReadOnlyDictionary<string, string>? telemetryTags = null)
-                => _inner.SwitchScene(fromSceneIdentify, toSceneIdentify, ct, context, loadingDisplay, telemetryTags);
-
-            public UniTask GoBack(
-                CancellationToken ct,
-                SceneContext? context = null,
-                LoadingDisplayType loadingDisplay = LoadingDisplayType.BlackScreen,
-                IReadOnlyDictionary<string, string>? telemetryTags = null)
-                => _inner.GoBack(ct, context, loadingDisplay, telemetryTags);
-
-            public void ClearHistory() => _inner.ClearHistory();
+            public bool IsLoaded(string cellId) => _inner.IsLoaded(cellId);
         }
     }
 }

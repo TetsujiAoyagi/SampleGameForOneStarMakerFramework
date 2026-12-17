@@ -193,6 +193,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         internal bool RemoveAfterReady { get; set; }
 
+        /// <summary>
+        /// 撤去の権限を最初に取った新しい入口の Remove の span の水準（<see cref="SceneRemoveOptions.TelemetryLevel"/>）。
+        /// 取っていなければ null。その Remove が書く stage と、その Remove が印を立てた撤去の Completed / Failed がこの値で書く。
+        /// </summary>
+        internal Foundation.Telemetry.TelemetryLevel? RemoveTelemetryLevel { get; set; }
+
         /// <summary>この世代を作った旧い入口の先発の要求。旧い要求の後処理の担い手を選ぶ時に優先する。</summary>
         internal SceneRequest? LegacyCreator { get; set; }
 

@@ -56,7 +56,7 @@ namespace SampleGame.InGame
         /// <inheritdoc />
         protected override UniTask OnStabledImpl()
         {
-            // SceneDirector は OnLoaded → AddUIView（Root 生成）→ Stable → OnStabled の順。
+            // 契約の順（05-scene.md の状態遷移と §5.14 の節目の順）: OnLoaded → AddUIView（Root 生成）→ Stable → OnStabled。
             // ViewModel は AddUIView で Root が触られた後に初めて存在する。
             if (UIView is not InGameHudView hudView)
             {

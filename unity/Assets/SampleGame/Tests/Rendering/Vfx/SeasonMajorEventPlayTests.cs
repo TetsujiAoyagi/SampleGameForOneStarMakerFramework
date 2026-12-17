@@ -104,6 +104,27 @@ namespace SampleGame.Tests.Rendering.Vfx
                 });
             });
 
+        // ═══ SS-3 AC6: driver は完了の通知先を要求の context で渡し、Event の Scene は OnStabled の時点（Ready の通知の前）で通知先を持つ ═══
+
+        [UnityTest]
+        public IEnumerator CompletionHandler_DeliveredByContextBeforeStabled()
+            => UniTask.ToCoroutine(async () =>
+            {
+                var backend = new RecordingBackend();
+                await WithSessionAsync(CreateFakeHost(backend), async scenes =>
+                {
+                    Assert.That(scenes.RequestEvent(), Is.EqualTo(MajorEventRequestResult.Accepted));
+                    await scenes.WaitEventStableAsync();
+                    await WaitFramesUntilAsync(() => scenes.EventCompletionTargetAtReady != null, "Event の Ready の通知が届かない");
+                    Assert.That(scenes.EventCompletionTargetAtReady, Is.True, "Ready の時点で Event の Scene が完了の通知先を持たない");
+
+                    // 通知先は driver に届く: 完了の trigger で Event が外れる。
+                    await EnterAsync(scenes.Single<MajorEventCompletionTrigger>(EventScenePath).transform.position);
+                    await scenes.WaitEventRemovedAsync(1);
+                    await LeaveAsync();
+                });
+            });
+
         // ═══ AC7 (a)・AC8 (a): 記録 backend。完了の trigger でも枝の終了でも、Event の PreUnloading → Destroy 2 回 →
         // source の解放 → Event の Removed の順。枝の終了では、その後に Season の Removed ═══
 
@@ -210,8 +231,9 @@ namespace SampleGame.Tests.Rendering.Vfx
 
         // ═══ AC9: Event の窓の外のロード中に Session を unload しても、Event は保留の後に終端し、VFX と source が残らない ═══
         // SS-2（§4.2・§4.6 の 1 行目）: Session の旧い Unload は、ロード中の Event の決着と部分木の drain の後に Season を外す。
-        // drain の間は Season の unload が始まっていないので、Session の unload の直後の要求は同じ identity のロード中として AlreadyActive（Add しない）。
-        // method 名は履歴のため変えない（SS-1 では Season の unload が先に始まり、要求は Season の未ロードで拒否された）。
+        // SS-3: major Event の受理は季節の個体の利用可能（IsAvailable）で読む。Session の撤去は呼び出しの中で部分木を閉じる（季節も
+        // 閉じ始める）ので、Session の unload の直後の要求は、季節が利用可能でない（SeasonNotStable）として拒否され、Add しない。
+        // SS-2 では名前の Stable で読んでいたので、drain の間はロード中の同じ identity として AlreadyActive だった（Add しない点は同じ）。
 
         [UnityTest]
         public IEnumerator SessionUnloadDuringEventLoad_EventEndsAfterPending_AndRequestsAreRejected()
@@ -243,7 +265,7 @@ namespace SampleGame.Tests.Rendering.Vfx
                     // 同じフレームの中（frame を進めない）: Event はまだロード中で、Season の unload は drain の後なので始まっていない。
                     Assert.That(scenes.EventRemovedCount, Is.Zero, "前提: 要求の前に Event が終端した");
                     Assert.That(scenes.Director.GetLoadedScene(SeasonIdentity) != null, Is.True, "Session の unload の開始の直後に Season の unload が始まった（drain の前）");
-                    Assert.That(session.RequestMajorEvent(EventIdentity), Is.EqualTo(MajorEventRequestResult.AlreadyActive), "Session の unload の開始の後の要求は Add しない");
+                    Assert.That(session.RequestMajorEvent(EventIdentity), Is.EqualTo(MajorEventRequestResult.Rejected), "Session の unload の開始の後の要求は Add しない");
                     await unload;
 
                     // 旧い Unload は部分木の drain の後に戻る: Event は戻る前に終端する。Season の unload（3 相の最初の PreUnloading）は、

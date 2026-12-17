@@ -11,11 +11,20 @@ using ZLogger;
 
 namespace SampleGame.InGame.Streaming
 {
-    /// <summary>resident Cell の structural children を一つの profile policy で明示ロードする。</summary>
+    /// <summary>
+    /// resident Cell の structural children を一つの profile policy で選び、セルの個体を親に明示ロードする。
+    /// </summary>
+    /// <remarks>
+    /// 枝ごとに controller が作り、その枝の季節の個体と resident の名前の出所（その枝の距離の driver）を生成の時に固定して持つ。
+    /// 旧い枝の driver が照合の残りを走らせても、次の枝の季節・driver を参照しない。
+    /// セルの個体は名前で引き、親が自分の季節の個体と同じ参照で Ready（IsAvailable）な物だけを companion の親にする。
+    /// 1 回の照合の中では引いたセルの個体の参照を使い続け、名前で引き直さない。セルが外れた後の Add は Framework が拒否し
+    /// （ParentLeaving / ParentEnded）、それはセルが外れた時の正常な結果なので警告しない。companion はセルの撤去が部分木として閉じる。
+    /// </remarks>
     internal sealed class SessionCellCompanionLoadDriver : IDisposable
     {
-        private readonly ISceneController _sceneController;
-        private readonly ISceneQuery _sceneQuery;
+        private readonly IScenes _scenes;
+        private readonly ISceneInstance _season;
         private readonly Func<IReadOnlyList<string>> _residentCellsProvider;
         private readonly CellCompanionSet _companionSet;
         private readonly Microsoft.Extensions.Logging.ILogger _logger;
@@ -23,15 +32,18 @@ namespace SampleGame.InGame.Streaming
         private CancellationTokenSource? _loopCts;
         private bool _disposed;
 
+        /// <param name="scenes">Scene System の入口。</param>
+        /// <param name="season">この枝の季節の個体。セルの親がこれと同じ参照の時だけ、そのセルに companion を出す。</param>
+        /// <param name="residentCellsProvider">この枝の距離の driver の resident の名前。</param>
         internal SessionCellCompanionLoadDriver(
-            ISceneController sceneController,
-            ISceneQuery sceneQuery,
+            IScenes scenes,
+            ISceneInstance season,
             Func<IReadOnlyList<string>> residentCellsProvider,
             CellCompanionSet companionSet,
             Microsoft.Extensions.Logging.ILogger logger)
         {
-            _sceneController = sceneController ?? throw new ArgumentNullException(nameof(sceneController));
-            _sceneQuery = sceneQuery ?? throw new ArgumentNullException(nameof(sceneQuery));
+            _scenes = scenes ?? throw new ArgumentNullException(nameof(scenes));
+            _season = season ?? throw new ArgumentNullException(nameof(season));
             _residentCellsProvider = residentCellsProvider ?? throw new ArgumentNullException(nameof(residentCellsProvider));
             _companionSet = companionSet;
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
@@ -45,13 +57,13 @@ namespace SampleGame.InGame.Streaming
             var residents = _residentCellsProvider();
             for (var i = 0; i < residents.Count; i++)
             {
-                var parent = _sceneQuery.GetLoadedScene(residents[i]) as CellScene;
-                if (parent == null)
+                var cell = FindOwnCell(residents[i], out var cellScene);
+                if (cell == null)
                 {
                     continue;
                 }
 
-                var children = parent.SceneResource.Children;
+                var children = cellScene!.SceneResource.Children;
                 for (var j = 0; j < children.Count; j++)
                 {
                     var child = children[j];
@@ -59,11 +71,17 @@ namespace SampleGame.InGame.Streaming
                         || child.Parent == null
                         || !child.Parent.StreamByDistance
                         || !CellCompanionRoleClassifier.TryClassify(child.Identity, out var role)
-                        || !CellCompanionPolicy.Includes(_companionSet, role)
-                        || !_sceneQuery.IsSceneStable(child.Identity))
+                        || !CellCompanionPolicy.Includes(_companionSet, role))
                     {
                         continue;
                     }
+
+                    var instance = _scenes.Find(child.Identity);
+                    if (instance == null || !instance.IsAvailable || !ReferenceEquals(instance.Parent, cell))
+                    {
+                        continue;
+                    }
+
                     loaded.Add(child.Identity);
                 }
             }
@@ -106,9 +124,13 @@ namespace SampleGame.InGame.Streaming
             _disposed = true;
         }
 
+        /// <summary>
+        /// resident のセルを 1 回照合し、足りない companion を出す。loop は自分の token（Dispose で取り消される）で呼ぶ。
+        /// 季節と resident の出所は生成の時に固定した物なので、破棄された旧い枝の driver が呼ばれても次の枝には出さない。
+        /// </summary>
         internal async UniTask ReconcileOnceAsync(CancellationToken ct)
         {
-            if (_disposed || ct.IsCancellationRequested)
+            if (ct.IsCancellationRequested)
             {
                 return;
             }
@@ -116,19 +138,37 @@ namespace SampleGame.InGame.Streaming
             var residents = _residentCellsProvider();
             for (var i = 0; i < residents.Count && !ct.IsCancellationRequested; i++)
             {
-                var parentIdentity = residents[i];
-                var parentToken = _sceneQuery.GetLoadedScene(parentIdentity) as CellScene;
-                if (parentToken == null || !_sceneQuery.IsSceneStable(parentIdentity))
+                var cell = FindOwnCell(residents[i], out var cellScene);
+                if (cell == null)
                 {
                     continue;
                 }
 
-                var selected = SelectChildren(parentToken.SceneResource.Children);
+                var selected = SelectChildren(cellScene!.SceneResource.Children);
                 for (var j = 0; j < selected.Count && !ct.IsCancellationRequested; j++)
                 {
-                    await TryAddAsync(parentIdentity, parentToken, selected[j], ct);
+                    await TryAddAsync(cell, selected[j], ct);
                 }
             }
+        }
+
+        /// <summary>
+        /// 名前の最新の世代が、この枝の季節の個体を親に持ち Ready（IsAvailable）なセルなら、その個体と Scene を返す。
+        /// </summary>
+        private ISceneInstance? FindOwnCell(string cellIdentity, out CellScene? cellScene)
+        {
+            cellScene = null;
+            var cell = _scenes.Find(cellIdentity);
+            if (cell == null
+                || !ReferenceEquals(cell.Parent, _season)
+                || !cell.IsAvailable
+                || !cell.TryGetService(out CellScene scene))
+            {
+                return null;
+            }
+
+            cellScene = scene;
+            return cell;
         }
 
         private IReadOnlyList<string> SelectChildren(IReadOnlyList<SceneResource> children)
@@ -176,12 +216,17 @@ namespace SampleGame.InGame.Streaming
             return result;
         }
 
-        private async UniTask TryAddAsync(string parentIdentity, SceneBase parentToken, string childIdentity, CancellationToken ct)
+        /// <summary>
+        /// 引いたセルの個体 <paramref name="cell"/> を親に companion を 1 つ出す。セルを名前で引き直さない。
+        /// 照合の間にセルが外れていれば Framework が拒否する（警告しない。次の照合がセルの今の個体を引き直す）。
+        /// </summary>
+        internal async UniTask TryAddAsync(ISceneInstance cell, string childIdentity, CancellationToken ct)
         {
+            var existing = _scenes.Find(childIdentity);
             if (!CellCompanionLoadRules.ShouldAdd(
-                    _sceneQuery.IsSceneStable(parentIdentity),
+                    ReferenceEquals(cell.Parent, _season),
                     roleIsIncluded: true,
-                    _sceneQuery.IsSceneLoaded(childIdentity),
+                    existing != null && !existing.IsClosing && ReferenceEquals(existing.Parent, cell),
                     _inFlightAdds.Contains(childIdentity))
                 || ct.IsCancellationRequested)
             {
@@ -195,36 +240,32 @@ namespace SampleGame.InGame.Streaming
 
             try
             {
-                if (!_sceneQuery.IsSceneStable(parentIdentity) || ct.IsCancellationRequested)
+                // 発行の直前に driver の token（Dispose で取り消される）を見る。token は要求の取り下げとしても渡す。
+                if (ct.IsCancellationRequested)
                 {
                     return;
                 }
 
-                await _sceneController.AddScene(
-                    childIdentity,
-                    afterOnLoadedTask: null,
-                    ct: ct,
-                    loadingDisplay: LoadingDisplayType.None);
-
-                var freshResidents = _residentCellsProvider();
-                var stillResident = ContainsIdentity(freshResidents, parentIdentity);
-                var currentParent = _sceneQuery.GetLoadedScene(parentIdentity);
-                if ((!stillResident
-                     || !_sceneQuery.IsSceneStable(parentIdentity)
-                     || !ReferenceEquals(currentParent, parentToken)
-                     || ct.IsCancellationRequested)
-                    && _sceneQuery.IsSceneLoaded(childIdentity))
+                var outcome = await _scenes.AddChild(cell, childIdentity, ct).Outcome;
+                switch (outcome.Status)
                 {
-                    await _sceneController.UnloadScene(childIdentity, LoadingDisplayType.None);
+                    case SceneRequestStatus.Ready:
+                    case SceneRequestStatus.Withdrawn:
+                        // 取り下げは session の終了・枝の切替で driver を破棄した時。
+                        return;
+                    case SceneRequestStatus.Rejected
+                        when outcome.Rejection == SceneRejectReason.ParentLeaving
+                             || outcome.Rejection == SceneRejectReason.ParentEnded:
+                        // セルが外れた（閉じ始めた・終わった）時の正常な結果。
+                        return;
+                    default:
+                        _logger.ZLogWarning($"Cell companion AddChild failed: {childIdentity} ({outcome.Status}, {outcome.Rejection})");
+                        return;
                 }
-            }
-            catch (OperationCanceledException)
-            {
-                // session teardown during the cancellable PreLoad window
             }
             catch (Exception ex)
             {
-                _logger.ZLogWarning(ex, $"Cell companion AddScene failed: {childIdentity}");
+                _logger.ZLogWarning(ex, $"Cell companion AddChild failed: {childIdentity}");
             }
             finally
             {
@@ -247,15 +288,6 @@ namespace SampleGame.InGame.Streaming
             {
                 _logger.ZLogError(ex, $"SessionCellCompanionLoadDriver loop failed");
             }
-        }
-
-        private static bool ContainsIdentity(IReadOnlyList<string> identities, string expected)
-        {
-            for (var i = 0; i < identities.Count; i++)
-            {
-                if (string.Equals(identities[i], expected, StringComparison.Ordinal)) return true;
-            }
-            return false;
         }
 
         private void ThrowIfDisposed()

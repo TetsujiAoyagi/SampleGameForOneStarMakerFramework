@@ -20,8 +20,8 @@ namespace SampleGame.InGame.World
     /// Add / Unload は Season 枝の major Event driver が所有し、この class は Event の中身だけを持つ。
     /// <list type="bullet">
     /// <item><description>Load: anchor の VFX source をこの Scene 所有（<c>Scene(id)</c>）でロードする。</description></item>
-    /// <item><description>Stable: anchor ごとに VFX をこの Scene 所有で起動する。完了の受付を始める。</description></item>
-    /// <item><description>完了: 受付の開始後の最初の進入で、driver が付けた delegate を 1 回呼ぶ。unload は driver が進める。</description></item>
+    /// <item><description>Stable: anchor ごとに VFX をこの Scene 所有で起動する。要求の context から完了の通知先を読み、完了の受付を始める。</description></item>
+    /// <item><description>完了: 受付の開始後の最初の進入で、driver が context で渡した通知先（<see cref="MajorEventCompletion"/>）へ 1 回通知する。撤去は driver が進める。</description></item>
     /// </list>
     /// </summary>
     /// <remarks>
@@ -41,7 +41,7 @@ namespace SampleGame.InGame.World
         // Address ではなく、この Scene の SceneResource が宣言した付随 asset の名前。
         private readonly List<(Vector3 Position, Quaternion Rotation, string AssetName)> _anchors = new();
         private readonly Dictionary<string, Object> _sources = new(StringComparer.Ordinal);
-        private Action? _onCompleted;
+        private MajorEventCompletion? _completion;
         private bool _accepting;
         private bool _completed;
 
@@ -67,13 +67,8 @@ namespace SampleGame.InGame.World
             _logger.ZLogInformation($"Create SeasonMajorEventScene {sceneResource.Identity}");
         }
 
-        /// <summary>
-        /// 完了の受け口を付ける。driver が個体を捕捉した時点（Add の最初の await より前）に呼ぶので、Stable より先に付いている。
-        /// </summary>
-        internal void SetCompletionHandler(Action onCompleted)
-        {
-            _onCompleted = onCompleted ?? throw new ArgumentNullException(nameof(onCompleted));
-        }
+        /// <summary>完了の通知先を持っているか（OnStabled で要求の context から読んだ後に true）。test・診断用。</summary>
+        internal bool HasCompletionTarget => _completion != null;
 
         protected sealed override UIView? SearchUIView() => null;
 
@@ -147,6 +142,10 @@ namespace SampleGame.InGame.World
                 }
             }
 
+            // context は PreLoad の後・Unity のロードの前に入る（個体を作った要求の物だけ）。受付の開始の前に通知先を読む。
+            // 通知先が無い（driver 以外の経路で出した）Event は、完了を誰にも通知しない（今までと同じ）。
+            _completion = Context?.Get<MajorEventCompletion>();
+
             _accepting = true;
             return UniTask.CompletedTask;
         }
@@ -162,13 +161,13 @@ namespace SampleGame.InGame.World
         private void OnCompletionEntered()
         {
             // 物理の callback の中では delegate を呼ぶだけ。unload は driver が非同期に進める。
-            if (!_accepting || _completed || _onCompleted == null)
+            if (!_accepting || _completed || _completion == null)
             {
                 return;
             }
 
             _completed = true;
-            _onCompleted();
+            _completion.Notify();
         }
     }
 }
