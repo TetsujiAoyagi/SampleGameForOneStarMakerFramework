@@ -3,14 +3,14 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。B 差し戻し 3（発見 C の C-1・N-1、独立レビュー 1 巡目の F1）を修正済み（§6）。動作確認の取り直し 3 で期待との差なし、発見 C の修正差分の確認は完了（阻害なし、§7）、独立レビューの修正差分の確認の記録待ち
+- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。B 差し戻し 3 を修正済み（§6）。動作確認の取り直し 3 は期待との差なし、発見 C の修正差分の確認と独立レビュー 2 巡目は阻害なし。判定 C 完了（§7）
 - branch: codex/s5-b-host-seam
 - implementation base commit: 2d0a6ad7fb9ded601cf39ae5fca35ce4d79f2c9f
 - implementation head commit: 1c4cfdafb8fdbc6e39112dc53dc6ef53f31004f6
 - risk: high（ログ定数の内部可視性と reload 後の監視先を扱うため）
 - owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18・20 章、README「試す」。
-- 次は判定 C（GO 候補 head は implementation head `1c4cfdaf`。§5 の判定必須の限定 run と実機の証拠を原則 1 回）。発見 C の修正差分の確認は阻害なし（§7）、独立レビュー 2 巡目も阻害なし（§8）。動作確認の取り直し 3 は期待との差なし、未実施の条件はなし（§6「動作確認の取り直し 3」。原記録はローカル、未保存、対象 head は implementation head と同じ）。判定 C の実行担当・判断担当は、実装と、発見 C・独立レビューに関わっていない新しい session。証拠の監査には判定 C の結論を渡さない。読む範囲は判定 C の既定（SKILL.md の表）。
-- Phase A snapshot は不要（照合 script・期待値・patch なし。凍結入力はこの HANDOFF と固定 base だけ）。B result（B→C）、evidence（C→監査）、blind bundle（進行役→C'）と各取得案内は未生成。証拠の取得はローカル担当。C' には固定した blind 入力だけを渡す。A3 後の決定記録は PR 上の別記録、未開始。
+- 次は証拠の監査（C' の後半）。対象は implementation head `1c4cfdaf` と判定 C の evidence bundle（取得案内は引渡し先の `judge-c-evidence.md`）。進行役が判定 C の結論・指摘を含まない blind bundle をそこから作り、実装・判定 C・発見 C に関わっていない新しい session に渡す（PR と可変の HANDOFF は読ませない）。証拠の監査の後、判定 C と証拠の監査の所見の突き合わせ、最終の head で全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter）、Phase D。
+- Phase A snapshot は不要（照合 script・期待値・patch なし。凍結入力はこの HANDOFF と固定 base だけ）。判定 C の evidence bundle はローカル固定済み（未昇格）、取得案内は引渡し先にあり、別 process の fetch で確認済み。B result（B→C）は未生成。証拠の監査の blind bundle（進行役→C'）は未生成。C' の blind bundle（独立レビュー 1・2 巡目）はローカル固定済み（未昇格）。A3 後の決定記録は PR 上の別記録、未開始。
 - task は s5-b-host-seam。Windows 側で 2026-12-17 に start し、status は active/end-not-recorded（version 1）。
 
 ## 1. 目的と入力（A0）
@@ -257,8 +257,7 @@ PR #301 の 2026-12-16T23:27:38Z のコメント。読んだ head は `a3b5ae052
 
 ### 未実行
 
-- 独立レビュー、判定 C、全回帰ゲート。
-- Explicit の EndToEnd と *IntegrationTests（判定 C の filter に入る）。
+- 全回帰ゲート（判定 C は §7 で完了）。
 
 ## 7. 発見 C・判定 C
 
@@ -272,7 +271,16 @@ PR #301 の 2026-12-16T23:27:38Z のコメント。読んだ head は `a3b5ae052
   - C-1 は解消: 上書きの環境変数名は `PlayEntryOverlayResult.EnvironmentFor(host)` で作り、`PlayEntryTransaction.RunOverlay` が押下の `facts.Host` を渡す。複製の準備は新しい port `PrepareSnapshotFor(facts)` → `PlayEntryInterceptor.PrepareSnapshot(facts, …)` が `facts.Host` の map を読む（facts が無い時だけ製品の登録）。`AlternateHost_LocalEditsPlay_PlacesTheOverlayKeysWithItsPrefix` は transaction の押下 → tick → Proceed を通して、準備の登録と置いた全ての key の接頭辞を見る。`AlternateHost_SnapshotPreparation_UsesItsMap` は製品の口が別の登録の map を読むことを見る。
   - N-1 は解消: `PlayEntryVerifyReservation`・`PlayEntryVerifyPorts` を `PlayEntryVerifyReservation.cs` へ移した。窓から消した行と新しい file の本体は、字下げと file の枠（`#nullable enable`・using・namespace）を除いて一致する（挙動の変更なし）。`PlayHostBoundaryTests` の機構の列挙は 44 本。
   - 他の修正差分（`CollectFacts` を Scene の列を受ける本体に分けた所と、その別の登録のテスト）は、batch の除外を登録の読取より先に置く順と、返す facts の欄を変えていない。
-- 判定 C: 未実施
+- 判定 C（2026-12-17）: **GO。** GO 候補 head は implementation head `1c4cfdaf`（base `2d0a6ad7`）。担当は実装・発見 C・独立レビュー・動作確認に関わっていない新しい session（Claude Opus 5.5）で、実行担当と判断担当を兼ねた。誤った実装の patch は凍結していない（§5）。evidence bundle は Artifact Storage に evidence stage で固定（ローカル固定済み（未昇格））。取得案内は引渡し先の `judge-c-evidence.md`。中身は完全 diff、T0、下の 2 run、T3 の原記録の全体、source と XML の突合。
+  - 開始の照合: 渡された commit `a17aef7b` と HEAD が一致し clean、implementation head は HEAD の祖先で差分は HANDOFF だけ、PR の状態ブロックと一致。PR の新着は外部実装レビューの `1c4cfdaf` の確認（2026-12-17T00:23:52Z、阻害なし）だけ。
+  - T0: `pwsh tools/contract-audit.ps1` errors 0・warnings 0、`pwsh tools/docs-audit.ps1` errors 0（警告 7 は handoff の harvest の催促）。
+  - 限定 run（凍結コマンド 1 回）: `pwsh tools/run-tests.ps1 -WithGraphics -Filter 'SampleGame.Tests.Editor.Build;OneStarMaker.Tests.Editor.Build'` を `watch-unity-run.ps1` 越しに。Unity は自然終了（強制なし）、compile error 0。XML は total 1562・passed 1528・failed 34・inconclusive 0・skipped 0。step は `failed`・exit 1（理由は失敗した test と、それに伴う Unity の終了コード 2）。
+  - 対象集合: 2 つの namespace の source の test method 1155 本は全て XML に case がある（`TestName`・`TestCaseSource` の 15 本は名前の grep で確認）。AC5 で置換した `Menus_ExistOncePerDeclaration` は XML に無い。受け入れ条件の表の class は全件 Passed: PlayHostAccessTests 14、PlayHostBindingTests 21、PlayHostMenuTests 5、PlayHostBoundaryTests 2、PurposeLaunchSettingsTests 18、PlayEntryTransactionTests 36、ContentDeliveryPlayBridgeTests 13、SampleGameContentBatchTests 18、PublishedDirectoryReceiveTests 11、SampleGameBootstrapContentComposerTests 5、PlayEntryRecordTests 32。
+  - 失敗 34 件の読み（既知の失敗の受容、flow.md の 4 条件）: (a) 33 件は `[Explicit]` の scenario の段の test で、自分の前提の検査で落ちた。PlayerKindEndToEndTests 13 件は `Set S41_RUN_ID …`（同 file 361 行）、PlayerOverlayEndToEndTests 19 件は `Set S42_RUN_ID …`（886 行）、OverlayFromLocalEditsR8Tests.R8_PartialCheckout_PlansBuildsAndPlaysLikeR4 は準備の package `TestResults/s34a-r8-package/base.json` の不在（96 行）。3 つの file は base..head の差分に無く、製品の code に届く前の検査で、head に依らない実行条件（env と準備物の不在）で落ちる。受け入れ条件・常時契約の不成立ではない。凍結した filter が部分一致で `[Explicit]` を拾うことは Harness README「読み違えやすい結果」の既知の挙動で、§6 の未実行にも予告がある。(b) `ContentUnitReleaseTests.Run_OriginRootUnderTheWorkspace_IsRejectedAndKeepsTheHead("unit")` は test の Snapshot が読む path が 260 文字（Unity 同梱 Mono の上限）で `DirectoryNotFoundException`。path は checkout の root（99 文字）に依り、test が動的に作る path は path 予算の保証の外（Harness README）。`Units/` の test は差分に無い。同じ head の検証用 checkout E（root 33 文字）で同じ class を 1 回流し、19 件全て Passed・step passed・自然終了、run の後の E は clean。以上から 34 件を受容し、このスライスの欠陥ではないと読む。
+  - T3（AC6・AC5 の接続確認）: 動作確認の取り直し 3（`s5b-oc4`）の原記録を判定の入力にした。対象 head が GO 候補 head と同じで、B 以外の実行担当が取った生の観測なので再実行しない（phases-and-handoff「動作確認（Phase B の後）」の判定 C との関係）。原記録を §5 の期待と直接比べた: R1 は script reload の後 `NotEntered`・observing false・enteredPlayTime 0、無関係な Error の後も record は同じ bytes。R2 は reload 有効（log に `Reloading assemblies for play mode.`）で初期値 `all-full|Built` の読戻し、窓の callback の後 `spring-full|Source`、`RequestVerify` の理由なし・ledger 空、spy は Unity の配りの呼出しの前から `calls=spring-full;`（1 回）・予約解除、配りの後も同じ、Play 前の保存値 `spring-full|Source`、`EnteredPlay`・observing true・record の policy `spring-full|Source`（keys=2、errors 0・exceptions 0）、Exit の後 observing false、Play 設定 `True|1`・入口の保存値 `|` に復元。Editor は signal・終了コード 0・強制なし、checkout の復元一致。log の `Exception` の語は stack の型の名前と、終了時の Pipeline の破棄だけ。
+  - 独立レビューの入力の読み: 「`-CheckHostEntry` が内部 API で積まれた delayCall を全部走らせる」は、`s5b-oc4` で配りの前に予約が既に解けていたので、AC5 の到達は Unity 自身の delayCall による観測と読む。R2-1（Built 系の競合検査の key 名の別登録の対照なし）は AC3 の経路ごとの列挙を求めておらず、上書きの key の接頭辞は `AlternateHost_LocalEditsPlay_PlacesTheOverlayKeysWithItsPrefix` が見るので阻害にしない（S5-d の入力のまま）。
+  - 後続の入力（阻害しない）: 判定の起点 filter を namespace の部分一致で書くと `[Explicit]` の scenario の段を拾い、毎回 33 件の失敗の読みが要る。後続の計画は判定 filter から `[Explicit]` の段を外す形で凍結する（検証の層の program の入力）。
+  - 判定必須のうち未実行: なし。誤った実装の patch の run は凍結なし。
 - 全回帰ゲート: 未実施
 
 ## 8. C' と D
