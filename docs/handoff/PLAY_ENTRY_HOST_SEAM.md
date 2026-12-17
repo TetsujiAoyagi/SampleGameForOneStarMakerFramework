@@ -3,13 +3,13 @@
 ## 0. 引継ぎ票
 
 - type: slice
-- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。B 差し戻し 3 を修正済み（§6）。動作確認の取り直し 3 は期待との差なし、発見 C の修正差分の確認と独立レビュー 2 巡目は阻害なし。判定 C 完了（§7）
+- status: Phase A revision 2 凍結（owner 承認 2026-12-17）。Phase B 完了（2026-12-17）。B 差し戻し 3 を修正済み（§6）。動作確認の取り直し 3 は期待との差なし、発見 C の修正差分の確認と独立レビュー 2 巡目は阻害なし。判定 C 完了（§7）。証拠の監査 PASS（§8）。全回帰ゲート通過（1c4cfdaf、§7）
 - branch: codex/s5-b-host-seam
 - implementation base commit: 2d0a6ad7fb9ded601cf39ae5fca35ce4d79f2c9f
 - implementation head commit: 1c4cfdafb8fdbc6e39112dc53dc6ef53f31004f6
 - risk: high（ログ定数の内部可視性と reload 後の監視先を扱うため）
 - owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18・20 章、README「試す」。
-- 次は全回帰ゲート（最終の head は implementation head `1c4cfdaf`。flow.md「全回帰ゲート」の空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回）。判定 C は GO（§7）、証拠の監査は PASS（§8）、両者の突き合わせは済み（§8）。実行担当は判定 C の session。結果は §7 の全回帰ゲートの欄に書く。通過したら Phase D。
+- 次は Phase D（owner のマージ判断）。全回帰ゲートは通過（§7）。判定 C は GO（§7）、証拠の監査は PASS（§8）、両者の突き合わせは済み（§8）。全回帰ゲートの Evidence はローカル固定済み（未昇格）、取得案内は引渡し先の `full-regression-gate-evidence.md`。D では Evidence の保存・引渡し確認、#265 との README の調整、harvest（後続の入力を上位計画へ）、HANDOFF 削除、task 終了を行う。
 - Phase A snapshot は不要（照合 script・期待値・patch なし。凍結入力はこの HANDOFF と固定 base だけ）。判定 C の evidence bundle はローカル固定済み（未昇格）、取得案内は引渡し先にあり、別 process の fetch で確認済み。B result（B→C）は未生成。証拠の監査の blind bundle（進行役→C'）は未生成。C' の blind bundle（独立レビュー 1・2 巡目）はローカル固定済み（未昇格）。A3 後の決定記録は PR 上の別記録、未開始。
 - task は s5-b-host-seam。Windows 側で 2026-12-17 に start し、status は active/end-not-recorded（version 1）。
 
@@ -257,7 +257,7 @@ PR #301 の 2026-12-16T23:27:38Z のコメント。読んだ head は `a3b5ae052
 
 ### 未実行
 
-- 全回帰ゲート（判定 C は §7 で完了）。
+- なし（全回帰ゲートは §7 で通過）。
 
 ## 7. 発見 C・判定 C
 
@@ -281,7 +281,7 @@ PR #301 の 2026-12-16T23:27:38Z のコメント。読んだ head は `a3b5ae052
   - 独立レビューの入力の読み: 「`-CheckHostEntry` が内部 API で積まれた delayCall を全部走らせる」は、`s5b-oc4` で配りの前に予約が既に解けていたので、AC5 の到達は Unity 自身の delayCall による観測と読む。R2-1（Built 系の競合検査の key 名の別登録の対照なし）は AC3 の経路ごとの列挙を求めておらず、上書きの key の接頭辞は `AlternateHost_LocalEditsPlay_PlacesTheOverlayKeysWithItsPrefix` が見るので阻害にしない（S5-d の入力のまま）。
   - 後続の入力（阻害しない）: 判定の起点 filter を namespace の部分一致で書くと `[Explicit]` の scenario の段を拾い、毎回 33 件の失敗の読みが要る。後続の計画は判定 filter から `[Explicit]` の段を外す形で凍結する（検証の層の program の入力）。
   - 判定必須のうち未実行: なし。誤った実装の patch の run は凍結なし。
-- 全回帰ゲート: 未実施
+- 全回帰ゲート（2026-12-17）: **通過（1c4cfdaf）。** 実行担当は判定 C の session。checkout は検証用 checkout E（`osm-v\s5a-E`、root 33 文字。この worktree の root 99 文字では判定 C の限定 run で 260 文字の path に当たったため）を記録 commit `5f7633d6`（implementation head からの差分は HANDOFF だけ）に合わせて使った。コマンドは `pwsh tools/Harness/watch-unity-run.ps1 -WithGraphics`（runner は空 filter の `pwsh tools/run-tests.ps1 -WithGraphics`）を 1 回。step は `status=passed`・`exitCode=0`、filter 空・withGraphics true、Unity は自然終了（終了コード 0、見張りの停止なし・`forcedStop` false）。XML は root `Passed`、total 4423・passed 4366・failed 0・inconclusive 0・skipped 57（skip は全て `[Explicit]` の test）、compile error 0。受容した失敗なし。所要 48 分 47 秒（01:14:02Z〜02:02:49Z）。run の後の checkout E は clean。XML・log・step.json と見張りの記録は Evidence としてローカル固定済み（未昇格）、取得案内は引渡し先の `full-regression-gate-evidence.md`（判定 C・C' の bundle には入れていない）。
 
 ## 8. C' と D
 
