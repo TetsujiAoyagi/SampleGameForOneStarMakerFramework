@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（差し戻しの後の判定 C（GO）・証拠の監査 2 巡目（PASS）・突き合わせを終えた。全回帰ゲートの前）
+- status: `C`（全回帰ゲート 通過（head `32924053`）。Phase C の全工程を終えた。Phase D（owner のマージ判断）の前）
 - branch: `claude/ss3-issuer-migration`（`develop` の `be0d2c8b` から）
 - implementation base commit: `be0d2c8b`（PR #303 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `329240532057c481519a81b60cb0b082159bc92d`
@@ -19,7 +19,7 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。2 つある。(1) 新しい head `32924053` の取り直しの bundle（限定 run・取り直した patch 13 件の run の生の結果、patch、patch を作った script、機械検査、再利用の表。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/judge-c-evidence-32924053.md`。(2) 前の head `669da1da` の bundle（再利用した patch 15 件の run はここに在る）。取得案内は同じ置き場の `judge-c-evidence.md`。どちらも git 管理外で、Artifact Storage の task `ss3-issuer-migration` に stage 済み。送信側の別 process の fetch は両方通った。受け取り側の取得の確認は未
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。新しい head `32924053` で作り直した。凍結した計画（`9e083d05` の HANDOFF）、Phase B の実装結果の抜粋（`e04dc9b0` の HANDOFF の §2.4 の表・§5.3 の B の表・§5.4 の「差し戻しで足した物」・§6）、完全 diff と修正差分（`669da1da..32924053`。どちらも HANDOFF を除く）、B の T1 の生の結果（`6d7bb305` と差し戻しの修正の分）。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/cprime-blind-bundle-32924053.md`（git 管理外）。同じ task に stage 済み。送信側の別 process の fetch は通った。証拠の監査は、これに上の evidence bundle の 2 つを加えて読む（前の `669da1da` の blind bundle は同じ置き場の `cprime-blind-bundle.md`。独立レビューの 1 巡目は進行役が作った packet を読んだ。§8）
 - 引継ぎ票:
-  - 次の Phase・役割: 全回帰ゲート（新しい最終の head）。差し戻しの後の発見 C・判定 C（GO）・証拠の監査 2 巡目（PASS）・その突き合わせは完了（§7・§8）。`flow.md` の「全回帰ゲート」に従い、implementation head `32924053`（その後の commit は HANDOFF だけ）で空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回流す（製品の code が変わったので全件。絞った run は使わない）。合否を §7 の「全回帰ゲート」の欄に書く（`669da1da` の run の記録は前の run として残す）。落ちたら `flow.md` の「落ちた時」に従い、B へ戻す所見を PR に書いて止まる。外部実装レビューの担当による修正差分の確認は owner が頼むなら受ける。owner が「まるまる頼む」と言ったので待たない。
+  - 次の Phase・役割: Phase D（owner のマージ判断と、その後の保存・引渡し確認・harvest・HANDOFF の削除）。全回帰ゲートは最終の head `32924053` で通過した（§7 の「全回帰ゲート」。既知の終了 stall で止めた run を `flow.md` の恒久の例外で通過とした）。差し戻しの後の発見 C・判定 C（GO）・証拠の監査 2 巡目（PASS）・その突き合わせも完了（§7・§8）。マージする head までの差分が文書・HANDOFF だけなら流し直さない（`flow.md` の「通過の後に head が変わった時」）。
   - B の差し戻しの修正の結果: §6 の「差し戻しの修正」（再現 test 3 件は修正前の head で赤、修正後の T1 で Passed）。
   - その後の工程（`flow.md` の「取り直し」。範囲は進行役が 2026-12-17 に決め、owner が承認した）: 発見 C（修正差分だけを読む。EX-1・EX-2 が閉じたかと、新しい阻害が無いか）→ 判定 C（新しい head で: 限定 run（patch なし、元の filter に足した test を加える）を 1 回取り直す。`SessionSeasonController.cs` を触る patch P9・P10・P11・P12・P13a・P14・P17・P18・P21・P23 を取り直す（点検 1。AC8〜AC10 の行は点検 4 にも当たる）。`DistanceSeasonIntegrationTests` の共有の helper・fake・SetUp を変えたなら P1・P2・P5・P13b も取り直す（点検 2・3）。修正が P6 の経路（controller の Event の入口）に届くなら P6 も取り直す（手順 4）。P3・P4・P4b・P16・P19・P20・P7・P8・P15・P22 は点検 1〜4 を満たせば元の run（`669da1da`）を再利用する。差し戻しで足した patch は新しく取る。再利用の表を §7 に書き、evidence bundle と C' blind bundle を新しい head で作り直す）→ 証拠の監査（C'。修正差分と取り直した証拠と再利用の表）→ 突き合わせ → 全回帰ゲート（新しい最終の head で空 filter・`-WithGraphics` を 1 回。製品の code が変わるので絞った run は使わない）→ Phase D。外部実装レビューの担当による修正差分の確認は owner が頼むなら受ける。owner が「まるまる頼む」と言ったので、ゲートはそれを待たない（発見 C と証拠の監査が EX-1・EX-2 の解消を確かめる）。
   - 担当の分け方: 各工程は新しい session で始める。独立レビューと証拠の監査は Phase A〜C に関与していない担当（使えるなら OpenAI の Codex。起動の前に最小のプローブで確かめる。使えなければ Anthropic の新しい session で `独立性制約あり`）。
@@ -686,7 +686,20 @@ P7・P11・P12・P15・P22 の名指しの test は移植で名前が変わり�
 
 ### 全回帰ゲート
 
-- 状態: 未実施（最終の head `32924053` の run の前。下の `669da1da` の run は通過したが、差し戻しで最終の head でなくなった）。以下は `669da1da` の run の記録。
+- 状態: 通過（head `32924053`）。下の「最終の head の run」が通過の記録。その下は前の run（`669da1da`。通過したが、差し戻しで最終の head でなくなった）の記録として残す。
+
+#### 最終の head の run（`32924053`、2026-12-17）
+
+- 流した head: `32924053`（implementation head。引き継いだ commit `a43d5fe4` との差分は HANDOFF だけ: `git diff --name-only 32924053 a43d5fe4` は `docs/handoff/SCENE_SYSTEM_SS3_ISSUER_MIGRATION.md` の 1 件）。検証用の checkout `D:/repositories/unity/osm-v/ss3j`（`32924053` の detached、run の前も後も clean）。開始の照合: 引き継ぐ commit `a43d5fe4` = 作業の worktree の HEAD、clean。PR #306 の timeline の新着は証拠の監査 2 巡目の転記まで（ゲートを止める物なし）。起動の前に CIM で `Unity.exe` が 0 個である事を確かめた（summary の `unityAtStart` も空）。
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -RepoRoot D:\repositories\unity\osm-v\ss3j -WithGraphics -OutputRoot <作業の checkout>\TestResults\ss3-gate-full-32924053`（空 filter の `run-tests.ps1 -WithGraphics`）。
+- 結果: step `status=passed`・`exitCode=0`、`failure` なし、`filter` 空・`withGraphics` 真、compile error 0。XML: total 4448 / passed 4391 / failed 0 / skipped 57 / inconclusive 0、root の result `Passed`。skipped 57 は前の run（`669da1da`）の `nonPassedCases` と同じ集合（全件一致を機械で照合）。total が前の run より 3 件多いのは、差し戻しの修正で足した再現 test 3 件（§6）。
+- 終わり方: 既知の終了 stall で見張りが止めた run（`flow.md` の「全回帰ゲート」の恒久の例外で通過とした）。XML の完成 09:12:00Z（`unity.log` は `Test run completed. Exiting with code 0 (Ok). Run completed.` と Package Manager の停止まで進んだ）の後、grace 120 秒を過ぎても Unity が残り、thread 1 本で CPU 時間が 30 秒で約 30 秒増えていた。見張りが自分の run の Unity（PID 29632、親は runner の pwsh 32892、argv の `-projectPath`・`-testResults` が一致）を確かめて 09:14:30Z に `Terminate`（戻り値 0、停止を確認）。止めた後に runner が終わり step が書かれた。見張りの終了コード 0、`watchReason=runner-exited-after-forced-stop`、`forcedStop`・`stopConfirmed`・`runnerExitedAfterStop` が真。stall の原因の調査はしていない（停止規則）。
+- 受容した既知の失敗と結んだ課題: なし。
+- 所要時間: 起動から見張りの終わりまで約 51 分（XML の test の時間 約 48.0 分）。
+- 生の結果: 作業の checkout `D:/repositories/unity/osm-s4d5` の `TestResults/ss3-gate-full-32924053`（git 管理外。`1adc5be0-…/` の `results.xml`・`unity.log`・`step.json`・`stall-note.json`、`watch-summary.json`、`launcher.json`、runner の標準出力）。判定 C の evidence bundle と C' blind bundle には入れていない。
+- 担当・モデル: Claude（Anthropic）、新しい session（全回帰ゲートの実行担当。実装の session ではない）。
+
+#### 前の run（`669da1da`）
 - 流した head（最終の head）: `669da1da`（implementation head。引き継いだ commit `781fb36b` との差分は HANDOFF だけ）。検証用の checkout `D:/repositories/unity/osm-v/ss3j`（`669da1da` の detached、clean、判定 C と同じ）。開始の照合: PR #306 の timeline の新着は証拠の監査の転記まで（ゲートを止める物なし）。起動の前に CIM で `Unity.exe` が 0 個である事を確かめた（summary の `unityAtStart` も空）。
 - コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -RepoRoot D:\repositories\unity\osm-v\ss3j -WithGraphics -OutputRoot <作業の checkout>\TestResults\ss3-gate-full`（空 filter の `run-tests.ps1 -WithGraphics`。`Start-Process` で切り離した）。
 - 結果: step `status=passed`・`exitCode=0`、`failure` なし、`filter` 空・`withGraphics` 真、compile error 0。自然終了（`forcedStop` 偽、見張りの理由 `runner-exited`、Unity の終了コード 0、`unity.log` に `Exiting with code 0 (Ok)`）。XML: total 4445 / passed 4388 / failed 0 / skipped 57 / inconclusive 0、root の result `Passed`。skipped 57 は `[Explicit]` 等の Player・Build の end-to-end と計測の test（`StreamingPolicyMeasurementTests` の `S92_AC5_6_*` 7、`ContentUnit*Cases` 16、`OverlayFromLocalEditsR8Tests` 2、`PlayerKindEndToEndTests` 14、`PlayerOverlayEndToEndTests` 18。SS-2 のゲートと同じ集合）。
