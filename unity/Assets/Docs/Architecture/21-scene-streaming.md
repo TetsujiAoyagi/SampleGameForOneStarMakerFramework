@@ -126,7 +126,7 @@ Main (ルート)
 
 上図が現況である。四季は同じ 9×6 座標を持ち、論理 Resource は Season 4 + Lighting 4 + Cell 216 + Environment 216 = 440、Scene payload は Lighting 4 + Cell Full/Whitebox 432 + Environment 216 = 652。旧 `World` ノードと一括生成器は残さない。
 
-初期化は `Season_Spring` Ready → `Spring_Cell_0_4` Ready → WorldReady 通知 → Player の Teleport / focus 登録 / 入力 ON → 距離 Tick 開始の順。季節と源流の Add は `IScenes.Add` の await で Ready の個体を得る（[§05 §5.14](05-scene.md)。旧い Add の戻りは Ready を意味しない）。季節切替では、旧枝の発行元（major Event・距離・companion のドライバ）を同期に止めた後、捕捉した季節の個体の `Remove` を 1 回 await してから次の Season を Add する。`SessionSeasonController` は `IScenes` を持たず、Ready の個体（`ISceneInstance`）を返す adder と、個体を外す remover（`Func<ISceneInstance, CancellationToken, UniTask<SceneEnd>>`）の 2 つの delegate を constructor で受ける（配線は `InGameSessionScene` の `ReadyAdder(Scenes)`・`BranchRemover(Scenes)`）。季節の `Remove` は、枝の中の受理済みの要求とロード中の子孫（距離のセル、companion、major Event、`NecessaryAlways` の Lighting・Atmosphere VFX）が全部終わってから戻る（[§05 §5.14](05-scene.md) の「木を閉じる」）。Game の台帳（`IssuedSceneOperationRegistry`・`SceneTerminalTracker`・`DistanceSceneOperations`）は SS-3 まで残るが、枝の撤去では待たない。`Remove` が戻った直後に台帳の未完了・生存・残件が全部 0 である事を、Framework の契約を Game の外から確かめる観測として test で使っている。待機を取り消した後の再要求は、同じ季節へ戻る場合も、保持した旧い季節の個体へ remover をもう一度 await してから発行する（同じ世代の部分木の結果を得る）。部分木の中で解放が失敗していれば、切替は `SceneReleaseFailedException` で失敗し、次の Season を発行しない（旧い季節の `WhenEnded` が `Removed` でも成功と扱わない）。Director の閉鎖を観測した枝は、切替を `ObjectDisposedException` で失敗させ、次の Season を発行しない。Session 終了は新規発行を止め（停止した枝への距離 Add は Tick へ投げず、失敗したタスクで拒否する）、lifecycle callback 内で drain を await しない。
+初期化は `Season_Spring` Ready → `Spring_Cell_0_4` Ready → WorldReady 通知 → Player の Teleport / focus 登録 / 入力 ON → 距離 Tick 開始の順。季節の枝の発行元は、親の個体を指す入口で出す（[§05 §5.14](05-scene.md)）: 季節は `InGameSession` の個体（`Self`）を親に、源流・距離のセル・major Event は季節の個体を親に、companion はセルの個体を親に `AddChild` で出し、撤去は個体の `Remove` で出す。`SessionSeasonController` は `IScenes` と Session の個体を constructor で受け（配線は `InGameSessionScene`）、季節と源流の Add の await で Ready の個体を得る。距離の backend（`SceneDirectorStreamingBackend`）は枝ごとに作り、その枝の季節の個体を親に持つ（§8）。companion の driver は、その枝の季節の個体と距離の driver を生成の時に固定して持つ。major Event の完了の通知先は、要求の context（`MajorEventCompletion`）で Event の個体に渡す。旧い枝の発行元が遅れて出した Add は、親（旧い季節の個体）が閉じているので Framework が拒否し、同じ名前の季節の次の世代にも作用しない。旧い枝の Remove は自分の親の下の個体だけを外す。季節切替では、旧枝の発行元（major Event・距離・companion のドライバ）を同期に止めた後、季節の個体の `Remove` を 1 回 await してから次の Season を Add する。季節の `Remove` は、枝の中の受理済みの要求とロード中の子孫（距離のセル、companion、major Event、`NecessaryAlways` の Lighting・Atmosphere VFX）が全部終わってから戻る（[§05 §5.14](05-scene.md) の「木を閉じる」）。Game は発行済みの要求の台帳と終端の追跡を持たない。待機を取り消した後の再要求は、同じ季節へ戻る場合も、保持した旧い季節の個体の `Remove` をもう一度 await してから発行する（同じ世代の部分木の結果を得る）。季節が Ready の後・源流の Ready の前に切替が取り消された時も、受理された季節の個体を外す対象として残し、次の要求がその `Remove` を待ってから発行する。源流の Add が失敗したら、季節の個体の `Remove` を 1 回 await して枝を外し、元の失敗を投げる。部分木の中で解放が失敗していれば、切替は `SceneReleaseFailedException` で失敗し、次の Season を発行しない（旧い季節の `WhenEnded` が `Removed` でも成功と扱わない）。Director の閉鎖（`IScenes.Closed`）を観測した枝は、切替を `ObjectDisposedException` で失敗させ、次の Season を発行しない。Session 終了は新規発行を止め（停止の印を同期に立てる。距離の Add は停止ゲートが内側へ渡さず失敗したタスクで返し、季節・源流は発行の直前に停止を見る）、lifecycle callback 内で drain を await しない。
 
 ### Cell 作業単位と子シーン（CCS / 2026-07-26）
 
@@ -137,7 +137,7 @@ Cell は「距離ストリーミングの境界」であると同時に、**人�
 | 距離判断の単位 | 常に Cell。`WorldStreamingController` は Cell identity だけを見る |
 | Full ティア | Unity シーンを SceneDirector で Load（Prefab 直ストリーミングへ逃げない） |
 | 子の LoadType | 既定 `OnDemand`。Cell `AddScene` で Environment 等は自動ロードされない |
-| 子の明示ロード | `SessionCellCompanionLoadDriver` が resident Cell の `Children` を列挙し、起動時 companion set に入る職種 child を Cell Stable 後に `AddScene` |
+| 子の明示ロード | `SessionCellCompanionLoadDriver` が resident Cell の `Children` を列挙し、起動時 companion set に入る職種 child を、Cell の個体（季節の個体の下で Ready）を親に `AddChild` で出す |
 | 子の Unload | 親 Cell Unload の再帰破棄に任せる（ダングリング防止）。ロード時の引っ張りとは別 |
 | フォルダ境界 | Scene identity の実行単位とディスクフォルダを揃える。実行物は `SampleGame/.../InGameSession/Seasons/` 配下に集約 |
 
@@ -297,8 +297,8 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 
 - Controller は純 C#・MonoBehaviour 非使用。テストは FakeSceneDirector（`ISceneStreamingBackend` インターフェース経由）で行う
 - **`ISceneStreamingBackend`**（`AddCell` / `RemoveCell` の2メソッド程度）を Controller と SceneDirector の間に挟む。これが §11 撤退ラインの差し替え点になり、Proxy ティア（§22）も同型のバックエンドとして追加する
-- 要求と個体を追う呼び手には、任意の能力 **`ITrackedSceneStreamingBackend`**（`BeginAdd` / `BeginRemove` / `Closed`）がある。SceneSystem の `SceneOperation` と閉鎖をそのまま転送し、独自の操作型・寿命表は持たない。`SceneDirectorStreamingBackend` が実装し、従来の `RequestAdd` / `RequestRemove` も同じ priority・Verbose・表示なしで同じ本体を通る
-- **backend の組み立て。** `SceneDirectorStreamingBackend` は `(ISceneOperations, ISceneQuery)` から組み立てる。Scene の中では、注入された `SceneOperations` と `SceneQuery` を渡す（`InGameSessionScene`。具象の `SceneDirector` への downcast は要らない）。具象の `SceneDirector` を受ける constructor は互換で残している。`IsLoaded` は従来どおり Stable で読む。距離のセルの発行元を新しい入口（`IScenes`）へ移すのは SS-3
+- **backend の組み立て。** `SceneDirectorStreamingBackend` は `IScenes` と任意の親の個体（`ISceneInstance`）から組み立てる（具象の `SceneDirector` を受ける constructor は親を持たない互換）。親を持つ backend は、`RequestAdd` を親の下の `AddChild`（priority・Verbose・表示なし）で出し、`RequestRemove` を名前の最新の世代がその親の下に在る時だけ個体の `Remove`（撤去の span は Verbose）で出す。別の親の下の同じ名前の個体には触れない。親は構築の時の個体の参照で持ち、差し替えない。季節の枝は枝ごとに backend を作る（§4）。親が閉じた後の `RequestAdd` は拒否で終わり、`WorldStreamingController` が観測する。`RequestRemove` の完了は個体の寿命の終わり（ロード中のセルは Ready の後に外れてから）で、`WorldStreamingController` はその間 in-flight の印を持つ（政策は変わらない）
+- **`IsLoaded` の意味。** 名前の最新の世代が Ready に達していて撤去・取消が始まっていない（`ISceneInstance.IsAvailable`）時だけ true。親を持つ backend は、その個体の `Parent` が親と同じ参照である事も求める。Ready の前（Stable を含む）と撤去の始まった後は false
 - **枝の閉じ方。** 季節の枝は、発行元を止めた後に季節の個体の `Remove` を 1 回 await して閉じる（§4 の「シーンツリー構成」）。名前の旧い Unload と Game の台帳の待ちは枝の撤去に使わない。撤去の間に止まる前の発行元が出した名前だけの Add は、閉じている季節の下には受理されず拒否で終わり、枝を作り直さない（[§05 §5.14](05-scene.md)）
 
 ---
