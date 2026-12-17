@@ -19,8 +19,8 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 25 件の run の生の結果、patch、patch を作った script、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss3-issuer-migration` に stage 済み。送信側の別 process の fetch は通った。受け取り側の取得の確認は未
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。凍結した計画（`9e083d05` の HANDOFF）、Phase B の実装結果の抜粋（`669da1da` の HANDOFF の §2.4 の表・§5.3 の B の表・§6）、完全 diff（HANDOFF を除く）、B の T1 の生の結果。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/cprime-blind-bundle.md`（git 管理外）。同じ task に stage 済み。送信側の別 process の fetch は通った。証拠の監査は、これに上の evidence bundle を加えて読む（独立レビューの 1 巡目は進行役が作った packet を読んだ。§8）
 - 引継ぎ票:
-  - 次の Phase・役割: 証拠の監査（C' の後半。発見 C・独立レビュー・判定 C は完了。§7・§8）。上の C' blind bundle と判定 C の evidence bundle（取得案内は上の 2 行）だけを入力に、証拠が凍結条件（§2.3・§2.8・§5.4）を満たすかを確かめ、§8 に書く。判定 C の記録（§7）と発見 C の所見は渡さない。
-  - その後の工程（`flow.md` の順。`risk: high`）: 判定 C と証拠の監査の所見の突き合わせ → 全回帰ゲート（`-WithGraphics`、空 filter、最終の head で 1 回）→ Phase D（owner のマージ判断）。証拠の監査の指摘で head が変われば B へ戻し、判定 C は `flow.md` の「限定 run と patch の run の再利用」で取り直しを決める。
+  - 次の Phase・役割: 全回帰ゲート（発見 C・独立レビュー・判定 C（GO）・証拠の監査（PASS）・その突き合わせは完了。§7・§8。owner は外部実装レビューを頼んでいないので待たない）。`flow.md` の「全回帰ゲート」に従い、implementation head `669da1da`（その後の commit は HANDOFF だけ）で空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回流し、合否を §7 の「全回帰ゲート」の欄に書く。落ちたら `flow.md` の「落ちた時」に従い、B へ戻す所見を PR に書いて止まる。
+  - その後の工程（`flow.md` の順。`risk: high`）: Phase D（owner のマージ判断）。証拠の監査の指摘で head が変われば B へ戻し、判定 C は `flow.md` の「限定 run と patch の run の再利用」で取り直しを決める。
   - 担当の分け方: 各工程は新しい session で始める。独立レビューと証拠の監査は Phase A〜C に関与していない担当（使えるなら OpenAI の Codex。起動の前に最小のプローブで確かめる。使えなければ Anthropic の新しい session で `独立性制約あり`）。
   - 読む範囲: 既定（SKILL.md の表。証拠の監査は HANDOFF を読まず、所定の blind 入力だけ。B の §6 は C' blind bundle の `phase-b-result-669da1da.md` に入っている）。突き合わせと全回帰ゲートの担当は §7 の判定 C を読む。
   - 必要な権限: 証拠の監査は bundle の fetch（Artifact Storage の通常操作。sandbox の外）と読むだけ（Unity は要らない。同じ test の再実行は必須にしない）。全回帰ゲートは検証用の checkout での Unity の EditMode（`-WithGraphics`。他の session の Unity と重ねない。判定 C が使った検証用の checkout `D:/repositories/unity/osm-v/ss3j`（`669da1da` の detached、register 済み、Library あり）を使ってよい）。
@@ -581,11 +581,16 @@ P7・P11・P12・P15・P22 の名指しの test は移植で名前が変わり�
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 完了、証拠の監査 未実施
+- 状態（工程ごと）: 独立レビュー 完了、証拠の監査 完了
 - 独立レビュー 1 巡目（読んだ head `669da1da`）: **阻害の指摘なし**。担当は OpenAI Codex（`gpt-5.6-luna`、effort high、`codex exec`、新しい session）で、Phase A〜C に関与していない別系列。blind の入力は進行役が固定 commit から作った packet だけ（凍結版 `9e083d05` の HANDOFF、`669da1da` の HANDOFF の §6 と B が埋めた §2.4・§5.3 の表、`be0d2c8b..669da1da` の完全 diff（HANDOFF を除く）、`669da1da` の `unity/Assets` の framework・SampleGame・Docs と `AGENTS.md`、B の T1 の生の結果、規則の文書）。発見 C の所見・PR は渡していない。静的レビューで test は流していない。
   - 確かめた事: AC1〜AC17・I1〜I5・E1〜E6・常時契約に blocker の基準を満たす違反なし。§5.3 の表の各行は、対応先が同じ保証を言明しているか、旧い内部の仕組みを消して §2.4 で不要と分類した保証へ置き換えたものと読めた（行ごとの確認は PR のコメント）。B の §6 の計画との差は凍結条件の意味を変えていない。T1 の生の結果（641 Passed、failed 0、step passed、自然終了）は B の記録と合う。
   - 非阻害: R1-N1 `ISceneStreamingBackend.RequestAdd` の公開の doc comment が「Ready で完了」を明記していない（`ISceneStreamingBackend.cs:13`）。後続で明文化する入力。R1-N2 B 適応 2・5 は凍結条件の意味を変えていない（確認の記録）。
   - 見られなかった範囲: patch P1〜P23 の run（判定 C の範囲）、test の実行。
+- 証拠の監査 1 巡目（読んだ head `669da1da`）: **PASS（阻害の指摘なし）**。担当は OpenAI Codex（`gpt-5.6-luna`、effort high、`codex exec`、独立レビューとは別の新しい session）で、実装にも判定にも関わっていない別系列。入力は判定 C が stage した C' blind bundle と evidence bundle（進行役が `artifacts.ps1 fetch` で取得し、加工せずに packet に置いた。`runs.zip` は別の folder に展開した写しも置いた）、`669da1da` の `unity/Assets`・`AGENTS.md`・runner と Harness の README、規則の文書だけ。発見 C・判定 C の結論・所見と PR は渡していない。
+  - 確かめた事: 限定 run は step passed・exit 0・自然終了・`-WithGraphics`・641/641 Passed・compile error 0、filter は起点 filter を含み広げた理由が MANIFEST に在る、§2.3・§2.4・§5.3・§5.4 の名指しの test が全部 `Passed`、`runs-index.txt` の 188 file が hash・bytes で一致。patch 25 件（P1〜P23、P4b、P13a、P13b）は全部、製品の code だけを変え、言明どおりの誤り 1 つを入れ、名指しの test が入れた誤りに由来する理由で Failed。機械検査（contract-audit、docs-audit、§5.2）は凍結した期待どおり。未観測の受け入れ条件なし。
+  - 非阻害: A1-N1 docs-audit は `b4b8eace`（`669da1da` との差は HANDOFF だけ）で流した。A1-N2 P21 の compile error の試行は数に入れていない。A1-N3 patch の run には tree が dirty な事を拒む `StreamingPolicyMeasurementTests` の 7 件の失敗が毎回在るが、patch の run の成立と名指しの test の因果を妨げない。
+  - 見られなかった範囲: 同じ test の再実行（実行環境なし）、全回帰（全回帰ゲートの範囲）。
+- 判定 C と証拠の監査の所見の突き合わせ（進行役、2026-12-17。両方の記録の後に初めて並べた）: 結論は GO と PASS で一致する。patch 25 件の赤、限定 run 641/641、機械検査の読みも一致する。判定 C が「形が違う」とした P2（名前の Remove が次の枝のロード中のセルに届いて `Within` で落ちる）を、監査は「赤の理由が誤り由来」と読み、食い違わない。判定 C の AC17 の (f)（options なしの Remove は `Completed` の即時の stage だけを言明する）と、監査の A1-N1〜N3 は、どちらも阻害でなく、互いの結論を変えない。独立レビューの R1-N1（`ISceneStreamingBackend.RequestAdd` の doc comment）と発見 C の非阻害の所見は後続の入力として残す。全回帰ゲートへ進める。
 
 ## 9. Phase D
 
