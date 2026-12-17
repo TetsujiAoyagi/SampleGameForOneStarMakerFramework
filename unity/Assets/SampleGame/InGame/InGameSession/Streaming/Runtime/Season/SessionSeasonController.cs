@@ -111,6 +111,13 @@ namespace SampleGame.InGame.Streaming
         /// <summary>active な Season 枝の major Event を要求する。受理と状態は枝の <see cref="MajorEventDriver"/> が持つ。</summary>
         internal MajorEventRequestResult RequestMajorEvent(string eventIdentity)
         {
+            // 停止の後は driver の有無に依らず拒否する（停止の通知の中から再入した枝の確立が driver を作りかけても届かせない）。
+            if (_stopped)
+            {
+                _logger.ZLogWarning($"Major event request rejected after the stop: '{eventIdentity}'");
+                return MajorEventRequestResult.Rejected;
+            }
+
             if (_majorEventDriver == null)
             {
                 _logger.ZLogWarning($"Major event request rejected without a season branch: '{eventIdentity}'");
@@ -235,7 +242,8 @@ namespace SampleGame.InGame.Streaming
                 {
                     _companionDriver?.Start();
                     // 切替後は既に WorldReady 済みなので距離 Tick を再開する。初回 Ensure は呼び出し側が Start する。
-                    if (_worldReadySucceeded)
+                    // companion の Start から停止へ同期に再入しうるので、距離の Start の直前にもう一度見る（停止の後に loop を始めない）。
+                    if (_worldReadySucceeded && !_stopped)
                     {
                         _streamingDriver?.Start();
                     }
@@ -250,6 +258,8 @@ namespace SampleGame.InGame.Streaming
             catch (Exception ex) when (_stopped || ct.IsCancellationRequested)
             {
                 // 取消は待たずに抜ける。受理された季節は次の要求の TearDown がその Remove を待ってから発行する。
+                // 枝の発行元は止める。停止が季節の Ready の通知から同期に再入した時は、停止の後に作った発行元が止まっていない。
+                StopBranchIssuers();
                 KeepAcceptedSeasonForRemoval(acceptedSeason, season);
                 _worldReady.TrySetCanceled();
                 throw new OperationCanceledException("Season branch canceled.", ex, ct);
@@ -259,7 +269,7 @@ namespace SampleGame.InGame.Streaming
                 // 失敗した Add は FW が回収済み。受理された季節があれば、その部分木（源流を含む）を 1 回の Remove で外してから投げる。
                 if (acceptedSeason != null)
                 {
-                    await RemoveSeasonOnFailureAsync(acceptedSeason);
+                    await RemoveSeasonOnFailureAsync(acceptedSeason, season);
                 }
 
                 throw;
@@ -377,7 +387,12 @@ namespace SampleGame.InGame.Streaming
             _branchClosing = true;
         }
 
-        private async UniTask RemoveSeasonOnFailureAsync(ISceneInstance acceptedSeason)
+        /// <remarks>
+        /// Remove が戻らずに抜けた時（解放の失敗、停止・閉鎖で待ちをやめた時）は、季節を外し終えていない物として残す。
+        /// 次の要求の TearDown が同じ個体の Remove をもう一度 await する（同じ世代は同じ部分木の結果を返すので、
+        /// 解放の失敗なら次の要求も失敗し、次の季節を発行しない）。
+        /// </remarks>
+        private async UniTask RemoveSeasonOnFailureAsync(ISceneInstance acceptedSeason, string season)
         {
             StopBranchIssuers();
             try
@@ -389,6 +404,7 @@ namespace SampleGame.InGame.Streaming
             catch (Exception ex)
             {
                 _logger.ZLogWarning(ex, $"Failed season remove during ensure recovery");
+                KeepAcceptedSeasonForRemoval(acceptedSeason, season);
             }
         }
 

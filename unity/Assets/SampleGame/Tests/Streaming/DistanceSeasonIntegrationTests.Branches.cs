@@ -371,5 +371,131 @@ namespace OneStarMaker.Tests.Streaming
                 gate.TrySetResult();
             }
         });
+
+        // ─── 差し戻し（外部実装レビュー EX-1・EX-2）で足した物 ───
+
+        /// <summary>
+        /// AC10（EX-1）: 切替で次の季節の Ready の通知の中から同期に停止すると、その後に作られかけた枝の発行元も止まっていて、
+        /// 停止の後の major Event の要求は Rejected で、Event の Add は IScenes へ届かない。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator StopInSeasonReady_RejectsMajorEventAfterStop()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var world = DistanceWorld.Build(this, includeCompanionAndEvent: true);
+            await world.EnsureSpringAsync();
+            await Within(world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None));
+            var springReady = 0;
+            world.OnEvent = sceneEvent =>
+            {
+                if (sceneEvent.Type == SceneEventType.Ready && sceneEvent.SceneIdentify == DistanceWorld.SpringSeason)
+                {
+                    springReady++;
+                    world.Season.StopWorldOperations();
+                }
+            };
+
+            // 切替の ct は停止と結ばれていない（季節の Add は停止で取り下げられず、Ready の後に枝の確立へ進む）。
+            var switching = await CaptureAsync(world.Season.RequestSeasonAsync("Spring", 0, 4, CancellationToken.None));
+            Assert.That(springReady, Is.EqualTo(1), "前提: 次の Season_Spring の Ready の中で停止した");
+            Assert.That(switching, Is.InstanceOf<OperationCanceledException>(), world.Describe("前提: 停止で切替は取消で終わる"));
+
+            var eventAdds = world.Scenes.CountAdds(DistanceWorld.SpringEvent);
+            Assert.That(world.Season.RequestMajorEvent(DistanceWorld.SpringEvent), Is.EqualTo(MajorEventRequestResult.Rejected), world.Describe("EX-1: the event request after the stop"));
+            Assert.That(world.Scenes.CountAdds(DistanceWorld.SpringEvent), Is.EqualTo(eventAdds), world.Describe("EX-1: the event Add reached IScenes after the stop"));
+            await world.HoldAsync("EX-1: no event after the stop", () => world.Find(DistanceWorld.SpringEvent) == null && world.CreatedCount(DistanceWorld.SpringEvent) == 0);
+            Assert.That(world.Season.IsStreamingActive, Is.False, world.Describe("EX-1: the distance driver started"));
+            Assert.That(world.Season.IsCompanionRunning, Is.False, world.Describe("EX-1: the companion driver started"));
+        });
+
+        /// <summary>
+        /// AC10（EX-1 の近接）: 切替の終わりに companion の driver の Start の中から同期に停止すると、その後に距離の driver を Start しない
+        /// （停止を巻き戻さない）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator StopInCompanionStart_DoesNotStartDistanceDriver()
+            => UniTask.ToCoroutine(async () =>
+        {
+            DistanceWorld? world = null;
+            var armed = false;
+            var stops = 0;
+            var logger = new CallbackLogger(message =>
+            {
+                if (armed && message.Contains("SessionCellCompanionLoadDriver loop started"))
+                {
+                    armed = false;
+                    stops++;
+                    world!.Season.StopWorldOperations();
+                }
+            });
+            world = DistanceWorld.Build(this, logger: logger);
+            await world.EnsureSpringAsync();
+            Assert.That(world.Season.IsStreamingActive, Is.True, "前提: 初回の枝で距離の driver は回っている");
+
+            armed = true;
+            await Within(world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None));
+
+            Assert.That(stops, Is.EqualTo(1), "前提: Summer の companion の driver の Start の中で停止した");
+            Assert.That(world.Season.IsStreamingActive, Is.False, world.Describe("EX-1: the distance driver started after the stop"));
+            Assert.That(world.Season.IsCompanionRunning, Is.False, world.Describe("EX-1: the companion driver runs after the stop"));
+        });
+
+        /// <summary>
+        /// AC8・AC9（EX-2）: 源流の Add が失敗し、回収の季節の Remove が部分木の解放の失敗で終わると、その季節は外し終えていない物として残る。
+        /// 次の別の季節の要求は、その季節の Remove をもう一度 await して <see cref="SceneReleaseFailedException"/> で失敗し、次の季節を発行しない。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator OriginFailureWithSeasonReleaseFailure_DoesNotIssueNextSeason()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var world = DistanceWorld.Build(this);
+            world.OnCreated = created =>
+            {
+                if (created.SceneResource.Identity == DistanceWorld.SpringOrigin)
+                {
+                    created.StabledAction = () => UniTask.FromException(new InvalidOperationException("ss3 ex2 origin stabled fault"));
+                }
+            };
+            world.UnloadFaults[DistanceWorld.SpringLighting] = new InvalidOperationException("ss3 ex2 lighting release fault");
+            LogAssert.Expect(LogType.Exception, new Regex("ss3 ex2 origin stabled fault"));
+            LogAssert.Expect(LogType.Exception, new Regex("ss3 ex2 lighting release fault"));
+
+            var failure = await CaptureAsync(world.Season.EnsureInitialWorldAsync(CancellationToken.None));
+            Assert.That(failure, Is.InstanceOf<SceneNotReadyException>(), world.Describe("前提: 源流の失敗"));
+            // WorldReady も同じ失敗で終わる（観測しない失敗は後の test の未観測例外のログになる）。
+            await CaptureAsync(world.Season.WaitUntilWorldReady(CancellationToken.None));
+            Assert.That(world.RemoveCalls, Is.EqualTo(1), world.Describe("前提: 回収の季節の Remove を 1 回出した"));
+
+            var next = await CaptureAsync(world.Season.RequestSeasonAsync("Summer", 0, 4, CancellationToken.None));
+            Assert.That(next, Is.InstanceOf<SceneReleaseFailedException>(), world.Describe("EX-2: the next season request"));
+            Assert.That(world.Scenes.CountAdds(DistanceWorld.SummerSeason), Is.Zero, world.Describe("EX-2: the next season Add reached IScenes"));
+            await world.HoldAsync("EX-2: Summer is not created", () => world.CreatedCount(DistanceWorld.SummerSeason) == 0);
+            await world.WaitAsync(
+                "EX-2 flows settled",
+                () => world.Director.InFlightOperationCount == 0 && world.Director.UnloadClaimCount == 0);
+        });
+
+        /// <summary>整形したメッセージを同期に渡す logger（driver の処理の中の決まった時点から再入する test 用）。</summary>
+        private sealed class CallbackLogger : Microsoft.Extensions.Logging.ILogger
+        {
+            private readonly Action<string> _onMessage;
+
+            internal CallbackLogger(Action<string> onMessage)
+            {
+                _onMessage = onMessage;
+            }
+
+            public void Log<TState>(
+                Microsoft.Extensions.Logging.LogLevel logLevel,
+                Microsoft.Extensions.Logging.EventId eventId,
+                TState state,
+                Exception? exception,
+                Func<TState, Exception?, string> formatter)
+                => _onMessage(formatter(state, exception));
+
+            public bool IsEnabled(Microsoft.Extensions.Logging.LogLevel logLevel) => true;
+
+            public IDisposable? BeginScope<TState>(TState state) where TState : notnull => null;
+        }
     }
 }
