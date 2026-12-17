@@ -4,6 +4,7 @@ using System;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.SceneSystem;
+using SampleGame.InGame.World;
 using ZLogger;
 
 namespace SampleGame.InGame.Streaming
@@ -39,7 +40,7 @@ namespace SampleGame.InGame.Streaming
         OtherEventActive,
     }
 
-    /// <summary>driver の状態。Idle → Loading（受理）→ Live（Stable を観測）→ Ending（完了・失敗）→ Idle（終端を観測）。</summary>
+    /// <summary>driver の状態。Idle → Loading（受理）→ Live（Ready を観測）→ Ending（完了・失敗）→ Idle（個体の終わりを観測）。</summary>
     internal enum MajorEventDriverState
     {
         Idle,
@@ -49,72 +50,58 @@ namespace SampleGame.InGame.Streaming
     }
 
     /// <summary>
-    /// Season 枝 1 本の major Event（Season 直下の独立 Event Scene）の受理・発行・完了・終端の観測。
+    /// Season 枝 1 本の major Event（Season 直下の独立 Event Scene）の受理・発行・完了・終わりの観測。
     /// 枝ごとに controller が作り、枝の終了と Session の停止で <see cref="Stop"/> する。Season は載せない。
     /// </summary>
     /// <remarks>
     /// <para>
-    /// 1 枝に同時に生きる Event は最大 1 件。Idle に戻るのは、Add の task の終わり（完了・例外）と、
-    /// 捕捉した個体の終端（Removed / CancelCleanedUp）の両方を観測してから。どちらかだけでは戻さない
-    /// （終端の後に Add の await が巻き戻る途中の再要求や、unload 中の個体と新しい個体の同時生存を作らない）。
+    /// Event は季節の個体を親に <see cref="IScenes.AddChild"/> で出し、完了の通知先（<see cref="MajorEventCompletion"/>）を
+    /// <see cref="SceneAddOptions.Context"/> で個体に渡す。季節が閉じ始めた後の要求は Framework が拒否するので、
+    /// 旧い枝の要求が次の枝（同じ名前の季節の次の世代を含む）に Event を作らない。完了の撤去は個体の参照で出す（名前で引かない）。
     /// </para>
     /// <para>
-    /// 受理・状態の記録・Add の開始は <see cref="Request"/> の同期区間で行い、await を挟まない。
-    /// Season の unload 中・枝の切替中・停止後の要求は Add しないので、祖先の暗黙のロードも、unload 中の親への子の取り残しも起きない。
+    /// 1 枝に同時に生きる Event は最大 1 件。Idle に戻るのは、要求の決着と、受理された個体の終わり（WhenEnded）の両方を
+    /// 観測してから。どちらかだけでは戻さない（終わりの前の再要求で、撤去中の個体と新しい個体を同時に生かさない）。
+    /// driver はその枝の Event の唯一の発行元で、Idle は前の個体の終わりの後なので、同じ名前の生きた個体への合流は起きない。
+    /// </para>
+    /// <para>
+    /// 受理・状態の記録・Add の発行は <see cref="Request"/> の同期区間で行い、await を挟まない。
     /// 要求は物理の callback や frame の処理から届く前提で、SceneDirector のイベントの同期の購読者からは呼ばない。
     /// </para>
     /// <para>
-    /// 停止の後は完了の通知でも unload を発行しない。生き残った Event は Framework の親子の unload が回収する。
+    /// 停止の後は完了の通知でも撤去を発行しない。生き残った Event は Framework の親子の撤去が回収する。
     /// </para>
     /// </remarks>
     internal sealed class MajorEventDriver
     {
-        private readonly SceneBase _season;
-        private readonly ISceneQuery _query;
-        private readonly Func<string, (SceneBase? Captured, UniTask Add)> _issueAdd;
-        private readonly Func<string, UniTask> _unload;
-        private readonly Action<SceneBase, Action> _attachCompletion;
+        private readonly IScenes _scenes;
+        private readonly ISceneInstance _season;
+        private readonly SceneResource _seasonResource;
         private readonly Microsoft.Extensions.Logging.ILogger _logger;
-        private IDisposable? _terminalSubscription;
 
         private MajorEventDriverState _state = MajorEventDriverState.Idle;
         private string? _eventIdentity;
-        private SceneBase? _captured;
+        private ISceneInstance? _instance;
         private int _issueId;
-        private bool _addInFlight;
-        private bool _terminalObserved;
+        private bool _requestSettled;
+        private bool _endObserved;
+        // 完了の通知が AddChild の戻りより前（個体の参照を持つ前）に届いた。参照を得た直後に撤去を出す。
+        private bool _completionPending;
         private bool _stopped;
 
-        /// <param name="season">この枝の Season の個体（枝の確立時に捕捉したもの）。</param>
-        /// <param name="issueAdd">
-        /// Add を発行し、最初の await より前に捕捉して観測登録した個体（捕捉できなければ null）と、Add の task を返す。
-        /// </param>
-        /// <param name="unload">identity の Event を unload する。</param>
-        /// <param name="attachCompletion">
-        /// 捕捉した個体へ完了の delegate を付ける。捕捉の時点（Add の最初の await より前）に呼ぶ。
-        /// Stable の処理は Add の await の中で走るので、await の後に付けると完了の受付が delegate より先に始まる。
-        /// </param>
+        /// <param name="scenes">Scene System の入口。</param>
+        /// <param name="season">この枝の Season の個体（枝の確立時に受理で得た参照）。Event の親。</param>
+        /// <param name="seasonResource">その Season の定義。構造の判定（子・LoadType・StreamByDistance）に使う。</param>
         internal MajorEventDriver(
-            SceneBase season,
-            ISceneQuery query,
-            ISceneTerminalEvents terminalEvents,
-            Func<string, (SceneBase? Captured, UniTask Add)> issueAdd,
-            Func<string, UniTask> unload,
-            Action<SceneBase, Action> attachCompletion,
+            IScenes scenes,
+            ISceneInstance season,
+            SceneResource seasonResource,
             Microsoft.Extensions.Logging.ILogger logger)
         {
+            _scenes = scenes ?? throw new ArgumentNullException(nameof(scenes));
             _season = season ?? throw new ArgumentNullException(nameof(season));
-            _query = query ?? throw new ArgumentNullException(nameof(query));
-            _issueAdd = issueAdd ?? throw new ArgumentNullException(nameof(issueAdd));
-            _unload = unload ?? throw new ArgumentNullException(nameof(unload));
-            _attachCompletion = attachCompletion ?? throw new ArgumentNullException(nameof(attachCompletion));
+            _seasonResource = seasonResource ?? throw new ArgumentNullException(nameof(seasonResource));
             _logger = logger ?? throw new ArgumentNullException(nameof(logger));
-            if (terminalEvents == null)
-            {
-                throw new ArgumentNullException(nameof(terminalEvents));
-            }
-
-            _terminalSubscription = terminalEvents.Subscribe(OnTerminal);
         }
 
         internal MajorEventDriverState State => _state;
@@ -123,17 +110,17 @@ namespace SampleGame.InGame.Streaming
 
         /// <summary>
         /// major Event を要求する。受理なら Add を 1 回発行して <see cref="MajorEventRequestResult.Accepted"/> を返す。
-        /// 返る前に状態は Loading で、捕捉できた個体は観測登録済み。拒否は Warning を 1 回出す。
+        /// 返る前に状態は Loading（同期に拒否された発行は Idle）。拒否は Warning を 1 回出す。
         /// </summary>
         /// <param name="branchBusy">controller の枝の操作（確立・切替）の最中か。</param>
         internal MajorEventRequestResult Request(string eventIdentity, bool branchBusy)
         {
-            var seasonIdentity = _season.SceneResource.Identity;
             var result = Admit(
                 eventIdentity,
-                _season,
-                _query.GetLoadedScene(seasonIdentity),
-                _query.IsSceneStable(seasonIdentity),
+                _seasonResource,
+                seasonEnded: _season.WhenEnded.Status != UniTaskStatus.Pending,
+                seasonIsLatest: ReferenceEquals(_scenes.Find(_season.Identity), _season),
+                seasonAvailable: _season.IsAvailable,
                 branchBusy,
                 _stopped,
                 _state,
@@ -146,26 +133,28 @@ namespace SampleGame.InGame.Streaming
                     return result;
                 case MajorEventRequestResult.AlreadyActive:
                     return result;
-                default:
-                    Issue(eventIdentity);
-                    return result;
             }
+
+            // driver はこの枝の Event の唯一の発行元なので、Idle の時に同じ名前の生きた（閉じていない）個体は無い。
+            // 在れば前提が破れている。合流させると context が入らない（合流した要求の context は捨てられる）ので出さない。
+            var existing = _scenes.Find(eventIdentity);
+            if (existing != null && !existing.IsClosing)
+            {
+                _logger.ZLogError($"Major event request found a live instance not issued by this driver: '{eventIdentity}' ({MajorEventRejectReason.OtherEventActive})");
+                return MajorEventRequestResult.Rejected;
+            }
+
+            Issue(eventIdentity);
+            return result;
         }
 
         /// <summary>
-        /// 以後の要求を拒否し、完了の通知と終端の観測をやめる。Event の回収は呼び出し側の Season の unload
-        /// （枝の切替では発行済み操作と観測個体の待ち、Session の停止では Framework の親子の unload）が担う。
+        /// 以後の要求を拒否し、完了の通知を捨てる。Event の回収は呼び出し側の Season の撤去
+        /// （枝の切替では季節の個体の Remove、Session の停止では Framework の親子の撤去）が担う。
         /// </summary>
         internal void Stop()
         {
-            if (_stopped)
-            {
-                return;
-            }
-
             _stopped = true;
-            _terminalSubscription?.Dispose();
-            _terminalSubscription = null;
         }
 
         /// <summary>
@@ -173,20 +162,22 @@ namespace SampleGame.InGame.Streaming
         /// </summary>
         /// <remarks>
         /// 判定は「停止 → 枝と Season の生存 → driver の状態 → 構造」の順に見て、最初に当たったもので答える。
-        /// 枝と Season の生存を driver の状態より先に見るのは、親が既に Event を生かせない状態（Season の unload の開始後、
-        /// 枝の切替中）なら、消えかけの Event に AlreadyActive（動いている）と答えないため。Season が Stable を外れるのは
-        /// unload の開始だけなので、親が健全な間の driver の状態の答えはこの順でも変わらない。
-        /// 生存の内部の順（枝 → 未ロード → 差し替え → Stable でない）も同じ契約の一部で、入れ替えない。
-        /// 親の unload の開始後に届く開始 trigger の要求は拒否の Warning になるが、Add の有無は変わらないので抑制しない。
+        /// 枝と Season の生存を driver の状態より先に見るのは、親が既に Event を生かせない状態（Season の撤去の開始後、
+        /// 枝の切替中）なら、消えかけの Event に AlreadyActive（動いている）と答えないため。
+        /// 生存の内部の順（枝 → 未ロード → 差し替え → 利用可能でない）も同じ契約の一部で、入れ替えない。
+        /// 親の撤去の開始後に届く開始 trigger の要求は拒否の Warning になるが、Add の有無は変わらないので抑制しない。
         /// </remarks>
-        /// <param name="capturedSeason">枝の確立時に捕捉した Season の個体。</param>
-        /// <param name="currentSeason">いま Query が返す Season の個体（unload 開始後は null）。</param>
+        /// <param name="seasonResource">枝の確立時に捕捉した Season の定義（無ければ未ロード）。</param>
+        /// <param name="seasonEnded">枝の Season の個体が終わったか（WhenEnded の完了）。</param>
+        /// <param name="seasonIsLatest">その名前の最新の世代（Find）が枝の Season の個体と同じ参照か。</param>
+        /// <param name="seasonAvailable">枝の Season の個体が IsAvailable か。</param>
         /// <param name="activeEventIdentity">driver が Idle でないときの Event の identity。</param>
         internal static MajorEventRequestResult Admit(
             string eventIdentity,
-            SceneBase? capturedSeason,
-            SceneBase? currentSeason,
-            bool seasonStable,
+            SceneResource? seasonResource,
+            bool seasonEnded,
+            bool seasonIsLatest,
+            bool seasonAvailable,
             bool branchBusy,
             bool stopped,
             MajorEventDriverState state,
@@ -204,17 +195,17 @@ namespace SampleGame.InGame.Streaming
                 return Reject(MajorEventRejectReason.BranchBusy, out reason);
             }
 
-            if (capturedSeason == null || currentSeason == null)
+            if (seasonResource == null || seasonEnded)
             {
                 return Reject(MajorEventRejectReason.SeasonNotLoaded, out reason);
             }
 
-            if (!ReferenceEquals(capturedSeason, currentSeason))
+            if (!seasonIsLatest)
             {
                 return Reject(MajorEventRejectReason.SeasonReplaced, out reason);
             }
 
-            if (!seasonStable)
+            if (!seasonAvailable)
             {
                 return Reject(MajorEventRejectReason.SeasonNotStable, out reason);
             }
@@ -226,13 +217,13 @@ namespace SampleGame.InGame.Streaming
                     return Reject(MajorEventRejectReason.OtherEventActive, out reason);
                 }
 
-                // Ending の個体は unload 中か保留中。新しい個体を同時に生かさないため、終端を観測するまで受けない。
+                // Ending の個体は撤去中か、撤去を待っている。新しい個体を同時に生かさないため、終わりを観測するまで受けない。
                 return state == MajorEventDriverState.Ending
                     ? Reject(MajorEventRejectReason.Ending, out reason)
                     : MajorEventRequestResult.AlreadyActive;
             }
 
-            var child = FindChild(capturedSeason.SceneResource, eventIdentity);
+            var child = FindChild(seasonResource, eventIdentity);
             if (child == null)
             {
                 return Reject(MajorEventRejectReason.NotSeasonChild, out reason);
@@ -274,82 +265,88 @@ namespace SampleGame.InGame.Streaming
 
         private void Issue(string eventIdentity)
         {
+            // 状態は AddChild の前に立てる。AddChild の中で生成が同期に進み、OnStabled と完了の通知まで届きうる。
             var issueId = ++_issueId;
             _state = MajorEventDriverState.Loading;
             _eventIdentity = eventIdentity;
-            _captured = null;
-            _addInFlight = true;
-            _terminalObserved = false;
+            _instance = null;
+            _requestSettled = false;
+            _endObserved = false;
+            _completionPending = false;
 
-            SceneBase? captured;
-            UniTask add;
+            var context = new SceneContext();
+            context.Set(new MajorEventCompletion(() => OnCompletionNotified(issueId)));
+            SceneRequest request;
             try
             {
-                (captured, add) = _issueAdd(eventIdentity);
+                request = _scenes.AddChild(_season, eventIdentity, default, new SceneAddOptions { Context = context });
             }
             catch (Exception ex)
             {
-                (captured, add) = (null, UniTask.FromException(ex));
+                // 引数の誤り（定義の不整合）。発行は無かったので Idle へ戻す。
+                _logger.ZLogError(ex, $"Major event add failed: '{eventIdentity}'");
+                _state = MajorEventDriverState.Idle;
+                return;
             }
 
-            _captured = captured;
-            if (captured != null)
+            var instance = request.Instance;
+            if (instance == null)
             {
-                _attachCompletion(captured, () => OnCompletionNotified(issueId));
-            }
-            else
-            {
-                // 捕捉できなくても「発行は無かった」とはしない。Add の task の終わりを観測するまで Ending にとどめ、
-                // その間の要求で 2 本目の Add を出さない（再試行もしない）。
-                _state = MajorEventDriverState.Ending;
+                // 同期の拒否（季節が閉じ始めた等）。Add の失敗と同じに扱い、追う個体が無いので Idle へ戻す。
+                _logger.ZLogError($"Major event add failed: '{eventIdentity}' (Rejected: {request.Rejection})");
+                _state = MajorEventDriverState.Idle;
+                return;
             }
 
-            ObserveAddAsync(issueId, add).Forget();
+            _instance = instance;
+            if (_completionPending)
+            {
+                // AddChild の戻りより前に完了が届いていた。参照を得た今、撤去を 1 回出す。
+                _completionPending = false;
+                RemoveAsync(instance).Forget();
+            }
+
+            ObserveRequestAsync(issueId, request).Forget();
+            ObserveEndAsync(issueId, instance).Forget();
         }
 
-        private async UniTaskVoid ObserveAddAsync(int issueId, UniTask add)
+        private async UniTaskVoid ObserveRequestAsync(int issueId, SceneRequest request)
         {
-            Exception? failure = null;
-            try
-            {
-                await add;
-            }
-            catch (Exception ex)
-            {
-                failure = ex;
-            }
-
+            // Outcome は例外を投げない（拒否・NotReady・取り下げも値で返る）。
+            var outcome = await request.Outcome;
             if (issueId != _issueId)
             {
                 return;
             }
 
-            _addInFlight = false;
-            var identity = _eventIdentity!;
-            if (failure != null)
+            _requestSettled = true;
+            if (outcome.Status == SceneRequestStatus.Ready)
             {
-                // 失敗した Add の個体は Framework が回収し終端を出す。ここでは観測して閉じるだけ。
-                _state = MajorEventDriverState.Ending;
-                _logger.ZLogError(failure, $"Major event add failed: '{identity}'");
-            }
-            else if (_captured == null)
-            {
-                // await より前に捕捉できないのは計画の前提（Stable な親の下の子は最初の await より前に辞書へ入る）の外。
-                // 追跡できない個体を残さないよう unload を出して閉じる。
-                _logger.ZLogError($"Major event instance was not captured before the first await: '{identity}'");
-                if (!_stopped)
+                // Ready の継続は Ending を Live に戻さない（Loading の時だけ Live）。要求と完了の扱いは Loading と Live で同じ。
+                if (_state == MajorEventDriverState.Loading)
                 {
-                    UnloadAsync(identity).Forget();
+                    _state = MajorEventDriverState.Live;
                 }
             }
-            else if (_state == MajorEventDriverState.Loading
-                && ReferenceEquals(_query.GetLoadedScene(identity), _captured)
-                && _query.IsSceneStable(identity))
+            else
             {
-                // Stable でなければ Loading のまま。要求と完了の扱いは Loading と Live で同じ。
-                _state = MajorEventDriverState.Live;
+                // 失敗した Add の個体は Framework が回収して終わる。ここでは記録して閉じるだけ。
+                _state = MajorEventDriverState.Ending;
+                _logger.ZLogError($"Major event add failed: '{_eventIdentity}' ({outcome.Status})");
             }
 
+            TryReturnToIdle();
+        }
+
+        private async UniTaskVoid ObserveEndAsync(int issueId, ISceneInstance instance)
+        {
+            await instance.WhenEnded;
+            if (issueId != _issueId)
+            {
+                return;
+            }
+
+            _endObserved = true;
             TryReturnToIdle();
         }
 
@@ -360,56 +357,44 @@ namespace SampleGame.InGame.Streaming
                 return;
             }
 
-            // Add の await が戻る前（Loading）に届いても取りこぼさない。unload 中・保留の位相は SceneDirector が扱う。
+            // Ready の前（Loading）に届いても取りこぼさない。撤去中・遅らせた撤去の位相は SceneDirector が扱う。
             if (_state != MajorEventDriverState.Loading && _state != MajorEventDriverState.Live)
             {
                 return;
             }
 
             _state = MajorEventDriverState.Ending;
-            UnloadAsync(_eventIdentity!).Forget();
+            if (_instance != null)
+            {
+                RemoveAsync(_instance).Forget();
+            }
+            else
+            {
+                _completionPending = true;
+            }
         }
 
-        private async UniTaskVoid UnloadAsync(string identity)
+        private async UniTaskVoid RemoveAsync(ISceneInstance instance)
         {
             try
             {
-                await _unload(identity);
+                await _scenes.Remove(instance);
             }
             catch (Exception ex)
             {
-                _logger.ZLogError(ex, $"Major event unload failed: '{identity}'");
+                _logger.ZLogError(ex, $"Major event unload failed: '{instance.Identity}'");
             }
-        }
-
-        private void OnTerminal(SceneTerminalEvent terminalEvent)
-        {
-            if (_stopped
-                || _state == MajorEventDriverState.Idle
-                || !string.Equals(terminalEvent.Identity, _eventIdentity, StringComparison.Ordinal))
-            {
-                return;
-            }
-
-            _terminalObserved = true;
-            TryReturnToIdle();
         }
 
         private void TryReturnToIdle()
         {
-            if (_state == MajorEventDriverState.Idle || _addInFlight)
-            {
-                return;
-            }
-
-            // 捕捉した個体があるなら、その終端まで待つ。捕捉できなかった発行は Add の終わりだけで閉じる。
-            if (_captured != null && !_terminalObserved)
+            if (_state == MajorEventDriverState.Idle || !_requestSettled || !_endObserved)
             {
                 return;
             }
 
             _state = MajorEventDriverState.Idle;
-            _captured = null;
+            _instance = null;
         }
     }
 }

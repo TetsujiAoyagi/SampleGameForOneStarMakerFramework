@@ -94,8 +94,8 @@ namespace SampleGame.InGame.Streaming
         }
 
         /// <summary>
-        /// Stable 到達済みセル identity のスナップショットを返す。
-        /// Backend.IsLoaded（= Stable）を候補列の走査で再照合する（G-6 と同型の観測）。
+        /// ロード済み（Ready に達していて撤去が始まっていない）セル identity のスナップショットを返す。
+        /// Backend.IsLoaded を候補列の走査で再照合する（G-6 と同型の観測）。
         /// </summary>
         public IReadOnlyList<string> GetResidentCellIdentities()
         {

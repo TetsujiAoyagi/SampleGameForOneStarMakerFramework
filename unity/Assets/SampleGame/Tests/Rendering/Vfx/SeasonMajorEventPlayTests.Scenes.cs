@@ -143,6 +143,9 @@ namespace SampleGame.Tests.Rendering.Vfx
 
             internal bool SeasonUnloadObserved { get; private set; }
 
+            /// <summary>Event の Ready の通知の時点で、Event の Scene が完了の通知先を持っていたか（未観測なら null）。</summary>
+            internal bool? EventCompletionTargetAtReady { get; private set; }
+
             internal static SessionScenes Create(VfxRuntimeHost host)
             {
                 var session = Clone(LoadResource(SessionResourcePath), null);
@@ -295,7 +298,13 @@ namespace SampleGame.Tests.Rendering.Vfx
                     return;
                 }
 
-                if (e.Type == SceneEventType.StateChanged)
+                if (e.Type == SceneEventType.Ready)
+                {
+                    // OnStabled は Ready の前に戻っているので、通知先はここで既に読めている。
+                    EventCompletionTargetAtReady = (Director.GetLoadedScene(EventIdentity) as SeasonMajorEventScene)?.HasCompletionTarget;
+                    Log($"event Ready completionTarget={EventCompletionTargetAtReady}");
+                }
+                else if (e.Type == SceneEventType.StateChanged)
                 {
                     EventState = e.State;
                     if (e.State == SceneState.PreLoading)

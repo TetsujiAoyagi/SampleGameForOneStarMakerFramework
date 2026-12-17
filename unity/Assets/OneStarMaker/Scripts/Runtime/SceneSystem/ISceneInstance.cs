@@ -8,7 +8,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 {
     /// <summary>
     /// Scene の 1 つの個体（世代）。要求の受理の時に作られ、同じ参照は同じ個体を表す。同じ名前の次の個体とは別の参照になる。
-    /// 観測と service の取得だけを持つ。撤去の権限・所有権・参照カウントは持たない（撤去は <see cref="IScenes.Remove(ISceneInstance, CancellationToken)"/> が持つ）。
+    /// 観測と service の取得だけを持つ。撤去の権限・所有権・参照カウントは持たない（撤去は <see cref="IScenes.Remove(ISceneInstance, CancellationToken, SceneRemoveOptions)"/> が持つ）。
     /// SceneBase への参照は撤去の開始で外す。Ended の後も参照を持ち続けてよく、撤去済みの Scene を保持しない。
     /// </summary>
     /// <remarks>
@@ -47,7 +47,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>
         /// 終わりの詳細。何度でも待て、例外を投げない。実体の解放が投げた個体も <see cref="SceneEndReason.ReleaseFailed"/> で完了する
-        /// （部分木の撤去の結果は <see cref="IScenes.Remove(ISceneInstance, CancellationToken)"/> で読む）。
+        /// （部分木の撤去の結果は <see cref="IScenes.Remove(ISceneInstance, CancellationToken, SceneRemoveOptions)"/> で読む）。
         /// </summary>
         UniTask<SceneEnd> WhenEnded { get; }
 

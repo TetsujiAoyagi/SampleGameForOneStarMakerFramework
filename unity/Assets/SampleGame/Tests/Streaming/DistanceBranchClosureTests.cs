@@ -20,7 +20,7 @@ namespace OneStarMaker.Tests.Streaming
     {
         /// <summary>
         /// 距離 Add を対象選択後・要求復帰前（Unity ロード中）に止め、切替で親を外してから Director を解体する。
-        /// 閉鎖の観測と切替の失敗は Add の復帰より早く、同じ行き先の再要求も失敗する。解放後は全要求が決着し、残件 0。
+        /// 閉鎖の観測と切替の失敗はセルの Unity ロードの解放を待たず、同じ行き先の再要求も失敗する。解放後は全要求が決着し、残件 0。
         /// </summary>
         [UnityTest]
         public IEnumerator DisposeBeforeRequestReturns_FailsSwitch()
@@ -29,7 +29,6 @@ namespace OneStarMaker.Tests.Streaming
             var world = DistanceWorld.Build(this);
             await world.EnsureSpringAsync();
             var cell = DistanceWorld.SpringCell;
-            var distance = world.Season.Distance!;
             var gate = new UniTaskCompletionSource();
             world.Director.SceneLoadGates[cell] = gate;
             try
@@ -46,7 +45,8 @@ namespace OneStarMaker.Tests.Streaming
                 world.Director.Dispose();
                 Assert.That(world.Director.Closed.IsCancellationRequested, Is.True, "AC7: Closed is observable immediately");
                 await world.WaitAsync("AC7 switch failed", () => switching.Status != UniTaskStatus.Pending);
-                Assert.That(world.Backend.AddReturned(cell), Is.EqualTo(0), world.Describe("AC7: switch must fail before the Add returns"));
+                // 切替の失敗はセルのロード（止めたまま）を待たない。旧い台帳は Add の復帰を待たない事を数で見ていたが、台帳は無い。
+                Assert.That(gate.Task.Status, Is.EqualTo(UniTaskStatus.Pending), world.Describe("AC7: switch must fail while the cell load is held"));
                 Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(0), world.Describe("AC7: Summer issued"));
                 var failure = await CaptureAsync(switching);
                 Assert.That(failure, Is.InstanceOf<ObjectDisposedException>(), world.Describe("AC7: switch failure type"));
@@ -58,9 +58,7 @@ namespace OneStarMaker.Tests.Streaming
                 await world.WaitAsync(
                     "AC7 settled",
                     () => world.Backend.AddReturned(cell) == 1
-                          && world.Director.InFlightOperationCount == 0
-                          && distance.PendingRequestCount == 0
-                          && distance.LiveTargetCount == 0);
+                          && world.Director.InFlightOperationCount == 0);
                 Assert.That(world.CreatedCount(cell), Is.EqualTo(cellCreated), world.Describe("AC7: no extra creation"));
                 Assert.That(world.Director.ContainsScene(cell), Is.False, world.Describe("AC7: no re-registration"));
             }
@@ -110,7 +108,7 @@ namespace OneStarMaker.Tests.Streaming
                 Assert.That(world.CreatedCount(cell), Is.EqualTo(1), world.Describe("AC9: cell factory calls"));
                 Assert.That(world.CountEvents("PreLoading:" + cell), Is.EqualTo(0), world.Describe("AC9: late registration"));
                 Assert.That(world.CreatedCount(DistanceWorld.SpringSeason), Is.EqualTo(1), world.Describe("AC9: old parent recreated"));
-                Assert.That(world.BeforeSummer!.ToString(), Is.EqualTo(new DistanceSeasonIntegrationTests.Remnants(0, 0, 0, 0, 0).ToString()), world.Describe("AC9: remnants before Summer"));
+                Assert.That(world.BeforeSummer!.ToString(), Is.EqualTo(new DistanceSeasonIntegrationTests.Remnants(0, 0).ToString()), world.Describe("AC9: remnants before Summer"));
                 Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(1), world.Describe("AC9: Summer once"));
             }
             finally
@@ -252,14 +250,15 @@ namespace OneStarMaker.Tests.Streaming
                 Assert.That(world.CountEvents("Added:" + cell), Is.EqualTo(0), world.Describe(scene + ": the cancel stops the child before its Unity load"));
                 // 取消の掃除も Unity の unload の呼び出しを 1 回行う（実ロード 0 とは別に数える。revision 12 で 1 のまま見ると決めた）。
                 Assert.That(world.UnloadCount(cell), Is.EqualTo(1), world.Describe(scene + ": the cancel cleanup calls the unload once"));
-                // Stable 後のフックの設定（fault）は、子が hook に届かないので効かない。旧い要求は窓の中の取消として正常に戻る。
-                Assert.That(world.Backend.AddFailure(cell), Is.Null, world.Describe(scene + ": the canceled Add returns normally"));
+                // Stable 後のフックの設定（fault）は、子が hook に届かないので効かない。セルの要求は親の撤去で Ready に達せずに終わり、
+                // backend の Add は例外で終わる（WorldStreamingController が観測し、G-6 の再照合が拾う）。
+                Assert.That(world.Backend.AddFailure(cell), Is.InstanceOf<SceneAddException>(), world.Describe(scene + ": the canceled Add ends as not ready"));
 
                 sibling.TrySetResult();
                 await world.WaitAsync(scene + " switched", () => switching!.Value.Status != UniTaskStatus.Pending);
                 await switching!.Value;
                 Assert.That(world.CreatedCount(DistanceWorld.SpringSeason), Is.EqualTo(1), world.Describe(scene + ": old parent recreated"));
-                Assert.That(world.BeforeSummer!.ToString(), Is.EqualTo(new DistanceSeasonIntegrationTests.Remnants(0, 0, 0, 0, 0).ToString()), world.Describe(scene + ": remnants before Summer"));
+                Assert.That(world.BeforeSummer!.ToString(), Is.EqualTo(new DistanceSeasonIntegrationTests.Remnants(0, 0).ToString()), world.Describe(scene + ": remnants before Summer"));
                 Assert.That(world.CreatedCount(DistanceWorld.SummerSeason), Is.EqualTo(1), world.Describe(scene + ": Summer once"));
             }
             finally

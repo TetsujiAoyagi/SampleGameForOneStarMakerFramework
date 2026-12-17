@@ -312,6 +312,19 @@ namespace OneStarMaker.Runtime.SceneSystem
     }
 
     /// <summary>
+    /// Remove の任意の設定。同じ世代へ後から来た Remove の値は使わない（撤去の権限を最初に取った Remove の値だけが効く。
+    /// <see cref="SceneAddOptions"/> の「個体を作った要求の値だけが効く」と同じ規則）。
+    /// </summary>
+    public sealed class SceneRemoveOptions
+    {
+        /// <summary>
+        /// 撤去の span（SceneUnload）の出力の水準。撤去の権限を取った Remove が書く stage（CancelRequested・Deferred・
+        /// その撤去の Completed / Failed）に効く。合流の stage（AlreadyUnloading・AlreadyDeferred）は今のまま Verbose。
+        /// </summary>
+        public TelemetryLevel TelemetryLevel { get; set; } = TelemetryLevel.Summary;
+    }
+
+    /// <summary>
     /// 「Ready の個体を得られなかった」の共通の基底。catch 1 つで NotReady と Rejected を受けられる。
     /// </summary>
     public abstract class SceneAddException : Exception

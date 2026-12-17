@@ -1,7 +1,6 @@
 #nullable enable
 
 using System;
-using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.SceneSystem;
@@ -9,74 +8,84 @@ using OneStarMaker.Runtime.SceneSystem;
 namespace OneStarMaker.Runtime.Streaming
 {
     /// <summary>
-    /// SceneDirector を差し替え可能な境界（<see cref="ISceneStreamingBackend"/>）へ接続する本実装。
-    /// WorldStreamingController からの RequestAdd / RequestRemove / IsLoaded を
-    /// SceneDirector の AddScene / UnloadScene / ライフサイクル観測へ委譲する。
-    /// 追跡付きの <see cref="ITrackedSceneStreamingBackend"/> も同じ指定（priority・Verbose・表示なし）で SceneDirector の
-    /// <see cref="ISceneOperations"/> へ渡す。指定はこの型の 1 箇所にまとめ、従来の入口と追跡付きの入口で変えない。
+    /// Scene System の入口（<see cref="IScenes"/>）を差し替え可能な境界（<see cref="ISceneStreamingBackend"/>）へ接続する本実装。
+    /// WorldStreamingController は名前だけを扱うので、どの枝の要求かは backend が持つ親の個体で決める。
+    /// 親を持つ backend は、その親の下の個体だけを出し・外し・読む。同じ名前の親の次の世代（次の枝）の下の個体には触れない。
     /// </summary>
-    public sealed class SceneDirectorStreamingBackend : ITrackedSceneStreamingBackend
+    /// <remarks>
+    /// 親は構築の時に受けた個体の参照で持ち、差し替えない（名前から解き直さない）。枝ごとに別の backend を作る。
+    /// 親が閉じ始めた後・終わった後の Add は Framework が拒否するので、旧い枝の backend の遅れた要求は次の枝に作用しない。
+    /// セルの要求の span は H-3 の <see cref="TelemetryLevel.Verbose"/> で書く（Add も Remove も）。
+    /// </remarks>
+    public sealed class SceneDirectorStreamingBackend : ISceneStreamingBackend
     {
-        private readonly ISceneOperations _operations;
-        private readonly ISceneQuery _query;
+        private readonly IScenes _scenes;
+        private readonly ISceneInstance? _parent;
 
         /// <summary>
-        /// SceneDirectorStreamingBackend を構築する。
+        /// 親を持たない backend を構築する（セルを名前の最新の世代として扱う）。
         /// </summary>
         /// <param name="sceneDirector">委譲先の SceneDirector。</param>
         public SceneDirectorStreamingBackend(SceneDirector sceneDirector)
-            : this(sceneDirector, sceneDirector)
+            : this(sceneDirector, null)
         {
         }
 
         /// <summary>
-        /// 追跡付きの入口と読み取りの口から構築する。Scene は SceneBase に注入された <c>SceneOperations</c> と <c>SceneQuery</c> を渡す
-        /// （Director の具象へ downcast しない）。両方とも同じ Director の物を渡す。
+        /// 入口と、任意の親の個体から構築する。Scene は SceneBase に注入された <c>Scenes</c> を渡す。
         /// </summary>
-        /// <param name="operations">追跡付きの Add / Unload の入口。</param>
-        /// <param name="query">ロード済みの Scene の読み取り。</param>
-        public SceneDirectorStreamingBackend(ISceneOperations operations, ISceneQuery query)
+        /// <param name="scenes">Scene System の入口。</param>
+        /// <param name="parent">セルの親の個体（枝の根）。null なら親を見ない。</param>
+        public SceneDirectorStreamingBackend(IScenes scenes, ISceneInstance? parent = null)
         {
-            _operations = operations ?? throw new ArgumentNullException(nameof(operations));
-            _query = query ?? throw new ArgumentNullException(nameof(query));
+            _scenes = scenes ?? throw new ArgumentNullException(nameof(scenes));
+            _parent = parent;
         }
 
         /// <inheritdoc />
         /// <remarks>
-        /// <see cref="SceneDirector.AddScene"/> と同じ本体へ委譲する。
-        /// セルは R-4 で <see cref="LoadingDisplayType.None"/>、H-3 で <see cref="TelemetryLevel.Verbose"/> を指定する。
-        /// 完了は Stable 到達を保証しない（G-6）。例外・OCE は呼び出し側が観測する。
+        /// 親があれば <see cref="IScenes.AddChild"/>、無ければ <see cref="IScenes.Add"/> を出す。
+        /// 完了は要求の Ready で、拒否・NotReady・取り下げは例外（呼び出し側が観測する。G-6 の再照合が拾う）。
         /// </remarks>
-        public UniTask RequestAdd(string cellId, int priority) => BeginAdd(cellId, priority).Request;
+        public UniTask RequestAdd(string cellId, int priority)
+        {
+            var options = new SceneAddOptions { Priority = priority, TelemetryLevel = TelemetryLevel.Verbose };
+            var request = _parent != null
+                ? _scenes.AddChild(_parent, cellId, default, options)
+                : _scenes.Add(cellId, default, options);
+            return request.AsUniTask().AsUniTask();
+        }
 
         /// <inheritdoc />
         /// <remarks>
-        /// <see cref="SceneDirector.UnloadScene"/> と同じ本体へ委譲する（H-3: <see cref="TelemetryLevel.Verbose"/>）。
-        /// 窓内キャンセル・保留アンロードの収束は SceneDirector 側が担う。
+        /// 名前の最新の世代が、この backend の親の下に在る時だけ、その個体の <see cref="IScenes.Remove(ISceneInstance, System.Threading.CancellationToken, SceneRemoveOptions)"/> を出す。
+        /// 別の親の個体（次の枝の同じ名前のセル）には何もせず完了する。完了はその個体の寿命の終わり
+        /// （ロード中の個体は Ready の後に外れてから）。
         /// </remarks>
-        public UniTask RequestRemove(string cellId) => BeginRemove(cellId).Request;
+        public UniTask RequestRemove(string cellId)
+        {
+            var instance = _scenes.Find(cellId);
+            if (instance == null || !IsUnderOwnParent(instance))
+            {
+                return UniTask.CompletedTask;
+            }
 
-        /// <inheritdoc />
-        public SceneOperation BeginAdd(string cellId, int priority)
-            => _operations.BeginAdd(cellId, priority, TelemetryLevel.Verbose);
-
-        /// <inheritdoc />
-        public SceneOperation BeginRemove(string cellId)
-            => _operations.BeginUnload(cellId, LoadingDisplayType.None, TelemetryLevel.Verbose);
-
-        /// <inheritdoc />
-        public CancellationToken Closed => _operations.Closed;
+            var removal = _scenes.Remove(instance, default, new SceneRemoveOptions { TelemetryLevel = TelemetryLevel.Verbose });
+            return removal.AsUniTask().AsUniTask();
+        }
 
         /// <inheritdoc />
         /// <remarks>
-        /// セルが <see cref="SceneState.Stable"/> に到達した場合のみ <see langword="true"/> を返す。
-        /// Loading / PreLoading / Initializing / アンロード中 / 未登録は <see langword="false"/>。
-        /// <see cref="ISceneQuery.IsSceneLoaded"/>（Loading 中も true）は使用しない。
+        /// 名前の最新の世代が Ready に達していて撤去・取消が始まっていない（<see cref="ISceneInstance.IsAvailable"/>）時だけ true。
+        /// 親があれば、その個体の <see cref="ISceneInstance.Parent"/> が親と同じ参照である事も求める。
         /// </remarks>
         public bool IsLoaded(string cellId)
         {
-            var scene = _query.GetLoadedScene(cellId);
-            return scene != null && scene.Lifecycle.State == SceneState.Stable;
+            var instance = _scenes.Find(cellId);
+            return instance != null && instance.IsAvailable && IsUnderOwnParent(instance);
         }
+
+        private bool IsUnderOwnParent(ISceneInstance instance)
+            => _parent == null || ReferenceEquals(instance.Parent, _parent);
     }
 }
