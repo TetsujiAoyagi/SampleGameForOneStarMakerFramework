@@ -111,13 +111,6 @@ namespace SampleGame.InGame.Streaming
         /// <summary>active な Season 枝の major Event を要求する。受理と状態は枝の <see cref="MajorEventDriver"/> が持つ。</summary>
         internal MajorEventRequestResult RequestMajorEvent(string eventIdentity)
         {
-            // 停止の後は driver の有無に依らず拒否する（停止の通知の中から再入した枝の確立が driver を作りかけても届かせない）。
-            if (_stopped)
-            {
-                _logger.ZLogWarning($"Major event request rejected after the stop: '{eventIdentity}'");
-                return MajorEventRequestResult.Rejected;
-            }
-
             if (_majorEventDriver == null)
             {
                 _logger.ZLogWarning($"Major event request rejected without a season branch: '{eventIdentity}'");
