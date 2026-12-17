@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（外部実装レビューの阻害の指摘 2 件で B へ戻した（§7 の「外部実装レビュー」）。B の修正の前）
+- status: `C`（外部実装レビューの阻害の指摘 EX-1・EX-2 を B が直した（§6 の「差し戻しの修正」）。次は修正差分の発見 C）
 - branch: `claude/ss3-issuer-migration`（`develop` の `be0d2c8b` から）
 - implementation base commit: `be0d2c8b`（PR #303 のマージ後の `develop`。code の行番号は全部この commit の物）
-- implementation head commit: `669da1dab13b1dff6b6a35640e81fc13ae2518e8`
+- implementation head commit: `329240532057c481519a81b60cb0b082159bc92d`
 - A3 凍結記録: owner（root）、2026-12-17、対象 revision 4。根拠: 外部計画レビュー 4 巡目（PR #306、対象 `cd6485f2`）が「A3 凍結可」と返し、owner がその結果を確かめて「その後凍結しよ」と指示した（会話の指示）。凍結の時に足したのは、4 巡目の B・C への注意（§5 の判定 C の確認観点）と、この §0 だけで、凍結条件の意味・合否は revision 4 から変えていない
 - risk: `high`（外部計画レビューの指摘で normal から上げた。§5.1 の E-1。program は「Game と Streaming の backend だけ」と見て normal にしたが、この計画は Framework の公開面を変える: `SceneDirectorStreamingBackend` の constructor と置き換えの残骸の `ITrackedSceneStreamingBackend` を消し、`ISceneStreamingBackend.IsLoaded` の意味（Stable → Ready で撤去が始まっていない）と `RequestRemove` の完了の時点（保留して戻る → 寿命の終わり）を変える（§2.5 の D-1）。`phases-and-handoff.md` は公開 API を変えるスライスを高リスクの例に挙げる。`SceneSystem` の契約・状態・寿命の規則は変えない）
 - owner: root（依頼者）
@@ -19,7 +19,8 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 25 件の run の生の結果、patch、patch を作った script、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss3-issuer-migration` に stage 済み。送信側の別 process の fetch は通った。受け取り側の取得の確認は未
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。凍結した計画（`9e083d05` の HANDOFF）、Phase B の実装結果の抜粋（`669da1da` の HANDOFF の §2.4 の表・§5.3 の B の表・§6）、完全 diff（HANDOFF を除く）、B の T1 の生の結果。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/cprime-blind-bundle.md`（git 管理外）。同じ task に stage 済み。送信側の別 process の fetch は通った。証拠の監査は、これに上の evidence bundle を加えて読む（独立レビューの 1 巡目は進行役が作った packet を読んだ。§8）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（差し戻しの修正。新しい session）。§7 の「外部実装レビュー」の阻害の指摘 EX-1・EX-2 を直す。直す前に、現行の head で小さな再現 test を書いて赤を確かめ、修正の後に緑にする（指摘ごとに 1 本以上。EX-1 は季節の Ready の通知で停止へ同期に再入し、停止の後の major Event の要求が `Rejected` で Add 0 になる事と、companion・距離の `Start` の直前の停止。EX-2 は源流の Add の失敗と季節（か子）の解放の失敗の組で、次の別の季節の Add が 0 で、その要求が失敗で終わる事）。修正は凍結条件（I3・I4、AC8〜AC10）の範囲で、台帳の復活・新しい汎用 API・スライスの分割はしない（指摘の本文どおり）。T1 は §5 の起点 filter に足した test を含めて流す。§6 に差し戻しの修正の記録（修正の file、足した test、新しい implementation head）を足し、implementation head 欄を新しい実装 commit にし、PR へ push する。足した test ごとに、修正を戻す誤りを入れる patch の言明（P24・P25 …、名指しの test、受け入れ条件の行）を §5.4 の末尾に「差し戻しで足した物」として書く（判定 C が新しい head で取る）。
+  - 次の Phase・役割: 発見 C（差し戻しの修正差分の確認。新しい session）。読むのは修正差分 `669da1da..32924053`（製品 `SessionSeasonController.cs` と test `DistanceSeasonIntegrationTests.Branches.cs` の 2 file）と §6 の「差し戻しの修正」・§5.4 の「差し戻しで足した物」。EX-1・EX-2 が閉じたかと、修正差分に新しい阻害が無いかを見る。P24〜P26 の言明の読み（誤りを入れると名指しの test が赤になる経路）も行う。
+  - B の差し戻しの修正の結果: §6 の「差し戻しの修正」（再現 test 3 件は修正前の head で赤、修正後の T1 で Passed）。
   - その後の工程（`flow.md` の「取り直し」。範囲は進行役が 2026-12-17 に決め、owner が承認した）: 発見 C（修正差分だけを読む。EX-1・EX-2 が閉じたかと、新しい阻害が無いか）→ 判定 C（新しい head で: 限定 run（patch なし、元の filter に足した test を加える）を 1 回取り直す。`SessionSeasonController.cs` を触る patch P9・P10・P11・P12・P13a・P14・P17・P18・P21・P23 を取り直す（点検 1。AC8〜AC10 の行は点検 4 にも当たる）。`DistanceSeasonIntegrationTests` の共有の helper・fake・SetUp を変えたなら P1・P2・P5・P13b も取り直す（点検 2・3）。修正が P6 の経路（controller の Event の入口）に届くなら P6 も取り直す（手順 4）。P3・P4・P4b・P16・P19・P20・P7・P8・P15・P22 は点検 1〜4 を満たせば元の run（`669da1da`）を再利用する。差し戻しで足した patch は新しく取る。再利用の表を §7 に書き、evidence bundle と C' blind bundle を新しい head で作り直す）→ 証拠の監査（C'。修正差分と取り直した証拠と再利用の表）→ 突き合わせ → 全回帰ゲート（新しい最終の head で空 filter・`-WithGraphics` を 1 回。製品の code が変わるので絞った run は使わない）→ Phase D。外部実装レビューの担当による修正差分の確認は owner が頼むなら受ける。owner が「まるまる頼む」と言ったので、ゲートはそれを待たない（発見 C と証拠の監査が EX-1・EX-2 の解消を確かめる）。
   - 担当の分け方: 各工程は新しい session で始める。独立レビューと証拠の監査は Phase A〜C に関与していない担当（使えるなら OpenAI の Codex。起動の前に最小のプローブで確かめる。使えなければ Anthropic の新しい session で `独立性制約あり`）。
   - 読む範囲: 既定（SKILL.md の表。証拠の監査は HANDOFF を読まず、所定の blind 入力だけ。B の §6 は C' blind bundle の `phase-b-result-669da1da.md` に入っている）。突き合わせと全回帰ゲートの担当は §7 の判定 C を読む。
@@ -467,6 +468,14 @@ B が埋めた表（2026-12-17）。完全名の namespace は `OneStarMaker.Tes
 | P22 | major Event の driver が Ready の継続で状態を無条件に Live にする（Ending を上書きする） | AC7 | `MajorEventDriverTests.CompletionDuringLoading_EndsAndUnloadsOnce`（移植後の名前） |
 | P15 | `Admit` の入力の「季節が入れ替わった」を参照の比較でなく null の判定で作る | AC7 | `MajorEventDriverTests` の入れ替わりの test（移植後の名前。同じ名前の季節の次の世代で見る） |
 
+**差し戻しで足した物**（外部実装レビューの EX-1・EX-2 の修正を戻す誤り。判定 C が新しい head で取る。名指しの test は全部 `OneStarMaker.Tests.Streaming.DistanceSeasonIntegrationTests` の method）:
+
+| patch | 言明（製品の code に入れる誤り 1 つ） | 受け入れ条件 | 名指しの test |
+|---|---|---|---|
+| P24 | `RequestSeasonAsync` の取消・停止の catch で `StopBranchIssuers` を呼ばない（季節の Ready の通知から停止へ再入した後に作った枝の発行元が残り、停止の後の major Event の要求が `AddChild` に届く） | AC10（I4） | `StopInSeasonReady_RejectsMajorEventAfterStop` |
+| P25 | 切替の終わりで、companion の driver の `Start` の後・距離の driver の `Start` の前に `_stopped` を見ない（companion の `Start` からの再入の停止を距離の `Start` が巻き戻す） | AC10（I4） | `StopInCompanionStart_DoesNotStartDistanceDriver` |
+| P26 | 源流の失敗の回収で季節の `Remove` が失敗（解放の失敗）した時に、季節を外し終えていない物として残さない（`RemoveSeasonOnFailureAsync` の catch の `KeepAcceptedSeasonForRemoval` を外す） | AC8・AC9（I3） | `OriginFailureWithSeasonReleaseFailure_DoesNotIssueNextSeason` |
+
 P7・P11・P12・P15・P22 の名指しの test は移植で名前が変わりうる。B は移植後の完全名を §5.3 の表に書き、判定 C はその名前で流す（言明は変えない）。
 
 ## 6. Phase B 実装結果
@@ -490,6 +499,25 @@ P7・P11・P12・P15・P22 の名指しの test は移植で名前が変わり�
 - T1（作業の checkout、§5 の起点 filter に `OneStarMaker.Tests.SceneSystem|OneStarMaker.Tests.SampleGame.GameSceneLoggingTests|SampleGame.Tests.Rendering.Vfx.MajorEventAuthoringTests` を足した。`-WithGraphics`、`watch-unity-run.ps1`）: `6d7bb305` で 641 件 Passed 641（step passed・exit 0・自然終了・compile error 0。`TestResults/ss3-b-t1-run3`）。途中の run: run1 は compile error（`SceneResource` の名前空間）、run2 は 11 件の失敗（7 件は `StreamingPolicyMeasurementTests` が commit されていない tree を拒んだもの、残りは上の 2・6・7・8 の入力）。文書の commit は code を変えないので T1 を流し直していない。
 - implementation head commit: §0 の欄を正とする。
 - Phase B 担当・モデル・ベンダー: Claude（Anthropic）。
+
+### 差し戻しの修正（外部実装レビュー EX-1・EX-2、2026-12-17）
+
+- 対象: 元の implementation head `669da1da` → 新しい implementation head `32924053`（実装 commit は `3e36e11c` と `32924053` の 2 つ）。差分は 2 file、+138 / −3: 製品 `SessionSeasonController.cs`（+12 / −3、485 行）、test `DistanceSeasonIntegrationTests.Branches.cs`（+126 / −0。新しい method 3 件と、それだけが使う private の `CallbackLogger` の追加だけ。既存の test・`DistanceWorld`・fake・SetUp は変えていない）。凍結条件（I3・I4、AC8〜AC10）の範囲で、台帳・新しい API・スライスの分割は無い。
+- EX-1（I4・AC10）: `RequestSeasonAsync` の取消・停止の catch で `StopBranchIssuers` を呼ぶ。季節の Ready の通知から停止へ同期に再入すると、停止の後に `CreateBranchIssuers` が止まっていない発行元を作り、`ThrowIfStopped`（源流の前）でこの catch に来る。ここで発行元を止めて外すので、停止の後の `RequestMajorEvent` は driver が無く `Rejected` になる。近接の件は、切替の終わりで companion の `Start` の後・距離の `Start` の前にもう一度 `_stopped` を見る。
+  - 担当の決定: `RequestMajorEvent` に `_stopped` の確認を足す案も入れた（`3e36e11c`）が、`32924053` で外した。catch の `StopBranchIssuers` と重なり、どちらか 1 つを戻す誤りを再現 test が赤にできない（patch の言明が立たない）。指摘の根は「停止の後に作った発行元が止まらない」なので、止める側を残した。発行元が残る道は、`CreateBranchIssuers` が `RequestSeasonAsync` の try の中だけで呼ばれ、停止がその前なら源流の前の `ThrowIfStopped` で catch に来て、停止がその後なら `StopWorldOperations` が今の driver を止める、の 2 つで閉じる（Director の閉鎖の catch は止めないが、閉鎖の後の要求は Framework が拒否する）。
+  - 取消（停止でない ct）で抜けた枝も発行元を止める。その枝は次の要求の TearDown が外す物で、TearDown は最初に `StopBranchIssuers` を呼ぶので、止める時点が早まるだけ。
+- EX-2（I3・AC8・AC9）: `RemoveSeasonOnFailureAsync` が季節の `Remove` の例外（解放の失敗、停止・閉鎖で待ちをやめた時）で `KeepAcceptedSeasonForRemoval` を呼び、季節を `_activeSeasonInstance` と `_branchClosing` に残す。次の要求の TearDown は同じ個体の `Remove` を await し、`IScenes.Remove` の契約（同じ世代は同じ部分木の結果を返す）により `SceneReleaseFailedException` で失敗し、次の季節を発行しない。切替の TearDown の解放の失敗（AC11 (c)）と同じ扱いになる。
+- 足した test（`OneStarMaker.Tests.Streaming.DistanceSeasonIntegrationTests`）:
+  - `StopInSeasonReady_RejectsMajorEventAfterStop`（EX-1）: Spring → Summer の後、Spring へ切り替え、次の `Season_Spring` の Ready の通知の中で停止する。切替は `OperationCanceledException`、停止の後の `RequestMajorEvent` は `Rejected`、Event の Add は `IScenes` に届かず作られない、両 driver は回っていない。初回の Ensure でなく切替で組んだのは、切替の ct が停止と結ばれていない（季節の Add が停止で取り下げられず、Ready の後に枝の確立へ進む）ため。
+  - `StopInCompanionStart_DoesNotStartDistanceDriver`（EX-1 の近接）: Summer への切替の companion の `Start` の log（`SessionCellCompanionLoadDriver loop started`）の中で停止する（`CallbackLogger` で同期に再入）。距離・companion の driver が回っていない。
+  - `OriginFailureWithSeasonReleaseFailure_DoesNotIssueNextSeason`（EX-2）: 源流の `OnStabled` の失敗と、`Spring_Lighting` の実撤去の失敗を入れる。Ensure は `SceneNotReadyException`、回収の季節の Remove は 1 回。次の Summer の要求は `SceneReleaseFailedException` で、`Season_Summer` の Add は 0。
+  - 修正の前（`669da1da` の製品 + 上の test、作業の checkout の未 commit の tree）の 3 件だけの run（`TestResults/ss3-b-ex-red`、`-WithGraphics`、自然終了、compile error 0）で 3 件とも Failed: 1 件目は `Rejected` の期待に `Accepted`、2 件目は `IsStreamingActive` が true、3 件目は次の要求が null（成功）で `Season_Summer` が作られた。どれも指摘の筋書きの位置で落ちた。
+- T1（作業の checkout、B の T1 と同じ filter: §5 の起点 filter に `OneStarMaker.Tests.SceneSystem|OneStarMaker.Tests.SampleGame.GameSceneLoggingTests|SampleGame.Tests.Rendering.Vfx.MajorEventAuthoringTests`、`-WithGraphics`、`watch-unity-run.ps1`）:
+  - run1（`3e36e11c`、`TestResults/ss3-b-ex-t1`）: 644 件中 637 Passed、7 Failed。7 件は `StreamingPolicyMeasurementTests` の `S92_AC5_6_*` が「commit されていない tree」を拒んだもの（run の最中に作業の tree を編集した）。足した 3 件は Passed。
+  - run2: `32924053`（`TestResults/ss3-b-ex-t1-run2`）で 644 件中 637 Passed、7 Failed（step `failed`・exit 1、自然終了、compile error 0）。7 件は run1 と同じ `S92_AC5_6_*` で、message は「Measured source is not a clean committed tree: M docs/handoff/SCENE_SYSTEM_SS3_ISSUER_MIGRATION.md」（run の最中にこの HANDOFF を編集した）。足した 3 件を含む他の 637 件は Passed。644 件は B の T1（641）に足した 3 件を加えた数。
+  - run3（clean な tree の確認）: 上の HANDOFF の編集を一時の commit（`32924053` との差は HANDOFF だけ。記録の後に取り消した）にして、`OneStarMaker.Tests.Streaming.Benchmark.StreamingPolicyMeasurementTests` だけを流した（`TestResults/ss3-b-ex-t1-measure`）: 8 件 Passed、step `passed`・exit 0、自然終了、compile error 0。run2 の 7 件の失敗は tree の汚れだけが原因で、`32924053` の製品の code による物ではない。
+- 機械検査: `pwsh tools/contract-audit.ps1` 違反なし（`3e36e11c` の tree）。`pwsh tools/docs-audit.ps1` errors 0（警告 7 は §7・§8 の欄の書式の検査で、この HANDOFF を含む）。
+- 判定 C の取り直しへの事実（判断は判定 C）: `D`（`669da1da..32924053`、docs を除く）は上の 2 file。test の側の差分は既存の method・SetUp・helper を変えない追加だけ（numstat の削除 0）。製品の差分は `RequestSeasonAsync` の取消・停止の catch、切替の終わりの距離の `Start` の条件、`RemoveSeasonOnFailureAsync` の 3 か所だけで、`RequestMajorEvent`・`MajorEventDriver` は変えていない。
 
 ## 7. Phase C
 
