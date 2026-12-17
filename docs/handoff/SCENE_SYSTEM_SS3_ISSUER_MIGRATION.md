@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（全回帰ゲート 通過（head `32924053`）。Phase C の全工程を終えた。Phase D（owner のマージ判断）の前）
+- status: `D`（owner がマージを決めた。Phase D の保存・引渡し確認・harvest・HANDOFF の削除の前）
 - branch: `claude/ss3-issuer-migration`（`develop` の `be0d2c8b` から）
 - implementation base commit: `be0d2c8b`（PR #303 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `329240532057c481519a81b60cb0b082159bc92d`
@@ -19,7 +19,7 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。2 つある。(1) 新しい head `32924053` の取り直しの bundle（限定 run・取り直した patch 13 件の run の生の結果、patch、patch を作った script、機械検査、再利用の表。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/judge-c-evidence-32924053.md`。(2) 前の head `669da1da` の bundle（再利用した patch 15 件の run はここに在る）。取得案内は同じ置き場の `judge-c-evidence.md`。どちらも git 管理外で、Artifact Storage の task `ss3-issuer-migration` に stage 済み。送信側の別 process の fetch は両方通った。受け取り側の取得の確認は未
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。新しい head `32924053` で作り直した。凍結した計画（`9e083d05` の HANDOFF）、Phase B の実装結果の抜粋（`e04dc9b0` の HANDOFF の §2.4 の表・§5.3 の B の表・§5.4 の「差し戻しで足した物」・§6）、完全 diff と修正差分（`669da1da..32924053`。どちらも HANDOFF を除く）、B の T1 の生の結果（`6d7bb305` と差し戻しの修正の分）。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/cprime-blind-bundle-32924053.md`（git 管理外）。同じ task に stage 済み。送信側の別 process の fetch は通った。証拠の監査は、これに上の evidence bundle の 2 つを加えて読む（前の `669da1da` の blind bundle は同じ置き場の `cprime-blind-bundle.md`。独立レビューの 1 巡目は進行役が作った packet を読んだ。§8）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase D（owner のマージ判断と、その後の保存・引渡し確認・harvest・HANDOFF の削除）。全回帰ゲートは最終の head `32924053` で通過した（§7 の「全回帰ゲート」。既知の終了 stall で止めた run を `flow.md` の恒久の例外で通過とした）。差し戻しの後の発見 C・判定 C（GO）・証拠の監査 2 巡目（PASS）・その突き合わせも完了（§7・§8）。マージする head までの差分が文書・HANDOFF だけなら流し直さない（`flow.md` の「通過の後に head が変わった時」）。
+  - 次の Phase・役割: Phase D（保存・引渡し確認、harvest、HANDOFF の削除）。owner は 2026-12-17 の会話で、修正後の外部実装レビュー（PR #306 のコメント、読んだ実装 `32924053`・PR head `5710b6c9`、EX-1・EX-2 をクローズ、阻害なし）を確かめて、マージと後始末を指示した（マージの判断）。担当は `review-evidence.md` の「Phase D の保存・引渡し確認」に従い、採用した Evidence に未保存が無い事を確かめる（判定 C の 2 つの evidence bundle と 2 つの C' blind bundle は stage 済み。全回帰ゲートの 2 回の run の生の結果（`TestResults/ss3-gate-full`・`TestResults/ss3-gate-full-32924053` の XML・log・`step.json`・見張りの summary・`stall-note.json`）は未保存なので、同じ task に stage して取得案内を主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/` に置く。判定 C の bundle・C' の bundle には入れない）。Evidence の日次清掃 job の `evidence schedule status` が `passed` を返す事を確かめる。そのあと harvest（§0 の harvest to と、§7 の発見 C が移送した `24-rendering-system.md` の 2 項。後続の入力（独立レビューの R1-N1、発見 C の AC8 の季節の親の assert の不足、`SCENE_SYSTEM_PROGRAM.md` の SS-3 の完了）を program に結ぶ）、§9 に Phase D の記録、HANDOFF の削除を commit して push する。マージ・`workflow-task.ps1 end`・worktree の後始末はしない（進行役がする）。harvest は文書だけを変え、`unity/` の文書でない file と runner の入力を変えない（全回帰を流し直さないため）。
   - B の差し戻しの修正の結果: §6 の「差し戻しの修正」（再現 test 3 件は修正前の head で赤、修正後の T1 で Passed）。
   - その後の工程（`flow.md` の「取り直し」。範囲は進行役が 2026-12-17 に決め、owner が承認した）: 発見 C（修正差分だけを読む。EX-1・EX-2 が閉じたかと、新しい阻害が無いか）→ 判定 C（新しい head で: 限定 run（patch なし、元の filter に足した test を加える）を 1 回取り直す。`SessionSeasonController.cs` を触る patch P9・P10・P11・P12・P13a・P14・P17・P18・P21・P23 を取り直す（点検 1。AC8〜AC10 の行は点検 4 にも当たる）。`DistanceSeasonIntegrationTests` の共有の helper・fake・SetUp を変えたなら P1・P2・P5・P13b も取り直す（点検 2・3）。修正が P6 の経路（controller の Event の入口）に届くなら P6 も取り直す（手順 4）。P3・P4・P4b・P16・P19・P20・P7・P8・P15・P22 は点検 1〜4 を満たせば元の run（`669da1da`）を再利用する。差し戻しで足した patch は新しく取る。再利用の表を §7 に書き、evidence bundle と C' blind bundle を新しい head で作り直す）→ 証拠の監査（C'。修正差分と取り直した証拠と再利用の表）→ 突き合わせ → 全回帰ゲート（新しい最終の head で空 filter・`-WithGraphics` を 1 回。製品の code が変わるので絞った run は使わない）→ Phase D。外部実装レビューの担当による修正差分の確認は owner が頼むなら受ける。owner が「まるまる頼む」と言ったので、ゲートはそれを待たない（発見 C と証拠の監査が EX-1・EX-2 の解消を確かめる）。
   - 担当の分け方: 各工程は新しい session で始める。独立レビューと証拠の監査は Phase A〜C に関与していない担当（使えるなら OpenAI の Codex。起動の前に最小のプローブで確かめる。使えなければ Anthropic の新しい session で `独立性制約あり`）。
@@ -727,4 +727,6 @@ P7・P11・P12・P15・P22 の名指しの test は移植で名前が変わり�
 
 ## 9. Phase D
 
-（未着手）
+- マージの判断: owner、2026-12-17（会話の指示「Phase D 終わったらマージして後始末して」）。根拠: 修正後の外部実装レビューが EX-1・EX-2 をクローズし阻害なし（PR #306 のコメント 2026-12-17T09:34:30Z、読んだ実装 `32924053`）。
+- develop との統合の確認（進行役）: マージの時点の develop `c1f877c9` は base `be0d2c8b` から PR #304（Build・Bootstrap の Editor と Play の文書）だけが進んだ。この branch の変更と file の重なりは無く、#304 の差分は SS-3 が消した型・変えた型を code で参照しない（`SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` の観測の文に名前が出るだけ）。PR は `MERGEABLE`・`CLEAN`、CI は全部成功。`flow.md` の「マージの後の develop の全回帰」の条件（統合した結果が検証した入力と実質的に違う）に当たらないので流さない。
+- 保存・引渡し確認、harvest、HANDOFF の削除: Phase D の担当が記録する。
