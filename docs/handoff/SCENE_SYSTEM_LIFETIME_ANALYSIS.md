@@ -278,7 +278,7 @@ owner が 2026-12-17 に、マージしない branch での試行を承認した
 
 ### 10.3 判定の規則
 
-新しく足す総当たりの test は、操作（`Remove`・旧い `UnloadScene`・取り下げ）× 外す時点（P の Unity ロード、N の Unity ロード、N の `OnLoaded`、N の `OnStabled`、P の `OnLoaded`、P の `OnStabled`）× 失敗（無し、その後の hook、実体の解放）を、`NecessaryAlways` の子 N を持つ P で回す。各回で、P と N が終わる事、要求が決着する事、`OnLoaded` を正常に終えた世代では `OnPreUnLoaded` が 1 回呼ばれる事、全員の `OnPreUnLoaded` が最初の実体の解放より先である事を見る。
+新しく足す総当たりの test は、操作（`Remove`・旧い `UnloadScene`・取り下げ）× 外す時点（P の Unity ロード、N の Unity ロード、N の `OnLoaded`、N の `OnStabled`、P の `OnLoaded`、P の `OnStabled`）× 失敗（無し、その後の hook、`OnPreUnLoaded`、実体の解放）を、`NecessaryAlways` の子 N・M を持つ P で回す。P は Ready の親 R の下に置き、P を外した直後に R も外す操作を加える。各回で、P と N が終わる事、要求が決着する事、`OnLoaded` を正常に終えた世代では `OnPreUnLoaded` が 1 回呼ばれる事、N と M の `OnPreUnLoaded` がどちらも N・M の最初の実体の解放より先で、P の `OnPreUnLoaded` は N・M の解放の後である事、残った世代・処理・所有が 0 である事を見る。（最初の版は「全員の `OnPreUnLoaded` が最初の実体の解放より先」と書いた。今の契約では、閉じる本人の終いは子孫が外れた後に走るので、どの規則を走らせるより前に直した。）
 
 | 結果 | 答え |
 |---|---|
