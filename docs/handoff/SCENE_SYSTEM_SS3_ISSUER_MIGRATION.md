@@ -6,7 +6,7 @@
 - status: `C`（Phase B を終えた。発見 C と独立レビューの前）
 - branch: `claude/ss3-issuer-migration`（`develop` の `be0d2c8b` から）
 - implementation base commit: `be0d2c8b`（PR #303 のマージ後の `develop`。code の行番号は全部この commit の物）
-- implementation head commit: この票を含む commit
+- implementation head commit: `669da1dab13b1dff6b6a35640e81fc13ae2518e8`
 - A3 凍結記録: owner（root）、2026-12-17、対象 revision 4。根拠: 外部計画レビュー 4 巡目（PR #306、対象 `cd6485f2`）が「A3 凍結可」と返し、owner がその結果を確かめて「その後凍結しよ」と指示した（会話の指示）。凍結の時に足したのは、4 巡目の B・C への注意（§5 の判定 C の確認観点）と、この §0 だけで、凍結条件の意味・合否は revision 4 から変えていない
 - risk: `high`（外部計画レビューの指摘で normal から上げた。§5.1 の E-1。program は「Game と Streaming の backend だけ」と見て normal にしたが、この計画は Framework の公開面を変える: `SceneDirectorStreamingBackend` の constructor と置き換えの残骸の `ITrackedSceneStreamingBackend` を消し、`ISceneStreamingBackend.IsLoaded` の意味（Stable → Ready で撤去が始まっていない）と `RequestRemove` の完了の時点（保留して戻る → 寿命の終わり）を変える（§2.5 の D-1）。`phases-and-handoff.md` は公開 API を変えるスライスを高リスクの例に挙げる。`SceneSystem` の契約・状態・寿命の規則は変えない）
 - owner: root（依頼者）
