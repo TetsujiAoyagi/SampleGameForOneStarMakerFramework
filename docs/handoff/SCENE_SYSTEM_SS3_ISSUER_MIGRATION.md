@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `D`（owner がマージを決めた。Phase D の保存・引渡し確認・harvest・HANDOFF の削除の前）
+- status: `D`（保存・引渡し確認は済んだ。次の commit で harvest し、この HANDOFF を削除する）
 - branch: `claude/ss3-issuer-migration`（`develop` の `be0d2c8b` から）
 - implementation base commit: `be0d2c8b`（PR #303 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `329240532057c481519a81b60cb0b082159bc92d`
@@ -729,4 +729,5 @@ P7・P11・P12・P15・P22 の名指しの test は移植で名前が変わり�
 
 - マージの判断: owner、2026-12-17（会話の指示「Phase D 終わったらマージして後始末して」）。根拠: 修正後の外部実装レビューが EX-1・EX-2 をクローズし阻害なし（PR #306 のコメント 2026-12-17T09:34:30Z、読んだ実装 `32924053`）。
 - develop との統合の確認（進行役）: マージの時点の develop `c1f877c9` は base `be0d2c8b` から PR #304（Build・Bootstrap の Editor と Play の文書）だけが進んだ。この branch の変更と file の重なりは無く、#304 の差分は SS-3 が消した型・変えた型を code で参照しない（`SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` の観測の文に名前が出るだけ）。PR は `MERGEABLE`・`CLEAN`、CI は全部成功。`flow.md` の「マージの後の develop の全回帰」の条件（統合した結果が検証した入力と実質的に違う）に当たらないので流さない。
-- 保存・引渡し確認、harvest、HANDOFF の削除: Phase D の担当が記録する。
+- 保存・引渡し確認（Phase D の担当、2026-12-17）: 採用した Evidence は 6 つの bundle で、どれも Artifact Storage の task `ss3-issuer-migration` に stage 済み（ローカル固定済み（未昇格））。判定 C の evidence bundle 2 つ（`669da1da`・`32924053`）と C' blind bundle 2 つは前の工程の物をそのまま使った。全回帰ゲートの 2 回の run の生の結果（XML・log・`step.json`・見張りの summary・`32924053` の run の `stall-note.json`・launcher・runner の標準出力）は未保存だったので、run ごとに 1 bundle を stage した（判定 C の bundle・C' の bundle には入れていない）。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/` の 6 file（git 管理外。足したのは `gate-full-669da1da.md`・`gate-full-32924053.md`）。受け取り側の確認: この session が起こした別の session（subagent）が、案内の reference と期待 packageSha256 だけで 6 つとも 1 つずつ fetch し（全部 `passed`）、必須の中身を開いて読めた（判定 C の限定 run 641/641・644/644 Passed、C' の T1、ゲートの step `passed`・exit 0 と XML 4445・4448 件 failed 0、`32924053` の `stall-note.json` と見張りの summary の `forcedStop`・`stopConfirmed`・`runnerExitedAfterStop` が真）。Evidence の日次清掃 job の `evidence schedule status` は `passed`。task は `active/end-not-recorded` のまま（`workflow-task.ps1 end` は進行役）。
+- harvest と HANDOFF の削除: 次の commit で行う（この版がこの HANDOFF の最後の版）。harvest 先: `05-scene.md` §5.13（companion と major Event の発行・受理・完了の記述を今の code に合わせた）と §5.14（`IScenes.Remove` の `SceneRemoveOptions`、旧い入口の利用者、SampleGame の発行元の一覧、確かめている test）、`21-scene-streaming.md` §10 の T-06.5 の記録（§8 への参照）、`24-rendering-system.md` の「S-4d5a から送った事項」（SS-2・SS-3 で解消した 3 項を削除）、`SCENE_SYSTEM_PROGRAM.md`（§0、§2.4、§9 の SS-3 の完了と SS-3 から移送した入力、§10、§11、§13）、`docs/README.md` の program の段落。D-1 の `21-scene-streaming.md` §4・§8 と `STREAMING_CURRENT_SPEC.md` は Phase B が直した。
