@@ -49,7 +49,8 @@ namespace OneStarMaker.Tests.SceneSystem
             var request = Scenes.Add("P");
             await WaitAsync("P loading", () => StateIs("P", SceneState.Loading));
             var p = request.Instance!;
-            var removal = remove && !legacy ? Scenes.Remove(p).AsUniTask().AsUniTask() : UniTask.CompletedTask;
+            // 待ちは決着の後で作る。止まった時に待ちを残すと、解体の例外が観測されないまま後の GC で別の test に当たる。
+            var removal = remove && !legacy ? Scenes.Remove(p) : null;
             if (remove && legacy)
             {
                 await Within(Director.UnloadScene("P"));
@@ -65,7 +66,11 @@ namespace OneStarMaker.Tests.SceneSystem
                 $"withChild={withChild} remove={remove} legacy={legacy} P.ended={p.WhenEnded.Status} P.state={(Director.ContainsScene("P") ? Director.GetSceneState("P").ToString() : "(gone)")} "
                 + $"N={(Director.ContainsScene("N") ? Director.GetSceneState("N").ToString() : "(gone)")} request={request.Status} | " + Describe());
             Assert.That(p.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Succeeded), "P ends within 600 frames");
-            await CaptureAsync(removal);
+            if (removal != null)
+            {
+                await CaptureAsync(removal.AsUniTask().AsUniTask());
+            }
+
             await CaptureAsync(request.AsUniTask());
         });
 

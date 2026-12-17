@@ -229,10 +229,19 @@ namespace OneStarMaker.Tests.SceneSystem
                 }
             }
 
+            // P だけを外す時、P の終いは子孫の解放の後。R も外す時は、R の撤去が P・N・M を 1 回の 3 相で引き取る事があり、
+            // その時の P の OnPreUnLoaded は最初の解放より前。どちらでも、子の解放の途中には入らない。
             var ownPreUnload = _trace.IndexOf("begin:PPreUnload");
+            var lastChildRelease = Math.Max(_trace.IndexOf("release:N"), _trace.IndexOf("release:M"));
             if (ownPreUnload >= 0)
             {
-                Assert.That(ownPreUnload, Is.GreaterThan(Math.Max(_trace.IndexOf("release:N"), _trace.IndexOf("release:M"))), Snapshot(scenario + " P before its children"));
+                var withChildren = operation == "RemoveThenRoot" && ownPreUnload < firstChildRelease;
+                Assert.That(withChildren || ownPreUnload > lastChildRelease, Is.True, Snapshot(scenario + " P out of order"));
+            }
+
+            if (operation == "RemoveThenRoot")
+            {
+                Assert.That(_trace.IndexOf("begin:RPreUnload"), Is.GreaterThan(Math.Max(lastChildRelease, _trace.IndexOf("release:P"))), Snapshot(scenario + " R before its subtree"));
             }
 
             await WaitAsync(scenario + " nothing in flight", () => Director.InFlightOperationCount == 0 && Director.UnloadClaimCount == 0);
@@ -332,6 +341,18 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(p.IsAvailable, Is.True, "P stays");
         });
 
+        private async UniTaskVoid UnloadQuietly()
+        {
+            try
+            {
+                await Director.UnloadScene("P");
+            }
+            catch (Exception)
+            {
+                // 終わり方は世代の終端で見る。
+            }
+        }
+
         private async UniTask<(ISceneInstance P, UniTaskCompletionSource Gate)> HoldAndRemoveAsync(string point, string operation)
         {
             var gate = BuildHeldTree(point, "None");
@@ -345,7 +366,7 @@ namespace OneStarMaker.Tests.SceneSystem
                     Scenes.Remove(request.Instance!);
                     break;
                 case "Legacy":
-                    Director.UnloadScene("P").Forget();
+                    UnloadQuietly().Forget();
                     break;
                 case "Withdraw":
                     cts.Cancel();
