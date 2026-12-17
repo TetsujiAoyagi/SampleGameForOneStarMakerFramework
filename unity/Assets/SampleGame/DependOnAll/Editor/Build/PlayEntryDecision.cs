@@ -134,6 +134,14 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 再入の行（<see cref="PlayEntryRule.SnapshotReentry"/>）だけが見る。
         /// </summary>
         internal bool SnapshotMatchesOpenScenes { get; set; }
+        /// <summary>この押下の登録（判定が読むゲームの値: UICommon の path、環境変数の接頭辞）。null は製品の登録。</summary>
+        internal PlayEntryHost? Host { get; set; }
+        /// <summary>
+        /// ゲームが Play 入口を採用していない（明示の未採用）。入口は何もしない（取り消し・record・窓・ledger のどれにも触れない）。
+        /// </summary>
+        internal bool HostUnadopted { get; set; }
+        /// <summary>この facts を作った宣言と経路の選択（押下の固定と照合に使う）。test の手組みの facts では null。</summary>
+        internal PlayEntrySelection? Selection { get; set; }
     }
 
     /// <summary>判定の出力。<see cref="Environment"/> は介入の時だけ値を持つ。</summary>
@@ -154,10 +162,10 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 上書きの段の結果を足した計画。置く値は判定の値に上書きの key（登録する時だけ）を足したもので、Warning に作り直せない root と
         /// 記録の失敗を足す。判定は上書きの中身を知らず、合わせるのは入口の順序（<see cref="PlayEntryTransaction"/>）だけである。
         /// </summary>
-        internal PlayEntryPlan WithOverlay(PlayEntryOverlayResult overlay)
+        internal PlayEntryPlan WithOverlay(PlayEntryOverlayResult overlay, PlayEntryHost? host = null)
         {
             if (overlay == null) throw new ArgumentNullException(nameof(overlay));
-            return new PlayEntryPlan(Action, Rule, Reason, EffectiveMode, Environment.Concat(overlay.Environment).ToArray(), AlignFastMode,
+            return new PlayEntryPlan(Action, Rule, Reason, EffectiveMode, Environment.Concat(overlay.EnvironmentFor(host)).ToArray(), AlignFastMode,
                 Recovery, Warnings.Concat(PlayEntryOverlay.Warnings(overlay)).ToArray(), Revision, overlay) { Acquisition = Acquisition };
         }
 
@@ -197,8 +205,8 @@ namespace SampleGame.DependOnAll.Editor.Build
     internal static class PlayEntryDecision
     {
         internal const string RuntimeModeKey = PurposeLaunchSettings.RuntimeModeKey;
-        internal const string InstalledRevisionPathKey = "content:installedRevisionPath";
-        internal const string ManifestSha256Key = "content:manifestSha256";
+        internal const string InstalledRevisionPathKey = LaunchKeys.InstalledRevisionPath;
+        internal const string ManifestSha256Key = LaunchKeys.ManifestSha256;
         internal const string Addressables = "addressables";
         internal const string Directory = "directory";
         internal const string TestRunnerScenePrefix = "InitTestScene";
@@ -308,7 +316,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 return new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.SnapshotNothingToCarry,
                     "No saved scene is open, so there is nothing to carry into the built content.", Directory,
                     recovery: PlayEntryRecovery.SwitchToBuilt, revision: candidate.Revision);
-            var problems = OpenSceneProblems(open);
+            var problems = OpenSceneProblems(open, (facts.Host ?? PlayHostAccess.RequireDefault()).UiCommonPath);
             if (problems != null)
                 return new PlayEntryPlan(PlayEntryAction.Reject, PlayEntryRule.SnapshotUnsupportedScenes, problems, Directory,
                     revision: candidate.Revision);
@@ -322,7 +330,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 (localEdits ? "Built route with a verified installed revision, an overlay of your local edits, and copies of the open scenes: "
                     : "Built route with a verified installed revision and copies of the open scenes: ") +
                 string.Join(", ", open.Select(x => x.Name)) + ".", Directory,
-                PurposeLaunchSettings.SnapshotPlay(candidate.PlacedEnvironment), warnings: warnings, revision: candidate.Revision);
+                PurposeLaunchSettings.SnapshotPlay(candidate.PlacedEnvironment, facts.Host), warnings: warnings, revision: candidate.Revision);
         }
 
         /// <summary>開いている Scene を複製して載せる経路（混成と Built + local edits）。拒否の条件と順は同じ。</summary>
@@ -342,14 +350,17 @@ namespace SampleGame.DependOnAll.Editor.Build
             return null;
         }
 
-        /// <summary>複製できない開いている Scene（新規未保存、UICommon、同名 2 つ）。無ければ null。</summary>
-        internal static string? OpenSceneProblems(IReadOnlyList<(string Name, string Path)> openScenes)
+        /// <summary>
+        /// 複製できない開いている Scene（新規未保存、UICommon、同名 2 つ）。無ければ null。UICommon は名前（規約）と、登録の UICommon の
+        /// Scene の path（<paramref name="uiCommonPath"/>）で見る。
+        /// </summary>
+        internal static string? OpenSceneProblems(IReadOnlyList<(string Name, string Path)> openScenes, string uiCommonPath)
         {
             var unsaved = openScenes.Where(x => x.Path.Length == 0).Select(x => x.Name.Length == 0 ? "(untitled)" : x.Name).ToArray();
             if (unsaved.Length != 0)
                 return "Save these scenes before playing with open scenes: " + string.Join(", ", unsaved);
             var uiCommon = openScenes.Where(x => string.Equals(x.Name, "UICommon", StringComparison.Ordinal)
-                                                 || string.Equals(x.Path, SampleGameBootstrapContentComposer.UiCommonPath, StringComparison.Ordinal)).ToArray();
+                                                 || string.Equals(x.Path, uiCommonPath, StringComparison.Ordinal)).ToArray();
             if (uiCommon.Length != 0)
                 return "UICommon cannot be played from an open scene. Close it: " + string.Join(", ", uiCommon.Select(x => x.Path));
             var duplicate = openScenes.GroupBy(x => x.Name, StringComparer.Ordinal).FirstOrDefault(x => x.Count() > 1);

@@ -26,13 +26,21 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// log の購読と mode 変化の購読は static constructor で毎回張る。Domain Reload が有効な Play では ExitingEditMode と BeforeSceneLoad の
     /// 間で static が消えるので、購読の開始を「計画を書いた時」にすると起動の失敗を取り逃がす。観測するかは SessionState の record が決める。
     /// </para>
+    /// <para>
+    /// 新しい押下だけが登録（<see cref="PlayHostAccess"/>）を読む。batch と Test Runner の Scene の除外は登録の読取より先に当て、明示の未採用は
+    /// 何もせず、未準備・不正は Play を止めて理由を record に残す。購読・再入・log・reload・待ちの閉じ・ledger の戻しは登録に依らない。
+    /// </para>
     /// </summary>
     [InitializeOnLoad]
     internal static class PlayEntryInterceptor
     {
+        /// <summary>入口が読む登録（製品の読取器）。</summary>
+        private static PlayHostAccess Access => PlayHostAccess.Default;
+
         private static readonly PlayEntryTransaction Transaction = new(new PlayEntryPorts
         {
-            CollectFacts = CollectFacts,
+            CollectFacts = validate => CollectFacts(Access, validate, null),
+            CollectPinnedFacts = (validate, pinned) => CollectFacts(Access, validate, pinned),
             CancelPlay = () => EditorApplication.isPlaying = false,
             IsIdle = () => !EditorApplication.isPlaying && !EditorApplication.isPlayingOrWillChangePlaymode,
             ApplyForOnePlay = ContentDeliveryPlayBridge.ApplyForOnePlay,
@@ -43,8 +51,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             ConfirmSaveScenes = EditorSceneManager.SaveCurrentModifiedScenesIfUserWantsTo,
             ReplaceWithEmptyScene = () => EditorSceneManager.NewScene(NewSceneSetup.EmptyScene, NewSceneMode.Single),
             // 起動時に lifecycle へ要求する Scene の規則: 開いている Scene のうち SceneResourceMap にある物は全て要求する（今までの動きと同じで、
-            // 利用者の新しい入力は無い）。port の Action の形は変えない。
-            PrepareSnapshot = () => PlaySnapshotSession.Prepare(ReadSceneResourceMapNames().Contains),
+            // 利用者の新しい入力は無い）。map は押下の facts の登録の値（製品の登録を読み直さない）。
+            PrepareSnapshotFor = facts => PrepareSnapshot(facts, PlaySnapshotSession.Prepare),
             ReleaseSnapshot = PlaySnapshotSession.Release,
             // 観測を閉じる 2 つの口（ここと EnteredEditMode）は同じ判断を通す: 閉じた観測が EnteredPlay のまま終わった Play なら起動の根を書く。
             CloseObservation = () => ContentRetentionHost.MarkLaunched(PlayEntryRecord.StopObserving()),
@@ -58,6 +66,10 @@ namespace SampleGame.DependOnAll.Editor.Build
             IsCompilingOrUpdating = () => EditorApplication.isCompiling || EditorApplication.isUpdating,
             RunOverlay = RunOverlay,
             StartAcquisition = () => ContentAcquireLauncher.Start(ContentAcquireTriggers.PlayEntry),
+            // 押下で固定した宣言で取得を始め、合流の key も同じ宣言で作る（保存値を読み直さない）。
+            StartAcquisitionFor = pinned => ContentAcquireLauncher.Start(ContentAcquireLauncher.DefaultPorts(pinned.Declaration), ContentAcquireTriggers.PlayEntry),
+            SameAcquisitionInputsFor = (id, pinned) =>
+                (ContentAcquireLauncher.SameInputsAsNow(ContentAcquireLauncher.DefaultPorts(pinned.Declaration), id, out var reason), reason),
             RunningAcquisitionId = () => ContentAcquireLauncher.RunningOperationId,
             FindAcquisitionOutcome = id => ContentAcquireLauncher.TryGetOutcome(id, out var outcome) ? outcome : null,
             SameAcquisitionInputs = id => (ContentAcquireLauncher.SameInputsAsNow(id, out var reason), reason),
@@ -148,11 +160,18 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>窓の「Stop waiting for Play」。この Play の待ちだけを捨てる（取得は続く）。待っていなければ何もしない。</summary>
         internal static bool AbandonWait() => Transaction.AbandonWait();
 
-        /// <summary>SceneResourceMap の Scene 名（Prepare の時点の asset から読む。map が無ければ例外で、入口は準備の失敗として扱う）。</summary>
-        private static HashSet<string> ReadSceneResourceMapNames()
+        /// <summary>
+        /// 複製の準備。起動時に要求する Scene を押下の facts の登録（<see cref="PlayEntryFacts.Host"/>）の map で決めて <paramref name="prepare"/> に渡す
+        /// （製品は <see cref="PlaySnapshotSession.Prepare"/>）。facts に登録が無い時だけ製品の登録を読む。
+        /// </summary>
+        internal static void PrepareSnapshot(PlayEntryFacts? facts, Action<Func<string, bool>> prepare) =>
+            prepare(ReadSceneResourceMapNames(facts?.Host ?? PlayHostAccess.RequireDefault()).Contains);
+
+        /// <summary>SceneResourceMap の Scene 名（Prepare の時点の登録の map の asset から読む。map が無ければ例外で、入口は準備の失敗として扱う）。</summary>
+        private static HashSet<string> ReadSceneResourceMapNames(PlayEntryHost host)
         {
-            var map = AssetDatabase.LoadAssetAtPath<SceneResourceMap>(SampleGameBootstrapContentComposer.SceneResourceMapPath);
-            if (map == null) throw new InvalidOperationException("SceneResourceMap is missing: " + SampleGameBootstrapContentComposer.SceneResourceMapPath);
+            var map = AssetDatabase.LoadAssetAtPath<SceneResourceMap>(host.SceneResourceMapPath);
+            if (map == null) throw new InvalidOperationException("SceneResourceMap is missing: " + host.SceneResourceMapPath);
             return new HashSet<string>(map.SceneResources.Where(x => x != null).Select(x => x.Identity), StringComparer.Ordinal);
         }
 
@@ -190,22 +209,24 @@ namespace SampleGame.DependOnAll.Editor.Build
         private static PlayEntryOverlayResult RunOverlay(PlayEntryFacts facts)
         {
             var candidate = facts.Candidate ?? throw new InvalidOperationException("The overlay plan needs a verified candidate.");
-            var declaration = SampleGameBuildPurposes.Find(facts.RunPurpose);
-            var supplied = PlayEntryOverlay.SuppliedSceneKeys(PlaySnapshotSession.Declaration.Select(x => x.Identity), ReadSceneResourceMapNames());
-            var overlayContentSet = SampleGameContentBuild.OverlayContentSetOf(declaration);
+            // 押下の facts の登録と宣言で計画する（保存値を読み直さない）。
+            var host = facts.Host ?? PlayHostAccess.RequireDefault();
+            var declaration = host.Find(facts.RunPurpose);
+            var supplied = PlayEntryOverlay.SuppliedSceneKeys(PlaySnapshotSession.Declaration.Select(x => x.Identity), ReadSceneResourceMapNames(host));
+            var overlayContentSet = host.OverlayContentSetOf(declaration);
             PlayEntryOverlayPorts ports;
             if (candidate.Form == ContentRevisionForm.Units)
             {
                 // 単位の候補を選んだのと同じ設定の関数で cache root を読む（入口と launcher で 2 つに読まない）。
-                var unitBase = new ContentUnitOverlayBase(ContentAcquireLauncher.LoadSettings().CacheRoot, declaration.Name, VerifyPlayLauncher.Target,
-                    candidate.Revision, candidate.IndexSha256);
-                ports = SampleGameContentBuild.OverlayPorts(declaration, unitBase, supplied, overlayContentSet, () => EditorApplication.timeSinceStartup);
+                var unitBase = new ContentUnitOverlayBase(ContentAcquireLauncher.LoadSettings(host, declaration.Name).CacheRoot, declaration.Name,
+                    VerifyPlayLauncher.Target, candidate.Revision, candidate.IndexSha256);
+                ports = host.UnitOverlayPorts(declaration, unitBase, supplied, overlayContentSet, () => EditorApplication.timeSinceStartup);
             }
             else
             {
                 var install = candidate.Install
                               ?? throw new InvalidOperationException("The verified installed revision has no install result for the overlay plan.");
-                ports = SampleGameContentBuild.OverlayPorts(declaration, install, supplied, overlayContentSet, () => EditorApplication.timeSinceStartup);
+                ports = host.OverlayPorts(declaration, install, supplied, overlayContentSet, () => EditorApplication.timeSinceStartup);
             }
             return PlayEntryOverlay.Run(ports);
         }
@@ -213,7 +234,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// <summary>回復操作「空 Scene で Play」。保存を拒まれたら偽。</summary>
         internal static bool RecoverInEmptyScene() => Transaction.RecoverInEmptyScene();
 
-        private static void OnPlayModeStateChanged(PlayModeStateChange change)
+        /// <summary>Play mode の通知の分配（製品の購読と test が同じ経路を通る）。</summary>
+        internal static void OnPlayModeStateChanged(PlayModeStateChange change)
         {
             switch (change)
             {
@@ -221,14 +243,23 @@ namespace SampleGame.DependOnAll.Editor.Build
                     Transaction.OnExitingEditMode();
                     break;
                 case PlayModeStateChange.EnteredPlayMode:
-                    Transaction.OnEnteredPlayMode();
+                {
+                    var owned = Transaction.OnEnteredPlayMode();
+                    if (Access.Read().IsUnadopted) break;
                     PlayEntryRecord.MarkEnteredPlay(EditorApplication.timeSinceStartup);
-                    if (!Application.isBatchMode && PlayEntryRecord.Load()?.policy.rule != nameof(PlayEntryRule.TestRunnerScene))
+                    // 窓は登録が Ready で、この Play が入口の計画を書いた押下の Play の時だけ（古い record の存在を押下とみなさない）。
+                    if (owned && Access.Read().IsReady && !Application.isBatchMode
+                        && PlayEntryRecord.Load()?.policy.rule != nameof(PlayEntryRule.TestRunnerScene))
                         PlayEntryWindow.OpenOncePerSession();
                     break;
+                }
                 case PlayModeStateChange.EnteredEditMode:
+                {
                     // 複製の解除は PlaySnapshotSession が同じ通知で行う。購読の順序に依らないよう、ここでも呼ぶ（何度呼んでも同じ）。
                     PlaySnapshotSession.Release();
+                    // record の後始末は、入口が今観測している Play（受理済みの押下の所有）だけに行う。登録の状態は見ない（非 Ready でも
+                    // 受理済みの観測は閉じる）。観測を閉じた古い record は、未採用の通常の Play の終わりでも書き換えない。
+                    if (PlayEntryRecord.Load() is not { record: { observing: true } }) break;
                     PlayEntryRecord.MarkCopiesRemoved(PlaySnapshotSession.HasNoCopiesOnDisk);
                     // 起動の根は観測が EnteredPlay のまま閉じた時だけ書く（MarkEnteredPlay の時点では観測の窓の中の失敗がまだ分からない）。
                     ContentRetentionHost.MarkLaunched(PlayEntryRecord.StopObserving());
@@ -236,6 +267,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                     if (PlayEntryRecord.Load() is { policy: { snapshot: { Length: > 0 } } } finished)
                         Debug.Log(PlayEntryRecord.FormatConsoleLine(finished));
                     break;
+                }
             }
         }
 
@@ -283,11 +315,14 @@ namespace SampleGame.DependOnAll.Editor.Build
         internal static PlayEntryCandidateSelection SelectUnlessAcquiring(bool acquisitionRunning, Func<PlayEntryCandidateSelection> select) =>
             acquisitionRunning ? new PlayEntryCandidateSelection(null, AcquisitionRunningReason, Array.Empty<string>()) : select();
 
-        private static PlayEntryFacts CollectFacts(bool validateCandidate)
+        /// <summary>
+        /// 押下の事実を集める。宣言と経路は <paramref name="pinned"/>（押下で固定した値）、無ければ「1 回の Play で戻す」ledger の対
+        /// （検証 Play・From published directory が受理した宣言）、無ければ保存値の順で決める。batch と Test Runner の Scene は登録より先に返す。
+        /// 未採用は <see cref="PlayEntryFacts.HostUnadopted"/>、未準備・不正と、ledger の対の片欠け・未登録の宣言は例外（入口が理由つきで止める）。
+        /// </summary>
+        internal static PlayEntryFacts CollectFacts(PlayHostAccess access, bool validateCandidate, PlayEntrySelection? pinned)
         {
-            var facts = new PlayEntryFacts { IsBatchMode = Application.isBatchMode };
-            if (facts.IsBatchMode) return facts;
-
+            if (Application.isBatchMode) return new PlayEntryFacts { IsBatchMode = true };
             var openScenes = new List<string>();
             var loadedScenes = new List<(string Name, string Path)>();
             for (var i = 0; i < SceneManager.sceneCount; i++)
@@ -296,20 +331,40 @@ namespace SampleGame.DependOnAll.Editor.Build
                 openScenes.Add(scene.name);
                 if (scene.isLoaded) loadedScenes.Add((scene.name, scene.path));
             }
+            return CollectFacts(access, validateCandidate, pinned, openScenes, loadedScenes);
+        }
+
+        /// <summary>
+        /// batch の除外の後の押下の事実（開いている Scene の名前と、load 済みの Scene を受ける）。製品の <see cref="CollectFacts(PlayHostAccess, bool, PlayEntrySelection?)"/>
+        /// は Editor の Scene を読んでここへ渡すだけで、test は batch の test runner からも別の登録で同じ本体を通す。
+        /// </summary>
+        internal static PlayEntryFacts CollectFacts(PlayHostAccess access, bool validateCandidate, PlayEntrySelection? pinned,
+            IReadOnlyList<string> openScenes, IReadOnlyList<(string Name, string Path)> loadedScenes)
+        {
+            var facts = new PlayEntryFacts();
             facts.IsTestRunnerScene = PlayEntryDecision.IsTestRunnerScene(openScenes);
             if (facts.IsTestRunnerScene) return facts;
 
+            var host = access.ForNewOperation();
+            if (host == null)
+            {
+                facts.HostUnadopted = true;
+                return facts;
+            }
+            facts.Host = host;
+            var selection = SelectionOf(host, pinned);
+            facts.Selection = selection;
             var commandLine = Environment.GetCommandLineArgs();
-            var appConfig = File.Exists(PurposeLaunchSettings.AppConfigPath) ? File.ReadAllText(PurposeLaunchSettings.AppConfigPath) : null;
-            var declaration = SampleGameBuildPurposes.Find(PlayEntrySettings.RunPurpose);
+            var appConfig = File.Exists(host.AppConfigPath) ? File.ReadAllText(host.AppConfigPath) : null;
+            var declaration = host.Find(selection.Declaration);
             facts.RunPurpose = declaration.Name;
-            facts.Route = PlayEntrySettings.Route;
+            facts.Route = selection.Route;
             facts.JsonLayer = ReadJsonLayer(appConfig);
-            facts.EnvironmentLayer = ReadEnvironmentLayer();
+            facts.EnvironmentLayer = ReadEnvironmentLayer(host);
             facts.CommandLineLayer = ReadCommandLineLayer(commandLine);
             facts.HasOnePlayLedger = ContentDeliveryPlayBridge.HasOnePlayLedger;
             facts.HasManualLedger = ContentDeliveryPlayBridge.HasManualLedger;
-            facts.ReusableScenes = VerifyPlayLauncher.FindReusableLoadedScenes();
+            facts.ReusableScenes = VerifyPlayLauncher.FindReusableLoadedScenes(host);
             facts.HasVariantProfile = SceneVariantRuntimeBridge.EditorSceneVariantResolver?.Invoke() != null;
             facts.OpenScenes = loadedScenes;
             facts.IsSceneReloadDisabled = EditorSettings.enterPlayModeOptionsEnabled
@@ -317,7 +372,7 @@ namespace SampleGame.DependOnAll.Editor.Build
             // SceneAsset は UnityEngine.Object なので、偽 null を == で判定する。
             facts.HasPlayModeStartScene = EditorSceneManager.playModeStartScene != null;
             facts.SnapshotMatchesOpenScenes = PlaySnapshotSession.Matches(loadedScenes)
-                && string.Equals(Environment.GetEnvironmentVariable(PurposeLaunchSettings.EnvironmentName(PurposeLaunchSettings.SnapshotExpectedKey)),
+                && string.Equals(Environment.GetEnvironmentVariable(PurposeLaunchSettings.EnvironmentName(PurposeLaunchSettings.SnapshotExpectedKey, host)),
                     "true", StringComparison.Ordinal);
 
             var addressables = AddressableAssetSettingsDefaultObject.Settings;
@@ -325,25 +380,25 @@ namespace SampleGame.DependOnAll.Editor.Build
 
             if (facts.Route == PlayEntryRoute.Source)
             {
-                var settings = PurposeLaunchSettings.PlayAs(declaration);
+                var settings = PurposeLaunchSettings.PlayAs(declaration, host);
                 facts.SourceEnvironment = settings.PlacedEnvironment;
                 facts.ConflictReason = (addressables == null ? "Addressables settings are missing." : null)
-                                       ?? PlayAsLauncher.CheckLaunchConflicts(settings.Controlled, commandLine)
-                                       ?? PlayAsLauncher.CheckEmptyLowerLayer(settings.RequiresEmptyLowerLayer, appConfig);
+                                       ?? PlayAsLauncher.CheckLaunchConflicts(settings.Controlled, commandLine, host)
+                                       ?? PlayAsLauncher.CheckEmptyLowerLayer(settings.RequiresEmptyLowerLayer, appConfig, host.AppConfigPath);
                 return facts;
             }
 
             facts.ConflictReason = facts.Route == PlayEntryRoute.BuiltWithOpenScenes
-                ? PlayAsLauncher.CheckLaunchConflicts(PurposeLaunchSettings.SnapshotPlayConfigKeys(declaration.RuntimeDefaults), commandLine)
-                  ?? SnapshotFirstSceneConflict(appConfig)
+                ? PlayAsLauncher.CheckLaunchConflicts(PurposeLaunchSettings.SnapshotPlayConfigKeys(declaration.RuntimeDefaults), commandLine, host)
+                  ?? SnapshotFirstSceneConflict(appConfig, host.AppConfigPath)
                 : facts.Route == PlayEntryRoute.BuiltWithLocalEdits
-                ? PlayAsLauncher.CheckLaunchConflicts(PurposeLaunchSettings.LocalEditsPlayConfigKeys(declaration.RuntimeDefaults), commandLine)
-                  ?? SnapshotFirstSceneConflict(appConfig)
-                : PlayAsLauncher.CheckLaunchConflicts(PurposeLaunchSettings.DirectoryPlayConfigKeys(declaration.RuntimeDefaults), commandLine);
+                ? PlayAsLauncher.CheckLaunchConflicts(PurposeLaunchSettings.LocalEditsPlayConfigKeys(declaration.RuntimeDefaults), commandLine, host)
+                  ?? SnapshotFirstSceneConflict(appConfig, host.AppConfigPath)
+                : PlayAsLauncher.CheckLaunchConflicts(PurposeLaunchSettings.DirectoryPlayConfigKeys(declaration.RuntimeDefaults), commandLine, host);
             if (validateCandidate)
             {
-                // launcher と同じ設定の関数で読む（cache root・予算・取得元を入口と launcher で 2 つに読まない）。
-                var acquireSettings = ContentAcquireLauncher.LoadSettings();
+                // launcher と同じ設定の関数で読む（cache root・予算・取得元を入口と launcher で 2 つに読まない）。宣言は押下の選択。
+                var acquireSettings = ContentAcquireLauncher.LoadSettings(host, declaration.Name);
                 var cacheRoot = acquireSettings.CacheRoot;
                 // 取得で選んだ base の記録（無ければ今の並び。読めなくても例外を漏らさず Warning になる）と、checkout の pin（あれば pin の組
                 // だけが候補。読めない pin は例外を漏らさず候補なしの理由になる）。
@@ -353,13 +408,44 @@ namespace SampleGame.DependOnAll.Editor.Build
                 // 選択の評価のたびに、この checkout の選択の根を宣言する（選択そのものは根を読まない）。取得の間は取得が終わりに宣言する。
                 var retention = running ? null : ContentRetentionHost.DeclareSelection(
                     new ContentRetentionHost.Inputs(cacheRoot, declaration.Name, pin, baseSelection, acquireSettings.DiskBudgetBytes));
-                var selection = SelectUnlessAcquiring(running, () => PlayEntryCandidates.Select(cacheRoot, declaration,
-                    VerifyPlayLauncher.Target, SampleGameBuildPurposes.FirstSceneOf, baseSelection, pin, acquireSettings));
-                facts.Candidate = selection.Candidate;
-                facts.CandidateFailure = selection.Failure;
-                facts.CandidateWarnings = retention == null ? selection.Warnings : selection.Warnings.Concat(retention.Warnings).ToArray();
+                var candidates = SelectUnlessAcquiring(running, () => PlayEntryCandidates.Select(cacheRoot, declaration,
+                    VerifyPlayLauncher.Target, host.FirstSceneOf, baseSelection, pin, acquireSettings));
+                facts.Candidate = candidates.Candidate;
+                facts.CandidateFailure = candidates.Failure;
+                facts.CandidateWarnings = retention == null ? candidates.Warnings : candidates.Warnings.Concat(retention.Warnings).ToArray();
             }
             return facts;
+        }
+
+        /// <summary>
+        /// この収集の宣言と経路。固定の値 → ledger の対 → 保存値の順。ledger の対の片欠け・未知の経路・未登録の宣言は既定へ落とさず例外。
+        /// 押下の固定の値は、今の登録で宣言を解決し直す（消えていれば例外、内容の違いは呼び手が照合する）。
+        /// </summary>
+        internal static PlayEntrySelection SelectionOf(PlayEntryHost host, PlayEntrySelection? pinned)
+        {
+            var savedRunPurpose = PlayEntrySettings.RunPurposeOf(host);
+            var savedRoute = PlayEntrySettings.Route;
+            var ledgerGeneration = ContentDeliveryPlayBridge.OnePlayLedgerGeneration;
+            if (pinned != null)
+            {
+                if (!host.TryFind(pinned.Declaration, out _))
+                    throw new InvalidOperationException("The declaration '" + pinned.Declaration + "' selected when Play was pressed is no longer registered.");
+                return PlayEntrySelection.Resolve(host, pinned.Declaration, pinned.Route, savedRunPurpose, savedRoute, pinned.Origin, ledgerGeneration);
+            }
+            var ledger = ContentDeliveryPlayBridge.OnePlaySelection;
+            if (ledger is { } pair && (pair.Declaration.Length != 0 || pair.Route.Length != 0))
+            {
+                if (pair.Declaration.Length == 0 || pair.Route.Length == 0)
+                    throw new InvalidOperationException("The one-play settings hold only part of the declaration and route pair.");
+                if (!Enum.TryParse<PlayEntryRoute>(pair.Route, ignoreCase: false, out var route) || !Enum.IsDefined(typeof(PlayEntryRoute), route))
+                    throw new InvalidOperationException("The one-play settings hold an unknown route: " + pair.Route);
+                if (!host.TryFind(pair.Declaration, out _))
+                    throw new InvalidOperationException("The one-play settings hold an unregistered declaration: " + pair.Declaration);
+                return PlayEntrySelection.Resolve(host, pair.Declaration, route, savedRunPurpose, savedRoute, PlayEntrySelection.FromOnePlayLedger,
+                    pair.Generation);
+            }
+            return PlayEntrySelection.Resolve(host, savedRunPurpose, savedRoute, savedRunPurpose, savedRoute, PlayEntrySelection.FromSaved,
+                ledgerGeneration);
         }
 
         /// <summary>
@@ -368,9 +454,12 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 明示設定と数える key（<see cref="PlayEntryDecision.ExplicitSettingKeys"/>）だけを残す <see cref="PlayEntryConfigLayer"/> には載らないので、本文から直接読む。環境変数とコマンドラインの層は
         /// <see cref="PlayAsLauncher.CheckLaunchConflicts"/> が拒否する。
         /// </summary>
-        internal static string? SnapshotFirstSceneConflict(string? appConfigJson)
+        internal static string? SnapshotFirstSceneConflict(string? appConfigJson) =>
+            SnapshotFirstSceneConflict(appConfigJson, PurposeLaunchSettings.AppConfigPath);
+
+        internal static string? SnapshotFirstSceneConflict(string? appConfigJson, string appConfigPath)
         {
-            var reason = PlayAsLauncher.CheckEmptyLowerLayer(new[] { PurposeLaunchSettings.FirstSceneKey }, appConfigJson);
+            var reason = PlayAsLauncher.CheckEmptyLowerLayer(new[] { PurposeLaunchSettings.FirstSceneKey }, appConfigJson, appConfigPath);
             return reason == null ? null : reason + " (the first scene could overlap the open scenes).";
         }
 
@@ -383,10 +472,12 @@ namespace SampleGame.DependOnAll.Editor.Build
             return PlayEntryConfigLayer.From(store);
         }
 
-        internal static PlayEntryConfigLayer ReadEnvironmentLayer()
+        internal static PlayEntryConfigLayer ReadEnvironmentLayer() => ReadEnvironmentLayer(PlayHostAccess.RequireDefault());
+
+        internal static PlayEntryConfigLayer ReadEnvironmentLayer(PlayEntryHost host)
         {
             var store = NewStore();
-            new EnvironmentVariableConfigProvider(PurposeLaunchSettings.EnvironmentPrefix).Load(store);
+            new EnvironmentVariableConfigProvider(host.EnvironmentPrefix).Load(store);
             return PlayEntryConfigLayer.From(store);
         }
 

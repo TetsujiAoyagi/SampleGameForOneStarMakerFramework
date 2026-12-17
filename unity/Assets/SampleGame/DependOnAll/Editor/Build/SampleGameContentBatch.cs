@@ -30,17 +30,18 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// </summary>
     public static class SampleGameContentBatch
     {
-        public const int ExitSuccess = 0;
-        public const int ExitUnexpected = 1;
-        public const int ExitInvalidArguments = 2;
-        public const int ExitSelectionFailed = 3;
-        public const int ExitBuildFailed = 4;
-        public const int ExitPublishFailed = 5;
+        // 終了コードと結果 file の形は受領側と共有する（ContentBatchResult）。ここの公開定数は既存の呼び手のための別名。
+        public const int ExitSuccess = ContentBatchResult.ExitSuccess;
+        public const int ExitUnexpected = ContentBatchResult.ExitUnexpected;
+        public const int ExitInvalidArguments = ContentBatchResult.ExitInvalidArguments;
+        public const int ExitSelectionFailed = ContentBatchResult.ExitSelectionFailed;
+        public const int ExitBuildFailed = ContentBatchResult.ExitBuildFailed;
+        public const int ExitPublishFailed = ContentBatchResult.ExitPublishFailed;
         /// <summary>publish と結果 file は残っているが、取得元の head を今回の publish に向けられなかった。</summary>
-        public const int ExitOriginHeadFailed = 6;
+        public const int ExitOriginHeadFailed = ContentBatchResult.ExitOriginHeadFailed;
 
         internal const string PurposeArgument = "-osmPurpose";
-        internal const string ResultFileName = "last-result.json";
+        internal const string ResultFileName = ContentBatchResult.ResultFileName;
         // publish する build は Full だけ（workspace に残った前回の選択の file を配布しない）。
         internal const BuildContentMode BuildMode = BuildContentMode.Full;
         private const string LogPrefix = "[SampleGameContentBatch] ";
@@ -50,8 +51,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             int code;
             try
             {
-                var artifactsRoot = Path.GetFullPath(Path.Combine(Application.dataPath, "..", "..", "artifacts", "bs2b"));
-                code = Run(Environment.GetCommandLineArgs(), Stages.Default, artifactsRoot);
+                // 宣言と publish の root は Play 入口の登録と同じ供給元から読む（検証 Play と batch で別の値を持たない）。
+                code = Run(Environment.GetCommandLineArgs(), Stages.Default, PlayHostAccess.RequireDefault().ContentArtifactsRoot);
             }
             catch (Exception ex)
             {
@@ -94,7 +95,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 var name = ReadPurpose(args);
                 if (name == null) return Fail(ExitInvalidArguments, "Missing " + PurposeArgument + " <declaration name>.");
                 BuildPurposeDeclaration declaration;
-                try { declaration = SampleGameBuildPurposes.Find(name); }
+                try { declaration = PlayHostAccess.RequireDefault().Find(name); }
                 catch (ArgumentException ex) { return Fail(ExitInvalidArguments, ex.Message); }
 
                 BuildContentResult result;
@@ -228,24 +229,12 @@ namespace SampleGame.DependOnAll.Editor.Build
             public Func<string, ContentOriginHeadWriteResult> WriteHead { get; }
         }
 
+        /// <summary>成功の結果 file（欄は <see cref="ContentBatchResult.Success"/>。既存の呼び手のための継承だけの型）。</summary>
         [Serializable]
-        internal sealed class SuccessFile
-        {
-            public string identity = "";
-            public string publishPath = "";
-            public string manifestSha256 = "";
-            public string declaration = "";
-            public string buildMode = "";
-            public int exitCode;
-            // head の書き込みが失敗した時の理由（終了コード 6）。成功の時は空。
-            public string originHeadFailure = "";
-        }
+        internal sealed class SuccessFile : ContentBatchResult.Success { }
 
+        /// <summary>失敗の結果 file（欄は <see cref="ContentBatchResult.Failure"/>）。</summary>
         [Serializable]
-        internal sealed class FailureFile
-        {
-            public int exitCode;
-            public string reason = "";
-        }
+        internal sealed class FailureFile : ContentBatchResult.Failure { }
     }
 }

@@ -453,7 +453,7 @@ JSON `assets:sceneVariant`  <  環境変数  <  コマンドライン
 
 - key 欠落時は空文字。trim や大小文字変換はしない。
 - Player は AppConfig だけを読む。Editor resolver をコンパイルしない。
-- 宣言からの Play As（[§18](18-asset-description.md)）は、Variant を環境変数 `SAMPLEGAME_ASSETS__SCENEVARIANT` に置く（`Full` は置かず、app-config の下位の層が空であることを Play の前に確かめる）。profile が選ばれている時、同じ key が外の環境やコマンドラインにある時は Play の前に拒否する。置いた値は 1 回の Play の後に戻す。
+- 宣言からの Play As（[§18](18-asset-description.md)）は、Variant を環境変数 `SAMPLEGAME_ASSETS__SCENEVARIANT` に置く（接頭辞は Play の入口の登録の値。[§35](35-declared-play-path.md)「Play の入口の host 登録」。`Full` は置かず、app-config の下位の層が空であることを Play の前に確かめる）。profile が選ばれている時、同じ key が外の環境やコマンドラインにある時は Play の前に拒否する。置いた値は 1 回の Play の後に戻す。
 - Editor では active `BuildVariantProfile.SceneVariant` が config より優先する。`SceneVariantRuntimeBridge.EditorSceneVariantResolver` の戻り値 `null` は active profile なし（config へ戻る）、`""` は Production profile の明示選択。この二つを混ぜない。directory Play の representation は `content:representation` だけを使い、profile SceneVariant を暗黙入力しない。
 - Player の通常経路は BS4 coordinator。旧 `VariantPlayerBuild` メニューは案内のみで `app-config.json` を書き換えない。
 - 空でない `BuildVariantProfile.SceneVariant` は、同 profile の whitelist に ordinal 完全一致で含まれなければ settings / Editor startup を失敗させる。不整合を default へ隠さない。

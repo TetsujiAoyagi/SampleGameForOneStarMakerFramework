@@ -48,6 +48,11 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// 入れないための条件。
         /// </summary>
         internal Func<bool> IsIdle { get; set; } = () => false;
+        /// <summary>
+        /// 新しい依頼を取ってよいか（登録の判定）。偽なら依頼の file を動かさずに残す。理由が空でない時は Warning を続いている間 1 回出す。
+        /// 既定は真（登録を配線しない test）。製品は未採用で偽・理由なし、未準備・不正で偽・理由あり。
+        /// </summary>
+        internal Func<(bool Claim, string Reason)> CanClaim { get; set; } = () => (true, string.Empty);
         internal Func<ContentAcquireStart> Start { get; set; } =
             () => new ContentAcquireStart(ContentAcquireStartKind.Refused, 0, string.Empty, string.Empty, "Start is not set.");
         internal Func<string> RunningId { get; set; } = () => string.Empty;
@@ -101,6 +106,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         private bool _waitStoreWarned;
         // 成功以外の結果の Warning を出した操作の id。処理中の file を消し直す間に同じ結果の Warning を繰り返さない。
         private string _outcomeWarnedId = string.Empty;
+        // 登録が依頼を取らせない理由の Warning は、続いている間は 1 回だけ出す。
+        private bool _claimWarned;
 
         internal ContentAcquireRequestProcessor(ContentAcquireRequestPorts ports) => _ports = ports ?? throw new ArgumentNullException(nameof(ports));
 
@@ -131,6 +138,18 @@ namespace SampleGame.DependOnAll.Editor.Build
                 return;
             }
             if (!_ports.Exists(_ports.RequestPath) || !_ports.IsIdle()) return;
+            // 新しい依頼の開始の判定は、既存の待ちの回収の後・依頼の file を動かす前（取らない依頼は元の名前のまま残る）。
+            var claim = _ports.CanClaim();
+            if (!claim.Claim)
+            {
+                if (claim.Reason.Length != 0 && !_claimWarned)
+                {
+                    _claimWarned = true;
+                    _ports.Warn("The content acquisition request is kept and not processed: " + claim.Reason);
+                }
+                return;
+            }
+            _claimWarned = false;
 
             var take = _ports.Move(_ports.RequestPath, _ports.ProcessingPath);
             if (take.Result != ContentAcquireRequestMove.Moved) return;
@@ -315,6 +334,7 @@ namespace SampleGame.DependOnAll.Editor.Build
         {
             IsIdle = () => !EditorApplication.isPlaying && !EditorApplication.isPlayingOrWillChangePlaymode && !EditorApplication.isCompiling
                            && !EditorApplication.isUpdating && !ContentAcquireLauncher.IsRunning && PlayEntryInterceptor.IsEntryIdle,
+            CanClaim = () => CanClaim(PlayHostAccess.Default),
             Start = () => ContentAcquireLauncher.Start(ContentAcquireTriggers.Request),
             RunningId = () => ContentAcquireLauncher.RunningOperationId,
             FindOutcome = id => ContentAcquireLauncher.TryGetOutcome(id, out var outcome) ? outcome : null,
@@ -323,6 +343,13 @@ namespace SampleGame.DependOnAll.Editor.Build
             Warn = message => Debug.LogWarning(LogPrefix + message),
             Log = message => Debug.Log(LogPrefix + message),
         });
+
+        /// <summary>依頼を取ってよいかの判定（未採用は黙って取らない、未準備・不正は理由つきで取らない）。</summary>
+        internal static (bool Claim, string Reason) CanClaim(PlayHostAccess access)
+        {
+            var read = access.Read();
+            return read.IsReady ? (true, string.Empty) : (false, read.IsUnadopted ? string.Empty : read.Reason);
+        }
 
         static ContentAcquireRequests()
         {

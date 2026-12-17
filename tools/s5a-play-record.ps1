@@ -35,6 +35,11 @@
     対象の commit（implementation head）。省くと driver のある checkout の HEAD になるので、判定 C では省かない。
 .PARAMETER ERoot
     checkout E（登録した検証用の checkout）。省けば基盤が用意する（<主の worktree の親>\osm-v\s5a-E）。
+.PARAMETER CheckHostEntry
+    S5-b（docs/handoff/PLAY_ENTRY_HOST_SEAM.md §5）の接続確認を R2 に足す。R2 の入場の前に保存値を all-full / Built にして読み戻し、
+    窓と同じ選択の callback で spring-full / Source を保存して既定値の補完なしで読み、窓の Verify の予約の callback に build しない spy を渡して、
+    実 delayCall の後に spy の宣言名と呼出し回数・ledger の不変を読む。再設定せずに R2 の実 Play へ進み、record の policy と保存値を比べる。
+    保存値は finally で元の値（未設定を含む）へ戻す。省けば従来の R2（入口の設定を reflection で直接置く）。
 #>
 [CmdletBinding()]
 param(
@@ -42,7 +47,8 @@ param(
     [string[]]$Only = @(),
     [switch]$DryRun,
     [string]$Commit = '',
-    [string]$ERoot = ''
+    [string]$ERoot = '',
+    [switch]$CheckHostEntry
 )
 
 Set-StrictMode -Version Latest
@@ -77,6 +83,69 @@ t.GetProperty("RunPurpose", f).SetValue(null, "spring-full");
 t.GetProperty("Route", f).SetValue(null, System.Enum.Parse(r, "$Route"));
 return t.GetProperty("RunPurpose", f).GetValue(null) + "|" + t.GetProperty("Route", f).GetValue(null);
 "@
+}
+
+# ─── -CheckHostEntry（S5-b）: 窓の選択と Verify の予約の callback を reflection で呼ぶ ───
+
+$spyKey = 's5b.CheckHostEntry.VerifyCalls'
+$readEntryKeys = 'return (UnityEditor.EditorUserSettings.GetConfigValue("OSM.PlayEntry.RunPurpose") ?? "<unset>") + "|" + (UnityEditor.EditorUserSettings.GetConfigValue("OSM.PlayEntry.Route") ?? "<unset>");'
+function Get-WriteEntryKeysCode([string]$Purpose, [string]$Route) {
+    $values = @($Purpose, $Route) | ForEach-Object { if ($_ -ceq '<unset>') { 'null' } else { "`"$_`"" } }
+    return "UnityEditor.EditorUserSettings.SetConfigValue(`"OSM.PlayEntry.RunPurpose`", $($values[0])); UnityEditor.EditorUserSettings.SetConfigValue(`"OSM.PlayEntry.Route`", $($values[1])); $readEntryKeys"
+}
+$selectByWindow = @"
+var w = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryWindow, SampleGame.DependOnAll.Editor");
+var r = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryRoute, SampleGame.DependOnAll.Editor");
+var f = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+w.GetMethod("SelectRunPurpose", f).Invoke(null, new object[] { "spring-full" });
+w.GetMethod("SelectRoute", f).Invoke(null, new object[] { System.Enum.Parse(r, "Source") });
+$readEntryKeys
+"@
+# 製品の予約の口の Verify だけを、宣言名を SessionState に足して PlayRequested を返す spy に替える（build・ledger に触れない）。
+$reserveVerify = @"
+var f = System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic;
+var i = System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic;
+var res = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryVerifyReservation, SampleGame.DependOnAll.Editor");
+var win = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryWindow, SampleGame.DependOnAll.Editor");
+var outcome = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.VerifyPlayOutcome, SampleGame.DependOnAll.Editor");
+var ports = res.GetMethod("ProductPorts", f).Invoke(null, null);
+var verify = ports.GetType().GetProperty("Verify", i);
+var declaration = verify.PropertyType.GetGenericArguments()[0];
+var p = System.Linq.Expressions.Expression.Parameter(declaration, "d");
+var ss = typeof(UnityEditor.SessionState);
+var key = System.Linq.Expressions.Expression.Constant("$spyKey");
+var body = System.Linq.Expressions.Expression.Block(
+    System.Linq.Expressions.Expression.Call(ss.GetMethod("SetString"), key, System.Linq.Expressions.Expression.Call(typeof(string).GetMethod("Concat", new[] { typeof(string), typeof(string), typeof(string) }),
+        System.Linq.Expressions.Expression.Call(ss.GetMethod("GetString"), key, System.Linq.Expressions.Expression.Constant("")), System.Linq.Expressions.Expression.Property(p, "Name"), System.Linq.Expressions.Expression.Constant(";"))),
+    System.Linq.Expressions.Expression.Call(typeof(System.Threading.Tasks.Task).GetMethod("FromResult").MakeGenericMethod(outcome), System.Linq.Expressions.Expression.Call(outcome.GetMethod("PlayRequested", f))));
+verify.SetValue(ports, System.Linq.Expressions.Expression.Lambda(verify.PropertyType, body, p).Compile());
+UnityEditor.SessionState.EraseString("$spyKey");
+var reason = win.GetMethod("RequestVerify", f).Invoke(null, new object[] { "spring-full", ports });
+return "reason=" + (reason ?? "<none>") + "|ledger=" + UnityEditor.SessionState.GetString("OSM.ContentDelivery.PlayBridge.v1", "");
+"@
+# 窓のない・非フォーカスの Editor では delayCall の tick が来ない（references/editor-eval-facts.md「eval と main thread」、2026-12-17 の動作確認で
+# 予約が 60 秒解けなかった）。押下の後の OnGUI の抜けに当たる Unity 自身の delayCall の配り（Internal_CallDelayFunctions）を 1 回呼び、
+# 積まれた実の delayCall（製品の予約の再確認）を main thread で走らせる。製品の予約の口と spy は変えない。
+$runDelayCalls = @"
+typeof(UnityEditor.EditorApplication).GetMethod("Internal_CallDelayFunctions", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).Invoke(null, null);
+return "dispatched";
+"@
+$readVerifySpy = @"
+var res = System.Type.GetType("SampleGame.DependOnAll.Editor.Build.PlayEntryVerifyReservation, SampleGame.DependOnAll.Editor");
+var shared = res.GetProperty("Shared", System.Reflection.BindingFlags.Static | System.Reflection.BindingFlags.NonPublic).GetValue(null);
+return "calls=" + UnityEditor.SessionState.GetString("$spyKey", "") + "|reserved=" + res.GetProperty("IsReserved", System.Reflection.BindingFlags.Instance | System.Reflection.BindingFlags.NonPublic).GetValue(shared)
+    + "|ledger=" + UnityEditor.SessionState.GetString("OSM.ContentDelivery.PlayBridge.v1", "");
+"@
+
+function Invoke-HostEntryCheck([psobject]$Context, [psobject]$Session, [System.Collections.IDictionary]$R2) {
+    # 初期値 all-full / Built → 窓の callback で spring-full / Source → Verify の予約（実 delayCall の後に spy を読む）。
+    $R2.hostEntry = [ordered]@{ initial="$(Read-ScenarioEditor $Context $Session -Code (Get-WriteEntryKeysCode 'all-full' 'Built'))" }
+    $R2.hostEntry.selected = "$(Read-ScenarioEditor $Context $Session -Code $selectByWindow)"
+    $R2.hostEntry.reserve = "$(Read-ScenarioEditor $Context $Session -Code $reserveVerify)"
+    $R2.hostEntry.spyBeforeDispatch = "$(Read-ScenarioEditor $Context $Session -Code $readVerifySpy)"
+    $R2.hostEntry.dispatch = "$(Read-ScenarioEditor $Context $Session -Code $runDelayCalls)"
+    $R2.hostEntry.spy = "$(Wait-ScenarioEditor $Context $Session -Code $readVerifySpy -QuietMs 3000 -TimeoutMs 60000 -Until { param($value) "$value" -match 'reserved=False' })"
+    $R2.hostEntry.keysBeforePlay = "$(Read-ScenarioEditor $Context $Session -Code $readEntryKeys)"
 }
 
 # ─── Editor の log（Play への移行と reload の間は eval を送らずに log を読む） ───
@@ -171,8 +240,15 @@ function Invoke-R2([psobject]$Context, [psobject]$Session) {
         # （2026-12-15、S5-a の動作確認の 1 回目）。domain の reload は options を None にして求める（Enabled は元の値のまま）。
         [void](Send-ScenarioEditor $Context $Session -Code (Get-PlaySettingsCode $originalEnabled 0))
         $r2.settingsDuring = "$(Read-ScenarioEditor $Context $Session -Code $readPlaySettings)"
-        [void](Send-ScenarioEditor $Context $Session -Code (Get-EntrySettingsCode 'Source'))
-        $r2.entrySettings = "$(Read-ScenarioEditor $Context $Session -Code (Get-EntrySettingsCode 'Source'))"
+        if ($CheckHostEntry) {
+            # 読取でも書く Get-EntrySettingsCode は使わない（保存値は窓の callback が置いた物のまま Play に入る）。
+            $r2.entryKeysOriginal = "$(Read-ScenarioEditor $Context $Session -Code $readEntryKeys)"
+            Invoke-HostEntryCheck $Context $Session $r2
+        }
+        else {
+            [void](Send-ScenarioEditor $Context $Session -Code (Get-EntrySettingsCode 'Source'))
+            $r2.entrySettings = "$(Read-ScenarioEditor $Context $Session -Code (Get-EntrySettingsCode 'Source'))"
+        }
         [void](Send-ScenarioEditor $Context $Session -Code $eraseRecord)
         $offset = Get-LogLength $Session
         $r2.offset = $offset
@@ -197,6 +273,15 @@ function Invoke-R2([psobject]$Context, [psobject]$Session) {
             $r2.settingsRestored = "$(Read-ScenarioEditor $Context $Session -Code $readPlaySettings)"
         }
         catch { $r2.restoreFailure = "$_" }
+        if ($CheckHostEntry -and $r2.Contains('entryKeysOriginal')) {
+            try {
+                $original = $r2.entryKeysOriginal.Split('|')
+                $r2.entryKeysRestored = "$(Read-ScenarioEditor $Context $Session -Code (Get-WriteEntryKeysCode $original[0] $original[1]))"
+                $policy = if ("$($r2['recordInPlay'])".Length -gt 0) { (ConvertFrom-Json $r2.recordInPlay).policy } else { $null }
+                $r2.hostEntry.recordPolicy = if ($policy) { "$($policy.runPurpose)|$($policy.route)" } else { '' }
+            }
+            catch { $r2.entryRestoreFailure = "$_" }
+        }
         $r2.log = Get-LogExcerpt $Session $offset
         $r2.recordLines = @($r2.log.lines | Where-Object { $_ -match '^\[PlayEntry\] policy: ' })
         [void](Save-Json $Context 'r2.json' $r2)

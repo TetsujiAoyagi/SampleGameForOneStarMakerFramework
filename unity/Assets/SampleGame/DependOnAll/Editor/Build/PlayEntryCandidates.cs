@@ -119,7 +119,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                     problems.Add(entry.Unit.revision + " (units, acquired " + entry.Unit.selectedUtc + "): " + unitProblem);
                     continue;
                 }
-                var values = TryValidate(store, entry.Whole, declaration, target, firstSceneOf, out var problem, out var install);
+                var values = TryValidate(store, entry.Whole, declaration, target, firstSceneOf, settings?.Host, out var problem, out var install);
                 if (values != null)
                     return new PlayEntryCandidateSelection(new PlayEntryCandidate(entry.Whole.Revision, values, entries.Length > 1, install),
                         string.Empty, selectionWarnings.Concat(problems.Select(x => "Skipped while selecting content: " + x)).ToArray());
@@ -160,7 +160,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 var recorded = manifest!.declaration;
                 var values = PurposeLaunchSettings.UnitPlay(cacheRoot, declaration.Name, revision, indexSha256, settings.DiskBudgetBytes,
                     settings.OriginRoot, settings.LanBaseUrl, recorded.representation,
-                    recorded.runtimeDefaults.Select(x => new KeyValuePair<string, string>(x.key, x.value)), firstSceneOf(declaration.Name));
+                    recorded.runtimeDefaults.Select(x => new KeyValuePair<string, string>(x.key, x.value)), firstSceneOf(declaration.Name), settings.Host);
                 return PlayEntryCandidate.Units(revision, values, hasMultiple, indexSha256, source, verified.Units);
             }
             catch (Exception ex) when (ex is IOException or ArgumentException or UnauthorizedAccessException)
@@ -207,7 +207,7 @@ namespace SampleGame.DependOnAll.Editor.Build
                 return new PlayEntryCandidateSelection(null, pin.Describe() + (sameRevision.Length == 0
                     ? " It is not installed."
                     : " It is installed with a different manifest digest."), Array.Empty<string>());
-            var values = TryValidate(store, entry, declaration, target, firstSceneOf, out var problem, out var install);
+            var values = TryValidate(store, entry, declaration, target, firstSceneOf, settings?.Host, out var problem, out var install);
             if (values == null)
                 return new PlayEntryCandidateSelection(null, pin.Describe() + " " + entry.Revision + ": " + problem, Array.Empty<string>());
             // 「最新を使う」の Warning（HasMultiple）は pin の候補に当たらないので立てず、他の revision を使わないことを示す。
@@ -238,14 +238,14 @@ namespace SampleGame.DependOnAll.Editor.Build
         }
 
         private static IReadOnlyList<KeyValuePair<string, string>>? TryValidate(ContentCacheStore store, ContentCacheEntry entry,
-            BuildPurposeDeclaration declaration, string target, Func<string, string> firstSceneOf, out string problem,
+            BuildPurposeDeclaration declaration, string target, Func<string, string> firstSceneOf, PlayEntryHost? host, out string problem,
             out ContentInstallResult? install)
         {
             install = Validate(store, entry, declaration, target, out problem, out var recorded);
             if (install == null) return null;
             return PurposeLaunchSettings.DirectoryPlay(install.RevisionRoot, install.ManifestSha256, install.Revision,
                 recorded!.representation, recorded.runtimeDefaults.Select(x => new KeyValuePair<string, string>(x.key, x.value)),
-                firstSceneOf(declaration.Name));
+                firstSceneOf(declaration.Name), host);
         }
 
         /// <summary>

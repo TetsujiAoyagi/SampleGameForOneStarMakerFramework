@@ -89,6 +89,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **S5-a（完了）:** `EDITOR_WORKFLOW_PROGRAM.md` §5 の S5-a（Play の入口の record が確かめた事だけを言い、Play に入らなかった押下を reload を挟んでも閉じる）は PR #298 で実装し、HANDOFF `PLAY_RECORD_TRUTH.md` は harvest の後に削除した。結論は 35 章「record の突き合わせ」と「reload で途切れた Play の待ちと押下」、後続の未確認は program §8 の S5-a の項。
 
+**S5-b（完了）:** `EDITOR_WORKFLOW_PROGRAM.md` §5 の S5-b（Play の入口の機構がゲームの型を参照せず、1 つの登録から全てを引いて今の挙動を保つ）は PR #301 で実装し、HANDOFF `PLAY_ENTRY_HOST_SEAM.md` は harvest の後に削除した。結論は 35 章「Play の入口の host 登録」、宣言ごとの menu を置き換えた窓の手順は repo の README の「試す」1・3、後続の未確認は program §8 の S5-b の項。
+
 **開発ワークフロー V2:** owner が 2026-12-05 に恒久の規則として採用した（PR #241・#242）。規則は `.agents/skills/osm-workflow/references/flow.md`、導入の理由と基準の値は同じ場所の `workflow-rationale.md` に移し、提案の文書は削除した。
 
 **参照フライトの予備確認:** `STREAMING_REFERENCE_FLIGHT_SPIKE.md` は、取り下げた S-9-1 の計画で確かめた事実の `research` の記録。実装指示ではない。owner は root、期限は 2027-01-31 または S-9-5 の HANDOFF への取り込み。harvest 先は S-9-5 の A0。

@@ -21,6 +21,10 @@ namespace SampleGame.DependOnAll.Editor.Build
     /// 汎用の transaction や状態機械にはしない。Play 1 回分の寿命だけを、playModeStateChanged・update・domain reload 後の
     /// 初期化の 3 つの契機で見る（project は Play に入る時の domain reload を切っているが、Play 中の再 compile では起きる）。
     /// </para>
+    /// <para>
+    /// 「1 回の Play で戻す」ledger は、置いた操作が受理した宣言の名前と経路の対を同じ世代に持てる（旧形式の JSON は両方なし）。Play の入口は
+    /// この対を保存した選択より優先して record に写す。置く操作は、最初の環境の書込の前に世代を受け取り、途中の失敗ではその世代だけを戻す。
+    /// </para>
     /// </summary>
     [InitializeOnLoad]
     internal static class ContentDeliveryPlayBridge
@@ -29,10 +33,10 @@ namespace SampleGame.DependOnAll.Editor.Build
         private const string LedgerKey = "OSM.ContentDelivery.PlayBridge.v1";
         private const string Target = "StandaloneWindows64-Player";
         private const string NullMarker = "<null>";
-        /// <summary>directory の verified pair の config key。環境変数名は <see cref="PurposeLaunchSettings.EnvironmentName"/>（例 SAMPLEGAME_CONTENT__RUNTIMEMODE）。</summary>
+        /// <summary>directory の verified pair の config key。環境変数名は <see cref="LaunchKeys.EnvironmentName"/>（登録の接頭辞つき）。</summary>
         internal static readonly IReadOnlyList<string> ContentConfigKeys = new[]
         {
-            "content:runtimeMode", "content:installedRevisionPath", "content:manifestSha256", "content:buildIdentity", "content:representation"
+            LaunchKeys.RuntimeMode, LaunchKeys.InstalledRevisionPath, LaunchKeys.ManifestSha256, LaunchKeys.BuildIdentity, LaunchKeys.Representation,
         };
 
         /// <summary>
@@ -41,8 +45,8 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// </summary>
         internal static readonly IReadOnlyList<string> UnitConfigKeys = new[]
         {
-            "content:unitCacheRoot", "content:unitContentSet", "content:unitRevisionIndexSha256", "content:unitDiskBudgetBytes",
-            "content:unitOriginDirectory", "content:unitOriginHttp",
+            LaunchKeys.UnitCacheRoot, LaunchKeys.UnitContentSet, LaunchKeys.UnitRevisionIndexSha256, LaunchKeys.UnitDiskBudgetBytes,
+            LaunchKeys.UnitOriginDirectory, LaunchKeys.UnitOriginHttp,
         };
 
         static ContentDeliveryPlayBridge()
@@ -77,24 +81,48 @@ namespace SampleGame.DependOnAll.Editor.Build
             var validated = new ContentCacheStore(cacheDirectory.FullName).ValidateInstalled(
                 revisionRoot, digest, contentSet, identity, Target);
             ApplyValues(ContentValues(validated.RevisionRoot, validated.ManifestSha256, validated.Revision, representation),
-                resetAfterOnePlay: false);
+                resetAfterOnePlay: false, null, null, null);
         }
 
         /// <summary>Play As・検証 Play の経路。置いた値は 1 回の Play（または Play に至らなかったこと）で戻る。</summary>
-        internal static void ApplyForOnePlay(IReadOnlyList<KeyValuePair<string, string>> environment)
+        internal static void ApplyForOnePlay(IReadOnlyList<KeyValuePair<string, string>> environment) =>
+            ApplyForOnePlay(environment, null, null, null);
+
+        /// <summary>
+        /// 「1 回の Play で戻す」値を置き、受理した宣言の名前と経路の対を同じ世代に保存する（対を持たない呼び手は両方 null）。
+        /// <paramref name="issued"/> は新しい世代を、最初の環境の書込の前に受け取る（途中で投げても呼び手がその世代だけを戻せる）。
+        /// </summary>
+        internal static void ApplyForOnePlay(IReadOnlyList<KeyValuePair<string, string>> environment, string? declaration, string? route,
+            Action<string>? issued)
         {
             if (EditorApplication.isPlaying || EditorApplication.isPlayingOrWillChangePlaymode)
                 throw new InvalidOperationException("Play settings cannot change during Play.");
-            ApplyValues(environment, resetAfterOnePlay: true);
+            if (string.IsNullOrEmpty(declaration) != string.IsNullOrEmpty(route))
+                throw new ArgumentException("The declaration and the route are stored together or not at all.");
+            ApplyValues(environment, resetAfterOnePlay: true, declaration, route, issued);
+        }
+
+        /// <summary>
+        /// 今の「1 回の Play で戻す」ledger の宣言と経路の対と世代。ledger が無い・「手で戻す」ledger なら null。対を持たない（旧形式・
+        /// 対を渡さない呼び手）時は宣言と経路が空。片方だけの値はそのまま返し、読み手が中止の理由にする。
+        /// </summary>
+        internal static (string Generation, string Declaration, string Route)? OnePlaySelection
+        {
+            get
+            {
+                var ledger = Load();
+                if (ledger.keys.Length == 0 || !ledger.resetAfterOnePlay) return null;
+                return (ledger.generation, ledger.declaration ?? string.Empty, ledger.route ?? string.Empty);
+            }
         }
 
         /// <summary>directory の verified pair の 5 key。Delivery 窓と検証 Play の両方がこの値を置く。</summary>
         internal static IReadOnlyList<KeyValuePair<string, string>> ContentValues(
-            string revisionRoot, string manifestSha256, string identity, string representation)
+            string revisionRoot, string manifestSha256, string identity, string representation, PlayEntryHost? host = null)
         {
             var values = new[] { "directory", revisionRoot, manifestSha256, identity, representation };
             return ContentConfigKeys.Select((key, i) =>
-                new KeyValuePair<string, string>(PurposeLaunchSettings.EnvironmentName(key), values[i])).ToArray();
+                new KeyValuePair<string, string>(PurposeLaunchSettings.EnvironmentName(key, host), values[i])).ToArray();
         }
 
         /// <summary>
@@ -104,22 +132,22 @@ namespace SampleGame.DependOnAll.Editor.Build
         /// （起動が索引から導く）。
         /// </summary>
         internal static IReadOnlyList<KeyValuePair<string, string>> UnitContentValues(string cacheRoot, string contentSet, string revision,
-            string indexSha256, long diskBudgetBytes, string originRoot, string lanBaseUrl, string representation)
+            string indexSha256, long diskBudgetBytes, string originRoot, string lanBaseUrl, string representation, PlayEntryHost? host = null)
         {
             if (diskBudgetBytes <= 0) throw new ArgumentOutOfRangeException(nameof(diskBudgetBytes));
             var values = new List<KeyValuePair<string, string>>
             {
-                Pair("content:runtimeMode", "directory"), Pair("content:buildIdentity", revision), Pair("content:representation", representation),
-                Pair("content:unitCacheRoot", Path.GetFullPath(cacheRoot)), Pair("content:unitContentSet", contentSet),
-                Pair("content:unitRevisionIndexSha256", indexSha256),
-                Pair("content:unitDiskBudgetBytes", diskBudgetBytes.ToString(System.Globalization.CultureInfo.InvariantCulture)),
+                Pair(LaunchKeys.RuntimeMode, "directory"), Pair(LaunchKeys.BuildIdentity, revision), Pair(LaunchKeys.Representation, representation),
+                Pair(LaunchKeys.UnitCacheRoot, Path.GetFullPath(cacheRoot)), Pair(LaunchKeys.UnitContentSet, contentSet),
+                Pair(LaunchKeys.UnitRevisionIndexSha256, indexSha256),
+                Pair(LaunchKeys.UnitDiskBudgetBytes, diskBudgetBytes.ToString(System.Globalization.CultureInfo.InvariantCulture)),
             };
-            if (!string.IsNullOrWhiteSpace(originRoot)) values.Add(Pair("content:unitOriginDirectory", Path.GetFullPath(originRoot)));
+            if (!string.IsNullOrWhiteSpace(originRoot)) values.Add(Pair(LaunchKeys.UnitOriginDirectory, Path.GetFullPath(originRoot)));
             if (!string.IsNullOrWhiteSpace(lanBaseUrl) && ContentOriginSettings.TryLanUri(lanBaseUrl, out var lan))
-                values.Add(Pair("content:unitOriginHttp", lan.AbsoluteUri));
+                values.Add(Pair(LaunchKeys.UnitOriginHttp, lan.AbsoluteUri));
             return values;
 
-            static KeyValuePair<string, string> Pair(string key, string value) => new(PurposeLaunchSettings.EnvironmentName(key), value);
+            KeyValuePair<string, string> Pair(string key, string value) => new(PurposeLaunchSettings.EnvironmentName(key, host), value);
         }
 
         /// <summary>
@@ -206,7 +234,8 @@ namespace SampleGame.DependOnAll.Editor.Build
             HandleIdle(EditorApplication.isPlaying, EditorApplication.isPlayingOrWillChangePlaymode);
         }
 
-        private static void ApplyValues(IReadOnlyList<KeyValuePair<string, string>> environment, bool resetAfterOnePlay)
+        private static void ApplyValues(IReadOnlyList<KeyValuePair<string, string>> environment, bool resetAfterOnePlay,
+            string? declaration, string? route, Action<string>? issued)
         {
             var ledger = Load();
             if (ledger.keys.Length != 0)
@@ -224,6 +253,10 @@ namespace SampleGame.DependOnAll.Editor.Build
             }
             ledger.resetAfterOnePlay = resetAfterOnePlay;
             ledger.generation = resetAfterOnePlay ? Guid.NewGuid().ToString("N") : string.Empty;
+            ledger.declaration = resetAfterOnePlay ? declaration ?? string.Empty : string.Empty;
+            ledger.route = resetAfterOnePlay ? route ?? string.Empty : string.Empty;
+            // 最初の書込の前に世代を渡す（途中の例外でも、呼び手は自分の世代だけを ReleaseOnePlayLedger で戻せる）。
+            if (resetAfterOnePlay) issued?.Invoke(ledger.generation);
             try
             {
                 foreach (var pair in environment)
@@ -288,6 +321,9 @@ namespace SampleGame.DependOnAll.Editor.Build
             public string[] installed = Array.Empty<string>();
             public bool resetAfterOnePlay;
             public string generation = "";
+            // 受理した宣言の名前と経路（「1 回の Play で戻す」ledger だけ。旧形式の JSON には無く、空として読む）。
+            public string declaration = "";
+            public string route = "";
         }
     }
 }
