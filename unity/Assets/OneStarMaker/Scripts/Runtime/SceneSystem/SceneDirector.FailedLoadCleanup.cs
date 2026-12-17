@@ -36,6 +36,8 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             if (group.DeadlinePassed && group.Cleanup != null)
             {
+                // 外した後の失敗は、終わりの原因（Removed・Withdrawn）にも要求の結果にも出ない。ここで 1 回ログする。
+                LogFailureOnce(group.Root, failure);
                 await group.Cleanup.Task;
                 return;
             }
