@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（外部実装レビューの阻害の指摘 EX-1・EX-2 を B が直し（§6 の「差し戻しの修正」）、修正差分の発見 C が閉じた事を確かめ、判定 C を新しい head `32924053` で取り直した（§7 の「判定 C（取り直し）」）。次は修正差分と取り直した証拠の証拠の監査）
+- status: `C`（差し戻しの後の判定 C（GO）・証拠の監査 2 巡目（PASS）・突き合わせを終えた。全回帰ゲートの前）
 - branch: `claude/ss3-issuer-migration`（`develop` の `be0d2c8b` から）
 - implementation base commit: `be0d2c8b`（PR #303 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `329240532057c481519a81b60cb0b082159bc92d`
@@ -19,7 +19,7 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。2 つある。(1) 新しい head `32924053` の取り直しの bundle（限定 run・取り直した patch 13 件の run の生の結果、patch、patch を作った script、機械検査、再利用の表。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/judge-c-evidence-32924053.md`。(2) 前の head `669da1da` の bundle（再利用した patch 15 件の run はここに在る）。取得案内は同じ置き場の `judge-c-evidence.md`。どちらも git 管理外で、Artifact Storage の task `ss3-issuer-migration` に stage 済み。送信側の別 process の fetch は両方通った。受け取り側の取得の確認は未
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。新しい head `32924053` で作り直した。凍結した計画（`9e083d05` の HANDOFF）、Phase B の実装結果の抜粋（`e04dc9b0` の HANDOFF の §2.4 の表・§5.3 の B の表・§5.4 の「差し戻しで足した物」・§6）、完全 diff と修正差分（`669da1da..32924053`。どちらも HANDOFF を除く）、B の T1 の生の結果（`6d7bb305` と差し戻しの修正の分）。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/cprime-blind-bundle-32924053.md`（git 管理外）。同じ task に stage 済み。送信側の別 process の fetch は通った。証拠の監査は、これに上の evidence bundle の 2 つを加えて読む（前の `669da1da` の blind bundle は同じ置き場の `cprime-blind-bundle.md`。独立レビューの 1 巡目は進行役が作った packet を読んだ。§8）
 - 引継ぎ票:
-  - 次の Phase・役割: 証拠の監査（C' の後半の 2 巡目。新しい session。Phase A〜C に関与していない担当）。範囲は `review-evidence.md` の「巡ごとの範囲」と下の「その後の工程」の証拠の監査の項: 修正差分（`669da1da..32924053`）、取り直した証拠（`32924053` の限定 run と patch 13 件の run）、再利用の表と `D`（evidence bundle の `reuse-table.md`。再利用した 15 件の run は前の bundle に在る）。判定 C の取り直し（§7 の「判定 C（取り直し）」）は完了した。C' 用決定記録: なし（C' の前の巡は阻害の指摘を出していない）。
+  - 次の Phase・役割: 全回帰ゲート（新しい最終の head）。差し戻しの後の発見 C・判定 C（GO）・証拠の監査 2 巡目（PASS）・その突き合わせは完了（§7・§8）。`flow.md` の「全回帰ゲート」に従い、implementation head `32924053`（その後の commit は HANDOFF だけ）で空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回流す（製品の code が変わったので全件。絞った run は使わない）。合否を §7 の「全回帰ゲート」の欄に書く（`669da1da` の run の記録は前の run として残す）。落ちたら `flow.md` の「落ちた時」に従い、B へ戻す所見を PR に書いて止まる。外部実装レビューの担当による修正差分の確認は owner が頼むなら受ける。owner が「まるまる頼む」と言ったので待たない。
   - B の差し戻しの修正の結果: §6 の「差し戻しの修正」（再現 test 3 件は修正前の head で赤、修正後の T1 で Passed）。
   - その後の工程（`flow.md` の「取り直し」。範囲は進行役が 2026-12-17 に決め、owner が承認した）: 発見 C（修正差分だけを読む。EX-1・EX-2 が閉じたかと、新しい阻害が無いか）→ 判定 C（新しい head で: 限定 run（patch なし、元の filter に足した test を加える）を 1 回取り直す。`SessionSeasonController.cs` を触る patch P9・P10・P11・P12・P13a・P14・P17・P18・P21・P23 を取り直す（点検 1。AC8〜AC10 の行は点検 4 にも当たる）。`DistanceSeasonIntegrationTests` の共有の helper・fake・SetUp を変えたなら P1・P2・P5・P13b も取り直す（点検 2・3）。修正が P6 の経路（controller の Event の入口）に届くなら P6 も取り直す（手順 4）。P3・P4・P4b・P16・P19・P20・P7・P8・P15・P22 は点検 1〜4 を満たせば元の run（`669da1da`）を再利用する。差し戻しで足した patch は新しく取る。再利用の表を §7 に書き、evidence bundle と C' blind bundle を新しい head で作り直す）→ 証拠の監査（C'。修正差分と取り直した証拠と再利用の表）→ 突き合わせ → 全回帰ゲート（新しい最終の head で空 filter・`-WithGraphics` を 1 回。製品の code が変わるので絞った run は使わない）→ Phase D。外部実装レビューの担当による修正差分の確認は owner が頼むなら受ける。owner が「まるまる頼む」と言ったので、ゲートはそれを待たない（発見 C と証拠の監査が EX-1・EX-2 の解消を確かめる）。
   - 担当の分け方: 各工程は新しい session で始める。独立レビューと証拠の監査は Phase A〜C に関与していない担当（使えるなら OpenAI の Codex。起動の前に最小のプローブで確かめる。使えなければ Anthropic の新しい session で `独立性制約あり`）。
@@ -686,7 +686,7 @@ P7・P11・P12・P15・P22 の名指しの test は移植で名前が変わり�
 
 ### 全回帰ゲート
 
-- 状態: 未実施（新しい head の前。下の `669da1da` の run は通過したが、差し戻しで最終の head でなくなった）。以下は `669da1da` の run の記録。
+- 状態: 未実施（最終の head `32924053` の run の前。下の `669da1da` の run は通過したが、差し戻しで最終の head でなくなった）。以下は `669da1da` の run の記録。
 - 流した head（最終の head）: `669da1da`（implementation head。引き継いだ commit `781fb36b` との差分は HANDOFF だけ）。検証用の checkout `D:/repositories/unity/osm-v/ss3j`（`669da1da` の detached、clean、判定 C と同じ）。開始の照合: PR #306 の timeline の新着は証拠の監査の転記まで（ゲートを止める物なし）。起動の前に CIM で `Unity.exe` が 0 個である事を確かめた（summary の `unityAtStart` も空）。
 - コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -RepoRoot D:\repositories\unity\osm-v\ss3j -WithGraphics -OutputRoot <作業の checkout>\TestResults\ss3-gate-full`（空 filter の `run-tests.ps1 -WithGraphics`。`Start-Process` で切り離した）。
 - 結果: step `status=passed`・`exitCode=0`、`failure` なし、`filter` 空・`withGraphics` 真、compile error 0。自然終了（`forcedStop` 偽、見張りの理由 `runner-exited`、Unity の終了コード 0、`unity.log` に `Exiting with code 0 (Ok)`）。XML: total 4445 / passed 4388 / failed 0 / skipped 57 / inconclusive 0、root の result `Passed`。skipped 57 は `[Explicit]` 等の Player・Build の end-to-end と計測の test（`StreamingPolicyMeasurementTests` の `S92_AC5_6_*` 7、`ContentUnit*Cases` 16、`OverlayFromLocalEditsR8Tests` 2、`PlayerKindEndToEndTests` 14、`PlayerOverlayEndToEndTests` 18。SS-2 のゲートと同じ集合）。
@@ -697,7 +697,7 @@ P7・P11・P12・P15・P22 の名指しの test は移植で名前が変わり�
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 完了（`669da1da`。差し戻しの修正差分は修正差分の発見 C が読んだ）、証拠の監査 未実施（`32924053` の 2 巡目。下の 1 巡目は `669da1da` の物）
+- 状態（工程ごと）: 独立レビュー 完了（`669da1da`。差し戻しの修正差分は修正差分の発見 C が読んだ）、証拠の監査 完了（`32924053` の 2 巡目 PASS。下の 1 巡目は `669da1da` の物）
 - 独立レビュー 1 巡目（読んだ head `669da1da`）: **阻害の指摘なし**。担当は OpenAI Codex（`gpt-5.6-luna`、effort high、`codex exec`、新しい session）で、Phase A〜C に関与していない別系列。blind の入力は進行役が固定 commit から作った packet だけ（凍結版 `9e083d05` の HANDOFF、`669da1da` の HANDOFF の §6 と B が埋めた §2.4・§5.3 の表、`be0d2c8b..669da1da` の完全 diff（HANDOFF を除く）、`669da1da` の `unity/Assets` の framework・SampleGame・Docs と `AGENTS.md`、B の T1 の生の結果、規則の文書）。発見 C の所見・PR は渡していない。静的レビューで test は流していない。
   - 確かめた事: AC1〜AC17・I1〜I5・E1〜E6・常時契約に blocker の基準を満たす違反なし。§5.3 の表の各行は、対応先が同じ保証を言明しているか、旧い内部の仕組みを消して §2.4 で不要と分類した保証へ置き換えたものと読めた（行ごとの確認は PR のコメント）。B の §6 の計画との差は凍結条件の意味を変えていない。T1 の生の結果（641 Passed、failed 0、step passed、自然終了）は B の記録と合う。
   - 非阻害: R1-N1 `ISceneStreamingBackend.RequestAdd` の公開の doc comment が「Ready で完了」を明記していない（`ISceneStreamingBackend.cs:13`）。後続で明文化する入力。R1-N2 B 適応 2・5 は凍結条件の意味を変えていない（確認の記録）。
@@ -707,6 +707,10 @@ P7・P11・P12・P15・P22 の名指しの test は移植で名前が変わり�
   - 非阻害: A1-N1 docs-audit は `b4b8eace`（`669da1da` との差は HANDOFF だけ）で流した。A1-N2 P21 の compile error の試行は数に入れていない。A1-N3 patch の run には tree が dirty な事を拒む `StreamingPolicyMeasurementTests` の 7 件の失敗が毎回在るが、patch の run の成立と名指しの test の因果を妨げない。
   - 見られなかった範囲: 同じ test の再実行（実行環境なし）、全回帰（全回帰ゲートの範囲）。
 - 判定 C と証拠の監査の所見の突き合わせ（進行役、2026-12-17。両方の記録の後に初めて並べた）: 結論は GO と PASS で一致する。patch 25 件の赤、限定 run 641/641、機械検査の読みも一致する。判定 C が「形が違う」とした P2（名前の Remove が次の枝のロード中のセルに届いて `Within` で落ちる）を、監査は「赤の理由が誤り由来」と読み、食い違わない。判定 C の AC17 の (f)（options なしの Remove は `Completed` の即時の stage だけを言明する）と、監査の A1-N1〜N3 は、どちらも阻害でなく、互いの結論を変えない。独立レビューの R1-N1（`ISceneStreamingBackend.RequestAdd` の doc comment）と発見 C の非阻害の所見は後続の入力として残す。全回帰ゲートへ進める。
+- 証拠の監査 2 巡目（読んだ head `32924053`）: **PASS（阻害の指摘なし）**。担当は OpenAI Codex（`gpt-5.6-luna`、effort high、新しい session）。入力は判定 C が `32924053` で作り直した C' blind bundle と取り直しの evidence bundle、再利用した run の元の `669da1da` の evidence bundle（進行役が fetch し加工せずに置いた。`runs.zip` は別の folder に展開した写しも置いた）、`32924053` の `unity/Assets` 等と規則の文書。発見 C・判定 C の結論・所見と PR は渡していない。外部実装レビューの EX-1・EX-2 は修正の理由として要旨だけ伝えた（再利用の点検 4 に要る）。
+  - 確かめた事: 限定 run は `32924053`・step passed・exit 0・自然終了・`-WithGraphics`・644/644 Passed、名指しの test（P24〜P26 を含む）が全部 `Passed`。取り直した 10 件・新規の 3 件（P24〜P26）は名指しの test が入れた誤りに由来して Failed、P9・P14 の当て直しは言明に関わる行を変えていない、P24〜P26 は修正をそれぞれ 1 か所戻し、名指しの test が EX-1・EX-2 の経路を直接 assert する。再利用の 15 件は点検 1〜4 と手順 4 を満たし、AC8〜AC10 の行の patch は全部取り直されている。機械検査は凍結した期待どおり。
+  - 非阻害: A2-N1 patch の run の dirty tree を拒む `StreamingPolicyMeasurementTests` の 7 件の失敗（1 巡目の A1-N3 と同じ）。A2-N2 docs-audit の warnings 7（既存）。
+- 判定 C（取り直し）と証拠の監査 2 巡目の所見の突き合わせ（進行役、2026-12-17。両方の記録の後に並べた）: 結論は GO と PASS で一致する。限定 run 644/644、取り直し 13 件・再利用 15 件の扱い、28 件の赤、機械検査の読みも一致し、食い違う所見は無い。全回帰ゲートへ進める。
 
 ## 9. Phase D
 
