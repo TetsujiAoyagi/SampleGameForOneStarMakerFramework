@@ -9,7 +9,7 @@
 - implementation head commit: 1c4cfdafb8fdbc6e39112dc53dc6ef53f31004f6
 - risk: high（ログ定数の内部可視性と reload 後の監視先を扱うため）
 - owner: root。期限は 2027-02-28 または Phase D。harvest 先は Architecture 35・04・18・20 章、README「試す」。
-- 次は証拠の監査（C' の後半）。対象は implementation head `1c4cfdaf` と判定 C の evidence bundle（取得案内は引渡し先の `judge-c-evidence.md`）。進行役が判定 C の結論・指摘を含まない blind bundle をそこから作り、実装・判定 C・発見 C に関わっていない新しい session に渡す（PR と可変の HANDOFF は読ませない）。証拠の監査の後、判定 C と証拠の監査の所見の突き合わせ、最終の head で全回帰ゲート（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter）、Phase D。
+- 次は全回帰ゲート（最終の head は implementation head `1c4cfdaf`。flow.md「全回帰ゲート」の空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回）。判定 C は GO（§7）、証拠の監査は PASS（§8）、両者の突き合わせは済み（§8）。実行担当は判定 C の session。結果は §7 の全回帰ゲートの欄に書く。通過したら Phase D。
 - Phase A snapshot は不要（照合 script・期待値・patch なし。凍結入力はこの HANDOFF と固定 base だけ）。判定 C の evidence bundle はローカル固定済み（未昇格）、取得案内は引渡し先にあり、別 process の fetch で確認済み。B result（B→C）は未生成。証拠の監査の blind bundle（進行役→C'）は未生成。C' の blind bundle（独立レビュー 1・2 巡目）はローカル固定済み（未昇格）。A3 後の決定記録は PR 上の別記録、未開始。
 - task は s5-b-host-seam。Windows 側で 2026-12-17 に start し、status は active/end-not-recorded（version 1）。
 
@@ -291,5 +291,9 @@ PR #301 の 2026-12-16T23:27:38Z のコメント。読んだ head は `a3b5ae052
   - 2 巡目完了（head 1c4cfdaf、前巡の head a3b5ae05 からの修正差分。阻害 0・後続 1）。同じ session が、F1 への決定記録・修正差分・完全 diff・新 head の T0 と T1 を入れた 2 巡目の blind bundle（取得案内は引渡し先の `cprime-blind-bundle-r2.md`）を読んだ。受信側の fetch は今回も `unconfirmed` で、zip の hash を照合して読んだ。所見の全文は `cprime-r2-findings.md`。
     - F1 は解消（別の登録で製品の口を通す 4 テストが、前巡の 2 つの差し替えを赤にすると読んだ。code を読んだ判断）。前巡の後続の入力 1（T1 の head）は、head の commit の 11 秒後に始まった run で閉じた。
     - R2-1（後続、阻害しない）: 別の登録で本体を通すテストは Source の経路だけを比べ、Built 系の競合検査に渡す key の名前は見ていない。今の code は押下の登録を渡している。判定 C の読みか S5-d の入力。前巡の入力 2〜8 は残る。
-- 証拠の監査: 未実施
+- 証拠の監査: **PASS**（阻害なし、2026-12-17）。独立レビューと同じ session（Claude Opus 5.5。実装・判定 C に関わっていない。実装と同じ系列で、共通の盲点がありうる）が、1・2 巡目の blind bundle に判定 C の evidence bundle（結論を含まない）を加えて読んだ。fetch は sandbox の外でも `unconfirmed` で、zip と 115 file の hash を照合して読んだ。所見の全文は引渡し先の `cprime-audit-findings.md`。
+  - 限定 run: Unity は自然終了（exit 2 は failed test による）、source と XML の漏れ 0（取り直した突合。parameterized の 15 件は XML に在る）、受け入れ条件の名指しの test は全件 Passed。failed 34 件は受容の条件 1〜3 を生の記録から満たす（Explicit の 33 件は製品の code の前の前提の検査、`ContentUnitReleaseTests` の 1 件は root の長さによる 260 文字で、短い root の checkout E で 19/19）。条件 4 は blind のため判定 C の記録が前提。
+  - T3: R1・R2・`-CheckHostEntry` の各項目は §5 の期待どおり。spy の呼出しは明示の配りより前に記録済みで、delayCall が自然に走ったと読む（予約の中の同期の呼出しと区別する記録は無い）。
+  - 後続への入力: 凍結した判定 filter が Explicit を拾い「全件 Passed」を凍結のままでは満たせない形だった／path 予算が test の作る `TestResults/` 下の path を覆わない／`-CheckHostEntry` に予約の直後の spy の読みを足す／元の選択の空文字が未設定と区別されず書き戻される。
+- 判定 C と証拠の監査の突き合わせ（2026-12-17、進行役）: 結論は GO と PASS で一致。限定 run の受容 34 件の分類と理由は両者で同じ。監査が前提にした条件 4 は、判定 C の記録が (a) Explicit の 33 件を Harness README「読み違えやすい結果」の既知の挙動と、検証の層の program への後続の入力に、(b) 260 文字の 1 件を Harness README の path 予算の保証の外（test が動的に作る path）に結んでおり、満たす。T3 の読み（自然な delayCall による到達）も一致。食い違いなし。両者の後続の入力（判定 filter の Explicit、path 予算の範囲）は同じ課題を指しており、Phase D で program へ送る。
 - D の保存・引渡し・task 終了・後始末: 未着手
