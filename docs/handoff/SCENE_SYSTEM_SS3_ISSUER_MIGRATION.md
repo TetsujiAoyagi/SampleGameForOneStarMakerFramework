@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（外部実装レビューの阻害の指摘 EX-1・EX-2 を B が直した（§6 の「差し戻しの修正」）。次は修正差分の発見 C）
+- status: `C`（外部実装レビューの阻害の指摘 EX-1・EX-2 を B が直し（§6 の「差し戻しの修正」）、修正差分の発見 C が閉じた事を確かめた（§7。阻害の指摘なし）。次は判定 C の取り直し）
 - branch: `claude/ss3-issuer-migration`（`develop` の `be0d2c8b` から）
 - implementation base commit: `be0d2c8b`（PR #303 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `329240532057c481519a81b60cb0b082159bc92d`
@@ -19,7 +19,7 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。判定 C の bundle（限定 run・patch 25 件の run の生の結果、patch、patch を作った script、機械検査。判定の結論・所見は含まない）。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/judge-c-evidence.md`（git 管理外）。Artifact Storage の task `ss3-issuer-migration` に stage 済み。送信側の別 process の fetch は通った。受け取り側の取得の確認は未
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格）。凍結した計画（`9e083d05` の HANDOFF）、Phase B の実装結果の抜粋（`669da1da` の HANDOFF の §2.4 の表・§5.3 の B の表・§6）、完全 diff（HANDOFF を除く）、B の T1 の生の結果。取得案内は主の checkout の `artifacts/handoff-guides/ss3-issuer-migration/cprime-blind-bundle.md`（git 管理外）。同じ task に stage 済み。送信側の別 process の fetch は通った。証拠の監査は、これに上の evidence bundle を加えて読む（独立レビューの 1 巡目は進行役が作った packet を読んだ。§8）
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（差し戻しの修正差分の確認。新しい session）。読むのは修正差分 `669da1da..32924053`（製品 `SessionSeasonController.cs` と test `DistanceSeasonIntegrationTests.Branches.cs` の 2 file）と §6 の「差し戻しの修正」・§5.4 の「差し戻しで足した物」。EX-1・EX-2 が閉じたかと、修正差分に新しい阻害が無いかを見る。P24〜P26 の言明の読み（誤りを入れると名指しの test が赤になる経路）も行う。
+  - 次の Phase・役割: 判定 C（新しい head `32924053` での取り直し。新しい session）。範囲は下の「その後の工程」の判定 C の項。修正差分の発見 C（§7 の「発見 C（差し戻しの修正差分）」）は EX-1・EX-2 が閉じ、新しい阻害が無く、P24〜P26 の赤の経路を読めた。再利用の表（`flow.md` の「限定 run と patch の run の再利用」）は判定 C が作り、§7 に書く。
   - B の差し戻しの修正の結果: §6 の「差し戻しの修正」（再現 test 3 件は修正前の head で赤、修正後の T1 で Passed）。
   - その後の工程（`flow.md` の「取り直し」。範囲は進行役が 2026-12-17 に決め、owner が承認した）: 発見 C（修正差分だけを読む。EX-1・EX-2 が閉じたかと、新しい阻害が無いか）→ 判定 C（新しい head で: 限定 run（patch なし、元の filter に足した test を加える）を 1 回取り直す。`SessionSeasonController.cs` を触る patch P9・P10・P11・P12・P13a・P14・P17・P18・P21・P23 を取り直す（点検 1。AC8〜AC10 の行は点検 4 にも当たる）。`DistanceSeasonIntegrationTests` の共有の helper・fake・SetUp を変えたなら P1・P2・P5・P13b も取り直す（点検 2・3）。修正が P6 の経路（controller の Event の入口）に届くなら P6 も取り直す（手順 4）。P3・P4・P4b・P16・P19・P20・P7・P8・P15・P22 は点検 1〜4 を満たせば元の run（`669da1da`）を再利用する。差し戻しで足した patch は新しく取る。再利用の表を §7 に書き、evidence bundle と C' blind bundle を新しい head で作り直す）→ 証拠の監査（C'。修正差分と取り直した証拠と再利用の表）→ 突き合わせ → 全回帰ゲート（新しい最終の head で空 filter・`-WithGraphics` を 1 回。製品の code が変わるので絞った run は使わない）→ Phase D。外部実装レビューの担当による修正差分の確認は owner が頼むなら受ける。owner が「まるまる頼む」と言ったので、ゲートはそれを待たない（発見 C と証拠の監査が EX-1・EX-2 の解消を確かめる）。
   - 担当の分け方: 各工程は新しい session で始める。独立レビューと証拠の監査は Phase A〜C に関与していない担当（使えるなら OpenAI の Codex。起動の前に最小のプローブで確かめる。使えなければ Anthropic の新しい session で `独立性制約あり`）。
@@ -609,6 +609,26 @@ P7・P11・P12・P15・P22 の名指しの test は移植で名前が変わり�
 - EX-1（I4・AC10）: 季節の Ready の通知の中で `StopWorldOperations` へ同期に再入すると、その時点には新しい major Event の driver が無く、その後の `CreateBranchIssuers` が止まっていない driver を作る。取消の catch（`KeepAcceptedSeasonForRemoval`）は発行元を止めず、2 回目の `StopWorldOperations` は即 return し、`RequestMajorEvent` は `_stopped` を見ない。停止の後の Event の要求が `AddChild` に届きうる（`SessionSeasonController.cs:206-230`・`:112`）。近接: `:235-241` は `_stopped` を 1 回だけ見て companion と距離の `Start` を続け、companion の `Start` からの同期の再入の後に距離の `Start` が停止を巻き戻しうる。
 - EX-2（I3・AC8・AC9）: 源流の Add の失敗の回収で `RemoveSeasonOnFailureAsync`（`:380`）が季節の `Remove` の失敗（解放の失敗）を Warning にして戻る。`_activeSeasonInstance` が null のままなので、次の別の季節の要求で `TearDownActiveBranchAsync` が即 return し、次の季節を発行できる。
 - 非阻害（担当の記録どおり）: D-1/D-3/D-4/D-7 の確認、P21 の観測、`SeasonNotStable` の理由の変更は許容。
+
+### 発見 C（差し戻しの修正差分 `669da1da..32924053`、2026-12-17）
+
+- 種別: 発見（GO の判定はしない）。修正差分だけを読んだ（`flow.md` の「レビューは、どの場合も修正差分だけを読む」）。開始の照合: 引き継ぐ commit `e04dc9b0` = HEAD、作業ツリーは clean、implementation head `32924053` は HEAD の祖先で差分は HANDOFF だけ、PR #306 の状態ブロックの `引き継ぐ commit`・base / head と一致。PR の timeline に `e04dc9b0` の後の新着は無い。
+- 使用した evidence の取得案内・状態: 未生成（commit 固定の差分を読んだ。Unity は使っていない）。
+- 差分: `SessionSeasonController.cs` +12 / −3（485 行）、`DistanceSeasonIntegrationTests.Branches.cs` +126 / −0（test method 3 件と、それだけが使う private の `CallbackLogger`）。§6 の記録と一致する。`RequestMajorEvent` と `MajorEventDriver` の正味の差分は無い（`3e36e11c` で足した `_stopped` の確認は `32924053` で外れている）。
+- 構造適合: 合う。責務・依存・公開面の変更なし、500 行未満、2 file とも `#nullable enable`、`record`・偽 null の対象なし、test に `Task.Delay` / `Thread.Sleep` なし。`pwsh tools/contract-audit.ps1`（HEAD の tree）errors 0・warnings 0。
+- EX-1（I4・AC10）: 閉じた。停止の後に止まっていない発行元が残る道を読んだ。新しい発行元を作るのは `RequestSeasonAsync` の try の中の `CreateBranchIssuers` だけで、そこから源流の前の `ThrowIfStopped` までは同期である。(a) 停止がその前（季節の `await` の間、Ready の通知を含む）なら、`TryGetService`・`AssertSingleAvailableSeason`・`ThrowIfStopped` のどれで投げても `_stopped` の catch に来て `StopBranchIssuers` が作った発行元を止めて外す。(b) `CreateBranchIssuers` の中・後の再入なら `StopWorldOperations` が今の field の driver を止め、続く `ThrowIfStopped` で同じ catch に来る。(c) Director の閉鎖の catch が先に当たる時は止めないが、閉鎖の後の `AddChild` は Framework が拒否する（§6 の記録どおり）。近接の件（companion の `Start` からの再入）は、companion の `Start` が loop を作った後に log を出すので `Stop` が効き、距離の `Start` の直前の `!_stopped` が巻き戻しを防ぐ。初回の Ensure は `EnsureInitialWorldAsync` の `Start` の前の確認（既存）で同じ。取消（停止でない ct）の catch で発行元を止める事は、TearDown が最初に `StopBranchIssuers` を呼ぶので、止める時点が早まるだけで、生きている他の枝の発行元を止める道は無い（`_activeSeasonInstance` が null で driver が在るのは、同じ呼び出しの `CreateBranchIssuers` の後だけ）。
+- EX-2（I3・AC8・AC9）: 閉じた。`RemoveSeasonOnFailureAsync` の catch が `KeepAcceptedSeasonForRemoval` を呼び、失敗の catch に来る時は TearDown の後なので `_activeSeasonInstance` は null で、季節が `_activeSeasonInstance`・`_branchClosing` に残る。次の要求は同じ季節でも no-op にならず（`_branchClosing`）、TearDown が同じ個体の `Remove` を await して `SceneReleaseFailedException` を上へ投げ（受理が無いので回収の分岐は通らない）、次の季節を発行しない。TearDown の解放の失敗（AC9）と同じ扱いで、凍結条件の範囲。
+- 誤った実装の patch の言明の読み（`phase-c.md`。Unity は使わない）: P24〜P26 とも、名指しの test は起点 filter（`OneStarMaker.Tests.Streaming`）に入り、誤りの所へ到達し、assert が観測する経路を head の code で読めた。
+  - P24: catch の `StopBranchIssuers` を外すと、停止の後に作った major Event の driver が止まらずに残り（driver の `_stopped` は偽）、切替の終わりで `_branchBusy` は偽、季節は Ready で `Find` も同じ参照なので `Admit` が通り、`Rejected` の assert（EX-1 の 1 つ目）で赤になる。`RequestMajorEvent` に controller の `_stopped` の確認は無いので、他の行が誤りを隠さない。
+  - P25: 距離の `Start` の `!_stopped` を外すと、companion の `Start` の log からの停止の後に `_worldReadySucceeded`（真）で距離の driver が `Start` し（`Stop` は loop を持たない driver に効かない）、`IsStreamingActive` の assert で赤になる。
+  - P26: catch の `KeepAcceptedSeasonForRemoval` を外すと `669da1da` の振る舞いに戻り、次の Summer の要求の TearDown が即 return して Summer が発行される（閉じ始めた Spring は `IsAvailable` が偽なので `AssertSingleAvailableSeason` も止めない）。`SceneReleaseFailedException` の assert で赤になる。B の修正の前の run（§6）の落ちた位置と合う。
+- 現在の問いを阻害する findings: なし。
+- 阻害しない findings: なし。
+- 後続スライスへ移送する findings: なし。
+- 判定 C の取り直しへの事実（判断は判定 C）: `D`（`669da1da..32924053`、docs を除く）は 2 file で、§6 の最後の項のとおり。P6 の経路（controller の Event の入口 `RequestMajorEvent` と `MajorEventDriver`）の正味の差分は無い。修正が触る処理は、取消・停止の catch、切替の終わりの距離の `Start` の条件、源流の失敗の回収の 3 か所。
+- 実行したテストコマンド: なし（`pwsh tools/contract-audit.ps1` だけ）。判定必須のうち未実行: 全部（判定 C）。
+- 未確認事項: なし。
+- 担当・モデル: Claude（Anthropic）、Phase A〜C の各 session と別の新しい session。B・判定 C と同じ系列なので、共通の盲点がありうる。
 
 ### 全回帰ゲート
 
