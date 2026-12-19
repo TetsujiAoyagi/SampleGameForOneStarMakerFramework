@@ -351,6 +351,7 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 | **SS-2** | 木を閉じる契約 | C6・C11 を、全部の受理の経路に共通の保証にできるか。季節の枝の閉じ方は親 1 回の await になるか | SS-0 の成立、SS-1 | high |
 | **SS-3** | 残る発行元の移行と Game の台帳の撤去 | companion・major Event・源流を新しい入口へ移した時、Game の台帳・終端の追跡・距離の待ちは消せるか。残る物は Game の判断だと言えるか | SS-2 | high（Game と Streaming の backend。backend の公開面と `IsLoaded`・`RequestRemove` の意味を変えるので、SS-3 の Phase A の外部計画レビューで normal から上げた） |
 | **SS-4** | 遷移を公開の契約の上へ移す | Switch・GoBack・履歴・表示を A の外に置けるか。遷移の結果と、重なった遷移の規則は何か。別の手順を調停を変えずに足せるか | SS-1 | high |
+| **SS-4a** | 外した個体の生成の失敗の回収 | ロード中（`OnStabled` の途中を含む）に `IScenes.Remove` で外した個体の `OnStabled` が後で投げると撤去が終わらない順（`Remove/*/PStabled`）を、寿命の契約を変えずに直せるか | なし（SS-4 の判定 C の前提） | high |
 | **SS-5** | Director を境界に沿って分ける | §6 の A・B・C・E に、振る舞いを変えずに分けられるか。印の書き手と終端処理は 1 か所になるか | SS-2・SS-4 | high（振る舞いは変えない。広い） |
 | **SS-R1** | Update の gate の観測 | 距離セルが出入りし続ける間、新しい Element の活性化はどれだけ待たされるか | なし。S-9-5 の参照フライトで取れるならそこで取る | research |
 
@@ -437,6 +438,13 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
   2. SampleGame の test: `AddScene` / `UnloadScene` の呼び出しが 7 file 40 行（`VfxScenePlayTests` 16、`EditorSnapshotCandidateIntegrationTests` 10、`LocalVfxEventPlayTests`（2 file）9、`SeasonMajorEventPlayTests`（2 file）3、`CellSceneTests` 2）。`ISceneOperations` は 0。
   3. Framework: 製品の code で `AddScene` / `UnloadScene` を呼ぶのは `Bootstrap`（`AbstractApplicationInitializer` の 7 行。最初の Scene の Add と Content Directory の切替）だけ。test は `Tests/Scene` の 22 file と `Tests/Rendering/Vfx`・`Tests/Streaming` の 2 file。`ISceneOperations` の呼び手は test（`SceneOperationTests`・`SceneOperationBoundaryTests`・`SceneDirectorTransitionTests`・`SceneLegacyCompatTests`・`SceneInstanceContractTests`）だけ。
   4. **待たれない旧い `BeginAdd` の `Request` の失敗が、個体の失敗でない時にログされない**（SS-2 から SS-3 へ移送した入力の 2。SS-3 は扱っていない）。旧い member の扱いと一緒に決める。
+
+### SS-4a
+
+- **由来（2026-12-20）:** SS-4 の Phase B の最初の実測で、遷移の層の `Switch(P, Y)` を `P` の `OnStabled` から出し、その後で同じ `OnStabled` が投げると、遷移が終わらなかった（SS-4 の HANDOFF の I4・D-10。HANDOFF は branch `claude/ss4-transition-contract` に在る）。根は base の寿命の調停の停止で、遷移の層ではない。
+- **範囲:** `Remove/*/PStabled` の 6 組だけ（反例は PR #309 の branch の `SceneNoReadyHoldTests.EveryRemoval_Converges`）。`Legacy/*/PStabled` の 5 組、解放の失敗が Update の活性化を止める不具合は入れない（SS-4 の §2.6 の後続の行のまま）。
+- **SS-4 との関係:** SS-4 は、この slice が `develop` に入って branch へ取り込むまで判定 C へ進まない。
+- HANDOFF: [SCENE_REMOVE_PSTABLED_STALL.md](SCENE_REMOVE_PSTABLED_STALL.md)。
 
 ### SS-5
 
