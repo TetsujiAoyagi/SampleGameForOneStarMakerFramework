@@ -14,7 +14,7 @@
 - harvest to: `unity/Assets/Docs/Architecture/05-scene.md`（公開契約と責務の境界）、`21-scene-streaming.md`（Streaming の backend と Game 側の構成）、`docs/GOALS_AND_STRENGTHS.md`（寿命の契約の到達点）
 - 関連: PR #285（要求と個体の寿命。この program の出発点）、[PR #282](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/282)（アーキテクチャ評価の賭け 1）、[PR #281](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/281)（SceneDirector の test 用の入口。凍結待ち）、[STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md)、[SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md)（S-5）、[HLOD_PROGRAM.md](HLOD_PROGRAM.md)、[VERIFICATION_LAYERS_PROGRAM.md](VERIFICATION_LAYERS_PROGRAM.md)、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - 引継ぎ票:
-  - 次の Phase・役割: SS-0（スパイク、PR #294。マージしない）、SS-1（PR #293、2026-12-16 にマージ）、SS-2（PR #302、2026-12-17 にマージ）、SS-3（PR #306、2026-12-17）は済んだ。SS-1〜SS-3 の契約は `05-scene.md` §5.13・§5.14 と `21-scene-streaming.md` へ harvest し、HANDOFF は削除した。次に始められるのは SS-4（依存は満たした）で、いつ始めるかは owner が決める（O-3）。SS-5 は SS-4 の後。
+  - 次の Phase・役割: SS-0（スパイク、PR #294。マージしない）、SS-1（PR #293、2026-12-16 にマージ）、SS-2（PR #302、2026-12-17 にマージ）、SS-3（PR #306、2026-12-17）、SS-4a（PR #312、2026-12-20）は済んだ。SS-1〜SS-3 の契約は `05-scene.md` §5.13・§5.14 と `21-scene-streaming.md` へ harvest し、HANDOFF は削除した。次に始められるのは SS-4（依存は満たした）で、いつ始めるかは owner が決める（O-3）。SS-5 は SS-4 の後。
   - 次の作業: SS-4 を始める時は §9 の SS-4（「SS-3 から移送した入力」を含む）を A0 の入力にして A1 初稿を書く。SS-4 は `high` なので、A0 だけを読んで代替の構成を出すレビューを A2 に足す。
   - 引き継ぐ commit: この文書を含む計画 PR の最終 commit（tree の外で渡す）。
   - 必要な権限: なし（文書だけ）。
@@ -444,7 +444,11 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 - **由来（2026-12-20）:** SS-4 の Phase B の最初の実測で、遷移の層の `Switch(P, Y)` を `P` の `OnStabled` から出し、その後で同じ `OnStabled` が投げると、遷移が終わらなかった（SS-4 の HANDOFF の I4・D-10。HANDOFF は branch `claude/ss4-transition-contract` に在る）。根は base の寿命の調停の停止で、遷移の層ではない。
 - **範囲:** `Remove/*/PStabled` の 6 組だけ（反例は PR #309 の branch の `SceneNoReadyHoldTests.EveryRemoval_Converges`）。`Legacy/*/PStabled` の 5 組、解放の失敗が Update の活性化を止める不具合は入れない（SS-4 の §2.6 の後続の行のまま）。
 - **SS-4 との関係:** SS-4 は、この slice が `develop` に入って branch へ取り込むまで判定 C へ進まない。
-- HANDOFF: [SCENE_REMOVE_PSTABLED_STALL.md](SCENE_REMOVE_PSTABLED_STALL.md)。
+- **完了（2026-12-20、PR #312）。** 2026-12-20 に A3 を凍結（revision 1、owner の指示）。失敗した群の回収の「根をこの回収が外すか」の判定（`SceneDirector.FailedLoadCleanup.cs` の `RootReclaimedHere`）を、根を実際に外す分岐と同じ述語 `!HeldByOtherExecutor(root, root.ClosedByAncestor)` にした。`Remove` の保留で自分の `NecessaryAlways` の子に印を立てた個体が `OnStabled` で投げても、回収はその印を別の撤去の物と読まず、`RemoveScene` の既存の drain で子を 1 回の 3 相で引き取る。寿命の契約（§5.14 の本文）・公開 API・`SceneState` は変えていない。test は `SceneRemovedLoadFailureTests`（AC1〜AC4、19 case。外部実装レビューの非阻害の指摘で、AC1 は各世代の解放がちょうど 1 回である事も言明する）。発見 C・独立レビュー・判定 C（GO、patch P1〜P4 は名指しの test が赤）・証拠の監査（PASS）・全回帰ゲート（4509 件、failed 0）を通過した。`05-scene.md` §5.14 の「確かめていること」へ harvest した。HANDOFF は削除した。最後の版は [`7ded669b` の SCENE_REMOVE_PSTABLED_STALL.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/7ded669bcd4e71335f2d4f2abd551cec43a5d7d0/docs/handoff/SCENE_REMOVE_PSTABLED_STALL.md)（以下で「SS-4a の HANDOFF」と書く物）。
+- **SS-4a から残る入力（2026-12-20。SS-4a の Phase D。どれも SS-4a の凍結条件の合否を変えない）:**
+  1. **SS-4 へ:** SS-4 の branch へ `develop` を取り込み、AC25 の (a)（遷移の層の `Switch(P, Y)` を `P` の `OnStabled` から出す）を流す。判定 C の観測（D-3）で、PR #309 の branch の `EveryRemoval_Converges` の `Legacy/*/PStabled` の 5 組（旧い `UnloadScene` をロード中に出す順）も、SS-4a の head で全部終わった（合否にしていない観測。SS-4a の HANDOFF の §7）。SS-4 の §2.6 の後続の行のうち、この 5 組の分は閉じたと読める（SS-4 の A1 で確かめる）。
+  2. **AC3・AC4 の解放の観測**（独立レビューの R1-N1）。`SceneRemovedLoadFailureTests` の AC3（`R` の撤去が部分木を引き取る）・AC4（旧い `UnloadScene`）は解放を「高々 1 回」でしか見ない。SS-4a が変えていない既存の撤去の経路の観測なので、Scene の test を次に強めるスライスが決める。
+  3. **回収の comment の印の出所の列挙**（発見 C の移送 1）。`ReclaimFailedGroupAsync` の待ちの前の comment は、群の中の根でない `NecessaryAlways` の子の保留が立てる印を挙げていない（code は正しい）。§2.4 の入れ子の行（SS-4 の §2.6 の後続）と一緒に直す。
 
 ### SS-5
 
