@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C GO、証拠の監査 PASS、全回帰ゲート通過。次は Phase D）
+- status: `D`（保存・引渡し確認は済んだ。次の commit で harvest し、この HANDOFF を削除する）
 - branch: `claude/scene-remove-pstabled-stall`（`develop` の `0bca1e21` から）
 - implementation base commit: `0bca1e21`（PR #306 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `7474a93f`
@@ -375,4 +375,8 @@ patch の file は判定 C の担当が言明から書く。名指しの test �
 
 ## 9. Phase D
 
-（未着手）
+- マージの判断: owner の指示（2026-12-19T20:08Z、Phase B の session の会話）「何も指摘なければ phase D やってマージ、後始末までやってもらう感じで頼む」。進行役の読み: 発見 C・独立レビュー・判定 C（GO）・証拠の監査（PASS）のどれにも阻害の指摘が無く、全回帰ゲートを最終の head で通過し、Phase D の保存・引渡し確認が済んだ時だけマージする。条件は全部そろった（§7・§8・下）。非阻害の指摘の採否は担当が決めた（XI-1 は採用、R1-N1・A1-N1・A1-N2・発見 C の 1 件は記録か後続の入力。§7・§8）。Phase A へ戻す条件にも owner の価値判断が要る事項にも当たらなかった。
+- 保存・引渡し確認（`review-evidence.md` の「Phase D の保存・引渡し確認」、進行役、2026-12-20）: 採用した Evidence は 3 つで、どれも Artifact Storage の task `ss4a-pstabled-stall` に stage 済み（locality `local`）: 判定 C の evidence bundle、C' blind bundle、全回帰ゲートの run の生の結果。取得案内は主の checkout の `artifacts/handoff-guides/ss4a-pstabled-stall/`（git 管理外）の `judge-c-evidence-7474a93f.md`・`cprime-blind-7474a93f.md`・`gate-full-7474a93f.md`。受け取り側の確認: 進行役（送信した担当とは別の session）が 3 つとも取得案内の reference と packageSha256 で `fetch` し、status passed（manifest と全 entry の照合）で、中身を読めた（前の 2 つは証拠の監査の packet に使った。全回帰ゲートの `results.xml` は Passed・4509 件・failed 0 を読めた）。独立レビューの packet（進行役が固定 commit から作った物）は scratchpad に在り、入力は全部 tracked の commit と上の B の T1 の生の結果から再生できるので保存しない。未保存の採用 Evidence は無い。`evidence schedule status`（非仮想化の pwsh）は `passed`（job の前回の run は 2026-12-20 03:00 JST、次は 2026-12-21 03:00 JST）。
+- harvest（次の commit）: `05-scene.md` §5.14 の「確かめていること」に `SceneRemovedLoadFailureTests` と PR #312 を足す（契約の本文は変えない。D-4）。`SCENE_SYSTEM_PROGRAM.md` の §0 の票と §9 の SS-4a に完了の記録と残る入力（独立レビューの R1-N1、発見 C の移送 1、D-3 の観測の結果）を書く。harvest は文書だけを変えるので、全回帰を流し直さない（`flow.md` の「通過の後に head が変わった時」）。
+- 効果の測定（`flow.md`）は PR の本文に書く。
+
