@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（A3 を凍結した。revision 1。Phase B の前）
+- status: `C`（Phase B を終えた。発見 C と独立レビューの前）
 - branch: `claude/scene-remove-pstabled-stall`（`develop` の `0bca1e21` から）
 - implementation base commit: `0bca1e21`（PR #306 のマージ後の `develop`。code の行番号は全部この commit の物）
-- implementation head commit: `未固定`
+- implementation head commit: この票を含む commit
 - A3 凍結記録: owner（root）、2026-12-20、対象 revision 1。根拠: 統合案（`09867171`）への外部計画レビュー（PR #312 のコメント、2026-12-19T19:50Z）が「A3 凍結可。D-1 に阻害事項なし」と返し、owner が「外部レビューして blocker なし。凍結しよ」と指示した（会話の指示）。凍結の時に足したのは、同じレビューが勧めた P2 の言明の変更先と D-1 の原因の決定の説明（§5.1 の「外部計画レビュー」）と、この §0 だけで、条件の意味・合否は変えていない
 - risk: `high`（撤去の所有と寿命の調停（失敗の回収が誰の終わりを待つか）と、並行する撤去の間の所有を変える）
 - owner: root（依頼者）
@@ -15,16 +15,16 @@
 - harvest to: `unity/Assets/Docs/Architecture/05-scene.md` §5.14 の「確かめていること」（足した test class の名前だけ。契約の本文は変えない）、`docs/handoff/SCENE_SYSTEM_PROGRAM.md` §9 の SS-4a の完了の記録
 - 由来: SS-4 の HANDOFF（branch `claude/ss4-transition-contract` の `docs/handoff/SCENE_SYSTEM_SS4_TRANSITION_CONTRACT.md`）の I4・D-10・§4 の「GO までの道」。SS-4 の Phase B の最初の実測で、AC25 の (a)（遷移の層の `Switch(P, Y)` を `P` の `OnStabled` から出す）が止まった。SS-4 はこの slice が `develop` に入るまで判定 C へ進まない（SS-4 の §0 の票）
 - Phase A snapshot の取得案内・状態: 不要（判定 C の照合 script・機械向けの期待値を持たない。凍結する入力は tracked の HANDOFF だけ）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 不要（判定 C は自分の run の XML で判定する。B の base 実測と T1 の生の結果は作業の checkout の `TestResults/`（git 管理外。`ss4a-b1-base`・`ss4a-b2-t1`・`ss4a-b3-t1extra`）にあり、正本にしない。§6 に要約した）
 - evidence bundle の取得案内・状態: 未生成
-- C' blind bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: 未生成（独立レビューを起動する担当が、implementation head の完全 diff・凍結した §1〜§5・§6 の T0・T1 の結果から作る。発見 C の所見を入れない）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。§4 の順に実装する。最初の作業は §4 の 1（base の製品 code のまま AC1〜AC4 の test を流し、AC1 の 6 case が待ちの上限で赤、AC2〜AC4 の 13 case が緑である事を §6 に書く）。見込みと違えば §4 の「Phase A へ戻す条件」で止まる。次に D-1、T1（§5 の起点 filter）、§5.2 の機械検査、§6 を書いて PR #312 へ push する（PR の本文の要約と状態ブロックを実装に合わせ、Draft のまま。外部実装レビューの依頼文を PR のコメントに置く）。
-  - その後の工程（`flow.md` の順。`risk: high`）: 発見 C と独立レビュー（同じ head。互いの所見を渡さない）→ 差し戻しがあれば B → 判定 C（限定 run・patch P1〜P4 の run を原則 1 回。D-3 の `Legacy` の 5 組の観測）→ 証拠の監査（C'）→ 全回帰ゲート（`-WithGraphics`、空 filter、最終の head で 1 回）→ Phase D（owner のマージ判断）。動作確認は対象なし（§5 の検証経路がなし）。
-  - 読む範囲: §1〜§5。実装の入力は §2（条件と D-1〜D-4）・§3（責務マップ）・§4（順序と Phase A へ戻す条件）・§5（起点 filter、判定必須の filter、§5.2 の機械検査）。§5.1 は採否の経緯で、条件はそこから読まない。
-  - 必要な権限: この branch への commit と push、Unity Editor での T1 の実行（`osm-unity-editor`）。
-  - 停止規則: §4 の「Phase A へ戻す条件」に当たったら実装を止めて A へ戻す。T1 と §5.2 の機械検査が通り §6 を書いたら、PR へ push して B を終える。全 EditMode 回帰は流さない。
-  - 引き渡さないもの: PR #309 の「保留をやめる」試作の製品 code、Update の活性化の不具合、PR #310 の設計は入力ではない。`Legacy` の 5 組の test は足さない。
+  - 次の Phase・役割: 発見 C（構造・契約のレビュー）と独立レビュー（`phase-c-prime.md` の前半）。同じ implementation head を読み、互いの所見を渡さない。動作確認は対象なし（§5 の検証経路がなし）。
+  - その後の工程（`flow.md` の順。`risk: high`）: 差し戻しがあれば B → 判定 C（§5 の判定必須の限定 run、§5.3 の patch P1〜P4 の run を原則 1 回。D-3 の `Legacy` の 5 組の観測）→ 証拠の監査（C'）→ 全回帰ゲート（`-WithGraphics`、空 filter、最終の head で 1 回）→ Phase D（owner のマージ判断）。
+  - 読む範囲: 既定（発見 C は §0〜§8、独立レビューは所定の blind 入力だけ）。§5.1 は採否の経緯で、条件はそこから読まない。
+  - 必要な権限: 発見 C・独立レビューは読むだけ（Unity の実行は要らない）。独立レビューの blind bundle の stage（Artifact Storage の通常操作）。
+  - 停止規則: 阻害の指摘は違反根拠（凍結した条件・不変条件・常時契約）を付けて B へ戻す。どのレビューにも未解決の阻害の指摘が無ければ判定 C へ進む。外部実装レビューの依頼文は PR #312 のコメントに置いた（owner が頼むかは owner が決める。判定 C は owner が待つと言わない限り所見を待たない）。
+  - 引き渡さないもの: 発見 C の所見を独立レビューへ渡さない。PR #309 の試作の製品 code・PR #310 の設計は入力ではない。B の T1 の XML は判定 C の証拠ではない。
 ## 1. A0 planning packet
 
 ### 1.1 目的と利用者
@@ -249,7 +249,32 @@ patch の file は判定 C の担当が言明から書く。名指しの test �
 
 ## 6. Phase B 実装結果
 
-（未着手）
+**base での実測（§4 の 1。§1.2 の読みの確かめ）。** base `0bca1e21` の製品 code に `SceneRemovedLoadFailureTests` だけを置いて限定 filter（§5 の判定必須の filter）で流した。19 case 中 13 Passed・6 Failed。Failed は AC1 の 6 case（`PLoad`・`NLoad`・`NLoaded`・`NStabled`・`PLoaded`・`PStabled`）の全部で、どれも待ちの上限の言明（`did not settle`、`P`・`N`・`M` が Stable のまま）で落ちた。AC2 の 6、AC3 の 6、AC4 の 1 は Passed。§2.3 の見込みと一致し、Phase A へ戻す条件に当たらない。step は `failed`・exit 1（失敗した test があるため。`failure` は「失敗したテストがあります」「XML root result が Passed ではありません」「Unity process が正常終了しませんでした: 2」の 3 行、`unity.log` に `Exiting with code 2 (Failed). One or more tests failed.`）、compile error 0、見張りは自然終了（`forcedStop` 偽）。
+
+**実装。**
+
+- D-1: `SceneDirector.FailedLoadCleanup.cs` の `RootReclaimedHere` の戻り値を `!HeldByOtherExecutor(rootPair, group.Root.ClosedByAncestor)` にした（前段の条件は残した）。根が Active でない時の値は今と同じ（`Claim == null && !IsUnloadStarted`）。`:42-44`・`:71-73` 相当の comment と `RootReclaimedHere` の summary を、2 つの判定を同じ述語にする理由と、根自身の閉じが立てた印を待たない理由に書き直した。`HeldByOtherExecutor`・`ReclaimRootAsync`・待ちの loop・`Unloading.cs` の合流は変えていない。
+- test: `unity/Assets/OneStarMaker/Tests/Scene/SceneRemovedLoadFailureTests.cs`（新規、`.meta` 付き）。木・ゲート・記録・待ちの上限（600 frame）・`EveryRemoval_Converges` の言明（一回性、3 相の順、残り 0、次の世代の Ready）は PR #309 の branch の手順をそのまま写し、AC1〜AC4 の追加の言明を足した。AC4 は収束・一回性・残り 0 だけを言明する。AC2 は `EveryRemoval_Converges` の `Remove/*/None` と同じく、順と次の世代の言明も含めた（base で緑だった）。
+
+**T1（D-1 を入れた working tree。base `0bca1e21` + 上の 2 file）。**
+
+| run | filter | step | XML（total / passed / failed / skipped）・root | 所要 |
+|---|---|---|---|---|
+| 起点 | §5 の差し戻し中の起点 filter（10 class） | `passed`・exit 0 | 172 / 172 / 0 / 0・Passed（AC1〜AC4 の 19 case は全部 Passed） | 約 56 秒 |
+| 追加 | `OneStarMaker\.Tests\.SceneSystem\.(SceneDirectorFailedLoadCleanupTests\|SceneBoundChildTests\|SceneOperationBoundaryTests)\.` | `passed`・exit 0 | 25 / 25 / 0 / 0・Passed | 約 40 秒 |
+
+- どの run も `tools/Harness/watch-unity-run.ps1` 越しで、見張りは自然終了（`forcedStop` 偽）、compile error 0。生の XML・log・`step.json` はローカルの `TestResults/` に在り、Evidence には保存していない（T1 は判定の証拠ではない）。
+- 追加の 3 class は、T1 の範囲を変えた member の利用者に広げる規則（`flow.md` のテストの段）で検索して足した。検索: `unity/Assets` の `*Tests.cs` で `StabledAction|OnStabled|FailedLoadCleanup|Reclaim|AddUIView` に当たる file のうち、起点 filter に無い Scene の class。`SceneDemandPolicyTests`（純粋な表）、`ScenesDebugCommandTests`・`SceneStreamingBackendTests`（例外を投げない）、`UICommonUIToolkitTests`（UI 層の `AddUIView` で Director を通らない）、Build・SampleGame の test（Scene の hook の失敗を作らない）は外した。
+
+**機械検査（§5.2）。** `pwsh tools/contract-audit.ps1` は errors 0・warnings 0。`pwsh tools/docs-audit.ps1` は検査 1・2 に違反なし（警告は既存の program HANDOFF の harvest の催促だけ）。製品 code の差分は `SceneDirector.FailedLoadCleanup.cs` だけで、追加の行に `await` も `UniTask` も無く、public・internal の member と `SceneState` の行の変更も無い。新しい test の file は先頭が `#nullable enable` で、`Task.Delay`・`Thread.Sleep`・`record` は無い。
+
+**新しい事実の分類。** なし（Phase A へ戻す条件に当たらず、B 適応も無い）。
+
+**未実行。** 全 EditMode 回帰（全回帰ゲートで流す）。判定 C の限定 run と patch P1〜P4 の run（判定 C）。Editor の対話でのコンパイル確認はしていない（batch の run の compile error 0 で代える）。
+
+**手順の読み。** `phase-b.md` の Unity テストの項は B の Unity テストを A3 で凍結した task に限り、`flow.md`（優先）は A3 で起点 filter を凍結していれば T1 を実装の担当が流してよいとする。この HANDOFF は §5 で起点 filter を、§0 の票で T1 の実行の権限を凍結しているので、T1 を B で流した。
+
+**担当。** 実装・T1: この Phase B の session（A1 起草・A3 統合とは別の session）。
 
 ## 7. Phase C
 
