@@ -66,7 +66,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>
         /// 通常の AddScene と追跡付きの BeginAdd が共有する旧い入口。同じ個体の規則（世代の手順）の上で、要求の戻り方だけを今と同じに写す。
-        /// 戻る時点は今と同じ（Ready の後の afterOnLoadedTask・Hide・保留の撤去の Ended・遷移計画の後）。
+        /// 戻る時点は今と同じ（Ready の後の afterOnLoadedTask・Hide・保留の撤去の Ended の後）。
         /// target は要求を返す段階で、この要求が作用した登録済みの個体（未成立なら null）で必ず完了させる。
         /// </summary>
         private async UniTask AddSceneRequest(
@@ -177,13 +177,19 @@ namespace OneStarMaker.Runtime.SceneSystem
                             await AwaitSettledGeneration(request.InstanceCore);
                         }
 
+                        // Show を始めたら、Show の成否に依らず Hide を 1 回試みる（Hide は Show が呼ばれていなければ何もしない契約）。
+                        // Hide も投げたら Show の元の例外を隠さず、Hide の例外は 1 回ログする。
+                        await TryHideAfterBodyFailure();
                         throw;
                     }
                 }
 
+                var bodyCompleted = false;
+                var hideThrew = false;
                 try
                 {
-                    // 今と同じく、Hide が成功してから表示の印を下ろす（失敗すれば finally でもう一度 Hide し、span を終えない）。
+                    // 表示の印は Hide を呼ぶ前に下ろす。Hide が投げても finally で呼び直さない（Hide は 1 回だけ試みる）。
+                    // 本体が成功して Hide だけが投げた時は、今と同じく Hide の例外を投げ、span を終えない。
                     var completed = await CompleteLegacyAdd(request, afterOnLoadedTask, creator, progress, async () =>
                     {
                         if (!showedLoading)
@@ -191,11 +197,20 @@ namespace OneStarMaker.Runtime.SceneSystem
                             return;
                         }
 
-                        await _loadingDisplay.Hide(CancellationToken.None);
                         showedLoading = false;
+                        try
+                        {
+                            await _loadingDisplay.Hide(CancellationToken.None);
+                        }
+                        catch
+                        {
+                            hideThrew = true;
+                            throw;
+                        }
                     });
                     success = completed;
                     stage = completed ? SceneLoadOutcome.Completed : SceneLoadOutcome.Canceled;
+                    bodyCompleted = true;
                 }
                 catch (OperationCanceledException) when (!_closed)
                 {
@@ -204,12 +219,25 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
                 finally
                 {
+                    var hideFailed = false;
                     if (showedLoading)
                     {
-                        await _loadingDisplay.Hide(CancellationToken.None);
+                        showedLoading = false;
+                        if (bodyCompleted)
+                        {
+                            await _loadingDisplay.Hide(CancellationToken.None);
+                        }
+                        else
+                        {
+                            // 本体（生成・後処理）が投げた。本体の元の例外を隠さず、Hide の例外は 1 回ログして span を終えない。
+                            hideFailed = !await TryHideAfterBodyFailure();
+                        }
                     }
 
-                    FinishLoadSpan(span, memBefore, sceneIdentify, stage, success, telemetryLevel, acted?.Sequence ?? 0);
+                    if (!hideFailed && !hideThrew)
+                    {
+                        FinishLoadSpan(span, memBefore, sceneIdentify, stage, success, telemetryLevel, acted?.Sequence ?? 0);
+                    }
                 }
             }
             finally
@@ -219,7 +247,25 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>
-        /// 旧い入口の要求の結果を今の戻り方へ写す。Ready なら後処理（afterOnLoadedTask・Hide・保留の撤去の Ended・遷移計画）を行って戻る。
+        /// 旧い入口の本体（Show・撤去・生成）が投げた後の Hide。Hide の例外は投げずに 1 回ログする（本体の元の例外を隠さない）。
+        /// </summary>
+        /// <returns>Hide が成功したか。</returns>
+        private async UniTask<bool> TryHideAfterBodyFailure()
+        {
+            try
+            {
+                await _loadingDisplay.Hide(CancellationToken.None);
+                return true;
+            }
+            catch (Exception hideFailure)
+            {
+                Debug.LogException(hideFailure);
+                return false;
+            }
+        }
+
+        /// <summary>
+        /// 旧い入口の要求の結果を今の戻り方へ写す。Ready なら後処理（afterOnLoadedTask・Hide・保留の撤去の Ended）を行って戻る。
         /// 呼び手の取消は OperationCanceledException、窓の中の Unload・親の撤去で Ready に達しなかったロードは正常に戻り、
         /// 生成の失敗は元の例外を投げる。戻る時点は今と同じく、掃除・回収・生成の手順が終わった後である。
         /// </summary>
@@ -272,7 +318,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             // 旧い要求の後処理は、Ready の公開で選んだ 1 つの旧い要求（担い手）が行う。他の旧い要求は担い手の後処理の完了を待ち、
             // その例外を共有する（今の合流者が先発の完了を共有するのと同じ戻る時点）。先発が新しい入口でも、先発の取消で
-            // 担い手が抜けても、旧い要求が残れば後処理と遷移計画は 1 回走る。
+            // 担い手が抜けても、旧い要求が残れば後処理は 1 回走る。
             if (ready.LegacyDriver != null && !ReferenceEquals(ready.LegacyDriver, request))
             {
                 if (ready.LegacyCompletion is { } shared)
@@ -339,7 +385,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 // 祖先が生成の失敗で Ready に達しなかった。今の旧い Add と同じく、回収の後にその失敗を投げる（後処理へ進まない）。
                 // 失敗が OperationCanceledException なら（呼び手の取消でも群の取消でもない hook 自身の取消）、今の旧い Add と同じく
-                // 投げずに戻る。afterOnLoadedTask・Hide・遷移計画へは進まない（Hide は呼び手の finally が行う）。
+                // 投げずに戻る。afterOnLoadedTask・Hide へは進まない（Hide は呼び手の finally が行う）。
                 if (!ancestor.HasReachedReady && (ready.LegacyFailure ?? ancestor.Failure) is { } ancestorFailure)
                 {
                     await AwaitSettledGeneration(ancestor);
@@ -389,23 +435,6 @@ namespace OneStarMaker.Runtime.SceneSystem
                 if (ready.IsEnded && FirstSubtreeFailure(ready) is { } removalFailure)
                 {
                     ExceptionDispatchInfo.Capture(removalFailure).Throw();
-                }
-            }
-
-            // 遷移計画は旧い要求の担い手だけが、個体ごとに 1 回、Ready の後に解釈する。新しい入口は起動しない。
-            ThrowIfClosed();
-            if (!ready.TransitionPlanned
-                && _currentScenes.TryGetValue(ready.Identity, out var targetPair)
-                && ReferenceEquals(targetPair.Lifetime, ready)
-                && !IsLeaving(targetPair)
-                && !ready.IsClosing)
-            {
-                ready.TransitionPlanned = true;
-                var plan = targetPair.SceneBase.CreateTransitionPlan();
-                ThrowIfClosed();
-                if (plan != null && IsCurrent(targetPair))
-                {
-                    await ExecuteTransitionPlan(targetPair, plan);
                 }
             }
 
@@ -1286,7 +1315,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 newInstance.BindAssets(_assetManagement,
                     SceneContentBinding.FromResource(sceneResource, _useContentDirectory, _sceneVariant));
                 newInstance.BindDirectorClosed(_closedToken);
-                newInstance.BindInstance(this, instance, this, this);
+                newInstance.BindInstance(this, instance, this, this, _transitions);
 
                 _sceneEventSubject.OnNext(new SceneEvent(
                     SceneEventType.StateChanged, sceneIdentify, SceneState.PreLoading, 0, instance));

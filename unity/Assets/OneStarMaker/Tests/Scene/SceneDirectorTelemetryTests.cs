@@ -155,7 +155,8 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.AlertStream.AlertRaised += OnAlert;
                 try { await WithAdvancingClock(() => Director.AddScene("TestScene", null, CancellationToken.None, loadingDisplay: LoadingDisplayType.BlackScreen)); Assert.Fail("Show must throw"); }
                 catch (InvalidOperationException ex) { Assert.AreEqual("show failure", ex.Message); }
-                CollectionAssert.AreEqual(new[] { "Show" }, display.Calls);
+                // Show を始めたら、Show が投げても Hide を 1 回試みる。
+                CollectionAssert.AreEqual(new[] { "Show", "Hide" }, display.Calls);
                 Assert.AreEqual(0, alerts);
                 Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneLoad));
             }
@@ -221,8 +222,29 @@ namespace OneStarMaker.Tests.SceneSystem
                     linkedToken = ct;
                     throw new ArgumentException("body failure");
                 };
-                try { await WithAdvancingClock(() => Director.AddScene("TestScene", null, outer.Token, loadingDisplay: LoadingDisplayType.BlackScreen)); Assert.Fail("Hide must throw"); }
-                catch (InvalidOperationException ex) { Assert.AreEqual("hide failure", ex.Message); }
+                // 本体（PreLoad）と Hide が両方投げたら、本体の元の例外を投げ、Hide の例外は 1 回ログする（元の例外を隠さない）。
+                var hideLogs = 0;
+                void OnLog(string condition, string stackTrace, UnityEngine.LogType type)
+                {
+                    if (condition.Contains("hide failure"))
+                    {
+                        hideLogs++;
+                    }
+                }
+
+                UnityEngine.Application.logMessageReceived += OnLog;
+                LogAssert.ignoreFailingMessages = true;
+                try
+                {
+                    try { await WithAdvancingClock(() => Director.AddScene("TestScene", null, outer.Token, loadingDisplay: LoadingDisplayType.BlackScreen)); Assert.Fail("the body failure must throw"); }
+                    catch (ArgumentException ex) { Assert.AreEqual("body failure", ex.Message); }
+                }
+                finally
+                {
+                    UnityEngine.Application.logMessageReceived -= OnLog;
+                }
+
+                Assert.AreEqual(1, hideLogs, "the Hide failure is logged once");
                 CollectionAssert.AreEqual(new[] { "Show", "Hide" }, display.Calls);
                 Assert.AreEqual(0, alerts);
                 Assert.IsFalse(sink.Records.Any(r => r.Name == TelemetryStartType.SceneLoad));

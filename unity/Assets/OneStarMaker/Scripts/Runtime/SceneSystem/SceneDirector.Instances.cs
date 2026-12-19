@@ -907,7 +907,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>
         /// Ready に固定した旧い要求のうち、後処理を行う 1 つを選ぶ（この世代を作った旧い先発を優先し、居なければ最初の旧い要求）。
-        /// 先発が新しい入口でも、旧い要求があれば遷移計画と後処理の担い手が決まる。
+        /// 先発が新しい入口でも、旧い要求があれば後処理の担い手が決まる。
         /// </summary>
         private static void ChooseLegacyDriver(SceneInstance instance, List<SceneRequest> settled)
         {
