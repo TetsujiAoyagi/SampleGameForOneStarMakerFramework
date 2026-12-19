@@ -85,25 +85,6 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(instance!.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Pending));
         });
 
-        /// <summary>遷移計画は旧い入口だけが起動する。新しい入口の Add は CreateTransitionPlan を呼ばない。</summary>
-        [UnityTest]
-        public IEnumerator NewEntry_DoesNotStartTransitionPlan()
-            => UniTask.ToCoroutine(async () =>
-        {
-            BuildTree(("Planner", null, LoadType.OnDemand));
-            Director.Dispose();
-            var factory = new PlanCountingFactory();
-            Director = new TestableSceneDirector(factory, UICommon, Map, AssetManagement);
-
-            var instance = await Within(Scenes.Add("Planner"));
-            await HoldAsync("new entry ready", () => instance.IsAvailable);
-            Assert.That(factory.PlanCalls, Is.EqualTo(0), "the new entry does not start the transition plan");
-
-            await Within(Scenes.Remove(instance));
-            await Within(Director.AddScene("Planner", null, CancellationToken.None));
-            Assert.That(factory.PlanCalls, Is.EqualTo(1), "the legacy entry interprets the plan once per instance");
-        });
-
         /// <summary>D2 a: 旧い Add の token を締切の後に取り消しても無視され、Add は正常に戻り、個体は残る。</summary>
         [UnityTest]
         public IEnumerator LegacyCancelAfterPoNR_Ignored_InstanceStays()
@@ -535,29 +516,6 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(CountEvents("CancelCleanedUp:Solo"), Is.EqualTo(0), "the generation is not stopped by the leader's cancel");
         });
 
-        /// <summary>新しい入口の先発に、ロード中の旧い Add が合流すると、旧い要求が個体ごとに 1 回、遷移計画を解釈する。</summary>
-        [UnityTest]
-        public IEnumerator NewLeaderLegacyJoiner_StartsTransitionPlanOnce()
-            => UniTask.ToCoroutine(async () =>
-        {
-            BuildTree(("Planner", null, LoadType.OnDemand));
-            Director.Dispose();
-            var factory = new PlanCountingFactory();
-            Director = new TestableSceneDirector(factory, UICommon, Map, AssetManagement);
-            var gate = new UniTaskCompletionSource();
-            Director.SceneLoadGates["Planner"] = gate;
-
-            var leader = Scenes.Add("Planner");
-            await WaitAsync("plan loading", () => Director.ContainsScene("Planner") && Director.GetSceneState("Planner") == SceneState.Loading);
-            var legacyJoiner = Director.AddScene("Planner", null, CancellationToken.None);
-            var secondJoiner = Director.AddScene("Planner", null, CancellationToken.None);
-            gate.TrySetResult();
-            await Within(leader);
-            await Within(legacyJoiner);
-            await Within(secondJoiner);
-            Assert.That(factory.PlanCalls, Is.EqualTo(1), "a legacy request interprets the plan once even when the leader is the new entry");
-        });
-
         /// <summary>
         /// 旧い Add 同士の合流: 後発は先発の後処理（afterOnLoadedTask）が済むまで戻らず、先発の後処理の例外を同じに受ける。
         /// </summary>
@@ -590,6 +548,126 @@ namespace OneStarMaker.Tests.SceneSystem
             await HoldAsync("the instance stays", () => Director.IsSceneStable("Solo"));
         });
 
+        // ─── 旧い入口の表示: Show を始めたら Hide を 1 回試みる ───
+
+        /// <summary>旧い UnloadScene の撤去が解放の失敗で投げても、Hide を 1 回呼ぶ（元の解放の例外を投げる）。</summary>
+        [UnityTest]
+        public IEnumerator LegacyUnload_ReleaseFailure_HidesDisplay()
+            => UniTask.ToCoroutine(async () =>
+        {
+            LogAssert.ignoreFailingMessages = true;
+            var display = new FakeLoadingDisplay();
+            BuildTree(display, ("Solo", null, LoadType.OnDemand));
+            var fault = new InvalidOperationException("Solo release fault");
+            Director.UnitySceneUnloadAction = id => id == "Solo" ? UniTask.FromException(fault) : UniTask.CompletedTask;
+            await Within(Scenes.Add("Solo"));
+
+            var failure = await CaptureAsync(Director.UnloadScene("Solo", LoadingDisplayType.BlackScreen));
+
+            Assert.That(failure, Is.SameAs(fault), "the original release exception");
+            Assert.That(display.ShowCallCount, Is.EqualTo(1));
+            Assert.That(display.HideCallCount, Is.EqualTo(1), "Hide once after the release failure");
+        });
+
+        /// <summary>旧い UnloadScene の Show が投げても、Hide を 1 回呼ぶ（Show の例外を投げる）。</summary>
+        [UnityTest]
+        public IEnumerator LegacyUnload_ShowFails_HidesOnce()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var display = new FakeLoadingDisplay();
+            BuildTree(display, ("Solo", null, LoadType.OnDemand));
+            await Within(Scenes.Add("Solo"));
+            var fault = new InvalidOperationException("show failure");
+            display.ShowFailure = fault;
+
+            var failure = await CaptureAsync(Director.UnloadScene("Solo", LoadingDisplayType.BlackScreen));
+
+            Assert.That(failure, Is.SameAs(fault));
+            Assert.That(display.HideCallCount, Is.EqualTo(1), "Hide once after the Show failure");
+        });
+
+        /// <summary>
+        /// 旧い AddScene の Show が投げても（失敗・呼び手の取消）、Hide を 1 回呼ぶ。先発の戻り方は今と同じ（失敗は Show の例外、取消は OCE）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator LegacyAdd_ShowFails_HidesOnce()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var display = new FakeLoadingDisplay();
+            BuildTree(display, ("Solo", null, LoadType.OnDemand));
+            var fault = new InvalidOperationException("show failure");
+            display.ShowFailure = fault;
+
+            var failure = await CaptureAsync(Director.AddScene("Solo", null, CancellationToken.None, loadingDisplay: LoadingDisplayType.BlackScreen));
+
+            Assert.That(failure, Is.SameAs(fault), "the Show failure");
+            Assert.That(display.ShowCallCount, Is.EqualTo(1));
+            Assert.That(display.HideCallCount, Is.EqualTo(1), "Hide once after the Show failure");
+
+            display.ShowFailure = null;
+            display.ShowGate = new UniTaskCompletionSource();
+            using var cts = new CancellationTokenSource();
+            var canceled = Director.AddScene("Solo", null, cts.Token, loadingDisplay: LoadingDisplayType.BlackScreen);
+            cts.Cancel();
+
+            Assert.That(await CaptureAsync(canceled), Is.InstanceOf<OperationCanceledException>(), "the caller's cancel");
+            Assert.That(display.ShowCallCount, Is.EqualTo(2));
+            Assert.That(display.HideCallCount, Is.EqualTo(2), "Hide once after the canceled Show");
+        });
+
+        /// <summary>旧い UnloadScene で解放の失敗と Hide の失敗が重なると、元の解放の例外を投げ、Hide の例外を 1 回ログする。</summary>
+        [UnityTest]
+        public IEnumerator LegacyUnload_ReleaseAndHideFail_ThrowsOriginal()
+            => UniTask.ToCoroutine(async () =>
+        {
+            LogAssert.ignoreFailingMessages = true;
+            var display = new FakeLoadingDisplay();
+            BuildTree(display, ("Solo", null, LoadType.OnDemand));
+            var fault = new InvalidOperationException("Solo release fault");
+            Director.UnitySceneUnloadAction = id => id == "Solo" ? UniTask.FromException(fault) : UniTask.CompletedTask;
+            await Within(Scenes.Add("Solo"));
+            display.HideFailure = new InvalidOperationException("hide failure");
+            var hideLogs = 0;
+            void OnLog(string condition, string stackTrace, LogType type)
+            {
+                if (condition.Contains("hide failure"))
+                {
+                    hideLogs++;
+                }
+            }
+
+            Application.logMessageReceived += OnLog;
+            try
+            {
+                var failure = await CaptureAsync(Director.UnloadScene("Solo", LoadingDisplayType.BlackScreen));
+
+                Assert.That(failure, Is.SameAs(fault), "the original release exception, not the Hide failure");
+                Assert.That(display.HideCallCount, Is.EqualTo(1));
+                Assert.That(hideLogs, Is.EqualTo(1), "the Hide failure is logged once");
+            }
+            finally
+            {
+                Application.logMessageReceived -= OnLog;
+            }
+        });
+
+        /// <summary>旧い AddScene で本体が成功し Hide だけが投げると、Hide は 1 回だけ呼ばれ（finally で呼び直さない）、Hide の例外を投げる。</summary>
+        [UnityTest]
+        public IEnumerator LegacyAdd_HideFails_HidesOnce()
+            => UniTask.ToCoroutine(async () =>
+        {
+            var display = new FakeLoadingDisplay();
+            BuildTree(display, ("Solo", null, LoadType.OnDemand));
+            var hideFailure = new InvalidOperationException("hide failure");
+            display.HideFailure = hideFailure;
+
+            var failure = await CaptureAsync(Director.AddScene("Solo", null, CancellationToken.None, loadingDisplay: LoadingDisplayType.BlackScreen));
+
+            Assert.That(failure, Is.SameAs(hideFailure), "the Hide failure as before");
+            Assert.That(display.HideCallCount, Is.EqualTo(1), "Hide is not called again in finally");
+            Assert.That(Director.IsSceneStable("Solo"), Is.True, "the instance stays");
+        });
+
         // ─── 偽物 ───
 
         /// <summary>Show を gate で止め、呼び手の取消で OCE を投げる表示。</summary>
@@ -620,31 +698,6 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 OnHide?.Invoke();
                 return UniTask.CompletedTask;
-            }
-        }
-
-        private sealed class PlanCountingFactory : ISceneFactory
-        {
-            public int PlanCalls { get; private set; }
-
-            public SceneBase? CreateSceneClass(SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController)
-                => new PlanCountingScene(this, sceneResource, sceneQuery, sceneController);
-
-            private sealed class PlanCountingScene : SceneBase
-            {
-                private readonly PlanCountingFactory _owner;
-
-                public PlanCountingScene(PlanCountingFactory owner, SceneResource sceneResource, ISceneQuery sceneQuery, ISceneController sceneController)
-                    : base(sceneResource, sceneQuery, sceneController)
-                {
-                    _owner = owner;
-                }
-
-                public override SceneTransitionPlan? CreateTransitionPlan()
-                {
-                    _owner.PlanCalls++;
-                    return null;
-                }
             }
         }
     }

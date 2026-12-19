@@ -1,5 +1,6 @@
 #nullable enable
 
+using System;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.SceneSystem;
@@ -8,7 +9,7 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
 {
     /// <summary>
     /// ILoadingDisplay のテスト用実装。
-    /// Show/Hide の呼び出しを記録する。
+    /// Show/Hide の呼び出しを記録し、止める（gate）・投げる（failure）の制御を持つ。
     /// </summary>
     public class FakeLoadingDisplay : ILoadingDisplay
     {
@@ -16,12 +17,30 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
         public int HideCallCount { get; private set; }
         public LoadingDisplayType LastDisplayType { get; private set; }
         public bool IsShowing { get; private set; }
+
+        /// <summary>null でなければ Show はこの完了を待つ。Show の ct で取り消される（OperationCanceledException）。</summary>
         public UniTaskCompletionSource? ShowGate { get; set; }
+
+        /// <summary>null でなければ Show は（gate の後に）この例外を投げる。</summary>
+        public Exception? ShowFailure { get; set; }
+
+        /// <summary>null でなければ Hide はこの完了を待つ。</summary>
+        public UniTaskCompletionSource? HideGate { get; set; }
+
+        /// <summary>null でなければ Hide は（gate の後に）この例外を投げる。</summary>
+        public Exception? HideFailure { get; set; }
+
+        /// <summary>Show に呼ばれた時の呼び出し（gate で止まる前）。</summary>
+        public Action? OnShow { get; set; }
+
+        /// <summary>Hide に呼ばれた時の呼び出し（gate で止まる前）。</summary>
+        public Action? OnHide { get; set; }
 
         public async UniTask Show(LoadingDisplayType displayType, CancellationToken ct)
         {
             ShowCallCount++;
             LastDisplayType = displayType;
+            OnShow?.Invoke();
 
             if (ShowGate != null)
             {
@@ -29,14 +48,28 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
             }
 
             ct.ThrowIfCancellationRequested();
+            if (ShowFailure != null)
+            {
+                throw ShowFailure;
+            }
+
             IsShowing = true;
         }
 
-        public UniTask Hide(CancellationToken ct)
+        public async UniTask Hide(CancellationToken ct)
         {
             HideCallCount++;
+            OnHide?.Invoke();
+            if (HideGate != null)
+            {
+                await HideGate.Task;
+            }
+
             IsShowing = false;
-            return UniTask.CompletedTask;
+            if (HideFailure != null)
+            {
+                throw HideFailure;
+            }
         }
     }
 }

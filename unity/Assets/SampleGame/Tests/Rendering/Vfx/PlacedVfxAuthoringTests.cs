@@ -16,6 +16,9 @@ using Object = UnityEngine.Object;
 
 namespace SampleGame.Tests.Rendering.Vfx
 {
+    // 同じ assembly の名前空間 SampleGame.Tests.Scene より Unity の Scene 型を先に引く（名前空間の内側の別名が勝つ）。
+    using Scene = UnityEngine.SceneManagement.Scene;
+
     /// <summary>
     /// Scene に配置した VFX の authoring の約束を検査する（Play には入らない）。
     /// <para>

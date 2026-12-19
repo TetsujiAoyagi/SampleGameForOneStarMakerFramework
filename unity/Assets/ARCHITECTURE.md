@@ -159,7 +159,7 @@ Game.Common ──→ Foundation, Runtime
 
 | Phase | 内容 | 成果物 | 状態 |
 |---|---|---|---|
-| **Phase 1** | Framework 骨格 + Editor ツール | Assembly 定義、SceneState、SceneLifecycleManager、SceneDirector（テスト付）、SceneBase、UICommon（6レイヤー + Blocker）、UIView（Debug レイヤー含む）、AbstractApplicationInitializer、Config（AppConfig + 3 Provider）、SceneResource / SceneResourceMap / SceneAssetDescription / ScenePayload / LoadType / SceneContext / SceneEvent / SceneLoadProgress / SceneTransitionPlan、**Scene Graph Editor（§11）**、**AppLoggerFactory（ZLogger ベースの `ILoggerFactory`）**、**テレメトリ基盤（§12: AppTelemetry + lightweight span + JsonFileTelemetrySink + DebugSocket / MessagePack export + ZString 最適化）** | ✅ 完了 |
+| **Phase 1** | Framework 骨格 + Editor ツール | Assembly 定義、SceneState、SceneLifecycleManager、SceneDirector（テスト付）、SceneBase、UICommon（6レイヤー + Blocker）、UIView（Debug レイヤー含む）、AbstractApplicationInitializer、Config（AppConfig + 3 Provider）、SceneResource / SceneResourceMap / SceneAssetDescription / ScenePayload / LoadType / SceneContext / SceneEvent / SceneLoadProgress / 遷移計画（SS-4 で削除。遷移は `ISceneTransitions`）、**Scene Graph Editor（§11）**、**AppLoggerFactory（ZLogger ベースの `ILoggerFactory`）**、**テレメトリ基盤（§12: AppTelemetry + lightweight span + JsonFileTelemetrySink + DebugSocket / MessagePack export + ZString 最適化）** | ✅ 完了 |
 | **Phase 2** | Framework サービス | HostedService ラップ、SoundService 基盤、InputManager 基盤、操作キュー | 未着手 |
 | **Phase 3** | Game 基盤 | DependOnAll 起動処理、SceneFactory、ApplicationService | 🔧 一部完了（AppInitializer, GameSceneFactory, NullLoadingDisplay, TitleScene 実装済） |
 | **Phase 4** | Game 実装 + UI 移行 | Title → InGame 遷移、Player(MVVM + R3)、Grid 再構築、UI Toolkit 段階移行 | 未着手 |

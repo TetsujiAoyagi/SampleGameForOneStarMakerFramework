@@ -3,6 +3,7 @@
 using Cysharp.Threading.Tasks;
 using Microsoft.Extensions.Logging;
 using OneStarMaker.Runtime.SceneSystem;
+using OneStarMaker.Runtime.SceneSystem.Transitions;
 using SampleGame.Common;
 using SampleGame.OutGame.Background;
 using System;
@@ -68,27 +69,25 @@ namespace SampleGame.OutGame.Title
 
         private void HandleStartRequested()
         {
+            // 購読は Ready の前の OnLoaded なので、Ready の前の押下と、遷移の間の連打がここに届く。どちらも遷移を出さずに落とす。
+            if (!SceneFlow.CanStartSwitch(Self, Transitions.IsBusy))
+            {
+                _logger.ZLogInformation($"Start ignored (not ready or a transition is in progress).");
+                return;
+            }
+
             _logger.ZLogInformation($"Start requested.");
             // 投げっぱなし
-            SwitchToHomeAsync(CancellationToken.None).Forget();
+            SwitchToHomeAsync().Forget();
         }
 
-        private async UniTaskVoid SwitchToHomeAsync(CancellationToken ct)
+        private async UniTaskVoid SwitchToHomeAsync()
         {
-            try
+            // 外す Scene は自分の個体で指す（同じ名前の次の世代を外さない）。
+            var result = await Transitions.Switch(Self, SceneIds.HomeScene.idToName()).Result;
+            if (result.Status != SceneTransitionStatus.Completed)
             {
-                await SceneController.SwitchScene(
-                    fromSceneIdentify: SceneIds.Title.idToName(),
-                    toSceneIdentify: SceneIds.HomeScene.idToName(),
-                    ct: ct); // Show キャンセル不要なら None
-            }
-            catch (OperationCanceledException)
-            {
-                // Show 中キャンセルだけ。通常は何もしない
-            }
-            catch (Exception ex)
-            {
-                _logger.ZLogError(ex, $"Title → Home 失敗 {ex.Message}");
+                _logger.ZLogError(result.Failure ?? result.DisplayFailure, $"Title → Home 失敗 {result}");
                 // 必要なら UI にエラー表示。再 throw しない（Forget 経路）
             }
         }
