@@ -3,7 +3,7 @@
 設計の規則をそのまま書き、環境（要求・取り下げ・撤去・失敗・hook の中からの操作）の
 全部の順を総当たりして、止まる状態と不変条件の違反を数える。Unity も C# も使わない。
 
-  python3 -I scene_lifetime_model.py            既定の 22 場面と、検査の検査（約 6 分、memory 約 0.8 GB）
+  python3 -I scene_lifetime_model.py            既定の 27 場面と、await してはいけない完了、検査の検査（約 6 分、memory 約 0.8 GB）
   python3 -I scene_lifetime_model.py full       大きい場面 3 つを足す（さらに約 8 分、memory 約 2.5 GB）
   python3 -I scene_lifetime_model.py trace      4 つの使い手の hook の順を 1 本ずつ出す
 
@@ -421,10 +421,11 @@ def _machine(sc):
             elif pc == 'u0':
                 root = clo == g
                 if not root or all(gens0[c][PC] in ('absent', 'end') for c in kids[g]) or mut == 'root_first':
-                    if view or onl:
-                        emit(f'{tag} ViewOut・PreUnload を始める', lambda m, g=g: m.set(g, pc='pu'))
-                    else:
-                        emit(f'{tag} （戻す表示と OnLoaded は無い）', lambda m, g=g: m.set(g, pc='b1'))
+                    def f(m, g=g, root=root, nxt='pu' if view or onl else 'b1'):
+                        if root and any(m.g[x][CLO] == g and x != g and m.g[x][PC] != 'end' for x in range(sc.n)):
+                            raise Violation(f'閉鎖の根が、閉鎖の他の個体の終わりより先に片付けを始めた: {tag}')
+                        m.set(g, pc=nxt)
+                    emit(f'{tag} ViewOut・PreUnload を始める' if view or onl else f'{tag} （戻す表示と OnLoaded は無い）', f)
             elif pc == 'pu':
                 def f(m, g=g):
                     h = hook.get((g, 'pu'))
@@ -432,7 +433,7 @@ def _machine(sc):
                         remove(m, h[1])
                     m.set(g, pc='b1', view=False, onl=False)
                 emit(f'{tag} PreUnload が戻る', f)
-            elif pc == 'b1':                  # 待ち合わせ 1: 閉鎖の全員の PreUnload が済むまで、誰も実体を返さない
+            elif pc == 'b1':                  # 待ち合わせ 1: 閉鎖の、根を除く全員の PreUnload が済むまで、誰も実体を返さない（根は子の終わりの後に 1 人で進む）
                 members = [x for x in range(sc.n) if x != g and x != clo and gens0[x][CLO] == clo]
                 others = [c for c in kids[g] if gens0[c][CLO] != clo and gens0[c][PC] not in ('absent', 'end')]
                 ok1 = all(gens0[x][PC] in PAST_PREUNLOAD for x in members) or mut == 'no_barrier1'
@@ -614,6 +615,19 @@ def scenarios():
     yield S('組み合わせ: 親の OnStabled が、途中で始まった OnDemand の子の撤去を await する',
             [('S', None, 'root'), ('C', 0, 'OD'), ('D', 1, 'OD')],
             [('add', 0), ('add', 1), ('add', 2), ('remove', 0)], faults=1, io_faults=1, hooks={(0, 'body'): ('await_remove', 1)})
+    yield S('親子 2 個: 親を外す。子が終わってから、親が片付けを始める',
+            [('P', None, 'root'), ('C', 0, 'OD')], [('add', 0), ('add', 1), ('remove', 0), ('withdraw', 1)], faults=1, io_faults=1)
+    yield S('await してよい完了: NecessaryAlways が 2 段の時、孫が OnStabled の中で根の撤去を await する',
+            [('P', None, 'root'), ('N', 0, 'NA'), ('M', 1, 'NA')], [('add', 0), ('remove', 0)], faults=1,
+            hooks={(2, 'body'): ('await_remove', 0)})
+    yield S('await してよい完了: NecessaryAlways の個体の OnDemand の子が、その個体の撤去を await する（親の Ready の後に効いて、戻る）',
+            [('P', None, 'root'), ('N', 0, 'NA'), ('C', 1, 'OD')], [('add', 0), ('add', 2), ('remove', 0)], faults=1,
+            hooks={(2, 'body'): ('await_remove', 1)})
+    yield S('await してよい完了: NecessaryAlways の個体の IncrementalAlways の子が、その個体の撤去を await する',
+            [('P', None, 'root'), ('N', 0, 'NA'), ('I', 1, 'IA')], [('add', 0), ('remove', 0)], faults=1,
+            hooks={(2, 'body'): ('await_remove', 1)})
+    yield S('await してよい完了: 根が OnStabled の中で、自分の撤去を await する',
+            [('P', None, 'root'), ('N', 0, 'NA')], [('add', 0)], faults=1, hooks={(0, 'body'): ('await_remove', 0)})
     yield S('PR 309 の外部レビューの反例 2・3: Ready の前の親を外す。撤去中の子、Ready の枝、深い枝が重なる',
             DEEP, [('add', 0), ('remove', 1), ('remove', 0)], faults=0)
 
@@ -625,6 +639,18 @@ def big_scenarios():
             TREE, [('add', 1), ('add', 3), ('add', 4), ('remove', 3), ('remove', 1), ('remove', 0)], init=[0], faults=1)
     yield S('PR 309 の外部レビューの反例 2・3 に、hook の失敗を足す', DEEP, [('add', 0), ('remove', 1), ('remove', 0)], faults=1)
     yield S('PR 309 の外部レビューの反例 2・3 に、読込と解放の失敗を足す', DEEP, [('add', 0), ('remove', 1), ('remove', 0)], faults=0, io_faults=1)
+
+
+def forbidden():
+    """await してはいけない完了（§05 §5.14 の「自分の Ready に依存する完了」）。契約のとおり止まる事を確かめる。
+    親の Ready の前の NecessaryAlways の個体の撤去は、親の Ready まで遅れる。その個体と、NecessaryAlways だけで
+    繋がる子孫は、Ready がその親の Ready の手前に在るので、OnStabled の中でその撤去の完了を待つと輪になる。"""
+    S = Scenario
+    yield S('NecessaryAlways が 2 段の時、孫が OnStabled の中で直親（NecessaryAlways）の撤去を await する',
+            [('P', None, 'root'), ('N', 0, 'NA'), ('M', 1, 'NA')], [('add', 0)], faults=0,
+            hooks={(2, 'body'): ('await_remove', 1)})
+    yield S('親の Ready の前の NecessaryAlways の個体が、OnStabled の中で自分の撤去を await する',
+            [('P', None, 'root'), ('N', 0, 'NA')], [('add', 0)], faults=0, hooks={(1, 'body'): ('await_remove', 1)})
 
 
 def mutations():
@@ -651,6 +677,8 @@ def mutations():
             hooks={(1, 'body'): ('await_remove', 0)}, mutate='seam_waits_flight')
     yield S('第 1 段の継ぎ目: 登りが hook の戻りで「閉じた」を読まずに、次の hook を呼ぶ',
             TREE, [('add', 1), ('remove', 1)], init=[0], faults=0, mutate='no_boundary_read')
+    yield S('閉鎖の根が、子の終わりを待たずに片付けを始める',
+            [('P', None, 'root'), ('C', 0, 'OD')], [('add', 0), ('add', 1), ('remove', 0)], faults=0, mutate='root_first')
     yield S('需要が無くなっても閉じない', [('A', None, 'root'), ('B', 0, 'OD'), ('C', 1, 'OD'), ('N', 2, 'NA')],
             [('add', 2), ('withdraw', 0)], faults=0, mutate='no_demand')
 
@@ -731,6 +759,9 @@ if __name__ == '__main__':
         r = report(sc)
         total = [a + b for a, b in zip(total, r)]
     print(f'合計: 状態 {total[0]:,}  止まる状態 {total[1]}  違反 {total[2]}')
+    print('\n== await してはいけない完了（契約のとおり止まる。止まる状態が出るのが正しい） ==')
+    for sc in forbidden():
+        report(sc)
     print('\n== 検査の検査（規則を 1 つ壊す。止まる状態か違反が出れば、検査は働いている） ==')
     for sc in mutations():
         report(sc)
