@@ -108,7 +108,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             {
                 var instance = pair.Lifetime;
                 var group = pair.Group;
-                if (!group.DeadlinePassed && ReferenceEquals(group.Root, instance))
+                if (ReferenceEquals(group.Root, instance))
                 {
                     try
                     {

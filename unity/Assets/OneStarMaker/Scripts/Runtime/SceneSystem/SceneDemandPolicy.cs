@@ -84,34 +84,9 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return Action.Reclaim;
             }
 
-            if (!input.DeadlinePassed && !input.RootReady)
+            if (!input.RootReady)
             {
-                if (input.RemovalMarked)
-                {
-                    return Action.CancelNow;
-                }
-
-                return input.Demand == 0 ? Action.CancelNow : Action.Continue;
-            }
-
-            if (input.DeadlinePassed && !input.RootReady)
-            {
-                if (input.RemovalMarked)
-                {
-                    return Action.Continue;
-                }
-
-                if (input.Demand == 0 && !input.Reserved)
-                {
-                    return Action.Reserve;
-                }
-
-                if (input.Demand >= 1 && input.Reserved)
-                {
-                    return Action.Unreserve;
-                }
-
-                return Action.Continue;
+                return input.RemovalMarked || input.Demand == 0 ? Action.CancelNow : Action.Continue;
             }
 
             if (input.DeadlinePassed && input.RootReady)

@@ -63,6 +63,28 @@ namespace OneStarMaker.Tests.SceneSystem
                 AssertUnloadedOnceAfterStableWithoutOwner(events);
             });
 
+        /// <summary>スパイク: 上の test から Stable の言明を除いた物。OnLoaded の中のロードを待ち、所有を残さずに 1 回で外す。</summary>
+        [UnityTest]
+        public IEnumerator Added_DirectUnloadDuringOnLoadedAssetLoad_LeavesNoOwner()
+            => UniTask.ToCoroutine(async () =>
+            {
+                SetupSingleScene("Events");
+                var events = Record("Events");
+                var loadStarted = HoldSceneScopedLoadInOnLoaded("Events");
+                var add = Director.AddScene("Events", null, CancellationToken.None);
+                await loadStarted.Task;
+                await Director.UnloadScene("Events");
+                Assert.That(events.States, Has.No.Member(SceneState.PreUnloading), "ロードの完了より前に unload が始まった");
+                _backend.CompletePending();
+                await add;
+                events.Subscription?.Dispose();
+                Assert.That(events.States.FindAll(state => state == SceneState.PreUnloading), Has.Count.EqualTo(1), "unload が 1 回でない");
+                Assert.That(events.RemovedCount, Is.EqualTo(1));
+                Assert.That(events.OwnersAtRemoved, Is.Zero, "Removed の時点で Scene 所有の asset が残る");
+                Assert.That(_backend.ReleasedCount, Is.EqualTo(1), "ロードした asset が backend に返されていない");
+                Assert.That(Director.ContainsScene("Events"), Is.False);
+            });
+
         [UnityTest]
         public IEnumerator ParentUnloadDuringChildOnLoadedAssetLoad_RunsOnceAfterStable_AndLeavesNoOwner()
             => UniTask.ToCoroutine(async () =>

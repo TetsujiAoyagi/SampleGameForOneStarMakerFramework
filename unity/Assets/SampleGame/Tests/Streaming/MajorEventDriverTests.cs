@@ -414,6 +414,43 @@ namespace OneStarMaker.Tests.Streaming
             }
         });
 
+        // スパイク: 下の 2 つの test から Ready の言明を除いた物。ロード中に外れた Event の後、driver は Idle に戻り、次の要求を受ける。
+        [UnityTest]
+        public IEnumerator Added_RemovedDuringLoading_ReturnsToIdleAndAcceptsAgain([Values(false, true)] bool byCompletion)
+            => UniTask.ToCoroutine(async () =>
+        {
+            var f = await CreateFixtureAsync();
+            var load = new UniTaskCompletionSource();
+            f.Director.SceneLoadGates[EventId] = load;
+            try
+            {
+                f.Driver.Request(EventId, false);
+                await WaitAsync(() => f.Director.ContainsScene(EventId) && f.Director.GetSceneState(EventId) == SceneState.Loading);
+                var instance = f.Scenes.Find(EventId)!;
+                if (byCompletion)
+                {
+                    Notify(f, EventId);
+                }
+                else
+                {
+                    f.Scenes.Remove(instance);
+                }
+
+                await HoldAsync(() => f.Driver.State != MajorEventDriverState.Idle && instance.WhenEnded.Status == UniTaskStatus.Pending);
+                Assert.That(f.Driver.Request(EventId, false), Is.Not.EqualTo(MajorEventRequestResult.Accepted));
+
+                load.TrySetResult();
+                await WaitAsync(() => f.Driver.State == MajorEventDriverState.Idle);
+                Assert.That(instance.WhenEnded.Status, Is.EqualTo(UniTaskStatus.Succeeded));
+                Assert.That(f.Driver.Request(EventId, false), Is.EqualTo(MajorEventRequestResult.Accepted));
+                Assert.That(f.Scenes.AddChildCount, Is.EqualTo(2));
+            }
+            finally
+            {
+                load.TrySetResult();
+            }
+        });
+
         // AC7: 個体が外から外されても、要求の決着と個体の終わりの両方を観測するまで Idle に戻らない。終わった後の要求は Add 1。
         [UnityTest]
         public IEnumerator TerminalDuringLoading_ReturnsToIdleOnlyAfterAddEnds()
