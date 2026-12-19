@@ -217,7 +217,7 @@ SS-1 は、締切の後に需要が無くなった個体の扱いを 4 案で比
 | 待ちをやめた後に読込が済むと、実体が一瞬現れうる。Content Directory は有効化の遅延を受け付けない | 隠すか外すかを置き場が行う。見え方は未確認 |
 | 使い回せると言えるのは、script の無いセルと環境（Scene file 672 個のうち 648 個）だけ | 対象は広いが、使い回しの効果は測っていない |
 
-**モデルの限界:** 複数の要求の合流、旧い入口、`IncrementalAlways`、Director の閉鎖、hook からの再入は写していない。実装では何も確かめていない。
+**モデルの限界:** 複数の要求の合流、旧い入口、`IncrementalAlways`、Director の閉鎖、hook からの再入は写していない。実装で確かめたのは、保留をやめる規則だけである（§10.5）。
 
 ---
 
@@ -310,7 +310,57 @@ owner が 2026-12-17 に、マージしない branch での試行を承認した
 
 ### 10.5 結果
 
-未実行。
+**判定: 成立。** 総当たりと反例は全部終わり、新しい印は 0 で、落ちた既存の test は保留を前提にした物だけだった。ただし下の「変わる契約」と「確かめていない事」を条件に付ける。
+
+| run | code | 件数 | 通過 | 失敗 | 判定なし |
+|---|---|---|---|---|---|
+| 対照（2 回目） | 今の規則（`939bcc89`） | 1253 | 1205 | 23 | 25 |
+| 新しい規則 ×2 | `34526443` | 1260 | 1205 | 30 | 25 |
+
+- 範囲は Scene・Streaming・UpdateSystem・Bootstrap・Input・VFX の test と、SampleGame の Streaming・Scene・App・VFX の test。全回帰ではない
+- 新しい規則の 2 回は、全件の結果が一致した。強制の停止は無い
+- 判定なしの 25 件は、どの run でも画面なしの実行で VFX Graph を使えない物（記録された理由で確認）
+
+| 見た物 | 今の規則 | 新しい規則 |
+|---|---|---|
+| 総当たり 168 組 | 11 組が終わらない（外した後に `OnStabled` が投げる組。`Remove` 6、旧い `UnloadScene` 5） | 全部通る |
+| 前の分析の反例（停止）8 件 | 2 件が終わらない | 全部通る |
+| 新しい規則と、変えない規則の言明 12 件 | 9 件落ちる | 全部通る |
+| 既存の test | 失敗 0 | 29 本落ちる |
+| 反例（解放の失敗が Update を止める） | 落ちる | 落ちる（手順 2 の対象。予想どおり） |
+
+**落ちた既存の test 29 本**
+
+- 予想していた 21（§10.4 の 15 本と判定表の 6 行）は、全部落ちた
+- 「決められなかった」6 本のうち 4 本が落ちた: `Recover_PreUnloadHookFails_RemovesAndLogsHookOnce`、`PendingInstance_AfterTaskAndHideRunAfterRemovalStarts`、`ReadyNotification_Reentry`、`RequestRemove_WritesVerboseUnloadSpan`
+- **予想から漏れた物が 4 本:** `MajorEventDriverTests` の `CompletionDuringLoading_EndsAndUnloadsOnce`・`TerminalDuringLoading_ReturnsToIdleOnlyAfterAddEnds`、`UnloadScene_DuringFailedAdd_DoesNotLeavePending`、`DirectUnloadDuringOnLoadedAssetLoad_RunsOnceAfterStable_AndLeavesNoOwner`
+- 29 本とも、落ちた行は「ロード中に外した世代が Ready・`OnLoaded`・`OnStabled` まで進む」「`Removed` で終わる」「`Deferred` と記録される」「予約が解ける」のどれかの言明だった（本文と失敗の文を 1 件ずつ読んだ）
+- 落ちた行より後の言明は実行されていない。そのうち保留と関係の無い物を、1 回目の結果を見た後に別の test として足した。どれも両方の規則で通る
+  - ロード中に Event が外れた後、`MajorEventDriver` は Idle に戻り、次の要求を受ける
+  - `OnLoaded` の中でロードした Scene 所有の asset は、外した後に残らない
+  - Ready の通知の中の `Remove` は、通知の後に始まる
+- 足した物で覆っていない後半: `RequestRemove_WritesVerboseUnloadSpan` の (d)〜(g)、`ReadyNotification_Reentry` の (d)、`Recover_PreUnloadHookFails…` の「片付けの hook の例外を 1 回ログする」
+
+**実装の誤りの修正**
+
+| 時点 | 内容 |
+|---|---|
+| 走らせる前（code を読んで） | 取消の掃除と失敗の回収が同じ根を二重に片付けうる。回収は、始まっている掃除に合流する |
+| 1 回目の後 | 上の合流で、外した後に `OnLoaded` が投げた例外がログにも終わりにも出なくなっていた。合流の前に 1 回ログする |
+
+どちらも既にある欄（`Cleanup`、`FailureLogged`）を使い、世代・群・組に新しい欄は足していない。変更は製品 code 5 file で、70 行追加・36 行削除。判定の表の `Reserve`・`Unreserve` と、それを受ける枝は使われなくなったが、消していない。
+
+**変わる契約（§9 に書いた物に加えて）**
+
+- 外した後に生成の手順が投げた例外は、ログに 1 回出るだけになる。終わりの原因は `Removed`・`Withdrawn` のままで、要求の結果にも載らない。今の規則では、取り下げなら原因が `Failed` になり例外が載る
+- 旧い `AddScene` は、ロード中に `UnloadScene` されると `afterOnLoadedTask` を呼ばずに正常に戻る。`OnLoaded` を呼ばないので、そこで投げるはずだった例外も出ない
+- `SceneUnload` の記録の段は `Deferred` でなく `CancelRequested` になり、通知は `Removed` でなく `CancelCleanedUp` になる（`OnLoaded` を始める前に外した時）
+
+**確かめていない事**
+
+- 実際の Unity のロード（test は gate と差し替えの backend）、Player、描画を使う 25 件
+- `IncrementalAlways` の子を持つ群、3 段以上の `NecessaryAlways`、Director の閉鎖と重なる場合は、総当たりに入れていない
+- 落ちた 29 本の書き直しと、全回帰
 
 ---
 
