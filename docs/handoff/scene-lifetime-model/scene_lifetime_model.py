@@ -3,7 +3,7 @@
 設計の規則をそのまま書き、環境（要求・取り下げ・撤去・失敗・hook の中からの操作）の
 全部の順を総当たりして、止まる状態と不変条件の違反を数える。Unity も C# も使わない。
 
-  python3 -I scene_lifetime_model.py            既定の 16 場面と、検査の検査（約 5 分、memory 約 0.8 GB）
+  python3 -I scene_lifetime_model.py            既定の 22 場面と、検査の検査（約 6 分、memory 約 0.8 GB）
   python3 -I scene_lifetime_model.py full       大きい場面 3 つを足す（さらに約 8 分、memory 約 2.5 GB）
   python3 -I scene_lifetime_model.py trace      4 つの使い手の hook の順を 1 本ずつ出す
 
@@ -16,7 +16,7 @@ from collections import deque
 # ── 個体の field の位置 ─────────────────────────────────────────────
 PC, CLO, PRE, ENT, ONL, VIEW, READY, BODY, RELFAIL, OWN = range(10)
 ABSENT = ('absent', None, False, False, False, False, False, 0, False, False)
-# body: 0 未開始 / 1 走っている / 2 祖先の撤去の完了を await している / 3 戻った
+# body: 0 未開始 / 1 走っている / 2 撤去の完了を await している / 4 await から戻って続きを走っている / 3 戻った
 UNWINDING = ('u0', 'pu', 'b1', 'ue', 'b2', 'ua', 'uend')
 PAST_PREUNLOAD = ('b1', 'ue', 'b2', 'ua', 'uend', 'end')
 PAST_UNLOAD = ('b2', 'ua', 'uend', 'end')
@@ -248,7 +248,7 @@ def _machine(sc):
         # ── 個体の手順（個体ごとに 1 本。その個体の hook を呼ぶのはこの手順だけ） ──
         for g in range(sc.n):
             pc, clo, pre, ent, onl, view, ready, body, relfail, own = gens0[g]
-            if pc in ('absent', 'end') and body not in (1, 2):
+            if pc in ('absent', 'end') and body not in (1, 2, 4):
                 continue
             nm, par, kind = G[g]
             tag = f'{nm}#{g}'
@@ -257,7 +257,7 @@ def _machine(sc):
             hook = sc.hooks
 
             # body（OnStabled）は手順が待たない。戻りは Ready の成立にだけ使う
-            if body == 1 and pc != 'body':
+            if body in (1, 4) and pc != 'body':
                 emit(f'{tag} OnStabled が戻る（外された後）', lambda m, g=g: m.set(g, body=3))
                 if faults:                    # 外された後の例外は、要求へは返らない（要求は「外された」で決着済み）。log に出すだけ
                     def f(m, g=g):
@@ -267,8 +267,9 @@ def _machine(sc):
             if body == 2:
                 y = hook[(g, 'body')][1]
                 m0 = M()
-                if removal_done(m0, y):
-                    emit(f'{tag} OnStabled の中の await Remove({G[y][0]}) が戻る', lambda m, g=g: m.set(g, body=3))
+                if removal_done(m0, y):       # 自分が外されていなければ、OnStabled の続きを走る
+                    emit(f'{tag} OnStabled の中の await Remove({G[y][0]}) が戻る',
+                         lambda m, g=g: m.set(g, body=4 if m.g[g][PC] == 'body' and m.g[g][CLO] is None else 3))
             if pc in ('absent', 'end'):
                 continue
             if own and not closed and gens0[par][READY]:
@@ -334,8 +335,9 @@ def _machine(sc):
                     emit(f'{tag} 実体を受け取る', lambda m, g=g: m.set(g, pc='kids', ent=True))
             elif pc == 'kids':                # NecessaryAlways の子の Ready を待つ
                 na = [c for c in kids[g] if G[c][2] == 'NA']
-                if closed:
-                    emit(f'{tag} 閉じたので戻る', lambda m, g=g: to_unwind(m, g))
+                if closed:                    # 子を待っている間は hook の中ではないので、その場で戻しへ入る（子の OnStabled の戻りを待たない）
+                    if mut != 'seam_waits_flight' or not any(gens0[c][BODY] in (1, 2, 4) for c in na):
+                        emit(f'{tag} 閉じたので戻る', lambda m, g=g: to_unwind(m, g))
                 elif all(gens0[c][READY] for c in na):
                     def f(m, g=g):
                         start_hook(m, g, 'OnLoaded')
@@ -349,7 +351,7 @@ def _machine(sc):
                         remove(m, g)
                     elif h and h[0] == 'remove':
                         remove(m, h[1])
-                    if m.g[g][CLO] is not None:
+                    if m.g[g][CLO] is not None and mut != 'no_boundary_read':
                         to_unwind(m, g)
                     else:
                         start_hook(m, g, 'ViewIn')
@@ -380,11 +382,11 @@ def _machine(sc):
                     emit(f'{tag} 閉じたので戻る（OnStabled の戻りを待たない）', lambda m, g=g: to_unwind(m, g))
                 elif closed and body == 3:
                     emit(f'{tag} 閉じたので戻る', lambda m, g=g: to_unwind(m, g))
-                if body == 1:
-                    h = hook.get((g, 'body'))
+                if body in (1, 4):
+                    h = hook.get((g, 'body')) if body == 1 else None
                     if h == ('remove_self',) and not closed and not own:
                         emit(f'{tag} OnStabled の中で自分を Remove', lambda m, g=g: remove(m, g))
-                    elif h and h[0] == 'await_remove' and not closed:
+                    elif h and h[0] == 'await_remove' and not closed and gens0[h[1]][PC] != 'absent':   # 居る個体だけを外して待つ
                         def f(m, g=g, y=h[1]):
                             remove(m, y)
                             m.set(g, body=2)
@@ -510,7 +512,7 @@ def explore(sc):
             for g in range(sc.n):
                 pc, clo, pre, ent, onl, view, ready, body, _, _ = gens[g]
                 if pc in ('absent', 'end'):
-                    if body in (1, 2):
+                    if body in (1, 2, 4):
                         bad.append(f'{G[g][0]}#{g} の OnStabled が戻らない')
                     continue
                 if not (clo is None and ready and pc == 'live'):
@@ -593,6 +595,25 @@ def scenarios():
             [('P', None, 'root'), ('N', 0, 'NA'), ('I', 0, 'IA')],
             [('add', 0), ('remove', 0), ('withdraw', 0)], faults=1, io_faults=1,
             hooks={(2, 'body'): ('await_remove', 0)})
+    yield S('第 1 段の継ぎ目: NecessaryAlways の子が OnStabled の中で、Ready の前の親の撤去を await する',
+            [('P', None, 'root'), ('N', 0, 'NA'), ('M', 0, 'NA')],
+            [('add', 0), ('remove', 0), ('withdraw', 0)], faults=1, io_faults=1,
+            hooks={(1, 'body'): ('await_remove', 0)})
+    yield S('組み合わせ: 需要の取り下げと、同じ名前の次の世代',
+            [('A', None, 'root'), ('C', 0, 'OD'), ('C', 0, 'OD'), ('N', 2, 'NA')],
+            [('add', 1), ('withdraw', 0), ('remove', 1), ('add', 2), ('withdraw', 3), ('join', 2)], faults=1, io_faults=1)
+    yield S('組み合わせ: IncrementalAlways の子と、同じ名前の次の世代',
+            [('P', None, 'root'), ('I', 0, 'IA'), ('P', None, 'root'), ('I', 2, 'IA')],
+            [('add', 0), ('remove', 0), ('add', 2), ('remove', 2)], faults=1, io_faults=1, hooks={(1, 'body'): ('await_remove', 0)})
+    yield S('組み合わせ: NecessaryAlways の子への遅らせた Remove と、解放の失敗',
+            [('P', None, 'root'), ('N', 0, 'NA'), ('K', 0, 'OD')],
+            [('add', 0), ('remove', 1), ('add', 2), ('remove', 0)], faults=1, io_faults=2, hooks={(2, 'pu'): ('remove', 1)})
+    yield S('組み合わせ: 親の OnStabled の途中で始まった OnDemand の子が、親の撤去を await する',
+            [('S', None, 'root'), ('C', 0, 'OD'), ('D', 1, 'OD')],
+            [('add', 0), ('add', 1), ('add', 2), ('withdraw', 0)], faults=1, io_faults=1, hooks={(1, 'body'): ('await_remove', 0)})
+    yield S('組み合わせ: 親の OnStabled が、途中で始まった OnDemand の子の撤去を await する',
+            [('S', None, 'root'), ('C', 0, 'OD'), ('D', 1, 'OD')],
+            [('add', 0), ('add', 1), ('add', 2), ('remove', 0)], faults=1, io_faults=1, hooks={(0, 'body'): ('await_remove', 1)})
     yield S('PR 309 の外部レビューの反例 2・3: Ready の前の親を外す。撤去中の子、Ready の枝、深い枝が重なる',
             DEEP, [('add', 0), ('remove', 1), ('remove', 0)], faults=0)
 
@@ -625,6 +646,11 @@ def mutations():
             hooks={(2, 'body'): ('await_remove', 0)}, mutate='ia_outside_closure')
     yield S('失敗で閉じた個体の要求を「外された」で決着させる（C4 を落とす）',
             [('Root', None, 'root'), ('Mid', 0, 'NA')], [('add', 0), ('join', 0)], faults=1, mutate='fail_as_removed')
+    yield S('第 1 段の継ぎ目: 戻しが、登りの手順の完了（子の OnStabled の戻り）を待つ',
+            [('P', None, 'root'), ('N', 0, 'NA')], [('add', 0)], faults=0,
+            hooks={(1, 'body'): ('await_remove', 0)}, mutate='seam_waits_flight')
+    yield S('第 1 段の継ぎ目: 登りが hook の戻りで「閉じた」を読まずに、次の hook を呼ぶ',
+            TREE, [('add', 1), ('remove', 1)], init=[0], faults=0, mutate='no_boundary_read')
     yield S('需要が無くなっても閉じない', [('A', None, 'root'), ('B', 0, 'OD'), ('C', 1, 'OD'), ('N', 2, 'NA')],
             [('add', 2), ('withdraw', 0)], faults=0, mutate='no_demand')
 
