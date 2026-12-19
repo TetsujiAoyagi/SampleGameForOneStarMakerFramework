@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 2。外部計画レビュー 1 巡目の反映の後。owner の凍結の前）
+- status: `A`（A3 統合案 revision 3。凍結候補。外部計画レビュー 1 巡目の反映と、主担当の凍結前の確認の後。owner の凍結の前）
 - branch: `claude/ss4-transition-contract`（`develop` の `0bca1e21` から）
 - implementation base commit: `0bca1e21`（PR #306 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `未固定`
@@ -19,11 +19,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の外部計画レビュー（Draft PR）。指摘の採否は主担当が §5.1 に足し、owner の凍結の後に凍結版を commit して B へ渡す。凍結までは B を始めない。
-  - 読む範囲: 全節。
-  - 必要な権限: なし（読むだけ）。
-  - 停止規則: 外部計画レビューの阻害の指摘が閉じ、修正差分に新しい阻害が無ければ、owner に凍結を求める。2 巡目は 1 巡目の指摘の解消と修正差分だけを読む（`flow.md`）。目的・利用者の欄を変えたら目的レビューをやり直す。
-  - 引き渡さないもの: なし。
+  - 次の Phase・役割: owner の凍結。上の「A3 凍結記録」が `未凍結` の間は B を始めない。凍結の記録の後は Phase B（実装）で、下の 4 行は B の担当が読む。
+  - 読む範囲: §1〜§5。実装の入力は §2（条件と D-1〜D-9）・§3（責務マップ）・§4（順序と Phase A へ戻す条件）・§5（T1 の起点 filter、§5.3 の test の対応）。§5.1 は採否の経緯で、条件はそこから読まない。
+  - 必要な権限: この branch への commit と push、Unity Editor での T1 の実行（`osm-unity-editor`）。
+  - 停止規則: §4 の「Phase A へ戻す条件」に当たったら実装を止めて A へ戻す。T1 と §5.2 の機械検査が通り、§5.3 の表を埋めたら、PR へ push して B を終える。全 EditMode 回帰は流さない。
+  - 引き渡さないもの: PR #309・#310（寿命の規則の検討）は、このスライスの入力ではない。寿命の契約は base の `05-scene.md` §5.14 のまま実装する。
 
 ## 1. A0 planning packet
 
@@ -104,6 +104,7 @@ Switch・GoBack・履歴・表示を、寿命の調停（A）の internal を使
   - 崩しうる経路: PoNR の後、Unload / Add の前に積む（今の `Transitions.cs:157-171`）。GoBack が Pop を例外の前に行う。重なりの拒否の時に積む。
 - **I4 重なった遷移は互いの手順に作用しない。** 進行中の遷移（Switch・GoBack・旧い入口の糖衣を含む）がある間の新しい遷移は、同期に拒否され、Show も撤去も Add も履歴の変更も行わない。進行中の遷移の結果は、後の呼び出しで変わらない。
   - 崩しうる経路: 進行の印を await の後に立てる（同じ frame の 2 回目が通る）。印を例外の経路で下ろさない（以後の遷移が全部拒否される）。旧い入口の糖衣が印を見ない。
+  - 前提と、base に在る既知の例外: 進行の印が下りるのは、`IScenes.Remove` と `Add` の結果が有限の時間で決まる時である（I2 と同じ前提）。base には、この前提が破れる順が 1 つ在る。ロード中（`OnStabled` の途中を含む）に `IScenes.Remove` で外した個体の `OnStabled` が、その後で例外を投げると、撤去が終わらない（PR #309 の branch の `SceneNoReadyHoldTests.EveryRemoval_Converges` を、base に test だけを足した `939bcc89` で流した実測。`Remove/PStabled/PStabled` を含む 11 組）。同じ時点の旧い `UnloadScene` は終わった（同じ run の `Legacy/PStabled/PStabled`）。Title の形（`OnStabled` から自分を外す遷移を出す）で、その後に同じ `OnStabled` が投げると、この順に当たると読める（D を通した実測は無い）。当たれば遷移は終わらず、進行の印が下りない。旧い `SwitchScene` は名前の `UnloadScene` を使うので、今は終わる順が、D へ移すと終わらなくなりうる。これは寿命の調停（A）の不具合で、このスライスは直さず（I6）、D に timeout 等の迂回も入れない。所有は §2.6。
 - **I5 拒否と PoNR の前の取消では、遷移は何も変えない。** 拒否・Show の取消・Show の失敗で終わった遷移は、`Remove` も `Add` も呼んでおらず、履歴は呼ぶ前と同じ。外部の code が同じ間に旧い個体を外す事は止めない（`IScenes.Remove` は誰でも呼べる。A2 の R-F の指摘で、旧い個体の状態そのものを言う元の文言から改めた）。同じ間の `ClearHistory` と Director の閉鎖による履歴の変化は、遷移の変化ではない（D-5）。
 - **I6 A と B の file の変更は §3 に挙げた理由の物だけ。** 「先に Ready、後で Remove」の手順の test を通すための A・B の変更は 0。
 
@@ -181,7 +182,7 @@ test の完全名の接頭辞: Framework は `OneStarMaker.Tests.Scene.`。D の
 - **D-8 test はどれも実の Scene System を通す。** D の test と「先に Ready、後で Remove」の test は `SceneDirectorTestBase` の実の Director で組む。`IScenes` の fake は作らない。
   - 理由: `SceneRequest`・`SceneRemoval` の constructor は internal で、fake が返す値を作るには A の internal（`SceneInstance`）が要る。A の契約を fake で写すと、fake の振る舞いが A と食い違った時に D の test が誤りを隠す。R2-7 が求める「実の木を少なくとも 1 つ」は全部で満たす。
 - **D-9 遷移の連鎖は Game が持つ（外部計画レビュー P1-1）。** base の時系列: Title の `OnStabled` が `SwitchScene(Title → Home)` を `.Forget()` で出す → その Switch が Title を外して Home を出す → Home の `OnStabled` が `SceneFlow.EnterInGame`（`OutGameScene → InGameSession`）を await する。Home の Ready は `OnStabled` が戻った後に立ち（`05-scene.md:789`）、その時には Home の祖先 `OutGameScene` の撤去が始まっているので、外側の Switch の Add は Ready に達しない（`05-scene.md:789-790` の「Home の形」）。D-4 の重なりの拒否の下でこれをそのまま写すと、内側の遷移は外側の進行中に出るので Rejected(Busy) になる。
-  - 決定: 次の遷移を出すのは、前の遷移の結果の後にする。D は進行中の遷移を `ISceneTransitions.Current`（`SceneTransition?`。進行の印が立っている間だけ非 null）で読ませるだけで、待ち行列は持たない。`SceneFlow` に `AfterCurrentTransition(ISceneTransitions)`（`Current` があればその `Result` を await する）を置く。Home は `OnStabled` で await せず、`EnterInGameAfterArrival().Forget()` を始めて戻る。その中で `Self.WhenReady` と `AfterCurrentTransition` を待ってから `Switch(OutGameScene の個体, InGameSession)` を出す。外側の Switch は Home の Ready で Completed、内側は外側の後に受理されて Completed になる。Title も Home も外す個体は `Self` と `Parent` を辿って得る（`SceneFlow.FindAncestor(ISceneInstance, string)`。名前の `Find` を使わない）。`ResultScene` の UI の handler は進行中の遷移が無い時に出るので、`AfterCurrentTransition` を通しても形は同じにする。
+  - 決定: 次の遷移を出すのは、前の遷移の結果の後にする。D は進行中の遷移を `ISceneTransitions.Current`（`SceneTransition?`。進行の印が立っている間だけ非 null）で読ませるだけで、待ち行列は持たない。`SceneFlow` に `AfterCurrentTransition(ISceneTransitions)`（`Current` があればその `Result` を await する）を置く。Home は `OnStabled` で await せず、`EnterInGameAfterArrival().Forget()` を始めて戻る。その中で `Self.WhenReady` と `AfterCurrentTransition` を待ってから `Switch(OutGameScene の個体, InGameSession)` を出す。外側の Switch は Home の Ready で Completed、内側は外側の後に受理されて Completed になる。`Self.WhenReady` が false（Home が Ready に達せずに終わった）なら、次の遷移は出さない。Title も Home も外す個体は `Self` と `Parent` を辿って得る（`SceneFlow.FindAncestor(ISceneInstance, string)`。名前の `Find` を使わない）。`ResultScene` の UI の handler は進行中の遷移が無い時に出るので、`AfterCurrentTransition` を通しても形は同じにする。
   - 守らない物: 連鎖の途中で別の遷移が割り込めば、後の Switch は Rejected(Busy) で終わり、Game はそれを結果で読める。D はそれを成功にも再試行にもしない。
   - 寿命の契約は変えない（hook の中の要求の規則は `05-scene.md` §5.14 のまま。`OnStabled` から「自分を出している遷移の完了」を await しない事を、遷移の層の doc と `05-scene.md` に例として書く）。
 
@@ -193,6 +194,7 @@ test の完全名の接頭辞: Framework は `OneStarMaker.Tests.Scene.`。D の
 | `ISceneOperations` の削除の実行 | SS-5 の 5f |
 | 共存する遷移・写しの遷移の製品の手順、手順の選択 | program §7（今回は作らない） |
 | 遷移の重なりを拒否でなく待ち合わせにする需要 | 利用者が現れた時の後続（program §9 の入力にする） |
+| ロード中に `IScenes.Remove` で外した個体の `OnStabled` が投げると撤去が終わらない（I4 の前提を破る、base の不具合） | SS-4 の後の、寿命の調停を今の契約のまま直す slice。反例の test は PR #309 の branch に在る。SS-4 の実装は、この順を D の側で避けたり隠したりしない |
 | 遷移の span・memory の bottleneck の発行を観測（E）へ寄せる | SS-5（program §6 の「テレメトリの包みは E へ寄せる」。このスライスは今の発行を D へ移すだけで形を変えない） |
 
 ### 2.7 スライス分割の判断
@@ -303,6 +305,14 @@ Phase A へ戻す条件: D の手順が `IScenes`・`ISceneInstance`・`SceneReq
 **影響する A2 観点の再レビュー（1 巡目の反映）。** D-9 で SampleGame の 3 Scene と `SceneFlow` の責務（連鎖の所有）と `ISceneTransitions.Current` を足したが、依存の向き・所有者・寿命の配置（R-A の観点）は変えていない。不変条件の文言を変えた（I2・I3・I5）ので、反証の観点は外部計画レビューの 2 巡目が修正差分で読む。A2 の再レビューはしない。
 
 **影響する A2 観点の再レビュー（A3 の統合）。** 2・6〜10 は受け入れ条件と D-2・D-4 を足したが、責務配置・依存・所有者（R-A の観点）は変えていない。I5 の文言は弱めたが、残る主張（遷移は何も変えない）は AC3・AC4 のままで足りる。外部計画レビューが修正差分を読むので、A2 の再レビューはしない。
+
+**凍結候補（revision 3）での主担当の確認**（2026-12-19）。外部計画レビューの 2 巡目は行っていない。`flow.md` の完了の条件（修正差分に新しい阻害の指摘が無い）は、2 巡目を頼むか、owner が凍結の判断で省くかで閉じる。
+
+- 計画が頼る公開面を base `0bca1e21` の code で確かめた: `IScenes` の `Add`・`Remove(ISceneInstance)`・`Find`・`Closed`（`CancellationToken`）・`Events`、`ISceneInstance` の `Identity`・`Parent`・`IsClosing`・`IsAvailable`・`WhenReady`（`UniTask<bool>`）・`WhenEnded`、`SceneBase` の `Self`・`Scenes`、`SceneRequest.Outcome`、`SceneRemoval` の await。D-1〜D-9 が使う member は全部 public に在る。
+- 足した事 1: I4 に、前提（`Remove`・`Add` の有限性）と、それを破る base の既知の順を書いた。§2.6 に所有する後続の行を足した。条件の意味と合否は変えていない（AC・patch の表は revision 2 のまま）。
+- 足した事 2: D-9 に、`Self.WhenReady` が false の時は次の遷移を出さない、と書いた（AC22 は Ready に達する場合なので合否は変わらない）。
+- 引継ぎ票を、凍結の後の Phase B の物に書き換えた。
+- A2 の再レビューはしない（責務配置・依存・所有者・不変条件の文言を変えていない）。
 
 ### 5.2 機械検査
 
