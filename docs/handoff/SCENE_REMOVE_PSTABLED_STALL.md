@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案。revision 1。未凍結）
+- status: `B`（A3 を凍結した。revision 1。Phase B の前）
 - branch: `claude/scene-remove-pstabled-stall`（`develop` の `0bca1e21` から）
 - implementation base commit: `0bca1e21`（PR #306 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `未固定`
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: owner（root）、2026-12-20、対象 revision 1。根拠: 統合案（`09867171`）への外部計画レビュー（PR #312 のコメント、2026-12-19T19:50Z）が「A3 凍結可。D-1 に阻害事項なし」と返し、owner が「外部レビューして blocker なし。凍結しよ」と指示した（会話の指示）。凍結の時に足したのは、同じレビューが勧めた P2 の言明の変更先と D-1 の原因の決定の説明（§5.1 の「外部計画レビュー」）と、この §0 だけで、条件の意味・合否は変えていない
 - risk: `high`（撤去の所有と寿命の調停（失敗の回収が誰の終わりを待つか）と、並行する撤去の間の所有を変える）
 - owner: root（依頼者）
 - created: 2026-12-20
@@ -19,12 +19,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の外部計画レビュー（この統合案の Draft PR）。その後、指摘を採否に入れ、owner が凍結する。凍結の後は Phase B（§4 の順。最初の手順は base で AC1〜AC4 を流す実測）。
-  - 読む範囲: 全節（A3 の統合案）。
-  - 必要な権限: なし（読むだけ）。
-  - 停止規則: 凍結は owner。凍結の前に B を始めない。
-  - 引き渡さないもの: PR #309 の「保留をやめる」試作の製品 code と、PR #310 の設計は、この slice の入力ではない。
-
+  - 次の Phase・役割: Phase B（実装）。§4 の順に実装する。最初の作業は §4 の 1（base の製品 code のまま AC1〜AC4 の test を流し、AC1 の 6 case が待ちの上限で赤、AC2〜AC4 の 13 case が緑である事を §6 に書く）。見込みと違えば §4 の「Phase A へ戻す条件」で止まる。次に D-1、T1（§5 の起点 filter）、§5.2 の機械検査、§6 を書いて PR #312 へ push する（PR の本文の要約と状態ブロックを実装に合わせ、Draft のまま。外部実装レビューの依頼文を PR のコメントに置く）。
+  - その後の工程（`flow.md` の順。`risk: high`）: 発見 C と独立レビュー（同じ head。互いの所見を渡さない）→ 差し戻しがあれば B → 判定 C（限定 run・patch P1〜P4 の run を原則 1 回。D-3 の `Legacy` の 5 組の観測）→ 証拠の監査（C'）→ 全回帰ゲート（`-WithGraphics`、空 filter、最終の head で 1 回）→ Phase D（owner のマージ判断）。動作確認は対象なし（§5 の検証経路がなし）。
+  - 読む範囲: §1〜§5。実装の入力は §2（条件と D-1〜D-4）・§3（責務マップ）・§4（順序と Phase A へ戻す条件）・§5（起点 filter、判定必須の filter、§5.2 の機械検査）。§5.1 は採否の経緯で、条件はそこから読まない。
+  - 必要な権限: この branch への commit と push、Unity Editor での T1 の実行（`osm-unity-editor`）。
+  - 停止規則: §4 の「Phase A へ戻す条件」に当たったら実装を止めて A へ戻す。T1 と §5.2 の機械検査が通り §6 を書いたら、PR へ push して B を終える。全 EditMode 回帰は流さない。
+  - 引き渡さないもの: PR #309 の「保留をやめる」試作の製品 code、Update の活性化の不具合、PR #310 の設計は入力ではない。`Legacy` の 5 組の test は足さない。
 ## 1. A0 planning packet
 
 ### 1.1 目的と利用者
@@ -127,7 +127,7 @@
 
 ### 2.5 設計の決定（A1）
 
-- **D-1 回収の「根をこの回収が外すか」の判定を、根を実際に外す分岐と同じ述語にする。** `SceneDirector.FailedLoadCleanup.cs` の `RootReclaimedHere`（`:167-178`）の戻り値を、前段の条件（根が辞書のその世代で、終わっていない）を残したまま `!HeldByOtherExecutor(rootPair, group.Root.ClosedByAncestor)` にする（`ReclaimRootAsync` の `:149` と同じ式）。合わせて `:42-44`・`:71-73` の comment を直す。変わるのは「根が Active で、所有・撤去の開始・祖先の閉鎖の印が無い」場合だけで、根が Active でない場合の値は今と同じ（`Claim == null && !IsUnloadStarted`）。変わった後は、`N`・`M` の待ちを飛ばして `ReclaimRootAsync` → `RemoveScene(P)` へ進み、`CloseSubtreeOf(P)` は済んでいるので `Remove(P)` の時の drain を使い（`TreeClosure.cs:473`）、(ii) で `N`・`M` を 1 回の 3 相で、(iv) で `P` を外す。`P` の原因は回収が `Failed` に決め（`FailedLoadCleanup.cs:119`）、`SceneRemoval` は例外なく `SceneEnd`（`Failed`）で決着する（`TreeClosure.cs:907-912`）。
+- **D-1 回収の「根をこの回収が外すか」の判定を、根を実際に外す分岐と同じ述語にする。** `SceneDirector.FailedLoadCleanup.cs` の `RootReclaimedHere`（`:167-178`）の戻り値を、前段の条件（根が辞書のその世代で、終わっていない）を残したまま `!HeldByOtherExecutor(rootPair, group.Root.ClosedByAncestor)` にする（`ReclaimRootAsync` の `:149` と同じ式）。合わせて `:42-44`・`:71-73` の comment を直す。変わるのは「根が Active で、所有・撤去の開始・祖先の閉鎖の印が無い」場合だけで、根が Active でない場合の値は今と同じ（`Claim == null && !IsUnloadStarted`）。変わった後は、`N`・`M` の待ちを飛ばして `ReclaimRootAsync` → `RemoveScene(P)` へ進み、`CloseSubtreeOf(P)` は済んでいるので `Remove(P)` の時の drain を使い（`TreeClosure.cs:473`）、(ii) で `N`・`M` を 1 回の 3 相で、(iv) で `P` を外す。`P` の原因は、回収に入る前に `FailGenerationAsync` が `Failed` に決め（`RecordOwnFault` が `OwnFault` に保存し `Loading.cs:876-885`、`:1049-1056` が決める。`SceneLifetime.cs:283-294` の `DecideReason` は先に決めた原因を変えない）、回収の `FailedLoadCleanup.cs:119` はそれを保つ。`SceneRemoval` は例外なく `SceneEnd`（`Failed`）で決着する（`TreeClosure.cs:907-912`）。
   - 理由（I2 が保たれる根拠）: 群の member は根からの `NecessaryAlways` の連鎖で、`PlanSubtreeClose` は閉じる世代の下の全部に印を付ける（`TreeClosure.cs:344-375`）ので、群の外の祖先が member に印を付けた時は根にも `ClosedByAncestor` が立ち、今と同じく待つ。群の中の根でない member は、根の Ready の前に撤去の所有を持てない（`Unloading.cs:106-107,139`、`Instances.cs:1311-1316,1325-1335` で保留・遅延になる）。だから、待ちを飛ばすのは根の閉じ（と群の中の保留）だけが立てた印の時に限られる。所有のある member は drain の (ii) が飛ばし（`TreeClosure.cs:577`）、(iii) が待ち、根に所有があれば `Unloading.cs:240` が合流する。新しい状態・helper・祖先の鎖の探索は要らない。
   - 守る所: `HeldByOtherExecutor`・`ReclaimRootAsync`・`Unloading.cs:236-244` の合流の本体は変えない（§5.2 の機械検査）。
 - **D-2 退けた案。** (i) 保留の `Remove` で、相手が Active なら撤去をすぐ始める: 投げなかった個体が Ready に達しなくなり、§5.14 の「保留の消費は個体の Ready」と要求の結果が変わる（I1。AC2）。(ii) 回収の待ちに上限を付ける: §5.14 の「有限性」の打ち切りの禁止に反する（I3）。(iii) `OnStabled` の失敗の時に `RemovalMarked` から撤去の flow を起こす: 回収と撤去の flow が同じ群を二重に持ち、回収の `ReclaimRootAsync` と所有を奪い合う。回収の中の判定を直す D-1 のほうが変える所が小さい。(iv) 印に閉鎖の起点（どの撤去が印を立てたか）を記録し、起点に executor があるかで待つかを決める（A1 の初稿の D-1）: 判定できる範囲は今の D-1 と同じで、状態が 1 つ増え、後から外の祖先が閉じた時に起点が古くなる。
@@ -219,6 +219,13 @@
 | P-2 | 目的: 元の要求と `Remove` の結果の両方を別の観測点として保証し、外部の再試行・次の `Remove` に頼らずに終わる | 採用（初稿のまま） | AC1 が要求・`SceneRemoval`・`WhenEnded` を別々に言明し、test は外した後に何もしない |
 | P-3 | 作らない物: 作者の新しい操作、遷移の層の回避策、timeout・watchdog、新しい公開 API・option、他の停止を直す一般の機構、寿命の作り直し | 採用（初稿のまま） | I3・I4、§1.4、D-2 |
 
+**外部計画レビュー（PR #312 のコメント、2026-12-19T19:50Z、対象 `09867171`）。** 結論は「A3 凍結可。D-1 に阻害事項なし」。
+
+| # | 指摘 | 採否 | 理由と反映先 |
+|---|---|---|---|
+| X-1 | 【非阻害】P2 の変更先を最初の原因の決定（`FailGenerationAsync` の `Loading.cs:1053`）にする。回収の `:119` だけを変えても先に決めた `Failed` が勝ち、AC1 が緑のままになる | 採用 | §5.3 の P2 の言明を直した。D-1 に、この経路では原因を `FailGenerationAsync` が先に決め、回収はそれを保つと書いた。どちらも patch の言明と説明の正確さの修正で、受け入れ条件の意味・合否は変えない（P2 は誤りを入れる所を正しくして、AC1 が意図どおり赤になるようにした）。A2 の再レビューはしない |
+| X-2 | Phase B の冒頭で、製品を変えずに AC1 の 6 件が待ちの上限で落ち、AC2〜AC4 の 13 件が通る事を確かめる | 採用（凍結前から §4 の 1） | 変更なし |
+
 **影響する A2 観点の再レビュー。** 変えたのは D-1 の手段（判定の箇所と式）と AC4 の言明の範囲で、どちらも R-A・R-Z の指摘そのものである。不変条件 I1〜I4 と成立条件 S1 の主張、目的・利用者の文言は変えていない。A2 の再レビューはせず、次の外部計画レビュー（1 巡目は全体を読む）に渡す。
 
 ### 5.2 機械検査
@@ -234,7 +241,7 @@ patch の file は判定 C の担当が言明から書く。名指しの test �
 | patch | 言明 | 受け入れ条件 | 名指しの test（赤になる case） |
 |---|---|---|---|
 | P1 | `RootReclaimedHere` を base に戻す（根が Active なら false を返し、`N`・`M` の印を別の executor の物と読んで待つ） | AC1 | `Remove_DuringLoad_ThenOwnOnStabledThrows_Converges` の 6 case（待ちの上限） |
-| P2 | 回収が、`RemovalMarked` を持つ群の根の原因を `Failed` でなく `Removed` に決める | AC1 | `Remove_DuringLoad_ThenOwnOnStabledThrows_Converges` の 6 case（`P` の `Reason`、要求の `SceneNotReadyException`） |
+| P2 | `FailGenerationAsync` の `OwnFault` が一致する分岐（`Loading.cs:1053`）で、群の根かつ `RemovalMarked` の時だけ、原因を `Failed` より先に `Removed` に決める（回収の `FailedLoadCleanup.cs:119` だけを変えても先に決めた原因が勝つので、AC1 は赤にならない） | AC1 | `Remove_DuringLoad_ThenOwnOnStabledThrows_Converges` の 6 case（`P` の `Reason`、要求の `SceneNotReadyException`） |
 | P3 | `Remove` が、Ready の前・締切の後の Active な相手（Stable・Initializing）には印を立てずに撤去の flow をすぐ始める | AC2 | `Remove_DuringLoad_NoFault_ReachesReadyThenRemoved` の `PStabled` の case（`HasReachedReady` が false） |
 | P4 | 回収が、根の閉じで印を持つ Active な member を、`RemoveScene(根)` の drain に渡さず 3 相（PreUnload・Unity の unload）を経ずに終端させる（終わりの固定と公開だけ） | AC1 | `Remove_DuringLoad_ThenOwnOnStabledThrows_Converges` の 6 case（`OnLoaded` を終えた `N` の PreUnload が 0） |
 
