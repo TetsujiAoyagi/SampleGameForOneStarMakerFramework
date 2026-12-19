@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C と独立レビュー。XI-1 は §6 の末尾の小節で入れた）
+- status: `C`（発見 C を終えた。阻害の指摘なし（§7）。独立レビューの完了の後に判定 C）
 - branch: `claude/scene-remove-pstabled-stall`（`develop` の `0bca1e21` から）
 - implementation base commit: `0bca1e21`（PR #306 のマージ後の `develop`。code の行番号は全部この commit の物）
-- implementation head commit: この票を含む commit
+- implementation head commit: `7474a93f`
 - A3 凍結記録: owner（root）、2026-12-20、対象 revision 1。根拠: 統合案（`09867171`）への外部計画レビュー（PR #312 のコメント、2026-12-19T19:50Z）が「A3 凍結可。D-1 に阻害事項なし」と返し、owner が「外部レビューして blocker なし。凍結しよ」と指示した（会話の指示）。凍結の時に足したのは、同じレビューが勧めた P2 の言明の変更先と D-1 の原因の決定の説明（§5.1 の「外部計画レビュー」）と、この §0 だけで、条件の意味・合否は変えていない
 - risk: `high`（撤去の所有と寿命の調停（失敗の回収が誰の終わりを待つか）と、並行する撤去の間の所有を変える）
 - owner: root（依頼者）
@@ -19,7 +19,7 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（独立レビューを起動する担当が、implementation head の完全 diff・凍結した §1〜§5・§6 の T0・T1 の結果から作る。発見 C の所見を入れない）
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C と独立レビュー（`risk: high` なので両方。互いの所見を渡さない）。どちらも implementation head（この票を含む commit。XI-1 の追加を含む）の base `0bca1e21` からの完全 diff を読む。発見 C は構造・契約のレビュー（責務マップとの適合、§2.2 の不変条件、§5.2 の機械検査）に加え、§6 の「XI-1 の追加」が AC1 の意味・合否を変えていない事（凍結した AC1・S1・I2 を満たす実装を落とさない事。§7 の XI-1 の採否の理由）を確かめる。独立レビューは進行役が作る blind 入力（§0 の C' blind bundle の欄）だけを読む。両方のレビューに未解決の阻害の指摘が無くなったら、`flow.md` の順（判定 C → 証拠の監査 → 全回帰ゲート → Phase D）で進む。阻害の指摘は B へ戻す。
+  - 次の Phase・役割: 発見 C は済んだ（§7。阻害の指摘なし）。残りは独立レビュー（`risk: high`。発見 C の所見を渡さない）。どちらも implementation head（XI-1 の追加を含む）の base `0bca1e21` からの完全 diff を読む。発見 C は構造・契約のレビュー（責務マップとの適合、§2.2 の不変条件、§5.2 の機械検査）に加え、§6 の「XI-1 の追加」が AC1 の意味・合否を変えていない事（凍結した AC1・S1・I2 を満たす実装を落とさない事。§7 の XI-1 の採否の理由）を確かめる。独立レビューは進行役が作る blind 入力（§0 の C' blind bundle の欄）だけを読む。両方のレビューに未解決の阻害の指摘が無くなったら、`flow.md` の順（判定 C → 証拠の監査 → 全回帰ゲート → Phase D）で進む。阻害の指摘は B へ戻す。
   - 記録の書き方: 発見 C は §7 に、独立レビューは §8 に、結果の要約と未解決の指摘だけを書く（巡ごとの経過は PR のコメント）。記録 commit では implementation head 欄に、起動時に渡された SHA（この票を含む commit の SHA）を書き、句のままにしない。
   - 読む範囲: 発見 C は §0〜§8（`SKILL.md` の既定）。独立レビューは HANDOFF を読まず、blind 入力だけ。
   - 必要な権限: 発見 C・独立レビューは読むだけで、Unity の run は無い（判定 C の限定 run と patch P1〜P4 の run は判定 C の担当。sandbox の外。他の session の Unity と重ねない）。
@@ -292,6 +292,31 @@ patch の file は判定 C の担当が言明から書く。名指しの test �
   - 採否（進行役、2026-12-20）: **採用**。理由: AC1 の木では外す時点のどれでも `P`・`N`・`M` の Unity のロードは終わる（`PLoad`・`NLoad` のゲートは締切の後で、開けばロードを終える）ので、S1 の「何も残らず」を満たす実装は各世代を 1 回解放し、I2 の「高々 1 回」と合わせてちょうど 1 回になる。だから追加の言明は凍結した AC1・S1・I2 を満たす実装を落とさず、受け入れ条件の意味・合否を変えない（AC1 の文言の「高々 1 回」は凍結のまま。test が S1 をより直接に観測するだけ）。patch P1〜P4 の言明も変えない。費用は test の 1 か所と限定 run 1 回で、判定 C の前なので取り直しは生じない。
   - 進め方（進行役が決めた）: 判定 C の前に新しい B の session で入れ、発見 C と独立レビューはその後の head（XI-1 を含む）の全体を読む。修正差分のレビューはこの 2 つのレビューが兼ねる（発見 C には XI-1 の追加が AC1 の意味・合否を変えていない事も確かめさせる）。外部実装レビューの担当による再確認は owner が寝ていて頼めないので待たない（所見は阻害なしで届いており、`flow.md` の全回帰ゲートの前提「所見が届いて未解決の阻害の指摘が無い」を満たす）。
 
+### 発見 C（implementation head `7474a93f`）
+
+- 種別: 発見（GO の判定はしない）。開始の照合: 引き継ぐ commit `7474a93f` = HEAD = `origin/claude/scene-remove-pstabled-stall`、作業ツリーは clean。implementation head 欄は句で、`HEAD^..HEAD` に `docs/handoff/` 以外（`SceneRemovedLoadFailureTests.cs`）があるので implementation head は HEAD 自身。PR #312 の状態ブロック（base / head `0bca1e21` / `7474a93f`、引き継ぐ commit `7474a93f`）と一致。PR のコメントは外部計画レビュー・外部実装レビューの依頼と所見の 3 件だけで、新着は無い。
+- 使用した evidence bundle の取得案内・状態: 未生成（commit 固定の完全 diff `0bca1e21..7474a93f` を読んだ。Unity は使っていない）。
+- 構造適合: 合う。変更 file は §3 の責務マップの 2 つ（と `.meta`、HANDOFF、program の SS-4a の行と節）だけで、asmdef・namespace・フォルダ・Runtime / Editor の境界の変更は無い。`SceneDirector.FailedLoadCleanup.cs` は 323 → 328 行（予想 約 325。超えた分は comment）、test は 382 行（予想 約 300〜350。新規 file で、500 行・3 責務・50% 増の警報には当たらない）。
+- §5.2 の機械検査: `pwsh tools/contract-audit.ps1` は errors 0・warnings 0。`pwsh tools/docs-audit.ps1` は検査 1・2 に違反なし（警告は既存の program HANDOFF の harvest の催促だけ）。製品の差分は `FailedLoadCleanup.cs` だけで、追加の行（comment を含む）に `await`・`UniTask`・`public`・`internal` は無い。`HeldByOtherExecutor`・`ReclaimRootAsync`・待ちの loop（head の `:77-85`）の式は不変で、変わったのは `RootReclaimedHere` の戻り値と comment だけ。test の file は先頭が `#nullable enable` で、`Task.Delay`・`Thread.Sleep`・`record` は無い。
+- D-1 の読み（I1〜I4）: 新しい戻り値 `!HeldByOtherExecutor(root, root.ClosedByAncestor)` は、根が Active でない時は base と同じ値（`Claim == null && !IsUnloadStarted`）で、Active の時だけ「所有・撤去の開始・祖先の閉鎖の印が無い」で true になる。部分木の閉じ（`PlanSubtreeClose`）は閉じる根自身を飛ばして印を付けない（`TreeClosure.cs:347` の `ContainsReference(roots, x)`）ので、`Remove(P)` の保留の後の `P` は印を持たず、回収は `N`・`M` を待たずに `ReclaimRootAsync` → `RemoveScene(P)` へ進む。群の外の祖先が閉じた時は根にも印が立つので今と同じく待つ（AC3）。所有のある member は `Claim` の条件で今と同じく待つ。原因の決定（`DecideReclaimReasons`・`Loading.cs:1049-1054`）と保留・`CompleteReady` は触っていない（I1）。待ちに上限は入っていない（I3）。公開面の変更は無い（I4）。
+- 受け入れ条件と名指しの test: AC1〜AC4 の 4 method（19 case）が head に在り、§2.3 の言明を全部持つ（AC1: 収束・一回性・3 相の順・残り 0・次の世代の Ready・`Failed` と投げた例外・Ready に達しない・`ParentRemoved`・`NotReady` と `SceneNotReadyException`（`Failed`）・`SceneRemoval` の `Failed`。AC2: Ready・要求が `P` を返す・`Removed` と `ReachedReady`・残り 0・次の世代。AC3: `R` の終わりと決着・`R` の PreUnload が部分木の解放の後・残り 0（世代 0）・一回性。AC4: 収束・一回性・残り 0 だけ）。
+- XI-1 の追加が AC1 の意味・合否を変えていない事: 変えていない。`7314f2cf..7474a93f` の test の差分は追加 8 行・削除 0 で、AC1 の method の中に `release:P`・`N`・`M` がちょうど 1 回の言明を足しただけ（`AssertOnce` と AC2〜AC4 は不変）。AC1 の木では 6 つの外す時点のどれでも `P`・`N`・`M` は Unity のロードを終える（`PLoad`・`NLoad` のゲートは締切の後の Unity のロードを止めるだけで、開けばロードを終える。`PStabled` の他の hook は投げない）ので、S1 の「何も残らず」（`LiveGenerationCount` 1・次の世代の Ready）を満たす実装は各世代を解放し、I2 の「高々 1 回」と合わせてちょうど 1 回になる。解放の失敗は注入していない。だから凍結した AC1・S1・I2 を満たす実装を落とさない。patch P1〜P4 の言明も変えていない（上の XI-1 の採否の理由と同じ結論）。
+- 誤った実装の patch の言明の読み（`phase-c.md`。Unity は使わない）: P1〜P4 の全部で、誤りを入れた時に名指しの test が赤になる経路（判定必須の filter に入る、誤りの所へ到達する、assert が観測する）を head の code で読めた。赤にならない理由を示せた言明は無い。
+  - P1: base の `RootReclaimedHere` に戻ると `N`・`M` が `HeldByOtherExecutor(.., true)` で待ちに入り、6 case が `RunAsync` の `settled` の言明で赤（§6 の base の実測と同じ形）。
+  - P2: AC1 の要求は `AddChild(R, "P")` で失敗した `generation` は `P`、`OnStabled` の例外は `RecordOwnFault` で `OwnFault` に入るので `Loading.cs:1049` の分岐に到達する。6 つの時点はどれも締切の後なので `Remove(P)` は `Instances.cs:1311` の `RemovalMarked = true` の分岐を通る。`Removed` を先に決めると、回収の `DecideReclaimReasons` の `Failed` は `DecideReason` が上書きしないので、test の `P` の `Reason` の言明で赤。
+  - P3: `PStabled` の case では `P` は Stable（Active）で `OnStabled` の途中。撤去をすぐ始めると `Claim` が付き、`CompleteReady` は `Instances.cs:756` の `pair.Claim != null` で Ready を固定せずに戻るので、test の `HasReachedReady` の言明で赤（収束しなければ `settled` で赤）。
+  - P4: 6 つの時点のどれでも `N` の `OnLoaded` は正常に終わる（`end:NLoaded` が 1）。drain を経ずに終端させると `N` の PreUnload が 0 で、`AssertOnce` の「`OnLoaded` を終えた世代の `OnPreUnLoaded` はちょうど 1 回」で赤。XI-1 の後は解放がちょうど 1 回の言明でも赤になる。
+- 現在の問いを阻害する findings: なし。
+- 阻害しない findings（担当の決定。凍結条件の意味・合否は変えない）:
+  1. `ReclaimFailedGroupAsync` の待ちの前の comment（head の `:73-75`）は、根をこの回収が外す時に member が持ちうる印の出所を「根自身の閉じの物か、Active でない根の終端を待つ祖先の drain の物」と挙げるが、群の中の根でない `NecessaryAlways` の子の保留（入れ子の `N1` の `Remove` が `N2` に立てる印。§2.4 の入れ子の行）も出所になる。その時も `N1` の保留の撤去は `N1` の Ready の後にしか始まらず、根の失敗で `N1` は Ready に達しないので、待たない結論は同じで code は正しい。直すと head が変わり独立レビューの対象とずれるので、この slice では直さない（下の移送 1）。
+- 後続スライスへ移送する findings:
+  1. 上の comment の印の出所の列挙に、群の中の根でない member の保留を足す事。所有は §2.4 の入れ子の行（SS-4 の §2.6 の後続の行）。
+- 実行したテストコマンド: なし（発見 C は読むだけ。`pwsh tools/contract-audit.ps1` と `pwsh tools/docs-audit.ps1` だけを流した）。
+- テスト結果: なし。判定必須のうち未実行: 全部（限定 run 19 case、patch P1〜P4 の run は判定 C）。D-3 の `Legacy/*/PStabled` の観測も判定 C。
+- 検証の後に head が変わった場合の再利用: なし。
+- 重い検証を発見段階で限定実行した場合の理由と範囲: なし。
+- 未確認事項: P3 の撤去の flow が `OnStabled` の戻りより前に `Claim` を付けるかは、patch の書き方（判定 C の担当が言明から書く）に依る。Ready の後に撤去を始める今の形と変わらない書き方は言明（「撤去の flow をすぐ始める」）に合わないので、赤の経路は言明の範囲で成り立つと読んだ。
+- 担当・モデル: Claude（Anthropic）、Phase A〜B と別の新しい session（非対話の起動）。Phase A〜B と同じ系列なので、共通の盲点がありうる。独立レビューの所見は読んでいない。
 
 ## 8. Phase C'
 
