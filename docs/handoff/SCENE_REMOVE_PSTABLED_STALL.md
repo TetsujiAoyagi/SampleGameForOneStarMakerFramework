@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C GO、証拠の監査 PASS。次は全回帰ゲート）
+- status: `C`（判定 C GO、証拠の監査 PASS、全回帰ゲート通過。次は Phase D）
 - branch: `claude/scene-remove-pstabled-stall`（`develop` の `0bca1e21` から）
 - implementation base commit: `0bca1e21`（PR #306 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `7474a93f`
@@ -19,16 +19,14 @@
 - evidence bundle の取得案内・状態: 確認済み（判定 C の担当が Artifact Storage の task `ss4a-pstabled-stall` に stage、locality `local`、送信側の別 process の fetch で確かめた。取得案内は主の checkout の `artifacts/handoff-guides/ss4a-pstabled-stall/judge-c-evidence-7474a93f.md`（git 管理外））
 - C' blind bundle の取得案内・状態: 確認済み（同じ task に stage、locality `local`、別 process の fetch で確かめた。取得案内は同じ directory の `cprime-blind-7474a93f.md`。中身は凍結した計画（`21ae45f8` の HANDOFF）、`7474a93f` の HANDOFF の §6 だけ、完全 diff `0bca1e21..7474a93f`（この HANDOFF を除く）、B の T1 の生の結果。発見 C・判定 C・外部レビューの所見は入れていない）
 - 引継ぎ票:
-  - 次の Phase・役割: 全回帰ゲート（Phase C の最終段。`flow.md` の「全回帰ゲート」）。実行と合否の読みを 1 つの新しい session で行う（実装の session ではない）。前提は全部済んだ: 判定 C の GO（§7）、証拠の監査の PASS（§8）、外部実装レビューの所見の到着と阻害の指摘なし（§7）、判定 C と証拠の監査の所見の突き合わせ（§8）。
-  - する事: 空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回流す（§5 の実行条件）。対象は implementation head `7474a93f`（この票を含む commit との差分は HANDOFF だけで、全 EditMode の入力に届かない）。判定 C が残した detached worktree `D:/repositories/unity/osm-v/ss4a-j`（`7474a93f`、clean、Library は import 済み）を使ってよい。起動の前に `tools/Harness/README.md` の停止規則を読み、`tools/Harness/watch-unity-run.ps1` 越しに流す。既知の終了 stall（XML の完成の後に Unity の終了だけが進まない）は README の停止規則のとおり自分の run の Unity だけを止め、`flow.md` の例外の条件で読む。合否は `flow.md` の「合否」（今回の invocation の `step.json` が `status=passed`・`exitCode=0`、空 filter、自然終了か終了 stall の例外、XML 1 件以上・failed 0、root の result）。
-  - 落ちた時: 受容できない失敗は直さず、§7 に記録して止まる（B へ戻すかと、`flow.md` の「落ちた時」の絞った run の可否は進行役が決める）。既知の失敗の受容は `flow.md` の 4 条件を全部満たす時だけ判断して記録する。
-  - 証拠: run の生の結果（XML・log・`step.json`・見張りの summary、止めた run なら `stall-note.json`）を Artifact Storage の task `ss4a-pstabled-stall` に `evidence stage` し、別 process の fetch で確かめ、取得案内を主の checkout の `artifacts/handoff-guides/ss4a-pstabled-stall/gate-full-7474a93f.md`（git 管理外）に置く。判定 C の bundle・C' の bundle には入れない。
-  - 記録の書き方: §7 に「全回帰ゲート」の欄（流した head、コマンド、step の `status`・`exitCode`、XML の件数（total / passed / failed / skipped）と root の result、受容した失敗、所要時間、停止したなら停止の記録）を書く。implementation head 欄は `7474a93f` のまま。票を Phase D（進行役）向けに書き直す。push して、最終メッセージに push した SHA を書く。PR の状態ブロックは進行役が更新する。
-  - 読む範囲: §0、§5、§7。
-  - 必要な権限: Unity の EditMode の全件（sandbox の外。他の session の Unity と重ねない）、Artifact Storage の通常操作（stage・fetch）。
-  - 起動の形（進行役、2026-12-20 追記）: 各担当は、進行役が非対話（`claude -p` 等）で 1 工程ずつ起こす。owner は寝ていて答えられず、進行役も途中の問いに答えられない。担当は確認を求めず、決められる事は決めて記録し、停止規則に当たったら理由を PR のコメントと最終メッセージに書いて終える。他の担当・session を起こさない。各工程の出口で、自分の記録 commit を push し、最終メッセージに push した SHA を書く。Unity を起動する前に、全 checkout の `Unity.exe` を数え（CIM）、他の Unity が居れば終わるまで待つ（全回帰ゲートを別 worktree の Unity の run と並べない）。長い Unity の run（約 34〜45 分）は `Start-Process` で切り離し、10 分以内の前景の確かめを繰り返して待つ（turn を終えると非対話の session が終わるため）。
-  - 停止規則: 上の「落ちた時」。Phase A へ戻す条件は §4 のまま。
-  - 引き渡さないもの: 全回帰の結果を判定 C・証拠の監査の入力にしない。
+  - 次の Phase・役割: Phase D（進行役が準備し、マージの判断は owner）。Phase C の全工程は済んだ: 判定 C の GO（§7）、証拠の監査の PASS（§8）、外部実装レビューの所見の到着と阻害の指摘なし（§7）、判定 C と証拠の監査の突き合わせ（§8）、全回帰ゲートの通過（§7 の「全回帰ゲート」。implementation head `7474a93f`、step `passed`・exit 0、XML 4509 / 4452 / 0 / 57・root `Passed`、自然終了）。
+  - する事（進行役）: PR #312 の状態ブロックを最終の head に合わせて更新し、本文に C / C' の結果と全回帰ゲートの通過を要約して、owner にマージの判断を 1 回まとめて渡す。マージの後は `review-evidence.md` の「Phase D の保存・引渡し確認」（採用した Evidence の保存と取得案内の引渡しの確認、`evidence schedule status` が `passed`）、§0 の harvest to への反映、この HANDOFF の削除、owner の完了の指示を受けた `workflow-task.ps1 end`、依頼範囲の後始末（判定 C と全回帰ゲートの worktree `D:/repositories/unity/osm-v/ss4a-j` と run の出力 `D:/repositories/unity/osm-v/ss4a-j-out`）へ進む。
+  - 全回帰の流し直しの要否: 全回帰ゲートを通した head は `7474a93f`。マージする head までの差分（`git diff --name-only 7474a93f <マージする head>`）が文書と HANDOFF だけなら流し直さない（`flow.md` の「通過の後に head が変わった時」）。この記録の commit はこの HANDOFF だけを変える。
+  - 証拠の所在: 判定 C の evidence bundle と C' blind bundle の取得案内（`judge-c-evidence-7474a93f.md`・`cprime-blind-7474a93f.md`）と、全回帰ゲートの run の取得案内（`gate-full-7474a93f.md`）が、主の checkout の `artifacts/handoff-guides/ss4a-pstabled-stall/`（git 管理外）に在る。どれも task `ss4a-pstabled-stall` に stage（locality `local`）し、別 process の fetch で確かめ済み。
+  - 後続の入力（マージを止めない）: 発見 C の移送 1（`ReclaimFailedGroupAsync` の comment の印の出所）、独立レビューの R1-N1（AC3・AC4 の解放の観測）。どちらも program に結ぶ。SS-4 はこの slice が `develop` に入った後に判定 C へ進む（SS-4 の §0 の票）。
+  - 読む範囲: §0、§7、§8。harvest では §1.2・§2.3・§5.3 も。
+  - 必要な権限: owner のマージの判断。PR の更新、Artifact Storage の通常操作（fetch・`evidence schedule status`）、worktree の後始末は聞かない通常操作。
+  - 停止規則: owner がマージを見送るか、阻害の指摘が新しく届いたら、ここで止まり §9 に記録する（B へ戻すかは進行役が決める）。
   - task: Artifact Storage と workflow の taskId は `ss4a-pstabled-stall`（active）。
 ## 1. A0 planning packet
 
@@ -345,6 +343,20 @@ patch の file は判定 C の担当が言明から書く。名指しの test �
 - 判定必須のうち未実行: なし（実機の証拠は凍結でなし）。未確認事項: なし。検証の後に head が変わった場合の再利用: なし（head は変わっていない）。
 - 全回帰ゲート: 未実施（証拠の監査の後、最終の head で 1 回）。
 - 担当・モデル: Claude（Anthropic）、実行と判断を 1 つの新しい session（非対話の起動）で行った。実装・発見 C・独立レビューとは別の session。Phase A〜C と同じ系列なので、共通の盲点がありうる。
+
+### 全回帰ゲート（implementation head `7474a93f`）
+
+- 結論: **通過**。step `passed`・exit 0、空 filter、`-WithGraphics`、対象は最終の head、Unity は自然終了、XML 4509 件・failed 0・root `Passed`。既知の失敗の受容・絞った run・終了 stall の例外のどれも使っていない。
+- 開始の照合: 引き継ぐ commit `37b4557c` = HEAD = `origin/claude/scene-remove-pstabled-stall` = PR #312 の head、作業ツリーは clean。implementation head 欄 `7474a93f` は HEAD の祖先で、`7474a93f..37b4557c` の差分はこの HANDOFF だけ（全 EditMode の入力に届かない）。PR のコメントに判定 C の記録の後の新着は無い。前提（判定 C の GO、証拠の監査の PASS、外部実装レビューの所見の到着と阻害の指摘なし、判定 C と証拠の監査の突き合わせ）は §7・§8 の記録で全部済んでいる。
+- 流した head と checkout: `7474a93f`。判定 C が残した detached worktree `D:/repositories/unity/osm-v/ss4a-j`（HEAD `7474a93f`、run の前後で `git status --porcelain` が空）。起動の前に CIM で数えた `Unity.exe` は 0 個（見張りの `unityAtStart` も空）。
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot <worktree>/TestResults/ss4a-gate-full`（`Start-Process` で切り離して起動。runner へは `-WithGraphics` だけが渡り、`-Filter` は空）。step の `filter` は空、`withGraphics` は真、Unity 6000.6.9f1、EditMode。
+- step: `status=passed`・`exitCode=0`、`failure` なし、compile error 0、Unity の process の終了コード 0（`unity.log` の `Test run completed. Exiting with code 0 (Ok).`）。
+- 見張り: `watchExit` 0（`runner-exited`）、`forcedStop` 偽、`xmlComplete` 真、`stepPresent` 真。停止はしていない（`stall-note.json` なし）。
+- XML: total 4509 / passed 4452 / failed 0 / skipped 57 / inconclusive 0、root `Passed`。skipped 57 は全部 `[Explicit]` 等の既存の手動実行の test（`StreamingPolicyMeasurementTests` 7、`ContentUnits` の case 16、`OverlayFromLocalEditsR8Tests` 2、`PlayerKindEndToEndTests` 13、`PlayerOverlayEndToEndTests` 19。見張りの `nonPassedCases` で確かめた）で、failed・Inconclusive は無い。
+- 受容した失敗: なし。
+- 所要時間: 約 49.5 分（Unity の process 06:11:24〜07:00:52 JST。XML の duration 2920 秒）。`flow.md` の目安（約 34〜45 分）より長いが、test の件数（4509）が目安の時より増えている事と合い、合否には関わらない。
+- 証拠: run の生の結果（`results.xml`・`unity.log`・`step.json`、見張りの `watch-summary.json`・`launcher.json`・runner の標準出力と標準エラー。計 7 file）を Artifact Storage の task `ss4a-pstabled-stall` に `evidence stage`（locality `local`）し、別 process の fetch で status passed・file 数一致・`results.xml` を読めた事を確かめた。取得案内は主の checkout の `artifacts/handoff-guides/ss4a-pstabled-stall/gate-full-7474a93f.md`（git 管理外）。判定 C の bundle・C' の bundle には入れていない。
+- 担当・モデル: Claude（Anthropic）、実行と合否の読みを 1 つの新しい session（非対話の起動）で行った。実装の session ではない。
 
 ## 8. Phase C'
 
