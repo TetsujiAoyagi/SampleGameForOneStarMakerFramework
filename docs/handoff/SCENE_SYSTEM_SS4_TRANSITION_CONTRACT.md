@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 4。外部計画レビュー 2 巡目と追補の反映の後。未凍結。owner の凍結の前）
+- status: `A`（A3 統合案 revision 5。外部計画レビュー 3 巡目と、revision 4 への追加の指摘の反映の後。未凍結。owner の凍結の前）
 - branch: `claude/ss4-transition-contract`（`develop` の `0bca1e21` から）
 - implementation base commit: `0bca1e21`（PR #306 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `未固定`
@@ -20,7 +20,7 @@
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: owner の凍結。上の「A3 凍結記録」が `未凍結` の間は B を始めない。凍結の記録の後は Phase B（実装）で、下の 4 行は B の担当が読む。
-  - 読む範囲: §1〜§5。実装の入力は §2（条件と D-1〜D-9）・§3（責務マップ）・§4（順序と Phase A へ戻す条件）・§5（T1 の起点 filter、§5.3 の test の対応）。§5.1 は採否の経緯で、条件はそこから読まない。
+  - 読む範囲: §1〜§5。実装の入力は §2（条件と D-1〜D-11）・§3（責務マップ）・§4（順序と Phase A へ戻す条件）・§5（T1 の起点 filter、§5.3 の test の対応）。§5.1 は採否の経緯で、条件はそこから読まない。
   - 必要な権限: この branch への commit と push、Unity Editor での T1 の実行（`osm-unity-editor`）。
   - 停止規則: §4 の「Phase A へ戻す条件」に当たったら実装を止めて A へ戻す。T1 と §5.2 の機械検査が通り、§5.3 の表を埋めたら、PR へ push して B を終える。全 EditMode 回帰は流さない。
   - 引き渡さないもの: PR #309・#310（寿命の規則の検討）は、このスライスの入力ではない。寿命の契約は base の `05-scene.md` §5.14 のまま実装する。
@@ -47,7 +47,7 @@
 
 **Add の手順からの遷移の起動は、SS-1 で旧い入口の後処理だけに残った**〔確認〕。`RunLegacyPostProcess` の最後に、旧い要求の担い手が個体ごとに 1 回 `CreateTransitionPlan()` を呼び、返れば `ExecuteTransitionPlan` を await する（`SceneDirector.Loading.cs:394-410`、印は `SceneLifetime.TransitionPlanned`）。新しい入口は起動しない。`SceneBase.CreateTransitionPlan` の override は test の外に 0 件（test は `SceneDirectorTransitionTests`・`SceneLegacyCompatTests` の 2 file 4 か所）〔確認〕。なお Switch の中の Add は旧い `AddScene` なので、遷移先が計画を返すと Switch の中で入れ子の遷移が走る（`Transitions.cs:182-186` の NOTE）。
 
-**`SceneBase` は遷移の API に触れている**〔確認〕。`05-scene.md` は「SceneBase は SceneDirector を知らない。…遷移 API には触れない」（`:318`）・「遷移は SceneTransitionPlan で宣言的に行う」（`:361`）と書くが、`SceneBase.SceneController`（`ISceneController`、`SwitchScene` / `GoBack` / `ClearHistory` を含む。`SceneBase.cs:151`）が注入され、SampleGame の 3 つの Scene が hook や UI の handler から Switch を呼ぶ: `TitleScene`（`OnLoaded` で `TitleView.OnStartRequested` を購読し、start-button の操作の handler から `.Forget()`。自動では進まない。`TitleScene.cs:44-95`）、`HomeScene`（`OnStabled` で `SceneFlow.EnterInGame` を await。自分の祖先 `OutGameScene` を外す形。`HomeScene.cs:34-42`）、`ResultScene`（`OnStabled` で `StopWorldOperations()` の後に `SceneFlow.EnterOutGame` を await する。自分の祖先 `InGame` を外す。`ResultScene.cs:39-66`）。`SceneFlow`（49 行）は名前の組で `SwitchScene` を呼ぶ 3 つの関数。
+**`SceneBase` は遷移の API に触れている**〔確認〕。`05-scene.md` は「SceneBase は SceneDirector を知らない。…遷移 API には触れない」（`:318`）・「遷移は SceneTransitionPlan で宣言的に行う」（`:361`）と書くが、`SceneBase.SceneController`（`ISceneController`、`SwitchScene` / `GoBack` / `ClearHistory` を含む。`SceneBase.cs:151`）が注入され、SampleGame の 3 つの Scene が hook や UI の handler から Switch を呼ぶ: `TitleScene`（`OnLoaded` で `TitleView.OnStartRequested` を購読し、start-button の操作の handler から `.Forget()`。自動では進まない。`TitleScene.cs:44-95`。購読は Ready の前の `OnLoaded` で、Ready の前の押下と連打を止める所は Title にも `UISystem` にも見当たらない〔code の読解。Play では未確認〕）、`HomeScene`（`OnStabled` で `SceneFlow.EnterInGame` を await。自分の祖先 `OutGameScene` を外す形。`HomeScene.cs:34-42`）、`ResultScene`（`OnStabled` で `StopWorldOperations()` の後に `SceneFlow.EnterOutGame` を await する。自分の祖先 `InGame` を外す。`ResultScene.cs:39-66`）。`SceneFlow`（49 行）は名前の組で `SwitchScene` を呼ぶ 3 つの関数。
 
 **表示の利用者。** `ILoadingDisplay` の実装は SampleGame の `NullLoadingDisplay` だけ。製品の code で `LoadingDisplayType.None` 以外を Add / Unload に渡す呼び手は 0。Switch は既定の `BlackScreen`〔確認〕。test は `SceneDirectorTelemetryTests`・`SceneOperationBoundaryTests`・`SceneLegacyCompatTests`・`SceneTreeClosureTests` が Add / Unload に表示を渡す。
 
@@ -104,7 +104,7 @@ Switch・GoBack・履歴・表示を、寿命の調停（A）の internal を使
   - 崩しうる経路: PoNR の後、Unload / Add の前に積む（今の `Transitions.cs:157-171`）。GoBack が Pop を例外の前に行う。重なりの拒否の時に積む。
 - **I4 重なった遷移は互いの手順に作用しない。** 進行中の遷移（Switch・GoBack・旧い入口の糖衣を含む）がある間の新しい遷移は、同期に拒否され、Show も撤去も Add も履歴の変更も行わない。進行中の遷移の結果は、後の呼び出しで変わらない。
   - 崩しうる経路: 進行の印を await の後に立てる（同じ frame の 2 回目が通る）。印を例外の経路で下ろさない（以後の遷移が全部拒否される）。旧い入口の糖衣が印を見ない。
-  - 前提と、base に在る既知の例外: 進行の印が下りるのは、`IScenes.Remove` と `Add` の結果が有限の時間で決まる時である（I2 と同じ前提）。base には、この前提が破れる順が 1 つ在る。ロード中（`OnStabled` の途中を含む）に `IScenes.Remove` で外した個体の `OnStabled` が、その後で例外を投げると、撤去が終わらない（PR #309 の branch の `SceneNoReadyHoldTests.EveryRemoval_Converges` を、base に test だけを足した `939bcc89` で流した実測。`Remove/PStabled/PStabled` を含む 11 組）。同じ時点の旧い `UnloadScene` は終わった（同じ run の `Legacy/PStabled/PStabled`）。Title の形（`OnStabled` から自分を外す遷移を出す）で、その後に同じ `OnStabled` が投げると、この順に当たると読める（D を通した実測は無い）。当たれば遷移は終わらず、進行の印が下りない。旧い `SwitchScene` は名前の `UnloadScene` を使うので、今は終わる順が、D へ移すと終わらなくなりうる。旧い Switch を D へ移す事で新しい停止と進行の印の固着が生じるかは、AC25 の比較の test で判定する。AC25 は GO の条件で、この前提を理由に外さない。再現した時の扱いは D-10。
+  - 前提と、base に在る既知の例外: 進行の印が下りるのは、`IScenes.Remove` と `Add` の結果が有限の時間で決まる時である（I2 と同じ前提）。base には、この前提が破れる順が 1 つ在る。ロード中（`OnStabled` の途中を含む）に `IScenes.Remove` で外した個体の `OnStabled` が、その後で例外を投げると、撤去が終わらない（PR #309 の branch の `SceneNoReadyHoldTests.EveryRemoval_Converges` を、base に test だけを足した `939bcc89` で流した実測。`Remove/PStabled/PStabled` を含む 11 組）。同じ時点（`OnStabled` の途中で外す）の旧い `UnloadScene` は終わった（同じ run の `Legacy/PStabled/PStabled`。旧い `UnloadScene` が終わらないのは、外す時点がそれより前の 5 組）。この順に当たるのは、ロード中の個体の `OnStabled` の中から、その個体か祖先を外す遷移を出し、その後に同じ `OnStabled` が投げる呼び手である。D-9 の後の SampleGame の 3 つの発行元はこの形ではない（Home と Result は Ready の後に出し、Title は handler から出す）。この形を取り得るのは、旧い `SwitchScene` の糖衣を hook から呼ぶ利用者の code と、D を hook から直接呼ぶ利用者の code である。当たれば遷移は終わらず、進行の印が下りない。旧い `SwitchScene` は名前の `UnloadScene` を使うので、今は終わる順が、D へ移すと終わらなくなりうる。D は `IScenes.Remove` を使い、同じ時点の `Remove` は base で終わらない（`Remove/PStabled/PStabled`）ので、再現すると予想する。旧い Switch を D へ移す事で新しい停止と進行の印の固着が生じるかは、AC25 の比較の test で判定する。AC25 は GO の条件で、この前提を理由に外さない。再現した時の扱いは D-10。
 - **I5 拒否と PoNR の前の取消では、遷移は何も変えない。** 拒否・Show の取消・Show の失敗で終わった遷移は、`Remove` も `Add` も呼んでおらず、履歴は呼ぶ前と同じ。外部の code が同じ間に旧い個体を外す事は止めない（`IScenes.Remove` は誰でも呼べる。A2 の R-F の指摘で、旧い個体の状態そのものを言う元の文言から改めた）。同じ間の `ClearHistory` と Director の閉鎖による履歴の変化は、遷移の変化ではない（D-5）。
 - **I6 A と B の file の変更は §3 に挙げた理由の物だけ。** 「先に Ready、後で Remove」の手順の test を通すための A・B の変更は 0。
 
@@ -130,11 +130,11 @@ test の完全名の接頭辞: Framework は `OneStarMaker.Tests.SceneSystem.`�
 | AC6 | I2・I3・E1 | 旧い個体の解放の失敗: 状態 Failed・段 RemoveFrom、旧い撤去の結果が `SceneReleaseFailedException`、新しい要求を出していない（`Find` が null）、履歴が変わらない、Hide が 1 回 | `Switch_RemoveFromFails_DoesNotAdd_AndHides` |
 | AC7 | E1・I3 | Hide の失敗: 新しい個体 Ready・旧い個体の終わり・履歴 Pushed、状態 Failed・段 Hide、表示の失敗の例外を持つ。GoBack の Hide の失敗は Popped | `Switch_HideFails_ReportsDisplayFailure`、`GoBack_HideFails_KeepsPop` |
 | AC8 | I4 | 進行中（Show を止めた fake）に 2 回目の Switch・GoBack・旧い `SwitchScene`: 2 回目は同期に Rejected(Busy)（旧い入口は同期でなく即座に失敗したタスクの `InvalidOperationException`）、Show の回数が 1 のまま。1 回目を進めると 1 回目は Completed で、結果は 2 回目が無い時と同じ。完了の後の 3 回目は受理される | `Overlapping_IsRejected_AndDoesNotAffectInFlight` |
-| AC9 | I4 | 進行の印は失敗・取消の後に下りる: AC4・AC5 の後の次の Switch が受理される | `Busy_IsReleased_AfterFailureAndCancel` |
+| AC9 | I4 | 進行の印は失敗・取消の後に下りる: AC3（Show の取消）・AC4・AC5 の後の次の Switch が受理される | `Busy_IsReleased_AfterFailureAndCancel` |
 | AC10 | I5 | 外す個体が閉じ始めている（`Remove` の後）・終わっている時: 同期に Rejected(FromLeaving)、Show 0 回 | `Switch_FromLeaving_IsRejected` |
 | AC11 | I3・E2 | GoBack: 成功で Popped・戻り先 Ready。失敗（戻り先の生成の失敗）で履歴が変わらない。空の履歴で Rejected(HistoryEmpty)、旧い `GoBack` は `InvalidOperationException` | `GoBack_PopsOnlyOnCompletion`、`GoBack_EmptyHistory_IsRejected` |
-| AC12 | E2・D-11 | 旧い `ISceneController.SwitchScene` / `GoBack` / `ClearHistory` の戻り方が D-11 の表のとおり。既存の `SceneDirectorTransitionTests` の戻り方の言明（R-3 の 7 件は失敗したタスク）を保ち、足りない行を足す: 生成の失敗で元の例外、Add の段で hook が取消の例外を投げた時に正常に戻る、解放の失敗で元の例外、閉鎖の後で `ObjectDisposedException` | `SceneDirectorTransitionTests` の残す test（§5.3）、`SceneDirectorTransitionTests.SwitchScene_AddToFails_ThrowsOriginal`、`SceneDirectorTransitionTests.SwitchScene_AddToHookThrowsOce_ReturnsNormally`、`SceneDirectorTransitionTests.SwitchScene_RemoveFromReleaseFails_ThrowsOriginal`、`SceneDirectorTransitionTests.SwitchScene_AfterClose_ThrowsObjectDisposed` |
-| AC13 | I2・D-7 | 旧い入口の表示: (a) 旧い `UnloadScene` の撤去が解放の失敗で投げても Hide が 1 回、(b) 旧い `UnloadScene` の Show が投げても Hide が 1 回、(c) 旧い `AddScene` の Show が投げても（取消・失敗）Hide が 1 回で、合流者の結果は今の test のまま、(d) 撤去の失敗と Hide の失敗が重なると元の解放の例外が投げられる | `SceneLegacyCompatTests.LegacyUnload_ReleaseFailure_HidesDisplay`、`SceneLegacyCompatTests.LegacyUnload_ShowFails_HidesOnce`、`SceneLegacyCompatTests.LegacyAdd_ShowFails_HidesOnce`、`SceneLegacyCompatTests.LegacyUnload_ReleaseAndHideFail_ThrowsOriginal` |
+| AC12 | E2・D-11 | 旧い `ISceneController.SwitchScene` / `GoBack` / `ClearHistory` の戻り方が D-11 の表のとおり。既存の `SceneDirectorTransitionTests` の戻り方の言明（R-3 の 7 件は失敗したタスク。そのうち `SwitchScene_StreamByDistanceCandidate_RejectsFromAndTo` の後半は、登録済みでロードしていない候補の from の名前を拒否し、Show 0 回）を保ち、足りない行を足す: 生成の失敗で元の例外、Add の段で hook が取消の例外を投げた時に正常に戻る、解放の失敗で元の例外、閉鎖の後で `ObjectDisposedException` | `SceneDirectorTransitionTests` の残す test（§5.3）、`SceneDirectorTransitionTests.SwitchScene_AddToFails_ThrowsOriginal`、`SceneDirectorTransitionTests.SwitchScene_AddToHookThrowsOce_ReturnsNormally`、`SceneDirectorTransitionTests.SwitchScene_RemoveFromReleaseFails_ThrowsOriginal`、`SceneDirectorTransitionTests.SwitchScene_AfterClose_ThrowsObjectDisposed` |
+| AC13 | I2・D-7 | 旧い入口の表示: (a) 旧い `UnloadScene` の撤去が解放の失敗で投げても Hide が 1 回、(b) 旧い `UnloadScene` の Show が投げても Hide が 1 回、(c) 旧い `AddScene` の Show が投げても（取消・失敗）Hide が 1 回で、合流者の結果は今の test のまま、(d) 撤去の失敗と Hide の失敗が重なると元の解放の例外が投げられ、Hide の例外の log が 1 回、(e) 旧い `AddScene` で本体が成功し Hide だけが投げると、Hide は 1 回だけ呼ばれ（finally で呼び直さない）、Hide の例外が投げられる、(f) 旧い `AddScene` で本体（生成）と Hide が両方投げると、本体の元の例外が投げられ、Hide は 1 回、Hide の例外の log が 1 回 | `SceneLegacyCompatTests.LegacyUnload_ReleaseFailure_HidesDisplay`、`SceneLegacyCompatTests.LegacyUnload_ShowFails_HidesOnce`、`SceneLegacyCompatTests.LegacyAdd_ShowFails_HidesOnce`、`SceneLegacyCompatTests.LegacyUnload_ReleaseAndHideFail_ThrowsOriginal`、`SceneLegacyCompatTests.LegacyAdd_HideFails_HidesOnce`、`SceneDirectorTelemetryTests.HideInFinallyFailure_StopsBeforeLinkedTokenDisposal`（§5.3 で書き直す） |
 | AC14 | E4・I6 | 「先に Ready、後で Remove」: (a) 新旧が同時に `IsAvailable` の時点がある → 旧い個体を外す → 新しい個体だけ残る。(b) 新しい Add の失敗で旧い個体が `IsAvailable` のまま。(c) 旧い個体の解放の失敗で、手順の結果が新しい個体 Ready・旧い撤去の失敗で決まる。(d) 表示の Show の失敗で何も変えず、Hide の失敗で新旧の結果が決まったまま表示の失敗を持つ。手順の型も AC1 の検査器で公開の契約だけと確かめる | `ReadyFirstTransitionTests.Coexists_ThenRemovesOld`、`ReadyFirstTransitionTests.AddFails_KeepsOld`、`ReadyFirstTransitionTests.RemoveOldFails_ResultIsTerminal`、`ReadyFirstTransitionTests.DisplayFails_ResultIsTerminal`、`ReadyFirstTransitionTests.Procedure_ReferencesOnlyPublicSceneContract` |
 | AC15 | E3・D-9 | SampleGame の製品の code が旧い `ISceneController` の Switch・GoBack・`ClearHistory` を呼ばない（M2）。Editor の Play で、Title が `Stable` になるのを待ち、start-button の操作を 1 回送り（既存の `SampleGameUnitPlayProbe.SendTitleStart`。Game に自動の遷移を足さない）、Home を経て `InGameSession` が `Stable` になる。その時の `osm.scenes` に `InGameSession` が `Stable` で載り、`OutGameScene`・`Title`・`HomeScene` が載らず、Play の開始からの Error の log が 0（T3。§5 の検証経路）。Result → Title は T3 で通さず、AC22 の (b) で示す | 機械検査 M2、T3 の観測、`SampleGame.Tests.Scene.SceneFlowTests.FindAncestor_ReturnsAncestorInstance`、`SampleGame.Tests.Scene.SceneFlowTests.FindAncestor_MissingAncestor_Throws` |
 | AC16 | E5 | span `SceneTransition` が成功で success、失敗で failure、target が遷移先の名前。`osm.scenes` の履歴が新しい順の `{from, to}` で、寿命の段が失敗した遷移の後に entry が増えない。Hide だけが失敗した遷移は span が failure で、entry は確定している | `Switch_EmitsTransitionSpan`、`SceneDirectorDebugSnapshotTests` の履歴の test（§5.3） |
@@ -146,8 +146,10 @@ test の完全名の接頭辞: Framework は `OneStarMaker.Tests.SceneSystem.`�
 | AC23 | I3・D-5 | 履歴の版: (a) GoBack の Show を止めている間に `ClearHistory` → GoBack は Discarded、`History` は空のまま（Pop を空の履歴に当てない、entry を戻さない）。(b) Switch の途中の `ClearHistory` → Discarded、`History` は空。(c) 新しい個体の Ready の通知（`Scenes.Events` の Ready）の中で Director を閉じる → 状態 Completed、`ClosedByDirector` が true、`History` は空。履歴の変化は、閉鎖が確定より前なら Discarded、後なら Pushed。どちらになるかは A が通知と継続を走らせる順で決まり、契約に無いので、test は「Pushed か Discarded のどちらか」と「どちらでも `History` が空」を言明する。(d) Hide を止めている間に Director を閉じ、Hide を進める → 状態 Completed、履歴の変化 Pushed、`ClosedByDirector` が true、`History` は空 | `History_ClearDuringGoBack_IsDiscarded`、`History_ClearDuringSwitch_IsDiscarded`、`History_CloseAfterReady_ResultTerminal_HistoryEmpty`、`History_CloseDuringHide_ResultTerminal_HistoryEmpty` |
 | AC24 | D-4 の R-3・E2 | D の R-3: Switch の from が距離政策の候補、to が候補、GoBack の先頭の entry が候補で、どれも同期の `InvalidOperationException`、Show 0 回、履歴と進行の印が変わらない | `Switch_StreamByDistanceFrom_Throws`、`Switch_StreamByDistanceTo_Throws`、`GoBack_StreamByDistance_ThrowsBeforeAnyChange` |
 | AC21 | E1・D-4 | 複合の失敗: (a) AddTo の失敗と Hide の失敗 → `FailedStage` AddTo、`DisplayFailure` あり。(b) Show の取消と Hide の失敗 → Canceled、`DisplayFailure` あり | `Result_CompoundFailures_KeepFirstStage` |
-| AC25 | I4・D-10 | 比較: ロード中の個体 X の `OnStabled` が、自分を外す遷移を `.Forget()` で出し（表示は `None` でない fake）、その後で例外を投げる。(a) D の `Switch(X の個体, Y)`: `Result` が終端になり、Hide が 1 回、`IsBusy` が false、次の `Switch` が受理される。(b) 同じ順の旧い `SwitchScene(X, Y)` が戻る（正常か例外かは D-11 の表）。どちらも test の待ちの上限（frame 数）の内に終わる | `Switch_FromOwnOnStabled_ThenHookThrows_ResultIsTerminal`、`SceneDirectorTransitionTests.SwitchScene_FromOwnOnStabled_ThenHookThrows_Returns` |
+| AC25 | I4・D-10 | 比較。木は PR #309 の branch の `SceneNoReadyHoldTests.BuildHeldTree` と同じ形: Ready の `R` の下に `P`、`P` の `NecessaryAlways` の子 `N`・`M`（子が無いと base でも止まらないので、子なしの形は条件を満たさない）。`P` を `Add` で出し、`P` の `OnStabled` の中で遷移を出してから（hook は遷移を await しない）、ゲートで止める。表示は `None` でない fake で、Show は完了させる。(a) D の `Switch(P の個体, Y)`: `P.IsClosing` が true で、`Y` の Add が始まっていない（`Find("Y")` が null）事を観測してからゲートを開き、`P` の `OnStabled` が投げる。期待: `P`・`N`・`M` の `WhenEnded` が完了、`P` を出した元の `Add` の要求が決着、遷移の `Result` が終端、Hide が 1 回、`IsBusy` が false、次の `Switch` が受理される。(b) 同じ形の旧い `SwitchScene("P", "Y")`: 撤去の要求が先に出ている（`P.IsClosing`）事を観測してからゲートを開く。期待: 糖衣が戻り（正常か例外かは D-11 の表）、`P`・`N`・`M` が終わり、元の `Add` が決着し、Hide が 1 回、次の `SwitchScene` が受理される。どちらも test の待ちの上限（frame 数）の内に終わる。(b) は §4 の 1 のとおり、旧い Switch を D への転送に変える前の code でも流し、その結果を §6 に残す | `Switch_FromOwnOnStabled_ThenHookThrows_ResultIsTerminal`、`SceneDirectorTransitionTests.SwitchScene_FromOwnOnStabled_ThenHookThrows_Returns` |
 | AC26 | D-9・E1 | `Current` は進行の印が立っている間だけ非 null。同じ `SceneTransition.Result` を 2 人が await し、完了の後にもう 1 回 await しても、例外を投げず同じ値を返す。Failed の結果でも同じ | `Result_MultipleAwaiters_GetSameFixedValue` |
+| AC27 | I3・E1・E2・D-4・D-11 | 祖先の Ready: 木 `P → N`（`N` は `P` の `NecessaryAlways` の子）と、Ready の `A`。`P` の `OnLoaded` をゲートで止め、`Switch(A, "N")` を出す。ゲートを開く前に `N.HasReachedReady` が true で `P.HasReachedReady` が false である事を観測する（観測できなければ test は失敗で、§4 の Phase A へ戻す条件に当たる）。その間、(a) D の遷移は終わっておらず（`Result` が未完了）、履歴が変わらない。ゲートを開いて `P` の `OnLoaded` が投げると、状態 Failed・段 AddTo、失敗の例外が `P` の元の例外、履歴が変わらない、Hide が 1 回。(b) 同じ形の旧い `SwitchScene("A", "N")` は `P` の元の例外を投げ、`SceneHistoryCount` が 0（既存の `SceneFailureReclaimTests.LegacyNecessaryChildAdd_ParentLoadedFault_ThrowsWithoutPostProcess` の形を Switch で通す） | `Switch_TargetAncestorFailsAfterTargetReady_FailsAtAddTo`、`SceneDirectorTransitionTests.SwitchScene_TargetAncestorFails_ThrowsAncestorFailure` |
+| AC28 | E3・D-9 | Title の handler の受付: `SceneFlow.CanStartSwitch(ISceneInstance self, bool transitionBusy)` が、`self` が Ready の前・閉じ始めている・終わっている・`transitionBusy` が true のどれでも false で、Ready・`IsAvailable`・busy でない時だけ true。`TitleScene` の handler はこれが false なら遷移を出さない（M6）。通常の操作で 1 回出る事は AC15 の T3 が示す | `SampleGame.Tests.Scene.SceneFlowTests.CanStartSwitch_BeforeReady_IsFalse`、`SampleGame.Tests.Scene.SceneFlowTests.CanStartSwitch_WhileBusy_IsFalse`、`SampleGame.Tests.Scene.SceneFlowTests.CanStartSwitch_Leaving_IsFalse`、`SampleGame.Tests.Scene.SceneFlowTests.CanStartSwitch_ReadyAndIdle_IsTrue` |
 
 時点の読み方: 「同期に拒否」は呼び出しが戻った時点で結果の状態が Rejected で、`Result` の await が同じ結果を返す事。AC8 の合格例: 1 回目の Show を止めたまま 2 回目を呼び、2 回目が Rejected、Show の回数が 1、止めを解くと 1 回目が Completed。不合格例: 2 回目が 1 回目の完了を待ってから走る（直列化）、2 回目が Show を呼ぶ。
 
@@ -167,7 +169,8 @@ test の完全名の接頭辞: Framework は `OneStarMaker.Tests.SceneSystem.`�
   - 理由: D の状態（履歴・表示中・進行の印）と手順は D の中に在り、A は D の public だけを呼ぶ。D の寿命は Director と同じ（Director の閉鎖の後は `IScenes` が拒否するので D の遷移も失敗で終わる）。組み立てを Director の外（`Bootstrap`）へ出すと、test の組み立て（`TestableSceneDirector`・SampleGame の test の `SceneDirector` の reflection の組み立て 3 か所）が全部変わるので、SS-5 の分割で A の境界を出す時に一緒に動かす。
 - **D-3 `CreateTransitionPlan` と `SceneTransitionPlan` を消す。** 参照の全部（base の `git grep`）: `SceneBase.cs:287`、`SceneTransitionPlan.cs`、`SceneDirector.Loading.cs:394-410`（旧い Add の後処理の起動）、`SceneDirector.Transitions.cs:184-186`・`:247-278`（`ExecuteTransitionPlan`）、`SceneLifetime.cs:177-178`（`TransitionPlanned`）、`SceneDirector.cs:28`（file 割りの comment）、`ISceneQuery.cs:11`（doc）、test の `SceneDirectorTransitionTests.cs:247`・`:449`・`:479`、`SceneLegacyCompatTests.cs:88`・`:643`（override は 2 file 3 か所）、文書の `05-scene.md:19`・`:174-184`・`:258-266`・`:292`・`:361`。`21-scene-streaming.md:386` は経緯の記録なので変えない。code と test の物は全部消すか書き直し（§5.3）、文書は D の記述へ直す。
   - 理由: override は製品に 0 件（§1.2）。D の Switch は新しい入口の Add を使うので、遷移先の計画を起動する経路を残すなら D が `SceneBase` を知る必要があり I1 に反する。hook から遷移を要求する手段は `Transitions` の注入（D-2）で足りる。SS-5 の事前調査（§6.4）の `TransitionPlanned`・遷移の担い手の重さもここで減る。
-- **D-4 Switch の手順（製品は 1 つ）。** 同期の部分: 閉鎖・R-3・重なり・外す個体の検査 → 進行の印を立てる → `SceneTransition` を返す。拒否はこの同期の区間で結果を確定してから返す（`Status` が Rejected、`Result` は完了済み）。外す個体は呼び出しの時に受けた参照を最後まで使い、名前で引き直さない。非同期の部分: Show（`ct` が効く）→ PoNR → `IScenes.Remove(from)` を await（解放の失敗なら段 RemoveFrom で失敗。Add しない）→ `IScenes.Add(to, ct: None, context)` の Outcome を await（Ready でなければ段 AddTo で失敗）→ 履歴を積む → finally で、Show を呼んだなら Hide を 1 回（Hide の失敗は段 Hide。それまでの段の結果は保つ）→ span を閉じる → 進行の印を下ろす → 結果を確定する。順序は今の「旧い Scene を先に外す」（メモリの山を避ける）を保つ。
+- **D-4 Switch の手順（製品は 1 つ）。** 同期の部分: 閉鎖・R-3・重なり・外す個体の検査 → 進行の印を立てる → `SceneTransition` を返す。拒否はこの同期の区間で結果を確定してから返す（`Status` が Rejected、`Result` は完了済み）。外す個体は呼び出しの時に受けた参照を最後まで使い、名前で引き直さない。非同期の部分: Show（`ct` が効く）→ PoNR → `IScenes.Remove(from)` を await（解放の失敗なら段 RemoveFrom で失敗。Add しない）→ `IScenes.Add(to, ct: None, context)` の Outcome を await（Ready でなければ段 AddTo で失敗）→ 新しい個体の祖先（`Parent` を辿る）のうち、その時点で `HasReachedReady` が false の物の `WhenReady` を根に近い方から順に await し、どれかが false なら段 AddTo で失敗（失敗の例外はその祖先の `WhenEnded` の `SceneEnd.Failure`。null なら例外なしの失敗）→ 履歴を積む → finally で、Show を呼んだなら Hide を 1 回（Hide の失敗は段 Hide。それまでの段の結果は保つ）→ span を閉じる → 進行の印を下ろす → 結果を確定する。順序は今の「旧い Scene を先に外す」（メモリの山を避ける）を保つ。
+  - **到着は祖先の Ready を含む（外部計画レビュー 3 巡目 P1-2）。** `NecessaryAlways` の子を名前で出すと、子が親より先に Ready に達しうる（旧い Add の後処理が祖先の Ready を待つのはこのため。`Loading.cs:332-355`）。親がその後で失敗すると子も閉じるので、子の Ready だけで Completed にして履歴を積むと、着いていない画面を履歴に載せる。旧い Switch の戻り方（祖先の元の例外）もこの待ちで保つ。祖先の `WhenReady`・`WhenEnded` は `ISceneInstance` の public で、I1 に触れない。
   - Show が投げた時も Hide を呼ぶ（I2。`ILoadingDisplay.Hide` は Show が呼ばれていない時に何もしない契約なので安全）。
   - PoNR の後の `ct` は今と同じく見ない。Director の閉鎖で `IScenes` が拒否・失敗を返したら、その段の失敗として終える（`ClosedByDirector` を立てる）。
   - Show の間に外部の code が外す個体を外し始めていた時も、受けた参照に `Remove` を呼んで、その撤去の終わりを待つ（同じ世代への 2 回目の `Remove` は最初の撤去に合流する）。同じ名前の次の世代には触れない。
@@ -175,19 +178,20 @@ test の完全名の接頭辞: Framework は `OneStarMaker.Tests.SceneSystem.`�
   - **進行の印を下ろす時点。** Hide の後、進行の印を下ろしてから結果を確定する（`Result` の継続が走る時には次の遷移を受理できる）。D-9 の連鎖はこの順に頼る。
   - **R-3。** 定義の誤りなので今と同じく同期の `InvalidOperationException` で、拒否の理由にはしない。Switch は `from.Identity` と `to`、GoBack は履歴の先頭の 2 つの名前を、進行の印を立てる前・Show の前・履歴に触る前に検査する。名前が登録されていない・定義が破棄されている時は今と同じく拒否しない（`Transitions.cs:223-245`）。from が null の時は to だけを検査する。旧い `SwitchScene` / `GoBack` の糖衣は同じ例外をそのまま返す。
   - **GoBack。** 履歴の先頭 `(from, to)` の `to` の今の個体（`Find(to)`）を外し、`from` の名前を出す。`Find(to)` が null なら外さずに出す（今の旧い GoBack の名前の Unload が何もしない場合と同じ）。閉じ始めていれば Rejected(FromLeaving)。GoBack は名前への復帰で、外した個体の復元ではない（同じ名前の個体が既に生きていれば合流する）。
-  - 外す個体の検査は `IsClosing` か終わっている（`WhenEnded` が完了している）時に拒否 FromLeaving。Ready の前（`OnStabled` の中）の個体は外せる（`TitleScene` の形）。hook の中で自分か祖先を外す遷移の完了を await してよい場合は `05-scene.md` §5.14 の hook の規則のとおりで、遷移はそれを変えない。
+  - 外す個体の検査は `IsClosing` か終わっている（`WhenEnded` が完了している）時に拒否 FromLeaving。Ready の前（`OnStabled` の中）の個体は外せる（D-9 の後の SampleGame にこの形の発行元は無い。I4 の既知の停止に当たりうるのはこの形）。hook の中で自分か祖先を外す遷移の完了を await してよい場合は `05-scene.md` §5.14 の hook の規則のとおりで、遷移はそれを変えない。
 - **D-5 履歴は完了で確定し、途中の消去と閉鎖に勝たせない。** 履歴は版（`ClearHistory` と Director の閉鎖のたびに進む数）を持つ。遷移は受理の時に版を捕まえ（GoBack は先頭の entry も捕まえる）、寿命の段の後に版が変わっていなければ確定し（Pushed / Popped）、変わっていれば履歴に触らない（Discarded）。`ClearHistory` は遷移の間でも即座に消す。閉鎖は版を進めてから消すので、閉鎖の後の `History` は空で、閉鎖の前に確定した entry も残らない。遷移の `Result` はどの順でも終わる（閉鎖が確定の前なら Discarded・`ClosedByDirector`、後なら Pushed / Popped のまま。どちらも状態は寿命の段と Hide の結果で決まる）。 Switch は旧い個体の終わりと新しい個体の Ready の後に `(from.Identity, to)` を積み（from が null なら積まない。最大 8 と最古を捨てる規則は今のまま）、GoBack は同じ条件で Pop する。`osm.scenes` の履歴の項目と形は変えず、entry が載る時点だけが変わる（`05-scene.md` の説明を直す）。履歴の entry は名前の組のまま（GoBack は名前で戻り先を出し、外す個体は `Find(to)` の今の個体）。
 - **D-6 旧い member の最後の扱い（program §10 の 4）。** `ISceneController.AddScene` / `UnloadScene` は残す。「糖衣であり、保証は新しい入口を読め」を doc comment と `05-scene.md` に書く。`ISceneController` の Switch・GoBack・`ClearHistory` は D の糖衣として残す（D-2）。`ISceneOperations`（`BeginAdd` / `BeginUnload`）と `SceneBase.SceneOperations` は廃止に決め、削除は SS-5 の 5f で行う（5c の前。SS-5 の事前調査 §7 の順）。
   - 理由: `AddScene` / `UnloadScene` は `Bootstrap` と test 31 file が使い、消すと test の書き直しがこのスライスの問いと無関係に広がる。`ISceneOperations` は「SS-3 まで」の移行期の口で（`SceneBase.cs:166`）、製品の呼び手は 0。
-- **D-7 旧い Add / Unload の表示の引数。** 表示の手順は今も旧い入口の包み（`AddSceneRequest`・`UnloadSceneCore`）の中に在り、個体の手順（B）は表示を知らない（受理の後に生成を待たせる汎用の `BeforeBody` だけ）。この形を「旧い入口の糖衣」として doc に書く。直すのは Hide の経路だけで、受理・`BeforeBody`・合流の契約は変えない: 旧い Add は Show が投げた catch で Hide を 1 回試み、旧い Unload は Show の失敗と撤去の失敗の両方で Hide を 1 回試む（finally へ移す）。本体（Show・撤去・生成）が失敗し Hide も投げた時は、本体の元の例外を投げ、Hide の例外は Director が 1 回ログする（元の例外を隠さない）。本体が成功し Hide だけが投げた時は、今と同じく Hide の例外を投げる。D の helper へは寄せない。
+- **D-7 旧い Add / Unload の表示の引数。** 表示の手順は今も旧い入口の包み（`AddSceneRequest`・`UnloadSceneCore`）の中に在り、個体の手順（B）は表示を知らない（受理の後に生成を待たせる汎用の `BeforeBody` だけ）。この形を「旧い入口の糖衣」として doc に書く。直すのは Hide の経路だけで、受理・`BeforeBody`・合流の契約は変えない: 旧い Add は Show が投げた catch で Hide を 1 回試み、旧い Unload は Show の失敗と撤去の失敗の両方で Hide を 1 回試む（finally へ移す）。旧い Add の「表示中」の印は、Hide を呼ぶ前に下ろす（今は Hide が成功してから下ろすので、Hide が投げると finally でもう 1 回呼ぶ。`Loading.cs:184-210`）。これで Hide はどの経路でも 1 回だけ試みる。本体（Show・撤去・生成）が失敗し Hide も投げた時は、本体の元の例外を投げ、Hide の例外は Director が 1 回ログする（元の例外を隠さない。D の結果の決め方（最初に失敗した段を保つ）と同じ規則）。本体が成功し Hide だけが投げた時は、今と同じく Hide の例外を投げる。D の helper へは寄せない。
+  - 旧い Add の本体と Hide が両方投げた時の戻り方は、今（Hide の例外を投げる。`SceneDirectorTelemetryTests.HideInFinallyFailure_StopsBeforeLinkedTokenDisposal`）から変わる。意図した変更で、§5 の「戻り方の言明は変えない」の例外として §5.3 に挙げる。製品の code で旧い Add に表示を渡す呼び手は 0（§1.2）。
   - 理由: 旧い Add は「表示の間に来た合流者を同じ世代へ合流させるため、受理を先に行い生成を表示の後まで待たせる」（`Loading.cs:146-157`）。これを公開の契約の上で書くには `IScenes` に「生成の開始を待つ」口が要り、公開面を増やす。製品の呼び手は 0 なので、増やす理由が無い。
 - **D-8 test はどれも実の Scene System を通す。** D の test と「先に Ready、後で Remove」の test は `SceneDirectorTestBase` の実の Director で組む。`IScenes` の fake は作らない。
   - 理由: `SceneRequest`・`SceneRemoval` の constructor は internal で、fake が返す値を作るには A の internal（`SceneInstance`）が要る。A の契約を fake で写すと、fake の振る舞いが A と食い違った時に D の test が誤りを隠す。R2-7 が求める「実の木を少なくとも 1 つ」は全部で満たす。
-- **D-9 遷移の連鎖は Game が持つ（外部計画レビュー 1 巡目 P1-1、2 巡目 P1-1）。** base の発行元は 3 つで、形が違う。(a) Title: start-button の操作の handler（Title は Ready）から `SwitchScene(Title → Home)` を `.Forget()`。(b) Home: `OnStabled` で `SceneFlow.EnterInGame`（`OutGameScene → InGameSession`）を await する。Home を出しているのは (a) の Switch で、その Add が Home の Ready を待つ間に (b) が出る。Home の祖先の撤去が始まるので、外側の Switch の Add は Ready に達しない（`05-scene.md:789` の「Home の形」）。(c) Result: `OnStabled` で `StopWorldOperations()` の後に `SceneFlow.EnterOutGame`（`InGame → Title`）を await する。自分の祖先を外す、hook の中の要求である。D-4 の重なりの拒否の下で (b) をそのまま写すと Rejected(Busy) になる。
-  - 決定: hook から遷移を出す Scene（Home・Result）は、`OnStabled` の中で遷移も前の遷移の結果も await しない。`OnStabled` は同期の仕事（Result の `StopWorldOperations()`）だけをして、`SceneFlow.SwitchAfterArrival(...)` を `.Forget()` で始めて戻る。この関数は順に、(1) 始めた時の `Transitions.Current` を捕まえる（null でもよい）、(2) `Self.WhenReady` を待ち、false なら出さずに終わる、(3) 捕まえた遷移があればその `Result` を待つ（状態は問わない。前の遷移が Hide の失敗や Failed で終わっても、(4) が成り立てば進む）、(4) `Self.IsAvailable` が false なら出さずに終わる（Ready は到達の事実で、今生きている事ではない。Home だけが外された後に、生きている `OutGameScene` を外さない）、(5) `FindAncestor(Self, 名前)` の個体を from にして `Switch` を出す、(6) 結果が Completed でなければ Error を 1 回ログする（今の Title の catch と同じ扱い。Rejected(Busy) もここに入る）。Title は handler から `Switch(Self, Home)` を出し、(6) だけを行う。D は進行中の遷移を `ISceneTransitions.Current`（`SceneTransition?`。進行の印が立っている間だけ非 null）で読ませるだけで、待ち行列を持たない。`SceneTransition.Result` は例外を投げない固定の値で、何人が何回 await しても同じ値を返す（AC26。`SceneRequest.Outcome` と同じ）。外す個体は `Self` と `Parent` を辿って得る（`SceneFlow.FindAncestor(ISceneInstance, string)`。名前の `Find` を使わない）。Result が `OnStabled` で await しなくなって変わるのは、Result が Ready に達してから `InGame` が外れる事だけで、`StopWorldOperations()` が先に走る順は変わらない。SampleGame の Result の経路は EditMode の test にも T3 にも載らないので、形は AC22 の (b) で示す。
+- **D-9 遷移の連鎖は Game が持つ（外部計画レビュー 1 巡目 P1-1、2 巡目 P1-1）。** base の発行元は 3 つで、形が違う。(a) Title: start-button の操作の handler（購読は `OnLoaded` で、押下は Ready の前にも届きうる）から `SwitchScene(Title → Home)` を `.Forget()`。(b) Home: `OnStabled` で `SceneFlow.EnterInGame`（`OutGameScene → InGameSession`）を await する。Home を出しているのは (a) の Switch で、その Add が Home の Ready を待つ間に (b) が出る。Home の祖先の撤去が始まるので、外側の Switch の Add は Ready に達しない（`05-scene.md:789` の「Home の形」）。(c) Result: `OnStabled` で `StopWorldOperations()` の後に `SceneFlow.EnterOutGame`（`InGame → Title`）を await する。自分の祖先を外す、hook の中の要求である。D-4 の重なりの拒否の下で (b) をそのまま写すと Rejected(Busy) になる。
+  - 決定: hook から遷移を出す Scene（Home・Result）は、`OnStabled` の中で遷移も前の遷移の結果も await しない。`OnStabled` は同期の仕事（Result の `StopWorldOperations()`）だけをして、`SceneFlow.SwitchAfterArrival(...)` を `.Forget()` で始めて戻る。この関数は順に、(1) 始めた時の `Transitions.Current` を捕まえる（null でもよい）、(2) `Self.WhenReady` を待ち、false なら出さずに終わる、(3) 捕まえた遷移があればその `Result` を待つ（状態は問わない。前の遷移が Hide の失敗や Failed で終わっても、(4) が成り立てば進む）、(4) `Self.IsAvailable` が false なら出さずに終わる（Ready は到達の事実で、今生きている事ではない。Home だけが外された後に、生きている `OutGameScene` を外さない）、(5) `FindAncestor(Self, 名前)` の個体を from にして `Switch` を出す、(6) 結果が Completed でなければ Error を 1 回ログする（今の Title の catch と同じ扱い。Rejected(Busy) もここに入る）。Title は handler から `Switch(Self, Home)` を出し、(6) だけを行う。Title の handler は、出す前に `SceneFlow.CanStartSwitch(Self, Transitions.IsBusy)` を見て、false なら何もしない（log は Information まで。Error にしない）。`CanStartSwitch` は `self.IsAvailable && !transitionBusy`（`IsAvailable` は Ready に達していて閉じ始めていない事で、Ready を含む。`ISceneInstance.cs:39`）。Ready の前の押下（購読は `OnLoaded` で、Ready の前に届きうる。§1.2）と、遷移の間の連打を Game の側で落とす（外部計画レビュー 3 巡目 P2 と、revision 4 への追加の指摘 2）。D に Ready の前の from を拒む規則は足さない（D-4 は Ready の前の個体を外せる）。D は進行中の遷移を `ISceneTransitions.Current`（`SceneTransition?`。進行の印が立っている間だけ非 null）で読ませるだけで、待ち行列を持たない。`SceneTransition.Result` は例外を投げない固定の値で、何人が何回 await しても同じ値を返す（AC26。`SceneRequest.Outcome` と同じ）。外す個体は `Self` と `Parent` を辿って得る（`SceneFlow.FindAncestor(ISceneInstance, string)`。名前の `Find` を使わない）。Result が `OnStabled` で await しなくなって変わるのは、Result が Ready に達してから `InGame` が外れる事だけで、`StopWorldOperations()` が先に走る順は変わらない。SampleGame の Result の経路は EditMode の test にも T3 にも載らないので、形は AC22 の (b) で示す。
   - 守らない物: 連鎖の途中で別の遷移が割り込めば、後の Switch は Rejected(Busy) で終わり、Game はそれを結果で読める。D はそれを成功にも再試行にもしない。
   - 寿命の契約は変えない（hook の中の要求の規則は `05-scene.md` §5.14 のまま。`OnStabled` から「自分を出している遷移の完了」を await しない事を、遷移の層の doc と `05-scene.md` に例として書く）。
-- **D-10 base の既知の停止と SS-4 の関係（2 巡目 P1-2、追補）。** I4 に書いた順が、旧い Switch を D へ移す事で新しい停止と進行の印の固着になるかを、D を通した比較の test（AC25）で判定する。B は D の型を書いた直後、他の移行の前にこの test を書いて流し、結果を §6 に書く。通れば記録して進む。落ちれば（再現）、B は A を直さず（I6）、D に timeout・成功の偽装・A の内部への接触を入れず、他の実装を続ける。直すのは別の slice（寿命の契約は今のまま。入力は PR #309 の branch の `Remove/*/PStabled` の反例の test だけ。保留をやめる試作の code、Update の活性化の不具合、PR #310 の設計は入力にしない）で、`develop` に入った後にこの branch へ取り込み、base の更新と照合を §0 に記録する。AC25 はどちらの場合も GO の条件である。別の slice が大きな作り直しでしか直せないと分かった時は、既知の回帰を受け入れて入れるかを owner に返す（Phase A の新しい revision）。
+- **D-10 base の既知の停止と SS-4 の関係（2 巡目 P1-2、追補）。** I4 に書いた順が、旧い Switch を D へ移す事で新しい停止と進行の印の固着になるかを、D を通した比較の test（AC25）で判定する。B は §4 の 1 のとおり、旧い側を転送の前の code で先に流し、D の型を書いた直後、他の移行の前に D の側を流し、結果を §6 に書く。通れば記録して進む。落ちれば（再現）、B は A を直さず（I6）、D に timeout・成功の偽装・A の内部への接触を入れず、他の実装を続ける。直すのは別の slice（寿命の契約は今のまま。入力は PR #309 の branch の `Remove/*/PStabled` の反例の test だけ。保留をやめる試作の code、Update の活性化の不具合、PR #310 の設計は入力にしない）で、`develop` に入った後にこの branch へ取り込み、base の更新と照合を §0 に記録する。AC25 はどちらの場合も GO の条件である。別の slice が大きな作り直しでしか直せないと分かった時は、既知の回帰を受け入れて入れるかを owner に返す（Phase A の新しい revision）。
 - **D-11 旧い `SwitchScene` / `GoBack` の糖衣の戻り方（2 巡目 P1-3、追補 2）。** 糖衣は `SceneDirector.Transitions.cs`（A の側）の async の method のままで、D の結果を今の戻り方へ写す。新しい互換の機構は作らない。Add の段は、旧い `AddScene` が使う既存の写し（`SceneDirector.Loading.cs` の `ThrowLegacyNotReady` と、`CompleteLegacyAdd` の Rejected の枝）を、D の結果が持つ `SceneAddOutcome` に当てる。戻る時点は D の結果の後（Hide の後）で、今と同じ。
 
   | D の結果 | 糖衣の戻り |
@@ -199,10 +203,11 @@ test の完全名の接頭辞: Framework は `OneStarMaker.Tests.SceneSystem.`�
   | Canceled | `OperationCanceledException` |
   | Failed・段 Show | Show の元の例外 |
   | Failed・段 RemoveFrom | `SceneReleaseFailedException` の `InnerException`（最初の解放の元の例外。今の旧い Unload が投げる物）。無ければ `SceneReleaseFailedException` |
-  | Failed・段 AddTo | 既存の写しのとおり。生成の失敗は元の例外。hook が投げた取消の例外と、親の撤去で Ready に達しなかった場合は正常に戻る。閉鎖は `ObjectDisposedException`。閉じ始めた親は `InvalidOperationException` |
+  | Failed・段 AddTo | 既存の写しのとおり。生成の失敗は元の例外。hook が投げた取消の例外と、親の撤去で Ready に達しなかった場合は正常に戻る。閉鎖は `ObjectDisposedException`。閉じ始めた親は `InvalidOperationException`。祖先が Ready に達しなかった時（D-4）は、今の旧い Add の後処理と同じく、祖先の `SceneEnd.Failure` が取消の例外なら正常に戻り、他の例外ならその例外を投げ、null なら正常に戻る |
   | Failed・段 Hide だけ | Hide の例外（今と同じ） |
   | Completed | 正常 |
 
+  - 名前の R-3 は、名前を個体に変える前に、今の `ThrowIfStreamByDistanceCandidate` を from と to の名前で呼んで行う（失敗したタスク、Show 0 回。今と同じ）。from の名前がロードされていなくても検査する（D の R-3 は from の個体が無いと to しか見ないので、糖衣の側で保つ。外部計画レビュー 3 巡目 P1-3）。GoBack の糖衣は D の GoBack の R-3（履歴の先頭の 2 つの名前）に任せる。
   - from の名前は `Find` で個体にし、無ければ from なしの遷移にする。この時は履歴を積まない（今は名前だけで積む）。意図した変更で、存在しない from の履歴は作らない。旧い名前のための内部の API や履歴の偽装は作らない。
   - 正常に戻るが Ready に達しなかった場合に履歴を積まないのも、I3 による意図した変更である。
 
@@ -223,7 +228,7 @@ test の完全名の接頭辞: Framework は `OneStarMaker.Tests.SceneSystem.`�
 
 ### 2.8 判定定義
 
-- **GO:** AC1〜AC26 の名指しの test が限定 run の XML に在って `Passed`、§5.2 の機械検査が全部通る、§5.4 の patch ごとに名指しの test が赤、I6 の diff の点検（A・B の file の hunk が §3 の行に対応する）が通る、AC15 の T3 の観測が §5 の検証経路の期待どおり。
+- **GO:** AC1〜AC28 の名指しの test が限定 run の XML に在って `Passed`、§5.2 の機械検査が全部通る、§5.4 の patch ごとに名指しの test が赤、I6 の diff の点検（A・B の file の hunk が §3 の行に対応する）が通る、AC15 の T3 の観測が §5 の検証経路の期待どおり。
 - **NO-GO:** どれかが満たない。証拠が欠ける（XML に無い・patch の run が無い）時も NO-GO で、判定不能を GO にしない。
 
 ### 2.9 その他
@@ -240,10 +245,10 @@ test の完全名の接頭辞: Framework は `OneStarMaker.Tests.SceneSystem.`�
 | `SceneSystem/Transitions/ISceneTransitions.cs`（新） | 遷移の公開の入口 | 新規 | 0 → 70 |
 | `SceneSystem/Transitions/SceneTransition.cs`（新） | 要求の値・結果・options・enum・履歴の entry | 新規 | 0 → 220 |
 | `SceneSystem/Transitions/SceneTransitions.cs`（新） | D の実装（手順・履歴・表示・進行の印・R-3・span） | 新規。`Transitions.cs` の手順と telemetry を移す | 0 → 320 |
-| `SceneDirector.Transitions.cs` | 旧い Switch・GoBack・`ClearHistory` の D への転送と戻り方の写し | 手順・履歴・計画を消して転送だけにする | 280 → 80 |
+| `SceneDirector.Transitions.cs` | 旧い Switch・GoBack・`ClearHistory` の D への転送と戻り方の写し | 手順・履歴・計画を消して転送だけにする。名前の R-3 の検査（`ThrowIfStreamByDistanceCandidate`）は糖衣の先頭に残す（D-11） | 280 → 90 |
 | `SceneDirector.cs` | A | 履歴の field と entry の型を消し、D を作って持つ。`CanGoBack` を転送に | 523 → 515 |
-| `SceneDirector.Loading.cs` | A・B | 遷移計画の起動（`:394-410`）を消す | 1737 → 1722 |
-| `SceneDirector.Unloading.cs` | 旧い Unload の包み | Hide を finally へ（I2） | 765 → 770 |
+| `SceneDirector.Loading.cs` | A・B | 遷移計画の起動（`:394-410`）を消す。旧い Add の表示の Hide の経路（D-7: Show の catch で Hide、印を Hide の前に下ろす、本体と Hide の複合の失敗で元の例外と Hide の log） | 1737 → 1730 |
+| `SceneDirector.Unloading.cs` | 旧い Unload の包み | Hide を finally へ（I2）。本体と Hide の複合の失敗で元の例外と Hide の log（D-7） | 765 → 775 |
 | `SceneDirector.Instances.cs` | A | `BindInstance` に `Transitions` を渡す | ±2 |
 | `SceneDirector.DebugSnapshot.cs` | E | 履歴を `Transitions.History` から読む | 86 → 86 |
 | `SceneLifetime.cs` | A | `TransitionPlanned` を消す | −1 |
@@ -251,8 +256,8 @@ test の完全名の接頭辞: Framework は `OneStarMaker.Tests.SceneSystem.`�
 | `ISceneQuery.cs` | 名前の query | doc の遷移計画の案内を `Transitions` へ直す | ±1 |
 | `SceneTransitionPlan.cs` | — | 削除 | 22 → 0 |
 | `ISceneController.cs` | 旧い入口 | doc（糖衣、重なりの拒否） | 115 → 120 |
-| SampleGame `SceneFlow.cs`・`TitleScene.cs`・`HomeScene.cs`・`ResultScene.cs` | 画面の流れ（連鎖の所有者） | `ISceneTransitions` と外す個体で切り替える（`FindAncestor`・`SwitchAfterArrival`。D-9） | 49 → 80、他は小 |
-| SampleGame `Tests/Scene/SceneFlowTests.cs`（新） | `FindAncestor` の test（`ISceneInstance` の小さな fake） | 新規 | 0 → 60 |
+| SampleGame `SceneFlow.cs`・`TitleScene.cs`・`HomeScene.cs`・`ResultScene.cs` | 画面の流れ（連鎖の所有者） | `ISceneTransitions` と外す個体で切り替える（`FindAncestor`・`SwitchAfterArrival`・`CanStartSwitch`。D-9） | 49 → 90、他は小 |
+| SampleGame `Tests/Scene/SceneFlowTests.cs`（新） | `FindAncestor`・`CanStartSwitch` の test（`ISceneInstance` の小さな fake） | 新規 | 0 → 100 |
 | `05-scene.md` | 契約の文書 | §5.3・§5.4・§5.5・`:318`・`:361`・履歴の説明・§5.14 の注入の行 | — |
 
 行数の警報: `SceneDirector.Loading.cs`（1737）と `SceneDirector.Instances.cs` は既に 500 行を超えるが、このスライスは減らすか 2 行だけ触る。分割は SS-5。新しい 3 file は 500 行の内。D の責務は 1 つ（遷移の手順と状態）。
@@ -261,18 +266,18 @@ I6 の点検の対象: A・B の file（`SceneDirector*.cs`・`SceneLifetime.cs`
 
 ## 4. 実装計画
 
-1. D の型（`Transitions/` の 3 file）。直後に AC25 の比較の test を書いて流し、結果を §6 に書く（D-10）。続けて D の test（AC2〜AC11・AC16・AC26）。
-2. `SceneDirector` の配線（D-2）、旧い Switch の転送（AC12）、`CreateTransitionPlan` の削除（D-3）、Unload の Hide（AC13）。
+1. 最初に、AC25 の (b)（旧い `SwitchScene`）の test を書き、旧い Switch を D への転送に変える前の code で流し、結果（終わったか、戻り方、`P`・`N`・`M` の終わり方）を §6 に書く。次に D の型（`Transitions/` の 3 file）を書き、AC25 の (a) を流して結果を §6 に書く（D-10）。続けて D の test（AC2〜AC11・AC16・AC26・AC27 の (a)）。
+2. `SceneDirector` の配線（D-2）、旧い Switch の転送（AC12・AC27 の (b)）と、転送の後の AC25 の (b)、`CreateTransitionPlan` の削除（D-3）、Unload の Hide（AC13）。
 3. IL の境界検査（AC1）と「先に Ready、後で Remove」の test（AC14）。
-4. SampleGame の移行（AC15）。
+4. SampleGame の移行（AC15・AC28）。
 5. `05-scene.md`、`ISceneController` の doc。
 
 Phase A へ戻す条件: D の手順が `IScenes`・`ISceneInstance`・`SceneRequest`・`SceneRemoval` の public で書けない（public を足す必要が出た）時。`SceneState` か寿命の契約を変える必要が出た時。D-11 の表と食い違う戻り方を言明する既存の guard が、§5.3 の表に無いのに見つかった時。
 
 ## 5. テストとレビュー計画
 
-- **既存の test の書き直し（D-7）:** 旧い Add / Unload の Show の失敗の後に Hide が呼ばれない事を言明する既存の test（`SceneDirectorTelemetryTests` の `ThrowingDisplay`・`GatedFailingDisplay` を使う物、`SceneLegacyCompatTests` の表示の物）は、B が言明を読んで、Hide の回数の言明を I2 に合わせて書き直し、§5.3 の表に足す。戻り方（例外の型・span）の言明は変えない。
-- **起点 filter（T1）:** `OneStarMaker.Tests.SceneSystem.SceneTransitions|OneStarMaker.Tests.SceneSystem.ReadyFirstTransitionTests|OneStarMaker.Tests.SceneSystem.SceneDirectorTransitionTests|OneStarMaker.Tests.SceneSystem.SceneLegacyCompatTests|OneStarMaker.Tests.SceneSystem.SceneDirectorDebugSnapshotTests|OneStarMaker.Tests.SceneSystem.SceneDirectorTelemetryTests|OneStarMaker.Tests.SceneSystem.ScenesDebugCommandTests|SampleGame\.Tests|OneStarMaker\.Tests\.(SampleGame|Streaming|Bootstrap)`（SampleGame の test は namespace が 2 系統ある。画面の流れと test の fake の `ISceneController` 実装があるので全体）。B は変えた型・member を参照する test を検索で足す。
+- **既存の test の書き直し（D-7）:** 旧い Add / Unload の Show の失敗の後に Hide が呼ばれない事を言明する既存の test（`SceneDirectorTelemetryTests` の `ThrowingDisplay`・`GatedFailingDisplay` を使う物、`SceneLegacyCompatTests` の表示の物）は、B が言明を読んで、Hide の回数の言明を I2 に合わせて書き直し、§5.3 の表に足す。戻り方（例外の型・span）の言明は変えない。例外は 1 つで、本体と Hide が両方投げた時の旧い Add の例外（D-7。§5.3 に挙げた test）だけを変える。
+- **起点 filter（T1）:** `OneStarMaker.Tests.SceneSystem.SceneTransitions|OneStarMaker.Tests.SceneSystem.ReadyFirstTransitionTests|OneStarMaker.Tests.SceneSystem.SceneDirectorTransitionTests|OneStarMaker.Tests.SceneSystem.SceneLegacyCompatTests|OneStarMaker.Tests.SceneSystem.SceneDirectorDebugSnapshotTests|OneStarMaker.Tests.SceneSystem.SceneDirectorTelemetryTests|OneStarMaker.Tests.SceneSystem.ScenesDebugCommandTests|OneStarMaker.Tests.SceneSystem.SceneFailureReclaimTests|SampleGame\.Tests|OneStarMaker\.Tests\.(SampleGame|Streaming|Bootstrap)`（SampleGame の test は namespace が 2 系統ある。画面の流れと test の fake の `ISceneController` 実装があるので全体）。B は変えた型・member を参照する test を検索で足す。
 - **判定必須テスト:** §2.3 の表の test の限定 run（patch なし）1 回と、§5.4 の patch の run。全 EditMode 回帰は含めない。
 - **全回帰ゲート:** 最終の head で空 filter・`-WithGraphics` を 1 回（`flow.md`）。適用除外なし。
 - **実機の証拠（T3）:** AC15 の Editor の Play を判定 C で 1 回。SampleGame に画面の流れの EditMode の test は無い〔確認。`SampleGame/Tests` に `TitleScene`・`HomeScene`・`SceneFlow` を使う test は Build の end-to-end の 3 file と背景の controller の 1 file だけ〕。`ILoadingDisplay` の実装は Null のままで、見た目の条件は無い。
@@ -348,21 +353,45 @@ Phase A へ戻す条件: D の手順が `IScenes`・`ISceneInstance`・`SceneReq
 
 **影響する A2 観点の再レビュー（2 巡目の反映）。** 責務配置・依存・所有者（R-A の観点）は変えていない（`SwitchAfterArrival` は Game の `SceneFlow`、糖衣の写しは A の既存の関数）。不変条件の文言は I3 の書き分けと I4 の前提だけで、反証の観点は次の外部計画レビューが修正差分で読む。A2 の再レビューはしない。
 
+**revision 4 への追加の指摘**（PR #308 のコメント、対象 `6e920249`、2026-12-19 09:37）。code の読解による指摘 2 件と、書き方の提言 1 件。
+
+| # | 指摘（要点） | 採否 | 反映 |
+|---|---|---|---|
+| 4-1 | I4 と D-4 の「Title の形（`OnStabled` から自分を外す遷移を出す）」は revision 3 までの前提のまま。D-9 の後の 3 つの発行元はどれもこの形ではない | 採用 | I4 を「この形を取り得るのは、hook から旧い糖衣か D を呼ぶ利用者の code」に直した。D-4 の `TitleScene` の参照を消した。AC25 は残す |
+| 4-2 | Title の handler の購読は `OnLoaded` で、Ready の前の押下が届きうる。D-9 (a) の「Title は Ready」は code から言えない | 採用（3 巡目 P2 と同じ） | §1.2 に書いた。D-9 で Title の handler は `SceneFlow.CanStartSwitch`（Ready・`IsAvailable`・busy でない）を見てから出す。AC28、M6、P28・P29 |
+| 4-3 | base の振る舞いを書く文は、行の読解でなく probe か test の実行の記録を根拠にする | 一部採用 | Phase A では Unity を流さない（`phases-and-handoff.md` の検証経路の成立）。代わりに、base の振る舞いに頼る受け入れ条件は、頼る事実を test の中で観測し、観測できなければ test が落ちる形にした（AC25 の (a)(b) の `IsClosing`、AC27 の `HasReachedReady`）。この HANDOFF の〔確認〕は code の読解の印で、実行の記録ではない。I4 の `Legacy/PStabled/PStabled` が通り `Remove/*/PStabled` の 6 組と `Legacy/*/PStabled` の 5 組が落ちた事は、対照の run（`939bcc89`）の XML で確かめた |
+
+**外部計画レビュー 3 巡目**（PR #308 のコメント、対象 `6e920249`、2026-12-19 14:39）。方向は支持、凍結は下の修正の後。指摘は base の code と既存の test で確かめ、全部当たっていた。
+
+| # | 指摘（要点） | 採否 | 反映 |
+|---|---|---|---|
+| 3-P1-1 | AC25 は子なしの形でも書け、子なしでは base でも止まらないので、既知の停止を見逃しうる | 採用 | AC25 を PR #309 の branch の木（`R → P → {N, M}`、`N`・`M` は `NecessaryAlways`）に固定し、`P` の `OnStabled` のゲート、Show の完了、`IsClosing` と `Y` の未開始の観測、終わりの言明（`P`・`N`・`M`、元の `Add`、`Result`、Hide 1 回、busy の解除、次の受理）を書いた。旧い Switch は転送の前の code でも流して §6 に残す（§4 の 1）。D は `IScenes.Remove` を使い、同じ時点の `Remove` は base で終わらないので、再現すると予想する（I4） |
+| 3-P1-2 | 旧い Switch は対象の Ready の後に祖先の Ready を待ち、祖先の失敗を投げる。D の AddTo が対象の Ready だけで Completed にすると、履歴を積んだ後で例外へ写せない | 採用（互換を保つ側） | D-4 の AddTo の段に、まだ Ready でない祖先の `WhenReady` を待ち、false なら段 AddTo の失敗（例外は祖先の `SceneEnd.Failure`）を足した。着いていない画面を履歴に載せないためで、owner の裁定が要る互換の変更はしない。D-11 の表の AddTo の行、AC27、P25 |
+| 3-P1-3 | (a) 糖衣が from を `Find` してから R-3 を検査すると、ロードしていない候補の from を拒否しない。(b) 旧い Add は Hide の失敗で finally からもう 1 回 Hide する。§3 の `Loading.cs` に D-7 が無い。(c) 旧い Add の本体と Hide の複合の失敗は、既存の test が Hide の例外を期待する | 採用 | (a) D-11 に名前の R-3 を個体に変える前に行うと書き、P26（既存の guard が名指し）。(b) D-7 に印を Hide の前に下ろすと書き、AC13 の (e)、P27、§3 の `Loading.cs` の行。(c) D-7 の本体の例外を優先する規則を保ち、既存の test の書き直しを §5 と §5.3 に例外として挙げた。AC13 の (f) |
+| 3-P2-1 | Title の Ready の前の押下と連打 | 採用 | 4-2 と同じ |
+| 3-P2-2 | 旧い Switch の Show の取消の test は Hide 0 回を期待する。AC9 に取消を足す | 採用 | §5.3 に Hide の言明だけを 0 から 1 に直すと書いた。AC9 に AC3 を足した |
+| 3-P2-3 | M3 は D-3 が残す `21-scene-streaming.md:386` に一致する | 採用 | M3 からその file を除いた |
+
+**影響する A2 観点の再レビュー（3 巡目と追加の指摘の反映）。** 責務配置・依存・所有者（R-A の観点）は変えていない。D-4 の祖先の待ちは `ISceneInstance` の public だけを使い（I1 の内）、`CanStartSwitch` は Game の `SceneFlow` に置く。不変条件の主張は変えていない（I4 は前提の説明を直しただけ）。受け入れ条件は AC27・AC28 を足し、AC9・AC12・AC13・AC25 を強めた。どれも誤った実装を落とす側への変更なので、A2 の再レビューはしない。`flow.md` の「3 巡目が要るなら、読むレビューを重ねない」に従い、4 巡目の読むレビューは頼まない。残る未知（AC25 が再現するか）は Phase B の冒頭の実測（§4 の 1）で測る。
+
 ### 5.2 機械検査
 
 | # | 検査 | 方法 |
 |---|---|---|
 | M1 | I1 | AC1 の IL の走査（`System.Reflection` の `MethodBody.GetILAsByteArray` と `Module.ResolveMember` で、call・field・type の operand を解く。外部の依存を足さない）。走査の対象は名前空間 `OneStarMaker.Runtime.SceneSystem.Transitions` の型の全部と nested。AC14 の手順の型にも同じ検査器を当てる |
 | M2 | AC15 | `git grep -nE "[sS]ceneController\s*\.\s*(SwitchScene|GoBack|ClearHistory)\s*\(" -- unity/Assets/SampleGame ':!unity/Assets/SampleGame/Tests'` が 0 件（旧い入口の呼び出しだけを見る。新しい `Transitions.GoBack` 等と comment は拾わない） |
-| M3 | AC17 | `git grep -n "CreateTransitionPlan\|SceneTransitionPlan\|TransitionPlanned\|ExecuteTransitionPlan" -- unity/Assets` が 0 件 |
+| M3 | AC17 | `git grep -n "CreateTransitionPlan\|SceneTransitionPlan\|TransitionPlanned\|ExecuteTransitionPlan" -- unity/Assets ':!unity/Assets/Docs/Architecture/21-scene-streaming.md'` が 0 件（`21-scene-streaming.md:386` は経緯の記録で D-3 が残すので除く） |
 | M4 | 常時契約 | 新しい・編集した `.cs` の先頭の `#nullable enable`、`record` 0、`contract-audit`・`docs-audit` |
 | M5 | I6 | `git diff <base> <head> -- <§3 の A・B の file>` の hunk を §3 の行と突き合わせる（判定 C の担当が読む） |
+| M6 | AC28 | `git grep -n "CanStartSwitch" -- unity/Assets/SampleGame/OutGame/Title/TitleScene.cs` が 1 件以上で、その行が start-button の handler の中に在り、遷移を出す呼び出しより前に false で戻る（判定 C の担当が読む） |
 
 ### 5.3 書き直す・消す test の対応
 
 | 既存の test | 扱い |
 |---|---|
-| `SceneDirectorTransitionTests` の R-3 の 7 件、取消の 2 件、GoBack・`ClearHistory`・from なし | 残す（旧い入口の戻り方の guard。AC12）。`SwitchScene_ReplacesScene_AndRecordsHistory` の履歴の言明は完了の後の値なので変わらない |
+| `SceneDirectorTransitionTests` の R-3 の 7 件、取消の 2 件、GoBack・`ClearHistory`・from なし | 残す（旧い入口の戻り方の guard。AC12）。`SwitchScene_ReplacesScene_AndRecordsHistory` の履歴の言明は完了の後の値なので変わらない。例外は次の行 |
+| `SceneDirectorTransitionTests.SwitchScene_CanceledWhileShowing_DoesNotChangeScenesOrHistory` | Hide の回数の言明だけを 0 から 1 に直す（I2。Show を始めた遷移は Hide を 1 回試みる）。取消の例外、`A` が `Stable`、`B` が無い、履歴 0 の言明は保つ |
+| `SceneDirectorTelemetryTests.HideInFinallyFailure_StopsBeforeLinkedTokenDisposal` | 投げられる例外の言明を Hide の例外（`InvalidOperationException` "hide failure"）から本体の元の例外（`ArgumentException` "body failure"）に直し、Hide の例外の log 1 回の言明を足す（D-7。AC13 の (f)）。呼び出しの列 `{Show, Hide}`（Hide 1 回）、alert 0、span 0、linked token の言明は保つ |
 | `ExecuteTransitionPlan_StreamByDistanceCandidate_UsesCommonGuard`、`PlanDisplayWait_DoesNotSwitchReplacement` | 削除（D-3。言明の対象が無くなる）。R-3 の共通の守りは D の `Switch` が持つ（`Switch` と `GoBack` の R-3 の test が覆う） |
 | `SceneLegacyCompatTests` の遷移計画の 2 か所 | 削除か、計画を返さない形へ書き直す（言明が計画の起動なら削除、戻り方なら書き直す）。B が言明を読んで表に書く |
 | `SceneDirectorDebugSnapshotTests.Capture_AfterSwitchFailsPastPointOfNoReturn_HistoryEntryRemains` | I3 に合わせて改名して書き直す（`Capture_AfterSwitchFailsPastPointOfNoReturn_HistoryUnchanged`。失敗の後に entry が無い）。AC16 の名指しはこの名前 |
@@ -400,6 +429,11 @@ Phase A へ戻す条件: D の手順が `IScenes`・`ISceneInstance`・`SceneReq
 | P22 | D の R-3 で from を検査しない | AC24 | `Switch_StreamByDistanceFrom_Throws` |
 | P23 | 旧い `SwitchScene` の糖衣が、Add の段で hook が投げた取消の例外を例外として返す | AC12 | `SceneDirectorTransitionTests.SwitchScene_AddToHookThrowsOce_ReturnsNormally` |
 | P24 | `SceneTransition.Result` が 2 回目の await で例外を投げる（1 回きりの待ちを返す） | AC26 | `Result_MultipleAwaiters_GetSameFixedValue` |
+| P25 | D の AddTo の段が、新しい個体の Ready だけで成功にする（祖先の Ready を待たない） | AC27 | `Switch_TargetAncestorFailsAfterTargetReady_FailsAtAddTo`、`SceneDirectorTransitionTests.SwitchScene_TargetAncestorFails_ThrowsAncestorFailure` |
+| P26 | 旧い `SwitchScene` の糖衣が、from の名前を個体に変えた後にだけ R-3 を検査する（ロードしていない from の名前を検査しない） | AC12 | `SceneDirectorTransitionTests.SwitchScene_StreamByDistanceCandidate_RejectsFromAndTo` |
+| P27 | 旧い `AddScene` の表示の印を、今と同じく Hide の成功の後に下ろす（Hide が投げると finally でもう 1 回呼ぶ） | AC13 | `SceneLegacyCompatTests.LegacyAdd_HideFails_HidesOnce` |
+| P28 | `SceneFlow.CanStartSwitch` が busy を見ない | AC28 | `SampleGame.Tests.Scene.SceneFlowTests.CanStartSwitch_WhileBusy_IsFalse` |
+| P29 | `SceneFlow.CanStartSwitch` が `IsAvailable` の代わりに `HasReachedReady` を見る（閉じ始めた・終わった Title から出す） | AC28 | `SampleGame.Tests.Scene.SceneFlowTests.CanStartSwitch_Leaving_IsFalse` |
 
 ## 6. Phase B 実装結果
 
