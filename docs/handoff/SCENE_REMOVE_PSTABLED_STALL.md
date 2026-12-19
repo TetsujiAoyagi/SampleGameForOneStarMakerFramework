@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（外部実装レビューの非阻害の指摘 XI-1 を test に入れる。§7。発見 C と独立レビューはその後の head で行う）
+- status: `C`（発見 C と独立レビュー。XI-1 は §6 の末尾の小節で入れた）
 - branch: `claude/scene-remove-pstabled-stall`（`develop` の `0bca1e21` から）
 - implementation base commit: `0bca1e21`（PR #306 のマージ後の `develop`。code の行番号は全部この commit の物）
-- implementation head commit: `7314f2cfce7969054821ab2bf189b4b628500e46`
+- implementation head commit: この票を含む commit
 - A3 凍結記録: owner（root）、2026-12-20、対象 revision 1。根拠: 統合案（`09867171`）への外部計画レビュー（PR #312 のコメント、2026-12-19T19:50Z）が「A3 凍結可。D-1 に阻害事項なし」と返し、owner が「外部レビューして blocker なし。凍結しよ」と指示した（会話の指示）。凍結の時に足したのは、同じレビューが勧めた P2 の言明の変更先と D-1 の原因の決定の説明（§5.1 の「外部計画レビュー」）と、この §0 だけで、条件の意味・合否は変えていない
 - risk: `high`（撤去の所有と寿命の調停（失敗の回収が誰の終わりを待つか）と、並行する撤去の間の所有を変える）
 - owner: root（依頼者）
@@ -15,18 +15,17 @@
 - harvest to: `unity/Assets/Docs/Architecture/05-scene.md` §5.14 の「確かめていること」（足した test class の名前だけ。契約の本文は変えない）、`docs/handoff/SCENE_SYSTEM_PROGRAM.md` §9 の SS-4a の完了の記録
 - 由来: SS-4 の HANDOFF（branch `claude/ss4-transition-contract` の `docs/handoff/SCENE_SYSTEM_SS4_TRANSITION_CONTRACT.md`）の I4・D-10・§4 の「GO までの道」。SS-4 の Phase B の最初の実測で、AC25 の (a)（遷移の層の `Switch(P, Y)` を `P` の `OnStabled` から出す）が止まった。SS-4 はこの slice が `develop` に入るまで判定 C へ進まない（SS-4 の §0 の票）
 - Phase A snapshot の取得案内・状態: 不要（判定 C の照合 script・機械向けの期待値を持たない。凍結する入力は tracked の HANDOFF だけ）
-- Phase B result snapshot の取得案内・状態: 不要（判定 C は自分の run の XML で判定する。B の base 実測と T1 の生の結果は作業の checkout の `TestResults/`（git 管理外。`ss4a-b1-base`・`ss4a-b2-t1`・`ss4a-b3-t1extra`）にあり、正本にしない。§6 に要約した）
+- Phase B result snapshot の取得案内・状態: 不要（判定 C は自分の run の XML で判定する。B の base 実測と T1 の生の結果は作業の checkout の `TestResults/`（git 管理外。`ss4a-b1-base`・`ss4a-b2-t1`・`ss4a-b3-t1extra`・`ss4a-b4-xi1`）にあり、正本にしない。§6 に要約した）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（独立レビューを起動する担当が、implementation head の完全 diff・凍結した §1〜§5・§6 の T0・T1 の結果から作る。発見 C の所見を入れない）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（差し戻しではなく、外部実装レビューの非阻害の指摘 XI-1 の採用を入れる。§7 の「外部実装レビュー」）。する事は 1 つだけ: `SceneRemovedLoadFailureTests` の AC1（`Remove_DuringLoad_ThenOwnOnStabledThrows_Converges`）で、`P`・`N`・`M` の各 `release:<id>` が **ちょうど 1 回** である事を言明する（`AssertOnce` の「高々 1 回」は AC2〜AC4 のために残し、AC1 だけに足す。AC1 の他の言明・AC2〜AC4・製品の code・§1〜§5 は変えない）。足した後に、限定 filter（§5 の判定必須の filter、19 case）を T1 として 1 回流す。もし AC1 のどれかの case で release がちょうど 1 回にならなければ、それは新しい事実なので、§4 の「Phase A へ差し戻す条件」と `phases-and-handoff.md` の新しい事実の分類で扱い、直さずに §6 に書いて止まる。
-  - 記録の書き方: §6 の末尾に「XI-1 の追加」の小節を書く（変えた所、T1 の run の head・filter・step・XML の件数・所要）。§6 には外部レビューの所見の文・レビュー担当の名を写さず、「§7 の XI-1」とだけ参照する（§6 は独立レビューの blind 入力に入るため）。
-  - commit: test と HANDOFF を 1 つの commit にし、§0 の implementation head 欄の値全体を「この票を含む commit」にする。status を `C`、票を次の担当（発見 C と独立レビュー）向けに書き直す: 発見 C は §0〜§8 を読み、XI-1 の追加が AC1 の意味・合否を変えていない事も確かめる。独立レビューは進行役が作る blind 入力だけを読む。その後の工程は `flow.md` の順（判定 C → 証拠の監査 → 全回帰ゲート → Phase D）。push して、最終メッセージに push した SHA を書く。PR の状態ブロックは進行役が更新する。
-  - 読む範囲: §0〜§6、§7 の「外部実装レビュー」。
-  - 必要な権限: Unity の EditMode の限定 run（sandbox の外。他の session の Unity と重ねない）。
+  - 次の Phase・役割: 発見 C と独立レビュー（`risk: high` なので両方。互いの所見を渡さない）。どちらも implementation head（この票を含む commit。XI-1 の追加を含む）の base `0bca1e21` からの完全 diff を読む。発見 C は構造・契約のレビュー（責務マップとの適合、§2.2 の不変条件、§5.2 の機械検査）に加え、§6 の「XI-1 の追加」が AC1 の意味・合否を変えていない事（凍結した AC1・S1・I2 を満たす実装を落とさない事。§7 の XI-1 の採否の理由）を確かめる。独立レビューは進行役が作る blind 入力（§0 の C' blind bundle の欄）だけを読む。両方のレビューに未解決の阻害の指摘が無くなったら、`flow.md` の順（判定 C → 証拠の監査 → 全回帰ゲート → Phase D）で進む。阻害の指摘は B へ戻す。
+  - 記録の書き方: 発見 C は §7 に、独立レビューは §8 に、結果の要約と未解決の指摘だけを書く（巡ごとの経過は PR のコメント）。記録 commit では implementation head 欄に、起動時に渡された SHA（この票を含む commit の SHA）を書き、句のままにしない。
+  - 読む範囲: 発見 C は §0〜§8（`SKILL.md` の既定）。独立レビューは HANDOFF を読まず、blind 入力だけ。
+  - 必要な権限: 発見 C・独立レビューは読むだけで、Unity の run は無い（判定 C の限定 run と patch P1〜P4 の run は判定 C の担当。sandbox の外。他の session の Unity と重ねない）。
   - 起動の形（進行役、2026-12-20 追記）: 各担当は、進行役が非対話（`claude -p` 等）で 1 工程ずつ起こす。owner は寝ていて答えられず、進行役も途中の問いに答えられない。担当は確認を求めず、決められる事は決めて記録し、停止規則に当たったら理由を PR のコメントと最終メッセージに書いて終える。他の担当・session を起こさない（次の担当は進行役が起こす）。各工程の出口で、自分の記録 commit を push し、最終メッセージに push した SHA を書く。Unity を起動する前に、全 checkout の `Unity.exe` を数え（CIM）、他の Unity が居れば終わるまで待つ。長い Unity の run は `Start-Process` で切り離し、10 分以内の前景の確かめを繰り返して待つ（turn を終えると非対話の session が終わるため）。
-  - 停止規則: 上の新しい事実に当たったら止まる。Phase A へ戻す条件は §4 のまま。
-  - 引き渡さないもの: PR #309 の試作の製品 code・PR #310 の設計は入力ではない。B の T1 の XML は判定 C の証拠ではない。
+  - 停止規則: 現在の問いを阻害する指摘は B へ戻す。Phase A へ戻す条件は §4 のまま。新しい事実は `phases-and-handoff.md` の新しい事実の分類で扱う。
+  - 引き渡さないもの: PR #309 の試作の製品 code・PR #310 の設計は入力ではない。B の T1 の XML は判定 C の証拠ではない。発見 C の所見を独立レビューへ渡さない。
   - task: Artifact Storage と workflow の taskId は `ss4a-pstabled-stall`（進行役が start 済み）。
 ## 1. A0 planning packet
 
@@ -278,6 +277,13 @@ patch の file は判定 C の担当が言明から書く。名指しの test �
 **手順の読み。** `phase-b.md` の Unity テストの項は B の Unity テストを A3 で凍結した task に限り、`flow.md`（優先）は A3 で起点 filter を凍結していれば T1 を実装の担当が流してよいとする。この HANDOFF は §5 で起点 filter を、§0 の票で T1 の実行の権限を凍結しているので、T1 を B で流した。
 
 **担当。** 実装・T1: この Phase B の session（A1 起草・A3 統合とは別の session）。
+
+**XI-1 の追加（§7 の XI-1）。**
+
+- 変えた所: `SceneRemovedLoadFailureTests.Remove_DuringLoad_ThenOwnOnStabledThrows_Converges`（AC1）だけに、`AssertNothingLeftAsync` の後で `P`・`N`・`M` の各 `release:<id>` がちょうど 1 回である言明を足した（理由の comment 付き）。`AssertOnce` の「高々 1 回」は AC2〜AC4 と共用のまま変えていない。AC1 の他の言明・AC2〜AC4・製品の code・§1〜§5 は変えていない。
+- T1（この追加を含む head。製品の code は `7314f2cf` と同じ）: filter は §5 の判定必須の filter `OneStarMaker\.Tests\.SceneSystem\.SceneRemovedLoadFailureTests\.`。`tools/Harness/watch-unity-run.ps1` 越しで、step `passed`・exit 0、XML 19 / 19 / 0 / 0（total / passed / failed / skipped）・root `Passed`、AC1 の 6 case は全部 `Passed`、compile error 0、見張りは自然終了（`forcedStop` 偽）、所要 約 75 秒（見張りの開始から終了まで）。生の結果は作業の checkout の `TestResults/ss4a-b4-xi1`（git 管理外。正本にしない）。
+- `pwsh tools/contract-audit.ps1` は違反なし。
+- 新しい事実の分類: なし（AC1 のどの case も release はちょうど 1 回だった）。
 
 ## 7. Phase C
 

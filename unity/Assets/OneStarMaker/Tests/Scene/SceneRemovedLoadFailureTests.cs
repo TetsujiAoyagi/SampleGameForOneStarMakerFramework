@@ -292,6 +292,14 @@ namespace OneStarMaker.Tests.SceneSystem
             AssertOrder(run, withRoot: false);
             await AssertNothingLeftAsync(run, liveGenerations: 1);
 
+            // この木では外す時点のどれでも P・N・M の Unity のロードは終わり、解放の失敗も入れないので、
+            // 何も残さずに終えた実装は各世代をちょうど 1 回解放する。AssertOnce の「高々 1 回」だけでは、
+            // 解放を飛ばして終端を公開する誤り（解放の記録が無いと AssertOrder も順を見ない）を見逃す。
+            foreach (var id in new[] { "P", "N", "M" })
+            {
+                Assert.That(Count("release:" + id), Is.EqualTo(1), Snapshot(run.Scenario + " released exactly once: " + id));
+            }
+
             Assert.That(_thrown, Is.Not.Null, run.Scenario + ": OnStabled of P threw");
             var pEnd = await run.P.WhenEnded;
             Assert.That(pEnd.Reason, Is.EqualTo(SceneEndReason.Failed), Snapshot(run.Scenario + " P reason"));
