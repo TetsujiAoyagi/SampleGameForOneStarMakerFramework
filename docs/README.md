@@ -95,6 +95,8 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **参照フライトの予備確認:** `STREAMING_REFERENCE_FLIGHT_SPIKE.md` は、取り下げた S-9-1 の計画で確かめた事実の `research` の記録。実装指示ではない。owner は root、期限は 2027-01-31 または S-9-5 の HANDOFF への取り込み。harvest 先は S-9-5 の A0。
 
+**Scene の寿命の設計:** `SCENE_LIFETIME_DESIGN.md` は、Scene System の寿命の機構（生成・撤去・取消・失敗の回収・木の閉じ）の設計である（個体に手順は 1 本、外からの入力は「閉じた」の 1 つ、止められないロードは名前ごとの枠）。`SCENE_SYSTEM_PROGRAM.md` の SS-5 の目的をこの置き換えに改める。実装キューではなく、各段は着手の時に HANDOFF を切る。規則を総当たりした model は `docs/handoff/scene-lifetime-model/` にある。owner は root、期限は 2027-02-28 または各段の HANDOFF への取り込み、harvest 先は Architecture §05 §5.14 と SS-5 の A0。
+
 **SS-5 の事前調査:** `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` は、Scene System の SS-5（Director を境界に沿って分ける）に先立って、SS-2 の後の状態・印・終端処理を読んだ `research` の記録と、スライスの分け方の提案（owner 未採否）。実装指示ではない。owner は root、期限は 2027-02-28 または SS-5 の HANDOFF への取り込み。harvest 先は SS-5 の A0。
 
 Streaming の M-1〜M-4 と S-4c は完了し、決定を公開面へ harvest して、移行計画と各着手時 HANDOFF を削除済み。テストアセンブリの分離も完了し、依存の向きは `unity/Assets/README.md` と `unity/Assets/Docs/Architecture/27-folder-structure.md` にある。完了済み HANDOFF は復活させない。
