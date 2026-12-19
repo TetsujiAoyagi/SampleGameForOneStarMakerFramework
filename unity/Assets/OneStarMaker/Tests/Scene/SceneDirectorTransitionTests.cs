@@ -17,8 +17,10 @@ namespace OneStarMaker.Tests.SceneSystem
 {
     /// <summary>SwitchScene / GoBack と遷移履歴のテスト。</summary>
     [TestFixture]
-    public sealed class SceneDirectorTransitionTests : SceneDirectorTestBase
+    public sealed class SceneDirectorTransitionTests : SceneOperationTestBase
     {
+        /// <summary>撤去が終わるかを見る待ちの上限。終わらない順（base の既知の停止）を、待ちの上限の内に失敗として拾う。</summary>
+        private const int SettleFrames = 600;
         [UnityTest]
         public IEnumerator SwitchScene_ReplacesScene_AndRecordsHistory() => UniTask.ToCoroutine(async () =>
         {
@@ -369,6 +371,117 @@ namespace OneStarMaker.Tests.SceneSystem
                 Director.Dispose();
             }
         });
+
+        /// <summary>
+        /// ロード中の P の OnStabled の中から、P を外す旧い SwitchScene を出し（hook は待たない）、その後で同じ OnStabled が投げる。
+        /// 木は R（Ready）の下に P、P の NecessaryAlways の子 N・M（子が無いと base でも止まらない）。
+        /// 糖衣が戻り、P・N・M が終わり、P を出した元の Add が決着し、Hide が 1 回で、次の SwitchScene が受理される。
+        /// base の寿命の調停には、同じ時点の IScenes.Remove が終わらない既知の順がある。旧い Switch を遷移の層へ移しても
+        /// 新しい停止が生じない事をこの比較で確かめる。どれも待ちの上限（frame 数）の内に終わる。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator SwitchScene_FromOwnOnStabled_ThenHookThrows_Returns() => UniTask.ToCoroutine(async () =>
+        {
+            LogAssert.ignoreFailingMessages = true;
+            var display = new FakeLoadingDisplay();
+            BuildHeldTree(display);
+            var scenes = (IScenes)Director;
+            var gate = new UniTaskCompletionSource();
+            UniTask legacySwitch = default;
+            var issued = false;
+            Factory.OnCreated = created =>
+            {
+                if (created.SceneResource.Identity != "P")
+                {
+                    return;
+                }
+
+                created.StabledAction = async () =>
+                {
+                    legacySwitch = Director.SwitchScene("P", "Y", CancellationToken.None).Preserve();
+                    issued = true;
+                    await gate.Task;
+                    throw new InvalidOperationException("AC25: P OnStabled fault");
+                };
+            };
+
+            await Within(scenes.Add("R"));
+            var request = scenes.Add("P");
+            var p = request.Instance!;
+            await WaitAsync("AC25b: switch issued and P closing", () => issued && p.IsClosing);
+            Assert.That(scenes.Find("Y"), Is.Null, "AC25b: the Add of Y has not started");
+            var n = Director.GetCurrentInstance("N")!;
+            var m = Director.GetCurrentInstance("M")!;
+
+            var returned = false;
+            Exception? failure = null;
+            async UniTaskVoid Observe()
+            {
+                try
+                {
+                    await legacySwitch;
+                }
+                catch (Exception ex)
+                {
+                    failure = ex;
+                }
+
+                returned = true;
+            }
+
+            Observe().Forget();
+            gate.TrySetResult();
+
+            static bool Ended(ISceneInstance x) => x.WhenEnded.Status == UniTaskStatus.Succeeded;
+            var settled = await SettlesAsync(() =>
+                Ended(p) && Ended(n) && Ended(m) && request.Status != SceneRequestStatus.Pending && returned);
+            TestContext.WriteLine(DescribeHeld("AC25b", settled, p, n, m, request, display)
+                + " switchReturned=" + returned + " switchFailure=" + (failure?.GetType().Name ?? "(none)")
+                + " Y=" + (scenes.Find("Y") is { } y ? (y.IsAvailable ? "available" : "not-available") : "(none)"));
+            Assert.That(settled, Is.True, "AC25b: did not settle | " + DescribeHeld("AC25b", settled, p, n, m, request, display));
+            Assert.That(display.HideCallCount, Is.EqualTo(1), "AC25b: Hide once");
+
+            await Within(Director.SwitchScene(null, "Z", CancellationToken.None));
+            Assert.That(scenes.Find("Z")?.IsAvailable, Is.True, "AC25b: the next SwitchScene is accepted");
+        });
+
+        /// <summary>AC25 の木: R の下に P、P の NecessaryAlways の子 N・M。遷移先 Y と、次の遷移の確認に使う Z は root。</summary>
+        private void BuildHeldTree(ILoadingDisplay display)
+        {
+            BuildTree(
+                display,
+                ("R", null, LoadType.OnDemand),
+                ("P", "R", LoadType.OnDemand),
+                ("N", "P", LoadType.NecessaryAlways),
+                ("M", "P", LoadType.NecessaryAlways),
+                ("Y", null, LoadType.OnDemand),
+                ("Z", null, LoadType.OnDemand));
+        }
+
+        private static async UniTask<bool> SettlesAsync(Func<bool> condition)
+        {
+            for (var frame = 0; frame < SettleFrames; frame++)
+            {
+                if (condition())
+                {
+                    return true;
+                }
+
+                await UniTask.Yield(PlayerLoopTiming.Update);
+            }
+
+            return condition();
+        }
+
+        private string DescribeHeld(
+            string label, bool settled, ISceneInstance p, ISceneInstance n, ISceneInstance m, SceneRequest request, FakeLoadingDisplay display)
+        {
+            static string End(ISceneInstance x)
+                => x.WhenEnded.Status == UniTaskStatus.Succeeded ? x.WhenEnded.GetAwaiter().GetResult().ToString() : "(pending)";
+            return label + ": settled=" + settled + " P=" + End(p) + " N=" + End(n) + " M=" + End(m)
+                   + " request=" + request.Status + " show/hide=" + display.ShowCallCount + "/" + display.HideCallCount
+                   + " | " + Describe();
+        }
 
         private (TestableSceneDirector Director, FakeLoadingDisplay LoadingDisplay) SetupSiblingScenes()
         {
