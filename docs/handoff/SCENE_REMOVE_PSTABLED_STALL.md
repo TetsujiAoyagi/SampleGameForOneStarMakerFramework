@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C と独立レビューを終えた。どちらも阻害の指摘なし（§7・§8）。次は判定 C）
+- status: `C`（発見 C・独立レビュー・判定 C を終えた（§7・§8）。次は証拠の監査）
 - branch: `claude/scene-remove-pstabled-stall`（`develop` の `0bca1e21` から）
 - implementation base commit: `0bca1e21`（PR #306 のマージ後の `develop`。code の行番号は全部この commit の物）
 - implementation head commit: `7474a93f`
@@ -16,20 +16,20 @@
 - 由来: SS-4 の HANDOFF（branch `claude/ss4-transition-contract` の `docs/handoff/SCENE_SYSTEM_SS4_TRANSITION_CONTRACT.md`）の I4・D-10・§4 の「GO までの道」。SS-4 の Phase B の最初の実測で、AC25 の (a)（遷移の層の `Switch(P, Y)` を `P` の `OnStabled` から出す）が止まった。SS-4 はこの slice が `develop` に入るまで判定 C へ進まない（SS-4 の §0 の票）
 - Phase A snapshot の取得案内・状態: 不要（判定 C の照合 script・機械向けの期待値を持たない。凍結する入力は tracked の HANDOFF だけ）
 - Phase B result snapshot の取得案内・状態: 不要（判定 C は自分の run の XML で判定する。B の base 実測と T1 の生の結果は作業の checkout の `TestResults/`（git 管理外。`ss4a-b1-base`・`ss4a-b2-t1`・`ss4a-b3-t1extra`・`ss4a-b4-xi1`）にあり、正本にしない。§6 に要約した）
-- evidence bundle の取得案内・状態: 未生成
-- C' blind bundle の取得案内・状態: 未生成（独立レビューを起動する担当が、implementation head の完全 diff・凍結した §1〜§5・§6 の T0・T1 の結果から作る。発見 C の所見を入れない）
+- evidence bundle の取得案内・状態: 確認済み（判定 C の担当が Artifact Storage の task `ss4a-pstabled-stall` に stage、locality `local`、送信側の別 process の fetch で確かめた。取得案内は主の checkout の `artifacts/handoff-guides/ss4a-pstabled-stall/judge-c-evidence-7474a93f.md`（git 管理外））
+- C' blind bundle の取得案内・状態: 確認済み（同じ task に stage、locality `local`、別 process の fetch で確かめた。取得案内は同じ directory の `cprime-blind-7474a93f.md`。中身は凍結した計画（`21ae45f8` の HANDOFF）、`7474a93f` の HANDOFF の §6 だけ、完全 diff `0bca1e21..7474a93f`（この HANDOFF を除く）、B の T1 の生の結果。発見 C・判定 C・外部レビューの所見は入れていない）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（実行と判断を 1 つの新しい session で行う。実装・発見 C・独立レビューとは別の session）。GO 候補 head は implementation head（`7474a93f`）。発見 C（§7）・独立レビュー（§8）・外部実装レビュー（§7）に未解決の阻害の指摘は無い。
-  - する事（§2.7・§5 のとおり。全回帰は流さない）: (1) 判定必須の限定 run（filter `OneStarMaker\.Tests\.SceneSystem\.SceneRemovedLoadFailureTests\.`、19 case）を patch なしで 1 回。XML で 19 case の名前と `Passed` を確かめる。(2) §5.3 の patch P1〜P4 を言明から書き、patch ごとに製品の code へ当てて同じ限定 filter を流し、名指しの test（の case）が入れた誤りに由来する理由で赤になる事を確かめる。patch は製品の code だけを変える。run の後は tree を戻す。(3) §5.2 の機械検査（contract-audit、docs-audit、製品の差分の検査）。(4) D-3 の観測: PR #309 の branch `claude/scene-lifetime-spike` の `SceneNoReadyHoldTests` の `EveryRemoval_Converges` の `Legacy/*/PStabled` の 5 組を、この head に test だけを置いた検証用の checkout で 1 回流し、結果を観測として §7 に書く（合否にしない。流せなければ `未実施` と書く）。
-  - 検証用の checkout: 主の checkout を使わない。新しい detached worktree（例: `D:/repositories/unity/osm-v/ss4a-j`。path の予算は `tools/path-budget.json`）を `7474a93f` で作って使う。Library の初回の import に時間がかかるので、run の待ちは長めに見る。
-  - 証拠: evidence bundle（限定 run と patch の run の生の結果（XML・log・`step.json`・見張りの summary）、patch の file、機械検査の出力、D-3 の観測の run。判定の結論・所見は入れない）と、C' blind bundle（凍結した計画（`21ae45f8` の HANDOFF）、`7474a93f` の HANDOFF の §6 だけ、完全 diff `0bca1e21..7474a93f`（HANDOFF を除く）、B の T1 の生の結果（主の checkout の `TestResults/ss4a-b2-t1`・`ss4a-b3-t1extra`・`ss4a-b4-xi1`）。発見 C・判定 C・外部レビューの所見は入れない）を、Artifact Storage の task `ss4a-pstabled-stall` に `evidence stage` し、送信側の別 process の fetch で確かめる。取得案内は主の checkout の `artifacts/handoff-guides/ss4a-pstabled-stall/`（git 管理外）に置く。手順は `review-evidence.md` と `tools/Artifacts/README.md`。
-  - 記録の書き方: §7 に判定 C の小節（GO / NO-GO、限定 run、patch ごとの表、機械検査、D-3 の観測）を書き、§0 の evidence bundle・C' blind bundle の欄を更新する。記録 commit では implementation head 欄を `7474a93f` のままにする。次の担当（証拠の監査）向けに票を書き直す。証拠の監査は進行役が別系列で起こす。PR の状態ブロックには判定 C の結論を書かない（進行役が「判定 C 完了」だけ書く）。push して、最終メッセージに push した SHA を書く。
-  - 読む範囲: `SKILL.md` の既定（§0〜§8）。
-  - 必要な権限: Unity の EditMode の限定 run（sandbox の外。他の session の Unity と重ねない）、検証用の worktree の作成、Artifact Storage の通常操作（stage・fetch）。
-  - 起動の形（進行役、2026-12-20 追記）: 各担当は、進行役が非対話（`claude -p` 等）で 1 工程ずつ起こす。owner は寝ていて答えられず、進行役も途中の問いに答えられない。担当は確認を求めず、決められる事は決めて記録し、停止規則に当たったら理由を PR のコメントと最終メッセージに書いて終える。他の担当・session を起こさない（次の担当は進行役が起こす）。各工程の出口で、自分の記録 commit を push し、最終メッセージに push した SHA を書く。Unity を起動する前に、全 checkout の `Unity.exe` を数え（CIM）、他の Unity が居れば終わるまで待つ。長い Unity の run は `Start-Process` で切り離し、10 分以内の前景の確かめを繰り返して待つ（turn を終えると非対話の session が終わるため）。
-  - 停止規則: NO-GO（限定 run の failed、赤にならない patch）は、原因と違反した条件を §7 に書いて止まる（B へ戻すかは進行役が決める）。Phase A へ戻す条件は §4 のまま。新しい事実は `phases-and-handoff.md` の新しい事実の分類で扱う。
-  - 引き渡さないもの: PR #309 の試作の製品 code・PR #310 の設計は入力ではない（D-3 の観測で PR #309 の test の file だけを使う）。B の T1 の XML は判定 C の証拠ではない。発見 C・判定 C の所見を C' blind bundle に入れない。
-  - task: Artifact Storage と workflow の taskId は `ss4a-pstabled-stall`（進行役が start 済み）。
+  - 次の Phase・役割: 証拠の監査（C' の後半）。進行役が、実装・発見 C・判定 C に関わっていない新しい session で、使えるなら別系列で起こす。対象は implementation head（`7474a93f`）と判定 C の evidence bundle。判定 C は終えた（§7）。
+  - する事: `phase-c-prime.md` の証拠の監査のとおり。証拠が凍結条件（§2.3 の AC1〜AC4、§2.7 の判定定義、§5 の判定必須の filter と 19 case、§5.2 の機械検査、§5.3 の patch P1〜P4 の言明と名指しの test）を満たすかを、生の証拠（XML・`step.json`・log・見張りの summary・patch の file・機械検査の出力）で確かめる。test の再実行は必須にしない。
+  - 入力（blind）: 主の checkout の `artifacts/handoff-guides/ss4a-pstabled-stall/` の 2 つの取得案内だけ。`cprime-blind-7474a93f.md`（凍結した計画・§6・完全 diff・B の T1）と `judge-c-evidence-7474a93f.md`（判定 C の生の証拠。結論・所見は入っていない）。どちらも fetch で `packageSha256` を照合してから読む。
+  - 読む範囲: この HANDOFF は読まない（C' は所定の blind 入力だけ。`SKILL.md` の既定）。PR も読まない。
+  - 必要な権限: Artifact Storage の fetch（sandbox の外。通常操作）。Unity は要らない。
+  - 停止規則: 阻害の指摘は、違反する凍結条件か常時契約と一次証拠を付けて返す（`phases-and-handoff.md` の blocker の基準）。それ以外は後続の入力にする。証拠が取得できない・読めない時は理由を書いて止まる（未検証を PASS にしない）。
+  - 引き渡さないもの: 発見 C・判定 C・外部レビュー・独立レビューの所見と、この HANDOFF の §7・§8。進行役は C' の packet に bundle の外の物（指示書、規則の文書）だけを足し、bundle の file を加工しない。
+  - 記録の書き方: 進行役が、監査の結果を §8 の「証拠の監査」に書き（状態、使った bundle、阻害の指摘、後続の入力、独立性）、判定 C と証拠の監査の所見を突き合わせてから、全回帰ゲート（§5 の実行条件、最終の head で 1 回）へ進める。記録 commit では implementation head 欄を `7474a93f` のままにする。
+  - 起動の形（進行役、2026-12-20 追記。判定 C の担当が写した）: 各担当は、進行役が非対話（`claude -p` 等）で 1 工程ずつ起こす。担当は確認を求めず、決められる事は決めて記録し、停止規則に当たったら理由を最終メッセージに書いて終える。他の担当・session を起こさない。
+  - 検証用の checkout: 判定 C が作った detached worktree（`7474a93f`、clean）と run の出力の directory は残してある。全回帰ゲートの実行担当は、同じ head ならこの worktree を使ってよい（Library は import 済み）。Phase D の後始末で外す。
+  - task: Artifact Storage と workflow の taskId は `ss4a-pstabled-stall`（進行役が start 済み、active）。
 ## 1. A0 planning packet
 
 ### 1.1 目的と利用者
@@ -320,6 +320,31 @@ patch の file は判定 C の担当が言明から書く。名指しの test �
 - 重い検証を発見段階で限定実行した場合の理由と範囲: なし。
 - 未確認事項: P3 の撤去の flow が `OnStabled` の戻りより前に `Claim` を付けるかは、patch の書き方（判定 C の担当が言明から書く）に依る。Ready の後に撤去を始める今の形と変わらない書き方は言明（「撤去の flow をすぐ始める」）に合わないので、赤の経路は言明の範囲で成り立つと読んだ。
 - 担当・モデル: Claude（Anthropic）、Phase A〜B と別の新しい session（非対話の起動）。Phase A〜B と同じ系列なので、共通の盲点がありうる。独立レビューの所見は読んでいない。
+
+### 判定 C（implementation head `7474a93f`）
+
+- 結論: **GO**。AC1〜AC4 の 19 case が限定 run で全部 `Passed`、patch P1〜P4 のどれでも名指しの test（の case）が入れた誤りに由来する理由で赤、§5.2 の機械検査が通り、I3・I4 の違反なし（§2.7）。
+- 開始の照合: 引き継ぐ commit `5e96a88d` = HEAD = `origin/claude/scene-remove-pstabled-stall` = PR #312 の head、作業ツリーは clean。implementation head 欄 `7474a93f` は HEAD の祖先で、`7474a93f..5e96a88d` の差分はこの HANDOFF だけ。PR のコメントに新着は無い（最後は発見 C の記録）。**食い違い 1 件:** PR の状態ブロックが独立レビューの出口で更新されておらず、`引き継ぐ commit` が `c41eed4d`・独立レビューが `未実施` のままだった。判定 C の担当が決めた扱い: 引き継がずに止まる規則が守るのは「どの commit を引き継ぐか」で、HEAD・origin・PR の head・§0 の票（`5e96a88d` の tree）・§8 の独立レビューの記録が全部一致し、tree の外の写しだけが 1 工程遅れていると読めるので、引き継いだ。状態ブロックは進行役が更新する（票のとおり、この担当は書かない）。
+- 検証用の checkout: `7474a93f` の新しい detached worktree（主の checkout の外。repo 相対の予算 150 + root 32 文字）。Unity 6000.6.9f1、EditMode、`-WithGraphics` なし。各 run の前後で `git status --porcelain` が空である事を確かめた。他の Unity は起動の前に 0 個（CIM）。どの run も `tools/Harness/watch-unity-run.ps1` 越しで、見張りは exit 0・自然終了（`forcedStop` 偽）、compile error 0。
+- 限定 run（patch なし、filter `OneStarMaker\.Tests\.SceneSystem\.SceneRemovedLoadFailureTests\.`）: step `passed`・exit 0、XML 19 / 19 / 0 / 0（total / passed / failed / skipped）・root `Passed`。XML の case 名で AC1 `Remove_DuringLoad_ThenOwnOnStabledThrows_Converges` の 6（`PLoad`・`NLoad`・`NLoaded`・`NStabled`・`PLoaded`・`PStabled`）、AC2 `Remove_DuringLoad_NoFault_ReachesReadyThenRemoved` の 6、AC3 `RemoveThenRoot_DuringLoad_ThenOwnOnStabledThrows_Converges` の 6、AC4 `LegacyUnload_InOnStabled_ThenOwnOnStabledThrows_Converges` の 1 を確かめた。所要 約 9.5 分（Library の初回の import を含む）。
+- 誤った実装の patch（§5.3 の言明から書いた。製品の code だけを変え、`git apply --check` で当たる事を確かめ、run の後に `git checkout -- unity/Assets/OneStarMaker/Scripts` で戻した）:
+
+| patch | 変えた所 | 受け入れ条件 | step・XML（total / passed / failed） | 赤になった case と理由（XML の message） |
+|---|---|---|---|---|
+| P1 | `FailedLoadCleanup.cs` の `RootReclaimedHere` の戻り値を base の `Claim == null && !IsUnloadStarted && !IsActive` に戻す | AC1 | `failed`・exit 1、19 / 13 / 6 | AC1 の 6 case 全部。`did not settle: P=Stable N=Stable M=Stable`（待ちの上限） |
+| P2 | `Loading.cs` の `OwnFault` が一致する分岐で、群の根かつ `RemovalMarked` の時だけ `DecideReason(Removed)` を `Failed` より先に呼ぶ | AC1 | `failed`・exit 1、19 / 13 / 6 | AC1 の 6 case 全部。`P reason`（`P` の `Reason` の言明） |
+| P3 | `Instances.cs` の `Remove` の「締切の後・Ready の前」の分岐で、相手が Active なら印を立てずに `DecideReason(Removed)`・`CloseSubtreeOf`・`RemoveForRemovalAsync(pair).Forget()` | AC2 | `failed`・exit 1、19 / 17 / 2 | 名指しの AC2 `PStabled`: `P reached Ready`（`HasReachedReady` の言明）。名指しの外で AC1 `PStabled` も `P reason` で赤（patch が原因を `Removed` に先に決めるため。名指しの case の赤には影響しない） |
+| P4 | `FailedLoadCleanup.cs` の待ちの loop で、根をこの回収が外す時、根の閉じで印を持つ Active で所有の無い根でない member を、辞書から外して `Fix(Removed)`・`PublishEnd` だけで終端させる（drain・3 相を経ない） | AC1 | `failed`・exit 1、19 / 13 / 6 | AC1 の 6 case 全部。`OnLoaded without OnPreUnLoaded: N`（一回性の言明） |
+
+  - どの patch の run も、step の `failure` は失敗した test による物だけで、compile error 0。所要は各 約 45 秒。
+- §5.2 の機械検査（`7474a93f` の clean な checkout）: `pwsh tools/contract-audit.ps1` は exit 0、errors 0・warnings 0。`pwsh tools/docs-audit.ps1` は exit 0、検査 1・2 に違反なし（警告 6 件は既存の program HANDOFF の harvest の催促）。製品 code の差分（`git diff 0bca1e21 7474a93f -- unity/Assets/OneStarMaker/Scripts`）は `SceneDirector.FailedLoadCleanup.cs` だけ（追加 12・削除 7）で、追加の行に `await`・`UniTask`・`public`・`internal` は無い。`HeldByOtherExecutor`・`ReclaimRootAsync` の本体は base と同じ（抜き出して比べた）、待ちの loop の式は不変（差分は comment だけ）、変わった式は `RootReclaimedHere` の戻り値だけ。asmdef・`SceneState` の変更なし。test の file は先頭が `#nullable enable` で、`Task.Delay`・`Thread.Sleep`・`record` は無い。
+- I3・I4: 待ちに上限・timeout・frame の照合は入っていない（上の差分）。公開 API・`SceneState`・asmdef・`05-scene.md` の変更なし。違反なし。
+- D-3 の観測（合否にしない）: PR #309 の branch（`05fc8716`）の `SceneNoReadyHoldTests.cs`（と `.meta`）だけを同じ checkout に置き、filter `SceneNoReadyHoldTests\.EveryRemoval_Converges\(.Legacy/(PLoad|NLoad|NLoaded|NStabled|PLoaded)/PStabled.\)` で 1 回流した。step `passed`・exit 0、XML 5 / 5 / 0 / 0。`Legacy/PLoad/PStabled`・`Legacy/NLoad/PStabled`・`Legacy/NLoaded/PStabled`・`Legacy/NStabled/PStabled`・`Legacy/PLoaded/PStabled` の 5 組が全部 `Passed`（600 frame の内に終わった）。run の後に file を消し、checkout は clean に戻した。
+- 使用した evidence の取得案内・状態: evidence bundle（限定 run・patch の run・D-3 の run の生の結果、patch の file、D-3 の test の file、機械検査の出力、run の条件の `commands.txt`。結論・所見は入れていない）と C' blind bundle を、Artifact Storage の task `ss4a-pstabled-stall` に `evidence stage` し、別 process の fetch で確かめた（取得案内は主の checkout の `artifacts/handoff-guides/ss4a-pstabled-stall/`）。
+- 現在の問いを阻害する findings: なし。後続スライスへ移送する findings: なし。
+- 判定必須のうち未実行: なし（実機の証拠は凍結でなし）。未確認事項: なし。検証の後に head が変わった場合の再利用: なし（head は変わっていない）。
+- 全回帰ゲート: 未実施（証拠の監査の後、最終の head で 1 回）。
+- 担当・モデル: Claude（Anthropic）、実行と判断を 1 つの新しい session（非対話の起動）で行った。実装・発見 C・独立レビューとは別の session。Phase A〜C と同じ系列なので、共通の盲点がありうる。
 
 ## 8. Phase C'
 
