@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`
+- status: `B`
 - branch: `claude/unity-run-queue`
 - implementation base commit: `a64b9fe05be647f87613865371ec56d899b13a60`（`origin/develop`、2026-12-20）
 - implementation head commit: `未固定`
-- A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: `未凍結`
+- A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: owner（TetsujiAoyagi）、2026-12-20、Phase A revision 1（外部計画レビュー 1 巡目・2 巡目を反映したこの commit の本文）。根拠: 2 巡目の後に凍結すると owner が会話で指示した。同じ指示で owner は、Phase B から Phase D、マージ、後始末までを進行役に任せた（下の「owner が任せた範囲」）。
 - risk: `high`（並行処理。PC の全 Unity test run の起動の順を変える）
 - owner: root
 - created: 2026-12-20
@@ -17,7 +17,8 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は Phase A の A3 の続き（Draft PR の外部計画レビューと owner の凍結判断）。外部計画レビューは HANDOFF の全文を読む。owner の凍結の後、主担当が凍結版を commit し、その SHA を票の外で Phase B へ渡す。必要な権限: なし。停止規則: owner の凍結の記録が無いまま B を始めない。引き渡さないもの: なし（A2 の採否は §5.1 に公開してある）。
+- 引継ぎ票: 次は Phase B（実装）。読む範囲は既定（SKILL.md の表の Phase B の行。HANDOFF §0〜§5）。作業: §4 の順序で §3 の file だけを変え、§5 の起点（offline の test と audit）を通し、§5 の動作確認を 1 回行い、実装を commit して出口の票を書く。**非対話の前提:** owner は外出中で答えられない。確認を求めず、HANDOFF の停止規則と §4 の差し戻しの条件で止まり、止まった理由を最終メッセージに書く。他の担当を起こさない。**push と PR の状態ブロックは進行役が行う**（B は push せず、状態ブロックを書かない。全 Phase の担当で同じ）。**Unity を起動する前:** この branch の runner はまだ順番待ちを持たない（実装の途中）。動作確認の run の前に、CIM（`Get-CimInstance Win32_Process -Filter "Name='Unity.exe'"`）で batch の `Unity.exe`（import worker を除く）が 0 である事を確かめ、居れば終わるまで待つ。必要な権限: Unity の batch の実行（sandbox の外の承認済みの経路）、`tools/` の file の編集。引き渡さないもの: なし。implementation head 欄は B の出口の規則（`phases-and-handoff.md` の「引継ぎ票」）で書く。
+- owner が任せた範囲（2026-12-20、owner の会話での指示）: 進行役は Phase B から Phase D、マージ、後始末までを owner の確認なしに進めてよい。マージは、判定 C の GO、証拠の監査の PASS、全回帰ゲートの通過、未解決の阻害の指摘が無い事、PR の状態ブロックと本文の要約が最終の head と一致する事のすべてを満たした時だけ行う（squash しない通常の merge commit。base は develop）。どれかを満たさない、owner の価値判断が要る事項（`SKILL.md` の「人間に返す判断」）が出た、凍結条件の意味・合否を変える必要が出た、の時はマージせずに止まり、PR に状況を書いて owner の帰りを待つ。task の `end` は owner の指示の UTC が要るので、進行役は実行せず、マージの後に owner へ渡すコマンドを PR に書く。
 
 ## 1. 目的と対象外
 
@@ -62,7 +63,7 @@
     - **I6 path 予算の検査から外れない。** runner が invocation の directory に書く新しい file（`run-slot.json` と、その一時 file を使うならその一時 file）は、起動前の path 予算の検査の出力 path に入る。
   - 成立条件:
     - **E1 並んだ順に起動する。** 上限 1 で 3 本が並んだら、先に札を取った run から順に slot を取る。
-    - **E2 待ちが見える。** 待っている run は、標準出力に `UNITY_RUN_SLOT ` で始まる 1 行の JSON を、待ちに入った時、待つ相手が変わった時、5 分ごと、slot を取った時、slot を返した時、上限で諦めた時に出す。待つ相手は、slot の持ち主なら checkout の root・filter・platform・`withGraphics`・runner の PID と作成時刻・slot を取った時刻・Unity の PID（起動していれば）・runner の祖先の process の名前と PID（4 段まで）、lock を持たない Unity なら PID・作成時刻・`-projectPath`・`-runTests` / `-executeMethod` の別・`-testResults` の path。どの行にも自分の待ち始めの時刻と経過の秒数、自分より前の生きている札の数がある。見えた窓のある Editor の PID・`-projectPath` も出す（数えないが隠さない）。同じ内容を invocation の directory の `run-slot.json` に状態の変わるごとに書く。
+    - **E2 待ちが見える。** 待っている run は、標準出力に `UNITY_RUN_SLOT ` で始まる 1 行の JSON を、待ちに入った時、待つ相手が変わった時、5 分ごと、slot を取った時、slot を返した時、上限で諦めた時に出す。待つ相手は、slot の持ち主なら checkout の root・filter・platform・`withGraphics`・runner の PID と作成時刻・slot を取った時刻・Unity の PID（起動していれば）・runner の祖先の process の名前と PID（4 段まで）、lock を持たない Unity なら PID・作成時刻・`-projectPath`・`-runTests` / `-executeMethod` の別・`-testResults` の path。どの行にも自分の待ち始めの時刻と経過の秒数、自分より前の生きている札の数（slot を持って許可を待つ札を含む。許可を得て消えた札は含まない）がある。見えた窓のある Editor の PID・`-projectPath` も出す（数えないが隠さない）。同じ内容を invocation の directory の `run-slot.json` に状態の変わるごとに書く。
     - **E3 待ちの上限。** 札を取ってから起動の許可（`launchPermittedAt`）までの合計が 240 分（module の定数。引数にしない）を過ぎたら、Unity を起動せず I4 の `run-slot` の step で終わる。slot を取った後の D-7 の待ちもこの合計に入る（A2 の反証 1 を採用）。`failure` に、最後に待っていた相手を 1 行で書く。process の照会（CIM）が失敗した間は起動を許さず待ち続け、上限で同じ step になる（失敗を「Unity が居ない」と読まない）。
     - **E4 本数の上限を PC 全体で変えられる。** slot の置き場の `config.json` が無ければ上限は 1。`{"schemaVersion":1,"maxRuns":2}` なら 2。それ以外（形の不正、範囲の外、読めない）は I4 の `run-slot` の step（`failure` に `run-slot-config-invalid`）で終わり、既定へ戻さない。待ちの poll のたびと、起動を許す直前に読み直す（上限を下げた後に古い値で起動しない）。上限を下げた時の譲り方は D-7（許可済みを先に数え、未許可同士は札の順。後の側は slot を持ったまま元の札の順位と待ちの上限の起点を保って待つ）。
     - **E5 XML の完成の後に slot を返す。** runner は、自分の results.xml の root（`</test-run>`）が閉じた事を poll で最初に見た時刻から 120 秒を過ぎても Unity が終わらなければ、Unity の終了を待ち続けたまま slot を返す。XML の完成の前と、完成から 120 秒未満の間は slot を持つ。Unity の終了の待ち方（期限なし、保持した handle の signal と終了コード）と step の決め方は変えない。返す時は lock の handle を閉じる事を先にし、`run-slot.json` の書込みはその後に行う。記録の書込みの失敗は stderr に 1 行出すだけで、Unity の待ちと step には伝えない（A2 の反証 3 を採用）。
@@ -83,7 +84,7 @@
 | AC8 | E5 | 偽の process が終わらないまま results.xml が完成すると、完成を見てから時計で 119 秒の時点では slot を持ち、120 秒を過ぎると返し、process の終了を待ち続ける。完成の前は時計をいくら進めても返さない。終了した後の step は今と同じ決め方。返却の時に `run-slot.json` の書込みの seam が例外を投げても、slot は返り、待ちは続き、step は同じ | UnityTestRunner: `slot-is-released-after-xml-grace`、`slot-record-write-failure-is-not-fatal` |
 | AC9 | E1 | 上限 1 で 3 つの待ち手が札を取った順に slot を取る（時計の seam と実の file） | UnityRunSlot: `waiters-acquire-in-ticket-order` |
 | AC10 | E2 | 待ちの間の行: 待ちに入った時、相手が変わった時、時計で 5 分進めた時、取った時、返した時、諦めた時に `UNITY_RUN_SLOT ` の行が出て、E2 の欄を持つ。`run-slot.json` に同じ状態が残る | UnityRunSlot: `reports-wait-state` |
-| AC11 | E4（失敗経路を含む） | `config.json` が無ければ上限 1。`maxRuns` 2 なら 2 つの持ち主が同時に持て、3 つ目は待つ。`maxRuns` 2 で lock を持たない Unity が 1 本居る時、2 つの持ち主はどちらも起動の許可を得ず、その Unity が消えてから両方が得る。待ちの間に `maxRuns` を 1 へ書き換えると、まだ許可を得ていない持ち主は古い値で許可を得ない。上限 2 で L が居て A（札が古い）と B が slot を持って許可を待つ間に `maxRuns` を 1 へ書き換え、L を消すと、時計を待ちの上限まで進めずに A だけが許可を得て B は得ない。A の slot を返すと B が許可を得る（相互の待ちと同時の許可の両方を検出する）。不正な `config.json`（schema の違い、0、3、文字列、壊れた JSON）は `run-slot-config-invalid` で失敗し、起動を許さない | UnityRunSlot: `max-runs-config` |
+| AC11 | E4（失敗経路を含む） | `config.json` が無ければ上限 1。`maxRuns` 2 なら 2 つの持ち主が同時に持て、3 つ目は待つ。`maxRuns` 2 で lock を持たない Unity L が 1 本居て、2 つの持ち主 A（札が古い）と B が居る時、A だけが許可を得て、B は L が消えるか A が slot を返すまで許可を得ない。待ちの間に `maxRuns` を 1 へ書き換えると、まだ許可を得ていない持ち主は古い値で許可を得ない。上限 2 で L が居て A（札が古い）と B が slot を持って許可を待つ間に `maxRuns` を 1 へ書き換え、L を消すと、時計を待ちの上限まで進めずに A だけが許可を得て B は得ない。A の slot を返すと B が許可を得る（相互の待ちと同時の許可の両方を検出する）。不正な `config.json`（schema の違い、0、3、文字列、壊れた JSON）は `run-slot-config-invalid` で失敗し、起動を許さない | UnityRunSlot: `max-runs-config` |
 | AC12 | I5 | 順番待ちの module（`UnityRunSlot.psm1` と `UnityRunSlotPolicy.psm1`）の構文木に、process を止める呼び出し（`Stop-Process`、`Invoke-CimMethod`、`.Kill(`、`Terminate`）が無い。消す呼び出しは自分の札と死んだ札（`queue/` の下の file）だけに向く | UnityRunSlot: `slot-module-never-stops-processes` |
 | AC13 | I6 | runner の path 予算の出力 path に `run-slot.json`（と一時 file を使うならその path）が入る。長い `-OutputRoot` で `run-slot.json` だけが予算を超える時に `path-budget` の step で止まる | UnityTestRunner: `path-budget-includes-run-slot-record` |
 | AC14 | E6 | 見張りの打ち切りの時刻の計算: `launchPermittedAt` の記録が在ればその時刻 + `-MaxMinutes`、slot を取っただけ（`acquiredAt` だけ）や記録が無ければ開始 + 240 分 + `-MaxMinutes`。fake の runner が `run-slot.json` に待ちの状態を書いている間は打ち切らず、summary に `slot` が載る。見張りが runner へ渡す引数の列は今と同じ | WatchUnityRun: `max-minutes-counts-from-launch-permission`、`summary-includes-slot` |
@@ -239,6 +240,7 @@
     - P1 上限を 2 から 1 に下げると未許可の 2 つの持ち主が互いを待ち続ける → 採用。D-6 で札を許可まで保持し、D-7 の数えを「許可済み + 札が古い未許可 + lock を持たない Unity」に変えた。上限を超える番号の slot は新しく取らない。E4 に譲り方を書き、AC11 に owner の示した順序（時計を上限まで進めずに先頭だけが許可され、先頭が返した後に後の側が許可される）を足し、P16 を直して P18 を足した。後の側は slot を返さずに待つ（返すと順位と待ちの起点を持ち直す仕組みが要るが、札を保持すれば両方が保たれる）。
     - D-2 の保証範囲（UserProfile の下なので別の Windows ユーザーとは分かれる）→ 採用。§1 の対象外に書き、README の節にも書く（§3 の README の行）。
     - 影響する A2 観点の再レビューの要否: 要らないと判断した。直した所は D-6・D-7 の数えの規則と、それを確かめる AC11・patch だけで、責務の配置と依存は変えていない。修正差分は外部計画レビューの 2 巡目が読む。
+  - **外部計画レビュー 2 巡目（2026-12-20。起草の会話を持たない主担当と同じモデル系列の別 session。入力は 1 巡目の指摘・修正差分 `3d49d489..06da811d`・`06da811d` の HANDOFF 全文で、sha256 を照合済み）:** P1 解消、D-2 解消、新しい阻害の指摘なし。上限 1・2、上限の上げ下げ、持ち主の kill、記録の書込みの遅れで、上限の超過・相互の待ち・飢餓を起こす順序は挙げられなかった。軽微 2 件はどちらも採用した: (1) AC11 の前半に D-7 の旧文（上限 2 で L が居る時に両方が待つ）が残り、正しい実装が落ちる → 「A だけが許可を得る」に直した。(2) E2 の「自分より前の生きている札の数」の意味が、札を許可まで保持した事で変わった → slot を持って許可を待つ札を含むと定義した。完了の条件（前巡の阻害が閉じ、修正差分に新しい阻害が無い）を満たしたので、3 巡目は置かない。
   - **保留:** なし。
   - **影響する A2 観点の再レビューの要否:** 要らないと判断した。直した所はどれも指摘した担当が示した直し方の範囲で、目的・利用者の欄は変えていない。統合案の全体は Draft PR の外部計画レビューの 1 巡目が読む。
   - **照合の試行:** 対象外（判定 C の照合 script は `なし`。合成 fixture の期待を凍結しない）。
