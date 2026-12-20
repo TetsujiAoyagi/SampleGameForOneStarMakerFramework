@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `動作確認 完了`（revision 5。D-10 の修正の slice（SS-4a、PR #312）を取り込み、AC25 が通った。外部実装レビューの指摘を 2 巡とも直した（§6.7）。動作確認で AC15 の観測の口が取れ、検証経路の期待との差は無かった（§6.8））
+- status: `C`（発見 C と独立レビュー。どちらも implementation head `38b760cc`。外部実装レビューは 3 巡目が阻害なし（§7））
 - branch: `claude/ss4-transition-contract`（`develop` の `0bca1e21` から）
 - implementation base commit: `a64b9fe0`（PR #312（SS-4a）のマージ後の `develop`。計画の code の行番号は元の base `0bca1e21` の物）
 - base の更新と照合（D-10）: 2026-12-20、`develop` の `a64b9fe0` を merge した（衝突なし）。`0bca1e21` から `develop` が進んだのは PR #312 だけで、変えたのは `SceneDirector.FailedLoadCleanup.cs`・`SceneRemovedLoadFailureTests.cs`・`05-scene.md` の 1 行・program の HANDOFF。merge の後の T1（run `45f5ac43`）で AC25 の (a)・(b) が Passed（§6.7）
-- implementation head commit: この票を含む commit（`414395d6` に外部実装レビュー 2 巡目の修正を足した物。動作確認は `414395d6` で取った）
+- implementation head commit: `38b760cc81e95632181d2d3672afb491243ef389`（`414395d6` に外部実装レビュー 2 巡目の修正を足した物。動作確認は `414395d6` で取った（§6.8））
 - A3 凍結記録: owner（root）、2026-12-20、対象 revision 5。根拠: revision 5（`ebbd2b36`）への外部計画レビュー 2 件（PR #308 のコメント、2026-12-19 15:03 と 18:29）がどちらも凍結可・阻害なしと返し、owner が「外部レビューして blocker なし。凍結しよ」と指示した（会話の指示）。凍結の時に足したのは、2 件が勧めた追記（D-4 の `Result` の依存と hook の中の await、D-11 と AC12 の撤去中の閉鎖、§4 の GO までの道と最初の実測の役割。§5.1 の「凍結の前の外部計画レビュー」）と、この §0 だけである。撤去中の閉鎖の行は、今の `SceneRemoval` の戻り方（`SceneRequest.cs:247-270`）と D-11 の閉鎖の行から決まる戻り方を書いて名指しの test と patch P30 を足したもので、他の凍結条件の意味・合否は revision 5 から変えていない
 - risk: `high`（program §9。公開 API（新しい遷移の入口と結果の型、`SceneBase` の注入、`CreateTransitionPlan` の削除）、並行処理（重なった遷移）を変える）
 - owner: root（依頼者）
@@ -20,12 +20,15 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C と独立レビュー（同じ implementation head。互いの所見を渡さない）。動作確認は済み（§6.8。未実施の条件は なし）。`414395d6` の後の変更は Show の正常な戻りの後に呼び手の取消を確かめる 1 行と AC3 の test だけで、AC15 の経路（取消の無い Title → Home → InGame）と `osm.scenes` の観測の口に触れないので、動作確認は取り直さない。
-  - その後の工程（`flow.md` の順。`risk: high`）: 差し戻しがあれば B → 判定 C（限定 run・patch P1〜P30 の run・T3 を原則 1 回）→ 証拠の監査（C'）→ 全回帰ゲート（`-WithGraphics`、空 filter、最終の head で 1 回）→ Phase D。D-10 の修正の slice は取り込み済みで、AC25 は通った（§6.7）。判定 C の前の待ちは無い。
-  - 読む範囲: 発見 C は §0〜§8。C' は所定の blind 入力だけ。
-  - 必要な権限: Unity Editor の Play（`osm-unity-editor`）。
-  - 停止規則: D-10 の slice が大きな作り直しでしか直せないと分かったら owner に返す（D-10 の末尾）。
-  - 引き渡さないもの: PR #309・#310（寿命の規則の検討）は入力にしない。D-10 の slice の入力は D-10 に書いた物だけ。発見 C の所見を独立レビューに渡さない。
+  - 次の Phase・役割: 発見 C（進行役が非対話で起こす新しい session）。独立レビューは進行役が別系列で、所見を渡さない blind の packet から別に起こす（発見 C はこれを起こさない）。どちらも implementation head `38b760cc` の、implementation base `a64b9fe0` からの完全 diff を読む。動作確認は済み（§6.8。`414395d6` の後の変更は Show の正常な戻りの後に呼び手の取消を確かめる 1 行と AC3 の test だけで、AC15 の経路と `osm.scenes` の観測の口に触れないので取り直さない）。
+  - する事（発見 C）: `phase-c.md` の発見 C のとおり、構造・契約のレビュー。責務マップ（§3）との適合、§2.2 の不変条件、§2.3 の受け入れ条件の test が言明どおりに観測しているか（誤った実装が GO になる穴）、§5.2 の機械検査のうち静的に読める物（M2・M3・M5・M6）、§5.4 の patch P1〜P30 の言明が名指しの test の赤へ届く経路を読めるか（判定 C が patch を書けるか）。外部実装レビューの 2 件の修正（§6.7）が凍結条件の意味・合否を変えていない事も見る。GO 判定はしない。Unity の run は無い（判定 C の担当が流す）。
+  - 記録の書き方: 発見 C は §7 の「発見 C」の小節に、結果の要約（阻害の指摘の有無、指摘ごとの ID・違反する凍結条件か常時契約・file と行・再現の筋、後続の入力、見られなかった範囲、使ったモデル）だけを書く。巡ごとの経過は PR のコメント 1 件に書く。implementation head 欄は `38b760cc` のまま変えない。票は進行役が書き直すので変えない。
+  - 起動の形（進行役、2026-12-20）: 各担当は進行役が非対話（`claude -p` 等）で 1 工程ずつ起こす。owner はリモートでしか答えられず、進行役も途中の問いに答えられない。担当は確認を求めず、決められる事は決めて記録し、停止規則に当たったら理由を PR のコメントと最終メッセージに書いて終える。他の担当・session を起こさない。出口で自分の記録 commit を push し、最終メッセージに push した SHA を書く。**PR の状態ブロックと本文は進行役が更新する（担当は触らない）。** Unity を起動する担当は、起動の前に全 checkout の `Unity.exe` を CIM で数え、他の Unity が居れば終わるまで待つ（重なりで crash した事がある。§6.7）。長い Unity の run は `Start-Process` で切り離し、10 分以内の前景の確かめを繰り返して待つ（turn を終えると非対話の session が終わるため）。
+  - 読む範囲: 発見 C は §0〜§8（`SKILL.md` の既定）。独立レビューは HANDOFF を読まず、進行役が作る blind 入力だけ。
+  - 必要な権限: 読むだけ。push（`claude/ss4-transition-contract`）。
+  - 停止規則: 現在の問いを阻害する指摘は B へ戻す（戻すかは進行役が決める。発見 C は指摘を記録して終える）。Phase A へ戻す条件は §4 のまま。新しい事実は `phases-and-handoff.md` の新しい事実の分類で扱う。
+  - 引き渡さないもの: PR #309・#310（寿命の規則の検討）は入力にしない。発見 C の所見を独立レビューに渡さない。
+  - task: Artifact Storage と workflow の taskId は `ss4-transition-contract`（進行役が start 済み）。
 
 ## 1. A0 planning packet
 
@@ -529,7 +532,7 @@ Phase A へ戻す条件: D の手順が `IScenes`・`ISceneInstance`・`SceneReq
 
 ### 6.8 動作確認（Phase B の後）
 
-担当: 動作確認の実行担当（新しい session。B の会話を持たない）。対象 head `414395d6`（implementation head と同じ）。生の記録は PR #308 のコメント（2026-12-20）、原記録は同じ PC の `osm-s4v` worktree の `artifacts/ss4-operation-check/`（git 管理外。判定 C の evidence bundle には入れていない）。
+担当: 動作確認の実行担当（新しい session。B の会話を持たない）。対象 head `414395d6`（動作確認の時点の head。implementation head `38b760cc` との差と、取り直さない理由は §0 の票）。生の記録は PR #308 のコメント（2026-12-20）、原記録は同じ PC の `osm-s4v` worktree の `artifacts/ss4-operation-check/`（git 管理外。判定 C の evidence bundle には入れていない）。
 
 - **AC15 の検証経路の操作・観測の口: 期待との差なし。** 環境: clean な `414395d6` の worktree、Unity 6000.6.9f1 の Editor（Pipeline CLI の eval）、Play の入口は既定（設定なしの route `Source`）、Build Settings の 0 番の `Title.unity` を開いて Play。DebugStudio の host（Release、`--listen`）を立て、`osm.scenes` は CLI の `send --command osm.scenes --payload "{}"` で読んだ。Play の開始から約 31 秒で `ReadTitleStart` が `titleStable`・`startButtonFound` とも真、`SendTitleStart` を 1 回送った（`sent: true`）。送ってから 8 秒、2 回目の読みで `success=true message=captured`、`InGameSession` が `Stable`（管理集合 19 件が全部 `Stable`。`OutGameScene`・`Title`・`HomeScene` は無い）、`history` は新しい順に `OutGameScene → InGameSession`・`Title → HomeScene`、`canGoBack: true`。1 回目の読み（送って約 2 秒）は `OutGameScene` が `Unloading`（`closing: true`）の 1 件だけだった。
 - **Error の件数: 0。** probe の記録器（Play の直前に開始）は 12 件で全部 `Log`（Error・Exception・Assert 0）。Console の `LogEntries.GetCountsByType` は Play の後も Play の停止の後も error 0。
@@ -539,7 +542,10 @@ Phase A へ戻す条件: D の手順が `IScenes`・`ISceneInstance`・`SceneReq
 
 ## 7. Phase C
 
-（未着手）
+- 外部実装レビュー（owner が頼んだ。PR #308 のコメント）: 3 巡。最新の 3 巡目（2026-12-20 01:05Z、**読んだ head `38b760cc`**、base `a64b9fe0`）は **阻害の指摘なし**。読んだ head は implementation head と同じ。
+  - 1 巡目（読んだ head `c0e189fc`）の P2（AC18・D-2）と 2 巡目（読んだ head `414395d6`）の P1（I5・AC3）は採用して直した（§6.7）。3 巡目は 2 巡目の P1 の解消を確かめた。
+  - 3 巡目の非阻害 1: Show から戻った時に閉鎖と呼び手の取消が両方立っていれば、結果は `Canceled`・`ClosedByDirector` になり、Remove / Add は出ない。採否（進行役、2026-12-20）: **不採用（変えない）**。理由: 両方が重なった時の優先は凍結条件に無く、どちらの読みでも I5（何も変えない）と AC3・AC18 の言明（Remove / Add を出さない、Hide 1 回、印が下りる）は同じに満たされる。閉鎖を先に見る順は §6.7 に書いてある。
+  - 3 巡目の非阻害 2: §6.8 の「implementation head と同じ」は今の head と合わない。採否: **採用**（§6.8 を「動作確認の時点の head」に直した。文書だけ）。
 
 ## 8. Phase C'
 
