@@ -3,12 +3,12 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案 revision 3。外部計画レビュー 2 巡目を反映。採否は §5.1）
+- status: `A`（revision 4 で凍結済み。次は Phase B）
 - branch: `claude/scene-kernel-k1a`（PR の base は `develop`）
 - workflow task: `scene-k1-kernel`（2026-12-20 に `start` 済み）
 - implementation base commit: `58012ddf`（2026-12-20 の `origin/develop`。PR #313 のマージの後）。code の事実と行番号はこの commit の値
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 承認者 owner（root）、2026-12-20、対象 revision 4（この凍結版の commit。SHA は tree の外で渡す）。根拠: owner の指示「外部レビューきてBlockerなし / 君自身がPhaseCで問題なく判断できるとしたら凍結しようか」。外部計画レビューは 3 巡（`30f5f813`・`08d49091`・`73f4c53e`）で、最後の巡に阻害の指摘が無い。条件の「判定 C が問題なく判断できるか」は、主担当が §5.1 の「凍結の前の判定 C の判断可能性の点検」で確かめた
 - risk: `normal`。理由: 製品の振る舞いを変えない（中核は製品から呼ばれない。§2 の I1）。公開 API・asmdef・`SceneState`・既存の寿命の code を変えない。中核に誤りが残っても、製品には届かない。ただし検査そのものがこのスライスの対象なので、独立レビューと証拠の監査を省く代わりに、検査の健全性（探索器の鍵の網羅、到達の目標、中核の無い状態で全部が赤になる事、再入の探索）を受け入れ条件にした（AC-6・AC-9・AC-10）。中核を製品へ配線する K2 は `high` にする
 - owner: root（依頼者）
 - created: 2026-12-20
@@ -19,10 +19,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の A3（外部計画レビューの反映と、owner の凍結判断）
-  - 次の作業: Draft PR の外部計画レビューの指摘を §5.1 と同じ基準で採否し、owner の凍結判断と対象 revision、次の担当 B を記録して凍結版を commit する
-  - 必要な権限: なし
-  - 停止規則: 凍結の前に B を始めない
+  - 次の Phase・役割: Phase B（実装）。次の担当は B
+  - 次の作業: §4 の順序で実装する。§2.4 の最初の判断点で 1 回止まって §6 に記録する。出口で §6 を書き、implementation head を固定し、PR #316 へ push して状態ブロックと本文の要約を更新し、外部実装レビューの依頼文を PR のコメントに置く（`publish-and-history.md`）
+  - 読む範囲: 既定（§0〜§5）
+  - 必要な権限: `dotnet`（build・run）、Unity の EditMode の起点 filter の run（`pwsh tools/run-tests.ps1`）。資格情報・sandbox の外の実行は要らない
+  - 停止規則: §2.4（最初の判断点、探索の所要・CI の超過）と §4 の差し戻す条件に当たったら、実装を進めずに Phase A へ戻す。製品の既存の file を変えたくなったら止める（I1）
   - 引き渡さないもの: 起草の会話
 
 ### この文書の入力
@@ -224,7 +225,7 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。AC-10
   - Δ1・Δ4・Δ5・Δ6・Δ7 の採否、既存の test の書き直しの量、Unity の上の振る舞い（同じ frame の完了の順、unload の失敗の形、VfxSystem の回収）、pump の走査の費用（streaming の個体の数）。→ K2 の A0（研究 §11.3）
   - 一様な入れ子の順、遅らせた解放、予算、隔離の解除。→ K3・K4
   - 独立の asmdef へ移すか。→ K2（owner の承認）
-- 判定定義:
+- 判定定義（patch の名指しが複数の時は、名指しの全部が `FAIL` である事を求める）:
   - **GO:** AC-1〜AC-10 の全部が満たされる。
   - **NO-GO:** どれか 1 つでも満たされない。差し戻して直す。
 - **最初の判断点（Phase B の中）:** B は、契約の例と反例の検査を先に書き、中核を書く途中で、隔離と再生成の反例（E5）を通した所で 1 回止まって確かめる。次のどれかに当たったら、実装を進めずに Phase A へ戻す（[新しい事実の分類](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#新しい事実の分類) の A 再開に当たる。規則の組が変わるため）: (a) R7 の閉じる規則を 3 つ目以上に増やさないと通らない、(b) 子の種類か定義の順ごとの分岐を閉じる規則か pump に足さないと通らない、(c) 片付けを始める箇所を 2 つ以上にしないと通らない。戻した後、主担当が記録し、owner が試作の打ち切りか、規則の組の改訂（新しい revision）かを決める。打ち切りの時に残す物（契約の例と反例の一覧は、K1b と今の実装の改善の入力にする）も、その時に決める。
@@ -306,6 +307,8 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。AC-10
   - AC-1・AC-2（`netstandard2.1` の build を含む）・AC-7・AC-9 の静的な検査と code の読み、AC-8 の CI の結果。
   - Unity の起点 filter の run（下の起点 `-Filter`）1 回。I2 の Unity の上の compile を見る。B の session の run は判定の入力にしない。
   - Unity の実機の証拠（Play・Player）: なし。
+- program の出力の形（判定 C が読む）: 検査ごとに 1 行で、先頭は `PASS`・`FAIL`・`INCOMPLETE` のどれか、次に検査の id（`explore:<id>`・`case:<id>`・`hazard:<id>`・`key:<id>`）。`explore` の行は状態の数・遷移の数・打ち切った枝の数・所要と、到達の目標の達成（`goals=<届いた数>/<宣言した数>`）を持つ。`hazard` の行は期待と観測（止まる / 止まらない）を持つ。`FAIL` の行の次に、違反した検査の記号（S・C・L・E7、または契約の例の期待の文）と反例の手順を出す。E7 の違反は、その状態を見た `explore` の行の `FAIL` として出す。最後の行は `TOTAL` で、`PASS`・`FAIL`・`INCOMPLETE` の件数と全体の所要（秒）を持つ。終了コードは、全部が `PASS` の時だけ 0
+- Unity の起点 filter の run の合否: `pwsh tools/run-tests.ps1 -Filter 'OneStarMaker.Tests.SceneSystem.SceneLifecycleManagerTests'` の今回の invocation の `step.json` が `status=passed`・`exitCode=0` で、XML の件数が 1 件以上・failed 0（`tools/Harness/README.md` の runner の成功契約）
 - 検査の一覧（program の検査の id）:
 
   **シナリオ**（`explore:<id>`。予算は (Add, Remove, 取り下げ, 前進の失敗, 解放の失敗, Dispose) の回数の上限。`AddChild` は Add の予算から数える。世代の上限は名前ごと）
@@ -521,6 +524,11 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。AC-10
 
   PR の本文の patch の数（37 → 38）も直した。外部計画レビューの完了の条件（`flow.md` の「計画の外部レビュー」: 前巡の阻害の指摘が閉じ、修正差分に新しい阻害の指摘が無い）は、この修正差分（2 件と本文の数）を owner が見て凍結を判断する時に確かめる。読むレビューの 3 巡目は重ねない。
   受け入れ条件（AC-10 の中身、GO の定義）と段の表を変えたので、影響する A2 観点（アーキテクチャゲート）の再レビューの要否を見た。行わない。変えた所は全部、指摘が示した研究のモデルの規則への一致で、責務の配置・依存・公開面は変えていない（Scene 所有の asset の解放を深さ 2 から深さ 1 の出口へ移したのは段の表の 1 行で、`KernelStageTable.cs` の中に閉じる）。2 巡目は外部計画レビューが修正差分だけを読む（`flow.md` の「計画の外部レビュー」）
+- 外部計画レビュー 3 巡目（2026-12-20、対象 `73f4c53e`）: 2 巡目の 2 件は解消、修正差分に凍結を妨げる指摘は無い。完了の条件を満たした
+- 凍結の前の判定 C の判断可能性の点検（主担当、2026-12-20。owner の凍結の条件）: AC ごとに、判定 C が凍結した文だけで合否を決められるかを見た。
+  - 確かめた事: CI の `offline-checks` は Draft の PR でも `pull_request` で動く（PR #316 で既存の job が走った）ので AC-8 を取れる。`netstandard2.1`・`LangVersion` 9.0 の一時の csproj は、この PC の `dotnet` で build できる（`SceneState.cs` で試した）ので AC-2 の (3) を取れる。AC-1・AC-2 の (2) は検索、AC-7・AC-9 は code と §5 の表の読みで決まる
+  - 凍結版で書き足した事（どの条件の合否も変えず、読み方を 1 つに決めただけ）: program の出力の形と終了コード（§5）、patch の名指しが複数の時は全部が `FAIL`（§2.4）、Unity の起点 filter の run の合否（§5）
+  - 残る判断: AC-6 の patch は、言明から判定 C が実装に合わせて書く。言明が実装の形に当てはまらない時は、`flow.md` の「当て直し」と同じく言明を変えずに書き、変えられない時は新しい事実として扱う
 - 影響する A2 観点の再レビュー（A2 の反映について）: 行わない。変えた所は全部アーキテクチャゲートの担当が出した直し方の採用で、目的・利用者の文言は変えていない。2 巡目は Draft PR の外部計画レビューが読む（`flow.md` の「計画の外部レビュー」）
 
 ## 6. Phase B 実装結果
