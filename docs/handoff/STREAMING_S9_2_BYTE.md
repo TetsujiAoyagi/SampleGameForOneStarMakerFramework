@@ -3,15 +3,17 @@
 ## 0. 状態
 
 - type: slice
-- status: Phase A、A3 外部計画レビュー 1 巡目反映。revision 1、未凍結
+- status: Phase A、A3 revision 1 凍結済み。次は Phase B
 - task: `s-9-2-byte`（開始済み）。branch: `codex/s9-2-byte`
 - implementation base commit: `58012ddfcb20b20e0e19329dd4737c9519cf8f35`
 - implementation head commit: 未固定
 - risk: normal。Editor 専用の計測テストと共有テスト helper の変更。製品 API・依存・寿命の変更はない。
 - owner: 依頼者。created: 2026-12-20。期限: 2027-01-31 または S-9-4a への引渡し。
 - harvest to: [Streaming の現況 §6](../streaming/STREAMING_CURRENT_SPEC.md)、[S-9 program §9](STREAMING_S9_PROGRAM.md)。
-- 引継ぎ票: 次は Phase A の外部計画レビューで revision 1 の修正差分を確認し、owner が凍結判断する。参照先は §2.1〜§5.1。Phase B 開始には凍結版の引継ぎ票が必要。Unity の実測は凍結後にローカル判定 C の別 session が担当する。
-- Phase A snapshot → B・C、B result → レビュー・C、判定 bundle → C、blind bundle → C′。いずれも未生成。担当は各工程の送信側。A3 後の例外承認・決定記録なし。
+- A3 凍結記録（revision 1）: 2026-12-21、owner が本セッションで外部レビュー blocker なしと伝え、凍結を承認した。外部計画レビュー再確認の対象は `7187776365b0e023931bd332157ba9b619652a10`。凍結対象はこの head の revision 1 の受け入れ条件、責務配置、検証経路。計画レビューの詳細は §5.1。
+- 引継ぎ票: 次は Phase B。§0〜§5 の revision 1 を専用 worktree で実装する。必要な環境はローカル Windows、Unity 6000.6.9f1。Unity テストは §5 の通常 T1 の範囲を使い、正式計測と raw の実測は判定 C の別 session に渡す。設計・受け入れ条件の変更が必要なら Phase A に戻る。B の出口は §6、実装 head と引継ぎ票を固定し、PR に push して発見 C へ渡す。
+- Phase A snapshot → B・C。A 担当がこの票を含む凍結 commit からローカル固定し、同一 PC の `handoff-guides/s-9-2-byte/phase-a-revision1.md` に取得案内を置く。保存と送信側照合の状態は PR 状態ブロック、受取側の確認は実際に取得した担当が記録する。
+- B result → レビュー・C、判定 bundle → C、blind bundle → C′。いずれも未生成。担当は各工程の送信側。A3 後の例外承認・決定記録なし。
 
 ## 1. 目的と対象
 
@@ -109,7 +111,7 @@ A0・A1・A3 は主担当（Codex / GPT-6 / OpenAI）。A2 は起草に関与し
 | 観測機構が原値を取得できないことと、取得後の集計や合成負例の不良を区別する。 | 採用。経路未成立の条件、切替を許す条件、判定未完了が優先する場合を §2.1 と §5 に明記。通常 T1 の必須 leaf の結果も独立に要求する。 |
 | Scene Kernel と並行可。得られる値の適用範囲を明記する。 | 採用。K2 後に得られるのは同じ模型条件での政策側の再測定。Kernel 側の検証には実 backend が要る旨を §2 に記載。 |
 
-AC2 の観測と判定分岐が変わるため、A2 アーキテクチャ担当が差分を再レビューした。対照が正式測定と同じ窓の開閉処理・受付 wrapper を通ることと、測定成立・両経路未成立で判定 C の照合対象が異なることを追記した。目的・利用者の文言は同一で、目的レビューの再実施は不要。owner の凍結判断は未記録。最初の batch で raw を読めるかは判定 C へ引き渡す。
+AC2 の観測と判定分岐が変わるため、A2 アーキテクチャ担当が差分を再レビューした。対照が正式測定と同じ窓の開閉処理・受付 wrapper を通ることと、測定成立・両経路未成立で判定 C の照合対象が異なることを追記した。目的・利用者の文言は同一で、目的レビューの再実施は不要。[外部計画レビュー再確認](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/317#issuecomment-7889296026) は revision 1 の `71877763` を読み、前回の 2 件の解消を確認し、阻害なし。受け入れ条件と計画本文の変更は不要。owner の凍結判断は §0。batch の raw frame・metadata の取得は判定 C で初めて確認する。
 
 ## 6. Phase B・動作確認
 
