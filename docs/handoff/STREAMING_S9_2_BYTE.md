@@ -3,14 +3,14 @@
 ## 0. 状態
 
 - type: slice
-- status: Phase A、A3 統合案。revision 0、未凍結
+- status: Phase A、A3 外部計画レビュー 1 巡目反映。revision 1、未凍結
 - task: `s-9-2-byte`（開始済み）。branch: `codex/s9-2-byte`
 - implementation base commit: `58012ddfcb20b20e0e19329dd4737c9519cf8f35`
 - implementation head commit: 未固定
 - risk: normal。Editor 専用の計測テストと共有テスト helper の変更。製品 API・依存・寿命の変更はない。
 - owner: 依頼者。created: 2026-12-20。期限: 2027-01-31 または S-9-4a への引渡し。
 - harvest to: [Streaming の現況 §6](../streaming/STREAMING_CURRENT_SPEC.md)、[S-9 program §9](STREAMING_S9_PROGRAM.md)。
-- 引継ぎ票: 次は Phase A の計画レビューと owner の凍結判断。入力は本書全節。外部計画レビューの所見を反映して owner が承認するまで凍結しない。Phase B 開始には凍結版の引継ぎ票が必要。Unity の実測は凍結後にローカル判定 C の別 session が担当する。
+- 引継ぎ票: 次は Phase A の外部計画レビューで revision 1 の修正差分を確認し、owner が凍結判断する。参照先は §2.1〜§5.1。Phase B 開始には凍結版の引継ぎ票が必要。Unity の実測は凍結後にローカル判定 C の別 session が担当する。
 - Phase A snapshot → B・C、B result → レビュー・C、判定 bundle → C、blind bundle → C′。いずれも未生成。担当は各工程の送信側。A3 後の例外承認・決定記録なし。
 
 ## 1. 目的と対象
@@ -28,7 +28,7 @@
 ## 2. A0 と進める最低条件
 
 - [PR #234](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/234) の S-9-4b と [PR #239](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/239) の S-9-2 はマージ済み。後者は時間・照会数・guard・trace を完了し、byte をここへ引き渡した。再開は program §9 の owner 採用順で S-9-2-byte → S-9-4a。値の成立は 4a の開始条件にしない。別の再編提言は owner 採否前で、#239 未完を前提にした箇所は現状と異なる。提言の採否・program 全体の順序変更は別の判断。
-- SS-3・4・4a は #306・#308・#312 でマージ済み。公開中の PR の変更ファイルを確認した。Scene 側の #309 は寿命スパイク、#310 は寿命設計、#315 は研究、#316 は孤立した Kernel と .NET 検査。後続 K1b は現行 Director との照合、K2 は製品へ配線する。旧 SS-5 の計画も対象は Director の分割と寿命。ここで使う `StreamingBenchmarkBackend` は `ISceneStreamingBackend` の模型で、Director を作らない。K の作業ツリーからの取り込みは不要。着手時・判定 head 固定時に変更ファイルと `StreamingBenchmarkRunner`、`ISceneStreamingBackend`、`WorldStreamingController` の差分を再照合する。Unity のバッチ実行は `run-tests.ps1` の PC 共通の待ち順を使う。
+- SS-3・4・4a は #306・#308・#312 でマージ済み。公開中の PR の変更ファイルを確認した。Scene 側の #309 は寿命スパイク、#310 は寿命設計、#315 は研究、#316 は孤立した Kernel と .NET 検査。後続 K1b は現行 Director との照合、K2 は製品へ配線する。旧 SS-5 の計画も対象は Director の分割と寿命。ここで使う `StreamingBenchmarkBackend` は `ISceneStreamingBackend` の模型で、Director を作らない。K の作業ツリーからの取り込みは不要。K2 配線後に同じ条件で政策側を再測定できる。Kernel の割当・寿命の評価には実 backend を対象にした別の検証が要る。着手時・判定 head 固定時に変更ファイルと `StreamingBenchmarkRunner`、`ISceneStreamingBackend`、`WorldStreamingController` の差分を再照合する。Unity のバッチ実行は `run-tests.ps1` の PC 共通の待ち順を使う。
 - 過去 spike の記録は `git show ebed7696:docs/handoff/STREAMING_S9_2_POLICY_BASELINE.md` の §7。standalone Mono では `byte[4096]` が 4,112 byte、Unity Editor の同じ thread では counter の差が 0、`ProfilerRecorder` の `GC.Alloc` は 1 event で unit は `TimeNanoseconds`。Editor の下位原因は未確定。次の候補は raw sample の `GC.Alloc` metadata index 0。公式 API に取得例がある。対象の batch EditMode で frame の確定と欠落の検知ができるかは C の最初の対照で確認する。[Unity RawFrameDataView](https://docs.unity.com/en-us/engine/6000.0/script-reference/unityeditor/profiling/rawframedataview) · [Unity 6000.6 の Profiler API](https://github.com/Unity-Technologies/UnityCsReference/blob/6000.6/Modules/ProfilerEditor/Public/ProfilerAPI.bindings.cs)
 - 分割判断: 対照と正式測定は同じ経路を共有し、対照が通った時だけ測定できる。値の成立と欠測をこの 1 スライスで閉じる。発行費の詳細な内訳や指標の製品化はここに混ぜず、S-9-4a または S-9-7 の問いとして残す。owner の個別裁定が必要な未決事項はなし。
 
@@ -43,16 +43,16 @@
 ### 2.1 判定と停止
 
 - **測定成立**は AC1〜AC4 の測定側が揃った時。全反復を 1 経路で取る。測った 0 はその窓の測定値。
-- **計測経路未成立**は、使える経路が無く、同じ Editor Mono で 2 経路の対照を試して各々の不成立が確認できた時。値は全て欠測として S-9-4a に渡せる。この結果は測定の成功ではない。
-- 機構の不成立と実行基盤の不成立を区別する。compile・runner・fixture の異常、正例に到達しない実行、対照通過後の欠番や破損は **判定未完了**。正しい実装か実行かを切り分け、該当箇所のみ差し戻す。対照を通った経路同士の値をつなぎ合わせない。第 3 経路・追加 workload・Mono 内部の調査へ広げない。
-- 各経路の陽性・陰性対照は 1 回のまとまりで判定する。counter の対照が通った時は raw の実機取得を省く。raw の frame 待ちは 120 Editor update 以内。専用テストの watchdog 10 分はテスト実行時間に適用し、import と PC 共通の順番待ちを含まない。停滞・異常終了は欠測を証明しない。
+- **経路の不成立**は適格性確認の段で、正例を同じ test thread 上で予定どおり実行したと観測機構とは独立の記録で確認でき、その機構が判定に必要な原値を返さなかった場合に限る。例は既知割当に対する counter 差 0、raw の対象 frame・byte metadata の未取得。実行手順または取得処理の欠陥で同じ症状が出た可能性を切り分け、観測機構に原因を帰属できる証拠を残す。この条件に限り counter から raw に切り替える。両経路とも不成立を確認し、§5 の通常 T1 と専用実行の条件を満たした場合は、全値を欠測とし、理由と対照の生証拠を S-9-4a に渡す。
+- **判定未完了**は compile・runner・fixture の異常、正例の実行を独立に確認できない場合、AC2 の合成負例の誤受理、有効な原値と窓の帰属・控除・集計の矛盾、原因の帰属ができない対照の不一致、または適格性確認を通過した経路での欠番や破損。該当箇所を差し戻し、別経路への切替や両経路未成立としての引渡しは行わない。複数の症状が併存する時も、この分岐を優先する。
+- 各経路の陽性・陰性対照は 1 回のまとまりで判定する。counter が適格なら raw の実機取得を省く。raw の frame 待ちは 120 Editor update 以内。専用テストの watchdog 10 分はテスト実行時間に適用し、import と PC 共通の順番待ちを含まない。対照を通った経路同士の値は合算せず、第 3 経路・追加 workload・Mono 内部の調査へ広げない。
 
 ## 3. 受け入れ条件
 
 | ID | 条件・生の観測 | 確認方法 |
 |---|---|---|
 | AC1 (I1, E1) | JIT・marker・dispatch の暖機後、同一 thread で確保する `byte[4096]` と `byte[8192]` を観測する。各 1 回と、4,096 byte 配列を 2 回確保する対照を使う。payload 以上、同一 schema の大小差 4,096、2 回は同サイズ 1 回の 2 倍を満たす。空窓は 0。参照を窓外まで生かし、確保前後のログや assert は窓外。Profiler の場合は正例それぞれの `GC.Alloc` metadata を保持する。 | `S92ByteExperiment`。空の窓と未取得の窓を区別する。 |
-| AC2 (I1, I2, E1) | 外側に同じ thread の既知割当、内側に発行受付に見立てた既知割当を置く対照と、計測 OFF の経路と一意の窓がない入力の負例を作る。外側の割当は窓に入らず、内側の割当は Tick 総量と除外量に各 1 回、政策 byte には入らない。受付だけを一つ欠落させ、P/Q の件数と一致しない入力は欠測にする。型・単位・所属の欠落、負差、二重・欠番、壊れた区間や overflow は有効値にしない。 | 専用実行の対照。通常 leaf `S92ByteRecordTests` で合成入力を使って欠番・二重・欠測・除外を検査。 |
+| AC2 (I1, I2, E1) | Tick 外の既知割当を維持する。対照は正式測定と同じ Tick 窓の開閉処理と受付 wrapper を使う。同じ thread で、wrapper が呼ぶ受付スタブ内に `byte[4096]`、**wrapper から戻った直後、Tick 窓を閉じる前**に `byte[8192]` を確保する。AC1 で同じ経路が別々に観測した各 1 配列の確保量を A・B とし、正式測定と同じ集計処理で Tick 総量 = A+B、受付 = A、政策 = B を検査する。Tick 外の割当は三つの値に含めない。計測 OFF、窓が一意に定まらない入力、P/Q に受付があるのに対応する窓だけを一つ欠かした入力を拒否する。型・単位・所属の欠落、負差、二重・欠番、壊れた区間や overflow は有効値にしない。 | `S92ByteExperiment` の入れ子対照と、通常 T1 の `S92ByteRecordTests` による合成負例。 |
 | AC3 (I2, E2) | `scale54`, `scale1000`, `scale10000`, `focus2`, `dense`, `move` の各 5 反復。実験用の非記録暖機 1 反復後、毎回新規 runner で 0〜159 を回す。条件・半径・Focus・2/3 Tick の遅延・発行上限 4 を S-9-2 と共有。全条件で UniTask Tracker を off と確認し、反復ごとの GC collection count の前後と暖機条件を窓外で記録する。各 run の実際の収束 c を既存 P/Q・Metrics から求め、静穏窓 c+1〜c+50 が完全であることを確認する。移動は 0〜15、停止座標の初回は 16。初回 Tick 0 を識別できる。 | `S92ByteExperiment`。run 開始・終了、condition/repetition/tick、window label、source head、Editor/Mono、lockfile hash、backend と設定、経路・thread、Tick 総 byte・除いた発行受付 byte・政策 byte を保存。 |
 | AC4 (I1, I3, E2) | 実験の return status と計測結果を区別する。記録の集計には採取済み 0、計測経路未成立、未実施を別の状態で残す。未成立では各対照の実観測・理由・試行数を出す。成立時は per-Tick 値の全列と反復ごとの区間の件数・中央値・最大を報告する。実験は Explicit。profiler の global 状態と handle は全出口で解放・復元する。 | `S92ByteRecordTests` と通常 Streaming。別 session の判定担当が原記録から §5 の照合を行う。 |
 
@@ -70,7 +70,7 @@
 
 新規 file は責務を分けた状態で始め、500 行・3 責務・50% 増のトリガーを実差分で再確認する。using と .meta は既存 Editor 専用 `OneStarMaker.Tests` asmdef の範囲。Runtime、Scene、Prefab、SampleGame、asmdef、Harness、既存 request recorder を変更しない。新規・編集 C# は `#nullable enable`、Unity 側の `record`、`Task.Delay`、`Thread.Sleep` を使わない。UnityEngine.Object を扱う場合は Unity の null 比較。repo 相対 path は 150 以下。
 
-- **窓:** Focus 生成・Backend AdvanceTick（継続の配送含む）・Oracle・P snapshot の後、Tick の直接呼び出しだけを囲む。`Q`、集計、ログ、capture の読取は窓外。既存の `decorate` 引数へ byte 専用 wrapper を渡す。`IsLoaded` は素通し。元の `RequestAdd/Remove` を内側の別窓で同期呼び出しし、元の `UniTask` をそのまま返す。窓は `finally` で閉じ、結果は前割当の記録バッファを使う。wrapper 自身の窓内 managed overhead は同じ形の空対照で 0 を確認する。`IsLoaded` の同期照会と Controller の発行判断・in-flight 更新・完了継続の同期登録は政策窓に残す。後の `AdvanceTick` が配送して続く完了処理は窓外。各 Tick で P/Q の `Adds`・`Removes` の差を種類別の受付窓件数と突合し、受付 marker の欠落や重複を拒否する。checked で総量から重ならない受付窓の和を引く。Tick scope に計時 delegate の生成や assertion を入れない。
+- **窓:** Focus 生成・Backend AdvanceTick（継続の配送含む）・Oracle・P snapshot の後、Tick の直接呼び出しだけを囲む。`Q`、集計、ログ、capture の読取は窓外。既存の `decorate` 引数へ byte 専用 wrapper を渡す。`IsLoaded` は素通し。元の `RequestAdd/Remove` を内側の別窓で同期呼び出しし、元の `UniTask` をそのまま返す。窓は `finally` で閉じ、結果は前割当の記録バッファを使う。wrapper 自身の窓内 managed overhead は同じ形の空対照で 0 を確認する。`IsLoaded` の同期照会と Controller の発行判断・in-flight 更新・完了継続の同期登録は政策窓に残す。後の `AdvanceTick` が配送して続く完了処理は窓外。各 Tick で P/Q の `Adds`・`Removes` の差を種類別の受付窓件数と突合し、受付 marker の欠落や重複を拒否する。checked で総量から重ならない受付窓の和を引く。Tick scope に計時 delegate の生成や assertion を入れない。対照の配列参照は事前に確保した領域に保持し、窓を閉じてから配列の本数・長さ・実行した thread と位置を照合して記録する。counter の値や Profiler marker の成否と独立に、予定した割当が実行されたことを確かめる。
 - **経路 1:** `GC.GetAllocatedBytesForCurrentThread` の開始・終了差。counter API の読取、thread の照合、受付ごとの値の格納・加算に managed allocation が無いことを空対照で確認。同じ thread を維持し、反復の前後で対照を確認する。
 - **経路 2:** Editor Profiler CPU raw capture。`ProfilerMarker` の Tick と受付の scope を暖機・事前生成する。専用 batch の `ProfilerDriver.profileEditor` と `enabled` を退避して Editor の CPU sample を収集する。実験が自分の capture を所有できない時は既存 capture に触れず実行基盤不成立とする。範囲の確実な分離に必要なら専用 batch に限り capture 履歴を開始前に空にする。単独の capture 内で、試験スレッドに出した一意の開始と終了の marker を同じ raw threadId 上に識別し、反復・Tick を同定する。raw tree 内の `GC.Alloc` 子孫の metadata index 0（bytes）を集計する。重なる受付窓は拒否。thread を index 0 に決め打ちしない。frame index・native thread identity・marker index・集計に使った metadata を原記録に含める。`GetMarkerMetadataInfo` で metadata の型と単位を照合し、`GetSampleMetadataCount` で各 sample の値の存在を確かめる。開始終了と一連の 160 窓が揃い、同 capture 内の前後の既知割当と空対照が通り、buffer drop/overwrite/metadata 欠落の徴候が無い時だけ、event の無い Tick を 0 とする。Profiler の記録・読取に必要な frame 更新は UnityTest で待ち、Tick の中では yield しない。既存の Editor を操作せず isolated batch process の状態を復元する。Deep Profile と allocation callstack は使わない。`ProfilerDriver.SaveProfile` の成否を確認して capture を保存する。後続への比較には engine 組み込みの metadata を使い、raw ファイル独自の解析器を作らない。
 - 比較は同一 backend・窓・経路に限定。capture の介入と別 host の影響を報告する。byte の結果から時間、native、Player の性質は判定しない。実経路の観測名・表示は S-9-4a、Player は S-9-6、性能最適化と 0 byte guard の判断は S-9-7。
@@ -78,10 +78,12 @@
 
 ## 5. 検証と保存
 
-- A の調査は静的照合。対象 Unity `6000.6.9f1` はローカルに存在する。batch の Editor profiler raw の frame 確定・取出し・保存は未確認。凍結後、C の専用 filter で対照の capture・XML・runner step を最初に確認する。正例が走ったのに必要 metadata / frame が取得できなければ経路の未成立。正例の実行自体を確かめられなければ判定未完了。
+- A の調査は静的照合。対象 Unity `6000.6.9f1` はローカルに存在する。batch の Editor profiler raw の frame 確定・取出し・保存は未確認。凍結後、C の専用 filter で対照の capture・XML・runner step を最初に確認する。適格性確認で原値が欠けた時は、独立した正例実行の記録と照合して §2.1 の分岐を適用する。
 - T0 は docs-audit・contract-audit。T1 起点は `pwsh tools/run-tests.ps1 -Filter '^(?!.*\.(?:S92_AC5_6_Measurement|S92ByteExperiment))OneStarMaker\.Tests\.Streaming\.' -WithGraphics`。Harness README の実測どおり filter が当たると Explicit も実行されるので、既存の時間測定と新規 byte 実験を除外する。T1 は通常 Streaming（既存 guard と runner/fixture と新規 record 用 leaf）。変更型を参照する周辺 test があれば検索で足す。正式な高コスト測定は B で実行しない。B 出口の追加の動作確認は対象なし（EditMode の対照と正式 run に手順が閉じる）。
-- 判定 C は専用 `pwsh tools/run-tests.ps1 -Filter '^OneStarMaker\.Tests\.Streaming\.Benchmark\.StreamingPolicyByteTests\.S92ByteExperiment$' -WithGraphics -OutputRoot <専用出力先>` を GO 候補 head で原則 1 回。今回の step が passed / exit 0、Unity が自然終了し、同一 invocation の XML に専用 leaf 1 件だけが Passed であることを照合する。leaf の Passed は実験結果の完全性を表し、byte の取得可否は §2.1 の機械可読な状態から判定する。通常 T1 の再利用は flow の条件を適用する。T1 の XML で Explicit の実行が無いことを確認する。誤実装への検証は AC2 の欠番・metadata 欠落・外側/受付の合成負例で行い、別 Unity patch run は設定しない。
-- 生記録からの照合は判定担当の独立した直接照合。実験実装の集計を再利用しない。6 条件の固定表から 30 開始/終了と各 160 Tick、窓の連続・50 静穏 Tick、採用経路が一貫していることを数える。小・大・倍数の対照、各条件の初回・移動の境界・静穏 1 Tick を原値（差分または元の metadata）から手元で算出し、区間の件数と代表集計行を照合する。自作の照合 script は予定しない。第三者は raw から再検算可能。正式 raw profile と全列は高コスト証拠として、C の最終ラウンドで取る。
+- 判定 C は専用 `pwsh tools/run-tests.ps1 -Filter '^OneStarMaker\.Tests\.Streaming\.Benchmark\.StreamingPolicyByteTests\.S92ByteExperiment$' -WithGraphics -OutputRoot <専用出力先>` を GO 候補 head で原則 1 回。今回の step が passed / exit 0、Unity が自然終了し、同一 invocation の XML に専用 leaf 1 件だけが Passed であることを照合する。leaf の Passed は実験結果の完全性を表し、byte の取得可否は §2.1 の機械可読な状態から判定する。通常 T1 の再利用は flow の条件を適用する。同じ判定に使う T1 の XML で `S92ByteRecordTests` の必須 leaf がすべて存在して Passed であることと、Explicit の実行が無いことを確認する。専用 leaf の Passed では、通常 T1 の失敗や証拠不足を解消できない。誤実装への検証は AC2 の欠番・metadata 欠落・外側/受付の合成負例で行い、別 Unity patch run は設定しない。
+- 判定担当は実験実装の集計を再利用せず、生記録から直接照合する。自作の照合 script は予定しない。
+  - 測定成立候補では、6 条件の固定表から 30 開始/終了と各 160 Tick、窓の連続・50 静穏 Tick、採用経路の一貫性を照合する。小・大・倍数の対照と受付の入れ子対照（A+B、A、B）、各条件の初回・移動の境界・静穏 1 Tick を原値から算出し、区間の件数と代表集計行を照合する。正式 raw profile と全列は高コスト証拠として、C の最終ラウンドで取る。
+  - 両経路未成立の候補では、各経路で正例を実行した独立記録、必要な原値が得られなかった証拠と理由、通常 T1 と専用実行の成立、引渡しに正式測定の数値を含まないことを照合する。§2.1 の判定未完了に当たる異常があれば未成立として引き渡さない。
 - 同一 PC の Artifact Storage に stage。専用 test は Unity の `-testResults` から今回の GUID 付き出力ディレクトリを解決し、そこに raw capture と記録を置く。専用 filter/Unity log/XML/step と controls・すべての状態・採用時の raw と全列を、head と manifest で束ねる。次担当には Git 外の取得案内を渡す。取得担当が別 session で fetch と全 entry の hash・閲覧を確認する。妥当な欠測でも生の対照を保存する。
 - 最終 head の全回帰ゲートは `pwsh tools/run-tests.ps1 -WithGraphics` で実施、Inconclusive 0 を条件とする。既知の描画なし Null VFX 25 件は owner 受容済みの Inconclusive。今回の描画ありの検証を置き換えない。終了 stall は Harness の既知規則に従う。
 
@@ -99,7 +101,15 @@ A0・A1・A3 は主担当（Codex / GPT-6 / OpenAI）。A2 は起草に関与し
 
 アーキテクチャ担当が統合差分を再確認し、3 件の阻害の解消を確認した。再確認で見つかった旧稿末尾の重複は削除し、§0〜§9 が一度ずつ現れることを確認した。
 
-外部計画レビューは Draft PR で受ける。owner の凍結判断は未記録。最初の batch で raw を読めるかは判定 C へ引き渡す。
+**外部計画レビュー 1 巡目（revision 0、`1f9dc8c8`）** [レビュー原文](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/317#issuecomment-7889134699)
+
+| 所見 | revision 1 での採否 |
+|---|---|
+| 受付窓が Tick 終端まで延びても、控除後 0 の対照では見逃す。 | 採用。AC1 の単独実測 A・B を使い、受付終端から Tick 終端の間に政策側の割当 B を置いた入れ子対照を AC2 に追加。Controller が受付後に継続を登録する位置を検証する。 |
+| 観測機構が原値を取得できないことと、取得後の集計や合成負例の不良を区別する。 | 採用。経路未成立の条件、切替を許す条件、判定未完了が優先する場合を §2.1 と §5 に明記。通常 T1 の必須 leaf の結果も独立に要求する。 |
+| Scene Kernel と並行可。得られる値の適用範囲を明記する。 | 採用。K2 後に得られるのは同じ模型条件での政策側の再測定。Kernel 側の検証には実 backend が要る旨を §2 に記載。 |
+
+AC2 の観測と判定分岐が変わるため、A2 アーキテクチャ担当が差分を再レビューした。対照が正式測定と同じ窓の開閉処理・受付 wrapper を通ることと、測定成立・両経路未成立で判定 C の照合対象が異なることを追記した。目的・利用者の文言は同一で、目的レビューの再実施は不要。owner の凍結判断は未記録。最初の batch で raw を読めるかは判定 C へ引き渡す。
 
 ## 6. Phase B・動作確認
 
