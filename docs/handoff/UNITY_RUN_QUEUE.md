@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`
+- status: `C`
 - branch: `claude/unity-run-queue`
 - implementation base commit: `a64b9fe05be647f87613865371ec56d899b13a60`（`origin/develop`、2026-12-20）
-- implementation head commit: `eea75e79eb12fb08081892cca227f8636bca4979`
+- implementation head commit: `601ad93cdd4bf5aa7939f7a88d14a6724fba98e7`
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: owner（TetsujiAoyagi）、2026-12-20、Phase A revision 1（外部計画レビュー 1 巡目・2 巡目を反映したこの commit の本文）。根拠: 2 巡目の後に凍結すると owner が会話で指示した。同じ指示で owner は、Phase B から Phase D、マージ、後始末までを進行役に任せた（下の「owner が任せた範囲」）。
 - risk: `high`（並行処理。PC の全 Unity test run の起動の順を変える）
 - owner: root
@@ -17,7 +17,7 @@
 - Phase B result snapshot の取得案内・状態: 不要（実装は implementation head の commit で固定する。Git 外の補助 file は無い）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は Phase B の差し戻し（発見 C の 1 巡目の阻害 1 件。§7 の「現在の問いを阻害する指摘」の 1、修正先は B 適応）。読む範囲: 既定（SKILL.md の表の Phase B の行。差し戻しなので §6〜§8 も）。作業: §7 の発見 C の指摘 1（外部実装レビューの P1 と同じ欠陥）と、§7 の外部実装レビューの P2 を直し、指摘に書いた順序を再現する test を足し（`eea75e79` で赤、修正後に緑）、起点の offline test（§5）と `contract-audit`・`docs-audit` を流し、§6 に修正と「HANDOFF との差」を書き足して新しい implementation head を固定する。修正が D-7 の数え方そのものの変更を要すると分かったら、直さずに止まる（A 再開に当たり、owner の凍結が要る）。P2 にも、期限を過ぎた poll で待つ相手が消える時に timeout で終わり、許可の event が出ず、slot と札を返す事を時計の seam で確かめる test を足す（`eea75e79` で赤、修正後に緑）。§8 の独立レビューの 2 件は阻害ではない（進行役の決定。§8）。許可の判断を直列にするなら、`config.json` の読み直しをその中で行う。修正の後の発見 C は修正差分だけを読み、独立レビューの 2 巡目は自分の 1 巡目の指摘への決定と修正差分を読み、外部実装レビューは owner が望めば修正差分を読む。**非対話の前提:** owner は外出中で答えられない。確認を求めず、HANDOFF の停止規則と各 Phase の差し戻しの規則で止まり、止まった理由を最終メッセージに書く。他の担当を起こさない。**push と PR の状態ブロックは進行役が行う**（各担当は push せず、状態ブロックを書かない。全 Phase の担当で同じ）。**Unity:** 差し戻しの修正は順番待ちの module の中なので、Unity の test は流さない（§5 の起点は offline）。必要な権限: なし（offline の test だけ）。引き渡さないもの: 独立レビューに発見 C の所見を渡さない（blind の入力を PR のコメントに置かない）。
+- 引継ぎ票: 次はレビューの工程の 2 巡目（発見 C と独立レビュー。`flow.md` の工程）。Phase B の差し戻しの 1 巡目は完了した（§6 の「差し戻し 1 巡目の修正」）。読む範囲: 発見 C は既定（SKILL.md の表の Phase C の行で HANDOFF §0〜§8）、独立レビューは C' の行の所定の blind 入力に、自分の 1 巡目の指摘への進行役の決定（§8）と修正差分を足した物。作業: 発見 C は修正差分（`git diff eea75e79 601ad93c`。3 file）だけを読み、§7 の発見 C の指摘 1 と外部実装レビューの P1・P2 が閉じたか、修正差分に新しい阻害が無いかを、§2 の I1・E3・E4・D-7 と §6 の差し戻しの「HANDOFF との差」と照らして確かめる。独立レビューは自分の 1 巡目の 2 件への決定と同じ修正差分を、発見 C の所見を見ずに読む。外部実装レビューは owner が望めば修正差分を読む（依頼文は進行役が置く）。**非対話の前提:** owner は外出中で答えられない。確認を求めず、HANDOFF の停止規則と各 Phase の差し戻しの規則で止まり、止まった理由を最終メッセージに書く。他の担当を起こさない。**push と PR の状態ブロックは進行役が行う**（各担当は push せず、状態ブロックを書かない。全 Phase の担当で同じ）。**Unity:** レビューの工程では Unity を起動しない（差し戻しの修正は順番待ちの module の中で、動作確認は置かない。§6）。判定 C の R1〜R4 の前提は 1 巡目の票と同じ（implementation head の runner は順番待ちを持つ。起動の前に CIM で batch の `Unity.exe` と slot の置き場の持ち主の有無を記録する）。必要な権限: なし（読むだけ）。引き渡さないもの: 独立レビューに発見 C の所見を渡さない（blind の入力を PR のコメントに置かない）。
 - owner が任せた範囲（2026-12-20、owner の会話での指示）: 進行役は Phase B から Phase D、マージ、後始末までを owner の確認なしに進めてよい。マージは、判定 C の GO、証拠の監査の PASS、全回帰ゲートの通過、未解決の阻害の指摘が無い事、PR の状態ブロックと本文の要約が最終の head と一致する事のすべてを満たした時だけ行う（squash しない通常の merge commit。base は develop）。どれかを満たさない、owner の価値判断が要る事項（`SKILL.md` の「人間に返す判断」）が出た、凍結条件の意味・合否を変える必要が出た、の時はマージせずに止まり、PR に状況を書いて owner の帰りを待つ。task の `end` は owner の指示の UTC が要るので、進行役は実行せず、マージの後に owner へ渡すコマンドを PR に書く。
 
 ## 1. 目的と対象外
@@ -265,6 +265,25 @@
 - 未実行: Editor のコンパイル確認（Unity の code を変えていないので対象なし）。Codex の host からの file lock の共有（§5 の R4 の任意の部分）。
 - implementation head commit: §0 の欄のとおり。
 - Phase B 担当・モデル・ベンダー: AI の担当（Claude Opus 5.5、Anthropic）。動作確認も同じ session。
+
+### 差し戻し 1 巡目の修正（implementation head `601ad93c`）
+
+- 対象: §7 の発見 C の指摘 1（I1。外部実装レビューの P1 と同じ欠陥）と、外部実装レビューの P2（E3）。§8 の独立レビューの 2 件は進行役の決定で阻害ではない（指摘 1 の README の known limits は下で足した。指摘 2 は下の判断の直列化の中で `config.json` を読み直す形になった）。
+- 実装: commit `601ad93c`。変えた file は `tools/Harness/UnityRunSlot.psm1`（424 → 464 行）、`tools/Harness/tests/UnityRunSlot.Tests.ps1`（537 → 590 行）、`tools/Harness/README.md`（順番待ちの節の 3 か所）だけ（`git diff --stat eea75e79 601ad93c`）。`UnityRunSlotPolicy.psm1`・runner・見張りは変えていない。
+  - **I1:** slot を持つ待ち手は、起動の許可の判断（D-7）を、置き場の `permit.lock` を `FileShare.None` で開いている間に行う（`Step-UnityRunSlotPermit`）。lock の中の順は、持ち主の一覧の読み → process の照会（その一覧で分類する）→ `config.json` の読み直し → 期限の確認 → 数え → 許可なら slot の記録へ `launchPermittedAt` を書く → lock を閉じる。次に判断する待ち手は、lock を開けた時に前の許可を必ず許可済みとして読む。lock を他の待ち手が持つ時は、その poll では判断せずに待つ（`busy`。表示は前の poll の照会の値と今の持ち主の一覧）。slot を取りに行くかは今までどおり札と持ち主の一覧だけで決め、slot の取得を照会の前に移したので、照会は poll ごとに 1 回（slot を持てば lock の中、持たなければ表示のために lock の外）。
+  - **E3:** 期限の確認を許可の判断より前に置き、照会の後に時計を読み直した時刻で行う。lock の外の待ち（slot を持たない、lock が `busy`）の期限の確認も、照会の後の時刻で行う。
+- 足した test（どちらも `UnityRunSlot.Tests.ps1`。`eea75e79` の module に当てると赤、`601ad93c` で緑。scratchpad に `git archive eea75e79 tools/Harness` を展開し、新しい test の file だけを置いて `-Filter` で流した）:
+  - `concurrent-permits-respect-max-runs`: §7 の指摘 1 の順序（`maxRuns` 2、lock を持たない Unity L 1 本、slot は 2 つとも空き、札の古い C と新しい B。C の poll の照会の seam の中で B の poll を 1 回進める）。許可を得た run と L の和が 2 を超えない事、1 つだけが許可を得る事、もう 1 つは次の poll も待ち、L が消えると許可を得る事を確かめる。`eea75e79` では「C permitted, B permitted: 2 runs permitted beside L」で赤。
+  - `expired-poll-does-not-permit`: P2 の確認。(a) slot を持って L を待つ間に時計を 240 分進め、その poll で L が消える。(b) 時計を 239 分 59 秒進め、その poll の照会の間に 2 秒進めて L が消える。どちらも `run-slot-timeout`、`launch-permitted` の行が無い、slot と札が返っている事を確かめる。`eea75e79` では (a)・(b) とも `outcome permitted` で赤（(b) は (a) を除いた copy で単独に流した）。
+- HANDOFF との差（どれも B 適応。凍結した条件の意味・合否、D-7 の数え方（誰を数えるか）、AC11 の期待、契約、責務配置は変えていない）:
+  1. **置き場に `permit.lock` を足した。** D-2 の置き場の中の file の一覧（`slot-<k>.lock`・`queue/`・`config.json`）に無い file である。判断を直列にする手段として発見 C の指摘 1 の修正先の文が許した物で、README の置き場の文に書いた。中身は空で、消さない（AC12 の「消すのは札だけ」は変わらない）。持ち主の process が死ねば OS が閉じるので、取り残しは無い。handle は継承可能にしない。
+  2. **`config.json` の読み直しの位置。** 「起動を許す直前」の読み直し（E4）を、lock の中の照会の後に 1 回にした（前は lock の無い判断の前後で 2 回数えていた）。poll の初めの読みも残した（E4 の「poll のたび」）。§8 の独立レビューの指摘 2 の窓（読んだ後、許可までに上限を下げられる）は、判断が lock の中に入った事で他の待ち手との食い違いは無くなったが、人の手の変更との有限の窓は残る（進行役の決定のとおり、凍結した E4 の範囲）。
+  3. **README の known limits に、時計が戻った時と同じ tick の札の順を足した。** §8 の独立レビューの指摘 1 への進行役の決定（B の差し戻しで足す）。
+- §7 の「記録のみ」の確かめ: 直列化は誰を数えるかを変えないので、README の「許可は札の順に 1 つずつ下りる」は今までと同じく上限を下げた後の持ち主同士の文で、範囲は変わらない。札の新しい B が古い C より先に slot を取って許可を得る事がある点（D-6 と D-7 のとおり）も変わらない（`concurrent-permits-respect-max-runs` の順序では、C が先に slot を取るので C が許可を得る）。
+- 行数: `UnityRunSlot.psm1` は 464 行（500 未満）。`UnityRunSlot.Tests.ps1` は 590 行で 500 行を超えたままで、§6 の判断（同じ対象を同じ fixture で確かめる）のまま分けていない。
+- 機械検査と offline の test（`601ad93c` の作業ツリー）: `UnityRunSlot.Tests.ps1` 16 件・`UnityTestRunner.Tests.ps1` 36 件・`WatchUnityRun.Tests.ps1` 15 件・`ScenarioUnity.Tests.ps1` 31 件・`UnityObservation.Tests.ps1` 16 件、どれも exit 0・failed 0。`contract-audit` exit 0（違反なし）、`docs-audit` exit 0（検査 1・2 違反なし、警告 7 件は既存の検査 3）。
+- 未実行: 動作確認（修正は順番待ちの module の中の判断の順序で、§0 の票のとおり差し戻しでは Unity を流さない。実の 2 本の同時起動は判定 C の R1・R4 が受け持つ）。§5 の誤った実装の patch の当て直し（判断の規則の関数と数えの式は変えていないので、言明の当たる所は同じ。判定 C が言明から書く）。
+- Phase B 担当・モデル・ベンダー: AI の担当（Claude Opus 5.5、Anthropic）。1 巡目の B・発見 C と同じモデルの別 session（前の工程の会話を持たない）。
 
 ### 動作確認
 
