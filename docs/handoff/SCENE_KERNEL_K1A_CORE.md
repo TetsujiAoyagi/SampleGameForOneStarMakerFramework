@@ -3,13 +3,13 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 5 の統合案。外部計画レビューと owner の凍結を待つ。revision 4 は凍結・実装済みで、実装は `ce7ac7f8`）
+- status: `A`（revision 5 を凍結した。次は Phase B。revision 4 の実装は `ce7ac7f8`）
 - branch: `claude/scene-kernel-k1a`（PR の base は `develop`）
 - workflow task: `scene-k1-kernel`（2026-12-20 に `start` 済み）
 - implementation base commit: `58012ddf`（2026-12-20 の `origin/develop`。PR #313 のマージの後）。code の事実と行番号はこの commit の値
 - implementation head commit: `未固定`（revision 5 の B が、`ce7ac7f8` の実装の上に直して決める）
-- A3 凍結記録（revision 5）: 未凍結
-- A3 凍結記録（revision 4。revision 5 の凍結で置き換わる）: 承認者 owner（root）、2026-12-20、対象 revision 4（この凍結版の commit。SHA は tree の外で渡す）。根拠: owner の指示「外部レビューきてBlockerなし / 君自身がPhaseCで問題なく判断できるとしたら凍結しようか」。外部計画レビューは 3 巡（`30f5f813`・`08d49091`・`73f4c53e`）で、最後の巡に阻害の指摘が無い。条件の「判定 C が問題なく判断できるか」は、主担当が §5.1 の「凍結の前の判定 C の判断可能性の点検」で確かめた
+- A3 凍結記録（revision 5）: 承認者 owner（root）、2026-12-21、対象 revision 5（この凍結版の commit。SHA は tree の外で渡す）。根拠: owner の指示「外部レビューしてblockerなし / 凍結しよ」。外部計画レビューは 2 巡（`f2ef618c`・`3a1011bb`）で、最後の巡に阻害の指摘が無い
+- A3 凍結記録（revision 4。revision 5 の凍結で置き換わった）: 承認者 owner（root）、2026-12-20、対象 revision 4（この凍結版の commit。SHA は tree の外で渡す）。根拠: owner の指示「外部レビューきてBlockerなし / 君自身がPhaseCで問題なく判断できるとしたら凍結しようか」。外部計画レビューは 3 巡（`30f5f813`・`08d49091`・`73f4c53e`）で、最後の巡に阻害の指摘が無い。条件の「判定 C が問題なく判断できるか」は、主担当が §5.1 の「凍結の前の判定 C の判断可能性の点検」で確かめた
 - risk: `normal`。理由: 製品の振る舞いを変えない（中核は製品から呼ばれない。§2 の I1）。公開 API・asmdef・`SceneState`・既存の寿命の code を変えない。中核に誤りが残っても、製品には届かない。ただし検査そのものがこのスライスの対象なので、独立レビューと証拠の監査を省く代わりに、検査の健全性（探索器の鍵の網羅、到達の目標、中核の無い状態で全部が赤になる事、再入の探索）を受け入れ条件にした（AC-6・AC-9・AC-10）。中核を製品へ配線する K2 は `high` にする
 - owner: root（依頼者）
 - created: 2026-12-20
@@ -20,8 +20,8 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: revision 5 の外部計画レビュー（変わった所は §5.1 の「revision 5」の表が指す）と、owner の凍結。凍結の後は Phase B
-  - 次の作業（B）: 凍結版の commit を受け取り、`ce7ac7f8` の実装の上に revision 5 の差を入れる。順は §4 の「revision 5 の順序」
+  - 次の Phase・役割: Phase B（revision 5 の実装）
+  - 次の作業: 凍結版の commit を受け取り、`ce7ac7f8` の実装の上に revision 5 の差を入れる。順は §4 の「revision 5 の順序」
   - 読む範囲: B は §0〜§6。§6 は revision 4 の実装の記録で、revision 5 で変わった所は §2〜§5 が正
   - 必要な権限: `dotnet`（build・run）、Unity の EditMode の起点 filter の run（B の出口と判定 C）。資格情報・sandbox の外の実行は要らない
   - 停止規則: §2.4 と §4 の差し戻す条件
@@ -617,6 +617,7 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。AC-10
   | 2 | P2 | `Dispose` で打ち切る時に S2・S12・S21 のどこが外れるかが表に無く、文どおりに検査を書くと期待どおりの中核が違反になる | 採用。revision 4 の検査は既にこの形で外していた（R4 の検査と L1 も同じなので一緒に書いた） | §5 の「閉鎖で終わる個体の扱い」、不変条件 2〜4、S21、§2.4 の K2 の入力 |
 
   - 外部計画レビュー 1 巡目の後の A2 の再レビュー: 行わない。中核の規則は変えておらず、検査を 1 件足し、既に在る検査の例外を書いただけである。修正差分は外部計画レビューの 2 巡目が読む
+  - 外部計画レビュー 2 巡目（2026-12-20T15:04Z、PR #316 の issue コメント、読んだ head は `3a1011bb`。修正差分だけ）: 1 巡目の 2 件は解消、凍結を妨げる指摘は無い。完了の条件を満たした
 
 ## 6. Phase B 実装結果
 
