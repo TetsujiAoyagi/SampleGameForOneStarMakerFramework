@@ -41,7 +41,8 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 // (A) 閉じ始めの同期の区間: member の原因と印、群の取消の決定、部分木の確定。
                 // 回収より前に祖先の閉鎖の印が立っていた member。この区間が立てる印と区別する。印は撤去の遂行者の所有ではないので、
-                // 待つのは Active に着いて祖先の flow が引き取れる物だけ（下の HeldByOtherExecutor）。
+                // 待つのは Active に着いて祖先の flow が引き取れる物だけ（下の HeldByOtherExecutor）。根自身の閉じ（Ready の前の
+                // Remove の保留）が立てた印もここに入るが、その時は根をこの回収が外すので待たない（下の RootReclaimedHere）。
                 var ownedElsewhere = new List<SceneInstance>();
                 for (var i = 0; i < group.Members.Count; i++)
                 {
@@ -69,8 +70,9 @@ namespace OneStarMaker.Runtime.SceneSystem
                 await AwaitRemainingInFlightLoads(memberPairs);
 
                 // 回収より前に撤去を始めていた member（別の executor が持つ物）は、その終端を待つ。終端した member には触らない。
-                // 根をこの回収が外す（根が Active でなく、所有も撤去の開始も無い）時、祖先の閉鎖の印だけを持つ Active な member は
-                // 祖先の flow に引き取られない（祖先の drain は根が Active か終端になるのを待つ）。根の取消の掃除が所有を取って外すので待たない。
+                // 根をこの回収が外す（根を別の executor が持たない。ReclaimRootAsync と同じ述語）時、祖先の閉鎖の印だけを持つ
+                // Active な member を引き取る別の flow は無い（印は根自身の閉じの物か、Active でない根の終端を待つ祖先の drain の物）。
+                // 根の撤去・取消の掃除が所有を取って外すので待たない。
                 var rootReclaimedHere = RootReclaimedHere(group);
                 for (var i = memberPairs.Count - 1; i >= 0; i--)
                 {
@@ -161,8 +163,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         /// <summary>
-        /// 群の根をこの回収が外すか（ReclaimRootAsync が取消の掃除へ進む形）。根が辞書のその世代で、終わっておらず、
-        /// Active でなく、撤去の所有も撤去の開始も無い。根の掃除は、所有の無い Active な子孫の所有を取って 3 相で外す。
+        /// 群の根をこの回収が外すか。ReclaimRootAsync が根の終端を待たずに自分で外す（Active なら撤去、でなければ取消の掃除）
+        /// 時と同じ述語にする: 根が辞書のその世代で、終わっておらず、別の executor が持たない（HeldByOtherExecutor が false）。
+        /// 根の撤去・掃除は、根の閉じで印を持つ所有の無い Active な子孫の所有を取って 1 回の 3 相で外す。
+        /// 根が Active でも所有・撤去の開始・祖先の閉鎖の印が無ければ（例: Ready の前の Remove の保留で印だけを立てた根が
+        /// OnStabled で投げた）この回収が外す。2 つの判定が食い違うと、根自身の閉じが子に立てた印を別の executor の物と読み、
+        /// Ready に達しない根の保留の撤去という来ない executor を待ち続ける。群の外の祖先が閉じた時は根にも印が立つので待つ。
         /// </summary>
         private bool RootReclaimedHere(SceneGroup group)
         {
@@ -173,8 +179,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return false;
             }
 
-            var lifecycle = rootPair.SceneBase.Lifecycle;
-            return rootPair.Claim == null && !lifecycle.IsUnloadStarted && !lifecycle.IsActive;
+            return !HeldByOtherExecutor(rootPair, group.Root.ClosedByAncestor);
         }
 
         /// <summary>
