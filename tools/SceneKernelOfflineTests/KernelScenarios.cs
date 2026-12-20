@@ -1,0 +1,242 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using OneStarMaker.Runtime.SceneSystem.Kernel;
+
+namespace OneStarMaker.SceneKernelOfflineTests
+{
+    /// <summary>予算の欄。(Add, Remove, 取り下げ, 前進の失敗, 解放の失敗, Dispose) の回数の上限。AddChild は Add から数える。</summary>
+    internal static class B
+    {
+        internal const int Add = 0;
+        internal const int Remove = 1;
+        internal const int Withdraw = 2;
+        internal const int Fail = 3;
+        internal const int ReleaseFail = 4;
+        internal const int Dispose = 5;
+    }
+
+    /// <summary>到達の目標（AC-10）。探索のどこかで観測されなければ FAIL。</summary>
+    [Flags]
+    internal enum Goal
+    {
+        None = 0,
+        RootReady = 1 << 0,
+        EndedRemoved = 1 << 1,
+        EndedFailed = 1 << 2,
+        NameQuarantined = 1 << 3,
+        EndedReleaseFailed = 1 << 4,
+        RequestWithdrawn = 1 << 5,
+        WaiterDisposed = 1 << 6,
+        ChildReady = 1 << 7,
+        NewParentFailsOnQuarantinedChild = 1 << 8,
+        SecondGenerationChildReady = 1 << 9,
+        HookAwaitIssued = 1 << 10,
+        AwaitedHookReturned = 1 << 11,
+    }
+
+    internal enum HazardTarget
+    {
+        Self,
+        Parent,
+        Root,
+        Named,
+    }
+
+    /// <summary>hook の中の await: hook が Remove を出し、その完了を hook の中で待つ。</summary>
+    internal sealed class HazardSpec
+    {
+        internal readonly int Name;
+        internal readonly KernelStage Hook;
+        internal readonly HazardTarget Target;
+        internal readonly int NamedTarget;
+
+        internal HazardSpec(int name, KernelStage hook, HazardTarget target, int namedTarget)
+        {
+            Name = name;
+            Hook = hook;
+            Target = target;
+            NamedTarget = namedTarget;
+        }
+    }
+
+    internal sealed class ScenarioSpec
+    {
+        internal readonly string Id;
+        internal readonly KernelDefinitions Definitions;
+        internal readonly int[] Budget;
+        internal readonly int[] MaxGeneration;
+        /// <summary>名前だけの Add を出してよい名前。</summary>
+        internal readonly int[] Addable;
+        internal readonly bool[] Removable;
+        /// <summary>AddChild を出す（親の名前, 子の名前）。親は生きている個体のどれか。</summary>
+        internal readonly (int Parent, int Child)[] AddChildPairs;
+        /// <summary>再入の探索（段の開始の中の同期の完了、Added と SceneState の受け手からの同期の API）。</summary>
+        internal readonly bool Reentry;
+        internal readonly HazardSpec? Hazard;
+        internal readonly Goal Goals;
+        internal readonly string Note;
+
+        internal ScenarioSpec(string id, KernelDefinitions definitions, int[] budget, int[] maxGeneration, int[] addable,
+            bool[] removable, (int, int)[] addChildPairs, bool reentry, HazardSpec? hazard, Goal goals, string note)
+        {
+            Id = id;
+            Definitions = definitions;
+            Budget = budget;
+            MaxGeneration = maxGeneration;
+            Addable = addable;
+            Removable = removable;
+            AddChildPairs = addChildPairs;
+            Reentry = reentry;
+            Hazard = hazard;
+            Goals = goals;
+            Note = note;
+        }
+    }
+
+    /// <summary>定義を書くための短い形。"P" = 根、"C:P:req" = P の必須の子、inc = 逐次、dem = 要求。</summary>
+    internal static class Defs
+    {
+        internal static KernelDefinitions Of(params string[] items)
+        {
+            var list = new List<KernelDefinition>();
+            foreach (string item in items)
+            {
+                string[] parts = item.Split(':');
+                if (parts.Length == 1)
+                {
+                    list.Add(new KernelDefinition(parts[0], null, KernelChildKind.Root));
+                    continue;
+                }
+
+                KernelChildKind kind = parts[2] switch
+                {
+                    "req" => KernelChildKind.Required,
+                    "inc" => KernelChildKind.Incremental,
+                    "dem" => KernelChildKind.OnDemand,
+                    _ => throw new ArgumentException(item),
+                };
+                list.Add(new KernelDefinition(parts[0], parts[1], kind));
+            }
+
+            return new KernelDefinitions(list);
+        }
+    }
+
+    /// <summary>HANDOFF §5 の 17 シナリオ。予算と世代の上限は研究のモデルの値を写した（addchild を除く）。</summary>
+    internal static class KernelScenarios
+    {
+        internal static ScenarioSpec Make(string id, KernelDefinitions defs, (int, int, int, int, int, int) budget,
+            string maxGen, string? addable, string? removable, string note, bool reentry = false,
+            string? addChild = null)
+        {
+            int n = defs.Count;
+            var gen = new int[n];
+            for (int i = 0; i < n; i++)
+            {
+                gen[i] = 2;
+            }
+
+            foreach (string kv in maxGen.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries))
+            {
+                string[] p = kv.Split('=');
+                gen[defs.IndexOf(p[0])] = int.Parse(p[1]);
+            }
+
+            int[] add = addable == null ? AllNames(n) : Names(defs, addable);
+            var rem = new bool[n];
+            foreach (int r in removable == null ? AllNames(n) : Names(defs, removable))
+            {
+                rem[r] = true;
+            }
+
+            var pairs = new List<(int, int)>();
+            if (addChild != null)
+            {
+                foreach (string pc in addChild.Split(' '))
+                {
+                    string[] p = pc.Split('>');
+                    pairs.Add((defs.IndexOf(p[0]), defs.IndexOf(p[1])));
+                }
+            }
+
+            int[] b = { budget.Item1, budget.Item2, budget.Item3, budget.Item4, budget.Item5, budget.Item6 };
+            return new ScenarioSpec(id, defs, b, gen, add, rem, pairs.ToArray(), reentry, null, GoalsFor(defs, b, id), note);
+        }
+
+        /// <summary>HANDOFF §5 の到達の目標を、定義と予算から決める。</summary>
+        internal static Goal GoalsFor(KernelDefinitions defs, int[] budget, string id)
+        {
+            Goal g = Goal.RootReady | Goal.EndedRemoved;
+            if (budget[B.Fail] > 0) g |= Goal.EndedFailed;
+            if (budget[B.ReleaseFail] > 0) g |= Goal.NameQuarantined | Goal.EndedReleaseFailed;
+            if (budget[B.Withdraw] > 0) g |= Goal.RequestWithdrawn;
+            if (budget[B.Dispose] > 0) g |= Goal.WaiterDisposed;
+            if (defs.Count > 1 && HasChildDefinition(defs)) g |= Goal.ChildReady;
+            if (id == "poison" || id == "mixed_inc_req" || id == "mixed_req_inc") g |= Goal.NewParentFailsOnQuarantinedChild;
+            if (id == "rejoin") g |= Goal.SecondGenerationChildReady;
+            return g;
+        }
+
+        private static bool HasChildDefinition(KernelDefinitions defs)
+        {
+            for (int i = 0; i < defs.Count; i++)
+            {
+                if (defs.ParentOf(i) >= 0) return true;
+            }
+
+            return false;
+        }
+
+        private static int[] AllNames(int n)
+        {
+            var a = new int[n];
+            for (int i = 0; i < n; i++) a[i] = i;
+            return a;
+        }
+
+        private static int[] Names(KernelDefinitions defs, string names)
+        {
+            var list = new List<int>();
+            foreach (string s in names.Split(' '))
+            {
+                list.Add(defs.IndexOf(s));
+            }
+
+            return list.ToArray();
+        }
+
+        internal static readonly KernelDefinitions One = Defs.Of("A");
+        internal static readonly KernelDefinitions Dem = Defs.Of("P", "D:P:dem");
+        internal static readonly KernelDefinitions Req = Defs.Of("P", "C:P:req");
+        internal static readonly KernelDefinitions Chain = Defs.Of("R", "M:R:req", "L:M:dem");
+
+        internal static List<ScenarioSpec> All()
+        {
+            return new List<ScenarioSpec>
+            {
+                Make("single", One, (4, 3, 2, 2, 1, 1), "A=4", null, null,
+                    "ロード中の撤去と再要求、新旧の世代、取消と失敗、解放の失敗の後の再要求、終了", reentry: true),
+                Make("ondemand_exit", Dem, (2, 1, 1, 1, 0, 1), "", null, null, "終了と未完了の処理", reentry: true),
+                Make("required_exit", Req, (2, 1, 1, 1, 0, 1), "", null, null, "終了と未完了の処理"),
+                Make("two_roots", Defs.Of("A", "B"), (3, 2, 0, 1, 1, 0), "", null, null, "片方の失敗・隔離が他方を止めない"),
+                Make("ondemand_fault", Dem, (3, 2, 0, 1, 1, 0), "", null, null, "前進の失敗・解放の失敗と撤去の競合"),
+                Make("ondemand_race", Dem, (3, 3, 1, 0, 0, 0), "", null, null, "部分木の閉鎖と個別の操作、祖先の自動生成と取り下げ"),
+                Make("required", Req, (3, 2, 1, 1, 1, 0), "", null, null, "子の失敗・遅らせた Remove・解放の失敗と親の競合", reentry: true),
+                Make("chain_fault", Chain, (1, 2, 0, 1, 1, 0), "R=1 M=1 L=1", "L", null, "失敗と解放の失敗が上へ伝わる"),
+                Make("poison", Defs.Of("P", "A:P:req", "B:P:req"), (2, 1, 0, 0, 1, 0), "", "P", "P", "隔離の後の再生成"),
+                Make("mixed_inc_req", Defs.Of("P", "A:P:inc", "B:P:req"), (2, 1, 0, 0, 1, 0), "", "P", "P", "定義の順: 逐次 → 必須"),
+                Make("mixed_req_inc", Defs.Of("P", "A:P:req", "B:P:inc"), (2, 1, 0, 0, 1, 0), "", "P", "P", "定義の順: 必須 → 逐次"),
+                Make("rejoin", Chain, (3, 1, 0, 1, 0, 0), "R=1 M=2 L=2", "L M", "M", "遅らせた Remove の後の再要求"),
+                Make("fork", Defs.Of("P", "M:P:req", "N:P:req", "L:N:req"), (1, 2, 0, 1, 0, 0), "P=1 M=1 N=1 L=1", "P", null,
+                    "Ready の枝と深い必須の枝"),
+                Make("siblings", Defs.Of("P", "X:P:dem", "Y:P:dem"), (3, 2, 0, 1, 1, 0), "P=1 X=2 Y=1", "X Y", null,
+                    "兄弟の退場の前に解放しない、解放の失敗の後の他の進行"),
+                Make("chain", Chain, (2, 2, 1, 1, 0, 0), "", "L R", null, "祖先の自動生成、入れ子の撤去と取り下げ", reentry: true),
+                Make("incremental", Defs.Of("P", "N:P:req", "I:P:inc"), (2, 2, 0, 1, 0, 0), "", null, null, "逐次の子は親の Ready を止めない"),
+                Make("addchild", Dem, (3, 2, 1, 1, 0, 0), "", "P", null, "親の個体を指す要求（S20 と Δ6）", addChild: "P>D"),
+            };
+        }
+    }
+}

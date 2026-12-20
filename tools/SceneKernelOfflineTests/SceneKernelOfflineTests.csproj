@@ -1,0 +1,19 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>Exe</OutputType>
+    <TargetFramework>net8.0</TargetFramework>
+    <Nullable>enable</Nullable>
+    <LangVersion>9.0</LangVersion>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <RootNamespace>OneStarMaker.SceneKernelOfflineTests</RootNamespace>
+    <AssemblyName>SceneKernelOfflineTests</AssemblyName>
+    <ServerGarbageCollection>true</ServerGarbageCollection>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+  </PropertyGroup>
+  <ItemGroup>
+    <!-- 中核の全部の source（Kernel/*.cs）と、link だけする既存の 2 file。package は参照しない。 -->
+    <Compile Include="../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel/*.cs" Link="Linked/Kernel/%(Filename)%(Extension)" />
+    <Compile Include="../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneState.cs" Link="Linked/SceneState.cs" />
+    <Compile Include="../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneLifecycleManager.cs" Link="Linked/SceneLifecycleManager.cs" />
+  </ItemGroup>
+</Project>

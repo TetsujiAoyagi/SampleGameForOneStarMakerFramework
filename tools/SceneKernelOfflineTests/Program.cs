@@ -1,0 +1,177 @@
+#nullable enable
+
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Reflection;
+using System.Text;
+using OneStarMaker.Runtime.SceneSystem.Kernel;
+
+namespace OneStarMaker.SceneKernelOfflineTests
+{
+    /// <summary>
+    /// Scene の寿命の中核（Runtime/SceneSystem/Kernel）の検査。引数なしで全部を流す。
+    /// 出力: 検査ごとに 1 行（PASS / FAIL / INCOMPLETE と検査の id）、FAIL の次に違反と反例の手順、最後に TOTAL。
+    /// 終了コードは全部が PASS の時だけ 0。`--only &lt;id&gt;`（繰り返し可）で検査を選ぶ。
+    /// </summary>
+    internal static class Program
+    {
+        private static int _pass;
+        private static int _fail;
+        private static int _incomplete;
+
+        private static int Main(string[] args)
+        {
+            Console.OutputEncoding = Encoding.UTF8;
+            var only = new HashSet<string>();
+            for (int i = 0; i < args.Length; i++)
+            {
+                if (args[i] == "--only" && i + 1 < args.Length) only.Add(args[++i]);
+                else
+                {
+                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]...");
+                    return 2;
+                }
+            }
+
+            bool Want(string id) => only.Count == 0 || only.Contains(id);
+            var total = Stopwatch.StartNew();
+
+            if (Want("key:covers_all_fields")) Report("key:covers_all_fields", KeyCoversAllFields());
+            if (Want("key:budget_distinguishes")) Report("key:budget_distinguishes", KeyBudgetDistinguishes());
+
+            foreach (ContractCase c in KernelContractCases.All())
+            {
+                string id = "case:" + c.Id;
+                if (!Want(id)) continue;
+                (string? err, List<string> done) = KernelContractCases.Run(c);
+                if (err == null)
+                {
+                    Pass(id, "steps=" + c.Steps.Length);
+                }
+                else
+                {
+                    Fail(id, err + "（" + (done.Count + 1) + " 歩目）", done);
+                }
+            }
+
+            foreach (HazardCase h in KernelHazards.All())
+            {
+                string id = "hazard:" + h.Spec.Id;
+                if (!Want(id)) continue;
+                ExploreResult r = KernelExplorer.Explore(h.Spec);
+                bool stuck = r.Status == "FAIL" && r.Violation != null && r.Violation.StartsWith("L1", StringComparison.Ordinal);
+                bool goals = (r.Reached & h.Spec.Goals) == h.Spec.Goals;
+                string observed = r.Status == "PASS" ? "止まらない" : stuck ? "止まる" : r.Status == "INCOMPLETE" ? "未完走" : "別の違反";
+                string expected = h.ExpectStuck ? "止まる" : "止まらない";
+                string stats = "expected=" + expected + " observed=" + observed + " " + Stats(r);
+                bool ok = (h.ExpectStuck ? stuck : r.Status == "PASS") && goals;
+                if (ok)
+                {
+                    Pass(id, stats);
+                }
+                else
+                {
+                    string why = !goals ? "到達の目標に届かなかった: " + (h.Spec.Goals & ~r.Reached) : r.Violation ?? "止まるはずの形が止まらなかった";
+                    Fail(id, stats + "\n    " + why, r.Trace);
+                }
+            }
+
+            foreach (ScenarioSpec s in KernelScenarios.All())
+            {
+                string id = "explore:" + s.Id;
+                if (!Want(id)) continue;
+                ExploreResult r = KernelExplorer.Explore(s);
+                string goals = "goals=" + Count(r.Reached & s.Goals) + "/" + Count(s.Goals);
+                string stats = Stats(r) + " " + goals;
+                if (r.Status == "PASS")
+                {
+                    Pass(id, stats);
+                }
+                else if (r.Status == "INCOMPLETE")
+                {
+                    _incomplete++;
+                    Console.WriteLine("INCOMPLETE " + id + " " + stats + "\n    " + r.Violation);
+                }
+                else
+                {
+                    Fail(id, stats + "\n    " + r.Violation, r.Trace);
+                }
+            }
+
+            int executed = _pass + _fail + _incomplete;
+            Console.WriteLine("TOTAL pass=" + _pass + " fail=" + _fail + " incomplete=" + _incomplete
+                              + " seconds=" + total.Elapsed.TotalSeconds.ToString("F1"));
+            return _fail == 0 && _incomplete == 0 && executed > 0 ? 0 : 1;
+        }
+
+        private static int Count(Goal g)
+        {
+            int n = 0;
+            for (int v = (int)g; v != 0; v &= v - 1) n++;
+            return n;
+        }
+
+        private static string Stats(ExploreResult r)
+            => "states=" + r.States + " transitions=" + r.Transitions + " quiescent=" + r.Quiescent + " prunes=" + r.Prunes
+               + " seconds=" + r.Seconds.ToString("F1");
+
+        private static void Report(string id, string? error)
+        {
+            if (error == null) Pass(id, "");
+            else Fail(id, error, null);
+        }
+
+        private static void Pass(string id, string detail)
+        {
+            _pass++;
+            Console.WriteLine("PASS " + id + (detail.Length > 0 ? " " + detail : ""));
+        }
+
+        private static void Fail(string id, string detail, List<string>? trace)
+        {
+            _fail++;
+            Console.WriteLine("FAIL " + id + " " + detail);
+            if (trace == null) return;
+            for (int i = 0; i < trace.Count; i++)
+            {
+                Console.WriteLine("      " + (i + 1).ToString().PadLeft(3) + ". " + trace[i]);
+            }
+        }
+
+        /// <summary>鍵が、中核の 3 つの型（SceneKernel・KernelInstance・KernelNameSlots）の全部の field を辿った。</summary>
+        private static string? KeyCoversAllFields()
+        {
+            ScenarioSpec spec = KernelScenarios.All()[0];
+            (SceneKernel k, FakeKernelPort p) = KernelExplorer.NewPair(spec, false);
+            p.DoAdd(0);
+            var fields = new HashSet<string>();
+            KernelExplorer.KeyOf(k, fields);
+            var missing = new List<string>();
+            foreach (Type t in new[] { typeof(SceneKernel), typeof(KernelInstance), typeof(KernelNameSlots) })
+            {
+                foreach (FieldInfo f in t.GetFields(BindingFlags.Instance | BindingFlags.Public | BindingFlags.NonPublic | BindingFlags.DeclaredOnly))
+                {
+                    string id = t.Name + "." + f.Name;
+                    if (!fields.Contains(id)) missing.Add(id);
+                }
+            }
+
+            return missing.Count == 0 ? null : "鍵が辿っていない field: " + string.Join(", ", missing);
+        }
+
+        /// <summary>中核と port が同じで、探索の側の残りの予算だけが違う 2 つの状態の鍵が違う。</summary>
+        private static string? KeyBudgetDistinguishes()
+        {
+            ScenarioSpec spec = KernelScenarios.All().First(s => s.Id == "two_roots");
+            (SceneKernel k1, FakeKernelPort p1) = KernelExplorer.NewPair(spec, false);
+            (SceneKernel k2, FakeKernelPort p2) = KernelExplorer.NewPair(spec, false);
+            p1.DoAdd(0);
+            p2.DoAdd(0);
+            if (KernelExplorer.KeyOf(k1) != KernelExplorer.KeyOf(k2)) return "同じ入力の 2 つの状態の鍵が違う";
+            p2.Budget[B.Add]--;
+            return KernelExplorer.KeyOf(k1) == KernelExplorer.KeyOf(k2) ? "予算だけが違う 2 つの状態が同じ鍵になった" : null;
+        }
+    }
+}

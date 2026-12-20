@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 4 で凍結済み。次は Phase B）
+- status: `B`（実装の完了。次は発見 C）
 - branch: `claude/scene-kernel-k1a`（PR の base は `develop`）
 - workflow task: `scene-k1-kernel`（2026-12-20 に `start` 済み）
 - implementation base commit: `58012ddf`（2026-12-20 の `origin/develop`。PR #313 のマージの後）。code の事実と行番号はこの commit の値
-- implementation head commit: 未固定
+- implementation head commit: この票を含む commit
 - A3 凍結記録: 承認者 owner（root）、2026-12-20、対象 revision 4（この凍結版の commit。SHA は tree の外で渡す）。根拠: owner の指示「外部レビューきてBlockerなし / 君自身がPhaseCで問題なく判断できるとしたら凍結しようか」。外部計画レビューは 3 巡（`30f5f813`・`08d49091`・`73f4c53e`）で、最後の巡に阻害の指摘が無い。条件の「判定 C が問題なく判断できるか」は、主担当が §5.1 の「凍結の前の判定 C の判断可能性の点検」で確かめた
 - risk: `normal`。理由: 製品の振る舞いを変えない（中核は製品から呼ばれない。§2 の I1）。公開 API・asmdef・`SceneState`・既存の寿命の code を変えない。中核に誤りが残っても、製品には届かない。ただし検査そのものがこのスライスの対象なので、独立レビューと証拠の監査を省く代わりに、検査の健全性（探索器の鍵の網羅、到達の目標、中核の無い状態で全部が赤になる事、再入の探索）を受け入れ条件にした（AC-6・AC-9・AC-10）。中核を製品へ配線する K2 は `high` にする
 - owner: root（依頼者）
@@ -15,16 +15,16 @@
 - expires: 2027-02-28、または置き換える revision。期限時は owner が更新・廃止を判断する
 - harvest to: 中核と検査そのものは製品の code と tool として残る。恒久の説明は `tools/SceneKernelOfflineTests/README.md`（このスライスで作る。公開面の `tools/**/README.md`）。結果（判断点の記録、探索の所要と規模、K1b・K2 への入力）は `docs/handoff/SCENE_SYSTEM_PROGRAM.md` §9 の、研究の文書の §11 を移した K の段の行へ移す。§11 がまだ program へ移っていなければ、program §9 の SS-5 の段の後続の入力として書く。`unity/Assets/Docs/Architecture/` は変えない（契約を変えないため）
 - Phase A snapshot の取得案内・状態: 不要（Git の外の補助 file、機械向けの期待値 file、照合 script を使わない。§5 の「判定 C の照合 script の方式」）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 不要（発見 C・判定 C は commit で固定する。Git の外の入力を使わない）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）。次の担当は B
-  - 次の作業: §4 の順序で実装する。§2.4 の最初の判断点で 1 回止まって §6 に記録する。出口で §6 を書き、implementation head を固定し、PR #316 へ push して状態ブロックと本文の要約を更新し、外部実装レビューの依頼文を PR のコメントに置く（`publish-and-history.md`）
-  - 読む範囲: 既定（§0〜§5）
-  - 必要な権限: `dotnet`（build・run）、Unity の EditMode の起点 filter の run（`pwsh tools/run-tests.ps1`）。資格情報・sandbox の外の実行は要らない
-  - 停止規則: §2.4（最初の判断点、探索の所要・CI の超過）と §4 の差し戻す条件に当たったら、実装を進めずに Phase A へ戻す。製品の既存の file を変えたくなったら止める（I1）
-  - 引き渡さないもの: 起草の会話
+  - 次の Phase・役割: Phase C（発見 C: 構造・契約のレビュー）。独立レビューは省く（`risk: normal`）。発見 C に未解決の阻害の指摘が無くなったら判定 C
+  - 次の作業: implementation base `58012ddf` から implementation head までの完全な差分を、§3 の責務マップ・§2 の不変条件と受け入れ条件・§6 の HANDOFF との差に照らして読む。判定 C は §5 の判定必須テスト（引数なしの run、AC-6 の patch の run、AC-1・AC-2・AC-7・AC-9 の静的な検査と code の読み、AC-8 の CI、Unity の起点 filter の run）を取る
+  - 読む範囲: 既定（発見 C・判定 C は §0〜§8）
+  - 必要な権限: `dotnet`（build・run）、Unity の EditMode の起点 filter の run（判定 C）。資格情報・sandbox の外の実行は要らない
+  - 停止規則: §2.4 と §4 の差し戻す条件。設計判断が要る指摘は Phase A へ戻す
+  - 引き渡さないもの: 実装の会話。B の session の run（§6 の数値）は判定の入力にしない
 
 ### この文書の入力
 
@@ -533,14 +533,29 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。AC-10
 
 ## 6. Phase B 実装結果
 
-- 実装:
-- HANDOFF との差:
-- 未実行:
-- implementation head commit:
-- Phase B 担当・モデル・ベンダー:
-- 中核の無い状態の run（§4 の 2）の要約:
-- owner 向けの結論（成り立った / 成り立たなかった、反例と要った例外の数、探索の範囲と所要を 5 行以内で）:
-- 最初の判断点（§2.4）の記録:
+- 実装: §3 の file を全部作った。中核は `Runtime/SceneSystem/Kernel/` の 9 file（`.meta` と folder の `.meta` は Unity が import で作った物）。検査は `tools/SceneKernelOfflineTests/` の 8 file と README。`offline-checks.yml` の matrix に `SceneKernelOfflineTests` の 1 行を足した。既存の製品の file は変えていない（`SceneState.cs`・`SceneLifecycleManager.cs` は link だけ）
+- HANDOFF との差（全部 B 適応。§2.3 の規則の組、責務配置、依存、公開面は変えていない）:
+  - 効果の語彙: port が観測だけで検査できるように、`KernelEffectKind` に `InstanceCreated`・`SlotTaken`・`ScopeCreated`・`Added`・`InstanceReady`・`InstanceClosed`（閉鎖の根を載せる）・`NameQuarantined`・`SlotReleased`・`InstanceEnded`・`RequestAccepted`・`RequestSettled`・`RemovalAccepted`・`RemovalSettled`・`LateFailureRecorded`・`CleanupFailureRecorded` を置いた。受理（`RequestAccepted`・`RemovalAccepted`）は、外からの `Add` の pump の中で同期の完了が個体を Ready まで進める時に、port が要求を先に知るために要った
+  - Active を 2 歩にした（Stable と `Added` を出す歩と、OnStabled を切り離して始める歩）。`Added` の受け手が同期に Remove を出した時に OnStabled を始めないため（契約の例 `added_effect_sync_remove`）。要求の子の枠の guard の「親が Active」は「親が `Added` を出した後」と読んだ
+  - 段の表の「出口が要る時点」を `KernelStageRow.ExitRequiredFromStart` で持ち、深さ（入った段の数）で出口を決める。PreLoad の失敗・取消は深さを PreLoad の後へ進めて出口を走らせる
+  - 再入の探索（§5）: 段の開始の中の同期の完了は、入口の段（PreLoad・実体・論理の OnLoaded・ViewIn）と OnStabled に置いた。受け手からの同期の API は 1 歩に 1 回までにした（再入の経路はこれで通り、組み合わせを増やしても新しい形は増えない。制限なしでは `required` で 1 状態あたり遷移が約 160 になった）。選択の点は（個体, 点の種類, 段か状態）で指す
+  - C1 の比較の外に置いた歩: pump の途中の、見る順に依る時点で外の事実が入る歩（受け手からの同期の API、段の開始の中の同期の完了、await の地図の hook が出す Remove）と、経路にそれを含む状態からの歩。前から見る中核と後ろから見る中核が、規則どおりでも違う状態に着く（例: 親の OnStabled が同期に失敗する歩で、前から見ると子の PreLoad を始める前に親が閉じ、後ろから見ると始めた後に閉じる）。再入の無いシナリオと、再入のシナリオの再入の無い経路では全部の歩で比べる
+  - await の地図に到達の目標を置いた（hook が待ちを出した、止まらない物では待った hook が戻った）。中核の無い状態の探索が「止まらない」を空振りで `PASS` にしないため（AC-6 の P0）
+  - Dispose の後も、port は処理待ちの段を成功で完了させる歩を出す（中核が捨てる事を S10 で観測するため。P18）
+  - S3 に「枠を世代の順に渡す」の観測（前の世代が終わる前に次の世代が枠を取った）を足した（P16 の観測の口）。S20 に、受理と拒否の規則を port の記録から独立に当てる検査を足した（中核からの呼び出しの中の API は port の記録が遅れるので当てない）
+  - 探索器: 状態の数の上限 12,000,000。鍵は型ごとに compile した field の読み出しで作り、生成の後に変わらないシナリオの宣言（`ScenarioSpec`・`KernelDefinitions`・`HazardSpec`）は 1 回だけ hash して使い回す（辿る field と値は reflection と同じ）。再生の前半（既に検査した歩）は検査を止めて流す（検査は状態を書かない。E7 が同じ鍵に着く事を確かめる）。偽の port は、終わった個体の記録を既定値へ戻し、処理待ちの段を（個体, 段）の順に並べる（どちらも、同じ状態を違う鍵にしないため。直す前は `incremental` が上限に当たった）
+  - `SceneKernel.cs` は 864 行（空行 119・括弧だけの行 260 を除くと 485 行）。API の受理の判断は既に `KernelRequests.Resolve` に在る。残りは API・pump・効果の順・段の進めと完了で、「状態を変える道は事実を書いて pump だけ」の 1 つの規律なので分けない（§3 の理由）
+  - 片付けの hook の失敗は `CleanupFailureRecorded` を出して続ける。探索は片付けの hook の失敗を選ばない（研究のモデルと同じ）
+- 未実行: AC-6 の patch の run と AC-1・AC-2 の (3)・AC-7・AC-9 の判定（判定 C）。AC-8 の CI（この push で走る）。全回帰ゲート（判定 C の GO の後）
+- implementation head commit: この票を含む commit（§0 の欄）
+- Phase B 担当・モデル・ベンダー: Claude Opus 5.5（Anthropic）
+- 中核の無い状態の run（§4 の 2）の要約: API が事実を書かずに戻る中核で引数なしの run を流し、終了コード 1、`TOTAL pass=1 fail=48 incomplete=0`。17 シナリオ全部が `FAIL`（到達の目標 0 / 宣言の数）、契約の例 15 件全部が `FAIL`（2〜4 歩目で歩を出せない）、await の地図 15 件全部が `FAIL`（止まる物は「別の違反」、止まらない物は到達の目標に届かない）、`key:covers_all_fields` が `FAIL`（個体が作られないので `KernelInstance` の field を辿らない）。`PASS` は P0 の名指しに入らない `key:budget_distinguishes` の 1 件だけ
+- owner 向けの結論:
+  - 成り立った。§2.3 の規則の組を C# で書き、組み合わせごとの例外を足さずに、17 シナリオの全探索・契約の例 15 件・await の地図 15 件が全部期待どおりになった（B の session の run。判定の入力ではない）
+  - 反例: 中核の規則の誤りは 0 件。出た違反は全部検査の側の誤り（port の記録の時点、C1 を比べてよい歩の範囲、鍵の取りこぼし）で、中核の規則を変えずに検査の側を直した。要った例外の数は 0（閉じる規則は 2 つのまま）
+  - 探索の範囲: 状態の数の合計 6,206,756、遷移 23,812,659（研究のモデルの `root_last` の 2,065,351 状態の約 3 倍。段を 7 つに分け、Active を 2 歩にし、再入の探索を足したため）。最大は `incremental` の 2,163,601 状態
+  - 所要: この PC（16 論理 core）の Release の引数なしの run で 133.5 秒（E2 の 900 秒以下）。CI（4 vCPU）の所要は AC-8 の run で見る
+- 最初の判断点（§2.4）の記録: 名前の枠・scope・PreLoad の段を含む中核で、`explore:poison`・`explore:mixed_inc_req`・`explore:mixed_req_inc` と `case:quarantined_required_child` を通した所で止まって確かめた。(a) 閉じる規則は「遅らせた Remove が効く」「隔離された名前の、枠を取っていない個体が失敗する」の 2 つのまま（`SceneKernel.ApplyClosingRule`）、(b) 閉じる規則・進める規則・pump に子の種類か定義の順の分岐は無い（子の種類は `KernelDefinitions` の行 `IsOwnedByDefinition`・`FailureFailsUnreadyParent`・`RemoveWaitsForParentReady`・`StartsAtParentActive`・`OwnedChildren`・`RequiredChildren` としてだけ読む）、(c) 片付けを始めるのは `StepDown`（進める規則の下りの枝）だけ。停止条件のどれにも当たらないので続けた
 
 ### 動作確認
 
