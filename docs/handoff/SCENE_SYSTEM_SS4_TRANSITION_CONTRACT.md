@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B 完了`（revision 5。D-10 の修正の slice（SS-4a、PR #312）を取り込み、AC25 が通った。外部実装レビューの指摘 1 件を直した）
+- status: `動作確認 完了`（revision 5。D-10 の修正の slice（SS-4a、PR #312）を取り込み、AC25 が通った。外部実装レビューの指摘 1 件を直した。動作確認で AC15 の観測の口が取れ、検証経路の期待との差は無かった（§6.8））
 - branch: `claude/ss4-transition-contract`（`develop` の `0bca1e21` から）
 - implementation base commit: `a64b9fe0`（PR #312（SS-4a）のマージ後の `develop`。計画の code の行番号は元の base `0bca1e21` の物）
 - base の更新と照合（D-10）: 2026-12-20、`develop` の `a64b9fe0` を merge した（衝突なし）。`0bca1e21` から `develop` が進んだのは PR #312 だけで、変えたのは `SceneDirector.FailedLoadCleanup.cs`・`SceneRemovedLoadFailureTests.cs`・`05-scene.md` の 1 行・program の HANDOFF。merge の後の T1（run `45f5ac43`）で AC25 の (a)・(b) が Passed（§6.7）
-- implementation head commit: この票を含む commit
+- implementation head commit: `414395d6`
 - A3 凍結記録: owner（root）、2026-12-20、対象 revision 5。根拠: revision 5（`ebbd2b36`）への外部計画レビュー 2 件（PR #308 のコメント、2026-12-19 15:03 と 18:29）がどちらも凍結可・阻害なしと返し、owner が「外部レビューして blocker なし。凍結しよ」と指示した（会話の指示）。凍結の時に足したのは、2 件が勧めた追記（D-4 の `Result` の依存と hook の中の await、D-11 と AC12 の撤去中の閉鎖、§4 の GO までの道と最初の実測の役割。§5.1 の「凍結の前の外部計画レビュー」）と、この §0 だけである。撤去中の閉鎖の行は、今の `SceneRemoval` の戻り方（`SceneRequest.cs:247-270`）と D-11 の閉鎖の行から決まる戻り方を書いて名指しの test と patch P30 を足したもので、他の凍結条件の意味・合否は revision 5 から変えていない
 - risk: `high`（program §9。公開 API（新しい遷移の入口と結果の型、`SceneBase` の注入、`CreateTransitionPlan` の削除）、並行処理（重なった遷移）を変える）
 - owner: root（依頼者）
@@ -20,11 +20,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
-  - 次の Phase・役割: 動作確認（Phase B の後）。AC15 の検証経路（§5）の操作・実行時の条件を 1 回軽く通し、特に `osm.scenes` の全管理集合の写し（JSON か、同じ全部の id と状態）を Play の中で読む口を初めて確かめる。取れなければ B へ戻す。その後は発見 C と独立レビュー（同じ head。互いの所見を渡さない）。
+  - 次の Phase・役割: 発見 C と独立レビュー（同じ implementation head `414395d6`。互いの所見を渡さない）。動作確認は済み（§6.8。未実施の条件は なし）。
   - その後の工程（`flow.md` の順。`risk: high`）: 差し戻しがあれば B → 判定 C（限定 run・patch P1〜P30 の run・T3 を原則 1 回）→ 証拠の監査（C'）→ 全回帰ゲート（`-WithGraphics`、空 filter、最終の head で 1 回）→ Phase D。D-10 の修正の slice は取り込み済みで、AC25 は通った（§6.7）。判定 C の前の待ちは無い。
-  - 読む範囲: 動作確認は §0・§5・§6。発見 C は §0〜§8。C' は所定の blind 入力だけ。
+  - 読む範囲: 発見 C は §0〜§8。C' は所定の blind 入力だけ。
   - 必要な権限: Unity Editor の Play（`osm-unity-editor`）。
-  - 停止規則: 動作確認で AC15 の観測の口が成り立たなければ B へ戻す。D-10 の slice が大きな作り直しでしか直せないと分かったら owner に返す（D-10 の末尾）。
+  - 停止規則: D-10 の slice が大きな作り直しでしか直せないと分かったら owner に返す（D-10 の末尾）。
   - 引き渡さないもの: PR #309・#310（寿命の規則の検討）は入力にしない。D-10 の slice の入力は D-10 に書いた物だけ。発見 C の所見を独立レビューに渡さない。
 
 ## 1. A0 planning packet
@@ -522,9 +522,19 @@ Phase A へ戻す条件: D の手順が `IScenes`・`ISceneInstance`・`SceneReq
 
 ### 6.6 未実行・未確認
 
-- AC15 の T3（Editor の Play）は判定 C。`osm.scenes` の全管理集合の写しを Play の中で読む口の初回確認は動作確認（次の担当）。
+- AC15 の T3（Editor の Play）は判定 C。`osm.scenes` の全管理集合の写しを Play の中で読む口の初回確認は動作確認で済んだ（§6.8）。
 - 全 EditMode 回帰は流していない（全回帰ゲート）。
 - AC25 は §6.7 のとおり、取り込みの後に通った。
+
+### 6.8 動作確認（Phase B の後）
+
+担当: 動作確認の実行担当（新しい session。B の会話を持たない）。対象 head `414395d6`（implementation head と同じ）。生の記録は PR #308 のコメント（2026-12-20）、原記録は同じ PC の `osm-s4v` worktree の `artifacts/ss4-operation-check/`（git 管理外。判定 C の evidence bundle には入れていない）。
+
+- **AC15 の検証経路の操作・観測の口: 期待との差なし。** 環境: clean な `414395d6` の worktree、Unity 6000.6.9f1 の Editor（Pipeline CLI の eval）、Play の入口は既定（設定なしの route `Source`）、Build Settings の 0 番の `Title.unity` を開いて Play。DebugStudio の host（Release、`--listen`）を立て、`osm.scenes` は CLI の `send --command osm.scenes --payload "{}"` で読んだ。Play の開始から約 31 秒で `ReadTitleStart` が `titleStable`・`startButtonFound` とも真、`SendTitleStart` を 1 回送った（`sent: true`）。送ってから 8 秒、2 回目の読みで `success=true message=captured`、`InGameSession` が `Stable`（管理集合 19 件が全部 `Stable`。`OutGameScene`・`Title`・`HomeScene` は無い）、`history` は新しい順に `OutGameScene → InGameSession`・`Title → HomeScene`、`canGoBack: true`。1 回目の読み（送って約 2 秒）は `OutGameScene` が `Unloading`（`closing: true`）の 1 件だけだった。
+- **Error の件数: 0。** probe の記録器（Play の直前に開始）は 12 件で全部 `Log`（Error・Exception・Assert 0）。Console の `LogEntries.GetCountsByType` は Play の後も Play の停止の後も error 0。
+- **観測の口の結論。** 全管理集合の写し（全部の id と状態の JSON）は Play の中で DebugStudio の CLI から読める。判定 C は同じ経路で取れる。
+- **実行担当の手順の誤りで成り立たなかった run 2 本（製品の観測ではない）。** 1 本目は Scene を何も開かずに Play に入り（新しい worktree）、Title が読み込まれず 120 秒で止めた。2 本目は driver の一致の条件が escape された JSON に当たらず、Title が `Stable` になった時点を記録できずに止めた。どちらも検証経路の手順（既定の起動の Scene、待ちの観測）を満たしていないので、手順を直して 3 本目を取った。判定 C の担当への注意: 新しい worktree では Play の前に `Assets/SampleGame/OutGame/Title/Title.unity` を開く。
+- **未実施の条件:** なし。
 
 ## 7. Phase C
 
