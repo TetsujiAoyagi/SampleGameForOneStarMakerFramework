@@ -17,8 +17,8 @@
 - 由来: [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9 の SS-4（「SS-3 から移送した入力」を含む）、§6 の D、§7、§9 の R2-7、§10 の 4。[SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md](SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md) §6・§7（SS-4 が触る所と 5c・5f の入力）
 - Phase A snapshot の取得案内・状態: 不要（判定 C の照合 script・機械向けの期待値を持たない。凍結する入力は tracked の HANDOFF だけ）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成
-- C' blind bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 確認済み（判定 C の session が 2026-12-20 に Artifact Storage の task `ss4-transition-contract` へ `evidence stage`、locality local。別 process の fetch で status passed・file 数一致。取得案内は主の checkout の `artifacts/handoff-guides/ss4-transition-contract/judge-c-evidence-24b95f18.md`（git 管理外））
+- C' blind bundle の取得案内・状態: 確認済み（同じ task へ `evidence stage`、locality local。別 process の fetch で確かめた。取得案内は同じ directory の `cprime-blind-24b95f18.md`。所見は入っていない）
 - 引継ぎ票:
   - 次の Phase・役割: 判定 C（実行と判断を 1 つの新しい session で行う。実装・発見 C・独立レビューとは別の session）。GO 候補 head は implementation head（`24b95f18`）。発見 C（§7）・独立レビュー 2 巡（§8）・外部実装レビュー 3 巡（§7）に未解決の阻害の指摘は無い。
   - する事（§2.8 の判定定義と §5 のとおり。全回帰は流さない）:
@@ -582,6 +582,54 @@ Phase A へ戻す条件: D の手順が `IScenes`・`ISceneInstance`・`SceneReq
   - C-3（SS-5）: 距離政策の候補の検査（R-3）が、糖衣（`SceneDirector.Transitions.cs`）と遷移の層（`SceneTransitions.cs`）に同じ文言で 2 つ在る。D-11 の決定（名前の R-3 は糖衣に残す）どおり。
   - C-4（既存。SS-5 の観測の寄せ先）: `SceneTransitionOptions.TelemetryTags` は受けるだけで span に載らない。base の `SwitchScene` も載せていなかった。
 - 見られなかった範囲: diff の中で、§2.3 と §5.4 の名指しに入らない既存の test の書き直し（`SceneLegacyCompatTests`・`SceneDirectorTelemetryTests`・`SceneDirectorDebugSnapshotTests`・`SceneOperationBoundaryTests` の、§5.3 の表の行以外の hunk）、AC13 の (c) の合流者の結果、`05-scene.md` の diff のうち §5.3・§5.4・§5.6（§5.5、`osm.scenes` の履歴、`:318`・`:781`・`:859`・`:861` は読んだ）、Vfx の test 2 file の `using` の別名、`ARCHITECTURE.md` の 1 行。
+
+### 判定 C
+
+- **結論: GO。** §2.8 の GO の条件（AC1〜AC28 の名指しの test が限定 run の XML に在って `Passed`、§5.2 の機械検査、§5.4 の patch ごとの赤、I6 の diff の点検、AC15 の T3）を全部満たす。
+- 対象: implementation head `24b95f18`、base `a64b9fe0`。引き継ぐ commit `af3e6890` で開始の照合を通した（HEAD 一致・clean、`24b95f18` は HEAD の祖先で差分は HANDOFF だけ、PR の状態ブロックの引き継ぐ commit・base / head が §0 と一致、PR の timeline に発見 C の記録の後の新着なし）。担当: Anthropic の Claude Opus 5.5（新しい session。実装・発見 C・独立レビューの会話を持たない。実装・発見 C と同じ系列の可能性があり、共通の盲点がありうる）。実行と判断を同じ session で行った。
+- 検証用の checkout: `24b95f18` の detached worktree `D:/repositories/unity/osm-v/ss4-j`（clean。Library は `osm-s4v` の `unity/Library` を写してから起動した）。Unity 6000.6.9f1。Unity は 1 本ずつ動かし、各 run の前に全 checkout の `Unity.exe` を CIM で数えて 0 を確かめた。どの run も `-WithGraphics`、`tools/Harness/watch-unity-run.ps1` 越し、自然終了（forcedStop なし）、compile error 0。
+- **限定 run（patch なし）:** filter は §2.3 の名指しの test の class の完全名（`SceneTransitionsTests`・`SceneTransitionsBoundaryTests`・`ReadyFirstTransitionTests`・`SceneDirectorTransitionTests`・`SceneLegacyCompatTests`・`SceneDirectorTelemetryTests`・`SceneDirectorDebugSnapshotTests`・`SampleGame.Tests.Scene.SceneFlowTests`）。run `3d8741f7`: step `passed`・exit 0、total 114 / passed 114 / failed 0 / skipped 0 / inconclusive 0、root `Passed`、所要 約 2 分 30 秒。§2.3 の名指しの test 58 件（AC1 の 3 件、AC12 の足した test、AC18 の `24b95f18` で足した場合を含む test、AC25 の (a)・(b) を含む）は全部 XML に在って `Passed`（名前で照合した）。AC12 の「残す test」（§5.3）と AC16 の `SceneDirectorDebugSnapshotTests.Capture_AfterSwitchFailsPastPointOfNoReturn_HistoryUnchanged` も class ごと走って `Passed`。
+- **誤った実装の patch（§5.4）:** patch は §5.4 の言明から書き、1 つずつ製品の code にだけ当て、名指しの test の class を filter にして流し、run の後に tree を戻した（`git status` が clean）。30 件とも名指しの test が、入れた誤りに由来する理由で赤になった（XML の message・stack で確かめた）。どの run も head `24b95f18`（patch を当てた tree）、step `failed`（test の失敗だけ）。
+
+  | patch | AC | 名指しの test | run | 結果（名指しの test の message の要点） |
+  |---|---|---|---|---|
+  | P1 | AC5 | `Switch_AddToFails_KeepsHistory_AndHides` | `6e5893a0` | 赤。履歴の変化が None でなく Pushed |
+  | P2 | AC3・AC4 | `Switch_CanceledWhileShowing_ChangesNothing_AndHides`、`Switch_ShowFails_ChangesNothing_AndHides` | `7a32fe2f` | 両方赤。Hide の回数 1 でなく 0 |
+  | P3 | AC8 | `Overlapping_IsRejected_AndDoesNotAffectInFlight` | `723519ba` | 赤。2 回目が Rejected でなく Pending |
+  | P4 | AC9 | `Busy_IsReleased_AfterFailureAndCancel` | `5b38741a` | 赤。取消の後に `IsBusy` が true |
+  | P5 | AC1 | `SceneTransitionsBoundaryTests.TransitionLayer_ReferencesOnlyPublicSceneContract` | `1877840f` | 赤。`SceneDirector` の参照と internal の `ContainsScene`・`GetSceneState` を検査器が挙げた |
+  | P6 | AC6 | `Switch_RemoveFromFails_DoesNotAdd_AndHides` | `5b38df58` | 赤。Failed でなく Completed |
+  | P7 | AC7 | `Switch_HideFails_ReportsDisplayFailure` | `7b075694` | 赤。Failed でなく Completed |
+  | P8 | AC11 | `GoBack_PopsOnlyOnCompletion` | `76e5658a` | 赤。失敗の GoBack の履歴の変化が None でなく Popped |
+  | P9 | AC10 | `Switch_FromLeaving_IsRejected` | `82d684a0` | 赤。閉じ始めた from の Switch が Rejected でなく Pending |
+  | P10 | AC13 | `SceneLegacyCompatTests.LegacyUnload_ReleaseFailure_HidesDisplay` | `372dd502` | 赤。解放の失敗の後の Hide が 1 でなく 0 |
+  | P11 | AC12 | `SceneDirectorTransitionTests.SwitchScene_AddToFails_ThrowsOriginal` | `284eddbe` | 赤。元の例外（`B OnLoaded fault`）が投げられない |
+  | P12 | AC16 | `Switch_EmitsTransitionSpan` | `daf1f9aa` | 赤。失敗の span の success が false でなく true |
+  | P13 | AC1 | `SceneTransitionsBoundaryTests.TransitionLayer_ReferencesOnlyPublicSceneContract` | `2c5e5008` | 赤。`ClearHistory` の `System.Type.GetType` を reflection として挙げた |
+  | P14 | AC20 | `Switch_FromReplacedDuringShow_RemovesOnlyCapturedInstance` | `c7d06eba` | 赤。2 世代目が残らない |
+  | P15 | AC18 | `Switch_DirectorClosedDuringShow_FailsAndHides` | `49eaaaf6` | 赤。閉鎖の後も Show が止まったまま、120 frame の内に終わらない |
+  | P16 | AC21 | `Result_CompoundFailures_KeepFirstStage` | `0848b1aa` | 赤。(a) の `FailedStage` が AddTo でなく Hide |
+  | P17 | AC22 | `TransitionChain_TitleHomeShape_BothComplete` | `f4a9a693` | 赤。連鎖の 2 本目が Completed でなく Rejected |
+  | P18 | AC23 | `History_ClearDuringGoBack_IsDiscarded`、`History_ClearDuringSwitch_IsDiscarded` | `b9ad6a25` | 両方赤。GoBack は空の履歴に Pop を当てて Completed でなく Failed、Switch は Discarded でなく Pushed |
+  | P19 | AC7 | `Switch_HideFails_ReportsDisplayFailure` | `b6bf318b` | 赤。履歴の変化が Pushed でなく None |
+  | P20 | AC13 | `SceneLegacyCompatTests.LegacyAdd_ShowFails_HidesOnce` | `aaaeb81e` | 赤。Show の失敗の後の Hide が 1 でなく 0 |
+  | P21 | AC13 | `SceneLegacyCompatTests.LegacyUnload_ReleaseAndHideFail_ThrowsOriginal` | `91ceba1f` | 赤。投げられたのが元の解放の例外でなく Hide の例外 |
+  | P22 | AC24 | `Switch_StreamByDistanceFrom_Throws` | `75d9c4c8` | 赤。`InvalidOperationException` が投げられない |
+  | P23 | AC12 | `SceneDirectorTransitionTests.SwitchScene_AddToHookThrowsOce_ReturnsNormally` | `082e961f` | 赤。正常に戻らず `OperationCanceledException` |
+  | P24 | AC26 | `Result_MultipleAwaiters_GetSameFixedValue` | `f504fdb9` | 赤。2 回目の await で `InvalidOperationException`（Already continuation registered） |
+  | P25 | AC27 | `Switch_TargetAncestorFailsAfterTargetReady_FailsAtAddTo`、`SceneDirectorTransitionTests.SwitchScene_TargetAncestorFails_ThrowsAncestorFailure` | `aa0d865c` | 両方赤。祖先の Ready の前に遷移・糖衣が Pending でなく Succeeded |
+  | P26 | AC12 | `SceneDirectorTransitionTests.SwitchScene_StreamByDistanceCandidate_RejectsFromAndTo` | `0b53aa5d` | 赤。ロードしていない候補の from で `InvalidOperationException` が投げられない |
+  | P27 | AC13 | `SceneLegacyCompatTests.LegacyAdd_HideFails_HidesOnce` | `a95ff5db` | 赤。finally の 2 回目の Hide が投げた例外の log（`[Exception] InvalidOperationException: hide failure`）が LogAssert に当たった。この log を出すのは本体の失敗の後の Hide（`TryHideAfterBodyFailure`）だけで、patch が表示の印を残したので finally が Hide をもう 1 回呼んだ |
+  | P28 | AC28 | `SampleGame.Tests.Scene.SceneFlowTests.CanStartSwitch_WhileBusy_IsFalse` | `5399febb` | 赤。busy でも true |
+  | P29 | AC28 | `SampleGame.Tests.Scene.SceneFlowTests.CanStartSwitch_Leaving_IsFalse` | `b12cea05` | 赤。閉じ始めた self で true |
+  | P30 | AC12 | `Switch_DirectorClosedDuringRemove_FailsAtRemoveFrom`、`SceneDirectorTransitionTests.SwitchScene_DirectorClosedDuringRemove_ThrowsObjectDisposed` | `3e71ce9e` | D の側が赤（`Failure` が `ObjectDisposedException` でなく `SceneReleaseFailedException`）。旧い側は `Passed`（patch は `ObjectDisposedException` を `InnerException` に持つ `SceneReleaseFailedException` を作る形で、糖衣が `InnerException` を取り出すので旧い入口の戻り方は D-11 のとおり。発見 C の注記と §0 の票のとおり、D の側が赤なので満たす） |
+
+- **機械検査（§5.2）:** M1 は限定 run で AC1 の 3 件と AC14 の `Procedure_ReferencesOnlyPublicSceneContract` が `Passed`。M2 0 件、M3 0 件（`git grep`）。M4: `a64b9fe0..24b95f18` で追加・変更した `.cs` 29 file は全部 `#nullable enable` で始まり、`record` 0、`contract-audit` errors 0（exit 0）、`docs-audit` errors 0（exit 0。warnings 7 件はどれも検査 3 の「§7・§8 が埋まった HANDOFF の harvest の時期」の案内）。M5: A・B の file（`SceneDirector*.cs` 6 file・`SceneLifetime.cs`・`SceneBase.cs`。`SceneLifecycleManager.cs`・`SceneRequest.cs` は差分なし）の hunk は全部 §3 の行（履歴の field と entry の型の削除、D の生成と `Transitions`、`CanGoBack`・`SceneHistoryCount` の転送、閉鎖の `ClearHistory`、D-3 の遷移計画の削除、D-7 の Hide の経路、`osm.scenes` の履歴、`Transitions` の注入、糖衣の写し）か §6.3 の B 適応（`Loading.cs` の `BindInstance`、`Instances.cs`・`Unloading.cs`・`SceneLifetime.cs` の D-3 に伴う comment、file 割りの comment）に当たる。M6: `TitleScene.cs:73` の start-button の handler の先頭で `CanStartSwitch(Self, Transitions.IsBusy)` が false なら log して戻り、遷移を出す呼び出しはその後。
+- **AC15 の T3（Editor の Play）:** §5 の検証経路と §6.8 の手順のとおり。Editor を `24b95f18` の worktree で開き、`Title.unity` を開いて Play、DebugStudio の host（Release、`--listen`）を立て、`osm.scenes` は CLI の `send --command osm.scenes --payload "{}"` で読んだ。Play の開始（02:21:31Z）から約 31 秒で `ReadTitleStart` が `titleStable`・`startButtonFound` とも真、`SendTitleStart` を 1 回送った。送ってから約 6 秒、2 回目の読みで `success=true message=captured`、管理集合 19 件が全部 `Stable`（`InGameSession` を含む）で、`OutGameScene`・`Title`・`HomeScene` は無い。`history` は新しい順に `OutGameScene → InGameSession`・`Title → HomeScene`、`canGoBack: true`。Error の件数 0: probe の記録器（Play の直前に開始）は 12 件で Error・Exception・Assert 0、Console の `LogEntries.GetCountsByType` は Play の前・Play の中・停止の後とも error 0。各待ちは 120 秒の内。Editor は Assets の Dirty 0・Scene の Dirty なしを確かめてから閉じ、閉じた後の `git status` は空。
+- **動作確認の未実施:** なし（§6.8）。
+- 所要: 限定 run 約 2.5 分、patch の run 30 本の step の合計 約 22 分、T3 約 2.5 分。
+- 未実行・未確認: 全 EditMode 回帰は流していない（全回帰ゲート）。
+- 証拠: evidence bundle と C' blind bundle を Artifact Storage の task `ss4-transition-contract` に `evidence stage` し、別 process の fetch で確かめた（§0）。巡ごとの経過は PR のコメント。
 
 ## 8. Phase C'
 
