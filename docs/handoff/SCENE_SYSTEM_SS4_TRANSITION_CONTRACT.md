@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C GO（補いを含む）、証拠の監査 PASS（2 巡）。次は全回帰ゲート）
+- status: `D`（保存・引渡し確認は済んだ。次の commit で harvest し、この HANDOFF を削除する）
 - branch: `claude/ss4-transition-contract`（`develop` の `0bca1e21` から）
 - implementation base commit: `a64b9fe0`（PR #312（SS-4a）のマージ後の `develop`。計画の code の行番号は元の base `0bca1e21` の物）
 - base の更新と照合（D-10）: 2026-12-20、`develop` の `a64b9fe0` を merge した（衝突なし）。`0bca1e21` から `develop` が進んだのは PR #312 だけで、変えたのは `SceneDirector.FailedLoadCleanup.cs`・`SceneRemovedLoadFailureTests.cs`・`05-scene.md` の 1 行・program の HANDOFF。merge の後の T1（run `45f5ac43`）で AC25 の (a)・(b) が Passed（§6.7）
@@ -677,4 +677,7 @@ Phase A へ戻す条件: D の手順が `IScenes`・`ISceneInstance`・`SceneReq
 
 ## 9. Phase D
 
-（未着手）
+- マージの判断: owner の指示（2026-12-20T01:08Z、進行役の session の会話）「全部通ったら Phase D を進める。harvest、HANDOFF の削除、PR 本文の結果の要約と状態ブロックの更新、PR の Ready 化、develop へのマージ（owner がこの指示で承認済み）、マージ後の後始末までをやる」。進行役の読み: 発見 C（阻害なし）、独立レビュー（2 巡目で阻害なし）、判定 C（GO、補いを含む）、証拠の監査（2 巡目で PASS）、外部実装レビュー（3 巡目で阻害なし）のどれにも未解決の阻害の指摘が無く、全回帰ゲートが最終の head で通過し（既知の失敗の受容 1 件、Issue #314）、保存・引渡し確認が済んだので、指示の条件を満たす。非阻害の指摘の採否は担当が決めた（§7・§8）。owner の価値判断が要る事柄には当たらなかった。
+- 保存・引渡し確認（`review-evidence.md` の「Phase D の保存・引渡し確認」、進行役、2026-12-20）: 採用した Evidence は 4 つで、どれも Artifact Storage の task `ss4-transition-contract` に stage 済み（locality `local`）: 判定 C の evidence bundle、判定 C の補いの evidence bundle、C' blind bundle、全回帰ゲートの run の生の結果。取得案内は主の checkout の `artifacts/handoff-guides/ss4-transition-contract/`（git 管理外）の `judge-c-evidence-24b95f18.md`・`judge-c-supplement-24b95f18.md`・`cprime-blind-24b95f18.md`・`gate-full-24b95f18.md`。受け取り側の確認: 進行役（送信した担当とは別の session）が 4 つとも取得案内の reference と packageSha256 で `fetch` し、status passed（manifest と全 entry の照合）で、中身を読めた（前の 3 つは証拠の監査の packet に使った。全回帰ゲートの bundle は 15 file、全件の run の XML 4562 / 4504 / 1 / 57 と単独の run の XML 1 / 1 / 0 / 0 を読めた）。独立レビューの packet（進行役が固定 commit から作った）の入力は C' blind bundle に全部入っており、証拠の監査の packet は上の bundle と tracked の commit から再生できるので、別に保存しない。C' の担当（Codex）の最終メッセージ 4 本の原文は PR #308 のコメント（issuecomment-7880241539）に保存した。未保存の採用 Evidence は無い。`evidence schedule status`（非仮想化の pwsh）は `passed`（job の前回の run は 2026-12-20 03:00 JST、次は 2026-12-21 03:00 JST）。
+- harvest（次の commit）: `05-scene.md` §5.5 の閉鎖（呼び手の取消と重なっても閉鎖が勝つ、表示が投げずに戻っても同じ）、§5.14 の「確かめていること」（遷移の層の test と PR #308）、§5.14 の「扱っていない経路」の AC25 の行（SS-4a の取り込みで通った。発見 C の C-1）。`SCENE_SYSTEM_PROGRAM.md` の §0 の票、§9 の SS-4 の完了と残る入力（§2.6 の後続の行の行き先。解放の失敗が Update の活性化を止める不具合は owner の指示（2026-12-20、会話）で PR #311 へ）、§9 の SS-5 へ移す入力、§10 の 4 の決定（D-6）、§13 の完了条件 4。harvest は文書だけを変えるので、全回帰を流し直さない（`flow.md` の「通過の後に head が変わった時」）。
+- 効果の測定（`flow.md`）は PR の本文に書く。
