@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `A3 凍結（revision 2）`。次は Phase B
+- status: `B`（完了）。次は発見 C
 - branch: `claude/update-activation-gate` / PR base: `develop`
-- implementation base commit: `0bca1e213e7f15749cafd49667732dcc39c4db91`（2026-12-19 に取り直した `develop`。Scene System の SS-3（PR #306）の後。凍結の時に `develop` の head がここから動いていれば、§1 の現況の行番号を確かめ直す）
-- implementation head commit: `未固定`
+- implementation base commit: `a64b9fe05be647f87613865371ec56d899b13a60`（2026-12-20、Phase B の前に `develop` を取り込んだ。Scene System の SS-4a（PR #312）の後。経緯は §6 の base の更新）
+- implementation head commit: `06f70eecfe1716e588f62c83b187b81308b9e105`
 - A3 凍結記録: revision 2 で凍結（owner、2026-12-20。指示は「レビューのコメントにある通りしてくれるなら凍結する」）。revision 2 は、PR #311 の一次レビュー（2026-12-19 15:18 のコメント。revision 1 の head `e3ba77a8` を読んだ）が「凍結の revision に足す 3 行」とした 3 つ（AC2 の写しの位置づけ、`TransitionSceneState` の comment に残る `VfxSystem` の依存、patch P0）を足し、未決事項を同レビューの 2 にある範囲の限定で閉じた版である。目的の欄の文言と、他の条件は revision 1 と同じ。採否は §5.1 の表の最後の 4 行
 - risk: `normal`（変えるのは `UpdateSystemHost` の中の判定と、`SceneDirector` の internal の読み口 1 つ、test。公開 API、asmdef、所有者・寿命、`SceneState`、`SceneEvent`、Scene の寿命の調停、並行処理を変えない。gate が開く時点は、I1 に名指しした例外を除いて、今より早くならない事を I1 と AC2 で固定する）
 - owner: root
@@ -17,10 +17,10 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で独立レビューと証拠の監査を省く）
-- 引継ぎ票: 次は Phase B（実装）。実装担当が、この票を含む commit の凍結記録（revision 2）を照合し、`develop` を取り込んで base を更新してから §3〜§5 を読んで始める。読む範囲は既定どおり。必要な権限は、B は file の編集と機械検査だけ（Unity は要らない）、判定 C・全回帰ゲートは Unity を実行できる環境。停止規則は §4 の差し戻し条件。引き渡さないものは無い
+- 引継ぎ票: 次は発見 C（構造・契約のレビュー）。`risk: normal` なので独立レビューは省く。発見 C の後は判定 C（限定 run と P0〜P5 の patch の run）、その後に全回帰ゲート。読む範囲は既定どおり（§0〜§8。§6 に Phase B の結果と base の更新を書いた）。必要な権限: 発見 C は読むだけ。判定 C と全回帰ゲートは Unity を実行できる環境で、同じ PC で別の session が Unity を流している間は起動しない（起動の前に他の Unity の process が無い事を確かめ、在れば終わるまで待つ。2 本を同時に動かすと crash した事がある）。停止規則は §4 の差し戻し条件。引き渡さないもの: 無い
 
-現在の承認は、revision 2 の凍結と Phase B の開始まで（owner、2026-12-20）。凍結はマージを承認しない。
-今の差分は本書と `docs/README.md` の 1 段落だけで、Runtime、test、asset、`.meta`、asmdef を変えていない。
+現在の承認は、revision 2 の凍結と、その後の Phase の進行まで（owner、2026-12-20）。凍結はマージを承認しない。
+今の差分は §3 の 8 file と新しい test file の `.meta`、本書、`docs/README.md` の 1 段落である。asset、asmdef は変えていない。
 この計画は Unity で何も実行せずに書いた。行番号と呼び出し元は base commit の source を読んで確かめた。不具合が実際に起きる事は、PR #309 の branch（`claude/scene-lifetime-spike`）の test `AnalysisCounterexampleTests.Quarantine_DoesNotBlockUpdateActivation(True)` が、今の規則でも試作の規則でも落ちる、という同 PR の run の記録に依る（本書の書き手は run していない）。
 
 ## 1. 目的と対象外
@@ -210,3 +210,26 @@
 | 外部計画レビュー（PR #311 の一次レビュー、revision 1 の `e3ba77a8`）の 1 | AC2 の写しが、いつまで在る物かが計画から読めない。後続の slice の `TearDown` で落ちた時に、守る契約か移行の足場かが分からない | 採用。AC2 の末尾に、写しは移行の証拠、恒久の契約は AC1・AC1b・AC3〜AC5、後続の slice は消して良い、と書いた。合否は変えない |
 | 同 2 | `TransitionSceneState` の comment を「観測する」まで弱めると、`VfxSystem` が `PreUnloading`・`LoadCanceled` の通知に持つ正しさの依存が消える | 採用。`VfxSystem.cs` 563 行と `24-rendering-system.md` 414 行で確かめた。実装制約の comment の項を、依存を名前で書く形に替えた |
 | 同 3 | patch P0（`UpdateSystemHost.cs` だけを base に戻す）を足す。AC1・AC1b が赤、AC3 が緑で、不具合の再現と AC3 が今の振る舞いを言明する事を 1 回で残す | 採用。§5 の patch の表に足した。A2 の観点の再レビューは要らない（レビューの結論のとおり、3 行とも設計と既存の条件の合否を変えない。P0 は証拠を足すだけ） |
+
+## 6. Phase B 実装結果
+
+- base の更新: Phase B の前に `develop`（`a64b9fe0`、SS-4a の PR #312 の後）を merge で取り込んだ（`f1d3e045`）。前の base `0bca1e21` からの `develop` の差分は `SceneDirector.FailedLoadCleanup.cs`、`05-scene.md`、`SCENE_SYSTEM_PROGRAM.md`、新しい test `SceneRemovedLoadFailureTests.cs`（と `.meta`）の 5 file で、§1・§3 が行番号を挙げる file に差分は無い（§1 の行番号はそのまま正しい）。program の差分は SS-4a の完了の記録で、本書が harvest を任せる §2.6 の UpdateSystem の行は変わっていない。`SceneRemovedLoadFailureTests` は `SceneOperationTestBase` を継ぐ `OneStarMaker.Tests.SceneSystem` の class なので、AC2 の突き合わせと限定 run の filter に入る。SS-4（PR #308）は 2026-12-20 の時点で `develop` に入っていない（OPEN）ので取り込んでいない
+- 実装:
+  - `SceneDirector.Operations.cs`: internal の `HasSceneInTransition` を足した（辞書の組のうち、個体が終わっておらず、`Claim` が在るか、状態が `Stable` でない物が在るか。field を足さず読むたびに数える）
+  - `UpdateSystemHost.cs`: 名前の集合、`TrackSceneStability`、`_sceneDirectorBound` を消し、接続した Director の参照を持つ。`TryConsumeActivationRequest` は、未接続か印が無ければ false、続けて `Closed` が立っているか読み口が true なら false。購読は `Added` で印を立てるだけ。`Dispose` で参照を外す
+  - `SceneDirector.cs`: `TransitionSceneState` の comment を、gate が通知に依らない事と、`VfxSystem` が `PreUnloading`・`LoadCanceled` の通知に依る事を書く形に替えた（code は変えない）
+  - `TestableSceneDirector.cs`: constructor で通知を購読し、今の規則の写し（AC2 の規則）を進めて通知のたびに読み口と突き合わせる。違反と、集合が空でない時の突き合わせの回数を、同じ file の internal static class `UpdateActivationGateOracle` に貯める。通知の中では投げず log にも出さない（例外も違反として記録する）。写しが移行の証拠である事を class の comment に書いた
+  - `SceneDirectorTestBase.cs`: `SetUp` の最初で記録を空にし、`TearDown` の最後（Director の破棄と後片付けの後）で違反が無い事を言明する
+  - `SceneUpdateActivationGateTests.cs`（新規、`.meta` も）: §5 の表の 8 件。ViewOut を止める `UIView` の派生と、`UpdaterDriver.Update` と同じ順を 1 回流す helper を file の中に持つ。作った host は `using` で破棄する
+  - `InputManagerTests.cs`: reflection を、何も載せていない `TestableSceneDirector` を作って `BindSceneDirector` する形に替えた（file の中の helper `EmptySceneDirector` が UICommon の GameObject と map を後片付けする）。言明は変えていない
+  - `UPDATER_CURRENT_SPEC.md`: `UpdateSystemHost` の節の 1 行を、gate が何を読むかに替えた
+- HANDOFF との差: なし。AC3・AC4・AC5 の test は、計画の「同じ時点で `HasSceneInTransition` も直接言明する」を、gate を読む直前の言明として入れた。AC1・AC1b は、隔離の他に `PreUnloading:A` の通知の回数（AC1 は 1、AC1b は 0）も言明する
+- 機械検査: `contract-audit` は違反なし、`docs-audit` は検査 1・2 に違反なし（警告 6 件は本書と無関係の既存の物）。AC6 の検索: `UpdateSystemHost.cs` の `_unstableSceneIds`・`TrackSceneStability` は 0 件、`InputManagerTests.cs` の `_sceneDirectorBound` は 0 件、Runtime の差分に `public` を含む行の追加・削除は無い、`SceneEvent.cs` と `_sceneEventSubject.OnNext` の行に差分は無い。base からの差分の file は §3 の 8 file、新しい test の `.meta`、本書、`docs/README.md`
+- compile の確認: 2026-12-20 に、他の Unity の process が無い事を確かめてから、この checkout で Editor を開いて確かめた（6000.6.9f1）。`recompile_status` は `compilationFailed: false`、console の error は 0、触った file への警告は 0。確かめた後に Editor を閉じ、working tree に差分が残っていない事を見た
+- 未実行: Unity の test（限定 run、patch の run、全回帰）。凍結した票のとおり、B は file の編集と機械検査だけで、test は判定 C が流す
+- Phase B 担当・ベンダー: Claude（Anthropic）。モデルの版は記録しない
+
+### 動作確認
+
+- `対象なし`（操作・目視の条件が無い。§5 の検証経路）
+
