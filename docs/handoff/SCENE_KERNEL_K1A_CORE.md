@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 5 の実装を終えた。次は発見 C。revision 4 の実装は `ce7ac7f8`）
+- status: `C`（発見 C の前。revision 5 の実装は `ebad6c55`。revision 4 の実装は `ce7ac7f8`）
 - branch: `claude/scene-kernel-k1a`（PR の base は `develop`）
 - workflow task: `scene-k1-kernel`（2026-12-20 に `start` 済み）
 - implementation base commit: `58012ddf`（2026-12-20 の `origin/develop`。PR #313 のマージの後）。code の事実と行番号はこの commit の値
-- implementation head commit: この票を含む commit
+- implementation head commit: `ebad6c554a7ab2e1e1d6e0d3dbbd905a31fb018c`
 - A3 凍結記録（revision 5）: 承認者 owner（root）、2026-12-21、対象 revision 5（この凍結版の commit。SHA は tree の外で渡す）。根拠: owner の指示「外部レビューしてblockerなし / 凍結しよ」。外部計画レビューは 2 巡（`f2ef618c`・`3a1011bb`）で、最後の巡に阻害の指摘が無い
 - A3 凍結記録（revision 4。revision 5 の凍結で置き換わった）: 承認者 owner（root）、2026-12-20、対象 revision 4（この凍結版の commit。SHA は tree の外で渡す）。根拠: owner の指示「外部レビューきてBlockerなし / 君自身がPhaseCで問題なく判断できるとしたら凍結しようか」。外部計画レビューは 3 巡（`30f5f813`・`08d49091`・`73f4c53e`）で、最後の巡に阻害の指摘が無い。条件の「判定 C が問題なく判断できるか」は、主担当が §5.1 の「凍結の前の判定 C の判断可能性の点検」で確かめた
 - risk: `normal`。理由: 製品の振る舞いを変えない（中核は製品から呼ばれない。§2 の I1）。公開 API・asmdef・`SceneState`・既存の寿命の code を変えない。中核に誤りが残っても、製品には届かない。ただし検査そのものがこのスライスの対象なので、独立レビューと証拠の監査を省く代わりに、検査の健全性（探索器の鍵の網羅、到達の目標、中核の無い状態で全部が赤になる事、再入の探索）を受け入れ条件にした（AC-6・AC-9・AC-10）。中核を製品へ配線する K2 は `high` にする
@@ -26,6 +26,8 @@
   - 必要な権限: 発見 C は読むだけ。判定 C は `dotnet`（build・run）、Unity の EditMode の起点 filter の run。資格情報・sandbox の外の実行は要らない
   - 停止規則: §2.4
   - 引き渡さないもの: B の session の会話、B が試した誤りの patch（判定 C は §5 の言明から自分で書く）。B の run は判定の入力ではない
+  - 運用の条件（Phase C〜D の進行役が足した。2026-12-21）: owner はリモートからしか答えない。担当は確認を求めず、停止規則で止まって最終メッセージに理由を書く。他の担当を起こさない。PR の状態ブロックの更新と push は進行役だけが行う（担当は記録 commit を切るまで）。外部実装レビューは `ebad6c55` を読んで阻害の指摘なしで完了しており、待たない。記録 commit では implementation head 欄を SHA のまま残す
+  - 判定 C の役割の分け方: 判断担当（patch・一時の csproj を書き、静的な検査・code の読み・照合をして判定を書く）と実行担当（凍結したコマンドだけを流す）を別の session にし、どちらも発見 C と別の session にする。Unity の run は `tools/Harness/watch-unity-run.ps1` 越しに起こし、既知の終了 stall は `tools/Harness/README.md` に従う
 
 ### この文書の入力
 
