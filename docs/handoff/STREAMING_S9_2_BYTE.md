@@ -3,17 +3,17 @@
 ## 0. 状態
 
 - type: slice
-- status: Phase B 完了。A3 revision 1 凍結済み。次は発見 C
+- status: 外部実装レビュー対応後の Phase B 実装 head を固定済み。A3 revision 1 凍結済み。次は発見 C
 - task: `s-9-2-byte`（開始済み）。branch: `codex/s9-2-byte`
 - implementation base commit: `58012ddfcb20b20e0e19329dd4737c9519cf8f35`
-- implementation head commit: `9a2f39951e5c01db1ac8c4b0e8c62bf96de8273b`
+- implementation head commit: `1d1571d39045b994daadeb921cc9446a1c19549b`
 - risk: normal。Editor 専用の計測テストと共有テスト helper の変更。製品 API・依存・寿命の変更はない。
 - owner: 依頼者。created: 2026-12-20。期限: 2027-01-31 または S-9-4a への引渡し。
 - harvest to: [Streaming の現況 §6](../streaming/STREAMING_CURRENT_SPEC.md)、[S-9 program §9](STREAMING_S9_PROGRAM.md)。
 - A3 凍結記録（revision 1）: 2026-12-21、owner が本セッションで外部レビュー blocker なしと伝え、凍結を承認した。外部計画レビュー再確認の対象は `7187776365b0e023931bd332157ba9b619652a10`。凍結対象はこの head の revision 1 の受け入れ条件、責務配置、検証経路。計画レビューの詳細は §5.1。
 - 引継ぎ票: 次は発見 C。新規 session で凍結版と §0 の固定差分、§6 の T0・T1 を読み、実装の構造・契約と §2.1 の失敗分岐を確認する。同一 PC の取得案内から両 bundle を fetch し、同一 head と照合する。正式 byte 計測と Profiler raw の実測は判定 C に渡す。全回帰は最終ゲートで行う。凍結条件や依存の変更が必要なら根拠を記録して Phase A に戻す。
 - Phase A snapshot → B・C。ローカル固定済み（未昇格）。案内は同一 PC の `handoff-guides/s-9-2-byte/phase-a-revision1.md`。B の別 session が期待 package hash で fetch し、収録 HANDOFF を凍結 commit の blob と照合済み。
-- B result → レビュー・C。ローカル固定済み（未昇格）。案内は同一 PC の `handoff-guides/s-9-2-byte/phase-b-result.md`。B が送信側で取得し、全 11 entry の hash と結果の閲覧を確認済み。受取側は未確認。
+- B result → レビュー・C。ローカル固定済み（未昇格）。現行の案内は同一 PC の `handoff-guides/s-9-2-byte/phase-b-review1-result.md`。B が送信側で取得し、全 12 entry の hash と結果の閲覧を確認済み。受取側は未確認。
 - 判定 bundle → C、blind bundle → C′。未生成。担当は各工程の送信側。A3 後の例外承認・決定記録なし。
 
 ## 1. 目的と対象
@@ -120,8 +120,28 @@ AC2 の観測と判定分岐が変わるため、A2 アーキテクチャ担当�
 - AC2 の正例と正式測定は同じ Tick 開閉、受付 wrapper、窓集計を通る。対照では受付スタブ内の 4,096 byte と受付から戻った直後の 8,192 byte を別位置に記録し、AC1 の実測 A・B から A+B、A、B を照合する。観測が欠けても、有効な原値・窓・実行に矛盾があれば判定未完了となる。収束と静穏窓を照合できるよう P/Q と Oracle の記録も出力する。
 - 実装差分は Streaming の計測テスト配下。共有の workload 定義、Runner の任意 observer、受付 wrapper、counter、Profiler capture と raw 読取、純粋な窓検査を配置した。対照、反復、記録出力を専用型に分け、既存タイミング経路の時間計測と配送・P/Q を維持した。変更した Runner は 35% 増以内で、各実装ファイルは 500 行未満。製品 API・依存・所有者の変更なし。
 - T0 は docs-audit がエラー 0、既存の作業台警告 6。contract-audit がエラー・警告 0。差分の空白検査も通過。
-- 通常 T1 は §5 の凍結 filter と `-WithGraphics` を使用した。Unity 6000.6.9f1 / Direct3D 11、invocation `8fb5877c-547c-4b25-9981-4aebe8065526`。XML root は Passed、292 Passed（必須の `S92ByteRecordTests` 19 leaf を含む）、Failed 0、Inconclusive 0。旧時間測定と新 byte 実験の Explicit 8 leaf は全て Skipped。step は passed / 0、Unity は自然終了 / 0。Unity process は約 118 秒、XML のテスト時間は約 14 秒。初回は追加コードの構文エラーで XML 未生成。構文と Profiler の型名衝突を修正し、固定実装 head で取り直した。
+- 通常 T1 は §5 の凍結 filter と `-WithGraphics` を使用した。Unity 6000.6.9f1 / Direct3D 11、invocation `821e2079-1696-4ad3-be86-561b0b65a22a`。XML root は Passed、293 Passed（必須の `S92ByteRecordTests` 20 leaf を含む）、Failed 0、Inconclusive 0。旧時間測定と新 byte 実験の Explicit 8 leaf は全て Skipped。step は passed / 0、Unity は自然終了 / 0。Unity process は約 73 秒、XML のテスト時間は約 14 秒。レビュー対応中の中間 run は構文エラーで XML 未生成。修正した固定実装 head で取り直した。
 - 動作確認は §5 に従い対象なし。専用実験（counter・Profiler の実機対照、正式 byte 計測、raw の取得・保存の実測）、判定 C、全 EditMode 回帰は未実施。byte の値と経路の成立可否は未判定。
+
+### 外部実装レビュー対応
+
+外部レビューは引継ぎ head `776cd48d` と実装 head `9a2f3995` を静的に確認し、阻害指摘なし。6 点を下記のとおり反映して現行の実装 head を固定した。発見 C による確認は未実施。[レビュー原文](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/317#pullrequestreview-6432692526)
+
+| 指摘 | 対応 |
+|---|---|
+| 計測 OFF | counter の完了した読取と raw の開始・終了で確認した取得状態を、窓集計への入力にする。計測 OFF の合成テストは未取得の probe を使う。 |
+| 暖機 | 既存時間計測と同じく各条件を測定前に 1 反復暖機する。選択した経路の observer と受付 wrapper を通し、raw の capture は開始しない。正式反復は従来どおり各条件 5 回。 |
+| 履歴上書き | 初回に観測した有効な first frame を固定し、待機と保存時に比較する。待機ごとの first/last を記録する。履歴が空の状態から始まる合成負例を追加した。 |
+| 実行 watchdog | 10 分の NUnit 上限の内側で 10 秒早く協調チェックを失敗させ、保存・復元を行う余裕を確保する。 |
+| 集計件数 | 報告を完了した反復と、その報告が出した Tick を数える。 |
+| 責務の対応 | 下表に記録した。適格性と合成窓の判定は `StreamingPolicyByteRecords` に移した。 |
+
+| 型 | 責務 |
+|---|---|
+| `StreamingPolicyByteControls` | 同じ Tick 開閉と wrapper を使って対照を実行し、配列の本数・長さ・thread・位置を独立に記録する。 |
+| `StreamingPolicyByteRun` | 反復ごとの Runner、P/Q、収束・静穏窓の検査と per-Tick・分布の出力を持つ。 |
+| `StreamingPolicyByteOutput` | 今回の invocation の出力先、実行条件、窓の記録形式を扱う。 |
+| `StreamingPolicyByteRawFrame` | `StreamingPolicyByteProfile` が特定した frame の view を開き、所属・marker・metadata を読んで解放する。 |
 
 ## 7. Phase C・全回帰ゲート
 
