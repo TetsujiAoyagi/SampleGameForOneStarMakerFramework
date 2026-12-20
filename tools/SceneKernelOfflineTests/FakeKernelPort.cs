@@ -194,8 +194,16 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal readonly List<Decision> Decisions = new List<Decision>();
         /// <summary>選択の無い点（既定で進めた点）。探索が次の選択を作るのに使い、状態の境目で消す。</summary>
         internal readonly List<EncounteredPoint> Encountered = new List<EncounteredPoint>();
-        /// <summary>この歩で、pump の途中に入る外の事実（受け手からの同期の API、段の開始の中の同期の完了）が出た。</summary>
+        /// <summary>
+        /// この歩で、pump の途中に入る外の事実（受け手からの同期の API、段の開始の中の同期の完了）が出た。
+        /// C1 を比べない歩の印で、受け手の API の回数の制限には使わない（下の NoticeApiUsed）。
+        /// </summary>
         internal bool ReactionFired;
+        /// <summary>
+        /// この歩で、受け手が同期の API を呼んだ（1 歩に 1 回まで）。ReactionFired と分ける: 段が同期に完了した
+        /// だけの歩では、その後の通知の受け手がまだ API を呼べる。
+        /// </summary>
+        internal bool NoticeApiUsed;
         /// <summary>中核からの呼び出しの中に居る深さ。中の API は、効果がまだ届いていない状態で呼ばれる。</summary>
         internal int CallbackDepth;
 
@@ -253,6 +261,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
             h = (h ^ (ulong)c) * 1099511628211UL;
             EffectsHash = h;
         }
+
+        /// <summary>個別の番号を持たない効果を History に書く時の、番号の起点。</summary>
+        private const int OtherEffectRecord = 20;
 
         private static void Record(PortInstance x, int kind, int a, int b)
         {
@@ -349,8 +360,27 @@ namespace OneStarMaker.SceneKernelOfflineTests
             if (result == KernelStageResult.Failed) Budget[B.Fail]--;
             if (result == KernelStageResult.ReleaseFailed) Budget[B.ReleaseFail]--;
             Hash(6, ps.InstanceId * 64 + (int)ps.Stage, (int)result);
-            ApplyIo(Instances[ps.InstanceId], ps.Stage, result);
+            PortInstance x = Instances[ps.InstanceId];
+            bool late = result == KernelStageResult.Failed && x.IsClosed && !Disposed;
+            int recorded = LateFailuresOf(x);
+            ApplyIo(x, ps.Stage, result);
             Kernel.Complete(ps.InstanceId, ps.Stage, result);
+            if (late && LateFailuresOf(x) != recorded + 1)
+            {
+                // 撤去は OnStabled の戻りを待たないので、個体が終わった後に戻る失敗もここに入る。
+                Violate("Δ1 閉じた後に戻った前進の hook の失敗の記録が 1 回でない: " + Label(x) + " " + ps.Stage);
+            }
+        }
+
+        private static int LateFailuresOf(PortInstance x)
+        {
+            int n = 0;
+            foreach (long h in x.History)
+            {
+                if ((h >> 32) == OtherEffectRecord + (int)KernelEffectKind.LateFailureRecorded) n++;
+            }
+
+            return n;
         }
 
         private void ApplyIo(PortInstance x, KernelStage stage, KernelStageResult result)
@@ -728,7 +758,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     OnRemovalSettled(x, e.Removal);
                     break;
                 default:
-                    Record(x, 20 + (int)e.Kind, 0, 0);
+                    Record(x, OtherEffectRecord + (int)e.Kind, 0, 0);
                     break;
             }
         }
@@ -811,7 +841,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
 
             // 受け手からの同期の API は 1 歩に 1 回まで（再入の経路はこれで通り、組み合わせを増やしても形は増えない）。
-            bool offer = explored && Spec.Reentry && !ReactionFired && !HasPendingReaction();
+            bool offer = explored && Spec.Reentry && !NoticeApiUsed && !HasPendingReaction();
             Decision[] alts = offer ? ReactionAlternatives(x, point, sub) : Array.Empty<Decision>();
             Decision? d = Decide(x, point, sub, alts);
             if (!d.HasValue || d.Value.Choice == Choice.Default)
@@ -821,6 +851,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
             bool budgeted = explored && Spec.Reentry;
             ReactionFired = true;
+            NoticeApiUsed = true;
             switch (d.Value.Choice)
             {
                 case Choice.RemoveSelf:
@@ -929,6 +960,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
 
             ReactionFired = false;
+            NoticeApiUsed = false;
             DisposedInThisStep = false;
         }
     }

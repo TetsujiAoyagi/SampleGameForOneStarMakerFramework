@@ -20,6 +20,7 @@ dotnet run -c Release --project tools/SceneKernelOfflineTests/SceneKernelOffline
 |---|---|---|
 | `key:covers_all_fields` | 探索の鍵が、`SceneKernel`・`KernelInstance`・`KernelNameSlots` の全部の field を辿った | `Program.cs` |
 | `key:budget_distinguishes` | 中核と port が同じで、探索の側の残りの予算だけが違う 2 つの状態の鍵が違う | `Program.cs` |
+| `key:sync_completion_keeps_notice_choices` | 段が開始の中で同期に完了した歩でも、その後の通知の受け手に Remove・Add・`Dispose` の選択が出る | `Program.cs` |
 | `case:<id>`（21 件） | 契約の例。入力列と、先に書いた期待（観測の語彙: API の呼び出し、段の完了と結果、port が受けた効果、`SceneState` の遷移、要求と Remove の結果）。1 件ごとに、個体を前から見る中核（生成引数を渡さない既定）と後ろから見る中核の両方で流し、両方が期待と合う時だけ `PASS`（`orders=2`）。方向ごとに違う期待を持つのは `reentry_follows_creation_order` だけ | `KernelContractCases.cs` |
 | `hazard:<id>`（15 件） | hook がある Remove を出し、その完了を hook の中で待つ形。期待は「止まる」（L1 の違反が出る。利用者に禁じる待ち）か「止まらない」 | `KernelHazards.cs` |
 | `explore:<id>`（57 件） | シナリオごとの状態の全探索。名前つきの 21 件と、3 個の名前の形の総当たり `grid_<形>_<A の種類>_<B の種類>_<予算>` の 36 件。行に状態の数・遷移の数・C1 で比べた遷移の数（`c1=`）・完了しうる段が無い状態の数・世代の上限で打ち切った枝の数・所要・到達の目標の達成（`goals=`）を出す | `KernelScenarios.cs` |
@@ -34,7 +35,8 @@ dotnet run -c Release --project tools/SceneKernelOfflineTests/SceneKernelOffline
   2. 偽の port の、出力だけに使う記録: `PortInstance.History`・`StartedStages`・`States`・`AllRequests`・`AllRemovals`・`SlotTakenAt`・`EndedAt`、`FakeKernelPort.Violations`・`Goals`・`EffectsHash`・`Sequence`。
 - 検査の判定に使う port の状態（処理待ちの段、実体の数、隔離、出口の要る段、`PreUnloading`・`LoadCanceled` を書いたか等）と、探索の側の残りの予算（`FakeKernelPort.Budget`）は鍵に入る。
 - 探索は幅優先で、1 段ずつ展開を並列に流し、結果は決まった順に合わせる（状態の数と反例は並列の数に依らない）。
-- 再入の探索（`single`・`ondemand_exit`・`required`・`chain`）: 段の開始の中で同期に完了させる（成功・失敗）、`Added` と `SceneState` の効果を受けた時に同期に Remove（受けた個体か、その親）か Add か `Dispose` を呼ぶ、の選択を、選択の点（個体, 点の種類, 段か状態）ごとに分けて全部流す。受け手からの同期の API は 1 歩に 1 回まで。
+- 再入の探索（`single`・`ondemand_exit`・`required`・`chain`）: 段の開始の中で同期に完了させる（成功・失敗）、`Added` と `SceneState` の効果を受けた時に同期に Remove（受けた個体か、その親）か Add か `Dispose` を呼ぶ、の選択を、選択の点（個体, 点の種類, 段か状態）ごとに分けて全部流す。受け手からの同期の API は 1 歩に 1 回まで（段の同期の完了は、この回数に数えない）。
+- 閉じた後に戻った前進の hook の失敗（Δ1）は、どの到達状態でも、記録の効果がちょうど 1 回出る事を見る。撤去は `OnStabled` の戻りを待たないので、個体が終わった後に戻った失敗も含む。閉鎖の後の完了は捨てるので数えない。
 - C1 を比べる歩: 再入（受け手からの同期の API、段の開始の中の同期の完了）の在る歩と、それを経路に含む状態からの歩は比べない。事実が pump の途中の時点で入り、結果が個体を見る順（作った順）で決まるためで、そこでは順そのものが規則である（契約の例 `reentry_follows_creation_order`）。再入のシナリオでは、再入の無い経路も、同じ状態に再入の経路が先に着くと比べない（鍵は再入の有無を含まない）。そのため、同じ定義と予算で再入を持たない `*_plain` の 4 件を別に流す。再入を持たないシナリオ（53 件）は全部の遷移で比べ、`c1=` が `transitions=` と違えば `FAIL` になる。
 - 閉鎖（`Dispose`）で終わる個体は、出口を走らせず、子と走っている段を待たずにその場で終わる。S2 の前半・S21・始めた段の完了を待つ検査は当てず、閉鎖の後は S12 の「持ち主の居ない実体が無い」と L1 を当てない。`Dispose` を呼んだ時点から、段の開始・取消の依頼・scope の生成・`SceneState` の遷移・`Added` が渡れば S10 の違反で、決着と記録の効果は呼んだ歩の中でだけ渡ってよい。
 - 到達の目標（`goals=`）: シナリオが宣言した観測（根の個体の Ready、外された終わり、予算に応じて失敗・隔離・`ReleaseFailed`・取り下げ・閉鎖の決着、子の Ready、シナリオ固有の物）に届かなければ `FAIL`。await の地図は「hook が待ちを出した」と、止まらない物では「待った hook が戻った」を目標にする。初期状態しか見ない探索、鍵が状態を取りこぼす探索、中核の無い状態の探索が `PASS` にならないため。

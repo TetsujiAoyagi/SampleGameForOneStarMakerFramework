@@ -6,6 +6,7 @@ using System.Diagnostics;
 using System.Linq;
 using System.Reflection;
 using System.Text;
+using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Runtime.SceneSystem.Kernel;
 
 namespace OneStarMaker.SceneKernelOfflineTests
@@ -40,6 +41,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
             if (Want("key:covers_all_fields")) Report("key:covers_all_fields", KeyCoversAllFields());
             if (Want("key:budget_distinguishes")) Report("key:budget_distinguishes", KeyBudgetDistinguishes());
+
+            if (Want("key:sync_completion_keeps_notice_choices"))
+            {
+                Report("key:sync_completion_keeps_notice_choices", SyncCompletionKeepsNoticeChoices());
+            }
 
             foreach (ContractCase c in KernelContractCases.All())
             {
@@ -159,6 +165,27 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
 
             return missing.Count == 0 ? null : "鍵が辿っていない field: " + string.Join(", ", missing);
+        }
+
+        /// <summary>
+        /// 再入の探索の選択の生成: PreLoad が開始の中で同期に成功した歩でも、その後の Loading の通知の受け手に、
+        /// Remove・Add・Dispose の選択が出る（1 歩に 1 回の制限は、受け手の API だけを数える）。
+        /// </summary>
+        private static string? SyncCompletionKeepsNoticeChoices()
+        {
+            ScenarioSpec spec = KernelScenarios.All().First(s => s.Id == "single");
+            (_, FakeKernelPort p) = KernelExplorer.NewPair(spec, false);
+            var sync = new Decision(0, PointKind.StageStart, (int)KernelStage.PreLoad, Choice.SyncOk, 0);
+            KernelExplorer.Apply(p, new Ev(EvKind.Add, 0, 0, KernelStage.None, KernelStageResult.Succeeded, new[] { sync }));
+            foreach (EncounteredPoint e in p.Encountered)
+            {
+                if (e.Point.Point != PointKind.State || e.Point.Sub != (int)SceneState.Loading) continue;
+                bool all = new[] { Choice.RemoveSelf, Choice.AddName, Choice.Dispose }
+                    .All(c => e.Alternatives.Any(a => a.Choice == c));
+                return all ? null : "同期の完了の後の Loading の通知に、選択が足りない";
+            }
+
+            return "同期の完了の後の Loading の通知に、選択の点が出ない";
         }
 
         /// <summary>中核と port が同じで、探索の側の残りの予算だけが違う 2 つの状態の鍵が違う。</summary>

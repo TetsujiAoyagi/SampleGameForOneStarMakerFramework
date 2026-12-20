@@ -863,6 +863,16 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             KernelInstance m = c.Instance;
             if (m.IsEnded)
             {
+                // 撤去が待たなかった OnStabled の初めての戻り。決着した結果は変えず、失敗だけを記録する（Δ1）。
+                if (c.Stage == KernelStage.Stabled && m.Stabled == KernelStabled.Running)
+                {
+                    m.Stabled = KernelStabled.NotPublished;
+                    if (c.Result != KernelStageResult.Succeeded)
+                    {
+                        Emit(new KernelEffect(KernelEffectKind.LateFailureRecorded, m));
+                    }
+                }
+
                 return;
             }
 

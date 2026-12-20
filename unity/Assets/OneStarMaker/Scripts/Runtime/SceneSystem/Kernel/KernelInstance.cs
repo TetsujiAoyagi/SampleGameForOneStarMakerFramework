@@ -16,8 +16,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
     /// <summary>
     /// 個体 = 1 回の生成の単位（同じ名前の世代ごとに 1 つ）。自分の位置と事実を持つだけで、判断しない。
-    /// 欄は全部 SceneKernel だけが書く。終わった個体は、名前・親・閉じた理由・終わり・部分木の解放の失敗だけを残す
-    /// （Canonicalize）。終わった後の欄が残ると、同じ状態が違う値に見えて探索の重複を除けない。
+    /// 欄は全部 SceneKernel だけが書く。終わった個体は、名前・親・閉じた理由・終わり・部分木の解放の失敗と、
+    /// まだ戻っていない OnStabled の印だけを残す（Canonicalize）。終わった後の欄が残ると、同じ状態が違う値に見えて探索の重複を除けない。
     /// </summary>
     internal sealed class KernelInstance
     {
@@ -79,7 +79,12 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             Running = KernelStage.None;
             CancelRequested = false;
             ClosureRoot = null;
-            Stabled = KernelStabled.NotPublished;
+            // 撤去は OnStabled の戻りを待たない。終わった後に戻った失敗も 1 回記録するため、戻るまで印を残す。
+            if (Stabled != KernelStabled.Running)
+            {
+                Stabled = KernelStabled.NotPublished;
+            }
+
             Ready = false;
             PhysicalGatePassed = false;
             RemoveDeferred = false;
