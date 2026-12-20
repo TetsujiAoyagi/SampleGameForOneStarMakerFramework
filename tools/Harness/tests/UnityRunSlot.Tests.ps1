@@ -272,6 +272,31 @@ try {
         Assert (@([IO.Directory]::GetFiles((Join-Path $slots 'queue'))).Count -eq 0) 'ticket kept after the timeout'
     }
 
+    # E3 の修正の確認（外部実装レビュー 1 巡目の P2）: 期限は許可の前に、照会の後の時刻で確かめる。
+    # 期限を過ぎた poll で待つ相手が消える時と、照会の間に期限をまたぐ時の両方で、許可を出さずに上限で終わる。
+    Run 'expired-poll-does-not-permit' {
+        $limit = [TimeSpan]::FromMinutes((Get-UnityRunSlotLimits).WaitLimitMinutes)
+        foreach ($case in @(
+                @{ name='target gone on the poll past the limit'; sleep=$limit; duringQuery=[TimeSpan]::Zero },
+                @{ name='limit crossed during the query'; sleep=$limit.Subtract([TimeSpan]::FromSeconds(1)); duringQuery=[TimeSpan]::FromSeconds(2) })) {
+            $slots = New-SlotRoot
+            $script:sink.GetStringBuilder().Clear() | Out-Null
+            $script:expiryCase = $case; $script:expiryQueries = 0
+            $clock = New-FakeClock -OnSleep { param($c, $ms) $c.Advance($script:expiryCase.sleep) } -MaxSleeps 1
+            $script:expiryClock = $clock
+            # 1 回目の照会は lock を持たない Unity を返し、2 回目は（照会の間に時計を進めてから）何も返さない。
+            $r = Enter-Slot $slots $clock {
+                $script:expiryQueries++
+                if ($script:expiryQueries -eq 1) { return @(New-BatchUnity 7001) }
+                $script:expiryClock.Advance($script:expiryCase.duringQuery); @() }
+            if ($null -ne $r.Slot) { Exit-UnityRunSlot -Slot $r.Slot -Reason 'test' }
+            Assert ($r.Outcome -ceq 'timeout' -and $null -eq $r.Slot -and $r.Failure[0] -ceq 'run-slot-timeout') "$($case.name): outcome $($r.Outcome)"
+            $events = @(Get-SlotLines | ForEach-Object { $_.event })
+            Assert ($events -notcontains 'launch-permitted' -and $events[-1] -ceq 'run-slot-timeout') "$($case.name): events $($events -join ',')"
+            Assert (@(Get-HeldSlots $slots).Count -eq 0 -and @([IO.Directory]::GetFiles((Join-Path $slots 'queue'))).Count -eq 0) "$($case.name): slot or ticket kept after the timeout"
+        }
+    }
+
     # --- AC5: Unity の process の分類 ------------------------------------------------------------
     Run 'classifies-unity-processes' {
         $now = [DateTime]::Parse('2026-01-01T12:00:00Z').ToUniversalTime()
@@ -459,6 +484,34 @@ try {
             Assert ($r.Outcome -ceq 'config-invalid' -and $r.Failure[0] -ceq 'run-slot-config-invalid' -and $null -eq $r.Slot) "config [$text]: $($r.Outcome)"
             Assert (@(Get-HeldSlots $slots).Count -eq 0 -and @([IO.Directory]::GetFiles((Join-Path $slots 'queue'))).Count -eq 0) "config [$text]: slot or ticket kept"
         }
+    }
+
+    # I1 の修正の確認（発見 C 1 巡目の指摘 1、外部実装レビュー 1 巡目の P1）: 1 つの poll の読みと許可の間に、
+    # 他の待ち手が許可を得る順序。maxRuns 2、lock を持たない Unity L が 1 本、slot は 2 つとも空き、札の古い C と
+    # 新しい B。C の poll の process の照会の中で B の poll を 1 回進める。許可を得る run と L の和は上限を超えない。
+    Run 'concurrent-permits-respect-max-runs' {
+        $slots = New-SlotRoot
+        Set-Config $slots '{"schemaVersion":1,"maxRuns":2}'
+        $clock = New-FakeClock
+        $script:raceUnits = [Collections.Generic.List[object]]::new(); $script:raceUnits.Add((New-BatchUnity 6001))
+        $script:raceB = $null; $script:raceBResult = $null
+        $c = New-Waiter $slots $clock {
+            if ($null -ne $script:raceB -and $null -eq $script:raceBResult) { $script:raceBResult = 'running'; $script:raceBResult = Step-Waiter $script:raceB }
+            @($script:raceUnits) }
+        $clock.Advance([TimeSpan]::FromSeconds(1))
+        $script:raceB = New-Waiter $slots $clock { @($script:raceUnits) }
+        $b = $script:raceB
+        try {
+            $cResult = Step-Waiter $c
+            Assert ($script:raceBResult -cne $null -and $script:raceBResult -cne 'running') 'B was not stepped inside the query of C'
+            $permitted = @(@($c, $b) | Where-Object { $null -ne $_.LaunchPermittedAt })
+            Assert ($permitted.Count + 1 -le 2) "C $cResult, B $($script:raceBResult): $($permitted.Count) runs permitted beside L under maxRuns 2"
+            Assert ($permitted.Count -eq 1 -and $null -ne $b.SlotIndex -and $null -ne $c.SlotIndex) "C $cResult, B $($script:raceBResult): no run was permitted or a slot was not held"
+            $other = if ($null -ne $c.LaunchPermittedAt) { $b } else { $c }
+            Assert ((Step-Waiter $other) -ceq 'waiting') 'the second run was permitted beside the first and L on the next poll'
+            $script:raceUnits.Clear()
+            Assert ((Step-Waiter $other) -ceq 'permitted') 'the second run was not permitted after L ended'
+        } finally { foreach ($x in @($c, $b)) { & $slotModule { param($w) Close-UnityRunSlotHandles $w } $x } }
     }
 
     # --- AC12: 順番待ちは process を止めず、札だけを消す ----------------------------------------------

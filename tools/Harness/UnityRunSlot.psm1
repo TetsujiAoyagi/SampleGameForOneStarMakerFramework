@@ -6,6 +6,7 @@ $ErrorActionPreference = 'Stop'
 #   slot-<k>.lock : 上限の本数だけの slot。持ち主は書込みの access と FileShare.Read で開いたまま持ち、自分の記録を中に書く。
 #   queue/<UTC の ticks 19 桁>-<GUID 32 桁>.json : 待ちの札（FIFO の順）。作った process が同じ mode で開いたまま持つ。
 #   config.json : 任意。{"schemaVersion":1,"maxRuns":2} で上限 2。
+#   permit.lock : 起動の許可の判断（D-7）を PC 全体で 1 つずつにする lock。FileShare.None で開き、判断の間だけ持つ。
 # 生死の確認は読取りの access と FileShare.Read（書く者を拒む mode）で開けるかで決める。開けなければ生きている。
 # 持ち主の process が死ねば OS が handle を閉じるので、取り残しの slot・札は無い。handle は継承可能にしない
 # （FileShare.Inheritable を使わない）。Unity とその子へ継承されると、runner の死後も slot が残りうるため。
@@ -286,9 +287,71 @@ function New-UnityRunSlotWaiter {
     return $waiter
 }
 
+function Open-UnityRunSlotPermitLock([string]$Root) {
+    # 起動の許可の判断の lock。他の待ち手が判断の途中なら $null（この poll では判断しない）。共有違反以外の失敗は投げる
+    # （呼び手が unavailable にする）。handle は継承可能にしない。
+    $path = [IO.Path]::Combine($Root, 'permit.lock')
+    try { return [IO.FileStream]::new($path, [IO.FileMode]::OpenOrCreate, [IO.FileAccess]::ReadWrite, [IO.FileShare]::None) }
+    catch { if (Test-SharingViolation $_.Exception) { return $null }; throw }
+}
+
+function Update-UnityRunSlotView($Waiter, [object[]]$Holders) {
+    # 持ち主の一覧と process の照会を待ち手に写す。照会の失敗は起動を許さない印として残す（「Unity が居ない」と読まない）。
+    $view = $null
+    $Waiter.QueryFailure = $null
+    try { $view = Get-UnityRunSlotProcessView $Waiter.Query $Holders $Waiter.Clock.Now().UtcDateTime }
+    catch { $Waiter.QueryFailure = "process の照会に失敗しました: $($_.Exception.Message)" }
+    # 空の配列を $(...) で包むと $null になり件数が 1 と数えられるので、代入を分ける。
+    $Waiter.Lockless = @(); $Waiter.Editors = @()
+    if ($null -ne $view) { $Waiter.Lockless = @($view.Lockless); $Waiter.Editors = @($view.Editors) }
+    $Waiter.Holders = @($Holders)
+}
+
+function Set-UnityRunSlotTimeout($Waiter) {
+    $limit = (Get-UnityRunSlotLimits).WaitLimitMinutes
+    $summary = Get-UnityRunSlotTargetSummary -Holders $Waiter.Holders -Lockless $Waiter.Lockless -QueryFailure $Waiter.QueryFailure -AheadTickets $Waiter.AheadTickets
+    Set-UnityRunSlotFailure $Waiter 'timeout' 'run-slot-timeout' "起動の許可を $limit 分待ちました。$summary"
+}
+
+function Step-UnityRunSlotPermit($Waiter) {
+    # slot を持つ待ち手の起動の許可の判断（D-7）。'permitted'・'waiting'・'failed'・'busy'（他の待ち手が判断の途中）。
+    # 判断は permit.lock を持つ間に、持ち主の一覧の読み → process の照会 → config.json の読み直し → 期限の確認 →
+    # 許可の記録の書込みの順で行う。lock の外で読んだ一覧で数えると、読みと許可の間に他の待ち手が許可を得ても
+    # 数えられず、上限を超えて起動する（I1）。許可の記録は lock を返す前に slot の file へ書くので、次に判断する
+    # 待ち手は必ず許可済みとして数える。照会を lock の中で行うのは、照会に使う一覧と数える一覧を同じ物にするため
+    # （持ち主が死んでその Unity が lock を持たない Unity になる時に、どちらにも数えない読みを作らない）。
+    $lock = Open-UnityRunSlotPermitLock $Waiter.Root
+    if ($null -eq $lock) { return 'busy' }
+    try {
+        $own = $Waiter.TicketName
+        $holders = @(Get-UnityRunSlotHolders $Waiter.Root $Waiter.SlotPath)
+        Update-UnityRunSlotView $Waiter $holders
+        # 照会の後に読み直す（下げた後に古い値で起動しない。読み直しも判断と同じ lock の中に置く）。
+        $config = Read-UnityRunSlotConfig $Waiter.Root
+        if (-not $config.Valid) { Set-UnityRunSlotFailure $Waiter 'config-invalid' 'run-slot-config-invalid' $config.Failure; return 'failed' }
+        $Waiter.MaxRuns = $config.MaxRuns
+        # 期限は許可の前に、照会の後の時刻で確かめる（期限を過ぎた poll で待つ相手が消えても、照会の間に期限を
+        # またいでも、許可を出さない。E3）。
+        $now = $Waiter.Clock.Now().UtcDateTime
+        if (Test-UnityRunSlotWaitExpired -TicketCreatedUtc $Waiter.TicketCreatedUtc -NowUtc $now) { Set-UnityRunSlotTimeout $Waiter; return 'failed' }
+        if ($Waiter.QueryFailure) { return 'waiting' }
+        $permitted = @($holders | Where-Object { $_.unknown -or $null -ne $_.launchPermittedAt }).Count
+        $olderUnpermitted = @($holders | Where-Object { -not $_.unknown -and $null -eq $_.launchPermittedAt -and $null -ne $_.ticket -and [string]::CompareOrdinal([string]$_.ticket, $own) -lt 0 }).Count
+        if (-not (Test-UnityRunLaunchPermitted -PermittedHolders $permitted -OlderUnpermittedHolders $olderUnpermitted -LocklessUnity @($Waiter.Lockless).Count -MaxRuns $Waiter.MaxRuns)) { return 'waiting' }
+        $Waiter.LaunchPermittedAt = ([DateTimeOffset]$now).ToString('o'); $Waiter.State = 'launch-permitted'; $Waiter.Outcome = 'acquired'
+        Write-UnityRunSlotHolderRecord $Waiter
+    } finally { $lock.Dispose() }
+    # 許可を得たら札を消す。以後の待ち手は、この持ち主を「許可済み」として数える。
+    $Waiter.TicketStream.Dispose(); $Waiter.TicketStream = $null
+    Remove-UnityRunSlotTicketFile $Waiter.QueueDirectory $Waiter.TicketPath
+    Write-UnityRunSlotReport $Waiter 'launch-permitted'
+    return 'permitted'
+}
+
 function Step-UnityRunSlotWaiter($Waiter) {
     # 待ちの 1 回の poll。戻り値は 'permitted'・'waiting'・'failed'。置き場の異常は呼び手が unavailable にする。
-    $now = $Waiter.Clock.Now().UtcDateTime
+    # slot を取りに行くかは札と持ち主の一覧だけで決め、process の照会は、slot を持てば許可の判断の lock の中で、
+    # 持たなければ表示のために lock の外で、poll ごとに 1 回だけ行う。
     $config = Read-UnityRunSlotConfig $Waiter.Root
     if (-not $config.Valid) { Set-UnityRunSlotFailure $Waiter 'config-invalid' 'run-slot-config-invalid' $config.Failure; return 'failed' }
     $Waiter.MaxRuns = $config.MaxRuns
@@ -296,16 +359,9 @@ function Step-UnityRunSlotWaiter($Waiter) {
     $holders = @(Get-UnityRunSlotHolders $Waiter.Root $Waiter.SlotPath)
     $own = $Waiter.TicketName
     $Waiter.AheadTickets = @($tickets | Where-Object { [string]::CompareOrdinal($_, $own) -lt 0 }).Count
-    $view = $null
-    $Waiter.QueryFailure = $null
-    try { $view = Get-UnityRunSlotProcessView $Waiter.Query $holders $now }
-    catch { $Waiter.QueryFailure = "process の照会に失敗しました: $($_.Exception.Message)" }
-    # 空の配列を $(...) で包むと $null になり件数が 1 と数えられるので、代入を分ける。
-    $Waiter.Lockless = @(); $Waiter.Editors = @()
-    if ($null -ne $view) { $Waiter.Lockless = @($view.Lockless); $Waiter.Editors = @($view.Editors) }
-    $Waiter.Holders = @($holders)
 
     if ($null -eq $Waiter.SlotStream) {
+        $now = $Waiter.Clock.Now().UtcDateTime
         $held = @($holders | ForEach-Object { [int]$_.slotIndex })
         $free = @(1..$Waiter.MaxRuns | Where-Object { $held -notcontains $_ })
         $holderTickets = @($holders | Where-Object { $null -ne $_.ticket } | ForEach-Object { [string]$_.ticket })
@@ -324,33 +380,17 @@ function Step-UnityRunSlotWaiter($Waiter) {
         }
     }
 
-    if ($null -ne $Waiter.SlotStream -and -not $Waiter.QueryFailure) {
-        $permitted = @($holders | Where-Object { $_.unknown -or $null -ne $_.launchPermittedAt }).Count
-        $olderUnpermitted = @($holders | Where-Object { -not $_.unknown -and $null -eq $_.launchPermittedAt -and $null -ne $_.ticket -and [string]::CompareOrdinal([string]$_.ticket, $own) -lt 0 }).Count
-        $lockless = @($Waiter.Lockless).Count
-        if (Test-UnityRunLaunchPermitted -PermittedHolders $permitted -OlderUnpermittedHolders $olderUnpermitted -LocklessUnity $lockless -MaxRuns $Waiter.MaxRuns) {
-            # 起動を許す直前に上限を読み直す（下げた後に古い値で起動しない）。
-            $again = Read-UnityRunSlotConfig $Waiter.Root
-            if (-not $again.Valid) { Set-UnityRunSlotFailure $Waiter 'config-invalid' 'run-slot-config-invalid' $again.Failure; return 'failed' }
-            $Waiter.MaxRuns = $again.MaxRuns
-            if (Test-UnityRunLaunchPermitted -PermittedHolders $permitted -OlderUnpermittedHolders $olderUnpermitted -LocklessUnity $lockless -MaxRuns $Waiter.MaxRuns) {
-                $Waiter.LaunchPermittedAt = ([DateTimeOffset]$now).ToString('o'); $Waiter.State = 'launch-permitted'; $Waiter.Outcome = 'acquired'
-                Write-UnityRunSlotHolderRecord $Waiter
-                # 許可を得たら札を消す。以後の待ち手は、この持ち主を「許可済み」として数える。
-                $Waiter.TicketStream.Dispose(); $Waiter.TicketStream = $null
-                Remove-UnityRunSlotTicketFile $Waiter.QueueDirectory $Waiter.TicketPath
-                Write-UnityRunSlotReport $Waiter 'launch-permitted'
-                return 'permitted'
-            }
-        }
+    if ($null -ne $Waiter.SlotStream) {
+        $result = Step-UnityRunSlotPermit $Waiter
+        if ($result -cne 'waiting' -and $result -cne 'busy') { return $result }
+        # 'busy' の時は、前の poll の照会の値を表示に残す（持ち主の一覧だけ今の読みに替える）。
+        if ($result -ceq 'busy') { $Waiter.Holders = @($holders) }
+    } else {
+        Update-UnityRunSlotView $Waiter $holders
     }
 
-    if (Test-UnityRunSlotWaitExpired -TicketCreatedUtc $Waiter.TicketCreatedUtc -NowUtc $now) {
-        $limit = (Get-UnityRunSlotLimits).WaitLimitMinutes
-        $summary = Get-UnityRunSlotTargetSummary -Holders $Waiter.Holders -Lockless $Waiter.Lockless -QueryFailure $Waiter.QueryFailure -AheadTickets $Waiter.AheadTickets
-        Set-UnityRunSlotFailure $Waiter 'timeout' 'run-slot-timeout' "起動の許可を $limit 分待ちました。$summary"
-        return 'failed'
-    }
+    $now = $Waiter.Clock.Now().UtcDateTime
+    if (Test-UnityRunSlotWaitExpired -TicketCreatedUtc $Waiter.TicketCreatedUtc -NowUtc $now) { Set-UnityRunSlotTimeout $Waiter; return 'failed' }
     $key = Get-UnityRunSlotWaitKey -Holders $Waiter.Holders -Lockless $Waiter.Lockless -QueryFailure $Waiter.QueryFailure
     $interval = (Get-UnityRunSlotLimits).ReportIntervalMinutes
     $event = if ($null -eq $Waiter.LastKey) { 'waiting' } elseif ($key -cne $Waiter.LastKey) { 'target-changed' }
