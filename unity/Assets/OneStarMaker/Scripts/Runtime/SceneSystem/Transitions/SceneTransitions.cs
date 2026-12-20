@@ -204,8 +204,10 @@ namespace OneStarMaker.Runtime.SceneSystem.Transitions
                     {
                         await _loadingDisplay.Show(displayType, linked.Token);
 
-                        // Show は取消で必ず投げる契約を持たない（取消を受けて正常に戻る実装がある）。閉鎖を確かめてから引き返さない点を越える。
+                        // Show は取消で必ず投げる契約を持たない（取消を受けて正常に戻る実装がある）。閉鎖と呼び手の取消を確かめてから
+                        // 引き返さない点を越える（閉鎖を先に見る。閉鎖は失敗、呼び手の取消は Canceled）。
                         _scenes.Closed.ThrowIfCancellationRequested();
+                        ct.ThrowIfCancellationRequested();
                     }
                     catch (OperationCanceledException) when (ct.IsCancellationRequested)
                     {

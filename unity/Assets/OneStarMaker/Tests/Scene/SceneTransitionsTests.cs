@@ -59,27 +59,34 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(Transitions.IsBusy, Is.False);
         });
 
-        /// <summary>Show の取消: Canceled、旧い個体は IsAvailable、新しい名前の個体は無く、履歴は同じ、Hide は 1 回。</summary>
+        /// <summary>Show の取消: Canceled、旧い個体は IsAvailable、新しい名前の個体は無く、履歴は同じ、Hide は 1 回。
+        /// 取消で投げる表示と、取消を受けて投げずに戻る表示の両方で同じ。</summary>
         [UnityTest]
         public IEnumerator Switch_CanceledWhileShowing_ChangesNothing_AndHides() => UniTask.ToCoroutine(async () =>
         {
-            BuildSiblings();
-            var a = await Within(Scenes.Add("A"));
-            Display.ShowGate = new UniTaskCompletionSource();
-            using var cts = new CancellationTokenSource();
+            foreach (var returnsOnCancel in new[] { false, true })
+            {
+                var label = returnsOnCancel ? "display returns on cancel" : "display throws on cancel";
+                BuildSiblings();
+                var a = await Within(Scenes.Add("A"));
+                Display.ShowGate = new UniTaskCompletionSource();
+                Display.ShowReturnsOnCancel = returnsOnCancel;
+                using var cts = new CancellationTokenSource();
 
-            var transition = Transitions.Switch(a, "B", cts.Token);
-            Assert.That(transition.Status, Is.EqualTo(SceneTransitionStatus.Pending));
-            cts.Cancel();
-            var result = await Within(transition.Result);
+                var transition = Transitions.Switch(a, "B", cts.Token);
+                Assert.That(transition.Status, Is.EqualTo(SceneTransitionStatus.Pending), label);
+                cts.Cancel();
+                var result = await Within(transition.Result);
 
-            Assert.That(result.Status, Is.EqualTo(SceneTransitionStatus.Canceled));
-            Assert.That(a.IsAvailable, Is.True);
-            Assert.That(Scenes.Find("B"), Is.Null);
-            Assert.That(History(), Is.Empty);
-            Assert.That(result.FromRemoval, Is.Null);
-            Assert.That(result.ToRequest, Is.Null);
-            Assert.That(Display.HideCallCount, Is.EqualTo(1));
+                Assert.That(result.Status, Is.EqualTo(SceneTransitionStatus.Canceled), label);
+                Assert.That(a.IsAvailable, Is.True, label);
+                Assert.That(Scenes.Find("B"), Is.Null, label);
+                Assert.That(History(), Is.Empty, label);
+                Assert.That(result.FromRemoval, Is.Null, label);
+                Assert.That(result.ToRequest, Is.Null, label);
+                Assert.That(Display.HideCallCount, Is.EqualTo(1), label);
+                Assert.That(Transitions.IsBusy, Is.False, label);
+            }
         });
 
         /// <summary>Show の失敗: Failed・段 Show、何も変えず、Hide は 1 回、失敗の例外を結果が持つ。</summary>
