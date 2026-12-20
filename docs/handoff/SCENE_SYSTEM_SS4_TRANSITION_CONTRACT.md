@@ -635,6 +635,22 @@ Phase A へ戻す条件: D の手順が `IScenes`・`ISceneInstance`・`SceneReq
 - 新しい evidence bundle（補い）: Artifact Storage の task `ss4-transition-contract` に `evidence stage`（locality local、16 file。元の patch・書き直した patch・変えた hunk の diff、run の XML・log・`step.json`・見張りの summary・launcher・runner の標準出力、当てた diff、M4 の出力、script）。別 process の fetch で status passed・file 数一致・results.xml を読めた。packageSha256 `9d4d86c407cc880109345785a980a776d7edf545bcb46b27e5a4315873f4a2a1`。取得案内は主の checkout の `artifacts/handoff-guides/ss4-transition-contract/judge-c-supplement-24b95f18.md`（git 管理外）。1 回目の bundle は書き換えていない。
 - 所要: run の step 約 1 分。
 
+### 全回帰ゲート
+
+- **結果: 通過（既知の失敗 1 件を受容）。** 担当: Anthropic の Claude Opus 5.5（新しい session。実装・レビュー・判定 C・証拠の監査の session ではない）。引き継ぐ commit `72a0e1be` で開始の照合を通した（`72a0e1be` と `24b95f18` の差分は HANDOFF だけ）。
+- 流した head: `24b95f18`（判定 C の detached worktree `osm-v/ss4-j`、HEAD 一致・clean）。起動の前に全 checkout の `Unity.exe` を CIM で数え、別の checkout の run（11:51 開始）が終わるのを待ってから起動した。別の session の Unity の run が 11:56:11〜11:57:19 の約 1 分だけ重なった（落ちた時刻には動いていない）。
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot <空の新しい directory>`（`-Filter` なし。step の `filter` は空、`withGraphics` は真）。
+- step: `status=failed`・`exitCode=1`。`failure` は「失敗したテストがあります」「XML root result が Passed ではありません」「Unity process が正常終了しませんでした: 2」の 3 行。Unity は自然終了（見張りの `forcedStop` 偽、停止なし、stall-note なし）。終了コード 2 の run の `unity.log` に `Exiting with code 2 (Failed). One or more tests failed.` が在り、crash の記録は無い（test の失敗による通常の終了）。compile error 0。
+- XML: total 4562 / passed 4504 / failed 1 / skipped 57（inconclusive 0）、root `Failed(Child)`。
+- 落ちた test: `OneStarMaker.Tests.Editor.Build.AttachedAssetDirectoryIntegrationTests.AttachedObject_IsResolvedWithFullFallback_FromTheBuiltDirectoryOnly`（79 秒）。message は「Unhandled log message: '[Error] Shader error in 'Universal Render Pipeline/Lit': Compilation failed (other error) 'out of memory during compilation' at line 515 (on dx11)」（Pass `MotionVectors` の fragment）。assert の失敗ではない。
+- **受容（`flow.md` の「既知の失敗の受容」の 4 条件）:**
+  1. SS-4 の受け入れ条件・常時契約の不成立ではない。Build の content の directory の test で、shader の compiler の資源の不足の Error を `LogAssert` が拾った物。
+  2. base との照合: base 相当の SS-4a の全回帰ゲート（`7474a93f`、XML 4509 / 4452 / 0 / 57、root Passed）では同じ test が実行されて Passed だった（73.6 秒。その run の bundle を fetch し、XML の leaf で確かめた。この test は Player の target が無い時に `Assert.Ignore` するので、skip でない事も見た。test の file は `7474a93f` から `24b95f18` まで変わっていない）。SS-4 の差分（`git diff --name-only a64b9fe0 24b95f18`、42 file）に Build・shader・content・asmdef・`ProjectSettings`・`Packages` の file は無い。同じ signature（URP Lit の shader の compile の `out of memory`、dx11）は S4-3d-2 の判定の Player の build を伴う case Y14 で別の code で出て、取り直しでは出なかった（`35-declared-play-path.md` の S4-3d-2 の実測の行）。同じ原因で悪化したとは言えない。
+  3. 単独では通る: 同じ head・同じ条件（`-WithGraphics`）でこの class だけを流した run（filter `OneStarMaker.Tests.Editor.Build.AttachedAssetDirectoryIntegrationTests`、他の Unity なし）は 1 / 1 Passed（26 秒）、`unity.log` に `out of memory` の行は 0 件。この run は XML の完成の後に既知の終了 stall で見張りが止めた（`stopConfirmed`・`runnerExitedAfterStop` 真、stall-note あり）。受容の判断の補助の観測で、成功の証拠にはしない。順序・共有状態への SS-4 の影響の疑い: 失敗は shader の compile の memory の不足で、SS-4 の変更（SceneSystem の遷移の code と、fake を使う SceneSystem の test）はこの test の build・shader の compile の経路にも共用の asset・cache にも触れない。疑いは残らないと判断し、全件は流し直さない。
+  4. 既知の課題: Issue #314（Build を伴う EditMode の test で URP Lit の shader の compile が out of memory で落ちる事がある。不定、原因未調査）を作って結んだ。
+- 所要: 全件の run 約 51 分（step 3,050 秒、XML 2,997 秒）。class の run 約 4 分。
+- 証拠: 全件の run と class の run の生の結果（XML・log・`step.json`・見張りの summary・launcher・runner の標準出力、class の run の stall-note）を Artifact Storage の task `ss4-transition-contract` に `evidence stage`（locality local、14 file）し、別 process の fetch で status passed・file 数一致・XML を読めた。取得案内は主の checkout の `artifacts/handoff-guides/ss4-transition-contract/gate-full-24b95f18.md`（git 管理外）。判定 C の bundle・C' の bundle には入れていない。
+
 ## 8. Phase C'
 
 - 状態（工程ごと）: 独立レビュー 完了（1 巡目 `38b760cc` で阻害 2 件、B の修正の後の 2 巡目 `24b95f18` で解消・阻害なし）、証拠の監査 完了（1 巡目 `24b95f18` で阻害 2 件、判定 C の補いの後の 2 巡目で PASS）
