@@ -3,17 +3,18 @@
 ## 0. 状態
 
 - type: slice
-- status: Phase A、A3 revision 1 凍結済み。次は Phase B
+- status: Phase B 完了。A3 revision 1 凍結済み。次は発見 C
 - task: `s-9-2-byte`（開始済み）。branch: `codex/s9-2-byte`
 - implementation base commit: `58012ddfcb20b20e0e19329dd4737c9519cf8f35`
-- implementation head commit: 未固定
+- implementation head commit: `9a2f39951e5c01db1ac8c4b0e8c62bf96de8273b`
 - risk: normal。Editor 専用の計測テストと共有テスト helper の変更。製品 API・依存・寿命の変更はない。
 - owner: 依頼者。created: 2026-12-20。期限: 2027-01-31 または S-9-4a への引渡し。
 - harvest to: [Streaming の現況 §6](../streaming/STREAMING_CURRENT_SPEC.md)、[S-9 program §9](STREAMING_S9_PROGRAM.md)。
 - A3 凍結記録（revision 1）: 2026-12-21、owner が本セッションで外部レビュー blocker なしと伝え、凍結を承認した。外部計画レビュー再確認の対象は `7187776365b0e023931bd332157ba9b619652a10`。凍結対象はこの head の revision 1 の受け入れ条件、責務配置、検証経路。計画レビューの詳細は §5.1。
-- 引継ぎ票: 次は Phase B。§0〜§5 の revision 1 を専用 worktree で実装する。必要な環境はローカル Windows、Unity 6000.6.9f1。Unity テストは §5 の通常 T1 の範囲を使い、正式計測と raw の実測は判定 C の別 session に渡す。設計・受け入れ条件の変更が必要なら Phase A に戻る。B の出口は §6、実装 head と引継ぎ票を固定し、PR に push して発見 C へ渡す。
-- Phase A snapshot → B・C。A 担当がこの票を含む凍結 commit からローカル固定し、同一 PC の `handoff-guides/s-9-2-byte/phase-a-revision1.md` に取得案内を置く。保存と送信側照合の状態は PR 状態ブロック、受取側の確認は実際に取得した担当が記録する。
-- B result → レビュー・C、判定 bundle → C、blind bundle → C′。いずれも未生成。担当は各工程の送信側。A3 後の例外承認・決定記録なし。
+- 引継ぎ票: 次は発見 C。新規 session で凍結版と §0 の固定差分、§6 の T0・T1 を読み、実装の構造・契約と §2.1 の失敗分岐を確認する。同一 PC の取得案内から両 bundle を fetch し、同一 head と照合する。正式 byte 計測と Profiler raw の実測は判定 C に渡す。全回帰は最終ゲートで行う。凍結条件や依存の変更が必要なら根拠を記録して Phase A に戻す。
+- Phase A snapshot → B・C。ローカル固定済み（未昇格）。案内は同一 PC の `handoff-guides/s-9-2-byte/phase-a-revision1.md`。B の別 session が期待 package hash で fetch し、収録 HANDOFF を凍結 commit の blob と照合済み。
+- B result → レビュー・C。ローカル固定済み（未昇格）。案内は同一 PC の `handoff-guides/s-9-2-byte/phase-b-result.md`。B が送信側で取得し、全 11 entry の hash と結果の閲覧を確認済み。受取側は未確認。
+- 判定 bundle → C、blind bundle → C′。未生成。担当は各工程の送信側。A3 後の例外承認・決定記録なし。
 
 ## 1. 目的と対象
 
@@ -115,7 +116,12 @@ AC2 の観測と判定分岐が変わるため、A2 アーキテクチャ担当�
 
 ## 6. Phase B・動作確認
 
-未着手。
+- 担当は Codex / GPT-6 / OpenAI。凍結 snapshot、専用 worktree、PR #317 の開始 head と票を照合した。並行 PR 一覧と Streaming の参照を調べ、凍結した T1 filter で既存呼び出し元を全て含むことを確認した。
+- AC2 の正例と正式測定は同じ Tick 開閉、受付 wrapper、窓集計を通る。対照では受付スタブ内の 4,096 byte と受付から戻った直後の 8,192 byte を別位置に記録し、AC1 の実測 A・B から A+B、A、B を照合する。観測が欠けても、有効な原値・窓・実行に矛盾があれば判定未完了となる。収束と静穏窓を照合できるよう P/Q と Oracle の記録も出力する。
+- 実装差分は Streaming の計測テスト配下。共有の workload 定義、Runner の任意 observer、受付 wrapper、counter、Profiler capture と raw 読取、純粋な窓検査を配置した。対照、反復、記録出力を専用型に分け、既存タイミング経路の時間計測と配送・P/Q を維持した。変更した Runner は 35% 増以内で、各実装ファイルは 500 行未満。製品 API・依存・所有者の変更なし。
+- T0 は docs-audit がエラー 0、既存の作業台警告 6。contract-audit がエラー・警告 0。差分の空白検査も通過。
+- 通常 T1 は §5 の凍結 filter と `-WithGraphics` を使用した。Unity 6000.6.9f1 / Direct3D 11、invocation `8fb5877c-547c-4b25-9981-4aebe8065526`。XML root は Passed、292 Passed（必須の `S92ByteRecordTests` 19 leaf を含む）、Failed 0、Inconclusive 0。旧時間測定と新 byte 実験の Explicit 8 leaf は全て Skipped。step は passed / 0、Unity は自然終了 / 0。Unity process は約 118 秒、XML のテスト時間は約 14 秒。初回は追加コードの構文エラーで XML 未生成。構文と Profiler の型名衝突を修正し、固定実装 head で取り直した。
+- 動作確認は §5 に従い対象なし。専用実験（counter・Profiler の実機対照、正式 byte 計測、raw の取得・保存の実測）、判定 C、全 EditMode 回帰は未実施。byte の値と経路の成立可否は未判定。
 
 ## 7. Phase C・全回帰ゲート
 
