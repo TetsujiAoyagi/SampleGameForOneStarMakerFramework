@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `C`（判定 C 完了、GO。implementation head `ff01ee83`）。次は全回帰ゲート
+- status: `C`（判定 C 完了、GO。implementation head `ff01ee83`）。全回帰ゲートの前に `develop` が進んだので、次は Phase B の base の更新
 - branch: `claude/update-activation-gate` / PR base: `develop`
 - implementation base commit: `a64b9fe05be647f87613865371ec56d899b13a60`（2026-12-20、Phase B の前に `develop` を取り込んだ。Scene System の SS-4a（PR #312）の後。経緯は §6 の base の更新）
 - implementation head commit: `ff01ee83000d78746b9b5ed085b642efd01c34bd`
@@ -17,7 +17,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 確認済み（判定 C の session が 2026-12-20 に Artifact Storage の task `update-activation-gate` へ `evidence stage`、locality local。別 process の fetch で status passed・file 数一致（63 件）。取得案内は主の checkout の `artifacts/handoff-guides/update-activation-gate/judge-c-evidence-ff01ee83.md`（git 管理外））
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で独立レビューと証拠の監査を省く）
-- 引継ぎ票: 次は全回帰ゲート（implementation head `ff01ee83` の子孫の最終の head で、§5 の空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回）。判定 C は GO（§7）。`risk: normal` なので独立レビューと証拠の監査は省き、判定 C の GO がゲートの前提になる。owner が頼んだ外部実装レビューで未着の物は無い（2 件とも §6 に記録済み）。読む範囲は §0、§5、§7（判定 C の「全回帰ゲートへ渡す事項」を先に読む）。必要な権限: 判定 C と全回帰ゲートは Unity を実行できる環境で、同じ PC で別の session が Unity を流している間は起動しない（起動の前に他の Unity の process が無い事を確かめ、在れば終わるまで待つ。2 本を同時に動かすと crash した事がある）。停止規則は §4 の差し戻し条件。引き渡さないもの: 無い。Phase C〜D は進行役の session が担当を起こす。担当は記録の commit まで行い、push と PR の状態ブロックの更新は進行役が行う（担当は状態ブロックを書かない）。owner への確認が要る時は担当が停止して進行役へ返す
+- 引継ぎ票: 次は Phase B の base の更新。全回帰ゲートを 2026-12-20 13:00 JST に始めた後、SS-4（PR #308）が `develop` へマージされた（`3ff6c359`）。SS-4 は `SceneDirector` の Loading・Unloading・Transitions・Instances・`SceneLifetime` などを変え、`SceneDirectorTestBase` を継ぐ test も足した（`git diff --name-only a64b9fe0 3ff6c359`）。読み口 `HasSceneInTransition` の定義と AC2 の写しはこの領域に依るので、統合した結果は判定 C が検証した入力と実質的に違う。進行役は流していたゲートを 13:25 に止めた（XML は無く、証拠にしない）。B は `develop` を merge で取り込み、SS-4 が足した・変えた個体の終わり方と通知（§1 の現況の表と `HasSceneInTransition` の定義、I1・I2 の探索した境界）が新しい base で成り立つかを source で確かめ、§1・§3 の行番号を直し、§6 の base の更新に記録し、implementation base / head を更新する。T1 は §5 の限定 run の filter で流してよい。成り立たなければ §4 の差し戻し条件で止まる。その後は発見 C（merge が持ち込んだ差分と本スライスの差分の相互作用だけを読む）、判定 C（flow.md の「限定 run と patch の run の再利用」で取り直す範囲を決める）、全回帰ゲート。読む範囲は §0〜§7。必要な権限: 判定 C と全回帰ゲートは Unity を実行できる環境で、同じ PC で別の session が Unity を流している間は起動しない（起動の前に他の Unity の process が無い事を確かめ、在れば終わるまで待つ。2 本を同時に動かすと crash した事がある）。停止規則は §4 の差し戻し条件。引き渡さないもの: 無い。Phase C〜D は進行役の session が担当を起こす。担当は記録の commit まで行い、push と PR の状態ブロックの更新は進行役が行う（担当は状態ブロックを書かない）。owner への確認が要る時は担当が停止して進行役へ返す
 
 現在の承認は、revision 2 の凍結と、その後の Phase の進行まで（owner、2026-12-20）。凍結はマージを承認しない。
 今の差分は §3 の 8 file と新しい test file の `.meta`、本書、`docs/README.md` の 1 段落である。asset、asmdef は変えていない。
