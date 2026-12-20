@@ -16,18 +16,25 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     ///   段の完了は、同期に完了した時も処理待ちの列を通す。
     /// - pump は、閉じる規則（遅らせた Remove が効く・隔離された名前の枠を取っていない個体が失敗する）を効く物が
     ///   無くなるまで当て、その後で進める規則を 1 歩だけ当てて戻る。1 件でも進んだら全部の個体を見直す。
+    /// - 同じ時点で閉じる個体は、全部集めてから 1 度に閉じる（CloseTogether）。1 個体ずつ閉じて伝えると、先に見た
+    ///   個体の伝播が兄弟の閉じた理由を書き換え、終わりの理由が見る順で変わる。
+    /// - 個体は作った順（親が先）に見る。再入の無い入力列の結果はこの順に依らないが、port の中からの同期の API と
+    ///   同期の完了は周回の途中で事実が入るので、その結果はこの順で決まる（順そのものが規則）。
     /// - 効果は状態を書き終えてから、出た順に port へ渡す。個体の片付けを始めるのは、進める規則の下りの枝だけ。
     /// </summary>
     internal sealed class SceneKernel
     {
-        /// <summary>1 回の pump の、進める規則の歩の上限。超えたら規則の組が回り続けている（L2）。</summary>
+        /// <summary>
+        /// 1 回の pump の、規則の適用の回数（閉じる規則の周と、進める規則の歩の和）の上限。
+        /// 超えたら規則の組が回り続けている（L2）。
+        /// </summary>
         internal const int PumpStepLimit = 10000;
 
         private readonly KernelDefinitions _definitions;
         private readonly IKernelPort _port;
         /// <summary>
-        /// 個体を見る順（後ろから）。製品の挙動を選ぶ設定ではなく、pump の結果が見る順に依らない事（C1）を
-        /// 検査が確かめるための生成引数。既定は前から。
+        /// 個体を見る順（後ろから）。製品の挙動を選ぶ設定ではなく、再入の無い入力列で pump の結果が見る順に
+        /// 依らない事（C1）を検査が確かめるための生成引数。規則の順は、既定の前から（作った順）。
         /// </summary>
         private readonly bool _scanBackward;
         private readonly List<KernelInstance> _instances = new List<KernelInstance>();
@@ -38,6 +45,19 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         private bool _pumping;
         private bool _wake;
         private bool _disposed;
+
+        /// <summary>同じ時点で閉じる個体の組の 1 件。</summary>
+        private readonly struct Closing
+        {
+            internal readonly KernelInstance Instance;
+            internal readonly KernelCloseReason Reason;
+
+            internal Closing(KernelInstance instance, KernelCloseReason reason)
+            {
+                Instance = instance;
+                Reason = reason;
+            }
+        }
 
         private readonly struct PendingCompletion
         {
@@ -130,8 +150,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         }
 
         /// <summary>
-        /// 個体を外す。必須の子への Remove は、必須だけで繋がる鎖の上に Ready の前の親が居る間は受理して覚えるだけにする。
-        /// 終わった個体には、記録した終わりをその場で返す。
+        /// 個体を外す。必須の子への Remove は、必須だけで繋がる鎖の上に Ready の前の親が居る間と、祖先にまだ効いて
+        /// いない遅らせた Remove が在る間は、受理して覚えるだけにする。終わった個体には、記録した終わりをその場で返す。
         /// </summary>
         internal KernelRemoval? Remove(int instanceId)
         {
@@ -150,13 +170,16 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 return removal;
             }
 
-            if (!m.IsClosed && KernelGuards.RemoveStillDeferred(m, _definitions))
+            if (!m.IsClosed)
             {
-                m.RemoveDeferred = true;
-            }
-            else
-            {
-                Close(m, KernelCloseReason.Removed);
+                if (KernelGuards.RemoveMustWait(m, _definitions))
+                {
+                    m.RemoveDeferred = true;
+                }
+                else
+                {
+                    CloseOne(m, KernelCloseReason.Removed);
+                }
             }
 
             m.PendingRemovals.Add(removal);
@@ -175,11 +198,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             KernelInstance m = request.Instance;
             m.PendingRequests.Remove(request);
             Settle(request, KernelRequests.WithdrawnOutcome());
-            if (!m.IsClosed && !m.IsEnded)
-            {
-                ReviewDemand(m);
-            }
-
+            ReviewDemand();
             Pump();
         }
 
@@ -201,7 +220,10 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             Pump();
         }
 
-        /// <summary>閉鎖。未決着の待ち手は閉鎖で決着し、この後 pump は何もしない。</summary>
+        /// <summary>
+        /// 閉鎖。未決着の待ち手は閉鎖で決着し、この後 pump は何もしない。port の中から呼ばれた時は、出してあって
+        /// まだ渡していない効果のうち、外の仕事か利用者に見える変化を始める物を捨てる（FlushEffects）。
+        /// </summary>
         internal void Dispose()
         {
             if (_disposed)
@@ -245,31 +267,77 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             return m;
         }
 
-        /// <summary>閉じた（取り消されない）。子孫へ伝え、必須の子の失敗は需要の見直しより先に親へ伝える。</summary>
-        private void Close(KernelInstance m, KernelCloseReason reason)
+        private void CloseOne(KernelInstance m, KernelCloseReason reason)
+            => CloseTogether(new List<Closing> { new Closing(m, reason) });
+
+        /// <summary>
+        /// 同じ時点で閉じる個体の組（まだ閉じていない物だけ）を 1 度に閉じ、その結果で需要を失った個体も閉じる。
+        /// 必須の子の失敗を親へ足すのは、需要の見直しより先: 逆にすると、子の失敗で最後の需要が消えた親が
+        /// 「取り下げ」で閉じてしまう。
+        /// </summary>
+        private void CloseTogether(List<Closing> batch)
         {
-            if (m.IsEnded || m.IsClosed)
+            CloseBatch(batch);
+            ReviewDemand();
+        }
+
+        private void CloseBatch(List<Closing> batch)
+        {
+            int collected = batch.Count;
+            for (int i = 0; i < collected; i++)
             {
-                return;
+                AddFailedParents(batch, batch[i]);
             }
 
-            MarkClosed(m, reason, m);
-            CloseDescendants(m, m);
-            KernelInstance? p = m.Parent;
-            if (reason == KernelCloseReason.Failed && p != null && _definitions.FailureFailsUnreadyParent(m.Name)
-                && !p.IsEnded && !p.IsClosed && !p.Ready)
+            // 組の全部に理由を書いてから子孫へ伝える（各個体が自分の閉鎖の根になる）。
+            foreach (Closing c in batch)
             {
-                // 先に需要を見ると、子の失敗で最後の需要が消えた親が「取り下げ」で閉じてしまう。
-                Close(p, KernelCloseReason.Failed);
-                return;
+                MarkClosed(c.Instance, c.Reason, c.Instance);
             }
 
-            if (p != null)
+            foreach (Closing c in batch)
             {
-                ReviewDemand(p);
+                CloseDescendants(c.Instance, c.Instance);
             }
         }
 
+        /// <summary>必須の子の失敗が Ready の前の親を失敗にする伝播を、組へ上向きに足し切る。</summary>
+        private void AddFailedParents(List<Closing> batch, Closing c)
+        {
+            KernelInstance m = c.Instance;
+            if (c.Reason != KernelCloseReason.Failed)
+            {
+                return;
+            }
+
+            while (_definitions.FailureFailsUnreadyParent(m.Name))
+            {
+                KernelInstance? p = m.Parent;
+                if (p == null || p.IsEnded || p.IsClosed || p.Ready)
+                {
+                    return;
+                }
+
+                var failed = new Closing(p, KernelCloseReason.Failed);
+                int at = batch.FindIndex(x => x.Instance == p);
+                if (at < 0)
+                {
+                    batch.Add(failed);
+                }
+                else if (batch[at].Reason != KernelCloseReason.Failed)
+                {
+                    // 必須の子が失敗した Ready の前の親は、他の理由でも閉じる時でも「失敗」（不変条件 10）。
+                    batch[at] = failed;
+                }
+
+                m = p;
+            }
+        }
+
+        /// <summary>
+        /// 閉じていない子孫を「親が閉じた」で閉じる。閉じた個体の所で止まる: 同じ組の個体なら自分の子孫へ自分で
+        /// 伝え（子孫は一番近い組の祖先の閉鎖に入る）、前に閉じた個体なら子孫は全部閉じている。
+        /// </summary>
         private void CloseDescendants(KernelInstance m, KernelInstance root)
         {
             foreach (KernelInstance x in m.Children)
@@ -277,9 +345,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 if (!x.IsEnded && !x.IsClosed)
                 {
                     MarkClosed(x, KernelCloseReason.ParentClosed, root);
+                    CloseDescendants(x, root);
                 }
-
-                CloseDescendants(x, root);
             }
         }
 
@@ -297,15 +364,30 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
         }
 
-        /// <summary>需要は事実を書いた時（取り下げ、子が閉じた）に、その個体から上へ見直す。</summary>
-        private void ReviewDemand(KernelInstance m)
+        /// <summary>
+        /// 需要の見直し。事実を書いた時（取り下げ、個体が閉じた）に、需要を失った個体を全部集めてから「取り下げ」で
+        /// 閉じ、当たる個体が無くなるまで続ける。1 個体ずつ上へ閉じると、別の枝で同時に需要を失った個体の理由が
+        /// 「親が閉じた」に変わり、見る順で結果が変わる。
+        /// </summary>
+        private void ReviewDemand()
         {
-            for (KernelInstance? k = m; k != null; k = k.Parent)
+            while (true)
             {
-                if (KernelRequests.NeedsWithdrawClose(k))
+                var batch = new List<Closing>();
+                foreach (KernelInstance m in _instances)
                 {
-                    Close(k, KernelCloseReason.Withdrawn);
+                    if (KernelRequests.NeedsWithdrawClose(m))
+                    {
+                        batch.Add(new Closing(m, KernelCloseReason.Withdrawn));
+                    }
                 }
+
+                if (batch.Count == 0)
+                {
+                    return;
+                }
+
+                CloseBatch(batch);
             }
         }
 
@@ -440,18 +522,10 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
                     // (1) 閉じる規則を、効く物が無くなるまで。
                     bool closedAny = false;
-                    bool changed = true;
-                    while (changed)
+                    while (ApplyClosingRules())
                     {
-                        changed = false;
-                        for (int i = 0; i < _instances.Count; i++)
-                        {
-                            if (ApplyClosingRule(_instances[Order(i)]))
-                            {
-                                changed = true;
-                                closedAny = true;
-                            }
-                        }
+                        closedAny = true;
+                        CountRule(ref steps);
                     }
 
                     if (closedAny)
@@ -472,11 +546,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
                     if (stepped)
                     {
-                        if (++steps > PumpStepLimit)
-                        {
-                            throw new InvalidOperationException("L2 1 回の pump の進める規則の歩が " + PumpStepLimit + " を超えた");
-                        }
-
+                        CountRule(ref steps);
                         continue;
                     }
 
@@ -493,14 +563,31 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
         }
 
+        private static void CountRule(ref int steps)
+        {
+            if (++steps > PumpStepLimit)
+            {
+                throw new InvalidOperationException("L2 1 回の pump の規則の適用が " + PumpStepLimit + " 回を超えた");
+            }
+        }
+
         private int Order(int i) => _scanBackward ? _instances.Count - 1 - i : i;
 
-        /// <summary>効果を出た順に port へ渡す。port の中から API が呼ばれると、効果が後ろに足される。</summary>
+        /// <summary>
+        /// 効果を出た順に port へ渡す。port の中から API が呼ばれると、効果が後ろに足される。閉鎖の後は、外の仕事か
+        /// 利用者に見える変化を始める物を捨てる（受け手が Dispose を呼んで戻った後に段が始まらないように）。決着と
+        /// 記録は渡す（全部を捨てると待ち手が決着しない）。
+        /// </summary>
         private void FlushEffects()
         {
             for (int i = 0; i < _effects.Count; i++)
             {
                 KernelEffect e = _effects[i];
+                if (_disposed && StartsOutsideChange(e.Kind))
+                {
+                    continue;
+                }
+
                 switch (e.Kind)
                 {
                     case KernelEffectKind.StageStarted:
@@ -518,29 +605,60 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             _effects.Clear();
         }
 
-        /// <summary>閉じる規則（R7 の (1)）。この 2 つだけ。「進めた」は実際に事実を書いた時だけ答える。</summary>
-        private bool ApplyClosingRule(KernelInstance m)
+        /// <summary>外の仕事か、利用者に見える変化を始める効果か（閉鎖の後は渡さない）。</summary>
+        private static bool StartsOutsideChange(KernelEffectKind kind)
+            => kind == KernelEffectKind.StageStarted || kind == KernelEffectKind.CancelRequested
+               || kind == KernelEffectKind.ScopeCreated || kind == KernelEffectKind.StateChanged
+               || kind == KernelEffectKind.Added;
+
+        /// <summary>
+        /// 閉じる規則（R7 の (1)）の 1 周。同じ時点の状態で効く個体を全部集めてから、1 度に閉じる。
+        /// 「進めた」は、実際に閉じる個体が在った時だけ答える。
+        /// </summary>
+        private bool ApplyClosingRules()
         {
-            if (m.IsEnded || m.IsClosed)
+            List<Closing>? batch = null;
+            for (int i = 0; i < _instances.Count; i++)
+            {
+                KernelInstance m = _instances[Order(i)];
+                KernelCloseReason reason = ClosingReason(m);
+                if (reason != KernelCloseReason.None)
+                {
+                    batch ??= new List<Closing>();
+                    batch.Add(new Closing(m, reason));
+                }
+            }
+
+            if (batch == null)
             {
                 return false;
             }
 
-            // 遅らせた Remove が効く: 鎖の上の親が Ready に達し、祖先に遅らせた Remove が無い（上の物が先に効く）。
-            if (m.RemoveDeferred && !KernelGuards.RemoveStillDeferred(m, _definitions) && !KernelGuards.AncestorHasDeferredRemove(m))
+            CloseTogether(batch);
+            return true;
+        }
+
+        /// <summary>閉じる規則はこの 2 つだけ。当たらなければ None。</summary>
+        private KernelCloseReason ClosingReason(KernelInstance m)
+        {
+            if (m.IsEnded || m.IsClosed)
             {
-                Close(m, KernelCloseReason.Removed);
-                return true;
+                return KernelCloseReason.None;
+            }
+
+            // 遅らせた Remove が効く: 鎖の上の親が Ready に達し、祖先に遅らせた Remove が無い（上の物が先に効く）。
+            if (m.RemoveDeferred && !KernelGuards.RemoveMustWait(m, _definitions))
+            {
+                return KernelCloseReason.Removed;
             }
 
             // 隔離された名前の、まだ枠を取っていない個体は、枠を待たずに失敗する。
             if (m.Depth == KernelStageTable.Slot && _slots.IsQuarantined(m.Name))
             {
-                Close(m, KernelCloseReason.Failed);
-                return true;
+                return KernelCloseReason.Failed;
             }
 
-            return false;
+            return KernelCloseReason.None;
         }
 
         /// <summary>進める規則（R7 の (2)）。個体を 1 歩だけ進める。片付けを始めるのは下りの枝だけ。</summary>
@@ -599,7 +717,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     bool created = false;
                     foreach (int child in _definitions.OwnedChildren(m.Name))
                     {
-                        if (!HasChildNamed(m, child))
+                        if (!KernelGuards.HasChildNamed(m, child))
                         {
                             CreateInstance(child, m);
                             created = true;
@@ -651,18 +769,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
         }
 
-        private static bool HasChildNamed(KernelInstance m, int name)
-        {
-            foreach (KernelInstance x in m.Children)
-            {
-                if (x.Name == name)
-                {
-                    return true;
-                }
-            }
-
-            return false;
-        }
 
         /// <summary>片付け（R5）。閉じた理由に依らず同じ 1 本で、出口の要る段を逆順に出る。</summary>
         private bool StepDown(KernelInstance m)
@@ -858,7 +964,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 return;
             }
 
-            Close(m, KernelCloseReason.Failed);
+            CloseOne(m, KernelCloseReason.Failed);
         }
     }
 }

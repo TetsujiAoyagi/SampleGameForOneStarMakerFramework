@@ -117,6 +117,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
         Added = 2,
         State = 3,
         Initialize = 4,
+        /// <summary>Ready の通知。契約の例だけが選択を置く（探索の選択の点にはしない）。</summary>
+        Ready = 5,
     }
 
     internal enum Choice : byte
@@ -127,6 +129,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
         RemoveSelf,
         RemoveParent,
         AddName,
+        Dispose,
+        /// <summary>Arg の個体（名前 × 1000 + 世代）を外す。契約の例だけが使う。</summary>
+        RemoveInstance,
     }
 
     /// <summary>
@@ -180,6 +185,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal readonly int[] PhysicalCount;
         internal readonly bool[] Quarantined;
         internal bool Disposed;
+        /// <summary>Dispose を呼んだ歩の中に居る（決着と記録の効果を渡してよいのは、この間だけ）。</summary>
+        internal bool DisposedInThisStep;
         /// <summary>世代の上限に当たった（この枝は探索の範囲の外）。</summary>
         internal bool Pruned;
 
@@ -324,12 +331,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
             Kernel.Withdraw(req);
         }
 
-        internal void DoDispose()
+        internal void DoDispose(bool fromBudget = true)
         {
-            Budget[B.Dispose]--;
+            if (fromBudget) Budget[B.Dispose]--;
             Hash(5, 0, 0);
-            Kernel.Dispose();
+            // 呼んだ時点から S10 を当てる（効果の受け手の中で呼んだ時、戻った後に渡る効果も見るため）。
             Disposed = true;
+            DisposedInThisStep = true;
+            Kernel.Dispose();
         }
 
         /// <summary>処理待ちの段を、選んだ結果で完了させる（port が段の I/O を終えた事を先に記録する）。</summary>
@@ -565,10 +574,32 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
         }
 
+        /// <summary>
+        /// Dispose を呼んだ後に渡ってよい効果か（S10）。外の仕事か利用者に見える変化を始める物は渡らない。
+        /// 決着と記録は、呼んだ歩の中でだけ渡ってよい。閉鎖の後に呼んだ Remove の受理と決着は数えない。
+        /// </summary>
+        private bool AllowedAfterDispose(KernelEffectKind kind)
+        {
+            switch (kind)
+            {
+                case KernelEffectKind.StageStarted:
+                case KernelEffectKind.CancelRequested:
+                case KernelEffectKind.ScopeCreated:
+                case KernelEffectKind.StateChanged:
+                case KernelEffectKind.Added:
+                    return false;
+                case KernelEffectKind.RemovalAccepted:
+                case KernelEffectKind.RemovalSettled:
+                    return true;
+                default:
+                    return DisposedInThisStep;
+            }
+        }
+
         private void ReceiveCore(in KernelEffect e)
         {
             Hash(12 + (int)e.Kind, e.InstanceId, (int)e.State * 64 + (int)e.CloseReason * 8 + (int)e.EndReason);
-            if (Disposed)
+            if (Disposed && !AllowedAfterDispose(e.Kind))
             {
                 Violate("S10 Dispose の後に効果を出した: " + e.Kind + " " + Label(e.InstanceId));
                 return;
@@ -637,6 +668,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                         if (x.Generation >= 1) Goals |= Goal.SecondGenerationChildReady;
                     }
 
+                    React(x, PointKind.Ready, 0, false);
                     break;
                 case KernelEffectKind.InstanceClosed:
                     if (x.IsClosed || x.IsEnded) Violate("閉じた個体をもう一度閉じた: " + Label(x));
@@ -800,6 +832,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 case Choice.AddName:
                     DoAdd(d.Value.Arg, budgeted);
                     break;
+                case Choice.Dispose:
+                    DoDispose(budgeted);
+                    break;
+                case Choice.RemoveInstance:
+                    PortInstance? target = FindCanon(d.Value.Arg);
+                    if (target == null) Violate("受け手の Remove が指す個体が居ない");
+                    else DoRemove(target.Id, budgeted);
+                    break;
             }
         }
 
@@ -807,7 +847,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
         {
             foreach (Decision d in Decisions)
             {
-                if (d.Choice == Choice.RemoveSelf || d.Choice == Choice.RemoveParent || d.Choice == Choice.AddName) return true;
+                if (d.Choice == Choice.RemoveSelf || d.Choice == Choice.RemoveParent || d.Choice == Choice.AddName
+                    || d.Choice == Choice.Dispose || d.Choice == Choice.RemoveInstance)
+                {
+                    return true;
+                }
             }
 
             return false;
@@ -833,6 +877,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 }
             }
 
+            if (Budget[B.Dispose] > 0) alts.Add(new Decision(x.Canon, point, sub, Choice.Dispose, 0));
             return alts.ToArray();
         }
 
@@ -884,6 +929,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
 
             ReactionFired = false;
+            DisposedInThisStep = false;
         }
     }
 }

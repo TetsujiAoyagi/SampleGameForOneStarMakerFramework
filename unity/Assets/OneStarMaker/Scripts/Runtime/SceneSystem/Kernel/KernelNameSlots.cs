@@ -13,14 +13,16 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     }
 
     /// <summary>
-    /// 名前ごとの枠。同じ名前の排他、世代の順、隔離を持つ。枠は世代の順に渡す: 同じ名前の前の世代が
-    /// 全部終わるまで、次の世代は枠を取れない（待つ世代が 2 つ在っても順が決まる）。
+    /// 名前ごとの枠。同じ名前の排他、待ちの列、隔離を持つ。枠は列の順に渡す: 列の前の個体が全部終わるまで、
+    /// 次の個体は枠を取れない。列の順は作った順ではなく、祖先から見た順である。作った順にすると、外れる親の子が
+    /// 次の世代の親の子より後に作られた時に、後の子は前の子を、前の子の親は外れる親を、外れる親は後の子を待って
+    /// 循環する。
     /// </summary>
     internal sealed class KernelNameSlots
     {
         private readonly KernelSlotState[] _states;
         private readonly KernelInstance?[] _holders;
-        /// <summary>名前ごとの、まだ終わっていない世代（作った順）。</summary>
+        /// <summary>名前ごとの、まだ終わっていない個体（祖先から見た順）。先頭が、枠を持つか次に取る。</summary>
         private readonly List<KernelInstance>[] _generations;
 
         internal KernelNameSlots(int nameCount)
@@ -44,14 +46,39 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         internal bool IsQuarantined(int name) => _states[name] == KernelSlotState.Quarantined;
 
-        /// <summary>前の世代が全部終わっていて、この個体が次に枠を取る番か。</summary>
+        /// <summary>列の前の個体が全部終わっていて、この個体が次に枠を取る番か。</summary>
         internal bool IsFirstInLine(KernelInstance instance)
         {
             List<KernelInstance> line = _generations[instance.Name];
             return line.Count > 0 && line[0] == instance;
         }
 
-        internal void Enqueue(KernelInstance instance) => _generations[instance.Name].Add(instance);
+        internal void Enqueue(KernelInstance instance)
+        {
+            List<KernelInstance> line = _generations[instance.Name];
+            int at = line.Count;
+            while (at > 0 && IsAhead(instance, line[at - 1]))
+            {
+                at--;
+            }
+
+            line.Insert(at, instance);
+        }
+
+        /// <summary>
+        /// 同じ名前の a が b より列の前か。根の側から祖先を比べて最初に違う所の 2 つ（親が同じ所まで上がった 2 つ）を、
+        /// 作った順で並べる。同じ名前の個体は定義の同じ深さに居るので、揃えて上がれる。
+        /// </summary>
+        private static bool IsAhead(KernelInstance a, KernelInstance b)
+        {
+            while (a.Parent != null && b.Parent != null && a.Parent != b.Parent)
+            {
+                a = a.Parent;
+                b = b.Parent;
+            }
+
+            return a.Id < b.Id;
+        }
 
         internal void Take(KernelInstance instance)
         {
@@ -74,7 +101,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         internal void Quarantine(int name) => _states[name] = KernelSlotState.Quarantined;
 
-        /// <summary>個体が終わった。世代の列から外し、まだ持っていれば持ち主を外す（隔離はそのまま）。</summary>
+        /// <summary>個体が終わった。待ちの列から外し、まだ持っていれば持ち主を外す（隔離はそのまま）。</summary>
         internal void Leave(KernelInstance instance)
         {
             _generations[instance.Name].Remove(instance);

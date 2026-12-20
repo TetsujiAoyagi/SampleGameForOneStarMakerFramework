@@ -48,7 +48,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 (string? err, List<string> done) = KernelContractCases.Run(c);
                 if (err == null)
                 {
-                    Pass(id, "steps=" + c.Steps.Length);
+                    Pass(id, "steps=" + c.Steps.Length + " orders=2");
                 }
                 else
                 {
@@ -114,7 +114,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
         }
 
         private static string Stats(ExploreResult r)
-            => "states=" + r.States + " transitions=" + r.Transitions + " quiescent=" + r.Quiescent + " prunes=" + r.Prunes
+            => "states=" + r.States + " transitions=" + r.Transitions + " c1=" + r.C1Compared + " quiescent=" + r.Quiescent + " prunes=" + r.Prunes
                + " seconds=" + r.Seconds.ToString("F1");
 
         private static void Report(string id, string? error)

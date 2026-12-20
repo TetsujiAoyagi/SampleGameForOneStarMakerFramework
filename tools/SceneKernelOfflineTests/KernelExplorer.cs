@@ -77,6 +77,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal string Status = "PASS";
         internal int States;
         internal long Transitions;
+        /// <summary>C1（個体を見る順を変えた 2 つの中核の比較）を実際に当てた遷移の数。</summary>
+        internal long C1Compared;
         internal long Prunes;
         internal long Quiescent;
         internal double Seconds;
@@ -440,10 +442,13 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
         // ── 再生 ─────────────────────────────────────────────────────
 
-        internal static (SceneKernel, FakeKernelPort) NewPair(ScenarioSpec spec, bool backward)
+        /// <summary>backward が null なら、見る順の生成引数を渡さずに中核の既定で作る（契約の例が既定の取り違えを見る）。</summary>
+        internal static (SceneKernel, FakeKernelPort) NewPair(ScenarioSpec spec, bool? backward)
         {
             var port = new FakeKernelPort(spec);
-            var kernel = new SceneKernel(spec.Definitions, port, backward);
+            SceneKernel kernel = backward.HasValue
+                ? new SceneKernel(spec.Definitions, port, backward.Value)
+                : new SceneKernel(spec.Definitions, port);
             port.Kernel = kernel;
             return (kernel, port);
         }
@@ -691,6 +696,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             internal string? Violation;
             internal bool Pruned;
             internal bool Reacted;
+            internal bool C1Compared;
             internal Goal Goals;
         }
 
@@ -755,6 +761,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                         }
 
                         result.Transitions++;
+                        if (s.C1Compared) result.C1Compared++;
                         result.Reached |= s.Goals;
                         if (s.Violation != null)
                         {
@@ -792,6 +799,13 @@ namespace OneStarMaker.SceneKernelOfflineTests
             {
                 result.Status = "FAIL";
                 result.Violation = "AC-10 到達の目標に届かなかった: " + (spec.Goals & ~result.Reached);
+            }
+
+            // 再入の無いシナリオでは、全部の遷移で C1 を比べる。比較が黙って落ちる経路を、数で塞ぐ。
+            if (result.Status == "PASS" && !spec.Reentry && spec.Hazard == null && result.C1Compared != result.Transitions)
+            {
+                result.Status = "FAIL";
+                result.Violation = "AC-10 C1 を比べていない遷移が在る: " + (result.Transitions - result.C1Compared);
             }
 
             result.Seconds = sw.Elapsed.TotalSeconds;
@@ -904,11 +918,13 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 return s;
             }
 
-            // C1: 見る順を後ろからにした中核で同じ列を流し、比べる。受け手からの同期の API が出た歩は、
-            // 入力の事実が pump の途中の時点に依って入るので比べない。その歩より後も、2 つの中核の状態が
-            // 分かれうるので比べない（README）。
+            // C1: 見る順を後ろからにした中核で同じ列を流し、比べる。再入（受け手からの同期の API、段の開始の中の
+            // 同期の完了）の在る歩は、事実が pump の途中の時点で入り、結果が見る順（作った順）で決まるので比べない。
+            // その歩より後も、2 つの中核の状態が分かれうるので比べない。再入のシナリオでは、再入の無い経路も、
+            // 同じ状態に再入の経路が先に着くと比べない。全部の遷移で比べるのは、再入を持たないシナリオ（README）。
             if (!reacted && !pathReacted)
             {
+                s.C1Compared = true;
                 (SceneKernel kr, FakeKernelPort pr) = Replay(spec, path, path.Length, true);
                 Apply(pr, e);
                 if (pr.Violations.Count > 0)

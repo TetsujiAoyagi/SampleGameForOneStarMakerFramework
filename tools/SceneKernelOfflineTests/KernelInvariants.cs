@@ -289,8 +289,28 @@ namespace OneStarMaker.SceneKernelOfflineTests
             {
                 if (y.Name != x.Name || y == x) continue;
                 if (y.SlotHeld && !y.IsEnded) port.Violate("S3 同じ名前の枠を 2 つの個体が持った: " + lbl + " と " + port.Label(y));
-                if (y.Generation < x.Generation && !y.IsEnded) port.Violate("S3 枠を世代の順に渡していない: " + lbl + "（前の世代 " + port.Label(y) + "）");
+                if (!y.IsEnded && IsAheadInLine(port, y, x))
+                {
+                    port.Violate("S3 枠を列の順に渡していない: " + lbl + "（前の個体 " + port.Label(y) + "）");
+                }
             }
+        }
+
+        /// <summary>
+        /// 同じ名前の y が x より列の前か（§2.3）。根の側から祖先を比べ、最初に違う所の 2 つを作った順で並べる。
+        /// 中核の列を読まず、port が記録した親子と作った順（個体の番号）から決める。
+        /// </summary>
+        private static bool IsAheadInLine(FakeKernelPort port, PortInstance y, PortInstance x)
+        {
+            int a = y.Id;
+            int b = x.Id;
+            while (port.Instances[a].ParentId != port.Instances[b].ParentId)
+            {
+                a = port.Instances[a].ParentId;
+                b = port.Instances[b].ParentId;
+            }
+
+            return a < b;
         }
 
         internal static bool HasDemand(FakeKernelPort port, PortInstance x)
@@ -401,6 +421,12 @@ namespace OneStarMaker.SceneKernelOfflineTests
             var holders = new int[n];
             foreach (PortInstance x in port.Instances)
             {
+                if (port.Disposed && !x.IsEnded) port.Violate("閉鎖の後に終わっていない個体が残った: " + port.Label(x));
+                if (port.Disposed && (x.PendingRequests.Count > 0 || x.PendingRemovals.Count > 0))
+                {
+                    port.Violate("S7 閉鎖の後に未決着の待ち手が残った: " + port.Label(x));
+                }
+
                 if (!x.IsEnded && x.SlotHeld) holders[x.Name]++;
                 if (!x.IsEnded && x.IsClosed)
                 {

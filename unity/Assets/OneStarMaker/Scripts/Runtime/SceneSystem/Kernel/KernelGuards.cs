@@ -14,8 +14,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         // ── 入る時 ─────────────────────────────────────────────────────
 
         /// <summary>
-        /// 名前の枠: 同じ名前の前の世代が全部終わっていて、枠が空いていて、親が要る深さに居る
-        /// （要求の子は親が Active、定義の持ち物の子は親が PreLoad を終えた）。
+        /// 名前の枠: 待ちの列の先頭に居て、枠が空いていて、親が要る深さに居る（要求の子は親が Active、定義の持ち物の
+        /// 子は、親が PreLoad を終え、かつ定義の持ち物の子が全部作られている）。最後の条件が無いと、名前だけの Add で
+        /// 先に居た子の PreLoad が、残りの子の失敗で親が閉じる前に始まるかどうかが、見る順で決まる。
         /// </summary>
         internal static bool CanTakeSlot(KernelInstance m, KernelDefinitions definitions, KernelNameSlots slots)
         {
@@ -34,13 +35,40 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                         return false;
                     }
                 }
-                else if (p.Depth < KernelStageTable.Physical)
+                else if (p.Depth < KernelStageTable.Physical || !OwnedChildrenCreated(p, definitions))
                 {
                     return false;
                 }
             }
 
             return slots.IsFirstInLine(m) && slots.IsFree(m.Name);
+        }
+
+        /// <summary>定義の持ち物の子が全部作られている（終わった個体も、作られた物として数える）。</summary>
+        internal static bool OwnedChildrenCreated(KernelInstance m, KernelDefinitions definitions)
+        {
+            foreach (int child in definitions.OwnedChildren(m.Name))
+            {
+                if (!HasChildNamed(m, child))
+                {
+                    return false;
+                }
+            }
+
+            return true;
+        }
+
+        internal static bool HasChildNamed(KernelInstance m, int name)
+        {
+            foreach (KernelInstance x in m.Children)
+            {
+                if (x.Name == name)
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>
@@ -209,8 +237,15 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         // ── 遅らせた Remove ────────────────────────────────────────────
 
         /// <summary>
-        /// Remove を遅らせる条件: 必須だけで繋がる鎖の上に、Ready の前の（閉じていない）親が居る。
+        /// 必須の子への Remove を、受理して覚えるだけにするか: 必須の鎖の上に Ready の前の親が居るか、祖先にまだ効いて
+        /// いない遅らせた Remove が在る。後の条件は、上の物だけを効かせ、下の個体を祖先の閉鎖の仲間として外すために
+        /// 要る（下の個体を自分の根で閉じると、兄弟の退場を待たずに実体を unload する）。
         /// </summary>
+        internal static bool RemoveMustWait(KernelInstance m, KernelDefinitions definitions)
+            => definitions.RemoveWaitsForParentReady(m.Name)
+               && (RemoveStillDeferred(m, definitions) || AncestorHasDeferredRemove(m));
+
+        /// <summary>必須だけで繋がる鎖の上に、Ready の前の（閉じていない）親が居る。</summary>
         internal static bool RemoveStillDeferred(KernelInstance m, KernelDefinitions definitions)
         {
             KernelInstance? p = m.Parent;
@@ -222,7 +257,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             return !p.Ready || RemoveStillDeferred(p, definitions);
         }
 
-        /// <summary>祖先にも遅らせた Remove が在る間は、上の物が先に効く（下の個体は親の閉じで閉じる）。</summary>
+        /// <summary>祖先に、まだ効いていない遅らせた Remove が在る（上の物が先に効き、下の個体は親の閉じで閉じる）。</summary>
         internal static bool AncestorHasDeferredRemove(KernelInstance m)
         {
             for (KernelInstance? a = m.Parent; a != null; a = a.Parent)

@@ -48,10 +48,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal readonly List<(string Label, KernelRequest Request)> Requests = new List<(string, KernelRequest)>();
         internal readonly List<(string Label, KernelRemoval Removal)> Removals = new List<(string, KernelRemoval)>();
         internal bool LastAddAccepted;
+        /// <summary>個体を後ろから見る中核か。方向ごとに違う期待を持つのは reentry_follows_creation_order だけ。</summary>
+        internal readonly bool Backward;
 
-        internal CaseRun(ScenarioSpec spec)
+        internal CaseRun(ScenarioSpec spec, bool backward)
         {
-            (Kernel, Port) = KernelExplorer.NewPair(spec, false);
+            Backward = backward;
+            // 前から見る中核は、見る順の生成引数を渡さずに既定で作る（既定の取り違えを見るため）。
+            (Kernel, Port) = KernelExplorer.NewPair(spec, backward ? true : (bool?)null);
         }
 
         internal PortInstance I(string label)
@@ -163,14 +167,23 @@ namespace OneStarMaker.SceneKernelOfflineTests
             return "始まっている段を流し切れない";
         });
 
-        /// <summary>port の受け手（効果か Initialize）から同期に API を呼ぶ選択を置く。</summary>
-        private static CaseStep React(string label, PointKind point, Choice choice) => new CaseStep(
-            "（" + label + " の " + point + " の受け手が、同期に " + choice + "）", r =>
+        /// <summary>
+        /// port の受け手（効果か Initialize か段の開始）の選択を置く。個体はまだ居なくてよい。sub は SceneState か段、
+        /// target は RemoveInstance が外す個体。
+        /// </summary>
+        private static CaseStep React(string label, PointKind point, Choice choice, int sub = 0, string? target = null) => new CaseStep(
+            "（" + label + " の " + point + "/" + sub + " の受け手が、同期に " + choice + (target == null ? "" : "(" + target + ")") + "）", r =>
             {
-                PortInstance x = r.I(label);
-                r.Port.Decisions.Add(new Decision(x.Canon, point, 0, choice, 0));
+                r.Port.Decisions.Add(new Decision(CanonOf(r.Port.Defs, label), point, sub, choice,
+                    target == null ? 0 : CanonOf(r.Port.Defs, target)));
                 return null;
             });
+
+        private static int CanonOf(KernelDefinitions defs, string label)
+        {
+            string[] p = label.Split('#');
+            return defs.IndexOf(p[0]) * 1000 + int.Parse(p[1]);
+        }
 
         private static CaseStep Expect(string text, Func<CaseRun, bool> check) => new CaseStep("期待: " + text, r =>
         {
@@ -215,6 +228,10 @@ namespace OneStarMaker.SceneKernelOfflineTests
         private static CaseStep[] ToActive(string label)
             => new[] { Done(label, Pre), Done(label, Phys), Done(label, Logic), Done(label, View) };
 
+        /// <summary>実体のロードを終えた個体を、論理・表示・OnStabled の成功で Ready まで進める。</summary>
+        private static CaseStep[] LoadedToReady(string label)
+            => new[] { Done(label, Logic), Done(label, View), Done(label, Stab) };
+
         private static CaseStep[] Concat(params object[] parts)
         {
             var list = new List<CaseStep>();
@@ -227,13 +244,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
             return list.ToArray();
         }
 
-        /// <summary>HANDOFF §5 の契約の例 15 件。期待は run の前に HANDOFF に固定した物。</summary>
+        /// <summary>HANDOFF §5 の契約の例 21 件。期待は run の前に HANDOFF に固定した物。</summary>
         internal static List<ContractCase> All()
         {
             KernelDefinitions one = KernelScenarios.One;
             KernelDefinitions dem = KernelScenarios.Dem;
             KernelDefinitions req = KernelScenarios.Req;
             KernelDefinitions chain = KernelScenarios.Chain;
+            KernelDefinitions pnkl = Defs.Of("P", "N:P:req", "K:N:req", "L:N:req");
             return new List<ContractCase>
             {
                 Case("preload_cancel_runs_cleanup", one, "SceneDirectorCancellationTests.CleanupCanceledScene_CallsAfterUnLoad",
@@ -383,8 +401,74 @@ namespace OneStarMaker.SceneKernelOfflineTests
                         Drain,
                         Expect("R も終わり、R の Remove は部分木の解放の失敗で決着する", r => r.I("R#0").IsEnded
                             && r.RemovalOutcomes("R#0").Count == 1 && r.RemovalOutcomes("R#0")[0].SubtreeReleaseFailed))),
+
+                Case("dispose_in_state_notice_starts_nothing", one, "外部実装レビュー（ce7ac7f8）",
+                    React("A#0", PointKind.State, Choice.Dispose, (int)SceneState.PreLoading), Add("A"),
+                    Expect("port が始めた段は 0", r => r.Port.Instances.All(x => x.StartedStages.Count == 0)),
+                    Expect("Add は受理されていて、その要求は「閉鎖」で決着する", r => r.LastAddAccepted && r.Port.Disposed
+                        && Is(r.Outcomes("A#0")[0], KernelRequestOutcomeKind.Disposed))),
+
+                Case("deferred_removes_close_from_top", pnkl, "§2.3 の「上の物だけが効く」",
+                    Add("P"), Done("P#0", Pre), Done("N#0", Pre), Done("K#0", Pre), Done("L#0", Pre), Done("P#0", Phys), Done("N#0", Phys),
+                    Done("K#0", Phys), LoadedToReady("K#0"), Done("L#0", Phys), LoadedToReady("L#0"),
+                    Remove("L#0"), Remove("N#0"),
+                    Expect("どちらもまだ閉じていない", r => !r.I("L#0").IsClosed && !r.I("N#0").IsClosed),
+                    LoadedToReady("N#0"), LoadedToReady("P#0"),
+                    Expect("N は「外された」、K と L は「親が閉じた」で閉じる", ClosedFromN),
+                    Done("L#0", KernelStage.ViewOut), Done("L#0", KernelStage.LogicExit),
+                    Expect("L の退場を完了しても、L の実体の unload は始まらない", r => !r.Started("L#0", KernelStage.PhysicalUnload)),
+                    Done("K#0", KernelStage.ViewOut), Done("K#0", KernelStage.LogicExit),
+                    Expect("K の退場を完了すると始まる", r => r.Running("L#0", KernelStage.PhysicalUnload)),
+                    Drain,
+                    Expect("N・K・L は終わり、P は残る", r => r.I("N#0").IsEnded && r.I("K#0").IsEnded && r.I("L#0").IsEnded
+                        && r.I("P#0").Ready && !r.I("P#0").IsClosed),
+                    Expect("L と N の Remove は 1 回ずつ決着する", RemovesOfLAndNSettledOnce)),
+
+                Case("demand_lost_together_withdraws_all", Defs.Of("P", "A:P:dem", "B:A:dem"), "A2 の再レビュー（閉じる向きの読み違い）",
+                    Add("B"), ToActive("P#0"), Done("A#0", Pre), Withdraw("B#0"),
+                    Expect("P・A・B の全部が「取り下げ」で閉じる", r => r.Port.Instances.Count == 3
+                        && r.Port.Instances.All(x => x.Closed == KernelCloseReason.Withdrawn)),
+                    Drain,
+                    Expect("全部が取り下げで終わる", r => r.Port.Instances.All(x => x.Ended == KernelEndReason.Withdrawn))),
+
+                Case("demand_lost_in_two_branches", Defs.Of("R", "N:R:req", "M:N:dem", "L:M:inc"), "A2 の再レビュー（見る順に依る反例）",
+                    Add("M"), Done("R#0", Pre), Done("N#0", Pre), Done("R#0", Phys), Done("N#0", Phys), Done("N#0", Logic), Done("N#0", View),
+                    Done("M#0", Pre), Remove("L#0"), Add("L"), Withdraw("M#0"), Remove("N#0"), Add("N"), Add("L"), Withdraw("N#1"),
+                    Done("L#0", Pre, KernelStageResult.Canceled), Done("L#0", KernelStage.PreLoadExit),
+                    Done("L#0", KernelStage.ScopeRelease, KernelStageResult.ReleaseFailed),
+                    Expect("R と、M の 1・2 世代目は、どれも「取り下げ」で閉じている", r => r.I("R#0").Closed == KernelCloseReason.Withdrawn
+                        && r.I("M#0").Closed == KernelCloseReason.Withdrawn && r.I("M#1").Closed == KernelCloseReason.Withdrawn),
+                    Drain,
+                    Expect("全部が終わる", r => r.AllEnded)),
+
+                Case("remove_in_ready_notice_waits_for_ancestor", pnkl, "A2 の再レビュー",
+                    Add("P"), Done("P#0", Pre), Done("N#0", Pre), Done("K#0", Pre), Done("L#0", Pre), Done("P#0", Phys), Done("N#0", Phys),
+                    Done("K#0", Phys), LoadedToReady("K#0"), Done("L#0", Phys), LoadedToReady("L#0"), LoadedToReady("N#0"),
+                    Remove("N#0"), React("P#0", PointKind.Ready, Choice.RemoveInstance, 0, "L#0"), LoadedToReady("P#0"),
+                    Expect("N は「外された」、K と L は「親が閉じた」で閉じる", ClosedFromN),
+                    Drain,
+                    Expect("P は残る", r => r.I("P#0").Ready && !r.I("P#0").IsClosed),
+                    Expect("L と N の Remove は 1 回ずつ決着する", RemovesOfLAndNSettledOnce)),
+
+                Case("reentry_follows_creation_order", dem, "外部計画レビュー（f2ef618c）。R7 の見る順",
+                    Add("D"), Done("P#0", Pre), Done("P#0", Phys), Done("P#0", Logic),
+                    React("P#0", PointKind.StageStart, Choice.SyncFail, (int)Stab), Done("P#0", View),
+                    Expect("D の PreLoad が始まった回数は、前から見る中核で 0 回、後ろから見る中核で 1 回",
+                        r => r.I("D#0").StartedStages.Count(s => s == Pre) == (r.Backward ? 1 : 0)),
+                    Expect("P は「失敗」、D は「親が閉じた」で閉じる", r => r.I("P#0").Closed == KernelCloseReason.Failed
+                        && r.I("D#0").Closed == KernelCloseReason.ParentClosed),
+                    Drain,
+                    Expect("全部が終わる", r => r.AllEnded)),
             };
         }
+
+        private static bool ClosedFromN(CaseRun r)
+            => r.I("N#0").Closed == KernelCloseReason.Removed && r.I("K#0").Closed == KernelCloseReason.ParentClosed
+               && r.I("L#0").Closed == KernelCloseReason.ParentClosed;
+
+        private static bool RemovesOfLAndNSettledOnce(CaseRun r)
+            => r.I("L#0").AllRemovals.Count == 1 && r.RemovalOutcomes("L#0").Count == 1
+               && r.I("N#0").AllRemovals.Count == 1 && r.RemovalOutcomes("N#0").Count == 1;
 
         private static bool SeqContains(List<SceneState> states, SceneState a, SceneState b)
         {
@@ -396,9 +480,18 @@ namespace OneStarMaker.SceneKernelOfflineTests
             return false;
         }
 
+        /// <summary>前から見る中核（既定）と後ろから見る中核の両方で流す。両方が期待と合う時だけ成功。</summary>
         internal static (string? Error, List<string> Done) Run(ContractCase c)
         {
-            var run = new CaseRun(c.Spec);
+            (string? error, List<string> done) = Run(c, false);
+            if (error != null) return ("前から見る中核: " + error, done);
+            (error, done) = Run(c, true);
+            return (error == null ? null : "後ろから見る中核: " + error, done);
+        }
+
+        private static (string? Error, List<string> Done) Run(ContractCase c, bool backward)
+        {
+            var run = new CaseRun(c.Spec, backward);
             var done = new List<string>();
             foreach (CaseStep s in c.Steps)
             {

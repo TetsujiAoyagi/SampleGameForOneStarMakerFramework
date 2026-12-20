@@ -124,7 +124,10 @@ namespace OneStarMaker.SceneKernelOfflineTests
         }
     }
 
-    /// <summary>HANDOFF §5 の 17 シナリオ。予算と世代の上限は研究のモデルの値を写した（addchild を除く）。</summary>
+    /// <summary>
+    /// HANDOFF §5 のシナリオ 57 件（名前つき 21 件と、形の総当たり grid の 36 件）。名前つきの予算と世代の上限は
+    /// 研究のモデルの値を写した（addchild を除く）。
+    /// </summary>
     internal static class KernelScenarios
     {
         internal static ScenarioSpec Make(string id, KernelDefinitions defs, (int, int, int, int, int, int) budget,
@@ -214,6 +217,39 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
         internal static List<ScenarioSpec> All()
         {
+            List<ScenarioSpec> all = Named();
+            all.AddRange(Grid());
+            return all;
+        }
+
+        /// <summary>
+        /// 3 個の名前の形の総当たり。形（fan: A・B とも P の子、line: B は A の子）× A の種類 × B の種類 × 予算。
+        /// 手で選んだシナリオに依らない面を作る。再入は入れない（全部の遷移で C1 を比べる）。
+        /// </summary>
+        private static List<ScenarioSpec> Grid()
+        {
+            string[] kinds = { "req", "inc", "dem" };
+            var list = new List<ScenarioSpec>();
+            foreach (string shape in new[] { "fan", "line" })
+            {
+                string parentOfB = shape == "fan" ? "P" : "A";
+                foreach (string a in kinds)
+                {
+                    foreach (string b in kinds)
+                    {
+                        KernelDefinitions defs = Defs.Of("P", "A:P:" + a, "B:" + parentOfB + ":" + b);
+                        string id = "grid_" + shape + "_" + a + "_" + b;
+                        list.Add(Make(id + "_r2", defs, (2, 1, 0, 0, 2, 0), "", null, null, "形の総当たり（隔離が 2 回）"));
+                        list.Add(Make(id + "_a3", defs, (3, 1, 0, 0, 1, 0), "", null, null, "形の総当たり（要求が 3 回）"));
+                    }
+                }
+            }
+
+            return list;
+        }
+
+        private static List<ScenarioSpec> Named()
+        {
             return new List<ScenarioSpec>
             {
                 Make("single", One, (4, 3, 2, 2, 1, 1), "A=4", null, null,
@@ -236,6 +272,10 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 Make("chain", Chain, (2, 2, 1, 1, 0, 0), "", "L R", null, "祖先の自動生成、入れ子の撤去と取り下げ", reentry: true),
                 Make("incremental", Defs.Of("P", "N:P:req", "I:P:inc"), (2, 2, 0, 1, 0, 0), "", null, null, "逐次の子は親の Ready を止めない"),
                 Make("addchild", Dem, (3, 2, 1, 1, 0, 0), "", "P", null, "親の個体を指す要求（S20 と Δ6）", addChild: "P>D"),
+                Make("single_plain", One, (4, 3, 2, 2, 1, 1), "A=4", null, null, "single の再入なし（全部の遷移の C1）"),
+                Make("ondemand_exit_plain", Dem, (2, 1, 1, 1, 0, 1), "", null, null, "ondemand_exit の再入なし（全部の遷移の C1）"),
+                Make("required_plain", Req, (3, 2, 1, 1, 1, 0), "", null, null, "required の再入なし（全部の遷移の C1）"),
+                Make("chain_plain", Chain, (2, 2, 1, 1, 0, 0), "", "L R", null, "chain の再入なし（全部の遷移の C1）"),
             };
         }
     }
