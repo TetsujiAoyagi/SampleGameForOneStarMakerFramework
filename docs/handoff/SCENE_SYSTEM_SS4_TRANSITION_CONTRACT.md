@@ -547,6 +547,22 @@ Phase A へ戻す条件: D の手順が `IScenes`・`ISceneInstance`・`SceneReq
   - 3 巡目の非阻害 1: Show から戻った時に閉鎖と呼び手の取消が両方立っていれば、結果は `Canceled`・`ClosedByDirector` になり、Remove / Add は出ない。採否（進行役、2026-12-20）: **不採用（変えない）**。理由: 両方が重なった時の優先は凍結条件に無く、どちらの読みでも I5（何も変えない）と AC3・AC18 の言明（Remove / Add を出さない、Hide 1 回、印が下りる）は同じに満たされる。閉鎖を先に見る順は §6.7 に書いてある。
   - 3 巡目の非阻害 2: §6.8 の「implementation head と同じ」は今の head と合わない。採否: **採用**（§6.8 を「動作確認の時点の head」に直した。文書だけ）。
 
+### 発見 C
+
+- 対象: implementation head `38b760cc` の、base `a64b9fe0` からの完全 diff。引き継ぐ commit `852efd2f` で開始の照合を通した（HEAD 一致・clean、`38b760cc` は HEAD の祖先で差分は HANDOFF だけ、PR の状態ブロックと §0 の欄が一致）。Unity は流していない。担当: Anthropic の Claude Opus 5.5（新しい session。B・動作確認の会話を持たない。起草・実装と同じ系列の可能性があり、共通の盲点がありうる）。
+- **阻害の指摘: なし。**
+- 構造: §3 の責務マップと一致する。遷移の層は `Transitions/` の 3 file（`SceneTransitions.cs` 417 行で 500 行の内）、同じ asmdef、名前空間 `OneStarMaker.Runtime.SceneSystem.Transitions`。A・B の file の hunk は全部 §3 の行か §6.3 の B 適応に当たる（M5）。`SceneRequest.cs`・`SceneLifecycleManager.cs` は変わっていない（I6）。`SceneDirector.Loading.cs` は予想（減る）と違い約 30 行増えたが、D-7 の Hide の経路の分で、§3 の行の内。
+- 機械検査（静的に読める物）: M2 0 件、M3 0 件、M6 は `TitleScene.cs:73`（handler の先頭で `CanStartSwitch` が false なら遷移を出さずに戻る）、M5 は上。M4 も見た: 新規・編集の `.cs` は全部 `#nullable enable` で始まり、`record` 0、`contract-audit` errors 0 / warnings 0。
+- 受け入れ条件の test: §2.3 と §5.4 が名指す test は全部 head に在る。各 test の assert が §2.3 の観測を言明どおりに見ている事を読んだ（AC3 と AC18 の、投げずに戻る表示の場合を含む）。
+- 誤った実装の patch: P1〜P29 は、誤りを入れる所への到達、限定 filter（§2.3 の名指し）、結果を見る assert の経路を head の code で読めた。P17 は、`SceneTransition.Result` の `UniTaskCompletionSource` が `TrySetResult` の中で継続を同期に走らせる事に頼る（`SwitchAfterArrival` の継続が印の解除の前に `Switch` を呼び、Rejected(Busy) になる）。P30 は、D の側の `Switch_DirectorClosedDuringRemove_FailsAtRemoveFrom` は patch の形に依らず赤になる（`Failure` が `ObjectDisposedException` でなくなる）。旧い側の `SwitchScene_DirectorClosedDuringRemove_ThrowsObjectDisposed` は、patch が `ObjectDisposedException` を `InnerException` に持つ `SceneReleaseFailedException` にする形だと、糖衣が `InnerException` を取り出すので赤にならない。その形でも旧い入口の戻り方は D-11 のとおりで、観測の穴ではない。どちらの形で赤になるかは **確かめられない**ので、判定 C の patch の run に残す（`SceneReleaseFailedException` の constructor は internal で、D の中で作る patch は AC1 の検査器にも当たる）。
+- 外部実装レビューの修正 2 件（§6.7）: どちらも Show の await の直後、同じ try の中の確かめ（閉鎖、次に呼び手の ct）だけで、ct を見るのは引き返さない点の前に留まる。D-2・D-4・I2・I5 の意味と合否は変えていない。閉鎖と呼び手の取消が重なった時は Canceled・`ClosedByDirector` で、外部実装レビュー 3 巡目の非阻害 1 の不採用の記録どおり。
+- 非阻害（後続スライスの入力・文書）:
+  - C-1（文書の事実の誤り）: `05-scene.md:861`（§5.14 の「扱っていない経路」）は、AC25 の形の停止が「遷移の層を通しても再現した。修正は別の slice が持つ」と書く。SS-4a（`a64b9fe0`）の取り込みの後の T1（run `45f5ac43`）で AC25 の (a)・(b) は通っており、head の事実と合わない。凍結条件・常時契約の違反ではない。直すなら文書だけで、取り直しは要らない（`flow.md` の取り直し）。
+  - C-2（SS-5 の A の境界の切り出し）: IL の検査器は `System.Type` の member のうち `GetType` だけを reflection として拾う。`Type.InvokeMember` のように `System.Type` の上で完結する呼び出しは拾わない。I1 は reflection を「`System.Reflection` の member、`Type.GetType`、`Activator`」と定めており、検査器はその定めのとおりで、製品の code もそれを使っていない。
+  - C-3（SS-5）: 距離政策の候補の検査（R-3）が、糖衣（`SceneDirector.Transitions.cs`）と遷移の層（`SceneTransitions.cs`）に同じ文言で 2 つ在る。D-11 の決定（名前の R-3 は糖衣に残す）どおり。
+  - C-4（既存。SS-5 の観測の寄せ先）: `SceneTransitionOptions.TelemetryTags` は受けるだけで span に載らない。base の `SwitchScene` も載せていなかった。
+- 見られなかった範囲: diff の中で、§2.3 と §5.4 の名指しに入らない既存の test の書き直し（`SceneLegacyCompatTests`・`SceneDirectorTelemetryTests`・`SceneDirectorDebugSnapshotTests`・`SceneOperationBoundaryTests` の、§5.3 の表の行以外の hunk）、AC13 の (c) の合流者の結果、`05-scene.md` の diff のうち §5.3・§5.4・§5.6（§5.5、`osm.scenes` の履歴、`:318`・`:781`・`:859`・`:861` は読んだ）、Vfx の test 2 file の `using` の別名、`ARCHITECTURE.md` の 1 行。
+
 ## 8. Phase C'
 
 （未着手）
