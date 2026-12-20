@@ -56,12 +56,12 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             var pendingUnloads = pendingList.ToArray();
 
-            // Stack の列挙は新しい順（top から）。
-            var history = new SceneDirectorDebugSnapshot.HistoryEntry[_sceneHistory.Count];
-            i = 0;
-            foreach (var entry in _sceneHistory)
+            // 遷移の層の履歴は新しい順。
+            var transitionHistory = _transitions.History;
+            var history = new SceneDirectorDebugSnapshot.HistoryEntry[transitionHistory.Count];
+            for (i = 0; i < transitionHistory.Count; i++)
             {
-                history[i++] = new SceneDirectorDebugSnapshot.HistoryEntry(entry.FromSceneId, entry.ToSceneId);
+                history[i] = new SceneDirectorDebugSnapshot.HistoryEntry(transitionHistory[i].From, transitionHistory[i].To);
             }
 
             return new SceneDirectorDebugSnapshot(scenes, pendingUnloads, history, CanGoBack);

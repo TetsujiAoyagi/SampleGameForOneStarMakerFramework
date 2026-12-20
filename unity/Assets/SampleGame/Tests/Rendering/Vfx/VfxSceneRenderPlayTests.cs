@@ -14,6 +14,9 @@ using Object = UnityEngine.Object;
 
 namespace SampleGame.Tests.Rendering.Vfx
 {
+    // 同じ assembly の名前空間 SampleGame.Tests.Scene より Unity の Scene 型を先に引く（名前空間の内側の別名が勝つ）。
+    using Scene = UnityEngine.SceneManagement.Scene;
+
     /// <summary>
     /// 本番の Atmosphere VFX と Cell VFX と同じ .vfx だけを置いた専用 Scene（Fixtures/VfxSceneRender.unity）で、
     /// 対応の VfxSystem に登録したときに VFX の画素が出ること（陽性）と、非対応の VfxSystem に登録した新しい instance では

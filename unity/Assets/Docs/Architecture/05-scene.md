@@ -16,7 +16,7 @@ SceneDirector.cs                    … フィールド, ctor, Dispose, ISceneQu
 SceneDirector.Loading.cs            … AddScene, LoadSceneBase, LoadUnityScene, PerformUnitySceneLoad
 SceneDirector.FailedLoadCleanup.cs  … 通常例外で失敗した Add の newlyCreated 回収
 SceneDirector.Unloading.cs          … UnloadScene, RemoveScene, 3-Phase, CleanupCanceledScene, PerformUnitySceneUnload
-SceneDirector.Transitions.cs        … SwitchScene, GoBack, ClearHistory, ExecuteTransitionPlan
+SceneDirector.Transitions.cs        … 旧い SwitchScene, GoBack, ClearHistory（遷移の層 `Transitions/SceneTransitions` への転送と戻り方の写し）
 SceneDirector.Operations.cs         … ISceneOperations（BeginAdd / BeginUnload / Closed）、Add の先発と撤去の所有の保持型（§5.14）
 ```
 
@@ -170,20 +170,19 @@ protected override async UniTask OnPreUnLoadedImpl()
     await sceneDirector.AddScene("Loading", null, CancellationToken.None);
 }
 
-// ✓ こうする: 遷移プランを宣言的に返す
-public override SceneTransitionPlan? CreateTransitionPlan()
+// ✓ こうする: 注入された入口（Scenes・Transitions）から要求を出し、自分の Ready に依存する完了は hook の中で待たない
+protected override UniTask OnStabledImpl()
 {
-    return new SceneTransitionPlan
-    {
-        LoadingDisplay = LoadingDisplayType.BlackScreen,
-        NextSceneId = "InGame",
-    };
+    EnterInGameAsync().Forget();   // 自分の Ready と、自分を出した遷移の結果の後に次の遷移を出す（§5.5）
+    return UniTask.CompletedTask;
 }
 ```
 
-SceneDirector が Stable 到達後に `CreateTransitionPlan()` を確認し、非 null なら `ExecuteTransitionPlan` で安全な順序で実行する。
+hook の中の要求の規則は §5.14 の「hook の中からの要求」にある。遷移の宣言（遷移計画を返す virtual method）は SS-4 で消した（遷移の層が `SceneBase` を知らずに済むよう、hook から遷移を出す手段は `Transitions` の注入にした）。
 
 ## 5.4 ILoadingDisplay（ローディング表示）
+
+表示を始めた（`Show` を呼んだ）遷移と旧い `AddScene` / `UnloadScene` は、`Show` が戻ったか投げたかに依らず、終わる前に `Hide` を 1 回だけ試みる（`Hide` は `Show` が呼ばれていなければ何もしない契約）。本体（`Show`・撤去・生成）が投げて `Hide` も投げた時は本体の元の例外を返し、`Hide` の例外は 1 回ログする。本体が成功して `Hide` だけが投げた時は `Hide` の例外を返す（遷移の層では結果の `DisplayFailure`）。保証するのは試みた事と失敗を観測できる事で、表示が消えた事ではない。前提は `Show` / `Hide` が有限の時間で戻るか投げる事。
 
 ローディング表示の実体は `ILoadingDisplay` インターフェースで抽象化し、Game 層で実装する。
 Canvas オーバーレイでも専用シーンでも、実装は自由。
@@ -217,79 +216,80 @@ public SceneDirector(
 
 `sceneVariant` は起動時に一度解決した Scene payload Variant。null は `ArgumentNullException`、空文字は正当な Production 値。公開 setter/getter は持たない。`PerformUnitySceneLoad` は常にこの値を `IAssetManagement.LoadSceneAsync` へ渡す。`FindPayload` と AssetManagement の「要求 Variant が無ければ空 Variant」fallback は変えない。実行中の切替口は無い。解決手順は [§4.8](04-app-startup.md#48-起動時-scene-variant-と職種-companion-set)。
 
-## 5.5 SwitchScene・GoBack（兄弟切り替えと履歴戻り）
+## 5.5 遷移（Switch・GoBack・履歴・表示）
 
-同じ親の下で兄弟シーンを切り替える最頻出操作。ローディング表示の裏でアンロードとロードを行い、ちらつきを防ぐ。
-
-```csharp
-public async UniTask SwitchScene(
-    string? fromSceneIdentify,          // null なら Unload なし
-    string toSceneIdentify,
-    CancellationToken ct,
-    SceneContext? context = null,
-    LoadingDisplayType loadingDisplay = LoadingDisplayType.BlackScreen)
-```
-
-実行順序:
-
-```
-1. _loadingDisplay.Show(loadingDisplay, ct)   ← キャンセル可能（フェードイン中のみ）
-   ★ ポイント・オブ・ノーリターン ★
-2. UnloadScene(fromSceneIdentify)             ← 非キャンセル（メモリ解放）
-3. AddScene(toSceneIdentify, None)            ← 非キャンセル（新シーンロード）
-4. _loadingDisplay.Hide(None)                 ← 非キャンセル
-```
-
-> **Unload → Add の順序は意図的。**
-> 旧シーンのメモリを先に解放してから新シーンをロードし、
-> 両シーンが同時に存在するメモリピークを回避する。
-> ct が効くのは Show のフェードイン中のみ。Show 完了後は PoNR。
-> 以降は `CancellationToken.None` で実行し、画面消失を原理的に排除する。
-
-### 例: OutGame 内の画面切り替え
+画面の切替は、寿命の公開の契約（`IScenes`・`ISceneInstance`。§5.14）だけの上に在る遷移の層 `ISceneTransitions`（`OneStarMaker.Runtime.SceneSystem.Transitions`）が持つ。実装 `SceneTransitions` は `IScenes`・`ILoadingDisplay`・`SceneResourceMap` だけを受け、寿命の調停（`SceneDirector`）の internal・reflection に触れない（IL の参照の検査 `SceneTransitionsBoundaryTests` が確かめる）。`SceneDirector` が作って持ち（`Transitions`）、`SceneBase` には `Transitions` として注入される。
 
 ```csharp
-// Equipment から Shop へ切り替え。親 (OutGameData) は共有され話替え不要。
-await sceneDirector.SwitchScene(
-    "Equipment", "Shop", ct,
-    loadingDisplay: LoadingDisplayType.BlackScreen);
-```
-
-### SceneTransitionPlan からの宣言的切り替え
-
-```csharp
-// SceneBase 内で宣言。SceneDirector が Stable 後に自動実行する。
-public override SceneTransitionPlan? CreateTransitionPlan() => new()
+public interface ISceneTransitions
 {
-    LoadingDisplay = LoadingDisplayType.BlackScreen,
-    NextSceneId = "InGame",
-    Context = new SceneContext().Set(new InGameArgs(stageId)),
-};
+    SceneTransition Switch(ISceneInstance? from, string to, CancellationToken ct = default, SceneTransitionOptions? options = null);
+    SceneTransition GoBack(CancellationToken ct = default, SceneTransitionOptions? options = null);
+    void ClearHistory();
+    bool CanGoBack { get; }
+    bool IsBusy { get; }                       // 進行の印
+    SceneTransition? Current { get; }          // 進行の印が立っている間だけ非 null
+    IReadOnlyList<SceneHistoryEntry> History { get; }   // 新しい順、最大 8
+}
 ```
+
+外す Scene は名前でなく個体で指す（同じ名前の次の世代を外さない）。外す個体は受けた参照を最後まで使い、名前で引き直さない。出す Scene は名前で指す。
+
+実行順序（製品の手順は 1 つ）:
+
+```
+同期: 閉鎖 → R-3 → 重なり → 外す個体の検査 → 進行の印を立てる → SceneTransition を返す
+1. Show(display, ct)              ← 呼び手の ct が効くのはここだけ（Director の閉鎖も Show の取消として届く）
+   ★ ポイント・オブ・ノーリターン ★
+2. IScenes.Remove(from) を await   ← 部分木の終わりまで。解放の失敗なら段 RemoveFrom で失敗し、Add しない
+3. IScenes.Add(to) の Outcome を await、Ready の前だった祖先の Ready を根に近い方から待つ（段 AddTo）
+4. 履歴を確定する
+5. Hide（Show を呼んだなら 1 回）  → 進行の印を下ろす → 結果を確定する
+```
+
+> **Remove → Add の順序は意図的。** 旧い Scene のメモリを先に解放してから新しい Scene をロードし、両方が同時に存在するメモリの山を避ける。別の順（新しい Scene を先に Ready にしてから旧い Scene を外す）は、test の中の code として公開の契約だけで書ける事を `ReadyFirstTransitionTests` が示している（製品には入れていない）。
+
+- **結果は段ごとに分かれる。** `SceneTransition.Status` は同期に読め、`Result`（`SceneTransitionResult`）は例外を投げない固定の値で、何度・何人が await しても同じ値を返す。状態（Completed / Canceled / Rejected / Failed）、拒否の理由（Busy / FromLeaving / HistoryEmpty / Closed）、最初に失敗した段（Show → RemoveFrom → AddTo。Hide は他に失敗した段が無く取消でもない時だけ）とその例外、外した個体とその撤去・終わり、出した要求とその結果、履歴の変化（Pushed / Popped / Discarded / None）、表示の失敗（`DisplayFailure`）、結果を確定した時点の閉鎖（`ClosedByDirector`）を別々に持つ。
+- **重なった遷移は拒否する。** 進行中の遷移（旧い入口の糖衣を含む）がある間の新しい遷移は、同期に `Rejected(Busy)` で、Show も撤去も Add も履歴の変更も行わず、進行中の遷移の結果を変えない。待ち行列は持たない。
+- **到着は祖先の Ready を含む。** `NecessaryAlways` の子を名前で出すと、子が親より先に Ready に達しうる。親がその後で失敗すると子も閉じるので、遷移は Ready の前だった祖先の Ready も待ち、達しなければ段 AddTo で失敗する（例外はその祖先の `SceneEnd.Failure`）。
+- **hook から遷移の Result を待たない。** 遷移の Result は出す名前の個体と、その Ready の前の祖先の全部の Ready に依る。その個体や祖先の hook（`OnLoaded`・`OnStabled`）の中で、自分を出している遷移の Result を await すると止まる（遷移は Ready を待ち、Ready は hook の戻りを待つ）。§5.14 の「自分の個体の Ready に依存する完了は await しない」の 1 例で、旧い `SwitchScene` も同じ形で止まる。hook は同期の仕事だけをして戻り、続きは継続で待つ。
+- **遷移の連鎖は Game が持つ。** 「着いたらすぐ次へ」（Title → Home → InGame）は、前の遷移の結果の後に次の遷移を出して作る。SampleGame の `SceneFlow.SwitchAfterArrival` は、始めた時の `Current` を捕まえ、自分の `WhenReady` を待ち、捕まえた遷移の Result を待ち、自分が `IsAvailable` なら自分の祖先（`Parent` を辿る）を外す遷移を出す。UI の handler から出す Scene（Title）は、Ready の前の操作と遷移の間の連打を `SceneFlow.CanStartSwitch(Self, Transitions.IsBusy)` で落とす。連鎖の途中に別の遷移が割り込めば後の遷移は `Rejected(Busy)` で終わり、遷移の層はそれを成功にも再試行にもしない。
+- **R-3。** 距離政策の候補（`StreamByDistance`）を from（個体の名前）・to・GoBack の先頭の 2 つの名前に乗せると、進行の印・Show・履歴に触る前の同期の `InvalidOperationException`（定義の誤りなので拒否の理由にしない）。名前が登録されていない・定義が破棄されている時は拒否しない。
+- **閉鎖。** 閉鎖の後の遷移は `Rejected(Closed)`。Show の途中の閉鎖は Show の取消として届き（状態 Failed、`ClosedByDirector`）、呼び手の取消と重なっても閉鎖が勝つ（Canceled になるのは閉鎖が無い時だけ）。表示が取消を受けて投げずに Show から戻っても、引き返さない点の前に閉鎖と呼び手の取消を確かめるので同じ結果になる。ポイント・オブ・ノーリターンの後は `IScenes` が拒否・失敗を返した段の失敗で終わる。撤去の await が閉鎖で投げた `ObjectDisposedException` は段 RemoveFrom の例外としてそのまま持つ。どの経路でも Hide と進行の印の解除を通る。
 
 ### 遷移履歴と GoBack
 
-SwitchScene は実行毎に履歴スタックに `(from, to)` を記録する（PoNR 通過後に Push）。
-GoBack はスタックから Pop し、逆方向の SwitchScene を実行する。
+履歴は寿命の段（旧い個体の終わりと新しい個体の Ready）が両方成立した遷移だけが変える。Switch はその時だけ `(from の名前, to)` を積み（from が無ければ積まない。最大 8 件で、溢れたら最古を捨てる）、GoBack はその時だけ先頭を取り出す。失敗・取消・拒否で終わった遷移は履歴を変えない。Hide だけが失敗した遷移は、確定した履歴を保つ。
 
-```csharp
-public async UniTask GoBack(
-    CancellationToken ct,
-    SceneContext? context = null,
-    LoadingDisplayType loadingDisplay = LoadingDisplayType.BlackScreen)
-```
+GoBack は先頭の `(from, to)` の `to` の今の個体（`Find(to)`）を外し、`from` の名前を出す（名前への復帰で、外した個体の復元ではない。同じ名前の個体が生きていれば合流する）。`to` の個体が無ければ外さずに出す。
 
 ```
-SwitchScene("Title", "InGame", ct)   → 履歴: [(Title, InGame)]
-SwitchScene("InGame", "Result", ct)  → 履歴: [(Title, InGame), (InGame, Result)]
-GoBack(ct)                           → Result→InGame に切替、履歴: [(Title, InGame)]
-GoBack(ct)                           → InGame→Title に切替、履歴: []
+Switch(Title, "InGame")   → 履歴: [(Title, InGame)]
+Switch(InGame, "Result")  → 履歴: [(InGame, Result), (Title, InGame)]
+GoBack()                  → Result を外して InGame を出す、履歴: [(Title, InGame)]
+GoBack()                  → InGame を外して Title を出す、履歴: []
 ```
 
-- `CanGoBack` プロパティで UI から戻るボタンの表示制御が可能
-- `ClearHistory()` でタイトル復帰時などに履歴をリセット
-- GoBack のキャンセルポリシーは SwitchScene と同一（Show のみ ct 有効、キャンセル時は履歴そのまま）
-- ExecuteTransitionPlan 経由の SwitchScene も履歴に記録される
+- 履歴は版を持つ。遷移は受理の時に版を捕まえ、寿命の段の後に版が変わっていなければ確定し、変わっていれば履歴に触らない（Discarded）。`ClearHistory()` は遷移の間でも即座に消し、確定の前の遷移は消えた entry を戻さず、空の履歴に Pop を当てない。Director の閉鎖は版を進めてから消すので、閉鎖の後の `History` は空で、閉鎖の前に確定した entry も残らない。確定の後の `ClearHistory`・閉鎖は、その遷移の結果の履歴の変化を書き換えない。
+- `CanGoBack` は履歴があるかで、GoBack が成功する事の保証ではない。
+
+### 旧い SwitchScene / GoBack / ClearHistory（糖衣）
+
+`ISceneController.SwitchScene` / `GoBack` / `ClearHistory` と `SceneDirector.CanGoBack` は遷移の層の糖衣で、結果を今の戻り方へ写す。from の名前はその時点の個体（`Find`）に変え、無ければ外さずに出す（その時は履歴を積まない）。名前の R-3 は個体に変える前に from と to の名前で行う（from がロードされていなくても検査する）。
+
+| 遷移の層の結果 | 糖衣の戻り |
+|---|---|
+| R-3 | 失敗したタスクの `InvalidOperationException` |
+| Rejected(Closed) | `ObjectDisposedException` |
+| Rejected(HistoryEmpty)・Rejected(Busy)・Rejected(FromLeaving) | `InvalidOperationException`（重なりと閉じ始めた from は SS-4 からの規則） |
+| Canceled | `OperationCanceledException` |
+| Failed・段 Show | Show の元の例外 |
+| Failed・段 RemoveFrom | 最初の解放の元の例外（`SceneReleaseFailedException` の `InnerException`）。閉鎖の `ObjectDisposedException` はそのまま |
+| Failed・段 AddTo | 旧い `AddScene` と同じ写し（生成の失敗は元の例外、hook が投げた取消の例外と親の撤去で Ready に達しなかった時は正常、閉鎖は `ObjectDisposedException`。祖先が Ready に達しなかった時は祖先の失敗が取消の例外か null なら正常、他はその例外） |
+| Failed・段 Hide だけ | Hide の例外 |
+| Completed | 正常 |
+
+`ISceneController.AddScene` / `UnloadScene` も糖衣として残す。保証は新しい入口（§5.14）で読む。`ISceneOperations`（`BeginAdd` / `BeginUnload`）と `SceneBase.SceneOperations` は廃止に決めた（製品の呼び手は 0。削除は SS-5）。
 
 ## 5.6 ISceneQuery（Scene DI の注入経路）
 
@@ -315,7 +315,7 @@ SceneDirector ─── 操作 API（AddScene / UnloadScene）は ISceneQuery �
 | SceneBase → ISceneQuery | 読み取り専用参照 | 親・兄弟の SceneBase 取得 |
 | SceneDirector implements ISceneQuery | 実装 | `_currentScenes` Dictionary を委譲 |
 
-SceneBase は SceneDirector を **知らない**。ISceneQuery 経由では `GetLoadedScene` / `IsSceneLoaded` のみ可能。遷移 API には触れないため、再入問題や設計規律の崩壊を防ぐ。
+SceneBase は SceneDirector を **知らない**。ISceneQuery 経由では `GetLoadedScene` / `IsSceneLoaded` のみ可能。寿命の操作は注入された `Scenes`（`IScenes`）、画面の切替は `Transitions`（`ISceneTransitions`）の公開の入口だけで行い、hook の中で待ってよい完了の規則（§5.14）に従う。
 
 ### 子シーンが親のサービスを取得する例
 
@@ -358,7 +358,7 @@ public class EquipmentScene : SceneBase
 |---|---|
 | 子は親（または祖先）のみ参照する | ツリーの依存方向を守る。子→親は常に安全（親は先に Stable に到達する） |
 | 兄弟の直接参照は避ける | 兄弟のロード順は保証されない。必要なら共通の親にサービスを持たせる |
-| ISceneQuery から AddScene / UnloadScene は呼べない | 読み取り専用。遷移は SceneTransitionPlan で宣言的に行う |
+| ISceneQuery から AddScene / UnloadScene は呼べない | 読み取り専用。要求は `Scenes`、遷移は `Transitions` から出す |
 
 ### 何を親に置くか — シーンツリーはスコープ木である
 
@@ -681,7 +681,7 @@ sceneDirector.OnSceneEvent
 - **観測は状態と寿命を変えない:** field を読むだけで、field に書かない、event を出さない、`SceneBase` の method・`GetLoadedScene`・`SceneResource` を呼ばない、履歴は列挙だけ。main thread で await を挟まずに読むので、1 回の写しは一つの時点の値で、操作の途中の状態（`PreLoading`、`LoadCanceled` など）はそのまま写る。要求された時だけ作り、継続して作らない（pull）。`OnSceneEvent` も購読しない。
 - **存在の意味:** 写しの正本は `_currentScenes`（管理集合）と各 Scene の `Lifecycle.State` で、写しに載るのは管理集合にある Scene、つまり管理集合へ加えた時（PreLoad の前）から `Remove` まで。存在の境界はこの管理集合の追加と除去である。`SceneEvent` は通知された時点のフェーズと状態のラベルであり、`SceneBase` の実状態や管理集合の出入りの記録ではない。`Added` は `Stable` に達した時に出るので、写しには `Added` の前の Scene も載る。`PreLoading` / `PreUnloading` の通知は実際の遷移より前に出る。`AfterUnloading` は単独の `StateChanged` を持たず `Removed` に載る。`CancelCleanedUp` は `LoadCanceled` の状態を載せて出る。通常の経路の参考にはなるが、既存の event だけで写しの状態や所属を正確に再構成できることは確かめていない。event と写しの厳密な対応（再開と失敗の後始末の経路の通知を含む）は、寿命の可視化を担う後続で確かめる。Unity のロード済みの全 Scene とは別の集合である。
 - **unload の待ち:** 管理集合の部分集合とは限らない（取消の後始末は先に管理集合から外し、後でまとめて待ちを外す）。
-- **履歴:** 成功した遷移の記録ではなく、戻り先の管理用の stack。`SwitchScene` が PoNR の後、unload と add の前に積む（`from` が null の遷移は積まない）ので、遷移の途中や失敗の後にも entry がある。`GoBack` の成功で減り、`ClearHistory` で空になる。最大 8 件で、超えると最古の entry が黙って捨てられる。
+- **履歴:** 遷移の層の `History`（§5.5）。寿命の段（旧い個体の終わりと新しい個体の Ready）が両方成立した遷移だけが積む（`from` が無い遷移は積まない）ので、遷移の途中や、寿命の段が失敗した遷移の後には entry が増えない（Hide だけが失敗した遷移の entry は確定している）。`GoBack` の成功で減り、`ClearHistory` と Director の閉鎖で空になる。最大 8 件で、超えると最古の entry が黙って捨てられる。項目と形は SS-4 の前と同じで、entry が載る時点だけが変わった。
 - **Dispose 済みの SceneDirector は扱わない。** initializer の `ReleaseAll` が SceneDirector の参照を null に戻すことに依存する。
 
 Editor の Play では、この写しを DebugStudio の CLI から `osm.scenes` で読める（`ScenesDebugCommand`、同じ folder）。対象の SceneDirector は登録の時ではなく実行の時に initializer を通して解決し、SceneDirector が無ければ `unavailable: scene-director-not-created` の失敗になる。出力の項目と読み方は [`tools/DebugStudio/src/DebugStudio.Cli/README.md`](../../../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、コマンドの振り分けは [12-telemetry.md §10.5](12-telemetry.md#105-realtime-transport-と-debugstudio-連携) にある。
@@ -778,7 +778,7 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 
 - 要求と撤去の結果は値で持ち、faulted の UniTask を作らない（例外は利用者が await した時に作る）。だから await しなくても未観測例外は出ない。Director のログは、個体の失敗と実体の解放の失敗は個体ごとに 1 回、片付けの code の例外は例外ごとに 1 回で、Remove ごとの追加のログは出さない。どちらの型も何度でも await できる。
 - 引数の誤り（null、存在しない名前、直接の子でない名前、この Director が作っていない個体）は、失敗した要求ではなく同期の `ArgumentException` になる。
-- `SceneBase` には `Scenes`（`IScenes`）、`Self`、`ParentScene` が注入される。移行期の口として `SceneOperations`（`ISceneOperations`）と `SceneVolumes`（`ISceneVolumeQuery`）も注入される。空間政策の体積は寿命の操作と変わる理由が違うので `IScenes` に入れていない。表示（`ILoadingDisplay`）の引数と遷移計画の起動も新しい入口には無い。表示が要る呼び手は旧い入口を使う。
+- `SceneBase` には `Scenes`（`IScenes`）、`Self`、`ParentScene`、`Transitions`（`ISceneTransitions`。§5.5）が注入される。移行期の口として `SceneOperations`（`ISceneOperations`。廃止に決めた）と `SceneVolumes`（`ISceneVolumeQuery`）も注入される。空間政策の体積は寿命の操作と変わる理由が違うので `IScenes` に入れていない。表示（`ILoadingDisplay`）の引数は新しい入口には無い。表示つきの切替は `Transitions` を使い、表示つきの単独の Add / Unload が要る呼び手は旧い入口を使う。
 
 ### 個体の節目と Ready
 
@@ -786,7 +786,7 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 
 - **受理は同期。** 同じ名前の個体が生きていて合流を閉じていなければ合流し、閉じていれば旧い個体の通過を待つ新しい世代を作り、無ければ新しい世代を作る。参照は受理の時に作る。
 - **生成は世代が実行する。** 世代の手順（PreLoad から Ready まで）は Director が世代ごとに起動し、要求はそれを待つだけである。だから 1 つの要求の取り下げは、他の要求や木の需要が残る生成を止めない。取り下げた要求は、共有の祖先の hook が戻るのを待たずにその時点で終わる。
-- **Ready の成立点。** その個体の `OnStabled` が例外なく戻り、その時点で撤去の所有が無く、辞書のその名前の組であり、閉鎖されていない時に Ready に達する。`OnStabled` の中で祖先の撤去が自分を外した場合（`SwitchScene` で自分の祖先を外す Home の形）は Ready に達しない。Ready の結果は外部の code を呼ぶ前に固定し、その後で `Ready` の通知と継続を走らせるので、通知や継続から同期に再入した操作は固定した結果を変えない。
+- **Ready の成立点。** その個体の `OnStabled` が例外なく戻り、その時点で撤去の所有が無く、辞書のその名前の組であり、閉鎖されていない時に Ready に達する。`OnStabled` の中で祖先の撤去が自分を外した場合（自分の祖先を外す遷移を hook の中で出した形）は Ready に達しない。Ready の結果は外部の code を呼ぶ前に固定し、その後で `Ready` の通知と継続を走らせるので、通知や継続から同期に再入した操作は固定した結果を変えない。
 - **要求の結果は `WhenReady` と同じ。** Ready に達したら、その直後に撤去が続く場合も要求は個体を返す。`SceneNotReadyException` は Ready に達しない事が確定した時だけである。
 - **`IsClosing`。** その世代への新しい合流を受けない印で、`Remove`・親の撤去・保留・回収の予約の確定・取消の決定・閉鎖が同期に立てる。一方向で、立った後の同じ名前の Add は次の世代を作る。
 
@@ -843,7 +843,7 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 
 1 つの個体が持つ規則は 1 つで、入口は要求の戻り方だけを変える。
 
-- 旧い `AddScene` は今までどおり Stable の後の後処理（`afterOnLoadedTask`・Hide・遷移計画）の後に戻り、保留で撤去が始まったらその終わりまで待つ。旧い `UnloadScene` / `BeginUnload` は、ロード中の相手で即時に戻る（窓の中は取消を頼み、外は保留を立てる）。Active な相手への旧い Unload（`SwitchScene` の旧い側を含む）は、新しい `Remove` と同じく部分木の drain の後に戻る（例外の型は変えない）。撤去中・隔離の名前への旧い Unload は即時に戻る。これは正常な終わりの報告ではない。
+- 旧い `AddScene` は今までどおり Stable の後の後処理（`afterOnLoadedTask`・Hide）の後に戻り、保留で撤去が始まったらその終わりまで待つ。旧い `UnloadScene` / `BeginUnload` は、ロード中の相手で即時に戻る（窓の中は取消を頼み、外は保留を立てる）。Active な相手への旧い Unload（`SwitchScene` の旧い側を含む）は、新しい `Remove` と同じく部分木の drain の後に戻る（例外の型は変えない）。撤去中・隔離の名前への旧い Unload は即時に戻る。これは正常な終わりの報告ではない。
 - 旧い Add の token は、対象の群の締切の後は無視される。合流者の token は締切の前なら、その合流者の需要の取り下げとして効く。先発の取消で合流者に `OperationCanceledException` が返る事はもう無く、合流者は個体の結果に従う。
 - 名前だけの Add の祖先が閉じ始めていた時、旧い入口は世代を作らずに失敗したタスクの `InvalidOperationException`、新しい入口は `Rejected(ParentLeaving)` になる（受理の時点で決まる）。受理の後に親の撤去が閉じ始めた子への旧い `AddScene` は、子が締切の前の群の取消として終わる時（窓の中の取消。旧い入口の取消の規則と同じ）も、締切の後に Active に入った所で親の撤去に外される時も、正常に戻る。新しい入口はどちらも `SceneNotReadyException(ParentRemoved)`。Ready の前に祖先が自分の段で取消の例外を投げた場合、旧い Add は回収の後に正常に戻り、後処理へ進まない。
 - 撤去の中の片付けの code の例外で、旧い Unload は失敗せず、個体は終わる。実体の解放の失敗では、旧い Unload は元の例外を（ラップせずに）投げる。旧い `ISceneLifetime.Ended` の 3 値には解放の失敗に当たる値が無いので、解放の失敗では完了しない。解放の失敗で残った名前への旧い `AddScene` は保存した例外で失敗する。
@@ -852,11 +852,11 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 
 ### 確かめていること
 
-`OneStarMaker.Tests.SceneSystem` の `SceneTreeClosureTests`・`SceneRemovalFailureTests`・`SubtreeDrainTests`・`SceneInstanceContractTests`・`SceneDemandTests`・`SceneDemandPolicyTests`・`SceneFailureReclaimTests`・`SceneRemovedLoadFailureTests`・`SceneLegacyCompatTests`・`SceneBoundChildTests`・`SceneEventIdentityTests`・`SceneOperationTests`・`SceneOperationBoundaryTests`・`SceneDirectorTransitionTests` と、`OneStarMaker.Tests.Streaming` の `SceneStreamingBackendTests`・`DistanceSeasonIntegrationTests`・`DistanceBranchClosureTests`・`SessionSeasonControllerTests`・`MajorEventDriverTests`（距離セル・companion・major Event と季節の切替。[§21](21-scene-streaming.md) の「シーンツリー構成」）。判定では、受け入れ条件ごとに誤りを 1 つだけ製品の code に入れた patch を、名指しの test がそれぞれ赤で検出した（PR #285・#293・#302・#306・#312）。
+`OneStarMaker.Tests.SceneSystem` の `SceneTreeClosureTests`・`SceneRemovalFailureTests`・`SubtreeDrainTests`・`SceneInstanceContractTests`・`SceneDemandTests`・`SceneDemandPolicyTests`・`SceneFailureReclaimTests`・`SceneRemovedLoadFailureTests`・`SceneLegacyCompatTests`・`SceneBoundChildTests`・`SceneEventIdentityTests`・`SceneOperationTests`・`SceneOperationBoundaryTests`・`SceneDirectorTransitionTests`、遷移の層の `SceneTransitionsTests`・`SceneTransitionsBoundaryTests`・`ReadyFirstTransitionTests`（§5.5。SampleGame の `SceneFlowTests` が画面の切替の受付を見る）と、`OneStarMaker.Tests.Streaming` の `SceneStreamingBackendTests`・`DistanceSeasonIntegrationTests`・`DistanceBranchClosureTests`・`SessionSeasonControllerTests`・`MajorEventDriverTests`（距離セル・companion・major Event と季節の切替。[§21](21-scene-streaming.md) の「シーンツリー構成」）。判定では、受け入れ条件ごとに誤りを 1 つだけ製品の code に入れた patch を、名指しの test がそれぞれ赤で検出した（PR #285・#293・#302・#306・#312・#308）。ロード中の個体の `OnStabled` の中から自分か祖先を外す遷移を出し、その後で同じ `OnStabled` が投げる順も、撤去と遷移が終わる（`SceneTransitionsTests.Switch_FromOwnOnStabled_ThenHookThrows_ResultIsTerminal`、旧い `SwitchScene` は `SceneDirectorTransitionTests.SwitchScene_FromOwnOnStabled_ThenHookThrows_Returns`。PR #312 の修正の上で）。
 
 ### 扱っていない経路
 
-- SampleGame の Scene の発行元は新しい入口を使う: 季節の枝（季節・源流・距離のセル・companion・major Event。親の個体を指す `AddChild` と個体の `Remove`。[§21](21-scene-streaming.md) の「シーンツリー構成」）、ダイアログの開閉（`HpGaugeScene` の `AddChild`、`ConfirmDialogScene` の `Remove(Self)`）、`PlayerScene` の `WaitService`。旧い入口に残るのは、遷移の `SwitchScene`（`SceneFlow`・`TitleScene`）、Editor の検証 probe（`SampleGameUnitPlayProbe`）の具象の `AddScene`、test である。`InGameUI`・`ResultScene`・`MajorEventStartBinder` は親の service を `GetLoadedScene` で引く（発行元ではない）。`ISceneController` / `ISceneOperations` に `[Obsolete]` は付けていない。
-- SwitchScene・GoBack・重なった遷移の完了は追跡しない。個体の Ready は Update の活性化・入力・描画の開始・遷移全体の成功を意味しない。
+- SampleGame の Scene の発行元は新しい入口を使う: 季節の枝（季節・源流・距離のセル・companion・major Event。親の個体を指す `AddChild` と個体の `Remove`。[§21](21-scene-streaming.md) の「シーンツリー構成」）、ダイアログの開閉（`HpGaugeScene` の `AddChild`、`ConfirmDialogScene` の `Remove(Self)`）、`PlayerScene` の `WaitService`。画面の切替（`SceneFlow`・`TitleScene`・`HomeScene`・`ResultScene`）は遷移の層（§5.5）を使い、外す Scene を自分か自分の祖先の個体で指す。旧い入口に残るのは、Editor の検証 probe（`SampleGameUnitPlayProbe`）の具象の `AddScene`、test である。`InGameUI`・`ResultScene`・`MajorEventStartBinder` は親の service を `GetLoadedScene` で引く（発行元ではない）。`ISceneController` / `ISceneOperations` に `[Obsolete]` は付けていない。
+- 遷移の結果は遷移の層の `SceneTransitionResult` で読む（§5.5）。重なった遷移の待ち合わせ（拒否でなく待つ）は無い。個体の Ready は Update の活性化・入力・描画の開始を意味しない。
 - 解放の失敗からの回復（再試行、隔離した名前を解く手段）は無い。`NecessaryAlways` の子の解放が失敗すると、その名前の隔離で親の名前の次の世代の生成も `Failed` になる（親の名前を作り直せるのは、失敗した子が `OnDemand` の時だけ）。
 - 外部の独自 backend と全プラットフォームは確かめていない。

@@ -107,10 +107,12 @@ namespace OneStarMaker.Tests.SceneSystem
         });
 
         [UnityTest]
-        public IEnumerator Capture_AfterSwitchFailsPastPointOfNoReturn_HistoryEntryRemains() => UniTask.ToCoroutine(async () =>
+        public IEnumerator Capture_AfterSwitchFailsPastPointOfNoReturn_HistoryUnchanged() => UniTask.ToCoroutine(async () =>
         {
-            // 今の挙動の記録: 履歴は PoNR の後、unload と add の前に積まれるので、遷移先の読み込みが失敗しても entry は残る。
-            // 写しの history は「成功した遷移の記録」ではなく「戻り先の管理用の stack」であることを固定する。
+            // 履歴は寿命の段（旧い個体の終わりと新しい個体の Ready）が両方成立した遷移だけが変える。
+            // PoNR の後に遷移先の読み込みが失敗した遷移の後に、写しの history の entry は増えない。
+            // 遷移の Add は新しい入口なので、生成の失敗を Director が個体ごとに 1 回ログする。
+            LogAssert.ignoreFailingMessages = true;
             var director = SetupSiblings("A", "B");
             await director.AddScene("A", null, CancellationToken.None);
             Factory.OnCreated = scene =>
@@ -133,8 +135,9 @@ namespace OneStarMaker.Tests.SceneSystem
 
             Assert.That(thrown, Is.InstanceOf<InvalidOperationException>(), "前提: PoNR の後の遷移が失敗する");
             var snapshot = director.CaptureDebugSnapshot();
-            Assert.That(ToPairs(snapshot.History), Is.EqualTo(new[] { ("A", "B") }));
-            Assert.That(snapshot.CanGoBack, Is.True);
+            Assert.That(snapshot.History, Is.Empty, "a failed transition does not add an entry");
+            Assert.That(snapshot.CanGoBack, Is.False);
+            Assert.That(ToPairs(snapshot.History), Is.EqualTo(ReadHistory(director)));
             Assert.That(snapshot.Scenes.Select(s => s.Id), Is.EquivalentTo(ReadManagedScenes(director).Keys));
         });
 
@@ -314,16 +317,13 @@ namespace OneStarMaker.Tests.SceneSystem
             return result.ToArray();
         }
 
+        /// <summary>遷移の層の履歴（public）を新しい順で読む。写しとの突き合わせに使う（写しと写しを比べない）。</summary>
         private static (string From, string To)[] ReadHistory(SceneDirector director)
         {
-            var stack = (IEnumerable)GetPrivateField(director, "_sceneHistory");
             var result = new List<(string, string)>();
-            foreach (var entry in stack)
+            foreach (var entry in director.Transitions.History)
             {
-                var type = entry.GetType();
-                var from = (string)type.GetField("FromSceneId")!.GetValue(entry)!;
-                var to = (string)type.GetField("ToSceneId")!.GetValue(entry)!;
-                result.Add((from, to));
+                result.Add((entry.From, entry.To));
             }
 
             return result.ToArray();
