@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C の 1 巡目の阻害の指摘 D1 を B が直した（§6 の「発見 C の差し戻し 1 巡目（D1）の修正」）。発見 C が修正差分を確かめる。revision 5 の実装の元は `ebad6c55`。revision 4 の実装は `ce7ac7f8`）
+- status: `C`（発見 C は収束した（1 巡目の D1 は `3d5789ef` で閉じた。§7）。次は判定 C。revision 5 の実装の元は `ebad6c55`。revision 4 の実装は `ce7ac7f8`）
 - branch: `claude/scene-kernel-k1a`（PR の base は `develop`）
 - workflow task: `scene-k1-kernel`（2026-12-20 に `start` 済み）
 - implementation base commit: `58012ddf`（2026-12-20 の `origin/develop`。PR #313 のマージの後）。code の事実と行番号はこの commit の値
-- implementation head commit: この票を含む commit
+- implementation head commit: `3d5789ef1825647000777530b936892527b73420`
 - A3 凍結記録（revision 5）: 承認者 owner（root）、2026-12-21、対象 revision 5（この凍結版の commit。SHA は tree の外で渡す）。根拠: owner の指示「外部レビューしてblockerなし / 凍結しよ」。外部計画レビューは 2 巡（`f2ef618c`・`3a1011bb`）で、最後の巡に阻害の指摘が無い
 - A3 凍結記録（revision 4。revision 5 の凍結で置き換わった）: 承認者 owner（root）、2026-12-20、対象 revision 4（この凍結版の commit。SHA は tree の外で渡す）。根拠: owner の指示「外部レビューきてBlockerなし / 君自身がPhaseCで問題なく判断できるとしたら凍結しようか」。外部計画レビューは 3 巡（`30f5f813`・`08d49091`・`73f4c53e`）で、最後の巡に阻害の指摘が無い。条件の「判定 C が問題なく判断できるか」は、主担当が §5.1 の「凍結の前の判定 C の判断可能性の点検」で確かめた
 - risk: `normal`。理由: 製品の振る舞いを変えない（中核は製品から呼ばれない。§2 の I1）。公開 API・asmdef・`SceneState`・既存の寿命の code を変えない。中核に誤りが残っても、製品には届かない。ただし検査そのものがこのスライスの対象なので、独立レビューと証拠の監査を省く代わりに、検査の健全性（探索器の鍵の網羅、到達の目標、中核の無い状態で全部が赤になる事、再入の探索）を受け入れ条件にした（AC-6・AC-9・AC-10）。中核を製品へ配線する K2 は `high` にする
@@ -20,8 +20,8 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の発見 C（差し戻し 1 巡目の修正差分の確認）。その後、判定 C。動作確認は対象なし、独立レビューは省略（`risk: normal`）
-  - 次の作業: 発見 C は `ebad6c55` からこの票を含む commit までの修正差分だけを読み、D1 が閉じたかと、修正差分に新しい阻害の指摘が無いかを確かめる。無ければ判定 C（§5 の判定必須テスト）へ進む
+  - 次の Phase・役割: Phase C の判定 C（判断担当と実行担当。下の「判定 C の役割の分け方」）。発見 C は収束した。動作確認は対象なし、独立レビューは省略（`risk: normal`）
+  - 次の作業: implementation head `3d5789ef` で §5 の判定必須テストを取り、AC-1〜AC-10 を判定する（§2.4 の判定定義）。発見 C の所見は §7
   - 読む範囲: §0〜§8。§6 は「revision 5 の実装結果」が今の実装の記録で、その中の「発見 C の差し戻し 1 巡目（D1）の修正」が今回の修正。その後ろは revision 4 の記録。§7 は発見 C の所見
   - 必要な権限: 発見 C は読むだけ。判定 C は `dotnet`（build・run）、Unity の EditMode の起点 filter の run。資格情報・sandbox の外の実行は要らない
   - 停止規則: §2.4
@@ -740,6 +740,18 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。AC-10
 - 検証の後に head が変わった場合の再利用: 該当なし（判定 C の前）
 - 未確認事項: AC-8 の CI の結果は見ていない（判定 C）。P0〜P47 が実際に赤になるかは判定 C の patch の run で確かめる
 - 担当・モデル: Claude Opus 5.5（Anthropic）。計画・実装の session とは別の session
+
+### 発見 C（差し戻し 1 巡目の確認。2026-12-21）
+
+- 種別: 発見 C。B と発見 C の差し戻しの 1 巡目（上限 4 巡）の、修正差分だけの確認
+- 入力: `ebad6c55` から `3d5789ef1825647000777530b936892527b73420`（引き継いだ commit で、worktree の HEAD・implementation head と一致）までの差分。間の commit は発見 C の記録 `218416cf`（本書だけ）と B の修正 `3d5789ef`。code の差は `KernelGuards.cs`（`MayLeaveUpperStages`）と `SceneKernel.cs` の呼び出しの 1 行だけ。PR #316 の timeline は、1 巡目の発見 C の記録の後に新着が無い
+- D1: **閉じた。** 根でない個体の guard は、生きている個体の列から `ClosureRoot` が同じで根でない個体を選び、その全部が `IsQuiet` かを見る（`KernelGuards.cs:163-190`）。§2.3 の出る時の guard の表（実体の unload: 同じ閉鎖の仲間（閉鎖の根を除く）が全部退場した）と合い、先に自分で閉じた枝を待たない。doc comment も同じ条件を書く。仲間の選び方は `MatesReleased` と同じで、終わった個体は `Canonicalize` で `ClosureRoot` が null になるので選ばれない。`MayLeaveUpperStages` の呼び出しは `SceneKernel.cs:821` の 1 つだけで、`SubtreeQuiet` は根でない個体の退場の guard（`CanRetire`。表の「子孫が全部静か」）にだけ残る。修正の論理は、1 巡目に scratch で流した変更（`TOTAL pass=96 fail=0 incomplete=0`）と同じ
+- 修正差分の新しい阻害の指摘: なし。閉じる規則・進める規則・pump・片付けの開始の箇所・子の種類の参照は変わっていない（AC-7 の観点）。依存・公開面・`#nullable enable` も変わらない。P12・P13（`chain_fault`）の観測の口は変わらない
+- 1 巡目の非阻害の記録の誤り（§6 の「変えた file」の `KernelInstance.cs`）: §6 で直った
+- 実行した検査: `pwsh tools/contract-audit.ps1` は `AUDIT_RESULT kind=contract files=1075 errors=0 warnings=0`。program と Unity の run は流していない（判定 C が取る）
+- 判定必須のうち未実行: 全部（判定 C）
+- 未確認事項: なし（P0〜P47 が赤になるか、AC-8 の CI は判定 C）
+- 担当・モデル: Claude Opus 5.5（Anthropic）。1 巡目の発見 C と同じ担当。B の session とは別の session
 
 ### 全回帰ゲート
 
