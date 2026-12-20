@@ -12,6 +12,9 @@
   - 始めた段は捨てない（完了を待ってから下りる）。OnStabled だけは切り離された hook。
   - 親子は局所の guard。撤去は「退場（論理）」と「解放（物理）」の 2 巡。
   - 名前の枠（slot）が同じ名前の排他と隔離を持つ。
+  - pump は、閉じる規則（事実）を不動点まで適用してから、進める規則を 1 歩だけ適用する。これを繰り返す。
+検査は 2 種類: 状態の検査（S・C・L。規則どうしが矛盾しないか）と、契約の例（入力列 → 期待する観測。
+今の製品の test・仕様と同じ結果か）。
 環境（非決定）: Add / Remove / 取り下げ / Dispose、各段の完了（成功・失敗・取消）、解放の失敗。
 外部の code（hook・I/O）には「始めた段はいつか完了する」だけを仮定する。
 """
@@ -24,8 +27,8 @@ from collections import deque
 
 # ── 個体の欄 ──────────────────────────────────────────────────────────────
 (NAME, PAR, AUTO, DEPTH, DIR, FL, CREQ, CLOSED, CROOT, STAB, READY, END, SUBF,
- ENT, RET, PHX, AW, AWS, HOLDS, PEND, REMW, WANT, OUT, RELF) = range(24)
-NF = 24
+ ENT, RET, PHX, AW, AWS, HOLDS, PEND, REMW, WANT, OUT, RELF, OUTC) = range(25)
+NF = 25
 
 # 段（depth = 入った段の数。段 k は depth k → k+1 で入り、k+1 → k で出る）
 SLOT, SCOPE, PRE, PHYS, KIDS, LOGIC = range(6)
@@ -60,7 +63,7 @@ MUTATIONS = {
     "slot_leak_on_fail": "前進の失敗で、枠を返さずに終わる",
     "slot_no_exclusion": "枠が塞がっていても取る",
     "req_child_fail_ignored": "必須の子の失敗を親が無視して進む",
-    "exit_failed_stage": "失敗した段を入った物として扱い、その出口を走らせる",
+    "exit_failed_stage": "失敗した段（実体のロード・論理）を入った物として扱い、その出口を走らせる",
     "late_stabled_ready": "閉じた後に戻った OnStabled で Ready を立てる",
     "dispose_keeps_inflight": "Dispose の後も段の完了を処理する",
     "poison_ignored": "隔離した枠を取る",
@@ -76,6 +79,16 @@ MUTATIONS = {
     "after_unload_no_wait_cohort": "仲間の実体が外れるのを待たずに後始末の hook を始める（3 相目の関門を外す）",
     "slot_not_fifo": "名前の枠を世代の順に渡さない（待っている世代のどれが取ってもよい）",
     "deferred_remove_any_order": "遅らせた Remove を、祖先のそれより先に効かせてよい",
+    # ── PR #315 のレビュー（対象 5296d27a）で見つかった誤りを、変異として残した物 ──
+    "pump_interleaved": "閉じる規則と進める規則を、個体を見る順のまま混ぜて適用し、子を 1 つずつ作る（直す前の pump）",
+    "pump_no_rescan": "pump が 1 巡で打ち切る（1 件進んだ後に見直さない）",
+    "preload_cancel_skips_finalize": "PreLoad が失敗・取消で戻った時に、後始末（OnAfterUnLoaded と asset の解放）を飛ばす",
+    "add_settles_at_close": "Add の結果を、個体の終わりではなく、閉じた時に渡す",
+    "drop_cleanup_failure": "解放の失敗で終わった個体の要求へ、解放の例外を載せない",
+    "demand_before_required_failure": "必須の子の失敗を親へ伝える前に、需要を見直す（親が「取り下げ」で閉じる）",
+    "join_by_name_only": "Add が、親の個体を照合せずに名前だけで合流する",
+    "phys_waits_direct_children_only": "実体のロードの前に待つ PreLoad を、直接の子だけにする（孫以下を待たない）",
+    "holds_capped_at_two": "同じ個体への要求を 2 件までしか数えない",
 }
 
 
@@ -102,8 +115,10 @@ class Config:
         self.max_gen = [max_gen.get(n, 2) for n in self.names]
         self.addable = [self.idx[n] for n in (addable if addable is not None else self.names)]
         self.removable = set(self.idx[n] for n in (removable if removable is not None else self.names))
-        # hook_await: {(name, code): 'self'|'parent'|'root'}。code は E_PRE/E_LOGIC/X_LOGIC/X_PRE か 'S'（OnStabled）。
-        self.hook_await = {(self.idx[n], code): t for (n, code), t in (hook_await or {}).items()}
+        # hook_await: {(name, code): 'self'|'parent'|'root'|('named', 名前)}。
+        # code は E_PRE/E_LOGIC/X_LOGIC/X_PRE か 'S'（OnStabled）。
+        self.hook_await = {(self.idx[n], code): (t if isinstance(t, str) else (t[0], self.idx[t[1]]))
+                           for (n, code), t in (hook_await or {}).items()}
         self.detach = set(self.idx[n] for n in detach)
         self.note = note
 
@@ -221,17 +236,30 @@ class Model:
                 x = w.inst[j]
                 if not x[END] and not x[CLOSED]:
                     self._mark_closed(x, C_PARENT, i)
+        p = m[PAR]
+        # 必須の子の失敗は、Ready の前の親の失敗。需要の見直しより先に伝える
+        # （先に需要を見ると、子の失敗で最後の需要が消えた親が「取り下げ」で閉じてしまう）。
+        if (reason == C_FAILED and p >= 0 and self.cfg.kind[m[NAME]] == "req"
+                and not self.mut("req_child_fail_ignored") and not self.mut("demand_before_required_failure")):
+            pm = w.inst[p]
+            if not pm[END] and not pm[CLOSED] and not pm[READY]:
+                self.close(w, p, C_FAILED)
+                return
         # 閉じた個体は親の需要に数えない。需要が変わった時点（事実を書いた時）に親の系列を見直す。
-        if m[PAR] >= 0:
-            self.eval_demand(w, m[PAR])
+        if p >= 0:
+            self.eval_demand(w, p)
 
     def _mark_closed(self, m, reason, root):
         m[CLOSED] = reason
         m[CROOT] = root + 1
+        m[HOLDS] = 0  # 閉じた個体は需要に数えない
         if m[PEND]:
-            # この個体を待つ要求は、閉じた原因で決着する（Ready の後なら PEND は既に 0）
-            m[OUT] = C_REMOVED if (reason == C_FAILED and self.mut("failure_settles_as_removed")) else reason
-            m[PEND] = 0
+            if self.mut("add_settles_at_close"):
+                m[OUT] = reason
+                m[PEND] = 0
+            else:
+                # 理由はここで決まる。結果を待ち手へ渡すのは個体の終わり（回収の中の解放の結果を載せるため）
+                m[PEND] = 1
         if m[FL] == E_PRE:
             m[CREQ] = 1  # 取消できる段へ取消を頼む（完了は待つ）
 
@@ -266,6 +294,17 @@ class Model:
                 raise Violation("S2 個体が、終わっていない子孫を残して終わった: %s（子孫 %s）"
                                 % (self.label_of(w, i), self.label_of(w, j)))
         m[END] = reason
+        if m[PEND]:
+            out = m[CLOSED]
+            if out == C_FAILED and self.mut("failure_settles_as_removed"):
+                out = C_REMOVED
+            m[OUT] = out
+            if reason == END_RELFAILED and not self.mut("drop_cleanup_failure"):
+                m[OUTC] = 1  # 解放の例外を、Ready に達しなかった原因と一緒に返す
+            m[PEND] = 0
+        if reason != END_RELFAILED and m[ENT]:
+            raise Violation("S21 出口の要る段を残して終わった（%s）: %s" % (
+                "・".join(STAGE_NAMES[k] for k in range(DMAX) if (m[ENT] >> k) & 1), self.label_of(w, i)))
         if reason == END_RELFAILED:
             m[SUBF] = 1
         if m[SUBF] and m[PAR] >= 0:
@@ -306,7 +345,12 @@ class Model:
         if rel is None:
             return
         t = i
-        if rel == "parent":
+        if isinstance(rel, tuple):
+            xs = [j for j, x in enumerate(w.inst) if x[NAME] == rel[1] and not x[END]]
+            if not xs:
+                return
+            t = xs[-1]
+        elif rel == "parent":
             t = m[PAR] if m[PAR] >= 0 else i
         elif rel == "root":
             while w.inst[t][PAR] >= 0:
@@ -317,27 +361,71 @@ class Model:
     def required_ok(self, w, i, c):
         return any(x[NAME] == c and x[PAR] == i and x[READY] and not x[CLOSED] for x in w.inst)
 
+    def subtree_preloaded(self, w, i, direct_only=False):
+        """定義の持ち物の子孫（必須・逐次。孫以下を含む）の PreLoad が全部済んでいるか。閉じた子・終わった子は待たない。"""
+        for c in self.cfg.auto_children[w.inst[i][NAME]]:
+            ok = False
+            for j, x in enumerate(w.inst):
+                if x[NAME] != c or x[PAR] != i:
+                    continue
+                if x[CLOSED] or x[END] or (x[DEPTH] >= PHYS and (direct_only or self.subtree_preloaded(w, j))):
+                    ok = True
+                    break
+            if not ok:
+                return False
+        return True
+
+    @staticmethod
+    def canon(w):
+        """個体の番号（作った順）に依らない形。個体は (名前, その名前の中の世代) で指す。"""
+        keys, seen = [], {}
+        for m in w.inst:
+            g = seen.get(m[NAME], 0)
+            seen[m[NAME]] = g + 1
+            keys.append((m[NAME], g))
+        rows = []
+        for k, m in zip(keys, w.inst):
+            row = list(m)
+            row[PAR] = keys[m[PAR]] if m[PAR] >= 0 else None
+            for f in (CROOT, AW, AWS):
+                row[f] = keys[m[f] - 1] if m[f] > 0 else None
+            rows.append((k, tuple(row)))
+        rows.sort(key=lambda r: r[0])
+        return tuple(rows), tuple(w.slot), tuple(w.phys), tuple(w.orph), tuple(w.bud), w.disposed
+
+    # ── pump: 事実の規則（閉じる側） ───────────────────────────────────────
+    def fact(self, w, i):
+        """事実の規則。効果を始める規則（step）より常に先に、不動点まで適用する。"""
+        m = w.inst[i]
+        if m[END] or w.disposed or m[CLOSED]:
+            return False
+        n = m[NAME]
+        # 遅らせた Remove は、鎖の上の親が Ready に達した時に効く。祖先にも遅らせた Remove が在る間は、
+        # 上の物が先に効く（下の個体は親の閉じで閉じる）。こうしないと、同時に効く順で理由と閉鎖の根が変わる。
+        if m[WANT] and not self.blocked(w, i) and (
+                self.mut("deferred_remove_any_order") or not self.ancestor_wants(w, i)):
+            self.close(w, i, C_REMOVED)
+            return True
+        # 隔離された名前の個体は、枠を待たずに失敗する（前の世代の解放の失敗で、この名前は使えない）
+        if m[DEPTH] == SLOT and w.slot[n] == S_POISON and not self.mut("poison_ignored"):
+            self.close(w, i, C_FAILED)
+            return True
+        if self.mut("demand_before_required_failure") and not m[READY]:
+            # 変異: 必須の子の失敗を、需要の見直しの後で親へ伝える（直す前の順）
+            for c in self.cfg.req_children[n]:
+                if any(x[NAME] == c and x[PAR] == i and x[CLOSED] == C_FAILED for x in w.inst):
+                    self.close(w, i, C_FAILED)
+                    return True
+        return False
+
     # ── pump: 個体を 1 歩だけ進める ────────────────────────────────────────
-    def advance(self, w, i):
+    def step(self, w, i):
         m = w.inst[i]
         if m[END] or w.disposed:
             return False
         cfg = self.cfg
         n = m[NAME]
         p = w.inst[m[PAR]] if m[PAR] >= 0 else None
-
-        # 遅らせた Remove は、鎖の上の親が Ready に達した時に効く。祖先にも遅らせた Remove が在る間は、
-        # 上の物が先に効く（下の個体は親の閉じで閉じる）。こうしないと、同時に効く順で理由と閉鎖の根が変わる。
-        if m[WANT] and not m[CLOSED] and not self.blocked(w, i) and (
-                self.mut("deferred_remove_any_order") or not self.ancestor_wants(w, i)):
-            self.close(w, i, C_REMOVED)
-            return True
-        # 必須の子の失敗は、Ready の前の親の失敗
-        if not m[CLOSED] and not m[READY] and not self.mut("req_child_fail_ignored"):
-            for c in cfg.req_children[n]:
-                if any(x[NAME] == c and x[PAR] == i and x[CLOSED] == C_FAILED for x in w.inst):
-                    self.close(w, i, C_FAILED)
-                    return True
 
         if m[DIR] == 0 and m[CLOSED]:
             if self.mut("forward_when_closing") and not (m[DEPTH] == DMAX and m[STAB] == 2):
@@ -368,10 +456,7 @@ class Model:
                 if not self.mut("slot_no_exclusion") and not self.mut("slot_not_fifo") and any(
                         x[NAME] == n and not x[END] for x in w.inst[:i]):
                     return False
-                s = w.slot[n]
-                if s == S_POISON and not self.mut("poison_ignored"):
-                    self.close(w, i, C_FAILED)  # 前の世代の解放の失敗で、この名前は使えない
-                    return True
+                s = w.slot[n]  # 隔離された名前は、事実の規則（fact）が先に失敗にする
                 if s == S_FREE or s == S_POISON or self.mut("slot_no_exclusion"):
                     self.assert_forward_allowed(w, i, "枠の取得")
                     if s == S_FREE:
@@ -388,21 +473,25 @@ class Model:
             if d == PRE:
                 self.assert_forward_allowed(w, i, "OnPreLoaded")
                 m[FL] = E_PRE
+                m[ENT] |= 1 << PRE  # PreLoad の出口（後始末）は、始めた時から要る（途中まで確保した物を返す先）
                 self.start_hook_await(w, i, E_PRE, AW)
                 return True
             if d == PHYS:
-                # 定義の持ち物の子（必須・逐次）を作り、その PreLoad を待つ（今の順: 木の PreLoad が先、実体が後）
-                for c in cfg.auto_children[n]:
-                    if not any(x[NAME] == c and x[PAR] == i for x in w.inst):
+                # 定義の持ち物の子（必須・逐次）を、1 歩で全部作る（1 つずつ作ると、作る順で結果が変わる）
+                missing = [c for c in cfg.auto_children[n]
+                           if not any(x[NAME] == c and x[PAR] == i for x in w.inst)]
+                if missing:
+                    for c in (missing[:1] if self.mut("pump_interleaved") else missing):
                         self.new_instance(w, c, i, 1)
-                        return True
-                for c in cfg.auto_children[n]:
-                    if not any(x[NAME] == c and x[PAR] == i and (x[DEPTH] >= PHYS or x[CLOSED] or x[END])
-                               for x in w.inst):
-                        return False
+                    return True
+                # 今の順: 木の PreLoad が先、実体が後。孫以下を含む、定義の持ち物の子孫の全部を待つ
+                if not self.subtree_preloaded(w, i, self.mut("phys_waits_direct_children_only")):
+                    return False
                 if p is not None and (p[END] or p[DEPTH] < KIDS):
                     return False  # 自分の実体のロードは、親の実体の後
                 self.assert_forward_allowed(w, i, "物理ロード")
+                if not self.subtree_preloaded(w, i):
+                    raise Violation("S19 木の PreLoad が済む前に実体のロードを始めた: " + self.label_of(w, i))
                 m[FL] = E_PHYS
                 return True
             if d == KIDS:
@@ -543,15 +632,39 @@ class Model:
             raise Violation("S4 入っていない段の出口を走らせた（%s）: %s" % (STAGE_NAMES[stage], self.label_of(w, i)))
 
     def pump_order(self, w, reverse):
-        changed = True
-        while changed and not w.disposed:
-            changed = False
-            k = 0
-            while k < len(w.inst):
-                idx = (len(w.inst) - 1 - k) if reverse else k
-                if self.advance(w, idx):
-                    changed = True
-                k += 1
+        if self.mut("pump_interleaved") or self.mut("pump_no_rescan"):
+            # 変異: 直す前の pump（閉じる規則と進める規則を、個体を見る順のまま混ぜる）
+            changed = True
+            while changed and not w.disposed:
+                changed = False
+                k = 0
+                while k < len(w.inst):
+                    idx = (len(w.inst) - 1 - k) if reverse else k
+                    if self.fact(w, idx) or self.step(w, idx):
+                        changed = True
+                    k += 1
+                if self.mut("pump_no_rescan"):
+                    break
+            return
+
+        def order():
+            n = len(w.inst)
+            return range(n - 1, -1, -1) if reverse else range(n)
+
+        while not w.disposed:
+            # (1) 事実の規則を、不動点まで
+            changed = True
+            while changed:
+                changed = False
+                for idx in order():
+                    if self.fact(w, idx):
+                        changed = True
+            # (2) 進める規則を 1 歩だけ。進んだら (1) へ戻る（進んだ結果で、閉じる規則が働く事がある）
+            for idx in order():
+                if self.step(w, idx):
+                    break
+            else:
+                break
 
     def pump(self, state_before_pump):
         w = W(state_before_pump)
@@ -563,7 +676,8 @@ class Model:
                 self.pump_order(w2, True)
             except Prune:
                 return out
-            if w2.freeze() != out and len(w2.inst) == len(w.inst):
+            # 個体の数が違う結果も、違いとして数える。始めた効果は状態（進行中の段）に入っている
+            if self.canon(w2) != self.canon(w):
                 raise Violation("C1 pump の結果が個体を進める順で変わった（合流しない）")
         return out
 
@@ -582,28 +696,51 @@ class Model:
             if w.slot[k] == S_POISON:
                 return  # Rejected（解放に失敗した名前）
 
-        def latest(nm):
-            xs = [j for j, x in enumerate(w.inst) if x[NAME] == nm and not x[END]]
+        def latest_under(nm, par):
+            xs = [j for j, x in enumerate(w.inst) if x[NAME] == nm and x[PAR] == par and not x[END]]
             return xs[-1] if xs else None
 
+        def leaving(j):
+            return w.inst[j][CLOSED] or w.inst[j][WANT]
+
+        def auto(nm):
+            return 1 if cfg.kind[nm] in ("req", "inc") else 0
+
+        # 祖先は上から、解決した親の個体の下で探す（名前だけで探すと、外れる親の子に結んでしまう）。
+        # 1 巡目は何も作らずに、拒む条件だけを見る。
+        parent, fresh = -1, False
         for k in chain:
-            j = latest(k)
-            if j is not None and (w.inst[j][CLOSED] or w.inst[j][WANT]):
+            j = None if fresh else latest_under(k, parent)
+            if j is None:
+                fresh = True
+            elif leaving(j):
                 return  # Rejected（祖先が閉じ始めている）
+            else:
+                parent = j
         parent = -1
         for k in chain:
-            j = latest(k)
+            j = latest_under(k, parent)
             if j is None:
-                j = self.new_instance(w, k, parent, 1 if cfg.kind[k] in ("req", "inc") else 0)
+                j = self.new_instance(w, k, parent, auto(k))
             parent = j
-        j = latest(name)
-        if j is not None and not w.inst[j][CLOSED] and not w.inst[j][WANT]:
+        j = latest_under(name, parent)
+        if self.mut("join_by_name_only"):
+            xs = [q for q, x in enumerate(w.inst) if x[NAME] == name and not x[END]]
+            j = xs[-1] if xs else None
+            if j is not None and not leaving(j) and w.inst[j][PAR] != parent:
+                raise Violation("S20 要求が、解決した親と違う親の下の個体に合流した: " + self.label_of(w, j))
+        if j is not None and not leaving(j):
             x = w.inst[j]
-            x[HOLDS] = min(x[HOLDS] + 1, 2)
-            if not x[READY]:
+            if x[READY]:
+                x[HOLDS] = 1  # Ready の後は、需要が在る事だけを持つ
+            elif self.mut("holds_capped_at_two"):
+                x[HOLDS] = min(x[HOLDS] + 1, 2)
                 x[PEND] = min(x[PEND] + 1, 2)
+            else:
+                x[HOLDS] += 1  # 要求は、Add の予算の分まで正確に数える
+                x[PEND] += 1
             return
-        j = self.new_instance(w, name, parent, 1 if cfg.kind[name] in ("req", "inc") else 0)
+        j = self.new_instance(w, name, parent, auto(name))
         w.inst[j][HOLDS] = 1
         w.inst[j][PEND] = 1
 
@@ -671,7 +808,7 @@ class Model:
                         emit("Remove(%s)" % lbl, w)
             if bud[B_WITHDRAW] > 0:
                 for i, m in enumerate(insts):
-                    if m[END] == 0 and m[PEND] > 0:
+                    if m[END] == 0 and m[PEND] > 0 and not m[CLOSED]:
                         w = W(state)
                         w.bud[B_WITHDRAW] -= 1
                         w.inst[i][PEND] -= 1
@@ -720,6 +857,7 @@ class Model:
                     self.check_ready(w, i)
                     x[READY] = 1
                     x[PEND] = 0
+                    x[HOLDS] = 1 if x[HOLDS] else 0
                 emit("OnStabled.ok(%s)" % lbl, w)
                 if bud[B_FAIL] > 0:
                     w = W(state)
@@ -760,7 +898,10 @@ class Model:
                 step(ok, "ok")
                 if bud[B_FAIL] > 0:
                     def fail(w, x, stage=stage):
-                        if self.mut("exit_failed_stage"):
+                        if stage == PRE:
+                            if not self.mut("preload_cancel_skips_finalize"):
+                                x[DEPTH] = PRE + 1  # 後始末（OnAfterUnLoaded と asset の解放）へ下りる
+                        elif self.mut("exit_failed_stage"):
                             x[DEPTH] = stage + 1
                         if self.mut("slot_leak_on_fail"):
                             self.close(w, i, C_FAILED)
@@ -776,7 +917,11 @@ class Model:
 
                     step(fail, "fail", B_FAIL)
                 if fl == E_PRE and m[CREQ]:
-                    step(lambda w, x: None, "canceled")
+                    def canceled(w, x):
+                        if not self.mut("preload_cancel_skips_finalize"):
+                            x[DEPTH] = PRE + 1
+
+                    step(canceled, "canceled")
             elif fl == X_LOGIC:
                 def done(w, x):
                     x[DEPTH] = 5
@@ -826,6 +971,15 @@ class Model:
         for i, m in enumerate(insts):
             if m[OUT] and (m[CLOSED] == C_FAILED) != (m[OUT] == C_FAILED):
                 raise Violation("S15 要求の結果が、個体が閉じた原因と合わない: " + self._lbl(insts, i))
+            if m[OUT] and m[END] == END_RELFAILED and not m[OUTC]:
+                raise Violation("S15 解放の失敗で終わった個体の要求に、解放の例外が載っていない: " + self._lbl(insts, i))
+            if m[OUT] and not m[END]:
+                raise Violation("S17 Add の結果が、個体の終わりの前に確定した: " + self._lbl(insts, i))
+            if m[CLOSED] == C_FAILED and m[PAR] >= 0 and self.cfg.kind[m[NAME]] == "req":
+                pm = insts[m[PAR]]
+                if not pm[END] and not pm[READY] and pm[CLOSED] != C_FAILED:
+                    raise Violation("S18 必須の子が失敗したのに、Ready の前の親が失敗で閉じていない: %s（親 %s）"
+                                    % (self._lbl(insts, i), self._lbl(insts, m[PAR])))
             if m[END] == 0:
                 if m[DEPTH] >= 1:
                     holders[m[NAME]] += 1
@@ -838,7 +992,7 @@ class Model:
                         raise Violation("S2 親が終わった後に子が残っている: " + self._lbl(insts, i))
                     if pm[CLOSED] and not m[CLOSED]:
                         raise Violation("S5 閉じた親の下に、閉じていない子が居る: " + self._lbl(insts, i))
-                if m[PEND] and (m[READY] or m[CLOSED]):
+                if m[PEND] and m[READY]:
                     raise Violation("S7 決着したはずの個体に未決着の要求が残っている: " + self._lbl(insts, i))
             else:
                 if m[PEND] or m[REMW]:
@@ -1000,6 +1154,13 @@ def scenarios():
     chain = {"R": (None, "root"), "M": ("R", "req"), "L": ("M", "dem")}
     add("chain_fault", chain, (1, 2, 0, 1, 1, 0), {"R": 1, "M": 1, "L": 1},
         "3 段の木。失敗と解放の失敗が上へ伝わる", addable=["L"])
+    add("poison", {"P": (None, "root"), "A": ("P", "req"), "B": ("P", "req")}, (2, 1, 0, 0, 1, 0),
+        {"P": 2, "A": 2, "B": 2},
+        "必須の子が 2 つ。片方の解放の失敗で名前が隔離された後の、親の再生成（PR #315 のレビューの反例）",
+        addable=["P"], removable=["P"])
+    add("rejoin", chain, (3, 1, 0, 1, 0, 0), {"R": 1, "M": 2, "L": 2},
+        "遅らせた Remove の後の再要求。新しい親の世代の下に、子の次の世代を作る（PR #315 のレビューの反例）",
+        addable=["L", "M"], removable=["M"])
     add("fork", {"P": (None, "root"), "M": ("P", "req"), "N": ("P", "req"), "L": ("N", "req")},
         (1, 2, 0, 1, 0, 0), {"P": 1, "M": 1, "N": 1, "L": 1},
         "Ready の枝と深い必須の枝（PR #309 の反例 3 の形）。別の枝の退場より先に解放しない", addable=["P"])
@@ -1056,7 +1217,202 @@ def hazards():
         "片付けの hook（OnPreUnLoaded）が親の Remove を出して await する", ["D"])
     add("afterunload_awaits_self_removal", dem, {("D", X_PRE): "self"}, "FAIL",
         "片付けの hook（OnAfterUnLoaded）が自分の撤去の完了を await する", ["D"])
+    sib = {"P": (None, "root"), "X": ("P", "dem"), "Y": ("P", "dem")}
+    add("stabled_awaits_sibling_removal", sib, {("X", "S"): ("named", "Y")}, "PASS",
+        "要求の子の OnStabled が、兄弟の Remove を出して await する", ["X", "Y"])
+    add("preunload_awaits_sibling_removal", sib, {("X", X_LOGIC): ("named", "Y")}, "FAIL",
+        "片付けの hook（OnPreUnLoaded）が、同じ撤去に入っている兄弟の Remove を await する（PR #315 のレビュー）",
+        ["X", "Y"])
     return H
+
+
+# ── 契約の例 ──────────────────────────────────────────────────────────────
+# 入力列 → 期待する観測。PR #315 のレビューの反例と、今の製品の test・仕様から起こした。
+# 状態の検査（S・C・L）は「規則どうしが矛盾しないか」を見る。ここは「今の契約と同じ結果か」を見る。
+DRAIN = "（始まっている段を、成功で全部流す）"
+
+
+class View:
+    """契約の例の期待を書くための、状態の読み口。"""
+
+    def __init__(self, model, state):
+        self.model, self.state, self.insts = model, state, state[0]
+        self.by = {model._lbl(self.insts, i): m for i, m in enumerate(self.insts)}
+
+    def has(self, lbl):
+        return lbl in self.by
+
+    def f(self, lbl, field):
+        return self.by[lbl][field]
+
+    def parent(self, lbl):
+        k = self.by[lbl][PAR]
+        return None if k < 0 else self.model._lbl(self.insts, k)
+
+    def enabled(self):
+        return [label for label, _ in self.model.successors(self.state)]
+
+    def slot(self, name):
+        return self.state[1][self.model.cfg.idx[name]]
+
+    def phys_total(self):
+        return sum(self.state[2])
+
+    def all_ended(self):
+        return all(m[END] for m in self.insts)
+
+
+def contract_cases():
+    S = scenarios()
+    C = []
+
+    def case(name, cfg, source, steps, note):
+        C.append({"name": name, "cfg": S[cfg], "source": source, "steps": steps, "note": note})
+
+    def ex(text, fn):
+        return (text, fn)
+
+    case("preload_cancel_runs_cleanup", "single",
+         "SceneDirectorCancellationTests.CleanupCanceledScene_CallsAfterUnLoad",
+         ["Add(A)", "Withdraw(A#0)", "A#0:E:PreLoad.canceled",
+          ex("取消で戻った PreLoad の次は、後始末（OnAfterUnLoaded と asset の解放）である",
+             lambda v: v.f("A#0", FL) == X_PRE),
+          "A#0:X:Finalize.done", "A#0:X:ReleaseScope.ok",
+          ex("個体は取り下げで終わり、枠は空く", lambda v: v.f("A#0", END) == END_WITHDRAWN and v.slot("A") == S_FREE)],
+         "PreLoad の途中まで確保した物を返す先を、取消でも通る")
+    case("preload_failure_runs_cleanup", "single", "SceneDirector.Unloading.cs の取消の掃除（AfterUnload → ReleaseScene → Dispose）",
+         ["Add(A)", "A#0:E:PreLoad.fail",
+          ex("失敗した PreLoad の次も、後始末である", lambda v: v.f("A#0", FL) == X_PRE),
+          ex("要求の結果は、まだ渡っていない", lambda v: v.f("A#0", OUT) == 0 and v.f("A#0", PEND) == 1),
+          DRAIN,
+          ex("個体は失敗で終わり、要求は失敗（解放の例外なし）で決着する",
+             lambda v: v.f("A#0", END) == END_FAILED and v.f("A#0", OUT) == C_FAILED and v.f("A#0", OUTC) == 0)],
+         "PreLoad の途中の例外でも、後始末を 1 回通る")
+    case("load_failure_then_release_failure", "single",
+         "SceneFailureReclaimTests.ReclaimReleaseFailure_RequestsSettleWithCleanupFailure（AC7-d）",
+         ["Add(A)", "A#0:E:PreLoad.ok", "A#0:E:PhysLoad.ok", "A#0:E:Logic.fail",
+          ex("失敗で閉じた時点では、要求の結果は渡っていない（回収の解放の結果を待つ）",
+             lambda v: v.f("A#0", CLOSED) == C_FAILED and v.f("A#0", OUT) == 0 and v.f("A#0", PEND) == 1),
+          "A#0:X:PhysUnload.releaseFailed",
+          ex("個体は ReleaseFailed で終わり、要求は「失敗」と解放の例外の両方で決着する",
+             lambda v: v.f("A#0", END) == END_RELFAILED and v.f("A#0", OUT) == C_FAILED and v.f("A#0", OUTC) == 1),
+          ex("名前は隔離される", lambda v: v.slot("A") == S_POISON),
+          "Add(A)",
+          ex("次の Add は拒まれ、世代は作られない", lambda v: len(v.insts) == 1)],
+         "生成の失敗の回収で、解放も失敗した時の 2 つの例外")
+    case("required_child_failure_fails_parent", "required", "05-scene.md §5.14「Ready の前の失敗」",
+         ["Add(C)", "P#0:E:PreLoad.ok", "C#0:E:PreLoad.fail",
+          ex("必須の子の失敗で、Ready の前の親は「失敗」で閉じる（取り下げではない）",
+             lambda v: v.f("P#0", CLOSED) == C_FAILED and v.f("C#0", CLOSED) == C_FAILED),
+          DRAIN,
+          ex("親も子も失敗で終わり、子を求めた要求は失敗で決着する",
+             lambda v: v.f("P#0", END) == END_FAILED and v.f("C#0", END) == END_FAILED
+             and v.f("C#0", OUT) == C_FAILED)],
+         "需要の見直しより先に、失敗を親へ伝える")
+    case("rejoin_binds_under_new_parent", "rejoin", "05-scene.md §5.14「同じ名前の次の世代」",
+         ["Add(L)", "Remove(M#0)", "Add(M)", "Add(L)",
+          ex("最後の要求は、新しい親の世代 M#1 の下の、別の世代 L#1 を指す",
+             lambda v: v.has("L#1") and v.parent("L#1") == "M#1" and v.parent("L#0") == "M#0"),
+          ex("古い世代 L#0 の要求は 1 件のまま", lambda v: v.f("L#0", PEND) == 1 and v.f("L#1", PEND) == 1),
+          DRAIN,
+          ex("古い M#0 は外され、その下の L#0 の要求は「親が外された」で決着する",
+             lambda v: v.f("M#0", END) == END_REMOVED and v.f("L#0", END) == END_PARENT
+             and v.f("L#0", OUT) == C_PARENT),
+          ex("新しい M#1 と L#1 は、古い世代が終わった後で枠を取り、Ready に達する",
+             lambda v: v.f("R#0", READY) and v.f("M#1", READY) and v.f("L#1", READY))],
+         "遅らせた Remove の後の再要求")
+    case("tree_preload_before_physical_load", "fork", "SceneDirector.Loading.cs の LoadSceneBase の再帰",
+         ["Add(P)", "P#0:E:PreLoad.ok", "M#0:E:PreLoad.ok", "N#0:E:PreLoad.ok",
+          ex("必須の孫 L の PreLoad が済むまで、根 P は実体のロードを始めない",
+             lambda v: v.f("P#0", FL) == F_NONE and v.f("L#0", FL) == E_PRE),
+          "L#0:E:PreLoad.fail",
+          ex("孫の失敗で根も失敗し、実体のロードは 1 つも始まっていない",
+             lambda v: v.f("P#0", CLOSED) == C_FAILED and v.phys_total() == 0
+             and all(m[FL] != E_PHYS for m in v.insts)),
+          DRAIN,
+          ex("全部の個体が終わり、実体は 1 つもロードされなかった", lambda v: v.all_ended() and v.phys_total() == 0)],
+         "木の PreLoad が先、実体は後（孫以下を含む）")
+    case("third_request_keeps_demand", "single", "PR #315 のレビュー（要求の数え方）",
+         ["Add(A)", "Add(A)", "Add(A)", "Withdraw(A#0)", "Withdraw(A#0)",
+          ex("3 件のうち 2 件を取り下げても、残る 1 件の需要で個体は閉じない",
+             lambda v: v.f("A#0", CLOSED) == 0 and v.f("A#0", PEND) == 1),
+          "A#0:E:PreLoad.ok", "A#0:E:PhysLoad.ok", "A#0:E:Logic.ok", "OnStabled.ok(A#0)",
+          ex("残った要求は Ready を受け取る", lambda v: v.f("A#0", READY) == 1)],
+         "要求は 1 件ずつ数える")
+    case("child_end_restarts_parent", "ondemand_exit", "PR #315 のレビュー（pump の見直し）",
+         ["Add(D)", "P#0:E:PreLoad.ok", "P#0:E:PhysLoad.ok", "P#0:E:Logic.ok", "OnStabled.ok(P#0)",
+          "D#0:E:PreLoad.ok", "D#0:E:PhysLoad.ok", "D#0:E:Logic.ok", "OnStabled.ok(D#0)", "Remove(P#0)",
+          DRAIN,
+          ex("子の終わりの後で、親の片付けも最後まで進む（外からの入力なしで）", lambda v: v.all_ended())],
+         "1 件でも進んだら、全部の個体を見直す")
+    case("quarantined_required_child", "poison", "PR #315 のレビュー（隔離の後の再生成）",
+         ["Add(P)", "P#0:E:PreLoad.ok", "Remove(P#0)", "Add(P)", "A#0:E:PreLoad.canceled", "B#0:E:PreLoad.canceled",
+          "A#0:X:Finalize.done", "B#0:X:Finalize.done", "A#0:X:ReleaseScope.ok", "B#0:X:ReleaseScope.releaseFailed",
+          "P#0:X:Finalize.done", "P#0:X:ReleaseScope.ok", "P#1:E:PreLoad.ok",
+          ex("隔離された必須の子 B を持つ新しい親 P#1 は、失敗で閉じる", lambda v: v.f("P#1", CLOSED) == C_FAILED),
+          ex("新しい子 A#1・B#1 は、どの段も始めていない",
+             lambda v: all(m[FL] == F_NONE and m[ENT] == 0 for lbl, m in v.by.items() if lbl in ("A#1", "B#1"))),
+          DRAIN,
+          ex("全部の個体が終わる", lambda v: v.all_ended())],
+         "閉じる規則を、効果を始める規則より先に適用する")
+    case("ancestor_with_own_demand_survives", "ondemand_fault",
+         "SceneFailureReclaimTests.AutoCreatedAncestorJoiner_ChildPreLoadFault_AncestorReachesReady（AC16）",
+         ["Add(D)", "Add(P)", "P#0:E:PreLoad.ok", "P#0:E:PhysLoad.ok", "P#0:E:Logic.ok", "D#0:E:PreLoad.fail",
+          "OnStabled.ok(P#0)",
+          ex("直接の要求を持つ祖先は、子の失敗の後も Ready に達する",
+             lambda v: v.f("P#0", READY) == 1 and v.f("P#0", CLOSED) == 0),
+          DRAIN,
+          ex("子は失敗で終わり、その要求は失敗で決着する",
+             lambda v: v.f("D#0", END) == END_FAILED and v.f("D#0", OUT) == C_FAILED)],
+         "要求の子の失敗は、親に作用しない")
+    case("ondemand_child_starts_at_parent_active", "ondemand_race",
+         "契約の変更 Δ6・Δ7 の印（今の実装と違うのは意図。K2 で測る）",
+         ["Add(D)", "P#0:E:PreLoad.ok",
+          ex("Δ7: 名前だけの Add で親を自動生成した時、子の PreLoad は親が Active になるまで始まらない"
+             "（今の実装は、親が PreLoaded の間に子の PreLoad を走らせる）",
+             lambda v: v.f("D#0", FL) == F_NONE and v.f("D#0", DEPTH) == 0),
+          "P#0:E:PhysLoad.ok", "P#0:E:Logic.ok",
+          ex("Δ6: 子は親の Active で始まる（親の OnStabled の戻りを待たない）",
+             lambda v: v.f("P#0", STAB) == 1 and v.f("D#0", FL) == E_PRE)],
+         "要求の子が始まる時点")
+    return C
+
+
+def run_case(case, order, mutation=None):
+    """契約の例を 1 つ流す。合えば None、合わなければ (理由, 済んだ歩)。"""
+    model = Model(case["cfg"], mutation, order, True)
+    s = model.initial()
+    done = []
+    try:
+        for st in case["steps"]:
+            if st == DRAIN:
+                for _ in range(500):
+                    nxt = [t for label, t in model.successors(s)
+                           if label.endswith((".ok", ".done")) or label.startswith("OnStabled.ok(")]
+                    if not nxt:
+                        break
+                    s = nxt[0]
+                    model.check_state(s)
+                else:
+                    return "始まっている段を流し切れない", done
+            elif isinstance(st, str):
+                hit = [t for label, t in model.successors(s) if label == st]
+                if not hit:
+                    return "歩「%s」を出せない" % st, done
+                s = hit[0]
+                model.check_state(s)
+            else:
+                text, fn = st
+                if not fn(View(model, s)):
+                    return "期待と違う: " + text, done
+            done.append(st if isinstance(st, str) else "期待: " + st[0])
+    except Violation as v:
+        return "違反: %s" % v, done
+    except Prune:
+        return "世代の上限に当たった", done
+    except KeyError as e:
+        return "期待が指す個体が居ない: %s" % e, done
+    return None
 
 
 def fmt(r):
@@ -1094,6 +1450,10 @@ def _run_mutation(mutation, conf, max_states):
             r = explore(Model(cfg, mutation, order, conf), max_states)
             if r["status"] == "FAIL":
                 return "%s / hook の待ち %s" % (order, cfg.name), r, incomplete
+        for case in contract_cases():
+            err = run_case(case, order, mutation)
+            if err:
+                return "%s / 契約の例 %s" % (order, case["name"]), {"violation": err[0], "trace": err[1]}, incomplete
     return None, None, incomplete
 
 
@@ -1108,6 +1468,7 @@ def main(argv=None):
     ap.add_argument("--base-only", action="store_true", help="--all のうち、設計のままの探索だけ")
     ap.add_argument("--scenario")
     ap.add_argument("--hazard")
+    ap.add_argument("--case", help="契約の例を 1 つ流す")
     ap.add_argument("--mutation")
     ap.add_argument("--order", default="root_last", choices=ORDERS)
     ap.add_argument("--trace", action="store_true")
@@ -1123,6 +1484,16 @@ def main(argv=None):
     H = hazards()
     conf = not args.no_confluence
     rc = 0
+
+    if args.case:
+        case = [c for c in contract_cases() if c["name"] == args.case][0]
+        err = run_case(case, args.order, args.mutation)
+        print("%s order=%s mutation=%s: %s" % (case["name"], args.order, args.mutation, "FAIL" if err else "PASS"))
+        if err:
+            print("    " + err[0])
+            for k, step in enumerate(err[1]):
+                print("      %2d. %s" % (k + 1, step))
+        return 1 if err else 0
 
     if args.scenario or args.hazard:
         if args.scenario:
@@ -1182,7 +1553,18 @@ def main(argv=None):
                     if r["status"] == "FAIL":
                         print_trace(r, "         ")
 
-            print("\n== 3. 変異（規則を 1 つ壊す。どこでも FAIL にならない変異は「未検出」） ==")
+            print("\n== 3. 契約の例（入力列 → 期待する観測。今の製品の test・仕様と、レビューの反例から起こした） ==")
+            for case in contract_cases():
+                line = []
+                for o in ORDERS:
+                    err = run_case(case, o)
+                    if err:
+                        rc = 1
+                    line.append("%s=%s" % (o, "FAIL（%s。%d 歩目）" % (err[0], len(err[1]) + 1) if err else "PASS"))
+                print("  %-34s %-40s %s" % (" ".join(line), case["name"], case["note"]))
+                print("  %-34s   出どころ: %s" % ("", case["source"]))
+
+            print("\n== 4. 変異（規則を 1 つ壊す。どこでも FAIL にならない変異は「未検出」） ==")
             for mutation, desc in MUTATIONS.items():
                 hit, r, incomplete = muts[mutation].result()
                 if hit:
@@ -1194,7 +1576,7 @@ def main(argv=None):
                     rc = 1
                     print("  未検出 %-30s %s%s" % (mutation, desc,
                                                   "（未完走: %s）" % ",".join(incomplete) if incomplete else ""))
-    print("\n所要 %.0f 秒。終了コード %d（0 = 設計のままは全部 PASS、hook の地図は期待と一致、変異は全部検出）"
+    print("\n所要 %.0f 秒。終了コード %d（0 = 設計のままは全部 PASS、hook の地図は期待と一致、契約の例は全部 PASS、変異は全部検出）"
           % (time.time() - t_all, rc))
     return rc
 
