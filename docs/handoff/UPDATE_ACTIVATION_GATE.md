@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `C`（発見 C 完了、阻害の指摘なし）。次は判定 C
+- status: `C`（判定 C 完了、GO。implementation head `ff01ee83`）。次は全回帰ゲート
 - branch: `claude/update-activation-gate` / PR base: `develop`
 - implementation base commit: `a64b9fe05be647f87613865371ec56d899b13a60`（2026-12-20、Phase B の前に `develop` を取り込んだ。Scene System の SS-4a（PR #312）の後。経緯は §6 の base の更新）
 - implementation head commit: `ff01ee83000d78746b9b5ed085b642efd01c34bd`
@@ -15,9 +15,9 @@
 - harvest to: `docs/updater/UPDATER_CURRENT_SPEC.md` の「Runtime 側の役割」の `UpdateSystemHost` の節（gate が何を読むか）。`docs/handoff/SCENE_SYSTEM_PROGRAM.md` §2.6 の UpdateSystem の行（参照している行番号と「名前の集合」の記述）は、program の次の revision が直す
 - Phase A snapshot の取得案内・状態: 不要（Git 外の補助 file は無い。入力は base commit と本書だけ）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 確認済み（判定 C の session が 2026-12-20 に Artifact Storage の task `update-activation-gate` へ `evidence stage`、locality local。別 process の fetch で status passed・file 数一致（63 件）。取得案内は主の checkout の `artifacts/handoff-guides/update-activation-gate/judge-c-evidence-ff01ee83.md`（git 管理外））
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で独立レビューと証拠の監査を省く）
-- 引継ぎ票: 次は判定 C（implementation head で、§5 の限定 run と P0〜P5 の patch の run）。発見 C は完了し、阻害の指摘は無い（§7）。`risk: normal` なので独立レビューと証拠の監査は省く。判定 C の後に全回帰ゲート。読む範囲は既定どおり（§0〜§8。§7 の「判定 C へ渡す事項」を先に読む）。必要な権限: 判定 C と全回帰ゲートは Unity を実行できる環境で、同じ PC で別の session が Unity を流している間は起動しない（起動の前に他の Unity の process が無い事を確かめ、在れば終わるまで待つ。2 本を同時に動かすと crash した事がある）。停止規則は §4 の差し戻し条件。引き渡さないもの: 無い。Phase C〜D は進行役の session が担当を起こす。担当は記録の commit まで行い、push と PR の状態ブロックの更新は進行役が行う（担当は状態ブロックを書かない）。owner への確認が要る時は担当が停止して進行役へ返す
+- 引継ぎ票: 次は全回帰ゲート（implementation head `ff01ee83` の子孫の最終の head で、§5 の空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回）。判定 C は GO（§7）。`risk: normal` なので独立レビューと証拠の監査は省き、判定 C の GO がゲートの前提になる。owner が頼んだ外部実装レビューで未着の物は無い（2 件とも §6 に記録済み）。読む範囲は §0、§5、§7（判定 C の「全回帰ゲートへ渡す事項」を先に読む）。必要な権限: 判定 C と全回帰ゲートは Unity を実行できる環境で、同じ PC で別の session が Unity を流している間は起動しない（起動の前に他の Unity の process が無い事を確かめ、在れば終わるまで待つ。2 本を同時に動かすと crash した事がある）。停止規則は §4 の差し戻し条件。引き渡さないもの: 無い。Phase C〜D は進行役の session が担当を起こす。担当は記録の commit まで行い、push と PR の状態ブロックの更新は進行役が行う（担当は状態ブロックを書かない）。owner への確認が要る時は担当が停止して進行役へ返す
 
 現在の承認は、revision 2 の凍結と、その後の Phase の進行まで（owner、2026-12-20）。凍結はマージを承認しない。
 今の差分は §3 の 8 file と新しい test file の `.meta`、本書、`docs/README.md` の 1 段落である。asset、asmdef は変えていない。
@@ -266,6 +266,30 @@
 - 判定必須のうち未実行: 全部（限定 run、P0〜P5 の patch の run）。判定 C が流す
 - 未確認事項: 上の失敗経路と patch の読みは source の読みで、Unity では確かめていない
 - 担当・モデル: Claude（Anthropic）。B の session とは別の新しい session。B と同じ系列なので、共通の盲点がありうる。モデルの版は記録しない
+
+### 判定 C（2026-12-20）
+
+- 入力: 引き継ぐ commit `0fe118b1`（implementation head `ff01ee83` の子孫で、差分は本書だけ）。開始時に HEAD・clean・implementation head が祖先である事を照合した。run の checkout はこの worktree の detached HEAD で、run ごとに clean と HEAD を確かめた
+- 担当の交代: 前の判定 C の担当が、限定 run と P0 の run を取った後に消えた。同じ head・同じ script（`judge-runs.ps1`）・同じ patch の file のまま、後の担当が P1〜P5 を流して判定した。patch の 6 file は言明と突き合わせて読んだ（P0 を当てた `UpdateSystemHost.cs` は base `a64b9fe0` の版と一致。P1〜P5 は §5 の言明の誤りを 1 つだけ入れる）
+- 限定 run（patch なし、§5 の filter、`-nographics`）: step `status=passed`・`exitCode=0`、自然終了、XML 888 件・passed 888・failed 0・root `Passed`、257 秒。§5 の表の 9 件（AC1・AC1b・AC3 の 3 件・AC4・AC5・AC2 の `Oracle_ComparesWhileScenesAreInTransition`）と `Added_RequestsActivation_ForDirectCoordinatorRegistration` が XML に在って `Passed`、`InputManagerTests` の 12 件も `Passed`。`SceneDirectorTestBase` を継ぐ test の `TearDown` の言明は全部通った（AC2 の写しが「名前が在るのに組が無い」を記録した test は無い）。`Rebind_FollowsTheNewDirector` は X の後片付けまで通った。run の間に他の Unity は無かった
+- patch の run（filter `OneStarMaker.Tests.SceneSystem.`、381 件。どれも compile error 0、自然終了、Unity の終了コード 2 と `unity.log` の `Exiting with code 2 (Failed). One or more tests failed.`）:
+
+| patch | 受け入れ条件 | 名指しの test | 結果 |
+|---|---|---|---|
+| P0 | AC1・AC1b（赤）、AC3（緑） | AC1・AC1b・AC3 の 5 件 | AC1・AC1b が赤（`TryConsumeActivationRequest opens` が false）。AC3 の 3 件は緑。他に AC4（閉鎖の後に開く）と AC5（Y に接続し直しても閉じたまま）が赤で、base の host の振る舞いどおり。`Added_RequestsActivation_ForDirectCoordinatorRegistration`・`Oracle_ComparesWhileScenesAreInTransition` は緑。failed 4 |
+| P1 | AC1 | `…ReleaseFailed_OnRemoval_DoesNotBlockOtherScenesActivation` | 赤（`AC1: TryConsumeActivationRequest opens`）。AC1b も赤。failed 2 |
+| P2 | AC3 | `…Removal_ViewOutInProgress_KeepsGateClosed` | 赤（`AC3 while ViewOut of A runs: HasSceneInTransition` が false）。既存の Scene の test が 138 件、`TearDown` の突き合わせ（`at PreUnloading:<名前>`）で落ちた（22 class、例 `SceneBoundChildTests.DialogUseCase_OpenWaitClose`）。failed 142 |
+| P3 | AC3 | `…Loading_ClosesGate_UntilReady` | 赤（`AC3 while A is loading: the gate is closed` が true）。AC3 の他の 2 件と AC5 も赤。failed 4 |
+| P4 | AC4 | `…ClosedDirector_KeepsGateClosed` | 赤（`AC4: the gate is closed after the closure` が true）。failed 1 |
+| P5 | AC2 | 取消の掃除を通る既存の test の `TearDown` | 赤。既存の test が 48 件、`TearDown` の突き合わせ（`at LoadCanceled:<名前>`）で落ちた（12 class。例 `SceneDirectorCancellationTests.AddScene_CancelDuringPreLoad_CleansUp`、`SceneDemandTests.RemoveLoading_BeforePoNR_WaitsEnded`）。新しい test では AC1b だけが同じ理由で落ちた。failed 49 |
+
+- P0 の run と他の Unity の重なり: P0 の run（11:56:09〜11:57:25 JST）の開始の 1 秒前に、別 session の全回帰ゲートの Unity（別 project の checkout）が起動し、終わりまで重なった。結果は使った。理由: 4 件の失敗はどれも gate の値の assert で、base の host の規則から決まる値と一致する（AC4・AC5 の赤も同じ）。fake は時間を使わない。crash・強制終了・compile error は無く、自然終了の終了コード 2 と log の目印が揃う。重なりで起きうる物（OOM・crash）はこの run に出ていない。P1〜P5 は他の Unity が居ない間に流した
+- 機械検査（head `0fe118b1`）: `contract-audit` は違反なし（検査 1〜9）。`docs-audit` は検査 1・2 に違反なし（警告 7 件は検査 3 の harvest の頃合いで、本書の行は §7 が埋まった事によるもの）。AC6 の検索: 差分の file は §3 の 8 file、新しい test の `.meta`、本書、`docs/README.md`。`_unstableSceneIds`・`TrackSceneStability`・`_sceneDirectorBound` は 0 件。Runtime の差分に `public` を含む行の追加・削除は無い。`SceneEvent.cs` と、code の `_sceneEventSubject.OnNext` の行に差分は無い（検索の出力の該当行は本書の文の中）
+- 判定: **GO**。AC1・AC1b・AC2〜AC6 が全部成立する。AC1・AC1b・AC3〜AC5 は限定 run で `Passed`、P0・P1・P3・P4 で名指しの test が赤、AC2 は限定 run で `TearDown` が全部通り、P2・P5 で突き合わせが既存の test を落とし、`Oracle_ComparesWhileScenesAreInTransition` が `Passed`。AC6 は機械検査と検索で成立
+- 証拠: evidence bundle を Artifact Storage の task `update-activation-gate` に `evidence stage` し、別 process の fetch で確かめた（§0）。bundle の `commands.txt` に run ごとの条件と時刻がある
+- 全回帰ゲートへ渡す事項: 判定 C の runner は `-nographics` で、VFX の test は AC の照合に使っていない。ゲートは §5 のとおり `-WithGraphics`。判定 C の後に製品・test の変更は無い（この記録 commit は本書だけ）
+- 未確認事項: なし
+- 担当・モデル: Claude（Anthropic）。B・発見 C の session とは別の新しい session（前の判定 C の担当とも別）。同じ系列なので、共通の盲点がありうる。モデルの版は記録しない
 
 ### 全回帰ゲート
 
