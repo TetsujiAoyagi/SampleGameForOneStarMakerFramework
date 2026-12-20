@@ -6,7 +6,7 @@
 - status: `B`（完了）。次は発見 C
 - branch: `claude/update-activation-gate` / PR base: `develop`
 - implementation base commit: `a64b9fe05be647f87613865371ec56d899b13a60`（2026-12-20、Phase B の前に `develop` を取り込んだ。Scene System の SS-4a（PR #312）の後。経緯は §6 の base の更新）
-- implementation head commit: `21fd267736eb9b4edca781b1ed5a16fabafecaa6`
+- implementation head commit: `ff01ee83000d78746b9b5ed085b642efd01c34bd`
 - A3 凍結記録: revision 2 で凍結（owner、2026-12-20。指示は「レビューのコメントにある通りしてくれるなら凍結する」）。revision 2 は、PR #311 の一次レビュー（2026-12-19 15:18 のコメント。revision 1 の head `e3ba77a8` を読んだ）が「凍結の revision に足す 3 行」とした 3 つ（AC2 の写しの位置づけ、`TransitionSceneState` の comment に残る `VfxSystem` の依存、patch P0）を足し、未決事項を同レビューの 2 にある範囲の限定で閉じた版である。目的の欄の文言と、他の条件は revision 1 と同じ。採否は §5.1 の表の最後の 4 行
 - risk: `normal`（変えるのは `UpdateSystemHost` の中の判定と、`SceneDirector` の internal の読み口 1 つ、test。公開 API、asmdef、所有者・寿命、`SceneState`、`SceneEvent`、Scene の寿命の調停、並行処理を変えない。gate が開く時点は、I1 に名指しした例外を除いて、今より早くならない事を I1 と AC2 で固定する）
 - owner: root
@@ -227,6 +227,7 @@
 - 機械検査: `contract-audit` は違反なし、`docs-audit` は検査 1・2 に違反なし（警告 6 件は本書と無関係の既存の物）。AC6 の検索: `UpdateSystemHost.cs` の `_unstableSceneIds`・`TrackSceneStability` は 0 件、`InputManagerTests.cs` の `_sceneDirectorBound` は 0 件、Runtime の差分に `public` を含む行の追加・削除は無い、`SceneEvent.cs` と `_sceneEventSubject.OnNext` の行に差分は無い。base からの差分の file は §3 の 8 file、新しい test の `.meta`、本書、`docs/README.md`
 - compile の確認: 2026-12-20 に、他の Unity の process が無い事を確かめてから、この checkout で Editor を開いて確かめた（6000.6.9f1）。`recompile_status` は `compilationFailed: false`、console の error は 0、触った file への警告は 0。確かめた後に Editor を閉じ、working tree に差分が残っていない事を見た
 - 外部実装レビュー（2026-12-20 01:43 の PR のレビュー。読んだ head は `06f70eec`）: 阻害の指摘なし。任意の提案 1 件（AC3 の test が閉じた gate を読むたびに要求し直すので、閉じている間の読み取りが要求の印を消す誤りを見逃す。撤去は `Added` を出さないので、その誤りは撤去の間に登録した Element を待たせ続ける）を採った。凍結した条件の合否を変えず、test を強めるだけである。`Removal_ClosesGate_UntilEnded` の最後を、要求し直さずに読んで true、続けて false と言明する形に替えた（`21fd2677`）。base の host も閉じている間は印を消さないので、P0 で AC3 が緑という期待は変わらない。この差分は既に compile を確かめた member だけを使い、Editor での compile は確かめ直していない
+- 一次レビュー（2026-12-20 02:36 の PR のコメント。読んだ head は `d91e6fd0`、implementation head `21fd2677`）: 凍結した条件を破る所なし。阻害しない指摘 1 件（`Added` の通知で要求の印を立てる枝を言明する test が無く、枝を消しても全部緑になる。破られるのは AC ではなく実装制約の「Coordinator へ直接登録した Element は次の `Added` で活性化される。これを変えない」）を採った。合否は変えない。`SceneUpdateActivationGateTests.Added_RequestsActivation_ForDirectCoordinatorRegistration` を足した（`ff01ee83`）。印を 1 度消費した後に Coordinator へ直接登録し、gate が開かない事、Scene を 1 つ `Add` した後に要求し直さずに開き、Element が動き始める事を言明する。§5 の判定必須の表には足していない（AC の test ではない）が、限定 run の filter に入る。base の host も `Added` で印を立てるので、P0 で緑になる見込みである。この差分も既に compile を確かめた member だけを使い、Editor での compile は確かめ直していない。同じレビューが Unity の run でしか分からないとした 2 点（AC2 の写しが「名前が在るのに組が無い」を記録するか、`Rebind_FollowsTheNewDirector` の X の後片付けが最後まで進むか）は判定 C の限定 run で見る
 - 未実行: Unity の test（限定 run、patch の run、全回帰）。凍結した票のとおり、B は file の編集と機械検査だけで、test は判定 C が流す
 - Phase B 担当・ベンダー: Claude（Anthropic）。モデルの版は記録しない
 
