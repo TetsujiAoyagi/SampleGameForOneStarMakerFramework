@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`
+- status: `C`
 - branch: `claude/unity-run-queue`
 - implementation base commit: `a64b9fe05be647f87613865371ec56d899b13a60`（`origin/develop`、2026-12-20）
-- implementation head commit: `未固定`
+- implementation head commit: `eea75e79eb12fb08081892cca227f8636bca4979`
 - A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: owner（TetsujiAoyagi）、2026-12-20、Phase A revision 1（外部計画レビュー 1 巡目・2 巡目を反映したこの commit の本文）。根拠: 2 巡目の後に凍結すると owner が会話で指示した。同じ指示で owner は、Phase B から Phase D、マージ、後始末までを進行役に任せた（下の「owner が任せた範囲」）。
 - risk: `high`（並行処理。PC の全 Unity test run の起動の順を変える）
 - owner: root
@@ -14,10 +14,10 @@
 - expires: 2027-01-31
 - harvest to: `tools/Harness/README.md`（順番待ちの節、見張りの節、停止規則の節の関係する文）
 - Phase A snapshot の取得案内・状態（必要な場合）: 不要（同一 PC の A2 は固定 base の clean detached checkout と HANDOFF の固定 copy で渡す。Git 外の補助 file は無い）
-- Phase B result snapshot の取得案内・状態: 未生成
+- Phase B result snapshot の取得案内・状態: 不要（実装は implementation head の commit で固定する。Git 外の補助 file は無い）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は Phase B（実装）。読む範囲は既定（SKILL.md の表の Phase B の行。HANDOFF §0〜§5）。作業: §4 の順序で §3 の file だけを変え、§5 の起点（offline の test と audit）を通し、§5 の動作確認を 1 回行い、実装を commit して出口の票を書く。**非対話の前提:** owner は外出中で答えられない。確認を求めず、HANDOFF の停止規則と §4 の差し戻しの条件で止まり、止まった理由を最終メッセージに書く。他の担当を起こさない。**push と PR の状態ブロックは進行役が行う**（B は push せず、状態ブロックを書かない。全 Phase の担当で同じ）。**Unity を起動する前:** この branch の runner はまだ順番待ちを持たない（実装の途中）。動作確認の run の前に、CIM（`Get-CimInstance Win32_Process -Filter "Name='Unity.exe'"`）で batch の `Unity.exe`（import worker を除く）が 0 である事を確かめ、居れば終わるまで待つ。必要な権限: Unity の batch の実行（sandbox の外の承認済みの経路）、`tools/` の file の編集。引き渡さないもの: なし。implementation head 欄は B の出口の規則（`phases-and-handoff.md` の「引継ぎ票」）で書く。
+- 引継ぎ票: 次はレビューの工程（発見 C と独立レビュー。`flow.md` の工程）。Phase B と動作確認は完了した（§6）。読む範囲は既定（発見 C は SKILL.md の表の Phase C の行で HANDOFF §0〜§8、独立レビューは C' の行の所定の blind 入力だけ）。作業: 発見 C は implementation base から implementation head までの差分を、§3 の責務マップ・§2 の不変条件と成立条件・§6 の「HANDOFF との差」（B 適応 4 件）と照らして読む。独立レビューは同じ head の完全 diff を、発見 C の所見を見ずに読む。**非対話の前提:** owner は外出中で答えられない。確認を求めず、HANDOFF の停止規則と各 Phase の差し戻しの規則で止まり、止まった理由を最終メッセージに書く。他の担当を起こさない。**push と PR の状態ブロックは進行役が行う**（各担当は push せず、状態ブロックを書かない。全 Phase の担当で同じ）。**Unity:** レビューの工程では Unity を起動しない。判定 C の R1〜R4 の前提: implementation head の runner は順番待ちを持つ。判定 C の担当は §5 の共通の準備のとおり、起動の前に CIM で batch の `Unity.exe`（import worker を除く）と slot の置き場の持ち主の有無を記録する。必要な権限: なし（読むだけ）。引き渡さないもの: 独立レビューに発見 C の所見を渡さない（blind の入力を PR のコメントに置かない）。
 - owner が任せた範囲（2026-12-20、owner の会話での指示）: 進行役は Phase B から Phase D、マージ、後始末までを owner の確認なしに進めてよい。マージは、判定 C の GO、証拠の監査の PASS、全回帰ゲートの通過、未解決の阻害の指摘が無い事、PR の状態ブロックと本文の要約が最終の head と一致する事のすべてを満たした時だけ行う（squash しない通常の merge commit。base は develop）。どれかを満たさない、owner の価値判断が要る事項（`SKILL.md` の「人間に返す判断」）が出た、凍結条件の意味・合否を変える必要が出た、の時はマージせずに止まり、PR に状況を書いて owner の帰りを待つ。task の `end` は owner の指示の UTC が要るので、進行役は実行せず、マージの後に owner へ渡すコマンドを PR に書く。
 
 ## 1. 目的と対象外
@@ -247,7 +247,35 @@
 
 ## 6. Phase B 実装結果
 
-未着手。
+- 実装: commit `05f6bf57`（順番待ちの本体）と `eea75e79`（動作確認で見つけた import worker の分類の誤りの修正。下の「HANDOFF との差」の 3）。§3 の file と、下の 1 の test の file を変えた。`Scenario*.psm1`・`UnityProcess.psm1`・`unity/` は変えていない（`git diff --stat a64b9fe0 eea75e79`）。
+  - `tools/Harness/UnityRunSlotPolicy.psm1`（新規、226 行）: 分類、XML の完成と 120 秒（`Test-UnityRunPastXmlGrace`。runner の E5 も使う）、札の順、起動の許可（D-7）、待ちの上限、設定の読み、待ちの行の内容、`run-slot.json` の読み（形の正本）、見張りの打ち切りの時刻と summary の `slot`。
+  - `tools/Harness/UnityRunSlot.psm1`（新規、424 行）: 置き場の解決と reparse point の検査、札、slot、死んだ札の掃除、CIM の照会、待ちの loop（時計の seam）、行と記録の書込み。公開は `Enter-UnityRunSlot`・`Exit-UnityRunSlot`・`Update-UnityRunSlot`。test は module の中の `New-UnityRunSlotWaiter`・`Step-UnityRunSlotWaiter` を module の scope で呼び、複数の待ち手を 1 poll ずつ進める。
+  - `tools/run-tests.ps1`（289 → 385 行）: path 予算の後の `Invoke-RunSlotPreflight`（`run-slot` の preflight の step）、`Invoke-UnityTestProcess` の起動の seam（`-Starter`）と poll の callback（`-OnStarted`・`-OnPoll`）、自分の XML の完成の後の返却（`Invoke-RunnerSlotPoll`）、全経路の返却（Unity の終了の確認の直後に 1 回、`finally` で残りを返す）、path 予算の出力 path への `run-slot.json` と `run-slot.json.tmp`。offline test 専用の差し替え口は `-ProcessInvoker` を `-ProcessStarter`・`-Now`・`-RunSlot`・`-PollMilliseconds` に置き換えた。公開の CLI の引数は変えていない。
+  - `tools/Harness/watch-unity-run.ps1`（282 → 294 行）: 打ち切りの時刻を `Get-UnityWatchDeadline`（`run-slot.json` の `launchPermittedAt`）で決め、summary に `slot` を足した。停止の判断と runner へ渡す引数は変えていない。
+  - test: `UnityRunSlot.Tests.ps1`（新規、537 行）、`UnityTestRunner.Tests.ps1`（418 → 643 行）、`WatchUnityRun.Tests.ps1`（267 → 316 行）。CI の `offline-checks.yml` に 1 step、`tools/Harness/README.md` に「Unity の run の順番待ち（PC 全体）」の節と見張りの節・path 予算・`durationMs` の文。
+- HANDOFF との差（どれも B 適応。凍結した条件の意味・合否、契約、責務配置は変えていない）:
+  1. **§3 に無い test の file を 1 つ変えた。** `tools/Harness/tests/UnityObservation.Tests.ps1` が runner の `-ProcessInvoker` を 4 か所で使っていた。§3 の seam の置き換えで動かなくなり、偽の slot を渡さなければ実の置き場と CIM に触れるので、§4 の 3 と同じ形（偽の handle と偽の slot）へ写した。test の名前と期待の値は変えていない。`tools/Harness/tests/ScenarioUnity.Tests.ps1` は runner の `Invoke-UnityTestProcess` を構文木と直接の呼び出しで確かめているので、この関数を残して起動の seam と poll を引数に足し、runner の待ちをその中に置いた（`ScenarioUnity.Tests.ps1` は変えずに 31 件通る）。
+  2. **既存の test の 1 件で、最長の出力 file の名前を変えた。** `path budget: output path 259 starts and 260 refuses` は「観測なしで最長は `results.xml`」で長さを計っていた。I6 で `run-slot.json.tmp`（17 文字）が最長になるので、その名前で計るようにした（test の名前と「259 で起動し 260 で拒む」の期待は変えていない）。他の既存の runner の test は、呼び出しの seam だけを写した（`git diff a64b9fe0 05f6bf57 -- tools/Harness/tests/UnityTestRunner.Tests.ps1` の削除の行は seam の 10 か所と `Invoke-Counted` の 1 か所と上の 1 件だけ）。
+  3. **import worker の見分け方。** §1 の現況の import worker の command line は途中を `…` で略していたが、実の command line は `-name` を 2 回持つ（`-name AssetImportWorkerHW0 … -nographics -name AssetImport`。2026-12-20 の動作確認で、別の run の `Logs/AssetImportWorkerHW0-prev.log` の COMMAND LINE ARGUMENTS で読んだ）。`05f6bf57` は `-name` が 2 回あると値を決めない読み方をしていたので import worker を数えた（窓のある Editor の import worker も数え、D-3 に反して人の Editor が開いている間 run が待つ欠陥）。`eea75e79` で「どれかの `-name` の値が `AssetImportWorker` で始まれば import worker」にし、AC5 の固定入力を実の引数の全体にした。「import worker は数えない」の規則は変えていない（新しい種類の子 process の規則の追加ではないので、§4 の差し戻しの条件には当たらない）。直した test は `05f6bf57` の分類で赤、`eea75e79` で緑。
+  4. **待ちの行の event。** E2 の 6 つの時（`waiting`・`target-changed`・`still-waiting`・`slot-acquired`・`released`・理由の code の `run-slot-timeout` 等）に加え、記録の状態が変わる `launch-permitted`（起動の許可）と `unity-started`（Unity の PID の記録）でも行を出す。E2 の行は減らしていない。
+  - 実装の詳細で決めた事: XML の完成の後の 120 秒は「120 秒以上」で数えない・返す（AC5 の文に合わせた。AC8 の「120 秒を過ぎると返す」は 119 秒で持ち 121 秒で返す事で確かめた）。slot の記録を読めない生きている持ち主は、許可済みと同じに数える（待つ側へ倒す。記録の書込みの途中の読みで起きうる一時的な状態）。返却の理由は `unity-exited`・`xml-grace`・`not-launched`（起動の失敗、project lock の拒否を含む）・`unity-wait-failed`・`runner-finished`（`finally` の残り）。slot を持たずに待つ間も、表示のために process を照会する。
+  - 行数の警報: `UnityRunSlot.Tests.ps1`（537 行）と `UnityTestRunner.Tests.ps1`（643 行）が 500 行を超え、`UnityRunSlot.psm1` は予想の約 240 行に対して 424 行。どれも分けていない。test の 2 file は §3 の判断（同じ対象を同じ fixture で確かめる）のまま、module は §3 の 3 責務の判断（変更理由と test の方法が同じ）のまま。分けると §3 に無い file が要る。
+- 機械検査と offline の test（`05f6bf57` の作業ツリーで全部、`eea75e79` で下の 3 suite を流し直した）: `Harness.Tests.ps1` 38 件・`UnityGate.Tests.ps1` 21 件・`UnityObservation.Tests.ps1` 16 件・`UnityTestRunner.Tests.ps1` 36 件・`Scenario.Tests.ps1` 25 件・`ScenarioDriver.Tests.ps1` 22 件・`ScenarioUnity.Tests.ps1` 31 件・`WatchUnityRun.Tests.ps1` 15 件・`UnityRunSlot.Tests.ps1` 14 件、どれも exit 0・failed 0。`contract-audit`（errors 0）・`contract-audit.tests.ps1`（29 passed）・`docs-audit`（違反 0、警告は既存の検査 3 だけ）。`eea75e79` では `UnityTestRunner`・`WatchUnityRun`・`UnityRunSlot` を流し直し、3 つとも failed 0。受け入れ条件の表の test の名前は全部、各 file の `PASS <名前>` に在る。
+- 参考（判定の入力ではない。B の自己点検）: §5 の誤った実装の patch の言明 18 件を手元で 1 件ずつ当て、名指しの test を流した。`05f6bf57` で 18 件とも名指しの test が赤（P14 は 2 件とも）、`eea75e79` で分類を名指す P2・P3・P17 を当て直して赤。当てた file は毎回元の bytes に戻した（patch の file は残していない。判定 C は言明から自分で書く）。
+- 未実行: Editor のコンパイル確認（Unity の code を変えていないので対象なし）。Codex の host からの file lock の共有（§5 の R4 の任意の部分）。
+- implementation head commit: §0 の欄のとおり。
+- Phase B 担当・モデル・ベンダー: AI の担当（Claude Opus 5.5、Anthropic）。動作確認も同じ session。
+
+### 動作確認
+
+- 対象 head: `eea75e79`（2 回目）。1 回目は `05f6bf57` で取り、上の「HANDOFF との差」の 3 を見つけて B の中で直した。
+- 条件ごとの実行担当・環境・実行したコマンド: B の session、この worktree（clean）、Claude の PowerShell の process。起動の前に CIM で batch の `Unity.exe` が 0 である事を確かめた（1 回目の前は別の session の run が 04:25Z に終わるまで待った）。`pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter 'OneStarMaker.Tests.Editor.TestObservation.ObservationStateTests' -OutputRoot <scratchpad の新しい directory>`（11 件の class）。
+- 生の観測（合否は書かない）:
+  - 2 回目（`eea75e79`、04:50:18Z〜04:51:04Z）: `watchExit=0`、`stepStatus=passed`、`stepExitCode=0`、counts total 11・passed 11、`forcedStop=false`、`unityAtStart` 0 件。runner の stdout の `UNITY_RUN_SLOT` は `slot-acquired`・`launch-permitted`・`unity-started`・`released`（`releaseReason=unity-exited`）の 4 行。invocation の directory に `run-slot.json`（`event=released`、`outcome=acquired`、`releaseReason=unity-exited`、`slotIndex=1`、`maxRuns=1`、`waitedSeconds=0.031`）。summary の `slot` も同じ値。runner の stderr は空。終わった後、置き場の `queue/` は空、Unity は 0。他の session の run は居なかったので、待ちの行は無い。
+  - 1 回目（`05f6bf57`、04:45:27Z〜04:48:13Z）: 起動の前の CIM では 0 だったが、見張りの開始の時には別の session の batch の Unity（PID 35972、`-runTests`、s43c の worktree、04:45:22Z 作成）が居た。runner は `slot-acquired` の直後に `waiting`（`waitingFor.locklessUnity` に PID 35972、`runTests`、その `-projectPath` と `-testResults`）、04:45:46Z に `target-changed`（PID 35972 に加えて、その子の import worker PID 36648 を数えた）を出し、04:46:09Z に `launch-permitted`（`waitedSeconds=38.201`）。別の run の Unity が終わった後に自分の Unity を起動した。step は passed・11 件、`releaseReason=unity-exited`。import worker を数えた事が上の「HANDOFF との差」の 3。
+  - 保存先・状態: 2 回の `-OutputRoot` の全体（`watch-summary.json`、runner の stdout・stderr、`launcher.json`、invocation の directory）は B の session の scratchpad にだけ在り、Evidence には保存していない（動作確認は判定の入力にしない）。
+- 検証経路の期待と違う観測と、B への差し戻し: 期待（`watchExit=0`、`stepStatus=passed`、`run-slot.json` の `outcome=acquired` と `releaseReason`、取得と返却の行）と違う観測は 2 回とも無い。1 回目の import worker の数えは期待の外の欠陥で、B の中で `eea75e79` に直した（最初の動作確認なので差し戻しの巡には数えない）。
+- `未実施` の条件と理由・担当: なし
 
 ## 7. Phase C
 
