@@ -17,7 +17,7 @@
 - Phase B result snapshot の取得案内・状態: 不要（実装は implementation head の commit で固定する。Git 外の補助 file は無い）
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格。task `unity-run-queue` の `evidence stage`、対象 base / head は上の欄）。取得案内は repo の外の `evidence-guides/unity-run-queue/unity-run-queue-judge-evidence-guide.md`（送信担当の別 process の fetch で全 file の hash の一致を確かめた。受け手の確認は未実施）
 - C' blind bundle の取得案内・状態: ローカル固定済み（未昇格。同じ task の `evidence stage`）。取得案内は repo の外の `evidence-guides/unity-run-queue/unity-run-queue-cprime-blind-guide.md`（所見を含まない。送信担当の別 process の fetch で全 file の hash の一致を確かめた。受け手の確認は未実施）
-- 引継ぎ票: 次は証拠の監査（C' の後半。`flow.md` の工程）。判定 C は GO（§7、対象 implementation head は上の欄）。読む範囲: C' は HANDOFF も PR も読まず、C' blind bundle の取得案内（上の欄）が指す bundle だけを入力にする（`SKILL.md` の表の Phase C' の行）。担当: 実装にも判定にも関わっていない新しい session。使える別系列があれば充てる（`flow.md` の独立性）。進行役が起動し、起動の指示には取得案内の所在だけを渡す（判定 C・発見 C の所見と、§7・§8 の記録を渡さない）。作業: 証拠が凍結条件（bundle の中の凍結した計画の §2・§5）を満たすか、観測の対象が合っているか、照合に漏れが無いか、失敗経路まで届いているかを見て、PASS か阻害の指摘を返す（`phase-c-prime.md` の証拠の監査）。同じ test の再実行は必須にしない。その後（進行役）: 判定 C と証拠の監査の所見を突き合わせ、全回帰ゲート（最終の head で空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回。検証の側の実行担当。`watch-unity-run.ps1` で見張ってよい）、Phase D。必要な権限: Artifact Storage の通常操作（fetch。資格情報の操作はしない）。証拠の監査は Unity を起動しない。全回帰ゲートの担当は sandbox 外で Unity の batch を起こす（head の runner は slot の順番待ちを通り、lock を持たない他の batch の Unity も数えて待つ）。**非対話の前提:** owner は外出中で答えられない。確認を求めず、HANDOFF の停止規則と各 Phase の差し戻しの規則で止まり、止まった理由を最終メッセージに書く。**push と PR の状態ブロックは進行役が行う**（各担当は push せず、状態ブロックを書かない）。引き渡さないもの: C' に発見 C・判定 C の所見、§7・§8、PR を渡さない。
+- 引継ぎ票: 次は全回帰ゲート（`flow.md` の全回帰ゲート、Phase C の最終段）。判定 C は GO（§7）、証拠の監査は PASS（§8）、外部実装レビューは 2 巡目で阻害なし（§7）、判定 C と証拠の監査の所見の突き合わせは済んだ（§8）。対象: 最終の head は implementation head `601ad93cdd4bf5aa7939f7a88d14a6724fba98e7`（その後の commit は HANDOFF だけ）。担当: 検証の側の実行担当（実装の session ではない新しい session）。読む範囲: §0、§5 の全回帰ゲートの行、§7 の全回帰ゲートの欄、`flow.md` の全回帰ゲート、`tools/Harness/README.md` の停止規則と Unity test runner の機械結果。作業: 自分の HEAD（引き継ぐ commit）の clean な checkout で、空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回流す（`watch-unity-run.ps1` で見張ってよい）。head の runner は slot の順番待ちを通るので、他の session の run は runner が数えて待つ（起動の前の CIM の数えは要らないが、記録として起動の前の batch の `Unity.exe` と slot の持ち主を残す）。合否は `flow.md` の全回帰ゲートの「合否」と既知の終了 stall の例外で読み、§7 の全回帰ゲートの欄に記録の項目を全部書く。落ちた時は既知の失敗の受容の条件を当て、受容できなければ B へ戻す票を書いて止まる。**Unity の起動:** sandbox 外の承認済み経路。run は切り離して起こし、10 分以内の前景の確かめを繰り返す（turn を終えると session が終わる）。止めてよいのは自分の run の Unity だけ（停止規則）。XML・log・`step.json`・見張りの summary（止めたなら `stall-note.json`）は Evidence として保存するが、判定 C の evidence bundle と C' の blind bundle には入れない。**非対話の前提:** owner は外出中で答えられない。確認を求めず、停止規則で止まり、止まった理由を最終メッセージに書く。他の担当を起こさない。**push と PR の状態ブロックは進行役が行う**。必要な権限: Unity の batch の実行（sandbox の外）、Artifact Storage の通常操作。
 - owner が任せた範囲（2026-12-20、owner の会話での指示）: 進行役は Phase B から Phase D、マージ、後始末までを owner の確認なしに進めてよい。マージは、判定 C の GO、証拠の監査の PASS、全回帰ゲートの通過、未解決の阻害の指摘が無い事、PR の状態ブロックと本文の要約が最終の head と一致する事のすべてを満たした時だけ行う（squash しない通常の merge commit。base は develop）。どれかを満たさない、owner の価値判断が要る事項（`SKILL.md` の「人間に返す判断」）が出た、凍結条件の意味・合否を変える必要が出た、の時はマージせずに止まり、PR に状況を書いて owner の帰りを待つ。task の `end` は owner の指示の UTC が要るので、進行役は実行せず、マージの後に owner へ渡すコマンドを PR に書く。
 
 ## 1. 目的と対象外
@@ -386,7 +386,7 @@
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 完了（2 巡目で未解決の阻害なし。下）、証拠の監査 未実施
+- 状態（工程ごと）: 独立レビュー 完了（2 巡目で未解決の阻害なし。下）、証拠の監査 完了（PASS。下）
 
 ### 独立レビュー（1 巡目、読んだ head `eea75e79`）
 
@@ -404,6 +404,20 @@
 - 新しい指摘 1（担当の分類は阻害。E1・D-6・D-7・I1）: A が `permit.lock` を持って判断している間に、札の古い B が lock の外で slot を取ると、A の読みに B が入らず、A が先に許可を得る（手順 1 は「上限 1 で A が slot を持ち、B は持たない」、照会の間に上限を 2 へ上げる）。**進行役の決定: 阻害ではない。** 上限 1 で slot を持たない古い札が生きている間、新しい札は slot を取りに行かない（`Test-UnityRunSlotMayAcquire` の「古い未取得の札の数 < 空き」が 1 < 1 で偽）。手順 1 が成り立つのは、時計が戻って後の札が古い名前を持つ時だけで、1 巡目の指摘 1 の決定で known limit とした事象である。上限 2 で新しい札が先に許可を得る順は、発見 C 2 巡目・1 巡目の記録のとおり凍結条件の範囲内である（E1 は上限 1 の条件、AC11 の「A だけが許可を得る」は両方が持ち主の時）。どちらの順でも I1 の本数は超えない。2 巡目以降の指摘として、常時契約への違反にも、不変条件を破る順序にも当たらない（`flow.md` の計画の外部レビューと同じ基準）。
 - 見られなかった範囲（担当の記録）: 実の kill・PID の再利用・handle の継承・host 間の file lock は確かめていない（判定 C の R1〜R4）。
 - 突き合わせ: 発見 C 2 巡目の「記録のみ」の 2 件（足した test が lock の外の読みを拾わない事、照会の間 lock を持つ事）は独立レビューが挙げていない。独立レビュー 2 巡目の指摘は、発見 C が 1 巡目の「記録のみ」に書いた上限 2 の順と同じ範囲の事象である。
+
+### 証拠の監査（1 巡目、読んだ head `601ad93c`）
+
+- 結論: **PASS**。阻害の指摘なし。
+- 担当・モデル: Codex CLI（`gpt-5.6-luna`、effort medium、OpenAI）。実装（Anthropic）にも判定にも関わっていない新しい session、read-only の sandbox。同じ test の再実行はしていない。
+- 入力: C' の blind bundle（task `unity-run-queue` の `evidence stage`、§0 の取得案内）を進行役が fetch し（`status=passed`）、`INDEX.sha256.txt` の 285 件の hash の一致を確かめて、加工せずに渡した。所見の混入は grep で無い事を確かめた。HANDOFF・PR・他のレビューの所見は渡していない。
+- 確かめた事（担当の記録）: 限定 run の 3 file は exit 0・failed 0、名指しの 23 件が `PASS`。patch P1〜P18 は凍結した言明どおりの 1 つの誤りで test を変えておらず、head `601ad93c` に当たり、名指しの test が `FAIL`、当てた後は clean。R1・R1b・R3・R4 で import worker を除く batch の Unity の同時の標本 0、後の側の `launchPermittedAt` が先の Unity の最後の標本の後。R2 は自分の runner を kill した X の取り残しの Unity を Y が lock を持たない相手として待ち、重なりなし。R3 は base の runner の Unity を待った。checkout の head と clean、R の前後の Unity 0・slot の空き・札 0。
+- 後続の入力: Codex の host からの R4 の回は未実施（凍結条件で任意）。軽微: R2 の kill した X には最後の `step.json` が無い（kill の経路の自然な途中終了で、回収と待ちの成立を妨げない）。
+- 見られなかった範囲: 全回帰ゲート、同じ test の再実行（対象外）。
+
+### 判定 C と証拠の監査の所見の突き合わせ（進行役、2026-12-20）
+
+- 両方とも阻害なし。食い違いなし。判定 C の「記録のみ」（R1 の 25 ms の間で起動の順と札の順が入れ替わった。E1 は札の順で定める）に対し、証拠の監査は R1・R1b とも期待を満たすと読み、指摘していない。判定 C の P15・P16・P18 の集計の行の欠落は、証拠の監査が名指しの test の `FAIL` で読み、指摘していない。証拠の監査の軽微（R2 の X の `step.json` の欠落）は判定 C も kill の経路として記録している。
+- 独立性: 独立レビュー・証拠の監査は別系列（OpenAI）。発見 C・判定 C・B は Anthropic の同じモデルの別 session（共通の盲点がありうる）。
 
 ## 9. Phase D
 
