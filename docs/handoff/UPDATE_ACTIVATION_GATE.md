@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `B`（base の更新を完了。`develop` の `3ff6c359`（SS-4 の後）を merge で取り込んだ。判定 C の GO は前の implementation head `ff01ee83` に対する物）。次は発見 C
+- status: `C`（base の更新の後の発見 C を完了。阻害の指摘なし。判定 C の GO は前の implementation head `ff01ee83` に対する物）。次は判定 C
 - branch: `claude/update-activation-gate` / PR base: `develop`
 - implementation base commit: `3ff6c35904a1965fad68ecbd0d9ed724ca92ecc7`（2026-12-20、判定 C の後に `develop` を取り込んだ。Scene System の SS-4（PR #308）の後。前の base は `a64b9fe0`。経緯は §6 の base の更新）
 - implementation head commit: `ed632bdf6af99aeb1355aa4cbdc8951ec8246f0f`
@@ -17,7 +17,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 確認済み（判定 C の session が 2026-12-20 に Artifact Storage の task `update-activation-gate` へ `evidence stage`、locality local。別 process の fetch で status passed・file 数一致（63 件）。取得案内は主の checkout の `artifacts/handoff-guides/update-activation-gate/judge-c-evidence-ff01ee83.md`（git 管理外））
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で独立レビューと証拠の監査を省く）
-- 引継ぎ票: 次は発見 C（base の更新の後）。B は `develop` の `3ff6c359`（SS-4 の PR #308 の後）を merge で取り込み（`ed632bdf`、衝突なし）、定義が新しい base で成り立つ事を source で確かめ、T1 の限定 run を流した（§6 の base の更新）。発見 C は、merge が持ち込んだ差分（`git diff a64b9fe0 3ff6c359`）と本スライスの差分（`git diff 3ff6c359 ed632bdf`）の相互作用だけを読む。本スライスの差分の中身は前の head `ff01ee83` と同じ（§6）なので、本スライスの差分そのものの読み直しは要らない。見る点は §6 の base の更新の「発見 C へ渡す事項」。その後は判定 C（flow.md の「限定 run と patch の run の再利用」で取り直す範囲を決める。前の run を取った head は `ff01ee83`）、全回帰ゲート（`develop` が進んだ時に流していたゲートは止めて XML が無く、証拠にしない）。読む範囲は §0〜§7。必要な権限: 判定 C と全回帰ゲートは Unity を実行できる環境で、同じ PC で別の session が Unity を流している間は起動しない（起動の前に全 checkout の Unity の process を CIM で数え、在れば終わるまで待つ。他の Unity は止めない。2 本を同時に動かすと crash した事がある）。run の間に working tree を変えない（`StreamingPolicyMeasurementTests` は clean な tree を求めて落ちる。§6）。停止規則は §4 の差し戻し条件。引き渡さないもの: 無い。Phase C〜D は進行役の session が担当を起こす。担当は記録の commit まで行い、push と PR の状態ブロックの更新は進行役が行う（担当は状態ブロックを書かない）。owner への確認が要る時は担当が停止して進行役へ返す
+- 引継ぎ票: 次は判定 C（base の更新の後の取り直し）。発見 C（§7 の 2 回目）は、merge が持ち込んだ差分と本スライスの差分の相互作用を読み、阻害の指摘は無かった。判定 C は、flow.md の「限定 run と patch の run の再利用」で取り直す範囲を決める（前の run を取った head は `ff01ee83`。点検の入力は §7 の 2 回目の発見 C の「判定 C へ渡す事項」）。その後は全回帰ゲート（`develop` が進んだ時に流していたゲートは止めて XML が無く、証拠にしない）。読む範囲は §0〜§7。必要な権限: 判定 C と全回帰ゲートは Unity を実行できる環境で、同じ PC で別の session が Unity を流している間は起動しない（起動の前に全 checkout の Unity の process を CIM で数え、在れば終わるまで待つ。他の Unity は止めない。2 本を同時に動かすと crash した事がある）。run の間に working tree を変えない（`StreamingPolicyMeasurementTests` は clean な tree を求めて落ちる。§6）。停止規則は §4 の差し戻し条件。引き渡さないもの: 無い。Phase C〜D は進行役の session が担当を起こす。担当は記録の commit まで行い、push と PR の状態ブロックの更新は進行役が行う（担当は状態ブロックを書かない）。owner への確認が要る時は担当が停止して進行役へ返す
 
 現在の承認は、revision 2 の凍結と、その後の Phase の進行まで（owner、2026-12-20）。凍結はマージを承認しない。
 今の差分は §3 の 8 file と新しい test file の `.meta`、本書、`docs/README.md` の 1 段落である。asset、asmdef は変えていない。
@@ -298,6 +298,26 @@
 - 全回帰ゲートへ渡す事項: 判定 C の runner は `-nographics` で、VFX の test は AC の照合に使っていない。ゲートは §5 のとおり `-WithGraphics`。判定 C の後に製品・test の変更は無い（この記録 commit は本書だけ）
 - 未確認事項: なし
 - 担当・モデル: Claude（Anthropic）。B・発見 C の session とは別の新しい session（前の判定 C の担当とも別）。同じ系列なので、共通の盲点がありうる。モデルの版は記録しない
+
+### 発見 C（2 回目、base の更新の後、2026-12-20）
+
+- 種別: 発見。入力は implementation base `3ff6c359` から head `ed632bdf` までの commit で固定した差分と、`develop` が持ち込んだ差分（`git diff a64b9fe0 3ff6c359`）の相互作用（§0 の票のとおり、本スライスの差分そのものは読み直していない）。開始時に引継ぎ票を照合した（HEAD と渡された SHA が一致、clean、`ed632bdf` が HEAD の祖先で、そこから HEAD までの差分は本書だけ、PR の状態ブロックの引き継ぐ commit と implementation base / head が一致）。最初の起動指示の SHA は誤っていて照合で止め、進行役が状態ブロックと起動指示を直してから始めた。PR の timeline に、§6 に記録した物（2026-12-20 02:36 のコメント）の後の新着は無かった
+- 使用した evidence bundle の取得案内・状態: 未生成（commit で固定した diff を直接読んだ）
+- 機械検査（HEAD の記録 commit の前の tree）: `contract-audit` は違反なし（検査 1〜9）。`docs-audit` は検査 1・2 に違反なし（警告 7 件は検査 3 の harvest の頃合い）。AC6 の検索: `git diff --name-only 3ff6c359 HEAD` は §3 の 8 file、新しい test の `.meta`、本書、`docs/README.md`。`_unstableSceneIds`・`TrackSceneStability`・`_sceneDirectorBound` は `unity/Assets` で 0 件。Runtime の差分に `public` を含む行の追加・削除は無く、`_sceneEventSubject.OnNext` の行に差分は無い
+- 新しい base での数え直し（source の読み）: `_sceneEventSubject.OnNext` を直接呼ぶ所は 8 か所（`Instances.cs` 810、`Loading.cs` 1320・1325・1582、`Unloading.cs` 411・422・511・725）、`TransitionSceneState` を呼ぶ所は 8 か所、`TakeClaim` は 3 か所、`PhasePreUnload` を呼ぶ所は 2 か所、`Quarantine` を呼ぶ所は 4 か所、`_currentScenes` から組を外すのは撤去・取消の掃除・閉鎖の 3 か所で、§6 の数と一致する。製品の code で `OnSceneEvent` を購読するのは今も `UpdateSystemHost` と `VfxSystem`（と Editor の probe）だけで、SS-4 は購読者を足していない（I3）
+- §6 の「発見 C へ渡す事項」の読み:
+  - (a) Switch・GoBack の 1 回の遷移の中の開いた区間: `SceneTransitions.RunAsync`（237〜252 行）は `_scenes.Remove(from)` の終わり（`fromEnd`）を待ってから `_scenes.Add(to)` を出す。from の組は終わりの時に辞書から外れ（`Unloading.cs` 499 行）、to の組は `Loading.cs` 1309 行で辞書に入るので、その間は読み口が false で gate が開く。前の base の旧い `SwitchSceneCore` も `UnloadSceneRequest` を待ってから `AddScene` を呼んでいた（`a64b9fe0` の `SceneDirector.Transitions.cs` 176・182 行）ので、この区間は SS-4 で新しく出来た物ではない。前の host も `Removed` で名前を外し `PreLoading` で入れるので同じ区間で開く。I1 の差ではなく、「全体で 1 つの gate」の意味（§1 の対象外）も変えない。from の解放が失敗した時は、遷移の層が `Fail(RemoveFrom)` で Add しない。from は隔離されて終わるので新しい gate は開き、前の host は閉じたままになる。これは I2・AC1 が狙う差そのものである
+  - (b) 旧い遷移計画の削除: `ExecuteTransitionPlan`・`CreateTransitionPlan`・`TransitionPlanned` は source から消えた。`UnloadSceneRequest` を呼ぶ所は `UnloadScene`（`Unloading.cs` 37 行）と `BeginUnload`（`Operations.cs` 64 行）の 2 か所だけになった。新しい `SceneDirector.Transitions.cs` は `_transitions` へ転送するだけで、撤去の本体を直接呼ばない。I1 の探索した境界の経路が 1 つ減っただけで、所有を取る所と `PhasePreUnload` へ来る経路は増えていない
+  - (c) `UnloadSceneRequest` の `catch when (showCalled)`（`Unloading.cs` 190〜195 行）: 捕まえるのは `RemoveScene` の await が戻った後に `FirstSubtreeFailure` を投げ直す所と、Show・`ThrowIfClosed` の例外である。解放の失敗の時は、`RemoveScene` の中で `Quarantine`（`TreeClosure.cs` 752〜780 行）が個体を終わらせ、所有を外して（`DetachClaim`）、終わりを公開してから戻る。`RemoveScene` は `ReleaseClaims` で所有を外し終えてから戻る（`Unloading.cs` 269・274 行）。catch の中は `TryHideAfterBodyFailure`（読込表示の Hide とログだけ）で、通知・所有・終わり・辞書に触れない。旧い Add の側の Hide の変更（`Loading.cs` 180〜240 行）も、表示と span だけを扱う。どちらも読み口の入力（辞書、`IsEnded`、`Claim`、lifecycle の状態）を変えない
+- 現在の問いを阻害する findings: なし
+- 阻害しない findings: なし（前の発見 C の「阻害しない findings」2 件は変わらず、扱いも同じ）
+- 後続スライスへ移送する findings: なし
+- 判定 C へ渡す事項:
+  - 再利用の点検（flow.md の「限定 run と patch の run の再利用」）の入力: 前の run を取った head は `ff01ee83`。`D`（`git diff --name-only ff01ee83 ed632bdf -- . ':!docs'`）は `develop` の 32 file（`.meta` を除く）で、製品の file を含むので手順 2 の限定 run は取り直しになる。発見 C の読みでは、`D` は patch が触る `UpdateSystemHost.cs`・`SceneDirector.Operations.cs` を含まず、名指しの test の file（`SceneUpdateActivationGateTests.cs`）と、その入力の基底・fake（`SceneOperationTestBase`、`SceneDirectorTestBase`、`TestableSceneDirector`、`TestSceneBase`）も含まない（`FakeLoadingDisplay.cs` は `D` に在るが、`SceneDirectorTestBase` は `TestableSceneDirector` の `NullLoadingDisplay` を使う）。runner・`Packages/`・`ProjectSettings/` も含まない。手順 4 は、`D` の製品の file（`Unloading.cs`・`Loading.cs`・`SceneDirector.cs` など）が patch の経路に届くかを判断担当が決める。上の (c) の読みでは、Hide の扱いの変更は読み口の入力と通知を変えない
+  - B の T1（head `ed632bdf`、941 件 Passed）は B の観測なので判定の入力にしない（§6）
+- 実行したテストコマンド: なし（読むだけ）
+- 未確認事項: 上の読みは source の読みで、Unity では確かめていない
+- 担当・モデル: Claude（Anthropic）。B・前の発見 C・判定 C の session とは別の新しい session。同じ系列なので、共通の盲点がありうる。モデルの版は記録しない
 
 ### 全回帰ゲート
 
