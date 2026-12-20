@@ -16,7 +16,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
         internal readonly struct Window
         {
             public Window(int tick, Kind kind, ulong thread, int start, int end, long? bytes,
-                int allocationEvents = 0, long? smallestEvent = null)
+                int allocationEvents = 0, long? firstEvent = null, long? secondEvent = null, int firstSample = -1)
             {
                 Tick = tick;
                 Kind = kind;
@@ -25,7 +25,9 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
                 End = end;
                 Bytes = bytes;
                 AllocationEvents = allocationEvents;
-                SmallestEvent = smallestEvent;
+                FirstEvent = firstEvent;
+                SecondEvent = secondEvent;
+                FirstSample = firstSample;
             }
 
             public readonly int Tick, Start, End;
@@ -33,7 +35,8 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             public readonly ulong Thread;
             public readonly long? Bytes;
             public readonly int AllocationEvents;
-            public readonly long? SmallestEvent;
+            public readonly long? FirstEvent, SecondEvent;
+            public readonly int FirstSample;
         }
 
         internal readonly struct Totals
@@ -107,6 +110,20 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             var expected = new[] { 0, 1, 1, 2, 0, 2 };
             var events = 0;
             var complete = true;
+            Window nested = default;
+            long? overhead = null;
+
+            // AC1 の B - A = 4096 を使い、単独対照が欠けても既知の断片同士を照合する。
+            // この差は検査専用。欠測した窓の Bytes や Totals を補完しない。
+            void CheckEvent(long? observed, int payload)
+            {
+                if (!observed.HasValue) return;
+                Require(observed >= payload, "Raw control includes a GC.Alloc smaller than its known payload");
+                var difference = observed.Value - payload;
+                overhead ??= difference;
+                Require(overhead == difference, "Raw control allocation differs from its known schema");
+            }
+
             foreach (var window in windows)
             {
                 var tick = window.Tick - offset;
@@ -114,9 +131,19 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
                 var count = window.Kind == Kind.Tick ? expected[tick] : tick == 5 ? 1 : 0;
                 events = checked(events + window.AllocationEvents);
                 complete &= window.AllocationEvents == count;
-                var minPayload = tick == 2 ? LargePayload : SmallPayload;
-                Require(!window.SmallestEvent.HasValue || window.SmallestEvent >= minPayload,
-                    "Raw control includes a GC.Alloc smaller than its known payload");
+                if (window.AllocationEvents == 0) continue;
+                CheckEvent(window.FirstEvent, tick == 2 ? LargePayload : SmallPayload);
+                CheckEvent(window.SecondEvent, tick == 5 ? LargePayload : SmallPayload);
+                if (tick == 5)
+                {
+                    // Measure が外窓 → 受付の順を検査済み。最初の event が受付内であることも確認する。
+                    if (window.Kind == Kind.Tick) nested = window;
+                    else Require(window.FirstSample == nested.FirstSample && window.Bytes == nested.FirstEvent,
+                        "Nested request does not contain the first Tick allocation");
+                }
+                if (window.Bytes.HasValue && window.AllocationEvents == 2)
+                    Require(window.Bytes == checked(window.FirstEvent + window.SecondEvent),
+                        "Raw control total differs from its allocations");
             }
             // An entirely silent GC.Alloc stream is decided by the independent witnesses.
             // A partial or extra event sequence must not hide behind missing metadata.

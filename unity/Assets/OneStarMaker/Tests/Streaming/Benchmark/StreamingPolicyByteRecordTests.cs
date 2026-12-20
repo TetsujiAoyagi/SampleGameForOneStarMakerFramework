@@ -137,6 +137,62 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
         }
 
         [Test]
+        public void PartialRawControlsKeepKnownAllocationsWithoutProducingTotals()
+        {
+            var windows = new[]
+            {
+                Tick(0, 0, 1, 0),
+                new Window(1, Kind.Tick, Thread, 1, 3, 4112, 1, 4112),
+                new Window(2, Kind.Tick, Thread, 3, 5, 8208, 1, 8208),
+                new Window(3, Kind.Tick, Thread, 5, 8, 8224, 2, 4112, 4112),
+                Tick(4, 8, 10, 0), new Window(4, Kind.Add, Thread, 9, 10, 0),
+                new Window(5, Kind.Tick, Thread, 10, 14, 12320, 2, 4112, 8208, 12),
+                new Window(5, Kind.Add, Thread, 11, 13, 4112, 1, 4112, firstSample: 12)
+            };
+            var expected = new (long, long)[] { (0, 0), (0, 0), (0, 0), (0, 0), (1, 0), (1, 0) };
+
+            void CheckMissing(int tick)
+            {
+                var totals = Measure(windows, expected, Thread, true);
+                Assert.That(totals[tick], Is.Null);
+                CheckRawShape(windows, 0);
+                Assert.That(Qualifies(totals, 0, true), Is.False);
+                Assert.Throws<InvalidOperationException>(() => Qualifies(totals, 0, false));
+            }
+
+            void Nested(long? receipt, long? policy)
+            {
+                windows[6] = new Window(5, Kind.Tick, Thread, 10, 14, receipt + policy, 2, receipt, policy, 12);
+                windows[7] = new Window(5, Kind.Add, Thread, 11, 13, receipt, 1, receipt, firstSample: 12);
+            }
+
+            Nested(4112, null);
+            CheckMissing(5);
+            Nested(8208, null);
+            Assert.Throws<InvalidOperationException>(() => CheckRawShape(windows, 0));
+            Nested(null, 8208);
+            CheckMissing(5);
+            Nested(null, 8216);
+            Assert.Throws<InvalidOperationException>(() => CheckRawShape(windows, 0));
+
+            Nested(4112, 8208);
+            windows[3] = new Window(3, Kind.Tick, Thread, 5, 8, null, 2, null, 4112);
+            CheckMissing(3);
+            windows[3] = new Window(3, Kind.Tick, Thread, 5, 8, null, 2, 4120, null);
+            Assert.Throws<InvalidOperationException>(() => CheckRawShape(windows, 0));
+
+            windows[1] = new Window(1, Kind.Tick, Thread, 1, 3, null, 1);
+            windows[2] = new Window(2, Kind.Tick, Thread, 3, 5, null, 1);
+            windows[3] = new Window(3, Kind.Tick, Thread, 5, 8, 8224, 2, 4112, 4112);
+            CheckMissing(1);
+            Nested(4120, 8216);
+            Assert.Throws<InvalidOperationException>(() => CheckRawShape(windows, 0));
+            Nested(4112, 8208);
+            windows[6] = new Window(5, Kind.Tick, Thread, 10, 14, 12321, 2, 4112, 8208, 12);
+            Assert.Throws<InvalidOperationException>(() => CheckRawShape(windows, 0));
+        }
+
+        [Test]
         public void RawControlsRejectPartialEventsWithMissingMetadata()
         {
             var silent = new[] { Tick(0, 0, 1, 0), Tick(1, 1, 2, 0), Tick(2, 2, 3, 0),

@@ -1,6 +1,5 @@
 #nullable enable
 
-using System;
 using System.Collections.Generic;
 using System.IO;
 using Unity.Profiling;
@@ -80,7 +79,8 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             var end = checked(sample + 1 + view.GetSampleChildrenCountRecursive(sample));
             Require(end > sample && end <= view.sampleCount, "Invalid raw tree range");
             long sum = 0;
-            long? smallest = null;
+            long? first = null, second = null;
+            var firstSample = -1;
             var events = 0;
             var complete = true;
             for (var i = sample + 1; i < end; i++)
@@ -93,11 +93,16 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
                 var observed = AllocationBytes(value, integer, bytes);
                 complete &= observed.HasValue;
                 sum = checked(sum + observed.GetValueOrDefault());
-                if (observed.HasValue)
-                    smallest = Math.Min(smallest ?? observed.Value, observed.Value);
+                // 対照は最大 2 件。欠測した位置を詰めると受付後の割当が受付に化ける。
+                if (events == 1)
+                {
+                    firstSample = i;
+                    first = observed;
+                }
+                else if (events == 2) second = observed;
             }
             log.WriteLine($"raw-window|{_frame}|{Thread}|{tick}|{kind}|{sample}|{end}|{view.GetSampleMarkerId(sample)}|{(complete ? sum : (long?)null)}");
-            return new Window(tick, kind, Thread, sample, end, complete ? sum : null, events, smallest);
+            return new Window(tick, kind, Thread, sample, end, complete ? sum : null, events, first, second, firstSample);
         }
     }
 }
