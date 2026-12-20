@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `B`（完了）。次は発見 C
+- status: `C`（発見 C 完了、阻害の指摘なし）。次は判定 C
 - branch: `claude/update-activation-gate` / PR base: `develop`
 - implementation base commit: `a64b9fe05be647f87613865371ec56d899b13a60`（2026-12-20、Phase B の前に `develop` を取り込んだ。Scene System の SS-4a（PR #312）の後。経緯は §6 の base の更新）
 - implementation head commit: `ff01ee83000d78746b9b5ed085b642efd01c34bd`
@@ -17,7 +17,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で独立レビューと証拠の監査を省く）
-- 引継ぎ票: 次は発見 C（構造・契約のレビュー）。`risk: normal` なので独立レビューは省く。発見 C の後は判定 C（限定 run と P0〜P5 の patch の run）、その後に全回帰ゲート。読む範囲は既定どおり（§0〜§8。§6 に Phase B の結果と base の更新を書いた）。必要な権限: 発見 C は読むだけ。判定 C と全回帰ゲートは Unity を実行できる環境で、同じ PC で別の session が Unity を流している間は起動しない（起動の前に他の Unity の process が無い事を確かめ、在れば終わるまで待つ。2 本を同時に動かすと crash した事がある）。停止規則は §4 の差し戻し条件。引き渡さないもの: 無い。Phase C〜D は進行役の session が担当を起こす。担当は記録の commit まで行い、push と PR の状態ブロックの更新は進行役が行う（担当は状態ブロックを書かない）。owner への確認が要る時は担当が停止して進行役へ返す
+- 引継ぎ票: 次は判定 C（implementation head で、§5 の限定 run と P0〜P5 の patch の run）。発見 C は完了し、阻害の指摘は無い（§7）。`risk: normal` なので独立レビューと証拠の監査は省く。判定 C の後に全回帰ゲート。読む範囲は既定どおり（§0〜§8。§7 の「判定 C へ渡す事項」を先に読む）。必要な権限: 判定 C と全回帰ゲートは Unity を実行できる環境で、同じ PC で別の session が Unity を流している間は起動しない（起動の前に他の Unity の process が無い事を確かめ、在れば終わるまで待つ。2 本を同時に動かすと crash した事がある）。停止規則は §4 の差し戻し条件。引き渡さないもの: 無い。Phase C〜D は進行役の session が担当を起こす。担当は記録の commit まで行い、push と PR の状態ブロックの更新は進行役が行う（担当は状態ブロックを書かない）。owner への確認が要る時は担当が停止して進行役へ返す
 
 現在の承認は、revision 2 の凍結と、その後の Phase の進行まで（owner、2026-12-20）。凍結はマージを承認しない。
 今の差分は §3 の 8 file と新しい test file の `.meta`、本書、`docs/README.md` の 1 段落である。asset、asmdef は変えていない。
@@ -234,4 +234,44 @@
 ### 動作確認
 
 - `対象なし`（操作・目視の条件が無い。§5 の検証経路）
+
+## 7. Phase C
+
+### 発見 C（2026-12-20）
+
+- 種別: 発見。入力は implementation base `a64b9fe0` から head `ff01ee83` までの commit で固定した完全 diff と、凍結した本書（引き継ぐ commit `00b7fda9` の tree）。開始時に引継ぎ票の照合（HEAD・clean・implementation head が祖先で、そこから HEAD までの差分が本書だけ・PR の状態ブロックの SHA）を済ませた。PR の timeline に、§6 に記録した物の後の新着は無かった
+- 使用した evidence bundle の取得案内・状態: 未生成（発見 C は commit で固定した diff を直接読んだ。判定 C の bundle は判定 C が作る）
+- 機械検査: `contract-audit` は違反なし（検査 1〜9）。`docs-audit` は検査 1・2 に違反なし（警告 6 件は本書と無関係の既存の物）。AC6 の検索: 差分の file は §3 の 8 file、新しい test の `.meta`、本書、`docs/README.md`。`UpdateSystemHost.cs` の `_unstableSceneIds`・`TrackSceneStability` は 0 件、`InputManagerTests.cs` の `_sceneDirectorBound` は 0 件（`unity/Assets` の全体でも 3 つとも 0 件）。Runtime の差分に `public` を含む行の追加・削除は無い。`SceneEvent.cs` と `_sceneEventSubject.OnNext` の行に差分は無い。`SceneDirector.cs` の差分は comment だけ（+3 −2）。触った `.cs` は全部 `#nullable enable` で始まる
+- 構造適合: §3 の責務マップと一致する。読み口は `SceneDirector.Operations.cs` の internal の property 1 つで、field を足さず読むたびに辞書を数える。`UpdateSystemHost` は Director の参照 1 つを持ち、購読は `Added` だけ。印を先に見て、印が無ければ辞書を数えない。閉鎖は既存の `Closed` で見る。`SceneDirector` は通常の C# の class なので、host の `== null` に Unity の偽 null の問題は無い。行数の増加の点検: `TestableSceneDirector.cs` は 123 → 229 行（+86%。計画は約 185）で、50% の目安を越える。増えた分は今の規則の写しと、その記録の `UpdateActivationGateOracle` で、§3 がこの file に置くと決めた物である。写しは移行の証拠で後続の slice が消して良いと class の comment に書いてあるので、分けない。新しい test file は 386 行（計画は約 260）で、500 行の目安の内。他は計画どおり
+- 失敗経路と I1 の読み（source の読み。Unity は使っていない）: 辞書から組が外れるのは `Unloading.cs` 490 行（撤去）・710 行（取消の掃除）と閉鎖（`SceneDirector.cs` 421 行）だけで、撤去と取消の掃除はどちらも外した直後に `Removed`・`CancelCleanedUp` を出し、その間に通知は無い。写しが「名前が在るのに組が無い」を記録する順は見つからなかった。`Quarantine`（`TreeClosure.cs` 752 行）は組を辞書に残して個体を終わらせ、所有を外すので、読み口は飛ばし、写しの側も終わった個体を例外にしている。取消の掃除は、取り消す組そのものの所有を取らない（`Unloading.cs` 560〜668 行。所有を取るのは Active な子だけ）
+- 誤った実装の patch の言明の読み（push した head の code で、限定 filter `OneStarMaker.Tests.SceneSystem.` に入る事、誤りへの到達、観測する assert を追った）。どれも赤になる経路が在り、阻害の指摘は無い
+  - P0（host を base に戻す）: base の host は、隔離の後も A の名前を残す（最後の通知は AC1 が `Unloading`、AC1b が `LoadCanceled`）ので、`AssertFreshElementStarts` の `TryConsumeActivationRequest opens` が赤。AC3 の 3 件は、base の host でもロードの間・`OnPreUnLoaded` の間・ViewOut の間（`PreUnloading` の通知で名前が入る）に閉じ、`Added`・`Removed` で開くので緑。閉じた読み取りは印を消さないので `Removal_ClosesGate_UntilEnded` の最後の 2 行も緑。新しい test が使う host の口（`Coordinator`、`RequestActivation`、`TryConsumeActivationRequest`、`BindSceneDirector`）は base に全部在る
+  - P1（終わった個体を飛ばさない）: 隔離した A は状態が `Unloading` のまま辞書に残るので、読み口が true になり AC1 の同じ assert が赤
+  - P2（所有を見ない）: ViewOut の間は状態が `Stable` で、所有だけが閉じている。`AssertGateClosed` の最初の assert（`HasSceneInTransition` が true）が赤
+  - P3（host が読み口を読まない）: `Loading_ClosesGate_UntilReady` の `AssertGateClosed` で `TryConsumeActivationRequest` が true になり赤
+  - P4（host が閉鎖を見ない）: 閉鎖は辞書を空にするので読み口は false で、`ClosedDirector_KeepsGateClosed` の最後の assert が赤
+  - P5（`LoadCanceled` の組を数えない）: 取消の掃除は取り消す組の所有を取らないので、`LoadCanceled` の通知（`Unloading.cs` 675 行）の時点で、他に途中の組が無ければ読み口は false、写しは閉じている。突き合わせが違反を記録し、`TearDown` が赤になる経路が在る。どの既存の test が落ちるかは判定 C の run で記録する（§5 のとおり 0 件なら AC2 は不成立）
+- 現在の問いを阻害する findings: なし
+- 阻害しない findings（どれも凍結済み条件・常時契約への違反根拠を持たない。現スライスの実装と受け入れ条件は変えない）:
+  - `docs/README.md` の本書の段落が古い（「凍結待ち」「revision 1」「未凍結で、実装キューではない。実装は未着手」と書いてある）。Phase A で足した handoff の索引で、AC の対象外。記録 commit で直すと implementation head の固定が崩れるので、Phase D の harvest で本書を消す時に段落ごと消す
+  - `TestableSceneDirector.cs` の `TestableSceneDirector` の閉じ括弧と `UpdateActivationGateOracle` の doc comment の間に空行が無い（体裁だけ）。写しを消す後続の slice で一緒に消える
+  - 決定記録（読み方の確定。合否を変えない）: AC1 の「B の Element」は、test では `UpdateSystemRuntime.RegisterElement` で layer に登録した Element である。`UpdateCoordinator` は Element を Scene に結ばない（`UpdateBehaviourAdapter` も layer に登録するだけ）ので、B の Scene に属する Element と同じ経路を通る。AC1 の「既に動いている Element は動き続ける」はこの Element で確かめる事にする
+- 後続スライスへ移送する findings: なし
+- 判定 C へ渡す事項:
+  - P5 で `TearDown` が落ちた既存の test の名前を 1 件以上記録する（§5）。AC1b の新しい test も同じ理由で落ちるはずだが、§5 のとおり数えるのは既存の test
+  - P2 で、名指しの test の他に落ちた既存の Scene の test を記録する（0 件でも不合格にしない）
+  - 一次レビューが run で見るとした 2 点（AC2 の写しが「名前が在るのに組が無い」を記録しない事は、限定 run の `TearDown` が全部通る事で見える。`Rebind_FollowsTheNewDirector` の X の後片付けが最後まで進む事）
+  - `Added_RequestsActivation_ForDirectCoordinatorRegistration` は AC の test ではないが限定 filter に入り、P0 で緑になる見込み
+- 実行したテストコマンド: なし（発見 C は読むだけ）
+- 判定必須のうち未実行: 全部（限定 run、P0〜P5 の patch の run）。判定 C が流す
+- 未確認事項: 上の失敗経路と patch の読みは source の読みで、Unity では確かめていない
+- 担当・モデル: Claude（Anthropic）。B の session とは別の新しい session。B と同じ系列なので、共通の盲点がありうる。モデルの版は記録しない
+
+### 全回帰ゲート
+
+- 状態: 未実施
+
+## 8. Phase C'
+
+- 状態: 独立レビュー 省略（risk: normal）、証拠の監査 省略（risk: normal）
 
