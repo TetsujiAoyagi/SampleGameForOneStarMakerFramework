@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `A`（A1 初稿、A2 2 件、A3 統合案 revision 1。**未凍結。実装キューではない**）
+- status: `A3 凍結（revision 2）`。次は Phase B
 - branch: `claude/update-activation-gate` / PR base: `develop`
 - implementation base commit: `0bca1e213e7f15749cafd49667732dcc39c4db91`（2026-12-19 に取り直した `develop`。Scene System の SS-3（PR #306）の後。凍結の時に `develop` の head がここから動いていれば、§1 の現況の行番号を確かめ直す）
 - implementation head commit: `未固定`
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: revision 2 で凍結（owner、2026-12-20。指示は「レビューのコメントにある通りしてくれるなら凍結する」）。revision 2 は、PR #311 の一次レビュー（2026-12-19 15:18 のコメント。revision 1 の head `e3ba77a8` を読んだ）が「凍結の revision に足す 3 行」とした 3 つ（AC2 の写しの位置づけ、`TransitionSceneState` の comment に残る `VfxSystem` の依存、patch P0）を足し、未決事項を同レビューの 2 にある範囲の限定で閉じた版である。目的の欄の文言と、他の条件は revision 1 と同じ。採否は §5.1 の表の最後の 4 行
 - risk: `normal`（変えるのは `UpdateSystemHost` の中の判定と、`SceneDirector` の internal の読み口 1 つ、test。公開 API、asmdef、所有者・寿命、`SceneState`、`SceneEvent`、Scene の寿命の調停、並行処理を変えない。gate が開く時点は、I1 に名指しした例外を除いて、今より早くならない事を I1 と AC2 で固定する）
 - owner: root
 - created: 2026-12-19
@@ -17,9 +17,9 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で独立レビューと証拠の監査を省く）
-- 引継ぎ票: 次は A3 の凍結判断（owner）。凍結の後は Phase B の実装担当が §3〜§5 を読んで始める。読む範囲は既定どおり。必要な権限は、B は file の編集と機械検査だけ（Unity は要らない）、判定 C・全回帰ゲートは Unity を実行できる環境。停止規則は §4 の差し戻し条件。引き渡さないものは無い
+- 引継ぎ票: 次は Phase B（実装）。実装担当が、この票を含む commit の凍結記録（revision 2）を照合し、`develop` を取り込んで base を更新してから §3〜§5 を読んで始める。読む範囲は既定どおり。必要な権限は、B は file の編集と機械検査だけ（Unity は要らない）、判定 C・全回帰ゲートは Unity を実行できる環境。停止規則は §4 の差し戻し条件。引き渡さないものは無い
 
-現在の承認は、この計画の文書と Draft PR まで（owner、2026-12-12 の「Phase に入る前の計画だけなら Draft PR を出してよい」）。本書の公開は Phase B、Unity の実行、マージを承認しない。
+現在の承認は、revision 2 の凍結と Phase B の開始まで（owner、2026-12-20）。凍結はマージを承認しない。
 今の差分は本書と `docs/README.md` の 1 段落だけで、Runtime、test、asset、`.meta`、asmdef を変えていない。
 この計画は Unity で何も実行せずに書いた。行番号と呼び出し元は base commit の source を読んで確かめた。不具合が実際に起きる事は、PR #309 の branch（`claude/scene-lifetime-spike`）の test `AnalysisCounterexampleTests.Quarantine_DoesNotBlockUpdateActivation(True)` が、今の規則でも試作の規則でも落ちる、という同 PR の run の記録に依る（本書の書き手は run していない）。
 
@@ -74,7 +74,7 @@
 - 受け入れ条件:
   - **AC1（S1・I2。失敗経路）** Scene A と B を Ready にし、B の Element を 1 つ動かしておく。A の Unity Scene の unload を失敗させて `Remove(A)` する。A は `ReleaseFailed` で終わる。Director は閉じない。その後に `UpdateSystemRuntime.RegisterElement` で新しい Element を登録し、`UpdaterDriver.Update` と同じ順（`TryConsumeActivationRequest` が true なら `ActivatePendingRegistrations`、続けて `RunUpdate`）を 1 回流すと、新しい Element の `OnElementStart` と `OnElementUpdate` が 1 回ずつ呼ばれ、B の Element の `OnElementUpdate` も呼ばれる。不合格の例: `TryConsumeActivationRequest` が false のまま。Director を `Dispose` してから開く
   - **AC1b（I2。失敗経路）** 締切の前（`TestSceneBase.PreLoadAction` を止めた状態）で `Remove` して取消の掃除へ入り、その掃除の中の Unity Scene の unload を失敗させた Scene でも、AC1 と同じく gate が開く。取消の掃除を通った事を、その名前の `StateChanged(LoadCanceled)` が在り、`PreUnloading` が無い事で確かめる。隔離の 4 か所のうち、撤去の側（AC1、`Unloading.cs` 436 行）と取消の掃除の側（AC1b、685 行）を 1 つずつ通す。不合格の例: Unity のロードを止めた状態で `Remove` する（締切の後なので Ready まで遅れて通常の撤去になり、AC1 と同じ所を通る）
-  - **AC2（I1）** `TestableSceneDirector` を作る test のうち `SceneDirectorTestBase` を継ぐ物の全部で、test の中だけに置いた「今の規則の写し」と読み口を、通知のたびに突き合わせる。写しの規則は base commit の `UpdateSystemHost.cs` 113〜146 行と同じにする（`StateChanged` は状態が `Stable`・`AfterUnloading` なら名前を外し、他は入れる。`Added`・`Removed`・`CancelCleanedUp` は外す。`Ready` は見ない）。突き合わせ: 写しの集合の名前のうち、辞書に在る組の個体が終わっていない物が 1 つでも在る時、読み口は true である。集合に名前が在るのに辞書に組が無い時は、それも違反として記録する（今の規則の別の漏れである）。違反は test の assembly の static な記録に貯め、base の `SetUp` で空にし、`TearDown` の最後（Director の破棄と後片付けの後）で NUnit の言明で落とす。通知の中では投げない。log にも出さない（`LogAssert` を使う test を乱さないため）。突き合わせが空振りでない事を、集合が空でない時に突き合わせた回数が 0 より大きい事で確かめる（下の表の `Oracle_ComparesWhileScenesAreInTransition`）。覆わない物: `TestableSceneDirector` でない Director を作る test（`SceneDirectorContentLoaderTests` の一部、`SceneVariantForwardingTests`、`EditorSnapshotCandidateIntegrationTests`）と、base を継がない test（`FrameworkDebugCommandsTests`）。不合格の例: 突き合わせを新しい test にだけ掛ける。違反を log に出すだけで落とさない。`Director` の欄が最後に指す Director だけを見る（test の途中で作り直した Director と、局所変数の Director を落とす）
+  - **AC2（I1）** `TestableSceneDirector` を作る test のうち `SceneDirectorTestBase` を継ぐ物の全部で、test の中だけに置いた「今の規則の写し」と読み口を、通知のたびに突き合わせる。写しの規則は base commit の `UpdateSystemHost.cs` 113〜146 行と同じにする（`StateChanged` は状態が `Stable`・`AfterUnloading` なら名前を外し、他は入れる。`Added`・`Removed`・`CancelCleanedUp` は外す。`Ready` は見ない）。突き合わせ: 写しの集合の名前のうち、辞書に在る組の個体が終わっていない物が 1 つでも在る時、読み口は true である。集合に名前が在るのに辞書に組が無い時は、それも違反として記録する（今の規則の別の漏れである）。違反は test の assembly の static な記録に貯め、base の `SetUp` で空にし、`TearDown` の最後（Director の破棄と後片付けの後）で NUnit の言明で落とす。通知の中では投げない。log にも出さない（`LogAssert` を使う test を乱さないため）。突き合わせが空振りでない事を、集合が空でない時に突き合わせた回数が 0 より大きい事で確かめる（下の表の `Oracle_ComparesWhileScenesAreInTransition`）。覆わない物: `TestableSceneDirector` でない Director を作る test（`SceneDirectorContentLoaderTests` の一部、`SceneVariantForwardingTests`、`EditorSnapshotCandidateIntegrationTests`）と、base を継がない test（`FrameworkDebugCommandsTests`）。不合格の例: 突き合わせを新しい test にだけ掛ける。違反を log に出すだけで落とさない。`Director` の欄が最後に指す Director だけを見る（test の途中で作り直した Director と、局所変数の Director を落とす）。写しの位置づけ: 写しと `TearDown` の言明は移行の証拠であり、恒久の契約ではない。恒久の契約は AC1・AC1b・AC3〜AC5 の test である。Director の出口か通知を変える後続の slice（SS-4 の後の寿命の slice、PR #310 の第 1 段など）は、写しと `TearDown` の言明を消して良い
   - **AC3（S3）** Unity のロードを止めた Scene が在る間、`TryConsumeActivationRequest` は false。ロードが終わって Ready になると true。`OnPreUnLoaded` を止めた撤去の間は false。撤去が終わると true。ViewOut を止めた撤去の間も false（I1 の (a) の経路を名指しで通す）。false を期待する読み取りの直前には、必ず `RequestActivation()` を呼ぶ（印が無いだけで false になる空振りを防ぐ。true を返した読み取りは印を下ろす）。同じ時点で `HasSceneInTransition` も直接言明する。AC4・AC5 の読み取りも同じ
   - **AC4（I1 の端）** 接続した Director を `Dispose` した後、`TryConsumeActivationRequest` は false。未接続の時と同じ扱いにする。理由と今との差は「本文へ転記した実装制約」に書く
   - **AC5（今の漏れの 2 つ目）** ロードの途中の Scene を持つ Director X を接続した後、何も載せていない Director Y を接続し直すと、gate は Y に従って開く。今は X の名前が集合に残って閉じたままである
@@ -94,8 +94,8 @@
   - 今の規則の写し（AC2）は test の assembly にだけ置く。製品の code に残さない
   - `InputManagerTests` の reflection は、何も載せていない `TestableSceneDirector` を作って `BindSceneDirector` する形に替える（既存の test double で組む。前例は `ScenesDebugCommandTests.cs` 122 行）。言明は変えない
   - 新しい test は、作った `UpdateSystemHost` を必ず破棄する（constructor が static の `UpdateSystemRuntime` に入り、GameObject を作る）
-  - `SceneDirector.cs` の `TransitionSceneState` の comment は、gate が通知に依らなくなった事に合わせて直す（「外部購読者は状態の通知で Scene の進みを観測する」まで。`SceneDirector.cs` の差分は comment のこの 1 か所だけ）
-- 未決事項: 1 件。目的レビューが目的の欄の文言そのものに付けた指摘（§5.1 の表の「目的の文言」の行）の採否。規則により、この欄の文言への指摘は owner が裁定する。担当の立場は「文言を変えない」。指摘が挙げた 2 つの穴（gate の意味を変えない縛りが無い、写しが `SceneDirector` の側へ引っ越すだけの実装を排除していない）は、I1・S3・AC3 と、実装制約の「状態を足さない」が既に条件として持っている。
+  - `SceneDirector.cs` の `TransitionSceneState` の comment は、gate が通知に依らなくなった事に合わせて直す。ただし「外部購読者は通知を観測する」まで弱めない。`VfxSystem` は `StateChanged(PreUnloading)`・`StateChanged(LoadCanceled)` を受けて Scene 所有の instance を壊している（`VfxSystem.cs` 563 行、`24-rendering-system.md` 414 行）。これは観測ではなく正しさの依存で、Unity の unload の前にこの通知を出さない出口を足すと、VFX が unload の後まで残る（隔離の 4 か所は、どれもこの通知の後なので今は問題が無い）。comment には、この残る依存を `VfxSystem` の名前で書く。`SceneDirector.cs` の差分は comment のこの 1 か所だけ
+- 未決事項: `なし`。目的レビューが目的の欄の文言そのものに付けた指摘（§5.1 の表の「目的の文言」の行）は、owner が 2026-12-20 に文言を変えずに凍結すると裁定して閉じた。目的の欄の「約束が要らなくなる」が言うのは、gate と終わりの通知についてだけである。`VfxSystem` が `PreUnloading`・`LoadCanceled` の状態の通知を Unity の unload の前に受ける事に依る約束は残る（実装制約の `TransitionSceneState` の comment の項）。指摘が挙げた 2 つの穴（gate の意味を変えない縛りが無い、写しが `SceneDirector` の側へ引っ越すだけの実装を排除していない）は、I1・S3・AC3 と、実装制約の「状態を足さない」が条件として持っている。
 
 ## 3. 責務マップ
 
@@ -156,10 +156,13 @@
 
 | patch | 言明 | 受け入れ条件 | 名指しの test |
 |---|---|---|---|
+| P0 | `UpdateSystemHost.cs` だけを base commit の版に戻す | AC1・AC1b（赤）、AC3（緑） | 赤: `…SceneUpdateActivationGateTests.ReleaseFailed_OnRemoval_DoesNotBlockOtherScenesActivation`、`…ReleaseFailed_OnCancelCleanup_DoesNotBlockOtherScenesActivation`。緑: `…Loading_ClosesGate_UntilReady`、`…Removal_ClosesGate_UntilEnded`、`…Removal_ViewOutInProgress_KeepsGateClosed` |
 | P1 | 読み口が、終わった個体を飛ばさない | AC1 | `…SceneUpdateActivationGateTests.ReleaseFailed_OnRemoval_DoesNotBlockOtherScenesActivation` |
 | P2 | 読み口が、撤去の所有を見ない（状態だけを見る） | AC3 | `…SceneUpdateActivationGateTests.Removal_ViewOutInProgress_KeepsGateClosed` |
 | P3 | `UpdateSystemHost` が読み口を読まない（接続済みなら常に開く） | AC3 | `…SceneUpdateActivationGateTests.Loading_ClosesGate_UntilReady` |
 | P4 | `UpdateSystemHost` が、Director の閉鎖を見ない | AC4 | `…SceneUpdateActivationGateTests.ClosedDirector_KeepsGateClosed` |
+
+  P0 は誤った実装ではなく、base の code に戻す patch である。1 回の run で 2 つの証拠を判定 C の記録に残す: 不具合が base の code で再現する事（AC1・AC1b の 2 件が赤。どちらかが緑なら、その AC の test は不具合を捉えていないので不成立）と、AC3 の test が新しい実装の振る舞いではなく今の振る舞い（S3）を言明している事（AC3 の 3 件が緑。どれかが赤なら AC3 は不成立）。限定 filter は `OneStarMaker.Tests.SceneSystem.`。戻した host でも他は compile できる（新しい test が使う host の口は base に全部在り、`InputManagerTests` の接続の形も旧い host で通る）。他の test の結果は記録だけして合否に使わない。
 
   P2 は AC2 の突き合わせでも赤になるはずである（UIView を持つ Scene の撤去を通る既存の test の `TearDown`）。判定 C は、P2 を当てた限定 run で、名指しの test の他に既存の Scene の test が落ちたかを記録する。1 件も落ちなくても不合格にはしない（ViewOut が同期に済む fixture では、所有だけが閉じている時点に通知が無い）。突き合わせが効いている事の証拠は `Oracle_ComparesWhileScenesAreInTransition` と、次の P5 である。
 
@@ -203,4 +206,7 @@
 | アーキテクチャ（軽微） | 対象外の「想定外の失敗で残った Scene は本書の後も同じ」は、ViewOut の窓では成り立たない | 採用。対象外の行に差を書いた |
 | 目的 | 「遷移の途中」「動き始めなくなる」「解放が失敗」が曖昧。正常な遷移の途中で待たせる今の振る舞いを変えない事が、目的の文に無い | 条件の側で採用済み。AC1 が「動き始める」を `OnElementStart` と `OnElementUpdate` の呼び出しで定め、I2 が「終わった個体は数えない」を、I1・S3・AC3 が「今より早く開かない」を持つ |
 | 目的 | 写しが `SceneDirector` の側へ引っ越すだけの実装（通知の所で増減する数や集合）を、目的の文が排除していない | 条件の側で採用済み。実装制約が「状態を足さない（field を足さない。読むたびに数える）」と書いている |
-| 目的の文言 | 「判定のたびに直接たずねる」は手段の先取り。目的の水準では「答えを、`SceneDirector` が遷移の管理に使っている状態そのものから出す」と書き、非退行も文に入れる | 未決（owner の裁定）。担当の立場は §2 の未決事項のとおり「変えない」 |
+| 目的の文言 | 「判定のたびに直接たずねる」は手段の先取り。目的の水準では「答えを、`SceneDirector` が遷移の管理に使っている状態そのものから出す」と書き、非退行も文に入れる | 不採用（owner の裁定、2026-12-20）。文言を変えない。範囲の限定（約束が要らなくなるのは gate と終わりの通知についてだけ）を §2 の未決事項に書いて閉じた。文言を変えていないので目的レビューのやり直しは要らない |
+| 外部計画レビュー（PR #311 の一次レビュー、revision 1 の `e3ba77a8`）の 1 | AC2 の写しが、いつまで在る物かが計画から読めない。後続の slice の `TearDown` で落ちた時に、守る契約か移行の足場かが分からない | 採用。AC2 の末尾に、写しは移行の証拠、恒久の契約は AC1・AC1b・AC3〜AC5、後続の slice は消して良い、と書いた。合否は変えない |
+| 同 2 | `TransitionSceneState` の comment を「観測する」まで弱めると、`VfxSystem` が `PreUnloading`・`LoadCanceled` の通知に持つ正しさの依存が消える | 採用。`VfxSystem.cs` 563 行と `24-rendering-system.md` 414 行で確かめた。実装制約の comment の項を、依存を名前で書く形に替えた |
+| 同 3 | patch P0（`UpdateSystemHost.cs` だけを base に戻す）を足す。AC1・AC1b が赤、AC3 が緑で、不具合の再現と AC3 が今の振る舞いを言明する事を 1 回で残す | 採用。§5 の patch の表に足した。A2 の観点の再レビューは要らない（レビューの結論のとおり、3 行とも設計と既存の条件の合否を変えない。P0 は証拠を足すだけ） |
