@@ -37,7 +37,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             => UnloadSceneRequest(sceneIdentify, loadingDisplay, telemetryLevel, expected: null, target: null);
 
         /// <summary>
-        /// 通常の UnloadScene と追跡付きの BeginUnload、Add 由来の遷移計画が共有する本体。
+        /// 通常の UnloadScene と追跡付きの BeginUnload が共有する本体。
         /// 最初の照合で相手の組を固定する（expected を渡す呼び手はその組に限る）。表示の待ちから戻ったら現在の組と比べ、
         /// 同じ組だけを撤去する。別の要求で既に消えていれば撤去せず、同じ名前の次の個体やその先発には触れない。
         /// target は固定した組の寿命（無ければ null）で必ず完了させる。
@@ -159,33 +159,42 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             try
             {
-                var showedLoading = loadingDisplay != LoadingDisplayType.None;
-                if (showedLoading)
+                // Show を始めたら、Show・撤去の成否に依らず Hide を 1 回試みる（Hide は Show が呼ばれていなければ何もしない契約）。
+                // 本体（Show・撤去）が投げた時は本体の元の例外を投げ、Hide の例外は 1 回ログする。本体が成功して Hide だけが投げたら
+                // 今と同じく Hide の例外を投げる。
+                var showCalled = false;
+                try
                 {
-                    await _loadingDisplay.Show(loadingDisplay, CancellationToken.None);
-                    if (_closed)
+                    if (loadingDisplay != LoadingDisplayType.None)
                     {
-                        await _loadingDisplay.Hide(CancellationToken.None);
+                        showCalled = true;
+                        await _loadingDisplay.Show(loadingDisplay, CancellationToken.None);
                         ThrowIfClosed();
                     }
-                }
 
-                // 表示から戻った時点で固定した組と比べる。消えていれば別の要求が撤去を済ませたので、ここでは撤去しない。
-                if (IsCurrent(pair))
-                {
-                    joined = pair.Claim != null || pair.Lifetime.ClosedByAncestor;
-                    await RemoveScene(pair);
-
-                    // 部分木の中の実体の解放の失敗は、今と同じく元の例外で投げる（ラップしない）。片付けの例外では投げない。
-                    if (FirstSubtreeFailure(pair.Lifetime) is { } releaseFailure)
+                    // 表示から戻った時点で固定した組と比べる。消えていれば別の要求が撤去を済ませたので、ここでは撤去しない。
+                    if (IsCurrent(pair))
                     {
-                        ExceptionDispatchInfo.Capture(releaseFailure).Throw();
+                        joined = pair.Claim != null || pair.Lifetime.ClosedByAncestor;
+                        await RemoveScene(pair);
+
+                        // 部分木の中の実体の解放の失敗は、今と同じく元の例外で投げる（ラップしない）。片付けの例外では投げない。
+                        if (FirstSubtreeFailure(pair.Lifetime) is { } releaseFailure)
+                        {
+                            ExceptionDispatchInfo.Capture(releaseFailure).Throw();
+                        }
                     }
+
+                    removeReturned = true;
+                }
+                catch when (showCalled)
+                {
+                    showCalled = false;
+                    await TryHideAfterBodyFailure();
+                    throw;
                 }
 
-                removeReturned = true;
-
-                if (showedLoading)
+                if (showCalled)
                 {
                     await _loadingDisplay.Hide(CancellationToken.None);
                 }
