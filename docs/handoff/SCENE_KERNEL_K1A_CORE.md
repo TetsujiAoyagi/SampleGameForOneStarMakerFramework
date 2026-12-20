@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案。外部計画レビュー待ち。A2 の採否は §5.1）
+- status: `A`（A3 統合案 revision 2。外部計画レビュー 1 巡目を反映。採否は §5.1）
 - branch: `claude/scene-kernel-k1a`（PR の base は `develop`）
 - workflow task: `scene-k1-kernel`（2026-12-20 に `start` 済み）
 - implementation base commit: `58012ddf`（2026-12-20 の `origin/develop`。PR #313 のマージの後）。code の事実と行番号はこの commit の値
@@ -104,7 +104,7 @@
 | AC-9 | 判定 C の担当が、`KernelScenarios.cs`・`KernelContractCases.cs`・`KernelHazards.cs` を §5 の表と 1 件ずつ照合し、定義・予算・世代の上限・到達の目標・入力列・期待（期待の文の全部の項）・await の相手と期待が一致する事を確かめる | E2・E3・E4 | 期待の項を code で省く、予算を下げる、await の期待を入れ替える、のどれでも表と食い違う |
 | AC-10 | 同じ run で、各シナリオの宣言した到達の目標（§5）に全部届いた事を示す行が在り、E7 の決定性の検査に違反が無い | E2・E7・I4 | 初期状態しか見ない探索、鍵が状態を取りこぼして枝を探さない探索は、目標に届かず `FAIL` になる。入力の再生で違う状態に着く中核は E7 で `FAIL` になる |
 
-AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。
+AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。AC-10 の行には `key:covers_all_fields` の `PASS` を含む。
 
 合格例と不合格例（読み違えやすい所だけ）:
 
@@ -126,13 +126,13 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。
 | 名前の枠 | 名前ごとの状態（空き・保持中（どの個体か）・隔離）と、待っている世代の順 | 同じ名前の排他、世代の順、隔離 |
 | 待ち手 | 要求と Remove の結果 | 中核が、決まった事実の時点で 1 回だけ決着させる |
 
-**段の表**（製品の hook の対と同じ形。深さ 5 と 6 を分ける。研究のモデルは 1 つにまとめていた）
+**段の表**（製品の hook の対と同じ形。深さ 5 と 6 を分ける。研究のモデルは 1 つにまとめていた）。片付けの順は今の取消の掃除と同じ `OnAfterUnLoaded` → Scene 所有の asset の解放 → `Dispose` である〔事実: `SceneDirector.Unloading.cs:700-717`〕。**解放の失敗は、深さ 3 の unload と深さ 1 の asset の解放の両方で起こりうる**（研究のモデルは `X_PHYS` と `X_SCOPE` の両方で `releaseFailed` を受ける。外部計画レビューの指摘 3）。どちらも同じ扱い（枠の隔離、残りの出口を走らせない、子の後に `ReleaseFailed` で終わる）にする
 
 | 深さ | 段 | 入る（前進） | 出る（片付け） | 取消 | 出口が要る時点 | 入る時の `SceneState` | 出る時の `SceneState` |
 |---|---|---|---|---|---|---|---|
 | 0 | 名前の枠 | 枠を取る | 枠を返す | — | 成功した時 | `None` | — |
-| 1 | scope | scope を作る | `Dispose` | — | 成功した時 | `None` | （下の注） |
-| 2 | PreLoad | `OnPreLoaded(ct)` | `OnAfterUnLoaded` と Scene 所有の asset の解放 | できる | **始めた時** | `PreLoading` → 成功で `PreLoaded` | `AfterUnloading` |
+| 1 | scope | scope を作る | Scene 所有の asset の解放 → `Dispose`（解放は失敗しうる → 隔離） | — | 成功した時 | `None` | （下の注） |
+| 2 | PreLoad | `OnPreLoaded(ct)` | `OnAfterUnLoaded` | できる | **始めた時** | `PreLoading` → 成功で `PreLoaded` | `AfterUnloading` |
 | 3 | 実体 | 実体のロード（止められない。失敗しうる） | unload（失敗しうる → 隔離） | できない | 成功した時 | `Loading` → 成功で `Loaded` | `Unloading` → `Unloaded`（論理の段へ入った個体だけ） |
 | 4 | 必須の子 | 必須の子の Ready を待つ（guard だけ。port を呼ばない） | 無し | — | — | `WaitLoadChildScene` | — |
 | 5 | 論理 | `Initialize`（`OnInitialize`）→ 閉じていなければ `OnLoaded(ct)` | `OnPreUnLoaded` | できない | 成功した時 | 成功で `Initializing` | `PreUnloading` → `PreUnloaded` |
@@ -167,17 +167,20 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。
 | 出口 | 閉鎖の根 | 根でない個体 |
 |---|---|---|
 | 表示・論理（退場） | 子が全部終わった | 子孫が全部「静か」（論理の段を出たか入っておらず、利用者の hook が走っていない） |
-| 実体の unload | （退場の条件に含まれる） | 同じ閉鎖の仲間が全部退場した |
-| 後始末（`OnAfterUnLoaded` 以降） | 同上 | 同じ閉鎖の仲間の実体が全部外れた |
+| 実体の unload | （退場の条件に含まれる） | 同じ閉鎖の仲間（**閉鎖の根を除く**）が全部退場した |
+| 後始末（`OnAfterUnLoaded` 以降） | 同上 | 同じ閉鎖の仲間（**閉鎖の根を除く**）の実体が全部外れた |
 | 終わり | 子が全部終わった | 子が全部終わった |
 
 「同じ閉鎖の仲間」は、個体が最初に閉じた時の閉鎖の根で決まる。先に自分で閉じていた枝は、後から祖先が閉じても別の仲間のままである。
 
+- **閉鎖の根は、根でない個体の待ちの相手に入らない。** 根は子が全部終わるまで退場しないので、根を待ちに入れると、根は子の終わりを、子は根の退場を待って循環する（例: `child_end_restarts_parent` で Ready の P・D に Remove(P)）。研究のモデルも S6・S16 で根を除く（外部計画レビューの指摘 1）。
+- **「実体が外れた」の定義:** 終わった、**または解放の失敗が確定した（枠を隔離した）**、または閉じていて実体を持たず実体の出し入れが進行中でない。解放に失敗した個体は子の終わりを待つので、その実体が外れる事を子の後始末の条件にすると循環する（例: `release_failed_waits_children` の M と L）。研究のモデルの `released()` と同じ（外部計画レビューの指摘 2）。
+
 **名前の枠**
 
 - 枠は世代の順に渡す。同じ名前の前の世代が全部終わるまで、次の世代は深さ 0 へ入れない。
-- 実体の解放に失敗したら枠は隔離になる。隔離された名前への `Add` は拒否する。隔離された名前の、まだ枠を取っていない個体（先に受理された次の世代、親が作った子）は、枠を待たずに失敗する（R7 の閉じる規則）。必須の子なら親も失敗する。
-- 実体の解放に失敗した個体は、残りの出口を走らせず、子が全部終わってから `ReleaseFailed` で終わる。
+- 実体の unload か Scene 所有の asset の解放（以下まとめて「解放」）に失敗したら枠は隔離になる。隔離された名前への `Add` は拒否する。隔離された名前の、まだ枠を取っていない個体（先に受理された次の世代、親が作った子）は、枠を待たずに失敗する（R7 の閉じる規則）。必須の子なら親も失敗する。
+- 解放に失敗した個体は、残りの出口を走らせず、子が全部終わってから `ReleaseFailed` で終わる。
 
 **受理・拒否・合流・完了**
 
@@ -193,7 +196,7 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。
 - 需要は個体ごとの数で、未決着か保持中の直接の要求の数 + 需要の在る閉じていない子が居るか、である。要求は 1 件ずつ数える（上限で丸めない）。見直すのは事実を書いた時（取り下げ、子が閉じた）で、個体が終わった時ではない。Ready の前で、要求の持ち物の個体の需要が 0 になったら「閉じた（取り下げ）」を書く。
 - 必須の子への Remove は、必須だけで繋がる鎖の上に Ready の前の親が居る間は受理して覚えるだけにし、その親が Ready に達した後で効かせる。祖先にも遅らせた Remove が在る時は、上の物が先に効く。
 - `AddChild` の子は、親が Active でなければ親の Active で始まる（Δ6）。名前だけの `Add` が祖先を作った時も、子は親の Active で始まる（Δ7）。今の製品はどちらも違う（Δ6: 親の Ready の後、Δ7: 親の PreLoaded の間）。中核は研究の設計のまま Δ を含めて書き、契約の例で印を付ける（§5）。採否は K2。
-- 失敗の 3 分類: 片付けの hook の例外は記録して続ける。実体の解放の失敗は隔離と `ReleaseFailed`。閉鎖は別の理由。閉じた後に戻った前進の hook の例外は記録だけで、要求には返さない（Δ1）。
+- 失敗の 3 分類: 片付けの hook の例外は記録して続ける。解放の失敗（実体の unload・Scene 所有の asset の解放）は隔離と `ReleaseFailed`。閉鎖は別の理由。閉じた後に戻った前進の hook の例外は記録だけで、要求には返さない（Δ1）。
 
 **不変条件**（括弧は §5 の検査の記号）
 
@@ -222,7 +225,7 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。
   - 一様な入れ子の順、遅らせた解放、予算、隔離の解除。→ K3・K4
   - 独立の asmdef へ移すか。→ K2（owner の承認）
 - 判定定義:
-  - **GO:** AC-1〜AC-8 の全部が満たされる。
+  - **GO:** AC-1〜AC-10 の全部が満たされる。
   - **NO-GO:** どれか 1 つでも満たされない。差し戻して直す。
 - **最初の判断点（Phase B の中）:** B は、契約の例と反例の検査を先に書き、中核を書く途中で、隔離と再生成の反例（E5）を通した所で 1 回止まって確かめる。次のどれかに当たったら、実装を進めずに Phase A へ戻す（[新しい事実の分類](../../.agents/skills/osm-workflow/references/phases-and-handoff.md#新しい事実の分類) の A 再開に当たる。規則の組が変わるため）: (a) R7 の閉じる規則を 3 つ目以上に増やさないと通らない、(b) 子の種類か定義の順ごとの分岐を閉じる規則か pump に足さないと通らない、(c) 片付けを始める箇所を 2 つ以上にしないと通らない。戻した後、主担当が記録し、owner が試作の打ち切りか、規則の組の改訂（新しい revision）かを決める。打ち切りの時に残す物（契約の例と反例の一覧は、K1b と今の実装の改善の入力にする）も、その時に決める。
 - 探索の所要（E2）が 900 秒を超えたら、または CI の job（上限 20 分）が所要で落ちたら、B は予算を減らさずに止め、所要の内訳（シナリオごと）を記録して Phase A へ戻す。予算を減らすのは検査の範囲を変える判断なので、A の revision で決める。
@@ -271,7 +274,7 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。
 | `Program.cs` | 引数（`--only <id>`、繰り返し可）、全検査の実行、`PASS` / `FAIL` / `INCOMPLETE` の行、所要の行、終了コード | 120 |
 | `FakeKernelPort.cs` | 偽の port。始まった段を処理待ちにするか、探索が選べば段の開始の中で同期に完了させる。効果を受けた時に、探索が選べば同期に API（Remove・Add）を呼ぶ（再入の探索）。効果・`SceneState` の遷移（個体ごとの `SceneLifecycleManager` に適用）・要求と Remove の結果を記録する。論理の段の入口を `Initialize` → `IsClosed` → `OnLoaded` の 2 つで行う | 300 |
 | `KernelInvariants.cs` | S1〜S23、C1、L1、L2 を、偽の port の記録と、必要な所だけ `KernelSnapshot` から判定する | 400 |
-| `KernelExplorer.cs` | 状態の全探索。入力の列の再生で状態を作り（中核を複製しない）、中核と偽の port の object の全部の field を reflection で決まった順に並べて鍵を作り、重複を除く（欄を選んで書かない。A2 の指摘）。同じ列を 2 回再生して鍵と効果の列が一致する事を見る（E7）。到達の目標の達成を数える。上限に当たったら `INCOMPLETE`。反例の手順を出す | 350 |
+| `KernelExplorer.cs` | 状態の全探索。入力の列の再生で状態を作り（中核を複製しない）、中核と偽の port の object の全部の field を reflection で決まった順に並べて鍵を作り、重複を除く（欄を選んで書かない。A2 の指摘）。ただし偽の port が持つ `SceneLifecycleManager` は、その時の `State` だけを鍵に写し、計測の値（`Stopwatch`・経過時間）を入れない。偽の port の、出力だけに使う記録（効果・遷移・結果の列）は鍵に入れず、検査の判定に使う port の状態（処理待ちの段、実体の数、`PreUnloading`・`LoadCanceled` を書いたか等）は入れる。除く物は、この 2 つを名指しした一覧だけにし、一覧は README に書く（外部計画レビューの指摘 5）。鍵を作る時に辿った field の一覧を返し、検査 `key:covers_all_fields` が、中核の 3 つの型（`SceneKernel`・`KernelInstance`・`KernelNameSlots`）の全部の field が一覧に在る事を直接確かめる（外部計画レビューの指摘 7）。同じ列を 2 回再生して鍵と効果の列が一致する事を見る（E7）。到達の目標の達成を数える。上限に当たったら `INCOMPLETE`。反例の手順を出す | 350 |
 | `KernelScenarios.cs` | §5 の 17 シナリオの定義・予算・世代の上限 | 150 |
 | `KernelContractCases.cs` | §5 の契約の例 15 件（入力列と、先に書いた期待） | 400 |
 | `KernelHazards.cs` | §5 の await の地図 15 件 | 150 |
@@ -342,7 +345,7 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。
   | S3 | 同じ名前の枠を持つ個体は 1 つ |
   | S4 | 出口を走らせるのは出口の要る段だけ（PreLoad は始めた時から、他は成功した時から） |
   | S5 | 閉じた個体は前進しない・Ready に達しない。閉じた個体の下に閉じていない個体は居ない * |
-  | S6 | 同じ撤去の仲間が全部退場するまで、誰も実体の unload を始めない |
+  | S6 | 根でない個体は、同じ撤去の仲間（閉鎖の根を除く）が全部退場するまで、実体の unload を始めない |
   | S7 | 要求は、個体が Ready に達したか終わった時に決着している |
   | S8 | Ready は Active の個体だけ。必須の子は全部 Ready で閉じていない |
   | S9 | 隔離した名前の枠を取る個体は居ない |
@@ -352,7 +355,7 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。
   | S13 | 需要の無い要求の持ち物は Ready に達しない |
   | S14 | 閉鎖の根は、子孫が全部終わってから退場を始める |
   | S15 | 要求の結果は個体が閉じた原因と合う。解放の失敗で終わった個体の要求には解放の例外が載る |
-  | S16 | 同じ撤去の仲間の実体が全部外れるまで、誰も後始末の hook を始めない |
+  | S16 | 根でない個体は、同じ撤去の仲間（閉鎖の根を除く）の実体が全部外れる（§2.3 の定義。解放の失敗の確定を含む）まで、後始末の hook を始めない |
   | S17 | Add の結果は個体の終わりより前に決着しない（Ready と取り下げを除く） |
   | S18 | 必須の子が失敗したら、Ready の前の親は「失敗」で閉じている * |
   | S19 | 実体のロードは、定義の持ち物の子孫（孫以下を含む）の PreLoad が全部済んでから始まる |
@@ -360,7 +363,7 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。
   | S21 | 出口の要る段を残して終わらない（解放の失敗で終わる時を除く） |
   | S22 | 個体の `SceneState` の遷移は、`SceneLifecycleManager` の許可表の物だけ（例外が出たら違反） |
   | S23 | 実体の unload を始める前に、その個体の `PreUnloading` か `LoadCanceled` が書かれている |
-  | C1 | 同じ入力列で、個体を見る順を前からと後ろからにした 2 つの中核の、効果の列（個体の番号に依らない形）・要求と Remove の結果・個体の数が一致する |
+  | C1 | 同じ入力列で、個体を見る順を前からと後ろからにした 2 つの中核を、各 pump の後で比べ、次が一致する: (a) 個体を（名前, その名前の中の世代）で指した状態の集合（親も同じ形で指す。研究のモデルの `canon()` と同じ）と個体の数、(b) 個体ごとの効果の列、(c) 要求と Remove の結果。**別の個体の効果どうしの前後は比べない**（独立な兄弟の PreLoad の開始の前後は見る順で入れ替わってよい。外部計画レビューの指摘 6）。個体どうしの順の契約は S1・S2・S6・S14・S16・S19・S23 が見る |
   | L1 | 完了しうる段が 1 つも無い状態では、どの個体も「終わった」か「閉じていない Ready」で、未決着の要求と Remove が無い |
   | L2 | 1 回の pump の中の、進める規則の歩の数が 10,000 以下（回り続ける pump を捕まえる。研究 §14 の 4） |
 
@@ -368,7 +371,7 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。
 
   | id | 定義 | 入力列と期待 | 期待の出どころ |
   |---|---|---|---|
-  | `preload_cancel_runs_cleanup` | A: 根 | Add(A) → A の要求を取り下げ → A の PreLoad が取消で戻る。期待: 次に始まる段は PreLoad の出口（`OnAfterUnLoaded` と asset の解放）。それを完了させると、A は取り下げで終わり、枠は空く | `SceneDirectorCancellationTests.CleanupCanceledScene_CallsAfterUnLoad` |
+  | `preload_cancel_runs_cleanup` | A: 根 | Add(A) → A の要求を取り下げ → A の PreLoad が取消で戻る。期待: 次に始まる段は PreLoad の出口（`OnAfterUnLoaded`）。それと scope の出口（Scene 所有の asset の解放 → `Dispose`）を完了させると、A は取り下げで終わり、枠は空く | `SceneDirectorCancellationTests.CleanupCanceledScene_CallsAfterUnLoad` |
   | `preload_failure_runs_cleanup` | A: 根 | Add(A) → PreLoad が失敗。期待: 次は PreLoad の出口で、要求はまだ決着していない。流すと、A は失敗で終わり、要求は失敗（解放の例外なし）で決着する | `SceneDirector.Unloading.cs` の取消の掃除（AfterUnload → ReleaseScene → Dispose） |
   | `load_failure_then_release_failure` | A: 根 | Add(A) → PreLoad 成功 → 実体のロード成功 → 論理の入口が失敗。期待: A は「失敗」で閉じ、要求はまだ決着していない。続く実体の unload が解放の失敗で戻ると、A は `ReleaseFailed` で終わり、要求は「失敗」と解放の例外の両方で決着し、名前 A は隔離になる。次の Add(A) は拒否され、個体は増えない | `SceneFailureReclaimTests.ReclaimReleaseFailure_RequestsSettleWithCleanupFailure` |
   | `required_child_failure_fails_parent` | P: 根、C: P, 必須 | Add(C) → P の PreLoad 成功 → C の PreLoad 失敗。期待: P も C も「失敗」で閉じる（P は取り下げではない）。流すと両方とも失敗で終わり、C を求めた要求は失敗で決着する | `05-scene.md` §5.14「Ready の前の失敗」 |
@@ -376,7 +379,7 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。
   | `tree_preload_before_physical_load` | P: 根、M: P, 必須、N: P, 必須、L: N, 必須 | Add(P) → P・M・N の PreLoad 成功（L の PreLoad は走っている）。期待: P は実体のロードを始めていない。L の PreLoad が失敗すると、P も失敗で閉じ、実体のロードは 1 つも始まっていない。流すと全部が終わり、実体は 1 つもロードされない | `SceneDirector.Loading.cs` の `LoadSceneBase` の再帰 |
   | `third_request_keeps_demand` | A: 根 | Add(A) を 3 回 → 要求を 2 件取り下げ。期待: A は閉じず、未決着の要求は 1 件。A を Active まで進めて `OnStabled` を戻すと、残った要求は Ready で決着する | 研究 §14 の 8 |
   | `child_end_restarts_parent` | P: 根、D: P, 要求 | Add(D) → P と D を Ready まで進める → Remove(P)。流すと、外からの入力なしで全部の個体が終わる | 研究 §14 の 4 |
-  | `quarantined_required_child` | P: 根、A: P, 必須、B: P, 必須 | Add(P) → P の PreLoad 成功 → Remove(P の 1 世代目) → Add(P) → A・B の PreLoad が取消で戻る → A・B の PreLoad の出口を完了 → A の scope の解放は成功、B の解放は解放の失敗 → P の 1 世代目の後始末を完了 → P の 2 世代目の PreLoad 成功。期待: P の 2 世代目は「失敗」で閉じ、A・B の 2 世代目はどの段も始めていない。流すと全部が終わる | 研究 §14 の 1 |
+  | `quarantined_required_child` | P: 根、A: P, 必須、B: P, 必須 | Add(P) → P の PreLoad 成功 → Remove(P の 1 世代目) → Add(P) → A・B の PreLoad が取消で戻る → A・B の PreLoad の出口を完了 → A の scope の出口は成功、B の scope の出口（Scene 所有の asset の解放）は解放の失敗（B は隔離）→ P の 1 世代目の後始末を完了 → P の 2 世代目の PreLoad 成功。期待: P の 2 世代目は「失敗」で閉じ、A・B の 2 世代目はどの段も始めていない。流すと全部が終わる | 研究 §14 の 1 |
   | `ancestor_with_own_demand_survives` | P: 根、D: P, 要求 | Add(D) → Add(P) → P の PreLoad・実体・論理・表示が成功 → D の PreLoad が失敗 → P の `OnStabled` が戻る。期待: P は Ready で閉じていない。流すと、D は失敗で終わり、D の要求は失敗で決着する | `SceneFailureReclaimTests.AutoCreatedAncestorJoiner_ChildPreLoadFault_AncestorReachesReady` |
   | `ondemand_child_starts_at_parent_active` | P: 根、D: P, 要求 | Add(D) → P の PreLoad 成功。期待（Δ7 の印）: D はどの段も始めていない。P の実体・論理・表示が成功すると、期待（Δ6 の印）: P の `OnStabled` は始まって戻っておらず、D の PreLoad は始まっている。**今の製品と違う事を意図した例**（今は Δ7 で D の PreLoad が P の PreLoaded の間に走り、Δ6 で子は親の Ready の後に始まる） | 研究 §8.3 の Δ6・Δ7 |
   | `addchild_starts_at_parent_active` | P: 根、D: P, 要求 | Add(P) → P の PreLoad 成功 → AddChild(P の個体, D)。期待: 受理され、D の個体は P の個体の下に在り、どの段も始めていない。P の実体・論理・表示が成功すると、P の `OnStabled` が戻る前に D の PreLoad が始まる（Δ6 の印。今の製品と違う事を意図した例） | 研究 §8.3 の Δ6、`SceneDirector.Loading.cs:665-671`（今は親の Ready の後） |
@@ -410,7 +413,7 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。
   |---|---|---|
   | P1 | 閉じる規則と進める規則を、個体を見る順のまま混ぜて適用し、定義の持ち物の子を 1 歩に 1 つずつ作る | `explore:poison`、`explore:mixed_inc_req` |
   | P2 | pump が 1 巡で打ち切り、1 件進んだ後に見直さない | `case:child_end_restarts_parent` |
-  | P3 | PreLoad が失敗・取消で戻った時に、PreLoad の出口を飛ばす | `case:preload_cancel_runs_cleanup` |
+  | P3 | PreLoad が失敗・取消で戻った時に、PreLoad の出口（`OnAfterUnLoaded`）を飛ばす | `case:preload_cancel_runs_cleanup` |
   | P4 | Add の結果を、個体の終わりではなく閉じた時に渡す | `explore:single` |
   | P5 | 解放の失敗で終わった個体の要求へ、解放の例外を載せない | `case:load_failure_then_release_failure` |
   | P6 | 必須の子の失敗を親へ伝える前に、需要を見直す | `case:required_child_failure_fails_parent` |
@@ -444,10 +447,11 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。
   | P34 | `AddChild` の子を、親の Active ではなく親の Ready（`OnStabled` の戻り）の後に始める（今の製品の形） | `case:addchild_starts_at_parent_active` |
   | P35 | 論理の段へ入る前に片付けへ回った個体で、`LoadCanceled` を書かずに実体の unload を始める | `explore:single` |
   | P36 | pump が再入する（実行中の印を見ずに、受け手から呼ばれた API の中で周回する） | `case:added_effect_sync_remove`、`explore:single` |
-  | P37 | （検査の側の誤り）探索の鍵が、個体の遅らせた Remove の欄を落とす | `explore:required` の到達の目標か状態の検査 |
+  | P37 | （検査の側の誤り）探索の鍵が、個体の遅らせた Remove の欄を落とす | `key:covers_all_fields` |
+  | P38 | scope の出口の解放の失敗で、枠を隔離しない | `case:quarantined_required_child` |
   | P0 | 中核の API が事実を書かずに戻る（中核の無い状態） | 全部のシナリオ・契約の例・await の地図 |
 
-  名指しは、研究のモデルで同じ変異を最初に検出した検査を写した（P14・P21・P34〜P37・P0 は新しい例で名指した）。P37 は、鍵を作る reflection に「その欄を除く」条件を一時に足す patch で書く。名指しの検査が赤にならなければ、その規則は守られていない（AC-6 の不成立）。判定 C は、赤にならない patch を見つけたら、検査の穴として B へ戻す。
+  名指しは、研究のモデルで同じ変異を最初に検出した検査を写した（P14・P21・P34〜P38・P0 は新しい例で名指した）。P37 は、鍵を作る reflection に「その欄を除く」条件を一時に足す patch で書く（遅らせた Remove の有無は他の欄にも現れるので、探索の結果では区別できない。外部計画レビューの指摘 7）。名指しの検査が赤にならなければ、その規則は守られていない（AC-6 の不成立）。判定 C は、赤にならない patch を見つけたら、検査の穴として B へ戻す。
 
 - 全回帰ゲートの適用除外: なし（中核の source を Runtime の assembly に置くので適用する。証拠の監査を省くので、判定 C の GO の後、最終の head で 1 回流す）
 - 全回帰ゲートの実行条件: `-WithGraphics` を付けて流す（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter）
@@ -496,7 +500,20 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。
   | 契約の例を K1b で現行の実装に当てられる形にする | 初稿に無い | 採用。§2.5 の制約（観測の語彙で書く） |
   | 作らない物: 配線、突き合わせ、開発者向けの API・UI、非同期の基盤、1 つしか使わない抽象、汎用の状態機械、テレメトリの基盤、性能の最適化、前もった例外の備え | 初稿の対象外と一致する。`KernelSnapshot` は反例の表示と一部の検査だけに使い、記録の基盤にしない。所要の測定は E2 の停止の判断だけに使う | 変更なし |
 
-- 影響する A2 観点の再レビュー: 行わない。変えた所は全部アーキテクチャゲートの担当が出した直し方の採用で、目的・利用者の文言は変えていない。2 巡目は Draft PR の外部計画レビューが読む（`flow.md` の「計画の外部レビュー」）
+- 外部計画レビュー 1 巡目（2026-12-20、PR #316 の review、対象 `30f5f813`。owner が研究と Python のモデル（`159c1646`）と base の `SceneLifecycleManager` と照合した。分割は妥当との所見）。7 件とも研究のモデルの該当の行（根を除く待ち、`released()`、`X_SCOPE` の `releaseFailed`、`canon()`）を読んで確かめ、全部を採った:
+
+  | # | 重さ | 指摘 | 採否 | 直した所 |
+  |---|---|---|---|---|
+  | 1 | P1 | `root_last` の待ちの相手から閉鎖の根を除かないと、根と子が循環して止まる | 採用 | §2.3 の出る時の guard と注、§5 の S6・S16 |
+  | 2 | P1 | 解放に失敗した親を子の後始末が待つと循環する。解放の失敗の確定を「外れた」に数える | 採用 | §2.3 の「実体が外れた」の定義、S16 |
+  | 3 | P1 | scope の解放の失敗でも隔離しないと、`quarantined_required_child` の B を隔離する根拠が無い | 採用 | §2.3 の段の表（Scene 所有の asset の解放を深さ 1 の出口へ移し、失敗しうるとした）と名前の枠・失敗の分類、契約の例 2 件の文、P38 |
+  | 4 | P1 | GO に AC-9・AC-10 が入っていない | 採用 | §2.4 の判定定義 |
+  | 5 | P1 | 偽の port の `SceneLifecycleManager` の `Stopwatch` が鍵に入ると E7 が失敗する | 採用 | §3 の `KernelExplorer.cs`（鍵へは `State` だけを写し、出力だけの記録を除く） |
+  | 6 | P1 | 独立な兄弟の効果の前後は見る順で入れ替わるので、効果の列の完全一致は C1 にできない | 採用 | §5 の C1（状態は名前と世代で整列して比べ、効果は個体ごとの列だけを比べる） |
+  | 7 | P2 | P37 は探索の結果では赤にならない。欄の欠落を直接見る検査にする | 採用 | 検査 `key:covers_all_fields`、P37 の名指し |
+
+  受け入れ条件（AC-10 の中身、GO の定義）と段の表を変えたので、影響する A2 観点（アーキテクチャゲート）の再レビューの要否を見た。行わない。変えた所は全部、指摘が示した研究のモデルの規則への一致で、責務の配置・依存・公開面は変えていない（Scene 所有の asset の解放を深さ 2 から深さ 1 の出口へ移したのは段の表の 1 行で、`KernelStageTable.cs` の中に閉じる）。2 巡目は外部計画レビューが修正差分だけを読む（`flow.md` の「計画の外部レビュー」）
+- 影響する A2 観点の再レビュー（A2 の反映について）: 行わない。変えた所は全部アーキテクチャゲートの担当が出した直し方の採用で、目的・利用者の文言は変えていない。2 巡目は Draft PR の外部計画レビューが読む（`flow.md` の「計画の外部レビュー」）
 
 ## 6. Phase B 実装結果
 
