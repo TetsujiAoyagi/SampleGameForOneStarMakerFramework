@@ -429,4 +429,10 @@
 
 ## 9. Phase D
 
-未着手。
+- 担当: 進行役（owner が任せた範囲、§0）。2026-12-20。
+- マージの条件: 判定 C の GO（§7）、証拠の監査の PASS（§8）、全回帰ゲートの通過（§7、`d48663a8` で流した。製品と runner は implementation head `601ad93c` と同じ）、未解決の阻害の指摘なし（発見 C・独立レビュー・外部実装レビューの指摘は §7・§8 で解消か決定記録で閉じた）、を満たす。PR の状態ブロックと本文の要約は、マージの直前に最終の head と突き合わせる。
+- 全回帰ゲートの後の差分: `git diff --name-only d48663a8 <マージする head>` は本書と `tools/Harness/README.md` だけ（どちらも文書で全 EditMode の実行の入力に届かない。`flow.md` の「通過の後に head が変わった時」）。流し直さない。
+- 保存・引渡しの確認（受け手の別 session、進行役の session の fetch）: 判定 C の evidence bundle は `fetch` が `status=passed`、`INDEX.sha256.txt` の 227 件が全部一致。全回帰ゲートの証拠は `fetch` が `status=passed`、取得案内の 12 file が在り、`step.json`（`status=passed`・`exitCode=0`・filter 空）、`results.xml`（total 4509・failed 0・root `Passed`）、`watch-summary.json`（`stopConfirmed`・`runnerExitedAfterStop` が真）を読めた。C' の blind bundle は証拠の監査の packet を作る時に進行役が `fetch` し、285 件が全部一致した（§8）。3 つとも `locality: local`（昇格は不要。読み手は同じ PC）。未保存の採用証拠なし。
+- Evidence の日次清掃 job: 非仮想化の pwsh で `evidence schedule status` が `status=passed`。
+- harvest: `tools/Harness/README.md` の順番待ちの節の「保証の範囲」に、判定 C と全回帰ゲートの実機の観測（同時の標本 0、取り残しと古い runner の Unity を待つ、終了 stall での `xml-grace` の返却）と、札の順と起動の順の入れ替わり（判定 C の記録のみ）を足した。仕組み・上限・known limits（時計の戻りで FIFO が崩れる事を含む）・後続の問い（§2）は Phase B の README に既に在る。本書はマージの前に削除する。
+- task の `end`: owner の指示の UTC が要るので進行役は行わない。PR にコマンドを書く。
