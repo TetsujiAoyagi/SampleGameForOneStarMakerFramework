@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `C`（判定 C 完了、GO。implementation head `ff01ee83`）。全回帰ゲートの前に `develop` が進んだので、次は Phase B の base の更新
+- status: `B`（base の更新を完了。`develop` の `3ff6c359`（SS-4 の後）を merge で取り込んだ。判定 C の GO は前の implementation head `ff01ee83` に対する物）。次は発見 C
 - branch: `claude/update-activation-gate` / PR base: `develop`
-- implementation base commit: `a64b9fe05be647f87613865371ec56d899b13a60`（2026-12-20、Phase B の前に `develop` を取り込んだ。Scene System の SS-4a（PR #312）の後。経緯は §6 の base の更新）
-- implementation head commit: `ff01ee83000d78746b9b5ed085b642efd01c34bd`
+- implementation base commit: `3ff6c35904a1965fad68ecbd0d9ed724ca92ecc7`（2026-12-20、判定 C の後に `develop` を取り込んだ。Scene System の SS-4（PR #308）の後。前の base は `a64b9fe0`。経緯は §6 の base の更新）
+- implementation head commit: `ed632bdf6af99aeb1355aa4cbdc8951ec8246f0f`
 - A3 凍結記録: revision 2 で凍結（owner、2026-12-20。指示は「レビューのコメントにある通りしてくれるなら凍結する」）。revision 2 は、PR #311 の一次レビュー（2026-12-19 15:18 のコメント。revision 1 の head `e3ba77a8` を読んだ）が「凍結の revision に足す 3 行」とした 3 つ（AC2 の写しの位置づけ、`TransitionSceneState` の comment に残る `VfxSystem` の依存、patch P0）を足し、未決事項を同レビューの 2 にある範囲の限定で閉じた版である。目的の欄の文言と、他の条件は revision 1 と同じ。採否は §5.1 の表の最後の 4 行
 - risk: `normal`（変えるのは `UpdateSystemHost` の中の判定と、`SceneDirector` の internal の読み口 1 つ、test。公開 API、asmdef、所有者・寿命、`SceneState`、`SceneEvent`、Scene の寿命の調停、並行処理を変えない。gate が開く時点は、I1 に名指しした例外を除いて、今より早くならない事を I1 と AC2 で固定する）
 - owner: root
@@ -17,7 +17,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 確認済み（判定 C の session が 2026-12-20 に Artifact Storage の task `update-activation-gate` へ `evidence stage`、locality local。別 process の fetch で status passed・file 数一致（63 件）。取得案内は主の checkout の `artifacts/handoff-guides/update-activation-gate/judge-c-evidence-ff01ee83.md`（git 管理外））
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で独立レビューと証拠の監査を省く）
-- 引継ぎ票: 次は Phase B の base の更新。全回帰ゲートを 2026-12-20 13:00 JST に始めた後、SS-4（PR #308）が `develop` へマージされた（`3ff6c359`）。SS-4 は `SceneDirector` の Loading・Unloading・Transitions・Instances・`SceneLifetime` などを変え、`SceneDirectorTestBase` を継ぐ test も足した（`git diff --name-only a64b9fe0 3ff6c359`）。読み口 `HasSceneInTransition` の定義と AC2 の写しはこの領域に依るので、統合した結果は判定 C が検証した入力と実質的に違う。進行役は流していたゲートを 13:25 に止めた（XML は無く、証拠にしない）。B は `develop` を merge で取り込み、SS-4 が足した・変えた個体の終わり方と通知（§1 の現況の表と `HasSceneInTransition` の定義、I1・I2 の探索した境界）が新しい base で成り立つかを source で確かめ、§1・§3 の行番号を直し、§6 の base の更新に記録し、implementation base / head を更新する。T1 は §5 の限定 run の filter で流してよい。成り立たなければ §4 の差し戻し条件で止まる。その後は発見 C（merge が持ち込んだ差分と本スライスの差分の相互作用だけを読む）、判定 C（flow.md の「限定 run と patch の run の再利用」で取り直す範囲を決める）、全回帰ゲート。読む範囲は §0〜§7。必要な権限: 判定 C と全回帰ゲートは Unity を実行できる環境で、同じ PC で別の session が Unity を流している間は起動しない（起動の前に他の Unity の process が無い事を確かめ、在れば終わるまで待つ。2 本を同時に動かすと crash した事がある）。停止規則は §4 の差し戻し条件。引き渡さないもの: 無い。Phase C〜D は進行役の session が担当を起こす。担当は記録の commit まで行い、push と PR の状態ブロックの更新は進行役が行う（担当は状態ブロックを書かない）。owner への確認が要る時は担当が停止して進行役へ返す
+- 引継ぎ票: 次は発見 C（base の更新の後）。B は `develop` の `3ff6c359`（SS-4 の PR #308 の後）を merge で取り込み（`ed632bdf`、衝突なし）、定義が新しい base で成り立つ事を source で確かめ、T1 の限定 run を流した（§6 の base の更新）。発見 C は、merge が持ち込んだ差分（`git diff a64b9fe0 3ff6c359`）と本スライスの差分（`git diff 3ff6c359 ed632bdf`）の相互作用だけを読む。本スライスの差分の中身は前の head `ff01ee83` と同じ（§6）なので、本スライスの差分そのものの読み直しは要らない。見る点は §6 の base の更新の「発見 C へ渡す事項」。その後は判定 C（flow.md の「限定 run と patch の run の再利用」で取り直す範囲を決める。前の run を取った head は `ff01ee83`）、全回帰ゲート（`develop` が進んだ時に流していたゲートは止めて XML が無く、証拠にしない）。読む範囲は §0〜§7。必要な権限: 判定 C と全回帰ゲートは Unity を実行できる環境で、同じ PC で別の session が Unity を流している間は起動しない（起動の前に全 checkout の Unity の process を CIM で数え、在れば終わるまで待つ。他の Unity は止めない。2 本を同時に動かすと crash した事がある）。run の間に working tree を変えない（`StreamingPolicyMeasurementTests` は clean な tree を求めて落ちる。§6）。停止規則は §4 の差し戻し条件。引き渡さないもの: 無い。Phase C〜D は進行役の session が担当を起こす。担当は記録の commit まで行い、push と PR の状態ブロックの更新は進行役が行う（担当は状態ブロックを書かない）。owner への確認が要る時は担当が停止して進行役へ返す
 
 現在の承認は、revision 2 の凍結と、その後の Phase の進行まで（owner、2026-12-20）。凍結はマージを承認しない。
 今の差分は §3 の 8 file と新しい test file の `.meta`、本書、`docs/README.md` の 1 段落である。asset、asmdef は変えていない。
@@ -42,20 +42,20 @@
 
     | 終わり方 | 場所 | 状態の通知を出した後か | 終わりの通知 |
     |---|---|---|---|
-    | 撤去（`Removed`） | `SceneDirector.Unloading.cs` 493 行 | はい | `Removed`（503 行） |
-    | 取消の掃除（`CancelCleanedUp`） | 同 713 行 | はい | `CancelCleanedUp`（717 行） |
-    | **解放の失敗（`ReleaseFailed`）** | `SceneDirector.TreeClosure.cs` の `Quarantine`（752〜780 行。呼ぶ所は `Unloading.cs` の 436・483・685・704 行） | **はい** | **無い** |
+    | 撤去（`Removed`） | `SceneDirector.Unloading.cs` 502 行 | はい | `Removed`（512 行） |
+    | 取消の掃除（`CancelCleanedUp`） | 同 722 行 | はい | `CancelCleanedUp`（726 行） |
+    | **解放の失敗（`ReleaseFailed`）** | `SceneDirector.TreeClosure.cs` の `Quarantine`（752〜780 行。呼ぶ所は `Unloading.cs` の 445・492・694・713 行） | **はい** | **無い** |
     | 未登録のまま終わる（2 か所） | `SceneDirector.Instances.cs` の `EndUnregistered`（1238 行）、`TreeClosure.cs` 386 行 | いいえ（組を作る前） | 無い（集合に入っていない） |
-    | Director の閉鎖（2 か所） | `SceneDirector.cs` 406・418 行 | 場合による | 無い（閉鎖の後は通知を出さない） |
+    | Director の閉鎖（2 か所） | `SceneDirector.cs` 403・415 行 | 場合による | 無い（閉鎖の後は通知を出さない） |
 
   - `Quarantine` は、個体を `ReleaseFailed` で終わらせ、組を名前の辞書 `_currentScenes` に残し、撤去の所有を外す。通知は出さない。だから、解放に失敗した Scene の名前は、集合に残り続ける（最後の状態の通知は、呼ぶ所の順に `Unloading`・`Unloaded`・`LoadCanceled`・`LoadCanceled`）
-  - `SceneDirector.cs` の `TransitionSceneState` の comment（496〜500 行）は「外部購読者はこのイベントを見て activation 解禁可否を判定するため、SceneDirector 側で遷移通知漏れを作らないことが重要」と書いている。今の作りが、全部の出口の通知に依っている事の記録である
+  - `SceneDirector.cs` の `TransitionSceneState` の comment（494〜498 行）は「外部購読者はこのイベントを見て activation 解禁可否を判定するため、SceneDirector 側で遷移通知漏れを作らないことが重要」と書いている。今の作りが、全部の出口の通知に依っている事の記録である
   - 集合は名前が key である。`BindSceneDirector` は集合を空にしない（別の Director を接続し直しても、前の Director の名前が残る）
   - アプリの終了は、`UpdateSystemHost` を破棄した後に `SceneDirector` を閉じる（`AbstractApplicationInitializer.cs` の 1152 行と 1163 行）。閉鎖した Director に host が接続したままになるのは test の中だけである
-  - 閉鎖は `_currentScenes` を空にする（`SceneDirector.cs` 421 行）
-  - 撤去の 3 相は、所有（`pair.Claim`）を取った executor だけが進める。`PhasePreUnload` を呼ぶ所は 2 つ（`Unloading.cs` 350 行、`TreeClosure.cs` 618 行）で、どちらも先に `TakeClaim` している（`Unloading.cs` 252 行、`TreeClosure.cs` 583 行、取消の掃除の中の Active な子は `Unloading.cs` 611 行）。`PhasePreUnload` は、`PreUnloading` の通知を出した後、ViewOut の間は lifecycle の状態が `Stable` のままである（403〜411 行）
+  - 閉鎖は `_currentScenes` を空にする（`SceneDirector.cs` 418 行）
+  - 撤去の 3 相は、所有（`pair.Claim`）を取った executor だけが進める。`PhasePreUnload` を呼ぶ所は 2 つ（`Unloading.cs` 359 行、`TreeClosure.cs` 618 行）で、どちらも先に `TakeClaim` している（`Unloading.cs` 261 行、`TreeClosure.cs` 583 行、取消の掃除の中の Active な子は `Unloading.cs` 620 行）。`PhasePreUnload` は、`PreUnloading` の通知を出した後、ViewOut の間は lifecycle の状態が `Stable` のままである（412〜420 行）
   - gate を読む test は 2 件である。`UpdateSystemHostTests.TryConsumeActivationRequest_BeforeSceneDirectorBinding_ReturnsFalse` と、`InputManagerTests` の 1 件（`InputManagerTests.cs` 137〜161 行）。後者は Director を作らず、private な欄 `_sceneDirectorBound` を reflection で true にして gate を開く（151〜152 行）。ロードの間・撤去の間に gate が閉じる事を言明する test は無い
-  - 群の締切は、根の Unity のロードを始める前に立つ（`SceneDirector.Loading.cs` 1457〜1465 行）。締切の後の `Remove` は Ready まで遅らせて通常の撤去になる。取消の掃除へ入るのは締切の前（PreLoad の間など）の `Remove` である
+  - 群の締切は、根の Unity のロードを始める前に立つ（`SceneDirector.Loading.cs` 1486〜1494 行）。締切の後の `Remove` は Ready まで遅らせて通常の撤去になる。取消の掃除へ入るのは締切の前（PreLoad の間など）の `Remove` である
   - `OneStarMaker.Tests` は Editor の assembly で、`UpdaterDriver.Update` は test の中では毎 frame 走らない。test は `TryConsumeActivationRequest` と `Coordinator` を直接呼ぶ
 - UC ごとの利用者の入力: `なし`（利用者の操作が無い）
 
@@ -103,7 +103,7 @@
 |---|---|---|---|---|---|
 | `OneStarMaker/Scripts/Runtime/UpdateSystem/Hosting/UpdateSystemHost.cs` | Coordinator と driver の寿命、activation の gate | 名前の集合、`TrackSceneStability`、`_sceneDirectorBound` を消す。接続した Director の参照を持ち、gate は読み口を読む。購読は `Added` だけ | 状態は、集合と接続済みの印が「Director の参照」1 つに減る。依存 edge は今と同じ（既に `SceneDirector` を引数に取る）。public は変えない | `OneStarMaker.Tests` から、Play なしで確かめられる | 148 → 約 130 |
 | `OneStarMaker/Scripts/Runtime/SceneSystem/SceneDirector.Operations.cs` | 進行中の操作の表、閉鎖の検査、test が残数を読む口 | internal の `HasSceneInTransition` を足す | 状態を足さない。public は変えない | 同上 | 195 → 約 215 |
-| `OneStarMaker/Scripts/Runtime/SceneSystem/SceneDirector.cs` | 欄、constructor、Dispose、状態の遷移と通知 | `TransitionSceneState` の comment を 1 か所直す。code は変えない | 変えない | なし | 523 → 523 |
+| `OneStarMaker/Scripts/Runtime/SceneSystem/SceneDirector.cs` | 欄、constructor、Dispose、状態の遷移と通知 | `TransitionSceneState` の comment を 1 か所直す。code は変えない | 変えない | なし | 521 → 522 |
 | `OneStarMaker/Tests/Scene/SceneUpdateActivationGateTests.cs`（新規。`.meta` も） | gate と Scene の寿命の突き合わせの test | AC1・AC1b・AC3・AC4・AC5 の test と、突き合わせが空振りでない事の test。ViewOut を止める `UIView` の派生を file の中に持つ | `SceneOperationTestBase`（`SceneOperationTests.cs` 527 行。根が 2 つの木を `BuildTree` で作れる）を継ぐ | 自身が test | 0 → 約 260 |
 | `OneStarMaker/Tests/Scene/TestDoubles/TestableSceneDirector.cs` | Unity の I/O を除いた test 用の Director | 今の規則の写しを購読として持ち、違反と突き合わせの回数を static な記録へ貯める（AC2） | test の中だけ | 自身が test double | 123 → 約 185 |
 | `OneStarMaker/Tests/Scene/SceneDirectorTestBase.cs` | Scene の test の SetUp・TearDown | `SetUp` で記録を空にし、`TearDown` の最後で違反が無い事を言明する | 変えない | 自身が fixture | 201 → 約 212 |
@@ -111,7 +111,7 @@
 | `docs/updater/UPDATER_CURRENT_SPEC.md` | Updater の現行仕様 | `UpdateSystemHost` の節の 1 行（「Scene 側の安定状態を見ながら」→ 何を読むか） | 文書 | なし | 289 → 約 291 |
 
 - 表の path は、`docs/` で始まる行を除いて `unity/Assets/` からの相対である。
-- `SceneDirector.cs` は PR #281（計画）と SS-4 の計画も変える file である。本書が触るのは 496〜500 行の comment だけで、PR #281 は constructor とテストアクセサ、SS-4 は履歴の欄と constructor を変える。行は重ならない。
+- `SceneDirector.cs` は PR #281（計画）も変える file である。本書が触るのは 494〜498 行の comment だけで、PR #281 は constructor とテストアクセサを変える。行は重ならない。SS-4（PR #308）が同じ file の履歴の欄と constructor を変えた後の `develop` は、衝突なしに取り込めた（§6 の base の更新）。
 - `UPDATER_CURRENT_SPEC.md` は PR #265 も変える。節が違う（PR #265 は例外の隔離の記述）。
 - 読み口を `SceneDirector` に置く理由: 「遷移の途中の個体が在るか」を知っているのは Director だけで、辞書・所有・終わりの 3 つを見れば答えが出る。host が通知から同じ答えを組み立て直すと、Director の出口が増えるたびに host の写しも直す必要がある。
 - 採らなかった形: 隔離の所で終わりの通知を 1 つ出す（`SceneEvent` に種類を足す、または `Removed` を出す）。直す行は少ないが、写しは残り、次の出口でも同じ約束が要る。`Removed` を流用すると、`VfxSystem` が「解放が済んだ」と受け取る。名前が key の写しは、同じ名前の次の個体が前の個体の終わりより先に始まる形（Scene System の program が向かう先）で、前の個体の終わりの通知が次の個体の印を消す。
@@ -214,6 +214,14 @@
 ## 6. Phase B 実装結果
 
 - base の更新: Phase B の前に `develop`（`a64b9fe0`、SS-4a の PR #312 の後）を merge で取り込んだ（`f1d3e045`）。前の base `0bca1e21` からの `develop` の差分は `SceneDirector.FailedLoadCleanup.cs`、`05-scene.md`、`SCENE_SYSTEM_PROGRAM.md`、新しい test `SceneRemovedLoadFailureTests.cs`（と `.meta`）の 5 file で、§1・§3 が行番号を挙げる file に差分は無い（§1 の行番号はそのまま正しい）。program の差分は SS-4a の完了の記録で、本書が harvest を任せる §2.6 の UpdateSystem の行は変わっていない。`SceneRemovedLoadFailureTests` は `SceneOperationTestBase` を継ぐ `OneStarMaker.Tests.SceneSystem` の class なので、AC2 の突き合わせと限定 run の filter に入る。SS-4（PR #308）は 2026-12-20 の時点で `develop` に入っていない（OPEN）ので取り込んでいない
+- base の更新（2 回目、2026-12-20、判定 C の後）: 全回帰ゲートの前に SS-4（PR #308）が `develop` へマージされた（`3ff6c359`）ので、merge で取り込んだ（`ed632bdf`。自動で merge でき、衝突は無かった）。前の base `a64b9fe0` からの `develop` の差分は 42 file で、製品の code は `SceneSystem` の 19 file（遷移の層 `Transitions/` の新設、`SceneDirector.Transitions.cs` の転送への置き換え、旧い遷移計画 `SceneTransitionPlan`・`CreateTransitionPlan`・`ExecuteTransitionPlan` の削除、旧い Add・Unload の読込表示の Hide の扱い）と、SampleGame の Scene の 4 file
+  - 本スライスの差分は変わらない。`git diff 3ff6c359 ed632bdf` の file は前と同じ 11 file（§3 の 8 file、新しい test の `.meta`、本書、`docs/README.md`）で、本書を除く 10 file は、`git diff a64b9fe0 ff01ee83` と追加・削除の行が同じだった。`SceneDirector.cs` の差分は comment の 1 か所だけのまま
+  - 定義が新しい base で成り立つか（source の読み）: 成り立つ。(1) 個体が終わる所は §1 の表の 7 つのままで、増えていない（`Fix(` の呼び出しは `SceneSystem` の中で前と同じ 14 か所、`_currentScenes` から組を外すのは撤去・取消の掃除・閉鎖の 3 か所、`Quarantine` を呼ぶのは同じ 4 か所）。(2) 通知を出す所も 16 か所のまま（`_sceneEventSubject.OnNext` を直接呼ぶ 8 か所、`TransitionSceneState` を呼ぶ 8 か所）。(3) 撤去の所有を取る所と `PhasePreUnload` を呼ぶ所は同じ 3 か所・2 か所で、減ったのは旧い遷移計画が `UnloadSceneRequest` を呼んでいた経路（`ExecuteTransitionPlan`。I1 の探索した境界の経路の中に在った物）だけである。(4) 新しい遷移の層（`SceneTransitions`）は公開の `IScenes`（`Add`・`Remove`・`Find`・`Closed`）だけを使い、Director の internal に触れない（同 class の comment と、IL を検査する `SceneTransitionsBoundaryTests`）ので、終わり方も通知も Director の既存の出口を通る。(5) 読込表示の Hide の変更は、通知・所有・終わりの手順を変えない。よって `HasSceneInTransition` の定義、I1・I2 の探索した境界、`TransitionSceneState` の comment が書く `VfxSystem` の依存は、新しい base でもそのまま成り立つ。§4 の差し戻し条件には当たらない
+  - 行番号: §1・§3 の行番号を新しい base（`3ff6c359`）の位置へ直した（`Unloading.cs` は +9、`Loading.cs` は +29、`SceneDirector.cs` は −2 または −3。`Instances.cs`・`TreeClosure.cs`・`Operations.cs`・`UpdateSystemHost.cs` などは変わっていない）。§2・§5.1 は凍結した revision 2 の文なので、行番号を旧い base `a64b9fe0` の位置のまま残す。新しい base での位置は、`Unloading.cs` の 436・685 行 → 445・694 行、`Loading.cs` の 1280・1292・1457〜1465・1545 行 → 1309・1321・1486〜1494・1574 行。§7 の発見 C・判定 C の行番号は、その時の head `ff01ee83` の位置である
+  - SS-4 が足した test のうち `SceneOperationTestBase` を継ぐ class（`ReadyFirstTransitionTests`、`SceneTransitionsTests`。どちらも `OneStarMaker.Tests.SceneSystem`）は、AC2 の突き合わせと限定 run の filter に入る。`SampleGame.Tests.Scene.SceneFlowTests` は fake の個体を使い Director を作らないので、突き合わせは掛からない（filter には入る）
+  - T1（§5 の限定 run の filter、`-nographics`、`tools/Harness/watch-unity-run.ps1` 越し。起動の直前に全 checkout の Unity の process を CIM で数えて 0 を確かめた）: head `ed632bdf` の clean な tree で、step `status=passed`・`exitCode=0`、自然終了（強制の停止なし）、XML 941 件・passed 941・failed 0・root `Passed`、compile error 0、約 2 分。§5 の判定必須の 9 件と `Added_RequestsActivation_ForDirectCoordinatorRegistration`、`InputManagerTests` の 12 件、SS-4 の `ReadyFirstTransitionTests` 5 件・`SceneTransitionsTests` 31 件・`SceneTransitionsBoundaryTests` 3 件が `Passed`。`SceneDirectorTestBase` を継ぐ test の `TearDown` の突き合わせは全部通った。件数は前の判定 C の 888 件から SS-4 の test の分だけ増えた。この run は B の T1 であり、判定 C の証拠ではない（生の結果は B の session の一時 directory に在り、stage していない）
+  - 証拠にしない run が 1 本ある: 上の run の前に同じ filter で流した run は、run の間に B が本書を編集して working tree が dirty になり、`OneStarMaker.Tests.Streaming.Benchmark.StreamingPolicyMeasurementTests` の 7 件が `Measured source is not a clean committed tree:  M docs/handoff/UPDATE_ACTIVATION_GATE.md` で落ちた（941 件中 failed 7、他は `Passed`）。原因は B の手順で、code の欠陥ではない。本書の編集を退けて clean な tree で流し直したのが上の run である
+  - 発見 C へ渡す事項: (a) SS-4 の遷移の層が、Switch・GoBack の 1 回の遷移の中で `Remove(from)` と `Add(to)` を分けて出すので、その間（from が終わってから to の `PreLoading` まで）は gate が開く。前の host も同じ所で開く（`Removed` で名前を外し、`PreLoading` で入れる）ので I1 の差ではないが、「全体で 1 つの gate」の意味（§1 の対象外）の範囲の観測として確かめる。(b) 旧い遷移計画の削除で、Ready の後に旧い Add の担い手が `UnloadSceneRequest` を呼ぶ経路が消えた。I1 の探索した境界の経路が減っただけである事を確かめる。(c) Hide の失敗の扱いを変えた `UnloadSceneRequest` の `catch when (showCalled)` が、解放の失敗（`FirstSubtreeFailure` を投げ直す所。AC1 の経路）の後に通知・所有・終わりを変えない事
 - 実装:
   - `SceneDirector.Operations.cs`: internal の `HasSceneInTransition` を足した（辞書の組のうち、個体が終わっておらず、`Claim` が在るか、状態が `Stable` でない物が在るか。field を足さず読むたびに数える）
   - `UpdateSystemHost.cs`: 名前の集合、`TrackSceneStability`、`_sceneDirectorBound` を消し、接続した Director の参照を持つ。`TryConsumeActivationRequest` は、未接続か印が無ければ false、続けて `Closed` が立っているか読み口が true なら false。購読は `Added` で印を立てるだけ。`Dispose` で参照を外す
