@@ -1,6 +1,7 @@
 #nullable enable
 
 using System;
+using System.IO;
 using NUnit.Framework;
 using static OneStarMaker.Tests.Streaming.Benchmark.StreamingPolicyByteRecords;
 
@@ -36,8 +37,12 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
         [Test]
         public void RejectsDisabledCapture()
         {
-            Assert.Throws<InvalidOperationException>(() => Measure(new[] { Tick(0, 0, 1, 0) },
-                new (long, long)[] { (0, 0) }, Thread, false));
+            var probe = new StreamingPolicyByteProbe.Counter(1, TextWriter.Null);
+            probe.Read();
+            Assert.That(probe.HasCompletedReadings, Is.False);
+            var window = new Window(0, Kind.Tick, probe.Thread, 0, 1, 0);
+            Assert.Throws<InvalidOperationException>(() => Measure(new[] { window }, new (long, long)[] { (0, 0) },
+                probe.Thread, probe.HasCompletedReadings));
         }
 
         [TestCase(1, 0)]
@@ -123,12 +128,12 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
         {
             var values = new Totals?[] { new(0, 0), new(4112, 0), new(8208, 0), null,
                 new(0, 0), new(12320, 12320) };
-            Assert.Throws<InvalidOperationException>(() => StreamingPolicyByteControls.Qualifies(values, 0, true));
+            Assert.Throws<InvalidOperationException>(() => Qualifies(values, 0, true));
             values[5] = new Totals(12320, 4112);
-            Assert.That(StreamingPolicyByteControls.Qualifies(values, 0, true), Is.False);
-            Assert.Throws<InvalidOperationException>(() => StreamingPolicyByteControls.Qualifies(values, 0, false));
+            Assert.That(Qualifies(values, 0, true), Is.False);
+            Assert.Throws<InvalidOperationException>(() => Qualifies(values, 0, false));
             values[3] = new Totals(8224, 0);
-            Assert.That(StreamingPolicyByteControls.Qualifies(values, 0, true), Is.True);
+            Assert.That(Qualifies(values, 0, true), Is.True);
         }
 
         [Test]
@@ -136,9 +141,21 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
         {
             var silent = new[] { Tick(0, 0, 1, 0), Tick(1, 1, 2, 0), Tick(2, 2, 3, 0),
                 Tick(3, 3, 4, 0), Tick(4, 4, 5, 0), Tick(5, 5, 6, 0) };
-            Assert.DoesNotThrow(() => StreamingPolicyByteControls.CheckRawShape(silent, 0));
+            Assert.DoesNotThrow(() => CheckRawShape(silent, 0));
             silent[3] = new Window(3, Kind.Tick, Thread, 3, 4, null, allocationEvents: 1);
-            Assert.Throws<InvalidOperationException>(() => StreamingPolicyByteControls.CheckRawShape(silent, 0));
+            Assert.Throws<InvalidOperationException>(() => CheckRawShape(silent, 0));
+        }
+
+        [Test]
+        public void RejectsHistoryOverwriteAfterInitiallyEmptyCapture()
+        {
+            var first = -1;
+            ObserveHistoryStart(ref first, -1);
+            ObserveHistoryStart(ref first, 30);
+            ObserveHistoryStart(ref first, 30);
+            Assert.That(first, Is.EqualTo(30));
+            Assert.Throws<InvalidOperationException>(() => ObserveHistoryStart(ref first, 31));
+            Assert.Throws<InvalidOperationException>(() => ObserveHistoryStart(ref first, -1));
         }
     }
 }

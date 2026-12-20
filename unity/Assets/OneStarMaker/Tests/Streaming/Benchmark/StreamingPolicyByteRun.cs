@@ -11,7 +11,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
 {
     internal sealed class StreamingPolicyByteRun
     {
-        private const int Controls = StreamingPolicyByteControls.Count;
+        private const int Controls = ControlTicks;
         private readonly string? _condition;
         private readonly int _candidates, _repetition;
         private readonly List<StreamingBenchmarkRunner.Observation> _observations = new(Ticks);
@@ -28,6 +28,21 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
         internal int WindowCount => Expected.Length;
         internal (long Adds, long Removes)[] Expected { get; }
 
+        internal void Warm(StreamingPolicyByteProbe probe, Action check)
+        {
+            var condition = _condition ?? throw new InvalidOperationException("Warmup requires a condition");
+            var runner = CreateRunner(condition, probe);
+            for (var tick = 0; tick < Ticks; tick++)
+            {
+                check();
+                runner.Tick(Focus(condition, tick));
+            }
+        }
+
+        private StreamingBenchmarkRunner CreateRunner(string condition, StreamingPolicyByteProbe probe) =>
+            new(Candidates(_candidates), Settings(condition), AddDelay, RemoveDelay,
+                backend => new StreamingPolicyByteBackend(backend, probe), probe);
+
         internal void Execute(StreamingPolicyByteProbe probe, TextWriter log, Action check)
         {
             var controls = new StreamingPolicyByteControls(probe);
@@ -36,9 +51,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             if (_condition == null) return;
 
             var settings = Settings(_condition);
-            var candidates = Candidates(_candidates);
-            var runner = new StreamingBenchmarkRunner(candidates, settings, AddDelay, RemoveDelay,
-                backend => new StreamingPolicyByteBackend(backend, probe), probe);
+            var runner = CreateRunner(_condition, probe);
             probe.TickOffset = Controls;
             log.WriteLine(FormattableString.Invariant(
                 $"run-start|{_condition}|{_repetition}|{Ticks}|{_candidates}|{settings.LoadRadius}|{settings.UnloadRadius}|{settings.MaxInFlight}|tracker-off"));
@@ -57,7 +70,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             StreamingPolicyByteControls.SetExpected(Expected, Controls + Ticks);
         }
 
-        internal void Report(Totals?[] values, TextWriter log, string route)
+        internal int Report(Totals?[] values, TextWriter log, string route)
         {
             var condition = _condition ?? throw new InvalidOperationException("Qualification has no formal Tick data");
             var stop = Stop(condition);
@@ -105,6 +118,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             foreach (var group in range.GroupBy(tick => phases[tick]))
                 Distribution(group.Key, group);
             log.WriteLine($"run-end|{condition}|{_repetition}|{Ticks}|{convergence}|{convergence + 1}|{convergence + QuietTicks}");
+            return ticks.Length;
         }
 
         private static string Ids(IEnumerable<string> ids) => string.Join(",", ids.OrderBy(id => id, StringComparer.Ordinal));

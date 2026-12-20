@@ -16,10 +16,12 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
 {
     public sealed class StreamingPolicyByteTests
     {
-        private const int WatchdogMs = 600_000;
+        private const int TimeoutMs = 600_000;
+        // Leave time for the active iterator to unwind and restore the editor profiler.
+        private const int WatchdogMs = TimeoutMs - 10_000;
         private const int RawUpdateLimit = 120;
 
-        [UnityTest, Explicit, Timeout(WatchdogMs)]
+        [UnityTest, Explicit, Timeout(TimeoutMs)]
         public IEnumerator S92ByteExperiment()
         {
             var watch = Stopwatch.StartNew();
@@ -40,21 +42,13 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             log.WriteLine("state|experiment|incomplete");
             log.WriteLine("state|formal|not-run");
 
-            var warm = new StreamingBenchmarkRunner(Candidates(Scale54), Settings("move"), AddDelay, RemoveDelay);
-            for (var tick = 0; tick < Ticks; tick++)
-            {
-                Check();
-                warm.Tick(Focus("move", tick));
-            }
-            log.WriteLine($"warmup|move|1|{Ticks}|unrecorded");
-
             var qualification = new StreamingPolicyByteRun(null, 0, 0);
             var warmCounter = new StreamingPolicyByteProbe.Counter(1, TextWriter.Null);
             new StreamingPolicyByteControls(warmCounter).Execute(warmCounter, 0, TextWriter.Null);
             warmCounter.Read();
 
             var counter = RunCounter(qualification, log, Check);
-            var counterQualified = StreamingPolicyByteControls.Qualifies(counter, 0, true);
+            var counterQualified = Qualifies(counter, 0, true);
             log.WriteLine(counterQualified
                 ? "qualification|counter|1|qualified"
                 : "qualification|counter|1|unavailable|zero-delta-for-all-known-allocations");
@@ -68,7 +62,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             {
                 Totals?[]? raw = null;
                 yield return RunProfile(qualification, log, directory, Check, value => raw = value);
-                var rawQualified = raw != null && StreamingPolicyByteControls.Qualifies(raw, 0, true);
+                var rawQualified = raw != null && Qualifies(raw, 0, true);
                 log.WriteLine(rawQualified ? "qualification|raw|1|qualified"
                     : "qualification|raw|1|unavailable|" + (raw == null ? "no-target-frame" : "allocation-observation-missing"));
                 log.Flush();
@@ -82,8 +76,19 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
 
             var route = counterQualified ? "counter" : "raw";
             log.WriteLine($"state|formal|started|{route}");
+            var runsReported = 0;
+            var ticksReported = 0;
             foreach (var condition in Conditions())
             {
+                var warm = new StreamingPolicyByteRun(condition.Name, condition.Count, 0);
+                if (counterQualified)
+                    warm.Warm(new StreamingPolicyByteProbe.Counter(warm.RequestCapacity, TextWriter.Null), Check);
+                else
+                {
+                    using var markers = new StreamingPolicyByteProfile(Ticks);
+                    warm.Warm(markers, Check);
+                }
+                log.WriteLine($"warmup|{condition.Name}|{condition.Count}|1|{Ticks}|{route}|unrecorded");
                 for (var repetition = 1; repetition <= Repeats; repetition++)
                 {
                     Check();
@@ -92,14 +97,15 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
                     if (counterQualified) values = RunCounter(run, log, Check);
                     else yield return RunProfile(run, log, directory, Check, value => values = value);
                     if (values == null) throw new InvalidOperationException("Qualified route lost the raw target frame");
-                    StreamingPolicyByteControls.Qualifies(values, 0, false);
-                    StreamingPolicyByteControls.Qualifies(values, run.WindowCount - StreamingPolicyByteControls.Count, false);
-                    run.Report(values, log, route);
+                    Qualifies(values, 0, false);
+                    Qualifies(values, run.WindowCount - ControlTicks, false);
+                    ticksReported = checked(ticksReported + run.Report(values, log, route));
+                    runsReported++;
                     log.Flush();
                 }
             }
             Check();
-            log.WriteLine($"state|formal|measured|{route}|{6 * Repeats}|{6 * Repeats * Ticks}");
+            log.WriteLine($"state|formal|measured|{route}|{runsReported}|{ticksReported}");
             log.WriteLine("state|experiment|complete");
         }
 
@@ -108,7 +114,8 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             log.WriteLine($"capture|counter|{run.Id}");
             var probe = new StreamingPolicyByteProbe.Counter(run.RequestCapacity, log);
             run.Execute(probe, log, check);
-            var values = Measure(probe.Read(), run.Expected, probe.Thread, true);
+            var windows = probe.Read();
+            var values = Measure(windows, run.Expected, probe.Thread, probe.HasCompletedReadings);
             StreamingPolicyByteOutput.WriteWindows(log, values);
             return values;
         }
@@ -138,7 +145,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
                     yield return null;
                     check();
                     updates++;
-                    frame = probe.FindFrame(out partial);
+                    frame = probe.FindFrame(log, updates, out partial);
                 }
                 log.WriteLine($"frame-search|{updates}|{partial}|{frame != null}");
             }
@@ -146,6 +153,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             {
                 probe.Save(path, log);
             }
+            Require(probe.HasCompletedCapture, "Profiler capture was disabled or incomplete");
             Require(!partial, "Raw frame contained only part of the uniquely anchored capture");
             if (frame == null)
             {
@@ -153,10 +161,10 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
                 yield break;
             }
             var windows = frame.Read(log);
-            var values = Measure(windows, run.Expected, frame.Thread, true);
-            StreamingPolicyByteControls.CheckRawShape(windows, 0);
-            if (run.WindowCount > StreamingPolicyByteControls.Count)
-                StreamingPolicyByteControls.CheckRawShape(windows, run.WindowCount - StreamingPolicyByteControls.Count);
+            var values = Measure(windows, run.Expected, frame.Thread, probe.HasCompletedCapture);
+            CheckRawShape(windows, 0);
+            if (run.WindowCount > ControlTicks)
+                CheckRawShape(windows, run.WindowCount - ControlTicks);
             StreamingPolicyByteOutput.WriteWindows(log, values);
             completed(values);
         }

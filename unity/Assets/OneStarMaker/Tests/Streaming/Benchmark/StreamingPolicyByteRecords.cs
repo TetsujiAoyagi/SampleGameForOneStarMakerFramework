@@ -7,6 +7,9 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
 {
     internal static class StreamingPolicyByteRecords
     {
+        internal const int ControlTicks = 6;
+        internal const int SmallPayload = 4096, LargePayload = 8192;
+
         internal enum Kind { Tick, Add, Remove }
 
         // Positions are half-open. They identify the nesting even when all counter readings are equal.
@@ -89,6 +92,72 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             if (!integer || !bytes || !value.HasValue) return null;
             Require(value.Value > 0, "Non-positive GC.Alloc size");
             return value;
+        }
+
+        internal static void ObserveHistoryStart(ref int firstSeen, int currentFirst)
+        {
+            // Empty history at the start is common. Once an index is visible,
+            // losing it before readback is evidence of capture truncation.
+            Require(firstSeen < 0 || currentFirst == firstSeen, "Profiler frame history was overwritten");
+            if (currentFirst >= 0) firstSeen = currentFirst;
+        }
+
+        internal static void CheckRawShape(IReadOnlyList<Window> windows, int offset)
+        {
+            var expected = new[] { 0, 1, 1, 2, 0, 2 };
+            var events = 0;
+            var complete = true;
+            foreach (var window in windows)
+            {
+                var tick = window.Tick - offset;
+                if (tick < 0 || tick >= ControlTicks) continue;
+                var count = window.Kind == Kind.Tick ? expected[tick] : tick == 5 ? 1 : 0;
+                events = checked(events + window.AllocationEvents);
+                complete &= window.AllocationEvents == count;
+                var minPayload = tick == 2 ? LargePayload : SmallPayload;
+                Require(!window.SmallestEvent.HasValue || window.SmallestEvent >= minPayload,
+                    "Raw control includes a GC.Alloc smaller than its known payload");
+            }
+            // An entirely silent GC.Alloc stream is decided by the independent witnesses.
+            // A partial or extra event sequence must not hide behind missing metadata.
+            Require(events == 0 || complete, "Raw control GC.Alloc event counts contradict known allocations");
+        }
+
+        // An absent observation only permits fallback at qualification. Contradictory values
+        // still fail, even if another control has no observation.
+        internal static bool Qualifies(IReadOnlyList<Totals?> totals, int offset, bool qualification)
+        {
+            var empty = totals[offset];
+            var small = totals[offset + 1]?.Tick;
+            var large = totals[offset + 2]?.Tick;
+            var twice = totals[offset + 3]?.Tick;
+            var wrapper = totals[offset + 4];
+            var nested = totals[offset + 5];
+            Require(empty.HasValue && empty.Value.Tick == 0 && wrapper.HasValue && wrapper.Value.Tick == 0,
+                "Empty window or wrapper control failed");
+
+            if (qualification && small == 0 && large == 0 && twice == 0 && nested?.Tick == 0)
+                return false;
+
+            Require(!small.HasValue || small >= SmallPayload, "Invalid small control");
+            Require(!large.HasValue || large >= LargePayload, "Invalid large control");
+            Require(!twice.HasValue || twice >= 2 * SmallPayload, "Invalid double control");
+            if (small.HasValue && large.HasValue)
+                Require(checked(large.Value - small.Value) == SmallPayload, "Allocation schema or size difference mismatch");
+            if (small.HasValue && twice.HasValue)
+                Require(twice.Value == checked(2 * small.Value), "Double control mismatch");
+            if (nested.HasValue)
+            {
+                Require(nested.Value.Receipts >= SmallPayload && nested.Value.Policy >= LargePayload, "Invalid nested control");
+                Require(!small.HasValue || nested.Value.Receipts == small, "Nested request differs from small control");
+                Require(!large.HasValue || nested.Value.Policy == large, "Allocation after wrapper return was misattributed");
+                if (small.HasValue && large.HasValue)
+                    Require(nested.Value.Tick == checked(small.Value + large.Value), "Nested Tick total mismatch");
+            }
+
+            var complete = small.HasValue && large.HasValue && twice.HasValue && nested.HasValue;
+            Require(qualification || complete, "Missing observations on a qualified route");
+            return complete;
         }
 
         private static void Validate(Window window, int tick, ulong thread)

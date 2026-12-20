@@ -23,7 +23,10 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
         private readonly bool _profileEditor, _cpu, _enabled;
         private readonly int _managedThread = Environment.CurrentManagedThreadId;
         private bool _ownsCapture;
+        private bool _captureStarted;
         private int _activeTick, _firstBefore = -1;
+
+        internal bool HasCompletedCapture { get; private set; }
 
         internal StreamingPolicyByteProfile(int count)
         {
@@ -61,13 +64,16 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             CheckCapture();
             _firstBefore = ProfilerDriver.firstFrameIndex;
             Mark(_start);
+            _captureStarted = true;
             log.WriteLine($"anchor-issued|start|{_startName}|{_managedThread}|{_firstBefore}|{ProfilerDriver.lastFrameIndex}");
         }
 
         internal void EndCapture(TextWriter log)
         {
             CheckCapture();
+            Require(_captureStarted, "Profiler capture start was not observed");
             Mark(_end);
+            HasCompletedCapture = true;
             log.WriteLine($"anchor-issued|end|{_endName}|{_managedThread}|{ProfilerDriver.firstFrameIndex}|{ProfilerDriver.lastFrameIndex}");
         }
 
@@ -102,12 +108,13 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
         internal override void BeginRequest(Kind kind) => (kind == Kind.Add ? _add : _remove).Begin();
         internal override void EndRequest(Kind kind) => (kind == Kind.Add ? _add : _remove).End();
 
-        internal StreamingPolicyByteRawFrame? FindFrame(out bool partial)
+        internal StreamingPolicyByteRawFrame? FindFrame(TextWriter log, int update, out bool partial)
         {
             CheckCapture();
             var first = ProfilerDriver.firstFrameIndex;
             var last = ProfilerDriver.lastFrameIndex;
-            Require(_firstBefore < 0 || first == _firstBefore, "Profiler frame history was overwritten");
+            log.WriteLine($"history-poll|{update}|{_firstBefore}|{first}|{last}");
+            ObserveHistoryStart(ref _firstBefore, first);
             partial = false;
             StreamingPolicyByteRawFrame? match = null;
             for (var frame = first; frame >= 0 && frame <= last; frame++)
@@ -156,10 +163,13 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             var first = ProfilerDriver.firstFrameIndex;
             var last = ProfilerDriver.lastFrameIndex;
             log.WriteLine($"capture-history|{first}|{last}");
-            if (first < 0) return;
-            Require(ProfilerDriver.SaveProfile(path) && File.Exists(path) && new FileInfo(path).Length > 0,
-                "Profiler capture could not be saved");
-            log.WriteLine("capture-file|" + Path.GetFileName(path));
+            if (first >= 0)
+            {
+                Require(ProfilerDriver.SaveProfile(path) && File.Exists(path) && new FileInfo(path).Length > 0,
+                    "Profiler capture could not be saved");
+                log.WriteLine("capture-file|" + Path.GetFileName(path));
+            }
+            ObserveHistoryStart(ref _firstBefore, first);
         }
 
         public void Dispose()

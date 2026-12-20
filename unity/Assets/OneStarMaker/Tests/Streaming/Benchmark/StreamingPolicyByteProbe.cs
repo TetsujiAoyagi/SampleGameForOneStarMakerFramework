@@ -39,6 +39,7 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             }
 
             internal ulong Thread => (ulong)_thread;
+            internal bool HasCompletedReadings => _windows.Count > 0 && !_tickOpen && !_requestOpen;
 
             protected override void OpenTick(int tick)
             {
