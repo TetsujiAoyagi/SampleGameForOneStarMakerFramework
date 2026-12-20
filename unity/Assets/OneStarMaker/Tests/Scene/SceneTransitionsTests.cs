@@ -460,6 +460,28 @@ namespace OneStarMaker.Tests.SceneSystem
             var after = Transitions.Switch(null, "B");
             Assert.That(after.Status, Is.EqualTo(SceneTransitionStatus.Rejected));
             Assert.That(after.Result.GetAwaiter().GetResult().Rejection, Is.EqualTo(SceneTransitionRejectReason.Closed));
+
+            // 表示が取消を受けて投げずに Show から戻る実装でも、閉鎖の後は Remove も Add も呼ばない（from あり・なしの両方）。
+            foreach (var withFrom in new[] { true, false })
+            {
+                var label = withFrom ? "with from" : "without from";
+                BuildSiblings();
+                var from = withFrom ? await Within(Scenes.Add("A")) : null;
+                Display.ShowGate = new UniTaskCompletionSource();
+                Display.ShowReturnsOnCancel = true;
+
+                var quiet = Transitions.Switch(from, "B");
+                Director.Dispose();
+                var quietResult = await Within(quiet.Result);
+
+                Assert.That(quietResult.Status, Is.EqualTo(SceneTransitionStatus.Failed), label);
+                Assert.That(quietResult.FailedStage, Is.EqualTo(SceneTransitionStage.Show), label);
+                Assert.That(quietResult.ClosedByDirector, Is.True, label);
+                Assert.That(quietResult.FromRemoval, Is.Null, label + ": no Remove");
+                Assert.That(quietResult.ToRequest, Is.Null, label + ": no Add");
+                Assert.That(Display.HideCallCount, Is.EqualTo(1), label);
+                Assert.That(Transitions.IsBusy, Is.False, label);
+            }
         });
 
         /// <summary>新しい個体の OnLoaded を止めている間に Director を閉じる: Failed・段 AddTo・ClosedByDirector、Hide 1 回、履歴は変わらず、Result が完了する。</summary>

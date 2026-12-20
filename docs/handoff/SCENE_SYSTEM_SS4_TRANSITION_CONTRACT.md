@@ -3,9 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B 完了`（revision 5。AC25 が再現し、D-10 の修正の slice の取り込みまで判定 C へ進まない）
+- status: `B 完了`（revision 5。D-10 の修正の slice（SS-4a、PR #312）を取り込み、AC25 が通った。外部実装レビューの指摘 1 件を直した）
 - branch: `claude/ss4-transition-contract`（`develop` の `0bca1e21` から）
-- implementation base commit: `0bca1e21`（PR #306 のマージ後の `develop`。code の行番号は全部この commit の物）
+- implementation base commit: `a64b9fe0`（PR #312（SS-4a）のマージ後の `develop`。計画の code の行番号は元の base `0bca1e21` の物）
+- base の更新と照合（D-10）: 2026-12-20、`develop` の `a64b9fe0` を merge した（衝突なし）。`0bca1e21` から `develop` が進んだのは PR #312 だけで、変えたのは `SceneDirector.FailedLoadCleanup.cs`・`SceneRemovedLoadFailureTests.cs`・`05-scene.md` の 1 行・program の HANDOFF。merge の後の T1（run `45f5ac43`）で AC25 の (a)・(b) が Passed（§6.7）
 - implementation head commit: この票を含む commit
 - A3 凍結記録: owner（root）、2026-12-20、対象 revision 5。根拠: revision 5（`ebbd2b36`）への外部計画レビュー 2 件（PR #308 のコメント、2026-12-19 15:03 と 18:29）がどちらも凍結可・阻害なしと返し、owner が「外部レビューして blocker なし。凍結しよ」と指示した（会話の指示）。凍結の時に足したのは、2 件が勧めた追記（D-4 の `Result` の依存と hook の中の await、D-11 と AC12 の撤去中の閉鎖、§4 の GO までの道と最初の実測の役割。§5.1 の「凍結の前の外部計画レビュー」）と、この §0 だけである。撤去中の閉鎖の行は、今の `SceneRemoval` の戻り方（`SceneRequest.cs:247-270`）と D-11 の閉鎖の行から決まる戻り方を書いて名指しの test と patch P30 を足したもので、他の凍結条件の意味・合否は revision 5 から変えていない
 - risk: `high`（program §9。公開 API（新しい遷移の入口と結果の型、`SceneBase` の注入、`CreateTransitionPlan` の削除）、並行処理（重なった遷移）を変える）
@@ -20,7 +21,7 @@
 - C' blind bundle の取得案内・状態: 未生成
 - 引継ぎ票:
   - 次の Phase・役割: 動作確認（Phase B の後）。AC15 の検証経路（§5）の操作・実行時の条件を 1 回軽く通し、特に `osm.scenes` の全管理集合の写し（JSON か、同じ全部の id と状態）を Play の中で読む口を初めて確かめる。取れなければ B へ戻す。その後は発見 C と独立レビュー（同じ head。互いの所見を渡さない）。
-  - その後の工程（`flow.md` の順。`risk: high`）: 差し戻しがあれば B → 判定 C（限定 run・patch P1〜P30 の run・T3 を原則 1 回）→ 証拠の監査（C'）→ 全回帰ゲート（`-WithGraphics`、空 filter、最終の head で 1 回）→ Phase D。**AC25 は再現した（§6.1）。D-10 の修正の slice が `develop` に入り、この branch へ取り込んで base の更新と照合を §0 に記録するまで、判定 C へ進まない**（動作確認・発見 C・独立レビューは待たない）。
+  - その後の工程（`flow.md` の順。`risk: high`）: 差し戻しがあれば B → 判定 C（限定 run・patch P1〜P30 の run・T3 を原則 1 回）→ 証拠の監査（C'）→ 全回帰ゲート（`-WithGraphics`、空 filter、最終の head で 1 回）→ Phase D。D-10 の修正の slice は取り込み済みで、AC25 は通った（§6.7）。判定 C の前の待ちは無い。
   - 読む範囲: 動作確認は §0・§5・§6。発見 C は §0〜§8。C' は所定の blind 入力だけ。
   - 必要な権限: Unity Editor の Play（`osm-unity-editor`）。
   - 停止規則: 動作確認で AC15 の観測の口が成り立たなければ B へ戻す。D-10 の slice が大きな作り直しでしか直せないと分かったら owner に返す（D-10 の末尾）。
@@ -510,11 +511,20 @@ Phase A へ戻す条件: D の手順が `IScenes`・`ISceneInstance`・`SceneReq
 - M4: 新しい・編集した `.cs` は全部 `#nullable enable` で始まる。`record` 型 0。`contract-audit` errors 0 / warnings 0。`docs-audit` errors 0（warnings 6 件は他の HANDOFF の既存の物）。
 - M5: 判定 C の担当が読む（§6.3 の hunk の注記を入力にする）。
 
+### 6.7 D-10 の取り込みと外部実装レビューの修正（B の続き）
+
+- **取り込み。** `develop` の `a64b9fe0`（PR #312、SS-4a）を merge した（§0 の base の更新と照合）。
+- **外部実装レビュー（head `c0e189fc` を読んだ所見、2026-12-19 19:41、PR #308 のコメント）。** 阻害の指摘 1 件（P2、AC18・D-2）: Show を止めている間に Director を閉じても、表示の実装が取消を受けて投げずに Show から戻ると、閉鎖を確かめずに引き返さない点を越え、`Remove` / `Add` を呼ぶ。`ILoadingDisplay.Show` は取消で必ず投げる契約を持たない。**採用。** Show の await の直後、同じ try の中で `IScenes.Closed` を確かめ、Show の失敗（段 Show、`ClosedByDirector`）として扱う（`SceneTransitions.cs`）。寿命の側は変えない。`AC18` の名指しの test `Switch_DirectorClosedDuringShow_FailsAndHides` に、取消を受けて投げずに戻る表示（`FakeLoadingDisplay.ShowReturnsOnCancel`）で閉じる場合を from あり・なしで足した（Failed・段 Show・`ClosedByDirector`・`FromRemoval` と `ToRequest` が null・Hide 1 回・進行の印が下りる）。§5.4 の P15 の言明は変えない（P15 は取消を投げる表示の経路で、足した場合は P15 と別の経路を覆う）。
+- **T1（取り込みと修正の後。implementation head と同じ tree）。** 1 回目（run `77f47d68`）は途中で Unity が native crash した（`BuildContentDirectoryIntegrationTests.CreateFixture` の中、`Got a UNKNOWN while executing native code`）。同じ時刻に別の checkout の Unity Editor が動いていた（重なりで commit charge が尽きた疑い。原因は確定していない）。Editor が閉じてから取り直した 2 回目（run `45f5ac43`、XML の完成の後の終了 stall で見張りが Unity を止めた。forcedStop）: total 1747 / passed 1699 / failed 33 / skipped 15 / inconclusive 0、所要 約 19 分。
+  - §2.3 の名指しの test 58 件は全部 Passed（AC25 の (a)・(b) を含む。どちらも P・N・M の終わり、元の Add の決着、Hide 1 回、次の遷移の受理まで通った）。
+  - 26 件は §6.4 と同じ、環境の要る test（計測 7 件・E2E 19 件）。
+  - 7 件は `OneStarMaker.Tests.Editor.Build.ContentInstallTestOperationTests`（`AssertClean` で `Assets/OneStarMakerGenerated/BS3Tests` が在る）。1 回目の run の crash で fixture が残した folder（未追跡）が原因で、この変更の失敗ではない。folder を消して、その class だけを流し直した（run `4b54ebee`）: total 7 / passed 7、step passed・exit 0、自然終了。
+
 ### 6.6 未実行・未確認
 
 - AC15 の T3（Editor の Play）は判定 C。`osm.scenes` の全管理集合の写しを Play の中で読む口の初回確認は動作確認（次の担当）。
 - 全 EditMode 回帰は流していない（全回帰ゲート）。
-- AC25 は §6.1 のとおり、D-10 の slice の取り込みまで未成立。
+- AC25 は §6.7 のとおり、取り込みの後に通った。
 
 ## 7. Phase C
 

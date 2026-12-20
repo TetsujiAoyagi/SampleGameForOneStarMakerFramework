@@ -30,6 +30,9 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
         /// <summary>null でなければ Hide は（gate の後に）この例外を投げる。</summary>
         public Exception? HideFailure { get; set; }
 
+        /// <summary>true なら Show の gate の待ちが ct で取り消されても投げずに戻る（取消を受けて表示を打ち切る実装の写し）。</summary>
+        public bool ShowReturnsOnCancel { get; set; }
+
         /// <summary>Show に呼ばれた時の呼び出し（gate で止まる前）。</summary>
         public Action? OnShow { get; set; }
 
@@ -44,6 +47,12 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
 
             if (ShowGate != null)
             {
+                if (ShowReturnsOnCancel)
+                {
+                    await ShowGate.Task.AttachExternalCancellation(ct).SuppressCancellationThrow();
+                    return;
+                }
+
                 await ShowGate.Task.AttachExternalCancellation(ct);
             }
 
