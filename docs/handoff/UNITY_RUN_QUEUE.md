@@ -1,0 +1,259 @@
+# Unity の test run の PC 全体の順番待ち
+
+## 0. メタデータ
+
+- type: `slice`
+- status: `A`
+- branch: `claude/unity-run-queue`
+- implementation base commit: `a64b9fe05be647f87613865371ec56d899b13a60`（`origin/develop`、2026-12-20）
+- implementation head commit: `未固定`
+- A3 凍結記録（承認者・日付・対象 revision・承認の根拠。凍結前は `未凍結`）: `未凍結`
+- risk: `high`（並行処理。PC の全 Unity test run の起動の順を変える）
+- owner: root
+- created: 2026-12-20
+- expires: 2027-01-31
+- harvest to: `tools/Harness/README.md`（順番待ちの節、見張りの節、停止規則の節の関係する文）
+- Phase A snapshot の取得案内・状態（必要な場合）: 不要（同一 PC の A2 は固定 base の clean detached checkout と HANDOFF の固定 copy で渡す。Git 外の補助 file は無い）
+- Phase B result snapshot の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 未生成
+- C' blind bundle の取得案内・状態: 未生成
+- 引継ぎ票: 次は Phase A の A3 の続き（Draft PR の外部計画レビューと owner の凍結判断）。外部計画レビューは HANDOFF の全文を読む。owner の凍結の後、主担当が凍結版を commit し、その SHA を票の外で Phase B へ渡す。必要な権限: なし。停止規則: owner の凍結の記録が無いまま B を始めない。引き渡さないもの: なし（A2 の採否は §5.1 に公開してある）。
+
+## 1. 目的と対象外
+
+- 目的: 同じ PC で複数の session（Claude・Codex、別々の worktree や checkout）が Unity の test run を起動しても、run が PC 全体で自動的に順番待ちになり、同時に動く本数が上限（既定 1）を超えず、重なりで壊れた結果や OS の資源の枯渇を起こさない。担当は起動の前に他の run を数えたり待ったりしない。待っている run は、誰のどの run を、いつから待っているかを見せる。
+- 利用者: 同じ PC で `tools/run-tests.ps1` を直接、または `tools/Harness/watch-unity-run.ps1` や実機の検証の基盤（`Invoke-ScenarioTests`）を通して起動する AI の担当（Claude・Codex の session）と owner。
+- 対象外: クラウドの実行環境、Unity の license、別の PC との調整、実機の検証の基盤が直接起動する Unity（`Invoke-ScenarioBatch` の batch、`Start-ScenarioEditor` の窓のある Editor）に lock を持たせること、手で開いた窓のある Editor を待つ・止めること、`tools/unity-editor.cmd` の操作、メモリの空き具合で本数を変える仕組み、待ちの一覧を出す専用の CLI。
+- 現況（2026-12-20 に観測した事実）:
+  - 同じ PC で複数の session が `tools/run-tests.ps1` や `tools/Harness/watch-unity-run.ps1` で Unity の batch を流している。runner には PC 全体の排他が無い。runner にある排他は project lock（`<project>/Temp/UnityLockfile`）の確認だけで（`tools/Harness/UnityProcess.psm1` の `Clear-UnityStaleProjectLock`）、同じ checkout の 2 本目を拒むだけで、別の checkout の run は止めない。
+  - 今の調整は、各担当が起動の前に `Unity.exe` を CIM で数え、居れば待つ運用で、tracked の文書には書かれていない。2 つの session が同時に数えると両方 0 に見えて、すり抜ける。実例: PR #311 の判定 C の patch の run と、PR #308 の全回帰ゲートが、どちらも 11:56:08 に起動し、77 秒重なった。
+  - 重なると壊れる実例: 全回帰ゲートを別の run と並べた時、`%LOCALAPPDATA%\OneStarMaker\RevisionLocks` を共有する Distribution の cache の test が 9 件落ちた（単独では 130/130）。`RevisionLocks` は製品の `RevisionProcessLease`（`unity/Assets/OneStarMaker/Scripts/Runtime/BuildContent/RevisionProcessLease.cs`）が同じ Windows user の process の間で使う lock の置き場である。窓のある Editor と batch が重なり、OS の commit charge が尽きた事もある。
+  - 2026-12-20 に CIM で読んだ、走っている全回帰ゲートの `Unity.exe` は 2 つだった。runner が起動した `-batchmode -projectPath … -runTests … -testResults <path>` の process と、その子の asset import worker（`"-batchMode" "-noUpm" "-name" "AssetImportWorkerHW0" … "-parentPid" "<親の PID>"`、親は前者の `Unity.exe`）。import worker は batch の flag を持つので、`-batchmode` だけで数えると 1 本の run を 2 本と数え、窓のある Editor の import worker を batch の run と数える。
+  - 2026-12-20 の小さな確認: `%USERPROFILE%` の直下の file を `FileShare.None` で開いたまま、名前付き mutex（`Local\` と `Global\`）を持った process を Claude の Bash（LocalAppData が仮想化される shell）の子の pwsh で起こし、Claude の PowerShell の process から開いた。file は共有違反（HResult の下位 16 bit が 32）で開けず、mutex は 2 つとも `createdNew=False` だった。この 2 種類の host の間では、どちらの仕組みも共有された。Codex の host からの確認はしていない。
+  - store root（UserProfile Known Folder 直下の `OneStarMaker`）は AppData の外にあり、packaged app の書込み仮想化の対象にならない。Claude と Codex の process がこの root の同じ file を使う事は `tools/Artifacts/README.md` の「実行するprocessの条件」に記録がある。
+  - 終了 stall: 全 EditMode の run の Unity が、XML の完成の後に終了だけ進まない事がある（`tools/Harness/README.md` の停止規則）。`watch-unity-run.ps1` は XML の完成から 120 秒（`-GraceSeconds`）を過ぎて runner が生きていれば、自分の run の Unity だけを確かめて止める。`run-tests.ps1` を直接起動した run は誰も止めない。
+- UC ごとの利用者の入力:
+
+| UC | 利用者が選ぶ・入れるもの | 機械が決めるもの | 誰がいつ決めるか | 目的からの正当化 |
+|---|---|---|---|---|
+| UC1 run を起動する | 今と同じ引数（`-Filter` 等）。新しい入力は無い | 並ぶ順、取る slot、待つ相手、待ちの上限（240 分の定数）、待ちの表示、記録 | 担当が実行時に起動する。上限は module の定数 | 「担当は数えたり待ったりしない」ので、待つかどうかも、どこまで待つかも機械が決める。上限は、無人の担当が止まった相手を際限なく待たないために要る（A3 で引数を外した。§5.1） |
+| UC2 待ちを見る | なし | 標準出力の行と、invocation の directory の `run-slot.json` | 機械が待っている間に出す | 「誰のどの run を、いつから待っているかを見せる」 |
+| UC3 本数の上限を変える | PC 全体の設定 file の `maxRuns`（1 か 2） | file が無ければ 1 | owner が PC の設定として書く（開発時の宣言でも実行時の引数でもない） | 「上限（既定 1）」。owner は 2 本までなら平気かもしれないと言っているので、上げる口を置く。PC の資源の上限なので、checkout ごとの値にしない |
+
+## 2. 意思決定と受け入れ境界
+
+- このスライスが答える問い: `tools/run-tests.ps1` に PC 全体の slot（OS の file lock）と、lock を持たない Unity を数える規則を入れれば、lock を知る run が上限を超えて重ならず、lock を持ったままの異常終了で取り残されず、待ちが見えるか。
+- 進める最低条件:
+  - 不変条件:
+    - **I1 上限を超えない。** lock を知る run が起動した Unity（runner が起動した `Unity.exe`。import worker は数えない）と、lock を持たない batch の Unity（I2）を合わせた同時の本数は、lock を知る run が起動する時点で上限を超えない。ただし、results.xml が完成してから 120 秒を過ぎ、終了だけを待っている Unity は数えない（下の「XML の完成の後の扱い」）。lock を知らない runner が後から起動して超える場合は I2 の範囲の外である。
+      - 崩しうる経路: 2 つの runner が同時に空きを見る（今の CIM の数えと同じすり抜け）。slot を取ってから Unity を起動するまでの間。runner の pwsh だけが死に、子の Unity が残る（TaskStop、kill。Windows は子を道連れにしない）。slot の handle が Unity と孫の process へ継承され、runner の死後も lock が残る、または Unity の死後も残る。上限の値を run ごとに違って読む（branch ごとの定数）。runner の例外の経路（project lock の拒否、Unity の起動の失敗、step の保存の失敗）で slot を返さない、または返す前に別の run が起動する。
+      - 探索した境界: `tools/run-tests.ps1` の全体、`tools/Harness/UnityProcess.psm1`、`tools/Harness/watch-unity-run.ps1`、`tools/Harness/ScenarioUnity.psm1` の `Invoke-ScenarioTestRunner` と `Start-ScenarioBatchProcess`、`tools/Harness/Scenario.psm1` の既定の起動。`Start-UnityProcess` を呼ぶのは runner と基盤だけ（`tools` の `*.ps1`・`*.psm1` の検索）。
+      - 未確認: Codex の host の process が同じ file lock を見るか（store root の共有の記録からの推論。判定 C の実機の R4 は Claude の 2 種類の host で確かめ、Codex は確かめられる時だけ）。Claude Code の TaskStop が Windows で子孫を止めるか（止めても止めなくても I1 が成り立つ設計にする）。
+    - **I2 lock を持たない Unity と重ならない（lock を知る側から）。** lock を知る run は、lock を持たない batch の Unity（古い revision の runner の run、基盤の batch、取り残された Unity）が上限の本数だけ動いている間は Unity を起動しない（I1 と同じく、XML の完成から 120 秒を過ぎた Unity は数えない）。逆向き（lock を知らない runner が、lock を知る run の Unity を待つ事）は保証しない。
+      - 崩しうる経路: import worker や窓のある Editor を batch と読み違える（待ちすぎ）、batch の flag の大小文字（`-batchmode` と `-batchMode`）、command line を読めない process、`-testResults` の path の引用符と空白、XML が完成した後も書き換わる場合。
+      - 探索した境界: 2026-12-20 の CIM の観測（§1 現況）と `Start-ScenarioBatchProcess` の argv（`-batchmode -nographics -quit -projectPath … -executeMethod …`）。
+      - 未確認: Unity が import worker 以外に `Unity.exe` の名前の子 process を作る場合（観測は import worker だけ）。
+      - 保証の外（known limits）: command line を読めない `Unity.exe`（管理者権限など別の権限の process）は数えない。前の run の完成した XML の path を `-testResults` に渡して起動した batch は、XML の最終書込みの時刻が process の作成の時刻より後になるまで「完成」と読まない（A2 の反証 4 を採用）。
+    - **I3 取り残されない。** slot を持つ process が終わったら（正常終了、例外、`Stop-Process`・TaskStop・CIM の Terminate による kill、終了 stall の後の停止）、その slot と待ちの札は他の run から取れる状態に戻る。死んだ持ち主の記録を、待つ相手として扱わない。
+      - 崩しうる経路: 持ち主の死を PID だけで判断する（PID の再利用）、記録の file を消してから取り直すまでの競合、slot の handle が子へ継承される、runner の後処理（step の保存）が終わらず slot を持ち続ける。
+    - **I4 runner の成功契約を変えない。** Unity を起動した run の `step.json` の key の集合・`status`・`exitCode` の決め方は今と同じである。待ちの上限を過ぎた run、slot の置き場を使えない run、設定 file が不正な run は Unity を起動せず、`name=run-slot`・`kind=preflight`・`status=failed`・`exitCode=1` の step（path 予算の preflight の step と同じ形）を残して exit 1 で終わる。待ちが `passed` の step を作る事は無い。
+      - 崩しうる経路: 待ちの記録を `step.json` に足して schema を変える、preflight の step を `unity-tests` と読む呼び手（`Invoke-ScenarioTestRunner` は `kind=preflight` の step を Unity を起動しなかった step と読む）、待ちの失敗を orchestration の失敗として `unity-tests` の failed step に混ぜる。
+    - **I5 他の run と人の Editor を止めない。** 順番待ちの仕組みは、どの process も止めず（`Stop-Process`、CIM の Terminate、`Kill` を呼ばない）、project lock の file と、待ちの札以外の file を消さない。窓のある Editor（command line に `-batchmode` が無い `Unity.exe`）とその import worker は待つ相手に数えない。
+    - **I6 path 予算の検査から外れない。** runner が invocation の directory に書く新しい file（`run-slot.json` と、その一時 file を使うならその一時 file）は、起動前の path 予算の検査の出力 path に入る。
+  - 成立条件:
+    - **E1 並んだ順に起動する。** 上限 1 で 3 本が並んだら、先に札を取った run から順に slot を取る。
+    - **E2 待ちが見える。** 待っている run は、標準出力に `UNITY_RUN_SLOT ` で始まる 1 行の JSON を、待ちに入った時、待つ相手が変わった時、5 分ごと、slot を取った時、slot を返した時、上限で諦めた時に出す。待つ相手は、slot の持ち主なら checkout の root・filter・platform・`withGraphics`・runner の PID と作成時刻・slot を取った時刻・Unity の PID（起動していれば）・runner の祖先の process の名前と PID（4 段まで）、lock を持たない Unity なら PID・作成時刻・`-projectPath`・`-runTests` / `-executeMethod` の別・`-testResults` の path。どの行にも自分の待ち始めの時刻と経過の秒数、自分より前の生きている札の数がある。見えた窓のある Editor の PID・`-projectPath` も出す（数えないが隠さない）。同じ内容を invocation の directory の `run-slot.json` に状態の変わるごとに書く。
+    - **E3 待ちの上限。** 札を取ってから起動の許可（`launchPermittedAt`）までの合計が 240 分（module の定数。引数にしない）を過ぎたら、Unity を起動せず I4 の `run-slot` の step で終わる。slot を取った後の D-7 の待ちもこの合計に入る（A2 の反証 1 を採用）。`failure` に、最後に待っていた相手を 1 行で書く。process の照会（CIM）が失敗した間は起動を許さず待ち続け、上限で同じ step になる（失敗を「Unity が居ない」と読まない）。
+    - **E4 本数の上限を PC 全体で変えられる。** slot の置き場の `config.json` が無ければ上限は 1。`{"schemaVersion":1,"maxRuns":2}` なら 2。それ以外（形の不正、範囲の外、読めない）は I4 の `run-slot` の step（`failure` に `run-slot-config-invalid`）で終わり、既定へ戻さない。待ちの poll のたびと、起動を許す直前に読み直す（上限を下げた後に古い値で起動しない）。
+    - **E5 XML の完成の後に slot を返す。** runner は、自分の results.xml の root（`</test-run>`）が閉じた事を poll で最初に見た時刻から 120 秒を過ぎても Unity が終わらなければ、Unity の終了を待ち続けたまま slot を返す。XML の完成の前と、完成から 120 秒未満の間は slot を持つ。Unity の終了の待ち方（期限なし、保持した handle の signal と終了コード）と step の決め方は変えない。返す時は lock の handle を閉じる事を先にし、`run-slot.json` の書込みはその後に行う。記録の書込みの失敗は stderr に 1 行出すだけで、Unity の待ちと step には伝えない（A2 の反証 3 を採用）。
+    - **E6 見張りの上限は起動の許可から数える。** `watch-unity-run.ps1` の `-MaxMinutes` は、runner が起動の許可を得た時刻（`run-slot.json` の `launchPermittedAt`）から数える。その記録が無い間は、見張りの開始から 240 分（E3 の定数）と `-MaxMinutes` の和で打ち切る（何も止めない、exit 4）。見張りが runner へ渡す引数は変えない（古い checkout の runner を `-RepoRoot` で起動しても未知の引数で壊れない）。summary に `slot`（`outcome`・`waitedSeconds`・`acquiredAt`・`launchPermittedAt`・`releasedAt`・`releaseReason`・`slotIndex`・`maxRuns`・`editorsSeen` の件数）を足す。見張りの停止の判断（自分の XML の完成と `-GraceSeconds`）は変えない。
+    - **E7 時間の記録。** step の `durationMs` は今と同じく invocation 全体の経過で、待ちの時間を含む。`timing.processDurationMs` は今と同じく Unity の process の待ちだけ。待ちの時間は `run-slot.json` の `waitedSeconds` に書く。
+- XML の完成の後の扱い: I1・I2 の数えから外し、E5 で slot を返す点は、どちらも「results.xml の root が閉じてから 120 秒」で揃える（`watch-unity-run.ps1` の `-GraceSeconds` の既定と同じ値）。lock を持たない Unity の XML は、その command line の `-testResults` の file で読み、root が閉じていて最終書込みの時刻が process の作成の時刻より後の時だけ完成と読み、最終書込みの時刻から 120 秒を数える。完成と 120 秒の判定は `UnityRunSlotPolicy.psm1` の 1 つの関数で行い、runner の E5 も同じ関数を使う（A2 のアーキテクチャ 3 を採用）。`watch-unity-run.ps1` の停止の判断は同じ値（120 秒）を自分の引数として持ったまま変えない（停止規則の code を触らないため。値を変える時は両方を揃える事を README に書く）。`-testResults` を持たない batch（`-executeMethod`）は終わるまで数える。終了 stall の Unity は CPU と memory を持ったまま残るので、外した後に次の run と重なる。これは、止める担当の居ない直接の run が PC 全体の run を止め続ける事より軽いと判断した（§2 の決定 D-4）。
+- 受け入れ条件: 下の表。test はどれも offline（実 Unity を起動しない）で、`tools/Harness/tests/UnityRunSlot.Tests.ps1`（新規）と既存の `UnityTestRunner.Tests.ps1`・`WatchUnityRun.Tests.ps1` に置く。test の名前は `Run '<名前>'` の第 1 引数で、ここに書いた名前で作る。実 process を使う test は、子の pwsh を起こし、待ちは ready の file か process の終了の signal で行い、`Start-Sleep`・`Thread.Sleep`・`Task.Delay` を使わない（時間は module の時計の seam で進める）。
+
+| AC | 検証する条件 | 観測 | test（file: 名前） |
+|---|---|---|---|
+| AC1 | I1、E1 | 上限 1 で、子の pwsh 2 つが同じ slot の置き場で slot を取りに行く。片方が持つ間、もう片方は取れない（その時点の記録で持ち主は 1 つ）。持つ側が返した後に、もう片方が取る | UnityRunSlot: `slot-is-exclusive-across-processes` |
+| AC2 | I3（失敗経路） | slot を持った子の pwsh を `Kill` で止めると、次の取得がすぐ成り立ち、死んだ持ち主の記録は待つ相手として出ない。札を持った子を kill した後も同じ（死んだ札は次の待ち手が消し、順番を塞がない） | UnityRunSlot: `killed-holder-frees-slot`、`killed-waiter-ticket-is-skipped` |
+| AC3 | I3（失敗経路） | slot を持った子の pwsh が長生きする孫の process を起こしてから kill されると、孫が生きていても slot は取れる（handle が継承されない） | UnityRunSlot: `slot-handle-is-not-inherited` |
+| AC4 | I2、I1（失敗経路） | slot は空いているが、process の照会の seam が lock を持たない batch の Unity を返す間、取得は slot を持ったまま待ち、起動の許可を返さない。その Unity が消えると許可を返す。上限 1 で、持ち主の居ない取り残しの Unity（runner が死んだ run の Unity）も同じに待つ。slot を持った待ちのまま、札からの合計が 240 分を時計で過ぎると、起動を許さず上限の失敗で返る | UnityRunSlot: `waits-for-lockless-batch-unity`、`waits-for-orphaned-unity`、`wait-limit-covers-post-acquire-wait` |
+| AC5 | I2、I5 | 分類の表の固定の入力: 窓のある Editor（`-batchmode` 無し）は数えない。§1 で観測した import worker の command line は数えない。`-batchMode`（大文字）の `-runTests` は数える。`-executeMethod` の batch は数える。`-testResults` の XML が完成して最終書込みから 120 秒以上なら数えない、120 秒未満なら数える、完成していなければ数える。完成していても最終書込みの時刻が process の作成の時刻より前（前の run の XML の再利用）なら数える。親が生きている slot の持ち主の runner なら lock を持たない Unity に数えない。command line を読めない process は数えない。引用符と空白を含む `-testResults` の path を読む | UnityRunSlot: `classifies-unity-processes` |
+| AC6 | I4（失敗経路）、E3 | runner に偽の slot（上限で諦める）を渡すと、process の起動の seam は呼ばれず、`name=run-slot`・`kind=preflight`・`status=failed`・`exitCode=1` の step が残り、`unity-tests` の step は無く、戻り値は 1。`failure` に最後の相手がある。runner に `-SlotWaitMinutes` 等の新しい引数が無い | UnityTestRunner: `slot-timeout-writes-preflight-step` |
+| AC7 | I4、I1（失敗経路） | runner に偽の slot（すぐ取れる）を渡すと、step の key の集合と各値の決め方は slot の無い今の runner と同じ（既存の fixture の期待のまま）。slot は、偽の process の handle が signal になった後（または AC8 の返却の時）に返り、起動の前と、process が生きていて XML が未完成の間は持っている。起動の seam が例外を投げた時、project lock の拒否の時、step の保存に失敗した時も返す | UnityTestRunner: `slot-is-released-after-unity-on-every-path`（既存の runner の test は偽の slot と新しい起動の seam を渡す形にして、期待を変えない） |
+| AC8 | E5 | 偽の process が終わらないまま results.xml が完成すると、完成を見てから時計で 119 秒の時点では slot を持ち、120 秒を過ぎると返し、process の終了を待ち続ける。完成の前は時計をいくら進めても返さない。終了した後の step は今と同じ決め方。返却の時に `run-slot.json` の書込みの seam が例外を投げても、slot は返り、待ちは続き、step は同じ | UnityTestRunner: `slot-is-released-after-xml-grace`、`slot-record-write-failure-is-not-fatal` |
+| AC9 | E1 | 上限 1 で 3 つの待ち手が札を取った順に slot を取る（時計の seam と実の file） | UnityRunSlot: `waiters-acquire-in-ticket-order` |
+| AC10 | E2 | 待ちの間の行: 待ちに入った時、相手が変わった時、時計で 5 分進めた時、取った時、返した時、諦めた時に `UNITY_RUN_SLOT ` の行が出て、E2 の欄を持つ。`run-slot.json` に同じ状態が残る | UnityRunSlot: `reports-wait-state` |
+| AC11 | E4（失敗経路を含む） | `config.json` が無ければ上限 1。`maxRuns` 2 なら 2 つの持ち主が同時に持て、3 つ目は待つ。`maxRuns` 2 で lock を持たない Unity が 1 本居る時、2 つの持ち主はどちらも起動の許可を得ず、その Unity が消えてから両方が得る。待ちの間に `maxRuns` を 1 へ書き換えると、まだ許可を得ていない持ち主は古い値で許可を得ない。不正な `config.json`（schema の違い、0、3、文字列、壊れた JSON）は `run-slot-config-invalid` で失敗し、起動を許さない | UnityRunSlot: `max-runs-config` |
+| AC12 | I5 | 順番待ちの module（`UnityRunSlot.psm1` と `UnityRunSlotPolicy.psm1`）の構文木に、process を止める呼び出し（`Stop-Process`、`Invoke-CimMethod`、`.Kill(`、`Terminate`）が無い。消す呼び出しは自分の札と死んだ札（`queue/` の下の file）だけに向く | UnityRunSlot: `slot-module-never-stops-processes` |
+| AC13 | I6 | runner の path 予算の出力 path に `run-slot.json`（と一時 file を使うならその path）が入る。長い `-OutputRoot` で `run-slot.json` だけが予算を超える時に `path-budget` の step で止まる | UnityTestRunner: `path-budget-includes-run-slot-record` |
+| AC14 | E6 | 見張りの打ち切りの時刻の計算: `launchPermittedAt` の記録が在ればその時刻 + `-MaxMinutes`、slot を取っただけ（`acquiredAt` だけ）や記録が無ければ開始 + 240 分 + `-MaxMinutes`。fake の runner が `run-slot.json` に待ちの状態を書いている間は打ち切らず、summary に `slot` が載る。見張りが runner へ渡す引数の列は今と同じ | WatchUnityRun: `max-minutes-counts-from-launch-permission`、`summary-includes-slot` |
+| AC15 | I3、I1（失敗経路） | slot の置き場の祖先に reparse point がある、置き場を作れない、lock の file を開く時に共有違反以外の失敗が出る時は、`run-slot-unavailable` で失敗し、起動を許さない（slot 無しで走らない）。process の照会の seam が例外を投げる間は起動を許さず、待ちの上限で失敗する | UnityRunSlot: `slot-root-fails-closed`、`process-query-failure-does-not-permit-launch` |
+
+- 実機の証拠（判定 C の T3。§5 の検証経路で取る）: R1（2 つの checkout から同時に起動した 2 本が重ならない）、R2（runner を kill した run の取り残しの Unity を次の run が待つ）、R3（古い revision の runner の Unity を新しい run が待つ）、R4（仮想化された host から起動した run と、そうでない host の run が同じ slot で順になる）。
+- ここでは答えない問いと所有する後続スライス:
+  - 実機の検証の基盤が直接起動する Unity（batch・窓のある Editor）に slot を持たせるか。所有: なし（`tools/Harness/README.md` の順番待ちの節の known limits に書き、必要になった時に owner が切る）。理由: 基盤の case は窓のある Editor を開いたまま同じ case で `Invoke-ScenarioTests` を呼ぶ事があり、Editor が slot を持つと上限 1 で自分を待って止まる。持たせるには入れ子の slot（親が持つ slot を子の run が使う）が要り、その設計はこのスライスの問いではない。今のスライスでは、基盤の batch は lock を持たない batch として数えられ、窓のある Editor は数えられない。
+  - 手で開いた Editor を数えるか。所有: なし（同じ known limits）。理由は決定 D-3。
+  - メモリの空き（commit charge）を見て起動を遅らせるか。所有: なし（同じ known limits）。
+  - 待ちの一覧を出す専用の CLI。所有: なし。待っている run の出力と `run-slot.json`、slot の置き場の file で足りるかを使ってから決める。
+  - lock を知らない runner が、lock を知る run を待つこと（古い branch の側の対処）。所有: なし。古い branch は develop を取り込めば lock を知る。取り込むまでは、その branch の担当は今の運用（起動の前に CIM で数える）を続ける。
+- スライス分割の判断: 検討の契機は「独立した変更理由の混在」だけ。runner の slot、XML の完成の後の返却、見張りの上限の数え直しは、どれも「run が順番待ちになる」という 1 つの変更理由から出る（見張りの上限を直さないと、待ちが見張りの上限を食って exit 4 になり、切り離した runner が後で無人で走る）。分割しない。
+- 判定定義: GO は、受け入れ条件の表の test が限定 run で全部 `PASS`、§5 の誤った実装の patch が全部、名指しの test を赤にする、実機の R1〜R4 が §5 の期待を満たす（R4 の Codex の部分は任意）、のすべて。どれかが欠ければ NO-GO。
+- 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
+- A3 後の例外承認: なし
+- 決定記録: なし
+- 決定（A1 の主担当。人間の価値判断ではない技術判断）:
+  - **D-1 仕組みは file lock。名前付き mutex は使わない。** 2026-12-20 の確認では、Claude の 2 種類の host の間でどちらも共有された。file を選ぶ理由: (1) 待ちの表示に持ち主の記録が要り、file ならその lock の file 自身に記録を書いて他の process が読める（mutex は記録を運べず、別の file が要る）。(2) Claude と Codex の process の共有は、AppData の外の file については store root の記録があり、名前付き object の名前空間（AppContainer で分かれうる）については記録が無い。(3) どちらも持ち主の process の死で OS が返す（file は handle の close、mutex は abandoned）ので、取り残しの点では差が無い。product の `RevisionProcessLease` と Artifacts の `cleanup.lock` も同じ file の共有の mode による lock で、repo の前例と揃う。
+  - **D-2 置き場は `<UserProfile Known Folder>\OneStarMaker\UnityRunSlots\v1`。** store root と同じ親で、AppData の外なので仮想化で分かれない。store root の resolver（`Get-OsmStoreRoot`）は使わない: resolver は移行済みの印と旧 root の残りを要求し、印が無い PC（印を書く関数は repo に無い）や仮想化された host では store の操作のための理由で失敗するが、順番待ちにはそれらの条件が要らない。UserProfile の path は `[Environment]::GetFolderPath('UserProfile')` で得る（resolver の `Get-OsmStoreBase` と同じ導き方）。置き場と祖先に reparse point があれば失敗する（AC15）。`UnityRunSlots` は store の所有の role（`Artifacts`・`Workflow`・`Harness`）ではなく、resolver の旧 root の残りの検査にも入れない。置き場の中は `slot-<k>.lock`（k は 1 から上限まで）、`queue/<UTC の ticks 19 桁>-<GUID 32 桁>.json`（待ちの札）、`config.json`（任意）。
+  - **D-3 手で開いた Editor は数えない（待たない、止めない）。** 人の Editor は何時間も開いたままになり、数えると全ての run が上限の時間まで待って失敗する。runner は人の窓のある Editor と、基盤が開いた窓のある Editor を command line で区別できないので、窓のある Editor は全部数えない。見えた窓のある Editor は `run-slot.json` の `editorsSeen` に残し、表示する。commit charge が尽きた事例（窓のある Editor と batch の重なり）はこれでは防がない。残る危険として known limits に書く。
+  - **D-4 XML の完成から 120 秒を過ぎた Unity は数えず、runner は slot を返す（E5）。** 直接起動した run の終了 stall では止める担当が居ないので、返さなければ PC の全 run が上限の時間まで止まり続ける。終了 stall の Unity は止めないまま残り、次の run と重なりうる（CPU と memory を持つ）。`watch-unity-run.ps1` を使う run では、見張りが同じ 120 秒の後に自分の Unity を止めるので、重なりは短い。
+  - **D-5 runner が持つのは slot の handle だけで、Unity に継承させない。持ち主が死んだ後に残る Unity は、process を数える規則（I2）で待つ。** Unity へ handle を継承させれば Unity が生きている間 slot が残るが、Unity が起こす長生きの子 process（import worker や license の client 等）へも継承されて、Unity の死後も slot が残りうる。数える規則は古い revision の runner の Unity にも効くので、取り残しと古い runner の両方を 1 つの規則で扱える。.NET の `FileStream` の handle は既定で継承されない（`FileShare.Inheritable` を使わない）。
+  - **D-6 順番は札で決める（FIFO）。** 札は `queue/` の下に作る file で、作った process が書込みの access と `FileShare.Read` で開いたまま持つ。他の process は、生死の確認では読取りの access と `FileShare.Read`（書く者を拒む mode）で開き、開けなければ生きている札、開ければ死んだ札（閉じてから消してよい）と読む。表示のための読みは `FileShare.ReadWrite` で開く。生死の確認に `FileShare.ReadWrite` を使うと、生きている札が開けて死んだ札と読まれるので使わない（slot の lock の file も同じ）。札の作成は `FileMode.CreateNew` で、作成と保持が 1 つの呼び出しなので、持ち主の居ない新しい札は無い。待ち手は、自分より古い生きている札の数が空いている slot の数より小さい時だけ slot を取りに行く。slot を取ったら自分の札を消す。
+  - **D-7 slot を取った後、起動の前に数える。** slot を持った run は、「自分以外の生きている slot の持ち主の数（起動の前でも後でも 1 と数える。E5 で返した持ち主は slot を持たないので数えない）」と「lock を持たない batch の Unity の数」の和が上限より小さくなるまで、slot を持ったまま待つ。lock を持たない batch の Unity とは、数える対象の `Unity.exe`（I2 の分類）のうち、親の PID と作成時刻が生きている slot の持ち主の runner と一致しない物である（持ち主の Unity を 2 度数えない）。上限 1 では slot が 1 つなので数えは直列になる。上限 2 で lock を持たない Unity L が 1 本ある時、2 つの持ち主はどちらも「相手 1 + L 1 = 2」を見て待ち、L が終わってから 2 本になる（A2 の反証 5 を採用。起動を直列にする別の lock は要らない）。待ちを抜けた時刻を `launchPermittedAt` として記録してから project lock の確認と起動へ進む。
+  - **D-8 待ちの記録は `step.json` に入れず、invocation の directory の `run-slot.json` に置く。** step の schema（v1・v2）と、step を読む Harness・基盤を変えないため（I4）。
+  - **D-9 slot の置き場を使えない時は走らない（fail closed）。** 黙って slot 無しで走ると、重なりで壊れる元の状態へ戻ったことが記録に残らない。失敗は `run-slot` の preflight の step で明示する。
+  - **D-10 `-ObserveUnity` の run も、基盤の `Invoke-ScenarioTests` の run も、`run-tests.ps1` を通る run は全部並ぶ。** 区別する理由が無い。基盤の run は今も期限なしで runner の終了を待つので（`Invoke-ScenarioTestRunner`）、待ちの間も基盤の確認の順は変わらない。
+  - **D-11 実機の証拠に実機の検証の基盤を使わない。** 基盤の case は順に 1 つずつ走り、補助の process は checkout に触れる子を残さない物に限るので、2 本の run を同時に起こす検証を表せない。R1〜R4 は、すでに process の終了を確かめる `watch-unity-run.ps1` と `run-tests.ps1` を担当が並べて起こし、checkout には何も書かない（用意の `git worktree add --detach` だけ）。
+- 本文へ転記した実装制約:
+  - `AGENTS.md`: Editor コードを Runtime に置かない（今回は tools だけ）。テストで `Task.Delay` / `Thread.Sleep` を使わない（module の待ちは時計の seam を通し、test は時計を進める。実 process の待ちは ready の file か process の signal）。path は `tools/path-budget.json` の予算に従う（新しい file の repo 相対 path は 150 文字以内。`tools/Harness/UnityRunSlotPolicy.psm1` は 37 文字）。参照 0 を削除理由にしない。ツールの往復を減らす。
+  - `tools/Harness/README.md`「Unity test runner の機械結果」: 成功判定は step の `status=passed` と `exitCode=0`。marker は step を 1 回保存した後の取得先の通知。step の無い run は未完了。path 予算の preflight の step は `name=path-budget`・`kind=preflight`・`status=failed` で、Harness は採用しない。
+  - 同 README「Unity終了時の既知native stallと調査の停止規則」: 止めてよいのは自分の run が起動したと確かめた Unity だけ。生存確認と停止は CIM。人間所有の process を止めない。終了ログや終了コード 0 だけで終了と判断しない（保持した handle の signal と終了コード）。順番待ちはこの規則を変えず、process を止めない（I5）。
+  - 同 README「Unity の run を見張る」: 見張りの終了コードの意味（0〜6）と停止の手順は変えない。変えるのは `-MaxMinutes` の数え始め（E6）と summary の欄の追加だけ。
+  - `UnityProcess.psm1` の `Start-UnityProcess` は `UseShellExecute=false` で起動する（.NET はこの時 handle の継承を許して CreateProcess を呼ぶ）。継承されるのは継承可能な handle だけなので、slot の handle は継承可能にしない（D-5、AC3）。
+  - PowerShell の module は `Set-StrictMode -Version Latest` と `$ErrorActionPreference = 'Stop'`（既存の Harness の module と同じ）。
+- 未決事項: なし（下の決定は全部、目的・常時契約・技術的事実から決めた。owner が既定の上限 1、窓のある Editor を数えない事（D-3）、終了 stall の Unity と重なりうる事（D-4）に異議があれば、凍結の前に指してほしい）。
+
+## 3. 責務マップ
+
+| file | 責務 | 変更理由 | 所有者・寿命 | 依存 | 公開面 | テスト境界 | 配置の理由 | 行数（現在 → 予想） |
+|---|---|---|---|---|---|---|---|---|
+| `tools/Harness/UnityRunSlotPolicy.psm1`（新規） | 順番待ちの判断: Unity の process の分類（数える / 窓のある Editor / import worker / 持ち主の Unity / XML の完成の後 / 読めない）、XML の完成と 120 秒の判定（runner の E5 も使う）、待ち手の順位と取りに行けるか、起動してよいか（D-7）、待ちの上限、待ちの行の内容、`run-slot.json` の text から欄を読む関数（見張りが使う）、見張りの打ち切りの時刻 | 数え方・順番・表示・記録の形の規則が変わる時 | 状態を持たない | `WatchUnityRun.psm1` の `Split-WindowsCommandLine`（既存の export。command line の分割を二重に作らない）。入力は記録の配列と時刻 | 関数（module の export） | 全部 offline の純粋な関数（固定の入力） | Policy と I/O を分ける（アーキテクチャゲートの 2）。runner と見張りの両方が使うので、どちらの script にも属さない Harness の module | 0 → 約 150 |
+| `tools/Harness/UnityRunSlot.psm1`（新規） | 順番待ちの I/O: 置き場の解決と検査、`config.json` の読み、札の作成・保持・死んだ札の掃除、slot の取得・記録の書込み・返却、CIM の照会、待ちの loop（時計の seam）、`UNITY_RUN_SLOT` の行と `run-slot.json` の書込み | 置き場・file の形・OS の呼び方が変わる時 | slot の handle と札の handle は返した object が持ち、寿命は呼び手（runner）が返すまで。process の死で OS が返す | `UnityRunSlotPolicy.psm1` | `Enter-UnityRunSlot`（待って取る。上限・失敗は理由の code で返す）、`Exit-UnityRunSlot`、`Update-UnityRunSlot`（Unity の PID の記録）。offline の差し替え口（置き場、時計、process の照会） | 実 file と子の pwsh（AC1〜AC3、AC9、AC11、AC15）、偽の照会と時計（AC4、AC10） | `UnityProcess.psm1` と同じく runner と見張りに属さない Harness の基盤。製品の型を参照しない | 0 → 約 240 |
+| `tools/run-tests.ps1` | 既存（Unity の test の起動と step）。足すのは、path 予算の preflight の後の slot の取得、`run-slot` の preflight の step、Unity の待ちの間の XML の完成の確認と slot の早い返却、全経路の返却、出力 path への `run-slot.json` の追加。process の seam の形を変える（下） | 順番待ちとの接続 | slot の寿命は 1 回の invocation | `UnityRunSlot.psm1`、`UnityRunSlotPolicy.psm1` を足す | 公開の CLI の引数は変えない。offline test 専用の差し替え口を変える: 今の `-ProcessInvoker`（起動と期限なしの待ちを 1 回で行い、結果の object を返す）を、起動の seam（`UnityProcess.psm1` の handle の形の object を返す。今の `Start-UnityProcess` が既定）と時計の seam に置き換え、runner が handle の `WaitForExit(<poll の ms>)` を繰り返して、間に自分の XML の完成を Policy で判定する。Unity の終了の確認は今と同じく handle の signal と `GetExitCode`。slot の差し替え口を足す | `UnityTestRunner.Tests.ps1` の偽の slot・偽の handle・偽の時計 | 既存の file。preflight の形は path 予算と同じに揃える | 289 → 約 350（+21%） |
+| `tools/Harness/watch-unity-run.ps1` | 既存（見張り）。足すのは、打ち切りの時刻を `run-slot.json` の `launchPermittedAt` から決める事と、summary の `slot` | 順番待ちとの接続 | 変えない | `UnityRunSlotPolicy.psm1`（記録の読みと打ち切りの時刻の関数）を足す | 引数と runner へ渡す引数は変えない。summary の欄を足す | `WatchUnityRun.Tests.ps1` の fake の runner | 既存の file。停止の判断の code は変えない | 282 → 約 300 |
+| `tools/Harness/tests/UnityRunSlot.Tests.ps1`（新規） | 順番待ちの offline test | 上 2 module の振る舞いが変わる時 | test の一時 directory | 上 2 module | なし | 実 file と子の pwsh、偽の照会・時計 | 既存の Harness の test と同じ置き場と形（`Run` の関数、registered / selected / executed） | 0 → 約 420 |
+| `tools/Harness/tests/UnityTestRunner.Tests.ps1` | 既存の test に偽の slot を渡す形と、AC6〜AC8・AC13 の test | 同上 | 同上 | 同上 | なし | 偽の slot と process | 既存 | 418 → 約 500 |
+| `tools/Harness/tests/WatchUnityRun.Tests.ps1` | AC14 の test | 同上 | 同上 | 同上 | なし | fake の runner | 既存 | 267 → 約 310 |
+| `.github/workflows/offline-checks.yml` | 新しい test の file の step を 1 つ足す | CI の範囲 | なし | なし | なし | CI | 既存の Harness の test の並び | +2 行 |
+| `tools/Harness/README.md` | 新しい節「Unity の run の順番待ち（PC 全体）」（仕組み、置き場、待ちの表示と記録、上限と `run-slot` の step、本数の設定、数える Unity と数えない Unity、取り残しと古い revision、known limits）と、見張りの節の `-MaxMinutes` の数え始め・summary の `slot`、「同じ checkout で別の run を重ねない」の文の書き換え、起動の前に `Unity.exe` を数える運用が lock を知る branch では要らない事（古い branch では続ける事）、`durationMs` が待ちを含む事（E7）、完成の後の 120 秒を runner と見張りで揃える事 | 文書 | なし | なし | なし | `docs-audit` | 既存の Harness の正本 | 283 → 約 330 |
+
+- 行数の警報: 500 行を超える file は無い（`UnityTestRunner.Tests.ps1` が約 500 で境。test の file で、同じ runner の振る舞いを同じ fixture で確かめるので分けない）。`run-tests.ps1` の増加は 50% 未満。3 責務の警報: `UnityRunSlot.psm1` は置き場・札・slot・待ちの loop を持つが、変更理由（file と OS の呼び方）と test の方法（実 file と子の process）が同じなので 1 つに置く。判断の規則は Policy へ出したので、I/O の module に判断は残らない。
+- 依存の方向: `run-tests.ps1` → `UnityRunSlot.psm1` → `UnityRunSlotPolicy.psm1` → `WatchUnityRun.psm1`（`Split-WindowsCommandLine` だけを使う。停止の関数は呼ばない。AC12）、`run-tests.ps1` → `UnityRunSlotPolicy.psm1`（E5 の判定）、`watch-unity-run.ps1` → `UnityRunSlotPolicy.psm1`。`run-slot.json` の形は、書くのが `UnityRunSlot.psm1`、読む関数が `UnityRunSlotPolicy.psm1` で、形の正本は Policy の読みの関数とその test に置く。Workflow の module（store root の resolver）には依存しない（D-2）。Unity の asmdef・製品の code は触らない。
+
+## 4. 実装計画
+
+- 変更対象: §3 の表の file だけ。
+- 順序:
+  1. `UnityRunSlotPolicy.psm1` と、その AC5・AC9 の判断の部分・AC14 の打ち切りの時刻の test。
+  2. `UnityRunSlot.psm1` と AC1〜AC4、AC10〜AC12、AC15 の test。子の pwsh を使う test の補助は test の file の中に置く。
+  3. `run-tests.ps1` の接続と AC6〜AC8、AC13。既存の runner の test の fake（`-ProcessInvoker` に渡す結果の object）を、新しい起動の seam が返す偽の handle（signal・終了コード・起動の失敗・待ちの失敗を返せる物）と偽の slot・時計へ写し、期待は変えない。写した後の既存の test の名前と期待の値が、写す前と同じである事を diff で示す。
+  4. `watch-unity-run.ps1` の接続と AC14。
+  5. CI の step と README。`pwsh tools/contract-audit.ps1`・`pwsh tools/docs-audit.ps1` と全 Harness の offline test（`Harness.Tests.ps1`、`UnityGate.Tests.ps1`、`UnityObservation.Tests.ps1`、`UnityTestRunner.Tests.ps1`、`Scenario.Tests.ps1`、`ScenarioDriver.Tests.ps1`、`ScenarioUnity.Tests.ps1`、`WatchUnityRun.Tests.ps1`、`UnityRunSlot.Tests.ps1`）。
+  6. 動作確認（§5）。
+- Phase B から Phase A へ差し戻す条件: `step.json` の schema や Harness・基盤が step を読む規則を変えないと I4 を満たせない時。process を止めないと I1 を満たせない時。Workflow の module や製品の code への依存が要る時。§3 に無い file に判断を置く必要が出た時。Unity が import worker 以外の `Unity.exe` の子 process を作ると分かり、分類（AC5）の規則を足す必要が出た時（規則の追加は数え方の契約の変更なので A に戻す）。
+- 対象外を維持する方法: `Scenario*.psm1`・`UnityProcess.psm1`・`unity/` を変えない（diff の stat で確かめる）。順番待ちの module に process を止める呼び出しを置かない（AC12）。
+
+## 5. テストとレビュー計画
+
+- 単体テスト: §2 の受け入れ条件の表。判断の規則は `UnityRunSlotPolicy.psm1` の純粋な関数として固定の入力で確かめる。OS の file lock の振る舞いは実 file と子の pwsh で確かめる。
+- 差し戻し中の起点 `-Filter`: Unity の EditMode の filter は使わない（このスライスは Unity の code を変えない）。起点は offline の `UnityRunSlot.Tests.ps1`・`UnityTestRunner.Tests.ps1`・`WatchUnityRun.Tests.ps1`・`ScenarioUnity.Tests.ps1`（runner の step の読み）と `contract-audit`・`docs-audit`。C は根拠を付けて変えてよい。
+- 判定必須テスト（GO 候補 head）:
+  - 受け入れ条件の表の test の限定 run: `pwsh -NoProfile -File tools/Harness/tests/UnityRunSlot.Tests.ps1`、`pwsh -NoProfile -File tools/Harness/tests/UnityTestRunner.Tests.ps1`、`pwsh -NoProfile -File tools/Harness/tests/WatchUnityRun.Tests.ps1`（offline。各 file の出力の `PASS <名前>` と、registered / selected / executed の数、failed 0 を見る。表の名前が全部 `PASS` で在ること）。
+  - 誤った実装の patch の run（下）。
+  - 実機の R1〜R4（下の検証経路）。
+- 誤った実装の patch（patch の file は判定 C の担当が言明から書き、当てた head で名指しの test を含む上の限定 run の file を流す。名指しの test が赤（`FAIL <名前>`）にならなければ、その受け入れ条件は守られていない）:
+
+| patch | 言明（製品に入れる 1 つの誤り） | 受け入れ条件 | 名指しの test |
+|---|---|---|---|
+| P1 | 起動してよいかの判断が、lock を持たない batch の Unity を数えない（slot の持ち主の Unity だけを数える） | AC4 | `waits-for-lockless-batch-unity`、`waits-for-orphaned-unity` |
+| P2 | 分類が、command line の `-batchmode` の有無だけで数え、import worker を除かない | AC5 | `classifies-unity-processes` |
+| P3 | 分類が、`-batchmode` を大小文字を区別して探す | AC5 | `classifies-unity-processes` |
+| P4 | runner が slot を取った直後（Unity を起動する前）に返す | AC7 | `slot-is-released-after-unity-on-every-path` |
+| P14 | runner が Unity の起動の seam が返った直後（Unity が生きていて XML が未完成の間）に返す | AC7、AC8 | `slot-is-released-after-unity-on-every-path`、`slot-is-released-after-xml-grace` |
+| P15 | slot を取った後の D-7 の待ちに上限を当てない | AC4 | `wait-limit-covers-post-acquire-wait` |
+| P16 | 起動してよいかの判断で、他の slot の持ち主を、Unity を起動していない時に 0 と数える | AC11 | `max-runs-config` |
+| P17 | 分類が、`-testResults` の XML の最終書込みの時刻を process の作成の時刻と比べない | AC5 | `classifies-unity-processes` |
+| P5 | runner が process の起動の seam の例外の経路で slot を返さない | AC7 | `slot-is-released-after-unity-on-every-path` |
+| P6 | runner が XML の完成の後に slot を返さない（Unity の終了まで持つ） | AC8 | `slot-is-released-after-xml-grace` |
+| P7 | 待ちの上限で諦めた時に、`run-slot` の step を残した後で Unity を起動する | AC6 | `slot-timeout-writes-preflight-step` |
+| P8 | 待ち手が札の順位を見ずに slot を取りに行く | AC9 | `waiters-acquire-in-ticket-order` |
+| P9 | `config.json` を読まず、上限を常に 1 にする | AC11 | `max-runs-config` |
+| P10 | 死んだ札（読取りで開ける札）を生きている札と数える | AC2 | `killed-waiter-ticket-is-skipped` |
+| P11 | slot の lock の file を `FileShare.Inheritable` を付けて開く | AC3 | `slot-handle-is-not-inherited` |
+| P12 | slot の置き場を使えない時に、slot 無しで起動を許す | AC15 | `slot-root-fails-closed` |
+| P13 | 見張りの打ち切りを、起動の許可の時刻ではなく見張りの開始から `-MaxMinutes` で数える | AC14 | `max-minutes-counts-from-launch-permission` |
+
+- 全回帰ゲートの適用除外: なし。このスライスは runner（全 EditMode の実行の入力）を変える。最終の head で `pwsh tools/run-tests.ps1 -WithGraphics`（空 filter）を 1 回流す（`watch-unity-run.ps1` で見張ってよい）。この run は slot を通る最初の全件の run でもあるが、全回帰ゲートの合否だけを見る（`flow.md` の全回帰ゲート）。
+- 全回帰ゲートの実行条件: `-WithGraphics` を付けて流す。
+- 統合・Unity テスト: 動作確認で 1 回、実の Unity の短い run を slot を通して流す（下）。判定 C の R1〜R4。
+- 操作・実行時・目視条件の検証経路:
+  - **共通の準備（判定 C の実行担当）:** 対象の head の clean な checkout を 2 つ用意する（X、Y。`git worktree add --detach <path> <head>`。path は予算内に置く）。R3 には base（`a64b9fe0`）の checkout Z も用意する。各 checkout は、初回の import を済ませるために、先に 1 本ずつ短い run を流しておく（並べない。新しい worktree の初回の import を重ねると texture の圧縮で落ちた記録が `tools/Harness/README.md` にある）。短い filter は、全件の XML から `total` が 1〜20 で 1 分以内に終わる class を 1 つ選び、4 つの R で同じ物を使う（`-Filter '<class の完全名>'`）。起動の前に CIM で、batch の `Unity.exe` が 0 で、slot の置き場に持ち主が居ない事を記録する（他の session の run があれば終わるまで待つ）。証拠は R ごとに、各 run の `-OutputRoot` の全体（`watch-summary.json`、runner の stdout・stderr、invocation の directory の `step.json`・`results.xml`・`unity.log`・`run-slot.json`）と、下の CIM の標本。
+  - **CIM の標本:** R の間、1 秒ごとに `Get-CimInstance Win32_Process -Filter "Name='Unity.exe'"` の PID・親・作成時刻・command line を JSON lines に記録する script を補助として走らせる（読むだけ。判定 C の担当が書く）。
+  - **R1（I1・E1・E2）:** X と Y で `watch-unity-run.ps1 -Filter <短い filter> -OutputRoot <新しい directory>` を、別々の process から 1 秒以内に続けて起動する。期待: 2 本とも `watchExit=0`・`stepStatus=passed`。CIM の標本で、2 つの run の runner の子の batch の `Unity.exe`（import worker を除く）が同時に存在した標本が 0。後に起動した側の runner の stdout に `UNITY_RUN_SLOT` の待ちの行があり、待つ相手が先の run（checkout の root が先の checkout、filter、runner の PID）。後の側の `run-slot.json` の `launchPermittedAt` が先の側の Unity の終了（CIM の最後の標本）より後。
+  - **R2（I3・I2）:** X で `run-tests.ps1 -Filter <短い filter> -OutputRoot <新しい directory>` を起動し、CIM で runner の子の Unity が現れたら、その runner の pwsh（自分が起動した process。CIM で command line と親を確かめる）を `Invoke-CimMethod -MethodName Terminate` で止める。続けて Y で `watch-unity-run.ps1` を起動する。期待: Y の run の Unity は、X の取り残しの Unity が CIM から消えた後（または X の XML が完成して 120 秒を過ぎた後）に現れる。Y の stdout の待ちの相手に X の Unity（PID、`-projectPath` が X）が lock を持たない Unity として出る。X の取り残しの Unity は誰も止めない（自然に終わるのを待つ。終了 stall なら停止規則に従って判定 C の担当が自分の run の Unity として止めてよい）。
+  - **R3（I2）:** Z（base の runner、slot を知らない）で `run-tests.ps1 -Filter <短い filter>` を起動し、Unity が現れたら X で `watch-unity-run.ps1` を起動する。期待: X の Unity は Z の Unity が消えた後に現れ、X の待ちの相手に Z の Unity が出る。逆向き（Z が X を待つ）は確かめない。
+  - **R4（I1、host の違い）:** X の run を Claude の PowerShell の process から、Y の run を Claude の Bash（LocalAppData が仮想化される shell）の子の pwsh から、1 秒以内に続けて起動する。期待は R1 と同じ。Codex の host を使える時は、Y を Codex の session から起動した回を足す（任意。使えなければ `未実施（Codex の host を使えない）` と記録し、GO を妨げない）。
+  - **判定 C への受け渡し:** 証拠は判定 C の evidence bundle に入れ、C' は同じ bundle を読む（`review-evidence.md` の保存先とリモートへの配布）。
+- 未知の操作経路の疎通結果と、必要な検証支援・確認地点: Claude の 2 種類の host の間の file lock と mutex の共有は、2026-12-20 に疎通した（§1 現況）。Codex の host からは未確認。確かめられる時に R4 で足す。それ以外の経路（`watch-unity-run.ps1`、CIM の照会・Terminate、`git worktree add --detach`）は既存の運用で通っている。
+- 動作確認（Phase B の後。実行担当は B の session でよい。判定の入力にはしない）: 実装の head の checkout で `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -Filter <R の短い filter と同じ形の filter> -OutputRoot <新しい directory>` を 1 回流し、`watchExit=0`、`stepStatus=passed`、invocation の directory に `run-slot.json`（`outcome=acquired`、`releaseReason`）、runner の stdout に `UNITY_RUN_SLOT` の取得と返却の行がある事を観測する。他の session の run が居れば、待ちの行が出る事も観測する（居なければ観測しない）。
+- 人間の判断が必要な条件と合意した担当・証拠の受け入れ方: なし
+- 高コスト証拠: なし
+- 判定 C の照合 script の方式: なし（判定 C は限定 run の出力、patch の run の出力、R1〜R4 の原記録を読んで照合する）
+- 機械検査: `pwsh tools/contract-audit.ps1`、`pwsh tools/docs-audit.ps1`、CI の offline-checks。
+- A0/A1 主担当・モデル・ベンダー: AI の担当（Claude Opus 5.5、Anthropic）。
+- 独立レビュー・証拠の監査の担当・モデル・ベンダー: 未定。Phase A〜C に関与していない session とし、使える別系列があれば充てる（`flow.md` の独立性）。
+- 独立性の推奨（別系列）を満たせない場合の記録: 該当時に書く。
+
+### 5.1 A2 の独立レビューと A3 の採否
+
+- A2 独立レビュー（2026-12-20。どれも主担当と同じモデル系列の別 session（subagent）で、起草の会話を持たない。互いの指摘を渡していない。同じ系列なので共通の盲点がありうる）:
+  - 入力版: 固定 base `a64b9fe05be647f87613865371ec56d899b13a60` の clean detached checkout（各担当が HEAD と clean を照合して一致）と、checkout の外の HANDOFF の固定 copy（revision 1、sha256 `2a803b22a63ebf0f7a7b79913c5ac88288fdf8ba0ba9ff5b27d9fc1fec4d135f`）。
+  - R-A アーキテクチャゲート（Claude Opus 5.5、Anthropic）: 重要 3・軽微 2。
+  - R-B 不変条件の反証と並行処理（同上）: 重要 5・軽微 5。I1・I3・I5・I6 は破る順序を挙げられず、I2・I4 は挙げた。
+  - R-C 目的レビュー（同上）: 渡したのは §1 の目的・利用者の原文だけ（sha256 `f3089520c5660a6a3b767c276520085bf7c34365c8b3f58d15a94ae91ca9ea65`）。回答を記録した後、同じ担当に A0 の packet（§1 の目的〜現況、owner の要求の問いの列、本文へ転記した実装制約。sha256 `de96f7b570c9c0babb2dd364a71f7df2821d7e05265589437b5a6756d32592fe`）を渡して代替構成を出させた（R-C2）。**盲検の制約:** 転記した実装制約の中に初稿の決定の番号と要点（D-5 の handle を継承させない事、AC3、I4・I5）が混じっていたので、R-C2 は初稿から完全には独立していない。目的のやり直し用の未関与の担当は残してある（A3 で目的・利用者の欄は変えていない）。
+- A3 統合担当・モデル: 主担当（Claude Opus 5.5、Anthropic）。採否:
+  - **採用（本文を直した）:**
+    - R-A1 process の seam の形が E5 と両立しない → §3 の `run-tests.ps1` の行に、起動の seam（handle を返す）と時計の seam、runner の poll の待ちを明記。AC7 の文を「signal の後か E5 の時に返す。生きていて XML が未完成の間は持つ」に直した。§4 の順序 3 に既存の fake の写し方を書いた。
+    - R-A2・R-B8 新しい見張りが古い runner へ未知の引数を渡す → `-SlotWaitMinutes` の引数そのものを外し（R-C の「担当が渡す引数を作らない」とも合う）、待ちの上限を 240 分の定数にした。見張りが runner へ渡す引数の列は変えない（E6、AC14）。
+    - R-A3 完成と 120 秒の規則が分かれる → 判定を Policy の 1 つの関数にし、runner も使う。見張りの停止の判断は停止規則の code を触らないために変えず、値を揃える事を README に書く（不採用の部分の理由: 停止規則の code の変更はこのスライスの問いではない）。
+    - R-A4 command line の分割の二重化 → Policy は `WatchUnityRun.psm1` の既存の export `Split-WindowsCommandLine` を使う。
+    - R-A5 `run-slot.json` の形の所有者が 2 つ → 読む関数を Policy に置き、形の正本をそこにした。
+    - R-B1 slot を持った後の待ちに上限が掛からず、見張りが早く打ち切る → E3 を札から起動の許可までの合計にし、`launchPermittedAt` を分けて E6 をそこから数える。AC4 と P15 を足した。
+    - R-B2 起動の直後に返す誤りが AC で GO になる → AC7・AC8 に「生きていて未完成の間・119 秒の時点では持つ」を足し、P14 を足した。
+    - R-B3 返却の時の記録の書込みの失敗が待ちと step を壊す → handle を先に閉じ、記録の失敗は stderr だけにする（E5）。AC8 に名指しの test を足した。
+    - R-B4 前の run の XML を再利用した batch を「完成」と読む → 最終書込みが process の作成より後の時だけ完成と読む（AC5、P17）。
+    - R-B5 上限 2 で lock を持たない Unity と合わせて 3 本になる → D-7 の数えを「他の生きている slot の持ち主（起動の前でも 1）＋ lock を持たない Unity」にした。起動を直列にする別の lock は要らない（AC11、P16）。
+    - R-B6 command line を読めない Unity → 数えない事を known limits として I2 に明記した（数えると、別の権限で開いた人の Editor の import worker 等で全 run が上限まで止まりうるため）。
+    - R-B7 待ちの間に上限を下げる → poll のたびと許可の直前に読み直す（E4、AC11）。
+    - R-B9 `durationMs` が待ちを含む → 含む（意味は「invocation 全体」のまま）と E7 に書いた。
+    - R-B10 CIM の照会の失敗が fail open になりうる → 照会の失敗の間は起動を許さず、上限で失敗する（E3、AC15）。
+    - R-B の D-6 の読み違い → 生死の確認と表示の読みの共有の mode を D-6 に明記した。
+    - R-C1「作らない: 担当が渡す引数」→ 上の R-A2 と同じ。「待ちを stall の判定に数えない」→ E6。「人の Editor が居る時も黙らない」→ E2 に表示、E6 の summary に件数。「起動前の CIM の数えを求める文書を残さない」→ README の書き換えに入れた（tracked の文書には今その記述は無い）。
+  - **不採用:**
+    - R-C1「枠を持つ期間を Unity の生存期間と一致させる」の文字どおりの形: D-4・E5 で、XML の完成から 120 秒の後に返す。直接起動した run の終了 stall が PC の全 run を止め続けるのを避けるため（D-4）。生存中の Unity は I2 の数えで扱い、取り残しは数える規則で待つので、保証の中身（取り残しで重ならない）は保つ。
+    - R-C2「待ちの上限を設けない」: 止まった相手を無人の担当が際限なく待ち、見張りの上限も定まらなくなるので、240 分の定数を残す。
+    - R-C2「`-executeMethod` の batch を数えない（基盤の自己 deadlock を避ける）」: 基盤の `Invoke-ScenarioBatch` は batch の終了を待ってから戻る（`Scenario.psm1` の `Wait-ScenarioLedgerEntry`）ので、同じ case の中で batch と `Invoke-ScenarioTests` は重ならず、自分を待つ deadlock は起きない。別の session の publish と重なるのを防ぐために数える。
+    - R-C2「step.json に `queue` の欄を足す」: D-8（step の schema と読み手を変えない）。
+    - R-C2「数え直して超えたら slot を返して並び直す」: 並び直すと順番（E1）が崩れるので、slot を持ったまま待つ（D-7）。
+  - **保留:** なし。
+  - **影響する A2 観点の再レビューの要否:** 要らないと判断した。直した所はどれも指摘した担当が示した直し方の範囲で、目的・利用者の欄は変えていない。統合案の全体は Draft PR の外部計画レビューの 1 巡目が読む。
+  - **照合の試行:** 対象外（判定 C の照合 script は `なし`。合成 fixture の期待を凍結しない）。
+
+## 6. Phase B 実装結果
+
+未着手。
+
+## 7. Phase C
+
+未着手。
+
+### 全回帰ゲート
+
+- 状態: 未実施
+
+## 8. Phase C'
+
+- 状態（工程ごと）: 独立レビュー 未実施、証拠の監査 未実施
+
+## 9. Phase D
+
+未着手。
