@@ -177,7 +177,11 @@ native 側は直接 Unity オブジェクトへ触れず、apply 要求を publi
 
 - `UpdateCoordinator` を生成、保持、破棄する
 - `UpdaterDriver` を常駐 GameObject に接続する
-- Scene 側の安定状態を見ながら activation を解禁する
+- activation を解禁するかを、判定のたびに接続した `SceneDirector` の今の事実（internal の `HasSceneInTransition`: 終わっていない個体のうち、撤去の所有が在るか、状態が `Stable` でない物が在るか）から決める。Scene の通知を積み上げた写しは持たない。未接続の間と、接続した Director の閉鎖の後は解禁しない。解放の失敗で終わった Scene（`ReleaseFailed`）は解禁を止めない
+  - gate は全体で 1 つである。どれか 1 つの Scene が遷移の途中なら、全部の新しい Element の活性化を止める（Scene ごとの gate は無い）。撤去の所有を取ってから終わるまで（ViewOut の間の、状態が `Stable` のままの区間を含む）と、取消で `LoadCanceled` に居る間も途中と数える
+  - 解禁の要求の印は、`UpdateSystemRuntime.RegisterElement` の成功、`BindSceneDirector`、`SceneEvent.Added` の通知で立ち、解禁した読み取りで下りる。閉じた gate の読み取りは印を消さない。`Coordinator` へ直接登録した Element は、次の `Added` か次の `RegisterElement` で活性化される
+  - test の `TestableSceneDirector` が持つ「通知を積み上げた旧い規則の写し」と `SceneDirectorTestBase` の `TearDown` の突き合わせは、この判定へ移した時の移行の証拠で、恒久の契約ではない。恒久の契約は `SceneUpdateActivationGateTests` が持つ。Director の出口か通知を変える後続の変更は、写しと突き合わせを消して良い
+  - `SceneEvent` の状態の通知への依存は、gate からは無くなった。`VfxSystem` は `StateChanged(PreUnloading)`・`StateChanged(LoadCanceled)` を Unity の unload の前に受ける事に依って Scene 所有の instance を壊すので、通知を出さない終わり方を足す時はこちらを確かめる（`SceneDirector.TransitionSceneState` の comment）
 - `UpdateSystemRuntime` を install / uninstall する
 
 ### `UpdateSystemRuntime`

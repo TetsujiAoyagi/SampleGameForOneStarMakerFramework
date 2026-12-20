@@ -493,8 +493,9 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>
         /// SceneState 遷移と StateChanged 通知を一体化する。
-        /// 外部購読者はこのイベントを見て activation 解禁可否を判定するため、
-        /// SceneDirector 側で遷移通知漏れを作らないことが重要。
+        /// Update の活性化の gate はこの通知に依らず、Director の今の事実（HasSceneInTransition）を読む。
+        /// ただし VfxSystem は StateChanged(PreUnloading)・StateChanged(LoadCanceled) を受けて Scene 所有の instance を壊すので、
+        /// 個体を終える出口は、Unity の Scene の unload の前にこのどちらかの通知を出す必要がある（出さないと VFX が unload の後まで残る）。
         /// </summary>
         private void TransitionSceneState(string sceneIdentify, SceneBase sceneBase, SceneState newState)
         {

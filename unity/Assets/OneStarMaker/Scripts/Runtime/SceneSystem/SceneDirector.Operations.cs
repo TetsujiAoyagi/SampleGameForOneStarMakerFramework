@@ -91,6 +91,39 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
         }
 
+        // ─── Internal: Update の活性化の gate が読む口 ───
+
+        /// <summary>
+        /// 遷移の途中の個体が 1 つでも在るか。辞書の組のうち、個体が終わっておらず、撤去の所有が在るか、
+        /// lifecycle の状態が Stable でない物を数える。UpdateSystemHost の活性化の gate が判定のたびに読む。
+        /// </summary>
+        /// <remarks>
+        /// 終わった個体（解放の失敗で辞書に残る隔離の組）は数えない。終わり方によらず個体は終端に固定されるので、
+        /// 終わりの通知を出さない出口を足しても gate は閉じ続けない。
+        /// 所有も見るのは、撤去の ViewOut の間（PreUnloading の通知の後）も lifecycle の状態が Stable のままだから。
+        /// 状態を足さず読むたびに数える。通知から写しを組み立てると、Director の出口が増えるたびに写しも直す事になる。
+        /// </remarks>
+        internal bool HasSceneInTransition
+        {
+            get
+            {
+                foreach (var pair in _currentScenes.Values)
+                {
+                    if (pair.Lifetime.IsEnded)
+                    {
+                        continue;
+                    }
+
+                    if (pair.Claim != null || pair.SceneBase.Lifecycle.State != SceneState.Stable)
+                    {
+                        return true;
+                    }
+                }
+
+                return false;
+            }
+        }
+
         // ─── Internal: テストが残数を読む口 ───
 
         /// <summary>

@@ -1,7 +1,6 @@
 #nullable enable
 
 using System;
-using System.Collections.Generic;
 using OneStarMaker.Foundation.UpdateSystem;
 using OneStarMaker.Foundation.UpdateSystem.World;
 using OneStarMaker.Runtime.SceneSystem;
@@ -17,10 +16,9 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
     public class UpdateSystemHost : IDisposable
     {
         private readonly UpdaterDriver _driver;
-        private readonly HashSet<string> _unstableSceneIds = new(StringComparer.Ordinal);
+        private SceneDirector? _sceneDirector;
         private IDisposable? _sceneEventSubscription;
         private bool _activationRequested = true;
-        private bool _sceneDirectorBound;
         private bool _disposed;
 
         public UpdateSystemHost()
@@ -50,10 +48,19 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
 
         internal bool TryConsumeActivationRequest()
         {
-            // SceneDirector が未接続の間は、ロード済みシーン由来 Element の安定性を判定できない。
+            // SceneDirector が未接続の間と閉鎖の後は、ロード済みシーン由来 Element の安定性を判定できない。
             // Application 常駐サービス（CameraSystem など）は Bootstrap が Coordinator を直接操作して
             // 明示的に active 化するが、通常の RegisterElement はここで止めて遷移途中の実行を防ぐ。
-            if (!_sceneDirectorBound || !_activationRequested || _unstableSceneIds.Count > 0)
+            // 印を先に見るので、印が無い frame では Director の辞書を数えない。
+            var sceneDirector = _sceneDirector;
+            if (sceneDirector == null || !_activationRequested)
+            {
+                return false;
+            }
+
+            // 遷移の途中かは、通知の写しではなく Director が今持っている事実から読む。
+            // 写しは、終わりの通知を出さない終わり方（解放の失敗の隔離など）が 1 つでも在ると古いまま残る。
+            if (sceneDirector.Closed.IsCancellationRequested || sceneDirector.HasSceneInTransition)
             {
                 return false;
             }
@@ -72,8 +79,9 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
             _sceneEventSubscription?.Dispose();
             _sceneEventSubscription = sceneDirector.OnSceneEvent.Subscribe(OnSceneEvent);
             // 既に pending の Element があるため、SceneDirector 接続後の最初の安定フレームで
-            // activation を再評価する。scene event が直ちに届く場合は _unstableSceneIds が優先して停止する。
-            _sceneDirectorBound = true;
+            // activation を再評価する。遷移の途中の Scene が在れば、gate が Director を読んで止める。
+            // 接続し直した時は新しい Director だけに従う。
+            _sceneDirector = sceneDirector;
             _activationRequested = true;
         }
 
@@ -87,6 +95,7 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
             _disposed = true;
             _sceneEventSubscription?.Dispose();
             _sceneEventSubscription = null;
+            _sceneDirector = null;
             Api.UpdateSystemRuntime.Uninstall(this);
 
             // 破棄済み UnityEngine.Object を踏まないよう == で判定する。
@@ -112,36 +121,11 @@ namespace OneStarMaker.Runtime.UpdateSystem.Hosting
 
         private void OnSceneEvent(SceneEvent sceneEvent)
         {
-            switch (sceneEvent.Type)
+            // 新しい Scene の登録で、その Scene の Element の活性化を再評価する。
+            // UpdateSystemRuntime.Coordinator へ直接登録した Element は、次の Added か次の RegisterElement で活性化される。
+            if (sceneEvent.Type == SceneEventType.Added)
             {
-                case SceneEventType.StateChanged:
-                    TrackSceneStability(sceneEvent);
-                    break;
-
-                case SceneEventType.Added:
-                    _unstableSceneIds.Remove(sceneEvent.SceneIdentify);
-                    _activationRequested = true;
-                    break;
-
-                case SceneEventType.Removed:
-                case SceneEventType.CancelCleanedUp:
-                    _unstableSceneIds.Remove(sceneEvent.SceneIdentify);
-                    break;
-            }
-        }
-
-        private void TrackSceneStability(SceneEvent sceneEvent)
-        {
-            switch (sceneEvent.State)
-            {
-                case SceneState.Stable:
-                case SceneState.AfterUnloading:
-                    _unstableSceneIds.Remove(sceneEvent.SceneIdentify);
-                    break;
-
-                default:
-                    _unstableSceneIds.Add(sceneEvent.SceneIdentify);
-                    break;
+                _activationRequested = true;
             }
         }
     }
