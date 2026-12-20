@@ -11,6 +11,12 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
     /// <summary>1 反復に限り Controller と模型を所有し、配送・P・Tick・Q の順を固定する。</summary>
     internal sealed class StreamingBenchmarkRunner
     {
+        internal interface ITickObserver
+        {
+            void BeginTick(int tick);
+            void EndTick();
+        }
+
         internal sealed class Snapshot
         {
             public long Tick, Calls, Adds, Removes, DuplicateAdd, DuplicatePendingRemove, DuplicateUnloadedRemove;
@@ -32,13 +38,15 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
         private readonly StreamingPolicySettings _settings;
         private readonly StreamingBenchmarkBackend _backend;
         private readonly WorldStreamingController _controller;
+        private readonly ITickObserver? _observer;
+        private readonly Action<IReadOnlyList<Vector3>>? _tick;
         private bool _started;
 
         public StreamingBenchmarkRunner(StreamingCandidateSet candidates, StreamingPolicySettings settings, int addDelay, int removeDelay)
             : this(candidates, settings, addDelay, removeDelay, null) { }
 
         internal StreamingBenchmarkRunner(StreamingCandidateSet candidates, StreamingPolicySettings settings, int addDelay, int removeDelay,
-            Func<ISceneStreamingBackend, ISceneStreamingBackend>? decorate)
+            Func<ISceneStreamingBackend, ISceneStreamingBackend>? decorate, ITickObserver? observer = null)
         {
             if (addDelay <= 0 || removeDelay <= 0) throw new ArgumentOutOfRangeException(nameof(addDelay), "差分から要求を復元するには両遅延が正である必要があります。");
             _candidates = candidates;
@@ -47,6 +55,8 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             foreach (var candidate in candidates.Candidates) ids.Add(candidate.Identity);
             _backend = new StreamingBenchmarkBackend(ids, addDelay, removeDelay);
             _controller = new WorldStreamingController(candidates, settings, decorate == null ? _backend : decorate(_backend));
+            _observer = observer;
+            if (observer != null) _tick = _controller.Tick;
         }
 
         public Observation Tick(IReadOnlyList<Vector3> focuses)
@@ -61,9 +71,28 @@ namespace OneStarMaker.Tests.Streaming.Benchmark
             _started = true;
             observation.Oracle = StreamingBenchmarkOracle.Calculate(_candidates, focuses, _settings.LoadRadius, _settings.UnloadRadius);
             observation.P = Capture();
-            observation.ElapsedTicks = Measure(() => _controller.Tick(focuses));
+            if (_observer == null)
+                observation.ElapsedTicks = MeasureTick(focuses);
+            else
+                ObserveTick(_observer, checked((int)observation.P.Tick), _tick!, focuses);
             observation.Q = Capture();
             return observation;
+        }
+
+        private long MeasureTick(IReadOnlyList<Vector3> focuses) => Measure(() => _controller.Tick(focuses));
+
+        internal static void ObserveTick(ITickObserver observer, int tick,
+            Action<IReadOnlyList<Vector3>> call, IReadOnlyList<Vector3> focuses)
+        {
+            observer.BeginTick(tick);
+            try
+            {
+                call(focuses);
+            }
+            finally
+            {
+                observer.EndTick();
+            }
         }
 
         internal static long Measure(Action action)
