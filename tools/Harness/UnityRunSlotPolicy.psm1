@@ -65,9 +65,10 @@ function Get-UnityProcessArguments {
     $rest = @($argv | Select-Object -Skip 1)
     $has = { param($name) @($rest | Where-Object { [string]::Equals($_, $name, [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0 }
     # import worker は親の Unity が起こす子で、`-batchMode` を持つが run ではない（2026-12-20 の観測:
-    # `-name AssetImportWorkerHW0 … -parentPid <親>`）。名前で見分け、batch の run と数えない。
-    $name = Get-UnityArgumentValue $argv '-name'
-    $worker = $null -ne $name -and $name.StartsWith('AssetImportWorker', [StringComparison]::OrdinalIgnoreCase)
+    # `-name AssetImportWorkerHW0 … -parentPid <親> … -nographics -name AssetImport`）。`-name` は 2 回現れるので、
+    # 1 つの値を決める読み方をせず、どれかの値が AssetImportWorker で始まれば import worker と読み、batch の run と数えない。
+    $names = @(for ($i = 1; $i -lt $argv.Count - 1; $i++) { if ([string]::Equals($argv[$i], '-name', [StringComparison]::OrdinalIgnoreCase)) { $argv[$i + 1] } })
+    $worker = @($names | Where-Object { $_.StartsWith('AssetImportWorker', [StringComparison]::OrdinalIgnoreCase) }).Count -gt 0
     $mode = if (& $has '-runTests') { 'runTests' } elseif (& $has '-executeMethod') { 'executeMethod' } else { $null }
     return [pscustomobject]@{ Readable=$true; Batch=[bool](& $has '-batchmode'); ImportWorker=$worker
         ProjectPath=(Get-UnityArgumentValue $argv '-projectPath'); Mode=$mode; TestResults=(Get-UnityArgumentValue $argv '-testResults') }

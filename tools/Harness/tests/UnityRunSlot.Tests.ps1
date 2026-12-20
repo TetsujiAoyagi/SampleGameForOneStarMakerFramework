@@ -283,8 +283,9 @@ try {
         $batch = New-UnityRecord 1 @('-batchmode', '-projectPath', 'C:\p\unity', '-runTests', '-testResults', $xmlPath) 9 $created
         $cases = @(
             @{ name='window Editor'; record=(New-UnityRecord 2 @('-projectPath', 'C:\p\unity') 9 $created); expected='editor' },
+            # 2026-12-20 の動作確認で読んだ import worker の引数の全体（log の COMMAND LINE ARGUMENTS）。`-name` が 2 回ある。
             @{ name='observed import worker'; record=[pscustomobject]@{ ProcessId=3; ParentProcessId=1; CreationDate=$created
-                CommandLine='"D:\UnityEditor\6000.6.9f1\Editor\Unity.exe" "-adb2" "-batchMode" "-noUpm" "-name" "AssetImportWorkerHW0" "-projectPath" "C:/p/unity" "-logFile" "Logs/AssetImportWorkerHW0.log" "-srvPort" "52001" "-parentPid" "1"' }; expected='import-worker' },
+                CommandLine='"D:\UnityEditor\6000.6.9f1\Editor\Unity.exe" "-adb2" "-batchMode" "-noUpm" "-name" "AssetImportWorkerHW0" "-projectPath" "D:/repositories/unity/x/unity" "-logFile" "Logs/AssetImportWorkerHW0.log" "-srvPort" "64708" "-parentPid" "1" "-analyticsCloudUserId" "anonymous" "-analyticsLocalProjectId" "2503a129743faee4ca27c4ea1c173357" "-editorAnalyticsEnabled" "0" "-cbmEditorLicense" "0000" "-cbmMachineId" "AAAA=" "-noDiagnosticSwitchPersistentStore" "-job-worker-count" "7" "-background-job-worker-count" "8" "-asset-garbage-collectors" "1" "-nographics" "-name" "AssetImport"' }; expected='import-worker' },
             @{ name='-batchMode capital runTests'; record=(New-UnityRecord 4 @('-batchMode', '-runTests', '-projectPath', 'C:\p\unity') 9 $created); expected='counted' },
             @{ name='executeMethod batch'; record=(New-UnityRecord 5 @('-batchmode', '-nographics', '-quit', '-projectPath', 'C:\p\unity', '-executeMethod', 'A.B') 9 $created); expected='counted' },
             @{ name='XML complete 120 s ago'; record=$batch; xml=@{ Text=$complete; LastWriteUtc=$now.AddSeconds(-120) }; expected='past-xml-grace' },
