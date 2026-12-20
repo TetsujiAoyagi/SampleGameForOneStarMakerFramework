@@ -53,7 +53,7 @@ H1適用をA3で明示したArtifacts/Harness作業では、Git外のCURRENTと�
 
 **未承認の単一スライス候補:** `UI_ACCESSIBILITY_BUTTON_PILOT.md` は Button の Windows Narrator 最初の実証に向けた A1 改稿（A2・PR コメントを照合）。実装キューではなく、検証経路と人間の A3 合意が未成立。保留中で、実装は未着手（2026-12-12）。owner は root、期限は 2027-02-28 または置換 revision、harvest 先は Architecture §6。上の表の program とは別に保持する。
 
-**凍結待ちの単一スライス:** `UPDATE_ACTIVATION_GATE.md` は、1 つの Scene の実体の解放が失敗した後に、どの Scene の新しい Update Element も動き始めなくなる不具合を直す計画（A3 統合案 revision 1、2026-12-19）。`UpdateSystemHost` が通知から積み上げている名前の集合を捨て、gate が `SceneDirector` の internal の読み口を読む形にする。未凍結で、実装キューではない。実装は未着手で、Unity では何も実行していない。owner は root、期限は 2027-01-31 または置換 revision、harvest 先は `docs/updater/UPDATER_CURRENT_SPEC.md`。
+**Update の活性化の gate（完了）:** 解放の失敗の後に、どの Scene の新しい Update Element も動き始めなくなる不具合を直す単一スライスは PR #311 で実装し、HANDOFF `UPDATE_ACTIVATION_GATE.md` は harvest の後に削除した。gate は通知を積み上げた写しを捨て、判定のたびに `SceneDirector` の internal の読み口 `HasSceneInTransition` を読む。結論は `docs/updater/UPDATER_CURRENT_SPEC.md` の `UpdateSystemHost` の節、`SCENE_SYSTEM_PROGRAM.md` 側の記録は SS-4 の「SS-4 から残る入力」の 2。
 
 **検証の層:** `VERIFICATION_LAYERS_PROGRAM.md` は、受け入れ条件の証明の場所（.NET・対象の環境・Unity）を assembly の境界で決める検証の構造の A0 planning packet である。実装キューではない。状態・owner・期限・harvest 先は本文 §0 を正とする。
 

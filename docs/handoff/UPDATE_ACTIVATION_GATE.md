@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `C`（全回帰ゲートを完了。implementation head `ed632bdf` を含む最終の head `a835d99d` で **通過**。判定 C は `ed632bdf` で GO）。次は Phase D
+- status: `D`（保存・引渡しの確認と harvest を完了。§9）。全回帰ゲートは最終の head `a835d99d` で **通過**、判定 C は implementation head `ed632bdf` で GO。残りは owner のマージ判断と、マージの後の task の終了
 - branch: `claude/update-activation-gate` / PR base: `develop`
 - implementation base commit: `3ff6c35904a1965fad68ecbd0d9ed724ca92ecc7`（2026-12-20、判定 C の後に `develop` を取り込んだ。Scene System の SS-4（PR #308）の後。前の base は `a64b9fe0`。経緯は §6 の base の更新）
 - implementation head commit: `ed632bdf6af99aeb1355aa4cbdc8951ec8246f0f`
@@ -15,9 +15,9 @@
 - harvest to: `docs/updater/UPDATER_CURRENT_SPEC.md` の「Runtime 側の役割」の `UpdateSystemHost` の節（gate が何を読むか）。`docs/handoff/SCENE_SYSTEM_PROGRAM.md` §2.6 の UpdateSystem の行（参照している行番号と「名前の集合」の記述）は、program の次の revision が直す
 - Phase A snapshot の取得案内・状態: 不要（Git 外の補助 file は無い。入力は base commit と本書だけ）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 確認済み。今の head（`ed632bdf`）の判定 C の bundle は、取り直しの判定 C の session が 2026-12-20 に Artifact Storage の task `update-activation-gate` へ `evidence stage`（locality local）し、別 process の fetch で status passed・file 数一致（63 件）を確かめた。取得案内は主の checkout の `artifacts/handoff-guides/update-activation-gate/judge-c-evidence-ed632bdf.md`（git 管理外）。前の head `ff01ee83` の bundle（同じ置き場の `judge-c-evidence-ff01ee83.md`）は、今の判定に再利用していない
+- evidence bundle の取得案内・状態: 確認済み。今の head（`ed632bdf`）の判定 C の bundle は、取り直しの判定 C の session が 2026-12-20 に Artifact Storage の task `update-activation-gate` へ `evidence stage`（locality local）し、別 process の fetch で status passed・file 数一致（63 件）を確かめた。取得案内は主の checkout の `artifacts/handoff-guides/update-activation-gate/judge-c-evidence-ed632bdf.md`（git 管理外）。前の head `ff01ee83` の bundle（同じ置き場の `judge-c-evidence-ff01ee83.md`）は、今の判定に再利用していない。全回帰ゲートの Evidence も確認済み（ローカル固定済み（未昇格）。Phase D の session が stage し、別 process の fetch で確かめた。取得案内は同じ置き場の `full-regression-gate-evidence-a835d99d.md`。§9）
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で独立レビューと証拠の監査を省く）
-- 引継ぎ票: 次は Phase D（保存・引渡しと後始末、マージ判断は owner）。全回帰ゲート（§7）は head `a835d99d` で通過、判定 C（§7 の取り直しの判定 C）は implementation head `ed632bdf` で GO、独立レビューと証拠の監査は省略（risk: normal）、owner が頼んだ外部実装レビューは阻害の指摘なし（§6）。ゲートの head からの差分が本書だけなら、flow.md の「通過の後に head が変わった時」により流し直さない。読む範囲は §0、§7。引き渡さないもの: 無い。push と PR の状態ブロックの更新は進行役が行う（担当は状態ブロックを書かない）。owner への確認が要る時は担当が停止して進行役へ返す
+- 引継ぎ票: Phase D の保存・引渡し確認と harvest は済み（§9）。本書は harvest の後に削除する。次は owner のマージ判断。マージの後、owner の完了の指示を受けた担当が `workflow-task.ps1 end`（task `update-activation-gate`）を記録する。push と PR の状態ブロック・本文の要約の更新は進行役が行う。引き渡さないもの: 無い
 
 現在の承認は、revision 2 の凍結と、その後の Phase の進行まで（owner、2026-12-20）。凍結はマージを承認しない。
 今の差分は §3 の 8 file と新しい test file の `.meta`、本書、`docs/README.md` の 1 段落である。asset、asmdef は変えていない。
@@ -365,10 +365,23 @@
 - 受容した失敗と結んだ既知の課題: なし
 - 所要時間: 約 52 分（見張りの起動 13:55:56 JST〜終了 14:48:16 JST。step の `durationMs` は 3117360、XML の duration は 3071 秒）
 - 他の Unity と working tree: 起動の直前に CIM で全 checkout の Unity.exe が 0 である事を確かめた（summary の `unityAtStart` も空）。run の終了（14:47:54 JST）の後、14:48:05 JST に別の checkout の Unity が起動したが、run とは重なっていない。触っていない。run の間に working tree は変えていない
-- 証拠: XML・`unity.log`・`step.json`・`watch-summary.json` は worktree の `TestResults\full-gate-20261220-135556\`（git 管理外）。判定 C の bundle と C' の blind bundle には入れない
+- 証拠: XML・`unity.log`・`step.json`・`watch-summary.json` は worktree の `TestResults\full-gate-20261220-135556\`（git 管理外）。判定 C の bundle と C' の blind bundle には入れない。Phase D で主の checkout へ写して Artifact Storage に stage した（§9）
 - 担当・モデル: Claude（Anthropic）。判定 C までの session とは別の新しい session。モデルの版は記録しない
 
 ## 8. Phase C'
 
 - 状態: 独立レビュー 省略（risk: normal）、証拠の監査 省略（risk: normal）
 
+## 9. Phase D
+
+- 引継ぎの照合（2026-12-20）: 渡された SHA `d4a6adf4` と HEAD が一致、clean、implementation head `ed632bdf` が HEAD の祖先で、そこから HEAD までの差分は本書だけ。`develop`（`3ff6c359`）は HEAD の祖先。PR #311 の timeline に、§6 に記録した物（2026-12-20 02:36 のコメント）の後の新着は無かった
+- C / C' の突合: 対象なし（`risk: normal` で独立レビューと証拠の監査を省いた）
+- マージ判断: owner（未）
+- 必要な Evidence の保存・取得・必須内容の閲覧確認: 判定 C の bundle（head `ed632bdf`、63 file）は判定 C の session の確認済みの結果を再利用し、Phase D でも別 process の fetch で status passed・63 file を確かめた。全回帰ゲートの Evidence（7 file: results.xml・unity.log・step.json・見張りの summary・launcher・runner の標準出力と標準エラー）は、worktree の原 source を主の checkout の artifacts 配下へ写し（file ごとの hash の一致を確かめた）、task `update-activation-gate` へ `evidence stage`（locality local、未昇格）し、別 process の fetch で status passed・7 file・results.xml（total 4571 / failed 0 / root `Passed`）を読めた。C' の blind bundle は未生成（省略）。Phase A snapshot・Phase B result snapshot は不要・未生成（§0）。削除前の本書は git の履歴に残る（この記録 commit）
+- Evidence の日次清掃 job: 非仮想化の pwsh で `evidence schedule status` が `passed`
+- 取得案内の引渡し確認: 取得案内は主の checkout の `artifacts/handoff-guides/update-activation-gate/`（git 管理外。削除予定の worktree ではない）に `judge-c-evidence-ed632bdf.md`・`judge-c-evidence-ff01ee83.md`・`full-regression-gate-evidence-a835d99d.md` の 3 つ
+- harvest: `docs/updater/UPDATER_CURRENT_SPEC.md` の `UpdateSystemHost` の節に、gate が全体で 1 つで途中と数える区間、要求の印の立ち下がり、test の写しが移行の証拠である事、`VfxSystem` に残る通知の依存を足した（gate が何を読むかの 1 行は Phase B で直してある）。`SCENE_SYSTEM_PROGRAM.md` の SS-4 の「SS-4 から残る入力」の 2 を完了の記録に替えた。§2.6 の UpdateSystem の行は §0 の harvest to のとおり program の次の revision が直す（その旨を同じ項に書いた）。`docs/README.md` の本書の段落（発見 C の阻害しない findings の 1）を完了の項に替えた。`TestableSceneDirector.cs` の空行（同 2）は写しを消す後続の slice で消えるので直さない。全回帰ゲートの通過（`a835d99d`）からの差分は文書と本書だけで、全 EditMode の実行の入力に届かない（flow.md の「通過の後に head が変わった時」）
+- 重なる open PR: `UPDATER_CURRENT_SPEC.md` は PR #265 も変える（例外の隔離の節で、本書の harvest の `UpdateSystemHost` の節と別）。`SCENE_SYSTEM_PROGRAM.md` は PR #309・#310 の側が後で取り込む時に解消する
+- 削除確認: 本書は harvest の後の次の commit で削除する。`docs/` と `unity/Assets/Docs/` に本書への link は無く、名前を挙げるのは `SCENE_SYSTEM_PROGRAM.md` と `docs/README.md` の削除済みと書いた所だけ
+- 通常の task 終了・後始末の状態と未完了事項: task `update-activation-gate` は `active/end-not-recorded`（version 1、配送待ち 0）。`end` は owner のマージ・完了の判断の後に記録する（未）。worktree の `TestResults\full-gate-20261220-135556\` は原 source として残す（Artifact Storage の copy と主の checkout の写しが在る）。worktree の後始末はマージの後
+- 担当・モデル: Claude（Anthropic）。全回帰ゲートまでの session とは別の新しい session。モデルの版は記録しない
