@@ -3,17 +3,17 @@
 ## 0. 状態
 
 - type: slice
-- status: 外部実装レビュー対応後の Phase B 実装 head を固定済み。A3 revision 1 凍結済み。次は発見 C
+- status: 発見 C の差し戻し対応を固定し、描画あり通常 T1 と発見 C の差分再確認を完了。独立レビューの差分再確認中。
 - task: `s-9-2-byte`（開始済み）。branch: `codex/s9-2-byte`
 - implementation base commit: `58012ddfcb20b20e0e19329dd4737c9519cf8f35`
-- implementation head commit: `1d1571d39045b994daadeb921cc9446a1c19549b`
+- implementation head commit: `67fa584bc9949d3c5f95ef149e568261943f084f`
 - risk: normal。Editor 専用の計測テストと共有テスト helper の変更。製品 API・依存・寿命の変更はない。
 - owner: 依頼者。created: 2026-12-20。期限: 2027-01-31 または S-9-4a への引渡し。
 - harvest to: [Streaming の現況 §6](../streaming/STREAMING_CURRENT_SPEC.md)、[S-9 program §9](STREAMING_S9_PROGRAM.md)。
 - A3 凍結記録（revision 1）: 2026-12-21、owner が本セッションで外部レビュー blocker なしと伝え、凍結を承認した。外部計画レビュー再確認の対象は `7187776365b0e023931bd332157ba9b619652a10`。凍結対象はこの head の revision 1 の受け入れ条件、責務配置、検証経路。計画レビューの詳細は §5.1。
-- 引継ぎ票: 次は発見 C。新規 session で凍結版と §0 の固定差分、§6 の T0・T1 を読み、実装の構造・契約と §2.1 の失敗分岐を確認する。同一 PC の取得案内から両 bundle を fetch し、同一 head と照合する。正式 byte 計測と Profiler raw の実測は判定 C に渡す。全回帰は最終ゲートで行う。凍結条件や依存の変更が必要なら根拠を記録して Phase A に戻す。
+- 引継ぎ票: 独立レビューの差分再確認で阻害が閉じたら、次は判定 C。固定実装 head の描画あり通常 T1 を照合し、§5 の完全名 filter で専用実験を実行する。全回帰は証拠の監査後。
 - Phase A snapshot → B・C。ローカル固定済み（未昇格）。案内は同一 PC の `handoff-guides/s-9-2-byte/phase-a-revision1.md`。B の別 session が期待 package hash で fetch し、収録 HANDOFF を凍結 commit の blob と照合済み。
-- B result → レビュー・C。ローカル固定済み（未昇格）。現行の案内は同一 PC の `handoff-guides/s-9-2-byte/phase-b-review1-result.md`。B が送信側で取得し、全 12 entry の hash と結果の閲覧を確認済み。受取側は未確認。
+- B result → レビュー・C。ローカル固定済み（未昇格）。現行の案内は同一 PC の `handoff-guides/s-9-2-byte/phase-b-review1-result.md`。発見 C が両 bundle を期待 hash 付きで取得し、凍結 blob、全 12 entry、差分、通常 T1 の原記録まで照合済み。
 - 判定 bundle → C、blind bundle → C′。未生成。担当は各工程の送信側。A3 後の例外承認・決定記録なし。
 
 ## 1. 目的と対象
@@ -143,15 +143,21 @@ AC2 の観測と判定分岐が変わるため、A2 アーキテクチャ担当�
 | `StreamingPolicyByteOutput` | 今回の invocation の出力先、実行条件、窓の記録形式を扱う。 |
 | `StreamingPolicyByteRawFrame` | `StreamingPolicyByteProfile` が特定した frame の view を開き、所属・marker・metadata を読んで解放する。 |
 
+### 発見 C 差し戻し対応
+
+- Phase B 差し戻し担当は Codex / GPT-6 の別 session。raw 対照で metadata が部分欠測しても、取得済みのイベントの位置・値・受付への帰属を照合する。欠測した正式値の補完は行わない。変更は RawFrame、Records、合成テストの3ファイル。全て capture 非依存で再現できる検査は Records に保ち、raw view の走査は RawFrame に置く。
+- 固定実装 head で contract-audit はエラー・警告 0。docs-audit はエラー 0、既存警告 6。§5 の描画あり通常 T1 は invocation 921bcfaf-e16e-4a0d-ae66-7b30456467ec。Unity 6000.6.9f1 / Direct3D 11、XML Passed 294（元の必須 20 leaf と追加合成テストの計 21 record leaf を含む）、Skipped 8（Explicit）、Failed 0、Inconclusive 0。step passed / 0、Unity 自然終了 / 0。
+- 固定した B 差し戻し結果はローカル固定済み（未昇格）。取得案内は同一 PC の handoff-guides/s-9-2-byte/phase-c-local/b-return-guide-67fa584b.json。次の受取担当は C′ と判定 C。
+
 ## 7. Phase C・全回帰ゲート
 
-- 発見 C: 未実施
+- 発見 C: Codex / GPT-6 の別 session。外部実装レビューの対応 6 件を照合済み。raw の部分欠測が観測済みの矛盾を隠す経路を Phase B に返し、修正差分 67fa584b で解消を確認。未解決の阻害なし。
 - 判定 C: 未実施
 - 全回帰ゲート: 未実施
 
 ## 8. Phase C′
 
-- 独立レビュー: 未実施
+- 独立レビュー: Claude Sonnet 5.5 の新規 blind session。1d1571d3 は阻害指摘なし。固定修正差分の再確認中。
 - 証拠の監査: 未実施
 
 ## 9. Phase D
