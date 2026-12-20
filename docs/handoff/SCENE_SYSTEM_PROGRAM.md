@@ -14,8 +14,8 @@
 - harvest to: `unity/Assets/Docs/Architecture/05-scene.md`（公開契約と責務の境界）、`21-scene-streaming.md`（Streaming の backend と Game 側の構成）、`docs/GOALS_AND_STRENGTHS.md`（寿命の契約の到達点）
 - 関連: PR #285（要求と個体の寿命。この program の出発点）、[PR #282](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/282)（アーキテクチャ評価の賭け 1）、[PR #281](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/281)（SceneDirector の test 用の入口。凍結待ち）、[STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md)、[SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md)（S-5）、[HLOD_PROGRAM.md](HLOD_PROGRAM.md)、[VERIFICATION_LAYERS_PROGRAM.md](VERIFICATION_LAYERS_PROGRAM.md)、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - 引継ぎ票:
-  - 次の Phase・役割: SS-0（スパイク、PR #294。マージしない）、SS-1（PR #293、2026-12-16 にマージ）、SS-2（PR #302、2026-12-17 にマージ）、SS-3（PR #306、2026-12-17）、SS-4a（PR #312、2026-12-20）は済んだ。SS-1〜SS-3 の契約は `05-scene.md` §5.13・§5.14 と `21-scene-streaming.md` へ harvest し、HANDOFF は削除した。次に始められるのは SS-4（依存は満たした）で、いつ始めるかは owner が決める（O-3）。SS-5 は SS-4 の後。
-  - 次の作業: SS-4 を始める時は §9 の SS-4（「SS-3 から移送した入力」を含む）を A0 の入力にして A1 初稿を書く。SS-4 は `high` なので、A0 だけを読んで代替の構成を出すレビューを A2 に足す。
+  - 次の Phase・役割: SS-0（スパイク、PR #294。マージしない）、SS-1（PR #293、2026-12-16 にマージ）、SS-2（PR #302、2026-12-17 にマージ）、SS-3（PR #306、2026-12-17）、SS-4a（PR #312、2026-12-20）、SS-4（PR #308、2026-12-20）は済んだ。SS-1〜SS-4 の契約は `05-scene.md` §5.5・§5.13・§5.14 と `21-scene-streaming.md` へ harvest し、HANDOFF は削除した。次に始められるのは SS-5（依存の SS-2・SS-4 は満たした）で、いつ始めるかは owner が決める（O-3）。
+  - 次の作業: SS-5 を始める時は §9 の SS-5（各スライスから移送した入力を含む）と `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` を A0 の入力にして A1 初稿を書く。SS-5 は `high` なので、A0 だけを読んで代替の構成を出すレビューを A2 に足す。
   - 引き継ぐ commit: この文書を含む計画 PR の最終 commit（tree の外で渡す）。
   - 必要な権限: なし（文書だけ）。
   - 停止規則: この文書の採用は、どのスライスの着手の指示でも、§4 の保証の変更の凍結でもない。§4.2 は向きであり、詳細な契約は各スライスの A3 が凍結する（O-2）。型名・引数・file の割りは各スライスの A1 が決める。
@@ -438,11 +438,17 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
   2. SampleGame の test: `AddScene` / `UnloadScene` の呼び出しが 7 file 40 行（`VfxScenePlayTests` 16、`EditorSnapshotCandidateIntegrationTests` 10、`LocalVfxEventPlayTests`（2 file）9、`SeasonMajorEventPlayTests`（2 file）3、`CellSceneTests` 2）。`ISceneOperations` は 0。
   3. Framework: 製品の code で `AddScene` / `UnloadScene` を呼ぶのは `Bootstrap`（`AbstractApplicationInitializer` の 7 行。最初の Scene の Add と Content Directory の切替）だけ。test は `Tests/Scene` の 22 file と `Tests/Rendering/Vfx`・`Tests/Streaming` の 2 file。`ISceneOperations` の呼び手は test（`SceneOperationTests`・`SceneOperationBoundaryTests`・`SceneDirectorTransitionTests`・`SceneLegacyCompatTests`・`SceneInstanceContractTests`）だけ。
   4. **待たれない旧い `BeginAdd` の `Request` の失敗が、個体の失敗でない時にログされない**（SS-2 から SS-3 へ移送した入力の 2。SS-3 は扱っていない）。旧い member の扱いと一緒に決める。
+- **完了（2026-12-20、PR #308）。** 2026-12-20 に A3 を凍結（revision 5、owner の指示）。Switch・GoBack・履歴・表示を、`IScenes`・`ISceneInstance` の公開の契約だけで書いた遷移の層 `ISceneTransitions`（`OneStarMaker.Runtime.SceneSystem.Transitions`）へ移した。結果は段ごとに分かれた固定の値（`SceneTransitionResult`）で返り、重なった遷移は同期に `Rejected(Busy)`、履歴は寿命の段が両方成立した時だけ変わり（版で途中の `ClearHistory`・閉鎖に勝たせない）、到着は Ready の前の祖先の Ready を含む。`SceneDirector` が層を作って持ち、`SceneBase` に `Transitions` を注入する。旧い `SwitchScene` / `GoBack` / `ClearHistory` は糖衣。`CreateTransitionPlan` / `SceneTransitionPlan` を消し、旧い Add / Unload は Show を始めたら Hide を 1 回試みる。SampleGame の Title・Home・Result・`SceneFlow` を遷移の層へ移した（連鎖は Game が持つ）。Phase B の最初の実測で base の寿命の調停の停止（ロード中の個体の `OnStabled` から自分を外す遷移の後に同じ hook が投げる）が遷移の層でも再現し、寿命の契約を変えない修正 SS-4a（PR #312）を先に入れて取り込んだ。外部実装レビュー 3 巡（阻害 2 件を直した）、発見 C（阻害なし）、独立レビュー 2 巡（1 巡目の阻害 2 件: 偽 null の `??`、Show の途中の閉鎖と呼び手の取消の優先。B で直した）、判定 C（GO。限定 run 114 件、patch P1〜P30 は名指しの test が全部赤。P30 は証拠の監査 1 巡目の指摘で旧い入口からも見える形に当て直した）、証拠の監査（2 巡目で PASS）、全回帰ゲート（4562 件、failed 1 を既知の失敗として受容。Issue #314）を通過した。契約は `05-scene.md` §5.5・§5.14 へ harvest した。HANDOFF は削除した。最後の版は [`62488ae3` の SCENE_SYSTEM_SS4_TRANSITION_CONTRACT.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/62488ae3a4087e9c9314b0722c5132f64352494f/docs/handoff/SCENE_SYSTEM_SS4_TRANSITION_CONTRACT.md)（以下で「SS-4 の HANDOFF」と書く物）。上の「SS-3 から移送した入力」は旧い member の扱い（§10 の 4）で閉じた。4 の待たれない `BeginAdd` のログは `ISceneOperations` の削除（SS-5）と一緒に消える。
+- **SS-4 から残る入力（2026-12-20。SS-4 の Phase D。どれも SS-4 の凍結条件の合否を変えない。SS-4 の HANDOFF の §2.6・§7・§8）:**
+  1. **base の寿命の調停の停止（I4 の 11 組）のうち、AC25 が再現しなかった順**は、寿命の調停を今の契約のまま直す後続の slice が持つ（反例の test は PR #309 の branch の `SceneNoReadyHoldTests.EveryRemoval_Converges`）。`Remove/*/PStabled` の 6 組は SS-4a で直り、`Legacy/*/PStabled` の 5 組も SS-4a の head で終わった（観測。SS-4a の HANDOFF の §7）。
+  2. **解放の失敗が Update の活性化を止める不具合**は、PR #311（`UPDATE_ACTIVATION_GATE.md`。gate が `SceneDirector` の事実を読む）が持つ（owner の指示、2026-12-20。SS-4 の §2.6 では 1 と同じ後続の行に入っていた）。
+  3. **遷移の重なりを拒否でなく待ち合わせにする需要**は、利用者が現れた時の後続とする。
+  4. 全回帰ゲートで受容した失敗（Build を伴う test の URP Lit の shader の compile の out of memory。SS-4 の差分は届かない）は Issue #314 に結んだ。
 
 ### SS-4a
 
 - **由来（2026-12-20）:** SS-4 の Phase B の最初の実測で、遷移の層の `Switch(P, Y)` を `P` の `OnStabled` から出し、その後で同じ `OnStabled` が投げると、遷移が終わらなかった（SS-4 の HANDOFF の I4・D-10。HANDOFF は branch `claude/ss4-transition-contract` に在る）。根は base の寿命の調停の停止で、遷移の層ではない。
-- **範囲:** `Remove/*/PStabled` の 6 組だけ（反例は PR #309 の branch の `SceneNoReadyHoldTests.EveryRemoval_Converges`）。`Legacy/*/PStabled` の 5 組、解放の失敗が Update の活性化を止める不具合は入れない（SS-4 の §2.6 の後続の行のまま）。
+- **範囲:** `Remove/*/PStabled` の 6 組だけ（反例は PR #309 の branch の `SceneNoReadyHoldTests.EveryRemoval_Converges`）。`Legacy/*/PStabled` の 5 組、解放の失敗が Update の活性化を止める不具合は入れない（SS-4 の §2.6 の後続の行のまま。行き先は SS-4 の Phase D で決めた。上の SS-4 の「SS-4 から残る入力」）。
 - **SS-4 との関係:** SS-4 は、この slice が `develop` に入って branch へ取り込むまで判定 C へ進まない。
 - **完了（2026-12-20、PR #312）。** 2026-12-20 に A3 を凍結（revision 1、owner の指示）。失敗した群の回収の「根をこの回収が外すか」の判定（`SceneDirector.FailedLoadCleanup.cs` の `RootReclaimedHere`）を、根を実際に外す分岐と同じ述語 `!HeldByOtherExecutor(root, root.ClosedByAncestor)` にした。`Remove` の保留で自分の `NecessaryAlways` の子に印を立てた個体が `OnStabled` で投げても、回収はその印を別の撤去の物と読まず、`RemoveScene` の既存の drain で子を 1 回の 3 相で引き取る。寿命の契約（§5.14 の本文）・公開 API・`SceneState` は変えていない。test は `SceneRemovedLoadFailureTests`（AC1〜AC4、19 case。外部実装レビューの非阻害の指摘で、AC1 は各世代の解放がちょうど 1 回である事も言明する）。発見 C・独立レビュー・判定 C（GO、patch P1〜P4 は名指しの test が赤）・証拠の監査（PASS）・全回帰ゲート（4509 件、failed 0）を通過した。`05-scene.md` §5.14 の「確かめていること」へ harvest した。HANDOFF は削除した。最後の版は [`7ded669b` の SCENE_REMOVE_PSTABLED_STALL.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/7ded669bcd4e71335f2d4f2abd551cec43a5d7d0/docs/handoff/SCENE_REMOVE_PSTABLED_STALL.md)（以下で「SS-4a の HANDOFF」と書く物）。
 - **SS-4a から残る入力（2026-12-20。SS-4a の Phase D。どれも SS-4a の凍結条件の合否を変えない）:**
@@ -455,6 +461,12 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 - **変える所:** `SceneDirector` の内部を §6 の境界へ。終端処理・回収・合流の型の重複を畳む。状態遷移の所有を 1 か所にする。`UICommon` の具象への依存を port に替える。Unity の I/O の差し替えを、派生の override から C の差し替えへ移す。
 - **受け入れの向き:** 公開の契約と観測の出力が変わらない事（既存の test と patch の再利用の点検で示す）。個体の印の書き手が境界ごとに 1 つである事。`AddSceneCore` に当たる所が、1 つの変わる理由だけを持つ事（構造レビューで見る）。
 - **分割の検討:** 広いので、A1 で B・C（個体の手順と実体）と A・E（調停と観測）に分けるかを決める。
+- **SS-4 から移送した入力（2026-12-20。SS-4 の Phase D。どれも SS-4 の凍結条件の合否を変えない。SS-4 の HANDOFF の §2.5 の D-6、§2.6、§7 の発見 C）:**
+  1. **`ISceneOperations`（`BeginAdd` / `BeginUnload`）と `SceneBase.SceneOperations` を削除する**（SS-4 で廃止に決めた。§10 の 4）。呼び手は Framework の test だけ。`SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` の 5f（5c の前）。
+  2. **遷移の層の組み立てを Director の外へ出す**（今は `SceneDirector` の constructor が作る）。test の組み立て（`TestableSceneDirector`、SampleGame の test の reflection の組み立て 3 か所）が全部変わるので、A の境界を出す時に一緒に動かす。
+  3. **遷移の span と memory の bottleneck の発行を観測（E）へ寄せる。** SS-4 は今の発行を遷移の層へ移しただけで形を変えていない。`SceneTransitionOptions.TelemetryTags` は受けるだけで span に載らない（base の `SwitchScene` も載せていなかった。発見 C の C-4）。
+  4. **IL の参照の検査器は `System.Type` の上で完結する reflection（`Type.InvokeMember` 等）を拾わない**（発見 C の C-2）。SS-4 の I1 の定め（`System.Reflection` の member、`Type.GetType`、`Activator`）のとおりで、製品の code も使っていない。A の境界を検査器で守る時に範囲を決める。
+  5. **距離政策の候補の検査（R-3）が、旧い糖衣（`SceneDirector.Transitions.cs`）と遷移の層（`SceneTransitions.cs`）に同じ文言で 2 つ在る**（発見 C の C-3。D-11 の決定どおり）。糖衣を畳む時に 1 つにする。
 - **SS-1 から移送した入力（2026-12-16。SS-1 の Phase D）:** 通常の撤去と生成の失敗の回収の違い（片付けの hook の例外の扱い、回収の印、所有の解除）を teardown policy として 1 か所に整理する案。SS-1 の中での分割の前倒しは要らないと判断した。SS-2 の上の「SS-1 から移送した入力」の 1・4 と同じ所を触るので、SS-2 の結果の後に A1 で読む。
 - **SS-3 から移送した入力（2026-12-17。SS-3 の Phase D。どれも SS-3 の凍結条件の合否を変えない）:**
   1. **content の記録の読み口**（§2.4 の 12）。Editor の検証 probe（`SampleGameUnitPlayProbe.cs`）が具象の `GetContentLoadRecord` を Loaded の通知の中で読む。Game の判断ではなく Framework の観測の口が無い事による。記録の読み口を interface へ出す（§8 の Content の行）。
@@ -473,7 +485,7 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 1. **旧い member は新しい入口の上の互換にする。** `ISceneController.AddScene` / `UnloadScene` と `ISceneOperations` は、SS-1 から SS-3 の間、同じ本体を通る互換として残す。保つのは呼び手ごとの戻り方で、個体と木の副作用は入口に依らず新しい規則になる（§4.2 の表）。閉じ始めた個体は、旧い member を通っても子を受け取らない（C6）。旧い member は名前だけの要求なので、C11 の「名前だけの Add が防がない事」はそのまま当てはまる。枝をまたぐ発行元は、SS-3 までに親を指す形へ移す。
 2. **移行は発行元の単位で行う。** 1 つの発行元（距離・companion・major Event・源流・通常の画面）を移すたびに、その発行元が使っていた Game の待ちを外す。2 つの追跡を同じ個体に重ねたままにしない。
 3. **SampleGame は実証の場である。** 各スライスの受け入れ条件に、Game の code が何を書かなくて済むようになったかを入れる。Framework だけを変えて Game を後で合わせるスライスは作らない（SS-5 を除く）。
-4. **旧い member の最後の扱いは SS-3 の後に決める。** 残すなら「糖衣であり、保証は新しい入口を読め」と文書に書く。消すなら SampleGame と test の呼び手が 0 になってからにする。SS-3 は済み、移行の後の呼び手の数は §9 の SS-4 の「SS-3 から移送した入力」にある。
+4. **旧い member の最後の扱いは SS-3 の後に決める。** 残すなら「糖衣であり、保証は新しい入口を読め」と文書に書く。消すなら SampleGame と test の呼び手が 0 になってからにする。SS-3 は済み、移行の後の呼び手の数は §9 の SS-4 の「SS-3 から移送した入力」にある。**SS-4 で決めた（2026-12-20、PR #308）:** `ISceneController.AddScene` / `UnloadScene` と Switch・GoBack・`ClearHistory` は新しい入口・遷移の層の糖衣として残し、doc comment と `05-scene.md` に「保証は新しい入口を読め」と書いた。`ISceneOperations`（`BeginAdd` / `BeginUnload`）と `SceneBase.SceneOperations` は廃止に決め、削除は SS-5 で行う（§9 の SS-5 の「SS-4 から移送した入力」）。
 5. **観測は足すだけ。** span の名前、stage の文字列、`osm.scenes` の既存の項目は変えない。
 6. **既存の test は資産として使う。** PR #285 の受け入れ条件と 22 件の patch の言明のうち、呼び手の戻り方を言明する物は、契約を強める SS-1・SS-2 でも guard として残す。変える副作用（§4.2 の表の最後の行）を言明している物は、該当するスライスの A1 が一覧にして、言明を書き直す。
 
@@ -519,7 +531,7 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 1. 利用者の契約が `05-scene.md` に 1 つの入口として書かれ、C1〜C11 の各項が test か、守れない範囲の明記で裏付けられている。合否は Game の行数や class の数ではなく、ゲームが Scene を安全に使える契約がある事と、遷移が公開の契約だけで書ける事で見る。
 2. SampleGame に、Framework の具象への downcast、Stable の polling、Game 独自の「発行済みの要求の台帳」と「終端の追跡」が無い。残る待ちは Game の判断として理由が書かれている。
 3. §2.4 の 12 件が全部分類されている（SS-3。済んだ）。
-4. 遷移が公開の契約だけで書かれ、別の手順を調停と個体の手順を変えずに足せる事が test で示されている（SS-4）。
+4. 遷移が公開の契約だけで書かれ、別の手順を調停と個体の手順を変えずに足せる事が test で示されている（SS-4。済んだ: 遷移の層の IL の参照の検査 `SceneTransitionsBoundaryTests` と、「先に Ready、後で Remove」の手順の `ReadyFirstTransitionTests`）。
 5. Director の内部が §6 の境界で分かれ、個体の印と終端処理の書き手が 1 か所である（SS-5）。
 6. 既存の観測の出力（span・stage・`osm.scenes`）が、項目の追加だけで保たれている。
 7. 残す物（下）が `05-scene.md` か後続の候補に書かれている。

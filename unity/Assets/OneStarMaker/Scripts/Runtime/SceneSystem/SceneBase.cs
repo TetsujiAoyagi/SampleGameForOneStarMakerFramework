@@ -6,6 +6,7 @@ using System.Threading;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.AssetManagement;
+using OneStarMaker.Runtime.SceneSystem.Transitions;
 using OneStarMaker.Runtime.UISystem;
 using UnityEngine;
 
@@ -121,6 +122,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         private ISceneInstance? _self;
         private ISceneOperations? _sceneOperations;
         private ISceneVolumeQuery? _sceneVolumes;
+        private ISceneTransitions? _transitions;
 
         /// <summary>SceneBase を生成する。</summary>
         /// <param name="sceneResource">このシーンの定義情報。</param>
@@ -169,6 +171,13 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>空間政策が読む未ロード候補の体積。寿命の操作と変わる理由が違うので <see cref="Scenes"/> に入れない。</summary>
         protected ISceneVolumeQuery SceneVolumes => _sceneVolumes ?? throw NotBound(nameof(SceneVolumes));
+
+        /// <summary>
+        /// 画面の切替（Switch・GoBack・履歴・表示）の入口。生成した Director が登録の直後に注入する。
+        /// hook（OnLoaded・OnStabled）の中から遷移を出してよいが、自分（や自分の祖先）を出している遷移の Result は hook の中で await しない
+        /// （遷移はその個体の Ready を待ち、Ready は hook の戻りを待つので止まる）。hook は同期の仕事だけをして戻り、続きは継続で待つ。
+        /// </summary>
+        protected ISceneTransitions Transitions => _transitions ?? throw NotBound(nameof(Transitions));
 
         /// <summary>
         /// Addressables Load / Release API。
@@ -254,12 +263,14 @@ namespace OneStarMaker.Runtime.SceneSystem
         internal void BindDirectorClosed(CancellationToken directorClosed) => _directorClosed = directorClosed;
 
         /// <summary>個体の入口を注入する。生成した Director が登録の直後に 1 回だけ呼ぶ（BindAssets と同じ時点）。</summary>
-        internal void BindInstance(IScenes scenes, ISceneInstance self, ISceneOperations sceneOperations, ISceneVolumeQuery sceneVolumes)
+        internal void BindInstance(
+            IScenes scenes, ISceneInstance self, ISceneOperations sceneOperations, ISceneVolumeQuery sceneVolumes, ISceneTransitions transitions)
         {
             _scenes = scenes ?? throw new ArgumentNullException(nameof(scenes));
             _self = self ?? throw new ArgumentNullException(nameof(self));
             _sceneOperations = sceneOperations ?? throw new ArgumentNullException(nameof(sceneOperations));
             _sceneVolumes = sceneVolumes ?? throw new ArgumentNullException(nameof(sceneVolumes));
+            _transitions = transitions ?? throw new ArgumentNullException(nameof(transitions));
         }
 
         private InvalidOperationException NotBound(string member)
@@ -279,12 +290,6 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>SceneDirector からコンテキストをセットする。</summary>
         internal void SetContext(SceneContext? context) => _context = context;
-
-        /// <summary>
-        /// 宣言的な遷移プランを返す。
-        /// ライフサイクルフック内から SceneDirector を直接呼ぶ代わりに、このメソッドで遷移を宣言する。
-        /// </summary>
-        public virtual SceneTransitionPlan? CreateTransitionPlan() => null;
 
         // ─── Internal lifecycle（SceneDirector から呼ばれる） ───
 

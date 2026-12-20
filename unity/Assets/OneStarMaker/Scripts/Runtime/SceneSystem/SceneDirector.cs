@@ -7,6 +7,7 @@ using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.ContentResolution;
+using OneStarMaker.Runtime.SceneSystem.Transitions;
 using OneStarMaker.Runtime.UISystem;
 using UnityEngine;
 using R3;
@@ -25,7 +26,7 @@ namespace OneStarMaker.Runtime.SceneSystem
     ///   SceneDirector.Loading.cs     … AddScene（旧い入口の写し）、世代の生成の手順、LoadSceneBase, LoadUnityScene, PerformUnitySceneLoad
     ///   SceneDirector.FailedLoadCleanup.cs … 失敗した群の回収と、取消を決めた群の掃除
     ///   SceneDirector.Unloading.cs   … UnloadScene, RemoveScene, 3-Phase, CleanupCanceledScene, PerformUnitySceneUnload
-    ///   SceneDirector.Transitions.cs … SwitchScene, GoBack, ClearHistory, ExecuteTransitionPlan
+    ///   SceneDirector.Transitions.cs … 旧い SwitchScene, GoBack, ClearHistory（遷移の層 SceneTransitions への転送と戻り方の写し）
     ///   SceneDirector.DebugSnapshot.cs … CaptureDebugSnapshot（観測用の写し。状態を変えない）
     ///   SceneDirector.Operations.cs  … ISceneOperations（要求と個体の寿命）、合流と撤去の所有の保持型
     ///   SceneDirector.Instances.cs   … 世代の台帳（受理・需要・取り下げ・Ready と Ended の公開）、IScenes
@@ -97,19 +98,6 @@ namespace OneStarMaker.Runtime.SceneSystem
             public SceneGroup Group => Lifetime.Group!;
         }
 
-        /// <summary>シーン遷移履歴のエントリ。</summary>
-        private readonly struct SceneHistoryEntry
-        {
-            public readonly string FromSceneId;
-            public readonly string ToSceneId;
-
-            public SceneHistoryEntry(string fromSceneId, string toSceneId)
-            {
-                FromSceneId = fromSceneId;
-                ToSceneId = toSceneId;
-            }
-        }
-
         private readonly Dictionary<string, ScenePair> _currentScenes = new();
         private readonly Dictionary<string, LoadFlight> _inFlightSceneBaseLoads = new(StringComparer.Ordinal);
         private readonly Dictionary<string, LoadFlight> _inFlightUnitySceneLoads = new(StringComparer.Ordinal);
@@ -140,10 +128,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private readonly IAssetManagement _assetManagement;
         private readonly Subject<SceneEvent> _sceneEventSubject = new();
-        private readonly Stack<SceneHistoryEntry> _sceneHistory = new();
 
-        /// <summary>シーン遷移履歴の最大保持数。</summary>
-        private const int MaxSceneHistoryCount = 8;
+        /// <summary>
+        /// 遷移の層。Director が作って持ち、寿命は Director と同じ。遷移の状態（履歴・進行の印）と手順はその中に在り、
+        /// Director は公開の口だけを呼ぶ（旧い Switch・GoBack・ClearHistory の転送と、閉鎖の時の履歴の消去）。
+        /// </summary>
+        private readonly SceneTransitions _transitions;
 
         /// <summary>
         /// シーンライフサイクルイベントの Observable。
@@ -155,7 +145,13 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>
         /// シーン履歴が存在し、<see cref="GoBack"/> が呼び出し可能かを返す。
         /// </summary>
-        public bool CanGoBack => _sceneHistory.Count > 0;
+        public bool CanGoBack => _transitions.CanGoBack;
+
+        /// <summary>
+        /// 遷移の層（Switch・GoBack・履歴・表示）。寿命の公開の契約（<see cref="IScenes"/>）の上に在る。
+        /// SceneBase には Transitions として注入される。
+        /// </summary>
+        public ISceneTransitions Transitions => _transitions;
 
         /// <summary>
         /// SceneDirector を生成する。
@@ -222,6 +218,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             _contentLoader = contentLoader;
             _contentFallbackRepresentation = contentFallbackRepresentation ?? throw new ArgumentNullException(nameof(contentFallbackRepresentation));
             _closedToken = _closedCts.Token;
+            _transitions = new SceneTransitions(this, loadingDisplay, sceneResourceMap);
         }
 
         // ─── IDisposable ───
@@ -325,7 +322,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             => _currentScenes.TryGetValue(sceneIdentify, out var pair) ? pair.Lifetime : null;
 
         /// <summary>テスト用: シーン遷移履歴のエントリ数。</summary>
-        internal int SceneHistoryCount => _sceneHistory.Count;
+        internal int SceneHistoryCount => _transitions.History.Count;
 
         // ─── Private: Helpers ───
 
@@ -420,7 +417,8 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             _currentScenes.Clear();
             _inFlightUnloads.Clear();
-            _sceneHistory.Clear();
+            // 履歴の版を進めてから消す。確定の前の遷移は履歴に触れない（遷移の層の ClearHistory）。
+            _transitions.ClearHistory();
             _sceneEventSubject.Dispose();
 
             // 待ち手へは台帳を空にしてから知らせる。待ち手が同期で再入しても閉鎖後の台帳しか見えない。
