@@ -42,7 +42,13 @@ namespace OneStarMaker.Runtime.SceneSystem.Transitions
         {
             _scenes = scenes ?? throw new ArgumentNullException(nameof(scenes));
             _loadingDisplay = loadingDisplay ?? throw new ArgumentNullException(nameof(loadingDisplay));
-            _sceneResourceMap = sceneResourceMap ?? throw new ArgumentNullException(nameof(sceneResourceMap));
+            // ScriptableObject は破棄されると偽 null になる。`??` は破棄された map を通すので Unity の == で見る。
+            if (sceneResourceMap == null)
+            {
+                throw new ArgumentNullException(nameof(sceneResourceMap));
+            }
+
+            _sceneResourceMap = sceneResourceMap;
             _historyView = _history.AsReadOnly();
         }
 
@@ -209,7 +215,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Transitions
                         _scenes.Closed.ThrowIfCancellationRequested();
                         ct.ThrowIfCancellationRequested();
                     }
-                    catch (OperationCanceledException) when (ct.IsCancellationRequested)
+                    // 閉鎖が呼び手の取消に勝つ。閉鎖の後に呼び手も取り消してから Show の継続が走ると両方が立つが、それも Show の失敗
+                    // （ClosedByDirector）にする。Canceled にするのは閉鎖が立っていない時だけ（Show が投げた時も、投げずに戻った時も同じ）。
+                    catch (OperationCanceledException) when (ct.IsCancellationRequested && !_scenes.Closed.IsCancellationRequested)
                     {
                         status = SceneTransitionStatus.Canceled;
                     }

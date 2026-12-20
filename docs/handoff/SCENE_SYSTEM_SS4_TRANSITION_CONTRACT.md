@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（独立レビュー 1 巡目の阻害の指摘 R1-B1・R1-B2 を直す差し戻し（§8）。発見 C は阻害なし（§7））
+- status: `C`（独立レビュー 2 巡目の前。独立レビュー 1 巡目の阻害の指摘 R1-B1・R1-B2（§8）を直した（§6.9））
 - branch: `claude/ss4-transition-contract`（`develop` の `0bca1e21` から）
 - implementation base commit: `a64b9fe0`（PR #312（SS-4a）のマージ後の `develop`。計画の code の行番号は元の base `0bca1e21` の物）
 - base の更新と照合（D-10）: 2026-12-20、`develop` の `a64b9fe0` を merge した（衝突なし）。`0bca1e21` から `develop` が進んだのは PR #312 だけで、変えたのは `SceneDirector.FailedLoadCleanup.cs`・`SceneRemovedLoadFailureTests.cs`・`05-scene.md` の 1 行・program の HANDOFF。merge の後の T1（run `45f5ac43`）で AC25 の (a)・(b) が Passed（§6.7）
-- implementation head commit: `38b760cc81e95632181d2d3672afb491243ef389`（`414395d6` に外部実装レビュー 2 巡目の修正を足した物。動作確認は `414395d6` で取った（§6.8））
+- implementation head commit: この票を含む commit（`38b760cc` に独立レビュー 1 巡目の修正（§6.9）を足した物。動作確認は `414395d6` で取った（§6.8））
 - A3 凍結記録: owner（root）、2026-12-20、対象 revision 5。根拠: revision 5（`ebbd2b36`）への外部計画レビュー 2 件（PR #308 のコメント、2026-12-19 15:03 と 18:29）がどちらも凍結可・阻害なしと返し、owner が「外部レビューして blocker なし。凍結しよ」と指示した（会話の指示）。凍結の時に足したのは、2 件が勧めた追記（D-4 の `Result` の依存と hook の中の await、D-11 と AC12 の撤去中の閉鎖、§4 の GO までの道と最初の実測の役割。§5.1 の「凍結の前の外部計画レビュー」）と、この §0 だけである。撤去中の閉鎖の行は、今の `SceneRemoval` の戻り方（`SceneRequest.cs:247-270`）と D-11 の閉鎖の行から決まる戻り方を書いて名指しの test と patch P30 を足したもので、他の凍結条件の意味・合否は revision 5 から変えていない
 - risk: `high`（program §9。公開 API（新しい遷移の入口と結果の型、`SceneBase` の注入、`CreateTransitionPlan` の削除）、並行処理（重なった遷移）を変える）
 - owner: root（依頼者）
@@ -485,13 +485,13 @@ Phase A へ戻す条件: D の手順が `IScenes`・`ISceneInstance`・`SceneReq
 
 ### 6.2 実装（§4 の順）
 
-1. 遷移の層: `Transitions/ISceneTransitions.cs`（53 行）・`SceneTransition.cs`（256 行。状態・拒否の理由・段・履歴の変化・種類の enum、履歴の entry、options、結果、要求の値）・`SceneTransitions.cs`（412 行。手順・履歴と版・進行の印・R-3・span）。D-4 の手順、D-5 の版、結果の決め方、進行の印を下ろしてから結果を確定する順をそのまま書いた。
+1. 遷移の層: `Transitions/ISceneTransitions.cs`（53 行）・`SceneTransition.cs`（256 行。状態・拒否の理由・段・履歴の変化・種類の enum、履歴の entry、options、結果、要求の値）・`SceneTransitions.cs`（425 行。§6.9 の修正の後。手順・履歴と版・進行の印・R-3・span）。D-4 の手順、D-5 の版、結果の決め方、進行の印を下ろしてから結果を確定する順をそのまま書いた。
 2. 配線（D-2）: `SceneDirector` が constructor で `SceneTransitions(this, loadingDisplay, sceneResourceMap)` を作り、public の `Transitions` で公開。`CanGoBack`・`SceneHistoryCount`（test 用）は D の転送、閉鎖は `_sceneHistory.Clear()` の代わりに `Transitions.ClearHistory()`。`SceneBase.BindInstance` に `ISceneTransitions` を足し、`protected Transitions` を注入。旧い `SwitchScene` / `GoBack` / `ClearHistory` は D-11 の表の写し（`ThrowLegacyTransition`。Add の段は既存の `ThrowLegacyNotReady` と Rejected の枝）。名前の R-3 は糖衣の先頭に残した。`osm.scenes` は `Transitions.History` を読む。遷移計画（D-3）は製品・test・文書から全部消した。旧い Add / Unload の Hide の経路（D-7）を直した。
 3. IL の境界検査（`SceneTransitionsBoundaryTests`。検査器 `SceneContractScanner` は同じ file の internal class）と「先に Ready、後で Remove」の手順（`ReadyFirstTransitionTests`。手順の型は名前空間 `OneStarMaker.Tests.SceneSystem.ReadyFirst`）。
 4. SampleGame: `SceneFlow`（`SwitchAfterArrival`・`EnterInGameAfterArrival`・`EnterOutGameAfterArrival`・`CanStartSwitch`・`FindAncestor`）、`TitleScene`（handler で `CanStartSwitch` を見て `Switch(Self, Home)`）、`HomeScene`・`ResultScene`（`OnStabled` は同期の仕事だけをして手順を `.Forget()` で始めて戻る）。test は `SampleGame.Tests.Scene.SceneFlowTests`。
 5. 文書: `05-scene.md`（§5.3 の禁止事項の例、§5.4 の Hide の規則、§5.5 を遷移の層の契約・糖衣の表・履歴の版へ書き直し、§5.6 の依存方向と設計規律、`osm.scenes` の履歴、§5.14 の注入・旧い入口・扱っていない経路（既知の停止を含む））、`ISceneController` の doc（糖衣、重なりの拒否）。
 
-§3 の予想との差: `SceneDirector.Transitions.cs` は 280 → 215 行（予想 90）。D-11 の表の写しと名前の R-3 が残るため。`SceneTransitions.cs` は 412 行（予想 320）で 500 行の内。
+§3 の予想との差: `SceneDirector.Transitions.cs` は 280 → 215 行（予想 90）。D-11 の表の写しと名前の R-3 が残るため。`SceneTransitions.cs` は 425 行（予想 320。§6.9 の修正の後）で 500 行の内。
 
 ### 6.3 B 適応（新しい事実の分類。どれも契約・責務配置を変えない）
 
@@ -544,6 +544,20 @@ Phase A へ戻す条件: D の手順が `IScenes`・`ISceneInstance`・`SceneReq
 - **観測の口の結論。** 全管理集合の写し（全部の id と状態の JSON）は Play の中で DebugStudio の CLI から読める。判定 C は同じ経路で取れる。
 - **実行担当の手順の誤りで成り立たなかった run 2 本（製品の観測ではない）。** 1 本目は Scene を何も開かずに Play に入り（新しい worktree）、Title が読み込まれず 120 秒で止めた。2 本目は driver の一致の条件が escape された JSON に当たらず、Title が `Stable` になった時点を記録できずに止めた。どちらも検証経路の手順（既定の起動の Scene、待ちの観測）を満たしていないので、手順を直して 3 本目を取った。判定 C の担当への注意: 新しい worktree では Play の前に `Assets/SampleGame/OutGame/Title/Title.unity` を開く。
 - **未実施の条件:** なし。
+
+### 6.9 独立レビュー 1 巡目の修正（B の差し戻し）
+
+担当: Phase B の差し戻しの session（新しい session。前の B・動作確認・レビューの会話を持たない）。直したのは §8 の R1-B1・R1-B2 と、§6.2 の行数（§8 の R1-N1）だけ。§1〜§5 は変えていない。
+
+- **R1-B1。** `Transitions/SceneTransitions.cs` の constructor で、`sceneResourceMap`（`ScriptableObject`）を `??` でなく `== null` で判定して `ArgumentNullException` を投げる形にした。
+  - 検索: `git diff -U0 a64b9fe0..HEAD -- '*.cs'` の足した・変えた行（30 file）から `?.`・`??`・`is null`・`is not null`・`ReferenceEquals` を拾い、当てている式の型を宣言で確かめた。`UnityEngine.Object` に当たるのは上の 1 か所だけだった。
+  - 対象外とした物（どれも `UnityEngine.Object` でない）: C# の interface（`ISceneInstance` の `From?.Identity`・`Find(..)?.IsAvailable`・`ToOutcome?.Instance?.IsAvailable`、`SceneBase` の `ISceneTransitions`、constructor の `IScenes`・`ILoadingDisplay`）、struct の nullable（`SceneEnd?`・`SceneAddOutcome?`）、plain な class（`SceneInstance` の `acted?.Sequence`、`SceneTransitionOptions` の `options ??`、`SceneTransition` の `ReferenceEquals(_current, transition)`）、`Exception`（`InnerException ??`・`Failure ??`・`failure?.GetType()`）、delegate（`OnShow?.Invoke` 等）、`System.Type` と `MethodBody`（IL の境界検査）。`is null`・`is not null` は 0 件。
+- **R1-B2。** Show の段の catch の Canceled の枝を、呼び手の取消が立ち、かつ `_scenes.Closed` が立っていない時だけにした。閉鎖が立っていれば、Show が投げた場合も投げずに戻って直後の確かめで投げた場合も、次の catch で Show の失敗（`ClosedByDirector`）になる。呼び手の取消だけの経路は変えていない。
+  - test: AC18 の名指しの test `Switch_DirectorClosedDuringShow_FailsAndHides` に、閉鎖 → 呼び手の取消 → Show の継続の順の場合を、取消で投げる表示と投げずに戻る表示の両方で足した（言明は AC18 と同じ: Failed・段 Show・`ClosedByDirector`・`FromRemoval` と `ToRequest` が null・Hide 1 回・進行の印が下りる）。継続が閉鎖の中で同期に走らないよう、`FakeLoadingDisplay` に `ShowObservesCancelAfterGate`（gate の待ちは ct を見ず、gate が開いた後に ct を見る。既定は false）を足した。AC3 の test は変えていない。修正の前の code では、足した 2 つの場合は Canceled になって赤になる（code の読み。修正の前の code では流していない）。
+- **§6.2 の行数。** `SceneTransitions.cs` を修正の後の 425 行にした。
+- **T1。** run の head は一時 commit `d04d6560`（この票を含む commit と製品・test の tree が同じ。違いは HANDOFF だけ）、clean な tree。filter は `OneStarMaker\.Tests\.SceneSystem\.(SceneTransitionsTests|SceneTransitionsBoundaryTests|ReadyFirstTransitionTests|SceneDirectorTransitionTests|SceneDirectorDebugSnapshotTests|SceneLegacyCompatTests|SceneOperationBoundaryTests|SceneTreeClosureTests)\.`（遷移の層の型か `FakeLoadingDisplay` を参照する test の class の全部）、`-WithGraphics`、`tools/Harness/watch-unity-run.ps1` 越し。run `4f2052c5`: step `passed`・exit 0、自然終了（forcedStop なし）、compile error 0。total 121 / passed 121 / failed 0 / skipped 0 / inconclusive 0（class ごとに 31・3・5・20・8・20・6・28）。AC3 と AC18 の名指しの test は Passed。所要 約 1 分 15 秒。起動の前に別の checkout の Unity Editor（Hub から起動した物）が動いていたので、終わるのを待ってから起動した。
+- `contract-audit`: errors 0 / warnings 0。
+- 全 EditMode 回帰は流していない（全回帰ゲート）。
 
 ## 7. Phase C
 

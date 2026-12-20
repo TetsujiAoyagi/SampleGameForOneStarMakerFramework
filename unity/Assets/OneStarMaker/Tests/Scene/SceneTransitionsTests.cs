@@ -444,7 +444,8 @@ namespace OneStarMaker.Tests.SceneSystem
             Assert.That(Transitions.IsBusy, Is.False);
         });
 
-        /// <summary>Show を止めている間に Director を閉じる: Failed・ClosedByDirector、Remove・Add なし、Hide 1 回。閉鎖の後の Switch は Rejected(Closed)。</summary>
+        /// <summary>Show を止めている間に Director を閉じる: Failed・ClosedByDirector、Remove・Add なし、Hide 1 回。閉鎖の後の Switch は Rejected(Closed)。
+        /// 閉鎖の後に呼び手も取り消した場合も同じ（閉鎖が勝つ）。</summary>
         [UnityTest]
         public IEnumerator Switch_DirectorClosedDuringShow_FailsAndHides() => UniTask.ToCoroutine(async () =>
         {
@@ -486,6 +487,34 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(quietResult.ClosedByDirector, Is.True, label);
                 Assert.That(quietResult.FromRemoval, Is.Null, label + ": no Remove");
                 Assert.That(quietResult.ToRequest, Is.Null, label + ": no Add");
+                Assert.That(Display.HideCallCount, Is.EqualTo(1), label);
+                Assert.That(Transitions.IsBusy, Is.False, label);
+            }
+
+            // 閉鎖の後に呼び手も取り消し、その後で Show の継続が走る（閉鎖と呼び手の取消が両方立つ）。閉鎖が勝ち、Canceled にしない。
+            // 取消で投げる表示と、投げずに戻る表示の両方で同じ。
+            foreach (var returnsOnCancel in new[] { false, true })
+            {
+                var label = "closed then caller canceled, " + (returnsOnCancel ? "display returns on cancel" : "display throws on cancel");
+                BuildSiblings();
+                var from = await Within(Scenes.Add("A"));
+                var gate = new UniTaskCompletionSource();
+                Display.ShowGate = gate;
+                Display.ShowObservesCancelAfterGate = true;
+                Display.ShowReturnsOnCancel = returnsOnCancel;
+                using var cts = new CancellationTokenSource();
+
+                var both = Transitions.Switch(from, "B", cts.Token);
+                Director.Dispose();
+                cts.Cancel();
+                gate.TrySetResult();
+                var bothResult = await Within(both.Result);
+
+                Assert.That(bothResult.Status, Is.EqualTo(SceneTransitionStatus.Failed), label);
+                Assert.That(bothResult.FailedStage, Is.EqualTo(SceneTransitionStage.Show), label);
+                Assert.That(bothResult.ClosedByDirector, Is.True, label);
+                Assert.That(bothResult.FromRemoval, Is.Null, label + ": no Remove");
+                Assert.That(bothResult.ToRequest, Is.Null, label + ": no Add");
                 Assert.That(Display.HideCallCount, Is.EqualTo(1), label);
                 Assert.That(Transitions.IsBusy, Is.False, label);
             }
