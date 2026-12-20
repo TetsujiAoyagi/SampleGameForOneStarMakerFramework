@@ -852,7 +852,7 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 
 ### 確かめていること
 
-`OneStarMaker.Tests.SceneSystem` の `SceneTreeClosureTests`・`SceneRemovalFailureTests`・`SubtreeDrainTests`・`SceneInstanceContractTests`・`SceneDemandTests`・`SceneDemandPolicyTests`・`SceneFailureReclaimTests`・`SceneLegacyCompatTests`・`SceneBoundChildTests`・`SceneEventIdentityTests`・`SceneOperationTests`・`SceneOperationBoundaryTests`・`SceneDirectorTransitionTests` と、`OneStarMaker.Tests.Streaming` の `SceneStreamingBackendTests`・`DistanceSeasonIntegrationTests`・`DistanceBranchClosureTests`・`SessionSeasonControllerTests`・`MajorEventDriverTests`（距離セル・companion・major Event と季節の切替。[§21](21-scene-streaming.md) の「シーンツリー構成」）。判定では、受け入れ条件ごとに誤りを 1 つだけ製品の code に入れた patch を、名指しの test がそれぞれ赤で検出した（PR #285・#293・#302・#306）。
+`OneStarMaker.Tests.SceneSystem` の `SceneTreeClosureTests`・`SceneRemovalFailureTests`・`SubtreeDrainTests`・`SceneInstanceContractTests`・`SceneDemandTests`・`SceneDemandPolicyTests`・`SceneFailureReclaimTests`・`SceneRemovedLoadFailureTests`・`SceneLegacyCompatTests`・`SceneBoundChildTests`・`SceneEventIdentityTests`・`SceneOperationTests`・`SceneOperationBoundaryTests`・`SceneDirectorTransitionTests` と、`OneStarMaker.Tests.Streaming` の `SceneStreamingBackendTests`・`DistanceSeasonIntegrationTests`・`DistanceBranchClosureTests`・`SessionSeasonControllerTests`・`MajorEventDriverTests`（距離セル・companion・major Event と季節の切替。[§21](21-scene-streaming.md) の「シーンツリー構成」）。判定では、受け入れ条件ごとに誤りを 1 つだけ製品の code に入れた patch を、名指しの test がそれぞれ赤で検出した（PR #285・#293・#302・#306・#312）。
 
 ### 扱っていない経路
 
