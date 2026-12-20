@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C・独立レビュー 2 巡・外部実装レビュー 3 巡のどれにも未解決の阻害の指摘が無い（§7・§8）。次は判定 C）
+- status: `C`（判定 C の補い。証拠の監査 1 巡目の阻害の指摘 A1-B1（P30）・A1-B2（M4）に答える証拠を取る（§8））
 - branch: `claude/ss4-transition-contract`（`develop` の `0bca1e21` から）
 - implementation base commit: `a64b9fe0`（PR #312（SS-4a）のマージ後の `develop`。計画の code の行番号は元の base `0bca1e21` の物）
 - base の更新と照合（D-10）: 2026-12-20、`develop` の `a64b9fe0` を merge した（衝突なし）。`0bca1e21` から `develop` が進んだのは PR #312 だけで、変えたのは `SceneDirector.FailedLoadCleanup.cs`・`SceneRemovedLoadFailureTests.cs`・`05-scene.md` の 1 行・program の HANDOFF。merge の後の T1（run `45f5ac43`）で AC25 の (a)・(b) が Passed（§6.7）
@@ -20,20 +20,19 @@
 - evidence bundle の取得案内・状態: 確認済み（判定 C の session が 2026-12-20 に Artifact Storage の task `ss4-transition-contract` へ `evidence stage`、locality local。別 process の fetch で status passed・file 数一致。取得案内は主の checkout の `artifacts/handoff-guides/ss4-transition-contract/judge-c-evidence-24b95f18.md`（git 管理外））
 - C' blind bundle の取得案内・状態: 確認済み（同じ task へ `evidence stage`、locality local。別 process の fetch で確かめた。取得案内は同じ directory の `cprime-blind-24b95f18.md`。所見は入っていない）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（実行と判断を 1 つの新しい session で行う。実装・発見 C・独立レビューとは別の session）。GO 候補 head は implementation head（`24b95f18`）。発見 C（§7）・独立レビュー 2 巡（§8）・外部実装レビュー 3 巡（§7）に未解決の阻害の指摘は無い。
-  - する事（§2.8 の判定定義と §5 のとおり。全回帰は流さない）:
-    1. **限定 run（patch なし）を 1 回。** §2.3 の表の名指しの test を全部選ぶ filter（class の完全名の `|`。`SampleGame.Tests.Scene.SceneFlowTests` を含む）。XML で名指しの test が全部在って `Passed` である事を名前で確かめる（§6.4 の 58 件に、`24b95f18` で AC18 の test の中に足した場合を含む）。
-    2. **§5.4 の patch P1〜P30 の run。** 言明から patch を書き、patch ごとに製品の code にだけ当てて、名指しの test を含む限定 filter（名指しの test の class）を流し、名指しの test が入れた誤りに由来する理由で赤になる事を XML の message・stack で確かめる。run の後は tree を戻す（`git status` が clean）。発見 C の注記（§7）: P30 は D の側の test が赤。旧い側の test は patch の形によって赤にならない事があり、その時も戻り方は D-11 のとおり。D の側の名指しの test が赤なら P30 は満たす。名指しの test が赤にならない patch が在れば NO-GO の候補として、原因（言明が今の head で成り立つか）を §7 に書く。
-    3. **§5.2 の機械検査**（M1 は 1 の AC1・AC14 の test、M2・M3 の `git grep`、M4 の `#nullable enable`・`record`・`contract-audit`・`docs-audit`、M5 の A・B の file の hunk と §3 の行の突き合わせ（§6.3 の B 適応の注記を入力にする）、M6 の `TitleScene.cs` の handler）。
-    4. **AC15 の T3（Editor の Play）を 1 回。** §5 の検証経路と §6.8 の手順（DebugStudio の host を `--listen` で立て、CLI の `send --command osm.scenes --payload "{}"` で読む。新しい worktree では Play の前に `Assets/SampleGame/OutGame/Title/Title.unity` を開く。`SampleGameUnitPlayProbe.ReadTitleStart` で送れるまで待ち、`SendTitleStart` を 1 回送る。各待ちの上限 120 秒）。観測: `InGameSession` が `Stable`、`OutGameScene`・`Title`・`HomeScene` が無い `osm.scenes` の写しと、Play の開始からの Console の Error 0。`osm-unity-editor` の skill を先に読む。
-  - 検証用の checkout: 主の checkout と `osm-s4v` を使わない。新しい detached worktree `D:/repositories/unity/osm-v/ss4-j` を `24b95f18` で作って使う（path の予算は `tools/path-budget.json`）。Library の初回の import に時間がかかる。Unity は 1 本ずつ動かす（限定 run・patch の run・T3 を重ねない）。
-  - 証拠: evidence bundle（限定 run と patch の run の生の結果（XML・log・`step.json`・見張りの summary）、patch の file、機械検査の出力、T3 の写しの JSON・Console の log・手順の記録。判定の結論・所見は入れない）と、C' blind bundle（主の checkout の `artifacts/ss4-cprime-blind-src/` の file をそのまま（独立レビュー 1 巡目の入力と同じ物）に、`24b95f18` の HANDOFF の §6（§6.7 の外部実装レビューの所見の 2 項目を除いた物。除き方は `ss4-cprime-blind-src/MANIFEST.md` と同じ）、`38b760cc..24b95f18` の差分（HANDOFF を除く）、修正の後の T1 の生の結果（`osm-s4v/TestResults/ss4-r1-t1`）を足した物。発見 C・判定 C・外部レビューの所見は入れない）を、Artifact Storage の task `ss4-transition-contract` に `evidence stage` し、送信側の別 process の fetch で確かめる。取得案内は主の checkout の `artifacts/handoff-guides/ss4-transition-contract/`（git 管理外）に置く。手順は `review-evidence.md` と `tools/Artifacts/README.md`。
-  - 記録の書き方: §7 に判定 C の小節（GO / NO-GO、限定 run、patch ごとの表（patch・AC・名指しの test・run の head・結果）、機械検査、T3）を書き、§0 の evidence bundle・C' blind bundle の欄を更新する。implementation head 欄は `24b95f18` のまま。巡ごとの経過・生の記録は PR のコメント 1 件。票は進行役が書き直すので変えない。
-  - 起動の形（進行役、2026-12-20）: 各担当は進行役が非対話（`claude -p` 等）で 1 工程ずつ起こす。owner はリモートでしか答えられず、進行役も途中の問いに答えられない。担当は確認を求めず、決められる事は決めて記録し、停止規則に当たったら理由を PR のコメントと最終メッセージに書いて終える。他の担当・session を起こさない。出口で自分の記録 commit を push し、最終メッセージに push した SHA を書く。**PR の状態ブロックと本文は進行役が更新する（担当は触らない）。** Unity を起動する前に、全 checkout の `Unity.exe` を CIM で数え、他の Unity が居れば終わるまで待つ（重なりで crash した事がある。§6.7）。長い Unity の run は `Start-Process` で切り離し、10 分以内の前景の確かめを繰り返して待つ（turn を終えると非対話の session が終わるため）。
-  - 読む範囲: `SKILL.md` の既定（§0〜§8）。
-  - 必要な権限: Unity の EditMode の限定 run と Editor の Play（sandbox の外）、検証用の worktree の作成、Artifact Storage の通常操作（stage・fetch）、push（`claude/ss4-transition-contract`。記録 commit は `osm-s4v` ではなく、検証用の worktree から `HEAD:claude/ss4-transition-contract` へ、または branch の先端の上に作って push する）。
-  - 停止規則: NO-GO（限定 run の failed、赤にならない patch、T3 の不成立）は、原因と違反した条件を §7 に書いて止まる（B へ戻すかは進行役が決める）。Phase A へ戻す条件は §4 のまま。新しい事実は `phases-and-handoff.md` の新しい事実の分類で扱う。
-  - 引き渡さないもの: PR #309・#310 は入力にしない。B の T1 の XML は判定 C の証拠ではない。発見 C・判定 C の所見を C' blind bundle に入れない。
+  - 次の Phase・役割: 判定 C の補い（実行と判断を 1 つの新しい session で行う。実装・発見 C・独立レビュー・1 回目の判定 C とは別の session）。GO 候補 head は implementation head（`24b95f18`、変わらない）。証拠の監査 1 巡目（§8）の阻害の指摘 2 件に答える証拠だけを取る。他の run は取り直さない（head も入力も変わっていない）。
+  - 採否（進行役、2026-12-20）: A1-B1・A1-B2 とも **採用**。A1-B1: §2.8 は「patch ごとに名指しの test が赤」で、P30 は名指しの test が 2 本（`Switch_DirectorClosedDuringRemove_FailsAtRemoveFrom`、`SceneDirectorTransitionTests.SwitchScene_DirectorClosedDuringRemove_ThrowsObjectDisposed`）。1 回目の判定 C の票の「D の側が赤なら満たす」は進行役が発見 C の注記から書いた読みで、凍結した判定定義を緩めていたので撤回する。A1-B2: M4 の `record` の検査の出力が `exit=123` だけで 0 件の記録が無い。
+  - する事:
+    1. **P30 の当て直し。** 言明（D の RemoveFrom の段が、撤去の await の例外を型に依らず `SceneReleaseFailedException` として扱う。閉鎖の `ObjectDisposedException` を解放の失敗に変える）を変えずに、元の例外を `InnerException` に残さない形で patch を書き直す（例: `ex as SceneReleaseFailedException ?? new SceneReleaseFailedException(default, Array.Empty<ISceneInstance>(), null)`。constructor が null の inner を許さなければ、言明に関わらない別の内側の例外を入れる）。旧い糖衣は `SceneReleaseFailedException` の `InnerException` を取り出して投げる（`SceneDirector.Transitions.cs:118-120`）ので、元の patch（inner に閉鎖の例外を持つ）は旧い入口から見えなかった。書き直した patch を `24b95f18` の製品の code にだけ当て、元の P30 と同じ限定 filter（名指しの 2 本の class）で 1 run 流し、名指しの 2 本が両方とも入れた誤りに由来する理由で Failed である事を XML の message・stack で確かめる。run の後は tree を戻す。どちらかが赤にならなければ NO-GO として原因を §7 に書いて止まる。
+    2. **M4 の `record` の再検査。** `a64b9fe0..24b95f18` で足した・変えた Unity 側の `.cs` の全部について、`record` 型の宣言（`record class`・`record struct`・`record` の型宣言）を数え、検査のコマンド・対象の file の数・一致の件数（0 を期待）を明示して出力に残す（`exit=123` のような件数の無い結果にしない）。`#nullable enable` の結果も同じ出力に並べる。
+    3. 1・2 の生の結果（run の XML・log・`step.json`・見張りの summary、元の patch と書き直した patch の両方、変えた hunk と言明に関わる行を変えていない事の記録、M4 の出力）を補いの evidence bundle として Artifact Storage の task `ss4-transition-contract` に `evidence stage` し、送信側の別 process の fetch で確かめる。取得案内は主の checkout の `artifacts/handoff-guides/ss4-transition-contract/judge-c-supplement-24b95f18.md`（git 管理外）。1 回目の bundle は書き換えない。
+  - 検証用の checkout: 1 回目の判定 C の `D:/repositories/unity/osm-v/ss4-j`（`24b95f18`、Library は import 済み）を使ってよい。clean である事を先に確かめる。
+  - 記録の書き方: §7 の判定 C の小節の P30 の行を、元の run（旧い側が Passed）と当て直した run（結果）の両方を書く形に直し、M4 の行に再検査の結果を足し、§7 の末尾に「判定 C の補い」の小節（証拠の監査 1 巡目の 2 件への答え、新しい bundle の取得案内）を書く。GO / NO-GO の結論を書き直す。implementation head 欄は `24b95f18` のまま。巡ごとの経過は PR のコメント 1 件。票は進行役が書き直すので変えない。
+  - 起動の形（進行役、2026-12-20）: 各担当は進行役が非対話（`claude -p` 等）で 1 工程ずつ起こす。owner はリモートでしか答えられず、進行役も途中の問いに答えられない。担当は確認を求めず、決められる事は決めて記録し、停止規則に当たったら理由を PR のコメントと最終メッセージに書いて終える。他の担当・session を起こさない。出口で自分の記録 commit を push し、最終メッセージに push した SHA を書く。**PR の状態ブロックと本文は進行役が更新する（担当は触らない）。** Unity を起動する前に、全 checkout の `Unity.exe` を CIM で数え、他の Unity が居れば終わるまで待つ。長い Unity の run は `Start-Process` で切り離し、10 分以内の前景の確かめを繰り返して待つ。
+  - 読む範囲: §0、§2.3、§2.8、§5、§7、§8 の証拠の監査 1 巡目。
+  - 必要な権限: Unity の EditMode の限定 run（sandbox の外）、Artifact Storage の通常操作（stage・fetch）、push（`claude/ss4-transition-contract`）。
+  - 停止規則: 上の 1 の NO-GO。Phase A へ戻す条件は §4 のまま。
+  - 引き渡さないもの: PR #309・#310 は入力にしない。所見を C' blind bundle に入れない。
   - task: Artifact Storage と workflow の taskId は `ss4-transition-contract`（進行役が start 済み）。
 
 ## 1. A0 planning packet
@@ -633,7 +632,7 @@ Phase A へ戻す条件: D の手順が `IScenes`・`ISceneInstance`・`SceneReq
 
 ## 8. Phase C'
 
-- 状態（工程ごと）: 独立レビュー 完了（1 巡目 `38b760cc` で阻害 2 件、B の修正の後の 2 巡目 `24b95f18` で解消・阻害なし）、証拠の監査 未実施
+- 状態（工程ごと）: 独立レビュー 完了（1 巡目 `38b760cc` で阻害 2 件、B の修正の後の 2 巡目 `24b95f18` で解消・阻害なし）、証拠の監査 1 巡目 完了（`24b95f18`、阻害 2 件。判定 C の補いへ）
 - 独立レビュー 1 巡目（読んだ head `38b760cc`）: 担当は OpenAI Codex（`gpt-5.6-luna`、effort high、`codex exec`、read-only、新しい session）で、Phase A〜C に関与していない別系列。blind の入力は進行役が固定 commit から作った packet だけ: 凍結版 `1d8fcac9` の HANDOFF、`38b760cc` の HANDOFF の §6（§6.7 の外部実装レビューの所見の 2 項目を進行役が除いた。§6.7 の見出しは残した）、`a64b9fe0..38b760cc` の完全 diff（HANDOFF を除く）、`38b760cc` の `unity/Assets/OneStarMaker`・SampleGame の `.cs`・`.asmdef`・`05-scene.md`・`AGENTS.md`、B の T1 の生の結果 4 run、規則の文書。発見 C・外部実装レビューの所見と PR は渡していない。静的レビューで test は流していない。packet の入力は主の checkout の `artifacts/ss4-cprime-blind-src/`（git 管理外）に保存した。
   - **R1-B1（阻害）** AGENTS.md の偽 null の契約: `Transitions/SceneTransitions.cs:44` が `SceneResourceMap`（`ScriptableObject`）を `??` で判定する。破棄された map を拒否できない。採否（進行役）: **採用**。新しい code が常時契約の名指しの形（`??`）をそのまま使っており、blocker の基準の常時契約違反に当たる。B で `== null` にし、diff の全体を同じ形で検索して直す。
   - **R1-B2（阻害）** D-2・AC18: Show の段の catch が `when (ct.IsCancellationRequested)` を先に当てるので、Show の途中で Director が閉じ、その継続が走る前に呼び手も取り消すと、結果は Canceled（`ClosedByDirector` は真）になり、D-2 の「Show の途中で閉じたら Failed・`ClosedByDirector`」にならない。Show が投げずに戻った後の確かめ（閉鎖を先に `ThrowIfCancellationRequested`）でも、同じ catch の filter で Canceled になる。AC18 の test は閉鎖だけの場合しか見ない。採否（進行役）: **採用**。凍結した D-2 を破る具体的な順序（閉鎖 → 呼び手の取消 → Show の継続）が在り、呼び手の ct が閉鎖に結ばれた形なら普通に起きる。I5（何も変えない）はどちらでも守られるが、結果の状態が凍結した値と違う。B で閉鎖を呼び手の取消より優先し、AC18 の test に両方が立つ場合を足す。外部実装レビュー 3 巡目の非阻害 1（§7）はこれと同じ順を指していた。
@@ -645,6 +644,11 @@ Phase A へ戻す条件: D の手順が `IScenes`・`ISceneInstance`・`SceneReq
   - 確かめた事（担当の報告の要約）: R1-B1 は `SceneTransitions.cs:46` が `== null`、1 巡目の完全 diff の追加行に、破棄されうる `UnityEngine.Object` への `?.`・`??`・`ReferenceEquals` 等の漏れは無い（§6.9 と一致）。R1-B2 は `SceneTransitions.cs:220` の filter で閉鎖が勝ち、足した test（`SceneTransitionsTests.cs:498-518`）は閉鎖 → 呼び手の取消の順を両方の表示で作り、直す前の code なら Canceled で赤になる。逆の順はコードの経路で確かめた（test が直接作るのは閉鎖 → 取消の順だけ）。AC3 は変わらず Passed。T1 の生の結果（121/121、step passed・exit 0、自然終了）は §6.9 と合う。
   - 見られなかった範囲: test の実行、全回帰、packet の外。
   - 独立性: 別系列（OpenAI）。
+- 証拠の監査 1 巡目（読んだ head `24b95f18`）: **阻害の指摘 2 件**。担当は OpenAI Codex（`gpt-5.6-luna`、effort high、`codex exec`、read-only、独立レビューとは別の新しい session）で、実装にも判定にも関わっていない別系列。入力は判定 C が stage した C' blind bundle と evidence bundle（進行役が `artifacts.ps1 fetch` で packageSha256 を照合して取得し、加工せずに packet に置いた）、`24b95f18` の `unity/Assets/OneStarMaker`・SampleGame の `.cs`・`.asmdef`・`AGENTS.md`・`tools/Harness/README.md`、規則の文書、指示書。
+  - **A1-B1（阻害）** P30 の名指しの test 2 本のうち `SceneDirectorTransitionTests.SwitchScene_DirectorClosedDuringRemove_ThrowsObjectDisposed` が Passed（§2.8 の「patch ごとに名指しの test が赤」に反する）。採否（進行役）: **採用**。1 回目の判定 C の票に進行役が書いた「D の側が赤なら満たす」は判定定義を緩める読みだったので撤回し、元の例外を inner に残さない形で P30 を当て直す（§0 の票）。
+  - **A1-B2（阻害）** M4 の `record` の検査の出力が `exit=123` だけで、0 件の記録が無い。採否: **採用**。件数を明示した再検査を取る。
+  - 確かめた事（担当の報告の要約）: 限定 run は `24b95f18`・`-WithGraphics`・step passed・exit 0・自然終了、114 件全部 Passed で名指しの 58 件が全部在る。P1〜P30 は全部 `24b95f18` に製品の code だけを変える patch で、P1〜P29 は名指しの test が全部 Failed（複数を名指す P2・P18・P25 も全部）。M2・M3・M5・M6 は期待どおり。T3 は手順・観測とも §5 の検証経路を満たす。
+  - 見られなかった範囲: test の再実行、PR、git、packet の外。
 
 ## 9. Phase D
 
