@@ -203,6 +203,31 @@ namespace OneStarMaker.Tests.SceneSystem
             AssertGateOpen(host, "AC3 after the removal");
         });
 
+        /// <summary>
+        /// 実装制約: Coordinator へ直接登録した Element は要求の印を立てないので、次の Added の通知が立てる印で活性化される。
+        /// この test は印を要求し直さずに読む（Added の枝を消すと、Element は次の登録まで動き始めない）。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Added_RequestsActivation_ForDirectCoordinatorRegistration() => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("A", null, LoadType.OnDemand));
+            using var host = new UpdateSystemHost();
+            host.BindSceneDirector(Director);
+            Assert.That(host.TryConsumeActivationRequest(), Is.True, "the request from the binding opens the gate");
+            Assert.That(host.TryConsumeActivationRequest(), Is.False, "the request is consumed once");
+
+            var direct = new CountingElement();
+            Assert.That(host.Coordinator.RegisterElement(Layer, direct), Is.True);
+            Assert.That(RunDriverFrame(host), Is.False, "a direct registration does not request the activation");
+            Assert.That(direct.Starts, Is.Zero, "the direct element waits");
+
+            await Within(Scenes.Add("A"));
+            Assert.That(CountEvents("Added:A"), Is.EqualTo(1), "the Added notification is out");
+            Assert.That(Director.HasSceneInTransition, Is.False, "A is stable | " + Describe());
+            Assert.That(RunDriverFrame(host), Is.True, "the Added notification requested the activation");
+            Assert.That(direct.Starts, Is.EqualTo(1), "the direct element starts");
+        });
+
         // ─── AC4・AC5: 閉鎖と接続し直し ───
 
         /// <summary>AC4: 接続した Director を Dispose した後は、未接続と同じに閉じる。</summary>
