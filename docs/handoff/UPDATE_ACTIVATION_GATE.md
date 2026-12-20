@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: `C`（base の更新の後の判定 C を完了。implementation head `ed632bdf` で **GO**。限定 run と patch P0〜P5 の run は全部取り直した）。次は全回帰ゲート
+- status: `C`（全回帰ゲートを完了。implementation head `ed632bdf` を含む最終の head `a835d99d` で **通過**。判定 C は `ed632bdf` で GO）。次は Phase D
 - branch: `claude/update-activation-gate` / PR base: `develop`
 - implementation base commit: `3ff6c35904a1965fad68ecbd0d9ed724ca92ecc7`（2026-12-20、判定 C の後に `develop` を取り込んだ。Scene System の SS-4（PR #308）の後。前の base は `a64b9fe0`。経緯は §6 の base の更新）
 - implementation head commit: `ed632bdf6af99aeb1355aa4cbdc8951ec8246f0f`
@@ -17,7 +17,7 @@
 - Phase B result snapshot の取得案内・状態: 未生成
 - evidence bundle の取得案内・状態: 確認済み。今の head（`ed632bdf`）の判定 C の bundle は、取り直しの判定 C の session が 2026-12-20 に Artifact Storage の task `update-activation-gate` へ `evidence stage`（locality local）し、別 process の fetch で status passed・file 数一致（63 件）を確かめた。取得案内は主の checkout の `artifacts/handoff-guides/update-activation-gate/judge-c-evidence-ed632bdf.md`（git 管理外）。前の head `ff01ee83` の bundle（同じ置き場の `judge-c-evidence-ff01ee83.md`）は、今の判定に再利用していない
 - C' blind bundle の取得案内・状態: 未生成（`risk: normal` で独立レビューと証拠の監査を省く）
-- 引継ぎ票: 次は全回帰ゲート（Phase C の最終段）。判定 C（§7 の取り直しの判定 C）は implementation head `ed632bdf` で GO。`risk: normal` で証拠の監査を省くので、flow.md の「流す時」の条件は判定 C の GO で満たす。owner が頼んだ外部実装レビューは所見が届いて阻害の指摘なし（§6）。ゲートは §5 のとおり空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を、`ed632bdf` を implementation head とする最終の head で 1 回流す（`develop` が進んだ時に流していたゲートは止めて XML が無く、証拠にしない）。読む範囲は §0、§5、§7。必要な権限: 全回帰ゲートは Unity を実行できる環境で、同じ PC で別の session が Unity を流している間は起動しない（起動の前に全 checkout の Unity の process を CIM で数え、在れば終わるまで待つ。他の Unity は止めない。2 本を同時に動かすと crash した事がある）。run の間に working tree を変えない（`StreamingPolicyMeasurementTests` は clean な tree を求めて落ちる。§6）。停止規則は §4 の差し戻し条件。引き渡さないもの: 無い。Phase C〜D は進行役の session が担当を起こす。担当は記録の commit まで行い、push と PR の状態ブロックの更新は進行役が行う（担当は状態ブロックを書かない）。owner への確認が要る時は担当が停止して進行役へ返す
+- 引継ぎ票: 次は Phase D（保存・引渡しと後始末、マージ判断は owner）。全回帰ゲート（§7）は head `a835d99d` で通過、判定 C（§7 の取り直しの判定 C）は implementation head `ed632bdf` で GO、独立レビューと証拠の監査は省略（risk: normal）、owner が頼んだ外部実装レビューは阻害の指摘なし（§6）。ゲートの head からの差分が本書だけなら、flow.md の「通過の後に head が変わった時」により流し直さない。読む範囲は §0、§7。引き渡さないもの: 無い。push と PR の状態ブロックの更新は進行役が行う（担当は状態ブロックを書かない）。owner への確認が要る時は担当が停止して進行役へ返す
 
 現在の承認は、revision 2 の凍結と、その後の Phase の進行まで（owner、2026-12-20）。凍結はマージを承認しない。
 今の差分は §3 の 8 file と新しい test file の `.meta`、本書、`docs/README.md` の 1 段落である。asset、asmdef は変えていない。
@@ -357,7 +357,16 @@
 
 ### 全回帰ゲート
 
-- 状態: 未実施
+- 状態: 通過（`a835d99d`）
+- 流した head: `a835d99df397a12d1a8d117d7dc584c99f9aaeb7`（implementation head `ed632bdf` の後は本書の記録 commit だけ。`git diff --name-only ed632bdf a835d99d` は本書の 1 file）
+- コマンド: 空 filter の `pwsh tools/run-tests.ps1 -WithGraphics`。`tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot <worktree>\TestResults\full-gate-20261220-135556` を `Start-Process` で切り離して起動した（step の `filter` は空、`withGraphics` は真、Unity 6000.6.9f1）
+- step: `status=passed`・`exitCode=0`、`failure` は空、compile error 0。Unity は自然終了（`unity.log` に `Exiting with code 0 (Ok)`、process の exitCode 0）。見張りは exit 0（`runner-exited`）、`forcedStop` 偽で、止めていない（`stall-note.json` は無い）
+- XML: total 4571 / passed 4514 / failed 0 / skipped 57 / inconclusive 0、root の result `Passed`。skipped は `StreamingPolicyMeasurementTests` の計測 7 件、`ContentUnits` の case 16 件、`OverlayFromLocalEditsR8Tests` 2 件、`PlayerKindEndToEndTests` 13 件、`PlayerOverlayEndToEndTests` 19 件（`[Explicit]` 等。合否は見ない）
+- 受容した失敗と結んだ既知の課題: なし
+- 所要時間: 約 52 分（見張りの起動 13:55:56 JST〜終了 14:48:16 JST。step の `durationMs` は 3117360、XML の duration は 3071 秒）
+- 他の Unity と working tree: 起動の直前に CIM で全 checkout の Unity.exe が 0 である事を確かめた（summary の `unityAtStart` も空）。run の終了（14:47:54 JST）の後、14:48:05 JST に別の checkout の Unity が起動したが、run とは重なっていない。触っていない。run の間に working tree は変えていない
+- 証拠: XML・`unity.log`・`step.json`・`watch-summary.json` は worktree の `TestResults\full-gate-20261220-135556\`（git 管理外）。判定 C の bundle と C' の blind bundle には入れない
+- 担当・モデル: Claude（Anthropic）。判定 C までの session とは別の新しい session。モデルの版は記録しない
 
 ## 8. Phase C'
 
