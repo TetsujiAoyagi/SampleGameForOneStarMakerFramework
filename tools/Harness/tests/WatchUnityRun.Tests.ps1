@@ -4,6 +4,7 @@ $ErrorActionPreference = 'Stop'
 $repo = (Resolve-Path (Join-Path $PSScriptRoot '../../..')).Path
 $watcher = Join-Path $repo 'tools/Harness/watch-unity-run.ps1'
 Import-Module (Join-Path $repo 'tools/Harness/WatchUnityRun.psm1') -Force
+Import-Module (Join-Path $repo 'tools/Harness/UnityRunSlotPolicy.psm1') -Force
 
 # 実 Unity を起動しない。runner は fake の script で、Unity の代わりに止まったままの子の pwsh を起こす。
 # 見張りの script は run の終わりを自分で待つので、test は watcher の process の終了だけを待つ（時間待ちを書かない）。
@@ -40,10 +41,25 @@ function Write-Step([string]$status, [int]$code, [string[]]$compileErrors) {
     $step = [ordered]@{ status = $status; exitCode = $code; counts = [ordered]@{ total = 2; passed = 1; failed = 1 }; compileErrors = $compileErrors; failure = @('one failed') }
     [IO.File]::WriteAllText((Join-Path $run 'step.json'), ($step | ConvertTo-Json -Depth 4))
 }
+# slot*: run-tests.ps1 の順番待ちの記録（run-slot.json）を書く。slotwait は許可の前の状態、slotdone は許可と返却の後、
+# permittedhang は 10 分前に許可を得た状態で止まったまま（XML を書かない）。
+function Write-SlotRecord([hashtable]$fields) {
+    $record = [ordered]@{ schemaVersion = 1; recordKind = 'unity-run-slot'; event = 'fixture'; state = 'slot-acquired'; outcome = $null; waitedSeconds = 12.5
+        acquiredAt = [DateTimeOffset]::UtcNow.ToString('o'); launchPermittedAt = $null; releasedAt = $null; releaseReason = $null; slotIndex = 1; maxRuns = 1; editorsSeen = @() }
+    foreach ($k in $fields.Keys) { $record[$k] = $fields[$k] }
+    [IO.File]::WriteAllText((Join-Path $run 'run-slot.json'), ($record | ConvertTo-Json -Depth 6))
+}
+if ($mode -eq 'slotwait') { Write-SlotRecord @{} }
+if ($mode -eq 'slotdone') { Write-SlotRecord @{ state = 'released'; outcome = 'acquired'; launchPermittedAt = [DateTimeOffset]::UtcNow.ToString('o'); releasedAt = [DateTimeOffset]::UtcNow.ToString('o')
+    releaseReason = 'unity-exited'; editorsSeen = @(@{ pid = 1; projectPath = 'a' }, @{ pid = 2; projectPath = 'b' }) } }
+if ($mode -eq 'permittedhang') {
+    Write-SlotRecord @{ state = 'launch-permitted'; outcome = 'acquired'; launchPermittedAt = [DateTimeOffset]::UtcNow.AddMinutes(-10).ToString('o') }
+    [void][Threading.ManualResetEvent]::new($false).WaitOne()
+}
 if ($mode -eq 'noxml') { Write-Step 'failed' 1 @('CS1002'); exit 1 }
 $xmlPath = Join-Path $run 'results.xml'
 [IO.File]::WriteAllText($xmlPath, $xml)
-if ($mode -eq 'natural') { Write-Step 'failed' 1 @(); exit 1 }
+if ($mode -eq 'natural' -or $mode -like 'slot*') { Write-Step 'failed' 1 @(); exit 1 }
 if ($mode -eq 'nostep') { exit 1 }
 if ($mode -eq 'badstep') { [IO.File]::WriteAllText((Join-Path $run 'step.json'), '{ not json'); exit 1 }
 # stall・linger・foreign: Unity の代わりに止まったままの子を起こし、終わるまで待つ（run-tests.ps1 が Unity を待つのと同じ）。
@@ -61,17 +77,17 @@ if ($mode -eq 'linger') { [void][Threading.ManualResetEvent]::new($false).WaitOn
 exit 0
 '@, [Text.UTF8Encoding]::new($false))
 
-function Get-WatcherArgv([string]$mode, [string]$out, [string[]]$extra) {
+function Get-WatcherArgv([string]$mode, [string]$out, [string[]]$extra, [string]$maxMinutes = '5') {
     $env:OSM_WATCH_FAKE_MODE = $mode
     $env:OSM_WATCH_FAKE_PROJECT = Join-Path $repo 'unity'
     $env:OSM_WATCH_FAKE_MARKER = $marker
     return @('-NoProfile', '-File', $watcher, '-RepoRoot', $repo, '-OutputRoot', $out, '-RunnerScript', $fakeRunner,
         '-UnityProcessName', 'pwsh.exe', '-GraceSeconds', '0', '-CpuSampleSeconds', '0', '-PollSeconds', '1', '-StopConfirmSeconds', '30',
-        '-MaxMinutes', '5') + $extra
+        '-MaxMinutes', $maxMinutes) + $extra
 }
-function Invoke-Watcher([string]$mode, [string]$name, [string[]]$extra = @()) {
+function Invoke-Watcher([string]$mode, [string]$name, [string[]]$extra = @(), [string]$maxMinutes = '5') {
     $out = Join-Path $root $name
-    $argv = Get-WatcherArgv $mode $out $extra
+    $argv = Get-WatcherArgv $mode $out $extra $maxMinutes
     # 出力は file へ。pipe で受ける場合は下の専用の test で確かめる。
     $log = Join-Path $root "$($name.Replace(' ', '-')).watch.txt"
     $p = Start-Process -FilePath 'pwsh' -ArgumentList (Join-WindowsArguments $argv) -PassThru -WindowStyle Hidden -RedirectStandardOutput $log -RedirectStandardError "$log.err"
@@ -244,6 +260,39 @@ try {
         $bad = Invoke-Watcher 'badstep' 'badstep'
         Assert ($bad.Code -eq 2 -and $bad.Summary.watchReason -ceq 'step-unreadable' -and $bad.Summary.stepReadError) "bad: $($bad.Code) $($bad.Summary.watchReason)"
         Assert ($bad.Summary.xmlComplete -and @($bad.Summary.nonPassedCases).Count -eq 1) 'xml summary lost with an unreadable step'
+    }
+
+    # 見張りの上限は runner が起動の許可を得た時刻から数える。順番待ちの間は見張りの開始から 240 分 + MaxMinutes。
+    Run 'max-minutes-counts-from-launch-permission' {
+        $start = [DateTime]::Parse('2026-01-01T00:00:00Z').ToUniversalTime()
+        $permitted = [pscustomobject]@{ LaunchPermittedAt = '2026-01-01T03:00:00.0000000+00:00' }
+        $acquiredOnly = [pscustomobject]@{ LaunchPermittedAt = $null }
+        Assert ((Get-UnityWatchDeadline -StartedUtc $start -MaxMinutes 30 -Record $permitted) -eq $start.AddHours(3).AddMinutes(30)) 'deadline from launch permission'
+        Assert ((Get-UnityWatchDeadline -StartedUtc $start -MaxMinutes 30 -Record $acquiredOnly) -eq $start.AddMinutes(270)) 'deadline while only the slot is held'
+        Assert ((Get-UnityWatchDeadline -StartedUtc $start -MaxMinutes 30 -Record $null) -eq $start.AddMinutes(270)) 'deadline without a record'
+        # MaxMinutes 0 でも、許可の前の待ちの間は打ち切らない（開始から数えれば最初の poll で exit 4 になる）。
+        $wait = Invoke-Watcher 'slotwait' 'slot wait' @() '0'
+        Assert ($wait.Code -eq 0 -and $wait.Summary.watchReason -ceq 'runner-exited') "waiting run was cut: $($wait.Code) $($wait.Summary.watchReason)"
+        $a = [IO.File]::ReadAllText((Join-Path $wait.Summary.runDirectory 'args.json')) | ConvertFrom-Json
+        Assert ((@($a.PSObject.Properties.Name) -join ',') -ceq 'outputRoot,filter,platform,unityRoot,unityExe,graphics' -and $a.outputRoot -ceq $wait.Out -and $a.filter -ceq '') "runner args changed: $($a | ConvertTo-Json -Compress)"
+        # 10 分前に許可を得た run は、MaxMinutes 1 を過ぎているので何も止めずに打ち切る。
+        try {
+            $hang = Invoke-Watcher 'permittedhang' 'permitted hang' @() '1'
+            Assert ($hang.Code -eq 4 -and $hang.Summary.watchReason -like 'max-minutes-exceeded*' -and -not $hang.Summary.forcedStop) "permitted run not cut: $($hang.Code) $($hang.Summary.watchReason)"
+            Assert ($null -ne $hang.Summary.slot.launchPermittedAt) 'permission time not in the summary'
+        } finally { Stop-FixtureProcesses }
+    }
+
+    Run 'summary-includes-slot' {
+        $r = Invoke-Watcher 'slotdone' 'slot done'
+        Assert ($r.Code -eq 0) "exit $($r.Code)"
+        $slot = $r.Summary.slot
+        Assert ($null -ne $slot -and $slot.outcome -ceq 'acquired' -and $slot.releaseReason -ceq 'unity-exited' -and $slot.slotIndex -eq 1 -and $slot.maxRuns -eq 1) "slot $($slot | ConvertTo-Json -Compress)"
+        Assert ($slot.waitedSeconds -eq 12.5 -and $slot.editorsSeen -eq 2 -and $slot.acquiredAt -and $slot.launchPermittedAt -and $slot.releasedAt) "slot fields $($slot | ConvertTo-Json -Compress)"
+        $keys = @($slot.PSObject.Properties.Name) -join ','
+        Assert ($keys -ceq 'outcome,waitedSeconds,acquiredAt,launchPermittedAt,releasedAt,releaseReason,slotIndex,maxRuns,editorsSeen') "slot keys $keys"
+        $plain = Invoke-Watcher 'natural' 'no slot record'
+        Assert ($plain.Code -eq 0 -and $null -eq $plain.Summary.slot) 'a run without run-slot.json has a slot summary'
     }
 
     Run 'a non-empty OutputRoot is rejected before starting the runner' {
