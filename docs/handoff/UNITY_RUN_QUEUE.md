@@ -15,9 +15,9 @@
 - harvest to: `tools/Harness/README.md`（順番待ちの節、見張りの節、停止規則の節の関係する文）
 - Phase A snapshot の取得案内・状態（必要な場合）: 不要（同一 PC の A2 は固定 base の clean detached checkout と HANDOFF の固定 copy で渡す。Git 外の補助 file は無い）
 - Phase B result snapshot の取得案内・状態: 不要（実装は implementation head の commit で固定する。Git 外の補助 file は無い）
-- evidence bundle の取得案内・状態: 未生成
-- C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次は判定 C（検証の工程。`flow.md` の工程）。レビューの工程は収束した: 発見 C 2 巡目（§7）と独立レビュー 2 巡目（§8）に未解決の阻害は無く、外部実装レビュー 1 巡目の阻害 2 件は修正済みで、発見 C 2 巡目と外部実装レビュー 2 巡目（§7）が閉じた。読む範囲は既定（SKILL.md の表の Phase C の行。HANDOFF §0〜§8）。対象: implementation head `601ad93cdd4bf5aa7939f7a88d14a6724fba98e7`。作業: §5 の判定必須テストを取る。(1) 受け入れ条件の表の test の限定 run（§5 の 3 file。差し戻しで足した `concurrent-permits-respect-max-runs`・`expired-poll-does-not-permit` も PASS を見る）、(2) §5 の誤った実装の patch P1〜P18 を言明から書き、patch ごとに head へ当てて名指しの test の file を流す（名指しの test が `FAIL` になる事を見る。当てた後は戻して clean を確かめる）、(3) 実機の R1〜R4（§5 の検証経路。共通の準備・CIM の標本を含む。R4 の Codex の部分は任意）。照合して GO / NO-GO を §7 に書き、evidence bundle（生の証拠、patch の file、凍結した手順の写し、CIM の標本）と C' の blind bundle を `review-evidence.md` に従って作り、取得案内の状態を §0 に書く。実行担当と判断担当は同じ session でよい（判断担当がこの session で実行できるため）。B の session は実行を代行しない。**Unity の起動:** sandbox 外の承認済み経路で `run-tests.ps1`・`watch-unity-run.ps1` を起動する。起動の前に CIM で batch の `Unity.exe`（import worker を除く）が 0 で、slot の置き場（`<UserProfile>\OneStarMaker\UnityRunSlots\v1`）に持ち主が居ない事を記録し、他の session の run が居れば終わるまで待つ（この PC では他の session が Unity を流している）。長い待ちや run は切り離して起こし、10 分以内の前景の確かめを繰り返す（turn を終えると session が終わる）。止めてよいのは自分の run の Unity だけ（`tools/Harness/README.md` の停止規則）。**非対話の前提:** owner は外出中で答えられない。確認を求めず、HANDOFF の停止規則と各 Phase の差し戻しの規則で止まり、止まった理由を最終メッセージに書く。他の担当を起こさない（C' を起こさない）。**push と PR の状態ブロックは進行役が行う**（各担当は push せず、状態ブロックを書かない。全 Phase の担当で同じ）。必要な権限: Unity の batch の実行（sandbox の外）、Artifact Storage の通常操作（stage・fetch・inspect。資格情報の操作はしない）、`git worktree add --detach`（予算内の path）。引き渡さないもの: C' の blind bundle に発見 C・判定 C の所見を入れない。
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格。task `unity-run-queue` の `evidence stage`、対象 base / head は上の欄）。取得案内は repo の外の `evidence-guides/unity-run-queue/unity-run-queue-judge-evidence-guide.md`（送信担当の別 process の fetch で全 file の hash の一致を確かめた。受け手の確認は未実施）
+- C' blind bundle の取得案内・状態: ローカル固定済み（未昇格。同じ task の `evidence stage`）。取得案内は repo の外の `evidence-guides/unity-run-queue/unity-run-queue-cprime-blind-guide.md`（所見を含まない。送信担当の別 process の fetch で全 file の hash の一致を確かめた。受け手の確認は未実施）
+- 引継ぎ票: 次は証拠の監査（C' の後半。`flow.md` の工程）。判定 C は GO（§7、対象 implementation head は上の欄）。読む範囲: C' は HANDOFF も PR も読まず、C' blind bundle の取得案内（上の欄）が指す bundle だけを入力にする（`SKILL.md` の表の Phase C' の行）。担当: 実装にも判定にも関わっていない新しい session。使える別系列があれば充てる（`flow.md` の独立性）。進行役が起動し、起動の指示には取得案内の所在だけを渡す（判定 C・発見 C の所見と、§7・§8 の記録を渡さない）。作業: 証拠が凍結条件（bundle の中の凍結した計画の §2・§5）を満たすか、観測の対象が合っているか、照合に漏れが無いか、失敗経路まで届いているかを見て、PASS か阻害の指摘を返す（`phase-c-prime.md` の証拠の監査）。同じ test の再実行は必須にしない。その後（進行役）: 判定 C と証拠の監査の所見を突き合わせ、全回帰ゲート（最終の head で空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回。検証の側の実行担当。`watch-unity-run.ps1` で見張ってよい）、Phase D。必要な権限: Artifact Storage の通常操作（fetch。資格情報の操作はしない）。証拠の監査は Unity を起動しない。全回帰ゲートの担当は sandbox 外で Unity の batch を起こす（head の runner は slot の順番待ちを通り、lock を持たない他の batch の Unity も数えて待つ）。**非対話の前提:** owner は外出中で答えられない。確認を求めず、HANDOFF の停止規則と各 Phase の差し戻しの規則で止まり、止まった理由を最終メッセージに書く。**push と PR の状態ブロックは進行役が行う**（各担当は push せず、状態ブロックを書かない）。引き渡さないもの: C' に発見 C・判定 C の所見、§7・§8、PR を渡さない。
 - owner が任せた範囲（2026-12-20、owner の会話での指示）: 進行役は Phase B から Phase D、マージ、後始末までを owner の確認なしに進めてよい。マージは、判定 C の GO、証拠の監査の PASS、全回帰ゲートの通過、未解決の阻害の指摘が無い事、PR の状態ブロックと本文の要約が最終の head と一致する事のすべてを満たした時だけ行う（squash しない通常の merge commit。base は develop）。どれかを満たさない、owner の価値判断が要る事項（`SKILL.md` の「人間に返す判断」）が出た、凍結条件の意味・合否を変える必要が出た、の時はマージせずに止まり、PR に状況を書いて owner の帰りを待つ。task の `end` は owner の指示の UTC が要るので、進行役は実行せず、マージの後に owner へ渡すコマンドを PR に書く。
 
 ## 1. 目的と対象外
@@ -341,6 +341,44 @@
 
 - 所見: 2026-12-20 05:24Z の PR #313 のコメント（owner の account）。回答の先頭の SHA は `601ad93cdd4bf5aa7939f7a88d14a6724fba98e7`。読んだ範囲は修正差分 `eea75e79..601ad93c`（`3aa5f36d` までの追加は HANDOFF だけと確認されている）。静的レビュー。
 - 1 巡目の P1（I1・AC11）・P2（E3・AC4）は解消。修正差分に新しい阻害の指摘は無い。
+
+### 判定 C（対象 head `601ad93c`）
+
+- 判定: **GO**。§2 の判定定義（受け入れ条件の表の test が限定 run で全部 `PASS`、§5 の誤った実装の patch が全部、名指しの test を赤にする、実機の R1〜R4 が §5 の期待を満たす。R4 の Codex の部分は任意）を全部満たした。
+- 開始の照合: HEAD = 渡された SHA `c435b8b4`、作業ツリー clean、`601ad93c` は HEAD の祖先で `601ad93c..HEAD` の差分は HANDOFF だけ、PR #313 の状態ブロックの `引き継ぐ commit` と implementation base / head は §0 と一致。PR の新着は外部実装レビュー 2 巡目（§7 に記録済み）まで。
+- 担当・モデル: AI の担当（Claude Opus 5.5、Anthropic）。実行担当と判断担当は同じ session。Phase B・発見 C と同じモデルの別 session（前の工程の会話を持たない）で、同じ系列なので共通の盲点がありうる。
+- checkout: head の clean な detached worktree を 3 つ（X・Y は R 用、P は限定 run と patch の run 用）、base の Z を 1 つ（どれも `git worktree add --detach`、root は path 予算の内）。R の後も 4 つとも clean。
+- 受け入れ条件の表の test の限定 run（P、2026-12-20 05:27〜05:28Z）: `UnityRunSlot.Tests.ps1` 16 executed・0 failed、`UnityTestRunner.Tests.ps1` 36・0、`WatchUnityRun.Tests.ps1` 15・0、3 つとも exit 0。表の 21 件と差し戻しで足した `concurrent-permits-respect-max-runs`・`expired-poll-does-not-permit` の 23 件が、どれも `PASS <名前>` で 1 回ずつ在る。機械検査（P）: `contract-audit` exit 0（違反なし）、`docs-audit` exit 0（検査 1・2 違反なし、警告 7 件は既存の検査 3）。
+- 誤った実装の patch の run（P、05:30〜05:35Z）: §5 の言明から patch の file を 18 本書き（製品の file の置き換え。P5 は起動の seam の例外の経路の返却 2 か所と `finally` の返却、P12 は置き場を使えない 2 つの返り値、P15 は lock の中と外の期限の確かめ。どれも 1 つの誤りを成す最小の箇所）、patch ごとに head へ当てて名指しの test の file 全体を流し、戻して clean を確かめた。名指しの test は全部 `FAIL`（P14 は 2 件とも）。
+
+| patch | 受け入れ条件 | 名指しの test | 結果 | file の失敗数 |
+|---|---|---|---|---|
+| P1 | AC4 | `waits-for-lockless-batch-unity`、`waits-for-orphaned-unity` | 2 件とも FAIL | 7 |
+| P2・P3・P17 | AC5 | `classifies-unity-processes` | FAIL | 各 1 |
+| P4 | AC7 | `slot-is-released-after-unity-on-every-path` | FAIL | 3 |
+| P14 | AC7、AC8 | `slot-is-released-after-unity-on-every-path`、`slot-is-released-after-xml-grace` | 2 件とも FAIL | 3 |
+| P15 | AC4 | `wait-limit-covers-post-acquire-wait` | FAIL（test の poll の上限 50 回で止まる） | 集計の行なし（下） |
+| P16・P18 | AC11 | `max-runs-config` | FAIL（P16「A (older ticket) was not permitted after the limit was lowered」、P18「B (newer ticket) was permitted before A」） | 集計の行なし（下） |
+| P5 | AC7 | `slot-is-released-after-unity-on-every-path` | FAIL | 1 |
+| P6 | AC8 | `slot-is-released-after-xml-grace` | FAIL | 2 |
+| P7 | AC6 | `slot-timeout-writes-preflight-step` | FAIL | 1 |
+| P8 | AC9 | `waiters-acquire-in-ticket-order` | FAIL | 2 |
+| P9 | AC11 | `max-runs-config` | FAIL | 2 |
+| P10 | AC2 | `killed-waiter-ticket-is-skipped` | FAIL | 1 |
+| P11 | AC3 | `slot-handle-is-not-inherited` | FAIL | 1 |
+| P12 | AC15 | `slot-root-fails-closed` | FAIL | 1 |
+| P13 | AC14 | `max-minutes-counts-from-launch-permission` | FAIL | 1 |
+
+  - P15・P16・P18 の run は file の最後の一時 directory の削除が、失敗した test が開いたまま残した札の file で例外になり、`executed, failed` の集計の行が出ずに exit 1 で終わった。名指しの test の `FAIL <名前> :` の行と assert の message は出ており、赤の読みは変わらない。どの run の後にも test の子の pwsh は残っていない。
+- 実機（T3。§5 の検証経路）: 短い filter は `OneStarMaker.Tests.Editor.TestObservation.ObservationStateTests`（2026-12-16 の全回帰ゲートの XML で total 11、duration 0.013 s）。共通の準備は別の session の全回帰ゲート（batch の Unity 1 本、05:48Z 前に終了）が終わるのを待ってから、X・Y・Z の順に 1 本ずつ流した（3 本とも `watchExit=0`・`stepStatus=passed`・11/11）。各 R の起動の前に CIM で batch の `Unity.exe` 0、slot の持ち主 0、札 0 を記録した。CIM の標本は R ごとに 1 秒ごと（失敗の標本 0）。
+  - **R1**（06:06:46Z）: X と Y の見張りを 25 ms の間で別々の process から起こした。2 本とも `watchExit=0`・`stepStatus=passed`・11/11・`forcedStop=false`。2 つの checkout の batch の Unity が同時に在った標本は 74 件中 0。Y の runner が先に札を取り（札の名前の ticks が 21 µs 古い）、X が `waiting`・`target-changed` の行で Y（checkout の root `rqY`、filter、runner の PID 21200）を待ち、X の `launchPermittedAt` 06:07:25.777 は Y の Unity の最後の標本 06:07:25.144 より後。runner の process の作成は X が 19 ms 先だったので、「後に起動した側」を runner の起動で読むと待った側と食い違う。両方の読みが重なる順で取るため、同じ手順を 2 つの起動の間を 500 ms あけて流した（**R1b**、06:11:17Z、1 秒以内）: 見張り・runner・札のどれも X が先、Y が X（`rqX`、filter、runner の PID 18692）を待ち、Y の `launchPermittedAt` 06:11:57.732 は X の Unity の最後の標本 06:11:56.720 より後、同時の標本 88 件中 0、2 本とも passed・11/11。判定は R1 と R1b の両方で期待を満たす（どちらの読みでも合否は変わらない）。
+  - **R2**（06:08:09Z）: X で `run-tests.ps1` を直接起こし、子の Unity（PID 38248）が現れた所で、自分が起こした runner の pwsh（PID 23172。CIM で command line が X の `run-tests.ps1`、親が driver、Unity の親がこの PID である事を確かめた）を CIM の `Terminate` で止めた（戻り値 0）。続けて Y で見張りを起こした。Y は `waiting` の行で X の Unity（PID 38248、`-projectPath` が X、`runTests`）を lock を持たない Unity として待ち、`launchPermittedAt` 06:08:46.298 は X の取り残しの Unity の最後の標本 06:08:45.128 より後。X の取り残しの Unity は誰も止めず、自然に終わった。Y は passed・11/11、同時の標本 78 件中 0。
+  - **R3**（06:09:36Z）: Z（base の runner）の Unity（PID 10204）が現れた後に X で見張りを起こした。X は Z の Unity（`-projectPath` が Z、`runTests`）を待ち、`launchPermittedAt` 06:10:14.828 は Z の Unity の最後の標本 06:10:12.603 より後。X・Z とも passed・11/11、同時の標本 76 件中 0。Z の runner は `UNITY_RUN_SLOT` を出さない（slot を知らない）。
+  - **R4**（06:13:59Z）: X を Claude の PowerShell の process（祖先 `pwsh` ← `cmd` ← `claude.exe`）から、Y を Claude の Bash の子の pwsh（祖先 `pwsh` ← `bash` ×3 ← `claude.exe`）から、同じ時刻の合図で 502 ms の間で起こした。Y が X（`rqX`、filter、runner の PID 38620）を待ち、Y の `launchPermittedAt` 06:14:40.731 は X の Unity の最後の標本 06:14:38.865 より後、同時の標本 160 件中 0、2 本とも passed・11/11。Codex の host の回: 未実施（任意の部分。この判定では Codex の session から Unity の batch を起こさなかった）。
+  - R の後: batch の Unity 0、slot は空き、札 0。runner・見張りの stderr は全部空。
+- 記録のみ（阻害ではない）: R1 の 25 ms の間では、見張りを起こした順・runner の process の作成の順と、札を取った順が食い違った（札は runner が起動して path 予算の検査を終えた後に作るので、数十 ms の差では順が入れ替わりうる）。E1 は札の順で定めているので、凍結した条件の違反ではない。
+- 未確認: Codex の host からの file lock の共有（R4 の任意の部分）。
+- evidence bundle と C' の blind bundle: §0 の欄のとおり（どちらも `evidence stage`、送信担当の別 process の fetch で全 file の hash の一致を確かめた）。
 
 ### 全回帰ゲート
 
