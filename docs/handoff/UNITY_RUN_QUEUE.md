@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`
+- status: `B`
 - branch: `claude/unity-run-queue`
 - implementation base commit: `a64b9fe05be647f87613865371ec56d899b13a60`（`origin/develop`、2026-12-20）
 - implementation head commit: `eea75e79eb12fb08081892cca227f8636bca4979`
@@ -17,7 +17,7 @@
 - Phase B result snapshot の取得案内・状態: 不要（実装は implementation head の commit で固定する。Git 外の補助 file は無い）
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 未生成
-- 引継ぎ票: 次はレビューの工程（発見 C と独立レビュー。`flow.md` の工程）。Phase B と動作確認は完了した（§6）。読む範囲は既定（発見 C は SKILL.md の表の Phase C の行で HANDOFF §0〜§8、独立レビューは C' の行の所定の blind 入力だけ）。作業: 発見 C は implementation base から implementation head までの差分を、§3 の責務マップ・§2 の不変条件と成立条件・§6 の「HANDOFF との差」（B 適応 4 件）と照らして読む。独立レビューは同じ head の完全 diff を、発見 C の所見を見ずに読む。**非対話の前提:** owner は外出中で答えられない。確認を求めず、HANDOFF の停止規則と各 Phase の差し戻しの規則で止まり、止まった理由を最終メッセージに書く。他の担当を起こさない。**push と PR の状態ブロックは進行役が行う**（各担当は push せず、状態ブロックを書かない。全 Phase の担当で同じ）。**Unity:** レビューの工程では Unity を起動しない。判定 C の R1〜R4 の前提: implementation head の runner は順番待ちを持つ。判定 C の担当は §5 の共通の準備のとおり、起動の前に CIM で batch の `Unity.exe`（import worker を除く）と slot の置き場の持ち主の有無を記録する。必要な権限: なし（読むだけ）。引き渡さないもの: 独立レビューに発見 C の所見を渡さない（blind の入力を PR のコメントに置かない）。
+- 引継ぎ票: 次は Phase B の差し戻し（発見 C の 1 巡目の阻害 1 件。§7 の「現在の問いを阻害する指摘」の 1、修正先は B 適応）。読む範囲: 既定（SKILL.md の表の Phase B の行。差し戻しなので §6〜§8 も）。作業: §7 の指摘 1 を直し、指摘に書いた順序を再現する test を足し（`eea75e79` で赤、修正後に緑）、起点の offline test（§5）と `contract-audit`・`docs-audit` を流し、§6 に修正と「HANDOFF との差」を書き足して新しい implementation head を固定する。修正が D-7 の数え方そのものの変更を要すると分かったら、直さずに止まる（A 再開に当たり、owner の凍結が要る）。修正の後の発見 C は修正差分だけを読む。独立レビューは `eea75e79` の完全 diff を読む（発見 C の所見と §7 を渡さない）。**非対話の前提:** owner は外出中で答えられない。確認を求めず、HANDOFF の停止規則と各 Phase の差し戻しの規則で止まり、止まった理由を最終メッセージに書く。他の担当を起こさない。**push と PR の状態ブロックは進行役が行う**（各担当は push せず、状態ブロックを書かない。全 Phase の担当で同じ）。**Unity:** 差し戻しの修正は順番待ちの module の中なので、Unity の test は流さない（§5 の起点は offline）。必要な権限: なし（offline の test だけ）。引き渡さないもの: 独立レビューに発見 C の所見を渡さない（blind の入力を PR のコメントに置かない）。
 - owner が任せた範囲（2026-12-20、owner の会話での指示）: 進行役は Phase B から Phase D、マージ、後始末までを owner の確認なしに進めてよい。マージは、判定 C の GO、証拠の監査の PASS、全回帰ゲートの通過、未解決の阻害の指摘が無い事、PR の状態ブロックと本文の要約が最終の head と一致する事のすべてを満たした時だけ行う（squash しない通常の merge commit。base は develop）。どれかを満たさない、owner の価値判断が要る事項（`SKILL.md` の「人間に返す判断」）が出た、凍結条件の意味・合否を変える必要が出た、の時はマージせずに止まり、PR に状況を書いて owner の帰りを待つ。task の `end` は owner の指示の UTC が要るので、進行役は実行せず、マージの後に owner へ渡すコマンドを PR に書く。
 
 ## 1. 目的と対象外
@@ -279,7 +279,20 @@
 
 ## 7. Phase C
 
-未着手。
+### 発見 C（1 巡目、対象 head `eea75e79`）
+
+- 種別: 発見 C（GO 判定はしない）。入力: implementation base `a64b9fe0` から head `eea75e79` の完全 diff（11 file、+1907 −37）、HANDOFF §0〜§8（引き継ぐ commit `91b6dce5`）。evidence bundle は使っていない（未生成。発見 C は固定した commit の diff と機械検査で始めてよい）。開始の照合: HEAD = 渡された SHA、作業ツリー clean、`eea75e79` は HEAD の祖先で `eea75e79..HEAD` の差分は HANDOFF だけ、PR #313 の状態ブロックの `引き継ぐ commit` と implementation base / head は §0 と一致。
+- 担当・モデル: AI の担当（Claude Opus 5.5、Anthropic）。Phase A の主担当・Phase B と同じモデルの別 session（前の工程の会話を持たない）。同じ系列なので共通の盲点がありうる。
+- 構造適合: §3 の責務マップと一致する。判断の規則は全部 `UnityRunSlotPolicy.psm1` の純粋な関数にあり、I/O の module に数え方の規則は無い。依存は §3 の向きのとおり（runner → I/O → Policy → `WatchUnityRun.psm1` の `Split-WindowsCommandLine` だけ、runner と見張り → Policy）。Workflow の module・製品の code・`Scenario*.psm1`・`UnityProcess.psm1`・`unity/` は変えていない。行数の超過（`UnityRunSlot.psm1` 424 行、test の 2 file が 500 行超）は §6 の説明（3 責務の判断と test の fixture の共有）で足りると判断した。`step.json` の形（`run-slot` の step の key の集合は `path-budget` の step と同じ）、公開の CLI の引数、見張りの停止の判断は変わっていない。順番待ちの module に process を止める呼び出しは無い（AC12）。
+- 誤った実装の patch の言明（18 件）: 全部、名指しの test が限定 run の file に入り、誤りを入れる所に届き、assert で観測する経路を `eea75e79` の code で読めた。赤にならない理由を示せた言明は無い。判定 C の patch の run に全部残す。
+- 現在の問いを阻害する指摘:
+  1. **[I1 違反] D-7 の起動の許可の判断が、slot を取る前に読んだ持ち主の一覧で数える。** `UnityRunSlot.psm1` の `Step-UnityRunSlotWaiter` は poll の初めに持ち主の一覧（`Get-UnityRunSlotHolders`）を読み、process の照会（CIM）の後に slot を取り、同じ poll で、その前に読んだ一覧のまま D-7 を数えて許可する（`Step-UnityRunSlotWaiter` の 296・301・327〜337 行。許可の直前に読み直すのは `config.json` だけ）。順序: `maxRuns` 2、lock を持たない batch の Unity L が 1 本、slot は 2 つとも空き、札の古い C と新しい B が待つ。(1) C の poll が持ち主の一覧を読む（空）。(2) C の CIM の照会の間に、B の poll が slot 1 を取り、「許可済み 0 + 古い未許可 0 + L 1 = 1 < 2」で許可を得る（C は slot を持たないので数えられない。これ自体は D-7 のとおり）。(3) C は slot 1 の共有違反で slot 2 を取り、(1) の空の一覧で「0 + 0 + 1 < 2」と数えて許可を得る。B と C の Unity と L の 3 本が上限 2 で同時に動く（I1「lock を知る run が起動する時点で上限を超えない」の違反）。窓は 1 回の CIM の照会の時間（数百 ms）で、2 本の run を同じ秒に起動した時（§1 の実例と R1 の形）に開く。上限を 2 から 1 に下げた後に番号の大きい slot を持つ未許可の持ち主が居る時も、同じ古い一覧で 2 つが許可を得る。一次証拠: offline の再現の script（発見 C の session の scratchpad の `d7-race-repro.ps1`。実の module を import し、C の照会の seam の中で B の `Step-UnityRunSlotWaiter` を 1 回進める）が `eea75e79` で「B: permitted slot 1、C: permitted slot 2、C が数えた lock を持たない Unity 1、maxRuns 2」を出した。既存の test が拾わない理由: AC11 の `max-runs-config` は待ち手を 1 poll ずつ順に進めるので、1 つの poll の中の読みと許可の間に他の待ち手が許可を得る順序を通らない。
+     - 修正先: B 適応（新しい事実の分類）。直すのは D-7 の数えと許可を、他の待ち手の取得・許可と食い違わない読みの上で行う実装で、I1・D-7 の数え方（誰を数えるか）・AC11 の期待・責務の配置は変えない。判断の窓を閉じる仕組み（例: 自分の slot と記録を書いた後に持ち主を読み直すだけでは、他の待ち手の読みと許可の書込みの間の窓が残るので、許可の判断を置き場の中で直列にする等）は B が選び、置き場に file を足すなら §6 の「HANDOFF との差」と README の置き場の文に書く。D-7 の数え方そのもの（例: slot を持たない古い札を数える）を変える必要が出たら A 再開に当たるので、B は直さずに止まる。修正には、上の順序（1 つの poll の読みと許可の間に他の待ち手が許可を得る）を照会の seam で再現して `eea75e79` で赤、修正後に緑になる test を `UnityRunSlot.Tests.ps1` に足す（受け入れ条件の追加ではなく、I1 の修正の確認。名前は B が決めて §6 に書く）。
+- 後続スライスの入力（違反根拠なし。現スライスを拡張しない）: なし。
+- 記録のみ（阻害ではない）: `maxRuns` 2 では、札の古い C が次の poll で slot を取る前に、札の新しい B が slot を取って許可を得る事がある（D-6 は古い札が slot を持たない時も「空いている slot の数より小さい」なら新しい札に取らせ、D-7 は slot を持たない札を数えない）。E1 は上限 1 の条件で、AC11 の「A だけが許可を得る」は両方が持ち主の時なので、凍結した条件には違反しない。README の順番待ちの節の「許可は札の順に 1 つずつ下りる」は、上限を下げた後の持ち主同士の文として読む。上の阻害の修正で D-7 の読みを直す時に、この文の範囲が変わらない事を B が確かめる。
+- 実行した機械検査と test（`eea75e79` と同じ tool の tree の HEAD `91b6dce5` で、Unity は起動していない）: `pwsh -NoProfile -File tools/contract-audit.ps1` exit 0（違反なし）、`pwsh -NoProfile -File tools/docs-audit.ps1` exit 0（検査 1・2 違反なし、警告 7 件は既存の検査 3）、`UnityRunSlot.Tests.ps1` 14 件・`UnityTestRunner.Tests.ps1` 36 件・`WatchUnityRun.Tests.ps1` 15 件・`ScenarioUnity.Tests.ps1` 31 件・`UnityObservation.Tests.ps1` 16 件、どれも exit 0・failed 0。
+- 未確認: 実機の R1〜R4（判定 C）。上の阻害の順序を実の Unity と CIM で起こす確認はしていない（offline の再現で、実の module の判断の経路を通した）。
+- B と発見 C の差し戻しの巡: これで 1 巡目の差し戻し（上限 4 巡）。修正の後の発見 C は修正差分だけを読む。
 
 ### 全回帰ゲート
 
