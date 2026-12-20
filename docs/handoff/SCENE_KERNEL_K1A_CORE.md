@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C の前。revision 5 の実装は `ebad6c55`。revision 4 の実装は `ce7ac7f8`）
+- status: `C`（発見 C の 1 巡目で阻害の指摘 1 件（§7 の D1）。B へ差し戻し。revision 5 の実装は `ebad6c55`。revision 4 の実装は `ce7ac7f8`）
 - branch: `claude/scene-kernel-k1a`（PR の base は `develop`）
 - workflow task: `scene-k1-kernel`（2026-12-20 に `start` 済み）
 - implementation base commit: `58012ddf`（2026-12-20 の `origin/develop`。PR #313 のマージの後）。code の事実と行番号はこの commit の値
@@ -20,9 +20,9 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の発見 C（構造・契約のレビュー）。動作確認は対象なし、独立レビューは省略（`risk: normal`）
-  - 次の作業: implementation base から implementation head までの差分を、§2・§3 と照合する。revision 5 の差だけを見る時の起点は `ce7ac7f8`。阻害の指摘が無ければ判定 C（§5 の判定必須テスト）へ進む
-  - 読む範囲: §0〜§8。§6 は「revision 5 の実装結果」が今の実装の記録で、その後ろは revision 4 の記録
+  - 次の Phase・役割: Phase B（発見 C の差し戻し 1 巡目の修正）。その後、発見 C が修正差分だけを確かめる。動作確認は対象なし、独立レビューは省略（`risk: normal`）
+  - 次の作業: §7 の D1 を直す（B 適応。§2〜§5 の文・規則の組は変えない）。直した head を PR へ push し、implementation head 欄を更新する。発見 C は修正差分だけを読み、阻害の指摘が無ければ判定 C（§5 の判定必須テスト）へ進む
+  - 読む範囲: §0〜§8。§6 は「revision 5 の実装結果」が今の実装の記録で、その後ろは revision 4 の記録。§7 は発見 C の所見
   - 必要な権限: 発見 C は読むだけ。判定 C は `dotnet`（build・run）、Unity の EditMode の起点 filter の run。資格情報・sandbox の外の実行は要らない
   - 停止規則: §2.4
   - 引き渡さないもの: B の session の会話、B が試した誤りの patch（判定 C は §5 の言明から自分で書く）。B の run は判定の入力ではない
@@ -699,17 +699,35 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。AC-10
 
 ## 7. Phase C
 
-- 種別:
-- 使用した evidence bundle の取得案内・状態:
+### 発見 C（1 巡目。2026-12-21）
+
+- 種別: 発見 C（構造・契約のレビュー）。最初のレビュー（巡の数に数えない）
+- 使用した evidence bundle の取得案内・状態: 使わない（§0 のとおり commit で固定）。入力は implementation base `58012ddf` から implementation head `ebad6c554a7ab2e1e1d6e0d3dbbd905a31fb018c` までの差分。revision 5 の差（`ce7ac7f8` から）も別に読んだ。引き継いだ commit `71c86f58` は worktree の HEAD と一致し、`ebad6c55` との差は本書 1 file だけ（`git diff --stat`）。PR #316 の timeline は、`ebad6c55` への外部実装レビュー（2026-12-20T21:36Z、阻害の指摘なし）の後に新着が無い
 - 構造適合:
+  - AC-1 の (1)〜(7) と AC-2 の (2) に当たる検索: 違反なし。差分の file は許された 4 か所だけで、`offline-checks.yml` の差は matrix の 1 行と `timeout-minutes` 20 → 30 の 1 行。`Kernel/` の外の `SceneSystem.Kernel` は 0 件。`Kernel/` に Unity の自動実行の属性・派生、`[assembly:]`・`[module:]`・`ModuleInitializer`、static constructor、`readonly` でない static の field、`#if`・`#elif`・`#define`、`UnityEngine`・`UnityEditor`・`Cysharp`・`async`・`Task`・時刻・乱数・環境変数の参照は無い。名前空間の宣言は 9 file とも `OneStarMaker.Runtime.SceneSystem.Kernel`、型は全部 `internal`、`record` 無し、`.meta` は 9 file と folder の全部に在る。`Kernel/` と `tools/SceneKernelOfflineTests/` の `.cs` は全部 `#nullable enable` で始まる。csproj は `PackageReference`・`Reference` を持たず、link は `Kernel/*.cs` と既存の 2 file だけ
+  - `pwsh tools/contract-audit.ps1`: errors 0・warnings 0
+  - 責務マップ（§3）: file と責務は表のとおり。依存は `SceneState` だけで、`SceneLifecycleManager` は偽の port だけが使う。`SceneKernel.cs` は 980 行で 500 行を超えるが、§3 の条件どおり API の受理は `KernelRequests.Resolve` に在り、分けない理由は §6 に在る。受け入れる
+  - 規則との照合（AC-7 の判定そのものは判定 C）: 閉じる規則は `SceneKernel.ClosingReason` の 2 つ、子の種類は `KernelDefinitions` の行（`FailureFailsUnreadyParent`・`RemoveWaitsForParentReady`・`StartsAtParentActive`・`IsOwnedByDefinition`・`OwnedChildren`・`RequiredChildren`）としてだけ読まれ、`SceneKernel.cs` に `KindOf`・`KernelChildKind` の参照は無い。片付けの開始（`Descending` を立てる所と出口の段を始める所）は `Step` の下りの枝と `StepDown` だけ。R6（`FlushEffects` が閉鎖の後に捨てる効果の種類）、R7 の (i)〜(v)（`CloseBatch`・`AddFailedParents`・`CloseDescendants`・`ReviewDemand`）、名前の枠の列の順（`KernelNameSlots.IsAhead`）、受理・拒否・合流（`KernelRequests.Resolve`）は §2.3 と合う。下の D1 だけが §2.3 の guard の表と食い違う
+  - 偽 null: 対象なし（`UnityEngine.Object` を扱わない）
 - 現在の問いを阻害する findings:
+  - **D1（B 適応）: 根でない個体が実体の側へ下りる guard が、「同じ閉鎖の仲間」ではなく閉鎖の根の部分木の全部を待つ。** `KernelGuards.MayLeaveUpperStages`（`KernelGuards.cs:162-176`、呼び出しは `SceneKernel.cs:821`）は、根でない個体について `SubtreeQuiet(root)` を返す。根の子孫には、根が閉じる前に自分で閉じた枝（別の閉鎖の根とその仲間）が含まれる。§2.3 の出る時の guard の表は、実体の unload の条件を「同じ閉鎖の仲間（閉鎖の根を除く）が全部退場した」とし、「先に自分で閉じていた枝は、後から祖先が閉じても別の仲間のままである」と書く。同じ関数の doc comment も「同じ閉鎖の仲間（根を除く）」と書いており、code と食い違う
+    - 破る条件: E1（「§2.3 の…guard の表…のとおりに」）と、guard の責務（§2.3 の概念の表・§3 の `KernelGuards.cs`: 自分・親・子・同じ閉鎖の仲間・枠だけを読む）
+    - 起きる形（code から読んだ筋。`siblings` の定義で届く）: P が Ready、要求の子 X・Y が Ready → Remove(X)（X は自分が根。X の ViewOut が走る）→ Remove(P)（P が根、Y が仲間）→ Y の退場が済む。表のとおりなら Y の仲間（根を除く）は Y だけなので、Y は実体の unload を始めてよい。今の code では、Y は別の閉鎖の X の ViewOut の完了まで unload を始めない。S6・S16 は必要条件だけを見るので、どちらの形も `PASS` になる
+    - 結果を支えているか（発見 C の限定の確認。判定の入力ではない）: scratch の複製で、この guard を「`ClosureRoot` が同じで根でない個体が全部 `IsQuiet`」に変えて引数なしの run を流し、終了コード 0、`TOTAL pass=96 fail=0 incomplete=0 seconds=292.3`。表のとおりの guard でも、全部の探索・契約の例・await の地図が通る。規則の組を変える必要は無く、B 適応で直せる（Phase A 再開の理由に当たらない）
+    - 阻害の理由: このスライスの成果は「§2.3 の規則の組を C# で書いた中核」で、K1b はこれを今の `SceneDirector` と突き合わせる。表より強い待ちが入ったままでは、答えた問いの規則の組が凍結した物と違い、K1b が比べる順もずれる
+    - 直し方の指定は無い（B が決める）。直した後に、関数の doc comment と code が同じ条件を書いている事、§6 に B 適応として記録する事
 - 後続スライスへ移送する findings:
+  - L1（K1b の入力）: 状態の検査（S6・S16）は撤去の順の必要条件だけを見て、guard が表より多く待つ事を区別しない（D1 が全部の検査を通った理由）。待ちの過不足は、K1b で今の `SceneDirector` と効果の順を突き合わせる時に差として現れる
+  - 非阻害の記録の誤り（D1 の修正と一緒に直してよい）: §6 の「revision 5 の実装結果」の「変えた file」に `KernelInstance.cs` が無いが、`ebad6c55`（外部実装レビューの反映）で変わっている（`OnStabled` の印を終わった後も残す `Canonicalize`）。「外部実装レビュー（`34d7650a`）の反映」の節は変えた file を書いていない
+- 誤った実装の patch の言明（§5 の P0〜P47）の読み: 言明ごとに、名指しの検査が `--only` で選べる事、誤りを入れる所への到達（シナリオの予算と世代の上限、契約の例の入力列）、観測する検査（S・L・C1・期待の文）を push した head の code で辿った。赤にならない理由を code で示せた言明は無い。全部を「確かめられない（判定 C の patch の run で確かめる）」とする。D1 の修正は P12・P13（`chain_fault`。L の unload・後始末が仲間 M の退場・解放の前に始まると S6・S16）の観測の口を変えない
 - 実行したテストコマンドと `-Filter`、対象を選んだ理由:
-- テスト結果:
-- 判定必須のうち未実行:
-- 検証の後に head が変わった場合の再利用:
-- 未確認事項:
-- 担当・モデル:
+  - `pwsh tools/contract-audit.ps1`（phase-c の機械検査）
+  - D1 が結果を支えているかの確認だけに、scratch の複製（`Kernel/` と link の 2 file と `tools/SceneKernelOfflineTests/` を写し、`MayLeaveUpperStages` を表のとおりに変えた物）で `dotnet run -c Release --project tools/SceneKernelOfflineTests/SceneKernelOfflineTests.csproj`。repo は変えていない。Unity は使っていない
+- テスト結果: contract-audit は `AUDIT_RESULT kind=contract files=1075 errors=0 warnings=0`。複製の run は上の D1 のとおり（この PC、単独）
+- 判定必須のうち未実行: 全部（判定 C の前。program の引数なしの run、AC-6 の patch の run と P0、AC-1・AC-2 の (3)・AC-7・AC-9 の判定、AC-8 の CI、Unity の起点 filter の run）
+- 検証の後に head が変わった場合の再利用: 該当なし（判定 C の前）
+- 未確認事項: AC-8 の CI の結果は見ていない（判定 C）。P0〜P47 が実際に赤になるかは判定 C の patch の run で確かめる
+- 担当・モデル: Claude Opus 5.5（Anthropic）。計画・実装の session とは別の session
 
 ### 全回帰ゲート
 
