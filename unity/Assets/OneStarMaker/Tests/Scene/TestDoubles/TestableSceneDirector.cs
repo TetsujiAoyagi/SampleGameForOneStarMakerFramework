@@ -6,6 +6,7 @@ using Cysharp.Threading.Tasks;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Runtime.UISystem;
+using R3;
 using UnityEngine;
 
 namespace OneStarMaker.Tests.SceneSystem.TestDoubles
@@ -55,6 +56,9 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
         /// <summary>PerformUnitySceneUnload が呼ばれた回数。3-Phase Unload の検証用。</summary>
         public int UnloadCallCount { get; private set; }
 
+        /// <summary>Update の活性化の gate の今の規則の写しが持つ、遷移の途中の Scene の名前（<see cref="UpdateActivationGateOracle"/>）。</summary>
+        private readonly HashSet<string> _legacyUnstableSceneIds = new(StringComparer.Ordinal);
+
         /// <summary>
         /// テスト用 SceneDirector を生成する。
         /// AssetManagement には FakeAssetBackend 入りのインスタンスを渡す想定。
@@ -69,7 +73,82 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
             string sceneVariant = "")
             : base(sceneFactory, uiCommon, sceneResourceMap, loadingDisplay ?? new NullLoadingDisplay(), assetManagement, sceneVariant)
         {
+            // test の購読より先に購読する。通知の順に写しを進め、通知のたびに読み口と突き合わせる。
+            // 購読は Director の Dispose（通知の subject の破棄）で終わる。
+            OnSceneEvent.Subscribe(CompareWithLegacyGate);
         }
+
+        /// <summary>
+        /// 今の規則の写し（UpdateSystemHost が通知を積み上げていた規則。移行の前の base commit の 113〜146 行）を進め、
+        /// 読み口 <see cref="SceneDirector.HasSceneInTransition"/> と突き合わせる。通知の中では投げず、log にも出さない。
+        /// </summary>
+        private void CompareWithLegacyGate(SceneEvent sceneEvent)
+        {
+            try
+            {
+                switch (sceneEvent.Type)
+                {
+                    case SceneEventType.StateChanged:
+                        if (sceneEvent.State == SceneState.Stable || sceneEvent.State == SceneState.AfterUnloading)
+                        {
+                            _legacyUnstableSceneIds.Remove(sceneEvent.SceneIdentify);
+                        }
+                        else
+                        {
+                            _legacyUnstableSceneIds.Add(sceneEvent.SceneIdentify);
+                        }
+
+                        break;
+
+                    case SceneEventType.Added:
+                    case SceneEventType.Removed:
+                    case SceneEventType.CancelCleanedUp:
+                        _legacyUnstableSceneIds.Remove(sceneEvent.SceneIdentify);
+                        break;
+                }
+
+                if (_legacyUnstableSceneIds.Count == 0)
+                {
+                    return;
+                }
+
+                UpdateActivationGateOracle.RecordComparison();
+                var anyLive = false;
+                foreach (var identity in _legacyUnstableSceneIds)
+                {
+                    var lifetime = GetCurrentLifetime(identity);
+                    if (lifetime == null)
+                    {
+                        // 名前が写しに在るのに組が無い。今の規則の別の漏れである。
+                        UpdateActivationGateOracle.RecordViolation(
+                            "the legacy set holds '" + identity + "' but the director has no pair (at " + Describe(sceneEvent) + ")");
+                        continue;
+                    }
+
+                    // 終わった個体（解放の失敗の隔離）は、新しい gate が閉じない例外（I2）。
+                    if (lifetime is not SceneInstance { IsEnded: true })
+                    {
+                        anyLive = true;
+                    }
+                }
+
+                if (anyLive && !HasSceneInTransition)
+                {
+                    UpdateActivationGateOracle.RecordViolation(
+                        "the legacy gate is closed by [" + string.Join(", ", _legacyUnstableSceneIds)
+                        + "] but HasSceneInTransition is false (at " + Describe(sceneEvent) + ")");
+                }
+            }
+            catch (Exception ex)
+            {
+                UpdateActivationGateOracle.RecordViolation("the comparison threw at " + Describe(sceneEvent) + ": " + ex);
+            }
+        }
+
+        private static string Describe(SceneEvent sceneEvent)
+            => sceneEvent.Type == SceneEventType.StateChanged
+                ? sceneEvent.State + ":" + sceneEvent.SceneIdentify
+                : sceneEvent.Type + ":" + sceneEvent.SceneIdentify;
 
         /// <summary>テスト用: 何もしない ILoadingDisplay。</summary>
         private class NullLoadingDisplay : ILoadingDisplay
@@ -119,5 +198,32 @@ namespace OneStarMaker.Tests.SceneSystem.TestDoubles
                 await UnitySceneUnloadAction(sceneIdentify);
             }
         }
+    }
+    /// <summary>
+    /// Update の活性化の gate の、今の規則の写しと読み口の突き合わせの記録（test の assembly だけに置く）。
+    /// <see cref="TestableSceneDirector"/> が通知のたびに貯め、<see cref="SceneDirectorTestBase"/> が SetUp で空にして TearDown の最後で言明する。
+    /// </summary>
+    /// <remarks>
+    /// 写しと TearDown の言明は、gate の判定を通知の写しから Director の事実の読み取りへ替えた移行の証拠であり、恒久の契約ではない。
+    /// 恒久の契約は SceneUpdateActivationGateTests の test である。Director の出口か通知を変える後続の変更は、写しと言明を消して良い。
+    /// </remarks>
+    internal static class UpdateActivationGateOracle
+    {
+        private static readonly List<string> s_violations = new();
+
+        /// <summary>写しの集合が空でない時に突き合わせた回数。突き合わせが空振りでない事を確かめる。</summary>
+        public static int ComparisonCount { get; private set; }
+
+        public static IReadOnlyList<string> Violations => s_violations;
+
+        public static void Reset()
+        {
+            s_violations.Clear();
+            ComparisonCount = 0;
+        }
+
+        internal static void RecordComparison() => ComparisonCount++;
+
+        internal static void RecordViolation(string message) => s_violations.Add(message);
     }
 }

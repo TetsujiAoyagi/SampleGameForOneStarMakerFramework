@@ -36,6 +36,7 @@ namespace OneStarMaker.Tests.SceneSystem
         [SetUp]
         public void SetUp()
         {
+            UpdateActivationGateOracle.Reset();
             _uiCommonGo = new GameObject("UICommon_Test");
             UICommon = _uiCommonGo.AddComponent<UICommon>();
             Factory = new FakeSceneFactory();
@@ -61,6 +62,13 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 Object.DestroyImmediate(_uiCommonGo);
             }
+
+            // Update の活性化の gate の今の規則の写しと読み口の突き合わせ（UpdateActivationGateOracle）。
+            // 後片付けの後に言明し、この test の中で作った全部の TestableSceneDirector の違反を落とす。
+            Assert.That(
+                UpdateActivationGateOracle.Violations,
+                Is.Empty,
+                "legacy activation gate oracle: " + string.Join(" | ", UpdateActivationGateOracle.Violations));
         }
 
         // ─── Setup helpers ───

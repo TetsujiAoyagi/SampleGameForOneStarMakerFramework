@@ -1,0 +1,356 @@
+#nullable enable
+
+using System;
+using System.Collections;
+using System.Collections.Generic;
+using System.Text.RegularExpressions;
+using Cysharp.Threading.Tasks;
+using NUnit.Framework;
+using OneStarMaker.Foundation.UpdateSystem;
+using OneStarMaker.Runtime.AssetDescriptions;
+using OneStarMaker.Runtime.SceneSystem;
+using OneStarMaker.Runtime.UISystem;
+using OneStarMaker.Runtime.UpdateSystem.Api;
+using OneStarMaker.Runtime.UpdateSystem.Hosting;
+using OneStarMaker.Tests.SceneSystem.TestDoubles;
+using UnityEngine;
+using UnityEngine.TestTools;
+
+namespace OneStarMaker.Tests.SceneSystem
+{
+    /// <summary>
+    /// Update の活性化の gate（UpdateSystemHost.TryConsumeActivationRequest）が、SceneDirector の今の事実
+    /// （HasSceneInTransition）を読む事の契約。解放の失敗で終わった Scene は gate を閉じない。ロードの間と撤去の間
+    /// （ViewOut の間を含む）は閉じる。閉鎖した Director は未接続と同じに閉じる。接続し直すと新しい Director に従う。
+    /// </summary>
+    /// <remarks>
+    /// UpdaterDriver.Update は Editor の test では毎 frame 走らないので、同じ順（gate が開けば ActivatePendingRegistrations、
+    /// 続けて RunUpdate）を <see cref="RunDriverFrame"/> で 1 回ずつ流す。false を期待する読み取りの直前には必ず
+    /// RequestActivation を呼ぶ（要求の印が無いだけで false になる空振りを防ぐ）。
+    /// </remarks>
+    [TestFixture]
+    public sealed class SceneUpdateActivationGateTests : SceneOperationTestBase
+    {
+        private const string Layer = "Gameplay";
+
+        private readonly List<GameObject> _roots = new();
+
+        private IScenes Scenes => Director;
+
+        [TearDown]
+        public void DestroyRoots()
+        {
+            for (var i = 0; i < _roots.Count; i++)
+            {
+                if (_roots[i] != null)
+                {
+                    UnityEngine.Object.DestroyImmediate(_roots[i]);
+                }
+            }
+
+            _roots.Clear();
+        }
+
+        // ─── AC1・AC1b: 解放の失敗で終わった Scene は gate を閉じない ───
+
+        /// <summary>AC1: 撤去の中で A の Unity の unload が投げ、A は ReleaseFailed で終わる。他の Scene の新しい Element は動き始める。</summary>
+        [UnityTest]
+        public IEnumerator ReleaseFailed_OnRemoval_DoesNotBlockOtherScenesActivation() => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("A", null, LoadType.OnDemand), ("B", null, LoadType.OnDemand));
+            using var host = new UpdateSystemHost();
+            host.BindSceneDirector(Director);
+            var fault = new InvalidOperationException("gate test: A unity unload fault");
+            FailUnityUnload("A", fault);
+
+            var a = await Within(Scenes.Add("A"));
+            await Within(Scenes.Add("B"));
+            var running = new CountingElement();
+            Assert.That(UpdateSystemRuntime.RegisterElement(Layer, running), Is.True);
+            Assert.That(RunDriverFrame(host), Is.True, "AC1: the gate is open while A and B are stable");
+            Assert.That(running.Updates, Is.EqualTo(1), "AC1: B's element runs");
+
+            LogAssert.Expect(LogType.Exception, new Regex("gate test: A unity unload fault"));
+            await CaptureAsync(Scenes.Remove(a).AsUniTask().AsUniTask());
+            Assert.That((await Within(a.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ReleaseFailed), "AC1: A ends ReleaseFailed");
+            Assert.That(Director.Closed.IsCancellationRequested, Is.False, "AC1: the director is not closed");
+            Assert.That(CountEvents("PreUnloading:A"), Is.EqualTo(1), "AC1: A went through the removal");
+
+            AssertFreshElementStarts(host, running, "AC1");
+        });
+
+        /// <summary>
+        /// AC1b: 締切の前（PreLoad の間）に Remove して取消の掃除へ入り、その中で A の Unity の unload が投げる。
+        /// A は ReleaseFailed で終わり、他の Scene の新しい Element は動き始める。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator ReleaseFailed_OnCancelCleanup_DoesNotBlockOtherScenesActivation() => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("A", null, LoadType.OnDemand), ("B", null, LoadType.OnDemand));
+            using var host = new UpdateSystemHost();
+            host.BindSceneDirector(Director);
+            var fault = new InvalidOperationException("gate test: A cancel cleanup unload fault");
+            FailUnityUnload("A", fault);
+
+            await Within(Scenes.Add("B"));
+            var running = new CountingElement();
+            Assert.That(UpdateSystemRuntime.RegisterElement(Layer, running), Is.True);
+            Assert.That(RunDriverFrame(host), Is.True, "AC1b: the gate is open while B is stable");
+
+            var preLoading = false;
+            Factory.OnCreated = created =>
+            {
+                if (created.SceneResource.Identity == "A")
+                {
+                    created.PreLoadAction = ct =>
+                    {
+                        preLoading = true;
+                        return UniTask.Never(ct);
+                    };
+                }
+            };
+            var addA = Scenes.Add("A");
+            await WaitAsync("AC1b A in PreLoad", () => preLoading);
+            var a = addA.Instance!;
+
+            LogAssert.Expect(LogType.Exception, new Regex("gate test: A cancel cleanup unload fault"));
+            await CaptureAsync(Scenes.Remove(a).AsUniTask().AsUniTask());
+            await CaptureAsync(addA.AsUniTask().AsUniTask());
+            Assert.That((await Within(a.WhenEnded)).Reason, Is.EqualTo(SceneEndReason.ReleaseFailed), "AC1b: A ends ReleaseFailed");
+            Assert.That(Director.Closed.IsCancellationRequested, Is.False, "AC1b: the director is not closed");
+            Assert.That(CountEvents("LoadCanceled:A"), Is.GreaterThan(0), "AC1b: A went through the cancel cleanup");
+            Assert.That(CountEvents("PreUnloading:A"), Is.Zero, "AC1b: A did not go through the removal");
+
+            AssertFreshElementStarts(host, running, "AC1b");
+        });
+
+        // ─── AC3: ロードの間と撤去の間は閉じ、終わると開く（今の振る舞い） ───
+
+        /// <summary>AC3: Unity のロードを止めた Scene が在る間は閉じ、Ready になると開く。</summary>
+        [UnityTest]
+        public IEnumerator Loading_ClosesGate_UntilReady() => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("A", null, LoadType.OnDemand));
+            using var host = new UpdateSystemHost();
+            host.BindSceneDirector(Director);
+            var gate = new UniTaskCompletionSource();
+            Director.SceneLoadGates["A"] = gate;
+
+            var addA = Scenes.Add("A");
+            await WaitAsync("AC3 A loading", () => StateIs("A", SceneState.Loading));
+            AssertGateClosed(host, "AC3 while A is loading");
+
+            gate.TrySetResult();
+            await Within(addA);
+            Assert.That(StateIs("A", SceneState.Stable), Is.True, "AC3: A is stable");
+            AssertGateOpen(host, "AC3 after A is ready");
+        });
+
+        /// <summary>AC3: OnPreUnLoaded を止めた撤去の間は閉じ、撤去が終わると開く。</summary>
+        [UnityTest]
+        public IEnumerator Removal_ClosesGate_UntilEnded() => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("A", null, LoadType.OnDemand));
+            using var host = new UpdateSystemHost();
+            host.BindSceneDirector(Director);
+            var a = await Within(Scenes.Add("A"));
+            AssertGateOpen(host, "AC3 before the removal");
+
+            var preUnloading = false;
+            var gate = new UniTaskCompletionSource();
+            Factory.GetCreated("A").PreUnLoadAction = () =>
+            {
+                preUnloading = true;
+                return gate.Task;
+            };
+            var removal = Scenes.Remove(a);
+            await WaitAsync("AC3 A in OnPreUnLoaded", () => preUnloading);
+            AssertGateClosed(host, "AC3 while OnPreUnLoaded of A runs");
+
+            gate.TrySetResult();
+            Assert.That((await Within(removal)).Reason, Is.EqualTo(SceneEndReason.Removed), "AC3: A is removed");
+            AssertGateOpen(host, "AC3 after the removal");
+        });
+
+        /// <summary>
+        /// AC3: ViewOut を止めた撤去の間も閉じる。PreUnloading の通知の後、ViewOut の間は lifecycle の状態が Stable のままなので、
+        /// 読み口は撤去の所有で閉じる。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Removal_ViewOutInProgress_KeepsGateClosed() => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("A", null, LoadType.OnDemand));
+            var view = CreateGatedViewOut();
+            Director.RootObjectsFactory = id => id == "A" ? new[] { view.gameObject } : Array.Empty<GameObject>();
+            using var host = new UpdateSystemHost();
+            host.BindSceneDirector(Director);
+            var a = await Within(Scenes.Add("A"));
+            AssertGateOpen(host, "AC3 before the removal");
+
+            var removal = Scenes.Remove(a);
+            await WaitAsync("AC3 A in ViewOut", () => view.Entered);
+            Assert.That(CountEvents("PreUnloading:A"), Is.EqualTo(1), "AC3: the PreUnloading notification is out");
+            Assert.That(StateIs("A", SceneState.Stable), Is.True, "AC3: the lifecycle state is still Stable during ViewOut");
+            AssertGateClosed(host, "AC3 while ViewOut of A runs");
+
+            view.Release.TrySetResult();
+            Assert.That((await Within(removal)).Reason, Is.EqualTo(SceneEndReason.Removed), "AC3: A is removed");
+            AssertGateOpen(host, "AC3 after the removal");
+        });
+
+        // ─── AC4・AC5: 閉鎖と接続し直し ───
+
+        /// <summary>AC4: 接続した Director を Dispose した後は、未接続と同じに閉じる。</summary>
+        [UnityTest]
+        public IEnumerator ClosedDirector_KeepsGateClosed() => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("A", null, LoadType.OnDemand));
+            using var host = new UpdateSystemHost();
+            host.BindSceneDirector(Director);
+            await Within(Scenes.Add("A"));
+            AssertGateOpen(host, "AC4 before the closure");
+
+            Director.Dispose();
+            Assert.That(Director.HasSceneInTransition, Is.False, "AC4: the closed director holds no scene");
+            host.RequestActivation();
+            Assert.That(host.TryConsumeActivationRequest(), Is.False, "AC4: the gate is closed after the closure");
+        });
+
+        /// <summary>AC5: ロードの途中の Scene を持つ Director X の後に、何も載せていない Director Y を接続し直すと、Y に従って開く。</summary>
+        [UnityTest]
+        public IEnumerator Rebind_FollowsTheNewDirector() => UniTask.ToCoroutine(async () =>
+        {
+            var x = BuildTree(("A", null, LoadType.OnDemand));
+            var gate = new UniTaskCompletionSource();
+            x.SceneLoadGates["A"] = gate;
+            using var host = new UpdateSystemHost();
+            host.BindSceneDirector(x);
+            var addA = ((IScenes)x).Add("A");
+            try
+            {
+                await WaitAsync("AC5 A loading in X", () => StateIs("A", SceneState.Loading));
+                AssertGateClosed(host, "AC5 bound to X");
+
+                var y = BuildTree(("Unused", null, LoadType.OnDemand));
+                host.BindSceneDirector(y);
+                Assert.That(x.HasSceneInTransition, Is.True, "AC5: X still has A in transition");
+                AssertGateOpen(host, "AC5 rebound to Y");
+            }
+            finally
+            {
+                // X は BuildTree の欄から外れたので、ここで片付ける（基底の TearDown は Y だけを破棄する）。
+                gate.TrySetResult();
+                await CaptureAsync(addA.AsUniTask().AsUniTask());
+                x.Dispose();
+            }
+        });
+
+        // ─── AC2: 今の規則の写しとの突き合わせが空振りでない ───
+
+        /// <summary>
+        /// AC2: ロードと撤去を 1 回ずつ流し、写しの集合が空でない時に読み口と突き合わせた回数が 0 より大きい事を確かめる。
+        /// 違反が無い事は基底の TearDown が言明する。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator Oracle_ComparesWhileScenesAreInTransition() => UniTask.ToCoroutine(async () =>
+        {
+            BuildTree(("A", null, LoadType.OnDemand));
+            Assert.That(UpdateActivationGateOracle.ComparisonCount, Is.Zero, "AC2: nothing compared before the load");
+
+            var a = await Within(Scenes.Add("A"));
+            var afterLoad = UpdateActivationGateOracle.ComparisonCount;
+            Assert.That(afterLoad, Is.GreaterThan(0), "AC2: compared during the load");
+
+            Assert.That((await Within(Scenes.Remove(a))).Reason, Is.EqualTo(SceneEndReason.Removed));
+            Assert.That(UpdateActivationGateOracle.ComparisonCount, Is.GreaterThan(afterLoad), "AC2: compared during the removal");
+            Assert.That(UpdateActivationGateOracle.Violations, Is.Empty, "AC2: no violation");
+        });
+
+        // ─── helper ───
+
+        /// <summary>UpdaterDriver.Update と同じ順を 1 回流す。gate が開いたかを返す。</summary>
+        private static bool RunDriverFrame(UpdateSystemHost host)
+        {
+            var opened = host.TryConsumeActivationRequest();
+            if (opened)
+            {
+                host.Coordinator.ActivatePendingRegistrations();
+            }
+
+            host.Coordinator.RunUpdate(0.016f, 0.016f);
+            return opened;
+        }
+
+        /// <summary>新しい Element を登録して 1 frame 流し、動き始める事と、既に動いている Element が動き続ける事を確かめる。</summary>
+        private static void AssertFreshElementStarts(UpdateSystemHost host, CountingElement running, string scene)
+        {
+            var runningUpdates = running.Updates;
+            var fresh = new CountingElement();
+            Assert.That(UpdateSystemRuntime.RegisterElement(Layer, fresh), Is.True, scene + ": the fresh element is registered");
+            Assert.That(RunDriverFrame(host), Is.True, scene + ": TryConsumeActivationRequest opens");
+            Assert.That(fresh.Starts, Is.EqualTo(1), scene + ": OnElementStart once");
+            Assert.That(fresh.Updates, Is.EqualTo(1), scene + ": OnElementUpdate once");
+            Assert.That(running.Updates, Is.EqualTo(runningUpdates + 1), scene + ": the running element keeps running");
+        }
+
+        private void AssertGateClosed(UpdateSystemHost host, string scene)
+        {
+            Assert.That(Director.HasSceneInTransition, Is.True, scene + ": HasSceneInTransition | " + Describe());
+            host.RequestActivation();
+            Assert.That(host.TryConsumeActivationRequest(), Is.False, scene + ": the gate is closed | " + Describe());
+        }
+
+        private void AssertGateOpen(UpdateSystemHost host, string scene)
+        {
+            Assert.That(Director.HasSceneInTransition, Is.False, scene + ": HasSceneInTransition | " + Describe());
+            host.RequestActivation();
+            Assert.That(host.TryConsumeActivationRequest(), Is.True, scene + ": the gate is open | " + Describe());
+        }
+
+        /// <summary>BuildTree の数える unload の差し込みを保ったまま、その名前の Unity の unload を失敗させる。</summary>
+        private void FailUnityUnload(string identity, Exception fault)
+        {
+            var counting = Director.UnitySceneUnloadAction!;
+            Director.UnitySceneUnloadAction = id =>
+            {
+                var task = counting(id);
+                return id == identity ? UniTask.FromException(fault) : task;
+            };
+        }
+
+        private GatedViewOutUIView CreateGatedViewOut()
+        {
+            var go = new GameObject("GateTestRoot");
+            _roots.Add(go);
+            return go.AddComponent<GatedViewOutUIView>();
+        }
+
+        private sealed class GatedViewOutUIView : UIView
+        {
+            public bool Entered { get; private set; }
+
+            public UniTaskCompletionSource Release { get; } = new();
+
+            public override async UniTask ViewOut()
+            {
+                Entered = true;
+                await Release.Task;
+            }
+        }
+
+        private sealed class CountingElement : IUpdateElement
+        {
+            public int Starts { get; private set; }
+
+            public int Updates { get; private set; }
+
+            public void OnElementStart() => Starts++;
+
+            public void OnElementUpdate(in UpdateFrameContext context) => Updates++;
+
+            public void OnElementLateUpdate(in UpdateFrameContext context)
+            {
+            }
+        }
+    }
+}

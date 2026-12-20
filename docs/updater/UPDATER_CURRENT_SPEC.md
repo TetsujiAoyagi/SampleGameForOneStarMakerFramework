@@ -177,7 +177,7 @@ native 側は直接 Unity オブジェクトへ触れず、apply 要求を publi
 
 - `UpdateCoordinator` を生成、保持、破棄する
 - `UpdaterDriver` を常駐 GameObject に接続する
-- Scene 側の安定状態を見ながら activation を解禁する
+- activation を解禁するかを、判定のたびに接続した `SceneDirector` の今の事実（internal の `HasSceneInTransition`: 終わっていない個体のうち、撤去の所有が在るか、状態が `Stable` でない物が在るか）から決める。Scene の通知を積み上げた写しは持たない。未接続の間と、接続した Director の閉鎖の後は解禁しない。解放の失敗で終わった Scene（`ReleaseFailed`）は解禁を止めない
 - `UpdateSystemRuntime` を install / uninstall する
 
 ### `UpdateSystemRuntime`
