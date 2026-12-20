@@ -818,7 +818,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     return true;
             }
 
-            if (!KernelGuards.MayLeaveUpperStages(m))
+            if (!KernelGuards.MayLeaveUpperStages(m, _instances))
             {
                 return false;
             }

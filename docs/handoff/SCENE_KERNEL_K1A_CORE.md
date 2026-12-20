@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C の 1 巡目で阻害の指摘 1 件（§7 の D1）。B へ差し戻し。revision 5 の実装は `ebad6c55`。revision 4 の実装は `ce7ac7f8`）
+- status: `C`（発見 C の 1 巡目の阻害の指摘 D1 を B が直した（§6 の「発見 C の差し戻し 1 巡目（D1）の修正」）。発見 C が修正差分を確かめる。revision 5 の実装の元は `ebad6c55`。revision 4 の実装は `ce7ac7f8`）
 - branch: `claude/scene-kernel-k1a`（PR の base は `develop`）
 - workflow task: `scene-k1-kernel`（2026-12-20 に `start` 済み）
 - implementation base commit: `58012ddf`（2026-12-20 の `origin/develop`。PR #313 のマージの後）。code の事実と行番号はこの commit の値
-- implementation head commit: `ebad6c554a7ab2e1e1d6e0d3dbbd905a31fb018c`
+- implementation head commit: この票を含む commit
 - A3 凍結記録（revision 5）: 承認者 owner（root）、2026-12-21、対象 revision 5（この凍結版の commit。SHA は tree の外で渡す）。根拠: owner の指示「外部レビューしてblockerなし / 凍結しよ」。外部計画レビューは 2 巡（`f2ef618c`・`3a1011bb`）で、最後の巡に阻害の指摘が無い
 - A3 凍結記録（revision 4。revision 5 の凍結で置き換わった）: 承認者 owner（root）、2026-12-20、対象 revision 4（この凍結版の commit。SHA は tree の外で渡す）。根拠: owner の指示「外部レビューきてBlockerなし / 君自身がPhaseCで問題なく判断できるとしたら凍結しようか」。外部計画レビューは 3 巡（`30f5f813`・`08d49091`・`73f4c53e`）で、最後の巡に阻害の指摘が無い。条件の「判定 C が問題なく判断できるか」は、主担当が §5.1 の「凍結の前の判定 C の判断可能性の点検」で確かめた
 - risk: `normal`。理由: 製品の振る舞いを変えない（中核は製品から呼ばれない。§2 の I1）。公開 API・asmdef・`SceneState`・既存の寿命の code を変えない。中核に誤りが残っても、製品には届かない。ただし検査そのものがこのスライスの対象なので、独立レビューと証拠の監査を省く代わりに、検査の健全性（探索器の鍵の網羅、到達の目標、中核の無い状態で全部が赤になる事、再入の探索）を受け入れ条件にした（AC-6・AC-9・AC-10）。中核を製品へ配線する K2 は `high` にする
@@ -20,9 +20,9 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（発見 C の差し戻し 1 巡目の修正）。その後、発見 C が修正差分だけを確かめる。動作確認は対象なし、独立レビューは省略（`risk: normal`）
-  - 次の作業: §7 の D1 を直す（B 適応。§2〜§5 の文・規則の組は変えない）。直した head を PR へ push し、implementation head 欄を更新する。発見 C は修正差分だけを読み、阻害の指摘が無ければ判定 C（§5 の判定必須テスト）へ進む
-  - 読む範囲: §0〜§8。§6 は「revision 5 の実装結果」が今の実装の記録で、その後ろは revision 4 の記録。§7 は発見 C の所見
+  - 次の Phase・役割: Phase C の発見 C（差し戻し 1 巡目の修正差分の確認）。その後、判定 C。動作確認は対象なし、独立レビューは省略（`risk: normal`）
+  - 次の作業: 発見 C は `ebad6c55` からこの票を含む commit までの修正差分だけを読み、D1 が閉じたかと、修正差分に新しい阻害の指摘が無いかを確かめる。無ければ判定 C（§5 の判定必須テスト）へ進む
+  - 読む範囲: §0〜§8。§6 は「revision 5 の実装結果」が今の実装の記録で、その中の「発見 C の差し戻し 1 巡目（D1）の修正」が今回の修正。その後ろは revision 4 の記録。§7 は発見 C の所見
   - 必要な権限: 発見 C は読むだけ。判定 C は `dotnet`（build・run）、Unity の EditMode の起点 filter の run。資格情報・sandbox の外の実行は要らない
   - 停止規則: §2.4
   - 引き渡さないもの: B の session の会話、B が試した誤りの patch（判定 C は §5 の言明から自分で書く）。B の run は判定の入力ではない
@@ -625,7 +625,7 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。AC-10
 
 ### revision 5 の実装結果
 
-- 実装: §4 の「revision 5 の順序」のとおり、検査を先に直し、その後で中核を直した。変えた file は、中核の `SceneKernel.cs`・`KernelGuards.cs`・`KernelNameSlots.cs`、`tools/SceneKernelOfflineTests/` の 6 つの `.cs` と README、`offline-checks.yml` の `timeout-minutes`（20 → 30）、本書。file の追加・削除は無い
+- 実装: §4 の「revision 5 の順序」のとおり、検査を先に直し、その後で中核を直した。変えた file は、中核の `SceneKernel.cs`・`KernelGuards.cs`・`KernelNameSlots.cs`・`KernelInstance.cs`（`KernelInstance.cs` は下の外部実装レビューの反映で変えた。発見 C の指摘で足した）、`tools/SceneKernelOfflineTests/` の 6 つの `.cs` と README、`offline-checks.yml` の `timeout-minutes`（20 → 30）、本書。file の追加・削除は無い
 - 中核を変えずに流した run（§4 の revision 5 の順序の 1）: `TOTAL pass=83 fail=12 incomplete=0`
   - §4 が名指した 6 件のうち 5 件が `FAIL`: `explore:grid_fan_req_req_r2`・`explore:grid_fan_req_inc_r2`・`explore:grid_line_req_req_a3`・`case:dispose_in_state_notice_starts_nothing`・`case:remove_in_ready_notice_waits_for_ancestor`
   - **残る 1 件の `case:demand_lost_in_two_branches` は `PASS` だった（§4 の予想と違う）。** `ce7ac7f8` は閉じる規則も 1 個体ずつ適用するので、隔離された L の 2 つを順に閉じる間、残る方の枝が R の需要を保ち、R は最後に「取り下げ」で閉じる。この例が見る誤りは、閉じる規則だけをまとめて需要の見直しを 1 個体ずつ残した形（P45）で、その形では `FAIL` になる事を確かめた。受け入れ条件（AC-4 の期待と AC-6 の P45）には影響しないので、凍結した §4 の文は直さず、ここに記録する
@@ -663,6 +663,18 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。AC-10
 - 中核の 1 の直しを入れずに流すと、`explore:single` と `explore:single_plain` が前の検査で `FAIL` になった。2 は、直す前の port で、同期の成功の後の Loading の通知に選択の点が出ない事を確かめた
 - 引数なしの run（B の出口。判定の入力ではない）: 終了コード 0、`TOTAL pass=96 fail=0 incomplete=0 seconds=274.0`（この PC、単独）。状態の合計 11,884,822、遷移の合計 44,497,737。再入を持たない 53 件は全部 `c1=` が `transitions=` と等しい。広がった探索（`single` は 369,758 → 514,287 状態、`ondemand_exit` は 46,168 → 76,804 状態）で、新しい違反は出なかった
 - Unity の起点 filter の run: step は `status=passed`・`exitCode=0`、XML は total 30・passed 30・failed 0、compile error 0、自然終了（commit の前の作業ツリーで流した。その後に変えたのは本書だけ）
+
+#### 発見 C の差し戻し 1 巡目（D1）の修正
+
+§7 の D1 を、凍結した §2.3 の guard の表に code を合わせる直し（B 適応）として直した。§2〜§5 の文・規則の組・責務配置・依存・公開面は変えていない。
+
+- 変えた file: `KernelGuards.cs`（`MayLeaveUpperStages`）と `SceneKernel.cs`（その呼び出しの 1 行）、本書
+- 直した所: 根でない個体が実体の側へ下りる guard は、閉鎖の根の部分木の全部（`SubtreeQuiet(root)`）ではなく、生きている個体の列から `ClosureRoot` が同じで根でない個体を選び、その全部が「静か」（`IsQuiet`）かを見る。先に自分で閉じていた枝（別の閉鎖の根とその仲間）は待たない。doc comment も同じ条件を書く。後始末の guard（`MatesReleased`）と同じ仲間の選び方である
+- 引数なしの run（B の出口。判定の入力ではない）: 終了コード 0、`TOTAL pass=96 fail=0 incomplete=0 seconds=298.9`（この PC、単独）。状態の合計 12,333,051、遷移の合計 46,063,135。再入を持たない `explore` 53 件は全部 `c1=` が `transitions=` と等しい
+- 静的な確認: `contract-audit` は違反なし。`Kernel/*.cs` と link の 2 file は、一時の csproj の `netstandard2.1`・`LangVersion` 9.0 で build でき、エラー 0
+- 最初の判断点（§2.4）: (a) 閉じる規則は 2 つのまま、(b) 子の種類・定義の順の分岐は足していない、(c) 片付けの開始の箇所は変えていない
+- 未実行: Unity の起点 filter の run（変えたのは C# 9 の範囲の関数 1 つと呼び出し 1 行で、`netstandard2.1` の build で compile を確かめた。判定必須の run は判定 C が取る）。判定 C の全部、AC-8 の CI（この push で走る）、全回帰ゲート
+- Phase B 担当・モデル・ベンダー: Claude Opus 5.5（Anthropic）。発見 C の session とは別の session
 
 ### revision 4 の実装結果
 

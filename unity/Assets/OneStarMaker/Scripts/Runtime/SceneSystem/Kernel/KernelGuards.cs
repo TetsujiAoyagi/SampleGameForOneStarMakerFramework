@@ -157,9 +157,10 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         /// <summary>
         /// 実体の側（必須の子の出口から下）へ進んでよいか。閉鎖の根は子が全部終わってから。根でない個体は、
-        /// 最初の 1 回だけ、同じ閉鎖の仲間（根を除く）が全部退場した事を見る。
+        /// 最初の 1 回だけ、同じ閉鎖の仲間（根を除く）が全部退場した事を見る。仲間は閉鎖の根が同じ個体だけで、
+        /// 根の部分木の全部ではない。先に自分で閉じていた枝は別の閉鎖の仲間なので、その退場を待たない。
         /// </summary>
-        internal static bool MayLeaveUpperStages(KernelInstance m)
+        internal static bool MayLeaveUpperStages(KernelInstance m, List<KernelInstance> instances)
         {
             if (IsClosureRoot(m))
             {
@@ -172,7 +173,20 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
 
             KernelInstance? root = m.ClosureRoot;
-            return root == null || SubtreeQuiet(root);
+            if (root == null)
+            {
+                return true;
+            }
+
+            foreach (KernelInstance x in instances)
+            {
+                if (x.ClosureRoot == root && x != root && !IsQuiet(x))
+                {
+                    return false;
+                }
+            }
+
+            return true;
         }
 
         /// <summary>
