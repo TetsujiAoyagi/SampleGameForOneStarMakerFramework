@@ -169,7 +169,12 @@ namespace OneStarMaker.Tests.SceneSystem
 
             gate.TrySetResult();
             Assert.That((await Within(removal)).Reason, Is.EqualTo(SceneEndReason.Removed), "AC3: A is removed");
-            AssertGateOpen(host, "AC3 after the removal");
+
+            // 閉じている間の読み取りは要求の印を消さない。撤去は Added を出さないので、印が消えると
+            // 撤去の間に登録した Element は次の登録か次の Added まで待たされる。ここでは要求し直さずに読む。
+            Assert.That(Director.HasSceneInTransition, Is.False, "AC3 after the removal: HasSceneInTransition | " + Describe());
+            Assert.That(host.TryConsumeActivationRequest(), Is.True, "AC3: the request kept while closed opens the gate after the removal");
+            Assert.That(host.TryConsumeActivationRequest(), Is.False, "AC3: the request is consumed once");
         });
 
         /// <summary>
