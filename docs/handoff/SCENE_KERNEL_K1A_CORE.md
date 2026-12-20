@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C は収束した（1 巡目の D1 は `3d5789ef` で閉じた。§7）。次は判定 C。revision 5 の実装の元は `ebad6c55`。revision 4 の実装は `ce7ac7f8`）
+- status: `C`（判定 C は GO（2026-12-21。§7）。次は全回帰ゲート。発見 C は収束した（1 巡目の D1 は `3d5789ef` で閉じた）。revision 5 の実装の元は `ebad6c55`。revision 4 の実装は `ce7ac7f8`）
 - branch: `claude/scene-kernel-k1a`（PR の base は `develop`）
 - workflow task: `scene-k1-kernel`（2026-12-20 に `start` 済み）
 - implementation base commit: `58012ddf`（2026-12-20 の `origin/develop`。PR #313 のマージの後）。code の事実と行番号はこの commit の値
@@ -17,13 +17,13 @@
 - harvest to: 中核と検査そのものは製品の code と tool として残る。恒久の説明は `tools/SceneKernelOfflineTests/README.md`（このスライスで作る。公開面の `tools/**/README.md`）。結果（判断点の記録、探索の所要と規模、K1b・K2 への入力）は `docs/handoff/SCENE_SYSTEM_PROGRAM.md` §9 の、研究の文書の §11 を移した K の段の行へ移す。§11 がまだ program へ移っていなければ、program §9 の SS-5 の段の後続の入力として書く。`unity/Assets/Docs/Architecture/` は変えない（契約を変えないため）
 - Phase A snapshot の取得案内・状態: 不要（Git の外の補助 file、機械向けの期待値 file、照合 script を使わない。§5 の「判定 C の照合 script の方式」）
 - Phase B result snapshot の取得案内・状態: 不要（発見 C・判定 C は commit で固定する。Git の外の入力を使わない）
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 判定 C の bundle（base `58012ddf` / head `3d5789ef`、task `scene-k1-kernel`）。取得案内は、判定 C の worktree の git の管理外の手元層に置いた K1a の判定 C の取得案内（進行役が持つ。reference と packageSha256 はそこにだけ書く）。状態: local（evidence stage、2026-12-21）。判定 C の判断担当が fetch して `passed` を得た copy で判定した（§7）。保持は task の終了 + 30 日
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の判定 C（判断担当と実行担当。下の「判定 C の役割の分け方」）。発見 C は収束した。動作確認は対象なし、独立レビューは省略（`risk: normal`）
-  - 次の作業: implementation head `3d5789ef` で §5 の判定必須テストを取り、AC-1〜AC-10 を判定する（§2.4 の判定定義）。発見 C の所見は §7
-  - 読む範囲: §0〜§8。§6 は「revision 5 の実装結果」が今の実装の記録で、その中の「発見 C の差し戻し 1 巡目（D1）の修正」が今回の修正。その後ろは revision 4 の記録。§7 は発見 C の所見
-  - 必要な権限: 発見 C は読むだけ。判定 C は `dotnet`（build・run）、Unity の EditMode の起点 filter の run。資格情報・sandbox の外の実行は要らない
+  - 次の Phase・役割: Phase C の最終段の全回帰ゲート（検証の側の実行担当。実装の session は流さない）。判定 C は GO（§7）。証拠の監査は省略（`risk: normal`）。外部実装レビューは `ebad6c55` で阻害なしで完了している
+  - 次の作業: 最終の head で、空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回流し、合否を §7 の「全回帰ゲート」の欄に書く（§5 の全回帰ゲートの実行条件、[flow.md の全回帰ゲート](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)）。最終の head が implementation head `3d5789ef` から変わった時は、`docs/` と HANDOFF の外の差分が無い事を確かめてから流す（判定 C の run の再利用は §7 の判定 C の節）
+  - 読む範囲: §0、§5（全回帰ゲートの適用除外と実行条件）、§7
+  - 必要な権限: Unity の EditMode の全件の run（Windows の Unity のバッチテストは sandbox の外の承認済み経路で起動する。phase-c.md）。資格情報は要らない
   - 停止規則: §2.4
   - 引き渡さないもの: B の session の会話、B が試した誤りの patch（判定 C は §5 の言明から自分で書く）。B の run は判定の入力ではない
   - 運用の条件（Phase C〜D の進行役が足した。2026-12-21）: owner はリモートからしか答えない。担当は確認を求めず、停止規則で止まって最終メッセージに理由を書く。他の担当を起こさない。PR の状態ブロックの更新と push は進行役だけが行う（担当は記録 commit を切るまで）。外部実装レビューは `ebad6c55` を読んで阻害の指摘なしで完了しており、待たない。記録 commit では implementation head 欄を SHA のまま残す
@@ -752,6 +752,69 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。AC-10
 - 判定必須のうち未実行: 全部（判定 C）
 - 未確認事項: なし（P0〜P47 が赤になるか、AC-8 の CI は判定 C）
 - 担当・モデル: Claude Opus 5.5（Anthropic）。1 巡目の発見 C と同じ担当。B の session とは別の session
+
+### 判定 C（2026-12-21）
+
+- 判定: **GO**（AC-1〜AC-10 の全部を満たす。§2.4 の判定定義）
+- 使用した evidence bundle の取得案内・状態: §0 の evidence bundle の欄の取得案内（git の管理外）。判断担当が `pwsh tools/artifacts.ps1 fetch`（sandbox の外の PowerShell）で取得した copy の生の出力だけを読み、元の置き場は読んでいない。1 回目の fetch はこの worktree に Artifacts の 3 project の Release build が無いため `unconfirmed` で止まり（`tools/Artifacts/README.md` の「理由を返さない失敗の原因」の 1 行目）、3 行の `dotnet build` の後の 2 回目が `passed`。1 回目の残り（transfers の operation）は消していない。bundle の中身: patch 49 本（P0〜P47 と参考の `P24-guard-only`）と runlist、生成 script・sha256 の表、一時の netstandard2.1 の csproj と build の出力、判断担当の前半のメモ、program の引数なしの run、patch の run（patch ごとの apply・出力・終了コード・patch の sha256）、Unity の起点 filter の run（`step.json`・XML・`unity.log`・見張りの summary）
+- 入力の照合: 引き継いだ commit `82a682e9` は worktree の HEAD と一致し、implementation head は §0 の `3d5789ef`。全部の run は実行担当の checkout の `82a682e9` で取った（patch の run の記録の head、program の run の記録、Unity の run の checkout の reflog は 2026-12-21 07:26 JST から `82a682e9` のまま）。`git diff --name-only 3d5789ef 82a682e9 -- . ':!docs'` は空なので、implementation head の証拠として使う（flow.md の再利用の手順 1）。patch の run の記録の patch の sha256 は、bundle の patch と sha256 の表の 49 本と全部一致し、`git apply` は全部成功、patch ごとの前後で checkout は clean だった。PR #316 の timeline は、発見 C の記録の後に新着が無い
+- 役割: 判断担当（patch・一時の csproj を書き、静的な検査・code の読み・照合・判定をした）と実行担当 2 つ（program と patch の run、Unity の run）は別の session。どれも発見 C・B と別の session
+- AC ごとの結果:
+
+| AC | 結果 | 根拠 |
+|---|---|---|
+| AC-1 | 満たす | (1) `58012ddf..3d5789ef` の差分は追加 29 file（`Kernel/` の 9 個の `.cs` と各 `.meta`、`SceneSystem/Kernel.meta`、`tools/SceneKernelOfflineTests/` の 9 file、本書）と、`offline-checks.yml` の `timeout-minutes` 20 → 30 と matrix の 1 行だけ。(2)(3)(6) の検索は 0 件。(4) static の field は `static readonly` と `const` だけで、static constructor は無い。(5) 名前空間は 9 file とも `OneStarMaker.Runtime.SceneSystem.Kernel` だけで `partial` は無い。(7) `.meta` は全部在る |
+| AC-2 | 満たす | (1) csproj は `PackageReference`・`Reference`・`ProjectReference` を持たず、link は `Kernel/*.cs` と既存の 2 file だけ。Release の build は成功（program の run と patch なしの写しの build）。(2) `#if`・`#elif`・`#define` は 0 件。(3) 一時の csproj（`netstandard2.1`、`LangVersion` 9.0、Kernel の 9 file の数を build で確かめる）の build が警告 0・エラー 0 |
+| AC-3 | 満たす | 引数なしの run は終了コード 0、`TOTAL pass=96 fail=0 incomplete=0 seconds=292.7`（900 秒以下）。シナリオ 57 件の全部の id に、状態・遷移・`c1=`・打ち切った枝・所要を持つ `PASS` の行が在り、`FAIL`・`INCOMPLETE` は無い |
+| AC-4 | 満たす | 同じ run で契約の例 21 件の全部が `PASS`（`orders=2`、前から・後ろからの両方） |
+| AC-5 | 満たす | 同じ run で await の地図 15 件の全部が `PASS`（期待と観測が一致。止まる 8 件・止まらない 7 件） |
+| AC-6 | 満たす | patch の run で、P1〜P47 の名指しの検査の全部が `FAIL`、終了コードは全部 1。P0 の引数なしの run は終了コード 1、シナリオ 57・契約の例 21・await の地図 15 の 93 行が全部 `FAIL`（`TOTAL pass=1 fail=95`。`PASS` は名指しの外の `key:budget_distinguishes` だけ）。どの run も行が出て、process の異常終了は無い |
+| AC-7 | 満たす | 閉じる規則は `SceneKernel.ClosingReason` の 2 つだけ。子の種類は `KernelDefinitions` の行の述語としてだけ読まれ、閉じる手順の中の参照は R7 の (ii) の伝播（`FailureFailsUnreadyParent`）だけ。`if (kind == ... && order == ...)` の形の分岐も、定義の順の分岐も無い。`Descending` を立てるのは `Step` の 1 箇所で、出口の段を始めるのは `StepDown` の中だけ |
+| AC-8 | 満たす | `dotnet-offline-tests (SceneKernelOfflineTests)` は implementation head `3d5789ef` で success（16 分 31 秒。上限 30 分）。PR の head `82a682e9` でも success |
+| AC-9 | 満たす | シナリオ（名前つき 21 件と grid 36 件）・契約の例 21 件・await の地図 15 件を §5 の表と 1 件ずつ照合した。定義・予算・世代の上限・到達の目標・入力列・期待の文の全部の項・await の相手と期待に食い違いは無い |
+| AC-10 | 満たす | 同じ run の explore 57 件が全部 `goals=<n>/<n>`。再入を持たない 53 件は全部 `c1=` が `transitions=` と等しい（再入の 4 件は `single` 577、`ondemand_exit` 350、`required` 827、`chain` 554）。`key:covers_all_fields`・`key:budget_distinguishes` は `PASS`。E7 の違反は無い |
+
+- Unity の起点 filter の run（I2 の Unity の上の compile）: `pwsh tools/run-tests.ps1 -Filter 'OneStarMaker.Tests.SceneSystem.SceneLifecycleManagerTests'` を `tools/Harness/watch-unity-run.ps1` 越しに起こした。今回の invocation の `step.json` は `status=passed`・`exitCode=0`・`failure` 空・compile error 0、XML は total 30・passed 30・failed 0・root `Passed`、Unity は自然終了（`Exiting with code 0`。見張りは `runner-exited`、強制停止なし）。§5 の合否を満たす
+- patch の表（AC-6。全部 `82a682e9` で取った新規の run。言明は §5 のまま。中身と赤の経路の読みは bundle の判断担当のメモ）:
+
+| patch | 名指しの検査 | 結果 |
+|---|---|---|
+| P0 | 全部のシナリオ・契約の例・await の地図（93 件） | 93 件全部 `FAIL` |
+| P1 | `explore:poison`、`explore:mixed_inc_req` | 両方 `FAIL` |
+| P2 | `case:child_end_restarts_parent` | `FAIL`（2 歩目で歩を出せない。誤りそのものが pump を止める） |
+| P3 | `case:preload_cancel_runs_cleanup` | `FAIL` |
+| P4・P10・P11・P18・P20・P22・P23・P24・P26・P27・P28・P30・P33・P35・P36・P42 | `explore:single` | 全部 `FAIL` |
+| P5 | `case:load_failure_then_release_failure` | `FAIL` |
+| P6 | `case:required_child_failure_fails_parent` | `FAIL` |
+| P7 | `case:rejoin_binds_under_new_parent` | `FAIL` |
+| P8 | `case:tree_preload_before_physical_load` | `FAIL` |
+| P9 | `case:third_request_keeps_demand` | `FAIL` |
+| P12・P13・P31 | `explore:chain_fault` | 全部 `FAIL` |
+| P14 | `case:release_failed_waits_children` | `FAIL` |
+| P15・P16・P29 | `explore:required_exit` | 全部 `FAIL` |
+| P17 | `case:deferred_removes_close_from_top` | `FAIL` |
+| P19・P25 | `explore:ondemand_exit` | 全部 `FAIL` |
+| P21 | `case:initialize_self_remove_skips_loaded` | `FAIL` |
+| P32 | `hazard:stabled_awaits_parent_removal` | `FAIL` |
+| P34 | `case:addchild_starts_at_parent_active` | `FAIL` |
+| P37 | `key:covers_all_fields` | `FAIL` |
+| P38 | `case:quarantined_required_child` | `FAIL` |
+| P39 | `explore:grid_fan_req_inc_r2` | `FAIL` |
+| P40 | `explore:grid_fan_req_req_r2` | `FAIL` |
+| P41 | `case:dispose_in_state_notice_starts_nothing` | `FAIL` |
+| P43 | `explore:grid_line_req_req_a3` | `FAIL` |
+| P44 | `explore:required_plain` | `FAIL` |
+| P45 | `case:demand_lost_in_two_branches` | `FAIL` |
+| P46 | `case:remove_in_ready_notice_waits_for_ancestor` | `FAIL` |
+| P47 | `case:reentry_follows_creation_order` | `FAIL` |
+| （参考）P24-guard-only | `explore:single` | `PASS`（判定の入力にしない。下の P24 の判断） |
+
+- **P24 の書き方の判断: §5 の言明を変えない書き直しに当たる。** 言明は「隔離した枠を取ってよい」。この中核で、隔離された名前を待つ個体が枠を取るのを止めているのは、枠の guard の「枠が空いている」と、閉じる規則の隔離の項（§2.3 の名前の枠の「まだ枠を取っていない個体は、枠を待たずに失敗する」）の 2 つで、pump は閉じる規則を進める規則より必ず先に当てる。guard だけを変えると、待つ個体は guard に届く前に失敗で閉じるので、振る舞いは変わらない。参考の run はこれを示した: `P24-guard-only` の `explore:single` は、patch なしの run と同じ状態の数 514,287・遷移の数 2,351,176 で `PASS` だった（探索した状態の空間が同じ。等価な変異）。そこで P24 は「隔離された名前を待つ個体が、失敗する代わりに枠を取る」として 2 箇所を変えた。これは 1 つの誤り（取ってよい）を、この中核の中で取る事を止めている所の全部に入れた物で、2 つ目の独立した誤りは足していない。隔離の項だけを外しても、待つ個体は隔離のまま空かない枠を待つだけで、取らない。隔離の後の `Add` の拒否は変えていない。run は S9「隔離した名前の枠を取った」で `FAIL` になった（A の 1 世代目の解放の失敗の歩で、待っていた 2 世代目が枠を取る）。等価な変異は、どの検査でも赤にできないので検査の穴ではなく、§5 の「赤にならない patch は検査の穴として B へ戻す」には当たらない
+- P2 の読み: 名指しの行は `FAIL` で、AC-6 の合否（名指しの行が `FAIL`、終了コード 0 でない、行が出る）を満たす。期待の文の前の歩で止まるのは、言明の誤り（pump が 1 巡で打ち切る）が段を始めないためで、別の理由の赤ではない
+- 判定必須のうち未実行: なし（program の run、patch の run と P0、静的な検査、AC-8 の CI、Unity の起点 filter の run を全部取った）
+- 検証の後に head が変わった場合の再利用: 該当なし（判定の後に code は変わっていない。この記録 commit は本書だけ）
+- 未確認事項: なし。限界: 言えるのは §5 の予算と 3 個までの名前の形の中だけ（I3）。Unity の起点 filter の run は `-nographics` で、全回帰ゲートの条件（`-WithGraphics`）とは別
+- 担当・モデル: Claude Opus 5.5（Anthropic）。判断担当の 1 つの session が前半（patch・csproj・静的な検査）と後半（照合と判定）を持った。実行担当は別の session。発見 C と B の session とは別。同じモデルの系列なので、共通の盲点がありうる
 
 ### 全回帰ゲート
 
