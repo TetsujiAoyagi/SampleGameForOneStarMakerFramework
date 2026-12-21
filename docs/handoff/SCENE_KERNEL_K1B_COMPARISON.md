@@ -3,12 +3,12 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案の revision 2。A2 の 2 件と、Draft PR の外部計画レビューと一次レビューの 1 巡目を反映した）
+- status: `A`（A3 凍結版。revision 3。A2 の 2 件、Draft PR の外部計画レビュー 2 巡と一次レビュー、主担当の台本の抜けの点検を反映した）
 - branch: `claude/scene-kernel-k1b`（PR の base は `develop`）
 - workflow task: 未開始（B の着手の時に `start` する）
 - implementation base commit: `5c35a1a7`（2026-12-21 の `develop`。PR #316（K1a）のマージの後）。code の事実と行番号はこの commit の値
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 承認者 owner（root）、2026-12-21、対象 revision 3（この commit）。根拠: PR #318 の会話で owner が「再レビューの反映と台本の抜けの点検の後に凍結」と指示し、U1 を推奨のとおりと決めた
 - risk: `normal`。理由: 製品の振る舞いを変えない。変えるのは、製品から呼ばれない中核（`SceneSystem/Kernel/`、全部 `internal`）と、test の assembly の新しい folder と、.NET の検査だけである。公開 API・asmdef・`SceneState`・`SceneDirector` の code は変えない。中核の既定の振る舞いは K1a と同じに保ち、それを数で確かめる（AC-1）。独立レビューと証拠の監査を省く代わりに、比べる道具が嘘をつかない事を受け入れ条件にする（AC-4・AC-5）。K2（配線）は `high` にする
 - owner: root（依頼者）
 - created: 2026-12-21
@@ -19,9 +19,9 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の A3（Draft PR の外部計画レビューと、owner の凍結の判断）。凍結の後は Phase B（実装）
-  - 次の作業: revision 2 への追加のレビューが在れば採否を §5.1 に書く。owner の凍結の判断と対象 revision を §0 に記録して凍結版を commit する。§2.6 の未決事項 U1 を owner が決める
-  - 必要な権限: なし（文書だけ）
+  - 次の Phase・役割: Phase B（実装）
+  - 次の作業: `workflow-task start` の後、§4 の順に実装する。先に D1（§2.5）で止まり、結果を §6 に書く
+  - 必要な権限: Unity の限定 run、.NET の run、branch への push
   - 停止規則: §2.5
   - 引き渡さないもの: なし
 
@@ -41,7 +41,7 @@
 - 対象外:
   - 製品への配線（K2）。Δ の採否（K2 の A0 の後に owner）。K2 を今の契約のまま配線するか（コメント 7884992471 の提案。このスライスの答えを入力に、K2 の A0 で決める）。
   - 今の Director の完了の順の総当たり。台本の入力列だけを流し、1 本の所要を記録する（総当たりが現実的かは K2 の A0 が、この所要で決める）。
-  - 戻らない段からの出口（「段を見限った」を外から書く事実にし、待ち手の決着と名前の隔離だけを前へ出す。7899386324 の形）。§2.6 の未決事項（owner が決める）。推奨は、このスライスでは扱わず、K2 の前の規則の組の改訂に置く事である。
+  - 戻らない段からの出口（「段を見限った」を外から書く事実にし、待ち手の決着と名前の隔離だけを前へ出す。7899386324 の形）。owner の決定で、K2 の前の規則の組の改訂に置く（§2.6 の U1）。
   - 一様な入れ子の撤去の順（K4）。遅らせた解放・予算・隔離の解除（K3・K4）。
   - Unity の実の I/O（Addressables、`SceneManager`、描画）と、VfxSystem・Update の gate の振る舞い（K2 の A0）。
   - `SceneDirector`・`SceneBase`・`UICommon` と、既存の test の double（`Tests/Scene/TestDoubles/`）の変更。新しい asmdef。
@@ -95,9 +95,9 @@
 | AC | 条件 | 検証する条件 | 失敗経路 |
 |---|---|---|---|
 | AC-1 | (1) implementation head での `git diff --name-only <base> <head>` の file が、`unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel/` の file（新しい file の `.meta` を含む）、`unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/` の新しい file（`.meta` と folder の `.meta` を含む）、`tools/SceneKernelOfflineTests/` の file、`docs/handoff/` の本書だけである（program への答えの記入は Phase D の harvest で、implementation head の後）。(2) `rg -n "SceneSystem\.Kernel" unity/Assets --glob '!**/SceneSystem/Kernel/**' --glob '!**/Tests/Scene/KernelComparison/**'` が 0 件。(3) K1a の AC-1 の (3)〜(7) が `Kernel/` で成り立つ。(4) `KernelComparison/` の中に `RuntimeInitializeOnLoadMethod`・`InitializeOnLoad`・`[assembly:`・`ModuleInitializer` が 0 件。`KernelComparison/Core/` の中に `UnityEngine`・`UnityEditor`・`Cysharp`・`NUnit` の参照と `#if` が 0 件。(5) K1a の AC-2 の (1)〜(3)（`Kernel/*.cs` の全部を link し、`netstandard2.1`・`LangVersion` 9.0 の一時の csproj で build できる。`Kernel/` に `#if` が 0 件）。(6) 判定 C の担当が、base と head で .NET の program を `--only` で K1a の 96 件（id は base の引数なしの run の行）に絞って流し、各行の `states=`・`transitions=`・`c1=` が一致し、どちらも `PASS` | I1・I2 | 製品の code が中核か道具を参照する、既存の test の double を変える、切替の既定を取り違える、切替の分岐が既定の規則の順を変える、`Core/` が Unity に依る、の各経路で (1)〜(6) のどれかが成り立たなくなる |
-| AC-2 | 同じ head の .NET の program の引数なしの run 1 回が終了コード 0 で終わり、(1) K1a の 96 件、(2) 変種の探索の行 `explore-today:<id>`（名前つき 21 シナリオと `grid` の 36 件の 57 件。D2 で切らなかった Δ が在れば id は §2.5 のとおり）、(3) 写した契約の例と await の地図を既定の中核に流した行 `k1a-copy:<id>`（36 件）、(4) 生成した台本の file が今の探索から作り直した物と一致する行 `gen-sync`（§2.3 の「台本の生成」）が、全部 `PASS` で、`INCOMPLETE` が無い。全体の所要の行が 900 秒以下 | I4・E4・I3 の (g) | 変種が閉じた個体を前進させる、子孫より先に終える、除外の外の検査を破る、写した例が K1a の期待を満たさない（写し損ね、中核の adapter の誤り）、生成した台本が変種の変更に追いついていない、と、その行が `FAIL` になる |
+| AC-2 | 同じ head の .NET の program の引数なしの run 1 回が終了コード 0 で終わり、(1) K1a の 96 件、(2) 変種の探索の行 `explore-today:<id>`（名前つき 21 シナリオと `grid` の 36 件の 57 件。D2 で切らなかった Δ が在れば id は §2.5 のとおり）、(3) 写した契約の例と await の地図を既定の中核に流した行 `k1a-copy:<id>`（36 件）、(4) 生成した台本の file が今の探索から作り直した物と一致する行 `gen-sync` と、生成した台本を `today` で再生して狙った遷移と行の記号に届く行 `gen-reach`（§2.3 の「台本の生成」）が、全部 `PASS` で、`INCOMPLETE` が無い。全体の所要の行が 900 秒以下 | I4・E4・I3 の (g) | 変種が閉じた個体を前進させる、子孫より先に終える、除外の外の検査を破る、写した例が K1a の期待を満たさない（写し損ね、中核の adapter の誤り）、生成した台本が変種の変更に追いついていない、と、その行が `FAIL` になる |
 | AC-3 | (1) Unity の限定 run（§5）の XML の test の出力に、§5 の台本と生成した台本の全部について、§2.3 の比べる組の全部と、§2.3 の観測の種類の全部の答えの行（`K1B <台本> <組> <種類> MATCH`、`K1B <台本> <組> <種類> MISMATCH step=<歩の番号> left=<…> right=<…>`、または `K1B <台本> <組> <種類> UNVERIFIED reached=<左の届いた歩>/<右の届いた歩>`）と、台本ごとの `K1B-COST <台本> frames=<数> ms=<所要>` の行と、変種の表の行ごとの `K1B-ROW <行> scripts=<数>`（`today` の変種がその行の規則を使い、両方が到達点に届いた台本の数）の行が在る。(2) 限定 run の今回の invocation の `step.json` が `status=passed`・`exitCode=0`、XML が 1 件以上・failed 0 | E1・E2・E3 | 台本の歩を黙って飛ばす、組か種類を 1 つ比べ忘れる、静まらない（`UNSETTLED`）、の各経路で行が欠けるか、test が失敗する |
-| AC-4 | 同じ run で、自己検査の行が全部 `K1B-SELF <id> PASS` である: (1) 決定性: 台本の全部を Director の adapter で 2 回流し、観測が全部同じ。(2) frame の待ち: 台本の全部を、静まりの判定の `Q` を 12 にして流し、観測が (1) と同じ。(3) 見逃さない: §5 の観測の種類ごとに、Director の観測の写しに 1 つ違いを入れて比べた時、比べる関数が、その種類で、入れた歩の `MISMATCH` を出す。(4) 違いを作らない: 台本の全部で、既定の中核どうし・Director どうし（(1) の 2 回）が全部の種類で `MATCH`。(5) 写しの正しさ（golden）: §5 の golden の表の台本で、Director の adapter が出した観測の列が、表の期待の列（既存の Director の test の言明から起こした物）と一致する。観測の種類ごとに 1 本以上。(6) 未到達: 両方の系が同じ歩で出せなくなり、到達点に届かない写しの組を比べた時、比べる関数が `MATCH` でなく `UNVERIFIED` を出す（`K1B-SELF unverified`）。(7) 名付け: 台本 `scopeless_generation_then_next` で、Director の `A#0` の factory の呼び出しが 0 回、`A#1` が生成される（`K1B-SELF naming`） | I3 | frame の待ちが短い、run ごとに変わる、比べる関数が種類を落とす・正規化が強すぎる、adapter が観測の値を潰す（終わりの理由を 1 値にする等）、の各経路で (1)〜(5) のどれかが `FAIL` になる |
+| AC-4 | 同じ run で、自己検査の行が全部 `K1B-SELF <id> PASS` である: (1) 決定性: 台本の全部を Director の adapter で 2 回流し、観測が全部同じ。(2) frame の待ち: 台本の全部を、静まりの判定の `Q` を 12 にして流し、観測が (1) と同じ。(3) 見逃さない: §5 の観測の種類ごとに、Director の観測の写しに 1 つ違いを入れて比べた時、比べる関数が、その種類で、入れた歩の `MISMATCH` を出す。(4) 違いを作らない: 台本の全部で、既定の中核どうし・Director どうし（(1) の 2 回）の生の写しと打ち切りの位置（`Unissuable` の歩）が同じで、到達点に届いた自己比較は全部の種類で `MATCH`、両方が届かなかった自己比較は `UNVERIFIED`。(5) 写しの正しさ（golden）: §5 の golden の表の台本で、Director の adapter が出した観測の列が、表の期待の列（既存の Director の test の言明から起こした物）と一致する。観測の種類ごとに 1 本以上。(6) 未到達: 両方の系が同じ歩で出せなくなり、到達点に届かない写しの組を比べた時、比べる関数が `MATCH` でなく `UNVERIFIED` を出す（`K1B-SELF unverified`）。(7) 名付け: 台本 `scopeless_generation_then_next` で、Director の `A#0` の factory の呼び出しが 0 回、`A#1` が生成される（`K1B-SELF naming`）。(8) drain の待つ相手: 台本 `parent_remove_siblings_one_active` を `today` の変種だけで流し、`Remove(P)` の後、E の実体のロードを保持している間は D の `LogicExit` が始まらず、E を Active まで進めた後に D の `LogicExit` が始まる（`K1B-SELF drain_waits_for_subtree`。根拠 `SceneDirector.TreeClosure.cs:541-587`） | I3 | frame の待ちが短い、run ごとに変わる、比べる関数が種類を落とす・正規化が強すぎる、adapter が観測の値を潰す（終わりの理由を 1 値にする等）、の各経路で (1)〜(5) のどれかが `FAIL` になる |
 | AC-5 | (1) §5 の誤った実装の patch の各々を head に当て、名指しの検査（Unity の限定 run の自己検査・答えの行か、.NET の `--only`）が `FAIL` になる。(2) AC-3 の run で、D2 で切った Δ の変種の表の行（§2.3 の行の記号。`Δ1.i` 等）ごとに、`today` の変種がその行の規則を使い、両方が到達点に届いた台本の少なくとも 1 本で、`delta-<Δ>` の組がどれかの種類の `MISMATCH` になる（`K1B-ROW <行> EFFECTIVE <台本>` の行）。行の規則を使っても観測が変わりえないと B が判断した行は、§6 に理由と規則の行を書き、判定 C が AC-10 と同じ読みで確かめる | I3・I4 | 切替が効かない、行の一部だけが効く、比べる道具や adapter の誤り、を検査が見逃すと名指しが赤にならない |
 | AC-6 | 判定 C の担当が、AC-3 の run の行から §2.4 の答えの表を作り、`today` の組の `MISMATCH`（台本と種類の組）の全部を、§2.4 の原因のどれかに分け、根拠（Director の code の行、`05-scene.md` の契約の行、中核の規則、変種の表の行、adapter の code の行のどれか）を付ける。分けられない物は「分からない」と理由を書く | E5 | 違いを分けずに記録するだけ、根拠の無い分類は、表の行が欠けるか根拠の欄が空になる |
 | AC-7 | 判定 C の担当が code を読み、(1) 中核の切替が §2.3 の変種の表の行のとおりの規則を変え、表に無い規則を変えていない、(2) 切替のどれを入れても、閉じる規則が R7 の 2 つのまま、片付けを始める箇所が 1 つのまま、子の種類か定義の順を条件にする分岐が表の外に無い（K1a の AC-7 と同じ読み。変種の表の行が読む群・締切・受理の時の親の状態は表の行として数える）、(3) Director の adapter が §2.3 の段の対応の表と写しの表のとおりに握って写し、表に無い Director の内部（`internal` の member、印、辞書）を読まない、を確かめる | I4・I3 | 変種が規則の組を変えて書かれる、adapter が Director の内部の印で答えを作る、の各経路で (1)〜(3) のどれかに反する |
@@ -130,7 +130,7 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
 | `Dispose` | 閉鎖 | `SceneKernel.Dispose` | `SceneDirector.Dispose` |
 
 - 歩は前の歩の後の **静まり** の後に出す。片方の系で歩を出せない時（`Complete` の段が始まっていない、`Remove` の個体が居ない）は、その系の観測に `Unissuable(歩)` を記録し、その台本の残りの歩をその系で出さない。`Unissuable` も観測（種類「台本」）である。
-- **到達点:** 台本ごとに、問いに答えたと言える歩（その歩を両方の系で出し、静まった所）を宣言する（§5 の台本の表の「到達点」）。両方の系が到達点の前で `Unissuable` になった台本は、全部の組・種類の答えを `UNVERIFIED` にし、golden・`K1B-ROW` の本数と `EFFECTIVE` の証拠に数えない。片方だけが届かない時は、`script` の種類の `MISMATCH`（有用な差）として残す。
+- **到達点:** 台本ごとに、問いに答えたと言える歩（その歩を両方の系で出し、静まった所）を宣言する（§5 の台本の表の「到達点」）。比べる組ごとに、その組の両方の系が到達点の前で `Unissuable` になった時、その組の全部の種類の答えを `UNVERIFIED` にし（別の組の答えには影響しない。例: Director と `default` が届かなくても、届いた `today` 対 `delta-<Δ>` の答えは残る）、golden・`K1B-ROW` の本数と `EFFECTIVE` の証拠に数えない。片方だけが届かない時は、`script` の種類の `MISMATCH`（有用な差）として残す。
 - **静まり（Director）:** 歩の後、`UniTask.Yield(PlayerLoopTiming.Update)` で 1 frame ずつ進め、観測の写しが続けて `Q` frame 変わらなかったら静まったとする。`Q` は引数で、既定は 3。600 frame で静まらなければ、その台本は `UNSETTLED`（道具の不成立で、test を失敗にする）。中核の静まりは、API の呼び出しが戻った時点である。
 - **止まった:** 静まった時に、始まっている段が無く（`Arm` の「決着するまで終えない」で握った段を除く）、未決着の要求か Remove が在る。await の地図の台本は、これを観測（種類「台本」）に記録する。
 - **個体の名付け:** 名前と世代（`A#0`、`A#1`。K1a と同じく 0 から）。世代は、その名前の個体を受理した順に数える。中核は `InstanceCreated` の効果の順。Director は `ISceneInstance.Sequence`（受理の順に単調に増える。`ISceneInstance.cs:28`）の順で、個体は `SceneRequest.Instance`、`SceneEvent.Instance`、`ISceneInstance.Parent` の鎖で見つける。`SceneBase` は `Self`（scope を作った後に結ばれる）で個体に結ぶ。scope を作らずに終わる世代も、`Sequence` で数えるのでずれない。`Instance` が null の通知（`SceneDirector.cs:517`）が来たら、黙って捨てず、道具の不成立にする。
@@ -185,7 +185,7 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
   - `today`: 全部を外した変種 対 Director（主の比較）
   - `default`: 既定の中核（K1a） 対 Director（記録だけ）
   - `delta-<Δ>`（D2 で切った Δ ごと）: `today` に、その Δ だけを入れた変種 対 `today`（Δ ごとの影響）。Δ4 を入れた `today` は、Δ1 を外したまま Δ4 の guard だけを入れた物で、締切の後・Ready の前で需要が 0 の個体への合流を認めず、次の世代を作る
-- **台本の生成（`Core/GeneratedCases.cs`）:** 手で書いた台本は、変種の表と同じ読み（Director の code）から書くので、表が落とした分岐は台本にも無い。これを機械で補う。.NET の program は、`today` の変種で再入の無い 4 シナリオ（`single_plain`・`ondemand_exit_plain`・`required_plain`・`chain_plain`）を探索し、遷移の種類（入力の種類、相手の段、その遷移で使った変種の表の行の記号）ごとに、K1a の explorer の入力の列（`KernelExplorer.Replay` の列）で最短の物を 1 本選び、§2.3 の歩の語彙に写して `Core/GeneratedCases.cs` に書き出す（同じ種類の中では、列の長さ、次に入力の列の辞書順で選ぶ）。到達点は最後の歩である。file は commit し、.NET の行 `gen-sync` が、今の探索から作り直した物と byte で一致する事を確かめる。本数の上限は D1 で決める（§2.5）。上限で落とした種類は答えの表に「比べていない」と書く
+- **台本の生成（`Core/GeneratedCases.cs`）:** 手で書いた台本は、変種の表と同じ読み（Director の code）から書くので、表が落とした分岐は台本にも無い。これを機械で補う。.NET の program は、`today` の変種で再入の無い 4 シナリオ（`single_plain`・`ondemand_exit_plain`・`required_plain`・`chain_plain`）を探索し、遷移の種類（入力の種類、相手の段、その遷移で使った変種の表の行の記号）ごとに、K1a の explorer の入力の列（`KernelExplorer.Replay` の列）で最短の物を 1 本選び、§2.3 の歩の語彙に写して `Core/GeneratedCases.cs` に書き出す（同じ種類の中では、列の長さ、次に入力の列の辞書順で選ぶ）。選ぶのは、§2.3 の歩の語彙に写せる候補だけである。同期の段（`ScopeRelease`、UI を付けない台本の `ViewIn`・`ViewOut`）は比べる側で開始の中で同期に終わり `Complete` を持たないので、探索の列のその段の `Complete` は、開始とその `Complete` の間に別の入力が無い時だけ削って写し、解放の失敗・失敗はその段の開始の前の `Arm`（同期に終える、結果つき）に写せる時だけ採る。写せない候補しか無い種類は、答えの表に「比べていない（同期の段の間に入力が挟まる）」と理由を付けて書く。到達点は最後の歩である。写した台本は、.NET の行 `gen-reach` が `today` の中核の adapter で再生し、狙った遷移と行の記号まで実際に届く事を確かめる（届かなければ `FAIL`）。file は commit し、.NET の行 `gen-sync` が、今の探索から作り直した物と byte で一致する事を確かめる。本数の上限は D1 で決める（§2.5）。上限で落とした種類は答えの表に「比べていない」と書く
 - **行の記号（`K1B-ROW`）:** 変種は、下の表の行の規則を使った時に、その行の記号（`Δ1.i`、`Δ1.ii`、`Δ1.a`、`Δ1.b`、`Δ1.c`、`Δ1.d`、`Δ4`、`Δ5`、`Δ6.a`、`Δ6.b`、`Δ6.c`、`Δ6.d`、`Δ7.i`、`Δ7.iii`）を、生成引数で渡された記録の受け手へ書く。受け手の既定は無し（何もしない）で、規則の判定には使わない
 - **中核の adapter の作り:** port は `StartStage` を受けたら段を処理待ちにし、台本の `Complete` で `SceneKernel.Complete` を呼ぶ。`StartStage` の中で `Complete` を呼ぶのは、`Arm` の「同期に終える」と、上の「段ではない物」だけである。`Logic` の段は、`Initialize` に当たる時点（`Arm` の trigger の点）の後に `IsClosed` を問い、閉じていれば `Interrupted` で返す（K1a §2.3）。
 
@@ -226,7 +226,7 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
   - 今の Director の完了の順の総当たり → K2 の A0（このスライスの 1 本の所要で判断）
   - 原因 4（Director の欠陥）の修正 → program の SS-5 の後続の入力に書き、所有するスライスは K2 の A0 で決める
   - Unity の上の実の I/O、VfxSystem、Update の gate、pump の走査の費用 → K2 の A0
-  - 戻らない段からの出口 → §2.6 の未決事項
+  - 戻らない段からの出口 → K2 の前の規則の組の改訂（§2.6 の U1。owner の決定）
   - 名前つきと `grid` の外の形の上の変種、一様な入れ子の順、遅らせた解放、隔離の解除 → K3・K4（外の形の上の変種は K2 の A0 が要ると決めたら）
   - K1a の契約の例が 2 箇所（`tools/SceneKernelOfflineTests/KernelContractCases.cs` と `Core/` の写し）に在る事の解消 → K2（配線の後に、写しを正にして K1a の側を消すか決める）。それまでは AC-2 の (3) と AC-8 が 2 つを結ぶ
   - 変種の切替の撤去 → K2（採った Δ が決まったら、外した切替を消す）
@@ -243,18 +243,18 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
 - A3 後の例外承認: なし
 - 決定記録: なし
 
-### 2.6 本文へ転記した実装制約と、未決事項
+### 2.6 本文へ転記した実装制約と、owner の決定
 
 - 中核の型は全部 `internal`、名前空間は `OneStarMaker.Runtime.SceneSystem.Kernel`、中核は 1 つの thread、時刻・乱数・環境変数を読まない、C# 9、`Nullable` enable、.NET Standard 2.1 の範囲（K1a §2.5 と同じ）。
 - 比べる道具は `OneStarMaker.Tests` の assembly（既存の asmdef）の `Tests/Scene/KernelComparison/` に置く。名前空間は `OneStarMaker.Tests.SceneSystem.KernelComparison`。`Core/` の source は .NET でも compile できる形（C# 9、`netstandard2.1` の範囲、`#if` なし）。新しい asmdef を作らない。
 - Unity の test で `Task.Delay` / `Thread.Sleep` を使わない。静まりは frame の進行と観測の写しの比較で決める。
 - 新しい `.cs` は先頭に `#nullable enable`。`record` を使わない。破棄されうる `UnityEngine.Object`（新しい `UIView` の派生、GameObject）は `== null` / `!= null` で判定し、test の TearDown で `DestroyImmediate` する。
 - `LogAssert.ignoreFailingMessages` は test の中だけで変え、TearDown で元へ戻す。
-- **未決事項（owner の価値判断）:**
+- **owner の決定（2026-12-21。推奨のとおり）:**
 
-| # | 決める事 | 推奨 | 理由 | 認めない時 |
+| # | 決めた事 | 決定 | 理由 | 認めなかった時 |
 |---|---|---|---|---|
-| U1 | 戻らない段からの出口（「段を見限った」を外から 1 回書く事実にし、待ち手の決着と名前の隔離だけを前へ出す。走っている hook の完了は待ち続け、戻れば残りの出口を普通に走らせ、祖先は走っている hook を越えて片付けない。PR #315 のコメント 7899386324 の形。7885888791 の §2 の旧い形は同コメントで取り下げられた）を、このスライスで扱うか | 扱わない。K2 の前の規則の組の改訂で決める | 中核の規則の組を変える判断で、hook が戻らない時に待ち手・名前をどこまで先に決着させるかという保証の変更である。このスライスは今の Director との突き合わせで、今の Director には同じ出口が無い（Director の閉鎖だけ）ので比べる相手が無い。配線の前に入れれば片付けの出口は 2 本にならないので、K2 の前で間に合う。K2 の前の改訂への入力: (1) 「待ち手の決着・名前の隔離」と「遅れて戻る hook の完了・通常の片付け」を別の問いとして書く（待ち手を決着させても、走っている hook が触る祖先の資源を破棄してよい根拠にはならない）。(2) 循環待ち、遅延復帰、永久未復帰の 3 つで、待ち手の残数と資源の残存を別々に K1a の探索器で検査する。(3) 7899386324 の Python の model の結果は C# の合格の根拠に含めない。(4) このスライスの答えの表の await の地図の 15 行（§2.4。今の Director が同じ 8 本で止まるか） | このスライスで扱うなら、中核に事実の席を足し、K1a の検査の行列で確かめる作業が加わる |
+| U1（決定済み） | 戻らない段からの出口（「段を見限った」を外から 1 回書く事実にし、待ち手の決着と名前の隔離だけを前へ出す。走っている hook の完了は待ち続け、戻れば残りの出口を普通に走らせ、祖先は走っている hook を越えて片付けない。PR #315 のコメント 7899386324 の形。7885888791 の §2 の旧い形は同コメントで取り下げられた）を、このスライスで扱うか | 扱わない。K2 の前の規則の組の改訂で決める（owner が推奨を採った） | 中核の規則の組を変える判断で、hook が戻らない時に待ち手・名前をどこまで先に決着させるかという保証の変更である。このスライスは今の Director との突き合わせで、今の Director には同じ出口が無い（Director の閉鎖だけ）ので比べる相手が無い。配線の前に入れれば片付けの出口は 2 本にならないので、K2 の前で間に合う。K2 の前の改訂への入力: (1) 「待ち手の決着・名前の隔離」と「遅れて戻る hook の完了・通常の片付け」を別の問いとして書く（待ち手を決着させても、走っている hook が触る祖先の資源を破棄してよい根拠にはならない）。(2) 循環待ち、遅延復帰、永久未復帰の 3 つで、待ち手の残数と資源の残存を別々に K1a の探索器で検査する。(3) 7899386324 の Python の model の結果は C# の合格の根拠に含めない。(4) このスライスの答えの表の await の地図の 15 行（§2.4。今の Director が同じ 8 本で止まるか） | このスライスで扱うなら、中核に事実の席を足し、K1a の検査の行列で確かめる作業が加わる |
 
 ## 3. 責務マップ
 
@@ -300,7 +300,7 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
 |---|---|---|
 | `SceneKernelOfflineTests.csproj` | `KernelComparison/Core/*.cs` を link する | +5 |
 | `KernelScenarios.cs` | 名前つき 21 シナリオと `grid` の 36 件を `today` で流す行 `explore-today:<id>` | +50 |
-| `KernelScriptGenerator.cs`（新） | §2.3 の「台本の生成」（遷移の種類ごとの最短の列を選び、歩の語彙に写して書き出す。`gen-sync` の行） | +200 |
+| `KernelScriptGenerator.cs`（新） | §2.3 の「台本の生成」（写せる候補に絞って遷移の種類ごとの最短の列を選び、歩の語彙に写して書き出す。`gen-sync`・`gen-reach` の行） | +240 |
 | `KernelInvariants.cs` | §5 の変種の除外（中核の印に依らない条件） | +60 |
 | `KernelExplorer.cs`・`Program.cs` | 変種を受けて中核を作る。`k1a-copy:<id>` の行 | +80 |
 | `README.md` | 変種の節、写しの節 | +30 |
@@ -341,7 +341,9 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
   | `viewin_failure_then_viewout` | A: 根 | Add(A) → A の PreLoad・実体・論理を成功 → A の ViewIn を失敗 → Flow | ViewIn の失敗の後に ViewOut が始まるか（K1a §2.4） | — | 有 |
   | `viewin_inflight_remove` | A: 根 | Add(A) → A の PreLoad・実体・論理を成功（ViewIn は始まっている）→ Remove(A) → A の ViewIn を成功 → Flow | ViewIn の途中で閉じた時の ViewOut と通知の順 | Δ1 | 有 |
   | `remove_after_deadline_before_ready` | A: 根 | Add(A) → A の PreLoad を成功（実体のロードは始まっている）→ Remove(A) → Flow | 締切の後・Ready の前の Remove（保留） | Δ1 | 無 |
-  | `remove_before_deadline` | A: 根 | Add(A) → Remove(A)（PreLoad は始まっている）→ A の PreLoad を取消 → Flow | 締切の前の Remove（取消の掃除）と、実体の無い世代への unload | — | 無 |
+  | `remove_deferred_then_readd_same` | A: 根 | Add(A) → A の PreLoad を成功（実体のロードは始まっている）→ Remove(A) → Add(A) → Flow | 遅らせた Remove を持つ個体と同じ名前の `Add`（合流を拒んで次の世代を待たせるか。Δ1 の (a) の合流の側） | Δ1 | 無 |
+| `remove_required_child_before_parent_ready` | P: 根、C: P, req | Add(P) → P の PreLoad を成功（C の PreLoad は始まって保持）→ Remove(C#0) → C の PreLoad を成功 → Flow | 群の根でない必須の子への、締切の前の Remove（Δ1 の (ii) と (c)。親の Ready まで遅らせる） | Δ1 | 無 |
+| `remove_before_deadline` | A: 根 | Add(A) → Remove(A)（PreLoad は始まっている）→ A の PreLoad を取消 → Flow | 締切の前の Remove（取消の掃除）と、実体の無い世代への unload | — | 無 |
   | `withdraw_after_deadline_then_readd` | A: 根 | Add(A) → A の PreLoad を成功 → Withdraw(A, 0) → Add(A) → Flow | 締切の後の取り下げの直後の求め直し | Δ4 | 無 |
   | `withdraw_after_deadline_descendant_add` | P: 根、D: P, dem | Add(P) → P の PreLoad を成功 → Withdraw(P, 0) → Add(D) → Flow | 子孫の名前だけの `Add` による救済（祖先の閉包へ足す。`SceneDirector.Instances.cs:303-308`） | Δ4 | 無 |
 | `withdraw_after_deadline_readd_in_ready` | A: 根 | Arm(A#0 の Ready の到達, Add(A)) → Add(A) → A の PreLoad を成功 → Withdraw(A, 0) → Flow | Ready を固定する歩と求め直しの境目（Director は Ready の固定の中で撤去を決め、待ち手へ渡す前に窓を閉じる。`SceneDirector.Instances.cs:768-786`） | Δ4 | 無 |
@@ -353,14 +355,18 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
   | `remove_deferred_closes_ondemand_subtree` | P: 根、D: P, dem | Add(P) → P の PreLoad を成功（実体のロードは始まっている）→ AddChild(P, D) → Remove(P) → Add(D) → Flow | 保留の個体の子の要求と、保留の後の受理（Δ1 の (a)(b)） | Δ1 | 無 |
 | `remove_deferred_closes_staged_child` | P: 根、D: P, dem | Add(P) → P の PreLoad を成功（P の実体のロードは始まって保持）→ Add(D) → D の PreLoad を成功 → Remove(P) → Flow | 保留の個体の、段を持った子孫の閉じ（Δ1 の (b)。Δ7 を外すと D は P の Ready の前に PreLoad を終える） | Δ1 | 無 |
   | `addchild_before_parent_active` | P: 根、D: P, dem | Add(P) → P の PreLoad を成功 → AddChild(P, D) → P の実体・論理・表示を成功（`OnStabled` は始まって戻さない）→ P の `OnStabled` を成功 → Flow | Δ6 の対照（研究 §11.3 の 5 の (a)） | Δ6 | 無 |
-  | `addchild_after_parent_active` | P: 根、D: P, dem | Add(P) → Flow → AddChild(P, D) → Flow | 受理の時に親が Active の子はすぐ始まる | Δ6 | 無 |
+  | `addchild_waiting_parent_removed` | P: 根、D: P, dem | Add(P) → P の PreLoad を成功 → AddChild(P, D) → Remove(P) → Flow | 親の Ready を待っている子の要求が、親の部分木が閉じた時に「親が閉じた」で決着するか（Δ6 の (c)） | Δ6 | 無 |
+| `addchild_after_parent_active` | P: 根、D: P, dem | Add(P) → Flow → AddChild(P, D) → Flow | 受理の時に親が Active の子はすぐ始まる | Δ6 | 無 |
   | `auto_ancestor_child_preload_order` | P: 根、D: P, dem | Add(D) → P の PreLoad を成功 → Flow | 自動生成の祖先の、子の PreLoad と親の実体のロードの順（研究 §11.3 の 5 の (b)。Δ7 の (i)） | Δ7 | 無 |
   | `join_loading_ancestor_child_order` | P: 根、D: P, dem | Add(P) → P の PreLoad を成功（P の実体のロードは始まって保持）→ Add(D) → P の実体のロードを成功 → Flow | 実体のロードを始めた祖先に合流した子の PreLoad が、祖先の実体のロードの保持中に始まるか（Δ7 の (iii)）。到達点: `Add(D)` の後の静まり | Δ7 | 無 |
 | `join_preloading_ancestor_child_order` | P: 根、D: P, dem | Add(P)（P の PreLoad は始まって保持）→ Add(D) → P の PreLoad を成功 → Flow | PreLoad 中の祖先に合流した子の PreLoad と、祖先の実体のロードの順（Δ7 の (iii)。(i) との対照） | Δ7 | 無 |
   | `next_generation_parent_child_order` | P: 根、D: P, dem | Add(P) → Flow → Remove(P)（`P#0` の `LogicExit` は始まって保持）→ Add(P) → Add(D) → `P#0` の `LogicExit` を成功 → `P#1` を `Stabled` の開始まで進める（保持）→ `P#1` の `Stabled` を成功 → Flow | 親の名前の未登録の次の世代に結んだ子が、`P#1` の `OnStabled` の保持中は始まらず、戻した後に始まるか（Δ6 の (d)） | Δ6 | 無 |
   | `reentry_sync_failure_first_required_child` | P: 根、A: P, req、B: P, req | Arm(A の PreLoad の開始, 同期に失敗) → Add(P) → P の PreLoad を成功 → Flow | 見る順（作った順）で決まる再入の結果が、Δ に依らずに今の製品と合うか（K1a §2.4 の 3。B の PreLoad が始まるか） | — | 無 |
   | `reentry_added_notice_removes_parent` | P: 根、A: P, req、B: P, req | Arm(A の `Added`, Remove(P)) → Add(P) → Flow | 同上（必須の子の `Added` の受け手からの親の Remove） | Δ5 | 無 |
-  | `state_notice_vs_transition` | P: 根、C: P, req | Add(P) → Flow → Remove(P) → Flow | `SceneState` の通知と実際の遷移の順（`transition` と `notice` の差）。親子で | — | 有 |
+  | `incremental_child_lifecycle` | P: 根、I: P, inc | Add(P) → Flow → Remove(P) → Flow | `IncrementalAlways` の子の生成と撤去の順（実体のロードを待たない子。生成する 4 シナリオに `inc` が無い） | — | 無 |
+| `two_requests_withdraw_second` | A: 根 | Add(A) → Add(A) → A の PreLoad を成功 → Withdraw(A, 1) → Flow | 同じ個体の 2 件目の取り下げ（`Withdraw` の k の写しと、需要が残る時の結果） | — | 無 |
+| `remove_twice_while_unloading` | A: 根 | Add(A) → Flow → Remove(A)（A の `LogicExit` は始まって保持）→ Remove(A) → Flow | 退場中の個体への 2 回目の Remove の結果 | — | 無 |
+| `state_notice_vs_transition` | P: 根、C: P, req | Add(P) → Flow → Remove(P) → Flow | `SceneState` の通知と実際の遷移の順（`transition` と `notice` の差）。親子で | — | 有 |
 
   `Flow` を途中で止める歩（「P を Ready まで」等）は、B が個別の `Complete` の列に展開して書き、AC-8 で照合する。
 
@@ -414,15 +420,16 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
   | Q9b | Δ7 の切替が (iii) だけを変え、(i) を変えない | `K1B-ROW Δ7.i EFFECTIVE`（台本 `auto_ancestor_child_preload_order`） |
   | Q10 | Δ1 の切替が何も変えない | `K1B-ROW Δ1.ii EFFECTIVE`（台本 `remove_after_deadline_before_ready`） |
   | Q11 | Δ4 の guard が子孫の名前だけの `Add` の合流を通す（同じ名前の求め直しだけを拒む） | `K1B-ROW Δ4 EFFECTIVE`（台本 `withdraw_after_deadline_descendant_add`） |
-  | Q12 | Δ5 を外した変種が、遅らせた閉じを個体ごとに Active に着いた時に効かせる（部分木の全部を待たない） | `K1B-ROW Δ5 EFFECTIVE`（台本 `parent_remove_siblings_one_active`） |
+  | Q12 | Δ5 を外した変種が、遅らせた閉じを個体ごとに Active に着いた時に効かせる（部分木の全部を待たない） | `K1B-SELF drain_waits_for_subtree`（AC-4 の (8)） |
   | Q13 | 変種の既定を「全部外した」にする | .NET の `--only explore:single`（AC-1 の (6) の数が base と違う） |
   | Q14 | Δ1 を外した変種が、遅らせた Remove を Ready の後に効かせない（閉じないまま残す） | .NET の `--only explore-today:single` |
   | Q15 | 中核の adapter が、台本の `Complete` を処理待ちを通さずに、次の `StartStage` の中で同期に呼ぶ | `k1a-copy:child_end_restarts_parent`（.NET） |
   | Q16 | Director の adapter が、通知のその場の状態を静まりの時点で読む（通知と遷移の順を潰す） | `K1B-SELF golden_notice` |
   | Q17 | 比べる関数が、両方の系が到達点の前で `Unissuable` になった台本を `MATCH` にする | `K1B-SELF unverified` |
+  | Q19 | 生成の写しが、同期の段の開始と `Complete` の間に別の入力が在っても `Complete` を削る | .NET の `gen-reach`（そういう候補が生成の中に無ければ、B は §6 にその事を書き、Q19 を無しにする） |
   | Q18 | 生成した台本の file を、変種の Δ1 の (d) を変えた後に作り直さない（`Core/GeneratedCases.cs` を base の変種のまま残す） | .NET の `gen-sync` |
 
-  D2 で作らなかった Δ の patch（Q8〜Q12・Q14 の該当の行）は無しにする。Q12 の言明は、Δ5 の行を個体ごとの閉じで書いた実装が赤になる事を求める（外部計画レビューの、部分木の全部を待つ時点との差）。Q18 は、B が変種を書き終えた head で、Δ1 の (d) を「Ready の時に需要を数えず、需要 0 の時点で閉じる」に変えた変種で `gen-sync` が `FAIL` になる事を見る
+  D2 で作らなかった Δ の patch（Q8〜Q12・Q14 の該当の行）は無しにする。Q12 の言明は、Δ5 の行を個体ごとの閉じで書いた実装が赤になる事を求める。`K1B-ROW Δ5 EFFECTIVE` は、この誤りでも E の論理の段の開始で差が残るので名指しにしない（行を通った証拠と、待つ相手の誤りを見つける証拠を分ける）。Q18 は、B が変種を書き終えた head で、Δ1 の (d) を「Ready の時に需要を数えず、需要 0 の時点で閉じる」に変えた変種で `gen-sync` が `FAIL` になる事を見る
 - 全回帰ゲートの適用除外: なし（test の code と Runtime の assembly の中核を変えるので適用する。証拠の監査を省くので、判定 C の GO の後、最終の head で 1 回流す）
 - 全回帰ゲートの実行条件: `-WithGraphics` を付けて流す（`pwsh tools/run-tests.ps1 -WithGraphics`、空 filter）
 - 統合・Unity テスト: 起点 filter、判定必須の限定 run、全回帰ゲートだけ
@@ -496,6 +503,28 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
   | 13 | 一次 小 | `today` が `MISMATCH` で `default` が `MATCH` の所は原因 1 か 2 に絞れる。答えの行から機械で出す | 採用 | §2.4（判定 C の助けの列。分類は判定 C が行う） |
 
 - 影響する A2 観点の再レビュー: 行わない。目的・利用者の文言は変えていない。変えた所は、外部のレビューが code の行で示した台本と表の誤りの直しと、比べる範囲を機械で示す仕組みの追加で、比べる問いと主の比較（`today` と Director の除外なしの一致）は変わらない。差分は revision 2 の commit で読める
+
+- 計画の外部レビューの 2 巡目（revision 2 `0577ea6d` に対して。PR #318 のコメント 7900796850。静的な照合で、Unity・.NET は流していない）。統合の担当が `FakeKernelPort.cs:510-541`（`ScopeRelease` も処理待ちに積む）と `KernelExplorer.cs:588-618`（その `Complete` を成功・解放の失敗で列挙する）を読み、P2 の前提を確かめた。revision 3:
+
+  | # | 重さ | 指摘 | 採否 | 直した所 |
+  |---|---|---|---|---|
+  | 1 | P1 | Q12 の誤った実装でも、E の論理の段の開始で差が残り `K1B-ROW Δ5 EFFECTIVE` が通る | 採用 | AC-4 の (8) `K1B-SELF drain_waits_for_subtree`（`today` だけで、E の保持中は D の退場が始まらず、E が Active の後に始まる）を Q12 の名指しに。`EFFECTIVE` は行を通った証拠として残す |
+  | 2 | P1 | 片方だけ届かない台本を正しく再現すると、自己比較が `UNVERIFIED` になり、AC-4 の (4) の全部の種類で `MATCH` と両立しない。`UNVERIFIED` が全部の組を消す | 採用 | AC-4 の (4) を「生の写しと打ち切りの位置が同じ。届いた自己比較は `MATCH`、両方届かなければ `UNVERIFIED`」に、§2.3 の到達点を組ごとに |
+  | 3 | P2 | 生成した列の同期の段（`ScopeRelease`、UI の無い `ViewIn`・`ViewOut`）の写し方が無く、開始と完了の間に入力が挟まる列は入力の順が変わる。`gen-sync` は同じ写しの誤りから作った file でも通る | 採用 | §2.3 の「台本の生成」（写せる候補に絞る、失敗は開始の前の `Arm` に写せる時だけ、写せない種類は理由つきで「比べていない」）、AC-2 の (4) に `gen-reach`（`today` で再生して狙った遷移と行の記号に届く）、Q19 |
+
+- 主担当の台本の抜けの点検（revision 3。owner の指示。変種の表の行の記号ごとに、§5 の台本でその行を通る物を数え、次に Δ に依らない経路を、生成する 4 シナリオ（`single`・`ondemand_exit`・`required`・`chain` の再入なし）と写した 36 件の外で探した。どちらも読みで、流していない）:
+
+  | 見つけた抜け | 足した台本 |
+  |---|---|
+  | `Δ1.c` と、群の根でない必須の子への締切の前の Remove（`Δ1.ii` の半分）を通る台本が無い | `remove_required_child_before_parent_ready` |
+  | `Δ1.a` の合流の側（遅らせた Remove を持つ個体と同じ名前の `Add`）を通る台本が無い（受理の側は `remove_deferred_closes_ondemand_subtree`） | `remove_deferred_then_readd_same` |
+  | `Δ6.c`（待っている子の要求が、親の部分木の閉じで決着する）を通る台本が無い | `addchild_waiting_parent_removed` |
+  | `IncrementalAlways` の子が、手の台本にも生成の 4 シナリオにも無い | `incremental_child_lifecycle` |
+  | `Withdraw` の k が 1 以上の写しを通る台本が無い | `two_requests_withdraw_second` |
+  | 退場中の個体への 2 回目の Remove の結果を見る台本が無い | `remove_twice_while_unloading` |
+
+  点検の後の行ごとの手の台本: `Δ1.i` 1、`Δ1.ii` 3、`Δ1.a` 2、`Δ1.b` 2、`Δ1.c` 1、`Δ1.d` 1、`Δ4` 3、`Δ5` 2、`Δ6.a` 1、`Δ6.b` 1、`Δ6.c` 1、`Δ6.d` 1、`Δ7.i` 1、`Δ7.iii` 2（どれも予想で、実際に行を通ったかは `K1B-ROW` が決める）。`Dispose` の途中の閉鎖は写した K1a の例（`dispose_in_state_notice_starts_nothing` 等）に在るので足さない。
+- 影響する A2 観点の再レビュー: 行わない。2 巡目の直しは自己検査と生成の写しの条件で、問いと主の比較は変わらない。足した台本は比べる範囲を広げるだけである。
 
 ## 6. Phase B 実装結果
 
