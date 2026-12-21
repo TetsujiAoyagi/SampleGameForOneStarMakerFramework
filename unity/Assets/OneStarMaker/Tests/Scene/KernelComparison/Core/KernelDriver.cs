@@ -25,7 +25,8 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         private readonly List<PendingEntry> _pending = new List<PendingEntry>();
         private readonly List<ArmSpec> _arms = new List<ArmSpec>();
         private readonly List<(string Key, KernelRequest? Request)> _requests = new List<(string, KernelRequest?)>();
-        private readonly List<(string Key, KernelRemoval Removal)> _removals = new List<(string, KernelRemoval)>();
+        /// <summary>Remove の結果。Removal が null なのは DoRemove の呼び出しの途中だけ（key を呼ぶ前に振るための席）。</summary>
+        private readonly List<(string Key, KernelRemoval? Removal)> _removals = new List<(string, KernelRemoval?)>();
         private readonly SortedSet<string> _quarantined = new SortedSet<string>(StringComparer.Ordinal);
 
         /// <summary>
@@ -182,13 +183,26 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             _requests[at] = (key, a.Request);
         }
 
-        private void DoRemove(int id)
+        /// <summary>
+        /// Remove の結果の key は、DoAdd と同じく呼ぶ前に振る。Remove の中で同期に始まった hook の Arm が出す Remove は
+        /// 外側の Remove より後の key になる。Director の adapter（DirectorDriver.DoRemove）も呼ぶ前に振るので、
+        /// 後で振ると 2 つの adapter で key が入れ替わり、内容が同じ写しが outcome の違いになる。
+        /// </summary>
+        private KernelRemoval? DoRemove(int id)
         {
+            string key = "x" + _removals.Count;
+            int at = _removals.Count;
+            _removals.Add((key, null));
             KernelRemoval? x = _kernel.Remove(id);
-            if (x != null)
+            if (x == null)
             {
-                _removals.Add(("x" + _removals.Count, x));
+                // 中核が個体を知らない時は何も処理しないので、後ろに席は増えていない。席を戻す。
+                _removals.RemoveAt(at);
+                return null;
             }
+
+            _removals[at] = (key, x);
+            return x;
         }
 
         private int? Find(string label)
@@ -215,7 +229,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         private void Snapshot(bool issued)
         {
             if (_script.AwaitMap && !_pending.Any(p => p.Completable)
-                && (_requests.Any(r => r.Request != null && !r.Request.IsSettled) || _removals.Any(r => !r.Removal.IsSettled)))
+                && (_requests.Any(r => r.Request != null && !r.Request.IsSettled) || _removals.Any(r => r.Removal != null && !r.Removal.IsSettled)))
             {
                 _trace.ScriptMark("Stopped");
             }
@@ -227,8 +241,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 outcomes.Add(r == null ? (key, -1, "Rejected") : (key, _traceOf[r.InstanceId], OutcomeText(r.Outcome)));
             }
 
-            foreach ((string key, KernelRemoval x) in _removals)
+            foreach ((string key, KernelRemoval? x) in _removals)
             {
+                if (x == null) continue;
                 outcomes.Add((key, _traceOf[x.InstanceId], x.IsSettled ? RemovalText(x.Outcome) : "Pending"));
             }
 
@@ -317,9 +332,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 return null;
             }
 
-            KernelRemoval? x = _kernel.Remove(target.Value);
-            if (x != null) _removals.Add(("x" + _removals.Count, x));
-            return x;
+            return DoRemove(target.Value);
         }
 
         public void RequestCancel(int instanceId, KernelStage stage)
