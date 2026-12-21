@@ -25,6 +25,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
         private static int Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
+
             var only = new HashSet<string>();
             for (int i = 0; i < args.Length; i++)
             {
@@ -43,6 +44,21 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     Console.WriteLine("rows: " + string.Join(" ", rows.Rows));
                     return 0;
                 }
+                else if (args[i] == "--write-generated")
+                {
+                    // 生成した台本の file を作り直す（HANDOFF K1b §2.3 の「台本の生成」）。
+                    (List<KernelScriptGenerator.Collector> cs, string? err) = KernelScriptGenerator.Collect();
+                    if (err != null)
+                    {
+                        Console.WriteLine("生成できない: " + err);
+                        return 1;
+                    }
+
+                    System.IO.File.WriteAllText(KernelScriptGenerator.FilePath(), KernelScriptGenerator.Render(cs), new UTF8Encoding(false));
+                    Console.WriteLine("書いた: " + KernelScriptGenerator.FileRelative + " scripts=" + cs.Sum(c => c.BestOf.Count)
+                                      + " kinds=" + cs.Sum(c => c.Seen.Count));
+                    return 0;
+                }
                 else if (args[i] == "--rows")
                 {
                     foreach (var c in OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonCases.All())
@@ -54,7 +70,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 }
                 else
                 {
-                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]... | --dump-kernel <K1b の台本の id>");
+                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]... | --dump-kernel <K1b の台本の id> [default|today|delta-<Δ>] | --rows | --write-generated");
                     return 2;
                 }
             }
@@ -148,12 +164,17 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
 
             // K1b: 同じシナリオを、Δ を全部外した変種（today）で探索する（HANDOFF §5 の変種の除外だけを外す）。
+            // 生成の 4 シナリオでは、同じ探索で台本の生成の候補も集める（gen-sync）。
+            var collectors = new Dictionary<string, KernelScriptGenerator.Collector>();
             foreach (ScenarioSpec s0 in KernelScenarios.All())
             {
                 string id = "explore-today:" + s0.Id;
                 if (!Want(id)) continue;
                 ScenarioSpec s = s0.AsToday();
-                ExploreResult r = KernelExplorer.Explore(s);
+                KernelScriptGenerator.Collector? collector = Array.IndexOf(KernelScriptGenerator.Scenarios, s0.Id) >= 0
+                    ? new KernelScriptGenerator.Collector(s) : null;
+                ExploreResult r = KernelExplorer.Explore(s, collector);
+                if (collector != null && r.Status == "PASS") collectors[s0.Id] = collector;
                 string goals = "goals=" + Count(r.Reached & s.Goals) + "/" + Count(s.Goals);
                 string stats = Stats(r) + " " + goals;
                 if (r.Status == "PASS") Pass(id, stats);
@@ -163,6 +184,48 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     Console.WriteLine("INCOMPLETE " + id + " " + stats + "\n    " + r.Violation);
                 }
                 else Fail(id, stats + "\n    " + r.Violation, r.Trace);
+            }
+
+            // K1b: 生成した台本（HANDOFF §2.3 の「台本の生成」、AC-2 の (4)）。
+            if (Want("gen-sync"))
+            {
+                var sw = Stopwatch.StartNew();
+                string? err = null;
+                var list = new List<KernelScriptGenerator.Collector>();
+                foreach (string sid in KernelScriptGenerator.Scenarios)
+                {
+                    if (collectors.TryGetValue(sid, out var c))
+                    {
+                        list.Add(c);
+                        continue;
+                    }
+
+                    ScenarioSpec spec = KernelScenarios.All().First(x => x.Id == sid).AsToday();
+                    var nc = new KernelScriptGenerator.Collector(spec);
+                    ExploreResult r = KernelExplorer.Explore(spec, nc);
+                    if (r.Status != "PASS")
+                    {
+                        err = sid + " の探索が " + r.Status + ": " + r.Violation;
+                        break;
+                    }
+
+                    list.Add(nc);
+                }
+
+                err ??= KernelScriptGenerator.Sync(list);
+                string stats = "scripts=" + list.Sum(c => c.BestOf.Count) + " kinds=" + list.Sum(c => c.Seen.Count)
+                               + " seconds=" + sw.Elapsed.TotalSeconds.ToString("F1");
+                if (err == null) Pass("gen-sync", stats);
+                else Fail("gen-sync", stats + "\n    " + err, null);
+            }
+
+            if (Want("gen-reach"))
+            {
+                List<string> errors = KernelScriptGenerator.Reach();
+                string stats = "scripts=" + OneStarMaker.Tests.SceneSystem.KernelComparison.GeneratedCases.All().Length
+                               + " not_compared=" + OneStarMaker.Tests.SceneSystem.KernelComparison.GeneratedCases.NotCompared.Length;
+                if (errors.Count == 0) Pass("gen-reach", stats);
+                else Fail("gen-reach", stats + "\n    " + string.Join("\n    ", errors.Take(20)), null);
             }
 
             int executed = _pass + _fail + _incomplete;

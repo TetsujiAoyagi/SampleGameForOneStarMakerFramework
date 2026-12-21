@@ -3,9 +3,9 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 凍結版。revision 3。A2 の 2 件、Draft PR の外部計画レビュー 2 巡と一次レビュー、主担当の台本の抜けの点検を反映した）
+- status: `B`（実装済み。A3 凍結版 revision 3 の上で、§6 に D1・D2 と実装結果を記録した）
 - branch: `claude/scene-kernel-k1b`（PR の base は `develop`）
-- workflow task: 未開始（B の着手の時に `start` する）
+- workflow task: `scene-k1b-comparison`（B の着手で `start` した）
 - implementation base commit: `5c35a1a7`（2026-12-21 の `develop`。PR #316（K1a）のマージの後）。code の事実と行番号はこの commit の値
 - implementation head commit: 未固定
 - A3 凍結記録: 承認者 owner（root）、2026-12-21、対象 revision 3（この commit）。根拠: PR #318 の会話で owner が「再レビューの反映と台本の抜けの点検の後に凍結」と指示し、U1 を推奨のとおりと決めた
@@ -551,6 +551,43 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
   - await の地図 15 本は、K1a では探索で入力列を持たないので、「hook の開始の `Arm`（相手の Remove を出して決着まで保持）→ 名前の `Add` → `Flow`」に写した。片付けの hook（`OnPreUnLoaded`・`OnAfterUnLoaded`）は `Flow` の後に撤去を始める `Remove` を足した。
   - 写した `reentry_follows_creation_order` は、K1a の受け手の選択が Logic の完了の後・ViewIn の前に置かれている。UI の無い台本では ViewIn が Logic の完了の中で同期に終わり OnStabled がすぐ始まるので、`Arm` を Logic の完了の前に置いた。
   - `ScopeRelease` の完了の歩（K1a の `Done(..., ScopeRelease)`）は、§2.3 のとおり開始の前の `Arm` に写した（解放の失敗）か、削った（成功）。
+
+### 6.2 D2（変種の判断点）
+
+- 結果: 5 つの Δ を全部、切替として作った（Δ6 → Δ7 → Δ1 → Δ4 → Δ5 の順）。`Variants.Kept` は空で、`today` の組の id は `today`。K1a の判断点の 3 つ（(a) 閉じる規則を 3 つ目以上に増やす、(b) 子の種類か定義の順ごとの分岐を閉じる規則か pump に足す、(c) 片付けを始める箇所を 2 つ以上にする）と、表の太字の条件のどれにも当たらなかった。行ごとの書き方と code（行番号は implementation head の値）:
+
+  | Δ | 書き方 | code |
+  |---|---|---|
+  | Δ6 | 受理の時に子へ事実 `WaitsForParentReady` を書く（(a) は書かない、(b) と (d) は書く）。枠の guard が事実を読む。(c) は既存の部分木の閉じ（「親が閉じた」）のまま | `SceneKernel.cs:172-224`（`WriteAcceptanceFacts`）、`KernelGuards.CanTakeSlot`、`SceneKernel.cs:545`（(c) の記録） |
+  | Δ7 | 受理の時に子へ事実 `AncestorJoin`（`CreatedWithAncestor`・`JoinedLoadingAncestor`）を書く。枠の guard と、祖先の実体のロードの guard（(i) だけ）が読む | `SceneKernel.cs:199-222`、`KernelGuards.CanTakeSlot`・`CanStartPhysicalLoad` |
+  | Δ1 | (i)(ii) は Remove の API の分岐（締切は群の根の `PhysicalStarted`）。(ii) は K1a の遅らせた Remove の事実に `RemoveUntilReady` を足し、Ready の後に K1a の閉じる規則「遅らせた Remove が効く」で効く。(a) は K1a の受理の拒否の経路のまま行を記録する。(b) は API の時点の閉じ（`CloseTogether`、組は `NecessaryAlways` で繋がらない子孫）。(c) は K1a のまま。(d) は需要の見直しで締切を越えた個体を閉じず、Ready を固定する歩（`Stabled` の成功の完了）で需要を数え、0 なら「取り下げ」で閉じる（K1a の完了の処理の中の閉じと同じ箇所） | `SceneKernel.cs:229-317`、`KernelGuards.RemoveMustWait`・`DeferredClosing`、`KernelRequests.cs:40-175`（`Resolve`・`Joinable`・`RecordDeferredRefusal`）・`KernelRequests.cs:205-223`、`SceneKernel.cs:1092-1100` |
+  | Δ4 | 合流の条件の guard の行 1 つ（`Joinable`） | `KernelRequests.cs:156-166` |
+  | Δ5 | 閉じた部分木を下る時に、drain で前進させてよい個体へ事実 `DrainDeferred`・`DrainRoot` を書き、閉じずに残す。効くのは K1a の閉じる規則「遅らせた Remove が効く」と同じ判定（`KernelGuards.DeferredClosing`。部分木のロード中の個体が全部 Active か終わりになった時に「親が閉じた」）で、閉じる規則は 2 つのまま | `SceneKernel.cs:466-536`、`SceneKernel.cs:835-850`、`KernelGuards.cs:288-360` |
+
+- Δ5 の「締切を越えた群に居て Active の前の個体」の読み（B 適応。判定 C は AC-10 で `SceneDirector.TreeClosure.cs:540-597` と照らす）: drain で前進させるのは、群の根が実体のロードを始めていて、群の根が閉じた個体の真の子孫で、群の根が閉じていない個体だけにした（`SceneKernel.cs:502-520` の `DrainEligible`）。閉じた個体と同じ群の個体（閉じた個体自身の必須の子）、閉じた個体より上に根の在る群、根が先に閉じた群は、根か親が無いと前進できないので今の中核のまま閉じる。初めは「群の根が実体のロードを始めた」だけで読み、`explore-today:required`（失敗した根の必須の子が残り、L1 で止まる）と `explore-today:grid_line_req_req_a3`（閉じた A の下の B が、閉じた部分木の外に根を持つ群に居て止まる）が `FAIL` になったので、この読みに直した。
+- 変種の除外は §5 の表の 2 行（S13、S5 の後半）だけで、偽の port の記録（群の根の `PhysicalLoad` の開始、`SceneState`）から読む（`tools/SceneKernelOfflineTests/KernelInvariants.cs:330-370`）。
+- `K1B-ROW` の `EFFECTIVE`（AC-5 の (2)）: 14 行のうち `Δ6.a`・`Δ6.c` の 2 行は、使った台本の全部で `delta-Δ6` が `today` と同じ観測だった。B の判断:
+  - `Δ6.a`（受理の時に親が Active なら子を今の中核のとおり始める）は、外した規則と入れた規則（K1a）が同じ振る舞いの行で、観測が変わりえない（`SceneKernel.cs:184-188` は事実を書かず、枠の guard は K1a の判定へ落ちる）。
+  - `Δ6.c`（待っている子は親の部分木が閉じたら「親が閉じた」で閉じる）は、閉じる理由が K1a の部分木の閉じと同じで、行そのものは観測を変えない。`delta-Δ6` の違いは子を待たせた (b) を通ってだけ出る（`Δ6.b` の `EFFECTIVE` は 2 本）。この行を使う 2 本（`remove_deferred_closes_ondemand_subtree`・`addchild_waiting_parent_removed`）は、どちらも親が Active の前に閉じる形で、K1a の規則も子を親の Active まで待たせるので、違いが出えない。親が Active の後・Ready の前に閉じる形（(b) を通って違いが出うる）の台本は §5 に無く、比べていない。
+
+### 6.3 実装結果
+
+- 作った物: §3 の責務マップのとおり。`Core/` に台本・観測・比べる関数・中核の adapter・写した 36 件と期待・K1b の台本（§5 の表の 30 本と D1 の golden）・生成した台本（`GeneratedCases.cs`）・自己検査の材料、Unity の側に Director の adapter と double と test、中核に `KernelContractVariant` と 5 つの Δ の切替、.NET に `k1a-copy`・`explore-today`・`gen-sync`・`gen-reach` の行と生成器（`KernelScriptGenerator.cs`）。README は `Tests/Scene/KernelComparison/README.md`（新）と `tools/SceneKernelOfflineTests/README.md`（K1b の行と「K1b の変種と生成」の節）。
+- 生成した台本: 4 シナリオの遷移の種類 569 のうち 546 本を写した（`single` 71、`ondemand_exit` 152、`required` 111、`chain` 212）。本数の上限（63,157）で落とした種類は無い。写せなかった 23 種類は全部、`ScopeRelease` が処理待ちの間の `Add`・`Remove`（相手の段が `…/ScopeRelease`）で、`GeneratedCases.NotCompared` に「同期の段の間に入力が挟まる」と残した（比べていない）。
+- Q19: 生成の中に「開始と `Complete` の間に別の入力が在る」候補が在る（上の 23 種類と、写せる候補を長い列から拾った種類）。そのため Q19 は無しにしない。B が「挟まっていても削る」誤りを生成器に入れて作り直した file で `gen-reach` を流し、`最後の歩の直前の中核の状態が、探索の経路と違う` で `FAIL` になる事を確かめた（作り直した file は戻した）。`gen-reach` は、狙った遷移の直前の中核の状態（`KernelSnapshot` の hash を `GeneratedTarget` に入れる）を、台本を再生した中核と比べる。§2.3 の「狙った遷移と行の記号まで実際に届く」を、届いた時点の状態まで含めて確かめる形にした（B 適応）。
+- Q18: B が Δ1 の (d) を「Ready の時に需要を数えず、需要 0 の時点で閉じる」に変えた中核で `gen-sync` が `FAIL`（29 行目から食い違う）になる事を確かめた（中核は戻した）。
+- Q5 の名指し: 限定 run の `K1B-Q1` で、静まりの `Q` を 1 にすると観測が変わる台本は 47 本（手で書いた台本と写した 36 件で 18 本、生成した台本 29 本）。D1 の 1 本目の `single_lifecycle` を名指しにし、既定の `Q` と `Q`=12 で比べる自己検査 `K1B-SELF frames_default_vs_12` を足した（`KernelComparisonSelfTests.FramesDefaultVs12`）。
+- AC-4 の (8): `K1B-SELF drain_waits_for_subtree`（`Core/KernelSelfChecks.cs`）。`parent_remove_siblings_one_active` の `Remove(P)` までを today で流し、D の `Stabled` を返し、E の実体のロードを終えるまで D の `LogicExit` が始まらず、E の論理の段の成功の歩で始まる。
+- 生成した台本の写しの B 適応: 台本は UI を付ける（`WithUi` = 真）。同期の段を `ScopeRelease` だけにするためで、§2.3 の「UI を付けない台本の `ViewIn`・`ViewOut`」の写しは起きない。`gen-sync` の比べ方は改行を LF に揃えた一致（checkout の改行の設定で byte が変わるため）。候補は探索の幅優先の木の経路で、同じ状態に後から着いた経路は含まない（README）。
+- その他の B 適応: 論理の段の `Arm` の「決着するまで保持」は、両方の adapter で、`Initialize` の後の閉鎖の確認を通った後（`OnLoaded` の入口）に出す（`KernelDriver.cs` の `StartStage`）。`PhysicalStarted`（締切の事実）は既定の中核では書かない（K1a の状態の数を変えないため。AC-1 の (6)）。
+- 確かめた事（implementation head の working tree。commit の前の最後の変更は comment と README だけ）:
+  - .NET の引数なしの run 1 回: 191 件全部 `PASS`（K1a の 96、`explore-today` 57、`k1a-copy` 36、`gen-sync`・`gen-reach`）、`INCOMPLETE` 無し、全体 510.1 秒、exit 0。`explore-today` の和は 227 秒。
+  - AC-1 の (6) の B の run（判定の入力ではない）: base `5c35a1a7` の別の worktree で同じ 96 件を `--only` で流し、所要を除いて 96 行が全部同じ（`states=`・`transitions=`・`c1=`・goals）。
+  - AC-1 の静的な条件: (1) の差分の file は Kernel・KernelComparison・SceneKernelOfflineTests・本書だけ、(2) 0 件、(4) 0 件、(5) `netstandard2.1`・`LangVersion` 9.0 の一時の csproj（repo の外）で build 成功、`Kernel/` の `#if` 0 件。
+  - `pwsh tools/docs-audit.ps1`: errors 0（warnings 6 は他の HANDOFF の harvest の頃合い）。`pwsh tools/contract-audit.ps1`: errors 0・warnings 0。
+  - Unity の限定 run（`-Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'`、見張り付き、自然終了で強制停止なし）: 1,232 件全部 Passed、step `passed`・exit 0。`K1B` の答えの行 38,556 行（612 本 × 7 組 × 9 種類）、`K1B-SELF` 2,464 行全部 PASS、`K1B-COST` の最大は 38 ms（`state_notice_vs_transition`）・89 frame（`remove_in_ready_notice_waits_for_ancestor`）、`K1B-ROW` は 14 行全部 1 本以上。
+- 答えの概況（分類は判定 C。§2.4）: `today` で全部の種類が `MATCH` の台本は 2 本、`notice` を除いて全部 `MATCH` は 229 本（生成 195 本）。`notice` は 603 本で `MISMATCH` で、D1 の (d) の 1 項目（最初の PreLoading の通知のその場の状態）が全部の台本の最初の違いになる。`today` の `UNVERIFIED` は 7 本（`ancestor_with_own_demand_survives`・`child_end_restarts_parent`・`demand_lost_in_two_branches`・`demand_lost_together_withdraws_all`・`ondemand_child_starts_at_parent_active`・`reentry_follows_creation_order`・`release_failed_waits_children`）。
+- 未検証: §5 の誤った実装の patch の run（AC-5 の (1)。判定 C）は、Q18・Q19 を除いて B は流していない。`Δ6.c` の `EFFECTIVE` は 0 本（§6.2 の判断）。
 
 ## 7. Phase C
 

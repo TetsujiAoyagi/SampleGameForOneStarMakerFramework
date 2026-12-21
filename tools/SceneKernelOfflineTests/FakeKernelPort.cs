@@ -182,6 +182,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal readonly int[] Budget;
         internal readonly List<PortInstance> Instances = new List<PortInstance>();
         internal readonly List<PendingStage> Pending = new List<PendingStage>();
+        /// <summary>today の変種の行の記号の記録（生成の遷移の種類に使う。K1a の中核では null）。</summary>
+        internal OneStarMaker.Tests.SceneSystem.KernelComparison.RowRecorder? Rows;
         internal readonly int[] PhysicalCount;
         internal readonly bool[] Quarantined;
         internal bool Disposed;

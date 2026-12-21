@@ -7,7 +7,7 @@ using OneStarMaker.Runtime.SceneSystem.Kernel;
 
 namespace OneStarMaker.Tests.SceneSystem.KernelComparison
 {
-    // 台本の語彙。系（中核か今の SceneDirector）に依らない入力の列で、Unity・UniTask・NUnit に依らない
+    // 台本の語彙。系（中核か今の SceneDirector）に依らない入力の列で、Unity・UniTask・test の枠組みに依らない
     // （SceneState と中核の段の語彙だけを使う）。同じ source を tools/SceneKernelOfflineTests が link する。
 
     internal enum ScriptStepKind

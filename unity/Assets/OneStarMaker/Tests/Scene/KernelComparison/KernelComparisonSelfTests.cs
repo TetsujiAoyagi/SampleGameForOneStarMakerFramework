@@ -132,6 +132,25 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             await KernelComparisonTests.DrainLogs();
         });
 
+        /// <summary>
+        /// Q5 の名指し（HANDOFF §6）: 静まりの Q を 1 にすると観測が変わる台本 single_lifecycle を、既定の Q と Q=12 で流して同じ。
+        /// 既定の Q が 1 に縮むと、この台本の既定の観測が Q=12 と違い FAIL になる。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator FramesDefaultVs12() => UniTask.ToCoroutine(async () =>
+        {
+            KernelComparisonTests.IgnoreLogs(ref _changed, ref _ignoredBefore);
+            ComparisonScript script = ComparisonCases.ById("single_lifecycle");
+            (ComparisonTrace byDefault, _, _) = await DirectorDriver.Run(script);
+            (ComparisonTrace slow, _, _) = await DirectorDriver.Run(script, 12);
+            Report("frames_default_vs_12", byDefault.SameAs(slow) ? null : "既定の Q と Q=12 の観測が違う\n" + byDefault.Dump() + "---\n" + slow.Dump());
+            await KernelComparisonTests.DrainLogs();
+        });
+
+        /// <summary>(8) drain の待つ相手（today の変種の中核だけで流す。KernelSelfChecks.DrainWaitsForSubtree）。</summary>
+        [Test]
+        public void DrainWaitsForSubtree() => Report("drain_waits_for_subtree", KernelSelfChecks.DrainWaitsForSubtree());
+
         /// <summary>(5) 写しの正しさ（golden）。</summary>
         [UnityTest]
         public IEnumerator Golden([ValueSource(nameof(GoldenIds))] string id) => UniTask.ToCoroutine(async () =>

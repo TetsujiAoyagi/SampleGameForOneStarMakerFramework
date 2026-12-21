@@ -62,6 +62,19 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             return d._trace.Render();
         }
 
+        /// <summary>歩 from から to の手前までを出す（.NET の gen-reach が最後の歩を分けて見る）。出せない歩が在れば、その理由。</summary>
+        internal string? RunRange(int from, int to)
+        {
+            for (int i = from; i < to; i++)
+            {
+                string? unissuable = Issue(_script.Steps[i]);
+                if (unissuable != null) return _script.Steps[i].Text + ": " + unissuable;
+                Snapshot(true);
+            }
+
+            return null;
+        }
+
         internal void RunAll()
         {
             for (int i = 0; i < _script.Steps.Length; i++)

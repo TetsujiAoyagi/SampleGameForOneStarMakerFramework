@@ -62,6 +62,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             var list = new List<ComparisonScript>();
             list.AddRange(K1aCopies());
             list.AddRange(K1b());
+            list.AddRange(GeneratedCases.All());
             return list;
         }
 
