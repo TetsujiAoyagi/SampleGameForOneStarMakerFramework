@@ -3,7 +3,7 @@
 ## 0. 状態
 
 - type: slice
-- status: 発見 C の差し戻し対応を固定し、描画あり通常 T1 と発見 C の差分再確認を完了。独立レビューの差分再確認中。
+- status: 判定 C、C′ 証拠監査、描画あり全回帰を完了。Phase D の保存と S-9-4a への引渡し確認中。
 - task: `s-9-2-byte`（開始済み）。branch: `codex/s9-2-byte`
 - implementation base commit: `58012ddfcb20b20e0e19329dd4737c9519cf8f35`
 - implementation head commit: `67fa584bc9949d3c5f95ef149e568261943f084f`
@@ -11,10 +11,10 @@
 - owner: 依頼者。created: 2026-12-20。期限: 2027-01-31 または S-9-4a への引渡し。
 - harvest to: [Streaming の現況 §6](../streaming/STREAMING_CURRENT_SPEC.md)、[S-9 program §9](STREAMING_S9_PROGRAM.md)。
 - A3 凍結記録（revision 1）: 2026-12-21、owner が本セッションで外部レビュー blocker なしと伝え、凍結を承認した。外部計画レビュー再確認の対象は `7187776365b0e023931bd332157ba9b619652a10`。凍結対象はこの head の revision 1 の受け入れ条件、責務配置、検証経路。計画レビューの詳細は §5.1。
-- 引継ぎ票: 独立レビューの差分再確認で阻害が閉じたら、次は判定 C。固定実装 head の描画あり通常 T1 を照合し、§5 の完全名 filter で専用実験を実行する。全回帰は証拠の監査後。
+- 引継ぎ票: Phase D。固定済みの原記録、最終所見、削除前のこの HANDOFF と S-9-4a への案内を取得・照合する。保存確認後に恒久知見を harvest し、HANDOFF を削除する。最終 PR head のマージと task 完了・後始末は owner 承認後。
 - Phase A snapshot → B・C。ローカル固定済み（未昇格）。案内は同一 PC の `handoff-guides/s-9-2-byte/phase-a-revision1.md`。B の別 session が期待 package hash で fetch し、収録 HANDOFF を凍結 commit の blob と照合済み。
 - B result → レビュー・C。ローカル固定済み（未昇格）。現行の案内は同一 PC の `handoff-guides/s-9-2-byte/phase-b-review1-result.md`。発見 C が両 bundle を期待 hash 付きで取得し、凍結 blob、全 12 entry、差分、通常 T1 の原記録まで照合済み。
-- 判定 bundle → C、blind bundle → C′。未生成。担当は各工程の送信側。A3 後の例外承認・決定記録なし。
+- 判定 bundle と C′ 用固定入力はローカル固定・受取確認済み。案内は同一 PC の handoff-guides/s-9-2-byte/phase-c-local/judgment-raw-guide-67fa584b.json と b-return-guide-67fa584b.json。A3 後の例外承認・決定記録なし。
 
 ## 1. 目的と対象
 
@@ -151,15 +151,20 @@ AC2 の観測と判定分岐が変わるため、A2 アーキテクチャ担当�
 
 ## 7. Phase C・全回帰ゲート
 
-- 発見 C: Codex / GPT-6 の別 session。外部実装レビューの対応 6 件を照合済み。raw の部分欠測が観測済みの矛盾を隠す経路を Phase B に返し、修正差分 67fa584b で解消を確認。未解決の阻害なし。
-- 判定 C: 未実施
-- 全回帰ゲート: 未実施
+- 発見 C は Codex の gpt-6.3-astra による別 session。外部実装レビューの対応 6 件を確認した。raw の部分欠測により取得済みの矛盾が隠れる経路を B に返し、67fa584b の修正で解消を確認した。未解決の阻害なし。
+- 判定 C は実装と分離した gpt-6.3-astra の新規 session。同じ実装 head の描画あり T1 を再利用した。293 件の旧 B 結果から必須 20 leaf を確定し、修正後の 294 Passed に必須 20 と追加 1 が揃うことを XML と step で確認した。
+- 専用実験は §5 の完全名 filter、描画あり、実装 67fa584b で 1 回。invocation 1a72c0ef-4178-4dc3-b199-b3378238a827。step passed / 0、Unity 自然終了 / 0、XML の専用 leaf 1 件 Passed。対照の割当を各経路で同一 thread 上に独立して確認した。counter は全対照の開始値・終了値が 0。Profiler は 120 update と保存時まで frame index が -1 / -1。正式な managed byte は全値欠測。GO は凍結 §2.1 の両経路不成立の分岐。6 条件の正式採取は未実施。
+- 全回帰ゲートは通過（67fa584bc9949d3c5f95ef149e568261943f084f）。空 filter、描画あり、invocation d849a757-22f5-4bd3-b3ba-d3d46c606dd0、XML root Passed、4,535 Passed、58 Skipped、Failed 0、Inconclusive 0。XML 完成後に既知の終了 stall の停止規則で当該 Unity を停止。watch exit 0、stopConfirmed と runnerExitedAfterStop が真、step passed / 0。stall-note と見張りの原記録を同じ保存物に含む。全回帰専用の例外を適用した。
+- develop に並行で入った #316（5c35a1a7）は未配線の Scene Kernel と専用 offline tests。対象差分に共通 file がなく、Kernel フォルダ外での参照、Streaming tests、Packages、ProjectSettings、Harness の変更なし。判定・全回帰の実装 SHA は維持する。
 
 ## 8. Phase C′
 
-- 独立レビュー: Claude Sonnet 5.5 の新規 blind session。1d1571d3 は阻害指摘なし。固定修正差分の再確認中。
-- 証拠の監査: 未実施
+- 独立レビューは Claude Sonnet 5.5 の新規 blind session。初回と 67fa584b の修正差分の双方に未解決の阻害なし。
+- 証拠の監査は別の Claude Sonnet 5.5 の新規 blind session。通常 T1 と専用実験の package を独立の期待 hash 付きで取得し、原記録を監査。PASS。判定 C と照合し、全値欠測と正式測定の未実施で一致。raw の frame 進行を独立に示す記録は無く、結論はこの実行の手順・環境に限る。
+- 両 C′ 担当は PR 議論、発見 C と判定 C の所見を入力にしていない。判定担当とは別系列。
 
 ## 9. Phase D
 
-未着手。S-9-4a へ、測定成立なら byte 値と対象範囲、未成立なら経路ごとの対照結果・理由・必要な判断を、#239 の時間・照会数・構造・trace の出典とともに渡す。基準値・設計目標・測定状態を区別する。計画統合の完了で task を end しない。
+- 原証拠は同一 PC の Artifact Storage にローカル固定。判定の原記録は C′ が受取照合済み。全回帰は同じ task に固定済み。全回帰と削除前 HANDOFF・最終所見は Phase D 受取側で照合する。
+- S-9-4a には handoff-guides/s-9-4a/s-9-2-byte.md から原記録を渡す。時間・照会数・構造・trace は PR #239 を引き継ぐ。
+- Evidence 清掃 job の登録は passed。直近 job は partial。task は active。保存確認の後に harvest と HANDOFF 削除を行い、owner の最終 SHA の承認を待つ。
