@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1。AC6 の検証経路の復旧へ差し戻し）
+- status: `B`（revision 1。AC6 の driver 復旧済み、差分再レビュー待ち）
 - branch: `codex/s9-4a-streaming-stats`
 - implementation base commit: `d529f9fc6115f34a13bc06df31e99666028d23b6`
-- implementation head commit: `3bece14e61b6fd6f663f7d865c797e1c70c405d9`
+- implementation head commit: 1be6503e4f65f72b6df63287f5ed72953cf7f987
 - A3 凍結記録: owner（root）が 2026-12-21 に revision 1 の凍結を承認（会話で「凍結して」）。承認対象は `652c4b8b71b4d4c150a9ba752af9a767915450a9`。同じ head の [外部再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/319#issuecomment-7912217908) で既出の 7 件が解消し、阻害の追加指摘なし。
 - risk: `high`（既存 wire の拡張と Scene 個体の相関、同期・非同期完了の交差）
 - owner: root
@@ -16,7 +16,7 @@
 - Phase A snapshot: 同一 PC の取得案内 `phase-a-revision1.md`。Phase B が取得し、収録 HANDOFF の hash、凍結 commit、owner 承認、revision、次担当を照合済み。
 - Phase B result snapshot: 最新の限定修正は取得案内 phase-b-ac4.md（同一 PC、ローカル固定・送信側読戻し済み）。製品側の旧レビュー・動作確認は phase-b-review1.md、初回 DebugStudio / codegen は phase-b-result.md。
 - 判定 C evidence bundle / C' 証拠監査 bundle: 未生成。
-- 引継ぎ票: 次の担当は別 session の Phase B。AC6 の driver が Unity 起動前に HTTP.sys の所有者照合で止まった。凍結した Built Play fixture・host・port・所有者照合・収録条件を維持し、検証 driver の起動確認と後始末を復旧する。Phase C の原記録と §0〜§8 を読む。実装・判定・公開は別担当。
+- 引継ぎ票: 次担当は発見 C・独立実装レビュー（AC6 driver の差分のみ）。取得案内 phase-b-ac6.md を使い、固定差分と owner 照合・終了の証拠を読む。A3 条件を保った復旧か確かめ、過去の限定 leaf と局所 patch の取り直し点検、DebugStudio の入力非到達を記録した後、判定 C が同じ Built Play を固定候補で取る。
 
 ## 1. 目的と対象外
 
@@ -187,6 +187,8 @@ stale は、該当 AddIssued より前に既達でなかった同一個体の St
 - 未実行は正式な判定 C の限定 leaf と局所 patch、C' 証拠監査、全 EditMode 回帰。
 
 - AC4 の差し戻し担当は Claude Code / claude-sonnet-5-5 / 275b421f-4dbc-4c92-9c20-29e1b3753c79。参照 reader と既存 leaf に 5 件混合（取消 1/3・分類不能と未解決各 1）、Remove と再入の対照、先頭・途中欠落と末尾不完全 Tick の対照を追加。製品差分なし。初回の追加 assertion の期待を修正後、描画有効 T1 は自然終了で 14 Passed、Failed / Inconclusive / Skipped 0、step passed / exit 0。T0 の契約・文書・差分検査を確認。
+
+- AC6 driver 復旧：Windows の HTTP.sys request queue の PID 抽出を区切り文字から独立させ、queue/owner が未成立の間だけ待機し、別 PID の検出は失敗、同じ観測で両ポートが今回の helper 一つと確認できた時だけ Play へ進む。早期失敗でも helper の正常終了を確認して記録する。限定 offline 15 件と実 helper の owner 照合を確認済み。正式 Built Play は判定 C。固定結果は phase-b-ac6.md。
 
 ## 7. Phase C
 
