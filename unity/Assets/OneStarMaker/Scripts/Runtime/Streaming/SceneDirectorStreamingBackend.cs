@@ -21,6 +21,7 @@ namespace OneStarMaker.Runtime.Streaming
     {
         private readonly IScenes _scenes;
         private readonly ISceneInstance? _parent;
+        private readonly Func<string, Exception?>? _rejectAdd;
 
         /// <summary>
         /// 親を持たない backend を構築する（セルを名前の最新の世代として扱う）。
@@ -37,9 +38,19 @@ namespace OneStarMaker.Runtime.Streaming
         /// <param name="scenes">Scene System の入口。</param>
         /// <param name="parent">セルの親の個体（枝の根）。null なら親を見ない。</param>
         public SceneDirectorStreamingBackend(IScenes scenes, ISceneInstance? parent = null)
+            : this(scenes, parent, null)
+        {
+        }
+
+        /// <summary>枝の Add を発行する直前に、ゲームの停止ゲートを評価する。</summary>
+        /// <param name="scenes">Scene System の入口。</param>
+        /// <param name="parent">セルの親の個体。</param>
+        /// <param name="rejectAdd">拒否時の例外を返す。null を返した場合は発行する。</param>
+        public SceneDirectorStreamingBackend(IScenes scenes, ISceneInstance? parent, Func<string, Exception?>? rejectAdd)
         {
             _scenes = scenes ?? throw new ArgumentNullException(nameof(scenes));
             _parent = parent;
+            _rejectAdd = rejectAdd;
         }
 
         /// <inheritdoc />
@@ -47,14 +58,51 @@ namespace OneStarMaker.Runtime.Streaming
         /// 親があれば <see cref="IScenes.AddChild"/>、無ければ <see cref="IScenes.Add"/> を出す。
         /// 完了は要求の Ready で、拒否・NotReady・取り下げは例外（呼び出し側が観測する。G-6 の再照合が拾う）。
         /// </remarks>
-        public UniTask RequestAdd(string cellId, int priority)
+        public UniTask RequestAdd(string cellId, int priority) => RequestAdd(cellId, priority, null);
+
+        internal UniTask RequestAdd(string cellId, int priority, StreamingAttempt? observation)
         {
+            var rejection = _rejectAdd?.Invoke(cellId);
+            if (rejection != null)
+            {
+                if (observation != null) observation.Outcome = StreamingAddEnd.GateRejected;
+                return UniTask.FromException(rejection);
+            }
+
             var options = new SceneAddOptions { Priority = priority, TelemetryLevel = TelemetryLevel.Verbose };
             var request = _parent != null
                 ? _scenes.AddChild(_parent, cellId, default, options)
                 : _scenes.Add(cellId, default, options);
-            return request.AsUniTask().AsUniTask();
+            if (observation == null) return request.AsUniTask().AsUniTask();
+
+            // The synchronous return carries the accepted generation, even if Find has already moved on.
+            if (request.Instance is SceneInstance { Owner: SceneDirector director } instance)
+            {
+                observation.DirectorObservationId = director.DirectorObservationId;
+                observation.InstanceSequence = instance.Sequence;
+            }
+            observation.Outcome = StreamingAddEnd.Unknown;
+            return request.AsUniTask(outcome => observation.Outcome = Classify(outcome)).AsUniTask();
         }
+
+        private static StreamingAddEnd Classify(SceneAddOutcome outcome)
+            => outcome.Status switch
+            {
+                SceneRequestStatus.Ready => StreamingAddEnd.Completed,
+                SceneRequestStatus.Withdrawn => StreamingAddEnd.Canceled,
+                SceneRequestStatus.Rejected when outcome.Rejection is SceneRejectReason.ParentLeaving
+                    or SceneRejectReason.ParentEnded or SceneRejectReason.DirectorClosed
+                    or SceneRejectReason.ReleaseFailed => StreamingAddEnd.Rejected,
+                SceneRequestStatus.NotReady => outcome.End?.Reason switch
+                {
+                    SceneEndReason.Withdrawn => StreamingAddEnd.Canceled,
+                    SceneEndReason.Removed => StreamingAddEnd.RemovedBeforeReady,
+                    SceneEndReason.ParentRemoved => StreamingAddEnd.ParentRemoved,
+                    SceneEndReason.Failed or SceneEndReason.ReleaseFailed => StreamingAddEnd.Failed,
+                    _ => StreamingAddEnd.Unknown,
+                },
+                _ => StreamingAddEnd.Unknown,
+            };
 
         /// <inheritdoc />
         /// <remarks>

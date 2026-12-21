@@ -14,29 +14,43 @@ namespace OneStarMaker.Runtime.SceneSystem
     {
         private readonly string _identity;
         private readonly long _instanceSequence;
+        private readonly long _directorObservationId;
 
-        internal SceneTelemetry(string identity, long instanceSequence)
+        internal SceneTelemetry(string identity, long instanceSequence, long directorObservationId)
         {
             _identity = identity;
             _instanceSequence = instanceSequence;
+            _directorObservationId = directorObservationId;
         }
 
-        public void OnPhaseEnded(SceneState state, long elapsedTicks)
+        public void OnPhaseEnded(SceneState state, long elapsedTicks, SceneState? nextState)
         {
+            var stableAt = state == SceneState.Initializing && nextState == SceneState.Stable &&
+                AppTelemetry.Level == TelemetryLevel.Verbose ? ObservationMicroseconds() : (long?)null;
             var elapsedMs = elapsedTicks * 1000.0 / Stopwatch.Frequency;
             var end = DateTime.UtcNow.Ticks;
             Write(TelemetryStartType.ScenePhase, _identity, state.ToString(), elapsedMs,
-                end - (long)(elapsedMs * TimeSpan.TicksPerMillisecond), end, true, TelemetryLevel.Verbose, _instanceSequence);
+                end - (long)(elapsedMs * TimeSpan.TicksPerMillisecond), end, true, TelemetryLevel.Verbose, _instanceSequence,
+                stableAt.HasValue
+                    ? TelemetryPayload.ForStableBoundary(_identity, _instanceSequence, _directorObservationId, stableAt.Value)
+                    : (TelemetryPayload?)null);
+        }
+
+        internal static long ObservationMicroseconds()
+        {
+            var ticks = Stopwatch.GetTimestamp();
+            return ticks / Stopwatch.Frequency * 1_000_000 + ticks % Stopwatch.Frequency * 1_000_000 / Stopwatch.Frequency;
         }
 
         internal static void Write(TelemetryStartType name, string identity, string stage,
-            double elapsedMs, long startTicks, long endTicks, bool success, TelemetryLevel level, long instanceSequence = 0)
+            double elapsedMs, long startTicks, long endTicks, bool success, TelemetryLevel level, long instanceSequence = 0,
+            TelemetryPayload? payload = null)
         {
             var record = new TelemetryRecord(
                 AppTelemetry.GenerateId(), AppTelemetry.GenerateId(), -1, name,
                 startTicks, endTicks, elapsedMs, success, null, level,
                 new Metadata(sceneFrom: -1, sceneTo: -1),
-                payload: TelemetryPayload.ForLifecycle(identity, stage).WithInstanceSequence(instanceSequence));
+                payload: payload ?? TelemetryPayload.ForLifecycle(identity, stage).WithInstanceSequence(instanceSequence));
             AppTelemetry.WriteRecord(record);
         }
     }

@@ -30,6 +30,106 @@ namespace OneStarMaker.Tests.Streaming
         private const string World = "World";
         private const int FrameLimit = 120;
 
+        [UnityTest]
+        public IEnumerator ObservedAndPlainAddsPreserveStopGate() => UniTask.ToCoroutine(async () =>
+        {
+            var sink = new FakeTelemetrySink();
+            var original = AppTelemetry.Level;
+            var director = SetupWorldWithCellGrid(2, 1, World);
+            var realScenes = (IScenes)director;
+            var parent = await Within(realScenes.Add(World).AsUniTask());
+            AppTelemetry.AddSink(sink);
+            try
+            {
+                foreach (var level in new[] { TelemetryLevel.Off, TelemetryLevel.Verbose })
+                {
+                    AppTelemetry.Level = level;
+                    sink.ClearRecords();
+                    var stopped = false;
+                    using var accepted = realScenes.Events.Subscribe(evt =>
+                    {
+                        if (evt.Type == SceneEventType.StateChanged && evt.State == SceneState.PreLoading &&
+                            evt.SceneIdentify == "Cell_0_0") stopped = true;
+                    });
+                    SceneRequest? first = null;
+                    var scenes = new StreamingObservationTests.RequestScenes
+                    {
+                        AddRequest = identity => first = realScenes.AddChild(parent, identity),
+                    };
+                    var gates = new List<string>();
+                    var rejection = new InvalidOperationException("stopped");
+                    var backend = new SceneDirectorStreamingBackend(scenes, parent, identity =>
+                    {
+                        gates.Add(identity);
+                        return stopped ? rejection : null;
+                    });
+                    var controller = new WorldStreamingController(StreamingCandidateFixtures.DenseGrid(2, 1, 100f),
+                        StreamingCandidateFixtures.Settings(150, 250, 2), backend);
+                    controller.Tick(StreamingCandidateFixtures.CellCenter(0, 0, 100f));
+                    Assert.That(stopped, Is.True);
+                    Assert.That(first!.Instance, Is.Not.Null);
+                    CollectionAssert.AreEqual(new[] { "Cell_0_0", "Cell_1_0" }, gates);
+                    CollectionAssert.AreEqual(new[] { "Cell_0_0" }, scenes.Adds);
+                    Assert.That(scenes.FindCalls, Is.EqualTo(2));
+                    if (level == TelemetryLevel.Verbose)
+                        Assert.That(sink.Records.Single(r => r.Payload.Stage == "AddEnded"
+                            && r.Payload.TargetIdentity == "Cell_1_0").Payload.StreamingStats.Outcome,
+                            Is.EqualTo("GateRejected"));
+                    else
+                        Assert.That(sink.Records, Is.Empty);
+                    await Within(first!.AsUniTask());
+                    await Within(realScenes.Remove(first.Instance!).AsUniTask().AsUniTask());
+                }
+            }
+            finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
+        });
+
+        [Test]
+        public void AddTerminationFollowsTypedOutcome()
+        {
+            var cases = new[]
+            {
+                (SceneRequestStatus.Ready, (SceneEndReason?)null, SceneRejectReason.None, "Completed"),
+                (SceneRequestStatus.Withdrawn, null, SceneRejectReason.None, "Canceled"),
+                (SceneRequestStatus.NotReady, SceneEndReason.Withdrawn, SceneRejectReason.None, "Canceled"),
+                (SceneRequestStatus.NotReady, SceneEndReason.Removed, SceneRejectReason.None, "RemovedBeforeReady"),
+                (SceneRequestStatus.NotReady, SceneEndReason.ParentRemoved, SceneRejectReason.None, "ParentRemoved"),
+                (SceneRequestStatus.NotReady, SceneEndReason.Failed, SceneRejectReason.None, "Failed"),
+                (SceneRequestStatus.NotReady, SceneEndReason.ReleaseFailed, SceneRejectReason.None, "Failed"),
+                (SceneRequestStatus.NotReady, SceneEndReason.DirectorClosed, SceneRejectReason.None, "Unknown"),
+                (SceneRequestStatus.NotReady, (SceneEndReason)999, SceneRejectReason.None, "Unknown"),
+                (SceneRequestStatus.NotReady, null, SceneRejectReason.None, "Unknown"),
+                (SceneRequestStatus.Rejected, null, SceneRejectReason.ParentLeaving, "Rejected"),
+                (SceneRequestStatus.Rejected, null, SceneRejectReason.ParentEnded, "Rejected"),
+                (SceneRequestStatus.Rejected, null, SceneRejectReason.DirectorClosed, "Rejected"),
+                (SceneRequestStatus.Rejected, null, SceneRejectReason.ReleaseFailed, "Rejected"),
+            };
+            var director = SetupSingleScene("Cell_0_0");
+            var sink = new FakeTelemetrySink();
+            var original = AppTelemetry.Level;
+            AppTelemetry.Level = TelemetryLevel.Verbose;
+            AppTelemetry.AddSink(sink);
+            try
+            {
+                foreach (var (status, end, rejection, expected) in cases)
+                {
+                    sink.ClearRecords();
+                    var scenes = new StreamingObservationTests.RequestScenes
+                    {
+                        AddRequest = identity => StreamingObservationTests.MakeRequest(identity,
+                            status == SceneRequestStatus.Rejected ? null : new SceneInstance(director, identity, 1),
+                            status, end, rejection, end == SceneEndReason.Removed ? new Exception("cleanup") : null),
+                    };
+                    var controller = new WorldStreamingController(StreamingCandidateFixtures.DenseGrid(1, 1, 100f),
+                        StreamingCandidateFixtures.Settings(), new SceneDirectorStreamingBackend(scenes));
+                    controller.Tick(StreamingCandidateFixtures.CellCenter(0, 0, 100f));
+                    var row = sink.Records.Single(r => r.Payload.Stage == "AddEnded");
+                    Assert.That(row.Payload.StreamingStats.Outcome, Is.EqualTo(expected), $"{status} / {end} / {rejection}");
+                }
+            }
+            finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
+        }
+
         /// <summary>
         /// AC3: 親を持つ backend の IsLoaded は、名前の最新の世代の Parent が backend の親と同じ参照で IsAvailable の時だけ true。
         /// ロード中・Ready の前の Stable・閉じ始めた個体・同じ名前の親の次の世代の下の個体は false。親を持たない backend は IsAvailable で答える。

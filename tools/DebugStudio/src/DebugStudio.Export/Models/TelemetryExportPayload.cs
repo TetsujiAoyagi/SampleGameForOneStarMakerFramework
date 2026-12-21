@@ -50,4 +50,44 @@ public sealed class TelemetryExportPayload
     public int? CameraBlendingViewCount { get; init; }
 
     public int? CameraMaxStackDepthTotal { get; init; }
+
+    public long? InstanceSequence { get; init; }
+
+    public long? ObservationMicroseconds { get; init; }
+
+    public long? DetailSequence { get; init; }
+
+    public long? Tick { get; init; }
+
+    public long? DirectorObservationId { get; init; }
+
+    public int? CandidateCount { get; init; }
+
+    public int? FocusCount { get; init; }
+
+    public int? DesiredCount { get; init; }
+
+    public int? ReportedResidentCount { get; init; }
+
+    public int? OutsideRetainResidentCount { get; init; }
+
+    public int? Backlog { get; init; }
+
+    public bool? Desired { get; init; }
+
+    public bool? Retain { get; init; }
+
+    public bool? ReportedResident { get; init; }
+
+    public bool? AddPending { get; init; }
+
+    public bool? RemovePending { get; init; }
+
+    public bool? FullSnapshot { get; init; }
+
+    public bool? FirstPolicyEvaluation { get; init; }
+
+    public int? Priority { get; init; }
+
+    public string? Outcome { get; init; }
 }

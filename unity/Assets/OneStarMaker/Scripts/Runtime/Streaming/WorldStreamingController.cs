@@ -3,6 +3,7 @@
 using System;
 using System.Collections.Generic;
 using Cysharp.Threading.Tasks;
+using OneStarMaker.Foundation.Telemetry;
 using UnityEngine;
 
 namespace OneStarMaker.Runtime.Streaming
@@ -20,6 +21,9 @@ namespace OneStarMaker.Runtime.Streaming
         // Controller は状態を持つ同期ポリシー層であり、再入・スレッドセーフはスコープ外。
         // hot path の Tick(Vector3) では、この 1 要素バッファを再利用して余分な GC を増やさない。
         private readonly Vector3[] _singleFocusBuffer = new Vector3[1];
+        private readonly Func<long>? _observationClock;
+        private StreamingObservations? _observations;
+        private long _policyTick;
 
         /// <summary>
         /// Controller を構築する。
@@ -31,11 +35,20 @@ namespace OneStarMaker.Runtime.Streaming
             StreamingCandidateSet candidates,
             StreamingPolicySettings settings,
             ISceneStreamingBackend backend)
+            : this(candidates, settings, backend, null)
+        {
+        }
+
+        internal WorldStreamingController(StreamingCandidateSet candidates, StreamingPolicySettings settings,
+            ISceneStreamingBackend backend, Func<long>? observationClock)
         {
             Candidates = candidates ?? throw new ArgumentNullException(nameof(candidates));
             Settings = settings ?? throw new ArgumentNullException(nameof(settings));
             Backend = backend ?? throw new ArgumentNullException(nameof(backend));
+            _observationClock = observationClock;
         }
+
+        internal bool HasObservationState => _observations != null;
 
         /// <summary>候補集合（identity ＋ 体積）。</summary>
         public StreamingCandidateSet Candidates { get; }
@@ -76,6 +89,25 @@ namespace OneStarMaker.Runtime.Streaming
                 throw new ArgumentException("注視点は 1 件以上必要です。", nameof(focusPositions));
             }
 
+            // Consume the first evaluation at entry, even when policy stops before TickEnd.
+            _policyTick++;
+            if (AppTelemetry.Level != TelemetryLevel.Off)
+                _observations ??= new StreamingObservations(_observationClock);
+            var observing = _observations?.BeginTick(_policyTick) == true;
+            var success = false;
+            try
+            {
+                TickPolicy(focusPositions, observing ? _observations : null);
+                success = true;
+            }
+            finally
+            {
+                if (observing) _observations!.EndTick(success);
+            }
+        }
+
+        private void TickPolicy(IReadOnlyList<Vector3> focusPositions, StreamingObservations? observations)
+        {
             var candidates = Candidates.Candidates;
             var desiredOrdered = new List<(string cellId, float distance)>();
             var retain = new HashSet<string>(StringComparer.Ordinal);
@@ -107,11 +139,13 @@ namespace OneStarMaker.Runtime.Streaming
 
             desiredOrdered.Sort(CompareByDistance);
 
-            IssueRemovesOutsideRetain(loaded, retain);
-            IssueAddsForDesired(desiredOrdered, loaded);
+            observations?.ObservePolicy(Candidates, focusPositions.Count, desiredOrdered, retain, loaded,
+                _inFlightAddCells, _inFlightRemoveCells);
+            IssueRemovesOutsideRetain(loaded, retain, observations);
+            IssueAddsForDesired(desiredOrdered, loaded, observations);
         }
 
-        private void IssueRemovesOutsideRetain(HashSet<string> loaded, HashSet<string> retain)
+        private void IssueRemovesOutsideRetain(HashSet<string> loaded, HashSet<string> retain, StreamingObservations? observations)
         {
             var toUnload = new HashSet<string>(StringComparer.Ordinal);
 
@@ -133,13 +167,13 @@ namespace OneStarMaker.Runtime.Streaming
 
             foreach (var cellId in toUnload)
             {
-                IssueRemove(cellId);
+                IssueRemove(cellId, observations);
             }
         }
 
         private void IssueAddsForDesired(
             List<(string cellId, float distance)> desiredOrdered,
-            HashSet<string> loaded)
+            HashSet<string> loaded, StreamingObservations? observations)
         {
             var issuedThisTick = new HashSet<string>(StringComparer.Ordinal);
             var priority = 0;
@@ -176,29 +210,34 @@ namespace OneStarMaker.Runtime.Streaming
                     continue;
                 }
 
-                IssueAdd(cellId, priority);
+                IssueAdd(cellId, priority, observations);
                 issuedThisTick.Add(cellId);
                 priority++;
             }
         }
 
-        private void IssueAdd(string cellId, int priority)
+        private void IssueAdd(string cellId, int priority, StreamingObservations? observations)
         {
             _inFlightAddCells.Add(cellId);
 
+            var attempt = observations?.Issued(cellId, add: true, priority: priority);
             try
             {
-                var task = Backend.RequestAdd(cellId, priority);
-                ObserveAddCompletionAsync(cellId, task).Forget();
+                var task = attempt != null && Backend is SceneDirectorStreamingBackend standard
+                    ? standard.RequestAdd(cellId, priority, attempt)
+                    : Backend.RequestAdd(cellId, priority);
+                if (attempt != null) observations!.Bound(attempt);
+                ObserveAddCompletionAsync(cellId, task, attempt).Forget();
             }
             catch
             {
                 _inFlightAddCells.Remove(cellId);
+                if (attempt != null) observations!.Ended(attempt, success: false);
                 throw;
             }
         }
 
-        private void IssueRemove(string cellId)
+        private void IssueRemove(string cellId, StreamingObservations? observations)
         {
             if (_inFlightRemoveCells.Contains(cellId))
             {
@@ -210,14 +249,16 @@ namespace OneStarMaker.Runtime.Streaming
             // 戻った際の二重 RequestAdd を防ぐ（完了後は G-6 再照合が回収する）。
             _inFlightRemoveCells.Add(cellId);
 
+            var attempt = observations?.Issued(cellId, add: false);
             try
             {
                 var task = Backend.RequestRemove(cellId);
-                ObserveRemoveCompletionAsync(cellId, task).Forget();
+                ObserveRemoveCompletionAsync(cellId, task, attempt).Forget();
             }
             catch
             {
                 _inFlightRemoveCells.Remove(cellId);
+                if (attempt != null) observations!.Ended(attempt, success: false);
                 throw;
             }
         }
@@ -228,11 +269,13 @@ namespace OneStarMaker.Runtime.Streaming
         /// 完了済みタスクなら await は同期的に継続し、同一 Tick 内で in-flight が空く。
         /// 例外・キャンセルもここで観測し、未観測例外を残さない。
         /// </summary>
-        private async UniTaskVoid ObserveAddCompletionAsync(string cellId, UniTask task)
+        private async UniTaskVoid ObserveAddCompletionAsync(string cellId, UniTask task, StreamingAttempt? attempt)
         {
+            var success = false;
             try
             {
                 await task;
+                success = true;
             }
             catch (Exception)
             {
@@ -241,15 +284,18 @@ namespace OneStarMaker.Runtime.Streaming
             finally
             {
                 _inFlightAddCells.Remove(cellId);
+                if (attempt != null) _observations!.Ended(attempt, success);
             }
         }
 
         /// <summary>RequestRemove の完了観測。<see cref="ObserveAddCompletionAsync"/> と同じ規約。</summary>
-        private async UniTaskVoid ObserveRemoveCompletionAsync(string cellId, UniTask task)
+        private async UniTaskVoid ObserveRemoveCompletionAsync(string cellId, UniTask task, StreamingAttempt? attempt)
         {
+            var success = false;
             try
             {
                 await task;
+                success = true;
             }
             catch (Exception)
             {
@@ -258,6 +304,7 @@ namespace OneStarMaker.Runtime.Streaming
             finally
             {
                 _inFlightRemoveCells.Remove(cellId);
+                if (attempt != null) _observations!.Ended(attempt, success);
             }
         }
 

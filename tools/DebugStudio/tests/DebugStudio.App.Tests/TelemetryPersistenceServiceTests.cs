@@ -20,6 +20,39 @@ namespace DebugStudio.App.Tests;
 public sealed class TelemetryPersistenceServiceTests
 {
     [Fact]
+    public async Task StreamingStatsSurvivesWireAndRollingPersistence()
+    {
+        var directory = CreateTempDirectory();
+        var router = CreateMessageRouter();
+        try
+        {
+            await using var persistence = new TelemetryPersistenceService(router,
+                new RollingTelemetryFileWriter(directory, maxFileSizeBytes: 4096), new TelemetrySessionAttributesStore());
+            var sample = CreateTelemetryEnvelope("StreamingStats");
+            sample.Kind = "sample";
+            sample.Payload = new DebugTelemetryPayloadV1 { Shape = 6, Tick = 1, Backlog = 0 };
+            var frame = DebugSocketProtocol.SerializeMessage(DebugSocketMessageType.Telemetry, sample, "sample");
+            Assert.True(DebugSocketProtocol.TryDeserializeEnvelope(frame, out var envelope));
+            Assert.True(DebugSocketProtocol.TryDeserializePayload<DebugTelemetryEnvelopeV1>(envelope!, out var decoded));
+            router.RouteTelemetryMessage(decoded!);
+            await persistence.DisposeAsync();
+
+            using var document = JsonDocument.Parse(Assert.Single(await ReadAllLinesAsync(directory)));
+            var payload = document.RootElement.GetProperty("payload");
+            Assert.Equal("StreamingStats", payload.GetProperty("shape").GetString());
+            Assert.Equal(1, payload.GetProperty("tick").GetInt64());
+            Assert.Equal(0, payload.GetProperty("backlog").GetInt32());
+            Assert.False(payload.TryGetProperty("priority", out _));
+            Assert.False(payload.TryGetProperty("observationMicroseconds", out _));
+            Assert.False(document.RootElement.TryGetProperty("elapsedMs", out _));
+        }
+        finally
+        {
+            CleanupDirectory(directory);
+        }
+    }
+
+    [Fact]
     public async Task RouteTelemetryMessage_受信telemetryがDispose後にNDJSONへ書き出される()
     {
         var directory = CreateTempDirectory();

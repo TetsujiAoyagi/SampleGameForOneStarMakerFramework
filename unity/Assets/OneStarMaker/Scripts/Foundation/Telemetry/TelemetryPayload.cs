@@ -27,6 +27,75 @@ namespace OneStarMaker.Foundation.Telemetry
 
         /// <summary>Scene の状態または要求の結末。</summary>
         Lifecycle = 5,
+
+        /// <summary>距離 Streaming の要約または詳細。</summary>
+        StreamingStats = 6,
+    }
+
+    /// <summary>距離政策と Stable 境界の観測値。null は、その行で観測していない値。</summary>
+    public readonly struct StreamingStatsFields
+    {
+        public long? ObservationMicroseconds { get; }
+        public long? DetailSequence { get; }
+        public long? Tick { get; }
+        public long? DirectorObservationId { get; }
+        public int? CandidateCount { get; }
+        public int? FocusCount { get; }
+        public int? DesiredCount { get; }
+        public int? ReportedResidentCount { get; }
+        public int? OutsideRetainResidentCount { get; }
+        public int? Backlog { get; }
+        public bool? Desired { get; }
+        public bool? Retain { get; }
+        public bool? ReportedResident { get; }
+        public bool? AddPending { get; }
+        public bool? RemovePending { get; }
+        public bool? FullSnapshot { get; }
+        public bool? FirstPolicyEvaluation { get; }
+        public int? Priority { get; }
+        public string? Outcome { get; }
+
+        public StreamingStatsFields(
+            long? observationMicroseconds = null,
+            long? detailSequence = null,
+            long? tick = null,
+            long? directorObservationId = null,
+            int? candidateCount = null,
+            int? focusCount = null,
+            int? desiredCount = null,
+            int? reportedResidentCount = null,
+            int? outsideRetainResidentCount = null,
+            int? backlog = null,
+            bool? desired = null,
+            bool? retain = null,
+            bool? reportedResident = null,
+            bool? addPending = null,
+            bool? removePending = null,
+            bool? fullSnapshot = null,
+            bool? firstPolicyEvaluation = null,
+            int? priority = null,
+            string? outcome = null)
+        {
+            ObservationMicroseconds = observationMicroseconds;
+            DetailSequence = detailSequence;
+            Tick = tick;
+            DirectorObservationId = directorObservationId;
+            CandidateCount = candidateCount;
+            FocusCount = focusCount;
+            DesiredCount = desiredCount;
+            ReportedResidentCount = reportedResidentCount;
+            OutsideRetainResidentCount = outsideRetainResidentCount;
+            Backlog = backlog;
+            Desired = desired;
+            Retain = retain;
+            ReportedResident = reportedResident;
+            AddPending = addPending;
+            RemovePending = removePending;
+            FullSnapshot = fullSnapshot;
+            FirstPolicyEvaluation = firstPolicyEvaluation;
+            Priority = priority;
+            Outcome = outcome;
+        }
     }
 
     /// <summary>
@@ -77,6 +146,8 @@ namespace OneStarMaker.Foundation.Telemetry
         /// </summary>
         public readonly long InstanceSequence;
 
+        public readonly StreamingStatsFields StreamingStats;
+
         /// <summary>memory timing ブロックを持つか（Shape 判定の糖衣）。</summary>
         public bool HasTimingMemory => Shape == TelemetryPayloadShape.TimingMemory;
 
@@ -111,7 +182,8 @@ namespace OneStarMaker.Foundation.Telemetry
             int cameraAdditionalViewCount = 0,
             int cameraBlendingViewCount = 0,
             int cameraMaxStackDepthTotal = 0,
-            long instanceSequence = 0)
+            long instanceSequence = 0,
+            StreamingStatsFields streamingStats = default)
         {
             Shape = shape;
             TargetIdentity = targetIdentity;
@@ -135,6 +207,7 @@ namespace OneStarMaker.Foundation.Telemetry
             CameraBlendingViewCount = cameraBlendingViewCount;
             CameraMaxStackDepthTotal = cameraMaxStackDepthTotal;
             InstanceSequence = instanceSequence;
+            StreamingStats = streamingStats;
         }
 
         /// <summary>Scene の個体の連番を付けた写しを返す（他の項目は変えない）。</summary>
@@ -161,7 +234,8 @@ namespace OneStarMaker.Foundation.Telemetry
                 CameraAdditionalViewCount,
                 CameraBlendingViewCount,
                 CameraMaxStackDepthTotal,
-                instanceSequence);
+                instanceSequence,
+                StreamingStats);
 
         /// <summary>
         /// Scene* / AppStartup 用。cpu/gpu は載せない（区間 CPU 計測が無いのに欄を持たない）。
@@ -200,6 +274,20 @@ namespace OneStarMaker.Foundation.Telemetry
             return new TelemetryPayload(TelemetryPayloadShape.Lifecycle, targetIdentity, stage,
                 0, 0, 0, 0, 0, 0, 0f, 0f, 0f, false, 0, 0, 0, 0);
         }
+
+        public static TelemetryPayload ForStableBoundary(string targetIdentity, long instanceSequence,
+            long directorObservationId, long observationMicroseconds)
+            => new(TelemetryPayloadShape.Lifecycle, targetIdentity, "Initializing",
+                0, 0, 0, 0, 0, 0, 0f, 0f, 0f, false, 0, 0, 0, 0,
+                instanceSequence: instanceSequence,
+                streamingStats: new StreamingStatsFields(
+                    observationMicroseconds: observationMicroseconds, directorObservationId: directorObservationId));
+
+        public static TelemetryPayload ForStreamingStats(string? targetIdentity, string stage,
+            in StreamingStatsFields fields, long instanceSequence = 0)
+            => new(TelemetryPayloadShape.StreamingStats, targetIdentity, stage,
+                0, 0, 0, 0, 0, 0, 0f, 0f, 0f, false, 0, 0, 0, 0,
+                instanceSequence: instanceSequence, streamingStats: fields);
 
         /// <summary>
         /// ProfilerSummary 用 sample。gpu 非対応時は <paramref name="gpuAvailable"/> = false とし、
@@ -303,6 +391,7 @@ namespace OneStarMaker.Foundation.Telemetry
             {
                 TelemetryStartType.ProfilerSummary => TelemetryKind.Sample,
                 TelemetryStartType.CameraSystemSnapshot => TelemetryKind.Sample,
+                TelemetryStartType.StreamingStats => TelemetryKind.Event,
                 TelemetryStartType.GcSpike => TelemetryKind.Event,
                 TelemetryStartType.UiCost => TelemetryKind.Event,
                 _ => TelemetryKind.Span,

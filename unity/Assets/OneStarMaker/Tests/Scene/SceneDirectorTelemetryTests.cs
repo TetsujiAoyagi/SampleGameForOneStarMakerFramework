@@ -496,6 +496,51 @@ namespace OneStarMaker.Tests.SceneSystem
             finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
         }
         [UnityTest]
+        public IEnumerator StableMarkerBindsExactInstanceBeforeReady() => UniTask.ToCoroutine(async () =>
+        {
+            var director = SetupSingleScene();
+            var sink = new FakeTelemetrySink();
+            var original = AppTelemetry.Level;
+            var onLoaded = new UniTaskCompletionSource();
+            var onStabled = new UniTaskCompletionSource();
+            Factory.OnCreated = scene =>
+            {
+                scene.LoadedAction = _ => onLoaded.Task;
+                scene.StabledAction = () => onStabled.Task;
+            };
+            AppTelemetry.Level = TelemetryLevel.Verbose;
+            AppTelemetry.AddSink(sink);
+            try
+            {
+                var request = ((IScenes)director).Add("TestScene");
+                Assert.That(request.Instance, Is.Not.Null);
+                Assert.That(sink.Records.Any(r => r.Payload.StreamingStats.DirectorObservationId.HasValue), Is.False);
+                onLoaded.TrySetResult();
+                for (var i = 0; i < 120 && !director.IsSceneStable("TestScene"); i++)
+                    await UniTask.Yield(PlayerLoopTiming.Update);
+                Assert.That(director.IsSceneStable("TestScene"), Is.True);
+                Assert.That(request.Instance!.HasReachedReady, Is.False);
+                var stable = sink.Records.Single(r => r.Payload.StreamingStats.DirectorObservationId.HasValue);
+                Assert.That(stable.Name, Is.EqualTo(TelemetryStartType.ScenePhase));
+                Assert.That(stable.Payload.Stage, Is.EqualTo("Initializing"));
+                Assert.That(stable.Payload.InstanceSequence, Is.EqualTo(request.Instance.Sequence));
+                Assert.That(stable.Payload.StreamingStats.DirectorObservationId, Is.EqualTo(director.DirectorObservationId));
+                Assert.That(stable.Payload.StreamingStats.ObservationMicroseconds, Is.Not.Null);
+                onStabled.TrySetResult();
+                await request;
+                Assert.That(sink.Records.Count(r => r.Payload.StreamingStats.DirectorObservationId.HasValue), Is.EqualTo(1));
+            }
+            finally
+            {
+                onLoaded.TrySetResult();
+                onStabled.TrySetResult();
+                Factory.OnCreated = null;
+                AppTelemetry.RemoveSink(sink);
+                AppTelemetry.Level = original;
+            }
+        });
+
+        [UnityTest]
         public IEnumerator LifecycleTelemetry_ReportsPhasesAndOutcomes()
             => UniTask.ToCoroutine(async () =>
         {

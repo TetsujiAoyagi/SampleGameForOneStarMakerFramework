@@ -77,4 +77,61 @@ public sealed partial class DebugTelemetryPayloadV1
     [Key(21)]
     public long? InstanceSequence { get; set; }
 
+    [Key(22)]
+    public long? ObservationMicroseconds { get; set; }
+
+    [Key(23)]
+    public long? DetailSequence { get; set; }
+
+    [Key(24)]
+    public long? Tick { get; set; }
+
+    [Key(25)]
+    public long? DirectorObservationId { get; set; }
+
+    [Key(26)]
+    public int? CandidateCount { get; set; }
+
+    [Key(27)]
+    public int? FocusCount { get; set; }
+
+    [Key(28)]
+    public int? DesiredCount { get; set; }
+
+    [Key(29)]
+    public int? ReportedResidentCount { get; set; }
+
+    [Key(30)]
+    public int? OutsideRetainResidentCount { get; set; }
+
+    [Key(31)]
+    public int? Backlog { get; set; }
+
+    [Key(32)]
+    public bool? Desired { get; set; }
+
+    [Key(33)]
+    public bool? Retain { get; set; }
+
+    [Key(34)]
+    public bool? ReportedResident { get; set; }
+
+    [Key(35)]
+    public bool? AddPending { get; set; }
+
+    [Key(36)]
+    public bool? RemovePending { get; set; }
+
+    [Key(37)]
+    public bool? FullSnapshot { get; set; }
+
+    [Key(38)]
+    public bool? FirstPolicyEvaluation { get; set; }
+
+    [Key(39)]
+    public int? Priority { get; set; }
+
+    [Key(40)]
+    public string? Outcome { get; set; }
+
 }

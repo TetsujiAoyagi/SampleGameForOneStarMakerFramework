@@ -57,7 +57,7 @@ public sealed class ProtocolGoldenCrossContractTests
     [Fact]
     public void DebugTelemetryPayloadV1_Serialize_MatchesGoldenBytes()
     {
-        var expected = LoadHex("debug_telemetry_payload_v1.hex");
+        var expected = LoadHex("debug_telemetry_payload_streaming_stats_v1.hex");
         var actual = MessagePackSerializer.Serialize(CreateGoldenPayload(), Options);
         Assert.Equal(Convert.ToHexString(expected), Convert.ToHexString(actual));
     }
@@ -65,7 +65,7 @@ public sealed class ProtocolGoldenCrossContractTests
     [Fact]
     public void DebugTelemetryEnvelopeV1_Serialize_MatchesGoldenBytes()
     {
-        var expected = LoadHex("debug_telemetry_envelope_v1.hex");
+        var expected = LoadHex("debug_telemetry_envelope_streaming_stats_v1.hex");
         var actual = MessagePackSerializer.Serialize(CreateGoldenTelemetry(), Options);
         Assert.Equal(Convert.ToHexString(expected), Convert.ToHexString(actual));
     }
@@ -123,7 +123,7 @@ public sealed class ProtocolGoldenCrossContractTests
     [Fact]
     public void DebugSocketEnvelopeV1_FramedTelemetry_MatchesGoldenBytes()
     {
-        var expected = LoadHex("framed_telemetry_envelope_v1.hex");
+        var expected = LoadHex("framed_telemetry_envelope_streaming_stats_v1.hex");
         var actual = DebugSocketProtocol.SerializeMessage(
             DebugSocketMessageType.Telemetry,
             CreateGoldenTelemetry(),

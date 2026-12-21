@@ -120,6 +120,7 @@ public static class TelemetryRecordExportMapper
             3 => "EventDetail",
             4 => "CameraCounters",
             5 => "Lifecycle",
+            6 => "StreamingStats",
             _ => "Unknown",
         };
 
@@ -146,6 +147,26 @@ public static class TelemetryRecordExportMapper
             CameraAdditionalViewCount = payload.CameraAdditionalViewCount,
             CameraBlendingViewCount = payload.CameraBlendingViewCount,
             CameraMaxStackDepthTotal = payload.CameraMaxStackDepthTotal,
+            InstanceSequence = payload.InstanceSequence,
+            ObservationMicroseconds = payload.ObservationMicroseconds,
+            DetailSequence = payload.DetailSequence,
+            Tick = payload.Tick,
+            DirectorObservationId = payload.DirectorObservationId,
+            CandidateCount = payload.CandidateCount,
+            FocusCount = payload.FocusCount,
+            DesiredCount = payload.DesiredCount,
+            ReportedResidentCount = payload.ReportedResidentCount,
+            OutsideRetainResidentCount = payload.OutsideRetainResidentCount,
+            Backlog = payload.Backlog,
+            Desired = payload.Desired,
+            Retain = payload.Retain,
+            ReportedResident = payload.ReportedResident,
+            AddPending = payload.AddPending,
+            RemovePending = payload.RemovePending,
+            FullSnapshot = payload.FullSnapshot,
+            FirstPolicyEvaluation = payload.FirstPolicyEvaluation,
+            Priority = payload.Priority,
+            Outcome = payload.Outcome,
         };
     }
 

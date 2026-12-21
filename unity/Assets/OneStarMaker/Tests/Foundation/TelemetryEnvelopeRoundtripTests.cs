@@ -2,6 +2,7 @@
 
 using System;
 using System.Collections.Generic;
+using MessagePack;
 using NUnit.Framework;
 using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.DebugSocket;
@@ -26,6 +27,36 @@ namespace OneStarMaker.Tests.Foundation
         private const long StartTicks = 638_000_000_000_000_000;
         private const long EndTicks = 638_000_000_001_000_000;
         private const double ElapsedMs = 42.75;
+
+        [Test]
+        public void StreamingStatsOptionalFieldsRoundtrip()
+        {
+            var record = new TelemetryRecord(TraceId, SpanId, ParentSpanId, TelemetryStartType.StreamingStats,
+                StartTicks, EndTicks, 0, true, null, TelemetryLevel.Verbose, new Metadata(),
+                payload: TelemetryPayload.ForStreamingStats("Cell", "AddIssued",
+                    new StreamingStatsFields(observationMicroseconds: 0, detailSequence: 1, tick: 1, priority: 0)));
+            var framed = DebugSocketProtocol.SerializeMessage(DebugSocketMessageType.Telemetry, DebugTelemetryEnvelopeV1.FromRecord(record));
+            Assert.IsTrue(DebugSocketProtocol.TryDeserializeEnvelope(framed, out var decoded));
+            Assert.IsTrue(DebugSocketProtocol.TryDeserializePayload(decoded!, out DebugTelemetryEnvelopeV1? result));
+            Assert.AreEqual("StreamingStats", result!.Name);
+            Assert.AreEqual("event", result.Kind);
+            Assert.AreEqual(0, result.Payload!.ObservationMicroseconds);
+            Assert.AreEqual(0, result.Payload.Priority);
+            Assert.IsNull(result.Payload.DirectorObservationId);
+            Assert.IsNull(result.Payload.InstanceSequence);
+            Assert.IsNull(result.Payload.AddPending);
+
+            // A positional reader that only knows keys 0–21 must be able to skip the tail.
+            var legacy = new MessagePackReader(MessagePackSerializer.Serialize(result.Payload));
+            var length = legacy.ReadArrayHeader();
+            Assert.Greater(length, 22);
+            Assert.AreEqual(6, legacy.ReadByte());
+            Assert.AreEqual("Cell", legacy.ReadString());
+            Assert.AreEqual("AddIssued", legacy.ReadString());
+            for (var key = 3; key < length; key++)
+                legacy.Skip();
+            Assert.IsTrue(legacy.End);
+        }
 
         [Test]
         public void Roundtrip_LifecyclePayload_ContainsOnlyIdentityAndStage()

@@ -4,6 +4,7 @@ using System;
 using System.Collections.Generic;
 using System.Threading;
 using Cysharp.Threading.Tasks;
+using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.AssetManagement;
 using OneStarMaker.Runtime.ContentResolution;
@@ -33,6 +34,8 @@ namespace OneStarMaker.Runtime.SceneSystem
     /// </summary>
     public partial class SceneDirector : IDisposable, ISceneQuery, ISceneVolumeQuery, ISceneController
     {
+        internal long DirectorObservationId { get; } = AppTelemetry.GenerateId();
+
         /// <summary>シーンペア（SceneBase + 個体 + Addressables ロード状態）。</summary>
         private class ScenePair
         {

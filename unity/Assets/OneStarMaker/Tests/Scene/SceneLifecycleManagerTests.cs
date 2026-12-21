@@ -39,7 +39,7 @@ namespace OneStarMaker.Tests.SceneSystem
             public bool Throw;
             public SceneState StateAtNotification;
             public PhaseObserver(SceneLifecycleManager owner) => _owner = owner;
-            public void OnPhaseEnded(SceneState state, long elapsedTicks)
+            public void OnPhaseEnded(SceneState state, long elapsedTicks, SceneState? nextState)
             {
                 Assert.GreaterOrEqual(elapsedTicks, 0);
                 States.Add(state);
