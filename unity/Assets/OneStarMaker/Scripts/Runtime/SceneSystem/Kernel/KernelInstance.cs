@@ -14,6 +14,16 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         Returned,
     }
 
+    /// <summary>名前だけの Add で、要求の子がどう祖先に結んだか（契約の変更 Δ7 を外した変種だけが書く事実）。</summary>
+    internal enum KernelAncestorJoin
+    {
+        None = 0,
+        /// <summary>同じ Add が作った祖先の子（Δ7 の (i)）。祖先の PreLoad の後に枠を取り、祖先の実体のロードはこの子の PreLoad を待つ。</summary>
+        CreatedWithAncestor,
+        /// <summary>既に在るロード中（Active の前）の祖先に合流した（Δ7 の (iii)）。祖先の PreLoad の後に枠を取り、祖先の実体のロードは待たない。</summary>
+        JoinedLoadingAncestor,
+    }
+
     /// <summary>
     /// 個体 = 1 回の生成の単位（同じ名前の世代ごとに 1 つ）。自分の位置と事実を持つだけで、判断しない。
     /// 欄は全部 SceneKernel だけが書く。終わった個体は、名前・親・閉じた理由・終わり・部分木の解放の失敗と、
@@ -58,6 +68,19 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>この個体について最後に出した SceneState（書き手は port の向こう。中核は写しを出すだけ）。</summary>
         internal SceneState EmittedState;
 
+        // ── 契約の変更を外した変種（K1b の検査）だけが書く事実。既定の中核では既定値のまま（KernelContractVariant）。──
+        /// <summary>受理の時に書く: 親の Ready の後に枠を取る（Δ6 の (b)(d)）。</summary>
+        internal bool WaitsForParentReady;
+        /// <summary>受理の時に書く: 祖先への結び方（Δ7 の (i)(iii)）。</summary>
+        internal KernelAncestorJoin AncestorJoin;
+        /// <summary>実体のロードを始めた（群の根なら、群の全部が締切を越えた）。Δ1・Δ4・Δ5 の締切の判定に使う。</summary>
+        internal bool PhysicalStarted;
+        /// <summary>遅らせた Remove を、自分の Ready の後に効かせる（Δ1 の (ii)）。</summary>
+        internal bool RemoveUntilReady;
+        /// <summary>閉じた部分木の drain を待つ遅らせた閉じ（Δ5）。DrainRoot はその部分木の閉じた個体。</summary>
+        internal bool DrainDeferred;
+        internal KernelInstance? DrainRoot;
+
         internal KernelInstance(int id, int name, int generation, KernelInstance? parent, bool ownedByDefinition)
         {
             Id = id;
@@ -93,6 +116,12 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             HoldsReadyRequest = false;
             PendingRemovals.Clear();
             EmittedState = SceneState.None;
+            WaitsForParentReady = false;
+            AncestorJoin = KernelAncestorJoin.None;
+            PhysicalStarted = false;
+            RemoveUntilReady = false;
+            DrainDeferred = false;
+            DrainRoot = null;
         }
     }
 }

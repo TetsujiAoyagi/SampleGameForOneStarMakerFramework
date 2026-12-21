@@ -88,9 +88,16 @@ jobs:
           - ContentResolutionOfflineTests
           - DebugCommandOfflineTests
           - InputSystemOfflineTests
-          - SceneKernelOfflineTests
           - ScriptCommandOfflineTests
           - SoundSystemOfflineTests
+        # SceneKernelOfflineTests は全部を 1 つの job で流すと、遅い runner で上限の 30 分を越える
+        # （探索の予算は減らさない）。検査の群（--group）で 2 つの job に分け、どの検査も
+        # どちらか 1 つの job でちょうど 1 回流れる。群の定めは tools/SceneKernelOfflineTests/Program.cs の GroupOf。
+        include:
+          - project: SceneKernelOfflineTests
+            group: k1a
+          - project: SceneKernelOfflineTests
+            group: k1b
     defaults:
       run:
         shell: pwsh
@@ -100,4 +107,4 @@ jobs:
         with:
           dotnet-version: '8.0.x'
       - name: Run ${{ matrix.project }}
-        run: dotnet run -c Release --project tools/${{ matrix.project }}/${{ matrix.project }}.csproj
+        run: dotnet run -c Release --project tools/${{ matrix.project }}/${{ matrix.project }}.csproj ${{ matrix.group && format('-- --group {0}', matrix.group) || '' }}

@@ -30,7 +30,22 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
                 if (definitions.StartsAtParentActive(m.Name))
                 {
-                    if (p.Depth != KernelStageTable.Active || p.Stabled == KernelStabled.NotPublished)
+                    // 受理の時の事実（Δ6・Δ7 を外した変種だけが書く）で、親の要る深さが決まる。既定は親の Active。
+                    if (m.WaitsForParentReady)
+                    {
+                        if (!p.Ready)
+                        {
+                            return false;
+                        }
+                    }
+                    else if (m.AncestorJoin != KernelAncestorJoin.None)
+                    {
+                        if (p.Depth < KernelStageTable.Physical || !OwnedChildrenCreated(p, definitions))
+                        {
+                            return false;
+                        }
+                    }
+                    else if (p.Depth != KernelStageTable.Active || p.Stabled == KernelStabled.NotPublished)
                     {
                         return false;
                     }
@@ -79,6 +94,16 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             if (!OwnedSubtreePreLoaded(m, definitions))
             {
                 return false;
+            }
+
+            // 同じ Add が作った祖先の要求の子（Δ7 の (i) を外した変種だけが書く事実）は、定義の持ち物の子と同じに待つ。
+            foreach (KernelInstance x in m.Children)
+            {
+                if (x.AncestorJoin == KernelAncestorJoin.CreatedWithAncestor && !x.IsClosed && !x.IsEnded
+                    && !(x.Depth >= KernelStageTable.Physical && OwnedSubtreePreLoaded(x, definitions)))
+                {
+                    return false;
+                }
             }
 
             KernelInstance? p = m.Parent;
@@ -256,8 +281,35 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// 要る（下の個体を自分の根で閉じると、兄弟の退場を待たずに実体を unload する）。
         /// </summary>
         internal static bool RemoveMustWait(KernelInstance m, KernelDefinitions definitions)
+            => (m.RemoveUntilReady && !m.Ready) || RemoveWaitsForParent(m, definitions);
+
+        /// <summary>
+        /// <see cref="RemoveMustWait"/> のうち、必須の子として親（または祖先の遅らせた Remove）を待つ側。
+        /// 自分の Ready を待つ側（RemoveUntilReady）と分けるのは、K1b の行の記号 Δ1.c をこちらでだけ記録するため。
+        /// </summary>
+        internal static bool RemoveWaitsForParent(KernelInstance m, KernelDefinitions definitions)
             => definitions.RemoveWaitsForParentReady(m.Name)
                && (RemoveStillDeferred(m, definitions) || AncestorHasDeferredRemove(m));
+
+        /// <summary>
+        /// 閉じる規則「遅らせた Remove が効く」の判定。遅らせた Remove（K1a。Δ1 を外した変種の保留を含む）は待つ物が無くなれば
+        /// 「外された」で、Δ5 を外した変種の drain の遅らせた閉じは部分木のロード中の個体が全部 Active か終わりになれば
+        /// 「親が閉じた」で効く。当たらなければ None。
+        /// </summary>
+        internal static KernelCloseReason DeferredClosing(KernelInstance m, KernelDefinitions definitions)
+        {
+            if (m.RemoveDeferred && !RemoveMustWait(m, definitions))
+            {
+                return KernelCloseReason.Removed;
+            }
+
+            if (m.DrainDeferred && m.DrainRoot != null && !DrainStillLoading(m.DrainRoot))
+            {
+                return KernelCloseReason.ParentClosed;
+            }
+
+            return KernelCloseReason.None;
+        }
 
         /// <summary>必須だけで繋がる鎖の上に、Ready の前の（閉じていない）親が居る。</summary>
         internal static bool RemoveStillDeferred(KernelInstance m, KernelDefinitions definitions)
@@ -269,6 +321,46 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
 
             return !p.Ready || RemoveStillDeferred(p, definitions);
+        }
+
+        // ── 契約の変更を外した変種（K1b）が読む、群・締切・Active ───────────────
+
+        /// <summary>群の根: 親の無い個体か、必須（NecessaryAlways）の子でない個体。群は根とその必須の子孫。</summary>
+        internal static KernelInstance GroupRoot(KernelInstance m, KernelDefinitions definitions)
+        {
+            KernelInstance g = m;
+            while (g.Parent != null && definitions.KindOf(g.Name) == KernelChildKind.Required)
+            {
+                g = g.Parent;
+            }
+
+            return g;
+        }
+
+        /// <summary>群が締切を越えた: 群の根が実体のロードを始めた（PhysicalStarted は変種だけが書く）。</summary>
+        internal static bool PastDeadline(KernelInstance m, KernelDefinitions definitions) => GroupRoot(m, definitions).PhysicalStarted;
+
+        /// <summary>今の Director の Active（Initializing か Stable。論理の段の成功の後）。</summary>
+        internal static bool IsActiveLikeDirector(KernelInstance m)
+            => m.EmittedState == SceneState.Initializing || m.EmittedState == SceneState.Stable;
+
+        /// <summary>drain の待ち（Δ5）: 閉じた部分木に、遅らせた閉じを持ち、まだ Active でも終わりでもない個体が居る。</summary>
+        internal static bool DrainStillLoading(KernelInstance root)
+        {
+            foreach (KernelInstance x in root.Children)
+            {
+                if (x.DrainDeferred && !x.IsClosed && !x.IsEnded && !IsActiveLikeDirector(x))
+                {
+                    return true;
+                }
+
+                if (DrainStillLoading(x))
+                {
+                    return true;
+                }
+            }
+
+            return false;
         }
 
         /// <summary>祖先に、まだ効いていない遅らせた Remove が在る（上の物が先に効き、下の個体は親の閉じで閉じる）。</summary>

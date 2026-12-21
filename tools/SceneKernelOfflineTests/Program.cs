@@ -15,6 +15,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
     /// Scene の寿命の中核（Runtime/SceneSystem/Kernel）の検査。引数なしで全部を流す。
     /// 出力: 検査ごとに 1 行（PASS / FAIL / INCOMPLETE と検査の id）、FAIL の次に違反と反例の手順、最後に TOTAL。
     /// 終了コードは全部が PASS の時だけ 0。`--only &lt;id&gt;`（繰り返し可）で検査を選ぶ。
+    /// `--group k1a|k1b` で検査の群を選ぶ（CI が job を分けるため。群は id の接頭辞で決まり、どの検査もちょうど 1 つの群に入る）。
+    /// `--list` は選ばれる検査の id だけを出して、検査を流さない。
     /// </summary>
     internal static class Program
     {
@@ -25,18 +27,69 @@ namespace OneStarMaker.SceneKernelOfflineTests
         private static int Main(string[] args)
         {
             Console.OutputEncoding = Encoding.UTF8;
+
             var only = new HashSet<string>();
+            string? group = null;
+            bool listOnly = false;
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--only" && i + 1 < args.Length) only.Add(args[++i]);
+                else if (args[i] == "--group" && i + 1 < args.Length && (args[i + 1] == GroupK1a || args[i + 1] == GroupK1b)) group = args[++i];
+                else if (args[i] == "--list") listOnly = true;
+                else if (args[i] == "--dump-kernel" && i + 1 < args.Length)
+                {
+                    // K1b の台本を中核の adapter で流し、写しを出す（原因を絞る時だけ使う。検査ではない）。
+                    // 2 つ目の引数は default（既定）・today・delta-<Δ>。省けば default。
+                    string script = args[++i];
+                    string which = i + 1 < args.Length ? args[++i] : "default";
+                    var rows = new OneStarMaker.Tests.SceneSystem.KernelComparison.RowRecorder();
+                    KernelContractVariant? v = which == "default" ? (KernelContractVariant?)null
+                        : OneStarMaker.Tests.SceneSystem.KernelComparison.Variants.Today(which == "today" ? null : which.Substring(6), rows);
+                    Console.Write(OneStarMaker.Tests.SceneSystem.KernelComparison.KernelDriver
+                        .Run(OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonCases.ById(script), v).Dump());
+                    Console.WriteLine("rows: " + string.Join(" ", rows.Rows));
+                    return 0;
+                }
+                else if (args[i] == "--write-generated")
+                {
+                    // 生成した台本の file を作り直す（HANDOFF K1b §2.3 の「台本の生成」）。
+                    (List<KernelScriptGenerator.Collector> cs, string? err) = KernelScriptGenerator.Collect();
+                    if (err != null)
+                    {
+                        Console.WriteLine("生成できない: " + err);
+                        return 1;
+                    }
+
+                    System.IO.File.WriteAllText(KernelScriptGenerator.FilePath(), KernelScriptGenerator.Render(cs), new UTF8Encoding(false));
+                    Console.WriteLine("書いた: " + KernelScriptGenerator.FileRelative + " scripts=" + cs.Sum(c => c.BestOf.Count)
+                                      + " kinds=" + cs.Sum(c => c.Seen.Count));
+                    return 0;
+                }
+                else if (args[i] == "--rows")
+                {
+                    foreach (var c in OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonCases.All())
+                    {
+                        Console.WriteLine(c.Id + ": " + string.Join(" ", OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonPairs.RowsUsed(c)));
+                    }
+
+                    return 0;
+                }
                 else
                 {
-                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]...");
+                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]... [--group k1a|k1b] [--list] | --dump-kernel <K1b の台本の id> [default|today|delta-<Δ>] | --rows | --write-generated");
                     return 2;
                 }
             }
 
-            bool Want(string id) => only.Count == 0 || only.Contains(id);
+            bool Want(string id)
+            {
+                if (only.Count > 0 && !only.Contains(id)) return false;
+                if (group != null && GroupOf(id) != group) return false;
+                if (!listOnly) return true;
+                Console.WriteLine(id);
+                return false;
+            }
+
             var total = Stopwatch.StartNew();
 
             if (Want("key:covers_all_fields")) Report("key:covers_all_fields", KeyCoversAllFields());
@@ -106,11 +159,118 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 }
             }
 
+            // K1b: 写した K1a の契約の例と await の地図を、既定の中核の adapter で流し、写した期待を当てる（台本の写しと adapter の照合）。
+            var copies = OneStarMaker.Tests.SceneSystem.KernelComparison.KernelCopyExpectations.All();
+            foreach (var script in OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonCases.K1aCopies())
+            {
+                string id = "k1a-copy:" + script.Id;
+                if (!Want(id)) continue;
+                if (!copies.TryGetValue(script.Id, out var expectations))
+                {
+                    Fail(id, "写した期待が無い", null);
+                    continue;
+                }
+
+                var trace = OneStarMaker.Tests.SceneSystem.KernelComparison.KernelDriver.Run(script);
+                string? err = OneStarMaker.Tests.SceneSystem.KernelComparison.KernelCopyExpectations.Check(script, trace, expectations);
+                if (err == null) Pass(id, "steps=" + script.Steps.Length + " expectations=" + expectations.Length);
+                else Fail(id, err + "\n" + trace.Dump(), null);
+            }
+
+            // K1b: 同じシナリオを、Δ を全部外した変種（today）で探索する（HANDOFF §5 の変種の除外だけを外す）。
+            // 生成の 4 シナリオでは、同じ探索で台本の生成の候補も集める（gen-sync）。
+            var collectors = new Dictionary<string, KernelScriptGenerator.Collector>();
+            foreach (ScenarioSpec s0 in KernelScenarios.All())
+            {
+                string id = "explore-today:" + s0.Id;
+                if (!Want(id)) continue;
+                ScenarioSpec s = s0.AsToday();
+                KernelScriptGenerator.Collector? collector = Array.IndexOf(KernelScriptGenerator.Scenarios, s0.Id) >= 0
+                    ? new KernelScriptGenerator.Collector(s) : null;
+                ExploreResult r = KernelExplorer.Explore(s, collector);
+                if (collector != null && r.Status == "PASS") collectors[s0.Id] = collector;
+                string goals = "goals=" + Count(r.Reached & s.Goals) + "/" + Count(s.Goals);
+                string stats = Stats(r) + " " + goals;
+                if (r.Status == "PASS") Pass(id, stats);
+                else if (r.Status == "INCOMPLETE")
+                {
+                    _incomplete++;
+                    Console.WriteLine("INCOMPLETE " + id + " " + stats + "\n    " + r.Violation);
+                }
+                else Fail(id, stats + "\n    " + r.Violation, r.Trace);
+            }
+
+            // K1b: 生成した台本（HANDOFF §2.3 の「台本の生成」、AC-2 の (4)）。
+            if (Want("gen-sync"))
+            {
+                var sw = Stopwatch.StartNew();
+                string? err = null;
+                var list = new List<KernelScriptGenerator.Collector>();
+                foreach (string sid in KernelScriptGenerator.Scenarios)
+                {
+                    if (collectors.TryGetValue(sid, out var c))
+                    {
+                        list.Add(c);
+                        continue;
+                    }
+
+                    ScenarioSpec spec = KernelScenarios.All().First(x => x.Id == sid).AsToday();
+                    var nc = new KernelScriptGenerator.Collector(spec);
+                    ExploreResult r = KernelExplorer.Explore(spec, nc);
+                    if (r.Status != "PASS")
+                    {
+                        err = sid + " の探索が " + r.Status + ": " + r.Violation;
+                        break;
+                    }
+
+                    list.Add(nc);
+                }
+
+                err ??= KernelScriptGenerator.Sync(list);
+                string stats = "scripts=" + list.Sum(c => c.BestOf.Count) + " kinds=" + list.Sum(c => c.Seen.Count)
+                               + " seconds=" + sw.Elapsed.TotalSeconds.ToString("F1");
+                if (err == null) Pass("gen-sync", stats);
+                else Fail("gen-sync", stats + "\n    " + err, null);
+            }
+
+            if (Want("gen-reach"))
+            {
+                List<string> errors = KernelScriptGenerator.Reach();
+                string stats = "scripts=" + OneStarMaker.Tests.SceneSystem.KernelComparison.GeneratedCases.All().Length
+                               + " not_compared=" + OneStarMaker.Tests.SceneSystem.KernelComparison.GeneratedCases.NotCompared.Length;
+                if (errors.Count == 0) Pass("gen-reach", stats);
+                else Fail("gen-reach", stats + "\n    " + string.Join("\n    ", errors.Take(20)), null);
+            }
+
+            // K1b: 行の記号 Δ1.c の記録の条件（Unity の自己検査と同じ関数）。
+            if (Want("row-delta1c"))
+            {
+                string? why = OneStarMaker.Tests.SceneSystem.KernelComparison.KernelSelfChecks.RowDelta1cOnlyForParentWait();
+                if (why == null) Pass("row-delta1c", "");
+                else Fail("row-delta1c", why, null);
+            }
+
+            if (listOnly) return 0;
+
             int executed = _pass + _fail + _incomplete;
             Console.WriteLine("TOTAL pass=" + _pass + " fail=" + _fail + " incomplete=" + _incomplete
                               + " seconds=" + total.Elapsed.TotalSeconds.ToString("F1"));
             return _fail == 0 && _incomplete == 0 && executed > 0 ? 0 : 1;
         }
+
+        private const string GroupK1a = "k1a";
+        private const string GroupK1b = "k1b";
+
+        /// <summary>
+        /// 検査の群。K1a の検査（key・case・hazard・explore）と、K1b の検査（それ以外: k1a-copy・explore-today・gen-sync・gen-reach・row-delta1c）。
+        /// CI の job の所要を上限の内に収めるために 2 つの job へ分ける単位で、2 つの群の所要はほぼ半分ずつ（HANDOFF K1b §6.8）。
+        /// gen-sync は同じ run の explore-today の探索の結果を使うので、explore-today と同じ群に置く。
+        /// </summary>
+        private static string GroupOf(string id)
+            => id.StartsWith("key:", StringComparison.Ordinal) || id.StartsWith("case:", StringComparison.Ordinal)
+               || id.StartsWith("hazard:", StringComparison.Ordinal) || id.StartsWith("explore:", StringComparison.Ordinal)
+                ? GroupK1a
+                : GroupK1b;
 
         private static int Count(Goal g)
         {

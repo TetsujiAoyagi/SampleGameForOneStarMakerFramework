@@ -109,9 +109,12 @@ namespace OneStarMaker.SceneKernelOfflineTests
             "PortInstance.SlotTakenAt",
             "PortInstance.EndedAt",
             "FakeKernelPort.Violations",
+            "FakeKernelPort.Rows",
             "FakeKernelPort.Goals",
             "FakeKernelPort.EffectsHash",
             "FakeKernelPort.Sequence",
+            // 変種の行の記号の記録の受け手（K1b）。出力だけに使い、規則の判定に使わない。
+            "KernelContractVariant.RowRecorder",
         };
 
         /// <summary>検査の側の誤りを入れる口（判定 C の P37 が一時に名前を足す）。通常は空。</summary>
@@ -446,9 +449,12 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal static (SceneKernel, FakeKernelPort) NewPair(ScenarioSpec spec, bool? backward)
         {
             var port = new FakeKernelPort(spec);
-            SceneKernel kernel = backward.HasValue
-                ? new SceneKernel(spec.Definitions, port, backward.Value)
-                : new SceneKernel(spec.Definitions, port);
+            if (spec.Today) port.Rows = new OneStarMaker.Tests.SceneSystem.KernelComparison.RowRecorder();
+            SceneKernel kernel = spec.Today
+                ? new SceneKernel(spec.Definitions, port, backward ?? false, OneStarMaker.Tests.SceneSystem.KernelComparison.Variants.Today(null, port.Rows))
+                : backward.HasValue
+                    ? new SceneKernel(spec.Definitions, port, backward.Value)
+                    : new SceneKernel(spec.Definitions, port);
             port.Kernel = kernel;
             return (kernel, port);
         }
@@ -675,7 +681,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
         // ── 探索 ─────────────────────────────────────────────────────
 
-        private struct Node
+        internal struct Node
         {
             internal int Parent;
             internal Ev Event;
@@ -685,9 +691,13 @@ namespace OneStarMaker.SceneKernelOfflineTests
             internal ulong KeyB;
             /// <summary>経路のどこかで、受け手から同期の API が出た（前から見る中核と後ろから見る中核の状態が分かれうる）。</summary>
             internal bool Reacted;
+            /// <summary>生成（KernelScriptGenerator）: 経路のどこかで、同期の段の開始と完了の間に別の入力が挟まった。</summary>
+            internal bool GenDoomed;
+            /// <summary>生成: 最後の歩で始まり、まだ完了していない ScopeRelease の個体（-1 なら無し、-2 なら 2 つ以上）。</summary>
+            internal int GenOpen;
         }
 
-        private sealed class Successor
+        internal sealed class Successor
         {
             internal Ev Event;
             internal ulong KeyA;
@@ -698,6 +708,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
             internal bool Reacted;
             internal bool C1Compared;
             internal Goal Goals;
+            /// <summary>生成: 遷移の種類（collector の在る時だけ）。</summary>
+            internal string? Kind;
+            /// <summary>生成: この歩で始まった ScopeRelease の数と、1 つの時のその個体。</summary>
+            internal int SrStarted;
+            internal int SrCanon = -1;
         }
 
         private sealed class Expansion
@@ -718,7 +733,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             return path;
         }
 
-        internal static ExploreResult Explore(ScenarioSpec spec)
+        internal static ExploreResult Explore(ScenarioSpec spec, KernelScriptGenerator.Collector? collector = null)
         {
             var sw = Stopwatch.StartNew();
             var result = new ExploreResult();
@@ -728,7 +743,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             (SceneKernel k0, FakeKernelPort p0) = NewPair(spec, false);
             p0.AfterEvent();
             (ulong a0, ulong b0) = KeyOf(k0);
-            nodes.Add(new Node { Parent = -1, Depth = 0, EffectsHash = p0.EffectsHash, KeyA = a0, KeyB = b0 });
+            nodes.Add(new Node { Parent = -1, Depth = 0, EffectsHash = p0.EffectsHash, KeyA = a0, KeyB = b0, GenOpen = -1 });
             seen.Add((a0, b0));
             var level = new List<int> { 0 };
             while (level.Count > 0 && result.Violation == null)
@@ -736,7 +751,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 var expansions = new Expansion[level.Count];
                 Parallel.For(0, level.Count, i =>
                 {
-                    expansions[i] = Expand(spec, nodes, level[i]);
+                    expansions[i] = Expand(spec, nodes, level[i], collector != null);
                 });
 
                 var next = new List<int>();
@@ -771,12 +786,16 @@ namespace OneStarMaker.SceneKernelOfflineTests
                             break;
                         }
 
+                        collector?.Offer(nodes, level[i], s);
                         if (!seen.Add((s.KeyA, s.KeyB))) continue;
+                        Node parentNode = nodes[level[i]];
                         nodes.Add(new Node
                         {
-                            Parent = level[i], Event = s.Event, Depth = nodes[level[i]].Depth + 1,
+                            Parent = level[i], Event = s.Event, Depth = parentNode.Depth + 1,
                             EffectsHash = s.EffectsHash, KeyA = s.KeyA, KeyB = s.KeyB,
-                            Reacted = nodes[level[i]].Reacted || s.Reacted,
+                            Reacted = parentNode.Reacted || s.Reacted,
+                            GenDoomed = parentNode.GenDoomed || (parentNode.GenOpen != -1 && !KernelScriptGenerator.Completes(parentNode, s.Event)),
+                            GenOpen = s.SrStarted == 0 ? -1 : s.SrStarted == 1 ? s.SrCanon : -2,
                         });
                         next.Add(nodes.Count - 1);
                         if (nodes.Count > MaxStates)
@@ -819,7 +838,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             return list;
         }
 
-        private static Expansion Expand(ScenarioSpec spec, List<Node> nodes, int index)
+        private static Expansion Expand(ScenarioSpec spec, List<Node> nodes, int index, bool collect)
         {
             var ex = new Expansion();
             Node node;
@@ -863,7 +882,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             {
                 if (!spec.Reentry)
                 {
-                    ex.Successors.Add(Run(spec, path, node.Reacted, e, first ? (k, p) : ((SceneKernel, FakeKernelPort)?)null, out _));
+                    ex.Successors.Add(Run(spec, path, node.Reacted, e, first ? (k, p) : ((SceneKernel, FakeKernelPort)?)null, out _, collect));
                     first = false;
                     continue;
                 }
@@ -896,12 +915,32 @@ namespace OneStarMaker.SceneKernelOfflineTests
         }
 
         private static Successor Run(ScenarioSpec spec, Ev[] path, bool pathReacted, Ev e, (SceneKernel, FakeKernelPort)? reuse,
-            out List<EncounteredPoint> encountered)
+            out List<EncounteredPoint> encountered, bool collect = false)
         {
             (SceneKernel k, FakeKernelPort p) = reuse ?? Replay(spec, path, path.Length, false);
             int before = p.Violations.Count;
             var s = new Successor { Event = e };
+            string? kindHead = null;
+            List<PendingStage>? srBefore = null;
+            if (collect)
+            {
+                kindHead = KernelScriptGenerator.KindHead(p, e);
+                srBefore = p.Pending.Where(x => x.Stage == KernelStage.ScopeRelease).ToList();
+                p.Rows?.Rows.Clear();
+            }
+
             Apply(p, e, out bool reacted);
+            if (collect)
+            {
+                s.Kind = kindHead + "|" + (p.Rows == null || p.Rows.Rows.Count == 0 ? "-" : string.Join(" ", p.Rows.Rows));
+                foreach (PendingStage x in p.Pending)
+                {
+                    if (x.Stage != KernelStage.ScopeRelease || srBefore!.Contains(x)) continue;
+                    s.SrStarted++;
+                    s.SrCanon = p.Instances[x.InstanceId].Canon;
+                }
+            }
+
             s.Reacted = reacted;
             encountered = new List<EncounteredPoint>(p.Encountered);
             p.Encountered.Clear();

@@ -77,10 +77,13 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal readonly HazardSpec? Hazard;
         internal readonly Goal Goals;
         internal readonly string Note;
+        /// <summary>契約の変更を外した変種（K1b の today）で探索する（explore-today）。既定は K1a の中核。</summary>
+        internal readonly bool Today;
 
         internal ScenarioSpec(string id, KernelDefinitions definitions, int[] budget, int[] maxGeneration, int[] addable,
-            bool[] removable, (int, int)[] addChildPairs, bool reentry, HazardSpec? hazard, Goal goals, string note)
+            bool[] removable, (int, int)[] addChildPairs, bool reentry, HazardSpec? hazard, Goal goals, string note, bool today = false)
         {
+            Today = today;
             Id = id;
             Definitions = definitions;
             Budget = budget;
@@ -93,6 +96,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
             Goals = goals;
             Note = note;
         }
+    }
+
+    internal static class ScenarioSpecs
+    {
+        /// <summary>同じシナリオを、Δ を全部外した変種（today）で探索する写し。</summary>
+        internal static ScenarioSpec AsToday(this ScenarioSpec s)
+            => new ScenarioSpec(s.Id, s.Definitions, (int[])s.Budget.Clone(), s.MaxGeneration, s.Addable, s.Removable, s.AddChildPairs,
+                s.Reentry, s.Hazard, s.Goals, s.Note, true);
     }
 
     /// <summary>定義を書くための短い形。"P" = 根、"C:P:req" = P の必須の子、inc = 逐次、dem = 要求。</summary>
