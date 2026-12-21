@@ -73,8 +73,12 @@ namespace OneStarMaker.Runtime.Streaming
             var request = _parent != null
                 ? _scenes.AddChild(_parent, cellId, default, options)
                 : _scenes.Add(cellId, default, options);
-            if (observation == null) return request.AsUniTask().AsUniTask();
+            return observation == null ? request.AsUniTask().AsUniTask() : ObserveAdd(request, observation);
+        }
 
+        // Keep the outcome callback and its capture off the plain Add path.
+        private static UniTask ObserveAdd(SceneRequest request, StreamingAttempt observation)
+        {
             // The synchronous return carries the accepted generation, even if Find has already moved on.
             if (request.Instance is SceneInstance { Owner: SceneDirector director } instance)
             {

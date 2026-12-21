@@ -119,6 +119,36 @@ namespace OneStarMaker.Tests.Streaming
             }
         }
 
+        [TestCase(1)]
+        [TestCase(2)]
+        [TestCase(3)]
+        public void ObservationClockFailureDoesNotChangeDispatchOrBackendException(int failOnRead)
+        {
+            var backend = new TraceBackend();
+            var backendError = new InvalidOperationException("backend error");
+            if (failOnRead == 3) backend.Add = (_, _) => throw backendError;
+            var reads = 0;
+            var controller = Controller(backend, candidates: 1, clock: () =>
+            {
+                if (++reads == failOnRead) throw new InvalidOperationException("observation clock");
+                return reads;
+            });
+
+            if (failOnRead == 3)
+                Assert.That(Assert.Throws<InvalidOperationException>(() => controller.Tick(Near)), Is.SameAs(backendError));
+            else
+                Assert.DoesNotThrow(() => controller.Tick(Near));
+            CollectionAssert.AreEqual(new[] { "IsLoaded " + A, "Add " + A + " 0" }, backend.Calls);
+            Assert.That(Detail().Any(row => Stage(row) == "TickEnd"), Is.False);
+
+            backend.Add = (_, _) => UniTask.CompletedTask;
+            controller.Tick(Near);
+            Assert.That(backend.Calls.Count(call => call == "Add " + A + " 0"), Is.EqualTo(2));
+            var recovered = Detail().Single(row => Stage(row) == "TickEnd").Payload.StreamingStats;
+            Assert.That((recovered.Tick, recovered.FullSnapshot, recovered.FirstPolicyEvaluation),
+                Is.EqualTo(((long?)2, (bool?)true, (bool?)false)));
+        }
+
         [Test]
         public void LevelAndRateLimitKeepPolicyIndependent()
         {
@@ -259,7 +289,16 @@ namespace OneStarMaker.Tests.Streaming
             controller.Tick(Near);
             Publish(request, second, SceneRequestStatus.Ready);
             rows = _sink.Records.Append(Stable(director.DirectorObservationId, second.Sequence, 220_000)).ToArray();
-            Assert.That(StreamingObservationReader.Wait(rows, A), Is.EqualTo(((long?)null, (long?)null, 20_000L)));
+            Assert.That(StreamingObservationReader.Wait(rows, A), Is.EqualTo(((long?)null, (long?)null, (long?)20_000)));
+
+            _sink.ClearRecords();
+            request = new SceneRequest(A, second, false, default);
+            controller = Controller(new SceneDirectorStreamingBackend(scenes), candidates: 1,
+                clock: ScriptedClock(100_000, 120_000, 122_000, 240_000));
+            controller.Tick(Near);
+            Publish(request, second, SceneRequestStatus.Ready);
+            rows = _sink.Records.Prepend(Stable(director.DirectorObservationId, second.Sequence, 90_000)).ToArray();
+            Assert.That(StreamingObservationReader.Wait(rows, A), Is.EqualTo(((long?)20_000, (long?)20_000, (long?)null)));
         }
 
         [Test]

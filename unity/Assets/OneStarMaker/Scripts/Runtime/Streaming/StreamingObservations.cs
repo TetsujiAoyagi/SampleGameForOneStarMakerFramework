@@ -41,11 +41,19 @@ namespace OneStarMaker.Runtime.Streaming
 
         internal bool BeginTick(long tick)
         {
-            RefreshLevel();
-            if (_level == TelemetryLevel.Off) return false;
-            _tick = tick;
-            _buffering = true;
-            return true;
+            try
+            {
+                RefreshLevel();
+                if (_level == TelemetryLevel.Off) return false;
+                _tick = tick;
+                _buffering = true;
+                return true;
+            }
+            catch (Exception)
+            {
+                InvalidateDetail();
+                return false;
+            }
         }
 
         private void RefreshLevel()
@@ -63,6 +71,19 @@ namespace OneStarMaker.Runtime.Streaming
         }
 
         internal void ObservePolicy(StreamingCandidateSet set, int focusCount, List<(string cellId, float distance)> desired,
+            HashSet<string> retain, HashSet<string> loaded, HashSet<string> adding, HashSet<string> removing)
+        {
+            try
+            {
+                CapturePolicy(set, focusCount, desired, retain, loaded, adding, removing);
+            }
+            catch (Exception)
+            {
+                InvalidateDetail();
+            }
+        }
+
+        private void CapturePolicy(StreamingCandidateSet set, int focusCount, List<(string cellId, float distance)> desired,
             HashSet<string> retain, HashSet<string> loaded, HashSet<string> adding, HashSet<string> removing)
         {
             RefreshLevel();
@@ -110,56 +131,78 @@ namespace OneStarMaker.Runtime.Streaming
             if (_summaryTrace != 0 && (_policyTime - _lastSummary < 1_000_000 || counts == _summary)) return;
 
             if (_summaryTrace == 0) _summaryTrace = AppTelemetry.GenerateId();
-            _lastSummary = _policyTime;
-            _summary = counts;
             var fields = new StreamingStatsFields(tick: _tick, candidateCount: _candidateCount,
                 focusCount: focusCount, desiredCount: desired.Count, reportedResidentCount: loaded.Count,
                 outsideRetainResidentCount: outside, backlog: backlog);
             _rows.Add(StreamingTelemetry.Create(_session!, _summaryTrace, TelemetryLevel.Summary,
                 TelemetryPayload.ForStreamingStats(null, "Summary", fields)));
+            _lastSummary = _policyTime;
+            _summary = counts;
         }
 
         internal StreamingAttempt? Issued(string identity, bool add, int? priority = null)
         {
-            if (!CurrentInterval()) return null;
-            var attempt = new StreamingAttempt(_session!, _verboseTrace, _tick, identity, add);
-            Emit(add ? "AddIssued" : "RemoveIssued", identity,
-                new StreamingStatsFields(observationMicroseconds: _clock(), detailSequence: NextSequence(),
-                    tick: _tick, priority: priority), span: attempt.Span);
-            return attempt;
+            try
+            {
+                if (!CurrentInterval()) return null;
+                var attempt = new StreamingAttempt(_session!, _verboseTrace, _tick, identity, add);
+                Emit(add ? "AddIssued" : "RemoveIssued", identity,
+                    new StreamingStatsFields(observationMicroseconds: _clock(), detailSequence: NextSequence(),
+                        tick: _tick, priority: priority), span: attempt.Span);
+                return attempt;
+            }
+            catch (Exception)
+            {
+                InvalidateDetail();
+                return null;
+            }
         }
 
         internal void Bound(StreamingAttempt attempt)
         {
-            if (attempt.InstanceSequence == 0 || !CurrentInterval(attempt)) return;
-            Emit("AddBound", attempt.Identity, new StreamingStatsFields(observationMicroseconds: _clock(),
-                detailSequence: NextSequence(), tick: attempt.Tick, directorObservationId: attempt.DirectorObservationId),
-                parent: attempt.Span, instanceSequence: attempt.InstanceSequence);
+            try
+            {
+                if (attempt.InstanceSequence == 0 || !CurrentInterval(attempt)) return;
+                Emit("AddBound", attempt.Identity, new StreamingStatsFields(observationMicroseconds: _clock(),
+                    detailSequence: NextSequence(), tick: attempt.Tick, directorObservationId: attempt.DirectorObservationId),
+                    parent: attempt.Span, instanceSequence: attempt.InstanceSequence);
+            }
+            catch (Exception)
+            {
+                InvalidateDetail();
+            }
         }
 
         internal void Ended(StreamingAttempt attempt, bool success)
         {
-            if (!CurrentInterval(attempt)) return;
-            var outcome = attempt.IsAdd
-                ? (attempt.Outcome ?? (success ? StreamingAddEnd.Completed : StreamingAddEnd.Unknown)).ToString()
-                : success ? "Completed" : "Unknown";
-            Emit(attempt.IsAdd ? "AddEnded" : "RemoveEnded", attempt.Identity,
-                new StreamingStatsFields(observationMicroseconds: _clock(), detailSequence: NextSequence(),
-                    tick: attempt.Tick, outcome: outcome), parent: attempt.Span, success: success);
+            try
+            {
+                if (!CurrentInterval(attempt)) return;
+                var outcome = attempt.IsAdd
+                    ? (attempt.Outcome ?? (success ? StreamingAddEnd.Completed : StreamingAddEnd.Unknown)).ToString()
+                    : success ? "Completed" : "Unknown";
+                Emit(attempt.IsAdd ? "AddEnded" : "RemoveEnded", attempt.Identity,
+                    new StreamingStatsFields(observationMicroseconds: _clock(), detailSequence: NextSequence(),
+                        tick: attempt.Tick, outcome: outcome), parent: attempt.Span, success: success);
+            }
+            catch (Exception)
+            {
+                InvalidateDetail();
+            }
         }
 
         internal void EndTick(bool success)
         {
-            if (success && CurrentInterval())
-            {
-                Emit("TickEnd", null, new StreamingStatsFields(observationMicroseconds: _policyTime,
-                    detailSequence: NextSequence(), tick: _tick, candidateCount: _candidateCount,
-                    fullSnapshot: _snapshot, firstPolicyEvaluation: _tick == 1));
-            }
-
-            _buffering = false;
             try
             {
+                if (success && CurrentInterval())
+                {
+                    Emit("TickEnd", null, new StreamingStatsFields(observationMicroseconds: _policyTime,
+                        detailSequence: NextSequence(), tick: _tick, candidateCount: _candidateCount,
+                        fullSnapshot: _snapshot, firstPolicyEvaluation: _tick == 1));
+                }
+
+                _buffering = false;
                 foreach (var record in _rows)
                 {
                     RefreshLevel();
@@ -167,11 +210,20 @@ namespace OneStarMaker.Runtime.Streaming
                     StreamingTelemetry.Write(record);
                 }
             }
+            catch (Exception)
+            {
+                InvalidateDetail();
+            }
             finally
             {
+                _buffering = false;
                 _rows.Clear();
             }
         }
+
+        // A broken observation cannot stop dispatch or replace a backend exception. Abandon
+        // the detailed interval so the next Tick starts with a complete candidate snapshot.
+        private void InvalidateDetail() => _verboseTrace = 0;
 
         private bool CurrentInterval(StreamingAttempt? attempt = null)
         {
