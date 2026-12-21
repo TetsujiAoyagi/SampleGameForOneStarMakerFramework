@@ -228,6 +228,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 else Fail("gen-reach", stats + "\n    " + string.Join("\n    ", errors.Take(20)), null);
             }
 
+            // K1b: 行の記号 Δ1.c の記録の条件（Unity の自己検査と同じ関数）。
+            if (Want("row-delta1c"))
+            {
+                string? why = OneStarMaker.Tests.SceneSystem.KernelComparison.KernelSelfChecks.RowDelta1cOnlyForParentWait();
+                if (why == null) Pass("row-delta1c", "");
+                else Fail("row-delta1c", why, null);
+            }
+
             int executed = _pass + _fail + _incomplete;
             Console.WriteLine("TOTAL pass=" + _pass + " fail=" + _fail + " incomplete=" + _incomplete
                               + " seconds=" + total.Elapsed.TotalSeconds.ToString("F1"));

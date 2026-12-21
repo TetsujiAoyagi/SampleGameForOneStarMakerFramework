@@ -572,6 +572,7 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
 
 ### 6.3 実装結果
 
+- この節は implementation head `aedd661c` の時点の記録である。外部実装レビュー（PR #318 のコメント 7906413105）の反映で生成の数と答えの数が変わった。変わった値は §6.4 にある。
 - 作った物: §3 の責務マップのとおり。`Core/` に台本・観測・比べる関数・中核の adapter・写した 36 件と期待・K1b の台本（§5 の表の 30 本と D1 の golden）・生成した台本（`GeneratedCases.cs`）・自己検査の材料、Unity の側に Director の adapter と double と test、中核に `KernelContractVariant` と 5 つの Δ の切替、.NET に `k1a-copy`・`explore-today`・`gen-sync`・`gen-reach` の行と生成器（`KernelScriptGenerator.cs`）。README は `Tests/Scene/KernelComparison/README.md`（新）と `tools/SceneKernelOfflineTests/README.md`（K1b の行と「K1b の変種と生成」の節）。
 - 生成した台本: 4 シナリオの遷移の種類 569 のうち 546 本を写した（`single` 71、`ondemand_exit` 152、`required` 111、`chain` 212）。本数の上限（63,157）で落とした種類は無い。写せなかった 23 種類は全部、`ScopeRelease` が処理待ちの間の `Add`・`Remove`（相手の段が `…/ScopeRelease`）で、`GeneratedCases.NotCompared` に「同期の段の間に入力が挟まる」と残した（比べていない）。
 - Q19: 生成の中に「開始と `Complete` の間に別の入力が在る」候補が在る（上の 23 種類と、写せる候補を長い列から拾った種類）。そのため Q19 は無しにしない。B が「挟まっていても削る」誤りを生成器に入れて作り直した file で `gen-reach` を流し、`最後の歩の直前の中核の状態が、探索の経路と違う` で `FAIL` になる事を確かめた（作り直した file は戻した）。`gen-reach` は、狙った遷移の直前の中核の状態（`KernelSnapshot` の hash を `GeneratedTarget` に入れる）を、台本を再生した中核と比べる。§2.3 の「狙った遷移と行の記号まで実際に届く」を、届いた時点の状態まで含めて確かめる形にした（B 適応）。
@@ -588,6 +589,25 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
   - Unity の限定 run（`-Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'`、見張り付き、自然終了で強制停止なし）: 1,232 件全部 Passed、step `passed`・exit 0。`K1B` の答えの行 38,556 行（612 本 × 7 組 × 9 種類）、`K1B-SELF` 2,464 行全部 PASS、`K1B-COST` の最大は 38 ms（`state_notice_vs_transition`）・89 frame（`remove_in_ready_notice_waits_for_ancestor`）、`K1B-ROW` は 14 行全部 1 本以上。
 - 答えの概況（分類は判定 C。§2.4）: `today` で全部の種類が `MATCH` の台本は 2 本、`notice` を除いて全部 `MATCH` は 229 本（生成 195 本）。`notice` は 603 本で `MISMATCH` で、D1 の (d) の 1 項目（最初の PreLoading の通知のその場の状態）が全部の台本の最初の違いになる。`today` の `UNVERIFIED` は 7 本（`ancestor_with_own_demand_survives`・`child_end_restarts_parent`・`demand_lost_in_two_branches`・`demand_lost_together_withdraws_all`・`ondemand_child_starts_at_parent_active`・`reentry_follows_creation_order`・`release_failed_waits_children`）。
 - 未検証: §5 の誤った実装の patch の run（AC-5 の (1)。判定 C）は、Q18・Q19 を除いて B は流していない。`Δ6.c` の `EFFECTIVE` は 0 本（§6.2 の判断）。
+
+### 6.4 外部実装レビュー（7906413105、読んだ head `aedd661c`）の反映
+
+外部実装レビューは阻害の指摘を 2 件（どちらも P1）出した。どちらも code と生成した台本で確かめ、指摘のとおりだった。凍結した §2.3 の中の実装の誤りなので、計画は変えずに B で直した。
+
+- **P1-1: 必須の子の居ない台本に `Δ1.c` が付く。** `KernelGuards.RemoveMustWait` は「自分の Ready を待つ」（`RemoveUntilReady && !Ready`）と「必須の子として親を待つ」の OR で、`SceneKernel.Remove` はどちらで真になっても `Δ1.c` を記録していた。根 A への締切の後の 2 回目の Remove（`gen_single_046`）が `Δ1.c Δ1.ii` を狙いに持っていた。
+  - 直し: 親を待つ側を `KernelGuards.RemoveWaitsForParent` に切り出し（`RemoveMustWait` の判定の論理は同じ）、`Δ1.c` はそれが真の時だけ記録する。既定の中核は行を記録しないので、振る舞いは変わらない（下の AC-1 の (6)）。
+  - 検査: 自己検査 `row_delta1c_only_for_parent_wait`（Unity の `K1B-SELF` と .NET の `row-delta1c`）。根への 2 回の Remove では `Δ1.c` を記録せず、`remove_required_child_before_parent_ready` では記録する。
+- **P1-2: `gen-reach` が `ScopeRelease` の解放の失敗と成功を取り違えても通る。** 狙いが `Complete ScopeRelease` の時、`gen-reach` は種類を判定せずに通していた。`gen_single_033`（失敗）と `034`（成功）は、直前の状態の hash も行の記号も同じで、生成器が失敗用の `Arm` を落としても `gen-sync` と `gen-reach` が通った。
+  - 直し: 中核の adapter（`KernelDriver.SyncCompleted`）が、開始の中で終えた同期の段を「個体 段.結果」で終えた順に記録する（観測ではなく、比べない）。生成器は、狙いが同期の段の Complete の時に、`GeneratedTarget` の末尾へ `|sync=<削った Complete の 個体 段.結果 の列>` を書く。`gen-reach` は、最後の歩の中で adapter が終えた同期の段に、その列が同じ順で在る事（部分列）を確かめる。
+- **誤りを入れて赤になる事の確かめ（B の確かめ。判定の入力ではない）:** (a) 生成器で失敗用の `Arm` を落として作り直した file: `gen-sync` は PASS、`gen-reach` は `gen_single_033`・`gen_required_059` で `最後の歩で同期の段が狙いのとおりに終わらない` の FAIL。(b) 中核で `Δ1.c` を無条件に記録: `row-delta1c` と `gen-sync` が FAIL。どちらも戻した。
+- **生成し直した結果:** 遷移の種類 563 のうち 540 本を写した（前は 569 のうち 546 本）。減った 6 種類は、根の保留に誤って `Δ1.c` が付いて別の種類になっていた物で、本来の種類にまとまった。写せなかった 23 種類は前と同じ（`NotCompared`）。
+- **確かめた事（この反映の working tree）:**
+  - .NET の引数なしの run 1 回: 192 件全部 `PASS`（`row-delta1c` が増えた）、`INCOMPLETE` 無し、534.6 秒、exit 0。
+  - AC-1 の (6) の B の確かめ: K1a の 96 件の行を、所要を除いて base `5c35a1a7` の run の行と照らし、96 行とも同じ。
+  - AC-1 の (5): `netstandard2.1`・`LangVersion` 9.0 の一時の csproj で build 成功、`Kernel/` の `#if` 0 件。`pwsh tools/contract-audit.ps1`: 違反なし。`pwsh tools/docs-audit.ps1`: errors 0（warnings 6 は他の HANDOFF）。
+  - Unity の限定 run（`-Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'`、見張り付き、自然終了で強制停止なし）: 1,221 件全部 Passed、step `passed`・exit 0。`K1B` の答えの行 38,178 行（606 本 × 7 組 × 9 種類）、`K1B-SELF` 2,441 行全部 PASS、`K1B-ROW` は 14 行全部 1 本以上。`K1B-COST` の最大は 229 ms（`gen_required_053`）・89 frame（`remove_in_ready_notice_waits_for_ancestor`）。ms は .NET の全件の run と同時に流した時の壁時計で、前回の 38 ms より大きい。frame の最大は前回と同じ。
+  - 行ごとの `EFFECTIVE`（その行を使った台本のうち、その Δ だけを入れた変種で today と観測が変わった本数）: `Δ1.i` 5、`Δ1.ii` 52、`Δ1.a` 19、`Δ1.b` 18、`Δ1.c` 16、`Δ1.d` 45、`Δ4` 28、`Δ5` 2、`Δ6.b` 2、`Δ6.d` 1、`Δ7.i` 19、`Δ7.iii` 23。`Δ6.a`・`Δ6.c` は前と同じく 0 本（§6.2 の判断のまま）。
+  - 答えの概況: `today` で全部の種類が `MATCH` の台本は 2 本、`notice` を除いて全部 `MATCH` は 225 本（生成 191 本）、`notice` の `MISMATCH` は 597 本。`today` の `UNVERIFIED` は 7 本（§6.3 と同じ台本）。
 
 ## 7. Phase C
 

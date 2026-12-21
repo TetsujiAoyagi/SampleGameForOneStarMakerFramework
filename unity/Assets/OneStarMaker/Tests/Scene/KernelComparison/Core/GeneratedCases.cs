@@ -3,6 +3,7 @@
 // 生成した台本（HANDOFF K1b §2.3 の「台本の生成」）。手で編集しない。
 // 作り直し: dotnet run --project tools/SceneKernelOfflineTests -c Release -- --write-generated
 // 各台本の GeneratedTarget は「シナリオ|入力の種類 相手の段|行の記号|state=最後の歩の直前の中核の状態の hash」で、最後の歩が狙った遷移である。
+// 狙いが同期の段の Complete（台本では削った歩）なら、末尾に「|sync=最後の歩の中で終える同期の段の 個体 段.結果 の列」が付く。
 
 using OneStarMaker.Runtime.SceneSystem.Kernel;
 
@@ -298,14 +299,14 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("A#0", KernelStage.PreLoad, KernelStageResult.Failed),
                     ScriptText.OnStage("A#0", KernelStage.ScopeRelease, ArmActionKind.CompleteSync, "", KernelStageResult.ReleaseFailed),
                     ScriptStep.Complete("A#0", KernelStage.PreLoadExit, KernelStageResult.Succeeded)),
-                3, true, "—", "single_plain|Complete ScopeRelease.ReleaseFailed|-|state=9e662a3ec6fb309d"),
+                3, true, "—", "single_plain|Complete ScopeRelease.ReleaseFailed|-|state=9e662a3ec6fb309d|sync=A#0 ScopeRelease.ReleaseFailed"),
             new ComparisonScript("gen_single_034",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
                     ScriptStep.Complete("A#0", KernelStage.PreLoad, KernelStageResult.Failed),
                     ScriptStep.Complete("A#0", KernelStage.PreLoadExit, KernelStageResult.Succeeded)),
-                2, true, "—", "single_plain|Complete ScopeRelease.Succeeded|-|state=9e662a3ec6fb309d"),
+                2, true, "—", "single_plain|Complete ScopeRelease.Succeeded|-|state=9e662a3ec6fb309d|sync=A#0 ScopeRelease.Succeeded"),
             new ComparisonScript("gen_single_035",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
@@ -383,21 +384,11 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
                     ScriptStep.Complete("A#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
-                    ScriptStep.Remove("A#0"),
-                    ScriptStep.Complete("A#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
-                    ScriptStep.Complete("A#0", KernelStage.Logic, KernelStageResult.Succeeded),
-                    ScriptStep.Remove("A#0")),
-                5, true, "Δ1", "single_plain|Remove Initializing/ViewIn|Δ1.c Δ1.ii|state=48e1356d8631700d"),
-            new ComparisonScript("gen_single_044",
-                ScriptText.Defs("A"),
-                ScriptText.Steps(
-                    ScriptStep.Add("A"),
-                    ScriptStep.Complete("A#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Complete("A#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
                     ScriptStep.Complete("A#0", KernelStage.Logic, KernelStageResult.Succeeded),
                     ScriptStep.Remove("A#0")),
                 4, true, "Δ1", "single_plain|Remove Initializing/ViewIn|Δ1.ii|state=0aab9e588efc37ff"),
-            new ComparisonScript("gen_single_045",
+            new ComparisonScript("gen_single_044",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -406,22 +397,14 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("A#0", KernelStage.Logic, KernelStageResult.Failed),
                     ScriptStep.Remove("A#0")),
                 4, true, "—", "single_plain|Remove LoadCanceled/closed/PhysicalUnload|-|state=6acc1d5f66e645e3"),
-            new ComparisonScript("gen_single_046",
-                ScriptText.Defs("A"),
-                ScriptText.Steps(
-                    ScriptStep.Add("A"),
-                    ScriptStep.Complete("A#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
-                    ScriptStep.Remove("A#0"),
-                    ScriptStep.Remove("A#0")),
-                3, true, "Δ1", "single_plain|Remove Loading/PhysicalLoad|Δ1.c Δ1.ii|state=528c274df1fa2670"),
-            new ComparisonScript("gen_single_047",
+            new ComparisonScript("gen_single_045",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
                     ScriptStep.Complete("A#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Remove("A#0")),
                 2, true, "Δ1", "single_plain|Remove Loading/PhysicalLoad|Δ1.ii|state=1641fc9ef8717e2a"),
-            new ComparisonScript("gen_single_048",
+            new ComparisonScript("gen_single_046",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -431,7 +414,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Withdraw("A#0", 0),
                     ScriptStep.Remove("A#1")),
                 5, true, "Δ1", "single_plain|Remove None/idle|Δ1.d Δ1.i|state=eb16164171e96313"),
-            new ComparisonScript("gen_single_049",
+            new ComparisonScript("gen_single_047",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -439,20 +422,20 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Add("A"),
                     ScriptStep.Remove("A#1")),
                 3, true, "Δ1", "single_plain|Remove None/idle|Δ1.i|state=ea6f6e8c9c87cf89"),
-            new ComparisonScript("gen_single_050",
+            new ComparisonScript("gen_single_048",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
                     ScriptStep.Remove("A#0")),
                 1, true, "Δ1", "single_plain|Remove PreLoading/PreLoad|Δ1.i|state=f7d71d0e14c12920"),
-            new ComparisonScript("gen_single_051",
+            new ComparisonScript("gen_single_049",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
                     ScriptStep.Remove("A#0"),
                     ScriptStep.Remove("A#0")),
                 2, true, "—", "single_plain|Remove PreLoading/closed/PreLoad|-|state=1c06ec039bd739df"),
-            new ComparisonScript("gen_single_052",
+            new ComparisonScript("gen_single_050",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -462,7 +445,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("A#0", KernelStage.ViewIn, KernelStageResult.Failed),
                     ScriptStep.Remove("A#0")),
                 5, true, "—", "single_plain|Remove PreUnloading/closed/LogicExit|-|state=e0ab8c4df6832e47"),
-            new ComparisonScript("gen_single_053",
+            new ComparisonScript("gen_single_051",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -473,18 +456,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("A#0", KernelStage.Stabled, KernelStageResult.Failed),
                     ScriptStep.Remove("A#0")),
                 6, true, "—", "single_plain|Remove PreUnloading/closed/ViewOut|-|state=9f9a8f4a56cfa799"),
-            new ComparisonScript("gen_single_054",
-                ScriptText.Defs("A"),
-                ScriptText.Steps(
-                    ScriptStep.Add("A"),
-                    ScriptStep.Complete("A#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
-                    ScriptStep.Remove("A#0"),
-                    ScriptStep.Complete("A#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
-                    ScriptStep.Complete("A#0", KernelStage.Logic, KernelStageResult.Succeeded),
-                    ScriptStep.Complete("A#0", KernelStage.ViewIn, KernelStageResult.Succeeded),
-                    ScriptStep.Remove("A#0")),
-                6, true, "Δ1", "single_plain|Remove Stable/Stabled|Δ1.c Δ1.ii|state=60e6de7e9d42498e"),
-            new ComparisonScript("gen_single_055",
+            new ComparisonScript("gen_single_052",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -494,7 +466,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("A#0", KernelStage.ViewIn, KernelStageResult.Succeeded),
                     ScriptStep.Remove("A#0")),
                 5, true, "Δ1", "single_plain|Remove Stable/Stabled|Δ1.ii|state=fa1c716687806ddc"),
-            new ComparisonScript("gen_single_056",
+            new ComparisonScript("gen_single_053",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -505,7 +477,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("A#0", KernelStage.Stabled, KernelStageResult.Succeeded),
                     ScriptStep.Remove("A#0")),
                 6, true, "—", "single_plain|Remove Stable/idle|-|state=c9181f92deeb9205"),
-            new ComparisonScript("gen_single_057",
+            new ComparisonScript("gen_single_054",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -516,16 +488,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("A#0", KernelStage.LogicExit, KernelStageResult.Succeeded),
                     ScriptStep.Remove("A#0")),
                 6, true, "—", "single_plain|Remove Unloading/closed/PhysicalUnload|-|state=874618e700ffd4ff"),
-            new ComparisonScript("gen_single_058",
-                ScriptText.Defs("A"),
-                ScriptText.Steps(
-                    ScriptStep.Add("A"),
-                    ScriptStep.Complete("A#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
-                    ScriptStep.Remove("A#0"),
-                    ScriptStep.Complete("A#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
-                    ScriptStep.Remove("A#0")),
-                4, true, "Δ1", "single_plain|Remove WaitLoadChildScene/Logic|Δ1.c Δ1.ii|state=a7f98b729caa8a22"),
-            new ComparisonScript("gen_single_059",
+            new ComparisonScript("gen_single_055",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -533,7 +496,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("A#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
                     ScriptStep.Remove("A#0")),
                 3, true, "Δ1", "single_plain|Remove WaitLoadChildScene/Logic|Δ1.ii|state=4ce1dbb7adfda8a8"),
-            new ComparisonScript("gen_single_060",
+            new ComparisonScript("gen_single_056",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -543,7 +506,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("A#0", KernelStage.Logic, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("A#0", 0)),
                 5, true, "—", "single_plain|Withdraw Initializing/ViewIn|-|state=ea375f82efb80140"),
-            new ComparisonScript("gen_single_061",
+            new ComparisonScript("gen_single_057",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -552,7 +515,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("A#0", KernelStage.Logic, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("A#0", 0)),
                 4, true, "Δ1", "single_plain|Withdraw Initializing/ViewIn|Δ1.d|state=0aab9e588efc37ff"),
-            new ComparisonScript("gen_single_062",
+            new ComparisonScript("gen_single_058",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -560,14 +523,14 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("A#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("A#0", 0)),
                 3, true, "—", "single_plain|Withdraw Loading/PhysicalLoad|-|state=3cced980f84fa64f"),
-            new ComparisonScript("gen_single_063",
+            new ComparisonScript("gen_single_059",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
                     ScriptStep.Complete("A#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("A#0", 0)),
                 2, true, "Δ1", "single_plain|Withdraw Loading/PhysicalLoad|Δ1.d|state=1641fc9ef8717e2a"),
-            new ComparisonScript("gen_single_064",
+            new ComparisonScript("gen_single_060",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -575,7 +538,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Add("A"),
                     ScriptStep.Withdraw("A#1", 0)),
                 3, true, "—", "single_plain|Withdraw None/idle|-|state=ea6f6e8c9c87cf89"),
-            new ComparisonScript("gen_single_065",
+            new ComparisonScript("gen_single_061",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -585,13 +548,13 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Withdraw("A#0", 0),
                     ScriptStep.Withdraw("A#1", 0)),
                 5, true, "Δ1", "single_plain|Withdraw None/idle|Δ1.d|state=eb16164171e96313"),
-            new ComparisonScript("gen_single_066",
+            new ComparisonScript("gen_single_062",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
                     ScriptStep.Withdraw("A#0", 0)),
                 1, true, "—", "single_plain|Withdraw PreLoading/PreLoad|-|state=f7d71d0e14c12920"),
-            new ComparisonScript("gen_single_067",
+            new ComparisonScript("gen_single_063",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -602,7 +565,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("A#0", KernelStage.ViewIn, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("A#0", 0)),
                 6, true, "—", "single_plain|Withdraw Stable/Stabled|-|state=cb01a146f7fbdda7"),
-            new ComparisonScript("gen_single_068",
+            new ComparisonScript("gen_single_064",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -612,7 +575,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("A#0", KernelStage.ViewIn, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("A#0", 0)),
                 5, true, "Δ1", "single_plain|Withdraw Stable/Stabled|Δ1.d|state=fa1c716687806ddc"),
-            new ComparisonScript("gen_single_069",
+            new ComparisonScript("gen_single_065",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -621,7 +584,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("A#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("A#0", 0)),
                 4, true, "—", "single_plain|Withdraw WaitLoadChildScene/Logic|-|state=dd22ed03ba489db7"),
-            new ComparisonScript("gen_single_070",
+            new ComparisonScript("gen_single_066",
                 ScriptText.Defs("A"),
                 ScriptText.Steps(
                     ScriptStep.Add("A"),
@@ -1539,7 +1502,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Add("D"),
                     ScriptStep.Complete("P#0", KernelStage.PreLoad, KernelStageResult.Failed),
                     ScriptStep.Complete("P#0", KernelStage.PreLoadExit, KernelStageResult.Succeeded)),
-                2, true, "—", "ondemand_exit_plain|Complete ScopeRelease.Succeeded|-|state=0d0a3e47cb823659"),
+                2, true, "—", "ondemand_exit_plain|Complete ScopeRelease.Succeeded|-|state=0d0a3e47cb823659|sync=P#0 ScopeRelease.Succeeded"),
             new ComparisonScript("gen_ondemand_exit_088",
                 ScriptText.Defs("P", "D:P:dem"),
                 ScriptText.Steps(
@@ -2893,14 +2856,14 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("P#0", KernelStage.PreLoad, KernelStageResult.Failed),
                     ScriptText.OnStage("P#0", KernelStage.ScopeRelease, ArmActionKind.CompleteSync, "", KernelStageResult.ReleaseFailed),
                     ScriptStep.Complete("P#0", KernelStage.PreLoadExit, KernelStageResult.Succeeded)),
-                3, true, "—", "required_plain|Complete ScopeRelease.ReleaseFailed|-|state=2cb3861d4e487264"),
+                3, true, "—", "required_plain|Complete ScopeRelease.ReleaseFailed|-|state=2cb3861d4e487264|sync=P#0 ScopeRelease.ReleaseFailed"),
             new ComparisonScript("gen_required_060",
                 ScriptText.Defs("P", "C:P:req"),
                 ScriptText.Steps(
                     ScriptStep.Add("C"),
                     ScriptStep.Complete("P#0", KernelStage.PreLoad, KernelStageResult.Failed),
                     ScriptStep.Complete("P#0", KernelStage.PreLoadExit, KernelStageResult.Succeeded)),
-                2, true, "—", "required_plain|Complete ScopeRelease.Succeeded|-|state=2cb3861d4e487264"),
+                2, true, "—", "required_plain|Complete ScopeRelease.Succeeded|-|state=2cb3861d4e487264|sync=P#0 ScopeRelease.Succeeded"),
             new ComparisonScript("gen_required_061",
                 ScriptText.Defs("P", "C:P:req"),
                 ScriptText.Steps(
@@ -3298,20 +3261,10 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Add("C"),
                     ScriptStep.Complete("P#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Complete("C#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
-                    ScriptStep.Remove("P#0"),
-                    ScriptStep.Complete("P#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
-                    ScriptStep.Remove("P#0")),
-                5, true, "Δ1", "required_plain|Remove WaitLoadChildScene/idle|Δ1.c Δ1.ii|state=527ca698eef0e734"),
-            new ComparisonScript("gen_required_096",
-                ScriptText.Defs("P", "C:P:req"),
-                ScriptText.Steps(
-                    ScriptStep.Add("C"),
-                    ScriptStep.Complete("P#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
-                    ScriptStep.Complete("C#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Complete("P#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
                     ScriptStep.Remove("P#0")),
                 4, true, "Δ1", "required_plain|Remove WaitLoadChildScene/idle|Δ1.ii|state=566d90d98a59be6a"),
-            new ComparisonScript("gen_required_097",
+            new ComparisonScript("gen_required_096",
                 ScriptText.Defs("P", "C:P:req"),
                 ScriptText.Steps(
                     ScriptStep.Add("C"),
@@ -3323,7 +3276,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("C#0", KernelStage.Logic, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("C#0", 0)),
                 7, true, "—", "required_plain|Withdraw Initializing/ViewIn|-|state=0a52694abfa7090e"),
-            new ComparisonScript("gen_required_098",
+            new ComparisonScript("gen_required_097",
                 ScriptText.Defs("P", "C:P:req"),
                 ScriptText.Steps(
                     ScriptStep.Add("C"),
@@ -3334,7 +3287,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("C#0", KernelStage.Logic, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("C#0", 0)),
                 6, true, "Δ1", "required_plain|Withdraw Initializing/ViewIn|Δ1.d|state=f56659ee3b6bd0d5"),
-            new ComparisonScript("gen_required_099",
+            new ComparisonScript("gen_required_098",
                 ScriptText.Defs("P", "C:P:req"),
                 ScriptText.Steps(
                     ScriptStep.Add("P"),
@@ -3343,7 +3296,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("C#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("P#0", 0)),
                 4, true, "—", "required_plain|Withdraw Loading/PhysicalLoad|-|state=b6f8db8a687d9647"),
-            new ComparisonScript("gen_required_100",
+            new ComparisonScript("gen_required_099",
                 ScriptText.Defs("P", "C:P:req"),
                 ScriptText.Steps(
                     ScriptStep.Add("P"),
@@ -3351,20 +3304,20 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("C#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("P#0", 0)),
                 3, true, "Δ1", "required_plain|Withdraw Loading/PhysicalLoad|Δ1.d|state=6b04c36ee4f1cae2"),
-            new ComparisonScript("gen_required_101",
+            new ComparisonScript("gen_required_100",
                 ScriptText.Defs("P", "C:P:req"),
                 ScriptText.Steps(
                     ScriptStep.Add("C"),
                     ScriptStep.Withdraw("C#0", 0)),
                 1, true, "—", "required_plain|Withdraw None/idle|-|state=706365258b9df289"),
-            new ComparisonScript("gen_required_102",
+            new ComparisonScript("gen_required_101",
                 ScriptText.Defs("P", "C:P:req"),
                 ScriptText.Steps(
                     ScriptStep.Add("P"),
                     ScriptStep.Complete("P#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("P#0", 0)),
                 2, true, "—", "required_plain|Withdraw PreLoaded/idle|-|state=1b8d69b6a3587e5a"),
-            new ComparisonScript("gen_required_103",
+            new ComparisonScript("gen_required_102",
                 ScriptText.Defs("P", "C:P:req"),
                 ScriptText.Steps(
                     ScriptStep.Add("C"),
@@ -3372,13 +3325,13 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("C#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("C#0", 0)),
                 3, true, "Δ1", "required_plain|Withdraw PreLoaded/idle|Δ1.d|state=9bfd6e3a58b9c062"),
-            new ComparisonScript("gen_required_104",
+            new ComparisonScript("gen_required_103",
                 ScriptText.Defs("P", "C:P:req"),
                 ScriptText.Steps(
                     ScriptStep.Add("P"),
                     ScriptStep.Withdraw("P#0", 0)),
                 1, true, "—", "required_plain|Withdraw PreLoading/PreLoad|-|state=f13b6482f2513da9"),
-            new ComparisonScript("gen_required_105",
+            new ComparisonScript("gen_required_104",
                 ScriptText.Defs("P", "C:P:req"),
                 ScriptText.Steps(
                     ScriptStep.Add("C"),
@@ -3391,7 +3344,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("C#0", KernelStage.ViewIn, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("C#0", 0)),
                 8, true, "—", "required_plain|Withdraw Stable/Stabled|-|state=a09d3fac46b91adf"),
-            new ComparisonScript("gen_required_106",
+            new ComparisonScript("gen_required_105",
                 ScriptText.Defs("P", "C:P:req"),
                 ScriptText.Steps(
                     ScriptStep.Add("C"),
@@ -3403,7 +3356,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("C#0", KernelStage.ViewIn, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("C#0", 0)),
                 7, true, "Δ1", "required_plain|Withdraw Stable/Stabled|Δ1.d|state=89a0f0f4fe46a858"),
-            new ComparisonScript("gen_required_107",
+            new ComparisonScript("gen_required_106",
                 ScriptText.Defs("P", "C:P:req"),
                 ScriptText.Steps(
                     ScriptStep.Add("C"),
@@ -3414,7 +3367,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("C#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("C#0", 0)),
                 6, true, "—", "required_plain|Withdraw WaitLoadChildScene/Logic|-|state=f3d929fda4cad9f3"),
-            new ComparisonScript("gen_required_108",
+            new ComparisonScript("gen_required_107",
                 ScriptText.Defs("P", "C:P:req"),
                 ScriptText.Steps(
                     ScriptStep.Add("C"),
@@ -3424,7 +3377,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("C#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("C#0", 0)),
                 5, true, "Δ1", "required_plain|Withdraw WaitLoadChildScene/Logic|Δ1.d|state=baacbb5023515c28"),
-            new ComparisonScript("gen_required_109",
+            new ComparisonScript("gen_required_108",
                 ScriptText.Defs("P", "C:P:req"),
                 ScriptText.Steps(
                     ScriptStep.Add("P"),
@@ -3434,7 +3387,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("P#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("P#0", 0)),
                 5, true, "—", "required_plain|Withdraw WaitLoadChildScene/idle|-|state=5aa02fff0897ef61"),
-            new ComparisonScript("gen_required_110",
+            new ComparisonScript("gen_required_109",
                 ScriptText.Defs("P", "C:P:req"),
                 ScriptText.Steps(
                     ScriptStep.Add("P"),
@@ -4852,7 +4805,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Add("L"),
                     ScriptStep.Complete("R#0", KernelStage.PreLoad, KernelStageResult.Failed),
                     ScriptStep.Complete("R#0", KernelStage.PreLoadExit, KernelStageResult.Succeeded)),
-                2, true, "—", "chain_plain|Complete ScopeRelease.Succeeded|-|state=53e5423c6eaf7301"),
+                2, true, "—", "chain_plain|Complete ScopeRelease.Succeeded|-|state=53e5423c6eaf7301|sync=R#0 ScopeRelease.Succeeded"),
             new ComparisonScript("gen_chain_112",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
@@ -5206,12 +5159,12 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             new ComparisonScript("gen_chain_141",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
-                    ScriptStep.Add("L"),
+                    ScriptStep.Add("R"),
                     ScriptStep.Complete("R#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Complete("M#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
-                    ScriptStep.Remove("R#0"),
-                    ScriptStep.Remove("R#0")),
-                4, true, "Δ1", "chain_plain|Remove Loading/PhysicalLoad|Δ1.c Δ1.ii|state=83948c58c19e88d8"),
+                    ScriptStep.Complete("R#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
+                    ScriptStep.Remove("M#0")),
+                4, true, "Δ1", "chain_plain|Remove Loading/PhysicalLoad|Δ1.c Δ1.ii|state=80c021b3edad3384"),
             new ComparisonScript("gen_chain_142",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
@@ -5883,23 +5836,13 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             new ComparisonScript("gen_chain_194",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
-                    ScriptStep.Add("L"),
-                    ScriptStep.Complete("R#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
-                    ScriptStep.Complete("M#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
-                    ScriptStep.Remove("R#0"),
-                    ScriptStep.Complete("R#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
-                    ScriptStep.Remove("R#0")),
-                5, true, "Δ1", "chain_plain|Remove WaitLoadChildScene/idle|Δ1.c Δ1.ii|state=9dd4d6658bcc86cc"),
-            new ComparisonScript("gen_chain_195",
-                ScriptText.Defs("R", "M:R:req", "L:M:dem"),
-                ScriptText.Steps(
                     ScriptStep.Add("R"),
                     ScriptStep.Complete("R#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Complete("M#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Complete("R#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
                     ScriptStep.Remove("R#0")),
                 4, true, "Δ1", "chain_plain|Remove WaitLoadChildScene/idle|Δ1.ii|state=80c021b3edad3384"),
-            new ComparisonScript("gen_chain_196",
+            new ComparisonScript("gen_chain_195",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
                     ScriptStep.Add("L"),
@@ -5913,7 +5856,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("L#0", KernelStage.Logic, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("L#0", 0)),
                 9, true, "—", "chain_plain|Withdraw Initializing/ViewIn|-|state=afef6dd7b24b05e5"),
-            new ComparisonScript("gen_chain_197",
+            new ComparisonScript("gen_chain_196",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
                     ScriptStep.Add("L"),
@@ -5926,7 +5869,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("L#0", KernelStage.Logic, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("L#0", 0)),
                 8, true, "Δ1", "chain_plain|Withdraw Initializing/ViewIn|Δ1.d|state=5893c6adaf2fea30"),
-            new ComparisonScript("gen_chain_198",
+            new ComparisonScript("gen_chain_197",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
                     ScriptStep.Add("L"),
@@ -5935,7 +5878,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("M#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("R#0", 0)),
                 4, true, "—", "chain_plain|Withdraw Loading/PhysicalLoad|-|state=8528c028913026e8"),
-            new ComparisonScript("gen_chain_199",
+            new ComparisonScript("gen_chain_198",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
                     ScriptStep.Add("R"),
@@ -5943,13 +5886,13 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("M#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("R#0", 0)),
                 3, true, "Δ1", "chain_plain|Withdraw Loading/PhysicalLoad|Δ1.d|state=6b5e76ae793d5250"),
-            new ComparisonScript("gen_chain_200",
+            new ComparisonScript("gen_chain_199",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
                     ScriptStep.Add("L"),
                     ScriptStep.Withdraw("L#0", 0)),
                 1, true, "—", "chain_plain|Withdraw None/idle|-|state=b7cc9e7adf58f8bd"),
-            new ComparisonScript("gen_chain_201",
+            new ComparisonScript("gen_chain_200",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
                     ScriptStep.Add("L"),
@@ -5959,14 +5902,14 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Add("L"),
                     ScriptStep.Withdraw("L#1", 0)),
                 5, true, "Δ1", "chain_plain|Withdraw None/idle|Δ1.d|state=06be4ff40668c3ea"),
-            new ComparisonScript("gen_chain_202",
+            new ComparisonScript("gen_chain_201",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
                     ScriptStep.Add("R"),
                     ScriptStep.Complete("R#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("R#0", 0)),
                 2, true, "—", "chain_plain|Withdraw PreLoaded/idle|-|state=2d3a1377bdcab2e8"),
-            new ComparisonScript("gen_chain_203",
+            new ComparisonScript("gen_chain_202",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
                     ScriptStep.Add("L"),
@@ -5975,13 +5918,13 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("L#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("L#0", 0)),
                 4, true, "Δ1", "chain_plain|Withdraw PreLoaded/idle|Δ1.d|state=e5afc100a6e69ba6"),
-            new ComparisonScript("gen_chain_204",
+            new ComparisonScript("gen_chain_203",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
                     ScriptStep.Add("R"),
                     ScriptStep.Withdraw("R#0", 0)),
                 1, true, "—", "chain_plain|Withdraw PreLoading/PreLoad|-|state=27bbbe9999bc8a09"),
-            new ComparisonScript("gen_chain_205",
+            new ComparisonScript("gen_chain_204",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
                     ScriptStep.Add("L"),
@@ -5989,7 +5932,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("M#0", KernelStage.PreLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("L#0", 0)),
                 3, true, "Δ1", "chain_plain|Withdraw PreLoading/PreLoad|Δ1.d|state=5eee483f9bdecedb"),
-            new ComparisonScript("gen_chain_206",
+            new ComparisonScript("gen_chain_205",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
                     ScriptStep.Add("L"),
@@ -6004,7 +5947,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("L#0", KernelStage.ViewIn, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("L#0", 0)),
                 10, true, "—", "chain_plain|Withdraw Stable/Stabled|-|state=4ba83d1e00879044"),
-            new ComparisonScript("gen_chain_207",
+            new ComparisonScript("gen_chain_206",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
                     ScriptStep.Add("L"),
@@ -6018,7 +5961,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("L#0", KernelStage.ViewIn, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("L#0", 0)),
                 9, true, "Δ1", "chain_plain|Withdraw Stable/Stabled|Δ1.d|state=e4ce606436617645"),
-            new ComparisonScript("gen_chain_208",
+            new ComparisonScript("gen_chain_207",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
                     ScriptStep.Add("L"),
@@ -6031,7 +5974,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("L#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("L#0", 0)),
                 8, true, "—", "chain_plain|Withdraw WaitLoadChildScene/Logic|-|state=d3512d4787accc0c"),
-            new ComparisonScript("gen_chain_209",
+            new ComparisonScript("gen_chain_208",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
                     ScriptStep.Add("L"),
@@ -6043,7 +5986,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("L#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("L#0", 0)),
                 7, true, "Δ1", "chain_plain|Withdraw WaitLoadChildScene/Logic|Δ1.d|state=c5f56e01d0f66609"),
-            new ComparisonScript("gen_chain_210",
+            new ComparisonScript("gen_chain_209",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
                     ScriptStep.Add("L"),
@@ -6053,7 +5996,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                     ScriptStep.Complete("R#0", KernelStage.PhysicalLoad, KernelStageResult.Succeeded),
                     ScriptStep.Withdraw("R#0", 0)),
                 5, true, "—", "chain_plain|Withdraw WaitLoadChildScene/idle|-|state=1d61229731c9177d"),
-            new ComparisonScript("gen_chain_211",
+            new ComparisonScript("gen_chain_210",
                 ScriptText.Defs("R", "M:R:req", "L:M:dem"),
                 ScriptText.Steps(
                     ScriptStep.Add("R"),

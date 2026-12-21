@@ -151,6 +151,10 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         [Test]
         public void DrainWaitsForSubtree() => Report("drain_waits_for_subtree", KernelSelfChecks.DrainWaitsForSubtree());
 
+        /// <summary>行の記号 Δ1.c を、必須の子が親を待った時だけ記録する（KernelSelfChecks.RowDelta1cOnlyForParentWait）。</summary>
+        [Test]
+        public void RowDelta1cOnlyForParentWait() => Report("row_delta1c_only_for_parent_wait", KernelSelfChecks.RowDelta1cOnlyForParentWait());
+
         /// <summary>(5) 写しの正しさ（golden）。</summary>
         [UnityTest]
         public IEnumerator Golden([ValueSource(nameof(GoldenIds))] string id) => UniTask.ToCoroutine(async () =>

@@ -214,7 +214,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
             sb.Append("#nullable enable\n\n");
             sb.Append("// 生成した台本（HANDOFF K1b §2.3 の「台本の生成」）。手で編集しない。\n");
             sb.Append("// 作り直し: dotnet run --project tools/SceneKernelOfflineTests -c Release -- --write-generated\n");
-            sb.Append("// 各台本の GeneratedTarget は「シナリオ|入力の種類 相手の段|行の記号|state=最後の歩の直前の中核の状態の hash」で、最後の歩が狙った遷移である。\n\n");
+            sb.Append("// 各台本の GeneratedTarget は「シナリオ|入力の種類 相手の段|行の記号|state=最後の歩の直前の中核の状態の hash」で、最後の歩が狙った遷移である。\n");
+            sb.Append("// 狙いが同期の段の Complete（台本では削った歩）なら、末尾に「|sync=最後の歩の中で終える同期の段の 個体 段.結果 の列」が付く。\n\n");
             sb.Append("using OneStarMaker.Runtime.SceneSystem.Kernel;\n\n");
             sb.Append("namespace OneStarMaker.Tests.SceneSystem.KernelComparison\n{\n");
             sb.Append("    internal static class GeneratedCases\n    {\n");
@@ -238,6 +239,12 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     while (anchor > 0 && b.Path[anchor].Kind == EvKind.Complete && b.Path[anchor].Stage == KernelStage.ScopeRelease) anchor--;
                     (SceneKernel k, _) = KernelExplorer.Replay(c.Spec, b.Path, anchor, false);
                     target += "|state=" + StateHash(k);
+                    if (anchor < b.Path.Length - 1)
+                    {
+                        // 削った Complete（最後の歩の中で adapter が終える同期の段）の個体と結果を、終える順に。
+                        target += "|sync=" + string.Join(";", b.Path.Skip(anchor + 1)
+                            .Select(e => Label(defs, e.Instance) + " " + e.Stage + "." + e.Result));
+                    }
 
                     List<string> steps = MapSteps(defs, b.Path);
                     string id = "gen_" + Short(c.Spec.Id) + "_" + n.ToString("D3");
@@ -311,7 +318,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
         /// <summary>
         /// gen-reach: 生成した台本を today の中核の adapter で再生し、最後の歩まで全部出せて、最後の歩の直前の中核の状態が
         /// 探索の経路のその時点の状態と同じで（写しが入力の順を変えていない）、最後の歩が狙った入力の種類で、
-        /// 最後の歩で使った行の記号が狙った物を含む事を確かめる。食い違いの一覧を返す。
+        /// 最後の歩で使った行の記号が狙った物を含み、狙いが同期の段の Complete なら最後の歩の中で adapter が終えた同期の段が
+        /// 狙いの個体・結果と同じ順で合う事を確かめる。食い違いの一覧を返す。
         /// </summary>
         internal static List<string> Reach()
         {
@@ -320,7 +328,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
             {
                 string target = script.GeneratedTarget ?? "";
                 string[] parts = target.Split('|');
-                if (parts.Length != 4 || !parts[3].StartsWith("state=", StringComparison.Ordinal))
+                bool syncTarget = parts.Length > 1 && parts[1].StartsWith("Complete ScopeRelease", StringComparison.Ordinal);
+                if (parts.Length != (syncTarget ? 5 : 4) || !parts[3].StartsWith("state=", StringComparison.Ordinal)
+                    || (syncTarget && !parts[4].StartsWith("sync=", StringComparison.Ordinal)))
                 {
                     errors.Add(script.Id + ": 狙った遷移の形が違う: " + target);
                     continue;
@@ -344,6 +354,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 }
 
                 recorder.Rows.Clear();
+                driver.SyncCompleted.Clear();
                 stop = driver.RunRange(last, last + 1);
                 if (stop != null)
                 {
@@ -353,11 +364,20 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
                 ScriptStep step = script.Steps[last];
                 string head = parts[1];
-                bool kindOk = head.StartsWith("Complete ScopeRelease", StringComparison.Ordinal)
-                    ? true // 削った Complete。開始の歩（最後の歩）の中で終わる
-                    : head.StartsWith("Complete ", StringComparison.Ordinal)
+                if (syncTarget)
+                {
+                    string? syncError = SyncMismatch(parts[4].Substring("sync=".Length).Split(';'), driver.SyncCompleted);
+                    if (syncError != null)
+                    {
+                        errors.Add(script.Id + ": " + syncError);
+                        continue;
+                    }
+                }
+
+                bool kindOk = syncTarget
+                    || (head.StartsWith("Complete ", StringComparison.Ordinal)
                         ? step.Kind == ScriptStepKind.Complete && head == "Complete " + step.Stage + "." + step.Result
-                        : head.StartsWith(step.Kind + " ", StringComparison.Ordinal) || head == step.Kind.ToString();
+                        : head.StartsWith(step.Kind + " ", StringComparison.Ordinal) || head == step.Kind.ToString());
                 if (!kindOk)
                 {
                     errors.Add(script.Id + ": 最後の歩が狙った入力の種類でない: " + step.Text + " / " + head);
@@ -372,6 +392,28 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
 
             return errors;
+        }
+
+        /// <summary>
+        /// 削った Complete（探索の経路の、最後の歩の後の同期の段の完了）が、最後の歩の中で adapter が終えた同期の段に、
+        /// 同じ個体・段・結果で同じ順に在るか（adapter はそれ以外の同期の段も終えうるので、部分列で照らす）。
+        /// </summary>
+        private static string? SyncMismatch(string[] wanted, List<string> done)
+        {
+            int j = 0;
+            foreach (string w in wanted)
+            {
+                while (j < done.Count && done[j] != w) j++;
+                if (j == done.Count)
+                {
+                    return "最後の歩で同期の段が狙いのとおりに終わらない: 狙い " + string.Join(";", wanted)
+                           + " / 実際 " + (done.Count == 0 ? "(無し)" : string.Join(";", done));
+                }
+
+                j++;
+            }
+
+            return null;
         }
     }
 }

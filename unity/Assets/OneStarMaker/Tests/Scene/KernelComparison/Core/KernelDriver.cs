@@ -28,6 +28,12 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         private readonly List<(string Key, KernelRemoval Removal)> _removals = new List<(string, KernelRemoval)>();
         private readonly SortedSet<string> _quarantined = new SortedSet<string>(StringComparer.Ordinal);
 
+        /// <summary>
+        /// 開始の中で終えた同期の段（ScopeRelease）の「個体 段.結果」を、終えた順に（例 <c>A#0 ScopeRelease.ReleaseFailed</c>）。
+        /// 観測ではない（比べない）。gen-reach が、削った Complete の個体と結果を探索の経路と照らすのに使う。
+        /// </summary>
+        internal readonly List<string> SyncCompleted = new List<string>();
+
         private sealed class PendingEntry
         {
             internal readonly int Id;
@@ -261,8 +267,10 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             if (stage == KernelStage.ScopeRelease)
             {
                 // Director では同期の呼び出し。開始の中で終える（既定は成功、Arm が在れば解放の失敗）。
-                _kernel.Complete(instanceId, stage, arm != null && arm.Action == ArmActionKind.CompleteSync
-                    ? arm.Result : KernelStageResult.Succeeded);
+                KernelStageResult result = arm != null && arm.Action == ArmActionKind.CompleteSync
+                    ? arm.Result : KernelStageResult.Succeeded;
+                SyncCompleted.Add(LabelOf(instanceId) + " " + stage + "." + result);
+                _kernel.Complete(instanceId, stage, result);
                 return;
             }
 

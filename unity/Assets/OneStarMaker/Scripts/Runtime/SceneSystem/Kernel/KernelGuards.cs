@@ -281,9 +281,15 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// 要る（下の個体を自分の根で閉じると、兄弟の退場を待たずに実体を unload する）。
         /// </summary>
         internal static bool RemoveMustWait(KernelInstance m, KernelDefinitions definitions)
-            => (m.RemoveUntilReady && !m.Ready)
-               || (definitions.RemoveWaitsForParentReady(m.Name)
-                   && (RemoveStillDeferred(m, definitions) || AncestorHasDeferredRemove(m)));
+            => (m.RemoveUntilReady && !m.Ready) || RemoveWaitsForParent(m, definitions);
+
+        /// <summary>
+        /// <see cref="RemoveMustWait"/> のうち、必須の子として親（または祖先の遅らせた Remove）を待つ側。
+        /// 自分の Ready を待つ側（RemoveUntilReady）と分けるのは、K1b の行の記号 Δ1.c をこちらでだけ記録するため。
+        /// </summary>
+        internal static bool RemoveWaitsForParent(KernelInstance m, KernelDefinitions definitions)
+            => definitions.RemoveWaitsForParentReady(m.Name)
+               && (RemoveStillDeferred(m, definitions) || AncestorHasDeferredRemove(m));
 
         /// <summary>
         /// 閉じる規則「遅らせた Remove が効く」の判定。遅らせた Remove（K1a。Δ1 を外した変種の保留を含む）は待つ物が無くなれば

@@ -251,7 +251,12 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     if (_variant.WithoutDelta1)
                     {
                         // 必須の子への Remove は、親が Ready に達するか終わるまで遅らせる（Δ1 の (c)。K1a のまま）。
-                        _variant.Row("Δ1.c");
+                        // 自分の Ready を待つだけの Remove（保留した個体への 2 回目など）は (c) ではないので記録しない。
+                        if (KernelGuards.RemoveWaitsForParent(m, _definitions))
+                        {
+                            _variant.Row("Δ1.c");
+                        }
+
                         DeferRemoveUntilReady(m);
                     }
                 }

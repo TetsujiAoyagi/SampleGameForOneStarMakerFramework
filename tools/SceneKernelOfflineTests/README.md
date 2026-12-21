@@ -27,7 +27,8 @@ dotnet run -c Release --project tools/SceneKernelOfflineTests/SceneKernelOffline
 | `k1a-copy:<id>`（36 件） | K1b: 契約の例 21 件と await の地図 15 件を K1b の台本の語彙に写した物（`KernelComparison/Core/ComparisonCases.cs`）を、既定の中核の adapter で流し、写した期待（`Core/KernelCopyExpectations.cs`）を当てる。台本の写し損ねと adapter の誤りを見る | `Program.cs` |
 | `explore-today:<id>`（57 件） | K1b: `explore:<id>` と同じシナリオを、契約の変更 Δ を全部外した変種（today）で探索する。外すのは下の「変種の除外」だけ | `KernelScenarios.cs` |
 | `gen-sync` | K1b: 生成した台本の file（`KernelComparison/Core/GeneratedCases.cs`）が、今の today の探索から作り直した物と（改行を LF に揃えて）一致する | `KernelScriptGenerator.cs` |
-| `gen-reach` | K1b: 生成した台本を today の中核の adapter で再生し、全部の歩を出せて、最後の歩の直前の中核の状態が探索の経路と同じで、最後の歩が狙った入力の種類と行の記号に届く | `KernelScriptGenerator.cs` |
+| `gen-reach` | K1b: 生成した台本を today の中核の adapter で再生し、全部の歩を出せて、最後の歩の直前の中核の状態が探索の経路と同じで、最後の歩が狙った入力の種類と行の記号に届く。狙いが同期の段の Complete なら、最後の歩の中で adapter が終えた同期の段が、狙いの個体・結果と同じ順で合う | `KernelScriptGenerator.cs` |
+| `row-delta1c` | K1b: 行の記号 `Δ1.c` を、必須の子が親を待った時だけ記録する（根への 2 回の Remove では記録しない） | `KernelSelfChecks.cs` |
 
 状態の検査（どの到達状態・遷移でも見る）は `KernelInvariants.cs` の S1〜S23 と L1、`KernelExplorer.cs` の C1（個体を見る順を前からと後ろからにした 2 つの中核の比較）と E7（同じ入力列を 2 回再生して、同じ鍵と同じ効果の列に着く）、中核の pump の 1 回の中の規則の適用の回数の上限（L2、閉じる規則の周と進める規則の歩の和で 10,000 回）である。判定は偽の port の記録（port が受けた効果と、port が行った段の結果）から行い、中核の内部の値で判定しない（C1 だけは `KernelSnapshot` で中核の状態を比べる）。
 
