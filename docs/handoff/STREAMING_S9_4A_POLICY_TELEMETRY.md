@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1、AC4 の差し戻し対応済み、差分再レビュー待ち）
+- status: `B`（revision 1。AC6 の検証経路の復旧へ差し戻し）
 - branch: `codex/s9-4a-streaming-stats`
 - implementation base commit: `d529f9fc6115f34a13bc06df31e99666028d23b6`
 - implementation head commit: `3bece14e61b6fd6f663f7d865c797e1c70c405d9`
@@ -16,7 +16,7 @@
 - Phase A snapshot: 同一 PC の取得案内 `phase-a-revision1.md`。Phase B が取得し、収録 HANDOFF の hash、凍結 commit、owner 承認、revision、次担当を照合済み。
 - Phase B result snapshot: 最新の限定修正は取得案内 phase-b-ac4.md（同一 PC、ローカル固定・送信側読戻し済み）。製品側の旧レビュー・動作確認は phase-b-review1.md、初回 DebugStudio / codegen は phase-b-result.md。
 - 判定 C evidence bundle / C' 証拠監査 bundle: 未生成。
-- 引継ぎ票: 次の担当は発見 C と独立実装の差分再レビュー。凍結 revision 1 は同じ。phase-b-ac4.md の固定結果と修正差分を照合し、独立担当には所見を隔離した差分 packet を渡す。阻害が無くなってから別 session の判定 C に §5 の限定 Unity leaf、局所 patch 4 件、DebugStudio、指定 Built Play を引き継ぐ。
+- 引継ぎ票: 次の担当は別 session の Phase B。AC6 の driver が Unity 起動前に HTTP.sys の所有者照合で止まった。凍結した Built Play fixture・host・port・所有者照合・収録条件を維持し、検証 driver の起動確認と後始末を復旧する。Phase C の原記録と §0〜§8 を読む。実装・判定・公開は別担当。
 
 ## 1. 目的と対象外
 
@@ -191,12 +191,12 @@ stale は、該当 AddIssued より前に既達でなかった同一個体の St
 ## 7. Phase C
 
 - 発見 C: Claude Code / claude-opus-5-5、新規 session 3141d685-6a0b-4d8c-9de5-f5bad9837858、固定実装 head を確認。AC4 の混合列・Remove と再入の証拠不足を B へ差し戻し。4 つの局所 patch は名指し leaf での検出経路を静的に確認。
-- 判定 C: 未実施
+- 判定 C: 未完了。固定実装 head で Unity 11 leaf と DebugStudio 562 件が Passed。局所 patch 4 件は指定 leaf の assertion failure。AC6 の 2 試行は所有者照合で Unity 起動前に停止。原記録を保全し AC6 の検証 driver を B 適応へ戻す。旧証拠の到達可能性はローカル tag evidence/s-9-4a/1。
 - 全回帰ゲート: 未実施
 
 ## 8. Phase C'
 
-- 独立実装レビュー: 初回完了（Claude Code / claude-sonnet-5-5、新規 session 49638a6e-1726-418e-9c67-e8994a048ee0、固定された凍結規範・製品差分・B 証拠のみ、所見を隔離）。AC4 の混合観測不足と、参照 reader が欠番のある Tick を枠待ちにする、または後続不完全 Tick で過去の stale を失う 2 件。B 適応。差分再レビュー待ち。
+- 独立実装レビュー: 初回完了（Claude Code / claude-sonnet-5-5、新規 session 49638a6e-1726-418e-9c67-e8994a048ee0、固定された凍結規範・製品差分・B 証拠のみ、所見を隔離）。AC4 の混合観測不足と、参照 reader が欠番のある Tick を枠待ちにする、または後続不完全 Tick で過去の stale を失う 2 件。B 適応。AC4 差分再レビューでは既出の指摘すべて解消、新規阻害なし（新規の盲検 session 5be9a327-1ace-4f78-8552-ff6d17e91093、同じ Sonnet を明示）。
 - 証拠の監査: 未実施
 
 ## 9. Phase D
