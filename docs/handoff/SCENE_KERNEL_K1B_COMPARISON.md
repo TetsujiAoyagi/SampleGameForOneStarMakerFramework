@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（発見 C の差し戻し、1 巡目。進行役が Phase C〜D を取りまとめる。実装は `c83b6eef`。§6 に D1・D2 と実装結果、§6.4・§6.5 に外部実装レビューの反映、§7.1 に発見 C の阻害の指摘 3 件（F1〜F3）を記録した）
+- status: `C`（発見 C の差し戻しの修正を終えた。1 巡目。進行役が Phase C〜D を取りまとめる。実装は `f1a8fc77`。§6 に D1・D2 と実装結果、§6.4・§6.5 に外部実装レビューの反映、§7.1 に発見 C の阻害の指摘 3 件（F1〜F3）、§6.6 にその反映を記録した）
 - branch: `claude/scene-kernel-k1b`（PR の base は `develop`）
 - workflow task: `scene-k1b-comparison`（B の着手で `start` した）
 - implementation base commit: `5c35a1a7`（2026-12-21 の `develop`。PR #316（K1a）のマージの後）。code の事実と行番号はこの commit の値
-- implementation head commit: `c83b6eef`（`git rev-parse c83b6eef` で全桁）。前の implementation head `aedd661c`・`d0011a67` は外部実装レビュー（7906413105 の 2 件、7912228616 の 1 件）で B へ戻した（§6.4・§6.5）
+- implementation head commit: `f1a8fc77`（`git rev-parse f1a8fc77` で全桁）。前の implementation head `aedd661c`・`d0011a67` は外部実装レビュー（7906413105 の 2 件、7912228616 の 1 件）で、`c83b6eef` は発見 C（§7.1 の F1〜F3）で B へ戻した（§6.4〜§6.6）
 - A3 凍結記録: 承認者 owner（root）、2026-12-21、対象 revision 3（この commit）。根拠: PR #318 の会話で owner が「再レビューの反映と台本の抜けの点検の後に凍結」と指示し、U1 を推奨のとおりと決めた
 - risk: `normal`。理由: 製品の振る舞いを変えない。変えるのは、製品から呼ばれない中核（`SceneSystem/Kernel/`、全部 `internal`）と、test の assembly の新しい folder と、.NET の検査だけである。公開 API・asmdef・`SceneState`・`SceneDirector` の code は変えない。中核の既定の振る舞いは K1a と同じに保ち、それを数で確かめる（AC-1）。独立レビューと証拠の監査を省く代わりに、比べる道具が嘘をつかない事を受け入れ条件にする（AC-4・AC-5）。K2（配線）は `high` にする
 - owner: root（依頼者）
@@ -19,12 +19,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（発見 C の差し戻しの修正。1 巡目）。その後に発見 C（修正差分だけを読む）、判定 C
-  - 次の作業: B は §7.1 の阻害の指摘 F1〜F3 を、表の「直し方」のとおり B 適応で直す（計画は変えない）。直した事と、誤りを入れて赤になる事の B の確かめを §6 の新しい節に書き、implementation head を直した commit にする。§7.1 の N1〜N3 は直さなくてよい（N3 は F1 と同じ所で直してよい）。B の出口で .NET の引数なしの run と Unity の起点 filter の run（§5）を 1 回ずつ流す
-  - 読む範囲: 既定（§0〜§5 と、差し戻しなので §6〜§8）。§7.1 を先に読む
-  - 必要な権限: B は `dotnet`（build・run）と、Unity の EditMode の起点 filter の run（`tools/Harness/watch-unity-run.ps1` 越し。既知の終了 stall は `tools/Harness/README.md`）。資格情報・sandbox の外の実行は要らない
+  - 次の Phase・役割: 発見 C（差し戻しの 1 巡目の修正差分だけを読む）。阻害なしなら判定 C
+  - 次の作業: 発見 C は `git diff c83b6eef f1a8fc77` を読み、§7.1 の F1〜F3 が閉じたか（§6.6）と、修正差分に新しい阻害の指摘が無いかを確かめ、§7 に記録する。足した台本 `addchild_waiting_parent_removed_in_stabled` は §6.6 の定義・歩を §5 の台本の表の 1 行として読む（AC-8）
+  - 読む範囲: 既定（§0〜§8）。§7.1 と §6.6 を先に読む
+  - 必要な権限: 発見 C は読むだけ（Unity と .NET の run は要らない）。判定 C は `dotnet`（build・run）と、Unity の EditMode の限定 run（`tools/Harness/watch-unity-run.ps1` 越し。既知の終了 stall は `tools/Harness/README.md`）。資格情報・sandbox の外の実行は要らない
   - 停止規則: §2.5
-  - 引き渡さないもの: 発見 C の session の会話。B の session の会話、B が試した誤りの patch（Q18・Q19 の確かめに使った物を含む。判定 C は §5 の言明から自分で書く）。B の run（§6.3）は判定の入力ではない
+  - 引き渡さないもの: 発見 C の session の会話。B の session の会話、B が試した誤りの patch（Q18・Q19 と §6.6 の F1・Q7 の確かめに使った物を含む。判定 C は §5 の言明から自分で書く）。B の run（§6.3〜§6.6）は判定の入力ではない
   - 進行役の条件（差し戻しの B を含む、Phase B〜D の全担当）:
     - owner は答えられない（外出中）。確認を求めず、§2.5 の停止規則で止まる。止まる時は理由と違反根拠を最終メッセージに書く。
     - 他の担当を起こさない（subagent・別 session・外部 CLI のレビューを含む）。次の担当は進行役が起こす。
@@ -32,7 +32,7 @@
     - implementation head の欄が句なら、記録 commit で起動時に渡された SHA にする。
     - 担当のモデルは Opus（同じ系列の別 session）。記録には「独立性制約あり（同じ系列の別 session）」と書く。
     - 判定 C は実行担当と判断担当を別の session にする。実行担当は凍結したコマンドだけを流し、Unity の run は `tools/Harness/watch-unity-run.ps1` 越しにする。起動の前に全 checkout の `Unity.exe` を CIM で数え、居れば終わるまで待つ。終了 stall は `tools/Harness/README.md` の停止規則に従う。
-    - 外部実装レビュー: head `c83b6eef` は依頼しない（owner の判断）。判定 C は所見を待たない。
+    - 外部実装レビュー: head `c83b6eef` は依頼しない（owner の判断）。head `f1a8fc77` を依頼するかは進行役が owner の判断に従う。判定 C は所見を待たない。
 
 ### この文書の入力
 
@@ -627,6 +627,46 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
 - **誤りを入れて赤になる事の確かめ（B の確かめ。判定の入力ではない）:** 生成器で、最後の歩の `Add(D)`（D が子）を `Add(P)` に取り違えて作り直した file: `gen-sync` は PASS、`gen-reach` は 47 本で `最後の歩の相手が狙いと違う` の FAIL（`gen_ondemand_exit_068` を含み、`011` は含まない）。戻した。
 - **生成し直した結果:** 540 本・563 種類・`NotCompared` 23 は §6.4 と同じ（変わったのは `GeneratedTarget` の `on=` だけ）。
 - **確かめた事（この反映の working tree）:** .NET の引数なしの run 1 回: 192 件全部 `PASS`、554.3 秒、exit 0。K1a の 96 行は所要を除いて base の行と同じ。`contract-audit` 違反なし、`docs-audit` errors 0。Unity の限定 run（見張り付き、自然終了で強制停止なし）: 1,221 件全部 Passed、step `passed`・exit 0。答えの行・`K1B-SELF`・`K1B-ROW`・`EFFECTIVE` の数は §6.4 と同じ。`K1B-COST` の最大は 185 ms（`gen_chain_155`、.NET の run と同時の壁時計）・89 frame。
+
+### 6.6 発見 C（§7.1、読んだ head `c83b6eef`）の阻害の指摘 F1〜F3 の反映
+
+3 件とも §7.1 の「直し方」のとおり B 適応で直した（計画は変えない）。N1〜N3 は直していない。担当: Opus（K1a・A・前の B・発見 C と別の session）。独立性制約あり（同じ系列の別 session）。
+
+- **F1（S13 の除外）:** 偽の port の個体に、需要が在から無へ変わったのを見た時に群の根が実体のロードを始めていたかの記録（`PortInstance.DemandLostPastDeadline`）を足し、S13 の除外はそれが真の個体だけにした（`tools/SceneKernelOfflineTests/KernelInvariants.cs` の `DemandLostAfterDeadline`・`TrackDemandLoss`）。需要は port の記録から数える（`KernelInvariants.HasDemand`。中核の印を読まない）。
+  - B 適応（記録を取る時点）: 直し方の「各歩の後」で取ると、`explore-today:ondemand_exit`・`explore-today:chain` が S13 で `FAIL` になった。どちらも 1 つの歩の中の同期の連鎖（hook の受け手の `Remove` で必須でない子が閉じ、根の需要が消え、同じ歩で根が Ready に達する）で、歩の後の記録が Ready より遅れる。記録は、中核から port への呼び出し（段の開始・効果）のたびと歩の後に取る形にした（`FakeKernelPort.StartStage`・`Receive`・`AfterEvent`）。同じ呼び出しの中の締切と需要の消滅の前後は分けない（締切を越えた側に数える）。
+  - B 適応（探索の鍵）: 2 つの欄（`HadDemand`・`DemandLostPastDeadline`）は探索の鍵に入る（`KernelExplorer` の除く欄に足さない。検査の答えを変える欄を鍵から外すと、同じ鍵に後から着いた経路の S13 の答えが先に着いた経路の記録で決まるため）。終わった個体では既定値へ戻す（`PortInstance.Canonicalize`）。既定の中核（K1a の 96 件）では記録を取らない（`Spec.Today` が偽なら何もしない）。
+  - 鍵が変わったので、探索の幅優先の木の経路が変わり、生成した台本の 15 本（全部 `required_plain` の候補。id と `GeneratedTarget`（遷移の種類・`state=`・`on=`・`sync=`）は 540 本全部が前と同じ）の歩の列が変わった（多くは最初の `Add(P)` が `Add(C)` になった物）。`--write-generated` で作り直した（540 本・563 種類・`NotCompared` 23 は §6.4 と同じ）。
+  - 誤りを入れて赤になる事（B の確かめ。判定の入力ではない）: 中核に「`today` の変種で、締切の前（`PhysicalStarted` が偽）に取り下げた個体の需要を残し続ける」誤り（`KernelInstance` に印を足し、`SceneKernel.Withdraw` で立て、`KernelRequests.HasDemand` が真を返す）を入れ、`--only explore-today:single --only explore-today:ondemand_exit` を流した。直した除外では 2 行とも `S13 需要の無い要求の持ち物が Ready に達した`（`A#0`・`P#0`。Add → Withdraw → PreLoad の成功）で `FAIL`。除外を前の式（`PastDeadline`）に戻すと同じ誤りで 2 行とも `PASS`（F1 の見逃し）。最後の code でもう一度流し、同じ `FAIL` を確かめた。中核は戻した。
+- **F2（`Δ6.c` の `EFFECTIVE` 0 本）:** 手で書いた台本に `addchild_waiting_parent_removed_in_stabled` を足した（`Core/ComparisonCases.cs` の `K1b()`）。§6.2 の「観測が変わりえない」の判断は取り下げる。
+  - 定義: P: 根、D: P, dem。UI: 無。Δ の印: Δ6。到達点: 最後の歩。
+  - 歩: Add(P) → P の PreLoad を成功 → AddChild(P#0, D) → P の実体のロードを成功 → P の論理の段を成功（P は Active、`OnStabled` は始まって保持）→ Remove(P#0) → Flow。
+  - 見る事: 受理の時に親が Active の前なので Δ6 の (b) で D は親の Ready を待ち、親が Active の後・Ready の前に閉じた時に (c) で「親が閉じた」で閉じる。.NET の `--dump-kernel` で、`today` は D が段を持たずに `ParentClosed` で終わり（行 `Δ1.b Δ1.ii Δ6.b Δ6.c`）、`delta-Δ6` は D が P の Active で PreLoad を始め、`Remove(P)` で PreLoad の取消（`cancel`）と出口の段（`stage`）が出る。
+  - AC-8 の照合の対象に入れる（§5 の台本の表の (b) に加わる 1 行として読む）。
+  - Unity の限定 run で `K1B-ROW Δ6.c scripts=3`、`K1B-ROW Δ6.c EFFECTIVE addchild_waiting_parent_removed_in_stabled`。`Δ6.a` は前と同じく 0 本（§6.2 の判断のまま。§7.1 で妥当とされた）。
+- **F3（golden の種類の不足）:** `Golden()` に §5 の golden の表の残りの 7 種類を足した（`Core/ComparisonCases.cs`。期待は表の出どころの言明を、台本の歩ごとの `TraceView` の述語に起こした物）。どの種類にも 1 本以上が在る。
+
+  | id | 種類 | 台本 | 期待（歩は台本の番号、0 から） |
+  |---|---|---|---|
+  | `golden_transition`・`golden_notice` | `transition`・`notice` | `single_lifecycle` | 前のまま |
+  | `golden_stage` | `stage` | `auto_ancestor_child_preload_order` | 歩 0 の段は P の PreLoad だけ、歩 1 に D の PreLoad が始まり P の実体のロードは始まらない、歩 2 で P の実体のロードが始まる |
+  | `golden_pending` | `pending` | 同上 | 歩 0 は `P#0.PreLoad` だけ、歩 1 は `D#0.PreLoad` だけ、歩 2 は空 |
+  | `golden_lifecycle` | `lifecycle` | `load_failure_then_release_failure` | 歩 4 までに A#0 は scope を作り、Ready に達さず、終わりは `ReleaseFailed` 1 つ。歩 5 でも個体は A#0 だけ |
+  | `golden_outcome` | `outcome` | 同上 | 歩 4 で要求は `NotReady(Failed)+RF`、歩 5 で次の Add は `Rejected`（個体なし） |
+  | `golden_quarantine` | `quarantine` | 同上 | 歩 3 で隔離なし、歩 5 で `A` が隔離 |
+  | `golden_cancel` | `cancel` | `preload_cancel_runs_cleanup` | 取消は全体で `A#0:PreLoad` の 1 つで歩 1（取り下げ）に在る、歩 2 で最後に始まった段が `PreLoadExit`、歩 3 で A#0 は終わる |
+  | `golden_script` | `script` | `required_stabled_awaits_own_removal` | `script` は全体で `Stopped` の 1 つで、最後の歩（2）の静まりに在る |
+
+  - `golden_script` の出どころは `05-scene.md:815-818`（§5.14 の「hook の中からの要求」。自分の個体の Ready に依存する完了を await すると止まる）。
+  - Q7 の名指し `K1B-SELF golden_lifecycle` が在る。誤りを入れて赤になる事（B の確かめ。判定の入力ではない）: `DirectorDriver.EndName` を「`Failed` 以外を全部 `Removed`」にして `-Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison.KernelComparisonSelfTests.Golden'` を見張り付きで流し、9 件のうち `golden_lifecycle` だけが `FAIL`（`期待と違う（歩 4）: A#0 は scope を作り、Ready に達さず、ReleaseFailed で終わる`）。戻した。
+- 足した道具: `TraceView.PendingAll`・`CancelsOf`（`Core/KernelCopyExpectations.cs`）。README は `tools/SceneKernelOfflineTests/README.md` の変種の除外の文を直した。
+- **確かめた事（implementation head の working tree）:**
+  - .NET の引数なしの run 1 回: 192 件全部 `PASS`、`INCOMPLETE` 無し、573.5 秒、exit 0（`explore-today` 57 行、`gen-sync`・`gen-reach`・`row-delta1c` を含む）。
+  - AC-1 の (6) の B の確かめ: base `5c35a1a7` の別の worktree の引数なしの run（96 件全部 `PASS`）の 96 行と、上の run の同じ id の行を所要を除いて照らし、96 行とも同じ（`states=`・`transitions=`・`c1=`・goals）。
+  - `pwsh tools/contract-audit.ps1`: 違反なし。`pwsh tools/docs-audit.ps1`: errors 0（warnings 7。本書の 1 件は §7 と §8（対象外）が両方埋まっているという harvest の頃合いの警告で、他の 6 件は他の HANDOFF）。
+  - Unity の起点 filter の run（`-Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison|OneStarMaker.Tests.SceneSystem.SceneLifecycleManagerTests'`、見張り付き、自然終了で強制停止なし）: 1,260 件全部 Passed、step `passed`・exit 0。`K1B` の答えの行 38,241 行（607 本 × 7 組 × 9 種類）、`K1B-SELF` 2,450 行全部 PASS（golden 9 本を含む）、`K1B-ROW` は 14 行全部 1 本以上。`K1B-COST` の最大は 214 ms（`gen_chain_107`、.NET の run と同時の壁時計）・89 frame（`deferred_removes_close_from_top`）。
+  - `EFFECTIVE` の本数: `Δ1.i` 5、`Δ1.ii` 51、`Δ1.a` 17、`Δ1.b` 19、`Δ1.c` 14、`Δ1.d` 43、`Δ4` 28、`Δ5` 2、`Δ6.b` 3、`Δ6.c` 1、`Δ6.d` 1、`Δ7.i` 19、`Δ7.iii` 23。`Δ6.a` は 0 本。§6.4 から変わった `Δ1` の 4 行は、作り直した生成の台本の歩の列が変わった分である。
+  - 答えの概況: `today` で全部の種類が `MATCH` の台本は 2 本、`notice` を除いて全部 `MATCH` は 220 本（生成 185 本）、`notice` の `MISMATCH` は 598 本。`today` の `UNVERIFIED` は 7 本（§6.3 と同じ台本）。足した台本の `today` は `notice` の 1 項目（D1 の (d)）を除いて全部 `MATCH`。
+- 未検証: §5 の誤った実装の patch の run（判定 C）。
 
 ## 7. Phase C
 
