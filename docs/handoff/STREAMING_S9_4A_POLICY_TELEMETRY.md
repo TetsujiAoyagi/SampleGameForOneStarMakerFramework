@@ -3,19 +3,20 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 1、A3 凍結済み、Phase B 待ち）
+- status: `B`（revision 1、実装・動作確認済み、発見 C と独立実装レビュー待ち）
 - branch: `codex/s9-4a-streaming-stats`
 - implementation base commit: `d529f9fc6115f34a13bc06df31e99666028d23b6`
-- implementation head commit: `未固定`
+- implementation head commit: `58788a7d432bf8c52afa6d3480da36ca79e1425f`
 - A3 凍結記録: owner（root）が 2026-12-21 に revision 1 の凍結を承認（会話で「凍結して」）。承認対象は `652c4b8b71b4d4c150a9ba752af9a767915450a9`。同じ head の [外部再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/319#issuecomment-7912217908) で既出の 7 件が解消し、阻害の追加指摘なし。
 - risk: `high`（既存 wire の拡張と Scene 個体の相関、同期・非同期完了の交差）
 - owner: root
 - created: 2026-12-21
 - expires: 2027-01-31、または Phase D の harvest
 - harvest to: [Streaming 現況](../streaming/STREAMING_CURRENT_SPEC.md)、[Scene Streaming](../../unity/Assets/Docs/Architecture/21-scene-streaming.md)、[Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §9
-- Phase A snapshot: 同一 PC の取得案内 `phase-a-revision1.md` を Phase B と判定 C へ渡す。ローカル固定済み（未昇格）、次担当の取得確認は未実施。
-- Phase B result snapshot / evidence bundle / C' blind bundle: 後段の各担当へ渡す。未生成
-- 引継ぎ票: 次は新規 session の Phase B（実装）。起動時に渡す凍結版 SHA と clean な HEAD、PR #319 の状態ブロック、ここにある owner 承認と revision を照合する。同一 PC の `phase-a-revision1.md` から凍結 snapshot を取得して照合し、§0〜§5 の範囲で実装する。必要なローカル環境は Unity 6000.6.9f1 と DebugStudio。検査・動作確認は §5 と workflow に従う。入力不一致や新たな設計判断が必要になった場合は停止し、Phase A に返す。
+- Phase A snapshot: 同一 PC の取得案内 `phase-a-revision1.md`。Phase B が取得し、収録 HANDOFF の hash、凍結 commit、owner 承認、revision、次担当を照合済み。
+- Phase B result snapshot: 同一 PC の同じ取得案内フォルダにある `phase-b-result.md`。発見 C・独立実装レビューと後続の判定 C 用。ローカル固定済み（未昇格）。送信側読戻し済み、受取側の確認待ち。
+- 判定 C evidence bundle / C' 証拠監査 bundle: 未生成。
+- 引継ぎ票: 次は別々の新規 session で発見 C と独立実装レビュー。発見 C は起動時の引継ぎ SHA、clean HEAD、PR #319、§0 の固定実装 head を照合する。両レビューで `phase-a-revision1.md` と `phase-b-result.md` を取得して固定入力を確認する。独立レビューには取得案内を直接渡し、PR と発見 C の所見を入力から外す。入力不一致なら停止。レビュー収束後は別 session の判定 C が §5 の限定検証・局所 patch・Built Play を実施する。全 EditMode 回帰は証拠の監査と必要な外部実装レビューの後に、最終 head で `-WithGraphics` を付けて実施する。必要環境は同一 PC の Artifact Storage、Unity 6000.6.9f1、DebugStudio。
 
 ## 1. 目的と対象外
 
@@ -174,7 +175,12 @@ stale は、該当 AddIssued より前に既達でなかった同一個体の St
 
 ## 6. Phase B 実装結果
 
-未着手。動作確認は未実施。
+- 実装・動作確認担当は Codex / GPT-6。距離政策の P、発行、終了、TickEnd を既存の照会・要求経路に配置した。Scene 側は受理個体のキーを同期で受け渡し、既存の Initializing 終了行のうち Stable 遷移だけに観測時刻を付ける。Game の停止ゲートを標準 backend の constructor に渡し、DebugStudio の保存と CLI まで型付きの値を通した。
+- `contract-audit`、`docs-audit`（既存警告 6 件）、`git diff --check`、protocol codegen check（56 ファイル）、DebugStudio Release テスト（562 Passed、0 Failed、0 Skipped）が通過。Unity 6000.6.9f1 の Editor コンパイルを確認。
+- 初回同期例外の限定疎通ではコンパイルされた Runtime / Foundation と参照 reader を使用。2 枠の先頭 Add が同期 throw し、元の例外が伝播した。初回 Tick に TickEnd がなく、後続候補 B の理由と A/B の需要開始は欠測。再試行 Tick で Add が再発行され、`firstPolicyEvaluation=false` で需要開始は欠測のままだった。同じ経路を §5 の AC1 leaf に追加済み。
+- 動作確認 `s94a-phase-b-4` は固定実装 head の detached checkout、Direct3D11、Verbose、`sendTelemetry=True`。Built の installed revision `20261130T223045764Z-fc79f0bd6a964398b7a6350da3dacdea` で Title の CLI 接続を確認して開始を送り、InGameSession と Spring_Cell_0_3 の Stable を確認した。同じ session の保存行から `TickEnd(firstPolicyEvaluation=true)` と Tick 1 の Candidate / AddIssued（priority 0）/ AddBound を読み、個体キーが一致する既存 ScenePhase の Stable 境界を観測した。P から発行まで 7,455 µs、P から Stable まで 56,358 µs。Editor、DebugStudio、CLI、driver の終了コードは 0、設定の復元を確認した。
+- Play Entry の `initializer` 欄は `unknown`。Editor log に `UnityEditor.Search.SearchDatabase.EnumerateAll` の例外 1 件があり、Title から対象 Scene と CLI までの到達は上記の観測で確認した。収録した Editor log のコピーからライセンス token 通知を除き、Harness に原本を保持している。
+- 未実行は Unity T1 バッチ、正式な判定 C の限定 leaf と局所 patch、C' 証拠監査、全 EditMode 回帰。B の疎通はこれらの判定を含まない。
 
 ## 7. Phase C
 
