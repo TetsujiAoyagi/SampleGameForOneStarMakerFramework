@@ -3,11 +3,12 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（判定 C の NO-GO（§7.3）の差し戻し。J2 は `35ce0553` で直した（§6.7）。J1 は owner の A3 後の例外承認 E1（§2.5）で Phase A へ戻さず、CI の job の分割を B で行う。進行役が Phase B〜D を取りまとめる）
+- status: `C`（判定 C の NO-GO（§7.3）の差し戻しを B で直した。J2 は `35ce0553`（§6.7）、J1 は owner の A3 後の例外承認 E1（§2.5）のとおり CI の job を 2 つに分けた（§6.8）。発見 C（修正差分）を待つ。進行役が Phase B〜D を取りまとめる）
 - branch: `claude/scene-kernel-k1b`（PR の base は `develop`）
 - workflow task: `scene-k1b-comparison`（B の着手で `start` した）
 - implementation base commit: `5c35a1a7`（2026-12-21 の `develop`。PR #316（K1a）のマージの後）。code の事実と行番号はこの commit の値
-- implementation head commit: `35ce0553`（`git rev-parse 35ce0553` で全桁）。前の implementation head `aedd661c`・`d0011a67` は外部実装レビュー（7906413105 の 2 件、7912228616 の 1 件）で、`c83b6eef` は発見 C（§7.1 の F1〜F3）で、`f1a8fc77` は判定 C（§7.3 の J1・J2）で B へ戻した（§6.4〜§6.7）
+- implementation head commit: この票を含む commit
+- 前の implementation head: `aedd661c`・`d0011a67` は外部実装レビュー（7906413105 の 2 件、7912228616 の 1 件）で、`c83b6eef` は発見 C（§7.1 の F1〜F3）で、`f1a8fc77` は判定 C（§7.3 の J1・J2）で B へ戻した（§6.4〜§6.7）。`35ce0553` は J2 の直しで、J1 の直し（§6.8）はこの票を含む commit
 - A3 凍結記録: 承認者 owner（root）、2026-12-21、対象 revision 3（この commit）。根拠: PR #318 の会話で owner が「再レビューの反映と台本の抜けの点検の後に凍結」と指示し、U1 を推奨のとおりと決めた
 - risk: `normal`。理由: 製品の振る舞いを変えない。変えるのは、製品から呼ばれない中核（`SceneSystem/Kernel/`、全部 `internal`）と、test の assembly の新しい folder と、.NET の検査だけである。公開 API・asmdef・`SceneState`・`SceneDirector` の code は変えない。中核の既定の振る舞いは K1a と同じに保ち、それを数で確かめる（AC-1）。独立レビューと証拠の監査を省く代わりに、比べる道具が嘘をつかない事を受け入れ条件にする（AC-4・AC-5）。K2（配線）は `high` にする
 - owner: root（依頼者）
@@ -19,11 +20,11 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格。task `scene-k1b-comparison` の `evidence stage`、対象 base / head は上の欄。判定 C（NO-GO）の bundle）。取得案内は repo の外の `evidence-guides/scene-k1b-comparison/scene-k1b-comparison-judge-evidence-guide.md`（送信担当の別 process の fetch で全 347 file の hash の一致を確かめた。受け手の確認は未実施）
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（判定 C の差し戻し、J1。§2.5 の A3 後の例外承認 E1 による。Phase A へは戻さない）。その後に発見 C（修正差分）、判定 C の取り直し、全回帰ゲート
-  - 次の作業: (1) E1 のとおり、`.github/workflows/offline-checks.yml` の `SceneKernelOfflineTests` を 2 つ以上の job に分ける（program に検査の群を選ぶ引数が要れば足す。引数なしの run の振る舞いは変えない）。全部の検査が分けた job のどれか 1 つでちょうど 1 回流れる事を、job ごとの引数で選ばれる検査の id の和集合と引数なしの run の id を照らして確かめる。予算・シナリオ・上限は変えない。(2) 分け方と確かめた事を §6 の新しい節に書き、implementation head を直した commit にする。(3) commit して止まる（push の後の PR head の CI の結果は判定 C が見る）。J2 の直し（`35ce0553`）はそのまま
-  - 読む範囲: 既定（§0〜§5）と差し戻しの §6〜§8。§2.5 の E1、§7.3、§6.7 を先に読む
-  - 必要な権限: `dotnet`（build・run）。Unity は流さない（workflow と program の引数だけの変更のため。引数なしの run の振る舞いを変える時は .NET の引数なしの run を 1 回）
-  - 停止規則: §2.5（J1 は E1 で置き換えた）。分ける形で各 job が収まらない見込みなら、予算を減らさずに止める
+  - 次の Phase・役割: 発見 C（修正差分だけ。§6.7 の J2 と §6.8 の J1）。その後に判定 C の取り直し、全回帰ゲート
+  - 次の作業: 発見 C は `git diff f1a8fc77 <implementation head>` の `docs/` の外を読む（J2 の `35ce0553` と、J1 の workflow・program・README）。§6.8 の分け方が E1 の「変えない物」（予算・シナリオ・検査の集合と中身・各 job の上限、全部の検査がちょうど 1 回）を守るかを見る。判定 C は、PR head の CI の 2 つの job（`dotnet-offline-tests (SceneKernelOfflineTests, k1a)`・`(SceneKernelOfflineTests, k1b)`）の結果で AC-9 を E1 の読みで判定し、§7.3 の再利用の規則で限定 run と patch の run の取り直しの範囲を決める
+  - 読む範囲: 既定（§0〜§8）。§2.5 の E1、§6.7、§6.8、§7.3 を先に読む
+  - 必要な権限: 発見 C は読むだけ（`dotnet` の `--list` を流してよい）。判定 C は §7.3 と同じ
+  - 停止規則: §2.5（J1 は E1 で置き換えた）
   - 引き渡さないもの: 判定 C の session と差し戻しの B の session の会話
   - 進行役の条件（Phase A の後の B〜D を含む全担当）:
     - owner は答えられない（外出中）。確認を求めず、§2.5 の停止規則で止まる。止まる時は理由と違反根拠を最終メッセージに書く。Phase A の凍結は owner が戻ってから受ける。
@@ -252,6 +253,7 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
   - 変えない物: 探索の予算、シナリオ、検査の集合と中身、各 job の上限（30 分）。全部の検査は、分けた job のどれか 1 つでちょうど 1 回流れる。AC-2（引数なしの run の全件・900 秒）は変えない。
   - 理由: 判定 C の J1（§7.3、§6.7）。同じ code の 3 回の job のうち 2 回が、全部の検査で一様に約 1.86 倍遅い runner に当たって 30 分を越えた。原因は runner の速さのばらつきで、code ではない。成功した job の検査の和は約 1,100 秒で、K1a の `explore`（562 秒）と K1b の `explore-today`（532 秒）がほぼ半分ずつ。分ければ、遅い runner でも各 job は約 20 分に収まる見込みである。
   - 扱い: Phase A へは戻さない（§2.5 の J1 の戻りを、この承認で置き換える）。分け方（引数の形、job の名前、どこで切るか）は B が決めて §6 に書く。
+  - この承認から導かれる読み（B が記録。承認の内容が workflow の file を名指すため）: AC-1 の (1) の差分の file の一覧に、`.github/workflows/offline-checks.yml` が加わる。他の条件は変えない（分けた結果は §6.8）。
 - 決定記録: なし
 
 ### 2.6 本文へ転記した実装制約と、owner の決定
@@ -672,7 +674,7 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
 
 ### 6.7 判定 C（§7.3、読んだ head `f1a8fc77`）の阻害の指摘 J1・J2 の扱い
 
-J2 は §7.3 の「直し方」のとおり B 適応で直した（計画は変えない）。J1 は §2.5 のとおり予算を減らさずに止め、所要の内訳を下に記録して Phase A へ戻す。担当: Opus（K1a・A・前の B・発見 C 2 回・判定 C と別の session）。独立性制約あり（同じ系列の別 session）。
+J2 は §7.3 の「直し方」のとおり B 適応で直した（計画は変えない）。J1 は §2.5 のとおり予算を減らさずに止め、所要の内訳を下に記録して Phase A へ戻す（その後、owner の A3 後の例外承認 E1（§2.5）で Phase A へ戻さず、B で CI の job を分けた。§6.8）。担当: Opus（K1a・A・前の B・発見 C 2 回・判定 C と別の session）。独立性制約あり（同じ系列の別 session）。
 
 - **J2（Remove の結果の key の振り方）:** 中核の adapter の `DoRemove` が、`DoAdd` と同じく `SceneKernel.Remove` を呼ぶ前に席（key）を取り、戻った後に結果を入れる（`Core/KernelDriver.cs` の `DoRemove`）。段の開始で Remove を出して保持する `RemoveToHold` も、同じ「戻った後に振る」形だったので、`DoRemove` を通す形にした（Director の adapter は、こちらも `DirectorDriver.DoRemove` で呼ぶ前に振る）。中核が個体を知らない時（`Remove` が null。台本の歩は在る個体だけを指すので今は起きない）は、中核が何も処理しないので後ろに席は増えず、取った席を戻す。
   - 確かめた事: .NET の `--dump-kernel preunload_awaits_parent_removal today` で、外側の `Remove(D#0)` が `x0`、hook の `Arm` が出す `Remove(P#0)` が `x1` になった（直す前は逆）。`preunload_awaits_sibling_removal` も外側の `Remove(P#0)` が `x0`。
@@ -698,6 +700,22 @@ J2 は §7.3 の「直し方」のとおり B 適応で直した（計画は変�
   - 長い検査（成功の job）: `explore-today:siblings` 159.3、`explore:incremental` 135.6、`explore:chain_plain` 98.6、`explore:chain` 78.3、`explore-today:chain` 63.3、`explore-today:chain_plain` 55.0、`explore-today:incremental` 52.6、`explore:siblings` 42.1。K1a の `explore` と K1b の `explore-today` がそれぞれ全体の約半分で、どちらも 1 本の job の中で順に流れる。
   - B は CI の上限・探索の予算・シナリオ・job の分け方を変えていない（§2.5）。どれにするかは Phase A が決め、owner が凍結する。
 - 未検証: 判定 C の取り直し（限定 run と patch の run。§0 の票の (4)）。PR head の CI（push は進行役）。
+
+### 6.8 J1 の直し（§2.5 の E1。CI の job の分割）
+
+E1 のとおり、`SceneKernelOfflineTests` の CI を 2 つの job に分けた。予算・シナリオ・検査の集合と中身・各 job の上限（30 分）は変えていない。J2 の直し（`35ce0553`）はそのまま。担当: Opus（K1a・A・前の B・発見 C 2 回・判定 C・J2 を直した B と別の session）。独立性制約あり（同じ系列の別 session）。
+
+- **分け方:** 検査の id の接頭辞で 2 つの群に分ける（`tools/SceneKernelOfflineTests/Program.cs` の `GroupOf`）。`k1a` は `key:`・`case:`・`hazard:`・`explore:`（K1a の 96 件）、`k1b` はそれ以外（`k1a-copy:`・`explore-today:`・`gen-sync`・`gen-reach`・`row-delta1c` の 96 件）。群は id から決まる関数なので、どの検査もちょうど 1 つの群に入る。切る所を K1a と K1b の境にしたのは、§6.7 の内訳で 2 つの所要がほぼ半分ずつ（成功の job で `explore`・`hazard` の 570 秒、`explore-today` の 532 秒）で、`gen-sync` が同じ run の `explore-today` の探索の結果を使う（別の群に置くと探索を 2 回する）ためである。
+- **program の引数（足した物）:** `--group k1a|k1b` は `Want` に群の条件を足す（`--only` と併せれば両方の条件）。`--list` は `Want` が選んだ id を出して検査を流さず、終了コード 0 で終わる。他の値の `--group` は使い方を出して 2 で終わる。引数なしの run は `Want` が前と同じく全部を選ぶので、振る舞いは変わらない（そのため .NET の引数なしの run は流していない。§0 の票の必要な権限）。
+- **workflow:** `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の matrix の `project` から `SceneKernelOfflineTests` を外し、`include` で `group: k1a`・`group: k1b` の 2 つの組を足した。run の step は `matrix.group` が在る時だけ `-- --group <群>` を付ける。job の名前は `dotnet-offline-tests (SceneKernelOfflineTests, k1a)`・`dotnet-offline-tests (SceneKernelOfflineTests, k1b)` になる（他の 5 つの project の job の名前は変わらない）。この名前を必須の check にしている設定は無い（`develop` の branch protection は無く、ruleset `OSMFrameworkBranchRules` の rule は deletion・non_fast_forward・pull_request だけ）。`timeout-minutes: 30` は変えていない。
+- **全部の検査がちょうど 1 回流れる事の確かめ（この commit の working tree、Release の build）:**
+  - `--list` の 192 件（引数なしで選ばれる id）と、`--list --group k1a` の 96 件・`--list --group k1b` の 96 件の和集合が一致し、2 つの群の重なりは 0 件。
+  - 2 つの群を実際に流し（`--group k1a`、続けて `--group k1b`）、出た `PASS`・`FAIL`・`INCOMPLETE` の行の id の和（192 件、重なり 0）が引数なしの `--list` の 192 件と一致した。各群の行の id は、その群の `--list` と一致した。
+  - 結果: `k1a` は 96 件全部 `PASS`、283.3 秒、exit 0。`k1b` は 96 件全部 `PASS`（`gen-sync` は scripts=540 kinds=563、`gen-reach`・`row-delta1c` を含む）、265.2 秒、exit 0。
+- **各 job が収まる見込み:** §6.7 の成功の job の検査の和を群で分けると、`k1a` は約 570 秒、`k1b` は約 533 秒。落ちた runner の倍率（最大 1.88 倍）を掛けると 1,072 秒・1,002 秒で、setup と build（約 35 秒）を足して約 18.5 分・17.3 分。成功の job の値の 2 倍（1,140 秒・1,066 秒）でも、setup と build を足して 20 分未満で、上限の 30 分に収まる〔推論。CI の実測は push の後の PR head で判定 C が見る〕。
+- **AC-1 の (1):** E1 が workflow の file を名指すので、差分の file の一覧に `.github/workflows/offline-checks.yml` が加わる（§2.5 の E1 の「この承認から導かれる読み」）。他に足した file は `tools/SceneKernelOfflineTests/` の `Program.cs`・`README.md` で、許された置き場所の中である。
+- 確かめた事: Release の build は警告 0・エラー 0。`pwsh tools/contract-audit.ps1`: 違反なし（errors 0・warnings 0）。`pwsh tools/docs-audit.ps1`: errors 0（warnings 7。本書の 1 件は §7 と §8（対象外）が両方埋まっているという harvest の頃合いの警告で、他の 6 件は他の HANDOFF）。Unity は流していない（Unity の assembly に入る file を変えていない）。
+- 未検証: PR head の CI の 2 つの job の結果（push は進行役、判定は判定 C）。判定 C の取り直し（限定 run と patch の run）。
 
 ## 7. Phase C
 
@@ -778,7 +796,7 @@ J2 は §7.3 の「直し方」のとおり B 適応で直した（計画は変�
 - 答えの表（AC-6）の要約と、形ごとの原因・根拠: bundle の `judge/verdict.md`・`judge/ac6-classification.tsv`・`judge/today-clusters.json`。主な物: 原因 1 は Δ7 の (i) の子の実体のロードの待ち（208 本）、Δ1 の (i)(ii)(c)(d)、Δ5 の drain の閉じる時点、Δ6 の (a) の Active の読み。原因 3 は実体の無い世代への unload、`PreUnloading`・`LoadCanceled` を書く時点、ViewIn の失敗の後の ViewOut、通知と遷移の順など。await の地図の 15 本では、Director は 11 本で止まり（K1a の既定の中核の 8 本に 3 本が加わる）、today の変種も同じ 11 本で止まる。
 - 再利用の表: 対象なし（検証の後に head は変わっていない）。
 - 全回帰ゲート: 未実施（NO-GO のため流さない）。
-- J1・J2 の扱い: §6.7（J2 は `35ce0553` で直した。J1 は Phase A へ戻す）。
+- J1・J2 の扱い: §6.7（J2 は `35ce0553` で直した。J1 は Phase A へ戻す）。J1 はその後 E1（§2.5）で置き換え、B で直した（§6.8）。
 
 ## 8. Phase C'
 

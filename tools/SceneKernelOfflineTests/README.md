@@ -10,7 +10,9 @@ Scene の寿命の中核（`unity/Assets/OneStarMaker/Scripts/Runtime/SceneSyste
 dotnet run -c Release --project tools/SceneKernelOfflineTests/SceneKernelOfflineTests.csproj
 ```
 
-引数なしで全部を流す。`--only <検査の id>`（繰り返し可）で検査を選ぶ（原因を絞る時と、誤った実装の patch の run だけに使う）。CI は `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の matrix で流す。
+引数なしで全部を流す。`--only <検査の id>`（繰り返し可）で検査を選ぶ（原因を絞る時と、誤った実装の patch の run だけに使う）。`--group k1a|k1b` で検査の群を選ぶ。`k1a` は `key:`・`case:`・`hazard:`・`explore:` の検査、`k1b` はそれ以外（`k1a-copy:`・`explore-today:`・`gen-sync`・`gen-reach`・`row-delta1c`）で、どの検査もちょうど 1 つの群に入る（`Program.cs` の `GroupOf`）。`--list` は選ばれる検査の id だけを出し、検査を流さない（`--group` と合わせて、群の和が引数なしの run と同じかを確かめる時に使う）。
+
+CI は `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の matrix で、群ごとに 2 つの job（`dotnet-offline-tests (SceneKernelOfflineTests, k1a)`・`(SceneKernelOfflineTests, k1b)`）に分けて流す。全部を 1 つの job で流すと、遅い runner で job の上限の 30 分を越えたためである（探索の予算は減らしていない）。2 つの群の所要はほぼ半分ずつで、`gen-sync` は同じ run の `explore-today` の探索の結果を使うので `k1b` に置く。検査を足す時は、その id の接頭辞がどちらの群に入るかを確かめる。
 
 出力は検査ごとに 1 行で、先頭は `PASS`・`FAIL`・`INCOMPLETE`、次に検査の id。`FAIL` の行の次に、違反した検査の記号と反例の手順を出す。最後の行は `TOTAL`（件数と全体の所要の秒）。終了コードは全部が `PASS` の時だけ 0。
 
