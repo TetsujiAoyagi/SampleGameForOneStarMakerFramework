@@ -29,9 +29,16 @@ namespace OneStarMaker.SceneKernelOfflineTests
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--only" && i + 1 < args.Length) only.Add(args[++i]);
+                else if (args[i] == "--dump-kernel" && i + 1 < args.Length)
+                {
+                    // K1b の台本を既定の中核の adapter で流し、写しを出す（原因を絞る時だけ使う。検査ではない）。
+                    Console.Write(OneStarMaker.Tests.SceneSystem.KernelComparison.KernelDriver
+                        .Run(OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonCases.ById(args[++i])).Dump());
+                    return 0;
+                }
                 else
                 {
-                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]...");
+                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]... | --dump-kernel <K1b の台本の id>");
                     return 2;
                 }
             }

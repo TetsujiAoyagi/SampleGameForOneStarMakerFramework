@@ -37,6 +37,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// 依らない事（C1）を検査が確かめるための生成引数。規則の順は、既定の前から（作った順）。
         /// </summary>
         private readonly bool _scanBackward;
+        /// <summary>
+        /// 外す契約の変更（K1b の検査のための生成引数。製品の挙動を選ぶ設定ではない）。既定は何も外さない（K1a と同じ）。
+        /// 撤去は K2（KernelContractVariant を参照）。
+        /// </summary>
+        private readonly KernelContractVariant _variant;
         private readonly List<KernelInstance> _instances = new List<KernelInstance>();
         private readonly KernelNameSlots _slots;
         private readonly int[] _generationCounts;
@@ -73,11 +78,13 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
         }
 
-        internal SceneKernel(KernelDefinitions definitions, IKernelPort port, bool scanBackward = false)
+        internal SceneKernel(KernelDefinitions definitions, IKernelPort port, bool scanBackward = false,
+            KernelContractVariant variant = default)
         {
             _definitions = definitions;
             _port = port;
             _scanBackward = scanBackward;
+            _variant = variant;
             _slots = new KernelNameSlots(definitions.Count);
             _generationCounts = new int[definitions.Count];
         }
@@ -88,6 +95,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         internal int PendingCompletionCount => _completions.Count;
         internal bool IsDisposed => _disposed;
         internal bool ScanBackward => _scanBackward;
+        internal KernelContractVariant Variant => _variant;
 
         // ── API: 事実を書いて pump を起こす ─────────────────────────────
 

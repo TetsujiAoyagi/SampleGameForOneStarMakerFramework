@@ -112,6 +112,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
             "FakeKernelPort.Goals",
             "FakeKernelPort.EffectsHash",
             "FakeKernelPort.Sequence",
+            // 変種の行の記号の記録の受け手（K1b）。出力だけに使い、規則の判定に使わない。
+            "KernelContractVariant.RowRecorder",
         };
 
         /// <summary>検査の側の誤りを入れる口（判定 C の P37 が一時に名前を足す）。通常は空。</summary>
