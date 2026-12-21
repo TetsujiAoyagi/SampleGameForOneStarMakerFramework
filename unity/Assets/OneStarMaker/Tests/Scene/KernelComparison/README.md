@@ -45,6 +45,8 @@ XML の test の出力に次の行が出る。
 
 観測の種類: `stage`・`cancel`・`transition`・`notice`・`lifecycle`・`pending`・`outcome`・`quarantine`・`script`。歩ごとの静まりの時点の写しで、種類ごとに別に比べる。
 
+`notice` の答えは、中核と Director の組では台本に依らず最初の `PreLoading` の通知で `MISMATCH` になる（Director は `PreLoading` の通知を遷移の前に出し、その場の状態は `None`。中核は通知と遷移が同じ物）。種類ごとに最初の違いだけを返すので、それより後の通知の違いは `K1B-DUMP` の行と `transition` の答えで読む。
+
 ## 静まり
 
 - 中核: API の呼び出しが戻った時点。
