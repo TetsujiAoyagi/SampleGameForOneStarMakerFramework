@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C の前。進行役が Phase C〜D を取りまとめる。実装は `c83b6eef`。§6 に D1・D2 と実装結果、§6.4・§6.5 に外部実装レビューの反映を記録した）
+- status: `B`（発見 C の差し戻し、1 巡目。進行役が Phase C〜D を取りまとめる。実装は `c83b6eef`。§6 に D1・D2 と実装結果、§6.4・§6.5 に外部実装レビューの反映、§7.1 に発見 C の阻害の指摘 3 件（F1〜F3）を記録した）
 - branch: `claude/scene-kernel-k1b`（PR の base は `develop`）
 - workflow task: `scene-k1b-comparison`（B の着手で `start` した）
 - implementation base commit: `5c35a1a7`（2026-12-21 の `develop`。PR #316（K1a）のマージの後）。code の事実と行番号はこの commit の値
@@ -19,12 +19,13 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の発見 C（構造・契約のレビュー。`risk: normal` で独立レビューは省く）。その後に判定 C
-  - 次の作業: 発見 C は implementation head `c83b6eef` を base `5c35a1a7` からの差分で読み、凍結した §2 の不変条件と受け入れ条件、§2.3 の変種の表、§6 の B 適応と判断（D2 の Δ5 の読み、`Δ6.a`・`Δ6.c` の `EFFECTIVE`、生成の写し、§6.4・§6.5 の外部実装レビューの反映）を確かめる。判定 C は §5 の言明から誤った実装の patch を自分で書き、AC-1〜AC-10 を判定する
-  - 必要な権限: 発見 C は読むだけ。判定 C は `dotnet`（build・run）、Unity の EditMode の起点 filter の run（`tools/Harness/watch-unity-run.ps1` 越し。既知の終了 stall は `tools/Harness/README.md`）。資格情報・sandbox の外の実行は要らない
+  - 次の Phase・役割: Phase B（発見 C の差し戻しの修正。1 巡目）。その後に発見 C（修正差分だけを読む）、判定 C
+  - 次の作業: B は §7.1 の阻害の指摘 F1〜F3 を、表の「直し方」のとおり B 適応で直す（計画は変えない）。直した事と、誤りを入れて赤になる事の B の確かめを §6 の新しい節に書き、implementation head を直した commit にする。§7.1 の N1〜N3 は直さなくてよい（N3 は F1 と同じ所で直してよい）。B の出口で .NET の引数なしの run と Unity の起点 filter の run（§5）を 1 回ずつ流す
+  - 読む範囲: 既定（§0〜§5 と、差し戻しなので §6〜§8）。§7.1 を先に読む
+  - 必要な権限: B は `dotnet`（build・run）と、Unity の EditMode の起点 filter の run（`tools/Harness/watch-unity-run.ps1` 越し。既知の終了 stall は `tools/Harness/README.md`）。資格情報・sandbox の外の実行は要らない
   - 停止規則: §2.5
-  - 引き渡さないもの: B の session の会話、B が試した誤りの patch（Q18・Q19 の確かめに使った物を含む。判定 C は §5 の言明から自分で書く）。B の run（§6.3）は判定の入力ではない
-  - 進行役の条件（Phase C・D の全担当）:
+  - 引き渡さないもの: 発見 C の session の会話。B の session の会話、B が試した誤りの patch（Q18・Q19 の確かめに使った物を含む。判定 C は §5 の言明から自分で書く）。B の run（§6.3）は判定の入力ではない
+  - 進行役の条件（差し戻しの B を含む、Phase B〜D の全担当）:
     - owner は答えられない（外出中）。確認を求めず、§2.5 の停止規則で止まる。止まる時は理由と違反根拠を最終メッセージに書く。
     - 他の担当を起こさない（subagent・別 session・外部 CLI のレビューを含む）。次の担当は進行役が起こす。
     - push と PR の状態ブロック・本文の編集は進行役が行う。担当は commit までで止め、push しない。
@@ -629,7 +630,36 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
 
 ## 7. Phase C
 
-未着手
+### 7.1 発見 C（1 回目。読んだ implementation head `c83b6eef`、base `5c35a1a7`）
+
+- 種別: 発見 C（構造・契約のレビュー）。GO 判定はしない。担当: Opus（K1a・A・B と別の session）。独立性制約あり（同じ系列の別 session。共通の盲点がありうる）。
+- 入力: `git diff 5c35a1a7 c83b6eef` の完全 diff（47 file）、本書の §0〜§6、`05-scene.md` と base の `SceneDirector.*.cs` の該当の行。evidence bundle は未生成（発見 C は commit で固定した diff を読む）。PR #318 の新着は、外部実装レビュー 7912228616（§6.5 で反映済み）より後に無い事を確かめた。
+- 開始の照合: 渡された SHA `a893c84d` = HEAD、作業ツリーは clean、`c83b6eef` は HEAD の祖先で `c83b6eef..HEAD` の差分は本書だけ、PR の状態ブロックの `引き継ぐ commit`・implementation base / head は §0 と一致。
+- 機械検査: `pwsh tools/contract-audit.ps1`（違反なし、exit 0）。AC-1 の (2)（`rg -n "SceneSystem\.Kernel" …` 0 件）、(4)（`KernelComparison/` の初期化の属性 0 件、`Core/` の Unity・UniTask・NUnit の参照と `#if` 0 件）、(5) の `Kernel/` の `#if` 0 件を grep で確かめた。(1) の file の一覧は Kernel・KernelComparison（folder の `.meta` を含む）・`tools/SceneKernelOfflineTests/`・本書だけ。Unity と .NET の run はしていない（発見 C の範囲外）。
+- 構造適合: 責務マップ（§3）の file の置き場所・依存・asmdef は計画どおり（新しい asmdef なし、`Core/` は Unity に依らず .NET へ link、Director の adapter は公開の継ぎ目 `SceneLoadGates`・`UnitySceneUnloadAction`・`OnSceneEvent`・`SceneBase.Lifecycle`・`ISceneInstance.Sequence` だけを使う）。行数は `DirectorDriver.cs` が予想 500 に対して 915、`SceneKernel.cs` が予想 1,060 に対して 1,196。どちらも §3 の判断（Director を台本で動かす 1 つの変わる理由、pump の規律の 1 つの理由）のままで、増えた分は台本の歩・観測の写しと変種の分岐で、独立して変わる理由は混ざっていない。分けない。既定の中核の振る舞い（I1 の (b)(c)）は、足した分岐が全部 `_variant` の偽か、変種だけが書く欄の既定値で短絡する事を読んで確かめた（`SceneKernel.cs` の `Remove`・`CloseDescendants`・`MarkClosed`・`ApplyCompletion`・`StepUp`、`KernelGuards.CanTakeSlot`・`CanStartPhysicalLoad`・`DeferredClosing`、`KernelRequests.Resolve`・`Joinable`）。
+- §6 の B 適応と判断の読み:
+  - D2 の Δ5 の読み（`DrainEligible`）: `SceneDirector.TreeClosure.cs:529-597` の drain（部分木の全部の世代が Active か終端になるまで待ち、Active で所有の無い世代を `ParentRemoved` で外す）と矛盾する箇所は code の読みでは見つからなかった。読みが今の Director を写し損ねていれば `today` の `MISMATCH` に出るので、判定 C の AC-6 の分類で扱う（阻害にしない）。
+  - `Δ6.a` の `EFFECTIVE` 0 本: 妥当。`WriteAcceptanceFacts` は (a) で事実を書かず、枠の guard は K1a の判定へ落ちるので、外した変種と入れた変種で同じ規則である。
+  - `Δ6.c` の `EFFECTIVE` 0 本: 妥当でない（下の F2）。
+  - 生成の写し（`MapSteps`）、§6.4 の 2 件と §6.5 の 1 件の直し: 読んだ範囲で誤りは無い。`Withdraw` の写しの 0 件目は、探索の `DoWithdraw`（`PendingRequests[0]`）と中核の adapter（受理の順で最初の未決着）で同じ要求を指す。
+- 誤った実装の patch の言明の読み（§5。Unity は使っていない）: Q1〜Q4・Q17 は `DiffInjection` と `Unverified` の比べ方、Q5 は `FramesDefaultVs12`、Q6 は `Naming`、Q16 は `golden_notice`、Q12 は `KernelSelfChecks.DrainWaitsForSubtree`（歩 8 から最後の前までの D の `LogicExit` を見る）、Q8〜Q11 は `RowSummary` の台本ごとの `EFFECTIVE` の行（名指しの台本は、それぞれ狙う行だけを使い、patch で `delta-<Δ>` と `today` が同じになる）、Q18・Q19 は `gen-sync`・`gen-reach` で、誤りを入れる所から assert までの経路が在る。Q13〜Q15 は経路が在り、赤にならない理由を code で示せないので、判定 C の patch の run に残す。**Q7 は名指しの検査 `K1B-SELF golden_lifecycle` が code に無い（F3）。**
+
+**阻害の指摘（B へ戻す）**
+
+| # | 指摘 | 違反する凍結条件 | 一次証拠 | 直し方（B 適応） |
+|---|---|---|---|---|
+| F1 | S13 の除外が、`explore-today` で S13 を全部外している。`DemandLostAfterDeadline` は「群の根が実体のロードを始めた」だけを見て、§5 の除外の表の「その後に需要が 0 になった」を見ない。S13 が当たる個体は定義の持ち物でない個体（根か `OnDemand` の子。`KernelDefinitions.IsOwnedByDefinition`）で、どれも自分が群の根であり、Ready に達した時は必ず自分の実体のロードを始めている。だから除外の条件は today の S13 の全部の個体で真になり、「Δ1 を外した時は S13 を当てない」と同じになる。中核の需要の数え（`KernelRequests.HasDemand`）が締切の前に誤って需要を残す誤りを入れても、`explore-today` の S13 は赤にならない | §2.1 の I4 の探索した境界（「除外は検査の記号と、除く個体の条件で書き、『この Δ の時は検査を当てない』の形にしない」）と I4 の (c)、§5 の変種の除外の表の S13 の行。そのため AC-2 の (2) の `PASS` が凍結した除外の下の `PASS` にならない | `tools/SceneKernelOfflineTests/KernelInvariants.cs:345-346`（除外）・`:385`（S13 の判定）、`KernelDefinitions.cs:141-142` | 偽の port の記録から、需要が 0 になった時点（各歩の後の `HasDemand` の真から偽への変化）に群の根が `PhysicalLoad` を始めていたかを個体ごとに記録し、それが真の個体だけを外す。直した後、`explore-today` の 57 行と、Ready の前に需要が消える誤りを入れて S13 が赤になる事を B が確かめる |
+| F2 | `Δ6.c` を `EFFECTIVE` 0 本のまま「観測が変わりえない」とした判断が成り立たない。§6.2 は「親が Active の後・Ready の前に閉じる形（(b) を通って違いが出うる）の台本は §5 に無く、比べていない」と書き、違いの出る形を自分で挙げている。code でもその形で違いが出る: P の論理の段の前に `AddChild(P, D)`（`Δ6.b` で D は P の Ready を待つ）→ P を `Stabled` の開始まで進めて保持 → `Remove(P)`。`today` では D は枠の前（`Slot`）のまま `DeferRemoveUntilReady` の (b) で「親が閉じた」で閉じ（`MarkClosed` が `Δ6.c` を記録）、段を持たない。`delta-Δ6`（K1a の枠の guard）では D は P の `Published` で枠を取り PreLoad を始めているので、同じ閉じで PreLoad の取消が出る（`stage`・`cancel` の種類で違う） | AC-5 の (2)（行の規則を使っても観測が変わりえない場合だけ、`EFFECTIVE` の台本の代わりに理由を書ける） | `SceneKernel.cs:172-223`（受理の事実）・`:289-321`（(b) の閉じ）・`:546-551`（`Δ6.c` の記録）、`KernelGuards.cs:21-52`（枠の guard。K1a の判定は `:48`）、`KernelInstance.cs:8-15`（`Published`） | 上の形の台本（P: 根、D: P, dem。`Remove(P)` の代わりに P の `OnStabled` の失敗でもよい）を手で書いた台本に足し、§6 に定義・歩・到達点を書く（AC-8 の照合の対象に入れる）。`K1B-ROW Δ6.c EFFECTIVE <台本>` を出す |
+| F3 | golden の表（§5）の 6 行のうち、2 行（`transition`・`notice`、台本 `single_lifecycle`）しか作っていない。`stage`・`pending`（`auto_ancestor_child_preload_order`）、`lifecycle`・`outcome`（`load_failure_then_release_failure`）、`cancel`（`preload_cancel_runs_cleanup`）、`quarantine`（`load_failure_then_release_failure`）、`script`（`required_stabled_awaits_own_removal`）の golden が無い。Q7 の名指し `K1B-SELF golden_lifecycle` も無いので、Q7 の patch は名指しの検査が在らず赤にできない | AC-4 の (5)（「観測の種類ごとに 1 本以上」）、AC-5 の (1)（Q7） | `unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core/ComparisonCases.cs:243-269`（`Golden()` は 2 件）、`KernelComparisonSelfTests.cs:22,160-168` | §5 の golden の表の残りの行を、表の出どころ（既存の test の言明・契約の行）から期待の列に起こして `Golden()` に足す。`lifecycle` の golden の id は `golden_lifecycle` にする（Q7 の名指し）。どの種類にも 1 本以上が在る事を §6 に書く |
+
+**後続・判定 C への入力（阻害にしない）**
+
+- N1（判定 C の AC-6・AC-7 の (1)）: Δ5 を外した変種で drain を待つ個体（`DrainDeferred`）は閉じていないので、`IsLeaving` に当たらない。親の個体を指した `AddChild(<drain を待つ個体>, n)` は受理されうる。今の Director が閉じ始めた部分木の個体への受理を拒むなら、`today` の `MISMATCH` に出る。原因 1 か 2 の分類の時に、この経路を見る。
+- N2（判定 C の AC-6）: 名前だけの `Add` が、旧い世代が外れる途中の親の名前の次の世代を自分で作った時、変種は `Δ7.i`（`parentCreated`）を当て、`Δ6.d` を当てない（`SceneKernel.cs:198-213`）。§2.3 の表はこの重なりの優先を書いていない。そういう台本で `today` が `MISMATCH` なら、原因 1（表の写し損ね）として記録する。
+- N3（F1 と同じ所で直してよい。阻害にしない）: S5 の後半の除外（`Draining`）は、親が閉じた時点の自分の状態でなく今の状態で締切を見る。閉じた時点で締切の前の個体は閉じた時の `CheckState` で S5 に当たるので、見逃しの経路は見つからなかった。
+
+- 巡: B と発見 C の差し戻しの 1 巡目（上限 4 巡。最初のレビューは数えない）。判定 C と全回帰ゲートは、直した head の発見 C（修正差分だけを読む）が阻害なしになるまで始めない。
+- 判定 C: 未実施。全回帰ゲート: 未実施。
 
 ## 8. Phase C'
 
