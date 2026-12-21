@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C の NO-GO（§7.3）の差し戻しを B で直した（J2 は `35ce0553`、J1 は E1 のとおり CI の job を 2 つに分けた `a67b566e`）。修正差分の発見 C（§7.4）は阻害なし。判定 C の取り直しを待つ。進行役が Phase B〜D を取りまとめる）
+- status: `C`（判定 C の取り直しは **GO**（§7.5。head `a67b566e`）。前の判定 C の NO-GO（§7.3）の J2 は `35ce0553`、J1 は E1 のとおり CI の job を 2 つに分けた `a67b566e` で直し、修正差分の発見 C（§7.4）は阻害なし。次は全回帰ゲート。進行役が Phase C〜D を取りまとめる）
 - branch: `claude/scene-kernel-k1b`（PR の base は `develop`）
 - workflow task: `scene-k1b-comparison`（B の着手で `start` した）
 - implementation base commit: `5c35a1a7`（2026-12-21 の `develop`。PR #316（K1a）のマージの後）。code の事実と行番号はこの commit の値
@@ -17,15 +17,18 @@
 - harvest to: 比べる道具は test の code として残る（K2 が、配線した Director と旧い Director を同じ台本で比べるのに使う）。恒久の説明は `unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/README.md`（このスライスで作る）と `tools/SceneKernelOfflineTests/README.md`（変種の節を足す）。答え（§2.4 の答えの表、Δ ごとの影響、K2 への入力）は `docs/handoff/SCENE_SYSTEM_PROGRAM.md` §9 の SS-5 の段の「K1a の結果と、K1b・K2 への入力」の後へ書く。`unity/Assets/Docs/Architecture/` は変えない（契約を変えないため）
 - Phase A snapshot の取得案内・状態: 不要（Git の外の補助 file、機械向けの期待値 file、照合 script を使わない）
 - Phase B result snapshot の取得案内・状態: 不要（commit で固定する）
-- evidence bundle の取得案内・状態: ローカル固定済み（未昇格。task `scene-k1b-comparison` の `evidence stage`、対象 base / head は上の欄。判定 C（NO-GO）の bundle）。取得案内は repo の外の `evidence-guides/scene-k1b-comparison/scene-k1b-comparison-judge-evidence-guide.md`（送信担当の別 process の fetch で全 347 file の hash の一致を確かめた。受け手の確認は未実施）
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格。task `scene-k1b-comparison` の `evidence stage`）。2 本: (1) 判定 C の取り直し（GO、§7.5。対象 base `5c35a1a7` / head `a67b566e`）の bundle。取得案内は repo の外の `evidence-guides/scene-k1b-comparison/scene-k1b-comparison-judge-v4-evidence-guide.md`（送信担当の別 process の fetch で全 336 file の hash の一致を確かめた）。(2) 前の判定 C（NO-GO、§7.3。対象 head `f1a8fc77`）の bundle。取得案内は同じ folder の `scene-k1b-comparison-judge-evidence-guide.md`（全 347 file の一致を確かめた。(1) が再利用した base の run `B1`・`B2` はここに在る）。受け手の確認は未実施
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の取り直し（§7.3 の NO-GO の差し戻しの後の head `a67b566e`）。その後に全回帰ゲート
-  - 次の作業: AC-9 を E1（§2.5）の読みで、PR head の CI の 2 つの job（`dotnet-offline-tests (SceneKernelOfflineTests, k1a)`・`(SceneKernelOfflineTests, k1b)`）の結果で判定する。限定 run と patch の run は、§7.3 の run を取った head から `a67b566e` までの累積の差分で [再利用の点検](../../.agents/skills/osm-workflow/references/flow.md#限定-run-と-patch-の-run-の再利用) をして取り直しの範囲を決め、その表で記録する（`D` は空でない。§7.4）。AC-6 の today の `MISMATCH` の分類は、J2 で変わった 2 本を含めて取り直す
-  - 読む範囲: 既定（§0〜§8）。§2.5 の E1、§6.7、§6.8、§7.3、§7.4 を先に読む
-  - 必要な権限: §7.3 と同じ
-  - 停止規則: §2.5（J1 は E1 で置き換えた）
-  - 引き渡さないもの: 判定 C の session と差し戻しの B の session の会話
+  - 次の Phase・役割: 全回帰ゲート（Phase C の最終段）。実行担当は検証の側の実行担当（判定 C の実行担当でよい。実装の session は流さない）。判断担当（合否を読み §7 に記録する）は判定 C の判断担当（取り直しを判定した session でよい）。その後に Phase D
+  - 流す前の条件（`flow.md` の全回帰ゲートの「流す時」）: 判定 C の GO（§7.5。`risk: normal` で証拠の監査は省く）、外部実装レビューは owner が頼んでいない（進行役の条件）、判定 C の所見の突き合わせ（C' は対象外で、突き合わせる所見は判定 C だけ）。全部済んでいる
+  - 対象: この記録の commit（implementation head `a67b566e` + 本書だけ）。checkout の HEAD がその commit で、working tree が clean である事を流す前に確かめる
+  - コマンド（1 回）: `pwsh tools/Harness/watch-unity-run.ps1 -RepoRoot D:\repositories\unity\SampleGameForOneStarMakerFramework -Filter '' -WithGraphics -OutputRoot <repo の外の置き場>` で、空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を見張り越しに 1 回起こす。sandbox の外の承認済みの経路で起動し、起動の前に CIM で batch の `Unity.exe` が 0 である事を記録する
+  - 合否（判断担当）: `flow.md` の全回帰ゲートの「合否」。今回の invocation の `step.json` が `status=passed`・`exitCode=0`、空 filter、対象が上の head、Unity が自然終了（既知の終了 stall で止めた run は同じ節の例外の条件で読む）、XML の件数（1 件以上・failed 0）と root の result。記録は §7 の全回帰ゲートの欄（head、コマンド、step、XML の件数と root の result、受容した失敗、所要）。XML・log・`step.json`・見張りの summary は Evidence として保存し、判定 C の bundle には入れない
+  - 読む範囲: §0、§7.5、`flow.md` の全回帰ゲート、`tools/Harness/README.md` の「Unity終了時の既知native stallと調査の停止規則」
+  - 必要な権限: Unity の batch の実行（sandbox の外）。Artifact Storage の通常操作（stage。資格情報の操作はしない）
+  - 停止規則: 落ちたら `flow.md` の全回帰ゲートの「落ちた時」。受容できない失敗は B へ戻す。stall のためにゲートを流し直さない
+  - 引き渡さないもの: 判定 C の session の会話
   - 進行役の条件（Phase A の後の B〜D を含む全担当）:
     - owner は答えられない（外出中）。確認を求めず、§2.5 の停止規則で止まる。止まる時は理由と違反根拠を最終メッセージに書く。Phase A の凍結は owner が戻ってから受ける。
     - 他の担当を起こさない（subagent・別 session・外部 CLI のレビューを含む）。次の担当は進行役が起こす。
@@ -763,7 +766,7 @@ E1 のとおり、`SceneKernelOfflineTests` の CI を 2 つの job に分けた
 - 誤った実装の patch の言明の読み（修正が届く物だけ）: Q7 は上のとおり経路が在る。Q18 は生成の file を作り直したが `gen-sync` の経路は変わらない。Q14 は S13 の除外を狭めただけで経路は前と同じで、判定 C の patch の run に残す（Q13・Q15 も前と同じく残す）。他の言明は修正が経路に届かない。
 - 後続・判定 C への入力: §7.1 の N1〜N3 のまま（修正は触っていない）。加えて N4（阻害にしない）: S13 の判定は `ReceiveCore` の中で、記録はその後に取るので、1 つの `Receive` の中で需要が消えて同じ呼び出しで Ready に達する経路が在れば、除外が遅れて S13 が誤って `FAIL` になる（見逃しではなく誤検出の向き）。今の探索では起きていない（§6.6 の 192 件 `PASS`）。
 - 結論: 阻害なし。判定 C へ進める。
-- 判定 C: §7.3。全回帰ゲート: 未実施。
+- 判定 C: §7.3（NO-GO）、取り直しは §7.5（GO）。全回帰ゲート: 未実施。
 
 ### 7.3 判定 C（implementation head `f1a8fc77`、base `5c35a1a7`）
 
@@ -811,6 +814,43 @@ E1 のとおり、`SceneKernelOfflineTests` の CI を 2 つの job に分けた
 - 誤った実装の patch の言明の読み（修正が届く物だけ）: J2 は中核の adapter の Remove の key の順だけを変え、`k1a-copy`（Q15）と `K1B-ROW` の `EFFECTIVE`（Q8〜Q11。`today` と `delta-<Δ>` を同じ adapter で比べる）は 2 つの写しの key の振り方が同じままなので、誤りから assert までの経路は残る。J1 は `--only` で選ぶ .NET の名指し（Q13・Q14・Q15・Q18・Q19）を変えない（`group` が null なら `Want` は前と同じ）。Q14 は前と同じく判定 C の patch の run に残す（Q13・Q15 も）。再利用か取り直しかは判定 C が点検で決める。`D`（`git diff --name-only f1a8fc77 a67b566e -- . ':!docs'`）は上の 4 file で空でないので、限定 run は取り直しになる。`KernelDriver.cs` は Unity と .NET の両方の test の入力（点検 3）である。
 - 後続・判定 C への入力: §7.1 の N1〜N3、§7.2 の N4 のまま。加えて N5（阻害にしない）: §7.3 の「最初の違いの位置しか数えていないので、他の台本で最初の違いの後に同じ入れ替わりが隠れている可能性」は J2 の直しで原因ごと消えるが、today の `MISMATCH` の行は J2 の 2 本以外でも最初の違いの後ろの比べ方が変わりうるので、AC-6 の分類は行ごとに取り直す（§6.7 の件数の照合は行ごとの照合ではない）。
 - 結論: 阻害なし。判定 C の取り直しへ進める。この確認は判定 C の差し戻しの修正差分の確認で、発見 C の指摘による差し戻しの巡は §7.1 の 1 巡のまま。
+
+### 7.5 判定 C の取り直し（implementation head `a67b566e`、base `5c35a1a7`）
+
+- 種別: 判定 C（§7.3 の NO-GO の差し戻しの後の取り直し）。**GO**。担当: 判断担当（前半・後半。§7.3 の判断担当と同じ session）と実行担当を別の session にした。どちらも Opus。独立性制約あり（同じ系列の別 session。共通の盲点がありうる）。
+- 入力: 引き継いだ commit `9ea2f7a3`（`a67b566e..9ea2f7a3` は本書だけ）。判断担当が書いた runlist v4（取り直す step だけ）と、当て直した patch `Q15.v4`。実行担当が流した生の出力だけを読んだ。PR head の CI は job の log を読んだ。evidence bundle はローカル固定済み（§0 の取得案内の (1)）。照合 script は使っていない（§2.0）。
+- 開始の照合: 渡された SHA `9ea2f7a3` = HEAD、作業ツリーは clean、`a67b566e` は HEAD の祖先、PR の head は `9ea2f7a3`、PR の新着コメントは 7912228616 より後に無い。runlist と patch 22 本の sha256 は環境の記録（`P0`）と一致し、patch の step は全部、戻した後に clean。
+- 実行したコマンド: .NET の引数なしの run（head）、head の `--only` K1a の 96 件、`--list`（引数なし・`--group k1a`・`--group k1b`）、.NET の patch 5 本、Unity の限定 run `-Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'`（見張り付き、自然終了）、Unity の patch 16 本。
+
+| AC | 判定 | 要点 |
+|---|---|---|
+| AC-1 | 満たす | (1) `5c35a1a7..a67b566e` の 48 file は許された置き場所と、E1 で加わった `.github/workflows/offline-checks.yml` だけ。(2)〜(5) は §7.3 のまま（`f1a8fc77..a67b566e` で `Scripts/` は変わらず、変わった `Core/KernelDriver.cs` に `#if`・Unity の参照は無い）。(6) head の 96 行は base（§7.3 の run の再利用）と所要を除いて全部同じで、全部 `PASS` |
+| AC-2 | 満たす | 192 件全部 `PASS`、`INCOMPLETE` 無し、542.4 秒、exit 0、build は警告 0・エラー 0 |
+| AC-3 | 満たす | step `passed`・exit 0、XML 1,230 件・failed 0、答えの行 38,241 行に欠け 0、`K1B-COST` 607 本（最大 38 ms・89 frame）、`K1B-ROW` 14 行 |
+| AC-4 | 満たす | `K1B-SELF` 2,452 行が全部 `PASS` |
+| AC-5 | 満たす | (1) patch 21 本の全部で名指しの検査が赤（Q15 は当て直した `Q15.v4`）。patch なしの run では名指しの検査が全部 `PASS`、名指しの `EFFECTIVE` 6 本が在る。(2) 13 行に `EFFECTIVE` が 1 本以上（数は §7.3 と同じ）。`Δ6.a` は §7.3 で確かめた理由のまま（`Scripts/` は変わっていない） |
+| AC-6 | 満たす | today の `MISMATCH` 2,532 行の全部に原因と根拠を付けた。原因 1 が 1,628 行、原因 3 が 904 行、原因 2・4・5・6 と「分からない」は 0。§7.4 の N5 のとおり行ごとに取り直した: §7.3 の run と比べて変わったのは J2 の 2 行（`preunload_awaits_parent_removal`・`preunload_awaits_sibling_removal` の `outcome` が `MATCH` になった）だけで、残りの行は歩・左・右まで同じ。全部の台本の観測の写し（`K1B-DUMP` 1,821 本）でも、変わったのはこの 2 本の中核の側の 4 本だけで、最初の違いの後ろに隠れた入れ替わりは無い |
+| AC-7 | 満たす | §7.3 のまま。`f1a8fc77..a67b566e` の code の差分は中核の adapter の `DoRemove` の key の振り方と、.NET の program の引数・群・`--list` だけ |
+| AC-8 | 満たす | §7.3 のまま（台本・写した期待・生成した台本は変わっていない） |
+| AC-9 | 満たす（E1 の読み） | PR head `9ea2f7a3` の `dotnet-offline-tests (SceneKernelOfflineTests, k1a)`（job 156947666360、10 分 13 秒）と `(…, k1b)`（job 156947666516、14 分 13 秒）が両方 success。log の検査の行は `k1a` が 96 件・`k1b` が 96 件で全部 `PASS`。各群の id は手元の `--list --group` の出力と一致し、重なり 0、和は引数なしの `--list` の 192 件（全部の検査がちょうど 1 回流れた）。上限は 30 分のまま |
+| AC-10 | 満たす（対象なし） | `Variants.Kept` は空、組は `today` |
+
+**再利用の表**（`flow.md` の「限定 run と patch の run の再利用」。新しい head `a67b566e`。`D` = `git diff --name-only dde25a31 a67b566e -- . ':!docs'` = `.github/workflows/offline-checks.yml`、`tools/SceneKernelOfflineTests/Program.cs`・`README.md`、`Core/KernelDriver.cs`。製品の file と runner の入力は無い）
+
+| run / patch | 受け入れ条件 | 名指しの検査 | run を取った head | 扱い | 理由 |
+|---|---|---|---|---|---|
+| 限定 run | AC-3・AC-4・AC-5 (2)・AC-6 | filter `OneStarMaker.Tests.SceneSystem.KernelComparison` | `a67b566e` | 取り直し | 手順 2（`D` が空でない） |
+| .NET の引数なし・head の 96 件 | AC-2・AC-1 の (6) | — | `a67b566e` | 取り直し | 全部の検査の入口（`Program.cs` の `Want`）が `D` に在る |
+| base の引数なし・96 件 | AC-1 の (6) | — | `5c35a1a7` | 再利用 | base の code だけの出力で、base から base の差分は空（§7.3 の bundle） |
+| Q1〜Q4・Q17 | AC-5 (1) | `K1B-SELF diff_*`・`unverified` | `a67b566e` | 取り直し | 点検 4（J2 の違反根拠の I3 は AC-5 の根拠）。点検 3（test が `KernelDriver` を使う） |
+| Q5・Q6・Q7・Q16・Q12 | AC-5 (1) | `K1B-SELF frames_default_vs_12`・`naming`・`golden_*`・`drain_waits_for_subtree` | `a67b566e` | 取り直し | 点検 4、点検 3 |
+| Q8・Q8b・Q9・Q9b・Q10・Q11 | AC-5 (1) | `K1B-ROW … EFFECTIVE …` | `a67b566e` | 取り直し | 点検 4、点検 3 |
+| Q13・Q14・Q18・Q19 | AC-5 (1) | `.NET --only` | `a67b566e` | 取り直し | 点検 4、点検 2（`Program.cs`）。Q19 は点検 3 も |
+| Q15 | AC-5 (1) | `k1a-copy:child_end_restarts_parent` | `a67b566e` | 当て直して取り直し | 点検 1（`KernelDriver.cs` が `D` に在り、同じ bytes が当たらない）。`Q15.v4` の変える行は元と同じで、違うのは 1 つ目の hunk の context と index の行だけ。元と書き直した patch の両方を bundle に入れた |
+
+- 足した名指しの検査: 無し。
+- 答えの表（AC-6）: §7.3 の答えの表から J2（C16）が消えた事だけが変わった。形ごとの原因と根拠は bundle の `judge-v4/verdict.md`・`judge-v4/ac6-classification.tsv`（形の記号は §7.3 の bundle の `judge/today-clusters.json`）。確かさの限り（C04・C22・C32・C34 の根拠は Director の code の行までは辿っていない、原因 4 は `05-scene.md` と照らす深さでは読んでいない）は §7.3 と同じ。await の地図の 15 本は §7.3 と同じ 11 本で止まり、J2 の 2 本の `outcome` は today・default の両方で `MATCH`。
+- 全回帰ゲート: 未実施（次の担当。§0 の票）。
 
 ## 8. Phase C'
 
