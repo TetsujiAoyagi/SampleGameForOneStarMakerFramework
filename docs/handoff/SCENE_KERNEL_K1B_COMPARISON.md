@@ -32,7 +32,11 @@
     - implementation head の欄が句なら、記録 commit で起動時に渡された SHA にする。
     - 担当のモデルは Opus（同じ系列の別 session）。記録には「独立性制約あり（同じ系列の別 session）」と書く。
     - 判定 C は実行担当と判断担当を別の session にする。実行担当は凍結したコマンドだけを流し、Unity の run は `tools/Harness/watch-unity-run.ps1` 越しにする。起動の前に全 checkout の `Unity.exe` を CIM で数え、居れば終わるまで待つ。終了 stall は `tools/Harness/README.md` の停止規則に従う。
-    - 外部実装レビュー: head `c83b6eef` は依頼しない（owner の判断）。head `f1a8fc77` を依頼するかは進行役が owner の判断に従う。判定 C は所見を待たない。
+    - 外部実装レビュー: head `c83b6eef` は依頼しない（owner の判断）。head `f1a8fc77` も依頼しない（外部実装レビューは owner が望む時に頼む物で、owner は外出中で頼んでいない。進行役の決定）。判定 C は所見を待たない。届いた所見は進行役が記録し、阻害の指摘は B へ戻す。
+  - 判定 C の進め方（進行役が 3 回に分けて起こす。どの回も commit の前の working tree を clean に保つ）:
+    1. 判断担当の前半: §5 の言明から誤った実装の patch（Q1〜Q19）と、実行担当が流す凍結したコマンドの一覧（runlist。.NET の引数なしの run、patch ごとの apply・名指しの検査・戻し、Unity の限定 run）を、repo の外の作業 directory `D:\osm-ev\k1b-judge\` に書く。静的な検査（AC-1 の検索、AC-2 の一時の csproj の build など、run の要らない物）もここで済ませ、メモを同じ directory に置く。runlist を書いたら commit せずに止まる。
+    2. 実行担当: 判断担当とは別の session。`D:\osm-ev\k1b-judge\` の runlist だけを、引き継いだ commit の checkout で上から流し、生の出力・終了コード・patch の sha256・`step.json`・XML・`unity.log`・見張りの summary を `D:\osm-ev\k1b-judge\runs\` に置く。判断はしない。patch ごとに、戻した後の `git status` が clean である事を記録する。HANDOFF は変えず、commit しない。
+    3. 判断担当の後半: 前半と同じ session（進行役が resume する）。生の出力だけを読んで AC-1〜AC-10 を判定し、[レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md) に従って evidence bundle を作り、§0 の取得案内の欄と §7 に記録して commit する。
 
 ### この文書の入力
 
