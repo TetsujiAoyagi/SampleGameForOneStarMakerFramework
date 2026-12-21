@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1、外部実装レビューの差し戻し対応済み、発見 C と独立実装レビュー待ち）
+- status: `B`（revision 1。発見 C と独立実装レビューから限定修正へ差し戻し）
 - branch: `codex/s9-4a-streaming-stats`
 - implementation base commit: `d529f9fc6115f34a13bc06df31e99666028d23b6`
 - implementation head commit: `45e2b6cf5e523307ad3123c50254da5f5027fce5`
@@ -16,7 +16,7 @@
 - Phase A snapshot: 同一 PC の取得案内 `phase-a-revision1.md`。Phase B が取得し、収録 HANDOFF の hash、凍結 commit、owner 承認、revision、次担当を照合済み。
 - Phase B result snapshot: 同一 PC の同じ取得案内フォルダにある `phase-b-review1.md` が最新。発見 C・独立実装レビューと後続の判定 C 用。ローカル固定済み（未昇格）。送信側読戻し済み、受取側の確認待ち。初回 Phase B の DebugStudio テストと codegen の原記録は `phase-b-result.md` に保持した。
 - 判定 C evidence bundle / C' 証拠監査 bundle: 未生成。
-- 引継ぎ票: 次は別々の新規 session で発見 C と独立実装レビュー。発見 C は起動時の引継ぎ SHA、clean HEAD、PR #319、§0 の固定実装 head を照合する。両レビューで `phase-a-revision1.md` と `phase-b-review1.md` を取得して固定入力を確認する。独立レビューには取得案内を直接渡し、PR と発見 C の所見を入力から外す。入力不一致なら停止。レビュー収束後は別 session の判定 C が §5 の限定検証・局所 patch・Built Play を実施する。全 EditMode 回帰は証拠の監査と必要な外部実装レビューの後に、最終 head で `-WithGraphics` を付けて実施する。必要環境は同一 PC の Artifact Storage、Unity 6000.6.9f1、DebugStudio。
+- 引継ぎ票: 次の担当は別 session の Phase B（判定 C は待機）。§0〜§5 と §6〜§8、固定した発見 C・独立実装レビューの原記録と決定記録を読む。凍結した AC と既存 leaf を保ち、AC4 の混合列・再入・欠測の指摘を修正、描画有効の限定 T1 を実施する。製品とテストの境界を確認し、変更の影響と再利用できる証拠を記録する。公開はオーケストレーターが担当。入力差異または凍結条件の変更が必要なら停止。
 
 ## 1. 目的と対象外
 
@@ -188,13 +188,13 @@ stale は、該当 AddIssued より前に既達でなかった同一個体の St
 
 ## 7. Phase C
 
-- 発見 C: 未実施
+- 発見 C: Claude Code / claude-opus-5-5、新規 session 3141d685-6a0b-4d8c-9de5-f5bad9837858、固定実装 head を確認。AC4 の混合列・Remove と再入の証拠不足を B へ差し戻し。4 つの局所 patch は名指し leaf での検出経路を静的に確認。
 - 判定 C: 未実施
 - 全回帰ゲート: 未実施
 
 ## 8. Phase C'
 
-- 独立実装レビュー: 未実施
+- 独立実装レビュー: 初回完了（Claude Code / claude-sonnet-5-5、新規 session 49638a6e-1726-418e-9c67-e8994a048ee0、固定された凍結規範・製品差分・B 証拠のみ、所見を隔離）。AC4 の混合観測不足と、参照 reader が欠番のある Tick を枠待ちにする、または後続不完全 Tick で過去の stale を失う 2 件。B 適応。差分再レビュー待ち。
 - 証拠の監査: 未実施
 
 ## 9. Phase D
