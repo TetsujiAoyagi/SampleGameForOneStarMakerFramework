@@ -467,6 +467,14 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
   3. **遷移の span と memory の bottleneck の発行を観測（E）へ寄せる。** SS-4 は今の発行を遷移の層へ移しただけで形を変えていない。`SceneTransitionOptions.TelemetryTags` は受けるだけで span に載らない（base の `SwitchScene` も載せていなかった。発見 C の C-4）。
   4. **IL の参照の検査器は `System.Type` の上で完結する reflection（`Type.InvokeMember` 等）を拾わない**（発見 C の C-2）。SS-4 の I1 の定め（`System.Reflection` の member、`Type.GetType`、`Activator`）のとおりで、製品の code も使っていない。A の境界を検査器で守る時に範囲を決める。
   5. **距離政策の候補の検査（R-3）が、旧い糖衣（`SceneDirector.Transitions.cs`）と遷移の層（`SceneTransitions.cs`）に同じ文言で 2 つ在る**（発見 C の C-3。D-11 の決定どおり）。糖衣を畳む時に 1 つにする。
+- **K1a の結果と、K1b・K2 への入力（2026-12-21。PR #316 の Phase D。研究の文書（PR #315、未マージ）の §11 がまだ program へ移っていないので、ここに書く）:**
+  1. **答え: 成り立った。** 研究 §6 の中核の規則の組を C# で書いた（`unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel/`、9 file、全部 `internal`、製品から呼ばれない）。組み合わせごとの例外は足していない。閉じる規則は 2 つのままで、子の種類・定義の順による分岐は無く、片付けを始める箇所は 1 つである。検査は `tools/SceneKernelOfflineTests/`（使い方と作りは同じ folder の README）。判定 C は GO で、誤った実装の patch 47 本と「中核の無い状態」の 1 本は、どれも名指しの検査を赤にした。言えるのは、§5 の予算と 3 個までの名前の形の中だけである
+  2. **探索の規模と所要（判定の run、16 論理 core の Release、単独）:** 57 シナリオ・契約の例 21 件・await の地図 15 件・鍵の検査 3 件の全 96 件が 292.7 秒で、状態は約 1,233 万、遷移は約 4,606 万。CI（4 vCPU）では約 16.5 分（job の上限は 30 分）。予算を広げるか、形を 4 個の名前へ広げる時は、所要が CI の上限に先に当たる
+  3. **計画の途中で見つかった誤りと、その形:** revision 4 は外部レビューの反例（閉じる規則を 1 個体ずつ当てると、終わりの理由が見る順で入れ替わる、など）で revision 5 へ改めた。revision 5 の実装では、外部実装レビューが 2 件（撤去の後に戻った `OnStabled` の失敗の記録、同期の完了の後の通知の探索）、発見 C が 1 件（根でない個体が実体へ下りる guard が、同じ閉鎖の仲間だけでなく閉鎖の根の部分木の全部を待っていた）を見つけた。最後の 1 件は全部の検査を通っていた。S6・S16 は撤去の順の必要条件だけを見るので、guard が表より長く待っても見分けない。**K1b の入力:** 待ちの過不足は、今の `SceneDirector` と効果の順を突き合わせる時に差として現れる
+  4. **K1b が答える事:** 今の `SceneDirector` を、偽の factory と偽の実体の I/O で、完了の順を握って決定的に動かせるか。K1a の契約の例と同じ入力列で観測（hook の順、`SceneState` の通知、要求と Remove の結果）を記録し、Δ を除いて一致するか。ViewIn の失敗の後の ViewOut。`SceneState` の通知の順。見る順（作った順）で決まる再入の結果が今の製品と合うか（Δ を外した中核の変種で、除外なしの一致を見る 1 本。PR #315 のコメント 7885888791 の 3）。K1a の契約の例と await の地図は、K1b で現行の実装に当てられるように、観測の語彙で書いてある
+  5. **K1b か、K2 の前の規則の組の改訂で owner が決める事:** 戻らない段からの出口を、事実として持つか（同じコメントの 2）
+  6. **K2 の A0 の入力:** Δ1・Δ4・Δ5・Δ6・Δ7 の採否。既存の test の書き直しの量。Unity の上の振る舞い（同じ frame の完了の順、unload の失敗の形、VfxSystem の回収）。pump の走査の費用（streaming の個体の数）。閉鎖（`Dispose`）の時に残った実体・scope・走っている段の片付け（中核は出口を走らせない）。中核を engine を参照しない独立の asmdef へ移すか（owner の承認が要る）。K2 は製品へ配線するので `risk: high` にする
+  7. **一様な入れ子の撤去の順（研究の `uniform`）、遅らせた解放、予算で持つ形、隔離の解除** は K3・K4 が持つ
 - **SS-1 から移送した入力（2026-12-16。SS-1 の Phase D）:** 通常の撤去と生成の失敗の回収の違い（片付けの hook の例外の扱い、回収の印、所有の解除）を teardown policy として 1 か所に整理する案。SS-1 の中での分割の前倒しは要らないと判断した。SS-2 の上の「SS-1 から移送した入力」の 1・4 と同じ所を触るので、SS-2 の結果の後に A1 で読む。
 - **SS-3 から移送した入力（2026-12-17。SS-3 の Phase D。どれも SS-3 の凍結条件の合否を変えない）:**
   1. **content の記録の読み口**（§2.4 の 12）。Editor の検証 probe（`SampleGameUnitPlayProbe.cs`）が具象の `GetContentLoadRecord` を Loaded の通知の中で読む。Game の判断ではなく Framework の観測の口が無い事による。記録の読み口を interface へ出す（§8 の Content の行）。
