@@ -153,7 +153,7 @@ K1a の規則（program §9 の K1a の結果。code の正は `Kernel/`）に�
   - 所要: `k1a` は手元で約 310 秒、CI の直近 6 回で 10〜17 分。`k2a` は同じ大きさなので、同じ位と見込む（CI では未確認）。
   - 既存の検査: base に在る 189 件（`k1a` 96、`k1b` 93）は試作で全部 `PASS`。base も流して数を比べ、`hazard:` の 3 件の外は `states`・`transitions`・`c1`・`quiescent`・`prunes` が全部同じ。3 件（`ondemand_under_required_awaits_parent_removal`・`preunload_awaits_sibling_removal`・`stabled_awaits_sibling_removal`）は `states` と `transitions` だけが 1〜2% 以内で多く、検査の側に足した参照を外すと base と一致した（AC-2 の合格例の行）。
   - 規則を壊した中核: 子からの伝播なし・仲間からの伝播なし・名前を塞がない、の 3 つは、最初の版で、どれも赤になった。次の版で、後で閉じた時に伝播しない（P8）・閉じた個体なら誰へでも伝える（P11 を含む広い形）は S26、段を待たずに終わらせる（P5）は S21 で赤になった。
-  - 未確認: `abandon-case` 12 件、P4・P6・P7・P9・P10・P12〜P14、到達の目標、`OnStabled` が戻らない形、中核の `Abandon` の戻り値、Unity での compile。
+  - 未確認: `abandon-case` 12 件、P0・P4・P6・P7・P9・P10・P12〜P14、到達の目標、`OnStabled` が戻らない形、中核の `Abandon` の戻り値、Unity での compile。
 
 ## 5. テストとレビュー計画
 
