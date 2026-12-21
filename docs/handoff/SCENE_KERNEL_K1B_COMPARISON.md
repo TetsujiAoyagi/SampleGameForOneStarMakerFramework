@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C の取り直しは **GO**（§7.5。head `a67b566e`）。前の判定 C の NO-GO（§7.3）の J2 は `35ce0553`、J1 は E1 のとおり CI の job を 2 つに分けた `a67b566e` で直し、修正差分の発見 C（§7.4）は阻害なし。次は全回帰ゲート。進行役が Phase C〜D を取りまとめる）
+- status: `D`（判定 C の取り直しは **GO**（§7.5。head `a67b566e`）。全回帰ゲートは head `d34d6129` で **通過**（§7.6）。前の判定 C の NO-GO（§7.3）の J2 は `35ce0553`、J1 は E1 のとおり CI の job を 2 つに分けた `a67b566e` で直し、修正差分の発見 C（§7.4）は阻害なし。次は Phase D。進行役が取りまとめる）
 - branch: `claude/scene-kernel-k1b`（PR の base は `develop`）
 - workflow task: `scene-k1b-comparison`（B の着手で `start` した）
 - implementation base commit: `5c35a1a7`（2026-12-21 の `develop`。PR #316（K1a）のマージの後）。code の事実と行番号はこの commit の値
@@ -17,18 +17,15 @@
 - harvest to: 比べる道具は test の code として残る（K2 が、配線した Director と旧い Director を同じ台本で比べるのに使う）。恒久の説明は `unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/README.md`（このスライスで作る）と `tools/SceneKernelOfflineTests/README.md`（変種の節を足す）。答え（§2.4 の答えの表、Δ ごとの影響、K2 への入力）は `docs/handoff/SCENE_SYSTEM_PROGRAM.md` §9 の SS-5 の段の「K1a の結果と、K1b・K2 への入力」の後へ書く。`unity/Assets/Docs/Architecture/` は変えない（契約を変えないため）
 - Phase A snapshot の取得案内・状態: 不要（Git の外の補助 file、機械向けの期待値 file、照合 script を使わない）
 - Phase B result snapshot の取得案内・状態: 不要（commit で固定する）
-- evidence bundle の取得案内・状態: ローカル固定済み（未昇格。task `scene-k1b-comparison` の `evidence stage`）。2 本: (1) 判定 C の取り直し（GO、§7.5。対象 base `5c35a1a7` / head `a67b566e`）の bundle。取得案内は repo の外の `evidence-guides/scene-k1b-comparison/scene-k1b-comparison-judge-v4-evidence-guide.md`（送信担当の別 process の fetch で全 336 file の hash の一致を確かめた）。(2) 前の判定 C（NO-GO、§7.3。対象 head `f1a8fc77`）の bundle。取得案内は同じ folder の `scene-k1b-comparison-judge-evidence-guide.md`（全 347 file の一致を確かめた。(1) が再利用した base の run `B1`・`B2` はここに在る）。受け手の確認は未実施
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格。task `scene-k1b-comparison` の `evidence stage`）。2 本: (1) 判定 C の取り直し（GO、§7.5。対象 base `5c35a1a7` / head `a67b566e`）の bundle。取得案内は repo の外の `evidence-guides/scene-k1b-comparison/scene-k1b-comparison-judge-v4-evidence-guide.md`（送信担当の別 process の fetch で全 336 file の hash の一致を確かめた）。(2) 前の判定 C（NO-GO、§7.3。対象 head `f1a8fc77`）の bundle。取得案内は同じ folder の `scene-k1b-comparison-judge-evidence-guide.md`（全 347 file の一致を確かめた。(1) が再利用した base の run `B1`・`B2` はここに在る）。全回帰ゲートの原記録は判定 C の bundle とは別に、同じ task の `evidence stage` で固定した（§7.6。取得案内は同じ folder の `scene-k1b-comparison-gate-evidence-guide.md`、全 10 file の一致を確かめた）。受け手の確認は未実施
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: 全回帰ゲート（Phase C の最終段）。実行担当は検証の側の実行担当（判定 C の実行担当でよい。実装の session は流さない）。判断担当（合否を読み §7 に記録する）は判定 C の判断担当（取り直しを判定した session でよい）。その後に Phase D
-  - 流す前の条件（`flow.md` の全回帰ゲートの「流す時」）: 判定 C の GO（§7.5。`risk: normal` で証拠の監査は省く）、外部実装レビューは owner が頼んでいない（進行役の条件）、判定 C の所見の突き合わせ（C' は対象外で、突き合わせる所見は判定 C だけ）。全部済んでいる
-  - 対象: この記録の commit（implementation head `a67b566e` + 本書だけ）。checkout の HEAD がその commit で、working tree が clean である事を流す前に確かめる
-  - コマンド（1 回）: `pwsh tools/Harness/watch-unity-run.ps1 -RepoRoot D:\repositories\unity\SampleGameForOneStarMakerFramework -Filter '' -WithGraphics -OutputRoot <repo の外の置き場>` で、空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を見張り越しに 1 回起こす。sandbox の外の承認済みの経路で起動し、起動の前に CIM で batch の `Unity.exe` が 0 である事を記録する
-  - 合否（判断担当）: `flow.md` の全回帰ゲートの「合否」。今回の invocation の `step.json` が `status=passed`・`exitCode=0`、空 filter、対象が上の head、Unity が自然終了（既知の終了 stall で止めた run は同じ節の例外の条件で読む）、XML の件数（1 件以上・failed 0）と root の result。記録は §7 の全回帰ゲートの欄（head、コマンド、step、XML の件数と root の result、受容した失敗、所要）。XML・log・`step.json`・見張りの summary は Evidence として保存し、判定 C の bundle には入れない
-  - 読む範囲: §0、§7.5、`flow.md` の全回帰ゲート、`tools/Harness/README.md` の「Unity終了時の既知native stallと調査の停止規則」
-  - 必要な権限: Unity の batch の実行（sandbox の外）。Artifact Storage の通常操作（stage。資格情報の操作はしない）
-  - 停止規則: 落ちたら `flow.md` の全回帰ゲートの「落ちた時」。受容できない失敗は B へ戻す。stall のためにゲートを流し直さない
-  - 引き渡さないもの: 判定 C の session の会話
+  - 次の Phase・役割: Phase D（進行役のマージ判断）。判定 C の取り直しは GO（§7.5）、全回帰ゲートは通過（§7.6）で、検証の工程は全部済んだ
+  - 次の作業（進行役）: (1) マージの前に、PR の状態ブロックと本文の要約が最終の head と一致する事を確かめる（`phases-and-handoff.md`）。判定 C の結論（§7.3 の NO-GO と §7.5 の GO）と全回帰ゲートの通過を本文に要約する。(2) [Phase D の保存・引渡しの確認](../../.agents/skills/osm-workflow/references/review-evidence.md#phase-d-の保存引渡し確認)（§0 の取得案内の 3 本）。(3) マージ。(4) harvest（§0 の harvest to: README 2 つと、program `SCENE_SYSTEM_PROGRAM.md` §9 の SS-5 への答えの表・Δ ごとの影響・K2 への入力。材料は §7.5 と判定 C の bundle の `judge-v4/verdict.md`・`judge/verdict.md`）と本書の削除。(5) `tools/workflow-task.ps1 end`（task `scene-k1b-comparison`）
+  - 全回帰ゲートの通過の後に head が変わる時: `flow.md` の全回帰ゲートの「通過の後に head が変わった時」。`d34d6129` からマージする head までの差分が文書（`docs/` と HANDOFF、`.md`）だけなら流し直さない
+  - 読む範囲: §0、§7.3、§7.5、§7.6
+  - 必要な権限: push・PR の編集・マージ（進行役）、Artifact Storage の通常操作
+  - 引き渡さないもの: 判定 C・全回帰ゲートの session の会話
   - 進行役の条件（Phase A の後の B〜D を含む全担当）:
     - owner は答えられない（外出中）。確認を求めず、§2.5 の停止規則で止まる。止まる時は理由と違反根拠を最終メッセージに書く。Phase A の凍結は owner が戻ってから受ける。
     - 他の担当を起こさない（subagent・別 session・外部 CLI のレビューを含む）。次の担当は進行役が起こす。
@@ -766,7 +763,7 @@ E1 のとおり、`SceneKernelOfflineTests` の CI を 2 つの job に分けた
 - 誤った実装の patch の言明の読み（修正が届く物だけ）: Q7 は上のとおり経路が在る。Q18 は生成の file を作り直したが `gen-sync` の経路は変わらない。Q14 は S13 の除外を狭めただけで経路は前と同じで、判定 C の patch の run に残す（Q13・Q15 も前と同じく残す）。他の言明は修正が経路に届かない。
 - 後続・判定 C への入力: §7.1 の N1〜N3 のまま（修正は触っていない）。加えて N4（阻害にしない）: S13 の判定は `ReceiveCore` の中で、記録はその後に取るので、1 つの `Receive` の中で需要が消えて同じ呼び出しで Ready に達する経路が在れば、除外が遅れて S13 が誤って `FAIL` になる（見逃しではなく誤検出の向き）。今の探索では起きていない（§6.6 の 192 件 `PASS`）。
 - 結論: 阻害なし。判定 C へ進める。
-- 判定 C: §7.3（NO-GO）、取り直しは §7.5（GO）。全回帰ゲート: 未実施。
+- 判定 C: §7.3（NO-GO）、取り直しは §7.5（GO）。全回帰ゲート: §7.6（通過）。
 
 ### 7.3 判定 C（implementation head `f1a8fc77`、base `5c35a1a7`）
 
@@ -850,7 +847,19 @@ E1 のとおり、`SceneKernelOfflineTests` の CI を 2 つの job に分けた
 
 - 足した名指しの検査: 無し。
 - 答えの表（AC-6）: §7.3 の答えの表から J2（C16）が消えた事だけが変わった。形ごとの原因と根拠は bundle の `judge-v4/verdict.md`・`judge-v4/ac6-classification.tsv`（形の記号は §7.3 の bundle の `judge/today-clusters.json`）。確かさの限り（C04・C22・C32・C34 の根拠は Director の code の行までは辿っていない、原因 4 は `05-scene.md` と照らす深さでは読んでいない）は §7.3 と同じ。await の地図の 15 本は §7.3 と同じ 11 本で止まり、J2 の 2 本の `outcome` は today・default の両方で `MATCH`。
-- 全回帰ゲート: 未実施（次の担当。§0 の票）。
+- 全回帰ゲート: §7.6（通過）。
+
+### 7.6 全回帰ゲート（head `d34d6129`）
+
+- 結果: **通過**。判断担当: 判定 C の判断担当（§7.5 と同じ session）。実行担当: 判定 C の実行担当（別の session）。どちらも Opus。独立性制約あり（同じ系列の別 session）。判断担当は生の出力（`watch-summary.json`、run directory の `step.json`・`results.xml`・`unity.log`、起動前の照合の log）だけを読んだ。
+- 流した head: `d34d61295948c920f523c9e27bb10ed90f158f73`（implementation head `a67b566e` + 本書だけ）。起動前の照合の log に、HEAD がこの commit で status が空、batch の `Unity.exe` が 0 である事の記録がある。流した後も HEAD は同じで、作業ツリーは clean。
+- コマンド: `pwsh tools/Harness/watch-unity-run.ps1 -RepoRoot D:\repositories\unity\SampleGameForOneStarMakerFramework -Filter '' -WithGraphics -OutputRoot <repo の外>`（空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を見張り越しに 1 回。runner は Unity を `-nographics` なしで起動した）。
+- 終了: 見張り `watchExit=0`・`watchReason=runner-exited`・`forcedStop` 偽（自然終了。終了 stall の例外は使っていない）。runner の終了コード 0、Unity の process の終了コード 0（`unity.log` の最後は `Exiting with code 0 (Ok)`）。
+- step: 今回の invocation（`31d9d61e-787a-4cdf-90f2-3321bdb94758`）の `step.json` が `status=passed`・`exitCode=0`、`failure` は空、`filter` は空、`withGraphics` 真、platform EditMode、Unity 6000.6.9f1、compile error 0。
+- XML: root の result `Passed`、total 5,801 / passed 5,744 / failed 0 / skipped 57 / inconclusive 0。skipped の 57 件は全部 `[Explicit]`（名前を選んで走らせる test。`SampleGame.Tests.Editor.Build` 19、`OneStarMaker.Tests.Editor.ContentUnits` 16、`OneStarMaker.Tests.Editor.Build` 15、`OneStarMaker.Tests.Streaming.Benchmark` 7）で、`Passed` を求めない。
+- 受容した失敗: なし。
+- 所要: step の 3,117.9 秒（Unity の process は 51 分 55 秒、XML の test は 3,048.1 秒）。
+- Evidence: XML・log・`step.json`・見張りの summary・launcher・runner の出力・起動前の照合の log・起動 script の 10 file を、判定 C の bundle とは別に task `scene-k1b-comparison` の `evidence stage` で固定した（§0 の取得案内）。
 
 ## 8. Phase C'
 
