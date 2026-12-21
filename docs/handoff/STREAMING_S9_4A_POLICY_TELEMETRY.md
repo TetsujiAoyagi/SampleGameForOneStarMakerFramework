@@ -3,19 +3,19 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 1、A3 統合案、外部レビュー 1 巡目反映済み）
+- status: `A`（revision 1、A3 凍結済み、Phase B 待ち）
 - branch: `codex/s9-4a-streaming-stats`
 - implementation base commit: `d529f9fc6115f34a13bc06df31e99666028d23b6`
 - implementation head commit: `未固定`
-- A3 凍結記録: 未凍結
+- A3 凍結記録: owner（root）が 2026-12-21 に revision 1 の凍結を承認（会話で「凍結して」）。承認対象は `652c4b8b71b4d4c150a9ba752af9a767915450a9`。同じ head の [外部再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/319#issuecomment-7912217908) で既出の 7 件が解消し、阻害の追加指摘なし。
 - risk: `high`（既存 wire の拡張と Scene 個体の相関、同期・非同期完了の交差）
 - owner: root
 - created: 2026-12-21
 - expires: 2027-01-31、または Phase D の harvest
 - harvest to: [Streaming 現況](../streaming/STREAMING_CURRENT_SPEC.md)、[Scene Streaming](../../unity/Assets/Docs/Architecture/21-scene-streaming.md)、[Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §9
-- Phase A snapshot: 凍結後に Phase B と判定 C へ渡す。未生成
+- Phase A snapshot: 同一 PC の取得案内 `phase-a-revision1.md` を Phase B と判定 C へ渡す。ローカル固定済み（未昇格）、次担当の取得確認は未実施。
 - Phase B result snapshot / evidence bundle / C' blind bundle: 後段の各担当へ渡す。未生成
-- 引継ぎ票: Phase A 内の計画レビュー。§5.1 の外部レビュー 1 巡目と前回レビュー head からの修正差分を読み、指摘の先頭に読んだ head を記録する。GitHub と固定 base の参照で足りる。凍結の記録と次担当 B の票が揃うまで実装へ渡さない。
+- 引継ぎ票: 次は新規 session の Phase B（実装）。起動時に渡す凍結版 SHA と clean な HEAD、PR #319 の状態ブロック、ここにある owner 承認と revision を照合する。同一 PC の `phase-a-revision1.md` から凍結 snapshot を取得して照合し、§0〜§5 の範囲で実装する。必要なローカル環境は Unity 6000.6.9f1 と DebugStudio。検査・動作確認は §5 と workflow に従う。入力不一致や新たな設計判断が必要になった場合は停止し、Phase A に返す。
 
 ## 1. 目的と対象外
 
@@ -169,6 +169,8 @@ stale は、該当 AddIssued より前に既達でなかった同一個体の St
 - アーキテクチャ再レビュー: 同じ固定 base と改訂 copy（SHA-256 `002c862e048c030e4b738cd4f45ca66edddd27a8c6f41ca28ef0a9f00fee3c61`）。既出の阻害は解消。設定一定の証拠範囲と、Verbose での GateRejected と Off の要求 trace 対照を本文へ明記した。installed revision と wire の実疎通は B/C の確認事項。
 
 **外部計画レビュー 1 巡目の採否。** レビュー対象 head `4b06ac280d57c54a86c79b82251951fe28b20237` の [行レビュー 5 件](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/319#discussion_r4997136493) と [追加 2 件](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/319#issuecomment-7906460877) を採用。§2.2 で型付き終端と取消比、導出の正本、Summary の識別、標準型への直接 bind、再試行と再入、未完 Tick の読みを確定した。§5 では既存 wrapper の対照と直接 gate の責務、初回 P の取得、同 Tick 内の発行の期待を明記した。CLI の既存の読み口と、製品の行を観測する目的・利用者は同じ。新 stage や CLI 集計は追加せずに、既存の配置で合否を定められるため A2 の目的・代替案は再レビュー不要。アーキテクチャと証拠の修正差分は既存の独立担当が固定 base と改訂 copy（SHA-256 `5f864a17851346895fe0d6bd254187df1cc1e46d56ff6f17c3df3a21866f4f63`）で再確認した。残った指摘に対応し、接続・Title の確認に加えて有効 Level を read eval、SendTelemetry を bootstrap log で確かめる手順を明記した。
+
+**外部計画再レビューと凍結。** [再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/319#issuecomment-7912217908) が読んだ head は `652c4b8b71b4d4c150a9ba752af9a767915450a9`。7 件すべて解消、追加の阻害指摘なし。再レビューの非阻害メモは §2.2 と §5 の既存条件の確認として B に渡す。初回 Tick が同期 throw で中断して `TickEnd` を欠いた場合、参照 reader では需要開始が欠測。次の成功 Tick を初回政策評価扱いにしないことを、同期 throw の列に当てて検査する。受け入れ条件と責務配置はレビュー対象版のとおり。
 
 ## 6. Phase B 実装結果
 
