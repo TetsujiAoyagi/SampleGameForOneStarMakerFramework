@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 1。発見 C と独立実装レビューから限定修正へ差し戻し）
+- status: `B`（revision 1、AC4 の差し戻し対応済み、差分再レビュー待ち）
 - branch: `codex/s9-4a-streaming-stats`
 - implementation base commit: `d529f9fc6115f34a13bc06df31e99666028d23b6`
-- implementation head commit: `45e2b6cf5e523307ad3123c50254da5f5027fce5`
+- implementation head commit: `3bece14e61b6fd6f663f7d865c797e1c70c405d9`
 - A3 凍結記録: owner（root）が 2026-12-21 に revision 1 の凍結を承認（会話で「凍結して」）。承認対象は `652c4b8b71b4d4c150a9ba752af9a767915450a9`。同じ head の [外部再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/319#issuecomment-7912217908) で既出の 7 件が解消し、阻害の追加指摘なし。
 - risk: `high`（既存 wire の拡張と Scene 個体の相関、同期・非同期完了の交差）
 - owner: root
@@ -14,9 +14,9 @@
 - expires: 2027-01-31、または Phase D の harvest
 - harvest to: [Streaming 現況](../streaming/STREAMING_CURRENT_SPEC.md)、[Scene Streaming](../../unity/Assets/Docs/Architecture/21-scene-streaming.md)、[Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §9
 - Phase A snapshot: 同一 PC の取得案内 `phase-a-revision1.md`。Phase B が取得し、収録 HANDOFF の hash、凍結 commit、owner 承認、revision、次担当を照合済み。
-- Phase B result snapshot: 同一 PC の同じ取得案内フォルダにある `phase-b-review1.md` が最新。発見 C・独立実装レビューと後続の判定 C 用。ローカル固定済み（未昇格）。送信側読戻し済み、受取側の確認待ち。初回 Phase B の DebugStudio テストと codegen の原記録は `phase-b-result.md` に保持した。
+- Phase B result snapshot: 最新の限定修正は取得案内 phase-b-ac4.md（同一 PC、ローカル固定・送信側読戻し済み）。製品側の旧レビュー・動作確認は phase-b-review1.md、初回 DebugStudio / codegen は phase-b-result.md。
 - 判定 C evidence bundle / C' 証拠監査 bundle: 未生成。
-- 引継ぎ票: 次の担当は別 session の Phase B（判定 C は待機）。§0〜§5 と §6〜§8、固定した発見 C・独立実装レビューの原記録と決定記録を読む。凍結した AC と既存 leaf を保ち、AC4 の混合列・再入・欠測の指摘を修正、描画有効の限定 T1 を実施する。製品とテストの境界を確認し、変更の影響と再利用できる証拠を記録する。公開はオーケストレーターが担当。入力差異または凍結条件の変更が必要なら停止。
+- 引継ぎ票: 次の担当は発見 C と独立実装の差分再レビュー。凍結 revision 1 は同じ。phase-b-ac4.md の固定結果と修正差分を照合し、独立担当には所見を隔離した差分 packet を渡す。阻害が無くなってから別 session の判定 C に §5 の限定 Unity leaf、局所 patch 4 件、DebugStudio、指定 Built Play を引き継ぐ。
 
 ## 1. 目的と対象外
 
@@ -185,6 +185,8 @@ stale は、該当 AddIssued より前に既達でなかった同一個体の St
 - 描画有効の差し戻し T1 `s94a-review-t1-2` は §5 の起点 filter と型参照から選んだ範囲で 160 Passed、Failed / Inconclusive / Skipped すべて 0。Unity は自然終了し、runner と step は exit 0。初回の 2 失敗は、子が Stable に進めるテスト配置と nullable tuple の期待型を修正して解消した。今回の差分は Unity 側に限られるため、DebugStudio Release と protocol codegen は初回の結果を参照する。
 - 差し戻し後の動作確認 `s94a-review-play` は §0 の実装 head、同じ installed revision、Direct3D11、Verbose。Title の接続から InGameSession に進み、Spring_Cell_0_3 の Tick 1 の発行、同一個体の Stable と復元を再確認した。P から発行まで 12,814 µs、P から Stable まで 96,411 µs。Editor・DebugStudio・CLI・driver は exit 0。Play Entry では前回と同じ Editor Search 例外 1 件と `initializer=unknown` を記録した。
 - 未実行は正式な判定 C の限定 leaf と局所 patch、C' 証拠監査、全 EditMode 回帰。
+
+- AC4 の差し戻し担当は Claude Code / claude-sonnet-5-5 / 275b421f-4dbc-4c92-9c20-29e1b3753c79。参照 reader と既存 leaf に 5 件混合（取消 1/3・分類不能と未解決各 1）、Remove と再入の対照、先頭・途中欠落と末尾不完全 Tick の対照を追加。製品差分なし。初回の追加 assertion の期待を修正後、描画有効 T1 は自然終了で 14 Passed、Failed / Inconclusive / Skipped 0、step passed / exit 0。T0 の契約・文書・差分検査を確認。
 
 ## 7. Phase C
 
