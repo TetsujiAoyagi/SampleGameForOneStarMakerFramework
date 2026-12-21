@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（判定 C の NO-GO（§7.3）の差し戻しの B を終え、§2.5 の停止規則で **Phase A へ戻す**。J2 は B 適応で直した（§6.7、実装は `35ce0553`）。J1（PR head の CI の job が 30 分の上限で落ちた）は、予算を減らさずに止め、所要の内訳を §6.7 に記録した。次は Phase A（CI の上限か探索の予算・job の分け方を決め、owner が凍結する）。進行役が Phase B〜D を取りまとめる。§6 に D1・D2 と実装結果、§6.4・§6.5 に外部実装レビューの反映、§7.1 に発見 C の阻害の指摘 3 件（F1〜F3）、§6.6 にその反映、§7.2 に修正差分の発見 C、§7.3 に判定 C、§6.7 に判定 C の阻害の指摘 J1・J2 の扱いを記録した）
+- status: `B`（判定 C の NO-GO（§7.3）の差し戻し。J2 は `35ce0553` で直した（§6.7）。J1 は owner の A3 後の例外承認 E1（§2.5）で Phase A へ戻さず、CI の job の分割を B で行う。進行役が Phase B〜D を取りまとめる）
 - branch: `claude/scene-kernel-k1b`（PR の base は `develop`）
 - workflow task: `scene-k1b-comparison`（B の着手で `start` した）
 - implementation base commit: `5c35a1a7`（2026-12-21 の `develop`。PR #316（K1a）のマージの後）。code の事実と行番号はこの commit の値
@@ -19,12 +19,12 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格。task `scene-k1b-comparison` の `evidence stage`、対象 base / head は上の欄。判定 C（NO-GO）の bundle）。取得案内は repo の外の `evidence-guides/scene-k1b-comparison/scene-k1b-comparison-judge-evidence-guide.md`（送信担当の別 process の fetch で全 347 file の hash の一致を確かめた。受け手の確認は未実施）
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A（判定 C の NO-GO の J1 による、§2.5 の停止規則の戻り。新しい revision の A2 / A3）
-  - 次の作業: (1) §6.7 の J1 の所要の内訳を入力に、AC-9 を満たす形を決める（CI の上限、探索の予算、job の分け方のどれか。§2.5 は B に予算を減らさせないので、B は決めていない）。(2) 新しい revision で §2.2 の AC-9・§2.5・§3・§5 の該当の行と、変える物が CI の workflow（`.github/workflows/offline-checks.yml`）に届くなら責務マップを直し、owner の凍結を受ける。(3) 凍結の後の B は、凍結した形を実装し、PR head の CI の job の所要を記録する。(4) その後の発見 C は修正差分（`f1a8fc77..<新しい head>`。J2 の直しの `35ce0553` を含む）を読み、判定 C は `flow.md` の「限定 run と patch の run の再利用」の点検で取り直しの範囲を決める（J2 の直しは `Core/KernelDriver.cs` に届くので、Unity の限定 run と、それを入力にする名指しの検査の patch の run は取り直しの見込み）
-  - 読む範囲: Phase A の既定（全節）。§7.3 と §6.7 を先に読む
-  - 必要な権限: `gh`（CI の job の log の読み取り、PR の CI の確かめ）。資格情報・sandbox の外の実行は無し（Phase A は Unity を流さない）
-  - 停止規則: §2.5。owner の凍結の無いまま B へ渡さない
-  - 引き渡さないもの: 判定 C の session と差し戻しの B の session の会話。判定 C の evidence bundle（§0 の取得案内）は入力として読んでよい（`judge/verdict.md` に J1・J2 の一次証拠が在る）
+  - 次の Phase・役割: Phase B（判定 C の差し戻し、J1。§2.5 の A3 後の例外承認 E1 による。Phase A へは戻さない）。その後に発見 C（修正差分）、判定 C の取り直し、全回帰ゲート
+  - 次の作業: (1) E1 のとおり、`.github/workflows/offline-checks.yml` の `SceneKernelOfflineTests` を 2 つ以上の job に分ける（program に検査の群を選ぶ引数が要れば足す。引数なしの run の振る舞いは変えない）。全部の検査が分けた job のどれか 1 つでちょうど 1 回流れる事を、job ごとの引数で選ばれる検査の id の和集合と引数なしの run の id を照らして確かめる。予算・シナリオ・上限は変えない。(2) 分け方と確かめた事を §6 の新しい節に書き、implementation head を直した commit にする。(3) commit して止まる（push の後の PR head の CI の結果は判定 C が見る）。J2 の直し（`35ce0553`）はそのまま
+  - 読む範囲: 既定（§0〜§5）と差し戻しの §6〜§8。§2.5 の E1、§7.3、§6.7 を先に読む
+  - 必要な権限: `dotnet`（build・run）。Unity は流さない（workflow と program の引数だけの変更のため。引数なしの run の振る舞いを変える時は .NET の引数なしの run を 1 回）
+  - 停止規則: §2.5（J1 は E1 で置き換えた）。分ける形で各 job が収まらない見込みなら、予算を減らさずに止める
+  - 引き渡さないもの: 判定 C の session と差し戻しの B の session の会話
   - 進行役の条件（Phase A の後の B〜D を含む全担当）:
     - owner は答えられない（外出中）。確認を求めず、§2.5 の停止規則で止まる。止まる時は理由と違反根拠を最終メッセージに書く。Phase A の凍結は owner が戻ってから受ける。
     - 他の担当を起こさない（subagent・別 session・外部 CLI のレビューを含む）。次の担当は進行役が起こす。
@@ -247,7 +247,11 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
 - **D2（Phase B の中。変種の判断点）:** B は変種を Δ ごとに書き（Δ6 → Δ7 → Δ1 → Δ4 → Δ5）、各 Δ で、§2.3 の変種の表の「書き方の決まり」を守ったまま、K1a の判断点の 3 つ（(a) 閉じる規則を 3 つ目以上に増やす、(b) 子の種類か定義の順ごとの分岐を閉じる規則か pump に足す、(c) 片付けを始める箇所を 2 つ以上にする）か、表の太字の条件（R1 を変える等）のどれかが要ると分かったら、その Δ の切替を作らない。§6 に、当たった条件と、そう判断した規則と code の行を書く（判定 C が AC-10 で確かめる）。作らなかった Δ は答えの表に「今の形で切れない」と理由を書き、`today` はその Δ を入れたままの変種にして、行の id に書く（例: `today-keeping-Δ5`）。その Δ の `delta-<Δ>` の組、AC-5 の (2) の行、§5 の該当の patch は無しにする。これは答えで、Phase A へは戻さない。全部の Δ を切れなかった時は、`today` の組は無しで、答えはその事である。
 - 探索の所要（AC-2）が 900 秒を超えたら、または CI の job が所要で落ちたら、B は予算を減らさずに止め、所要の内訳を記録して Phase A へ戻す。
 - 停止規則: 進める最低条件を満たし、現在の問いに致命的な反証がなければ GO で終了する。最低条件未達のまま終了しない。
-- A3 後の例外承認: なし
+- A3 後の例外承認: 1 件。
+  - **E1（承認者 owner（root）、2026-12-21T16:17:18Z、進行役の session の chat。「job を分割する方で承認する、進めて」）:** AC-9 の job `dotnet-offline-tests (SceneKernelOfflineTests)` を、CI の workflow（`.github/workflows/offline-checks.yml`）で 2 つ以上の job に分ける形に読み替える。AC-9 は「PR の implementation head で、分けた job の全部が成功する」と読む。
+  - 変えない物: 探索の予算、シナリオ、検査の集合と中身、各 job の上限（30 分）。全部の検査は、分けた job のどれか 1 つでちょうど 1 回流れる。AC-2（引数なしの run の全件・900 秒）は変えない。
+  - 理由: 判定 C の J1（§7.3、§6.7）。同じ code の 3 回の job のうち 2 回が、全部の検査で一様に約 1.86 倍遅い runner に当たって 30 分を越えた。原因は runner の速さのばらつきで、code ではない。成功した job の検査の和は約 1,100 秒で、K1a の `explore`（562 秒）と K1b の `explore-today`（532 秒）がほぼ半分ずつ。分ければ、遅い runner でも各 job は約 20 分に収まる見込みである。
+  - 扱い: Phase A へは戻さない（§2.5 の J1 の戻りを、この承認で置き換える）。分け方（引数の形、job の名前、どこで切るか）は B が決めて §6 に書く。
 - 決定記録: なし
 
 ### 2.6 本文へ転記した実装制約と、owner の決定
