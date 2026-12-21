@@ -210,6 +210,11 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 S("addchild_before_parent_active", dem, Steps(Add("P"), Done("P#0", Pre), AddChild("P#0", "D"), Done("P#0", Phys),
                     Done("P#0", Logic), Done("P#0", Stab), flow), "Δ6"),
                 S("addchild_waiting_parent_removed", dem, Steps(Add("P"), Done("P#0", Pre), AddChild("P#0", "D"), Remove("P#0"), flow), "Δ6"),
+                // 親が Active の後・Ready の前（OnStabled の保持中）に閉じる形。受理の時は親が Active の前なので、Δ6 の (b) で D は
+                // 親の Ready を待ち、待っている間の閉じで (c) を通る。Δ6 を入れた変種（K1a の枠）では D は親の Active で PreLoad を
+                // 始めているので、同じ閉じで PreLoad の取消になり、(c) の違いが観測に出る（HANDOFF §7.1 の F2）。
+                S("addchild_waiting_parent_removed_in_stabled", dem, Steps(Add("P"), Done("P#0", Pre), AddChild("P#0", "D"),
+                    Done("P#0", Phys), Done("P#0", Logic), Remove("P#0"), flow), "Δ6"),
                 S("addchild_after_parent_active", dem, Steps(Add("P"), flow, AddChild("P#0", "D"), flow), "Δ6"),
                 S("auto_ancestor_child_preload_order", dem, Steps(Add("D"), Done("P#0", Pre), flow), "Δ7"),
                 // 到達点は Add(D) の後の静まり（3 歩目、0 から 2）。
@@ -265,7 +270,58 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
 
                         return null;
                     }),
+                // 歩: 0 Add(D)（P を自動生成）、1 P の PreLoad を成功、2 Flow。
+                new GoldenCase("golden_stage", "auto_ancestor_child_preload_order", TraceKind.Stage,
+                    "SceneFailureReclaimTests.cs:270-291（子の PreLoad の間、親は PreLoaded のまま。親の実体のロードは子の PreLoad の後）",
+                    t => At(t, 0, "最初の歩で始まる段は P の PreLoad だけ", v => v.StagesOf("P#0").SequenceEqual(new[] { "PreLoad" })
+                             && v.NoStageStarted("D#0"))
+                         ?? At(t, 1, "P の PreLoad の後に D の PreLoad が始まり、P の実体のロードはまだ始まらない",
+                             v => v.StagesOf("D#0").SequenceEqual(new[] { "PreLoad" }) && !v.Started("P#0", "PhysicalLoad"))
+                         ?? At(t, 2, "P の実体のロードは D の PreLoad の後（Flow の中）で始まる", v => v.Started("P#0", "PhysicalLoad"))),
+                new GoldenCase("golden_pending", "auto_ancestor_child_preload_order", TraceKind.Pending,
+                    "SceneFailureReclaimTests.cs:270-291（同上。子の PreLoad の保持中に、親の段は走っていない）",
+                    t => At(t, 0, "P の PreLoad だけが走っている", v => v.PendingAll().SequenceEqual(new[] { "P#0.PreLoad" }))
+                         ?? At(t, 1, "D の PreLoad だけが走っている（P の実体のロードは走っていない）",
+                             v => v.PendingAll().SequenceEqual(new[] { "D#0.PreLoad" }))
+                         ?? At(t, 2, "Flow の後は走っている段が無い", v => v.PendingAll().Count == 0)),
+                // 歩: 0 Add(A)、1 PreLoad、2 実体のロード、3 論理の段を失敗、4 実体の解放を失敗、5 Add(A)。
+                new GoldenCase("golden_lifecycle", "load_failure_then_release_failure", TraceKind.Lifecycle,
+                    "SceneFailureReclaimTests.ReclaimReleaseFailure_RequestsSettleWithCleanupFailure（個体は ReleaseFailed で終わり、"
+                    + "WhenReady は false、factory は 1 回）",
+                    t => At(t, 4, "A#0 は scope を作り、Ready に達さず、ReleaseFailed で終わる",
+                             v => v.Life("A#0").Contains("scope") && !v.Ready("A#0")
+                                  && v.Life("A#0").Where(x => x.StartsWith("end:", System.StringComparison.Ordinal))
+                                      .SequenceEqual(new[] { "end:ReleaseFailed" }))
+                         ?? At(t, 5, "次の Add で個体は増えない（factory は 1 回）", v => v.Labels().SequenceEqual(new[] { "A#0" }))),
+                new GoldenCase("golden_outcome", "load_failure_then_release_failure", TraceKind.Outcome,
+                    "同上（要求は Failed と CleanupFailure の両方で決着し、次の Add はすぐ拒否される）",
+                    t => At(t, 4, "要求は「失敗」と解放の失敗の印で決着する", v => v.Outcome("r0") == "NotReady(Failed)+RF")
+                         ?? At(t, 5, "次の Add は拒否される", v => v.Outcome("r1") == "Rejected" && v.OutcomeTarget("r1") == "-")),
+                new GoldenCase("golden_quarantine", "load_failure_then_release_failure", TraceKind.Quarantine,
+                    "同上（SceneRejectReason.ReleaseFailed。解放の失敗の前は隔離されない）",
+                    t => At(t, 3, "解放の失敗の前は隔離が無い", v => !v.Quarantined("A"))
+                         ?? At(t, 5, "解放の失敗の後、名前 A が隔離される", v => v.Quarantined("A"))),
+                // 歩: 0 Add(A)、1 Withdraw(A, 0)、2 PreLoad を取消、3 PreLoad の出口を成功。
+                new GoldenCase("golden_cancel", "preload_cancel_runs_cleanup", TraceKind.Cancel,
+                    "SceneDirectorCancellationTests.CleanupCanceledScene_CallsAfterUnLoad（PreLoad の ct の取消の後に OnAfterUnLoaded）",
+                    t => SameSequence(t.Flatten(TraceKind.Cancel), new[] { "A#0:PreLoad" })
+                         ?? At(t, 1, "取り下げの歩で PreLoad の ct が取り消される", v => v.CancelsOf("A#0").SequenceEqual(new[] { "PreLoad" }))
+                         ?? At(t, 2, "取消の後に PreLoad の出口（OnAfterUnLoaded）が始まる", v => v.LastStarted("A#0") == "PreLoadExit")
+                         ?? At(t, 3, "A#0 は終わる", v => v.Ended("A#0"))),
+                // 歩: 0 Arm（C の OnStabled の開始で C の Remove を出して決着まで保持）、1 Add(P)、2 Flow。
+                new GoldenCase("golden_script", "required_stabled_awaits_own_removal", TraceKind.Script,
+                    "05-scene.md:815-818（hook の中から、自分の個体の Ready に依存する完了を await すると止まる。必須の子の Remove は親の "
+                    + "Ready まで遅れ、親の Ready は子の OnStabled の戻りを待つ）",
+                    t => SameSequence(t.Flatten(TraceKind.Script), new[] { "Stopped" })
+                         ?? At(t, 2, "最後の歩の静まりで止まる", v => v.Stopped)),
             };
+        }
+
+        /// <summary>golden の 1 項: step の歩の静まりの後の写しが述語を満たす。満たせば null。</summary>
+        private static string? At(ComparisonTrace trace, int step, string text, System.Func<TraceView, bool> check)
+        {
+            if (trace.StepCount <= step) return "歩 " + step + " の写しが無い（" + text + "）";
+            return check(new TraceView(trace, step)) ? null : "期待と違う（歩 " + step + "）: " + text;
         }
 
         private static string? SameSequence(List<string> actual, IEnumerable<string> expected)

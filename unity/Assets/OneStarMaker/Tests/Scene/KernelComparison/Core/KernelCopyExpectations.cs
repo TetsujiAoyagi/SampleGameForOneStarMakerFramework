@@ -63,6 +63,13 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
 
         internal bool Pending(string label, string stage) => Now(TraceKind.Pending).Contains(label + "." + stage);
 
+        /// <summary>その歩の静まりの時点で走っている段の全部（"A#0.PreLoad" の形、名前の順）。</summary>
+        internal List<string> PendingAll() => Now(TraceKind.Pending).ToList();
+
+        /// <summary>この歩までに記録した、その個体の取消の依頼の列。</summary>
+        internal List<string> CancelsOf(string label) => Upto(TraceKind.Cancel).Where(x => x.StartsWith(label + ":", StringComparison.Ordinal))
+            .Select(x => x.Substring(label.Length + 1)).ToList();
+
         internal List<string> States(string label) => Upto(TraceKind.Transition).Where(x => x.StartsWith(label + ":", StringComparison.Ordinal))
             .Select(x => x.Substring(label.Length + 1)).ToList();
 

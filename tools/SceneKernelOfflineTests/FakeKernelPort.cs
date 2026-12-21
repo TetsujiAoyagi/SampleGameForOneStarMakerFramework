@@ -39,6 +39,12 @@ namespace OneStarMaker.SceneKernelOfflineTests
         /// <summary>実体の unload の前に要る SceneState（PreUnloading か LoadCanceled）を書いた。</summary>
         internal bool WroteUnloadPrecondition;
         internal bool OnLoadedStarted;
+
+        /// <summary>前に数えた時、port の記録から数えた需要が在った（K1b の S13 の除外。KernelInvariants.TrackDemandLoss）。</summary>
+        internal bool HadDemand;
+
+        /// <summary>需要が在から無へ変わったのを見た時に、群の根が実体のロードを始めていた（一度立てたら戻さない）。</summary>
+        internal bool DemandLostPastDeadline;
         internal readonly List<KernelRequest> PendingRequests = new List<KernelRequest>();
         internal bool HoldsReadyRequest;
         internal readonly List<KernelRemoval> PendingRemovals = new List<KernelRemoval>();
@@ -89,6 +95,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
             Retired = false;
             WroteUnloadPrecondition = false;
             OnLoadedStarted = false;
+            HadDemand = false;
+            DemandLostPastDeadline = false;
             PendingRequests.Clear();
             HoldsReadyRequest = false;
             PendingRemovals.Clear();
@@ -453,6 +461,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
             try
             {
                 StartStageCore(instanceId, stage);
+                // S13 の除外の記録は、中核からの呼び出しのたびに取る（同じ歩の中の同期の連鎖で需要が消え、Ready に達する事がある）。
+                KernelInvariants.TrackDemandLoss(this);
             }
             finally
             {
@@ -599,6 +609,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
             try
             {
                 ReceiveCore(e);
+                // S13 の除外の記録は、中核からの呼び出しのたびに取る（同じ歩の中の同期の連鎖で需要が消え、Ready に達する事がある）。
+                KernelInvariants.TrackDemandLoss(this);
             }
             finally
             {
@@ -956,6 +968,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal void AfterEvent()
         {
             if (!KernelInvariants.Suspended) KernelInvariants.CheckState(this);
+            KernelInvariants.TrackDemandLoss(this);
             foreach (PortInstance x in Instances)
             {
                 if (x.IsEnded) x.Canonicalize();

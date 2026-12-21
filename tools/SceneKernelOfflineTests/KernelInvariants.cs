@@ -342,8 +342,30 @@ namespace OneStarMaker.SceneKernelOfflineTests
         private static bool ActiveLikeDirector(PortInstance x)
             => x.Lifecycle.State == SceneState.Initializing || x.Lifecycle.State == SceneState.Stable;
 
-        /// <summary>S13 の除外: 群の根が実体のロードを始めた後に需要が 0 になり、その後に Ready に達した個体（Δ1 を外した変種だけ）。</summary>
-        private static bool DemandLostAfterDeadline(FakeKernelPort port, PortInstance x) => port.Spec.Today && PastDeadline(port, x);
+        /// <summary>
+        /// S13 の除外: 群の根が実体のロードを始めた後に需要が 0 になり、その後に Ready に達した個体（Δ1 を外した変種だけ）。
+        /// 「Ready の時に締切を越えている」では読まない。S13 が当たる個体（定義の持ち物でない個体）は自分が群の根で、Ready の時は
+        /// 必ず実体のロードを始めているので、その読みは S13 を全部外す事になり、締切の前に需要を誤って残す中核を見逃す。
+        /// </summary>
+        private static bool DemandLostAfterDeadline(FakeKernelPort port, PortInstance x) => port.Spec.Today && x.DemandLostPastDeadline;
+
+        /// <summary>
+        /// 中核から port への呼び出し（段の開始・効果）のたびと歩の後に（FakeKernelPort）、port の記録から数えた需要が在から無へ
+        /// 変わった個体に、その時点で群の根が実体のロードを始めていたかを記録する（S13 の除外の条件）。同じ呼び出しの中で締切を越えてから
+        /// 需要が消えたのか、消えてから締切を越えたのかは分けない（どちらも締切を越えた側に数える）。2 つの欄は探索の鍵に入る（KernelExplorer の除く欄に足さない）:
+        /// 検査の答えを変える欄を鍵から外すと、同じ鍵に後から着いた経路の S13 の答えが、先に着いた経路の記録で決まるため。
+        /// </summary>
+        internal static void TrackDemandLoss(FakeKernelPort port)
+        {
+            if (!port.Spec.Today) return;
+            foreach (PortInstance x in port.Instances)
+            {
+                if (x.IsEnded) continue;
+                bool now = HasDemand(port, x);
+                if (x.HadDemand && !now && PastDeadline(port, x)) x.DemandLostPastDeadline = true;
+                x.HadDemand = now;
+            }
+        }
 
         /// <summary>
         /// S5 の後半の除外（drain。Δ5 を外した変種だけ）: 閉じた個体 x の下の閉じていない子 y が、締切を越えた群に居て、x の部分木に
