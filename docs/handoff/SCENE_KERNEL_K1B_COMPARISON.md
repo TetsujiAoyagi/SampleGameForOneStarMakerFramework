@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（差し戻しの 1 巡目の修正差分の発見 C を終え、阻害なし。次は判定 C。進行役が Phase C〜D を取りまとめる。実装は `f1a8fc77`。§6 に D1・D2 と実装結果、§6.4・§6.5 に外部実装レビューの反映、§7.1 に発見 C の阻害の指摘 3 件（F1〜F3）、§6.6 にその反映、§7.2 に修正差分の発見 C を記録した）
+- status: `C`（判定 C を終え **NO-GO**（§7.3。阻害の指摘 J1: PR head の CI の job が 30 分の上限で落ちた（AC-9、§2.5 の停止規則）、J2: 比べる道具の Remove の結果の key の振り方が adapter で違う（I3、§2.4 の原因 5））。次は差し戻しの B（J2 の直しと、§2.5 のとおり CI の所要の内訳の記録）、その後 Phase A。進行役が Phase B〜D を取りまとめる。実装は `f1a8fc77`。§6 に D1・D2 と実装結果、§6.4・§6.5 に外部実装レビューの反映、§7.1 に発見 C の阻害の指摘 3 件（F1〜F3）、§6.6 にその反映、§7.2 に修正差分の発見 C、§7.3 に判定 C を記録した）
 - branch: `claude/scene-kernel-k1b`（PR の base は `develop`）
 - workflow task: `scene-k1b-comparison`（B の着手で `start` した）
 - implementation base commit: `5c35a1a7`（2026-12-21 の `develop`。PR #316（K1a）のマージの後）。code の事実と行番号はこの commit の値
@@ -16,27 +16,23 @@
 - harvest to: 比べる道具は test の code として残る（K2 が、配線した Director と旧い Director を同じ台本で比べるのに使う）。恒久の説明は `unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/README.md`（このスライスで作る）と `tools/SceneKernelOfflineTests/README.md`（変種の節を足す）。答え（§2.4 の答えの表、Δ ごとの影響、K2 への入力）は `docs/handoff/SCENE_SYSTEM_PROGRAM.md` §9 の SS-5 の段の「K1a の結果と、K1b・K2 への入力」の後へ書く。`unity/Assets/Docs/Architecture/` は変えない（契約を変えないため）
 - Phase A snapshot の取得案内・状態: 不要（Git の外の補助 file、機械向けの期待値 file、照合 script を使わない）
 - Phase B result snapshot の取得案内・状態: 不要（commit で固定する）
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格。task `scene-k1b-comparison` の `evidence stage`、対象 base / head は上の欄。判定 C（NO-GO）の bundle）。取得案内は repo の外の `evidence-guides/scene-k1b-comparison/scene-k1b-comparison-judge-evidence-guide.md`（送信担当の別 process の fetch で全 347 file の hash の一致を確かめた。受け手の確認は未実施）
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（実行担当と判断担当を別の session にする）
-  - 次の作業: implementation head `f1a8fc77` で、§5 の判定必須テスト（誤った実装の patch は Q1〜Q19 の全部）を取り、AC-1〜AC-10 を判定して §7 に記録する。AC-8 の照合には、足した台本 `addchild_waiting_parent_removed_in_stabled` を §6.6 の定義・歩で §5 の台本の表の 1 行として含める。§7.1 の N1〜N3 と §7.2 の N4 は AC-6・AC-7 の分類の入力
-  - 読む範囲: 既定（§0〜§8）。§7.2 を先に読む
-  - 必要な権限: 判定 C は `dotnet`（build・run）と、Unity の EditMode の限定 run（`tools/Harness/watch-unity-run.ps1` 越し。既知の終了 stall は `tools/Harness/README.md`）。資格情報・sandbox の外の実行は要らない
-  - 停止規則: §2.5
-  - 引き渡さないもの: 発見 C の session（2 回とも）の会話。B の session の会話、B が試した誤りの patch（Q18・Q19 と §6.6 の F1・Q7 の確かめに使った物を含む。判定 C は §5 の言明から自分で書く）。B の run（§6.3〜§6.6）は判定の入力ではない
+  - 次の Phase・役割: 差し戻しの B（判定 C の NO-GO。§7.3）。その後、§2.5 の停止規則のとおり Phase A へ戻す
+  - 次の作業: (1) J2（§7.3）を B 適応で直す: 中核の adapter（`Core/KernelDriver.cs` の `DoRemove`）が Remove の結果の key を、`DoAdd` と同じく呼ぶ前に振る。直した後、`preunload_awaits_parent_removal`・`preunload_awaits_sibling_removal` の today・default の `outcome` が key の入れ替わりで `MISMATCH` にならない事を確かめる。(2) J1（§7.3）: §2.5 のとおり予算を減らさずに止め、CI の job（`dotnet-offline-tests (SceneKernelOfflineTests)`）の所要の内訳（検査の行ごとの秒。成功した job 156847392848 と、上限で落ちた job 156850433146・156850954568 の log から）を §6 に記録し、Phase A へ戻す（Phase A の担当が、CI の上限か探索の予算・job の分け方を、owner の凍結で決める。B は予算を減らさない）。(3) commit して止まる
+  - 読む範囲: 既定（§0〜§5）と差し戻しの §6〜§8。§7.3 を先に読む
+  - 必要な権限: `dotnet`（build・run）と、Unity の EditMode の限定 run（J2 の確かめ。`tools/Harness/watch-unity-run.ps1` 越し）、`gh`（CI の job の log の読み取り）。資格情報・sandbox の外の実行は Unity の run だけ
+  - 停止規則: §2.5。J1 は Phase A へ戻す条件そのものなので、B は CI の所要を減らす変更（探索の予算・シナリオの削減、上限の変更）をしない
+  - 引き渡さないもの: 判定 C の session の会話。判定 C の evidence bundle（§0 の取得案内）は差し戻しの入力として読んでよい（`judge/verdict.md` に J1・J2 の一次証拠が在る）
   - 進行役の条件（差し戻しの B を含む、Phase B〜D の全担当）:
     - owner は答えられない（外出中）。確認を求めず、§2.5 の停止規則で止まる。止まる時は理由と違反根拠を最終メッセージに書く。
     - 他の担当を起こさない（subagent・別 session・外部 CLI のレビューを含む）。次の担当は進行役が起こす。
     - push と PR の状態ブロック・本文の編集は進行役が行う。担当は commit までで止め、push しない。
     - implementation head の欄が句なら、記録 commit で起動時に渡された SHA にする。
     - 担当のモデルは Opus（同じ系列の別 session）。記録には「独立性制約あり（同じ系列の別 session）」と書く。
-    - 判定 C は実行担当と判断担当を別の session にする。実行担当は凍結したコマンドだけを流し、Unity の run は `tools/Harness/watch-unity-run.ps1` 越しにする。起動の前に全 checkout の `Unity.exe` を CIM で数え、居れば終わるまで待つ。終了 stall は `tools/Harness/README.md` の停止規則に従う。
     - 外部実装レビュー: head `c83b6eef` は依頼しない（owner の判断）。head `f1a8fc77` も依頼しない（外部実装レビューは owner が望む時に頼む物で、owner は外出中で頼んでいない。進行役の決定）。判定 C は所見を待たない。届いた所見は進行役が記録し、阻害の指摘は B へ戻す。
-  - 判定 C の進め方（進行役が 3 回に分けて起こす。どの回も commit の前の working tree を clean に保つ）:
-    1. 判断担当の前半: §5 の言明から誤った実装の patch（Q1〜Q19）と、実行担当が流す凍結したコマンドの一覧（runlist。.NET の引数なしの run、patch ごとの apply・名指しの検査・戻し、Unity の限定 run）を、repo の外の作業 directory `D:\osm-ev\k1b-judge\` に書く。静的な検査（AC-1 の検索、AC-2 の一時の csproj の build など、run の要らない物）もここで済ませ、メモを同じ directory に置く。runlist を書いたら commit せずに止まる。
-    2. 実行担当: 判断担当とは別の session。`D:\osm-ev\k1b-judge\` の runlist だけを、引き継いだ commit の checkout で上から流し、生の出力・終了コード・patch の sha256・`step.json`・XML・`unity.log`・見張りの summary を `D:\osm-ev\k1b-judge\runs\` に置く。判断はしない。patch ごとに、戻した後の `git status` が clean である事を記録する。HANDOFF は変えず、commit しない。
-    3. 判断担当の後半: 前半と同じ session（進行役が resume する）。生の出力だけを読んで AC-1〜AC-10 を判定し、[レビュー証拠](../../.agents/skills/osm-workflow/references/review-evidence.md) に従って evidence bundle を作り、§0 の取得案内の欄と §7 に記録して commit する。
+  - 判定 C の取り直し（直した後）: 新しい head で、`flow.md` の「限定 run と patch の run の再利用」の点検で決める。J2 の直しは `Core/KernelDriver.cs`（Unity と .NET の test が使う helper）に届くので、Unity の限定 run と、それを入力にする名指しの検査の patch の run は取り直しになる見込み（§7.3）
 
 ### この文書の入力
 
@@ -718,7 +714,39 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
 - 誤った実装の patch の言明の読み（修正が届く物だけ）: Q7 は上のとおり経路が在る。Q18 は生成の file を作り直したが `gen-sync` の経路は変わらない。Q14 は S13 の除外を狭めただけで経路は前と同じで、判定 C の patch の run に残す（Q13・Q15 も前と同じく残す）。他の言明は修正が経路に届かない。
 - 後続・判定 C への入力: §7.1 の N1〜N3 のまま（修正は触っていない）。加えて N4（阻害にしない）: S13 の判定は `ReceiveCore` の中で、記録はその後に取るので、1 つの `Receive` の中で需要が消えて同じ呼び出しで Ready に達する経路が在れば、除外が遅れて S13 が誤って `FAIL` になる（見逃しではなく誤検出の向き）。今の探索では起きていない（§6.6 の 192 件 `PASS`）。
 - 結論: 阻害なし。判定 C へ進める。
-- 判定 C: 未実施。全回帰ゲート: 未実施。
+- 判定 C: §7.3。全回帰ゲート: 未実施。
+
+### 7.3 判定 C（implementation head `f1a8fc77`、base `5c35a1a7`）
+
+- 種別: 判定 C。**NO-GO**。担当: 判断担当（前半・後半）と実行担当を別の session にした。どちらも Opus（K1a・A・B・差し戻しの B・発見 C 2 回と別の session）。独立性制約あり（同じ系列の別 session。共通の盲点がありうる）。
+- 入力: 引き継いだ commit `dde25a31`（`f1a8fc77..dde25a31` は本書だけ）。判断担当が §5 の言明から書いた誤った実装の patch 21 本（Q1〜Q19、Q8b・Q9b）と、凍結した runlist（v1〜v3）。runlist の版の替えは、patch を戻した後の clean の判定が改行の stat の差で誤って止まった 2 回（v1 の Q13、v2 の Q14）の直しだけで、clean の条件は変えていない。止まった 2 つの run は判定から外して原記録として残し、v3 で流し直した。実行担当が流した生の出力だけを読んだ。evidence bundle はローカル固定済み（§0 の取得案内）。照合 script は使っていない（§2.0）。
+- 開始の照合: 渡された SHA `dde25a31` = HEAD、作業ツリーは clean、`f1a8fc77` は HEAD の祖先、PR の状態ブロックは §0 と一致。PR #318 の新着は 7912228616 より後に無い。
+- 実行したコマンド: .NET の引数なしの run（head）、base と head の `--only` 96 件、.NET の patch 5 本、Unity の限定 run `-Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'`（見張り付き、自然終了）、Unity の patch 16 本（名指しの test の method に絞った filter）。
+
+| AC | 判定 | 要点 |
+|---|---|---|
+| AC-1 | 満たす | (1) 47 file が全部許された置き場所。(2)(4) の検索 0 件。(3) K1a の AC-1 の (3)〜(7) が成り立つ。(5) 一時の csproj（`netstandard2.1`・`LangVersion` 9.0、Kernel の 10 file）が警告 0・エラー 0。(6) base と head の 96 行が所要を除いて全部同じで、全部 `PASS` |
+| AC-2 | 満たす | 192 件全部 `PASS`、`INCOMPLETE` 無し、611.5 秒、exit 0 |
+| AC-3 | 満たす | step `passed`・exit 0、XML 1,230 件・failed 0。答えの行 38,241 行（607 本 × 7 組 × 9 種類）に欠け 0、`K1B-COST` 607 本（最大 40 ms・89 frame）、`K1B-ROW` 14 行 |
+| AC-4 | 満たす | `K1B-SELF` 2,452 行が全部 `PASS`（golden 9 本を含む） |
+| AC-5 | 満たす | (1) patch 21 本の全部で名指しの検査が赤。patch なしの run では名指しの検査が全部 `PASS`、名指しの `EFFECTIVE` は 6 本とも在る。(2) 13 行に `EFFECTIVE` が 1 本以上。`Δ6.a`（0 本）は §6.2 の理由を code で確かめた（2 つの変種の規則がこの行で同じ。`SceneKernel.WriteAcceptanceFacts` の (a) の枝と `KernelGuards.CanTakeSlot:48`） |
+| AC-6 | 分類は済み。原因 5 が在る | today の `MISMATCH` 2,534 行の全部に原因と根拠を付けた。原因 1 が 1,628 行、原因 3 が 904 行（`notice` の 598 行は全部、最初の PreLoading の通知のその場の状態の 1 項目）、**原因 5 が 2 行**（J2）、原因 2・4・6 は 0 |
+| AC-7 | 満たす | 切替は表の行だけ、閉じる規則 2 つ・片付けの始まり 1 つのまま、adapter は表の継ぎ目だけ |
+| AC-8 | 満たす | 台本 31 本・写した 36 件と期待は食い違い 0。比べる語彙に欄の無い項 3 つの読み（閉じた理由は要求の決着の理由、親子の結びは決着の観測、後ろから見る中核の項は AC-2 の (3) の対象の外）は bundle の `judge/verdict.md` |
+| AC-9 | **満たさない** | PR head `dde25a31` の job（156850954568）が `The job has exceeded the maximum execution time of 30m0s`。同じ code の `4b68e237` も同じく 30 分。`24649360` は 19 分で成功 |
+| AC-10 | 満たす（対象なし） | `Variants.Kept` は空、組は `today` |
+
+**阻害の指摘（差し戻す）**
+
+| # | 指摘 | 違反する凍結条件 | 一次証拠 | 直し方 |
+|---|---|---|---|---|
+| J1 | CI の `dotnet-offline-tests (SceneKernelOfflineTests)` が、PR head で 30 分の上限を超えて落ちた（同じ code の 3 回のうち 2 回） | AC-9。§2.5（CI の job が所要で落ちたら、予算を減らさずに止め、所要の内訳を記録して Phase A へ戻す） | job 156850954568・156850433146 の annotation。成功した job 156847392848 は 19 分、手元の引数なしの run は 611.5 秒 | §2.5 のとおり。B が所要の内訳を §6 に記録し、Phase A へ戻す |
+| J2 | 比べる道具が、Remove の結果の key（`x<n>`）を 2 つの adapter で違う順に振る。中核の adapter は Remove が戻った後（`Core/KernelDriver.cs:185-191`）、Director の adapter は呼ぶ前（`DirectorDriver.cs:340-344`）。Remove の中で hook の `Arm` が出す Remove の key が入れ替わり、内容が同じ写しが `outcome` の `MISMATCH` になった | I3（道具の側の都合で答えを作らない）。§2.4 の原因 5 | 順序: `Flow` の後の `Remove(D#0)` → 中核の中で同期に D の `LogicExit` が始まり、その `Arm` が `Remove(P#0)` を出す → 中核の側だけ `Remove(P#0)` が `x0`。U0 の `preunload_awaits_parent_removal`・`preunload_awaits_sibling_removal` の today・default の `outcome` が歩 3 から `MISMATCH` で、key を除いた項は同じ | B 適応: `DoRemove` が、`DoAdd`（`KernelDriver.cs:176-183`）と同じく呼ぶ前に key を振る |
+
+- J2 は AC-4 の自己検査が拾わない形（同じ adapter どうしの比較では key の振り方の違いが出ない）。最初の違いの位置しか数えていないので、他の台本で最初の違いの後に同じ入れ替わりが隠れている可能性は残る。
+- 答えの表（AC-6）の要約と、形ごとの原因・根拠: bundle の `judge/verdict.md`・`judge/ac6-classification.tsv`・`judge/today-clusters.json`。主な物: 原因 1 は Δ7 の (i) の子の実体のロードの待ち（208 本）、Δ1 の (i)(ii)(c)(d)、Δ5 の drain の閉じる時点、Δ6 の (a) の Active の読み。原因 3 は実体の無い世代への unload、`PreUnloading`・`LoadCanceled` を書く時点、ViewIn の失敗の後の ViewOut、通知と遷移の順など。await の地図の 15 本では、Director は 11 本で止まり（K1a の既定の中核の 8 本に 3 本が加わる）、today の変種も同じ 11 本で止まる。
+- 再利用の表: 対象なし（検証の後に head は変わっていない）。
+- 全回帰ゲート: 未実施（NO-GO のため流さない）。
 
 ## 8. Phase C'
 
