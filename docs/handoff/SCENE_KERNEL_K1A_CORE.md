@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C は GO（2026-12-21。§7）。次は全回帰ゲート。発見 C は収束した（1 巡目の D1 は `3d5789ef` で閉じた）。revision 5 の実装の元は `ebad6c55`。revision 4 の実装は `ce7ac7f8`）
+- status: `C`（判定 C は GO（2026-12-21。§7）。全回帰ゲートは不成立（`4cb4355a`。受容の条件 2〜4 を満たせない。§7）。次は B の原因の切り分け。発見 C は収束した（1 巡目の D1 は `3d5789ef` で閉じた）。revision 5 の実装の元は `ebad6c55`。revision 4 の実装は `ce7ac7f8`）
 - branch: `claude/scene-kernel-k1a`（PR の base は `develop`）
 - workflow task: `scene-k1-kernel`（2026-12-20 に `start` 済み）
 - implementation base commit: `58012ddf`（2026-12-20 の `origin/develop`。PR #313 のマージの後）。code の事実と行番号はこの commit の値
@@ -20,10 +20,10 @@
 - evidence bundle の取得案内・状態: 判定 C の bundle（base `58012ddf` / head `3d5789ef`、task `scene-k1-kernel`）。取得案内は、判定 C の worktree の git の管理外の手元層に置いた K1a の判定 C の取得案内（進行役が持つ。reference と packageSha256 はそこにだけ書く）。状態: local（evidence stage、2026-12-21）。判定 C の判断担当が fetch して `passed` を得た copy で判定した（§7）。保持は task の終了 + 30 日
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く。§5）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C の最終段の全回帰ゲート（検証の側の実行担当。実装の session は流さない）。判定 C は GO（§7）。証拠の監査は省略（`risk: normal`）。外部実装レビューは `ebad6c55` で阻害なしで完了している
-  - 次の作業: 最終の head で、空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回流し、合否を §7 の「全回帰ゲート」の欄に書く（§5 の全回帰ゲートの実行条件、[flow.md の全回帰ゲート](../../.agents/skills/osm-workflow/references/flow.md#全回帰ゲート)）。最終の head が implementation head `3d5789ef` から変わった時は、`docs/` と HANDOFF の外の差分が無い事を確かめてから流す（判定 C の run の再利用は §7 の判定 C の節）
-  - 読む範囲: §0、§5（全回帰ゲートの適用除外と実行条件）、§7
-  - 必要な権限: Unity の EditMode の全件の run（Windows の Unity のバッチテストは sandbox の外の承認済み経路で起動する。phase-c.md）。資格情報は要らない
+  - 次の Phase・役割: Phase B（全回帰ゲートの不成立を受けた差し戻し。flow.md の全回帰ゲートの「落ちた時」）。判定 C は GO（§7）。証拠の監査は省略（`risk: normal`）。外部実装レビューは `ebad6c55` で阻害なしで完了している
+  - 次の作業: §7 の「全回帰ゲート」の欄の 1 件の失敗（`BuildContentDirectoryIntegrationTests.ScenePrefabTextureAndTwoRepresentationsBuildAndMoveAsOneDirectory`。Content Directory の build の中の player の script の compile で `bee_backend.exe` が 0xC0000005 で落ちた）の原因を切り分ける。欄の「決めるのに要る事」の 1〜3 を測り、このスライスの変更（Runtime の assembly に足した `Kernel/` の 9 file）に届く原因か否かを決める。届くなら直し、修正差分のレビューと判定 C の影響範囲の取り直しを経て、新しい最終の head で全回帰ゲートを流し直す。届かないと説明できれば、判断担当が既知の失敗の受容（flow.md の条件 1〜4）を判断し直す
+  - 読む範囲: §0、§5（全回帰ゲートの適用除外と実行条件）、§7（判定 C と全回帰ゲート）
+  - 必要な権限: Unity の EditMode の限定 run（`-WithGraphics`。Windows の Unity のバッチテストは sandbox の外の承認済み経路で起動する。phase-c.md）、base `58012ddf` の checkout、crash dump の読み取り。資格情報は要らない
   - 停止規則: §2.4
   - 引き渡さないもの: B の session の会話、B が試した誤りの patch（判定 C は §5 の言明から自分で書く）。B の run は判定の入力ではない
   - 運用の条件（Phase C〜D の進行役が足した。2026-12-21）: owner はリモートからしか答えない。担当は確認を求めず、停止規則で止まって最終メッセージに理由を書く。他の担当を起こさない。PR の状態ブロックの更新と push は進行役だけが行う（担当は記録 commit を切るまで）。外部実装レビューは `ebad6c55` を読んで阻害の指摘なしで完了しており、待たない。記録 commit では implementation head 欄を SHA のまま残す
@@ -818,7 +818,28 @@ AC-3〜AC-5・AC-10 の run は 1 回で取る（同じ run の出力）。AC-10
 
 ### 全回帰ゲート
 
-- 状態: 未実施
+- 状態: **不成立（`4cb4355a2a4349f145c08d25f05e298d98d9b233`）**。1 件の failed を、flow.md の既知の失敗の受容の条件 2〜4 で受容できない
+- 流した head: `4cb4355a`（実行担当の checkout `osm-k1a-jx`。reflog で 2026-12-21 08:32 JST から run の終わりまで HEAD は `4cb4355a`）。implementation head `3d5789ef` からの差は本書だけ（`git diff --name-only 3d5789ef 4cb4355a -- . ':!docs'` は空）
+- コマンド: 空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を `tools/Harness/watch-unity-run.ps1 -WithGraphics` 越しに 1 回（§5 の実行条件。argv に `-nographics` が無く、`-testFilter` も無い）
+- step（今回の invocation `e5cc0ba2-7b57-40f7-a1af-0d212eaceb78`）: `status=failed`・`exitCode=1`。`failure` は「失敗したテストがあります」「XML root result が Passed ではありません」「Unity process が正常終了しませんでした: 2」の 3 行。compile error 0
+- 終わり方: Unity は自然終了（`unity.log` の最後に `Test run completed. Exiting with code 2 (Failed). One or more tests failed.`。Unity の crash の記録は無い）。見張りは `watchExit=0`・`runner-exited`、強制停止なし、`stepPresent` 真。run の枠（`run-slot.json`）は待ち 0.4 秒で取り、同じ時間に他の Unity は居ない（`editorsSeen` 0、`holders`・`locklessUnity` 空）
+- XML: total 4571・passed 4513・failed 1・skipped 57・inconclusive 0、root `Failed(Child)`。skipped 57 件は Streaming の Benchmark、ContentUnits の Cases、Player の end-to-end の系で、大半は `runstate="Explicit"`（flow.md のとおり `Passed` を求めない）
+- 所要: 約 49 分（Unity の process 2026-12-20T23:33:06Z〜2026-12-21T00:22:14Z。step の `durationMs` 2,950,037）
+- 落ちた test: `OneStarMaker.Tests.Editor.Build.BuildContentDirectoryIntegrationTests.ScenePrefabTextureAndTwoRepresentationsBuildAndMoveAsOneDirectory`（00:10:17Z〜00:11:10Z、53 秒）。message は `Unhandled log message: '[Error] Internal build system error. Read the full binlog without getting a BuildFinishedMessage. The backend process appears to still be running.'`
+  - `unity.log` の読み: test の `BuildContentCoordinator.Build` → `UnityContentDirectoryAdapter.BuildWithUnity` → `BuildPipeline.BuildContentDirectory` の中で、「Recompiling all scripts before compiling player scripts」の `bee_backend.exe`（`ScriptAssemblies`）が `ExitCode: -1073741819`（0xC0000005、access violation）、13 秒で落ち、続いて上の message と「Error building Player because scripts have compile errors in the editor」が出た。同じ run の `bee_backend` の他の 51 回は終了コード 0（50 回）と 4（1 回。dag の読み直しを求める通常の戻り）で、`error CS` の行は 0 件
+  - crash dump: 同じ時刻に Windows の `CrashDumps` に `bee_backend.exe.25936.dmp`（2026-12-21 09:11:03 JST、626,865 bytes）ができていた。消える前に `osm-k1a-ev/runs/gate-crashdump/` へ写した（SHA-256 `89859A93…C3A08A`）。中身は読んでいない
+- 受容した失敗: なし
+- 既知の失敗の受容（flow.md）の条件ごとの判断:
+  1. **満たす。** この test は Editor の Content Directory の build の統合 test で、§2.2 の AC と常時契約のどれにも当たらない
+  2. **満たせない。** base（または直前の検証の run）と head で signature と実行条件を照合できる記録が無い。既知の記録（origin/develop の `docs/handoff/PLAY_CONTENT_RESOLUTION_PROGRAM.md` の「BuildSystem 側の入力」）の signature は `Directory.Move` の `IOException: Access … is denied` と 360 秒の Timeout で、原因の書きぶりは「他の Unity が同時に動く条件」と staging の `Directory.Move` である。今回は他の Unity が居ない run で、`bee_backend` の native crash という別の signature である。しかも落ちたのは player の script の compile の段で、このスライスはその compile の入力（Runtime の assembly）に `Kernel/` の 9 file を足している。同じ run の他の compile が通った事と `error CS` が 0 件な事は、このスライスの source が compile できない事を否定するが、`bee_backend` の crash がこの変更に依らない事は示さない。「同じ原因で悪化していない」と説明できない
+  3. **確かめていない。** 単独の run も同じ head の流し直しも無い（この判断では新しい run を流さない）
+  4. **満たせない。** この signature を結ぶ既知の課題が無い。上の記録は別の signature で、Issue も見つからない（`gh issue list` の検索で 0 件）
+- 決めるのに要る事（B の切り分けの入力）:
+  1. crash dump（`osm-k1a-ev/runs/gate-crashdump/bee_backend.exe.25936.dmp`）の例外の位置。`bee_backend` の中の native の crash で、compile の入力の file に依らない形なら、条件 2 の説明の材料になる
+  2. 同じ class を、base `58012ddf` と head で、同じ条件（`-WithGraphics`、他の Unity なし）で流した結果。base でも同じ signature が出るか、head でだけ出るか（「base でも落ちる」だけでは足りないので、出た時は signature と実行条件を並べる）
+  3. 単独の run で通るか（条件 3。通っても、順序・共有状態の影響の疑いが残るなら必要な範囲を流し直す）
+  - 条件 2〜4 が揃えば、既知の課題（上の「BuildSystem 側の入力」への追記か Issue）に結んで受容を判断し直す。このスライスに届く原因なら B が直し、flow.md の全回帰ゲートの「落ちた時」の手順で新しい最終の head のゲートを流す（修正が落ちた test と helper に限られない限り、全件で流し直す）
+- 判断担当: Claude Opus 5.5（Anthropic）。判定 C の判断担当と同じ session。実行担当は別の session。原本（`osm-k1a-ev/runs/gate/`。判定 C の bundle には入れていない）を読んだ
 
 ## 8. Phase C'
 
