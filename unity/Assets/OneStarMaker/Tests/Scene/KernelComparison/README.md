@@ -60,7 +60,7 @@ XML の test の出力に次の行が出る。
 
 .NET の program が、today の変種で再入の無い 4 シナリオ（`single_plain`・`ondemand_exit_plain`・`required_plain`・`chain_plain`）を探索し、遷移の種類（入力の種類、相手の `SceneState` と処理待ちの段、その遷移で使った行の記号）ごとに、写せる候補で最短（次に入力の列の辞書順）の列を 1 本選ぶ。候補は探索の幅優先の木の経路である。台本は UI を付けるので、同期の段は `ScopeRelease` だけで、その `Complete` は開始の歩の直後の時だけ削り、解放の失敗は開始の前の `Arm` に写す。写せる候補の無い種類は `GeneratedCases.NotCompared` に理由つきで残る（比べていない）。
 
-`GeneratedTarget` は `シナリオ|入力の種類 相手の段|行の記号|state=<hash>` で、`state` は最後の歩の直前の中核の状態（`KernelSnapshot`）の hash である。.NET の `gen-reach` は、台本を today の中核の adapter で再生し、全部の歩を出せる事、最後の歩の直前の状態がこの hash と同じ事（写しが入力の順を変えていない）、最後の歩が狙った入力の種類で、狙った行の記号を使う事を確かめる。狙いが同期の段（`ScopeRelease`）の Complete なら、`GeneratedTarget` の末尾に `|sync=<個体 段.結果 の列>` が付き、最後の歩の中で adapter が終えた同期の段（`KernelDriver.SyncCompleted`）がそれと同じ順で合う事も確かめる（台本では Complete を削り、解放の失敗は `Arm` で与えるため、状態の hash と行の記号だけでは失敗と成功を分けられない）。`gen-sync` は file が今の探索から作り直した物と（改行を LF に揃えて）一致する事を確かめる。
+`GeneratedTarget` は `シナリオ|入力の種類 相手の段|行の記号|state=<hash>|on=<相手>` で、`state` は最後の歩の直前の中核の状態（`KernelSnapshot`）の hash である。.NET の `gen-reach` は、台本を today の中核の adapter で再生し、全部の歩を出せる事、最後の歩の直前の状態がこの hash と同じ事（写しが入力の順を変えていない）、最後の歩が狙った入力の種類で、その相手（`on=`。`Add` は名前、`AddChild` は `親>名前`、他は世代つきの個体。探索の入力から台本の写しとは別に作る）が同じで、狙った行の記号を使う事を確かめる。狙いが同期の段（`ScopeRelease`）の Complete なら、`GeneratedTarget` の末尾に `|sync=<個体 段.結果 の列>` が付き、最後の歩の中で adapter が終えた同期の段（`KernelDriver.SyncCompleted`）がそれと同じ順で合う事も確かめる（台本では Complete を削り、解放の失敗は `Arm` で与えるため、状態の hash と行の記号だけでは失敗と成功を分けられない）。`gen-sync` は file が今の探索から作り直した物と（改行を LF に揃えて）一致する事を確かめる。
 
 ## 比べない物
 

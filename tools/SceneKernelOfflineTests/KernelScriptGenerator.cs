@@ -215,6 +215,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             sb.Append("// 生成した台本（HANDOFF K1b §2.3 の「台本の生成」）。手で編集しない。\n");
             sb.Append("// 作り直し: dotnet run --project tools/SceneKernelOfflineTests -c Release -- --write-generated\n");
             sb.Append("// 各台本の GeneratedTarget は「シナリオ|入力の種類 相手の段|行の記号|state=最後の歩の直前の中核の状態の hash」で、最後の歩が狙った遷移である。\n");
+            sb.Append("// その後に「|on=最後の歩の相手（Add は名前、AddChild は 親>名前、他は世代つきの個体、Dispose は -）」が続く。\n");
             sb.Append("// 狙いが同期の段の Complete（台本では削った歩）なら、末尾に「|sync=最後の歩の中で終える同期の段の 個体 段.結果 の列」が付く。\n\n");
             sb.Append("using OneStarMaker.Runtime.SceneSystem.Kernel;\n\n");
             sb.Append("namespace OneStarMaker.Tests.SceneSystem.KernelComparison\n{\n");
@@ -239,6 +240,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     while (anchor > 0 && b.Path[anchor].Kind == EvKind.Complete && b.Path[anchor].Stage == KernelStage.ScopeRelease) anchor--;
                     (SceneKernel k, _) = KernelExplorer.Replay(c.Spec, b.Path, anchor, false);
                     target += "|state=" + StateHash(k);
+                    target += "|on=" + ObjectOf(defs, b.Path[anchor]);
                     if (anchor < b.Path.Length - 1)
                     {
                         // 削った Complete（最後の歩の中で adapter が終える同期の段）の個体と結果を、終える順に。
@@ -318,7 +320,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
         /// <summary>
         /// gen-reach: 生成した台本を today の中核の adapter で再生し、最後の歩まで全部出せて、最後の歩の直前の中核の状態が
         /// 探索の経路のその時点の状態と同じで（写しが入力の順を変えていない）、最後の歩が狙った入力の種類で、
-        /// 最後の歩で使った行の記号が狙った物を含み、狙いが同期の段の Complete なら最後の歩の中で adapter が終えた同期の段が
+        /// 最後の歩の相手が探索の入力の相手と同じで、最後の歩で使った行の記号が狙った物を含み、狙いが同期の段の Complete なら最後の歩の中で adapter が終えた同期の段が
         /// 狙いの個体・結果と同じ順で合う事を確かめる。食い違いの一覧を返す。
         /// </summary>
         internal static List<string> Reach()
@@ -329,8 +331,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 string target = script.GeneratedTarget ?? "";
                 string[] parts = target.Split('|');
                 bool syncTarget = parts.Length > 1 && parts[1].StartsWith("Complete ScopeRelease", StringComparison.Ordinal);
-                if (parts.Length != (syncTarget ? 5 : 4) || !parts[3].StartsWith("state=", StringComparison.Ordinal)
-                    || (syncTarget && !parts[4].StartsWith("sync=", StringComparison.Ordinal)))
+                if (parts.Length != (syncTarget ? 6 : 5) || !parts[3].StartsWith("state=", StringComparison.Ordinal)
+                    || !parts[4].StartsWith("on=", StringComparison.Ordinal)
+                    || (syncTarget && !parts[5].StartsWith("sync=", StringComparison.Ordinal)))
                 {
                     errors.Add(script.Id + ": 狙った遷移の形が違う: " + target);
                     continue;
@@ -364,9 +367,16 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
                 ScriptStep step = script.Steps[last];
                 string head = parts[1];
+                string on = parts[4].Substring("on=".Length);
+                if (ObjectOf(step) != on)
+                {
+                    errors.Add(script.Id + ": 最後の歩の相手が狙いと違う: " + step.Text + " / on=" + on);
+                    continue;
+                }
+
                 if (syncTarget)
                 {
-                    string? syncError = SyncMismatch(parts[4].Substring("sync=".Length).Split(';'), driver.SyncCompleted);
+                    string? syncError = SyncMismatch(parts[5].Substring("sync=".Length).Split(';'), driver.SyncCompleted);
                     if (syncError != null)
                     {
                         errors.Add(script.Id + ": " + syncError);
@@ -398,6 +408,24 @@ namespace OneStarMaker.SceneKernelOfflineTests
         /// 削った Complete（探索の経路の、最後の歩の後の同期の段の完了）が、最後の歩の中で adapter が終えた同期の段に、
         /// 同じ個体・段・結果で同じ順に在るか（adapter はそれ以外の同期の段も終えうるので、部分列で照らす）。
         /// </summary>
+        /// <summary>探索の入力の相手（台本の歩の写しとは別に、Ev から作る）。</summary>
+        private static string ObjectOf(KernelDefinitions defs, in Ev e) => e.Kind switch
+        {
+            EvKind.Add => defs.NameOf(e.Name),
+            EvKind.AddChild => Label(defs, e.Instance) + ">" + defs.NameOf(e.Name),
+            EvKind.Dispose => "-",
+            _ => Label(defs, e.Instance),
+        };
+
+        /// <summary>台本の歩の相手（<see cref="ObjectOf(KernelDefinitions, in Ev)"/> と同じ形）。</summary>
+        private static string ObjectOf(ScriptStep step) => step.Kind switch
+        {
+            ScriptStepKind.Add => step.Name,
+            ScriptStepKind.AddChild => step.Label + ">" + step.Name,
+            ScriptStepKind.Dispose => "-",
+            _ => step.Label,
+        };
+
         private static string? SyncMismatch(string[] wanted, List<string> done)
         {
             int j = 0;
