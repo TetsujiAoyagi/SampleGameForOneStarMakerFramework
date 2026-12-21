@@ -38,7 +38,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// 合流: 親の個体の下の、その名前の最新の個体が閉じておらず Remove を遅らせていない。
         /// </summary>
         internal static KernelAddPlan Resolve(KernelDefinitions definitions, List<KernelInstance> instances,
-            KernelNameSlots slots, int name, KernelInstance? explicitParent)
+            KernelNameSlots slots, int name, KernelInstance? explicitParent, KernelContractVariant variant = default)
         {
             if (name < 0 || name >= definitions.Count)
             {
@@ -100,7 +100,14 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
                     if (IsLeaving(j))
                     {
+                        RecordDeferredRefusal(j, variant);
                         return KernelAddPlan.Reject;
+                    }
+
+                    if (!Joinable(j, definitions, variant))
+                    {
+                        firstMissing = i;
+                        break;
                     }
 
                     parent = j;
@@ -113,7 +120,12 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
 
             KernelInstance? target = LatestOpenUnder(instances, name, parent);
-            if (target != null && !IsLeaving(target))
+            if (target != null && IsLeaving(target))
+            {
+                RecordDeferredRefusal(target, variant);
+            }
+
+            if (target != null && !IsLeaving(target) && Joinable(target, definitions, variant))
             {
                 return new KernelAddPlan(false, target, parent, System.Array.Empty<int>());
             }
@@ -134,6 +146,32 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
 
             return null;
+        }
+
+        /// <summary>
+        /// 合流してよいか（契約の変更の変種だけが偽を返しうる）。Δ1 を外した変種では、締切を越えて Ready の前で需要が 0 の個体は
+        /// 閉じずに残る。その個体への合流（同じ名前の求め直しと、子孫の名前だけの Add で祖先に足される物）は、Δ4 を外していれば
+        /// 普通の合流として認め、Δ4 を入れていれば認めずに次の世代を作る。
+        /// </summary>
+        private static bool Joinable(KernelInstance j, KernelDefinitions definitions, KernelContractVariant variant)
+        {
+            if (!variant.WithoutDelta1 || j.IsClosed || j.Ready || j.OwnedByDefinition || HasDemand(j)
+                || !KernelGuards.PastDeadline(j, definitions))
+            {
+                return true;
+            }
+
+            variant.Row("Δ4");
+            return variant.WithoutDelta4;
+        }
+
+        /// <summary>遅らせた Remove を持つ個体への合流と、それを親にする受理を拒んだ（Δ1 を外した変種の行の記録）。</summary>
+        private static void RecordDeferredRefusal(KernelInstance j, KernelContractVariant variant)
+        {
+            if (variant.WithoutDelta1 && j.RemoveDeferred && !j.IsClosed)
+            {
+                variant.Row("Δ1.a");
+            }
         }
 
         /// <summary>閉じたか、Remove を遅らせている（外れる途中）。</summary>
@@ -163,6 +201,26 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>Ready の前の要求の持ち物で、需要が 0 になった（取り下げで閉じる）。</summary>
         internal static bool NeedsWithdrawClose(KernelInstance m)
             => !m.OwnedByDefinition && !m.Ready && !m.IsClosed && !m.IsEnded && !HasDemand(m);
+
+        /// <summary>
+        /// 変種の需要の見直し: Δ1 を外した変種では、締切を越えた群の Ready の前の個体は、需要が 0 でも閉じない
+        /// （Ready を固定する歩で需要を数える。SceneKernel.ApplyCompletion）。
+        /// </summary>
+        internal static bool NeedsWithdrawClose(KernelInstance m, KernelDefinitions definitions, KernelContractVariant variant)
+        {
+            if (!NeedsWithdrawClose(m))
+            {
+                return false;
+            }
+
+            if (variant.WithoutDelta1 && KernelGuards.PastDeadline(m, definitions))
+            {
+                variant.Row("Δ1.d");
+                return false;
+            }
+
+            return true;
+        }
 
         internal static KernelRequestOutcome ReadyOutcome()
             => new KernelRequestOutcome(KernelRequestOutcomeKind.Ready, KernelCloseReason.None, false);

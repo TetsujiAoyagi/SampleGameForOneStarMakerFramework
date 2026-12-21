@@ -528,7 +528,29 @@ AC-2・AC-3（と AC-4・AC-5 の (2)）の run は、それぞれ 1 回で取�
 
 ## 6. Phase B 実装結果
 
-未着手
+### 6.1 D1（比べる道具の判断点）
+
+- 入力: commit `1e251c6b`（`Core/`、既定の中核の adapter、Director の adapter と double、台本の全部の歩、自己検査の (1)〜(7)）。Unity の限定 run 2 回（`-Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'`、見張り付き、どちらも自然終了で強制停止なし）。1 回目は 66 件中 17 件が道具の不成立で落ち（下の B 適応の 2 件）、直した 2 回目（commit の前の working tree）は 137 件全部 Passed・step `passed`・exit 0、`K1B-SELF` の 212 行が全部 PASS。
+- 3 本の結果:
+
+  | 台本 | 所要 | 決定性・Q=12・自己比較 | `default` の種類ごとの最初の違い |
+  |---|---|---|---|
+  | `single_lifecycle` | 41 frame、9 ms | PASS | `transition` 歩 2（中核は Remove の歩で ViewOut の前に PreUnloading、Director は ViewOut の後の `ExecutePreUnLoad` で遷移し歩 3）、`notice` 歩 0（下）。他の 7 種類は MATCH。golden 2 本 PASS |
+  | `child_end_restarts_parent` | 6 frame、1 ms | PASS | `stage`・`transition`・`lifecycle`・`pending` 歩 1（Director は D の PreLoad を P の実体のロードの前に始める。Δ7 の (i)）、`script` 歩 2（Director で `Complete(P#0, PhysicalLoad)` を出せない）、`cancel`・`outcome`・`quarantine` 歩 3（Director の写しが歩 2 で打ち切られた）、`notice` 歩 0 |
+  | `required_child_failure_fails_parent` | 18 frame、19 ms | PASS | `stage` 歩 2（Director の `PhysicalUnload(空)`。§2.3 の段ではない物の 3 つ目で、隠さない）、`transition` 歩 2（中核は P に LoadCanceled を書き、Director は書かない）、`notice` 歩 0。他の 6 種類は MATCH |
+
+- 判断: (a)〜(d) のどれにも当たらないので変種へ進む。
+  - (a) 決定性と Q=12 は 66 本全部で PASS。
+  - (b) §2.3 の段の対応の表の全部を、Director の code と既存の double を変えずに握れた（`git diff` に `Scripts/Runtime/SceneSystem/` の Kernel の外と `Tests/Scene/TestDoubles/` が無い）。
+  - (c) 1 本の所要の最大は 19 ms（66 本の最大は 78 ms、`parent_remove_while_child_loading_after_deadline`）。
+  - (d) `notice` の最初の違いは、66 本全部で同じ 1 項目（最初の PreLoading の通知の、その場の状態。中核 `PreLoading@PreLoading`、Director `PreLoading@None`）で、台本の中身に依らない。これは Director が PreLoading の通知を遷移の前に出す（`SceneDirector.Loading.cs:1319-1323`。PreUnloading も同じ形で `SceneDirector.Unloading.cs:411-421`）実際の振る舞いで、§5 の golden（`golden_notice`）がこの順を期待に固定している。中核の側は §2.3 のとおり通知と遷移が同じ物なので、この順を持たない。道具の仕組みが作る違いではなく、§2.3 が実体の無い世代への unload を「本当の違いなので隠さない」とした扱いと同じ種類の答え（§2.4 の原因 3 の候補）と判断した。結果として、組の `notice` の答えは全部の台本でこの 1 項目になり、それより後の通知の違いを示さない。後の通知の違いは `K1B-DUMP` の行（比べた写しの全部）と `transition` の答えで読む。
+  - (e) 生成する台本の本数の上限: `t` = 0.019 秒（3 本の最大）、`floor(1200 / t)` = 63,157 本。生成の種類はこれより十分少ないので、上限で落とす種類は無い見込み（生成の時に確かめる）。
+- B 適応（Phase A へ戻さない。契約・責務配置を変えない実装の詳細）:
+  - `GatedView` は `GatedView.cs` の中の入れ子の型（`GatedViews.View`）にした。`OneStarMaker.Tests` は Editor だけの assembly で、file と同じ名前の MonoBehaviour は「editor script」として `AddComponent` を拒まれる（1 回目の run の `unity.log`）。既存の test の偽の UIView と同じ置き方。
+  - `LogAssert.ignoreFailingMessages` は test の本体の中で真にし（`[SetUp]` で立てても test の開始で戻される）、本体の最後に 5 frame 待ってから `[TearDown]` で戻す（片付けの後に遅れて出る log が次の test に付いたため）。
+  - await の地図 15 本は、K1a では探索で入力列を持たないので、「hook の開始の `Arm`（相手の Remove を出して決着まで保持）→ 名前の `Add` → `Flow`」に写した。片付けの hook（`OnPreUnLoaded`・`OnAfterUnLoaded`）は `Flow` の後に撤去を始める `Remove` を足した。
+  - 写した `reentry_follows_creation_order` は、K1a の受け手の選択が Logic の完了の後・ViewIn の前に置かれている。UI の無い台本では ViewIn が Logic の完了の中で同期に終わり OnStabled がすぐ始まるので、`Arm` を Logic の完了の前に置いた。
+  - `ScopeRelease` の完了の歩（K1a の `Done(..., ScopeRelease)`）は、§2.3 のとおり開始の前の `Arm` に写した（解放の失敗）か、削った（成功）。
 
 ## 7. Phase C
 

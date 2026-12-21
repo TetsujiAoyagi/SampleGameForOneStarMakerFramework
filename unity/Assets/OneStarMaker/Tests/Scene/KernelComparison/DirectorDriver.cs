@@ -763,23 +763,14 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
 
                 _trace.Event(TraceKind.Stage, inst.Trace, KernelStage.Logic.ToString());
                 ArmSpec? arm = TakeArm(ArmTriggerKind.StageStart, LabelOf(inst), KernelStage.Logic, SceneState.None);
-                RemRec? held = null;
-                if (arm != null && arm.Action != ArmActionKind.CompleteSync)
+                // 「同期に終える」と「決着まで保持」は、待つ hook（OnLoadedImpl）の入口で行う。他の Arm は Initialize の時点で行う。
+                if (arm != null && arm.Action != ArmActionKind.CompleteSync && arm.Action != ArmActionKind.RemoveAndHold)
                 {
-                    if (arm.Action == ArmActionKind.RemoveAndHold)
-                    {
-                        Inst? target = Find(arm.Target);
-                        if (target != null) held = DoRemove(target);
-                    }
-                    else
-                    {
-                        RunAction(arm);
-                    }
-
+                    RunAction(arm);
                     arm = null;
                 }
 
-                _logicAtInitialize[scene] = new PendingLogic(arm, held);
+                _logicAtInitialize[scene] = new PendingLogic(arm, null);
             }
             catch (Exception ex)
             {
@@ -799,13 +790,21 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             }
 
             _logicAtInitialize.Remove(scene);
-            if (at.Arm != null)
+            RemRec? held = null;
+            if (at.Arm != null && at.Arm.Action == ArmActionKind.CompleteSync)
             {
                 SetResult(source, at.Arm.Result, ct, inst, KernelStage.Logic);
                 return source.Task;
             }
 
-            AddGate(inst, KernelStage.Logic, source, ct, at.HeldOn);
+            if (at.Arm != null)
+            {
+                Inst? target = Find(at.Arm.Target);
+                if (target == null) _trace.ScriptMark("ArmTargetMissing(" + at.Arm.Target + ")");
+                else held = DoRemove(target);
+            }
+
+            AddGate(inst, KernelStage.Logic, source, ct, held);
             return source.Task;
         }
 

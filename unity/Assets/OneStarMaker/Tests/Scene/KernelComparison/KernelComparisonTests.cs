@@ -77,7 +77,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             lines.Add("K1B-COST " + script.Id + " frames=" + frames + " ms=" + ms);
             // 判定 C が MISMATCH を分類する時の入力（比べた写しの全部。答えの行ではない）。
             lines.Add("K1B-DUMP " + script.Id + " director\n" + director.Dump());
-            foreach (ComparisonPair pair in ComparisonPairs.For(script))
+            foreach (ComparisonPair pair in ComparisonPairs.For(script).Where(p => !p.Name.StartsWith("delta-")))
             {
                 lines.Add("K1B-DUMP " + script.Id + " " + pair.Name + "-left\n" + pair.Left(director).Dump());
             }
@@ -86,6 +86,58 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 TestContext.Out.WriteLine(line);
             }
             await KernelComparisonTests.DrainLogs();
+        });
+
+        /// <summary>
+        /// 変種の表の行ごとの集計（AC-3 の K1B-ROW と AC-5 の (2)）。today の変種がその行の規則を使い、today と Director の
+        /// 両方が到達点に届いた台本の数（scripts=）。その中で、today とその行の Δ だけを入れた変種の両方が届き、delta-&lt;Δ&gt; の組が
+        /// どれかの種類で MISMATCH になった台本（EFFECTIVE）。答えの行で、assert にしない。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator RowSummary() => UniTask.ToCoroutine(async () =>
+        {
+            IgnoreLogs(ref _changed, ref _ignoredBefore);
+            var counted = new Dictionary<string, List<string>>();
+            var effective = new Dictionary<string, List<string>>();
+            foreach (string row in Variants.Rows)
+            {
+                counted[row] = new List<string>();
+                effective[row] = new List<string>();
+            }
+
+            foreach (ComparisonScript script in ComparisonCases.All())
+            {
+                SortedSet<string> used = ComparisonPairs.RowsUsed(script);
+                if (used.Count == 0) continue;
+                ComparisonTrace director = (await DirectorDriver.Run(script)).Trace;
+                ComparisonTrace today = KernelDriver.Run(script, Variants.Today());
+                bool bothReached = today.Reached > script.Reach && director.Reached > script.Reach;
+                foreach (string row in used)
+                {
+                    if (!counted.ContainsKey(row) || !bothReached) continue;
+                    counted[row].Add(script.Id);
+                    string delta = Variants.DeltaOfRow(row);
+                    if (System.Array.IndexOf(Variants.Kept, delta) >= 0) continue;
+                    ComparisonTrace with = KernelDriver.Run(script, Variants.Today(delta));
+                    if (with.Reached > script.Reach
+                        && TraceComparer.Compare(with, today, script.Reach).Any(a => a.Verdict == ComparisonVerdict.Mismatch))
+                    {
+                        effective[row].Add(script.Id);
+                    }
+                }
+            }
+
+            foreach (string row in Variants.Rows)
+            {
+                TestContext.Out.WriteLine("K1B-ROW " + row + " scripts=" + counted[row].Count
+                                          + (counted[row].Count > 0 ? " " + string.Join(",", counted[row]) : ""));
+                foreach (string id in effective[row])
+                {
+                    TestContext.Out.WriteLine("K1B-ROW " + row + " EFFECTIVE " + id);
+                }
+            }
+
+            await DrainLogs();
         });
     }
 }

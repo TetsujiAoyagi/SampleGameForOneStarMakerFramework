@@ -448,9 +448,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal static (SceneKernel, FakeKernelPort) NewPair(ScenarioSpec spec, bool? backward)
         {
             var port = new FakeKernelPort(spec);
-            SceneKernel kernel = backward.HasValue
-                ? new SceneKernel(spec.Definitions, port, backward.Value)
-                : new SceneKernel(spec.Definitions, port);
+            SceneKernel kernel = spec.Today
+                ? new SceneKernel(spec.Definitions, port, backward ?? false, OneStarMaker.Tests.SceneSystem.KernelComparison.Variants.Today())
+                : backward.HasValue
+                    ? new SceneKernel(spec.Definitions, port, backward.Value)
+                    : new SceneKernel(spec.Definitions, port);
             port.Kernel = kernel;
             return (kernel, port);
         }

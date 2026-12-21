@@ -31,9 +31,25 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 if (args[i] == "--only" && i + 1 < args.Length) only.Add(args[++i]);
                 else if (args[i] == "--dump-kernel" && i + 1 < args.Length)
                 {
-                    // K1b の台本を既定の中核の adapter で流し、写しを出す（原因を絞る時だけ使う。検査ではない）。
+                    // K1b の台本を中核の adapter で流し、写しを出す（原因を絞る時だけ使う。検査ではない）。
+                    // 2 つ目の引数は default（既定）・today・delta-<Δ>。省けば default。
+                    string script = args[++i];
+                    string which = i + 1 < args.Length ? args[++i] : "default";
+                    var rows = new OneStarMaker.Tests.SceneSystem.KernelComparison.RowRecorder();
+                    KernelContractVariant? v = which == "default" ? (KernelContractVariant?)null
+                        : OneStarMaker.Tests.SceneSystem.KernelComparison.Variants.Today(which == "today" ? null : which.Substring(6), rows);
                     Console.Write(OneStarMaker.Tests.SceneSystem.KernelComparison.KernelDriver
-                        .Run(OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonCases.ById(args[++i])).Dump());
+                        .Run(OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonCases.ById(script), v).Dump());
+                    Console.WriteLine("rows: " + string.Join(" ", rows.Rows));
+                    return 0;
+                }
+                else if (args[i] == "--rows")
+                {
+                    foreach (var c in OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonCases.All())
+                    {
+                        Console.WriteLine(c.Id + ": " + string.Join(" ", OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonPairs.RowsUsed(c)));
+                    }
+
                     return 0;
                 }
                 else
@@ -111,6 +127,42 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 {
                     Fail(id, stats + "\n    " + r.Violation, r.Trace);
                 }
+            }
+
+            // K1b: 写した K1a の契約の例と await の地図を、既定の中核の adapter で流し、写した期待を当てる（台本の写しと adapter の照合）。
+            var copies = OneStarMaker.Tests.SceneSystem.KernelComparison.KernelCopyExpectations.All();
+            foreach (var script in OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonCases.K1aCopies())
+            {
+                string id = "k1a-copy:" + script.Id;
+                if (!Want(id)) continue;
+                if (!copies.TryGetValue(script.Id, out var expectations))
+                {
+                    Fail(id, "写した期待が無い", null);
+                    continue;
+                }
+
+                var trace = OneStarMaker.Tests.SceneSystem.KernelComparison.KernelDriver.Run(script);
+                string? err = OneStarMaker.Tests.SceneSystem.KernelComparison.KernelCopyExpectations.Check(script, trace, expectations);
+                if (err == null) Pass(id, "steps=" + script.Steps.Length + " expectations=" + expectations.Length);
+                else Fail(id, err + "\n" + trace.Dump(), null);
+            }
+
+            // K1b: 同じシナリオを、Δ を全部外した変種（today）で探索する（HANDOFF §5 の変種の除外だけを外す）。
+            foreach (ScenarioSpec s0 in KernelScenarios.All())
+            {
+                string id = "explore-today:" + s0.Id;
+                if (!Want(id)) continue;
+                ScenarioSpec s = s0.AsToday();
+                ExploreResult r = KernelExplorer.Explore(s);
+                string goals = "goals=" + Count(r.Reached & s.Goals) + "/" + Count(s.Goals);
+                string stats = Stats(r) + " " + goals;
+                if (r.Status == "PASS") Pass(id, stats);
+                else if (r.Status == "INCOMPLETE")
+                {
+                    _incomplete++;
+                    Console.WriteLine("INCOMPLETE " + id + " " + stats + "\n    " + r.Violation);
+                }
+                else Fail(id, stats + "\n    " + r.Violation, r.Trace);
             }
 
             int executed = _pass + _fail + _incomplete;

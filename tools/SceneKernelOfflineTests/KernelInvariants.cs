@@ -1,6 +1,7 @@
 #nullable enable
 
 using System.Collections.Generic;
+using OneStarMaker.Runtime.SceneSystem;
 using OneStarMaker.Runtime.SceneSystem.Kernel;
 
 namespace OneStarMaker.SceneKernelOfflineTests
@@ -325,6 +326,45 @@ namespace OneStarMaker.SceneKernelOfflineTests
             return false;
         }
 
+        // ── 変種の除外（K1b の HANDOFF §5「変種の除外」。explore-today だけ。偽の port の記録から読み、中核の印を読まない） ──
+
+        /// <summary>個体の群の根（親の無い個体か、必須の子でない個体）。</summary>
+        private static PortInstance GroupRoot(FakeKernelPort port, PortInstance x)
+        {
+            PortInstance g = x;
+            while (g.ParentId >= 0 && port.Defs.KindOf(g.Name) == KernelChildKind.Required) g = port.Instances[g.ParentId];
+            return g;
+        }
+
+        /// <summary>群の根が実体のロードを始めた（port が段の開始を受けた記録）。</summary>
+        private static bool PastDeadline(FakeKernelPort port, PortInstance x) => GroupRoot(port, x).StartedStages.Contains(KernelStage.PhysicalLoad);
+
+        private static bool ActiveLikeDirector(PortInstance x)
+            => x.Lifecycle.State == SceneState.Initializing || x.Lifecycle.State == SceneState.Stable;
+
+        /// <summary>S13 の除外: 群の根が実体のロードを始めた後に需要が 0 になり、その後に Ready に達した個体（Δ1 を外した変種だけ）。</summary>
+        private static bool DemandLostAfterDeadline(FakeKernelPort port, PortInstance x) => port.Spec.Today && PastDeadline(port, x);
+
+        /// <summary>
+        /// S5 の後半の除外（drain。Δ5 を外した変種だけ）: 閉じた個体 x の下の閉じていない子 y が、締切を越えた群に居て、x の部分木に
+        /// 閉じていない・締切を越えた群に居る・Active の前の個体がまだ居る間の、前進と滞在。
+        /// </summary>
+        private static bool Draining(FakeKernelPort port, PortInstance x, PortInstance y)
+            => port.Spec.Today && PastDeadline(port, y) && SubtreeLoading(port, x);
+
+        private static bool SubtreeLoading(FakeKernelPort port, PortInstance x)
+        {
+            foreach (int c in x.Children)
+            {
+                PortInstance y = port.Instances[c];
+                if (y.IsEnded) continue;
+                if (!y.IsClosed && PastDeadline(port, y) && !ActiveLikeDirector(y)) return true;
+                if (SubtreeLoading(port, y)) return true;
+            }
+
+            return false;
+        }
+
         internal static void OnReady(FakeKernelPort port, PortInstance x)
         {
             string lbl = port.Label(x);
@@ -342,7 +382,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 if (!ok) port.Violate("S8 必須の子が Ready でないのに Ready に達した: " + lbl);
             }
 
-            if (!port.Defs.IsOwnedByDefinition(x.Name) && !HasDemand(port, x))
+            if (!port.Defs.IsOwnedByDefinition(x.Name) && !HasDemand(port, x) && !DemandLostAfterDeadline(port, x))
             {
                 port.Violate("S13 需要の無い要求の持ち物が Ready に達した: " + lbl);
             }
@@ -433,7 +473,10 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     foreach (int c in x.Children)
                     {
                         PortInstance y = port.Instances[c];
-                        if (!y.IsEnded && !y.IsClosed) port.Violate("S5 閉じた個体の下に、閉じていない個体が居る: " + port.Label(y));
+                        if (!y.IsEnded && !y.IsClosed && !Draining(port, x, y))
+                        {
+                            port.Violate("S5 閉じた個体の下に、閉じていない個体が居る: " + port.Label(y));
+                        }
                     }
                 }
 

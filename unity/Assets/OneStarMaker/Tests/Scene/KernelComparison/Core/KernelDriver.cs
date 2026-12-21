@@ -254,7 +254,9 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
             }
 
             KernelRemoval? held = null;
-            if (arm != null)
+            // 論理の段の「決着まで保持」は、待つ hook（OnLoaded）の入口、つまり Initialize の後の閉鎖の確認を通った後で出す。
+            ArmSpec? holdAtLoaded = stage == KernelStage.Logic && arm != null && arm.Action == ArmActionKind.RemoveAndHold ? arm : null;
+            if (arm != null && holdAtLoaded == null)
             {
                 switch (arm.Action)
                 {
@@ -262,16 +264,8 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                         _kernel.Complete(instanceId, stage, arm.Result);
                         return;
                     case ArmActionKind.RemoveAndHold:
-                    {
-                        int? target = Find(arm.Target);
-                        if (target != null)
-                        {
-                            held = _kernel.Remove(target.Value);
-                            if (held != null) _removals.Add(("x" + _removals.Count, held));
-                        }
-
+                        held = RemoveToHold(arm);
                         break;
-                    }
                     default:
                         RunAction(arm);
                         break;
@@ -285,7 +279,26 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
                 return;
             }
 
+            if (holdAtLoaded != null)
+            {
+                held = RemoveToHold(holdAtLoaded);
+            }
+
             _pending.Add(new PendingEntry(instanceId, stage, held));
+        }
+
+        private KernelRemoval? RemoveToHold(ArmSpec arm)
+        {
+            int? target = Find(arm.Target);
+            if (target == null)
+            {
+                _trace.ScriptMark("ArmTargetMissing(" + arm.Target + ")");
+                return null;
+            }
+
+            KernelRemoval? x = _kernel.Remove(target.Value);
+            if (x != null) _removals.Add(("x" + _removals.Count, x));
+            return x;
         }
 
         public void RequestCancel(int instanceId, KernelStage stage)
@@ -397,6 +410,42 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         }
     }
 
+    /// <summary>変種が使った表の行の記号を集める（K1B-ROW）。</summary>
+    internal sealed class RowRecorder : IKernelRowRecorder
+    {
+        internal readonly System.Collections.Generic.SortedSet<string> Rows =
+            new System.Collections.Generic.SortedSet<string>(System.StringComparer.Ordinal);
+
+        public void Used(string row) => Rows.Add(row);
+    }
+
+    /// <summary>変種の組（HANDOFF §2.3 の比べる組）。D2 で切れなかった Δ は Kept に入れ、today はその Δ を入れたままにする。</summary>
+    internal static class Variants
+    {
+        /// <summary>切った Δ（D2 の順）。</summary>
+        internal static readonly string[] Deltas = { "Δ6", "Δ7", "Δ1", "Δ4", "Δ5" };
+
+        /// <summary>D2 で今の形で切れなかった Δ（HANDOFF §6.2）。無ければ空。</summary>
+        internal static readonly string[] Kept = System.Array.Empty<string>();
+
+        /// <summary>変種の表の行の記号（K1B-ROW）。</summary>
+        internal static readonly string[] Rows =
+        {
+            "Δ1.i", "Δ1.ii", "Δ1.a", "Δ1.b", "Δ1.c", "Δ1.d", "Δ4", "Δ5", "Δ6.a", "Δ6.b", "Δ6.c", "Δ6.d", "Δ7.i", "Δ7.iii",
+        };
+
+        internal static string TodayName => Kept.Length == 0 ? "today" : "today-keeping-" + string.Join("-", Kept);
+
+        private static bool Without(string delta, string? included) => delta != included && System.Array.IndexOf(Kept, delta) < 0;
+
+        /// <summary>Δ を全部外した変種（today）。included を渡すと、その Δ だけを入れた変種（delta-&lt;Δ&gt;）。</summary>
+        internal static KernelContractVariant Today(string? included = null, IKernelRowRecorder? recorder = null)
+            => new KernelContractVariant(Without("Δ1", included), Without("Δ4", included), Without("Δ5", included),
+                Without("Δ6", included), Without("Δ7", included), recorder);
+
+        internal static string DeltaOfRow(string row) => row.Contains(".") ? row.Substring(0, row.IndexOf('.')) : row;
+    }
+
     /// <summary>
     /// 比べる組（HANDOFF §2.3）: default（既定の中核 対 Director。記録だけ）、today（Δ を全部外した変種 対 Director。主の比較）、
     /// delta-&lt;Δ&gt;（today にその Δ だけを入れた変種 対 today）。
@@ -406,10 +455,28 @@ namespace OneStarMaker.Tests.SceneSystem.KernelComparison
         internal static System.Collections.Generic.List<ComparisonPair> For(ComparisonScript script)
         {
             ComparisonTrace def = KernelDriver.Run(script);
-            return new System.Collections.Generic.List<ComparisonPair>
+            ComparisonTrace today = KernelDriver.Run(script, Variants.Today());
+            var pairs = new System.Collections.Generic.List<ComparisonPair>
             {
+                new ComparisonPair(Variants.TodayName, _ => today, d => d),
                 new ComparisonPair("default", _ => def, d => d),
             };
+            foreach (string delta in Variants.Deltas)
+            {
+                if (System.Array.IndexOf(Variants.Kept, delta) >= 0) continue;
+                ComparisonTrace with = KernelDriver.Run(script, Variants.Today(delta));
+                pairs.Add(new ComparisonPair("delta-" + delta, _ => with, _ => today));
+            }
+
+            return pairs;
+        }
+
+        /// <summary>today の変種が、この台本で使った表の行の記号。</summary>
+        internal static System.Collections.Generic.SortedSet<string> RowsUsed(ComparisonScript script)
+        {
+            var recorder = new RowRecorder();
+            KernelDriver.Run(script, Variants.Today(null, recorder));
+            return recorder.Rows;
         }
     }
 }
