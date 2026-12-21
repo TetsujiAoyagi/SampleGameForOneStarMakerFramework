@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C の前。実装は `c83b6eef`。§6 に D1・D2 と実装結果、§6.4・§6.5 に外部実装レビューの反映を記録した）
+- status: `C`（発見 C の前。進行役が Phase C〜D を取りまとめる。実装は `c83b6eef`。§6 に D1・D2 と実装結果、§6.4・§6.5 に外部実装レビューの反映を記録した）
 - branch: `claude/scene-kernel-k1b`（PR の base は `develop`）
 - workflow task: `scene-k1b-comparison`（B の着手で `start` した）
 - implementation base commit: `5c35a1a7`（2026-12-21 の `develop`。PR #316（K1a）のマージの後）。code の事実と行番号はこの commit の値
@@ -24,6 +24,14 @@
   - 必要な権限: 発見 C は読むだけ。判定 C は `dotnet`（build・run）、Unity の EditMode の起点 filter の run（`tools/Harness/watch-unity-run.ps1` 越し。既知の終了 stall は `tools/Harness/README.md`）。資格情報・sandbox の外の実行は要らない
   - 停止規則: §2.5
   - 引き渡さないもの: B の session の会話、B が試した誤りの patch（Q18・Q19 の確かめに使った物を含む。判定 C は §5 の言明から自分で書く）。B の run（§6.3）は判定の入力ではない
+  - 進行役の条件（Phase C・D の全担当）:
+    - owner は答えられない（外出中）。確認を求めず、§2.5 の停止規則で止まる。止まる時は理由と違反根拠を最終メッセージに書く。
+    - 他の担当を起こさない（subagent・別 session・外部 CLI のレビューを含む）。次の担当は進行役が起こす。
+    - push と PR の状態ブロック・本文の編集は進行役が行う。担当は commit までで止め、push しない。
+    - implementation head の欄が句なら、記録 commit で起動時に渡された SHA にする。
+    - 担当のモデルは Opus（同じ系列の別 session）。記録には「独立性制約あり（同じ系列の別 session）」と書く。
+    - 判定 C は実行担当と判断担当を別の session にする。実行担当は凍結したコマンドだけを流し、Unity の run は `tools/Harness/watch-unity-run.ps1` 越しにする。起動の前に全 checkout の `Unity.exe` を CIM で数え、居れば終わるまで待つ。終了 stall は `tools/Harness/README.md` の停止規則に従う。
+    - 外部実装レビュー: head `c83b6eef` は依頼しない（owner の判断）。判定 C は所見を待たない。
 
 ### この文書の入力
 
