@@ -434,8 +434,16 @@ namespace OneStarMaker.Tests.Streaming
 
             // Missing evidence: a lost head, a lost middle row, and a Tick that never reached its end.
             var detail = Detail();
-            Assert.That(StreamingObservationReader.Cancellations(detail.Where(r => !(Stage(r) == "AddIssued"
-                && r.Payload.TargetIdentity == ids[0])).ToArray()), Is.EqualTo((0, 2, 1, 1)));
+            // Losing the first AddIssued of the detail stream drops only that Add; later issues do not span the loss.
+            var head = detail.Where(r => Stage(r) == "AddIssued").OrderBy(r => r.Payload.StreamingStats.DetailSequence).First();
+            var lostHead = StreamingObservationReader.Cancellations(detail.Where(r => r.SpanId != head.SpanId).ToArray());
+            var headOutcome = outcomes[head.Payload.TargetIdentity!];
+            Assert.That(lostHead, Is.EqualTo(headOutcome switch
+            {
+                "Canceled" => (0, 2, 1, 1),
+                "Unknown" => (1, 3, 0, 1),
+                _ => (1, 2, 1, 1),
+            }));
             Assert.That(StreamingObservationReader.Cancellations(detail.Where(r => !(Stage(r) == "TickEnd"
                 && r.Payload.StreamingStats.Tick == 2)).ToArray()), Is.EqualTo((0, 0, 0, 1)));
             Assert.That(StreamingObservationReader.Cancellations(Array.Empty<TelemetryRecord>()), Is.EqualTo((0, 0, 0, 0)));
