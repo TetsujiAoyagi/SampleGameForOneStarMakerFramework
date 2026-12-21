@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（実装済み。A3 凍結版 revision 3 の上で、§6 に D1・D2 と実装結果を記録した）
+- status: `C`（発見 C の前。実装は `aedd661c`。§6 に D1・D2 と実装結果を記録した）
 - branch: `claude/scene-kernel-k1b`（PR の base は `develop`）
 - workflow task: `scene-k1b-comparison`（B の着手で `start` した）
 - implementation base commit: `5c35a1a7`（2026-12-21 の `develop`。PR #316（K1a）のマージの後）。code の事実と行番号はこの commit の値
-- implementation head commit: 未固定
+- implementation head commit: `aedd661c`（`git rev-parse aedd661c` で全桁）
 - A3 凍結記録: 承認者 owner（root）、2026-12-21、対象 revision 3（この commit）。根拠: PR #318 の会話で owner が「再レビューの反映と台本の抜けの点検の後に凍結」と指示し、U1 を推奨のとおりと決めた
 - risk: `normal`。理由: 製品の振る舞いを変えない。変えるのは、製品から呼ばれない中核（`SceneSystem/Kernel/`、全部 `internal`）と、test の assembly の新しい folder と、.NET の検査だけである。公開 API・asmdef・`SceneState`・`SceneDirector` の code は変えない。中核の既定の振る舞いは K1a と同じに保ち、それを数で確かめる（AC-1）。独立レビューと証拠の監査を省く代わりに、比べる道具が嘘をつかない事を受け入れ条件にする（AC-4・AC-5）。K2（配線）は `high` にする
 - owner: root（依頼者）
@@ -19,11 +19,11 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）
-  - 次の作業: `workflow-task start` の後、§4 の順に実装する。先に D1（§2.5）で止まり、結果を §6 に書く
-  - 必要な権限: Unity の限定 run、.NET の run、branch への push
+  - 次の Phase・役割: Phase C の発見 C（構造・契約のレビュー。`risk: normal` で独立レビューは省く）。その後に判定 C
+  - 次の作業: 発見 C は implementation head `aedd661c` を base `5c35a1a7` からの差分で読み、凍結した §2 の不変条件と受け入れ条件、§2.3 の変種の表、§6 の B 適応と判断（D2 の Δ5 の読み、`Δ6.a`・`Δ6.c` の `EFFECTIVE`、生成の写し）を確かめる。判定 C は §5 の言明から誤った実装の patch を自分で書き、AC-1〜AC-10 を判定する
+  - 必要な権限: 発見 C は読むだけ。判定 C は `dotnet`（build・run）、Unity の EditMode の起点 filter の run（`tools/Harness/watch-unity-run.ps1` 越し。既知の終了 stall は `tools/Harness/README.md`）。資格情報・sandbox の外の実行は要らない
   - 停止規則: §2.5
-  - 引き渡さないもの: なし
+  - 引き渡さないもの: B の session の会話、B が試した誤りの patch（Q18・Q19 の確かめに使った物を含む。判定 C は §5 の言明から自分で書く）。B の run（§6.3）は判定の入力ではない
 
 ### この文書の入力
 
