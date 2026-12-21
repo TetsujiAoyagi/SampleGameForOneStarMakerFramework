@@ -3,12 +3,12 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C の NO-GO（§7.3）の差し戻しを B で直した。J2 は `35ce0553`（§6.7）、J1 は owner の A3 後の例外承認 E1（§2.5）のとおり CI の job を 2 つに分けた（§6.8）。発見 C（修正差分）を待つ。進行役が Phase B〜D を取りまとめる）
+- status: `C`（判定 C の NO-GO（§7.3）の差し戻しを B で直した（J2 は `35ce0553`、J1 は E1 のとおり CI の job を 2 つに分けた `a67b566e`）。修正差分の発見 C（§7.4）は阻害なし。判定 C の取り直しを待つ。進行役が Phase B〜D を取りまとめる）
 - branch: `claude/scene-kernel-k1b`（PR の base は `develop`）
 - workflow task: `scene-k1b-comparison`（B の着手で `start` した）
 - implementation base commit: `5c35a1a7`（2026-12-21 の `develop`。PR #316（K1a）のマージの後）。code の事実と行番号はこの commit の値
-- implementation head commit: この票を含む commit
-- 前の implementation head: `aedd661c`・`d0011a67` は外部実装レビュー（7906413105 の 2 件、7912228616 の 1 件）で、`c83b6eef` は発見 C（§7.1 の F1〜F3）で、`f1a8fc77` は判定 C（§7.3 の J1・J2）で B へ戻した（§6.4〜§6.7）。`35ce0553` は J2 の直しで、J1 の直し（§6.8）はこの票を含む commit
+- implementation head commit: `a67b566e`
+- 前の implementation head: `aedd661c`・`d0011a67` は外部実装レビュー（7906413105 の 2 件、7912228616 の 1 件）で、`c83b6eef` は発見 C（§7.1 の F1〜F3）で、`f1a8fc77` は判定 C（§7.3 の J1・J2）で B へ戻した（§6.4〜§6.7）。`35ce0553` は J2 の直しで、J1 の直し（§6.8）は `a67b566e`
 - A3 凍結記録: 承認者 owner（root）、2026-12-21、対象 revision 3（この commit）。根拠: PR #318 の会話で owner が「再レビューの反映と台本の抜けの点検の後に凍結」と指示し、U1 を推奨のとおりと決めた
 - risk: `normal`。理由: 製品の振る舞いを変えない。変えるのは、製品から呼ばれない中核（`SceneSystem/Kernel/`、全部 `internal`）と、test の assembly の新しい folder と、.NET の検査だけである。公開 API・asmdef・`SceneState`・`SceneDirector` の code は変えない。中核の既定の振る舞いは K1a と同じに保ち、それを数で確かめる（AC-1）。独立レビューと証拠の監査を省く代わりに、比べる道具が嘘をつかない事を受け入れ条件にする（AC-4・AC-5）。K2（配線）は `high` にする
 - owner: root（依頼者）
@@ -20,10 +20,10 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格。task `scene-k1b-comparison` の `evidence stage`、対象 base / head は上の欄。判定 C（NO-GO）の bundle）。取得案内は repo の外の `evidence-guides/scene-k1b-comparison/scene-k1b-comparison-judge-evidence-guide.md`（送信担当の別 process の fetch で全 347 file の hash の一致を確かめた。受け手の確認は未実施）
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（修正差分だけ。§6.7 の J2 と §6.8 の J1）。その後に判定 C の取り直し、全回帰ゲート
-  - 次の作業: 発見 C は `git diff f1a8fc77 <implementation head>` の `docs/` の外を読む（J2 の `35ce0553` と、J1 の workflow・program・README）。§6.8 の分け方が E1 の「変えない物」（予算・シナリオ・検査の集合と中身・各 job の上限、全部の検査がちょうど 1 回）を守るかを見る。判定 C は、PR head の CI の 2 つの job（`dotnet-offline-tests (SceneKernelOfflineTests, k1a)`・`(SceneKernelOfflineTests, k1b)`）の結果で AC-9 を E1 の読みで判定し、§7.3 の再利用の規則で限定 run と patch の run の取り直しの範囲を決める
-  - 読む範囲: 既定（§0〜§8）。§2.5 の E1、§6.7、§6.8、§7.3 を先に読む
-  - 必要な権限: 発見 C は読むだけ（`dotnet` の `--list` を流してよい）。判定 C は §7.3 と同じ
+  - 次の Phase・役割: 判定 C の取り直し（§7.3 の NO-GO の差し戻しの後の head `a67b566e`）。その後に全回帰ゲート
+  - 次の作業: AC-9 を E1（§2.5）の読みで、PR head の CI の 2 つの job（`dotnet-offline-tests (SceneKernelOfflineTests, k1a)`・`(SceneKernelOfflineTests, k1b)`）の結果で判定する。限定 run と patch の run は、§7.3 の run を取った head から `a67b566e` までの累積の差分で [再利用の点検](../../.agents/skills/osm-workflow/references/flow.md#限定-run-と-patch-の-run-の再利用) をして取り直しの範囲を決め、その表で記録する（`D` は空でない。§7.4）。AC-6 の today の `MISMATCH` の分類は、J2 で変わった 2 本を含めて取り直す
+  - 読む範囲: 既定（§0〜§8）。§2.5 の E1、§6.7、§6.8、§7.3、§7.4 を先に読む
+  - 必要な権限: §7.3 と同じ
   - 停止規則: §2.5（J1 は E1 で置き換えた）
   - 引き渡さないもの: 判定 C の session と差し戻しの B の session の会話
   - 進行役の条件（Phase A の後の B〜D を含む全担当）:
@@ -797,6 +797,20 @@ E1 のとおり、`SceneKernelOfflineTests` の CI を 2 つの job に分けた
 - 再利用の表: 対象なし（検証の後に head は変わっていない）。
 - 全回帰ゲート: 未実施（NO-GO のため流さない）。
 - J1・J2 の扱い: §6.7（J2 は `35ce0553` で直した。J1 は Phase A へ戻す）。J1 はその後 E1（§2.5）で置き換え、B で直した（§6.8）。
+
+### 7.4 発見 C（3 回目。判定 C の差し戻しの修正差分。読んだ implementation head `a67b566e`、前の head `f1a8fc77`）
+
+- 種別: 発見 C（修正差分の確認）。GO 判定はしない。担当: Opus（K1a・A・各回の B・前の発見 C 2 回・判定 C と別の session）。独立性制約あり（同じ系列の別 session。共通の盲点がありうる）。
+- 入力: `git diff f1a8fc77 a67b566e -- . ':!docs'`（4 file: `Core/KernelDriver.cs`、`.github/workflows/offline-checks.yml`、`tools/SceneKernelOfflineTests/Program.cs`・`README.md`）、本書の §0〜§8（§2.5 の E1・§6.7・§6.8・§7.3 を先に）、修正が触る範囲の既存の code（`SceneKernel.Remove`・`Lookup`、`KernelDriver.Find`・`Snapshot`、`DirectorDriver.DoRemove`、`Program.Main` の全部の検査の分岐）。
+- 開始の照合: 渡された SHA `a67b566e` = HEAD、作業ツリーは clean、`f1a8fc77`・`35ce0553` は HEAD の祖先、`35ce0553..a67b566e` の docs の外は J1 の 3 file、`f1a8fc77..35ce0553` は `KernelDriver.cs` と本書だけ。PR #318 の head は `a67b566e`、状態ブロックは §0 と一致。PR の新着は 7912228616 より後に無い。
+- 機械検査: `pwsh tools/contract-audit.ps1`（違反なし）。Release の build は警告 0・エラー 0。`--list` の 192 件 = `--list --group k1a` の 96 件（`key` 3・`case` 21・`hazard` 15・`explore` 57）∪ `--list --group k1b` の 96 件（`k1a-copy` 36・`explore-today` 57・`gen-sync`・`gen-reach`・`row-delta1c`）。重なり 0、`--list` の中の重複 0。`--group zzz` は exit 2。検査は流していない（範囲外）。
+- 指摘の閉じ:
+  - **J2: 閉じた。** `KernelDriver.DoRemove` は呼ぶ前に席を取り、戻った後に結果を入れる（`DoAdd` と同じ形。`DirectorDriver.DoRemove:340-343` も呼ぶ前に振る）。hook の `Arm` の Remove（`RemoveToHold`）も `DoRemove` を通るので、入れ子の Remove は外側より後の key になる。null の席が見えるのは呼び出しの途中だけで、`Snapshot` は台本の歩の外（`Run` の中だけ）から呼ばれるので、写しに途中の席は出ない（`Stopped` の判定と結果の列は null を飛ばす）。中核が null を返すのは `Lookup` が個体を知らない時だけで、効果を出す前に戻る（`SceneKernel.cs:229-235`）。中核は個体を捨てず（`_instances` は増えるだけ）、`Find` は写しに在る個体だけを返すので、台本からは null に届かない。届いても席を戻すので、直す前と同じく席を足さない（2 つの adapter の key の数の扱いは直す前から変わらない）。
+  - **J1: 閉じた（E1 の「変えない物」を守る）。** 予算・シナリオ・検査の中身: `Program.cs` の差分は引数の読みと `Want`・`GroupOf`・`--list` の終了だけで、検査の分岐の本体と探索の spec は変えていない。全部の検査がちょうど 1 回: どの検査も `Want(id)` を 1 回通ってから流れ、`GroupOf` は id の関数なので群は排他で、和は引数なしの集合と一致する（上の `--list`）。`gen-sync` が使う `explore-today` の探索の結果は同じ群（`k1b`）に在る。群だけで流しても答えは変わらない: 検査の間に残る static の状態は型ごとの memo（`KernelExplorer` の `FieldCache`・`PlainObjects`・`Accessors`、thread ごとの `KeyWriter`）と、退避して戻す `KernelInvariants.Suspended`（`KernelExplorer.cs:529-540`）だけで、`k1a` は全体の run の先頭の部分と同じ順で流れる。上限: `timeout-minutes: 30` は job の欄のまま、matrix の 2 つの組に当たる。matrix: `include` の 2 つの組は基の `project` の値を上書きするので既存の組に混ざらず、新しい組 2 つになる。他の 5 つの project は `matrix.group` が無く、run のコマンドは前と同じ。job の名前は `dotnet-offline-tests (SceneKernelOfflineTests, k1a)`・`(…, k1b)` で、PR head の checks にこの 2 つが出ている（記録の時点で走っている途中。結果は判定 C が見る）。`fail-fast: false` なので片方の失敗で他方は取り消されない。引数なしの run（AC-2）は `Want` が前と同じく全部を選び、変わらない。
+- 修正差分の新しい阻害の指摘: なし。
+- 誤った実装の patch の言明の読み（修正が届く物だけ）: J2 は中核の adapter の Remove の key の順だけを変え、`k1a-copy`（Q15）と `K1B-ROW` の `EFFECTIVE`（Q8〜Q11。`today` と `delta-<Δ>` を同じ adapter で比べる）は 2 つの写しの key の振り方が同じままなので、誤りから assert までの経路は残る。J1 は `--only` で選ぶ .NET の名指し（Q13・Q14・Q15・Q18・Q19）を変えない（`group` が null なら `Want` は前と同じ）。Q14 は前と同じく判定 C の patch の run に残す（Q13・Q15 も）。再利用か取り直しかは判定 C が点検で決める。`D`（`git diff --name-only f1a8fc77 a67b566e -- . ':!docs'`）は上の 4 file で空でないので、限定 run は取り直しになる。`KernelDriver.cs` は Unity と .NET の両方の test の入力（点検 3）である。
+- 後続・判定 C への入力: §7.1 の N1〜N3、§7.2 の N4 のまま。加えて N5（阻害にしない）: §7.3 の「最初の違いの位置しか数えていないので、他の台本で最初の違いの後に同じ入れ替わりが隠れている可能性」は J2 の直しで原因ごと消えるが、today の `MISMATCH` の行は J2 の 2 本以外でも最初の違いの後ろの比べ方が変わりうるので、AC-6 の分類は行ごとに取り直す（§6.7 の件数の照合は行ごとの照合ではない）。
+- 結論: 阻害なし。判定 C の取り直しへ進める。この確認は判定 C の差し戻しの修正差分の確認で、発見 C の指摘による差し戻しの巡は §7.1 の 1 巡のまま。
 
 ## 8. Phase C'
 
