@@ -21,13 +21,25 @@ namespace OneStarMaker.Tests.Streaming
             var flags = state.Payload.StreamingStats;
             if (flags.Desired != true || flags.ReportedResident != false || flags.AddPending != false || flags.RemovePending != false)
                 return null;
-            if (!rows.Any(r => AtStage(r, "TickEnd") && r.TraceId == state.TraceId && r.Payload.StreamingStats.Tick == tick))
+            var end = rows.SingleOrDefault(r => AtStage(r, "TickEnd") && r.SessionId == state.SessionId
+                && r.TraceId == state.TraceId && r.Payload.StreamingStats.Tick == tick);
+            if (!end.Payload.StreamingStats.DetailSequence.HasValue)
                 return null;
+            var previous = rows.SingleOrDefault(r => AtStage(r, "TickEnd") && r.SessionId == state.SessionId
+                && r.TraceId == state.TraceId && r.Payload.StreamingStats.Tick == tick - 1);
+            var first = previous.Payload.StreamingStats.DetailSequence + 1 ?? rows.Where(r => r.SessionId == state.SessionId
+                    && r.TraceId == state.TraceId && r.Payload.StreamingStats.Tick == tick
+                    && r.Payload.StreamingStats.DetailSequence.HasValue)
+                .Min(r => r.Payload.StreamingStats.DetailSequence!.Value);
+            var present = rows.Where(r => r.SessionId == state.SessionId && r.Payload.StreamingStats.DetailSequence.HasValue)
+                .Select(r => r.Payload.StreamingStats.DetailSequence!.Value).ToHashSet();
+            for (var item = first; item <= end.Payload.StreamingStats.DetailSequence!.Value; item++)
+                if (!present.Contains(item)) return null;
             return !rows.Any(r => AtStage(r, "AddIssued") && r.TraceId == state.TraceId
                 && r.Payload.StreamingStats.Tick == tick && r.Payload.TargetIdentity == identity);
         }
 
-        private static IEnumerable<(long time, bool? desired, bool? retained, bool first)> ReadPolicy(
+        private static IEnumerable<(long time, bool? desired, bool? retained, bool first, bool gap)> ReadPolicy(
             IReadOnlyList<TelemetryRecord> rows, string identity, string session, long trace)
         {
             var sequence = rows.Where(r => r.SessionId == session && r.Payload.StreamingStats.DetailSequence.HasValue)
@@ -50,7 +62,7 @@ namespace OneStarMaker.Tests.Streaming
                 {
                     desired = null;
                     retained = null;
-                    yield return (0, null, null, false);
+                    yield return (0, null, null, false, true);
                 }
                 previousTick = tick.Key;
                 for (var item = firstInRange; complete && item <= tail.DetailSequence!.Value; item++)
@@ -61,7 +73,7 @@ namespace OneStarMaker.Tests.Streaming
                     desired = null;
                     retained = null;
                     previousEnd = null;
-                    yield return (0, null, null, false);
+                    yield return (0, null, null, false, true);
                     continue;
                 }
 
@@ -70,7 +82,7 @@ namespace OneStarMaker.Tests.Streaming
                 retained = change.Payload.StreamingStats.Retain ?? retained;
                 previousEnd = tail.DetailSequence;
                 var first = tail.FirstPolicyEvaluation == true && tail.FullSnapshot == true;
-                yield return (tail.ObservationMicroseconds!.Value, desired, retained, first);
+                yield return (tail.ObservationMicroseconds!.Value, desired, retained, first, false);
             }
         }
 
@@ -84,7 +96,7 @@ namespace OneStarMaker.Tests.Streaming
             return LatestDemand(ReadPolicy(rows, identity, stream.SessionId, stream.TraceId));
         }
 
-        private static long? LatestDemand(IEnumerable<(long time, bool? desired, bool? retained, bool first)> policy)
+        private static long? LatestDemand(IEnumerable<(long time, bool? desired, bool? retained, bool first, bool gap)> policy)
         {
             bool? desired = null;
             long? start = null;
@@ -144,8 +156,12 @@ namespace OneStarMaker.Tests.Streaming
             return instances.Count(instance =>
             {
                 var time = instance.Min(r => r.Payload.StreamingStats.ObservationMicroseconds!.Value);
-                return policy.LastOrDefault(p => p.time < time).retained == false &&
-                    !policy.Any(p => p.time == time) && policy.Any(p => p.time > time && p.retained.HasValue);
+                var before = -1;
+                for (var i = 0; i < policy.Length; i++)
+                    if (!policy[i].gap && policy[i].time < time) before = i;
+                // The enclosing points must be adjacent in the sequence; a gap marker between them is a missing span.
+                return before >= 0 && policy[before].retained == false && before + 1 < policy.Length
+                    && !policy[before + 1].gap && policy[before + 1].time > time && policy[before + 1].retained.HasValue;
             });
         }
 

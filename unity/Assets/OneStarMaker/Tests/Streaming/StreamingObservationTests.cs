@@ -229,6 +229,16 @@ namespace OneStarMaker.Tests.Streaming
             Assert.That((retained.Desired, retained.Retain, retained.ReportedResident),
                 Is.EqualTo(((bool?)false, (bool?)true, (bool?)true)));
             Assert.That(_sink.Records.Last(r => r.Kind == TelemetryKind.Sample).Payload.StreamingStats.OutsideRetainResidentCount, Is.Zero);
+
+            // With two free slots both are issued; a missing AddIssued for B must stay unknown, not become a slot wait.
+            _sink.ClearRecords();
+            Controller(new TraceBackend(), slots: 2).Tick(Near);
+            var issued = Detail();
+            Assert.That(StreamingObservationReader.WaitingForSlot(issued, B, 1), Is.False);
+            var lostIssue = issued.Where(r => !(Stage(r) == "AddIssued" && r.Payload.TargetIdentity == B)).ToArray();
+            Assert.That(lostIssue.Any(r => Stage(r) == "Candidate" && r.Payload.TargetIdentity == B), Is.True);
+            Assert.That(lostIssue.Any(r => Stage(r) == "TickEnd"), Is.True);
+            Assert.That(StreamingObservationReader.WaitingForSlot(lostIssue, B, 1), Is.Null);
         }
 
         [Test]
@@ -345,6 +355,90 @@ namespace OneStarMaker.Tests.Streaming
             controller.Tick(Near);
             Assert.That(Detail().Last().SessionId, Is.Not.EqualTo(oldSession));
             Assert.That(Detail().Last().Payload.StreamingStats.FirstPolicyEvaluation, Is.False);
+
+            StaleStaysAfterLaterIncompleteTick();
+            MixedTypedOutcomesAreCountedSeparately();
+        }
+
+        private void StaleStaysAfterLaterIncompleteTick()
+        {
+            _sink.ClearRecords();
+            _now = 0;
+            var director = SetupSingleScene(A);
+            var instance = new SceneInstance(director, A, 16);
+            var request = new SceneRequest(A, instance, false, default);
+            var scenes = new RequestScenes { AddRequest = _ => request };
+            var controller = Controller(new SceneDirectorStreamingBackend(scenes), candidates: 1);
+            controller.Tick(Near);
+            _now = 100;
+            controller.Tick(Far);
+            _now = 300;
+            controller.Tick(Near);
+            Assert.That(StreamingObservationReader.Stale(_sink.Records.Append(Stable(director.DirectorObservationId, instance.Sequence, 200)).ToArray(), A), Is.EqualTo(1));
+
+            // A later synchronous Remove failure leaves a Tick without TickEnd; the closed interval stays stale.
+            scenes.Current = instance;
+            _now = 400;
+            Assert.Throws<NotSupportedException>(() => controller.Tick(Far));
+            Assert.That(Detail().Any(r => r.Payload.StreamingStats.Tick == 4), Is.True);
+            Assert.That(Detail().Any(r => Stage(r) == "TickEnd" && r.Payload.StreamingStats.Tick == 4), Is.False);
+            var rows = _sink.Records.Append(Stable(director.DirectorObservationId, instance.Sequence, 200)).ToArray();
+            Assert.That(StreamingObservationReader.Stale(rows, A), Is.EqualTo(1));
+            // A missing Tick between the enclosing points is not contiguous evidence.
+            Assert.That(StreamingObservationReader.Stale(rows.Where(r => r.Payload.StreamingStats.Tick != 3).ToArray(), A), Is.Zero);
+        }
+
+        private void MixedTypedOutcomesAreCountedSeparately()
+        {
+            _sink.ClearRecords();
+            _now = 0;
+            var director = SetupSingleScene("Cell_0_0");
+            var ids = Enumerable.Range(0, 5).Select(i => $"Cell_{i}_0").ToArray();
+            var requests = new Dictionary<string, SceneRequest>();
+            var instances = ids.Select((id, i) => new SceneInstance(director, id, 31 + i)).ToArray();
+            var scenes = new RequestScenes
+            {
+                AddRequest = id => requests[id] = new SceneRequest(id, instances[Array.IndexOf(ids, id)], false, default),
+            };
+            var controller = new WorldStreamingController(StreamingCandidateFixtures.DenseGrid(5, 1, 20f),
+                StreamingCandidateFixtures.Settings(150, 250, 5), new SceneDirectorStreamingBackend(scenes), () => _now);
+            var center = StreamingCandidateFixtures.CellCenter(2, 0, 20f);
+            controller.Tick(center);
+            Assert.That(requests.Count, Is.EqualTo(5));
+            // Entering the retain band is not a Remove request, and re-entering desired does not add one either.
+            _now = 100;
+            controller.Tick(center + new Vector3(0, 0, 200));
+            _now = 200;
+            controller.Tick(center);
+            Assert.That(Detail().Count(r => Stage(r) == "RemoveIssued"), Is.Zero);
+            _now = 300;
+            controller.Tick(center + new Vector3(0, 0, 900));
+            Assert.That(Detail().Count(r => Stage(r) == "RemoveIssued"), Is.EqualTo(5));
+            Assert.That(StreamingObservationReader.Cancellations(_sink.Records), Is.EqualTo((0, 0, 0, 5)));
+
+            // Withdrawn, Removed before Ready, Ready after Remove, an unclassifiable end, and one still unresolved.
+            _now = 400;
+            Publish(requests[ids[0]], instances[0], SceneRequestStatus.Withdrawn);
+            Publish(requests[ids[1]], instances[1], SceneRequestStatus.NotReady, SceneEndReason.Removed);
+            Publish(requests[ids[2]], instances[2], SceneRequestStatus.Ready);
+            Publish(requests[ids[3]], instances[3], SceneRequestStatus.NotReady);
+            var outcomes = Detail().Where(r => Stage(r) == "AddEnded")
+                .ToDictionary(r => r.Payload.TargetIdentity!, r => r.Payload.StreamingStats.Outcome);
+            Assert.That(outcomes, Is.EqualTo(new Dictionary<string, string?>
+            {
+                [ids[0]] = "Canceled", [ids[1]] = "RemovedBeforeReady", [ids[2]] = "Completed", [ids[3]] = "Unknown",
+            }));
+            var counts = StreamingObservationReader.Cancellations(_sink.Records);
+            Assert.That(counts, Is.EqualTo((1, 3, 1, 1)));
+            Assert.That((double)counts.canceled / counts.classified, Is.EqualTo(1.0 / 3).Within(1e-9));
+
+            // Missing evidence: a lost head, a lost middle row, and a Tick that never reached its end.
+            var detail = Detail();
+            Assert.That(StreamingObservationReader.Cancellations(detail.Where(r => !(Stage(r) == "AddIssued"
+                && r.Payload.TargetIdentity == ids[0])).ToArray()), Is.EqualTo((0, 2, 1, 1)));
+            Assert.That(StreamingObservationReader.Cancellations(detail.Where(r => !(Stage(r) == "TickEnd"
+                && r.Payload.StreamingStats.Tick == 2)).ToArray()), Is.EqualTo((0, 0, 0, 1)));
+            Assert.That(StreamingObservationReader.Cancellations(Array.Empty<TelemetryRecord>()), Is.EqualTo((0, 0, 0, 0)));
         }
 
         private WorldStreamingController Controller(ISceneStreamingBackend backend, int slots = 1,
