@@ -14,8 +14,8 @@
 - harvest to: `unity/Assets/Docs/Architecture/05-scene.md`（公開契約と責務の境界）、`21-scene-streaming.md`（Streaming の backend と Game 側の構成）、`docs/GOALS_AND_STRENGTHS.md`（寿命の契約の到達点）
 - 関連: PR #285（要求と個体の寿命。この program の出発点）、[PR #282](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/282)（アーキテクチャ評価の賭け 1）、[PR #281](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/281)（SceneDirector の test 用の入口。凍結待ち）、[STREAMING_S9_PROGRAM.md](STREAMING_S9_PROGRAM.md)、[SEASON_WORLD_DESIGN.md](SEASON_WORLD_DESIGN.md)（S-5）、[HLOD_PROGRAM.md](HLOD_PROGRAM.md)、[VERIFICATION_LAYERS_PROGRAM.md](VERIFICATION_LAYERS_PROGRAM.md)、[PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md)
 - 引継ぎ票:
-  - 次の Phase・役割: SS-0（スパイク、PR #294。マージしない）、SS-1（PR #293、2026-12-16 にマージ）、SS-2（PR #302、2026-12-17 にマージ）、SS-3（PR #306、2026-12-17）、SS-4a（PR #312、2026-12-20）、SS-4（PR #308、2026-12-20）は済んだ。SS-1〜SS-4 の契約は `05-scene.md` §5.5・§5.13・§5.14 と `21-scene-streaming.md` へ harvest し、HANDOFF は削除した。次に始められるのは SS-5（依存の SS-2・SS-4 は満たした）で、いつ始めるかは owner が決める（O-3）。
-  - 次の作業: SS-5 を始める時は §9 の SS-5（各スライスから移送した入力を含む）と `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` を A0 の入力にして A1 初稿を書く。SS-5 は `high` なので、A0 だけを読んで代替の構成を出すレビューを A2 に足す。
+  - 次の Phase・役割: SS-0（スパイク、PR #294。マージしない）、SS-1（PR #293、2026-12-16 にマージ）、SS-2（PR #302、2026-12-17 にマージ）、SS-3（PR #306、2026-12-17）、SS-4a（PR #312、2026-12-20）、SS-4（PR #308、2026-12-20）は済んだ。SS-1〜SS-4 の契約は `05-scene.md` §5.5・§5.13・§5.14 と `21-scene-streaming.md` へ harvest し、HANDOFF は削除した。K1a（PR #316）で寿命の中核を作り、K1b（PR #318・#320）で現行と比較した。製品の寿命判断は引き続き `SceneDirector` が持つ。
+  - 次の作業: §9 の SS-5 にある K1a・K1b の結果と「K2 で製品への接続を判断する材料」を読む。寿命の契約を変える候補の検討と、振る舞いを保つ SS-5 の分割を区別する。SS-5 を始める時は各スライスから移送した入力と `SCENE_SYSTEM_SS5_PRE_INVESTIGATION.md` を A0 の入力にして A1 初稿を書く。SS-5 は `high` なので、A0 だけを読んで代替の構成を出すレビューを A2 に足す。着手は owner が決める（O-3）。
   - 引き継ぐ commit: この文書を含む計画 PR の最終 commit（tree の外で渡す）。
   - 必要な権限: なし（文書だけ）。
   - 停止規則: この文書の採用は、どのスライスの着手の指示でも、§4 の保証の変更の凍結でもない。§4.2 は向きであり、詳細な契約は各スライスの A3 が凍結する（O-2）。型名・引数・file の割りは各スライスの A1 が決める。
@@ -107,7 +107,7 @@ Framework の側は、親の撤去がロード中の子の終わりを待たな�
 |---|---|---|
 | AssetManagement | 資産の持ち主は `AssetOwner.Scene(名前)`。Scene の台帳も名前が key | `SceneBase.cs:156`〔確認〕、`AssetRegistry`〔調査〕 |
 | UISystem | UIView の持ち主は名前。Director は具象の `UICommon` に依存する | `UICommon.cs:16`〔確認〕、`SceneDirector.cs:116` |
-| UpdateSystem | Scene が 1 つでも Stable でなければ、**全体**の新しい Element の活性化を止める。Scene 単位で Update を止める仕組みは無い（Layer 単位だけ） | `UpdateSystemHost.cs:51-63`・`:132-146`〔確認〕 |
+| UpdateSystem（PR #311 後に更新） | 終わっていない個体に撤去の所有があるか、状態が `Stable` でなければ、全体の新しい Element の活性化を待つ。解放失敗で終わった個体は数えない | `UpdateSystemHost.TryConsumeActivationRequest`・`SceneDirector.HasSceneInTransition`〔確認〕 |
 | VFX | 同じ名前の次の PreLoading は、前の個体の Removed の後にしか来ない | `VfxSystem.cs`〔調査〕 |
 | Input | `SetInteractionState(SceneState)` | `InputManager.cs:109`〔確認〕 |
 | Telemetry・DebugStudio | span の名前 `SceneLoad`、stage の文字列（`Joined` など）、`targetIdentity` が名前である事、`osm.scenes` の項目 | `RunComparison.cs`〔調査〕 |
@@ -441,7 +441,7 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
 - **完了（2026-12-20、PR #308）。** 2026-12-20 に A3 を凍結（revision 5、owner の指示）。Switch・GoBack・履歴・表示を、`IScenes`・`ISceneInstance` の公開の契約だけで書いた遷移の層 `ISceneTransitions`（`OneStarMaker.Runtime.SceneSystem.Transitions`）へ移した。結果は段ごとに分かれた固定の値（`SceneTransitionResult`）で返り、重なった遷移は同期に `Rejected(Busy)`、履歴は寿命の段が両方成立した時だけ変わり（版で途中の `ClearHistory`・閉鎖に勝たせない）、到着は Ready の前の祖先の Ready を含む。`SceneDirector` が層を作って持ち、`SceneBase` に `Transitions` を注入する。旧い `SwitchScene` / `GoBack` / `ClearHistory` は糖衣。`CreateTransitionPlan` / `SceneTransitionPlan` を消し、旧い Add / Unload は Show を始めたら Hide を 1 回試みる。SampleGame の Title・Home・Result・`SceneFlow` を遷移の層へ移した（連鎖は Game が持つ）。Phase B の最初の実測で base の寿命の調停の停止（ロード中の個体の `OnStabled` から自分を外す遷移の後に同じ hook が投げる）が遷移の層でも再現し、寿命の契約を変えない修正 SS-4a（PR #312）を先に入れて取り込んだ。外部実装レビュー 3 巡（阻害 2 件を直した）、発見 C（阻害なし）、独立レビュー 2 巡（1 巡目の阻害 2 件: 偽 null の `??`、Show の途中の閉鎖と呼び手の取消の優先。B で直した）、判定 C（GO。限定 run 114 件、patch P1〜P30 は名指しの test が全部赤。P30 は証拠の監査 1 巡目の指摘で旧い入口からも見える形に当て直した）、証拠の監査（2 巡目で PASS）、全回帰ゲート（4562 件、failed 1 を既知の失敗として受容。Issue #314）を通過した。契約は `05-scene.md` §5.5・§5.14 へ harvest した。HANDOFF は削除した。最後の版は [`62488ae3` の SCENE_SYSTEM_SS4_TRANSITION_CONTRACT.md](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/blob/62488ae3a4087e9c9314b0722c5132f64352494f/docs/handoff/SCENE_SYSTEM_SS4_TRANSITION_CONTRACT.md)（以下で「SS-4 の HANDOFF」と書く物）。上の「SS-3 から移送した入力」は旧い member の扱い（§10 の 4）で閉じた。4 の待たれない `BeginAdd` のログは `ISceneOperations` の削除（SS-5）と一緒に消える。
 - **SS-4 から残る入力（2026-12-20。SS-4 の Phase D。どれも SS-4 の凍結条件の合否を変えない。SS-4 の HANDOFF の §2.6・§7・§8）:**
   1. **base の寿命の調停の停止（I4 の 11 組）のうち、AC25 が再現しなかった順**は、寿命の調停を今の契約のまま直す後続の slice が持つ（反例の test は PR #309 の branch の `SceneNoReadyHoldTests.EveryRemoval_Converges`）。`Remove/*/PStabled` の 6 組は SS-4a で直り、`Legacy/*/PStabled` の 5 組も SS-4a の head で終わった（観測。SS-4a の HANDOFF の §7）。
-  2. **解放の失敗が Update の活性化を止める不具合**は、PR #311 が持った（owner の指示、2026-12-20。SS-4 の §2.6 では 1 と同じ後続の行に入っていた）。PR #311 で実装した（2026-12-20。gate は判定のたびに `SceneDirector` の internal の読み口 `HasSceneInTransition` を読み、通知の写しを持たない。判定 C は GO、全回帰ゲートは通過）。契約は `docs/updater/UPDATER_CURRENT_SPEC.md` の `UpdateSystemHost` の節へ harvest し、HANDOFF `UPDATE_ACTIVATION_GATE.md` は削除した。§2.6 の UpdateSystem の行（「Stable でなければ」の読みと、消えた `UpdateSystemHost.cs:132-146` の参照）は program の次の revision が直す（「全体で 1 つの gate」の意味は変わっていない）。
+  2. **解放の失敗が Update の活性化を止める不具合**は、PR #311 が持った（owner の指示、2026-12-20。SS-4 の §2.6 では 1 と同じ後続の行に入っていた）。PR #311 で実装した（2026-12-20。gate は判定のたびに `SceneDirector` の internal の読み口 `HasSceneInTransition` を読み、通知の写しを持たない。判定 C は GO、全回帰ゲートは通過）。契約は `docs/updater/UPDATER_CURRENT_SPEC.md` の `UpdateSystemHost` の節へ harvest し、HANDOFF `UPDATE_ACTIVATION_GATE.md` は削除した。§2.6 の UpdateSystem の行にも反映した。
   3. **遷移の重なりを拒否でなく待ち合わせにする需要**は、利用者が現れた時の後続とする。
   4. 全回帰ゲートで受容した失敗（Build を伴う test の URP Lit の shader の compile の out of memory。SS-4 の差分は届かない）は Issue #314 に結んだ。
 
@@ -480,7 +480,7 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
   2. **判定と検証:** 判定 C は GO（head `a67b566e`）。AC-1〜AC-10 を満たし、誤った実装の patch 21 本は全部、名指しの検査を赤にした。その前の判定 C（head `f1a8fc77`）は NO-GO で、J1（CI の job が遅い runner で 30 分の上限を越えた）と J2（2 つの adapter が Remove の結果の key を違う順に振り、同じ写しを `outcome` の `MISMATCH` にした。原因 5）だった。J2 は中核の adapter で直し、行ごとに取り直した答えでは J2 の 2 行だけが `MATCH` に変わり、他の行は歩・左・右まで同じだった。J1 は A3 後の例外承認 E1（owner、2026-12-21）で、探索の予算・シナリオ・検査の中身と各 job の上限を変えずに、CI の job を検査の群 `k1a`・`k1b` の 2 つに分けた（PR head で 10 分・14 分）。全回帰ゲートは head `d34d6129` で通過（`-WithGraphics`、5,801 件・failed 0、自然終了）。`risk: normal` で独立レビューと証拠の監査は省き、担当は全部同じ系列の別 session である（共通の盲点がありうる）
   3. **所要（K2 の A0 が、今の Director の完了の順の総当たりを判断する入力）:** Director の 1 本は最大 38 ms・89 frame（607 本の最大）。.NET の引数なしの run は 192 件で 542 秒（手元の判定の run）
   4. **原因 1（変種の表の写し損ね。K2 で Δ を採るか、今の契約のまま配線するかを決める時に、表の行をこう直して読む）:** Δ7 (i): 自動生成の祖先の子の実体のロードは、祖先の `LoadUnityScene` の完了（Ready）の後（形 C01、208 本。最大の形）。Δ1 (c): 必須の子の未登録の世代への Remove はその場で閉じる（C05）。Δ1 (i): 祖先を作る途中・次の世代として待つ世代への Remove は、その場で閉じず決着させず、祖先の PreLoad も取り消さない（C12・C14・C18・C27・C36）。Δ1 (d): 需要 0 でも Ready まで進めて Ready を出す（C13・C25・C26）。Δ6 (a) の Active: 親の `Initializing` で子を始める（C19）。Δ5: drain の間に子は `Stable` まで進む（C28・C29）。Δ1 (ii): 遅らせた Remove の下の必須の子に Ready が成立しない（C31・C33）。Δ1 (b)（C37。`default` が `MATCH` で `today` が `MISMATCH` の唯一の形）
-  5. **原因 3（Δ の外の中核の規則が今の Director と違う。新しい Δ の候補として K2 の A0 へ）:** 実体の無い世代への unload（Director は呼ぶ。C02・C10・C22）、`PreUnloading` を書く時点（C03・C09）、`LoadCanceled` を書く個体（C04・C08〜C10・C20）、ViewIn の失敗の後の ViewOut（C06・C08）、世代の生成の手順の中の失敗の終わりの理由（C07・C11・C20）、祖先の個体を作る時点（C15・C21）、実体のロードの失敗の後の unload（C17・C35）、必須の子の失敗の終わりの理由（C22）、通知の中の `Dispose`（C23）、上の物だけが効く時の終わりの理由（C24）、再入の結果（C30）、待つ次の世代の取り下げ（C32）、取り下げた子の終わりの理由（C34）。`SceneState` の通知の順: Director は `PreLoading`（と `PreUnloading`）の通知を遷移の前に出す（`SceneDirector.Loading.cs:1319-1323`、`SceneDirector.Unloading.cs:411-421`）。中核は通知と遷移が同じ物なので、`notice` の 598 行は全部、最初の `PreLoading` の通知のその場の状態の 1 項目で違う（原因 3。後の通知の違いは `transition` の答えで読む）
+  5. **原因 3（Δ の外の中核の規則が今の Director と違う。新しい Δ の候補として K2 の A0 へ）:** 実体の無い世代への unload（Director は呼ぶ。C02・C10・C22）、`PreUnloading` を書く時点（C03・C09）、`LoadCanceled` を書く個体（C04・C08〜C10・C20）、ViewIn の失敗の後の ViewOut（C06・C08）、世代の生成の手順の中の失敗の終わりの理由（C07・C11・C20）、祖先の個体を作る時点（C15・C21）、実体のロードの失敗の後の unload（C17・C35）、必須の子の失敗の終わりの理由（C22）、通知の中の `Dispose`（C23）、上の物だけが効く時の終わりの理由（C24）、再入の結果（C30）、待つ次の世代の取り下げ（C32）、取り下げた子の終わりの理由（C34）。`SceneState` の通知の順: Director は `PreLoading`（と `PreUnloading`）の通知を遷移の前に出す（`SceneDirector.Loading.cs:1319-1323`、`SceneDirector.Unloading.cs:411-421`）。中核は通知と遷移が同じ物なので、`notice` の 598 行は全部、最初の `PreLoading` の通知のその場の状態の 1 項目で違う（原因 3。後の通知は `K1B-DUMP` の `notice` 列を直接比べる。`transition` は状態遷移の列）
   6. **Δ ごとの影響（`delta-<Δ>` の組が `today` と違った行の数 / 全 5,463 行。その Δ だけを入れた変種と `today` の差）:** Δ1 1,025、Δ4 64、Δ5 28、Δ6 22、Δ7 2,148。変種の表の行ごとに、その行を使って差が出た台本（`EFFECTIVE`）の数: `Δ1.i` 5、`Δ1.ii` 51、`Δ1.a` 17、`Δ1.b` 19、`Δ1.c` 14、`Δ1.d` 43、`Δ4` 28、`Δ5` 2、`Δ6.b` 3、`Δ6.c` 1、`Δ6.d` 1、`Δ7.i` 19、`Δ7.iii` 23。`Δ6.a`（受理の時に親が Active なら子をすぐ始める）は 0 本で、外した規則と入れた規則が同じ行である（観測が変わりえない。判定 C が code で確かめた）
   7. **await の地図の 15 本:** 今の Director は 11 本で止まる。K1a の既定の中核の 8 本に、`stabled_awaits_self_removal`・`required_stabled_awaits_root_removal`・`nested_required_awaits_root_removal` の 3 本が加わる。`today` の変種も同じ 11 本で止まり、15 本とも `today` と Director の `script` は `MATCH`
   8. **K2 の前の規則の組の改訂（戻らない段からの出口。上の K1a の 5）への入力:** owner は 2026-12-21 に、K1b では扱わず K2 の前の改訂で決めると決めた（K1b の HANDOFF の §2.6 の U1。今の Director には同じ出口が無く比べる相手が無いため）。入力: (1) 「待ち手の決着・名前の隔離」と「遅れて戻る hook の完了・通常の片付け」を別の問いとして書く（待ち手を決着させても、走っている hook が触る祖先の資源を破棄してよい根拠にはならない）。(2) 循環待ち、遅延復帰、永久未復帰の 3 つで、待ち手の残数と資源の残存を別々に K1a の探索器で検査する。(3) PR #315 のコメント 7899386324 の Python の model の結果は C# の合格の根拠に含めない。(4) 上の 7（今の Director は K1a の中核より 3 本多く止まる）
@@ -497,6 +497,35 @@ _seasonController = new SessionSeasonController(Scenes, _companionSet, () => Foc
   5. **`NecessaryAlways` の子の解放の失敗が、親の名前の再 Add を止める。** 子の名前の隔離で、親の次の世代の生成が隔離した子の名前に当たって `Failed` になる（親の名前を作り直せるのは、失敗した子が `OnDemand` の時だけ）。隔離と回復の範囲を決める時に扱う。解放の失敗からの回復（再試行、隔離した名前を解く手段）は、使う利用者が現れた時の後続とする。
   6. **撤去の policy を 1 か所の部品へ寄せる構造の整理。** SS-2 は片付けの例外の規則を 1 つにし、記録して続ける関数を `RunCleanup` 1 つにしたが、file の割りは変えていない。上の「SS-1 から移送した入力」の teardown policy の案はこの形で読む。`WaitService` の token で取り消した待ち手が公開か終わりまで残る件（SS-1 から移送した 7）もここ。
   7. **締切の後でも Unity のロードの直後で取消の掃除へ入る案。** 閉じている部分木の子に `OnStabled` を呼ばずに済むが、`SceneState` の遷移の意味を変えるので B の切り出しと一緒に決める。
+
+### K2 で製品への接続を判断する材料
+
+以下は `develop` の `439553f1` を読んだレビューからの提案。K2a（見限り）、K2b（仮配線）、K2c（本配線）の呼び方は [PR #321 の計画](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/321) に従う。K2a の凍結条件、契約変更の採否、着手の順は変えない。
+
+**なぜ中核を試すか。** #309 で見つけた停止の既知の 11 組は SS-4a の head で終わった。保留だけを外す試作では、後から投げた例外が要求に返らなくなった。#310 の「片付けを始める所を一つにする」は残したい。#315 から K1a へ進んだ利点は、誰かが撤去を引き取るはずだと複数の手順が推測する箇所を減らし、実際に使う候補の C# で完了順を入れ替えられることにある。独立な枝の I/O は重ねられること、Unity 側に同じ寿命判断がもう一組できないことを仮配線で見る。
+
+**差の読み方。** K1b の GO は比較する道具についての判定。`today` は現行の近似で、`delta-<Δ>` はその近似に一つの変更を加えた時の差である。現行との互換性も、複数の変更を合わせた時の結果も、この差の行数からは決まらない。例えば両者が同じ待ちで止まれば `script` は `MATCH` になりうる。K2b では現行と候補に同じ操作を出し、先に書いた利用者の期待にもそれぞれ照らす。意図した変更、保つ保証の退行、未確認を分ける。現行の結果を一律に正解にせず、上の K1b の原因 3（Δ の外の差）も処理ごとに判断する。
+
+**同じ歩の中で必要な順序。** K1b の `TraceRecorder.Render` は事象を個体ごとに並べる。同じ撤去で一緒に外す X・Y のうち、X の実体の unload が Y の論理の退場より先に始まっても、同じ歩の中なら `stage` の比較では区別できない。3 相の保証は「最初の unload を呼ぶ時に全員の ViewOut と PreUnload が済んだか」を実体の入口で確かめる。別の枝どうしに不要な順序を課さない。
+
+| 操作 | 見分けること |
+|---|---|
+| `NecessaryAlways` が P → N → M と続く木を `Add(P)` で作り、M の `OnStabled` が P または N の撤去を待つ | 現行は両方停止。既定の中核は P 宛てだけ進む。保留をやめる Δ1 でも N は P の Ready を待つ。Ready 済みの親の撤去が後から Active になった子を外せる例と対にする（§05 §5.14、`KernelHazards`） |
+| Ready 済みの親の下でセルの実体ロード開始 → retain 外で Remove → ロード成功 → 同名で再入 | Δ1 で最初の Add が Ready から `NotReady(Removed)` に変わると、#319 の `AddEnded` は `Completed` から `RemovedBeforeReady` になる。取消とは区別する。Stable 到達、解放、次世代の開始を別々に見る。Δ4 は別の操作（最後の要求の取り下げ直後の再要求）で世代の違いを見る |
+| 親の撤去中にロード中の子が戻る（Δ5）。親が Active になる前の `AddChild`（Δ6）と、祖先を自動生成する名前だけの `Add`（Δ7） | Δ5 は呼ばれなかった hook と必要な片付けを照合する。Δ6・Δ7 は親の `OnStabled` を止め、子の PreLoad・実体ロードの開始を別々に記録する。親の service が使える時点、独立な枝の進行、到着までの時間を見る |
+| 通常の UIView が登録後の `ViewIn` で失敗 → 同じ名前で再度表示（C06・C08） | `UICommon.AddUIView` は表示前に登録し、レイヤーによっては blocker も作る。中核は表示失敗時に ViewOut を要求しない。旧登録と blocker を誰が戻すかを決め、再表示と撤去が新しい View に届くかを見る |
+
+**見限った後に利用者が進めるか。** K2a が決着させるのは要求と Remove。K2c で公開面を決める前に、次の二つを分けて試す。
+
+- `Switch(A, "N")` で必須の子 N が Ready、親 P の `OnLoaded` は戻らない（`Switch_TargetAncestorFailsAfterTargetReady_FailsAtAddTo` の gate を開けない形）。ここで P を見限っても、N の要求は決着済み。`SceneTransitions.AwaitAncestorsReady` は P の `WhenReady` が false でも `WhenEnded` を待つ。提案は、公開の契約から祖先の見限りを知り、終了を先取りせず `AddTo` 失敗、履歴不変、Hide 1 回、Busy 解除まで進めること。遅れて P が戻っても遷移の結果は変えない。
+- 非 Stable の P が残る間に別の Scene B が新しい Element を登録する。§2.6 のままなら B も活性化を待つ。P を判定から除くだけでは P の保留分まで一緒に活性化しうる。既存の Tick、B の新規登録、P の保留分を区別し、どこまで進めるかを決める。
+
+**長時間の出入りと一度に進む量。** 次は `439553f1` の既定の中核を .NET 8（Release）で直接動かした観測。全段を `IKernelPort.StartStage` から同期に成功で返した。実機の所要や製品での上限は未測定。
+
+- 親一つを Ready に保ち、同じ `OnDemand` の子を `AddChild` → Ready → `Remove` → 終了まで 4,096 回繰り返した。未終了は親 1 件、子の名前の待ち列は空、`Instances` は 4,097 件、親の `Children` は 4,096 件。`End` が枠を返しても `ApplyClosingRules` は過去の全世代を見る。生存数を固定して往復数だけを増やし、保持件数と 1 往復の走査量が増え続けない形を試す。古い個体への Remove の結果、遅れて戻る `OnStabled` の失敗の一度だけの記録、定義の子を生成済みという事実は残す。
+- 別の中核で異なる名前の `OnDemand` の子を一つずつ Ready にしてから親を 1 回外した。子 1,024 件は全員終了。1,200 件では 2 回とも `InstanceEnded` 999 件の後に `PumpStepLimit`（10,000）を超えて例外になった。有限の木でも一度に進む量で上限に届く。対象規模での同期完了と分割完了を比べ、進行中の処理を中断せずに循環を検出できるかを見る。
+
+**本配線の判断。** K2a の見限りは Δ1 が前提。保留を残す場合は、見限りがその待ちを飛ばさないよう規則を改める。他の Δ を外す場合も選んだ組で `abandon-*` を再検査する（#321 §2.4）。その上で、残す契約、変更を認める挙動、その根拠となる操作と結果を対応させる。見限りや終了を Game の台帳で補う必要が残る場合、または旧い調停を残さないと成立しない場合は、§1 の目的に戻って境界を見直す。SS-5 の構造整理は、その時点で残る責務を §6・§13 と照合して切り直す。
 
 ## 10. 移行の方針
 
