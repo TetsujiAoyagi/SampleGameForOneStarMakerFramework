@@ -18,7 +18,9 @@ namespace OneStarMaker.Runtime.SceneSystem
     /// （自分の子孫の要求の Ready、NecessaryAlways の子から見た親の Ready・service の公開）と、自分がまだ Active でない hook からの
     /// 自分か祖先の Remove の完了は await しない。どちらも止まる。片付けの hook（OnPreUnLoaded・OnAfterUnLoaded・ViewOut・Dispose）から、
     /// 閉じている祖先の撤去の完了を await しない（祖先の撤去がその片付けの完了を待つので止まる）。旧い入口の Unload も同じ。
-    /// Active な hook（OnStabled）からの祖先の撤去の await は止まらない。
+    /// OnStabled の中でも、その hook が戻るまで進めない撤去は待たない。例えば親 P が NecessaryAlways の子 N を
+    /// 待つ間に、N の OnStabled が Remove(P) を待つと、P の Ready まで撤去が保留されて互いに止まる。
+    /// 撤去の完了は hook から戻った後に待つ。既に撤去が進んでいる祖先が Active な子を外す時は、子の Ready を待たない。
     /// </remarks>
     public interface IScenes
     {

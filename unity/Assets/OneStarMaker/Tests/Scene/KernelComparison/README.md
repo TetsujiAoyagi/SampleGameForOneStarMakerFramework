@@ -45,7 +45,7 @@ XML の test の出力に次の行が出る。
 
 観測の種類: `stage`・`cancel`・`transition`・`notice`・`lifecycle`・`pending`・`outcome`・`quarantine`・`script`。歩ごとの静まりの時点の写しで、種類ごとに別に比べる。
 
-`notice` の答えは、中核と Director の組では台本に依らず最初の `PreLoading` の通知で `MISMATCH` になる（Director は `PreLoading` の通知を遷移の前に出し、その場の状態は `None`。中核は通知と遷移が同じ物）。種類ごとに最初の違いだけを返すので、それより後の通知の違いは `K1B-DUMP` の行と `transition` の答えで読む。
+中核と Director では最初の `PreLoading` の通知時点で状態が違う（Director は遷移前の `None`、中核は遷移後の `PreLoading`）。ここで `notice` が `MISMATCH` になると、後続の違いは答えの行に出ない。各個体の通知の順・その場の状態は両者の `K1B-DUMP` の `notice` 列を歩ごとに比べる。`transition` は状態遷移の列で、通知の順が同じかは分からない。
 
 ## 静まり
 
@@ -67,7 +67,7 @@ XML の test の出力に次の行が出る。
 ## 比べない物
 
 - log（片付けの例外の記録、閉じた後の hook の例外の記録）。test は `LogAssert.ignoreFailingMessages` を test の中で真にし、TearDown で戻す。
-- 別の個体の事象どうしの前後（個体どうしの順は歩ごとの `pending` で比べる）。
+- 同じ歩の中の別の個体の事象どうしの前後。`TraceRecorder.Render` は個体ごとに並べるので、`K1B-DUMP` でもこの前後は復元できない。歩をまたぐ待ちは各歩の `pending` で比べる。
 - Add の拒否の理由（中核に理由が無い）。
 
 ## 言える事と言えない事

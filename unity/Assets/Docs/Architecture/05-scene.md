@@ -806,7 +806,7 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
   - **Director の閉鎖。** 下の「閉鎖」。
 - **部分木の結果。** `Remove` の結果は個体の `SceneEnd` とは別に、閉じた世代に結ばれる。その世代の部分木で解放に失敗した個体の集合（閉じ始めの時点で既に隔離されていた個体を含む）が空でなければ、`Remove` は `SceneReleaseFailedException` で失敗する。結果は、部分木の全部の member が終わり、それらを外す撤去の相が全部終わった時に確定する。ある相で自分が `ReleaseFailed` で終わった後に次の相で子孫の解放が失敗する場合も、確定の前に集合へ入る。同じ世代への `Remove` は、何度・いつ（drain の途中の合流、終わりの後、祖先の撤去に引き取られた後）await しても確定を待ち、同じ集合を得る。隔離した個体への `Remove` が即座に失敗するのは確定の後だけである。祖先の撤去の結果は、その部分木の全部の失敗を持つ。作り直した次の世代には伝わらない。
 - **Remove の正常な戻りは、その個体と、閉じ始めの時点の部分木の全部が正常に終わった事を表す。** 正常な撤去では、終わりの時に Scene が所有する資源の解放は済んでいる。部分木に解放の失敗が 1 つでもあれば正常に戻らない。
-- **保留の消費は個体の Ready。** 締切の後のロード中の個体への撤去は保留になり、その個体の Ready の直後に Director が撤去を始める。どの Add が作用したかに依らないので、祖先として作られた個体と `IncrementalAlways` / `NecessaryAlways` の子の保留も消費される。`NecessaryAlways` の子の撤去は、親が Ready に達するか終わるまで遅らせる。
+- **保留の消費は個体の Ready。** 締切の後のロード中の個体への撤去は保留になり、その個体の Ready の直後に Director が撤去を始める。どの Add が作用したかに依らないので、祖先として作られた個体と `IncrementalAlways` / `NecessaryAlways` の子の保留も消費される。ただし群の根と一緒に作られた `NecessaryAlways` の子は、自分が Ready に達しても群の根が Ready に達するか終わるまで撤去を遅らせる。
 
 ### 親子と service
 
@@ -818,7 +818,15 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
   - 自分がまだ Active でない hook（`OnPreLoaded` / `OnLoaded`）からの、自分か祖先の撤去の完了。新しい `Remove` も旧い `UnloadScene` / `SwitchScene` も同じ（親の撤去はロード中の子孫を待つ）。
   - どの子孫の片付けの code（`OnPreUnLoaded`・`OnAfterUnLoaded`・ViewOut・`Dispose(bool)`）からの、閉じている祖先の撤去の完了（祖先の撤去がその片付けの完了を待つ）。
 
-  Active な hook（`OnStabled`）からの祖先の撤去の await は止まらない（下の「木を閉じる」の有限性）。診断には `osm.scenes` の `admittedRequests`・`parentReclaim`・`closing`・`subtreeRemaining`（§5.12）を使う。
+  **`OnStabled` の中でも、その hook が戻るまで進めない撤去は待たない。** `Stable` に着いた時点では、親がまだ子の `OnStabled` の戻りを待っていることがある。
+
+  | `OnStabled` で待つ操作 | 結果と理由 |
+  |---|---|
+  | 親 P の初回ロードで P が `NecessaryAlways` の子 N を待つ間に、N が `Remove(P)` を待つ | 止まる。締切を越えた P の撤去は P の Ready まで保留される |
+  | 同じ初回ロードで N がさらに `NecessaryAlways` の子 M を待つ間に、M が `Remove(N)` を待つ | 止まる。N は M の戻りを待つ。必須の子 N の撤去には群の根 P の Ready 待ちもある |
+  | Ready 済みの親 P の撤去が進行中に、`OnDemand` の子が Active に達して `Remove(P)` を待つ | 子の Ready 待ちは生じない。P の撤去はその子を Active で引き取れる（`SceneTreeClosureTests.LateActiveChild_StabledAwaitsParentRemoval_Converges`） |
+
+  保留になる場合は hook から要求だけを出して戻り、完了は hook の外で待つ。`IsClosing` は保留中にも立つので、撤去が子を引き取れるかをこの値だけでは判断できない。診断には `osm.scenes` の `admittedRequests`・`parentReclaim`・`closing`・`subtreeRemaining`（§5.12）を使う。
 
 ### 木を閉じる
 
@@ -832,7 +840,7 @@ VFX Scene にゲーム進行の trigger を置かず、Events Scene が VFX の�
 - **同じ名前の次の世代。** 閉じ始めた世代の名前への Add は、旧い世代が正常に終わって辞書から外れた後にだけ、次の世代を登録してロードする（旧い世代の名前を key にした資源の解放の後）。旧い世代の撤去の完了は次の世代の要求を待たない。旧い世代の通過は終わりの通知で待ち、旧い世代が `ReleaseFailed` で終われば次の世代は `CleanupFailure` 付きで `Failed` になる。明示の Add で次の世代 P' が受理された後は、名前だけの Add は P' に結ばれ、P' の `OnStabled` の後に作られる。Framework は旧い枝と新しい枝の発行元を区別しないので、旧い発行元の完全な遮断は親の個体を指す `AddChild` で行う。
 - **合流と所有。** 部分木の 1 つの世代を終わりまで進める撤去は、どの時点でも 1 つである。閉じている部分木の子への新しい `Remove` と、親の撤去が所有を取った子への旧い Unload は、その撤去に合流してその子の終わりで戻る。所有の無い閉じた子への旧い Unload は即時に戻る。待つ側は撤去の完了や辞書からの除去ではなく、世代の終わりだけを待つ。終わった世代には誰も触らない。
 - **`Remove` の待ちの取消。** `ct` を取り消すと待ち手は `OperationCanceledException` を受け、drain と撤去は続く。
-- **有限性。** 外部の処理（Game の hook、Unity と Content の I/O、`ILoadingDisplay`）が有限の時間で戻るか投げる前提で、部分木は閉じ始めの時点で有限で以後増えず、各世代は有限の時間で Active か終わりに着き、3 相と個体自身の相は有限なので、`Remove` は有限の時間で戻る。部分木の子孫の `OnStabled` が閉じている祖先の撤去の完了を await しても止まらない（閉じ始めの時点でロード中だった子孫が後で Active になった場合を含む）。親は子の Ready を待たずに外すからである。同じ名前の旧い世代の撤去と次の世代の生成は互いを待たない。保証するのはこれらの経路だけで、前提が破れた時（hook が戻らない）と、上の「hook の中からの要求」で await しないとした完了は止まる。止まった drain は `osm.scenes` の `closing`・`subtreeRemaining`・`parentReclaim`・`reserved` と各個体の段で、どの個体が閉じ始めていて部分木に何が残っているかを読める。打ち切りの timeout は持たない（止まった hook の Scene を正常に終えたと偽るか、閉じたまま残すかのどちらかになるため）。
+- **有限性。** 外部の処理（Game の hook、Unity と Content の I/O、`ILoadingDisplay`）が有限の時間で戻るか投げる前提で、部分木は閉じ始めの時点で有限で以後増えず、各世代は有限の時間で Active か終わりに着き、3 相と個体自身の相は有限なので、`Remove` は有限の時間で戻る。祖先が保留を経ずに部分木の撤去を進めているときは、子孫が後から Active に達しても、その `OnStabled` の戻りを待たずに外す。祖先の撤去が祖先自身の Ready まで保留され、祖先が必須の子孫の `OnStabled` の戻りを待っているときに、その hook から祖先の撤去を待つと、上の「hook の中からの要求」の循環待ちに当たる。同じ名前の旧い世代の撤去と次の世代の生成は互いを待たない。保証するのはこれらの経路だけで、前提が破れた時（hook が戻らない）と、上の「hook の中からの要求」で await しないとした完了は止まる。止まった drain は `osm.scenes` の `closing`・`subtreeRemaining`・`parentReclaim`・`reserved` と各個体の段で、どの個体が閉じ始めていて部分木に何が残っているかを読める。打ち切りの timeout は持たない（止まった hook の Scene を正常に終えたと偽るか、閉じたまま残すかのどちらかになるため）。
 
 ### 閉鎖
 
