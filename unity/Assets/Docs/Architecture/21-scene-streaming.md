@@ -308,7 +308,7 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 **計測（既存 span + 追加カウンタ）:**
 
 - セルロード所要時間の分布（既存 SceneLoad span を identity プレフィックスで集計）
-- 常駐セル数 / in-flight 数 / キャンセル発生数 / 保留アンロード発生数（Controller が定期 emit、DebugStudio で観測）
+- `StreamingStats` を DebugStudio で読む。Summary は政策の P（距離判定と既存 `IsLoaded` の照会後）の常駐報告数と発行前 backlog を含む。Verbose では同じ Tick の P・発行・完了を追い、標準 backend が受理した個体の Stable、取消と未解決を [Telemetry v3](28-telemetry-contract-v3.md) の規則から導出できる。常駐報告は政策が見た値であり、Unity Scene やアセットの実体を数える観測は別に行う。
 - AssetResidentCache のヒット率（セルのプリフェッチアセットに対して）
 
 **受け入れ条件（T-09 で判定。数値は実測開始時に確定させる）:**
@@ -335,7 +335,7 @@ Tick(focusPosition):                       // UpdateSystem 駆動。毎フレー
 | T-06 | ✅ `ISceneStreamingBackend` + `WorldStreamingController`（§8） | FakeBackend による純 C# テストで差分発火・ヒステリシス・in-flight 上限を検証 |
 | T-06.5 | ✅ Controller × 本物 SceneDirector 統合テスト（`SceneDirectorStreamingBackend`） | 施行表 T-06.5 の 5 テストが全グリーン（A-3 / A-5 の EditMode 版） |
 | T-07 | 実証スライス（**4×4 グリッド / セル 250m** + Player + 簡易コンテンツ） | Editor Play で横断できる |
-| T-08 | テレメトリ計測 + DebugStudio でのセル状態観測 | §9 の計測値が取得できる |
+| T-08 | テレメトリ計測 + DebugStudio でのセル状態観測 | 距離政策の記録と Editor Play の読み出しは実装済み（S-9-4a）。資産・フレームの観測と性能実証は後続 |
 | T-09 | 受け入れ判定（§9）と撤退判断（§11） | 判定記録を本書に追記 |
 
 T-01〜T-03 はストリーミングと独立にフレームワークの価値がある（先行着手可・別コミット推奨）。
