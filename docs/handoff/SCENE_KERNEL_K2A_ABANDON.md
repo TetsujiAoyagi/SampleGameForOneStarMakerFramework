@@ -3,12 +3,12 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 凍結版。revision 1。A2 の 3 件、Draft PR の外部計画レビュー 3 巡と一次レビューを反映した）
+- status: `B`（実装と B の出口まで完了。次は発見 C。計画は A3 凍結版の revision 1。A2 の 3 件、Draft PR の外部計画レビュー 3 巡と一次レビューを反映した）
 - branch: `claude/scene-kernel-k2a`（PR の base は `develop`）
 - implementation base commit: `8faa0630`（2026-12-22 の `origin/develop`。PR #320 のマージの後）。code の事実と行番号はこの commit の値
-- implementation head commit: 未固定
+- implementation head commit: `d754df7f`
 - A3 凍結記録: 承認者 owner（root）、2026-12-22、対象 revision 1（この commit）。根拠: 主担当の会話で owner が「新しく来たコメントを確認して対応したら凍結」と指示した
-- workflow task: 未開始（B の着手の時に `start` する）
+- workflow task: `scene-kernel-k2a`（`start` 済み。`end` は Phase D）
 - risk: `normal`。理由: 中核は製品から呼ばれない（K1a の I1 のまま。§2 の I1）。公開 API・asmdef・`SceneState`・寿命の製品の code を変えない。誤りが残っても製品へは届かず、製品へ配線する K2c は `high` で全部の工程を通す。検査そのものが対象なので、誤った実装の patch と、見限りの無い中核で赤になる事を受け入れ条件に置く
 - owner: root（依頼者）
 - created: 2026-12-22
@@ -19,12 +19,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B（実装）
-  - 次の作業: `workflow-task start` の後、§4 の順に実装する。検査を先に足して赤を記録し、規則は §2.3 から書く
-  - 読む範囲: 全体
-  - 必要な権限: .NET の run、§5 の起点 filter の Unity の限定 run、git の commit と作業 branch への push
-  - 停止規則: §2 の停止規則
-  - 引き渡さないもの: 主担当の試作の code（§4 の「試作」。捨てる物で、B は §2.3 から書く）
+  - 次の Phase・役割: Phase C（発見 C）。動作確認は対象の条件が無い（§5 の「操作・実行時・目視条件の検証経路: なし」）ので飛ばす
+  - 次の作業: `8faa0630` から implementation head までの差分を、§2.1〜§2.3 と §5 に照らして読む。発見 C の後に、判定 C が §5 の判定必須テスト、誤った実装の patch、AC-7・AC-9 の照合を行う
+  - 読む範囲: 全体（§5.1 は経緯だけなので任意）
+  - 必要な権限: 発見 C は読み取りと、§5 の起点 filter の限定 run。判定 C は .NET の run（引数なし、`--group k2a-wide`、base）、§5 の Unity の限定 run、head の CI の結果の読み取り
+  - 停止規則: §2.4 の停止規則
+  - 引き渡さないもの: §6 の run の出力（B の確認で、判定の入力にしない）。B が手元で書いた誤りの写し（patch は判定 C が §5 の言明から書く）
 
 ## 1. 目的と対象外
 
@@ -282,7 +282,20 @@ K1a の規則（program §9 の K1a の結果。code の正は `Kernel/`）に�
 
 ## 6. Phase B 実装結果
 
-未着手
+- 実装: §2.3 の A1〜A8、§5 の検査、CI の matrix の群 `k2a`、検査の README。implementation head は §0。以下の run は、B の手元の確認で、判定の証拠ではない。
+- **赤の記録**（§4 の 1）: 検査を足し、`Abandon` を「何もせず `false` を返す」で置いた中核では、群 `k2a` の 58 件と `abandon-today-*` の 16 件の、合わせて 74 件が全部 `FAIL` になった。
+- **引数なしの run に在る 266 件**（implementation head と同じ code。群ごとに 3 つの process で並行）: `k1a` 96、`k1b` 112、`k2a` 58 が全部 `PASS`。`FAIL`・`INCOMPLETE` は 0。所要は 3 本並行で 809・855・806 秒。
+- **base との比較**（AC-2）: base の検査は 192 件（`k1a` 96、`k1b` 96）で、全部 `PASS`。head に全部在る。`explore:`・`explore-today:`・`hazard:` の 129 件は `states`・`transitions`・`c1`・`quiescent`・`prunes` が全部同じ。
+- **Unity の限定 run**（§5 の filter、`-WithGraphics` なし）: 1,230 件が全部 `PASS`、compile error 0、step は `passed`・終了コード 0、自然終了。
+- **途中で見つけて直した退行**: 写し（`KernelSnapshot`）に印を `abandoned=0/1` で足すと、見限りの無い状態の文字列も変わり、生成した台本が記録している状態の hash と合わず、`gen-sync` と `gen-reach` が `FAIL` になった。印の付いた個体にだけ出す形に直した。台本の作り直しは、AC-1 の外の file を変え、I2 にも反するので採らなかった。
+- **誤りの確認**: §5 の P0〜P16 を手元の写しに入れ、名指しの検査が全部 `FAIL`、終了コードが 0 でない事を見た。P0 は、戻り値だけを正しく返す形でも赤になる。この確認は、上の写しの直しの前の code で行い、直した後には流し直していない。
+- 機械検査: `docs-audit` は違反なし（既存の種類の警告 6 件）、`contract-audit` は errors 0・warnings 0。
+- HANDOFF との差:
+  - §4 の試作の「base に在る 189 件（`k1b` 93）」は、実数では 192 件（`k1b` 96）である。差の 3 件は `gen-sync`・`gen-reach`・`row-delta1c` の数と一致する。`gen-sync` は exe の置き場所から repo の root を探すので、**repo の外に置いた build では例外で落ち、その後の検査も流れない**。base の run も、repo の中に置いた build で流す。
+  - §3 の行数の予想を超えた file: `SceneKernel.cs` 1,279（予想 1,250）、`KernelNameSlots.cs` 160（135）、`KernelRequests.cs` 286（266）、`KernelAbandonCases.cs` 373（260）、`KernelInvariants.cs` 662（600）、`FakeKernelPort.cs` 1,063（1,015）、`KernelScenarios.cs` 344（310）、`Program.cs` 435（390）。責務の置き場所は §3 のとおりで、中核の側の超過は主に説明文である。
+- 未実行・未確認: `--group k2a-wide`（AC-11。判定 C が流す）、CI での `k2a` の所要（AC-8。job の上限は 30 分）、写しを直した後の P0〜P16、全回帰ゲート。
+- 後続への入力（K2a の条件ではない）: 凍結の後に、見限りが届かない `AwaitAncestorsReady` の待ちと、終了した世代の走査・`PumpStepLimit` の負荷の指摘が届いた（[PR のコメント](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/321#issuecomment-7932242972)、[issue #323](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/issues/323)）。差し戻しを求めない物なので、ここでは何も変えていない。
+- implementation head commit: §0 の欄。
 
 ## 7. Phase C
 
