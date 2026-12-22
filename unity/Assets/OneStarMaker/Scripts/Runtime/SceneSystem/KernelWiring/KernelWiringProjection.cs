@@ -277,7 +277,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     Exception? failure = _faults.FailureOf(facts);
                     instance.DecideReason(SceneEndReason.Failed, failure);
-                    if (failure == null && _faults.QuarantineOf(facts.Name) == null && !facts.Abandoned)
+                    if (failure == null && !facts.Abandoned)
                     {
                         AdapterError("FAULT_MISSING", instance.ToString());
                     }
@@ -447,11 +447,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                         return SceneAddOutcome.NotReady(node.Instance, new SceneEnd(SceneEndReason.DirectorClosed, false, null), null);
                     default:
                         Exception? failure = outcome.Reason == KernelCloseReason.Failed ? node.Instance.Failure : null;
-                        // 自分の解放の失敗か、隔離された前の世代の後ろで待っていた時の、名前の隔離の例外。
-                        Exception? cleanup = outcome.ReleaseFailed
-                            || (outcome.Reason == KernelCloseReason.Failed && failure == null)
-                                ? _faults.QuarantineOf(node.Facts.Name)
-                                : null;
+                        // 自分の解放の失敗だけ。隔離された前の世代の後ろで待っていた時は、今と同じく隔離の例外が Failure に入る。
+                        Exception? cleanup = outcome.ReleaseFailed ? _faults.QuarantineOf(node.Facts.Name) : null;
                         return SceneAddOutcome.NotReady(node.Instance, new SceneEnd(ReasonOf(outcome.Reason), false, failure), cleanup);
                 }
             }

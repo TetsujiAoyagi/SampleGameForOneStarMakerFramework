@@ -97,6 +97,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
             if (duringLoad) backend.Gate = new UniTaskCompletionSource();
             Settled add = Watch(((IScenes)director).Add("D"));
             await Arrive("D の実体のロード", () => backend.Started == 1 && (duringLoad || add.Done));
+            Observe("ledger_before_close", Rows(assets));
             director.Dispose();
             await Until(() => add.Done, 10);
             Expect("a_pending_settled", add.Done, add.ToString());

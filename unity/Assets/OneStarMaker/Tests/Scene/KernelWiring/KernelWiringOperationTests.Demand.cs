@@ -210,7 +210,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
             await Until(() => removal!.Done && add.Done);
             Expect("removal_after_child_end", removal!.Done && removal.Error == null
                 && At("Dispose:D#1") >= 0 && At("Dispose:D#1") < removal.LogAt && At("Dispose:P#1") < removal.LogAt, removal.ToString());
-            Expect("G3_exits_before_first_unload", ExitsBeforeFirstUnload(out string late), late);
+            Expect("G3_exits_before_first_unload", ExitsBeforeFirstUnload("P#1", out string late), late);
             Expect("G4_cleanup_pairs", CleanupPairs(out string pairs), pairs);
             Expect("G5_parent_released_last", Before("Dispose:D#1", "Unload+:P#1") && Before("Dispose:D#1", "Dispose:P#1"));
             Expect("child_add_settles", add.Done, add.ToString());

@@ -118,8 +118,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
                 {
                     if (atFirst != null) return;
                     atFirst = _log[_log.Count - 1];
-                    exited = Seen("ViewOut-:X#1") && Seen("PreUnload-:X#1") && Seen("ViewOut-:Y#1") && Seen("PreUnload-:Y#1")
-                        && Seen("ViewOut-:P#1") && Seen("PreUnload-:P#1");
+                    exited = Seen("ViewOut-:X#1") && Seen("PreUnload-:X#1") && Seen("ViewOut-:Y#1") && Seen("PreUnload-:Y#1");
                 });
             }
 
@@ -165,7 +164,7 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
             await Arrive("両方の unload", () => Seen("Unload+:X#1") && Seen("Unload+:Y#1"));
             Open("Unload:Y", "Unload:X");
             Expect("removal_settles", await Until(() => removal.Done) && removal.Error == null, removal.ToString());
-            Expect("G3_exits_before_first_unload", ExitsBeforeFirstUnload(out string late), late);
+            Expect("G3_exits_before_first_unload", ExitsBeforeFirstUnload("P#1", out string late), late);
         });
 
         private static readonly string[] ReentryUnits =

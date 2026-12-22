@@ -52,6 +52,25 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
             }
 
+            return QuarantineBehind(m);
+        }
+
+        /// <summary>(a) と (c): 段を始めずに失敗した個体（隔離した名前の後の世代）の、名前の隔離の例外。自分、無ければ失敗で閉じた子孫。</summary>
+        private Exception? QuarantineBehind(KernelInstance m)
+        {
+            if (QuarantineOf(m.Name) is { } own)
+            {
+                return own;
+            }
+
+            foreach (KernelInstance child in m.Children)
+            {
+                if (child.Closed == KernelCloseReason.Failed && QuarantineBehind(child) is { } below)
+                {
+                    return below;
+                }
+            }
+
             return null;
         }
 

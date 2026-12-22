@@ -124,9 +124,12 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
                 Stopwatch? watch = done < edge ? first : done >= trips - edge ? last : null;
                 watch?.Start();
                 Settled add = Watch(Scenes.Add("D"));
-                Settled removal = add.Done && IsReady(add) ? Watch(Scenes.Remove(add.Outcome.Instance!)) : new Settled();
+                await Until(() => add.Done);
+                if (!IsReady(add)) break;
+                Settled removal = Watch(Scenes.Remove(add.Outcome.Instance!));
+                await Until(() => removal.Done);
                 watch?.Stop();
-                if (!add.Done || !removal.Done) break;
+                if (!removal.Done) break;
                 _log.Clear();
                 foreach (UnityEngine.GameObject root in _roots) UnityEngine.Object.DestroyImmediate(root);
                 _roots.Clear();

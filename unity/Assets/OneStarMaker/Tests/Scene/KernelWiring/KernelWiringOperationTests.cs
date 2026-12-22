@@ -389,12 +389,16 @@ namespace OneStarMaker.Tests.SceneSystem.KernelWiring
 
         // ── 保証の読み方（時点の記録から） ──────────────────────────
 
-        /// <summary>G3: 最初の実体の unload の後に、一緒に外す個体の ViewOut・OnPreUnLoaded が始まっても終わってもいない。</summary>
-        private bool ExitsBeforeFirstUnload(out string detail)
+        /// <summary>
+        /// G3: 最初の実体の unload の後に、一緒に外す個体の ViewOut・OnPreUnLoaded が始まっても終わってもいない。
+        /// 撤去の対象の個体自身は (iv) で最後に外れるので入れない（05 §5.14「木を閉じる」の「3 相の保証の範囲」）。
+        /// </summary>
+        private bool ExitsBeforeFirstUnload(string target, out string detail)
         {
             int first = _log.FindIndex(x => x.StartsWith("Unload+:", StringComparison.Ordinal));
             List<string> late = first < 0 ? new List<string>()
-                : _log.Skip(first).Where(x => x.StartsWith("ViewOut", StringComparison.Ordinal) || x.StartsWith("PreUnload", StringComparison.Ordinal)).ToList();
+                : _log.Skip(first).Where(x => (x.StartsWith("ViewOut", StringComparison.Ordinal) || x.StartsWith("PreUnload", StringComparison.Ordinal))
+                    && !x.EndsWith(":" + target, StringComparison.Ordinal)).ToList();
             detail = first < 0 ? "unload が始まっていない" : string.Join(" ", late);
             return first >= 0 && late.Count == 0;
         }
