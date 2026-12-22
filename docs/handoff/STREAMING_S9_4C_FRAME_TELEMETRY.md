@@ -3,18 +3,19 @@
 ## 0. メタデータ
 
 - type: slice
-- status: A（revision 1、A3 統合案・外部レビュー第1巡を反映）
+- status: A（revision 1、A3 凍結済み）
 - branch: `codex/s9-4c-frame-telemetry`
 - implementation base commit: `439553f167abd12c37e3e57b8470d2aebcf2c0a8`
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: owner（root）の 2026-12-22 12:53 JST の指示で revision 1 を凍結。[外部再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/324#pullrequestreview-6452745289) の対象は `037ee7f251f95ce613ab19c16c73fb47788badb3`。必須 3 件解消、新たな阻害指摘なし。独立照合の試行と明確化は §5.1。
 - risk: high（公開 wire の追加と、保存側で完全性を判断する契約）
 - owner: root
 - created: 2026-12-22
 - expires: 2027-01-31 または harvest
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1・§9
-- Phase A snapshot / Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
-- 引継ぎ票: Phase A の外部計画レビュー。本文全体と記載した base を読む。外部指摘の解消と owner 凍結で Phase B へ渡す。
+- Phase A snapshot: ローカル固定済み（未昇格）。同一 PC の handoff-guides の task `s9-4c` に Phase A revision 1 の取得案内。合成ケースと期待値は判定 C・証拠の監査用の固定入力。
+- Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
+- 引継ぎ票: Phase B 実装の新規 session。票を含む凍結版 commit を PR 状態ブロックと checkout HEAD で照合し、§0〜§5 の条件と §4 の順序で実装する。実装 head は B の出口で固定。判定 C の合成ケース・期待値は B へ渡さない。新規設計や凍結条件変更が必要なら停止して Phase A に返す。
 
 ## 1. 目的と対象外
 
@@ -51,7 +52,7 @@
 | AC5 実経路 | 描画有効の Editor Built Play の同一 producer session で frame 度数、診断の開始・各 slot・終端、既存 Scene の正常なロード記録を DebugStudio が保存し CLI で照合できる。設定した `Spring_Cell_0_3` の Completed span を session と契機の producerSequence で一意に選び、前・中・後の frame 間隔を示す。完全な 600 slot と比較に必要な前後の有効間隔を両方確認できなければ証拠不成立。 |
 
 - **AC2 の開始条件。** 対象は自身の正常な `SceneLoad/Completed` span が出るロード要求。親の要求の中だけで再帰生成される Scene は自身の要求行が無い場合がある。起動時に有効な構成（Profiler 有効、対象指定、Verbose）だけ待機を開始する。Summary / Off 起動から後で Verbose にしても開始しない。待機・取得・送出のどの段階でも、LateUpdate で非 Verbose を観測したら sink を解除し、残りを破棄する。同じ app lifetime では再開しない。起動時は既存 logger へ待機対象、または無効の理由（未指定・Profiler 無効・起動 Level が非 Verbose）を一度出す。待機ログは対象が実在する証明ではない。記録が無い場合はこのログと対象の要求行で確認する。CLI README の対象条件と診断手順へ反映する。
-- **AC3 のロード前後。** start 行の契機 producerSequence を同一 session の `SceneLoad/Completed` span に exact join する。targetIdentity、成功、開始 frame S と終了 frame E の存在と順序（S≤E）、capture の予定範囲との整合（開始 E−479、終了 E+120）を照合する。結べない、または矛盾する場合は前後の区分を不明とし、ゼロを返さない。結べた場合は保存済み有効間隔のうち、末尾 frame F が F<S のロード前、S≤F≤E+1 のロードと境界が重なりうる範囲、F>E+1 のロード後を数える。前後が各 1 件以上なら比較できる。片側 0 はその側の標本なしと表示する。比較可否を判定できても記録の完全性は別の結果として返す。たとえば S=E−480 で 600 slot が揃えば記録は完全で、ロード前は 0 件と報告する。
+- **AC3 のロード前後。** start 行の契機 producerSequence を同一 session の `SceneLoad/Completed` span に exact join する。targetIdentity、成功、開始 frame S と終了 frame E の存在と順序（S≤E）、capture の予定範囲との整合（capture の開始 E−479、終了 E+120）を照合する。照合するのは capture の両端と E の関係で、ロード開始 frame S は capture 範囲内である必要がない。診断の端点が欠ける、契機を結べない、または矛盾する場合は前後の区分を不明とし、ゼロを返さない。不正な列を invalid と判定した場合は集計値を確定しない。結べた場合は保存済み有効間隔のうち、末尾 frame F が F<S のロード前、S≤F≤E+1 のロードと境界が重なりうる範囲、F>E+1 のロード後を数える。前後が各 1 件以上なら比較できる。片側 0 はその側の標本なしと表示する。比較可否を判定できても記録の完全性は別の結果として返す。たとえば S=E−480 で 600 slot が揃えば記録は完全で、ロード前は 0 件と報告する。
 
 - 分割検討: L4 と Off の変更理由は独立する。新しい frame 観測とその Off の費用・欠落を同一経路で判定し、Scene 側は既存の観測専用処理の早期判定だけに絞る。新規 sink の配送保証・共通監視は後続候補。Frame と phase の厳密な因果は対象外。Player は既定の S-9-6。
 - 判定: I1–I4、AC1–AC5 の全てを満たせば GO。欠測を成功にせず、未成立を NO-GO として戻す。範囲外の原因に入って追跡を継続しない。
@@ -109,7 +110,8 @@
 - 改訂案の独立アーキテクチャレビューは新規の Codex（OpenAI GPT-6、起草と別 session）。同じ base の clean checkout と固定 copy SHA-256 `c15e13073de2317675cfb2eec653e26f79c95693c496b09d8e987ebaad18f0b5` を担当側で照合。接続済みでも pre-roll が不足する反例、CLI strict 入力、in-flight span cleanup、Level 遷移の中断を採用。正確に同じ producer 行の二重入力は既存 reader の accounting に残し、実際に異なる発行での slot 重複とは区別する。
 - A3 統合担当は Codex（OpenAI GPT-6）。同系列レビューには共通の盲点がありうる。起点変更は改訂案を別 session が確認済み。以降の修正は上記所見への具体化で、目的・利用者・責務境界を維持。外部計画レビューで成立経路と条件の読み方を確認する。
 - 外部計画レビュー第1巡は [対象 head `93711821` のレビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/324#pullrequestreview-6452656225)。必須3件を採用した。AC1 は未観測・有効間隔なしを同じ欠測定義で数え、各窓の合計を 120 slot と照合する。AC3 は長いロードでの誤読を防ぐため、完全性と前後を比較できるかを別に出す。M2 は欠落と重複を同時に入れて件数だけが一致する反例で判定する。
-- 推奨3件も採用。度数は 60 Hz 系の周期から境界をずらし、最後の桶内の違いを最大値で読めるようにした。診断の対象と開始・解除の規則を固定し、既存 logger で起動結果を確認できるようにした。Off 中の保留 Remove では要求水準の記録を残す。目的・利用者、Scene の所有者、wire と reader の責務配置は維持。変更は既存の観測・照合への定義追加と test 条件の具体化で、A2 の目的・構造レビューの再実施は不要と判断した。改訂後の外部再レビューでは、slot 保存則、契機の join と「不明」、M2 の混合列、起動・解除と Off 遷移の整合を確認する。
+- 推奨3件も採用。度数は 60 Hz 系の周期から境界をずらし、最後の桶内の違いを最大値で読めるようにした。診断の対象と開始・解除の規則を固定し、既存 logger で起動結果を確認できるようにした。Off 中の保留 Remove では要求水準の記録を残す。目的・利用者、Scene の所有者、wire と reader の責務配置は維持。変更は既存の観測・照合への定義追加と test 条件の具体化で、A2 の目的・構造レビューの再実施は不要と判断した。外部再レビューは現行 head を対象に、必須3件の解消と推奨3件の反映を確認した。追加修正を要する指摘はない。
+- 凍結直前の照合の試行は、独立した新規 Codex session（明示モデル `gpt-6-luna`）で実施。固定 copy SHA-256 `2fbe981fbcd08991023f9ec63b5729a7d706cd25ed54f1bcb85f03712f0bf223` の該当規則と10ケースの条件だけを渡し、主担当の期待値を伏せた。通信・資格情報・製品設定に接続しない JS isolate で合成列を独立生成し、判定を実行。9 一致、1 不一致、未実施 0。長いロードの S=E−480 を capture 範囲外として拒む読みは不採用。AC3 に S と capture 両端の条件を明記し、期待の「記録は完全、前 0・後 119」を維持した。端点を欠く場合は比較も不明、invalid の参考計数は正式結果に含めないと明記し、両ケースの期待と本文を照合した。外部再レビューで確認済みの期待値と責務配置を変えない明確化のため A2 再レビュー不要。これは試行版の合成結果であり、Unity・凍結版実装・判定 C の証拠とは別。
 
 ## 6. Phase B 実装結果
 
