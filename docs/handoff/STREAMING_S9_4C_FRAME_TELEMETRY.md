@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: B 差し戻し対応完了（revision 1、再確認へ引継ぎ）
+- status: 停止（revision 1、AC4 と §3 の整合確認待ち）
 - branch: `codex/s9-4c-frame-telemetry`
 - implementation base commit: `439553f167abd12c37e3e57b8470d2aebcf2c0a8`
-- implementation head commit: この票を含む commit
+- implementation head commit: ba8c537d3f3dc79beec2c24c16b3032208c257eb
 - A3 凍結記録: owner（root）の 2026-12-22 12:53 JST の指示で revision 1 を凍結。[外部再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/324#pullrequestreview-6452745289) の対象は `037ee7f251f95ce613ab19c16c73fb47788badb3`。必須 3 件解消、新たな阻害指摘なし。独立照合の試行と明確化は §5.1。
 - risk: high（公開 wire の追加と、保存側で完全性を判断する契約）
 - owner: root
@@ -16,7 +16,7 @@
 - Phase A snapshot: ローカル固定済み（未昇格）。同一 PC の handoff-guides の task `s9-4c` に Phase A revision 1 の取得案内。合成ケースと期待値は判定 C・証拠の監査用の固定入力。
 - Phase B result snapshot: 初回実装と外部実装レビュー対応は同一 PC の handoff-guides の task `s9-4c` にある。今回の差し戻し対応の取得案内は同 task の `phase-b-review2.md`。
 - 判定 C evidence bundle / C' blind bundle: 未生成
-- 引継ぎ票: 発見 C と独立レビューの各担当が新規 session で修正差分を再確認する。起動指示の引き継ぐ commit を PR 状態ブロックと checkout HEAD に照合し、§0〜§6 と上記取得案内の原記録を読む。指摘の修正範囲を確認し、所見を互いに渡さない。未解決の阻害があれば B に返す。判定 C、証拠の監査、全回帰は後続の担当へ渡す。
+- 引継ぎ票: Phase A で §3 と AC4 の実経路の計数を整合させて再凍結するか、既存基盤で実際の組立を計数できる方法を示してから再開する。起動指示の引き継ぐ commit を PR 状態ブロックと checkout HEAD に照合し、§0・§2・§3・§5・§6 と末尾の停止記録を読む。差し戻し後の取得案内は上記 Phase B result snapshot。再開後は T0/T1 の対象 SHA と対象集合を固定し、修正差分を再レビューする。
 
 ## 1. 目的と対象外
 
