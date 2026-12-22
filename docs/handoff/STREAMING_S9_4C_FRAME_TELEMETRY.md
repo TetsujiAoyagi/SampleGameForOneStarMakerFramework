@@ -3,20 +3,20 @@
 ## 0. メタデータ
 
 - type: slice
-- status: A（revision 2、外部計画レビュー第2巡と凍結直前試行完了。owner の凍結承認待ち。未凍結）
+- status: A 完了（revision 2 凍結。次は Phase B の差し戻し対応）
 - branch: `codex/s9-4c-frame-telemetry`
 - implementation base commit: `439553f167abd12c37e3e57b8470d2aebcf2c0a8`
-- implementation head commit: ba8c537d3f3dc79beec2c24c16b3032208c257eb
-- A3 凍結記録: 未凍結。revision 1 の凍結は Git と既存の Phase A snapshot に保存済み。owner は Phase A への差し戻しを承認済み。revision 2 の凍結は別途 owner が判断する。
+- implementation head commit: 未固定
+- A3 凍結記録: 2026-12-23 JST、owner の会話指示「じゃあ凍結しましょうか」で revision 2 を凍結。承認対象 f0a909a9c46c2c153aa820fc2c8803c98e69107e。外部計画レビュー第2巡と直前試行の結果は §5.1。revision 1 の凍結 commit 1891449e8d50140ac5b8376040a138dae2b07b4c と snapshot を保全する。
 - risk: high（公開 wire の追加と、保存側で完全性を判断する契約）
 - owner: root
 - created: 2026-12-22
 - expires: 2027-01-31 または harvest
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1・§9
-- Phase A snapshot: revision 1 は既存のローカル固定済み snapshot と取得案内を保全。revision 2 は未凍結・未保存。合成ケースと期待値の再利用条件は §5。
+- Phase A snapshot: revision 2 の凍結 HANDOFF と判定 C 用の合成ケース・期待のローカル固定。取得案内は同一 PC の handoff-guides の task s9-4c、phase-a-revision2.md。Phase B の入力は Git の凍結 HANDOFF。合成ケース・期待の取得案内は判定 C と証拠監査の担当へ渡す。revision 1 の snapshot と取得案内を保全する。
 - Phase B result snapshot: revision 1 の取得案内は同一 PC の handoff-guides の task s9-4c にある phase-b-review2.md。初回実装の案内と既存 raw も保全。いずれも過去の記録。
 - 判定 C evidence bundle / C' blind bundle: 未生成
-- 引継ぎ票: A2 と外部計画レビュー第2巡は閉鎖。軽い指摘1〜3を反映し、凍結直前試行は10一致・不一致0・未実施0。読みの採否は §5.1。revision 2 の凍結を推奨し、owner の明示承認を待つ。Phase B は開始しない。
+- 引継ぎ票: 次の担当は Phase B（新規 session）。revision 1 の実装 ba8c537d3f3dc79beec2c24c16b3032208c257eb を作業の出発点とし、§0〜§5、差し戻し用の §6〜§8 を読んで revision 2 の差分に対応する。§0 の implementation head は revision 2 の実装完了時に固定する。起動指示の引継ぎ commit を PR 状態ブロック・checkout HEAD と照合する。固定条件が成立しなければ既存の停止規則に従う。
 
 ## 1. 目的と対象外
 
@@ -199,7 +199,7 @@ M3 は各 patch に必須の赤 leaf を一つ指定する。M3a は phase の�
 - 新規別系列 Claude CLI claude-opus-5-5、session d0eac11d-3cd0-4376-ac92-e1abd232702e。起動と実出力モデルを確認、tools=[]。§2 の AC2/3/5 と必要補足、§5 の独立照合の規則原文、ID・baseline・変更条件のみを渡した。期待 file・旧結果・所見を隔離した。規則文自体に一部期待があり、その範囲は非盲検。
 - generator と verifier を分離した純粋 JS を Node v24.24.0 --permission とホスト API の無い新規 V8 context で synthetic 条件だけを読み1回実行した。環境変数は SystemRoot/WINDIR のみで vm に渡さず、コード生成を無効化。process/require/fetch/XMLHttpRequest/WebSocket/Buffer/module/tools は非公開。比較正本を試行に渡さず別プロセスで全出力を比較した。実行本体と比較原記録は Git と凍結 snapshot の外に保持する。この固定版の合成試行に限り、Unity・製品 reader・CI・正式 C の証拠にはしない。
 - 読みの採否。start から query の capture ID を一つ選ぶ簡略化は今回の一窓に限り採用する。正式照合は caller 指定の capture ID と session を exact 照合し、start 欠落時に ID のない条件へ広げない。frame は payload、envelope は送出時刻。範囲外・別 producer の同 slot は invalid とし、invalid では集計値を確定しない。既知の不正があれば invalid、端点欠落かつ不正が認められなければ unknown、契機欠落や矛盾は区分のみ unknown とする。既存 FrameCaptureReader の判定順を確認した。producer は session と sequence の組で、同一行は1標本。不正 JSON と producer identity conflict を試行では便宜上 invalid としたが、正式 CLI は strict reader の入力エラーとし診断レコードを返さない。試行の sample validator は 0 µs も除外した。固定10ケースには影響しないが、I2 と CLI は整数0を許すため、この読みは不採用。S=E−480 の完全な窓はロード前の標本がないため比較不可。端点欠落は unknown、契機欠落は完全性を維持して区分 unknown、同数の欠落と重複は invalid。
-- 各ケースの数字・期待・本文は整合する。追加ケース・再試行・外部再レビューは不要。既存保証の読みを明確化し、新たな保証や owner の個別裁定は追加しない。revision 2 の凍結を推奨する。owner の明示承認後に凍結 commit と正本 snapshot を作る。same-current 正例と静的 scanner の実 IL が成立しない場合の既存停止規則を維持する。
+- 各ケースの数字・期待・本文は整合する。追加ケース・再試行・外部再レビューは不要。既存保証の読みを明確化し、新たな保証や owner の個別裁定は追加しない。owner が revision 2 の凍結を承認した。変更は凍結記録と引継ぎ票に限り、試行の導出規則・受け入れ条件・期待は今回の確定版に引き継ぐ。same-current 正例と静的 scanner の実 IL が成立しない場合の既存停止規則を維持する。
 
 ## 6. Phase B 実装結果
 
