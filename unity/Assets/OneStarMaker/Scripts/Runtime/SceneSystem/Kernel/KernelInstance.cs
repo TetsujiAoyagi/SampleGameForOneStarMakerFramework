@@ -59,6 +59,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         internal bool RemoveDeferred;
         /// <summary>解放に失敗した。残りの出口を走らせず、子の終わりの後に ReleaseFailed で終わる。</summary>
         internal bool ReleaseFailed;
+        /// <summary>
+        /// 見限られた（待ち手を終わりの前に決着させ、名前を塞ぐ）。片付けはこの印を読まない。読むと、走っている hook を
+        /// 待たずに片付ける道ができる。
+        /// </summary>
+        internal bool Abandoned;
 
         internal readonly List<KernelRequest> PendingRequests = new List<KernelRequest>();
         /// <summary>Ready で決着した要求が在る（Ready の後の需要）。</summary>
@@ -112,6 +117,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             PhysicalGatePassed = false;
             RemoveDeferred = false;
             ReleaseFailed = false;
+            Abandoned = false; // 名前を塞ぐのは個体が終わるまで
             PendingRequests.Clear();
             HoldsReadyRequest = false;
             PendingRemovals.Clear();

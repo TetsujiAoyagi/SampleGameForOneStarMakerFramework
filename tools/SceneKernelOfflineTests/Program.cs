@@ -15,7 +15,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
     /// Scene の寿命の中核（Runtime/SceneSystem/Kernel）の検査。引数なしで全部を流す。
     /// 出力: 検査ごとに 1 行（PASS / FAIL / INCOMPLETE と検査の id）、FAIL の次に違反と反例の手順、最後に TOTAL。
     /// 終了コードは全部が PASS の時だけ 0。`--only &lt;id&gt;`（繰り返し可）で検査を選ぶ。
-    /// `--group k1a|k1b` で検査の群を選ぶ（CI が job を分けるため。群は id の接頭辞で決まり、どの検査もちょうど 1 つの群に入る）。
+    /// `--group k1a|k1b|k2a|k2a-wide` で検査の群を選ぶ（CI が job を分けるため。どの検査もちょうど 1 つの群に入る）。
+    /// k2a-wide は所要が長いので、この群を選んだ時だけ流す（引数なしの run と CI には入らない）。
     /// `--list` は選ばれる検査の id だけを出して、検査を流さない。
     /// </summary>
     internal static class Program
@@ -34,7 +35,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             for (int i = 0; i < args.Length; i++)
             {
                 if (args[i] == "--only" && i + 1 < args.Length) only.Add(args[++i]);
-                else if (args[i] == "--group" && i + 1 < args.Length && (args[i + 1] == GroupK1a || args[i + 1] == GroupK1b)) group = args[++i];
+                else if (args[i] == "--group" && i + 1 < args.Length && Array.IndexOf(Groups, args[i + 1]) >= 0) group = args[++i];
                 else if (args[i] == "--list") listOnly = true;
                 else if (args[i] == "--dump-kernel" && i + 1 < args.Length)
                 {
@@ -76,7 +77,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 }
                 else
                 {
-                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]... [--group k1a|k1b] [--list] | --dump-kernel <K1b の台本の id> [default|today|delta-<Δ>] | --rows | --write-generated");
+                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]... [--group k1a|k1b|k2a|k2a-wide] [--list] | --dump-kernel <K1b の台本の id> [default|today|delta-<Δ>] | --rows | --write-generated");
                     return 2;
                 }
             }
@@ -84,7 +85,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             bool Want(string id)
             {
                 if (only.Count > 0 && !only.Contains(id)) return false;
-                if (group != null && GroupOf(id) != group) return false;
+                if (group != null ? GroupOf(id) != group : GroupOf(id) == GroupK2aWide) return false;
                 if (!listOnly) return true;
                 Console.WriteLine(id);
                 return false;
@@ -250,6 +251,27 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 else Fail("row-delta1c", why, null);
             }
 
+            foreach (ContractCase c in KernelAbandonCases.Cases())
+            {
+                string id = "abandon-case:" + c.Id;
+                if (Want(id)) ReportCase(id, c);
+            }
+
+            foreach ((string id, ScenarioSpec spec) in KernelAbandonCases.Explorations())
+            {
+                if (Want(id)) ReportExploration(id, KernelExplorer.Explore(spec), spec);
+            }
+
+            // 今の契約の組（Δ を全部外した変種）での見限り。
+            foreach (HazardCase h in KernelHazards.All())
+            {
+                string id = "abandon-today-hazard:" + h.Spec.Id;
+                if (Want(id)) ReportTodayHazard(id, h);
+            }
+
+            ContractCase today = KernelAbandonCases.TodayCase();
+            if (Want("abandon-today-case:" + today.Id)) ReportCase("abandon-today-case:" + today.Id, today);
+
             if (listOnly) return 0;
 
             int executed = _pass + _fail + _incomplete;
@@ -260,17 +282,66 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
         private const string GroupK1a = "k1a";
         private const string GroupK1b = "k1b";
+        private const string GroupK2a = "k2a";
+        private const string GroupK2aWide = "k2a-wide";
+        private static readonly string[] Groups = { GroupK1a, GroupK1b, GroupK2a, GroupK2aWide };
 
         /// <summary>
-        /// 検査の群。K1a の検査（key・case・hazard・explore）と、K1b の検査（それ以外: k1a-copy・explore-today・gen-sync・gen-reach・row-delta1c）。
-        /// CI の job の所要を上限の内に収めるために 2 つの job へ分ける単位で、2 つの群の所要はほぼ半分ずつ（HANDOFF K1b §6.8）。
+        /// 検査の群。K1a の検査（key・case・hazard・explore）と、K2a の検査（既定の中核の見限り。CI に収まらない形は
+        /// k2a-wide）と、K1b の検査（それ以外: k1a-copy・explore-today・gen-sync・gen-reach・row-delta1c と、今の契約の変種を流す
+        /// abandon-today-*）。CI の job の所要を上限の内に収めるために job を分ける単位である。
         /// gen-sync は同じ run の explore-today の探索の結果を使うので、explore-today と同じ群に置く。
         /// </summary>
         private static string GroupOf(string id)
             => id.StartsWith("key:", StringComparison.Ordinal) || id.StartsWith("case:", StringComparison.Ordinal)
                || id.StartsWith("hazard:", StringComparison.Ordinal) || id.StartsWith("explore:", StringComparison.Ordinal)
                 ? GroupK1a
-                : GroupK1b;
+                : KernelAbandonCases.IsWide(id) ? GroupK2aWide
+                : id.StartsWith("abandon-", StringComparison.Ordinal) && !id.StartsWith("abandon-today-", StringComparison.Ordinal)
+                    ? GroupK2a
+                    : GroupK1b;
+
+        private static void ReportCase(string id, ContractCase c)
+        {
+            (string? err, List<string> done) = KernelContractCases.Run(c);
+            if (err == null) Pass(id, "steps=" + c.Steps.Length + " orders=2");
+            else Fail(id, err + "（" + (done.Count + 1) + " 歩目）", done);
+        }
+
+        private static void ReportExploration(string id, ExploreResult r, ScenarioSpec s)
+        {
+            string stats = Stats(r) + " goals=" + Count(r.Reached & s.Goals) + "/" + Count(s.Goals);
+            if (r.Status == "PASS") Pass(id, stats);
+            else if (r.Status == "INCOMPLETE")
+            {
+                _incomplete++;
+                Console.WriteLine("INCOMPLETE " + id + " " + stats + "\n    " + r.Violation);
+            }
+            else Fail(id, stats + "\n    " + r.Violation, r.Trace);
+        }
+
+        /// <summary>
+        /// 今の契約の組で 2 回流す。見限りが無ければ、期待した形だけが止まる（今の契約で止まる形の記録）。見限り 1 回を足せば、
+        /// どの形も流れる。
+        /// </summary>
+        private static void ReportTodayHazard(string id, HazardCase h)
+        {
+            bool expectStuck = h.ExpectStuck || KernelAbandonCases.StuckOnlyToday.Contains(h.Spec.Id);
+            Goal goals = Goal.HookAwaitIssued | (expectStuck ? Goal.None : Goal.AwaitedHookReturned);
+            ExploreResult plain = KernelExplorer.Explore(h.Spec.AsToday().WithGoals(goals));
+            bool stuck = plain.Status == "FAIL" && plain.Violation != null && plain.Violation.StartsWith("L1", StringComparison.Ordinal);
+            string first = "expected=" + (expectStuck ? "止まる" : "止まらない") + " " + Stats(plain);
+            if ((expectStuck ? !stuck : plain.Status != "PASS") || (plain.Reached & goals) != goals)
+            {
+                Fail(id, "見限り無し: " + first + "\n    " + (plain.Violation ?? "止まるはずの形が止まらなかった"), plain.Trace);
+                return;
+            }
+
+            ScenarioSpec spec = h.Spec.WithAbandon(AbandonMode.Hazard).AsToday();
+            ExploreResult r = KernelExplorer.Explore(spec);
+            if (r.Status == "PASS") Pass(id, first + " | 見限り 1 回: " + Stats(r));
+            else Fail(id, "見限り 1 回: " + Stats(r) + "\n    " + r.Violation, r.Trace);
+        }
 
         private static int Count(Goal g)
         {

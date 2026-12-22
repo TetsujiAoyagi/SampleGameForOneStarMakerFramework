@@ -235,6 +235,42 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             return true;
         }
 
+        /// <summary>
+        /// 見限りが y に及ぶか: 閉じていて終わっていない y が、終わっていない見限られた個体を、子に持つか、（枠を持つ根でない
+        /// 個体なら）同じ閉鎖の仲間（根を除く）に持つ。待ちの必要十分ではなく広めの条件で、待ちの条件の写しをもう 1 つ持たない
+        /// ためである（広めに付いても片付けは変わらず、個体が終われば名前は戻る）。閉鎖の根を除くのは、子が根を待たないため。
+        /// </summary>
+        internal static bool AbandonmentReaches(KernelInstance y, List<KernelInstance> instances)
+        {
+            if (!y.IsClosed || y.IsEnded)
+            {
+                return false;
+            }
+
+            foreach (KernelInstance x in y.Children)
+            {
+                if (x.Abandoned)
+                {
+                    return true;
+                }
+            }
+
+            if (y.Depth == KernelStageTable.Slot || IsClosureRoot(y))
+            {
+                return false;
+            }
+
+            foreach (KernelInstance x in instances)
+            {
+                if (x.Abandoned && x != y && x.ClosureRoot == y.ClosureRoot && x != y.ClosureRoot)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         internal static bool AllChildrenEnded(KernelInstance m)
         {
             foreach (KernelInstance x in m.Children)

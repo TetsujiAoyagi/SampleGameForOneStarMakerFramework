@@ -83,12 +83,15 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         internal readonly KernelCloseReason Reason;
         /// <summary>解放の失敗で終わった個体の要求には、元の理由と一緒に解放の失敗を載せる。</summary>
         internal readonly bool ReleaseFailed;
+        /// <summary>見限りの決着。個体はまだ終わっておらず、ReleaseFailed の偽は「まだ分からない」を表す。</summary>
+        internal readonly bool Abandoned;
 
-        internal KernelRequestOutcome(KernelRequestOutcomeKind kind, KernelCloseReason reason, bool releaseFailed)
+        internal KernelRequestOutcome(KernelRequestOutcomeKind kind, KernelCloseReason reason, bool releaseFailed, bool abandoned = false)
         {
             Kind = kind;
             Reason = reason;
             ReleaseFailed = releaseFailed;
+            Abandoned = abandoned;
         }
     }
 
@@ -97,11 +100,17 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     {
         internal readonly KernelEndReason End;
         internal readonly bool SubtreeReleaseFailed;
+        /// <summary>
+        /// 見限りの決着。撤去の成功ではない: End は None（終わりは未定）で、実体と資源はまだ残りうる。
+        /// SubtreeReleaseFailed の偽は「まだ分からない」を表す。
+        /// </summary>
+        internal readonly bool Abandoned;
 
-        internal KernelRemovalOutcome(KernelEndReason end, bool subtreeReleaseFailed)
+        internal KernelRemovalOutcome(KernelEndReason end, bool subtreeReleaseFailed, bool abandoned = false)
         {
             End = end;
             SubtreeReleaseFailed = subtreeReleaseFailed;
+            Abandoned = abandoned;
         }
     }
 
@@ -162,6 +171,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         LateFailureRecorded,
         /// <summary>片付けの hook の失敗。記録して片付けを続ける。</summary>
         CleanupFailureRecorded,
+        /// <summary>
+        /// 個体に見限りの印が付いた（SceneKernel.Abandon か、その伝播）。その個体の決着の効果より先に出る記録で、
+        /// 終わりではない。片付けが終われば InstanceEnded が普通に出る。
+        /// </summary>
+        InstanceAbandoned,
     }
 
     /// <summary>中核が出す効果。状態を書き終えた後に、出た順で port へ渡す。</summary>

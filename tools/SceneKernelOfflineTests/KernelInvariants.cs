@@ -7,7 +7,7 @@ using OneStarMaker.Runtime.SceneSystem.Kernel;
 namespace OneStarMaker.SceneKernelOfflineTests
 {
     /// <summary>
-    /// 状態の検査（HANDOFF §5 の S1〜S23、L1）。偽の port の記録（port が受けた効果と、port が行った段の結果）
+    /// 状態の検査（HANDOFF §5 の S1〜S23、L1 と、見限りの S24〜S27、L3）。偽の port の記録（port が受けた効果と、port が行った段の結果）
     /// だけから判定する。中核の内部は読まない（中核の自己申告で判定すると、規則と一緒に壊れた値が通る）。
     /// C1 は KernelExplorer、L2 は中核の pump の歩の上限（例外）で見る。
     /// </summary>
@@ -60,10 +60,10 @@ namespace OneStarMaker.SceneKernelOfflineTests
             if (port.Disposed) return reject;
             var chain = new List<int>();
             for (int k = defs.ParentOf(name); k >= 0; k = defs.ParentOf(k)) chain.Insert(0, k);
-            if (port.Quarantined[name]) return reject;
+            if (Unavailable(port, name)) return reject;
             foreach (int k in chain)
             {
-                if (port.Quarantined[k]) return reject;
+                if (Unavailable(port, k)) return reject;
             }
 
             int parent = -1;
@@ -102,6 +102,68 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
 
             return new ExpectedJoin(false, -1, parent, missing);
+        }
+
+        /// <summary>隔離された名前か、終わっていない見限られた個体を持つ名前。</summary>
+        private static bool Unavailable(FakeKernelPort port, int name)
+        {
+            if (port.Quarantined[name]) return true;
+            foreach (PortInstance x in port.Instances)
+            {
+                if (x.Name == name && x.Abandoned && !x.IsEnded) return true;
+            }
+
+            return false;
+        }
+
+        /// <summary>受理と拒否を、両方の向きで期待と比べる（S27）。受理なら、合流の相手も見る（S20）。</summary>
+        internal static void CheckAccept(FakeKernelPort port, ExpectedJoin expected, KernelAddResult result, int before, int name)
+        {
+            if (result.Accepted) CheckJoin(port, expected, result.Request!, before);
+            else if (!expected.Reject) port.Violate("S27 受理するはずの要求を拒否した: " + port.Defs.NameOf(name));
+        }
+
+        // ── 見限り（S24〜S27） ─────────────────────────────────────────
+
+        /// <summary>
+        /// 見限りが及ぶはずの個体か。port が受けた効果（閉じ・閉鎖の根・枠・印・終わり）と親子だけから求める。
+        /// </summary>
+        private static bool AbandonmentDue(FakeKernelPort port, PortInstance y)
+        {
+            if (!y.IsClosed || y.IsEnded) return false;
+            foreach (int c in y.Children)
+            {
+                if (IsAbandoned(port.Instances[c])) return true;
+            }
+
+            if (!y.SlotHeld || y.ClosureRootId == y.Id) return false;
+            foreach (PortInstance x in port.Instances)
+            {
+                if (x != y && IsAbandoned(x) && x.ClosureRootId == y.ClosureRootId && x.Id != y.ClosureRootId) return true;
+            }
+
+            return false;
+        }
+
+        private static bool IsAbandoned(PortInstance x) => x.Abandoned && !x.IsEnded;
+
+        internal static void OnAbandoned(FakeKernelPort port, PortInstance x)
+        {
+            string lbl = port.Label(x);
+            if (x.IsEnded) port.Violate("S26 終わった個体に見限りの印が付いた: " + lbl);
+            if (x.Abandoned) port.Violate("S26 見限りの印が二度付いた: " + lbl);
+            if (!x.IsClosed) port.Violate("S24 閉じていない個体に見限りの印が付いた: " + lbl);
+            if (!x.AbandonCalled && !AbandonmentDue(port, x)) port.Violate("S26 根拠の無い見限りの印が付いた: " + lbl);
+        }
+
+        internal static void OnAbandonedRemovalSettled(FakeKernelPort port, PortInstance x, KernelRemovalOutcome o)
+        {
+            string lbl = port.Label(x);
+            if (!IsAbandoned(x)) port.Violate("S11 見限られていないか終わった個体の Remove が、見限りで決着した: " + lbl);
+            if (o.End != KernelEndReason.None) port.Violate("S15 見限りの Remove の結果に終わりの理由が載っている: " + lbl);
+            bool known = x.QuarantineReceived;
+            foreach (PortInstance y in Descendants(port, x)) known |= y.QuarantineReceived;
+            if (o.SubtreeReleaseFailed != known) port.Violate("S15 見限りの Remove の解放の失敗が、部分木で確定した物と合わない: " + lbl);
         }
 
         internal static void CheckJoin(FakeKernelPort port, ExpectedJoin expected, KernelRequest request, int before)
@@ -451,6 +513,15 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
 
             KernelRequestOutcome o = request.Outcome;
+            if (o.Abandoned)
+            {
+                if (o.Kind != KernelRequestOutcomeKind.NotReady) port.Violate("S17 見限りの結果が NotReady でない: " + lbl);
+                if (!IsAbandoned(x)) port.Violate("S17 見限られていないか終わった個体の要求が、見限りで決着した: " + lbl);
+                if (o.Reason != x.Closed) port.Violate("S15 見限りの要求の結果が、個体が閉じた原因と合わない: " + lbl);
+                if (o.ReleaseFailed != x.QuarantineReceived) port.Violate("S15 見限りの要求の解放の失敗が、確定した物と合わない: " + lbl);
+                return;
+            }
+
             switch (o.Kind)
             {
                 case KernelRequestOutcomeKind.Ready:
@@ -487,6 +558,19 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 if (port.Disposed && (x.PendingRequests.Count > 0 || x.PendingRemovals.Count > 0))
                 {
                     port.Violate("S7 閉鎖の後に未決着の待ち手が残った: " + port.Label(x));
+                }
+
+                if (!x.IsEnded && x.Abandoned)
+                {
+                    if (!x.IsClosed) port.Violate("S24 見限られた個体が閉じていない: " + port.Label(x));
+                    if (x.PendingRequests.Count > 0 || x.PendingRemovals.Count > 0)
+                    {
+                        port.Violate("S25 見限られた個体に未決着の待ち手が残っている: " + port.Label(x));
+                    }
+                }
+                else if (!x.IsEnded && (x.AbandonCalled || AbandonmentDue(port, x)))
+                {
+                    port.Violate("S26 見限りの印が付くはずの個体に付いていない: " + port.Label(x));
                 }
 
                 if (!x.IsEnded && x.SlotHeld) holders[x.Name]++;
@@ -541,11 +625,31 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal static void CheckQuiescent(FakeKernelPort port)
         {
             if (port.Disposed) return;
+            AbandonMode mode = port.Spec.Abandon;
+            if (mode == AbandonMode.Never || mode == AbandonMode.Hazard)
+            {
+                foreach (PendingStage ps in port.Pending)
+                {
+                    // 止まっている個体をまだ見限っていない状態は、呼び手の仕事が残っている（規則の外）。
+                    PortInstance y = port.Instances[ps.InstanceId];
+                    if (!y.IsEnded && !y.AbandonCalled && !port.IsCompletable(ps)) return;
+                }
+
+                foreach (PendingStage ps in port.Pending)
+                {
+                    if (port.AwaitsRemoval(ps))
+                    {
+                        port.Violate("L3 見限った後も hook の待ちが解けない: " + port.Label(ps.InstanceId) + " " + ps.Stage);
+                    }
+                }
+            }
+
             foreach (PortInstance x in port.Instances)
             {
                 if (x.IsEnded) continue;
                 string lbl = port.Label(x);
-                if (!(x.Ready && !x.IsClosed && x.Running == KernelStage.None))
+                bool waitsForHung = mode == AbandonMode.Never && x.Abandoned; // 戻らない段を待って残ってよい
+                if (!waitsForHung && !(x.Ready && !x.IsClosed && x.Running == KernelStage.None))
                 {
                     port.Violate("L1 進めない状態で個体が止まった: " + lbl + "（closed=" + x.Closed + " running=" + x.Running + "）");
                 }

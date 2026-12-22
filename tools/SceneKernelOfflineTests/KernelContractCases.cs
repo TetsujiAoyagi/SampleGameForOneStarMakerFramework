@@ -48,6 +48,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal readonly List<(string Label, KernelRequest Request)> Requests = new List<(string, KernelRequest)>();
         internal readonly List<(string Label, KernelRemoval Removal)> Removals = new List<(string, KernelRemoval)>();
         internal bool LastAddAccepted;
+        internal bool LastAbandonWritten;
+        /// <summary>最後の Abandon の歩で、中核から受けた呼び出しの数。</summary>
+        internal int LastAbandonEffects;
         /// <summary>個体を後ろから見る中核か。方向ごとに違う期待を持つのは reentry_follows_creation_order だけ。</summary>
         internal readonly bool Backward;
 
@@ -107,14 +110,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
     {
         // ── 歩 ───────────────────────────────────────────────────────
 
-        private static CaseStep Add(string name) => new CaseStep("Add(" + name + ")", r => r.Guard(() =>
+        internal static CaseStep Add(string name) => new CaseStep("Add(" + name + ")", r => r.Guard(() =>
         {
             KernelAddResult a = r.Port.DoAdd(r.Port.Defs.IndexOf(name), false);
             r.LastAddAccepted = a.Accepted;
             if (a.Accepted) r.Requests.Add((name, a.Request!));
         }));
 
-        private static CaseStep AddChild(string parent, string name) => new CaseStep("AddChild(" + parent + ", " + name + ")", r =>
+        internal static CaseStep AddChild(string parent, string name) => new CaseStep("AddChild(" + parent + ", " + name + ")", r =>
         {
             if (!r.Has(parent)) return "歩を出せない（個体が居ない）";
             return r.Guard(() =>
@@ -125,7 +128,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             });
         });
 
-        private static CaseStep Remove(string label) => new CaseStep("Remove(" + label + ")", r =>
+        internal static CaseStep Remove(string label) => new CaseStep("Remove(" + label + ")", r =>
         {
             if (!r.Has(label)) return "歩を出せない（個体が居ない）";
             return r.Guard(() =>
@@ -135,7 +138,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             });
         });
 
-        private static CaseStep Withdraw(string label) => new CaseStep("Withdraw(" + label + " の未決着の要求の 1 件目)", r =>
+        internal static CaseStep Withdraw(string label) => new CaseStep("Withdraw(" + label + " の未決着の要求の 1 件目)", r =>
         {
             if (!r.Has(label) || r.I(label).PendingRequests.Count == 0) return "歩を出せない（未決着の要求が無い）";
             return r.Guard(() =>
@@ -144,7 +147,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             });
         });
 
-        private static CaseStep Done(string label, KernelStage stage, KernelStageResult result = KernelStageResult.Succeeded)
+        internal static CaseStep Done(string label, KernelStage stage, KernelStageResult result = KernelStageResult.Succeeded)
             => new CaseStep(label + ":" + stage + "." + result, r =>
             {
                 if (!r.Has(label)) return "歩を出せない（個体が居ない）";
@@ -154,7 +157,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             });
 
         /// <summary>始まっている段を成功で全部完了させ、効く物が無くなるまで続ける。</summary>
-        private static readonly CaseStep Drain = new CaseStep("（流す）", r =>
+        internal static readonly CaseStep Drain = new CaseStep("（流す）", r =>
         {
             for (int i = 0; i < 500; i++)
             {
@@ -171,7 +174,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
         /// port の受け手（効果か Initialize か段の開始）の選択を置く。個体はまだ居なくてよい。sub は SceneState か段、
         /// target は RemoveInstance が外す個体。
         /// </summary>
-        private static CaseStep React(string label, PointKind point, Choice choice, int sub = 0, string? target = null) => new CaseStep(
+        internal static CaseStep React(string label, PointKind point, Choice choice, int sub = 0, string? target = null) => new CaseStep(
             "（" + label + " の " + point + "/" + sub + " の受け手が、同期に " + choice + (target == null ? "" : "(" + target + ")") + "）", r =>
             {
                 r.Port.Decisions.Add(new Decision(CanonOf(r.Port.Defs, label), point, sub, choice,
@@ -179,13 +182,13 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 return null;
             });
 
-        private static int CanonOf(KernelDefinitions defs, string label)
+        internal static int CanonOf(KernelDefinitions defs, string label)
         {
             string[] p = label.Split('#');
             return defs.IndexOf(p[0]) * 1000 + int.Parse(p[1]);
         }
 
-        private static CaseStep Expect(string text, Func<CaseRun, bool> check) => new CaseStep("期待: " + text, r =>
+        internal static CaseStep Expect(string text, Func<CaseRun, bool> check) => new CaseStep("期待: " + text, r =>
         {
             try
             {
@@ -201,38 +204,38 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
         });
 
-        private static KernelRequestOutcome NotReady(KernelCloseReason reason, bool rf = false)
+        internal static KernelRequestOutcome NotReady(KernelCloseReason reason, bool rf = false)
             => new KernelRequestOutcome(KernelRequestOutcomeKind.NotReady, reason, rf);
 
-        private static bool Is(KernelRequestOutcome o, KernelRequestOutcomeKind kind, KernelCloseReason reason = KernelCloseReason.None,
-            bool rf = false)
-            => o.Kind == kind && o.Reason == reason && o.ReleaseFailed == rf;
+        internal static bool Is(KernelRequestOutcome o, KernelRequestOutcomeKind kind, KernelCloseReason reason = KernelCloseReason.None,
+            bool rf = false, bool abandoned = false)
+            => o.Kind == kind && o.Reason == reason && o.ReleaseFailed == rf && o.Abandoned == abandoned;
 
-        private static ScenarioSpec Spec(KernelDefinitions defs)
+        internal static ScenarioSpec Spec(KernelDefinitions defs)
         {
             var gens = new List<string>();
             for (int i = 0; i < defs.Count; i++) gens.Add(defs.NameOf(i) + "=9");
             return KernelScenarios.Make("case", defs, (99, 99, 99, 99, 99, 99), string.Join(" ", gens), null, null, "");
         }
 
-        private static ContractCase Case(string id, KernelDefinitions defs, string source, params object[] steps)
+        internal static ContractCase Case(string id, KernelDefinitions defs, string source, params object[] steps)
             => new ContractCase(id, Spec(defs), source, Concat(steps));
 
-        private const KernelStage Pre = KernelStage.PreLoad;
-        private const KernelStage Phys = KernelStage.PhysicalLoad;
-        private const KernelStage Logic = KernelStage.Logic;
-        private const KernelStage View = KernelStage.ViewIn;
-        private const KernelStage Stab = KernelStage.Stabled;
+        internal const KernelStage Pre = KernelStage.PreLoad;
+        internal const KernelStage Phys = KernelStage.PhysicalLoad;
+        internal const KernelStage Logic = KernelStage.Logic;
+        internal const KernelStage View = KernelStage.ViewIn;
+        internal const KernelStage Stab = KernelStage.Stabled;
 
         /// <summary>PreLoad・実体・論理・表示の入口を成功で完了させる（Active まで）。</summary>
-        private static CaseStep[] ToActive(string label)
+        internal static CaseStep[] ToActive(string label)
             => new[] { Done(label, Pre), Done(label, Phys), Done(label, Logic), Done(label, View) };
 
         /// <summary>実体のロードを終えた個体を、論理・表示・OnStabled の成功で Ready まで進める。</summary>
-        private static CaseStep[] LoadedToReady(string label)
+        internal static CaseStep[] LoadedToReady(string label)
             => new[] { Done(label, Logic), Done(label, View), Done(label, Stab) };
 
-        private static CaseStep[] Concat(params object[] parts)
+        internal static CaseStep[] Concat(params object[] parts)
         {
             var list = new List<CaseStep>();
             foreach (object p in parts)

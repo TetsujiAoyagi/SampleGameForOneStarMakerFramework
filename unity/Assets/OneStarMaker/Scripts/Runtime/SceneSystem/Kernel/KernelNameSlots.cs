@@ -46,6 +46,55 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         internal bool IsQuarantined(int name) => _states[name] == KernelSlotState.Quarantined;
 
+        /// <summary>
+        /// 受理が読む問い: この名前は今は使えないか。隔離か、終わっていない見限られた個体を持つ（いつ空くか分からない
+        /// 名前で、新しい要求を待たせない）。後の方は、その個体が終われば空く。
+        /// </summary>
+        internal bool IsUnavailable(int name)
+        {
+            if (IsQuarantined(name))
+            {
+                return true;
+            }
+
+            foreach (KernelInstance x in _generations[name])
+            {
+                if (x.Abandoned)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
+        /// <summary>
+        /// 閉じる規則が読む問い: まだ枠を取っていないこの個体は、待っても枠を取れないか。隔離か、列で自分より前に見限られた
+        /// 個体が居る。後ろの個体は待つ相手ではないので、名前だけで答えると関係の無い前の世代まで失敗する。
+        /// </summary>
+        internal bool IsBlockedInLine(KernelInstance instance)
+        {
+            if (IsQuarantined(instance.Name))
+            {
+                return true;
+            }
+
+            foreach (KernelInstance x in _generations[instance.Name])
+            {
+                if (x == instance)
+                {
+                    return false;
+                }
+
+                if (x.Abandoned)
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
+
         /// <summary>列の前の個体が全部終わっていて、この個体が次に枠を取る番か。</summary>
         internal bool IsFirstInLine(KernelInstance instance)
         {

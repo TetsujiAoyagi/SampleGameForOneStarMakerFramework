@@ -34,7 +34,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     {
         /// <summary>
         /// 名前だけの Add（explicitParent == null）か、親の個体を指す AddChild を解決する。
-        /// 拒否: 名前か祖先の名前が隔離、祖先が閉じている（か Remove を遅らせている）、定義が無い。
+        /// 拒否: 名前か祖先の名前が隔離か、終わっていない見限られた個体を持つ、祖先が閉じている（か Remove を遅らせている）、定義が無い。
         /// 合流: 親の個体の下の、その名前の最新の個体が閉じておらず Remove を遅らせていない。
         /// </summary>
         internal static KernelAddPlan Resolve(KernelDefinitions definitions, List<KernelInstance> instances,
@@ -51,14 +51,14 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 chain.Insert(0, k);
             }
 
-            if (slots.IsQuarantined(name))
+            if (slots.IsUnavailable(name))
             {
                 return KernelAddPlan.Reject;
             }
 
             foreach (int k in chain)
             {
-                if (slots.IsQuarantined(k))
+                if (slots.IsUnavailable(k))
                 {
                     return KernelAddPlan.Reject;
                 }
@@ -241,6 +241,36 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         internal static KernelRemovalOutcome RemovalOutcome(KernelInstance m)
             => new KernelRemovalOutcome(m.Ended, m.SubtreeReleaseFailed);
+
+        /// <summary>見限りで渡す要求の結果。解放の失敗は、自分について既に確定した物だけを載せる。</summary>
+        internal static KernelRequestOutcome AbandonedRequestOutcome(KernelInstance m)
+            => new KernelRequestOutcome(KernelRequestOutcomeKind.NotReady, m.Closed, m.ReleaseFailed, abandoned: true);
+
+        /// <summary>見限りで渡す Remove の結果。終わりは未定で、解放の失敗は部分木で既に確定した物を載せる。</summary>
+        internal static KernelRemovalOutcome AbandonedRemovalOutcome(KernelInstance m)
+            => new KernelRemovalOutcome(KernelEndReason.None, HasKnownReleaseFailure(m), abandoned: true);
+
+        /// <summary>
+        /// 自分か子孫に、解放の失敗が確定した個体が居るか。SubtreeReleaseFailed は個体の終わりで上へ伝わるので、失敗は
+        /// 確定したがまだ終わっていない個体を拾うために、部分木を辿る。
+        /// </summary>
+        private static bool HasKnownReleaseFailure(KernelInstance m)
+        {
+            if (m.ReleaseFailed || m.SubtreeReleaseFailed)
+            {
+                return true;
+            }
+
+            foreach (KernelInstance x in m.Children)
+            {
+                if (HasKnownReleaseFailure(x))
+                {
+                    return true;
+                }
+            }
+
+            return false;
+        }
 
         internal static KernelEndReason EndReasonOf(KernelCloseReason reason)
         {
