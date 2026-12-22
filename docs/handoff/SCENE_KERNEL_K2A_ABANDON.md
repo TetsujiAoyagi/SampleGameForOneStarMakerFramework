@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案。外部計画レビュー 1 巡目を反映済み。owner の凍結の前）
+- status: `A`（A3 統合案。外部計画レビュー 1 巡目と一次レビューを反映済み。owner の凍結の前）
 - branch: `claude/scene-kernel-k2a`（PR の base は `develop`）
 - implementation base commit: `8faa0630`（2026-12-22 の `origin/develop`。PR #320 のマージの後）。code の事実と行番号はこの commit の値
 - implementation head commit: 未固定
@@ -18,7 +18,7 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase A の外部計画レビュー 2 巡目（1 巡目の指摘の解消と修正差分だけ）。その後に owner の凍結判断
+  - 次の Phase・役割: Phase A の外部計画レビュー 2 巡目（前の 2 件のレビューの指摘の解消と修正差分だけ）。その後に owner の凍結判断
   - 次の作業: 指摘の採否を §5.1 に書き、1 巡 1 commit で反映する
   - 読む範囲: 全体
   - 必要な権限: git の commit と作業 branch への push
@@ -48,11 +48,12 @@
 | D4 | 閉じる規則は 2 つのまま、片付けの始まりは 1 つのままにする。伝播は閉じる規則ではなく、事実を書いた直後に計算する | K1a の AC-7 の構造を保つ。伝播の条件は「個体が閉じた時」と「見限りを書いた時」にしか真に変わらない |
 | D5 | 子孫へは伝えない。止まっている個体を指すのは呼び手の仕事である | 子は、親の段を待たない。止まっている段は `KernelSnapshot` の `running`（`OnStabled` は `stabled=Running`）で読める |
 
+- **前提にする規則の組: Δ1 を採った側（既定の中核）。** Δ1 を外した組（今の契約）では、Ready の前の `Remove` は `OnStabled` が戻るまで保留される。そこへ A2 の (a) を当てると、保留の待ちを飛ばして退場が始まり、D1 が成り立たない（試作で確かめた。§4）。だから Δ1 を採らないと決まったら、流し直すだけでは足りず、A2 の (a) を「保留の待ちは飛ばさない」形に改めてから配線する。逆に Δ1 を採れば、今の Director だけが止まる 3 本（`stabled_awaits_self_removal`・`required_stabled_awaits_root_removal`・`nested_required_awaits_root_removal`）は、見限りが無くても流れる。この依存は `abandon-today-*`（§5）が検査の行として残す。
 - スライス分割の判断（A1 の終わり）: **K2 を 3 つに分ける。** K2 には独立に失敗しうる未知が 3 つある。
   - **K2a（本書）** 規則の改訂。答えは .NET の上だけで出る。
   - **K2b** 仮配線の測定（スパイク。code は採らない）。既定の中核を `SceneDirector` の後ろへ仮に繋ぎ、既存の Scene の test を「Δ による書き直し」「原因 3（program §9 の K1b の結果の 5）による差」「退行」に分け、同じ frame の再入・解放の失敗・VfxSystem の回収・閉鎖時の残りを Unity の上で見る。owner が Δ の採否を決める材料になる。
   - **K2c** 本配線と旧い寿命の code の削除（同じスライスの中で消す。切替を残してマージしない）。`risk: high`。
-  - 順: K2a と K2b は互いの結果を要らず、並行できる。K2c は両方の後。1 つにすると、.NET で 1 日で出る否定の答えを、Unity の配線の後に知る事になる。
+  - 順: K2a と K2b は、Δ1 の採否を除いて互いの結果を要らず、並行できる。K2c は両方の後。1 つにすると、.NET で 1 日で出る否定の答えを、Unity の配線の後に知る事になる。
 - S-9 との順: K2a は S-9 のどのスライスとも file が重ならず、待たない。K2b は捨てるので待たない。**K2c の implementation base だけは、S-9-4a（PR #319）のマージの後の `develop` にする。** #319 は `SceneDirector`・`SceneLifecycleManager`・`SceneRequest`・`SceneDirectorStreamingBackend` に観測を足し、K2c は同じ所を置き換えるからである。S-9-4c 以降は待つ理由が無い。
 - risk と工程: `normal`。独立レビューと証拠の監査を省く。発見 C・判定 C・全回帰ゲートは行う。
 
@@ -86,7 +87,9 @@
 | AC-5 | 同じ run で `abandon-case:<id>` 16 件（§5）が、前から・後ろからの 2 つの中核の両方で `PASS` | E1・E2・I3 | 結果の値・理由・効果の順が期待と違えば `FAIL` |
 | AC-6 | §5 の patch の各々を head に当てると、名指しの検査が `FAIL` の行を出し、終了コードが 0 でない | I4 | `PASS` のままなら、検査がその規則を守っていない |
 | AC-7 | 判定 C の担当が code を読み、(1) 閉じる規則が 2 つのままで、(2) 出口を始めるのが下りの枝の 1 箇所だけで、(3) `Complete`・`Step`・`StepDown` と、`KernelGuards.cs` の入る・出る guard が見限りを読まない、を確かめる | I3・D4 | 見限りの時だけの片付けの道を足すと (2)(3) に反する |
-| AC-8 | head の CI で `dotnet-offline-tests (SceneKernelOfflineTests, …)` の群 `k1a`・`k1b`・`k2a` が成功し、`--list` の和が全 id で重なりが無い | E4 | 上限の超過か、どの群にも入らない id が出る |
+| AC-8 | head の CI で `dotnet-offline-tests (SceneKernelOfflineTests, …)` の群 `k1a`・`k1b`・`k2a` が成功し、`--list` の和が、引数なしの run の全 id と一致して重なりが無い。`k2a-wide` は引数なしの run と CI に入らない | E4 | 上限の超過か、どの群にも入らない id が出る |
+| AC-10 | 同じ run で `abandon-today-hazard:<id>` 15 件と `abandon-today-case:stabled_exit_starts_early` が `PASS`（期待は §5） | §2.0 の前提 | 今の契約の組で止まる本数や、見限った後の流れ方が期待と違えば `FAIL` |
+| AC-11 | 判定 C の担当が、最終の head で `--group k2a-wide` を流し、§5 の表の全 id が `PASS`。`INCOMPLETE` は不合格。複数の process に分けて流してよい | E1・E2・I3 | CI に収まらない形の違反は、ここにだけ出る |
 | AC-9 | 判定 C の担当が、検査の code を §5 の表と 1 件ずつ照合し、対象の id・予算・期待が一致する | I4 | 期待を code で省く、予算を下げると食い違う |
 
 合格例と不合格例:
@@ -114,8 +117,8 @@ K1a の規則（program §9 の K1a の結果。code の正は `Kernel/`）に�
 
 ### 2.4 判定・停止
 
-- ここでは答えない問い: 見限りを公開面でどう見せるか、誰がいつ呼ぶか（K2c）。Δ の採否（K2b の後に owner）。Δ を 1 つでも採らない時は、待ちの形が変わるので、K2c は配線の前にその規則の組で `abandon-*` を流し直す。名前が 4 個以上の形。
-- 判定定義: GO = AC-1〜AC-9 を満たす。NO-GO = どれかを満たさない。
+- ここでは答えない問い: 見限りを公開面でどう見せるか、誰がいつ呼ぶか（K2c）。Δ の採否（K2b の後に owner）。Δ1 を採らない時は、A2 の (a) を改める（§2.0 の前提）。ほかの Δ を 1 つでも採らない時は、待ちの形が変わるので、K2c は配線の前にその規則の組で `abandon-*` を流し直す。名前が 4 個以上の形。
+- 判定定義: GO = AC-1〜AC-11 を満たす。NO-GO = どれかを満たさない。
 - 停止規則: 最低条件を満たし反証が無ければ GO で終える。§2.3 の規則で閉じない順が出たら、規則を B で足さず Phase A へ戻す。`k2a` の job が CI の上限（30 分）で落ちたら、同じ run の `k1a` の job と検査ごとの秒を比べる。全部が一様に遅ければ runner の揺れなので流し直す。`k2a` だけが試作の比より遅ければ、予算を B で削らず Phase A へ戻す。
 - A3 後の例外承認: なし
 - 決定記録: なし
@@ -132,7 +135,7 @@ K1a の規則（program §9 の K1a の結果。code の正は `Kernel/`）に�
 | `Kernel/KernelNameSlots.cs` | A6 の 2 つの問いを持つ: 受理が読む「この名前は使えないか」と、閉じる規則が読む「この個体の前に、待っても空かない個体が居るか」。隔離の状態は変えない。呼び手 3 箇所と説明文を直す | 111 → 135 |
 | `Kernel/KernelContracts.cs` | 結果の 2 つの型に見限りの印、効果に `InstanceAbandoned` | 224 → 238 |
 | `Kernel/KernelRequests.cs`・`KernelSnapshot.cs` | 見限りの結果の値を作る。写しに印を足す | 256 → 266、78 → 79 |
-| `tools/SceneKernelOfflineTests/KernelAbandonCases.cs`（新） | `abandon-case` 16 件と、`abandon-never`・`-late`・`-hazard` の対象の一覧 | 0 → 260 |
+| `tools/SceneKernelOfflineTests/KernelAbandonCases.cs`（新） | `abandon-case` 16 件と、`abandon-never`・`-late`・`-hazard` の対象の一覧、今の契約の組の検査 | 0 → 260 |
 | 同 `KernelExplorer.cs`・`FakeKernelPort.cs`・`KernelInvariants.cs`・`KernelScenarios.cs`・`Program.cs` | 入力 `Abandon`・`Hang`（その段はもう完了しない）、予算の欄 2 つ、hook の待ちは「その hook が出した `Remove` の待ち手が決着したら」解ける。S24〜S27・L3・到達の目標、群 `k2a` | 1,004 → 1,050、982 → 1,015、558 → 600、293 → 310、364 → 390 |
 
 - `SceneKernel.cs` は 500 行を超えている。増分は 5% 未満で、K1a の「pump・API・効果の順は 1 つの規律」という非分割の理由は変わらない。伝播の判定は待ちの関係の問いなので `KernelGuards.cs` に置く。K1b の変種の分岐は、Δ の採否の後に K2c が消す。
@@ -151,10 +154,12 @@ K1a の規則（program §9 の K1a の結果。code の正は `Kernel/`）に�
 - **試作（2026-12-22。主担当。捨てる code で、合格の根拠に数えない）。** base の中核の写しに §2.3 を書き、同じ探索器に入力 2 つを足して流した。
   - 最初の版は A5 の後半が抜けていて、await の地図 9 本と `ondemand_race`・`chain_fault` で待ち手が残った。直した後、`abandon-hazard` 15 件と、下の「流した物」は全部 `PASS`（違反 0）。
   - 流した物（A6 を 2 つの問いに分け、S26・S27 を足した版）: §5 の `abandon-hazard` 15 件と `-late` 13 件・`-never` 10 件は全部 `PASS`、手元で合計約 330 秒。ほかに広い組も流した。`-late` は `siblings` と残りの `grid_*_r2` の全部、`-never` は `two_roots`・`mixed_req_inc` と、残りの `grid_*_r2`（`grid_fan_inc_inc_r2` を除く）が `PASS`。`siblings`・`grid_fan_inc_inc_r2` の `-never` と、`incremental` の両方は、1,200 万状態の上限で終わらず、違反の有無は未確認。
-  - 所要: `k1a` は手元で約 310 秒、CI の直近 6 回で 10〜17 分。`k2a` は同じ大きさなので、同じ位と見込む（CI では未確認）。
+  - 所要: `k1a` は手元で約 310 秒、CI の直近 6 回で 10〜17 分。`k2a` は手元で約 350 秒、`k1b` は約 285 秒に今の契約の組の約 80 秒が加わる。どちらも `k1a` より少し大きい位と見込む（CI では未確認）。
   - 既存の検査: base に在る 189 件（`k1a` 96、`k1b` 93）は試作で全部 `PASS`。base も流して数を比べ、`hazard:` の 3 件の外は `states`・`transitions`・`c1`・`quiescent`・`prunes` が全部同じ。3 件（`ondemand_under_required_awaits_parent_removal`・`preunload_awaits_sibling_removal`・`stabled_awaits_sibling_removal`）は `states` と `transitions` だけが 1〜2% 以内で多く、検査の側に足した参照を外すと base と一致した（AC-2 の合格例の行）。
   - 規則を壊した中核: 子からの伝播なし・仲間からの伝播なし・名前を塞がない、の 3 つは、最初の版で、どれも赤になった。次の版で、後で閉じた時に伝播しない（P8）・閉じた個体なら誰へでも伝える（P11 を含む広い形）は S26、段を待たずに終わらせる（P5）は S21 で赤になった。
-  - 外部計画レビュー 1 巡目の後に、新しい捨てる写しで、その指摘の 4 つの順（`intermediate_scope_returns_first`・`stabled_returns_after_reuse`・`known_release_failure`・`mate_settles_early`）を固定例として流し、前から・後ろからの両方で期待どおりだった。Abandon を抜いた `intermediate_scope_returns_first` でも M の枠は先に返った。P15 を当てると `known_release_failure` が赤になった。既存の `k1a` 96 件も全部 `PASS`。解放の失敗を載せる版での探索（`abandon-late`・`-never`・`-hazard`）は流していない。
+  - 外部計画レビュー 1 巡目の後に、新しい捨てる写しで、その指摘の 4 つの順（`intermediate_scope_returns_first`・`stabled_returns_after_reuse`・`known_release_failure`・`mate_settles_early`）を固定例として流し、前から・後ろからの両方で期待どおりだった。Abandon を抜いた `intermediate_scope_returns_first` でも M の枠は先に返った。P15 を当てると `known_release_failure` が赤になった。既存の `k1a` 96 件も全部 `PASS`。
+  - 一次レビュー（コメント 7931106067）の後に、解放の失敗を載せる版で探索を流し直した。`abandon-hazard` 15 件、`-late` 13 件、`-never` 10 件が全部 `PASS`。足した `grid_fan_dem_dem_r2` は `-never` だけをこの版で流して `PASS`（`-late` は前の版で `PASS`）。予算を下げた 3 形は、`siblings_small`・`grid_fan_inc_inc_small` の `-never` と `incremental_small` の両方が `PASS`（1 件 50〜85 秒。ほかの run と並べて）。`k2a-wide` の残りは、この版では流していない。
+  - 今の契約の組（同じ版）: 見限り無しで 11 本が止まり、4 本が流れた。見限り 1 回で 15 本とも `PASS`（約 80 秒）。`OnStabled` の走行中に見限ると、保留されていた退場が `OnStabled` の戻りより先に始まった。
   - 未確認: `abandon-case` の残り 12 件、P0・P4・P6・P7・P9・P10・P12〜P14、到達の目標、`OnStabled` が戻らない形、中核の `Abandon` の戻り値、Unity での compile。
 
 ## 5. テストとレビュー計画
@@ -162,10 +167,16 @@ K1a の規則（program §9 の K1a の結果。code の正は `Kernel/`）に�
 **対象の id**
 
 - `abandon-hazard:<id>`: `KernelHazards.All()` の 15 件。予算は元のまま＋見限り 1 回。
-- `abandon-late:<id>` と `abandon-never:<id>` の両方（10 件ずつ）: `poison`・`chain_fault`・`mixed_inc_req`・`rejoin`・`addchild`・`ondemand_exit_plain`・`required_exit`・`grid_line_req_req_r2`・`grid_line_dem_req_r2`・`grid_fan_req_dem_r2`。
-- `abandon-late:<id>` だけ（3 件）: `two_roots`・`grid_line_req_inc_r2`・`grid_line_inc_req_r2`。
-- 予算は元のシナリオのまま、見限り 1 回を足し、`never` はさらに「戻らない段」1 回（`OnStabled` を含む）を足す。
-- 外した物と理由: 広い組は手元で合計約 68 分かかり、CI に収まらない。`mixed_req_inc`・`grid_fan_dem_req_r2` は、選んだ形と左右が逆なだけで状態の数も同じ。逐次の子が 2 つ以上の形（`incremental`・`grid_*_inc_inc_r2`）と `siblings` は、この検査の外に残る。
+- CI の群 `k2a`:
+  - `abandon-late:<id>` と `abandon-never:<id>` の両方（11 件ずつ）: `poison`・`chain_fault`・`mixed_inc_req`・`rejoin`・`addchild`・`ondemand_exit_plain`・`required_exit`・`grid_line_req_req_r2`・`grid_line_dem_req_r2`・`grid_fan_req_dem_r2`・`grid_fan_dem_dem_r2`。
+  - `abandon-late:<id>` だけ（3 件）: `two_roots`・`grid_line_req_inc_r2`・`grid_line_inc_req_r2`。
+- CI の外の群 `k2a-wide`（33 件。引数なしの run と CI には入らない。手元で直列に流すと約 45 分）:
+  - `abandon-late`: 上に無い `grid_*_r2` の 12 件と、`siblings`・`mixed_req_inc`。
+  - `abandon-never`: 上に無い `grid_*_r2` のうち `grid_fan_inc_inc_r2` を除く 13 件と、`two_roots`・`mixed_req_inc`。
+  - 上限で終わらない形は、予算を下げた版を置く。`incremental_small`（定義は `incremental`、予算 (1,2,0,1,0,0)）は両方。`siblings_small`（定義と世代の上限は `siblings`、予算 (2,1,0,1,1,0)）と `grid_fan_inc_inc_small`（予算 (1,1,0,0,2,0)）は `abandon-never` だけ。
+- 群 `k1b`（今の契約の変種の検査なので、ここに置く）: `abandon-today-hazard:<id>` 15 件と `abandon-today-case` 1 件。
+- 予算は、下げた版の外は元のシナリオのまま、見限り 1 回を足し、`never` はさらに「戻らない段」1 回（`OnStabled` を含む）を足す。
+- この検査の外に残る物: `incremental` の元の予算、`siblings`・`grid_fan_inc_inc_r2` の元の予算の `never`、`grid_*_a3`、再入つきのシナリオ。
 - 見限りは、終わっていない個体の全部に、どの状態でも書ける。
 
 **静止の時の合否（完了しうる段が無い状態で見る）**
@@ -174,6 +185,11 @@ K1a の規則（program §9 の K1a の結果。code の正は `Kernel/`）に�
 - `never`・`hazard`: 「戻らない段か、自分の待ちが未決着の hook を持つ、終わっていない個体」の中に、`Abandon` をまだ呼んでいない個体が居る状態だけを除く。呼んだかどうかは port が呼び出しの時に記録し、中核の効果では数えない（何もしない `Abandon` が除外に入って通るのを防ぐ）。
 - `never` で除かれない状態: 待ち手は 0。終わっていない個体は、見限られた個体か、開いた Ready だけ。
 - `hazard` で除かれない状態: 今の L1 を全部当てる。自分の待ちが解けない hook が残れば L3。
+
+**今の契約の組（Δ を全部外した変種）での検査**
+
+- `abandon-today-hazard:<id>`: await の地図の 15 本を `AsToday()` で 2 回流す。見限りの予算が 0 なら、既定で止まる 8 本と §2.0 の 3 本の、合わせて 11 本が L1 で止まり、4 本は流れる。見限り 1 回を足せば、15 本とも `hazard` と同じ合否で流れる。
+- `abandon-today-case:stabled_exit_starts_early`: A を Add、`OnStabled` 中に Remove(A)（保留で、閉じない）、Abandon(A)。期待は「`Remove` は見限りで決着し、**`OnStabled` が戻る前に `ViewOut` が始まる**」。望む振る舞いではなく、この組で D1 が成り立たない事の記録である。Δ1 を採らないと決まれば、A2 の (a) と一緒に期待を逆にする。Δ1 を採れば、変種と一緒に消す。
 
 **検査に足す不変条件と到達の目標**
 
@@ -249,6 +265,10 @@ K1a の規則（program §9 の K1a の結果。code の正は `Kernel/`）に�
   - A3 の範囲: D3 に代価を書き、`mate_settles_early` を足した。
   - 目的の文を変えたので、目的レビューをやり直した（未関与の別 subagent。同じ系列。2 欄の原文だけ。sha256 `f1800113b6691cfefacef8e63eaade7d487cf77a9882df1998865c33e91449d1`）。1 点を除き §2.3 と一致。採らない 1 点: 「影響は対象の Scene の待ち手に限り、祖先の待ち手には祖先ごとに手段を使う」。祖先の待ち手も同じ hook で止まっており、伝播は待ち手を決着させるだけで片付けの待ちを飛ばさない。祖先ごとに呼ばせると、呼び手が閉鎖の形を知る必要が出る。
   - 影響する A2 の観点の再レビュー: しない。規則の変更は結果の 1 欄の値だけで、伝播・名前・責務・分割は変えていない。外部計画レビューの 2 巡目が差分を読む。
+- **一次レビュー**（コメント 7931106067。対象 `2545a24f`。#315 で見限りの案を出した側。凍結へ進めてよいという立場）:
+  - 1（Δ1 への依存）: 採用。3 つの主張を試作で確かめ、全部そのとおりだった。§2.0 に前提を書き、`abandon-today-*` を足した。固定例は、赤のまま置くと run 全体が失敗するので、今の振る舞いを期待に書いた記録にした。
+  - 2（「5 つとも採る」の推奨）: 推奨の取り下げは採用し、Δ ごとに K2b の差で決める文に直した。Δ1・Δ7 の行の書き直しを K2b と並べて先に行う案は採らず、K2b で頼る利用者が見つかった Δ について、戻すと決める前に行う事にした。利用者が居なければ「戻せるか」は決定を変えず、書き直した行は消えるだけだからである。
+  - 3（広い組を合格の根拠に入れる）: 採用。群 `k2a-wide` と AC-11 を足し、終わらない形には予算を下げた版を置いた。要求の子が 2 つの `grid_fan_dem_dem_r2` は CI に入れた。兄弟の形は、前の版でも `poison`・`mixed_inc_req`・`grid_fan_req_dem_r2` が合格の根拠に入っており、抜けていたのは両方とも要求の子の形と、逐次の子を含む fan である。
 - A3 統合担当: A1 と同じ主担当。
 
 ## 6. Phase B 実装結果
