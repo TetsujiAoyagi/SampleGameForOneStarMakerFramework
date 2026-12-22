@@ -253,6 +253,47 @@ namespace OneStarMaker.Tests.Foundation
         }
 
         [Test]
+        public void RollingTelemetryPayloadFrameMatchesWire()
+        {
+            var cases = new[]
+            {
+                (Name: TelemetryStartType.GcSpike, Payload: TelemetryPayload.ForEventDetail(2, 0), Frame: (int?)0),
+                (Name: TelemetryStartType.UiCost, Payload: TelemetryPayload.ForEventDetail(0, 17), Frame: (int?)17),
+                (Name: TelemetryStartType.FrameIntervalCapture,
+                    Payload: TelemetryPayload.ForFrameInterval("Cell", null, new FrameIntervalFields(unityFrame: 4, intervalMicroseconds: 100)),
+                    Frame: (int?)4),
+                (Name: TelemetryStartType.FrameIntervalSummary,
+                    Payload: TelemetryPayload.ForFrameInterval(null, null, new FrameIntervalFields(firstFrame: 0, lastFrame: 119)),
+                    Frame: (int?)null),
+            };
+
+            using (var factory = new AppLoggerFactory(_root))
+            using (var telemetry = new JsonFileTelemetrySink(factory))
+            {
+                foreach (var item in cases)
+                {
+                    telemetry.Write(new TelemetryRecord(100, 200, -1, item.Name, 1000, 1000, 0, true, null,
+                        TelemetryLevel.Summary, default, unityFrameAtEnd: 50, payload: item.Payload));
+                }
+            }
+
+            var rows = ParseLines(Directory.GetFiles(_root, "*.log").Single());
+            try
+            {
+                foreach (var item in cases)
+                {
+                    var row = rows.Single(r => r.RootElement.GetProperty("Name").GetString() == item.Name.ToString()).RootElement;
+                    var saved = row.GetProperty("PayloadUnityFrame");
+                    int? frame = saved.ValueKind == JsonValueKind.Null ? null : saved.GetInt32();
+                    Assert.That(frame, Is.EqualTo(item.Frame), item.Name.ToString());
+                    Assert.That(frame, Is.EqualTo(DebugTelemetryPayloadV1.FromPayload(item.Payload)!.UnityFrame), item.Name.ToString());
+                    Assert.That(row.GetProperty("UnityFrameAtEnd").GetInt32(), Is.EqualTo(50));
+                }
+            }
+            finally { foreach (var row in rows) row.Dispose(); }
+        }
+
+        [Test]
         public void RealtimeIoFailure_IsNotReportedAsSerializationFailure()
         {
             using (var factory = new AppLoggerFactory(_root, new FailingStream(), realtimeLogFormat: RealtimeLogFormat.Json))

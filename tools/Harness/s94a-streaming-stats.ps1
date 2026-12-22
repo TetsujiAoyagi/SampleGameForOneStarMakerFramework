@@ -209,6 +209,22 @@ function Wait-FrameCaptureEnd($directory, $offsets, $sessionId, $target, [DateTi
     throw 'The capture end was not saved within 60 seconds of observing the target Stable.'
 }
 
+function Assert-FrameCaptureReport([string]$json) {
+    # The product report is already saved. The judgment phase independently checks the raw rows.
+    $report = ConvertFrom-Json -InputObject $json -AsHashtable -ErrorAction Stop
+    if ($report -isnot [System.Collections.IDictionary]) { throw 'Frame capture CLI did not return a report object.' }
+    $comparison = $report['comparison']
+    $comparisonStatus = if ($comparison -is [System.Collections.IDictionary]) { $comparison['status'] }
+    if ($report['status'] -cne 'complete' -or $comparisonStatus -cne 'comparable') {
+        throw "Frame capture evidence is incomplete or cannot be compared (status=$($report['status']), comparison=$comparisonStatus)."
+    }
+    $start = $comparison['loadStartFrame']
+    $end = $comparison['loadEndFrame']
+    if ($null -eq $start -or $null -eq $end -or $end -le $start) {
+        throw "Frame capture must cover a load spanning more than one frame (start=$start, end=$end)."
+    }
+}
+
 $scenarioName = if ($FrameIntervals) { 's94c-frame-telemetry' } else { 's94a-stats' }
 $scenario = New-Scenario -Name $scenarioName -Checkout 'E'
 Add-ScenarioCase $scenario -Name 'built-play' -Checkout 'E' -Body {
@@ -387,7 +403,8 @@ return "restored";
     $arguments += @('--session', $sessionId)
     if ($FrameIntervals) {
         [void](Invoke-StatsCli $context $cli 'frame-interval-summary' ($arguments + @('--name', 'FrameIntervalSummary')))
-        [void](Invoke-StatsCli $context $cli 'frame-interval-capture' ($arguments + @('--frame-capture', $captureId)))
+        $report = Invoke-StatsCli $context $cli 'frame-interval-capture' ($arguments + @('--frame-capture', $captureId))
+        Assert-FrameCaptureReport $report
         return
     }
     $arguments += @('--name', 'StreamingStats', '--name', 'ScenePhase')

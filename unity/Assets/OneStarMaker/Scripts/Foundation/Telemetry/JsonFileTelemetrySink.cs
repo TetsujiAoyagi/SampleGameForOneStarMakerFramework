@@ -68,6 +68,9 @@ namespace OneStarMaker.Foundation.Telemetry
             var payloadGcGen0Delta = record.Payload.HasEventDetail ? record.Payload.GcGen0Delta : 0;
             // Scene の個体の連番（SceneLoad / SceneUnload / ScenePhase）。個体を持たない記録では 0。
             var payloadInstanceSequence = record.Payload.InstanceSequence;
+            int? payloadUnityFrame = record.Payload.HasEventDetail
+                ? record.Payload.UnityFrame
+                : record.Payload.FrameInterval.UnityFrame;
             var traceId = record.TraceId;
             var spanId = record.SpanId;
             var parentSpanId = record.ParentSpanId;
@@ -160,7 +163,7 @@ namespace OneStarMaker.Foundation.Telemetry
                 record.Payload.StreamingStats.FirstPolicyEvaluation,
                 record.Payload.StreamingStats.Priority,
                 record.Payload.StreamingStats.Outcome,
-                record.Payload.FrameInterval.UnityFrame,
+                payloadUnityFrame,
                 record.Payload.FrameInterval.FirstFrame,
                 record.Payload.FrameInterval.LastFrame,
                 record.Payload.FrameInterval.ExpectedSlots,

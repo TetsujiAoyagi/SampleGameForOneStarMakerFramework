@@ -2,10 +2,12 @@
 
 using System;
 using System.Collections;
+using System.Collections.Generic;
 using System.Linq;
 using System.Threading;
 using Cysharp.Threading.Tasks;
 using NUnit.Framework;
+using OneStarMaker.Foundation.Config;
 using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime.AssetDescriptions;
@@ -622,6 +624,70 @@ namespace OneStarMaker.Tests.SceneSystem
                 AppTelemetry.Level = level;
             }
         });
+
+        [UnityTest]
+        public IEnumerator Switch_OffDuringSpan_SuppressesObservationAndCompletes() => UniTask.ToCoroutine(async () =>
+        {
+            var savedLevel = AppTelemetry.Level;
+            var savedThresholds = AppTelemetry.Thresholds;
+            var sink = new FakeTelemetrySink();
+            int transitionMemoryAlerts = 0;
+            void CountMemoryAlert(string message)
+            {
+                if (message.Contains("after SwitchScene", StringComparison.Ordinal))
+                    transitionMemoryAlerts++;
+            }
+
+            AppTelemetry.AddSink(sink);
+            AppTelemetry.AlertStream.AlertRaised += CountMemoryAlert;
+            try
+            {
+                AppTelemetry.Thresholds = new TelemetryThresholds(new AppConfig(new IConfigProvider[] { new TransitionMemoryAlertConfig() }));
+                foreach (var finishingLevel in new[] { TelemetryLevel.Verbose, TelemetryLevel.Off })
+                {
+                    BuildSiblings();
+                    AppTelemetry.Level = TelemetryLevel.Verbose;
+                    var oldScene = await Within(Scenes.Add("A"));
+                    sink.ClearRecords();
+                    transitionMemoryAlerts = 0;
+                    var gate = new UniTaskCompletionSource();
+                    Display.ShowGate = gate;
+                    try
+                    {
+                        var transition = Transitions.Switch(oldScene, "B");
+                        Assert.That(transition.Status, Is.EqualTo(SceneTransitionStatus.Pending));
+                        Assert.That(Display.ShowCallCount, Is.EqualTo(1));
+                        AppTelemetry.Level = finishingLevel;
+                        gate.TrySetResult();
+                        var result = await Within(transition.Result);
+
+                        Assert.That(result.Status, Is.EqualTo(SceneTransitionStatus.Completed));
+                        Assert.That(result.FromEnd?.Reason, Is.EqualTo(SceneEndReason.Removed));
+                        Assert.That(result.ToOutcome?.Instance?.IsAvailable, Is.True);
+                        Assert.That(result.HistoryChange, Is.EqualTo(SceneHistoryChange.Pushed));
+                        Assert.That(Display.HideCallCount, Is.EqualTo(1));
+                        Assert.That(Transitions.IsBusy, Is.False);
+                        int expected = finishingLevel == TelemetryLevel.Off ? 0 : 1;
+                        Assert.That(sink.Records.Count(r => r.Name == TelemetryStartType.SceneTransition), Is.EqualTo(expected));
+                        Assert.That(transitionMemoryAlerts, Is.EqualTo(expected));
+                    }
+                    finally { gate.TrySetResult(); }
+                }
+            }
+            finally
+            {
+                AppTelemetry.RemoveSink(sink);
+                AppTelemetry.AlertStream.AlertRaised -= CountMemoryAlert;
+                AppTelemetry.Thresholds = savedThresholds;
+                AppTelemetry.Level = savedLevel;
+            }
+        });
+
+        private sealed class TransitionMemoryAlertConfig : IConfigProvider
+        {
+            public void Load(Dictionary<string, string> values)
+                => values["telemetry:thresholds:memoryDeltaMb"] = "-1000000";
+        }
 
         // ─── 履歴の版（AC23） ───
 
