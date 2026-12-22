@@ -58,6 +58,7 @@
 | D9 | N7 で通る出口は、`SceneState` を足さない。`LoadCanceled` を書いた個体は `PreUnloading`・`PreUnloaded` を書かず、`AfterUnloading` へ進む | `SceneLifecycleManager` の許可表は `LoadCanceled` から `AfterUnloading` だけを許す。14 値と表は変えない |
 | D10 | **N13: 閉じた個体は、退場してよくなった時点で `ViewIn` を切り離し、`ViewOut` を始める。** 切り離す歩で深さを `Active` に上げるので、`ViewOut` から始まる。切り離した後の戻りは待たず、走っている段にも触らず、失敗だけを 1 回記録する（個体が終わった後でも。成功は記録しない）。切り離すのは `ViewIn` だけで、`Logic` は今までどおり待つ。退場してよくなる前に戻れば今までどおり: 成功なら `ViewOut` を通り、失敗なら通らない | `OnStabled` と同じ扱い。退場の順（子が先）は変えない。`ViewIn` に失敗した個体へ `ViewOut` を出さないのは、O9 の決定（表示が成立しなかった View に余分な `ViewOut` を出さない）と同じ |
 | D11 | **探索の状態の数の上限（`KernelExplorer.MaxStates`）を、段 2 で 12,000,000 から 60,000,000 へ上げる。** 探索の形と予算は減らさない | N13 で `k2a-wide` の 6 件が今の上限を超える（§4 の試作。最大は 4,612 万）。形を小さくすれば上限に収まるが、base で確かめていた範囲が減る。CI の群の形は今の上限の中なので、CI のメモリは変わらない |
+| D12 | **調べた個体・候補の数を、検査の build の中だけで数える。** `Kernel/KernelScanProbe.cs` に `Look(int)` を 1 つ置き、中核の繰り返しの本体の先頭と、list・配列を端から探すか詰める呼び出し（`Remove`・`RemoveAt`・`Exists`・`FindIndex`・`IndexOf`・`ToArray`）の前で呼ぶ（後の方は要素の数を足す）。除くのは、`KernelDefinitions` の組み立てと、検査が使う `KernelSnapshot` だけ。`Look` には `[Conditional("OSM_KERNEL_SCAN_PROBE")]` を付け、数の欄（thread ごとの static）も同じ記号の `#if` の中に置く。記号を定義するのは `SceneKernelOfflineTests.csproj` だけ | 持つ数が同じでも、終わった通し番号まで空振りで回す実装は在りうる。`CountRule` は進んだ歩だけを数えるので、代わりにならない。記号の無い build（製品）では、呼び出しと数の欄が compile の時に消え、呼ばれない空の method が 1 つ残るだけ。常設の計測・履歴は足さない |
 
 - **D1 の外（保証しない事。D2 の説明文と README にも書く）。**
   - 歩の上限（10,000）は、1 回の pump 全体で数える。通知の受け手から再入した Add・Remove も、同じ pump の歩に入る。だから、1 回に閉じる個体が 1 つでも、「終わりの通知で次を Add、Added で Remove」を続ければ上限の例外になる（外部計画レビューの測定では、588 世代が終わった後）。歩の上限は上げない。
@@ -87,22 +88,22 @@
 
 見る所は 2 つ: **段 1 の commit**（費用だけ。B の担当が測り、§2.3 の表で進むか止めるかを決める）と、**最終の head**（段 2 の後。判定 C の担当が見る）。
 
-| | AC-1 | AC-2 | AC-3 | AC-4 | AC-5 | AC-6〜AC-11 |
-|---|---|---|---|---|---|---|
-| 段 1 の commit（B） | — | ○ | ○（`viewin_never_returns` を除く 5 形。base の規則は `ViewIn` の戻りを待つので、段 1 では終わらないのが正しい） | ○ | ○ | — |
-| 最終の head（C） | ○ | 段 1 の commit の記録を読む。疑いが在れば流し直す | ○（6 形） | ○ | ○ | ○ |
+| | AC-1 | AC-2 | AC-3 | AC-4 | AC-5 | AC-6〜AC-8・AC-10・AC-11 | AC-9 |
+|---|---|---|---|---|---|---|---|
+| 段 1 の commit（B） | — | ○ | ○（`viewin_never_returns` を除く 5 形。base の規則は `ViewIn` の戻りを待つので、段 1 では終わらないのが正しい） | ○ | ○ | — | (6) だけ ○（B が見る） |
+| 最終の head（C） | ○ | 段 1 の commit の記録を読む。疑いが在れば流し直す | ○（6 形） | ○ | ○ | ○ | ○ |
 
 | AC | 条件 | 対象 | 失敗経路 |
 |---|---|---|---|
-| AC-1 | (1) `git diff --name-only <base> <head>` が、`Kernel/`、`unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core/`、`tools/SceneKernelOfflineTests/`、`.github/workflows/offline-checks.yml`（群の追加だけ）、`docs/` だけ。(2) `rg -n "SceneSystem\.Kernel" unity/Assets --glob '!**/SceneSystem/Kernel/**' --glob '!**/Tests/Scene/KernelComparison/**'` が 0 件 | I1 | 製品の file を変えるか、製品が中核を参照すると出る |
+| AC-1 | (1) `git diff --name-only <base> <head>` が、`Kernel/`、`unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core/`、`tools/SceneKernelOfflineTests/`、`.github/workflows/offline-checks.yml`（群の追加だけ）、`docs/` だけ。(2) `rg -n "SceneSystem\.Kernel" unity/Assets --glob '!**/SceneSystem/Kernel/**' --glob '!**/Tests/Scene/KernelComparison/**'` が 0 件。(3) `git grep -l OSM_KERNEL_SCAN_PROBE -- ':!docs'` が、`KernelScanProbe.cs` と `SceneKernelOfflineTests.csproj`（と、tools の README）だけ | I1 | 製品の file を変えるか、製品が中核を参照するか、走査の数え方が製品の build で有効になると出る |
 | AC-2 | **段 1 の commit** で、base に在る検査が全部 `PASS` し、`explore:`・`explore-today:`・`hazard:`・`abandon-*`（`k2a-wide` を除く）の各 id の `states`・`transitions`・`c1`・`quiescent`・`prunes`・`effects`（§5。遷移ごとの効果の列の hash の和。待ち手の番号と決着の値を含む）が base と同じ。base の値は、base の検査に `effects` の出力だけを足した写しで取る。`GeneratedCases.cs` は base と同じ byte。状態の検査 S29（§5）の違反が 0。段 1 で足す `case:removed_again_after_release_failure` が `PASS`（base の中核でも `PASS` する） | I2 | 状態が変われば数が、効果の種類・順・値と、待ち手の決着の順・値が変われば `effects` が、一覧に終わった個体が残るか並びが変われば S29 が変わる。終わった後に解放の失敗を失えば、足す例が `FAIL` |
-| AC-3 | `cost:roundtrip_<形>` 6 件（§5）が `PASS`: 2 往復の後と 1,024 往復の後で、中核から辿れる object の数と、辿った list・配列の要素の数の和が、それぞれ同じ。持つ個体は生きている物だけ | E1 | 一覧・子の一覧・名前の列・控えのどれかに終わった個体が残るとどちらも増える。空いた席や id だけを残すと、要素の数が増える（走査の量はこれに比例する） |
+| AC-3 | `cost:roundtrip_<形>` 6 件（§5）が `PASS`: 2 往復の後と 1,024 往復の後で、中核から辿れる object の数と、辿った list・配列の要素の数の和が、それぞれ同じ。持つ個体は生きている物だけ。さらに、**2 回目の 1 往復と 1,025 回目の 1 往復で、中核が調べた個体・候補の数（D12。Add の呼び出しから Remove の戻りまで）が同じ** | E1 | 一覧・子の一覧・名前の列・控えのどれかに終わった個体が残るとどちらも増える。空いた席や id だけを残すと、要素の数が増える。何も残さずに終わった通し番号まで回すと、調べた数が増える |
 | AC-4 | `cost:limit_<形>` 5 件（§5）が `PASS`: D1 の条件で、256 個体の親を 1 回の `Remove` で外すと、例外が出ず、戻った時に全個体が終わっている | E2 | 歩の上限の例外か、残った個体で `FAIL` |
-| AC-5 | `--measure-cost` の、256 個体の撤去の 5 形の中央値が全部 50 ms 以下。測り方: Release、この PC、ほかの重い process（Unity・build・ほかの検査）が無い時。形ごとに、木を作り直しながら暖機 5 回の後に 5 回流し、`Remove` の呼び出しから戻るまでだけを計る。超えた時は、ほかの負荷が無い事を確かめて 1 回だけ取り直し、2 回目も超えたら不合格 | E2（性能を出す） | 仲間の問いを個体ごとに数え直す（base は 146〜210 ms）と超える |
+| AC-5 | `--measure-cost` の、256 個体の撤去の 5 形の中央値が全部 50 ms 以下。測り方: Release、この PC、ほかの重い process（Unity・build・ほかの検査）が無い時。形ごとに、木を作り直しながら暖機 5 回の後に 5 回流し、`Remove` の呼び出しから戻るまでだけを計る。超えた時は、ほかの負荷が無い事を確かめて 1 回だけ取り直し、2 回目も超えたら不合格。**50 ms は、.NET 単体で明らかに重い案を落とす基準で、Unity の上の性能の合格を意味しない**（1 frame の予算より長く、Unity の側の仕事を含まない） | E2（明らかに重い案を落とす） | 仲間の問いを個体ごとに数え直す（base は 146〜210 ms）と超える |
 | AC-6 | `case:` のうち §5 の「変わる期待」1 件と、足す 8 件が、前から・後ろからの 2 つの中核の両方で `PASS` | E3・E4・I4 | 出口が来ない・2 回来る・失敗した個体に来る・順が違うと `FAIL` |
 | AC-7 | 最終の head の引数なしの run が全部 `PASS`（状態の検査 S21・S28・S29 を含む）。`k2a-wide` も全部 `PASS`（分けて流してよい）。`INCOMPLETE` が在れば GO にせず、§2.3 の「予算の判断待ち」にする | I4・E3・E4 | 出口を残して終わると S21、退場できるのに `ViewIn` を待つと S28、順が違うと S1・S2・S6・S14・S16 |
 | AC-8 | §5 の patch の各々を最終の head に当てると、名指しの検査が `FAIL` を出し、終了コードが 0 でない | I5 | `PASS` のままなら、検査がその規則を守っていない |
-| AC-9 | 判定 C の担当が code を読み、(1) 閉じる規則が 2 つ（`ClosingReason`）、(2) 下りへ移る所が `Step` の 1 箇所、(3) 出口を始めるのが `StepDown` だけ、(4) 段 2 で足した分岐に子の種類・定義の順・閉じた理由が無い（D5 の欄は定義の持ち物の子の事実で、これに当たらない）、(5) 歩の上限が 10,000 のまま、を確かめる | I3 | N7・N13 の専用の道が在れば反する |
+| AC-9 | 判定 C の担当が code を読み、(1) 閉じる規則が 2 つ（`ClosingReason`）、(2) 下りへ移る所が `Step` の 1 箇所、(3) 出口を始めるのが `StepDown` だけ、(4) 段 2 で足した分岐に子の種類・定義の順・閉じた理由が無い（D5 の欄は定義の持ち物の子の事実で、これに当たらない）、(5) 歩の上限が 10,000 のまま、(6) `Kernel/` の繰り返しと、端から探すか詰める呼び出しが、D12 の除く物のほかは全部 `Look` で数えられている、を確かめる。(6) で見る行は、表の下に書く | I3・E1 | N7・N13 の専用の道が在れば (1)〜(4) に反する。数えない繰り返しで終わった物を回せば (6) に反する |
 | AC-10 | 最終の head の CI で `SceneKernelOfflineTests` の群の job が全部成功し、どの job も 20 分以下で（超えたら §2.3 のとおり群を分け直す。中核の反証には数えない）、`--list` の和が、引数なしの run の全 id と一致して重なりが無い | E5 | 上限の超過か、どの群にも入らない id が出る |
 | AC-11 | Unity の `-Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'` の run が failed 0 | I1・I5 | 中核・adapter が Unity の C# で compile できない、台本の写しの期待が崩れる |
 
@@ -110,6 +111,12 @@
 
 - AC-2: 数が全部同じで `seconds` だけが違えば合格。`states` が 1 でも違えば不合格。N7・N13 は状態を変えるので、この比較は段 1 の commit だけに当てる。
 - AC-3: 1 往復目は最初の配列の確保を含みうるので、2 往復目を基準にする。戻らない `OnStabled`・`ViewIn` を残した個体は、port が参照を捨てれば数に入らない。
+- AC-9 の (6): 次の行を全部見る。
+
+  ```text
+  rg -n "\b(for|foreach|while|do)\b|\.(Exists|Contains|Remove|RemoveAt|Find\w*|IndexOf|ToArray|Any|All|Where)\(" unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel
+  ```
+
 - AC-6: `ViewOut` は `ViewIn` の戻りより先に始まってよい。閉じた個体の子がまだ退場していない間に始まれば不合格。
 
 ### 2.3 停止規則
@@ -125,6 +132,7 @@
 
 - **予算の判断待ち:** 最終の head の検査が、状態の数の上限（D11 の 60,000,000）で `INCOMPLETE` になった時は、GO にしない。中核の反証（`FAIL`）とも数えず、検査の予算の問題として止め、owner に返す。
 - 段 2 が、I3 を保てない（3 つ目の閉じる規則、2 つ目の片付けの始まりが要る）と分かったら、段 1 の結果を残して止め、同じく owner に報告する。
+- **別の寿命管理を作らない。** 上限の外の規模、再入の連鎖、費用の基準を救うために、個体ごとの進捗の台帳や、途中から再開する手順を足さない。足さないと基準を満たせないと分かった時は、保証の範囲と費用の見直しとして止め、owner に返す。
 - CI の所要だけが超えた時は、検査ごとの所要を直前の run と比べ、runner の揺れか増えた分かを分けてから、群を分け直す（合否に入れない決定）。
 
 - ここでは答えない問いと行き先: Unity の上の費用（最後の 64 往復が最初の 1.2 倍以内、上限の規模の撤去が今の 2 倍以内）と、落ちた test の後ろの保証は、program §9「次の作業」の 2。
@@ -138,23 +146,25 @@
 
 | file | 責務の変化 | 行数（現在 → 予想） |
 |---|---|---|
-| `Kernel/SceneKernel.cs` | 相手を個体の参照で受ける。終わった個体を一覧と親から外す。控えを周の始めと pump の終わりに空にする。閉鎖は写しを回す。論理の段の中断で深さを進める 1 行（D8）。`ViewIn` の切り離しと、その遅い戻りの記録。上限の説明文 | 1,279 → 1,310 |
+| `Kernel/SceneKernel.cs` | 相手を個体の参照で受ける。終わった個体を一覧と親から外す。控えを周の始めと pump の終わりに空にする。閉鎖は写しを回す。論理の段の中断で深さを進める 1 行（D8）。`ViewIn` の切り離しと、その遅い戻りの記録。上限の説明文。`Look` の呼び出し（D12） | 1,279 → 1,350 |
 | `Kernel/KernelMateScan.cs`（新） | 1 周の間だけ、閉鎖の根ごとの「仲間が全部退場したか」「全部の実体が外れたか」を覚える。判定の式は `KernelGuards` の純粋な関数を呼び、自分で持たない。参照は `KernelMateScan` → `KernelGuards` の一方向で、控えを使うのは `SceneKernel`。寿命は pump の 1 周で、pump の外では空 | 0 → 70 |
+| `Kernel/KernelScanProbe.cs`（新） | 調べた数を、検査の build の中だけで数える（D12）。ほかの型を参照しない | 0 → 25 |
 | `Kernel/KernelInstance.cs` | 定義の持ち物の子の事実（D5）と、切り離した `ViewIn` の印。終わった後に残す物の説明を直す | 133 → 150 |
-| `Kernel/KernelGuards.cs` | 仲間の問い 2 つを、答えを引数で受ける形にする（控えの型を知らない）。作った子の問いが D5 の欄を読む。「論理の hook が走っていない」の説明に、切り離した `ViewIn` が走っていてよい事を足す | 416 → 400 |
+| `Kernel/KernelGuards.cs` | 仲間の問い 2 つを、答えを引数で受ける形にする（控えの型を知らない）。作った子の問いが D5 の欄を読む。「論理の hook が走っていない」の説明に、切り離した `ViewIn` が走っていてよい事を足す。`Look` の呼び出し | 416 → 415 |
+| `Kernel/KernelRequests.cs`・`KernelNameSlots.cs`・`KernelDefinitions.cs` | `Look` の呼び出し（D12）と、個体の参照での受け渡し | 各 +1〜10 |
 | `Kernel/KernelStageTable.cs` | 論理の行の「出口が要るのは」の値は変えず、中断の時も要る事を説明に足す。`ExitStatesOnlyAfterLogic` は、書く側が「出口の始めに書いた時だけ終わりも書く」の 1 式になるので消す | 99 → 95 |
 | `Kernel/KernelContracts.cs`・`KernelSnapshot.cs` | port の口と効果が個体の参照を渡す。写しは、終わった個体を呼び手から受け取る | 238 → 242、79 → 80 |
 | `Tests/…/KernelComparison/Core/` の `KernelDriver.cs`・`KernelCopyExpectations.cs`・`ComparisonCases.cs`・`GeneratedCases.cs` | adapter が個体の参照を持つ。N7 で変わる 1 つの期待。生成した台本の作り直し（段 2 の後） | 516 → 525 ほか |
 | `tools/SceneKernelOfflineTests/` の `KernelCostChecks.cs`（新） | `cost:` の検査 11 件と `--measure-cost` | 0 → 190 |
-| 同 `FakeKernelPort.cs`・`KernelInvariants.cs`・`KernelContractCases.cs`・`KernelExplorer.cs`・`KernelScriptGenerator.cs`・`Program.cs`・`README.md` | 偽の port が個体の参照を持つ（終わった個体も。だから探索の鍵は、終わった個体の記録を今までどおり見る）。`effects` の入力、S28、契約の例、群の追加 | 各 +5〜60 |
+| 同 `FakeKernelPort.cs`・`KernelInvariants.cs`・`KernelContractCases.cs`・`KernelExplorer.cs`・`KernelScriptGenerator.cs`・`Program.cs`・`README.md`・`SceneKernelOfflineTests.csproj` | 偽の port が個体の参照を持つ（終わった個体も。だから探索の鍵は、終わった個体の記録を今までどおり見る）。`effects` の入力、S28、契約の例、群の追加 | 各 +5〜60 |
 
-- `SceneKernel.cs` は 500 行を超えているが、pump・API・効果の順が 1 つの規律である事（K1a の非分割の理由）は変わらない。増分は 3% 未満。
+- `SceneKernel.cs` は 500 行を超えているが、pump・API・効果の順が 1 つの規律である事（K1a の非分割の理由）は変わらない。増分は 6% 未満。
 - 依存の向き・asmdef・公開面は変わらない。新しい `.cs` には `.meta` を付ける。
 
 ## 4. 実装計画
 
 - 順序:
-  1. `cost:` の検査を先に足し、base の中核で `cost:roundtrip_*` が全部 `FAIL` になる事を §6 に記録する（P1・P2 の形そのもの）。`cost:limit_*` は base でも `PASS` する（遅いだけ。1 回で終える事は P5 が守る）。base の `effects` もここで取る。`case:removed_again_after_release_failure` もここで足し、base の中核で `PASS` する事を見る。
+  1. `cost:` の検査と D12 の数え方を先に足し、base の中核で `cost:roundtrip_*` が全部 `FAIL` になる事を §6 に記録する（P1・P2 の形そのもの）。`cost:limit_*` は base でも `PASS` する（遅いだけ。1 回で終える事は P5 が守る）。base の `effects` もここで取る。`case:removed_again_after_release_failure` もここで足し、base の中核で `PASS` する事を見る。
   2. **段 1**: D3〜D6 と、adapter・偽の port の直し。AC-2〜AC-5 を確かめて **commit する**。満たせなければここで止める。
   3. **段 2**: D8〜D11、S28、契約の例。`--write-generated` で台本を作り直す（N13 で状態の数が変わる）。
   4. CI の群を分ける。README と、`PumpStepLimit` の説明文に上限を書く。
@@ -174,14 +184,17 @@
 
   - **外部計画レビューの反映で試した事（2026-12-23）:** `case:removed_again_after_release_failure` は、base・段 1・段 2 の試作で `PASS` し、P23 を当てた段 1 と段 2 で `FAIL`。P23 は、ほかの `case:`・`abandon-case:` を 1 件も赤にしない（この例が無ければ通り抜けた）。遅い成功まで固定した `case:viewin_waits_for_children` は、段 2 で `PASS`、P16 で `FAIL`。待ち手の番号と決着の値を足した `effects` は、上と同じ 32 件で base と段 1 が同じ。合流した要求の決着の順だけを逆にした段 1 では、状態と遷移の数が同じまま `effects` が変わった。
   - この反映で、探索の形・予算・鍵・中核の code は変わらない（足したのは契約の例 1 件、例 1 件の歩、出力だけに使う hash の入力）。だから上の 273 件と、流し直し中の `k2a-wide` は、これを理由に流し直さない。
+  - **走査の数（D12。段 2 の試作に 繰り返し 53 か所と、端から探すか詰める呼び出し 10 か所の数え方を足した）:** 往復の 6 形で、調べた数は 2 回目・1,024 回目・1,025 回目が全部同じ（`child` 175、`root` 124、`root_with_required` 630、`logic_failed` 128、`stabled_never_returns` 172、`viewin_never_returns` 162）。P24 を、pump の周で回す形と、Add で回す形の 2 通りで当てると、object と要素の数は 6 形とも元と同じまま、調べた数だけが増えた（`child` は 235 → 20,695 と 177 → 1,200）。記号を定義しない build の DLL に、数の欄は無かった。
+  - D12 は数を足すだけで、中核の判断と探索の鍵・形・予算に触らない。数え方を足した試作で `case:`・`abandon-case:` の全部と `explore:single_plain`・`hazard:incremental_stabled_awaits_parent_removal` を流し、全部 `PASS`、探索 2 件の `states`・`transitions`・`c1`・`quiescent` は足す前と同じだった。だから 273 件と `k2a-wide` は、これを理由に流し直さない。
 
 ## 5. テストとレビュー計画
 
 **`cost:` の検査（新）。** port は、段の開始の中で同期に結果を返し、個体の参照を持たない。
 
-- `cost:roundtrip_<形>`（1,024 往復）: `child`（Ready の親の下の要求の子）、`root`（親の無い個体）、`root_with_required`（必須の子と、その必須の子を持つ親ごと）、`logic_failed`（論理の段が毎回失敗する子）、`stabled_never_returns`・`viewin_never_returns`（その段が戻らないまま外した子）。
+- `cost:roundtrip_<形>`（1,025 往復。object と要素は 2 回目と 1,024 回目の後、調べた数は 2 回目と 1,025 回目の往復で取る）: `child`（Ready の親の下の要求の子）、`root`（親の無い個体）、`root_with_required`（必須の子と、その必須の子を持つ親ごと）、`logic_failed`（論理の段が毎回失敗する子）、`stabled_never_returns`・`viewin_never_returns`（その段が戻らないまま外した子）。
 - `cost:limit_<形>`（256 個体）: `fan`（親と要求の子 255）、`fan_env`（子とその子の対。季節とセルの形）、`chain`（1 列に 256 段）、`required_fan`、`required_chain`。
 - object と要素の数え方: 中核と、中核の型の static の field から、field を全部辿る。list は `Count`、配列は長さを要素の数に足す（list の空きの容量は数えない）。偽の port・delegate・文字列は辿らない。
+- 調べた数は、往復の直前と直後の `KernelScanProbe` の差で取る。偽の port の仕事は数に入らない（`Look` は中核の中だけに在る）。
 - `--measure-cost`: 同じ 5 形を 5 回ずつ流し、中央値と最大を出す。検査ではなく、CI で流さない（runner の速さで結果が変わるため）。
 
 **変わる期待（今の契約の例のうち 1 件。K1b の台本の写しの期待 `KernelCopyExpectations.cs` も同じ）**
@@ -244,8 +257,9 @@
 | P21 | 論理の段は、失敗でも出口が要るとする | AC-6 | `case:load_failure_then_release_failure` |
 | P22 | 論理の段の失敗でも、個体が先に閉じていれば出口が要るとする | AC-6 | `case:loaded_fails_after_close_no_exit` |
 | P23 | 個体が終わって一覧から外れる時に、object の `SubtreeReleaseFailed` を消す（最初の決着は正しく渡る） | AC-6 | `case:removed_again_after_release_failure` |
+| P24 | 終わった個体を捨てるが、これまでに振った通し番号の全部を、pump の周ごと（または Add ごと）に回す。回す所は D12 のとおり数える（数えない形は AC-9 の (6) が見る） | AC-3 | `cost:roundtrip_child` |
 
-試作で P3〜P23 を当て、名指しの検査が赤になる事を見た（P5 と P19 は、`cost:` と同じ形の測定で、残った個体と増えた数として出た）。P1・P2 は base の振る舞いと同じ形なので、B が §4 の 1 で見る。P9・P10・P16・P21・P22・P23 は、D8 を直した後の試作で見た。ほかは直す前の試作で見た物で、当て直していない。
+試作で P3〜P24 を当て、名指しの検査が赤になる事を見た（P5・P19・P24 は、`cost:` と同じ形の測定で、残った個体と増えた数として出た）。P1・P2 は base の振る舞いと同じ形なので、B が §4 の 1 で見る。P9・P10・P16・P21〜P24 は、D8 を直した後の試作で見た。ほかは直す前の試作で見た物で、当て直していない。
 
 - 差し戻し中の起点: .NET は `--only` で触った id と `cost:`。Unity は `-Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'`。
 - 判定必須テスト: (1) 段 1 の commit で（B が）引数なしの run 1 回と `--measure-cost`、base の写し（`effects` の出力を足した物）の引数なしの run 1 回と、その比較（AC-2〜AC-5）。(2) 最終の head で引数なしの run 1 回（AC-3・4・6・7）、`--group k2a-wide` 1 回（AC-7。約 3.5 時間、空きメモリ 12 GB 以上。最大の `abandon-never:grid_line_inc_inc_r2` は、ほかの重い process と並べない）、`--measure-cost` 1 回（AC-5）。群に分けて並べて流してよい。(3) patch の run（AC-8）は名指しの id だけ。(4) Unity は `pwsh tools/run-tests.ps1 -Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'` 1 回（AC-11）。
@@ -290,6 +304,15 @@
 | 補足 b. P16 の名指しの入力が `ViewOut` の開始までしか無い | 採用。遅い成功を返し、`LateFailureRecorded` が増えない所まで固定した |
 | 補足 c. §1 の「必ず」を E3 と揃える | 採用。D8 が中断と hook 自身の例外を分ける事は妥当とされた |
 | 補足 d. AC-7 の「不合格」と §2.3 の「合否保留」を揃える | 採用。「GO にしない。予算の判断待ち」に揃えた。D11 の上限の引き上げに異論は無い |
+
+同じ PR の 2 通目（2026-12-22T22:47Z。「性能と単純さについての提案」。読んだ head は `6d5cec25`）。
+
+| 提案 | 採否 |
+|---|---|
+| 1. 長時間の出入りで、実際の走査の量が増えない事まで見る。`CountRule` は代わりにならない。製品に常設の計測は要らない | 採用。AC-3 に調べた数の比較を足し、数え方と置き場を D12、数え漏れを AC-9 の (6)、誤った実装を P24 に書いた。試作で、持つ数が同じまま調べた数だけが増える事を見た |
+| 2. 50 ms は、.NET 単体で明らかに重い案を落とす基準に留める | 採用。AC-5 に書いた。Unity・Player の測定はこのスライスに足さない。後の測り方は program §9「次の作業」に書いた |
+| 3. 性能のために別の寿命管理を作らない | 採用。§2.3 に、台帳や再開の手順を足さずに止めて返す規則を書いた |
+| 4. #326 と `未確認` の追加測定の後に、製品の側の改修へ進むかを一度判断する。最終の採否は別に残す | 採用。program §9「次の作業」の 2 の後に、中間の判定を置いた |
 
 ## 6. Phase B 実装結果
 
