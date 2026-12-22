@@ -3,11 +3,12 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 統合案。外部計画レビュー 2 巡で阻害なし。一次レビューも反映済み。owner の凍結の前）
+- status: `A`（A3 凍結版。revision 1。A2 の 3 件、Draft PR の外部計画レビュー 3 巡と一次レビューを反映した）
 - branch: `claude/scene-kernel-k2a`（PR の base は `develop`）
 - implementation base commit: `8faa0630`（2026-12-22 の `origin/develop`。PR #320 のマージの後）。code の事実と行番号はこの commit の値
 - implementation head commit: 未固定
-- A3 凍結記録: `未凍結`
+- A3 凍結記録: 承認者 owner（root）、2026-12-22、対象 revision 1（この commit）。根拠: 主担当の会話で owner が「新しく来たコメントを確認して対応したら凍結」と指示した
+- workflow task: 未開始（B の着手の時に `start` する）
 - risk: `normal`。理由: 中核は製品から呼ばれない（K1a の I1 のまま。§2 の I1）。公開 API・asmdef・`SceneState`・寿命の製品の code を変えない。誤りが残っても製品へは届かず、製品へ配線する K2c は `high` で全部の工程を通す。検査そのものが対象なので、誤った実装の patch と、見限りの無い中核で赤になる事を受け入れ条件に置く
 - owner: root（依頼者）
 - created: 2026-12-22
@@ -18,10 +19,10 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: owner の凍結判断。凍結の後は Phase B の実装
-  - 次の作業: 凍結の承認を §0 に記録し、凍結版を commit する
+  - 次の Phase・役割: Phase B（実装）
+  - 次の作業: `workflow-task start` の後、§4 の順に実装する。検査を先に足して赤を記録し、規則は §2.3 から書く
   - 読む範囲: 全体
-  - 必要な権限: git の commit と作業 branch への push
+  - 必要な権限: .NET の run、§5 の起点 filter の Unity の限定 run、git の commit と作業 branch への push
   - 停止規則: §2 の停止規則
   - 引き渡さないもの: 主担当の試作の code（§4 の「試作」。捨てる物で、B は §2.3 から書く）
 
@@ -82,14 +83,14 @@
 |---|---|---|---|
 | AC-1 | (1) `git diff --name-only <base> <head>` が、`Kernel/` の file、`tools/SceneKernelOfflineTests/`、`.github/workflows/offline-checks.yml`（matrix の群 `k2a` の項の追加と、直前の群の comment の更新だけ）、`docs/handoff/` だけである。(2) `rg -n "SceneSystem\.Kernel" unity/Assets --glob '!**/SceneSystem/Kernel/**' --glob '!**/Tests/Scene/KernelComparison/**'` が 0 件 | I1 | 製品の code が中核を参照すると (2)、製品の file を変えると (1) に出る |
 | AC-2 | head の引数なしの run で、base に在る検査の id が全部在って `PASS`。base と head の両方で流した時、`explore:`・`explore-today:`・`hazard:` の各 id の `states`・`transitions`・`c1`・`quiescent`・`prunes` が同じ | I2 | 見限りの無い入力で状態や効果が増減すると、数が変わる |
-| AC-3 | 同じ run で `abandon-never:<id>` と `abandon-late:<id>`（§5 の表の全 id）が `PASS` | E1・E2・I3 | 待ち手が残れば L1 か S25、印の過不足は S26、受理の過不足は S27、寿命の規則が破れれば S1〜S23・R4、見る順で変われば C1 の違反になる。空振りは到達の目標で落ちる |
+| AC-3 | 同じ run で、§5 の CI の群 `k2a` の `abandon-late:<id>` 14 件と `abandon-never:<id>` 11 件が `PASS`（`k2a-wide` の 33 件は AC-11） | E1・E2・I3 | 待ち手が残れば L1 か S25、印の過不足は S26、受理の過不足は S27、寿命の規則が破れれば S1〜S23・R4、見る順で変われば C1 の違反になる。空振りは到達の目標で落ちる |
 | AC-4 | 同じ run で `abandon-hazard:<id>` 15 件が `PASS` | E3 | 決着しなければ、hook が戻れず L3 の違反になる |
 | AC-5 | 同じ run で `abandon-case:<id>` 18 件（§5）が、前から・後ろからの 2 つの中核の両方で `PASS` | E1・E2・I3 | 結果の値・理由・効果の順が期待と違えば `FAIL` |
 | AC-6 | §5 の patch の各々を head に当てると、名指しの検査が `FAIL` の行を出し、終了コードが 0 でない | I4 | `PASS` のままなら、検査がその規則を守っていない |
 | AC-7 | 判定 C の担当が code を読み、(1) 閉じる規則が 2 つのままで、(2) 出口を始めるのが下りの枝の 1 箇所だけで、(3) `Complete`・`Step`・`StepDown` と、`KernelGuards.cs` の入る・出る guard が見限りを読まない、を確かめる | I3・D4 | 見限りの時だけの片付けの道を足すと (2)(3) に反する |
 | AC-8 | head の CI で `dotnet-offline-tests (SceneKernelOfflineTests, …)` の群 `k1a`・`k1b`・`k2a` が成功し、`--list` の和が、引数なしの run の全 id と一致して重なりが無い。`k2a-wide` は引数なしの run と CI に入らない | E4 | 上限の超過か、どの群にも入らない id が出る |
 | AC-10 | 同じ run で `abandon-today-hazard:<id>` 15 件と `abandon-today-case:stabled_exit_starts_early` が `PASS`（期待は §5） | §2.0 の前提 | 今の契約の組で止まる本数や、見限った後の流れ方が期待と違えば `FAIL` |
-| AC-11 | 判定 C の担当が、最終の head で `--group k2a-wide` を流し、§5 の表の全 id が `PASS`。`INCOMPLETE` は不合格。複数の process に分けて流してよい | E1・E2・I3 | CI に収まらない形の違反は、ここにだけ出る |
+| AC-11 | 判定 C の担当が、最終の head で `--group k2a-wide` を流し、§5 の `k2a-wide` の 33 件が全部 `PASS`。`INCOMPLETE` は不合格。複数の process に分けて流してよい | E1・E2・I3 | CI に収まらない形の違反は、ここにだけ出る |
 | AC-9 | 判定 C の担当が、検査の code を §5 の表と 1 件ずつ照合し、対象の id・予算・期待が一致する | I4 | 期待を code で省く、予算を下げると食い違う |
 
 合格例と不合格例:
@@ -123,7 +124,7 @@ K1a の規則（program §9 の K1a の結果。code の正は `Kernel/`）に�
 - A3 後の例外承認: なし
 - 決定記録: なし
 - 本文へ転記した実装制約: `Kernel/` の全 `.cs` の先頭に `#nullable enable`。`record` を使わない。`UnityEngine`・UniTask・`#if` を使わない（.NET の検査が link する）。新しい `.cs` に `.meta` を付ける。asmdef を変えない。
-- 未決事項: なし（凍結の判断だけが owner に残る。D2 はコメントの案と違うので、外部計画レビューで特に見てほしい）
+- 未決事項: なし
 
 ## 3. 責務マップ
 
@@ -217,7 +218,7 @@ K1a の規則（program §9 の K1a の結果。code の正は `Kernel/`）に�
 | `known_release_failure` | Ready の P と要求の子 X・Y で Remove(P)・Remove(Y)、X の `PhysicalUnload` が失敗して X が終わる、Y の `PreLoadExit` 中に Abandon(Y)、もう 1 度 Remove(P) | P の `Remove` は 2 回とも見限りで、解放の失敗は真。Y の `Remove` は見限りで、解放の失敗は偽 |
 | `failed_middle_not_ended` | P・X（P の要求の子）・L（X の要求の子）を全部 Ready にして Remove(P)。X の `PhysicalUnload` が失敗、L の `PhysicalUnload` は成功、L の `PreLoadExit` 中に Abandon(L)、Remove(X)、Remove(L) | X は隔離されたがまだ終わらない。P と X の `Remove` は見限りで、解放の失敗は真。L は見限りで偽 |
 | `two_hung_siblings` | Ready の P の要求の子 X・Y を別々に Remove、両方の `LogicExit` 中に Abandon(X)、Abandon(Y)。X だけ終わらせて `Add(Y)`・`Add(X)`、Y も終わらせて `Add(Y)` | Y の `Remove` は Abandon(Y) まで決着しない。X が終わった後、`Add(X)` は受理、`Add(Y)` は拒否。Y が終われば受理。P は Ready のまま |
-| `mate_settles_early` | 同じ形で X・Y が両方とも `PreLoadExit` に入った後に Abandon(X)。Y の `PreLoadExit` が成功し、`ScopeRelease` が失敗、もう 1 度 Remove(P) | Y の `Remove` は Abandon の時に見限りで決着し、解放の失敗は偽。Y は X を待たずに `ReleaseFailed` で終わり、名前 Y は隔離。後の P の `Remove` は解放の失敗が真 |
+| `mate_settles_early` | Ready の P と要求の子 X・Y で Remove(P)、次に Remove(Y)（X・Y は同じ閉鎖の仲間）。X・Y が両方とも `PreLoadExit` に入った後に Abandon(X)。Y の `PreLoadExit` が成功し、`ScopeRelease` が失敗、もう 1 度 Remove(P) | Y の `Remove` は Abandon の時に見限りで決着し、解放の失敗は偽。Y は X を待たずに `ReleaseFailed` で終わり、名前 Y は隔離。後の P の `Remove` は解放の失敗が真 |
 | `abandon_inside_notice` | Remove(P) の後、D の `PreUnloading` の通知の受け手の中で D を Abandon | 外から呼んだ時と同じ決着になる |
 
 **誤った実装の patch**（file は判定 C の担当が言明から書く）
@@ -243,7 +244,7 @@ K1a の規則（program §9 の K1a の結果。code の正は `Kernel/`）に�
 | P16 | 見限りの結果の解放の失敗を、終わった子孫だけから数える | AC-5 | `abandon-case:failed_middle_not_ended` |
 
 - 差し戻し中の起点: .NET は `--only` で触った id。Unity は `-Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'`。
-- 判定必須テスト: .NET の引数なしの run 1 回（AC-2〜AC-5）と base の run 1 回（AC-2 の比較）。Unity は `pwsh tools/run-tests.ps1 -Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'` 1 回（中核が Unity の C# で compile でき、K1b の比較が動く事）。
+- 判定必須テスト: .NET の引数なしの run 1 回（AC-2〜AC-5、AC-10）、最終の head で `--group k2a-wide` 1 回（AC-11。分けて流してよい）、 base の run 1 回（AC-2 の比較）。Unity は `pwsh tools/run-tests.ps1 -Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'` 1 回（中核が Unity の C# で compile でき、K1b の比較が動く事）。
 - 全回帰ゲートの適用除外: なし。実行条件: `-WithGraphics` を付けて最終の head で 1 回。
 - 操作・実行時・目視条件の検証経路: なし。未知の操作経路: なし。人間の判断が必要な条件: なし。高コスト証拠: なし。
 - 判定 C の照合 script の方式: なし（program の出力の行と終了コードを読む）。
@@ -276,7 +277,7 @@ K1a の規則（program §9 の K1a の結果。code の正は `Kernel/`）に�
 - **外部計画レビュー 2 巡目**（コメント 7931369750。対象 `2545a24f`）: 1 巡目の 3 件は解消、修正差分に計画を止める指摘は無し。残りの指摘も全部採用した。
   - 解放の失敗の数え方を、部分木に確定した失敗が居るか、に決めた。`failed_middle_not_ended` と P16 を足した。
   - 見限り 2 回の固定例 `two_hung_siblings` を足し、伝播で印の付いた個体への `Abandon` は `false` と決めた。伝播の呼び出しの箇所を §3 で書き直した。
-  - この巡の後の変更（一次レビューの反映と、上の 2 つ）は、外部のレビューを通っていない。規則の変更は結果の 1 欄の数え方だけで、試作で確かめた。3 巡目は求めない。
+- **外部計画レビュー 3 巡目**（コメント 7931749918。対象 `c239f09e`。2 巡目の後の変更を含めて読んだ）: 前の指摘は解消、設計の阻害は無し。文言の 2 点を採用した。AC-3 が `k2a-wide` まで要求して AC-8 と矛盾していたので、CI の群に限った（判定必須テストにも AC-11 の run を書いた）。`mate_settles_early` の入力列を、同じ閉鎖になる順で明記した。規則・期待・予算は変えていない。
 - A3 統合担当: A1 と同じ主担当。
 
 ## 6. Phase B 実装結果
