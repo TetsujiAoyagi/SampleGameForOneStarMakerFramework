@@ -422,7 +422,9 @@ namespace SampleGame.InGame.Streaming
             StopBranchIssuers();
             _majorEventDriver = new MajorEventDriver(_scenes, season, seasonResource, _logger);
             // backend は枝ごとに作り、親（この枝の季節の個体）を差し替えない。停止ゲートは controller の停止の印だけを読む。
-            var backend = new StopGatedBackend(this, new SceneDirectorStreamingBackend(_scenes, season));
+            var backend = new SceneDirectorStreamingBackend(_scenes, season, cellId => _stopped
+                ? new InvalidOperationException($"発行停止後の距離 Add は拒否します: '{cellId}'。")
+                : null);
             var streamingDriver = _streamingDriverFactory(backend, candidates);
             _streamingDriver = streamingDriver;
             // companion の driver は、この枝の季節の個体と距離の driver を固定して持つ（controller の可変な field を読まない）。
@@ -451,35 +453,5 @@ namespace SampleGame.InGame.Streaming
             }
         }
 
-        /// <summary>
-        /// 距離の backend の停止ゲート。controller の停止の後の Add を内側へ渡さず、失敗したタスクで返す
-        /// （Tick の同期の stack へ投げない。WorldStreamingController が観測する）。Remove と IsLoaded はそのまま通す。
-        /// 要求も個体も数えない。
-        /// </summary>
-        private sealed class StopGatedBackend : ISceneStreamingBackend
-        {
-            private readonly SessionSeasonController _owner;
-            private readonly ISceneStreamingBackend _inner;
-
-            internal StopGatedBackend(SessionSeasonController owner, ISceneStreamingBackend inner)
-            {
-                _owner = owner;
-                _inner = inner;
-            }
-
-            public UniTask RequestAdd(string cellId, int priority)
-            {
-                if (_owner._stopped)
-                {
-                    return UniTask.FromException(new InvalidOperationException($"発行停止後の距離 Add は拒否します: '{cellId}'。"));
-                }
-
-                return _inner.RequestAdd(cellId, priority);
-            }
-
-            public UniTask RequestRemove(string cellId) => _inner.RequestRemove(cellId);
-
-            public bool IsLoaded(string cellId) => _inner.IsLoaded(cellId);
-        }
     }
 }

@@ -91,9 +91,19 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>UniTask.WhenAll などへ渡すための変換。await と同じ結果。</summary>
         public UniTask<ISceneInstance> AsUniTask() => Await(this);
 
-        private static async UniTask<ISceneInstance> Await(SceneRequest request)
+        internal UniTask<ISceneInstance> AsUniTask(Action<SceneAddOutcome> observe) => Await(this, observe);
+
+        private static async UniTask<ISceneInstance> Await(SceneRequest request, Action<SceneAddOutcome>? observe = null)
         {
             var outcome = await request._outcome.Task;
+            try
+            {
+                observe?.Invoke(outcome);
+            }
+            catch
+            {
+                // The diagnostic observer cannot replace the request's result or exception.
+            }
             return request.Resolve(outcome);
         }
 

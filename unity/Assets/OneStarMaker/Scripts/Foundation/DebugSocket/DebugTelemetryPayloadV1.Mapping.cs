@@ -24,6 +24,36 @@ namespace OneStarMaker.Foundation.DebugSocket
                         Stage = payload.Stage,
                         // Scene の個体の連番。個体を持たない記録（0）ではキーを省略する。
                         InstanceSequence = payload.InstanceSequence > 0 ? payload.InstanceSequence : null,
+                        DirectorObservationId = payload.StreamingStats.DirectorObservationId,
+                        ObservationMicroseconds = payload.StreamingStats.ObservationMicroseconds,
+                    };
+
+                case TelemetryPayloadShape.StreamingStats:
+                    return new DebugTelemetryPayloadV1
+                    {
+                        Shape = (byte)TelemetryPayloadShape.StreamingStats,
+                        TargetIdentity = payload.TargetIdentity,
+                        Stage = payload.Stage,
+                        InstanceSequence = payload.InstanceSequence > 0 ? payload.InstanceSequence : null,
+                        ObservationMicroseconds = payload.StreamingStats.ObservationMicroseconds,
+                        DetailSequence = payload.StreamingStats.DetailSequence,
+                        Tick = payload.StreamingStats.Tick,
+                        DirectorObservationId = payload.StreamingStats.DirectorObservationId,
+                        CandidateCount = payload.StreamingStats.CandidateCount,
+                        FocusCount = payload.StreamingStats.FocusCount,
+                        DesiredCount = payload.StreamingStats.DesiredCount,
+                        ReportedResidentCount = payload.StreamingStats.ReportedResidentCount,
+                        OutsideRetainResidentCount = payload.StreamingStats.OutsideRetainResidentCount,
+                        Backlog = payload.StreamingStats.Backlog,
+                        Desired = payload.StreamingStats.Desired,
+                        Retain = payload.StreamingStats.Retain,
+                        ReportedResident = payload.StreamingStats.ReportedResident,
+                        AddPending = payload.StreamingStats.AddPending,
+                        RemovePending = payload.StreamingStats.RemovePending,
+                        FullSnapshot = payload.StreamingStats.FullSnapshot,
+                        FirstPolicyEvaluation = payload.StreamingStats.FirstPolicyEvaluation,
+                        Priority = payload.StreamingStats.Priority,
+                        Outcome = payload.StreamingStats.Outcome,
                     };
 
                 case TelemetryPayloadShape.TimingMemory:

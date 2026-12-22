@@ -12,6 +12,16 @@ Repeat `--input`, `--name`, `--target`, `--stage`, or `--session` to select mult
 
 `ScenePhase` stage names are Scene states; `SceneLoad` stages are `Completed`, `AlreadyActive`, `Joined`, `Canceled`, `Failed`; `SceneUnload` stages are `Completed`, `Joined`, `NotManaged`, `AlreadyUnloading`, `AlreadyDeferred`, `CancelRequested`, `Deferred`, `Failed`. A request completion is not a precise match to a Scene lifetime. `compare` excludes only joined `SceneLoad` rows from duration metrics.
 
+### Reading distance streaming observations
+
+```sh
+debugstudio-cli telemetry --input rolling-001.ndjson --input rolling-002.ndjson --session SESSION_ID --name StreamingStats --name ScenePhase
+```
+
+Read the full session across its rolling files to check detail sequences, full snapshots and `TickEnd`. Add `--target Spring_Cell_0_3` to inspect one candidate. Match that candidate’s `AddIssued.spanId` to the bind and end rows’ `parentSpanId`. Match the bind to the `Initializing` ScenePhase row with the same session, `directorObservationId` and `instanceSequence` and an observation timestamp. That marker records the transition to Stable. Use `observationMicroseconds` for durations from the same session and process. An omitted field means the value was unavailable.
+
+See the [StreamingStats contract](../../../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) for coverage, demand wait, stale arrivals and cancellation counts.
+
 ## Live commands
 
 ```sh

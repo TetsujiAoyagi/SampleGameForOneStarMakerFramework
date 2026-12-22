@@ -16,6 +16,25 @@ public sealed class TelemetryNdjsonReaderTests : IDisposable
     public void Dispose() => Directory.Delete(directory, recursive: true);
 
     [Fact]
+    public void StreamingStatsPreservesZeroAndOmission()
+    {
+        const string prefix = """{"@timestamp":"2026-01-01T00:00:00Z","timestampUnixTimeMilliseconds":1,"stream":"telemetry","schemaVersion":3,"name":"StreamingStats","kind":"event","sessionId":"s","producerSequence":1,"payload":""";
+        var row = prefix + """{"shape":"StreamingStats","stage":"AddIssued","targetIdentity":"Cell","priority":0,"observationMicroseconds":0}}""";
+        var excluded = row.Replace("\"Cell\"", "\"cell\"").Replace("\"producerSequence\":1", "\"producerSequence\":2");
+        var file = Write(row + "\n" + row + "\n" + excluded);
+        using var output = new StringWriter();
+        using var error = new StringWriter();
+        Assert.Equal(0, TelemetryQueryCommand.Execute(
+            ["telemetry", "--input", file, "--session", "s", "--target", "Cell", "--name", "StreamingStats"], output, error));
+        Assert.Equal(row + Environment.NewLine, output.ToString());
+        using var document = JsonDocument.Parse(output.ToString());
+        var payload = document.RootElement.GetProperty("payload");
+        Assert.Equal(0, payload.GetProperty("priority").GetInt32());
+        Assert.Equal(0, payload.GetProperty("observationMicroseconds").GetInt64());
+        Assert.False(payload.TryGetProperty("directorObservationId", out _));
+    }
+
+    [Fact]
     public async Task Read_accepts_existing_export_writer_and_disjoint_mixed_accounting()
     {
         var file = Path.Combine(directory, "writer.ndjson");

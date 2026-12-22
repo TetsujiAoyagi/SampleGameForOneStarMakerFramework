@@ -228,6 +228,31 @@ namespace OneStarMaker.Tests.Foundation
         }
 
         [Test]
+        public void StreamingStatsFixedColumnsPreserveNullAndZero()
+        {
+            using (var factory = new AppLoggerFactory(_root))
+            {
+                using var telemetry = new JsonFileTelemetrySink(factory);
+                var payload = TelemetryPayload.ForStreamingStats("Cell", "AddIssued",
+                    new StreamingStatsFields(priority: 0, observationMicroseconds: 0, detailSequence: 1, tick: 1));
+                telemetry.Write(new TelemetryRecord(100, 200, -1, TelemetryStartType.StreamingStats,
+                    1000, 1000, 0, true, null, TelemetryLevel.Verbose, default, payload: payload));
+            }
+
+            var rows = ParseLines(Directory.GetFiles(_root, "*.log").Single());
+            try
+            {
+                var row = rows.Single(r => r.RootElement.GetProperty("Category").GetString() == "Telemetry").RootElement;
+                Assert.AreEqual(0, row.GetProperty("PayloadObservationMicroseconds").GetInt64());
+                Assert.AreEqual(0, row.GetProperty("PayloadPriority").GetInt32());
+                Assert.AreEqual(JsonValueKind.Null, row.GetProperty("PayloadDirectorObservationId").ValueKind);
+                Assert.AreEqual(JsonValueKind.Null, row.GetProperty("PayloadDesired").ValueKind);
+                Assert.AreEqual(0, row.GetProperty("ElapsedMs").GetDouble());
+            }
+            finally { foreach (var row in rows) row.Dispose(); }
+        }
+
+        [Test]
         public void RealtimeIoFailure_IsNotReportedAsSerializationFailure()
         {
             using (var factory = new AppLoggerFactory(_root, new FailingStream(), realtimeLogFormat: RealtimeLogFormat.Json))

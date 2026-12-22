@@ -10,9 +10,12 @@ using NUnit.Framework;
 using OneStarMaker.Foundation.Config;
 using OneStarMaker.Foundation.Core;
 using OneStarMaker.Foundation.Telemetry;
+using OneStarMaker.Runtime.AssetDescriptions;
 using OneStarMaker.Runtime.SceneSystem;
+using OneStarMaker.Runtime.UISystem;
 using OneStarMaker.Tests.SceneSystem.TestDoubles;
 using OneStarMaker.Tests.Foundation;
+using UnityEngine;
 using UnityEngine.TestTools;
 
 namespace OneStarMaker.Tests.SceneSystem
@@ -495,6 +498,105 @@ namespace OneStarMaker.Tests.SceneSystem
             }
             finally { AppTelemetry.RemoveSink(sink); AppTelemetry.Level = original; }
         }
+        [UnityTest]
+        public IEnumerator StableMarkerBindsExactInstanceBeforeReady() => UniTask.ToCoroutine(async () =>
+        {
+            const string identity = "TestScene";
+            var director = SetupParentChild("Parent", identity, LoadType.OnDemand);
+            var scenes = (IScenes)director;
+            var parent = await scenes.Add("Parent");
+            var sink = new FakeTelemetrySink();
+            var original = AppTelemetry.Level;
+            var onLoaded = new UniTaskCompletionSource();
+            var onStabled = new UniTaskCompletionSource();
+            var viewInEntered = new UniTaskCompletionSource();
+            var viewInRelease = new UniTaskCompletionSource();
+            GameObject? viewRoot = null;
+            Factory.OnCreated = scene =>
+            {
+                scene.LoadedAction = _ => onLoaded.Task;
+                scene.StabledAction = () => onStabled.Task;
+            };
+            AppTelemetry.Level = TelemetryLevel.Verbose;
+            AppTelemetry.AddSink(sink);
+            try
+            {
+                var request = scenes.AddChild(parent, identity);
+                Assert.That(request.Instance, Is.Not.Null);
+                Assert.That(sink.Records.Any(r => r.Payload.StreamingStats.DirectorObservationId.HasValue), Is.False);
+                onLoaded.TrySetResult();
+                for (var i = 0; i < 120 && !director.IsSceneStable(identity); i++)
+                    await UniTask.Yield(PlayerLoopTiming.Update);
+                Assert.That(director.IsSceneStable(identity), Is.True);
+                Assert.That(request.Instance!.HasReachedReady, Is.False);
+                var stable = sink.Records.Single(r => r.Payload.StreamingStats.DirectorObservationId.HasValue);
+                Assert.That(stable.Name, Is.EqualTo(TelemetryStartType.ScenePhase));
+                Assert.That(stable.Payload.Stage, Is.EqualTo("Initializing"));
+                Assert.That(stable.Payload.InstanceSequence, Is.EqualTo(request.Instance.Sequence));
+                Assert.That(stable.Payload.StreamingStats.DirectorObservationId, Is.EqualTo(director.DirectorObservationId));
+                Assert.That(stable.Payload.StreamingStats.ObservationMicroseconds, Is.Not.Null);
+                var joined = scenes.AddChild(parent, identity);
+                Assert.That(joined.Instance, Is.SameAs(request.Instance), "Stable before Ready still admits a join");
+                onStabled.TrySetResult();
+                await request;
+                await joined;
+                Assert.That(sink.Records.Count(r => r.Payload.StreamingStats.DirectorObservationId.HasValue), Is.EqualTo(1));
+
+                await scenes.Remove(request.Instance!);
+                Factory.OnCreated = null;
+                director.RootObjectsFactory = _ =>
+                {
+                    viewRoot = new GameObject("InitializingView");
+                    var view = viewRoot.AddComponent<InitializingGateView>();
+                    view.Entered = viewInEntered;
+                    view.Release = viewInRelease;
+                    return new[] { viewRoot };
+                };
+                var removed = scenes.AddChild(parent, identity);
+                var entered = await UniTask.WhenAny(viewInEntered.Task, UniTask.DelayFrame(120, PlayerLoopTiming.Update));
+                Assert.That(entered, Is.EqualTo(0));
+                Assert.That(director.GetSceneState(identity), Is.EqualTo(SceneState.Initializing));
+                var parentRemoval = scenes.Remove(parent);
+                var (parentEnded, _) = await UniTask.WhenAny(parentRemoval.AsUniTask(), UniTask.DelayFrame(120, PlayerLoopTiming.Update));
+                Assert.That(parentEnded, Is.True, "Parent removal must finish while the child's ViewIn is held.");
+                viewInRelease.TrySetResult();
+                var (settled, outcome) = await UniTask.WhenAny(removed.Outcome, UniTask.DelayFrame(120, PlayerLoopTiming.Update));
+                Assert.That(settled, Is.True, "The Initializing child must settle during parent removal.");
+                Assert.That(outcome.Status, Is.EqualTo(SceneRequestStatus.NotReady));
+                Assert.That(outcome.End?.Reason, Is.EqualTo(SceneEndReason.ParentRemoved));
+                Assert.That(removed.Instance!.Sequence, Is.Not.EqualTo(request.Instance.Sequence));
+                var phases = sink.Records.Where(row => row.Name == TelemetryStartType.ScenePhase &&
+                    row.Payload.InstanceSequence == removed.Instance.Sequence).ToArray();
+                Assert.That(phases.Select(row => row.Payload.Stage), Does.Contain("PreUnloading"));
+                var initializing = phases.Single(row => row.Payload.Stage == "Initializing");
+                Assert.That(initializing.Payload.StreamingStats.DirectorObservationId, Is.Null);
+                Assert.That(initializing.Payload.StreamingStats.ObservationMicroseconds, Is.Null);
+            }
+            finally
+            {
+                onLoaded.TrySetResult();
+                onStabled.TrySetResult();
+                viewInRelease.TrySetResult();
+                director.RootObjectsFactory = null;
+                if (viewRoot != null) UnityEngine.Object.DestroyImmediate(viewRoot);
+                Factory.OnCreated = null;
+                AppTelemetry.RemoveSink(sink);
+                AppTelemetry.Level = original;
+            }
+        });
+
+        private sealed class InitializingGateView : UIView
+        {
+            internal UniTaskCompletionSource Entered = null!;
+            internal UniTaskCompletionSource Release = null!;
+
+            public override UniTask ViewIn(CancellationToken ct)
+            {
+                Entered.TrySetResult();
+                return Release.Task;
+            }
+        }
+
         [UnityTest]
         public IEnumerator LifecycleTelemetry_ReportsPhasesAndOutcomes()
             => UniTask.ToCoroutine(async () =>

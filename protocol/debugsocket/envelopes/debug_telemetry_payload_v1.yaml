@@ -29,6 +29,25 @@ fields:
   - { id: 19, name: CameraBlendingViewCount, type: i32, optional: true }
   - { id: 20, name: CameraMaxStackDepthTotal, type: i32, optional: true }
   - { id: 21, name: InstanceSequence, type: i64, optional: true }
+  - { id: 22, name: ObservationMicroseconds, type: i64, optional: true }
+  - { id: 23, name: DetailSequence, type: i64, optional: true }
+  - { id: 24, name: Tick, type: i64, optional: true }
+  - { id: 25, name: DirectorObservationId, type: i64, optional: true }
+  - { id: 26, name: CandidateCount, type: i32, optional: true }
+  - { id: 27, name: FocusCount, type: i32, optional: true }
+  - { id: 28, name: DesiredCount, type: i32, optional: true }
+  - { id: 29, name: ReportedResidentCount, type: i32, optional: true }
+  - { id: 30, name: OutsideRetainResidentCount, type: i32, optional: true }
+  - { id: 31, name: Backlog, type: i32, optional: true }
+  - { id: 32, name: Desired, type: bool, optional: true }
+  - { id: 33, name: Retain, type: bool, optional: true }
+  - { id: 34, name: ReportedResident, type: bool, optional: true }
+  - { id: 35, name: AddPending, type: bool, optional: true }
+  - { id: 36, name: RemovePending, type: bool, optional: true }
+  - { id: 37, name: FullSnapshot, type: bool, optional: true }
+  - { id: 38, name: FirstPolicyEvaluation, type: bool, optional: true }
+  - { id: 39, name: Priority, type: i32, optional: true }
+  - { id: 40, name: Outcome, type: string, optional: true }
 encodings:
   messagepack:
     key_field: id

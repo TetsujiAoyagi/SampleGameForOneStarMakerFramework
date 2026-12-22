@@ -84,7 +84,6 @@ public static class ElasticBulkTelemetryNdjsonBuilder
             ["status"] = record.Status,
             ["message"] = record.Message,
             ["isSuccess"] = record.IsSuccess,
-            ["elapsedMs"] = record.ElapsedMs,
             ["level"] = record.Level,
             ["traceId"] = record.TraceId,
             ["spanId"] = record.SpanId,
@@ -131,6 +130,10 @@ public static class ElasticBulkTelemetryNdjsonBuilder
         };
 
         // Dictionary の null 値は WhenWritingNull でもキーが残るため、欠測はエントリ自体を入れない。
+        if (!string.Equals(record.Kind, "sample", StringComparison.OrdinalIgnoreCase))
+        {
+            payload["elapsedMs"] = record.ElapsedMs;
+        }
         AddIfPresent(payload, "buildVersion", record.BuildVersion);
         AddIfPresent(payload, "platform", record.Platform);
         AddIfPresent(payload, "deviceModel", record.DeviceModel);

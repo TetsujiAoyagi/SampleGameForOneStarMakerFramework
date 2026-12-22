@@ -101,7 +101,7 @@ namespace OneStarMaker.Foundation.Telemetry
             _logger.Log(
                 logLevel,
                 TelemetryZLoggerConstants.EventId,
-                "[Telemetry] name={Name} kind={Kind} schemaVersion={SchemaVersion} success={IsSuccess} elapsedMs={ElapsedMs} traceId={TraceId} spanId={SpanId} parentSpanId={ParentSpanId} startTimestampUtcTicks={StartTimestampUtcTicks} endTimestampUtcTicks={EndTimestampUtcTicks} telemetryLevel={TelemetryLevel} tagBits={TagBits} tagNames={TagNames} payloadShape={PayloadShape} payloadTargetIdentity={PayloadTargetIdentity} payloadStage={PayloadStage} payloadManagedDeltaBytes={PayloadManagedDeltaBytes} payloadNativeDeltaBytes={PayloadNativeDeltaBytes} payloadFps={PayloadFps} payloadCpuMs={PayloadCpuMs} payloadGpuAvailable={PayloadGpuAvailable} payloadGcGen0Delta={PayloadGcGen0Delta} payloadInstanceSequence={PayloadInstanceSequence} cpuTime={CpuTime} gpuTime={GpuTime} managedMem={ManagedMem} nativeMem={NativeMem} sceneFrom={SceneFrom} sceneTo={SceneTo} cameraTotalViewCount={CameraTotalViewCount} cameraAdditionalViewCount={CameraAdditionalViewCount} cameraBlendingViewCount={CameraBlendingViewCount} cameraMaxStackDepthTotal={CameraMaxStackDepthTotal} cameraViewId={CameraViewId} cameraActiveCameraHash={CameraActiveCameraHash} sessionId={SessionId} producerSequence={ProducerSequence} unityFrameAtStart={UnityFrameAtStart} unityFrameAtEnd={UnityFrameAtEnd}",
+                "[Telemetry] name={Name} kind={Kind} schemaVersion={SchemaVersion} success={IsSuccess} elapsedMs={ElapsedMs} traceId={TraceId} spanId={SpanId} parentSpanId={ParentSpanId} startTimestampUtcTicks={StartTimestampUtcTicks} endTimestampUtcTicks={EndTimestampUtcTicks} telemetryLevel={TelemetryLevel} tagBits={TagBits} tagNames={TagNames} payloadShape={PayloadShape} payloadTargetIdentity={PayloadTargetIdentity} payloadStage={PayloadStage} payloadManagedDeltaBytes={PayloadManagedDeltaBytes} payloadNativeDeltaBytes={PayloadNativeDeltaBytes} payloadFps={PayloadFps} payloadCpuMs={PayloadCpuMs} payloadGpuAvailable={PayloadGpuAvailable} payloadGcGen0Delta={PayloadGcGen0Delta} payloadInstanceSequence={PayloadInstanceSequence} cpuTime={CpuTime} gpuTime={GpuTime} managedMem={ManagedMem} nativeMem={NativeMem} sceneFrom={SceneFrom} sceneTo={SceneTo} cameraTotalViewCount={CameraTotalViewCount} cameraAdditionalViewCount={CameraAdditionalViewCount} cameraBlendingViewCount={CameraBlendingViewCount} cameraMaxStackDepthTotal={CameraMaxStackDepthTotal} cameraViewId={CameraViewId} cameraActiveCameraHash={CameraActiveCameraHash} sessionId={SessionId} producerSequence={ProducerSequence} unityFrameAtStart={UnityFrameAtStart} unityFrameAtEnd={UnityFrameAtEnd} payloadObservationMicroseconds={PayloadObservationMicroseconds} payloadDetailSequence={PayloadDetailSequence} payloadTick={PayloadTick} payloadDirectorObservationId={PayloadDirectorObservationId} payloadCandidateCount={PayloadCandidateCount} payloadFocusCount={PayloadFocusCount} payloadDesiredCount={PayloadDesiredCount} payloadReportedResidentCount={PayloadReportedResidentCount} payloadOutsideRetainResidentCount={PayloadOutsideRetainResidentCount} payloadBacklog={PayloadBacklog} payloadDesired={PayloadDesired} payloadRetain={PayloadRetain} payloadReportedResident={PayloadReportedResident} payloadAddPending={PayloadAddPending} payloadRemovePending={PayloadRemovePending} payloadFullSnapshot={PayloadFullSnapshot} payloadFirstPolicyEvaluation={PayloadFirstPolicyEvaluation} payloadPriority={PayloadPriority} payloadOutcome={PayloadOutcome}",
                 name,
                 kind,
                 schemaVersion,
@@ -140,7 +140,26 @@ namespace OneStarMaker.Foundation.Telemetry
                 sessionId,
                 producerSequence,
                 unityFrameAtStart,
-                unityFrameAtEnd);
+                unityFrameAtEnd,
+                record.Payload.StreamingStats.ObservationMicroseconds,
+                record.Payload.StreamingStats.DetailSequence,
+                record.Payload.StreamingStats.Tick,
+                record.Payload.StreamingStats.DirectorObservationId,
+                record.Payload.StreamingStats.CandidateCount,
+                record.Payload.StreamingStats.FocusCount,
+                record.Payload.StreamingStats.DesiredCount,
+                record.Payload.StreamingStats.ReportedResidentCount,
+                record.Payload.StreamingStats.OutsideRetainResidentCount,
+                record.Payload.StreamingStats.Backlog,
+                record.Payload.StreamingStats.Desired,
+                record.Payload.StreamingStats.Retain,
+                record.Payload.StreamingStats.ReportedResident,
+                record.Payload.StreamingStats.AddPending,
+                record.Payload.StreamingStats.RemovePending,
+                record.Payload.StreamingStats.FullSnapshot,
+                record.Payload.StreamingStats.FirstPolicyEvaluation,
+                record.Payload.StreamingStats.Priority,
+                record.Payload.StreamingStats.Outcome);
         }
 
         /// <inheritdoc />

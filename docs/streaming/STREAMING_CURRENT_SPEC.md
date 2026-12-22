@@ -113,7 +113,8 @@ S-4b の 216 Cell と関連 SceneResource は一回限りの生成で確定し�
 - **政策の構造の guard と Tick の費用の測定（S-9-2、PR #239、2026-12-13）:** `unity/Assets/OneStarMaker/Tests/Streaming/Benchmark/` の `S92_*` が既定の suite にある。中身は、Add の発行順と保留、照会数が候補数以下であること、収束と 50 Tick の窓、短い往復、重なる Focus、排出、遠方の resident、境界と同距離、長い列、数値域、代表 3 列の ID 別の記録である。正式測定の `S92_AC5_6_Measurement` は `[Explicit]` で、`run-tests.ps1 -Filter 'S92_AC5_6_Measurement(?!Smoke)'` で選んだ時だけ走る。6 条件（scale54・scale1000・scale10000・focus2・dense・move）× 5 反復 × 160 Tick の同期 `controller.Tick` の時間と `IsLoaded` の照会数を、`TestContext.Out` の機械可読の行に出す。時間の値は合否にしない参考値で、Unity 6000.6.9f1 の Editor Mono（`-nographics`）では、反復の中央値が scale54 で約 34 µs、scale1000 で約 0.41 ms、scale10000 で約 3.8 ms だった。scale10000 の p99・最大には計時区間の中の GC が入る。managed byte の確保は測っていない（S-9-2-byte へ送った。0 byte とは扱わない）
 - **政策の同期 Tick の managed byte（S-9-2-byte、PR #317）:** 専用の Explicit leaf S92ByteExperiment で、模型 backend を使う同期 Controller.Tick を囲み、模型の発行受付を控除する。後続配送と Tick 外の割当は窓の外にある。既知割当の対照で経路の適格性を確認してから正式測定へ進む。Unity 6000.6.9f1 の描画あり Editor Mono batch では、同一 thread の既知割当に対し counter の前後値が 0 のままで、Profiler の履歴も 120 update にわたり空だった。専用実験は完了し、正式な managed byte は全値欠測。Profiler の観測結果はこの実行の手順・環境に限る。
 - CI（GitHub Actions）は DebugStudio の `dotnet test` のみ。Unity テストはローカル `pwsh tools/run-tests.ps1`
-- [§21](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) の T-07〜T-09（Play 実証・テレメトリ・受入判定）は未了。後続の性能実証で、対象版・workload・予算を固定して取得する。季節化やS-4c完了だけで合格にしない
+- **距離政策の観測（S-9-4a、PR #319）**。`StreamingStats` の Summary から、政策が照会を終えた時点の候補・常駐報告・保留の集計を読める。Verbose では候補の写し、Add / Remove、受理個体と Stable の境界を DebugStudio の保存行から照合できる。集計と詳細の読み方は [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) の `StreamingStats` に定める。
+- [§21](../../unity/Assets/Docs/Architecture/21-scene-streaming.md) の T-08 のうち距離政策の観測は Editor Play で確認済み。Play の Player 実証、資産・フレームの観測、横断の性能と受入判定は、後続で対象版・workload・予算を固定して確かめる。
 
 ---
 
