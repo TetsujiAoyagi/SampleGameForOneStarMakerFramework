@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C まで完了。**GO**。次は全回帰ゲート。計画は A3 凍結版の revision 1。A2 の 3 件、Draft PR の外部計画レビュー 3 巡と一次レビューを反映した）
+- status: `D`（判定 C は **GO**、全回帰ゲートは **通過**（§7.3）。次は Phase D。計画は A3 凍結版の revision 1。A2 の 3 件、Draft PR の外部計画レビュー 3 巡と一次レビューを反映した）
 - branch: `claude/scene-kernel-k2a`（PR の base は `develop`）
 - implementation base commit: `8faa0630`（2026-12-22 の `origin/develop`。PR #320 のマージの後）。code の事実と行番号はこの commit の値
 - implementation head commit: `fae2b00d`（最初の実装は `d754df7f`。外部実装レビューの指摘 2 件で、検査だけを直した。§6）
@@ -16,18 +16,18 @@
 - harvest to: 規則と検査の説明は `tools/SceneKernelOfflineTests/README.md`（B で更新する）。結果と K2b・K2c への入力は [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9 の SS-5。`unity/Assets/Docs/Architecture/` は変えない（製品の契約を変えないため）
 - Phase A snapshot の取得案内・状態: 不要（Git の外の補助 file・期待値 file・照合 script を使わない）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 判定 C の bundle 1（tag `evidence/scene-kernel-k2a/1`。ローカルだけの tag）。ローカル固定済み（未昇格）。別 process の fetch と全 file の hash の照合は確認済み。取得案内は main checkout の git 管理外の evidence-guides に置き、進行役と、全回帰ゲート・Phase D の担当へ引き渡す
+- evidence bundle の取得案内・状態: 判定 C の bundle 1（tag `evidence/scene-kernel-k2a/1`。ローカルだけの tag）。ローカル固定済み（未昇格）。別 process の fetch と全 file の hash の照合は確認済み。取得案内は main checkout の git 管理外の evidence-guides に置き、進行役と、全回帰ゲート・Phase D の担当へ引き渡す。全回帰ゲートの原記録は別の bundle（同じ task）にローカル固定済み（未昇格）で、別 process の fetch と全 file の hash の照合は確認済み。取得案内は同じ置き場
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: 全回帰ゲート（Phase C の最終段。検証の側の実行担当）。判定 C は GO で終わった（§7.2）
-  - 次の作業: 判定 C の後に届いた未読の指摘が無い事を確かめ、最終の head で空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回流し、合否を §7.3 に書く。通過なら Phase D へ進む。落ちたら flow.md の「落ちた時」に従う
-  - 読む範囲: §0、§5 の「全回帰ゲートの適用除外」の行、§7.2、§7.3
-  - 必要な権限: Unity の全 EditMode の run（描画あり、sandbox の外）
-  - 停止規則: flow.md の「全回帰ゲート」と Harness README の終了 stall の停止規則。受容できない失敗は B へ戻す
+  - 次の Phase・役割: Phase D（進行役が起こす担当）。判定 C は GO（§7.2）、全回帰ゲートは `865e950a` で通過（§7.3）
+  - 次の作業: §9 の Phase D。harvest（§0 の「harvest to」）、base の進みの記録、最終の head の CI の確認の後、下の「マージ判断」の 4 条件を照合してマージと後始末へ進む。`865e950a` からの差分が文書だけなら全回帰は流し直さない。それ以外の file が変わったら flow.md の「通過の後に head が変わった時」に従う
+  - 読む範囲: §0、§6 の「後続への入力」、§7.2、§7.3、§9
+  - 必要な権限: 文書の編集、`gh`（進行役）、workflow-task の `end`。Unity は要らない
+  - 停止規則: 「マージ判断」の条件が 1 つでも欠ければマージせず、状態と理由を PR と HANDOFF に書いて止める
   - 進行（owner の指示、2026-12-22）: 進行役 1 人が、発見 C から判定 C・全回帰ゲート・Phase D・マージ・後始末までを取りまとめる。owner は遠隔に居て応答できない。担当は確認を求めず、決められない事は停止規則で止める。発見 C、判定 C、差し戻しの B は、互いに別の新しい文脈の担当に分ける。push、PR 本文、状態ブロックは進行役だけが書く
   - マージ判断（owner が条件つきで先に出した。「問題無ければ」マージと後始末まで進める）: 条件は、発見 C に未解決の阻害の指摘が無い、判定 C が GO、全回帰ゲートが通過、最終の head の CI が全部成功、の 4 つ。1 つでも欠ければマージしない。凍結条件の意味・合否を変える判断、Phase A への差し戻し、既知の一覧に無い失敗の受容は、この承認に入らない。そこで止め、PR と HANDOFF に状態を書いて残す
   - base の進み: `develop` は S-9-4a（PR #319）のマージで進み、.NET の検査が link する `SceneLifecycleManager.cs` も変わった。B は、この file だけを develop の版に替えた手元の写しで、build と契約の例など 43 件が通る事を見た。PR の CI は base と合わせた形で流れる。マージの前に、その時の `develop` との差が、このスライスの検証の入力に届くかを見て記録する（flow.md のマージの後の全回帰の条件）
-  - 引き渡さないもの: 判定 C の GO と証拠を、全回帰ゲートの通過の代わりにしない
+  - 引き渡さないもの: 全回帰ゲートの通過を、最終の head の CI の成功や、`develop` の今の先頭と合わせた形の検証の代わりにしない
 
 ## 1. 目的と対象外
 
@@ -415,7 +415,19 @@ K1a の規則（program §9 の K1a の結果。code の正は `Kernel/`）に�
 
 ### 7.3 全回帰ゲート
 
-- 状態: 未実施
+- 状態: **通過**（`865e950a71c95e2d4abfe035b5ed1bb0d91569dc`）。自然終了ではなく、既知の終了 stall で止めた run を、flow.md の全回帰ゲートに限る例外で通過と読んだ
+- 流した head: `865e950a`（最終の head。起動の前に HEAD と一致、作業ツリーは clean、全 checkout の `Unity.exe` は 0、PR に判定 C の後の新しい comment・review は無し）。implementation head `fae2b00d` からの差分はこの文書だけ
+- コマンド: `pwsh -NoProfile -File tools/Harness/watch-unity-run.ps1 -WithGraphics -OutputRoot <空の directory>`（`run-tests.ps1 -WithGraphics` を空 filter で起動）。sandbox の外で 1 回だけ。流し直しも分割もしていない
+- step: `status=passed`、`exitCode=0`、`failure` なし、filter は空、`withGraphics=true`、compile error 0。Unity 6000.6.9f1
+- XML: root `Passed`、total 5,823・passed 5,765・failed 0・skipped 58・inconclusive 0。skipped は全部 `[Explicit]`（XML の label で確かめた）
+- 終わり方: XML の完成（15:07:17）の後、log に `Exiting with code 0 (Ok)` を書いてから Unity の終了だけが進まなかった。見張りが 120 秒待ち、CPU 時間の増加（30 秒で約 29.8 秒、thread 1）と identity を確かめて、自分の run の Unity だけを 15:09:47 に `Terminate` で止めた
+- 例外の条件の照合: 症状が既知の終了 stall と一致、停止は XML の完成の後、止めたのは自分の run の Unity だけ、`step.json` は今回の invocation の物、見張りは exit 0 で `stopConfirmed`・`runnerExitedAfterStop` とも真、`stall-note.json` と見張りの summary は同じ証拠に在る。step の exit 0 は自然終了を示さない。stall の原因は調べていない
+- 受容した失敗: なし（failed 0）
+- 所要: runner 3,273 秒（約 54 分 33 秒）。XML の test の時間は 3,049 秒。順番待ちは 0.5 秒
+- 証拠: XML・`unity.log`・`step.json`・`run-slot.json`・見張りの summary・`stall-note.json` をローカル固定した（未昇格）。保存の状態は §0
+- run の後の作業ツリー: 追跡 file の変更なし
+- 担当・モデル: 全回帰ゲートの新しい subagent（Claude Opus 5.6）。実装には関与していない。進行役・B・判定 C と同じ系列のモデル
+- 未確認事項: この記録 commit と最終の head の CI。`develop` の今の先頭と合わせた形の全回帰
 
 ## 8. Phase C'
 
