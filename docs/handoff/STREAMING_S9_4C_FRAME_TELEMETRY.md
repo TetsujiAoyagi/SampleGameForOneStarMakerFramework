@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: A（revision 1、A3 凍結済み）
+- status: B 完了（revision 1、動作確認へ引継ぎ）
 - branch: `codex/s9-4c-frame-telemetry`
 - implementation base commit: `439553f167abd12c37e3e57b8470d2aebcf2c0a8`
-- implementation head commit: 未固定
+- implementation head commit: `97751ec9907c00fc6d66b6edc38202d0b2a5ec01`
 - A3 凍結記録: owner（root）の 2026-12-22 12:53 JST の指示で revision 1 を凍結。[外部再レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/324#pullrequestreview-6452745289) の対象は `037ee7f251f95ce613ab19c16c73fb47788badb3`。必須 3 件解消、新たな阻害指摘なし。独立照合の試行と明確化は §5.1。
 - risk: high（公開 wire の追加と、保存側で完全性を判断する契約）
 - owner: root
@@ -14,8 +14,9 @@
 - expires: 2027-01-31 または harvest
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1・§9
 - Phase A snapshot: ローカル固定済み（未昇格）。同一 PC の handoff-guides の task `s9-4c` に Phase A revision 1 の取得案内。合成ケースと期待値は判定 C・証拠の監査用の固定入力。
-- Phase B result snapshot / evidence bundle / C' blind bundle: 未生成
-- 引継ぎ票: Phase B 実装の新規 session。票を含む凍結版 commit を PR 状態ブロックと checkout HEAD で照合し、§0〜§5 の条件と §4 の順序で実装する。実装 head は B の出口で固定。判定 C の合成ケース・期待値は B へ渡さない。新規設計や凍結条件変更が必要なら停止して Phase A に返す。
+- Phase B result snapshot: ローカル固定済み（未昇格）、送信側読戻し済み。取得案内は同一 PC の handoff-guides の task `s9-4c` にある `phase-b-revision1.md`。
+- 判定 C evidence bundle / C' blind bundle: 未生成
+- 引継ぎ票: 次の担当は動作確認の新規 session。起動指示の引き継ぐ commit を PR 状態ブロックと checkout HEAD に照合し、§0・§5・§6 を読む。Phase B result snapshot は上記案内で取得して原記録を照合する。Windows の描画あり Unity を PC 全体で 1 本ずつ扱い、動作確認の範囲で installed Built Play の経路を確かめる。差異があれば記録して Phase B に返す。正式な Built Play の証拠取得、判定 C の合成期待値・照合、C′ と全回帰は後続の担当へ渡す。
 
 ## 1. 目的と対象外
 
@@ -115,7 +116,25 @@
 
 ## 6. Phase B 実装結果
 
-未着手。動作確認は未実施。
+- 実装 head は `97751ec9907c00fc6d66b6edc38202d0b2a5ec01`。120 slot の度数・最大値・欠測、最初の対象 SceneLoad 完了を起点にした 600 slot の診断を既存 LateUpdate と sink に接続した。DebugStudio の保存、retained payload、Elastic と CLI に optional 値を通し、取得側欠測・保存側不足とロード前後の比較可否を別に出す。
+- Off の早期判定で、Profiler の観測元と Scene の観測用組立・メモリ取得を止める。開始済み span の FinishSpan と、保留 Remove が受理時に記録した水準を維持した。復帰の初回は新しい間隔と GC の基準を取り、既存 sampler の集計をリセットする。
+- 実装時の判断。遷移層の IL 境界を守るため、遷移の span 終了ガードは遷移層に置いた。capture ID は既存採番の符号付き値をそのまま扱う。driver は #319 の installed Built Play・listener・Title 操作・保存回収を共有し、接続後の四窓と診断終端を待つ。受け入れ条件と asmdef の変更はなし。
+- 責務マップとの照合。emitter の増分は Level 遷移・入出力の接続・テスト差し替え。集計、契機の受渡し、レコード変換はそれぞれの既定の配置に置いた。SceneDirector の大きな既存ファイルは対象の観測箇所だけを変更した。テストの増分は境界の固定入力、CLI の破損・欠落、実入口の Off・復帰・保留撤去の経路を個別に記述したもの。
+- T0 は `contract-audit` 違反 0、`docs-audit` エラー 0・既存警告 6、protocol generator `--check` 56 ファイル一致。generator に既存の YamlDotNet NU1903 警告あり。DebugStudio の Release は CLI 121、App の対象 filter 18、Contracts 38、Export 132 が通過。Harness の #319 listener offline test 15 件、driver 構文と保存の待機処理の確認、固定 head での `-DryRun` が通過した。
+- T1 は下記の起点に、変更した Profiler のレコード生成・wire/保存契約・Scene 要求/状態/遷移と既存 Streaming のテレメトリを行使する class を追加した。初回は 152 Passed、3 Failed。度数テストのタプル型、保留撤去の Ended と観測終端の待ち順、遷移層の内部型参照を修正した。最終実装と同じ tree で 155 Passed、Failed / Skipped / Inconclusive 各 0、XML root Passed、コンパイルエラー 0、6000.6.9f1 / Direct3D11、Unity と runner は自然終了して exit 0。ワークステーション上で Unity は順番に起動した。
+- EditMode の adapter 局所費用を記録した。各操作列 240 回、Stopwatch 10 MHz、無観測対照 / Off / Verbose の中央値を tick で読み、Profiler は 8 / 56 / 6138、Scene phase は 9 / 336 / 12798。別計測の UI 読取と Scene phase 行はそれぞれ 0 / 0 / 240。5 回ずつの値と実入口の spy assertion は XML に収録した。Mono の割当 byte は欠測。これらの値の適用先は EditMode の同一入力を使った局所対照。
+- 未実施は正式な Built Play、判定 C の反例 patch と独立照合、C′、全回帰。Phase A の合成期待値は B の入力に含めていない。
+- Phase B は Codex（OpenAI GPT-6）。追加の AI CLI / subagent 起動なし。
+
+```powershell
+pwsh tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'FrameIntervalObservationTests|ProfilerTelemetryEmitterOffTests|SceneTelemetryOffTests|ProfilerTelemetryRecordFactoryTests|ProfilerTelemetryPolicyTests|SceneDirectorTelemetryTests|SceneDirectorCancellationTests|SceneDirectorLoadOptionsTests|SceneLegacyCompatTests|SceneEventIdentityTests|SceneTransitionsTests|SceneTransitionsBoundaryTests|TelemetryEnvelopeRoundtripTests|TelemetryContractV3Tests|ProtocolGoldenCrossContractTests|SceneStreamingBackendTests|StreamingObservationTests|StreamingIntegrationTests' -OutputRoot <T1-record-root>
+```
+
+### 動作確認
+
+- 対象は §0 の implementation head。描画有効の Windows Unity 6000.6.9f1、installed Spring fixture、所有を確認した DebugStudio の listener を使う。
+- Phase B の driver 確認は `-DryRun` まで。登録済みの検証用 checkout は implementation head にそろえた。
+- 動作確認は未実施。次の担当が §5 と動作確認の規則に従って操作経路を確認し、原記録と差異をここへ残す。正式な AC5 の取得と判定 C の照合はレビュー収束後の担当へ引き渡す。
 
 ## 7. Phase C
 
