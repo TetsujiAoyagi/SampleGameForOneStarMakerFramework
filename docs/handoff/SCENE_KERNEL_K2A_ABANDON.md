@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C まで完了。阻害の指摘は無し。次は判定 C。計画は A3 凍結版の revision 1。A2 の 3 件、Draft PR の外部計画レビュー 3 巡と一次レビューを反映した）
+- status: `C`（判定 C まで完了。**GO**。次は全回帰ゲート。計画は A3 凍結版の revision 1。A2 の 3 件、Draft PR の外部計画レビュー 3 巡と一次レビューを反映した）
 - branch: `claude/scene-kernel-k2a`（PR の base は `develop`）
 - implementation base commit: `8faa0630`（2026-12-22 の `origin/develop`。PR #320 のマージの後）。code の事実と行番号はこの commit の値
 - implementation head commit: `fae2b00d`（最初の実装は `d754df7f`。外部実装レビューの指摘 2 件で、検査だけを直した。§6）
@@ -16,18 +16,18 @@
 - harvest to: 規則と検査の説明は `tools/SceneKernelOfflineTests/README.md`（B で更新する）。結果と K2b・K2c への入力は [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9 の SS-5。`unity/Assets/Docs/Architecture/` は変えない（製品の契約を変えないため）
 - Phase A snapshot の取得案内・状態: 不要（Git の外の補助 file・期待値 file・照合 script を使わない）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: 判定 C の bundle 1（tag `evidence/scene-kernel-k2a/1`。ローカルだけの tag）。ローカル固定済み（未昇格）。別 process の fetch と全 file の hash の照合は確認済み。取得案内は main checkout の git 管理外の evidence-guides に置き、進行役と、全回帰ゲート・Phase D の担当へ引き渡す
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase C（判定 C）。発見 C は阻害の指摘なしで終わった（§7）。動作確認は対象の条件が無い（§5 の「操作・実行時・目視条件の検証経路: なし」）
-  - 次の作業: implementation head で、§5 の判定必須テスト（引数なし、`--group k2a-wide`、base、Unity の限定 run）、誤った実装の patch P0〜P16、AC-1・AC-7・AC-8・AC-9 の照合を行い、GO / NO-GO を決める。patch を書く時は §7 の N1 を読む
-  - 読む範囲: 全体（§5.1 は経緯だけなので任意）
-  - 必要な権限: .NET の run（引数なし、`--group k2a-wide`、base）、§5 の Unity の限定 run、head の CI の結果の読み取り
-  - 停止規則: §2.4 の停止規則
+  - 次の Phase・役割: 全回帰ゲート（Phase C の最終段。検証の側の実行担当）。判定 C は GO で終わった（§7.2）
+  - 次の作業: 判定 C の後に届いた未読の指摘が無い事を確かめ、最終の head で空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回流し、合否を §7.3 に書く。通過なら Phase D へ進む。落ちたら flow.md の「落ちた時」に従う
+  - 読む範囲: §0、§5 の「全回帰ゲートの適用除外」の行、§7.2、§7.3
+  - 必要な権限: Unity の全 EditMode の run（描画あり、sandbox の外）
+  - 停止規則: flow.md の「全回帰ゲート」と Harness README の終了 stall の停止規則。受容できない失敗は B へ戻す
   - 進行（owner の指示、2026-12-22）: 進行役 1 人が、発見 C から判定 C・全回帰ゲート・Phase D・マージ・後始末までを取りまとめる。owner は遠隔に居て応答できない。担当は確認を求めず、決められない事は停止規則で止める。発見 C、判定 C、差し戻しの B は、互いに別の新しい文脈の担当に分ける。push、PR 本文、状態ブロックは進行役だけが書く
   - マージ判断（owner が条件つきで先に出した。「問題無ければ」マージと後始末まで進める）: 条件は、発見 C に未解決の阻害の指摘が無い、判定 C が GO、全回帰ゲートが通過、最終の head の CI が全部成功、の 4 つ。1 つでも欠ければマージしない。凍結条件の意味・合否を変える判断、Phase A への差し戻し、既知の一覧に無い失敗の受容は、この承認に入らない。そこで止め、PR と HANDOFF に状態を書いて残す
   - base の進み: `develop` は S-9-4a（PR #319）のマージで進み、.NET の検査が link する `SceneLifecycleManager.cs` も変わった。B は、この file だけを develop の版に替えた手元の写しで、build と契約の例など 43 件が通る事を見た。PR の CI は base と合わせた形で流れる。マージの前に、その時の `develop` との差が、このスライスの検証の入力に届くかを見て記録する（flow.md のマージの後の全回帰の条件）
-  - 引き渡さないもの: §6 の run の出力（B の確認で、判定の入力にしない）と、§7 の発見 C の限定 run（読みの確認で、判定の証拠に数えない）。B が手元で書いた誤りの写し（patch は判定 C が §5 の言明から書く）
+  - 引き渡さないもの: 判定 C の GO と証拠を、全回帰ゲートの通過の代わりにしない
 
 ## 1. 目的と対象外
 
@@ -356,9 +356,62 @@ K1a の規則（program §9 の K1a の結果。code の正は `Kernel/`）に�
 - 未確認事項: 引数なしの run と `k2a-wide` の残り、base との数の比較（AC-2）、patch の実際の赤（AC-6）、Unity での compile と比較の test、記録の時点で head の CI の `k1a`・`k1b`・`k2a`・`harness-tests` は未完了。検査の外に残る物（2 回以上の見限りや再入と、見限りの総当たりの組み合わせ）は §5 と README のとおりで、契約の例の範囲だけが見ている
 - 担当・モデル: 発見 C の新しい subagent（Claude Opus 5.6）。実装には関与していない。独立性制約あり: 進行役と同じ系列のモデルで、共通の盲点がありうる。§5.1・§6 と PR の外部レビューの記録を読んだ上でのレビューで、blind ではない
 
-### 7.2 判定 C
+### 7.2 判定 C（2026-12-22）
 
-未着手
+- **判定: GO。** AC-1〜AC-11 を全部満たす。現在の問いを阻害する指摘は無い
+- 対象 head: `754e5ded`（引き継いだ commit。HEAD・PR の状態ブロックと一致、作業ツリーは clean。implementation head `fae2b00d` からの差分はこの文書だけ）。base は `8faa0630`
+- 証拠は全部この担当が取った。§6・§7.1 の run は数えていない。保存の状態は §0
+
+| AC | 結果 | 根拠 |
+|---|---|---|
+| AC-1 | 満たす | (1) `git diff --name-only 8faa0630 fae2b00d` の 18 file は範囲の中だけ。CI の差分は群 `k2a` の項と直前の comment だけ。(2) 凍結した `rg` は 0 件 |
+| AC-2 | 満たす | base の 192 件が全部 head に在って `PASS`。`explore:`・`explore-today:`・`hazard:` の 129 件は 5 つの数が全部同じ（違い 0） |
+| AC-3 | 満たす | `abandon-late` 14 件、`abandon-never` 11 件が `PASS` |
+| AC-4 | 満たす | `abandon-hazard` 15 件が `PASS` |
+| AC-5 | 満たす | `abandon-case` 18 件が、両方の向きの中核で `PASS` |
+| AC-6 | 満たす | 下の表。P0〜P16 の全部で、名指しの検査が全部 `FAIL`、終了コード 1 |
+| AC-7 | 満たす | code を読んだ。(1) 閉じる規則は `ClosingReason` の 2 つのまま（見限りは 2 つ目の問いの中身に入る）。(2) 出口を始めるのは `StepDown` だけで、そこへ入るのは `Step` の下りの枝だけ。(3) `Complete`（と `ApplyCompletion`）・`Step`・`StepDown` と、入る・出る guard は `Abandoned` を読まない。`KernelGuards.cs` で読むのは伝播の `AbandonmentReaches` だけで、呼び手は `PropagateAbandonment` だけ |
+| AC-8 | 満たす | `df2437e3` の CI（Offline checks の run 50966962796。code は implementation head と同じ）で `k1a` 96 件・`k1b` 112 件・`k2a` 58 件が成功。`--list` の 3 群の和は引数なしの 266 件と一致し、重なり 0、CI の log の id とも一致。`k2a-wide` の 33 件はどちらにも入らない |
+| AC-9 | 満たす | §5 の表と code を 1 件ずつ照合した。対象の id（late 14・never 11・hazard 15、wide は late 15・never 18、今の契約の組 16）、下げた予算 3 つ、見限り 1 回と戻らない段 1 回、静止の時の合否、到達の目標、契約の例 18 件と今の契約の例の入力列・期待が一致する |
+| AC-10 | 満たす | `abandon-today-hazard` 15 件（見限り無しで 11 本が止まり、4 本が流れる）と `abandon-today-case` 1 件が `PASS` |
+| AC-11 | 満たす | `--group k2a-wide` の 33 件が全部 `PASS`、`INCOMPLETE` 0 |
+
+**誤った実装の patch**（§5 の言明から書き、1 つずつ head に当てた。扱いは全部 `新規`、run を取った head は `754e5ded`。名指しは §5 の表のとおり）
+
+| patch | AC | 名指しの検査 | 終了コード | 最初の違反 |
+|---|---|---|---|---|
+| P0 | AC-3〜5 | 名指しの 26 件が全部 `FAIL` | 1 | `Abandon` の戻り値が期待と違う（25 件は `false` が返る事。`abandon_inside_notice` は S26） |
+| P1 | AC-3 | `FAIL` | 1 | S26 P#0 に印が無い |
+| P2 | AC-3 | `FAIL` | 1 | S26 Y#0 に印が無い |
+| P3 | AC-3 | `FAIL` | 1 | 拒否するはずの要求を受理した（P#1） |
+| P4 | AC-5 | `FAIL` | 1 | S25 P#0 に未決着の待ち手 |
+| P5 | AC-3 | `FAIL` | 1 | S21 出口の要る段を残して終わった |
+| P6 | AC-5 | `FAIL` | 1 | S27 `Add(A)` を拒否 |
+| P7 | AC-5 | `FAIL` | 1 | S26 C#0 に根拠の無い印 |
+| P8 | AC-5 | `FAIL` | 1 | S26 P#0 に印が無い |
+| P9 | AC-5 | `FAIL` | 1 | 期待「2 世代目は失敗で終わる」 |
+| P10 | AC-5 | `FAIL` | 1 | 期待「L の 1 世代目は閉じない」 |
+| P11 | AC-5 | `FAIL` | 1 | S26 Y#0 に根拠の無い印 |
+| P12 | AC-5 | `FAIL` | 1 | S27 `Add(P)` を拒否 |
+| P13 | AC-5 | `FAIL` | 1 | S11 終わった A#0 の `Remove` が見限りで決着 |
+| P14 | AC-5 | `FAIL` | 1 | S26 D#0 に印が無い |
+| P15 | AC-5 | `FAIL` | 1 | S15 P#0 の解放の失敗 |
+| P16 | AC-5 | `FAIL` | 1 | S15 P#0 の解放の失敗 |
+
+- P0 は、戻り値だけで赤になるのを避けるため、書かずに `true` を返す形も足して流した。26 件が全部 S26 で `FAIL`、終了コード 1
+- §7.1 の N1 の 2 点は満たした。P11 は、自分が閉鎖の根である Y にも届く形にした。P6・P12 は、個体が終わった後も名前を塞ぐ状態を枠の側に持たせた
+
+**流したコマンドと件数**
+
+- .NET の引数なしの run は、`--group k1a`・`k1b`・`k2a` の 3 つの process に分けて 1 回流した: `PASS` 266、`FAIL` 0、`INCOMPLETE` 0。**分けても合否が変わらない根拠:** `--group` は流す id を選ぶだけで、3 群の和は引数なしの `--list` と一致し重ならない。検査は中核と port を毎回新しく作り、検査の間で渡る物は `explore-today` から `gen-sync` への探索の結果だけで、両方とも群 `k1b` に在る。AC-8 の CI も同じ分け方である
+- base の run（同じく 2 群）: `PASS` 192、ほかは 0
+- `--group k2a-wide` は `--only` で 1 件ずつ 33 の process に分けて 1 回
+- Unity: `pwsh tools/run-tests.ps1 -Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'` を見張り（`watch-unity-run.ps1`）から 1 回。step は `status=passed`・`exitCode=0`、`failure` なし、compile error 0。XML は root `Passed`、total 1,230・passed 1,230・failed 0・skipped 0・inconclusive 0（`KernelComparisonTests` 608、`KernelComparisonSelfTests` 622）。Unity は自然終了（止めていない）
+- `pwsh tools/contract-audit.ps1`: errors 0・warnings 0。`pwsh tools/docs-audit.ps1`: errors 0・warnings 7（既存の種類）
+- 所要: Unity の process 98 秒。.NET は、5 process までの並行で合計約 61 分（`k1a` 1,292 秒、`k1b` 1,443 秒、`k2a` 1,329 秒、base は 1,331 秒と 1,216 秒、`k2a-wide` は最長の 1 件が 1,060 秒）。CI の job は `k1a` 13 分 49 秒、`k1b` 12 分 16 秒、`k2a` 15 分 10 秒（上限 30 分）
+- 担当・モデル: 判定 C の新しい subagent（Claude Opus 5.6）。実行と判断を兼ねた。実装にも発見 C にも関与していない。独立性制約あり: 進行役・B・発見 C と同じ系列のモデルで、共通の盲点がありうる。§6・§7.1 を読んだ上での判定で、blind ではない
+- 未確認事項: 全 EditMode の回帰（全回帰ゲート）。この記録 commit と最終の head の CI。`develop` の今の先頭と合わせた形は、この担当は流していない（§0 の「base の進み」）。検査の外に残る物は §5 のとおり（2 回以上の見限りや再入と、見限りの総当たりの組み合わせなど）
+- 後続への入力: 新しい物は無い（§6 の「後続への入力」のまま）
 
 ### 7.3 全回帰ゲート
 
