@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: B 完了（revision 2。次は動作確認）
+- status: B・動作確認完了（revision 2。発見 C・独立実装レビューへ）
 - branch: `codex/s9-4c-frame-telemetry`
 - implementation base commit: `439553f167abd12c37e3e57b8470d2aebcf2c0a8`
 - implementation head commit: `2f57e8c9fdd2ee196b7c32b9abd572c5e0169076`
@@ -16,7 +16,7 @@
 - Phase A snapshot: revision 2 の凍結 HANDOFF と判定 C 用の合成ケース・期待のローカル固定。取得案内は同一 PC の handoff-guides の task s9-4c、phase-a-revision2.md。Phase B の入力は Git の凍結 HANDOFF。合成ケース・期待の取得案内は判定 C と証拠監査の担当へ渡す。revision 1 の snapshot と取得案内を保全する。
 - Phase B result snapshot: revision 2 はローカル固定済み（未昇格）。取得案内は同一 PC の handoff-guides の task s9-4c にある phase-b-revision2.md。確認済みなのは stage の完了までで、取得側の別 session による fetch と閲覧は未確認（引渡し未完了）。revision 1 の取得案内 phase-b-review2.md、初回実装の案内と既存 raw も保全。いずれも過去の記録。
 - 判定 C evidence bundle / C' blind bundle: 未生成
-- 引継ぎ票: 次の担当は動作確認の実行担当。§0、§5 の実機・未知経路、§6 の「revision 2 の実装結果」と「動作確認」を読み、implementation head で操作経路を軽く 1 回確認する。描画ありの Unity、installed Spring fixture、DebugStudio listener の実行権限が要る。対象 head、コマンド、生の観測と期待との差だけを記録し、差があれば原因調査や再実行で埋めずに Phase B へ戻す。正式 AC5 の取得と合否の判断は行わない。起動指示の引継ぎ commit を PR 状態ブロック・checkout HEAD と照合し、食い違えば停止する。合成ケース・期待の取得案内は動作確認の担当へ渡さない。
+- 引継ぎ票: 次の担当は発見 C と独立実装レビュー。凍結した §1〜§5、implementation base / head の固定差分、Phase B の T0/T1 と動作確認を照合する。両担当の所見を互いに渡さず、判定 C はレビュー収束後に別 session で行う。起動指示の引継ぎ commit を PR 状態ブロック・checkout HEAD と照合し、食い違えば停止する。
 
 ## 1. 目的と対象外
 
@@ -258,9 +258,10 @@ pwsh tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'FrameIntervalObser
 
 ### 動作確認
 
-- 対象は §0 の implementation head。描画有効の Windows Unity 6000.6.9f1、installed Spring fixture、所有を確認した DebugStudio の listener を使う。
-- Phase B の driver 確認は `-DryRun` まで。登録済みの検証用 checkout は implementation head にそろえた。
-- 動作確認は未実施。次の担当が §5 と動作確認の規則に従って操作経路を確認し、原記録と差異をここへ残す。正式な AC5 の取得と判定 C の照合はレビュー収束後の担当へ引き渡す。
+- revision 2 の implementation head `2f57e8c9fdd2ee196b7c32b9abd572c5e0169076` で Harness Scenario の軽い Built Play を 1 回実行した（`rev2-light-1`）。対象 checkout の実行前後は同じ head、index と作業差分は空。
+- Windows Unity 6000.6.9f1 / Direct3D11。installed `spring-planner-whitebox` の Built route で Title を読み、Start を送り、`Spring_Cell_0_3` の `loaded=True` を確認した。DebugStudio helper は 5011 と 5012 を所有。Unity と DebugStudio はともに停止確認あり・強制停止なし・exit 0。driver は exit 0。
+- 原記録は `rev2-light-1` の driver.jsonl、scenario-run.json、entry.json、scene 観測、listener-owners.json、exit.json、helper-exit.json、Editor log。動作確認担当は `claude-opus-5-6`、session `5939a740-f0cb-47c4-9e11-08b30303b8b2`。
+- ここでの観測は操作経路の疎通。正式 AC5 と判定 C の照合はレビュー収束後に行う。
 
 ### 差し戻し対応
 
