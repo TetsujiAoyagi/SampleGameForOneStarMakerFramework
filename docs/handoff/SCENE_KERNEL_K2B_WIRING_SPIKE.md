@@ -333,7 +333,63 @@ Phase A へ戻す条件: §2.3 の保証か期待が、契約の文と食い違�
 
 ## 6. 実行の結果
 
-未着手（形だけを固定する。W0 の関数の表も §6.2 に置く）
+W0 まで（下の期待の単位の一覧と、関数の表）。W1 から先は未着手。
+
+### 6.0 W0 で固定した物
+
+**期待の単位（Q3・Q4）。** test は全部 `Tests/Scene/KernelWiring/KernelWiringOperationTests*.cs`。1 つの単位が答えの行 1 本（`K2B-OP <枝>.<期待>`）になり、途中が落ちても残りを続け、届かなかった期待は `NOT_REACHED` の FAIL にする。枝 37 本、単位 105 個。この一覧は、比べる run（§5 の順 1・2）の前に固定し、後で足したり合わせたりしない。W0 では、書いた test が組み立つかを見るために先に流してよい（その回数と、直した所を §6.1 に書く）。
+
+| 枝 | test | 期待の単位 |
+|---|---|---|
+| `O1a` | `O1a_StabledWaitsForRootRemoval` | 観測だけ |
+| `O1b` | `O1b_StabledWaitsForMiddleRemoval` | 観測だけ |
+| `O1c` | `O1c_ChildActiveDuringRemovalWaitsForParent` | `removal_settles`、`child_add_settles` |
+| `O2a` | `O2a_RemoveWhileLoading` | `first_ready_or_removed`、`removal_after_release`、`old_released_before_next`、`second_ready` |
+| `O2b` | `O2b_RemoveWhileStabled` | `first_ready_or_removed`、`removal_after_release`、`old_released_before_next`、`second_ready` |
+| `O2a-streaming` | `O2a_StreamingBackend` | `first_classified`、`removal_settles`、`old_released_before_next`、`second_completed` |
+| `O3` | `O3_WithdrawThenAdd` | `second_ready` |
+| `O4a` | `O4a_ParentRemovedWhileChildLoads` | `removal_after_child_end`、`G3_exits_before_first_unload`、`G4_cleanup_pairs`、`G5_parent_released_last`、`child_add_settles` |
+| `O4b` | `O4b_ParentRemovedInChildInitialize` | `removal_after_child_end`、`G3_exits_before_first_unload`、`G4_cleanup_pairs`、`G5_parent_released_last`、`child_add_settles` |
+| `O4c` | `O4c_ParentRemovedWhileChildOnLoaded` | `removal_after_child_end`、`G3_exits_before_first_unload`、`G4_cleanup_pairs`、`G5_parent_released_last`、`child_add_settles` |
+| `O5` | `O5_ChildUsesServiceOfUnfinishedParent` | `service_used`、`child_ready` |
+| `O6a` | `O6a_NameOnlyAddCreatesParent` | `parent_found_in_OnLoaded`、`parent_OnLoaded_done`、`child_ready` |
+| `O6b` | `O6b_NameOnlyAddJoinsLoadingParent` | `parent_found_in_OnLoaded`、`parent_OnLoaded_done`、`child_ready` |
+| `O7` | `O7_SiblingsLeaveTogether` | `G3_at_first_unload`、`removal_settles` |
+| `O8a` | `O8a_EverythingSynchronous` | `add_ready`、`removal_settles`、`G4_cleanup_pairs` |
+| `O8b` | `O8b_SiblingsCompleteInReverse` | `both_ready`、`removal_settles`、`G3_exits_before_first_unload` |
+| `O8c` | `O8c_ReentryFromWhenReady` | `status_ready_inside`、`closing_after_remove`、`first_removed`、`old_released_before_next`、`second_ready` |
+| `O8d` | `O8d_ReentryFromReadyEvent` | `status_ready_inside`、`closing_after_remove`、`first_removed`、`old_released_before_next`、`second_ready` |
+| `O8e` | `O8e_CanceledTokenAllSynchronous` | `withdrawn`、`no_instance_left` |
+| `O8f` | `O8f_CanceledTokenLoadHeld` | `withdrawn`、`no_instance_left` |
+| `O9` | `O9_ViewInFailsThenShowsAgain` | `failed_add_settles`、`old_view_unregistered`、`second_ready`、`second_view_registered`、`removal_settles`、`second_view_got_ViewOut`、`no_view_left` |
+| `O10a` | `O10a_UnloadFails` | `removal_throws_release_failed`、`x_ends_release_failed`、`y_ends`、`parent_ends`、`add_x_rejected` |
+| `O10b` | `O10b_ReleaseSceneFails` | `removal_throws_release_failed`、`x_ends_release_failed`、`y_ends`、`parent_ends`、`add_x_rejected` |
+| `O11a` | `O11a_VfxNormalRemoval` | `G9_destroyed_before_unload` |
+| `O11b` | `O11b_VfxRemovedWhileLoading` | `G9_destroyed_before_unload` |
+| `O11c` | `O11c_VfxParentRemoval` | `G9_destroyed_before_unload` |
+| `O11d` | `O11d_VfxGenerationFails` | `G9_destroyed_before_unload` |
+| `O12-preload` | `O12a_ClosedDuringPreLoad` | `a_pending_settled`、`a_no_scope_left`、`b_assets_released`、`c_nothing_changes_later` |
+| `O12-load` | `O12b_ClosedDuringLoad` | `a_pending_settled`、`a_no_scope_left`、`b_assets_released`、`c_nothing_changes_later` |
+| `O12-ready` | `O12c_ClosedWhileReady` | `a_pending_settled`、`a_no_scope_left`、`b_assets_released`、`c_nothing_changes_later` |
+| `O12-unload` | `O12d_ClosedDuringUnload` | `a_pending_settled`、`a_no_scope_left`、`b_assets_released`、`c_nothing_changes_later` |
+| `O12b-ready` | `O12e_LedgerClosedWhileReady` | `a_pending_settled`、`b_ledger_unloaded`、`c_ledger_not_registered_later`、`c_nothing_changes_later` |
+| `O12b-load` | `O12f_LedgerClosedDuringLoad` | `a_pending_settled`、`b_ledger_unloaded`、`c_ledger_not_registered_later`、`c_nothing_changes_later` |
+| `O13` | `O13_TransitionToChildOfStuckParent` | 観測だけ |
+| `O14` | `O14_UpdateRegistrationWhileOtherSceneIsLoading` | 観測だけ |
+| `O15` | `O15_ManyRoundTrips` | 観測だけ |
+| `O16` | `O16_ManyChildrenRemovedWithParent` | 観測だけ |
+
+**旧い帳簿を読む・書く関数。** `SceneDirector*.cs` の `_currentScenes`・`_live`・`_requests`・`_latest`・`Claim`・`Group`・`PendingUnload` を検索し、呼び出し元を 1 段ずつ辿った。どれにも入らない関数は無い。
+
+| 扱い | 関数 |
+|---|---|
+| 入口の分岐（候補では旧い側へ進まない） | `Admit`、`Withdraw`、`RemoveInstance`、`Release`、`FindLatest`、`HasSceneInTransition`、`CaptureDebugSnapshot`、`AddSceneRequest`、`UnloadSceneCore` |
+| 見張り（旧い手順の入口） | §3 の 21 個 |
+| 見張りか入口の分岐の下からだけ呼ばれる | `ReclaimRootAsync`、`RootReclaimedHere`、`HeldByOtherExecutor`、`CleanupCanceledGroupAsync`、`CurrentPairsOf`、`LogLeftoverMembers`、`FireCancel`、`ResolveNameOnlyParent`、`CountDemand`、`GroupRootOf`、`EvaluateOnce`、`EvaluateDemand`、`IsWaitingForGroupRoot`、`StartRemovalAfterReady`、`ReleaseHeldDemands`、`SettleNotReady`、`SettleReady`、`CountAdmittedRequests`、`HasUnsettledRequest`、`HasUnsettledNewRequest`、`HasOtherRequestBefore`、`RunGenerationCore`、`IsCancellation`、`IsActiveRegistered`、`StopGenerationAsync`、`AwaitCanceledGroupsAsync`、`FailGenerationAsync`、`CurrentOrCanceled`、`IsCurrentInstance`、`TakePendingGeneration`、`LoadSceneBaseCore`、`PreLoadIncrementalChild`、`IsChildCancellation`、`LoadUnitySceneCore`、`IsLeaving`、`PlanSubtreeClose`、`EnsureDrain`、`IsSubtreeResultSettled`、`TryGetCurrentPair`、`DetachClaim`、`DisposeUnloadedScene`、`ChildPairsOf`、`CleanupCanceledSceneCore` |
+| 写し（`_currentScenes` の写しを読むだけ。D11） | `GetLoadedScene`、`IsSceneLoaded`、`IsSceneStable`、`GetContentLoadRecord`、`ContainsScene`、`GetSceneState`、`GetCurrentInstance`、`GetCurrentLifetime`、`IsCurrent`、`LoadThroughContentLoaderAsync`（`ContentRecord` を書く）、`AwaitSettledGeneration`（写しの `Build` だけを待つ） |
+| D11 の記録 | `HasPendingUnload`、`HasUnloadClaim`、`UnloadClaimCount`、`GroupMemberCount`、`InFlightOperationCount`、`TrackedRequestCount`、`LiveGenerationCount`、`LatestGenerationCount` |
+
+**§3 の責務マップに無かった変更**（実験の branch だけ）: `SceneResourceMap.cs`（登録の一覧を読む internal の口。中核の定義を作るため）、`SceneLifetime.cs` と `SceneRequest.cs`（D6 の「同期に読む値は中核の事実から」の分岐）、`SceneKernelOfflineTests.csproj`（作り直した台本の file を .NET の側でも読む link）。
 
 ### 6.1 run の表と成立
 ### 6.2 Q1〜Q5 の答え
