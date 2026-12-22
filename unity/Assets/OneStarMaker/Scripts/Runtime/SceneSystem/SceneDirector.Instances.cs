@@ -1421,6 +1421,8 @@ namespace OneStarMaker.Runtime.SceneSystem
         internal Func<RuntimeTelemetryMemorySnapshot> CaptureTelemetryMemory { get; set; }
             = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot;
 
+        internal Action<TelemetrySpan>? LoadSpanClosedWhileOff { get; set; }
+
         /// <summary>テスト用: 終わっていない全部の世代の数（名前の最新でなくなった未登録の世代を含む）。</summary>
         internal int LiveGenerationCount => _live.Count;
 

@@ -15,12 +15,17 @@ namespace OneStarMaker.Runtime.SceneSystem
         private readonly string _identity;
         private readonly long _instanceSequence;
         private readonly long _directorObservationId;
+        private readonly Action? _phaseAssembly;
+        private readonly Action? _recordAssembly;
 
-        internal SceneTelemetry(string identity, long instanceSequence, long directorObservationId)
+        internal SceneTelemetry(string identity, long instanceSequence, long directorObservationId,
+            Action? phaseAssembly = null, Action? recordAssembly = null)
         {
             _identity = identity;
             _instanceSequence = instanceSequence;
             _directorObservationId = directorObservationId;
+            _phaseAssembly = phaseAssembly;
+            _recordAssembly = recordAssembly;
         }
 
         public void OnPhaseEnded(SceneState state, long elapsedTicks, SceneState? nextState)
@@ -28,6 +33,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             if (AppTelemetry.Level != TelemetryLevel.Verbose)
                 return;
 
+            _phaseAssembly?.Invoke();
             var stableAt = state == SceneState.Initializing && nextState == SceneState.Stable
                 ? ObservationMicroseconds() : (long?)null;
             var elapsedMs = elapsedTicks * 1000.0 / Stopwatch.Frequency;
@@ -36,7 +42,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 end - (long)(elapsedMs * TimeSpan.TicksPerMillisecond), end, true, TelemetryLevel.Verbose, _instanceSequence,
                 stableAt.HasValue
                     ? TelemetryPayload.ForStableBoundary(_identity, _instanceSequence, _directorObservationId, stableAt.Value)
-                    : (TelemetryPayload?)null);
+                    : (TelemetryPayload?)null, _recordAssembly);
         }
 
         internal static bool CanBuildSpan(TelemetrySpan? span, bool success)
@@ -60,11 +66,12 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         internal static void Write(TelemetryStartType name, string identity, string stage,
             double elapsedMs, long startTicks, long endTicks, bool success, TelemetryLevel level, long instanceSequence = 0,
-            TelemetryPayload? payload = null)
+            TelemetryPayload? payload = null, Action? recordAssembly = null)
         {
             if (!AppTelemetry.IsEnabled)
                 return;
 
+            recordAssembly?.Invoke();
             var record = new TelemetryRecord(
                 AppTelemetry.GenerateId(), AppTelemetry.GenerateId(), -1, name,
                 startTicks, endTicks, elapsedMs, success, null, level,

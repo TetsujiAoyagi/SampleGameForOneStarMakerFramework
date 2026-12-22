@@ -841,7 +841,11 @@ namespace OneStarMaker.Runtime.SceneSystem
             long instanceSequence)
         {
             if (!SceneTelemetry.CanBuildSpan(span, success))
+            {
+                if (span.HasValue)
+                    LoadSpanClosedWhileOff?.Invoke(span.Value);
                 return;
+            }
 
             var memAfter = CaptureTelemetryMemory();
             var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);

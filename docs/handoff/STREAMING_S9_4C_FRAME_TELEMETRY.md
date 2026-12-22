@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: B 完了（revision 1、動作確認へ引継ぎ）
+- status: B 差し戻し対応完了（revision 1、再確認へ引継ぎ）
 - branch: `codex/s9-4c-frame-telemetry`
 - implementation base commit: `439553f167abd12c37e3e57b8470d2aebcf2c0a8`
 - implementation head commit: この票を含む commit
@@ -14,9 +14,9 @@
 - expires: 2027-01-31 または harvest
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1・§9
 - Phase A snapshot: ローカル固定済み（未昇格）。同一 PC の handoff-guides の task `s9-4c` に Phase A revision 1 の取得案内。合成ケースと期待値は判定 C・証拠の監査用の固定入力。
-- Phase B result snapshot: ローカル固定済み（未昇格）、送信側読戻し済み。取得案内は同一 PC の handoff-guides の task `s9-4c` にある。初回実装は `phase-b-revision1.md`、外部実装レビュー対応差分は `phase-b-review1.md`。
+- Phase B result snapshot: 初回実装と外部実装レビュー対応は同一 PC の handoff-guides の task `s9-4c` にある。今回の差し戻し対応の取得案内は同 task の `phase-b-review2.md`。
 - 判定 C evidence bundle / C' blind bundle: 未生成
-- 引継ぎ票: 次の担当は動作確認の新規 session。起動指示の引き継ぐ commit を PR 状態ブロックと checkout HEAD に照合し、§0・§5・§6 を読む。Phase B result snapshot は上記案内で取得して原記録を照合する。Windows の描画あり Unity を PC 全体で 1 本ずつ扱い、動作確認の範囲で installed Built Play の経路を確かめる。差異があれば記録して Phase B に返す。正式な Built Play の証拠取得、判定 C の合成期待値・照合、C′ と全回帰は後続の担当へ渡す。
+- 引継ぎ票: 発見 C と独立レビューの各担当が新規 session で修正差分を再確認する。起動指示の引き継ぐ commit を PR 状態ブロックと checkout HEAD に照合し、§0〜§6 と上記取得案内の原記録を読む。指摘の修正範囲を確認し、所見を互いに渡さない。未解決の阻害があれば B に返す。判定 C、証拠の監査、全回帰は後続の担当へ渡す。
 
 ## 1. 目的と対象外
 
@@ -147,6 +147,15 @@ pwsh tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'FrameIntervalObser
 - 対象は §0 の implementation head。描画有効の Windows Unity 6000.6.9f1、installed Spring fixture、所有を確認した DebugStudio の listener を使う。
 - Phase B の driver 確認は `-DryRun` まで。登録済みの検証用 checkout は implementation head にそろえた。
 - 動作確認は未実施。次の担当が §5 と動作確認の規則に従って操作経路を確認し、原記録と差異をここへ残す。正式な AC5 の取得と判定 C の照合はレビュー収束後の担当へ引き渡す。
+
+### 差し戻し対応
+
+- F1 は採用。phase-b-review1 の固定 raw の package SHA を取得時に照合し、implementation.diff は base から開始 head までの Git diff と SHA-256 が一致した。今回の T0・T1 は修正後の作業 tree で再実行した。
+- F2 は今回の再実行に反映。固定 run-slot と step の filter に AppLoggerFactoryJsonTests が含まれ、追加 leaf の通過を確認する。FrameTimeSampler の既存参照は起点の ProfilerTelemetryEmitterOffTests と FrameIntervalObservationTests にある。
+- F3 は採用。phase と record の組立入口を個別に数え、Off の 0 と Verbose の各 1 を確認した。Write の Off ガードも直接検査する。
+- F4 は採用。実 Director のロード終了時に span と同じ実行文脈で context 解放を確認する。手動 span の検査を置き換えた。
+- F5 は不採用。UnloadSceneCore の finally にあった処理は観測処理のみで、joined 等の撤去処理は try 内に残る。F6 は不採用。変更前の ScenePhase の Write も Verbose 水準で、Summary では出力されない。F7 は不採用。共有 driver は sessionId の初期化後に Editor から session と graphics を取得してから pre-roll を待つ。
+- 描画あり T1 は 57 Passed、失敗・skip・Inconclusive・compile error は 0。watcher と runner は exit 0、強制停止なし。T0 は contract 違反 0、docs 警告 6、生成物 56 一致、DebugStudio Release は CLI 121、App 265、Contracts 38、Export 132 通過。既存の YamlDotNet NU1903 警告あり。原記録と取得案内は §0 の案内を参照。
 
 ## 7. Phase C
 

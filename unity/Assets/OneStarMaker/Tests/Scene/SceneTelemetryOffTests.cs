@@ -35,6 +35,7 @@ namespace OneStarMaker.Tests.SceneSystem
 
                 await CompleteInFlightSpanWhileOff(sink);
                 await PreserveDeferredRemoveLevel(sink);
+                CheckPhaseAssembly(sink);
                 MeasurePhaseAdapter(sink);
             }
             finally
@@ -108,6 +109,13 @@ namespace OneStarMaker.Tests.SceneSystem
             var entered = new UniTaskCompletionSource();
             var release = new UniTaskCompletionSource();
             int memoryCalls = 0;
+            int closedSpans = 0;
+            director.LoadSpanClosedWhileOff = span =>
+            {
+                closedSpans++;
+                Assert.That(span.Name, Is.EqualTo(TelemetryStartType.SceneLoad));
+                Assert.That(AppTelemetry.CurrentSpanId, Is.Null);
+            };
             director.CaptureTelemetryMemory = () => { memoryCalls++; return default; };
             Factory.OnCreated = scene => scene.LoadedAction = _ =>
             {
@@ -123,16 +131,13 @@ namespace OneStarMaker.Tests.SceneSystem
                 Assert.That(memoryCalls, Is.EqualTo(1));
                 sink.ClearRecords();
 
-                var span = AppTelemetry.StartSpan(TelemetryStartType.SceneLoad, null);
-                Assert.That(AppTelemetry.CurrentSpanId, Is.EqualTo(span!.Value.SpanId));
                 AppTelemetry.Level = TelemetryLevel.Off;
-                Assert.That(SceneTelemetry.CanBuildSpan(span, success: true), Is.False);
-                Assert.That(AppTelemetry.CurrentSpanId, Is.Null);
 
                 release.TrySetResult();
                 await add;
                 Assert.That(director.GetSceneState(Identity), Is.EqualTo(SceneState.Stable));
                 Assert.That(memoryCalls, Is.EqualTo(1));
+                Assert.That(closedSpans, Is.EqualTo(1));
                 Assert.That(sink.Records, Is.Empty);
                 await director.UnloadScene(Identity);
             }
@@ -142,6 +147,27 @@ namespace OneStarMaker.Tests.SceneSystem
                 Factory.OnCreated = null;
                 director.Dispose();
             }
+        }
+
+        private static void CheckPhaseAssembly(FakeTelemetrySink sink)
+        {
+            int phaseCalls = 0;
+            int recordCalls = 0;
+            var observer = new SceneTelemetry(Identity, 1, 1, () => phaseCalls++, () => recordCalls++);
+            sink.ClearRecords();
+            AppTelemetry.Level = TelemetryLevel.Off;
+            observer.OnPhaseEnded(SceneState.Initializing, 1, SceneState.Stable);
+            SceneTelemetry.Write(TelemetryStartType.ScenePhase, Identity, "test", 0, 0, 0, true,
+                TelemetryLevel.Verbose, recordAssembly: () => recordCalls++);
+            Assert.That(phaseCalls, Is.Zero);
+            Assert.That(recordCalls, Is.Zero);
+            Assert.That(sink.Records, Is.Empty);
+
+            AppTelemetry.Level = TelemetryLevel.Verbose;
+            observer.OnPhaseEnded(SceneState.Initializing, 1, SceneState.Stable);
+            Assert.That(phaseCalls, Is.EqualTo(1));
+            Assert.That(recordCalls, Is.EqualTo(1));
+            Assert.That(sink.Records.Count, Is.EqualTo(1));
         }
 
         private async UniTask PreserveDeferredRemoveLevel(FakeTelemetrySink sink)
