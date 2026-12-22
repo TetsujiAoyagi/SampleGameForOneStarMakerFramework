@@ -111,10 +111,25 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             internal void Withdraw(SceneRequest request)
             {
-                if (!_director._closed && request.KernelFacts != null)
+                if (!_director._closed && request.KernelFacts != null && !IgnoresWithdraw(request))
                 {
                     Kernel.Withdraw(request.KernelFacts);
                 }
+            }
+
+            /// <summary>
+            /// 旧い Add の token は、対象の群の締切（群の根の実体のロードの開始）の後は無視する（05 §5.14「旧い入口との関係」）。
+            /// 既定の中核は締切を事実として持たないので、群の根の今の状態から読む。
+            /// </summary>
+            private bool IgnoresWithdraw(SceneRequest request)
+            {
+                if (!request.Legacy)
+                {
+                    return false;
+                }
+
+                SceneState root = KernelGuards.GroupRoot(request.KernelFacts!.Instance, Kernel.Definitions).EmittedState;
+                return root >= SceneState.Loading && root != SceneState.LoadCanceled;
             }
 
             internal SceneRemoval Remove(SceneInstance instance, CancellationToken ct)

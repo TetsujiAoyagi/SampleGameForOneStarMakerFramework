@@ -59,6 +59,8 @@ namespace OneStarMaker.Runtime.SceneSystem
             internal bool LeftThroughLogic;
             /// <summary>旧い Unload が、必須の鎖の上の親を待つ Remove を出した。</summary>
             internal bool LegacyUnloadDeferred;
+            /// <summary>どの要求も報告しない失敗。個体の終わりを公開した後にログする。</summary>
+            internal Exception? FailureToLogAtEnd;
 
             internal KernelNode(KernelInstance facts, SceneInstance instance, SceneResource resource, KernelAdd? add)
             {
@@ -317,7 +319,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
                 else if (HasNewRequestBelow(node.Facts))
                 {
-                    _director.LogFailureOnce(node.Instance, failure);
+                    // 今と同じく、回収が終わった後に 1 回ログする。
+                    node.FailureToLogAtEnd = failure;
                 }
             }
 
@@ -370,6 +373,11 @@ namespace OneStarMaker.Runtime.SceneSystem
                 }
 
                 instance.Publish();
+                if (node.FailureToLogAtEnd is { } unreported)
+                {
+                    _director.LogFailureOnce(instance, unreported);
+                }
+
                 instance.Build!.TrySetResult();
             }
 
@@ -411,7 +419,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 if (add.Token.IsCancellationRequested)
                 {
-                    Kernel.Withdraw(facts);
+                    Withdraw(request);
                 }
                 else
                 {
