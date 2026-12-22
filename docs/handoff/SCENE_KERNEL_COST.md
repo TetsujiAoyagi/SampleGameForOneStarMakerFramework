@@ -54,13 +54,13 @@
 | D5 | 親は、定義の持ち物の子ごとに「まだ作っていない / 作った / 終わった事が在る」を、定義の数だけの固定の長さの欄で持つ | 今は終わった子の object を数えて答えている問い 2 つ（作り直さない、PreLoad を待たない）の事実の置き場。出入りで増えない |
 | D6 | 仲間の退場と実体の問いは、**規則の 1 周の間だけの控え**で答える。閉鎖の根ごとに 1 回だけ部分木を見る。**規則の周の始めに必ず空にし、pump を出る時も（例外で出る時も）空にする** | 1 周の間は状態が変わらない（port と受け手を呼ぶのは周の外の `FlushEffects` だけで、進めなかった `Step` が書くのは自分の `PhysicalGatePassed` だけ）ので、答えは今と同じ。増減を数える欄を個体に持たせる案は採らない: 欄の更新を閉じる所・進む所・終わる所の全部へ足す事になり、漏れが寿命の誤りになる。見直しを「変わった個体だけ」にする案も採らない: 見る順が再入の時の規則（`reentry_follows_creation_order`）で、変えると契約が変わる |
 | D7 | 残る費用は個体の数の二次（1 歩ごとに 1 周）。これは直さない | 上限の中で足りる（§4 の試作で 256 個体が 4〜44 ms） |
-| D8 | **N7: 論理の段は、始めた時から出口が要る。** 段の表の 1 欄を変え、成功・失敗・中断を分けない | owner の決定の文（「`OnInitialize` を始めた個体には `OnPreUnLoaded` が来る」）のとおりで、PreLoad の行と同じ形になる。結果で分ける分岐を足さない |
+| D8 | **N7: 論理の段が「中断」で戻った時も、出口が要る。** 中断は、`OnInitialize` が済んだ後に個体が閉じていたので `OnLoaded` を始めなかった、という結果。今も在る中断の分岐で深さを 1 つ進める（1 行）。`OnInitialize`・`OnLoaded` が自分で例外を投げた「失敗」では、個体が先に閉じていても `LogicExit` を通らない。段の表は変えない。port は、`OnInitialize` が投げた時は、閉じていても「失敗」で返す | 今の製品と同じにする（下の「D8 と今の製品」）。**採らなかった案:** 論理の段を始めたら、失敗でも必ず呼ぶ。利用者の `OnPreUnLoaded` に「途中で失敗した状態に耐える」という新しい条件を課す契約の変更になるので、この段では採らない |
 | D9 | N7 で通る出口は、`SceneState` を足さない。`LoadCanceled` を書いた個体は `PreUnloading`・`PreUnloaded` を書かず、`AfterUnloading` へ進む | `SceneLifecycleManager` の許可表は `LoadCanceled` から `AfterUnloading` だけを許す。14 値と表は変えない |
 | D10 | **N13: 閉じた個体は、退場してよくなった時点で `ViewIn` を切り離し、`ViewOut` を始める。** 切り離す歩で深さを `Active` に上げるので、`ViewOut` から始まる。切り離した後の戻りは待たず、走っている段にも触らず、失敗だけを 1 回記録する（個体が終わった後でも。成功は記録しない）。切り離すのは `ViewIn` だけで、`Logic` は今までどおり待つ。退場してよくなる前に戻れば今までどおり: 成功なら `ViewOut` を通り、失敗なら通らない | `OnStabled` と同じ扱い。退場の順（子が先）は変えない。`ViewIn` に失敗した個体へ `ViewOut` を出さないのは、O9 の決定（表示が成立しなかった View に余分な `ViewOut` を出さない）と同じ |
 | D11 | **探索の状態の数の上限（`KernelExplorer.MaxStates`）を、段 2 で 12,000,000 から 60,000,000 へ上げる。** 探索の形と予算は減らさない | N13 で `k2a-wide` の 6 件が今の上限を超える（§4 の試作。最大は 4,612 万）。形を小さくすれば上限に収まるが、base で確かめていた範囲が減る。CI の群の形は今の上限の中なので、CI のメモリは変わらない |
 
-- **D8 が今の製品と違う所（凍結の時に owner が確かめる事）。** K2b が見た差は「親が閉じて外れた、ロード中の子」で、そこでは今の製品も `OnPreUnLoaded` を呼ぶ（Active まで進めてから外すため）。一方、`OnInitialize`・`OnLoaded` が**自分で例外を投げた** Scene には、今の製品は `OnPreUnLoaded` を呼ばない（`SceneDirector.FailedLoadCleanup.cs:141-163` が取消の掃除へ回し、その経路 `SceneDirector.Unloading.cs:568` は呼ばない）。D8 は、こちらにも呼ぶ。決定の文に従い、途中まで作った物の回収も来るようになる代わりに、`OnPreUnLoaded` は「`OnInitialize` の途中で投げた後」にも耐える必要が出る。耐えずに投げた例外は、片付けの失敗として記録され、撤去は続く。SampleGame の `OnPreUnLoaded` の実装 11 件は、読んだ限り、どれも途中まで作った状態で呼ばれて困らない（null を見るか、空）。
-- 今と同じ（自分で投げた時は呼ばない）を望むなら、段の表を変えずに、中断の時だけ深さを進める形にする（中核の 1 行）。その時は、凍結の前に次を直す: D8・E3・AC-6 の文、S21 の記録の時点（中断の時だけ）、`load_failure_then_release_failure` は今の期待のまま（K1b の台本も変えない）、足す例のうち `logic_failure_runs_exit_once` は「中断」の列に替え、`parent_waits_failed_child_exit` は外す、P9・P10 の名指しは `initialize_self_remove_skips_loaded`。
+- **D8 と今の製品。** 今の製品は、ロード中の Scene への撤去を Ready まで保留し、Active まで進めてから外す（`SceneDirector.Unloading.cs:101-105`）。だから、`OnInitialize` の途中で親か自分が外されても、`OnPreUnLoaded` は来る（K2b の観測 O4b とも合う）。`OnInitialize`・`OnLoaded` が自分で例外を投げた Scene は、取消の掃除（`SceneDirector.FailedLoadCleanup.cs:141-163` から `SceneDirector.Unloading.cs:568`）へ回り、`OnPreUnLoaded` は来ない。D8 はどちらも同じにする。
+- **D8 は規則の数を増やさない（中核の code で確かめた）。** 変わるのは、段の完了を書く `ApplyCompletion` に既に在る中断の分岐の中の 1 行で、深さを「論理の段に入った」へ進めるだけ。閉じる規則（`ClosingReason`）の 2 つ、下りへ移る所（`Step` の 1 箇所）、出口を始める所（`StepDown`）には触らない。`LogicExit` は、成功した個体と同じ `StepDown` の行が、深さから始める。子の種類・定義の順・閉じた理由の分岐も増えない。
 
 ### 2.1 進める最低条件
 
@@ -69,14 +69,14 @@
 - **I1 製品の振る舞いを変えない。** 崩しうる経路: 中核の file は Runtime の assembly に在り、製品の code が参照を足せる。探索した境界: `SceneSystem.Kernel` の参照は、base で `Kernel/` と検査だけ。未確認: なし。
 - **I2 段 1 は、中核の観測できる振る舞いを 1 つも変えない。** 崩しうる経路: 終わった個体に頼っていた問い（`HasChildNamed`・`OwnedSubtreePreLoaded`・終わった個体への `Remove`・遅い `OnStabled`・部分木の解放の失敗）、控えが古くなる事、終わった個体を外す事で変わる走査の順。探索した境界: `Children` と `_instances` を読む所の全部（`KernelGuards`・`KernelRequests`・`SceneKernel`・`KernelNameSlots`・`KernelSnapshot`）。未確認: なし（全探索の数の一致が見る）。
 - **I3 閉じる規則は 2 つ、片付けの始まりは 1 つのまま。** 子の種類・定義の順の分岐を足さない。崩しうる経路: N7・N13 を、専用の片付けの道で書く。
-- **I4 撤去の順（子が先、仲間が全部退場してから実体を外す）と、段と出口の対は、N7・N13 の後も破れない。** 崩しうる経路: `ViewIn` の切り離しを、子の退場より先に行う。論理の段の失敗の後の出口を、子の終わりより先に始める。
+- **I4 撤去の順（子が先、仲間が全部退場してから実体を外す）と、段と出口の対は、N7・N13 の後も破れない。** 崩しうる経路: `ViewIn` の切り離しを、子の退場より先に行う。論理の段の中断の後の出口を、子の終わりより先に始める。
 - **I5 検査は、上の規則を 1 つ壊した中核を赤にする。**
 
 **成立条件**
 
 - **E1** 出入りを繰り返しても、中核から辿れる object の数が増えない（持つ個体の数と、1 往復の走査の量が増えない）。
 - **E2** 上限の規模（256 個体）の親の撤去が、1 回の呼び出しの中で、例外なしに全部終わる。
-- **E3** 論理の段を始めた個体が外れる時、`LogicExit` が 1 回だけ走る。
+- **E3** `OnInitialize` が済んだ個体が、論理の段の成功か中断の後に外れる時、`LogicExit` が 1 回だけ走る。論理の段が失敗した個体では走らない。
 - **E4** 退場してよい個体が、`ViewIn` の戻りを待たない。
 - **E5** 検査の所要が、CI の job の上限の中に余裕を持って収まる。
 
@@ -96,7 +96,7 @@
 | AC-3 | `cost:roundtrip_<形>` 6 件（§5）が `PASS`: 2 往復の後と 1,024 往復の後で、中核から辿れる object の数と、辿った list・配列の要素の数の和が、それぞれ同じ。持つ個体は生きている物だけ | E1 | 一覧・子の一覧・名前の列・控えのどれかに終わった個体が残るとどちらも増える。空いた席や id だけを残すと、要素の数が増える（走査の量はこれに比例する） |
 | AC-4 | `cost:limit_<形>` 5 件（§5）が `PASS`: 256 個体の親を 1 回の `Remove` で外すと、例外が出ず、戻った時に全個体が終わっている | E2 | 歩の上限の例外か、残った個体で `FAIL` |
 | AC-5 | `--measure-cost` の、256 個体の撤去の 5 形の中央値が全部 50 ms 以下。測り方: Release、この PC、ほかの重い process（Unity・build・ほかの検査）が無い時。形ごとに、木を作り直しながら暖機 5 回の後に 5 回流し、`Remove` の呼び出しから戻るまでだけを計る。超えた時は、ほかの負荷が無い事を確かめて 1 回だけ取り直し、2 回目も超えたら不合格 | E2（性能を出す） | 仲間の問いを個体ごとに数え直す（base は 146〜210 ms）と超える |
-| AC-6 | `case:` のうち §5 の「変わる期待」2 件と、足す 7 件が、前から・後ろからの 2 つの中核の両方で `PASS` | E3・E4・I4 | 出口が来ない・2 回来る・順が違うと `FAIL` |
+| AC-6 | `case:` のうち §5 の「変わる期待」1 件と、足す 7 件が、前から・後ろからの 2 つの中核の両方で `PASS` | E3・E4・I4 | 出口が来ない・2 回来る・失敗した個体に来る・順が違うと `FAIL` |
 | AC-7 | 最終の head の引数なしの run が全部 `PASS`（状態の検査 S21・S28・S29 を含む）。`k2a-wide` も全部 `PASS`（分けて流してよい。`INCOMPLETE` は不合格） | I4・E3・E4 | 出口を残して終わると S21、退場できるのに `ViewIn` を待つと S28、順が違うと S1・S2・S6・S14・S16 |
 | AC-8 | §5 の patch の各々を最終の head に当てると、名指しの検査が `FAIL` を出し、終了コードが 0 でない | I5 | `PASS` のままなら、検査がその規則を守っていない |
 | AC-9 | 判定 C の担当が code を読み、(1) 閉じる規則が 2 つ（`ClosingReason`）、(2) 下りへ移る所が `Step` の 1 箇所、(3) 出口を始めるのが `StepDown` だけ、(4) 段 2 で足した分岐に子の種類・定義の順・閉じた理由が無い（D5 の欄は定義の持ち物の子の事実で、これに当たらない）、(5) 歩の上限が 10,000 のまま、を確かめる | I3 | N7・N13 の専用の道が在れば反する |
@@ -129,19 +129,19 @@
 - 判定定義: 上の最低条件を満たせば GO、満たさなければ NO-GO。CONDITIONAL ACCEPT は使わない。
 - A3 後の例外承認: なし
 - 決定記録: なし
-- 未決事項（人間の価値判断が要るもの）: D8 の読み（上の「D8 が今の製品と違う所」）。凍結の時に、このままか、自分で投げた時は呼ばない形かを選ぶ。それ以外は決めた。
+- 未決事項（人間の価値判断が要るもの）: なし。D8 の読みは、今の製品と同じにすると決まった（2026-12-23。owner の決定「N7 と N13 は、今の振る舞いを保つ」の読みとして、進行役が決めた）
 
 ## 3. 責務マップ
 
 | file | 責務の変化 | 行数（現在 → 予想） |
 |---|---|---|
-| `Kernel/SceneKernel.cs` | 相手を個体の参照で受ける。終わった個体を一覧と親から外す。控えを周の始めと pump の終わりに空にする。閉鎖は写しを回す。`ViewIn` の切り離しと、その遅い戻りの記録。上限の説明文 | 1,279 → 1,310 |
+| `Kernel/SceneKernel.cs` | 相手を個体の参照で受ける。終わった個体を一覧と親から外す。控えを周の始めと pump の終わりに空にする。閉鎖は写しを回す。論理の段の中断で深さを進める 1 行（D8）。`ViewIn` の切り離しと、その遅い戻りの記録。上限の説明文 | 1,279 → 1,310 |
 | `Kernel/KernelMateScan.cs`（新） | 1 周の間だけ、閉鎖の根ごとの「仲間が全部退場したか」「全部の実体が外れたか」を覚える。判定の式は `KernelGuards` の純粋な関数を呼び、自分で持たない。参照は `KernelMateScan` → `KernelGuards` の一方向で、控えを使うのは `SceneKernel`。寿命は pump の 1 周で、pump の外では空 | 0 → 70 |
 | `Kernel/KernelInstance.cs` | 定義の持ち物の子の事実（D5）と、切り離した `ViewIn` の印。終わった後に残す物の説明を直す | 133 → 150 |
 | `Kernel/KernelGuards.cs` | 仲間の問い 2 つを、答えを引数で受ける形にする（控えの型を知らない）。作った子の問いが D5 の欄を読む。「論理の hook が走っていない」の説明に、切り離した `ViewIn` が走っていてよい事を足す | 416 → 400 |
-| `Kernel/KernelStageTable.cs` | 論理の行の「出口が要るのは」を始めた時からにする。`ExitStatesOnlyAfterLogic` は、書く側が「出口の始めに書いた時だけ終わりも書く」の 1 式になるので消す | 99 → 95 |
+| `Kernel/KernelStageTable.cs` | 論理の行の「出口が要るのは」の値は変えず、中断の時も要る事を説明に足す。`ExitStatesOnlyAfterLogic` は、書く側が「出口の始めに書いた時だけ終わりも書く」の 1 式になるので消す | 99 → 95 |
 | `Kernel/KernelContracts.cs`・`KernelSnapshot.cs` | port の口と効果が個体の参照を渡す。写しは、終わった個体を呼び手から受け取る | 238 → 242、79 → 80 |
-| `Tests/…/KernelComparison/Core/` の `KernelDriver.cs`・`KernelCopyExpectations.cs`・`ComparisonCases.cs`・`GeneratedCases.cs` | adapter が個体の参照を持つ。N7 で変わる 2 つの期待。生成した台本の作り直し（段 2 の後） | 516 → 525 ほか |
+| `Tests/…/KernelComparison/Core/` の `KernelDriver.cs`・`KernelCopyExpectations.cs`・`ComparisonCases.cs`・`GeneratedCases.cs` | adapter が個体の参照を持つ。N7 で変わる 1 つの期待。生成した台本の作り直し（段 2 の後） | 516 → 525 ほか |
 | `tools/SceneKernelOfflineTests/` の `KernelCostChecks.cs`（新） | `cost:` の検査 11 件と `--measure-cost` | 0 → 190 |
 | 同 `FakeKernelPort.cs`・`KernelInvariants.cs`・`KernelContractCases.cs`・`KernelExplorer.cs`・`KernelScriptGenerator.cs`・`Program.cs`・`README.md` | 偽の port が個体の参照を持つ（終わった個体も。だから探索の鍵は、終わった個体の記録を今までどおり見る）。S28、契約の例、群の追加 | 各 +5〜60 |
 
@@ -163,9 +163,10 @@
   - 段 1 の費用: 4,096 往復の後に持つ個体は 1、64 往復の所要は最初も最後も約 0.5 ms。撤去は 129 個体で 1.2〜5.5 ms、256 個体で 4.4〜21 ms、601 個体で 29〜134 ms。1,201 個体は、今と同じく 999 個体が終わった所で歩の上限の例外。
   - 段 2 まで入れた形: `cost:roundtrip` と同じ 6 形で、中核から辿れる object は 1・2・1,024 往復の後で同じ。`cost:limit` と同じ 5 形は、256 個体も 512 個体も例外なしに全部終わった（256 の中央値は 8〜12 ms。最初に測った形だけは、暖機をしなかったので 44 ms。だから AC-5 は暖機を入れる）。
   - 段 1 の検査: `k2a-wide` を除く 266 件が全部 `PASS`。base の CI の log と比べられた 263 行は、`states`・`transitions`・`c1`・`quiescent`・`prunes` が全部同じ。`GeneratedCases.cs` は base と同じ byte で `gen-sync` を通った。`effects` は、base と両方で完走した 32 件（探索 15 件と、`hazard:`・`abandon-late:` の一部）で同じ。S29 の違反は 0。
-  - 段 2 の検査: `k1a`・`k1b`・`k2a` の 273 件（足す契約の例 7 件を含む）が全部 `PASS`。
-  - 段 2 の `k2a-wide`: 33 件に反例は無い。ただし、今の状態の数の上限 12,000,000 では 27 件が `PASS`、6 件が `INCOMPLETE`。その 6 件を上限 60,000,000 の写しで流すと全部 `PASS`。状態の数は、`abandon-never:grid_line_inc_inc_r2` が 46,123,622（約 37 分、working set は最大約 10.5 GB。20 秒ごとに見た値）、`abandon-never:grid_line_inc_dem_r2` が 16,905,946、`abandon-late:grid_fan_inc_inc_r2` が 15,076,268、残る 3 件（`abandon-never:` の `grid_fan_inc_req_r2`・`grid_fan_req_inc_r2`・`grid_line_dem_inc_r2`）が 1,273 万〜1,359 万。33 件の所要の和は約 3.5 時間（一部は 2 つ並べて流した値）。D11 はここから決めた。
-  - 生成した台本は、段 2 の後の作り直しで 540 本から 583 本へ増える（`ViewIn` の途中の撤去の遷移が足されるため）。
+  - 段 2 の検査（D8 を今の製品と同じにした後の試作）: `k1a` 103・`k1b` 112・`k2a` 58 の 273 件（足す契約の例 7 件を含む）が全部 `PASS`。生成した台本は、作り直しで 540 本から 568 本へ増える（`ViewIn` の途中の撤去の遷移が足されるため）。
+  - 段 2 の `k2a-wide`（**D8 を直す前の試作**。論理の段の失敗でも `LogicExit` を通る形）: 33 件に反例は無い。ただし、今の状態の数の上限 12,000,000 では 27 件が `PASS`、6 件が `INCOMPLETE`。その 6 件を上限 60,000,000 の写しで流すと全部 `PASS`。最大は `abandon-never:grid_line_inc_inc_r2` の 46,123,622（約 37 分、working set は最大約 10.5 GB。20 秒ごとに見た値）で、ほかの 5 件は 1,273 万〜1,691 万。33 件の所要の和は約 3.5 時間（一部は 2 つ並べて流した値）。D11 はここから決めた。
+  - D8 を直した後の `k2a-wide` の 33 件は**流し直し中で、まだ結果が無い**。
+  - 段 2 の費用の測定（上の「段 2 まで入れた形」）も D8 を直す前の値で、測り直していない。測った 5 形の論理の段は全部成功するので、D8 の違いは通らない。往復の 6 形のうち `logic_failed` だけは、出口が 1 段少なくなる。
   - **未確認:** Unity の C# での compile と、K1b の比較の test（試作は .NET だけで流した）。`cost:` の検査そのもの（測定の program で同じ形を見ただけで、検査の code は B が書く）。群を分けた後の CI の実際の所要。S29 と `effects` を足した形での `k1a`〜`k2a` 全件（段 1 で一部だけ流した）。
 
 ## 5. テストとレビュー計画
@@ -177,35 +178,35 @@
 - object と要素の数え方: 中核と、中核の型の static の field から、field を全部辿る。list は `Count`、配列は長さを要素の数に足す（list の空きの容量は数えない）。偽の port・delegate・文字列は辿らない。
 - `--measure-cost`: 同じ 5 形を 5 回ずつ流し、中央値と最大を出す。検査ではなく、CI で流さない（runner の速さで結果が変わるため）。
 
-**変わる期待（今の契約の例のうち 2 件。K1b の台本の写しも同じ）**
+**変わる期待（今の契約の例のうち 1 件。K1b の台本の写しの期待 `KernelCopyExpectations.cs` も同じ）**
 
 | id | 今の期待 | 新しい期待 |
 |---|---|---|
 | `initialize_self_remove_skips_loaded` | `OnLoaded` は始まらず、`OnPreUnLoaded` も走らない | `OnLoaded` は始まらず、`OnPreUnLoaded` は走る。`SceneState` の列は同じ |
-| `load_failure_then_release_failure` | 論理の段の失敗の次が実体の unload | 間に `LogicExit` が入る。結果は同じ。K1b の台本は `LogicExit` を開始の中で終える `Arm` を先頭に足す（Director には `LogicExit` が来ないので、`Arm` は使われずに残る）。歩が 1 つ増えるので、この台本を番号で読む所（`KernelCopyExpectations.cs` と、`ComparisonCases.cs` の golden の `golden_lifecycle`・`golden_outcome` ほか）の番号を 1 つずつ進める。.NET の run では golden が流れないので、AC-11 が見る |
 
+- `load_failure_then_release_failure`（論理の段の失敗の次が実体の unload）は、今の期待のまま変えない。D8 が失敗の側へ広がると、これが赤になる。K1b の台本と golden の番号も変わらない。
 - ほかに `abandon-case:no_op` から、知らない個体の id（-1・99）への `Abandon` の歩を外す（D4 で書けなくなる）。段 1 で変わる検査の歩はこれだけ。
-- 論理の失敗を含む生成した台本は、Director の側に `LogicExit` の歩が無いので、K1b の比較の行が `MISMATCH` か `UNVERIFIED` になりうる。この行は test の合否に入らない。件数を §6 に書く。
+- 中断を含む生成した台本は、中核の側に `LogicExit` の歩が増えるので、K1b の比較の行の結果が変わりうる。この行は test の合否に入らない。変わった件数を §6 に書く。
 
 **足す契約の例（`case:`。7 件とも、試作で期待どおりだった）**
 
 | id | 入力列 | 期待 |
 |---|---|---|
-| `logic_failure_runs_exit_once` | Ready の P の要求の子 D。D の論理の段が失敗、出口を全部成功 | `LogicExit` が 1 回、`ViewOut` は 0 回。D の `SceneState` は `LoadCanceled` → `AfterUnloading` で、`PreUnloading`・`PreUnloaded` を書かない。要求は `Failed` |
-| `parent_waits_failed_child_exit` | Ready の P の要求の子 D の論理の段を戻さずに保持し（`Initialize` の受け手の中ではない）、Remove(P) の後で論理の段が失敗 | P の退場は、D が終わるまで始まらない。D の失敗は 1 回だけ記録 |
+| `parent_removed_in_child_initialize` | Ready の P の要求の子 D の `OnInitialize` の中で、同期に Remove(P)。その後、D の出口を 1 つずつ成功 | `OnLoaded` は始まらない。`LogicExit` が 1 回、`ViewOut` は 0 回。D の `SceneState` は `LoadCanceled` → `AfterUnloading` で、`PreUnloading`・`PreUnloaded` を書かない。P の退場は、D が終わるまで始まらない |
+| `loaded_fails_after_close_no_exit` | Ready の P の要求の子 D の `OnLoaded` 中に Remove(P)、その後で `OnLoaded` が失敗 | D は `LogicExit` を通らず、実体の unload へ進む。P の退場は D が終わるまで始まらない。D の失敗は 1 回だけ記録 |
 | `viewin_detached_on_remove` | A の `ViewIn` 中に Remove、`ViewIn` は戻さずに出口を全部成功、`Add(A)`、旧い `ViewIn` が失敗で戻る | Remove の中で `ViewOut` が始まる。1 世代目は `Removed` で終わり、2 回目の `Add` は受理。失敗は 1 世代目に 1 回だけ記録され、2 世代目は閉じない |
 | `viewin_waits_for_children` | Ready の前の P の `ViewIn` 中（必須の子 C は Ready）に Remove(P) | P の `ViewOut` は、C が終わるまで始まらない。C が終われば、`ViewIn` の戻りを待たずに始まる |
 | `viewin_fails_before_retire` | 上と同じ列で、C の退場中に P の `ViewIn` が失敗 | P は `ViewOut` を通らず、`LogicExit` へ進む。失敗は 1 回だけ記録 |
 | `owned_child_ended_not_recreated` | 逐次の子 I と必須の子 R を持つ P。I の PreLoad が失敗して I が終わった後に、R の PreLoad が成功 | P の実体のロードは R だけを待って始まる。P は Ready になり、I は作り直されない |
 | `separate_closure_not_awaited` | Ready の P の要求の子 X・Y（どちらも Ready）。Remove(Y)、Remove(P)、Y の `ViewOut` は戻さず、X の退場と実体の unload が成功 | X は、Y の退場を待たずに実体の unload を、Y の実体を待たずに後始末を始める（先に自分で閉じた枝は、別の閉鎖の仲間） |
 
-**状態の検査に足す物:** S29（中核の一覧が、終わっていない個体を作った順に並べた物と同じ。段 1 で足す）。S28（閉じていて、子孫の条件（根なら全部終わった、根でなければ全部静か）を満たす個体が、`ViewIn` の戻りを待っている）。偽の port は、論理の段の開始の時点で出口を「要る」と記録する（終わりの S21 が N7 を見る）。段が成功で戻った時は、`LateFailureRecorded` が増えない事も見る（今は失敗の時しか見ない）。
+**状態の検査に足す物:** S29（中核の一覧が、終わっていない個体を作った順に並べた物と同じ。段 1 で足す）。S28（閉じていて、子孫の条件（根なら全部終わった、根でなければ全部静か）を満たす個体が、`ViewIn` の戻りを待っている）。偽の port は、論理の段が成功か中断で戻った時に、出口を「要る」と記録する（失敗では記録しない）。中断で出口が来なければ S21 が、失敗で出口が来れば S4 が赤になる。段が成功で戻った時は、`LateFailureRecorded` が増えない事も見る（今は失敗の時しか見ない）。
 
 **探索の出力に足す物:** `effects`（全部の遷移について、根からその遷移までの効果の列の hash を、順に依らず足した値）。段 1 と base の比較だけに使う。
 
 **偽の port の緩め方（段 2。ここに書いた物だけ）:** 切り離した `ViewIn` を、走っている段とは別の欄に持つ。欄に入れるのは、`ViewIn` が走っている個体に `ViewOut` の開始が来た時だけで、その時に `ViewOut` が要るという記録（S4 の bit）も立てる。R4（始めた段の完了の前に次の段を始めない）の例外は、この 1 つだけ。`ViewIn` の遅い戻りは、この欄だけを消し、走っている段は消さない。
 
-**CI の群:** N13 で探索の状態が増える（遷移の数で、試作の `k1a` は約 1.9 倍、`k2a` は約 2 倍、`k1b` は約 1.3 倍）。今の CI の所要（`k1a` 約 18 分、`k1b` 約 11 分、`k2a` 10〜15 分）に掛けると、`k1a` と `k2a` は上限 30 分に近いか超える。だから分ける: `explore:incremental` を群 `k1a-incremental`、`explore:chain`・`explore:chain_plain` を群 `k1a-chain`、`abandon-never:*` を群 `k2a-never` へ移し、job を 3 つ足す。見込みは、どの群も 9〜18 分。`cost:` は `k1a` に入れる。検査の予算は減らさない。
+**CI の群:** N13 で探索の状態が増える（遷移の数で、試作の `k1a` は約 1.9 倍、`k2a` は約 1.9 倍、`k1b` は約 1.3 倍）。今の CI の所要（`k1a` 約 18 分、`k1b` 約 11 分、`k2a` 10〜15 分）に掛けると、`k1a` と `k2a` は上限 30 分に近いか超える。だから分ける: `explore:incremental` を群 `k1a-incremental`、`explore:chain`・`explore:chain_plain` を群 `k1a-chain`、`abandon-never:*` を群 `k2a-never` へ移し、job を 3 つ足す。見込みは、どの群も 9〜18 分。`cost:` は `k1a` に入れる。検査の予算は減らさない。
 
 **誤った実装の patch**（file は判定 C の担当が言明から書く）
 
@@ -219,8 +220,8 @@
 | P6 | 控えが、仲間の実体が残っている事を見ない | AC-7 | `case:deferred_removes_close_from_top` |
 | P7 | 控えが、別の閉鎖の個体も仲間に数える | AC-6 | `case:separate_closure_not_awaited` |
 | P8 | 控えが、仲間の退場を見ない | AC-7 | `abandon-case:known_release_failure` |
-| P9 | 論理の段の出口を、成功した時だけ要るとする（今の規則） | AC-6 | `case:logic_failure_runs_exit_once` |
-| P10 | `LoadCanceled` を書いた個体の `LogicExit` の後に、`PreUnloaded` を書く | AC-6 | `case:logic_failure_runs_exit_once` |
+| P9 | 論理の段の中断では、出口が要らないとする（今の規則） | AC-6 | `case:initialize_self_remove_skips_loaded` |
+| P10 | `LoadCanceled` を書いた個体の `LogicExit` の後に、`PreUnloaded` を書く | AC-6 | `case:initialize_self_remove_skips_loaded` |
 | P11 | 閉じた個体が `ViewIn` の戻りを待つ（今の規則） | AC-6 | `case:viewin_detached_on_remove` |
 | P12 | 退場してよくなる前に `ViewIn` を切り離す | AC-6 | `case:viewin_fails_before_retire` |
 | P13 | 切り離した `ViewIn` の遅い失敗を記録しない | AC-6 | `case:viewin_detached_on_remove` |
@@ -231,8 +232,10 @@
 | P18 | 論理の段も、`ViewIn` と同じように切り離す | AC-7 | `explore:single_plain` |
 | P19 | 終わった個体の id を、中核の list に積む | AC-3 | `cost:roundtrip_child` |
 | P20 | 終わった個体を、一覧の末尾の個体と入れ替えて外す | AC-2 | `explore:mixed_inc_req` |
+| P21 | 論理の段は、失敗でも出口が要るとする | AC-6 | `case:load_failure_then_release_failure` |
+| P22 | 論理の段の失敗でも、個体が先に閉じていれば出口が要るとする | AC-6 | `case:loaded_fails_after_close_no_exit` |
 
-試作で P3〜P20 を当て、名指しの検査が赤になる事を見た（P5 と P19 は、`cost:` と同じ形の測定で、残った個体と増えた数として出た）。P1・P2 は base の振る舞いと同じ形なので、B が §4 の 1 で見る。
+試作で P3〜P22 を当て、名指しの検査が赤になる事を見た（P5 と P19 は、`cost:` と同じ形の測定で、残った個体と増えた数として出た）。P1・P2 は base の振る舞いと同じ形なので、B が §4 の 1 で見る。P9・P10・P21・P22 は、D8 を直した後の試作で見た。ほかは直す前の試作で見た物で、当て直していない。
 
 - 差し戻し中の起点: .NET は `--only` で触った id と `cost:`。Unity は `-Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'`。
 - 判定必須テスト: (1) 段 1 の commit で（B が）引数なしの run 1 回と `--measure-cost`、base の写し（`effects` の出力を足した物）の引数なしの run 1 回と、その比較（AC-2〜AC-5）。(2) 最終の head で引数なしの run 1 回（AC-3・4・6・7）、`--group k2a-wide` 1 回（AC-7。約 3.5 時間、空きメモリ 12 GB 以上。最大の `abandon-never:grid_line_inc_inc_r2` は、ほかの重い process と並べない）、`--measure-cost` 1 回（AC-5）。群に分けて並べて流してよい。(3) patch の run（AC-8）は名指しの id だけ。(4) Unity は `pwsh tools/run-tests.ps1 -Filter 'OneStarMaker.Tests.SceneSystem.KernelComparison'` 1 回（AC-11）。
@@ -253,16 +256,16 @@
 | 反例 3 | 終わった個体を検査側が渡すと、効果の差と、一覧に残る・並びが変わる誤りが隠れる | 採用。`effects` と S29、P20 を足した |
 | 反例 4 | 遅い成功を失敗と記録しても GO になる | 採用。成功の時も見て、P16 を足した |
 | 反例 5 | 偽の port をどう緩めるかが無い | 採用。§5 に緩め方を限って書き、P17・P18 を足した |
-| 反例 6 | K1b の golden の番号がずれる | 採用。§5 の表に書いた |
+| 反例 6 | K1b の golden の番号がずれる | 採用した。その後 D8 を直して台本が変わらなくなったので、対応は要らなくなった |
 | 反例 7 | `cost:limit` は base で `FAIL` しない | 採用。§4 の 1 を直した |
 | 反例 8 | AC-5 の測り方と担当が一意でない | 採用。区間・暖機・取り直しを決めた |
 | 反例 9 | 停止規則に、否定が落ちない道が在る | 採用。§2.3 に表を足し、`k2a-wide` の `INCOMPLETE` の行き先を書いた |
 | 反例 10 | 任意の 6 点 | 採用（S28 を赤にする patch だけは足さない。試作で P11 の `case:` が S28 で赤になったため） |
-| 構造 2 | D8 の代案を選んだ時に変わる所が足りない | 採用。§2.0 に列挙した |
+| 構造 2 | D8 の代案を選んだ時に変わる所が足りない | 採用して列挙した。その後、その代案（今と同じ）に決まったので、列挙した所を全部直した |
 | 構造 3・4・5・6 | 控えを空にする時点、`KernelMateScan` と `KernelGuards` の相互の参照、`Dispose` の列挙、深さと説明文 | 採用。D3・D6・D10 と §3 を直した |
 | 目的 | 後始末は 1 回だけ、上限ちょうどで確かめる、増えない、入場の演出を待たない、既存の順を変えない、中止の条件を先に決める。作らない物は、製品への配線、特例、上限の外の対応、分割して再開する撤去、演出の強制終了、汎用の計測、上限の内側の過度な高速化 | 本文と合う（E1〜E4・I2〜I4・D1・D7・§2.3・対象外）。「途中の hook が例外を出しても残りを続ける」は今の中核の保証で、段 1 は I2、段 2 は AC-7 が見る。採否の要る差は無い |
 
-- D11（状態の数の上限）は、A2 の後に `k2a-wide` を流して分かった事から足した。A2 は見ていないので、外部計画レビューで見てほしい。
+- A2 の後に変えた所が 2 つ在り、A2 は見ていない: D11（状態の数の上限。`k2a-wide` を流して足した）と、D8（今の製品と同じにした）。外部計画レビューで見てほしい。
 
 ## 6. Phase B 実装結果
 
