@@ -485,6 +485,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
 
             if (reason == KernelEndReason.Disposed) return;
+
+            // 見限った歩の中で終わる個体は、歩の後の検査（CheckState の S25・S26）に掛からないので、終わる直前に見る。
+            if (x.AbandonCalled && !x.Abandoned && !x.AbandonDeclinedInCallback) port.Violate("S26 見限った個体が、印の付かないまま終わった: " + lbl);
+            if (x.Abandoned && (x.PendingRequests.Count > 0 || x.PendingRemovals.Count > 0))
+            {
+                port.Violate("S25 見限られた個体が、未決着の待ち手を残して終わった: " + lbl);
+            }
+
             if (reason == KernelEndReason.ReleaseFailed)
             {
                 if (!x.ReleaseFailed) port.Violate("解放の失敗を観測していない個体が ReleaseFailed で終わった: " + lbl);

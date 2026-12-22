@@ -39,6 +39,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal bool Abandoned;
         /// <summary>この個体を指して Abandon を呼んだ（呼び出しの時に記録する。中核が何もしなくても残る）。</summary>
         internal bool AbandonCalled;
+        /// <summary>中核からの呼び出しの中で Abandon を呼び、false が返った（中核では既に終わっている事が在る）。</summary>
+        internal bool AbandonDeclinedInCallback;
         /// <summary>この個体の解放の失敗による隔離の効果を受けた（見限りの結果に載る「確定した失敗」。終わった後も残す）。</summary>
         internal bool QuarantineReceived;
         internal bool Retired;
@@ -101,6 +103,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             RemoveRequested = false;
             Abandoned = false;
             AbandonCalled = false;
+            AbandonDeclinedInCallback = false;
             Retired = false;
             WroteUnloadPrecondition = false;
             OnLoadedStarted = false;
@@ -242,6 +245,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal int Sequence;
         /// <summary>中核から受けた呼び出し（段の開始・取消・効果）の数。</summary>
         internal int EffectCount;
+        /// <summary>受け手の中から呼んだ最初の Abandon の戻り値（呼んでいなければ null）。</summary>
+        internal bool? ReactionAbandonWritten;
 
         internal FakeKernelPort(ScenarioSpec spec)
         {
@@ -373,7 +378,10 @@ namespace OneStarMaker.SceneKernelOfflineTests
             foreach (PendingStage ps in Pending) hung |= ps.InstanceId == id && ps.Hung;
             bool written = Kernel.Abandon(id);
             Hash(7, id, written ? 1 : 0);
-            // 中核からの呼び出しの中では port の記録が中核より遅れているので、戻り値の期待を当てない。
+            // 中核からの呼び出しの中では、中核で終わった個体が port ではまだ終わっていない事が在る。受け付けられなかった
+            // 呼び出しを、終わる直前の検査（S26）が「印の付くはずの個体」に数えないよう、断られた事を記録する。
+            if (CallbackDepth > 0 && !written && x.AbandonCalled && !x.Abandoned) x.AbandonDeclinedInCallback = true;
+            // 同じ理由で、戻り値の期待も当てない（契約の例 abandon_inside_notice が ReactionAbandonWritten で見る）。
             if (CallbackDepth == 0 && written != expected)
             {
                 Violate("Abandon の戻り値が期待と違う: " + Label(x) + "（" + written + " / 期待 " + expected + "）");
@@ -960,7 +968,12 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 case Choice.AbandonInstance:
                     PortInstance? abandoned = FindCanon(d.Value.Arg);
                     if (abandoned == null) Violate("受け手の Abandon が指す個体が居ない");
-                    else DoAbandon(abandoned.Id, budgeted);
+                    else
+                    {
+                        bool written = DoAbandon(abandoned.Id, budgeted);
+                        ReactionAbandonWritten ??= written;
+                    }
+
                     break;
             }
         }

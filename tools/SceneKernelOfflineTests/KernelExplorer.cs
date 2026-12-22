@@ -120,6 +120,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             "FakeKernelPort.EffectsHash",
             "FakeKernelPort.Sequence",
             "FakeKernelPort.EffectCount",
+            "FakeKernelPort.ReactionAbandonWritten",
             // 変種の行の記号の記録の受け手（K1b）。出力だけに使い、規則の判定に使わない。
             "KernelContractVariant.RowRecorder",
         };

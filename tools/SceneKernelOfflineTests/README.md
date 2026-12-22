@@ -49,7 +49,7 @@ CI は `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の mat
 - 名前は、見限られた個体が終わるまで受理を拒み、列の後ろで待つ個体を失敗にする。終われば元へ戻る（解放に失敗すれば、今までどおり隔離）。
 - 走っている段の完了を待つ事も、片付けの待ちの条件も、見限りの有無で同じである。走っている hook が祖先の資源を使い続けられる事は保証しない: 閉鎖の根でない祖先は、子の `OnAfterUnLoaded` が走っていても scope を返す（見限りが無くても同じ）。
 - この保証は既定の規則の組（Δ1 を採った側）が前提である。Δ1 を外した変種では成り立たない（`abandon-today-case`）。
-- 足した状態の検査: S24（見限られた個体は閉じている）、S25（見限られた個体に未決着の待ち手は居ない）、S26（印が付くのは、直接見限った個体と、伝播の条件が指す個体だけで、その全部）、S27（受理と拒否の食い違いを両方向で見る。中核からの呼び出しの中で出した要求には当てない）、L3（見限った後も hook の待ちが解けない）。見限りの結果だけは、個体の終わりより前に渡ってよい（S11・S17 の例外）。
+- 足した状態の検査: S24（見限られた個体は閉じている）、S25（見限られた個体に未決着の待ち手は居ない）、S26（印が付くのは、直接見限った個体と、伝播の条件が指す個体だけで、その全部）、S27（受理と拒否の食い違いを両方向で見る。中核からの呼び出しの中で出した要求には当てない）、L3（見限った後も hook の待ちが解けない）。見限りの結果だけは、個体の終わりより前に渡ってよい（S11・S17 の例外）。S25 と、直接見限った個体の S26 は、見限った歩の中で終わる個体を逃さないよう、終わる直前にも見る。
 - 静止の時の合否: `abandon-never`・`abandon-hazard` は、止まっている個体（戻らない段か、決着していない待ちを持つ）をまだ見限っていない状態だけを除く。見限ったかどうかは、偽の port が呼び出しの時に記録する（中核の効果で数えると、何もしない `Abandon` が除外に入って通る）。
 - hook の待ちは、`abandon-*` では「その hook が出した `Remove` の決着を受けた時」、他の探索では「相手の個体が終わった時」に解ける。前者は待ち手への参照が鍵に入り、状態を細かく分けるので、見限りの探索だけが持つ。
 
@@ -58,7 +58,7 @@ CI は `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の mat
 - 状態は入力の列の再生で作る（中核を複製しない）。各状態を展開する時に、発見の時の鍵と効果の列の hash に再生が着く事を確かめる（E7）。
 - 重複を除く鍵は、中核と偽の port の object を、全部の field について reflection で決まった順に辿って作る（128 bit の hash）。欄を選んで書かない。辿れない型（`List<T>` と配列の他の collection、delegate）が在れば例外で止まる。鍵から除く物は次の名指しの一覧だけ（`KernelExplorer.ExcludedOutputFields`）:
   1. `SceneLifecycleManager`: その時の `State` だけを写し、計測の値（`Stopwatch`・経過時間）を入れない。
-  2. 偽の port の、出力だけに使う記録: `PortInstance.History`・`StartedStages`・`States`・`AllRequests`・`AllRemovals`・`SlotTakenAt`・`EndedAt`・`AbandonedAt`、`FakeKernelPort.Violations`・`Goals`・`EffectsHash`・`Sequence`・`EffectCount`。
+  2. 偽の port の、出力だけに使う記録: `PortInstance.History`・`StartedStages`・`States`・`AllRequests`・`AllRemovals`・`SlotTakenAt`・`EndedAt`・`AbandonedAt`、`FakeKernelPort.Violations`・`Goals`・`EffectsHash`・`Sequence`・`EffectCount`・`ReactionAbandonWritten`。
 - 検査の判定に使う port の状態（処理待ちの段、実体の数、隔離、出口の要る段、`PreUnloading`・`LoadCanceled` を書いたか等）と、探索の側の残りの予算（`FakeKernelPort.Budget`）は鍵に入る。
 - 探索は幅優先で、1 段ずつ展開を並列に流し、結果は決まった順に合わせる（状態の数と反例は並列の数に依らない）。
 - 再入の探索（`single`・`ondemand_exit`・`required`・`chain`）: 段の開始の中で同期に完了させる（成功・失敗）、`Added` と `SceneState` の効果を受けた時に同期に Remove（受けた個体か、その親）か Add か `Dispose` を呼ぶ、の選択を、選択の点（個体, 点の種類, 段か状態）ごとに分けて全部流す。受け手からの同期の API は 1 歩に 1 回まで（段の同期の完了は、この回数に数えない）。

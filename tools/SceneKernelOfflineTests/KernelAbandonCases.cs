@@ -329,6 +329,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 Case("abandon_inside_notice", dem, "",
                     Add("D"), ToReady("P#0"), ToReady("D#0"),
                     React("D#0", PointKind.State, Choice.AbandonInstance, (int)SceneState.PreUnloading, "D#0"), Remove("P#0"),
+                    Expect("通知の中の Abandon は true を返す", r => r.Port.ReactionAbandonWritten == true),
                     Expect("D・P の順に印が付き、P の Remove が見限りで決着する", r => Marked(r, "D#0") && Marked(r, "P#0")
                         && r.I("D#0").AbandonedAt < r.I("P#0").AbandonedAt && AbandonedRemovals(r, "P#0", false)),
                     Expect("D の退場は普通に始まる", r => r.Running("D#0", ViewOut) && !r.Started("P#0", ViewOut)),
