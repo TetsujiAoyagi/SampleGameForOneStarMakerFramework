@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: B・動作確認完了（revision 2。発見 C・独立実装レビューへ）
+- status: revision 2 の差し戻し再確認完了、判定 C へ
 - branch: `codex/s9-4c-frame-telemetry`
 - implementation base commit: `439553f167abd12c37e3e57b8470d2aebcf2c0a8`
-- implementation head commit: `2f57e8c9fdd2ee196b7c32b9abd572c5e0169076`
+- implementation head commit: `402e168ab9f635d203bf49bd96b516fa80d12571`
 - A3 凍結記録: 2026-12-23 JST、owner の会話指示「じゃあ凍結しましょうか」で revision 2 を凍結。承認対象 f0a909a9c46c2c153aa820fc2c8803c98e69107e。外部計画レビュー第2巡と直前試行の結果は §5.1。revision 1 の凍結 commit 1891449e8d50140ac5b8376040a138dae2b07b4c と snapshot を保全する。
 - risk: high（公開 wire の追加と、保存側で完全性を判断する契約）
 - owner: root
@@ -16,7 +16,7 @@
 - Phase A snapshot: revision 2 の凍結 HANDOFF と判定 C 用の合成ケース・期待のローカル固定。取得案内は同一 PC の handoff-guides の task s9-4c、phase-a-revision2.md。Phase B の入力は Git の凍結 HANDOFF。合成ケース・期待の取得案内は判定 C と証拠監査の担当へ渡す。revision 1 の snapshot と取得案内を保全する。
 - Phase B result snapshot: revision 2 はローカル固定済み（未昇格）。取得案内は同一 PC の handoff-guides の task s9-4c にある phase-b-revision2.md。確認済みなのは stage の完了までで、取得側の別 session による fetch と閲覧は未確認（引渡し未完了）。revision 1 の取得案内 phase-b-review2.md、初回実装の案内と既存 raw も保全。いずれも過去の記録。
 - 判定 C evidence bundle / C' blind bundle: 未生成
-- 引継ぎ票: 次の担当は発見 C と独立実装レビュー。凍結した §1〜§5、implementation base / head の固定差分、Phase B の T0/T1 と動作確認を照合する。両担当の所見を互いに渡さず、判定 C はレビュー収束後に別 session で行う。起動指示の引継ぎ commit を PR 状態ブロック・checkout HEAD と照合し、食い違えば停止する。
+- 引継ぎ票: 次の担当は別セッションの判定 C。§0 と §5 の凍結条件、§6 の修正・T0/T1 を読み、引継ぎ commit を PR と checkout HEAD、implementation head を固定差分と照合する。phase-a-revision2.md で凍結 snapshot と合成期待を取得して hash を照合し、指定 leaf、各反例と復元、描画ありの正式 AC5 と独立照合を行う。修正前の軽い動作確認は §6 に保存。修正後の操作経路は判定 C の正式取得と同じ head で実施し、観測を区別して残す。
 
 ## 1. 目的と対象外
 
@@ -227,6 +227,13 @@ M3 は各 patch に必須の赤 leaf を一つ指定する。M3a は phase の�
 - 保持する事実: step は failed / exit 1、Unity は強制停止のまま。原記録を書き換えず、runner の合格や自然終了と読まない。
 - 範囲: この受容は Phase B の T1 に限る。正式 AC5、動作確認、判定 C、C′、全回帰の証拠へ自動で昇格しない。凍結した §1〜§5 の受け入れ条件と合否は変えない。
 - 既存の扱いを直す作業はこの記録と implementation head に含まない。
+
+#### revision 2 のレビュー差し戻し 1 巡目
+
+- 対象 `402e168ab9f635d203bf49bd96b516fa80d12571`。起動時から有効な Profiler の GC 基準を従来どおり構築時に取り、Off 復帰時の Summary・GC リセットを有効な閾値の正例と照合する。Scene の指定 leaf で新入口の Add と保留 Remove の Off / Verbose を実終端 signal 後に数える。変更は emitter と既存テスト 2 ファイル。凍結済み §1〜§5 は維持。
+- 発見 C は `gpt-6-luna`、session `01a2a005-c1de-7e90-8cf2-8e9cdfbd718c`。独立実装レビューは `claude-opus-5-6`、session `63f7e190-75b0-43b7-8850-66e01f2fe11d`。各担当が自分の指摘を修正差分で再確認し、静的な阻害なし。必須の反例実行は判定 C に残す。
+- 37 クラスの描画あり T1（Unity 6000.6.9f1 / Direct3D11、`s94c-r2-review1-t1-1`）は 361 Passed、失敗・skip・Inconclusive・コンパイルエラー各 0、leaf 集合は修正前の 37 クラスと一致。watcher 0、強制停止なし、Unity / runner / step 0。固定実装の取得前後の tree と作業状態は一致。
+- T0 の契約監査は違反 0、capture driver のオフラインテストは 7 件通過。protocol、DebugStudio と Harness の入力 tree は前回と同じ。Evidence の原記録と各セッションの所見を保全した。
 
 以下は revision 1 の実装履歴。
 
