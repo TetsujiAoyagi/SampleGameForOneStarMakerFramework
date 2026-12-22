@@ -249,7 +249,8 @@ namespace OneStarMaker.Runtime.SceneSystem
         }
 
         private SceneInstance? FindLatest(string identity)
-            => _latest.TryGetValue(identity, out var latest) && !latest.IsEnded ? latest : null;
+            => _kernelWiring != null ? _kernelWiring.FindLatest(identity)
+                : _latest.TryGetValue(identity, out var latest) && !latest.IsEnded ? latest : null;
 
         // ─── 受理 ───
 
@@ -259,6 +260,11 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private SceneRequest Admit(string identity, SceneInstance? boundParent, bool legacy, CancellationToken ct, BuildOptions options)
         {
+            if (_kernelWiring != null)
+            {
+                return _kernelWiring.Admit(identity, boundParent, legacy, ct, options);
+            }
+
             if (_closed)
             {
                 return Rejected(identity, legacy, ct, SceneRejectReason.DirectorClosed, null);
@@ -488,6 +494,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>要求の token の取消。決着済みなら何もしない（T6）。旧い入口の token は、対象の群の締切の後は需要を外さない。</summary>
         internal void Withdraw(SceneRequest request)
         {
+            if (_kernelWiring != null)
+            {
+                _kernelWiring.Withdraw(request);
+                return;
+            }
+
             if (request.IsSettled || _closed)
             {
                 return;
@@ -574,6 +586,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>要求の対象の閉包に入る全部の群を評価し直す。</summary>
         private void EvaluateClosure(SceneInstance target)
         {
+            _kernelWiring?.OldPath(nameof(EvaluateClosure));
             var visited = new List<SceneInstance>(4);
             for (var node = target; node != null; node = node.ParentCore)
             {
@@ -702,6 +715,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private void CloseUnregistered(SceneInstance instance, SceneEndReason reason)
         {
+            _kernelWiring?.OldPath(nameof(CloseUnregistered));
             instance.DecideReason(reason);
             CloseSubtreeOf(instance);
         }
@@ -713,6 +727,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private void CancelGroup(SceneGroup group, SceneEndReason reason)
         {
+            _kernelWiring?.OldPath(nameof(CancelGroup));
             if (group.Canceled || group.DeadlinePassed || _closed)
             {
                 return;
@@ -751,6 +766,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private void CompleteReady(ScenePair pair)
         {
+            _kernelWiring?.OldPath(nameof(CompleteReady));
             ThrowIfClosed();
             var instance = pair.Lifetime;
             if (!IsCurrent(pair) || pair.Claim != null || instance.IsEnded || instance.HasReachedReady)
@@ -947,6 +963,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private void StartReadyRemoval(ScenePair pair)
         {
+            _kernelWiring?.OldPath(nameof(StartReadyRemoval));
             pair.PendingUnload = false;
             // 合流者と旧い入口の要求が同時に待てるよう、完了だけを source で配る。
             var done = new UniTaskCompletionSource();
@@ -1070,6 +1087,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private void PublishEnd(SceneInstance instance)
         {
+            _kernelWiring?.OldPath(nameof(PublishEnd));
             if (!instance.IsEnded)
             {
                 return;
@@ -1229,6 +1247,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>未登録のまま終わる世代を終える（登録の前の取り下げ・親の撤去・失敗・閉鎖）。</summary>
         private void EndUnregistered(SceneInstance instance, SceneEndReason reason)
         {
+            _kernelWiring?.OldPath(nameof(EndUnregistered));
             if (instance.IsEnded || instance.IsRegistered)
             {
                 return;
@@ -1247,6 +1266,11 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private SceneRemoval RemoveInstance(SceneInstance instance, CancellationToken ct, TelemetryLevel requestedLevel)
         {
+            if (_kernelWiring != null)
+            {
+                return _kernelWiring.Remove(instance, ct);
+            }
+
             var removal = new SceneRemoval(instance, ct);
             if (_closed)
             {
@@ -1354,6 +1378,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         private async UniTaskVoid RemoveForRemovalAsync(ScenePair pair)
         {
+            _kernelWiring?.OldPath(nameof(RemoveForRemovalAsync));
             // 旧い Unload と同じ SceneUnload の span（stage は Completed / Failed、payload に個体の連番）。
             var span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneUnload, null);
             var memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
@@ -1410,20 +1435,22 @@ namespace OneStarMaker.Runtime.SceneSystem
         // ─── Internal: テストが読む口 ───
 
         /// <summary>テスト用: 需要を数えている要求の数（未決着と、需要を保つ成功した要求）。</summary>
-        internal int TrackedRequestCount => _requests.Count;
+        internal int TrackedRequestCount => KernelInternalRead(nameof(TrackedRequestCount)) ? _requests.Count : 0;
 
         /// <summary>テスト用: 終わっていない全部の世代の数（名前の最新でなくなった未登録の世代を含む）。</summary>
-        internal int LiveGenerationCount => _live.Count;
+        internal int LiveGenerationCount => KernelInternalRead(nameof(LiveGenerationCount)) ? _live.Count : 0;
 
         /// <summary>テスト用: その名前の今の組が属する群の member の数（組が無ければ 0）。</summary>
         internal int GroupMemberCount(string identity)
-            => _currentScenes.TryGetValue(identity, out var pair) ? pair.Group.Members.Count : 0;
+            => KernelInternalRead(nameof(GroupMemberCount)) && _currentScenes.TryGetValue(identity, out var pair)
+                ? pair.Lifetime.Group?.Members.Count ?? 0 : 0;
 
         /// <summary>テスト用: 受理済みで未登録の世代を含む、終わっていない最新の世代の数。</summary>
         internal int LatestGenerationCount
         {
             get
             {
+                KernelInternalRead(nameof(LatestGenerationCount));
                 var count = 0;
                 foreach (var instance in _latest.Values)
                 {

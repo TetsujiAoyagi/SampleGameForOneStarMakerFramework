@@ -66,6 +66,27 @@ namespace OneStarMaker.SceneKernelOfflineTests
                                       + " kinds=" + cs.Sum(c => c.Seen.Count));
                     return 0;
                 }
+                else if (args[i] == "--write-wiring" && i + 1 < args.Length)
+                {
+                    // K2b の仮配線の台本: 既定の中核の探索から作る。書いた後の再生の検査は --reach-wiring（作り直した file で build し直す）。
+                    (List<KernelScriptGenerator.Collector> cs, string? err) = KernelScriptGenerator.Collect(null, true);
+                    if (err != null)
+                    {
+                        Console.WriteLine("生成できない: " + err);
+                        return 1;
+                    }
+
+                    System.IO.File.WriteAllText(args[++i], KernelScriptGenerator.Render(cs, true), new UTF8Encoding(false));
+                    int seen = cs.Sum(c => c.Seen.Count), mapped = cs.Sum(c => c.BestOf.Count);
+                    Console.WriteLine("書いた: scripts=" + mapped + " kinds=" + seen + " not_compared=" + (seen - mapped));
+                    return 0;
+                }
+                else if (args[i] == "--reach-wiring")
+                {
+                    List<string> errors = KernelScriptGenerator.Reach(true);
+                    Console.WriteLine("reach-wiring errors=" + errors.Count + "\n" + string.Join("\n", errors.Take(20)));
+                    return errors.Count == 0 ? 0 : 1;
+                }
                 else if (args[i] == "--rows")
                 {
                     foreach (var c in OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonCases.All())
@@ -77,7 +98,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 }
                 else
                 {
-                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]... [--group k1a|k1b|k2a|k2a-wide] [--list] | --dump-kernel <K1b の台本の id> [default|today|delta-<Δ>] | --rows | --write-generated");
+                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]... [--group k1a|k1b|k2a|k2a-wide] [--list] | --dump-kernel <K1b の台本の id> [default|today|delta-<Δ>] | --rows | --write-generated | --write-wiring <file> | --reach-wiring");
                     return 2;
                 }
             }

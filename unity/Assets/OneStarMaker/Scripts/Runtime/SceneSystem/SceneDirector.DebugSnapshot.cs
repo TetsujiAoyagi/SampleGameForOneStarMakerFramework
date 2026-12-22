@@ -27,6 +27,11 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </remarks>
         internal SceneDirectorDebugSnapshot CaptureDebugSnapshot()
         {
+            if (_kernelWiring != null)
+            {
+                return _kernelWiring.CaptureDebugSnapshot();
+            }
+
             var scenes = new SceneDirectorDebugSnapshot.SceneEntry[_currentScenes.Count];
             var i = 0;
             foreach (var kvp in _currentScenes)

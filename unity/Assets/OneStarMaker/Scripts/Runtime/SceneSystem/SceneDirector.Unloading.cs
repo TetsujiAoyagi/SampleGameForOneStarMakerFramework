@@ -76,7 +76,8 @@ namespace OneStarMaker.Runtime.SceneSystem
                 SceneTelemetry.Write(Foundation.Core.TelemetryStartType.SceneUnload, sceneIdentify, outcome.ToString(),
                     requestTimer.Elapsed.TotalMilliseconds, requestStart, DateTime.UtcNow.Ticks, success, level, instanceSequence);
 
-            if (!_currentScenes.TryGetValue(sceneIdentify, out var pair)
+            ScenePair? pair;
+            if (!(_kernelWiring != null ? _kernelWiring.TryGetHolder(sceneIdentify, out pair) : _currentScenes.TryGetValue(sceneIdentify, out pair))
                 || (expected != null && !ReferenceEquals(pair, expected)))
             {
                 WriteOutcome(SceneUnloadOutcome.NotManaged, true, TelemetryLevel.Verbose);
@@ -88,11 +89,17 @@ namespace OneStarMaker.Runtime.SceneSystem
             // 最初の照合で対象を固定する（以後の分岐・表示の待ちに関係なく、この要求の相手はこの組）。
             target?.TrySetResult(pair.Lifetime);
 
+            if (_kernelWiring != null && _kernelWiring.TryReturnFromUnload(pair, out var kernelOutcome))
+            {
+                WriteOutcome(kernelOutcome, true, telemetryLevel);
+                return;
+            }
+
             // 既にアンロード開始済み or ペンディング登録済み、閉じている祖先の撤去が外す世代、隔離した世代ならスキップ
             // （旧い Unload の「既に撤去中ならスキップ」の戻り方。正常な終わりの報告ではない）。
             // 祖先の撤去が所有を取った世代（cohort）は、下の RemoveScene がその撤去に合流する（SS-1 の AC2 と同じ合流）。
-            if (pair.SceneBase.Lifecycle.IsUnloadStarted || pair.PendingUnload || pair.Lifetime.RemoveAfterReady
-                || (pair.Lifetime.ClosedByAncestor && pair.Claim == null) || pair.Lifetime.IsEnded)
+            if (_kernelWiring == null && (pair.SceneBase.Lifecycle.IsUnloadStarted || pair.PendingUnload || pair.Lifetime.RemoveAfterReady
+                || (pair.Lifetime.ClosedByAncestor && pair.Claim == null) || pair.Lifetime.IsEnded))
             {
                 WriteOutcome(pair.SceneBase.Lifecycle.IsUnloadStarted ? SceneUnloadOutcome.AlreadyUnloading : SceneUnloadOutcome.AlreadyDeferred, true, TelemetryLevel.Verbose);
                 return;
@@ -103,8 +110,8 @@ namespace OneStarMaker.Runtime.SceneSystem
             // 保留も同期に IsClosing を立てるので、後の同じ名前の Add は次の世代になる。
             // 通常例外で Add が失敗した場合は失敗の回収が辞書と保留を消す。
             // 群の根でない NecessaryAlways の子は、ロードの後（Initializing・Stable）でも群の根が Ready に達するまでは同じ保留にする。
-            if (pair.SceneBase.Lifecycle.IsInLoadingPhase
-                || (!pair.Lifetime.HasReachedReady && IsWaitingForGroupRoot(pair.Lifetime) && !IsLeaving(pair)))
+            if (_kernelWiring == null && (pair.SceneBase.Lifecycle.IsInLoadingPhase
+                || (!pair.Lifetime.HasReachedReady && IsWaitingForGroupRoot(pair.Lifetime) && !IsLeaving(pair))))
             {
                 var instance = pair.Lifetime;
                 var group = pair.Group;
@@ -136,7 +143,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
             // Ready に達した個体も、新しい入口の Remove と同じ判定で撤去を遅らせる（Ready の公開の観測の最中、または群の根が
             // まだ Ready でない NecessaryAlways の子）。保留を立てて即時に正常に戻り、撤去は Ready の後の撤去として行う。
-            if (pair.Lifetime.HasReachedReady && !IsLeaving(pair) && ShouldDeferReadyRemoval(pair.Lifetime))
+            if (_kernelWiring == null && pair.Lifetime.HasReachedReady && !IsLeaving(pair) && ShouldDeferReadyRemoval(pair.Lifetime))
             {
                 var instance = pair.Lifetime;
                 instance.DecideReason(SceneEndReason.Removed);
@@ -173,10 +180,10 @@ namespace OneStarMaker.Runtime.SceneSystem
                     }
 
                     // 表示から戻った時点で固定した組と比べる。消えていれば別の要求が撤去を済ませたので、ここでは撤去しない。
-                    if (IsCurrent(pair))
+                    if (_kernelWiring != null ? !pair.Lifetime.IsEnded : IsCurrent(pair))
                     {
-                        joined = pair.Claim != null || pair.Lifetime.ClosedByAncestor;
-                        await RemoveScene(pair);
+                        joined = _kernelWiring != null ? pair.Lifetime.IsClosing : pair.Claim != null || pair.Lifetime.ClosedByAncestor;
+                        await (_kernelWiring != null ? _kernelWiring.RemoveForUnload(pair) : RemoveScene(pair));
 
                         // 部分木の中の実体の解放の失敗は、今と同じく元の例外で投げる（ラップしない）。片付けの例外では投げない。
                         if (FirstSubtreeFailure(pair.Lifetime) is { } releaseFailure)
@@ -244,6 +251,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private async UniTask RemoveScene(ScenePair pair)
         {
+            _kernelWiring?.OldPath(nameof(RemoveScene));
             ThrowIfClosed();
             var instance = pair.Lifetime;
             if (pair.Claim != null || instance.ClosedByAncestor || pair.SceneBase.Lifecycle.IsUnloadStarted)
@@ -276,6 +284,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         private UnloadClaim TakeClaim(ScenePair pair, UnloadClaim? leader)
         {
+            _kernelWiring?.OldPath(nameof(TakeClaim));
             // 撤去の所有を取った個体は合流を閉じ、service の公開を終える（撤去の開始）。
             pair.Lifetime.MarkClosing();
             var claim = new UnloadClaim(pair, leader);
@@ -542,6 +551,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private async UniTask CleanupCanceledScene(ScenePair pair)
         {
+            _kernelWiring?.OldPath(nameof(CleanupCanceledScene));
             if (!IsCurrentOrThrowIfClosed(pair) || pair.Lifetime.IsEnded)
             {
                 return;

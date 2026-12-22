@@ -107,6 +107,11 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             get
             {
+                if (_kernelWiring != null)
+                {
+                    return _kernelWiring.HasSceneInTransition;
+                }
+
                 foreach (var pair in _currentScenes.Values)
                 {
                     if (pair.Lifetime.IsEnded)
@@ -131,13 +136,14 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// 現役の Scene 自体は数えない。片付いた往復の後は 0 に戻る。
         /// </summary>
         internal int InFlightOperationCount
-            => _runningBuilds + _requests.Count + _inFlightSceneBaseLoads.Count + _inFlightUnitySceneLoads.Count + _inFlightUnloads.Count;
+            => !KernelInternalRead(nameof(InFlightOperationCount)) ? 0 : _runningBuilds + _requests.Count + _inFlightSceneBaseLoads.Count + _inFlightUnitySceneLoads.Count + _inFlightUnloads.Count;
 
         /// <summary>撤去の所有記録の数。</summary>
         internal int UnloadClaimCount
         {
             get
             {
+                KernelInternalRead(nameof(UnloadClaimCount));
                 var count = 0;
                 foreach (var pair in _currentScenes.Values)
                 {
@@ -153,7 +159,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>テスト用: 今その名前の組に撤去の所有記録があるか。</summary>
         internal bool HasUnloadClaim(string identity)
-            => _currentScenes.TryGetValue(identity, out var pair) && pair.Claim != null;
+            => KernelInternalRead(nameof(HasUnloadClaim)) && _currentScenes.TryGetValue(identity, out var pair) && pair.Claim != null;
 
         /// <summary>テスト用: 今その名前で辞書にある個体の寿命。無ければ null。</summary>
         internal ISceneLifetime? GetCurrentLifetime(string identity)

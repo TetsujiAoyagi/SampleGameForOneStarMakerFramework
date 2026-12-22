@@ -73,7 +73,9 @@ namespace OneStarMaker.Runtime.SceneSystem
         public ISceneInstance? Instance => InstanceCore;
 
         /// <summary>同期で読める状態。Pending 以外は一度決まったら変わらない。</summary>
-        public SceneRequestStatus Status { get; private set; }
+        public SceneRequestStatus Status => _status != SceneRequestStatus.Pending ? _status : StatusOf(KernelFacts);
+
+        private SceneRequestStatus _status;
 
         /// <summary>Rejected の時の理由。</summary>
         public SceneRejectReason Rejection => _settled.Rejection;
@@ -161,23 +163,38 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         internal bool IsSettled => Status != SceneRequestStatus.Pending;
 
+        /// <summary>K2b の仮配線: 中核の要求の事実（読むだけ）。今のままの時は null。</summary>
+        internal Kernel.KernelRequest? KernelFacts { get; set; }
+
+        /// <summary>結果（個体・終わり・例外）を固定したか。中核の時、Status は固定より先に事実から見える。</summary>
+        internal bool IsFixed => _status != SceneRequestStatus.Pending;
+
+        private static SceneRequestStatus StatusOf(Kernel.KernelRequest? facts) => facts?.Outcome.Kind switch
+        {
+            Kernel.KernelRequestOutcomeKind.Ready => SceneRequestStatus.Ready,
+            Kernel.KernelRequestOutcomeKind.Withdrawn => SceneRequestStatus.Withdrawn,
+            Kernel.KernelRequestOutcomeKind.NotReady => SceneRequestStatus.NotReady,
+            Kernel.KernelRequestOutcomeKind.Disposed => SceneRequestStatus.NotReady,
+            _ => SceneRequestStatus.Pending,
+        };
+
         /// <summary>結果を固定する（公開の順の 3）。継続はまだ走らせない。2 度目以降は何もしない。</summary>
         internal bool Fix(SceneAddOutcome outcome)
         {
-            if (Status != SceneRequestStatus.Pending)
+            if (_status != SceneRequestStatus.Pending)
             {
                 return false;
             }
 
             _settled = outcome;
-            Status = outcome.Status;
+            _status = outcome.Status;
             return true;
         }
 
         /// <summary>固定した結果を待ち手へ知らせる（公開の順の 5）。未固定なら何もしない。</summary>
         internal void Publish()
         {
-            if (Status != SceneRequestStatus.Pending)
+            if (_status != SceneRequestStatus.Pending)
             {
                 _outcome.TrySetResult(_settled);
             }

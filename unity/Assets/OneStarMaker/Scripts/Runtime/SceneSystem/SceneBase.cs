@@ -365,6 +365,19 @@ namespace OneStarMaker.Runtime.SceneSystem
             await InvokeUnloadHook(nameof(OnAfterUnLoadedImpl), OnAfterUnLoadedImpl, onHookFailure);
         }
 
+        // ── K2b の仮配線: 状態を遷移させずに hook だけを呼ぶ口（遷移は中核の効果 StateChanged だけが起こす） ──
+
+        internal UniTask RunPreLoadHook(CancellationToken ct) => OnPreLoadedImpl(ct);
+
+        internal UniTask RunPreUnloadHook(Action<string, Exception> onHookFailure)
+        {
+            _rootObjects.Clear();
+            return InvokeUnloadHook(nameof(OnPreUnLoadedImpl), OnPreUnLoadedImpl, onHookFailure);
+        }
+
+        internal UniTask RunAfterUnloadHook(Action<string, Exception> onHookFailure)
+            => InvokeUnloadHook(nameof(OnAfterUnLoadedImpl), OnAfterUnLoadedImpl, onHookFailure);
+
         /// <summary>
         /// 片付けのフックを呼ぶ。フックの例外は handler へ渡して握る（投げたフックの残りは実行されない）。片付けの code の失敗は
         /// 撤去を止めない（Framework の資源の解放と終端は続く。Game の独自の資源の漏れは Game の誤りとしてログで知らせる）。

@@ -17,5 +17,6 @@
     <Compile Include="../../unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/SceneLifecycleManager.cs" Link="Linked/SceneLifecycleManager.cs" />
     <!-- K1b の比べる道具の、系に依らない部分（台本・観測・比べる関数・中核の adapter）。Unity の OneStarMaker.Tests と同じ source。 -->
     <Compile Include="../../unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core/*.cs" Link="Linked/KernelComparison/%(Filename)%(Extension)" />
+    <Compile Include="../../unity/Assets/OneStarMaker/Tests/Scene/KernelWiring/KernelWiringGeneratedCases.cs" Link="Linked/KernelWiringGeneratedCases.cs" />
   </ItemGroup>
 </Project>

@@ -88,13 +88,28 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         public long Sequence { get; }
 
-        public bool HasReachedReady { get; private set; }
+        /// <summary>K2b の仮配線: 中核の個体の事実（読むだけ）。今のままの時は null。</summary>
+        internal Kernel.KernelInstance? KernelFacts { get; set; }
 
-        public bool IsClosing { get; private set; }
+        private bool _reachedReady;
+        private bool _isClosing;
+
+        // 中核の時は、効果の配達を待たずに今の事実を読む。Ready は終わりで中核から消えるので、効果で控えた値と合わせる。
+        public bool HasReachedReady
+        {
+            get => _reachedReady || KernelFacts is { Ready: true };
+            private set => _reachedReady = value;
+        }
+
+        public bool IsClosing
+        {
+            get => _isClosing || (KernelFacts != null && (KernelFacts.IsEnded || Kernel.KernelRequests.IsLeaving(KernelFacts)));
+            private set => _isClosing = value;
+        }
 
         public bool IsAvailable => HasReachedReady && !IsClosing && !_end.HasValue;
 
-        public bool IsServicePublished => _servicePhase == ServicePhase.Published;
+        public bool IsServicePublished => _servicePhase == ServicePhase.Published && !(KernelFacts != null && IsClosing);
 
         public UniTask<bool> WhenReady => _ready.Task;
 
@@ -421,7 +436,7 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         public bool TryGetService<T>(out T service) where T : class
         {
-            if (_servicePhase == ServicePhase.Published && _service is T typed)
+            if (IsServicePublished && _service is T typed)
             {
                 service = typed;
                 return true;
@@ -438,7 +453,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                 return UniTask.FromCanceled<T>(ct);
             }
 
-            switch (_servicePhase)
+            switch (KernelFacts != null && IsClosing ? ServicePhase.Over : _servicePhase)
             {
                 case ServicePhase.Published:
                     return _service is T typed

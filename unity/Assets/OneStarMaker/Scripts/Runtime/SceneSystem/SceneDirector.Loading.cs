@@ -91,11 +91,13 @@ namespace OneStarMaker.Runtime.SceneSystem
 
                 // 進行中の Add が無く、個体が既に Active なら、今と同じく待たずに戻る（AlreadyActive）。
                 if (joinable != null
-                    && _currentScenes.TryGetValue(sceneIdentify, out var activePair)
-                    && ReferenceEquals(activePair.Lifetime, joinable)
-                    && activePair.SceneBase.Lifecycle.IsActive
-                    && !HasUnsettledRequest(joinable)
-                    && !(joinable.LegacyCompletion is { } legacyCompletion && legacyCompletion.Task.Status == UniTaskStatus.Pending))
+                    && (_kernelWiring != null
+                        ? _kernelWiring.IsAlreadyActive(joinable)
+                        : _currentScenes.TryGetValue(sceneIdentify, out var activePair)
+                          && ReferenceEquals(activePair.Lifetime, joinable)
+                          && activePair.SceneBase.Lifecycle.IsActive
+                          && !HasUnsettledRequest(joinable)
+                          && !(joinable.LegacyCompletion is { } legacyCompletion && legacyCompletion.Task.Status == UniTaskStatus.Pending)))
                 {
                     acted = joinable;
                     var skipMemory = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
@@ -152,7 +154,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     BeforeBody = showGate?.Task,
                 });
                 acted = request.InstanceCore;
-                var creator = request.InstanceCore != null && request.InstanceCore.Build != null && !HasOtherRequestBefore(request);
+                var creator = _kernelWiring != null ? _kernelWiring.IsCreator(request) : request.InstanceCore != null && request.InstanceCore.Build != null && !HasOtherRequestBefore(request);
                 if (creator)
                 {
                     request.InstanceCore!.LegacyCreator = request;
@@ -569,6 +571,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>受理の時に作った世代の生成の手順を、要求から切り離して実行する。結果は世代の印と完了の source で返す。</summary>
         private async UniTaskVoid RunGeneration(SceneInstance generation, BuildOptions options)
         {
+            _kernelWiring?.OldPath(nameof(RunGeneration));
             _runningBuilds++;
             try
             {
@@ -797,6 +800,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private void HandOverSurvivingAncestors(SceneInstance generation, List<ScenePair> touched, int priority)
         {
+            _kernelWiring?.OldPath(nameof(HandOverSurvivingAncestors));
             if (_closed)
             {
                 return;
@@ -1118,6 +1122,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             SceneInstance? bind,
             SceneInstance? lineageOwner)
         {
+            _kernelWiring?.OldPath(nameof(LoadSceneBase));
             // 合流は、作業中の組が今も現役で撤去に進んでいない時だけ。PreLoad 合流では先発が選んだ組を共有する。
             if (_inFlightSceneBaseLoads.TryGetValue(sceneIdentify, out var inFlight)
                 && (inFlight.Owner == null || IsCurrentInstance(sceneIdentify, inFlight.Owner)))
@@ -1427,6 +1432,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             bool isLoadChildScene,
             int priority = 100)
         {
+            _kernelWiring?.OldPath(nameof(LoadUnityScene));
             var sceneIdentify = pair.Identity;
             var sceneBase = pair.SceneBase;
 
@@ -1598,6 +1604,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             CancellationToken ct,
             bool isLoadChildScene)
         {
+            _kernelWiring?.OldPath(nameof(IncrementalLoadAsync));
             try
             {
                 await LoadUnityScene(childPair, ct, isLoadChildScene);

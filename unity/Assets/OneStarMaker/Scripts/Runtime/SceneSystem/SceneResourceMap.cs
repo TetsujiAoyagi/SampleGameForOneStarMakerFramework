@@ -42,6 +42,16 @@ namespace OneStarMaker.Runtime.SceneSystem
             return resource;
         }
 
+        /// <summary>K2b の仮配線: 名前で引ける全部の定義（中核の定義の木を作る）。</summary>
+        internal IEnumerable<SceneResource> RegisteredResources
+        {
+            get
+            {
+                EnsureDictionary();
+                return _dictionary!.Values;
+            }
+        }
+
         private void OnEnable()
         {
             BuildDictionary();

@@ -222,6 +222,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             _contentFallbackRepresentation = contentFallbackRepresentation ?? throw new ArgumentNullException(nameof(contentFallbackRepresentation));
             _closedToken = _closedCts.Token;
             _transitions = new SceneTransitions(this, loadingDisplay, sceneResourceMap);
+            _kernelWiring = KernelWiringSwitch.UseKernel() ? new KernelWiring(this) : null;
         }
 
         // ─── IDisposable ───
@@ -318,11 +319,18 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>テスト用: ペンディングアンロードが登録されているか。</summary>
         internal bool HasPendingUnload(string sceneIdentify)
-            => _currentScenes.TryGetValue(sceneIdentify, out var pair) && pair.PendingUnload;
+            => KernelInternalRead(nameof(HasPendingUnload)) && _currentScenes.TryGetValue(sceneIdentify, out var pair) && pair.PendingUnload;
 
         /// <summary>テスト用: 今その名前で辞書にある組の個体。無ければ null。</summary>
         internal ISceneInstance? GetCurrentInstance(string sceneIdentify)
             => _currentScenes.TryGetValue(sceneIdentify, out var pair) ? pair.Lifetime : null;
+
+        /// <summary>K2b の仮配線: 中核に対応する事実の無い読み口が、候補の時に呼ばれた事を記録する（値は変えない）。</summary>
+        private bool KernelInternalRead(string name)
+        {
+            _kernelWiring?.InternalRead(name);
+            return true;
+        }
 
         /// <summary>テスト用: シーン遷移履歴のエントリ数。</summary>
         internal int SceneHistoryCount => _transitions.History.Count;
@@ -360,6 +368,12 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             if (_closed)
             {
+                return;
+            }
+
+            if (_kernelWiring != null)
+            {
+                ReleaseThroughKernel(_kernelWiring);
                 return;
             }
 
@@ -502,6 +516,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private void TransitionSceneState(string sceneIdentify, SceneBase sceneBase, SceneState newState)
         {
+            _kernelWiring?.OldPath(nameof(TransitionSceneState));
             // 閉鎖後は状態を進めない。再開した継続はここで ObjectDisposedException になり、通知も出さない。
             ThrowIfClosed();
             sceneBase.Lifecycle.TransitionTo(newState);

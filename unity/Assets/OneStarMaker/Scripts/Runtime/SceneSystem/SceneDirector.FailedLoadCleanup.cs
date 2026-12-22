@@ -28,6 +28,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private async UniTask ReclaimFailedGroupAsync(SceneGroup group, Exception failure)
         {
+            _kernelWiring?.OldPath(nameof(ReclaimFailedGroupAsync));
             if (group.Reclaim != null)
             {
                 await group.Reclaim.Task;

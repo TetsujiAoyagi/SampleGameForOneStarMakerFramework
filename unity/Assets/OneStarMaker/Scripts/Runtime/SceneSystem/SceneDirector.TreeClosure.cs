@@ -300,6 +300,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private void CloseSubtreeOf(SceneInstance instance)
         {
+            _kernelWiring?.OldPath(nameof(CloseSubtreeOf));
             instance.MarkClosingQuietly();
             if (instance.SubtreeCloseStarted)
             {
@@ -532,6 +533,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             UnloadClaim? leader,
             List<UnloadClaim> owned)
         {
+            _kernelWiring?.OldPath(nameof(DrainAndRemoveAsync));
             var drains = new List<SubtreeDrain>(subtreeRoots.Count);
             for (var i = 0; i < subtreeRoots.Count; i++)
             {
@@ -751,6 +753,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// </summary>
         private void Quarantine(ScenePair pair, Exception releaseFailure)
         {
+            _kernelWiring?.OldPath(nameof(Quarantine));
             ThrowIfClosed();
             var instance = pair.Lifetime;
             if (instance.IsEnded)

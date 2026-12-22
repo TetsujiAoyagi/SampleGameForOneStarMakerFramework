@@ -24,6 +24,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
     {
         internal static readonly string[] Scenarios = { "single_plain", "ondemand_exit_plain", "required_plain", "chain_plain" };
 
+        /// <summary>K2b の仮配線の台本: 既定の中核（default）で探索する 5 シナリオ。</summary>
+        internal static readonly string[] WiringScenarios = { "single_plain", "ondemand_exit_plain", "required_plain", "chain_plain", "addchild" };
+
         internal const string FileRelative = "unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/Core/GeneratedCases.cs";
 
         /// <summary>遷移の種類の前半（入力の種類と相手の段）。歩を当てる前の port から作る。</summary>
@@ -118,12 +121,13 @@ namespace OneStarMaker.SceneKernelOfflineTests
         }
 
         /// <summary>4 シナリオを today で探索して集める。探索が PASS でなければ、その理由を返す。</summary>
-        internal static (List<Collector> Collectors, string? Error) Collect(Func<string, ExploreResult?>? alreadyRun = null)
+        internal static (List<Collector> Collectors, string? Error) Collect(Func<string, ExploreResult?>? alreadyRun = null, bool wiring = false)
         {
             var list = new List<Collector>();
-            foreach (string id in Scenarios)
+            foreach (string id in wiring ? WiringScenarios : Scenarios)
             {
-                ScenarioSpec spec = KernelScenarios.All().First(s => s.Id == id).AsToday();
+                ScenarioSpec spec = KernelScenarios.All().First(s => s.Id == id);
+                if (!wiring) spec = spec.AsToday();
                 var c = new Collector(spec);
                 ExploreResult r = KernelExplorer.Explore(spec, c);
                 if (r.Status != "PASS") return (list, id + " の探索が " + r.Status + ": " + r.Violation);
@@ -208,18 +212,18 @@ namespace OneStarMaker.SceneKernelOfflineTests
         private static string Quote(string s) => "\"" + s.Replace("\\", "\\\\").Replace("\"", "\\\"") + "\"";
 
         /// <summary>生成した台本の file の中身（改行は LF）。</summary>
-        internal static string Render(List<Collector> collectors)
+        internal static string Render(List<Collector> collectors, bool wiring = false)
         {
             var sb = new StringBuilder();
             sb.Append("#nullable enable\n\n");
             sb.Append("// 生成した台本（HANDOFF K1b §2.3 の「台本の生成」）。手で編集しない。\n");
-            sb.Append("// 作り直し: dotnet run --project tools/SceneKernelOfflineTests -c Release -- --write-generated\n");
+            sb.Append("// 作り直し: dotnet run --project tools/SceneKernelOfflineTests -c Release -- " + (wiring ? "--write-wiring <file>" : "--write-generated") + "\n");
             sb.Append("// 各台本の GeneratedTarget は「シナリオ|入力の種類 相手の段|行の記号|state=最後の歩の直前の中核の状態の hash」で、最後の歩が狙った遷移である。\n");
             sb.Append("// その後に「|on=最後の歩の相手（Add は名前、AddChild は 親>名前、他は世代つきの個体、Dispose は -）」が続く。\n");
             sb.Append("// 狙いが同期の段の Complete（台本では削った歩）なら、末尾に「|sync=最後の歩の中で終える同期の段の 個体 段.結果 の列」が付く。\n\n");
             sb.Append("using OneStarMaker.Runtime.SceneSystem.Kernel;\n\n");
             sb.Append("namespace OneStarMaker.Tests.SceneSystem.KernelComparison\n{\n");
-            sb.Append("    internal static class GeneratedCases\n    {\n");
+            sb.Append("    internal static class " + (wiring ? "KernelWiringGeneratedCases" : "GeneratedCases") + "\n    {\n");
             sb.Append("        internal static ComparisonScript[] All() => new ComparisonScript[]\n        {\n");
             var notCompared = new List<string>();
             foreach (Collector c in collectors)
@@ -249,7 +253,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     }
 
                     List<string> steps = MapSteps(defs, b.Path);
-                    string id = "gen_" + Short(c.Spec.Id) + "_" + n.ToString("D3");
+                    string id = (wiring ? "kw_" : "gen_") + Short(c.Spec.Id) + "_" + n.ToString("D3");
                     n++;
                     string rows = kind.Substring(kind.LastIndexOf('|') + 1);
                     string mark = rows == "-" ? "—" : string.Join(" ", rows.Split(' ').Select(Variants.DeltaOfRow).Distinct());
@@ -323,10 +327,10 @@ namespace OneStarMaker.SceneKernelOfflineTests
         /// 最後の歩の相手が探索の入力の相手と同じで、最後の歩で使った行の記号が狙った物を含み、狙いが同期の段の Complete なら最後の歩の中で adapter が終えた同期の段が
         /// 狙いの個体・結果と同じ順で合う事を確かめる。食い違いの一覧を返す。
         /// </summary>
-        internal static List<string> Reach()
+        internal static List<string> Reach(bool wiring = false)
         {
             var errors = new List<string>();
-            foreach (ComparisonScript script in GeneratedCases.All())
+            foreach (ComparisonScript script in wiring ? KernelWiringGeneratedCases.All() : GeneratedCases.All())
             {
                 string target = script.GeneratedTarget ?? "";
                 string[] parts = target.Split('|');
@@ -340,7 +344,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 }
 
                 var recorder = new RowRecorder();
-                var driver = new KernelDriver(script, Variants.Today(null, recorder));
+                var driver = wiring ? new KernelDriver(script) : new KernelDriver(script, Variants.Today(null, recorder));
                 int last = script.Steps.Length - 1;
                 string? stop = driver.RunRange(0, last);
                 if (stop != null)
