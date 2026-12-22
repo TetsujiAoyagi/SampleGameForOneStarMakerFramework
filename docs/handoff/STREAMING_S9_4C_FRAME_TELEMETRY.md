@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: A（revision 2、A2 収束。A3 外部計画レビューと owner 凍結判断待ち。未凍結）
+- status: A（revision 2、A2 収束。外部計画レビュー第1巡反映、差分再レビュー待ち。未凍結）
 - branch: `codex/s9-4c-frame-telemetry`
 - implementation base commit: `439553f167abd12c37e3e57b8470d2aebcf2c0a8`
 - implementation head commit: ba8c537d3f3dc79beec2c24c16b3032208c257eb
@@ -16,7 +16,7 @@
 - Phase A snapshot: revision 1 は既存のローカル固定済み snapshot と取得案内を保全。revision 2 は未凍結・未保存。合成ケースと期待値の再利用条件は §5。
 - Phase B result snapshot: revision 1 の取得案内は同一 PC の handoff-guides の task s9-4c にある phase-b-review2.md。初回実装の案内と既存 raw も保全。いずれも過去の記録。
 - 判定 C evidence bundle / C' blind bundle: 未生成
-- 引継ぎ票: A2 は B1/B2/B3 閉鎖で収束。次は owner 用 Draft PR の計画レビュー。必要な外部指摘と影響観点の再レビュー、offline の凍結直前試行を閉じてから owner の明示的な凍結判断を待つ。revision 2 は未凍結。Phase B は開始しない。
+- 引継ぎ票: A2 は B1/B2/B3 閉鎖で収束。外部計画レビュー第1巡の指摘を反映済み。次は今回の HANDOFF 差分の外部再レビュー。収束後に offline の凍結直前試行を行い、owner の明示的な凍結判断を待つ。revision 2 は未凍結。Phase B は開始しない。
 
 ## 1. 目的と対象外
 
@@ -74,7 +74,7 @@
 | Foundation Core `TelemetryEnums.cs`、Telemetry `TelemetryPayload.cs`、DebugSocket payload mapping、protocol payload yaml と生成物、Unity file sink | 既存 optional の値を再利用できる欄は用い、新しい意味の値は optional、kind は sample/event。旧行は欠測を保持。所有 state なし。Wire roundtrip / schema 検査。 | enum 165 +5、payload 401 +45、mapping 111 +20、schema 53 +15 と生成物、file sink 187 +20。50% 増の可能性のある生成物は生成の所有を維持 |
 | DebugStudio export payload・mapper・NDJSON serializer・Elastic schema/mapper | 受信した frame 値を既存保存・export へ渡す。App `TelemetryStore.ClonePayload` も新欄を複製し、既存 clone test で検査。rolling NDJSON を完全性の正本とする。retained snapshot / Elastic は保持した行を同じ意味で扱い、600 slot 区間の完全保持を保証しない。transport と persistence の寿命は既存通り。 | export payload 93 +20、App mapper 209 +20、serializer 39 は既存モデルの serialization を維持、Elastic factory 56 +15、index 202 +20。既存の同型 mapping |
 | DebugStudio CLI `Offline/TelemetryQueryCommand.cs`、`TelemetryQueryArguments.cs`、新規 `FrameCaptureReader.cs` | 既存 name/session の検索に診断全件の照合を加える。reader は一回の query に属する純粋な演算。既存 CLI 出力を変えず opt-in で報告。 | query 35 +15、arguments 41 +15、reader 新規 +120〜180。既存 parser と I/O を再利用し、半分以上増える場合も独立した集計は新 reader に隔離 |
-| Tests/Scene/SceneTelemetryAssemblyBoundaryTests.cs、SceneTelemetryAssemblyScanner.cs、既存 SceneTransitionsBoundaryTests.cs の SceneContractScanner | テスト所有の IL member token 解決を小さく共用し、列挙した観測 primitive の署名と許可箇所、builder 引数だけを検査する。Tests asmdef 内、実行ごとの読み取り専用。production の依存と公開 API は変えない。既存 decoder の token 解決を共有し、CFG 解析は追加しない。 | scanner 新規 +100〜180、境界 test +30〜60、既存 decoder +10〜25 |
+| Tests/Scene/SceneTelemetryAssemblyBoundaryTests.cs、SceneTelemetryAssemblyScanner.cs、既存 SceneTransitionsBoundaryTests.cs の SceneContractScanner | テスト所有の IL member token 解決を小さく共用し、列挙した観測 primitive の署名・位置・回数を検査する。Tests asmdef 内、実行ごとの読み取り専用。production の依存と公開 API は変えない。既存 decoder の token 解決を共有し、CFG 解析は追加しない。 | scanner 新規 +100〜180、境界 test +30〜60、既存 decoder +10〜25 |
 | Tests/Profiler、Tests/Scene、DebugStudio の既存 CLI/export test、`tools/Harness/s94c-frame-telemetry.ps1` | 純粋集計・Off 専用入力対照、wire/保存と破損 fixture、実機 driver。実機 driver は既存 scenario で操作と原記録回収だけ。 | test 約 +250〜400、driver +120〜200 |
 
 新規 file は既存責務境界に置く。500 行、3 責務、50% 増の警報は Phase B の実差分で再照合する。汎用集計、Scene への Profiler 依存、asmdef 辺と公開の汎用 capture API を追加しない。
@@ -85,9 +85,9 @@ revision 1 §3 は Director の internal 差し替えを memory 呼出しに限�
 
 許容する最小の internal 差し替えは SceneDirector の既存 per-instance seam と同じ寿命に限定する。Director が実際に作る各 SceneTelemetry に、その Director の既定の組立処理を使う観測境界を渡す。phase の時計・文字列・stable 境界・payload の生成を実行する builder と、record の生成・ID 採番・既定 payload の生成を実行する builder を、それぞれ raw な入力から呼ぶ。テストは既定処理へ委譲する wrapper で実行回数と結果を数える。引数評価で組立を先行させない。別 new した observer の結果を Director の証拠にしない。production の既定は既存の計算・出力で、テスト専用の通知を guard の目印として置かない。
 
-各 builder 呼出しは該当する Level/有効性 guard の内側に限定し、観測専用の時計読取、ToString、payload、record、採番、memory 分類を外側や呼出し引数に置かない。既定 builder 内の実処理を検査し、実入口から builder 以外への迂回がないことを構造テストで確認する。対象メソッドと呼出し元を列挙し、許容する guard と raw 引数の形を検査する。SceneTelemetry.OnPhaseEnded/Write、Director の load/unload/Remove の開始・終端・早期 return、遷移の開始・FinishSpan を対象にする。既定 builder の外では観測専用式とその引数評価を禁止し、既存の状態計時・要求水準の保存だけを許容する。構造検査は対象メソッドの構文または IL の呼出しと分岐を検査し、許容外の処理や解析できない形を成功にしない。許容外の観測式・直接呼出し・先行評価は失敗にする。実装で追加した経路も対象に含める。動的 spy と構造検査を併用し、単なる通知の位置を証拠にしない。
+各 builder 呼出しは該当する Level/有効性 guard の内側に限定し、観測専用の時計読取、ToString、payload、record、採番、memory 分類を外側や呼出し引数に置かない。既定 builder 内の実処理と列挙 primitive の迂回を構造テストで確認する。SceneTelemetry.OnPhaseEnded/Write、Director の load/unload/Remove の開始・終端・早期 return、遷移の開始・FinishSpan では観測専用処理を既定 builder に閉じ込める。構造検査の合格範囲は次の小節を正とし、guard と builder の順序・非到達は実 builder の動的 spy と M3 で確認する。既存の状態計時・要求水準の保存は維持する。
 
-開始済み span は Director の StartSpan が返した対象の同一 ID を使う。Director の memory seam は span 開始直後の同じ文脈で current ID を記録する。AlreadyActive は memory が StartSpan より先なので、この正例には使わない。signal で待機に入った後に Off にしてから再開し、終端委譲が受け取る対象 ID と開始時の current ID の一致を照合する。終了の観測には対象 Director の internal な終端委譲だけを許す。既定は既存 FinishSpan を一度呼ぶ。テスト wrapper は実際の FinishSpan の直前・直後を同じ同期呼出し文脈で観測し、対象 ID、直前の current、直後の current を記録する。別 Task から読んだ AsyncLocal の値を解放の証拠にしない。root は既存実装で current を置換し FinishSpan は一致した current を null にする。終端直前が対象と一致した時だけ直後 null を要求し、異なる時は直前の current が維持されることを要求する。正常な解放の正例は Verbose 開始直後と Off 後の終端直前がともに同じ対象 ID の場合に限る。明示 parent の child は ambient を置換しない。別の current を誤って消さないことも対照で確認する。既存の parent/current の意味を変更せず、root に暗黙の parent 復元を要求しない。
+開始済み span は Director の StartSpan が返した対象の同一 ID を使う。Director の memory seam は span 開始直後の同じ文脈で current ID を記録する。base では AlreadyActive の memory が StartSpan より先。ba8c537 では StartSpan を先にし、CanBuildSpan が偽なら memory を読まない。revision 2 でもこの順序を維持する。AlreadyActive は開始済み root の解放正例に含めず、Off/Verbose の memory 呼出しと結果を §5 で照合する。signal で待機に入った後に Off にしてから再開し、終端委譲が受け取る対象 ID と開始時の current ID の一致を照合する。終了の観測には対象 Director の internal な終端委譲だけを許す。既定は既存 FinishSpan を一度呼ぶ。テスト wrapper は実際の FinishSpan の直前・直後を同じ同期呼出し文脈で観測し、対象 ID、直前の current、直後の current を記録する。別 Task から読んだ AsyncLocal の値を解放の証拠にしない。root は既存実装で current を置換し FinishSpan は一致した current を null にする。終端直前が対象と一致した時だけ直後 null を要求し、異なる時は直前の current が維持されることを要求する。正常な解放の正例は Verbose 開始直後と Off 後の終端直前がともに同じ対象 ID の場合に限る。明示 parent の child は ambient を置換しない。別の current を誤って消さないことも対照で確認する。既存の parent/current の意味を変更せず、root に暗黙の parent 復元を要求しない。
 
 seam は Director とその生成 observer の生存期間だけに閉じ、static な差し替え・共有 counter・公開 API を増やさない。通常時は既定実装への呼出しと必要な guard のみ。追加の wrapper、記録リスト、closure はテスト側でのみ作る。delegate の保持・呼出し費用は残存費用として局所測定に含める。Off のために毎回 factory や引数を構築しない。遷移の FinishSpan は base では private static で、Director の内部型を参照できない。SceneTransitions の private 終端を instance にし、SceneTransitions が所有する per-instance internal の memory 取得・実 payload/metadata builder・FinishSpan 委譲を許容する。既定は既存処理に委譲し、共有 static の差し替えは設けない。開始・終了の実入口に接続し、既定は既存の静的処理へ委譲する。遷移の Off/有効で取得と実組立を数え、構造検査で先行評価を検出する。SceneTransitionsBoundaryTests の internal 参照禁止を維持し、Director の内部型や共有 static counter は渡さない。遷移の span も同一実行文脈で ID を照合し、別文脈の null を解放証拠にしない。
 
@@ -95,9 +95,13 @@ seam は Director とその生成 observer の生存期間だけに閉じ、stat
 
 対象は SceneDirector の全 partial に対応する型、SceneTelemetry、SceneTransitions と各入れ子型。生成 MoveNext、local helper、closure を含む全 method の IL member token を走査する。検査対象を列挙した観測 primitive の定義済み完全署名の出現箇所に限る。primitive を含まない method の形・呼出しグラフ・非観測操作は固定せず、許可表に載せない。既存 SceneContractScanner の token 解決を Tests 内で共用し、解決不能な対象 token は不成立とする。
 
-primitive は TelemetryRecord と Metadata の構築、TelemetryPayload.ForStableBoundary、ForLifecycle、WithInstanceSequence、AppTelemetry.GenerateId、NotifyBottleneck、Thresholds getter、ObservationMicroseconds、Stopwatch.GetTimestamp/StartNew/Elapsed、DateTime.UtcNow、TimeSpan.TotalMilliseconds、CaptureMemorySnapshot、ClassifyMemoryDelta、CreateTimingMemoryTelemetry、GetManagedDeltaMb、GetNativeDeltaMb、ZString.Format、Scene の stage ToString の完全署名に限定する。これらの許可箇所を実 builder と用途別の既存呼出し元で固定し、列挙した primitive の許可箇所以外の出現を失敗にする。要求開始時刻と timer は記録開始値を後から取得できないため残る要求計時で、Scene 制御には使わない。通常の状態計時は宣言元・member・用途を狭く許可する。観測用要求計時で builder 外に許すのは開始値の Stopwatch.StartNew と開始時の DateTime.UtcNow だけ。Elapsed と TotalMilliseconds は guard 後の実 builder 内で読み、Stopwatch の参照を渡す。
+primitive は TelemetryRecord と Metadata の構築、TelemetryPayload.ForStableBoundary、ForLifecycle、WithInstanceSequence、AppTelemetry.GenerateId、NotifyBottleneck、Thresholds getter、ObservationMicroseconds、Stopwatch.GetTimestamp/StartNew/Elapsed、DateTime.UtcNow、TimeSpan.TotalMilliseconds、CaptureMemorySnapshot、ClassifyMemoryDelta、CreateTimingMemoryTelemetry、GetManagedDeltaMb、GetNativeDeltaMb、ZString.Format、Scene の stage ToString とする。許可表の単位は (宣言 method、primitive の署名、IL 上の出現回数)。生成 MoveNext と local/closure は実際の宣言 method を別行にし、親 method に合算しない。Phase B は builder ごとの実装位置と署名・回数をコードと照合して固定し、検査時に自動学習しない。列挙対象型の新規 helper も走査し、許可表に無い出現と回数の過不足は失敗とする。
 
-builder の引数は identity の string、enum、long、bool、TelemetrySpan?、Stopwatch の参照、snapshot の raw 値に限定する。呼出し箇所の引数生成に primitive を含む式や非 raw の呼出しを許さず、局所の IL token と引数ロード形で確認する。前評価が別 helper に移っても、その helper 内の primitive は走査対象になる。probe を残したまま未使用の観測値を先に作る反例も静的検査で失敗させる。guard と実 builder の呼出し順・非到達は実 builder の spy と M3 で確認する。新しい CFG 支配解析器、parser package、別 asmdef、汎用解析基盤は追加しない。列挙外の API や対象型の外に隠した処理の一般的な検出は保証しない。
+許可位置は実 builder と既存の状態計時・要求開始に限る。要求計時の開始値は後から取得できないため、Joined の AddSceneRequest と UnloadSceneCore の開始時だけ UtcNow と StartNew を各 1 箇所許す。非同期 method は生成 MoveNext に対応させる。終了値の UtcNow、Elapsed、TotalMilliseconds は guard 後の builder に各 1 箇所置く。Joined の AddSceneRequest.MoveNext と UnloadSceneCore.MoveNext は UtcNow=1、StartNew=1、Elapsed=0、TotalMilliseconds=0 とする。終了値を builder へ移した後の各 method で照合する。M3b で Joined の終了 UtcNow を MoveNext の guard 前へ戻すと 2 となり失敗する。WriteRemoveOutcome の now は実 builder の guard 後 1 箇所で取得し、同じ値を両端へ渡す。状態計時は宣言元・member・用途と回数を個別に固定し、観測用計時に流用しない。record builder の GenerateId は現行 record と同じ 2 箇所、Metadata と TelemetryRecord の構築は各 1 箇所とし、既定 payload の構築と WithInstanceSequence は該当分岐の各 1 箇所を数える。その他の primitive も用途ごとに必要な出現だけを明記する。
+
+enum の stage ToString は Unity 実 IL を Phase B で先に観測する。constrained. の enum 型 token と直後の callvirt System.Object.ToString() を組で照合する。box 等が出た場合は実際の型 token と呼出しの組を確認して署名・回数を明記する。解決不能または未認識の形を成功にせず、必要なら Phase A に戻す。単なる Object.ToString 全体を許可しない。
+
+builder には identity の string、enum、long、bool、TelemetrySpan?、Stopwatch の参照、snapshot の raw 値を渡す。Identity / Sequence getter、acted?.Sequence ?? 0、from?.Identity ?? "(none)"、Unload の joined と成功値による enum 選択など、観測 primitive を含まない getter・null/enum 選択は引数内に許す。引数ロード形や非観測 method は固定しない。未使用の観測値を先に作る場合も対象型内の primitive の位置・回数で検出する。method 単位の許可より回数照合は強く、Joined の開始 UtcNow 1 箇所に終了 UtcNow を足すと失敗する。一方、同じ method の許可された 1 箇所を guard の前へ移すだけなら回数は変わらない。delegate 呼出し自体も primitive の token には現れない。これらの実行順と非到達は動的 spy が検査する。
 
 Foundation の AppTelemetry.FinishSpan は固定対象 method の context cleanup と record 生成判定の順序だけを局所照合する。
 Scene 側の memory/metadata/payload builder と遷移の同等処理は実処理を委譲する。Foundation FinishSpan は context の解放が record の生成判定に先行する。対象 span の終端委譲内で前後の current と ID を採取し、Off 時に Scene 側 builder と FinishSpan 内の record 生成へ到達しないことを確認する。Foundation の既存の早期終了はこの局所照合と span の正例・sink 対照で結び、直接の送出 0 だけを record 未生成の証拠にしない。構造テスト自体の検出能力は §5 の M3 で確認する。
@@ -108,6 +112,8 @@ Scene 側の memory/metadata/payload builder と遷移の同等処理は実処�
 2. 既存 profiler と Scene 内の観測入口に接続し、App config と Off 起動配線を加える。診断用 ring は起動時の待機条件を満たした時だけ作る。既存 sink registry 上の internal trigger sink は対象の完了 span を一度だけ受け渡し、Unity API を呼ばず値を公開する。安定した 1 個の cue を main thread に渡してから、LateUpdate が ring を固定・送出する。sink は送出と再入を持たず、Verbose 以外を LateUpdate で観測した時と Deactivate 時に解除し、解除後にも届きうる旧の registry snapshot からの callback は無効化する。
 3. 新 shape を file・DebugStudio export と CLI に通す。ドキュメントは実装で確定した意味だけを Telemetry v3・CLI README へ反映する。
 4. Harness 実機 driver は #319 の installed Built Play、所有 listener 照合、Title 操作、保存回収を再利用。新規な process 管理と保存器は作らない。
+
+ba8c537 の phaseAssembly/recordAssembly と LoadSpanClosedWhileOff は実処理の通知を計数する seam のため、実 builder と同一文脈の終端委譲に置き換えて削除する。別 observer の CheckPhaseAssembly も実 Director の証拠にならないため削除し、実入口の spy に置き換える。CaptureTelemetryMemory は継承する。
 
 Scene の寿命・要求制御・公開 API・asmdef・依存方向を維持する。Load/Unload、個体 Remove、遷移、合流/既存稼働の早期経路を確認し、静的な遷移境界を越えて internal 型を参照しない。保留 Remove は受理時の水準を保持し、Off 中の受理から有効復帰後の Ready/撤去まで元の結果を確認する。既存の例外伝播は入口ごとに維持する。legacy Show/Hide と FinishLoadSpan の例外を一律に握り潰さない。観測 wrapper は値の採取と計数に留める。
 
@@ -126,12 +132,12 @@ Scene の寿命・要求制御・公開 API・asmdef・依存方向を維持す�
 - AC4 の追加検査 `OneStarMaker.Tests.SceneSystem.SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders` を判定必須とする。実 Director が作る observer を通る normal/cancel/exception の各経路で、phase/record の実 builder、memory、metadata/payload、送出を分けて数える。Off は観測専用処理 0、有効側は各経路で成立する処理を正例として確認する。phase の成功遷移と例外/取消時に実際に生じる phase を区別し、到達しない処理を 0 と推定しない。元の状態・結果・例外の同一性を確認する。
 - 開始済み span は signal で停止し、Off 前の対象 ID と current の一致、再開後の同じ ID の FinishSpan 直前/直後、before 1 回・after/payload/送出 0、元の結果を順に確認する。正常・取消・例外の各終端を実経路で扱い、signal と Level/sink は finally で復元する。テストの待機解放と例外の回収を必ず行う。有効側の同じ入口で記録と memory の正例を確認する。normal・cancel・exception の各 leaf で開始時と終端直前が対象 root、直後 null の正例を最低 1 回要求し、0 件は未取得として不成立にする。遷移は director.Transitions の実経路を使い Show の待機中に Off を観測して AddTo 前に再開する。入れ子の root が始まらない条件で同じ ID の正例を最低 1 回要求する。開始済み cleanup の観測を送出の有無で代用しない。終端 wrapper 内の観測は例外を投げず記録し、要求完了後に assertion を行う。SceneLifecycleManager が観測例外を捕捉するため、spy 内の assertion だけを合否に使わない。
 - 動的 leaf は §5 表の OneStarMaker.Tests.SceneSystem.SceneTelemetryOffTests.OffSkipsObservationAcrossOutcomes。SceneTransitionsTests の追加 leaf TransitionSkipsAssemblyAndClosesSpan で遷移の Off/有効・待機中 Off を別に確認する。RunGenerationCore の finally を通る本体例外を解放の正例に使う。AlreadyActive と legacy Hide 例外を解放正例に含めない。取消の返り方は legacy Add と SceneRequest の契約ごとに照合し、例外を一律に要求しない。既存の元の例外と結果を維持する。wrapper 内では assertion を投げず、完了後に採取値を検査する。
-- 静的 leaf は OneStarMaker.Tests.SceneSystem.SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders。生成 MoveNext と新規 helper、引数評価を含む閉じた許可表を検査する。SceneTransitionsBoundaryTests の既存の名前空間制約も維持する。
-- M3 は guard の外へ実際の時計または payload の組立を移す反例も含む。構造検査は許容された raw 引数と builder 内への処理の閉じ込めを検査し、動的検査は実 builder/取得の呼出しを検査する。列挙対象型の内側で guard 後の通知を残して実処理だけを先行させた反例を、対応する限定 leaf で失敗させる。列挙外の API や対象型外の処理の一般的な検出は保証しない。出力側の別 guard だけを外す反例は送出制御の検査であり、組立の先行を検出した証拠にはしない。
+- 静的 leaf は OneStarMaker.Tests.SceneSystem.SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders。生成 MoveNext と新規 helper を含む primitive の位置・出現回数を §3 の規則で検査する。SceneTransitionsBoundaryTests の既存の名前空間制約も維持する。
+- M3 は guard の外へ実際の時計または payload の組立を移す反例も含む。構造検査は §3 の primitive の位置と回数を検査し、動的検査は実 builder/取得の呼出し順と非到達を検査する。列挙対象型の内側で guard 後の通知を残して実処理だけを先行させた反例を、対応する限定 leaf で失敗させる。列挙外の API や対象型外の処理の一般的な検出は保証しない。出力側の別 guard だけを外す反例は送出制御の検査であり、組立の先行を検出した証拠にはしない。
 - Phase B は変更箇所と影響 class の T1、T0 と動作確認まで。判定 C はレビュー収束後に表の leaf と M1〜M3 を限定実行し、AC5 は描画有効の T3 を別取得する。T2 は証拠監査後の最終 head で一度だけ行う。軽い Built Play の Direct3D11 / Title → Spring_Cell_0_3 loaded=True / 正常終了の確認は経路の疎通に限る。正式 AC5 の保存・照合には昇格しない。
 - T1 起点には SceneDirectorTelemetryTests、SceneDirectorCancellationTests、SceneDirectorLoadOptionsTests、SceneDirectorFailedLoadCleanupTests、SceneTransitionsTests、SceneTransitionsBoundaryTests、SceneDirectorAddSceneTests、SceneDirectorUnloadSceneTests、SceneDirectorTransitionTests、SceneDirectorConcurrentAddSceneTests、SceneLegacyCompatTests、SceneEventIdentityTests、StreamingObservationTests、StreamingIntegrationTests、TelemetryEnvelopeRoundtripTests、TelemetryContractV3Tests、ProtocolGoldenCrossContractTests、ProfilerTelemetryRecordFactoryTests、ProfilerTelemetryPolicyTests、関連の変更 member 参照テストを含める。変更 member の参照検索で追加し、旧 7 class のみに固定しない。新しい builder・guard・cleanup の挙動は新 head で描画あり T1 を取得する。再利用は下記の tree・対象集合・原記録の鍵に従う。
 - Unity 限定: `pwsh tools/run-tests.ps1 -WithGraphics -Filter 'FrameIntervalObservationTests|ProfilerTelemetryEmitterOffTests|SceneTelemetryOffTests|SceneTelemetryAssemblyBoundaryTests|SceneTransitionsTests|SceneTransitionsBoundaryTests'`。起点から変更メンバーを参照する既存 test class を追加。判定 C では表の完全名を `|` で連結し、XML の leaf を照合する。CLI・App は `dotnet test` の FullyQualifiedName filter で上記 class、export schema の既存回帰を追加。namespace と `|` filter は既存 profiler・Scene テストと #319 の実績に合わせた。
-- 反例 patch: (M1) 上側の閾値を下の桶へ入れる → AC1 の境界 assertion。 (M2) 受信した有効行数が終端の有効数と同じなら slot 検証を省いて complete → AC3 の「1 slot 欠け＋別 producerSequence の 1 行重複、行数は 600」の invalid assertion。 (M3) Off 判定を値取得の後へ移す → AC4 の spy。M3a は ScenePhase の時計/stage/payload、M3b は要求 point record の引数（ToString/Elapsed/UtcNow）、M3c は span の memory/metadata/payload、M3d は SceneTransitions 内の新規 helper または引数へ遷移の builder を guard 前に移す。各 variant を別 patch とし、SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders と SceneTelemetryOffTests.OffSkipsObservationAcrossOutcomes の該当 leaf を指定する。M3a〜c は OffSkipsObservationAcrossOutcomes と AssemblyIsInsideGuardedBuilders、M3d は TransitionSkipsAssemblyAndClosesSpan と AssemblyIsInsideGuardedBuilders を限定 filter に指定する。M1 は FrameIntervalObservationTests.WindowCountsSlotsAndEdges、M2 は FrameCaptureReaderTests.RejectsIncompleteOrMixedCapture を指定する。各 patch は該当 leaf の限定 run を取り、復元を記録。
+- 反例 patch: (M1) 上側の閾値を下の桶へ入れる → AC1 の境界 assertion。 (M2) 受信した有効行数が終端の有効数と同じなら slot 検証を省いて complete → AC3 の「1 slot 欠け＋別 producerSequence の 1 行重複、行数は 600」の invalid assertion。 (M3) Off 判定を値取得の後へ移す → AC4 の spy。M3a は ScenePhase の時計/stage/payload、M3b は要求 point record の引数（ToString/Elapsed/UtcNow）、M3c は span の memory/metadata/payload、M3d は SceneTransitions 内の新規 helper または引数へ遷移の builder を guard 前に移す。各 variant を別 patch とし、下記の経路別対照で指定した単一 leaf を必須とする。M1 は FrameIntervalObservationTests.WindowCountsSlotsAndEdges、M2 は FrameCaptureReaderTests.RejectsIncompleteOrMixedCapture を指定する。各 patch は該当 leaf の限定 run を取り、復元を記録。
 - 証拠の対応付け。実行担当は各 T0/T1 の直前と直後に HEAD、tree SHA、tracked/staged/untracked 状態、staged/unstaged binary diff の hash を取り、対象コマンド・filter・Unity 版・graphics・実行時刻・exit・step/watch summary/XML/log の SHA-256 を同一 manifest に結ぶ。差分を含む B 作業 tree は対象内容を固定して識別し、clean な commit の証拠と混同しない。前後が一致しなければ対象を確定できない。登録・選択・実行した leaf 集合を照合し、起点に変更 member の参照 class を検索で追加する。抜け、失敗、skip、Inconclusive、未取得を別々に記録する。
 - 旧 T1 の 57 Passed は SHA と対象集合の結合が未確認。再利用は関係する asmdef と推移依存の tree hash、テストの tree、Unity 版、graphics、filter、登録・選択・実行 leaf 集合が一致し、同じ原記録を manifest で照合できる場合に限定する。Scene の変更を含む新 head では該当 T1 を取り直す。T0 は対象 subtree hash、コマンド・入力と原記録が一致する項目だけ再利用し、変更した HANDOFF の docs-audit は再実行する。既知の GraphicsDeviceType.Null の 25 VFX Inconclusive は owner 受容済みで Inconclusive のまま記録する。必要な描画あり検証は維持し、異なる結果や不足証拠は別に判断する。正式 AC5、判定 C、C′ 証拠監査、全回帰は未実施。
 - 全回帰: 適用除外なし。最終 head、描画有効、空 filter、`pwsh tools/run-tests.ps1 -WithGraphics`。判定 C の限定 run と区別。
@@ -141,6 +147,22 @@ Scene の寿命・要求制御・公開 API・asmdef・依存方向を維持す�
 - 高コスト証拠: AC5 の実機と raw はレビュー収束後の判定 C で原則 1 回。§5 の独立照合を用い、同一 PC では Artifact Storage stage/fetch を使う。C' には生データと対象・導出規則を所見と隔離して渡す。
 - 人間の目視判断: なし。T0 は docs-audit、contract-audit、protocol generator の検査、DebugStudio の Release test。
 - A0/A1 主担当: Codex（OpenAI GPT-6）。C' は計画・実装・判定に未関与の別 session を使う。候補は A2 が使っていない系列から選ぶ。
+
+### AC4 の経路別対照
+
+OffSkipsObservationAcrossOutcomes は Off / Verbose を同じ入力で実行し、対象経路の outcome と実 builder、memory、送出を別々に記録する。以下の正例は各経路で到達する処理に限る。非該当の builder は対象外とし、未到達を 0 の証拠にしない。Off は各経路で観測専用処理 0 を要求する。Verbose は表の正例を要求し、phase と record の成功・失敗時の到達を分ける。
+
+| 経路 | 既存 fake による駆動と結果 | Verbose の正例 |
+|---|---|---|
+| normal / cancel / exception | CheckNormalCancelAndFailure の load/unload、PreLoad gate と取消、LoadedAction の同一例外 | 実際の phase/record、開始済み span の memory と終端。解放正例は §3 の同一 current 条件を別途要求 |
+| AlreadyActive | SetupSingleScene で Add 完了後に同名 Add。Stable を維持し待たずに戻る | SceneLoad/AlreadyActive の record と memory 1。Off の memory 0 を必須にして StartSpan 前の読みを検出 |
+| Joined | SceneLoadGates で先発を止め、同名 Add を開始して解放。先発 Completed、合流 Joined | 合流の request record。合流者に root span/memory は要求しない |
+| NotManaged | 未登録名を Unload、即時に戻る | SceneUnload/NotManaged の request record。span/memory は非該当 |
+| Deferred / AlreadyDeferred | SceneLoadGates で load を停止し Unload を 2 回、保留と再要求を区別して解放 | SceneUnload/Deferred と AlreadyDeferred の各 request record。各入口に span/memory は要求しない |
+| 新入口の即時 Remove | scenes.Add の Ready と Stable を待ち scenes.Remove(instance)。Ended の Removed と同一個体を確認 | SceneUnload/Completed の span、前後 memory と record。終端委譲の current は実際に一致した場合だけ §3 の解放正例に数える |
+| 新入口の保留 Remove | PreserveDeferredRemoveLevel の StabledAction gate で Off のまま Remove、Verbose 復帰後に解放 | 受理時の水準を保持し、同一個体の Completed を確認。保留時の観測 0 と復帰後の span を区別 |
+
+M3 は各 patch に必須の赤 leaf を一つ指定する。M3a は phase の時計・stage/payload の先行を静的 AssemblyIsInsideGuardedBuilders、M3b は Joined の終了 UtcNow/Elapsed の先行を同じ静的 leaf、M3c は delegate 越しの memory または実 builder を guard 前に呼ぶ各 patch を動的 OffSkipsObservationAcrossOutcomes、M3d は遷移の delegate 越しの実 builder を guard 前に呼ぶ patch を動的 TransitionSkipsAssemblyAndClosesSpan とする。M3d は遷移 builder の delegate 呼出しを先行させ、静的 token に依存せず遷移 spy で検出する。M3e は AlreadyActive の memory を CanBuildSpan より前へ戻し、OffSkipsObservationAcrossOutcomes を必須の赤 leaf とする。各 patch を個別に戻し、指定 leaf が赤であることを要求する。別 leaf の緑で代替しない。
 
 ### 5.1 A2 の独立レビューと A3 の採否
 
@@ -157,7 +179,15 @@ Scene の寿命・要求制御・公開 API・asmdef・依存方向を維持す�
 - AC1〜3/5 と保留 Remove の意味は維持。revision 1 snapshot は外側の fetch が exit 0/status passed、両 entry hash 一致。旧 snapshot と raw は保存済みのまま。旧期待値は照合規則と一致した範囲で再利用する。原試行は旧版の証拠。
 - architecture 第2・3巡で B1/B2 は閉鎖、B3 は第4・5巡で閉鎖し阻害なし。最終補足の §0〜5 LF copy SHA-256 7f055f199912ca9fa49998a79ead4b9cd986775136f05a83afcaa8fe8e5569b2 と base 439553f167abd12c37e3e57b8470d2aebcf2c0a8 を担当が照合。別フォルダの raw は読取り権限で閲覧できず、B3 は固定計画の差分と base のソースで判断した。合成12件は起草担当の局所ルール試行であり、独立実行結果ではない。
 - N-a/N-b を採用。要求計時の開始値だけを builder 外に許し、経過値は guard 後の builder で取得する。M3 の helper と保証を列挙対象型の内側に限定した。いずれも担当自身の提案どおりの限定的な明確化で、責務・受け入れ条件を変えないため再レビュー不要と判断した。
-- 外部計画レビュー、凍結直前の offline 合成試行、owner の凍結判断は未実施。owner 用 Draft PR の統合案を提示し外部計画レビューを受ける。指摘反映と影響観点の再レビュー後、未関与 session に固定規則と合成条件を渡して試行する。期待値との照合と採否を記録してから owner の明示的凍結判断を得る。凍結記録、commit、Phase A snapshot はその後の工程。現時点で凍結済みと扱わない。
+- 以下は外部計画レビュー第1巡より前の記録。外部計画レビュー、凍結直前の offline 合成試行、owner の凍結判断は未実施。owner 用 Draft PR の統合案を提示し外部計画レビューを受ける。指摘反映と影響観点の再レビュー後、未関与 session に固定規則と合成条件を渡して試行する。期待値との照合と採否を記録してから owner の明示的凍結判断を得る。凍結記録、commit、Phase A snapshot はその後の工程。現時点で凍結済みと扱わない。
+
+
+- 外部計画レビュー第1巡（対象 304d1156a355115d404a40c8cbb260b84b291c30）を base 439553f167abd12c37e3e57b8470d2aebcf2c0a8 と実装 head ba8c537d3f3dc79beec2c24c16b3032208c257eb で照合した。必須1を採用。Joined の同一 MoveNext に開始・終了の時計が入るため method 単位の許可では不足する。primitive の位置と回数、enum IL の確認、M3 の単一必須赤 leaf を §3・§5 に記した。Unity IL は未取得で、.NET 8 の外部試行は参考に限る。
+- 必須2を採用。base の AlreadyActive は memory が先、現 head は StartSpan が先。既存 EarlyUnloadAndAlreadyActive_HaveDistinctOutcomes は Verbose のみなので Off の逆順を検出しない。既存 gate と fake の経路を確認し、§5 に早期経路と即時 Remove の正例、M3e の動的検査を追加した。
+- 必須3を採用。構造検査は列挙 primitive の位置・回数に限定し、guard と実呼出しの順序は spy と M3 に割り当てた。AC4 の保証は維持し、CFG と汎用 allowlist は追加しない。
+- 推奨Aを採用。phaseAssembly/recordAssembly、LoadSpanClosedWhileOff、別 observer の CheckPhaseAssembly は通知や別個体の検査なので、§4 に実 builder と終端委譲への置換・削除を明記した。CaptureTelemetryMemory は既存の寿命を維持する。
+- 推奨Bを採用。Identity/Sequence getter と null/enum 選択は観測処理を含まない限り許す。引数ロード形は固定せず、primitive の位置・回数と動的 spy で検査する。
+- §4 に置換理由を記録した。A2 の再レビューは不要と判断する。変更は既存の実組立境界と同一文脈の解放保証の具体化で、責務配置、I1–I4、AC1–3/5、保留 Remove の水準と wire は不変。既存 A2 の独立結果を更新したとは扱わない。外部再レビューには今回の HANDOFF 差分だけを渡す。結果待ちで未凍結。凍結直前の offline trial は外部レビュー収束後に行う。
 
 ## 6. Phase B 実装結果
 
