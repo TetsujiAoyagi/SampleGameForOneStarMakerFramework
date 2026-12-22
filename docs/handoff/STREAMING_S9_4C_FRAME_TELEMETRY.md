@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: A 完了（revision 2 凍結。次は Phase B の差し戻し対応）
+- status: B 完了（revision 2。次は動作確認）
 - branch: `codex/s9-4c-frame-telemetry`
 - implementation base commit: `439553f167abd12c37e3e57b8470d2aebcf2c0a8`
-- implementation head commit: 未固定
+- implementation head commit: `2f57e8c9fdd2ee196b7c32b9abd572c5e0169076`
 - A3 凍結記録: 2026-12-23 JST、owner の会話指示「じゃあ凍結しましょうか」で revision 2 を凍結。承認対象 f0a909a9c46c2c153aa820fc2c8803c98e69107e。外部計画レビュー第2巡と直前試行の結果は §5.1。revision 1 の凍結 commit 1891449e8d50140ac5b8376040a138dae2b07b4c と snapshot を保全する。
 - risk: high（公開 wire の追加と、保存側で完全性を判断する契約）
 - owner: root
@@ -14,9 +14,9 @@
 - expires: 2027-01-31 または harvest
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1・§9
 - Phase A snapshot: revision 2 の凍結 HANDOFF と判定 C 用の合成ケース・期待のローカル固定。取得案内は同一 PC の handoff-guides の task s9-4c、phase-a-revision2.md。Phase B の入力は Git の凍結 HANDOFF。合成ケース・期待の取得案内は判定 C と証拠監査の担当へ渡す。revision 1 の snapshot と取得案内を保全する。
-- Phase B result snapshot: revision 1 の取得案内は同一 PC の handoff-guides の task s9-4c にある phase-b-review2.md。初回実装の案内と既存 raw も保全。いずれも過去の記録。
+- Phase B result snapshot: revision 2 はローカル固定済み（未昇格）。取得案内は同一 PC の handoff-guides の task s9-4c にある phase-b-revision2.md。確認済みなのは stage の完了までで、取得側の別 session による fetch と閲覧は未確認（引渡し未完了）。revision 1 の取得案内 phase-b-review2.md、初回実装の案内と既存 raw も保全。いずれも過去の記録。
 - 判定 C evidence bundle / C' blind bundle: 未生成
-- 引継ぎ票: 次の担当は Phase B（新規 session）。revision 1 の実装 ba8c537d3f3dc79beec2c24c16b3032208c257eb を作業の出発点とし、§0〜§5、差し戻し用の §6〜§8 を読んで revision 2 の差分に対応する。§0 の implementation head は revision 2 の実装完了時に固定する。起動指示の引継ぎ commit を PR 状態ブロック・checkout HEAD と照合する。固定条件が成立しなければ既存の停止規則に従う。
+- 引継ぎ票: 次の担当は動作確認の実行担当。§0、§5 の実機・未知経路、§6 の「revision 2 の実装結果」と「動作確認」を読み、implementation head で操作経路を軽く 1 回確認する。描画ありの Unity、installed Spring fixture、DebugStudio listener の実行権限が要る。対象 head、コマンド、生の観測と期待との差だけを記録し、差があれば原因調査や再実行で埋めずに Phase B へ戻す。正式 AC5 の取得と合否の判断は行わない。起動指示の引継ぎ commit を PR 状態ブロック・checkout HEAD と照合し、食い違えば停止する。合成ケース・期待の取得案内は動作確認の担当へ渡さない。
 
 ## 1. 目的と対象外
 
@@ -203,7 +203,32 @@ M3 は各 patch に必須の赤 leaf を一つ指定する。M3a は phase の�
 
 ## 6. Phase B 実装結果
 
-以下は revision 1 の実装履歴。revision 2 の実装は未着手。
+### revision 2 の実装結果
+
+- phase・要求・record・span の組立を、Director ごとの internal な builder に移した。遷移は SceneTransitions が自分の差し替え口を持つ。既定は実処理で、公開 API・asmdef・要求制御・Foundation の変更はない。旧 phaseAssembly / recordAssembly / LoadSpanClosedWhileOff と CheckPhaseAssembly は削除した。
+- Remove の終端委譲は、span が null でも finally の最後に必ず 1 回呼ぶ。
+- §5 の各経路を実 Director で確認した。normal / cancel / exception と遷移で、開始時と終端直前が同じ対象 span、直後が null の正例を得た。
+- Unity 実 IL の stage ToString は 5 箇所とも `constrained. <enum>` と直後の `callvirt Object.ToString()` の組だった。未認識・解決不能の形はなく、凍結の停止条件に当たらない。検査対象は SceneState・SceneLoadOutcome・SceneUnloadOutcome に限り、対象外の enum と box の対照を加えた。
+- 責務マップとの差。SceneTelemetry.cs は 218 行で見込みを超えた。Director の各 partial にあった組立を集めたためで、責務は観測の組立と送出に留まる。SceneTelemetryOffTests.cs は 682 行。一つの判定 leaf の経路と spy が同じ採取値を共有するため分割しない。
+- T1 の途中経過。1 回目は型名の解決で compile error、2 回目は 37 Passed・1 Failed（検査器が stage でない enum を数えた）。修正後の限定 run は 38 Passed。
+- §5 の起点と変更 member の参照 class を合わせた 37 class の描画あり T1（full-3）は、XML で 361 Passed、Failed / Skipped / Inconclusive 各 0。6000.6.9f1 / Direct3D11。XML の完成後に Unity が終了せず、停止規則に従い強制停止した。runner は unity.log の一時的な共有違反で step failed / exit 1。log は後から hash と compile error 0 を別に確認した。扱いは下の決定記録に従う。
+- 同じ 37 class の先行 2 run も XML で 361 Passed、いずれも XML の完成後に強制停止した。1 本目は step passed、2 本目は同じ共有違反で step failed。原記録を保全する。
+- T1 は commit 前の作業 tree で取得した。取得の前後で fingerprint は一致し、implementation head の 14 file の blob は検査した内容と一致する。
+- T0 は contract-audit 違反 0、protocol 生成物 56 一致、DebugStudio Release 566 通過（App 265、Export 132、CLI 121、Contracts 38、Server 10）。この記録に対する docs-audit と最終 head の contract-audit の結果は PR に書く。
+- 局所費用（無観測対照 / Off / Verbose の中央値、10 MHz の tick、各 5 回）は Profiler 18 / 90 / 9293、Scene phase 19 / 652 / 150258。Scene phase の Verbose は 25350〜313166 とばらついた。適用先は EditMode の局所対照に限る。Mono の割当 byte は欠測。
+- 未実施は revision 2 head の動作確認、正式 AC5、判定 C と反例 patch、独立照合、C′、全回帰。検証用 checkout を revision 2 の head にそろえる作業も未実施。
+- 担当は Claude `claude-opus-5-6`、session `0d2b1e1f-0e2c-429a-8870-7b99aebd00a9`。Unity、監査と stage の実行は進行役が行った。この session から追加の AI CLI / subagent は起動していない。
+
+#### A3 後の決定記録（owner、Phase B の T1）
+
+- 適用: revision 2、implementation head `2f57e8c9fdd2ee196b7c32b9abd572c5e0169076` の Phase B の T1（full-3）。
+- 決定: owner が会話で、full-3 を Phase B の T1 として受容することと、既知の終了 stall の run を一律に拒む既存の扱いを直すことを指示した。進行役が [PR #324](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/324) に記録した。
+- 理由: 対象の全 leaf の合格を収めた XML が既知の stall より前に完成し、取得前後の tree の一致と、復旧した log の hash・compile error 0 を別に確認できている。
+- 保持する事実: step は failed / exit 1、Unity は強制停止のまま。原記録を書き換えず、runner の合格や自然終了と読まない。
+- 範囲: この受容は Phase B の T1 に限る。正式 AC5、動作確認、判定 C、C′、全回帰の証拠へ自動で昇格しない。凍結した §1〜§5 の受け入れ条件と合否は変えない。
+- 既存の扱いを直す作業はこの記録と implementation head に含まない。
+
+以下は revision 1 の実装履歴。
 
 - 初回実装は `97751ec9907c00fc6d66b6edc38202d0b2a5ec01`。120 slot の度数・最大値・欠測、最初の対象 SceneLoad 完了を起点にした 600 slot の診断を既存 LateUpdate と sink に接続した。DebugStudio の保存、retained payload、Elastic と CLI に optional 値を通し、取得側欠測・保存側不足とロード前後の比較可否を別に出す。
 - Off の早期判定で、Profiler の観測元と Scene の観測用組立・メモリ取得を止める。開始済み span の FinishSpan と、保留 Remove が受理時に記録した水準を維持した。復帰の初回は新しい間隔と GC の基準を取り、既存 sampler の集計をリセットする。
