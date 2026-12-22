@@ -84,6 +84,11 @@ namespace OneStarMaker.Debug
                 _captureTrigger = new FrameCaptureTrigger(UnitySessionCorrelationContext.SessionId, captureTarget);
             }
             _intervals = new FrameIntervalObservation(Stopwatch.Frequency, _captureTrigger != null);
+
+            // 有効で始まる時は構築時を GC の基準にし、最初の LateUpdate までの GC も最初のフレームの差分に入れる。
+            // Off で始まる時は読まず、有効になった最初のフレームで基準を取る。
+            if (!_paused)
+                _lastGcCount = _readGcCount();
         }
 
         /// <summary>登録直後の初期化は不要。サンプラと collector は構築時に揃っている。</summary>

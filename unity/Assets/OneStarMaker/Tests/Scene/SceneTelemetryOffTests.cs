@@ -45,6 +45,7 @@ namespace OneStarMaker.Tests.SceneSystem
                     await CheckNotManaged(current, sink);
                     await CheckDeferredUnload(current, sink);
                     await CheckImmediateRemove(current, sink);
+                    await CheckDeferredRemove(current, sink);
                 }
 
                 await ReleaseNormalSpanWhileOff(sink);
@@ -224,10 +225,15 @@ namespace OneStarMaker.Tests.SceneSystem
             var scenes = (IScenes)director;
             var spy = new Spy(director, sink);
             AppTelemetry.Level = level;
+            spy.Reset();
             try
             {
                 var instance = await scenes.Add(Identity);
                 Assert.That(director.GetSceneState(Identity), Is.EqualTo(SceneState.Stable));
+                // 要求は生成の手順の finally より先に決着しうる。手順の終わりの合図は Off でも出るので、それを待って Add の分を採る。
+                await ((SceneInstance)instance).Build!.Task;
+                spy.Check(level, "new entry add", memory: 2, loadSpans: 1, phases: true);
+                spy.CheckRow(level, TelemetryStartType.SceneLoad, "Completed", instance.Sequence);
 
                 spy.Reset();
                 var removal = scenes.Remove(instance);
@@ -243,6 +249,60 @@ namespace OneStarMaker.Tests.SceneSystem
                 spy.CheckRow(level, TelemetryStartType.SceneUnload, "Completed", instance.Sequence);
             }
             finally { director.Dispose(); }
+        }
+
+        /// <summary>
+        /// 保留した Remove を、受理から撤去の終端まで同じ水準で通す。Off のまま撤去が始まる時に memory を先に読まない事を見る。
+        /// 受理の時に Off で、撤去の前に有効へ戻す経路は <see cref="PreserveDeferredRemoveLevel"/> が見る。
+        /// </summary>
+        private async UniTask CheckDeferredRemove(TelemetryLevel level, FakeTelemetrySink sink)
+        {
+            var director = SetupSingleScene();
+            var scenes = (IScenes)director;
+            var spy = new Spy(director, sink);
+            var entered = new UniTaskCompletionSource();
+            var release = new UniTaskCompletionSource();
+            Factory.OnCreated = scene => scene.StabledAction = () =>
+            {
+                entered.TrySetResult();
+                return release.Task;
+            };
+            try
+            {
+                // Add は常に Off で始める。ロードの span が無いので、撤去と重なって終わるロードの観測が数に混ざらない。
+                AppTelemetry.Level = TelemetryLevel.Off;
+                var add = scenes.Add(Identity);
+                await entered.Task;
+                var instance = add.Instance!;
+                Assert.That(instance.HasReachedReady, Is.False);
+
+                AppTelemetry.Level = level;
+                spy.Reset();
+                var removal = scenes.Remove(instance, options: new SceneRemoveOptions { TelemetryLevel = TelemetryLevel.Verbose });
+                Assert.That(((SceneInstance)instance).RemoveTelemetryLevel, Is.EqualTo(TelemetryLevel.Verbose));
+                Assert.That(spy.RemoveCalls, Is.Zero, "the removal waits for Ready");
+                spy.Check(level, "deferred remove accepted", unloadRequests: 1);
+                spy.CheckRow(level, TelemetryStartType.SceneUnload, "Deferred", instance.Sequence);
+
+                spy.Reset();
+                release.TrySetResult();
+                var finished = await spy.RemoveFinished;
+                var end = await removal;
+
+                Assert.That(finished, Is.SameAs(instance));
+                Assert.That(end.Reason, Is.EqualTo(SceneEndReason.Removed));
+                Assert.That(end.ReachedReady, Is.True);
+                Assert.That(director.ContainsScene(Identity), Is.False);
+                Assert.That(spy.RemoveCalls, Is.EqualTo(1));
+                spy.Check(level, "deferred remove", memory: 2, unloadSpans: 1, phases: true);
+                spy.CheckRow(level, TelemetryStartType.SceneUnload, "Completed", instance.Sequence);
+            }
+            finally
+            {
+                release.TrySetResult();
+                Factory.OnCreated = null;
+                director.Dispose();
+            }
         }
 
         private async UniTask PreserveDeferredRemoveLevel(FakeTelemetrySink sink)
