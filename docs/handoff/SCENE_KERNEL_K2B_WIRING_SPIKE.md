@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `research`（スパイク。工程は `flow.md` の「スパイク・`research`」の行: 計画の凍結 → 実行 → 記録が生の証拠と合うかの確認 1 回 → owner。判定 C・C'・全回帰ゲートは対象外）
-- status: `B` 完了（W0〜W3。W4 の記録の確認待ち）。計画は A3 凍結版の revision 1 のままで、§1〜§5 は実行の後に変えていない
+- status: `B` と記録の確認（W4）が完了。owner の判断待ち（Q1 の読みと終え方、Δ ごとの採否）。計画は A3 凍結版の revision 1 のままで、§1〜§5 は実行の後に変えていない
 - branch: `claude/scene-kernel-k2b`（この文書と結果の記録だけ。PR の base は `develop`）。実験の code は別の branch `claude/scene-kernel-k2b-wiring` に置き、**マージしない**（D1）
 - implementation base commit: `4789aefe`（2026-12-22 の `origin/develop`。PR #319・#321 のマージの後）。code の事実と行番号はこの commit の値
 - implementation head commit: `6be7b089`（実験の branch `claude/scene-kernel-k2b-wiring`。配線の凍結 head と記録の head は同じ。この文書の branch の祖先ではない。base からの差は §3 と §6.0 の範囲）
@@ -19,11 +19,11 @@
 - evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。同じ PC で取得と中身の一致を確認済み。取得案内は main の checkout の git 管理外の `artifacts/scene-kernel-k2b/` に置いた
 - C' blind bundle の取得案内・状態: 対象外
 - 引継ぎ票:
-  - 次の Phase・役割: W4（記録の確認。別の新しい文脈が 1 回）
-  - 次の作業: §4 の W4 のとおり、§6 の行を生の証拠（XML・記録の file）と実験の branch の code に突き合わせ、食い違いを直して §7 に書く。Unity は流さない。先に見る所: §6.2 の Q1 の 7 行目・10 行目と「別の読み」（答えが変わりうる）、Q2 の `契約の変更`・`test だけの書き直し`、Q3 の O9、§6.3 の N13（単独の run の後に足した規則）
-  - 読む範囲: §1〜§6、evidence bundle（中の `README.txt` に run の名前の意味）、実験の branch の `KernelWiring/`・`SceneDirector.KernelWiring.cs`・入口の分岐、`Kernel/`
-  - 必要な権限: この文書の編集、`gh`、`evidence fetch`。実験の branch は読むだけ
-  - 停止規則: §2.5 の停止規則と、§4 の「Phase A へ戻す条件」。確認の後は owner へ（Q1 の読みと、Δ ごとの採否）
+  - 次の Phase・役割: owner の判断（W4 は完了。§7）
+  - 次の作業: owner が次の 2 つを決める。(1) Q1 の読みと終え方（§6.2 の「別の読み」。W4 の推奨は「名前つきの追加が要る」のまま `完了` で終える）。(2) Δ ごとの採否（§6.3 の 1 枚ずつ）。決まったら担当が結果を program §9 へ移し、この PR をマージして本書を削除する
+  - 読む範囲: §6.2 の Q1、§6.3、§7
+  - 必要な権限: この文書と program の編集、`gh`
+  - 停止規則: Q1 を「済まない」と読むなら、Δ の採否の前に program §1 の目的へ戻る。「未判定」と読むなら、配線の 1 か所を直して W1・W2 を取り直すか（取り直しは残り 1 回）、`部分` で終える。program への移しとマージは (1)・(2) の後
   - 引き渡さないもの: 実験の branch の code を製品の実装として扱わない
 
 ## 1. 目的と対象外
@@ -333,7 +333,7 @@ Phase A へ戻す条件: §2.3 の保証か期待が、契約の文と食い違�
 
 ## 6. 実行の結果
 
-W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認）は未着手。先に読む所: §6.2 の Q1 の答えと「別の読み」、Q3 の O9、§6.3。
+W0〜W3 と、W4（記録の確認）が終わった。W4 で直した所は §7 に元の記述と並べて書き、本文は直した後の形にした。先に読む所: §6.2 の Q1 の答えと「別の読み」、Q3 の O9、§6.3。
 
 ### 6.0 W0 で固定した物
 
@@ -399,7 +399,7 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 
 - 1 回目: 候補 37 本中 30 本通過、対照 31 本通過（`w0-ops-default`・`w0-ops-control`）。直したのは全部 **test の側の誤り**で、製品と配線は変えていない: 待つ相手の取り違え、fixture の使い回しで残った記録の消し忘れ、G3 の判定に撤去の対象自身を入れていた（G3 は一緒に外す子孫の文。対象自身の実体は (iv)）、O15 の所要を完了の前に測っていた、O12 の台帳の観測の不足。
 - 2 回目: 直した 7 本だけを両側で流し、7/7 通過（`w0-ops-default-2`・`w0-ops-control-2`）。候補に残った赤は O9 と O12f で、どちらも期待を変えずに残した。
-- W0 の出口: `SampleGame.Tests` の test 1 本で始めと終わりの印が付いた（`w0-mark-2`）。6 本が段を中核から始めて終わった（`w0-six-1`）。`w0-mark-1` は worktree の package の取得漏れで compile できず、数えない。
+- W0 の出口: `SampleGame.Tests` の test 1 本で始めと終わりの印が付いた（`w0-mark-2`）。6 本が段を中核から始めて終わった（`w0-six-1`。期待は 2 本が通過、4 本が失敗。失敗は O7 の G3、O8a の `G4_cleanup_pairs`、O8e の `no_instance_left` と、前の test の行を持ち越した O8c。この後の `w0-ops-default` で残ったのは O7 だけで、上の 1 回目で直した。間の直しは commit していないので、中身は後から確かめられない）。`w0-mark-1` は worktree の package の取得漏れで compile できず、数えない。
 
 **道具が誤りを拾う事。** 配線を 3 通りに壊した捨ての patch（commit しない）で、名指しの test を 1 件ずつ流し、3 つとも赤になった（head `cc731cab`）。
 
@@ -413,7 +413,7 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 
 - 結果（`w1-3`、凍結 head）: 456 件通過、1 件失敗。答えの行 4,104（台本 456 × 9 種類）は、`MATCH` 4,094、`UNVERIFIED` 9、`MISMATCH` 1。失敗は、先に名指しした例外 `release_failed_waits_children` の `quarantine`（左 `[M]`、右 `[]`。歩 16）だけで、答えは前の head の `w1-2` と同じ。
 - **未検査として残る物:** 両方が同じ歩で止まった `UNVERIFIED` は `remove_deferred_closes_staged_child` の 1 本。台本に写せなかった遷移の種類は 22（種類の全部は 411）で、どれも「撤去の最後の段（`AfterUnloading` で scope を返す途中）に別の入力が挟まる」形である: シナリオ `single_plain`・`ondemand_exit_plain`・`required_plain`・`chain_plain`・`addchild` のそれぞれで、`Add`・`Remove`（`addchild` は `AddChild` も）が、`ScopeRelease` だけが走っている時と、`OnStabled` も走っている時に来る物。名前の一覧は `KernelWiringGeneratedCases.NotCompared`。
-- 1 回目（`w1-1`）は 2 件失敗で、うち 1 件は配線の誤り（隔離した名前の後ろで待つ世代の例外を `SceneEnd.Failure` に入れていなかった）。直した。
+- 1 回目（`w1-1`）は 2 件失敗で、うち 1 件（`demand_lost_in_two_branches` の `outcome`）は配線の誤り。隔離した名前の後ろで待つ世代の結果で、隔離の例外を `SceneEnd.Failure` ではなく `CleanupFailure` に入れていたので、解放の失敗の印（`+RF`）が余分に付いた。`Failure` に入れるように直した。
 
 **W2 の 1 回目と、配線の直し（取り直し 1 回。上限は 2 回）。** head `cc731cab` で一通り流した後、候補だけで落ちた test を code と突き合わせ、中核の規則ではなく配線の誤りを 2 つ見つけた。この 1 回目の数は答えに使わない。
 
@@ -448,11 +448,11 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 
 #### Q1 中核を唯一の寿命判断として、公開面を動かせるか
 
-**答え: 名前つきの追加が要る。** 配線した Director は、W1 の台本で中核だけの駆動と（名指しの例外と未検査を除いて）一致し、旧い手順へ 1 回も入らずに test を最後まで走らせた。中核の外に残った物のうち、`判断` は 7 行、`口が無い` は 4 行で、どれにも足す入力・効果の名前が付いた。`写せない` は 0 行、`未解消` は 0 行である。
+**答え: 名前つきの追加が要る**（凍結した文を文字どおり当てると「未判定」にもなる。下の「別の読み」）。 配線した Director は、W1 の台本で中核だけの駆動と（名指しの例外と未検査を除いて）一致し、旧い手順へ 1 回も入らずに test を最後まで走らせた。中核の外に残った物のうち、`判断` は 10 行、`口が無い` は 4 行で、どれにも足す入力・効果の名前が付いた。`写せない` は 0 行、`未解消` は 0 行である。
 
-**この答えは O9 の行の読み方で変わる。owner と W4 は、表の 7 行目と、表の下の「別の読み」を先に見てほしい。** `写せない` にしなかった根拠は、run の後に足した、計画に無い測定である。
+**この答えは、O9 の行と、旧い `UnloadScene` の行の読み方で変わる。owner は、表の 7 行目・12 行目と、表の下の「別の読み」を先に見てほしい。** `写せない` にしなかった根拠は、run の後に足した、計画に無い測定である。
 
-配線の全部の分岐を読み直して作った表。行の場所は実験の branch の `6be7b089`、`SceneSystem/` の下。
+配線の全部の分岐を読み直して作った表（12・13・17 の区分と 20〜22 の行は W4 で直した）。行の場所は実験の branch の `6be7b089`、`SceneSystem/` の下。
 
 | # | 区分 | 中核の外に残った物 | 場所 | 無くすための入力・効果、または満たせない順 |
 |---|---|---|---|---|
@@ -465,19 +465,22 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 | 7 | `判断` | 表示（ViewIn）の失敗の後に、登録された View と blocker を戻す人が居ない（O9 の退行） | `UISystem/UICommon.cs:160-201`、中核の `SceneKernel.cs` の `StepDown` | ViewIn の段の中で失敗した時に、adapter が `RemoveUIView` を呼んでから失敗を返せば、今の入力と効果のままで O9 の期待が全部成り立つ（下の補足の測定）。ただし、中核が知らない ViewOut を adapter が始める事になる。無くすための名前: 「表示の失敗の後の戻し」を中核の出口にする規則、または `UICommon.AddUIView` が自分の失敗を自分で戻す（UI Toolkit の側は今もそうしている。`UICommon.cs:379-390`） |
 | 8 | `口が無い` | 受理の拒否に理由が無い。親・祖先・隔離の事実を読み直して推す | `SceneDirector.KernelWiring.cs:185` の `RejectReasonOf` | `KernelAddResult` に理由。見限りと隔離の区別（K2a の入力）も同じ口 |
 | 9 | `口が無い` | 閉じた後に戻った失敗（`LateFailureRecorded`）が、どの段の物かを運ばない。最後に控えた例外を使う | `KernelWiringFaults.cs:101` の `LastOf` | 効果に段を足す |
-| 10 | `口が無い` | 1 回の pump の歩の上限（10,000）を超えると例外で止まり、続きから進める口が無い。同期に終わる段で子 1,200 の親を外すと、200 個体が残る（O16） | `Kernel/SceneKernel.cs:31` | 残りを次の pump へ送る入力か、上限を個体の数に比例させる規則。05 §5.14「`Remove` は有限の時間で戻る」を、この数では満たさない |
+| 10 | `口が無い` | 1 回の pump の歩の上限（10,000）を超えると、例外が `Remove` の呼び手へ抜ける。残りは、次に誰かが中核を呼ぶまで進まない。同期に終わる段で子 1,200 の親を外すと、子 200 個体と親が残る（O16） | `Kernel/SceneKernel.cs:31`・`:843` | 残りを自分で次の pump へ送る入力か、上限を個体の数に比例させる規則。05 §5.14「`Remove` は有限の時間で戻る」を、この数では満たさない。次に何か 1 つ API を呼べば続きから最後まで進む（中核だけの試し。§7） |
 | 11 | `口が無い` | 診断の `parentReclaim`（親の撤去による回収の予約）と `reserved`（締切の後の需要 0 の予約）に当たる事実。候補では常に偽 | `SceneDirector.KernelWiring.cs:320` | Δ1・Δ5 を採れば、予約そのものが無くなる。採るなら 05 §5.12 の 2 つの項目を消す |
-| 12 | `広い写し` | 旧い `UnloadScene` の相手と戻り方（即時に戻るか待つか） | 同 `:233` の `TryGetHolder`、`:245` の `TryReturnFromUnload` | 旧い入口を消せば無くなる |
-| 13 | `広い写し` | 旧い `AddScene` が後処理へ進むか、どの例外を投げるか（祖先の Ready 前の失敗を読む） | `SceneDirector.Loading.cs:355`・`:372`、同 `KernelWiring.cs:221` の `IsAlreadyActive` | 同上 |
+| 12 | `判断` | 旧い `UnloadScene` の相手の選び方。枠を持ち `SceneBase` の在る個体が無ければ、中核の `Remove` を呼ばずに戻る。祖先や前の世代を待つ個体へ届かず、Scene が残る | 同 `:233` の `TryGetHolder` | 「その名前の一番新しい個体を外す」入力。今の入力でも、相手を `FindLatest` で引いて `Remove` を呼べば届く（中核の側だけ確かめた。§7）。旧い入口を消しても無くなる |
+| 13 | `判断` | 旧い `AddScene` の相手が既に Active で、待つ物が無ければ、中核の `Add` を呼ばずに戻る（この要求の需要は中核に残らない） | `SceneDirector.Loading.cs:93`、`SceneDirector.KernelWiring.cs:221` の `IsAlreadyActive` | `KernelAddResult` に「合流した個体は既に Active で、未決着の要求が無い」。在れば、必ず `Add` を呼んでから戻れる。旧い入口を消しても無くなる |
 | 14 | `広い写し` | 個体の失敗の例外（自分、必須の子孫、隔離した名前の後ろ）と、部分木の解放の失敗の一覧（D7） | `KernelWiringFaults.cs:37`・`:59`、`SceneDirector.TreeClosure.cs:819`・`:835` | 例外は中核が運ばないので、残る。引く規則は 3 つに限った |
 | 15 | `広い写し` | 失敗のログを出す時点と、出すかどうか（子孫に新しい入口の要求が在るか） | `KernelWiringProjection.cs:309`・`:327` | ログの規則を「個体ごとに 1 回」にすれば、1 個体の写しになる |
 | 16 | `広い写し` | 遷移の途中かどうか（`HasSceneInTransition`）、診断の写し（`CaptureDebugSnapshot`） | `SceneDirector.cs`、`SceneDirector.KernelWiring.cs:320` | 中核に「途中の個体の数」と、値で読む写し（今の `KernelSnapshot` は表示用の文字列） |
-| 17 | `写し` | `SceneState` の遷移、Ready の控え、要求と撤去の結果、最新の個体、要求を作った個体、`_currentScenes` | `KernelWiringProjection.cs:230`・`:256`・`:446`・`:473`、`SceneDirector.KernelWiring.cs:159`・`:229`、`SceneDirector.Loading.cs:450` | 残る。どれも 1 個体か 1 要求の値だけを読む |
+| 17 | `写し` | `SceneState` の遷移、Ready の控え、要求と撤去の結果、要求を作った個体、終わりの通知の種類、`_currentScenes` | `KernelWiringProjection.cs:230`・`:256`・`:446`・`:473`、`SceneDirector.KernelWiring.cs:229`、`SceneDirector.Loading.cs:450` | 残る。どれも 1 個体か 1 要求の値だけを読む |
 | 18 | `写し` | 定義の木から子の種類を決める | `KernelWiringPort.cs:70` の `KindOf` | 残る。構築の時に 1 回 |
 | 19 | `写し` | W1 に残った不一致（`release_failed_waits_children` の `quarantine`）。中核の側は解放の失敗の時点、Director の側は個体が終わった時点で読む | 台本の比較の道具（§4 の W1 の名指しの例外） | 観測の口の差で、製品の振る舞いの差ではない |
+| 20 | `判断` | 旧い `UnloadScene` は、表示（Show）が開くのを待ってから中核の `Remove` を呼ぶ。待つ間に個体が終われば呼ばない | `SceneDirector.Unloading.cs:175-186` | 1 と同じ「開始の許し」を、撤去の段にも置く。旧い入口を消しても無くなる |
+| 21 | `広い写し` | 旧い入口の戻り方: `UnloadScene` が即時に戻るか待つか、`AddScene` が後処理へ進むか、どの例外を投げるか（祖先の Ready 前の失敗を読む） | `SceneDirector.KernelWiring.cs:245` の `TryReturnFromUnload`、`SceneDirector.Loading.cs:355`・`:372` | 旧い入口を消せば無くなる |
+| 22 | `広い写し` | その名前の最新の個体（同じ名前の世代を全部見る。旧い `AddScene` が先発か合流者かを選ぶ） | `SceneDirector.KernelWiring.cs:159` の `FindLatest` | 名前から最新の個体を読む口 |
 
-- `未解消` の行は 0。`SceneState` の遷移の拒否と、直せなかった配線は 0。1〜11 には、無くすための名前が付いた。
-- 12・13 は、旧い入口（`AddScene`・`UnloadScene`・`SwitchScene`・`BeginAdd`・`BeginUnload`）のためだけに在る。旧い入口の製品の呼び手は `AbstractApplicationInitializer.cs` の 7 か所と Editor の検証 probe だけで、Game の製品の code は使っていない。
+- `未解消` の行は 0。`SceneState` の遷移の拒否と、直せなかった配線は 0。`判断` と `口が無い` の 14 行には、無くすための名前が付いた。
+- 12・13・20・21 は、旧い入口（`AddScene`・`UnloadScene`・`SwitchScene`・`BeginAdd`・`BeginUnload`）のためだけに在る。旧い入口の製品の呼び手は `AbstractApplicationInitializer.cs` の 7 か所と Editor の検証 probe だけで、Game の製品の code は使っていない。
 
 **補足の測定（計画に無い。凍結 head の答えには入れない）。** 配線の `KernelStage.ViewIn` の 1 か所に、失敗したら `RemoveUIView` を呼んで投げ直す patch を当て、2 つだけ流した。commit せず、流した後に戻した。
 
@@ -489,9 +492,11 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 | 行 | この文書の読み | 別の読み |
 |---|---|---|
 | 7（O9） | 今の入力と効果で満たせる使い方が 1 つ在るので、`写せない` の条件を満たさない | O9 を中核の規則の変更（表示の失敗の後に ViewOut を要求する）で直すと決めるなら、規則を変える行になり、答えは **「済まない」**。その時は、Δ の採否の前に program §1 の目的へ戻る |
-| 10（O16） | 上限は guard・閉じる規則・片付けの始まりのどれでもなく、段を非同期に返せば 1 回の pump の歩は減る（測っていない）ので、`口が無い` とした | 段が全部同期に終わる時の「`Remove` は有限の時間で戻る」を、上限の規則を変えずには満たせないと読むなら、同じく「済まない」 |
+| 12（旧い `UnloadScene`） | 中核の今の `Remove` で外せると中核だけの試しで確かめたので、根拠の書ける `判断`。§2.4 の (1) は `未解消` を「どれとも根拠を書けない」行としている | §2.4 の (2) では、誤っている adapter の行が書けるので `配線` で、直していないから `配線（未修正）`。§2.5 は、直し残しを「Q1 では `未解消` の行にする」とする。文字どおり当てれば答えは **「未判定」**、終え方は `部分`。`完了` にするには、`TryGetHolder` の 1 か所を直して W1 と W2 を取り直す（取り直しは残り 1 回） |
 
-どちらの読みでも、本配線の前に直す物の一覧は同じである。
+W4 の推奨は、どちらも「この文書の読み」の側である。12 で残る不確かさは配線の側だけで、取り直しても、次にする事（中核の口を足すスライスと、旧い入口の扱いを決める事）は変わらない。ただし 12 は凍結した文どうしが割れているので、担当では決めず owner に返す。
+
+どの読みでも、本配線の前に直す物の一覧は同じである。元は 10 行目（O16）にも「済まない」の読みを並べていたが、続きから進める事が分かったので外した（§7）。
 
 #### Q2 既存の test がどう変わるか
 
@@ -523,7 +528,7 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 | `SceneDemandTests.NecessaryGroup_WithdrawDuringParentUnityLoad_ReadyThenWithdrawn` | `Δ1` | `契約の変更` | — | 後ろは N の理由 `Withdrawn`（同じ）と、Ready に達した事・取消の掃除を通らない事（同じ文の書き直し）だけ。G に触れる物は無い。文 a |
 | `SceneDemandTests.PendingUnload_ConsumedAtReady_AutoCreatedAncestor` | `Δ1` | `未確認` | — | 後ろに `ContainsScene` 偽（G2）。文 c |
 | `SceneDemandTests.PendingUnload_ConsumedAtReady_IncrementalChild` | `Δ1` | `未確認` | — | 後ろに `ContainsScene` 偽（G2）。文 c |
-| `SceneDemandTests.RemoveLoading_AfterPoNR_WaitsEnded` | `Δ1` | `未確認` | — | 後ろに要求が Ready（文 b・c）と `ContainsScene` 偽（G2） |
+| `SceneDemandTests.RemoveLoading_AfterPoNR_WaitsEnded` | `Δ1` | `未確認` | — | 後ろに要求が Ready（文 c）と `ContainsScene` 偽（G2） |
 | `SceneDemandTests.ReservedAncestor_NameOnlyChildAdd_LiftsReservation` | `Δ1`・Δ4 の場面 | `未確認` | — | 落ちたのは `Rejected(ParentLeaving)`（G1 の理由つき決着）。後ろに P・C が生き残る言明（文 a の後半） |
 | `SceneDemandTests.SharedAncestor_WithdrawOneCell_KeepsAncestorAndOther` | `Δ7` | `未確認` | — | 落ちたのは「Season のロード中に Cell_A が PreLoad 中」という組み立て。後ろに Cell_A が残らない（G2）、Season が終わらない |
 | `SceneDemandTests.SharedAncestorLoadStartedByOther_NotCanceled` | `Δ7` | `未確認` | — | 同じ組み立て。後ろに CellA が残らない（G2） |
@@ -531,7 +536,7 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 | `SceneDemandTests.WithdrawAfterPoNR_NewAddBeforeReady_KeepsInstance` | `Δ1`・Δ4 の場面 | `未確認` | — | 後ろに「同じ個体が残り、unload 0 回」（文 a の後半）。次の世代は Ready に達する（O3 で両側とも満たす） |
 | `SceneDirectorCancellationTests.UnloadCancellation_RecordsSeparateFailedJoinAndCancelRequest` | `測らない` の telemetry（配線が span を書かない） | `未確認` | `測らない` | 候補の観測が無いので言えない |
 | `SceneDirectorCancellationTests.UnloadScene_AfterPNR_RegistersPendingUnload` | `Δ1` | `未確認` | `内部の口` | 後ろに `ContainsScene` 偽（G2）。文 c |
-| `SceneDirectorConcurrentAddSceneTests.Concurrent_AddTwoCells_UnloadOneDuringParentLoad_Converges` | `Δ7`、配線の旧い `UnloadScene` の相手の読み（(3) の注意 1） | `未確認` | — | **旧い `UnloadScene` が、祖先を待つ CellB へ届かず、CellB が Stable のまま残る。** 後ろに World が Stable（同じ）。文 g を破る |
+| `SceneDirectorConcurrentAddSceneTests.Concurrent_AddTwoCells_UnloadOneDuringParentLoad_Converges` | `配線（未修正）`（旧い `UnloadScene` の相手の選び方。Q1 の 12）、`Δ7`（届かない窓を広げる） | `未確認` | — | **旧い `UnloadScene` が、祖先を待つ CellB へ届かず、CellB が Stable のまま残る。** 後ろに World が Stable（同じ）。文 g を破る |
 | `SceneDirectorContentLoaderTests.DeclaredSnapshotScene_CanceledInPreLoad_IsCleanedUpThroughTheRegistryOnly` | `Δ の外`（N3） | `未確認` | — | 後ろに複製を離さない・`ContainsScene` 偽（G2） |
 | `SceneDirectorDebugSnapshotTests.Capture_DuringCancelCleanup_ShowsLoadCanceled` | `Δ の外`（N3） | `未確認` | — | 写しを unload の中で取る test。後ろに `ContainsScene` 偽と空の写し（G2） |
 | `SceneDirectorDebugSnapshotTests.Capture_ParentAndChild_CopiesManagedSetStatesAndPendingUnloads` | 順序依存 | — | — | 下の表 |
@@ -568,8 +573,8 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 | `SceneOperationBoundaryTests.DisposeDuringHooks_BlocksFurtherTransitions` | `Δ の外`（N9） | `未確認` | `内部の口` | 落ちたのは、`PreLoading` の通知の中の `Dispose` の後の `State`（中核は遷移の後に通知する）。後ろに閉鎖の後の解放（G10） |
 | `SceneOperationBoundaryTests.OnDemandChild_JoinsEndsAndReenters` | `Δ1` | `未確認` | `内部の口` | 後ろに合流・終わり・次の世代（G2・G6） |
 | `SceneOperationTests.ParentOwnsChild_DuplicateUnloadJoins` | `Δ の外`（N9） | `未確認` | `内部の口` | 落ちたのは「子の通知の中で出した旧い Unload が、親の撤去に合流して待つ」。候補では戻りが先。後ろに unload・hook・通知が 1 回（G4） |
-| `SceneOperationTests.ReentrantRemoval_KeepsSuccessorPendingUnload` | `Δ の外`（N10） | `未確認` | `内部の口` | 後ろに次の世代が外れる言明（G2）。旧い Unload が次の世代へ届かない（(3) の注意 1） |
-| `SceneOperationTests.Reentry_DoesNotAdoptOldTarget` | `Δ の外`（N10） | `未確認` | — | 次の世代が Stable のまま残り、出した旧い Unload が届いていない（(3) の注意 1）。後ろに次の世代の終わり（G2） |
+| `SceneOperationTests.ReentrantRemoval_KeepsSuccessorPendingUnload` | `配線（未修正）`（Q1 の 12）、`Δ の外`（N10）、`Δ1` | `未確認` | `内部の口` | 後ろに次の世代が外れる言明（G2）。旧い Unload が次の世代へ届かない。落ちた言明は `HasPendingUnload` も読むので、届くように直しても落ちる見込み（保留が無くなる。Δ1） |
+| `SceneOperationTests.Reentry_DoesNotAdoptOldTarget` | `配線（未修正）`（Q1 の 12）、`Δ の外`（N10） | `未確認` | — | 次の世代が Stable のまま残り、出した旧い Unload が届いていない。後ろに次の世代の終わり（G2） |
 | `SceneOperationTests.StabledFault_RetainsTargetUntilRemoval` | `Δ1` | `未確認` | — | 旧い `Ended` が `CancelCleanedUp`（論理の段の前に外れた）。後ろに外した通知の数（G4） |
 | `SceneRemovalFailureTests.CleanupFaults_CancelCleanup_ContinueLoggedOnce` | `Δ の外`（N4） | `未確認` | — | 落ちたのは 2 つのログの順（取消の callback と `OnAfterUnLoaded`）。後ろに D・P が残らない（G2・G7） |
 | `SceneRemovalFailureTests.SubtreeReleaseResult_CrossPhaseFailure_SettledBeforeReturn` | 順序依存 | — | — | 下の表 |
@@ -651,7 +656,7 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 | 満たさない / 満たさない | 1 | 両方の欠陥: O12f の `c_ledger_not_registered_later` |
 
 - **O9（表示の失敗の後）:** ViewIn が登録の後に失敗すると、候補では旧い View の登録と blocker が残る。同じ名前の次の世代の View は登録されず、撤去の時の ViewOut は旧い View へ行く。最初の要求の決着、次の世代の Ready、撤去の決着は満たす。原因は、中核が ViewIn に失敗した個体の ViewOut を要求しない事である（C06・C08）。
-- **O12f（閉鎖の後に遅れて戻ったロード）:** 実体のロードの途中で Director を閉じて `ReleaseAll` した後に backend の完了を戻すと、台帳にその Scene が登録される。今の製品にも在り、寿命の中核では直らない（`AssetManagement.LoadSceneAsync` が、完了 → 台帳への登録 → 閉鎖の確認の順）。
+- **O12f（閉鎖の後に遅れて戻ったロード）:** 実体のロードの途中で Director を閉じて `ReleaseAll` した後に backend の完了を戻すと、台帳にその Scene が登録される。今の製品にも在り、寿命の中核では直らない（`AssetManagement.LoadSceneAsync` は、backend の完了の後、閉鎖を確かめずに台帳へ登録する。閉鎖の確認は、戻りを受けた Director が行う）。
 - **Q4:** O7（一緒に外す時の順）、O8（同じ frame の完了、通知・継続からの再入、取消済みの token）、O10（unload と `ReleaseScene` の失敗）、O11（VFX の回収）、O12 の残り 5 時点は、全部の単位が保たれる。破れたのは O9 だけ。
 
 観測だけの行:
@@ -664,7 +669,7 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 | O2a ロード中に外した最初の要求 | Ready の後に外れる。streaming は `Completed` | `Removed` で Ready に達しない。streaming は `RemovedBeforeReady` | 合う |
 | O2b `OnStabled` の途中で外す | `OnStabled` の戻りの後に外れる | 戻りを待たずに外れ、**資源を返した後も `OnStabled` は走り続ける** | 合う |
 | O3 取り下げてすぐ求め直す | 同じ世代 | 次の世代 | 合う |
-| O4 親の撤去と、段の途中の子 | どの時点でも Active まで進む | 今の段の後で外れる。ロード中なら `Initialize` 以降を、`Initialize` 中なら `Loaded` 以降を、`Loaded` 中なら ViewIn 以降を呼ばない | 合う |
+| O4 親の撤去と、段の途中の子 | どの時点でも Active まで進む | 今の段の後で外れる。ロード中なら `Initialize` 以降を、`Initialize` 中なら `Loaded` 以降を（`OnInitialize` は済んでいるのに、`OnPreUnLoaded` も来ない）、`Loaded` 中なら ViewIn 以降を呼ばない | 合う |
 | O5・O6 親の `OnStabled` を握る間の子 | 待つ | Ready に達する | 合う |
 | O6a 子の PreLoad の開始 | 親の実体のロードの前 | 親が Active になった後 | 合う。子の Ready までの frame は 11 / 11 で、偽の I/O では差が出ない |
 | O7 兄弟のロードと unload の重なり | 重なる | 重なる | 合う |
@@ -677,10 +682,10 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 | 操作 | 対照 | 候補 |
 |---|---|---|
 | O15 1,024 回の往復の後に中核が持つ個体 | 1 | 1,025（終わった個体を捨てない） |
-| O15 最初の 64 回 → 最後の 64 回の所要（2 回の run） | 65 → 64 ms、90 → 62 ms | 38 → 142 ms、40 → 155 ms |
-| O16 子 1,200 の親を外す（2 回の run） | 約 1.1 秒で全部終わる | 約 150〜158 秒の後、歩の上限の例外。1,000 個体まで破棄、200 個体が残る |
+| O15 最初の 64 回 → 最後の 64 回の所要（2 回の run） | 65 → 64 ms、69 → 62 ms | 38 → 142 ms、38 → 144 ms |
+| O16 子 1,200 の親を外す（2 回の run） | 約 1.1 秒で全部終わる | 約 156〜158 秒の後、歩の上限の例外。子は 1,000 個体まで破棄、200 個体が残る |
 
-- 候補は初めは今より速く、終わった個体の数に比例して遅くなる。約 400 回の往復で今と並ぶ見当（線形に延ばした読みで、測っていない）。
+- 候補は初めは今より速く、終わった個体の数に比例して遅くなる。約 280 回の往復で今と並ぶ見当（線形に延ばした読みで、測っていない）。
 - O16 の 1 個体あたりの所要は、個体の数が増えるほど伸びる（pump が 1 歩ごとに全個体を走査する）。両方とも偽の I/O の Editor の数で、実機の数ではない。
 
 ### 6.3 Δ ごと、`Δ の外` の規則ごとの材料
@@ -690,13 +695,13 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 #### Δ1（Ready の前の Remove は保留せずに閉じる。Δ4 を含む）
 
 - **変わる test:** 29 本（ほかに、`不明` の 5 本の一部は、手前の読み口が無くなれば Δ1 の言明に当たる）。
-- **書き直す 05 の文:** 文 a（後半の「Ready まで進めてから」と「撤去しない」）、文 c、文 h、文 g の「外は保留を立てる」、`OnStabled` で待つ操作の表の 1 行目（O1a が進むようになる）、§5.8 の表のロード中の行。
+- **書き直す 05 の文:** 文 a（後半の「Ready まで進めてから」と「撤去しない」）、文 c、文 h、文 g の「外は保留を立てる」、`OnStabled` で待つ操作の表の 1 行目（O1a が進むようになる）、§5.8 の表のロード中の行、有限性の文の「祖先の撤去が祖先自身の Ready まで保留され」。
 - **退行:** 無い（O1〜O4・O8・O11b の全部の単位が保たれる）。`未確認` は上の test の全部。
 - **利用者から見える変化:** (1) ロード中に外した個体の要求は、Ready ではなく `Removed` で終わる。(2) `OnStabled` の途中で外すと、資源が返った後も `OnStabled` が走り続ける（O2b）。(3) 取り下げてすぐ求め直すと、同じ個体ではなく次の世代になる（O3）。
 - **頼っている製品の code:**
   - `MajorEventDriver.cs:308-331`: Ready 以外で終わった要求を `Major event add failed` の**エラーのログ**にする。ロード中に完了で外した Event は、今は Ready になるので出ないが、Δ1 では正常な完了でも出る。直しが要る。
   - `SceneDirectorStreamingBackend.cs:96-110`: ロード中に外したセルが `Completed` ではなく `RemovedBeforeReady` になる。分類の値は既に在る。
-  - `SessionCellCompanionLoadDriver.cs:249-268`: Ready 以外を Warning にする。
+  - `SessionCellCompanionLoadDriver.cs:249-268`: Ready・取り下げ・親の離脱による拒否のほか（撤去で Ready に達しなかった要求を含む）を Warning にする。Δ1 では、ロード中にセルの子を外すと出る。
   - `SeasonMajorEventScene.cs` と `CellCompanionScene.cs:63-76` のコメント: 「unload はロードの完了まで保留され、`ReleaseScene` がロードの完了より前に起きない」。候補でも、走っている段の戻りを待ってから片付けるので成り立つが、理由の文は書き直す。
   - `OnStabled` の戻りの前に外れても壊れない事は、`OnStabled` の中で待つ製品の hook（`InGameUI`・`ResultScene` の親の引き当て）ごとに確かめる必要が在る。この run では見ていない。
 - **採らない時に要る物:** 上の 3 つに加え、K2a の規則を「保留の待ちは飛ばさない」形へ改める（program §9 の K2c の入力）。
@@ -706,9 +711,9 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 #### Δ5（親の撤去は、ロード中の子孫を Active まで進めずに閉じる）
 
 - **変わる test:** 6 本。
-- **書き直す 05 の文:** 文 d、文 e、`OnStabled` で待つ操作の表の 3 行目、`Remove` の有限性の文の「子孫が後から Active に達しても」、§5.13 付近の「Season は部分木の drain の後に」。
+- **書き直す 05 の文:** 文 d、文 e、`OnStabled` で待つ操作の表の 3 行目、`Remove` の有限性の文の「子孫が後から Active に達しても」、hook の中からの要求の「親の撤去はロード中の子孫を待つ」、§5.13 の「Season は部分木の drain の後に」。
 - **退行:** 無い（O4a〜c・O7・O11c の全部の単位が保たれる）。
-- **利用者から見える変化:** 親を外した時、ロード中の子は今の段の後で外れ、残りの hook（`OnInitialize`・`OnLoaded`・ViewIn・`OnStabled`）が呼ばれない。`OnInitialize` の前に外れた子には `OnPreUnLoaded` も呼ばれない（N7）。
+- **利用者から見える変化:** 親を外した時、ロード中の子は今の段の後で外れ、残りの hook（`OnInitialize`・`OnLoaded`・ViewIn・`OnStabled`）が呼ばれない。論理の段（`OnInitialize` から `OnLoaded` の戻りまで）を終えずに外れた子には、`OnInitialize` が済んでいても `OnPreUnLoaded` が呼ばれない（O4a・O4b、N7）。
 - **頼っている製品の code:** `SessionCellCompanionLoadDriver.cs:249-268`（`ParentRemoved` が Warning になる。今も Active の後に外れて同じ値になるので、値は変わらない）。`InGameSessionScene.OnPreUnLoadedImpl` は「残留 loading 子は FW のツリー Unload が所有する」前提で、どちらでも成り立つ。
 - **採らない時に要る物:** 共通の 3 つ。drain は中核の変種に「部分木のロード中の個体が全部 Active か終わり」の条件として在るが、既定の組では使っていない。
 - **他の Δ:** Δ1 と同じ「閉じると決めたらその場で閉じる」規則の、親の側である。片方だけを採った組は測っていない。
@@ -726,7 +731,7 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 
 #### Δ7（名前だけの Add の子は、祖先が Active になってから始まる）
 
-- **変わる test:** 6 本。
+- **変わる test:** 5 本。ほかに `配線（未修正）` と重なる 1 本（`Concurrent_AddTwoCells_…`）が在り、§2.4 の (2) のとおり数に入れない。
 - **書き直す 05 の文:** 文 f の括弧の中と「P' の `OnStabled` の後に作られる」。祖先の PreLoad の後に子の PreLoad を始める順は、05 の文としては見つかっておらず、test が固定している。
 - **退行:** 無い（O6a・O6b の全部の単位が保たれる）。
 - **利用者から見える変化:** 子の PreLoad が、祖先の実体のロードと重ならなくなる（今は重なる）。逆に、祖先の `OnStabled` の戻りは待たなくなる。
@@ -734,7 +739,7 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 - **到着が遅くなる代価:** 偽の I/O では子の Ready までの frame が両側とも 11 で、差が出なかった。PreLoad の I/O が長い Scene では、祖先のロードと重ねられない分だけ遅くなるはずだが、測っていない。
 - **採らない時に要る物:** 共通の 3 つ。K1b で最も差が大きい（2,148 行）ので、書き直しも最も大きい。
 - **他の Δ:** Δ6 と同じ規則。
-- **旧い `UnloadScene` との組み合わせ:** 祖先を待つ子は、受理済みでもまだ `SceneBase` が無い。旧い `UnloadScene` は `SceneBase` の在る個体しか相手にしないので、この子へ届かず、子が残る（`Concurrent_AddTwoCells_UnloadOneDuringParentLoad_Converges`。文 g を破る）。Δ7 を採ると、この窓が祖先の実体のロードの全部まで広がる。Game の製品の code は旧い入口を使わない。直し方は §6.4 の 2。
+- **旧い `UnloadScene` との組み合わせ:** 祖先を待つ子は、受理済みでもまだ `SceneBase` が無い。旧い `UnloadScene` は `SceneBase` の在る個体しか相手にしないので、この子へ届かず、子が残る（`Concurrent_AddTwoCells_UnloadOneDuringParentLoad_Converges`。文 g を破る）。中核の規則ではなく配線の相手の選び方が原因で、中核の `Remove` は、祖先を待つ個体も外せる。Δ7 を採ると、この窓が祖先の実体のロードの全部まで広がる。Game の製品の code は旧い入口を使わない。直し方は §6.4 の 2。
 
 #### `Δ の外` の規則
 
@@ -742,17 +747,17 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 
 | 記号 | 規則（今 → 中核） | 根拠（中核の側） | 変わる test | 書き直す 05 の文 | 頼っている製品の code | 採らない時に要る物 |
 |---|---|---|---|---|---|---|
-| **O9**（C06・C08） | 表示の失敗の後に、ViewOut を呼んで登録を戻す → 呼ばない。**退行: Δ を全部採っても残る** | `SceneKernel.cs` の `StepDown` は深さで出口を選び、ViewIn に失敗した個体は View の深さに居ない | 0 本（O9 の 4 つの単位） | 無い（保つ保証 G1・G2 の側） | uGUI の View を持つ Scene。今の製品の View は全部 UI Toolkit で、`AddUIToolkitView` は失敗した登録を自分で戻す（`UICommon.cs:361-390`）ので、今は当たらない | 「今の振る舞いに戻す」手は 2 つ: 中核の規則を変える、または `UICommon.AddUIView` が失敗した登録を自分で戻す（§6.2 の Q1 の 7） |
-| N1 | 撤去の前に 1 フレーム挟む → 同じ呼び出しの中で終わりうる | pump が同期に進む。今は `SceneDirector.TreeClosure.cs:551` | 3 本 | 無い | 見つからない。`Remove` の戻りの前に終わりが来るので、`WhenEnded` の継続が呼び出しの中で走る | port の側で 1 フレーム待つ |
+| **O9**（C06・C08） | 表示の失敗の後に、ViewOut を呼んで登録を戻す → 呼ばない。**退行: Δ を全部採っても残る** | `SceneKernel.cs` の `StepDown` は深さで出口を選び、ViewIn に失敗した個体は View の深さに居ない | 0 本（O9 の 4 つの単位） | 無い（保つ保証 G1・G2 の側） | uGUI の View を持つ Scene。Game の View は 5 つとも UI Toolkit で（uGUI の `UIView` は framework の `DebugProfilerView` だけ。prefab・Scene からの参照は無い）、`AddUIToolkitView` は失敗した登録を自分で戻す（`UICommon.cs:361-390`）ので、今は当たらない | 「今の振る舞いに戻す」手は 2 つ: 中核の規則を変える、または `UICommon.AddUIView` が失敗した登録を自分で戻す（§6.2 の Q1 の 7） |
+| N1 | 撤去の前に 1 フレーム挟む → 同じ呼び出しの中で終わりうる | pump が同期に進む。今は `SceneDirector.TreeClosure.cs:549` | 3 本 | 無い | 見つからない。`Remove` の戻りの前に終わりが来るので、`WhenEnded` の継続が呼び出しの中で走る | port の側で 1 フレーム待つ |
 | N2（C34） | 一緒に取り下げた必須の子の終わりの理由 | `CloseTogether` の組の理由 | 1 本 | 無い（理由の規則の文が無い） | 見つからない | 理由の優先の表を 1 行足す |
 | N3（C02） | 実体のロードの前に終わった個体にも unload を呼ぶ → 呼ばない | 実体の段に入っていない個体は、その出口を通らない | 4 本 | 無い | 見つからない。差し替えの test が unload の時点で状態を読んでいる | 出口を空で呼ぶ |
 | N4 | 取消の callback と `OnAfterUnLoaded` のログの順。終わった Add の hook の token に、外の取消が届くか | 取消は効果、完了は pump の列で処理する | 2 本 | 無い | 見つからない（製品の hook は token を hook の後へ持ち出さない） | — |
 | N5（C22） | 必須の子が失敗した中間の親の終わりの理由 | `AddFailedParents`（`SceneKernel.cs:477`）が、Ready の前の祖先を全部 `Failed` にする | 2 本 | 「`NecessaryAlways` の子の失敗は親の失敗で、親の部分木は `ParentRemoved` で外れる」の範囲を書き足す | 見つからない | 理由の優先の表 |
 | N6（C24） | 上の個体だけが閉じる理由を持つ時の、下の終わりの理由 | `CloseDescendants`（`:513`） | 1 本 | 無い | 見つからない | 同上 |
-| N7 | 論理の段（`OnInitialize`）に入っていない子にも `OnPreUnLoaded` を呼ぶ → 呼ばない | `StepDown` の Logic の出口 | 1 本 | 無い。§5.4 の表の「リソース解放の準備」に、始めなかった個体には来ない事を足す | 見つからない。製品の `OnPreUnLoaded` は、`OnLoaded` 以降で作った物を外すだけである | 対にしない片付けを許す |
+| N7 | 論理の段を終えていない子にも `OnPreUnLoaded` を呼ぶ → 呼ばない。`OnInitialize` だけ済んだ子にも来ない（O4b） | `StepDown` の Logic の出口 | 1 本 | 無い。§5.4 の表の「リソース解放の準備」に、`OnLoaded` まで終えなかった個体には来ない事を足す | `CellCompanionScene` は、`OnInitialize` で作った binder の instance を `OnPreUnLoaded` の `EndAll` で回収する。`OnInitialize` の直後に外れるとこの回収が来ない。実害が在るかは見ていない。ほかの製品の `OnPreUnLoaded` は、`OnLoaded` 以降で作った物を外すだけである（`SeasonScene` が PreLoad で取る handle は、Scene の所有の解放で返る） | 対にしない片付けを許す |
 | N8 | 失敗・取り下げの回収が、子の撤去の終わりを待たない所 → 全部の子の終わりを待つ | `AllChildrenEnded`・`MatesReleased`（`KernelGuards.cs:220,274`） | 4 本 | 無い | 見つからない | 閉鎖の根が子を待つ条件を緩める（G5 に触れる） |
 | N9（C03・C23） | `PreLoading`・`PreUnloading` を遷移の前に通知する → 遷移の後に通知し、`AfterUnloading` も出す | D5。`FlushEffects`（`:862`） | 2 本 | 文 i | 購読者は `VfxSystem.cs:545-586`・`UpdateSystemHost.cs:122-126`・`InputAcceptance.cs:15`。どれも通知の値だけを読み、O11 は保たれる | 通知を先に出す効果 |
-| N10（C30） | 通知の中から旧い入口を呼んだ時の相手 | 受理が、効果を渡し終える前に進む | 2 本 | 無い | 見つからない | §6.4 の 2 と同じ直し |
+| N10（C30） | 通知の中から旧い入口を呼んだ時の相手 | 受理が、効果を渡し終える前に進む。相手に届かないのは配線の選び方で、中核の `Remove` は届く | 0 本（ほかに `配線（未修正）` と重なる 2 本） | 無い | 見つからない | §6.4 の 2 と同じ直し |
 | N11 | 要求が親へ結ばれる時点（登録の時 → 受理の時） | 個体は受理の時に親の子の一覧へ入る | 1 本 | 「未登録の世代と世代を持たない要求は、この区間で `ParentRemoved` に決着する」の「未登録」の意味 | 見つからない | — |
 | N12（C03） | `PreUnloading` を書く時点（ViewOut の後 → 前） | `StepDown`（`:1093-1095`） | 1 本 | 無い | 見つからない。`PreUnloading` の通知は今も ViewOut の前に出る（`SceneDirector.Unloading.cs:412`）ので、購読者から見た時点は同じ。変わるのは、ViewOut の間に読む `SceneState` の値だけ | 書く時点を 1 行動かす |
 | N13 | ViewIn の途中の撤去を、ViewIn の戻りを待たずに始める → 戻りを待つ | `StepDown` の先頭（走っている段が在れば降りない。`:1066`）。`OnStabled` だけは待たない | 3 本 | 「Active な世代は `OnStabled` の戻りを待たずに外す」に、ViewIn は待つ事を足す | `TitleView`・`ConfirmDialogView` の ViewIn は入場の演出を待つ。候補では、演出の途中で外すと、演出の終わりまで撤去が始まらない | ViewIn も待たない段にする（ViewIn と ViewOut が重なる） |
@@ -771,27 +776,65 @@ W0〜W3 が終わった（`完了`。§6.4 の末尾）。W4（記録の確認�
 
 **K2c の前の .NET のスライスへ（中核の口と規則）**
 
-1. §6.2 の Q1 の表の 1〜11。まとめると、`Add` の属性（取り下げ済み、締切の後の取り下げを無視）、段の前の「開始の許し」、scope の作成を失敗を返せる段にする事、閉鎖で scope の残る個体を返す効果、拒否の理由、遅れた失敗の段、歩の上限の扱い、表示の失敗の後の戻し、終わった個体を捨てる規則、値で読む写し。
-2. **旧い `UnloadScene` の相手。** 祖先や旧い世代を待っている個体（受理済みで `SceneBase` が無い）を相手に含めるか、旧い入口ごと消すか。今の配線のままだと、`Concurrent_AddTwoCells_UnloadOneDuringParentLoad_Converges`・`Reentry_DoesNotAdoptOldTarget`・`ReentrantRemoval_KeepsSuccessorPendingUnload` の形で Scene が残る。
+1. §6.2 の Q1 の表の `判断` と `口が無い` の 14 行（1〜13・20）。まとめると、`Add` の属性（取り下げ済み、締切の後の取り下げを無視）、段の前の「開始の許し」（PreLoad と撤去）、合流した個体が既に Active かを返す受理の結果、名前で一番新しい個体を外す入力、scope の作成を失敗を返せる段にする事、閉鎖で scope の残る個体を返す効果、拒否の理由、遅れた失敗の段、歩の上限の扱い、表示の失敗の後の戻し、終わった個体を捨てる規則、値で読む写し。
+2. **旧い `UnloadScene` の相手。** 祖先や旧い世代を待っている個体（受理済みで `SceneBase` が無い）を相手に含めるか、旧い入口ごと消すか。今の配線のままだと、`Concurrent_AddTwoCells_UnloadOneDuringParentLoad_Converges`・`Reentry_DoesNotAdoptOldTarget`・`ReentrantRemoval_KeepsSuccessorPendingUnload` の形で Scene が残る。含めるなら、`TryGetHolder` の代わりに `FindLatest` で引いて中核の `Remove` を呼ぶ。中核の側は、この 2 つの形（祖先を待つ個体、終わりの通知の中で作った個体）で外せると確かめた（§7）。Director の上では試していない。
 3. **見限りの後の遷移（O13）。** 今の公開の code のままでは、見限っても遷移は止まったままで、親が戻ると、行き先が Ready に達しているのに `Failed` で終わり、履歴に載らない。遷移が「行き先の Ready」と「旧い側の終わり」のどちらを待つかを K2c の A1 で決める。
 4. **telemetry。** 配線は寿命の span を書かないので、7 本の test が落ちた。本配線では、段の開始と終わりの効果から書く。S-9-4c（PR #324）の観測 Off の約束も、この口で満たす。
 5. 内部の数を読む test（`LiveGenerationCount`・`GroupMemberCount` ほか）は、中核に当たる事実が無い。残数を読む口を中核に作るか、test を公開の結果へ書き直すかを決める。
-6. **O12f** は寿命の中核と関係なく今の製品に在る欠陥である。`AssetManagement.LoadSceneAsync` が、閉鎖の確認を台帳への登録の後に行う。K2c とは別に直せる。
+6. **O12f** は寿命の中核と関係なく今の製品に在る欠陥である。`AssetManagement.LoadSceneAsync` が、閉鎖を確かめずに台帳へ登録する。K2c とは別に直せる。
 
 **答えられなかった事（名前で）**
 
 - `不明`（5 本）: `RecreatedNecessaryChildFault_KeepsReadyParent`、`Dispose_ClosesSupersededUnregisteredGeneration`、`LegacyUnload_InOnStabled_ThenOwnOnStabledThrows_Converges`、`Remove_DuringLoad_NoFault_ReachesReadyThenRemoved`、`Remove_DuringLoad_ThenOwnOnStabledThrows_Converges`。中核に当たる事実の無い読み口が 0 を返して落ちた。本当の結果は言えない。
 - `未確認`（75 本）: §6.2 の Q2 の表で意味が `未確認` の行の全部。
 - `測らない`（8 本）: 印が `測らない` の行。
-- `配線（未修正）`: 0 本。ただし上の 2 は、adapter の選び方で変わる。
+- `配線（未修正）`（3 本）: `Concurrent_AddTwoCells_UnloadOneDuringParentLoad_Converges`、`Reentry_DoesNotAdoptOldTarget`、`ReentrantRemoval_KeepsSuccessorPendingUnload`。誤っている行は `SceneDirector.KernelWiring.cs:233` の `TryGetHolder`（上の 2）。意味は 3 本とも `未確認`。
 - W1 の未検査: `remove_deferred_closes_staged_child` と、写せない遷移の種類 22。
 - Δ を 1 つずつ採らない組。Player と実機。実際の季節の数のセルでの O15・O16。Unity の実体の残数（EditMode の test の中で閉じたので、Unity の解体を経ていない）。
 
-**終え方:** **`完了`。** §2.5 の成立条件を満たす: Q1 は未判定でなく、Q2〜Q4 は §2.4 の語で答えが在り、`不明`・`未確認`・`測らない`・`配線（未修正）` は名前で並べた。ただし Q2 は、94 件のうち 85 件の意味が `未確認` のままである。既存の test の書き直しの量は、この数より小さいとは言えない。
+**終え方:** **`完了`**（Q1 の 12 行目を「未判定」と読むなら `部分`。owner が決める）。§2.5 の成立条件を満たす: Q1 は未判定でなく、Q2〜Q4 は §2.4 の語で答えが在り、`不明`・`未確認`・`測らない`・`配線（未修正）` は名前で並べた。ただし Q2 は、94 件のうち 85 件の意味が `未確認` のままである。既存の test の書き直しの量は、この数より小さいとは言えない。
 
 ## 7. 記録の確認
 
-未着手
+**W4 は完了（2026-12-23）。** 実行の担当とは別の新しい文脈が 1 回行った。Unity は流さず、実験の branch（`6be7b089`）は読むだけにした。担当は実行の担当と同じ系列なので、共通の盲点がありうる。§1〜§5 は変えていない。
+
+**方法。** evidence bundle を取得して hash を照合し、XML と記録の file を自前の script で数え直した（§6 の集計の script は使っていない）。`KernelWiring/`・`SceneDirector.KernelWiring.cs`・既存の file への差分・`Kernel/` を読んだ。別に、中核の source だけの捨ての .NET の program を 1 本書き、下の 3 つを試した（commit しない）。
+
+| 試した事 | 結果 |
+|---|---|
+| 子 1,200 の親を同期の段で外し、歩の上限の例外の後に、同じ個体への `Remove` か、無関係な名前の `Add` を 1 回呼ぶ | どちらでも、残り 201 個体（子 200 と親）が全部終わる。2 回始まった段は無い |
+| 祖先の実体のロードを待つ個体（段を始めていない）を `Remove` する | その場で `Removed` で終わる。段は 1 つも始まらず、祖先ともう 1 つの子は Ready に達する |
+| 個体の終わりの効果の中で、同じ名前の `Add` と、その個体の `Remove` を続けて呼ぶ | 次の世代も `Removed` で終わる |
+
+**一致した物。**
+
+- §6.1 の件数と test の集合、`OLD`・`ERROR` が 0、終わりの印の欠けが 0、候補だけで落ちた 94 件（method で 84 本）、単独の run の結果、W1 の答えの行の数、道具の 3 つの赤。`Kernel/` と既存の test の file に、base との差は無い。
+- Q2 の原因・意味・印ごとの数。`契約の変更` 2 本と `test だけの書き直し` 2 本は test の本体を最後まで読み、落ちた言明の後ろに G に触れる物が無い事を確かめた。
+- 操作の 105 単位の答えと、2 回の一致。退行は O9 の 4 単位だけ。G3 から撤去の対象自身を外した W0 の直しは、05 §5.14 の (ii)・(iv) と「3 相の保証の範囲」に合う。
+- O9 の補足の測定。2 件で親の ViewOut が子より先に走るが、05 が約束するのは「全部の ViewOut・PreUnload が、どの unload よりも先」までで、親子の順の文は見つからない。契約の破れには数えない。
+- 05 の引用（文 a・c〜i）。§6.3 が挙げる製品の code の行。
+
+**直した食い違い。**
+
+| # | 所 | 元の記述 | 直した後と根拠 |
+|---|---|---|---|
+| V1 | Q1 の 12 | `広い写し` | `判断`。`広い写し` は「中核の API を呼ぶかを変えない」が条件だが、`TryGetHolder` が空なら `Remove` を呼ばない。戻り方だけを 21 に分けた |
+| V2 | Q1 の 13 | `広い写し` | `判断`。`IsAlreadyActive` なら中核の `Add` を呼ばずに戻る。後処理と例外の選び方は 21 に分けた |
+| V3 | Q1 の 20 | 行が無い | `判断` を足した。旧い `UnloadScene` は、Show を待ってから中核を呼ぶ（§2.4 は「中核の外で待ってから中核を呼ぶ物」を `判断` に入れる） |
+| V4 | Q1 の 17 | 最新の個体も `写し` | 22 に分けて `広い写し`。`FindLatest` は同じ名前の世代を全部見る |
+| V5 | Q1 の 10 と「別の読み」 | 続きから進める口が無い。「済まない」とも読める | 次の API の呼び出しで続きから進む（上の試し）。今の入力で満たす使い方が在るので、`写せない` の読みは外した。区分は `口が無い` のまま |
+| V6 | Q1 の数 | `判断` 7 行、`口が無い` 4 行 | `判断` 10 行、`口が無い` 4 行 |
+| V7 | Q2 の 3 本、§6.4 | 原因は Δ7・N10。`配線（未修正）` は 0 本 | 誤っている adapter の行が書けるので、`配線（未修正）` 3 本。Δ7 の数は 6 → 5 本、N10 は 2 → 0 本。`ReentrantRemoval_…` には Δ1 も足した |
+| V8 | Q5 の O15・O16 | 2 回目が 90 → 62 ms と 40 → 155 ms、約 150〜158 秒、約 400 回で並ぶ | 答えに使わない 1 回目の W2（`w2-*`）の値が混ざっていた。`w2b-*-r5b` は 69 → 62 ms と 38 → 144 ms、`w2b-*` の 2 回は約 156〜158 秒。並ぶ見当は約 280 回 |
+| V9 | Δ5・N7・O4 | `OnPreUnLoaded` が来ないのは `OnInitialize` の前に外れた子。製品は `OnLoaded` 以降で作った物を外すだけ | O4b の記録では、`OnInitialize` が済んだ子にも来ない。`CellCompanionScene` は `OnInitialize` で作った物を `OnPreUnLoaded` で回収する |
+| V10 | §6.1 の `w1-1` | 例外を `Failure` に入れていなかった | 起きた食い違いは、`CleanupFailure` に入れた事による余分な `+RF`（XML と `83bda64b..cc731cab` の差分） |
+| V11 | §6.1 の `w0-six-1` | 6 本が始めて終わった | W0 の出口は満たすが、4 本は期待が赤だった事を足した |
+| V12 | O12f と §6.4 の 6 | `LoadSceneAsync` の中で閉鎖の確認が登録の後 | `LoadSceneAsync` は閉鎖を確かめない。確認は Director が戻りの後に行う |
+| V13 | 小さい物 | 定義の無い「文 b」、N1 の行番号 551（実験の branch の値）、View は全部 UI Toolkit、`SessionCellCompanionLoadDriver` は Ready 以外を Warning | 文 c、549、`DebugProfilerView` を除く、取り下げと親の離脱による拒否も Warning にしない。Δ1 と Δ5 に、書き直す 05 の文を 1 つずつ足した |
+
+**答えへの影響。** Q1 の答えは「名前つきの追加が要る」のまま残した。ただし V7 により、凍結した §2.5 を文字どおり当てると「未判定」になる。§2.4 の `未解消` の定義とは割れるので、W4 では決めず、両方の読みと推奨を §6.2 の「別の読み」に書いた。Q2 の意味の数、Q3・Q4 の答え、Δ ごとの推奨は変わらない。
+
+**確かめていない物。** `未確認` の 85 件の意味（test を書き換えて流さないと分からない）。Q2 の原因は、落ちた言明の全部を読んで矛盾が無い事を見たが、test の本体まで読んだのは上の 4 本と、`配線（未修正）` の 3 本、`Recover_FailedAfterUnload_…` だけである。`TryGetHolder` を直した時に 3 本が通るか。捨ての patch で取った `tool-*`・`exp-*` の patch そのもの（結果の file と bundle の中の script だけを見た）。
 
 ## 8. Phase C'
 
