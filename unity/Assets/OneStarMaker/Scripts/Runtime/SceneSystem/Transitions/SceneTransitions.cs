@@ -200,7 +200,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Transitions
             try
             {
                 span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneTransition, null);
-                memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+                if (span.HasValue)
+                    memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
 
                 if (showCalled)
                 {
@@ -360,13 +361,16 @@ namespace OneStarMaker.Runtime.SceneSystem.Transitions
             string to,
             bool success)
         {
-            if (span == null)
-            {
-                return;
-            }
-
             try
             {
+                if (!span.HasValue)
+                    return;
+                if (!AppTelemetry.IsEnabled)
+                {
+                    AppTelemetry.FinishSpan(span, default, success);
+                    return;
+                }
+
                 var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
                 var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
                 if (tags.HasValue)

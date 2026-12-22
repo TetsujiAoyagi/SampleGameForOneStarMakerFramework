@@ -134,4 +134,40 @@ public sealed partial class DebugTelemetryPayloadV1
     [Key(40)]
     public string? Outcome { get; set; }
 
+    [Key(41)]
+    public long? FirstFrame { get; set; }
+
+    [Key(42)]
+    public long? LastFrame { get; set; }
+
+    [Key(43)]
+    public int? ExpectedSlots { get; set; }
+
+    [Key(44)]
+    public int? ValidSlots { get; set; }
+
+    [Key(45)]
+    public int? MissingSlots { get; set; }
+
+    [Key(46)]
+    public long? IntervalMicroseconds { get; set; }
+
+    [Key(47)]
+    public long? MaxIntervalMicroseconds { get; set; }
+
+    [Key(48)]
+    public int? FramesUnder25000 { get; set; }
+
+    [Key(49)]
+    public int? FramesUnder41667 { get; set; }
+
+    [Key(50)]
+    public int? FramesUnder58333 { get; set; }
+
+    [Key(51)]
+    public int? FramesAtLeast58333 { get; set; }
+
+    [Key(52)]
+    public long? TriggerProducerSequence { get; set; }
+
 }

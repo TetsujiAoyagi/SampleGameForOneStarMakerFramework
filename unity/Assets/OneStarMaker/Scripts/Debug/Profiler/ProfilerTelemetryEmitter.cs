@@ -1,6 +1,10 @@
 #nullable enable
 
 using System;
+using System.Diagnostics;
+using Microsoft.Extensions.Logging;
+using OneStarMaker.Foundation.Config;
+using OneStarMaker.Foundation.DebugSocket;
 using Cysharp.Text;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Foundation.UpdateSystem;
@@ -31,16 +35,55 @@ namespace OneStarMaker.Debug
         private readonly FrameTimeSampler _sampler;
         private readonly IProfilerUiCostSource _uiCostSource;
 
-        private int _lastGcCount;
+        private readonly FrameIntervalObservation _intervals;
+        private readonly Func<int?> _readFrame;
+        private readonly Func<long> _readTimestamp;
+        private readonly Action _sample;
+        private readonly Func<int> _readGcCount;
+        private string? _captureTarget;
+        private FrameCaptureTrigger? _captureTrigger;
+        private long _captureId;
+        private int? _lastGcCount;
+        private bool _paused;
         private bool _isActive = true;
 
         public ProfilerTelemetryEmitter(FrameTimeSampler sampler, IProfilerUiCostSource uiCostSource)
+            : this(sampler, uiCostSource, null, null, UnityPlayerLoopFrameObservation.TryGetCurrentFrame,
+                Stopwatch.GetTimestamp, BindSampler(sampler), () => GC.CollectionCount(0))
+        {
+        }
+
+        public ProfilerTelemetryEmitter(FrameTimeSampler sampler, IProfilerUiCostSource uiCostSource,
+            AppConfig config, ILogger<ProfilerTelemetryEmitter>? logger)
+            : this(sampler, uiCostSource, config.GetString("telemetry:profiler:captureScene"), logger,
+                UnityPlayerLoopFrameObservation.TryGetCurrentFrame, Stopwatch.GetTimestamp, BindSampler(sampler),
+                () => GC.CollectionCount(0))
+        {
+        }
+
+        internal ProfilerTelemetryEmitter(FrameTimeSampler sampler, IProfilerUiCostSource uiCostSource,
+            string? captureTarget, ILogger<ProfilerTelemetryEmitter>? logger, Func<int?> readFrame,
+            Func<long> readTimestamp, Action sample, Func<int> readGcCount)
         {
             _sampler = sampler ?? throw new ArgumentNullException(nameof(sampler));
             _uiCostSource = uiCostSource ?? throw new ArgumentNullException(nameof(uiCostSource));
-
-            // GC ベースライン。初回フレームで起動時の GC 回数を丸ごと差分として拾わないようにする。
-            _lastGcCount = GC.CollectionCount(0);
+            _readFrame = readFrame;
+            _readTimestamp = readTimestamp;
+            _sample = sample;
+            _readGcCount = readGcCount;
+            var level = AppTelemetry.Level;
+            _paused = level == TelemetryLevel.Off;
+            if (string.IsNullOrWhiteSpace(captureTarget))
+                logger?.LogInformation("Frame interval capture disabled: no Scene identity configured.");
+            else if (level != TelemetryLevel.Verbose)
+                logger?.LogInformation("Frame interval capture disabled: startup telemetry level is {Level}.", level);
+            else
+            {
+                _captureTarget = captureTarget;
+                logger?.LogInformation("Frame interval capture waiting for SceneLoad/Completed for {Scene}.", captureTarget);
+                _captureTrigger = new FrameCaptureTrigger(UnitySessionCorrelationContext.SessionId, captureTarget);
+            }
+            _intervals = new FrameIntervalObservation(Stopwatch.Frequency, _captureTrigger != null);
         }
 
         /// <summary>登録直後の初期化は不要。サンプラと collector は構築時に揃っている。</summary>
@@ -67,16 +110,37 @@ namespace OneStarMaker.Debug
                 return;
             }
 
-            _sampler.Sample();
+            var level = AppTelemetry.Level;
+            if (level != TelemetryLevel.Verbose && _captureTarget != null)
+                StopCapture();
+            if (level == TelemetryLevel.Off)
+            {
+                if (!_paused)
+                {
+                    _paused = true;
+                    _intervals.ResetWindow();
+                    if (_uiCostSource is ProfilerUiCostCollector collector)
+                        collector.Stop();
+                }
+                return;
+            }
 
-            // SummaryUpdated は「読み取り後にリセットする」契約のフラグ（FrameTimeSampler の宣言どおり）。
-            // 送出したかどうかに関わらずここで落とす。Policy が None を返す間だけ立ちっぱなしにすると、
-            // テレメトリ無効から復帰した直後の 1 フレームで古いサマリが出る。
+            ObserveIntervals();
+
+            if (_paused)
+            {
+                _paused = false;
+                _sampler.ResetTelemetrySummary();
+                _lastGcCount = null;
+            }
+            else
+                _sample();
+
             bool summaryUpdated = _sampler.SummaryUpdated;
             _sampler.SummaryUpdated = false;
 
-            int gcCount = GC.CollectionCount(0);
-            int gcDelta = gcCount - _lastGcCount;
+            int gcCount = _readGcCount();
+            int gcDelta = gcCount - (_lastGcCount ?? gcCount);
             _lastGcCount = gcCount;
 
             var uiCost = _uiCostSource.Capture();
@@ -91,7 +155,7 @@ namespace OneStarMaker.Debug
             var emission = ProfilerTelemetryPolicy.Decide(
                 in input,
                 AppTelemetry.Thresholds,
-                AppTelemetry.IsEnabled);
+                telemetryEnabled: true);
 
             if (emission == ProfilerTelemetryEmission.None)
             {
@@ -124,16 +188,50 @@ namespace OneStarMaker.Debug
         public void Deactivate()
         {
             _isActive = false;
+            StopCapture();
         }
 
         public void Dispose()
         {
-            _isActive = false;
+            Deactivate();
 
             if (_uiCostSource is IDisposable disposable)
             {
                 disposable.Dispose();
             }
+        }
+
+        private static Action BindSampler(FrameTimeSampler sampler)
+            => (sampler ?? throw new ArgumentNullException(nameof(sampler))).Sample;
+
+        private void ObserveIntervals()
+        {
+            if (_captureTrigger != null && _captureTrigger.TryTake(out var cue))
+            {
+                _intervals.BeginCapture(cue.CompletionFrame, cue.ProducerSequence);
+                _captureTrigger.Dispose();
+                _captureTrigger = null;
+            }
+
+            var frame = _readFrame();
+            if (frame.HasValue && _intervals.Observe(frame.Value, _readTimestamp()) is { } window)
+                AppTelemetry.WriteRecord(ProfilerTelemetryRecordFactory.CreateIntervalSummary(window, DateTime.UtcNow.Ticks));
+
+            for (int sent = 0; sent < 8 && _intervals.TryDrain(out var stage, out var fields); sent++)
+            {
+                var record = ProfilerTelemetryRecordFactory.CreateIntervalCapture(
+                    _captureTarget!, stage, fields, _captureId, DateTime.UtcNow.Ticks);
+                _captureId = record.TraceId;
+                AppTelemetry.WriteRecord(record);
+            }
+        }
+
+        private void StopCapture()
+        {
+            _captureTrigger?.Dispose();
+            _captureTrigger = null;
+            _captureTarget = null;
+            _intervals.AbandonCapture();
         }
 
         private void EmitSummary(long utcTicks)

@@ -971,7 +971,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     {
                         writesSpan = true;
                         span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneUnload, null);
-                        memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+                        memBefore = span.HasValue ? CaptureTelemetryMemory() : default;
                     }
 
                     pair.ParentReclaim = false;
@@ -1347,6 +1347,9 @@ namespace OneStarMaker.Runtime.SceneSystem
         /// <summary>撤去を始めなかった Remove の結果を、旧い Unload と同じ stage の語彙で記録する（elapsed は呼び出しの中なので 0）。</summary>
         private static void WriteRemoveOutcome(SceneInstance instance, SceneUnloadOutcome outcome, TelemetryLevel level)
         {
+            if (!AppTelemetry.IsEnabled)
+                return;
+
             var now = DateTime.UtcNow.Ticks;
             SceneTelemetry.Write(Foundation.Core.TelemetryStartType.SceneUnload, instance.Identity, outcome.ToString(),
                 0, now, now, true, level, instance.Sequence);
@@ -1356,7 +1359,7 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             // 旧い Unload と同じ SceneUnload の span（stage は Completed / Failed、payload に個体の連番）。
             var span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneUnload, null);
-            var memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+            var memBefore = span.HasValue ? CaptureTelemetryMemory() : default;
             var success = false;
             try
             {
@@ -1390,7 +1393,10 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             try
             {
-                var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+                if (!SceneTelemetry.CanBuildSpan(span, success))
+                    return;
+
+                var memAfter = CaptureTelemetryMemory();
                 var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
                 var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
                     memBefore,
@@ -1411,6 +1417,9 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         /// <summary>テスト用: 需要を数えている要求の数（未決着と、需要を保つ成功した要求）。</summary>
         internal int TrackedRequestCount => _requests.Count;
+
+        internal Func<RuntimeTelemetryMemorySnapshot> CaptureTelemetryMemory { get; set; }
+            = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot;
 
         /// <summary>テスト用: 終わっていない全部の世代の数（名前の最新でなくなった未登録の世代を含む）。</summary>
         internal int LiveGenerationCount => _live.Count;

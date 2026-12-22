@@ -2,7 +2,8 @@
 param(
     [Parameter(Mandatory)][string]$Commit,
     [Parameter(Mandatory)][string]$RunId,
-    [switch]$DryRun
+    [switch]$DryRun,
+    [switch]$FrameIntervals
 )
 Set-StrictMode -Version Latest
 $ErrorActionPreference = 'Stop'
@@ -146,10 +147,77 @@ function Save-StatsRollingTail($context, $directory, $prefix, $offsets) {
     }
 }
 
-$scenario = New-Scenario -Name 's94a-stats' -Checkout 'E'
+# Live polling only drives the scenario. The existing post-flush byte recovery supplies the CLI inputs.
+function Get-SavedFrameRows($directory, $offsets, $sessionId, $name) {
+    foreach ($file in Get-ChildItem -LiteralPath $directory -Filter '*.ndjson' -File -ErrorAction SilentlyContinue) {
+        try {
+            $stream = [IO.File]::Open($file.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read,
+                ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+        } catch [IO.FileNotFoundException] {
+            # Rotation can remove a file between enumeration and opening.
+            continue
+        }
+        try {
+            $stream.Position = [long]$offsets[$file.Name]
+            $reader = [IO.StreamReader]::new($stream)
+            try {
+                while ($null -ne ($line = $reader.ReadLine())) {
+                    try { $row = ConvertFrom-Json -InputObject $line -AsHashtable -ErrorAction Stop }
+                    catch { continue }
+                    if ($row -is [System.Collections.IDictionary] -and $row['sessionId'] -ceq $sessionId -and
+                        $row['name'] -ceq $name -and $row['payload'] -is [System.Collections.IDictionary]) { $row }
+                }
+            } finally { $reader.Dispose() }
+        } finally { $stream.Dispose() }
+    }
+}
+
+function Wait-FramePreRoll($context, $directory, $offsets, $sessionId, [DateTime]$deadline) {
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $previous = $null
+        $count = 0
+        $windows = @(Get-SavedFrameRows $directory $offsets $sessionId 'FrameIntervalSummary' |
+            Where-Object { $_.payload['expectedSlots'] -eq 120 -and $_.payload['validSlots'] -eq 120 -and
+                $_.payload['missingSlots'] -eq 0 -and $_.payload['lastFrame'] - $_.payload['firstFrame'] -eq 119 } |
+            Sort-Object { [long]$_.payload.firstFrame } -Unique)
+        foreach ($row in $windows) {
+            $first = [long]$row.payload.firstFrame
+            if ($null -eq $previous -or $first -ne $previous + 120) { $count = 0 }
+            $previous = $first
+            if (++$count -ge 4) {
+                [void](Save-ScenarioArtifact $context -Name 'title-frame-windows.json' -Content (ConvertTo-Json @{
+                    sessionId = $sessionId; firstFrame = $first - 360; lastFrame = $first + 119; windowCount = 4
+                }))
+                return
+            }
+        }
+        Start-Sleep -Milliseconds 500
+    }
+    throw 'Four consecutive complete Title windows were not saved within 60 seconds of the connection check.'
+}
+
+function Wait-FrameCaptureEnd($directory, $offsets, $sessionId, $target, [DateTime]$deadline) {
+    while ([DateTime]::UtcNow -lt $deadline) {
+        $ends = @(Get-SavedFrameRows $directory $offsets $sessionId 'FrameIntervalCapture' |
+            Where-Object { $_['kind'] -ceq 'event' -and $_.payload['stage'] -ceq 'End' -and
+                $_.payload['targetIdentity'] -ceq $target -and $null -ne $_['traceId'] } |
+            ForEach-Object { [string]$_.traceId } | Select-Object -Unique)
+        if ($ends.Count -gt 1) { throw 'More than one capture ID has a saved end.' }
+        if ($ends.Count -eq 1) { return $ends[0] }
+        Start-Sleep -Milliseconds 500
+    }
+    throw 'The capture end was not saved within 60 seconds of observing the target Stable.'
+}
+
+$scenarioName = if ($FrameIntervals) { 's94c-frame-telemetry' } else { 's94a-stats' }
+$scenario = New-Scenario -Name $scenarioName -Checkout 'E'
 Add-ScenarioCase $scenario -Name 'built-play' -Checkout 'E' -Body {
     param($context)
     if ($context.DryRun) { return }
+    $captureTarget = 'Spring_Cell_0_3'
+    if ($FrameIntervals -and (Get-CimInstance Win32_Process -Filter "Name = 'Unity.exe'")) {
+        throw 'Another Unity process is running. Built Play requires the PC Unity slot.'
+    }
     $root = $context.CheckoutRoot
     $studio = Join-Path $root 'tools/DebugStudio'
     $build = Invoke-ScenarioCommand $context -Executable (Get-Command dotnet).Source -Arguments @('build', (Join-Path $studio 'DebugStudio.sln'), '-c', 'Release') -TimeoutMs 600000
@@ -166,7 +234,7 @@ Add-ScenarioCase $scenario -Name 'built-play' -Checkout 'E' -Body {
     $logOffsets = Get-StatsOffsets $hostLogs
     [void](Save-ScenarioArtifact $context -Name 'capture-start.json' -Content (ConvertTo-Json @{
         utc = [DateTimeOffset]::UtcNow; commit = $script:Commit; offsets = $offsets
-        logOffsets = $logOffsets; cell = 'Spring_Cell_0_3'
+        logOffsets = $logOffsets; cell = $captureTarget; frameIntervals = [bool]$FrameIntervals
     }))
 
     $helper = Start-ScenarioHelper $context -Executable $hostExe -Arguments @('--listen') -WorkingDirectory (Split-Path $hostExe) -TimeoutMs 10000
@@ -176,17 +244,28 @@ Add-ScenarioCase $scenario -Name 'built-play' -Checkout 'E' -Body {
     $settings = 'unity/UserSettings/EditorUserSettings.asset'
     $originalSettings = $null
     $savedValues = $null
+    $captureId = $null
+    $sessionId = $null
+    $operationError = $null
     try {
         Wait-StatsListeners $context $helper.Pid -HelperAlive { !$process.HasExited }
         $previousLevel = $env:SAMPLEGAME_TELEMETRY__LEVEL
         $previousSend = $env:SAMPLEGAME_DEBUGSOCKET__SENDTELEMETRY
+        $previousTarget = $env:SAMPLEGAME_TELEMETRY__PROFILER__CAPTURESCENE
+        $previousProfiler = $env:SAMPLEGAME_TELEMETRY__PROFILER__ENABLED
         try {
             $env:SAMPLEGAME_TELEMETRY__LEVEL = 'Verbose'
             $env:SAMPLEGAME_DEBUGSOCKET__SENDTELEMETRY = 'true'
+            if ($FrameIntervals) {
+                $env:SAMPLEGAME_TELEMETRY__PROFILER__CAPTURESCENE = $captureTarget
+                $env:SAMPLEGAME_TELEMETRY__PROFILER__ENABLED = 'true'
+            }
             $session = Start-ScenarioEditor $context
         } finally {
             $env:SAMPLEGAME_TELEMETRY__LEVEL = $previousLevel
             $env:SAMPLEGAME_DEBUGSOCKET__SENDTELEMETRY = $previousSend
+            $env:SAMPLEGAME_TELEMETRY__PROFILER__CAPTURESCENE = $previousTarget
+            $env:SAMPLEGAME_TELEMETRY__PROFILER__ENABLED = $previousProfiler
         }
         $savedValues = Read-ScenarioEditor $context $session -Code @'
 return (UnityEditor.EditorUserSettings.GetConfigValue("OSM.PlayEntry.RunPurpose") ?? "") + "|" +
@@ -229,6 +308,7 @@ return "selected";
             !$plan.record.revision -or $plan.record.overlayRegistered) { throw 'Play did not adopt the installed Built fixture.' }
 
         [void](Invoke-StatsCli $context $cli 'title-ping' @('send', '--command', 'debugsocket.ping'))
+        $preRollDeadline = [DateTime]::UtcNow.AddSeconds(60)
         Wait-StatsScenes $context $cli 'title-scenes' @('Title')
         $effective = Read-ScenarioEditor $context $session -Code @'
 return OneStarMaker.Foundation.Telemetry.AppTelemetry.Level.ToString() + "|" +
@@ -240,6 +320,13 @@ return OneStarMaker.Foundation.Telemetry.AppTelemetry.Level.ToString() + "|" +
         if ($level -cne 'Verbose' -or $unityVersion -cne '6000.6.9f1' -or !$graphicsDevice -or $graphicsDevice -ceq 'Null' -or
             !(Select-String -LiteralPath $session.LogPath -Pattern 'DebugSocket configured.*sendTelemetry=True' -Quiet)) {
             throw 'Effective AppTelemetry level, socket settings or Unity version differ from the frozen conditions.'
+        }
+        if ($FrameIntervals) {
+            $waitingMessage = "Frame interval capture waiting for SceneLoad/Completed for $captureTarget."
+            $waiting = Select-String -LiteralPath $session.LogPath -SimpleMatch -Pattern $waitingMessage -Quiet
+            if ($graphicsDevice -cne 'Direct3D11' -or !$waiting) {
+                throw 'Frame capture target or Direct3D11 could not be confirmed in the Editor.'
+            }
         }
         $findButton = @'
 var ui = UnityEngine.Object.FindFirstObjectByType<OneStarMaker.Runtime.UISystem.UICommon>();
@@ -256,9 +343,17 @@ if (button == null || !button.enabledInHierarchy) return "missing button";
 using (var submit = UnityEngine.UIElements.NavigationSubmitEvent.GetPooled()) { submit.target = button; button.SendEvent(submit); }
 return "sent";
 '@
+        if ($FrameIntervals) { Wait-FramePreRoll $context $rolling $offsets $sessionId $preRollDeadline }
         $click = Send-ScenarioEditor $context $session -Code $submit
         if (!$click.Answered -or $click.Value -ne 'sent') { throw "Title start: $($click.Value)" }
-        Wait-StatsScenes $context $cli 'game-scenes' @('InGameSession', 'Spring_Cell_0_3')
+        Wait-StatsScenes $context $cli 'game-scenes' @('InGameSession', $captureTarget)
+        if ($FrameIntervals) {
+            $endDeadline = [DateTime]::UtcNow.AddSeconds(60)
+            $captureId = Wait-FrameCaptureEnd $rolling $offsets $sessionId $captureTarget $endDeadline
+        }
+    } catch {
+        if (!$FrameIntervals) { throw }
+        $operationError = $_
     } finally {
         try {
             if ($session) {
@@ -285,15 +380,22 @@ return "restored";
     [void](Save-ScenarioArtifact $context -Name 'capture-offsets.json' -Content (ConvertTo-Json @{
         telemetry = $capture; hostLogs = $capturedLogs
     }))
+    if ($null -ne $operationError) { throw $operationError }
     if (@($capture).Count -eq 0) { throw 'No appended telemetry was captured.' }
     $arguments = @('telemetry')
     foreach ($file in $capture) { $arguments += @('--input', $file.path) }
-    $arguments += @('--session', $sessionId, '--name', 'StreamingStats', '--name', 'ScenePhase')
+    $arguments += @('--session', $sessionId)
+    if ($FrameIntervals) {
+        [void](Invoke-StatsCli $context $cli 'frame-interval-summary' ($arguments + @('--name', 'FrameIntervalSummary')))
+        [void](Invoke-StatsCli $context $cli 'frame-interval-capture' ($arguments + @('--frame-capture', $captureId)))
+        return
+    }
+    $arguments += @('--name', 'StreamingStats', '--name', 'ScenePhase')
     [void](Invoke-StatsCli $context $cli 'session' $arguments)
     $cellRows = Invoke-StatsCli $context $cli 'cell' ($arguments + @('--target', 'Spring_Cell_0_3'))
     if (!$cellRows.Trim()) { throw 'CLI found no appended rows for the connected session and requested cell.' }
 }
 
 $result = Invoke-Scenario $scenario -RunId $RunId -Commit $Commit -DryRun:$DryRun
-if ($result.RunRoot) { Write-Host "[s94a] $(Join-Path $result.RunRoot 'driver.jsonl')" }
+if ($result.RunRoot) { Write-Host "[$scenarioName] $(Join-Path $result.RunRoot 'driver.jsonl')" }
 exit $result.ExitCode

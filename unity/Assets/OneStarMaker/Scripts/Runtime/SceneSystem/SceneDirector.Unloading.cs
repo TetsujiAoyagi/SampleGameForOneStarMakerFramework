@@ -68,13 +68,17 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             ThrowIfClosed();
 
-            var requestStart = DateTime.UtcNow.Ticks;
-            var requestTimer = System.Diagnostics.Stopwatch.StartNew();
+            bool observeRequest = AppTelemetry.IsEnabled;
+            var requestStart = observeRequest ? DateTime.UtcNow.Ticks : 0;
+            var requestTimer = observeRequest ? System.Diagnostics.Stopwatch.StartNew() : null;
             // 相手の個体の連番（相手が無ければ 0）。照合で相手を固定した後に入る。
             long instanceSequence = 0;
-            void WriteOutcome(SceneUnloadOutcome outcome, bool success, TelemetryLevel level) =>
-                SceneTelemetry.Write(Foundation.Core.TelemetryStartType.SceneUnload, sceneIdentify, outcome.ToString(),
-                    requestTimer.Elapsed.TotalMilliseconds, requestStart, DateTime.UtcNow.Ticks, success, level, instanceSequence);
+            void WriteOutcome(SceneUnloadOutcome outcome, bool success, TelemetryLevel level)
+            {
+                if (requestTimer != null && AppTelemetry.IsEnabled)
+                    SceneTelemetry.Write(Foundation.Core.TelemetryStartType.SceneUnload, sceneIdentify, outcome.ToString(),
+                        requestTimer.Elapsed.TotalMilliseconds, requestStart, DateTime.UtcNow.Ticks, success, level, instanceSequence);
+            }
 
             if (!_currentScenes.TryGetValue(sceneIdentify, out var pair)
                 || (expected != null && !ReferenceEquals(pair, expected)))
@@ -155,7 +159,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             var success = false;
             var joined = false;
             var removeReturned = false;
-            var memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+            var memBefore = span.HasValue ? CaptureTelemetryMemory() : default;
 
             try
             {
@@ -203,7 +207,15 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
             finally
             {
-                var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+                FinishUnloadSpan();
+            }
+
+            void FinishUnloadSpan()
+            {
+                if (!SceneTelemetry.CanBuildSpan(span, success))
+                    return;
+
+                var memAfter = CaptureTelemetryMemory();
                 var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
                 if (tags.HasValue) AppTelemetry.NotifyBottleneck(
                         ZString.Format(

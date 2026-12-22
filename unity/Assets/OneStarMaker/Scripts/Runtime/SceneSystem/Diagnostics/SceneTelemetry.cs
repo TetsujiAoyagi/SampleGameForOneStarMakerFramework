@@ -25,8 +25,11 @@ namespace OneStarMaker.Runtime.SceneSystem
 
         public void OnPhaseEnded(SceneState state, long elapsedTicks, SceneState? nextState)
         {
-            var stableAt = state == SceneState.Initializing && nextState == SceneState.Stable &&
-                AppTelemetry.Level == TelemetryLevel.Verbose ? ObservationMicroseconds() : (long?)null;
+            if (AppTelemetry.Level != TelemetryLevel.Verbose)
+                return;
+
+            var stableAt = state == SceneState.Initializing && nextState == SceneState.Stable
+                ? ObservationMicroseconds() : (long?)null;
             var elapsedMs = elapsedTicks * 1000.0 / Stopwatch.Frequency;
             var end = DateTime.UtcNow.Ticks;
             Write(TelemetryStartType.ScenePhase, _identity, state.ToString(), elapsedMs,
@@ -34,6 +37,19 @@ namespace OneStarMaker.Runtime.SceneSystem
                 stableAt.HasValue
                     ? TelemetryPayload.ForStableBoundary(_identity, _instanceSequence, _directorObservationId, stableAt.Value)
                     : (TelemetryPayload?)null);
+        }
+
+        internal static bool CanBuildSpan(TelemetrySpan? span, bool success)
+        {
+            if (!span.HasValue)
+                return false;
+            if (AppTelemetry.IsEnabled)
+                return true;
+
+            // FinishSpan clears the current context before filtering the record. No observation
+            // metadata is needed to close a span that was started before telemetry was switched off.
+            AppTelemetry.FinishSpan(span, default, success);
+            return false;
         }
 
         internal static long ObservationMicroseconds()
@@ -46,6 +62,9 @@ namespace OneStarMaker.Runtime.SceneSystem
             double elapsedMs, long startTicks, long endTicks, bool success, TelemetryLevel level, long instanceSequence = 0,
             TelemetryPayload? payload = null)
         {
+            if (!AppTelemetry.IsEnabled)
+                return;
+
             var record = new TelemetryRecord(
                 AppTelemetry.GenerateId(), AppTelemetry.GenerateId(), -1, name,
                 startTicks, endTicks, elapsedMs, success, null, level,
