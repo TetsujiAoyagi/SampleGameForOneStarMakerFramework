@@ -22,6 +22,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
         Withdraw,
         Dispose,
         Complete,
+        Abandon,
+        /// <summary>走っている段を、もう完了しない事にする（中核は呼ばない。port だけが知る）。</summary>
+        Hang,
     }
 
     /// <summary>探索の 1 歩（外からの入力）。個体は（名前, 世代）で指す（見る順を変えた中核でも同じ個体を指すため）。</summary>
@@ -56,6 +59,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 EvKind.Remove => "Remove(" + Inst(Instance) + ")",
                 EvKind.Withdraw => "Withdraw(" + Inst(Instance) + ")",
                 EvKind.Dispose => "Dispose",
+                EvKind.Abandon => "Abandon(" + Inst(Instance) + ")",
+                EvKind.Hang => Inst(Instance) + ":" + Stage + " が戻らなくなる",
                 _ => Inst(Instance) + ":" + Stage + "." + Result,
             };
             if (Decisions != null)
@@ -108,11 +113,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
             "PortInstance.AllRemovals",
             "PortInstance.SlotTakenAt",
             "PortInstance.EndedAt",
+            "PortInstance.AbandonedAt",
             "FakeKernelPort.Violations",
             "FakeKernelPort.Rows",
             "FakeKernelPort.Goals",
             "FakeKernelPort.EffectsHash",
             "FakeKernelPort.Sequence",
+            "FakeKernelPort.EffectCount",
+            "FakeKernelPort.ReactionAbandonWritten",
             // 変種の行の記号の記録の受け手（K1b）。出力だけに使い、規則の判定に使わない。
             "KernelContractVariant.RowRecorder",
         };
@@ -470,6 +478,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             if (ev.Decisions != null) port.Decisions.AddRange(ev.Decisions);
             port.Encountered.Clear();
             port.ReactionFired = false;
+            KernelStage stage = ev.Stage;
             PortInstance? x = ev.Kind == EvKind.Add || ev.Kind == EvKind.Dispose ? null : port.FindCanon(ev.Instance);
             try
             {
@@ -492,6 +501,15 @@ namespace OneStarMaker.SceneKernelOfflineTests
                         break;
                     case EvKind.Dispose:
                         port.DoDispose();
+                        break;
+                    case EvKind.Abandon:
+                        if (x == null) return false;
+                        port.DoAbandon(x.Id);
+                        break;
+                    case EvKind.Hang:
+                        PendingStage? hung = port.Pending.Find(p => x != null && p.InstanceId == x.Id && p.Stage == stage);
+                        if (hung == null) return false;
+                        port.DoHang(hung);
                         break;
                     default:
                         if (x == null) return false;
@@ -584,6 +602,26 @@ namespace OneStarMaker.SceneKernelOfflineTests
                         if (!x.IsEnded && !x.IsClosed && x.PendingRequests.Count > 0)
                         {
                             outList.Add(new Ev(EvKind.Withdraw, x.Canon, 0, KernelStage.None, 0, null));
+                        }
+                    }
+                }
+
+                if (b[B.Abandon] > 0)
+                {
+                    // 終わっていない個体の全部に、どの状態でも書ける。
+                    foreach (PortInstance x in port.Instances)
+                    {
+                        if (!x.IsEnded) outList.Add(new Ev(EvKind.Abandon, x.Canon, 0, KernelStage.None, 0, null));
+                    }
+                }
+
+                if (b[B.Hang] > 0)
+                {
+                    foreach (PendingStage ps in port.Pending)
+                    {
+                        if (port.IsCompletable(ps))
+                        {
+                            outList.Add(new Ev(EvKind.Hang, port.Instances[ps.InstanceId].Canon, 0, ps.Stage, 0, null));
                         }
                     }
                 }

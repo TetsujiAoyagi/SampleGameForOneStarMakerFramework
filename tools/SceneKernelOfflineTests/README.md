@@ -10,9 +10,9 @@ Scene の寿命の中核（`unity/Assets/OneStarMaker/Scripts/Runtime/SceneSyste
 dotnet run -c Release --project tools/SceneKernelOfflineTests/SceneKernelOfflineTests.csproj
 ```
 
-引数なしで全部を流す。`--only <検査の id>`（繰り返し可）で検査を選ぶ（原因を絞る時と、誤った実装の patch の run だけに使う）。`--group k1a|k1b` で検査の群を選ぶ。`k1a` は `key:`・`case:`・`hazard:`・`explore:` の検査、`k1b` はそれ以外（`k1a-copy:`・`explore-today:`・`gen-sync`・`gen-reach`・`row-delta1c`）で、どの検査もちょうど 1 つの群に入る（`Program.cs` の `GroupOf`）。`--list` は選ばれる検査の id だけを出し、検査を流さない（`--group` と合わせて、群の和が引数なしの run と同じかを確かめる時に使う）。
+引数なしで、群 `k2a-wide` の外の全部を流す。`k2a-wide`（33 件）は所要が長いので、`--group k2a-wide` を付けた時だけ流れ、CI にも入らない（`--only` と合わせれば、複数の process に分けて流せる）。`--only <検査の id>`（繰り返し可）で検査を選ぶ（原因を絞る時と、誤った実装の patch の run だけに使う）。`--group k1a|k1b|k2a|k2a-wide` で検査の群を選ぶ。`k1a` は `key:`・`case:`・`hazard:`・`explore:` の検査、`k2a` は見限りの検査（`abandon-case:`・`abandon-hazard:` と、`abandon-late:`・`abandon-never:` のうち CI に収まる形）、`k2a-wide` は `abandon-late:`・`abandon-never:` の残りの広い形、`k1b` はそれ以外（`k1a-copy:`・`explore-today:`・`gen-sync`・`gen-reach`・`row-delta1c` と、今の契約の変種を流す `abandon-today-hazard:`・`abandon-today-case:`）で、どの検査もちょうど 1 つの群に入る（`Program.cs` の `GroupOf`）。`--list` は選ばれる検査の id だけを出し、検査を流さない（`--group` と合わせて、群の和が引数なしの run と同じかを確かめる時に使う）。
 
-CI は `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の matrix で、群ごとに 2 つの job（`dotnet-offline-tests (SceneKernelOfflineTests, k1a)`・`(SceneKernelOfflineTests, k1b)`）に分けて流す。全部を 1 つの job で流すと、遅い runner で job の上限の 30 分を越えたためである（探索の予算は減らしていない）。2 つの群の所要はほぼ半分ずつで、`gen-sync` は同じ run の `explore-today` の探索の結果を使うので `k1b` に置く。検査を足す時は、その id の接頭辞がどちらの群に入るかを確かめる。
+CI は `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の matrix で、群ごとに 3 つの job（`dotnet-offline-tests (SceneKernelOfflineTests, k1a)`・`(…, k1b)`・`(…, k2a)`）に分けて流す。全部を 1 つの job で流すと、遅い runner で job の上限の 30 分を越えたためである（探索の予算は減らしていない）。`gen-sync` は同じ run の `explore-today` の探索の結果を使うので `k1b` に置く。検査を足す時は、その id の接頭辞がどの群に入るかを確かめる。
 
 出力は検査ごとに 1 行で、先頭は `PASS`・`FAIL`・`INCOMPLETE`、次に検査の id。`FAIL` の行の次に、違反した検査の記号と反例の手順を出す。最後の行は `TOTAL`（件数と全体の所要の秒）。終了コードは全部が `PASS` の時だけ 0。
 
@@ -31,15 +31,34 @@ CI は `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の mat
 | `gen-sync` | K1b: 生成した台本の file（`KernelComparison/Core/GeneratedCases.cs`）が、今の today の探索から作り直した物と（改行を LF に揃えて）一致する | `KernelScriptGenerator.cs` |
 | `gen-reach` | K1b: 生成した台本を today の中核の adapter で再生し、全部の歩を出せて、最後の歩の直前の中核の状態が探索の経路と同じで、最後の歩が狙った入力の種類と相手（`on=`）と行の記号に届く。狙いが同期の段の Complete なら、最後の歩の中で adapter が終えた同期の段が、狙いの個体・結果と同じ順で合う | `KernelScriptGenerator.cs` |
 | `row-delta1c` | K1b: 行の記号 `Δ1.c` を、必須の子が親を待った時だけ記録する（根への 2 回の Remove では記録しない） | `KernelSelfChecks.cs` |
+| `abandon-case:<id>`（18 件） | 見限りの契約の例。流し方は `case:` と同じ | `KernelAbandonCases.cs` |
+| `abandon-hazard:<id>`（15 件） | `hazard:<id>` と同じ形・予算に、見限り 1 回を足す。待っている hook の個体を見限れば、止まる形も含めて全部が流れる | `KernelAbandonCases.cs` |
+| `abandon-late:<id>`（CI 14 件、広い形 15 件） | `explore:<id>` と同じ予算に、見限り 1 回を足す。段は必ず戻るので、最後は見限りの無い時と同じ条件（L1）を全部満たす | `KernelAbandonCases.cs` |
+| `abandon-never:<id>`（CI 11 件、広い形 18 件） | さらに、1 つの段（`OnStabled` を含む）が永久に戻らない。その個体を見限れば待ち手が 1 つも残らず、残る個体は見限られた個体か Ready の個体だけになる | `KernelAbandonCases.cs` |
+| `abandon-today-hazard:<id>`（15 件） | 契約の変更 Δ を全部外した変種での await の地図。見限り無しなら 11 本が止まり 4 本が流れる事と、見限り 1 回を足せば全部が流れる事の、両方で `PASS` | `Program.cs` |
+| `abandon-today-case:stabled_exit_starts_early` | 同じ変種では、保留された `Remove` の退場が、見限りで `OnStabled` の戻りより先に始まる。望む振る舞いではなく、下の「見限り」の保証がこの変種で成り立たない事の記録 | `KernelAbandonCases.cs` |
 
-状態の検査（どの到達状態・遷移でも見る）は `KernelInvariants.cs` の S1〜S23 と L1、`KernelExplorer.cs` の C1（個体を見る順を前からと後ろからにした 2 つの中核の比較）と E7（同じ入力列を 2 回再生して、同じ鍵と同じ効果の列に着く）、中核の pump の 1 回の中の規則の適用の回数の上限（L2、閉じる規則の周と進める規則の歩の和で 10,000 回）である。判定は偽の port の記録（port が受けた効果と、port が行った段の結果）から行い、中核の内部の値で判定しない（C1 だけは `KernelSnapshot` で中核の状態を比べる）。
+状態の検査（どの到達状態・遷移でも見る）は `KernelInvariants.cs` の S1〜S27 と L1・L3、`KernelExplorer.cs` の C1（個体を見る順を前からと後ろからにした 2 つの中核の比較）と E7（同じ入力列を 2 回再生して、同じ鍵と同じ効果の列に着く）、中核の pump の 1 回の中の規則の適用の回数の上限（L2、閉じる規則の周と進める規則の歩の和で 10,000 回）である。判定は偽の port の記録（port が受けた効果と、port が行った段の結果）から行い、中核の内部の値で判定しない（C1 だけは `KernelSnapshot` で中核の状態を比べる）。
+
+## 見限り
+
+`SceneKernel.Abandon(個体)` は、hook が戻らない時に、その個体の結果を待つ側を先に解放する。片付けは変えない。
+
+- 閉じていなければ「失敗」で閉じ、未決着の要求と `Remove` をその場で「見限り」で決着させる。**見限りは「終わった」ではない。** 実体と資源はまだ残りうる。`Remove` の結果は終わりの理由を持たず（`None`）、解放の失敗の欄は、真なら確定、偽なら「まだ分からない」を表す。後で片付けが終われば `InstanceEnded` が普通に出る。
+- その個体を待っている、閉じた祖先と撤去の仲間にも及ぶ（`KernelGuards.AbandonmentReaches`）。開いている祖先には及ばず、後で閉じた時に及ぶ。子孫へは及ばない。止まっている個体を指すのは呼び手の仕事である。
+- 名前は、見限られた個体が終わるまで受理を拒み、列の後ろで待つ個体を失敗にする。終われば元へ戻る（解放に失敗すれば、今までどおり隔離）。
+- 走っている段の完了を待つ事も、片付けの待ちの条件も、見限りの有無で同じである。走っている hook が祖先の資源を使い続けられる事は保証しない: 閉鎖の根でない祖先は、子の `OnAfterUnLoaded` が走っていても scope を返す（見限りが無くても同じ）。
+- この保証は既定の規則の組（Δ1 を採った側）が前提である。Δ1 を外した変種では成り立たない（`abandon-today-case`）。
+- 足した状態の検査: S24（見限られた個体は閉じている）、S25（見限られた個体に未決着の待ち手は居ない）、S26（印が付くのは、直接見限った個体と、伝播の条件が指す個体だけで、その全部）、S27（受理と拒否の食い違いを両方向で見る。中核からの呼び出しの中で出した要求には当てない）、L3（見限った後も hook の待ちが解けない）。見限りの結果だけは、個体の終わりより前に渡ってよい（S11・S17 の例外）。S25 と、直接見限った個体の S26 は、見限った歩の中で終わる個体を逃さないよう、終わる直前にも見る。
+- 静止の時の合否: `abandon-never`・`abandon-hazard` は、止まっている個体（戻らない段か、決着していない待ちを持つ）をまだ見限っていない状態だけを除く。見限ったかどうかは、偽の port が呼び出しの時に記録する（中核の効果で数えると、何もしない `Abandon` が除外に入って通る）。
+- hook の待ちは、`abandon-*` では「その hook が出した `Remove` の決着を受けた時」、他の探索では「相手の個体が終わった時」に解ける。前者は待ち手への参照が鍵に入り、状態を細かく分けるので、見限りの探索だけが持つ。
 
 ## 探索器の作り
 
 - 状態は入力の列の再生で作る（中核を複製しない）。各状態を展開する時に、発見の時の鍵と効果の列の hash に再生が着く事を確かめる（E7）。
 - 重複を除く鍵は、中核と偽の port の object を、全部の field について reflection で決まった順に辿って作る（128 bit の hash）。欄を選んで書かない。辿れない型（`List<T>` と配列の他の collection、delegate）が在れば例外で止まる。鍵から除く物は次の名指しの一覧だけ（`KernelExplorer.ExcludedOutputFields`）:
   1. `SceneLifecycleManager`: その時の `State` だけを写し、計測の値（`Stopwatch`・経過時間）を入れない。
-  2. 偽の port の、出力だけに使う記録: `PortInstance.History`・`StartedStages`・`States`・`AllRequests`・`AllRemovals`・`SlotTakenAt`・`EndedAt`、`FakeKernelPort.Violations`・`Goals`・`EffectsHash`・`Sequence`。
+  2. 偽の port の、出力だけに使う記録: `PortInstance.History`・`StartedStages`・`States`・`AllRequests`・`AllRemovals`・`SlotTakenAt`・`EndedAt`・`AbandonedAt`、`FakeKernelPort.Violations`・`Goals`・`EffectsHash`・`Sequence`・`EffectCount`・`ReactionAbandonWritten`。
 - 検査の判定に使う port の状態（処理待ちの段、実体の数、隔離、出口の要る段、`PreUnloading`・`LoadCanceled` を書いたか等）と、探索の側の残りの予算（`FakeKernelPort.Budget`）は鍵に入る。
 - 探索は幅優先で、1 段ずつ展開を並列に流し、結果は決まった順に合わせる（状態の数と反例は並列の数に依らない）。
 - 再入の探索（`single`・`ondemand_exit`・`required`・`chain`）: 段の開始の中で同期に完了させる（成功・失敗）、`Added` と `SceneState` の効果を受けた時に同期に Remove（受けた個体か、その親）か Add か `Dispose` を呼ぶ、の選択を、選択の点（個体, 点の種類, 段か状態）ごとに分けて全部流す。受け手からの同期の API は 1 歩に 1 回まで（段の同期の完了は、この回数に数えない）。
@@ -51,8 +70,8 @@ CI は `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の mat
 
 ## 言える事と言えない事
 
-- 言える事: 各シナリオの予算（Add・Remove・取り下げ・前進の失敗・解放の失敗・Dispose の回数）と世代の上限の中で、どの完了の順でも上の状態の検査が成り立つ。契約の例の入力列で、期待した観測が出る。
-- 言えない事: 予算と世代の上限の外。4 個以上の名前の形（契約の例の入力列を除く）。今の `SceneDirector` と同じ結果か（K1b）。Unity の上の振る舞い（同じ frame の完了の順、unload の失敗の形）。鍵は hash なので、違う状態が同じ鍵になる確率は 0 ではない（128 bit。数千万の状態で無視できる大きさ）。
+- 言える事: 各シナリオの予算（Add・Remove・取り下げ・前進の失敗・解放の失敗・Dispose・見限り・戻らない段の回数）と世代の上限の中で、どの完了の順でも上の状態の検査が成り立つ。契約の例の入力列で、期待した観測が出る。
+- 言えない事: 予算と世代の上限の外（見限りの探索では、2 回の見限り、2 つ以上の戻らない段、再入との組み合わせも外。契約の例の入力列を除く）。4 個以上の名前の形（契約の例の入力列を除く）。今の `SceneDirector` と同じ結果か（K1b）。Unity の上の振る舞い（同じ frame の完了の順、unload の失敗の形）。鍵は hash なので、違う状態が同じ鍵になる確率は 0 ではない（128 bit。数千万の状態で無視できる大きさ）。
 - 契約の例 `ondemand_child_starts_at_parent_active`・`addchild_starts_at_parent_active` は、今の製品と違う事を意図した例（契約の変更 Δ6・Δ7 の印）である。
 
 ## K1b の変種と生成

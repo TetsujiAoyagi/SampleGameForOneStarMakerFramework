@@ -6,7 +6,7 @@ using OneStarMaker.Runtime.SceneSystem.Kernel;
 
 namespace OneStarMaker.SceneKernelOfflineTests
 {
-    /// <summary>予算の欄。(Add, Remove, 取り下げ, 前進の失敗, 解放の失敗, Dispose) の回数の上限。AddChild は Add から数える。</summary>
+    /// <summary>予算の欄。(Add, Remove, 取り下げ, 前進の失敗, 解放の失敗, Dispose, 見限り, 戻らない段) の回数の上限。AddChild は Add から数える。</summary>
     internal static class B
     {
         internal const int Add = 0;
@@ -15,6 +15,10 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal const int Fail = 3;
         internal const int ReleaseFail = 4;
         internal const int Dispose = 5;
+        internal const int Abandon = 6;
+        /// <summary>走っている段を、もう完了しない事にする回数（OnStabled を含む）。</summary>
+        internal const int Hang = 7;
+        internal const int Count = 8;
     }
 
     /// <summary>到達の目標（AC-10）。探索のどこかで観測されなければ FAIL。</summary>
@@ -34,6 +38,26 @@ namespace OneStarMaker.SceneKernelOfflineTests
         SecondGenerationChildReady = 1 << 9,
         HookAwaitIssued = 1 << 10,
         AwaitedHookReturned = 1 << 11,
+        /// <summary>見限られた個体が普通に終わった。</summary>
+        AbandonedEnded = 1 << 12,
+        /// <summary>戻らない段を持つ個体を見限った。</summary>
+        HungAbandoned = 1 << 13,
+        /// <summary>撤去を待っている hook の個体を見限った後に、その hook が戻った。</summary>
+        AwaitedHookReturnedAfterAbandon = 1 << 14,
+        /// <summary>直接見限っていない個体に、伝播で印が付いた。</summary>
+        AbandonPropagated = 1 << 15,
+    }
+
+    /// <summary>見限りの探索の種類。静止の時の合否（KernelInvariants.CheckQuiescent）を選ぶ。</summary>
+    internal enum AbandonMode
+    {
+        None = 0,
+        /// <summary>段は必ず戻る。静止の時は、見限りの無い時と同じ条件を全部当てる。</summary>
+        Late,
+        /// <summary>1 つの段が永久に戻らない。</summary>
+        Never,
+        /// <summary>hook が Remove の完了を待つ。</summary>
+        Hazard,
     }
 
     internal enum HazardTarget
@@ -79,10 +103,13 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal readonly string Note;
         /// <summary>契約の変更を外した変種（K1b の today）で探索する（explore-today）。既定は K1a の中核。</summary>
         internal readonly bool Today;
+        internal readonly AbandonMode Abandon;
 
         internal ScenarioSpec(string id, KernelDefinitions definitions, int[] budget, int[] maxGeneration, int[] addable,
-            bool[] removable, (int, int)[] addChildPairs, bool reentry, HazardSpec? hazard, Goal goals, string note, bool today = false)
+            bool[] removable, (int, int)[] addChildPairs, bool reentry, HazardSpec? hazard, Goal goals, string note, bool today = false,
+            AbandonMode abandon = AbandonMode.None)
         {
+            Abandon = abandon;
             Today = today;
             Id = id;
             Definitions = definitions;
@@ -103,7 +130,30 @@ namespace OneStarMaker.SceneKernelOfflineTests
         /// <summary>同じシナリオを、Δ を全部外した変種（today）で探索する写し。</summary>
         internal static ScenarioSpec AsToday(this ScenarioSpec s)
             => new ScenarioSpec(s.Id, s.Definitions, (int[])s.Budget.Clone(), s.MaxGeneration, s.Addable, s.Removable, s.AddChildPairs,
-                s.Reentry, s.Hazard, s.Goals, s.Note, true);
+                s.Reentry, s.Hazard, s.Goals, s.Note, true, s.Abandon);
+
+        /// <summary>到達の目標だけを替えた写し。</summary>
+        internal static ScenarioSpec WithGoals(this ScenarioSpec s, Goal goals)
+            => new ScenarioSpec(s.Id, s.Definitions, (int[])s.Budget.Clone(), s.MaxGeneration, s.Addable, s.Removable, s.AddChildPairs,
+                s.Reentry, s.Hazard, goals, s.Note, s.Today, s.Abandon);
+
+        /// <summary>元の予算のまま、見限り 1 回（Never は戻らない段 1 回も）と、その種類の到達の目標を足した写し。</summary>
+        internal static ScenarioSpec WithAbandon(this ScenarioSpec s, AbandonMode mode)
+        {
+            var budget = (int[])s.Budget.Clone();
+            budget[B.Abandon] = 1;
+            if (mode == AbandonMode.Never) budget[B.Hang] = 1;
+            Goal goals = s.Goals | mode switch
+            {
+                AbandonMode.Late => Goal.AbandonedEnded,
+                AbandonMode.Never => Goal.HungAbandoned,
+                AbandonMode.Hazard => Goal.AwaitedHookReturned | Goal.AwaitedHookReturnedAfterAbandon,
+                _ => throw new ArgumentException(mode.ToString()),
+            };
+            if (KernelScenarios.HasChildDefinition(s.Definitions)) goals |= Goal.AbandonPropagated;
+            return new ScenarioSpec(s.Id, s.Definitions, budget, s.MaxGeneration, s.Addable, s.Removable, s.AddChildPairs,
+                s.Reentry, s.Hazard, goals, s.Note, s.Today, mode);
+        }
     }
 
     /// <summary>定義を書くための短い形。"P" = 根、"C:P:req" = P の必須の子、inc = 逐次、dem = 要求。</summary>
@@ -175,7 +225,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 }
             }
 
-            int[] b = { budget.Item1, budget.Item2, budget.Item3, budget.Item4, budget.Item5, budget.Item6 };
+            var b = new int[B.Count]; // 見限りと戻らない段は 0（WithAbandon が足す）
+            new[] { budget.Item1, budget.Item2, budget.Item3, budget.Item4, budget.Item5, budget.Item6 }.CopyTo(b, 0);
             return new ScenarioSpec(id, defs, b, gen, add, rem, pairs.ToArray(), reentry, null, GoalsFor(defs, b, id), note);
         }
 
@@ -193,7 +244,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             return g;
         }
 
-        private static bool HasChildDefinition(KernelDefinitions defs)
+        internal static bool HasChildDefinition(KernelDefinitions defs)
         {
             for (int i = 0; i < defs.Count; i++)
             {

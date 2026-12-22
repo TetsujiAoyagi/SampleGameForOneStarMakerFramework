@@ -35,6 +35,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal bool Ready;
         internal bool ReleaseFailed;
         internal bool RemoveRequested;
+        /// <summary>見限りの印の効果を受けた。</summary>
+        internal bool Abandoned;
+        /// <summary>この個体を指して Abandon を呼んだ（呼び出しの時に記録する。中核が何もしなくても残る）。</summary>
+        internal bool AbandonCalled;
+        /// <summary>中核からの呼び出しの中で Abandon を呼び、false が返った（中核では既に終わっている事が在る）。</summary>
+        internal bool AbandonDeclinedInCallback;
+        /// <summary>この個体の解放の失敗による隔離の効果を受けた（見限りの結果に載る「確定した失敗」。終わった後も残す）。</summary>
+        internal bool QuarantineReceived;
         internal bool Retired;
         /// <summary>実体の unload の前に要る SceneState（PreUnloading か LoadCanceled）を書いた。</summary>
         internal bool WroteUnloadPrecondition;
@@ -58,6 +66,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
         /// <summary>port 全体の通し番号で、枠を取った時と終わった時（契約の例が前後を見る）。</summary>
         internal int SlotTakenAt = -1;
         internal int EndedAt = -1;
+        internal int AbandonedAt = -1;
         /// <summary>終わった後に一度だけ既定値へ戻した。</summary>
         private bool _canonical;
 
@@ -92,6 +101,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
             Added = false;
             Ready = false;
             RemoveRequested = false;
+            Abandoned = false;
+            AbandonCalled = false;
+            AbandonDeclinedInCallback = false;
             Retired = false;
             WroteUnloadPrecondition = false;
             OnLoadedStarted = false;
@@ -111,6 +123,13 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal bool CancelRequested;
         /// <summary>hook が await している撤去の個体（-1 なら待っていない）。その個体が終わるまで完了できない。</summary>
         internal int BlockedOn = -1;
+        /// <summary>
+        /// hook が出した Remove の、まだ決着していない待ち手。見限りの探索だけが持つ: 見限りの結果は個体の終わりより前に
+        /// 渡るので、個体の終わりでは hook の待ちを解けない。鍵に入って状態を細かく分けるので、他の探索では持たせない。
+        /// </summary>
+        internal KernelRemoval? Awaited;
+        /// <summary>もう完了しない。</summary>
+        internal bool Hung;
 
         internal PendingStage(int instanceId, KernelStage stage)
         {
@@ -140,6 +159,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
         Dispose,
         /// <summary>Arg の個体（名前 × 1000 + 世代）を外す。契約の例だけが使う。</summary>
         RemoveInstance,
+        /// <summary>Arg の個体（名前 × 1000 + 世代）を見限る。契約の例だけが使う。</summary>
+        AbandonInstance,
     }
 
     /// <summary>
@@ -222,6 +243,10 @@ namespace OneStarMaker.SceneKernelOfflineTests
         internal Goal Goals;
         internal ulong EffectsHash = 14695981039346656037UL;
         internal int Sequence;
+        /// <summary>中核から受けた呼び出し（段の開始・取消・効果）の数。</summary>
+        internal int EffectCount;
+        /// <summary>受け手の中から呼んだ最初の Abandon の戻り値（呼んでいなければ null）。</summary>
+        internal bool? ReactionAbandonWritten;
 
         internal FakeKernelPort(ScenarioSpec spec)
         {
@@ -290,7 +315,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             KernelAddResult r = Kernel.Add(name);
             Hash(1, name, r.Accepted ? 1 : 0);
             // 中核からの呼び出しの中では port の記録が中核より遅れているので、合流の期待を当てない。
-            if (r.Accepted && CallbackDepth == 0 && !KernelInvariants.Suspended) KernelInvariants.CheckJoin(this, expected, r.Request!, before);
+            if (CallbackDepth == 0 && !KernelInvariants.Suspended) KernelInvariants.CheckAccept(this, expected, r, before, name);
 
             return r;
         }
@@ -302,7 +327,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             int before = Instances.Count;
             KernelAddResult r = Kernel.AddChild(parentId, name);
             Hash(2, name, r.Accepted ? 1 : 0);
-            if (r.Accepted && CallbackDepth == 0 && !KernelInvariants.Suspended) KernelInvariants.CheckJoin(this, expected, r.Request!, before);
+            if (CallbackDepth == 0 && !KernelInvariants.Suspended) KernelInvariants.CheckAccept(this, expected, r, before, name);
 
             return r;
         }
@@ -343,6 +368,37 @@ namespace OneStarMaker.SceneKernelOfflineTests
             return r;
         }
 
+        internal bool DoAbandon(int id, bool fromBudget = true)
+        {
+            if (fromBudget) Budget[B.Abandon]--;
+            PortInstance x = Instances[id];
+            bool expected = !Disposed && !x.IsEnded && !x.Abandoned;
+            if (!Disposed && !x.IsEnded) x.AbandonCalled = true;
+            bool hung = false;
+            foreach (PendingStage ps in Pending) hung |= ps.InstanceId == id && ps.Hung;
+            bool written = Kernel.Abandon(id);
+            Hash(7, id, written ? 1 : 0);
+            // 中核からの呼び出しの中では、中核で終わった個体が port ではまだ終わっていない事が在る。受け付けられなかった
+            // 呼び出しを、終わる直前の検査（S26）が「印の付くはずの個体」に数えないよう、断られた事を記録する。
+            if (CallbackDepth > 0 && !written && x.AbandonCalled && !x.Abandoned) x.AbandonDeclinedInCallback = true;
+            // 同じ理由で、戻り値の期待も当てない（契約の例 abandon_inside_notice が ReactionAbandonWritten で見る）。
+            if (CallbackDepth == 0 && written != expected)
+            {
+                Violate("Abandon の戻り値が期待と違う: " + Label(x) + "（" + written + " / 期待 " + expected + "）");
+            }
+
+            if (written && hung) Goals |= Goal.HungAbandoned;
+            return written;
+        }
+
+        /// <summary>走っている段を、もう完了しない事にする。中核には何も知らせない（中核からは、ただ戻らない）。</summary>
+        internal void DoHang(PendingStage ps)
+        {
+            Budget[B.Hang]--;
+            Hash(8, ps.InstanceId, (int)ps.Stage);
+            ps.Hung = true;
+        }
+
         internal void DoWithdraw(int id)
         {
             Budget[B.Withdraw]--;
@@ -371,6 +427,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             if (result == KernelStageResult.ReleaseFailed) Budget[B.ReleaseFail]--;
             Hash(6, ps.InstanceId * 64 + (int)ps.Stage, (int)result);
             PortInstance x = Instances[ps.InstanceId];
+            if (ps.BlockedOn >= 0 && x.AbandonCalled) Goals |= Goal.AwaitedHookReturnedAfterAbandon;
             bool late = result == KernelStageResult.Failed && x.IsClosed && !Disposed;
             int recorded = LateFailuresOf(x);
             ApplyIo(x, ps.Stage, result);
@@ -382,7 +439,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
         }
 
-        private static int LateFailuresOf(PortInstance x)
+        internal static int LateFailuresOf(PortInstance x)
         {
             int n = 0;
             foreach (long h in x.History)
@@ -473,6 +530,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
         private void StartStageCore(int instanceId, KernelStage stage)
         {
             Hash(10, instanceId, (int)stage);
+            EffectCount++;
             if (instanceId < 0 || instanceId >= Instances.Count)
             {
                 Violate("中核が、知らない個体の段を始めた");
@@ -530,7 +588,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     ReactionFired = true;
                     ps.BlockedOn = target;
                     AddPending(ps);
-                    DoRemove(target, fromBudget: false);
+                    KernelRemoval? awaited = DoRemove(target, fromBudget: false);
+                    // 決着の効果は、この呼び出しから戻った後に届く。
+                    if (Spec.Abandon != AbandonMode.None) ps.Awaited = awaited;
                     return;
                 }
             }
@@ -593,6 +653,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
         public void RequestCancel(int instanceId, KernelStage stage)
         {
             Hash(11, instanceId, (int)stage);
+            EffectCount++;
             if (Disposed) Violate("S10 Dispose の後に取消を頼んだ");
             foreach (PendingStage ps in Pending)
             {
@@ -642,6 +703,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
         private void ReceiveCore(in KernelEffect e)
         {
+            EffectCount++;
             Hash(12 + (int)e.Kind, e.InstanceId, (int)e.State * 64 + (int)e.CloseReason * 8 + (int)e.EndReason);
             if (Disposed && !AllowedAfterDispose(e.Kind))
             {
@@ -730,6 +792,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     break;
                 case KernelEffectKind.NameQuarantined:
                     Quarantined[x.Name] = true;
+                    x.QuarantineReceived = true;
                     Goals |= Goal.NameQuarantined;
                     Record(x, 9, 0, 0);
                     break;
@@ -748,9 +811,17 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     x.Ended = e.EndReason;
                     x.EndedAt = ++Sequence;
                     Record(x, 11, (int)e.EndReason, 0);
+                    if (x.Abandoned && e.EndReason != KernelEndReason.Disposed) Goals |= Goal.AbandonedEnded;
                     if (e.EndReason == KernelEndReason.Removed) Goals |= Goal.EndedRemoved;
                     if (e.EndReason == KernelEndReason.Failed) Goals |= Goal.EndedFailed;
                     if (e.EndReason == KernelEndReason.ReleaseFailed) Goals |= Goal.EndedReleaseFailed;
+                    break;
+                case KernelEffectKind.InstanceAbandoned:
+                    if (!KernelInvariants.Suspended) KernelInvariants.OnAbandoned(this, x);
+                    x.Abandoned = true;
+                    x.AbandonedAt = ++Sequence;
+                    if (!x.AbandonCalled) Goals |= Goal.AbandonPropagated;
+                    Record(x, OtherEffectRecord + (int)e.Kind, 0, 0);
                     break;
                 case KernelEffectKind.RequestAccepted:
                     if (e.Request == null) Violate("受理の効果に待ち手が無い");
@@ -825,7 +896,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             if (request.Outcome.Kind == KernelRequestOutcomeKind.Withdrawn) Goals |= Goal.RequestWithdrawn;
             if (request.Outcome.Kind == KernelRequestOutcomeKind.Disposed) Goals |= Goal.WaiterDisposed;
             Record(x, 12, x.AllRequests.IndexOf(request), (int)request.Outcome.Kind * 64 + (int)request.Outcome.Reason * 2
-                + (request.Outcome.ReleaseFailed ? 1 : 0));
+                + (request.Outcome.ReleaseFailed ? 1 : 0) + (request.Outcome.Abandoned ? 1 << 12 : 0));
         }
 
         private void OnRemovalSettled(PortInstance x, KernelRemoval? removal)
@@ -836,14 +907,23 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 return;
             }
 
-            if (!x.IsEnded)
+            if (removal.Outcome.Abandoned)
+            {
+                if (!KernelInvariants.Suspended) KernelInvariants.OnAbandonedRemovalSettled(this, x, removal.Outcome);
+            }
+            else if (!x.IsEnded)
             {
                 Violate("S11 Remove の結果が個体の終わりの前に決着した: " + Label(x));
             }
 
             if (!x.PendingRemovals.Remove(removal)) Violate("受理していない Remove が決着した: " + Label(x));
+            foreach (PendingStage ps in Pending)
+            {
+                if (ps.Awaited == removal) ps.Awaited = null;
+            }
+
             if (removal.Outcome.End == KernelEndReason.Disposed) Goals |= Goal.WaiterDisposed;
-            Record(x, 13, (int)removal.Outcome.End, removal.Outcome.SubtreeReleaseFailed ? 1 : 0);
+            Record(x, 13, (int)removal.Outcome.End, (removal.Outcome.SubtreeReleaseFailed ? 1 : 0) + (removal.Outcome.Abandoned ? 2 : 0));
         }
 
         /// <summary>効果の受け手から同期に API を呼ぶ（再入の探索・契約の例の選択）。</summary>
@@ -885,6 +965,16 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     if (target == null) Violate("受け手の Remove が指す個体が居ない");
                     else DoRemove(target.Id, budgeted);
                     break;
+                case Choice.AbandonInstance:
+                    PortInstance? abandoned = FindCanon(d.Value.Arg);
+                    if (abandoned == null) Violate("受け手の Abandon が指す個体が居ない");
+                    else
+                    {
+                        bool written = DoAbandon(abandoned.Id, budgeted);
+                        ReactionAbandonWritten ??= written;
+                    }
+
+                    break;
             }
         }
 
@@ -893,7 +983,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             foreach (Decision d in Decisions)
             {
                 if (d.Choice == Choice.RemoveSelf || d.Choice == Choice.RemoveParent || d.Choice == Choice.AddName
-                    || d.Choice == Choice.Dispose || d.Choice == Choice.RemoveInstance)
+                    || d.Choice == Choice.Dispose || d.Choice == Choice.RemoveInstance || d.Choice == Choice.AbandonInstance)
                 {
                     return true;
                 }
@@ -963,7 +1053,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
         }
 
         internal bool IsCompletable(PendingStage ps)
-            => ps.BlockedOn < 0 || Instances[ps.BlockedOn].IsEnded;
+            => !ps.Hung && !AwaitsRemoval(ps);
+
+        /// <summary>hook が、自分の出した Remove の決着をまだ待っている。</summary>
+        internal bool AwaitsRemoval(PendingStage ps)
+            => Spec.Abandon != AbandonMode.None ? ps.Awaited != null : ps.BlockedOn >= 0 && !Instances[ps.BlockedOn].IsEnded;
 
         internal void AfterEvent()
         {

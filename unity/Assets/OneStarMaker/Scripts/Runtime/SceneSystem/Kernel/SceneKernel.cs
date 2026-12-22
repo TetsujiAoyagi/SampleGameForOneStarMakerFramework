@@ -10,11 +10,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     /// 製品からはまだ呼ばれない（K1a。配線は K2）。
     ///
     /// 規律（状態を変える道は「事実を書いて pump」だけ）:
-    /// - API（Add・AddChild・Remove・Withdraw・Complete・Dispose）は同期に事実を書き、pump を起こして戻る。
+    /// - API（Add・AddChild・Remove・Abandon・Withdraw・Complete・Dispose）は同期に事実を書き、pump を起こして戻る。
     ///   API の中で利用者の code も I/O も呼ばない。事実（閉じた・Remove を遅らせている）は取り消さない。
     /// - pump は再入しない。port の中から API が呼ばれたら、事実を書いて印を立てて戻り、pump はもう 1 周する。
     ///   段の完了は、同期に完了した時も処理待ちの列を通す。
-    /// - pump は、閉じる規則（遅らせた Remove が効く・隔離された名前の枠を取っていない個体が失敗する）を効く物が
+    /// - pump は、閉じる規則（遅らせた Remove が効く・待っても枠を取れない個体が失敗する）を効く物が
     ///   無くなるまで当て、その後で進める規則を 1 歩だけ当てて戻る。1 件でも進んだら全部の個体を見直す。
     /// - 同じ時点で閉じる個体は、全部集めてから 1 度に閉じる（CloseTogether）。1 個体ずつ閉じて伝えると、先に見た
     ///   個体の伝播が兄弟の閉じた理由を書き換え、終わりの理由が見る順で変わる。
@@ -276,9 +276,48 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 }
             }
 
-            m.PendingRemovals.Add(removal);
+            if (m.Abandoned)
+            {
+                // 見限られた個体の終わりは待たせない。印は上の閉じの中で伝播で付く事も在るので、閉じた後のここで見る
+                //（閉じる前だけに見ると、その待ち手が個体の終わりまで残る）。
+                SettleRemoval(removal, KernelRequests.AbandonedRemovalOutcome(m));
+            }
+            else
+            {
+                m.PendingRemovals.Add(removal);
+            }
+
             Pump();
             return removal;
+        }
+
+        /// <summary>
+        /// 個体を見限る。戻らない hook が在っても、その個体と、それを待つ祖先・撤去の仲間の待ち手を、終わりを待たずに
+        /// 決着させる。片付けの待ちは 1 つも飛ばさず、hook が後で戻れば普通に終わる。取り消せない。
+        /// 書いたら true。終わった個体・知らない個体・既に印の付いた個体・閉鎖の後は、何もせず false。
+        /// </summary>
+        internal bool Abandon(int instanceId)
+        {
+            KernelInstance? m = Lookup(instanceId);
+            if (_disposed || m == null || m.IsEnded || m.Abandoned)
+            {
+                return false;
+            }
+
+            if (!m.IsClosed)
+            {
+                CloseOne(m, KernelCloseReason.Failed);
+            }
+
+            if (!m.Abandoned)
+            {
+                MarkAbandoned(m); // 上の閉じで、見限られた子から伝播して付いている事が在る
+            }
+
+            // 既に閉じている個体は、閉じる手順（需要の見直しの終わりの伝播）を通らない。
+            PropagateAbandonment();
+            Pump();
+            return true;
         }
 
         /// <summary>
@@ -565,7 +604,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>
         /// 需要の見直し。事実を書いた時（取り下げ、個体が閉じた）に、需要を失った個体を全部集めてから「取り下げ」で
         /// 閉じ、当たる個体が無くなるまで続ける。1 個体ずつ上へ閉じると、別の枝で同時に需要を失った個体の理由が
-        /// 「親が閉じた」に変わり、見る順で結果が変わる。
+        /// 「親が閉じた」に変わり、見る順で結果が変わる。閉じた個体が確定した所で、見限りを伝える。
         /// </summary>
         private void ReviewDemand()
         {
@@ -582,11 +621,55 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
                 if (batch.Count == 0)
                 {
+                    PropagateAbandonment();
                     return;
                 }
 
                 CloseBatch(batch);
             }
+        }
+
+        /// <summary>
+        /// 見限りが及ぶ個体に印を付け、変わらなくなるまで続ける。条件は、個体が閉じた時と印が付いた時にしか真に変わらない
+        /// ので、その 2 つの直後にだけ呼ぶ。効果の順が見る順の生成引数に依らないよう、常に作った順に周る。
+        /// </summary>
+        private void PropagateAbandonment()
+        {
+            bool marked;
+            do
+            {
+                marked = false;
+                foreach (KernelInstance m in _instances)
+                {
+                    if (!m.Abandoned && KernelGuards.AbandonmentReaches(m, _instances))
+                    {
+                        MarkAbandoned(m);
+                        marked = true;
+                    }
+                }
+            }
+            while (marked);
+        }
+
+        /// <summary>印を付け、未決着の待ち手をその場で決着させる。片付けの状態には触らない。</summary>
+        private void MarkAbandoned(KernelInstance m)
+        {
+            m.Abandoned = true;
+            Emit(new KernelEffect(KernelEffectKind.InstanceAbandoned, m));
+            KernelRequestOutcome outcome = KernelRequests.AbandonedRequestOutcome(m);
+            foreach (KernelRequest request in m.PendingRequests)
+            {
+                Settle(request, outcome);
+            }
+
+            KernelRemovalOutcome removal = KernelRequests.AbandonedRemovalOutcome(m);
+            foreach (KernelRemoval r in m.PendingRemovals)
+            {
+                SettleRemoval(r, removal);
+            }
+
+            m.PendingRequests.Clear();
+            m.PendingRemovals.Clear();
         }
 
         private void End(KernelInstance m, KernelEndReason reason)
@@ -853,8 +936,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 return deferred;
             }
 
-            // 隔離された名前の、まだ枠を取っていない個体は、枠を待たずに失敗する。
-            if (m.Depth == KernelStageTable.Slot && _slots.IsQuarantined(m.Name))
+            // 隔離された名前か、見限られた個体の後ろで、まだ枠を取っていない個体は、枠を待たずに失敗する。
+            if (m.Depth == KernelStageTable.Slot && _slots.IsBlockedInLine(m))
             {
                 return KernelCloseReason.Failed;
             }
