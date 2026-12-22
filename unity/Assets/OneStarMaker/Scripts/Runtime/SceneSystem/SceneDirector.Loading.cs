@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Threading;
-using Cysharp.Text;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime;
@@ -99,14 +98,12 @@ namespace OneStarMaker.Runtime.SceneSystem
                 {
                     acted = joinable;
                     var skipSpan = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneLoad, null);
-                    if (SceneTelemetry.CanBuildSpan(skipSpan, success: true))
+                    if (SceneTelemetry.CanBuildSpan(TelemetryBuilders, skipSpan, success: true))
                     {
                         var skipMemory = CaptureTelemetryMemory();
-                        var (skipMetadata, skipPayload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
-                            skipMemory, skipMemory,
-                            targetIdentity: sceneIdentify, stage: SceneLoadOutcome.AlreadyActive.ToString());
-                        AppTelemetry.FinishSpan(skipSpan, skipMetadata, true, TelemetryLevel.Verbose, null,
-                            skipPayload.WithInstanceSequence(joinable.Sequence));
+                        var skipped = TelemetryBuilders.LoadSpan(
+                            skipMemory, skipMemory, sceneIdentify, SceneLoadOutcome.AlreadyActive, joinable.Sequence);
+                        TelemetryBuilders.FinishSpan(skipSpan, skipped.Metadata, true, TelemetryLevel.Verbose, skipped.Tags, skipped.Payload);
                     }
                     return;
                 }
@@ -128,8 +125,9 @@ namespace OneStarMaker.Runtime.SceneSystem
                     finally
                     {
                         if (timer != null && AppTelemetry.IsEnabled)
-                            SceneTelemetry.Write(Foundation.Core.TelemetryStartType.SceneLoad, sceneIdentify, SceneLoadOutcome.Joined.ToString(),
-                                timer.Elapsed.TotalMilliseconds, startTicks, DateTime.UtcNow.Ticks, joinedSuccess, telemetryLevel, acted?.Sequence ?? 0);
+                            SceneTelemetry.Write(TelemetryBuilders, Foundation.Core.TelemetryStartType.SceneLoad, sceneIdentify,
+                                TelemetryBuilders.LoadRequest(SceneLoadOutcome.Joined, startTicks, timer),
+                                joinedSuccess, telemetryLevel, acted?.Sequence ?? 0);
                     }
 
                     return;
@@ -840,30 +838,12 @@ namespace OneStarMaker.Runtime.SceneSystem
             TelemetryLevel telemetryLevel,
             long instanceSequence)
         {
-            if (!SceneTelemetry.CanBuildSpan(span, success))
-            {
-                if (span.HasValue)
-                    LoadSpanClosedWhileOff?.Invoke(span.Value);
+            if (!SceneTelemetry.CanBuildSpan(TelemetryBuilders, span, success))
                 return;
-            }
 
             var memAfter = CaptureTelemetryMemory();
-            var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
-            if (tags.HasValue) AppTelemetry.NotifyBottleneck(
-                    ZString.Format(
-                        "[⚠ Scene] AddScene memory managed={0:F1}MB native={1:F1}MB {2}",
-                        RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(memBefore, memAfter),
-                        RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(memBefore, memAfter),
-                        sceneIdentify));
-
-            // Contract v3: payload に before/after/delta と targetIdentity を載せる。
-            // 旧 flat ManagedMem/NativeMem は after 絶対値を併記（段階移行）。
-            var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
-                memBefore,
-                memAfter,
-                targetIdentity: sceneIdentify, stage: stage.ToString());
-
-            AppTelemetry.FinishSpan(span, metadata, success, telemetryLevel, tags, payload.WithInstanceSequence(instanceSequence));
+            var built = TelemetryBuilders.LoadSpan(memBefore, memAfter, sceneIdentify, stage, instanceSequence);
+            TelemetryBuilders.FinishSpan(span, built.Metadata, success, telemetryLevel, built.Tags, built.Payload);
         }
 
         /// <summary>
@@ -1276,7 +1256,7 @@ namespace OneStarMaker.Runtime.SceneSystem
                     _live.Add(instance);
                 }
 
-                newInstance.Lifecycle.PhaseObserver = new SceneTelemetry(sceneIdentify, instance.Sequence, DirectorObservationId);
+                newInstance.Lifecycle.PhaseObserver = new SceneTelemetry(TelemetryBuilders, sceneIdentify, instance.Sequence, DirectorObservationId);
                 _currentScenes.TryGetValue(sceneResource.Parent != null ? sceneResource.Parent.Identity : string.Empty, out var parentPair);
                 if (sceneResource.Parent == null)
                 {

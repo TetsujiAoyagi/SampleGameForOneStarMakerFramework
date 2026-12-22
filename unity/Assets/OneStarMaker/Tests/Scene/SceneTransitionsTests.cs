@@ -683,6 +683,111 @@ namespace OneStarMaker.Tests.SceneSystem
             }
         });
 
+        /// <summary>
+        /// 遷移の観測を実の入口で数える。Off は取得と組立が 0、Verbose は前後の取得と組立が各経路で動く。Verbose で始めて Show の待機中に
+        /// Off にした span は、開始時と終端の直前に current である事と、直後に解放される事を同じ文脈で確かめる。
+        /// </summary>
+        [UnityTest]
+        public IEnumerator TransitionSkipsAssemblyAndClosesSpan() => UniTask.ToCoroutine(async () =>
+        {
+            var savedLevel = AppTelemetry.Level;
+            var sink = new FakeTelemetrySink();
+            AppTelemetry.AddSink(sink);
+            try
+            {
+                foreach (var (starting, finishing) in new[]
+                {
+                    (TelemetryLevel.Off, TelemetryLevel.Off),
+                    (TelemetryLevel.Verbose, TelemetryLevel.Verbose),
+                    (TelemetryLevel.Verbose, TelemetryLevel.Off),
+                })
+                {
+                    var label = starting + " -> " + finishing;
+                    BuildSiblings();
+                    var transitions = (SceneTransitions)Director.Transitions;
+                    var starts = new List<long?>();
+                    var closings = new List<(long? Target, long? Before, long? After)>();
+                    var built = 0;
+                    var capture = transitions.CaptureTelemetryMemory;
+                    transitions.CaptureTelemetryMemory = () =>
+                    {
+                        starts.Add(AppTelemetry.CurrentSpanId);
+                        return capture();
+                    };
+                    var build = transitions.BuildSpanTelemetry;
+                    transitions.BuildSpanTelemetry = (in Runtime.RuntimeTelemetryMemorySnapshot before,
+                        in Runtime.RuntimeTelemetryMemorySnapshot after, string from, string to) =>
+                    {
+                        built++;
+                        return build(before, after, from, to);
+                    };
+                    var finish = transitions.FinishTelemetrySpan;
+                    transitions.FinishTelemetrySpan = (in TelemetrySpan? span, in Metadata metadata, bool success, TelemetryLevel level,
+                        TelemetryTagType? tags, in TelemetryPayload payload) =>
+                    {
+                        var before = AppTelemetry.CurrentSpanId;
+                        var elapsed = finish(span, metadata, success, level, tags, payload);
+                        closings.Add((span?.SpanId, before, AppTelemetry.CurrentSpanId));
+                        return elapsed;
+                    };
+
+                    var gate = new UniTaskCompletionSource();
+                    Display.ShowGate = gate;
+                    AppTelemetry.Level = starting;
+                    sink.ClearRecords();
+                    try
+                    {
+                        // from を持たせない。撤去の span が始まらず、Off の後の Add も span を始めないので、遷移の span が current のまま残る。
+                        var transition = Transitions.Switch(null, "B");
+                        Assert.That(transition.Status, Is.EqualTo(SceneTransitionStatus.Pending), label);
+                        Assert.That(starts, Has.Count.EqualTo(starting == TelemetryLevel.Off ? 0 : 1), label + ": before memory");
+
+                        AppTelemetry.Level = finishing;
+                        gate.TrySetResult();
+                        var result = await Within(transition.Result);
+
+                        Assert.That(result.Status, Is.EqualTo(SceneTransitionStatus.Completed), label);
+                        Assert.That(result.ToOutcome?.Instance?.IsAvailable, Is.True, label);
+                        Assert.That(result.HistoryChange, Is.EqualTo(SceneHistoryChange.None), label);
+                        Assert.That(Display.HideCallCount, Is.EqualTo(1), label);
+                        Assert.That(Transitions.IsBusy, Is.False, label);
+
+                        var observed = finishing != TelemetryLevel.Off;
+                        Assert.That(built, Is.EqualTo(observed ? 1 : 0), label + ": span values");
+                        Assert.That(sink.Records.Count(r => r.Name == TelemetryStartType.SceneTransition), Is.EqualTo(observed ? 1 : 0), label);
+                        if (starting == TelemetryLevel.Off)
+                        {
+                            Assert.That(starts, Is.Empty, label);
+                            Assert.That(closings, Is.Empty, label);
+                            Assert.That(sink.Records, Is.Empty, label);
+                            continue;
+                        }
+
+                        Assert.That(starts, Has.Count.EqualTo(observed ? 2 : 1), label + ": memory");
+                        Assert.That(closings, Has.Count.EqualTo(1), label);
+                        Assert.That(starts[0], Is.Not.Null, label);
+                        Assert.That(closings[0].Target, Is.EqualTo(starts[0]), label + ": the finished span is the started one");
+                        if (!observed)
+                        {
+                            Assert.That(sink.Records, Is.Empty, label);
+                            Assert.That(closings[0].Before, Is.EqualTo(starts[0]), label + ": it is current just before the finish");
+                            Assert.That(closings[0].After, Is.Null, label + ": it is released just after the finish");
+                        }
+                    }
+                    finally
+                    {
+                        gate.TrySetResult();
+                        Director.Dispose();
+                    }
+                }
+            }
+            finally
+            {
+                AppTelemetry.RemoveSink(sink);
+                AppTelemetry.Level = savedLevel;
+            }
+        });
+
         private sealed class TransitionMemoryAlertConfig : IConfigProvider
         {
             public void Load(Dictionary<string, string> values)

@@ -38,6 +38,36 @@ namespace OneStarMaker.Runtime.SceneSystem.Transitions
         private long _historyVersion;
         private SceneTransition? _current;
 
+        // ─── 観測の差し替え口（寿命はこの個体と同じ。既定は実処理。寿命の調停の型は渡さない） ───
+
+        /// <summary>span の終わりに添える値。</summary>
+        internal readonly struct SpanObservation
+        {
+            internal readonly Metadata Metadata;
+            internal readonly Foundation.Core.TelemetryTagType? Tags;
+            internal readonly TelemetryPayload Payload;
+
+            internal SpanObservation(in Metadata metadata, Foundation.Core.TelemetryTagType? tags, in TelemetryPayload payload)
+            {
+                Metadata = metadata;
+                Tags = tags;
+                Payload = payload;
+            }
+        }
+
+        internal delegate SpanObservation SpanBuilder(
+            in RuntimeTelemetryMemorySnapshot before, in RuntimeTelemetryMemorySnapshot after, string from, string to);
+
+        internal delegate double SpanFinisher(in TelemetrySpan? span, in Metadata metadata, bool isSuccess, TelemetryLevel level,
+            Foundation.Core.TelemetryTagType? tags, in TelemetryPayload payload);
+
+        internal Func<RuntimeTelemetryMemorySnapshot> CaptureTelemetryMemory { get; set; }
+            = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot;
+
+        internal SpanBuilder BuildSpanTelemetry { get; set; } = BuildSpan;
+
+        internal SpanFinisher FinishTelemetrySpan { get; set; } = AppTelemetry.FinishSpan;
+
         public SceneTransitions(IScenes scenes, ILoadingDisplay loadingDisplay, SceneResourceMap sceneResourceMap)
         {
             _scenes = scenes ?? throw new ArgumentNullException(nameof(scenes));
@@ -201,7 +231,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Transitions
             {
                 span = AppTelemetry.StartSpan(Foundation.Core.TelemetryStartType.SceneTransition, null);
                 if (span.HasValue)
-                    memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+                    memBefore = CaptureTelemetryMemory();
 
                 if (showCalled)
                 {
@@ -354,7 +384,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Transitions
             return SceneHistoryChange.Pushed;
         }
 
-        private static void FinishSpan(
+        private void FinishSpan(
             TelemetrySpan? span,
             RuntimeTelemetryMemorySnapshot memBefore,
             ISceneInstance? from,
@@ -367,36 +397,43 @@ namespace OneStarMaker.Runtime.SceneSystem.Transitions
                     return;
                 if (!AppTelemetry.IsEnabled)
                 {
-                    AppTelemetry.FinishSpan(span, default, success);
+                    FinishTelemetrySpan(span, default, success, TelemetryLevel.Verbose, null, default);
                     return;
                 }
 
-                var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
-                var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
-                if (tags.HasValue)
-                {
-                    AppTelemetry.NotifyBottleneck(
-                        ZString.Format(
-                            "[⚠ Memory] managed={0:F1}MB native={1:F1}MB after SwitchScene {2} → {3}",
-                            RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(memBefore, memAfter),
-                            RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(memBefore, memAfter),
-                            from?.Identity ?? "(none)",
-                            to));
-                }
-
-                // 遷移先の名前を target に載せ、memory の差分を payload で返す。
-                var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
-                    memBefore,
-                    memAfter,
-                    targetIdentity: to);
-
-                AppTelemetry.FinishSpan(span, metadata, success, TelemetryLevel.Summary, tags, payload);
+                var memAfter = CaptureTelemetryMemory();
+                var built = BuildSpanTelemetry(memBefore, memAfter, from?.Identity ?? "(none)", to);
+                FinishTelemetrySpan(span, built.Metadata, success, TelemetryLevel.Summary, built.Tags, built.Payload);
             }
             catch (Exception ex)
             {
                 // 観測の失敗で進行の印を残さない（結果の確定と印の解除を必ず通す）。
                 Debug.LogException(ex);
             }
+        }
+
+        /// <summary>遷移の span に添える値の組立の既定。観測の primitive はここだけに置く。</summary>
+        private static SpanObservation BuildSpan(
+            in RuntimeTelemetryMemorySnapshot before, in RuntimeTelemetryMemorySnapshot after, string from, string to)
+        {
+            var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(before, after, AppTelemetry.Thresholds);
+            if (tags.HasValue)
+            {
+                AppTelemetry.NotifyBottleneck(
+                    ZString.Format(
+                        "[⚠ Memory] managed={0:F1}MB native={1:F1}MB after SwitchScene {2} → {3}",
+                        RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(before, after),
+                        RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(before, after),
+                        from,
+                        to));
+            }
+
+            // 遷移先の名前を target に載せ、memory の差分を payload で返す。
+            var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
+                before,
+                after,
+                targetIdentity: to);
+            return new SpanObservation(metadata, tags, payload);
         }
 
         /// <summary>
