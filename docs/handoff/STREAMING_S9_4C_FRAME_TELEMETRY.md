@@ -170,3 +170,11 @@ pwsh tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'FrameIntervalObser
 ## 9. Phase D
 
 未着手。
+
+## 無人進行の停止記録
+
+- 対象実装 head: ba8c537d3f3dc79beec2c24c16b3032208c257eb。発見 C の修正差分確認では新たな阻害なし。独立レビューは AC4 の実経路と組立 spy の接続、§3 の許容範囲、T0/T1 の SHA 対応と対象集合に懸念を報告した。
+- Phase B 再確認では、既存 observer の入口と sink の計数では内部の組立回数を識別できず、追加 seam は §3 の memory 呼出しだけという限定を越えると判断した。現 head の spy も組立前への処理移動をすべて検出できない。実行文脈の span の正例も追加確認が必要。
+- 凍結条件変更が必要なため停止。Phase A で許容する seam と AC4 の実経路検証を整合させ owner が凍結するか、既存基盤だけで組立を計数できる方法を示してから再開する。
+- 軽い Built Play 動作確認では Direct3D11 と Title から Spring_Cell_0_3 の loaded=True を観測。正式 AC5、判定 C、C′ 証拠監査、全回帰は未実施。マージ・task end・削除は未実施。既存証拠と取得案内を保全する。
+
