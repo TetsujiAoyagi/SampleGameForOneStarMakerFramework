@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（初回レビュー指摘 3 件を修正。新実装を固定し、動作確認と両担当の再確認待ち）
+- status: `C`（修正後の動作確認と両レビューの再確認が完了。判定 C 待ち）
 - branch: `codex/s9-4d-asset-retention`
 - task: `s94d`
 - implementation base commit: `4bfbe8e66b7722c5d5301355c0b716dfaf7fb375`
@@ -16,7 +16,7 @@
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1 / §9
 - Phase A snapshot: 同一 PC 用にローカル固定済み（未昇格）。Phase B は `phase-a-revision-2.json` の期待 hash で取得し、凍結 commit の HANDOFF と全 bytes を照合済み。動作確認と後続受取側の照合は未実施。取得案内は handoff-guides の task `s94d`。
 - Phase B result snapshot: 初回実装 `8adfa5dea8afc675fc550cc0ad6a29ad4c5d5749` の記録は同じ案内先の `phase-b-result.json`。外部実装レビュー対応差分の検証範囲は §6。動作確認・Phase C 宛て、ローカル固定済み（未昇格）。Phase B の読戻しで選択した全ファイルを照合済み、受取側の照合待ち。判定 evidence と C′ blind bundle は未生成。
-- 引継ぎ票: 次は修正後 head の動作確認。登録済み checkout E で同じ Unity 6000.6.9f1 と Installed Built を使い、`-SmokeOnly` で起動記録、Title Stable と今回 session の保存行を確認する。その後、初回の発見 C と独立レビューの各担当が修正差分を照合する。独立側には自身の初回所見以外の所見を渡さない。
+- 引継ぎ票: 次は固定 head の判定 C。発見 C と独立レビューの修正差分再確認は阻害 0。実行担当と判断担当は別 session とし、E で §5 の描画あり 11 leaf・反例 patch 4 件・正式 Built Play を取得する。動作確認の取得案内は `operation-smoke-5da3ea0b.json`。監査担当には同じ生証拠と凍結した期待を含む blind 入力を別途渡す。
 
 ## 1. 目的と対象外
 
@@ -223,11 +223,15 @@ Built Play は既存の共通 driver に追加した。正式 case では起動�
 - 修正担当は新規 Claude CLI `claude-opus-5-6`（session `2022738e-4f74-4c16-965d-10ef889d41b8`）。凍結条件は維持した。公開文書は一般の保存記録における旧個体の帰属限界を明記した。正式 driver は比較に使う Summary の必要欄と Scene・Bind の完全な明細を確かめてから操作を進める。AC3 の既存 leaf は、取得回数を維持したまま採取順が変わったことを assert した上で発行抑制を確かめる。
 - `contract-audit` はエラー・警告 0、`docs-audit` はエラー 0、進行中 HANDOFF の警告 7。既存の S94a/S94c offline test に加え、保存済み Summary と合成行で必須欄欠落、測定された 0、Bind の欠落・重複・別 frame、omission、Directory の状態ごとの必要欄、Scene 合計不一致を照合した。修正後の Unity の動作確認と限定 leaf は未実施。
 
+- 修正後の動作確認は `s94d-smk-5da3ea0b-r1`。新規 Claude CLI `claude-opus-5-6`（session `03f0026c-d6fd-46c8-946b-9d029ddf8a1c`）。Installed Built の `EnteredPlay`、起動エラー・例外 0、Direct3D11 / Verbose、Title 個体 1 の Stable、今回 session の Summary 3 行を確認した。Editor・DebugStudio・CLI は signal を確認し exit 0。E の復元と使用中プロセスの不在を照合した。Pipeline と import worker の終了時記録は原ログに保持した。取得案内 `operation-smoke-5da3ea0b.json` はローカル固定・読戻し済み。
+
 ## 7. Phase C
 
 - 発見 C / 判定 C / 全回帰ゲート: 未実施
 
 - 発見 C は Claude CLI `claude-opus-5-6`（session `6617c3c3-d765-4950-b8ef-f3f689224bb9`）。固定実装 `ca96d683` に AC3 の証拠不足 1 件。既存 leaf の解放・再取得で列挙順が変わったことを assert しておらず、順序依存へ退行しても検出できない可能性がある。同じ leaf に順序が変わったことを確かめる検査を入れる。判定 C と全回帰は未実施。
+
+- 発見 C の再確認は同じ担当。実装 `5da3ea0b` の AC3 leaf が実際の順序反転と回数の一致を発行抑制より先に assert することを確認した。旧指摘 1 件は解消、修正差分の新規阻害 0。Unity の実行は判定 C に残る。
 
 ## 8. Phase C′
 
@@ -235,6 +239,8 @@ Built Play は既存の共通 driver に追加した。正式 case では起動�
 - 証拠の監査: 未実施
 
 - 検証前の独立レビューは Codex CLI `gpt-6.1-terra`（session `01a2a3e2-a093-7cc3-9bf0-47493e63d4fa`）。凍結入力、49 ファイルの完全な実装差分、検証記録だけで実施。固定実装 `ca96d683` に阻害 2 件。公開文書で、次の `PreLoading` が記録終端まで無い場合に identity の時点別件数へ留める条件を明記する。正式 driver は AC5 の操作前に Summary の必要項目と Scene・Bind 明細の完全性を確保する。証拠の監査は未実施。
+
+- 独立レビューの再確認は同じ独立担当に修正差分と検証記録だけを渡した。実装 `5da3ea0b` の公開文書と正式 driver の旧指摘 2 件は解消、修正差分の新規阻害 0。正式 Play と証拠の監査は未実施。
 
 ## 9. Phase D
 
