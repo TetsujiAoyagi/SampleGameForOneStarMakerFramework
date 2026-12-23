@@ -1,6 +1,6 @@
 # OSM の評価 — 外部との比較、現在地、進む道
 
-**結論。** OSM は、境界（依存の向き）と失敗の扱い（Scene、content の build・取得・cache）で、比べた外部の実装より踏み込んだ契約と検査を持つ。足りないのは 3 つである。(1) Unity の test 約 4,100 件が作者の PC でしか走らない。(2) 最初に作った runtime の台帳（Update、資産、UI、終了処理）が利用者の悪い振る舞いで壊れ、うち 1 つは常時契約（`AGENTS.md`）に反したまま 2 か月残っている。(3) 規模が 8 週間で約 2 倍になり、`OneStarMaker.Runtime` 1 つに 52,715 行、`SceneDirector` 1 class に 6,348 行が集まった。進む道は、無人の runner、契約の負債、build の identity、assembly の分割の順である。
+**結論。** OSM は、境界（依存の向き）と失敗の扱い（Scene、content の build・取得・cache）で、比べた外部の実装より踏み込んだ契約と検査を持つ。足りないのは 3 つである。(1) Unity の test 約 4,100 件が作者の PC でしか走らない。(2) 最初に作った runtime の台帳（Update、資産、UI、終了処理）が利用者の悪い振る舞いで壊れ、うち 1 つは常時契約（`AGENTS.md`）に反したまま 2 か月残っている。(3) 規模が 8 週間で約 2 倍になり、`OneStarMaker.Runtime` 1 つに 52,715 行、`SceneDirector` 1 class に 6,348 行が集まった。進む道は、契約の負債、資産の解放、build の identity、無人の runner、assembly の分割の順である。
 
 ## 0. この文書の位置
 
@@ -22,12 +22,12 @@
 
 | 軸 | 評価 | 一番の根拠 | 直す点（§7 の番号） |
 |---|---|---|---|
-| 現在地（外部との比較） | 設計は先に居る。実証は後ろに居る | 寿命の木と content の失敗経路は外部より厚い。Unity の CI、性能の数字、第三者の変更の実績は無い（§2） | 1、7 |
+| 現在地（外部との比較） | 設計は先に居る。実証は後ろに居る | 寿命の木と content の失敗経路は外部より厚い。Unity の CI、性能の数字、第三者の変更の実績は無い（§2） | 4、7 |
 | 構造 | 境界は守られている。粒度が追いついていない | asmdef 20、循環 0、Framework から Game への参照 0。一方で Runtime 1 つが 52,715 行（§3） | 5 |
-| アーキテクチャ | 新しい部分は強い。古い部分に契約との食い違いが残る | Scene・content は失敗と取消の検査を持つ。Update・資産・UI・終了処理は持たない（§4） | 2、3 |
+| アーキテクチャ | 新しい部分は強い。古い部分に契約との食い違いが残る | Scene・content は失敗と取消の検査を持つ。Update・資産・UI・終了処理は持たない（§4） | 1、2 |
 | ソースコード | 規律は高い。複雑さが 2 箇所に集まった | TODO 0、`async void` 0。100 行超の method が 8 → 32、`SceneDirector` が 9 file・6,348 行（§5） | 5、6 |
-| テスト | 量と失敗の注入は厚い。外で走らない | `[Test]` 2,395・`[UnityTest]` 522・`[TestCase]` 1,182。CI で走る Unity の test は 0（§6） | 1 |
-| Build 側（主目的） | 失敗を成功として残さない規則は強い。再現性の根が未完 | build の identity が時刻と GUID（`Editor/Build/Content/BuildContentCoordinator.cs` L57、確認） | 4 |
+| テスト | 量と失敗の注入は厚い。外で走らない | `[Test]` 2,395・`[UnityTest]` 522・`[TestCase]` 1,182。CI で走る Unity の test は 0（§6） | 4 |
+| Build 側（主目的） | 失敗を成功として残さない規則は強い。再現性の根が未完 | build の identity が時刻と GUID（`Editor/Build/Content/BuildContentCoordinator.cs` L57、確認） | 3、4 |
 
 ## 2. 現在地 — 外部との比較
 
@@ -123,13 +123,13 @@
 
 | 順 | 作る物 | これで確かめられる事 | 今の距離 |
 |---|---|---|---|
-| 1 | **無人の runner。** `develop` の head から、毎晩 Unity の EditMode と content の build・publish を回す。作者の PC でよい | 以後の全部の直しが、作者の手の外で緑か赤か分かる。build の所要・成功率が毎日 1 点ずつ貯まる。BuildSystem の最初の利用者になる | 2026-08-30 と 11-28 の評価が 1 番に置いて、未着手。核（batch の build と publish）は在る。足りないのは、期限つきの wrapper、検査の後に head を動かす段、描画を要する test の扱いの 3 つ（11-28 の評価の読み。今回は確かめていない） |
-| 2 | **契約の負債を閉じる。** Update の 3 点（例外の隔離は #265、Start の失敗の出口、層の新設の反映点）、graph を跨ぐ閉路（#264）、公開文書のずれ（`05-scene.md` の Ready の順、`07-09-services.md` の起動の説明、`STREAMING_CURRENT_SPEC.md` の CI） | `AGENTS.md` の全部の行が実装と合う。直しと同じスライスで、その台帳の「行儀の悪い利用者」の検査を足す | #265・#264 は Draft で在る。残りは [OSM_LEDGER_GUARANTEES](OSM_LEDGER_GUARANTEES.md) §3 の 1 |
-| 3 | **資産の解放を取得 1 回に結ぶ。** 続けて、UI と終了処理の後始末を失敗しても続ける形にする | content の受け口の台帳が、利用者の呼ぶ順で壊れない | 同 §3 の 2〜4。素描は在る。費用は未測定 |
-| 4 | **build の identity を入力から導き、manifest に commit を記録する** | 同じ入力の 2 回の build を比べる検査が置ける。変わっていなければ作り直さない、が書ける | 未着手。材料（build 前の閉包の hash、Unity の版、target）の大半は在る（11-28 の評価の読み） |
+| 1 | **契約の負債を閉じる。** Update の 3 点（例外の隔離は #265、Start の失敗の出口、層の新設の反映点）、graph を跨ぐ閉路（#264）、公開文書のずれ（`05-scene.md` の Ready の順、`07-09-services.md` の起動の説明、`STREAMING_CURRENT_SPEC.md` の CI） | `AGENTS.md` の全部の行が実装と合う。直しと同じスライスで、その台帳の「行儀の悪い利用者」の検査を足す | #265・#264 は Draft で在る。残りは [OSM_LEDGER_GUARANTEES](OSM_LEDGER_GUARANTEES.md) §3 の 1 |
+| 2 | **資産の解放を取得 1 回に結ぶ。** 続けて、UI と終了処理の後始末を失敗しても続ける形にする | content の受け口の台帳が、利用者の呼ぶ順で壊れない | 同 §3 の 2〜4。素描は在る。費用は未測定 |
+| 3 | **build の identity を入力から導き、manifest に commit を記録する** | 同じ入力の 2 回の build を比べる検査が置ける。変わっていなければ作り直さない、が書ける | 未着手。材料（build 前の閉包の hash、Unity の版、target）の大半は在る（11-28 の評価の読み） |
+| 4 | **無人の runner。** `develop` の head で、Unity の EditMode と content の build・publish を定期に回す | マージの後の `develop` が緑か（スライスごとの全回帰は、マージの前の各自の head でしか流れない）。build の所要・成功率の推移。3 の「同じ入力の 2 回の build」を比べる場所 | 未着手。費用と利益は測っていない（下の段落）。先に、`develop` の head で全回帰と content の batch を手で 1 回流し、所要と、マージの後に赤が出るかを見る |
 | 5 | **Runtime を assembly で分ける。** 先に `BuildContent` と `SceneSystem` | folder の間の依存を compiler が止める。検証の層を assembly の境界で決められる | 未着手。asmdef の追加は設計判断なので、VERIFICATION_LAYERS_PROGRAM の計画に入れる |
 | 6 | **Scene の中核を製品に配線するかを判定する** | 総当たりで検査した物と製品で動く物が同じになる | program が判定まで止めている。判定の材料（性能）は Streaming の計測の後 |
-| 7 | **InGame 縦糸と、第三者の変更の実験** | GOALS §3 が主張できないと書いた「侵食防止の実証」 | 未着手。1〜3 が緑でないと、見えた侵食が基盤の物かゲームの物か区別できない |
+| 7 | **InGame 縦糸と、第三者の変更の実験** | GOALS §3 が主張できないと書いた「侵食防止の実証」 | 未着手。1・2 が緑でないと、見えた侵食が基盤の物かゲームの物か区別できない |
 
 **順に入れない、いつでも直せる小さい物。**
 
@@ -137,12 +137,16 @@
 - `SessionWorldStreamingDriver` の loop が例外 1 回で止まる。
 - DebugStudio の CI の下限（325 件）を今の件数に合わせる。
 - `[Explicit]` の test に理由を書く。
-- `Foundation/UpdateSystem` の 33 file に `#nullable enable` を足す（2 でその folder に触る時に）。
+- `Foundation/UpdateSystem` の 33 file に `#nullable enable` を足す（1 でその folder に触る時に）。
 - DebugSocket の通信部の空の catch に、理由を書くか log を足す。
 
-**1 を先にする理由。** 2〜6 はどれも「直した」を Unity の test で確かめる。今はその結果が作者の PC の 1 回の run にしか無く、終了 stall と既知の落ちの読みを毎回人が裁定している。外に置く証拠は 4 か月前から 1 番に挙がり、他の推奨が実行される間も残った。先に置かないと、残り続ける。
+**runner を 1 番にしない理由。** 2026-08-30 と 11-28 の評価は runner を 1 番に置いた。この文書の初版もそれを引き継いだが、費用と利益を確かめていなかったので下げた。
 
-**Build 側（主目的）への効き方。** 1 は build の数字（所要、成功率、壊れていた時間）の出どころで、4 は再現性の根である。3 は content の asset が入る台帳で、session が token を正しく数えていても、上の台帳が数え間違えると正しい手続きで早すぎる返却が起きる。
+- **利益は当時より小さい。** 今の工程は、スライスごとに最終の head で全回帰を 1 回流す（`.agents/skills/osm-workflow/references/flow.md`）。Unity の順番待ちと、終了 stall の時に XML の完成で返す規則も在る（`tools/Harness/README.md`）。11-28 の評価が「足りない」とした期限つきの wrapper は、その後に大半が入っている。runner が新しく見せるのは、マージの後の `develop` の状態と、build の数字の推移の 2 つである。
+- **「作者の外」にはならない。** 同じ PC、同じ作者の runner は、第三者の再現の証拠ではない。
+- **費用は測っていない。** 分かっているのは、全 EditMode が 857 秒（2026-11-24、2,378 件。今は test が増えている）、content の batch が clean な checkout で 23〜29 分、という過去の観測だけである。毎晩 1 時間前後 Unity を 1 本占め、同じ PC で動く他の作業の Unity と順番と memory を取り合う。作る手間と、落ちた run を読む手間は見積もっていない。
+
+**Build 側（主目的）への効き方。** 3 は再現性の根で、4 は build の数字（所要、成功率、壊れていた時間）の出どころである。2 は content の asset が入る台帳で、session が token を正しく数えていても、上の台帳が数え間違えると正しい手続きで早すぎる返却が起きる。
 
 ## 8. 見ていない事
 
