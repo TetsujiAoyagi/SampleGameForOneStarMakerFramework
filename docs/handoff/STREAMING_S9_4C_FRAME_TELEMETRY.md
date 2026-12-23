@@ -13,10 +13,10 @@
 - created: 2026-12-22
 - expires: 2027-01-31 または harvest
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1・§9
-- Phase A snapshot: revision 2 の凍結 HANDOFF と判定 C 用の合成ケース・期待のローカル固定。取得案内は同一 PC の handoff-guides の task s9-4c、phase-a-revision2.md。Phase B の入力は Git の凍結 HANDOFF。合成ケース・期待の取得案内は判定 C と証拠監査の担当へ渡す。revision 1 の snapshot と取得案内を保全する。
+- Phase A snapshot: revision 3 の取得案内は task s9-4c の phase-a-revision3.md。revision 1/2 の snapshot と原記録も保全する。
 - Phase B result snapshot: revision 2 はローカル固定済み（未昇格）。取得案内は同一 PC の handoff-guides の task s9-4c にある phase-b-revision2.md。確認済みなのは stage の完了までで、取得側の別 session による fetch と閲覧は未確認（引渡し未完了）。revision 1 の取得案内 phase-b-review2.md、初回実装の案内と既存 raw も保全。いずれも過去の記録。
 - 判定 C evidence bundle / C' blind bundle: 未生成
-- 引継ぎ票: 次は owner の凍結判断。§5 の標準操作で E>S を立証できる再現条件を確定し、改めて凍結するか、受け入れ条件の扱いを決める。取得案内 phase-c-revision2-ac5-stop.md の原記録を読み、起動指示の引継ぎ commit を PR と checkout HEAD、implementation head を実際の取得対象と照合する。
+- 引継ぎ票: 発見 C の証拠指摘を再照合し、別 session の判定 C へ渡す。実装 head と引継ぎ commit を別々に照合する。
 
 ## 1. 目的と対象外
 
@@ -143,7 +143,7 @@ Scene の寿命・要求制御・公開 API・asmdef・依存方向を維持す�
 - 全回帰 T2: 適用除外。理由、代替証拠、適用限界は revision 3 の記録に従う。
 - 実機: Windows、Unity 6000.6.9f1、Direct3D11。実行担当は #319 の scenario から既存と同じ installed spring-planner-whitebox と debugSocket 有効を使う。launch config は Verbose、`SAMPLEGAME_TELEMETRY__PROFILER__CAPTURESCENE=Spring_Cell_0_3`、DebugStudio listener を先に所有確認。既存 player session の CLI ping と Title Stable、および同じ session の欠測 0 の連続した 120-slot 要約 4 窓（接続確認後 60 秒以内）を確認し、既存の Start 操作を送り、InGameSession と Spring_Cell_0_3 の Stable を照合。対象ロード完了後、少なくとも 120 frame の観測と最大 76 回の送出更新を許し、保存に診断 end が見えた時点（60 秒を上限。欠ければ取得不成立）で Editor を正常停止し、DebugStudio も flush と正常終了を確認した後、`telemetry --session <uuid> --name FrameIntervalSummary` と `telemetry --session <uuid> --frame-capture <id>` の出力・入力 NDJSON（どちらも回収した全ファイルを `--input <file>` の繰り返しで渡す）、構成/Unity/target/head・PID/exit・driver log を保存。S≤E の span を使う。S=E は同一フレームで、S と E+1 を重なりに含む。S>E と欠落は不成立。AC3 の前後区分の件数を原記録から独立に求め、CLI と一致し、前後が各 1 以上であることを確認する。境界 frame S、E、E+1 をその旨とともに記録する。Scene span 自体の欠落、capture 欠損、測定窓の不足をそれぞれ不成立にする。収集をプロセス停止の証拠にしない。
 - 未知経路: Built Play、listener、Title 操作、NDJSON の保存は #319 で確認済み。診断窓と新しい frame 観測は未確認。初回確認は Phase C、実行担当が起動時の設定値、接続後の Title 操作、対象 span、診断終端、保存窓と frame の照合を順に確認。失敗理由が運用上の準備順なら既存経路で修正、設計に変更が要れば Phase A。
-- 独立照合: 判定 C の offline 実行。資格情報・通信を遮断した環境で保存行のコピーを読む。開始/終端/予定範囲と実在する frame の集合、取得側欠測数と保存側不足数、時間の境界、Scene の同一 session と frame の前後関係を製品 reader を呼ばずに求める。正常列（両数 0）、有効行 1 欠け（保存側 1）、端点欠落（総数不明）、別 session 混入（対象外）、別 producer identity の同じ slot（invalid）、1 slot 欠落を別 producer identity の重複 1 行で埋めた同数列（M2、invalid）、完全だが S=E−480（前 0、後 119）、契機行なし（前後不明）、取得側のみ 1 欠測（保存側 0）、双方 1 欠測（それぞれ 1）を入力にした試行を凍結直前に行う。証拠・照合本体は Git 外の所定の Evidence に固定する。revision 1 の AC3/5 の規則と期待値は変更しない方針。固定 snapshot の条件・期待値と revision 2 の該当本文を照合し、全ケースの意味と期待が同一の場合だけ旧期待値を再利用する。旧試行は旧版の補助証拠であり、新版の凍結直前試行には置き換えない。A2 収束と外部計画レビュー反映後、A3 直前に未関与の新 session で固定 copy と合成条件から offline 試行を 1 回行う。版 hash、盲検性、一致/不一致/未実施と読みの分岐を §5.1 に記録し、不一致は本文で閉じる。試行 script と生成物は Git/Phase A snapshot に入れず、凍結予定の条件・期待のみを所定の Evidence に固定する。
+- 独立照合: 判定 C の offline 実行。資格情報・通信を遮断した環境で保存行のコピーを読む。開始/終端/予定範囲と実在する frame の集合、取得側欠測数と保存側不足数、時間の境界、Scene の同一 session と frame の前後関係を製品 reader を呼ばずに求める。正常列（両数 0）、有効行 1 欠け（保存側 1）、端点欠落（総数不明）、別 session 混入（対象外）、別 producer identity の同じ slot（invalid）、1 slot 欠落を別 producer identity の重複 1 行で埋めた同数列（M2、invalid）、完全だが S=E−480（前 0、後 119）、契機行なし（前後不明）、取得側のみ 1 欠測（保存側 0）、双方 1 欠測（それぞれ 1）を入力にした試行を凍結直前に行う。証拠・照合本体は Git 外の所定の Evidence に固定する。revision 3 は S=E と S>E、欠落、誤結合のケースを追加する。旧版の試行は旧版の補助証拠とし、rev3 の 17 ケースを凍結直前に独立試行した。A2 収束と外部計画レビュー反映後、A3 直前に未関与の新 session で固定 copy と合成条件から offline 試行を 1 回行う。版 hash、盲検性、一致/不一致/未実施と読みの分岐を §5.1 に記録し、不一致は本文で閉じる。試行 script と生成物は Git/Phase A snapshot に入れず、凍結予定の条件・期待のみを所定の Evidence に固定する。
 - 高コスト証拠: AC5 の実機と raw はレビュー収束後の判定 C で原則 1 回。§5 の独立照合を用い、同一 PC では Artifact Storage stage/fetch を使う。C' には生データと対象・導出規則を所見と隔離して渡す。
 - 人間の目視判断: なし。T0 は docs-audit、contract-audit、protocol generator の検査、DebugStudio の Release test。
 - A0/A1 主担当: Codex（OpenAI GPT-6）。C' は計画・実装・判定に未関与の別 session を使う。候補は A2 が使っていない系列から選ぶ。
@@ -339,3 +339,10 @@ owner の再凍結委任に基づき revision 3 を凍結する。承認対象�
 実装担当 claude-opus-5-6 / ed1af85e-0d32-41b9-9bb2-0adfea015f4e。実装 head 86be87717a3f021cc27fd29699d26bbaa43fe969。変更は driver の report 判定と呼び出し、対象テストのみ。保存 CLI に新判定を適用し受理を確認。driver 44、listener 15、contract-audit 0 errors、docs-audit 0 errors、DebugStudio Release 566 Passed、protocol 56 一致。Windows bash の CRLF 失敗は直接 dotnet の同等コマンドで回復。原出力は Phase B snapshot に保存する。
 
 402e168a の T1 manifest の head/tree/clean 前後と 5 原記録 hash を照合。37 class、361 leaf、Direct3D11、Unity 6000.6.9f1、step 0、watch forcedStop=false。402e168a、d53a8dd1、今回の実装の unity と DebugStudio tree は一致。実 IL と同一文脈の span 解放正例は指定 leaf の assertion と XML を照合する。T1 は限定した影響経路の証拠として採用し、判定 C の指定 leaf・反例は別に新規取得する。全回帰は適用除外。
+### Revision 3 発見 C と独立実装レビュー
+
+発見 C は claude-opus-5-6 / 7ee9b449-437c-421a-8381-ee4c3ce93a85。独立実装レビューは gpt-6-luna / 01a2a10b-be10-7473-91db-b0f7a48c8032。双方は固定入力を個別に読み、互いの所見を受け取っていない。独立レビュー B1 は配列を 10 要素と誤読した指摘。11 要素で frame 21 が重複し、期待の 12/108 と一致する。指摘者が再照合し撤回した。
+
+発見 C の E1/E2 に対し、402e168a / d53a8dd1 / 86be8771 の unity、DebugStudio、runner、path-budget tree hash と変更パスを照合した。T0 は引継ぎ 896e0223 上で再取得し、実行前後 HEAD/tree/status/index/diff 一致、全 6 check exit 0。実装 head 86be8771 との違いは HANDOFF のみ。前後 manifest、コマンド、時刻、exit、原出力 hash を Evidence に収録する。原出力の照合後に判定 C が採否を確定する。
+
+N1 は reader の S≤E の既存実装と独立照合、driver 恒久テストで対応する。N2 は実 collector の Stop が Off 境界で呼ばれ、両 recorder を Dispose する既存経路を確認。UiSpy は具象 Stop の直接検査を行わない限界を記録する。N3 は ElasticBulkTelemetryNdjsonBuilder が record.Payload をそのまま渡すことを確認。N4 は本欄と §0、§5 の現行案内を修正した。製品 tree は変更しない。
