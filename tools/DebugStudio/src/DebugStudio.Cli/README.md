@@ -37,7 +37,7 @@ Pass the start row's `traceId` and every rolling file for the session. The diagn
 
 The JSON `status` is `complete` when both `acquisitionMissingSlots` and `savedMissingSlots` are zero, `incomplete` when either count is positive, or `unknown` when a boundary is absent. An inconsistent capture returns `invalid` with exit code 2. Malformed input or conflicting producer identities produce an input error without a report. The saved `samples` are sorted by their payload frame. The report cannot identify the cause of a missing slot.
 
-The separate `comparison` reports which saved samples precede, overlap or follow the load. It requires the start row's exact trigger sequence to resolve to the matching Scene span. A missing or inconsistent trigger leaves the comparison unknown. A valid comparison identifies any side with zero samples, including when a long load starts before the capture range. See the [frame interval contract](../../../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md#フレーム間隔の度数とロード診断).
+The separate `comparison` reports which saved samples precede, overlap or follow the load. It requires the start row's exact trigger sequence to resolve to the matching Scene span. A missing or inconsistent trigger leaves the comparison unknown. Start and end frames may be equal for a load completed in one frame. The overlap includes the start through one frame after the end, and both the before and after groups need a sample for comparison. A valid comparison identifies any side with zero samples, including when a long load starts before the capture range. See the [frame interval contract](../../../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md#フレーム間隔の度数とロード診断).
 
 ## Live commands
 
