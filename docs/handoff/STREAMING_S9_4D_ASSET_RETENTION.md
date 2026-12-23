@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（動作確認で Play 起動記録に差があり、Phase B へ差し戻し。実装は固定）
+- status: `C`（動作確認済み。発見 C と検証前の独立レビュー待ち）
 - branch: `codex/s9-4d-asset-retention`
 - task: `s94d`
 - implementation base commit: `4bfbe8e66b7722c5d5301355c0b716dfaf7fb375`
@@ -16,7 +16,7 @@
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1 / §9
 - Phase A snapshot: 同一 PC 用にローカル固定済み（未昇格）。Phase B は `phase-a-revision-2.json` の期待 hash で取得し、凍結 commit の HANDOFF と全 bytes を照合済み。動作確認と後続受取側の照合は未実施。取得案内は handoff-guides の task `s94d`。
 - Phase B result snapshot: 初回実装 `8adfa5dea8afc675fc550cc0ad6a29ad4c5d5749` の記録は同じ案内先の `phase-b-result.json`。外部実装レビュー対応差分の検証範囲は §6。動作確認・Phase C 宛て、ローカル固定済み（未昇格）。Phase B の読戻しで選択した全ファイルを照合済み、受取側の照合待ち。判定 evidence と C′ blind bundle は未生成。
-- 引継ぎ票: 次は Phase B の動作確認経路の回復。Play の起動記録 `StartupFailed` と Unity Editor Search の例外を §6 の原証拠で照合する。正常に終了した同一 checkout E の既存 import cache を使い、同じ Unity 6000.6.9f1、implementation head、Installed Built、`-SmokeOnly` で一度照合する。Editor 設定、Burst、製品コードは変更しない。起動記録と保存結果を両方確認してから発見 C と独立レビューへ送る。
+- 引継ぎ票: 次は発見 C と検証前の独立レビュー。両担当は固定 implementation head と凍結 revision 2 の完全な実装差分、所定の検証記録を照合する。発見 C は §0〜§8 を読み、独立側は所見を渡さない固定入力だけを使う。動作確認の証拠の取得案内は task `s94d` の `operation-smoke-complete.json`。判定 C の限定 run・反例 patch・正式 Built Play は、レビューの阻害指摘がなくなってから別担当が実施する。
 
 ## 1. 目的と対象外
 
@@ -215,6 +215,8 @@ Built Play は既存の共通 driver に追加した。正式 case では起動�
 - `s94d-smk-ca96d683-uds2` は Unity 6000.6.9f1 / Direct3D11 / Verbose。検証済みの Installed Built（Whole）で Title 個体 1 が frame 485 と 612 に Stable、同一 Runtime session の AssetRetention Summary 3 行（連番 1–3）を保存した。driver・Editor・DebugStudio・CLI は exit 0、E の復元を確認した。過去の Burst compiler server 待ちエラーと UDS crash はこの run のログで観測されなかった。
 - 同じ run の Play entry は `StartupFailed`（例外 1、エラー 0）。raw stack の例外は `UnityEditor.Search.SearchInit.IndexationOnStartup` からの `ArgumentOutOfRangeException`。この差を Phase B に戻す。終了時の Pipeline timeout と `ObjectDisposedException` も原ログに保存した。取得案内 `operation-smoke-startupfailed.json` の 27 ファイルをローカル固定・読戻し済み。
 - 次の限定再取得で調べるのは、初回 import を完了した E で同じ条件を繰り返した時に、Search の例外と `StartupFailed` が再現するか。再現しなければ今回の起動記録の差が再現しなかったと記録し、原因確定とは扱わない。
+
+- `s94d-smk-ca96d683-warm3` で同じ Installed Built（Whole）、`EnteredPlay`、起動エラー・例外 0 を確認した。Title 個体 1 は frame 179 と 211 で Stable。同一 Runtime session に AssetRetention Summary 3 行（連番 1–3）があり、driver、Editor、DebugStudio、CLI は exit 0 で終了。E の復元と残存 Unity worker の不在を照合した。UDS crash、Search の例外、Burst の待ちエラーは観測されなかった。終了時の Pipeline 例外と import worker の終了遅れの警告は原記録に残した。動作確認の未実施項目はなし。`operation-smoke-complete.json` の 27 ファイルはローカル固定・読戻し済み。
 
 ## 7. Phase C
 
