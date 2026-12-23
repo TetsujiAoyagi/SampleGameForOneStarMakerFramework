@@ -124,9 +124,9 @@ function Reset-StatsSettings($context, $path, [byte[]]$original) {
     [void](Reset-ScenarioFiles $context -Checkout E)
 }
 
-function Get-StatsOffsets($directory) {
+function Get-StatsOffsets($directory, $filter = '*.ndjson') {
     $offsets = @{}
-    Get-ChildItem -LiteralPath $directory -Filter '*.ndjson' -File -ErrorAction SilentlyContinue |
+    Get-ChildItem -LiteralPath $directory -Filter $filter -File -ErrorAction SilentlyContinue |
         ForEach-Object { $offsets[$_.Name] = $_.Length }
     return $offsets
 }
@@ -170,6 +170,51 @@ function Get-SavedFrameRows($directory, $offsets, $sessionId, $name) {
             } finally { $reader.Dispose() }
         } finally { $stream.Dispose() }
     }
+}
+
+# Game ILogger rows go to the project's rolling JSON log, never to Editor.log.
+# Only bytes appended after the prelaunch offsets, stamped at or after launch, can confirm this run's target.
+function Wait-FrameCaptureTarget($context, $directory, $offsets, [DateTime]$sinceUtc, [string]$target, [DateTime]$deadline,
+        [scriptblock]$Pause = { Start-Sleep -Milliseconds 500 }, [scriptblock]$Now = { [DateTime]::UtcNow }) {
+    $category = 'OneStarMaker.Debug.ProfilerTelemetryEmitter'
+    $message = "Frame interval capture waiting for SceneLoad/Completed for $target."
+    while ((& $Now) -lt $deadline) {
+        foreach ($file in Get-ChildItem -LiteralPath $directory -Filter '*.log' -File -ErrorAction SilentlyContinue | Sort-Object Name) {
+            try {
+                $stream = [IO.File]::Open($file.FullName, [IO.FileMode]::Open, [IO.FileAccess]::Read,
+                    ([IO.FileShare]::ReadWrite -bor [IO.FileShare]::Delete))
+            } catch [IO.FileNotFoundException] {
+                continue
+            }
+            try {
+                # A file created after launch has no offset and is read from its start.
+                $offset = [long]$offsets[$file.Name]
+                if ($offset -gt $stream.Length) { throw "Rolling file was truncated: $($file.Name)" }
+                $stream.Position = $offset
+                $reader = [IO.StreamReader]::new($stream)
+                try {
+                    while ($null -ne ($line = $reader.ReadLine())) {
+                        if (!$line.Contains($message)) { continue }
+                        # A partly flushed line does not parse yet. The next poll reads it again from the offset.
+                        try { $row = ConvertFrom-Json -InputObject $line -AsHashtable -ErrorAction Stop }
+                        catch { continue }
+                        if ($row -isnot [System.Collections.IDictionary]) { continue }
+                        $stamp = $row['Timestamp']
+                        if ($stamp -isnot [DateTime] -or $stamp.Kind -eq [DateTimeKind]::Unspecified -or
+                            $stamp.ToUniversalTime() -lt $sinceUtc) { continue }
+                        if (![object]::Equals($row['Category'], $category) -or ![object]::Equals($row['Message'], $message) -or
+                            ![object]::Equals($row['Scene'], $target)) { continue }
+                        [void](Save-ScenarioArtifact $context -Name 'frame-capture-waiting.json' -Content (ConvertTo-Json @{
+                            source = $file.FullName; offset = $offset; launchUtc = $sinceUtc; row = $line
+                        }))
+                        return
+                    }
+                } finally { $reader.Dispose() }
+            } finally { $stream.Dispose() }
+        }
+        & $Pause
+    }
+    throw "The frame capture target $target was not confirmed in the appended game log before the pre-roll deadline."
 }
 
 function Wait-FramePreRoll($context, $directory, $offsets, $sessionId, [DateTime]$deadline) {
@@ -248,9 +293,12 @@ Add-ScenarioCase $scenario -Name 'built-play' -Checkout 'E' -Body {
     }
     $offsets = Get-StatsOffsets $rolling
     $logOffsets = Get-StatsOffsets $hostLogs
+    $gameLogs = Join-Path $root 'unity/OneStarMakerLocal/Log'
+    $gameLogOffsets = if ($FrameIntervals) { Get-StatsOffsets $gameLogs '*.log' } else { @{} }
+    $captureStart = [DateTime]::UtcNow
     [void](Save-ScenarioArtifact $context -Name 'capture-start.json' -Content (ConvertTo-Json @{
-        utc = [DateTimeOffset]::UtcNow; commit = $script:Commit; offsets = $offsets
-        logOffsets = $logOffsets; cell = $captureTarget; frameIntervals = [bool]$FrameIntervals
+        utc = $captureStart; commit = $script:Commit; offsets = $offsets
+        logOffsets = $logOffsets; gameLogOffsets = $gameLogOffsets; cell = $captureTarget; frameIntervals = [bool]$FrameIntervals
     }))
 
     $helper = Start-ScenarioHelper $context -Executable $hostExe -Arguments @('--listen') -WorkingDirectory (Split-Path $hostExe) -TimeoutMs 10000
@@ -338,11 +386,8 @@ return OneStarMaker.Foundation.Telemetry.AppTelemetry.Level.ToString() + "|" +
             throw 'Effective AppTelemetry level, socket settings or Unity version differ from the frozen conditions.'
         }
         if ($FrameIntervals) {
-            $waitingMessage = "Frame interval capture waiting for SceneLoad/Completed for $captureTarget."
-            $waiting = Select-String -LiteralPath $session.LogPath -SimpleMatch -Pattern $waitingMessage -Quiet
-            if ($graphicsDevice -cne 'Direct3D11' -or !$waiting) {
-                throw 'Frame capture target or Direct3D11 could not be confirmed in the Editor.'
-            }
+            if ($graphicsDevice -cne 'Direct3D11') { throw 'Direct3D11 could not be confirmed in the Editor.' }
+            Wait-FrameCaptureTarget $context $gameLogs $gameLogOffsets $captureStart $captureTarget $preRollDeadline
         }
         $findButton = @'
 var ui = UnityEngine.Object.FindFirstObjectByType<OneStarMaker.Runtime.UISystem.UICommon>();
