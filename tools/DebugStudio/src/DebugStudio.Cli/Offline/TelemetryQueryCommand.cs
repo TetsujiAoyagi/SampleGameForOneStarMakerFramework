@@ -1,9 +1,18 @@
 #nullable enable
 
+using System.Text.Json;
+using System.Text.Json.Serialization;
+
 namespace DebugStudio.Cli.Offline;
 
 internal static class TelemetryQueryCommand
 {
+    private static readonly JsonSerializerOptions CaptureOptions = new()
+    {
+        PropertyNamingPolicy = JsonNamingPolicy.CamelCase,
+        DefaultIgnoreCondition = JsonIgnoreCondition.WhenWritingNull,
+    };
+
     internal static int Execute(string[] args, TextWriter output, TextWriter error)
     {
         if (args.Length == 2 && args[1] is "--help" or "-h" or "help")
@@ -14,7 +23,14 @@ internal static class TelemetryQueryCommand
         try
         {
             var options = TelemetryQueryArguments.Parse(args);
-            var input = TelemetryNdjsonReader.Read(options.Files, options.Sessions.Count == 0 ? null : options.Sessions, true, error);
+            var input = TelemetryNdjsonReader.Read(options.Files, options.Sessions.Count == 0 ? null : options.Sessions,
+                skipPartial: !options.FrameCapture.HasValue, error);
+            if (options.FrameCapture is long captureId)
+            {
+                var result = FrameCaptureReader.Read(input, options.Sessions.Single(), captureId);
+                output.WriteLine(JsonSerializer.Serialize(result, CaptureOptions));
+                return result.Status == "invalid" ? 2 : 0;
+            }
             foreach (var row in input.SelectedRows)
             {
                 var record = row.Record;

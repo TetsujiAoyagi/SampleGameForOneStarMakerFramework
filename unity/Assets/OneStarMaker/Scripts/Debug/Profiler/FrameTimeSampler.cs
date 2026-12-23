@@ -134,6 +134,12 @@ namespace OneStarMaker.Debug
             ResetSummaryAccumulators();
         }
 
+        internal void ResetTelemetrySummary()
+        {
+            ResetSummaryAccumulators();
+            SummaryUpdated = false;
+        }
+
         private void ResetSummaryAccumulators()
         {
             _summaryTimer = 0f;

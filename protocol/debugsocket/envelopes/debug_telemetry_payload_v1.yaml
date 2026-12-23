@@ -48,6 +48,18 @@ fields:
   - { id: 38, name: FirstPolicyEvaluation, type: bool, optional: true }
   - { id: 39, name: Priority, type: i32, optional: true }
   - { id: 40, name: Outcome, type: string, optional: true }
+  - { id: 41, name: FirstFrame, type: i64, optional: true }
+  - { id: 42, name: LastFrame, type: i64, optional: true }
+  - { id: 43, name: ExpectedSlots, type: i32, optional: true }
+  - { id: 44, name: ValidSlots, type: i32, optional: true }
+  - { id: 45, name: MissingSlots, type: i32, optional: true }
+  - { id: 46, name: IntervalMicroseconds, type: i64, optional: true }
+  - { id: 47, name: MaxIntervalMicroseconds, type: i64, optional: true }
+  - { id: 48, name: FramesUnder25000, type: i32, optional: true }
+  - { id: 49, name: FramesUnder41667, type: i32, optional: true }
+  - { id: 50, name: FramesUnder58333, type: i32, optional: true }
+  - { id: 51, name: FramesAtLeast58333, type: i32, optional: true }
+  - { id: 52, name: TriggerProducerSequence, type: i64, optional: true }
 encodings:
   messagepack:
     key_field: id

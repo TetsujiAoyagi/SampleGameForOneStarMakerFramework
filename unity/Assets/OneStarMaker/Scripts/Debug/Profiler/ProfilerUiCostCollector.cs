@@ -33,24 +33,39 @@ namespace OneStarMaker.Debug
         private ProfilerRecorder _canvasRebuildRecorder;
         private ProfilerRecorder _batchCountRecorder;
 
-        public ProfilerUiCostCollector()
-        {
-            _canvasRebuildRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Internal, "UI.Canvas.RebuildBatchedCount");
-            _batchCountRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Internal, "UI.Canvas.BatchCount");
-        }
+        private bool _started;
+        private bool _disposed;
 
         public ProfilerUiCostSnapshot Capture()
         {
+            if (_disposed)
+                return default;
+            if (!_started)
+            {
+                _started = true;
+                _canvasRebuildRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Internal, "UI.Canvas.RebuildBatchedCount");
+                _batchCountRecorder = ProfilerRecorder.StartNew(ProfilerCategory.Internal, "UI.Canvas.BatchCount");
+            }
             return new ProfilerUiCostSnapshot(
                 isAvailable: _canvasRebuildRecorder.Valid || _batchCountRecorder.Valid,
                 canvasRebuildCount: _canvasRebuildRecorder.Valid ? _canvasRebuildRecorder.LastValue : 0,
                 batchCount: _batchCountRecorder.Valid ? _batchCountRecorder.LastValue : 0);
         }
 
-        public void Dispose()
+        internal void Stop()
         {
+            if (!_started)
+                return;
+
+            _started = false;
             _canvasRebuildRecorder.Dispose();
             _batchCountRecorder.Dispose();
+        }
+
+        public void Dispose()
+        {
+            _disposed = true;
+            Stop();
         }
     }
 

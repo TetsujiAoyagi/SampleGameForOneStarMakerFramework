@@ -484,8 +484,8 @@ namespace OneStarMaker.Tests.SceneSystem
             {
                 AppTelemetry.Level = TelemetryLevel.Verbose;
                 AppTelemetry.AddSink(sink);
-                SceneTelemetry.Write(TelemetryStartType.SceneLoad, "TestScene", SceneLoadOutcome.Joined.ToString(),
-                    2.5, 10, 20, true, TelemetryLevel.Summary);
+                SceneTelemetry.Write(new SceneTelemetry.Builders(), TelemetryStartType.SceneLoad, "TestScene",
+                    new SceneTelemetry.Observation(SceneLoadOutcome.Joined.ToString(), 2.5, 10, 20), true, TelemetryLevel.Summary);
                 var record = sink.Records.Single();
                 Assert.AreEqual(TelemetryKind.Span, record.Kind);
                 Assert.AreEqual(TelemetryPayloadShape.Lifecycle, record.Payload.Shape);

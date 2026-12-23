@@ -128,7 +128,7 @@ namespace OneStarMaker.Tests.SceneSystem
             return violations.Distinct().ToArray();
         }
 
-        private static IEnumerable<Type> Expand(Type type)
+        internal static IEnumerable<Type> Expand(Type type)
         {
             yield return type;
             foreach (var nested in type.GetNestedTypes(BindingFlags.Public | BindingFlags.NonPublic))
@@ -178,11 +178,43 @@ namespace OneStarMaker.Tests.SceneSystem
 
         private static void ScanBody(MethodBase method, string ownNamespace, string at, List<string> violations)
         {
+            foreach (var instruction in ReadInstructions(method))
+            {
+                if (instruction.Error != null)
+                {
+                    violations.Add(at + ": " + instruction.Error);
+                }
+                else if (instruction.Member != null)
+                {
+                    CheckToken(instruction.Member, ownNamespace, at, violations);
+                }
+            }
+        }
+
+        /// <summary>IL の命令 1 つ。member の token を持つ命令は解いた Member か、解けなかった理由の Error を持つ。</summary>
+        internal readonly struct IlInstruction
+        {
+            public readonly OpCode Code;
+            public readonly MemberInfo? Member;
+            public readonly string? Error;
+
+            public IlInstruction(OpCode code, MemberInfo? member, string? error)
+            {
+                Code = code;
+                Member = member;
+                Error = error;
+            }
+        }
+
+        /// <summary>method の本体の命令を順に返す。本体が無い method（abstract・delegate など）は空。</summary>
+        internal static IReadOnlyList<IlInstruction> ReadInstructions(MethodBase method)
+        {
+            var instructions = new List<IlInstruction>();
             var body = method.GetMethodBody();
             var il = body?.GetILAsByteArray();
             if (il == null)
             {
-                return;
+                return instructions;
             }
 
             var typeArgs = method.DeclaringType is { IsGenericType: true } declaring ? declaring.GetGenericArguments() : null;
@@ -202,6 +234,8 @@ namespace OneStarMaker.Tests.SceneSystem
                     position += 1;
                 }
 
+                MemberInfo? member = null;
+                string? error = null;
                 switch (code.OperandType)
                 {
                     case OperandType.InlineField:
@@ -209,7 +243,16 @@ namespace OneStarMaker.Tests.SceneSystem
                     case OperandType.InlineType:
                     case OperandType.InlineTok:
                         var token = BitConverter.ToInt32(il, position);
-                        CheckToken(method.Module, token, typeArgs, methodArgs, ownNamespace, at, violations);
+                        try
+                        {
+                            member = method.Module.ResolveMember(token, typeArgs, methodArgs);
+                            error = member == null ? "unresolved token 0x" + token.ToString("X8") : null;
+                        }
+                        catch (Exception ex)
+                        {
+                            error = "unresolved token 0x" + token.ToString("X8") + " (" + ex.GetType().Name + ")";
+                        }
+
                         position += 4;
                         break;
                     case OperandType.InlineNone:
@@ -234,23 +277,15 @@ namespace OneStarMaker.Tests.SceneSystem
                         position += 4;
                         break;
                 }
+
+                instructions.Add(new IlInstruction(code, member, error));
             }
+
+            return instructions;
         }
 
-        private static void CheckToken(
-            Module module, int token, Type[]? typeArgs, Type[]? methodArgs, string ownNamespace, string at, List<string> violations)
+        private static void CheckToken(MemberInfo member, string ownNamespace, string at, List<string> violations)
         {
-            MemberInfo member;
-            try
-            {
-                member = module.ResolveMember(token, typeArgs, methodArgs)!;
-            }
-            catch (Exception ex)
-            {
-                violations.Add(at + ": unresolved token 0x" + token.ToString("X8") + " (" + ex.GetType().Name + ")");
-                return;
-            }
-
             switch (member)
             {
                 case Type type:

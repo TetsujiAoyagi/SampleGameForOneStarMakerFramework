@@ -28,6 +28,26 @@ namespace OneStarMaker.Foundation.DebugSocket
                         ObservationMicroseconds = payload.StreamingStats.ObservationMicroseconds,
                     };
 
+                case TelemetryPayloadShape.FrameInterval:
+                    return new DebugTelemetryPayloadV1
+                    {
+                        Shape = (byte)TelemetryPayloadShape.FrameInterval,
+                        TargetIdentity = payload.TargetIdentity,
+                        Stage = payload.Stage,
+                        UnityFrame = payload.FrameInterval.UnityFrame,
+                        FirstFrame = payload.FrameInterval.FirstFrame,
+                        LastFrame = payload.FrameInterval.LastFrame,
+                        ExpectedSlots = payload.FrameInterval.ExpectedSlots,
+                        ValidSlots = payload.FrameInterval.ValidSlots,
+                        MissingSlots = payload.FrameInterval.MissingSlots,
+                        IntervalMicroseconds = payload.FrameInterval.IntervalMicroseconds,
+                        MaxIntervalMicroseconds = payload.FrameInterval.MaxIntervalMicroseconds,
+                        FramesUnder25000 = payload.FrameInterval.FramesUnder25000,
+                        FramesUnder41667 = payload.FrameInterval.FramesUnder41667,
+                        FramesUnder58333 = payload.FrameInterval.FramesUnder58333,
+                        FramesAtLeast58333 = payload.FrameInterval.FramesAtLeast58333,
+                        TriggerProducerSequence = payload.FrameInterval.TriggerProducerSequence,
+                    };
                 case TelemetryPayloadShape.StreamingStats:
                     return new DebugTelemetryPayloadV1
                     {

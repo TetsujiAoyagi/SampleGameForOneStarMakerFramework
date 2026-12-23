@@ -99,6 +99,13 @@ S-9-4b の実装を反映した。Editor Play の実経路では Scene の phase
 
 この表は S-9-4a〜4d の入力である。実経路の run で「読めない」を確かめるためのスライスは置かない。
 
+### 3.2 S-9-4c の観測範囲
+
+S-9-4c（PR #324）は L4 の frame 間隔の度数と対象ロードの capture、L5 の欠測と Off の費用を実装した。詳細は [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md#フレーム間隔の度数とロード診断) と [CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md) を参照。
+
+描画あり Editor Built Play では Spring_Cell_0_3 の S=E=912 を確認した。同一 session の契機を照合し、600 slot の取得・保存欠測は 0/0、前・重なり・後は 479/2/119。結果を見た後に同一 frame のロードを許容する条件へ再凍結した。複数 frame にまたがる実ロードと Player の経路は未確認。境界の反例は合成テストで確認した。frame 間隔の伸びの原因は確定しない。
+
+Off では観測専用の値取得と組立を省く。Scene の状態計時、要求制御、既存 span の解放などは残る。局所的な対照・Off・Verbose の測定値は実アプリ全体の費用を表さない。全 EditMode 回帰は owner 判断で適用除外とし、対象の描画あり検証、反例、T0、必須 PR checks を採用した。対象外と統合後の全体状態は未確認。
 ## 4. 診断の問いと観測
 
 観測は、次の問いに答える分だけ持つ。L は全ゲーム、S は距離政策を使うゲームの問いである。
@@ -181,7 +188,7 @@ S-9 に入れる物と送る物:
 | **S-9-2** 政策の基準値と構造の guard | 政策 Tick の費用は候補数・Focus 数・desired 数にどう依るか。長い列でも構造の性質は保たれるか | なし（S-9-4b と並行） | **完了**（PR #239、2026-12-13）。test だけ |
 | **S-9-2-byte** S-9-2 の byte 計測経路 | Editor Mono で同期 Tick の managed byte を、既知割当の対照とともに測れるか | S-9-2 revision 4 の byte 以外の受入記録 | 1 スライス。test のみを想定し、A1 で実測の担当と範囲を確定 |
 | **S-9-4a** 政策の観測モデルと `StreamingStats`（完了、PR #319） | S1〜S3・S5 の値を、政策の計算を変えずに出し、DebugStudio で読めるか | S-9-2（検算に使う）、S-9-2-byte（byte 値または未成立の限界を受け取る）、S-9-4b（足す経路） | 1 スライス。Runtime の internal と Telemetry の name・payload |
-| **S-9-4c** frame の度数と capture、Off の費用 | L4 と L5 の後半に答えられるか | S-9-4b | 1 スライス |
+| **S-9-4c** frame の度数と capture、Off の費用（検証済み、PR #324） | L4 と L5 の後半に答えられるか | S-9-4b | 1 スライス |
 | **S-9-4d** asset の保持数の写し | L3 に答えられるか | S-9-4b | 1 スライス |
 | **S-9-5** 参照フライトと実経路での利用（Editor） | DebugStudio が保存した記録と CLI だけで、S-9 が実行時に提供すると決めた問い（§4）に答えられるか。出入りを繰り返しても寿命の契約は保たれるか | S-9-4a〜4d | 1 スライス。SampleGame の runtime に経路の再生だけを足す |
 | **S-9-6** Player での参照フライト | Player でも同じ記録が取れるか。frame・memory・絶対値は Player でどうか | S-9-5 | 1 スライス |
@@ -244,7 +251,7 @@ S-9-1 は欠番（取り下げ。§1 の改稿）。
 - 体積の中心は 2 件だけ確かめた。
 - Player の scripting backend、release の Player で frame ごとの確保を取れるかは未確認。
 - Content Directory の残数を読む口が無い、という点は調査した範囲での結論である。S-9-4b の A1 で取り直す。
-- span の分解能、並行ロード時の memory の帰属、Off の時の費用は読解で、測っていない。SceneTelemetry は Level で除外される場合も record と stage 文字列を組み立てる。費用と早期判定の要否は S-9-4c で扱う。
+- span の分解能と並行ロード時の memory の帰属は未測定。Off の観測専用処理は S-9-4c の対象経路で計数した。状態計時などの残存費用と実アプリ全体への一般化には制約がある。
 - alert 購読者の例外を握るか通知の順序を変更するかは未決。既存 span は例外により記録が出ない事がある。
 - 祖先や子として作られた Scene への保留 unload は、その identity の AddScene が保留を消費しない限り残り、以後の unload が AlreadyDeferred を返し続ける経路がある（静的読解）。
 - スライスの数と規模は、S-9a-1・2・2b の実績 1 件と読解からの概算である。

@@ -4,7 +4,6 @@ using System;
 using System.Collections.Generic;
 using System.Runtime.ExceptionServices;
 using System.Threading;
-using Cysharp.Text;
 using Cysharp.Threading.Tasks;
 using OneStarMaker.Foundation.Telemetry;
 using OneStarMaker.Runtime;
@@ -68,13 +67,17 @@ namespace OneStarMaker.Runtime.SceneSystem
         {
             ThrowIfClosed();
 
-            var requestStart = DateTime.UtcNow.Ticks;
-            var requestTimer = System.Diagnostics.Stopwatch.StartNew();
+            bool observeRequest = AppTelemetry.IsEnabled;
+            var requestStart = observeRequest ? DateTime.UtcNow.Ticks : 0;
+            var requestTimer = observeRequest ? System.Diagnostics.Stopwatch.StartNew() : null;
             // 相手の個体の連番（相手が無ければ 0）。照合で相手を固定した後に入る。
             long instanceSequence = 0;
-            void WriteOutcome(SceneUnloadOutcome outcome, bool success, TelemetryLevel level) =>
-                SceneTelemetry.Write(Foundation.Core.TelemetryStartType.SceneUnload, sceneIdentify, outcome.ToString(),
-                    requestTimer.Elapsed.TotalMilliseconds, requestStart, DateTime.UtcNow.Ticks, success, level, instanceSequence);
+            void WriteOutcome(SceneUnloadOutcome outcome, bool success, TelemetryLevel level)
+            {
+                if (requestTimer != null && AppTelemetry.IsEnabled)
+                    SceneTelemetry.Write(TelemetryBuilders, Foundation.Core.TelemetryStartType.SceneUnload, sceneIdentify,
+                        TelemetryBuilders.UnloadRequest(outcome, requestStart, requestTimer), success, level, instanceSequence);
+            }
 
             if (!_currentScenes.TryGetValue(sceneIdentify, out var pair)
                 || (expected != null && !ReferenceEquals(pair, expected)))
@@ -155,7 +158,7 @@ namespace OneStarMaker.Runtime.SceneSystem
             var success = false;
             var joined = false;
             var removeReturned = false;
-            var memBefore = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
+            var memBefore = span.HasValue ? CaptureTelemetryMemory() : default;
 
             try
             {
@@ -203,22 +206,19 @@ namespace OneStarMaker.Runtime.SceneSystem
             }
             finally
             {
-                var memAfter = RuntimeTelemetryMetadataFactory.CaptureMemorySnapshot();
-                var tags = RuntimeTelemetryMetadataFactory.ClassifyMemoryDelta(memBefore, memAfter, AppTelemetry.Thresholds);
-                if (tags.HasValue) AppTelemetry.NotifyBottleneck(
-                        ZString.Format(
-                            "[\u26a0 Scene] UnloadScene memory managed={0:F1}MB native={1:F1}MB {2}",
-                            RuntimeTelemetryMetadataFactory.GetManagedDeltaMb(memBefore, memAfter),
-                            RuntimeTelemetryMetadataFactory.GetNativeDeltaMb(memBefore, memAfter),
-                            sceneIdentify));
+                FinishUnloadSpan();
+            }
 
-                // Contract v3: Unload も SceneLoad と同じ TimingMemory payload 形に揃える。
-                var (metadata, payload) = RuntimeTelemetryMetadataFactory.CreateTimingMemoryTelemetry(
-                    memBefore,
-                    memAfter,
-                    targetIdentity: sceneIdentify, stage: (joined && (!removeReturned || success) ? SceneUnloadOutcome.Joined : success ? SceneUnloadOutcome.Completed : SceneUnloadOutcome.Failed).ToString());
+            void FinishUnloadSpan()
+            {
+                if (!SceneTelemetry.CanBuildSpan(TelemetryBuilders, span, success))
+                    return;
 
-                AppTelemetry.FinishSpan(span, metadata, success, telemetryLevel, tags, payload.WithInstanceSequence(instanceSequence));
+                var memAfter = CaptureTelemetryMemory();
+                var built = TelemetryBuilders.UnloadSpan(memBefore, memAfter, sceneIdentify,
+                    joined && (!removeReturned || success) ? SceneUnloadOutcome.Joined : success ? SceneUnloadOutcome.Completed : SceneUnloadOutcome.Failed,
+                    instanceSequence, notify: true);
+                TelemetryBuilders.FinishSpan(span, built.Metadata, success, telemetryLevel, built.Tags, built.Payload);
             }
         }
 
