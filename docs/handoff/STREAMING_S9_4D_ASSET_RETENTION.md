@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 1、A3 統合案）
+- status: `A`（revision 2、外部計画レビュー 1 巡目反映）
 - branch: `codex/s9-4d-asset-retention`
 - task: `s94d`
 - implementation base commit: `4bfbe8e66b7722c5d5301355c0b716dfaf7fb375`
@@ -16,19 +16,19 @@
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1 / §9
 - Phase A snapshot: 未生成。凍結担当が固定し B / C / 監査担当へ取得案内を渡す。
 - Phase B result snapshot / 判定 evidence / C′ blind bundle: 未生成。各工程の出口で必要な相手へ取得案内を渡す。
-- 引継ぎ票: Phase A の外部計画レビューで Draft PR の計画と該当コードを確認し、A3 統合担当が所見を反映する。owner の凍結判断まで B は待機。
+- 引継ぎ票: Phase A の外部計画レビュー。1 巡目の指摘解消と revision 2 の差分を確認し、残る指摘の採否を記録する。owner の凍結判断まで B は待機。
 
 ## 1. 目的と対象外
 
 - 目的: Scene や明示的な所有者が資産を手放した後、まだ誰が何件保持し、Content Directory に何件の token と登録 session が残るかを、DebugStudio の保存記録から時系列で判断できるようにする。
 - 利用者: OSM を使うゲームの開発者と、開発者に代わって DebugStudio の保存記録を読む診断担当。
-- 対象外: native の物理常駐・Unity Object 数・memory bytes の測定、任意の時点の完全な操作履歴、残数からのリーク自動認定、保持資産のキー一覧、資産寿命や解放の修正、専用 UI・録画コマンド、Player 検証、参照フライト。既存の `osm.scenes` の管理集合と Scene の記録を併読する。
+- 対象外: native の物理常駐・Unity Object 数・memory bytes の測定、任意の時点の完全な操作履歴、残数からのリーク自動認定、保持資産のキー一覧、資産寿命や解放の修正、専用 UI・録画コマンド、Player 検証、参照フライト。Scene 個体の境界には Verbose の保存記録を使う。`osm.scenes` は実機 fixture の事前・事後の確認に使う。
 - 現況: [Program §4 の L3 と §9](STREAMING_S9_PROGRAM.md) の担当。依存の S-9-4b は PR #234 でマージ済み。S-9-4a #319 と S-9-4c #324 もマージ済み。後二者の新機能は依存に加えない。`IAssetDiagnostics.GetOwners` はキー指定、`GetOwnedAssets` は owner 指定で元キーを重複排除する。`AssetRegistry` 自身には取得ごとの `LoadedAsset.Owners` と registry entry がある。`ContentDirectorySession` には `_liveTokens`、`_pendingOperations`、後始末の再試行、`ContentDirectoryLayers` の登録台帳があり、App の `AssetManagement` には現在 attach されている port が 0 または 1 つある。`TelemetryLevel`、DebugSocket、DebugStudio 保存、CLI のセッション・名前検索は既存経路を使える。production の標準 initializer は resident cache を構築しない。
 - UC ごとの入力
 
 | 操作 | 誰がいつ選ぶもの | 機械が決めるもの | 目的との関係 |
 |---|---|---|---|
-| 観測する | 開発者が既存の DebugSocket 保存設定と Telemetry Level を選ぶ | 既定の Summary/Verbose で採取。対象 owner、session、保持数は既存台帳、採取間隔は既定値から決まる | 対象を事前宣言せず、解放後に残った owner を探せる |
+| 観測する | 開発者が既存の DebugSocket 保存設定と Telemetry Level を選ぶ | 既定の Summary/Verbose で採取。対象 owner、session、保持数は既存台帳、採取間隔は既定値から決まる | 対象を事前宣言せず、解放後に残った owner を探せる。Scene 個体の終了と重ねる場合は Verbose を選ぶ |
 | 保存記録から調べる | 診断担当が保存ファイルと session を選ぶ。個別検索では既存の名前・対象フィルタを使える | CLI の保存行に対象 owner、観測時点と集約件数が含まれる | 同一 Play の前後を比較し、再起動や古いファイルの値を混ぜない |
 
 ## 2. 意思決定と受け入れ境界
@@ -40,7 +40,7 @@
 - **I1 所有の意味**　同じ資産の共有、最後の解放、Scene/Bind の一括解放、cache 退避で、owner の取得数と registry entry 数、directory token 数が混同されない。範囲は `Acquire`、`Release`、`ReleaseSceneOwned`、`ReleaseGameObjectOwned`、`ReleaseAllAssets`、`ReleaseOrStore`、`TryTake`。既存の違反した handle 再解放、OSM 外のロードは検査対象外。
 - **I2 Directory の境界**　空の attached session、未 attach、後始末中、観測できない port が同じ成功の 0 に見えない。attach、明示 close の ResourcesInUse、native release/unregister 失敗、取消後の後始末、Play 停止の detach が主張を崩しうる。範囲は `AssetManagement.ContentDirectory`、session と layers の現在の ledger。起動前に失敗した未 attach 登録や detach 後の process-wide rollback 台帳はここから観測しない。
 - **I3 観測の影響**　Off で採取、行/ID の構築、sink 呼び出しを行わず、採取の有無で所有・解放・登録の結果が変わらない。候補経路は tick 登録・解除、sink 例外、Play の再開、Unity main thread からの読み取り。OSM の既存 lifetime 操作と他の telemetry の費用は残る。
-- **I4 欠測**　保存行の欠落、session の混入、観測間の一過性の変化は、完全な 0 または解放完了の証拠として扱われない。CLI の 0 件、レベル切替、接続前、rolling と queue drop が該当する。
+- **I4 欠測**　保存行の欠落、session の混入、観測間の一過性の変化は、完全な 0 または解放完了の証拠として扱われない。CLI の 0 件、レベル切替、接続前、rolling と queue drop が該当する。`LoadSceneScopedAssetAsync` が unload 後に完了して `AssetRegistry.Acquire` すると、解放後の一標本が 0 でも後続標本は正になる。`WaitWhileAppendingAsync` の待機は `BeginOperation` より前にあり、Directory の pending 0 だけではこの破れを除外できない。
 - **E1**　保持時点、解放後の時点それぞれの owner と directory の保持数を明示した保存行を、既存 CLI で比較できる。AssetRegistry と Directory の両方に相互に独立した意味を持たせる。
 
 ### 受け入れ条件
@@ -48,17 +48,18 @@
 | 条件 | 観測するもの |
 |---|---|
 | AC1（I1） | `registryEntries` は registry のアセット/instantiate entry の件数（Scene 本体は別）。`ownerRefs` は `LoadedAsset.Owners` の出現回数。同一 owner の同一資産の二重 Acquire は 2、別 owner と共有する同一 entry は 1。App/Manual/Scene(identity)/Bind(entityId) ごとに数え、所有区分別の合計を保持する。App と共有する Scene の解放で Scene は 0、App は残る。最後の owner がなくなり cache に退避した時は registry 0、cache entry は 1。cache 無構成時と構成済み空は別状態。Bind は GameObject を値に持たず ID を文字列化する。各 entry の Owners 数と RefCount の不一致を記録し、その採取を残留なしの判定に使わない。異なる entry 間の差分を相殺しない。 |
-| AC2（I2） | 現在の port なしは `NotAttached` と attached session 0。付いているが観測用の値が取れなければ `Unavailable` と session/token 等を省略。未解除 layer 数は `Registered && !Unregistered`。観測可能な session の登録 session 数は未解除 layer が一つ以上なら 1、それ以外は 0。attach と予約返却処理の正常完了確認（`reservationReturnConfirmed`）を別欄にする。全 layer 解除後に返却が例外で終わった場合は登録 session 0、返却正常完了未確認と記録する。この値から gate の登録または OS lease の実残存は推定しない。live token は session が引き渡した token の残りであり asset/instance/scene/cache を横断する。取消が先なら pending と失敗 cleanup を別欄で数え、live 0 のみで静穏と判断しない。解除が失敗してまだ attach されていれば、未解除 layer 数・予約返却確認・閉鎖失敗・後始末の数をそれぞれ読める。`Observed` の中で閉鎖済み（返却処理の正常完了確認あり）・停止中・障害・受付中を区別する。表示状態は `Closed` → `CloseFailed` → `Faulted` → `Stopping` → `Accepting` の優先順。閉鎖済み以外も未解除登録と返却正常完了の確認値を併記し、pending の 0 は供給 worker の停止完了を意味しない。明示 close 成功後の detach を別の時点で読める。 |
-| AC3（I3） | main thread の App 常駐の UpdateSystem 要素が、最初の登録活性化以降、単調な非スケール時間で 1 秒以上間隔を空け（最大 1 回/フレーム、停止からの埋め合わせなし）、LateUpdate で読む。観測のために寿命の経路に変更や通知を足さない。Off では Level を見る分岐まで。レベル復帰時に新しい時点を読む。dispose は同期で tick を無効にしてから登録解除する。sink の障害は観測の欠測になり、資産操作を誘発しない。App の lifetime は通常の UpdateSystem gate で初回だけ活性化を待ち、以降は Scene の退場や Gameplay pause で sampler を停止しない。起動で強制的な全登録 activate を行わない。 |
-| AC4（I4/E1） | `AssetRetention` Sample を現行 v3 envelope と新規用途別 shape で保存。各採取の `sessionId` + `traceId` と frame を共通にし、各行は異なる producer sequence。Summary 1 行に App/Manual/Scene/Bind の取得数合計を載せる。Scene と Bind は各区分について個別 owner が 64 以下なら正の取得数の行を出し、上限超過ならその区分の個別行を省いて Summary に欠測理由を載せる。1 採取は最大 129 行（既定 socket queue 1024、配達の保証は別）。完全性の読み方は下記。snapshot 間の一過性の変化、Play 停止後、process 全体の native 予約は記録の範囲外。 |
-| AC5（E1） | Installed Built Play で、App が保持する Directory の bootstrap map を同じ key/表現で `AssetOwner.Scene("Title")` として 1 回取得し、保持中の採取を保存した後に、既存の SceneDirector 入口からその Title を unload する。追加取得の前後で Title の取得数が +1、App 件数・registry entry 数・Directory token 数は同じ。該当個体の unload 成功後の完全な採取で Title は 0、App の既存保持と Directory session は残る。Scene 本体も解放されるので、問うのは unload 後の token の絶対差ではなく、App の map を含む live token が残ること。Manual/Bind、Directory close/失敗の厳密な系列は AC1/AC2 の限定テストで確認する。 |
+| AC2（I2） | 現在の port なしは `NotAttached` と attached session 0。付いているが観測用の値が取れなければ `Unavailable` と session/token 等を省略。未解除 layer 数は `Registered && !Unregistered`。観測可能な session の登録 session 数は未解除 layer が一つ以上なら 1、それ以外は 0。attach と予約返却処理の正常完了確認（`reservationReturnConfirmed`）を別欄にする。全 layer 解除後に返却が例外で終わった場合は登録 session 0、返却正常完了未確認と記録する。この値から gate の登録または OS lease の実残存は推定しない。live token は session が引き渡した token の残りであり asset/instance/scene/cache を横断する。取消が先なら pending と失敗 cleanup を別欄で数え、live 0 のみで静穏と判断しない。解除が失敗してまだ attach されていれば、未解除 layer 数・予約返却確認・閉鎖失敗・後始末の数をそれぞれ読める。`Observed` の中で閉鎖済み（返却処理の正常完了確認あり）・停止中・障害・受付中を区別する。表示状態は `Closed` → `CloseFailed` → `Faulted` → `Stopping` → `Accepting` の優先順。閉鎖済み以外も未解除登録と返却正常完了の確認値を併記し、pending の 0 は供給 worker の停止完了を意味しない。明示 close が成功すると同じ同期区間で detach する。標本は以前の attached 状態から直接 `NotAttached` へ移り得る。`Closed` は観測時点でも attach されていた場合だけ取り得る。`NotAttached` 単独から、初めから未 attach、明示 close、Play 停止のどれだったかは判定できない。渡した token の native Release が失敗すると live token と失敗 cleanup の両方に同じ対象が残り得る。欄はそれぞれの台帳の数で、合算しない。 |
+| AC3（I3） | main thread の App 常駐の UpdateSystem 要素が、最初の登録活性化以降、単調な非スケール時間で 1 秒以上間隔を空け、LateUpdate で最大 1 回/フレーム採取する。初回、Off からの復帰、保存上の値が変わった最初の採取、前回発行から 10 秒以上経った最初の採取だけで全行を発行する。停止からの埋め合わせは行わない。変化比較は直前に発行した値と行順に依らない owner 件数で行い、frame・時刻・ID と上限で省略した明細は比較対象外。二つの採取の間で起きて元に戻った変化は記録に現れない。出力を抑えている間も最大 1 Hz の台帳走査は残る。観測のために寿命の経路に変更や通知を足さない。Off は Level を確認して発行再開の印だけを更新する。時計、採取、比較、相関 ID と sink には到達しない。レベル復帰時は再開の印を次の許可された採取まで保持し、その標本を内容にかかわらず発行する。短時間に Off/有効を切り替えても 1 秒の採取間隔を守る。dispose は同期で tick を無効にしてから登録解除する。sink の障害は観測の欠測になり、資産操作を誘発しない。App の lifetime は通常の UpdateSystem gate で初回だけ活性化を待ち、以降は Scene の退場や Gameplay pause で sampler を停止しない。起動で強制的な全登録 activate を行わない。 |
+| AC4（I4/E1） | `AssetRetention` Sample を現行 v3 envelope と新規用途別 shape で保存。発行した採取の `sessionId` + `traceId` と frame を共通にし、各行は異なる producer sequence。Summary は同じ App/session 内で発行ごとに 1 増える `snapshotSequence`（初回 1）と、初回または Off を観測してからの再開を示す `observationRestarted`、App/Manual/Scene/Bind の取得数合計を持つ。連番は発行の試行前に採番し、出力を省く採取では増やさない。Scene と Bind は各区分について個別 owner が 64 以下なら正の取得数の行を出し、上限超過ならその区分の個別行を省いて Summary に欠測理由を載せる。1 発行は最大 129 行。変化が続く場合は最大 1 Hz の発行が続き、保持枠と rolling の上限による喪失は起こり得る。完全性の読み方は下記。snapshot 間の一過性の変化、Play 停止後、process 全体の native 予約は記録の範囲外。 |
+| AC5（E1） | Installed Built Play で、App が保持する Directory の bootstrap map を同じ key/表現で `AssetOwner.Scene("Title")` として 1 回取得し、保持中の採取を保存した後に、既存の SceneDirector 入口からその Title を unload する。追加取得の前後で Title の取得数が +1、App 件数・registry entry 数・Directory token 数は同じ。Verbose の保存行から該当個体の `ScenePhase/AfterUnloading` を結べることと、unload 成功後の完全な採取でその時点の Title は 0、App の既存保持と Directory session が残ることを確認する。Scene 本体も解放されるので、問うのは unload 後の token の絶対差ではなく、App の map を含む live token が残ること。Manual/Bind、Directory close/失敗の厳密な系列は AC1/AC2 の限定テストで確認する。 |
 
 ### 保存行の読み方
 
 1. `--session` と `--name AssetRetention` で今回の全 rolling file を読む。正確な同一行の再読は CLI の既存 producer identity で畳まれる。CLI の終了 0、`--target` で選んだ一部の行、空の結果のいずれからも完全性は決めない。
 2. 同じ `sessionId` と `traceId` でまとめ、`AssetRetention` の新しい Shape と Sample のみを対象にする。有効な Summary がちょうど 1 個で、必要フィールドと採取 frame が揃い、registry の不整合が無いことを確認する。枠全体の Summary が欠ければ、その時点を不明として扱う。
 3. ある owner の不在を 0 と読むには、その区分が明示的に完全で、予定の一意なキー数、実際の行数、取得数の和が Summary と一致することが必要。Scene/Bind のキーは stage と target の組で、同じ採取の別 producer sequence に同じ owner が出たら（値が同じでも）不成立。その区分の余分な行、欠落、別 frame、件数不正、欠測を無視して 0 としない。上限超過時も Summary の区分別合計は読めるが、その区分の個別 owner は不明。
-4. Scene の解放を読む場合は同じ session の該当個体の `SceneUnload/Completed` と管理集合を使い、解放完了フレームより後、同じ identity が再入する前の完全な採取を選ぶ。Scene registry の owner キーは identity 単位。世代の境界を既存の Scene 記録で確かめられなければ個体単位の結論を保留する。Manual/Bind の変化は二つの採取間に幅を持つ。
+4. Scene 個体の境界を読む場合は Verbose を使う。単一 Director と確かめた記録で、対応する session・Scene identity・`instanceSequence` の保存済み `ScenePhase/AfterUnloading` を終了境界とし、その行の end frame より後の完全な標本を読む。直接の unload では `SceneUnload/Completed` も同じ個体に照合するが、要求が正常に返った事だけを示す。`AfterUnloading` 行には `directorObservationId` が無く、`instanceSequence` は Director ごとの連番。複数 Director の可能性を排除できない場合、Summary だけの場合、終了行が欠けた場合、次の個体の開始前と確認できない場合は、Scene identity の観測時点の件数までを報告する。Manual/Bind の変化は二つの採取間の変化として報告する。
+5. 1 標本の 0 はその frame の台帳の値。終了後から、再入直前または記録の終端までの観測範囲にある**全ての完全な標本**を読む。1 つでも正なら観測された残留とし、0 → 1 を解放成功の根拠にしない。全て 0 なら「確認できた標本では 0」と読む。標本が無い、`snapshotSequence` の飛び、明細の欠損、Off 復帰、前後境界の欠落があれば、その区間を連続した 0 と扱わない。先頭・末尾の標本ごとの欠落や標本間の一過性の値は分からない。Addressables の未完了数、Directory の追加待ちや AM の gate 待ちはこの観測範囲外。既存の `_inFlight` は key 単位であり、この用途で要求総数や owner 別の終端を表さない。Directory の pending 0 から未完了の取得なしとは推定しない。
 
 - 分割の判断: owner と Directory は別々の台帳で読む。同じ問いの時点を答える一連の発行・保存が成立条件であり、縦に分割すると残りの所在を判別できないので 1 スライスにする。
 - 後続: S-9-5 は対象 Scene と参照フライトを通した読み方、S-9-6 は Player、S-9-7 は改善の判断。より短い残留、物理常駐、OSM の外側の保持は S-9 program §10 の再評価に送る。
@@ -74,51 +75,62 @@ Unity のパスは `unity/Assets/OneStarMaker/Scripts/` から。新規 Unity �
 | `Runtime/AssetManagement/Internal/AssetRegistry.cs`、`Runtime/AssetManagement/AssetManagement.Retention.cs`（新規）、`Runtime/AssetManagement/Internal/AssetRetentionSnapshot.cs`（新規） | Registry に owner の走査と値の集計。Kind/ID へ投影し、BoundObject を含む AssetOwner 自体を集計キーにしない。AssetManagement の partial が同一 stack で cache と Directory の値を付けて immutable snapshot を返す。App/Manual/Scene/Bind の所有元は既存台帳。backend を呼ばず公開 C# API は増やさない。 | 225 +40、0 +45、0 +65。既存 asset/owner fixture と実装作法の同じ境界に置く。 |
 | `Runtime/AssetManagement/Cache/IAssetResidentCache.cs`、`Runtime/AssetManagement/Cache/AssetResidentCache.cs` | cache が持つ entry count の内部読み取り。未実装 port は不明を返す。対象を退避したままの owner 数と区別する。 | 29 +4、282 +3。cache 実体を使う AC1。 |
 | `Runtime/AssetManagement/Internal/IContentDirectoryBackend.cs`、`Runtime/BuildContent/ContentDirectorySession.cs`、`Runtime/BuildContent/ContentDirectoryLayers.cs` | port に任意の内部 snapshot を足す。Session は既存 token/pending/cleanup count と状態だけ、layers は既存 lock 下で未解除の登録数と予約返却状態だけを値で返す。登録ポリシー、lease、アクティブ session は従来の所有者に残る。 | 39 +12、775 +15、703 +17。大きい既存 2 型の変更は持っている状態の読み口だけ。別の登録/解放サービスに分割しない。Fake native の失敗と実 built の取得で検証。 |
-| `Runtime/AssetManagement/AssetRetentionTelemetry.cs`（新規）、`Runtime/AssetManagement/AssetRetentionSampler.cs`（新規） | 前者は snapshot を v3 Sample に写す薄い adapter。後者は App 寿命の Tick/頻度と停止だけを担当。どちらも Registry や native を操作しない。分類/集計は adapter に持たせない。 | 0 +95、0 +90。静的な record 変換と時刻を注入するテスト、既存 UpdateSystem 経路。 |
+| `Runtime/AssetManagement/AssetRetentionTelemetry.cs`（新規）、`Runtime/AssetManagement/AssetRetentionSampler.cs`（新規） | 前者は snapshot を v3 Sample に写す薄い adapter。後者は App 寿命の Tick/頻度と停止だけを担当。どちらも Registry や native を操作しない。分類/集計は adapter に持たせない。 | 0 +110、0 +125。静的な record 変換と時刻を注入するテスト、既存 UpdateSystem 経路。 |
 | `Runtime/Bootstrap/AbstractApplicationInitializer.cs`、`Runtime/Bootstrap/FrameworkServiceSet.cs` | diagnostics の App 要素を一度登録し teardown で asset と coordinator より前に止める。標準の `UpdateSystemRuntime.RegisterElement` を使い、SceneDirector の bind と最初の Scene の間に 1 回登録する。専用の内部 layer ID（`OneStarMaker.AssetRetention`、順序 70）は Gameplay pause と共有せず、既存レイヤーの仕様や順は維持する。最初の安定 frame の通常 gate に従う。登録失敗では診断を使えないことをログに残し、app 起動を止めない。停止時は所有 coordinator の registration を、先に sampler を無効化した後で外す。 | 1555 +8、98 +7。initializer は配線追加だけ、fixture で登録と無効化の境界を確認。 |
 | `Foundation/Telemetry/TelemetryEnums.cs`、`Foundation/Telemetry/TelemetryPayload.cs`、`Foundation/Telemetry/AssetRetentionFields.cs`（新規）、`Foundation/Telemetry/JsonFileTelemetrySink.cs` | StartType と Shape に末尾追加し、`TelemetryKindRules` で AssetRetention の既定を Sample にする。用途のフィールド群を Value に保持する。既存 enum 値、common envelope、既存公開メソッドの署名を維持する。Foundation と Runtime の境界に必要な DTO と factory は FrameInterval と同じ公開面に限定し、台帳・取得 API は内部に置く。Shape ごとの nullable を維持し、logger の構造化出力も同じ意味。 | 既存 enum +2、412 +28、0 +55、203 +35。payload copy と nullable を roundtrip で確認。 |
-| `Foundation/DebugSocket/DebugTelemetryPayloadV1.cs`、同 `.Mapping.cs`、`tools/DebugStudio/src/DebugStudio.Contracts/Protocol/DebugTelemetryPayloadV1.cs`、`tools/DebugStudio/src/DebugStudio.App/Core/Stores/TelemetryStore.cs`、同 App `Core/Services/TelemetryRecordExportMapper.cs`、`tools/DebugStudio/src/DebugStudio.Export/Models/TelemetryExportPayload.cs` | 現行 v1 DTO の optional property と copy/export を通す。Unity から型の依存を追加しない。DebugStudio CLI 自体は payload raw 行を通す。 | 174 / 131 / 173 / 323 / 222 / 106 に各 +15〜36。既存 FrameInterval の通し方と同じ責務で追加、巨大な既存 mapper/store から別責務を切り出す変更は伴わない。.NET roundtrip/export/query。 |
+| `protocol/debugsocket/envelopes/debug_telemetry_payload_v1.yaml`、生成物の Unity `Foundation/DebugSocket/DebugTelemetryPayloadV1.cs` と `tools/DebugStudio/src/DebugStudio.Contracts/Protocol/DebugTelemetryPayloadV1.cs` | wire の正本は YAML。既存 ID と型を維持し末尾に optional key を加え、`tools/protocol-codegen` で両 DTO を再生成する。生成物の手編集禁止。 | YAML に optional 欄分の行を追加。生成物 174 / 173 行の増分は generator が決める。codegen check と双方の golden test。 |
+| `protocol/debugsocket/fixtures/proto00/` の `debug_telemetry_payload_streaming_stats_v1.hex`、`debug_telemetry_envelope_streaming_stats_v1.hex`、`framed_telemetry_envelope_streaming_stats_v1.hex` | 現行 serializer が出す配列長・末尾 nil と frame 長の変化を照合する 3 fixture を更新する。既存のデータ欄は保持する。旧 TimingMemory golden は維持し、旧配列を decode した新欄は null を確認。 | 各 1 行置換。両側の `ProtocolGoldenCrossContractTests` が所有する。 |
+| `Foundation/DebugSocket/DebugTelemetryPayloadV1.Mapping.cs`、`tools/DebugStudio/src/DebugStudio.App/Core/Stores/TelemetryStore.cs`、同 App `Core/Services/TelemetryRecordExportMapper.cs`、`tools/DebugStudio/src/DebugStudio.Export/Models/TelemetryExportPayload.cs`、同 Export `Elastic/ElasticTelemetryIndexTemplateDefinition.cs` | Unity 側の用途変換と DebugStudio の copy/export、Elastic の mapping に optional 欄を通す。CLI は従来どおり保存行を抽出する。Elastic は項目の型と export までを対象にし、接続や本番 ingest は検証範囲外。 | 131 / 323 / 222 / 106 / 213 行に各 +15〜43。既存 FrameInterval と同じ責務に追加。Unity roundtrip、App/CLI、Elastic 型検査。 |
 | `unity/Assets/OneStarMaker/Tests/AssetManagement/AssetRetentionTests.cs`、`unity/Assets/OneStarMaker/Tests/Editor/Build/ContentDirectorySessionTests.Retention.cs`、`tools/DebugStudio/tests/DebugStudio.App.Tests/AssetRetentionExportTests.cs`（新規）、`tools/DebugStudio/tests/DebugStudio.Cli.Tests/TelemetryNdjsonReaderTests.cs` | 恒久 fixture。native fake の手元の観測、同じ件数への roundtrip と null/0、CLI の保存行検索と typed payload の重複。 | 0 +240、0 +180、0 +100、373 +65。既存 test assembly 内。 |
-| `tools/Harness/s94d-asset-retention.ps1`（新規）、Telemetry v3 / CLI README | Scenario モジュールで実経路だけを検証する driver と、行の意味・欠測の読み方。 | 0 +150〜260、既存 docs に各 +20〜40。S-9-4a/c の必要な入口を使い、既存 driver のケースをコピーした専用基盤は作らない。 |
+| `unity/Assets/OneStarMaker/Tests/Foundation/TelemetryEnvelopeRoundtripTests.cs`、同 `AppLoggerFactoryJsonTests.cs` と `ProtocolGoldenCrossContractTests.cs`、`tools/DebugStudio/tests/DebugStudio.Contracts.Tests/ProtocolGoldenCrossContractTests.cs`、同 tests の `DebugStudio.Export.Tests/Elastic/ElasticArtifactWriterTests.cs` | Unity の用途変換から MessagePack と file sink に至る 0 / null、旧 golden decode、Elastic mapping の出力型を検証する。 | 既存 fixture に各 +5〜55。両 decoder の互換性と sink の値分岐を確認。 |
+| `tools/Harness/s94d-asset-retention.ps1`（新規）、`tools/Harness/s94a-streaming-stats.ps1` | wrapper が `-AssetRetention` と `-SmokeOnly` を渡す。481 行の共通 driver に新しい mode と Title の操作・観測を担う独立した関数を追加する。listener・rolling・CLI・Scenario の既存関数を同じ driver から使う。既存 2 mode の read・quit・復元を維持し、AssetRetention mode は InGame へ進まない。SmokeOnly は Title の変更操作だけを省き、共通の終了・flush・rolling tail 取得・CLI を通す。操作が失敗した場合も、取得できる原記録を保存してから失敗を伝える。 | wrapper 0 +13、共通 driver 481 +100〜150。500 行を超えるが、既存の process/配線を二重化せず、今回の UI 操作と相互排他の mode に閉じる。 |
+| `tools/Harness/tests/S94aListeners.Tests.ps1`、`tools/Harness/tests/S94cFrameTelemetry.Tests.ps1` | 既存関数の定義位置と署名を維持するので AST 抽出テストは変更不要。新 mode の経路は専用 checkout の dry run と実機 case で検査する。 | 既存 +0。両 offline test は実行する。 |
+| Telemetry v3 / CLI README | 行の意味・欠測・Scene 個体の条件、Directory の状態の読み方、保存枠を説明する。 | 既存 docs に各 +20〜45。 |
 
 ## 4. 実装計画
 
 1. 所有者、registry、cache、attached Directory の immutable 値を作る。列挙は Unity main thread の非 await 区間で一回。Session の値は既存の同期/Volatile 読み範囲内で読み、layers では未解除数と返却処理の正常完了確認を既存の同じ lock 区間から得る。native 割り込みや backend callback は対象外。registry の owner 探索に `GetOwnedAssets` を全 owner 分繰り返さない。
-2. Level ゲートと App 寿命の sampler を配線。capability が無い port ではそのブロックを欠測とする。Summary と owner 行の意味が混ざらない optional payload mapping を足す。Summary は registry entry、区分別取得数/個別行数または欠測理由/RefCount 整合、cache 状態/件数、directory 状態/session 数/token 数/未解除 layer 数/pending 操作/失敗 cleanup を持つ。owner 行は stage に Scene または Bind、target に Scene identity または Bind ID、所有取得数を持つ。64 を超えた区分の辞書を拡張しない。区分の合計と整合の検査は全 entry で続ける。スナップショットに GameObject、backend、session、asset key を保持しない。sample trace は既存 ID 生成口から取得する。
-3. 既存保存モデルと CLI で `AssetRetention` を検索する。runtime 側の診断 command や UI は対象外。
-4. B から A に返す条件: 新しい寿命、ロック、§3 を超える公開 API または asmdef 参照、登録所有者または Scene/Asset の release フローに変更が要る場合。観測だけで既存台帳の意味を満たせない場合も返す。Unity C# は `#nullable enable`、Unity Object の破棄判定は overloaded null 比較、同期区間の read を main thread に限定、Game/Editor の依存追加なし。
+2. Level ゲートと App 寿命の sampler を配線。capability が無い port ではそのブロックを欠測とする。Summary と owner 行の意味が混ざらない optional payload mapping を足す。Summary は registry entry、区分別取得数/個別行数または欠測理由/RefCount 整合、cache 状態/件数、発行した標本の連番と再開、directory 状態/session 数/token 数/未解除 layer 数/pending 操作/失敗 cleanup を持つ。owner 行は stage に Scene または Bind、target に Scene identity または Bind ID、所有取得数を持つ。64 を超えた区分の辞書を拡張しない。区分の合計と整合の検査は全 entry で続ける。スナップショットに GameObject、backend、session、asset key を保持しない。sample trace は既存 ID 生成口から取得する。
+3. YAML を更新して両 DTO を再生成し、既存型の未設定が null のまま届くことを golden と roundtrip で確認する。DebugStudio の保存・Elastic mapping を揃え、既存 CLI で `AssetRetention` と `ScenePhase` を検索する。runtime 側の診断 command や UI は対象外。
+4. 共通 Built Play driver に AssetRetention mode を配線し、既存 mode の offline test、今回の dry run、別担当の実機で確認する。
+5. B から A に返す条件: 新しい寿命、ロック、§3 を超える公開 API または asmdef 参照、登録所有者または Scene/Asset の release フローに変更が要る場合。観測だけで既存台帳の意味を満たせない場合も返す。Unity C# は `#nullable enable`、Unity Object の破棄判定は overloaded null 比較、同期区間の read を main thread に限定、Game/Editor の依存追加なし。
 
 ## 5. テストとレビュー計画
 
 - 差し戻しの起点 filter: `OneStarMaker.Tests.AssetManagement.AssetRetentionTests|OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests`。既存の owner/cache と affected mapper テストを差分の参照から加える。
-- 判定必須 Unity 限定 run は `pwsh tools/run-tests.ps1 -WithGraphics -Filter <下記 5 leaf の完全名を正規表現でリテラルにして末尾にアンカーを付け、| で連結したもの>`。XML で名指しの leaf と Passed を確認する。合成 frame の時刻は注入、待機は既存の gated UniTask。
+- 判定必須 Unity 限定 run は `pwsh tools/run-tests.ps1 -WithGraphics -Filter <下記 11 leaf の完全名を正規表現でリテラルにして末尾にアンカーを付け、| で連結したもの>`。XML で名指しの leaf と Passed を確認する。合成 frame の時刻は注入、待機は既存の gated UniTask。
 
 | 条件 | テストの完全名・機械証拠 |
 |---|---|
 | AC1 | `OneStarMaker.Tests.AssetManagement.AssetRetentionTests.SnapshotCountsSharedAndReleasedOwners`（App/Manual/Scene/Bind、重複、解放、cache、Owner と RefCount の不一致、区分ごとの 64/65 境界） |
 | AC2 | `OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests.RetentionSnapshotDistinguishesUnavailableLiveAndClosed`、`OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests.RetentionSnapshotPreservesFailedAndCanceledCleanup`（AM 越しに未添付・観測不可・attach、受付停止と worker 待ち、unregister 失敗、retry、detach、Play 停止を読む。fake native の call 列と、取消 → pending → cleanup 失敗 → retry、全 layer 解除後の返却例外は純粋値の分類 fixture に分け、登録 session 0、CloseFailed、返却正常完了未確認を検査。予約の故障を注入する新しい寿命 seam は加えない） |
-| AC3 | `OneStarMaker.Tests.AssetManagement.AssetRetentionTests.SamplerSkipsOffAndStopsOnDispose`（Level/時計、間隔、再開と dispose）と `OneStarMaker.Tests.AssetManagement.AssetRetentionTests.RegisteredSamplerStartsWithStableActivationAndStopsBeforeAppRelease`（実 coordinator 登録、初回 gate、pause、dispose、同じ backend trace） |
-| AC4 | .NET `AssetRetentionExportTests` と `TelemetryNdjsonReaderTests` の保持数用 fixture。null/0 と新規 Shape の全 property、既存 Shape、セッション選択、同一 producer identity の同値重複と新規フィールドだけが違う競合、欠落ケースで CLI が返す元の行を検査する。完全性の判断は CLI テストに仮定せず、AC5 の判定担当が上記の読み方で行う。 |
+| AC3 | `OneStarMaker.Tests.AssetManagement.AssetRetentionTests.SamplerSkipsOffAndStopsOnDispose`（Level/時計、1 Hz 上限、初回・変化・10 秒の再発行、行順だけの変化を抑制、1 秒未満の Off 復帰でも間隔を維持、標本連番と dispose）と `OneStarMaker.Tests.AssetManagement.AssetRetentionTests.RegisteredSamplerStartsWithStableActivationAndStopsBeforeAppRelease`（実 coordinator 登録、初回 gate、pause、dispose、同じ backend trace） |
+| AC4 Unity 変換 | `OneStarMaker.Tests.Foundation.TelemetryEnvelopeRoundtripTests.AssetRetentionOptionalFieldsRoundtrip`、`OneStarMaker.Tests.Foundation.AppLoggerFactoryJsonTests.AssetRetentionFixedColumnsPreserveNullAndZero`。同じ用途で `Observed` の token/pending/cleanup の実測 0 と `Unavailable` の欠測を作り、`FromPayload` を通る MessagePack の復号と file sink の原 JSON を別々に読む。Summary と owner 明細で未使用欄も検査。 |
+| AC4 Unity golden | `OneStarMaker.Tests.Foundation.ProtocolGoldenCrossContractTests.DebugTelemetryPayloadV1_Serialize_MatchesGoldenBytes`、`OneStarMaker.Tests.Foundation.ProtocolGoldenCrossContractTests.DebugTelemetryEnvelopeV1_Serialize_MatchesGoldenBytes`、`OneStarMaker.Tests.Foundation.ProtocolGoldenCrossContractTests.DebugSocketEnvelopeV1_FramedTelemetry_MatchesGoldenBytes`、`OneStarMaker.Tests.Foundation.ProtocolGoldenCrossContractTests.DebugTelemetryEnvelopeV1_Deserialize_GoldenBytes_PreservesNestedPayload`。既存 3 本を現行の bytes に合わせ、旧 fixture の decode に新欄 null の検査を追加する。 |
+| AC4 .NET / 判定 | Contracts の対応する golden 4 件、`AssetRetentionExportTests`、`TelemetryNdjsonReaderTests` の保持数 fixture、`ElasticArtifactWriterTests` の mapping。null/0、各新規 property、既存 Shape、セッション、同一 producer identity の同値重複と新欄だけが違う競合、欠落時の元行を確かめる。CLI は完全性を判定しない。AC5 では手で標本列を確認し、「0 → 1 は観測された残留」「後続不在は初回 0 の時点だけ」「連番の飛び・再開は区間の欠測」と読む。 |
 | AC5 | Windows Editor の Built Play 1 回。Scenario の生観測と DebugStudio 保存 NDJSON/CLI の stdout。 |
 
-- 判定 C の誤った実装の patch は下記の 3 件。patch ごとに表の leaf だけを選ぶ（正規表現で完全名の末尾まで一致、描画あり）。patch と実 XML は evidence bundle に置く。
+- 判定 C の誤った実装の patch は下記の 4 件。patch ごとに表の leaf だけを選ぶ（正規表現で完全名の末尾まで一致、描画あり）。patch と実 XML は evidence bundle に置く。
 
 | patch の言明 | 破る条件／赤になる完全名 |
 |---|---|
 | 同一 owner と同一 key の複数 Acquire を 1 と数える | AC1 ／ `OneStarMaker.Tests.AssetManagement.AssetRetentionTests.SnapshotCountsSharedAndReleasedOwners` |
 | live token が 0 の時に、取消後の失敗 cleanup も 0 と報告する | AC2 ／ `OneStarMaker.Tests.Editor.Build.ContentDirectorySessionTests.RetentionSnapshotPreservesFailedAndCanceledCleanup` |
 | Off の判定より前に本物の snapshot 取得を呼ぶ | AC3 ／ `OneStarMaker.Tests.AssetManagement.AssetRetentionTests.SamplerSkipsOffAndStopsOnDispose` |
+| Unity wire 変換で、観測可能な token の実測 0 を null へ置き換える | AC4 ／ `OneStarMaker.Tests.Foundation.TelemetryEnvelopeRoundtripTests.AssetRetentionOptionalFieldsRoundtrip` |
+
+
 - 全回帰ゲートの適用除外: なし。読みの工程が完了した最終 head で空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回、Inconclusive 0。判定 C の限定 run と分ける。既知の Null-device の 25 件は描画なし実行時の Inconclusive として扱い、描画条件の代わりにしない。
-- T0: `pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1 -BaseRef origin/develop`、DebugStudio App/CLI の該当 .NET test。Phase A は docs-audit と差分の確認。
+- T0: `pwsh tools/docs-audit.ps1`、`pwsh tools/contract-audit.ps1 -BaseRef origin/develop`、`pwsh tools/protocol-codegen/generate.ps1 --check`、DebugStudio Contracts/App/CLI/Export の該当 .NET test、`pwsh tools/Harness/tests/S94aListeners.Tests.ps1`、`pwsh tools/Harness/tests/S94cFrameTelemetry.Tests.ps1`。Phase A は docs/contract audit と差分の確認。
 
 ### 操作・実行時の検証経路
 
-B 後の動作確認担当は Phase B の head で下記コマンドに `-SmokeOnly` を追加し、既存 Built route、Title 到達、`AssetRetention` の保存までを軽く確認する。driver の本番 case にこの止め位置を設ける。別 session の判定 C 実行担当は `pwsh tools/Harness/s94d-asset-retention.ps1 -Commit <対象SHA> -RunId <固有ID>` の `built-play` case で生証拠を取る。driver は [Scenario](../../tools/Harness/README.md#実機の検証の-scenario) を使う。Editor 版は ProjectVersion、UI あり。S-9-4a/c で成立した installed Built の fixture と route selector を利用する。観測 Level は Summary。DebugStudio App `--listen` の loopback 受信と保存を開始し、起動した host が既存の 5011/5012 listener を持つこと、前回 run の rolling data を混ぜないことを確かめる。使用中の Editor または既存 host のポートがあれば、それらには触らない。
+B 後の動作確認担当は Phase B の head で下記コマンドに `-SmokeOnly` を追加し、既存 Built route、Title 到達、`AssetRetention` の保存までを軽く確認する。driver の本番 case にこの止め位置を設ける。別 session の判定 C 実行担当は `pwsh tools/Harness/s94d-asset-retention.ps1 -Commit <対象SHA> -RunId <固有ID>` の `built-play` case で生証拠を取る。driver は [Scenario](../../tools/Harness/README.md#実機の検証の-scenario) を使う。Editor 版は ProjectVersion、UI あり。S-9-4a/c で成立した installed Built の fixture と route selector を利用する。観測 Level は Verbose。`SAMPLEGAME_TELEMETRY__LEVEL=Verbose` と `SAMPLEGAME_DEBUGSOCKET__SENDTELEMETRY=true` を既存 driver が自分の Editor 起動時に設定し、Play で有効値を記録する。DebugStudio App `--listen` の loopback 受信と保存を開始し、起動した host が既存の 5011/5012 listener を持つこと、前回 run の rolling data を混ぜないことを確かめる。使用中の Editor または既存 host のポートがあれば、それらには触らない。
 
-- preflight は Play entry record が Built、run purpose が `spring-planner-whitebox`、既存の `StandaloneWindows64-Player` installed revision を正規 Built selector が検証して選んだこと、overlay が登録されていないこと、`osm.scenes` で Title が Stable かつ個体が取れること、Runtime session と Level/送信が実際に有効なことを保存する。同じ記録に revision、whole/units、選択 digest を採れる範囲で残す。前後比較は単一 Play 内なので whole/units のどちらも可。build target や採用 revision、利用する plan/digest の種類が判定できる記録を保存する。実際に取得できない欄には理由を書く。候補なし・不足ならこの経路は不成立とし、別の成果物を暗黙に Build して置き換えない。
-- 検証専用の Editor eval で `SampleGame.DependOnAll.AppInitializer.s_instance` と base の protected `AssetManagement` / `SceneDirector` を読む。通常の bootstrap が App で取得済みの `DirectoryBootstrapKeys.SceneResourceMap` / `DirectoryBootstrapKeys.Representation` を公開の `LoadContentAssetAsync<SceneResourceMap>(..., AssetOwner.Scene("Title"))` で 1 回だけ追加取得する。取得完了/例外と frame を操作 ID 付きの signal で記録する。書き込み eval は一回だけ送信し、応答が遅れた場合も read/wait で同じ ID の状態を読み、操作を再送しない。取得開始 frame より前に baseline、取得完了 frame より後かつ unload 開始 frame より前に保持中の完全な標本をそれぞれ確認する。操作 marker と同じ frame は比較に使わない。
-- 同じ Title 個体がまだ Stable であることを再照合してから、`SceneDirector.UnloadScene("Title")` を一度だけ呼ぶ。完了/例外と frame を記録し、`SceneUnload/Completed` の対象と instanceSequence、`osm.scenes` で旧個体が居ないこと、unload 完了 frame より後かつ同じ identity の再入前の完全な標本を取る。Scene scope が返す handle を手動 Release しない。失敗時は Scenario が所有する Play を通常終了して既存の teardown に任せる。経路の途中で対象が変わる、期限切れ、または操作が終端しない場合は証拠不成立。
-- DebugStudio の flush と終了を確認後、今回の offset 以降の全 rolling file を保全し、`debugstudio-cli telemetry --input <file> [--input <file> ...] --session <今回のsessionId> --name AssetRetention --name SceneUnload` の stdout と stderr を保存する。観測の待ち合わせは session、frame と信号による。観測用の driver は時点と生の結果を取り、件数の合否は判定 C が直接照合する。実行担当は対象 head、Play identity/revision/level、Unity/DebugStudio ログと driver.jsonl、操作結果と frame、offset、原 NDJSON と CLI 出力を同じ evidence bundle に保存し、C が取得できる案内を渡す。
+- preflight は Play entry record が Built、run purpose が `spring-planner-whitebox`、既存の `StandaloneWindows64-Player` installed revision を正規 Built selector が検証して選んだこと、overlay が登録されていないこと、標準 bootstrap が持つ単一 Director の `osm.scenes` で Title が Stable かつ個体が取れること、Runtime session と Level/送信が実際に有効なことを保存する。同じ記録に revision、whole/units、選択 digest を採れる範囲で残す。前後比較は単一 Play 内なので whole/units のどちらも可。build target や採用 revision、利用する plan/digest の種類が判定できる記録を保存する。実際に取得できない欄には理由を書く。候補なし・不足ならこの経路は不成立とし、別の成果物を暗黙に Build して置き換えない。
+- 検証専用の Editor eval で `SampleGame.DependOnAll.AppInitializer.s_instance` と base の protected `AssetManagement` / `SceneDirector` を読む。通常の bootstrap が App で取得済みの `DirectoryBootstrapKeys.SceneResourceMap` / `DirectoryBootstrapKeys.Representation` を公開の `LoadContentAssetAsync<SceneResourceMap>(..., AssetOwner.Scene("Title"))` で 1 回だけ追加取得する。取得完了/例外と frame を操作 ID 付きの signal で記録する。書き込み eval は一回だけ送信し、応答が遅れた場合も read/wait で同じ ID の状態を読み、操作を再送しない。初回 `osm.scenes` の Title Stable 確認 frame より後、取得開始 frame より前に baseline、取得完了 frame より後かつ unload 開始 frame より前に保持中の完全な標本をそれぞれ確認する。操作 marker と同じ frame は比較に使わない。
+- 同じ Title 個体がまだ Stable であることを再照合してから、`SceneDirector.UnloadScene("Title")` を一度だけ呼ぶ。完了/例外と frame を記録し、`SceneUnload/Completed` と `ScenePhase/AfterUnloading` の target/instanceSequence/end frame、および unload 完了より後かつ同じ identity の再入前の完全な標本を保存する。`osm.scenes` で旧個体が居ないことは fixture の事後確認。保存行から終了境界を選ぶ判定には使わない。保存済みなら `ScenePhase/Initializing` の Stable marker も前の境界として参照できる。起動時の送信接続は非同期なので、最初の Stable marker の保存は必須にしない。Scene scope が返す handle を手動 Release しない。失敗時は Scenario が所有する Play を通常終了して既存の teardown に任せる。経路の途中で対象が変わる、期限切れ、または操作が終端しない場合は証拠不成立。
+- DebugStudio の flush と終了を確認後、今回の offset 以降の全 rolling file を保全し、`debugstudio-cli telemetry --input <file> [--input <file> ...] --session <今回のsessionId> --name AssetRetention --name SceneUnload --name ScenePhase` の stdout と stderr を保存する。観測の待ち合わせは session、frame と信号による。driver は時点と生の結果を取る。判定 C は保存行を chronology の入力とし、操作 marker は検証操作をした区間と fixture の同定のみに使う。最初の unload 後の 0 で記録を打ち切らず、同じ Title が再入しないまま、少なくともさらに 1 発行（同じ値なら 10 秒の再発行）を保存して区間内を照合する。判定は記録した範囲の標本に限定。driver の dry run が確かめるのは checkout と起動前の組立まで。操作と保存は実機の証拠で確かめる。実行担当は対象 head、Play identity/revision/level、Unity/DebugStudio ログと driver.jsonl、操作結果と frame、offset、原 NDJSON と CLI 出力を同じ evidence bundle に保存し、C が取得できる案内を渡す。
 
 - 未知経路: 今回の protected accessor、Map の追加 Acquire、Title の明示 unload、完了 frame の取得は未確認。Unity を要するので判定 C 実行担当が最初に確認する。基盤側は直近の Built Play 事例を利用する。A3 統合時に既存 driver の dry run は専用 checkout が無い事前検査で停止した。B は新しい case の動作確認の前に専用 checkout の用意と dry run を行う。検証 fixture の不成立は実装の欠陥と分け、既存 harness の許容範囲で修正する。成立条件が変わる場合は A へ返す。
 - 高コスト証拠: なし。既存 installed Built を再利用した一回の短い Play で、新規 Build は前提にしない。期待値は操作列と native fixture の結果で導く。
@@ -143,6 +155,24 @@ B 後の動作確認担当は Phase B の head で下記コマンドに `-SmokeO
 | レビュー・判定の深さ | 共有 payload の追加と欠測の境界から high に更新。独立レビューと証拠監査、誤りを検出する限定 patch 3 件を追加。 |
 
 アーキテクチャの限定再レビュー（修正版 copy SHA-256 `a85970e41fb1c305a8cb7e74dfcf59d384de5a463a7a2ca2adf62ec87eee8843`）で AC3、AC4、AC5 の初回指摘の解消を確認し、AC2 の予約返却確認の修正を追加した。外部計画レビューは Draft PR で実施する。目的と利用者の原文は A2 と同一。
+
+
+### 外部計画レビュー 1 巡目
+
+[所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/328#pullrequestreview-6480621497) の対象は revision 1、head `d8379be23a46e53f922f62d3f3d2823af8205af9`。A3 統合担当 Codex（OpenAI）が revision 2 に反映。目的と利用者の原文は同一。
+
+| 指摘 | 採否と反映 |
+|---|---|
+| AC4 生成経路 | 採用。YAML 正本、生成物、3 つの現行 golden、既存の旧 golden の decode、Elastic の mapping と検証を §3–5 に含めた。 |
+| I4 unload 後の遅延取得 | 採用。後続の標本も読み、全て 0 でも観測時点を越えて保証しない。発行単位の欠測を識別する連番を Summary に足した。未完了要求数の追加は不採用。現在の台帳からは Addressables の呼出側や Directory の追加・gate 待ちを揃えて追えない。 |
+| AC5 Summary の世代照合 | 採用。AC5 を Verbose とし、保存済み `ScenePhase/AfterUnloading` の個体連番を観測の境界に使う。Summary は Scene identity の時点別件数まで。 |
+| AC4 Unity の null / 0 | 採用。MessagePack と JSON sink の必須 leaf、実測 0 を欠測にする誤りの patch を追加。 |
+| AC3/AC4 保存量 | 採用。初回・復帰・報告内容が変わった時・10 秒に 1 回の再発行へ制限。DebugStudio の retained 256 と 10 MiB × 10 世代は他の記録と共有し、短い間隔で report が変化すれば引き続き押し出し得る。静穏時の連続発行を抑え、失われた行を補完しない。 |
+| AC5 driver の共有 | 採用。既存 `s94a-streaming-stats.ps1` の mode を追加し、同じ listener・rolling・CLI 関数を通す。FrameIntervals との同時利用を拒否し、既存 AST 抽出の定義と署名を維持。 |
+| AC2 close 直後の採取 | 採用。元々 attach されていた session が `NotAttached` へ移る観測と、`Closed` が採れる条件を分けた。Release 失敗時に live と cleanup が重複する旨を記載。 |
+| Scene handle 手動 Release の後に scope が再解放し得る経路 | 別スライスの調査候補として [S-9 program §12](STREAMING_S9_PROGRAM.md#12-未検証と制約) に記録。静的確認であり、S-9-4d の観測でこの欠陥を検出できるとは扱わない。 |
+
+発行契約・保存境界・検証経路が変わったため、A2 のアーキテクチャ観点は限定再レビューを実施。固定 base は同じで、revision 2 の事前 copy SHA-256 は `f19b2b3f7242e819c51a57c692ffdb13c44415bd3f0317df71567a29bd1f1eba`。1 秒未満の Off 復帰でも採取間隔を維持し、単一 Director の照合範囲と、driver の失敗時の証拠保全を明記した。YAML・golden の入口と Unity 必須 leaf を照合した。目的・利用者の原文と問いの範囲は維持したため、目的・A0 代替構成は再レビューの対象外。
 
 ## 6. Phase B 実装結果
 

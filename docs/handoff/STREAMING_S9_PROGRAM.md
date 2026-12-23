@@ -254,4 +254,5 @@ S-9-1 は欠番（取り下げ。§1 の改稿）。
 - span の分解能と並行ロード時の memory の帰属は未測定。Off の観測専用処理は S-9-4c の対象経路で計数した。状態計時などの残存費用と実アプリ全体への一般化には制約がある。
 - alert 購読者の例外を握るか通知の順序を変更するかは未決。既存 span は例外により記録が出ない事がある。
 - 祖先や子として作られた Scene への保留 unload は、その identity の AddScene が保留を消費しない限り残り、以後の unload が AlreadyDeferred を返し続ける経路がある（静的読解）。
+- AssetManagement の寿命契約の調査候補（S-9-4d の外部レビュー、静的確認・未再現）。App と Scene が 1 つの asset entry を共有し、Scene の handle を明示 Release してから unload すると、`_sceneOwned` に残った key で再び RefCount を減らし、App の保持中にも entry が消え得る。この場合は残った entry の整合検査でも分からない。S-9-7 で別スライスとして調査する要否を判断する。[発見元](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/328#pullrequestreview-6480621497)
 - スライスの数と規模は、S-9a-1・2・2b の実績 1 件と読解からの概算である。
