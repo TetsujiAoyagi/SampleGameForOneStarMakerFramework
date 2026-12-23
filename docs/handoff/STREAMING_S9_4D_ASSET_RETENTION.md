@@ -3,20 +3,20 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 2、外部計画レビュー 1 巡目反映）
+- status: `A`（revision 2、A3 凍結。Phase B 待ち）
 - branch: `codex/s9-4d-asset-retention`
 - task: `s94d`
 - implementation base commit: `4bfbe8e66b7722c5d5301355c0b716dfaf7fb375`
 - implementation head commit: 未固定
-- A3 凍結記録: 未凍結
+- A3 凍結記録: 2026-12-23 JST、owner の会話指示「2巡目のコメント確認して、blockerなければ凍結しよ。」により revision 2 を凍結。承認条件に照合したレビュー対象 head は `6bcdbe725a09e400595b295eadaab141c0821791`。外部計画レビュー 2 巡目の結論と読み方の明確化は §5.1。
 - risk: `high`（共有の Telemetry wire と公開 payload 型の追加、欠測から 0 を判定する境界）
 - owner: root
 - created: 2026-12-23
 - expires: 2027-01-31 または本スライス完了時
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1 / §9
-- Phase A snapshot: 未生成。凍結担当が固定し B / C / 監査担当へ取得案内を渡す。
+- Phase A snapshot: 引渡し未完了。Phase B の実装指示の正本は Git の凍結 HANDOFF。同一 PC の取得案内は handoff-guides の task `s94d`、`phase-a-revision-2.json`。保存・取得結果は案内に記録し、C と独立側へ渡す時は受取側が固定版を照合する。
 - Phase B result snapshot / 判定 evidence / C′ blind bundle: 未生成。各工程の出口で必要な相手へ取得案内を渡す。
-- 引継ぎ票: Phase A の外部計画レビュー。1 巡目の指摘解消と revision 2 の差分を確認し、残る指摘の採否を記録する。owner の凍結判断まで B は待機。
+- 引継ぎ票: 次は Phase B 実装。起動指示の引継ぎ commit を専用 worktree の HEAD と PR の head に照合し、revision 2 の凍結記録を確認する。§1–§5 に従って実装し、T0 と Unity Editor のコンパイル確認を記録する。候補 head、結果、未実施項目を固定して Draft PR に push し、動作確認へ引き継いで停止する。実機の完全な判定、反例 patch、全回帰ゲート、独立レビューの結論は後続担当が持つ。計画の責務や受け入れ条件を変える必要が出た場合は停止して Phase A へ返す。
 
 ## 1. 目的と対象外
 
@@ -58,7 +58,7 @@
 1. `--session` と `--name AssetRetention` で今回の全 rolling file を読む。正確な同一行の再読は CLI の既存 producer identity で畳まれる。CLI の終了 0、`--target` で選んだ一部の行、空の結果のいずれからも完全性は決めない。
 2. 同じ `sessionId` と `traceId` でまとめ、`AssetRetention` の新しい Shape と Sample のみを対象にする。有効な Summary がちょうど 1 個で、必要フィールドと採取 frame が揃い、registry の不整合が無いことを確認する。枠全体の Summary が欠ければ、その時点を不明として扱う。
 3. ある owner の不在を 0 と読むには、その区分が明示的に完全で、予定の一意なキー数、実際の行数、取得数の和が Summary と一致することが必要。Scene/Bind のキーは stage と target の組で、同じ採取の別 producer sequence に同じ owner が出たら（値が同じでも）不成立。その区分の余分な行、欠落、別 frame、件数不正、欠測を無視して 0 としない。上限超過時も Summary の区分別合計は読めるが、その区分の個別 owner は不明。
-4. Scene 個体の境界を読む場合は Verbose を使う。単一 Director と確かめた記録で、対応する session・Scene identity・`instanceSequence` の保存済み `ScenePhase/AfterUnloading` を終了境界とし、その行の end frame より後の完全な標本を読む。直接の unload では `SceneUnload/Completed` も同じ個体に照合するが、要求が正常に返った事だけを示す。`AfterUnloading` 行には `directorObservationId` が無く、`instanceSequence` は Director ごとの連番。複数 Director の可能性を排除できない場合、Summary だけの場合、終了行が欠けた場合、次の個体の開始前と確認できない場合は、Scene identity の観測時点の件数までを報告する。Manual/Bind の変化は二つの採取間の変化として報告する。
+4. Scene 個体の境界を読む場合は Verbose を使う。単一 Director と確かめた記録で、対応する session・Scene identity・`instanceSequence` の保存済み `ScenePhase/AfterUnloading` を終了境界とし、その行の end frame より後の完全な標本を読む。直接の unload では `SceneUnload/Completed` も同じ個体に照合するが、要求が正常に返った事だけを示す。`AfterUnloading` 行には `directorObservationId` が無く、`instanceSequence` は Director ごとの連番。複数 Director の可能性を排除できない場合、Summary だけの場合、終了行が欠けた場合、次の個体の開始前と確認できない場合は、Scene identity の観測時点の件数までを報告する。Manual/Bind の変化は二つの採取間の変化として報告する。次の個体の `PreLoading` は相が**終わった時**に記録されるため、その frame を再入の開始には使わない。`@timestamp - elapsedMs` は UTC の終了時刻と単調時計の所要時間から得る近似で、候補を探す手掛かりに限る。これだけで再入前とは確定しない。採取が再入前だと別の観測で確認できない場合や、記録終了までに次の `PreLoading` 行が現れない場合も、正の値を旧個体の残留に帰属させず、Scene identity の時点別件数として報告する。AC5 は再入を発行しない制御した区間を操作記録で確かめる。Phase B の CLI README と Telemetry 契約の説明もこの読み方を使う。
 5. 1 標本の 0 はその frame の台帳の値。終了後から、再入直前または記録の終端までの観測範囲にある**全ての完全な標本**を読む。1 つでも正なら観測された残留とし、0 → 1 を解放成功の根拠にしない。全て 0 なら「確認できた標本では 0」と読む。標本が無い、`snapshotSequence` の飛び、明細の欠損、Off 復帰、前後境界の欠落があれば、その区間を連続した 0 と扱わない。先頭・末尾の標本ごとの欠落や標本間の一過性の値は分からない。Addressables の未完了数、Directory の追加待ちや AM の gate 待ちはこの観測範囲外。既存の `_inFlight` は key 単位であり、この用途で要求総数や owner 別の終端を表さない。Directory の pending 0 から未完了の取得なしとは推定しない。
 
 - 分割の判断: owner と Directory は別々の台帳で読む。同じ問いの時点を答える一連の発行・保存が成立条件であり、縦に分割すると残りの所在を判別できないので 1 スライスにする。
@@ -173,6 +173,12 @@ B 後の動作確認担当は Phase B の head で下記コマンドに `-SmokeO
 | Scene handle 手動 Release の後に scope が再解放し得る経路 | 別スライスの調査候補として [S-9 program §12](STREAMING_S9_PROGRAM.md#12-未検証と制約) に記録。静的確認であり、S-9-4d の観測でこの欠陥を検出できるとは扱わない。 |
 
 発行契約・保存境界・検証経路が変わったため、A2 のアーキテクチャ観点は限定再レビューを実施。固定 base は同じで、revision 2 の事前 copy SHA-256 は `f19b2b3f7242e819c51a57c692ffdb13c44415bd3f0317df71567a29bd1f1eba`。1 秒未満の Off 復帰でも採取間隔を維持し、単一 Director の照合範囲と、driver の失敗時の証拠保全を明記した。YAML・golden の入口と Unity 必須 leaf を照合した。目的・利用者の原文と問いの範囲は維持したため、目的・A0 代替構成は再レビューの対象外。
+
+### 外部計画レビュー 2 巡目と凍結判断
+
+[所見](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/328#pullrequestreview-6481127353) の対象は revision 2、head `6bcdbe725a09e400595b295eadaab141c0821791`。1 巡目の 7 件の解消を確認し、新しい阻害指摘はなし。[再入境界の指摘](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/328#discussion_r5033956015) は、個体 2 が先に資産を取得し、`PreLoading` の終了行を出す前に採取すると、行の frame を境界にした場合に個体 1 へ誤帰属する。§2 の読み方 4 に反映した。
+
+`SceneTelemetry.BuildPhase` は `DateTime.UtcNow` から `Stopwatch` の所要時間を引いて開始時刻を組み立て、DebugStudio は終了時刻をミリ秒で保存する。時計補正と量子化を区別できないため、提案の UTC 算出は近似にとどめ、個体の境界を確定する基準には採用しない。再入を排除できない場合に identity の件数で報告する規則を具体化した。AC5 の操作列、合否、責務配置、目的・利用者の原文を維持するため、A2 の再実施は不要。
 
 ## 6. Phase B 実装結果
 
