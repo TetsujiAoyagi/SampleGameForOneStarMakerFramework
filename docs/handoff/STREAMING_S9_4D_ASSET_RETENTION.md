@@ -7,7 +7,7 @@
 - branch: `codex/s9-4d-asset-retention`
 - task: `s94d`
 - implementation base commit: `4bfbe8e66b7722c5d5301355c0b716dfaf7fb375`
-- implementation head commit: `8adfa5dea8afc675fc550cc0ad6a29ad4c5d5749`
+- implementation head commit: `ca96d683074fd13e2115a8943b8af38f99ca0037`
 - A3 凍結記録: 2026-12-23 JST、owner の会話指示「2巡目のコメント確認して、blockerなければ凍結しよ。」により revision 2 を凍結。承認条件に照合したレビュー対象 head は `6bcdbe725a09e400595b295eadaab141c0821791`。外部計画レビュー 2 巡目の結論と読み方の明確化は §5.1。
 - risk: `high`（共有の Telemetry wire と公開 payload 型の追加、欠測から 0 を判定する境界）
 - owner: root
@@ -15,7 +15,7 @@
 - expires: 2027-01-31 または本スライス完了時
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1 / §9
 - Phase A snapshot: 同一 PC 用にローカル固定済み（未昇格）。Phase B は `phase-a-revision-2.json` の期待 hash で取得し、凍結 commit の HANDOFF と全 bytes を照合済み。動作確認と後続受取側の照合は未実施。取得案内は handoff-guides の task `s94d`。
-- Phase B result snapshot: 同じ案内先の `phase-b-result.json`。動作確認・Phase C 宛て、ローカル固定済み（未昇格）。Phase B の読戻しで選択した全ファイルを照合済み、受取側の照合待ち。判定 evidence と C′ blind bundle は未生成。
+- Phase B result snapshot: 初回実装 `8adfa5dea8afc675fc550cc0ad6a29ad4c5d5749` の記録は同じ案内先の `phase-b-result.json`。外部実装レビュー対応差分の検証範囲は §6。動作確認・Phase C 宛て、ローカル固定済み（未昇格）。Phase B の読戻しで選択した全ファイルを照合済み、受取側の照合待ち。判定 evidence と C′ blind bundle は未生成。
 - 引継ぎ票: 次は別 session の動作確認。起動指示の引継ぎ commit を作業ツリーと Draft PR の head に照合し、§0・§5・§6 と取得案内を読む。描画可能な Windows Editor と既存の Installed Built が使える同一 PC で、登録済みの検証用 checkout E を implementation head に固定して `pwsh tools/Harness/s94d-asset-retention.ps1 -Commit <implementation head> -RunId <固有ID> -SmokeOnly` を実行する。Built route、Title Stable、今回の保存行を確認し、原記録を残して動作確認の出口で停止する。使用中の Editor や listener がある場合はその process を保全する。候補不足・fixture 不成立は復元と記録の後に進行役へ返す。正式 Built Play、描画あり限定 run、反例 patch、全回帰の取得は後続工程が担う。
 
 ## 1. 目的と対象外
@@ -199,6 +199,14 @@ Built Play は既存の共通 driver に追加した。正式 case では起動�
 | 専用 checkout E の Scenario dry run | `s94d-b-dry-8adfa5de` の `built-play` で checkout と対象 head を照合。case base `ok`、body 未実行、HEAD・index・作業ツリーの復元確認済み |
 
 動作確認は未実施。実機の installed 候補選択と protected accessor を用いる Title 操作、保存行の時系列は未確認。Unity バッチテスト、正式 Built Play、反例 patch、全回帰ゲートも未実施。Null-device の既知 VFX 25 件は描画なし run で出た場合に Inconclusive として扱う。描画ありの限定 run と全回帰の条件は §5 のとおり。
+
+### 外部実装レビュー対応
+
+[外部実装レビュー](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/328#pullrequestreview-6482225217) は引継ぎ commit `6a66ccb0c697df3d083f402226b2e6cedb9a80dd` を対象としており、阻害指摘は 0 件。Bind の集計で既存の `AssetOwner.Id` を再利用し、`GetSnapshot` の継承コメントを戻した。起動設計書に sampler の登録と破棄の順序を反映した。
+
+固定列 JSON の行サイズ増加は次の Shape 追加時の検討事項。レビューの値は概算。従来の Scene の解放契約と観測の採取頻度を維持した。
+
+修正差分で contract-audit（エラー・警告 0）、docs-audit（エラー 0、既存警告 6）、差分検査を確認した。Unity 6000.6.9f1 GUI Editor は修正後の C# script compilation が成功し、OneStarMaker.Runtime.dll が更新された。起動時に Burst compiler server の待ちエラーが出ており、Burst と Built Play の動作は次の動作確認に引き継ぐ。
 
 ## 7. Phase C
 
