@@ -88,7 +88,7 @@ S-9-4b の実装を反映した。Editor Play の実経路では Scene の phase
 |---|---|---|
 | L1 | `ScenePhase` の状態ごとの時間と要求 span | 受付から Stable までの厳密な時間。Stable 到達は phase の行だけでは判別できない |
 | L2 | 記録された要求の結末と所要 | 一部例外出口で欠測する要求とその結果、要求行と特定の Scene 寿命の厳密な対応 |
-| L3 | 一部（Editor の点観測）。`osm.scenes` の管理集合、`IAssetDiagnostics` の owner 指定の写し | 時系列、token・session の数、Player |
+| L3 | Installed Built の Editor Play で、DebugStudio に保存した `AssetRetention` の時系列から owner ごとの取得数、registry/cache の数、attached Directory の token・session・後始末を読める。Scene の終了は同じ個体の Verbose の境界行と照合する。点観測は `osm.scenes` の管理集合と `IAssetDiagnostics` の owner 指定の写し | Player、物理常駐量、標本の間の保持数 |
 | L4 | 一部。`ProfilerSummary` の 1 秒平均 | frame 時間の度数、frame ごとの値 |
 | L5 | Level を設定できる | Off の費用の測定、欠落の数（`producerSequence` の欠番は欠落を意味しない） |
 | S1 | 読めない | 候補の状態の分類 |
@@ -189,7 +189,7 @@ S-9 に入れる物と送る物:
 | **S-9-2-byte** S-9-2 の byte 計測経路 | Editor Mono で同期 Tick の managed byte を、既知割当の対照とともに測れるか | S-9-2 revision 4 の byte 以外の受入記録 | 1 スライス。test のみを想定し、A1 で実測の担当と範囲を確定 |
 | **S-9-4a** 政策の観測モデルと `StreamingStats`（完了、PR #319） | S1〜S3・S5 の値を、政策の計算を変えずに出し、DebugStudio で読めるか | S-9-2（検算に使う）、S-9-2-byte（byte 値または未成立の限界を受け取る）、S-9-4b（足す経路） | 1 スライス。Runtime の internal と Telemetry の name・payload |
 | **S-9-4c** frame の度数と capture、Off の費用（検証済み、PR #324） | L4 と L5 の後半に答えられるか | S-9-4b | 1 スライス |
-| **S-9-4d** asset の保持数の写し | L3 に答えられるか | S-9-4b | 1 スライス |
+| **S-9-4d** asset の保持数の写し（検証済み、PR #328） | L3 の保持数を Editor Play の保存行から読める | S-9-4b | 1 スライス |
 | **S-9-5** 参照フライトと実経路での利用（Editor） | DebugStudio が保存した記録と CLI だけで、S-9 が実行時に提供すると決めた問い（§4）に答えられるか。出入りを繰り返しても寿命の契約は保たれるか | S-9-4a〜4d | 1 スライス。SampleGame の runtime に経路の再生だけを足す |
 | **S-9-6** Player での参照フライト | Player でも同じ記録が取れるか。frame・memory・絶対値は Player でどうか | S-9-5 | 1 スライス |
 | **S-9-7** 判断と harvest | OSM は何を変え、何を変えないか | S-9-2、S-9-4a〜4d、S-9-5、S-9-6。保留の S-9-3 は実施した時だけ | 文書中心 |
@@ -250,7 +250,7 @@ S-9-1 は欠番（取り下げ。§1 の改稿）。
 - DebugSocket の telemetry が Player で流れるか、実経路の保存と CLI がつながるかは未確認。
 - 体積の中心は 2 件だけ確かめた。
 - Player の scripting backend、release の Player で frame ごとの確保を取れるかは未確認。
-- Content Directory の残数を読む口が無い、という点は調査した範囲での結論である。S-9-4b の A1 で取り直す。
+- S-9-4d の Installed Built Play では、Title の同一個体による追加取得で Scene owner の取得数が 0 から 1 に増え、App の取得数と registry entry 数は追加取得の前後で同じだった。unload 完了後の 2 標本で Title の取得数は 0、App の保持と attached Directory の登録 session は残った。保存行がない区間の保持数は未観測。欠測、明細の省略、観測された 0 の読み方は [Telemetry v3 の AssetRetention](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md) を参照する。
 - span の分解能と並行ロード時の memory の帰属は未測定。Off の観測専用処理は S-9-4c の対象経路で計数した。状態計時などの残存費用と実アプリ全体への一般化には制約がある。
 - alert 購読者の例外を握るか通知の順序を変更するかは未決。既存 span は例外により記録が出ない事がある。
 - 祖先や子として作られた Scene への保留 unload は、その identity の AddScene が保留を消費しない限り残り、以後の unload が AlreadyDeferred を返し続ける経路がある（静的読解）。
