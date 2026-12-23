@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: 判定 C で停止（revision 2、AC5 の複数フレーム条件が不成立）
+- status: revision 3 A3 凍結。Phase B 待ち。revision 2 の判定 C は NO-GO。
 - branch: `codex/s9-4c-frame-telemetry`
 - implementation base commit: `439553f167abd12c37e3e57b8470d2aebcf2c0a8`
 - implementation head commit: `d53a8dd14c552a0edca01744dc91df8993b1843b`
@@ -61,7 +61,7 @@
 
 - 分割検討: L4 と Off の変更理由は独立する。新しい frame 観測とその Off の費用・欠落を同一経路で判定し、Scene 側は既存の観測専用処理の早期判定だけに絞る。新規 sink の配送保証・共通監視は後続候補。Frame と phase の厳密な因果は対象外。Player は既定の S-9-6。
 - 判定: I1–I4、AC1–AC5 の全てを満たせば GO。欠測を成功にせず、未成立を NO-GO として戻す。範囲外の原因に入って追跡を継続しない。
-- A3 後の例外承認・決定記録・未決事項: なし。
+- A3 後の例外承認・決定記録: revision 3 の AC5 と T2 の変更を末尾に記録する。
 
 ## 3. 責務マップ
 
@@ -134,14 +134,14 @@ Scene の寿命・要求制御・公開 API・asmdef・依存方向を維持す�
 - 動的 leaf は §5 表の OneStarMaker.Tests.SceneSystem.SceneTelemetryOffTests.OffSkipsObservationAcrossOutcomes。SceneTransitionsTests の追加 leaf TransitionSkipsAssemblyAndClosesSpan で遷移の Off/有効・待機中 Off を別に確認する。RunGenerationCore の finally を通る本体例外を解放の正例に使う。AlreadyActive と legacy Hide 例外を解放正例に含めない。取消の返り方は legacy Add と SceneRequest の契約ごとに照合し、例外を一律に要求しない。既存の元の例外と結果を維持する。wrapper 内では assertion を投げず、完了後に採取値を検査する。
 - 静的 leaf は OneStarMaker.Tests.SceneSystem.SceneTelemetryAssemblyBoundaryTests.AssemblyIsInsideGuardedBuilders。生成 MoveNext と新規 helper を含む primitive の位置・出現回数を §3 の規則で検査する。SceneTransitionsBoundaryTests の既存の名前空間制約も維持する。
 - M3 は guard の外へ実際の時計または payload の組立を移す反例も含む。構造検査は §3 の primitive の位置と回数を検査し、動的検査は実 builder/取得の呼出し順と非到達を検査する。列挙対象型の内側で guard 後の通知を残して実処理だけを先行させた反例を、対応する限定 leaf で失敗させる。列挙外の API や対象型外の処理の一般的な検出は保証しない。出力側の別 guard だけを外す反例は送出制御の検査であり、組立の先行を検出した証拠にはしない。
-- Phase B は変更箇所と影響 class の T1、T0 と動作確認まで。判定 C はレビュー収束後に表の leaf と M1〜M3 を限定実行し、AC5 は描画有効の T3 を別取得する。T2 は証拠監査後の最終 head で一度だけ行う。軽い Built Play の Direct3D11 / Title → Spring_Cell_0_3 loaded=True / 正常終了の確認は経路の疎通に限る。正式 AC5 の保存・照合には昇格しない。
+- Phase B は変更箇所と影響 class の T1、T0 と動作確認まで。判定 C はレビュー収束後に表の leaf と M1〜M3 を限定実行し、AC5 は描画有効の T3 を別取得する。T2 は revision 3 で適用除外。代替検証は §7 に記録する。軽い Built Play の Direct3D11 / Title → Spring_Cell_0_3 loaded=True / 正常終了の確認は経路の疎通に限る。正式 AC5 の保存・照合には昇格しない。
 - T1 起点には SceneDirectorTelemetryTests、SceneDirectorCancellationTests、SceneDirectorLoadOptionsTests、SceneDirectorFailedLoadCleanupTests、SceneTransitionsTests、SceneTransitionsBoundaryTests、SceneDirectorAddSceneTests、SceneDirectorUnloadSceneTests、SceneDirectorTransitionTests、SceneDirectorConcurrentAddSceneTests、SceneLegacyCompatTests、SceneEventIdentityTests、StreamingObservationTests、StreamingIntegrationTests、TelemetryEnvelopeRoundtripTests、TelemetryContractV3Tests、ProtocolGoldenCrossContractTests、ProfilerTelemetryRecordFactoryTests、ProfilerTelemetryPolicyTests、関連の変更 member 参照テストを含める。変更 member の参照検索で追加し、旧 7 class のみに固定しない。新しい builder・guard・cleanup の挙動は新 head で描画あり T1 を取得する。再利用は下記の tree・対象集合・原記録の鍵に従う。
 - Unity 限定: `pwsh tools/run-tests.ps1 -WithGraphics -Filter 'FrameIntervalObservationTests|ProfilerTelemetryEmitterOffTests|SceneTelemetryOffTests|SceneTelemetryAssemblyBoundaryTests|SceneTransitionsTests|SceneTransitionsBoundaryTests'`。起点から変更メンバーを参照する既存 test class を追加。判定 C では表の完全名を `|` で連結し、XML の leaf を照合する。CLI・App は `dotnet test` の FullyQualifiedName filter で上記 class、export schema の既存回帰を追加。namespace と `|` filter は既存 profiler・Scene テストと #319 の実績に合わせた。
 - 反例 patch: (M1) 上側の閾値を下の桶へ入れる → AC1 の境界 assertion。 (M2) 受信した有効行数が終端の有効数と同じなら slot 検証を省いて complete → AC3 の「1 slot 欠け＋別 producerSequence の 1 行重複、行数は 600」の invalid assertion。 (M3) Off 判定を値取得の後へ移す → AC4 の spy。M3a は ScenePhase の時計/stage/payload、M3b は要求 point record の引数（ToString/Elapsed/UtcNow）、M3c は span の memory/metadata/payload、M3d は SceneTransitions 内の新規 helper または引数へ遷移の builder を guard 前に移す。各 variant を別 patch とし、下記の経路別対照で指定した単一 leaf を必須とする。M1 は FrameIntervalObservationTests.WindowCountsSlotsAndEdges、M2 は FrameCaptureReaderTests.RejectsIncompleteOrMixedCapture を指定する。各 patch は該当 leaf の限定 run を取り、復元を記録。
 - 証拠の対応付け。実行担当は各 T0/T1 の直前と直後に HEAD、tree SHA、tracked/staged/untracked 状態、staged/unstaged binary diff の hash を取り、対象コマンド・filter・Unity 版・graphics・実行時刻・exit・step/watch summary/XML/log の SHA-256 を同一 manifest に結ぶ。差分を含む B 作業 tree は対象内容を固定して識別し、clean な commit の証拠と混同しない。前後が一致しなければ対象を確定できない。登録・選択・実行した leaf 集合を照合し、起点に変更 member の参照 class を検索で追加する。抜け、失敗、skip、Inconclusive、未取得を別々に記録する。
 - 旧 T1 の 57 Passed は SHA と対象集合の結合が未確認。再利用は関係する asmdef と推移依存の tree hash、テストの tree、Unity 版、graphics、filter、登録・選択・実行 leaf 集合が一致し、同じ原記録を manifest で照合できる場合に限定する。Scene の変更を含む新 head では該当 T1 を取り直す。T0 は対象 subtree hash、コマンド・入力と原記録が一致する項目だけ再利用し、変更した HANDOFF の docs-audit は再実行する。既知の GraphicsDeviceType.Null の 25 VFX Inconclusive は owner 受容済みで Inconclusive のまま記録する。必要な描画あり検証は維持し、異なる結果や不足証拠は別に判断する。正式 AC5、判定 C、C′ 証拠監査、全回帰は未実施。
-- 全回帰: 適用除外なし。最終 head、描画有効、空 filter、`pwsh tools/run-tests.ps1 -WithGraphics`。判定 C の限定 run と区別。
-- 実機: Windows、Unity 6000.6.9f1、Direct3D11。実行担当は #319 の scenario から既存と同じ installed spring-planner-whitebox と debugSocket 有効を使う。launch config は Verbose、`SAMPLEGAME_TELEMETRY__PROFILER__CAPTURESCENE=Spring_Cell_0_3`、DebugStudio listener を先に所有確認。既存 player session の CLI ping と Title Stable、および同じ session の欠測 0 の連続した 120-slot 要約 4 窓（接続確認後 60 秒以内）を確認し、既存の Start 操作を送り、InGameSession と Spring_Cell_0_3 の Stable を照合。対象ロード完了後、少なくとも 120 frame の観測と最大 76 回の送出更新を許し、保存に診断 end が見えた時点（60 秒を上限。欠ければ取得不成立）で Editor を正常停止し、DebugStudio も flush と正常終了を確認した後、`telemetry --session <uuid> --name FrameIntervalSummary` と `telemetry --session <uuid> --frame-capture <id>` の出力・入力 NDJSON（どちらも回収した全ファイルを `--input <file>` の繰り返しで渡す）、構成/Unity/target/head・PID/exit・driver log を保存。E>S の span を使う。AC3 の前後区分の件数を原記録から独立に求め、CLI と一致し、前後が各 1 以上であることを確認する。境界 frame S、E、E+1 をその旨とともに記録する。Scene span 自体の欠落、capture 欠損、測定窓の不足をそれぞれ不成立にする。収集をプロセス停止の証拠にしない。
+- 全回帰 T2: 適用除外。理由、代替証拠、適用限界は revision 3 の記録に従う。
+- 実機: Windows、Unity 6000.6.9f1、Direct3D11。実行担当は #319 の scenario から既存と同じ installed spring-planner-whitebox と debugSocket 有効を使う。launch config は Verbose、`SAMPLEGAME_TELEMETRY__PROFILER__CAPTURESCENE=Spring_Cell_0_3`、DebugStudio listener を先に所有確認。既存 player session の CLI ping と Title Stable、および同じ session の欠測 0 の連続した 120-slot 要約 4 窓（接続確認後 60 秒以内）を確認し、既存の Start 操作を送り、InGameSession と Spring_Cell_0_3 の Stable を照合。対象ロード完了後、少なくとも 120 frame の観測と最大 76 回の送出更新を許し、保存に診断 end が見えた時点（60 秒を上限。欠ければ取得不成立）で Editor を正常停止し、DebugStudio も flush と正常終了を確認した後、`telemetry --session <uuid> --name FrameIntervalSummary` と `telemetry --session <uuid> --frame-capture <id>` の出力・入力 NDJSON（どちらも回収した全ファイルを `--input <file>` の繰り返しで渡す）、構成/Unity/target/head・PID/exit・driver log を保存。S≤E の span を使う。S=E は同一フレームで、S と E+1 を重なりに含む。S>E と欠落は不成立。AC3 の前後区分の件数を原記録から独立に求め、CLI と一致し、前後が各 1 以上であることを確認する。境界 frame S、E、E+1 をその旨とともに記録する。Scene span 自体の欠落、capture 欠損、測定窓の不足をそれぞれ不成立にする。収集をプロセス停止の証拠にしない。
 - 未知経路: Built Play、listener、Title 操作、NDJSON の保存は #319 で確認済み。診断窓と新しい frame 観測は未確認。初回確認は Phase C、実行担当が起動時の設定値、接続後の Title 操作、対象 span、診断終端、保存窓と frame の照合を順に確認。失敗理由が運用上の準備順なら既存経路で修正、設計に変更が要れば Phase A。
 - 独立照合: 判定 C の offline 実行。資格情報・通信を遮断した環境で保存行のコピーを読む。開始/終端/予定範囲と実在する frame の集合、取得側欠測数と保存側不足数、時間の境界、Scene の同一 session と frame の前後関係を製品 reader を呼ばずに求める。正常列（両数 0）、有効行 1 欠け（保存側 1）、端点欠落（総数不明）、別 session 混入（対象外）、別 producer identity の同じ slot（invalid）、1 slot 欠落を別 producer identity の重複 1 行で埋めた同数列（M2、invalid）、完全だが S=E−480（前 0、後 119）、契機行なし（前後不明）、取得側のみ 1 欠測（保存側 0）、双方 1 欠測（それぞれ 1）を入力にした試行を凍結直前に行う。証拠・照合本体は Git 外の所定の Evidence に固定する。revision 1 の AC3/5 の規則と期待値は変更しない方針。固定 snapshot の条件・期待値と revision 2 の該当本文を照合し、全ケースの意味と期待が同一の場合だけ旧期待値を再利用する。旧試行は旧版の補助証拠であり、新版の凍結直前試行には置き換えない。A2 収束と外部計画レビュー反映後、A3 直前に未関与の新 session で固定 copy と合成条件から offline 試行を 1 回行う。版 hash、盲検性、一致/不一致/未実施と読みの分岐を §5.1 に記録し、不一致は本文で閉じる。試行 script と生成物は Git/Phase A snapshot に入れず、凍結予定の条件・期待のみを所定の Evidence に固定する。
 - 高コスト証拠: AC5 の実機と raw はレビュー収束後の判定 C で原則 1 回。§5 の独立照合を用い、同一 PC では Artifact Storage stage/fetch を使う。C' には生データと対象・導出規則を所見と隔離して渡す。
@@ -311,3 +311,26 @@ pwsh tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'FrameIntervalObser
 - 凍結条件変更が必要なため停止。Phase A で許容する seam と AC4 の実経路検証を整合させ owner が凍結するか、既存基盤だけで組立を計数できる方法を示してから再開する。
 - 軽い Built Play 動作確認では Direct3D11 と Title から Spring_Cell_0_3 の loaded=True を観測。正式 AC5、判定 C、C′ 証拠監査、全回帰は未実施。マージ・task end・削除は未実施。既存証拠と取得案内を保全する。
 
+
+
+
+## Revision 3 再凍結と採否
+
+owner 指示 msg_01a2a0dd-1731-7f43-b3c8-d5c88e3ba974「じゃあ再凍結のために別セッション開くか／そこで全部お任せしたいな／というのと全回帰ゲートはオーナー判断でもうやらず必要なものだけにする事」。revision 2 の NO-GO と原記録は保全する。結果 S=E=912 を見た後の受入境界変更である。AC5 の E>S を S≤E に改める。S=E は同一フレームであり、重なりは S≤F≤E+1、前は F<S、後は F>E+1。S>E、欠落、別 session・別 span の誤結合は拒否する。I1–I4、AC1–4、wire は維持する。
+
+描画あり Built Play、Spring_Cell_0_3 の成功した SceneLoad/Completed と同一 session の triggerProducerSequence の exact join、600 slot の取得・保存欠測 0、前後各 1 件以上、CLI と独立原記録照合、終了記録を維持する。複数 frame のロードは今回の実経路では未確認で合成ケースで検査する。前の標本はロードの影響が無い基準値を保証しない。因果推定と複数 frame の実経路の横断は S-9-5 の後続評価へ送る。
+
+T2 は適用除外。owner は全回帰を行わず必要なものだけにするよう指示した。代替は変更 driver の対象テスト、固定実装の影響経路の描画あり T1、T0、AC5 描画あり原記録と独立照合、AC1–4 の指定 leaf と全反例の実行・復元、必須 PR checks。全回帰 Passed としない。対象外の無回帰と統合後の全体状態は未確認。製品変更または develop 統合で影響経路が変われば除外の前提を再評価し、変更経路の対象検証を行う。既知の Null VFX 25 件が -nographics で出れば Inconclusive と記録し、描画あり検証は維持する。
+
+driver は report の status、比較可否、S≤E を検査し、session・対象・完全性・件数を保存出力と照合する。trigger の exact join は reader と独立照合が担当する。S=E、S>E、開始/終了欠落、別 session、別 trigger、対象不一致を fixture の条件に含める。欠落・矛盾した契機では記録完全性と前後区分を別々に報告し、AC5 は不成立とする。別 session の無関係な行は除外する。機械向け期待は固定 Evidence に隔離し B に渡さない。
+
+AC5 再利用は driver 差分が Assert-FrameCaptureReport とその呼び出しに限られ、起動・操作・待機・回収が不変、製品と DebugStudio src tree が d53a8dd1 と一致、保存 CLI 出力に新判定を適用して成功、原行の独立照合一致、manifest 全 hash と終了記録一致の場合に限る。取得 head、旧 exit 1、rev2 NO-GO と事後の条件変更を併記する。欠ければ必要な AC5 を 1 回再取得する。owner は本方針の再凍結を委任した。採用の最終判断は条件照合後に記録する。
+
+T1 の取得元は 402e168a。37 class/361 leaf の対象 tree、Unity 版、graphics、filter、登録・選択・実行集合、原記録と終了状態を照合する。d53a8dd1 までの差分が HANDOFF と driver とそのテストに限られ、対象 tree が一致した場合のみ採用する。T0 は入力 tree、コマンドと原記録一致の項目だけ再利用し、変更した HANDOFF の docs-audit は再実行する。AC1–4 の指定 leaf 基準 run と全反例の失敗・復元は rev3 head で新規取得する。apply --check は実行証拠にしない。
+
+### 独立設計レビューの採否
+
+claude-opus-5-6 / e02f63eb-d46f-4711-aebe-7581ae3d0a92。S≤E と AC3 の整合を確認。本文の矛盾、実経路の保証限界、T2 除外理由、AC5 と T1 の再利用条件、driver と reader の責務、判定必須の新規取得の指摘を採用した。目的・責務・wire は不変のため目的と構造の全面再レビューは省く。driver の恒久テストを必須とする。製品 reader の変更は要求しない。停止 bundle は 31 manifest entry と manifest 自身の計 32 点。
+### A3 凍結記録
+
+owner の再凍結委任に基づき revision 3 を凍結する。承認対象はこの HANDOFF の revision 3 と Git 外の合成期待値 snapshot。独立試行は claude-opus-5-6 / 0a4c95d6-28af-4f61-b61d-92fad6c7a6af、17 一致・不一致 0・未実施 0。条件のみの盲検。無効入力の数値と unknown の表記を固定 schema の null に正規化して照合した。07 は moveCueStart をロード開始 S として採用。比較不能と記録不完全は別の状態とした。試行の script は凍結対象に含めない。Codex gpt-6-luna / 01a2a0f9-2ebc-7211-a81f-ac9ed7d510e0 は provisioning 不成立で未実施。独立試行の代用にはしない。
