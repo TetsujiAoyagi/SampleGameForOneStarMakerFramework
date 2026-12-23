@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C 完了、阻害の指摘 0 件。判定 C は GO（2026-12-24、§7）。A3 の revision 1 のまま。全回帰ゲートを待つ）
+- status: `C`（発見 C 完了、阻害の指摘 0 件。判定 C は GO（2026-12-24、§7）。A3 の revision 1 のまま。全回帰ゲートは不成立（`2a17a6d0`、failed 1、§7）。Phase D へは進んでいない）
 - branch: `claude/scene-kernel-cost-2a24ea`（PR の base は `develop`）
 - implementation base commit: `4bfbe8e6`（判定 C の前に取り込んだ `develop`。[PR #324](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/324) のマージ）。Phase B と発見 C の base は `86be49c9`、凍結の時の base は `50393f95`（[PR #325](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/325) のマージ）。3 つの間で、中核・比較・検査の directory に差は無い。試作と数は、さらに前の `1dac28f4` で取った（code と行番号は同じ）
 - implementation head commit: `21e46346`（`develop` の取り込み。中核・比較・検査・CI の file は、発見 C が読んだ `e676b830` と同じ。段 1 は `651a97ab`、段 2 は `c80bd624`、外部実装レビューへの対応は `b56a8f00`）
@@ -16,14 +16,14 @@
 - harvest to: 規則・上限・検査の説明は `tools/SceneKernelOfflineTests/README.md`（B で更新する）。結果と次のスライスへの入力は [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9。`unity/Assets/Docs/Architecture/` は変えない（製品の契約を変えないため）
 - Phase A snapshot の取得案内・状態: 不要（Git の外の補助 file・期待値 file・照合 script を使わない）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 確認済み（ローカル固定、未昇格）。tag `evidence/scene-kernel-cost/1`。判定 C の判断担当が、git 管理外の既存の置き場の取得案内から取得し、manifest の全 file の hash と中身を読んだ（作成: 判定 C の実行担当）
+- evidence bundle の取得案内・状態: 確認済み（ローカル固定、未昇格）。tag `evidence/scene-kernel-cost/1`。判定 C の判断担当が、git 管理外の既存の置き場の取得案内から取得し、manifest の全 file の hash と中身を読んだ（作成: 判定 C の実行担当）。全回帰ゲートの原記録は別の bundle に在る（ローカル固定、未昇格。作成した担当が別 process で取得し、8 file の hash が原 file と一致。取得案内は同じ置き場。引渡し先: 進行役、次の担当）
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: 全回帰ゲートの実行担当（判定 C は GO。§7）。検証の側の担当が流す（判定 C の実行担当でよい。実装の session は流さない）。独立レビューと証拠の監査は `risk: normal` なので省く。その後は Phase D（owner）
+  - 次の Phase・役割: 全回帰ゲートの判断担当（進行役が決める）。ゲートは不成立（§7）で、`flow.md` の「既知の失敗の受容」で受容するか、B へ戻すかを決める。実行担当は、受容の前例が無いので受容していない。独立レビューと証拠の監査は `risk: normal` なので省く。ゲートが通過するまで Phase D（owner）へ進まない
   - 引き継ぐ commit: この票を含む commit。SHA は [PR #326](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/326) の状態ブロックの `引き継ぐ commit` に在る（進行役が push の後に直す）。implementation head との差は `docs/handoff/` だけ
-  - 入力（読む範囲）: この HANDOFF の §0・§5 の「全回帰ゲートの適用除外」の行・§7 の「判定 C」、`flow.md` の「全回帰ゲート」、`tools/Harness/README.md` の停止規則
+  - 入力（読む範囲）: この HANDOFF の §0・§5 の「全回帰ゲートの適用除外」の行・§7 の「判定 C」と「全回帰ゲート」、`flow.md` の「全回帰ゲート」と「既知の失敗の受容」、`tools/Harness/README.md` の停止規則
   - 必要な権限: Unity のバッチテスト（sandbox 外）、Artifact Storage の通常操作
-  - **実行担当の作業:** 最終の head で、空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回、`tools/Harness/watch-unity-run.ps1` 越しに流す。始める前に D: の空きと、流す commit と implementation head の差が文書だけである事を見る。合否は `flow.md` の「全回帰ゲート」の条件で読み、§7 の「全回帰ゲート」の欄に書いて、`docs/handoff/` だけの記録 commit を切る。XML・log・`step.json`・見張りの記録は、判定 C の bundle とは別の Evidence に保存する
+  - **判断担当の作業:** §7 の「全回帰ゲート」の失敗 1 件を、原記録（取得案内の bundle）と `flow.md` の受容の 4 条件で読む。受容するなら、結ぶ既知の課題を決めて §7 に書く。流し直すかどうかも判断担当が決める（実行担当は流し直していない）
   - 停止規則: 受容できない失敗は、流し直さずに報告して B へ戻す。既知の終了 stall は、停止規則と `flow.md` の例外のとおりに扱う
   - どの担当も: push、PR の状態ブロックの更新、次の担当の起動は進行役が行う。owner は途中で答えられないので、確認が要る所は止めて報告に書く
   - 引き渡さないもの: 次のスライス（`未確認` の test の追加測定）の着手
@@ -521,7 +521,29 @@
 
 ### 全回帰ゲート
 
-- 状態: 未実施
+- 状態: 不成立（`2a17a6d0`）。2026-12-24。受容した失敗は無い。流し直していない。
+- 流した head: `2a17a6d0`（implementation head `21e46346` との差は `docs/handoff/` だけ）。開始と終わりに clean。担当は、実装に関わっていない新しい文脈（Claude Opus 5.6）。
+- コマンド: 空 filter の `run-tests.ps1 -WithGraphics` を、`tools/Harness/watch-unity-run.ps1 -WithGraphics` 越しに 1 回。
+- step: `status=failed`、`exitCode=1`。`failure` は「失敗したテストがあります」「XML root result が Passed ではありません」「Unity process が正常終了しませんでした: 2」の 3 行。compile error は 0。
+- XML: total 5,901、passed 5,842、failed 1、skipped 58、inconclusive 0。root の result は `Failed(Child)`。
+- 終わり方: 自然終了（強制停止なし。見張りの終了コードは 0）。Unity の終了コードは 2 で、`unity.log` に `Exiting with code 2 (Failed). One or more tests failed.` が在り、crash の報告は無い。
+- 所要: Unity の process は 53 分 56 秒。その前に、PC 全体の順番待ちが 48 分 57 秒（別の checkout の全 EditMode の run を待った）。
+
+**落ちた test（1 件）。** `OneStarMaker.Tests.Editor.Build.Units.ContentUnitReleaseTests.Run_Twice_TheHeadPointsAtTheSecondRevision`（10.7 秒。`ContentUnitReleaseTests.cs` の 220 行目）。1 回目の公開が前提の assert で落ちた。期待は `Released`、実際は `PublishFailed`。理由の文（path は略す）:
+
+> `The publish failed: The staging directory could not be moved after 1 attempt(s): '…/transport/.staging/<id>' -> '…/transport/<revision>.u.common'. Last failure: Access to the path '…/transport/.staging/<id>' is denied.`
+
+**受容の条件に当てた事実（受容の判断はしていない）。**
+
+| 条件 | 事実 |
+|---|---|
+| 1. 受け入れ条件・常時契約の不成立ではない | どの AC もこの test を名指さない。base `4bfbe8e6` からの差分に、この test、`ContentStagingMove`、transport の公開の file は無い（製品側の差分は `SceneSystem/Kernel/` だけ） |
+| 2. base か直前の run と signature を照合できる | 手元に XML が残る中で最新の全回帰（K2a の全回帰ゲート、2026-12-22）では、この test は `Passed`（0.4 秒）。base `4bfbe8e6` では流していない。staging の移動の access denied は S5-0（PR #210）の既知の原因（file の監視の open との重なり）と同じ種類の失敗だが、再試行を入れた後に上限で落ちた前例は、repo の文書・PR の検索・手元に残る run の XML から見つからなかった |
+| 3. 単独で通るか | 流していない |
+| 4. 結ぶ既知の課題 | この失敗を扱う open の Issue は無い。S5-0 の行（`PLAY_CONTENT_RESOLUTION_PROGRAM.md`）は完了になっている |
+
+- 同じ run の `unity.log` に、`[ContentStagingMove] moved after 2 attempts` が 5 行ある（うち 2 行は、落ちた test の数秒前の別の test）。Unity Hub と ChatGPT の desktop app は、run の前から動いていた。
+- `after 1 attempt(s)` は、code の上では、1 回目の移動が失敗して戻った時点で上限（2,000 ms）まで 50 ms を切っていた事を示す。つまり 1 回目の移動に約 2 秒以上かかっている。S5-0 の記録に在る失敗は、直後の移し直しで通る物だった。遅かった理由は分かっていない。
 
 ## 8. Phase C'
 
