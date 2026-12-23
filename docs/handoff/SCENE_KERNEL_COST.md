@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（実装済み。A3 の revision 1 のまま。発見 C を待つ）
+- status: `C`（発見 C 完了、阻害の指摘 0 件。A3 の revision 1 のまま。判定 C を待つ）
 - branch: `claude/scene-kernel-cost-2a24ea`（PR の base は `develop`）
 - implementation base commit: `86be49c9`（Phase B が始める時に取り込んだ `develop`）。凍結の時の base は `50393f95`（[PR #325](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/325) のマージ）で、2 つの差は `tools/protocol-codegen/ProtocolCodegen.csproj` の 1 行だけ。中核・比較・検査の 3 つの directory に差は無いが、AC-1 の差分にこの 1 行が混ざらないよう書き直した。試作と数は、さらに前の `1dac28f4` で取った（code と行番号は同じ）
 - implementation head commit: `e676b830`（段 1 は `651a97ab`、段 2 は `c80bd624`、外部実装レビューへの対応は `b56a8f00`。その後の 2 つは CI の群の分け方と README だけ）
@@ -19,12 +19,12 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: 発見 C（構造・契約のレビュー）。`risk: normal` なので独立レビューは省く。その後が判定 C
-  - 次の作業: base `86be49c9` から implementation head までの差分を読み、§2 の不変条件と受け入れ条件を破る実装、例外経路の欠陥、§6 の記録と code の食い違いを探す。特に見る所は、(1) `SceneKernel.Step` の切り離しと `ApplyCompletion` の先頭（D10）、(2) 論理の段の中断の 1 行と、出口の終わりの状態の 1 式（D8・D9）、(3) 終わった個体を外す `End` と、控えを捨てる時（D3・D6）、(4) 偽の port が中核の判断をなぞらずに、S4・R4・S28 を独立に決めているか
+  - 次の Phase・役割: 判定 C（検証）。発見 C は阻害の指摘 0 件で収束した（§7）。独立レビューと証拠の監査は `risk: normal` なので省く
+  - 次の作業: 進行役が `develop` を取り込んで base と implementation head を書き直した後、最終の head で §2.2 の「最終の head（C）」の列と、§5 の判定必須テストの (2)〜(4) を取り、GO / NO-GO を決める。取り込みの差分が中核・比較・検査の 3 つの directory に触れていれば、その差分を先にレビューへ戻す
   - 引き継ぐ commit: この票を含む commit。SHA は [PR #326](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/326) の状態ブロックの `引き継ぐ commit` に在る。implementation head との差は `docs/handoff/` だけ
-  - 入力（読む範囲）: この HANDOFF の §2・§3・§5・§6、`tools/SceneKernelOfflineTests/README.md`、上の差分
-  - 必要な権限: 読み取り。検査を流すなら `dotnet` だけ
-  - 停止規則: §2.3。阻害の指摘が出たら B へ差し戻す
+  - 入力（読む範囲）: この HANDOFF の §0・§2・§3・§5・§6・§7、`tools/SceneKernelOfflineTests/README.md`、base から implementation head までの差分
+  - 必要な権限: `dotnet`、Unity のバッチテスト（sandbox 外）、CI の結果の読み取り。`k2a-wide` は空きメモリ 12 GB 以上
+  - 停止規則: §2.3。受け入れ条件の不成立は B へ差し戻す
   - 判定 C へ: B で流していない物は、`k2a-wide`、最終の head への §5 の patch の適用、CI の job の所要（AC-10）、全回帰。§6.3 の値を合格の根拠にせず、最終の head で取る。`--write-generated` の後は build し直してから流す（§6.3 の「手順の誤り」）
   - 進行役へ: 外部実装レビューは 2 回とも済み、未解決の指摘は無い（§6.5）。`develop` は `4bfbe8e6`（PR #324）まで進み、`SceneDirector` と Scene の telemetry が変わった。中核・比較・検査の directory には触れず、2026-12-23 の時点で衝突は無い。発見 C が収束した後、判定 C の前に取り込み、base を書き直す（判定 C と全回帰ゲートが、マージ後と同じ code を見るため）
   - 引き渡さないもの: 次のスライス（`未確認` の test の追加測定）の着手
@@ -421,6 +421,39 @@
 **2 回目のレビュー（読んだ head `5ef37f25`）:** 前回の 3 件は解消、新しい阻害は 0 件。軽い指摘が 1 件で、README の「`case:` は 31 件とも走査順 2 通り」が、`foreign_instance_rejected`（既定の順の中核 2 つで 1 回）と合わない。採用し、README を直した。
 
 ## 7. Phase C
+
+### 発見 C（2026-12-23）
+
+- **結果: 阻害の指摘は 0 件。** B への差し戻しは無い。GO の判定ではない。
+- 対象: base `86be49c9` から implementation head `e676b830` までの差分（引き継いだ commit は `a2ed3922`）。開始の照合（HEAD、clean、祖先、head との差が `docs/handoff/` だけ、PR の状態ブロック）は全部一致。evidence bundle は作らず、固定した commit の差分を直接読んだ。
+- 担当: 実装と別の新しい session（Claude Opus 5.6）。実装の担当のモデルは記録に無いので、系列の違いは言えない。同じ系列なら共通の盲点がありうる。
+
+**構造。** 変えた file は AC-1 の範囲の中で、製品から中核への参照は 0 件。`KernelMateScan` → `KernelGuards` の一方向、控えの寿命、`KernelScanProbe` の記号の置き場は §3 と合う。行数は §3 の予想より多い: `SceneKernel.cs` は 1,279 → 1,384 で 8.2%（予想は 6% 未満）、`KernelCostChecks.cs` は 307（予想 190）、`KernelContractCases.cs` は 518 → 706（予想は +5〜60）。増えた分は §6.5 の照合・閉鎖の直し、説明文、契約の例で、新しい責務は混ざっていない。分割は求めない。
+
+**引継ぎ票の 4 点。**
+
+| 見た所 | code で確かめた事 |
+|---|---|
+| (1) `ViewIn` の切り離し（D10） | 切り離すのは閉じた個体の `Step` の 1 箇所で、`CanRetire` の後だけ。処理待ちの完了は規則の歩より先に当たるので、戻り済みの `ViewIn` を切り離す事は無い。切り離してから `ViewOut` が始まるまでの間も深さが `Active` なので「静か」に見えず、親は先に退場しない。`ApplyCompletion` の先頭は走っている段に触らず、2 回目の戻りは「走っていない段」として捨てる |
+| (2) 中断と、出口の終わりの状態（D8・D9） | 中断の分岐は深さを 1 つ進めるだけ。`LoadCanceled` を書いた個体は、`LogicExit` でも実体の unload でも何も書かず、`AfterUnloading` へ進む。失敗では、閉じた後でも深さが進まない。始めの状態が `None` の行は、1 式が真になっても `None` を書くだけで効果を出さない |
+| (3) `End` と控え（D3・D6） | 結果を個体と親へ書いてから外す。1 周の間に、進めなかった `Step` が書くのは `PhysicalGatePassed` だけで、控えの 2 つの式はこれを読まない。控えは周の始めと `finally` で空になる。子は親より先に終わるので、根の部分木を辿れば仲間は全部見える。閉鎖は写しを回し、解放の失敗を先に子の側から集める |
+| (4) 偽の port の独立 | S4・R4・S28 は、port が受けた効果と自分の段の記録だけで決まり、中核の `ViewInDetached`・`CanRetire`・深さを読まない。退場が早すぎれば S1・S14、遅すぎれば S28 が赤になる。port の新しい欄は探索の鍵に入る |
+
+- AC-9 の (1)〜(6) も読み、反する所は無い。(6) は式が返す行を全部見た。数えていないのは D12 が除く物と、§6.2 の表に書いた行だけ。正式な確認は判定 C が最終の head で行う。
+- 例外経路: port が投げた時に渡し済みの効果が列に残るのは base と同じで、この差分は変えていない。
+
+**誤った実装の patch の言明。** P1〜P24 の全部で、名指しの検査が赤になる経路を code で読めた。赤にならないと言える物も、確かめられない物も無い。経路が長い P2・P5〜P8・P17・P18・P20 の 8 件は、写しに 1 つずつ当てて名指しの検査を流し、全部 `FAIL`（終了コード 1）、何も当てない写しは `PASS` だった。判定 C の AC-8 の代わりにはしない。
+
+**流した物（.NET だけ。Release、`a2ed3922`）。** `key:`・`case:`・`cost:` の 45 件、`abandon-case:` 18 件、`k1a-copy:`・`row-delta1c` の 37 件、`explore:single_plain`・`explore:mixed_inc_req` の 2 件が全部 `PASS`。`cost:roundtrip_*` の調べた数は §6.2・§6.3 の値と同じで、object の数は §6.5 のとおり 1 つ多い。11 の群の `--list` の和は 287 件で、引数なしの run と一致し重なりは無い。`contract-audit` は違反 0、`docs-audit` は違反 0（警告 7 件）。
+
+**阻害しない指摘（どの凍結条件・常時契約にも反しない。head は変えない）。**
+
+1. `docs/README.md` のこのスライスの行が「実装は未着手」、`SCENE_SYSTEM_PROGRAM.md` の「次の作業」が「次は Phase B」のまま。Phase D の harvest で直す。
+2. `tools/SceneKernelOfflineTests/README.md` の群の説明に文の切れ目の誤り（「`k1b-siblings` に分けるで、どの検査も」）が在り、`Program.cs` の使い方の行の `--group` は 4 つの群しか挙げない。次にこの 2 file を触る時に直す。
+
+**未確認（判定 C へ）。** 引数なしの run の残り、`k2a-wide`、`--measure-cost`、patch の正式な run、Unity の compile と filter の run、CI の所要（見た時点で群の job は 11 のうち 5 つが成功、残りは待ち）。段 1 の commit での base との比較（AC-2）は、§6.2 の記録を読んだだけで流し直していない。
+
+### 判定 C
 
 未着手。
 
