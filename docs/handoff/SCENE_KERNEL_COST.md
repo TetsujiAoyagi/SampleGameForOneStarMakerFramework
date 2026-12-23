@@ -5,8 +5,8 @@
 - type: `slice`
 - status: `C`（発見 C 完了、阻害の指摘 0 件。A3 の revision 1 のまま。判定 C を待つ）
 - branch: `claude/scene-kernel-cost-2a24ea`（PR の base は `develop`）
-- implementation base commit: `86be49c9`（Phase B が始める時に取り込んだ `develop`）。凍結の時の base は `50393f95`（[PR #325](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/325) のマージ）で、2 つの差は `tools/protocol-codegen/ProtocolCodegen.csproj` の 1 行だけ。中核・比較・検査の 3 つの directory に差は無いが、AC-1 の差分にこの 1 行が混ざらないよう書き直した。試作と数は、さらに前の `1dac28f4` で取った（code と行番号は同じ）
-- implementation head commit: `e676b830`（段 1 は `651a97ab`、段 2 は `c80bd624`、外部実装レビューへの対応は `b56a8f00`。その後の 2 つは CI の群の分け方と README だけ）
+- implementation base commit: `4bfbe8e6`（判定 C の前に取り込んだ `develop`。[PR #324](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/324) のマージ）。Phase B と発見 C の base は `86be49c9`、凍結の時の base は `50393f95`（[PR #325](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/325) のマージ）。3 つの間で、中核・比較・検査の directory に差は無い。試作と数は、さらに前の `1dac28f4` で取った（code と行番号は同じ）
+- implementation head commit: `21e46346`（`develop` の取り込み。中核・比較・検査・CI の file は、発見 C が読んだ `e676b830` と同じ。段 1 は `651a97ab`、段 2 は `c80bd624`、外部実装レビューへの対応は `b56a8f00`）
 - A3 凍結記録: 承認者 owner（root）、2026-12-23、対象 revision 1（この commit）。根拠: owner が chat で「`k2a-wide` の流し直しが終わったら凍結する」と決め、進行役の session がこの session へ伝えた。条件の `k2a-wide` は 33 件が全部 `PASS`（§4 の試作）
 - workflow task: `scene-kernel-cost`
 - risk: `normal`。理由: 中核は製品から呼ばれない（§2 の I1）。公開 API・asmdef・`SceneState`・製品の寿命の code を変えない。誤りが残っても製品へは届かず、製品へ配線する K2c は `high` で全部の工程を通す。検査そのものも対象なので、誤った実装の patch を受け入れ条件に置く
@@ -19,14 +19,20 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C（検証）。発見 C は阻害の指摘 0 件で収束した（§7）。独立レビューと証拠の監査は `risk: normal` なので省く
-  - 次の作業: 進行役が `develop` を取り込んで base と implementation head を書き直した後、最終の head で §2.2 の「最終の head（C）」の列と、§5 の判定必須テストの (2)〜(4) を取り、GO / NO-GO を決める。取り込みの差分が中核・比較・検査の 3 つの directory に触れていれば、その差分を先にレビューへ戻す
+  - 次の Phase・役割: 判定 C。実行担当と判断担当を、別々の新しい session に分ける。独立レビューと証拠の監査は `risk: normal` なので省く
   - 引き継ぐ commit: この票を含む commit。SHA は [PR #326](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/326) の状態ブロックの `引き継ぐ commit` に在る。implementation head との差は `docs/handoff/` だけ
   - 入力（読む範囲）: この HANDOFF の §0・§2・§3・§5・§6・§7、`tools/SceneKernelOfflineTests/README.md`、base から implementation head までの差分
-  - 必要な権限: `dotnet`、Unity のバッチテスト（sandbox 外）、CI の結果の読み取り。`k2a-wide` は空きメモリ 12 GB 以上
-  - 停止規則: §2.3。受け入れ条件の不成立は B へ差し戻す
-  - 判定 C へ: B で流していない物は、`k2a-wide`、最終の head への §5 の patch の適用、CI の job の所要（AC-10）、全回帰。§6.3 の値を合格の根拠にせず、最終の head で取る。`--write-generated` の後は build し直してから流す（§6.3 の「手順の誤り」）
-  - 進行役へ: 外部実装レビューは 2 回とも済み、未解決の指摘は無い（§6.5）。`develop` は `4bfbe8e6`（PR #324）まで進み、`SceneDirector` と Scene の telemetry が変わった。中核・比較・検査の directory には触れず、2026-12-23 の時点で衝突は無い。発見 C が収束した後、判定 C の前に取り込み、base を書き直す（判定 C と全回帰ゲートが、マージ後と同じ code を見るため）
+  - 必要な権限: `dotnet`、Unity のバッチテスト（sandbox 外）、CI の結果の読み取り、Artifact Storage の通常操作
+  - **実行担当の作業:** implementation head の code で、§5 の判定必須テストの (2)〜(4) と、§2.2 の AC-1・AC-10 のコマンドを流し、生の結果を集める。合否は決めない
+    - patch の file は §5 の表の言明から書き、1 つずつ写しに当てて、名指しの検査を流す。当てない写しの `PASS` も取る。言明を変えない
+    - `--measure-cost` は、ほかの検査・build・Unity が動いていない時に、それだけで流す（AC-5）。残りは重ならない process に分けて並べてよい。`abandon-never:grid_line_inc_inc_r2` は空きメモリ 12 GB 以上の時に、ほかの重い process と並べない（§5）
+    - AC-10 の CI は、この票を含む commit の run を読む（implementation head との差は `docs/handoff/` だけ）。job ごとの結果と所要を残す
+    - Unity の run は `tools/Harness/watch-unity-run.ps1` で起こす。始める前に D: の空きを見て、足りなければ流さずに報告する
+    - 出口: 生の log・XML・`step.json`・patch・コマンドと終了コードの一覧を evidence bundle にまとめて `evidence stage` し、取得案内を既存の置き場に残す。§7 の「判定 C の実行」に、流した物・件数・終了コードの事実だけを書き、`docs/handoff/` だけの記録 commit を切る。implementation head に軽量 tag `evidence/scene-kernel-cost/1` を付ける（push しない）
+    - worktree と `Library` は残す。全回帰ゲートも、同じ worktree で実行担当が流す
+  - **判断担当の作業:** 実行担当の bundle を取得案内から取り、§2.1〜§2.3 の文言のとおりに AC-1〜AC-11 を照合し、AC-9 は自分で code を読む。AC-2 は §2.2 の表のとおり段 1 の記録を読み、疑いが在れば流し直しを求める。GO / NO-GO と、AC ごとの根拠を §7 の「判定 C」に書いて記録 commit を切る。足りない証拠は、条件と範囲を示して報告する
+  - 停止規則: §2.3。受け入れ条件の不成立は B へ差し戻す。`INCOMPLETE` は GO にも `FAIL` にも数えず、予算の判断待ちとして止める
+  - どの担当も: §6.3 の値を合格の根拠にしない。push、PR の状態ブロックの更新、次の担当の起動は進行役が行う。owner は途中で答えられないので、確認が要る所は止めて報告に書く
   - 引き渡さないもの: 次のスライス（`未確認` の test の追加測定）の着手
 
 ## 1. 目的と対象外
@@ -422,6 +428,11 @@
 
 ## 7. Phase C
 
+### `develop` の取り込み（2026-12-23）
+
+- 発見 C の収束の後、進行役が `4bfbe8e6` を衝突なしで取り込んだ。中核・比較・検査の directory と `offline-checks.yml` は `e676b830` と同じなので、発見 C の結果をそのまま使い、読み直さない。
+- 取り込む前の `a2ed3922` の CI で、`harness-tests` の `WatchUnityRun` の offline test が 1 件落ちた（`natural exit passes arguments with spaces …`。launcher の状態が `running` のまま）。同じ test は、直前の run と手元では成功した。`tools/Harness/` はこのスライスの差分に無い。受容はせず、取り込んだ後の head の CI で見る。
+
 ### 発見 C（2026-12-23）
 
 - **結果: 阻害の指摘は 0 件。** B への差し戻しは無い。GO の判定ではない。
@@ -452,6 +463,10 @@
 2. `tools/SceneKernelOfflineTests/README.md` の群の説明に文の切れ目の誤り（「`k1b-siblings` に分けるで、どの検査も」）が在り、`Program.cs` の使い方の行の `--group` は 4 つの群しか挙げない。次にこの 2 file を触る時に直す。
 
 **未確認（判定 C へ）。** 引数なしの run の残り、`k2a-wide`、`--measure-cost`、patch の正式な run、Unity の compile と filter の run、CI の所要（見た時点で群の job は 11 のうち 5 つが成功、残りは待ち）。段 1 の commit での base との比較（AC-2）は、§6.2 の記録を読んだだけで流し直していない。
+
+### 判定 C の実行
+
+未着手。
 
 ### 判定 C
 
