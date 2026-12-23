@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C 完了、阻害の指摘 0 件。A3 の revision 1 のまま。判定 C を待つ）
+- status: `C`（発見 C 完了、阻害の指摘 0 件。A3 の revision 1 のまま。判定 C の実行が済み、判断を待つ）
 - branch: `claude/scene-kernel-cost-2a24ea`（PR の base は `develop`）
 - implementation base commit: `4bfbe8e6`（判定 C の前に取り込んだ `develop`。[PR #324](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/324) のマージ）。Phase B と発見 C の base は `86be49c9`、凍結の時の base は `50393f95`（[PR #325](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/325) のマージ）。3 つの間で、中核・比較・検査の directory に差は無い。試作と数は、さらに前の `1dac28f4` で取った（code と行番号は同じ）
 - implementation head commit: `21e46346`（`develop` の取り込み。中核・比較・検査・CI の file は、発見 C が読んだ `e676b830` と同じ。段 1 は `651a97ab`、段 2 は `c80bd624`、外部実装レビューへの対応は `b56a8f00`）
@@ -16,10 +16,10 @@
 - harvest to: 規則・上限・検査の説明は `tools/SceneKernelOfflineTests/README.md`（B で更新する）。結果と次のスライスへの入力は [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9。`unity/Assets/Docs/Architecture/` は変えない（製品の契約を変えないため）
 - Phase A snapshot の取得案内・状態: 不要（Git の外の補助 file・期待値 file・照合 script を使わない）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: 未生成
+- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。tag `evidence/scene-kernel-cost/1`。取得案内は判定 C の判断担当へ、git 管理外の既存の置き場で渡す（作成: 判定 C の実行担当）
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C。実行担当と判断担当を、別々の新しい session に分ける。独立レビューと証拠の監査は `risk: normal` なので省く
+  - 次の Phase・役割: 判定 C の判断担当（実行担当の作業は済んだ。§7 の「判定 C の実行」）。実行担当と判断担当を、別々の新しい session に分ける。独立レビューと証拠の監査は `risk: normal` なので省く
   - 引き継ぐ commit: この票を含む commit。SHA は [PR #326](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/326) の状態ブロックの `引き継ぐ commit` に在る。implementation head との差は `docs/handoff/` だけ
   - 入力（読む範囲）: この HANDOFF の §0・§2・§3・§5・§6・§7、`tools/SceneKernelOfflineTests/README.md`、base から implementation head までの差分
   - 必要な権限: `dotnet`、Unity のバッチテスト（sandbox 外）、CI の結果の読み取り、Artifact Storage の通常操作
@@ -466,7 +466,28 @@
 
 ### 判定 C の実行
 
-未着手。
+実行担当が流した物の事実だけを書く。合否は書かない。
+
+- 流した commit: `40bec6ff`（implementation head `21e46346` との差は `docs/handoff/` だけ）。開始の時に clean。2026-12-23〜24。担当は、実装にも発見 C にも関わっていない新しい文脈（Claude Opus 5.6）。
+- 生の log・XML・`step.json`・patch・コマンドと終了コードの一覧は evidence bundle に在る（§0）。
+
+| 対象 | 流した物 | 件数 | 終了コード |
+|---|---|---|---|
+| AC-1 | §2.2 の 3 つのコマンド | (1) 30 file、(2) 0 件、(3) 3 file（`KernelScanProbe.cs`・csproj・tools の README） | 0・1（`rg` は 0 件で 1）・0 |
+| AC-3・4・6・7 | 引数なしの run と同じ 287 件を、11 の群の process に分けた run | `PASS` 287、`FAIL` 0、`INCOMPLETE` 0。id の集合は引数なしの `--list` と一致し、重なり 0 | 11 process とも 0 |
+| AC-7 | `--group k2a-wide` の 33 件を、1 件ずつの process に分けた run | `PASS` 33、`FAIL` 0、`INCOMPLETE` 0。状態の数の最大は `abandon-never:grid_line_inc_inc_r2` の 46,123,622（2,895 秒。この 1 件だけは単独で流した） | 33 process とも 0 |
+| AC-5 | `--measure-cost` 1 回。Unity・build・ほかの検査が動いていない時に、単独で | 中央値（最大）: `fan` 7.37（7.48）ms、`fan_env` 7.89（8.92）ms、`chain` 8.90（8.97）ms、`required_fan` 7.00（7.22）ms、`required_chain` 8.09（8.21）ms | 0 |
+| AC-8 | patch P1〜P24 を 1 つずつ写しに当て、名指しの検査だけを流した run | 24 件とも、名指しの検査が `FAIL`。当てない写しでは、名指しの 15 id が全部 `PASS` | patch は全部 1、当てない写しは 0 |
+| AC-10 | `40bec6ff` の CI（Offline checks の run 51347478115） | 群の 11 job が全部成功。log の `PASS` の行は 287 件で、引数なしの run の全 id と一致し、重なり 0。所要は下 | — |
+| AC-11 | Unity の限定 run（見張り越し。`-nographics`） | 1,286 件が全部 `Passed`、failed 0・skipped 0・inconclusive 0、compile error 0。自然終了（強制停止なし） | Unity・runner・見張りとも 0、step は `passed`・0 |
+
+- `PASS` でなかった物: patch の run の他には無い。流し直した物も無い。
+- P24 の言明は「周ごと（または Add ごと）」なので、2 つの形を作って両方流した。どちらも `FAIL`、終了コード 1。
+- CI の job の所要: `k1a` 9 分 07 秒、`k1a-incremental` 8 分 28 秒、`k1a-chain` 14 分 17 秒、`k1a-grid` 7 分 01 秒、`k1b` 12 分 08 秒、`k1b-grid-abandon` 9 分 47 秒、`k1b-siblings` 7 分 12 秒、`k2a` 7 分 31 秒、`k2a-late` 9 分 15 秒、`k2a-never` 13 分 14 秒、`k2a-never-grid` 8 分 48 秒。
+- 手元の 287 件の行は、`seconds` を除いて CI の log と全部同じ。
+- 同じ CI の `harness-tests` は成功した（上の「`develop` の取り込み」で落ちた `WatchUnityRun` の test を含む suite）。
+- `contract-audit` は違反 0、`docs-audit` は違反 0（警告 7 件）。
+- 流していない物: AC-2（段 1 の commit の記録を判断担当が読む）、AC-9（判断担当が code を読む）、全回帰ゲート。
 
 ### 判定 C
 
