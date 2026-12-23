@@ -91,7 +91,10 @@ namespace OneStarMaker.Tests.Editor.Build
                 h.Start(new[] { "common", "boot" }, clock: UnitDemandHarness.FrozenClock);
                 var gate = h.Origin.Gate(p => p.StartsWith(UnitRegistrationFixture.Identity("group") + "/content/", StringComparison.Ordinal));
                 ContentUnitStartup.StartPrefetch(h.Session);
-                await gate.Blocked;
+                // Only an uninstalled group opens the gate. A worker that ends first would leave this wait unfinished.
+                var workerDone = h.Supply.WhenWorkerDoneAsync().AsTask();
+                Assert.That(await Task.WhenAny(gate.Blocked, workerDone), Is.SameAs(gate.Blocked),
+                    "the prefetch worker ended before it opened the group content");
                 Assert.That(h.Supply.IsWorkerRunning, Is.True);
                 Assert.That(h.Assets.CaptureRetention().Directory!.Value.PendingOperations, Is.Zero);
                 h.Session.BeginStop();
@@ -99,7 +102,7 @@ namespace OneStarMaker.Tests.Editor.Build
                 await h.Assets.CloseContentDirectoryAsync();
                 Assert.That(h.Supply.IsWorkerRunning, Is.False);
                 Assert.That(h.Assets.CaptureRetention().DirectoryAttached, Is.False);
-            });
+            }, new[] { "boot" });
         }
 
         [Test]
