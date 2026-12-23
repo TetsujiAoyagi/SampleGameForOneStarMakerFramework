@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C の生証拠を取得。実行担当と別の担当による判断待ち）
+- status: `C`（判定 C GO。証拠監査 C′ に引渡し）
 - branch: `codex/s9-4d-asset-retention`
 - task: `s94d`
 - implementation base commit: `4bfbe8e66b7722c5d5301355c0b716dfaf7fb375`
@@ -16,7 +16,7 @@
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1 / §9
 - Phase A snapshot: 同一 PC 用にローカル固定済み（未昇格）。Phase B は `phase-a-revision-2.json` の期待 hash で取得し、凍結 commit の HANDOFF と全 bytes を照合済み。動作確認と後続受取側の照合は未実施。取得案内は handoff-guides の task `s94d`。
 - Phase B result snapshot: 初回実装 `8adfa5dea8afc675fc550cc0ad6a29ad4c5d5749` の記録は同じ案内先の `phase-b-result.json`。外部実装レビュー対応差分の検証範囲は §6。動作確認・Phase C 宛て、ローカル固定済み（未昇格）。Phase B の読戻しで選択した全ファイルを照合済み、受取側の照合待ち。判定 evidence と C′ blind bundle は未生成。
-- 引継ぎ票: 判定 C の別判断担当は固定実装、凍結条件、独立期待値、描画あり限定試験と正式 Installed Built Play の生証拠を取得して照合する。取得案内は judgment-final-1ec28cc6.json、旧 run は judgment-original-negative-runs.json。AC1・AC3・AC4 再利用の 4 点検を行い、C′ は結論を含まない同じ証拠で別セッションが監査する。
+- 引継ぎ票: C′ の新規監査担当は、凍結条件・独立期待値と判定 C と同じ生証拠を取得し、凍結条件に対する収録と照合を独立に判定する。取得案内は judgment-final-1ec28cc6.json、judgment-original-negative-runs.json、judgment-original-patch-provenance.json。判定所見は別に保管する。
 
 ## 1. 目的と対象外
 
@@ -232,7 +232,7 @@ Built Play は既存の共通 driver に追加した。正式 case では起動�
 
 ## 7. Phase C
 
-- 発見 C / 判定 C / 全回帰ゲート: 収束済み / 実行完了・独立判断待ち / 未実施
+- 発見 C / 判定 C / 全回帰ゲート: 収束済み / GO / 未実施
 
 - 発見 C は Claude CLI `claude-opus-5-6`（session `6617c3c3-d765-4950-b8ef-f3f689224bb9`）。固定実装 `ca96d683` に AC3 の証拠不足 1 件。既存 leaf の解放・再取得で列挙順が変わったことを assert しておらず、順序依存へ退行しても検出できない可能性がある。同じ leaf に順序が変わったことを確かめる検査を入れる。判定 C と全回帰は未実施。
 
@@ -246,6 +246,13 @@ Built Play は既存の共通 driver に追加した。正式 case では起動�
 - 判定 C 実行担当の再取得は Claude CLI claude-opus-5-6（session 5b73cc4c-942f-4ade-aa06-8bf94acb56be）。固定 1ec28cc6、描画あり限定 s94d-c-1ec28cc6-leafs は 11 Passed、Failed / Inconclusive / Skipped 0、正式 step passed / 0。AC2 反例は期待 (0,0,1) と実際 (0,0,0) の差で指定 leaf だけ 1 Failed、Inconclusive 0。各 invocation は自然終了、反例の Unity 終了は 2。復元後の SHA と clean を確認した。
 - s94d-c-1ec28cc6-play は描画ありの正式 Installed Built Play 1 回。EnteredPlay、Direct3D11 / Verbose、起動エラー・例外 0。Title 個体 1 の Acquire は frame 746、unload は 814–818。CLI の出力と今回の全 rolling NDJSON、標本と終了 marker は judgment-final-1ec28cc6.json。Editor・DebugStudio・CLI は signal と exit 0、Editor の終了時警告は原ログに保全した。証拠の解釈と判定は別担当が行う。
 - ローカル Evidence tag evidence/s94d/1 は旧 5da3ea0b、evidence/s94d/2 は新 1ec28cc6。fixture の再レビュー所見は phase-c-fixture-recheck-findings.json に独立保存した。判断・監査担当の取得はこれから照合する。
+
+### 判定 C の判断
+
+- **GO**。別の Claude CLI claude-opus-5-6（session fd813f7f-f44c-49cc-9742-1ff868c5b752）が 155 ファイルと旧反例 46 ファイルを期待 hash で取得し、全 entry と指定 XML、runner、操作、生の保存行を照合。限定 11 Passed、反例は意図した assert の赤 4 件、正式 Installed Built Play は 1 回。
+- Title 個体 1。取得前 frame 633 の Scene 取得数 0、Acquire frame 746 の後の 747 は 1。App は 2、entry 2、live token 4 で一致。個体の終了 frame 818 は SceneUnload/Completed と ScenePhase/AfterUnloading が一致した。完全な終了後標本 frame 832、1113 は両方 0、App 2、Directory 登録 session 1。後続の正値、Title 再入、標本の途中欠測は確認されなかった。起動前半の producerSequence 1–8 は未保存で、観測を 0 に読み替えない。CLI 出力は該当の原記録 22 行に対応した。
+- 反例の取り直し範囲。D は ContentDirectorySessionTests.Retention.cs の 1 ファイル。AC1 / AC3 / AC4 は元 head 5da3ea0b。変更は patch の対象、指定 leaf、leaf の入力に含まれず、元の阻害根拠は AC2 のみ。AC2 は元の failure を受け 1ec28cc6 で取り直した。旧 3 反例の適用時差分は追加取得案内に原本を保全した。
+- 初回 .NET のコードには最終実装まで差分がなく、DebugStudio 配下は CLI README の追記だけ。最後の標本以降の値は未観測。Editor の終了時警告は記録に保持し、自然終了を signal と exit 0 で照合した。
 
 ## 8. Phase C′
 
