@@ -9,6 +9,8 @@
     <AssemblyName>SceneKernelOfflineTests</AssemblyName>
     <ServerGarbageCollection>true</ServerGarbageCollection>
     <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <!-- 中核が調べた個体・候補の数を数える（KernelScanProbe）。この記号を定義するのは、この project だけ。 -->
+    <DefineConstants>$(DefineConstants);OSM_KERNEL_SCAN_PROBE</DefineConstants>
   </PropertyGroup>
   <ItemGroup>
     <!-- 中核の全部の source（Kernel/*.cs）と、link だけする既存の 2 file。package は参照しない。 -->

@@ -42,6 +42,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         private readonly KernelChildKind[] _kinds;
         private readonly int[][] _ownedChildren;
         private readonly int[][] _requiredChildren;
+        /// <summary>親の持ち物の中の位置（持ち物でなければ -1）。</summary>
+        private readonly int[] _ownedIndex;
 
         internal KernelDefinitions(IReadOnlyList<KernelDefinition> definitions)
         {
@@ -49,9 +51,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             _names = new string[count];
             _parents = new int[count];
             _kinds = new KernelChildKind[count];
+            _ownedIndex = new int[count];
             for (int i = 0; i < count; i++)
             {
                 KernelDefinition d = definitions[i];
+                _ownedIndex[i] = -1;
                 if (IndexOf(d.Name, i) >= 0)
                 {
                     throw new ArgumentException("定義の名前が重複している: " + d.Name);
@@ -98,6 +102,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
                     if (_kinds[c] == KernelChildKind.Required || _kinds[c] == KernelChildKind.Incremental)
                     {
+                        _ownedIndex[c] = owned.Count;
                         owned.Add(c);
                     }
 
@@ -126,6 +131,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             for (int i = 0; i < limit; i++)
             {
+                KernelScanProbe.Look(1);
                 if (_names[i] == name)
                 {
                     return i;
@@ -152,6 +158,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         /// <summary>定義の持ち物の子（定義の順）。</summary>
         internal int[] OwnedChildren(int name) => _ownedChildren[name];
+
+        /// <summary>定義の持ち物の子 name の、親の OwnedChildren の中の位置。持ち物でなければ -1。</summary>
+        internal int OwnedIndexOf(int name) => _ownedIndex[name];
 
         /// <summary>必須の子（定義の順）。</summary>
         internal int[] RequiredChildren(int name) => _requiredChildren[name];

@@ -24,19 +24,40 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         JoinedLoadingAncestor,
     }
 
+    /// <summary>親から見た、定義の持ち物の子の事実。作り直さない事と、PreLoad を待たない事を、終わった子の object を持たずに答える。</summary>
+    internal enum KernelOwnedChild
+    {
+        NotCreated = 0,
+        Created,
+        /// <summary>終わった事が在る。同じ名前の次の世代を作っても、戻さない。</summary>
+        HasEnded,
+    }
+
+    /// <summary>中核 1 つにつき 1 つ作る印。中身は無く、同じ object かどうかだけを見る。</summary>
+    internal sealed class KernelIdentity
+    {
+    }
+
     /// <summary>
     /// 個体 = 1 回の生成の単位（同じ名前の世代ごとに 1 つ）。自分の位置と事実を持つだけで、判断しない。
-    /// 欄は全部 SceneKernel だけが書く。終わった個体は、名前・親・閉じた理由・終わり・部分木の解放の失敗と、
-    /// まだ戻っていない OnStabled の印だけを残す（Canonicalize）。終わった後の欄が残ると、同じ状態が違う値に見えて探索の重複を除けない。
+    /// 欄は全部 SceneKernel だけが書く。中核が持つのは終わるまでで、終わった個体の結果は、この object を参照する呼び手だけが読む:
+    /// 名前・親・閉じた理由・終わり・部分木の解放の失敗と、まだ戻っていない OnStabled・切り離した ViewIn の印だけを残す（Canonicalize）。
+    /// 終わった後の欄が残ると、同じ状態が違う値に見えて探索の重複を除けない。
     /// </summary>
     internal sealed class KernelInstance
     {
+        /// <summary>作った順の通し番号（記録と、同じ名前の世代の前後の比較に使う。個体を引く鍵ではない）。</summary>
         internal readonly int Id;
+        /// <summary>作った中核の印（SceneKernel ごとに 1 つ）。別の中核へ渡された個体を、API の入口で断るためだけに使う。</summary>
+        internal readonly KernelIdentity Owner;
         internal readonly int Name;
         internal readonly int Generation;
         internal readonly KernelInstance? Parent;
         internal readonly bool OwnedByDefinition;
+        /// <summary>終わっていない子（作った順）。</summary>
         internal readonly List<KernelInstance> Children = new List<KernelInstance>();
+        /// <summary>定義の持ち物の子ごとの事実（KernelDefinitions.OwnedChildren と同じ並び。長さは変わらない）。</summary>
+        internal KernelOwnedChild[] OwnedChildren;
 
         /// <summary>入った段の数（段の表の深さ）。片付けは、この深さから逆順に出る。</summary>
         internal int Depth;
@@ -44,6 +65,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>走っている段（OnStabled を除く）。閉じても完了を待つ（始めた段は捨てない）。</summary>
         internal KernelStage Running;
         internal bool CancelRequested;
+        /// <summary>退場を始めるために切り離した ViewIn が、まだ戻っていない。戻りを待たず、失敗だけを 1 回記録する（終わった後でも）。</summary>
+        internal bool ViewInDetached;
 
         internal KernelCloseReason Closed;
         /// <summary>最初に閉じた時の閉鎖の根。同じ根を持つ個体が「同じ撤去の仲間」。</summary>
@@ -86,22 +109,29 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         internal bool DrainDeferred;
         internal KernelInstance? DrainRoot;
 
-        internal KernelInstance(int id, int name, int generation, KernelInstance? parent, bool ownedByDefinition)
+        internal KernelInstance(KernelIdentity owner, int id, int name, int generation, KernelInstance? parent, bool ownedByDefinition,
+            int ownedChildCount)
         {
+            Owner = owner;
             Id = id;
             Name = name;
             Generation = generation;
             Parent = parent;
             OwnedByDefinition = ownedByDefinition;
+            OwnedChildren = NewOwnedChildren(ownedChildCount);
         }
+
+        private static KernelOwnedChild[] NewOwnedChildren(int count)
+            => count == 0 ? System.Array.Empty<KernelOwnedChild>() : new KernelOwnedChild[count];
 
         internal bool IsEnded => Ended != KernelEndReason.None;
 
         internal bool IsClosed => Closed != KernelCloseReason.None;
 
-        /// <summary>終わった個体の、もう意味を持たない欄を既定値へ戻す。</summary>
+        /// <summary>終わった個体の、もう意味を持たない欄を既定値へ戻す（ViewInDetached は残す。理由は下の Stabled と同じ）。</summary>
         internal void Canonicalize()
         {
+            OwnedChildren = NewOwnedChildren(0);
             Depth = 0;
             Descending = false;
             Running = KernelStage.None;
