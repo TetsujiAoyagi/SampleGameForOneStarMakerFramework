@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C 完了、阻害の指摘 0 件。A3 の revision 1 のまま。判定 C の実行が済み、判断を待つ）
+- status: `C`（発見 C 完了、阻害の指摘 0 件。判定 C は GO（2026-12-24、§7）。A3 の revision 1 のまま。全回帰ゲートを待つ）
 - branch: `claude/scene-kernel-cost-2a24ea`（PR の base は `develop`）
 - implementation base commit: `4bfbe8e6`（判定 C の前に取り込んだ `develop`。[PR #324](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/324) のマージ）。Phase B と発見 C の base は `86be49c9`、凍結の時の base は `50393f95`（[PR #325](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/325) のマージ）。3 つの間で、中核・比較・検査の directory に差は無い。試作と数は、さらに前の `1dac28f4` で取った（code と行番号は同じ）
 - implementation head commit: `21e46346`（`develop` の取り込み。中核・比較・検査・CI の file は、発見 C が読んだ `e676b830` と同じ。段 1 は `651a97ab`、段 2 は `c80bd624`、外部実装レビューへの対応は `b56a8f00`）
@@ -16,23 +16,16 @@
 - harvest to: 規則・上限・検査の説明は `tools/SceneKernelOfflineTests/README.md`（B で更新する）。結果と次のスライスへの入力は [SCENE_SYSTEM_PROGRAM.md](SCENE_SYSTEM_PROGRAM.md) §9。`unity/Assets/Docs/Architecture/` は変えない（製品の契約を変えないため）
 - Phase A snapshot の取得案内・状態: 不要（Git の外の補助 file・期待値 file・照合 script を使わない）
 - Phase B result snapshot の取得案内・状態: 未生成
-- evidence bundle の取得案内・状態: ローカル固定済み（未昇格）。tag `evidence/scene-kernel-cost/1`。取得案内は判定 C の判断担当へ、git 管理外の既存の置き場で渡す（作成: 判定 C の実行担当）
+- evidence bundle の取得案内・状態: 確認済み（ローカル固定、未昇格）。tag `evidence/scene-kernel-cost/1`。判定 C の判断担当が、git 管理外の既存の置き場の取得案内から取得し、manifest の全 file の hash と中身を読んだ（作成: 判定 C の実行担当）
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: 判定 C の判断担当（実行担当の作業は済んだ。§7 の「判定 C の実行」）。実行担当と判断担当を、別々の新しい session に分ける。独立レビューと証拠の監査は `risk: normal` なので省く
-  - 引き継ぐ commit: この票を含む commit。SHA は [PR #326](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/326) の状態ブロックの `引き継ぐ commit` に在る。implementation head との差は `docs/handoff/` だけ
-  - 入力（読む範囲）: この HANDOFF の §0・§2・§3・§5・§6・§7、`tools/SceneKernelOfflineTests/README.md`、base から implementation head までの差分
-  - 必要な権限: `dotnet`、Unity のバッチテスト（sandbox 外）、CI の結果の読み取り、Artifact Storage の通常操作
-  - **実行担当の作業:** implementation head の code で、§5 の判定必須テストの (2)〜(4) と、§2.2 の AC-1・AC-10 のコマンドを流し、生の結果を集める。合否は決めない
-    - patch の file は §5 の表の言明から書き、1 つずつ写しに当てて、名指しの検査を流す。当てない写しの `PASS` も取る。言明を変えない
-    - `--measure-cost` は、ほかの検査・build・Unity が動いていない時に、それだけで流す（AC-5）。残りは重ならない process に分けて並べてよい。`abandon-never:grid_line_inc_inc_r2` は空きメモリ 12 GB 以上の時に、ほかの重い process と並べない（§5）
-    - AC-10 の CI は、この票を含む commit の run を読む（implementation head との差は `docs/handoff/` だけ）。job ごとの結果と所要を残す
-    - Unity の run は `tools/Harness/watch-unity-run.ps1` で起こす。始める前に D: の空きを見て、足りなければ流さずに報告する
-    - 出口: 生の log・XML・`step.json`・patch・コマンドと終了コードの一覧を evidence bundle にまとめて `evidence stage` し、取得案内を既存の置き場に残す。§7 の「判定 C の実行」に、流した物・件数・終了コードの事実だけを書き、`docs/handoff/` だけの記録 commit を切る。implementation head に軽量 tag `evidence/scene-kernel-cost/1` を付ける（push しない）
-    - worktree と `Library` は残す。全回帰ゲートも、同じ worktree で実行担当が流す
-  - **判断担当の作業:** 実行担当の bundle を取得案内から取り、§2.1〜§2.3 の文言のとおりに AC-1〜AC-11 を照合し、AC-9 は自分で code を読む。AC-2 は §2.2 の表のとおり段 1 の記録を読み、疑いが在れば流し直しを求める。GO / NO-GO と、AC ごとの根拠を §7 の「判定 C」に書いて記録 commit を切る。足りない証拠は、条件と範囲を示して報告する
-  - 停止規則: §2.3。受け入れ条件の不成立は B へ差し戻す。`INCOMPLETE` は GO にも `FAIL` にも数えず、予算の判断待ちとして止める
-  - どの担当も: §6.3 の値を合格の根拠にしない。push、PR の状態ブロックの更新、次の担当の起動は進行役が行う。owner は途中で答えられないので、確認が要る所は止めて報告に書く
+  - 次の Phase・役割: 全回帰ゲートの実行担当（判定 C は GO。§7）。検証の側の担当が流す（判定 C の実行担当でよい。実装の session は流さない）。独立レビューと証拠の監査は `risk: normal` なので省く。その後は Phase D（owner）
+  - 引き継ぐ commit: この票を含む commit。SHA は [PR #326](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/326) の状態ブロックの `引き継ぐ commit` に在る（進行役が push の後に直す）。implementation head との差は `docs/handoff/` だけ
+  - 入力（読む範囲）: この HANDOFF の §0・§5 の「全回帰ゲートの適用除外」の行・§7 の「判定 C」、`flow.md` の「全回帰ゲート」、`tools/Harness/README.md` の停止規則
+  - 必要な権限: Unity のバッチテスト（sandbox 外）、Artifact Storage の通常操作
+  - **実行担当の作業:** 最終の head で、空 filter の `pwsh tools/run-tests.ps1 -WithGraphics` を 1 回、`tools/Harness/watch-unity-run.ps1` 越しに流す。始める前に D: の空きと、流す commit と implementation head の差が文書だけである事を見る。合否は `flow.md` の「全回帰ゲート」の条件で読み、§7 の「全回帰ゲート」の欄に書いて、`docs/handoff/` だけの記録 commit を切る。XML・log・`step.json`・見張りの記録は、判定 C の bundle とは別の Evidence に保存する
+  - 停止規則: 受容できない失敗は、流し直さずに報告して B へ戻す。既知の終了 stall は、停止規則と `flow.md` の例外のとおりに扱う
+  - どの担当も: push、PR の状態ブロックの更新、次の担当の起動は進行役が行う。owner は途中で答えられないので、確認が要る所は止めて報告に書く
   - 引き渡さないもの: 次のスライス（`未確認` の test の追加測定）の着手
 
 ## 1. 目的と対象外
@@ -491,7 +484,40 @@
 
 ### 判定 C
 
-未着手。
+- **結果: GO（2026-12-24）。** 進める最低条件（I1〜I5・E1〜E5）と AC-1〜AC-11 を満たし、§2 の問いへの反証は無い。`FAIL`・`INCOMPLETE` は 0、差し戻しは無い。全回帰ゲートの通過を意味しない。
+- 読んだ commit: `64560885`（HANDOFF）、implementation head `21e46346`（base `4bfbe8e6`。HEAD との差は `docs/handoff/` だけ）、段 1 は `841a3eb8` と `651a97ab`。開始の照合（HEAD、clean、祖先、PR の状態ブロック）は全部一致。
+- 担当: 実装・発見 C・判定の実行のどれにも関わっていない新しい文脈（Claude Opus 5.6）。実行担当・発見 C の担当と同じ系列なので、共通の盲点がありうる。
+- 証拠: bundle の 325 file の hash は manifest と全部一致。件数・id・終了コードは、上の「判定 C の実行」の表でなく、生の log・XML・`step.json`・CI の log から数え直した。表の値との食い違いは無かった。
+
+| AC | 判定 | 根拠 |
+|---|---|---|
+| AC-1 | 合格 | 3 つのコマンドを自分で流した。(1) 30 file が全部範囲の中で、workflow の差分は群の追加と説明だけ。(2) 0 件（除外なしでは 27 file が当たるので、式は効いている）。(3) 許された 3 file だけ |
+| AC-2 | 合格 | §6.2 の記録を読み、疑いは無い。`841a3eb8` の中核の差は `Look` の追加だけなので、base の振る舞いと見てよい。記録を抜き取りで確かめるため、`841a3eb8` と `651a97ab` を build して比べた: 数の在る 184 件のうち所要の短い 105 件は、`states`〜`effects` が全部同じ。数の無い base の検査 81 件と `case:removed_again_after_release_failure` は両方で `PASS`。`cost:` の値は §6.1・§6.2 と同じ。`GeneratedCases.cs` は base と同じ。残りの 79 件と `gen-sync` は記録を読んだだけ |
+| AC-3 | 合格 | 6 形が `PASS`。object・要素は 2 回目と 1,024 回目、調べた数は 2 回目と 1,025 回目で同じ（調べた数は `child` 216、`root` 166、`root_with_required` 775、`logic_failed` 149、`stabled_never_returns` 213、`viewin_never_returns` 191）。終わった個体は 0。測り方の code も §5 と合う |
+| AC-4 | 合格 | 5 形が `PASS`。検査は、256 個体が全部 Ready である事と、戻った時に全部終わっている事を見ている |
+| AC-5 | 合格 | 中央値の最大は `chain` の 8.90 ms（基準 50 ms）。暖機 5 回・測定 5 回で、同じ時刻に重なるほかの検査は無い |
+| AC-6 | 合格 | 変わる期待 1 件と足した 8 件が、2 つの走査順で `PASS`。例の歩と期待を §5 の表と 1 件ずつ読み合わせ、足りない物は無い |
+| AC-7 | 合格 | 11 の process の和が 287 件で全部 `PASS`、id の集合は自分で取った `--list` と一致。`k2a-wide` は 33 件が全部 `PASS`。状態の数の最大 46,123,622 は上限の内 |
+| AC-8 | 合格 | 24 件（P24 は 2 形）とも `FAIL`、終了コード 1。中身は下 |
+| AC-9 | 合格 | 自分で code を読んだ。下 |
+| AC-10 | 合格 | `40bec6ff` の CI の群の job 11 個が全部成功し、最長は `k1a-chain` の 14 分 17 秒。job の log の id は 287 件で重なりは無く、引数なしの run と一致。`--list` の和も自分で取って一致した |
+| AC-11 | 合格 | XML の test-case は 1,286 件が全部 `Passed` で、全部が対象の namespace。`step.json` は `passed`・0、Unity は自然終了（終了コード 0）、compile error は無い |
+
+**AC-8 の中身。** patch は全部、head と同じ blob に当たり、言明の誤りだけを入れている。build は全部成功し、`FAIL` の理由は言明の誤りから来る（例: P5 は 256 個体が残る、P11 は S28、P20 は S29、P24 は調べた数だけが増える）。P23 は、2 回目の `Remove` の期待より先に、§6.5 で足した S30 が赤になる。どちらも「終わった object から解放の失敗が消えた」事を見るので、別の理由ではない。25 個の patch を自分の写しでも 1 つずつ当てて流し、出力は `seconds` を除いて bundle と全部同じだった。
+
+**AC-9 の中身。**
+
+- (1) `ClosingReason` が返すのは、遅らせた `Remove` が効く時と、枠を取れない時の 2 つだけ。(2) `Descending` を真にするのは `Step` の 1 箇所。(3) 出口の段を始めるのは `StepDown` だけ。
+- (4) 段 2 で足した分岐の条件は、走っている段が `ViewIn` か・`CanRetire`・`ViewInDetached`・書いた状態だけで、子の種類・定義の順・閉じた理由は無い。(5) `PumpStepLimit` は 10,000。
+- (6) 式が返す行を全部見た。`Look` で数えていないのは、D12 が除く `KernelDefinitions` の組み立てと `KernelSnapshot`、中で数える `IndexOf` の呼び出し 2 行、本体の先頭で数える do 文の終わりの行だけ。
+
+**自分で流した物と、読んだだけの物。** 流したのは AC-1、`--list`、段 1 の比較の一部、patch の全部。`k2a-wide`・引数なしの run・`--measure-cost`・CI・Unity は、生の証拠を読んだだけで流し直していない。
+
+**残る指摘（どれも阻害しない。凍結条件・常時契約に反しない）。**
+
+1. 段 1 の比較（AC-2）の生の log は bundle に無く、残っているのは §6.2 の記録だけ。§2.2 は記録を読むと定め、抜き取りの結果も一致したので、流し直しは求めない。
+2. 発見 C の指摘 2 件（`docs/README.md` と program の古い進み具合の文、tools の README と使い方の行の文）は残っている。扱いは発見 C に書いたとおり。
+3. Δ1 を採らない時は、新しい入口での N13 の扱いを決め直す（§6.3）。program §9 への入力で、このスライスの合否に入らない。
 
 ### 全回帰ゲート
 
