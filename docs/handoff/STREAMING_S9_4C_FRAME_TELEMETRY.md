@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: revision 2 の AC5 取得ドライバーを修正、判定 C 再開
+- status: 判定 C で停止（revision 2、AC5 の複数フレーム条件が不成立）
 - branch: `codex/s9-4c-frame-telemetry`
 - implementation base commit: `439553f167abd12c37e3e57b8470d2aebcf2c0a8`
 - implementation head commit: `d53a8dd14c552a0edca01744dc91df8993b1843b`
@@ -16,7 +16,7 @@
 - Phase A snapshot: revision 2 の凍結 HANDOFF と判定 C 用の合成ケース・期待のローカル固定。取得案内は同一 PC の handoff-guides の task s9-4c、phase-a-revision2.md。Phase B の入力は Git の凍結 HANDOFF。合成ケース・期待の取得案内は判定 C と証拠監査の担当へ渡す。revision 1 の snapshot と取得案内を保全する。
 - Phase B result snapshot: revision 2 はローカル固定済み（未昇格）。取得案内は同一 PC の handoff-guides の task s9-4c にある phase-b-revision2.md。確認済みなのは stage の完了までで、取得側の別 session による fetch と閲覧は未確認（引渡し未完了）。revision 1 の取得案内 phase-b-review2.md、初回実装の案内と既存 raw も保全。いずれも過去の記録。
 - 判定 C evidence bundle / C' blind bundle: 未生成
-- 引継ぎ票: 判定 C。引継ぎ commit を PR と checkout、implementation head を固定差分と照合する。Harness 修正後の head で正式 AC5 を先に取得・照合し、各指定 leaf、反例と復元、証拠監査に進む。旧 head の基準 run は参考として保全し、今回の正式証拠には使わない。
+- 引継ぎ票: 次は owner の凍結判断。§5 の標準操作で E>S を立証できる再現条件を確定し、改めて凍結するか、受け入れ条件の扱いを決める。取得案内 phase-c-revision2-ac5-stop.md の原記録を読み、起動指示の引継ぎ commit を PR と checkout HEAD、implementation head を実際の取得対象と照合する。
 
 ## 1. 目的と対象外
 
@@ -287,17 +287,22 @@ pwsh tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'FrameIntervalObser
 
 ## 7. Phase C
 
-- 状態: 未実施
+- 状態: 未完了、AC5 不成立で停止。判定担当は `claude-opus-5-6` / `f492806a-15d8-4c67-8978-07d87a4332b7`。凍結 snapshot 2 点と修正前 T1 の原記録を別担当が照合した。初回 AC5 の実行担当は `gpt-6-luna` / `01a2a01f-cc94-7802-b8d2-60ba010257ae`。
+- 修正後の正式 Built Play `s94c-c-r2-2` は実装 `d53a8dd14c552a0edca01744dc91df8993b1843b`。Unity 6000.6.9f1 / Direct3D11 / Verbose。今回の待機行、Title の連続 4 窓、Start、対象 `Spring_Cell_0_3` の Stable を確認。Unity と DebugStudio の自然終了はともに 0。checkout の head・index・作業状態は復元済み。
+- CLI と独立照合は、同じ capture の frame 433〜1032 の 600 slot、取得側・保存側の欠測 0、ロード前／境界を含む中／後の 479／2／119 で一致。対象の正常 span の開始 S と完了 E がともに frame 912 のため、§5 の E>S を満たさず driver は exit 1。これは今回の標準経路での観測。
+- 凍結合成 10 ケースの独立照合と反例 patch 10 本の適用前チェックは通過。修正後 head の正式基準 run と反例 patch の実行・復元確認は未実施。修正前の基準 run は参考として保全し、正式判定に流用しない。
+- 再開に必要な入力は、標準操作で対象ロードが複数フレームにまたがる再現条件の確定と凍結、または受け入れ条件に対する owner の新たな判断。追加の正式取得は行わず、凍結 input を維持する。
+- 停止時の保存: task s9-4c の取得案内 phase-c-revision2-ac5-stop.md。AC5 の原記録・独立照合 32 点を同一 PC の既存 Artifact Storage に保存。初回失敗と旧 T1 も保全した。
 - 全回帰ゲート: 未実施
 
 ## 8. Phase C'
 
-- 独立レビュー: 未実施
+- 独立実装レビュー: revision 2 の修正差分を再確認済み。AC5 ドライバー修正も固定 SHA で読取確認済み。
 - 証拠の監査: 未実施
 
 ## 9. Phase D
 
-未着手。
+未着手。PR は develop へ未マージ。Workflow task は active/end-not-recorded、version 1、配送待ち 0。終了 receipt はなく、専用 worktree とブランチを保全。
 
 ## 無人進行の停止記録（revision 1 の履歴）
 
