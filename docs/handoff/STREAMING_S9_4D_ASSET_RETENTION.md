@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（Directory fixture の修正を固定。修正差分の再確認と限定試験の取り直し待ち）
+- status: `C`（Directory fixture の修正差分は両レビューで阻害 0。判定 C の再取得中）
 - branch: `codex/s9-4d-asset-retention`
 - task: `s94d`
 - implementation base commit: `4bfbe8e66b7722c5d5301355c0b716dfaf7fb375`
@@ -16,7 +16,7 @@
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1 / §9
 - Phase A snapshot: 同一 PC 用にローカル固定済み（未昇格）。Phase B は `phase-a-revision-2.json` の期待 hash で取得し、凍結 commit の HANDOFF と全 bytes を照合済み。動作確認と後続受取側の照合は未実施。取得案内は handoff-guides の task `s94d`。
 - Phase B result snapshot: 初回実装 `8adfa5dea8afc675fc550cc0ad6a29ad4c5d5749` の記録は同じ案内先の `phase-b-result.json`。外部実装レビュー対応差分の検証範囲は §6。動作確認・Phase C 宛て、ローカル固定済み（未昇格）。Phase B の読戻しで選択した全ファイルを照合済み、受取側の照合待ち。判定 evidence と C′ blind bundle は未生成。
-- 引継ぎ票: 次は Directory fixture の 1 leaf に限る修正差分の再確認と判定 C の取り直し。製品、観測経路、正式 Play driver は同じ。動作確認は `5da3ea0b` の原記録を参照する。固定した新実装で描画あり限定 11 leaf と AC2 の反例を取り直し、他の反例は各取得 head からの再利用条件を判断担当が照合する。正式 Built Play はレビュー収束と限定試験の成立後に行う。
+- 引継ぎ票: 次は固定実装の判定 C の取り直し。Directory fixture の 1 leaf に限る修正差分の再確認は完了。製品、観測経路、正式 Play driver は同じ。動作確認は `5da3ea0b` の原記録を参照する。固定した新実装で描画あり限定 11 leaf と AC2 の反例を取り直し、他の反例は各取得 head からの再利用条件を判断担当が照合する。正式 Built Play はレビュー収束と限定試験の成立後に行う。
 
 ## 1. 目的と対象外
 
@@ -239,6 +239,9 @@ Built Play は既存の共通 driver に追加した。正式 case では起動�
 - 発見 C の再確認は同じ担当。実装 `5da3ea0b` の AC3 leaf が実際の順序反転と回数の一致を発行抑制より先に assert することを確認した。旧指摘 1 件は解消、修正差分の新規阻害 0。Unity の実行は判定 C に残る。
 
 - 固定 `5da3ea0b` の描画あり限定 run `s94d-c-5da3ea0b-leafs` は、所定の 11 leaf のうち 9 Passed、2 Failed、Inconclusive 0。実行担当は Claude CLI `claude-opus-5-6`（session `5b73cc4c-942f-4ade-aa06-8bf94acb56be`）。`RetentionSnapshotDistinguishesUnavailableLiveAndClosed` が 60 秒でタイムアウトし、続く `RetentionSnapshotPreservesFailedAndCanceledCleanup` はプロセスに残った Directory 登録で失敗した。既存 fixture の既定取得は u1/u2 と依存先を事前取得するため、group の origin open に設定した gate に先読みが届かない。前者の fixture を Phase B へ返す。正式 Built Play は未実施。
+
+- 修正後 `1ec28cc6` の 1 ファイル差分は発見 C（Claude CLI `claude-opus-5-6`、session `6617c3c3-d765-4950-b8ef-f3f689224bb9`）と独立レビュー（Codex CLI `gpt-6.1-terra`、session `01a2a3e2-a093-7cc3-9bf0-47493e63d4fa`）で再確認し、新たな阻害 0。凍結された停止・detach の assert は残る。修正後の動的結果はこれから採取する。
+- 旧 head の反例 4 件は指定 leaf の期待 assert で各 1 Failed、Inconclusive 0、描画あり、Unity 終了 2。patch・生結果・復旧記録の取得案内は `judgment-original-negative-runs.json`。公開前の読戻し照合済み。再利用の可否は判定担当が確認する。
 
 ## 8. Phase C′
 
