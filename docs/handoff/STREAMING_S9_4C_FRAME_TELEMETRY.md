@@ -287,6 +287,12 @@ pwsh tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'FrameIntervalObser
 
 ## 7. Phase C
 
+- 判定 C: revision 3 GO。実装 86be8771。T0 6 件、描画あり T1 37 class / 361 leaf、指定基準 6 Unity / 2 .NET leaf、反例 10 件の失敗・復元、正式 AC5 の独立照合を確認。
+- 全回帰ゲート: 適用除外。owner 指示と代替証拠は revision 3 再凍結欄を参照。全回帰 Passed ではない。
+- AC5 は旧 head d53a8dd1 の描画あり実記録を再利用。S=E=912、600 slot、欠測 0/0、479/2/119。旧 exit 1 と NO-GO を保全。
+
+### Revision 2 の停止記録（履歴）
+
 - 状態: 未完了、AC5 不成立で停止。判定担当は `claude-opus-5-6` / `f492806a-15d8-4c67-8978-07d87a4332b7`。凍結 snapshot 2 点と修正前 T1 の原記録を別担当が照合した。初回 AC5 の実行担当は `gpt-6-luna` / `01a2a01f-cc94-7802-b8d2-60ba010257ae`。
 - 修正後の正式 Built Play `s94c-c-r2-2` は実装 `d53a8dd14c552a0edca01744dc91df8993b1843b`。Unity 6000.6.9f1 / Direct3D11 / Verbose。今回の待機行、Title の連続 4 窓、Start、対象 `Spring_Cell_0_3` の Stable を確認。Unity と DebugStudio の自然終了はともに 0。checkout の head・index・作業状態は復元済み。
 - CLI と独立照合は、同じ capture の frame 433〜1032 の 600 slot、取得側・保存側の欠測 0、ロード前／境界を含む中／後の 479／2／119 で一致。対象の正常 span の開始 S と完了 E がともに frame 912 のため、§5 の E>S を満たさず driver は exit 1。これは今回の標準経路での観測。
@@ -295,11 +301,11 @@ pwsh tools/Harness/watch-unity-run.ps1 -WithGraphics -Filter 'FrameIntervalObser
 - 停止時の保存: task s9-4c の取得案内 phase-c-revision2-ac5-stop.md。AC5 の原記録・独立照合 32 点を同一 PC の既存 Artifact Storage に保存。初回失敗と旧 T1 も保全した。
 - 全回帰ゲート: 未実施
 
+
 ## 8. Phase C'
 
-- 独立実装レビュー: revision 2 の修正差分を再確認済み。AC5 ドライバー修正も固定 SHA で読取確認済み。
-- 証拠の監査: 未実施
-
+- 独立実装レビューは revision 3 の変更に阻害なし。判定 C′ は別の claude-opus-5-6 / b5096f4a-2e25-452a-be81-d71ed25aa439。固定盲検 packet のみを取得し GO。追加原記録で Git object 15 件と logHash 11 run を照合した。
+- 取得案内 phase-c-revision3.md と Phase D の固定 bundle を参照。C′ は期待値を評価器作成前に閲覧した。複数 frame の実ロードと統合後の全体状態は未確認。必須 PR checks はマージ直前に照合する。
 ## 9. Phase D
 
 未着手。PR は develop へ未マージ。Workflow task は active/end-not-recorded、version 1、配送待ち 0。終了 receipt はなく、専用 worktree とブランチを保全。
@@ -348,7 +354,7 @@ owner の再凍結委任に基づき revision 3 を凍結する。承認対象�
 N1 は reader の S≤E の既存実装と独立照合、driver 恒久テストで対応する。N2 は実 collector の Stop が Off 境界で呼ばれ、両 recorder を Dispose する既存経路を確認。UiSpy は具象 Stop の直接検査を行わない限界を記録する。N3 は ElasticBulkTelemetryNdjsonBuilder が record.Payload をそのまま渡すことを確認。N4 は本欄と §0、§5 の現行案内を修正した。製品 tree は変更しない。
 ### Revision 3 判定 C / C′
 
-判定 C は claude-opus-5-6 / 5a45b3de-0058-4e19-8a17-41121306878a。最初の NO-GO は T0 docs・dotnet の原出力と driver 差分の不足。取得案内 phase-c-revision3.md の補足 packet を同じ判定者が再照合し GO。実装 head 86be8771、判定 170 項目一致。T1 37 class / 361 leaf の描画あり結果と実 IL 正例、指定基準 6 Unity leaf / 2 .NET leaf、反例 10 件の必須失敗箇所・復元・終了を照合した。
+判定 C は claude-opus-5-6 / 5a45b3de-0058-4e19-8a17-41121306878a。最初の NO-GO は T0 docs・dotnet の原出力と driver 差分の不足。取得案内 phase-c-revision3.md の補足 packet を同じ判定者が再照合し GO。実装 head 86be8771、判定 170 項目一致。C′ の追補照合は Git object 15 件、5 path と logHash 11 run が一致。T1 37 class / 361 leaf の描画あり結果と実 IL 正例、指定基準 6 Unity leaf / 2 .NET leaf、反例 10 件の必須失敗箇所・復元・終了を照合した。
 C′ は別の claude-opus-5-6 / b5096f4a-2e25-452a-be81-d71ed25aa439。指定 Codex は実行基盤が利用できず未検証だったため、別セッションの Claude に固定 packet のみを渡した。GO。79 検査中 2 件は旧内側 manifest の T0 hash と logHash の定義の留保。T0 manifest と外側 manifest が原記録に一致し、logHash は results.xml と unity.log の大文字 SHA-256 を | で連結した UTF-8 の SHA-256 で全 11 run 一致。Git tree は実 Git object で別途照合した。C′ は tree object を未取得、合成期待値を事前閲覧しており、その限界を記録する。
 AC5 は取得 head d53a8dd1、S=E=912、session 211fccac66c647eda0bc08681ac5d634、trigger 252。600 slot [433,1032] 欠測 0/0、前 479 / 重なり 2 / 後 119。旧 driver exit 1 と rev2 NO-GO を保全し、再凍結後の新 driver replay と独立原行照合を採用。複数 frame の実ロードは未確認。T2 全回帰は owner 判断で適用除外、Passed としない。代替は T0、限定描画 T1、AC5、指定 leaf・反例・必須 PR checks。
 develop 86be49c9 との統合 tree は 1192642c。変更パスの重複なし。develop の SceneKernel は未配線で、対象 SceneDirector の blob は一致。統合後の全体状態は未確認。
