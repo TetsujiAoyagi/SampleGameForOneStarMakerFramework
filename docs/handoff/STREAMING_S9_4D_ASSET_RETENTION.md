@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C GO、証拠監査 C′ PASS。描画あり全回帰ゲート待ち）
+- status: `C`（判定 C GO、C′ PASS、描画あり全回帰 PASS。Phase D の保全と引渡し）
 - branch: `codex/s9-4d-asset-retention`
 - task: `s94d`
 - implementation base commit: `4bfbe8e66b7722c5d5301355c0b716dfaf7fb375`
@@ -16,7 +16,7 @@
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1 / §9
 - Phase A snapshot: 同一 PC 用にローカル固定済み（未昇格）。Phase B は `phase-a-revision-2.json` の期待 hash で取得し、凍結 commit の HANDOFF と全 bytes を照合済み。動作確認と後続受取側の照合は未実施。取得案内は handoff-guides の task `s94d`。
 - Phase B result snapshot: 初回実装 `8adfa5dea8afc675fc550cc0ad6a29ad4c5d5749` の記録は同じ案内先の `phase-b-result.json`。外部実装レビュー対応差分の検証範囲は §6。動作確認・Phase C 宛て、ローカル固定済み（未昇格）。Phase B の読戻しで選択した全ファイルを照合済み、受取側の照合待ち。判定 evidence と C′ blind bundle は未生成。
-- 引継ぎ票: 判定 C と C′ の原証拠・所見を突き合わせ、外部レビューの未解決阻害 0 を確認した。次は検証側の実行担当が gate head の空 filter の描画あり全回帰を 1 回実施する。Inconclusive 0、今回の step、XML、runner 終了を照合する。判定 evidence の 3 取得案内は双方で取得・内容確認済み。
+- 引継ぎ票: Phase D で判定・監査の 3 取得案内と全回帰の保存・取受け、削除前 HANDOFF を確認する。S-9 program に恒久知見を反映して閉じ、最終 PR head と develop、CI、外部所見を再照合した後にマージする。workflow task の完了配送を確かめ、対象の branch・worktree・E を後始末する。
 
 ## 1. 目的と対象外
 
@@ -232,7 +232,7 @@ Built Play は既存の共通 driver に追加した。正式 case では起動�
 
 ## 7. Phase C
 
-- 発見 C / 判定 C / 全回帰ゲート: 収束済み / GO / 全回帰ゲート待ち
+- 発見 C / 判定 C / 全回帰ゲート: 収束済み / GO / PASS
 
 - 発見 C は Claude CLI `claude-opus-5-6`（session `6617c3c3-d765-4950-b8ef-f3f689224bb9`）。固定実装 `ca96d683` に AC3 の証拠不足 1 件。既存 leaf の解放・再取得で列挙順が変わったことを assert しておらず、順序依存へ退行しても検出できない可能性がある。同じ leaf に順序が変わったことを確かめる検査を入れる。判定 C と全回帰は未実施。
 
@@ -254,6 +254,12 @@ Built Play は既存の共通 driver に追加した。正式 case では起動�
 - 反例の取り直し範囲。D は ContentDirectorySessionTests.Retention.cs の 1 ファイル。AC1 / AC3 / AC4 は元 head 5da3ea0b。変更は patch の対象、指定 leaf、leaf の入力に含まれず、元の阻害根拠は AC2 のみ。AC2 は元の failure を受け 1ec28cc6 で取り直した。旧 3 反例の適用時差分は追加取得案内に原本を保全した。
 - 初回 .NET のコードには最終実装まで差分がなく、DebugStudio 配下は CLI README の追記だけ。最後の標本以降の値は未観測。Editor の終了時警告は記録に保持し、自然終了を signal と exit 0 で照合した。
 
+### 全回帰ゲート
+
+- **PASS**。対象 head ff6eaafd1ba06cabd73df7c3330d86d72b662d61。検証実行担当は Claude CLI claude-opus-5-6（session 5b73cc4c-942f-4ade-aa06-8bf94acb56be）。E で pwsh tools/run-tests.ps1 -WithGraphics を空 filter で 1 回。Unity 6000.6.9f1 / Direct3D11、argv に -testFilter と -nographics なし。
+- run 5d4d8296-aac6-48c4-a984-b2e480f720e3 の正式 step は passed / exit 0、compile error 0。XML root Passed、total 5852 / passed 5794 / failed 0 / inconclusive 0 / skipped 58（Explicit）。runner、Unity は自然終了して exit 0。watcher は runner-exited / 0、強制停止と stall 例外なし。UTC 18:20:52–19:16:56 の約 56 分。原本の取得案内は full-regression-1ec28cc6.json。
+- C′ の再利用点検の追記も PASS。AC1・AC3・AC4 は元の SHA からの 4 条件を満たし、AC2 は根拠となった阻害に当たるため新 head の再実行を採用することで両担当が一致した。
+
 ## 8. Phase C′
 
 - 独立実装レビュー: 修正差分を含め収束済み
@@ -271,4 +277,6 @@ Built Play は既存の共通 driver に追加した。正式 case では起動�
 
 ## 9. Phase D
 
-未着手。
+- 判定・監査の 3 bundle は、取得側の外 hash・全目録・必須内容の照合済み。全回帰の原本とこの HANDOFF の削除前記録は別の取得案内で保全する。
+- 日次清掃の登録は、登録されている Microsoft Store PowerShell の status=passed。直近実行は Windows Task Scheduler 上で Terminated。s94d の保留は状態記録に無い。保全・取得の確認には各 bundle の receipt を使う。
+- 回帰の対象 SHA の GitHub チェックは 17 件成功。develop は 4bfbe8e66b7722c5d5301355c0b716dfaf7fb375。最終 harvest の差分とチェックはマージ直前に確認する。
