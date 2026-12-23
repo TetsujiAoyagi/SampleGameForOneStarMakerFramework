@@ -66,6 +66,10 @@ namespace OneStarMaker.SceneKernelOfflineTests
                                       + " kinds=" + cs.Sum(c => c.Seen.Count));
                     return 0;
                 }
+                else if (args[i] == "--measure-cost")
+                {
+                    return KernelCostChecks.MeasureCost();
+                }
                 else if (args[i] == "--rows")
                 {
                     foreach (var c in OneStarMaker.Tests.SceneSystem.KernelComparison.ComparisonCases.All())
@@ -77,7 +81,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 }
                 else
                 {
-                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]... [--group k1a|k1b|k2a|k2a-wide] [--list] | --dump-kernel <K1b の台本の id> [default|today|delta-<Δ>] | --rows | --write-generated");
+                    Console.WriteLine("使い方: SceneKernelOfflineTests [--only <検査の id>]... [--group k1a|k1b|k2a|k2a-wide] [--list] | --dump-kernel <K1b の台本の id> [default|today|delta-<Δ>] | --rows | --write-generated | --measure-cost");
                     return 2;
                 }
             }
@@ -114,6 +118,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 {
                     Fail(id, err + "（" + (done.Count + 1) + " 歩目）", done);
                 }
+            }
+
+            foreach ((string id, Func<(string? Error, string Stats)> run) in KernelCostChecks.All())
+            {
+                if (!Want(id)) continue;
+                (string? err, string stats) = run();
+                if (err == null) Pass(id, stats);
+                else Fail(id, stats + "\n    " + err, null);
             }
 
             foreach (HazardCase h in KernelHazards.All())
@@ -287,7 +299,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
         private static readonly string[] Groups = { GroupK1a, GroupK1b, GroupK2a, GroupK2aWide };
 
         /// <summary>
-        /// 検査の群。K1a の検査（key・case・hazard・explore）と、K2a の検査（既定の中核の見限り。CI に収まらない形は
+        /// 検査の群。K1a の検査（key・case・hazard・explore）と出入りの費用の検査（cost）と、K2a の検査（既定の中核の見限り。CI に収まらない形は
         /// k2a-wide）と、K1b の検査（それ以外: k1a-copy・explore-today・gen-sync・gen-reach・row-delta1c と、今の契約の変種を流す
         /// abandon-today-*）。CI の job の所要を上限の内に収めるために job を分ける単位である。
         /// gen-sync は同じ run の explore-today の探索の結果を使うので、explore-today と同じ群に置く。
@@ -295,6 +307,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
         private static string GroupOf(string id)
             => id.StartsWith("key:", StringComparison.Ordinal) || id.StartsWith("case:", StringComparison.Ordinal)
                || id.StartsWith("hazard:", StringComparison.Ordinal) || id.StartsWith("explore:", StringComparison.Ordinal)
+               || id.StartsWith("cost:", StringComparison.Ordinal)
                 ? GroupK1a
                 : KernelAbandonCases.IsWide(id) ? GroupK2aWide
                 : id.StartsWith("abandon-", StringComparison.Ordinal) && !id.StartsWith("abandon-today-", StringComparison.Ordinal)
@@ -352,7 +365,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
         private static string Stats(ExploreResult r)
             => "states=" + r.States + " transitions=" + r.Transitions + " c1=" + r.C1Compared + " quiescent=" + r.Quiescent + " prunes=" + r.Prunes
-               + " seconds=" + r.Seconds.ToString("F1");
+               + " effects=" + r.Effects.ToString("x16") + " seconds=" + r.Seconds.ToString("F1");
 
         private static void Report(string id, string? error)
         {

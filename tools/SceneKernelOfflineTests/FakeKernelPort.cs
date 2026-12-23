@@ -890,6 +890,9 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 return;
             }
 
+            // 待ち手の番号（受理の順）と決着の値。上の hash だけでは、合流した要求の決着の順が逆でも同じ値になる。
+            Hash(40, x.AllRequests.IndexOf(request), (int)request.Outcome.Kind * 64 + (int)request.Outcome.Reason * 4
+                + (request.Outcome.ReleaseFailed ? 1 : 0) + (request.Outcome.Abandoned ? 2 : 0));
             if (!KernelInvariants.Suspended) KernelInvariants.OnRequestSettled(this, x, request);
             x.PendingRequests.Remove(request);
             if (request.Outcome.Kind == KernelRequestOutcomeKind.Ready) x.HoldsReadyRequest = true;
@@ -907,6 +910,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 return;
             }
 
+            Hash(41, x.AllRemovals.IndexOf(removal), (int)removal.Outcome.End * 4
+                + (removal.Outcome.SubtreeReleaseFailed ? 1 : 0) + (removal.Outcome.Abandoned ? 2 : 0));
             if (removal.Outcome.Abandoned)
             {
                 if (!KernelInvariants.Suspended) KernelInvariants.OnAbandonedRemovalSettled(this, x, removal.Outcome);

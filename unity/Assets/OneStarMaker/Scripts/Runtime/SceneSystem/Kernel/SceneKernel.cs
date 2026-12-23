@@ -138,6 +138,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 bool parentCreated = false;
                 foreach (int ancestor in plan.MissingAncestors)
                 {
+                    KernelScanProbe.Look(1);
                     KernelInstance created = CreateInstance(ancestor, parent);
                     WriteAcceptanceFacts(created, explicitParent, parentCreated);
                     parent = created;
@@ -343,6 +344,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             foreach (KernelInstance x in m.Children)
             {
+                KernelScanProbe.Look(1);
                 if (x.IsEnded || x.IsClosed)
                 {
                     continue;
@@ -368,6 +370,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
 
             KernelInstance m = request.Instance;
+            KernelScanProbe.Look(m.PendingRequests.Count);
             m.PendingRequests.Remove(request);
             Settle(request, KernelRequests.WithdrawnOutcome());
             ReviewDemand();
@@ -407,6 +410,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             _completions.Clear();
             foreach (KernelInstance m in _instances)
             {
+                KernelScanProbe.Look(1);
                 if (!m.IsEnded)
                 {
                     End(m, KernelEndReason.Disposed);
@@ -458,17 +462,20 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             int collected = batch.Count;
             for (int i = 0; i < collected; i++)
             {
+                KernelScanProbe.Look(1);
                 AddFailedParents(batch, batch[i]);
             }
 
             // 組の全部に理由を書いてから子孫へ伝える（各個体が自分の閉鎖の根になる。drain の後の遅らせた閉じだけは、閉じた部分木の個体が根）。
             foreach (Closing c in batch)
             {
+                KernelScanProbe.Look(1);
                 MarkClosed(c.Instance, c.Reason, c.Root);
             }
 
             foreach (Closing c in batch)
             {
+                KernelScanProbe.Look(1);
                 CloseDescendants(c.Instance, c.Root);
             }
         }
@@ -484,6 +491,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             while (_definitions.FailureFailsUnreadyParent(m.Name))
             {
+                KernelScanProbe.Look(1);
                 KernelInstance? p = m.Parent;
                 if (p == null || p.IsEnded || p.IsClosed || p.Ready)
                 {
@@ -491,6 +499,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 }
 
                 var failed = new Closing(p, KernelCloseReason.Failed);
+                KernelScanProbe.Look(batch.Count);
                 int at = batch.FindIndex(x => x.Instance == p);
                 if (at < 0)
                 {
@@ -517,6 +526,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             bool drain = _variant.WithoutDelta5 && SubtreeLoadingPastDeadline(root, root);
             foreach (KernelInstance x in m.Children)
             {
+                KernelScanProbe.Look(1);
                 if (!x.IsEnded && !x.IsClosed)
                 {
                     if (drain && DrainEligible(x, root))
@@ -553,6 +563,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             for (KernelInstance? a = g.Parent; a != null; a = a.Parent)
             {
+                KernelScanProbe.Look(1);
                 if (a == root)
                 {
                     return true;
@@ -567,6 +578,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             foreach (KernelInstance x in m.Children)
             {
+                KernelScanProbe.Look(1);
                 if (x.IsEnded || x.IsClosed)
                 {
                     continue;
@@ -610,9 +622,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             while (true)
             {
+                KernelScanProbe.Look(1);
                 var batch = new List<Closing>();
                 foreach (KernelInstance m in _instances)
                 {
+                    KernelScanProbe.Look(1);
                     if (KernelRequests.NeedsWithdrawClose(m, _definitions, _variant))
                     {
                         batch.Add(new Closing(m, KernelCloseReason.Withdrawn));
@@ -638,9 +652,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             bool marked;
             do
             {
+                KernelScanProbe.Look(1);
                 marked = false;
                 foreach (KernelInstance m in _instances)
                 {
+                    KernelScanProbe.Look(1);
                     if (!m.Abandoned && KernelGuards.AbandonmentReaches(m, _instances))
                     {
                         MarkAbandoned(m);
@@ -659,12 +675,14 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             KernelRequestOutcome outcome = KernelRequests.AbandonedRequestOutcome(m);
             foreach (KernelRequest request in m.PendingRequests)
             {
+                KernelScanProbe.Look(1);
                 Settle(request, outcome);
             }
 
             KernelRemovalOutcome removal = KernelRequests.AbandonedRemovalOutcome(m);
             foreach (KernelRemoval r in m.PendingRemovals)
             {
+                KernelScanProbe.Look(1);
                 SettleRemoval(r, removal);
             }
 
@@ -691,12 +709,14 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             KernelRequestOutcome outcome = KernelRequests.EndOutcome(m, reason);
             foreach (KernelRequest request in m.PendingRequests)
             {
+                KernelScanProbe.Look(1);
                 Settle(request, outcome);
             }
 
             KernelRemovalOutcome removal = KernelRequests.RemovalOutcome(m);
             foreach (KernelRemoval r in m.PendingRemovals)
             {
+                KernelScanProbe.Look(1);
                 SettleRemoval(r, removal);
             }
 
@@ -714,6 +734,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             foreach (KernelRequest request in m.PendingRequests)
             {
+                KernelScanProbe.Look(1);
                 Settle(request, KernelRequests.ReadyOutcome());
             }
 
@@ -785,6 +806,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 int steps = 0;
                 while (true)
                 {
+                    KernelScanProbe.Look(1);
                     FlushEffects();
                     if (_disposed)
                     {
@@ -796,6 +818,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     if (_completions.Count > 0)
                     {
                         PendingCompletion c = _completions[0];
+                        KernelScanProbe.Look(_completions.Count);
                         _completions.RemoveAt(0);
                         ApplyCompletion(c);
                         continue;
@@ -805,6 +828,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     bool closedAny = false;
                     while (ApplyClosingRules())
                     {
+                        KernelScanProbe.Look(1);
                         closedAny = true;
                         CountRule(ref steps);
                     }
@@ -818,6 +842,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     bool stepped = false;
                     for (int i = 0; i < _instances.Count; i++)
                     {
+                        KernelScanProbe.Look(1);
                         if (Step(_instances[Order(i)]))
                         {
                             stepped = true;
@@ -863,6 +888,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             for (int i = 0; i < _effects.Count; i++)
             {
+                KernelScanProbe.Look(1);
                 KernelEffect e = _effects[i];
                 if (_disposed && StartsOutsideChange(e.Kind))
                 {
@@ -901,6 +927,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             List<Closing>? batch = null;
             for (int i = 0; i < _instances.Count; i++)
             {
+                KernelScanProbe.Look(1);
                 KernelInstance m = _instances[Order(i)];
                 KernelCloseReason reason = ClosingReason(m);
                 if (reason != KernelCloseReason.None)
@@ -1001,6 +1028,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     bool created = false;
                     foreach (int child in _definitions.OwnedChildren(m.Name))
                     {
+                        KernelScanProbe.Look(1);
                         if (!KernelGuards.HasChildNamed(m, child))
                         {
                             CreateInstance(child, m);

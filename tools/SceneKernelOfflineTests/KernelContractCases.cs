@@ -247,7 +247,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
             return list.ToArray();
         }
 
-        /// <summary>HANDOFF §5 の契約の例 21 件。期待は run の前に HANDOFF に固定した物。</summary>
+        /// <summary>HANDOFF §5 の契約の例。期待は run の前に HANDOFF に固定した物。</summary>
         internal static List<ContractCase> All()
         {
             KernelDefinitions one = KernelScenarios.One;
@@ -462,8 +462,21 @@ namespace OneStarMaker.SceneKernelOfflineTests
                         && r.I("D#0").Closed == KernelCloseReason.ParentClosed),
                     Drain,
                     Expect("全部が終わる", r => r.AllEnded)),
+
+                Case("removed_again_after_release_failure", Defs.Of("P", "C:P:dem"), "外部計画レビュー（PR #326）。終わった世代への Remove",
+                    Add("C"), ToActive("P#0"), Done("P#0", Stab), ToActive("C#0"), Done("C#0", Stab), Remove("P#0"),
+                    Done("C#0", KernelStage.ViewOut), Done("C#0", KernelStage.LogicExit),
+                    Done("C#0", KernelStage.PhysicalUnload, KernelStageResult.ReleaseFailed), Drain,
+                    Expect("1 回目の Remove は、外された・部分木の解放の失敗で決着する", r => RemovedWithReleaseFailure(r, "P#0", 1)),
+                    Add("P"), ToActive("P#1"), Done("P#1", Stab), Remove("P#0"),
+                    Expect("終わった P への 2 回目の Remove も、呼んだ中で同じ結果で決着する", r => RemovedWithReleaseFailure(r, "P#0", 2)),
+                    Expect("次の世代の P は Ready のままで閉じない", r => r.I("P#1").Ready && !r.I("P#1").IsClosed)),
             };
         }
+
+        private static bool RemovedWithReleaseFailure(CaseRun r, string label, int count)
+            => r.RemovalOutcomes(label).Count == count
+               && r.RemovalOutcomes(label).All(o => o.End == KernelEndReason.Removed && o.SubtreeReleaseFailed && !o.Abandoned);
 
         private static bool ClosedFromN(CaseRun r)
             => r.I("N#0").Closed == KernelCloseReason.Removed && r.I("K#0").Closed == KernelCloseReason.ParentClosed

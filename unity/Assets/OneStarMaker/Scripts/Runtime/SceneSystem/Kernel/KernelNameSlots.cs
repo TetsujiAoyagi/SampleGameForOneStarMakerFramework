@@ -32,6 +32,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             _generations = new List<KernelInstance>[nameCount];
             for (int i = 0; i < nameCount; i++)
             {
+                KernelScanProbe.Look(1);
                 _generations[i] = new List<KernelInstance>();
             }
         }
@@ -59,6 +60,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             foreach (KernelInstance x in _generations[name])
             {
+                KernelScanProbe.Look(1);
                 if (x.Abandoned)
                 {
                     return true;
@@ -81,6 +83,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             foreach (KernelInstance x in _generations[instance.Name])
             {
+                KernelScanProbe.Look(1);
                 if (x == instance)
                 {
                     return false;
@@ -108,6 +111,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             int at = line.Count;
             while (at > 0 && IsAhead(instance, line[at - 1]))
             {
+                KernelScanProbe.Look(1);
                 at--;
             }
 
@@ -122,6 +126,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             while (a.Parent != null && b.Parent != null && a.Parent != b.Parent)
             {
+                KernelScanProbe.Look(1);
                 a = a.Parent;
                 b = b.Parent;
             }
@@ -153,7 +158,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>個体が終わった。待ちの列から外し、まだ持っていれば持ち主を外す（隔離はそのまま）。</summary>
         internal void Leave(KernelInstance instance)
         {
-            _generations[instance.Name].Remove(instance);
+            List<KernelInstance> line = _generations[instance.Name];
+            KernelScanProbe.Look(line.Count);
+            line.Remove(instance);
             Release(instance);
         }
     }

@@ -126,6 +126,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             for (int i = 0; i < limit; i++)
             {
+                KernelScanProbe.Look(1);
                 if (_names[i] == name)
                 {
                     return i;

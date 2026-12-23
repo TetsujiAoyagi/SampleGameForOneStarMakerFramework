@@ -78,6 +78,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             for (int d = 0; d < Rows.Length; d++)
             {
+                KernelScanProbe.Look(1);
                 if (Rows[d].Enter == stage || Rows[d].Exit == stage)
                 {
                     return d;

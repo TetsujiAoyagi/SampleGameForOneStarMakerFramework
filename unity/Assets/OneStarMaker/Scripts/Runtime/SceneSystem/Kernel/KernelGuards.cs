@@ -64,6 +64,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             foreach (int child in definitions.OwnedChildren(m.Name))
             {
+                KernelScanProbe.Look(1);
                 if (!HasChildNamed(m, child))
                 {
                     return false;
@@ -77,6 +78,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             foreach (KernelInstance x in m.Children)
             {
+                KernelScanProbe.Look(1);
                 if (x.Name == name)
                 {
                     return true;
@@ -99,6 +101,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             // 同じ Add が作った祖先の要求の子（Δ7 の (i) を外した変種だけが書く事実）は、定義の持ち物の子と同じに待つ。
             foreach (KernelInstance x in m.Children)
             {
+                KernelScanProbe.Look(1);
                 if (x.AncestorJoin == KernelAncestorJoin.CreatedWithAncestor && !x.IsClosed && !x.IsEnded
                     && !(x.Depth >= KernelStageTable.Physical && OwnedSubtreePreLoaded(x, definitions)))
                 {
@@ -114,9 +117,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             foreach (int child in definitions.OwnedChildren(m.Name))
             {
+                KernelScanProbe.Look(1);
                 bool done = false;
                 foreach (KernelInstance x in m.Children)
                 {
+                    KernelScanProbe.Look(1);
                     if (x.Name != child)
                     {
                         continue;
@@ -144,9 +149,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             foreach (int child in definitions.RequiredChildren(m.Name))
             {
+                KernelScanProbe.Look(1);
                 bool ready = false;
                 foreach (KernelInstance x in m.Children)
                 {
+                    KernelScanProbe.Look(1);
                     if (x.Name == child && x.Ready && !x.IsClosed)
                     {
                         ready = true;
@@ -205,6 +212,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             foreach (KernelInstance x in instances)
             {
+                KernelScanProbe.Look(1);
                 if (x.ClosureRoot == root && x != root && !IsQuiet(x))
                 {
                     return false;
@@ -226,6 +234,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             foreach (KernelInstance x in instances)
             {
+                KernelScanProbe.Look(1);
                 if (x.ClosureRoot == m.ClosureRoot && x != m.ClosureRoot && !IsReleased(x))
                 {
                     return false;
@@ -249,6 +258,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             foreach (KernelInstance x in y.Children)
             {
+                KernelScanProbe.Look(1);
                 if (x.Abandoned)
                 {
                     return true;
@@ -262,6 +272,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             foreach (KernelInstance x in instances)
             {
+                KernelScanProbe.Look(1);
                 if (x.Abandoned && x != y && x.ClosureRoot == y.ClosureRoot && x != y.ClosureRoot)
                 {
                     return true;
@@ -275,6 +286,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             foreach (KernelInstance x in m.Children)
             {
+                KernelScanProbe.Look(1);
                 if (!x.IsEnded)
                 {
                     return false;
@@ -289,6 +301,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             foreach (KernelInstance x in m.Children)
             {
+                KernelScanProbe.Look(1);
                 if (!IsQuiet(x) || !SubtreeQuiet(x))
                 {
                     return false;
@@ -367,6 +380,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             KernelInstance g = m;
             while (g.Parent != null && definitions.KindOf(g.Name) == KernelChildKind.Required)
             {
+                KernelScanProbe.Look(1);
                 g = g.Parent;
             }
 
@@ -385,6 +399,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             foreach (KernelInstance x in root.Children)
             {
+                KernelScanProbe.Look(1);
                 if (x.DrainDeferred && !x.IsClosed && !x.IsEnded && !IsActiveLikeDirector(x))
                 {
                     return true;
@@ -404,6 +419,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         {
             for (KernelInstance? a = m.Parent; a != null; a = a.Parent)
             {
+                KernelScanProbe.Look(1);
                 if (a.RemoveDeferred && !a.IsClosed && !a.IsEnded)
                 {
                     return true;

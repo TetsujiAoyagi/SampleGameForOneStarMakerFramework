@@ -85,6 +85,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
         /// <summary>C1（個体を見る順を変えた 2 つの中核の比較）を実際に当てた遷移の数。</summary>
         internal long C1Compared;
         internal long Prunes;
+        /// <summary>
+        /// 遷移ごとの、根からその遷移までの効果の列の hash の和（順に依らない）。中核を直す前と後で、出る効果の種類・順・値が
+        /// 同じかを比べるためだけに出す。
+        /// </summary>
+        internal ulong Effects;
         internal long Quiescent;
         internal double Seconds;
         internal Goal Reached;
@@ -814,6 +819,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                         }
 
                         result.Transitions++;
+                        result.Effects += s.EffectsHash;
                         if (s.C1Compared) result.C1Compared++;
                         result.Reached |= s.Goals;
                         if (s.Violation != null)
@@ -989,6 +995,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 return s;
             }
 
+            s.EffectsHash = p.EffectsHash;
             if (p.Violations.Count > before)
             {
                 s.Violation = p.Violations[before];
@@ -1020,7 +1027,6 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
 
             (s.KeyA, s.KeyB) = KeyOf(k);
-            s.EffectsHash = p.EffectsHash;
             return s;
         }
 
