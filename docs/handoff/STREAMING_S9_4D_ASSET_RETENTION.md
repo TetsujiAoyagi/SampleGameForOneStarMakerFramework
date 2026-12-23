@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（発見 C と独立レビューの初回所見 3 件を差し戻し。実装は固定）
+- status: `B`（初回レビュー指摘 3 件を修正。新実装を固定し、動作確認と両担当の再確認待ち）
 - branch: `codex/s9-4d-asset-retention`
 - task: `s94d`
 - implementation base commit: `4bfbe8e66b7722c5d5301355c0b716dfaf7fb375`
-- implementation head commit: `ca96d683074fd13e2115a8943b8af38f99ca0037`
+- implementation head commit: `5da3ea0baa8a9dadaba0de71a185a190d8d5026e`
 - A3 凍結記録: 2026-12-23 JST、owner の会話指示「2巡目のコメント確認して、blockerなければ凍結しよ。」により revision 2 を凍結。承認条件に照合したレビュー対象 head は `6bcdbe725a09e400595b295eadaab141c0821791`。外部計画レビュー 2 巡目の結論と読み方の明確化は §5.1。
 - risk: `high`（共有の Telemetry wire と公開 payload 型の追加、欠測から 0 を判定する境界）
 - owner: root
@@ -16,7 +16,7 @@
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1 / §9
 - Phase A snapshot: 同一 PC 用にローカル固定済み（未昇格）。Phase B は `phase-a-revision-2.json` の期待 hash で取得し、凍結 commit の HANDOFF と全 bytes を照合済み。動作確認と後続受取側の照合は未実施。取得案内は handoff-guides の task `s94d`。
 - Phase B result snapshot: 初回実装 `8adfa5dea8afc675fc550cc0ad6a29ad4c5d5749` の記録は同じ案内先の `phase-b-result.json`。外部実装レビュー対応差分の検証範囲は §6。動作確認・Phase C 宛て、ローカル固定済み（未昇格）。Phase B の読戻しで選択した全ファイルを照合済み、受取側の照合待ち。判定 evidence と C′ blind bundle は未生成。
-- 引継ぎ票: 次は Phase B の修正担当。revision 2 と implementation base / head を照合し、§7・§8 の阻害 3 件を凍結条件内で修正する。task `s94d` の `phase-c-first-review-findings.json` は修正担当向け。独立レビュー用入力には発見 C の指摘を含めない。修正後は implementation head を固定して限定確認と再レビューに渡す。
+- 引継ぎ票: 次は修正後 head の動作確認。登録済み checkout E で同じ Unity 6000.6.9f1 と Installed Built を使い、`-SmokeOnly` で起動記録、Title Stable と今回 session の保存行を確認する。その後、初回の発見 C と独立レビューの各担当が修正差分を照合する。独立側には自身の初回所見以外の所見を渡さない。
 
 ## 1. 目的と対象外
 
@@ -217,6 +217,11 @@ Built Play は既存の共通 driver に追加した。正式 case では起動�
 - 次の限定再取得で調べるのは、初回 import を完了した E で同じ条件を繰り返した時に、Search の例外と `StartupFailed` が再現するか。再現しなければ今回の起動記録の差が再現しなかったと記録し、原因確定とは扱わない。
 
 - `s94d-smk-ca96d683-warm3` で同じ Installed Built（Whole）、`EnteredPlay`、起動エラー・例外 0 を確認した。Title 個体 1 は frame 179 と 211 で Stable。同一 Runtime session に AssetRetention Summary 3 行（連番 1–3）があり、driver、Editor、DebugStudio、CLI は exit 0 で終了。E の復元と残存 Unity worker の不在を照合した。UDS crash、Search の例外、Burst の待ちエラーは観測されなかった。終了時の Pipeline 例外と import worker の終了遅れの警告は原記録に残した。動作確認の未実施項目はなし。`operation-smoke-complete.json` の 27 ファイルはローカル固定・読戻し済み。
+
+### 発見 C と独立レビューの初回修正
+
+- 修正担当は新規 Claude CLI `claude-opus-5-6`（session `2022738e-4f74-4c16-965d-10ef889d41b8`）。凍結条件は維持した。公開文書は一般の保存記録における旧個体の帰属限界を明記した。正式 driver は比較に使う Summary の必要欄と Scene・Bind の完全な明細を確かめてから操作を進める。AC3 の既存 leaf は、取得回数を維持したまま採取順が変わったことを assert した上で発行抑制を確かめる。
+- `contract-audit` はエラー・警告 0、`docs-audit` はエラー 0、進行中 HANDOFF の警告 7。既存の S94a/S94c offline test に加え、保存済み Summary と合成行で必須欄欠落、測定された 0、Bind の欠落・重複・別 frame、omission、Directory の状態ごとの必要欄、Scene 合計不一致を照合した。修正後の Unity の動作確認と限定 leaf は未実施。
 
 ## 7. Phase C
 
