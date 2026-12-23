@@ -142,6 +142,17 @@ DebugStudio は rolling NDJSON と Elastic に型付きの観測を出す。欠�
 
 ---
 
+### フレーム間隔の度数とロード診断
+
+`FrameIntervalSummary` は Summary と Verbose で出る sample。Profiler LateUpdate の同じ観測点間の Stopwatch 差を整数 µs に切り捨て、連続する Unity frame の後側に割り当てる。既存 `ProfilerSummary` の描画時間は別の値である。
+
+- `firstFrame` から `lastFrame` までの閉区間は 120 slot。`validSlots` と `missingSlots` の合計が 120 になり、四つの桶の合計が `validSlots` になる。`framesUnder25000`、`framesUnder41667`、`framesUnder58333`、`framesAtLeast58333` はそれぞれ <25000、[25000, 41667)、[41667, 58333)、58333 以上の排他的な度数。最大値 `maxIntervalMicroseconds` は有効標本がある場合に付く。
+- 起動・Off 復帰の最初の slot、飛ばした frame と着地 frame、時計差が無効な slot は欠測。同じ frame の再観測は無視する。前回との差が 120 以上なら途中の窓を捨て、着地 frame から新しい窓を始める。Off と app の終了でも途中の窓を捨てる。
+- `FrameIntervalCapture` は起動時に Profiler が有効で、Level が Verbose、`telemetry:profiler:captureScene` に Scene identity が指定されたときに待機する。対象自身の最初の成功した `SceneLoad/Completed` span の両端に Unity frame がある場合、その終了 frame E の −479 から +120 までの 600 slot を観測する。LateUpdate が非 Verbose を観測するか emitter が停止すると、未送出分を破棄して待機を終了する。
+- 診断の `Start` と `End` は event。どちらも予定範囲と `expectedSlots` を持つ。`Start` は契機の `triggerProducerSequence` を持ち、`End` は `validSlots` と `missingSlots` を持つ。途中の sample は `payload.unityFrame` と `intervalMicroseconds` を持つ。両端と sample は同一 session で、`Start.spanId` を `traceId` として共有する。終了範囲の到達後、1 LateUpdate あたり最大 8 行を出す。未観測 slot の sample は生成しない。
+- 取得側の欠測は `End` が報告する。保存側の不足は一意な slot と `End.validSlots` の差。両端が揃わないと総数は不明になる。ロード前後の比較には同じ session の契機 span も必要で、完全性とは独立して判定する。契機は同一 session の `SceneLoad/Completed` と `triggerProducerSequence` で一意に結ぶ。開始 S と終了 E は S≤E を満たし、S=E は同じ frame 内のロードを表す。S>E や端点・契機の欠落では比較を確定しない。標本の末尾 frame F が F<S なら前、S≤F≤E+1 なら重なり、F>E+1 なら後と数える。前後が各 1 件以上なら比較可能。個別の Scene に間隔の伸びの原因は帰属しない。
+- Off 中は Profiler emitter の値取得と Scene の観測用メモリ取得・レコード組立を止める。Level の確認、常駐状態、Scene の phase 時計、開始済み span の context 解放、独立した画面・StreamingStats 経路、config 読み込み前の起動観測は残る。
+
 ## 4. 段階移行（案 A）
 
 1. envelope に `kind` + `payload` を追加（SchemaVersion=3、MessagePack Key 27/28）
