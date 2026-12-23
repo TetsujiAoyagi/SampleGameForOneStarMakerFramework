@@ -364,15 +364,15 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
                 Case("initialize_self_remove_skips_loaded", one, "SceneDirector.Loading.cs:1554-1557、研究 §10.3（PR #309 の反例）",
                     Add("A"), Done("A#0", Pre), React("A#0", PointKind.Initialize, Choice.RemoveSelf), Done("A#0", Phys),
-                    Expect("OnLoaded は始まらず、OnPreUnLoaded も走らない", r => !r.I("A#0").OnLoadedStarted
-                        && !r.Started("A#0", KernelStage.LogicExit)),
+                    Expect("OnLoaded は始まらず、OnPreUnLoaded は走る", r => !r.I("A#0").OnLoadedStarted
+                        && r.Running("A#0", KernelStage.LogicExit)),
                     Expect("A の SceneState は WaitLoadChildScene から LoadCanceled を書く", r => SeqContains(r.I("A#0").States,
                         SceneState.WaitLoadChildScene, SceneState.LoadCanceled)),
                     Drain,
-                    Expect("実体の unload と PreLoad の出口を通り、AfterUnloading を書いて、A は「外された」で終わる",
+                    Expect("実体の unload と PreLoad の出口を通り、LoadCanceled の次に AfterUnloading を書いて、A は「外された」で終わる",
                         r => r.Started("A#0", KernelStage.PhysicalUnload) && r.Started("A#0", KernelStage.PreLoadExit)
-                             && r.I("A#0").States.Contains(SceneState.AfterUnloading) && r.I("A#0").Ended == KernelEndReason.Removed
-                             && !r.Started("A#0", KernelStage.LogicExit)),
+                             && CanceledPath(r, "A#0") && r.I("A#0").Ended == KernelEndReason.Removed
+                             && Count(r, "A#0", KernelStage.LogicExit) == 1),
                     Expect("Remove の結果は外された、Add の結果は NotReady（外された）", r =>
                         r.RemovalOutcomes("A#0").Count == 1 && r.RemovalOutcomes("A#0")[0].End == KernelEndReason.Removed
                         && Is(r.Outcomes("A#0")[0], KernelRequestOutcomeKind.NotReady, KernelCloseReason.Removed))),
@@ -471,7 +471,116 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     Add("P"), ToActive("P#1"), Done("P#1", Stab), Remove("P#0"),
                     Expect("終わった P への 2 回目の Remove も、呼んだ中で同じ結果で決着する", r => RemovedWithReleaseFailure(r, "P#0", 2)),
                     Expect("次の世代の P は Ready のままで閉じない", r => r.I("P#1").Ready && !r.I("P#1").IsClosed)),
+
+                Case("parent_removed_in_child_initialize", Defs.Of("P", "D:P:dem"), "SceneDirector.Unloading.cs:101-105（ロード中の撤去は Ready まで保留し、OnPreUnLoaded は来る）",
+                    Add("D"), ToActive("P#0"), Done("P#0", Stab), Done("D#0", Pre),
+                    React("D#0", PointKind.Initialize, Choice.RemoveParent), Done("D#0", Phys),
+                    Expect("OnLoaded は始まらず、OnPreUnLoaded が走る", r => !r.I("D#0").OnLoadedStarted && r.Running("D#0", KernelStage.LogicExit)),
+                    Done("D#0", KernelStage.LogicExit), Done("D#0", KernelStage.PhysicalUnload), Done("D#0", KernelStage.PreLoadExit),
+                    Expect("D が終わるまで、P の退場は始まらない", r => !r.I("D#0").IsEnded && !r.Started("P#0", KernelStage.ViewOut)),
+                    Done("D#0", KernelStage.ScopeRelease),
+                    Expect("D が終わって、P の退場が始まる", r => r.I("D#0").Ended == KernelEndReason.ParentClosed && r.Running("P#0", KernelStage.ViewOut)),
+                    Drain,
+                    Expect("D の OnPreUnLoaded は 1 回、ViewOut は 0 回", r => Count(r, "D#0", KernelStage.LogicExit) == 1
+                        && Count(r, "D#0", KernelStage.ViewOut) == 0),
+                    Expect("D の SceneState は LoadCanceled の次が AfterUnloading", r => CanceledPath(r, "D#0")),
+                    Expect("全部が終わる", r => r.AllEnded)),
+
+                Case("loaded_fails_after_close_no_exit", Defs.Of("P", "D:P:dem"), "SceneDirector.FailedLoadCleanup.cs:141-163（自分で例外を投げた Scene に OnPreUnLoaded は来ない）",
+                    Add("D"), ToActive("P#0"), Done("P#0", Stab), Done("D#0", Pre), Done("D#0", Phys),
+                    Expect("D の OnLoaded が走っている", r => r.I("D#0").OnLoadedStarted && r.Running("D#0", Logic)),
+                    Remove("P#0"), Done("D#0", Logic, KernelStageResult.Failed),
+                    Expect("OnPreUnLoaded を通らず、実体の unload へ進む", r => !r.Started("D#0", KernelStage.LogicExit)
+                        && r.Running("D#0", KernelStage.PhysicalUnload)),
+                    Done("D#0", KernelStage.PhysicalUnload), Done("D#0", KernelStage.PreLoadExit),
+                    Expect("D が終わるまで、P の退場は始まらない", r => !r.I("D#0").IsEnded && !r.Started("P#0", KernelStage.ViewOut)),
+                    Drain,
+                    Expect("D の失敗は 1 回だけ記録し、OnPreUnLoaded は最後まで走らない", r => LateFailures(r, "D#0") == 1
+                        && !r.Started("D#0", KernelStage.LogicExit)),
+                    Expect("全部が終わる", r => r.AllEnded)),
+
+                Case("viewin_detached_on_remove", one, "N13。入場の演出の途中の撤去",
+                    Add("A"), Done("A#0", Pre), Done("A#0", Phys), Done("A#0", Logic), Remove("A#0"),
+                    Expect("Remove の中で ViewOut が始まり、ViewIn はまだ戻っていない", r => r.Running("A#0", KernelStage.ViewOut) && r.Running("A#0", View)),
+                    Done("A#0", KernelStage.ViewOut), Done("A#0", KernelStage.LogicExit), Done("A#0", KernelStage.PhysicalUnload),
+                    Done("A#0", KernelStage.PreLoadExit), Done("A#0", KernelStage.ScopeRelease),
+                    Expect("1 世代目は「外された」で終わる", r => r.I("A#0").Ended == KernelEndReason.Removed && r.Running("A#0", View)),
+                    Add("A"), Expect("2 回目の Add は受理", r => r.LastAddAccepted && r.Has("A#1")),
+                    Done("A#0", View, KernelStageResult.Failed),
+                    Expect("旧い ViewIn の失敗は 1 世代目に 1 回だけ記録し、2 世代目は閉じない", r => LateFailures(r, "A#0") == 1
+                        && LateFailures(r, "A#1") == 0 && !r.I("A#1").IsClosed),
+                    ToActive("A#1"), Done("A#1", Stab), Expect("2 世代目は Ready", r => r.I("A#1").Ready)),
+
+                Case("viewin_waits_for_children", req, "N13。退場の順（子が先）は変えない",
+                    RemovedInParentViewIn(req),
+                    Done(ChildOf(req), KernelStage.ViewOut), Done(ChildOf(req), KernelStage.LogicExit), Done(ChildOf(req), KernelStage.PhysicalUnload),
+                    Done(ChildOf(req), KernelStage.PreLoadExit),
+                    Expect("子が終わるまで、親の ViewOut は始まらない", r => !r.I(ChildOf(req)).IsEnded && !r.Started(ParentOf(req), KernelStage.ViewOut)),
+                    Done(ChildOf(req), KernelStage.ScopeRelease),
+                    Expect("子が終われば、ViewIn の戻りを待たずに始まる", r => r.I(ChildOf(req)).IsEnded && r.Running(ParentOf(req), KernelStage.ViewOut)
+                        && r.Running(ParentOf(req), View)),
+                    Done(ParentOf(req), View),
+                    Expect("切り離した ViewIn が成功で戻っても、失敗は記録せず、ViewOut は走り続ける", r => LateFailures(r, ParentOf(req)) == 0
+                        && r.Running(ParentOf(req), KernelStage.ViewOut) && r.I(ParentOf(req)).Running == KernelStage.ViewOut),
+                    Drain,
+                    Expect("親は「外された」で終わり、失敗の記録は無い", r => r.I(ParentOf(req)).Ended == KernelEndReason.Removed
+                        && LateFailures(r, ParentOf(req)) == 0 && r.AllEnded)),
+
+                Case("viewin_fails_before_retire", req, "O9 の決定（表示が成立しなかった View に ViewOut を出さない）",
+                    RemovedInParentViewIn(req),
+                    Done(ParentOf(req), View, KernelStageResult.Failed), Drain,
+                    Expect("親は ViewOut を通らず、OnPreUnLoaded へ進む", r => !r.Started(ParentOf(req), KernelStage.ViewOut)
+                        && Count(r, ParentOf(req), KernelStage.LogicExit) == 1),
+                    Expect("失敗は 1 回だけ記録し、「外された」で終わる", r => LateFailures(r, ParentOf(req)) == 1
+                        && r.I(ParentOf(req)).Ended == KernelEndReason.Removed && r.AllEnded)),
+
+                Case("owned_child_ended_not_recreated", Defs.Of("P", "I:P:inc", "R:P:req"), "D5。終わった持ち物の子を作り直さず、待たない",
+                    Add("P"), Done("P#0", Pre), Done("I#0", Pre, KernelStageResult.Failed),
+                    Done("I#0", KernelStage.PreLoadExit), Done("I#0", KernelStage.ScopeRelease),
+                    Expect("I は終わり、P は R の PreLoad を待っている", r => r.I("I#0").IsEnded && !r.Started("P#0", Phys) && !r.Has("I#1")),
+                    Done("R#0", Pre), Expect("P の実体のロードが始まる", r => r.Running("P#0", Phys)),
+                    Done("P#0", Phys), Done("R#0", Phys), LoadedToReady("R#0"), LoadedToReady("P#0"),
+                    Expect("P は Ready になり、I は作り直されない", r => r.I("P#0").Ready && !r.Has("I#1"))),
+
+                Case("separate_closure_not_awaited", Defs.Of("P", "X:P:dem", "Y:P:dem"), "D6。先に自分で閉じた枝は、別の閉鎖の仲間",
+                    Add("X"), ToActive("P#0"), Done("P#0", Stab), ToActive("X#0"), Done("X#0", Stab),
+                    Add("Y"), ToActive("Y#0"), Done("Y#0", Stab), Remove("Y#0"), Remove("P#0"),
+                    Done("X#0", KernelStage.ViewOut), Done("X#0", KernelStage.LogicExit),
+                    Expect("X は、Y の退場を待たずに実体の unload を始める", r => r.Running("X#0", KernelStage.PhysicalUnload)
+                        && r.Running("Y#0", KernelStage.ViewOut)),
+                    Done("X#0", KernelStage.PhysicalUnload),
+                    Expect("X は、Y の実体を待たずに後始末を始める", r => r.Running("X#0", KernelStage.PreLoadExit)
+                        && r.Running("Y#0", KernelStage.ViewOut)),
+                    Drain, Expect("全部が終わる", r => r.AllEnded)),
             };
+        }
+
+        private static string ParentOf(KernelDefinitions pair) => pair.NameOf(0) + "#0";
+
+        private static string ChildOf(KernelDefinitions pair) => pair.NameOf(1) + "#0";
+
+        /// <summary>必須の子が Ready で、親が Ready の前の ViewIn の途中に、親を外した所まで。</summary>
+        private static CaseStep[] RemovedInParentViewIn(KernelDefinitions pair)
+        {
+            string p = ParentOf(pair);
+            string c = ChildOf(pair);
+            return Concat(Add(pair.NameOf(0)), Done(p, Pre), Done(c, Pre), Done(p, Phys), Done(c, Phys), LoadedToReady(c), Done(p, Logic),
+                Remove(p),
+                Expect("子の退場が始まり、親は ViewIn の途中のまま", r => r.Running(c, KernelStage.ViewOut) && r.Running(p, View)
+                    && !r.Started(p, KernelStage.ViewOut)));
+        }
+
+        private static int Count(CaseRun r, string label, KernelStage stage) => r.I(label).StartedStages.Count(s => s == stage);
+
+        private static int LateFailures(CaseRun r, string label) => FakeKernelPort.LateFailuresOf(r.I(label));
+
+        /// <summary>LoadCanceled の次に AfterUnloading を書き、PreUnloading・PreUnloaded を書いていない。</summary>
+        private static bool CanceledPath(CaseRun r, string label)
+        {
+            List<SceneState> states = r.I(label).States;
+            int at = states.IndexOf(SceneState.LoadCanceled);
+            return at >= 0 && at + 1 < states.Count && states[at + 1] == SceneState.AfterUnloading
+                   && !states.Contains(SceneState.PreUnloading) && !states.Contains(SceneState.PreUnloaded);
         }
 
         private static bool RemovedWithReleaseFailure(CaseRun r, string label, int count)

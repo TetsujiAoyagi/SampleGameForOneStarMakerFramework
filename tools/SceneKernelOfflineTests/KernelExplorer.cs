@@ -104,7 +104,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
     /// </summary>
     internal static class KernelExplorer
     {
-        internal const int MaxStates = 12_000_000;
+        internal const int MaxStates = 60_000_000;
 
         // ── 鍵 ───────────────────────────────────────────────────────
 

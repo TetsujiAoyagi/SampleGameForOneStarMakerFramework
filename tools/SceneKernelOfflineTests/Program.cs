@@ -15,7 +15,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
     /// Scene の寿命の中核（Runtime/SceneSystem/Kernel）の検査。引数なしで全部を流す。
     /// 出力: 検査ごとに 1 行（PASS / FAIL / INCOMPLETE と検査の id）、FAIL の次に違反と反例の手順、最後に TOTAL。
     /// 終了コードは全部が PASS の時だけ 0。`--only &lt;id&gt;`（繰り返し可）で検査を選ぶ。
-    /// `--group k1a|k1b|k2a|k2a-wide` で検査の群を選ぶ（CI が job を分けるため。どの検査もちょうど 1 つの群に入る）。
+    /// `--group k1a|k1a-incremental|k1a-chain|k1b|k2a|k2a-never|k2a-wide` で検査の群を選ぶ（CI が job を分けるため。どの検査もちょうど 1 つの群に入る）。
     /// k2a-wide は所要が長いので、この群を選んだ時だけ流す（引数なしの run と CI には入らない）。
     /// `--list` は選ばれる検査の id だけを出して、検査を流さない。
     /// </summary>
@@ -293,10 +293,16 @@ namespace OneStarMaker.SceneKernelOfflineTests
         }
 
         private const string GroupK1a = "k1a";
+        private const string GroupK1aIncremental = "k1a-incremental";
+        private const string GroupK1aChain = "k1a-chain";
         private const string GroupK1b = "k1b";
         private const string GroupK2a = "k2a";
+        private const string GroupK2aNever = "k2a-never";
         private const string GroupK2aWide = "k2a-wide";
-        private static readonly string[] Groups = { GroupK1a, GroupK1b, GroupK2a, GroupK2aWide };
+        private static readonly string[] Groups =
+        {
+            GroupK1a, GroupK1aIncremental, GroupK1aChain, GroupK1b, GroupK2a, GroupK2aNever, GroupK2aWide,
+        };
 
         /// <summary>
         /// 検査の群。K1a の検査（key・case・hazard・explore）と出入りの費用の検査（cost）と、K2a の検査（既定の中核の見限り。CI に収まらない形は
@@ -305,11 +311,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
         /// gen-sync は同じ run の explore-today の探索の結果を使うので、explore-today と同じ群に置く。
         /// </summary>
         private static string GroupOf(string id)
-            => id.StartsWith("key:", StringComparison.Ordinal) || id.StartsWith("case:", StringComparison.Ordinal)
+            => id == "explore:incremental" ? GroupK1aIncremental
+                : id == "explore:chain" || id == "explore:chain_plain" ? GroupK1aChain
+                : id.StartsWith("key:", StringComparison.Ordinal) || id.StartsWith("case:", StringComparison.Ordinal)
                || id.StartsWith("hazard:", StringComparison.Ordinal) || id.StartsWith("explore:", StringComparison.Ordinal)
                || id.StartsWith("cost:", StringComparison.Ordinal)
                 ? GroupK1a
                 : KernelAbandonCases.IsWide(id) ? GroupK2aWide
+                : id.StartsWith("abandon-never:", StringComparison.Ordinal) ? GroupK2aNever
                 : id.StartsWith("abandon-", StringComparison.Ordinal) && !id.StartsWith("abandon-today-", StringComparison.Ordinal)
                     ? GroupK2a
                     : GroupK1b;

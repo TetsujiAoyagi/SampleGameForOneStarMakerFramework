@@ -252,7 +252,10 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             return true;
         }
 
-        /// <summary>子孫が全部「静か」: 論理の段を出たか入っておらず、利用者の論理の hook が走っていない。</summary>
+        /// <summary>
+        /// 子孫が全部「静か」: 論理の段を出たか入っておらず、利用者の論理の hook が走っていない。切り離した ViewIn だけは
+        /// 走っていてよい（OnStabled と同じ。撤去は戻りを待たない）。
+        /// </summary>
         internal static bool SubtreeQuiet(KernelInstance m)
         {
             foreach (KernelInstance x in m.Children)

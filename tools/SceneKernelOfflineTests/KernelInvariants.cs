@@ -555,6 +555,18 @@ namespace OneStarMaker.SceneKernelOfflineTests
             }
         }
 
+        /// <summary>閉じた個体の子孫の条件: 閉鎖の根なら全部終わった、根でなければ全部静か（S1・S14 と同じ条件）。</summary>
+        private static bool MayRetire(FakeKernelPort port, PortInstance x)
+        {
+            bool isRoot = x.ClosureRootId == x.Id;
+            foreach (PortInstance y in Descendants(port, x))
+            {
+                if (isRoot ? !y.IsEnded : !Quiet(y)) return false;
+            }
+
+            return true;
+        }
+
         /// <summary>
         /// S29: 中核の一覧は、終わっていない個体を作った順に並べた物と同じ。終わった個体が残る誤りと、外す時に並びを変える誤り
         /// （見る順は再入の時の規則）は、中核の写しでは見えない（終わった個体は検査の側が渡し、行は並べ直すため）。
@@ -616,6 +628,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
                             port.Violate("S5 閉じた個体の下に、閉じていない個体が居る: " + port.Label(y));
                         }
                     }
+                }
+
+                if (!x.IsEnded && x.IsClosed && x.Running == KernelStage.ViewIn && MayRetire(port, x))
+                {
+                    port.Violate("S28 退場してよい個体が、ViewIn の戻りを待っている: " + port.Label(x));
                 }
 
                 if (!x.IsEnded && x.Ready && x.PendingRequests.Count > 0)

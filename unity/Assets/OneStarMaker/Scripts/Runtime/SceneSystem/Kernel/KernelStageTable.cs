@@ -11,18 +11,19 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>出口で port が行う段。None なら出口は中核の中で終わる。</summary>
         internal readonly KernelStage Exit;
         internal readonly bool Cancelable;
-        /// <summary>出口が要るのは、始めた時から（true）か、成功した時から（false）か。</summary>
+        /// <summary>
+        /// 出口が要るのは、始めた時から（true）か、成功した時から（false）か。論理の段は、Initialize の後の中断でも要る
+        ///（SceneKernel.ApplyCompletion。失敗では要らない）。
+        /// </summary>
         internal readonly bool ExitRequiredFromStart;
         internal readonly SceneState EnterStartState;
         internal readonly SceneState EnterSuccessState;
         internal readonly SceneState ExitStartState;
+        /// <summary>出口の終わりに書く状態。ExitStartState を書いて始めた個体だけが書く。</summary>
         internal readonly SceneState ExitDoneState;
-        /// <summary>出口の SceneState を、論理の段へ入った個体だけが書くか（実体の unload）。</summary>
-        internal readonly bool ExitStatesOnlyAfterLogic;
 
         internal KernelStageRow(string name, KernelStage enter, KernelStage exit, bool cancelable, bool exitRequiredFromStart,
-            SceneState enterStartState, SceneState enterSuccessState, SceneState exitStartState, SceneState exitDoneState,
-            bool exitStatesOnlyAfterLogic)
+            SceneState enterStartState, SceneState enterSuccessState, SceneState exitStartState, SceneState exitDoneState)
         {
             Name = name;
             Enter = enter;
@@ -33,7 +34,6 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             EnterSuccessState = enterSuccessState;
             ExitStartState = exitStartState;
             ExitDoneState = exitDoneState;
-            ExitStatesOnlyAfterLogic = exitStatesOnlyAfterLogic;
         }
     }
 
@@ -57,20 +57,20 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         internal static readonly KernelStageRow[] Rows =
         {
             new KernelStageRow("名前の枠", KernelStage.None, KernelStage.None, false, false,
-                SceneState.None, SceneState.None, SceneState.None, SceneState.None, false),
+                SceneState.None, SceneState.None, SceneState.None, SceneState.None),
             new KernelStageRow("scope", KernelStage.None, KernelStage.ScopeRelease, false, false,
-                SceneState.None, SceneState.None, SceneState.None, SceneState.None, false),
+                SceneState.None, SceneState.None, SceneState.None, SceneState.None),
             new KernelStageRow("PreLoad", KernelStage.PreLoad, KernelStage.PreLoadExit, true, true,
-                SceneState.PreLoading, SceneState.PreLoaded, SceneState.AfterUnloading, SceneState.None, false),
+                SceneState.PreLoading, SceneState.PreLoaded, SceneState.AfterUnloading, SceneState.None),
             new KernelStageRow("実体", KernelStage.PhysicalLoad, KernelStage.PhysicalUnload, false, false,
-                SceneState.Loading, SceneState.Loaded, SceneState.Unloading, SceneState.Unloaded, true),
+                SceneState.Loading, SceneState.Loaded, SceneState.Unloading, SceneState.Unloaded),
             // 必須の子の待ちは port を呼ばない。実体のロードの成功で、待ちの状態（WaitLoadChildScene）へ入る。
             new KernelStageRow("必須の子", KernelStage.None, KernelStage.None, false, false,
-                SceneState.WaitLoadChildScene, SceneState.None, SceneState.None, SceneState.None, false),
+                SceneState.WaitLoadChildScene, SceneState.None, SceneState.None, SceneState.None),
             new KernelStageRow("論理", KernelStage.Logic, KernelStage.LogicExit, false, false,
-                SceneState.None, SceneState.Initializing, SceneState.PreUnloading, SceneState.PreUnloaded, false),
+                SceneState.None, SceneState.Initializing, SceneState.PreUnloading, SceneState.PreUnloaded),
             new KernelStageRow("表示", KernelStage.ViewIn, KernelStage.ViewOut, false, false,
-                SceneState.None, SceneState.None, SceneState.PreUnloading, SceneState.None, false),
+                SceneState.None, SceneState.None, SceneState.PreUnloading, SceneState.None),
         };
 
         /// <summary>port の段が属する深さ（入口か出口かを問わない）。</summary>

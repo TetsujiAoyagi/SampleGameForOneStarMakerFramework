@@ -31,6 +31,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
         /// <summary>出口の要る段（段の表の深さの bit）。PreLoad は始めた時から、他は成功した時から。</summary>
         internal int ExitRequired;
         internal KernelStage Running;
+        /// <summary>
+        /// 切り離された ViewIn が、まだ戻っていない（走っている段とは別に持つ）。ViewIn が走っている個体に ViewOut の開始が来た時だけ
+        /// 立つ。個体が終わった後も、戻るまで残す（戻りが、終わった個体の記録を書き換えないため）。
+        /// </summary>
+        internal bool ViewInDetached;
         internal bool StabledRunning;
         internal bool StabledStarted;
         internal bool PreLoadDone;
@@ -444,6 +449,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
             PortInstance x = Instances[ps.InstanceId];
             if (ps.BlockedOn >= 0 && x.AbandonCalled) Goals |= Goal.AwaitedHookReturnedAfterAbandon;
             bool late = result == KernelStageResult.Failed && x.IsClosed && !Disposed;
+            // 閉じた個体は前進の段をもう始めないので、この歩の中で別の段の失敗が記録される事は無い。
+            bool lateSuccess = result == KernelStageResult.Succeeded && x.IsClosed;
             int recorded = LateFailuresOf(x);
             ApplyIo(x, ps.Stage, result);
             Kernel.Complete(x.Core, ps.Stage, result);
@@ -451,6 +458,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
             {
                 // 撤去は OnStabled の戻りを待たないので、個体が終わった後に戻る失敗もここに入る。
                 Violate("Δ1 閉じた後に戻った前進の hook の失敗の記録が 1 回でない: " + Label(x) + " " + ps.Stage);
+            }
+
+            if (lateSuccess && LateFailuresOf(x) != recorded)
+            {
+                Violate("Δ1 成功で戻った段を、失敗として記録した: " + Label(x) + " " + ps.Stage);
             }
         }
 
@@ -475,6 +487,12 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 return;
             }
 
+            if (stage == KernelStage.ViewIn && x.ViewInDetached)
+            {
+                x.ViewInDetached = false;
+                return;
+            }
+
             x.Running = KernelStage.None;
             switch (stage)
             {
@@ -491,7 +509,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
 
                     break;
                 case KernelStage.Logic:
-                    if (ok) x.ExitRequired |= 1 << KernelStageTable.Logic;
+                    // 中断は、Initialize が済んだ後に閉じていた時だけ返す。Initialize が済めば出口が要る（失敗では要らない）。
+                    if (ok || result == KernelStageResult.Interrupted) x.ExitRequired |= 1 << KernelStageTable.Logic;
                     break;
                 case KernelStage.ViewIn:
                     if (ok) x.ExitRequired |= 1 << KernelStageTable.View;
@@ -556,6 +575,14 @@ namespace OneStarMaker.SceneKernelOfflineTests
             if (Disposed)
             {
                 Violate("S10 Dispose の後に新しい段を始めた: " + Label(x) + " " + stage);
+            }
+
+            if (stage == KernelStage.ViewOut && x.Running == KernelStage.ViewIn)
+            {
+                // 始めた段の完了の前に次の段を始めてよい、ただ 1 つの例外（R4）。退場してよい時かは S1・S14 が見る。
+                x.Running = KernelStage.None;
+                x.ViewInDetached = true;
+                x.ExitRequired |= 1 << KernelStageTable.View;
             }
 
             if (!KernelInvariants.Suspended) KernelInvariants.OnStageStart(this, x, stage);

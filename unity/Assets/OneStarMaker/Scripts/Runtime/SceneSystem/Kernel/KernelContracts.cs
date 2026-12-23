@@ -16,7 +16,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         PhysicalLoad,
         /// <summary>Initialize → (IsClosed を問う) → OnLoaded(ct)。閉じていれば port は Interrupted で返す。</summary>
         Logic,
-        /// <summary>ViewIn。</summary>
+        /// <summary>ViewIn。閉じた個体が退場してよくなれば、撤去は戻りを待たずに切り離す。</summary>
         ViewIn,
         /// <summary>OnStabled。切り離して始め、撤去はこの戻りを待たない。戻れば Ready。</summary>
         Stabled,
@@ -39,7 +39,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         Failed,
         /// <summary>取消を頼まれた PreLoad が取消で戻った。</summary>
         Canceled,
-        /// <summary>論理の入口で、Initialize の後に個体が閉じていたので OnLoaded を始めなかった。成功ではない。</summary>
+        /// <summary>論理の入口で、Initialize の後に個体が閉じていたので OnLoaded を始めなかった。成功ではないが、出口（OnPreUnLoaded）は要る。Initialize が例外を投げた時は、閉じていても Failed で返す。</summary>
         Interrupted,
         /// <summary>解放（実体の unload・Scene 所有の asset の解放）の失敗。</summary>
         ReleaseFailed,
@@ -169,7 +169,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>Remove を受理した（決着は個体の終わりの RemovalSettled）。</summary>
         RemovalAccepted,
         RemovalSettled,
-        /// <summary>閉じた後に戻った前進の hook の失敗。記録だけで、要求には返さない（契約の変更 Δ1）。</summary>
+        /// <summary>閉じた後に戻った前進の hook の失敗（個体が終わった後の OnStabled・切り離した ViewIn を含む）。記録だけで、要求には返さない（契約の変更 Δ1）。</summary>
         LateFailureRecorded,
         /// <summary>片付けの hook の失敗。記録して片付けを続ける。</summary>
         CleanupFailureRecorded,

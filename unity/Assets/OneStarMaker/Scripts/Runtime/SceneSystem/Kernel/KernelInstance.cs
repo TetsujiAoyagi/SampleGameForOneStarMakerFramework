@@ -36,7 +36,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     /// <summary>
     /// 個体 = 1 回の生成の単位（同じ名前の世代ごとに 1 つ）。自分の位置と事実を持つだけで、判断しない。
     /// 欄は全部 SceneKernel だけが書く。中核が持つのは終わるまでで、終わった個体の結果は、この object を参照する呼び手だけが読む:
-    /// 名前・親・閉じた理由・終わり・部分木の解放の失敗と、まだ戻っていない OnStabled の印だけを残す（Canonicalize）。
+    /// 名前・親・閉じた理由・終わり・部分木の解放の失敗と、まだ戻っていない OnStabled・切り離した ViewIn の印だけを残す（Canonicalize）。
     /// 終わった後の欄が残ると、同じ状態が違う値に見えて探索の重複を除けない。
     /// </summary>
     internal sealed class KernelInstance
@@ -58,6 +58,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>走っている段（OnStabled を除く）。閉じても完了を待つ（始めた段は捨てない）。</summary>
         internal KernelStage Running;
         internal bool CancelRequested;
+        /// <summary>退場を始めるために切り離した ViewIn が、まだ戻っていない。戻りを待たず、失敗だけを 1 回記録する（終わった後でも）。</summary>
+        internal bool ViewInDetached;
 
         internal KernelCloseReason Closed;
         /// <summary>最初に閉じた時の閉鎖の根。同じ根を持つ個体が「同じ撤去の仲間」。</summary>
@@ -118,7 +120,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         internal bool IsClosed => Closed != KernelCloseReason.None;
 
-        /// <summary>終わった個体の、もう意味を持たない欄を既定値へ戻す。</summary>
+        /// <summary>終わった個体の、もう意味を持たない欄を既定値へ戻す（ViewInDetached は残す。理由は下の Stabled と同じ）。</summary>
         internal void Canonicalize()
         {
             OwnedChildren = NewOwnedChildren(0);

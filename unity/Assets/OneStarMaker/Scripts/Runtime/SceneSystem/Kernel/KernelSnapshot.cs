@@ -43,6 +43,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                     .Append(" gate=").Append(m.PhysicalGatePassed ? 1 : 0)
                     .Append(" deferred=").Append(m.RemoveDeferred ? 1 : 0)
                     .Append(" RF=").Append(m.ReleaseFailed ? 1 : 0)
+                    .Append(m.ViewInDetached ? " viewInDetached" : "")
                     .Append(m.Abandoned ? " abandoned" : "") // 印の無い写しは、記録済みの生成台本の hash と同じに保つ
                     .Append(" requests=").Append(m.PendingRequests.Count)
                     .Append(" holds=").Append(m.HoldsReadyRequest ? 1 : 0)

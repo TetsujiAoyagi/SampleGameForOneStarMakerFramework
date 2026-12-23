@@ -27,6 +27,15 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>
         /// 1 回の pump の、規則の適用の回数（閉じる規則の周と、進める規則の歩の和）の上限。
         /// 超えたら規則の組が回り続けている（L2）。
+        ///
+        /// この上限の中で保証する規模は、1 回の撤去で閉じる個体（撤去する個体自身と、一緒に閉じる子孫）256 まで（1 個体に約 10 歩）。
+        /// 1 回の呼び出しの中で全部終わるのは、次の 3 つが揃う時だけ: 対象が全部 Ready、出口の段が全部同期に成功する、通知の
+        /// 受け手から API を呼び足さない。超えた規模は保証せず、数えて断る検査も持たない（上限を超えれば例外になる）。
+        /// 次の 2 つは保証しない:
+        /// - 歩は 1 回の pump 全体で数える。通知の受け手から再入した Add・Remove も同じ数に入るので、閉じる個体が 1 つずつでも、
+        ///   受け手が出し入れを続ければ上限に達する。
+        /// - 戻らない段が在れば、Remove は未決着の待ち手を返して戻る（Logic など。待たないのは OnStabled と、退場してよくなった
+        ///   個体の ViewIn だけ）。
         /// </summary>
         internal const int PumpStepLimit = 10000;
 
@@ -992,6 +1001,14 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
             if (!m.Descending && m.IsClosed)
             {
+                if (m.Running == KernelStage.ViewIn && KernelGuards.CanRetire(m))
+                {
+                    // 退場してよいので、入場の演出の戻りを待たない。始めた ViewIn には ViewOut が要るので、表示の段に入った深さから下りる。
+                    m.Running = KernelStage.None;
+                    m.ViewInDetached = true;
+                    m.Depth = KernelStageTable.Active;
+                }
+
                 if (m.Running != KernelStage.None)
                 {
                     return false; // 始めた段の完了を待つ
@@ -1189,6 +1206,18 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         private void ApplyCompletion(in PendingCompletion c)
         {
             KernelInstance m = c.Instance;
+            if (c.Stage == KernelStage.ViewIn && m.ViewInDetached)
+            {
+                // 切り離した ViewIn の戻り（個体が終わった後の事も在る）。走っている段には触らず、失敗だけを記録する。
+                m.ViewInDetached = false;
+                if (c.Result != KernelStageResult.Succeeded)
+                {
+                    Emit(new KernelEffect(KernelEffectKind.LateFailureRecorded, m));
+                }
+
+                return;
+            }
+
             if (m.IsEnded)
             {
                 // 撤去が待たなかった OnStabled の初めての戻り。決着した結果は変えず、失敗だけを記録する（Δ1）。
@@ -1272,7 +1301,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
                 if (c.Result == KernelStageResult.Interrupted && m.IsClosed)
                 {
-                    return; // 論理の入口の中断は成功ではない（論理の出口は要らない）
+                    // 論理の段の中断: Initialize は済んでいるので、論理の出口が要る（失敗では要らない）。
+                    m.Depth = depth + 1;
+                    return;
                 }
 
                 FailForward(m);
@@ -1295,8 +1326,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             }
 
             m.Depth = depth;
-            // 論理の段へ入った個体だけが書く行（実体の unload）は、出口の始めに書いた時だけ終わりも書く。
-            if (!row.ExitStatesOnlyAfterLogic || m.EmittedState == row.ExitStartState)
+            // 出口の始めに書いた時だけ、終わりも書く（LoadCanceled を書いた個体は、AfterUnloading まで何も書かない）。
+            if (m.EmittedState == row.ExitStartState)
             {
                 EmitState(m, row.ExitDoneState);
             }
