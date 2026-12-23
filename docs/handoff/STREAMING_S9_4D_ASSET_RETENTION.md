@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（判定 C GO。証拠監査 C′ に引渡し）
+- status: `C`（判定 C GO、証拠監査 C′ PASS。描画あり全回帰ゲート待ち）
 - branch: `codex/s9-4d-asset-retention`
 - task: `s94d`
 - implementation base commit: `4bfbe8e66b7722c5d5301355c0b716dfaf7fb375`
@@ -16,7 +16,7 @@
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1 / §9
 - Phase A snapshot: 同一 PC 用にローカル固定済み（未昇格）。Phase B は `phase-a-revision-2.json` の期待 hash で取得し、凍結 commit の HANDOFF と全 bytes を照合済み。動作確認と後続受取側の照合は未実施。取得案内は handoff-guides の task `s94d`。
 - Phase B result snapshot: 初回実装 `8adfa5dea8afc675fc550cc0ad6a29ad4c5d5749` の記録は同じ案内先の `phase-b-result.json`。外部実装レビュー対応差分の検証範囲は §6。動作確認・Phase C 宛て、ローカル固定済み（未昇格）。Phase B の読戻しで選択した全ファイルを照合済み、受取側の照合待ち。判定 evidence と C′ blind bundle は未生成。
-- 引継ぎ票: C′ の新規監査担当は、凍結条件・独立期待値と判定 C と同じ生証拠を取得し、凍結条件に対する収録と照合を独立に判定する。取得案内は judgment-final-1ec28cc6.json、judgment-original-negative-runs.json、judgment-original-patch-provenance.json。判定所見は別に保管する。
+- 引継ぎ票: 判定 C と C′ の原証拠・所見を突き合わせ、外部レビューの未解決阻害 0 を確認した。次は検証側の実行担当が gate head の空 filter の描画あり全回帰を 1 回実施する。Inconclusive 0、今回の step、XML、runner 終了を照合する。判定 evidence の 3 取得案内は双方で取得・内容確認済み。
 
 ## 1. 目的と対象外
 
@@ -232,7 +232,7 @@ Built Play は既存の共通 driver に追加した。正式 case では起動�
 
 ## 7. Phase C
 
-- 発見 C / 判定 C / 全回帰ゲート: 収束済み / GO / 未実施
+- 発見 C / 判定 C / 全回帰ゲート: 収束済み / GO / 全回帰ゲート待ち
 
 - 発見 C は Claude CLI `claude-opus-5-6`（session `6617c3c3-d765-4950-b8ef-f3f689224bb9`）。固定実装 `ca96d683` に AC3 の証拠不足 1 件。既存 leaf の解放・再取得で列挙順が変わったことを assert しておらず、順序依存へ退行しても検出できない可能性がある。同じ leaf に順序が変わったことを確かめる検査を入れる。判定 C と全回帰は未実施。
 
@@ -257,11 +257,17 @@ Built Play は既存の共通 driver に追加した。正式 case では起動�
 ## 8. Phase C′
 
 - 独立実装レビュー: 修正差分を含め収束済み
-- 証拠の監査: 未実施
+- 証拠の監査: PASS
 
 - 検証前の独立レビューは Codex CLI `gpt-6.1-terra`（session `01a2a3e2-a093-7cc3-9bf0-47493e63d4fa`）。凍結入力、49 ファイルの完全な実装差分、検証記録だけで実施。固定実装 `ca96d683` に阻害 2 件。公開文書で、次の `PreLoading` が記録終端まで無い場合に identity の時点別件数へ留める条件を明記する。正式 driver は AC5 の操作前に Summary の必要項目と Scene・Bind 明細の完全性を確保する。証拠の監査は未実施。
 
 - 独立レビューの再確認は同じ独立担当に修正差分と検証記録だけを渡した。実装 `5da3ea0b` の公開文書と正式 driver の旧指摘 2 件は解消、修正差分の新規阻害 0。正式 Play と証拠の監査は未実施。
+
+### 生証拠の独立監査
+
+- **PASS**。実装・判定・実行に関与していない新規 Claude CLI claude-opus-5-6（session e240c0bb-d46d-4b59-858f-5063c383f62a）。判定所見、PR、可変 HANDOFF を除いた凍結入力と独立期待値で監査。judgment-final-1ec28cc6.json、judgment-original-negative-runs.json、judgment-original-patch-provenance.json から 155 / 46 / 13 ファイルを期待 hash と全目録で取得し、必須内容を閲覧した。
+- 判断担当と照合し、限定 11、反例 4、Title の個体と終了 frame 818、終了後 frame 832 / 1113 の 0、途中に標本が無い区間、起動時の未保存、対象行 22 件と CLI の対応、自然終了が一致した。一過性の変化と最後の標本の後は観測外。外部実装レビューは 6a66ccb0 の阻害 0、軽微 3 件の修正を照合済みで、新しい指摘は届いていない。
+- 初回 .NET の製品・test・protocol・golden に変更がないことは両担当が確認した。別途固定実装の現行 HANDOFF head b53dd199 で S94a/S94c の offline 2 suite が成功し、contract audit はエラー・警告 0、docs audit はエラー 0（既存と進行中 HANDOFF の警告 7）だった。
 
 ## 9. Phase D
 
