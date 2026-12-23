@@ -15,7 +15,7 @@ namespace OneStarMaker.SceneKernelOfflineTests
     /// Scene の寿命の中核（Runtime/SceneSystem/Kernel）の検査。引数なしで全部を流す。
     /// 出力: 検査ごとに 1 行（PASS / FAIL / INCOMPLETE と検査の id）、FAIL の次に違反と反例の手順、最後に TOTAL。
     /// 終了コードは全部が PASS の時だけ 0。`--only &lt;id&gt;`（繰り返し可）で検査を選ぶ。
-    /// `--group k1a|k1a-incremental|k1a-chain|k1a-grid|k1b|k1b-grid-abandon|k2a|k2a-never|k2a-never-grid|k2a-wide` で検査の群を選ぶ（CI が job を分けるため。どの検査もちょうど 1 つの群に入る）。
+    /// `--group k1a|k1a-incremental|k1a-chain|k1a-grid|k1b|k1b-grid-abandon|k1b-siblings|k2a|k2a-late|k2a-never|k2a-never-grid|k2a-wide` で検査の群を選ぶ（CI が job を分けるため。どの検査もちょうど 1 つの群に入る）。
     /// k2a-wide は所要が長いので、この群を選んだ時だけ流す（引数なしの run と CI には入らない）。
     /// `--list` は選ばれる検査の id だけを出して、検査を流さない。
     /// </summary>
@@ -303,21 +303,23 @@ namespace OneStarMaker.SceneKernelOfflineTests
         private const string GroupK1aGrid = "k1a-grid";
         private const string GroupK1b = "k1b";
         private const string GroupK1bGridAbandon = "k1b-grid-abandon";
+        private const string GroupK1bSiblings = "k1b-siblings";
         private const string GroupK2a = "k2a";
+        private const string GroupK2aLate = "k2a-late";
         private const string GroupK2aNever = "k2a-never";
         private const string GroupK2aNeverGrid = "k2a-never-grid";
         private const string GroupK2aWide = "k2a-wide";
         private static readonly string[] Groups =
         {
-            GroupK1a, GroupK1aIncremental, GroupK1aChain, GroupK1aGrid, GroupK1b, GroupK1bGridAbandon,
-            GroupK2a, GroupK2aNever, GroupK2aNeverGrid, GroupK2aWide,
+            GroupK1a, GroupK1aIncremental, GroupK1aChain, GroupK1aGrid, GroupK1b, GroupK1bGridAbandon, GroupK1bSiblings,
+            GroupK2a, GroupK2aLate, GroupK2aNever, GroupK2aNeverGrid, GroupK2aWide,
         };
 
         /// <summary>
         /// 検査の群。K1a の検査（key・case・hazard・explore）と出入りの費用の検査（cost）と、K2a の検査（既定の中核の見限り。CI に収まらない形は
         /// k2a-wide）と、K1b の検査（それ以外: k1a-copy・explore-today・gen-sync・gen-reach・row-delta1c と、今の契約の変種を流す
         /// abandon-today-*）。CI の job の所要を上限の内に収めるために job を分ける単位である。
-        /// gen-sync は同じ run の explore-today（格子でない形）の探索の結果を使うので、それと同じ群に置く。
+        /// gen-sync は同じ run の explore-today の 4 形（single_plain・ondemand_exit_plain・required_plain・chain_plain）の探索の結果を使うので、それと同じ群に置く。
         /// </summary>
         private static string GroupOf(string id)
         {
@@ -331,6 +333,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
             if (Is("abandon-never:grid_")) return GroupK2aNeverGrid;
             if (Is("abandon-never:")) return GroupK2aNever;
             if (Is("abandon-today-") || Is("explore-today:grid_")) return GroupK1bGridAbandon;
+            if (id == "explore-today:siblings") return GroupK1bSiblings;
+            if (Is("abandon-late:")) return GroupK2aLate;
             return Is("abandon-") ? GroupK2a : GroupK1b;
         }
 
