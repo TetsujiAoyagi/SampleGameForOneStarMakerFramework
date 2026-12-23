@@ -254,8 +254,9 @@ function Wait-FrameCaptureEnd($directory, $offsets, $sessionId, $target, [DateTi
     throw 'The capture end was not saved within 60 seconds of observing the target Stable.'
 }
 
-function Assert-FrameCaptureReport([string]$json) {
-    # The product report is already saved. The judgment phase independently checks the raw rows.
+function Assert-FrameCaptureReport([string]$json, [string]$sessionId, [string]$target, [string]$captureId) {
+    # The product report is already saved. The reader joins the trigger span, and the judgment phase
+    # independently checks the raw rows. This only rejects a report that cannot support this run.
     $report = ConvertFrom-Json -InputObject $json -AsHashtable -ErrorAction Stop
     if ($report -isnot [System.Collections.IDictionary]) { throw 'Frame capture CLI did not return a report object.' }
     $comparison = $report['comparison']
@@ -263,10 +264,27 @@ function Assert-FrameCaptureReport([string]$json) {
     if ($report['status'] -cne 'complete' -or $comparisonStatus -cne 'comparable') {
         throw "Frame capture evidence is incomplete or cannot be compared (status=$($report['status']), comparison=$comparisonStatus)."
     }
+    if ($report['sessionId'] -cne $sessionId -or $report['targetIdentity'] -cne $target -or
+        [string]$report['captureId'] -cne $captureId) {
+        throw "Frame capture report is for another run (session=$($report['sessionId']), target=$($report['targetIdentity']), capture=$($report['captureId']))."
+    }
+    # A load can start and complete within one Unity frame, so equal frames are valid.
     $start = $comparison['loadStartFrame']
     $end = $comparison['loadEndFrame']
-    if ($null -eq $start -or $null -eq $end -or $end -le $start) {
-        throw "Frame capture must cover a load spanning more than one frame (start=$start, end=$end)."
+    if ($start -isnot [long] -or $end -isnot [long] -or $start -gt $end) {
+        throw "Frame capture must have load frames in order (start=$start, end=$end)."
+    }
+    $samples = @($report['samples'])
+    if ($report['expectedSlots'] -ne 600 -or $report['acquisitionMissingSlots'] -ne 0 -or
+        $report['savedMissingSlots'] -ne 0 -or $samples.Count -ne 600) {
+        throw "Frame capture slots are not complete (expected=$($report['expectedSlots']), acquisition missing=$($report['acquisitionMissingSlots']), saved missing=$($report['savedMissingSlots']), samples=$($samples.Count))."
+    }
+    # The load can overlap every interval from its start frame through the frame after its end.
+    $before = @($samples | Where-Object { $_['frame'] -lt $start }).Count
+    $after = @($samples | Where-Object { $_['frame'] -gt $end + 1 }).Count
+    if ($before -lt 1 -or $after -lt 1 -or $comparison['before'] -ne $before -or $comparison['after'] -ne $after -or
+        $comparison['overlapping'] -ne $samples.Count - $before - $after) {
+        throw "Frame capture counts disagree with the saved samples (before=$($comparison['before'])/$before, overlapping=$($comparison['overlapping']), after=$($comparison['after'])/$after)."
     }
 }
 
@@ -449,7 +467,7 @@ return "restored";
     if ($FrameIntervals) {
         [void](Invoke-StatsCli $context $cli 'frame-interval-summary' ($arguments + @('--name', 'FrameIntervalSummary')))
         $report = Invoke-StatsCli $context $cli 'frame-interval-capture' ($arguments + @('--frame-capture', $captureId))
-        Assert-FrameCaptureReport $report
+        Assert-FrameCaptureReport $report $sessionId $captureTarget $captureId
         return
     }
     $arguments += @('--name', 'StreamingStats', '--name', 'ScenePhase')
