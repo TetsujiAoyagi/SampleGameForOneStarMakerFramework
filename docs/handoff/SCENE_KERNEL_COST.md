@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（A3 凍結版。revision 1。A2 の 3 件と、Draft PR の外部計画レビュー 3 通を反映した）
+- status: `B`（実装済み。A3 の revision 1 のまま。発見 C を待つ）
 - branch: `claude/scene-kernel-cost-2a24ea`（PR の base は `develop`）
 - implementation base commit: `86be49c9`（Phase B が始める時に取り込んだ `develop`）。凍結の時の base は `50393f95`（[PR #325](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/325) のマージ）で、2 つの差は `tools/protocol-codegen/ProtocolCodegen.csproj` の 1 行だけ。中核・比較・検査の 3 つの directory に差は無いが、AC-1 の差分にこの 1 行が混ざらないよう書き直した。試作と数は、さらに前の `1dac28f4` で取った（code と行番号は同じ）
-- implementation head commit: 未固定
+- implementation head commit: `c80bd624`（段 1 は `651a97ab`、検査の先行は `841a3eb8`）
 - A3 凍結記録: 承認者 owner（root）、2026-12-23、対象 revision 1（この commit）。根拠: owner が chat で「`k2a-wide` の流し直しが終わったら凍結する」と決め、進行役の session がこの session へ伝えた。条件の `k2a-wide` は 33 件が全部 `PASS`（§4 の試作）
 - workflow task: `scene-kernel-cost`
 - risk: `normal`。理由: 中核は製品から呼ばれない（§2 の I1）。公開 API・asmdef・`SceneState`・製品の寿命の code を変えない。誤りが残っても製品へは届かず、製品へ配線する K2c は `high` で全部の工程を通す。検査そのものも対象なので、誤った実装の patch を受け入れ条件に置く
@@ -19,14 +19,14 @@
 - evidence bundle の取得案内・状態: 未生成
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: Phase B の実装
-  - 次の作業: §4 の順で、**段 1（費用）を先に作って測る**。段 1 が合格するまで、段 2（D8〜D11）の code を書かない
-  - 最初の一手: (1) 引き継ぐ commit を照合し、`develop` を取り込んで、`Kernel/`・`KernelComparison/`・`tools/SceneKernelOfflineTests/` に差が在るかを見る（在れば上の base の SHA を書き直す）。(2) §4 の 1 のとおり、中核を直す前に `cost:` の検査、D12 の数え方、`effects` の出力、`case:removed_again_after_release_failure` を足し、base の中核で `cost:roundtrip_*` が全部 `FAIL`、足した契約の例が `PASS` になる事と、base の `effects` を §6 に記録する。(3) 段 1（D3〜D6）を作り、AC-2〜AC-5 を測って commit し、§2.3 の表を当てて、進むか止めるかを §6 に書く
-  - 引き継ぐ commit: この票を含む commit。SHA は [PR #326](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/326) の状態ブロックの `引き継ぐ commit` に在る。worktree の HEAD と同じで、未 commit の変更が無い事を確かめてから始める。workflow task は登録済み（`start` は要らない）
-  - 入力（読む範囲）: この HANDOFF の全部、`tools/SceneKernelOfflineTests/README.md`（規則の現況）、`unity/Assets/OneStarMaker/Scripts/Runtime/SceneSystem/Kernel/` と `unity/Assets/OneStarMaker/Tests/Scene/KernelComparison/` の code。program は §9 の「K2b の結果と、その後の進め方」だけでよい
-  - 必要な権限: 文書と code の編集、`dotnet`、Unity の test 1 filter と全回帰（B・C）
-  - 停止規則: §2 の停止規則。特に、段 1 の基準を満たせなければ段 2 を作らず、置き換えを中止して owner に報告する
-  - 引き渡さないもの: 試作の code（捨てる。repo に無い）。試作の結果（§4）を合格の根拠にしない。次のスライス（`未確認` の test の追加測定）の着手
+  - 次の Phase・役割: 発見 C（構造・契約のレビュー）。`risk: normal` なので独立レビューは省く。その後が判定 C
+  - 次の作業: base `86be49c9` から implementation head までの差分を読み、§2 の不変条件と受け入れ条件を破る実装、例外経路の欠陥、§6 の記録と code の食い違いを探す。特に見る所は、(1) `SceneKernel.Step` の切り離しと `ApplyCompletion` の先頭（D10）、(2) 論理の段の中断の 1 行と、出口の終わりの状態の 1 式（D8・D9）、(3) 終わった個体を外す `End` と、控えを捨てる時（D3・D6）、(4) 偽の port が中核の判断をなぞらずに、S4・R4・S28 を独立に決めているか
+  - 引き継ぐ commit: この票を含む commit。SHA は [PR #326](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/326) の状態ブロックの `引き継ぐ commit` に在る。implementation head との差は `docs/handoff/` だけ
+  - 入力（読む範囲）: この HANDOFF の §2・§3・§5・§6、`tools/SceneKernelOfflineTests/README.md`、上の差分
+  - 必要な権限: 読み取り。検査を流すなら `dotnet` だけ
+  - 停止規則: §2.3。阻害の指摘が出たら B へ差し戻す
+  - 判定 C へ: B で流していない物は、`k2a-wide`、最終の head への §5 の patch の適用、CI の job の所要（AC-10）、全回帰。§6.3 の値を合格の根拠にせず、最終の head で取る。`--write-generated` の後は build し直してから流す（§6.3 の「手順の誤り」）
+  - 引き渡さないもの: 次のスライス（`未確認` の test の追加測定）の着手
 
 ## 1. 目的と対象外
 
@@ -353,6 +353,37 @@
 | AC-9 (6) | 名指しの式の行を全部見た。`Look` で数えていないのは、D12 が除く `KernelDefinitions` の組み立てと `KernelSnapshot`、中で数える `KernelDefinitions.IndexOf` の呼び出し 2 行、本体の先頭で数える do 文の終わりの行だけ |
 
 - **§2.3 の表の当てはめ: AC-2〜AC-5 が全部合格なので、段 2 へ進む。** 直しのやり直しは 0 回。
+
+### 6.3 段 2（D8〜D11。commit `c80bd624`）
+
+- 引数なしの run と同じ 285 件（266 + 段 1 の前に足した 12 + 契約の例 7）が全部 `PASS`、`INCOMPLETE` は 0。状態の数の最大は `explore:incremental` の 4,258,447。4 つの process に分けて並べて流した。
+- **手順の誤り:** 最初に流した exe は、`--write-generated` の前の build だった。そのため `gen-reach` だけが、作り直す前の台本 540 本を使って `FAIL` した。build し直すと `gen-reach scripts=568 not_compared=31` と `gen-sync scripts=568` は `PASS`。compile した `GeneratedCases` を使う検査は `gen-reach` だけで、2 つの build の間に中核・検査の code の変更は無いので、ほかの 284 件は流し直していない。
+
+| AC | B で見た結果 |
+|---|---|
+| AC-1 | (1) 範囲の中。(2) 0 件。(3) `KernelScanProbe.cs`・csproj・tools の README の 3 つだけ |
+| AC-3 | 6 形が全部 `PASS`。`viewin_never_returns` は object 28、要素 29、調べた数 191 で、2 回目と 1,025 回目が同じ。ほかの 5 形の数は段 1 と同じ |
+| AC-4 | 5 形が `PASS` |
+| AC-5 | 段 2 の head でも測った。中央値（最大）: `fan` 7.2（7.2）ms、`fan_env` 7.5（7.7）ms、`chain` 8.8（8.9）ms、`required_fan` 6.7（7.2）ms、`required_chain` 7.9（11.6）ms |
+| AC-6 | 変わる期待 1 件と、足した 8 件が、前から・後ろからの両方で `PASS` |
+| AC-7 | 引数なしの run に入る 285 件は上のとおり。**`k2a-wide` は流していない**（判定 C） |
+| AC-8 | P1〜P24 を commit `c80bd624` の写しに 1 つずつ当て、24 件とも名指しの検査が `FAIL`、終了コード 1。先に試した結果で、正式には判定 C が当てる |
+| AC-9 (6) | `Look` で数えていない行は、§6.2 の表に書いた物だけ |
+| AC-10 | `--list` の和は、6 つの群で 112 + 1 + 2 + 112 + 47 + 11 = 285 件。引数なしの run の全 id と一致し、重なりは無い。CI の所要は push の後に分かる |
+| AC-11 | Unity の filter の run は 1,286 件が全部 `Passed`、failed 0・skipped 0、自然終了（終了コード 0） |
+
+- docs-audit と contract-audit はエラー 0。
+- **K1b の比較の行の変化。** 比べた相手は K2a の全回帰の run で、その中核と比較の code は base と同じ（差は README だけ）。
+  - 文の同じ台本（手書きと、生成の 528 本）の行は、37,485 行のうち 37,425 行が同じ。変わったのは 11 本の 60 行で、結果が `MATCH` などから変わったのが 40 行、結果は同じで食い違いの中身だけが変わったのが 20 行。
+  - **中断を含む生成台本で、比較の行の結果が変わった件数は 0。** 生成台本には、論理の段の開始の受け手が個体を閉じる形が 1 本も無い（受け手は `ScopeRelease` の同期の完了 2 つだけ）。中断を含むのは手書きの `initialize_self_remove_skips_loaded` で、中身だけが 4 行変わった（次の段が `PhysicalUnload` から `LogicExit` になった。D8）。
+  - 残りの 10 本の 56 行は、全部 `ViewIn` の途中の撤去で `ViewOut` が `ViewIn` の戻りを待たずに始まる形（D10）。`viewin_inflight_remove`、`gen_single_043`・`gen_single_057`、`gen_ondemand_exit_113`・`gen_ondemand_exit_148`、`gen_required_100`、`gen_chain_021`・`080`・`144`・`212`。
+  - **この 10 本で、今の Director はその歩に `ViewOut` を始めない。** 比較の道具は新しい入口（`Scenes.Remove`）で外し、この入口の撤去は、今の製品では Ready まで保留になる（Δ1 の差）。N13 の根拠になった既存の test 3 本（`Recover_Failed*`）は旧い入口（`UnloadScene`）で外し、こちらは `ViewIn` の途中でも片付けを始める。つまり「入場の演出の途中でも撤去は始まる」という今の振る舞いは、旧い入口の物である。D10 は owner の決定の文言どおりで、変えていない。Δ1 を採らない時は、新しい入口での N13 の扱いを決め直す必要が在る（program §9 への入力）。
+  - 生成台本のうち 40 本は base に同じ文が無く、比べていない。
+
+### 6.4 B 適応と、凍結した計画との違い
+
+- implementation base commit を、取り込んだ `develop` の `86be49c9` に書き直した（理由は §0）。
+- 受け入れ条件・停止規則・対象外は変えていない。A3 の後の例外承認も無い。
 
 ## 7. Phase C
 
