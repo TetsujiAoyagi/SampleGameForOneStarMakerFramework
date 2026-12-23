@@ -5,7 +5,7 @@
 - type: `slice`
 - status: `A`（A3 凍結版。revision 1。A2 の 3 件と、Draft PR の外部計画レビュー 3 通を反映した）
 - branch: `claude/scene-kernel-cost-2a24ea`（PR の base は `develop`）
-- implementation base commit: `50393f95`（`develop`。[PR #325](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/325) のマージ）。試作と数は、その前の `1dac28f4` で取った。2 つの差は program の文書だけで、code と行番号は同じ。Phase B は、始める時の `develop` を取り込み、`Kernel/`・`KernelComparison/`・`tools/SceneKernelOfflineTests/` に差が在れば、base の SHA をここへ書き直す
+- implementation base commit: `86be49c9`（Phase B が始める時に取り込んだ `develop`）。凍結の時の base は `50393f95`（[PR #325](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/325) のマージ）で、2 つの差は `tools/protocol-codegen/ProtocolCodegen.csproj` の 1 行だけ。中核・比較・検査の 3 つの directory に差は無いが、AC-1 の差分にこの 1 行が混ざらないよう書き直した。試作と数は、さらに前の `1dac28f4` で取った（code と行番号は同じ）
 - implementation head commit: 未固定
 - A3 凍結記録: 承認者 owner（root）、2026-12-23、対象 revision 1（この commit）。根拠: owner が chat で「`k2a-wide` の流し直しが終わったら凍結する」と決め、進行役の session がこの session へ伝えた。条件の `k2a-wide` は 33 件が全部 `PASS`（§4 の試作）
 - workflow task: `scene-kernel-cost`
@@ -326,7 +326,33 @@
 
 ## 6. Phase B 実装結果
 
-未着手。
+### 6.1 中核を直す前（§4 の 1。commit `841a3eb8`）
+
+- `cost:` の検査 11 件、D12 の数え方、`effects` の出力、`case:removed_again_after_release_failure` を足した。中核の判断は変えていない。
+- base の中核で、`cost:roundtrip_*` の 6 件が全部 `FAIL`、`cost:limit_*` の 5 件と足した契約の例が `PASS`。
+
+| 形 | object（2 / 1,024 往復の後） | 要素 | 調べた数（2 回目 / 1,025 回目） |
+|---|---|---|---|
+| `child` | 32 / 4,120 | 31 / 2,075 | 259 / 45,271 |
+| `root` | 27 / 4,115 | 18 / 1,040 | 210 / 44,199 |
+| `root_with_required` | 49 / 12,313 | 48 / 5,158 | 1,186 / 390,949 |
+| `logic_failed` | 32 / 4,120 | 31 / 2,075 | 184 / 34,966 |
+| `stabled_never_returns` | 32 / 4,120 | 31 / 2,075 | 256 / 45,268 |
+| `viewin_never_returns` | `Remove` が決着しない（base の規則は `ViewIn` の戻りを待つ） | — | — |
+
+- base の値は、`86be49c9` の写しに `effects` の出力だけを足した物で取った。引数なしの run と同じ 266 件を、重ならない 4 つの process に分けて並べて流し（和が `--list` の全 id と同じ事を確かめた）、全部 `PASS`。
+
+### 6.2 段 1（D3〜D6。commit `651a97ab`）
+
+| AC | 結果 |
+|---|---|
+| AC-2 | base の 266 件が全部 `PASS`。数の在る 184 件は、`states`・`transitions`・`c1`・`quiescent`・`prunes`・`effects` が全部 base と同じ。`GeneratedCases.cs` は base と同じ byte で `gen-sync` が `PASS`。S29 の違反は 0。`case:removed_again_after_release_failure` は `PASS` |
+| AC-3 | `viewin_never_returns` を除く 5 形が `PASS`。2 回目と 1,025 回目で調べた数は `child` 216、`root` 166、`root_with_required` 775、`logic_failed` 149、`stabled_never_returns` 213 で、どれも同じ。`viewin_never_returns` は `FAIL`（段 1 では §2.2 の表のとおり） |
+| AC-4 | 5 形が `PASS` |
+| AC-5 | 中央値（最大）: `fan` 7.2（7.6）ms、`fan_env` 7.6（7.7）ms、`chain` 11.8（14.0）ms、`required_fan` 6.8（7.1）ms、`required_chain` 8.1（8.2）ms。基準は 50 ms。Unity・build・ほかの検査が動いていない時に 1 回で取った |
+| AC-9 (6) | 名指しの式の行を全部見た。`Look` で数えていないのは、D12 が除く `KernelDefinitions` の組み立てと `KernelSnapshot`、中で数える `KernelDefinitions.IndexOf` の呼び出し 2 行、本体の先頭で数える do 文の終わりの行だけ |
+
+- **§2.3 の表の当てはめ: AC-2〜AC-5 が全部合格なので、段 2 へ進む。** 直しのやり直しは 0 回。
 
 ## 7. Phase C
 
