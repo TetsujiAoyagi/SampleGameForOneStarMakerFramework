@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: revision 2 の差し戻し再確認完了、判定 C へ
+- status: revision 2 の AC5 取得ドライバーを修正、判定 C 再開
 - branch: `codex/s9-4c-frame-telemetry`
 - implementation base commit: `439553f167abd12c37e3e57b8470d2aebcf2c0a8`
-- implementation head commit: `402e168ab9f635d203bf49bd96b516fa80d12571`
+- implementation head commit: `d53a8dd14c552a0edca01744dc91df8993b1843b`
 - A3 凍結記録: 2026-12-23 JST、owner の会話指示「じゃあ凍結しましょうか」で revision 2 を凍結。承認対象 f0a909a9c46c2c153aa820fc2c8803c98e69107e。外部計画レビュー第2巡と直前試行の結果は §5.1。revision 1 の凍結 commit 1891449e8d50140ac5b8376040a138dae2b07b4c と snapshot を保全する。
 - risk: high（公開 wire の追加と、保存側で完全性を判断する契約）
 - owner: root
@@ -16,7 +16,7 @@
 - Phase A snapshot: revision 2 の凍結 HANDOFF と判定 C 用の合成ケース・期待のローカル固定。取得案内は同一 PC の handoff-guides の task s9-4c、phase-a-revision2.md。Phase B の入力は Git の凍結 HANDOFF。合成ケース・期待の取得案内は判定 C と証拠監査の担当へ渡す。revision 1 の snapshot と取得案内を保全する。
 - Phase B result snapshot: revision 2 はローカル固定済み（未昇格）。取得案内は同一 PC の handoff-guides の task s9-4c にある phase-b-revision2.md。確認済みなのは stage の完了までで、取得側の別 session による fetch と閲覧は未確認（引渡し未完了）。revision 1 の取得案内 phase-b-review2.md、初回実装の案内と既存 raw も保全。いずれも過去の記録。
 - 判定 C evidence bundle / C' blind bundle: 未生成
-- 引継ぎ票: 次の担当は別セッションの判定 C。§0 と §5 の凍結条件、§6 の修正・T0/T1 を読み、引継ぎ commit を PR と checkout HEAD、implementation head を固定差分と照合する。phase-a-revision2.md で凍結 snapshot と合成期待を取得して hash を照合し、指定 leaf、各反例と復元、描画ありの正式 AC5 と独立照合を行う。修正前の軽い動作確認は §6 に保存。修正後の操作経路は判定 C の正式取得と同じ head で実施し、観測を区別して残す。
+- 引継ぎ票: 判定 C。引継ぎ commit を PR と checkout、implementation head を固定差分と照合する。Harness 修正後の head で正式 AC5 を先に取得・照合し、各指定 leaf、反例と復元、証拠監査に進む。旧 head の基準 run は参考として保全し、今回の正式証拠には使わない。
 
 ## 1. 目的と対象外
 
@@ -234,6 +234,12 @@ M3 は各 patch に必須の赤 leaf を一つ指定する。M3a は phase の�
 - 発見 C は `gpt-6-luna`、session `01a2a005-c1de-7e90-8cf2-8e9cdfbd718c`。独立実装レビューは `claude-opus-5-6`、session `63f7e190-75b0-43b7-8850-66e01f2fe11d`。各担当が自分の指摘を修正差分で再確認し、静的な阻害なし。必須の反例実行は判定 C に残す。
 - 37 クラスの描画あり T1（Unity 6000.6.9f1 / Direct3D11、`s94c-r2-review1-t1-1`）は 361 Passed、失敗・skip・Inconclusive・コンパイルエラー各 0、leaf 集合は修正前の 37 クラスと一致。watcher 0、強制停止なし、Unity / runner / step 0。固定実装の取得前後の tree と作業状態は一致。
 - T0 の契約監査は違反 0、capture driver のオフラインテストは 7 件通過。protocol、DebugStudio と Harness の入力 tree は前回と同じ。Evidence の原記録と各セッションの所見を保全した。
+
+#### 正式 AC5 の初回取得とドライバー修正
+
+- 初回 `s94c-c-r2-1`（実装 `402e168a`）は Verbose / Unity 6000.6.9f1 / Direct3D11 で Title に到達。Editor.log に待機行を探したドライバーが Start 操作の前に exit 1。アプリの rolling JSON に、同じ実行時刻の `OneStarMaker.Debug.ProfilerTelemetryEmitter`、対象 `Spring_Cell_0_3` の待機行があった。Unity と DebugStudio の自然終了、checkout の復元を確認し、失敗 run は原記録として保全。
+- `d53a8dd14c552a0edca01744dc91df8993b1843b` で Harness の待機行取得元を、所有 checkout のアプリ rolling log の今回追記分に修正した。時刻・カテゴリ・文言・対象を照合し、同じ期限と Direct3D11 条件を維持。製品コードと凍結済み §1〜§5 は維持。
+- ドライバーと待機ログのオフライン検査 19 件、listener 検査 15 件、契約監査は違反 0。判定 C 用の独立照合は凍結合成 10 ケースで一致。正式 AC5 は修正後の `s94c-c-r2-2` として取得する。
 
 以下は revision 1 の実装履歴。
 
