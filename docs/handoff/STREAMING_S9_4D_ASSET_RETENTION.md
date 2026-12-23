@@ -3,11 +3,11 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（描画あり限定試験で Directory fixture 2 leaf が失敗。実装 head は固定）
+- status: `C`（Directory fixture の修正を固定。修正差分の再確認と限定試験の取り直し待ち）
 - branch: `codex/s9-4d-asset-retention`
 - task: `s94d`
 - implementation base commit: `4bfbe8e66b7722c5d5301355c0b716dfaf7fb375`
-- implementation head commit: `5da3ea0baa8a9dadaba0de71a185a190d8d5026e`
+- implementation head commit: `1ec28cc6e3d97563fa466f44fc7c61e884ccd064`
 - A3 凍結記録: 2026-12-23 JST、owner の会話指示「2巡目のコメント確認して、blockerなければ凍結しよ。」により revision 2 を凍結。承認条件に照合したレビュー対象 head は `6bcdbe725a09e400595b295eadaab141c0821791`。外部計画レビュー 2 巡目の結論と読み方の明確化は §5.1。
 - risk: `high`（共有の Telemetry wire と公開 payload 型の追加、欠測から 0 を判定する境界）
 - owner: root
@@ -16,7 +16,7 @@
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1 / §9
 - Phase A snapshot: 同一 PC 用にローカル固定済み（未昇格）。Phase B は `phase-a-revision-2.json` の期待 hash で取得し、凍結 commit の HANDOFF と全 bytes を照合済み。動作確認と後続受取側の照合は未実施。取得案内は handoff-guides の task `s94d`。
 - Phase B result snapshot: 初回実装 `8adfa5dea8afc675fc550cc0ad6a29ad4c5d5749` の記録は同じ案内先の `phase-b-result.json`。外部実装レビュー対応差分の検証範囲は §6。動作確認・Phase C 宛て、ローカル固定済み（未昇格）。Phase B の読戻しで選択した全ファイルを照合済み、受取側の照合待ち。判定 evidence と C′ blind bundle は未生成。
-- 引継ぎ票: Phase B の修正担当は §7 の Directory fixture の停止を直す。先読み対象が未取得になるよう既存 fixture の取得単位を指定し、gate の到達または worker の終了を信号で待つ。寿命・製品コード・凍結条件・leaf 集合は維持する。判定 C は固定後に必要範囲を取り直す。
+- 引継ぎ票: 次は Directory fixture の 1 leaf に限る修正差分の再確認と判定 C の取り直し。製品、観測経路、正式 Play driver は同じ。動作確認は `5da3ea0b` の原記録を参照する。固定した新実装で描画あり限定 11 leaf と AC2 の反例を取り直し、他の反例は各取得 head からの再利用条件を判断担当が照合する。正式 Built Play はレビュー収束と限定試験の成立後に行う。
 
 ## 1. 目的と対象外
 
@@ -224,6 +224,11 @@ Built Play は既存の共通 driver に追加した。正式 case では起動�
 - `contract-audit` はエラー・警告 0、`docs-audit` はエラー 0、進行中 HANDOFF の警告 7。既存の S94a/S94c offline test に加え、保存済み Summary と合成行で必須欄欠落、測定された 0、Bind の欠落・重複・別 frame、omission、Directory の状態ごとの必要欄、Scene 合計不一致を照合した。修正後の Unity の動作確認と限定 leaf は未実施。
 
 - 修正後の動作確認は `s94d-smk-5da3ea0b-r1`。新規 Claude CLI `claude-opus-5-6`（session `03f0026c-d6fd-46c8-946b-9d029ddf8a1c`）。Installed Built の `EnteredPlay`、起動エラー・例外 0、Direct3D11 / Verbose、Title 個体 1 の Stable、今回 session の Summary 3 行を確認した。Editor・DebugStudio・CLI は signal を確認し exit 0。E の復元と使用中プロセスの不在を照合した。Pipeline と import worker の終了時記録は原ログに保持した。取得案内 `operation-smoke-5da3ea0b.json` はローカル固定・読戻し済み。
+
+### Directory fixture の差し戻し対応
+
+- 修正担当は Claude CLI `claude-opus-5-6`（session `2022738e-4f74-4c16-965d-10ef889d41b8`）。失敗 XML の先読み 3 件は、すべて `alreadyInstalled=1` かつ `deliveredBytes=0`。既定の取得範囲では origin open が起きず、`gate.Blocked` を待ち続けた。
+- `RetentionSnapshotDistinguishesUnavailableLiveAndClosed` は既存 fixture を `boot` だけの取得で開始し、group の gate 到達と worker 終了を競合待ちにする。監査対象の assert、timeout、テスト名と集合、Runtime と driver は同じ。契約検査はエラー・警告 0。描画あり 11 leaf と AC2 反例の取り直しは未実施。
 
 ## 7. Phase C
 
