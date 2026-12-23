@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（動作確認済み。発見 C と検証前の独立レビュー待ち）
+- status: `B`（発見 C と独立レビューの初回所見 3 件を差し戻し。実装は固定）
 - branch: `codex/s9-4d-asset-retention`
 - task: `s94d`
 - implementation base commit: `4bfbe8e66b7722c5d5301355c0b716dfaf7fb375`
@@ -16,7 +16,7 @@
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1 / §9
 - Phase A snapshot: 同一 PC 用にローカル固定済み（未昇格）。Phase B は `phase-a-revision-2.json` の期待 hash で取得し、凍結 commit の HANDOFF と全 bytes を照合済み。動作確認と後続受取側の照合は未実施。取得案内は handoff-guides の task `s94d`。
 - Phase B result snapshot: 初回実装 `8adfa5dea8afc675fc550cc0ad6a29ad4c5d5749` の記録は同じ案内先の `phase-b-result.json`。外部実装レビュー対応差分の検証範囲は §6。動作確認・Phase C 宛て、ローカル固定済み（未昇格）。Phase B の読戻しで選択した全ファイルを照合済み、受取側の照合待ち。判定 evidence と C′ blind bundle は未生成。
-- 引継ぎ票: 次は発見 C と検証前の独立レビュー。両担当は固定 implementation head と凍結 revision 2 の完全な実装差分、所定の検証記録を照合する。発見 C は §0〜§8 を読み、独立側は所見を渡さない固定入力だけを使う。動作確認の証拠の取得案内は task `s94d` の `operation-smoke-complete.json`。判定 C の限定 run・反例 patch・正式 Built Play は、レビューの阻害指摘がなくなってから別担当が実施する。
+- 引継ぎ票: 次は Phase B の修正担当。revision 2 と implementation base / head を照合し、§7・§8 の阻害 3 件を凍結条件内で修正する。task `s94d` の `phase-c-first-review-findings.json` は修正担当向け。独立レビュー用入力には発見 C の指摘を含めない。修正後は implementation head を固定して限定確認と再レビューに渡す。
 
 ## 1. 目的と対象外
 
@@ -222,10 +222,14 @@ Built Play は既存の共通 driver に追加した。正式 case では起動�
 
 - 発見 C / 判定 C / 全回帰ゲート: 未実施
 
+- 発見 C は Claude CLI `claude-opus-5-6`（session `6617c3c3-d765-4950-b8ef-f3f689224bb9`）。固定実装 `ca96d683` に AC3 の証拠不足 1 件。既存 leaf の解放・再取得で列挙順が変わったことを assert しておらず、順序依存へ退行しても検出できない可能性がある。同じ leaf に順序が変わったことを確かめる検査を入れる。判定 C と全回帰は未実施。
+
 ## 8. Phase C′
 
 - 独立実装レビュー: 未実施
 - 証拠の監査: 未実施
+
+- 検証前の独立レビューは Codex CLI `gpt-6.1-terra`（session `01a2a3e2-a093-7cc3-9bf0-47493e63d4fa`）。凍結入力、49 ファイルの完全な実装差分、検証記録だけで実施。固定実装 `ca96d683` に阻害 2 件。公開文書で、次の `PreLoading` が記録終端まで無い場合に identity の時点別件数へ留める条件を明記する。正式 driver は AC5 の操作前に Summary の必要項目と Scene・Bind 明細の完全性を確保する。証拠の監査は未実施。
 
 ## 9. Phase D
 
