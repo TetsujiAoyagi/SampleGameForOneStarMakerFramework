@@ -2,7 +2,6 @@
 
 using System;
 using System.Collections.Generic;
-using System.Globalization;
 
 namespace OneStarMaker.Runtime.AssetManagement.Internal
 {
@@ -80,7 +79,7 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
                         case AssetOwnerKind.Manual: manual++; break;
                         case AssetOwnerKind.Scene: scene.Add(owner.Id); break;
                         case AssetOwnerKind.GameObject:
-                            bind.Add(owner.GameObjectId.ToString(CultureInfo.InvariantCulture));
+                            bind.Add(owner.Id);
                             break;
                     }
                 }

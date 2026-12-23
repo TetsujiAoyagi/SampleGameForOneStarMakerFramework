@@ -39,13 +39,15 @@ AbstractApplicationInitializer (OneStarMaker.Runtime)
         └── RegisterAlreadyLoadedScenes() / 必要な論理初回Sceneロード
 
 initializer が使う internal の部品（同じ Bootstrap folder・namespace）
-  ├── FrameworkServiceSet         … 常駐サービス（logger factory / DebugSocket / UpdateSystemHost / VfxRuntimeHost）の入れ物と開始・破棄の順序
+  ├── FrameworkServiceSet         … 常駐サービス（logger factory / DebugSocket / UpdateSystemHost / VfxRuntimeHost / AssetRetention sampler）の入れ物と開始・破棄の順序
   ├── BootstrapSourcePolicy       … 登録の位置・UICommon の規則・map の読み口と、UICommon を読む先の判定（状態なし、Unity を呼ばない。§4.6「起動の構成」）
   ├── BootstrapUiCommonLoader     … UICommon の取得（借用 / directory / Addressables の 3 経路を policy の判定で選ぶ）と、取得した GameObject の破棄
   └── LegacyRemoteCatalogProbe    … 旧リモート catalog の案内経路（通常起動から切断済み。§20）
 ```
 
-initializer に残るのは、3 フェーズの順序、派生クラス向けの hook、失敗境界、Content Directory の起動である。常駐サービスは派生クラスの `Create*` hook が作り、`FrameworkServiceSet` は受け取って持つだけにする。BeforeSceneLoad は最初の `Create*` より前に空の set を field に入れ、hook の戻り値を 1 つ作るたびに set へ入れる。こうすると、後の hook は前に作ったサービスを protected accessor（`UpdateCoordinator` / `LoggerFactory` / `Vfx`）で読め、途中の hook が投げても作り済みのものは `ReleaseAll` で破棄される。hook の中で `ReleaseAll` が走って set が外れた場合も、hook が返した値は同じ set を field に戻してから入れるので、次の hook から見え、後の `ReleaseAll` が破棄する。
+initializer に残るのは、3 フェーズの順序、派生クラス向けの hook、失敗境界、Content Directory の起動である。派生クラスが構成する常駐サービスは `Create*` hook が作り、`FrameworkServiceSet` は受け取って持つだけにする。BeforeSceneLoad は最初の `Create*` より前に空の set を field に入れ、hook の戻り値を 1 つ作るたびに set へ入れる。こうすると、後の hook は前に作ったサービスを protected accessor（`UpdateCoordinator` / `LoggerFactory` / `Vfx`）で読め、途中の hook が投げても作り済みのものは `ReleaseAll` で破棄される。hook の中で `ReleaseAll` が走って set が外れた場合も、hook が返した値は同じ set を field に戻してから入れるので、次の hook から見え、後の `ReleaseAll` が破棄する。
+
+AssetRetention sampler は SceneDirector を UpdateSystemHost に接続した後、初回 Scene のロード前に FrameworkServiceSet が登録する。
 
 実際の派生クラスは [SampleGameのAppInitializer](../../SampleGame/DependOnAll/AppInitializer.cs)、共通順序は [AbstractApplicationInitializer](../../OneStarMaker/Scripts/Runtime/Bootstrap/AbstractApplicationInitializer.cs) を参照する。3つのRuntimeInitializeOnLoadMethodから対応するBootstrap関数を呼ぶ。Editorのdirectory logical key、互換Addressables key、BS4のrequired file config / 動作確認の Player の graph metadataを同じアドレスとして扱わない。残存するEditor設定読取と旧Variant検証の不一致候補は§4.7 / §4.8に分けて示す。
 
@@ -66,7 +68,7 @@ Play Mode 終了時は Unity が先に Scene を解体する。そのあとで `
 ```
 Initializer.ReleaseAll()
   ├── cancel CTS
-  ├── FrameworkServiceSet.Dispose() … VFX（Tick 解除 → VfxSystem.Dispose → backend Dispose）→ DebugSocket → UpdateSystemHost → logger factory。
+  ├── FrameworkServiceSet.Dispose() … 保持観測の停止 → VFX（Tick 解除 → VfxSystem.Dispose → backend Dispose）→ DebugSocket → UpdateSystemHost → logger factory。
   │                                    VFX は logger・SceneDirector・AM より前（§24 §16.5）。テスト用の ActiveVfxRuntimeHost はその前に外す
   ├── SceneDirector.Dispose()       … 論理 Scene 台帳と SceneBase のみ破棄（AM Unload は呼ばない）
   ├── AssetManagement.ReleaseAll()  … directory Scene は token だけ返す。Addressables Scene Unload も native UnloadSceneAsync も呼ばない
