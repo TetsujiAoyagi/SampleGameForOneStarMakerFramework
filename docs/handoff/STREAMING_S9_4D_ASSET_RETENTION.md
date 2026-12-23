@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `B`（revision 2 の実装を固定。動作確認待ち）
+- status: `B`（動作確認で Play 起動記録に差があり、Phase B へ差し戻し。実装は固定）
 - branch: `codex/s9-4d-asset-retention`
 - task: `s94d`
 - implementation base commit: `4bfbe8e66b7722c5d5301355c0b716dfaf7fb375`
@@ -16,7 +16,7 @@
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1 / §9
 - Phase A snapshot: 同一 PC 用にローカル固定済み（未昇格）。Phase B は `phase-a-revision-2.json` の期待 hash で取得し、凍結 commit の HANDOFF と全 bytes を照合済み。動作確認と後続受取側の照合は未実施。取得案内は handoff-guides の task `s94d`。
 - Phase B result snapshot: 初回実装 `8adfa5dea8afc675fc550cc0ad6a29ad4c5d5749` の記録は同じ案内先の `phase-b-result.json`。外部実装レビュー対応差分の検証範囲は §6。動作確認・Phase C 宛て、ローカル固定済み（未昇格）。Phase B の読戻しで選択した全ファイルを照合済み、受取側の照合待ち。判定 evidence と C′ blind bundle は未生成。
-- 引継ぎ票: 次は別 session の動作確認。起動指示の引継ぎ commit を作業ツリーと Draft PR の head に照合し、§0・§5・§6 と取得案内を読む。描画可能な Windows Editor と既存の Installed Built が使える同一 PC で、登録済みの検証用 checkout E を implementation head に固定して `pwsh tools/Harness/s94d-asset-retention.ps1 -Commit <implementation head> -RunId <固有ID> -SmokeOnly` を実行する。Built route、Title Stable、今回の保存行を確認し、原記録を残して動作確認の出口で停止する。使用中の Editor や listener がある場合はその process を保全する。候補不足・fixture 不成立は復元と記録の後に進行役へ返す。正式 Built Play、描画あり限定 run、反例 patch、全回帰の取得は後続工程が担う。
+- 引継ぎ票: 次は Phase B の動作確認経路の回復。Play の起動記録 `StartupFailed` と Unity Editor Search の例外を §6 の原証拠で照合する。正常に終了した同一 checkout E の既存 import cache を使い、同じ Unity 6000.6.9f1、implementation head、Installed Built、`-SmokeOnly` で一度照合する。Editor 設定、Burst、製品コードは変更しない。起動記録と保存結果を両方確認してから発見 C と独立レビューへ送る。
 
 ## 1. 目的と対象外
 
@@ -207,6 +207,14 @@ Built Play は既存の共通 driver に追加した。正式 case では起動�
 固定列 JSON の行サイズ増加は次の Shape 追加時の検討事項。レビューの値は概算。従来の Scene の解放契約と観測の採取頻度を維持した。
 
 修正差分で contract-audit（エラー・警告 0）、docs-audit（エラー 0、既存警告 6）、差分検査を確認した。Unity 6000.6.9f1 GUI Editor は修正後の C# script compilation が成功し、OneStarMaker.Runtime.dll が更新された。起動時に Burst compiler server の待ちエラーが出ており、Burst と Built Play の動作は次の動作確認に引き継ぐ。
+
+### 動作確認の記録
+
+- 動作確認担当は Claude CLI `claude-opus-5-6`（session `5d8e0729-247b-41e5-915d-e58548490085`）。先行の Codex CLI `gpt-6.1-terra` は Windows の実行環境を初期化できず、検証を起動していない。Phase A snapshot の凍結版との byte 照合と初回 Phase B result の取得は進行役が確認済み。
+- `s94d-smk-ca96d683-1631` は Unity の AssetDatabase startup で UDS のネイティブクラッシュ。Editor の保持 handle は signal、終了コード `-1073741819`、強制終了なし。driver は exit 1 で、DebugStudio の正常終了と E の復元を確認した。原記録は `operation-smoke-uds-1631.json` でローカル固定・読戻し済み。
+- `s94d-smk-ca96d683-uds2` は Unity 6000.6.9f1 / Direct3D11 / Verbose。検証済みの Installed Built（Whole）で Title 個体 1 が frame 485 と 612 に Stable、同一 Runtime session の AssetRetention Summary 3 行（連番 1–3）を保存した。driver・Editor・DebugStudio・CLI は exit 0、E の復元を確認した。過去の Burst compiler server 待ちエラーと UDS crash はこの run のログで観測されなかった。
+- 同じ run の Play entry は `StartupFailed`（例外 1、エラー 0）。raw stack の例外は `UnityEditor.Search.SearchInit.IndexationOnStartup` からの `ArgumentOutOfRangeException`。この差を Phase B に戻す。終了時の Pipeline timeout と `ObjectDisposedException` も原ログに保存した。取得案内 `operation-smoke-startupfailed.json` の 27 ファイルをローカル固定・読戻し済み。
+- 次の限定再取得で調べるのは、初回 import を完了した E で同じ条件を繰り返した時に、Search の例外と `StartupFailed` が再現するか。再現しなければ今回の起動記録の差が再現しなかったと記録し、原因確定とは扱わない。
 
 ## 7. Phase C
 
