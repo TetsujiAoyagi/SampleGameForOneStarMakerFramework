@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: slice
-- status: revision 3 Phase B 実装済み。独立レビュー待ち。revision 2 の判定 C は NO-GO。
+- status: revision 3 Phase C GO。Phase D の証拠保全と harvest 待ち。revision 2 の判定 C は NO-GO。
 - branch: `codex/s9-4c-frame-telemetry`
 - implementation base commit: `439553f167abd12c37e3e57b8470d2aebcf2c0a8`
 - implementation head commit: 86be87717a3f021cc27fd29699d26bbaa43fe969
@@ -15,8 +15,8 @@
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[CLI README](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1・§9
 - Phase A snapshot: revision 3 の取得案内は task s9-4c の phase-a-revision3.md。revision 1/2 の snapshot と原記録も保全する。
 - Phase B result snapshot: revision 2 はローカル固定済み（未昇格）。取得案内は同一 PC の handoff-guides の task s9-4c にある phase-b-revision2.md。確認済みなのは stage の完了までで、取得側の別 session による fetch と閲覧は未確認（引渡し未完了）。revision 1 の取得案内 phase-b-review2.md、初回実装の案内と既存 raw も保全。いずれも過去の記録。
-- 判定 C evidence bundle / C' blind bundle: 未生成
-- 引継ぎ票: 発見 C の証拠指摘を再照合し、別 session の判定 C へ渡す。実装 head と引継ぎ commit を別々に照合する。
+- 判定 C / C′ evidence bundle: phase-c-revision3.md の固定 packet。C′ の取得範囲は固定 packet のみ。
+- 引継ぎ票: Phase D で証拠の取得・閲覧を確認し、恒久仕様を整理する。実装 head と引継ぎ commit を別々に照合する。
 
 ## 1. 目的と対象外
 
@@ -346,3 +346,9 @@ owner の再凍結委任に基づき revision 3 を凍結する。承認対象�
 発見 C の E1/E2 に対し、402e168a / d53a8dd1 / 86be8771 の unity、DebugStudio、runner、path-budget tree hash と変更パスを照合した。T0 は引継ぎ 896e0223 上で再取得し、実行前後 HEAD/tree/status/index/diff 一致、全 6 check exit 0。実装 head 86be8771 との違いは HANDOFF のみ。前後 manifest、コマンド、時刻、exit、原出力 hash を Evidence に収録する。原出力の照合後に判定 C が採否を確定する。
 
 N1 は reader の S≤E の既存実装と独立照合、driver 恒久テストで対応する。N2 は実 collector の Stop が Off 境界で呼ばれ、両 recorder を Dispose する既存経路を確認。UiSpy は具象 Stop の直接検査を行わない限界を記録する。N3 は ElasticBulkTelemetryNdjsonBuilder が record.Payload をそのまま渡すことを確認。N4 は本欄と §0、§5 の現行案内を修正した。製品 tree は変更しない。
+### Revision 3 判定 C / C′
+
+判定 C は claude-opus-5-6 / 5a45b3de-0058-4e19-8a17-41121306878a。最初の NO-GO は T0 docs・dotnet の原出力と driver 差分の不足。取得案内 phase-c-revision3.md の補足 packet を同じ判定者が再照合し GO。実装 head 86be8771、判定 170 項目一致。T1 37 class / 361 leaf の描画あり結果と実 IL 正例、指定基準 6 Unity leaf / 2 .NET leaf、反例 10 件の必須失敗箇所・復元・終了を照合した。
+C′ は別の claude-opus-5-6 / b5096f4a-2e25-452a-be81-d71ed25aa439。指定 Codex は実行基盤が利用できず未検証だったため、別セッションの Claude に固定 packet のみを渡した。GO。79 検査中 2 件は旧内側 manifest の T0 hash と logHash の定義の留保。T0 manifest と外側 manifest が原記録に一致し、logHash は results.xml と unity.log の大文字 SHA-256 を | で連結した UTF-8 の SHA-256 で全 11 run 一致。Git tree は実 Git object で別途照合した。C′ は tree object を未取得、合成期待値を事前閲覧しており、その限界を記録する。
+AC5 は取得 head d53a8dd1、S=E=912、session 211fccac66c647eda0bc08681ac5d634、trigger 252。600 slot [433,1032] 欠測 0/0、前 479 / 重なり 2 / 後 119。旧 driver exit 1 と rev2 NO-GO を保全し、再凍結後の新 driver replay と独立原行照合を採用。複数 frame の実ロードは未確認。T2 全回帰は owner 判断で適用除外、Passed としない。代替は T0、限定描画 T1、AC5、指定 leaf・反例・必須 PR checks。
+develop 86be49c9 との統合 tree は 1192642c。変更パスの重複なし。develop の SceneKernel は未配線で、対象 SceneDirector の blob は一致。統合後の全体状態は未確認。
