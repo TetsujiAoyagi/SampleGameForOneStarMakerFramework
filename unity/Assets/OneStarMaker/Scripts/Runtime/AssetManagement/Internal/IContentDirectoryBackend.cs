@@ -12,6 +12,8 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
     /// <summary>Addressables の文字列 port と分離した、revision 固定の Content Directory port。</summary>
     internal interface IContentDirectoryBackend
     {
+        DirectoryRetention? CaptureRetention() => null;
+
         string BuildIdentity { get; }
         string Target { get; }
         string CachePrefix { get; }
@@ -35,5 +37,38 @@ namespace OneStarMaker.Runtime.AssetManagement.Internal
         // Play 停止専用。StopAndDrainAsync を呼んではならない。pending native を待たない。
         void CompletePlayStop();
         void BeginSynchronousShutdown();
+    }
+
+    internal enum DirectoryRetentionState { Closed, CloseFailed, Faulted, Stopping, Accepting }
+
+    internal readonly struct DirectoryRetention
+    {
+        internal readonly DirectoryRetentionState State;
+        internal readonly int LiveTokens;
+        internal readonly int UnreleasedLayers;
+        internal readonly int PendingOperations;
+        internal readonly int FailedCleanups;
+        internal readonly bool ReservationReturnConfirmed;
+        internal int RegisteredSessions => UnreleasedLayers > 0 ? 1 : 0;
+
+        internal DirectoryRetention(int liveTokens, int unreleasedLayers, int pendingOperations, int failedCleanups,
+            bool reservationReturnConfirmed, bool closeFailed, bool faulted, bool accepting)
+        {
+            LiveTokens = liveTokens;
+            UnreleasedLayers = unreleasedLayers;
+            PendingOperations = pendingOperations;
+            FailedCleanups = failedCleanups;
+            ReservationReturnConfirmed = reservationReturnConfirmed;
+            State = reservationReturnConfirmed ? DirectoryRetentionState.Closed
+                : closeFailed ? DirectoryRetentionState.CloseFailed
+                : faulted ? DirectoryRetentionState.Faulted
+                : accepting ? DirectoryRetentionState.Accepting
+                : DirectoryRetentionState.Stopping;
+        }
+
+        internal bool Matches(in DirectoryRetention other) =>
+            State == other.State && LiveTokens == other.LiveTokens && UnreleasedLayers == other.UnreleasedLayers &&
+            PendingOperations == other.PendingOperations && FailedCleanups == other.FailedCleanups &&
+            ReservationReturnConfirmed == other.ReservationReturnConfirmed;
     }
 }

@@ -107,6 +107,30 @@ public sealed class ProtocolGoldenCrossContractTests
         Assert.Equal(expected.Payload.ManagedBeforeBytes, decoded.Payload.ManagedBeforeBytes);
         Assert.Equal(expected.Payload.NativeDeltaBytes, decoded.Payload.NativeDeltaBytes);
         Assert.Null(decoded.Payload.Fps);
+        Assert.Null(decoded.Payload.SnapshotSequence);
+        Assert.Null(decoded.Payload.ObservationRestarted);
+        Assert.Null(decoded.Payload.RegistryEntries);
+        Assert.Null(decoded.Payload.RefCountMismatches);
+        Assert.Null(decoded.Payload.AppOwnerRefs);
+        Assert.Null(decoded.Payload.ManualOwnerRefs);
+        Assert.Null(decoded.Payload.SceneOwnerRefs);
+        Assert.Null(decoded.Payload.BindOwnerRefs);
+        Assert.Null(decoded.Payload.SceneOwnerRows);
+        Assert.Null(decoded.Payload.BindOwnerRows);
+        Assert.Null(decoded.Payload.SceneOwnerOmissionReason);
+        Assert.Null(decoded.Payload.BindOwnerOmissionReason);
+        Assert.Null(decoded.Payload.OwnerRefs);
+        Assert.Null(decoded.Payload.CacheState);
+        Assert.Null(decoded.Payload.CacheEntries);
+        Assert.Null(decoded.Payload.DirectoryState);
+        Assert.Null(decoded.Payload.DirectorySessionState);
+        Assert.Null(decoded.Payload.AttachedSessions);
+        Assert.Null(decoded.Payload.RegisteredSessions);
+        Assert.Null(decoded.Payload.LiveTokens);
+        Assert.Null(decoded.Payload.UnreleasedLayers);
+        Assert.Null(decoded.Payload.PendingOperations);
+        Assert.Null(decoded.Payload.FailedCleanups);
+        Assert.Null(decoded.Payload.ReservationReturnConfirmed);
     }
 
     [Fact]

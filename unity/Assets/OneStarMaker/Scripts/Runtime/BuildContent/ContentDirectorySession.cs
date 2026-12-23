@@ -82,6 +82,14 @@ namespace OneStarMaker.Runtime.BuildContent
         /// <summary>全ての層の解除と予約の返却が済んだか（解除の失敗の後は false。close か、次の登録の前の再試行が済めば true）。</summary>
         internal bool IsClosed => _closed || _layers.IsReleased;
 
+        DirectoryRetention? IContentDirectoryBackend.CaptureRetention()
+        {
+            var (unreleased, returned) = _layers.CaptureRetention();
+            return new DirectoryRetention(Volatile.Read(ref _liveTokens), unreleased,
+                Volatile.Read(ref _pendingOperations), _failedCleanups.Count,
+                returned, _closeFailure != null, _faulted, _accepting);
+        }
+
         /// <summary>上書きの層。上書きを重ねない登録では null。要求時解決の上書きの供給元が使う。</summary>
         internal ContentDirectoryLayers.Layer? OverlayLayer => _layers.Overlay;
 

@@ -104,7 +104,13 @@ namespace OneStarMaker.Foundation.Telemetry
             _logger.Log(
                 logLevel,
                 TelemetryZLoggerConstants.EventId,
-                "[Telemetry] name={Name} kind={Kind} schemaVersion={SchemaVersion} success={IsSuccess} elapsedMs={ElapsedMs} traceId={TraceId} spanId={SpanId} parentSpanId={ParentSpanId} startTimestampUtcTicks={StartTimestampUtcTicks} endTimestampUtcTicks={EndTimestampUtcTicks} telemetryLevel={TelemetryLevel} tagBits={TagBits} tagNames={TagNames} payloadShape={PayloadShape} payloadTargetIdentity={PayloadTargetIdentity} payloadStage={PayloadStage} payloadManagedDeltaBytes={PayloadManagedDeltaBytes} payloadNativeDeltaBytes={PayloadNativeDeltaBytes} payloadFps={PayloadFps} payloadCpuMs={PayloadCpuMs} payloadGpuAvailable={PayloadGpuAvailable} payloadGcGen0Delta={PayloadGcGen0Delta} payloadInstanceSequence={PayloadInstanceSequence} cpuTime={CpuTime} gpuTime={GpuTime} managedMem={ManagedMem} nativeMem={NativeMem} sceneFrom={SceneFrom} sceneTo={SceneTo} cameraTotalViewCount={CameraTotalViewCount} cameraAdditionalViewCount={CameraAdditionalViewCount} cameraBlendingViewCount={CameraBlendingViewCount} cameraMaxStackDepthTotal={CameraMaxStackDepthTotal} cameraViewId={CameraViewId} cameraActiveCameraHash={CameraActiveCameraHash} sessionId={SessionId} producerSequence={ProducerSequence} unityFrameAtStart={UnityFrameAtStart} unityFrameAtEnd={UnityFrameAtEnd} payloadObservationMicroseconds={PayloadObservationMicroseconds} payloadDetailSequence={PayloadDetailSequence} payloadTick={PayloadTick} payloadDirectorObservationId={PayloadDirectorObservationId} payloadCandidateCount={PayloadCandidateCount} payloadFocusCount={PayloadFocusCount} payloadDesiredCount={PayloadDesiredCount} payloadReportedResidentCount={PayloadReportedResidentCount} payloadOutsideRetainResidentCount={PayloadOutsideRetainResidentCount} payloadBacklog={PayloadBacklog} payloadDesired={PayloadDesired} payloadRetain={PayloadRetain} payloadReportedResident={PayloadReportedResident} payloadAddPending={PayloadAddPending} payloadRemovePending={PayloadRemovePending} payloadFullSnapshot={PayloadFullSnapshot} payloadFirstPolicyEvaluation={PayloadFirstPolicyEvaluation} payloadPriority={PayloadPriority} payloadOutcome={PayloadOutcome} payloadUnityFrame={PayloadUnityFrame} payloadFirstFrame={PayloadFirstFrame} payloadLastFrame={PayloadLastFrame} payloadExpectedSlots={PayloadExpectedSlots} payloadValidSlots={PayloadValidSlots} payloadMissingSlots={PayloadMissingSlots} payloadIntervalMicroseconds={PayloadIntervalMicroseconds} payloadMaxIntervalMicroseconds={PayloadMaxIntervalMicroseconds} payloadFramesUnder25000={PayloadFramesUnder25000} payloadFramesUnder41667={PayloadFramesUnder41667} payloadFramesUnder58333={PayloadFramesUnder58333} payloadFramesAtLeast58333={PayloadFramesAtLeast58333} payloadTriggerProducerSequence={PayloadTriggerProducerSequence}",
+                "[Telemetry] name={Name} kind={Kind} schemaVersion={SchemaVersion} success={IsSuccess} elapsedMs={ElapsedMs} traceId={TraceId} spanId={SpanId} parentSpanId={ParentSpanId} startTimestampUtcTicks={StartTimestampUtcTicks} endTimestampUtcTicks={EndTimestampUtcTicks} telemetryLevel={TelemetryLevel} tagBits={TagBits} tagNames={TagNames} payloadShape={PayloadShape} payloadTargetIdentity={PayloadTargetIdentity} payloadStage={PayloadStage} payloadManagedDeltaBytes={PayloadManagedDeltaBytes} payloadNativeDeltaBytes={PayloadNativeDeltaBytes} payloadFps={PayloadFps} payloadCpuMs={PayloadCpuMs} payloadGpuAvailable={PayloadGpuAvailable} payloadGcGen0Delta={PayloadGcGen0Delta} payloadInstanceSequence={PayloadInstanceSequence} cpuTime={CpuTime} gpuTime={GpuTime} managedMem={ManagedMem} nativeMem={NativeMem} sceneFrom={SceneFrom} sceneTo={SceneTo} cameraTotalViewCount={CameraTotalViewCount} cameraAdditionalViewCount={CameraAdditionalViewCount} cameraBlendingViewCount={CameraBlendingViewCount} cameraMaxStackDepthTotal={CameraMaxStackDepthTotal} cameraViewId={CameraViewId} cameraActiveCameraHash={CameraActiveCameraHash} sessionId={SessionId} producerSequence={ProducerSequence} unityFrameAtStart={UnityFrameAtStart} unityFrameAtEnd={UnityFrameAtEnd} payloadObservationMicroseconds={PayloadObservationMicroseconds} payloadDetailSequence={PayloadDetailSequence} payloadTick={PayloadTick} payloadDirectorObservationId={PayloadDirectorObservationId} payloadCandidateCount={PayloadCandidateCount} payloadFocusCount={PayloadFocusCount} payloadDesiredCount={PayloadDesiredCount} payloadReportedResidentCount={PayloadReportedResidentCount} payloadOutsideRetainResidentCount={PayloadOutsideRetainResidentCount} payloadBacklog={PayloadBacklog} payloadDesired={PayloadDesired} payloadRetain={PayloadRetain} payloadReportedResident={PayloadReportedResident} payloadAddPending={PayloadAddPending} payloadRemovePending={PayloadRemovePending} payloadFullSnapshot={PayloadFullSnapshot} payloadFirstPolicyEvaluation={PayloadFirstPolicyEvaluation} payloadPriority={PayloadPriority} payloadOutcome={PayloadOutcome} payloadUnityFrame={PayloadUnityFrame} payloadFirstFrame={PayloadFirstFrame} payloadLastFrame={PayloadLastFrame} payloadExpectedSlots={PayloadExpectedSlots} payloadValidSlots={PayloadValidSlots} payloadMissingSlots={PayloadMissingSlots} payloadIntervalMicroseconds={PayloadIntervalMicroseconds} payloadMaxIntervalMicroseconds={PayloadMaxIntervalMicroseconds} payloadFramesUnder25000={PayloadFramesUnder25000} payloadFramesUnder41667={PayloadFramesUnder41667} payloadFramesUnder58333={PayloadFramesUnder58333} payloadFramesAtLeast58333={PayloadFramesAtLeast58333} payloadTriggerProducerSequence={PayloadTriggerProducerSequence}" +
+                " payloadSnapshotSequence={PayloadSnapshotSequence} payloadObservationRestarted={PayloadObservationRestarted} payloadRegistryEntries={PayloadRegistryEntries} payloadRefCountMismatches={PayloadRefCountMismatches}" +
+                " payloadAppOwnerRefs={PayloadAppOwnerRefs} payloadManualOwnerRefs={PayloadManualOwnerRefs} payloadSceneOwnerRefs={PayloadSceneOwnerRefs} payloadBindOwnerRefs={PayloadBindOwnerRefs}" +
+                " payloadSceneOwnerRows={PayloadSceneOwnerRows} payloadBindOwnerRows={PayloadBindOwnerRows} payloadSceneOwnerOmissionReason={PayloadSceneOwnerOmissionReason} payloadBindOwnerOmissionReason={PayloadBindOwnerOmissionReason}" +
+                " payloadOwnerRefs={PayloadOwnerRefs} payloadCacheState={PayloadCacheState} payloadCacheEntries={PayloadCacheEntries} payloadDirectoryState={PayloadDirectoryState}" +
+                " payloadDirectorySessionState={PayloadDirectorySessionState} payloadAttachedSessions={PayloadAttachedSessions} payloadRegisteredSessions={PayloadRegisteredSessions} payloadLiveTokens={PayloadLiveTokens}" +
+                " payloadUnreleasedLayers={PayloadUnreleasedLayers} payloadPendingOperations={PayloadPendingOperations} payloadFailedCleanups={PayloadFailedCleanups} payloadReservationReturnConfirmed={PayloadReservationReturnConfirmed}",
                 name,
                 kind,
                 schemaVersion,
@@ -175,7 +181,31 @@ namespace OneStarMaker.Foundation.Telemetry
                 record.Payload.FrameInterval.FramesUnder41667,
                 record.Payload.FrameInterval.FramesUnder58333,
                 record.Payload.FrameInterval.FramesAtLeast58333,
-                record.Payload.FrameInterval.TriggerProducerSequence);
+                record.Payload.FrameInterval.TriggerProducerSequence,
+                record.Payload.AssetRetention.SnapshotSequence,
+                record.Payload.AssetRetention.ObservationRestarted,
+                record.Payload.AssetRetention.RegistryEntries,
+                record.Payload.AssetRetention.RefCountMismatches,
+                record.Payload.AssetRetention.AppOwnerRefs,
+                record.Payload.AssetRetention.ManualOwnerRefs,
+                record.Payload.AssetRetention.SceneOwnerRefs,
+                record.Payload.AssetRetention.BindOwnerRefs,
+                record.Payload.AssetRetention.SceneOwnerRows,
+                record.Payload.AssetRetention.BindOwnerRows,
+                record.Payload.AssetRetention.SceneOwnerOmissionReason,
+                record.Payload.AssetRetention.BindOwnerOmissionReason,
+                record.Payload.AssetRetention.OwnerRefs,
+                record.Payload.AssetRetention.CacheState,
+                record.Payload.AssetRetention.CacheEntries,
+                record.Payload.AssetRetention.DirectoryState,
+                record.Payload.AssetRetention.DirectorySessionState,
+                record.Payload.AssetRetention.AttachedSessions,
+                record.Payload.AssetRetention.RegisteredSessions,
+                record.Payload.AssetRetention.LiveTokens,
+                record.Payload.AssetRetention.UnreleasedLayers,
+                record.Payload.AssetRetention.PendingOperations,
+                record.Payload.AssetRetention.FailedCleanups,
+                record.Payload.AssetRetention.ReservationReturnConfirmed);
         }
 
         /// <inheritdoc />

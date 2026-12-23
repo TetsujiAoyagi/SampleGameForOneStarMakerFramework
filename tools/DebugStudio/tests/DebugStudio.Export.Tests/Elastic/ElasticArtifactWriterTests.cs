@@ -71,6 +71,43 @@ public sealed class ElasticArtifactWriterTests
     }
 
     [Fact]
+    public void AssetRetentionFieldsHaveStableMappingTypes()
+    {
+        using var document = JsonDocument.Parse(ElasticTelemetryIndexTemplateDefinition.CreateArtifactJson());
+        var payload = document.RootElement.GetProperty("template").GetProperty("mappings").GetProperty("properties")
+            .GetProperty("payload").GetProperty("properties");
+        var expected = new Dictionary<string, string>
+        {
+            ["snapshotSequence"] = "long",
+            ["observationRestarted"] = "boolean",
+            ["registryEntries"] = "integer",
+            ["refCountMismatches"] = "integer",
+            ["appOwnerRefs"] = "integer",
+            ["manualOwnerRefs"] = "integer",
+            ["sceneOwnerRefs"] = "integer",
+            ["bindOwnerRefs"] = "integer",
+            ["sceneOwnerRows"] = "integer",
+            ["bindOwnerRows"] = "integer",
+            ["sceneOwnerOmissionReason"] = "keyword",
+            ["bindOwnerOmissionReason"] = "keyword",
+            ["ownerRefs"] = "integer",
+            ["cacheState"] = "keyword",
+            ["cacheEntries"] = "integer",
+            ["directoryState"] = "keyword",
+            ["directorySessionState"] = "keyword",
+            ["attachedSessions"] = "integer",
+            ["registeredSessions"] = "integer",
+            ["liveTokens"] = "integer",
+            ["unreleasedLayers"] = "integer",
+            ["pendingOperations"] = "integer",
+            ["failedCleanups"] = "integer",
+            ["reservationReturnConfirmed"] = "boolean",
+        };
+        foreach (var field in expected)
+            Assert.Equal(field.Value, payload.GetProperty(field.Key).GetProperty("type").GetString());
+    }
+
+    [Fact]
     public void TelemetryIndexTemplateのstatusはkeywordである()
     {
         using var document = JsonDocument.Parse(ElasticTelemetryIndexTemplateDefinition.CreateArtifactJson());

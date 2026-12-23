@@ -170,4 +170,76 @@ public sealed partial class DebugTelemetryPayloadV1
     [Key(52)]
     public long? TriggerProducerSequence { get; set; }
 
+    [Key(53)]
+    public long? SnapshotSequence { get; set; }
+
+    [Key(54)]
+    public bool? ObservationRestarted { get; set; }
+
+    [Key(55)]
+    public int? RegistryEntries { get; set; }
+
+    [Key(56)]
+    public int? RefCountMismatches { get; set; }
+
+    [Key(57)]
+    public int? AppOwnerRefs { get; set; }
+
+    [Key(58)]
+    public int? ManualOwnerRefs { get; set; }
+
+    [Key(59)]
+    public int? SceneOwnerRefs { get; set; }
+
+    [Key(60)]
+    public int? BindOwnerRefs { get; set; }
+
+    [Key(61)]
+    public int? SceneOwnerRows { get; set; }
+
+    [Key(62)]
+    public int? BindOwnerRows { get; set; }
+
+    [Key(63)]
+    public string? SceneOwnerOmissionReason { get; set; }
+
+    [Key(64)]
+    public string? BindOwnerOmissionReason { get; set; }
+
+    [Key(65)]
+    public int? OwnerRefs { get; set; }
+
+    [Key(66)]
+    public string? CacheState { get; set; }
+
+    [Key(67)]
+    public int? CacheEntries { get; set; }
+
+    [Key(68)]
+    public string? DirectoryState { get; set; }
+
+    [Key(69)]
+    public string? DirectorySessionState { get; set; }
+
+    [Key(70)]
+    public int? AttachedSessions { get; set; }
+
+    [Key(71)]
+    public int? RegisteredSessions { get; set; }
+
+    [Key(72)]
+    public int? LiveTokens { get; set; }
+
+    [Key(73)]
+    public int? UnreleasedLayers { get; set; }
+
+    [Key(74)]
+    public int? PendingOperations { get; set; }
+
+    [Key(75)]
+    public int? FailedCleanups { get; set; }
+
+    [Key(76)]
+    public bool? ReservationReturnConfirmed { get; set; }
+
 }

@@ -31,6 +31,7 @@ namespace OneStarMaker.Foundation.Telemetry
         /// <summary>距離 Streaming の要約または詳細。</summary>
         StreamingStats = 6,
         FrameInterval = 7,
+        AssetRetention = 8,
     }
 
     /// <summary>距離政策と Stable 境界の観測値。null は、その行で観測していない値。</summary>
@@ -149,6 +150,7 @@ namespace OneStarMaker.Foundation.Telemetry
 
         public readonly StreamingStatsFields StreamingStats;
         public readonly FrameIntervalFields FrameInterval;
+        public readonly AssetRetentionFields AssetRetention;
 
         /// <summary>memory timing ブロックを持つか（Shape 判定の糖衣）。</summary>
         public bool HasTimingMemory => Shape == TelemetryPayloadShape.TimingMemory;
@@ -186,7 +188,8 @@ namespace OneStarMaker.Foundation.Telemetry
             int cameraMaxStackDepthTotal = 0,
             long instanceSequence = 0,
             StreamingStatsFields streamingStats = default,
-            FrameIntervalFields frameInterval = default)
+            FrameIntervalFields frameInterval = default,
+            AssetRetentionFields assetRetention = default)
         {
             Shape = shape;
             TargetIdentity = targetIdentity;
@@ -212,6 +215,7 @@ namespace OneStarMaker.Foundation.Telemetry
             InstanceSequence = instanceSequence;
             StreamingStats = streamingStats;
             FrameInterval = frameInterval;
+            AssetRetention = assetRetention;
         }
 
         /// <summary>Scene の個体の連番を付けた写しを返す（他の項目は変えない）。</summary>
@@ -240,7 +244,8 @@ namespace OneStarMaker.Foundation.Telemetry
                 CameraMaxStackDepthTotal,
                 instanceSequence,
                 StreamingStats,
-                FrameInterval);
+                FrameInterval,
+                AssetRetention);
 
         /// <summary>
         /// Scene* / AppStartup 用。cpu/gpu は載せない（区間 CPU 計測が無いのに欄を持たない）。
@@ -292,6 +297,11 @@ namespace OneStarMaker.Foundation.Telemetry
             => new(TelemetryPayloadShape.FrameInterval, targetIdentity, stage,
                 0, 0, 0, 0, 0, 0, 0, 0, 0, false, 0, 0, 0, fields.UnityFrame ?? 0,
                 frameInterval: fields);
+
+        public static TelemetryPayload ForAssetRetention(string? targetIdentity, string stage, in AssetRetentionFields fields)
+            => new(TelemetryPayloadShape.AssetRetention, targetIdentity, stage,
+                0, 0, 0, 0, 0, 0, 0f, 0f, 0f, false, 0, 0, 0, 0,
+                assetRetention: fields);
 
         public static TelemetryPayload ForStreamingStats(string? targetIdentity, string stage,
             in StreamingStatsFields fields, long instanceSequence = 0)
@@ -399,7 +409,8 @@ namespace OneStarMaker.Foundation.Telemetry
         {
             return name switch
             {
-                TelemetryStartType.ProfilerSummary or TelemetryStartType.FrameIntervalSummary => TelemetryKind.Sample,
+                TelemetryStartType.ProfilerSummary or TelemetryStartType.FrameIntervalSummary or
+                    TelemetryStartType.AssetRetention => TelemetryKind.Sample,
                 TelemetryStartType.FrameIntervalCapture => TelemetryKind.Event,
                 TelemetryStartType.CameraSystemSnapshot => TelemetryKind.Sample,
                 TelemetryStartType.StreamingStats => TelemetryKind.Event,
