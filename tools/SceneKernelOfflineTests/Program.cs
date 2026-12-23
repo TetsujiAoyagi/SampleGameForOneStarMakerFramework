@@ -105,6 +105,11 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 Report("key:sync_completion_keeps_notice_choices", SyncCompletionKeepsNoticeChoices());
             }
 
+            if (Want("case:foreign_instance_rejected"))
+            {
+                Report("case:foreign_instance_rejected", KernelContractCases.ForeignInstancesRejected());
+            }
+
             foreach (ContractCase c in KernelContractCases.All())
             {
                 string id = "case:" + c.Id;

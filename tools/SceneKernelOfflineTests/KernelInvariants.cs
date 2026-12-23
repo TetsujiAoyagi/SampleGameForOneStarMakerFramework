@@ -590,6 +590,23 @@ namespace OneStarMaker.SceneKernelOfflineTests
             if (at != held.Count) port.Violate("S29 中核が、終わった個体を持っている: " + port.Label(held[at].Id));
         }
 
+        /// <summary>
+        /// S30: 個体が終わって決着した Remove の結果は、個体の object に残る結果と同じ（終わった後の Remove は後者を返すので、
+        /// 何回呼んでも同じになる）。見限りで先に渡した結果は、終わった後の結果と違ってよい。
+        /// </summary>
+        private static void CheckRemovalResultsKept(FakeKernelPort port, PortInstance x)
+        {
+            if (!x.IsEnded) return;
+            foreach (KernelRemoval r in x.AllRemovals)
+            {
+                if (!r.IsSettled || r.Outcome.Abandoned) continue;
+                if (r.Outcome.End != x.Core.Ended || r.Outcome.SubtreeReleaseFailed != x.Core.SubtreeReleaseFailed)
+                {
+                    port.Violate("S30 終わった個体の Remove の結果が、決着の後に変わった: " + port.Label(x));
+                }
+            }
+        }
+
         /// <summary>どの事象の後でも見る検査。</summary>
         internal static void CheckState(FakeKernelPort port)
         {
@@ -603,6 +620,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
                 {
                     port.Violate("S7 閉鎖の後に未決着の待ち手が残った: " + port.Label(x));
                 }
+
+                CheckRemovalResultsKept(port, x);
 
                 if (!x.IsEnded && x.Abandoned)
                 {

@@ -33,6 +33,11 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         HasEnded,
     }
 
+    /// <summary>中核 1 つにつき 1 つ作る印。中身は無く、同じ object かどうかだけを見る。</summary>
+    internal sealed class KernelIdentity
+    {
+    }
+
     /// <summary>
     /// 個体 = 1 回の生成の単位（同じ名前の世代ごとに 1 つ）。自分の位置と事実を持つだけで、判断しない。
     /// 欄は全部 SceneKernel だけが書く。中核が持つのは終わるまでで、終わった個体の結果は、この object を参照する呼び手だけが読む:
@@ -43,6 +48,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
     {
         /// <summary>作った順の通し番号（記録と、同じ名前の世代の前後の比較に使う。個体を引く鍵ではない）。</summary>
         internal readonly int Id;
+        /// <summary>作った中核の印（SceneKernel ごとに 1 つ）。別の中核へ渡された個体を、API の入口で断るためだけに使う。</summary>
+        internal readonly KernelIdentity Owner;
         internal readonly int Name;
         internal readonly int Generation;
         internal readonly KernelInstance? Parent;
@@ -102,9 +109,10 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         internal bool DrainDeferred;
         internal KernelInstance? DrainRoot;
 
-        internal KernelInstance(int id, int name, int generation, KernelInstance? parent, bool ownedByDefinition,
+        internal KernelInstance(KernelIdentity owner, int id, int name, int generation, KernelInstance? parent, bool ownedByDefinition,
             int ownedChildCount)
         {
+            Owner = owner;
             Id = id;
             Name = name;
             Generation = generation;

@@ -21,8 +21,9 @@ CI は `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の mat
 ## 出入りの費用と、規模の上限
 
 - 中核は、終わっていない個体だけを持つ。個体が終われば、中核の一覧からも親の子の一覧からも外れ、結果（終わりの理由と、部分木の解放の失敗）は個体の object に残る。だから、同じ Scene の出入りを何度繰り返しても、中核が持つ物と 1 往復で調べる数は増えない（`cost:roundtrip_<形>`）。
-- 規模の上限は、**1 回の撤去で閉じる個体 256**（撤去する個体自身と、一緒に閉じる子孫）。1 回の `Remove` の呼び出しの中で全部終わるのは、次の 3 つが揃う時だけである（`cost:limit_<形>`）: 対象が全部 Ready、出口の段が全部同期に成功する、通知の受け手から API を呼び足さない。超えた規模は保証せず、数えて断る検査も持たない（歩の上限 10,000 を超えれば例外になる）。
+- 規模の上限は、**1 回の撤去で閉じる個体 256**（撤去する個体自身と、一緒に閉じる子孫）。1 回の `Remove` の呼び出しの中で全部終わるのは、次の 4 つが揃う時だけである（`cost:limit_<形>`）: 対象が全部 Ready、その `Remove` が保留されない（必須の子への `Remove` は、必須の鎖の上の親が Ready になるまでと、祖先の遅らせた `Remove` が効くまで保留する）、出口の段が全部同期に成功する、通知の受け手から API を呼び足さない。超えた規模は保証せず、数えて断る検査も持たない（歩の上限 10,000 を超えれば例外になる）。
 - 保証しない事が 2 つ在る。(1) 歩の上限は 1 回の pump 全体で数え、通知の受け手から再入した Add・Remove も同じ数に入る。1 回に閉じる個体が 1 つでも、受け手が出し入れを続ければ上限に達する。(2) 戻らない段が在れば、`Remove` は未決着の待ち手を返して戻る（Logic など。待たないのは `OnStabled` と、退場してよくなった個体の `ViewIn` だけ）。
+- 個体を受ける API（`Remove`・`Abandon`・`AddChild`・`Complete`）と `Withdraw` は、別の中核の個体を `ArgumentException` で断る（`case:foreign_instance_rejected`）。
 - 残る費用は、個体の数の二次である（1 歩ごとに全部の個体を見直す）。上限の中で足りるので直さない。
 - 調べた数は `Kernel/KernelScanProbe.cs` の `Look` で数える。中核の繰り返しの本体と、list・配列を端から探すか詰める呼び出しの前で呼ぶ。数えるのは記号 `OSM_KERNEL_SCAN_PROBE` を定義した build だけで、定義するのはこの project だけ（製品の build では呼び出しが消える）。中核に繰り返しを足す時は `Look` も足す。
 
@@ -38,7 +39,7 @@ CI は `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の mat
 | `key:covers_all_fields` | 探索の鍵が、`SceneKernel`・`KernelInstance`・`KernelNameSlots` の全部の field を辿った | `Program.cs` |
 | `key:budget_distinguishes` | 中核と port が同じで、探索の側の残りの予算だけが違う 2 つの状態の鍵が違う | `Program.cs` |
 | `key:sync_completion_keeps_notice_choices` | 段が開始の中で同期に完了した歩でも、その後の通知の受け手に Remove・Add・`Dispose` の選択が出る | `Program.cs` |
-| `case:<id>`（29 件） | 契約の例。入力列と、先に書いた期待（観測の語彙: API の呼び出し、段の完了と結果、port が受けた効果、`SceneState` の遷移、要求と Remove の結果）。1 件ごとに、個体を前から見る中核（生成引数を渡さない既定）と後ろから見る中核の両方で流し、両方が期待と合う時だけ `PASS`（`orders=2`）。方向ごとに違う期待を持つのは `reentry_follows_creation_order` だけ | `KernelContractCases.cs` |
+| `case:<id>`（31 件） | 契約の例。入力列と、先に書いた期待（観測の語彙: API の呼び出し、段の完了と結果、port が受けた効果、`SceneState` の遷移、要求と Remove の結果）。1 件ごとに、個体を前から見る中核（生成引数を渡さない既定）と後ろから見る中核の両方で流し、両方が期待と合う時だけ `PASS`（`orders=2`）。方向ごとに違う期待を持つのは `reentry_follows_creation_order` だけ | `KernelContractCases.cs` |
 | `cost:roundtrip_<形>`（6 件） | 出入りを 1,025 回繰り返しても、中核（と中核の型の static）から辿れる object の数・list と配列の要素の数（2 回目と 1,024 回目の後）と、1 往復で調べた数（2 回目と 1,025 回目）が同じで、生きている個体だけを持つ | `KernelCostChecks.cs` |
 | `cost:limit_<形>`（5 件） | 256 個体の親を 1 回の `Remove` で外すと、例外が出ず、戻った時に全部の個体が終わっている | `KernelCostChecks.cs` |
 | `hazard:<id>`（15 件） | hook がある Remove を出し、その完了を hook の中で待つ形。期待は「止まる」（L1 の違反が出る。利用者に禁じる待ち）か「止まらない」 | `KernelHazards.cs` |
@@ -55,7 +56,7 @@ CI は `.github/workflows/offline-checks.yml` の `dotnet-offline-tests` の mat
 | `abandon-today-hazard:<id>`（15 件） | 契約の変更 Δ を全部外した変種での await の地図。見限り無しなら 11 本が止まり 4 本が流れる事と、見限り 1 回を足せば全部が流れる事の、両方で `PASS` | `Program.cs` |
 | `abandon-today-case:stabled_exit_starts_early` | 同じ変種では、保留された `Remove` の退場が、見限りで `OnStabled` の戻りより先に始まる。望む振る舞いではなく、下の「見限り」の保証がこの変種で成り立たない事の記録 | `KernelAbandonCases.cs` |
 
-状態の検査（どの到達状態・遷移でも見る）は `KernelInvariants.cs` の S1〜S29 と L1・L3、`KernelExplorer.cs` の C1（個体を見る順を前からと後ろからにした 2 つの中核の比較）と E7（同じ入力列を 2 回再生して、同じ鍵と同じ効果の列に着く）、中核の pump の 1 回の中の規則の適用の回数の上限（L2、閉じる規則の周と進める規則の歩の和で 10,000 回）である。判定は偽の port の記録（port が受けた効果と、port が行った段の結果）から行い、中核の内部の値で判定しない（C1 は `KernelSnapshot` で中核の状態を比べ、S29 は中核の一覧を見る）。S28 は「退場してよい個体が `ViewIn` の戻りを待っていない」、S29 は「中核の一覧が、終わっていない個体を作った順に並べた物と同じ」。偽の port は終わった個体の参照も持ち、写しと鍵にはそこから入れる。
+状態の検査（どの到達状態・遷移でも見る）は `KernelInvariants.cs` の S1〜S30 と L1・L3、`KernelExplorer.cs` の C1（個体を見る順を前からと後ろからにした 2 つの中核の比較）と E7（同じ入力列を 2 回再生して、同じ鍵と同じ効果の列に着く）、中核の pump の 1 回の中の規則の適用の回数の上限（L2、閉じる規則の周と進める規則の歩の和で 10,000 回）である。判定は偽の port の記録（port が受けた効果と、port が行った段の結果）から行い、中核の内部の値で判定しない（C1 は `KernelSnapshot` で中核の状態を比べ、S29 は中核の一覧を、S30 は個体の object の結果を見る）。S28 は「退場してよい個体が `ViewIn` の戻りを待っていない」、S29 は「中核の一覧が、終わっていない個体を作った順に並べた物と同じ」、S30 は「個体が終わって決着した `Remove` の結果が、個体に残る結果と同じ（何回 `Remove` しても変わらない。閉鎖で終わった個体も）」。偽の port は終わった個体の参照も持ち、写しと鍵にはそこから入れる。
 
 ## 見限り
 

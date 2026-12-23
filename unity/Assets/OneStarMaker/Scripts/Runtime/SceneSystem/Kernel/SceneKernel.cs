@@ -29,8 +29,9 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// 超えたら規則の組が回り続けている（L2）。
         ///
         /// この上限の中で保証する規模は、1 回の撤去で閉じる個体（撤去する個体自身と、一緒に閉じる子孫）256 まで（1 個体に約 10 歩）。
-        /// 1 回の呼び出しの中で全部終わるのは、次の 3 つが揃う時だけ: 対象が全部 Ready、出口の段が全部同期に成功する、通知の
-        /// 受け手から API を呼び足さない。超えた規模は保証せず、数えて断る検査も持たない（上限を超えれば例外になる）。
+        /// 1 回の呼び出しの中で全部終わるのは、次の 4 つが揃う時だけ: 対象が全部 Ready、その Remove が保留されない（必須の子への
+        /// Remove は、必須の鎖の上の親が Ready になるまでと、祖先の遅らせた Remove が効くまで保留する）、出口の段が全部同期に
+        /// 成功する、通知の受け手から API を呼び足さない。超えた規模は保証せず、数えて断る検査も持たない（上限を超えれば例外になる）。
         /// 次の 2 つは保証しない:
         /// - 歩は 1 回の pump 全体で数える。通知の受け手から再入した Add・Remove も同じ数に入るので、閉じる個体が 1 つずつでも、
         ///   受け手が出し入れを続ければ上限に達する。
@@ -41,6 +42,8 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         private readonly KernelDefinitions _definitions;
         private readonly IKernelPort _port;
+        /// <summary>この中核が作った個体の印（KernelInstance.Owner）。中核そのものを渡さないのは、終わった個体を持つ呼び手が、中核を生かし続けないため。</summary>
+        private readonly KernelIdentity _identity = new KernelIdentity();
         /// <summary>
         /// 個体を見る順（後ろから）。製品の挙動を選ぶ設定ではなく、再入の無い入力列で pump の結果が見る順に
         /// 依らない事（C1）を検査が確かめるための生成引数。規則の順は、既定の前から（作った順）。
@@ -121,7 +124,23 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         internal KernelAddResult AddChild(KernelInstance parent, string name) => AddChild(parent, _definitions.IndexOf(name));
 
-        internal KernelAddResult AddChild(KernelInstance parent, int name) => AddCore(name, parent);
+        internal KernelAddResult AddChild(KernelInstance parent, int name)
+        {
+            RequireOwn(parent);
+            return AddCore(name, parent);
+        }
+
+        /// <summary>
+        /// 個体を受ける API の入口で、別の中核の個体を断る（呼び手の誤り）。通すと、相手の中核の個体を、相手の pump の外で書き換える。
+        /// 終わった個体は一覧に無いので、一覧でなく個体の印で見る。
+        /// </summary>
+        private void RequireOwn(KernelInstance m)
+        {
+            if (!ReferenceEquals(m.Owner, _identity))
+            {
+                throw new ArgumentException("別の SceneKernel の個体: " + _definitions.Count + " 件の定義の中核に、番号 " + m.Id + " の個体を渡した");
+            }
+        }
 
         private KernelAddResult AddCore(int name, KernelInstance? explicitParent)
         {
@@ -239,6 +258,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// </summary>
         internal KernelRemoval Remove(KernelInstance m)
         {
+            RequireOwn(m);
             var removal = new KernelRemoval(m);
             Emit(new KernelEffect(KernelEffectKind.RemovalAccepted, m, removal: removal));
             if (m.IsEnded)
@@ -303,6 +323,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// </summary>
         internal bool Abandon(KernelInstance m)
         {
+            RequireOwn(m);
             if (_disposed || m.IsEnded || m.Abandoned)
             {
                 return false;
@@ -367,6 +388,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>要求を 1 件取り下げる。その要求だけがその場で決着し、需要を見直す。</summary>
         internal void Withdraw(KernelRequest request)
         {
+            RequireOwn(request.Instance);
             if (request.IsSettled || _disposed)
             {
                 return;
@@ -383,6 +405,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
         /// <summary>port が段の完了を返す。同期に返した時も処理待ちの列を通す。閉鎖の後は入口で捨てる。</summary>
         internal void Complete(KernelInstance m, KernelStage stage, KernelStageResult result)
         {
+            RequireOwn(m);
             if (_disposed)
             {
                 return;
@@ -407,7 +430,15 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             _completions.Clear();
             // 終わった個体は一覧から外れるので、写しを回す。
             KernelScanProbe.Look(_instances.Count);
-            foreach (KernelInstance m in _instances.ToArray())
+            KernelInstance[] alive = _instances.ToArray();
+            // 親は子より先に終わる（作った順）。親の結果に、終わった子孫の解放の失敗を欠かさないよう、先に子の側から集める。
+            for (int i = alive.Length - 1; i >= 0; i--)
+            {
+                KernelScanProbe.Look(1);
+                TellParentOfReleaseFailure(alive[i]);
+            }
+
+            foreach (KernelInstance m in alive)
             {
                 KernelScanProbe.Look(1);
                 End(m, KernelEndReason.Disposed);
@@ -423,7 +454,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
 
         private KernelInstance CreateInstance(int name, KernelInstance? parent)
         {
-            var m = new KernelInstance(_createdCount++, name, _generationCounts[name]++, parent,
+            var m = new KernelInstance(_identity, _createdCount++, name, _generationCounts[name]++, parent,
                 _definitions.IsOwnedByDefinition(name), _definitions.OwnedChildren(name).Length);
             _instances.Add(m);
             if (parent != null)
@@ -700,11 +731,7 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
                 m.SubtreeReleaseFailed = true;
             }
 
-            if (m.SubtreeReleaseFailed && m.Parent != null)
-            {
-                m.Parent.SubtreeReleaseFailed = true;
-            }
-
+            TellParentOfReleaseFailure(m);
             _slots.Leave(m);
             Emit(new KernelEffect(KernelEffectKind.InstanceEnded, m, endReason: reason));
             // 理由は閉じた時に決まり、結果を渡すのは個体の終わり（片付けの中の解放の結果を載せるため）。
@@ -737,6 +764,15 @@ namespace OneStarMaker.Runtime.SceneSystem.Kernel
             if (owned >= 0 && !p.IsEnded)
             {
                 p.OwnedChildren[owned] = KernelOwnedChild.HasEnded;
+            }
+        }
+
+        /// <summary>部分木の解放の失敗を、親へ 1 段だけ伝える。</summary>
+        private static void TellParentOfReleaseFailure(KernelInstance m)
+        {
+            if (m.SubtreeReleaseFailed && m.Parent != null)
+            {
+                m.Parent.SubtreeReleaseFailed = true;
             }
         }
 

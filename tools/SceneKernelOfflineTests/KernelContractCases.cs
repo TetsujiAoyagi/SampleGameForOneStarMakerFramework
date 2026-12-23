@@ -138,6 +138,8 @@ namespace OneStarMaker.SceneKernelOfflineTests
             });
         });
 
+        internal static readonly CaseStep DisposeKernel = new CaseStep("Dispose", r => r.Guard(() => r.Port.DoDispose()));
+
         internal static CaseStep Withdraw(string label) => new CaseStep("Withdraw(" + label + " の未決着の要求の 1 件目)", r =>
         {
             if (!r.Has(label) || r.I(label).PendingRequests.Count == 0) return "歩を出せない（未決着の要求が無い）";
@@ -472,6 +474,18 @@ namespace OneStarMaker.SceneKernelOfflineTests
                     Expect("終わった P への 2 回目の Remove も、呼んだ中で同じ結果で決着する", r => RemovedWithReleaseFailure(r, "P#0", 2)),
                     Expect("次の世代の P は Ready のままで閉じない", r => r.I("P#1").Ready && !r.I("P#1").IsClosed)),
 
+                Case("removed_again_after_dispose", Defs.Of("P", "C:P:dem", "G:C:dem"), "外部実装レビュー（PR #326）の ①。閉鎖は親から先に終える",
+                    Add("G"), ToActive("P#0"), Done("P#0", Stab), ToActive("C#0"), Done("C#0", Stab), ToActive("G#0"), Done("G#0", Stab),
+                    Remove("G#0"), Done("G#0", KernelStage.ViewOut), Done("G#0", KernelStage.LogicExit),
+                    Done("G#0", KernelStage.PhysicalUnload, KernelStageResult.ReleaseFailed),
+                    Expect("G は解放の失敗で終わり、P はまだ外していない", r => r.I("G#0").Ended == KernelEndReason.ReleaseFailed && !r.I("P#0").IsClosed),
+                    Remove("P#0"), Expect("C の ViewOut が走っている", r => r.Running("C#0", KernelStage.ViewOut)),
+                    DisposeKernel,
+                    Expect("P の Remove は、閉鎖・部分木の解放の失敗で決着する", r => DisposedWithReleaseFailure(r, "P#0", 1)),
+                    Remove("P#0"), Remove("C#0"),
+                    Expect("終わった P への 2 回目の Remove も、同じ結果で決着する", r => DisposedWithReleaseFailure(r, "P#0", 2)),
+                    Expect("C への Remove も、部分木の解放の失敗を返す", r => DisposedWithReleaseFailure(r, "C#0", 1))),
+
                 Case("parent_removed_in_child_initialize", Defs.Of("P", "D:P:dem"), "SceneDirector.Unloading.cs:101-105（ロード中の撤去は Ready まで保留し、OnPreUnLoaded は来る）",
                     Add("D"), ToActive("P#0"), Done("P#0", Stab), Done("D#0", Pre),
                     React("D#0", PointKind.Initialize, Choice.RemoveParent), Done("D#0", Phys),
@@ -586,6 +600,58 @@ namespace OneStarMaker.SceneKernelOfflineTests
         private static bool RemovedWithReleaseFailure(CaseRun r, string label, int count)
             => r.RemovalOutcomes(label).Count == count
                && r.RemovalOutcomes(label).All(o => o.End == KernelEndReason.Removed && o.SubtreeReleaseFailed && !o.Abandoned);
+
+        private static bool DisposedWithReleaseFailure(CaseRun r, string label, int count)
+            => r.RemovalOutcomes(label).Count == count
+               && r.RemovalOutcomes(label).All(o => o.End == KernelEndReason.Disposed && o.SubtreeReleaseFailed && !o.Abandoned);
+
+        /// <summary>
+        /// 別の中核の個体・要求を渡した呼び出しは、どちらの中核の状態も変えず、効果も出さずに、例外で断る。
+        /// 同じ定義を持つ 2 つの中核で、生きている個体と終わった個体の両方を渡す。
+        /// </summary>
+        internal static string? ForeignInstancesRejected()
+        {
+            var spec = Spec(Defs.Of("P", "D:P:dem"));
+            var a = new CaseRun(spec, false);
+            var b = new CaseRun(spec, false);
+            foreach (CaseStep s in Concat(Add("P"), ToActive("P#0"), Done("P#0", Stab), Remove("P#0"), Drain, Add("P"), Done("P#1", Pre)))
+            {
+                string? e = s.Act(a);
+                if (e != null) return s.Text + ": " + e;
+            }
+
+            KernelInstance ended = a.I("P#0").Core;
+            KernelInstance live = a.I("P#1").Core;
+            KernelRequest request = a.I("P#1").PendingRequests[0];
+            var calls = new (string Name, Action Call)[]
+            {
+                ("Remove（生きている個体）", () => b.Kernel.Remove(live)),
+                ("Remove（終わった個体）", () => b.Kernel.Remove(ended)),
+                ("Complete", () => b.Kernel.Complete(live, Phys, KernelStageResult.Succeeded)),
+                ("AddChild", () => b.Kernel.AddChild(live, "D")),
+                ("Abandon", () => b.Kernel.Abandon(live)),
+                ("Withdraw", () => b.Kernel.Withdraw(request)),
+            };
+            foreach ((string name, Action call) in calls)
+            {
+                string before = TextOf(a) + TextOf(b);
+                try
+                {
+                    call();
+                    return name + ": 別の中核の個体を受け付けた";
+                }
+                catch (ArgumentException)
+                {
+                }
+
+                if (TextOf(a) + TextOf(b) != before) return name + ": 断った呼び出しが状態を変えた";
+            }
+
+            return null;
+        }
+
+        private static string TextOf(CaseRun r)
+            => KernelSnapshot.Take(r.Kernel, r.Port.EndedCores()).Text + "effects=" + r.Port.EffectCount + " pending=" + r.Port.Pending.Count + "\n";
 
         private static bool ClosedFromN(CaseRun r)
             => r.I("N#0").Closed == KernelCloseReason.Removed && r.I("K#0").Closed == KernelCloseReason.ParentClosed
