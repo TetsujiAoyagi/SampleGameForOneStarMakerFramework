@@ -3,20 +3,20 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `A`（revision 2、A3 凍結。Phase B 待ち）
+- status: `B`（revision 2 の実装を固定。動作確認待ち）
 - branch: `codex/s9-4d-asset-retention`
 - task: `s94d`
 - implementation base commit: `4bfbe8e66b7722c5d5301355c0b716dfaf7fb375`
-- implementation head commit: 未固定
+- implementation head commit: `8adfa5dea8afc675fc550cc0ad6a29ad4c5d5749`
 - A3 凍結記録: 2026-12-23 JST、owner の会話指示「2巡目のコメント確認して、blockerなければ凍結しよ。」により revision 2 を凍結。承認条件に照合したレビュー対象 head は `6bcdbe725a09e400595b295eadaab141c0821791`。外部計画レビュー 2 巡目の結論と読み方の明確化は §5.1。
 - risk: `high`（共有の Telemetry wire と公開 payload 型の追加、欠測から 0 を判定する境界）
 - owner: root
 - created: 2026-12-23
 - expires: 2027-01-31 または本スライス完了時
 - harvest to: [Telemetry v3](../../unity/Assets/Docs/Architecture/28-telemetry-contract-v3.md)、[DebugStudio CLI](../../tools/DebugStudio/src/DebugStudio.Cli/README.md)、[S-9 program](STREAMING_S9_PROGRAM.md) §3.1 / §9
-- Phase A snapshot: 引渡し未完了。Phase B の実装指示の正本は Git の凍結 HANDOFF。同一 PC の取得案内は handoff-guides の task `s94d`、`phase-a-revision-2.json`。保存・取得結果は案内に記録し、C と独立側へ渡す時は受取側が固定版を照合する。
-- Phase B result snapshot / 判定 evidence / C′ blind bundle: 未生成。各工程の出口で必要な相手へ取得案内を渡す。
-- 引継ぎ票: 次は Phase B 実装。起動指示の引継ぎ commit を専用 worktree の HEAD と PR の head に照合し、revision 2 の凍結記録を確認する。§1–§5 に従って実装し、T0 と Unity Editor のコンパイル確認を記録する。候補 head、結果、未実施項目を固定して Draft PR に push し、動作確認へ引き継いで停止する。実機の完全な判定、反例 patch、全回帰ゲート、独立レビューの結論は後続担当が持つ。計画の責務や受け入れ条件を変える必要が出た場合は停止して Phase A へ返す。
+- Phase A snapshot: 同一 PC 用にローカル固定済み（未昇格）。Phase B は `phase-a-revision-2.json` の期待 hash で取得し、凍結 commit の HANDOFF と全 bytes を照合済み。動作確認と後続受取側の照合は未実施。取得案内は handoff-guides の task `s94d`。
+- Phase B result snapshot: 同じ案内先の `phase-b-result.json`。動作確認・Phase C 宛て、ローカル固定済み（未昇格）。Phase B の読戻しで選択した全ファイルを照合済み、受取側の照合待ち。判定 evidence と C′ blind bundle は未生成。
+- 引継ぎ票: 次は別 session の動作確認。起動指示の引継ぎ commit を作業ツリーと Draft PR の head に照合し、§0・§5・§6 と取得案内を読む。描画可能な Windows Editor と既存の Installed Built が使える同一 PC で、登録済みの検証用 checkout E を implementation head に固定して `pwsh tools/Harness/s94d-asset-retention.ps1 -Commit <implementation head> -RunId <固有ID> -SmokeOnly` を実行する。Built route、Title Stable、今回の保存行を確認し、原記録を残して動作確認の出口で停止する。使用中の Editor や listener がある場合はその process を保全する。候補不足・fixture 不成立は復元と記録の後に進行役へ返す。正式 Built Play、描画あり限定 run、反例 patch、全回帰の取得は後続工程が担う。
 
 ## 1. 目的と対象外
 
@@ -182,7 +182,23 @@ B 後の動作確認担当は Phase B の head で下記コマンドに `-SmokeO
 
 ## 6. Phase B 実装結果
 
-未着手。動作確認も未実施。
+担当は Codex（OpenAI）。revision 2 の §1–§5 を実装した。Registry の owner ごとの取得回数と entry ごとの RefCount 不整合、resident cache、attached Directory の既存台帳を読み取る。専用の App 常駐 sampler は通常の UpdateSystem 活性化を待ち、Off では採取せず、発行試行の連番と明細の欠測を保存する。資産と Scene の寿命、解放経路、asmdef 参照の変更は不要だった。
+
+YAML に 24 optional key を末尾追加し、両 DTO と現行 golden 3 本を更新した。旧配列の decode、Unity の wire・固定列 JSON、DebugStudio の Store・NDJSON・CLI、Elastic mapping に fixture を加えた。CLI は既存の検索と producer identity の照合を使用する。
+
+Built Play は既存の共通 driver に追加した。正式 case では起動前から標準 Built selector の installed 候補を照合し、取得・unload は operation ID 付きで一度ずつ送る。タイムアウト時は同じ操作の信号を読む。採取と操作の frame を分け、unload 後に追加発行を待ち、保存結果を CLI で抽出する。SmokeOnly は Title の追加取得と unload を省き、共通の終了と保存確認を通る。候補・操作・frame の待ち合わせと失敗時の保存を既存 driver に同居させたため、増分は §3 の見積もりを上回った。
+
+| 検証 | 結果 |
+|---|---|
+| `pwsh tools/docs-audit.ps1` | エラー 0、既存 HANDOFF の警告 6 |
+| `pwsh tools/contract-audit.ps1 -BaseRef origin/develop` | エラー 0、警告 0 |
+| `pwsh tools/protocol-codegen/generate.ps1 --check` | YAML と生成物 56 ファイルが一致 |
+| DebugStudio Release `dotnet test` | Contracts 38、App 266、CLI 122、Export 133 が Passed。Failed と Skip は各 0 |
+| Harness offline | `S94aListeners.Tests.ps1` と `S94cFrameTelemetry.Tests.ps1` が通過。新 mode の PowerShell 構文と合成保存行での標本選択を確認 |
+| GUI Unity Editor 6000.6.9f1 | fixture のコンパイルエラーを修正後に再起動。最終ソースの script build と domain reload を確認 |
+| 専用 checkout E の Scenario dry run | `s94d-b-dry-8adfa5de` の `built-play` で checkout と対象 head を照合。case base `ok`、body 未実行、HEAD・index・作業ツリーの復元確認済み |
+
+動作確認は未実施。実機の installed 候補選択と protected accessor を用いる Title 操作、保存行の時系列は未確認。Unity バッチテスト、正式 Built Play、反例 patch、全回帰ゲートも未実施。Null-device の既知 VFX 25 件は描画なし run で出た場合に Inconclusive として扱う。描画ありの限定 run と全回帰の条件は §5 のとおり。
 
 ## 7. Phase C
 
