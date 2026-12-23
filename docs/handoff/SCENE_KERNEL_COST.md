@@ -6,7 +6,7 @@
 - status: `B`（実装済み。A3 の revision 1 のまま。発見 C を待つ）
 - branch: `claude/scene-kernel-cost-2a24ea`（PR の base は `develop`）
 - implementation base commit: `86be49c9`（Phase B が始める時に取り込んだ `develop`）。凍結の時の base は `50393f95`（[PR #325](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/325) のマージ）で、2 つの差は `tools/protocol-codegen/ProtocolCodegen.csproj` の 1 行だけ。中核・比較・検査の 3 つの directory に差は無いが、AC-1 の差分にこの 1 行が混ざらないよう書き直した。試作と数は、さらに前の `1dac28f4` で取った（code と行番号は同じ）
-- implementation head commit: `b1891be0`（段 1 は `651a97ab`、段 2 は `c80bd624`、外部実装レビューへの対応は `b56a8f00`）
+- implementation head commit: `e676b830`（段 1 は `651a97ab`、段 2 は `c80bd624`、外部実装レビューへの対応は `b56a8f00`。その後の 2 つは CI の群の分け方と README だけ）
 - A3 凍結記録: 承認者 owner（root）、2026-12-23、対象 revision 1（この commit）。根拠: owner が chat で「`k2a-wide` の流し直しが終わったら凍結する」と決め、進行役の session がこの session へ伝えた。条件の `k2a-wide` は 33 件が全部 `PASS`（§4 の試作）
 - workflow task: `scene-kernel-cost`
 - risk: `normal`。理由: 中核は製品から呼ばれない（§2 の I1）。公開 API・asmdef・`SceneState`・製品の寿命の code を変えない。誤りが残っても製品へは届かず、製品へ配線する K2c は `high` で全部の工程を通す。検査そのものも対象なので、誤った実装の patch を受け入れ条件に置く
@@ -26,6 +26,7 @@
   - 必要な権限: 読み取り。検査を流すなら `dotnet` だけ
   - 停止規則: §2.3。阻害の指摘が出たら B へ差し戻す
   - 判定 C へ: B で流していない物は、`k2a-wide`、最終の head への §5 の patch の適用、CI の job の所要（AC-10）、全回帰。§6.3 の値を合格の根拠にせず、最終の head で取る。`--write-generated` の後は build し直してから流す（§6.3 の「手順の誤り」）
+  - 進行役へ: 外部実装レビューは 2 回とも済み、未解決の指摘は無い（§6.5）。`develop` は `4bfbe8e6`（PR #324）まで進み、`SceneDirector` と Scene の telemetry が変わった。中核・比較・検査の directory には触れず、2026-12-23 の時点で衝突は無い。発見 C が収束した後、判定 C の前に取り込み、base を書き直す（判定 C と全回帰ゲートが、マージ後と同じ code を見るため）
   - 引き渡さないもの: 次のスライス（`未確認` の test の追加測定）の着手
 
 ## 1. 目的と対象外
@@ -143,7 +144,7 @@
 - A3 後の例外承認: なし
 - 決定記録（どれも凍結条件の意味・合否を変えない。2026-12-23、Phase B の担当）:
   - **D1 の「1 回で全部終わる」の前提に、「その `Remove` が保留されない」を足す。** 外部実装レビューの ③。必須の子への `Remove` を保留する規則は base から在り、今回変えていない。前提の書き漏らしなので、規則でなく文を直した。AC-4 の 5 形は親の無い個体を外すので、合否は変わらない。
-  - **CI の群を 6 つから 9 つへ分け直す。** AC-10 の「20 分を超えたら群を分け直す」を当てた（§6.5）。検査の予算は減らしていない。
+  - **CI の群を 6 つから 9 つ、さらに 11 へ分け直す。** AC-10 の「20 分を超えたら群を分け直す」を当てた（§6.5）。検査の予算は減らしていない。
 - 未決事項（人間の価値判断が要るもの）: なし。D8 の読みは、今の製品と同じにすると決まった（2026-12-23。owner の決定「N7 と N13 は、今の振る舞いを保つ」の読みとして、進行役が決めた）
 
 ## 3. 責務マップ
@@ -371,7 +372,7 @@
 | AC-7 | 引数なしの run に入る 285 件は上のとおり。**`k2a-wide` は流していない**（判定 C） |
 | AC-8 | P1〜P24 を commit `c80bd624` の写しに 1 つずつ当て、24 件とも名指しの検査が `FAIL`、終了コード 1。先に試した結果で、正式には判定 C が当てる |
 | AC-9 (6) | `Look` で数えていない行は、§6.2 の表に書いた物だけ |
-| AC-10 | `--list` の和は、6 つの群で 112 + 1 + 2 + 112 + 47 + 11 = 285 件（群は §6.5 で 9 つに分け直した）。引数なしの run の全 id と一致し、重なりは無い。CI の所要は push の後に分かる |
+| AC-10 | `--list` の和は、6 つの群で 112 + 1 + 2 + 112 + 47 + 11 = 285 件（群は §6.5 で 11 に分け直した）。引数なしの run の全 id と一致し、重なりは無い。CI の所要は push の後に分かる |
 | AC-11 | Unity の filter の run は 1,286 件が全部 `Passed`、failed 0・skipped 0、自然終了（終了コード 0） |
 
 - docs-audit と contract-audit はエラー 0。
@@ -413,8 +414,11 @@
 
 - 直前の run（`cf81c47e`。中核は base と同じ）と検査ごとに比べた。遷移の数は `k1b` で 1.3 倍、ほかの群で 1.7〜2.1 倍（計画の見込みどおり）。1 遷移あたりの所要は 1.4〜2.5 倍。
 - 同じ PC で取った log では、1 遷移あたりの所要は base の 1.1〜1.4 倍（ほかの検査や build と並べて流した値）。CI の残りの伸びは、runner の揺れと見る。
-- `k1a` から `explore:grid_*` を `k1a-grid` へ、`k1b` から `abandon-today-*` と `explore-today:grid_*` を `k1b-grid-abandon` へ、`k2a-never` から `abandon-never:grid_*` を `k2a-never-grid` へ移した。`k1a` と `k2a-never` は超えていないが、余裕が 1〜2 分しか無いので一緒に分けた。同じ遅さの runner なら、分けた群は 11〜14 分、最長は `k2a` の約 17 分になる見込み。
-- 9 つの群の `--list` の和は 287 件で、引数なしの run の全 id と一致し、重なりは無い。
+- `k1a` から `explore:grid_*` を `k1a-grid` へ、`k1b` から `abandon-today-*` と `explore-today:grid_*` を `k1b-grid-abandon` へ、`k2a-never` から `abandon-never:grid_*` を `k2a-never-grid` へ移した。`k1a` と `k2a-never` は超えていないが、余裕が 1〜2 分しか無いので一緒に分けた。分けた後の run（`5ef37f25`）は全部成功し、最長は `k2a` 19 分 36 秒、次が `k1b` 18 分 59 秒だった。上限の内だが、余裕がほぼ無い。
+- そこで `k2a` から `abandon-late:*` を `k2a-late` へ、`k1b` から `explore-today:siblings` を `k1b-siblings` へ移し、11 の群にした。上の run の検査ごとの秒数で足すと、分けた 4 つの群は 6〜13 分、ほかを含む最長は `k2a-late` の約 13 分。`gen-sync` が使う 4 形は `k1b` に残る。
+- 11 の群の `--list` の和は 287 件で、引数なしの run の全 id と一致し、重なりは無い。
+
+**2 回目のレビュー（読んだ head `5ef37f25`）:** 前回の 3 件は解消、新しい阻害は 0 件。軽い指摘が 1 件で、README の「`case:` は 31 件とも走査順 2 通り」が、`foreign_instance_rejected`（既定の順の中核 2 つで 1 回）と合わない。採用し、README を直した。
 
 ## 7. Phase C
 
