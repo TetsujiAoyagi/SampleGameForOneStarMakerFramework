@@ -3,7 +3,7 @@
 ## 0. メタデータ
 
 - type: `slice`
-- status: `C`（発見 C 完了、阻害の指摘 0 件。判定 C は GO（2026-12-24、§7）。A3 の revision 1 のまま。全回帰ゲートは不成立（`2a17a6d0`、failed 1、§7）。Phase D へは進んでいない）
+- status: `C`（発見 C 完了、阻害の指摘 0 件。判定 C は GO（2026-12-24、§7）。A3 の revision 1 のまま。全回帰ゲートは不成立（owner 受容、`2a17a6d0`、failed 1、§7）。次は Phase D）
 - branch: `claude/scene-kernel-cost-2a24ea`（PR の base は `develop`）
 - implementation base commit: `4bfbe8e6`（判定 C の前に取り込んだ `develop`。[PR #324](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/324) のマージ）。Phase B と発見 C の base は `86be49c9`、凍結の時の base は `50393f95`（[PR #325](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/325) のマージ）。3 つの間で、中核・比較・検査の directory に差は無い。試作と数は、さらに前の `1dac28f4` で取った（code と行番号は同じ）
 - implementation head commit: `21e46346`（`develop` の取り込み。中核・比較・検査・CI の file は、発見 C が読んだ `e676b830` と同じ。段 1 は `651a97ab`、段 2 は `c80bd624`、外部実装レビューへの対応は `b56a8f00`）
@@ -19,11 +19,11 @@
 - evidence bundle の取得案内・状態: 確認済み（ローカル固定、未昇格）。tag `evidence/scene-kernel-cost/1`。判定 C の判断担当が、git 管理外の既存の置き場の取得案内から取得し、manifest の全 file の hash と中身を読んだ（作成: 判定 C の実行担当）。全回帰ゲートの原記録は別の bundle に在る（ローカル固定、未昇格。作成した担当が別 process で取得し、8 file の hash が原 file と一致。取得案内は同じ置き場。引渡し先: 進行役、次の担当）
 - C' blind bundle の取得案内・状態: 対象外（`risk: normal` で独立レビューと証拠の監査を省く）
 - 引継ぎ票:
-  - 次の Phase・役割: 全回帰ゲートの判断担当（進行役が決める）。ゲートは不成立（§7）で、`flow.md` の「既知の失敗の受容」で受容するか、B へ戻すかを決める。実行担当は、受容の前例が無いので受容していない。独立レビューと証拠の監査は `risk: normal` なので省く。ゲートが通過するまで Phase D（owner）へ進まない
+  - 次の Phase・役割: Phase D（進行役。owner が最初の依頼でマージを承認済み）。全回帰ゲートの失敗 1 件は、2026-12-24 に owner が受容した（§7）。残りは harvest、この HANDOFF の削除、最終の head の CI、マージ、後始末
   - 引き継ぐ commit: この票を含む commit。SHA は [PR #326](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/326) の状態ブロックの `引き継ぐ commit` に在る（進行役が push の後に直す）。implementation head との差は `docs/handoff/` だけ
   - 入力（読む範囲）: この HANDOFF の §0・§5 の「全回帰ゲートの適用除外」の行・§7 の「判定 C」と「全回帰ゲート」、`flow.md` の「全回帰ゲート」と「既知の失敗の受容」、`tools/Harness/README.md` の停止規則
   - 必要な権限: Unity のバッチテスト（sandbox 外）、Artifact Storage の通常操作
-  - **判断担当の作業:** §7 の「全回帰ゲート」の失敗 1 件を、原記録（取得案内の bundle）と `flow.md` の受容の 4 条件で読む。受容するなら、結ぶ既知の課題を決めて §7 に書く。流し直すかどうかも判断担当が決める（実行担当は流し直していない）
+  - **判断担当の作業:** 済み（owner の受容。§7）
   - 停止規則: 受容できない失敗は、流し直さずに報告して B へ戻す。既知の終了 stall は、停止規則と `flow.md` の例外のとおりに扱う
   - どの担当も: push、PR の状態ブロックの更新、次の担当の起動は進行役が行う。owner は途中で答えられないので、確認が要る所は止めて報告に書く
   - 引き渡さないもの: 次のスライス（`未確認` の test の追加測定）の着手
@@ -521,7 +521,7 @@
 
 ### 全回帰ゲート
 
-- 状態: 不成立（`2a17a6d0`）。2026-12-24。受容した失敗は無い。流し直していない。
+- 状態: 不成立（owner 受容、`2a17a6d0`）。2026-12-24。全件は流し直していない。
 - 流した head: `2a17a6d0`（implementation head `21e46346` との差は `docs/handoff/` だけ）。開始と終わりに clean。担当は、実装に関わっていない新しい文脈（Claude Opus 5.6）。
 - コマンド: 空 filter の `run-tests.ps1 -WithGraphics` を、`tools/Harness/watch-unity-run.ps1 -WithGraphics` 越しに 1 回。
 - step: `status=failed`、`exitCode=1`。`failure` は「失敗したテストがあります」「XML root result が Passed ではありません」「Unity process が正常終了しませんでした: 2」の 3 行。compile error は 0。
@@ -533,20 +533,23 @@
 
 > `The publish failed: The staging directory could not be moved after 1 attempt(s): '…/transport/.staging/<id>' -> '…/transport/<revision>.u.common'. Last failure: Access to the path '…/transport/.staging/<id>' is denied.`
 
-**受容の条件に当てた事実（受容の判断はしていない）。**
+**受容（owner、2026-12-24、chat）。** 落ちた 1 件を受け入れて Phase D へ進む。条件 2（同じ signature の前例）を満たさず、判断担当では受容できないので owner が決めた。根拠にした事実は、この PR の製品側の差分が失敗の経路に届かない事と、単独の診断の run で通った事である。通過とは扱わない。結ぶ課題は [PLAY_CONTENT_RESOLUTION_PROGRAM.md](PLAY_CONTENT_RESOLUTION_PROGRAM.md) の U11 (ca)。
+
+**受容の条件に当てた事実。**
 
 | 条件 | 事実 |
 |---|---|
 | 1. 受け入れ条件・常時契約の不成立ではない | どの AC もこの test を名指さない。base `4bfbe8e6` からの差分に、この test、`ContentStagingMove`、transport の公開の file は無い（製品側の差分は `SceneSystem/Kernel/` だけ） |
 | 2. base か直前の run と signature を照合できる | 手元に XML が残る中で最新の全回帰（K2a の全回帰ゲート、2026-12-22）では、この test は `Passed`（0.4 秒）。base `4bfbe8e6` では流していない。staging の移動の access denied は S5-0（PR #210）の既知の原因（file の監視の open との重なり）と同じ種類の失敗だが、再試行を入れた後に上限で落ちた前例は、repo の文書・PR の検索・手元に残る run の XML から見つからなかった |
 | 3. 単独で通るか | 通った（2026-12-24、診断の run 1 回。`ef9e8865`、この class だけの filter、ほかの条件はゲートと同じ）。19 件が全部 `Passed` で、class の test の集合はゲートの run と同じ。この test は 0.4 秒。step は `passed`・`exitCode=0`、自然終了、Unity の終了コード 0。`[ContentStagingMove] moved after 2 attempts` が 15 行あり、どれも 2 回目で通った。ゲートの通過とは扱わない |
-| 4. 結ぶ既知の課題 | この失敗を扱う open の Issue は無い。S5-0 の行（`PLAY_CONTENT_RESOLUTION_PROGRAM.md`）は完了になっている |
+| 4. 結ぶ既知の課題 | この失敗を扱う open の Issue は無く、S5-0 の行（`PLAY_CONTENT_RESOLUTION_PROGRAM.md`）は完了になっていた。受容の時に、同じ文書の U11 に (ca) を足した |
 
 - 同じ run の `unity.log` に、`[ContentStagingMove] moved after 2 attempts` が 5 行ある（うち 2 行は、落ちた test の数秒前の別の test）。Unity Hub と ChatGPT の desktop app は、run の前から動いていた。
 - `after 1 attempt(s)` は、code の上では、1 回目の移動が失敗して戻った時点で上限（2,000 ms）まで 50 ms を切っていた事を示す。つまり 1 回目の移動に約 2 秒以上かかっている。S5-0 の記録に在る失敗は、直後の移し直しで通る物だった。遅かった理由は分かっていない。
 - 落ちた時刻（2026-12-23 19:50:44Z〜19:50:55Z）の前後を、診断の run の担当が読んだ。その時刻に重なる、ほかの重い処理の記録は見つからない。
   - 遅かったのはこの test だけではない。19:49:13Z〜19:52:17Z に始まった、content の build・取得の test 9 件が、K2a の全回帰の run より 1〜10 秒ずつ遅い（例: 同じ class の `Run_HeadCleanupDiagnostics_StillReleased` は 0.3 秒 → 7.2 秒）。19:54Z と 19:56Z にも 1 件ずつ在る。
   - Windows の event log（System・Defender・Ntfs・資源の枯渇・更新）は、19:45Z〜19:56Z に 0 件。task scheduler の log は無効で読めない。checkout の置き場の drive（HDD）の最適化が 19:46:10Z に中断で終わった記録は在るが、落ちた時刻の 4 分半前で、重なりではない。
+  - 夜の定期の処理も、記録の上では重ならない（進行役が確かめた。時刻は日本時間。遅かったのは 4:49～4:52）。Evidence の日次清掃は 3:00:01 に始まり、上限の 10 分で打ち切られた。置き場の drive の最適化は 4:46:10 に止まり、次に始まったのは 5:46:10 である。
   - 手元に記録が残るほかの Unity の run は無い。Unity 以外の process の当時の負荷は記録が無く、分からない。
 - 診断の run の原記録と、上の時刻の読み取りは、別の bundle に在る（ローカル固定、未昇格。作成した担当が別 process で取得し、9 file の hash が一致。取得案内は §0 と同じ置き場）。
 
@@ -556,4 +559,6 @@
 
 ## 9. Phase D
 
-未着手。
+- Evidence: 判定 C・全回帰ゲート・診断の run の bundle は、別 process での取得と hash の照合が済み（ローカル固定、未昇格）、取得案内も置いた。日次清掃の登録の確認は `passed`（2026-12-24）。ただし、その job は 2026-12-22 を最後に完走しておらず、10 分の上限で打ち切られている。この PR の外の課題である。
+- harvest の先: `SCENE_SYSTEM_PROGRAM.md` の §0・§9、`docs/README.md`、`tools/SceneKernelOfflineTests/README.md`。この HANDOFF は、その commit で削除する。
+- `develop` は判定の後に `cb7f57d5`（[PR #328](https://github.com/TetsujiAoyagi/SampleGameForOneStarMakerFramework/pull/328)、asset の保持の観測）へ進んだ。衝突は無く、中核・比較・検査の directory に触らないので、branch へは取り込まない。合わせた状態は、PR の CI（マージの結果に対して走る）で見る。
