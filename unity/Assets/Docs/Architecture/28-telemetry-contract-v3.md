@@ -161,7 +161,9 @@ DebugStudio は rolling NDJSON と Elastic に型付きの観測を出す。欠�
 
 全 rolling file から今回の session を選び、`traceId` ごとに Sample の有効な Summary が 1 行、採取 frame が一致し、`refCountMismatches=0` であることを確かめる。個別 owner の不在を 0 と読むには、その区分の明細行数、stage と target の一意な組の数、取得回数の和が全て Summary と一致する必要がある。上限超過時は区分合計だけを読める。明細最大 128 行と Summary 1 行の発行が最大 1 Hz で続くことがあり、queue や rolling の保持枠で行が失われ得る。
 
-旧 Scene 個体に結び付けるには、Verbose で単一 Director と確認できる記録の同じ session、identity、`instanceSequence` の `ScenePhase/AfterUnloading` を終了境界に使う。直接 unload の `SceneUnload/Completed` は API の正常復帰を補足する。終了 frame より後かつ独立に確認した再入開始前までの完全な標本を読む。次の `PreLoading` は相が終わった時の行で、終了 UTC と elapsed の差は探索用の近似に限る。個体の境界を確定できなければ identity の時点別件数として報告する。
+旧 Scene 個体に結び付けるには、Verbose で単一 Director と確認できる記録の同じ session、identity、`instanceSequence` の `ScenePhase/AfterUnloading` を終了境界に使う。直接 unload の `SceneUnload/Completed` は API の正常復帰を補足する。終了 frame より後の完全な標本を記録の終端まで読み、旧個体に結び付けるのは、再入の開始前に採取したと別の観測で確認できた標本に限る。次の `PreLoading` は相が終わった時の行で、終了 UTC と elapsed の差は探索用の近似に限る。
+
+記録の終端までに次の `PreLoading` が現れない場合、採取が再入前だと独立に確認できない場合、その他の理由で個体の境界を確定できない場合は、正の値を Scene identity の時点別件数として報告する。制御した検証区間では、再入を発行していないことを操作記録で確かめ、今回の区間の境界判断に用いる。
 
 標本の 0 はその frame の値を示す。確認範囲で 0 の後に正の件数があれば、その残留も報告する。欠番、再開、欠落した明細、前後の境界不足、標本間に起きた変化は連続した 0 の証拠に使えない。この観測は Unity Object 数、実常駐メモリ、OSM 外の資産、Play 停止後の保持を対象にしない。
 

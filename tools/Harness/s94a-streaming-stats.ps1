@@ -409,6 +409,61 @@ return UnityEditor.SessionState.GetString(marker, "");
     return $record
 }
 
+# Acquisition and unload cannot be repeated, so an incomplete sample must not let the scenario advance.
+# This checks completeness only. The judgment phase interprets the counts and states.
+function Test-RetentionSample($summary, [object[]]$rows) {
+    $p = $summary['payload']
+    $frame = $summary['unityFrameAtEnd']
+    # The writer omits unavailable fields. Requiring an integer keeps a missing value distinct from a measured 0.
+    $isCount = { param($value) $value -is [long] -and $value -ge 0 }
+    foreach ($field in 'snapshotSequence','registryEntries','refCountMismatches','appOwnerRefs','manualOwnerRefs',
+            'sceneOwnerRefs','bindOwnerRefs','sceneOwnerRows','bindOwnerRows') {
+        if (!(& $isCount $p[$field])) { return $false }
+    }
+    if ($p['snapshotSequence'] -lt 1 -or $p['refCountMismatches'] -ne 0 -or
+        $p['observationRestarted'] -isnot [bool]) { return $false }
+
+    if ($p['cacheState'] -ceq 'Observed') {
+        if (!(& $isCount $p['cacheEntries'])) { return $false }
+    } elseif ($p['cacheState'] -cnotin @('NotConfigured','Unavailable') -or $null -ne $p['cacheEntries']) { return $false }
+
+    $directoryCounts = @('registeredSessions','liveTokens','unreleasedLayers','pendingOperations','failedCleanups')
+    if ($p['directoryState'] -ceq 'Observed') {
+        if (![object]::Equals($p['attachedSessions'], [long]1) -or $p['reservationReturnConfirmed'] -isnot [bool] -or
+            $p['directorySessionState'] -cnotin @('Closed','CloseFailed','Faulted','Stopping','Accepting')) { return $false }
+        foreach ($field in $directoryCounts) { if (!(& $isCount $p[$field])) { return $false } }
+    } else {
+        $attached = switch -CaseSensitive ([string]$p['directoryState']) {
+            'NotAttached' { [object]::Equals($p['attachedSessions'], [long]0) }
+            'Unavailable' { $null -eq $p['attachedSessions'] }
+            default { $false }
+        }
+        if (!$attached) { return $false }
+        foreach ($field in $directoryCounts + @('directorySessionState','reservationReturnConfirmed')) {
+            if ($null -ne $p[$field]) { return $false }
+        }
+    }
+
+    foreach ($stage in 'Scene','Bind') {
+        $prefix = $stage.ToLowerInvariant()
+        if ($null -ne $p["${prefix}OwnerOmissionReason"]) { return $false }
+        $details = @($rows | Where-Object { $_['payload']['stage'] -ceq $stage })
+        $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
+        $total = [long]0
+        foreach ($row in $details) {
+            $target = $row['payload']['targetIdentity']
+            $refs = $row['payload']['ownerRefs']
+            if ($row['unityFrameAtStart'] -ne $frame -or $row['unityFrameAtEnd'] -ne $frame -or
+                $refs -isnot [long] -or $refs -le 0 -or $target -isnot [string] -or !$target -or
+                !$seen.Add($target)) { return $false }
+            $total += $refs
+        }
+        if ($details.Count -ne $p["${prefix}OwnerRows"] -or $total -ne $p["${prefix}OwnerRefs"]) { return $false }
+    }
+    # A row with any other stage makes the group ambiguous.
+    return $rows.Count -eq 1 + $p['sceneOwnerRows'] + $p['bindOwnerRows']
+}
+
 function Wait-RetentionSample($directory, $offsets, $sessionId, [long]$afterFrame, [switch]$AnySummary) {
     $deadline = [DateTime]::UtcNow.AddSeconds(35)
     while ([DateTime]::UtcNow -lt $deadline) {
@@ -422,19 +477,7 @@ function Wait-RetentionSample($directory, $offsets, $sessionId, [long]$afterFram
             $frame = $summary['unityFrameAtEnd']
             if ($null -eq $frame -or $frame -le $afterFrame -or $summary['unityFrameAtStart'] -ne $frame) { continue }
             if ($AnySummary) { return $summary }
-            $p = $summary['payload']
-            if ($p['refCountMismatches'] -ne 0 -or $null -eq $p['sceneOwnerRows']) { continue }
-            $details = @($group.Group | Where-Object { $_['payload']['stage'] -ceq 'Scene' })
-            $seen = [Collections.Generic.HashSet[string]]::new([StringComparer]::Ordinal)
-            $total = 0
-            foreach ($row in $details) {
-                if ($row['unityFrameAtEnd'] -ne $frame -or $row['unityFrameAtStart'] -ne $frame -or
-                    $row['payload']['ownerRefs'] -le 0 -or !$row['payload']['targetIdentity'] -or
-                    !$seen.Add($row['payload']['targetIdentity'])) { break }
-                $total += $row['payload']['ownerRefs']
-            }
-            if ($details.Count -eq $p['sceneOwnerRows'] -and $seen.Count -eq $details.Count -and
-                $total -eq $p['sceneOwnerRefs']) { return $summary }
+            if (Test-RetentionSample $summary @($group.Group)) { return $summary }
         }
         Start-Sleep -Milliseconds 500
     }

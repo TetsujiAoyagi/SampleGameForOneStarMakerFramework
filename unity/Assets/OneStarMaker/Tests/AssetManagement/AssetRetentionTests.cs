@@ -116,8 +116,15 @@ namespace OneStarMaker.Tests.AssetManagement
             var backend = new FakeAssetBackend();
             var asset = backend.LoadAssetSync<TextAsset>("Retention");
             var emitted = new List<(long, bool)>();
+            var sampledScenes = new List<KeyValuePair<string, int>[]>();
             using var sampler = new AssetRetentionSampler(() => level, () => { clockReads++; return now; },
-                () => { captures++; return new AssetRetentionSnapshot(registry.CaptureRetention(), false, null, false, null); },
+                () =>
+                {
+                    captures++;
+                    var retained = registry.CaptureRetention();
+                    sampledScenes.Add(new List<KeyValuePair<string, int>>(retained.Scene.Owners!).ToArray());
+                    return new AssetRetentionSnapshot(retained, false, null, false, null);
+                },
                 (_, sequence, restarted, _) => emitted.Add((sequence, restarted)));
             void Tick(uint frame) => sampler.OnElementLateUpdate(new UpdateFrameContext(frame, 0, 0, 0, false));
             try
@@ -132,11 +139,15 @@ namespace OneStarMaker.Tests.AssetManagement
                 now = 1;
                 Tick(2);
                 Assert.That(captures, Is.EqualTo(1), "one sample per frame");
-                registry.Release("a", AssetOwner.Scene("A"), out _);
                 registry.Release("b", AssetOwner.Scene("B"), out _);
+                registry.Release("a", AssetOwner.Scene("A"), out _);
                 registry.Acquire("b", key, asset, AssetOwner.Scene("B"), key.Type, false);
                 registry.Acquire("a", key, asset, AssetOwner.Scene("A"), key.Type, false);
                 Tick(3);
+                var sceneA = new KeyValuePair<string, int>("A", 1);
+                var sceneB = new KeyValuePair<string, int>("B", 1);
+                Assert.That(sampledScenes, Is.EqualTo(new[] { new[] { sceneA, sceneB }, new[] { sceneB, sceneA } }),
+                    "the sampled order changed while the owner counts stayed equal");
                 Assert.That(emitted, Is.EqualTo(new[] { (1L, true) }));
                 now = 2;
                 registry.Acquire("a", key, asset, AssetOwner.Scene("A"), key.Type, false);
