@@ -91,7 +91,7 @@ jobs:
           - ScriptCommandOfflineTests
           - SoundSystemOfflineTests
         # SceneKernelOfflineTests は全部を 1 つの job で流すと、遅い runner で上限の 30 分を越える
-        # （探索の予算は減らさない）。検査の群（--group）で 6 つの job に分け、どの検査も
+        # （探索の予算は減らさない）。検査の群（--group）で 9 つの job に分け、どの検査も
         # どれか 1 つの job でちょうど 1 回流れる。群の定めは tools/SceneKernelOfflineTests/Program.cs の GroupOf。
         # 群 k2a-wide はここに入れない（所要が長い。判定 C が最終の head で 1 回流す）。
         include:
@@ -102,11 +102,17 @@ jobs:
           - project: SceneKernelOfflineTests
             group: k1a-chain
           - project: SceneKernelOfflineTests
+            group: k1a-grid
+          - project: SceneKernelOfflineTests
             group: k1b
+          - project: SceneKernelOfflineTests
+            group: k1b-grid-abandon
           - project: SceneKernelOfflineTests
             group: k2a
           - project: SceneKernelOfflineTests
             group: k2a-never
+          - project: SceneKernelOfflineTests
+            group: k2a-never-grid
     defaults:
       run:
         shell: pwsh
