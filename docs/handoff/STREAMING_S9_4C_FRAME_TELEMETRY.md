@@ -3,10 +3,10 @@
 ## 0. メタデータ
 
 - type: slice
-- status: revision 3 A3 凍結。Phase B 待ち。revision 2 の判定 C は NO-GO。
+- status: revision 3 Phase B 実装済み。独立レビュー待ち。revision 2 の判定 C は NO-GO。
 - branch: `codex/s9-4c-frame-telemetry`
 - implementation base commit: `439553f167abd12c37e3e57b8470d2aebcf2c0a8`
-- implementation head commit: `d53a8dd14c552a0edca01744dc91df8993b1843b`
+- implementation head commit: 86be87717a3f021cc27fd29699d26bbaa43fe969
 - A3 凍結記録: 2026-12-23 JST、owner の会話指示「じゃあ凍結しましょうか」で revision 2 を凍結。承認対象 f0a909a9c46c2c153aa820fc2c8803c98e69107e。外部計画レビュー第2巡と直前試行の結果は §5.1。revision 1 の凍結 commit 1891449e8d50140ac5b8376040a138dae2b07b4c と snapshot を保全する。
 - risk: high（公開 wire の追加と、保存側で完全性を判断する契約）
 - owner: root
@@ -334,3 +334,8 @@ claude-opus-5-6 / e02f63eb-d46f-4711-aebe-7581ae3d0a92。S≤E と AC3 の整合
 ### A3 凍結記録
 
 owner の再凍結委任に基づき revision 3 を凍結する。承認対象はこの HANDOFF の revision 3 と Git 外の合成期待値 snapshot。独立試行は claude-opus-5-6 / 0a4c95d6-28af-4f61-b61d-92fad6c7a6af、17 一致・不一致 0・未実施 0。条件のみの盲検。無効入力の数値と unknown の表記を固定 schema の null に正規化して照合した。07 は moveCueStart をロード開始 S として採用。比較不能と記録不完全は別の状態とした。試行の script は凍結対象に含めない。Codex gpt-6-luna / 01a2a0f9-2ebc-7211-a81f-ac9ed7d510e0 は provisioning 不成立で未実施。独立試行の代用にはしない。
+### Revision 3 Phase B 固定
+
+実装担当 claude-opus-5-6 / ed1af85e-0d32-41b9-9bb2-0adfea015f4e。実装 head 86be87717a3f021cc27fd29699d26bbaa43fe969。変更は driver の report 判定と呼び出し、対象テストのみ。保存 CLI に新判定を適用し受理を確認。driver 44、listener 15、contract-audit 0 errors、docs-audit 0 errors、DebugStudio Release 566 Passed、protocol 56 一致。Windows bash の CRLF 失敗は直接 dotnet の同等コマンドで回復。原出力は Phase B snapshot に保存する。
+
+402e168a の T1 manifest の head/tree/clean 前後と 5 原記録 hash を照合。37 class、361 leaf、Direct3D11、Unity 6000.6.9f1、step 0、watch forcedStop=false。402e168a、d53a8dd1、今回の実装の unity と DebugStudio tree は一致。実 IL と同一文脈の span 解放正例は指定 leaf の assertion と XML を照合する。T1 は限定した影響経路の証拠として採用し、判定 C の指定 leaf・反例は別に新規取得する。全回帰は適用除外。
